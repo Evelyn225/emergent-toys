@@ -18083,7 +18083,7 @@ function citySprites() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius))return;
-    const near = lodNear(Math.hypot(vx, vy), LAMP_3D); // up close a real one, further off the billboard; between, a dithered hand-over
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
     lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
     lodDrawRest(near, () => {
       const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
@@ -20031,14 +20031,48 @@ function poleSpanModel(sp,n){
   try{for(const w of POLE_WIRES)wire(Array.from({length:n+1},(_,k)=>{const[x,y,z]=poleWirePoint(sp,w,k/n);return [rel(x-sp.p.x),rel(y-sp.p.y),z];}),w.tel?.0028:.0016,w.tel?.1:.14);}finally{drawBox=draw;}
   return cache[n]=polePartsModel(parts,0);
 }
-// the wires, span by span: sampled finer up close; past POLE_WIRE_VIS (100 m) a wire is too fine to see at all
-const POLE_WIRE_VIS = 10;
+// A stretch of wire thinner than a character, as a line of characters one cell wide along it ('-', '/', '\\', '|'),
+// so a wire overhead stays whole however far off it is instead of breaking up into the odd cell its rays happen to
+// hit. Depth-tested like anything else (and by the LOD dither: render.js), and lit as the near wire's glyphs are.
+// x, y camera-relative; k as wire()'s.
+function wireLine(x0, y0, z0, x1, y1, z1, k) {
+  const near = 0.03;
+  let d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const c1 = cols / 2 + (-dy * x1 + dx * y1) * projX / d1, r1 = hor - (z1 - eye) * projY / d1;
+  const dc = c1 - c0, dr = r1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  const s = Math.abs(dc) < 1e-6 ? 99 : dr / dc, ch = Math.abs(s) < 0.45 ? '-' : Math.abs(s) > 2.2 ? '|' : s > 0 ? '\\' : '/';
+  for (let k2 = 0; k2 <= steps; k2++) {
+    const f = steps ? k2 / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c;
+    if (d >= ZB[i]) continue;
+    set(i, ch, C(GRAY, 0.4 + (1 - d / vis) * 15 * amb * k * 0.1)); ZB[i] = d; FL[i] = 0;
+  }
+}
+// the wires, span by span: sampled finer up close. Each stretch is a real wire while it's a character wide or more,
+// a line of characters (wireLine) once it's finer, so they read whole well into the distance; past POLE_WIRE_VIS
+// (160 m, with the Detail distance setting) they thin out through the LOD dither and are gone.
+const POLE_WIRE_VIS = 16;
 function drawPoleSpans() {
+  const reach = POLE_WIRE_VIS * lodScale();
   forNear(poleSpansB, sp => {
-    const [ax, ay] = R(sp.p.x, sp.p.y), [bx, by] = R(sp.q.x, sp.q.y), d = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
-    if (d > Math.min(vis, POLE_WIRE_VIS * lodScale()) || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
-    const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 3;
-    poleSpanModel(sp,n).draw(ax,ay,0);
+    const [ax, ay] = R(sp.p.x, sp.p.y), [bx, by] = R(sp.q.x, sp.q.y), d = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)), keep = lodNear(d, reach);
+    if (d > vis || keep <= 0 || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
+    const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 4, model = poleSpanModel(sp, n);
+    lodDraw(keep, () => {
+      for (const p of model.parts) { // (one part a stretch of one wire: drawRod's box carries its ends and radius)
+        const B = p.box, x0 = ax + B.ax, y0 = ay + B.ay, x1 = ax + B.bx, y1 = ay + B.by, t = dx * (x0 + x1) / 2 + dy * (y0 + y1) / 2;
+        if (t > 0.02 && B.r * 2 * projX / t >= 1) drawBox({ ...B, x: ax + B.x, y: ay + B.y }, p.shade, p.moved);
+        else wireLine(x0, y0, B.az, x1, y1, B.bz, B.r > 0.002 ? 0.1 : 0.14);
+      }
+    });
   });
 }
 const KERB_DRAW={hydrant:drawKerbHydrant,bin:drawKerbBin,mailbox:drawKerbMailbox,bollard:drawKerbBollard,cabinet:drawKerbCabinet,shelter:drawKerbShelter,pole:drawKerbPole,guy:drawKerbPole};

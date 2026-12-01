@@ -237,7 +237,7 @@ function citySprites() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius))return;
-    const near = lodNear(Math.hypot(vx, vy), LAMP_3D); // up close a real one, further off the billboard; between, a dithered hand-over
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
     lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
     lodDrawRest(near, () => {
       const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right

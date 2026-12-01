@@ -68,14 +68,15 @@ test('each wire sits on its insulator or bracket, wires draw up close and are go
     if(!w.tel&&!out.some(b=>b.round!=null&&b.z1<=wz&&b.z1>wz-.02&&Math.abs((wx-b.x)*b.c+(wy-b.y)*b.s)<=b.hl))bad.push([ori,'an insulator off the arm',w.off]);}
    if(free(o.x,o.y))bad.push([ori,'walked through a pole']);
   }
-  const count=(x,y,a_)=>{px=x;py=y;a=a_;dx=Math.cos(a);dy=Math.sin(a);pitch=.3;let n=0;const d0=drawBox;drawBox=(...z)=>{n++;return d0(...z);};try{drawPoleSpans();}finally{drawBox=d0;}return n;};
+  // (a wire is drawn as real geometry up close and as a line of characters once it's finer than one: count both)
+  const count=(x,y,a_)=>{px=x;py=y;a=a_;dx=Math.cos(a);dy=Math.sin(a);pitch=.3;let n=0;const d0=drawBox,l0=wireLine;drawBox=(...z)=>{n++;return d0(...z);};wireLine=(...z)=>{n++;return l0(...z);};try{drawPoleSpans();}finally{drawBox=d0;wireLine=l0;}return n;};
   const sp=poleSpans[0],mx=sp.p.x+rel(sp.q.x-sp.p.x)/2,my=sp.p.y+rel(sp.q.y-sp.p.y)/2,ux=sp.p.ori==='h'?1:0,uy=1-ux;
   const near=count(mx+sp.p.fx*.5,my+sp.p.fy*.5,Math.atan2(-sp.p.fy,-sp.p.fx));
-  // just past 100 m from a span, looking straight at it (other spans further still)
-  const WIRE_VIS=10;
+  // just past the wires' reach (POLE_WIRE_VIS and its dithered fade-out) from a span, looking straight at it (other spans further still)
+  const WIRE_VIS=POLE_WIRE_VIS*lodScale()*1.1;
   let far=Infinity;for(let k=0;k<poleSpans.length&&far===Infinity;k++){const s=poleSpans[k],cx=s.p.x+rel(s.q.x-s.p.x)/2,cy=s.p.y+rel(s.q.y-s.p.y)/2,x=cx+s.p.fx*(WIRE_VIS+3),y=cy+s.p.fy*(WIRE_VIS+3);
    if(poleSpans.every(o=>Math.hypot(rel(o.p.x-x),rel(o.p.y-y))>WIRE_VIS+.5&&Math.hypot(rel(o.q.x-x),rel(o.q.y-y))>WIRE_VIS+.5))far=count(x,y,Math.atan2(-s.p.fy,-s.p.fx));}
-  if(!near)bad.push('no wires drawn beside a span');if(far)bad.push(['wires drawn past 100 m',far]);
+  if(!near)bad.push('no wires drawn beside a span');if(far)bad.push(['wires drawn past their reach',far]);
   return bad;
  });
  assert.deepEqual(r,[]);
