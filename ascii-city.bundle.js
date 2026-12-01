@@ -17409,7 +17409,8 @@ function drawArchitecture() {
     if (map[o.ownerCell] !== o.ownerHeight) return;
     // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
     const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
-    if (distance > vis + 1 || distance > (o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9)) * lodScale()) return; // (the Detail distance setting carries them further)
+    const reach = (o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9)) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
+    if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
     // Reject boxes outside the view before projecting their corners or copying their shape data.
     const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
     const far = dx * vx + dy * vy + Math.abs(along) * o.hl + Math.abs(across) * o.hw;
@@ -17417,7 +17418,7 @@ function drawArchitecture() {
     if (far < 0.02 || edge > far * tf) return;
     if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
       o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
-    drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox);
+    lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
   });
 }
 // Windows have complete bays, corner margins and a fitted top floor; geometry carries the balconies and escapes.
@@ -18082,9 +18083,12 @@ function citySprites() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius))return;
-    if (vx * vx + vy * vy < LAMP_3D * LAMP_3D) return drawLamp3D(vx, vy, ax, ay, top); // up close: a real one
-    const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
-    drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D); // up close a real one, further off the billboard; between, a dithered hand-over
+    lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
+    lodDrawRest(near, () => {
+      const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
+      drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    });
   });
   islandSprites();
   fairSprites();
@@ -18398,7 +18402,11 @@ const EL_COL = 0.022, EL_PANEL = 0.07;
 function drawElPillar(p) {
   const [vx, vy] = R(p.x, p.y), d = Math.hypot(vx, vy);
   if (d > vis + 1) return;
-  if (d > 9 * lodScale()) return elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL);
+  const near = lodNear(d, 9 * lodScale()); // far off just a rod; handing over to the full steel through a dithered band
+  lodDrawRest(near, () => elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL));
+  lodDraw(near, () => drawElPillarNear(vx, vy));
+}
+function drawElPillarNear(vx, vy) {
   drawBox(boxAt(vx, vy, 1, 0, 0.04, 0.04, 0, 0.025), (i, t, L) => {
     BG[i] = C(STONE, (1.2 + L * 0.25) * shadeFace(HIT.face) + (HIT.face === 5 ? .5 : 0)); return set(i, ' ', 0), true; // the footing
   });
@@ -28733,6 +28741,22 @@ const isWordChar = ch => ch !== undefined && /[A-WYZ0-9$%]/.test(ch); // capital
 // billboard: rx_,ry_ = position relative to player; z = base height; w,h = world size
 // solid: each character is a cell of colour (colFn's colour as the background), the way the animals and fish are drawn;
 // too small to fill half a row or a column, it isn't drawn at all rather than as a speck bigger than itself
+// LOD fades: rather than a model popping to its cheaper stand-in (or a detail popping out) at a set distance, the two
+// hand over through a band either side of it, a cell at a time by a 4x4 ordered dither (screen.js BAYER), so the near
+// one thins out as the far one fills in. While lodDither isn't 0 the draw functions below skip cells by it: > 0 keeps
+// the cells under that fraction, < 0 keeps the rest (the other model, the exact complement).
+let lodDither = 0;
+const lodSkip = (c, r) => { const b = BAYER[(r & 3) * 4 + (c & 3)]; return lodDither > 0 ? b >= lodDither : b < -lodDither; };
+function lodDraw(keep, fn) { // draw fn's cells for this much of the dither (1 all, 0 none)
+  if (keep <= 0) return; if (keep >= 1) return fn();
+  const was = lodDither; lodDither = keep; try { fn(); } finally { lodDither = was; }
+}
+function lodDrawRest(keep, fn) { // the complement of lodDraw(keep, ...): the cells it leaves
+  if (keep >= 1) return; if (keep <= 0) return fn();
+  const was = lodDither; lodDither = -keep; try { fn(); } finally { lodDither = was; }
+}
+// how much of the near model shows at distance d, for a switch at D: all of it short of the band, none past it
+const lodNear = (d, D, band = 0.18) => clamp((D * (1 + band / 2) - d) / (D * band), 0, 1);
 function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
@@ -28748,6 +28772,7 @@ function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
     const ay = Math.min(AR - 1, Math.max(0, (r + 0.5 - top) / (bot - top) * AR | 0)), line = art[ay];
     for (let c = c0; c < c1; c++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       if (depth * (solid && FL[i] === 1 ? 0.97 : 1) >= ZB[i]) continue; // only the ground gets a subpixel contact allowance; walls and props always occlude
       const ax = Math.min(AC - 1, Math.max(0, (c + 0.5 - left) / (right - left) * AC | 0)), ch = line[ax];
       if (ch === ' ') continue;
@@ -28784,6 +28809,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
     const z = eye + (hor - r - 0.5) * dz - z0;
     for (let c = c0; c < c1; c++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       // Reject a wholly occluded body before requesting a depth-bearing sprite.
       if (depthOffset && depth - hw * 2 >= ZB[i] && (!behindGlyphs || depth - hw * 2 >= ZBG[i])) continue;
       const u = (c + 0.5 - cx) * du;
@@ -28849,6 +28875,7 @@ function drawBox(b, shade, intersect = rayBox) {
     }
     for (let r = low; r < high; r++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
       if (ZB[i] <= columnNear) continue;
       const t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
@@ -56717,7 +56744,7 @@ function parkShrubAt(x,y,pad,z=null,height=Infinity){
     if(plantingFootprint(o,rel(x-o.x),rel(y-o.y),pad,lo,lo+height))return o;
   }return null;
 }
-function drawParkShrubs(){forNear(parkShrubsB,o=>{const[x,y]=R(o.x,o.y),d=Math.hypot(x,y);if(d>Math.min(vis,9*lodScale())||!inView(x,y,o.hl))return;drawParkShrub(o,x,y,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale());});}
+function drawParkShrubs(){forNear(parkShrubsB,o=>{const[x,y]=R(o.x,o.y),d=Math.hypot(x,y),keep=lodNear(d,9*lodScale());if(d>vis||keep<=0||!inView(x,y,o.hl))return;lodDraw(keep,()=>drawParkShrub(o,x,y,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale()));});} // (thinning out by a dither at the Detail distance)
 for(const edge of [CURB,2-CURB])alongStreets(4.5,edge,(x,y,ax,ay,bx,by)=>{
   const district=districtAt(x-ax*.5,y-ay*.5);
   if(!['midtown','brownstones','chinatown'].includes(district)||hash(bx,by,edge<1?1961:1962)>.32)return;

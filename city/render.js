@@ -2,6 +2,22 @@ const isWordChar = ch => ch !== undefined && /[A-WYZ0-9$%]/.test(ch); // capital
 // billboard: rx_,ry_ = position relative to player; z = base height; w,h = world size
 // solid: each character is a cell of colour (colFn's colour as the background), the way the animals and fish are drawn;
 // too small to fill half a row or a column, it isn't drawn at all rather than as a speck bigger than itself
+// LOD fades: rather than a model popping to its cheaper stand-in (or a detail popping out) at a set distance, the two
+// hand over through a band either side of it, a cell at a time by a 4x4 ordered dither (screen.js BAYER), so the near
+// one thins out as the far one fills in. While lodDither isn't 0 the draw functions below skip cells by it: > 0 keeps
+// the cells under that fraction, < 0 keeps the rest (the other model, the exact complement).
+let lodDither = 0;
+const lodSkip = (c, r) => { const b = BAYER[(r & 3) * 4 + (c & 3)]; return lodDither > 0 ? b >= lodDither : b < -lodDither; };
+function lodDraw(keep, fn) { // draw fn's cells for this much of the dither (1 all, 0 none)
+  if (keep <= 0) return; if (keep >= 1) return fn();
+  const was = lodDither; lodDither = keep; try { fn(); } finally { lodDither = was; }
+}
+function lodDrawRest(keep, fn) { // the complement of lodDraw(keep, ...): the cells it leaves
+  if (keep >= 1) return; if (keep <= 0) return fn();
+  const was = lodDither; lodDither = -keep; try { fn(); } finally { lodDither = was; }
+}
+// how much of the near model shows at distance d, for a switch at D: all of it short of the band, none past it
+const lodNear = (d, D, band = 0.18) => clamp((D * (1 + band / 2) - d) / (D * band), 0, 1);
 function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
@@ -17,6 +33,7 @@ function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
     const ay = Math.min(AR - 1, Math.max(0, (r + 0.5 - top) / (bot - top) * AR | 0)), line = art[ay];
     for (let c = c0; c < c1; c++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       if (depth * (solid && FL[i] === 1 ? 0.97 : 1) >= ZB[i]) continue; // only the ground gets a subpixel contact allowance; walls and props always occlude
       const ax = Math.min(AC - 1, Math.max(0, (c + 0.5 - left) / (right - left) * AC | 0)), ch = line[ax];
       if (ch === ' ') continue;
@@ -53,6 +70,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
     const z = eye + (hor - r - 0.5) * dz - z0;
     for (let c = c0; c < c1; c++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       // Reject a wholly occluded body before requesting a depth-bearing sprite.
       if (depthOffset && depth - hw * 2 >= ZB[i] && (!behindGlyphs || depth - hw * 2 >= ZBG[i])) continue;
       const u = (c + 0.5 - cx) * du;
@@ -118,6 +136,7 @@ function drawBox(b, shade, intersect = rayBox) {
     }
     for (let r = low; r < high; r++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
       if (ZB[i] <= columnNear) continue;
       const t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);

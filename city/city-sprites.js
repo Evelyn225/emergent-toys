@@ -237,9 +237,12 @@ function citySprites() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius))return;
-    if (vx * vx + vy * vy < LAMP_3D * LAMP_3D) return drawLamp3D(vx, vy, ax, ay, top); // up close: a real one
-    const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
-    drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D); // up close a real one, further off the billboard; between, a dithered hand-over
+    lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
+    lodDrawRest(near, () => {
+      const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
+      drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    });
   });
   islandSprites();
   fairSprites();
@@ -553,7 +556,11 @@ const EL_COL = 0.022, EL_PANEL = 0.07;
 function drawElPillar(p) {
   const [vx, vy] = R(p.x, p.y), d = Math.hypot(vx, vy);
   if (d > vis + 1) return;
-  if (d > 9 * lodScale()) return elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL);
+  const near = lodNear(d, 9 * lodScale()); // far off just a rod; handing over to the full steel through a dithered band
+  lodDrawRest(near, () => elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL));
+  lodDraw(near, () => drawElPillarNear(vx, vy));
+}
+function drawElPillarNear(vx, vy) {
   drawBox(boxAt(vx, vy, 1, 0, 0.04, 0.04, 0, 0.025), (i, t, L) => {
     BG[i] = C(STONE, (1.2 + L * 0.25) * shadeFace(HIT.face) + (HIT.face === 5 ? .5 : 0)); return set(i, ' ', 0), true; // the footing
   });
