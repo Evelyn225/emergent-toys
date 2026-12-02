@@ -76,7 +76,7 @@ test('home and hotel television controls toggle with E and hotel frames reuse th
  const homePrompt=await p.evaluate(()=>{
   money=30000;[px,py]=FERN_HOUSE.door;buyProperty('home_island',px,py);interact();
   [px,py]=room.def.spots.tv;room.tv=false;a=-Math.PI/2;pitch=-.2;freecam=null;env(0);render(0);return promptText();
- });assert.match(homePrompt,/telly on/);
+ });assert.match(homePrompt,/TV on/);
  await p.keyboard.press('KeyE');assert.equal(await p.evaluate(()=>room.tv),true);
  await p.keyboard.press('KeyE');assert.equal(await p.evaluate(()=>room.tv),false);
  const hotelPrompt=await p.evaluate(()=>{

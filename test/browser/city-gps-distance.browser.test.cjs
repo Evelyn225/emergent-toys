@@ -15,7 +15,7 @@ test('waypoints alone own walking-route distances; taxi, courier, favour and hos
  const results=await p.evaluate(()=>{
   px=200;py=200;mode='walk';mapWaypoint={id:'pin',name:'Saved route',x:400,y:400};MAP_NAV.path=null;const out=[];
   const record=name=>{const targets=navigationTargets(),t=targets.find(t=>t.name===name);out.push({name,found:!!t,routed:t?.routed,distance:t?.distance,expected:t?mapDistance(mapPlayerLocation(),t)*10:null,waypointRouted:targets.find(t=>t.name==='Saved route').routed});};
-  task={kind:'escort',to:{x:205,y:200}};record('CURRENT FAVOUR');task=null;
+  task={kind:'escort',to:{x:205,y:200}};record('CURRENT FAVOR');task=null;
   mode='drive';me={x:200,y:200};job={ride:{dest:[205,200]}};record('DROP OFF');job=null;
   mode='taxi';me={x:200,y:200,dest:[205,200],destName:'Station'};record('Station');me=null;
   mode='roof';courierJob={id:COURIER_ROUTES[0].id};const guide=courierGuide();record(guide[1].label);courierJob=null;
