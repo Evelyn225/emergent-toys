@@ -9,6 +9,8 @@ The city is drawn into a grid of character cells, not pixels: each cell has a gl
 background `BG`, depth `ZB` and flags. Models are ray-cast per cell. Most visual bugs come from forgetting that a cell
 is big: a whole cell is one ray, one colour, one depth.
 
+To check the whole city against these rules, run `node tools/audit-models.cjs out.json [rooms|street]` (see its header).
+
 After any change: `node tools/build-city.cjs` (the bundle `ascii-city.bundle.js` is committed and tests check it is
 current), then look at it with the `city-visual-check` skill, then run the browser tests nearest the change
 (`ls test/browser | grep -i <topic>`) plus `node --test test/city-bundle-current*.cjs test/bundle-parses*.cjs
@@ -47,12 +49,15 @@ test/city-render-costs*.cjs`.
    than their depth, a side panel running up into a top that is as wide as it). Butt parts together instead of
    overlapping them, or nudge one face in by a millimetre. Two pieces painted with the same shade function (trim rails
    crossing) are harmless.
-2. **Anything that can get thinner than a cell needs a line fallback.** A ray only hits a rod if it crosses the
-   cell's single ray, so a wire, pole, cord or rail thinner than a cell comes out dashed, faint or missing. Draw
-   `wireLine(x0, y0, z0, x1, y1, z1, k, col)` (`kerb-fixtures-render.js`, a solid one-cell line with proper depth)
-   *underneath* the real geometry, every time, and let the geometry cover it where it is thick enough. Don't choose
-   between them per part by the midpoint's thickness: a long part can be thick at its near end and thin at its far
-   end. Wires, the night-market lantern cords (`cord()` in `city-sprites.js`) and the street lamp pole all do this.
+2. **Anything that can get thinner than a cell needs a line under it.** A ray only finds a part if it crosses the
+   cell's single ray, so a cord, pole, rail or leg thinner than a cell comes out dashed, faint or missing. `drawBox`
+   now handles this itself (`thinAxisOf` / `drawThinAxis` in `render.js`): any long thin box (both short sides under a
+   third of the long one) that is thinner than a cell at its far end gets a solid one-cell line down its middle,
+   painted by its own shade function with `HIT` set as `rayBox` would set it, before the part itself is drawn.
+   `drawRod`/`rayRod` never get thinner than a cell anyway. The fallback skips shapes defined by `planes`, capsules
+   carrying their own ends (`b.ax`), and anything with `b.noAxisLine`; give those a line yourself
+   (`wireLine(...)`, or `cord()` in `city-sprites.js`). Don't decide per part from the midpoint's thickness: a long
+   part can be thick at its near end and thin at its far end.
 3. **Face the room.** Check which side of a model is its front against where the player stands. A cupboard or locker
    facing the wall shows only its back. In rooms built with `boxRoom(W, H)` the walls are the edge cells, so the
    inside runs about 1..W-1 by 1..H-1: something at y = H - 0.4 is inside the wall.

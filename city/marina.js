@@ -214,7 +214,7 @@ function marinaSprites() {
     }
   }
   const [vx, vy] = R(MARINA.x + 0.7, MARINA.office.y - 0.2); // the board at the foot of the jetty
-  if (Math.hypot(vx, vy) < 8) drawMarinaBoard(vx, vy);
+  if (Math.hypot(vx, vy) < 8 * lodScale()) drawMarinaBoard(vx, vy);
 }
 // the marina office: white clapboard, a blue roof, MARINA over the door on the side facing the road, windows looking
 // down the jetty

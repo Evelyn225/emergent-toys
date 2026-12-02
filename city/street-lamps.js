@@ -51,7 +51,6 @@ function buildStreetLampModel(ax,ay,top){
     p.moved=moved(p.ray);if(p.kind==='tube')p.lineMoved=moved(rayRod);
   }
   return {parts,draw(x,y){
-    wireLine(x,y,.062,x,y,top,.6); // (the pole as a solid line of steel underneath: far off, thinner than a cell, its turned shape would mostly miss)
     for(const p of parts){const line=p.kind==='tube'&&p.fallback&&p.box.r*2*projX/Math.max(.02,dx*(x+p.box.x)+dy*(y+p.box.y))<1.5,B=line?p.lineBox:p.box;
       drawBox({...B,x:x+B.x,y:y+B.y},line?p.lineShade:p.shade,x||y?(line?p.lineMoved:p.moved):(line?rayRod:p.ray));
     }
