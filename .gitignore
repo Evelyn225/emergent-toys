@@ -39,7 +39,8 @@ videos/
 
 # Documentation and workspace
 docs/
-.claude/
+.claude/*
+!.claude/skills/
 *.stackdump
 .mcp.json
 .claude-flow/
