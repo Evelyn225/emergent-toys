@@ -457,6 +457,13 @@ function rod(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
     return set(i, courierGlyph(HIT.u, HIT.v, HIT.w, bx - ax, by - ay, bz - az), C(col, L * k)), true;
   });
 }
+// a string or cord that stays whole at any distance: solid colour while it's a character wide or more, past that a
+// solid line of cells one wide (wireLine, kerb-fixtures-render.js) rather than the odd cell a ray happens to hit
+function cord(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
+  const t = dx * (ax + bx) / 2 + dy * (ay + by) / 2;
+  if (t > 0.02 && r * 2 * projX / t >= 1) return drawRod(ax, ay, az, bx, by, bz, r, (i, t_, L) => (BG[i] = C(col, 0.3 + L * k * 0.1), set(i, ' ', 0), true)); // (shaded as the line is)
+  wireLine(ax, ay, az, bx, by, bz, k, col);
+}
 // a point: a little sphere up close, one character far off (bz nudged so rayRod has an axis to measure along)
 const dot = (x, y, z, r, shade) => drawRod(x, y, z, x, y, z - 0.002, r, shade);
 
@@ -720,9 +727,9 @@ function drawFairPost(o, vx, vy) {
 function drawMarketLantern(o, vx, vy) {
   const d = Math.hypot(vx, vy), z0 = o.z, z1 = o.z + 0.055, top = o.z + 0.07, lit = Math.max(night, overcast * 0.6);
   if (d > vis) return;
-  rod(vx - (o.first ? 0 : 0.225), vy, top, vx + (o.last ? 0 : 0.225), vy, top, 0.002, GRAY, 0.7); // (to halfway to the next lantern each way)
-  for (const [end, e] of [[o.first, -1], [o.last, 1]]) if (end) { const x = vx + e * 0.225; rod(vx, vy, top, x, vy, top, 0.002, GRAY, 0.7); rod(x, vy, 0, x, vy, top + 0.01, 0.006, GRAY); } // a post at each end of the string
-  rod(vx, vy, top, vx, vy, z1, 0.0015, GRAY, 0.7);
+  cord(vx - (o.first ? 0 : 0.225), vy, top, vx + (o.last ? 0 : 0.225), vy, top, 0.002, GRAY, 0.7); // (to halfway to the next lantern each way)
+  for (const [end, e] of [[o.first, -1], [o.last, 1]]) if (end) { const x = vx + e * 0.225; cord(vx, vy, top, x, vy, top, 0.002, GRAY, 0.7); rod(x, vy, 0, x, vy, top + 0.01, 0.006, GRAY); } // a post at each end of the string
+  cord(vx, vy, top, vx, vy, z1, 0.0015, GRAY, 0.7);
   const lw = Math.max(0.016, 0.55 * d / projX); // a cell wide at least, far off
   drawBox(boxAt(vx, vy, 1, 0, lw, lw, z0, z1), (i, t, L) => {
     // round paper: brightest down its middle, darker toward its sides, ribbed up close; a dark cap and foot

@@ -118,7 +118,7 @@ const POLE_CAN = [[0, 0], [0, .024], [.004, .027], [.1, .027], [.104, .024], [.1
 // a wire: a near-black line, dark against the sky and the walls alike; solid once it's wider than a character
 const wire = (pts, r, k) => { for (let n = 0; n + 1 < pts.length; n++) { const [ax, ay, az] = pts[n], [bx, by, bz] = pts[n + 1];
   drawRod(ax, ay, az, bx, by, bz, r, (i, t, L) => {
-    if (r * 2 * projX / t > 1.2) BG[i] = C(GRAY, .3 + L * k * .1);
+    if (r * 2 * projX / t >= 1) BG[i] = C(GRAY, .3 + L * k * .1); // (solid from a cell wide: thinner, wireLine draws it)
     return set(i, courierGlyph(HIT.u, HIT.v, HIT.w, bx - ax, by - ay, bz - az), C(GRAY, .4 + L * k * .1)), true;
   }); } };
 function drawPoleParts(o, vx, vy, z, near) {
@@ -174,11 +174,12 @@ function poleSpanModel(sp,n){
   try{for(const w of POLE_WIRES)wire(Array.from({length:n+1},(_,k)=>{const[x,y,z]=poleWirePoint(sp,w,k/n);return [rel(x-sp.p.x),rel(y-sp.p.y),z];}),w.tel?.0028:.0016,w.tel?.1:.14);}finally{drawBox=draw;}
   return cache[n]=polePartsModel(parts,0);
 }
-// A stretch of wire thinner than a character, as a line of characters one cell wide along it ('-', '/', '\\', '|'),
-// so a wire overhead stays whole however far off it is instead of breaking up into the odd cell its rays happen to
-// hit. Depth-tested like anything else (and by the LOD dither: render.js), and lit as the near wire's glyphs are.
-// x, y camera-relative; k as wire()'s.
-function wireLine(x0, y0, z0, x1, y1, z1, k) {
+// A stretch of wire thinner than a character, as a solid line of cells one wide along it, filled in the wire's own
+// colour as the near wire is once it's thick (a glyph line, '|' or '\\', only inks part of each cell and read as a
+// dashed, different wire), so a wire overhead stays whole however far off it is instead of breaking up into the odd
+// cell its rays happen to hit. Depth-tested like anything else (and by the LOD dither: render.js).
+// x, y camera-relative; k as wire()'s; col its colour (grey). city-sprites.js cord() uses it for strings and cords.
+function wireLine(x0, y0, z0, x1, y1, z1, k, col = GRAY) {
   const near = 0.03;
   let d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
   if (d0 < near && d1 < near) return;
@@ -188,7 +189,6 @@ function wireLine(x0, y0, z0, x1, y1, z1, k) {
   const c1 = cols / 2 + (-dy * x1 + dx * y1) * projX / d1, r1 = hor - (z1 - eye) * projY / d1;
   const dc = c1 - c0, dr = r1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
   if (steps > 4 * (cols + rows)) return;
-  const s = Math.abs(dc) < 1e-6 ? 99 : dr / dc, ch = Math.abs(s) < 0.45 ? '-' : Math.abs(s) > 2.2 ? '|' : s > 0 ? '\\' : '/';
   for (let k2 = 0; k2 <= steps; k2++) {
     const f = steps ? k2 / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
     if (d > vis) continue;
@@ -196,7 +196,7 @@ function wireLine(x0, y0, z0, x1, y1, z1, k) {
     if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
     const i = r * cols + c;
     if (d >= ZB[i]) continue;
-    set(i, ch, C(GRAY, 0.4 + (1 - d / vis) * 15 * amb * k * 0.1)); ZB[i] = d; FL[i] = 0;
+    BG[i] = C(col, 0.3 + (1 - d / vis) * 15 * amb * k * 0.1); set(i, ' ', 0); ZB[i] = d; FL[i] = 0; // (as wire()'s fill)
   }
 }
 // the wires, span by span: sampled finer up close. Each stretch is a real wire while it's a character wide or more,
