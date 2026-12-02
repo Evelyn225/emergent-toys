@@ -40,10 +40,13 @@ test/city-render-costs*.cjs`.
 
 ## Rules that prevent the usual bugs
 
-1. **No shared or near-shared faces.** Two parts whose surfaces coincide, or sit a few millimetres apart (a shelf
-   ending exactly on a back panel, a side panel flush with a shelf's end), fight for depth, so the cell flips between
-   them as you move. Butt parts together instead: put the back panel *between* the sides, stop shelves short of the
-   back, put the top *over* the sides. The fire station lockers flickered for exactly this reason.
+1. **No shared faces with different shading.** Hits are worked out in double precision, so faces even a millimetre
+   apart are fine: the nearer one always wins. Faces in exactly the same plane are not: which one shows comes down to
+   rounding, cell by cell, and changes as you move, so if the two parts are shaded differently the surface speckles
+   and flickers. This happens when parts overlap (two boxes sized to the same edge, back-to-back units placed closer
+   than their depth, a side panel running up into a top that is as wide as it). Butt parts together instead of
+   overlapping them, or nudge one face in by a millimetre. Two pieces painted with the same shade function (trim rails
+   crossing) are harmless.
 2. **Anything that can get thinner than a cell needs a line fallback.** A ray only hits a rod if it crosses the
    cell's single ray, so a wire, pole, cord or rail thinner than a cell comes out dashed, faint or missing. Draw
    `wireLine(x0, y0, z0, x1, y1, z1, k, col)` (`kerb-fixtures-render.js`, a solid one-cell line with proper depth)
