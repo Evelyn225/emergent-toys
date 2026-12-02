@@ -20271,6 +20271,7 @@ function buildStreetLampModel(ax,ay,top){
     p.moved=moved(p.ray);if(p.kind==='tube')p.lineMoved=moved(rayRod);
   }
   return {parts,draw(x,y){
+    wireLine(x,y,.062,x,y,top,.6); // (the pole as a solid line of steel underneath: far off, thinner than a cell, its turned shape would mostly miss)
     for(const p of parts){const line=p.kind==='tube'&&p.fallback&&p.box.r*2*projX/Math.max(.02,dx*(x+p.box.x)+dy*(y+p.box.y))<1.5,B=line?p.lineBox:p.box;
       drawBox({...B,x:x+B.x,y:y+B.y},line?p.lineShade:p.shade,x||y?(line?p.lineMoved:p.moved):(line?rayRod:p.ray));
     }
@@ -29365,7 +29366,7 @@ void main() {
   if (rays > 0.0) b += texture2D(rayTex, uv).rgb * 0.8 * rays;
   vec3 s = texture2D(low, uv).rgb;
   b *= 1.0 - 0.75 * max(s.r, max(s.g, s.b)); // (a halo round a light, not a white-out over a lit wall)
-  gl_FragColor = vec4(min(b, vec3(0.45)), 1.0); // (a glow never more than about half way to white)
+  gl_FragColor = vec4(min(b, vec3(0.36)), 1.0); // (a glow never more than about a third of the way to white)
 }`;
 // over the screen, blended as src + dst * (1 - src): a screen blend. Vignetted like the frame under it.
 const POSTFX_OVER = `precision highp float;
@@ -29395,7 +29396,7 @@ let postFxPalLumGlow = null; // (palette luminance, to tell which of a cell's co
 const postFxNight = () => typeof night === 'number' ? (mode === 'room' ? Math.max(night, 0.6) : night) : 1;
 function postFxBloom() {
   const k = clamp(Number(settings.bloom) || 0, 0, 1);
-  return k && k * (0.6 + 0.15 * postFxNight());
+  return k && k * (0.48 + 0.07 * postFxNight()); // (night: a quarter less than it was; it read too strong)
 }
 // what counts as bright (brightest channel, 0-1). The night city is almost all under a quarter, its lights well
 // above; by day a third of the frame is sky and walls at 0.4-0.6, so only what's brighter than that glows.
@@ -29403,7 +29404,7 @@ const postFxThreshold = () => 0.62 - 0.24 * postFxNight();
 // rain smears lights; wet streets after it still do, a little. Outdoors only.
 function postFxStreaks() {
   if (!settings.rainStreaks || mode === 'room') return 0;
-  return clamp(Math.max(rain || 0, (wet || 0) * 0.2), 0, 1) * (0.5 + 0.5 * postFxNight());
+  return clamp(Math.max(rain || 0, (wet || 0) * 0.2), 0, 1) * (0.3 + 0.25 * postFxNight()); // (heavy rain at night: about half what it was)
 }
 // fog light rays: how foggy, outdoors only, stronger at night when there are lights to see
 function postFxRays() {
