@@ -421,8 +421,6 @@ function lampCell(i, u, z, du, dz, L, s, top = LAMP_TOP) {
     BG[i] = lit ? C(WARM, 7 + lampsOn * 7) : C(CYAN, 1 + L * .12); return set(i, ' ', 0), true;
   }
   if (z <= top && z > top - 0.03 && onLine(lu, du, 0, 0)) return steel(sl); // the drop
-  const halo = Math.hypot(lu / 0.075, lz / 0.065);
-  if (lit && halo < 1) { BG[i] = C(WARM, 1 + lampsOn * 2 * (1 - halo)); return set(i, " ", 0), true; } // a soft glow round it
   // the pole: a flared base, a collar, a finial on top
   if (z < top + 0.02 && Math.abs(u) < Math.max(du / 2, z < 0.06 ? 0.03 : 0.012)) {
     if (z < 0.06) return steel(sl * .9 + (z > .05 ? .5 : 0));
@@ -460,9 +458,9 @@ function rod(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
 // a string or cord that stays whole at any distance: solid colour while it's a character wide or more, past that a
 // solid line of cells one wide (wireLine, kerb-fixtures-render.js) rather than the odd cell a ray happens to hit
 function cord(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
-  const t = dx * (ax + bx) / 2 + dy * (ay + by) / 2;
-  if (t > 0.02 && r * 2 * projX / t >= 1) return drawRod(ax, ay, az, bx, by, bz, r, (i, t_, L) => (BG[i] = C(col, 0.3 + L * k * 0.1), set(i, ' ', 0), true)); // (shaded as the line is)
-  wireLine(ax, ay, az, bx, by, bz, k, col);
+  const t = Math.min(dx * ax + dy * ay, dx * bx + dy * by);
+  wireLine(ax, ay, az, bx, by, bz, k, col); // (always, under the rod: where the rod thins below a cell the line carries on)
+  if (t > 0.02 && r * 2 * projX / t >= 1) drawRod(ax, ay, az, bx, by, bz, r, (i, t_, L) => (BG[i] = C(col, 0.3 + L * k * 0.1), set(i, ' ', 0), true)); // (shaded as the line is)
 }
 // a point: a little sphere up close, one character far off (bz nudged so rayRod has an axis to measure along)
 const dot = (x, y, z, r, shade) => drawRod(x, y, z, x, y, z - 0.002, r, shade);

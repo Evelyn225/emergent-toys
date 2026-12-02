@@ -57,8 +57,6 @@ function buildStreetLampModel(ax,ay,top){
   }};
 }
 function streetLampModel(ax,ay,top=LAMP_TOP){const key=ax+','+ay+','+top;let model=STREET_LAMP_MODELS.get(key);if(!model){model=buildStreetLampModel(ax,ay,top);STREET_LAMP_MODELS.set(key,model);}return model;}
-const streetLampHalo=(i,u,z)=>{const halo=Math.hypot(u/.075,(z-.065)/.065);if(halo>=1)return false;BG[i]=C(WARM,1+lampsOn*2*(1-halo));set(i,' ',0);return true;};
 function drawLamp3D(vx,vy,ax,ay,top=LAMP_TOP){
-  streetLampModel(ax,ay,top).draw(vx,vy);
-  if(lampsOn>.3)drawShape(vx+ax*2*NECK,vy+ay*2*NECK,top-.16,.075,.13,streetLampHalo);
+  streetLampModel(ax,ay,top).draw(vx,vy); // (no painted halo round the lantern: the bloom glows it)
 }

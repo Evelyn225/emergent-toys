@@ -199,23 +199,20 @@ function wireLine(x0, y0, z0, x1, y1, z1, k, col = GRAY) {
     BG[i] = C(col, 0.3 + (1 - d / vis) * 15 * amb * k * 0.1); set(i, ' ', 0); ZB[i] = d; FL[i] = 0; // (as wire()'s fill)
   }
 }
-// the wires, span by span: sampled finer up close. Each stretch is a real wire while it's a character wide or more,
-// a line of characters (wireLine) once it's finer, so they read whole well into the distance; past POLE_WIRE_VIS
-// (160 m, with the Detail distance setting) they thin out through the LOD dither and are gone.
-const POLE_WIRE_VIS = 16;
+// the wires, span by span: sampled finer up close. Each stretch is a real wire while it's a character wide or more and
+// a solid one-cell line (wireLine) under it always, so they read whole out to the draw distance.
 function drawPoleSpans() {
-  const reach = POLE_WIRE_VIS * lodScale();
   forNear(poleSpansB, sp => {
-    const [ax, ay] = R(sp.p.x, sp.p.y), [bx, by] = R(sp.q.x, sp.q.y), d = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by)), keep = lodNear(d, reach);
-    if (d > vis || keep <= 0 || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
+    const [ax, ay] = R(sp.p.x, sp.p.y), [bx, by] = R(sp.q.x, sp.q.y), d = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
+    if (d > vis || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
     const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 4, model = poleSpanModel(sp, n);
-    lodDraw(keep, () => {
-      for (const p of model.parts) { // (one part a stretch of one wire: drawRod's box carries its ends and radius)
-        const B = p.box, x0 = ax + B.ax, y0 = ay + B.ay, x1 = ax + B.bx, y1 = ay + B.by, t = dx * (x0 + x1) / 2 + dy * (y0 + y1) / 2;
-        if (t > 0.02 && B.r * 2 * projX / t >= 1) drawBox({ ...B, x: ax + B.x, y: ay + B.y }, p.shade, p.moved);
-        else wireLine(x0, y0, B.az, x1, y1, B.bz, B.r > 0.002 ? 0.1 : 0.14);
-      }
-    });
+    for (const p of model.parts) { // (one part a stretch of one wire: drawRod's box carries its ends and radius)
+      const B = p.box, x0 = ax + B.ax, y0 = ay + B.ay, x1 = ax + B.bx, y1 = ay + B.by, t = Math.min(dx * x0 + dy * y0, dx * x1 + dy * y1);
+      // the line always, under the rod: a stretch that's thick at its near end and thinner than a cell at its far end
+      // would otherwise go faint partway along (the rod's rays miss there)
+      wireLine(x0, y0, B.az, x1, y1, B.bz, B.r > 0.002 ? 0.1 : 0.14);
+      if (t > 0.02 && B.r * 2 * projX / t >= 1) drawBox({ ...B, x: ax + B.x, y: ay + B.y }, p.shade, p.moved);
+    }
   });
 }
 const KERB_DRAW={hydrant:drawKerbHydrant,bin:drawKerbBin,mailbox:drawKerbMailbox,bollard:drawKerbBollard,cabinet:drawKerbCabinet,shelter:drawKerbShelter,pole:drawKerbPole,guy:drawKerbPole};
