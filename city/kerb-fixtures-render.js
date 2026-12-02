@@ -118,7 +118,7 @@ const POLE_CAN = [[0, 0], [0, .024], [.004, .027], [.1, .027], [.104, .024], [.1
 // a wire: a near-black line, dark against the sky and the walls alike; solid once it's wider than a character
 const wire = (pts, r, k) => { for (let n = 0; n + 1 < pts.length; n++) { const [ax, ay, az] = pts[n], [bx, by, bz] = pts[n + 1];
   drawRod(ax, ay, az, bx, by, bz, r, (i, t, L) => {
-    if (r * 2 * projX / t > 1.2) BG[i] = C(GRAY, .3 + L * k * .1);
+    if (r * 2 * projX / t >= 1) BG[i] = C(GRAY, .3 + L * k * .1); // (solid from a cell wide: thinner, wireLine draws it)
     return set(i, courierGlyph(HIT.u, HIT.v, HIT.w, bx - ax, by - ay, bz - az), C(GRAY, .4 + L * k * .1)), true;
   }); } };
 function drawPoleParts(o, vx, vy, z, near) {
@@ -174,14 +174,45 @@ function poleSpanModel(sp,n){
   try{for(const w of POLE_WIRES)wire(Array.from({length:n+1},(_,k)=>{const[x,y,z]=poleWirePoint(sp,w,k/n);return [rel(x-sp.p.x),rel(y-sp.p.y),z];}),w.tel?.0028:.0016,w.tel?.1:.14);}finally{drawBox=draw;}
   return cache[n]=polePartsModel(parts,0);
 }
-// the wires, span by span: sampled finer up close; past POLE_WIRE_VIS (100 m) a wire is too fine to see at all
-const POLE_WIRE_VIS = 10;
+// A stretch of wire thinner than a character, as a solid line of cells one wide along it, filled in the wire's own
+// colour as the near wire is once it's thick (a glyph line, '|' or '\\', only inks part of each cell and read as a
+// dashed, different wire), so a wire overhead stays whole however far off it is instead of breaking up into the odd
+// cell its rays happen to hit. Depth-tested like anything else (and by the LOD dither: render.js).
+// x, y camera-relative; k as wire()'s; col its colour (grey). city-sprites.js cord() uses it for strings and cords.
+function wireLine(x0, y0, z0, x1, y1, z1, k, col = GRAY) {
+  const near = 0.03;
+  let d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const c1 = cols / 2 + (-dy * x1 + dx * y1) * projX / d1, r1 = hor - (z1 - eye) * projY / d1;
+  const dc = c1 - c0, dr = r1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  for (let k2 = 0; k2 <= steps; k2++) {
+    const f = steps ? k2 / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c;
+    if (d >= ZB[i]) continue;
+    BG[i] = C(col, 0.3 + (1 - d / vis) * 15 * amb * k * 0.1); set(i, ' ', 0); ZB[i] = d; FL[i] = 0; // (as wire()'s fill)
+  }
+}
+// the wires, span by span: sampled finer up close. Each stretch is a real wire while it's a character wide or more and
+// a solid one-cell line (wireLine) under it always, so they read whole out to the draw distance.
 function drawPoleSpans() {
   forNear(poleSpansB, sp => {
     const [ax, ay] = R(sp.p.x, sp.p.y), [bx, by] = R(sp.q.x, sp.q.y), d = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
-    if (d > Math.min(vis, POLE_WIRE_VIS * lodScale()) || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
-    const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 3;
-    poleSpanModel(sp,n).draw(ax,ay,0);
+    if (d > vis || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
+    const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 4, model = poleSpanModel(sp, n);
+    for (const p of model.parts) { // (one part a stretch of one wire: drawRod's box carries its ends and radius)
+      const B = p.box, x0 = ax + B.ax, y0 = ay + B.ay, x1 = ax + B.bx, y1 = ay + B.by, t = Math.min(dx * x0 + dy * y0, dx * x1 + dy * y1);
+      // the line always, under the rod: a stretch that's thick at its near end and thinner than a cell at its far end
+      // would otherwise go faint partway along (the rod's rays miss there)
+      wireLine(x0, y0, B.az, x1, y1, B.bz, B.r > 0.002 ? 0.1 : 0.14);
+      if (t > 0.02 && B.r * 2 * projX / t >= 1) drawBox({ ...B, x: ax + B.x, y: ay + B.y }, p.shade, p.moved);
+    }
   });
 }
 const KERB_DRAW={hydrant:drawKerbHydrant,bin:drawKerbBin,mailbox:drawKerbMailbox,bollard:drawKerbBollard,cabinet:drawKerbCabinet,shelter:drawKerbShelter,pole:drawKerbPole,guy:drawKerbPole};

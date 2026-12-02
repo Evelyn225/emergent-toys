@@ -1,9 +1,17 @@
+// is the face's number on its entrance canopy drawn (any of it)? Then the number painted on the wall is left off. Measured
+// as the canopy itself is culled (from its centre, through its dithered fade), not cell by cell: looking along the
+// face, the far end of the wall is further than the canopy and would show its number beside it.
+function canopyNumberShown(f) {
+  const o = f.numberOnCanopy;
+  if (!o) return false;
+  return Math.hypot(rel(o.x - px), rel(o.y - py)) < (o.detailDistance || 9) * lodScale() * 1.09;
+}
 // Windows have complete bays, corner margins and a fitted top floor; geometry carries the balconies and escapes.
 const MIDTOWN_MATERIALS = [STONE, GRAY, SKIN, WHITE, STONE];
 function housingGroundFacade(i, u, uStep, z, d, wc, along, b, f, sh, L, wall, trim) {
   const width = f.end - f.start, center = width / 2, open = openAt(sh, tod);
   const g = architectureSignSpec(b, f, sh);
-  if (z > .28 && architectureSignedFace(f, sh) && !(f.numberOnCanopy && d < 9 * lodScale()) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + center), g.zc,
+  if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + center), g.zc,
     g.cwid, g.band, C(trim, open ? Math.max(L, night * 10) : L * .5), C(wall, 2))) return; // (up close, the fascia board carries it)
   if (ghostSign(i, u, uStep, z, d, b, f, sh, (Math.sign(u * wc) || 1) * (f.start + center), wall, L)) return; // (shut for good: the old sign's shadow)
   const doorHalf = Math.min(.23, width * .17), door = Math.abs(along - center);

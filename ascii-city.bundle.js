@@ -4289,8 +4289,8 @@ function residentialDetails(b) {
     const center = (f.start + f.end) / 2, half = (f.end - f.start) / 2, extra = { profile: b.profile };
     architectureDetail(b, f, center, .014, half, b.sty === 7 ? .055 : .03, f.height - .06, f.height + .025, 'residential-cornice', { ...extra, detailDistance: 18 });
     if (f.front && !f.low) { // the entrance canopy, the building's number along its front board (a number painted on the wall above is hidden by the canopy from the pavement)
-      architectureDetail(b, f, center, .08, Math.min(.38, half - .12), .09, .3, .325, 'entrance-canopy', { ...extra, number: b.sh.kind === SHOP_APTS ? b.sh.word : null });
-      if (b.sh.kind === SHOP_APTS) f.numberOnCanopy = true;
+      const canopy = architectureDetail(b, f, center, .08, Math.min(.38, half - .12), .09, .3, .325, 'entrance-canopy', { ...extra, number: b.sh.kind === SHOP_APTS ? b.sh.word : null });
+      if (b.sh.kind === SHOP_APTS) f.numberOnCanopy = canopy;
     }
     if (b.sty === 16) modernApartmentDetails(b, f); else {
       tenementEscapeDetails(b, f);
@@ -17208,7 +17208,7 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   if (z < 0.42) {
     const signLight = openAt(sh, tod) ? Math.max(L, night * 10) : L * 0.5;
     const g = architectureSignSpec(b, f, sh);
-    if (z > .28 && architectureSignedFace(f, sh) && !(f.numberOnCanopy && d < 9 * lodScale()) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + (f.end - f.start) / 2), g.zc,
+    if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + (f.end - f.start) / 2), g.zc,
       g.cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
     if (ghostSign(i, u, uStep, z, d, b, f, sh, (Math.sign(u * wc) || 1) * (f.start + (f.end - f.start) / 2), base, L)) return; // (shut for good: the old sign's shadow)
     if (f.front && sh.kind === SHOP_APTS) {
@@ -17262,7 +17262,7 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   if (z < 0.4) {
     const signLight = openAt(sh, tod) ? Math.max(L, night * 14) : L * 0.5;
     const g = architectureSignSpec(b, f, sh);
-    if (z > .28 && architectureSignedFace(f, sh) && !(f.numberOnCanopy && d < 9 * lodScale()) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
+    if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
       g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
     if (ghostSign(i, u, uStep, z, d, b, f, sh, (Math.sign(u * wc) || 1) * (f.start + width / 2), stone ? base : GRAY, L)) return; // (shut for good: the old sign's shadow)
     const lobby = f.front && Math.abs(along - width / 2) < Math.min(0.7, width * 0.25);
@@ -17409,7 +17409,8 @@ function drawArchitecture() {
     if (map[o.ownerCell] !== o.ownerHeight) return;
     // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
     const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
-    if (distance > vis + 1 || distance > (o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9)) * lodScale()) return; // (the Detail distance setting carries them further)
+    const reach = (o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9)) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
+    if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
     // Reject boxes outside the view before projecting their corners or copying their shape data.
     const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
     const far = dx * vx + dy * vy + Math.abs(along) * o.hl + Math.abs(across) * o.hw;
@@ -17417,15 +17418,23 @@ function drawArchitecture() {
     if (far < 0.02 || edge > far * tf) return;
     if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
       o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
-    drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox);
+    lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
   });
+}
+// is the face's number on its entrance canopy drawn (any of it)? Then the number painted on the wall is left off. Measured
+// as the canopy itself is culled (from its centre, through its dithered fade), not cell by cell: looking along the
+// face, the far end of the wall is further than the canopy and would show its number beside it.
+function canopyNumberShown(f) {
+  const o = f.numberOnCanopy;
+  if (!o) return false;
+  return Math.hypot(rel(o.x - px), rel(o.y - py)) < (o.detailDistance || 9) * lodScale() * 1.09;
 }
 // Windows have complete bays, corner margins and a fitted top floor; geometry carries the balconies and escapes.
 const MIDTOWN_MATERIALS = [STONE, GRAY, SKIN, WHITE, STONE];
 function housingGroundFacade(i, u, uStep, z, d, wc, along, b, f, sh, L, wall, trim) {
   const width = f.end - f.start, center = width / 2, open = openAt(sh, tod);
   const g = architectureSignSpec(b, f, sh);
-  if (z > .28 && architectureSignedFace(f, sh) && !(f.numberOnCanopy && d < 9 * lodScale()) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + center), g.zc,
+  if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + center), g.zc,
     g.cwid, g.band, C(trim, open ? Math.max(L, night * 10) : L * .5), C(wall, 2))) return; // (up close, the fascia board carries it)
   if (ghostSign(i, u, uStep, z, d, b, f, sh, (Math.sign(u * wc) || 1) * (f.start + center), wall, L)) return; // (shut for good: the old sign's shadow)
   const doorHalf = Math.min(.23, width * .17), door = Math.abs(along - center);
@@ -18082,9 +18091,12 @@ function citySprites() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius))return;
-    if (vx * vx + vy * vy < LAMP_3D * LAMP_3D) return drawLamp3D(vx, vy, ax, ay, top); // up close: a real one
-    const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
-    drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
+    lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
+    lodDrawRest(near, () => {
+      const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
+      drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    });
   });
   islandSprites();
   fairSprites();
@@ -18263,8 +18275,6 @@ function lampCell(i, u, z, du, dz, L, s, top = LAMP_TOP) {
     BG[i] = lit ? C(WARM, 7 + lampsOn * 7) : C(CYAN, 1 + L * .12); return set(i, ' ', 0), true;
   }
   if (z <= top && z > top - 0.03 && onLine(lu, du, 0, 0)) return steel(sl); // the drop
-  const halo = Math.hypot(lu / 0.075, lz / 0.065);
-  if (lit && halo < 1) { BG[i] = C(WARM, 1 + lampsOn * 2 * (1 - halo)); return set(i, " ", 0), true; } // a soft glow round it
   // the pole: a flared base, a collar, a finial on top
   if (z < top + 0.02 && Math.abs(u) < Math.max(du / 2, z < 0.06 ? 0.03 : 0.012)) {
     if (z < 0.06) return steel(sl * .9 + (z > .05 ? .5 : 0));
@@ -18298,6 +18308,13 @@ function rod(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
     if (r * 2 * projX / t > 1.5) BG[i] = C(col, 0.8 + L * 0.25 * k);
     return set(i, courierGlyph(HIT.u, HIT.v, HIT.w, bx - ax, by - ay, bz - az), C(col, L * k)), true;
   });
+}
+// a string or cord that stays whole at any distance: solid colour while it's a character wide or more, past that a
+// solid line of cells one wide (wireLine, kerb-fixtures-render.js) rather than the odd cell a ray happens to hit
+function cord(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
+  const t = Math.min(dx * ax + dy * ay, dx * bx + dy * by);
+  wireLine(ax, ay, az, bx, by, bz, k, col); // (always, under the rod: where the rod thins below a cell the line carries on)
+  if (t > 0.02 && r * 2 * projX / t >= 1) drawRod(ax, ay, az, bx, by, bz, r, (i, t_, L) => (BG[i] = C(col, 0.3 + L * k * 0.1), set(i, ' ', 0), true)); // (shaded as the line is)
 }
 // a point: a little sphere up close, one character far off (bz nudged so rayRod has an axis to measure along)
 const dot = (x, y, z, r, shade) => drawRod(x, y, z, x, y, z - 0.002, r, shade);
@@ -18398,7 +18415,11 @@ const EL_COL = 0.022, EL_PANEL = 0.07;
 function drawElPillar(p) {
   const [vx, vy] = R(p.x, p.y), d = Math.hypot(vx, vy);
   if (d > vis + 1) return;
-  if (d > 9 * lodScale()) return elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL);
+  const near = lodNear(d, 9 * lodScale()); // far off just a rod; handing over to the full steel through a dithered band
+  lodDrawRest(near, () => elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL));
+  lodDraw(near, () => drawElPillarNear(vx, vy));
+}
+function drawElPillarNear(vx, vy) {
   drawBox(boxAt(vx, vy, 1, 0, 0.04, 0.04, 0, 0.025), (i, t, L) => {
     BG[i] = C(STONE, (1.2 + L * 0.25) * shadeFace(HIT.face) + (HIT.face === 5 ? .5 : 0)); return set(i, ' ', 0), true; // the footing
   });
@@ -18558,9 +18579,9 @@ function drawFairPost(o, vx, vy) {
 function drawMarketLantern(o, vx, vy) {
   const d = Math.hypot(vx, vy), z0 = o.z, z1 = o.z + 0.055, top = o.z + 0.07, lit = Math.max(night, overcast * 0.6);
   if (d > vis) return;
-  rod(vx - (o.first ? 0 : 0.225), vy, top, vx + (o.last ? 0 : 0.225), vy, top, 0.002, GRAY, 0.7); // (to halfway to the next lantern each way)
-  for (const [end, e] of [[o.first, -1], [o.last, 1]]) if (end) { const x = vx + e * 0.225; rod(vx, vy, top, x, vy, top, 0.002, GRAY, 0.7); rod(x, vy, 0, x, vy, top + 0.01, 0.006, GRAY); } // a post at each end of the string
-  rod(vx, vy, top, vx, vy, z1, 0.0015, GRAY, 0.7);
+  cord(vx - (o.first ? 0 : 0.225), vy, top, vx + (o.last ? 0 : 0.225), vy, top, 0.002, GRAY, 0.7); // (to halfway to the next lantern each way)
+  for (const [end, e] of [[o.first, -1], [o.last, 1]]) if (end) { const x = vx + e * 0.225; cord(vx, vy, top, x, vy, top, 0.002, GRAY, 0.7); rod(x, vy, 0, x, vy, top + 0.01, 0.006, GRAY); } // a post at each end of the string
+  cord(vx, vy, top, vx, vy, z1, 0.0015, GRAY, 0.7);
   const lw = Math.max(0.016, 0.55 * d / projX); // a cell wide at least, far off
   drawBox(boxAt(vx, vy, 1, 0, lw, lw, z0, z1), (i, t, L) => {
     // round paper: brightest down its middle, darker toward its sides, ribbed up close; a dark cap and foot
@@ -19967,7 +19988,7 @@ const POLE_CAN = [[0, 0], [0, .024], [.004, .027], [.1, .027], [.104, .024], [.1
 // a wire: a near-black line, dark against the sky and the walls alike; solid once it's wider than a character
 const wire = (pts, r, k) => { for (let n = 0; n + 1 < pts.length; n++) { const [ax, ay, az] = pts[n], [bx, by, bz] = pts[n + 1];
   drawRod(ax, ay, az, bx, by, bz, r, (i, t, L) => {
-    if (r * 2 * projX / t > 1.2) BG[i] = C(GRAY, .3 + L * k * .1);
+    if (r * 2 * projX / t >= 1) BG[i] = C(GRAY, .3 + L * k * .1); // (solid from a cell wide: thinner, wireLine draws it)
     return set(i, courierGlyph(HIT.u, HIT.v, HIT.w, bx - ax, by - ay, bz - az), C(GRAY, .4 + L * k * .1)), true;
   }); } };
 function drawPoleParts(o, vx, vy, z, near) {
@@ -20023,14 +20044,45 @@ function poleSpanModel(sp,n){
   try{for(const w of POLE_WIRES)wire(Array.from({length:n+1},(_,k)=>{const[x,y,z]=poleWirePoint(sp,w,k/n);return [rel(x-sp.p.x),rel(y-sp.p.y),z];}),w.tel?.0028:.0016,w.tel?.1:.14);}finally{drawBox=draw;}
   return cache[n]=polePartsModel(parts,0);
 }
-// the wires, span by span: sampled finer up close; past POLE_WIRE_VIS (100 m) a wire is too fine to see at all
-const POLE_WIRE_VIS = 10;
+// A stretch of wire thinner than a character, as a solid line of cells one wide along it, filled in the wire's own
+// colour as the near wire is once it's thick (a glyph line, '|' or '\\', only inks part of each cell and read as a
+// dashed, different wire), so a wire overhead stays whole however far off it is instead of breaking up into the odd
+// cell its rays happen to hit. Depth-tested like anything else (and by the LOD dither: render.js).
+// x, y camera-relative; k as wire()'s; col its colour (grey). city-sprites.js cord() uses it for strings and cords.
+function wireLine(x0, y0, z0, x1, y1, z1, k, col = GRAY) {
+  const near = 0.03;
+  let d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const c1 = cols / 2 + (-dy * x1 + dx * y1) * projX / d1, r1 = hor - (z1 - eye) * projY / d1;
+  const dc = c1 - c0, dr = r1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  for (let k2 = 0; k2 <= steps; k2++) {
+    const f = steps ? k2 / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c;
+    if (d >= ZB[i]) continue;
+    BG[i] = C(col, 0.3 + (1 - d / vis) * 15 * amb * k * 0.1); set(i, ' ', 0); ZB[i] = d; FL[i] = 0; // (as wire()'s fill)
+  }
+}
+// the wires, span by span: sampled finer up close. Each stretch is a real wire while it's a character wide or more and
+// a solid one-cell line (wireLine) under it always, so they read whole out to the draw distance.
 function drawPoleSpans() {
   forNear(poleSpansB, sp => {
     const [ax, ay] = R(sp.p.x, sp.p.y), [bx, by] = R(sp.q.x, sp.q.y), d = Math.min(Math.hypot(ax, ay), Math.hypot(bx, by));
-    if (d > Math.min(vis, POLE_WIRE_VIS * lodScale()) || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
-    const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 3;
-    poleSpanModel(sp,n).draw(ax,ay,0);
+    if (d > vis || !inView((ax + bx) / 2, (ay + by) / 2, sp.len / 2 + .2)) return;
+    const n = d < 3 * lodScale() ? 12 : d < 6 * lodScale() ? 6 : 4, model = poleSpanModel(sp, n);
+    for (const p of model.parts) { // (one part a stretch of one wire: drawRod's box carries its ends and radius)
+      const B = p.box, x0 = ax + B.ax, y0 = ay + B.ay, x1 = ax + B.bx, y1 = ay + B.by, t = Math.min(dx * x0 + dy * y0, dx * x1 + dy * y1);
+      // the line always, under the rod: a stretch that's thick at its near end and thinner than a cell at its far end
+      // would otherwise go faint partway along (the rod's rays miss there)
+      wireLine(x0, y0, B.az, x1, y1, B.bz, B.r > 0.002 ? 0.1 : 0.14);
+      if (t > 0.02 && B.r * 2 * projX / t >= 1) drawBox({ ...B, x: ax + B.x, y: ay + B.y }, p.shade, p.moved);
+    }
   });
 }
 const KERB_DRAW={hydrant:drawKerbHydrant,bin:drawKerbBin,mailbox:drawKerbMailbox,bollard:drawKerbBollard,cabinet:drawKerbCabinet,shelter:drawKerbShelter,pole:drawKerbPole,guy:drawKerbPole};
@@ -20219,16 +20271,15 @@ function buildStreetLampModel(ax,ay,top){
     p.moved=moved(p.ray);if(p.kind==='tube')p.lineMoved=moved(rayRod);
   }
   return {parts,draw(x,y){
+    wireLine(x,y,.062,x,y,top,.6); // (the pole as a solid line of steel underneath: far off, thinner than a cell, its turned shape would mostly miss)
     for(const p of parts){const line=p.kind==='tube'&&p.fallback&&p.box.r*2*projX/Math.max(.02,dx*(x+p.box.x)+dy*(y+p.box.y))<1.5,B=line?p.lineBox:p.box;
       drawBox({...B,x:x+B.x,y:y+B.y},line?p.lineShade:p.shade,x||y?(line?p.lineMoved:p.moved):(line?rayRod:p.ray));
     }
   }};
 }
 function streetLampModel(ax,ay,top=LAMP_TOP){const key=ax+','+ay+','+top;let model=STREET_LAMP_MODELS.get(key);if(!model){model=buildStreetLampModel(ax,ay,top);STREET_LAMP_MODELS.set(key,model);}return model;}
-const streetLampHalo=(i,u,z)=>{const halo=Math.hypot(u/.075,(z-.065)/.065);if(halo>=1)return false;BG[i]=C(WARM,1+lampsOn*2*(1-halo));set(i,' ',0);return true;};
 function drawLamp3D(vx,vy,ax,ay,top=LAMP_TOP){
-  streetLampModel(ax,ay,top).draw(vx,vy);
-  if(lampsOn>.3)drawShape(vx+ax*2*NECK,vy+ay*2*NECK,top-.16,.075,.13,streetLampHalo);
+  streetLampModel(ax,ay,top).draw(vx,vy); // (no painted halo round the lantern: the bloom glows it)
 }
 // A traffic signal, built: a turned pole on a flanged foot with a push-button
 // box for the crossing; a two-faced head (lamps toward both ends of its street)
@@ -28733,6 +28784,22 @@ const isWordChar = ch => ch !== undefined && /[A-WYZ0-9$%]/.test(ch); // capital
 // billboard: rx_,ry_ = position relative to player; z = base height; w,h = world size
 // solid: each character is a cell of colour (colFn's colour as the background), the way the animals and fish are drawn;
 // too small to fill half a row or a column, it isn't drawn at all rather than as a speck bigger than itself
+// LOD fades: rather than a model popping to its cheaper stand-in (or a detail popping out) at a set distance, the two
+// hand over through a band either side of it, a cell at a time by a 4x4 ordered dither (screen.js BAYER), so the near
+// one thins out as the far one fills in. While lodDither isn't 0 the draw functions below skip cells by it: > 0 keeps
+// the cells under that fraction, < 0 keeps the rest (the other model, the exact complement).
+let lodDither = 0;
+const lodSkip = (c, r) => { const b = BAYER[(r & 3) * 4 + (c & 3)]; return lodDither > 0 ? b >= lodDither : b < -lodDither; };
+function lodDraw(keep, fn) { // draw fn's cells for this much of the dither (1 all, 0 none)
+  if (keep <= 0) return; if (keep >= 1) return fn();
+  const was = lodDither; lodDither = keep; try { fn(); } finally { lodDither = was; }
+}
+function lodDrawRest(keep, fn) { // the complement of lodDraw(keep, ...): the cells it leaves
+  if (keep >= 1) return; if (keep <= 0) return fn();
+  const was = lodDither; lodDither = -keep; try { fn(); } finally { lodDither = was; }
+}
+// how much of the near model shows at distance d, for a switch at D: all of it short of the band, none past it
+const lodNear = (d, D, band = 0.18) => clamp((D * (1 + band / 2) - d) / (D * band), 0, 1);
 function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
@@ -28748,6 +28815,7 @@ function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
     const ay = Math.min(AR - 1, Math.max(0, (r + 0.5 - top) / (bot - top) * AR | 0)), line = art[ay];
     for (let c = c0; c < c1; c++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       if (depth * (solid && FL[i] === 1 ? 0.97 : 1) >= ZB[i]) continue; // only the ground gets a subpixel contact allowance; walls and props always occlude
       const ax = Math.min(AC - 1, Math.max(0, (c + 0.5 - left) / (right - left) * AC | 0)), ch = line[ax];
       if (ch === ' ') continue;
@@ -28784,6 +28852,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
     const z = eye + (hor - r - 0.5) * dz - z0;
     for (let c = c0; c < c1; c++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       // Reject a wholly occluded body before requesting a depth-bearing sprite.
       if (depthOffset && depth - hw * 2 >= ZB[i] && (!behindGlyphs || depth - hw * 2 >= ZBG[i])) continue;
       const u = (c + 0.5 - cx) * du;
@@ -28849,6 +28918,7 @@ function drawBox(b, shade, intersect = rayBox) {
     }
     for (let r = low; r < high; r++) {
       const i = r * cols + c;
+      if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
       if (ZB[i] <= columnNear) continue;
       const t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
@@ -29296,7 +29366,7 @@ void main() {
   if (rays > 0.0) b += texture2D(rayTex, uv).rgb * 0.8 * rays;
   vec3 s = texture2D(low, uv).rgb;
   b *= 1.0 - 0.75 * max(s.r, max(s.g, s.b)); // (a halo round a light, not a white-out over a lit wall)
-  gl_FragColor = vec4(min(b, vec3(0.45)), 1.0); // (a glow never more than about half way to white)
+  gl_FragColor = vec4(min(b, vec3(0.36)), 1.0); // (a glow never more than about a third of the way to white)
 }`;
 // over the screen, blended as src + dst * (1 - src): a screen blend. Vignetted like the frame under it.
 const POSTFX_OVER = `precision highp float;
@@ -29326,7 +29396,7 @@ let postFxPalLumGlow = null; // (palette luminance, to tell which of a cell's co
 const postFxNight = () => typeof night === 'number' ? (mode === 'room' ? Math.max(night, 0.6) : night) : 1;
 function postFxBloom() {
   const k = clamp(Number(settings.bloom) || 0, 0, 1);
-  return k && k * (0.6 + 0.15 * postFxNight());
+  return k && k * (0.48 + 0.07 * postFxNight()); // (night: a quarter less than it was; it read too strong)
 }
 // what counts as bright (brightest channel, 0-1). The night city is almost all under a quarter, its lights well
 // above; by day a third of the frame is sky and walls at 0.4-0.6, so only what's brighter than that glows.
@@ -29334,7 +29404,7 @@ const postFxThreshold = () => 0.62 - 0.24 * postFxNight();
 // rain smears lights; wet streets after it still do, a little. Outdoors only.
 function postFxStreaks() {
   if (!settings.rainStreaks || mode === 'room') return 0;
-  return clamp(Math.max(rain || 0, (wet || 0) * 0.2), 0, 1) * (0.5 + 0.5 * postFxNight());
+  return clamp(Math.max(rain || 0, (wet || 0) * 0.2), 0, 1) * (0.3 + 0.25 * postFxNight()); // (heavy rain at night: about half what it was)
 }
 // fog light rays: how foggy, outdoors only, stronger at night when there are lights to see
 function postFxRays() {
@@ -55423,18 +55493,30 @@ function FIRE_EQUIPMENT(x,y){
     }
   },[.69,.29,2.16]),fireEquipment:true};
 }
+// An open-fronted turnout locker, facing the room (-y) with its back to the wall: steel sides and back, a helmet shelf,
+// a hanging rail with the coat on it (tan, with reflective bands), boots and trousers bunched at the foot, a number
+// plate on the top lip. The pieces meet without sharing a face, so nothing fights for depth as you move.
 function FIRE_LOCKER(x,y,k){
   const p=ROOM_MODEL(x,y,(vx,vy)=>{
-    const metal=(i,t,L)=>{BG[i]=C(GRAY,2+L*.22*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
-    const cloth=(i,t,L)=>{const stripe=HIT.w>1.12&&HIT.w<1.18||HIT.w>.74&&HIT.w<.81;BG[i]=C(stripe?YEL:GRAY,(stripe?7:1.2)+L*.25*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
-    for(const sx of [-.38,.38])drawBox(boxAt(vx+sx,vy,1,0,.018,.32,.07,2.24),metal);
-    drawBox(boxAt(vx,vy-.3,1,0,.36,.018,.07,2.24),metal);
-    for(const z of [.07,.5,1.83,2.20])drawBox(boxAt(vx,vy,1,0,.36,.32,z,z+.035),metal);
-    drawBox(boxAt(vx,vy,1,0,.20,.065,.66,1.47),cloth);
-    for(const s of [-1,1])drawRod(vx+s*.2,vy,1.4,vx+s*.29,vy+.015,1.01,.066,cloth);
-    drawBox(boxAt(vx,vy,1,0,.23,.15,1.88,1.98),solid(YEL));
-    drum(vx,vy,.17,1.98,2.10,solid(YEL));
-    for(const s of [-1,1])drawBox(boxAt(vx+s*.13,vy+.04,1,0,.07,.17,.105,.38),solid(GRAY));
+    const metal=(i,t,L)=>{BG[i]=C(GRAY,2.2+L*.22*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
+    const inside=(i,t,L)=>{BG[i]=C(GRAY,1.3+L*.12*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;}; // (the back, in the locker's shadow)
+    const band=w=>w>1.12&&w<1.17||w>.78&&w<.83||w>.3&&w<.34;
+    const cloth=(i,t,L)=>{const b=band(HIT.w);BG[i]=b?C(YEL,9+L*.2):C(WARM,2.4+L*.25*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
+    const rubber=(i,t,L)=>{BG[i]=C(GRAY,.9+L*.1*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
+    const plate=(i,t,L)=>{BG[i]=C(WHITE,7+L*.2);set(i,' ',0);return true;};
+    for(const sx of [-.38,.38])drawBox(boxAt(vx+sx,vy,1,0,.02,.32,0,2.24),metal); // sides
+    drawBox(boxAt(vx,vy+.3,1,0,.358,.02,.06,2.18),inside); // back, between the sides
+    drawBox(boxAt(vx,vy,1,0,.4,.33,2.18,2.24),metal); // top, over the sides
+    drawBox(boxAt(vx,vy+.01,1,0,.358,.3,0,.06),metal); // floor plate, between the sides
+    drawBox(boxAt(vx,vy+.01,1,0,.358,.3,1.82,1.85),metal); // helmet shelf
+    drawBox(boxAt(vx,vy-.335,1,0,.08,.004,2.195,2.225),plate); // number plate on the top lip
+    drawRod(vx-.358,vy+.12,1.74,vx+.358,vy+.12,1.74,.012,metal); // hanging rail
+    drawBox(boxAt(vx,vy+.1,1,0,.21,.07,.7,1.7),cloth); // the coat
+    for(const s of [-1,1])drawRod(vx+s*.21,vy+.1,1.62,vx+s*.27,vy+.05,1.0,.06,cloth); // its sleeves
+    drawBox(boxAt(vx,vy+.12,1,0,.2,.08,.12,.5),cloth); // trousers bunched over the boots
+    for(const s of [-1,1])drawBox(boxAt(vx+s*.11,vy-.02,1,0,.075,.15,.06,.34),rubber); // boots
+    drawBox(boxAt(vx,vy+.05,1,0,.17,.13,1.85,1.94),solid(YEL)); // helmet brim
+    drum(vx,vy+.05,.14,1.94,2.06,solid(YEL)); // and crown
   },[.4,.33,2.24]);p.fireLocker=k;return p;
 }
 function fireStationWall(i,u,uStep,z,d,mx,my,L){
@@ -55452,7 +55534,7 @@ function fireStationWall(i,u,uStep,z,d,mx,my,L){
 ROOM_DEFS.firestation={grid:boxRoom(16,12),light:.95,floor:'concrete',ceil:'strip',wall:fireStationWall,spawn:[8,10.3],props:r=>{
   const props=[EMERGENCY_TERMINAL(3.2,2.5,'fire'),FIRE_EQUIPMENT(7,1.4),FIRE_EQUIPMENT(9,1.4),
     SMALL_DESK(3.3,7.5,1.3,.55,.76,0,1,BRICK),BENCHP(3.3,8.6,0,-1),standing(3.6,1.6,BLUE)];
-  for(let k=0;k<4;k++)props.push(FIRE_LOCKER(10.5+k,10.1,k));
+  for(let k=0;k<4;k++)props.push(FIRE_LOCKER(10.5+k*.84,10.62,k)); // (in a row against the back wall, facing in)
   props.push({...sitting(3,8.6,BLUE,.45),face:[0,-1]});
   // A clear central aisle joins dispatch, the lockers and the exit. Equipment
   // stays against the bay wall rather than in the doorway approach.
@@ -56717,7 +56799,7 @@ function parkShrubAt(x,y,pad,z=null,height=Infinity){
     if(plantingFootprint(o,rel(x-o.x),rel(y-o.y),pad,lo,lo+height))return o;
   }return null;
 }
-function drawParkShrubs(){forNear(parkShrubsB,o=>{const[x,y]=R(o.x,o.y),d=Math.hypot(x,y);if(d>Math.min(vis,9*lodScale())||!inView(x,y,o.hl))return;drawParkShrub(o,x,y,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale());});}
+function drawParkShrubs(){forNear(parkShrubsB,o=>{const[x,y]=R(o.x,o.y),d=Math.hypot(x,y),keep=lodNear(d,9*lodScale());if(d>vis||keep<=0||!inView(x,y,o.hl))return;lodDraw(keep,()=>drawParkShrub(o,x,y,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale()));});} // (thinning out by a dither at the Detail distance)
 for(const edge of [CURB,2-CURB])alongStreets(4.5,edge,(x,y,ax,ay,bx,by)=>{
   const district=districtAt(x-ax*.5,y-ay*.5);
   if(!['midtown','brownstones','chinatown'].includes(district)||hash(bx,by,edge<1?1961:1962)>.32)return;

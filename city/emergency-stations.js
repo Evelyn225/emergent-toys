@@ -53,18 +53,30 @@ function FIRE_EQUIPMENT(x,y){
     }
   },[.69,.29,2.16]),fireEquipment:true};
 }
+// An open-fronted turnout locker, facing the room (-y) with its back to the wall: steel sides and back, a helmet shelf,
+// a hanging rail with the coat on it (tan, with reflective bands), boots and trousers bunched at the foot, a number
+// plate on the top lip. The pieces meet without sharing a face, so nothing fights for depth as you move.
 function FIRE_LOCKER(x,y,k){
   const p=ROOM_MODEL(x,y,(vx,vy)=>{
-    const metal=(i,t,L)=>{BG[i]=C(GRAY,2+L*.22*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
-    const cloth=(i,t,L)=>{const stripe=HIT.w>1.12&&HIT.w<1.18||HIT.w>.74&&HIT.w<.81;BG[i]=C(stripe?YEL:GRAY,(stripe?7:1.2)+L*.25*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
-    for(const sx of [-.38,.38])drawBox(boxAt(vx+sx,vy,1,0,.018,.32,.07,2.24),metal);
-    drawBox(boxAt(vx,vy-.3,1,0,.36,.018,.07,2.24),metal);
-    for(const z of [.07,.5,1.83,2.20])drawBox(boxAt(vx,vy,1,0,.36,.32,z,z+.035),metal);
-    drawBox(boxAt(vx,vy,1,0,.20,.065,.66,1.47),cloth);
-    for(const s of [-1,1])drawRod(vx+s*.2,vy,1.4,vx+s*.29,vy+.015,1.01,.066,cloth);
-    drawBox(boxAt(vx,vy,1,0,.23,.15,1.88,1.98),solid(YEL));
-    drum(vx,vy,.17,1.98,2.10,solid(YEL));
-    for(const s of [-1,1])drawBox(boxAt(vx+s*.13,vy+.04,1,0,.07,.17,.105,.38),solid(GRAY));
+    const metal=(i,t,L)=>{BG[i]=C(GRAY,2.2+L*.22*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
+    const inside=(i,t,L)=>{BG[i]=C(GRAY,1.3+L*.12*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;}; // (the back, in the locker's shadow)
+    const band=w=>w>1.12&&w<1.17||w>.78&&w<.83||w>.3&&w<.34;
+    const cloth=(i,t,L)=>{const b=band(HIT.w);BG[i]=b?C(YEL,9+L*.2):C(WARM,2.4+L*.25*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
+    const rubber=(i,t,L)=>{BG[i]=C(GRAY,.9+L*.1*coveLight(HIT.nx,HIT.ny,HIT.nz));set(i,' ',0);return true;};
+    const plate=(i,t,L)=>{BG[i]=C(WHITE,7+L*.2);set(i,' ',0);return true;};
+    for(const sx of [-.38,.38])drawBox(boxAt(vx+sx,vy,1,0,.02,.32,0,2.24),metal); // sides
+    drawBox(boxAt(vx,vy+.3,1,0,.358,.02,.06,2.18),inside); // back, between the sides
+    drawBox(boxAt(vx,vy,1,0,.4,.33,2.18,2.24),metal); // top, over the sides
+    drawBox(boxAt(vx,vy+.01,1,0,.358,.3,0,.06),metal); // floor plate, between the sides
+    drawBox(boxAt(vx,vy+.01,1,0,.358,.3,1.82,1.85),metal); // helmet shelf
+    drawBox(boxAt(vx,vy-.335,1,0,.08,.004,2.195,2.225),plate); // number plate on the top lip
+    drawRod(vx-.358,vy+.12,1.74,vx+.358,vy+.12,1.74,.012,metal); // hanging rail
+    drawBox(boxAt(vx,vy+.1,1,0,.21,.07,.7,1.7),cloth); // the coat
+    for(const s of [-1,1])drawRod(vx+s*.21,vy+.1,1.62,vx+s*.27,vy+.05,1.0,.06,cloth); // its sleeves
+    drawBox(boxAt(vx,vy+.12,1,0,.2,.08,.12,.5),cloth); // trousers bunched over the boots
+    for(const s of [-1,1])drawBox(boxAt(vx+s*.11,vy-.02,1,0,.075,.15,.06,.34),rubber); // boots
+    drawBox(boxAt(vx,vy+.05,1,0,.17,.13,1.85,1.94),solid(YEL)); // helmet brim
+    drum(vx,vy+.05,.14,1.94,2.06,solid(YEL)); // and crown
   },[.4,.33,2.24]);p.fireLocker=k;return p;
 }
 function fireStationWall(i,u,uStep,z,d,mx,my,L){
@@ -82,7 +94,7 @@ function fireStationWall(i,u,uStep,z,d,mx,my,L){
 ROOM_DEFS.firestation={grid:boxRoom(16,12),light:.95,floor:'concrete',ceil:'strip',wall:fireStationWall,spawn:[8,10.3],props:r=>{
   const props=[EMERGENCY_TERMINAL(3.2,2.5,'fire'),FIRE_EQUIPMENT(7,1.4),FIRE_EQUIPMENT(9,1.4),
     SMALL_DESK(3.3,7.5,1.3,.55,.76,0,1,BRICK),BENCHP(3.3,8.6,0,-1),standing(3.6,1.6,BLUE)];
-  for(let k=0;k<4;k++)props.push(FIRE_LOCKER(10.5+k,10.1,k));
+  for(let k=0;k<4;k++)props.push(FIRE_LOCKER(10.5+k*.84,10.62,k)); // (in a row against the back wall, facing in)
   props.push({...sitting(3,8.6,BLUE,.45),face:[0,-1]});
   // A clear central aisle joins dispatch, the lockers and the exit. Equipment
   // stays against the bay wall rather than in the doorway approach.

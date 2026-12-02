@@ -51,14 +51,13 @@ function buildStreetLampModel(ax,ay,top){
     p.moved=moved(p.ray);if(p.kind==='tube')p.lineMoved=moved(rayRod);
   }
   return {parts,draw(x,y){
+    wireLine(x,y,.062,x,y,top,.6); // (the pole as a solid line of steel underneath: far off, thinner than a cell, its turned shape would mostly miss)
     for(const p of parts){const line=p.kind==='tube'&&p.fallback&&p.box.r*2*projX/Math.max(.02,dx*(x+p.box.x)+dy*(y+p.box.y))<1.5,B=line?p.lineBox:p.box;
       drawBox({...B,x:x+B.x,y:y+B.y},line?p.lineShade:p.shade,x||y?(line?p.lineMoved:p.moved):(line?rayRod:p.ray));
     }
   }};
 }
 function streetLampModel(ax,ay,top=LAMP_TOP){const key=ax+','+ay+','+top;let model=STREET_LAMP_MODELS.get(key);if(!model){model=buildStreetLampModel(ax,ay,top);STREET_LAMP_MODELS.set(key,model);}return model;}
-const streetLampHalo=(i,u,z)=>{const halo=Math.hypot(u/.075,(z-.065)/.065);if(halo>=1)return false;BG[i]=C(WARM,1+lampsOn*2*(1-halo));set(i,' ',0);return true;};
 function drawLamp3D(vx,vy,ax,ay,top=LAMP_TOP){
-  streetLampModel(ax,ay,top).draw(vx,vy);
-  if(lampsOn>.3)drawShape(vx+ax*2*NECK,vy+ay*2*NECK,top-.16,.075,.13,streetLampHalo);
+  streetLampModel(ax,ay,top).draw(vx,vy); // (no painted halo round the lantern: the bloom glows it)
 }

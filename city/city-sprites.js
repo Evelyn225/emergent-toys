@@ -237,9 +237,12 @@ function citySprites() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius))return;
-    if (vx * vx + vy * vy < LAMP_3D * LAMP_3D) return drawLamp3D(vx, vy, ax, ay, top); // up close: a real one
-    const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
-    drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
+    lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
+    lodDrawRest(near, () => {
+      const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
+      drawShape(vx, vy, 0, REACH + 0.08, top + NECK + 0.03, (i, u, z, du, dz, L) => lampCell(i, u, z, du, dz, L, s, top));
+    });
   });
   islandSprites();
   fairSprites();
@@ -418,8 +421,6 @@ function lampCell(i, u, z, du, dz, L, s, top = LAMP_TOP) {
     BG[i] = lit ? C(WARM, 7 + lampsOn * 7) : C(CYAN, 1 + L * .12); return set(i, ' ', 0), true;
   }
   if (z <= top && z > top - 0.03 && onLine(lu, du, 0, 0)) return steel(sl); // the drop
-  const halo = Math.hypot(lu / 0.075, lz / 0.065);
-  if (lit && halo < 1) { BG[i] = C(WARM, 1 + lampsOn * 2 * (1 - halo)); return set(i, " ", 0), true; } // a soft glow round it
   // the pole: a flared base, a collar, a finial on top
   if (z < top + 0.02 && Math.abs(u) < Math.max(du / 2, z < 0.06 ? 0.03 : 0.012)) {
     if (z < 0.06) return steel(sl * .9 + (z > .05 ? .5 : 0));
@@ -453,6 +454,13 @@ function rod(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
     if (r * 2 * projX / t > 1.5) BG[i] = C(col, 0.8 + L * 0.25 * k);
     return set(i, courierGlyph(HIT.u, HIT.v, HIT.w, bx - ax, by - ay, bz - az), C(col, L * k)), true;
   });
+}
+// a string or cord that stays whole at any distance: solid colour while it's a character wide or more, past that a
+// solid line of cells one wide (wireLine, kerb-fixtures-render.js) rather than the odd cell a ray happens to hit
+function cord(ax, ay, az, bx, by, bz, r, col = GRAY, k = 1) {
+  const t = Math.min(dx * ax + dy * ay, dx * bx + dy * by);
+  wireLine(ax, ay, az, bx, by, bz, k, col); // (always, under the rod: where the rod thins below a cell the line carries on)
+  if (t > 0.02 && r * 2 * projX / t >= 1) drawRod(ax, ay, az, bx, by, bz, r, (i, t_, L) => (BG[i] = C(col, 0.3 + L * k * 0.1), set(i, ' ', 0), true)); // (shaded as the line is)
 }
 // a point: a little sphere up close, one character far off (bz nudged so rayRod has an axis to measure along)
 const dot = (x, y, z, r, shade) => drawRod(x, y, z, x, y, z - 0.002, r, shade);
@@ -553,7 +561,11 @@ const EL_COL = 0.022, EL_PANEL = 0.07;
 function drawElPillar(p) {
   const [vx, vy] = R(p.x, p.y), d = Math.hypot(vx, vy);
   if (d > vis + 1) return;
-  if (d > 9 * lodScale()) return elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL);
+  const near = lodNear(d, 9 * lodScale()); // far off just a rod; handing over to the full steel through a dithered band
+  lodDrawRest(near, () => elSteelRod(vx, vy, 0, vx, vy, EL_BOT, EL_COL));
+  lodDraw(near, () => drawElPillarNear(vx, vy));
+}
+function drawElPillarNear(vx, vy) {
   drawBox(boxAt(vx, vy, 1, 0, 0.04, 0.04, 0, 0.025), (i, t, L) => {
     BG[i] = C(STONE, (1.2 + L * 0.25) * shadeFace(HIT.face) + (HIT.face === 5 ? .5 : 0)); return set(i, ' ', 0), true; // the footing
   });
@@ -713,9 +725,9 @@ function drawFairPost(o, vx, vy) {
 function drawMarketLantern(o, vx, vy) {
   const d = Math.hypot(vx, vy), z0 = o.z, z1 = o.z + 0.055, top = o.z + 0.07, lit = Math.max(night, overcast * 0.6);
   if (d > vis) return;
-  rod(vx - (o.first ? 0 : 0.225), vy, top, vx + (o.last ? 0 : 0.225), vy, top, 0.002, GRAY, 0.7); // (to halfway to the next lantern each way)
-  for (const [end, e] of [[o.first, -1], [o.last, 1]]) if (end) { const x = vx + e * 0.225; rod(vx, vy, top, x, vy, top, 0.002, GRAY, 0.7); rod(x, vy, 0, x, vy, top + 0.01, 0.006, GRAY); } // a post at each end of the string
-  rod(vx, vy, top, vx, vy, z1, 0.0015, GRAY, 0.7);
+  cord(vx - (o.first ? 0 : 0.225), vy, top, vx + (o.last ? 0 : 0.225), vy, top, 0.002, GRAY, 0.7); // (to halfway to the next lantern each way)
+  for (const [end, e] of [[o.first, -1], [o.last, 1]]) if (end) { const x = vx + e * 0.225; cord(vx, vy, top, x, vy, top, 0.002, GRAY, 0.7); rod(x, vy, 0, x, vy, top + 0.01, 0.006, GRAY); } // a post at each end of the string
+  cord(vx, vy, top, vx, vy, z1, 0.0015, GRAY, 0.7);
   const lw = Math.max(0.016, 0.55 * d / projX); // a cell wide at least, far off
   drawBox(boxAt(vx, vy, 1, 0, lw, lw, z0, z1), (i, t, L) => {
     // round paper: brightest down its middle, darker toward its sides, ribbed up close; a dark cap and foot
