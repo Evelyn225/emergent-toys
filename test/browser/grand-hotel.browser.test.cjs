@@ -51,7 +51,7 @@ test('all three hotel paintings can be stolen independently, inspected with Q, a
   assert.equal(result.fixed,true);
   assert.deepEqual(result.ids,['hotelmasterpiece','hotelharbour','hotelstilllife']);
   assert.equal(new Set(result.deadlines).size,1,'additional paintings never extend the escape deadline');
-  for (let n=0;n<3;n++) assert.match(result.messages[n],[/Duke of Brie/,/Harbour at First Light/,/Midnight Supper/][n]);
+  for (let n=0;n<3;n++) assert.match(result.messages[n],[/Duke of Brie/,/Harbor at First Light/,/Midnight Supper/][n]);
   assert.equal(result.empty,3);
   assert.equal(result.lobbyTimer,true,'returning to the lobby is still inside the hotel');
   assert.equal(result.quiet,true);

@@ -1522,7 +1522,7 @@ test('a car comes with its keys: Q with them in hand brings it round to the kerb
     return { ok, keys: /keys/.test(line), k, far: far > 10, near: near < 2, parked: c.parked, line: msgText, sell: sellPrice(inv[k], 0.4) };
   });
   assert.deepStrictEqual(r, { ok: true, keys: true, k: 0, far: true, near: true, parked: true, line: r.line, sell: 0 }, JSON.stringify(r));
-  assert.match(r.line, /rolls up at the kerb/);
+  assert.match(r.line, /rolls up at the curb/);
   // indoors it can't hear you
   const inside = await page.evaluate(() => { enterRoom('cinema', { word: 'CINEMA', ret: [px, py, a] }, [7, 10.5, -Math.PI / 2]); useHeldItem(); return msgText; });
   assert.match(inside, /No signal in here/);

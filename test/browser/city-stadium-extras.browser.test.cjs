@@ -37,7 +37,7 @@ test('a scarf in its club colours and a programme with the line-ups, both kept i
  const r=await p.evaluate(()=>{const scarf=inv.find(i=>i.id==='scarf'),prog=inv.find(i=>i.id==='programme');
   const pic=DENSE.scarf(scarf),cols=new Set();for(const row of pic.cols||[])for(const c of row||[])cols.add(c>>4);
   return{scarfName:itemName(scarf),progName:itemName(prog),read:readProgramme(prog)[0],held:useScarf(scarf)[0]};});
- assert.match(r.scarfName,new RegExp(f.home==='yards'?'Yards Athletic scarf':'scarf'));assert.match(r.progName,/programme: .+ v .+/);
+ assert.match(r.scarfName,new RegExp(f.home==='yards'?'Yards Athletic scarf':'scarf'));assert.match(r.progName,/program: .+ v .+/);
  assert.ok(r.read.split(',').length>=20,'both elevens named: '+r.read.slice(0,80));assert.match(r.held,/not match day|Nobody joins/);
  await p.evaluate(()=>saveGame());await p.reload();await p.waitForFunction(()=>typeof itemName==='function'&&worldReady);
  const after=await p.evaluate(()=>inv.filter(i=>i.id==='scarf'||i.id==='programme').map(i=>[i.id,i.of,i.uses]));
