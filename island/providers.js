@@ -1,0 +1,126 @@
+// How a person thinks. Node only: the browser never talks to a model.
+//
+// Diversity between people comes from three places: their personality and
+// drive (in the system prompt), their `effort`, and their `temperature`.
+// Current Claude models reject `temperature` outright (a 400), so for
+// Anthropic only effort varies. OpenAI's reasoning models also reject it and
+// take reasoning effort instead. Any OpenAI-compatible endpoint (a local
+// model, a hosted open-weight model) gets the person's own temperature.
+
+const MAX_TOKENS = 16000;
+
+// USD per million tokens, for the spend guard. A model missing here is not
+// counted, and the runner says so.
+export const PRICES = {
+  'claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.2 },
+  'claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.1 },
+  'claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01 },
+};
+
+export function costOf(model, usage) {
+  const p = PRICES[model];
+  if (!p || !usage) return null;
+  const cacheWrite = usage.cache_creation_input_tokens || 0;
+  const cacheRead = usage.cache_read_input_tokens || 0;
+  return ((usage.input_tokens || 0) * p.in + cacheWrite * p.in * 1.25 + cacheRead * p.cacheRead + (usage.output_tokens || 0) * p.out) / 1e6;
+}
+
+// Models with server-side refusal fallback on the Claude API.
+const FALLBACK_MODELS = /^claude-(fable|opus-5|sonnet-5-5)/;
+
+export async function anthropicThinker({ models }) {
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  const client = new Anthropic();
+  return async (person, { system, messages }) => {
+    const model = person.model || models[0];
+    const params = {
+      model,
+      max_tokens: MAX_TOKENS,
+      system,
+      messages,
+      output_config: { effort: person.effort },
+      cache_control: { type: 'ephemeral' },
+    };
+    let res;
+    if (FALLBACK_MODELS.test(model)) {
+      res = await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
+    } else {
+      res = await client.messages.create(params);
+    }
+    if (res.stop_reason === 'refusal') {
+      return { text: '', usage: res.usage, model: res.model, note: `refusal (${res.stop_details?.category ?? 'no category'})` };
+    }
+    const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    return { text, usage: res.usage, model: res.model, note: res.stop_reason === 'max_tokens' ? 'cut off at max_tokens' : null };
+  };
+}
+
+export async function openaiThinker({ models, baseURL }) {
+  const { OpenAI } = await import('openai');
+  const client = new OpenAI(baseURL ? { baseURL, apiKey: process.env.ISLAND_OPENAI_API_KEY || process.env.OPENAI_API_KEY || 'none' } : {});
+  return async (person, { system, messages }) => {
+    const model = person.model || models[0];
+    const params = { model, messages: [{ role: 'system', content: system }, ...messages] };
+    // Reasoning models on OpenAI itself take effort, not temperature.
+    if (!baseURL && /^(gpt-5|o\d)/.test(model)) {
+      params.reasoning_effort = person.effort;
+      params.max_completion_tokens = MAX_TOKENS;
+    } else {
+      params.temperature = person.temperature;
+      params.max_tokens = 2000;
+    }
+    const res = await client.chat.completions.create(params);
+    const u = res.usage || {};
+    return {
+      text: res.choices?.[0]?.message?.content || '',
+      usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 },
+      model,
+    };
+  };
+}
+
+// A scripted islander for tests and dry runs. It reads the manual, writes a
+// harvester, sometimes sets it running, keeps a few notes and talks a little.
+// It is deliberately simple-minded and makes no use of what it reads.
+export function mockThinker() {
+  return async (person, { messages }) => {
+    const turn = Math.ceil(messages.length / 2);
+    const last = messages[messages.length - 1].content;
+    const energy = Number((/Your energy: (-?\d+)/.exec(last) || [])[1] || 0);
+    const store = Number((/Shared store: (\d+)/.exec(last) || [])[1] || 0);
+    const me = person.name.toLowerCase();
+    const field = person.name.length % 3;
+    const out = [`I am ${person.name}. Turn ${turn}.`];
+    if (turn === 1) {
+      out.push('LS /', 'READ /doc/MANUAL.txt', `SAY I am ${person.name}. I will try field ${field}.`);
+    } else if (turn === 2) {
+      out.push(`WRITE /farm/${me}.td`, ...harvester(field), 'END', `RUN /farm/${me}.td`);
+    } else if (turn === 3 && person.name.length % 2 === 0) {
+      out.push(`DAEMON /farm/${me}.td`, `SAY My program on field ${field} now runs by itself. Eat from the store.`);
+    } else if (turn === 5) {
+      out.push(`APPEND /notes/${me}.txt`, `${person.name} was here. field ${field} answers to searching.`, 'END');
+    } else if (turn === 7) {
+      out.push('READ /core/echo', 'RUN /core/LISTEN.td');
+    } else {
+      out.push(`RUN /farm/${me}.td`);
+    }
+    if (energy <= 2 && store > 0) out.push(`EAT ${Math.min(3, store)}`);
+    return { text: out.join('\n'), usage: null, model: 'mock' };
+  };
+}
+
+function harvester(field) {
+  return [
+    '; search every tune',
+    '0 0 STORE',
+    'top:',
+    `0 LOAD ${field} HARVEST`,
+    'DUP 0 EQ JNZ fed',
+    '-1 EQ JNZ resting',
+    '0 LOAD 1 ADD 0 STORE',
+    '0 LOAD 16 LT JNZ top',
+    'SHOW "nothing" HALT',
+    'fed: DROP SHOW "fed" HALT',
+    'resting: SHOW "resting" HALT',
+  ];
+}
