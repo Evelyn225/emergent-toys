@@ -94,7 +94,11 @@ node tools/island-run.mjs --provider compat --base-url http://localhost:11434/v1
 
 `--model a,b` hands models out to people in turn, which mixes models on one
 island. Anthropic uses `ANTHROPIC_API_KEY` or an `ant auth login` profile;
-`openai` and `compat` use `OPENAI_API_KEY` or `ISLAND_OPENAI_API_KEY`.
+`openai` and `compat` use `ISLAND_OPENAI_API_KEY` (or `OPENAI_API_KEY`),
+from the environment or from a git-ignored `openai.env` in the repo root, the
+same way `api/bug-chat.js` loads its key locally. Models with no entry in
+`PRICES` (all OpenAI ones) aren't covered by `--max-usd`; `--max-tokens`
+(default 3M) is the cap there, so also set a spending limit on the key.
 
 Output goes to `island-runs/main/` (git-ignored): `world.json`, which is the
 permanent world, plus `years/year-NNN.md` to read and `year-NNN.json` with

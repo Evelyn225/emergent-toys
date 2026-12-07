@@ -57,7 +57,11 @@ export async function anthropicThinker({ models }) {
 
 export async function openaiThinker({ models, baseURL }) {
   const { OpenAI } = await import('openai');
-  const client = new OpenAI(baseURL ? { baseURL, apiKey: process.env.ISLAND_OPENAI_API_KEY || process.env.OPENAI_API_KEY || 'none' } : {});
+  // Same key convention as the site's other OpenAI routes: a per-project
+  // variable, falling back to the generic one. When neither is set, a
+  // placeholder lets a credential-injecting proxy supply the real key.
+  const apiKey = process.env.ISLAND_OPENAI_API_KEY || process.env.OPENAI_API_KEY || 'sk-placeholder';
+  const client = new OpenAI(baseURL ? { baseURL, apiKey } : { apiKey });
   return async (person, { system, messages }) => {
     const model = person.model || models[0];
     const params = { model, messages: [{ role: 'system', content: system }, ...messages] };
