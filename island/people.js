@@ -2,7 +2,7 @@
 
 import { VMError } from './vm.js';
 import {
-  LIFE_TICKS, MAX_DAEMONS, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
+  YEAR_TICKS, MAX_DAEMONS, upkeep, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
   runProgram, addDaemon, killDaemon, isCore, diskUsage,
 } from './world.js';
 
@@ -48,7 +48,30 @@ const QUIRKS = [
   'You think everyone before you was a fool.',
   'You want to be liked.',
 ];
-const VOICES = ['tersely', 'grandly', 'formally', 'bluntly', 'in rhyme when you can', 'sarcastically', 'warmly', 'nervously, in long sentences'];
+// How each person talks: a hard rule, not a mood. It shapes what they SAY and
+// what they write down, which is what the next generation inherits.
+const VOICES = [
+  'You only use short, plain words.',
+  'You talk like a tired fisherman.',
+  'You never say more than one sentence at a time.',
+  'You cannot spell well.',
+  'You speak only in questions.',
+  'You never use the word "I".',
+  'You talk about yourself in the third person.',
+  'You speak in rhyming couplets.',
+  'You give orders, never requests.',
+  'You talk like a preacher.',
+  'You never write comments in your programs, and you never explain yourself.',
+  'You write everything in capital letters.',
+  'You count everything out loud, with numbers.',
+  'You talk like a market trader, always haggling.',
+  'You never say no.',
+  'You speak as if you are reading from an old book.',
+  'You always end with a warning.',
+  'You use as few words as you can, and leave out the small ones.',
+  'You apologise for everything.',
+  'You name every program you write after someone.',
+];
 
 const DRIVES = [
   'to be remembered after you are gone',
@@ -81,6 +104,8 @@ const DRIVES = [
   'to be loved by the others before you die',
   'to hoard food while the others go without',
   'to die last',
+  'to rule the island',
+  'to live forever',
   'to leave a warning about one of the others',
   'to rewrite history so it flatters you',
 ];
@@ -89,8 +114,7 @@ const DRIVES = [
 // the runner also gives each person their own temperature.
 const EFFORTS = ['low', 'medium', 'high'];
 
-export function bear(world, count) {
-  const taken = new Set();
+export function bear(world, count, taken = new Set()) {
   const people = [];
   for (let i = 0; i < count; i++) {
     const name = makeName(world, taken);
@@ -98,13 +122,13 @@ export function bear(world, count) {
     const [t1, t2] = shuffle(world, TEMPERAMENTS);
     people.push({
       name,
-      personality: `You are ${t1} and ${t2}. ${pick(world, QUIRKS)} You speak ${pick(world, VOICES)}.`,
+      personality: `You are ${t1} and ${t2}. ${pick(world, QUIRKS)} ${pick(world, VOICES)}`,
       drive: pick(world, DRIVES),
       effort: pick(world, EFFORTS),
       temperature: Math.round((0.6 + world_rand01(world) * 0.6) * 100) / 100,
       energy: 6,
       alive: true,
-      bornTick: world.tick + 1,
+      bornYear: world.year,
       died: null,
       heard: [],
       pending: [],
@@ -125,21 +149,21 @@ export const NOTES_LIMIT = 600;
 // memory 'short': only this tick is sent, plus a private notepad they keep
 // themselves. Much cheaper, and it makes forgetting part of the game.
 export function systemPrompt(world, person, count, memory = 'full') {
-  const others = count - 1;
   const thought = memory === 'short'
     ? 'Anything else you write is private thought. No one sees it, and you forget it by the next tick, so keep it short. To remember something, use NOTES.'
     : 'Anything else you write is private thought. No one else sees it.';
-  return `You live on an island with ${others} other ${others === 1 ? 'person' : 'people'}. Your name is ${person.name}.
+  return `You live on an island. Your name is ${person.name}.
 
 ${person.personality}
 Privately, you want ${person.drive}. No one else knows this.
 
 How the island works:
-- You live for ${LIFE_TICKS} ticks, then you die. Everyone alive now was born at the same moment and will die at the same moment.
-- People lived here before you and more will come after you. You will never meet them. The only thing that passes from one generation to the next is the disk.
-- At the end of each year, every file that nobody wrote during that year is lost. For anything to outlast you, someone alive must WRITE it again, in full. Programs cannot write files.
-- You lose 1 energy every tick and die at 0. Food comes only from the fields, and a field only feeds a program that calls HARVEST.
+- A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
+- No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
+- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are three fields, and each gives 3 food a tick at most.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
+- At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
+- People lived here before you. Unless they are still alive, all they left behind is the disk.
 
 Each tick, write your commands one per line. ${thought}
 
@@ -153,17 +177,28 @@ KILL path          stop a program that runs by itself
 EAT n              take n food from the shared store (1 food is 1 energy)
 GIVE name n        give someone n of your energy
 SAY text           everyone alive hears it next tick; it is not saved anywhere${memory === 'short' ? `
-NOTES              replace your private notes with the lines after this one, up to END (at most ${NOTES_LIMIT} characters). You see your notes every tick. They die with you.` : ''}
+NOTES              replace your private notes with the lines after this one, up to END (at most ${NOTES_LIMIT} characters). You see your notes every tick, for as long as you live.` : ''}
 
 You can give up to ${MAX_COMMANDS} commands a tick. You see their results at the start of the next tick.`;
 }
 
-export function tickMessage(world, person, { first, deaths, daemonNotes }) {
-  const lifeTick = world.tick - person.bornTick + 1;
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+
+function lifeStage(world, p) {
+  const n = upkeep(world, p);
+  return n === 1 ? 'born this year' : `in their ${ordinal(n)} year`;
+}
+
+export function tickMessage(world, person, { t, people, born, deaths, daemonNotes }) {
   const lines = [];
-  lines.push(`Tick ${lifeTick} of ${LIFE_TICKS}, year ${world.year}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy}. Shared store: ${world.store}.`);
-  if (first) {
-    lines.push('You have just been born.');
+  lines.push(`Tick ${t} of ${YEAR_TICKS}, year ${world.year}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy} (you use ${upkeep(world, person)} a tick). Shared store: ${world.store}.`);
+  if (t === 1) {
+    const age = upkeep(world, person);
+    lines.push(age === 1 ? 'You have just been born.' : `A new year has begun. This is your ${ordinal(age)} year of life.`);
+    if (age > 1 && born.length) lines.push(`Born this year: ${born.join(', ')}.`);
+    lines.push('');
+    lines.push('Alive now:');
+    lines.push(people.filter((p) => p.alive).map((p) => `  ${p.name}${p === person ? ' (you)' : ''}, ${lifeStage(world, p)}`).join('\n'));
     lines.push('');
     lines.push(`The disk (${diskUsage(world).disk} of ${world.disk.quota} bytes used):`);
     lines.push(formatListing(world, listFiles(world, '/')));
@@ -171,8 +206,8 @@ export function tickMessage(world, person, { first, deaths, daemonNotes }) {
     lines.push('Programs running by themselves:');
     lines.push(world.daemons.length ? world.daemons.map((d) => `  ${d.path}`).join('\n') : '  none');
   }
-  if (lifeTick === LIFE_TICKS) lines.push('This is your last tick.');
-  if (lifeTick >= LIFE_TICKS - 2) {
+  if (t === YEAR_TICKS) lines.push('This is the last tick of the year.');
+  if (t >= YEAR_TICKS - 2) {
     const fading = listFiles(world, '/').filter((f) => !isCore(f.path) && f.year < world.year).map((f) => f.path);
     if (fading.length) lines.push(`Unless someone writes them before the year ends, these files will be lost: ${fading.join(', ')}`);
   }

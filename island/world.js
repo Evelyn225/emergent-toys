@@ -3,9 +3,13 @@
 // world replays exactly from its seed and the islanders' words.
 //
 // The rules, in full:
-// - Each year three people are born together and live 16 ticks.
-// - Everyone loses 1 energy a tick and dies at 0. Food comes only from
-//   programs that call HARVEST with the right tune for a field.
+// - A year is 16 ticks. At the start of each year, people are born to bring
+//   the island back to three.
+// - No one dies of old age. A person dies at 0 energy, and living costs more
+//   every year: 1 energy a tick in their first year, 2 in their second, and
+//   so on. Food comes only from programs that call HARVEST with the right
+//   tune for a field.
+// - Whoever is alive at the end of a year carries on into the next.
 // - Food harvested by background programs goes to a shared store. The store
 //   is empty at the start of every year.
 // - At the end of each year, every file that nobody wrote that year is lost.
@@ -17,7 +21,7 @@ import { run as runVM, VMError, popcount8 } from './vm.js';
 import { MANUAL, LISTEN, LORE, SEASONS } from './texts.js';
 
 export const TICKS_PER_SEASON = 4;
-export const LIFE_TICKS = 16; // one generation lives one year
+export const YEAR_TICKS = 16;
 export const HARVEST_YIELD = 3;
 export const FIELDS = 3;
 export const RUN_GAS = 2000;
@@ -65,7 +69,7 @@ export function shuffle(world, list) {
 export function createWorld({ seed = 1 } = {}) {
   seed = seed >>> 0;
   const world = {
-    version: 2,
+    version: 3,
     seed,
     rng: hash32(seed, 1),
     year: 0, // generations that have lived; the first generation is year 0
@@ -73,6 +77,7 @@ export function createWorld({ seed = 1 } = {}) {
     store: 0,
     disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
+    living: [], // people who survived the last year, carried into the next
     fields: { tunes: [], harvested: [] },
     core: { layer: 0, step: 0, callsThisTick: 0 },
   };
@@ -167,6 +172,14 @@ export function forget(world) {
     eraseFile(world, path);
   }
   return lost;
+}
+
+// ---------- people ----------
+
+// What staying alive costs a person each tick: 1 in their first year of life,
+// 2 in their second, and so on.
+export function upkeep(world, person) {
+  return world.year - person.bornYear + 1;
 }
 
 // ---------- fields ----------

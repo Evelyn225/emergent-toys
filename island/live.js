@@ -6,21 +6,23 @@
 // requests can never advance the island at the same time, and money spent is
 // counted even if the tick then fails.
 
-import { createWorld, seasonName, diskUsage, LIFE_TICKS } from './world.js';
+import { createWorld, seasonName, diskUsage, upkeep, YEAR_TICKS } from './world.js';
 import { startGeneration, stepGeneration, finishGeneration } from './sim.js';
 import { costOf } from './providers.js';
 
-// v2: the island was restarted when random decay was replaced by forgetting.
-// The v1 state is only read for its budget, so a restart cannot reset what
-// has been spent this month.
-export const STATE_KEY = 'bitrot/v2/state.json';
-const LEGACY_STATE_KEY = 'bitrot/state.json';
-export const yearKey = (y) => `bitrot/v2/years/year-${String(y).padStart(4, '0')}.json`;
+// The island has been restarted when its rules changed: v2 when random decay
+// became forgetting, v3 when food became life. Older states are read only for
+// their budget, so a restart cannot reset what has been spent this month.
+export const STATE_KEY = 'bitrot/v3/state.json';
+const LEGACY_STATE_KEYS = ['bitrot/v2/state.json', 'bitrot/state.json'];
+export const yearKey = (y) => `bitrot/v3/years/year-${String(y).padStart(4, '0')}.json`;
 // A tick holds the lock at most this long. The function itself is cut off at
 // 60 seconds (api/bitrot.js), so a lock older than that belongs to a tick
 // that died without cleaning up.
 const LOCK_MS = 70_000;
 const RECENT_TURNS = 3;
+// The log runs across years, so a visitor can scroll back past a birth.
+const LOG_KEEP = 400;
 
 export class Busy extends Error {}
 export class Asleep extends Error {}
@@ -51,6 +53,7 @@ export function newState(seed, now = Date.now()) {
     busy: null,
     budget: freshBudget(now),
     years: [],
+    log: [],
     lastTickAt: null,
   };
 }
@@ -67,9 +70,11 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
   let { state, etag } = await loadState(store);
   if (!state) {
     state = newState(settings.seed, now);
-    const old = await store.read(LEGACY_STATE_KEY);
-    if (old) {
+    for (const key of LEGACY_STATE_KEYS) {
+      const old = await store.read(key);
+      if (!old) continue;
       try { state.budget = JSON.parse(old.text).budget || state.budget; } catch { /* keep a fresh budget */ }
+      break;
     }
   }
   if (state.busy && now - state.busy.since < LOCK_MS) throw new Busy(`a tick is already running (or died mid-way); try again in ${Math.ceil((LOCK_MS - (now - state.busy.since)) / 1000)}s`);
@@ -95,7 +100,11 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
     const world = state.world;
     if (!state.gen) {
       state.gen = startGeneration(world, { people: settings.people, memory: settings.memory, models: [settings.model] });
-      emit({ type: 'born', year: state.gen.year, people: state.gen.people.map(personView) });
+      emit({ type: 'born', year: state.gen.year, born: state.gen.born, people: state.gen.people.map((p) => personView(world, p)) });
+      log(state, [
+        { tick: world.tick + 1, type: 'year-start', year: state.gen.year, born: state.gen.born },
+        ...state.gen.born.map((who) => ({ tick: world.tick + 1, type: 'birth', who })),
+      ]);
     }
     emit({ type: 'thinking', tick: state.gen.t + 1, names: state.gen.people.filter((p) => p.alive).map((p) => p.name) });
     const res = await stepGeneration(world, state.gen, {
@@ -106,8 +115,13 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
       }),
     });
     emit({ type: 'tick', tick: res.tick, events: res.events });
+    log(state, res.events);
     if (res.done) {
+      const seen = state.gen.events.length;
       const layer = finishGeneration(world, state.gen);
+      const ending = layer.events.slice(seen);
+      if (ending.length) emit({ type: 'tick', tick: res.tick, events: ending });
+      log(state, ending);
       await store.write(yearKey(layer.year), JSON.stringify(layer));
       state.years.push(yearSummary(layer));
       state.gen = null;
@@ -126,9 +140,14 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
   }
 }
 
-function personView(p) {
+function log(state, events) {
+  state.log = (state.log || []).concat(events).slice(-LOG_KEEP);
+}
+
+function personView(world, p) {
   return {
     name: p.name, personality: p.personality, drive: p.drive, effort: p.effort,
+    bornYear: p.bornYear, upkeep: upkeep(world, p),
     energy: p.energy, alive: p.alive, died: p.died, notes: p.notes || '',
   };
 }
@@ -137,7 +156,7 @@ export function yearSummary(layer) {
   const count = (type) => layer.events.filter((e) => e.type === type).length;
   return {
     year: layer.year,
-    people: layer.people.map((p) => ({ name: p.name, died: p.died })),
+    people: layer.people.map((p) => ({ name: p.name, bornYear: p.bornYear, died: p.died })),
     files: Object.keys(layer.disk.files).length,
     bytes: layer.usage.disk,
     lost: layer.lost.length,
@@ -156,7 +175,7 @@ export function publicView(state, settings) {
     year: w.year,
     worldTick: w.tick,
     lifeTick: gen ? gen.t : 0,
-    lifeTicks: LIFE_TICKS,
+    lifeTicks: YEAR_TICKS,
     season: seasonName(Math.max(1, w.tick + (gen ? 0 : 1))),
     store: w.store,
     disk: {
@@ -167,11 +186,12 @@ export function publicView(state, settings) {
     },
     daemons: w.daemons,
     core: { layer: w.core.layer, step: w.core.step },
+    // Between years, the people waiting to see the next one.
     people: gen ? gen.people.map((p) => ({
-      ...personView(p),
+      ...personView(w, p),
       turns: p.turns.slice(-RECENT_TURNS).map((t) => ({ tick: t.tick, thought: t.thought, commands: t.commands, results: t.results, note: t.note })),
-    })) : [],
-    events: gen ? gen.events.slice(-60) : [],
+    })) : (w.living || []).map((p) => ({ ...personView(w, p), turns: [] })),
+    events: (state.log || []).slice(-LOG_KEEP),
     years: state.years,
     budget: { month: state.budget.month, usd: state.budget.usd, tokens: state.budget.tokens, calls: state.budget.calls, cap: settings.monthlyUsd },
     model: settings.model,
