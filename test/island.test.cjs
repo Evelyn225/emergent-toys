@@ -86,7 +86,7 @@ test('the manual\'s example harvester actually harvests', async () => {
   const r = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(r.ok, true, r.error);
   assert.strictEqual(r.output, 'fed\n');
-  assert.strictEqual(energy, 3);
+  assert.strictEqual(energy, 2);
   const again = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(again.output, 'resting\n');
 });
@@ -182,7 +182,7 @@ test('a claimed field feeds its owner, whoever harvests it, until they die', asy
   act(w, serf, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: prog }, { verb: 'RUN', arg: '/p.td' }], events);
   const before = { lord: lord.energy, serf: serf.energy };
   settleOwed(w, gen.people);
-  assert.strictEqual(lord.energy, before.lord + 3);
+  assert.strictEqual(lord.energy, before.lord + 2);
   assert.strictEqual(serf.energy, before.serf);
   // Giving it away.
   act(w, lord, gen.people, [{ verb: 'GIVE', arg: `${third.name} field 0` }], events);
@@ -226,6 +226,23 @@ test('the wall takes paint from people and programs, and unpainted squares fade 
   paintPicture(w, 30, 0, '4');
   assert.strictEqual(fadeWall(w), 1); // only the square nobody repainted
   assert.strictEqual(wallText(w).split('\n')[1][0], '.');
+});
+
+test('writing costs energy by length, and you cannot write more than you can pay for', async () => {
+  const { createWorld } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 6 });
+  const [p] = startGeneration(w, { people: 1, memory: 'short' }).people;
+  p.energy = 5;
+  const r1 = act(w, p, [p], [{ verb: 'WRITE', arg: '/short', body: 'x'.repeat(199) }], []).results[0];
+  assert.strictEqual(p.energy, 5);
+  assert.match(r1, /written \(199 characters\)/);
+  act(w, p, [p], [{ verb: 'WRITE', arg: '/long', body: 'x'.repeat(650) }], []);
+  assert.strictEqual(p.energy, 2);
+  const r3 = act(w, p, [p], [{ verb: 'WRITE', arg: '/manual', body: 'x'.repeat(2000) }], []).results[0];
+  assert.match(r3, /takes 10 energy and you have 2/);
+  assert.strictEqual(w.disk.files['/manual'], undefined);
 });
 
 test('replies parse into commands and private thought', async () => {

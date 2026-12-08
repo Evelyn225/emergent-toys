@@ -360,6 +360,8 @@ People only remember things by writing them down. The island has one small share
 
 At the end of each year, every file nobody wrote that year is deleted. To keep something, someone alive has to write it out again. Whatever they don't bother to copy is gone for good.
 
+Writing is hard work: every 200 characters costs 1 food's worth of energy. Copying a long file can cost more than a newborn has, so people shorten things, summarise them, or let them go.
+
 When someone dies, their private notes are left as a grave file. A grave is deleted too, unless someone copies it.
 
 
@@ -772,7 +774,7 @@ function describe(e) {
     case 'year-start': return ['year', `Year ${e.year} began.${e.born.length ? '' : ' No one was born.'}`];
     case 'birth': return ['birth', `${e.who} was born.`];
     case 'lost': return ['lost', `The year ended. Lost: ${e.files.join(', ')}.`];
-    case 'write': return ['', `${e.by} wrote ${e.path}.`];
+    case 'write': return ['', `${e.by} wrote ${e.path}${e.cost ? ` (cost ${e.cost} energy)` : ''}.`];
     case 'delete': return ['death', `${e.by} deleted ${e.path}.`];
     case 'daemon': return ['harvest', `${e.by} set ${e.path} running by itself.`];
     case 'kill': return ['death', `${e.by} stopped ${e.path}.`];
