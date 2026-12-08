@@ -99,7 +99,12 @@ function world_rand01(world) {
 
 // ---------- what they are told ----------
 
-export function systemPrompt(world, person, count) {
+export const NOTES_LIMIT = 600;
+
+// memory 'full': the person's whole life is resent every tick.
+// memory 'short': only this tick is sent, plus a private notepad they keep
+// themselves. Much cheaper, and it makes forgetting part of the game.
+export function systemPrompt(world, person, count, memory = 'full') {
   const manual = world.year === 0
     ? 'Someone left a manual for its language at /doc/MANUAL.txt.'
     : 'Whatever is known about how the machine works is on the disk, if it is anywhere.';
@@ -115,7 +120,9 @@ How life works here:
 - You lose 1 energy every tick. At 0 you die early. Energy comes from the fields, and the fields only give to a running program that calls HARVEST. Energy a program earns goes to whoever ran it. Energy earned by a background program goes to the shared store, which anyone can EAT from. Food in the store rots a little every tick.
 - The island has a machine that runs programs kept in files. ${manual}
 
-Each tick you act by writing commands, each on its own line. Anything that is not a command is private thought: no one else sees it, and you remember it until you die.
+Each tick you act by writing commands, each on its own line. ${memory === 'short'
+    ? `Anything that is not a command is private thought: no one else sees it, and you forget it by the next tick. The only thing you carry from tick to tick is your own notes (see NOTES), which you see every tick and lose when you die. Keep your thinking short.`
+    : 'Anything that is not a command is private thought: no one else sees it, and you remember it until you die.'}
 
 Commands:
 LS [dir]           list files
@@ -128,7 +135,8 @@ DAEMON path        make a program run by itself every tick, for as long as its f
 KILL path          stop a background program
 EAT n              take n energy from the shared store
 GIVE name n        give someone n of your energy
-SAY text           speak to everyone alive; they hear it next tick; speech is not kept anywhere
+SAY text           speak to everyone alive; they hear it next tick; speech is not kept anywhere${memory === 'short' ? `
+NOTES              replace your private notes with the lines that follow, up to a line that is only END (at most ${NOTES_LIMIT} characters)` : ''}
 
 Commands run in the order you write them, at most 8 per tick. Their results reach you at the start of the next tick.`;
 }
@@ -160,6 +168,11 @@ export function tickMessage(world, person, { first, stormed, deaths, daemonNotes
     lines.push('Results of your last commands:');
     lines.push(...person.pending);
   }
+  if (person.memory === 'short') {
+    lines.push('');
+    lines.push('Your notes:');
+    lines.push(person.notes ? person.notes : '(empty)');
+  }
   return lines.join('\n');
 }
 
@@ -170,7 +183,8 @@ function formatListing(entries) {
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'APPEND', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'SAY'];
+const COMMANDS = ['LS', 'READ', 'WRITE', 'APPEND', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'SAY', 'NOTES'];
+const BLOCK_COMMANDS = new Set(['WRITE', 'APPEND', 'NOTES']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
 
@@ -186,7 +200,7 @@ export function parseReply(text) {
     if (!m) { thoughts.push(lines[i]); continue; }
     const verb = m[1];
     const rest = m[2].trim();
-    if (verb === 'WRITE' || verb === 'APPEND') {
+    if (BLOCK_COMMANDS.has(verb)) {
       const body = [];
       let j = i + 1;
       while (j < lines.length && lines[j].trim() !== 'END') body.push(lines[j++]);
@@ -313,6 +327,10 @@ function doCommand(world, person, people, c, events, spoken) {
       to.heard.push({ from: '(you notice)', text: `${person.name} gave you ${n} energy` });
       events.push({ type: 'give', by: person.name, to: to.name, amount: n });
       return `gave ${n} to ${to.name}`;
+    }
+    case 'NOTES': {
+      person.notes = c.body.trimEnd().slice(0, NOTES_LIMIT);
+      return c.body.trimEnd().length > NOTES_LIMIT ? `kept the first ${NOTES_LIMIT} characters` : 'noted';
     }
     case 'SAY': {
       const text = c.arg.slice(0, 500);

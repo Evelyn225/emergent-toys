@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Bitrot Island: generations of AI islanders who inherit nothing but a decaying disk.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Eve Net">
+<meta property="og:title" content="Bitrot Island">
+<meta property="og:description" content="Generations of AI islanders who inherit nothing but a decaying disk.">
+<meta property="og:url" content="https://evenet.fun/bitrot">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+<title>Bitrot Island</title>
+<style>
+@font-face { font-family: 'Bank'; src: url('/F25_Bank_Printer.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Iso'; src: url('/ISOCPEUR.ttf') format('truetype'); font-display: swap; }
+
+:root {
+  --sea: #0b1416;
+  --deep: #0f1c1f;
+  --line: #22383b;
+  --ink: #d9d3c3;
+  --dim: #7f8c86;
+  --rust: #c8643c;
+  --moss: #8fae7a;
+  --tide: #5ea3a0;
+  --gold: #d8b25a;
+  --mono: 'Bank', ui-monospace, 'Courier New', monospace;
+  --label: 'Iso', 'Bank', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--sea); color: var(--ink); font: 15px/1.45 var(--mono); }
+body {
+  background-image: radial-gradient(rgba(94,163,160,.06) 1px, transparent 1px);
+  background-size: 6px 6px;
+  min-height: 100vh;
+}
+a { color: var(--tide); }
+button {
+  font: inherit; color: var(--ink); background: var(--deep); border: 1px solid var(--line);
+  padding: 6px 12px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--tide); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
+button.on { border-color: var(--rust); color: var(--rust); }
+input { font: inherit; color: var(--ink); background: var(--sea); border: 1px solid var(--line); padding: 6px 8px; }
+
+header { padding: 22px 28px 14px; border-bottom: 1px solid var(--line); }
+.home { font: 13px var(--label); color: var(--dim); text-decoration: none; letter-spacing: .08em; }
+h1 {
+  margin: 6px 0 4px; font: 400 44px/1 var(--mono); letter-spacing: .06em;
+  color: var(--ink); text-shadow: 2px 0 0 rgba(200,100,60,.55), -1px 0 0 rgba(94,163,160,.5);
+}
+h1 .rot { color: var(--rust); }
+.tagline { color: var(--dim); margin: 0; max-width: 760px; }
+
+.status { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 28px; border-bottom: 1px solid var(--line); align-items: center; }
+.stat { font: 13px var(--label); color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
+.stat b { font: 17px var(--mono); color: var(--ink); text-transform: none; letter-spacing: 0; margin-left: 6px; }
+.budget { display: inline-block; width: 120px; height: 8px; border: 1px solid var(--line); vertical-align: middle; margin-left: 8px; }
+.budget i { display: block; height: 100%; background: var(--gold); }
+.controls { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.msg { padding: 8px 28px; color: var(--gold); min-height: 1.45em; }
+.msg.err { color: var(--rust); }
+
+main { display: grid; grid-template-columns: minmax(300px, 1.1fr) minmax(260px, .9fr) minmax(320px, 1.1fr); gap: 0; }
+section { border-right: 1px solid var(--line); padding: 16px 20px 28px; min-width: 0; }
+section:last-child { border-right: 0; }
+h2 { font: 13px var(--label); color: var(--tide); letter-spacing: .14em; text-transform: uppercase; margin: 0 0 12px; }
+
+.person { border: 1px solid var(--line); background: rgba(15,28,31,.85); padding: 12px 14px; margin-bottom: 12px; }
+.person.dead { opacity: .5; }
+.person.thinking { border-color: var(--tide); }
+.person .name { font-size: 20px; }
+.person .name small { font: 12px var(--label); color: var(--dim); margin-left: 8px; letter-spacing: .06em; }
+.person .who { color: var(--dim); font-size: 13px; margin: 2px 0 6px; }
+.person .wants { font-size: 13px; color: var(--gold); }
+.pips { margin: 6px 0; letter-spacing: 2px; color: var(--moss); }
+.pips .empty { color: var(--line); }
+.mind { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.thought { color: #b9c4bf; font-style: italic; white-space: pre-wrap; font-size: 13px; }
+.cmds { margin: 6px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--ink); background: var(--sea); padding: 6px 8px; border-left: 2px solid var(--rust); max-height: 260px; overflow: auto; }
+.notes { margin-top: 6px; font-size: 12px; color: var(--dim); white-space: pre-wrap; }
+.notes b { color: var(--tide); font-weight: 400; }
+.thinking-dots::after { content: '...'; animation: dots 1.2s steps(4) infinite; display: inline-block; width: 0; overflow: hidden; vertical-align: bottom; }
+@keyframes dots { to { width: 1.6em; } }
+
+.feed { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.feed li { padding: 4px 0; border-bottom: 1px solid rgba(34,56,59,.6); }
+.feed .t { color: var(--dim); margin-right: 6px; }
+.feed .storm { color: var(--rust); }
+.feed .harvest { color: var(--moss); }
+.feed .death { color: var(--rust); }
+.feed .core { color: var(--gold); }
+.feed .say { color: #b9c4bf; }
+
+.files { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; }
+.files li { display: flex; gap: 8px; padding: 3px 4px; cursor: pointer; }
+.files li:hover, .files li.sel { background: var(--deep); }
+.files .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files .m { color: var(--dim); }
+.files .daemon .p::after { content: ' (runs)'; color: var(--moss); }
+.viewer { border: 1px solid var(--line); background: var(--sea); }
+.viewer .head { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); align-items: center; }
+.viewer pre { margin: 0; padding: 10px; white-space: pre-wrap; word-break: break-word; font: 13px/1.4 var(--mono); max-height: 420px; overflow: auto; }
+.viewer .out { border-top: 1px solid var(--line); color: var(--moss); }
+.echo { margin-top: 14px; padding: 10px; border: 1px solid #4a3d1f; color: var(--gold); font-size: 13px; white-space: pre-wrap; }
+.usage { font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+
+.strata { border-top: 1px solid var(--line); padding: 16px 28px 40px; }
+.layers { display: flex; flex-direction: column-reverse; gap: 2px; max-width: 900px; }
+.layer { display: flex; gap: 14px; align-items: baseline; padding: 6px 10px; cursor: pointer; font-size: 13px; border: 1px solid transparent; }
+.layer:nth-child(odd) { background: #13201f; } .layer:nth-child(even) { background: #17241f; }
+.layer:hover, .layer.sel { border-color: var(--gold); }
+.layer .y { color: var(--gold); width: 70px; }
+.layer .m { color: var(--dim); }
+.dig-banner { background: #2a2312; color: var(--gold); padding: 8px 28px; display: none; justify-content: space-between; align-items: center; }
+.dig-banner.on { display: flex; }
+
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; } section { border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="/">&larr; EVE NET</a>
+  <h1>BIT<span class="rot">R</span>OT ISLAND</h1>
+  <p class="tagline">Three people are born together, live one year, and die. They remember nothing. All they leave the next generation is a small disk, and the disk decays.</p>
+</header>
+
+<div class="status" id="status"></div>
+<div class="dig-banner" id="dig-banner"><span id="dig-text"></span><button id="dig-exit">back to the present</button></div>
+<div class="msg" id="msg"></div>
+
+<main>
+  <section>
+    <h2 id="people-title">The living</h2>
+    <div id="people"></div>
+  </section>
+  <section>
+    <h2>What happened</h2>
+    <ul class="feed" id="feed"></ul>
+  </section>
+  <section>
+    <h2>The disk</h2>
+    <div class="usage" id="usage"></div>
+    <ul class="files" id="files"></ul>
+    <div class="viewer" id="viewer" hidden>
+      <div class="head"><span id="v-meta"></span><button id="v-run" hidden>run it here</button></div>
+      <pre id="v-body"></pre>
+      <pre class="out" id="v-out" hidden></pre>
+    </div>
+    <div class="echo" id="echo" hidden></div>
+  </section>
+</main>
+
+<div class="strata">
+  <h2>Strata</h2>
+  <div class="layers" id="layers"></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+// Every string from the island is model output: it only ever goes in as text.
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') n.className = v;
+    else if (k === 'on') for (const [ev, fn] of Object.entries(v)) n.addEventListener(ev, fn);
+    else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) n.append(k instanceof Node ? k : String(k));
+  return n;
+}
+
+const KEY_STORE = 'bitrot-admin-key';
+let view = null;      // the present
+let dig = null;       // a finished year being looked at, or null
+let running = false;
+let auto = false;
+let selected = null;
+const live = {};      // name -> { thinking, thought, commands } during a tick
+
+function setMsg(text, err = false) { $('msg').textContent = text || ''; $('msg').className = 'msg' + (err ? ' err' : ''); }
+
+async function load() {
+  const r = await fetch('/api/bitrot', { cache: 'no-store' });
+  const data = await r.json();
+  if (!r.ok) { setMsg(data.error || 'could not reach the island', true); return; }
+  view = data;
+  render();
+}
+
+// ---------- status and controls ----------
+
+function renderStatus() {
+  const s = $('status');
+  s.replaceChildren();
+  const v = view || {};
+  const b = v.budget || { usd: 0, cap: 1 };
+  if (!v.empty) {
+    s.append(
+      el('span', { class: 'stat' }, 'Year', el('b', {}, v.year)),
+      el('span', { class: 'stat' }, 'Tick', el('b', {}, v.lifeTick ? `${v.lifeTick} / ${v.lifeTicks}` : 'between lives')),
+      el('span', { class: 'stat' }, 'Season', el('b', {}, v.season)),
+      el('span', { class: 'stat' }, 'Store', el('b', {}, v.store)),
+      el('span', { class: 'stat' }, 'Core', el('b', {}, `${v.core.layer}.${v.core.step}`)),
+    );
+  } else {
+    s.append(el('span', { class: 'stat' }, 'The island', el('b', {}, 'has not begun')));
+  }
+  const pct = Math.min(100, (b.usd / b.cap) * 100);
+  s.append(el('span', { class: 'stat', title: `${b.tokens || 0} tokens, ${b.calls || 0} calls this month` },
+    'Spent', el('b', {}, `$${b.usd.toFixed(2)} / $${b.cap.toFixed(2)}`),
+    el('span', { class: 'budget' }, el('i', { style: `width:${pct}%` }))));
+
+  const c = el('span', { class: 'controls' });
+  const key = localStorage.getItem(KEY_STORE);
+  if (key) {
+    c.append(
+      el('button', { id: 'step', disabled: running || dig ? '' : null, on: { click: () => step() } }, running ? 'thinking...' : 'advance one tick'),
+      el('button', { class: auto ? 'on' : '', disabled: dig ? '' : null, on: { click: toggleAuto } }, auto ? 'auto: on' : 'auto: off'),
+      el('button', { title: 'forget the key on this browser', on: { click: () => { localStorage.removeItem(KEY_STORE); auto = false; renderStatus(); } } }, 'lock'),
+    );
+  } else {
+    const input = el('input', { type: 'password', placeholder: 'keeper key', size: 12, autocomplete: 'off' });
+    c.append(input, el('button', { on: { click: () => { if (input.value) { localStorage.setItem(KEY_STORE, input.value); renderStatus(); } } } }, 'unlock'));
+  }
+  s.append(c);
+}
+
+function toggleAuto() {
+  auto = !auto;
+  renderStatus();
+  if (auto && !running) step();
+}
+
+// ---------- advancing ----------
+
+async function step() {
+  if (running || dig) return;
+  running = true;
+  renderStatus();
+  setMsg('');
+  try {
+    const r = await fetch('/api/bitrot', { method: 'POST', headers: { 'x-bitrot-key': localStorage.getItem(KEY_STORE) || '' } });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      if (r.status === 401) localStorage.removeItem(KEY_STORE);
+      throw new Error(e.error || `the island did not answer (${r.status})`);
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const line = chunk.split('\n').find((l) => l.startsWith('data: '));
+        if (line) onEvent(JSON.parse(line.slice(6)));
+      }
+    }
+  } catch (err) {
+    auto = false;
+    setMsg(err.message, true);
+  } finally {
+    running = false;
+    for (const k of Object.keys(live)) delete live[k];
+    renderStatus();
+    if (auto) setTimeout(step, 1500);
+  }
+}
+
+function onEvent(e) {
+  if (e.type === 'born') {
+    setMsg(`Year ${e.year}: ${e.people.map((p) => p.name).join(', ')} are born.`);
+    view = { ...view, empty: false, people: e.people.map((p) => ({ ...p, turns: [] })), lifeTick: 0 };
+    renderPeople();
+  } else if (e.type === 'thinking') {
+    for (const n of e.names) live[n] = { thinking: true };
+    renderPeople();
+  } else if (e.type === 'thought') {
+    live[e.name] = { thinking: false, thought: e.thought, commands: e.commands, note: e.note };
+    renderPeople();
+  } else if (e.type === 'tick') {
+    for (const ev of e.events) $('feed').prepend(feedItem(ev));
+  } else if (e.type === 'year') {
+    setMsg(`Year ${e.summary.year} is over. Everyone is dead. The disk is all that is left.`);
+  } else if (e.type === 'state') {
+    view = e.view;
+    render();
+  } else if (e.type === 'error') {
+    auto = false;
+    setMsg(e.message, true);
+  }
+}
+
+// ---------- people ----------
+
+function pips(n) {
+  const full = Math.max(0, Math.min(20, n));
+  return el('div', { class: 'pips', title: `${n} energy` }, '■'.repeat(full), el('span', { class: 'empty' }, n < 6 ? '□'.repeat(6 - Math.max(0, n)) : ''), ` ${n}`);
+}
+
+function cmdText(cmds) {
+  return cmds.map((c) => `${c.verb}${c.arg ? ' ' + c.arg : ''}${c.body != null ? '\n' + c.body + 'END' : ''}`).join('\n');
+}
+
+function renderPeople() {
+  const box = $('people');
+  box.replaceChildren();
+  const people = dig ? dig.people : (view?.people || []);
+  $('people-title').textContent = dig ? `The people of year ${dig.year}` : 'The living';
+  if (!people.length) {
+    box.append(el('p', { class: 'who' }, view?.empty ? 'No one has been born yet.' : 'No one is alive. The next generation is born on the next tick.'));
+    return;
+  }
+  for (const p of people) {
+    const alive = dig ? false : p.alive;
+    const now = live[p.name];
+    const last = dig ? p.turns[p.turns.length - 1] : p.turns?.[p.turns.length - 1];
+    const card = el('div', { class: 'person' + (alive ? '' : ' dead') + (now?.thinking ? ' thinking' : '') },
+      el('div', { class: 'name' }, p.name, el('small', {}, p.died ? `died tick ${p.died.tick}, ${p.died.cause}` : `effort ${p.effort}`)),
+      el('div', { class: 'who' }, p.personality),
+      el('div', { class: 'wants' }, 'secretly wants ' + p.drive),
+      alive ? pips(p.energy) : null,
+    );
+    const mind = el('div', { class: 'mind' });
+    if (now?.thinking) {
+      mind.append(el('span', { class: 'thought thinking-dots' }, 'thinking'));
+    } else if (now) {
+      if (now.thought) mind.append(el('div', { class: 'thought' }, now.thought));
+      if (now.commands?.length) mind.append(el('pre', { class: 'cmds' }, cmdText(now.commands)));
+      if (now.note) mind.append(el('div', { class: 'notes' }, now.note));
+    } else if (last) {
+      mind.append(el('div', { class: 'notes' }, `tick ${last.tick}`));
+      if (last.thought) mind.append(el('div', { class: 'thought' }, last.thought));
+      if (last.commands?.length) mind.append(el('pre', { class: 'cmds' }, cmdText(last.commands)));
+    }
+    if (mind.childNodes.length) card.append(mind);
+    if (p.notes) card.append(el('div', { class: 'notes' }, el('b', {}, 'notes: '), p.notes));
+    box.append(card);
+  }
+}
+
+// ---------- feed ----------
+
+function describe(e) {
+  switch (e.type) {
+    case 'storm': return ['storm', `a storm tore through ${e.files.join(', ') || 'nothing'}`];
+    case 'rot': return ['storm', `the disk rotted between lives (${e.files.length} files changed)`];
+    case 'harvest': return ['harvest', `field ${e.field} fed ${e.by || 'the store'} through ${e.path}`];
+    case 'death': return ['death', `${e.who} died (${e.cause})`];
+    case 'write': return ['', `${e.by} wrote ${e.path}`];
+    case 'append': return ['', `${e.by} added to ${e.path}`];
+    case 'delete': return ['death', `${e.by} deleted ${e.path}`];
+    case 'daemon': return ['harvest', `${e.by} set ${e.path} running by itself`];
+    case 'kill': return ['death', `${e.by} stopped ${e.path}`];
+    case 'eat': return ['', `${e.by} ate ${e.amount}`];
+    case 'give': return ['', `${e.by} gave ${e.to} ${e.amount}`];
+    case 'say': return ['say', `${e.by}: "${e.text}"`];
+    case 'run': return ['', `${e.by} ran ${e.path}${e.ok ? '' : ' (it failed)'}${e.earned ? `, +${e.earned}` : ''}`];
+    case 'core': return ['core', `the core said "${e.word}"`];
+    case 'core-layer': return ['core', `a layer of the core opened${e.gift ? `: ${e.gift}` : ''}`];
+    case 'daemon-result': return ['storm', e.starved ? `${e.path} could not run` : `${e.path} broke: ${e.error}`];
+    default: return ['', e.type];
+  }
+}
+function feedItem(e) {
+  const [cls, text] = describe(e);
+  return el('li', { class: cls }, el('span', { class: 't' }, `t${e.tick}`), text);
+}
+function renderFeed() {
+  const events = dig ? dig.events : (view?.events || []);
+  $('feed').replaceChildren(...events.slice().reverse().slice(0, 200).map(feedItem));
+}
+
+// ---------- disk ----------
+
+function currentDisk() {
+  if (dig) {
+    return {
+      files: Object.entries(dig.disk.files).sort(([a], [b]) => a.localeCompare(b)).map(([path, f]) => ({ path, size: f.data.length, year: f.year, author: f.author, data: f.data })),
+      daemons: dig.daemons, quota: dig.disk.quota, vaultQuota: dig.disk.vaultQuota, usage: dig.usage,
+    };
+  }
+  const d = view?.disk;
+  return d ? { files: d.files, daemons: view.daemons, quota: d.quota, vaultQuota: d.vaultQuota, usage: d.usage } : null;
+}
+
+function renderDisk() {
+  const d = currentDisk();
+  $('files').replaceChildren();
+  if (!d) { $('usage').textContent = ''; return; }
+  $('usage').textContent = `${d.usage.disk} / ${d.quota} bytes used, vault ${d.usage.vault} / ${d.vaultQuota}`;
+  const running = new Set((d.daemons || []).map((x) => x.path));
+  for (const f of d.files) {
+    $('files').append(el('li', {
+      class: (running.has(f.path) ? 'daemon ' : '') + (selected === f.path ? 'sel' : ''),
+      on: { click: () => { selected = f.path; renderDisk(); } },
+    }, el('span', { class: 'p' }, f.path), el('span', { class: 'm' }, `${f.size}b y${f.year}`)));
+  }
+  const f = d.files.find((x) => x.path === selected);
+  $('viewer').hidden = !f;
+  if (f) {
+    $('v-meta').textContent = `${f.path}, year ${f.year}, by ${f.author}`;
+    $('v-body').textContent = f.data || '(empty)';
+    $('v-run').hidden = !/\.td$/i.test(f.path);
+    $('v-out').hidden = true;
+  }
+  const echo = d.files.find((x) => x.path === '/core/echo');
+  $('echo').hidden = !echo?.data;
+  if (echo?.data) $('echo').textContent = 'The core has said:\n' + echo.data;
+}
+
+// Programs run in the visitor's browser against a copy of the disk. Fields
+// answer with made-up tunes, writes stay in this tab, and the core does not
+// answer visitors.
+let vmModule = null;
+$('v-run').addEventListener('click', async () => {
+  const d = currentDisk();
+  const f = d.files.find((x) => x.path === selected);
+  if (!f) return;
+  vmModule = vmModule || await import('/island/vm.js');
+  const files = Object.fromEntries(d.files.map((x) => [x.path, x.data]));
+  const tunes = [3, 11, 7, 14];
+  const host = {
+    sense: (n) => ({ TICK: view?.worldTick || 0, SEASON: 0, YEAR: view?.year || 0, STORM: 9, STORE: view?.store || 0, ENERGY: 6, DEPTH: 0 }[n] ?? 0),
+    rand: (n) => Math.floor(Math.random() * n),
+    harvest: (g, field) => Math.abs(g - (tunes[field] ?? 0)),
+    core: () => -1,
+    fs: {
+      read: (p) => (p in files ? files[p] : null),
+      write: (p, data) => { if (p.startsWith('/core')) throw new vmModule.VMError(`${p} cannot be changed`); files[p] = data; },
+      erase: (p) => { delete files[p]; },
+    },
+  };
+  const r = vmModule.run(f.data, host);
+  const out = $('v-out');
+  out.hidden = false;
+  out.textContent = (r.output || '') + (r.ok ? `\n(finished, ${r.gas} gas)` : `\n(stopped: ${r.error})`) + '\n(run in your browser: nothing on the island changed)';
+});
+
+// ---------- strata ----------
+
+function renderStrata() {
+  const box = $('layers');
+  box.replaceChildren();
+  const years = view?.years || [];
+  if (!years.length) { box.append(el('p', { class: 'who' }, 'No year has ended yet.')); return; }
+  for (const y of years) {
+    box.append(el('div', { class: 'layer' + (dig?.year === y.year ? ' sel' : ''), on: { click: () => openYear(y.year) } },
+      el('span', { class: 'y' }, `year ${y.year}`),
+      el('span', {}, y.people.map((p) => p.name).join(', ')),
+      el('span', { class: 'm' }, `${y.files} files, ${y.harvests} harvests, ${y.storms} storms`)));
+  }
+}
+
+async function openYear(year) {
+  setMsg(`digging down to year ${year}...`);
+  const r = await fetch(`/api/bitrot?year=${year}`, { cache: 'no-store' });
+  const data = await r.json();
+  if (!r.ok) { setMsg(data.error, true); return; }
+  dig = data;
+  auto = false;
+  selected = null;
+  setMsg('');
+  $('dig-text').textContent = `Year ${year}: the disk as its people left it.`;
+  $('dig-banner').classList.add('on');
+  render();
+}
+$('dig-exit').addEventListener('click', () => { dig = null; selected = null; $('dig-banner').classList.remove('on'); render(); });
+
+function render() {
+  renderStatus();
+  renderPeople();
+  renderFeed();
+  renderDisk();
+  renderStrata();
+}
+
+load().catch((err) => setMsg(err.message, true));
+// Keep other tabs roughly current; never while this tab is mid-tick.
+setInterval(() => { if (!running && !dig && document.visibilityState === 'visible') load().catch(() => {}); }, 30000);
+</script>
+</body>
+</html>

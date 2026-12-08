@@ -65,6 +65,18 @@ app.all('/api/generate.js', async (req, res) => {
   }
 });
 
+// Route for /api/bitrot (Bitrot Island). GET reads the island; POST advances
+// it one tick and streams progress.
+app.all(['/api/bitrot', '/api/bitrot.js'], async (req, res) => {
+  try {
+    const handler = await getHandler('bitrot');
+    await handler(req, res);
+  } catch (error) {
+    console.error('Error in bitrot handler:', error);
+    if (!res.headersSent) res.status(500).json({ error: 'Failed to load handler', details: error.message });
+  }
+});
+
 // Route for /api/unsplash (with and without .js extension)
 app.all('/api/unsplash', async (req, res) => {
   try {

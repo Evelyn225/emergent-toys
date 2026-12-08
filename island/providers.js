@@ -15,6 +15,8 @@ export const PRICES = {
   'claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.2 },
   'claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.1 },
   'claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01 },
+  // OpenAI list price after the July 2026 cut. Reasoning tokens bill as output.
+  'gpt-5.6-terra': { in: 2, out: 12, cacheRead: 0.2 },
 };
 
 export function costOf(model, usage) {
@@ -55,33 +57,47 @@ export async function anthropicThinker({ models }) {
   };
 }
 
-export async function openaiThinker({ models, baseURL }) {
+const EFFORT_ORDER = ['low', 'medium', 'high'];
+
+// maxEffort caps how hard anyone thinks (reasoning tokens are the expensive
+// part); maxOutput caps each reply; timeoutMs bounds a single call so one slow
+// answer cannot hold a whole tick hostage.
+export async function openaiThinker({ models, baseURL, apiKey, maxEffort = 'high', maxOutput = MAX_TOKENS, timeoutMs = 120000, maxRetries = 1 }) {
   const { OpenAI } = await import('openai');
   // Same key convention as the site's other OpenAI routes: a per-project
   // variable, falling back to the generic one. When neither is set, a
   // placeholder lets a credential-injecting proxy supply the real key.
-  const apiKey = process.env.ISLAND_OPENAI_API_KEY || process.env.OPENAI_API_KEY || 'sk-placeholder';
+  apiKey = apiKey || process.env.ISLAND_OPENAI_API_KEY || process.env.OPENAI_API_KEY || 'sk-placeholder';
   // Node's built-in fetch rather than the SDK's shim, so NODE_USE_ENV_PROXY=1
   // can route it through an HTTPS proxy when one is required.
-  const opts = { apiKey, fetch: globalThis.fetch };
+  const opts = { apiKey, fetch: globalThis.fetch, timeout: timeoutMs, maxRetries };
+  const cap = EFFORT_ORDER.indexOf(maxEffort);
   const client = new OpenAI(baseURL ? { ...opts, baseURL } : opts);
   return async (person, { system, messages }) => {
     const model = person.model || models[0];
     const params = { model, messages: [{ role: 'system', content: system }, ...messages] };
     // Reasoning models on OpenAI itself take effort, not temperature.
     if (!baseURL && /^(gpt-5|o\d)/.test(model)) {
-      params.reasoning_effort = person.effort;
-      params.max_completion_tokens = MAX_TOKENS;
+      params.reasoning_effort = EFFORT_ORDER[Math.min(cap, Math.max(0, EFFORT_ORDER.indexOf(person.effort)))];
+      params.max_completion_tokens = maxOutput;
     } else {
       params.temperature = person.temperature;
       params.max_tokens = 2000;
     }
     const res = await client.chat.completions.create(params);
     const u = res.usage || {};
+    const cached = u.prompt_tokens_details?.cached_tokens || 0;
+    const choice = res.choices?.[0];
     return {
-      text: res.choices?.[0]?.message?.content || '',
-      usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 },
+      text: choice?.message?.content || '',
+      // Same shape as Anthropic usage, so one costOf prices both.
+      usage: {
+        input_tokens: (u.prompt_tokens || 0) - cached,
+        cache_read_input_tokens: cached,
+        output_tokens: u.completion_tokens || 0,
+      },
       model,
+      note: choice?.finish_reason === 'length' ? 'cut off at max tokens' : null,
     };
   };
 }
@@ -91,8 +107,8 @@ export async function openaiThinker({ models, baseURL }) {
 // It is deliberately simple-minded and makes no use of what it reads.
 export function mockThinker() {
   return async (person, { messages }) => {
-    const turn = Math.ceil(messages.length / 2);
     const last = messages[messages.length - 1].content;
+    const turn = Number((/^Tick (\d+) of/m.exec(last) || [])[1] || Math.ceil(messages.length / 2));
     const energy = Number((/Your energy: (-?\d+)/.exec(last) || [])[1] || 0);
     const store = Number((/Shared store: (\d+)/.exec(last) || [])[1] || 0);
     const me = person.name.toLowerCase();

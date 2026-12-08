@@ -197,3 +197,100 @@ test('if no one can think, the generation stops instead of passing in silence', 
     /no one could think this tick: error: 401 bad key/,
   );
 });
+
+// ---------- the live island (/bitrot) ----------
+
+function tmpStore() {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'bitrot-'));
+}
+const liveSettings = { model: 'gpt-5.6-terra', people: 3, memory: 'short', monthlyUsd: 1, maxEffort: 'low', maxOutput: 3000, seed: 7 };
+
+test('the live island advances one tick per call and saves a year when everyone is dead', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, loadState, publicView, yearKey } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const store = fileStore(tmpStore());
+  const seen = [];
+  await advance(store, { think: mockThinker(), settings: liveSettings, emit: (e) => seen.push(e.type) });
+  assert.deepStrictEqual(seen, ['born', 'thinking', 'thought', 'thought', 'thought', 'tick']);
+  let { state } = await loadState(store);
+  assert.strictEqual(state.gen.t, 1);
+  assert.strictEqual(state.busy, null);
+  for (let i = 0; i < 40 && state.years.length === 0; i++) {
+    state = await advance(store, { think: mockThinker(), settings: liveSettings });
+  }
+  assert.strictEqual(state.years.length, 1);
+  assert.strictEqual(state.gen, null);
+  assert.ok(await store.read(yearKey(0)));
+  const view = publicView(state, liveSettings);
+  assert.strictEqual(view.year, 1);
+  assert.deepStrictEqual(view.people, []);
+});
+
+test('a second tick is refused while one is running', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, Busy } = await load('live.js');
+  const store = fileStore(tmpStore());
+  let release;
+  const gate = new Promise((r) => { release = r; }); // every islander waits on the same gate
+  const first = advance(store, { think: async () => { await gate; return { text: 'LS /' }; }, settings: liveSettings });
+  await new Promise((r) => setTimeout(r, 20));
+  await assert.rejects(advance(store, { think: async () => ({ text: '' }), settings: liveSettings }), Busy);
+  release();
+  await first;
+});
+
+test('the island sleeps once the month\'s budget is spent, and wakes next month', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, loadState, Asleep } = await load('live.js');
+  const store = fileStore(tmpStore());
+  // Each call reports 100k output tokens at $12/M = $1.20, over the $1 cap.
+  const pricey = async () => ({ text: 'LS /', model: 'gpt-5.6-terra', usage: { input_tokens: 0, output_tokens: 100000 } });
+  const dec = Date.UTC(2026, 11, 8);
+  await advance(store, { think: pricey, settings: liveSettings, now: dec });
+  const { state } = await loadState(store);
+  assert.ok(state.budget.usd > 1);
+  await assert.rejects(advance(store, { think: pricey, settings: liveSettings, now: dec + 60000 }), Asleep);
+  await advance(store, { think: pricey, settings: liveSettings, now: Date.UTC(2027, 0, 1) });
+});
+
+test('a failed tick is undone, but what it cost is still counted', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, loadState } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const store = fileStore(tmpStore());
+  await advance(store, { think: mockThinker(), settings: liveSettings });
+  const before = (await loadState(store)).state;
+  let calls = 0;
+  const failing = async () => {
+    calls++;
+    throw new Error('503 upstream');
+  };
+  await assert.rejects(advance(store, { think: failing, settings: liveSettings }), /no one could think/);
+  const after = (await loadState(store)).state;
+  assert.strictEqual(after.gen.t, before.gen.t);
+  assert.strictEqual(after.world.tick, before.world.tick);
+  assert.strictEqual(after.busy, null);
+  assert.strictEqual(after.budget.calls, before.budget.calls);
+  assert.strictEqual(calls, 3);
+});
+
+test('short memory sends only this tick, and NOTES carry over', async () => {
+  const { createWorld } = await load('world.js');
+  const { startGeneration, stepGeneration } = await load('sim.js');
+  const w = createWorld({ seed: 3 });
+  const gen = startGeneration(w, { people: 1, memory: 'short' });
+  const asked = [];
+  const think = async (p, req) => {
+    asked.push(req.messages);
+    return { text: asked.length === 1 ? 'NOTES\nfield 0 is good\nEND' : '' };
+  };
+  await stepGeneration(w, gen, { think });
+  await stepGeneration(w, gen, { think });
+  assert.strictEqual(asked[1].length, 1);
+  assert.match(asked[1][0].content, /Your notes:\nfield 0 is good/);
+  assert.match(gen.people[0].system, /NOTES/);
+});

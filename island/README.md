@@ -1,14 +1,46 @@
 # Bitrot Island
 
-Five people are born together on an island, live one year (16 ticks), and die
-together. They remember nothing. The only thing that passes between
-generations is a small shared disk, and the disk decays. Then five more are
-born. The world is permanent: it keeps going for as many years as you run it.
+A few people are born together on an island, live one year (16 ticks), and
+die together. They remember nothing. The only thing that passes between
+generations is a small shared disk, and the disk decays. Then the next ones
+are born. The world is permanent: it keeps going for as many years as it is
+run.
 
-Each finished year is a layer. The plan is a dig-site page where visitors read
-down through the layers and run any program they find in their browser. This
-directory is the simulation half. The site comes after we've read the
-first real runs.
+Each finished year is a layer. The page at `/bitrot` shows the island live,
+streams each islander's thinking while a tick runs, and lets you dig down
+through the finished years and run any program you find in your browser.
+
+## The live island (`/bitrot`)
+
+Nothing runs on its own. The island only moves when the keeper presses
+"advance one tick" (or turns on auto, which keeps advancing while the page is
+open). Visitors without the keeper key can watch and dig but not advance it.
+
+Setup on Vercel:
+
+1. **Storage → Create → Blob**, then connect the store to this project. That
+   adds `BLOB_READ_WRITE_TOKEN`. The island is kept as private blobs.
+2. **Settings → Environment Variables**:
+   - `BITROT_OPENAI_API_KEY`: the OpenAI key to spend.
+   - `BITROT_ADMIN_KEY`: a long password you make up. The page asks for it
+     once ("keeper key") and remembers it in that browser.
+   - Optional: `BITROT_MONTHLY_USD` (default 1.5), `BITROT_MODEL` (default
+     `gpt-5.6-terra`), `BITROT_PEOPLE` (3), `BITROT_MAX_EFFORT` (low),
+     `BITROT_MEMORY` (`short`, or `full` to resend each life every tick,
+     which costs several times more).
+3. Redeploy and open `/bitrot`.
+
+The server counts what each call costs from the token usage OpenAI reports,
+and refuses to tick once the month's spend reaches `BITROT_MONTHLY_USD`. A
+tick that fails is undone, but its cost still counts.
+
+Measured on `gpt-5.6-terra` with the defaults (3 people, short memory, low
+effort): $0.006 to $0.02 per tick, rising through a life as islanders read
+more, so roughly $0.30 per year.
+
+Locally, `npm start` serves `/bitrot.html` and keeps the island in
+`island-runs/site/`. `BITROT_THINKER=mock` uses the scripted islander and
+spends nothing (ignored on Vercel).
 
 ## What they are given
 
