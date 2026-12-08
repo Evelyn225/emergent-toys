@@ -11,7 +11,7 @@
 // BITROT_MAX_EFFORT (low). Storage: a connected Vercel Blob store.
 import crypto from 'node:crypto';
 import { makeStore } from '../island/store.js';
-import { advance, loadState, publicView, settingsFromEnv, yearKey, Busy, Asleep } from '../island/live.js';
+import { advance, loadState, publicView, settingsFromEnv, setCap, yearKey, Busy, Asleep } from '../island/live.js';
 import { openaiThinker, mockThinker } from '../island/providers.js';
 
 export const config = { maxDuration: 60 };
@@ -60,6 +60,18 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'GET or POST' });
   if (!process.env.BITROT_ADMIN_KEY) return res.status(503).json({ error: 'BITROT_ADMIN_KEY is not set, so no one can advance the island' });
   if (!keyMatches(req.headers['x-bitrot-key'])) return res.status(401).json({ error: 'wrong key' });
+
+  // POST ?action=cap with { usd: number | null }: the keeper sets the month's
+  // spending cap, or removes it.
+  if (req.query?.action === 'cap') {
+    try {
+      const usd = req.body?.usd === null ? null : Number(req.body?.usd);
+      const state = await setCap(store, usd, settings);
+      return res.status(200).json(publicView(state, settings));
+    } catch (err) {
+      return res.status(err instanceof Busy ? 409 : 400).json({ error: err.message });
+    }
+  }
   if (!process.env.BITROT_OPENAI_API_KEY && process.env.VERCEL) return res.status(503).json({ error: 'BITROT_OPENAI_API_KEY is not set' });
 
   res.statusCode = 200;

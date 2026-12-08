@@ -10,6 +10,12 @@
 //   so on. Food comes only from programs that call HARVEST with the right
 //   tune for a field.
 // - Whoever is alive at the end of a year carries on into the next.
+// - A field can be claimed. Everything a claimed field gives goes to its
+//   owner, whoever's program harvested it, until the owner dies or gives it
+//   away.
+// - When someone dies, their notes are written to /graves/<name>.txt.
+// - There is a wall of 32 by 32 squares that anyone can paint. At the end of
+//   each year, every square nobody painted that year goes blank.
 // - Food harvested by background programs goes to a shared store. The store
 //   is empty at the start of every year.
 // - At the end of each year, every file that nobody wrote that year is lost.
@@ -31,6 +37,9 @@ export const CORE_CALLS_PER_TICK = 6;
 export const DISK_QUOTA = 8192;
 export const DISK_GROWTH = 1024; // per sentence the core finishes
 export const MAX_PATH = 48;
+export const WALL = 32;
+export const COLOURS = '0123456789abcdef'; // 0 is blank
+export const COLOUR_NAMES = ['blank', 'black', 'white', 'grey', 'red', 'orange', 'yellow', 'green', 'dark green', 'blue', 'sky blue', 'purple', 'pink', 'brown', 'sand', 'sea green'];
 
 // ---------- randomness ----------
 
@@ -78,7 +87,9 @@ export function createWorld({ seed = 1 } = {}) {
     disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
     living: [], // people who survived the last year, carried into the next
-    fields: { tunes: [], harvested: [] },
+    fields: { tunes: [], harvested: [], owners: [] },
+    owed: {}, // food a claimed field gave its owner, delivered at the next settle
+    wall: newWall(),
     core: { layer: 0, step: 0, callsThisTick: 0 },
   };
   for (let f = 0; f < FIELDS; f++) {
@@ -174,6 +185,71 @@ export function forget(world) {
   return lost;
 }
 
+// ---------- the wall ----------
+
+// px: one colour character per square, row by row. fresh: '1' where a square
+// was painted this year. Strings keep the saved state small.
+export function newWall() {
+  return { px: '0'.repeat(WALL * WALL), fresh: '0'.repeat(WALL * WALL) };
+}
+
+function wallOf(world) {
+  if (!world.wall) world.wall = newWall();
+  return world.wall;
+}
+
+// Paint squares from a picture: one line per row, one character per square,
+// a colour character or . to leave the square alone. Squares off the wall are
+// dropped. Returns how many squares were painted.
+export function paintPicture(world, x0, y0, picture) {
+  const w = wallOf(world);
+  const px = w.px.split('');
+  const fresh = w.fresh.split('');
+  let n = 0;
+  picture.split('\n').forEach((line, dy) => {
+    [...line.toLowerCase()].forEach((ch, dx) => {
+      const x = x0 + dx, y = y0 + dy;
+      if (!COLOURS.includes(ch) || x < 0 || y < 0 || x >= WALL || y >= WALL) return;
+      px[y * WALL + x] = ch;
+      fresh[y * WALL + x] = '1';
+      n++;
+    });
+  });
+  w.px = px.join('');
+  w.fresh = fresh.join('');
+  return n;
+}
+
+export function paintSquare(world, x, y, c) {
+  if (x < 0 || y < 0 || x >= WALL || y >= WALL) throw new VMError(`square ${x} ${y} is off the wall (0 to ${WALL - 1})`);
+  if (c < 0 || c > 15) throw new VMError(`there is no colour ${c} (0 to 15)`);
+  return paintPicture(world, x, y, COLOURS[c]);
+}
+
+// The wall as text, for the islanders: . for blank.
+export function wallText(world) {
+  const { px } = wallOf(world);
+  const rows = [];
+  for (let y = 0; y < WALL; y++) rows.push(px.slice(y * WALL, (y + 1) * WALL).replace(/0/g, '.'));
+  return rows.join('\n');
+}
+
+export function wallIsBlank(world) {
+  return !/[^0]/.test(wallOf(world).px);
+}
+
+// End of a year: unpainted squares go blank. Returns how many faded.
+export function fadeWall(world) {
+  const w = wallOf(world);
+  let faded = 0;
+  w.px = [...w.px].map((c, i) => {
+    if (c !== '0' && w.fresh[i] !== '1') { faded++; return '0'; }
+    return c;
+  }).join('');
+  w.fresh = '0'.repeat(WALL * WALL);
+  return faded;
+}
+
 // ---------- people ----------
 
 // What staying alive costs a person each tick: 1 in their first year of life,
@@ -183,6 +259,57 @@ export function upkeep(world, person) {
 }
 
 // ---------- fields ----------
+
+export function fieldOwner(world, f) {
+  return (world.fields.owners || [])[f] || null;
+}
+
+export function claimField(world, name, f) {
+  if (!Number.isInteger(f) || f < 0 || f >= FIELDS) throw new VMError(`there is no field ${f}; the fields are 0 to ${FIELDS - 1}`);
+  const owner = fieldOwner(world, f);
+  if (owner === name) throw new VMError(`field ${f} is already yours`);
+  if (owner) throw new VMError(`field ${f} belongs to ${owner}`);
+  world.fields.owners = world.fields.owners || [];
+  world.fields.owners[f] = name;
+}
+
+export function giveField(world, from, to, f) {
+  if (fieldOwner(world, f) !== from) throw new VMError(`field ${f} is not yours`);
+  world.fields.owners[f] = to;
+}
+
+// The dead own nothing.
+export function releaseFields(world, name) {
+  const owners = world.fields.owners || [];
+  const freed = [];
+  owners.forEach((o, f) => { if (o === name) { owners[f] = null; freed.push(f); } });
+  return freed;
+}
+
+// Hand owners the food their fields gave. Food owed to someone no longer
+// alive goes to the store.
+export function settleOwed(world, people) {
+  for (const [name, n] of Object.entries(world.owed || {})) {
+    const p = people.find((x) => x.alive && x.name === name);
+    if (p) p.energy += n;
+    else world.store += n;
+  }
+  world.owed = {};
+}
+
+// A dead person's notes, kept as a file. Like any file, it is lost at the end
+// of the next year unless someone writes it again.
+export function writeGrave(world, person) {
+  const path = `/graves/${person.name}.txt`;
+  const body = `${person.name}, born in year ${person.bornYear}, died in year ${world.year}.\n\n${person.notes || '(left no notes)'}\n`;
+  try {
+    writeFile(world, path, body, person.name);
+    return path;
+  } catch (err) {
+    if (err instanceof VMError) return null; // the disk is full
+    throw err;
+  }
+}
 
 export function fieldTune(world, f, tick = world.tick) {
   const t = world.fields.tunes[f];
@@ -258,15 +385,27 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
       const d = Math.abs((guess | 0) - fieldTune(world, f));
       if (d === 0) {
         world.fields.harvested[f] = true;
-        earned += HARVEST_YIELD;
-        if (ctx.credit) ctx.credit(HARVEST_YIELD);
-        events.push({ type: 'harvest', field: f, by: ctx.who || null, path });
+        const owner = fieldOwner(world, f);
+        if (owner && owner !== ctx.who) {
+          world.owed = world.owed || {};
+          world.owed[owner] = (world.owed[owner] || 0) + HARVEST_YIELD;
+        } else {
+          earned += HARVEST_YIELD;
+          if (ctx.credit) ctx.credit(HARVEST_YIELD);
+        }
+        events.push({ type: 'harvest', field: f, by: ctx.who || null, path, to: owner || ctx.who || null });
       }
       return d;
     },
     core(n) { return coreAnswer(world, n, events); },
+    paint(x, y, c) {
+      paintSquare(world, x, y, c);
+      painted++;
+    },
   };
+  let painted = 0;
   const res = runVM(src, host, { gasLimit });
+  if (painted) events.push({ type: 'paint', by: ctx.who || null, path, squares: painted });
   return { ...res, earned };
 }
 

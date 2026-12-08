@@ -18,6 +18,7 @@ export const MAX_OUTPUT = 600;
 export const GAS_COST = {
   HARVEST: 5,
   CORE: 40,
+  PAINT: 2,
 };
 
 // Words that consume the following token as their argument.
@@ -34,7 +35,7 @@ export const WORDS = [
   'JMP', 'JZ', 'JNZ', 'CALL', 'RET', 'HALT',
   'LOAD', 'STORE',
   'PRINT', 'EMIT', 'SHOW',
-  'SENSE', 'RAND', 'HARVEST', 'CORE',
+  'SENSE', 'RAND', 'HARVEST', 'CORE', 'PAINT',
 ];
 const WORD_SET = new Set(WORDS);
 
@@ -230,6 +231,12 @@ export function run(src, host, { gasLimit = 2000 } = {}) {
         }
         case 'HARVEST': { const f = pop(ins), g = pop(ins); push(host.harvest(g, f), ins); break; }
         case 'CORE': push(host.core(pop(ins)), ins); break;
+        case 'PAINT': {
+          const c = pop(ins), y = pop(ins), x = pop(ins);
+          if (!host.paint) throw new VMError(`there is no wall here (line ${ins.line})`);
+          host.paint(x, y, c, ins.line);
+          break;
+        }
         case 'BAD':
           throw new VMError(`cannot understand "${ins.text}" (line ${ins.line})`);
         default:

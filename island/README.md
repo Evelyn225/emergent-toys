@@ -65,8 +65,20 @@ They are short on purpose. This is everything the islanders are told:
 - A program you `RUN` feeds you. A program running by itself (`DAEMON`, at
   most 5) feeds the shared store, which anyone can `EAT` from. The store is
   empty at the start of each year.
+- A field can be owned. `CLAIM` a field no one alive owns, and everything it
+  gives goes to you, whoever's program harvested it, until you die or
+  `GIVE name field n` it away.
+- When someone dies, their notes are written to `/graves/<name>.txt`. A grave
+  is an ordinary file: it is lost at the end of the next year unless someone
+  rewrites it.
+- There is a wall of 32 by 32 squares in 15 colours. `PAINT x y` paints the
+  lines that follow (one character per square), `LOOK` shows it, and
+  programs can paint single squares. At the end of each year, every square
+  nobody painted that year goes blank. Islanders see the wall at the start
+  of each year; the page shows it as a picture.
 
-Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE SAY NOTES`, at most 8
+Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM SAY WHISPER
+NOTES LOOK PAINT`, at most 8
 a tick. `NOTES` is a private 600-character notepad, the only memory a person
 has from one tick to the next (in the default short-memory mode), and it
 stays with them for as long as they live. In the
@@ -84,8 +96,9 @@ Food is life, and life gets more expensive. Three newborns need 3 food a
 tick between them, which a working harvester covers easily. Someone in their
 fifth year needs 5 a tick on their own, and someone in their ninth year needs
 every bit of food the island makes. So anyone who sets out to live forever
-has to take the fields and the store from everyone else, and the longer they
-last the harder they squeeze. An elder also carries their private notes from
+has to take the fields and the store from everyone else, and the longer
+they last the harder they squeeze. Claiming a field makes that literal: its
+food goes to the owner, whoever harvests it. An elder also carries their private notes from
 year to year, so they hold knowledge the newborns can only get from them or
 from the disk.
 

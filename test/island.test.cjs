@@ -166,6 +166,68 @@ test('survivors carry into the next year, cost more, and the island is topped up
   assert.match(gen.people[0].turns[0].prompt, /This is your 2nd year of life/);
 });
 
+test('a claimed field feeds its owner, whoever harvests it, until they die', async () => {
+  const { createWorld, beginTick, fieldTune, settleOwed } = await load('world.js');
+  const { startGeneration, stepGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 21 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [lord, serf, third] = gen.people;
+  beginTick(w);
+  const events = [];
+  act(w, lord, gen.people, [{ verb: 'CLAIM', arg: '0' }], events);
+  assert.match(act(w, third, gen.people, [{ verb: 'CLAIM', arg: '0' }], events).results[0], new RegExp(`belongs to ${lord.name}`));
+  // The serf's program finds field 0's tune; the food goes to the lord.
+  const prog = `${fieldTune(w, 0)} 0 HARVEST PRINT`;
+  act(w, serf, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: prog }, { verb: 'RUN', arg: '/p.td' }], events);
+  const before = { lord: lord.energy, serf: serf.energy };
+  settleOwed(w, gen.people);
+  assert.strictEqual(lord.energy, before.lord + 3);
+  assert.strictEqual(serf.energy, before.serf);
+  // Giving it away.
+  act(w, lord, gen.people, [{ verb: 'GIVE', arg: `${third.name} field 0` }], events);
+  assert.strictEqual(w.fields.owners[0], third.name);
+  // Death frees the field and leaves a grave.
+  third.notes = 'the tune is in the seasons';
+  third.energy = 1;
+  await stepGeneration(w, gen, { think: async () => ({ text: 'SAY hm' }) });
+  assert.strictEqual(third.alive, false);
+  assert.strictEqual(w.fields.owners[0], null);
+  assert.match(w.disk.files[`/graves/${third.name}.txt`].data, /the tune is in the seasons/);
+});
+
+test('a whisper reaches only the person it is for', async () => {
+  const { createWorld } = await load('world.js');
+  const { startGeneration, stepGeneration } = await load('sim.js');
+  const w = createWorld({ seed: 4 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [a, b, c] = gen.people;
+  const think = async (p) => ({ text: p === a ? `WHISPER ${b.name} meet me at field 2` : 'SAY hm' });
+  await stepGeneration(w, gen, { think });
+  const seen = [];
+  await stepGeneration(w, gen, { think: async (p, req) => { seen.push([p.name, req.messages[0].content]); return { text: '' }; } });
+  const heard = Object.fromEntries(seen);
+  assert.match(heard[b.name], /whispering to you: meet me at field 2/);
+  assert.doesNotMatch(heard[c.name], /meet me/);
+});
+
+test('the wall takes paint from people and programs, and unpainted squares fade each year', async () => {
+  const { createWorld, paintPicture, fadeWall, wallText, runProgram, writeFile } = await load('world.js');
+  const w = createWorld({ seed: 2 });
+  assert.strictEqual(paintPicture(w, 30, 0, '4.6\nzz7'), 1); // off the wall and unknown characters are skipped
+  writeFile(w, '/p.td', '0 1 9 PAINT', 't');
+  const events = [];
+  assert.strictEqual(runProgram(w, '/p.td', { who: 'x' }, events).ok, true);
+  assert.deepStrictEqual(events.map((e) => [e.type, e.squares]), [['paint', 1]]);
+  assert.strictEqual(wallText(w).split('\n')[0].slice(30), '4.');
+  assert.strictEqual(wallText(w).split('\n')[1][0], '9');
+  assert.strictEqual(fadeWall(w), 0); // painted this year: nothing fades yet
+  w.year++;
+  paintPicture(w, 30, 0, '4');
+  assert.strictEqual(fadeWall(w), 1); // only the square nobody repainted
+  assert.strictEqual(wallText(w).split('\n')[1][0], '.');
+});
+
 test('replies parse into commands and private thought', async () => {
   const { parseReply } = await load('people.js');
   const { commands, thought } = parseReply([
@@ -325,4 +387,23 @@ test('restarting the island keeps the month\'s spending from the old one', async
   const state = await advance(store, { think: mockThinker(), settings: liveSettings });
   assert.strictEqual(state.budget.usd, 0.4);
   assert.strictEqual(state.budget.calls, 5);
+});
+
+test('the keeper can raise, lower or remove the monthly cap', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, setCap, publicView } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const store = fileStore(tmpStore());
+  const month = new Date().toISOString().slice(0, 7);
+  let state = await setCap(store, 0.5, liveSettings);
+  assert.strictEqual(publicView(state, liveSettings).budget.cap, 0.5);
+  // Pretend the month is spent: the island sleeps until the cap is lifted.
+  const raw = JSON.parse((await store.read('bitrot/v3/state.json')).text);
+  raw.budget = { month, usd: 0.6, tokens: 0, calls: 0 };
+  await store.write('bitrot/v3/state.json', JSON.stringify(raw));
+  await assert.rejects(advance(store, { think: mockThinker(), settings: liveSettings }), /asleep/);
+  state = await setCap(store, null, liveSettings);
+  assert.strictEqual(publicView(state, liveSettings).budget.cap, null);
+  await advance(store, { think: mockThinker(), settings: liveSettings });
+  await assert.rejects(setCap(store, -1, liveSettings), /between/);
 });

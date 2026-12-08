@@ -9,6 +9,7 @@
 import { createWorld, seasonName, diskUsage, upkeep, YEAR_TICKS } from './world.js';
 import { startGeneration, stepGeneration, finishGeneration } from './sim.js';
 import { costOf } from './providers.js';
+import { StoreConflict } from './store.js';
 
 // The island has been restarted when its rules changed: v2 when random decay
 // became forgetting, v3 when food became life. Older states are read only for
@@ -40,6 +41,31 @@ export function settingsFromEnv(env = process.env) {
 }
 
 const monthOf = (now) => new Date(now).toISOString().slice(0, 7);
+
+// The month's spending cap. The keeper can override BITROT_MONTHLY_USD from
+// the page: state.cap is { usd } for a set cap, { none: true } for no cap,
+// or absent to use the environment's. null means no cap.
+export function capOf(state, settings) {
+  if (state?.cap?.none) return null;
+  if (state?.cap && Number.isFinite(state.cap.usd)) return state.cap.usd;
+  return settings.monthlyUsd;
+}
+
+// Set the cap: a number of dollars, or null for no cap.
+export async function setCap(store, usd, settings, now = Date.now()) {
+  if (usd !== null && !(Number.isFinite(usd) && usd >= 0 && usd <= 1000)) throw new Error('the cap must be between $0 and $1000, or none');
+  let { state, etag } = await loadState(store);
+  if (!state) state = newState(settings.seed, now);
+  if (state.busy && now - state.busy.since < LOCK_MS) throw new Busy('a tick is running; set the cap when it has finished');
+  state.cap = usd === null ? { none: true } : { usd: Math.round(usd * 100) / 100 };
+  try {
+    await store.write(STATE_KEY, JSON.stringify(state), etag ? { ifMatch: etag } : {});
+  } catch (err) {
+    if (err instanceof StoreConflict) throw new Busy('the island changed while the cap was being set; try again');
+    throw err;
+  }
+  return state;
+}
 
 function freshBudget(now) {
   return { month: monthOf(now), usd: 0, tokens: 0, calls: 0 };
@@ -79,8 +105,9 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
   }
   if (state.busy && now - state.busy.since < LOCK_MS) throw new Busy(`a tick is already running (or died mid-way); try again in ${Math.ceil((LOCK_MS - (now - state.busy.since)) / 1000)}s`);
   if (state.budget.month !== monthOf(now)) state.budget = freshBudget(now);
-  if (state.budget.usd >= settings.monthlyUsd) {
-    throw new Asleep(`the island is asleep until next month: $${state.budget.usd.toFixed(2)} of $${settings.monthlyUsd.toFixed(2)} spent`);
+  const cap = capOf(state, settings);
+  if (cap !== null && state.budget.usd >= cap) {
+    throw new Asleep(`the island is asleep until next month: $${state.budget.usd.toFixed(2)} of $${cap.toFixed(2)} spent. The keeper can raise the cap.`);
   }
 
   const before = JSON.stringify({ ...state, busy: null });
@@ -168,7 +195,7 @@ export function yearSummary(layer) {
 // What the page sees. Everything on the island is public, private drives
 // included: the islanders can't see each other's minds, but visitors can.
 export function publicView(state, settings) {
-  if (!state) return { empty: true, budget: { usd: 0, cap: settings.monthlyUsd } };
+  if (!state) return { empty: true, budget: { usd: 0, cap: settings.monthlyUsd, defaultCap: settings.monthlyUsd } };
   const w = state.world;
   const gen = state.gen;
   return {
@@ -185,6 +212,8 @@ export function publicView(state, settings) {
         .map(([path, f]) => ({ path, size: f.data.length, year: f.year, author: f.author, data: f.data })),
     },
     daemons: w.daemons,
+    owners: w.fields.owners || [],
+    wall: w.wall || null,
     core: { layer: w.core.layer, step: w.core.step },
     // Between years, the people waiting to see the next one.
     people: gen ? gen.people.map((p) => ({
@@ -193,7 +222,7 @@ export function publicView(state, settings) {
     })) : (w.living || []).map((p) => ({ ...personView(w, p), turns: [] })),
     events: (state.log || []).slice(-LOG_KEEP),
     years: state.years,
-    budget: { month: state.budget.month, usd: state.budget.usd, tokens: state.budget.tokens, calls: state.budget.calls, cap: settings.monthlyUsd },
+    budget: { month: state.budget.month, usd: state.budget.usd, tokens: state.budget.tokens, calls: state.budget.calls, cap: capOf(state, settings), defaultCap: settings.monthlyUsd },
     model: settings.model,
     busy: !!(state.busy && Date.now() - state.busy.since < LOCK_MS),
     lastTickAt: state.lastTickAt,

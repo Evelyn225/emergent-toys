@@ -3,7 +3,8 @@
 import { VMError } from './vm.js';
 import {
   YEAR_TICKS, MAX_DAEMONS, upkeep, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
-  runProgram, addDaemon, killDaemon, isCore, diskUsage,
+  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField,
+  WALL, COLOUR_NAMES, paintPicture, wallText, wallIsBlank,
 } from './world.js';
 
 // ---------- birth ----------
@@ -162,6 +163,9 @@ How the island works:
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
 - Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are three fields, and each gives 3 food a tick at most.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
+- A field can be owned. You can CLAIM a field no one alive owns. Everything an owned field gives goes to its owner, whoever's program harvested it, until the owner dies or gives it away.
+- When someone dies, their notes are written to /graves/<name>.txt.
+- There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT it, and programs can too. At the end of each year, every square nobody painted that year goes blank.
 - At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
 - People lived here before you. Unless they are still alive, all they left behind is the disk.
 
@@ -176,7 +180,13 @@ DAEMON path        run a program by itself every tick, even after you die, for a
 KILL path          stop a program that runs by itself
 EAT n              take n food from the shared store (1 food is 1 energy)
 GIVE name n        give someone n of your energy
-SAY text           everyone alive hears it next tick; it is not saved anywhere${memory === 'short' ? `
+GIVE name field n  give someone your field n
+CLAIM n            take field n, if no one alive owns it
+SAY text           everyone alive hears it next tick; it is not saved anywhere
+WHISPER name text  only that person hears it, next tick
+LOOK               look at the wall
+PAINT x y          paint the lines after this one onto the wall, up to END, starting at column x, row y (0 to ${WALL - 1}). Each character is one square: a colour, or . to leave that square as it is.
+                   Colours: ${COLOUR_NAMES.map((n, i) => `${i.toString(16)} ${n}`).join(', ')}.${memory === 'short' ? `
 NOTES              replace your private notes with the lines after this one, up to END (at most ${NOTES_LIMIT} characters). You see your notes every tick, for as long as you live.` : ''}
 
 You can give up to ${MAX_COMMANDS} commands a tick. You see their results at the start of the next tick.`;
@@ -192,6 +202,10 @@ function lifeStage(world, p) {
 export function tickMessage(world, person, { t, people, born, deaths, daemonNotes }) {
   const lines = [];
   lines.push(`Tick ${t} of ${YEAR_TICKS}, year ${world.year}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy} (you use ${upkeep(world, person)} a tick). Shared store: ${world.store}.`);
+  lines.push('Fields: ' + Array.from({ length: FIELDS }, (_, f) => {
+    const o = fieldOwner(world, f);
+    return `${f} ${o === person.name ? 'yours' : o ? `owned by ${o}` : 'free'}`;
+  }).join(', ') + '.');
   if (t === 1) {
     const age = upkeep(world, person);
     lines.push(age === 1 ? 'You have just been born.' : `A new year has begun. This is your ${ordinal(age)} year of life.`);
@@ -205,6 +219,8 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
     lines.push('');
     lines.push('Programs running by themselves:');
     lines.push(world.daemons.length ? world.daemons.map((d) => `  ${d.path}`).join('\n') : '  none');
+    lines.push('');
+    lines.push(wallIsBlank(world) ? 'The wall is blank.' : `The wall:\n${wallText(world)}`);
   }
   if (t === YEAR_TICKS) lines.push('This is the last tick of the year.');
   if (t >= YEAR_TICKS - 2) {
@@ -244,12 +260,12 @@ function formatListing(world, entries) {
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'SAY', 'NOTES'];
-const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES']);
+const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
+const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES', 'PAINT']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
 
-// Split a reply into commands. WRITE and NOTES take the lines after them up
+// Split a reply into commands. WRITE, NOTES and PAINT take the lines after them up
 // to a line that is exactly END (surrounding spaces allowed). Everything else
 // is private thought.
 export function parseReply(text) {
@@ -300,6 +316,12 @@ export function act(world, person, people, commands, events) {
     }
   }
   return { results, spoken };
+}
+
+function findLiving(people, name) {
+  const to = people.find((p) => p.alive && p.name.toLowerCase() === String(name).toLowerCase());
+  if (!to) throw new VMError(`no one alive called ${name}`);
+  return to;
 }
 
 function num(s) {
@@ -372,11 +394,17 @@ function doCommand(world, person, people, c, events, spoken) {
       return `ate ${n}`;
     }
     case 'GIVE': {
-      const [name, amount] = c.arg.split(/\s+/);
-      const n = num(amount);
-      const to = people.find((p) => p.alive && p.name.toLowerCase() === String(name).toLowerCase());
-      if (!to) throw new VMError(`no one alive called ${name}`);
+      const [name, amount, fieldNo] = c.arg.split(/\s+/);
+      const to = findLiving(people, name);
       if (to === person) throw new VMError('you cannot give to yourself');
+      if (String(amount).toLowerCase() === 'field') {
+        const f = num(fieldNo);
+        giveField(world, person.name, to.name, f);
+        to.heard.push({ from: '(you notice)', text: `${person.name} gave you field ${f}` });
+        events.push({ type: 'give-field', by: person.name, to: to.name, field: f });
+        return `field ${f} now belongs to ${to.name}`;
+      }
+      const n = num(amount);
       if (n > person.energy) throw new VMError(`you only have ${person.energy}`);
       person.energy -= n;
       to.energy += n;
@@ -387,6 +415,32 @@ function doCommand(world, person, people, c, events, spoken) {
     case 'NOTES': {
       person.notes = c.body.trimEnd().slice(0, NOTES_LIMIT);
       return c.body.trimEnd().length > NOTES_LIMIT ? `kept the first ${NOTES_LIMIT} characters` : 'noted';
+    }
+    case 'LOOK':
+      return wallIsBlank(world) ? 'The wall is blank.' : wallText(world);
+    case 'PAINT': {
+      const [x, y] = c.arg.split(/\s+/).map(num);
+      if (x === undefined || y === undefined) throw new VMError('PAINT needs a column and a row');
+      const n = paintPicture(world, x, y, c.body.replace(/\n$/, ''));
+      if (!n) throw new VMError('nothing was painted: use colour characters 0-9 and a-f');
+      events.push({ type: 'paint', by: person.name, squares: n, x, y });
+      return `painted ${n} square${n === 1 ? '' : 's'}`;
+    }
+    case 'CLAIM': {
+      const f = num(c.arg);
+      claimField(world, person.name, f);
+      events.push({ type: 'claim', by: person.name, field: f });
+      return `field ${f} is yours`;
+    }
+    case 'WHISPER': {
+      const m = /^(\S+)\s+([\s\S]+)$/.exec(c.arg);
+      if (!m) throw new VMError('WHISPER needs a name and words');
+      const to = findLiving(people, m[1]);
+      if (to === person) throw new VMError('you cannot whisper to yourself');
+      const text = m[2].slice(0, 500);
+      to.heard.push({ from: `${person.name}, whispering to you`, text });
+      events.push({ type: 'whisper', by: person.name, to: to.name, text });
+      return `${to.name} will hear it`;
     }
     case 'SAY': {
       const text = c.arg.slice(0, 500);

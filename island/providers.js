@@ -122,6 +122,8 @@ export function mockThinker() {
       out.push(`DAEMON /farm/${me}.td`, `SAY My program on field ${field} now runs by itself. Eat from the store.`);
     } else if (turn === 5) {
       out.push(`WRITE /notes/${me}.txt`, `${person.name} was here. Field ${field} answers to searching.`, 'END');
+    } else if (turn === 4) {
+      out.push(`PAINT ${field * 8} ${field * 8}`, '4444', '4..4', '4444', 'END');
     } else if (turn === 7) {
       out.push('READ /core/echo', 'RUN /core/LISTEN.td');
     } else {

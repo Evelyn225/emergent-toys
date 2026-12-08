@@ -8,6 +8,7 @@
 
 import {
   YEAR_TICKS, beginTick, runDaemons, forget, shuffle, seasonName, diskUsage, upkeep,
+  settleOwed, releaseFields, writeGrave, fadeWall,
 } from './world.js';
 import { bear, systemPrompt, tickMessage, parseReply, act } from './people.js';
 
@@ -57,6 +58,7 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
 
   const daemonResults = runDaemons(world, tickEvents);
   for (const r of daemonResults) if (!r.ok) tickEvents.push({ type: 'daemon-result', ...r });
+  settleOwed(world, people);
 
   const living = people.filter((p) => p.alive);
   const asks = living.map((p) => {
@@ -111,6 +113,7 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
     });
   }
 
+  settleOwed(world, people);
   for (const p of people.filter((x) => x.alive)) {
     p.energy -= upkeep(world, p);
     if (p.energy <= 0) {
@@ -119,6 +122,10 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
       p.died = { year: world.year, tick: t, cause: 'hunger' };
       gen.deaths.push(p.name);
       tickEvents.push({ type: 'death', who: p.name, cause: 'hunger' });
+      const freed = releaseFields(world, p.name);
+      if (freed.length) tickEvents.push({ type: 'unclaimed', who: p.name, fields: freed });
+      const grave = writeGrave(world, p);
+      tickEvents.push({ type: 'grave', who: p.name, path: grave });
     }
   }
 
@@ -141,6 +148,9 @@ export function finishGeneration(world, gen) {
 
   const lost = forget(world);
   if (lost.length) gen.events.push({ tick: world.tick, type: 'lost', files: lost });
+  const wall = world.wall ? { ...world.wall } : null;
+  const faded = fadeWall(world);
+  if (faded) gen.events.push({ tick: world.tick, type: 'faded', squares: faded });
   const storeLeft = world.store;
   world.store = 0;
 
@@ -153,6 +163,7 @@ export function finishGeneration(world, gen) {
     disk: cloneDisk(world),
     daemons: world.daemons.map((d) => ({ ...d })),
     lost,
+    wall, // as the year left it, before its unpainted squares faded
     store: storeLeft,
     usage: diskUsage(world),
     core: { ...world.core },
