@@ -99,6 +99,7 @@ button { font: inherit; color: inherit; }
 .person .name small { color: #606060; margin-left: auto; }
 .person .who { margin-top: 2px; }
 .person .wants { margin-top: 2px; color: #800000; }
+.person .owns { margin-top: 2px; color: #7a5200; font-weight: 700; }
 .energy { display: flex; gap: 2px; margin-top: 5px; align-items: center; }
 .energy i { width: 7px; height: 9px; background: #008000; border: 1px solid #004000; }
 .energy i.gone { background: none; border-color: #c0c0c0; }
@@ -125,6 +126,8 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
 .log .death, .log .lost { color: #a00000; }
 .log .core { color: #6000a0; }
 .log .say { color: #000080; }
+.log .whisper { color: #6a3d8a; font-style: italic; }
+.log .claim { color: #7a5200; font-weight: 700; }
 .log .bad { color: #a05000; }
 
 /* ---------- disk ---------- */
@@ -604,6 +607,13 @@ function lifeLine(p) {
   return `${n === 1 ? 'born this year' : `in their ${ordinal(n)} year`} · uses ${n} a tick`;
 }
 
+function owned(name) {
+  if (dig) return '';
+  const owners = view?.owners || [];
+  const mine = owners.map((o, f) => (o === name ? f : null)).filter((f) => f !== null);
+  return mine.length ? `Owns field${mine.length === 1 ? '' : 's'} ${mine.join(' and ')}.` : '';
+}
+
 function renderPeople() {
   const box = $('people');
   box.replaceChildren();
@@ -628,6 +638,7 @@ function renderPeople() {
       el('div', { class: 'name' }, el('b', {}, p.name), el('small', {}, lifeLine(p))),
       el('div', { class: 'who' }, p.personality),
       el('div', { class: 'wants' }, `Secretly wants ${p.drive}.`),
+      owned(p.name) ? el('div', { class: 'owns' }, owned(p.name)) : null,
       alive ? energy(p.energy) : null,
     );
     const mind = el('div', { class: 'mind' });
@@ -652,7 +663,16 @@ function renderPeople() {
 
 function describe(e) {
   switch (e.type) {
-    case 'harvest': return ['harvest', `Field ${e.field} fed ${e.by || 'the store'} (${e.path}).`];
+    case 'harvest': {
+      const to = e.to === undefined ? e.by : e.to;
+      const via = e.by && e.by !== to ? `${e.by}'s run of ${e.path}` : e.path;
+      return ['harvest', `Field ${e.field} fed ${to || 'the store'} (${via}).`];
+    }
+    case 'claim': return ['claim', `${e.by} claimed field ${e.field}.`];
+    case 'give-field': return ['claim', `${e.by} gave field ${e.field} to ${e.to}.`];
+    case 'unclaimed': return ['claim', `${e.who}'s field${e.fields.length === 1 ? '' : 's'} ${e.fields.join(' and ')} ${e.fields.length === 1 ? 'is' : 'are'} free again.`];
+    case 'grave': return ['death', e.path ? `${e.who}'s notes were laid in ${e.path}.` : `There was no room on the disk for ${e.who}'s grave.`];
+    case 'whisper': return ['whisper', `${e.by} whispered to ${e.to}: ${e.text}`];
     case 'death': return ['death', `${e.who} died of hunger.`];
     case 'year-start': return ['year', `Year ${e.year} began.${e.born.length ? '' : ' No one was born.'}`];
     case 'birth': return ['birth', `${e.who} was born.`];

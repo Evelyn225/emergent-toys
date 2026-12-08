@@ -166,6 +166,51 @@ test('survivors carry into the next year, cost more, and the island is topped up
   assert.match(gen.people[0].turns[0].prompt, /This is your 2nd year of life/);
 });
 
+test('a claimed field feeds its owner, whoever harvests it, until they die', async () => {
+  const { createWorld, beginTick, fieldTune, settleOwed } = await load('world.js');
+  const { startGeneration, stepGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 21 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [lord, serf, third] = gen.people;
+  beginTick(w);
+  const events = [];
+  act(w, lord, gen.people, [{ verb: 'CLAIM', arg: '0' }], events);
+  assert.match(act(w, third, gen.people, [{ verb: 'CLAIM', arg: '0' }], events).results[0], new RegExp(`belongs to ${lord.name}`));
+  // The serf's program finds field 0's tune; the food goes to the lord.
+  const prog = `${fieldTune(w, 0)} 0 HARVEST PRINT`;
+  act(w, serf, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: prog }, { verb: 'RUN', arg: '/p.td' }], events);
+  const before = { lord: lord.energy, serf: serf.energy };
+  settleOwed(w, gen.people);
+  assert.strictEqual(lord.energy, before.lord + 3);
+  assert.strictEqual(serf.energy, before.serf);
+  // Giving it away.
+  act(w, lord, gen.people, [{ verb: 'GIVE', arg: `${third.name} field 0` }], events);
+  assert.strictEqual(w.fields.owners[0], third.name);
+  // Death frees the field and leaves a grave.
+  third.notes = 'the tune is in the seasons';
+  third.energy = 1;
+  await stepGeneration(w, gen, { think: async () => ({ text: 'SAY hm' }) });
+  assert.strictEqual(third.alive, false);
+  assert.strictEqual(w.fields.owners[0], null);
+  assert.match(w.disk.files[`/graves/${third.name}.txt`].data, /the tune is in the seasons/);
+});
+
+test('a whisper reaches only the person it is for', async () => {
+  const { createWorld } = await load('world.js');
+  const { startGeneration, stepGeneration } = await load('sim.js');
+  const w = createWorld({ seed: 4 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [a, b, c] = gen.people;
+  const think = async (p) => ({ text: p === a ? `WHISPER ${b.name} meet me at field 2` : 'SAY hm' });
+  await stepGeneration(w, gen, { think });
+  const seen = [];
+  await stepGeneration(w, gen, { think: async (p, req) => { seen.push([p.name, req.messages[0].content]); return { text: '' }; } });
+  const heard = Object.fromEntries(seen);
+  assert.match(heard[b.name], /whispering to you: meet me at field 2/);
+  assert.doesNotMatch(heard[c.name], /meet me/);
+});
+
 test('replies parse into commands and private thought', async () => {
   const { parseReply } = await load('people.js');
   const { commands, thought } = parseReply([

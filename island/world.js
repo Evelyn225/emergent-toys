@@ -10,6 +10,10 @@
 //   so on. Food comes only from programs that call HARVEST with the right
 //   tune for a field.
 // - Whoever is alive at the end of a year carries on into the next.
+// - A field can be claimed. Everything a claimed field gives goes to its
+//   owner, whoever's program harvested it, until the owner dies or gives it
+//   away.
+// - When someone dies, their notes are written to /graves/<name>.txt.
 // - Food harvested by background programs goes to a shared store. The store
 //   is empty at the start of every year.
 // - At the end of each year, every file that nobody wrote that year is lost.
@@ -78,7 +82,8 @@ export function createWorld({ seed = 1 } = {}) {
     disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
     living: [], // people who survived the last year, carried into the next
-    fields: { tunes: [], harvested: [] },
+    fields: { tunes: [], harvested: [], owners: [] },
+    owed: {}, // food a claimed field gave its owner, delivered at the next settle
     core: { layer: 0, step: 0, callsThisTick: 0 },
   };
   for (let f = 0; f < FIELDS; f++) {
@@ -184,6 +189,57 @@ export function upkeep(world, person) {
 
 // ---------- fields ----------
 
+export function fieldOwner(world, f) {
+  return (world.fields.owners || [])[f] || null;
+}
+
+export function claimField(world, name, f) {
+  if (!Number.isInteger(f) || f < 0 || f >= FIELDS) throw new VMError(`there is no field ${f}; the fields are 0 to ${FIELDS - 1}`);
+  const owner = fieldOwner(world, f);
+  if (owner === name) throw new VMError(`field ${f} is already yours`);
+  if (owner) throw new VMError(`field ${f} belongs to ${owner}`);
+  world.fields.owners = world.fields.owners || [];
+  world.fields.owners[f] = name;
+}
+
+export function giveField(world, from, to, f) {
+  if (fieldOwner(world, f) !== from) throw new VMError(`field ${f} is not yours`);
+  world.fields.owners[f] = to;
+}
+
+// The dead own nothing.
+export function releaseFields(world, name) {
+  const owners = world.fields.owners || [];
+  const freed = [];
+  owners.forEach((o, f) => { if (o === name) { owners[f] = null; freed.push(f); } });
+  return freed;
+}
+
+// Hand owners the food their fields gave. Food owed to someone no longer
+// alive goes to the store.
+export function settleOwed(world, people) {
+  for (const [name, n] of Object.entries(world.owed || {})) {
+    const p = people.find((x) => x.alive && x.name === name);
+    if (p) p.energy += n;
+    else world.store += n;
+  }
+  world.owed = {};
+}
+
+// A dead person's notes, kept as a file. Like any file, it is lost at the end
+// of the next year unless someone writes it again.
+export function writeGrave(world, person) {
+  const path = `/graves/${person.name}.txt`;
+  const body = `${person.name}, born in year ${person.bornYear}, died in year ${world.year}.\n\n${person.notes || '(left no notes)'}\n`;
+  try {
+    writeFile(world, path, body, person.name);
+    return path;
+  } catch (err) {
+    if (err instanceof VMError) return null; // the disk is full
+    throw err;
+  }
+}
+
 export function fieldTune(world, f, tick = world.tick) {
   const t = world.fields.tunes[f];
   return (t.a * seasonIndex(tick) + t.b + t.c * world.year) % 16;
@@ -258,9 +314,15 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
       const d = Math.abs((guess | 0) - fieldTune(world, f));
       if (d === 0) {
         world.fields.harvested[f] = true;
-        earned += HARVEST_YIELD;
-        if (ctx.credit) ctx.credit(HARVEST_YIELD);
-        events.push({ type: 'harvest', field: f, by: ctx.who || null, path });
+        const owner = fieldOwner(world, f);
+        if (owner && owner !== ctx.who) {
+          world.owed = world.owed || {};
+          world.owed[owner] = (world.owed[owner] || 0) + HARVEST_YIELD;
+        } else {
+          earned += HARVEST_YIELD;
+          if (ctx.credit) ctx.credit(HARVEST_YIELD);
+        }
+        events.push({ type: 'harvest', field: f, by: ctx.who || null, path, to: owner || ctx.who || null });
       }
       return d;
     },
