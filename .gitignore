@@ -69,3 +69,4 @@ grid_test.html
 
 # Substructure source recordings (the game loads the prepared files in audio/corridor/)
 audio/corridor crawler/
+island-runs/
