@@ -1,19 +1,18 @@
-// One generation: born together, sixteen ticks, dead together. Between
-// generations the disk rots. Nothing else carries over.
+// One generation: born together, sixteen ticks, dead together. At the end of
+// the year every file nobody wrote that year is lost. Nothing else carries
+// over.
 //
 // A generation runs as start -> step (once per tick) -> finish, and everything
 // in between is plain JSON, so a server can save it after any tick and pick
 // it up again on the next request. runGeneration does all three in one go.
 
 import {
-  LIFE_TICKS, beginTick, runDaemons, rotDisk, shuffle, seasonName, diskUsage,
+  LIFE_TICKS, beginTick, runDaemons, forget, shuffle, seasonName, diskUsage,
 } from './world.js';
 import { bear, systemPrompt, tickMessage, parseReply, act } from './people.js';
 
 export function startGeneration(world, { people: count = 5, models = [], memory = 'full' } = {}) {
   const events = [];
-  const rotted = world.year > 0 ? rotDisk(world) : [];
-  if (rotted.length) events.push({ type: 'rot', tick: world.tick, files: rotted });
   const gen = {
     year: world.year,
     memory,
@@ -45,8 +44,7 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
   const { people } = gen;
   const t = ++gen.t;
   const tickEvents = [];
-  const { stormHit } = beginTick(world);
-  if (stormHit) tickEvents.push({ type: 'storm', files: stormHit });
+  beginTick(world);
 
   const daemonResults = runDaemons(world, tickEvents);
   for (const r of daemonResults) if (!r.ok) tickEvents.push({ type: 'daemon-result', ...r });
@@ -54,12 +52,9 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
   const living = people.filter((p) => p.alive);
   const asks = living.map((p) => {
     const notes = daemonResults
-      .filter((r) => world.daemons.some((d) => d.path === r.path && d.by === p.name))
-      .filter((r) => r.starved || !r.ok)
-      .map((r) => r.starved
-        ? `Your background program ${r.path} did not run: the machine had no effort left for it.`
-        : `Your background program ${r.path} stopped: ${r.error}`);
-    const msg = tickMessage(world, p, { first: t === 1, stormed: !!stormHit, deaths: gen.deaths, daemonNotes: notes });
+      .filter((r) => !r.ok && r.by === p.name)
+      .map((r) => `Your program ${r.path} failed while running by itself: ${r.error}`);
+    const msg = tickMessage(world, p, { first: t === 1, deaths: gen.deaths, daemonNotes: notes });
     p.heard = [];
     p.pending = [];
     let messages;
@@ -133,11 +128,15 @@ export function finishGeneration(world, gen) {
   const lastTick = (gen.year + 1) * LIFE_TICKS;
   while (world.tick < lastTick) {
     const tickEvents = [];
-    const { stormHit } = beginTick(world);
-    if (stormHit) tickEvents.push({ type: 'storm', files: stormHit });
+    beginTick(world);
     runDaemons(world, tickEvents);
     for (const e of tickEvents) gen.events.push({ tick: world.tick, ...e });
   }
+
+  const lost = forget(world);
+  if (lost.length) gen.events.push({ tick: world.tick, type: 'lost', files: lost });
+  const storeLeft = world.store;
+  world.store = 0;
 
   const layer = {
     year: gen.year,
@@ -147,9 +146,10 @@ export function finishGeneration(world, gen) {
     daemonsAtBirth: gen.daemonsAtBirth,
     disk: cloneDisk(world),
     daemons: world.daemons.map((d) => ({ ...d })),
-    store: world.store,
+    lost,
+    store: storeLeft,
     usage: diskUsage(world),
-    core: { ...world.core, gifts: world.core.gifts.slice() },
+    core: { ...world.core },
     people: gen.people.map((p) => ({
       name: p.name, personality: p.personality, drive: p.drive, effort: p.effort,
       temperature: p.temperature, model: p.model || null, energy: p.energy, died: p.died,
@@ -174,7 +174,6 @@ export async function runGeneration(world, { think, people = 5, models = [], mem
 function cloneDisk(world) {
   return {
     quota: world.disk.quota,
-    vaultQuota: world.disk.vaultQuota,
     files: Object.fromEntries(Object.entries(world.disk.files).map(([k, v]) => [k, { ...v }])),
   };
 }

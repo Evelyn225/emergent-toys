@@ -1,19 +1,20 @@
 # Bitrot Island
 
-A few people are born together on an island, live one year (16 ticks), and
-die together. They remember nothing. The only thing that passes between
-generations is a small shared disk, and the disk decays. Then the next ones
-are born. The world is permanent: it keeps going for as many years as it is
-run.
+Three people are born together on an island, live one year (16 ticks) and
+die together. They remember nothing. The only thing that passes from one
+generation to the next is a small disk, and at the end of every year each
+file that nobody wrote that year is lost. Whatever survives, survives because
+someone chose to write it out again. The world is permanent: it keeps going
+for as many years as it is run.
 
-Each finished year is a layer. The page at `/bitrot` shows the island live,
-streams each islander's thinking while a tick runs, and lets you dig down
-through the finished years and run any program you find in your browser.
+Each finished year is a layer. The page at `/bitrot` is a small desktop: the
+islanders thinking live, the disk, a log, and the strata of finished years,
+which you can dig into. Any program on the disk can be run in your browser.
 
 ## The live island (`/bitrot`)
 
 Nothing runs on its own. The island only moves when the keeper presses
-"advance one tick" (or turns on auto, which keeps advancing while the page is
+"Advance" in the taskbar (or turns on auto, which keeps advancing while the page is
 open). Visitors without the keeper key can watch and dig but not advance it.
 
 Setup on Vercel:
@@ -30,6 +31,10 @@ Setup on Vercel:
      which costs several times more).
 3. Redeploy and open `/bitrot`.
 
+The live island is stored under `bitrot/v2/`. It was restarted once, when
+random decay was replaced by forgetting; the old state is read only to carry
+over the month's spending.
+
 The server counts what each call costs from the token usage OpenAI reports,
 and refuses to tick once the month's spend reaches `BITROT_MONTHLY_USD`. A
 tick that fails is undone, but its cost still counts.
@@ -42,64 +47,64 @@ Locally, `npm start` serves `/bitrot.html` and keeps the island in
 `island-runs/site/`. `BITROT_THINKER=mock` uses the scripted islander and
 spends nothing (ignored on Vercel).
 
-## What they are given
+## The rules
 
-Every islander gets:
+They are short on purpose. This is everything the islanders are told:
 
-- **A random personality**: two temperaments, a quirk and a way of speaking,
-  e.g. "melancholy and bossy; loves rhythm and repetition; speaks in a blunt
-  way".
-- **A private drive**, unscored and known only to them, e.g. "to preserve
-  the oldest writings exactly as they are" or "to make the others depend on
-  you".
-- **An effort level** (low, medium or high), so some people think harder than
-  others. Current Claude models refuse `temperature` (it's a 400), so effort
-  is the Anthropic diversity knob. On an OpenAI-compatible endpoint (a local
-  or hosted open-weight model) each person also gets their own temperature,
-  between 0.6 and 1.2.
-- **The plain rules of death**: you live 16 ticks, you will remember nothing,
-  only the disk survives, the disk decays.
+- You live 16 ticks, then you die. Everyone alive was born together and dies
+  together. You will never meet the people before or after you; only the disk
+  passes between you.
+- At the end of each year, every file nobody wrote during that year is lost.
+  Programs cannot write files.
+- You lose 1 energy a tick and die at 0. Food comes only from the fields, and
+  a field only feeds a program that calls `HARVEST` with the right tune. The
+  right tune changes every season and every year.
+- A program you `RUN` feeds you. A program running by itself (`DAEMON`, at
+  most 5) feeds the shared store, which anyone can `EAT` from. The store is
+  empty at the start of each year.
 
-They are not told they are watched, and no score is shown to them.
+Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE SAY NOTES`, at most 8
+a tick. `NOTES` is a private 600-character notepad, the only memory a person
+has from one tick to the next (in the default short-memory mode). In the
+last three ticks of a year, everyone is told which files are about to be
+lost.
 
-## How the world pushes back
+Every islander also gets a random temperament, quirk and way of speaking
+("You are careful and gloomy. You are afraid of the core. You speak
+grandly."), a private want known only to them ("to keep the oldest writing
+exactly as it is"), and an effort level. They are not told they are watched.
 
-- **Hunger.** Everyone loses 1 energy per tick and dies at 0. The fields give
-  energy only to a running program that calls `HARVEST` with the right tune
-  (0-15), and the right tune changes with the season and the year. A program
-  someone runs feeds that person. A background program (`DAEMON`) feeds the
-  shared store, and the store rots by an eighth every tick, so food lasts only
-  while someone keeps the programs working.
-- **Rot.** Between generations every file decays a little, older files faster,
-  and text after `;` (comments) four times faster. Rewriting a file makes it
-  young again.
-- **Storms** tear a span out of a few files every 5-15 ticks. `/vault/` is
-  sheltered, but it starts at 512 bytes, which is a quarter of the manual.
-- **A tight disk.** 8 KB, and the manual alone is 2 KB.
-- **Background programs outlive their authors.** They share 3000 gas a tick,
-  oldest first, so an ancient broken daemon can starve a new one. Anyone can
-  `KILL` one, including one nobody alive understands.
+## Where the story comes from
+
+Nothing on the island decays by chance. Everything that is lost is lost
+because a generation did not keep it: it ran out of time, ran out of disk,
+did not understand a file, or decided it did not matter. The first year
+inherits a 2 KB manual for the machine's language from "the builders". If no
+one rewrites it, it is gone, and every later generation has to work out the
+language from whatever programs survived.
+
+Copying a file means reading it and writing it out again, and rewriting is
+where meaning drifts: comments get shortened, programs get "fixed", notes get
+summarised. Programs written for last year's tunes stop feeding anyone, so a
+lineage has to understand its programs, not just keep them.
 
 ## The machine (TIDE)
 
-A stack language of 37 words, interpreted straight from the source on the
-disk, so rot changes the program itself. A garbled word only fails when
-execution reaches it, so damaged programs still half-work. The full reference
-is `MANUAL` in `texts.js`. **Only the first generation is told the manual
-exists.** Everyone after inherits whatever survived, was copied, was edited
-or was made up.
+A small stack language, run straight from the text on the disk. A word it
+does not know only fails when execution reaches it, so a badly copied program
+still runs up to the bad part. Programs can compute, harvest and talk to the
+core; they cannot touch files. The full reference is `MANUAL` in `texts.js`.
 
 ## The core
 
-`/core` holds things nobody wrote: a read-only program (`LISTEN.td`) that
-calls `CORE`, and `/core/echo`. `CORE n` answers with how many of the 8 low
-bits of `n` match the number it wants, 9 when `n` is right, or -1 when it has
-already heard 6 offers this tick. Each right answer adds a word to
-`/core/echo`. Each layer's answers follow a rule (a line, then a curve), so a
-lineage that keeps notes can stop guessing. Opening a layer gives the island
-a gift (a bigger vault, exact storm warnings, more disk, a fourth field, a
-more patient core). After the written lore runs out, the core keeps answering
-in numbers. It never ends.
+`/core` belongs to the island: no one can write it and it is never lost. It
+holds a read-only program (`LISTEN.td`) that calls `CORE`, and `/core/echo`.
+`CORE n` answers with how many of the 8 low bits of `n` match the number it
+wants, 9 when `n` is right, or -1 once it has heard 6 offers in a tick. Each
+right answer adds a word to `/core/echo`; each finished sentence grows the
+disk by 1 KB. The answers within a sentence follow a rule (a line, then a
+curve), so a lineage that writes down what it learns can stop guessing. After
+the written sentences run out, the core keeps answering in numbers.
 
 ## Running it
 
@@ -145,17 +150,16 @@ about $0.10.
 ## Files
 
 - `vm.js`: the TIDE machine. Pure; it will run in the browser unchanged.
-- `world.js`: disk, fields, store, storms, rot, the core, daemons. Seeded,
-  so a world replays exactly.
+- `world.js`: the rules: disk, forgetting, fields, store, the core, daemons.
+  Seeded, so a world replays exactly.
 - `people.js`: birth, personalities, drives, prompts, the command protocol.
 - `sim.js`: one generation.
-- `texts.js`: the manual, the core's program, the lore and the gifts.
+- `texts.js`: the manual, the core's program and the core's sentences.
 - `providers.js`: Anthropic, OpenAI, OpenAI-compatible, and the mock.
 - `report.js`: a year rendered as Markdown.
 
 ## Knobs worth tuning after the first real runs
 
-Rot rate (`rotDisk`), storm span and frequency (`storm`), yield and spoilage
-(`HARVEST_YIELD`, `SPOIL_DIVISOR`), disk and vault size (`createWorld`),
-people per generation, and how many core offers are allowed per tick. If
-generations look too alike, mix models with `--model`.
+Disk size (`DISK_QUOTA`), harvest yield (`HARVEST_YIELD`), people per
+generation, and how many core offers are allowed per tick. If generations
+look too alike, mix models with `--model`.

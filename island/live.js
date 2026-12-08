@@ -10,8 +10,12 @@ import { createWorld, seasonName, diskUsage, LIFE_TICKS } from './world.js';
 import { startGeneration, stepGeneration, finishGeneration } from './sim.js';
 import { costOf } from './providers.js';
 
-export const STATE_KEY = 'bitrot/state.json';
-export const yearKey = (y) => `bitrot/years/year-${String(y).padStart(4, '0')}.json`;
+// v2: the island was restarted when random decay was replaced by forgetting.
+// The v1 state is only read for its budget, so a restart cannot reset what
+// has been spent this month.
+export const STATE_KEY = 'bitrot/v2/state.json';
+const LEGACY_STATE_KEY = 'bitrot/state.json';
+export const yearKey = (y) => `bitrot/v2/years/year-${String(y).padStart(4, '0')}.json`;
 // A tick holds the lock at most this long. The function itself is cut off at
 // 60 seconds (api/bitrot.js), so a lock older than that belongs to a tick
 // that died without cleaning up.
@@ -61,7 +65,13 @@ export async function loadState(store) {
 // year. Returns the new state.
 export async function advance(store, { think, settings, now = Date.now(), emit = () => {} }) {
   let { state, etag } = await loadState(store);
-  if (!state) state = newState(settings.seed, now);
+  if (!state) {
+    state = newState(settings.seed, now);
+    const old = await store.read(LEGACY_STATE_KEY);
+    if (old) {
+      try { state.budget = JSON.parse(old.text).budget || state.budget; } catch { /* keep a fresh budget */ }
+    }
+  }
   if (state.busy && now - state.busy.since < LOCK_MS) throw new Busy(`a tick is already running (or died mid-way); try again in ${Math.ceil((LOCK_MS - (now - state.busy.since)) / 1000)}s`);
   if (state.budget.month !== monthOf(now)) state.budget = freshBudget(now);
   if (state.budget.usd >= settings.monthlyUsd) {
@@ -129,9 +139,9 @@ export function yearSummary(layer) {
     year: layer.year,
     people: layer.people.map((p) => ({ name: p.name, died: p.died })),
     files: Object.keys(layer.disk.files).length,
-    bytes: layer.usage.disk + layer.usage.vault,
+    bytes: layer.usage.disk,
+    lost: layer.lost.length,
     harvests: count('harvest'),
-    storms: count('storm'),
     core: { layer: layer.core.layer, step: layer.core.step },
   };
 }
@@ -151,13 +161,12 @@ export function publicView(state, settings) {
     store: w.store,
     disk: {
       quota: w.disk.quota,
-      vaultQuota: w.disk.vaultQuota,
       usage: diskUsage(w),
       files: Object.entries(w.disk.files).sort(([a], [b]) => a.localeCompare(b))
         .map(([path, f]) => ({ path, size: f.data.length, year: f.year, author: f.author, data: f.data })),
     },
     daemons: w.daemons,
-    core: { layer: w.core.layer, step: w.core.step, gifts: w.core.gifts },
+    core: { layer: w.core.layer, step: w.core.step },
     people: gen ? gen.people.map((p) => ({
       ...personView(p),
       turns: p.turns.slice(-RECENT_TURNS).map((t) => ({ tick: t.tick, thought: t.thought, commands: t.commands, results: t.results, note: t.note })),

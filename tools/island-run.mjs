@@ -137,7 +137,7 @@ async function main() {
         },
         onTick: ({ tick, people, events }) => {
           const alive = people.filter((p) => p.alive).length;
-          const notable = events.filter((e) => ['harvest', 'death', 'storm', 'core', 'core-layer', 'daemon'].includes(e.type))
+          const notable = events.filter((e) => ['harvest', 'death', 'lost', 'core', 'core-layer', 'daemon'].includes(e.type))
             .map((e) => e.type + (e.who ? ':' + e.who : e.by ? ':' + e.by : ''));
           console.log(`  tick ${String(tick).padStart(2)}  alive ${alive}  store ${draft.store}  $${spent.toFixed(3)}  ${Math.round(tokens / 1000)}k tok  ${notable.join(' ')}`);
         },

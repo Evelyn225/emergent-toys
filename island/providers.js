@@ -115,13 +115,13 @@ export function mockThinker() {
     const field = person.name.length % 3;
     const out = [`I am ${person.name}. Turn ${turn}.`];
     if (turn === 1) {
-      out.push('LS /', 'READ /doc/MANUAL.txt', `SAY I am ${person.name}. I will try field ${field}.`);
+      out.push('LS /', 'READ /MANUAL.txt', `SAY I am ${person.name}. I will try field ${field}.`);
     } else if (turn === 2) {
       out.push(`WRITE /farm/${me}.td`, ...harvester(field), 'END', `RUN /farm/${me}.td`);
     } else if (turn === 3 && person.name.length % 2 === 0) {
       out.push(`DAEMON /farm/${me}.td`, `SAY My program on field ${field} now runs by itself. Eat from the store.`);
     } else if (turn === 5) {
-      out.push(`APPEND /notes/${me}.txt`, `${person.name} was here. field ${field} answers to searching.`, 'END');
+      out.push(`WRITE /notes/${me}.txt`, `${person.name} was here. Field ${field} answers to searching.`, 'END');
     } else if (turn === 7) {
       out.push('READ /core/echo', 'RUN /core/LISTEN.td');
     } else {
