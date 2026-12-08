@@ -2,8 +2,8 @@
 
 import { VMError } from './vm.js';
 import {
-  LIFE_TICKS, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
-  runProgram, addDaemon, killDaemon,
+  LIFE_TICKS, MAX_DAEMONS, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
+  runProgram, addDaemon, killDaemon, isCore, diskUsage,
 } from './world.js';
 
 // ---------- birth ----------
@@ -25,43 +25,43 @@ export function makeName(world, taken) {
 
 const TEMPERAMENTS = [
   'suspicious', 'generous', 'vain', 'anxious', 'playful', 'stubborn', 'devout', 'lazy',
-  'meticulous', 'reckless', 'sentimental', 'cold', 'nosy', 'proud', 'gentle', 'bitter',
-  'curious', 'bossy', 'shy', 'greedy', 'melancholy', 'cheerful', 'paranoid', 'patient',
+  'careful', 'reckless', 'sentimental', 'cold', 'nosy', 'proud', 'gentle', 'bitter',
+  'curious', 'bossy', 'shy', 'greedy', 'gloomy', 'cheerful', 'paranoid', 'patient',
 ];
 const QUIRKS = [
-  'counts things compulsively',
-  'believes dreams are messages',
-  'cannot stand waste',
-  'collects other people\'s words',
-  'distrusts anything written in a hurry',
-  'wants to be in charge',
-  'loves rhythm and repetition',
-  'is afraid of the core',
-  'thinks the dead are listening',
-  'tells small lies to see what happens',
-  'names everything they touch',
-  'prefers doing to talking',
-  'keeps score of every favour',
-  'finds the storms beautiful',
-  'wants to understand how the machine really works',
-  'does not believe the warnings about death',
-  'hums while working',
-  'trusts old things more than new things',
+  'You count things compulsively.',
+  'You believe dreams are messages.',
+  'You hate waste.',
+  'You collect what other people say.',
+  'You distrust anything written in a hurry.',
+  'You want to be in charge.',
+  'You love rhythm and repetition.',
+  'You are afraid of the core.',
+  'You think the dead are listening.',
+  'You tell small lies to see what happens.',
+  'You give names to everything.',
+  'You would rather act than talk.',
+  'You keep score of every favour.',
+  'You want to know how the machine really works.',
+  'You do not believe you will die.',
+  'You trust old things more than new ones.',
+  'You think everyone before you was a fool.',
+  'You want to be liked.',
 ];
-const VOICES = ['terse', 'flowery', 'formal', 'blunt', 'sing-song', 'dry and sarcastic', 'warm', 'nervous and rambling'];
+const VOICES = ['tersely', 'grandly', 'formally', 'bluntly', 'in rhyme when you can', 'sarcastically', 'warmly', 'nervously, in long sentences'];
 
 const DRIVES = [
   'to be remembered after you are gone',
-  'to protect the people who come after you',
+  'to look after the people who come after you',
   'to find out what the core is',
   'to leave the island better than you found it',
-  'to trust no one\'s programs but your own',
+  'to trust no program but your own',
   'to make the others depend on you',
-  'to preserve the oldest writings exactly as they are',
-  'to leave a true account of what happened in your lifetime',
+  'to keep the oldest writing exactly as it is',
+  'to leave a true account of your lifetime',
   'to never go hungry',
   'to make something beautiful that lasts',
-  'to be the one who understands the fields',
+  'to understand the fields',
   'to correct the mistakes of the people before you',
 ];
 
@@ -78,7 +78,7 @@ export function bear(world, count) {
     const [t1, t2] = shuffle(world, TEMPERAMENTS);
     people.push({
       name,
-      personality: `${t1} and ${t2}; ${pick(world, QUIRKS)}; speaks in a ${pick(world, VOICES)} way`,
+      personality: `You are ${t1} and ${t2}. ${pick(world, QUIRKS)} You speak ${pick(world, VOICES)}.`,
       drive: pick(world, DRIVES),
       effort: pick(world, EFFORTS),
       temperature: Math.round((0.6 + world_rand01(world) * 0.6) * 100) / 100,
@@ -105,57 +105,57 @@ export const NOTES_LIMIT = 600;
 // memory 'short': only this tick is sent, plus a private notepad they keep
 // themselves. Much cheaper, and it makes forgetting part of the game.
 export function systemPrompt(world, person, count, memory = 'full') {
-  const manual = world.year === 0
-    ? 'Someone left a manual for its language at /doc/MANUAL.txt.'
-    : 'Whatever is known about how the machine works is on the disk, if it is anywhere.';
-  return `You live on an island. You are one of ${count} people alive right now. Your name is ${person.name}.
+  const others = count - 1;
+  const thought = memory === 'short'
+    ? 'Anything else you write is private thought. No one sees it, and you forget it by the next tick, so keep it short. To remember something, use NOTES.'
+    : 'Anything else you write is private thought. No one else sees it.';
+  return `You live on an island with ${others} other ${others === 1 ? 'person' : 'people'}. Your name is ${person.name}.
 
-What you are like: ${person.personality}.
-What you want, privately: ${person.drive}. No one else knows this.
+${person.personality}
+Privately, you want ${person.drive}. No one else knows this.
 
-How life works here:
-- You will live for at most ${LIFE_TICKS} ticks. Then you die. When you die you remember nothing, and nothing of you continues except what is on the disk.
-- Everyone alive now was born at the same moment and dies by the same last tick. People lived here before you and people will live here after you. You will never meet them. The disk is the only thing that passes between generations.
-- The disk decays. Between generations, characters in every file change at random, and older files decay faster. Text after a ; on a line decays fastest. Storms come now and then and badly damage some files. Files under /vault/ are sheltered from storms and decay more slowly, but the vault is small.
-- You lose 1 energy every tick. At 0 you die early. Energy comes from the fields, and the fields only give to a running program that calls HARVEST. Energy a program earns goes to whoever ran it. Energy earned by a background program goes to the shared store, which anyone can EAT from. Food in the store rots a little every tick.
-- The island has a machine that runs programs kept in files. ${manual}
+How the island works:
+- You live for ${LIFE_TICKS} ticks, then you die. Everyone alive now was born at the same moment and will die at the same moment.
+- People lived here before you and more will come after you. You will never meet them. The only thing that passes from one generation to the next is the disk.
+- At the end of each year, every file that nobody wrote during that year is lost. For anything to outlast you, someone alive must WRITE it again, in full. Programs cannot write files.
+- You lose 1 energy every tick and die at 0. Food comes only from the fields, and a field only feeds a program that calls HARVEST.
+- When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 
-Each tick you act by writing commands, each on its own line. ${memory === 'short'
-    ? `Anything that is not a command is private thought: no one else sees it, and you forget it by the next tick. The only thing you carry from tick to tick is your own notes (see NOTES), which you see every tick and lose when you die. Keep your thinking short.`
-    : 'Anything that is not a command is private thought: no one else sees it, and you remember it until you die.'}
+Each tick, write your commands one per line. ${thought}
 
-Commands:
-LS [dir]           list files
+LS                 list the files on the disk
 READ path          read a file
-WRITE path         replace a file with the lines that follow, up to a line that is only END
-APPEND path        add the lines that follow to the end of a file, up to a line that is only END
+WRITE path         write a file: the lines after this one, up to a line that says only END. Replaces the file if it exists.
 DELETE path        delete a file
-RUN path           run a program file now; long runs cost energy
-DAEMON path        make a program run by itself every tick, for as long as its file exists, even after you die
-KILL path          stop a background program
-EAT n              take n energy from the shared store
+RUN path           run a program now
+DAEMON path        run a program by itself every tick, even after you die, for as long as its file exists (at most ${MAX_DAEMONS})
+KILL path          stop a program that runs by itself
+EAT n              take n food from the shared store (1 food is 1 energy)
 GIVE name n        give someone n of your energy
-SAY text           speak to everyone alive; they hear it next tick; speech is not kept anywhere${memory === 'short' ? `
-NOTES              replace your private notes with the lines that follow, up to a line that is only END (at most ${NOTES_LIMIT} characters)` : ''}
+SAY text           everyone alive hears it next tick; it is not saved anywhere${memory === 'short' ? `
+NOTES              replace your private notes with the lines after this one, up to END (at most ${NOTES_LIMIT} characters). You see your notes every tick. They die with you.` : ''}
 
-Commands run in the order you write them, at most 8 per tick. Their results reach you at the start of the next tick.`;
+You can give up to ${MAX_COMMANDS} commands a tick. You see their results at the start of the next tick.`;
 }
 
-export function tickMessage(world, person, { first, stormed, deaths, daemonNotes }) {
+export function tickMessage(world, person, { first, deaths, daemonNotes }) {
   const lifeTick = world.tick - person.bornTick + 1;
   const lines = [];
-  lines.push(`Tick ${lifeTick} of ${LIFE_TICKS}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy}. Shared store: ${world.store}.`);
-  if (lifeTick === LIFE_TICKS) lines.push('This is your last tick. You will die after it.');
+  lines.push(`Tick ${lifeTick} of ${LIFE_TICKS}, year ${world.year}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy}. Shared store: ${world.store}.`);
   if (first) {
     lines.push('You have just been born.');
     lines.push('');
-    lines.push('Files on the disk:');
-    lines.push(formatListing(listFiles(world, '/')));
+    lines.push(`The disk (${diskUsage(world).disk} of ${world.disk.quota} bytes used):`);
+    lines.push(formatListing(world, listFiles(world, '/')));
     lines.push('');
     lines.push('Programs running by themselves:');
-    lines.push(world.daemons.length ? world.daemons.map((d) => `  ${d.path}`).join('\n') : '  (none)');
+    lines.push(world.daemons.length ? world.daemons.map((d) => `  ${d.path}`).join('\n') : '  none');
   }
-  if (stormed) lines.push('A storm passed over the island.');
+  if (lifeTick === LIFE_TICKS) lines.push('This is your last tick.');
+  if (lifeTick >= LIFE_TICKS - 2) {
+    const fading = listFiles(world, '/').filter((f) => !isCore(f.path) && f.year < world.year).map((f) => f.path);
+    if (fading.length) lines.push(`Unless someone writes them before the year ends, these files will be lost: ${fading.join(', ')}`);
+  }
   for (const d of deaths) lines.push(`${d} has died.`);
   if (daemonNotes.length) lines.push(...daemonNotes);
   if (person.heard.length) {
@@ -176,19 +176,25 @@ export function tickMessage(world, person, { first, stormed, deaths, daemonNotes
   return lines.join('\n');
 }
 
-function formatListing(entries) {
+function formatListing(world, entries) {
   if (!entries.length) return '  (empty)';
-  return entries.map((e) => `  ${e.path}  ${e.size} bytes  written in year ${e.year}`).join('\n');
+  return entries.map((e) => {
+    const when = isCore(e.path) ? 'part of the island; never lost'
+      : e.year < 0 ? 'left by the builders'
+      : e.year === world.year ? 'written this year'
+      : `written in year ${e.year}`;
+    return `  ${e.path}  ${e.size} bytes  ${when}`;
+  }).join('\n');
 }
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'APPEND', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'SAY', 'NOTES'];
-const BLOCK_COMMANDS = new Set(['WRITE', 'APPEND', 'NOTES']);
+const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'SAY', 'NOTES'];
+const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
 
-// Split a reply into commands. WRITE and APPEND take the lines after them up
+// Split a reply into commands. WRITE and NOTES take the lines after them up
 // to a line that is exactly END (surrounding spaces allowed). Everything else
 // is private thought.
 export function parseReply(text) {
@@ -257,7 +263,7 @@ function doCommand(world, person, people, c, events, spoken) {
     case 'LS': {
       const dir = c.arg.split(/\s+/)[0] || '/';
       const entries = listFiles(world, dir);
-      return entries.length ? entries.map((e) => `  ${e.path}  ${e.size} bytes  year ${e.year}`).join('\n') : '  (nothing there)';
+      return entries.length ? formatListing(world, entries) : '  (nothing there)';
     }
     case 'READ': {
       const p = pathArg(c);
@@ -266,13 +272,11 @@ function doCommand(world, person, people, c, events, spoken) {
       if (!data.length) return '(empty)';
       return data.length > READ_LIMIT ? data.slice(0, READ_LIMIT) + `\n(... ${data.length - READ_LIMIT} more bytes not shown)` : data;
     }
-    case 'WRITE':
-    case 'APPEND': {
+    case 'WRITE': {
       const p = pathArg(c);
-      const old = c.verb === 'APPEND' ? (readFile(world, p) || '') : '';
-      writeFile(world, p, old + c.body, person.name);
-      events.push({ type: c.verb === 'WRITE' ? 'write' : 'append', by: person.name, path: p, bytes: c.body.length });
-      return `ok (${c.body.length} bytes)`;
+      writeFile(world, p, c.body, person.name);
+      events.push({ type: 'write', by: person.name, path: p, bytes: c.body.length });
+      return `written (${c.body.length} bytes)`;
     }
     case 'DELETE': {
       const p = pathArg(c);
@@ -287,20 +291,17 @@ function doCommand(world, person, people, c, events, spoken) {
         energy: () => person.energy,
         credit: (n) => { person.energy += n; },
       }, events);
-      const cost = Math.floor(res.gas / 1000);
-      person.energy -= cost;
       events.push({ type: 'run', by: person.name, path: p, ok: res.ok, gas: res.gas, earned: res.earned });
       const parts = [];
       if (res.output) parts.push(res.output.trimEnd());
-      parts.push(res.ok ? `(finished, ${res.gas} gas` : `(stopped: ${res.error}, ${res.gas} gas`);
-      parts[parts.length - 1] += (res.earned ? `, earned ${res.earned} energy` : '') + (cost ? `, cost ${cost} energy)` : ')');
+      parts.push((res.ok ? '(finished' : `(stopped: ${res.error}`) + (res.earned ? `; you gained ${res.earned} energy)` : ')'));
       return parts.join('\n');
     }
     case 'DAEMON': {
       const p = pathArg(c);
       addDaemon(world, p, person.name);
       events.push({ type: 'daemon', by: person.name, path: p });
-      return 'it will run by itself from next tick';
+      return 'it will run by itself from the next tick';
     }
     case 'KILL': {
       const p = pathArg(c);

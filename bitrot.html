@@ -3,165 +3,292 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Bitrot Island: generations of AI islanders who inherit nothing but a decaying disk.">
+<meta name="description" content="Bitrot Island: generations of AI islanders who live for one year. Only what they write down again survives.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Eve Net">
 <meta property="og:title" content="Bitrot Island">
-<meta property="og:description" content="Generations of AI islanders who inherit nothing but a decaying disk.">
+<meta property="og:description" content="Generations of AI islanders who live for one year. Only what they write down again survives.">
 <meta property="og:url" content="https://evenet.fun/bitrot">
 <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
 <title>Bitrot Island</title>
 <style>
-@font-face { font-family: 'Bank'; src: url('/F25_Bank_Printer.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: 'Iso'; src: url('/ISOCPEUR.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'W95font'; src: url('/w95font.woff2') format('woff2'), url('/w95font.woff') format('woff'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'W95font'; src: url('/w95font-bold.woff2') format('woff2'), url('/w95font-bold.woff') format('woff'); font-weight: 700; font-display: swap; }
 
 :root {
-  --sea: #0b1416;
-  --deep: #0f1c1f;
-  --line: #22383b;
-  --ink: #d9d3c3;
-  --dim: #7f8c86;
-  --rust: #c8643c;
-  --moss: #8fae7a;
-  --tide: #5ea3a0;
-  --gold: #d8b25a;
-  --mono: 'Bank', ui-monospace, 'Courier New', monospace;
-  --label: 'Iso', 'Bank', ui-monospace, monospace;
+  --face: #c0c0c0;
+  --hi: #fff;
+  --lo: #808080;
+  --dark: #000;
+  --navy: #000080;
+  --desk: #63786b;
+  --mono: 'Courier New', ui-monospace, monospace;
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; background: var(--sea); color: var(--ink); font: 15px/1.45 var(--mono); }
-body {
-  background-image: radial-gradient(rgba(94,163,160,.06) 1px, transparent 1px);
-  background-size: 6px 6px;
-  min-height: 100vh;
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body { font: 11px/1.35 'W95font', 'MS Sans Serif', Tahoma, sans-serif; color: #000; background: var(--desk); -webkit-font-smoothing: none; }
+button { font: inherit; color: inherit; }
+
+/* ---------- bevels ---------- */
+.raised { background: var(--face); border: 2px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); box-shadow: 1px 1px 0 var(--dark); }
+.sunken { background: #fff; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); box-shadow: inset 1px 1px 0 var(--dark); }
+.btn {
+  background: var(--face); border: 2px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi);
+  box-shadow: 1px 1px 0 var(--dark); padding: 2px 10px; min-height: 22px; cursor: default;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
 }
-a { color: var(--tide); }
-button {
-  font: inherit; color: var(--ink); background: var(--deep); border: 1px solid var(--line);
-  padding: 6px 12px; cursor: pointer;
+.btn:active:not(:disabled), .btn.on { border-color: var(--lo) var(--hi) var(--hi) var(--lo); box-shadow: inset 1px 1px 0 var(--dark); background: #b8b8b8; }
+.btn:disabled { color: var(--lo); text-shadow: 1px 1px 0 var(--hi); }
+.btn:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
+.btn img { width: 16px; height: 16px; image-rendering: pixelated; }
+
+/* ---------- desktop ---------- */
+#desktop {
+  position: fixed; inset: 0 0 30px 0; overflow: hidden;
+  background:
+    radial-gradient(ellipse 34% 20% at 72% 62%, #b9ae8c 0 58%, #9c9171 59% 64%, transparent 66%),
+    radial-gradient(ellipse 44% 28% at 72% 63%, #75907f 0 60%, transparent 70%),
+    var(--desk);
 }
-button:hover:not(:disabled) { border-color: var(--tide); color: #fff; }
-button:disabled { opacity: .45; cursor: default; }
-button.on { border-color: var(--rust); color: var(--rust); }
-input { font: inherit; color: var(--ink); background: var(--sea); border: 1px solid var(--line); padding: 6px 8px; }
-
-header { padding: 22px 28px 14px; border-bottom: 1px solid var(--line); }
-.home { font: 13px var(--label); color: var(--dim); text-decoration: none; letter-spacing: .08em; }
-h1 {
-  margin: 6px 0 4px; font: 400 44px/1 var(--mono); letter-spacing: .06em;
-  color: var(--ink); text-shadow: 2px 0 0 rgba(200,100,60,.55), -1px 0 0 rgba(94,163,160,.5);
+#desktop.dig { filter: sepia(.55) saturate(.8); }
+#icons { position: absolute; top: 8px; left: 6px; display: flex; flex-direction: column; gap: 6px; z-index: 1; }
+.icon {
+  width: 76px; padding: 4px 2px; border: 1px dotted transparent; background: none; cursor: default;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; color: #fff; text-align: center;
 }
-h1 .rot { color: var(--rust); }
-.tagline { color: var(--dim); margin: 0; max-width: 760px; }
+.icon img { width: 32px; height: 32px; image-rendering: pixelated; }
+.icon span { padding: 0 2px; text-shadow: 1px 1px 0 #000; }
+.icon:focus-visible, .icon.sel { border-color: #fff; }
+.icon.sel span { background: var(--navy); text-shadow: none; }
 
-.status { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 28px; border-bottom: 1px solid var(--line); align-items: center; }
-.stat { font: 13px var(--label); color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
-.stat b { font: 17px var(--mono); color: var(--ink); text-transform: none; letter-spacing: 0; margin-left: 6px; }
-.budget { display: inline-block; width: 120px; height: 8px; border: 1px solid var(--line); vertical-align: middle; margin-left: 8px; }
-.budget i { display: block; height: 100%; background: var(--gold); }
-.controls { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.msg { padding: 8px 28px; color: var(--gold); min-height: 1.45em; }
-.msg.err { color: var(--rust); }
+/* ---------- windows ---------- */
+.win { position: absolute; display: flex; flex-direction: column; min-width: 220px; min-height: 120px; padding: 2px; }
+.win[hidden] { display: none; }
+.title {
+  height: 20px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 2px 0 3px;
+  background: linear-gradient(to right, var(--navy), #1084d0); color: #fff; font-weight: 700;
+  user-select: none; touch-action: none; cursor: default;
+}
+.win.inactive .title { background: linear-gradient(to right, #808080, #b5b5b5); color: #d4d4d4; }
+.title img { width: 16px; height: 16px; image-rendering: pixelated; }
+.title .t { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.title button {
+  width: 16px; height: 14px; padding: 0; font: 700 9px/1 sans-serif; color: #000;
+  background: var(--face); border: 1px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); box-shadow: 1px 1px 0 #000;
+}
+.title button:active { border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 4px 2px 2px; }
+.pane { flex: 1; min-height: 0; overflow: auto; }
+.status { flex: none; display: flex; gap: 2px; height: 20px; }
+.status span {
+  flex: 1; min-width: 0; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo);
+}
+.status span.err { color: #a00000; }
+.grip { position: absolute; right: 1px; bottom: 1px; width: 13px; height: 13px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 0 50%, var(--lo) 50% 56%, transparent 56% 66%, var(--lo) 66% 72%, transparent 72% 82%, var(--lo) 82% 88%, transparent 88%); }
 
-main { display: grid; grid-template-columns: minmax(300px, 1.1fr) minmax(260px, .9fr) minmax(320px, 1.1fr); gap: 0; }
-section { border-right: 1px solid var(--line); padding: 16px 20px 28px; min-width: 0; }
-section:last-child { border-right: 0; }
-h2 { font: 13px var(--label); color: var(--tide); letter-spacing: .14em; text-transform: uppercase; margin: 0 0 12px; }
+/* ---------- islanders ---------- */
+.empty { padding: 10px; color: #404040; }
+.person { padding: 8px 10px; border-bottom: 1px solid #d4d4d4; }
+.person.dead { color: #606060; }
+.person .name { display: flex; align-items: baseline; gap: 8px; }
+.person .name b { font-size: 13px; }
+.person .name small { color: #606060; margin-left: auto; }
+.person .who { margin-top: 2px; }
+.person .wants { margin-top: 2px; color: #800000; }
+.energy { display: flex; gap: 2px; margin-top: 5px; align-items: center; }
+.energy i { width: 7px; height: 9px; background: #008000; border: 1px solid #004000; }
+.energy i.gone { background: none; border-color: #c0c0c0; }
+.energy span { margin-left: 4px; color: #404040; }
+.mind { margin-top: 6px; }
+.thought { font-style: italic; color: #303060; white-space: pre-wrap; }
+.thinking::after { content: ''; animation: dots 1.2s steps(4) infinite; }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.cmds { margin-top: 4px; padding: 4px 6px; background: #f3f3ea; border-left: 2px solid #808080; max-height: 220px; overflow: auto; }
+.notes { margin-top: 4px; padding: 4px 6px; background: #ffffe1; border: 1px solid #c8c890; white-space: pre-wrap; }
+.notes b { display: block; }
+.tickno { color: #606060; }
 
-.person { border: 1px solid var(--line); background: rgba(15,28,31,.85); padding: 12px 14px; margin-bottom: 12px; }
-.person.dead { opacity: .5; }
-.person.thinking { border-color: var(--tide); }
-.person .name { font-size: 20px; }
-.person .name small { font: 12px var(--label); color: var(--dim); margin-left: 8px; letter-spacing: .06em; }
-.person .who { color: var(--dim); font-size: 13px; margin: 2px 0 6px; }
-.person .wants { font-size: 13px; color: var(--gold); }
-.pips { margin: 6px 0; letter-spacing: 2px; color: var(--moss); }
-.pips .empty { color: var(--line); }
-.mind { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
-.thought { color: #b9c4bf; font-style: italic; white-space: pre-wrap; font-size: 13px; }
-.cmds { margin: 6px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--ink); background: var(--sea); padding: 6px 8px; border-left: 2px solid var(--rust); max-height: 260px; overflow: auto; }
-.notes { margin-top: 6px; font-size: 12px; color: var(--dim); white-space: pre-wrap; }
-.notes b { color: var(--tide); font-weight: 400; }
-.thinking-dots::after { content: '...'; animation: dots 1.2s steps(4) infinite; display: inline-block; width: 0; overflow: hidden; vertical-align: bottom; }
-@keyframes dots { to { width: 1.6em; } }
+/* ---------- log ---------- */
+.log { list-style: none; font: 12px/1.4 var(--mono); }
+.log li { padding: 1px 6px; display: flex; gap: 8px; }
+.log li:nth-child(odd) { background: #f4f4f4; }
+.log .t { color: #808080; flex: none; width: 3.2em; text-align: right; }
+.log .harvest { color: #006000; }
+.log .death, .log .lost { color: #a00000; }
+.log .core { color: #6000a0; }
+.log .say { color: #000080; }
+.log .bad { color: #a05000; }
 
-.feed { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-.feed li { padding: 4px 0; border-bottom: 1px solid rgba(34,56,59,.6); }
-.feed .t { color: var(--dim); margin-right: 6px; }
-.feed .storm { color: var(--rust); }
-.feed .harvest { color: var(--moss); }
-.feed .death { color: var(--rust); }
-.feed .core { color: var(--gold); }
-.feed .say { color: #b9c4bf; }
+/* ---------- disk ---------- */
+.files { list-style: none; }
+.files li { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 6px; align-items: center; padding: 1px 4px; cursor: default; }
+.files li img { width: 16px; height: 16px; image-rendering: pixelated; }
+.files li .p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.files li .m { color: #606060; }
+.files li.fading .p { color: #a00000; }
+.files li.sel { background: var(--navy); color: #fff; }
+.files li.sel .m, .files li.sel .p { color: #fff; }
+.split { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.split > .sunken:first-child { flex: 0 0 38%; }
+.viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.viewer .bar { display: flex; gap: 6px; align-items: center; }
+.viewer .bar span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.viewer pre { padding: 6px 8px; }
+.viewer pre.out { flex: none; max-height: 30%; overflow: auto; background: #000; color: #c0c0c0; border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
 
-.files { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13px; }
-.files li { display: flex; gap: 8px; padding: 3px 4px; cursor: pointer; }
-.files li:hover, .files li.sel { background: var(--deep); }
-.files .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files .m { color: var(--dim); }
-.files .daemon .p::after { content: ' (runs)'; color: var(--moss); }
-.viewer { border: 1px solid var(--line); background: var(--sea); }
-.viewer .head { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); align-items: center; }
-.viewer pre { margin: 0; padding: 10px; white-space: pre-wrap; word-break: break-word; font: 13px/1.4 var(--mono); max-height: 420px; overflow: auto; }
-.viewer .out { border-top: 1px solid var(--line); color: var(--moss); }
-.echo { margin-top: 14px; padding: 10px; border: 1px solid #4a3d1f; color: var(--gold); font-size: 13px; white-space: pre-wrap; }
-.usage { font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+/* ---------- strata ---------- */
+.layers { list-style: none; }
+.layers li { padding: 4px 8px; border-bottom: 1px solid #e0e0e0; cursor: default; }
+.layers li:hover { background: #e8e8f4; }
+.layers li.sel { background: var(--navy); color: #fff; }
+.layers li b { display: inline-block; width: 4.5em; }
+.layers li span { color: inherit; opacity: .75; }
 
-.strata { border-top: 1px solid var(--line); padding: 16px 28px 40px; }
-.layers { display: flex; flex-direction: column-reverse; gap: 2px; max-width: 900px; }
-.layer { display: flex; gap: 14px; align-items: baseline; padding: 6px 10px; cursor: pointer; font-size: 13px; border: 1px solid transparent; }
-.layer:nth-child(odd) { background: #13201f; } .layer:nth-child(even) { background: #17241f; }
-.layer:hover, .layer.sel { border-color: var(--gold); }
-.layer .y { color: var(--gold); width: 70px; }
-.layer .m { color: var(--dim); }
-.dig-banner { background: #2a2312; color: var(--gold); padding: 8px 28px; display: none; justify-content: space-between; align-items: center; }
-.dig-banner.on { display: flex; }
+/* ---------- readme ---------- */
+.readme { padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre-wrap; }
 
-@media (max-width: 1100px) { main { grid-template-columns: 1fr; } section { border-right: 0; border-bottom: 1px solid var(--line); } }
+/* ---------- keeper + message box ---------- */
+.dialog .body { padding: 10px; gap: 10px; }
+.dialog .row { display: flex; gap: 10px; align-items: flex-start; }
+.dialog .row img { width: 32px; height: 32px; image-rendering: pixelated; flex: none; }
+.dialog .row p { flex: 1; white-space: pre-wrap; padding-top: 2px; }
+.dialog .actions { display: flex; justify-content: center; gap: 8px; }
+.dialog input { font: inherit; padding: 3px 4px; width: 100%; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+
+/* ---------- taskbar ---------- */
+#taskbar {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 30px; z-index: 5000;
+  display: flex; align-items: center; gap: 3px; padding: 2px 3px;
+  background: var(--face); border-top: 2px solid var(--hi); box-shadow: 0 -1px 0 #dfdfdf;
+}
+#taskbar .btn { height: 24px; padding: 0 7px; }
+#start { font-weight: 700; }
+.sep { width: 2px; height: 22px; border-left: 1px solid var(--lo); border-right: 1px solid var(--hi); flex: none; }
+#tasks { flex: 1; min-width: 0; display: flex; gap: 3px; overflow: hidden; }
+#tasks .btn { max-width: 150px; overflow: hidden; }
+#tasks .btn span { overflow: hidden; text-overflow: ellipsis; }
+#tray {
+  height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 8px; flex: none;
+  border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); white-space: nowrap;
+}
+#tray button { background: none; border: 0; padding: 0; display: flex; }
+#tray img { width: 16px; height: 16px; image-rendering: pixelated; }
+.budget { display: inline-block; width: 44px; height: 9px; border: 1px solid var(--lo); vertical-align: -1px; margin-left: 4px; background: #fff; }
+.budget i { display: block; height: 100%; background: var(--navy); }
+
+#menu { position: fixed; left: 2px; bottom: 30px; z-index: 6000; display: flex; min-width: 210px; }
+#menu[hidden] { display: none; }
+#menu .side { width: 24px; background: linear-gradient(to top, var(--navy), #1084d0); color: #fff; font-weight: 700; writing-mode: vertical-rl; transform: rotate(180deg); padding: 6px 0; letter-spacing: .08em; }
+#menu ul { list-style: none; flex: 1; padding: 2px; }
+#menu li button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 5px 8px; background: none; border: 0; text-align: left; }
+#menu li button:hover, #menu li button:focus-visible { background: var(--navy); color: #fff; outline: none; }
+#menu li img { width: 24px; height: 24px; image-rendering: pixelated; }
+#menu hr { border: 0; border-top: 1px solid var(--lo); border-bottom: 1px solid var(--hi); margin: 2px 4px; }
+
+/* ---------- small screens: windows stack ---------- */
+@media (max-width: 820px) {
+  html, body { overflow: auto; height: auto; }
+  #desktop { position: static; inset: auto; min-height: calc(100vh - 30px); padding: 8px 6px 40px; display: flex; flex-direction: column; gap: 10px; }
+  #icons { display: none; }
+  .win { position: static !important; width: auto !important; height: auto !important; max-height: 75vh; }
+  .win .grip, .title .min { display: none; }
+  .win .body { min-height: 0; }
+  .win .pane { max-height: 60vh; }
+  .split > .sunken:first-child { flex: none; max-height: 30vh; }
+  .dialog { position: fixed !important; left: 10px !important; right: 10px; top: 25vh !important; z-index: 7000 !important; }
+  #tasks, #spent { display: none; }
+  #tray { padding: 0 6px; }
+}
 </style>
 </head>
 <body>
-<header>
-  <a class="home" href="/">&larr; EVE NET</a>
-  <h1>BIT<span class="rot">R</span>OT ISLAND</h1>
-  <p class="tagline">Three people are born together, live one year, and die. They remember nothing. All they leave the next generation is a small disk, and the disk decays.</p>
-</header>
 
-<div class="status" id="status"></div>
-<div class="dig-banner" id="dig-banner"><span id="dig-text"></span><button id="dig-exit">back to the present</button></div>
-<div class="msg" id="msg"></div>
+<div id="desktop">
+  <div id="icons"></div>
 
-<main>
-  <section>
-    <h2 id="people-title">The living</h2>
-    <div id="people"></div>
-  </section>
-  <section>
-    <h2>What happened</h2>
-    <ul class="feed" id="feed"></ul>
-  </section>
-  <section>
-    <h2>The disk</h2>
-    <div class="usage" id="usage"></div>
-    <ul class="files" id="files"></ul>
-    <div class="viewer" id="viewer" hidden>
-      <div class="head"><span id="v-meta"></span><button id="v-run" hidden>run it here</button></div>
-      <pre id="v-body"></pre>
-      <pre class="out" id="v-out" hidden></pre>
+  <section class="win raised" id="w-people" data-title="Islanders" data-icon="network">
+    <div class="body">
+      <div class="pane sunken" id="people"></div>
+      <div class="status"><span id="people-status">Loading the island...</span></div>
     </div>
-    <div class="echo" id="echo" hidden></div>
   </section>
-</main>
 
-<div class="strata">
-  <h2>Strata</h2>
-  <div class="layers" id="layers"></div>
+  <section class="win raised" id="w-disk" data-title="Disk" data-icon="hard_disk_drive-0">
+    <div class="body">
+      <div class="split">
+        <div class="pane sunken"><ul class="files" id="files"></ul></div>
+        <div class="viewer">
+          <div class="bar"><span id="v-meta">Select a file to read it.</span><button class="btn" id="v-run" hidden>Run here</button></div>
+          <pre class="pane sunken" id="v-body"></pre>
+          <pre class="out sunken" id="v-out" hidden></pre>
+        </div>
+      </div>
+      <div class="status"><span id="usage"></span><span id="daemons"></span></div>
+    </div>
+  </section>
+
+  <section class="win raised" id="w-log" data-title="Log" data-icon="console_prompt-0">
+    <div class="body">
+      <div class="pane sunken"><ul class="log" id="feed"></ul></div>
+    </div>
+  </section>
+
+  <section class="win raised" id="w-strata" data-title="Strata" data-icon="internet_archive">
+    <div class="body">
+      <div class="pane sunken"><ul class="layers" id="layers"></ul></div>
+      <div class="status"><span>Every finished year. Click one to dig it up.</span></div>
+    </div>
+  </section>
+
+  <section class="win raised" id="w-readme" data-title="README.txt" data-icon="notepad-1">
+    <div class="body">
+      <pre class="pane sunken readme" id="readme"></pre>
+    </div>
+  </section>
+
+  <section class="win raised dialog" id="w-keeper" data-title="Keeper" data-icon="key_padlock-0" data-fixed hidden>
+    <div class="body">
+      <div class="row"><img src="/os/icons/key_padlock-0.png" alt=""><p id="keeper-text"></p></div>
+      <input type="password" id="keeper-key" placeholder="keeper key" autocomplete="off">
+      <div class="actions"><button class="btn" id="keeper-ok">OK</button><button class="btn" id="keeper-forget">Forget key</button><button class="btn" data-close>Cancel</button></div>
+    </div>
+  </section>
+
+  <section class="win raised dialog" id="w-alert" data-title="Bitrot Island" data-icon="warning" data-fixed hidden>
+    <div class="body">
+      <div class="row"><img src="/os/icons/warning.png" alt=""><p id="alert-text"></p></div>
+      <div class="actions"><button class="btn" data-close>OK</button></div>
+    </div>
+  </section>
+</div>
+
+<nav id="menu" class="raised" hidden>
+  <div class="side">BITROT ISLAND</div>
+  <ul id="menu-list"></ul>
+</nav>
+
+<div id="taskbar">
+  <button class="btn" id="start" aria-haspopup="true" aria-controls="menu"><img src="/os/icons/moon.png" alt="">Island</button>
+  <button class="btn" id="advance" hidden><img src="/os/icons/clock.png" alt=""><span>Advance</span></button>
+  <button class="btn" id="auto" hidden><span>Auto</span></button>
+  <button class="btn" id="present" hidden><span>Back to the present</span></button>
+  <div class="sep"></div>
+  <div id="tasks"></div>
+  <div id="tray">
+    <span id="clock"></span>
+    <span id="spent"></span>
+    <button id="tray-key" title="Keeper key"><img src="/os/icons/key_padlock-0.png" alt="Keeper key"></button>
+  </div>
 </div>
 
 <script type="module">
 const $ = (id) => document.getElementById(id);
-// Every string from the island is model output: it only ever goes in as text.
+// Everything from the island is model output: it only ever goes in as text.
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
@@ -172,92 +299,227 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) n.append(k instanceof Node ? k : String(k));
   return n;
 }
+const icon = (name) => `/os/icons/${name}.png`;
+
+const README = `BITROT ISLAND
+
+Three people are born on a small island. They live for sixteen ticks, which is one year, and then they all die. The next three are born remembering nothing.
+
+The only thing one generation can leave the next is a disk with room for 8 KB. When a year ends, every file that nobody wrote during that year is lost. If anything is going to last, someone alive has to write it out again, in full.
+
+To eat, the islanders write programs. A program offers tunes to three fields, and the right tune changes with the seasons and the years, so last year's program may not feed anyone this year.
+
+Under the island is the core. It answers numbers, and when it likes one it says a word. No one has told the islanders what it is for.
+
+Each islander is a language model with a random temperament and a private want. They cannot see each other's thoughts. You can.
+
+The island only moves when its keeper advances it.`;
 
 const KEY_STORE = 'bitrot-admin-key';
-let view = null;      // the present
-let dig = null;       // a finished year being looked at, or null
-let running = false;
-let auto = false;
-let selected = null;
-const live = {};      // name -> { thinking, thought, commands } during a tick
-
-function setMsg(text, err = false) { $('msg').textContent = text || ''; $('msg').className = 'msg' + (err ? ' err' : ''); }
-
 // Vercel serves functions under their file name, so the .js matters.
 const API = '/api/bitrot.js';
+const mobile = () => matchMedia('(max-width: 820px)').matches;
 
-// Read a response as JSON, but say what came back when it is not JSON.
+let view = null;      // the island now, from the server
+let dig = null;       // a finished year being looked at, or null
+let running = false;  // a tick is in flight from this tab
+let auto = false;
+let selected = null;  // path of the file open in the disk window
+const live = {};      // name -> { thinking, thought, commands } during a tick
+
+// ---------- windows ----------
+
+const WINDOWS = ['w-people', 'w-disk', 'w-log', 'w-strata', 'w-readme'];
+let ztop = 10;
+
+function focusWin(w) {
+  for (const x of document.querySelectorAll('.win')) x.classList.toggle('inactive', x !== w);
+  w.style.zIndex = ++ztop;
+  renderTasks();
+}
+function openWin(id) {
+  const w = $(id);
+  w.hidden = false;
+  w.dataset.min = '';
+  focusWin(w);
+  if (mobile()) w.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+function closeWin(w) {
+  w.hidden = true;
+  renderTasks();
+}
+
+function frame(w) {
+  const title = el('div', { class: 'title' },
+    el('img', { src: icon(w.dataset.icon), alt: '' }),
+    el('span', { class: 't' }, w.dataset.title),
+    w.dataset.fixed === undefined ? el('button', { class: 'min', 'aria-label': 'Minimize', on: { click: (e) => { e.stopPropagation(); w.dataset.min = '1'; closeWin(w); } } }, '_') : null,
+    el('button', { 'aria-label': 'Close', on: { click: (e) => { e.stopPropagation(); w.dataset.min = ''; closeWin(w); } } }, '×'),
+  );
+  w.prepend(title);
+  if (w.dataset.fixed === undefined) w.append(el('div', { class: 'grip' }));
+  for (const b of w.querySelectorAll('[data-close]')) b.addEventListener('click', () => closeWin(w));
+  w.addEventListener('pointerdown', () => focusWin(w));
+  drag(w, title, (dx, dy, s) => { w.style.left = `${s.x + dx}px`; w.style.top = `${Math.max(0, s.y + dy)}px`; });
+  const grip = w.querySelector('.grip');
+  if (grip) drag(w, grip, (dx, dy, s) => { w.style.width = `${Math.max(220, s.w + dx)}px`; w.style.height = `${Math.max(120, s.h + dy)}px`; });
+}
+
+function drag(w, handle, move) {
+  handle.addEventListener('pointerdown', (e) => {
+    if (mobile() || e.button !== 0 || e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    const s = { x: w.offsetLeft, y: w.offsetTop, w: w.offsetWidth, h: w.offsetHeight, px: e.clientX, py: e.clientY };
+    handle.setPointerCapture(e.pointerId);
+    const onMove = (ev) => move(ev.clientX - s.px, ev.clientY - s.py, s);
+    const onUp = () => { handle.removeEventListener('pointermove', onMove); handle.removeEventListener('pointerup', onUp); };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+  });
+}
+
+function place(id, x, y, w, h) {
+  Object.assign($(id).style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px`, width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
+}
+function layout() {
+  const W = innerWidth, H = innerHeight - 30, g = 10;
+  const x0 = 92, avail = W - x0 - g;
+  const a = Math.max(300, avail * 0.36), b = Math.max(320, avail * 0.38), c = Math.max(220, avail - a - b - 2 * g);
+  place('w-people', x0, g, a, H - 2 * g);
+  place('w-disk', x0 + a + g, g, b, H * 0.62 - g);
+  place('w-log', x0 + a + g, H * 0.62 + g, b, H * 0.38 - 2 * g);
+  place('w-strata', x0 + a + b + 2 * g, g, c, H * 0.4 - g);
+  place('w-readme', x0 + a + b + 2 * g, H * 0.4 + g, c, H * 0.6 - 2 * g);
+  place('w-keeper', W / 2 - 170, H / 3 - 60, 340, 150);
+  place('w-alert', W / 2 - 180, H / 3 - 50, 360, 130);
+}
+
+function renderTasks() {
+  const box = $('tasks');
+  box.replaceChildren();
+  const top = [...document.querySelectorAll('.win')].filter((w) => !w.hidden).sort((a, b) => b.style.zIndex - a.style.zIndex)[0];
+  for (const id of WINDOWS) {
+    const w = $(id);
+    if (w.hidden && !w.dataset.min) continue;
+    box.append(el('button', {
+      class: 'btn' + (!w.hidden && w === top ? ' on' : ''),
+      on: { click: () => { if (!w.hidden && w === top) { w.dataset.min = '1'; closeWin(w); } else openWin(id); } },
+    }, el('img', { src: icon(w.dataset.icon), alt: '' }), el('span', {}, w.dataset.title)));
+  }
+}
+
+function buildDesktop() {
+  for (const id of WINDOWS.concat(['w-keeper', 'w-alert'])) frame($(id));
+  for (const id of WINDOWS) {
+    const w = $(id);
+    const b = el('button', { class: 'icon', on: {
+      click: () => { for (const x of document.querySelectorAll('.icon')) x.classList.toggle('sel', x === b); },
+      dblclick: () => openWin(id),
+      keydown: (e) => { if (e.key === 'Enter') openWin(id); },
+    } }, el('img', { src: icon(w.dataset.icon), alt: '' }), el('span', {}, w.dataset.title));
+    $('icons').append(b);
+  }
+  const items = [
+    ...WINDOWS.map((id) => ({ label: $(id).dataset.title, icon: $(id).dataset.icon, run: () => openWin(id) })),
+    null,
+    { label: 'Keeper key...', icon: 'key_padlock-0', run: openKeeper },
+    { label: 'Back to Eve Net', icon: 'homepage_alt', run: () => { location.href = '/'; } },
+  ];
+  for (const it of items) {
+    $('menu-list').append(it ? el('li', {}, el('button', { on: { click: () => { $('menu').hidden = true; it.run(); } } }, el('img', { src: icon(it.icon), alt: '' }), it.label)) : el('li', {}, el('hr')));
+  }
+  $('start').addEventListener('click', (e) => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; $('start').classList.toggle('on', !$('menu').hidden); });
+  document.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target) && e.target !== $('start')) { $('menu').hidden = true; $('start').classList.remove('on'); } });
+  $('readme').textContent = README;
+  layout();
+  addEventListener('resize', () => { if (!mobile()) layout(); });
+  for (const id of WINDOWS) focusWin($(id));
+  focusWin($('w-people'));
+}
+
+// ---------- messages ----------
+
+function say(text) { $('people-status').textContent = text || ''; $('people-status').classList.remove('err'); }
+function alertBox(text) {
+  $('alert-text').textContent = text;
+  openWin('w-alert');
+}
+
+// Read a response as JSON, and say what came back when it is not JSON.
 async function readJson(r) {
   const text = await r.text();
   try { return JSON.parse(text); }
-  catch { return { error: `the island answered ${r.status} with something that is not JSON: ${text.slice(0, 120)}` }; }
+  catch { return { error: `The island answered ${r.status} with something that is not JSON: ${text.slice(0, 120)}` }; }
 }
 
 async function load() {
   const r = await fetch(API, { cache: 'no-store' });
   const data = await readJson(r);
-  if (!r.ok || data.error) { setMsg(data.error || 'could not reach the island', true); return; }
+  if (!r.ok || data.error) { alertBox(data.error || 'Could not reach the island.'); return; }
   view = data;
   render();
 }
 
-// ---------- status and controls ----------
+// ---------- keeper ----------
 
-function renderStatus() {
-  const s = $('status');
-  s.replaceChildren();
+function openKeeper() {
+  const has = !!localStorage.getItem(KEY_STORE);
+  $('keeper-text').textContent = has
+    ? 'This browser holds the keeper key, so it can advance the island. Enter a new key to replace it.'
+    : 'Only the keeper can advance the island. Enter the keeper key to unlock the controls on this browser.';
+  $('keeper-forget').hidden = !has;
+  $('keeper-key').value = '';
+  openWin('w-keeper');
+  $('keeper-key').focus();
+}
+function saveKey() {
+  const v = $('keeper-key').value.trim();
+  if (v) localStorage.setItem(KEY_STORE, v);
+  closeWin($('w-keeper'));
+  renderControls();
+}
+$('keeper-ok').addEventListener('click', saveKey);
+$('keeper-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKey(); });
+$('keeper-forget').addEventListener('click', () => { localStorage.removeItem(KEY_STORE); auto = false; closeWin($('w-keeper')); renderControls(); });
+$('tray-key').addEventListener('click', openKeeper);
+
+// ---------- taskbar ----------
+
+function renderControls() {
+  const keeper = !!localStorage.getItem(KEY_STORE);
+  $('advance').hidden = !keeper || !!dig;
+  $('auto').hidden = !keeper || !!dig;
+  $('present').hidden = !dig;
+  $('advance').disabled = running;
+  $('advance').querySelector('span').textContent = running ? 'Thinking...' : 'Advance';
+  $('auto').classList.toggle('on', auto);
+  $('auto').querySelector('span').textContent = auto ? 'Auto: on' : 'Auto: off';
+
   const v = view || {};
+  $('clock').textContent = v.empty || !v.budget ? 'Not begun'
+    : v.lifeTick ? `Year ${v.year} · ${v.season} · ${v.lifeTick}/${v.lifeTicks}`
+    : `Year ${v.year} · not yet born`;
   const b = v.budget || { usd: 0, cap: 1 };
-  if (!v.empty) {
-    s.append(
-      el('span', { class: 'stat' }, 'Year', el('b', {}, v.year)),
-      el('span', { class: 'stat' }, 'Tick', el('b', {}, v.lifeTick ? `${v.lifeTick} / ${v.lifeTicks}` : 'between lives')),
-      el('span', { class: 'stat' }, 'Season', el('b', {}, v.season)),
-      el('span', { class: 'stat' }, 'Store', el('b', {}, v.store)),
-      el('span', { class: 'stat' }, 'Core', el('b', {}, `${v.core.layer}.${v.core.step}`)),
-    );
-  } else {
-    s.append(el('span', { class: 'stat' }, 'The island', el('b', {}, 'has not begun')));
-  }
   const pct = Math.min(100, (b.usd / b.cap) * 100);
-  s.append(el('span', { class: 'stat', title: `${b.tokens || 0} tokens, ${b.calls || 0} calls this month` },
-    'Spent', el('b', {}, `$${b.usd.toFixed(2)} / $${b.cap.toFixed(2)}`),
-    el('span', { class: 'budget' }, el('i', { style: `width:${pct}%` }))));
-
-  const c = el('span', { class: 'controls' });
-  const key = localStorage.getItem(KEY_STORE);
-  if (key) {
-    c.append(
-      el('button', { id: 'step', disabled: running || dig ? '' : null, on: { click: () => step() } }, running ? 'thinking...' : 'advance one tick'),
-      el('button', { class: auto ? 'on' : '', disabled: dig ? '' : null, on: { click: toggleAuto } }, auto ? 'auto: on' : 'auto: off'),
-      el('button', { title: 'forget the key on this browser', on: { click: () => { localStorage.removeItem(KEY_STORE); auto = false; renderStatus(); } } }, 'lock'),
-    );
-  } else {
-    const input = el('input', { type: 'password', placeholder: 'keeper key', size: 12, autocomplete: 'off' });
-    c.append(input, el('button', { on: { click: () => { if (input.value) { localStorage.setItem(KEY_STORE, input.value); renderStatus(); } } } }, 'unlock'));
-  }
-  s.append(c);
+  $('spent').replaceChildren(`$${b.usd.toFixed(2)} of $${b.cap.toFixed(2)}`, el('span', { class: 'budget' }, el('i', { style: `width:${pct}%` })));
+  $('spent').title = `Spent this month: ${b.tokens || 0} tokens in ${b.calls || 0} calls. The island sleeps when the budget runs out.`;
 }
-
-function toggleAuto() {
-  auto = !auto;
-  renderStatus();
-  if (auto && !running) step();
-}
+$('advance').addEventListener('click', () => step());
+$('auto').addEventListener('click', () => { auto = !auto; renderControls(); if (auto && !running) step(); });
+$('present').addEventListener('click', () => { dig = null; selected = null; render(); });
 
 // ---------- advancing ----------
 
 async function step() {
   if (running || dig) return;
   running = true;
-  renderStatus();
-  setMsg('');
+  renderControls();
   try {
     const r = await fetch(API, { method: 'POST', headers: { 'x-bitrot-key': localStorage.getItem(KEY_STORE) || '' } });
     if (!r.ok) {
       const e = await readJson(r);
       if (r.status === 401) localStorage.removeItem(KEY_STORE);
-      throw new Error(e.error || `the island did not answer (${r.status})`);
+      throw new Error(e.error || `The island did not answer (${r.status}).`);
     }
     let finished = false;
     const reader = r.body.getReader();
@@ -279,25 +541,27 @@ async function step() {
         onEvent(ev);
       }
     }
-    if (!finished) throw new Error('the tick was cut off before it was saved (the server probably ran out of time); nothing changed');
+    if (!finished) throw new Error('The tick was cut off before it was saved, probably because the server ran out of time. Nothing changed.');
   } catch (err) {
     auto = false;
-    setMsg(err.message, true);
-    load().then(() => setMsg(err.message, true)).catch(() => {});
+    alertBox(err.message);
+    load().catch(() => {});
   } finally {
     running = false;
     for (const k of Object.keys(live)) delete live[k];
-    renderStatus();
+    renderControls();
+    renderPeople();
     if (auto) setTimeout(step, 1500);
   }
 }
 
 function onEvent(e) {
   if (e.type === 'born') {
-    setMsg(`Year ${e.year}: ${e.people.map((p) => p.name).join(', ')} are born.`);
+    say(`Year ${e.year}: ${e.people.map((p) => p.name).join(', ')} are born.`);
     view = { ...view, empty: false, people: e.people.map((p) => ({ ...p, turns: [] })), lifeTick: 0 };
     renderPeople();
   } else if (e.type === 'thinking') {
+    say(`Tick ${e.tick}: thinking.`);
     for (const n of e.names) live[n] = { thinking: true };
     renderPeople();
   } else if (e.type === 'thought') {
@@ -306,23 +570,21 @@ function onEvent(e) {
   } else if (e.type === 'tick') {
     for (const ev of e.events) $('feed').prepend(feedItem(ev));
   } else if (e.type === 'year') {
-    setMsg(`Year ${e.summary.year} is over. Everyone is dead. The disk is all that is left.`);
+    say(`Year ${e.summary.year} is over. Everyone is dead.${e.summary.lost ? ` ${e.summary.lost} file${e.summary.lost === 1 ? ' was' : 's were'} lost.` : ''}`);
   } else if (e.type === 'state') {
     view = e.view;
     render();
-  } else if (e.type === 'error') {
-    auto = false;
-    setMsg(e.message, true);
   }
 }
 
-// ---------- people ----------
+// ---------- islanders ----------
 
-function pips(n) {
-  const full = Math.max(0, Math.min(20, n));
-  return el('div', { class: 'pips', title: `${n} energy` }, '■'.repeat(full), el('span', { class: 'empty' }, n < 6 ? '□'.repeat(6 - Math.max(0, n)) : ''), ` ${n}`);
+function energy(n) {
+  const shown = Math.max(0, Math.min(16, n));
+  const pips = [];
+  for (let i = 0; i < Math.max(6, shown); i++) pips.push(el('i', { class: i < shown ? '' : 'gone' }));
+  return el('div', { class: 'energy', title: `${n} energy` }, pips, el('span', {}, `${n} energy`));
 }
-
 function cmdText(cmds) {
   return cmds.map((c) => `${c.verb}${c.arg ? ' ' + c.arg : ''}${c.body != null ? '\n' + c.body + 'END' : ''}`).join('\n');
 }
@@ -331,69 +593,75 @@ function renderPeople() {
   const box = $('people');
   box.replaceChildren();
   const people = dig ? dig.people : (view?.people || []);
-  $('people-title').textContent = dig ? `The people of year ${dig.year}` : 'The living';
+  $('w-people').querySelector('.t').textContent = dig ? `Islanders of year ${dig.year}` : 'Islanders';
+  if (!dig && !running) {
+    say(!view || view.empty ? 'No one has been born yet.'
+      : view.lifeTick ? `Year ${view.year}, tick ${view.lifeTick} of ${view.lifeTicks}. Store: ${view.store} food.`
+      : `Year ${view.year} has not begun. Its people are born on the next tick.`);
+  } else if (dig) {
+    say(`Year ${dig.year}, dug up. These people are long dead.`);
+  }
   if (!people.length) {
-    box.append(el('p', { class: 'who' }, view?.empty ? 'No one has been born yet.' : 'No one is alive. The next generation is born on the next tick.'));
+    box.append(el('p', { class: 'empty' }, view?.empty ? 'No one has been born yet.' : 'No one is alive. The next generation is born on the next tick.'));
     return;
   }
   for (const p of people) {
     const alive = dig ? false : p.alive;
     const now = live[p.name];
-    const last = dig ? p.turns[p.turns.length - 1] : p.turns?.[p.turns.length - 1];
-    const card = el('div', { class: 'person' + (alive ? '' : ' dead') + (now?.thinking ? ' thinking' : '') },
-      el('div', { class: 'name' }, p.name, el('small', {}, p.died ? `died tick ${p.died.tick}, ${p.died.cause}` : `effort ${p.effort}`)),
+    const last = p.turns?.[p.turns.length - 1];
+    const card = el('div', { class: 'person' + (alive ? '' : ' dead') },
+      el('div', { class: 'name' }, el('b', {}, p.name), el('small', {}, p.died ? `died on tick ${p.died.tick}, of ${p.died.cause}` : `thinks at ${p.effort} effort`)),
       el('div', { class: 'who' }, p.personality),
-      el('div', { class: 'wants' }, 'secretly wants ' + p.drive),
-      alive ? pips(p.energy) : null,
+      el('div', { class: 'wants' }, `Secretly wants ${p.drive}.`),
+      alive ? energy(p.energy) : null,
     );
     const mind = el('div', { class: 'mind' });
     if (now?.thinking) {
-      mind.append(el('span', { class: 'thought thinking-dots' }, 'thinking'));
+      mind.append(el('span', { class: 'thought thinking' }, 'thinking'));
     } else if (now) {
       if (now.thought) mind.append(el('div', { class: 'thought' }, now.thought));
       if (now.commands?.length) mind.append(el('pre', { class: 'cmds' }, cmdText(now.commands)));
-      if (now.note) mind.append(el('div', { class: 'notes' }, now.note));
+      if (now.note) mind.append(el('div', { class: 'tickno' }, now.note));
     } else if (last) {
-      mind.append(el('div', { class: 'notes' }, `tick ${last.tick}`));
+      mind.append(el('div', { class: 'tickno' }, `Tick ${last.tick}:`));
       if (last.thought) mind.append(el('div', { class: 'thought' }, last.thought));
       if (last.commands?.length) mind.append(el('pre', { class: 'cmds' }, cmdText(last.commands)));
     }
     if (mind.childNodes.length) card.append(mind);
-    if (p.notes) card.append(el('div', { class: 'notes' }, el('b', {}, 'notes: '), p.notes));
+    if (p.notes) card.append(el('div', { class: 'notes' }, el('b', {}, 'Notes'), p.notes));
     box.append(card);
   }
 }
 
-// ---------- feed ----------
+// ---------- log ----------
 
 function describe(e) {
   switch (e.type) {
-    case 'storm': return ['storm', `a storm tore through ${e.files.join(', ') || 'nothing'}`];
-    case 'rot': return ['storm', `the disk rotted between lives (${e.files.length} files changed)`];
-    case 'harvest': return ['harvest', `field ${e.field} fed ${e.by || 'the store'} through ${e.path}`];
-    case 'death': return ['death', `${e.who} died (${e.cause})`];
-    case 'write': return ['', `${e.by} wrote ${e.path}`];
-    case 'append': return ['', `${e.by} added to ${e.path}`];
-    case 'delete': return ['death', `${e.by} deleted ${e.path}`];
-    case 'daemon': return ['harvest', `${e.by} set ${e.path} running by itself`];
-    case 'kill': return ['death', `${e.by} stopped ${e.path}`];
-    case 'eat': return ['', `${e.by} ate ${e.amount}`];
-    case 'give': return ['', `${e.by} gave ${e.to} ${e.amount}`];
-    case 'say': return ['say', `${e.by}: "${e.text}"`];
-    case 'run': return ['', `${e.by} ran ${e.path}${e.ok ? '' : ' (it failed)'}${e.earned ? `, +${e.earned}` : ''}`];
-    case 'core': return ['core', `the core said "${e.word}"`];
-    case 'core-layer': return ['core', `a layer of the core opened${e.gift ? `: ${e.gift}` : ''}`];
-    case 'daemon-result': return ['storm', e.starved ? `${e.path} could not run` : `${e.path} broke: ${e.error}`];
+    case 'harvest': return ['harvest', `Field ${e.field} fed ${e.by || 'the store'} (${e.path}).`];
+    case 'death': return ['death', `${e.who} died of ${e.cause}.`];
+    case 'lost': return ['lost', `The year ended. Lost: ${e.files.join(', ')}.`];
+    case 'write': return ['', `${e.by} wrote ${e.path}.`];
+    case 'delete': return ['death', `${e.by} deleted ${e.path}.`];
+    case 'daemon': return ['harvest', `${e.by} set ${e.path} running by itself.`];
+    case 'kill': return ['death', `${e.by} stopped ${e.path}.`];
+    case 'eat': return ['', `${e.by} ate ${e.amount}.`];
+    case 'give': return ['', `${e.by} gave ${e.to} ${e.amount} energy.`];
+    case 'say': return ['say', `${e.by}: ${e.text}`];
+    case 'run': return ['', `${e.by} ran ${e.path}${e.ok ? '' : ' and it failed'}${e.earned ? ` (+${e.earned})` : ''}.`];
+    case 'core': return ['core', `The core said "${e.word}".`];
+    case 'core-layer': return ['core', `The core finished a sentence. The disk grew to ${e.quota} bytes.`];
+    case 'daemon-result': return ['bad', `${e.path} failed: ${e.error}`];
     default: return ['', e.type];
   }
 }
 function feedItem(e) {
   const [cls, text] = describe(e);
-  return el('li', { class: cls }, el('span', { class: 't' }, `t${e.tick}`), text);
+  return el('li', { class: cls }, el('span', { class: 't' }, String(e.tick)), el('span', {}, text));
 }
 function renderFeed() {
   const events = dig ? dig.events : (view?.events || []);
-  $('feed').replaceChildren(...events.slice().reverse().slice(0, 200).map(feedItem));
+  $('feed').replaceChildren(...events.slice().reverse().slice(0, 300).map(feedItem));
+  if (!events.length) $('feed').append(el('li', {}, el('span', { class: 't' }, ''), el('span', {}, 'Nothing has happened yet.')));
 }
 
 // ---------- disk ----------
@@ -401,65 +669,67 @@ function renderFeed() {
 function currentDisk() {
   if (dig) {
     return {
+      year: dig.year + 1,
       files: Object.entries(dig.disk.files).sort(([a], [b]) => a.localeCompare(b)).map(([path, f]) => ({ path, size: f.data.length, year: f.year, author: f.author, data: f.data })),
-      daemons: dig.daemons, quota: dig.disk.quota, vaultQuota: dig.disk.vaultQuota, usage: dig.usage,
+      daemons: dig.daemons, quota: dig.disk.quota, usage: dig.usage,
     };
   }
   const d = view?.disk;
-  return d ? { files: d.files, daemons: view.daemons, quota: d.quota, vaultQuota: d.vaultQuota, usage: d.usage } : null;
+  return d ? { year: view.year, files: d.files, daemons: view.daemons, quota: d.quota, usage: d.usage } : null;
+}
+
+const isCore = (p) => p.startsWith('/core/');
+function written(f) {
+  if (isCore(f.path)) return 'part of the island';
+  if (f.year < 0) return 'left by the builders';
+  return `year ${f.year}`;
 }
 
 function renderDisk() {
   const d = currentDisk();
   $('files').replaceChildren();
-  if (!d) { $('usage').textContent = ''; return; }
-  $('usage').textContent = `${d.usage.disk} / ${d.quota} bytes used, vault ${d.usage.vault} / ${d.vaultQuota}`;
+  $('w-disk').querySelector('.t').textContent = dig ? `Disk, as year ${dig.year} left it` : 'Disk';
+  if (!d) { $('usage').textContent = ''; $('daemons').textContent = ''; return; }
+  $('usage').textContent = `${d.usage.disk} of ${d.quota} bytes used`;
+  $('daemons').textContent = d.daemons?.length ? `Running by itself: ${d.daemons.map((x) => x.path).join(', ')}` : 'Nothing runs by itself';
   const running = new Set((d.daemons || []).map((x) => x.path));
   for (const f of d.files) {
+    // Red: will be lost at the end of this year unless someone writes it.
+    const fading = !dig && !isCore(f.path) && f.year < d.year;
+    const img = running.has(f.path) ? 'daemon_eye' : isCore(f.path) ? 'void' : /\.td$/i.test(f.path) ? 'executable_script-1' : 'file_lines-0';
     $('files').append(el('li', {
-      class: (running.has(f.path) ? 'daemon ' : '') + (selected === f.path ? 'sel' : ''),
+      class: (fading ? 'fading ' : '') + (selected === f.path ? 'sel' : ''),
+      title: fading ? 'Nobody has written this file this year. It will be lost when the year ends.' : '',
       on: { click: () => { selected = f.path; renderDisk(); } },
-    }, el('span', { class: 'p' }, f.path), el('span', { class: 'm' }, `${f.size}b y${f.year}`)));
+    }, el('img', { src: icon(img), alt: '' }), el('span', { class: 'p' }, f.path), el('span', { class: 'm' }, `${f.size} B`), el('span', { class: 'm' }, written(f))));
   }
   const f = d.files.find((x) => x.path === selected);
-  $('viewer').hidden = !f;
-  if (f) {
-    $('v-meta').textContent = `${f.path}, year ${f.year}, by ${f.author}`;
-    $('v-body').textContent = f.data || '(empty)';
-    $('v-run').hidden = !/\.td$/i.test(f.path);
-    $('v-out').hidden = true;
-  }
-  const echo = d.files.find((x) => x.path === '/core/echo');
-  $('echo').hidden = !echo?.data;
-  if (echo?.data) $('echo').textContent = 'The core has said:\n' + echo.data;
+  $('v-meta').textContent = f ? `${f.path} · ${written(f)} · by ${f.author}` : 'Select a file to read it.';
+  $('v-body').textContent = f ? (f.data || '(empty)') : '';
+  $('v-run').hidden = !f || !/\.td$/i.test(f.path);
+  $('v-out').hidden = true;
 }
 
-// Programs run in the visitor's browser against a copy of the disk. Fields
-// answer with made-up tunes, writes stay in this tab, and the core does not
-// answer visitors.
+// Programs run in the visitor's browser. The fields answer with made-up tunes
+// and the core does not answer visitors, so nothing on the island changes.
 let vmModule = null;
 $('v-run').addEventListener('click', async () => {
-  const d = currentDisk();
-  const f = d.files.find((x) => x.path === selected);
+  const f = currentDisk()?.files.find((x) => x.path === selected);
   if (!f) return;
   vmModule = vmModule || await import('/island/vm.js');
-  const files = Object.fromEntries(d.files.map((x) => [x.path, x.data]));
-  const tunes = [3, 11, 7, 14];
+  const tunes = [3, 11, 7];
   const host = {
-    sense: (n) => ({ TICK: view?.worldTick || 0, SEASON: 0, YEAR: view?.year || 0, STORM: 9, STORE: view?.store || 0, ENERGY: 6, DEPTH: 0 }[n] ?? 0),
+    sense: (n) => ({ TICK: view?.worldTick || 0, SEASON: 0, YEAR: view?.year || 0, STORE: view?.store || 0, ENERGY: 6, DEPTH: 0 }[n] ?? 0),
     rand: (n) => Math.floor(Math.random() * n),
-    harvest: (g, field) => Math.abs(g - (tunes[field] ?? 0)),
-    core: () => -1,
-    fs: {
-      read: (p) => (p in files ? files[p] : null),
-      write: (p, data) => { if (p.startsWith('/core')) throw new vmModule.VMError(`${p} cannot be changed`); files[p] = data; },
-      erase: (p) => { delete files[p]; },
+    harvest: (g, field) => {
+      if (!(field in tunes)) throw new vmModule.VMError(`no field ${field}`);
+      return Math.abs(g - tunes[field]);
     },
+    core: () => -1,
   };
   const r = vmModule.run(f.data, host);
-  const out = $('v-out');
-  out.hidden = false;
-  out.textContent = (r.output || '') + (r.ok ? `\n(finished, ${r.gas} gas)` : `\n(stopped: ${r.error})`) + '\n(run in your browser: nothing on the island changed)';
+  $('v-out').hidden = false;
+  $('v-out').textContent = (r.output || '') + (r.ok ? '\n(finished)' : `\n(stopped: ${r.error})`) + '\n(This ran in your browser with pretend fields. Nothing on the island changed.)';
 });
 
 // ---------- strata ----------
@@ -468,39 +738,37 @@ function renderStrata() {
   const box = $('layers');
   box.replaceChildren();
   const years = view?.years || [];
-  if (!years.length) { box.append(el('p', { class: 'who' }, 'No year has ended yet.')); return; }
-  for (const y of years) {
-    box.append(el('div', { class: 'layer' + (dig?.year === y.year ? ' sel' : ''), on: { click: () => openYear(y.year) } },
-      el('span', { class: 'y' }, `year ${y.year}`),
-      el('span', {}, y.people.map((p) => p.name).join(', ')),
-      el('span', { class: 'm' }, `${y.files} files, ${y.harvests} harvests, ${y.storms} storms`)));
+  if (!years.length) { box.append(el('li', {}, 'No year has ended yet.')); return; }
+  for (const y of years.slice().reverse()) {
+    box.append(el('li', { class: dig?.year === y.year ? 'sel' : '', on: { click: () => openYear(y.year) } },
+      el('b', {}, `Year ${y.year}`), y.people.map((p) => p.name).join(', '),
+      el('br'), el('span', {}, `${y.files} files kept, ${y.lost} lost, ${y.harvests} harvests`)));
   }
 }
 
 async function openYear(year) {
-  setMsg(`digging down to year ${year}...`);
+  say(`Digging down to year ${year}...`);
   const r = await fetch(`${API}?year=${year}`, { cache: 'no-store' });
   const data = await readJson(r);
-  if (!r.ok || data.error) { setMsg(data.error, true); return; }
+  if (!r.ok || data.error) { alertBox(data.error); return; }
   dig = data;
   auto = false;
   selected = null;
-  setMsg('');
-  $('dig-text').textContent = `Year ${year}: the disk as its people left it.`;
-  $('dig-banner').classList.add('on');
   render();
 }
-$('dig-exit').addEventListener('click', () => { dig = null; selected = null; $('dig-banner').classList.remove('on'); render(); });
 
 function render() {
-  renderStatus();
+  $('desktop').classList.toggle('dig', !!dig);
+  renderControls();
   renderPeople();
   renderFeed();
   renderDisk();
   renderStrata();
 }
 
-load().catch((err) => setMsg(err.message, true));
+buildDesktop();
+render();
+load().catch((err) => alertBox(err.message));
 // Keep other tabs roughly current; never while this tab is mid-tick.
 setInterval(() => { if (!running && !dig && document.visibilityState === 'visible') load().catch(() => {}); }, 30000);
 </script>

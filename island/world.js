@@ -1,19 +1,31 @@
-// The island's physics. Pure state plus functions over it: no I/O, no clock,
-// no Math.random. Everything random draws from the world's own seeded RNG, so a
-// world replays exactly from its seed and the agents' words.
+// The island's rules. Pure state plus functions over it: no I/O, no clock, no
+// Math.random. Everything random draws from the world's own seeded RNG, so a
+// world replays exactly from its seed and the islanders' words.
+//
+// The rules, in full:
+// - Each year three people are born together and live 16 ticks.
+// - Everyone loses 1 energy a tick and dies at 0. Food comes only from
+//   programs that call HARVEST with the right tune for a field.
+// - Food harvested by background programs goes to a shared store. The store
+//   is empty at the start of every year.
+// - At the end of each year, every file that nobody wrote that year is lost.
+//   Programs cannot write files; only people can.
+// - The core answers numbers. Each answer it likes adds a word to
+//   /core/echo, and each finished sentence grows the disk.
 
 import { run as runVM, VMError, popcount8 } from './vm.js';
-import { MANUAL, LISTEN, LORE, GIFTS, SEASONS } from './texts.js';
+import { MANUAL, LISTEN, LORE, SEASONS } from './texts.js';
 
 export const TICKS_PER_SEASON = 4;
 export const LIFE_TICKS = 16; // one generation lives one year
 export const HARVEST_YIELD = 3;
-// Food rots: each tick the store loses an eighth of itself, rounded down.
-export const SPOIL_DIVISOR = 8;
+export const FIELDS = 3;
 export const RUN_GAS = 2000;
 export const DAEMON_GAS = 600;
-export const MACHINE_GAS_PER_TICK = 3000;
+export const MAX_DAEMONS = 5;
 export const CORE_CALLS_PER_TICK = 6;
+export const DISK_QUOTA = 8192;
+export const DISK_GROWTH = 1024; // per sentence the core finishes
 export const MAX_PATH = 48;
 
 // ---------- randomness ----------
@@ -53,25 +65,25 @@ export function shuffle(world, list) {
 export function createWorld({ seed = 1 } = {}) {
   seed = seed >>> 0;
   const world = {
-    version: 1,
+    version: 2,
     seed,
     rng: hash32(seed, 1),
     year: 0, // generations that have lived; the first generation is year 0
     tick: 0, // global, never resets
-    store: 20,
-    disk: { quota: 8192, vaultQuota: 512, files: {} },
+    store: 0,
+    disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
-    fields: { count: 3, tunes: [], harvested: [] },
-    core: { layer: 0, step: 0, callsThisTick: 0, quota: CORE_CALLS_PER_TICK, gifts: [] },
-    storm: { next: 0, exact: false },
+    fields: { tunes: [], harvested: [] },
+    core: { layer: 0, step: 0, callsThisTick: 0 },
   };
-  for (let f = 0; f < 4; f++) {
+  for (let f = 0; f < FIELDS; f++) {
     world.fields.tunes.push({ a: 1 + randInt(world, 15), b: randInt(world, 16), c: randInt(world, 4) });
   }
-  world.storm.next = 6 + randInt(world, 8);
-  putFile(world, '/doc/MANUAL.txt', MANUAL, 'the builders');
-  putFile(world, '/core/LISTEN.td', LISTEN, 'the builders');
-  putFile(world, '/core/echo', '', 'the core');
+  // Year -1: left by whoever built the island. Lost at the end of the first
+  // year like anything else nobody rewrites.
+  putFile(world, '/MANUAL.txt', MANUAL, 'the builders', -1);
+  putFile(world, '/core/LISTEN.td', LISTEN, 'the builders', -1);
+  putFile(world, '/core/echo', '', 'the core', -1);
   return world;
 }
 
@@ -87,11 +99,9 @@ export function seasonName(tick) {
 
 // ---------- disk ----------
 
+// /core belongs to the island: no one can write it and it is never lost.
 export function isCore(path) {
   return path === '/core' || path.startsWith('/core/');
-}
-export function isVault(path) {
-  return path.startsWith('/vault/');
 }
 
 export function checkPath(path) {
@@ -105,17 +115,12 @@ export function checkPath(path) {
 
 export function diskUsage(world) {
   let disk = 0;
-  let vault = 0;
-  for (const [p, f] of Object.entries(world.disk.files)) {
-    if (isCore(p)) continue;
-    if (isVault(p)) vault += f.data.length;
-    else disk += f.data.length;
-  }
-  return { disk, vault };
+  for (const [p, f] of Object.entries(world.disk.files)) if (!isCore(p)) disk += f.data.length;
+  return { disk };
 }
 
-function putFile(world, path, data, author) {
-  world.disk.files[path] = { data, year: world.year, author };
+function putFile(world, path, data, author, year = world.year) {
+  world.disk.files[path] = { data, year, author };
 }
 
 export function readFile(world, path) {
@@ -129,12 +134,9 @@ export function writeFile(world, path, data, author) {
   if (isCore(path)) throw new VMError(`${path} cannot be changed`);
   data = String(data).replace(/[^\n\x20-\x7e]/g, '?');
   const old = world.disk.files[path];
-  const delta = data.length - (old ? old.data.length : 0);
-  const use = diskUsage(world);
-  if (isVault(path)) {
-    if (use.vault + delta > world.disk.vaultQuota) throw new VMError(`vault full (${use.vault}/${world.disk.vaultQuota} bytes)`);
-  } else if (use.disk + delta > world.disk.quota) {
-    throw new VMError(`disk full (${use.disk}/${world.disk.quota} bytes)`);
+  const used = diskUsage(world).disk - (old ? old.data.length : 0);
+  if (used + data.length > world.disk.quota) {
+    throw new VMError(`disk full: ${used} of ${world.disk.quota} bytes used, this needs ${data.length}`);
   }
   putFile(world, path, data, author);
 }
@@ -153,6 +155,18 @@ export function listFiles(world, dir = '/') {
     .filter((p) => p.startsWith(prefix))
     .sort()
     .map((p) => ({ path: p, size: world.disk.files[p].data.length, year: world.disk.files[p].year }));
+}
+
+// End of a year: everything nobody wrote this year is gone, and so are the
+// programs that ran from it.
+export function forget(world) {
+  const lost = [];
+  for (const [path, f] of Object.entries(world.disk.files)) {
+    if (isCore(path) || f.year >= world.year) continue;
+    lost.push(path);
+    eraseFile(world, path);
+  }
+  return lost;
 }
 
 // ---------- fields ----------
@@ -180,23 +194,11 @@ export function coreWords(layer) {
   return Array.from({ length: 4 + (layer % 5) }, (_, i) => '#' + ((layer * 31 + i * 7) % 97));
 }
 
-function grantGift(world, layer) {
-  const gift = GIFTS[layer];
-  if (!gift) return null;
-  if (gift.kind === 'vault') world.disk.vaultQuota += gift.amount;
-  if (gift.kind === 'disk') world.disk.quota += gift.amount;
-  if (gift.kind === 'stormExact') world.storm.exact = true;
-  if (gift.kind === 'field') world.fields.count = Math.min(4, world.fields.count + 1);
-  if (gift.kind === 'coreQuota') world.core.quota += gift.amount;
-  world.core.gifts.push({ layer, year: world.year, text: gift.text });
-  return gift;
-}
-
 // Returns 9 for a right answer, -1 if the core is quiet this tick, otherwise
 // how many of the 8 low bits match the answer it wanted.
 export function coreAnswer(world, n, events) {
   const core = world.core;
-  if (core.callsThisTick >= core.quota) return -1;
+  if (core.callsThisTick >= CORE_CALLS_PER_TICK) return -1;
   core.callsThisTick++;
   const target = coreTarget(world, core.layer, core.step);
   if ((n & 255) !== target) return popcount8(~(n ^ target));
@@ -208,8 +210,8 @@ export function coreAnswer(world, n, events) {
   events.push({ type: 'core', layer: core.layer, step: core.step, word: words[core.step - 1] });
   if (core.step >= words.length) {
     echo.data += '\n';
-    const gift = grantGift(world, core.layer);
-    events.push({ type: 'core-layer', layer: core.layer, gift: gift ? gift.text : null });
+    world.disk.quota += DISK_GROWTH;
+    events.push({ type: 'core-layer', layer: core.layer, quota: world.disk.quota });
     core.layer++;
     core.step = 0;
   }
@@ -218,12 +220,12 @@ export function coreAnswer(world, n, events) {
 
 // ---------- programs ----------
 
-// ctx: { who: agent name or null (background), energy(): int, credit(n) }
+// ctx: { who: person's name, or null for a background program; energy(): int;
+// credit(n): where harvested food goes }
 export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
   const src = readFile(world, path);
   if (src == null) return { ok: false, error: `no file ${path}`, output: '', gas: 0, earned: 0 };
   let earned = 0;
-  const author = ctx.who || `background:${path}`;
   const host = {
     sense(name) {
       switch (name) {
@@ -233,16 +235,12 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
         case 'STORE': return world.store;
         case 'ENERGY': return ctx.energy ? ctx.energy() : 0;
         case 'DEPTH': return world.core.layer * 100 + world.core.step;
-        case 'STORM': {
-          const d = Math.max(0, world.storm.next - world.tick);
-          return world.storm.exact ? d : Math.max(0, d + randInt(world, 5) - 2);
-        }
         default: return 0;
       }
     },
     rand(n) { return randInt(world, n); },
     harvest(guess, f) {
-      if (f < 0 || f >= world.fields.count) throw new VMError(`no field ${f}`);
+      if (f < 0 || f >= FIELDS) throw new VMError(`no field ${f}`);
       if (world.fields.harvested[f]) return -1;
       const d = Math.abs((guess | 0) - fieldTune(world, f));
       if (d === 0) {
@@ -254,11 +252,6 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
       return d;
     },
     core(n) { return coreAnswer(world, n, events); },
-    fs: {
-      read: (p) => readFile(world, p),
-      write: (p, data) => writeFile(world, p, data, author),
-      erase: (p) => eraseFile(world, p),
-    },
   };
   const res = runVM(src, host, { gasLimit });
   return { ...res, earned };
@@ -268,6 +261,7 @@ export function addDaemon(world, path, by) {
   checkPath(path);
   if (!world.disk.files[path]) throw new VMError(`no file ${path}`);
   if (world.daemons.some((d) => d.path === path)) throw new VMError(`${path} already runs by itself`);
+  if (world.daemons.length >= MAX_DAEMONS) throw new VMError(`${MAX_DAEMONS} programs already run by themselves`);
   world.daemons.push({ path, by, year: world.year, lastError: null });
 }
 
@@ -277,91 +271,23 @@ export function killDaemon(world, path) {
   if (world.daemons.length === before) throw new VMError(`${path} is not running`);
 }
 
-// Background programs run oldest first and share the machine's gas. Anything
-// they harvest goes to the shared store.
+// Background programs run oldest first. What they harvest goes to the store.
 export function runDaemons(world, events) {
-  let budget = MACHINE_GAS_PER_TICK;
-  const results = [];
-  for (const d of world.daemons.slice()) {
-    if (budget <= 0) { results.push({ path: d.path, starved: true }); continue; }
-    const limit = Math.min(DAEMON_GAS, budget);
+  return world.daemons.slice().map((d) => {
     const res = runProgram(world, d.path, {
       who: null,
       energy: () => world.store,
       credit: (n) => { world.store += n; },
-    }, events, limit);
-    budget -= res.gas;
+    }, events, DAEMON_GAS);
     d.lastError = res.ok ? null : res.error;
-    results.push({ path: d.path, ok: res.ok, error: res.error, output: res.output, earned: res.earned, gas: res.gas });
-  }
-  return results;
+    return { path: d.path, by: d.by, ok: res.ok, error: res.error, earned: res.earned };
+  });
 }
 
-// ---------- weather and decay ----------
+// ---------- time ----------
 
-const ROT_CHARS = '#%&*~?!:.,;\'"`^_-=+|/\\<>(){}[]0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
-
-function corruptChar(world) {
-  const r = rand(world);
-  if (r < 0.15) return ''; // dropped
-  if (r < 0.25) return ' ';
-  return ROT_CHARS[randInt(world, ROT_CHARS.length)];
-}
-
-// Per-character decay. Text after ; on a line rots four times faster.
-export function rotText(world, text, rate) {
-  let out = '';
-  let inComment = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '\n') { inComment = false; out += c; continue; }
-    if (c === ';') inComment = true;
-    const p = inComment ? rate * 4 : rate;
-    out += rand(world) < p ? corruptChar(world) : c;
-  }
-  return out;
-}
-
-// Between generations. Older files rot faster; the vault halves the rate.
-export function rotDisk(world) {
-  const damaged = [];
-  for (const [path, f] of Object.entries(world.disk.files)) {
-    if (isCore(path)) continue;
-    const age = Math.max(0, world.year - f.year);
-    let rate = 0.003 * (1 + 0.3 * age);
-    if (isVault(path)) rate /= 2;
-    const before = f.data;
-    f.data = rotText(world, before, rate);
-    if (f.data !== before) damaged.push(path);
-  }
-  return damaged;
-}
-
-// A storm tears a span out of a few unsheltered files.
-export function storm(world) {
-  const candidates = Object.keys(world.disk.files).filter((p) => !isCore(p) && !isVault(p));
-  const hit = shuffle(world, candidates).slice(0, 2 + randInt(world, 3));
-  for (const path of hit) {
-    const f = world.disk.files[path];
-    if (!f.data.length) continue;
-    const len = Math.max(1, Math.floor(f.data.length * (0.05 + rand(world) * 0.15)));
-    const start = randInt(world, Math.max(1, f.data.length - len));
-    const mid = rotText(world, f.data.slice(start, start + len), 0.35);
-    f.data = f.data.slice(0, start) + mid + f.data.slice(start + len);
-  }
-  world.storm.next = world.tick + 5 + randInt(world, 10);
-  return hit;
-}
-
-// Start of every tick: the clock moves, the fields wake, the core listens
-// again, and maybe a storm passes.
 export function beginTick(world) {
   world.tick++;
   world.fields.harvested = [];
   world.core.callsThisTick = 0;
-  const spoiled = Math.floor(world.store / SPOIL_DIVISOR);
-  world.store -= spoiled;
-  let stormHit = null;
-  if (world.tick >= world.storm.next) stormHit = storm(world);
-  return { stormHit, spoiled };
 }

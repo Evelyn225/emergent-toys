@@ -14,11 +14,6 @@ function host(overrides = {}) {
     rand: () => 0,
     harvest: () => 0,
     core: () => 0,
-    fs: {
-      read: (p) => (p in files ? files[p] : null),
-      write: (p, d) => { files[p] = d; },
-      erase: (p) => { delete files[p]; },
-    },
     ...overrides,
   };
 }
@@ -61,14 +56,11 @@ test('gas runs out on an endless loop', async () => {
   assert.ok(r.gas <= 101);
 });
 
-test('file words read, write, copy and erase through the host', async () => {
+test('programs cannot touch files: there are no file words', async () => {
   const { run } = await load('vm.js');
-  const h = host();
-  h.files['/a'] = 'hi';
-  const r = run('OPEN "/a" 33 2 PUT SIZE PRINT 0 GET EMIT COPY "/b" ERASE', h);
-  assert.strictEqual(r.ok, true, r.error);
-  assert.strictEqual(r.output, '3 h');
-  assert.deepStrictEqual(h.files, { '/b': 'hi!' });
+  const r = run('OPEN "/a"', host());
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /cannot understand/);
 });
 
 test('stack underflow and divide by zero are errors, not crashes', async () => {
@@ -80,7 +72,7 @@ test('stack underflow and divide by zero are errors, not crashes', async () => {
 test('a new world has the manual, the core and nothing else', async () => {
   const { createWorld, listFiles } = await load('world.js');
   const w = createWorld({ seed: 5 });
-  assert.deepStrictEqual(listFiles(w).map((f) => f.path), ['/core/LISTEN.td', '/core/echo', '/doc/MANUAL.txt']);
+  assert.deepStrictEqual(listFiles(w).map((f) => f.path), ['/MANUAL.txt', '/core/LISTEN.td', '/core/echo']);
 });
 
 test('the manual\'s example harvester actually harvests', async () => {
@@ -105,22 +97,23 @@ test('the disk quota holds and /core cannot be written', async () => {
   const w = createWorld({ seed: 1 });
   assert.throws(() => writeFile(w, '/core/echo', 'x', 't'), VMError);
   assert.throws(() => writeFile(w, '/big', 'x'.repeat(8192), 't'), /disk full/);
-  assert.throws(() => writeFile(w, '/vault/big', 'x'.repeat(600), 't'), /vault full/);
   assert.throws(() => writeFile(w, '/../etc', 'x', 't'), /bad path/);
 });
 
-test('the core counts matching bits, answers 9 when right, and opens a layer with a gift', async () => {
+test('the core counts matching bits, answers 9 when right, and grows the disk after a sentence', async () => {
   const { createWorld, coreAnswer, coreTarget, coreWords } = await load('world.js');
   const w = createWorld({ seed: 77 });
-  w.core.quota = 100;
   const events = [];
   const t0 = coreTarget(w, 0, 0);
   assert.strictEqual(coreAnswer(w, t0 ^ 1, events), 7);
   const words = coreWords(0);
-  for (let s = 0; s < words.length; s++) assert.strictEqual(coreAnswer(w, coreTarget(w, 0, s), events), 9);
+  for (let s = 0; s < words.length; s++) {
+    w.core.callsThisTick = 0;
+    assert.strictEqual(coreAnswer(w, coreTarget(w, 0, s), events), 9);
+  }
   assert.strictEqual(w.disk.files['/core/echo'].data, words.join(' ') + '\n');
   assert.strictEqual(w.core.layer, 1);
-  assert.strictEqual(w.disk.vaultQuota, 1024);
+  assert.strictEqual(w.disk.quota, 8192 + 1024);
 });
 
 test('the core goes quiet after its calls for the tick', async () => {
@@ -132,20 +125,17 @@ test('the core goes quiet after its calls for the tick', async () => {
   assert.notStrictEqual(coreAnswer(w, 999, []), -1);
 });
 
-test('rot hits comments harder than code, and the same seed rots the same way', async () => {
-  const { createWorld, rotText } = await load('world.js');
-  // Damage = characters lost plus characters changed. Text of one repeated
-  // letter makes that countable even when rot deletes characters.
-  const code = 'a'.repeat(4000);
-  const comment = ';' + 'a'.repeat(3999);
-  const damage = (out, orig) => (orig.length - out.length) + [...out.replace(/^;/, '')].filter((c) => c !== 'a').length;
+test('at the end of a year, only files written that year survive', async () => {
+  const { createWorld, writeFile, addDaemon, forget } = await load('world.js');
   const w = createWorld({ seed: 11 });
-  const codeHits = damage(rotText(w, code, 0.01), code);
-  const commentHits = damage(rotText(w, comment, 0.01), comment);
-  assert.ok(commentHits > codeHits * 2, `comments ${commentHits} vs code ${codeHits}`);
-  const a = createWorld({ seed: 4 });
-  const b = createWorld({ seed: 4 });
-  assert.strictEqual(rotText(a, code, 0.05), rotText(b, code, 0.05));
+  writeFile(w, '/old.td', 'HALT', 'a');
+  addDaemon(w, '/old.td', 'a');
+  w.year = 1;
+  writeFile(w, '/new.td', 'HALT', 'b');
+  const lost = forget(w);
+  assert.deepStrictEqual(lost.sort(), ['/MANUAL.txt', '/old.td']);
+  assert.deepStrictEqual(Object.keys(w.disk.files).sort(), ['/core/LISTEN.td', '/core/echo', '/new.td']);
+  assert.deepStrictEqual(w.daemons, []);
 });
 
 test('replies parse into commands and private thought', async () => {
@@ -156,11 +146,11 @@ test('replies parse into commands and private thought', async () => {
     'WRITE /x.td',
     'SAY not a command inside a file',
     '  END  ',
-    'APPEND /y',
+    'NOTES',
     'never closed',
   ].join('\n'));
   assert.strictEqual(thought, 'I should eat.');
-  assert.deepStrictEqual(commands.map((c) => c.verb), ['EAT', 'WRITE', 'APPEND']);
+  assert.deepStrictEqual(commands.map((c) => c.verb), ['EAT', 'WRITE', 'NOTES']);
   assert.strictEqual(commands[0].arg, '2');
   assert.strictEqual(commands[1].body, 'SAY not a command inside a file\n');
   assert.match(commands[2].error, /no END/);
@@ -293,4 +283,16 @@ test('short memory sends only this tick, and NOTES carry over', async () => {
   assert.strictEqual(asked[1].length, 1);
   assert.match(asked[1][0].content, /Your notes:\nfield 0 is good/);
   assert.match(gen.people[0].system, /NOTES/);
+});
+
+test('restarting the island keeps the month\'s spending from the old one', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const store = fileStore(tmpStore());
+  const month = new Date().toISOString().slice(0, 7);
+  await store.write('bitrot/state.json', JSON.stringify({ budget: { month, usd: 0.4, tokens: 10, calls: 2 } }));
+  const state = await advance(store, { think: mockThinker(), settings: liveSettings });
+  assert.strictEqual(state.budget.usd, 0.4);
+  assert.strictEqual(state.budget.calls, 5);
 });

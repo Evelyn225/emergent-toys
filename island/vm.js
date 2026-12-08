@@ -1,8 +1,11 @@
-// TIDE: the island machine's language. A small stack machine that interprets
-// program SOURCE directly, so the text on the disk is the program: when bit rot
-// flips a character, the program changes with it. Corrupted words are not a
-// parse failure; they become BAD instructions that only fail when execution
-// reaches them, so a damaged program still runs up to its damage.
+// TIDE: the island machine's language. A small stack machine that runs program
+// source directly, so the text on the disk is the program. A word it does not
+// know is not a parse error: it becomes a BAD instruction that fails only when
+// execution reaches it, so a garbled copy of a program still runs up to the
+// garbled part.
+//
+// Programs can compute, harvest and talk to the core. They cannot touch files:
+// only people write the disk.
 //
 // Pure and environment-free: the world (or a browser page) supplies a host.
 
@@ -15,19 +18,14 @@ export const MAX_OUTPUT = 600;
 export const GAS_COST = {
   HARVEST: 5,
   CORE: 40,
-  OPEN: 2,
-  GET: 2,
-  PUT: 2,
-  COPY: 4,
-  ERASE: 2,
 };
 
 // Words that consume the following token as their argument.
 const TAKES_LABEL = new Set(['JMP', 'JZ', 'JNZ', 'CALL']);
 const TAKES_NAME = new Set(['SENSE']);
-const TAKES_STRING = new Set(['OPEN', 'COPY', 'SHOW']);
+const TAKES_STRING = new Set(['SHOW']);
 
-export const SENSE_NAMES = ['TICK', 'SEASON', 'YEAR', 'STORM', 'STORE', 'ENERGY', 'DEPTH'];
+export const SENSE_NAMES = ['TICK', 'SEASON', 'YEAR', 'STORE', 'ENERGY', 'DEPTH'];
 
 export const WORDS = [
   'DUP', 'DROP', 'SWAP', 'OVER', 'ROT',
@@ -37,7 +35,6 @@ export const WORDS = [
   'LOAD', 'STORE',
   'PRINT', 'EMIT', 'SHOW',
   'SENSE', 'RAND', 'HARVEST', 'CORE',
-  'OPEN', 'SIZE', 'GET', 'PUT', 'COPY', 'ERASE',
 ];
 const WORD_SET = new Set(WORDS);
 
@@ -143,7 +140,6 @@ export function run(src, host, { gasLimit = 2000 } = {}) {
   let gas = 0;
   let pc = 0;
   let steps = 0;
-  let file = null; // { path, data }
 
   const out = (s) => {
     if (output.length < MAX_OUTPUT) output += s;
@@ -159,16 +155,6 @@ export function run(src, host, { gasLimit = 2000 } = {}) {
   const jump = (ins) => {
     if (!(ins.arg in labels)) throw new VMError(`no label ${ins.arg} (line ${ins.line})`);
     pc = labels[ins.arg];
-  };
-  const needFile = (ins) => {
-    if (!file) throw new VMError(`${ins.op} with no file open (line ${ins.line})`);
-    return file;
-  };
-  const flush = () => {
-    if (file && file.dirty) {
-      host.fs.write(file.path, file.data);
-      file.dirty = false;
-    }
   };
 
   try {
@@ -244,51 +230,15 @@ export function run(src, host, { gasLimit = 2000 } = {}) {
         }
         case 'HARVEST': { const f = pop(ins), g = pop(ins); push(host.harvest(g, f), ins); break; }
         case 'CORE': push(host.core(pop(ins)), ins); break;
-        case 'OPEN': {
-          flush();
-          const data = host.fs.read(ins.arg);
-          file = { path: ins.arg, data: data == null ? '' : data, dirty: false };
-          break;
-        }
-        case 'SIZE': push(needFile(ins).data.length, ins); break;
-        case 'GET': {
-          const f = needFile(ins), i = pop(ins);
-          push(i >= 0 && i < f.data.length ? f.data.charCodeAt(i) & 127 : -1, ins);
-          break;
-        }
-        case 'PUT': {
-          const f = needFile(ins), i = pop(ins), b = pop(ins) & 127;
-          if (i < 0 || i > 4096) throw new VMError(`PUT position ${i} out of range (line ${ins.line})`);
-          let d = f.data;
-          if (i >= d.length) d = d + ' '.repeat(i - d.length + 1);
-          f.data = d.slice(0, i) + String.fromCharCode(b) + d.slice(i + 1);
-          f.dirty = true;
-          break;
-        }
-        case 'COPY': {
-          const f = needFile(ins);
-          gas += Math.floor(f.data.length / 64);
-          flush();
-          host.fs.write(ins.arg, f.data);
-          break;
-        }
-        case 'ERASE': {
-          const f = needFile(ins);
-          host.fs.erase(f.path);
-          file = null;
-          break;
-        }
         case 'BAD':
           throw new VMError(`cannot understand "${ins.text}" (line ${ins.line})`);
         default:
           throw new VMError(`unknown instruction ${ins.op}`);
       }
     }
-    flush();
     return { ok: true, error: null, output, gas, steps };
   } catch (err) {
     if (!(err instanceof VMError)) throw err;
-    try { flush(); } catch (e) { if (!(e instanceof VMError)) throw e; }
     return { ok: false, error: err.message, output, gas, steps };
   }
 }
