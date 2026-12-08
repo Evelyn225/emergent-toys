@@ -211,6 +211,23 @@ test('a whisper reaches only the person it is for', async () => {
   assert.doesNotMatch(heard[c.name], /meet me/);
 });
 
+test('the wall takes paint from people and programs, and unpainted squares fade each year', async () => {
+  const { createWorld, paintPicture, fadeWall, wallText, runProgram, writeFile } = await load('world.js');
+  const w = createWorld({ seed: 2 });
+  assert.strictEqual(paintPicture(w, 30, 0, '4.6\nzz7'), 1); // off the wall and unknown characters are skipped
+  writeFile(w, '/p.td', '0 1 9 PAINT', 't');
+  const events = [];
+  assert.strictEqual(runProgram(w, '/p.td', { who: 'x' }, events).ok, true);
+  assert.deepStrictEqual(events.map((e) => [e.type, e.squares]), [['paint', 1]]);
+  assert.strictEqual(wallText(w).split('\n')[0].slice(30), '4.');
+  assert.strictEqual(wallText(w).split('\n')[1][0], '9');
+  assert.strictEqual(fadeWall(w), 0); // painted this year: nothing fades yet
+  w.year++;
+  paintPicture(w, 30, 0, '4');
+  assert.strictEqual(fadeWall(w), 1); // only the square nobody repainted
+  assert.strictEqual(wallText(w).split('\n')[1][0], '.');
+});
+
 test('replies parse into commands and private thought', async () => {
   const { parseReply } = await load('people.js');
   const { commands, thought } = parseReply([

@@ -37,7 +37,11 @@ CORE     n CORE
   8 lowest bits it agreed with, or 9 if it agreed with all of them.
   It stops answering (-1) after 6 offers in a tick.
 
-Every word costs effort: HARVEST 5, CORE 40, everything else 1.
+WALL     x y colour PAINT
+  Paint one square of the wall. x and y are 0 to 31; colour is 0 to 15
+  (0 is blank).
+
+Every word costs effort: HARVEST 5, CORE 40, PAINT 2, everything else 1.
 A run stops after 2000. A program running by itself gets 600 a tick.
 
 EXAMPLE: try every tune on field 0

@@ -8,7 +8,7 @@
 
 import {
   YEAR_TICKS, beginTick, runDaemons, forget, shuffle, seasonName, diskUsage, upkeep,
-  settleOwed, releaseFields, writeGrave,
+  settleOwed, releaseFields, writeGrave, fadeWall,
 } from './world.js';
 import { bear, systemPrompt, tickMessage, parseReply, act } from './people.js';
 
@@ -148,6 +148,9 @@ export function finishGeneration(world, gen) {
 
   const lost = forget(world);
   if (lost.length) gen.events.push({ tick: world.tick, type: 'lost', files: lost });
+  const wall = world.wall ? { ...world.wall } : null;
+  const faded = fadeWall(world);
+  if (faded) gen.events.push({ tick: world.tick, type: 'faded', squares: faded });
   const storeLeft = world.store;
   world.store = 0;
 
@@ -160,6 +163,7 @@ export function finishGeneration(world, gen) {
     disk: cloneDisk(world),
     daemons: world.daemons.map((d) => ({ ...d })),
     lost,
+    wall, // as the year left it, before its unpainted squares faded
     store: storeLeft,
     usage: diskUsage(world),
     core: { ...world.core },

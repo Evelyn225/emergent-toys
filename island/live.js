@@ -213,6 +213,7 @@ export function publicView(state, settings) {
     },
     daemons: w.daemons,
     owners: w.fields.owners || [],
+    wall: w.wall || null,
     core: { layer: w.core.layer, step: w.core.step },
     // Between years, the people waiting to see the next one.
     people: gen ? gen.people.map((p) => ({

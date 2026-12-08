@@ -71,9 +71,14 @@ They are short on purpose. This is everything the islanders are told:
 - When someone dies, their notes are written to `/graves/<name>.txt`. A grave
   is an ordinary file: it is lost at the end of the next year unless someone
   rewrites it.
+- There is a wall of 32 by 32 squares in 15 colours. `PAINT x y` paints the
+  lines that follow (one character per square), `LOOK` shows it, and
+  programs can paint single squares. At the end of each year, every square
+  nobody painted that year goes blank. Islanders see the wall at the start
+  of each year; the page shows it as a picture.
 
 Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM SAY WHISPER
-NOTES`, at most 8
+NOTES LOOK PAINT`, at most 8
 a tick. `NOTES` is a private 600-character notepad, the only memory a person
 has from one tick to the next (in the default short-memory mode), and it
 stays with them for as long as they live. In the
