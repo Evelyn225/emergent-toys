@@ -48,6 +48,10 @@ const QUIRKS = [
   'You trust old things more than new ones.',
   'You think everyone before you was a fool.',
   'You want to be liked.',
+  'You are a painter at heart. You think in pictures and want to paint everything you see.',
+  'You doodle on the wall whenever you have a spare moment.',
+  'You write a poem about everything that happens.',
+  'You sign everything you make.',
 ];
 // How each person talks: a hard rule, not a mood. It shapes what they SAY and
 // what they write down, which is what the next generation inherits.
@@ -109,6 +113,11 @@ const DRIVES = [
   'to live forever',
   'to leave a warning about one of the others',
   'to rewrite history so it flatters you',
+  'to paint something on the wall that people will still talk about after you die',
+  'to paint a portrait of everyone alive',
+  'to cover the wall with your own picture',
+  'to write a poem good enough that someone keeps copying it',
+  'to make the island beautiful',
 ];
 
 // How hard each person thinks. On providers that still accept temperature,
