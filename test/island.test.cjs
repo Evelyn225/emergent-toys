@@ -86,7 +86,7 @@ test('the manual\'s example harvester actually harvests', async () => {
   const r = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(r.ok, true, r.error);
   assert.strictEqual(r.output, 'fed\n');
-  assert.strictEqual(energy, 2);
+  assert.strictEqual(energy, (await load('world.js')).HARVEST_YIELD);
   const again = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(again.output, 'resting\n');
 });
@@ -182,7 +182,7 @@ test('a claimed field feeds its owner, whoever harvests it, until they die', asy
   act(w, serf, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: prog }, { verb: 'RUN', arg: '/p.td' }], events);
   const before = { lord: lord.energy, serf: serf.energy };
   settleOwed(w, gen.people);
-  assert.strictEqual(lord.energy, before.lord + 2);
+  assert.strictEqual(lord.energy, before.lord + (await load('world.js')).HARVEST_YIELD);
   assert.strictEqual(serf.energy, before.serf);
   // Giving it away.
   act(w, lord, gen.people, [{ verb: 'GIVE', arg: `${third.name} field 0` }], events);
@@ -470,4 +470,67 @@ test('a reset starts a new island but keeps the month\'s spending and the cap', 
   assert.notStrictEqual(yearKey(0, 1), yearKey(0));
   assert.ok(await store.read(yearKey(0, 1)));
   assert.ok(await store.read(yearKey(0)));
+});
+
+test('there are fewer fields than people', async () => {
+  const { FIELDS, createWorld } = await load('world.js');
+  const { systemPrompt, bear } = await load('people.js');
+  assert.ok(FIELDS < 3);
+  const w = createWorld({ seed: 3 });
+  const [p] = bear(w, 1);
+  assert.match(systemPrompt(w, p, 3), /only two fields, fewer than there are people/);
+});
+
+test('each tick says how long until starving, and warns on the last turn', async () => {
+  const { createWorld } = await load('world.js');
+  const { starving, bear } = await load('people.js');
+  const w = createWorld({ seed: 4 });
+  const [p] = bear(w, 1);
+  p.energy = 5;
+  assert.match(starving(w, p), /die in 5 ticks/);
+  w.year = 1; // second year: 2 a tick
+  assert.match(starving(w, p), /die in 3 ticks/);
+  p.energy = 2;
+  assert.match(starving(w, p), /last turn/);
+});
+
+test('every islander has a feeling about death, and two of the living always want opposite things', async () => {
+  const { createWorld } = await load('world.js');
+  const { bear } = await load('people.js');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'island', 'people.js'), 'utf8');
+  const pairs = [...src.slice(src.indexOf('const RIVALS'), src.indexOf('const RIVAL_OF')).matchAll(/\['(.*?)', '(.*?)'\]/g)]
+    .map((m) => [m[1], m[2]].map((s) => s.replace(/\\'/g, "'")));
+  const clash = (all) => pairs.some(([a, b]) => all.some((p) => p.drive === a) && all.some((p) => p.drive === b));
+  for (let seed = 1; seed <= 40; seed++) {
+    const w = createWorld({ seed });
+    const first = bear(w, 3);
+    assert.ok(clash(first), `seed ${seed}: no rivals among newborns`);
+    // One newborn joining two elders.
+    const later = bear(w, 1, new Set(first.map((p) => p.name)), first.slice(0, 2));
+    assert.ok(clash(first.slice(0, 2).concat(later)) || !first.slice(0, 2).some((p) => pairs.flat().includes(p.drive)), `seed ${seed}: newborn did not take a side`);
+    for (const p of first) assert.strictEqual(p.personality.split('. ').length >= 4, true);
+  }
+});
+
+test('stealing takes 2, costs 1, once a tick, and the victim never learns who', async () => {
+  const { createWorld, beginTick } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 30 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [thief, mark] = gen.people;
+  beginTick(w);
+  const events = [];
+  const r = act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }, { verb: 'STEAL', arg: mark.name }], events);
+  assert.strictEqual(thief.energy, 5 + 2 - 1);
+  assert.strictEqual(mark.energy, 5 - 2);
+  assert.match(r.results[1], /once a tick/);
+  assert.deepStrictEqual(mark.heard, [{ from: '(you notice)', text: 'someone stole 2 energy from you' }]);
+  assert.ok(!JSON.stringify(mark.heard).includes(thief.name));
+  assert.deepStrictEqual(events.filter((e) => e.type === 'steal'), [{ type: 'steal', by: thief.name, from: mark.name, amount: 2 }]);
+  // Next tick they can steal again, but not more than the mark has.
+  beginTick(w);
+  mark.energy = 1;
+  act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
+  assert.strictEqual(mark.energy, 0);
 });
