@@ -259,6 +259,7 @@ async function step() {
       if (r.status === 401) localStorage.removeItem(KEY_STORE);
       throw new Error(e.error || `the island did not answer (${r.status})`);
     }
+    let finished = false;
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -271,12 +272,18 @@ async function step() {
         const chunk = buf.slice(0, i);
         buf = buf.slice(i + 2);
         const line = chunk.split('\n').find((l) => l.startsWith('data: '));
-        if (line) onEvent(JSON.parse(line.slice(6)));
+        if (!line) continue;
+        const ev = JSON.parse(line.slice(6));
+        if (ev.type === 'error') throw new Error(ev.message);
+        if (ev.type === 'state') finished = true;
+        onEvent(ev);
       }
     }
+    if (!finished) throw new Error('the tick was cut off before it was saved (the server probably ran out of time); nothing changed');
   } catch (err) {
     auto = false;
     setMsg(err.message, true);
+    load().then(() => setMsg(err.message, true)).catch(() => {});
   } finally {
     running = false;
     for (const k of Object.keys(live)) delete live[k];
