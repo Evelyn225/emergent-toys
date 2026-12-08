@@ -164,7 +164,12 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
 .dialog .row img { width: 32px; height: 32px; image-rendering: pixelated; flex: none; }
 .dialog .row p { flex: 1; white-space: pre-wrap; padding-top: 2px; }
 .dialog .actions { display: flex; justify-content: center; gap: 8px; }
-.dialog input { font: inherit; padding: 3px 4px; width: 100%; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+.dialog input[type=password], .dialog input[type=number] { font: inherit; padding: 3px 4px; width: 100%; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); background: #fff; }
+.dialog input[type=number] { width: 70px; }
+.cap { border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.cap legend { padding: 0 3px; }
+.cap label { display: flex; align-items: center; gap: 5px; }
+.cap .hint { color: #404040; }
 
 /* ---------- taskbar ---------- */
 #taskbar {
@@ -261,6 +266,12 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
     <div class="body">
       <div class="row"><img src="/os/icons/key_padlock-0.png" alt=""><p id="keeper-text"></p></div>
       <input type="password" id="keeper-key" placeholder="keeper key" autocomplete="off">
+      <fieldset class="cap" id="cap-box" hidden>
+        <legend>Monthly spending cap</legend>
+        <label><input type="radio" name="cap" value="set" id="cap-set"> Stop at $<input type="number" id="cap-usd" min="0" max="1000" step="0.5"> a month</label>
+        <label><input type="radio" name="cap" value="none" id="cap-none"> No cap</label>
+        <p class="hint" id="cap-hint"></p>
+      </fieldset>
       <div class="actions"><button class="btn" id="keeper-ok">OK</button><button class="btn" id="keeper-forget">Forget key</button><button class="btn" data-close>Cancel</button></div>
     </div>
   </section>
@@ -473,19 +484,41 @@ async function load() {
 function openKeeper() {
   const has = !!localStorage.getItem(KEY_STORE);
   $('keeper-text').textContent = has
-    ? 'This browser holds the keeper key, so it can advance the island. Enter a new key to replace it.'
+    ? 'This browser holds the keeper key, so it can advance the island. Leave the key empty to keep it.'
     : 'Only the keeper can advance the island. Enter the keeper key to unlock the controls on this browser.';
   $('keeper-forget').hidden = !has;
   $('keeper-key').value = '';
+  const b = view?.budget || {};
+  $('cap-box').hidden = !has;
+  $('cap-set').checked = b.cap !== null;
+  $('cap-none').checked = b.cap === null;
+  $('cap-usd').value = b.cap ?? b.defaultCap ?? 1.5;
+  $('cap-hint').textContent = `Spent so far this month: $${(b.usd || 0).toFixed(2)}. The island stops advancing when it reaches the cap, until the month turns over.`;
+  place('w-keeper', innerWidth / 2 - 180, (innerHeight - 30) / 3 - 80, 360, has ? 290 : 150);
   openWin('w-keeper');
   $('keeper-key').focus();
 }
-function saveKey() {
+async function saveKey() {
   const v = $('keeper-key').value.trim();
+  const had = !!localStorage.getItem(KEY_STORE);
   if (v) localStorage.setItem(KEY_STORE, v);
+  if (had && view?.budget) {
+    const usd = $('cap-none').checked ? null : Number($('cap-usd').value);
+    if (usd !== view.budget.cap) {
+      const r = await fetch(`${API}?action=cap`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-bitrot-key': localStorage.getItem(KEY_STORE) || '' },
+        body: JSON.stringify({ usd }),
+      });
+      const data = await readJson(r);
+      if (!r.ok || data.error) { alertBox(data.error || `Could not set the cap (${r.status}).`); return; }
+      view = data;
+    }
+  }
   closeWin($('w-keeper'));
-  renderControls();
+  render();
 }
+$('cap-usd').addEventListener('focus', () => { $('cap-set').checked = true; });
 $('keeper-ok').addEventListener('click', saveKey);
 $('keeper-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKey(); });
 $('keeper-forget').addEventListener('click', () => { localStorage.removeItem(KEY_STORE); auto = false; closeWin($('w-keeper')); renderControls(); });
@@ -508,9 +541,13 @@ function renderControls() {
     : v.lifeTick ? `Year ${v.year} · ${v.season} · ${v.lifeTick}/${v.lifeTicks}`
     : `Year ${v.year} · not yet born`;
   const b = v.budget || { usd: 0, cap: 1 };
-  const pct = Math.min(100, (b.usd / b.cap) * 100);
-  $('spent').replaceChildren(`$${b.usd.toFixed(2)} of $${b.cap.toFixed(2)}`, el('span', { class: 'budget' }, el('i', { style: `width:${pct}%` })));
-  $('spent').title = `Spent this month: ${b.tokens || 0} tokens in ${b.calls || 0} calls. The island sleeps when the budget runs out.`;
+  if (b.cap === null) {
+    $('spent').replaceChildren(`$${b.usd.toFixed(2)} spent, no cap`);
+  } else {
+    const pct = b.cap > 0 ? Math.min(100, (b.usd / b.cap) * 100) : 100;
+    $('spent').replaceChildren(`$${b.usd.toFixed(2)} of $${b.cap.toFixed(2)}`, el('span', { class: 'budget' }, el('i', { style: `width:${pct}%` })));
+  }
+  $('spent').title = `Spent this month: ${b.tokens || 0} tokens in ${b.calls || 0} calls.${b.cap === null ? '' : ' The island sleeps when it reaches the cap.'}`;
 }
 $('advance').addEventListener('click', () => step());
 $('auto').addEventListener('click', () => { auto = !auto; renderControls(); if (auto && !running) step(); });

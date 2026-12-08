@@ -371,3 +371,22 @@ test('restarting the island keeps the month\'s spending from the old one', async
   assert.strictEqual(state.budget.usd, 0.4);
   assert.strictEqual(state.budget.calls, 5);
 });
+
+test('the keeper can raise, lower or remove the monthly cap', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, setCap, publicView } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const store = fileStore(tmpStore());
+  const month = new Date().toISOString().slice(0, 7);
+  let state = await setCap(store, 0.5, liveSettings);
+  assert.strictEqual(publicView(state, liveSettings).budget.cap, 0.5);
+  // Pretend the month is spent: the island sleeps until the cap is lifted.
+  const raw = JSON.parse((await store.read('bitrot/v3/state.json')).text);
+  raw.budget = { month, usd: 0.6, tokens: 0, calls: 0 };
+  await store.write('bitrot/v3/state.json', JSON.stringify(raw));
+  await assert.rejects(advance(store, { think: mockThinker(), settings: liveSettings }), /asleep/);
+  state = await setCap(store, null, liveSettings);
+  assert.strictEqual(publicView(state, liveSettings).budget.cap, null);
+  await advance(store, { think: mockThinker(), settings: liveSettings });
+  await assert.rejects(setCap(store, -1, liveSettings), /between/);
+});
