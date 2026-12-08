@@ -228,6 +228,23 @@ test('the wall takes paint from people and programs, and unpainted squares fade 
   assert.strictEqual(wallText(w).split('\n')[1][0], '.');
 });
 
+test('writing costs energy by length, and you cannot write more than you can pay for', async () => {
+  const { createWorld } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 6 });
+  const [p] = startGeneration(w, { people: 1, memory: 'short' }).people;
+  p.energy = 5;
+  const r1 = act(w, p, [p], [{ verb: 'WRITE', arg: '/short', body: 'x'.repeat(199) }], []).results[0];
+  assert.strictEqual(p.energy, 5);
+  assert.match(r1, /written \(199 characters\)/);
+  act(w, p, [p], [{ verb: 'WRITE', arg: '/long', body: 'x'.repeat(650) }], []);
+  assert.strictEqual(p.energy, 2);
+  const r3 = act(w, p, [p], [{ verb: 'WRITE', arg: '/manual', body: 'x'.repeat(2000) }], []).results[0];
+  assert.match(r3, /takes 10 energy and you have 2/);
+  assert.strictEqual(w.disk.files['/manual'], undefined);
+});
+
 test('replies parse into commands and private thought', async () => {
   const { parseReply } = await load('people.js');
   const { commands, thought } = parseReply([

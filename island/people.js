@@ -2,7 +2,7 @@
 
 import { VMError } from './vm.js';
 import {
-  YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
+  YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, WRITE_COST_CHARS, writeCost, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
   runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField,
   WALL, COLOUR_NAMES, paintPicture, wallText, wallIsBlank,
 } from './world.js';
@@ -167,6 +167,7 @@ How the island works:
 - When someone dies, their notes are written to /graves/<name>.txt.
 - There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT it, and programs can too. At the end of each year, every square nobody painted that year goes blank.
 - At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
+- Writing is hard work: it costs 1 energy for every ${WRITE_COST_CHARS} characters you write. You can write yourself to death.
 - People lived here before you. Unless they are still alive, all they left behind is the disk.
 
 Each tick, write your commands one per line. ${thought}
@@ -351,9 +352,12 @@ function doCommand(world, person, people, c, events, spoken) {
     }
     case 'WRITE': {
       const p = pathArg(c);
+      const cost = writeCost(c.body);
+      if (cost > person.energy) throw new VMError(`writing ${c.body.length} characters takes ${cost} energy and you have ${person.energy}`);
       writeFile(world, p, c.body, person.name);
-      events.push({ type: 'write', by: person.name, path: p, bytes: c.body.length });
-      return `written (${c.body.length} bytes)`;
+      person.energy -= cost;
+      events.push({ type: 'write', by: person.name, path: p, bytes: c.body.length, cost });
+      return `written (${c.body.length} characters${cost ? `, cost you ${cost} energy` : ''})`;
     }
     case 'DELETE': {
       const p = pathArg(c);

@@ -30,6 +30,9 @@ export const TICKS_PER_SEASON = 4;
 export const YEAR_TICKS = 16;
 export const HARVEST_YIELD = 2;
 export const BIRTH_ENERGY = 5;
+// Writing is work: 1 energy for every full WRITE_COST_CHARS characters.
+export const WRITE_COST_CHARS = 200;
+export const writeCost = (text) => Math.floor(String(text).length / WRITE_COST_CHARS);
 export const FIELDS = 3;
 export const RUN_GAS = 2000;
 export const DAEMON_GAS = 600;

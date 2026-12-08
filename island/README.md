@@ -59,6 +59,9 @@ They are short on purpose. This is everything the islanders are told:
   energy a tick in your first year of life, 2 in your second, and so on.
 - At the end of each year, every file nobody wrote during that year is lost.
   Programs cannot write files.
+- Writing costs 1 energy for every full 200 characters. Copying the 2 KB
+  manual costs about 10, more than a newborn has, so long files get
+  shortened, summarised or dropped. You can write yourself to death.
 - Food comes only from the fields, and a field only feeds a program that
   calls `HARVEST` with the right tune. The right tune changes every season
   and every year. There are three fields, each giving 2 food a tick at most.
