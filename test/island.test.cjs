@@ -86,7 +86,7 @@ test('the manual\'s example harvester actually harvests', async () => {
   const r = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(r.ok, true, r.error);
   assert.strictEqual(r.output, 'fed\n');
-  assert.strictEqual(energy, 3);
+  assert.strictEqual(energy, 2);
   const again = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(again.output, 'resting\n');
 });
@@ -182,7 +182,7 @@ test('a claimed field feeds its owner, whoever harvests it, until they die', asy
   act(w, serf, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: prog }, { verb: 'RUN', arg: '/p.td' }], events);
   const before = { lord: lord.energy, serf: serf.energy };
   settleOwed(w, gen.people);
-  assert.strictEqual(lord.energy, before.lord + 3);
+  assert.strictEqual(lord.energy, before.lord + 2);
   assert.strictEqual(serf.energy, before.serf);
   // Giving it away.
   act(w, lord, gen.people, [{ verb: 'GIVE', arg: `${third.name} field 0` }], events);

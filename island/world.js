@@ -28,7 +28,8 @@ import { MANUAL, LISTEN, LORE, SEASONS } from './texts.js';
 
 export const TICKS_PER_SEASON = 4;
 export const YEAR_TICKS = 16;
-export const HARVEST_YIELD = 3;
+export const HARVEST_YIELD = 2;
+export const BIRTH_ENERGY = 5;
 export const FIELDS = 3;
 export const RUN_GAS = 2000;
 export const DAEMON_GAS = 600;

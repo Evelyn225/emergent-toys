@@ -2,7 +2,7 @@
 
 import { VMError } from './vm.js';
 import {
-  YEAR_TICKS, MAX_DAEMONS, upkeep, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
+  YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
   runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField,
   WALL, COLOUR_NAMES, paintPicture, wallText, wallIsBlank,
 } from './world.js';
@@ -127,7 +127,7 @@ export function bear(world, count, taken = new Set()) {
       drive: pick(world, DRIVES),
       effort: pick(world, EFFORTS),
       temperature: Math.round((0.6 + world_rand01(world) * 0.6) * 100) / 100,
-      energy: 6,
+      energy: BIRTH_ENERGY,
       alive: true,
       bornYear: world.year,
       died: null,
@@ -161,7 +161,7 @@ Privately, you want ${person.drive}. No one else knows this.
 How the island works:
 - A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
-- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are three fields, and each gives 3 food a tick at most.
+- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are three fields, and each gives ${HARVEST_YIELD} food a tick at most.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 - A field can be owned. You can CLAIM a field no one alive owns. Everything an owned field gives goes to its owner, whoever's program harvested it, until the owner dies or gives it away.
 - When someone dies, their notes are written to /graves/<name>.txt.

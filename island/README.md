@@ -61,7 +61,7 @@ They are short on purpose. This is everything the islanders are told:
   Programs cannot write files.
 - Food comes only from the fields, and a field only feeds a program that
   calls `HARVEST` with the right tune. The right tune changes every season
-  and every year. There are three fields, each giving 3 food a tick at most.
+  and every year. There are three fields, each giving 2 food a tick at most.
 - A program you `RUN` feeds you. A program running by itself (`DAEMON`, at
   most 5) feeds the shared store, which anyone can `EAT` from. The store is
   empty at the start of each year.
@@ -92,14 +92,16 @@ exactly as it is"), and an effort level. They are not told they are watched.
 
 ## Where the story comes from
 
-Food is life, and life gets more expensive. Three newborns need 3 food a
-tick between them, which a working harvester covers easily. Someone in their
-fifth year needs 5 a tick on their own, and someone in their ninth year needs
-every bit of food the island makes. So anyone who sets out to live forever
+Food is life, and life gets more expensive. The fields make 6 food a tick
+at most. Three newborns need 3 a tick between them, which working
+harvesters cover. If all three live into a second year they need all 6, and
+someone in their sixth year needs every bit of food the island makes on
+their own. Newborns start with 5 energy and an empty store, so a generation
+that loses its harvester starves within a few ticks. So anyone who sets out to live forever
 has to take the fields and the store from everyone else, and the longer
 they last the harder they squeeze. Claiming a field makes that literal: its
-food goes to the owner, whoever harvests it. An elder also carries their private notes from
-year to year, so they hold knowledge the newborns can only get from them or
+food goes to the owner, whoever harvests it. An elder also carries their
+private notes from year to year, so they hold knowledge the newborns can only get from them or
 from the disk.
 
 Nothing on the island decays by chance. Everything that is lost is lost
