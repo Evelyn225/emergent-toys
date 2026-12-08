@@ -424,3 +424,22 @@ test('the keeper can raise, lower or remove the monthly cap', async () => {
   await advance(store, { think: mockThinker(), settings: liveSettings });
   await assert.rejects(setCap(store, -1, liveSettings), /between/);
 });
+
+test('no two living islanders share a voice, quirk or goal', async () => {
+  const { createWorld } = await load('world.js');
+  const { bear } = await load('people.js');
+  for (let seed = 1; seed <= 30; seed++) {
+    const world = createWorld({ seed });
+    const elders = bear(world, 2);
+    const kids = bear(world, 3, new Set(elders.map((p) => p.name)), elders);
+    const all = elders.concat(kids);
+    const drives = all.map((p) => p.drive);
+    assert.strictEqual(new Set(drives).size, all.length, `seed ${seed} drives`);
+    const tails = all.map((p) => p.personality.split('. ').slice(1).join('. '));
+    for (let i = 0; i < tails.length; i++)
+      for (let j = i + 1; j < tails.length; j++) {
+        const a = tails[i].split(/(?<=\.) /), b = tails[j].split(/(?<=\.) /);
+        for (const s of a) assert.ok(!b.includes(s), `seed ${seed}: shared "${s}"`);
+      }
+  }
+});

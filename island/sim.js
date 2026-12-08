@@ -19,7 +19,7 @@ export function startGeneration(world, { people: count = 5, models = [], memory 
   const elders = (world.living || []).map((p) => ({ ...p, turns: [], heard: [], pending: [], history: [] }));
   world.living = [];
   const taken = new Set(elders.map((p) => p.name));
-  const born = bear(world, Math.max(0, count - elders.length), taken);
+  const born = bear(world, Math.max(0, count - elders.length), taken, elders);
   born.forEach((p, i) => {
     p.notes = '';
     p.turns = [];
