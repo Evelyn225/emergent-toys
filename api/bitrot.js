@@ -5,13 +5,15 @@
 //   POST /api/bitrot.js            advance one tick; streams progress as
 //                               server-sent events. Needs the x-bitrot-key
 //                               header to match BITROT_ADMIN_KEY.
+//   POST ?action=cap / ?action=reset   keeper only: set the spending cap,
+//                               or start the island over.
 //
 // Environment: BITROT_OPENAI_API_KEY, BITROT_ADMIN_KEY, and optionally
 // BITROT_MODEL, BITROT_MONTHLY_USD (default 1.5), BITROT_PEOPLE (3),
 // BITROT_MAX_EFFORT (low). Storage: a connected Vercel Blob store.
 import crypto from 'node:crypto';
 import { makeStore } from '../island/store.js';
-import { advance, loadState, publicView, settingsFromEnv, setCap, yearKey, Busy, Asleep } from '../island/live.js';
+import { advance, loadState, publicView, settingsFromEnv, setCap, reset, yearKey, Busy, Asleep } from '../island/live.js';
 import { openaiThinker, mockThinker } from '../island/providers.js';
 
 export const config = { maxDuration: 60 };
@@ -44,7 +46,8 @@ export default async function handler(req, res) {
       if (year !== undefined) {
         const y = Number(year);
         if (!Number.isInteger(y) || y < 0) return res.status(400).json({ error: 'year must be a whole number' });
-        const r = await store.read(yearKey(y));
+        const { state } = await loadState(store);
+        const r = state && y < state.world.year ? await store.read(yearKey(y, state.run)) : null;
         if (!r) return res.status(404).json({ error: `no year ${y} yet` });
         res.setHeader('Content-Type', 'application/json');
         return res.status(200).send(r.text);
@@ -70,6 +73,15 @@ export default async function handler(req, res) {
       return res.status(200).json(publicView(state, settings));
     } catch (err) {
       return res.status(err instanceof Busy ? 409 : 400).json({ error: err.message });
+    }
+  }
+  // POST ?action=reset: the keeper starts the island over.
+  if (req.query?.action === 'reset') {
+    try {
+      const state = await reset(store, settings);
+      return res.status(200).json(publicView(state, settings));
+    } catch (err) {
+      return res.status(err instanceof Busy ? 409 : 500).json({ error: err.message });
     }
   }
   if (!process.env.BITROT_OPENAI_API_KEY && process.env.VERCEL) return res.status(503).json({ error: 'BITROT_OPENAI_API_KEY is not set' });

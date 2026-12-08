@@ -33,6 +33,11 @@ Setup on Vercel:
      tick, which costs several times more).
 3. Redeploy and open `/bitrot`.
 
+With the key entered, the Keeper window (the key in the tray) can also change
+the monthly cap and reset the island. A reset starts a new island from
+scratch: new people, a fresh disk, a blank wall, an empty log and no strata.
+The month's spending and the cap carry over.
+
 The live island is stored under `bitrot/v3/`. It was restarted when random
 decay was replaced by forgetting (v2) and again when food became life (v3).
 Old states are read only to carry over the month's spending.

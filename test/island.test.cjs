@@ -443,3 +443,31 @@ test('no two living islanders share a voice, quirk or goal', async () => {
       }
   }
 });
+
+test('a reset starts a new island but keeps the month\'s spending and the cap', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, reset, setCap, loadState, yearKey, STATE_KEY } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const store = fileStore(tmpStore());
+  let state;
+  for (let i = 0; i < 17; i++) state = await advance(store, { think: mockThinker(), settings: liveSettings });
+  assert.strictEqual(state.years.length, 1);
+  await setCap(store, 3, liveSettings);
+  ({ state } = await loadState(store));
+  state.budget.usd = 0.42;
+  await store.write(STATE_KEY, JSON.stringify(state));
+
+  const fresh = await reset(store, liveSettings);
+  assert.strictEqual(fresh.world.year, 0);
+  assert.strictEqual(fresh.gen, null);
+  assert.deepStrictEqual(fresh.years, []);
+  assert.deepStrictEqual(fresh.log.map((e) => e.type), ['reset']);
+  assert.strictEqual(fresh.budget.usd, 0.42);
+  assert.deepStrictEqual(fresh.cap, { usd: 3 });
+  assert.strictEqual(fresh.run, 1);
+  // The new island's years don't overwrite or show the old ones.
+  for (let i = 0; i < 17; i++) state = await advance(store, { think: mockThinker(), settings: liveSettings });
+  assert.notStrictEqual(yearKey(0, 1), yearKey(0));
+  assert.ok(await store.read(yearKey(0, 1)));
+  assert.ok(await store.read(yearKey(0)));
+});
