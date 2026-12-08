@@ -12,7 +12,10 @@ import { costOf } from './providers.js';
 
 export const STATE_KEY = 'bitrot/state.json';
 export const yearKey = (y) => `bitrot/years/year-${String(y).padStart(4, '0')}.json`;
-const LOCK_MS = 150_000;
+// A tick holds the lock at most this long. The function itself is cut off at
+// 60 seconds (api/bitrot.js), so a lock older than that belongs to a tick
+// that died without cleaning up.
+const LOCK_MS = 70_000;
 const RECENT_TURNS = 3;
 
 export class Busy extends Error {}
@@ -59,7 +62,7 @@ export async function loadState(store) {
 export async function advance(store, { think, settings, now = Date.now(), emit = () => {} }) {
   let { state, etag } = await loadState(store);
   if (!state) state = newState(settings.seed, now);
-  if (state.busy && now - state.busy.since < LOCK_MS) throw new Busy('a tick is already running');
+  if (state.busy && now - state.busy.since < LOCK_MS) throw new Busy(`a tick is already running (or died mid-way); try again in ${Math.ceil((LOCK_MS - (now - state.busy.since)) / 1000)}s`);
   if (state.budget.month !== monthOf(now)) state.budget = freshBudget(now);
   if (state.budget.usd >= settings.monthlyUsd) {
     throw new Asleep(`the island is asleep until next month: $${state.budget.usd.toFixed(2)} of $${settings.monthlyUsd.toFixed(2)} spent`);
