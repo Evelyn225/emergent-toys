@@ -285,7 +285,16 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
         <label><input type="radio" name="cap" value="none" id="cap-none"> No cap</label>
         <p class="hint" id="cap-hint"></p>
       </fieldset>
-      <div class="actions"><button class="btn" id="keeper-ok">OK</button><button class="btn" id="keeper-forget">Forget key</button><button class="btn" data-close>Cancel</button></div>
+      <div class="actions"><button class="btn" id="keeper-ok">OK</button><button class="btn" id="keeper-forget">Forget key</button><button class="btn" id="keeper-reset">Reset island...</button><button class="btn" data-close>Cancel</button></div>
+    </div>
+  </section>
+
+  <section class="win raised dialog" id="w-reset" data-title="Reset island" data-icon="warning" data-fixed hidden>
+    <div class="body">
+      <div class="row"><img src="/os/icons/warning.png" alt=""><p>Start the island over? Everyone on it, every file, the wall, the log and all the strata will be gone for good. A new island begins in their place.
+
+This month's spending and the cap stay as they are.</p></div>
+      <div class="actions"><button class="btn" id="reset-yes">Reset</button><button class="btn" data-close>Cancel</button></div>
     </div>
   </section>
 
@@ -486,7 +495,7 @@ function renderTasks() {
 }
 
 function buildDesktop() {
-  for (const id of WINDOWS.concat(['w-keeper', 'w-alert'])) frame($(id));
+  for (const id of WINDOWS.concat(['w-keeper', 'w-reset', 'w-alert'])) frame($(id));
   for (const id of WINDOWS) {
     const w = $(id);
     const b = el('button', { class: 'icon', on: {
@@ -545,6 +554,7 @@ function openKeeper() {
     ? 'This browser holds the keeper key, so it can advance the island. Leave the key empty to keep it.'
     : 'Only the keeper can advance the island. Enter the keeper key to unlock the controls on this browser.';
   $('keeper-forget').hidden = !has;
+  $('keeper-reset').hidden = !has;
   $('keeper-key').value = '';
   const b = view?.budget || {};
   $('cap-box').hidden = !has;
@@ -581,6 +591,31 @@ $('keeper-ok').addEventListener('click', saveKey);
 $('keeper-key').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveKey(); });
 $('keeper-forget').addEventListener('click', () => { localStorage.removeItem(KEY_STORE); auto = false; closeWin($('w-keeper')); renderControls(); });
 $('tray-key').addEventListener('click', openKeeper);
+$('keeper-reset').addEventListener('click', () => {
+  if (running) { alertBox('A tick is running. Reset when it has finished.'); return; }
+  closeWin($('w-keeper'));
+  place('w-reset', innerWidth / 2 - 190, (innerHeight - 30) / 3 - 60, 380, 190);
+  openWin('w-reset');
+});
+$('reset-yes').addEventListener('click', async () => {
+  auto = false;
+  if (running) { alertBox('A tick is running. Reset when it has finished.'); return; }
+  const btn = $('reset-yes');
+  btn.disabled = true;
+  try {
+    const r = await fetch(`${API}?action=reset`, { method: 'POST', headers: { 'x-bitrot-key': localStorage.getItem(KEY_STORE) || '' } });
+    const data = await readJson(r);
+    if (!r.ok || data.error) { closeWin($('w-reset')); alertBox(data.error || `Could not reset the island (${r.status}).`); return; }
+    view = data;
+    dig = null;
+    selected = null;
+    closeWin($('w-reset'));
+    say('The island was reset. Press Advance to begin.');
+    render();
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // ---------- taskbar ----------
 
@@ -773,6 +808,7 @@ function describe(e) {
     case 'death': return ['death', `${e.who} died of hunger.`];
     case 'year-start': return ['year', `Year ${e.year} began.${e.born.length ? '' : ' No one was born.'}`];
     case 'birth': return ['birth', `${e.who} was born.`];
+    case 'reset': return ['year', 'The keeper started the island over.'];
     case 'lost': return ['lost', `The year ended. Lost: ${e.files.join(', ')}.`];
     case 'write': return ['', `${e.by} wrote ${e.path}${e.cost ? ` (cost ${e.cost} energy)` : ''}.`];
     case 'delete': return ['death', `${e.by} deleted ${e.path}.`];

@@ -16,7 +16,8 @@ import { StoreConflict } from './store.js';
 // their budget, so a restart cannot reset what has been spent this month.
 export const STATE_KEY = 'bitrot/v3/state.json';
 const LEGACY_STATE_KEYS = ['bitrot/v2/state.json', 'bitrot/state.json'];
-export const yearKey = (y) => `bitrot/v3/years/year-${String(y).padStart(4, '0')}.json`;
+// Each reset starts a new run; its years are kept apart from the old ones.
+export const yearKey = (y, run = 0) => `bitrot/v3/${run ? `runs/${run}/` : ''}years/year-${String(y).padStart(4, '0')}.json`;
 // A tick holds the lock at most this long. The function itself is cut off at
 // 60 seconds (api/bitrot.js), so a lock older than that belongs to a tick
 // that died without cleaning up.
@@ -62,6 +63,28 @@ export async function setCap(store, usd, settings, now = Date.now()) {
     await store.write(STATE_KEY, JSON.stringify(state), etag ? { ifMatch: etag } : {});
   } catch (err) {
     if (err instanceof StoreConflict) throw new Busy('the island changed while the cap was being set; try again');
+    throw err;
+  }
+  return state;
+}
+
+// Start the island over: a new world, an empty log and no strata. The
+// month's spending and the keeper's cap carry over, so a reset can't get
+// round the cap.
+export async function reset(store, settings, now = Date.now()) {
+  const { state: old, etag } = await loadState(store);
+  if (old?.busy && now - old.busy.since < LOCK_MS) throw new Busy('a tick is running; reset when it has finished');
+  const state = newState(settings.seed, now);
+  if (old) {
+    state.budget = old.budget;
+    if (old.cap) state.cap = old.cap;
+    state.run = (old.run || 0) + 1;
+  }
+  state.log = [{ tick: 0, type: 'reset' }];
+  try {
+    await store.write(STATE_KEY, JSON.stringify(state), etag ? { ifMatch: etag } : {});
+  } catch (err) {
+    if (err instanceof StoreConflict) throw new Busy('the island changed during the reset; try again');
     throw err;
   }
   return state;
@@ -149,7 +172,7 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
       const ending = layer.events.slice(seen);
       if (ending.length) emit({ type: 'tick', tick: res.tick, events: ending });
       log(state, ending);
-      await store.write(yearKey(layer.year), JSON.stringify(layer));
+      await store.write(yearKey(layer.year, state.run), JSON.stringify(layer));
       state.years.push(yearSummary(layer));
       state.gen = null;
       emit({ type: 'year', summary: state.years[state.years.length - 1] });
