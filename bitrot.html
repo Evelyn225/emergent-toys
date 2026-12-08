@@ -183,10 +183,20 @@ const live = {};      // name -> { thinking, thought, commands } during a tick
 
 function setMsg(text, err = false) { $('msg').textContent = text || ''; $('msg').className = 'msg' + (err ? ' err' : ''); }
 
+// Vercel serves functions under their file name, so the .js matters.
+const API = '/api/bitrot.js';
+
+// Read a response as JSON, but say what came back when it is not JSON.
+async function readJson(r) {
+  const text = await r.text();
+  try { return JSON.parse(text); }
+  catch { return { error: `the island answered ${r.status} with something that is not JSON: ${text.slice(0, 120)}` }; }
+}
+
 async function load() {
-  const r = await fetch('/api/bitrot', { cache: 'no-store' });
-  const data = await r.json();
-  if (!r.ok) { setMsg(data.error || 'could not reach the island', true); return; }
+  const r = await fetch(API, { cache: 'no-store' });
+  const data = await readJson(r);
+  if (!r.ok || data.error) { setMsg(data.error || 'could not reach the island', true); return; }
   view = data;
   render();
 }
@@ -243,9 +253,9 @@ async function step() {
   renderStatus();
   setMsg('');
   try {
-    const r = await fetch('/api/bitrot', { method: 'POST', headers: { 'x-bitrot-key': localStorage.getItem(KEY_STORE) || '' } });
+    const r = await fetch(API, { method: 'POST', headers: { 'x-bitrot-key': localStorage.getItem(KEY_STORE) || '' } });
     if (!r.ok) {
-      const e = await r.json().catch(() => ({}));
+      const e = await readJson(r);
       if (r.status === 401) localStorage.removeItem(KEY_STORE);
       throw new Error(e.error || `the island did not answer (${r.status})`);
     }
@@ -462,9 +472,9 @@ function renderStrata() {
 
 async function openYear(year) {
   setMsg(`digging down to year ${year}...`);
-  const r = await fetch(`/api/bitrot?year=${year}`, { cache: 'no-store' });
-  const data = await r.json();
-  if (!r.ok) { setMsg(data.error, true); return; }
+  const r = await fetch(`${API}?year=${year}`, { cache: 'no-store' });
+  const data = await readJson(r);
+  if (!r.ok || data.error) { setMsg(data.error, true); return; }
   dig = data;
   auto = false;
   selected = null;

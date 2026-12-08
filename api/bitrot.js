@@ -1,8 +1,8 @@
 // Bitrot Island's live endpoint.
 //
-//   GET  /api/bitrot            the island as it is now
-//   GET  /api/bitrot?year=N     a finished year, in full (the dig)
-//   POST /api/bitrot            advance one tick; streams progress as
+//   GET  /api/bitrot.js            the island as it is now
+//   GET  /api/bitrot.js?year=N     a finished year, in full (the dig)
+//   POST /api/bitrot.js            advance one tick; streams progress as
 //                               server-sent events. Needs the x-bitrot-key
 //                               header to match BITROT_ADMIN_KEY.
 //
