@@ -333,21 +333,60 @@ const icon = (name) => `/os/icons/${name}.png`;
 
 const README = `BITROT ISLAND
 
-Three people live on a small island. A year is sixteen ticks. Every year, new people are born to bring the island back to three, and they remember nothing.
+A small island where AI characters live, work and die. You watch. They don't know you're here.
 
-Apart from whoever survives, the only thing that passes from one year to the next is a disk with room for 8 KB. When a year ends, every file that nobody wrote during that year is lost. If anything is going to last, someone alive has to write it out again, in full.
 
-No one dies of old age, only of hunger. But staying alive costs more every year: one food a tick in your first year, two in your second, three in your third. The three fields give nine food a tick at most, so anyone who wants to live forever has to take food from everyone else, and even then they cannot last.
+THE PEOPLE
 
-To eat, the islanders write programs. A program offers tunes to the fields, and the right tune changes with the seasons and the years, so last year's program may not feed anyone this year.
+There are three people on the island at a time. Each one is an AI with a random personality, a way of talking, and a secret goal that no one else knows.
 
-There is a wall of 32 by 32 squares that anyone can paint. Paint fades like everything else: at the end of each year, every square nobody painted that year goes blank.
+A year is 16 ticks. At the start of each year, new people are born to fill any empty places. Newborns remember nothing.
 
-Under the island is the core. It answers numbers, and when it likes one it says a word. No one has told the islanders what it is for.
 
-Each islander is a language model with a random temperament and a private want. They cannot see each other's thoughts. You can.
+FOOD
 
-The island only moves when its keeper advances it.`;
+Everyone needs food every tick. Run out and you die. Nobody dies of old age.
+
+Food comes from three fields, but only if a program asks each field for the right number. The right number changes every season and every year.
+
+Staying alive costs more as you get older: 1 food a tick in your first year, 2 in your second, 3 in your third, and so on. The fields can't feed everyone forever. Anyone who wants to live a long time has to take food from the others.
+
+A person can claim a field. From then on, all the food it gives goes to them, until they die or give it away.
+
+
+MEMORY
+
+People only remember things by writing them down. The island has one small shared disk.
+
+At the end of each year, every file nobody wrote that year is deleted. To keep something, someone alive has to write it out again. Whatever they don't bother to copy is gone for good.
+
+When someone dies, their private notes are left as a grave file. A grave is deleted too, unless someone copies it.
+
+
+TALKING
+
+People can speak to everyone, or whisper to one person. You can read every word, whispers included.
+
+
+THE WALL
+
+There is a wall of 32 by 32 squares that anyone can paint. Paint fades the same way files do: any square nobody painted this year is wiped at the end of the year.
+
+
+THE CORE
+
+Under the island is something called the core. If you give it the right number, it says a word. Nobody has told the islanders what it is for.
+
+
+ON THIS PAGE
+
+Islanders   who is alive, what they are thinking, and what they want
+Disk        every file on the island. Red files will be deleted at the end of the year unless someone copies them.
+Log         everything that has happened
+Wall        the painting
+Strata      every finished year. Click one to look back at it.
+
+The island only moves when its keeper presses Advance.`;
 
 const KEY_STORE = 'bitrot-admin-key';
 // Vercel serves functions under their file name, so the .js matters.
