@@ -23,13 +23,25 @@ export async function makeStore() {
 }
 
 export async function blobStore() {
-  const { get, put, BlobPreconditionFailedError } = await import('@vercel/blob');
+  const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = await import('@vercel/blob');
   return {
     kind: 'blob',
     async read(key) {
+      // The ETag for conditional writes comes from head(), the same API that
+      // put() answers from. The one on a get() response is a download header
+      // in a different form, and put() rejects it as a mismatch. head() goes
+      // first: if the blob changes before get(), the content is newer than
+      // the ETag and the next conditional write fails safely.
+      let meta;
+      try {
+        meta = await head(key);
+      } catch (err) {
+        if (err instanceof BlobNotFoundError) return null;
+        throw err;
+      }
       const r = await get(key, { access: 'private', useCache: false });
       if (!r || r.statusCode !== 200) return null;
-      return { text: await new Response(r.stream).text(), etag: r.blob.etag };
+      return { text: await new Response(r.stream).text(), etag: meta.etag };
     },
     async write(key, text, { ifMatch } = {}) {
       try {
