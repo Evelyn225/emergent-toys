@@ -1,4 +1,4 @@
-# The Island
+# Bitrot Island
 
 Five people are born together on an island, live one year (16 ticks), and die
 together. They remember nothing. The only thing that passes between

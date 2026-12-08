@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Run the island offline, one generation (one year) at a time.
+// Run Bitrot Island offline, one generation (one year) at a time.
 //
 //   node tools/island-run.mjs --provider mock --gens 3
 //   node tools/island-run.mjs --provider anthropic --model claude-opus-5-5 --gens 1 --max-usd 10

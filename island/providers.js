@@ -61,7 +61,10 @@ export async function openaiThinker({ models, baseURL }) {
   // variable, falling back to the generic one. When neither is set, a
   // placeholder lets a credential-injecting proxy supply the real key.
   const apiKey = process.env.ISLAND_OPENAI_API_KEY || process.env.OPENAI_API_KEY || 'sk-placeholder';
-  const client = new OpenAI(baseURL ? { baseURL, apiKey } : { apiKey });
+  // Node's built-in fetch rather than the SDK's shim, so NODE_USE_ENV_PROXY=1
+  // can route it through an HTTPS proxy when one is required.
+  const opts = { apiKey, fetch: globalThis.fetch };
+  const client = new OpenAI(baseURL ? { ...opts, baseURL } : opts);
   return async (person, { system, messages }) => {
     const model = person.model || models[0];
     const params = { model, messages: [{ role: 'system', content: system }, ...messages] };
