@@ -138,6 +138,34 @@ test('at the end of a year, only files written that year survive', async () => {
   assert.deepStrictEqual(w.daemons, []);
 });
 
+test('survivors carry into the next year, cost more, and the island is topped up with newborns', async () => {
+  const { createWorld, upkeep } = await load('world.js');
+  const { startGeneration, stepGeneration, finishGeneration } = await load('sim.js');
+  const { mockThinker } = await load('providers.js');
+  const w = createWorld({ seed: 8 });
+  let gen = startGeneration(w, { people: 3, memory: 'short' });
+  const elder = gen.people[0];
+  // Feed one person well and starve the other two.
+  elder.energy = 100;
+  gen.people[1].energy = 1;
+  gen.people[2].energy = 1;
+  const idle = async () => ({ text: 'SAY hm' });
+  while (!gen.done) await stepGeneration(w, gen, { think: idle });
+  const layer = finishGeneration(w, gen);
+  assert.deepStrictEqual(layer.people.map((p) => p.alive), [true, false, false]);
+  assert.strictEqual(w.living.length, 1);
+  assert.strictEqual(w.living[0].energy, 100 - 16);
+  gen = startGeneration(w, { people: 3, memory: 'short' });
+  assert.strictEqual(gen.people.length, 3);
+  assert.strictEqual(gen.people[0].name, elder.name);
+  assert.deepStrictEqual(gen.born, gen.people.slice(1).map((p) => p.name));
+  assert.strictEqual(upkeep(w, gen.people[0]), 2);
+  await stepGeneration(w, gen, { think: mockThinker() });
+  assert.strictEqual(gen.people[0].energy, 100 - 16 - 2);
+  assert.match(gen.people[1].turns[0].prompt, /You have just been born/);
+  assert.match(gen.people[0].turns[0].prompt, /This is your 2nd year of life/);
+});
+
 test('replies parse into commands and private thought', async () => {
   const { parseReply } = await load('people.js');
   const { commands, thought } = parseReply([
@@ -157,7 +185,7 @@ test('replies parse into commands and private thought', async () => {
 });
 
 test('a mock generation runs, people die, the year advances, and it replays exactly', async () => {
-  const { createWorld, LIFE_TICKS } = await load('world.js');
+  const { createWorld, YEAR_TICKS } = await load('world.js');
   const { runGeneration } = await load('sim.js');
   const { mockThinker } = await load('providers.js');
   const { renderYear } = await load('report.js');
@@ -169,8 +197,7 @@ test('a mock generation runs, people die, the year advances, and it replays exac
   };
   const a = await go();
   assert.strictEqual(a.w.year, 2);
-  assert.strictEqual(a.w.tick, 2 * LIFE_TICKS);
-  assert.ok(a.y0.people.every((p) => p.died));
+  assert.strictEqual(a.w.tick, 2 * YEAR_TICKS);
   assert.ok(a.y0.events.some((e) => e.type === 'harvest'));
   assert.ok(Object.keys(a.y0.disk.files).some((p) => p.startsWith('/farm/')));
   assert.ok(renderYear(a.y1).startsWith('# Year 1'));
@@ -198,7 +225,7 @@ function tmpStore() {
 }
 const liveSettings = { model: 'gpt-5.6-terra', people: 3, memory: 'short', monthlyUsd: 1, maxEffort: 'low', maxOutput: 3000, seed: 7 };
 
-test('the live island advances one tick per call and saves a year when everyone is dead', async () => {
+test('the live island advances one tick per call and saves each finished year', async () => {
   const { fileStore } = await load('store.js');
   const { advance, loadState, publicView, yearKey } = await load('live.js');
   const { mockThinker } = await load('providers.js');
@@ -217,7 +244,10 @@ test('the live island advances one tick per call and saves a year when everyone 
   assert.ok(await store.read(yearKey(0)));
   const view = publicView(state, liveSettings);
   assert.strictEqual(view.year, 1);
-  assert.deepStrictEqual(view.people, []);
+  assert.ok(view.people.every((p) => p.alive && p.bornYear === 0 && p.upkeep === 2));
+  // The log outlives the year it describes.
+  assert.ok(view.events.some((e) => e.type === 'year-start' && e.year === 0));
+  assert.ok(view.events.some((e) => e.type === 'harvest'));
 });
 
 test('a second tick is refused while one is running', async () => {

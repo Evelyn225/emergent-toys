@@ -1,9 +1,11 @@
 # Bitrot Island
 
-Three people are born together on an island, live one year (16 ticks) and
-die together. They remember nothing. The only thing that passes from one
-generation to the next is a small disk, and at the end of every year each
-file that nobody wrote that year is lost. Whatever survives, survives because
+Three people live on an island. A year is 16 ticks, and every year new
+people are born to bring the island back to three. Newborns remember
+nothing. No one dies of old age, only of hunger, but staying alive costs more
+every year. Apart from whoever survives, the only thing that passes from one
+year to the next is a small disk, and at the end of every year each file that
+nobody wrote that year is lost. Whatever survives, survives because
 someone chose to write it out again. The world is permanent: it keeps going
 for as many years as it is run.
 
@@ -27,13 +29,13 @@ Setup on Vercel:
      once ("keeper key") and remembers it in that browser.
    - Optional: `BITROT_MONTHLY_USD` (default 1.5), `BITROT_MODEL` (default
      `gpt-5.6-terra`), `BITROT_PEOPLE` (3), `BITROT_MAX_EFFORT` (low),
-     `BITROT_MEMORY` (`short`, or `full` to resend each life every tick,
-     which costs several times more).
+     `BITROT_MEMORY` (`short`, or `full` to resend each person's year every
+     tick, which costs several times more).
 3. Redeploy and open `/bitrot`.
 
-The live island is stored under `bitrot/v2/`. It was restarted once, when
-random decay was replaced by forgetting; the old state is read only to carry
-over the month's spending.
+The live island is stored under `bitrot/v3/`. It was restarted when random
+decay was replaced by forgetting (v2) and again when food became life (v3).
+Old states are read only to carry over the month's spending.
 
 The server counts what each call costs from the token usage OpenAI reports,
 and refuses to tick once the month's spend reaches `BITROT_MONTHLY_USD`. A
@@ -51,30 +53,41 @@ spends nothing (ignored on Vercel).
 
 They are short on purpose. This is everything the islanders are told:
 
-- You live 16 ticks, then you die. Everyone alive was born together and dies
-  together. You will never meet the people before or after you; only the disk
-  passes between you.
+- A year is 16 ticks. At the start of each year, new people are born to bring
+  the island back to 3. They remember nothing.
+- No one dies of old age. You die at 0 energy, and staying alive costs 1
+  energy a tick in your first year of life, 2 in your second, and so on.
 - At the end of each year, every file nobody wrote during that year is lost.
   Programs cannot write files.
-- You lose 1 energy a tick and die at 0. Food comes only from the fields, and
-  a field only feeds a program that calls `HARVEST` with the right tune. The
-  right tune changes every season and every year.
+- Food comes only from the fields, and a field only feeds a program that
+  calls `HARVEST` with the right tune. The right tune changes every season
+  and every year. There are three fields, each giving 3 food a tick at most.
 - A program you `RUN` feeds you. A program running by itself (`DAEMON`, at
   most 5) feeds the shared store, which anyone can `EAT` from. The store is
   empty at the start of each year.
 
 Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE SAY NOTES`, at most 8
 a tick. `NOTES` is a private 600-character notepad, the only memory a person
-has from one tick to the next (in the default short-memory mode). In the
+has from one tick to the next (in the default short-memory mode), and it
+stays with them for as long as they live. In the
 last three ticks of a year, everyone is told which files are about to be
 lost.
 
-Every islander also gets a random temperament, quirk and way of speaking
-("You are careful and gloomy. You are afraid of the core. You speak
-grandly."), a private want known only to them ("to keep the oldest writing
+Every islander also gets a random temperament, a quirk and a hard rule for
+how they talk ("You are careful and gloomy. You are afraid of the core. You
+speak only in questions."), a private want known only to them ("to keep the oldest writing
 exactly as it is"), and an effort level. They are not told they are watched.
 
 ## Where the story comes from
+
+Food is life, and life gets more expensive. Three newborns need 3 food a
+tick between them, which a working harvester covers easily. Someone in their
+fifth year needs 5 a tick on their own, and someone in their ninth year needs
+every bit of food the island makes. So anyone who sets out to live forever
+has to take the fields and the store from everyone else, and the longer they
+last the harder they squeeze. An elder also carries their private notes from
+year to year, so they hold knowledge the newborns can only get from them or
+from the disk.
 
 Nothing on the island decays by chance. Everything that is lost is lost
 because a generation did not keep it: it ran out of time, ran out of disk,

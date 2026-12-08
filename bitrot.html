@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Bitrot Island: generations of AI islanders who live for one year. Only what they write down again survives.">
+<meta name="description" content="Bitrot Island: AI islanders who forget everything they do not write down, and who live only as long as they can eat.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Eve Net">
 <meta property="og:title" content="Bitrot Island">
-<meta property="og:description" content="Generations of AI islanders who live for one year. Only what they write down again survives.">
+<meta property="og:description" content="AI islanders who forget everything they do not write down, and who live only as long as they can eat.">
 <meta property="og:url" content="https://evenet.fun/bitrot">
 <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
@@ -117,7 +117,10 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
 .log { list-style: none; font: 12px/1.4 var(--mono); }
 .log li { padding: 1px 6px; display: flex; gap: 8px; }
 .log li:nth-child(odd) { background: #f4f4f4; }
-.log .t { color: #808080; flex: none; width: 3.2em; text-align: right; }
+.log .t { color: #808080; flex: none; width: 3.6em; text-align: right; }
+.log .year { background: #dcdcec !important; font-weight: 700; }
+.log .birth { color: #006080; font-weight: 700; }
+.log .death { font-weight: 700; }
 .log .harvest { color: #006000; }
 .log .death, .log .lost { color: #a00000; }
 .log .core { color: #6000a0; }
@@ -303,11 +306,13 @@ const icon = (name) => `/os/icons/${name}.png`;
 
 const README = `BITROT ISLAND
 
-Three people are born on a small island. They live for sixteen ticks, which is one year, and then they all die. The next three are born remembering nothing.
+Three people live on a small island. A year is sixteen ticks. Every year, new people are born to bring the island back to three, and they remember nothing.
 
-The only thing one generation can leave the next is a disk with room for 8 KB. When a year ends, every file that nobody wrote during that year is lost. If anything is going to last, someone alive has to write it out again, in full.
+Apart from whoever survives, the only thing that passes from one year to the next is a disk with room for 8 KB. When a year ends, every file that nobody wrote during that year is lost. If anything is going to last, someone alive has to write it out again, in full.
 
-To eat, the islanders write programs. A program offers tunes to three fields, and the right tune changes with the seasons and the years, so last year's program may not feed anyone this year.
+No one dies of old age, only of hunger. But staying alive costs more every year: one food a tick in your first year, two in your second, three in your third. The three fields give nine food a tick at most, so anyone who wants to live forever has to take food from everyone else, and even then they cannot last.
+
+To eat, the islanders write programs. A program offers tunes to the fields, and the right tune changes with the seasons and the years, so last year's program may not feed anyone this year.
 
 Under the island is the core. It answers numbers, and when it likes one it says a word. No one has told the islanders what it is for.
 
@@ -557,7 +562,7 @@ async function step() {
 
 function onEvent(e) {
   if (e.type === 'born') {
-    say(`Year ${e.year}: ${e.people.map((p) => p.name).join(', ')} are born.`);
+    say(e.born.length ? `Year ${e.year}: ${e.born.join(', ')} ${e.born.length === 1 ? 'is' : 'are'} born.` : `Year ${e.year} begins. No one is born.`);
     view = { ...view, empty: false, people: e.people.map((p) => ({ ...p, turns: [] })), lifeTick: 0 };
     renderPeople();
   } else if (e.type === 'thinking') {
@@ -570,7 +575,8 @@ function onEvent(e) {
   } else if (e.type === 'tick') {
     for (const ev of e.events) $('feed').prepend(feedItem(ev));
   } else if (e.type === 'year') {
-    say(`Year ${e.summary.year} is over. Everyone is dead.${e.summary.lost ? ` ${e.summary.lost} file${e.summary.lost === 1 ? ' was' : 's were'} lost.` : ''}`);
+    const left = e.summary.people.filter((p) => !p.died).map((p) => p.name);
+    say(`Year ${e.summary.year} is over. ${left.length ? `${left.join(', ')} lived through it.` : 'Everyone is dead.'}${e.summary.lost ? ` ${e.summary.lost} file${e.summary.lost === 1 ? ' was' : 's were'} lost.` : ''}`);
   } else if (e.type === 'state') {
     view = e.view;
     render();
@@ -589,6 +595,15 @@ function cmdText(cmds) {
   return cmds.map((c) => `${c.verb}${c.arg ? ' ' + c.arg : ''}${c.body != null ? '\n' + c.body + 'END' : ''}`).join('\n');
 }
 
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+function lifeLine(p) {
+  if (p.died) return `starved in year ${p.died.year ?? p.bornYear}, tick ${p.died.tick}`;
+  const year = dig ? dig.year : view?.year ?? 0;
+  const n = year - p.bornYear + 1;
+  if (dig) return n === 1 ? 'born this year, survived it' : `in their ${ordinal(n)} year, survived it`;
+  return `${n === 1 ? 'born this year' : `in their ${ordinal(n)} year`} · uses ${n} a tick`;
+}
+
 function renderPeople() {
   const box = $('people');
   box.replaceChildren();
@@ -599,18 +614,18 @@ function renderPeople() {
       : view.lifeTick ? `Year ${view.year}, tick ${view.lifeTick} of ${view.lifeTicks}. Store: ${view.store} food.`
       : `Year ${view.year} has not begun. Its people are born on the next tick.`);
   } else if (dig) {
-    say(`Year ${dig.year}, dug up. These people are long dead.`);
+    say(`Year ${dig.year}, dug up.`);
   }
   if (!people.length) {
-    box.append(el('p', { class: 'empty' }, view?.empty ? 'No one has been born yet.' : 'No one is alive. The next generation is born on the next tick.'));
+    box.append(el('p', { class: 'empty' }, view?.empty ? 'No one has been born yet.' : 'No one is alive. New people are born on the next tick.'));
     return;
   }
   for (const p of people) {
-    const alive = dig ? false : p.alive;
+    const alive = p.alive;
     const now = live[p.name];
     const last = p.turns?.[p.turns.length - 1];
     const card = el('div', { class: 'person' + (alive ? '' : ' dead') },
-      el('div', { class: 'name' }, el('b', {}, p.name), el('small', {}, p.died ? `died on tick ${p.died.tick}, of ${p.died.cause}` : `thinks at ${p.effort} effort`)),
+      el('div', { class: 'name' }, el('b', {}, p.name), el('small', {}, lifeLine(p))),
       el('div', { class: 'who' }, p.personality),
       el('div', { class: 'wants' }, `Secretly wants ${p.drive}.`),
       alive ? energy(p.energy) : null,
@@ -638,7 +653,9 @@ function renderPeople() {
 function describe(e) {
   switch (e.type) {
     case 'harvest': return ['harvest', `Field ${e.field} fed ${e.by || 'the store'} (${e.path}).`];
-    case 'death': return ['death', `${e.who} died of ${e.cause}.`];
+    case 'death': return ['death', `${e.who} died of hunger.`];
+    case 'year-start': return ['year', `Year ${e.year} began.${e.born.length ? '' : ' No one was born.'}`];
+    case 'birth': return ['birth', `${e.who} was born.`];
     case 'lost': return ['lost', `The year ended. Lost: ${e.files.join(', ')}.`];
     case 'write': return ['', `${e.by} wrote ${e.path}.`];
     case 'delete': return ['death', `${e.by} deleted ${e.path}.`];
@@ -656,7 +673,9 @@ function describe(e) {
 }
 function feedItem(e) {
   const [cls, text] = describe(e);
-  return el('li', { class: cls }, el('span', { class: 't' }, String(e.tick)), el('span', {}, text));
+  // Ticks are counted from the start of the world; show year and tick.
+  const when = e.tick ? `${Math.floor((e.tick - 1) / 16)}.${String(((e.tick - 1) % 16) + 1).padStart(2, '0')}` : '';
+  return el('li', { class: cls }, el('span', { class: 't', title: 'year.tick' }, when), el('span', {}, text));
 }
 function renderFeed() {
   const events = dig ? dig.events : (view?.events || []);
