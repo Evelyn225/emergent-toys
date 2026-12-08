@@ -8,7 +8,7 @@
 // - No one dies of old age. A person dies at 0 energy, and living costs more
 //   every year: 1 energy a tick in their first year, 2 in their second, and
 //   so on. Food comes only from programs that call HARVEST with the right
-//   tune for a field.
+//   tune for a field. There are two fields for three people.
 // - Whoever is alive at the end of a year carries on into the next.
 // - A field can be claimed. Everything a claimed field gives goes to its
 //   owner, whoever's program harvested it, until the owner dies or gives it
@@ -20,6 +20,8 @@
 //   is empty at the start of every year.
 // - At the end of each year, every file that nobody wrote that year is lost.
 //   Programs cannot write files; only people can.
+// - Anyone can steal 2 energy from someone else, at a cost of 1. The victim
+//   learns they were robbed, but not by whom.
 // - The core answers numbers. Each answer it likes adds a word to
 //   /core/echo, and each finished sentence grows the disk.
 
@@ -28,12 +30,16 @@ import { MANUAL, LISTEN, LORE, SEASONS } from './texts.js';
 
 export const TICKS_PER_SEASON = 4;
 export const YEAR_TICKS = 16;
-export const HARVEST_YIELD = 2;
+export const HARVEST_YIELD = 3;
 export const BIRTH_ENERGY = 5;
 // Writing is work: 1 energy for every full WRITE_COST_CHARS characters.
 export const WRITE_COST_CHARS = 200;
 export const writeCost = (text) => Math.floor(String(text).length / WRITE_COST_CHARS);
-export const FIELDS = 3;
+// Fewer fields than people: someone is always left out.
+export const FIELDS = 2;
+// STEAL takes this much from someone and costs the thief STEAL_COST.
+export const STEAL_AMOUNT = 2;
+export const STEAL_COST = 1;
 export const RUN_GAS = 2000;
 export const DAEMON_GAS = 600;
 export const MAX_DAEMONS = 5;

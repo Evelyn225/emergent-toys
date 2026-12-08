@@ -25,9 +25,9 @@ SENSES   SENSE name                 TICK SEASON YEAR STORE ENERGY DEPTH
          n RAND                     a random number from 0 to n-1
 
 FIELDS   tune field HARVEST
-  There are three fields, 0 1 2. Each wants a tune from 0 to 15.
+  There are two fields, 0 and 1. Each wants a tune from 0 to 15.
   HARVEST leaves how far your tune was from the right one.
-  0 means right: the field gives 2 energy and rests until next tick.
+  0 means right: the field gives 3 energy and rests until next tick.
   If someone owns the field, the energy goes to them.
   -1 means the field is already resting.
   The right tune changes every season, and every year.

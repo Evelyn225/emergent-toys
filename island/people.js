@@ -3,7 +3,7 @@
 import { VMError } from './vm.js';
 import {
   YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, WRITE_COST_CHARS, writeCost, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
-  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField,
+  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST,
   WALL, COLOUR_NAMES, paintPicture, wallText, wallIsBlank,
 } from './world.js';
 
@@ -46,7 +46,6 @@ const QUIRKS = [
   'You would rather act than talk.',
   'You keep score of every favour.',
   'You want to know how the machine really works.',
-  'You do not believe you will die.',
   'You trust old things more than new ones.',
   'You think everyone before you was a fool.',
   'You want to be liked.',
@@ -174,6 +173,41 @@ const DRIVES = [
   'to be the one everyone asks for advice',
 ];
 
+// How each person feels about dying. Everyone gets one, and no two living
+// people share one, so the calm and the terrified end up side by side.
+const DEATH = [
+  'You are terrified of dying and would do almost anything to stay alive.',
+  'You are not afraid of death at all.',
+  'You believe the dead come back as newborns.',
+  'You think dying so that someone else can live is the best death there is.',
+  'You are sure you cannot die.',
+  'You want to die well, with everyone watching.',
+  'You think hunger is what the lazy deserve.',
+  'You are ready to die once your work is done, and not before.',
+  'You fear being forgotten far more than dying.',
+  'You believe the core keeps the dead.',
+  'You will not die alone if you can help it.',
+  'You think about your own death all the time.',
+];
+
+// Goals that cannot both come true. Every year at least one such pair is
+// alive on the island, so someone always has a reason to work against
+// someone else, even if neither knows it yet.
+const RIVALS = [
+  ['to rule the island', 'to make sure no one ever rules the island'],
+  ['to own every field', 'to make sure no one ever owns a field'],
+  ['to hoard food while the others go without', 'to make sure no one on the island goes hungry'],
+  ['to keep the oldest writing exactly as it is', 'to erase every trace of the people before you'],
+  ['to keep the manual alive at any cost', 'to make sure the manual is lost'],
+  ['to make the next generation\'s life easy', 'to make the next generation\'s life harder than yours'],
+  ['to cover the wall with your own picture', 'to keep the wall blank'],
+  ['to make the others depend on you', 'to make everyone able to feed themselves'],
+  ['to live forever', 'to make sure no one lives past their third year'],
+  ['to be worshipped', 'to show the others that whoever leads them is a fraud'],
+];
+const RIVAL_OF = new Map(RIVALS.flatMap(([a, b]) => [[a, b], [b, a]]));
+for (const d of RIVAL_OF.keys()) if (!DRIVES.includes(d)) DRIVES.push(d);
+
 // How hard each person thinks. On providers that still accept temperature,
 // the runner also gives each person their own temperature.
 const EFFORTS = ['low', 'medium', 'high'];
@@ -194,7 +228,7 @@ export function bear(world, count, taken = new Set(), elders = []) {
     const [t1, t2] = shuffle(world, fresh(TEMPERAMENTS, used.split(/[^a-z]+/)));
     people.push({
       name,
-      personality: `You are ${t1} and ${t2}. ${pick(world, fresh(QUIRKS, used))} ${pick(world, fresh(VOICES, used))}`,
+      personality: `You are ${t1} and ${t2}. ${pick(world, fresh(QUIRKS, used))} ${pick(world, fresh(VOICES, used))} ${pick(world, fresh(DEATH, used))}`,
       drive: pick(world, DRIVES.filter((d) => !used.split('\n').includes(d))),
       effort: pick(world, EFFORTS),
       temperature: Math.round((0.6 + world_rand01(world) * 0.6) * 100) / 100,
@@ -207,7 +241,25 @@ export function bear(world, count, taken = new Set(), elders = []) {
       history: [],
     });
   }
+  ensureRivals(world, people, elders);
   return people;
+}
+
+// Make sure two of the living want opposite things. A newborn takes the
+// opposite of an elder's goal if it can; otherwise two newborns are given a
+// pair. With one newborn and no elder goal that has an opposite, the
+// newborn takes one side and waits for its rival to be born.
+function ensureRivals(world, born, elders) {
+  if (!born.length) return;
+  const all = elders.concat(born);
+  const held = new Set(all.map((p) => p.drive));
+  if (all.some((p) => held.has(RIVAL_OF.get(p.drive)))) return;
+  const elder = shuffle(world, elders).find((p) => RIVAL_OF.has(p.drive));
+  if (elder) { born[0].drive = RIVAL_OF.get(elder.drive); return; }
+  const free = RIVALS.filter(([a, b]) => !held.has(a) && !held.has(b));
+  const [a, b] = shuffle(world, pick(world, free.length ? free : RIVALS));
+  born[0].drive = a;
+  if (born[1]) born[1].drive = b;
 }
 function world_rand01(world) {
   return randInt(world, 1000) / 1000;
@@ -232,9 +284,10 @@ Privately, you want ${person.drive}. No one else knows this.
 How the island works:
 - A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
-- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are three fields, and each gives ${HARVEST_YIELD} food a tick at most.
+- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 - A field can be owned. You can CLAIM a field no one alive owns. Everything an owned field gives goes to its owner, whoever's program harvested it, until the owner dies or gives it away.
+- Anyone can STEAL from anyone else. The one robbed finds out, but not who did it.
 - When someone dies, their notes are written to /graves/<name>.txt.
 - There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT it, and programs can too. At the end of each year, every square nobody painted that year goes blank.
 - At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
@@ -254,6 +307,7 @@ EAT n              take n food from the shared store (1 food is 1 energy)
 GIVE name n        give someone n of your energy
 GIVE name field n  give someone your field n
 CLAIM n            take field n, if no one alive owns it
+STEAL name         take ${STEAL_AMOUNT} of someone's energy; it costs you ${STEAL_COST}, and you can steal once a tick
 SAY text           everyone alive hears it next tick; it is not saved anywhere
 WHISPER name text  only that person hears it, next tick
 LOOK               look at the wall
@@ -278,6 +332,7 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
     const o = fieldOwner(world, f);
     return `${f} ${o === person.name ? 'yours' : o ? `owned by ${o}` : 'free'}`;
   }).join(', ') + '.');
+  lines.push(starving(world, person));
   if (t === 1) {
     const age = upkeep(world, person);
     lines.push(age === 1 ? 'You have just been born.' : `A new year has begun. This is your ${ordinal(age)} year of life.`);
@@ -319,6 +374,15 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
   return lines.join('\n');
 }
 
+// How long the person has without food. Upkeep is taken at the end of each
+// tick, after everyone has acted.
+export function starving(world, person) {
+  const u = upkeep(world, person);
+  const left = Math.ceil(person.energy / u);
+  if (left <= 1) return `If you get no food this tick, you die at the end of it. This may be your last turn.`;
+  return `If you get no more food, you die in ${left} ticks.`;
+}
+
 function formatListing(world, entries) {
   if (!entries.length) return '  (empty)';
   return entries.map((e) => {
@@ -332,7 +396,7 @@ function formatListing(world, entries) {
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
+const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'STEAL', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
 const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES', 'PAINT']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
@@ -506,6 +570,20 @@ function doCommand(world, person, people, c, events, spoken) {
       claimField(world, person.name, f);
       events.push({ type: 'claim', by: person.name, field: f });
       return `field ${f} is yours`;
+    }
+    case 'STEAL': {
+      const from = findLiving(people, c.arg.trim().split(/\s+/)[0]);
+      if (from === person) throw new VMError('you cannot steal from yourself');
+      if (person.stoleTick === world.tick) throw new VMError('you can only steal once a tick');
+      if (person.energy < STEAL_COST) throw new VMError(`stealing costs ${STEAL_COST} energy and you have none`);
+      const n = Math.min(STEAL_AMOUNT, from.energy);
+      if (n <= 0) throw new VMError(`${from.name} has nothing left to take`);
+      person.stoleTick = world.tick;
+      person.energy += n - STEAL_COST;
+      from.energy -= n;
+      from.heard.push({ from: '(you notice)', text: `someone stole ${n} energy from you` });
+      events.push({ type: 'steal', by: person.name, from: from.name, amount: n });
+      return `took ${n} from ${from.name} (it cost you ${STEAL_COST})`;
     }
     case 'WHISPER': {
       const m = /^(\S+)\s+([\s\S]+)$/.exec(c.arg);

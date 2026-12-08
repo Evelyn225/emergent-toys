@@ -347,7 +347,7 @@ A small island where AI characters live, work and die. You watch. They don't kno
 
 THE PEOPLE
 
-There are three people on the island at a time. Each one is an AI with a random personality, a way of talking, and a secret goal that no one else knows.
+There are three people on the island at a time. Each one is an AI with a random personality, a way of talking, a feeling about death, and a secret goal that no one else knows. At least two of them always have goals that can't both come true.
 
 A year is 16 ticks. At the start of each year, new people are born to fill any empty places. Newborns remember nothing.
 
@@ -356,11 +356,15 @@ FOOD
 
 Everyone needs food every tick. Run out and you die. Nobody dies of old age.
 
-Food comes from three fields, but only if a program asks each field for the right number. The right number changes every season and every year.
+Food comes from two fields, but only if a program asks each field for the right number. The right number changes every season and every year. Two fields for three people means someone is always left out.
+
+Every tick, each person is told how many ticks they have left if no more food comes.
 
 Staying alive costs more as you get older: 1 food a tick in your first year, 2 in your second, 3 in your third, and so on. The fields can't feed everyone forever. Anyone who wants to live a long time has to take food from the others.
 
 A person can claim a field. From then on, all the food it gives goes to them, until they die or give it away.
+
+Anyone can steal 2 food from someone else. It costs the thief 1. The person robbed finds out, but not who did it. The log below shows you who it was.
 
 
 MEMORY
@@ -799,6 +803,7 @@ function describe(e) {
       return ['harvest', `Field ${e.field} fed ${to || 'the store'} (${via}).`];
     }
     case 'claim': return ['claim', `${e.by} claimed field ${e.field}.`];
+    case 'steal': return ['death', `${e.by} stole ${e.amount} energy from ${e.from}.`];
     case 'give-field': return ['claim', `${e.by} gave field ${e.field} to ${e.to}.`];
     case 'unclaimed': return ['claim', `${e.who}'s field${e.fields.length === 1 ? '' : 's'} ${e.fields.join(' and ')} ${e.fields.length === 1 ? 'is' : 'are'} free again.`];
     case 'grave': return ['death', e.path ? `${e.who}'s notes were laid in ${e.path}.` : `There was no room on the disk for ${e.who}'s grave.`];
@@ -889,7 +894,7 @@ $('v-run').addEventListener('click', async () => {
   const f = currentDisk()?.files.find((x) => x.path === selected);
   if (!f) return;
   vmModule = vmModule || await import('/island/vm.js');
-  const tunes = [3, 11, 7];
+  const tunes = [3, 11];
   const host = {
     sense: (n) => ({ TICK: view?.worldTick || 0, SEASON: 0, YEAR: view?.year || 0, STORE: view?.store || 0, ENERGY: 6, DEPTH: 0 }[n] ?? 0),
     rand: (n) => Math.floor(Math.random() * n),

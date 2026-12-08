@@ -112,7 +112,7 @@ export function mockThinker() {
     const energy = Number((/Your energy: (-?\d+)/.exec(last) || [])[1] || 0);
     const store = Number((/Shared store: (\d+)/.exec(last) || [])[1] || 0);
     const me = person.name.toLowerCase();
-    const field = person.name.length % 3;
+    const field = person.name.length % 2;
     const out = [`I am ${person.name}. Turn ${turn}.`];
     if (turn === 1) {
       out.push('LS /', 'READ /MANUAL.txt', `SAY I am ${person.name}. I will try field ${field}.`);

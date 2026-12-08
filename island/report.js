@@ -65,6 +65,7 @@ function describe(e) {
     case 'kill': return `${e.by} stopped ${e.path}`;
     case 'eat': return `${e.by} ate ${e.amount} from the store`;
     case 'give': return `${e.by} gave ${e.to} ${e.amount}`;
+    case 'steal': return `${e.by} stole ${e.amount} from ${e.from}`;
     case 'core': return `the core accepted an answer and said "${e.word}"`;
     case 'core-layer': return `the core finished a sentence; the disk grew to ${e.quota} bytes`;
     case 'daemon-result': return `${e.path} failed: ${e.error}`;
