@@ -12,6 +12,9 @@
 export const MAX_STACK = 64;
 export const MAX_CALL_DEPTH = 32;
 export const MEMORY_CELLS = 16;
+// Cells from KEPT_FROM up keep their values between runs of the same program
+// file (the host saves and restores them); the rest start at 0 every run.
+export const KEPT_FROM = 8;
 export const MAX_OUTPUT = 600;
 
 // Gas per instruction. Anything not listed costs 1.
@@ -131,12 +134,14 @@ export { popcount8 };
 //     rand(n) -> int in [0, n)
 //     fs: { read(path) -> string|null, write(path, string), erase(path) }
 //   }
-// Returns { ok, error, output, gas, steps }.
-export function run(src, host, { gasLimit = 2000 } = {}) {
+// kept: the values of cells KEPT_FROM and up from the last run, if any.
+// Returns { ok, error, output, gas, steps, kept }.
+export function run(src, host, { gasLimit = 2000, kept = [] } = {}) {
   const { code, labels } = compile(src);
   const stack = [];
   const calls = [];
   const mem = new Array(MEMORY_CELLS).fill(0);
+  kept.slice(0, MEMORY_CELLS - KEPT_FROM).forEach((v, i) => { mem[KEPT_FROM + i] = v | 0; });
   let output = '';
   let gas = 0;
   let pc = 0;
@@ -243,9 +248,9 @@ export function run(src, host, { gasLimit = 2000 } = {}) {
           throw new VMError(`unknown instruction ${ins.op}`);
       }
     }
-    return { ok: true, error: null, output, gas, steps };
+    return { ok: true, error: null, output, gas, steps, kept: mem.slice(KEPT_FROM) };
   } catch (err) {
     if (!(err instanceof VMError)) throw err;
-    return { ok: false, error: err.message, output, gas, steps };
+    return { ok: false, error: err.message, output, gas, steps, kept: mem.slice(KEPT_FROM) };
   }
 }

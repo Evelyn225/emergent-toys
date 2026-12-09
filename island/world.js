@@ -31,6 +31,9 @@
 //   /core/echo, and each finished sentence grows the disk.
 
 import { run as runVM, VMError, popcount8 } from './vm.js';
+
+// What HARVEST answers when the field has already taken its guess this tick.
+export const ALREADY_GUESSED = 99;
 import { MANUAL, LISTEN, LORE, SEASONS } from './texts.js';
 
 export const TICKS_PER_SEASON = 4;
@@ -112,6 +115,7 @@ export function createWorld({ seed = 1 } = {}) {
     // owned field has gone without a hit
     fields: { tunes: [], harvested: [], fed: [], owners: [], idle: [] },
     owed: {}, // food a claimed field gave its owner, delivered at the next settle
+    memory: {}, // path -> what that program keeps in cells 8-15 between runs
     wall: newWall(),
     core: { layer: 0, step: 0, callsThisTick: 0 },
   };
@@ -185,6 +189,7 @@ export function eraseFile(world, path) {
   if (isCore(path)) throw new VMError(`${path} cannot be changed`);
   if (!world.disk.files[path]) throw new VMError(`no file ${path}`);
   delete world.disk.files[path];
+  if (world.memory) delete world.memory[path];
   world.daemons = world.daemons.filter((d) => d.path !== path);
 }
 
@@ -581,11 +586,12 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
     rand(n) { return randInt(world, n); },
     harvest(guess, f) {
       if (f < 0 || f >= FIELDS) throw new VMError(`no field ${f}`);
-      // One guess a tick: a miss uses the field up just like a hit.
-      if (world.fields.harvested[f]) return -1;
+      // One guess a tick: a miss uses the field up just like a hit. The
+      // answer is the guess minus the tune, so it says which way to go.
+      if (world.fields.harvested[f]) return ALREADY_GUESSED;
       world.fields.harvested[f] = true;
-      const d = Math.abs((guess | 0) - fieldTune(world, f));
-      if (d !== 0) events.push({ type: 'miss', field: f, by: ctx.who || null, path, off: d });
+      const d = (guess | 0) - fieldTune(world, f);
+      if (d !== 0) events.push({ type: 'miss', field: f, by: ctx.who || null, path, off: Math.abs(d) });
       if (d === 0) {
         world.fields.fed = world.fields.fed || [];
         world.fields.fed[f] = true;
@@ -608,7 +614,12 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
     },
   };
   let painted = 0;
-  const res = runVM(src, host, { gasLimit });
+  if (!world.memory) world.memory = {};
+  const res = runVM(src, host, { gasLimit, kept: world.memory[path] || [] });
+  if (readFile(world, path) != null) {
+    if (res.kept.some((v) => v !== 0)) world.memory[path] = res.kept;
+    else delete world.memory[path];
+  }
   if (painted) events.push({ type: 'paint', by: ctx.who || null, path, squares: painted });
   return { ...res, earned };
 }

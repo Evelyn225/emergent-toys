@@ -287,7 +287,8 @@ How the island works:
 - A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
 - Food comes only from the fields, and a field only feeds a program that calls HARVEST with the right tune. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
-- A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
+- A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was and which way. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
+- Programs can remember: memory cells 8 to 15 keep their values from one run of the same program file to the next. A program that remembers can learn.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 - A field can be owned. You can CLAIM a field no one owns. Everything an owned field gives goes to its owner, whoever's program harvested it. The owner loses it if they die, give it away, or it goes ${FIELD_LAPSE} ticks in a row without anyone hitting the right tune.
 - Anyone can STEAL from anyone else. The one robbed finds out, but not who did it. Unless they were on GUARD: then the thief gets nothing, loses ${STEAL_COST}, and everyone hears who it was.
@@ -299,7 +300,7 @@ How the island works:
 
 You were born knowing one thing about the machine: a program file that says
   ${knack.tune} ${knack.field} HARVEST PRINT
-guesses tune ${knack.tune} on field ${knack.field} and prints how far off it was. 0 means it fed you. -1 means someone already guessed at that field this tick. WRITE it to a file and RUN it, with whatever tune and field you choose. Everything else about the machine is in /MANUAL.txt, if anyone has kept it.
+guesses tune ${knack.tune} on field ${knack.field} and prints your guess minus the right tune: 0 means it fed you, -3 means go 3 higher, 2 means go 2 lower. 99 means someone already guessed at that field this tick. WRITE it to a file and RUN it, with whatever tune and field you choose. Everything else about the machine is in /MANUAL.txt, if anyone has kept it.
 
 How you talk: like an ordinary person, in your own voice. Talk about real, specific things: what you see, want, fear, suspect or remember, who did what, a joke, a complaint, gossip. No speeches. No grand words about destiny, legacy, eternity, the island's soul or the great cycle.
 
