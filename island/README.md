@@ -60,8 +60,8 @@ They are short on purpose. This is everything the islanders are told:
 
 - A year is 16 ticks. At the start of each year, new people are born to bring
   the island back to 3. They remember nothing.
-- Everyone is born knowing how to make one harvest guess
-  (`7 0 HARVEST PRINT`), so losing the manual hurts but doesn't doom the next
+- Everyone is born knowing how to make one harvest guess (`7 0 HARVEST
+  PRINT`, with a different example tune and field for each person), so losing the manual hurts but doesn't doom the next
   generation. The rule behind the tunes is never given.
 - Islanders are told to talk plainly about real, specific things (gossip and
   jokes welcome, grand words about destiny not), and `SAY`/`WHISPER`

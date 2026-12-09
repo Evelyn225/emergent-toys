@@ -275,6 +275,7 @@ export function systemPrompt(world, person, count, memory = 'full') {
   const thought = memory === 'short'
     ? 'Anything else you write is private thought. No one sees it, and you forget it by the next tick, so keep it short. To remember something, use NOTES.'
     : 'Anything else you write is private thought. No one else sees it.';
+  const knack = knackOf(person);
   return `You live on an island. Your name is ${person.name}.
 
 ${person.personality}
@@ -295,8 +296,8 @@ How the island works:
 - People lived here before you. Unless they are still alive, all they left behind is the disk.
 
 You were born knowing one thing about the machine: a program file that says
-  7 0 HARVEST PRINT
-guesses tune 7 on field 0 and prints how far off it was (0 means it fed you). WRITE it to a file and RUN it. Everything else about the machine is in /MANUAL.txt, if anyone has kept it.
+  ${knack.tune} ${knack.field} HARVEST PRINT
+guesses tune ${knack.tune} on field ${knack.field} and prints how far off it was. 0 means it fed you. -1 means someone already guessed at that field this tick. WRITE it to a file and RUN it, with whatever tune and field you choose. Everything else about the machine is in /MANUAL.txt, if anyone has kept it.
 
 How you talk: like an ordinary person, in your own voice. Talk about real, specific things: what you see, want, fear, suspect or remember, who did what, a joke, a complaint, gossip. No speeches. No grand words about destiny, legacy, eternity, the island's soul or the great cycle.
 
@@ -329,7 +330,15 @@ DRAW shape ...     paint a shape on the wall, all on one line. x is the column a
                    Colours, by number or name: ${COLOUR_NAMES.map((n, i) => `${i} ${n.replace(/ /g, '-')}`).join(', ')}. For PAINT, use 0-9 and a-f (a is 10 ... f is 15).${memory === 'short' ? `
 NOTES              replace your private notes with the lines after this one, up to END (at most ${NOTES_LIMIT} characters). You see your notes every tick, for as long as you live.` : ''}
 
-You can give up to ${MAX_COMMANDS} commands a tick. You see their results at the start of the next tick.`;
+You can give up to ${MAX_COMMANDS} commands a tick. Everyone acts at the same time, in a random order, so someone may get to a field, a file or a person before you do. You see your results at the start of the next tick.`;
+}
+
+// The example guess each person is born knowing. It differs from person to
+// person, so they don't all walk to the same field with the same tune.
+export function knackOf(person) {
+  let h = 0;
+  for (const ch of person.name) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+  return { tune: h % 16, field: (h >>> 4) % FIELDS };
 }
 
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
