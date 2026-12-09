@@ -129,6 +129,7 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
 .log .paint { color: #a0306a; }
 .log .whisper { color: #6a3d8a; font-style: italic; }
 .log .claim { color: #7a5200; font-weight: 700; }
+.log .chronicle { background: #f6f1dc !important; color: #403010; font-style: italic; }
 .log .bad { color: #a05000; }
 
 /* ---------- disk ---------- */
@@ -160,6 +161,7 @@ pre { font: 12px/1.35 var(--mono); white-space: pre-wrap; word-break: break-word
 .layers li.sel { background: var(--navy); color: #fff; }
 .layers li b { display: inline-block; width: 4.5em; }
 .layers li span { color: inherit; opacity: .75; }
+.layers li .chron { margin-top: 4px; font-style: italic; white-space: pre-wrap; }
 
 /* ---------- readme ---------- */
 .readme { padding: 8px 10px; font: 12px/1.45 var(--mono); white-space: pre-wrap; }
@@ -403,11 +405,13 @@ Under the island is something called the core. If you give it the right number, 
 
 ON THIS PAGE
 
-Islanders   who is alive, what they are thinking, and what they want
+Islanders   who is alive, what they are thinking, what they want, and
+            what they remember others doing to them
 Disk        every file on the island. Red files will be deleted at the end of the year unless someone copies them.
 Log         everything that has happened
 Wall        the painting
-Strata      every finished year. Click one to look back at it.
+Strata      every finished year and its chronicle, a short story of
+            what happened. Click a year to look back at it.
 
 The island only moves when its keeper presses Advance.`;
 
@@ -486,8 +490,8 @@ function layout() {
   place('w-log', x0 + a + g, H * 0.62 + g, b, H * 0.38 - 2 * g);
   const x3 = x0 + a + b + 2 * g, wallH = Math.min(c + 50, H * 0.5);
   place('w-wall', x3, g, c, wallH - g);
-  place('w-strata', x3, wallH + g, c, H * 0.24);
-  place('w-readme', x3, wallH + H * 0.24 + 2 * g, c, H - wallH - H * 0.24 - 3 * g);
+  place('w-strata', x3, wallH + g, c, H * 0.3);
+  place('w-readme', x3, wallH + H * 0.3 + 2 * g, c, H - wallH - H * 0.3 - 3 * g);
   place('w-keeper', W / 2 - 170, H / 3 - 60, 340, 150);
   place('w-alert', W / 2 - 180, H / 3 - 50, 360, 130);
 }
@@ -789,6 +793,8 @@ function renderPeople() {
     }
     if (mind.childNodes.length) card.append(mind);
     if (p.notes) card.append(el('div', { class: 'notes' }, el('b', {}, 'Notes'), p.notes));
+    const ties = Object.entries(p.ties || {}).filter(([, l]) => l.length);
+    if (alive && ties.length) card.append(el('div', { class: 'notes' }, el('b', {}, 'Remembers'), ties.map(([who, l]) => `${who}: ${l.join('; ')}`).join('\n')));
     box.append(card);
   }
 }
@@ -817,6 +823,7 @@ function describe(e) {
     case 'death': return ['death', `${e.who} died of hunger.`];
     case 'year-start': return ['year', `Year ${e.year} began.${e.born.length ? '' : ' No one was born.'}`];
     case 'birth': return ['birth', `${e.who} was born.`];
+    case 'chronicle': return ['chronicle', `The chronicle of year ${e.year}: ${e.text}`];
     case 'reset': return ['year', 'The keeper started the island over.'];
     case 'lost': return ['lost', `The year ended. Lost: ${e.files.join(', ')}.`];
     case 'write': return ['', `${e.by} wrote ${e.path}${e.cost ? ` (cost ${e.cost} energy)` : ''}.`];
@@ -951,7 +958,8 @@ function renderStrata() {
   for (const y of years.slice().reverse()) {
     box.append(el('li', { class: dig?.year === y.year ? 'sel' : '', on: { click: () => openYear(y.year) } },
       el('b', {}, `Year ${y.year}`), y.people.map((p) => p.name).join(', '),
-      el('br'), el('span', {}, `${y.files} files kept, ${y.lost} lost, ${y.harvests} harvests`)));
+      el('br'), el('span', {}, `${y.files} files kept, ${y.lost} lost, ${y.harvests} harvests`),
+      y.chronicle ? el('div', { class: 'chron' }, y.chronicle) : null));
   }
 }
 

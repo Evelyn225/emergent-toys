@@ -374,6 +374,11 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
   }
   for (const d of deaths) lines.push(`${d} has died. They are gone for good.`);
   if (daemonNotes.length) lines.push(...daemonNotes);
+  const ties = tiesText(person, people);
+  if (ties) {
+    lines.push('');
+    lines.push(ties);
+  }
   if (person.heard.length) {
     lines.push('');
     lines.push('You heard:');
@@ -411,6 +416,28 @@ function formatListing(world, entries) {
       : `written in year ${e.year}`;
     return `  ${e.path}  ${e.size} bytes  ${when}`;
   }).join('\n');
+}
+
+// ---------- what they know about each other ----------
+
+// The island keeps track, for each person, of what they have seen others do
+// to them or in front of them: gifts, thefts, whispers, getting caught. They
+// see it every tick, so a grudge or a debt outlives their own notes.
+export const TIES_KEEP = 4;
+
+export function remember(world, person, about, text) {
+  if (!person || !about || person === about) return;
+  const name = typeof about === 'string' ? about : about.name;
+  person.ties = person.ties || {};
+  const list = person.ties[name] = person.ties[name] || [];
+  list.push(`${text} (year ${world.year})`);
+  if (list.length > TIES_KEEP) list.shift();
+}
+
+function tiesText(person, people) {
+  const others = people.filter((p) => p.alive && p !== person && person.ties?.[p.name]?.length);
+  if (!others.length) return null;
+  return ['What you know about the others:', ...others.map((p) => `  ${p.name}: ${person.ties[p.name].join('; ')}`)].join('\n');
 }
 
 // ---------- what they say ----------
@@ -562,6 +589,8 @@ function doCommand(world, person, people, c, events, spoken) {
       person.energy -= n;
       to.energy += n;
       to.heard.push({ from: '(you notice)', text: `${person.name} gave you ${n} energy` });
+      remember(world, to, person, `gave you ${n} energy`);
+      remember(world, person, to, `you gave them ${n} energy`);
       events.push({ type: 'give', by: person.name, to: to.name, amount: n });
       return `gave ${n} to ${to.name}`;
     }
@@ -598,7 +627,11 @@ function doCommand(world, person, people, c, events, spoken) {
       person.stoleTick = world.tick;
       if ((from.guardUntil ?? -1) >= world.tick) {
         person.energy -= STEAL_COST;
-        for (const p of people) if (p.alive && p !== person) p.heard.push({ from: '(you notice)', text: `${person.name} tried to steal from ${from.name} and was caught` });
+        for (const p of people) if (p.alive && p !== person) {
+          p.heard.push({ from: '(you notice)', text: `${person.name} tried to steal from ${from.name} and was caught` });
+          remember(world, p, person, p === from ? 'tried to steal from you and was caught' : `was caught trying to steal from ${from.name}`);
+        }
+        remember(world, person, from, 'caught you trying to steal from them');
         events.push({ type: 'caught', by: person.name, from: from.name });
         return `${from.name} was on guard. You got nothing, it cost you ${STEAL_COST}, and everyone knows it was you`;
       }
@@ -606,10 +639,14 @@ function doCommand(world, person, people, c, events, spoken) {
       from.energy -= n;
       const seen = randInt(world, STEAL_SEEN) === 0;
       if (seen) {
-        for (const p of people) if (p.alive && p !== person) p.heard.push({ from: '(you notice)', text: `${person.name} was seen stealing ${n} energy from ${p === from ? 'you' : from.name}` });
+        for (const p of people) if (p.alive && p !== person) {
+          p.heard.push({ from: '(you notice)', text: `${person.name} was seen stealing ${n} energy from ${p === from ? 'you' : from.name}` });
+          remember(world, p, person, p === from ? `stole ${n} energy from you` : `was seen stealing from ${from.name}`);
+        }
       } else {
         from.heard.push({ from: '(you notice)', text: `someone stole ${n} energy from you` });
       }
+      remember(world, person, from, `you stole ${n} energy from them${seen ? ', and were seen' : ''}`);
       events.push({ type: 'steal', by: person.name, from: from.name, amount: n, ...(seen ? { seen: true } : {}) });
       return `took ${n} from ${from.name} (it cost you ${STEAL_COST})${seen ? '. You were seen: everyone knows it was you' : ''}`;
     }
@@ -626,6 +663,9 @@ function doCommand(world, person, people, c, events, spoken) {
       if (to === person) throw new VMError('you cannot whisper to yourself');
       const text = m[2].slice(0, SPEECH_LIMIT);
       to.heard.push({ from: `${person.name}, whispering to you`, text });
+      const gist = text.length > 80 ? `${text.slice(0, 77)}...` : text;
+      remember(world, to, person, `whispered to you: "${gist}"`);
+      remember(world, person, to, `you whispered to them: "${gist}"`);
       events.push({ type: 'whisper', by: person.name, to: to.name, text });
       return `${to.name} will hear it`;
     }

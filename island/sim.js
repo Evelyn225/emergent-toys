@@ -173,7 +173,7 @@ export function finishGeneration(world, gen) {
   world.living = gen.people.filter((p) => p.alive).map((p) => ({
     name: p.name, personality: p.personality, drive: p.drive, effort: p.effort,
     temperature: p.temperature, model: p.model, bornYear: p.bornYear,
-    energy: p.energy, alive: true, died: null, notes: p.notes || '',
+    energy: p.energy, alive: true, died: null, notes: p.notes || '', ties: p.ties || {},
   }));
   world.year++;
   return layer;

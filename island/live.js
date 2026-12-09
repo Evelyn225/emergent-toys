@@ -10,6 +10,12 @@ import { createWorld, seasonName, diskUsage, upkeep, YEAR_TICKS } from './world.
 import { startGeneration, stepGeneration, finishGeneration } from './sim.js';
 import { costOf } from './providers.js';
 import { StoreConflict } from './store.js';
+import { CHRONICLER, chronicleRequest, cleanChronicle } from './chronicle.js';
+
+// The year's chronicle is written in the request that ends the year if there
+// is time left before the function is cut off; otherwise at the start of the
+// next request.
+const CHRONICLE_IF_UNDER_MS = 30_000;
 
 // The island has been restarted when its rules changed: v2 when random decay
 // became forgetting, v3 when food became life. Older states are read only for
@@ -146,8 +152,31 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
     return r;
   };
 
+  // One call turns a finished year into a short story for the page.
+  const chronicle = async (layer) => {
+    const summary = state.years.find((y) => y.year === layer.year);
+    if (!summary || summary.chronicle) return;
+    try {
+      const earlier = state.years.filter((y) => y.chronicle).map((y) => ({ year: y.year, text: y.chronicle }));
+      const r = await counted({ ...CHRONICLER, model: settings.model }, chronicleRequest(layer, earlier));
+      const text = cleanChronicle(r.text);
+      if (!text) return;
+      summary.chronicle = text;
+      log(state, [{ tick: state.world.tick, type: 'chronicle', year: layer.year, text }]);
+      emit({ type: 'chronicle', year: layer.year, text });
+    } catch (err) {
+      console.error(`chronicle for year ${layer.year} failed:`, err.message);
+    }
+  };
+
   try {
     const world = state.world;
+    // A year that ended without its chronicle gets one before the next begins.
+    const last = state.years[state.years.length - 1];
+    if (!state.gen && last && !last.chronicle) {
+      const r = await store.read(yearKey(last.year, state.run));
+      if (r) await chronicle(JSON.parse(r.text));
+    }
     if (!state.gen) {
       state.gen = startGeneration(world, { people: settings.people, memory: settings.memory, models: [settings.model] });
       emit({ type: 'born', year: state.gen.year, born: state.gen.born, people: state.gen.people.map((p) => personView(world, p)) });
@@ -176,6 +205,7 @@ export async function advance(store, { think, settings, now = Date.now(), emit =
       state.years.push(yearSummary(layer));
       state.gen = null;
       emit({ type: 'year', summary: state.years[state.years.length - 1] });
+      if (Date.now() - now < CHRONICLE_IF_UNDER_MS) await chronicle(layer);
     }
     state.lastTickAt = now;
     state.busy = null;
@@ -198,7 +228,7 @@ function personView(world, p) {
   return {
     name: p.name, personality: p.personality, drive: p.drive, effort: p.effort,
     bornYear: p.bornYear, upkeep: upkeep(world, p),
-    energy: p.energy, alive: p.alive, died: p.died, notes: p.notes || '',
+    energy: p.energy, alive: p.alive, died: p.died, notes: p.notes || '', ties: p.ties || {},
   };
 }
 

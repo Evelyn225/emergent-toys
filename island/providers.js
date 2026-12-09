@@ -107,6 +107,9 @@ export async function openaiThinker({ models, baseURL, apiKey, maxEffort = 'high
 // It is deliberately simple-minded and makes no use of what it reads.
 export function mockThinker() {
   return async (person, { messages }) => {
+    if (person.name === 'the chronicler') {
+      return { text: 'Three people farmed and argued. Nothing was kept.', usage: null, model: 'mock' };
+    }
     const last = messages[messages.length - 1].content;
     const turn = Number((/^Tick (\d+) of/m.exec(last) || [])[1] || Math.ceil(messages.length / 2));
     const energy = Number((/Your energy: (-?\d+)/.exec(last) || [])[1] || 0);
