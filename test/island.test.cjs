@@ -529,8 +529,9 @@ test('stealing takes 2, costs 1, once a tick, and the victim never learns who', 
   beginTick(w);
   const events = [];
   const r = act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }, { verb: 'STEAL', arg: mark.name }], events);
-  assert.strictEqual(thief.energy, 5 + 2 - 1);
-  assert.strictEqual(mark.energy, 5 - 2);
+  const { BIRTH_ENERGY: E } = await load('world.js');
+  assert.strictEqual(thief.energy, E + 2 - 1);
+  assert.strictEqual(mark.energy, E - 2);
   assert.match(r.results[1], /once a tick/);
   assert.deepStrictEqual(mark.heard, [{ from: '(you notice)', text: 'someone stole 2 energy from you' }]);
   assert.ok(!JSON.stringify(mark.heard).includes(thief.name));
@@ -625,18 +626,19 @@ test('a thief who tries someone on guard is caught and named to everyone', async
   beginTick(w);
   const events = [];
   act(w, mark, gen.people, [{ verb: 'GUARD', arg: '' }], events);
-  assert.strictEqual(mark.energy, 4);
+  const { BIRTH_ENERGY: E } = await load('world.js');
+  assert.strictEqual(mark.energy, E - 1);
   // Still covered next tick.
   beginTick(w);
   const r = act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
   assert.match(r.results[0], /on guard.*everyone knows/);
-  assert.strictEqual(thief.energy, 4);
-  assert.strictEqual(mark.energy, 4);
+  assert.strictEqual(thief.energy, E - 1);
+  assert.strictEqual(mark.energy, E - 1);
   assert.ok(other.heard.some((h) => h.text === `${thief.name} tried to steal from ${mark.name} and was caught`));
   assert.ok(mark.heard.some((h) => h.text.includes(thief.name)));
   assert.deepStrictEqual(events.map((e) => e.type), ['caught']);
   // The tick after that, the guard is down.
   beginTick(w);
   act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
-  assert.strictEqual(mark.energy, 2);
+  assert.strictEqual(mark.energy, E - 3);
 });
