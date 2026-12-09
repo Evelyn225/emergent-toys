@@ -239,6 +239,154 @@ export function paintSquare(world, x, y, c) {
   return paintPicture(world, x, y, COLOURS[c]);
 }
 
+// ---------- drawing shapes ----------
+// Language models are poor at pixel grids, so DRAW lets them paint in shapes
+// and words instead. All of it ends up as ordinary squares.
+
+// Letters 3 squares wide and 5 high, row by row.
+const FONT = {
+  A: '.#. #.# ### #.# #.#',
+  B: '##. #.# ##. #.# ##.',
+  C: '.## #.. #.. #.. .##',
+  D: '##. #.# #.# #.# ##.',
+  E: '### #.. ##. #.. ###',
+  F: '### #.. ##. #.. #..',
+  G: '.## #.. #.# #.# .##',
+  H: '#.# #.# ### #.# #.#',
+  I: '### .#. .#. .#. ###',
+  J: '..# ..# ..# #.# .#.',
+  K: '#.# #.# ##. #.# #.#',
+  L: '#.. #.. #.. #.. ###',
+  M: '#.# ### ### #.# #.#',
+  N: '##. #.# #.# #.# #.#',
+  O: '.#. #.# #.# #.# .#.',
+  P: '##. #.# ##. #.. #..',
+  Q: '.#. #.# #.# ##. .##',
+  R: '##. #.# ##. #.# #.#',
+  S: '.## #.. .#. ..# ##.',
+  T: '### .#. .#. .#. .#.',
+  U: '#.# #.# #.# #.# ###',
+  V: '#.# #.# #.# #.# .#.',
+  W: '#.# #.# ### ### #.#',
+  X: '#.# #.# .#. #.# #.#',
+  Y: '#.# #.# .#. .#. .#.',
+  Z: '### ..# .#. #.. ###',
+  0: '### #.# #.# #.# ###',
+  1: '.#. ##. .#. .#. ###',
+  2: '##. ..# .#. #.. ###',
+  3: '##. ..# .#. ..# ##.',
+  4: '#.# #.# ### ..# ..#',
+  5: '### #.. ##. ..# ##.',
+  6: '.## #.. ### #.# ###',
+  7: '### ..# .#. .#. .#.',
+  8: '### #.# ### #.# ###',
+  9: '### #.# ### ..# ##.',
+  '.': '... ... ... ... .#.',
+  '!': '.#. .#. .#. ... .#.',
+  '?': '##. ..# .#. ... .#.',
+  '-': '... ... ### ... ...',
+  "'": '.#. .#. ... ... ...',
+  ':': '... .#. ... .#. ...',
+  ',': '... ... ... .#. #..',
+  '+': '... .#. ### .#. ...',
+  '/': '..# ..# .#. #.. #..',
+  '=': '... ### ... ### ...',
+};
+for (const k of Object.keys(FONT)) FONT[k] = FONT[k].replace(/ /g, '');
+
+// A colour by number (0-15), hex digit, or name ('dark green', 'dark-green').
+export function colourOf(word) {
+  const w = String(word ?? '').toLowerCase().replace(/[-_]/g, ' ');
+  if (/^\d+$/.test(w) && Number(w) <= 15) return Number(w);
+  if (/^[0-9a-f]$/.test(w)) return parseInt(w, 16);
+  const i = COLOUR_NAMES.indexOf(w);
+  if (i >= 0) return i;
+  throw new VMError(`there is no colour "${word}": use 0 to 15 or a name (${COLOUR_NAMES.map((n) => n.replace(/ /g, '-')).join(', ')})`);
+}
+
+function paintAll(world, squares, c) {
+  const w = wallOf(world);
+  const px = w.px.split('');
+  const fresh = w.fresh.split('');
+  const seen = new Set();
+  for (const [x, y] of squares) {
+    if (x < 0 || y < 0 || x >= WALL || y >= WALL) continue;
+    const i = y * WALL + x;
+    if (seen.has(i)) continue;
+    seen.add(i);
+    px[i] = COLOURS[c];
+    fresh[i] = '1';
+  }
+  w.px = px.join('');
+  w.fresh = fresh.join('');
+  return seen.size;
+}
+
+// Draw a shape. Returns how many squares were painted.
+export function drawShape(world, shape, args) {
+  const n = (i, what) => {
+    const v = Number(args[i]);
+    if (!Number.isInteger(v)) throw new VMError(`${shape} needs ${what}`);
+    return v;
+  };
+  const sq = [];
+  switch (String(shape).toLowerCase()) {
+    case 'dot': sq.push([n(0, 'x y colour'), n(1, 'x y colour')]); return paintAll(world, sq, colourOf(args[2]));
+    case 'line': {
+      let [x0, y0, x1, y1] = [0, 1, 2, 3].map((i) => n(i, 'x1 y1 x2 y2 colour'));
+      const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      for (let k = 0; k < 200; k++) {
+        sq.push([x0, y0]);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+      }
+      return paintAll(world, sq, colourOf(args[4]));
+    }
+    case 'box': case 'frame': {
+      const [x, y, w, h] = [0, 1, 2, 3].map((i) => n(i, 'x y width height colour'));
+      if (w < 1 || h < 1) throw new VMError('width and height must be at least 1');
+      for (let j = 0; j < Math.min(h, WALL); j++) for (let i = 0; i < Math.min(w, WALL); i++) {
+        if (shape === 'box' || i === 0 || j === 0 || i === w - 1 || j === h - 1) sq.push([x + i, y + j]);
+      }
+      return paintAll(world, sq, colourOf(args[4]));
+    }
+    case 'circle': case 'ring': {
+      const [cx, cy, r] = [0, 1, 2].map((i) => n(i, 'x y radius colour'));
+      if (r < 0 || r > WALL) throw new VMError(`the radius must be 0 to ${WALL}`);
+      for (let y = cy - r - 1; y <= cy + r + 1; y++) for (let x = cx - r - 1; x <= cx + r + 1; x++) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (shape === 'circle' ? d <= r + 0.4 : Math.abs(d - r) < 0.55) sq.push([x, y]);
+      }
+      return paintAll(world, sq, colourOf(args[3]));
+    }
+    case 'text': {
+      const [x, y] = [0, 1].map((i) => n(i, 'x y colour WORDS'));
+      const c = colourOf(args[2]);
+      const words = args.slice(3).join(' ').toUpperCase();
+      if (!words) throw new VMError('text needs words after the colour');
+      [...words].forEach((ch, k) => {
+        const g = FONT[ch];
+        if (!g) return;
+        for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (g[j * 3 + i] === '#') sq.push([x + k * 4 + i, y + j]);
+      });
+      return paintAll(world, sq, c);
+    }
+    default: throw new VMError(`there is no shape "${shape}": use dot, line, box, frame, circle, ring or text`);
+  }
+}
+
+// The wall as text, for the islanders: . for blank, with column and row
+// numbers so they can find their way around it.
+export function wallRuler(world) {
+  const tens = '   ' + Array.from({ length: WALL }, (_, x) => (x % 10 === 0 ? String(x / 10) : ' ')).join('');
+  const ones = '   ' + Array.from({ length: WALL }, (_, x) => String(x % 10)).join('');
+  const rows = wallText(world).split('\n').map((r, y) => `${String(y).padStart(2)} ${r}`);
+  return [tens, ones, ...rows].join('\n');
+}
+
 // The wall as text, for the islanders: . for blank.
 export function wallText(world) {
   const { px } = wallOf(world);

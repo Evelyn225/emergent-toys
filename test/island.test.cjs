@@ -539,3 +539,48 @@ test('stealing takes 2, costs 1, once a tick, and the victim never learns who', 
   act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
   assert.strictEqual(mark.energy, 0);
 });
+
+test('DRAW paints shapes and words, by colour name or number', async () => {
+  const { createWorld, beginTick, wallText } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 40 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [p] = gen.people;
+  beginTick(w);
+  const events = [];
+  const r = act(w, p, gen.people, [
+    { verb: 'DRAW', arg: 'box 0 0 3 2 red' },
+    { verb: 'DRAW', arg: 'text 0 10 dark-green HI' },
+    { verb: 'DRAW', arg: 'line 0 31 31 31 9' },
+    { verb: 'DRAW', arg: 'blob 1 1 red' },
+    { verb: 'DRAW', arg: 'dot 1 1 mauve' },
+  ], events);
+  const rows = wallText(w).split('\n');
+  assert.strictEqual(rows[0].slice(0, 4), '444.');
+  assert.strictEqual(rows[1].slice(0, 4), '444.');
+  assert.strictEqual(rows[10].slice(0, 8), '8.8.888.');
+  assert.strictEqual(rows[12].slice(0, 8), '888..8..');
+  assert.strictEqual(rows[31], '9'.repeat(32));
+  assert.match(r.results[3], /no shape "blob"/);
+  assert.match(r.results[4], /no colour "mauve"/);
+  assert.deepStrictEqual(events.filter((e) => e.words).map((e) => e.words), ['HI']);
+});
+
+test('newborns know how to make one guess, and speeches are cut short', async () => {
+  const { createWorld, beginTick } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { systemPrompt, act, SPEECH_LIMIT } = await load('people.js');
+  const w = createWorld({ seed: 41 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [p, q] = gen.people;
+  const prompt = systemPrompt(w, p, 3, 'short');
+  assert.match(prompt, /7 0 HARVEST PRINT/);
+  assert.match(prompt, /No speeches/);
+  beginTick(w);
+  const events = [];
+  const r = act(w, p, gen.people, [{ verb: 'SAY', arg: 'x'.repeat(500) }, { verb: 'WHISPER', arg: `${q.name} ${'y'.repeat(500)}` }], events);
+  assert.match(r.results[0], /first 200 characters/);
+  assert.strictEqual(r.spoken[0].length, SPEECH_LIMIT);
+  assert.strictEqual(events.find((e) => e.type === 'whisper').text.length, SPEECH_LIMIT);
+});
