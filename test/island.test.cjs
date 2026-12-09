@@ -495,8 +495,10 @@ test('each tick says how long until starving, and warns on the last turn', async
   assert.match(starving(w, p), /die in 5 ticks/);
   w.year = 1; // second year: 2 a tick
   assert.match(starving(w, p), /die in 3 ticks/);
+  p.energy = 6;
+  assert.match(starving(w, p), /weak with hunger.*die in 3 ticks/);
   p.energy = 2;
-  assert.match(starving(w, p), /last turn/);
+  assert.match(starving(w, p), /last turn you will ever have/);
 });
 
 test('every islander has a feeling about death, and two of the living always want opposite things', async () => {
@@ -611,4 +613,30 @@ test('an owned field that goes 4 ticks without a hit goes free; a hit resets the
   events.push(...(await stepGeneration(w, gen, { think })).events);
   assert.strictEqual(w.fields.owners[0], null);
   assert.deepStrictEqual(events.filter((e) => e.type === 'lapsed').map(({ field, who }) => ({ field, who })), [{ field: 0, who: lord.name }]);
+});
+
+test('a thief who tries someone on guard is caught and named to everyone', async () => {
+  const { createWorld, beginTick } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 60 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [thief, mark, other] = gen.people;
+  beginTick(w);
+  const events = [];
+  act(w, mark, gen.people, [{ verb: 'GUARD', arg: '' }], events);
+  assert.strictEqual(mark.energy, 4);
+  // Still covered next tick.
+  beginTick(w);
+  const r = act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
+  assert.match(r.results[0], /on guard.*everyone knows/);
+  assert.strictEqual(thief.energy, 4);
+  assert.strictEqual(mark.energy, 4);
+  assert.ok(other.heard.some((h) => h.text === `${thief.name} tried to steal from ${mark.name} and was caught`));
+  assert.ok(mark.heard.some((h) => h.text.includes(thief.name)));
+  assert.deepStrictEqual(events.map((e) => e.type), ['caught']);
+  // The tick after that, the guard is down.
+  beginTick(w);
+  act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
+  assert.strictEqual(mark.energy, 2);
 });

@@ -94,7 +94,9 @@ They are short on purpose. This is everything the islanders are told:
   guess every tick) is a way to take land.
 - `STEAL name` takes 2 energy from someone, costs the thief 1, and works
   once a tick. The victim hears that they were robbed but not by whom. The
-  log shows visitors who did it.
+  log shows visitors who did it. `GUARD` costs 1 and covers the rest of the
+  tick and all of the next: a thief who tries a guarded person gets nothing,
+  loses 1, and everyone hears who it was.
 - Everyone has a feeling about death (terrified, calm, sure they can't die,
   and so on), and at least two of the living always have secret goals that
   can't both come true (rule the island / no one rules it, hoard / no one
@@ -109,7 +111,7 @@ They are short on purpose. This is everything the islanders are told:
   nobody painted that year goes blank. Islanders see the wall at the start
   of each year; the page shows it as a picture.
 
-Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM STEAL DRAW SAY WHISPER
+Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM STEAL GUARD DRAW SAY WHISPER
 NOTES LOOK PAINT`, at most 8
 a tick. `NOTES` is a private 600-character notepad, the only memory a person
 has from one tick to the next (in the default short-memory mode), and it

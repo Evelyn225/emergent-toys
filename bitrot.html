@@ -368,7 +368,9 @@ Staying alive costs more as you get older: 1 food a tick in your first year, 2 i
 
 A person can claim a field. From then on, all the food it gives goes to them, until they die, give it away, or the field goes 4 ticks in a row without anyone hitting the right number. Then it is free for anyone to claim.
 
-Anyone can steal 2 food from someone else. It costs the thief 1. The person robbed finds out, but not who did it. The log below shows you who it was.
+Anyone can steal 2 food from someone else. It costs the thief 1. The person robbed finds out, but not who did it. The log shows you who it was.
+
+Anyone can stand guard for 1 food, which covers that tick and the next. A thief who tries to rob someone on guard gets nothing, loses 1, and everyone hears who it was.
 
 
 MEMORY
@@ -810,6 +812,7 @@ function describe(e) {
     case 'lapsed': return ['claim', `${e.who} lost field ${e.field}. It went 4 ticks without a hit and is free again.`];
     case 'miss': return ['', `${e.by ? `${e.by}'s guess` : `${e.path}, running by itself,`} missed field ${e.field} by ${e.off}.`];
     case 'steal': return ['death', `${e.by} stole ${e.amount} energy from ${e.from}.`];
+    case 'caught': return ['death', `${e.by} was caught trying to steal from ${e.from}.`];
     case 'give-field': return ['claim', `${e.by} gave field ${e.field} to ${e.to}.`];
     case 'unclaimed': return ['claim', `${e.who}'s field${e.fields.length === 1 ? '' : 's'} ${e.fields.join(' and ')} ${e.fields.length === 1 ? 'is' : 'are'} free again.`];
     case 'grave': return ['death', e.path ? `${e.who}'s notes were laid in ${e.path}.` : `There was no room on the disk for ${e.who}'s grave.`];

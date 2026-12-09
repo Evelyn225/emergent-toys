@@ -24,7 +24,9 @@
 // - At the end of each year, every file that nobody wrote that year is lost.
 //   Programs cannot write files; only people can.
 // - Anyone can steal 2 energy from someone else, at a cost of 1. The victim
-//   learns they were robbed, but not by whom.
+//   learns they were robbed, but not by whom. Anyone can guard themselves
+//   for 1; a thief who tries a guarded person gets nothing, loses 1, and
+//   everyone hears who it was.
 // - The core answers numbers. Each answer it likes adds a word to
 //   /core/echo, and each finished sentence grows the disk.
 
@@ -45,6 +47,9 @@ export const FIELD_LAPSE = 4;
 // STEAL takes this much from someone and costs the thief STEAL_COST.
 export const STEAL_AMOUNT = 2;
 export const STEAL_COST = 1;
+// GUARD costs this much and protects you for the rest of the tick and all of
+// the next. A thief who tries a guarded person is caught.
+export const GUARD_COST = 1;
 export const RUN_GAS = 2000;
 export const DAEMON_GAS = 600;
 export const MAX_DAEMONS = 5;
