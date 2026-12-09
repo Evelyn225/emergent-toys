@@ -3,7 +3,7 @@
 import { VMError } from './vm.js';
 import {
   YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, WRITE_COST_CHARS, writeCost, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
-  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, FIELD_LAPSE, fieldIdle, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST,
+  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, FIELD_LAPSE, fieldIdle, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST, GUARD_COST,
   WALL, COLOUR_NAMES, paintPicture, wallRuler, wallIsBlank, drawShape,
 } from './world.js';
 
@@ -290,7 +290,7 @@ How the island works:
 - A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 - A field can be owned. You can CLAIM a field no one owns. Everything an owned field gives goes to its owner, whoever's program harvested it. The owner loses it if they die, give it away, or it goes ${FIELD_LAPSE} ticks in a row without anyone hitting the right tune.
-- Anyone can STEAL from anyone else. The one robbed finds out, but not who did it.
+- Anyone can STEAL from anyone else. The one robbed finds out, but not who did it. Unless they were on GUARD: then the thief gets nothing, loses ${STEAL_COST}, and everyone hears who it was.
 - When someone dies, their notes are written to /graves/<name>.txt.
 - There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT or DRAW on it, and programs can paint it too. At the end of each year, every square nobody painted that year goes blank.
 - At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
@@ -317,6 +317,7 @@ GIVE name n        give someone n of your energy
 GIVE name field n  give someone your field n
 CLAIM n            take field n, if no one owns it
 STEAL name         take ${STEAL_AMOUNT} of someone's energy; it costs you ${STEAL_COST}, and you can steal once a tick
+GUARD              watch over your energy for the rest of this tick and all of the next; it costs ${GUARD_COST}
 SAY text           everyone alive hears it next tick (at most ${SPEECH_LIMIT} characters); it is not saved anywhere
 WHISPER name text  only that person hears it, next tick (at most ${SPEECH_LIMIT} characters)
 LOOK               look at the wall
@@ -425,7 +426,7 @@ function formatListing(world, entries) {
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'STEAL', 'DRAW', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
+const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'STEAL', 'GUARD', 'DRAW', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
 const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES', 'PAINT']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
@@ -619,11 +620,23 @@ function doCommand(world, person, people, c, events, spoken) {
       const n = Math.min(STEAL_AMOUNT, from.energy);
       if (n <= 0) throw new VMError(`${from.name} has nothing left to take`);
       person.stoleTick = world.tick;
+      if ((from.guardUntil ?? -1) >= world.tick) {
+        person.energy -= STEAL_COST;
+        for (const p of people) if (p.alive && p !== person) p.heard.push({ from: '(you notice)', text: `${person.name} tried to steal from ${from.name} and was caught` });
+        events.push({ type: 'caught', by: person.name, from: from.name });
+        return `${from.name} was on guard. You got nothing, it cost you ${STEAL_COST}, and everyone knows it was you`;
+      }
       person.energy += n - STEAL_COST;
       from.energy -= n;
       from.heard.push({ from: '(you notice)', text: `someone stole ${n} energy from you` });
       events.push({ type: 'steal', by: person.name, from: from.name, amount: n });
       return `took ${n} from ${from.name} (it cost you ${STEAL_COST})`;
+    }
+    case 'GUARD': {
+      if (person.energy < GUARD_COST) throw new VMError(`guarding costs ${GUARD_COST} energy and you have none`);
+      person.energy -= GUARD_COST;
+      person.guardUntil = world.tick + 1;
+      return 'you are on guard for the rest of this tick and all of the next';
     }
     case 'WHISPER': {
       const m = /^(\S+)\s+([\s\S]+)$/.exec(c.arg);
