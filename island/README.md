@@ -63,7 +63,8 @@ They are short on purpose. This is everything the islanders are told:
 - Everyone is born knowing how to make one harvest guess
   (`7 0 HARVEST PRINT`), so losing the manual hurts but doesn't doom the next
   generation. The rule behind the tunes is never given.
-- Islanders are told to talk plainly about real things, and `SAY`/`WHISPER`
+- Islanders are told to talk plainly about real, specific things (gossip and
+  jokes welcome, grand words about destiny not), and `SAY`/`WHISPER`
   are cut at 200 characters, so there's no room for speeches.
 - No one dies of old age. You die at 0 energy, and staying alive costs 1
   energy a tick in your first year of life, 2 in your second, and so on.
