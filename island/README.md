@@ -130,8 +130,9 @@ Food is life, and life gets more expensive. The fields make 6 food a tick
 at most. Three newborns need 3 a tick between them, which working
 harvesters cover. If all three live into a second year they need all 6, and
 someone in their sixth year needs every bit of food the island makes on
-their own. Newborns start with 5 energy and an empty store, so a generation
-that loses its harvester starves within a few ticks. So anyone who sets out to live forever
+their own. Newborns start with 8 energy and an empty store: enough to feel
+their way to a tune, but a generation that never finds one starves within
+the year. So anyone who sets out to live forever
 has to take the fields and the store from everyone else, and the longer
 they last the harder they squeeze. Claiming a field makes that literal: its
 food goes to the owner, whoever harvests it. An elder also carries their

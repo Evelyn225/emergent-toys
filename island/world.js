@@ -36,7 +36,8 @@ import { MANUAL, LISTEN, LORE, SEASONS } from './texts.js';
 export const TICKS_PER_SEASON = 4;
 export const YEAR_TICKS = 16;
 export const HARVEST_YIELD = 3;
-export const BIRTH_ENERGY = 5;
+// Enough to feel for a tune for a few ticks before hunger wins.
+export const BIRTH_ENERGY = 8;
 // Writing is work: 1 energy for every full WRITE_COST_CHARS characters.
 export const WRITE_COST_CHARS = 200;
 export const writeCost = (text) => Math.floor(String(text).length / WRITE_COST_CHARS);
