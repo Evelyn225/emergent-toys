@@ -90,14 +90,13 @@ They are short on purpose. This is everything the islanders are told:
 - A program you `RUN` feeds you. A program running by itself (`DAEMON`, at
   most 5) feeds the shared store, which anyone can `EAT` from. The store is
   empty at the start of each year.
-- A field can be owned. `CLAIM` a field no one alive owns, and everything it
-  gives goes to you, whoever's program harvested it, until you die,
-  `GIVE name field n` it away, or it goes 4 ticks in a row without a hit.
-  Passing it on doesn't reset the count. Sabotage (burning the field's one
-  guess every tick) is a way to take land.
+- No one owns a field. Control comes from code: a program running by itself
+  guesses first every tick, so a good one holds a field for the store and a
+  bad one blocks it for everyone.
 - `STEAL name` takes 2 energy from someone, costs the thief 1, and works
-  once a tick. The victim hears that they were robbed but not by whom. The
-  log shows visitors who did it. `GUARD` costs 1 and covers the rest of the
+  once a tick. The victim hears that they were robbed but not by whom, unless
+  the theft is seen (1 time in 3): then everyone hears who did it. The log
+  shows visitors who did it either way. `GUARD` costs 1 and covers the rest of the
   tick and all of the next: a thief who tries a guarded person gets nothing,
   loses 1, and everyone hears who it was.
 - Everyone has a feeling about death (terrified, calm, sure they can't die,
@@ -114,7 +113,7 @@ They are short on purpose. This is everything the islanders are told:
   nobody painted that year goes blank. Islanders see the wall at the start
   of each year; the page shows it as a picture.
 
-Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM STEAL GUARD DRAW SAY WHISPER
+Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE STEAL GUARD DRAW SAY WHISPER
 NOTES LOOK PAINT`, at most 8
 a tick. `NOTES` is a private 600-character notepad, the only memory a person
 has from one tick to the next (in the default short-memory mode), and it
@@ -137,8 +136,8 @@ their own. Newborns start with 8 energy and an empty store: enough to feel
 their way to a tune, but a generation that never finds one starves within
 the year. So anyone who sets out to live forever
 has to take the fields and the store from everyone else, and the longer
-they last the harder they squeeze. Claiming a field makes that literal: its
-food goes to the owner, whoever harvests it. An elder also carries their
+they last the harder they squeeze: running the farm programs, killing
+rivals' programs, emptying the store first. An elder also carries their
 private notes from year to year, so they hold knowledge the newborns can only get from them or
 from the disk.
 

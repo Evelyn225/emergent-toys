@@ -235,7 +235,6 @@ export function publicView(state, settings) {
         .map(([path, f]) => ({ path, size: f.data.length, year: f.year, author: f.author, data: f.data })),
     },
     daemons: w.daemons,
-    owners: w.fields.owners || [],
     wall: w.wall || null,
     core: { layer: w.core.layer, step: w.core.step },
     // Between years, the people waiting to see the next one.

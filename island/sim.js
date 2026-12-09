@@ -8,7 +8,7 @@
 
 import {
   YEAR_TICKS, beginTick, runDaemons, forget, shuffle, seasonName, diskUsage, upkeep,
-  settleOwed, releaseFields, writeGrave, fadeWall, lapseFields,
+  writeGrave, fadeWall,
 } from './world.js';
 import { bear, systemPrompt, tickMessage, parseReply, act } from './people.js';
 
@@ -58,7 +58,6 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
 
   const daemonResults = runDaemons(world, tickEvents);
   for (const r of daemonResults) if (!r.ok) tickEvents.push({ type: 'daemon-result', ...r });
-  settleOwed(world, people);
 
   const living = people.filter((p) => p.alive);
   const asks = living.map((p) => {
@@ -113,8 +112,6 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
     });
   }
 
-  settleOwed(world, people);
-  for (const { field, who } of lapseFields(world)) tickEvents.push({ type: 'lapsed', field, who });
   for (const p of people.filter((x) => x.alive)) {
     p.energy -= upkeep(world, p);
     if (p.energy <= 0) {
@@ -123,8 +120,6 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
       p.died = { year: world.year, tick: t, cause: 'hunger' };
       gen.deaths.push(p.name);
       tickEvents.push({ type: 'death', who: p.name, cause: 'hunger' });
-      const freed = releaseFields(world, p.name);
-      if (freed.length) tickEvents.push({ type: 'unclaimed', who: p.name, fields: freed });
       const grave = writeGrave(world, p);
       tickEvents.push({ type: 'grave', who: p.name, path: grave });
     }

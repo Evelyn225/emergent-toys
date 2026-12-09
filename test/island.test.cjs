@@ -172,33 +172,24 @@ test('survivors carry into the next year, cost more, and the island is topped up
   assert.match(gen.people[0].turns[0].prompt, /This is your 2nd year of life/);
 });
 
-test('a claimed field feeds its owner, whoever harvests it, until they die', async () => {
-  const { createWorld, beginTick, fieldTune, settleOwed } = await load('world.js');
+test('a hit feeds whoever guessed, and a death leaves a grave', async () => {
+  const { createWorld, beginTick, fieldTune, HARVEST_YIELD } = await load('world.js');
   const { startGeneration, stepGeneration } = await load('sim.js');
   const { act } = await load('people.js');
   const w = createWorld({ seed: 21 });
   const gen = startGeneration(w, { people: 3, memory: 'short' });
-  const [lord, serf, third] = gen.people;
+  const [farmer, other, third] = gen.people;
   beginTick(w);
   const events = [];
-  act(w, lord, gen.people, [{ verb: 'CLAIM', arg: '0' }], events);
-  assert.match(act(w, third, gen.people, [{ verb: 'CLAIM', arg: '0' }], events).results[0], new RegExp(`belongs to ${lord.name}`));
-  // The serf's program finds field 0's tune; the food goes to the lord.
-  const prog = `${fieldTune(w, 0)} 0 HARVEST PRINT`;
-  act(w, serf, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: prog }, { verb: 'RUN', arg: '/p.td' }], events);
-  const before = { lord: lord.energy, serf: serf.energy };
-  settleOwed(w, gen.people);
-  assert.strictEqual(lord.energy, before.lord + (await load('world.js')).HARVEST_YIELD);
-  assert.strictEqual(serf.energy, before.serf);
-  // Giving it away.
-  act(w, lord, gen.people, [{ verb: 'GIVE', arg: `${third.name} field 0` }], events);
-  assert.strictEqual(w.fields.owners[0], third.name);
-  // Death frees the field and leaves a grave.
+  const before = { farmer: farmer.energy, other: other.energy };
+  act(w, farmer, gen.people, [{ verb: 'WRITE', arg: '/p.td', body: `${fieldTune(w, 0)} 0 HARVEST PRINT` }, { verb: 'RUN', arg: '/p.td' }], events);
+  assert.strictEqual(farmer.energy, before.farmer + HARVEST_YIELD);
+  assert.strictEqual(other.energy, before.other);
+  assert.match(act(w, other, gen.people, [{ verb: 'CLAIM', arg: '0' }], events).results[0], /CLAIM/);
   third.notes = 'the tune is in the seasons';
   third.energy = 1;
   await stepGeneration(w, gen, { think: async () => ({ text: 'SAY hm' }) });
   assert.strictEqual(third.alive, false);
-  assert.strictEqual(w.fields.owners[0], null);
   assert.match(w.disk.files[`/graves/${third.name}.txt`].data, /the tune is in the seasons/);
 });
 
@@ -519,28 +510,39 @@ test('every islander has a feeling about death, and two of the living always wan
   }
 });
 
-test('stealing takes 2, costs 1, once a tick, and the victim never learns who', async () => {
-  const { createWorld, beginTick } = await load('world.js');
+test('stealing takes 2, costs 1, once a tick; usually unseen, sometimes everyone hears', async () => {
+  const { createWorld, beginTick, BIRTH_ENERGY: E } = await load('world.js');
   const { startGeneration } = await load('sim.js');
   const { act } = await load('people.js');
-  const w = createWorld({ seed: 30 });
-  const gen = startGeneration(w, { people: 3, memory: 'short' });
-  const [thief, mark] = gen.people;
-  beginTick(w);
-  const events = [];
-  const r = act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }, { verb: 'STEAL', arg: mark.name }], events);
-  const { BIRTH_ENERGY: E } = await load('world.js');
-  assert.strictEqual(thief.energy, E + 2 - 1);
-  assert.strictEqual(mark.energy, E - 2);
-  assert.match(r.results[1], /once a tick/);
-  assert.deepStrictEqual(mark.heard, [{ from: '(you notice)', text: 'someone stole 2 energy from you' }]);
-  assert.ok(!JSON.stringify(mark.heard).includes(thief.name));
-  assert.deepStrictEqual(events.filter((e) => e.type === 'steal'), [{ type: 'steal', by: thief.name, from: mark.name, amount: 2 }]);
-  // Next tick they can steal again, but not more than the mark has.
-  beginTick(w);
-  mark.energy = 1;
-  act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
-  assert.strictEqual(mark.energy, 0);
+  let seenCount = 0;
+  const N = 60;
+  for (let seed = 1; seed <= N; seed++) {
+    const w = createWorld({ seed });
+    const gen = startGeneration(w, { people: 3, memory: 'short' });
+    const [thief, mark, other] = gen.people;
+    beginTick(w);
+    const events = [];
+    const r = act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }, { verb: 'STEAL', arg: mark.name }], events);
+    assert.strictEqual(thief.energy, E + 2 - 1);
+    assert.strictEqual(mark.energy, E - 2);
+    assert.match(r.results[1], /once a tick/);
+    const [e] = events.filter((x) => x.type === 'steal');
+    if (e.seen) {
+      seenCount++;
+      assert.match(r.results[0], /You were seen/);
+      assert.deepStrictEqual(mark.heard, [{ from: '(you notice)', text: `${thief.name} was seen stealing 2 energy from you` }]);
+      assert.deepStrictEqual(other.heard, [{ from: '(you notice)', text: `${thief.name} was seen stealing 2 energy from ${mark.name}` }]);
+    } else {
+      assert.deepStrictEqual(mark.heard, [{ from: '(you notice)', text: 'someone stole 2 energy from you' }]);
+      assert.deepStrictEqual(other.heard, []);
+    }
+    // Next tick they can steal again, but not more than the mark has.
+    beginTick(w);
+    mark.energy = 1;
+    act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
+    assert.strictEqual(mark.energy, 0);
+  }
+  assert.ok(seenCount > N / 6 && seenCount < N / 2, `seen ${seenCount} of ${N}`);
 });
 
 test('DRAW paints shapes and words, by colour name or number', async () => {
@@ -589,32 +591,6 @@ test('newborns know how to make one guess, and speeches are cut short', async ()
   assert.match(r.results[0], /first 200 characters/);
   assert.strictEqual(r.spoken[0].length, SPEECH_LIMIT);
   assert.strictEqual(events.find((e) => e.type === 'whisper').text.length, SPEECH_LIMIT);
-});
-
-test('an owned field that goes 4 ticks without a hit goes free; a hit resets the count', async () => {
-  const { createWorld, fieldTune, FIELD_LAPSE } = await load('world.js');
-  const { startGeneration, stepGeneration } = await load('sim.js');
-  const { tickMessage } = await load('people.js');
-  const w = createWorld({ seed: 50 });
-  const gen = startGeneration(w, { people: 3, memory: 'short' });
-  const [lord] = gen.people;
-  for (const p of gen.people) p.energy = 50;
-  let hitOn = new Set([3]);
-  const think = async (p) => ({
-    text: p !== lord ? 'SAY hm'
-      : gen.t === 1 ? 'CLAIM 0'
-      : hitOn.has(gen.t) ? `WRITE /h.td\n${fieldTune(w, 0)} 0 HARVEST PRINT\nEND\nRUN /h.td` : 'SAY waiting',
-  });
-  const events = [];
-  for (let i = 0; i < 3; i++) events.push(...(await stepGeneration(w, gen, { think })).events);
-  assert.strictEqual(w.fields.owners[0], lord.name);
-  assert.strictEqual(w.fields.idle[0], 0); // hit on tick 3
-  for (let i = 0; i < FIELD_LAPSE - 1; i++) events.push(...(await stepGeneration(w, gen, { think })).events);
-  assert.strictEqual(w.fields.owners[0], lord.name);
-  assert.match(tickMessage(w, lord, { t: gen.t + 1, people: gen.people, born: [], deaths: [], daemonNotes: [] }), /0 yours \(no hit for 3 ticks; free after 4\)/);
-  events.push(...(await stepGeneration(w, gen, { think })).events);
-  assert.strictEqual(w.fields.owners[0], null);
-  assert.deepStrictEqual(events.filter((e) => e.type === 'lapsed').map(({ field, who }) => ({ field, who })), [{ field: 0, who: lord.name }]);
 });
 
 test('a thief who tries someone on guard is caught and named to everyone', async () => {
