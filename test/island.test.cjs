@@ -85,13 +85,13 @@ test('the manual\'s example makes one guess, and a field takes only one a tick',
   let energy = 0;
   const r = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(r.ok, true, r.error);
-  const off = Math.abs(7 - fieldTune(w, 0));
-  assert.strictEqual(r.output, off ? `${off} away from the tune\n` : 'fed\n');
+  const off = 7 - fieldTune(w, 0);
+  assert.strictEqual(r.output, off ? `${off} off (below 0: go higher, above 0: go lower)\n` : 'fed\n');
   assert.strictEqual(energy, off ? 0 : HARVEST_YIELD);
   // The field is used up for this tick, even by the right tune.
   writeFile(w, '/right.td', `${fieldTune(w, 0)} 0 HARVEST PRINT`, 'test');
   const again = runProgram(w, '/right.td', { who: 'y', energy: () => 0, credit: () => {} }, []);
-  assert.strictEqual(again.output, '-1 ');
+  assert.strictEqual(again.output, '99 ');
   // Next tick it answers again.
   beginTick(w);
   assert.strictEqual(runProgram(w, '/right.td', { who: 'y', energy: () => 0, credit: () => {} }, []).output, '0 ');
@@ -579,7 +579,8 @@ test('newborns know how to make one guess, and speeches are cut short', async ()
   const [p, q] = gen.people;
   const prompt = systemPrompt(w, p, 3, 'short');
   assert.match(prompt, /\n  \d+ [01] HARVEST PRINT\n/);
-  assert.match(prompt, /-1 means someone already guessed/);
+  assert.match(prompt, /99 means someone already guessed/);
+  assert.match(prompt, /-3 means go 3 higher/);
   assert.match(prompt, /Everyone acts at the same time, in a random order/);
   assert.match(prompt, /No speeches/);
   beginTick(w);
@@ -641,4 +642,34 @@ test('a thief who tries someone on guard is caught and named to everyone', async
   beginTick(w);
   act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
   assert.strictEqual(mark.energy, E - 3);
+});
+
+test('a program remembers cells 8-15 between runs, and a self-correcting farm learns its field', async () => {
+  const { createWorld, beginTick, runProgram, writeFile, eraseFile, runDaemons, addDaemon } = await load('world.js');
+  const w = createWorld({ seed: 70 });
+  beginTick(w);
+  writeFile(w, '/count.td', '8 LOAD 1 ADD DUP 8 STORE PRINT 3 LOAD 1 ADD 3 STORE', 'test');
+  const ctx = { who: 'x', energy: () => 0, credit: () => {} };
+  assert.strictEqual(runProgram(w, '/count.td', ctx, []).output, '1 ');
+  assert.strictEqual(runProgram(w, '/count.td', ctx, []).output, '2 ');
+  // Rewriting the file keeps its memory; losing the file loses it.
+  writeFile(w, '/count.td', '8 LOAD 1 ADD DUP 8 STORE PRINT', 'test');
+  assert.strictEqual(runProgram(w, '/count.td', ctx, []).output, '3 ');
+  eraseFile(w, '/count.td');
+  writeFile(w, '/count.td', '8 LOAD 1 ADD DUP 8 STORE PRINT', 'test');
+  assert.strictEqual(runProgram(w, '/count.td', ctx, []).output, '1 ');
+
+  // Guess what's in cell 8; the answer is guess minus tune, so guess minus
+  // answer is the tune. Left running by itself for a year, it misses only
+  // when the season or year moves the tune.
+  writeFile(w, '/farm.td', '8 LOAD DUP 0 HARVEST DUP 99 EQ JNZ busy SUB 8 STORE HALT busy: DROP DROP', 'test');
+  addDaemon(w, '/farm.td', 'test');
+  let hits = 0;
+  for (let t = 0; t < 32; t++) {
+    beginTick(w);
+    const events = [];
+    runDaemons(w, events);
+    hits += events.filter((e) => e.type === 'harvest').length;
+  }
+  assert.ok(hits >= 22, `only ${hits} of 32`);
 });

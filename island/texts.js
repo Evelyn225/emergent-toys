@@ -19,6 +19,9 @@ JUMPS    JMP place                  go to place
          HALT                       stop
 MEMORY   value cell STORE           16 cells, numbered 0 to 15
          cell LOAD
+  Cells 0 to 7 start at 0 every run. Cells 8 to 15 keep their values
+  from one run of the same program file to the next, even when it runs
+  by itself. They are lost with the file.
 OUTPUT   PRINT                      print a number
          SHOW "text"                print text
 SENSES   SENSE name                 TICK SEASON YEAR STORE ENERGY DEPTH
@@ -29,10 +32,10 @@ FIELDS   tune field HARVEST
   A field takes ONE guess a tick, from anyone. Right or wrong, it
   rests until the next tick. Programs running by themselves guess
   first, before anyone alive gets a turn.
-  HARVEST leaves how far your tune was from the right one.
-  0 means right: the field gives 3 energy.
+  HARVEST leaves your tune minus the right one: -3 means go 3 higher,
+  2 means go 2 lower. 0 means right: the field gives 3 energy.
   If someone owns the field, the energy goes to them.
-  -1 means someone already guessed at that field this tick.
+  99 means someone already guessed at that field this tick.
   The right tune changes every season, and every year, but it is
   not random. It follows a rule. Whoever knows the rule never misses.
 
@@ -51,10 +54,13 @@ A run stops after 2000. A program running by itself gets 600 a tick.
 EXAMPLE: guess 7 on field 0
 7 0 HARVEST            ; the one guess this tick
 DUP 0 EQ JNZ fed
-DUP -1 EQ JNZ resting
-PRINT SHOW "away from the tune" HALT
+DUP 99 EQ JNZ busy
+PRINT SHOW "off (below 0: go higher, above 0: go lower)" HALT
 fed: DROP SHOW "fed" HALT
-resting: DROP SHOW "already guessed" HALT
+busy: DROP SHOW "already guessed" HALT
+
+EXAMPLE: count how many times this program has run
+8 LOAD 1 ADD DUP 8 STORE PRINT
 `;
 
 // Read-only and present from the start. It shows that the core exists and

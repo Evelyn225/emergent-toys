@@ -360,7 +360,9 @@ Everyone is born knowing how to make one guess at a field. Everything else about
 
 Food comes from two fields, but only if a program asks each field for the right number. Each field takes one guess a tick, from anyone, and a wrong guess wastes it until the next tick. Programs running by themselves guess first, so a bad one can starve a field for everyone.
 
-The right number changes every season and every year, but it follows a hidden rule. Without the rule, people have to feel their way towards the number, and they miss a lot. Whoever works the rule out can hit it every time, and writing the rule down is the most useful thing anyone can leave behind. Two fields for three people means someone is always left out.
+A wrong guess at least says which way to go. The right number changes every season and every year, so anyone feeling their way misses each time it moves. But it follows a hidden rule, and whoever works the rule out can hit it every time.
+
+Programs can remember a few numbers from one run to the next. So a well-written program, left running by itself, can learn a field and keep feeding people with nobody tending it. A good farm program is the most valuable thing anyone can leave behind, and like everything else, it is lost if nobody copies it. Two fields for three people means someone is always left out.
 
 Every tick, each person is told how many ticks they have left if no more food comes.
 
@@ -911,9 +913,9 @@ $('v-run').addEventListener('click', async () => {
     rand: (n) => Math.floor(Math.random() * n),
     harvest: (g, field) => {
       if (!(field in tunes)) throw new vmModule.VMError(`no field ${field}`);
-      if (guessed.has(field)) return -1;
+      if (guessed.has(field)) return 99;
       guessed.add(field);
-      return Math.abs(g - tunes[field]);
+      return g - tunes[field];
     },
     core: () => -1,
   };

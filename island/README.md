@@ -77,9 +77,12 @@ They are short on purpose. This is everything the islanders are told:
   calls `HARVEST` with the right tune. The right tune changes every season
   and every year, by a fixed rule (`(a × season + b + c × year) mod 16`, with
   a, b, c secret per field). A field takes one guess a tick from anyone; a
-  miss wastes it and says how far off it was. Programs can't remember between
-  runs, so only a program that knows the rule farms well on its own. Working
-  out the rule, writing it down, and losing it are the heart of the game.
+  miss wastes it and answers guess minus tune, so it says which way to go
+  (99 means the field already took a guess). Memory cells 8-15 keep their
+  values between runs of the same program file, and are lost with it, so a
+  program left running by itself can learn a field: about 3 ticks in 4 by
+  correcting itself, every tick if it knows the rule. Writing such a program,
+  keeping it, and losing it are the heart of the game.
   There are two fields for three people, each giving 3 food
   a tick at most, so someone is always left out.
 - Every tick, each person is told how many ticks they have until they starve
