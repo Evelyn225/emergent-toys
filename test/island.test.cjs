@@ -575,7 +575,9 @@ test('newborns know how to make one guess, and speeches are cut short', async ()
   const gen = startGeneration(w, { people: 3, memory: 'short' });
   const [p, q] = gen.people;
   const prompt = systemPrompt(w, p, 3, 'short');
-  assert.match(prompt, /7 0 HARVEST PRINT/);
+  assert.match(prompt, /\n  \d+ [01] HARVEST PRINT\n/);
+  assert.match(prompt, /-1 means someone already guessed/);
+  assert.match(prompt, /Everyone acts at the same time, in a random order/);
   assert.match(prompt, /No speeches/);
   beginTick(w);
   const events = [];
