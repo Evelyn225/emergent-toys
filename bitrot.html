@@ -366,7 +366,7 @@ Every tick, each person is told how many ticks they have left if no more food co
 
 Staying alive costs more as you get older: 1 food a tick in your first year, 2 in your second, 3 in your third, and so on. The fields can't feed everyone forever. Anyone who wants to live a long time has to take food from the others.
 
-A person can claim a field. From then on, all the food it gives goes to them, until they die or give it away.
+A person can claim a field. From then on, all the food it gives goes to them, until they die, give it away, or the field goes 4 ticks in a row without anyone hitting the right number. Then it is free for anyone to claim.
 
 Anyone can steal 2 food from someone else. It costs the thief 1. The person robbed finds out, but not who did it. The log below shows you who it was.
 
@@ -807,6 +807,7 @@ function describe(e) {
       return ['harvest', `Field ${e.field} fed ${to || 'the store'} (${via}).`];
     }
     case 'claim': return ['claim', `${e.by} claimed field ${e.field}.`];
+    case 'lapsed': return ['claim', `${e.who} lost field ${e.field}. It went 4 ticks without a hit and is free again.`];
     case 'miss': return ['', `${e.by ? `${e.by}'s guess` : `${e.path}, running by itself,`} missed field ${e.field} by ${e.off}.`];
     case 'steal': return ['death', `${e.by} stole ${e.amount} energy from ${e.from}.`];
     case 'give-field': return ['claim', `${e.by} gave field ${e.field} to ${e.to}.`];

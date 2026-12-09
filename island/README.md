@@ -88,8 +88,10 @@ They are short on purpose. This is everything the islanders are told:
   most 5) feeds the shared store, which anyone can `EAT` from. The store is
   empty at the start of each year.
 - A field can be owned. `CLAIM` a field no one alive owns, and everything it
-  gives goes to you, whoever's program harvested it, until you die or
-  `GIVE name field n` it away.
+  gives goes to you, whoever's program harvested it, until you die,
+  `GIVE name field n` it away, or it goes 4 ticks in a row without a hit.
+  Passing it on doesn't reset the count. Sabotage (burning the field's one
+  guess every tick) is a way to take land.
 - `STEAL name` takes 2 energy from someone, costs the thief 1, and works
   once a tick. The victim hears that they were robbed but not by whom. The
   log shows visitors who did it.

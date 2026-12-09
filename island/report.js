@@ -65,6 +65,7 @@ function describe(e) {
     case 'kill': return `${e.by} stopped ${e.path}`;
     case 'eat': return `${e.by} ate ${e.amount} from the store`;
     case 'give': return `${e.by} gave ${e.to} ${e.amount}`;
+    case 'lapsed': return `${e.who} lost field ${e.field}: it went ${4} ticks without a hit`;
     case 'miss': return `${e.by || e.path} guessed wrong on field ${e.field} (off by ${e.off})`;
     case 'steal': return `${e.by} stole ${e.amount} from ${e.from}`;
     case 'core': return `the core accepted an answer and said "${e.word}"`;

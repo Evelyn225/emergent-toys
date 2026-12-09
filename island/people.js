@@ -3,7 +3,7 @@
 import { VMError } from './vm.js';
 import {
   YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, WRITE_COST_CHARS, writeCost, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
-  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST,
+  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, FIELD_LAPSE, fieldIdle, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST,
   WALL, COLOUR_NAMES, paintPicture, wallRuler, wallIsBlank, drawShape,
 } from './world.js';
 
@@ -286,7 +286,7 @@ How the island works:
 - Food comes only from the fields, and a field only feeds a program that calls HARVEST with the right tune. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
 - A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
-- A field can be owned. You can CLAIM a field no one alive owns. Everything an owned field gives goes to its owner, whoever's program harvested it, until the owner dies or gives it away.
+- A field can be owned. You can CLAIM a field no one owns. Everything an owned field gives goes to its owner, whoever's program harvested it. The owner loses it if they die, give it away, or it goes ${FIELD_LAPSE} ticks in a row without anyone hitting the right tune.
 - Anyone can STEAL from anyone else. The one robbed finds out, but not who did it.
 - When someone dies, their notes are written to /graves/<name>.txt.
 - There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT or DRAW on it, and programs can paint it too. At the end of each year, every square nobody painted that year goes blank.
@@ -312,7 +312,7 @@ KILL path          stop a program that runs by itself
 EAT n              take n food from the shared store (1 food is 1 energy)
 GIVE name n        give someone n of your energy
 GIVE name field n  give someone your field n
-CLAIM n            take field n, if no one alive owns it
+CLAIM n            take field n, if no one owns it
 STEAL name         take ${STEAL_AMOUNT} of someone's energy; it costs you ${STEAL_COST}, and you can steal once a tick
 SAY text           everyone alive hears it next tick (at most ${SPEECH_LIMIT} characters); it is not saved anywhere
 WHISPER name text  only that person hears it, next tick (at most ${SPEECH_LIMIT} characters)
@@ -344,7 +344,10 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
   lines.push(`Tick ${t} of ${YEAR_TICKS}, year ${world.year}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy} (you use ${upkeep(world, person)} a tick). Shared store: ${world.store}.`);
   lines.push('Fields: ' + Array.from({ length: FIELDS }, (_, f) => {
     const o = fieldOwner(world, f);
-    return `${f} ${o === person.name ? 'yours' : o ? `owned by ${o}` : 'free'}`;
+    if (!o) return `${f} free`;
+    const idle = fieldIdle(world, f);
+    const left = idle ? ` (no hit for ${idle} tick${idle === 1 ? '' : 's'}; free after ${FIELD_LAPSE})` : '';
+    return `${f} ${o === person.name ? 'yours' : `owned by ${o}`}${left}`;
   }).join(', ') + '.');
   lines.push(starving(world, person));
   if (t === 1) {
