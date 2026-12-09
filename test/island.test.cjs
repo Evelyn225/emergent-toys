@@ -584,3 +584,29 @@ test('newborns know how to make one guess, and speeches are cut short', async ()
   assert.strictEqual(r.spoken[0].length, SPEECH_LIMIT);
   assert.strictEqual(events.find((e) => e.type === 'whisper').text.length, SPEECH_LIMIT);
 });
+
+test('an owned field that goes 4 ticks without a hit goes free; a hit resets the count', async () => {
+  const { createWorld, fieldTune, FIELD_LAPSE } = await load('world.js');
+  const { startGeneration, stepGeneration } = await load('sim.js');
+  const { tickMessage } = await load('people.js');
+  const w = createWorld({ seed: 50 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [lord] = gen.people;
+  for (const p of gen.people) p.energy = 50;
+  let hitOn = new Set([3]);
+  const think = async (p) => ({
+    text: p !== lord ? 'SAY hm'
+      : gen.t === 1 ? 'CLAIM 0'
+      : hitOn.has(gen.t) ? `WRITE /h.td\n${fieldTune(w, 0)} 0 HARVEST PRINT\nEND\nRUN /h.td` : 'SAY waiting',
+  });
+  const events = [];
+  for (let i = 0; i < 3; i++) events.push(...(await stepGeneration(w, gen, { think })).events);
+  assert.strictEqual(w.fields.owners[0], lord.name);
+  assert.strictEqual(w.fields.idle[0], 0); // hit on tick 3
+  for (let i = 0; i < FIELD_LAPSE - 1; i++) events.push(...(await stepGeneration(w, gen, { think })).events);
+  assert.strictEqual(w.fields.owners[0], lord.name);
+  assert.match(tickMessage(w, lord, { t: gen.t + 1, people: gen.people, born: [], deaths: [], daemonNotes: [] }), /0 yours \(no hit for 3 ticks; free after 4\)/);
+  events.push(...(await stepGeneration(w, gen, { think })).events);
+  assert.strictEqual(w.fields.owners[0], null);
+  assert.deepStrictEqual(events.filter((e) => e.type === 'lapsed').map(({ field, who }) => ({ field, who })), [{ field: 0, who: lord.name }]);
+});

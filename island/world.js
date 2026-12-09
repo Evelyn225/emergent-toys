@@ -14,8 +14,8 @@
 //   hit every tick, and whoever doesn't has to feel for it.
 // - Whoever is alive at the end of a year carries on into the next.
 // - A field can be claimed. Everything a claimed field gives goes to its
-//   owner, whoever's program harvested it, until the owner dies or gives it
-//   away.
+//   owner, whoever's program harvested it, until the owner dies, gives it
+//   away, or lets it go 4 ticks without a hit.
 // - When someone dies, their notes are written to /graves/<name>.txt.
 // - There is a wall of 32 by 32 squares that anyone can paint. At the end of
 //   each year, every square nobody painted that year goes blank.
@@ -40,6 +40,8 @@ export const WRITE_COST_CHARS = 200;
 export const writeCost = (text) => Math.floor(String(text).length / WRITE_COST_CHARS);
 // Fewer fields than people: someone is always left out.
 export const FIELDS = 2;
+// An owned field that gives nothing for this many ticks in a row goes free.
+export const FIELD_LAPSE = 4;
 // STEAL takes this much from someone and costs the thief STEAL_COST.
 export const STEAL_AMOUNT = 2;
 export const STEAL_COST = 1;
@@ -100,7 +102,9 @@ export function createWorld({ seed = 1 } = {}) {
     disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
     living: [], // people who survived the last year, carried into the next
-    fields: { tunes: [], harvested: [], owners: [] }, // harvested: guessed at this tick
+    // harvested: guessed at this tick; fed: hit this tick; idle: ticks an
+    // owned field has gone without a hit
+    fields: { tunes: [], harvested: [], fed: [], owners: [], idle: [] },
     owed: {}, // food a claimed field gave its owner, delivered at the next settle
     wall: newWall(),
     core: { layer: 0, step: 0, callsThisTick: 0 },
@@ -432,6 +436,35 @@ export function claimField(world, name, f) {
   if (owner) throw new VMError(`field ${f} belongs to ${owner}`);
   world.fields.owners = world.fields.owners || [];
   world.fields.owners[f] = name;
+  idleOf(world)[f] = 0;
+}
+
+function idleOf(world) {
+  if (!world.fields.idle) world.fields.idle = [];
+  return world.fields.idle;
+}
+
+// Ticks the owned field f has gone without a hit.
+export function fieldIdle(world, f) {
+  return idleOf(world)[f] || 0;
+}
+
+// After everyone has acted: owned fields that gave nothing this tick count
+// one more idle tick, and those idle for FIELD_LAPSE ticks go free. Passing
+// a field on with GIVE does not reset its count.
+export function lapseFields(world) {
+  const idle = idleOf(world);
+  const lapsed = [];
+  (world.fields.owners || []).forEach((owner, f) => {
+    if (!owner) return;
+    idle[f] = (world.fields.fed || [])[f] ? 0 : (idle[f] || 0) + 1;
+    if (idle[f] >= FIELD_LAPSE) {
+      world.fields.owners[f] = null;
+      idle[f] = 0;
+      lapsed.push({ field: f, who: owner });
+    }
+  });
+  return lapsed;
 }
 
 export function giveField(world, from, to, f) {
@@ -548,6 +581,8 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
       const d = Math.abs((guess | 0) - fieldTune(world, f));
       if (d !== 0) events.push({ type: 'miss', field: f, by: ctx.who || null, path, off: d });
       if (d === 0) {
+        world.fields.fed = world.fields.fed || [];
+        world.fields.fed[f] = true;
         const owner = fieldOwner(world, f);
         if (owner && owner !== ctx.who) {
           world.owed = world.owed || {};
@@ -604,5 +639,6 @@ export function runDaemons(world, events) {
 export function beginTick(world) {
   world.tick++;
   world.fields.harvested = [];
+  world.fields.fed = [];
   world.core.callsThisTick = 0;
 }

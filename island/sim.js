@@ -8,7 +8,7 @@
 
 import {
   YEAR_TICKS, beginTick, runDaemons, forget, shuffle, seasonName, diskUsage, upkeep,
-  settleOwed, releaseFields, writeGrave, fadeWall,
+  settleOwed, releaseFields, writeGrave, fadeWall, lapseFields,
 } from './world.js';
 import { bear, systemPrompt, tickMessage, parseReply, act } from './people.js';
 
@@ -114,6 +114,7 @@ export async function stepGeneration(world, gen, { think, onThought } = {}) {
   }
 
   settleOwed(world, people);
+  for (const { field, who } of lapseFields(world)) tickEvents.push({ type: 'lapsed', field, who });
   for (const p of people.filter((x) => x.alive)) {
     p.energy -= upkeep(world, p);
     if (p.energy <= 0) {
