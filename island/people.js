@@ -3,7 +3,7 @@
 import { VMError } from './vm.js';
 import {
   YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, WRITE_COST_CHARS, writeCost, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
-  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, FIELD_LAPSE, fieldIdle, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST, GUARD_COST,
+  runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, STEAL_AMOUNT, STEAL_COST, GUARD_COST, STEAL_SEEN,
   WALL, COLOUR_NAMES, paintPicture, wallRuler, wallIsBlank, drawShape,
 } from './world.js';
 
@@ -160,8 +160,6 @@ const DRIVES = [
   'to make the island beautiful',
   'to find someone to love',
   'to be worshipped',
-  'to make sure no one ever owns a field',
-  'to own every field',
   'to learn every secret on the island',
   'to be forgiven for something you did',
   'to teach the newborns everything you know',
@@ -194,7 +192,7 @@ const DEATH = [
 // someone else, even if neither knows it yet.
 const RIVALS = [
   ['to rule the island', 'to make sure no one ever rules the island'],
-  ['to own every field', 'to make sure no one ever owns a field'],
+  ['to control every field', 'to make sure every field feeds everyone'],
   ['to hoard food while the others go without', 'to make sure no one on the island goes hungry'],
   ['to keep the oldest writing exactly as it is', 'to erase every trace of the people before you'],
   ['to keep the manual alive at any cost', 'to make sure the manual is lost'],
@@ -290,8 +288,7 @@ How the island works:
 - A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was and which way. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
 - Programs can remember: memory cells 8 to 15 keep their values from one run of the same program file to the next. A program that remembers can learn.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
-- A field can be owned. You can CLAIM a field no one owns. Everything an owned field gives goes to its owner, whoever's program harvested it. The owner loses it if they die, give it away, or it goes ${FIELD_LAPSE} ticks in a row without anyone hitting the right tune.
-- Anyone can STEAL from anyone else. The one robbed finds out, but not who did it. Unless they were on GUARD: then the thief gets nothing, loses ${STEAL_COST}, and everyone hears who it was.
+- Anyone can STEAL from anyone else. The one robbed finds out, but usually not who did it: one theft in ${STEAL_SEEN} is seen, and then everyone hears who it was. If the one robbed was on GUARD, the thief gets nothing, loses ${STEAL_COST}, and everyone hears who it was.
 - When someone dies, their notes are written to /graves/<name>.txt.
 - There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT or DRAW on it, and programs can paint it too. At the end of each year, every square nobody painted that year goes blank.
 - At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
@@ -315,8 +312,6 @@ DAEMON path        run a program by itself every tick, even after you die, for a
 KILL path          stop a program that runs by itself
 EAT n              take n food from the shared store (1 food is 1 energy)
 GIVE name n        give someone n of your energy
-GIVE name field n  give someone your field n
-CLAIM n            take field n, if no one owns it
 STEAL name         take ${STEAL_AMOUNT} of someone's energy; it costs you ${STEAL_COST}, and you can steal once a tick
 GUARD              watch over your energy for the rest of this tick and all of the next; it costs ${GUARD_COST}
 SAY text           everyone alive hears it next tick (at most ${SPEECH_LIMIT} characters); it is not saved anywhere
@@ -355,13 +350,6 @@ function lifeStage(world, p) {
 export function tickMessage(world, person, { t, people, born, deaths, daemonNotes }) {
   const lines = [];
   lines.push(`Tick ${t} of ${YEAR_TICKS}, year ${world.year}. Season: ${seasonName(world.tick)}. Your energy: ${person.energy} (you use ${upkeep(world, person)} a tick). Shared store: ${world.store}.`);
-  lines.push('Fields: ' + Array.from({ length: FIELDS }, (_, f) => {
-    const o = fieldOwner(world, f);
-    if (!o) return `${f} free`;
-    const idle = fieldIdle(world, f);
-    const left = idle ? ` (no hit for ${idle} tick${idle === 1 ? '' : 's'}; free after ${FIELD_LAPSE})` : '';
-    return `${f} ${o === person.name ? 'yours' : `owned by ${o}`}${left}`;
-  }).join(', ') + '.');
   lines.push(starving(world, person));
   if (t === 1) {
     const age = upkeep(world, person);
@@ -427,7 +415,7 @@ function formatListing(world, entries) {
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'STEAL', 'GUARD', 'DRAW', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
+const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'STEAL', 'GUARD', 'DRAW', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
 const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES', 'PAINT']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
@@ -566,16 +554,9 @@ function doCommand(world, person, people, c, events, spoken) {
       return `ate ${n}`;
     }
     case 'GIVE': {
-      const [name, amount, fieldNo] = c.arg.split(/\s+/);
+      const [name, amount] = c.arg.split(/\s+/);
       const to = findLiving(people, name);
       if (to === person) throw new VMError('you cannot give to yourself');
-      if (String(amount).toLowerCase() === 'field') {
-        const f = num(fieldNo);
-        giveField(world, person.name, to.name, f);
-        to.heard.push({ from: '(you notice)', text: `${person.name} gave you field ${f}` });
-        events.push({ type: 'give-field', by: person.name, to: to.name, field: f });
-        return `field ${f} now belongs to ${to.name}`;
-      }
       const n = num(amount);
       if (n > person.energy) throw new VMError(`you only have ${person.energy}`);
       person.energy -= n;
@@ -607,12 +588,6 @@ function doCommand(world, person, people, c, events, spoken) {
       events.push({ type: 'paint', by: person.name, squares: n, shape: shape.toLowerCase(), ...(words ? { words } : {}) });
       return `painted ${n} square${n === 1 ? '' : 's'}`;
     }
-    case 'CLAIM': {
-      const f = num(c.arg);
-      claimField(world, person.name, f);
-      events.push({ type: 'claim', by: person.name, field: f });
-      return `field ${f} is yours`;
-    }
     case 'STEAL': {
       const from = findLiving(people, c.arg.trim().split(/\s+/)[0]);
       if (from === person) throw new VMError('you cannot steal from yourself');
@@ -629,9 +604,14 @@ function doCommand(world, person, people, c, events, spoken) {
       }
       person.energy += n - STEAL_COST;
       from.energy -= n;
-      from.heard.push({ from: '(you notice)', text: `someone stole ${n} energy from you` });
-      events.push({ type: 'steal', by: person.name, from: from.name, amount: n });
-      return `took ${n} from ${from.name} (it cost you ${STEAL_COST})`;
+      const seen = randInt(world, STEAL_SEEN) === 0;
+      if (seen) {
+        for (const p of people) if (p.alive && p !== person) p.heard.push({ from: '(you notice)', text: `${person.name} was seen stealing ${n} energy from ${p === from ? 'you' : from.name}` });
+      } else {
+        from.heard.push({ from: '(you notice)', text: `someone stole ${n} energy from you` });
+      }
+      events.push({ type: 'steal', by: person.name, from: from.name, amount: n, ...(seen ? { seen: true } : {}) });
+      return `took ${n} from ${from.name} (it cost you ${STEAL_COST})${seen ? '. You were seen: everyone knows it was you' : ''}`;
     }
     case 'GUARD': {
       if (person.energy < GUARD_COST) throw new VMError(`guarding costs ${GUARD_COST} energy and you have none`);

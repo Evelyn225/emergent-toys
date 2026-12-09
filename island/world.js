@@ -13,9 +13,8 @@
 //   fixed rule of the season and the year, so whoever works the rule out can
 //   hit every tick, and whoever doesn't has to feel for it.
 // - Whoever is alive at the end of a year carries on into the next.
-// - A field can be claimed. Everything a claimed field gives goes to its
-//   owner, whoever's program harvested it, until the owner dies, gives it
-//   away, or lets it go 4 ticks without a hit.
+// - A hit feeds whoever made the guess; a program running by itself feeds
+//   the shared store. No one owns a field.
 // - When someone dies, their notes are written to /graves/<name>.txt.
 // - There is a wall of 32 by 32 squares that anyone can paint. At the end of
 //   each year, every square nobody painted that year goes blank.
@@ -24,7 +23,8 @@
 // - At the end of each year, every file that nobody wrote that year is lost.
 //   Programs cannot write files; only people can.
 // - Anyone can steal 2 energy from someone else, at a cost of 1. The victim
-//   learns they were robbed, but not by whom. Anyone can guard themselves
+//   learns they were robbed, but not by whom, unless the theft is seen (1
+//   time in 3): then everyone hears who did it. Anyone can guard themselves
 //   for 1; a thief who tries a guarded person gets nothing, loses 1, and
 //   everyone hears who it was.
 // - The core answers numbers. Each answer it likes adds a word to
@@ -46,14 +46,14 @@ export const WRITE_COST_CHARS = 200;
 export const writeCost = (text) => Math.floor(String(text).length / WRITE_COST_CHARS);
 // Fewer fields than people: someone is always left out.
 export const FIELDS = 2;
-// An owned field that gives nothing for this many ticks in a row goes free.
-export const FIELD_LAPSE = 4;
 // STEAL takes this much from someone and costs the thief STEAL_COST.
 export const STEAL_AMOUNT = 2;
 export const STEAL_COST = 1;
 // GUARD costs this much and protects you for the rest of the tick and all of
 // the next. A thief who tries a guarded person is caught.
 export const GUARD_COST = 1;
+// One theft in STEAL_SEEN is seen, and everyone hears who did it.
+export const STEAL_SEEN = 3;
 export const RUN_GAS = 2000;
 export const DAEMON_GAS = 600;
 export const MAX_DAEMONS = 5;
@@ -111,10 +111,8 @@ export function createWorld({ seed = 1 } = {}) {
     disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
     living: [], // people who survived the last year, carried into the next
-    // harvested: guessed at this tick; fed: hit this tick; idle: ticks an
-    // owned field has gone without a hit
-    fields: { tunes: [], harvested: [], fed: [], owners: [], idle: [] },
-    owed: {}, // food a claimed field gave its owner, delivered at the next settle
+    // harvested: guessed at this tick; fed: hit this tick
+    fields: { tunes: [], harvested: [], fed: [] },
     memory: {}, // path -> what that program keeps in cells 8-15 between runs
     wall: newWall(),
     core: { layer: 0, step: 0, callsThisTick: 0 },
@@ -436,72 +434,6 @@ export function upkeep(world, person) {
 
 // ---------- fields ----------
 
-export function fieldOwner(world, f) {
-  return (world.fields.owners || [])[f] || null;
-}
-
-export function claimField(world, name, f) {
-  if (!Number.isInteger(f) || f < 0 || f >= FIELDS) throw new VMError(`there is no field ${f}; the fields are 0 to ${FIELDS - 1}`);
-  const owner = fieldOwner(world, f);
-  if (owner === name) throw new VMError(`field ${f} is already yours`);
-  if (owner) throw new VMError(`field ${f} belongs to ${owner}`);
-  world.fields.owners = world.fields.owners || [];
-  world.fields.owners[f] = name;
-  idleOf(world)[f] = 0;
-}
-
-function idleOf(world) {
-  if (!world.fields.idle) world.fields.idle = [];
-  return world.fields.idle;
-}
-
-// Ticks the owned field f has gone without a hit.
-export function fieldIdle(world, f) {
-  return idleOf(world)[f] || 0;
-}
-
-// After everyone has acted: owned fields that gave nothing this tick count
-// one more idle tick, and those idle for FIELD_LAPSE ticks go free. Passing
-// a field on with GIVE does not reset its count.
-export function lapseFields(world) {
-  const idle = idleOf(world);
-  const lapsed = [];
-  (world.fields.owners || []).forEach((owner, f) => {
-    if (!owner) return;
-    idle[f] = (world.fields.fed || [])[f] ? 0 : (idle[f] || 0) + 1;
-    if (idle[f] >= FIELD_LAPSE) {
-      world.fields.owners[f] = null;
-      idle[f] = 0;
-      lapsed.push({ field: f, who: owner });
-    }
-  });
-  return lapsed;
-}
-
-export function giveField(world, from, to, f) {
-  if (fieldOwner(world, f) !== from) throw new VMError(`field ${f} is not yours`);
-  world.fields.owners[f] = to;
-}
-
-// The dead own nothing.
-export function releaseFields(world, name) {
-  const owners = world.fields.owners || [];
-  const freed = [];
-  owners.forEach((o, f) => { if (o === name) { owners[f] = null; freed.push(f); } });
-  return freed;
-}
-
-// Hand owners the food their fields gave. Food owed to someone no longer
-// alive goes to the store.
-export function settleOwed(world, people) {
-  for (const [name, n] of Object.entries(world.owed || {})) {
-    const p = people.find((x) => x.alive && x.name === name);
-    if (p) p.energy += n;
-    else world.store += n;
-  }
-  world.owed = {};
-}
-
 // A dead person's notes, kept as a file. Like any file, it is lost at the end
 // of the next year unless someone writes it again.
 export function writeGrave(world, person) {
@@ -595,15 +527,9 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
       if (d === 0) {
         world.fields.fed = world.fields.fed || [];
         world.fields.fed[f] = true;
-        const owner = fieldOwner(world, f);
-        if (owner && owner !== ctx.who) {
-          world.owed = world.owed || {};
-          world.owed[owner] = (world.owed[owner] || 0) + HARVEST_YIELD;
-        } else {
-          earned += HARVEST_YIELD;
-          if (ctx.credit) ctx.credit(HARVEST_YIELD);
-        }
-        events.push({ type: 'harvest', field: f, by: ctx.who || null, path, to: owner || ctx.who || null });
+        earned += HARVEST_YIELD;
+        if (ctx.credit) ctx.credit(HARVEST_YIELD);
+        events.push({ type: 'harvest', field: f, by: ctx.who || null, path, to: ctx.who || null });
       }
       return d;
     },
