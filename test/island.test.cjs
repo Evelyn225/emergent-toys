@@ -495,8 +495,10 @@ test('each tick says how long until starving, and warns on the last turn', async
   assert.match(starving(w, p), /die in 5 ticks/);
   w.year = 1; // second year: 2 a tick
   assert.match(starving(w, p), /die in 3 ticks/);
+  p.energy = 6;
+  assert.match(starving(w, p), /weak with hunger.*die in 3 ticks/);
   p.energy = 2;
-  assert.match(starving(w, p), /last turn/);
+  assert.match(starving(w, p), /last turn you will ever have/);
 });
 
 test('every islander has a feeling about death, and two of the living always want opposite things', async () => {

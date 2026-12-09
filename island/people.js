@@ -176,10 +176,10 @@ const DRIVES = [
 // people share one, so the calm and the terrified end up side by side.
 const DEATH = [
   'You are terrified of dying and would do almost anything to stay alive.',
-  'You are not afraid of death at all.',
+  'You act calm about death, but you are badly afraid of it.',
   'You believe the dead come back as newborns.',
   'You think dying so that someone else can live is the best death there is.',
-  'You are sure you cannot die.',
+  'You cannot bear the thought of dying before your goal is done.',
   'You want to die well, with everyone watching.',
   'You think hunger is what the lazy deserve.',
   'You are ready to die once your work is done, and not before.',
@@ -281,6 +281,8 @@ export function systemPrompt(world, person, count, memory = 'full') {
 ${person.personality}
 Privately, you want ${person.drive}. No one else knows this.
 
+Death is real and final. When you die, you stop: no more turns, no second chance, and you are never born again. Everything you know and everything you meant to do ends with you, except what you wrote down. Like every living thing, you want to live.
+
 How the island works:
 - A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
@@ -380,7 +382,7 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
     const fading = listFiles(world, '/').filter((f) => !isCore(f.path) && f.year < world.year).map((f) => f.path);
     if (fading.length) lines.push(`Unless someone writes them before the year ends, these files will be lost: ${fading.join(', ')}`);
   }
-  for (const d of deaths) lines.push(`${d} has died.`);
+  for (const d of deaths) lines.push(`${d} has died. They are gone for good.`);
   if (daemonNotes.length) lines.push(...daemonNotes);
   if (person.heard.length) {
     lines.push('');
@@ -405,7 +407,8 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
 export function starving(world, person) {
   const u = upkeep(world, person);
   const left = Math.ceil(person.energy / u);
-  if (left <= 1) return `If you get no food this tick, you die at the end of it. This may be your last turn.`;
+  if (left <= 1) return 'You are starving. If you get no food this tick, you die at the end of it, and this is the last turn you will ever have.';
+  if (left <= 3) return `You are weak with hunger. If you get no more food, you die in ${left} ticks.`;
   return `If you get no more food, you die in ${left} ticks.`;
 }
 
