@@ -136,16 +136,10 @@ export function mockThinker() {
 
 function harvester(field) {
   return [
-    '; search every tune',
-    '0 0 STORE',
-    'top:',
-    `0 LOAD ${field} HARVEST`,
+    '; a different guess every tick',
+    `SENSE TICK 16 MOD ${field} HARVEST`,
     'DUP 0 EQ JNZ fed',
-    '-1 EQ JNZ resting',
-    '0 LOAD 1 ADD 0 STORE',
-    '0 LOAD 16 LT JNZ top',
-    'SHOW "nothing" HALT',
+    'PRINT SHOW "away" HALT',
     'fed: DROP SHOW "fed" HALT',
-    'resting: SHOW "resting" HALT',
   ];
 }

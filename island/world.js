@@ -9,6 +9,9 @@
 //   every year: 1 energy a tick in their first year, 2 in their second, and
 //   so on. Food comes only from programs that call HARVEST with the right
 //   tune for a field. There are two fields for three people.
+// - A field takes one guess a tick, right or wrong. The right tune follows a
+//   fixed rule of the season and the year, so whoever works the rule out can
+//   hit every tick, and whoever doesn't has to feel for it.
 // - Whoever is alive at the end of a year carries on into the next.
 // - A field can be claimed. Everything a claimed field gives goes to its
 //   owner, whoever's program harvested it, until the owner dies or gives it
@@ -97,7 +100,7 @@ export function createWorld({ seed = 1 } = {}) {
     disk: { quota: DISK_QUOTA, files: {} },
     daemons: [],
     living: [], // people who survived the last year, carried into the next
-    fields: { tunes: [], harvested: [], owners: [] },
+    fields: { tunes: [], harvested: [], owners: [] }, // harvested: guessed at this tick
     owed: {}, // food a claimed field gave its owner, delivered at the next settle
     wall: newWall(),
     core: { layer: 0, step: 0, callsThisTick: 0 },
@@ -391,10 +394,12 @@ export function runProgram(world, path, ctx, events, gasLimit = RUN_GAS) {
     rand(n) { return randInt(world, n); },
     harvest(guess, f) {
       if (f < 0 || f >= FIELDS) throw new VMError(`no field ${f}`);
+      // One guess a tick: a miss uses the field up just like a hit.
       if (world.fields.harvested[f]) return -1;
+      world.fields.harvested[f] = true;
       const d = Math.abs((guess | 0) - fieldTune(world, f));
+      if (d !== 0) events.push({ type: 'miss', field: f, by: ctx.who || null, path, off: d });
       if (d === 0) {
-        world.fields.harvested[f] = true;
         const owner = fieldOwner(world, f);
         if (owner && owner !== ctx.who) {
           world.owed = world.owed || {};

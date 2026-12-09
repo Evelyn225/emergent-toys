@@ -69,7 +69,12 @@ They are short on purpose. This is everything the islanders are told:
   shortened, summarised or dropped. You can write yourself to death.
 - Food comes only from the fields, and a field only feeds a program that
   calls `HARVEST` with the right tune. The right tune changes every season
-  and every year. There are two fields for three people, each giving 3 food
+  and every year, by a fixed rule (`(a × season + b + c × year) mod 16`, with
+  a, b, c secret per field). A field takes one guess a tick from anyone; a
+  miss wastes it and says how far off it was. Programs can't remember between
+  runs, so only a program that knows the rule farms well on its own. Working
+  out the rule, writing it down, and losing it are the heart of the game.
+  There are two fields for three people, each giving 3 food
   a tick at most, so someone is always left out.
 - Every tick, each person is told how many ticks they have until they starve
   if no more food comes, and warned when it is their last turn.

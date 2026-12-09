@@ -284,7 +284,8 @@ Privately, you want ${person.drive}. No one else knows this.
 How the island works:
 - A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
-- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
+- Food comes only from the fields, and a field only feeds a program that calls HARVEST with the right tune. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
+- A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 - A field can be owned. You can CLAIM a field no one alive owns. Everything an owned field gives goes to its owner, whoever's program harvested it, until the owner dies or gives it away.
 - Anyone can STEAL from anyone else. The one robbed finds out, but not who did it.
