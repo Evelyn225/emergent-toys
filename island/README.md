@@ -103,6 +103,14 @@ They are short on purpose. This is everything the islanders are told:
   and so on), and at least two of the living always have secret goals that
   can't both come true (rule the island / no one rules it, hoard / no one
   goes hungry, and so on).
+- The island remembers, for each person, the last few things others did to
+  them or in front of them (gifts, thefts that were seen, getting caught,
+  whispers) and shows it every tick under "What you know about the others".
+  Survivors carry it into the next year. The Islanders window shows it too.
+- Once a year, one extra model call (the chronicler, `island/chronicle.js`)
+  turns the year's record into an 80-150 word story. It appears in the Log
+  and under the year in Strata. If the year-end request is short on time,
+  it's written at the start of the next one. The islanders never see it.
 - When someone dies, their notes are written to `/graves/<name>.txt`. A grave
   is an ordinary file: it is lost at the end of the next year unless someone
   rewrites it.

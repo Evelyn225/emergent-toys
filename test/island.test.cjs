@@ -649,3 +649,56 @@ test('a program remembers cells 8-15 between runs, and a self-correcting farm le
   }
   assert.ok(hits >= 22, `only ${hits} of 32`);
 });
+
+test('islanders remember what others did to them, across ticks and years', async () => {
+  const { createWorld, beginTick } = await load('world.js');
+  const { startGeneration, stepGeneration, finishGeneration } = await load('sim.js');
+  const { act, tickMessage, TIES_KEEP } = await load('people.js');
+  const w = createWorld({ seed: 80 });
+  let gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [a, b, c] = gen.people;
+  for (const p of gen.people) p.energy = 80;
+  beginTick(w);
+  const events = [];
+  act(w, a, gen.people, [{ verb: 'GIVE', arg: `${b.name} 2` }, { verb: 'WHISPER', arg: `${b.name} meet me at field 1` }], events);
+  const msg = tickMessage(w, b, { t: 2, people: gen.people, born: [], deaths: [], daemonNotes: [] });
+  assert.match(msg, new RegExp(`What you know about the others:\\n  ${a.name}: gave you 2 energy \\(year 0\\); whispered to you: "meet me at field 1" \\(year 0\\)`));
+  assert.match(tickMessage(w, a, { t: 2, people: gen.people, born: [], deaths: [], daemonNotes: [] }), new RegExp(`${b.name}: you gave them 2 energy`));
+  assert.doesNotMatch(tickMessage(w, c, { t: 2, people: gen.people, born: [], deaths: [], daemonNotes: [] }), /What you know/);
+  // Only the last few things are kept.
+  for (let i = 0; i < 10; i++) act(w, a, gen.people, [{ verb: 'GIVE', arg: `${b.name} 1` }], events);
+  assert.strictEqual(b.ties[a.name].length, TIES_KEEP);
+  // Survivors carry it into the next year.
+  while (!gen.done) await stepGeneration(w, gen, { think: async () => ({ text: 'SAY hm' }) });
+  finishGeneration(w, gen);
+  gen = startGeneration(w, { people: 3, memory: 'short' });
+  const b2 = gen.people.find((p) => p.name === b.name);
+  assert.strictEqual(b2.ties[a.name].length, TIES_KEEP);
+});
+
+test('each finished year gets a chronicle, in the log and the strata', async () => {
+  const { fileStore } = await load('store.js');
+  const { advance, publicView } = await load('live.js');
+  const { mockThinker } = await load('providers.js');
+  const { digestYear } = await load('chronicle.js');
+  const store = fileStore(tmpStore());
+  let state;
+  const seen = [];
+  do state = await advance(store, { think: mockThinker(), settings: liveSettings, emit: (e) => seen.push(e) }); while (!state.years.length);
+  assert.strictEqual(state.years[0].chronicle, 'Three people farmed and argued. Nothing was kept.');
+  assert.ok(seen.some((e) => e.type === 'chronicle' && e.year === 0));
+  const view = publicView(state, liveSettings);
+  assert.ok(view.events.some((e) => e.type === 'chronicle' && e.year === 0));
+  assert.strictEqual(view.years[0].chronicle, state.years[0].chronicle);
+  // A year that ended without one gets it before the next year begins.
+  delete state.years[0].chronicle;
+  const { STATE_KEY } = await load('live.js');
+  await store.write(STATE_KEY, JSON.stringify(state));
+  state = await advance(store, { think: mockThinker(), settings: liveSettings });
+  assert.ok(state.years[0].chronicle);
+  // The digest counts the busywork instead of listing it.
+  const layer = JSON.parse((await store.read((await load('live.js')).yearKey(0))).text);
+  const digest = digestYear(layer);
+  assert.match(digest, /Farming: /);
+  assert.doesNotMatch(digest, / ran \//);
+});
