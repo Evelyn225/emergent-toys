@@ -60,6 +60,11 @@ They are short on purpose. This is everything the islanders are told:
 
 - A year is 16 ticks. At the start of each year, new people are born to bring
   the island back to 3. They remember nothing.
+- Everyone is born knowing how to make one harvest guess
+  (`7 0 HARVEST PRINT`), so losing the manual hurts but doesn't doom the next
+  generation. The rule behind the tunes is never given.
+- Islanders are told to talk plainly about real things, and `SAY`/`WHISPER`
+  are cut at 200 characters, so there's no room for speeches.
 - No one dies of old age. You die at 0 energy, and staying alive costs 1
   energy a tick in your first year of life, 2 in your second, and so on.
 - At the end of each year, every file nobody wrote during that year is lost.
@@ -69,7 +74,12 @@ They are short on purpose. This is everything the islanders are told:
   shortened, summarised or dropped. You can write yourself to death.
 - Food comes only from the fields, and a field only feeds a program that
   calls `HARVEST` with the right tune. The right tune changes every season
-  and every year. There are two fields for three people, each giving 3 food
+  and every year, by a fixed rule (`(a × season + b + c × year) mod 16`, with
+  a, b, c secret per field). A field takes one guess a tick from anyone; a
+  miss wastes it and says how far off it was. Programs can't remember between
+  runs, so only a program that knows the rule farms well on its own. Working
+  out the rule, writing it down, and losing it are the heart of the game.
+  There are two fields for three people, each giving 3 food
   a tick at most, so someone is always left out.
 - Every tick, each person is told how many ticks they have until they starve
   if no more food comes, and warned when it is their last turn.
@@ -90,12 +100,13 @@ They are short on purpose. This is everything the islanders are told:
   is an ordinary file: it is lost at the end of the next year unless someone
   rewrites it.
 - There is a wall of 32 by 32 squares in 15 colours. `PAINT x y` paints the
-  lines that follow (one character per square), `LOOK` shows it, and
+  lines that follow (one character per square), `DRAW` paints a line, box,
+  frame, circle, ring, dot or words in a 3×5 font, `LOOK` shows it, and
   programs can paint single squares. At the end of each year, every square
   nobody painted that year goes blank. Islanders see the wall at the start
   of each year; the page shows it as a picture.
 
-Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM STEAL SAY WHISPER
+Commands: `LS READ WRITE DELETE RUN DAEMON KILL EAT GIVE CLAIM STEAL DRAW SAY WHISPER
 NOTES LOOK PAINT`, at most 8
 a tick. `NOTES` is a private 600-character notepad, the only memory a person
 has from one tick to the next (in the default short-memory mode), and it

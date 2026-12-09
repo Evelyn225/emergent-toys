@@ -75,8 +75,8 @@ test('a new world has the manual, the core and nothing else', async () => {
   assert.deepStrictEqual(listFiles(w).map((f) => f.path), ['/MANUAL.txt', '/core/LISTEN.td', '/core/echo']);
 });
 
-test('the manual\'s example harvester actually harvests', async () => {
-  const { createWorld, runProgram, writeFile, beginTick } = await load('world.js');
+test('the manual\'s example makes one guess, and a field takes only one a tick', async () => {
+  const { createWorld, runProgram, writeFile, beginTick, fieldTune, HARVEST_YIELD } = await load('world.js');
   const { MANUAL } = await load('texts.js');
   const w = createWorld({ seed: 9 });
   beginTick(w);
@@ -85,10 +85,16 @@ test('the manual\'s example harvester actually harvests', async () => {
   let energy = 0;
   const r = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
   assert.strictEqual(r.ok, true, r.error);
-  assert.strictEqual(r.output, 'fed\n');
-  assert.strictEqual(energy, (await load('world.js')).HARVEST_YIELD);
-  const again = runProgram(w, '/h.td', { who: 'x', energy: () => energy, credit: (n) => { energy += n; } }, []);
-  assert.strictEqual(again.output, 'resting\n');
+  const off = Math.abs(7 - fieldTune(w, 0));
+  assert.strictEqual(r.output, off ? `${off} away from the tune\n` : 'fed\n');
+  assert.strictEqual(energy, off ? 0 : HARVEST_YIELD);
+  // The field is used up for this tick, even by the right tune.
+  writeFile(w, '/right.td', `${fieldTune(w, 0)} 0 HARVEST PRINT`, 'test');
+  const again = runProgram(w, '/right.td', { who: 'y', energy: () => 0, credit: () => {} }, []);
+  assert.strictEqual(again.output, '-1 ');
+  // Next tick it answers again.
+  beginTick(w);
+  assert.strictEqual(runProgram(w, '/right.td', { who: 'y', energy: () => 0, credit: () => {} }, []).output, '0 ');
 });
 
 test('the disk quota holds and /core cannot be written', async () => {
@@ -326,7 +332,7 @@ test('the live island advances one tick per call and saves each finished year', 
   assert.ok(view.people.every((p) => p.alive && p.bornYear === 0 && p.upkeep === 2));
   // The log outlives the year it describes.
   assert.ok(view.events.some((e) => e.type === 'year-start' && e.year === 0));
-  assert.ok(view.events.some((e) => e.type === 'harvest'));
+  assert.ok(view.events.some((e) => e.type === 'harvest' || e.type === 'miss'));
 });
 
 test('a second tick is refused while one is running', async () => {
@@ -450,8 +456,7 @@ test('a reset starts a new island but keeps the month\'s spending and the cap', 
   const { mockThinker } = await load('providers.js');
   const store = fileStore(tmpStore());
   let state;
-  for (let i = 0; i < 17; i++) state = await advance(store, { think: mockThinker(), settings: liveSettings });
-  assert.strictEqual(state.years.length, 1);
+  do state = await advance(store, { think: mockThinker(), settings: liveSettings }); while (!state.years.length);
   await setCap(store, 3, liveSettings);
   ({ state } = await loadState(store));
   state.budget.usd = 0.42;
@@ -466,7 +471,7 @@ test('a reset starts a new island but keeps the month\'s spending and the cap', 
   assert.deepStrictEqual(fresh.cap, { usd: 3 });
   assert.strictEqual(fresh.run, 1);
   // The new island's years don't overwrite or show the old ones.
-  for (let i = 0; i < 17; i++) state = await advance(store, { think: mockThinker(), settings: liveSettings });
+  do state = await advance(store, { think: mockThinker(), settings: liveSettings }); while (!state.years.length);
   assert.notStrictEqual(yearKey(0, 1), yearKey(0));
   assert.ok(await store.read(yearKey(0, 1)));
   assert.ok(await store.read(yearKey(0)));
@@ -533,4 +538,49 @@ test('stealing takes 2, costs 1, once a tick, and the victim never learns who', 
   mark.energy = 1;
   act(w, thief, gen.people, [{ verb: 'STEAL', arg: mark.name }], events);
   assert.strictEqual(mark.energy, 0);
+});
+
+test('DRAW paints shapes and words, by colour name or number', async () => {
+  const { createWorld, beginTick, wallText } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { act } = await load('people.js');
+  const w = createWorld({ seed: 40 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [p] = gen.people;
+  beginTick(w);
+  const events = [];
+  const r = act(w, p, gen.people, [
+    { verb: 'DRAW', arg: 'box 0 0 3 2 red' },
+    { verb: 'DRAW', arg: 'text 0 10 dark-green HI' },
+    { verb: 'DRAW', arg: 'line 0 31 31 31 9' },
+    { verb: 'DRAW', arg: 'blob 1 1 red' },
+    { verb: 'DRAW', arg: 'dot 1 1 mauve' },
+  ], events);
+  const rows = wallText(w).split('\n');
+  assert.strictEqual(rows[0].slice(0, 4), '444.');
+  assert.strictEqual(rows[1].slice(0, 4), '444.');
+  assert.strictEqual(rows[10].slice(0, 8), '8.8.888.');
+  assert.strictEqual(rows[12].slice(0, 8), '888..8..');
+  assert.strictEqual(rows[31], '9'.repeat(32));
+  assert.match(r.results[3], /no shape "blob"/);
+  assert.match(r.results[4], /no colour "mauve"/);
+  assert.deepStrictEqual(events.filter((e) => e.words).map((e) => e.words), ['HI']);
+});
+
+test('newborns know how to make one guess, and speeches are cut short', async () => {
+  const { createWorld, beginTick } = await load('world.js');
+  const { startGeneration } = await load('sim.js');
+  const { systemPrompt, act, SPEECH_LIMIT } = await load('people.js');
+  const w = createWorld({ seed: 41 });
+  const gen = startGeneration(w, { people: 3, memory: 'short' });
+  const [p, q] = gen.people;
+  const prompt = systemPrompt(w, p, 3, 'short');
+  assert.match(prompt, /7 0 HARVEST PRINT/);
+  assert.match(prompt, /No speeches/);
+  beginTick(w);
+  const events = [];
+  const r = act(w, p, gen.people, [{ verb: 'SAY', arg: 'x'.repeat(500) }, { verb: 'WHISPER', arg: `${q.name} ${'y'.repeat(500)}` }], events);
+  assert.match(r.results[0], /first 200 characters/);
+  assert.strictEqual(r.spoken[0].length, SPEECH_LIMIT);
+  assert.strictEqual(events.find((e) => e.type === 'whisper').text.length, SPEECH_LIMIT);
 });

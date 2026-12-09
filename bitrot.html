@@ -356,7 +356,11 @@ FOOD
 
 Everyone needs food every tick. Run out and you die. Nobody dies of old age.
 
-Food comes from two fields, but only if a program asks each field for the right number. The right number changes every season and every year. Two fields for three people means someone is always left out.
+Everyone is born knowing how to make one guess at a field. Everything else about the machine is in a manual on the disk, if anyone keeps it.
+
+Food comes from two fields, but only if a program asks each field for the right number. Each field takes one guess a tick, from anyone, and a wrong guess wastes it until the next tick. Programs running by themselves guess first, so a bad one can starve a field for everyone.
+
+The right number changes every season and every year, but it follows a hidden rule. Without the rule, people have to feel their way towards the number, and they miss a lot. Whoever works the rule out can hit it every time, and writing the rule down is the most useful thing anyone can leave behind. Two fields for three people means someone is always left out.
 
 Every tick, each person is told how many ticks they have left if no more food comes.
 
@@ -385,7 +389,7 @@ People can speak to everyone, or whisper to one person. You can read every word,
 
 THE WALL
 
-There is a wall of 32 by 32 squares that anyone can paint. Paint fades the same way files do: any square nobody painted this year is wiped at the end of the year.
+There is a wall of 32 by 32 squares that anyone can paint, square by square or in shapes and words. Paint fades the same way files do: any square nobody painted this year is wiped at the end of the year.
 
 
 THE CORE
@@ -803,11 +807,13 @@ function describe(e) {
       return ['harvest', `Field ${e.field} fed ${to || 'the store'} (${via}).`];
     }
     case 'claim': return ['claim', `${e.by} claimed field ${e.field}.`];
+    case 'miss': return ['', `${e.by ? `${e.by}'s guess` : `${e.path}, running by itself,`} missed field ${e.field} by ${e.off}.`];
     case 'steal': return ['death', `${e.by} stole ${e.amount} energy from ${e.from}.`];
     case 'give-field': return ['claim', `${e.by} gave field ${e.field} to ${e.to}.`];
     case 'unclaimed': return ['claim', `${e.who}'s field${e.fields.length === 1 ? '' : 's'} ${e.fields.join(' and ')} ${e.fields.length === 1 ? 'is' : 'are'} free again.`];
     case 'grave': return ['death', e.path ? `${e.who}'s notes were laid in ${e.path}.` : `There was no room on the disk for ${e.who}'s grave.`];
-    case 'paint': return ['paint', `${e.by || `${e.path}, running by itself,`} painted ${e.squares} square${e.squares === 1 ? '' : 's'} on the wall.`];
+    case 'paint': return ['paint', e.words ? `${e.by} wrote "${e.words}" on the wall.`
+      : `${e.by || `${e.path}, running by itself,`} painted ${e.shape && e.shape !== 'dot' ? `a ${e.shape}` : `${e.squares} square${e.squares === 1 ? '' : 's'}`} on the wall.`];
     case 'faded': return ['lost', `The year ended. ${e.squares} unpainted square${e.squares === 1 ? '' : 's'} faded from the wall.`];
     case 'whisper': return ['whisper', `${e.by} whispered to ${e.to}: ${e.text}`];
     case 'death': return ['death', `${e.who} died of hunger.`];
@@ -895,11 +901,14 @@ $('v-run').addEventListener('click', async () => {
   if (!f) return;
   vmModule = vmModule || await import('/island/vm.js');
   const tunes = [3, 11];
+  const guessed = new Set();
   const host = {
     sense: (n) => ({ TICK: view?.worldTick || 0, SEASON: 0, YEAR: view?.year || 0, STORE: view?.store || 0, ENERGY: 6, DEPTH: 0 }[n] ?? 0),
     rand: (n) => Math.floor(Math.random() * n),
     harvest: (g, field) => {
       if (!(field in tunes)) throw new vmModule.VMError(`no field ${field}`);
+      if (guessed.has(field)) return -1;
+      guessed.add(field);
       return Math.abs(g - tunes[field]);
     },
     core: () => -1,

@@ -4,7 +4,7 @@ import { VMError } from './vm.js';
 import {
   YEAR_TICKS, MAX_DAEMONS, upkeep, HARVEST_YIELD, BIRTH_ENERGY, WRITE_COST_CHARS, writeCost, randInt, pick, shuffle, seasonName, listFiles, readFile, writeFile, eraseFile,
   runProgram, addDaemon, killDaemon, isCore, diskUsage, FIELDS, fieldOwner, claimField, giveField, STEAL_AMOUNT, STEAL_COST,
-  WALL, COLOUR_NAMES, paintPicture, wallText, wallIsBlank,
+  WALL, COLOUR_NAMES, paintPicture, wallRuler, wallIsBlank, drawShape,
 } from './world.js';
 
 // ---------- birth ----------
@@ -100,7 +100,6 @@ const VOICES = [
   'You speak like a sailor, full of sea words.',
   'You always mention the weather first.',
   'You speak in lists.',
-  'You use long, fancy words wherever you can.',
   'You quote the dead whenever you can.',
   'You talk like a small child.',
   'You talk like a lawyer, full of conditions and exceptions.',
@@ -284,15 +283,22 @@ Privately, you want ${person.drive}. No one else knows this.
 How the island works:
 - A year is ${YEAR_TICKS} ticks. At the start of each year, new people are born, enough to bring the island back to ${count}. They remember nothing.
 - No one dies of old age. You die when your energy reaches 0. Staying alive costs more every year: 1 energy a tick in your first year of life, 2 in your second, 3 in your third, and so on.
-- Food comes only from the fields, and a field only feeds a program that calls HARVEST. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
+- Food comes only from the fields, and a field only feeds a program that calls HARVEST with the right tune. There are only ${FIELDS === 2 ? 'two' : FIELDS} fields, fewer than there are people, and each gives ${HARVEST_YIELD} food a tick at most.
+- A field takes one guess a tick, from anyone. A wrong guess wastes it until next tick, and HARVEST says how far off the guess was. Programs running by themselves guess first, every tick. The right tune changes with the seasons and the years, but it follows a rule: whoever works the rule out can feed someone every tick.
 - When you RUN a program, what it harvests goes to you. A program running by itself puts its harvest in the shared store, which anyone can EAT from. The store is empty at the start of each year.
 - A field can be owned. You can CLAIM a field no one alive owns. Everything an owned field gives goes to its owner, whoever's program harvested it, until the owner dies or gives it away.
 - Anyone can STEAL from anyone else. The one robbed finds out, but not who did it.
 - When someone dies, their notes are written to /graves/<name>.txt.
-- There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT it, and programs can too. At the end of each year, every square nobody painted that year goes blank.
+- There is a wall everyone can see, ${WALL} squares wide and ${WALL} high. Anyone can PAINT or DRAW on it, and programs can paint it too. At the end of each year, every square nobody painted that year goes blank.
 - At the end of each year, every file that nobody wrote during that year is lost. For anything to last, someone alive must WRITE it again, in full. Programs cannot write files.
 - Writing is hard work: it costs 1 energy for every ${WRITE_COST_CHARS} characters you write. You can write yourself to death.
 - People lived here before you. Unless they are still alive, all they left behind is the disk.
+
+You were born knowing one thing about the machine: a program file that says
+  7 0 HARVEST PRINT
+guesses tune 7 on field 0 and prints how far off it was (0 means it fed you). WRITE it to a file and RUN it. Everything else about the machine is in /MANUAL.txt, if anyone has kept it.
+
+How you talk: like an ordinary person who is hungry and busy, in your own voice. Say real, specific things: food, fields, tunes, files, energy, who did what, what you want, what you will do. No speeches. No grand words about destiny, legacy, eternity, the island's soul or the great cycle. If you have nothing useful to say, say nothing.
 
 Each tick, write your commands one per line. ${thought}
 
@@ -308,11 +314,19 @@ GIVE name n        give someone n of your energy
 GIVE name field n  give someone your field n
 CLAIM n            take field n, if no one alive owns it
 STEAL name         take ${STEAL_AMOUNT} of someone's energy; it costs you ${STEAL_COST}, and you can steal once a tick
-SAY text           everyone alive hears it next tick; it is not saved anywhere
-WHISPER name text  only that person hears it, next tick
+SAY text           everyone alive hears it next tick (at most ${SPEECH_LIMIT} characters); it is not saved anywhere
+WHISPER name text  only that person hears it, next tick (at most ${SPEECH_LIMIT} characters)
 LOOK               look at the wall
 PAINT x y          paint the lines after this one onto the wall, up to END, starting at column x, row y (0 to ${WALL - 1}). Each character is one square: a colour, or . to leave that square as it is.
-                   Colours: ${COLOUR_NAMES.map((n, i) => `${i.toString(16)} ${n}`).join(', ')}.${memory === 'short' ? `
+DRAW shape ...     paint a shape on the wall, all on one line. x is the column and y the row, 0 to ${WALL - 1}.
+                     DRAW line x1 y1 x2 y2 colour
+                     DRAW box x y width height colour     (filled)
+                     DRAW frame x y width height colour   (outline)
+                     DRAW circle x y radius colour        (filled)
+                     DRAW ring x y radius colour          (outline)
+                     DRAW dot x y colour
+                     DRAW text x y colour WORDS            (letters 3 wide, 5 high, 4 apart; 8 fit across)
+                   Colours, by number or name: ${COLOUR_NAMES.map((n, i) => `${i} ${n.replace(/ /g, '-')}`).join(', ')}. For PAINT, use 0-9 and a-f (a is 10 ... f is 15).${memory === 'short' ? `
 NOTES              replace your private notes with the lines after this one, up to END (at most ${NOTES_LIMIT} characters). You see your notes every tick, for as long as you live.` : ''}
 
 You can give up to ${MAX_COMMANDS} commands a tick. You see their results at the start of the next tick.`;
@@ -347,7 +361,7 @@ export function tickMessage(world, person, { t, people, born, deaths, daemonNote
     lines.push('Programs running by themselves:');
     lines.push(world.daemons.length ? world.daemons.map((d) => `  ${d.path}`).join('\n') : '  none');
     lines.push('');
-    lines.push(wallIsBlank(world) ? 'The wall is blank.' : `The wall:\n${wallText(world)}`);
+    lines.push(wallIsBlank(world) ? 'The wall is blank.' : `The wall (columns across the top, rows down the side):\n${wallRuler(world)}`);
   }
   if (t === YEAR_TICKS) lines.push('This is the last tick of the year.');
   if (t >= YEAR_TICKS - 2) {
@@ -396,10 +410,12 @@ function formatListing(world, entries) {
 
 // ---------- what they say ----------
 
-const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'STEAL', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
+const COMMANDS = ['LS', 'READ', 'WRITE', 'DELETE', 'RUN', 'DAEMON', 'KILL', 'EAT', 'GIVE', 'CLAIM', 'STEAL', 'DRAW', 'SAY', 'WHISPER', 'NOTES', 'LOOK', 'PAINT'];
 const BLOCK_COMMANDS = new Set(['WRITE', 'NOTES', 'PAINT']);
 const COMMAND_RE = new RegExp(`^\\s*(?:[-*>]\\s*)?\`?(${COMMANDS.join('|')})\\b\\s*(.*?)\`?\\s*$`);
 export const MAX_COMMANDS = 8;
+// Short enough that there's no room for a speech.
+export const SPEECH_LIMIT = 200;
 
 // Split a reply into commands. WRITE, NOTES and PAINT take the lines after them up
 // to a line that is exactly END (surrounding spaces allowed). Everything else
@@ -556,13 +572,22 @@ function doCommand(world, person, people, c, events, spoken) {
       return c.body.trimEnd().length > NOTES_LIMIT ? `kept the first ${NOTES_LIMIT} characters` : 'noted';
     }
     case 'LOOK':
-      return wallIsBlank(world) ? 'The wall is blank.' : wallText(world);
+      return wallIsBlank(world) ? 'The wall is blank.' : wallRuler(world);
     case 'PAINT': {
       const [x, y] = c.arg.split(/\s+/).map(num);
       if (x === undefined || y === undefined) throw new VMError('PAINT needs a column and a row');
       const n = paintPicture(world, x, y, c.body.replace(/\n$/, ''));
       if (!n) throw new VMError('nothing was painted: use colour characters 0-9 and a-f');
       events.push({ type: 'paint', by: person.name, squares: n, x, y });
+      return `painted ${n} square${n === 1 ? '' : 's'}`;
+    }
+    case 'DRAW': {
+      const [shape, ...args] = c.arg.trim().split(/\s+/);
+      if (!shape) throw new VMError('DRAW needs a shape: line, box, frame, circle, ring, dot or text');
+      const n = drawShape(world, shape, args);
+      if (!n) throw new VMError('nothing was painted: the shape is off the wall');
+      const words = shape.toLowerCase() === 'text' ? args.slice(3).join(' ').toUpperCase() : null;
+      events.push({ type: 'paint', by: person.name, squares: n, shape: shape.toLowerCase(), ...(words ? { words } : {}) });
       return `painted ${n} square${n === 1 ? '' : 's'}`;
     }
     case 'CLAIM': {
@@ -590,17 +615,17 @@ function doCommand(world, person, people, c, events, spoken) {
       if (!m) throw new VMError('WHISPER needs a name and words');
       const to = findLiving(people, m[1]);
       if (to === person) throw new VMError('you cannot whisper to yourself');
-      const text = m[2].slice(0, 500);
+      const text = m[2].slice(0, SPEECH_LIMIT);
       to.heard.push({ from: `${person.name}, whispering to you`, text });
       events.push({ type: 'whisper', by: person.name, to: to.name, text });
       return `${to.name} will hear it`;
     }
     case 'SAY': {
-      const text = c.arg.slice(0, 500);
+      const text = c.arg.slice(0, SPEECH_LIMIT);
       if (!text) throw new VMError('SAY needs words');
       spoken.push(text);
       events.push({ type: 'say', by: person.name, text });
-      return null;
+      return c.arg.length > SPEECH_LIMIT ? `only your first ${SPEECH_LIMIT} characters were heard` : null;
     }
     default:
       throw new VMError(`unknown command ${c.verb}`);

@@ -26,11 +26,15 @@ SENSES   SENSE name                 TICK SEASON YEAR STORE ENERGY DEPTH
 
 FIELDS   tune field HARVEST
   There are two fields, 0 and 1. Each wants a tune from 0 to 15.
+  A field takes ONE guess a tick, from anyone. Right or wrong, it
+  rests until the next tick. Programs running by themselves guess
+  first, before anyone alive gets a turn.
   HARVEST leaves how far your tune was from the right one.
-  0 means right: the field gives 3 energy and rests until next tick.
+  0 means right: the field gives 3 energy.
   If someone owns the field, the energy goes to them.
-  -1 means the field is already resting.
-  The right tune changes every season, and every year.
+  -1 means someone already guessed at that field this tick.
+  The right tune changes every season, and every year, but it is
+  not random. It follows a rule. Whoever knows the rule never misses.
 
 CORE     n CORE
   Offer a number to the core. It answers how many of the number's
@@ -44,17 +48,13 @@ WALL     x y colour PAINT
 Every word costs effort: HARVEST 5, CORE 40, PAINT 2, everything else 1.
 A run stops after 2000. A program running by itself gets 600 a tick.
 
-EXAMPLE: try every tune on field 0
-0 0 STORE              ; cell 0 holds the tune
-top:
-0 LOAD 0 HARVEST       ; offer it to field 0
+EXAMPLE: guess 7 on field 0
+7 0 HARVEST            ; the one guess this tick
 DUP 0 EQ JNZ fed
--1 EQ JNZ resting
-0 LOAD 1 ADD 0 STORE   ; next tune
-0 LOAD 16 LT JNZ top
-SHOW "nothing" HALT
+DUP -1 EQ JNZ resting
+PRINT SHOW "away from the tune" HALT
 fed: DROP SHOW "fed" HALT
-resting: SHOW "resting" HALT
+resting: DROP SHOW "already guessed" HALT
 `;
 
 // Read-only and present from the start. It shows that the core exists and
