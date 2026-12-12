@@ -119,6 +119,7 @@ function drawBox(b, shade, intersect = rayBox) {
   }
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
+  if (!(typeof rayRod === 'function' && intersect === rayRod) && !b.planes && b.ax == null && !b.noAxisLine) { const axis = thinAxisOf(b, far); if (axis) drawThinAxis(b, shade, axis, homeLight); }
   const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
   for (let c = c0; c < c1; c++) {
     const cx = 2 * (c + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
@@ -146,6 +147,52 @@ function drawBox(b, shade, intersect = rayBox) {
       if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
       if (drew) { ZB[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
+  }
+}
+// ---- thin parts. A ray finds a part only if it crosses the cell's one ray, so a cord, pole, rail or leg thinner than a
+// cell comes out dashed or not at all. drawBox calls this for any long thin box (its two short sides under a third of
+// its long one) that is thinner than a cell at its far end: a solid line of cells one wide down its middle, painted by
+// the part's own shade, drawn first so the part itself covers it wherever it is wide enough to be hit. (Rods, rayRod,
+// already never get thinner than a cell; shapes given by planes, and capsules carrying their own ends, are skipped;
+// b.noAxisLine opts out.)
+function thinAxisOf(b, far) {
+  const hz = (b.z1 - b.z0) / 2, L = Math.max(b.hl, b.hw, hz);
+  const mid = b.hl + b.hw + hz - L - Math.min(b.hl, b.hw, hz);
+  if (!(mid > 0) || mid > L * 0.34 || mid * 2 * projX / far >= 1) return null;
+  const zc = (b.z0 + b.z1) / 2;
+  if (L === hz) return { a: [b.x, b.y, b.z0], e: [b.x, b.y, b.z1], dir: 'z', r: mid };
+  const [ux, uy] = L === b.hl ? [b.c, b.s] : [-b.s, b.c];
+  return { a: [b.x - ux * L, b.y - uy * L, zc], e: [b.x + ux * L, b.y + uy * L, zc], dir: L === b.hl ? 'u' : 'v', r: mid };
+}
+function drawThinAxis(b, shade, axis, homeLight) {
+  let [x0, y0, z0] = axis.a, [x1, y1, z1] = axis.e, d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  const near = 0.03;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const c1 = cols / 2 + (-dy * x1 + dx * y1) * projX / d1, r1 = hor - (z1 - eye) * projY / d1;
+  const dc = c1 - c0, dr = r1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  // the side of the part facing us, as rayBox would report it: its face number, its normal, a point on it
+  const vu = -(dx * b.c + dy * b.s), vv = -(-dx * b.s + dy * b.c);
+  const side = axis.dir === 'u' ? (vv > 0 ? [3, 0, 1] : [4, 0, -1]) : axis.dir === 'v' ? (vu > 0 ? [1, 1, 0] : [2, -1, 0])
+    : Math.abs(vu) > Math.abs(vv) ? (vu > 0 ? [1, 1, 0] : [2, -1, 0]) : (vv > 0 ? [3, 0, 1] : [4, 0, -1]);
+  const [face, nu, nv] = side, nx = b.c * nu - b.s * nv, ny = b.s * nu + b.c * nv;
+  for (let k = 0; k <= steps; k++) {
+    const f = steps ? k / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c;
+    if (d >= ZB[i]) continue;
+    const g = (d - d0) / ((d1 - d0) || 1), X = x0 + (x1 - x0) * g, Y = y0 + (y1 - y0) * g, Z = z0 + (z1 - z0) * g;
+    HIT.face = face; HIT.u = (X - b.x) * b.c + (Y - b.y) * b.s + nu * axis.r; HIT.v = -(X - b.x) * b.s + (Y - b.y) * b.c + nv * axis.r; HIT.w = Z;
+    HIT.nx = nx; HIT.ny = ny; HIT.nz = 0;
+    const bg = BG[i]; BG[i] = BG_UNSET;
+    const drew = shade(i, d, (1 - d / vis) * 15 * amb * homeLight);
+    if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = d;
+    if (drew) { ZB[i] = d; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
   }
 }
 // a box at world position (x, y) heading angle a (or cos/sin), for drawBox

@@ -18106,7 +18106,7 @@ function citySprites() {
   drawKerbFixtures(); // (kerb-fixtures-render.js)
   drawParkShrubs();
   forNear(machinesB, m => { const [vx, vy] = R(m.x, m.y); if (Math.hypot(vx, vy) < vis) drawVending(m, vx, vy); });
-  forNear(lanternsB, l => { const [vx, vy] = R(l.x, l.y); if (Math.hypot(vx, vy) < 30) drawLanternString(vx, vy, l.ax, l.ay); });
+  forNear(lanternsB, l => { const [vx, vy] = R(l.x, l.y); if (Math.hypot(vx, vy) < 30 * lodScale()) drawLanternString(vx, vy, l.ax, l.ay); });
   forNear(lightsB, s => { if (inView(rel(s.x - px), rel(s.y - py), 0.3)) drawSignal(s); });
   bridgeSprites();
   elSprites();
@@ -18164,7 +18164,7 @@ function citySprites() {
     drawFigure(vx, vy, walkGround(c.x, c.y), 0.18, c._fx || 0, c._fy || 0, copLook(c), walkPose(c, c.chase ? 'run' : 'walk'), { hold: c });
     if (c.chase && fract(T * 3) < 0.5) drawArt(vx, vy, 0.2, 0.03, 0.05, ['!'], () => C(RED, 15));
   }
-  for (const d of dropped) if (d.at === '') { const [vx, vy] = R(d.x, d.y); if (Math.hypot(vx, vy) < 12) drawDropped(d, vx, vy, 0.1); } // things you put down
+  for (const d of dropped) if (d.at === '') { const [vx, vy] = R(d.x, d.y); if (Math.hypot(vx, vy) < 12 * lodScale()) drawDropped(d, vx, vy, 0.1); } // things you put down
   if (job && job.ride) { // the fare's stop: a big marker hanging over the street
     const [vx, vy] = R(job.ride.dest[0], job.ride.dest[1]);
     drawArt(vx, vy, 0.25, 0.12, 0.18, ['\\ /', ' V '], () => C(YEL, fract(T * 2) < 0.7 ? 15 : 9));
@@ -18553,12 +18553,7 @@ function drawParkLamp(vx, vy) {
     BG[i] = lit ? C(WARM, 6 + lampsOn * 6) : C(WHITE, 1.5 + L * 0.2);
     return set(i, ' ', 0), true;
   });
-  drawBox(boxAt(vx, vy, 1, 0, 0.014, 0.014, top + 0.046, top + 0.056), STEEL.cap);
-  if (lit) drawShape(vx, vy, top - 0.04, 0.07, 0.13, (i, u, z) => {
-    const halo = Math.hypot(u / 0.07, (z - 0.065) / 0.065);
-    if (halo >= 1) return false;
-    BG[i] = C(WARM, 1 + lampsOn * 2 * (1 - halo)); return set(i, ' ', 0), true;
-  });
+  drawBox(boxAt(vx, vy, 1, 0, 0.014, 0.014, top + 0.046, top + 0.056), STEEL.cap); // (no painted halo round the globe: the bloom glows it)
 }
 
 // a bulb post along the pier's edge: a post on a little foot, and a bulb on top cycling through the colours
@@ -20271,7 +20266,6 @@ function buildStreetLampModel(ax,ay,top){
     p.moved=moved(p.ray);if(p.kind==='tube')p.lineMoved=moved(rayRod);
   }
   return {parts,draw(x,y){
-    wireLine(x,y,.062,x,y,top,.6); // (the pole as a solid line of steel underneath: far off, thinner than a cell, its turned shape would mostly miss)
     for(const p of parts){const line=p.kind==='tube'&&p.fallback&&p.box.r*2*projX/Math.max(.02,dx*(x+p.box.x)+dy*(y+p.box.y))<1.5,B=line?p.lineBox:p.box;
       drawBox({...B,x:x+B.x,y:y+B.y},line?p.lineShade:p.shade,x||y?(line?p.lineMoved:p.moved):(line?rayRod:p.ray));
     }
@@ -25572,7 +25566,8 @@ const SHOTENGAI_ROOMS = {
     props: r => {
       const p = [];
       for (let x = 2; x <= 12; x += 0.85) p.push({ ...pachinkoMachine(x, 1.5, Math.round(x * 3), 1), busy: chance(0.55) });
-      for (let x = 2.4; x <= 10.4; x += 0.85) { p.push({ ...pachinkoMachine(x, 4.9, Math.round(x * 5), -1), busy: chance(0.5) }, { ...pachinkoMachine(x, 5.45, Math.round(x * 7), 1), busy: chance(0.5) }); }
+      for (let x = 2.4; x <= 10.4; x += 0.85) { // (back to back, 0.6 apart: each is 0.6 deep, so their sides never share a plane)
+        p.push({ ...pachinkoMachine(x, 4.9, Math.round(x * 5), -1), busy: chance(0.5) }, { ...pachinkoMachine(x, 5.5, Math.round(x * 7), 1), busy: chance(0.5) }); }
       for (const s of p.slice()) { // a stool at every machine (you walk past them; sit, and you're at the machine), somebody on some
         p.push({ ...STOOL(s.cx, s.cy + s.fy * 0.6, RED, 0.45), walk: true, fx: 0, fy: -s.fy });
         if (s.busy) p.push({ ...sitting(s.cx, s.cy + s.fy * 0.6, shirt(), 0.45), face: [0, -s.fy] });
@@ -28497,7 +28492,7 @@ function marinaSprites() {
     }
   }
   const [vx, vy] = R(MARINA.x + 0.7, MARINA.office.y - 0.2); // the board at the foot of the jetty
-  if (Math.hypot(vx, vy) < 8) drawMarinaBoard(vx, vy);
+  if (Math.hypot(vx, vy) < 8 * lodScale()) drawMarinaBoard(vx, vy);
 }
 // the marina office: white clapboard, a blue roof, MARINA over the door on the side facing the road, windows looking
 // down the jetty
@@ -28901,6 +28896,7 @@ function drawBox(b, shade, intersect = rayBox) {
   }
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
+  if (!(typeof rayRod === 'function' && intersect === rayRod) && !b.planes && b.ax == null && !b.noAxisLine) { const axis = thinAxisOf(b, far); if (axis) drawThinAxis(b, shade, axis, homeLight); }
   const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
   for (let c = c0; c < c1; c++) {
     const cx = 2 * (c + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
@@ -28928,6 +28924,52 @@ function drawBox(b, shade, intersect = rayBox) {
       if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
       if (drew) { ZB[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
+  }
+}
+// ---- thin parts. A ray finds a part only if it crosses the cell's one ray, so a cord, pole, rail or leg thinner than a
+// cell comes out dashed or not at all. drawBox calls this for any long thin box (its two short sides under a third of
+// its long one) that is thinner than a cell at its far end: a solid line of cells one wide down its middle, painted by
+// the part's own shade, drawn first so the part itself covers it wherever it is wide enough to be hit. (Rods, rayRod,
+// already never get thinner than a cell; shapes given by planes, and capsules carrying their own ends, are skipped;
+// b.noAxisLine opts out.)
+function thinAxisOf(b, far) {
+  const hz = (b.z1 - b.z0) / 2, L = Math.max(b.hl, b.hw, hz);
+  const mid = b.hl + b.hw + hz - L - Math.min(b.hl, b.hw, hz);
+  if (!(mid > 0) || mid > L * 0.34 || mid * 2 * projX / far >= 1) return null;
+  const zc = (b.z0 + b.z1) / 2;
+  if (L === hz) return { a: [b.x, b.y, b.z0], e: [b.x, b.y, b.z1], dir: 'z', r: mid };
+  const [ux, uy] = L === b.hl ? [b.c, b.s] : [-b.s, b.c];
+  return { a: [b.x - ux * L, b.y - uy * L, zc], e: [b.x + ux * L, b.y + uy * L, zc], dir: L === b.hl ? 'u' : 'v', r: mid };
+}
+function drawThinAxis(b, shade, axis, homeLight) {
+  let [x0, y0, z0] = axis.a, [x1, y1, z1] = axis.e, d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  const near = 0.03;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const c1 = cols / 2 + (-dy * x1 + dx * y1) * projX / d1, r1 = hor - (z1 - eye) * projY / d1;
+  const dc = c1 - c0, dr = r1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  // the side of the part facing us, as rayBox would report it: its face number, its normal, a point on it
+  const vu = -(dx * b.c + dy * b.s), vv = -(-dx * b.s + dy * b.c);
+  const side = axis.dir === 'u' ? (vv > 0 ? [3, 0, 1] : [4, 0, -1]) : axis.dir === 'v' ? (vu > 0 ? [1, 1, 0] : [2, -1, 0])
+    : Math.abs(vu) > Math.abs(vv) ? (vu > 0 ? [1, 1, 0] : [2, -1, 0]) : (vv > 0 ? [3, 0, 1] : [4, 0, -1]);
+  const [face, nu, nv] = side, nx = b.c * nu - b.s * nv, ny = b.s * nu + b.c * nv;
+  for (let k = 0; k <= steps; k++) {
+    const f = steps ? k / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c;
+    if (d >= ZB[i]) continue;
+    const g = (d - d0) / ((d1 - d0) || 1), X = x0 + (x1 - x0) * g, Y = y0 + (y1 - y0) * g, Z = z0 + (z1 - z0) * g;
+    HIT.face = face; HIT.u = (X - b.x) * b.c + (Y - b.y) * b.s + nu * axis.r; HIT.v = -(X - b.x) * b.s + (Y - b.y) * b.c + nv * axis.r; HIT.w = Z;
+    HIT.nx = nx; HIT.ny = ny; HIT.nz = 0;
+    const bg = BG[i]; BG[i] = BG_UNSET;
+    const drew = shade(i, d, (1 - d / vis) * 15 * amb * homeLight);
+    if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = d;
+    if (drew) { ZB[i] = d; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
   }
 }
 // a box at world position (x, y) heading angle a (or cos/sin), for drawBox
@@ -56269,7 +56311,7 @@ function buildFacadePipeModel(p){
   }};
 }
 function facadePipeModel(p){let model=FACADE_PIPE_MODELS.get(p);if(!model){model=buildFacadePipeModel(p);FACADE_PIPE_MODELS.set(p,model);}return model;}
-function drawFacadePipe(p,vx,vy){facadePipeModel(p).draw(vx,vy,Math.hypot(vx,vy)<3);}
+function drawFacadePipe(p,vx,vy){facadePipeModel(p).draw(vx,vy,Math.hypot(vx,vy)<3*lodScale());}
 function drawFacadeUtilities() {
   forNear(facadePipesB, p => { const [vx, vy] = R(p.x, p.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, .05)) drawFacadePipe(p, vx, vy); });
 }
@@ -58894,7 +58936,7 @@ function netDrawDrops() {
   for (const p of net.peers.values()) for (const d of p.drops || []) {
     if (net.dropTaken.has(d.id)) continue;
     const vx = rel(d.x - px), vy = rel(d.y - py);
-    if (Math.hypot(vx, vy) < 12) drawDropped({ ...d.it, x: d.x, y: d.y, z: d.z, at: '' }, vx, vy, 0.1);
+    if (Math.hypot(vx, vy) < 12 * lodScale()) drawDropped({ ...d.it, x: d.x, y: d.y, z: d.z, at: '' }, vx, vy, 0.1);
   }
 }
 function netDropNear() {

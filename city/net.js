@@ -985,7 +985,7 @@ function netDrawDrops() {
   for (const p of net.peers.values()) for (const d of p.drops || []) {
     if (net.dropTaken.has(d.id)) continue;
     const vx = rel(d.x - px), vy = rel(d.y - py);
-    if (Math.hypot(vx, vy) < 12) drawDropped({ ...d.it, x: d.x, y: d.y, z: d.z, at: '' }, vx, vy, 0.1);
+    if (Math.hypot(vx, vy) < 12 * lodScale()) drawDropped({ ...d.it, x: d.x, y: d.y, z: d.z, at: '' }, vx, vy, 0.1);
   }
 }
 function netDropNear() {
