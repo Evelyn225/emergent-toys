@@ -11,7 +11,7 @@ const hash = (a, b, c = 0) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const fract = v => v - Math.floor(v), mod = (v, m) => ((v % m) + m) % m, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fract = v => v - Math.floor(v), mod = (v, m) => { const r = v % m; return r >= 0 ? r + 0 : r + m < m ? r + m : 0; }, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function noise(x, y, s) { // smooth value noise
   const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
   return (hash(xi, yi, s) * (1 - su) + hash(xi + 1, yi, s) * su) * (1 - sv)
@@ -17854,9 +17854,18 @@ function drawPavilions() {
 }
 // ===== city sprites: everything drawn over the raycast scene, nearest-first order doesn't matter (drawArt depth-tests)
 // visit the props in the blocks within draw distance
+// While the sprites draw (forNearCull), a block wholly outside the view cone is skipped: what's in it is bucketed by
+// its centre, and FORNEAR_REACH leaves room for anything reaching well out of its block.
+let forNearCull = false;
+const FORNEAR_REACH = 8 * Math.SQRT1_2 + 6;
 function forNear(b, fn) {
   const r = Math.ceil(vis / 8) + 1, cx = Math.floor(px / 8), cy = Math.floor(py / 8);
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) for (const it of b[bi(cx + i, cy + j)]) fn(it);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const list = b[bi(cx + i, cy + j)];
+    if (!list || !list.length) continue;
+    if (forNearCull && !inView((cx + i) * 8 + 4 - px, (cy + j) * 8 + 4 - py, FORNEAR_REACH)) continue;
+    for (const it of list) fn(it);
+  }
 }
 const R = (x, y) => [rel(x - px), rel(y - py)];
 // could anything within r of (vx, vy) (camera-relative) be on screen? Behind you, past the draw distance or off to
@@ -18012,6 +18021,10 @@ function walkPose(m, gait = 'walk') {
   return T - (m._phT ?? -1) < 0.3 || m.chase ? gait + (Math.floor(m.ph * 2) & 7) : 'stand'; // (still walking if they stepped a moment ago: a pause doesn't stop them)
 }
 function citySprites() {
+  forNearCull = true;
+  try { citySpritesDraw(); } finally { forNearCull = false; }
+}
+function citySpritesDraw() {
   drawFerries();
   drawWildScenery();
   drawRoadBridges();
@@ -39099,14 +39112,31 @@ const FIRES = GRILLS.filter(o => o.on === 'fire'); // (campfires added later pus
 // a camp's fire burns after dark, and whenever someone's cooking over it
 const fireLit = o => !o.nightOnly || night >= .3 || fireRoar(o) === 1;
 const campfireFlameSeed=o=>hash(Math.floor(o.x*100),Math.floor(o.y*100),1817)*50;
-function fireGlow(wx, wy) {
-  let k = 0;
-  for (const o of FIRES) {
+// The floor asks for every cell, so the lit fires are gathered once per frame (and by day, none).
+const fireGlowState={T:NaN,night:NaN,overcast:NaN,n:-1,game:null,cook:null,scale:0,list:[]};
+function fireGlowPrepare(){
+  const s=fireGlowState;
+  if(s.T===T&&s.night===night&&s.overcast===overcast&&s.n===FIRES.length&&s.game===game&&s.cook===cookCtx)return s;
+  s.T=T;s.night=night;s.overcast=overcast;s.n=FIRES.length;s.game=game;s.cook=cookCtx;
+  s.scale=clamp(Math.max(night, overcast * 0.5) * 1.4 - 0.1, 0, 1);s.list.length=0;
+  if(s.scale>0)for(const o of FIRES){
     if(!fireLit(o))continue;
-    const d = Math.hypot(rel(wx - o.x), rel(wy - o.y)), R = .3 + fireRoar(o) * .2;
-    if (d < R) k = Math.max(k, (1 - d / R) ** 2.2 * (.72+.26*cityFlameFrame(campfireFlameSeed(o),T).glow));
+    s.list.push({o,R:.3+fireRoar(o)*.2,glow:-1});
   }
-  return k * clamp(Math.max(night, overcast * 0.5) * 1.4 - 0.1, 0, 1); // (by day you'd never see it)
+  return s;
+}
+function fireGlow(wx, wy) {
+  const s=fireGlowPrepare();
+  if(!s.list.length)return 0; // (by day you'd never see it)
+  let k = 0;
+  for (const f of s.list) {
+    const o=f.o,R=f.R,d = Math.hypot(rel(wx - o.x), rel(wy - o.y));
+    if (d < R) {
+      if(f.glow<0)f.glow=.72+.26*cityFlameFrame(campfireFlameSeed(o),T).glow;
+      k = Math.max(k, (1 - d / R) ** 2.2 * f.glow);
+    }
+  }
+  return k * s.scale;
 }
 // Add warm light to the material's existing colour. Keep its texture instead
 // of replacing the ground with an orange disc and rows of dot characters.

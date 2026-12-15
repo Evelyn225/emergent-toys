@@ -1,8 +1,17 @@
 // ===== city sprites: everything drawn over the raycast scene, nearest-first order doesn't matter (drawArt depth-tests)
 // visit the props in the blocks within draw distance
+// While the sprites draw (forNearCull), a block wholly outside the view cone is skipped: what's in it is bucketed by
+// its centre, and FORNEAR_REACH leaves room for anything reaching well out of its block.
+let forNearCull = false;
+const FORNEAR_REACH = 8 * Math.SQRT1_2 + 6;
 function forNear(b, fn) {
   const r = Math.ceil(vis / 8) + 1, cx = Math.floor(px / 8), cy = Math.floor(py / 8);
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) for (const it of b[bi(cx + i, cy + j)]) fn(it);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const list = b[bi(cx + i, cy + j)];
+    if (!list || !list.length) continue;
+    if (forNearCull && !inView((cx + i) * 8 + 4 - px, (cy + j) * 8 + 4 - py, FORNEAR_REACH)) continue;
+    for (const it of list) fn(it);
+  }
 }
 const R = (x, y) => [rel(x - px), rel(y - py)];
 // could anything within r of (vx, vy) (camera-relative) be on screen? Behind you, past the draw distance or off to
@@ -158,6 +167,10 @@ function walkPose(m, gait = 'walk') {
   return T - (m._phT ?? -1) < 0.3 || m.chase ? gait + (Math.floor(m.ph * 2) & 7) : 'stand'; // (still walking if they stepped a moment ago: a pause doesn't stop them)
 }
 function citySprites() {
+  forNearCull = true;
+  try { citySpritesDraw(); } finally { forNearCull = false; }
+}
+function citySpritesDraw() {
   drawFerries();
   drawWildScenery();
   drawRoadBridges();

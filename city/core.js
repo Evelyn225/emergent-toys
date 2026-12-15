@@ -10,7 +10,7 @@ const hash = (a, b, c = 0) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const fract = v => v - Math.floor(v), mod = (v, m) => ((v % m) + m) % m, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fract = v => v - Math.floor(v), mod = (v, m) => { const r = v % m; return r >= 0 ? r + 0 : r + m < m ? r + m : 0; }, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function noise(x, y, s) { // smooth value noise
   const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
   return (hash(xi, yi, s) * (1 - su) + hash(xi + 1, yi, s) * su) * (1 - sv)
