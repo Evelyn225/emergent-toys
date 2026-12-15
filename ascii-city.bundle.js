@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', lod: 1, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, lod: 1, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, up to 3x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 const lodScale = () => clamp(+settings.lod || 1, 0.5, 3);
@@ -17854,9 +17854,18 @@ function drawPavilions() {
 }
 // ===== city sprites: everything drawn over the raycast scene, nearest-first order doesn't matter (drawArt depth-tests)
 // visit the props in the blocks within draw distance
+// While the sprites draw (forNearCull), a block wholly outside the view cone is skipped: what's in it is bucketed by
+// its centre, and FORNEAR_REACH leaves room for anything reaching well out of its block.
+let forNearCull = false;
+const FORNEAR_REACH = 8 * Math.SQRT1_2 + 6;
 function forNear(b, fn) {
   const r = Math.ceil(vis / 8) + 1, cx = Math.floor(px / 8), cy = Math.floor(py / 8);
-  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) for (const it of b[bi(cx + i, cy + j)]) fn(it);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const list = b[bi(cx + i, cy + j)];
+    if (!list || !list.length) continue;
+    if (forNearCull && !inView((cx + i) * 8 + 4 - px, (cy + j) * 8 + 4 - py, FORNEAR_REACH)) continue;
+    for (const it of list) fn(it);
+  }
 }
 const R = (x, y) => [rel(x - px), rel(y - py)];
 // could anything within r of (vx, vy) (camera-relative) be on screen? Behind you, past the draw distance or off to
@@ -18012,6 +18021,10 @@ function walkPose(m, gait = 'walk') {
   return T - (m._phT ?? -1) < 0.3 || m.chase ? gait + (Math.floor(m.ph * 2) & 7) : 'stand'; // (still walking if they stepped a moment ago: a pause doesn't stop them)
 }
 function citySprites() {
+  forNearCull = true;
+  try { citySpritesDraw(); } finally { forNearCull = false; }
+}
+function citySpritesDraw() {
   drawFerries();
   drawWildScenery();
   drawRoadBridges();
@@ -30327,7 +30340,7 @@ function hud() {
   if(!telescopeActive()&&!stadiumTVOn()){if(emergencyHoseReady())drawHoseHeld();else drawHeldBig();} // (on the TV at the football: just the match)
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
-  const worldFS=FS,font=g.font;g.save();FS=Math.round(worldFS*uiScale());g.font=FS+'px monospace';
+  const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
   try{drawHudInformation(worldFS);}finally{FS=worldFS;g.restore();g.font=font;}
   for(const q of hudReadouts){
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
@@ -33792,6 +33805,33 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); e.stopImmediatePropagation();
   if (!e.repeat) takeScreenshot();
 }, true);
+// ===== dynamic resolution (the pause menu's Dynamic resolution toggle, off by default: settings.autoRes). The renderer shades every character cell on the CPU, so a frame costs about as much as there
+// are cells. When frames run over budget the characters grow a pixel at a time (fewer, bigger cells), and shrink back
+// once there's room again. The Detail setting is the smallest size it goes to; it never grows past half as big again.
+// Cost goes with 1/size^2 (a cell is wider and taller), which is how it guesses whether a size smaller would still fit.
+const DYN_RES = { step: 0, ms: 0, n: 0, over: 0, under: 0, hold: 1 };
+const DYN_RES_HIGH = 14.5; // ms of main-thread work a frame before it grows the cells (60 fps leaves room for the GPU and the browser)
+const DYN_RES_FIT = 11.5; // and what a size smaller must be expected to come in under before it shrinks them back
+// (off under automated tests: they expect the grid to stay the size they set)
+const dynResOn = () => settings.autoRes === true && !navigator.webdriver; // (off unless turned on)
+const dynResMax = () => Math.ceil(DETAIL[settings.detail] * 0.5);
+// the world's character size: the Detail setting's, plus whatever auto resolution has added
+function worldFontSize() { return DETAIL[settings.detail] + (dynResOn() ? Math.min(DYN_RES.step, dynResMax()) : 0); }
+function dynResSettle(hold) { const s = DYN_RES; s.ms = 0; s.n = 0; s.over = s.under = 0; s.hold = hold; }
+// one frame of the world: ms of work it took, dt seconds since the last. The loop applies a new size next frame.
+function dynResSample(ms, dt) {
+  const s = DYN_RES;
+  if (!dynResOn()) { if (s.step) { s.step = 0; dynResSettle(1); } return; }
+  if (s.hold > 0) { s.hold -= dt; return; } // (just changed size, or just started: the first frames after are slow)
+  if (!(dt > 0) || dt >= 0.05 || ms > 250) return; // (a hitch: a tab switch, a save, a garbage collection; not the steady cost)
+  s.ms = s.n ? s.ms + (ms - s.ms) * 0.08 : ms; s.n++;
+  if (s.n < 15) return;
+  const fs = worldFontSize(), smaller = (s.ms * fs * fs) / ((fs - 1) * (fs - 1));
+  s.over = s.ms > DYN_RES_HIGH ? s.over + dt : 0;
+  s.under = s.step > 0 && smaller < DYN_RES_FIT ? s.under + dt : 0;
+  if (s.over > 0.6 && s.step < dynResMax()) { s.step++; dynResSettle(1); } // too slow for most of a second: bigger cells
+  else if (s.under > 4) { s.step--; dynResSettle(1.5); } // comfortably fast for a while: back toward the Detail setting
+}
 // ===== pause menu: Esc (or the mouse lock being released). Freezes the game, fades the sound, and holds the
 // settings, which apply as you change them and are kept in localStorage.
 const DETAIL = { high: 10, medium: 12, low: 15 }; // character size in px: bigger characters, fewer of them, faster
@@ -33833,7 +33873,7 @@ const MOBILE_BROWSER = navigator.userAgentData?.mobile || /Android|iPhone|iPod|i
 function applySettings() {
   settings.uiScale=uiScale();document.documentElement.style.setProperty('--city-ui-scale',settings.uiScale);
   FOV = settings.fov * Math.PI / 180;
-  if (DETAIL[settings.detail] !== FS) { FS = DETAIL[settings.detail]; resize(); }
+  if (worldFontSize() !== FS) { FS = worldFontSize(); resize(); }
   applyVolumes();
 }
 
@@ -33873,6 +33913,7 @@ function buildPause() {
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
+      ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
@@ -33936,7 +33977,7 @@ function buildPause() {
     if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('You call it off. The light goes back on: someone else will flag you down soon.', 4); closePause(true); }
     if (b.dataset.act === 'newgame') { if (b.dataset.sure) newGame(); else { b.dataset.sure = 1; b.textContent = 'Start over: lose your money, things, home and car? Click again'; } }
     if (b.dataset.toggle) settings[b.dataset.toggle] = !settings[b.dataset.toggle];
-    if (b.dataset.detail) settings.detail = b.dataset.detail;
+    if (b.dataset.detail) { settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
     if (b.dataset.toggle || b.dataset.detail) { saveSettings(); applySettings(); show(); }
   });
   el.show = show;
@@ -39099,14 +39140,31 @@ const FIRES = GRILLS.filter(o => o.on === 'fire'); // (campfires added later pus
 // a camp's fire burns after dark, and whenever someone's cooking over it
 const fireLit = o => !o.nightOnly || night >= .3 || fireRoar(o) === 1;
 const campfireFlameSeed=o=>hash(Math.floor(o.x*100),Math.floor(o.y*100),1817)*50;
-function fireGlow(wx, wy) {
-  let k = 0;
-  for (const o of FIRES) {
+// The floor asks for every cell, so the lit fires are gathered once per frame (and by day, none).
+const fireGlowState={T:NaN,night:NaN,overcast:NaN,n:-1,game:null,cook:null,scale:0,list:[]};
+function fireGlowPrepare(){
+  const s=fireGlowState;
+  if(s.T===T&&s.night===night&&s.overcast===overcast&&s.n===FIRES.length&&s.game===game&&s.cook===cookCtx)return s;
+  s.T=T;s.night=night;s.overcast=overcast;s.n=FIRES.length;s.game=game;s.cook=cookCtx;
+  s.scale=clamp(Math.max(night, overcast * 0.5) * 1.4 - 0.1, 0, 1);s.list.length=0;
+  if(s.scale>0)for(const o of FIRES){
     if(!fireLit(o))continue;
-    const d = Math.hypot(rel(wx - o.x), rel(wy - o.y)), R = .3 + fireRoar(o) * .2;
-    if (d < R) k = Math.max(k, (1 - d / R) ** 2.2 * (.72+.26*cityFlameFrame(campfireFlameSeed(o),T).glow));
+    s.list.push({o,R:.3+fireRoar(o)*.2,glow:-1});
   }
-  return k * clamp(Math.max(night, overcast * 0.5) * 1.4 - 0.1, 0, 1); // (by day you'd never see it)
+  return s;
+}
+function fireGlow(wx, wy) {
+  const s=fireGlowPrepare();
+  if(!s.list.length)return 0; // (by day you'd never see it)
+  let k = 0;
+  for (const f of s.list) {
+    const o=f.o,R=f.R,d = Math.hypot(rel(wx - o.x), rel(wy - o.y));
+    if (d < R) {
+      if(f.glow<0)f.glow=.72+.26*cityFlameFrame(campfireFlameSeed(o),T).glow;
+      k = Math.max(k, (1 - d / R) ** 2.2 * f.glow);
+    }
+  }
+  return k * s.scale;
 }
 // Add warm light to the material's existing colour. Keep its texture instead
 // of replacing the ground with an orange disc and rows of dot characters.
@@ -60363,6 +60421,7 @@ function drive(dt) {
 
 let t0 = performance.now();
 function loop(t,fromTimer=false,draw=true) {
+  const workStart=performance.now();
   netFrame(t,fromTimer); // (multiplayer: sent and received whatever else is going on, the menus and cabinets included: net.js)
   if(!game)hideMinigamePresentation();
   if(!fromTimer)controllerTick(clamp((t-t0)/1000,0,.05));
@@ -60384,7 +60443,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWinterOcean();
   if (stepCourier(dt)) say('Down on the street: the speed bonus is gone. The parcel still pays.', 4);
   stepCourierEncore();
-  if (!game && FS !== DETAIL[settings.detail]) { FS = DETAIL[settings.detail]; resize(); } // a game shrank the text to fit
+  if (!game && FS !== worldFontSize()) { FS = worldFontSize(); resize(); } // a game shrank the text to fit, or auto resolution changed it (dynamic-resolution.js)
   if (game) { skateFixedReset(); // a cabinet or a shift has the screen; the world carries on behind it
     stepTraffic(dt, T); stepGame(dt); if(draw){if (game) drawGame(); else hideMinigamePresentation();} if(!fromTimer)audioTick(dt);
     if(!fromTimer)requestAnimationFrame(loop); return;
@@ -60487,6 +60546,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
+  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,dt); // (how long the world took: auto resolution)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your

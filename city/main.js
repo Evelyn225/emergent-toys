@@ -318,6 +318,7 @@ function drive(dt) {
 
 let t0 = performance.now();
 function loop(t,fromTimer=false,draw=true) {
+  const workStart=performance.now();
   netFrame(t,fromTimer); // (multiplayer: sent and received whatever else is going on, the menus and cabinets included: net.js)
   if(!game)hideMinigamePresentation();
   if(!fromTimer)controllerTick(clamp((t-t0)/1000,0,.05));
@@ -339,7 +340,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWinterOcean();
   if (stepCourier(dt)) say('Down on the street: the speed bonus is gone. The parcel still pays.', 4);
   stepCourierEncore();
-  if (!game && FS !== DETAIL[settings.detail]) { FS = DETAIL[settings.detail]; resize(); } // a game shrank the text to fit
+  if (!game && FS !== worldFontSize()) { FS = worldFontSize(); resize(); } // a game shrank the text to fit, or auto resolution changed it (dynamic-resolution.js)
   if (game) { skateFixedReset(); // a cabinet or a shift has the screen; the world carries on behind it
     stepTraffic(dt, T); stepGame(dt); if(draw){if (game) drawGame(); else hideMinigamePresentation();} if(!fromTimer)audioTick(dt);
     if(!fromTimer)requestAnimationFrame(loop); return;
@@ -442,6 +443,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
+  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,dt); // (how long the world took: auto resolution)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your
