@@ -375,7 +375,7 @@ function hud() {
   if(!telescopeActive()&&!stadiumTVOn()){if(emergencyHoseReady())drawHoseHeld();else drawHeldBig();} // (on the TV at the football: just the match)
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
-  const worldFS=FS,font=g.font;g.save();FS=Math.round(worldFS*uiScale());g.font=FS+'px monospace';
+  const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
   try{drawHudInformation(worldFS);}finally{FS=worldFS;g.restore();g.font=font;}
   for(const q of hudReadouts){
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;

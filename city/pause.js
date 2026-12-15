@@ -39,7 +39,7 @@ const MOBILE_BROWSER = navigator.userAgentData?.mobile || /Android|iPhone|iPod|i
 function applySettings() {
   settings.uiScale=uiScale();document.documentElement.style.setProperty('--city-ui-scale',settings.uiScale);
   FOV = settings.fov * Math.PI / 180;
-  if (DETAIL[settings.detail] !== FS) { FS = DETAIL[settings.detail]; resize(); }
+  if (worldFontSize() !== FS) { FS = worldFontSize(); resize(); }
   applyVolumes();
 }
 
@@ -79,6 +79,7 @@ function buildPause() {
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
+      ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
@@ -142,7 +143,7 @@ function buildPause() {
     if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('You call it off. The light goes back on: someone else will flag you down soon.', 4); closePause(true); }
     if (b.dataset.act === 'newgame') { if (b.dataset.sure) newGame(); else { b.dataset.sure = 1; b.textContent = 'Start over: lose your money, things, home and car? Click again'; } }
     if (b.dataset.toggle) settings[b.dataset.toggle] = !settings[b.dataset.toggle];
-    if (b.dataset.detail) settings.detail = b.dataset.detail;
+    if (b.dataset.detail) { settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
     if (b.dataset.toggle || b.dataset.detail) { saveSettings(); applySettings(); show(); }
   });
   el.show = show;
