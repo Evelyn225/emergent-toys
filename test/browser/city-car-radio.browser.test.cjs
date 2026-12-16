@@ -65,3 +65,17 @@ test('with the directory unreachable, the stand-in stations play',()=>withPage(a
   await p.evaluate(()=>{mode='drive';radioTune(0,true);});await p.waitForTimeout(300);
   assert.match(await p.evaluate(()=>__radioEl.src),/^https:\/\/ice2\.somafm\.com\//);
 },{directory:false}));
+
+test('a genre gets stations that are that genre: no tag-stuffers, no holiday stations, no half-word matches; the player\'s language first',()=>withPage(async p=>{
+  const got=await p.evaluate(()=>{
+    const s=(name,tags,language='')=>({name,url:'https://x.example/'+name,codec:'MP3',hls:0,lastcheckok:1,tags,language});
+    const rows=[s('Everything FM','a,b,c,d,e,f,g,h,i,j,rock,k'),s('Xmas Rock','xmas rock,season'),s('Carols','christmas,rock'),
+      s('Deutsch Rock','rock,pop','german'),s('Classic Rock','classic rock,rock','english'),s('Hard Rock','hard rock','english')];
+    return {rock:radioPickStations(rows,'rock','english').map(x=>x.name),
+      hiphop:radioPickStations([s('Rap One','hip hop,rnb'),s('Rap Two','hip-hop'),s('Polka','polka')],'hiphop','').map(x=>x.name),
+      untagged:radioPickStations([{name:'Bare',url:'https://x.example/bare'}],'rock','english').map(x=>x.name)};
+  });
+  assert.deepEqual(got.rock,['Classic Rock','Deutsch Rock']);
+  assert.deepEqual(got.hiphop,['Rap One','Rap Two']);
+  assert.deepEqual(got.untagged,['Bare']);
+}));

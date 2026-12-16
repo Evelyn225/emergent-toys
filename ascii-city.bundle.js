@@ -60145,11 +60145,11 @@ const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, au
 function radioStations(tag) {
   if (radio.stations.has(tag)) return Promise.resolve(radio.stations.get(tag));
   if (radio.loading.has(tag)) return radio.loading.get(tag);
-  const query = `/json/stations/search?tag=${encodeURIComponent(tag)}&order=clickcount&reverse=true&hidebroken=true&is_https=true&limit=40`;
+  const query = `/json/stations/search?tag=${encodeURIComponent(tag)}&order=clickcount&reverse=true&hidebroken=true&is_https=true&limit=100`;
   const tryServer = k => k >= RADIO_DIRECTORY.length ? Promise.resolve([]) : fetch(RADIO_DIRECTORY[k] + query, { cache: 'no-store' })
     .then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => tryServer(k + 1));
   const job = tryServer(0).then(rows => {
-    const list = radioPickStations(Array.isArray(rows) ? rows : []);
+    const list = radioPickStations(Array.isArray(rows) ? rows : [], tag);
     const fallback = RADIO_FALLBACK.filter(f => f[0] === tag).map(([, name, url]) => ({ name, url, uuid: null }));
     const out = list.length ? list : fallback;
     radio.stations.set(tag, out); radio.loading.delete(tag);
@@ -60158,10 +60158,30 @@ function radioStations(tag) {
   radio.loading.set(tag, job);
   return job;
 }
+// what a genre tag can be spelled as in the directory's own tags
+const RADIO_TAG_ALIASES = { hiphop: ['hiphop', 'hip hop', 'hip-hop'], lofi: ['lofi', 'lo-fi'], news: ['news', 'talk'] };
+// the directory's search matches inside tags ("xmas rock" for rock) and tag-stuffers list every genre there is,
+// so a station must carry the genre as a whole tag, among a short list, and not be a holiday station
+function radioTagsFit(tags, tag) {
+  if (typeof tags !== 'string') return true;
+  const list = tags.toLowerCase().split(',').map(t => t.trim()).filter(Boolean);
+  if (list.length > 10 || list.some(t => /christmas|xmas|holiday|advent|weihnacht|noel|noël/.test(t))) return false;
+  const want = RADIO_TAG_ALIASES[tag] || [tag];
+  return list.some(t => want.includes(t));
+}
 // the directory's rows down to the playable ones, best first, one per stream (some stations are listed twice)
-function radioPickStations(rows) {
+// the player's own language as the directory spells it ("english"), or '' if the browser can't say
+function radioLanguage() {
+  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(String(navigator.language || 'en').slice(0, 2)).toLowerCase(); }
+  catch (e) { return ''; }
+}
+function radioPickStations(rows, tag = '', lang = radioLanguage()) {
   const seen = new Set(), out = [];
+  // stations in the player's language first, the rest after, each part still most-played first
+  const speaks = s => lang && String(s.language || '').toLowerCase().split(',').some(l => l.trim() === lang);
+  rows = rows.filter(speaks).concat(rows.filter(s => !speaks(s)));
   for (const s of rows) {
+    if (tag && !radioTagsFit(s.tags, tag)) continue;
     const url = String(s.url_resolved || s.url || '');
     if (!url.startsWith('https://') || s.hls || /\.m3u8(\?|$)/i.test(url) || s.lastcheckok === 0) continue;
     if (s.codec && !RADIO_CODECS.has(String(s.codec).toUpperCase())) continue;
