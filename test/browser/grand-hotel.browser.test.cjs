@@ -13,7 +13,7 @@ async function withHeistPage(fn) {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(PAGE);
     await page.waitForFunction(() => typeof beginGrandHotelHeist === 'function' && Number.isFinite(eye));
-    await page.evaluate(() => { paused = true; clearWanted(); });
+    await page.evaluate(() => { paused = true; clearWanted(); window.__dryStart = [px, py]; }); // (where a new game starts: dry land)
     await fn(page);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -59,7 +59,9 @@ test('all three hotel paintings can be stolen independently, inspected with Q, a
   assert.deepEqual(result.legacy,[true,false,false]);
   assert.equal(result.remaining,2);
   await page.evaluate(() => {
-    clearInventory(); carryItem({id:'hotelmasterpiece',uses:0}); msgText = ''; paused = false;
+    // The return spot above is from the old map and is open sea now: a frame on it before the key could put up the
+    // thaw's "back to shore" line instead of the painting's. Stand on dry land.
+    [px, py] = __dryStart; clearInventory(); carryItem({id:'hotelmasterpiece',uses:0}); msgText = ''; paused = false;
   });
   await page.keyboard.press('KeyQ');
   await page.evaluate(() => paused = true);
