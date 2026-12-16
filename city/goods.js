@@ -176,7 +176,7 @@ function cycleQuickSlot(direction) {
   const choices = [-1, ...quickSlots.filter(k => k >= 0 && inv[k])], at = choices.indexOf(held);
   held = choices[mod((at < 0 ? 0 : at) + direction, choices.length)];
 }
-const fx = { stink: 0, bang: 0, pipe: false, vape: 0, cloud: 0, caffeine: 0, booze: 0, smoke: 0, skating: false, iceSkating: false, boombox: false, song: null, yoyo: 0, spark: 0, fresh: 0, fed: 0 }; // (fed: well fed, after a perfect dish: cooking.js)
+const fx = { stink: 0, bang: 0, pipe: false, vape: 0, cloud: 0, caffeine: 0, booze: 0, smoke: 0, skating: false, iceSkating: false, boombox: false, song: null, yoyo: 0, spark: 0, fresh: 0, fed: 0, meal: 0 }; // (fed: well fed, after a perfect dish: cooking.js; meal: eaten and drunk full, needs.js)
 let heldUse = null; // a short visual gesture, tied to this inventory item rather than its slot
 function animateHeldUse(it) {
   const d = ITEMS[it.id];
@@ -521,7 +521,7 @@ function stepGoods(dt) {
   fx.caffeine = Math.max(0, fx.caffeine - dt); fx.booze = Math.max(0, fx.booze - dt / 120); fx.smoke = Math.max(0, fx.smoke - dt);
   fx.stink = Math.max(0, fx.stink - dt); fx.bang = Math.max(0, fx.bang - dt);
   stepYoyo(dt); if (!heldItem() || heldItem().id !== 'yoyo') yoyo.out = false; // (put it away and it comes back up)
-  fx.spark = Math.max(0, fx.spark - dt); fx.fresh = Math.max(0, fx.fresh - dt); fx.fed = Math.max(0, fx.fed - dt);
+  fx.spark = Math.max(0, fx.spark - dt); fx.fresh = Math.max(0, fx.fresh - dt); fx.fed = Math.max(0, fx.fed - dt); fx.meal = Math.max(0, fx.meal - dt);
   // The last wire stays in your hand while burning. Empty entries loaded from an old save are cleaned up too.
   if (!fx.spark) for (let k = inv.length - 1; k >= 0; k--) {
     if (inv[k].id === 'sparklers' && inv[k].uses <= 0) removeInventoryAt(k);

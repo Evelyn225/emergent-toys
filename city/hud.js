@@ -216,8 +216,8 @@ function promptText() {
     const next = elTrains(T).filter(t => t.tr === plat.tr && EL_STATIONS[t.next] === plat.s && !t.stopped).map(t => t.left);
     return `E: stairs down${next.length ? `   (next train in ${Math.ceil(Math.min(...next))}s)` : ''}`;
   }
-  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
-  if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | E: get out';
+  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | B: radio | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
+  if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | B: radio | E: get out';
   if (mode === 'air') return airPrompt();
   { const ac = nearAircraft(); if (ac) return aircraftPrompt(ac); }
   const c = nearestCar(0.5);
@@ -366,7 +366,8 @@ function needMeters() {
     const n = Math.round(v / 12.5), col = v <= 0 ? (fract(T * 2) < 0.5 ? '#f44' : '#822') : v < 20 ? '#f84' : v < 50 ? '#dd5' : '#7c7';
     return [`${label} [${'#'.repeat(n)}${'-'.repeat(8 - n)}]`, col];
   };
-  const out = [bar('food', needs.food), bar('drink', needs.drink)];
+  const out = [bar('food', needs.food), bar('drink', needs.drink)], mood = needsMood();
+  if (mood.buff) out.push([`${mood.label} +${Math.round((mood.pace - 1) * 100)}%`, "#7c7"]); // (the slowdown is in the warning banner)
   if (needs.health < maxHealth()) out.push(bar('health', needs.health, maxHealth()));
   return out;
 }

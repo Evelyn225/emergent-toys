@@ -1067,7 +1067,7 @@ test('on a phone the buttons say what they do and only show when they apply', as
       me = cars.find(c => c.kind === 'taxi' && stations.every(s => near(c.x,c.y,s.x,s.y-mod(s.y,8)+1)>5));
       me.rider = true; me.fare = 0; mode = 'taxi';
     });
-    assert.deepStrictEqual(await pad(), ['Park', 'Across town', 'Anywhere', 'Waterfront', 'Subway', 'Camera', 'Get out']);
+    assert.deepStrictEqual(await pad(), ['Park', 'Across town', 'Anywhere', 'Waterfront', 'Subway', 'Camera', 'Radio', 'Get out']);
     await page.tap('#touch .pad button:text-is("Subway")');
     assert.ok(await page.evaluate(() => /station$/.test(me.destName)), 'a stop button picks the stop');
     assert.ok((await pad()).includes('Tip $20.00'), 'then you can tip');
@@ -1603,11 +1603,13 @@ test('subway stair landing has full ceiling headroom and an unclipped exit sign'
   assert.ok(result.exited,'walking through the upper landing still returns to the street');
 }));
 
-test('run dry and you pass out: the hospital, a bill, and the nurse patches you up; dev tools fill you up', () => withPage(async page => {
-  await page.evaluate(() => { money = 500; needs.food = 0; needs.drink = 0; needs.health = 0.05; });
+test('running dry never knocks you out; a bad fall does: the hospital, a bill, and the nurse patches you up; dev tools fill you up', () => withPage(async page => {
+  await page.evaluate(() => { money = 500; needs.food = 0; needs.drink = 0; needs.health = 50; });
   await page.waitForTimeout(300);
+  assert.deepStrictEqual(await page.evaluate(() => [mode, money, needs.health]), ['walk', 500, 50], 'empty meters: slower, not out cold');
+  await page.evaluate(() => { needs.health = 0; passOut('You took a bad fall.'); });
   assert.deepStrictEqual(await page.evaluate(() => [mode, room && room.kind, money, needs.health]), ['room', 'hospital', 420, 100]);
-  assert.match(await page.evaluate(() => msgText), /hospital bed.*Dehydration.*\$80/);
+  assert.match(await page.evaluate(() => msgText), /hospital bed.*bad fall.*\$80/);
   await page.evaluate(() => { needs.health = 40; const [kx, ky] = room.def.keeper; px = kx; py = ky + 1.2; a = -Math.PI / 2; });
   assert.match(await page.evaluate(() => promptText()), /patched up/);
   await page.keyboard.press('KeyE');

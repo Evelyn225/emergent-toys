@@ -93,10 +93,10 @@ function touchActions() {
   if (mode === 'taxi') {
     if (!me.dest) { TAXI_STOPS.forEach((s, k) => out.push([s, 'Digit' + (k + 1), 'pop'])); if (owned.homes.length) out.push(['Home', 'Digit6', 'pop']); }
     else if (!me.rush) out.push([`Tip ${fmt$(TIP)}`, 'KeyG', 'pop']);
-    out.push(['Camera', 'KeyV', 'pop'], ['Get out', 'KeyE', 'main']);
+    out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [['Camera', 'KeyV', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];

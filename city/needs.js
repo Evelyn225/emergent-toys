@@ -1,11 +1,16 @@
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
-// (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. Run either dry and
-// your health starts to go, faster with both; at nothing you pass out and wake up in the hospital with a bill
-// (crime-ui.js / actions.js). Food heals a little as you eat it, health comes back slowly while you're fed and
-// watered, and the nurse at the hospital patches you up for a fee. A long fall off a roof costs health too (moves.js).
+// (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
+// well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
+// slower still run dry (needsMood). The quickness is earned: a meal or a drink that leaves you
+// full (both meters NEED_FULL and over) gives you MEAL_BUFF seconds of it, so it never changes the baseline you start at. Health is for injuries: a long fall (moves.js), a shot (gun.js). At nothing you
+// pass out and wake up in the hospital with a bill (crime-ui.js / actions.js). Food heals a little as you eat it,
+// health comes back slowly while you're fed and watered, and the nurse at the hospital patches you up for a fee.
 const DRINK_LAST = 60 * 60, FOOD_LAST = 80 * 60; // seconds from full to empty
-const STARVE_T = 10 * 60; // seconds from full health to passing out with one meter empty (half that with both)
-const HEAL_T = 10 * 60; // seconds to get your health all the way back, fed and watered
+const HEAL_T = 10 * 60; // seconds to get your health all the way back, fed and watered (half that well fed)
+// what the meters do to you. Each meter low (under LOW) or empty takes a little off your pace; for MEAL_BUFF seconds
+// after eating or drinking yourself full (both NEED_FULL and over), or after a perfect dish, you're a little quicker
+// and heal twice as fast
+const NEED_LOW = 20, NEED_FULL = 70, NEED_PACE = { well: 1.1, low: .93, empty: .85 }, MEAL_BUFF = 5 * 60;
 const MEDICAL_BILL = 80, NURSE_FEE = 25;
 const FOOD_HEALS = 0.4; // health per point of hunger filled: a burger (50) is 20 health, a candy bar 8
 const needs = { food: 85, drink: 85, health: 100, warned: '', bladder: 20, fit: 0, trained: -1 };
@@ -42,33 +47,42 @@ function eatSome(id, d, k = 1) { // k: how much more (or less) it does for you (
   needs.food = Math.min(100, needs.food + f / d.uses); needs.drink = Math.min(100, needs.drink + w / d.uses);
   needs.health = Math.min(maxHealth(), needs.health + f * FOOD_HEALS / d.uses); // a proper meal patches you up a bit
   needs.bladder = Math.min(100, needs.bladder + wetting(d, w) / d.uses);
+  if (needs.food >= NEED_FULL && needs.drink >= NEED_FULL && typeof fx !== 'undefined') fx.meal = MEAL_BUFF; // (full: the buff, needsMood)
   if (wasHungry && needs.food >= 30) return ' That takes the edge off.';
   if (wasThirsty && needs.drink >= 30) return ' That\'s better.';
   return '';
 }
+// how you're doing on food and drink: pace (on foot), heal (how fast health comes back, 0 not at all) and a label
+function needsMood() {
+  const level = v => v <= 0 ? 'empty' : v <= NEED_LOW ? 'low' : '';
+  const f = level(needs.food), w = level(needs.drink);
+  const fed = typeof fx !== 'undefined' && (fx.meal > 0 || fx.fed > 0);
+  if (!f && !w && fed) return { pace: NEED_PACE.well, heal: 2, label: 'fed', buff: true };
+  const pace = (f ? NEED_PACE[f] : 1) * (w ? NEED_PACE[w] : 1);
+  return { pace, heal: needs.food > 30 && needs.drink > 30 ? 1 : 0, label: pace < 1 ? [f && 'hungry', w && 'thirsty'].filter(Boolean).join(' and ') : '', buff: false };
+}
 // Shared warning text stays accurate for either resource, even after a save
 // reload or another message replaces the brief stage-change announcement.
 function needsAlert(){
-  const stage=v=>v<=0?3:v<=10?2:v<=20?1:0,f=stage(needs.food),w=stage(needs.drink);
+  const stage=v=>v<=0?3:v<=10?2:v<=NEED_LOW?1:0,f=stage(needs.food),w=stage(needs.drink);
   if(!f&&!w)return null;
   const labels=[];
   if(f)labels.push(f===3?'STARVING':f===2?'FOOD CRITICAL':'LOW FOOD');
   if(w)labels.push(w===3?'DEHYDRATED':w===2?'WATER CRITICAL':'LOW WATER');
-  const empty=f===3||w===3,weak=empty&&needs.health<35;
+  const empty=f===3||w===3,slow=Math.round((1-needsMood().pace)*100);
   const action=f&&w?'Eat and drink':f?'Eat':'Drink';
-  return {stage:`${f}:${w}:${weak?1:0}`,urgent:f>=2||w>=2,
-    text:(weak?'FAINTING - ':'')+labels.join(' + ')+' - '+(empty?'health falling. ':'')+action+(empty?' now.':' soon.')};
+  return {stage:`${f}:${w}`,urgent:f>=2||w>=2,
+    text:labels.join(' + ')+` - ${slow}% slower on foot. `+action+(empty?' to get your strength back.':' soon.')};
 }
-// every frame (on your feet or not). Returns 'faint' when you've gone down, or a warning to show once
+// every frame (on your feet or not). Returns a warning to show once, or ''. (canFaint: kept for the callers; hunger
+// and thirst never knock you down now)
 function stepNeeds(dt, canFaint) {
   const fed = typeof fx !== 'undefined' && fx.fed > 0 ? 0.5 : 1; // (well fed, after something perfect you cooked: cooking.js)
   needs.food = Math.max(0, needs.food - dt * 100 / FOOD_LAST * fed);
   needs.drink = Math.max(0, needs.drink - dt * 100 / DRINK_LAST * fed);
   needs.bladder = Math.min(100, needs.bladder + dt * 100 / BLADDER_FILL);
-  const empty = (needs.food <= 0) + (needs.drink <= 0);
-  if (empty) needs.health = Math.max(canFaint ? 0 : 1, needs.health - dt * 100 / STARVE_T * empty); // (not at the wheel: you hang on till you're out)
-  else if (needs.food > 30 && needs.drink > 30) needs.health = Math.min(maxHealth(), needs.health + dt * 100 / HEAL_T);
-  if (needs.health <= 0) return 'faint';
+  const heal = needsMood().heal;
+  if (heal && needs.health > 0) needs.health = Math.min(maxHealth(), needs.health + dt * 100 / HEAL_T * heal);
   // Announce stage changes once; the HUD keeps the current warning visible.
   const alert=needsAlert(),stage=alert?.stage||(needs.health<35?'weak':'');
   if(stage===needs.warned)return '';

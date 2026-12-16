@@ -359,6 +359,7 @@
     "city/net-teleport.js",
     "city/player-appearance.js",
     "city/emergency-net.js",
+    "city/car-radio.js",
     "city/main.js",
     "city/spawn-points.js",
     "city/touch.js",

@@ -72,6 +72,7 @@ onkeydown = e => {
     if (e.code === 'KeyP') startPee();
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
+  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
@@ -319,6 +320,7 @@ function drive(dt) {
 let t0 = performance.now();
 function loop(t,fromTimer=false,draw=true) {
   const workStart=performance.now();
+  radioTick(); // (the car radio: in or out of the car, paused or not: car-radio.js)
   netFrame(t,fromTimer); // (multiplayer: sent and received whatever else is going on, the menus and cabinets included: net.js)
   if(!game)hideMinigamePresentation();
   if(!fromTimer)controllerTick(clamp((t-t0)/1000,0,.05));
@@ -361,7 +363,7 @@ function loop(t,fromTimer=false,draw=true) {
     const lurch = (f || s) ? Math.sin(T * 1.7) * 0.35 * Math.min(1, fx.booze) : 0; // drunk: you weave as you walk
     if (body.seat && (f || s)) standUp(); // walking gets you up
     if (!body.seat) {
-      const scale = sp * footSlow() * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
+      const scale = sp * footSlow() * needsMood().pace * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
       const airborne = body.z > 0 || body.vz > 0;
       const ice = mode === 'walk' && oceanIceAt(px,py);
       if (!airborne && ice) stepIceMotion(f,s,run,dt);
@@ -428,8 +430,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepFishing(dt); stepFishingUI(); // (fishing.js, fishing-render.js)
   if (stepGun(dt) === 'down') shotDown(); stepGunUI(); // (the revolver, and the police shooting back: gun.js, gun-ui.js)
   const need = stepNeeds(dt, onFootMode() && !game && !sleep); // (at the wheel or mid-shift you hang on till you stop)
-  if (need === 'faint') passOut(needs.drink <= 0 ? 'You collapsed in the street. Dehydration. Drink some water, would you?' : 'You collapsed in the street. When did you last eat?');
-  else if (need) say(need, 4);
+  if (need) say(need, 4);
   stepWake(dt);
   if (mode === 'taxi') {
     stepTaxiCamera(dt);
