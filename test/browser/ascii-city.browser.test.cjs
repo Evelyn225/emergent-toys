@@ -735,7 +735,7 @@ test('drift collision protects the rear bumper and chase camera stops before int
     map[idx(X(42),Y(72))] = 3;
     const car = addCar({x:X(42.4),y:Y(73.245),hx:0,hy:1,player:true,v:2}); me = car; a = Math.PI/2; px=car.x; py=car.y; car.travelA=-Math.PI/2;
     K.Space = K.KeyD = true; drive(0.05); K.Space = K.KeyD = false;
-    const rear = carBodyClear(car.x,car.y,car.hx,car.hy) && car.v === 0 && car.y === Y(73.245);
+    const rear = carBodyClear(car.x,car.y,car.hx,car.hy) && Math.abs(car.v) < 0.5 && car.y >= Y(73.245); // (the wall takes the speed going into it; never into or through it)
     car.x=X(42.25);car.y=Y(73.27);car.hx=Math.cos(1);car.hy=Math.sin(1);camYaw=a=1;look=0;
     const [x,y] = chaseCam(0.05);
     return { rear, cameraClear: !map[idx(Math.floor(x),Math.floor(y))], near: Math.hypot(x-car.x,y-car.y) < 0.4, y:y-CITY_LAYOUT.southY };
@@ -2747,7 +2747,7 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
     for (let k = 0; k < 30 && !c.dmg; k++) drive(1 / 60);
     return { dmg: Math.round(c.dmg), v: c.v };
   });
-  assert.ok(crash.dmg >= 30 && crash.dmg <= 40 && crash.v === 0, JSON.stringify(crash));
+  assert.ok(crash.dmg >= 30 && crash.dmg <= 40 && crash.v <= 0 && crash.v > -0.5, JSON.stringify(crash)); // (stopped dead, or knocked back a little)
   await page.evaluate(() => { damageCar(me, 30); third = false; }); // (60: smoking)
   await page.waitForTimeout(300);
   const dash = await page.evaluate(() => { const row = (rows - 2) * cols; return CH.slice(row, row + cols).join(''); });

@@ -71,8 +71,9 @@ test('weather-assisted slides still collide with walls at the full rotated footp
         wet=rain=surface==='rain'?1:0;snowCover=surface==='snow'?1:0;
         const c=addCar({x:roadX+1.4,y:roadY+.245,hx:0,hy:1,player:true,v:2});
         me=c;a=Math.PI/2;px=c.x;py=c.y;c.travelA=-Math.PI/2;
+        // the wall takes the speed going into it (a little comes back as a bounce): never into the wall, never through it
         K.Space=K.KeyD=true;drive(.05);K.Space=K.KeyD=false;
-        const safe=c.v===0&&c.y===roadY+.245&&carBodyClear(c.x,c.y,c.hx,c.hy);
+        const safe=Math.abs(c.v)<.5&&c.y>=roadY+.245&&carBodyClear(c.x,c.y,c.hx,c.hy);
         cars.length=0;return safe;
       });
     });
