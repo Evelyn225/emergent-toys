@@ -45,7 +45,13 @@ test('the meters run down in real time, thirst first; empty, you slow down but n
   assert.ok(pace(15, 50) < 1 && pace(15, 50) > .9, 'hungry: a little slower');
   assert.ok(pace(0, 50) < pace(15, 50), 'starving: slower still');
   assert.ok(pace(0, 0) >= .7, `both empty is a debuff, not a punishment (${pace(0, 0)})`);
-  assert.ok(pace(80, 80) > 1, 'well fed: a little quicker');
+  ev('fx.meal = fx.fed = 0');
+  assert.strictEqual(pace(85, 85), 1, 'full meters alone are the baseline: the quickness is earned');
+  ev("needs.food = 60; needs.drink = 60; buy('burger'); held = 0; useHeld(); buy('water'); held = inv.length - 1; useHeld()");
+  assert.ok(j('fx.meal') > 0 && j('needsMood().pace') > 1, 'eat and drink yourself full: a little quicker for a while');
+  ev('fx.meal = 0; fx.fed = 100');
+  assert.ok(pace(80, 80) > 1, 'a perfect dish counts too');
+  ev('fx.fed = 0');
   // injuries still put you in the hospital, with the bill
   ev('money = 60');
   assert.strictEqual(j('hospitalised()'), 60, 'the bill, or all you have');
@@ -55,7 +61,9 @@ test('the meters run down in real time, thirst first; empty, you slow down but n
   const fed = j('needs.health') - 40;
   assert.ok(fed > 5 && fed < 10, `ten minutes from nothing to full (${fed})`);
   ev('needs.food = needs.drink = 100; needs.health = 40'); run(60);
-  assert.ok(Math.abs(j('needs.health') - 40 - fed * 2) < .5, 'well fed: twice as fast');
+  assert.ok(Math.abs(j('needs.health') - 40 - fed) < .5, 'full but not freshly fed: the usual rate');
+  ev('needs.food = needs.drink = 100; needs.health = 40; fx.meal = 600'); run(60);
+  assert.ok(Math.abs(j('needs.health') - 40 - fed * 2) < .5, 'freshly fed: twice as fast');
 });
 
 test('falls: a storey is nothing, a few storeys hurt, a tall building is the hospital', () => {

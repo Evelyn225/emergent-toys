@@ -208,7 +208,7 @@ function openControls() {
           <b>Start</b><span>Pause.</span>
           <b>View</b><span>Open the city map.</span>
           <b>LT / RT</b><span>LT aims; RT uses your held item. In a vehicle, LT brakes and RT adds power.</span>
-          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions.</span>
+          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions, or in a car or a cab changes the radio station.</span>
           <b>D-pad left / right</b><span>Switch quick slots. During activities, choose a direction.</span>
           <b>Menu navigation</b><span>Use the D-pad or left stick to select. Left and right adjust sliders or slots. Scroll with the right stick.</span>
           <b>Text fields</b><span>Select a text field and press A to open the on-screen keyboard.</span>

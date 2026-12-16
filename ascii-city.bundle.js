@@ -738,14 +738,16 @@ function vehicleGroundFrame([hl,hw],x,y,hx,hy,sample=roadGroundHeight) {
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
 // well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
-// slower still run dry (needsMood). Health is for injuries: a long fall (moves.js), a shot (gun.js). At nothing you
+// slower still run dry (needsMood). The quickness is earned: a meal or a drink that leaves you
+// full (both meters NEED_FULL and over) gives you MEAL_BUFF seconds of it, so it never changes the baseline you start at. Health is for injuries: a long fall (moves.js), a shot (gun.js). At nothing you
 // pass out and wake up in the hospital with a bill (crime-ui.js / actions.js). Food heals a little as you eat it,
 // health comes back slowly while you're fed and watered, and the nurse at the hospital patches you up for a fee.
 const DRINK_LAST = 60 * 60, FOOD_LAST = 80 * 60; // seconds from full to empty
 const HEAL_T = 10 * 60; // seconds to get your health all the way back, fed and watered (half that well fed)
-// what the meters do to you. Each meter low (under LOW) or empty takes a little off your pace; both full enough
-// (NEED_FULL and over) and you're a little quicker, and heal twice as fast
-const NEED_LOW = 20, NEED_FULL = 70, NEED_PACE = { well: 1.1, low: .93, empty: .85 };
+// what the meters do to you. Each meter low (under LOW) or empty takes a little off your pace; for MEAL_BUFF seconds
+// after eating or drinking yourself full (both NEED_FULL and over), or after a perfect dish, you're a little quicker
+// and heal twice as fast
+const NEED_LOW = 20, NEED_FULL = 70, NEED_PACE = { well: 1.1, low: .93, empty: .85 }, MEAL_BUFF = 5 * 60;
 const MEDICAL_BILL = 80, NURSE_FEE = 25;
 const FOOD_HEALS = 0.4; // health per point of hunger filled: a burger (50) is 20 health, a candy bar 8
 const needs = { food: 85, drink: 85, health: 100, warned: '', bladder: 20, fit: 0, trained: -1 };
@@ -782,6 +784,7 @@ function eatSome(id, d, k = 1) { // k: how much more (or less) it does for you (
   needs.food = Math.min(100, needs.food + f / d.uses); needs.drink = Math.min(100, needs.drink + w / d.uses);
   needs.health = Math.min(maxHealth(), needs.health + f * FOOD_HEALS / d.uses); // a proper meal patches you up a bit
   needs.bladder = Math.min(100, needs.bladder + wetting(d, w) / d.uses);
+  if (needs.food >= NEED_FULL && needs.drink >= NEED_FULL && typeof fx !== 'undefined') fx.meal = MEAL_BUFF; // (full: the buff, needsMood)
   if (wasHungry && needs.food >= 30) return ' That takes the edge off.';
   if (wasThirsty && needs.drink >= 30) return ' That\'s better.';
   return '';
@@ -790,7 +793,8 @@ function eatSome(id, d, k = 1) { // k: how much more (or less) it does for you (
 function needsMood() {
   const level = v => v <= 0 ? 'empty' : v <= NEED_LOW ? 'low' : '';
   const f = level(needs.food), w = level(needs.drink);
-  if (!f && !w && needs.food >= NEED_FULL && needs.drink >= NEED_FULL) return { pace: NEED_PACE.well, heal: 2, label: 'well fed', buff: true };
+  const fed = typeof fx !== 'undefined' && (fx.meal > 0 || fx.fed > 0);
+  if (!f && !w && fed) return { pace: NEED_PACE.well, heal: 2, label: 'fed', buff: true };
   const pace = (f ? NEED_PACE[f] : 1) * (w ? NEED_PACE[w] : 1);
   return { pace, heal: needs.food > 30 && needs.drink > 30 ? 1 : 0, label: pace < 1 ? [f && 'hungry', w && 'thirsty'].filter(Boolean).join(' and ') : '', buff: false };
 }
@@ -8302,7 +8306,7 @@ function cycleQuickSlot(direction) {
   const choices = [-1, ...quickSlots.filter(k => k >= 0 && inv[k])], at = choices.indexOf(held);
   held = choices[mod((at < 0 ? 0 : at) + direction, choices.length)];
 }
-const fx = { stink: 0, bang: 0, pipe: false, vape: 0, cloud: 0, caffeine: 0, booze: 0, smoke: 0, skating: false, iceSkating: false, boombox: false, song: null, yoyo: 0, spark: 0, fresh: 0, fed: 0 }; // (fed: well fed, after a perfect dish: cooking.js)
+const fx = { stink: 0, bang: 0, pipe: false, vape: 0, cloud: 0, caffeine: 0, booze: 0, smoke: 0, skating: false, iceSkating: false, boombox: false, song: null, yoyo: 0, spark: 0, fresh: 0, fed: 0, meal: 0 }; // (fed: well fed, after a perfect dish: cooking.js; meal: eaten and drunk full, needs.js)
 let heldUse = null; // a short visual gesture, tied to this inventory item rather than its slot
 function animateHeldUse(it) {
   const d = ITEMS[it.id];
@@ -8647,7 +8651,7 @@ function stepGoods(dt) {
   fx.caffeine = Math.max(0, fx.caffeine - dt); fx.booze = Math.max(0, fx.booze - dt / 120); fx.smoke = Math.max(0, fx.smoke - dt);
   fx.stink = Math.max(0, fx.stink - dt); fx.bang = Math.max(0, fx.bang - dt);
   stepYoyo(dt); if (!heldItem() || heldItem().id !== 'yoyo') yoyo.out = false; // (put it away and it comes back up)
-  fx.spark = Math.max(0, fx.spark - dt); fx.fresh = Math.max(0, fx.fresh - dt); fx.fed = Math.max(0, fx.fed - dt);
+  fx.spark = Math.max(0, fx.spark - dt); fx.fresh = Math.max(0, fx.fresh - dt); fx.fed = Math.max(0, fx.fed - dt); fx.meal = Math.max(0, fx.meal - dt);
   // The last wire stays in your hand while burning. Empty entries loaded from an old save are cleaned up too.
   if (!fx.spark) for (let k = inv.length - 1; k >= 0; k--) {
     if (inv[k].id === 'sparklers' && inv[k].uses <= 0) removeInventoryAt(k);
@@ -34060,7 +34064,7 @@ function openControls() {
           <b>Start</b><span>Pause.</span>
           <b>View</b><span>Open the city map.</span>
           <b>LT / RT</b><span>LT aims; RT uses your held item. In a vehicle, LT brakes and RT adds power.</span>
-          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions.</span>
+          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions, or in a car or a cab changes the radio station.</span>
           <b>D-pad left / right</b><span>Switch quick slots. During activities, choose a direction.</span>
           <b>Menu navigation</b><span>Use the D-pad or left stick to select. Left and right adjust sliders or slots. Scroll with the right stick.</span>
           <b>Text fields</b><span>Select a text field and press A to open the on-screen keyboard.</span>
@@ -61294,7 +61298,8 @@ function controllerTick(dt){
     controllerKeys(wanted);controllerHint('A action / hold · D-pad move · X secondary · B leave · Y actions · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
-  if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  // D-pad down: in a car or cab Y already opens actions, so down is the radio there
+  if(edge(13)){if(inRadioCar()){controllerTap('KeyB');}else{controllerReleaseKeys();controllerActions();return;}}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');
   const vehicle=['drive','sea','boat','air'].includes(mode),skate=skatingNow()&&!freecam;
@@ -61321,7 +61326,7 @@ function controllerTick(dt){
     }else{
       hold('KeyW',left[1]<-.2);hold('KeyS',left[1]>.2);hold('KeyD',left[0]>.2);hold('KeyA',left[0]<-.2);hold('KeyQ',held(7));
     }
-    controllerHint(vehicle?'Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action · Y actions':'Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions');
+    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action · Y actions${inRadioCar()?' · D-pad down radio':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio':''}`);
   }
   controllerKeys(wanted);
   if(!skate||cameraLook){

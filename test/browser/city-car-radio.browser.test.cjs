@@ -79,3 +79,20 @@ test('a genre gets stations that are that genre: no tag-stuffers, no holiday sta
   assert.deepEqual(got.hiphop,['Rap One','Rap Two']);
   assert.deepEqual(got.untagged,['Bare']);
 }));
+
+test('on a controller, D-pad down is the radio in a car and still opens actions on foot',()=>withPage(async p=>{
+  const r=await p.evaluate(async()=>{
+    const pad={index:0,id:'Standard test controller',connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0}))};
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]});
+    const tap=()=>{pad.buttons[13].value=1;controllerTick(1/60);pad.buttons[13].value=0;controllerTick(1/60);};
+    mode='drive';controllerTick(1/60);tap();await new Promise(r=>setTimeout(r,50));
+    const inCar={genre:radio.genre,hint:document.getElementById('controller-hint')?.textContent||'',sheet:!!CONTROLLER.sheet&&CONTROLLER.sheet.style.display!=='none'};
+    mode='walk';controllerTick(1/60);tap();
+    return {inCar,onFootGenre:radio.genre,actions:paused};
+  });
+  assert.equal(r.inCar.genre,0,'D-pad down in a car tuned the first genre');
+  assert.match(r.inCar.hint,/D-pad down radio/);
+  assert.equal(r.inCar.sheet,false,'no actions sheet in the car');
+  assert.equal(r.onFootGenre,0,'on foot it left the radio alone');
+  assert.equal(r.actions,true,'on foot it opened actions');
+}));

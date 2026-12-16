@@ -1,14 +1,16 @@
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
 // well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
-// slower still run dry (needsMood). Health is for injuries: a long fall (moves.js), a shot (gun.js). At nothing you
+// slower still run dry (needsMood). The quickness is earned: a meal or a drink that leaves you
+// full (both meters NEED_FULL and over) gives you MEAL_BUFF seconds of it, so it never changes the baseline you start at. Health is for injuries: a long fall (moves.js), a shot (gun.js). At nothing you
 // pass out and wake up in the hospital with a bill (crime-ui.js / actions.js). Food heals a little as you eat it,
 // health comes back slowly while you're fed and watered, and the nurse at the hospital patches you up for a fee.
 const DRINK_LAST = 60 * 60, FOOD_LAST = 80 * 60; // seconds from full to empty
 const HEAL_T = 10 * 60; // seconds to get your health all the way back, fed and watered (half that well fed)
-// what the meters do to you. Each meter low (under LOW) or empty takes a little off your pace; both full enough
-// (NEED_FULL and over) and you're a little quicker, and heal twice as fast
-const NEED_LOW = 20, NEED_FULL = 70, NEED_PACE = { well: 1.1, low: .93, empty: .85 };
+// what the meters do to you. Each meter low (under LOW) or empty takes a little off your pace; for MEAL_BUFF seconds
+// after eating or drinking yourself full (both NEED_FULL and over), or after a perfect dish, you're a little quicker
+// and heal twice as fast
+const NEED_LOW = 20, NEED_FULL = 70, NEED_PACE = { well: 1.1, low: .93, empty: .85 }, MEAL_BUFF = 5 * 60;
 const MEDICAL_BILL = 80, NURSE_FEE = 25;
 const FOOD_HEALS = 0.4; // health per point of hunger filled: a burger (50) is 20 health, a candy bar 8
 const needs = { food: 85, drink: 85, health: 100, warned: '', bladder: 20, fit: 0, trained: -1 };
@@ -45,6 +47,7 @@ function eatSome(id, d, k = 1) { // k: how much more (or less) it does for you (
   needs.food = Math.min(100, needs.food + f / d.uses); needs.drink = Math.min(100, needs.drink + w / d.uses);
   needs.health = Math.min(maxHealth(), needs.health + f * FOOD_HEALS / d.uses); // a proper meal patches you up a bit
   needs.bladder = Math.min(100, needs.bladder + wetting(d, w) / d.uses);
+  if (needs.food >= NEED_FULL && needs.drink >= NEED_FULL && typeof fx !== 'undefined') fx.meal = MEAL_BUFF; // (full: the buff, needsMood)
   if (wasHungry && needs.food >= 30) return ' That takes the edge off.';
   if (wasThirsty && needs.drink >= 30) return ' That\'s better.';
   return '';
@@ -53,7 +56,8 @@ function eatSome(id, d, k = 1) { // k: how much more (or less) it does for you (
 function needsMood() {
   const level = v => v <= 0 ? 'empty' : v <= NEED_LOW ? 'low' : '';
   const f = level(needs.food), w = level(needs.drink);
-  if (!f && !w && needs.food >= NEED_FULL && needs.drink >= NEED_FULL) return { pace: NEED_PACE.well, heal: 2, label: 'well fed', buff: true };
+  const fed = typeof fx !== 'undefined' && (fx.meal > 0 || fx.fed > 0);
+  if (!f && !w && fed) return { pace: NEED_PACE.well, heal: 2, label: 'fed', buff: true };
   const pace = (f ? NEED_PACE[f] : 1) * (w ? NEED_PACE[w] : 1);
   return { pace, heal: needs.food > 30 && needs.drink > 30 ? 1 : 0, label: pace < 1 ? [f && 'hungry', w && 'thirsty'].filter(Boolean).join(' and ') : '', buff: false };
 }

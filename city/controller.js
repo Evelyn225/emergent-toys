@@ -87,7 +87,8 @@ function controllerTick(dt){
     controllerKeys(wanted);controllerHint('A action / hold · D-pad move · X secondary · B leave · Y actions · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
-  if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  // D-pad down: in a car or cab Y already opens actions, so down is the radio there
+  if(edge(13)){if(inRadioCar()){controllerTap('KeyB');}else{controllerReleaseKeys();controllerActions();return;}}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');
   const vehicle=['drive','sea','boat','air'].includes(mode),skate=skatingNow()&&!freecam;
@@ -114,7 +115,7 @@ function controllerTick(dt){
     }else{
       hold('KeyW',left[1]<-.2);hold('KeyS',left[1]>.2);hold('KeyD',left[0]>.2);hold('KeyA',left[0]<-.2);hold('KeyQ',held(7));
     }
-    controllerHint(vehicle?'Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action · Y actions':'Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions');
+    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action · Y actions${inRadioCar()?' · D-pad down radio':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio':''}`);
   }
   controllerKeys(wanted);
   if(!skate||cameraLook){
