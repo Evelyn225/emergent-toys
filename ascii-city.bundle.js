@@ -17201,15 +17201,21 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   const stone = b.material === 1 || b.material === 3, grain = hash(Math.floor(wc * 16), Math.floor(z * 22), sk);
   BG[i] = C(base, 2.5 + L * (stone ? 0.36 : 0.25) + grain * 0.45);
   const fpW = Math.max(uStep, d / projY);
+  // The name (or the house number) first: the lettering is centred on the front, right where the party pier between
+  // two units runs up the wall, and its top shares a height with the string course. Painted after them it was cut in two.
+  // A walk-up's house number goes on the clear wall between the first unit's door hood and the next one's, not across the
+  // middle of the front where the next door hood stands out from the wall in front of it.
+  if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) {
+    const g = architectureSignSpec(b, f, sh), signLight = openAt(sh, tod) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
+    const mid = walkUp ? f.start + f.spacing * 0.76 : f.start + (f.end - f.start) / 2, cwid = walkUp ? Math.min(g.cwid, f.spacing * 0.6 / sh.word.length) : g.cwid;
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * mid, g.zc,
+      cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
+  }
   if (corner < 0.07 || Math.abs(Math.abs(local) - f.spacing / 2) < 0.025) { // quoins and the party piers: blocks a course apart, their joints filtered
     BG[i] = C(base, 2.9 + L * 0.3 - coveGroove(z, .1, .008, fpW) * 1.1); return set(i, ' ', 0);
   }
   if (b.h - z < 0.12 || Math.abs(z - 0.44) < 0.025) { BG[i] = C(stone ? WHITE : STONE, 2 + L * 0.32); return set(i, ' ', 0); } // cornice and string course
   if (z < 0.42) {
-    const signLight = openAt(sh, tod) ? Math.max(L, night * 10) : L * 0.5;
-    const g = architectureSignSpec(b, f, sh);
-    if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + (f.end - f.start) / 2), g.zc,
-      g.cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
     if (ghostSign(i, u, uStep, z, d, b, f, sh, (Math.sign(u * wc) || 1) * (f.start + (f.end - f.start) / 2), base, L)) return; // (shut for good: the old sign's shadow)
     if (f.front && sh.kind === SHOP_APTS) {
       const door = local + f.spacing * 0.24, half = f.spacing * 0.125;
@@ -17255,15 +17261,16 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   const base = b.sty === 14 ? [STONE, WHITE, STONE, WARM, GRAY][b.material] : b.sty === 1 ? BLUE : GRAY;
   const podium = b.tiers[0].h, onPodium = z < podium && b.tiers.length > 1, stone = b.sty === 14 || onPodium;
   BG[i] = C(stone ? base : b.sty === 1 ? BLUE : GRAY, stone ? 2 + L * 0.3 : 0.6 + day * 0.7);
+  if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) { // (before the band course: the lettering's top runs up into it)
+    const g = architectureSignSpec(b, f, sh), signLight = openAt(sh, tod) ? Math.max(L, night * 14) : L * 0.5;
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
+      g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
+  }
   if (f.height - z < 0.065 || Math.abs(z - 0.42) < 0.025 || onPodium && podium - z < 0.06) { BG[i] = C(b.sty === 14 ? STONE : GRAY, 2 + L * 0.32); return set(i, ' ', 0); } // the parapet and band courses
   const corner = Math.min(along, width - along), bays = Math.max(1, Math.floor((width - 0.12) / (b.sty === 1 ? 0.22 : 0.32)));
   const spacing = (width - 0.12) / bays, bay = Math.floor((along - 0.06) / spacing), fu = fract((along - 0.06) / spacing);
   if (corner < 0.06) { BG[i] = C(stone ? base : GRAY, (2.3 + L * .3) * (corner < .015 ? 1.15 : 1)); return set(i, ' ', 0); } // the corner, its arris catching the light
   if (z < 0.4) {
-    const signLight = openAt(sh, tod) ? Math.max(L, night * 14) : L * 0.5;
-    const g = architectureSignSpec(b, f, sh);
-    if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
-      g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
     if (ghostSign(i, u, uStep, z, d, b, f, sh, (Math.sign(u * wc) || 1) * (f.start + width / 2), stone ? base : GRAY, L)) return; // (shut for good: the old sign's shadow)
     const lobby = f.front && Math.abs(along - width / 2) < Math.min(0.7, width * 0.25);
     if (f.front && shopDoor(i, along - width / 2, z, sh, L, b.sty === 14 ? STONE : GRAY, d)) return;
