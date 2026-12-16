@@ -366,7 +366,8 @@ function needMeters() {
     const n = Math.round(v / 12.5), col = v <= 0 ? (fract(T * 2) < 0.5 ? '#f44' : '#822') : v < 20 ? '#f84' : v < 50 ? '#dd5' : '#7c7';
     return [`${label} [${'#'.repeat(n)}${'-'.repeat(8 - n)}]`, col];
   };
-  const out = [bar('food', needs.food), bar('drink', needs.drink)];
+  const out = [bar('food', needs.food), bar('drink', needs.drink)], mood = needsMood();
+  if (mood.buff) out.push([`${mood.label} +${Math.round((mood.pace - 1) * 100)}%`, "#7c7"]); // (the slowdown is in the warning banner)
   if (needs.health < maxHealth()) out.push(bar('health', needs.health, maxHealth()));
   return out;
 }

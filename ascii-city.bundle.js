@@ -736,13 +736,16 @@ function vehicleGroundFrame([hl,hw],x,y,hx,hy,sample=roadGroundHeight) {
   return {z:(fl+fr+bl+br)/4,f,side,up,hx,hy,tilted:Math.abs(along)+Math.abs(across)>1e-5};
 }
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
-// (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. Run either dry and
-// your health starts to go, faster with both; at nothing you pass out and wake up in the hospital with a bill
-// (crime-ui.js / actions.js). Food heals a little as you eat it, health comes back slowly while you're fed and
-// watered, and the nurse at the hospital patches you up for a fee. A long fall off a roof costs health too (moves.js).
+// (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
+// well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
+// slower still run dry (needsMood). Health is for injuries: a long fall (moves.js), a shot (gun.js). At nothing you
+// pass out and wake up in the hospital with a bill (crime-ui.js / actions.js). Food heals a little as you eat it,
+// health comes back slowly while you're fed and watered, and the nurse at the hospital patches you up for a fee.
 const DRINK_LAST = 60 * 60, FOOD_LAST = 80 * 60; // seconds from full to empty
-const STARVE_T = 10 * 60; // seconds from full health to passing out with one meter empty (half that with both)
-const HEAL_T = 10 * 60; // seconds to get your health all the way back, fed and watered
+const HEAL_T = 10 * 60; // seconds to get your health all the way back, fed and watered (half that well fed)
+// what the meters do to you. Each meter low (under LOW) or empty takes a little off your pace; both full enough
+// (NEED_FULL and over) and you're a little quicker, and heal twice as fast
+const NEED_LOW = 20, NEED_FULL = 70, NEED_PACE = { well: 1.1, low: .93, empty: .85 };
 const MEDICAL_BILL = 80, NURSE_FEE = 25;
 const FOOD_HEALS = 0.4; // health per point of hunger filled: a burger (50) is 20 health, a candy bar 8
 const needs = { food: 85, drink: 85, health: 100, warned: '', bladder: 20, fit: 0, trained: -1 };
@@ -783,29 +786,36 @@ function eatSome(id, d, k = 1) { // k: how much more (or less) it does for you (
   if (wasThirsty && needs.drink >= 30) return ' That\'s better.';
   return '';
 }
+// how you're doing on food and drink: pace (on foot), heal (how fast health comes back, 0 not at all) and a label
+function needsMood() {
+  const level = v => v <= 0 ? 'empty' : v <= NEED_LOW ? 'low' : '';
+  const f = level(needs.food), w = level(needs.drink);
+  if (!f && !w && needs.food >= NEED_FULL && needs.drink >= NEED_FULL) return { pace: NEED_PACE.well, heal: 2, label: 'well fed', buff: true };
+  const pace = (f ? NEED_PACE[f] : 1) * (w ? NEED_PACE[w] : 1);
+  return { pace, heal: needs.food > 30 && needs.drink > 30 ? 1 : 0, label: pace < 1 ? [f && 'hungry', w && 'thirsty'].filter(Boolean).join(' and ') : '', buff: false };
+}
 // Shared warning text stays accurate for either resource, even after a save
 // reload or another message replaces the brief stage-change announcement.
 function needsAlert(){
-  const stage=v=>v<=0?3:v<=10?2:v<=20?1:0,f=stage(needs.food),w=stage(needs.drink);
+  const stage=v=>v<=0?3:v<=10?2:v<=NEED_LOW?1:0,f=stage(needs.food),w=stage(needs.drink);
   if(!f&&!w)return null;
   const labels=[];
   if(f)labels.push(f===3?'STARVING':f===2?'FOOD CRITICAL':'LOW FOOD');
   if(w)labels.push(w===3?'DEHYDRATED':w===2?'WATER CRITICAL':'LOW WATER');
-  const empty=f===3||w===3,weak=empty&&needs.health<35;
+  const empty=f===3||w===3,slow=Math.round((1-needsMood().pace)*100);
   const action=f&&w?'Eat and drink':f?'Eat':'Drink';
-  return {stage:`${f}:${w}:${weak?1:0}`,urgent:f>=2||w>=2,
-    text:(weak?'FAINTING - ':'')+labels.join(' + ')+' - '+(empty?'health falling. ':'')+action+(empty?' now.':' soon.')};
+  return {stage:`${f}:${w}`,urgent:f>=2||w>=2,
+    text:labels.join(' + ')+` - ${slow}% slower on foot. `+action+(empty?' to get your strength back.':' soon.')};
 }
-// every frame (on your feet or not). Returns 'faint' when you've gone down, or a warning to show once
+// every frame (on your feet or not). Returns a warning to show once, or ''. (canFaint: kept for the callers; hunger
+// and thirst never knock you down now)
 function stepNeeds(dt, canFaint) {
   const fed = typeof fx !== 'undefined' && fx.fed > 0 ? 0.5 : 1; // (well fed, after something perfect you cooked: cooking.js)
   needs.food = Math.max(0, needs.food - dt * 100 / FOOD_LAST * fed);
   needs.drink = Math.max(0, needs.drink - dt * 100 / DRINK_LAST * fed);
   needs.bladder = Math.min(100, needs.bladder + dt * 100 / BLADDER_FILL);
-  const empty = (needs.food <= 0) + (needs.drink <= 0);
-  if (empty) needs.health = Math.max(canFaint ? 0 : 1, needs.health - dt * 100 / STARVE_T * empty); // (not at the wheel: you hang on till you're out)
-  else if (needs.food > 30 && needs.drink > 30) needs.health = Math.min(maxHealth(), needs.health + dt * 100 / HEAL_T);
-  if (needs.health <= 0) return 'faint';
+  const heal = needsMood().heal;
+  if (heal && needs.health > 0) needs.health = Math.min(maxHealth(), needs.health + dt * 100 / HEAL_T * heal);
   // Announce stage changes once; the HUD keeps the current warning visible.
   const alert=needsAlert(),stage=alert?.stage||(needs.health<35?'weak':'');
   if(stage===needs.warned)return '';
@@ -30338,7 +30348,8 @@ function needMeters() {
     const n = Math.round(v / 12.5), col = v <= 0 ? (fract(T * 2) < 0.5 ? '#f44' : '#822') : v < 20 ? '#f84' : v < 50 ? '#dd5' : '#7c7';
     return [`${label} [${'#'.repeat(n)}${'-'.repeat(8 - n)}]`, col];
   };
-  const out = [bar('food', needs.food), bar('drink', needs.drink)];
+  const out = [bar('food', needs.food), bar('drink', needs.drink)], mood = needsMood();
+  if (mood.buff) out.push([`${mood.label} +${Math.round((mood.pace - 1) * 100)}%`, "#7c7"]); // (the slowdown is in the warning banner)
   if (needs.health < maxHealth()) out.push(bar('health', needs.health, maxHealth()));
   return out;
 }
@@ -30938,7 +30949,7 @@ function interact() {
     [px, py] = room.def.spawn || [room.W / 2, room.H - 1.6];
   }
 }
-// out cold (hunger, thirst, a bad fall): you come to in a bed at the nearest hospital, and they've billed you
+// out cold (a bad fall, a shot): you come to in a bed at the nearest hospital, and they've billed you
 let wakeT = 0;
 function passOut(why) {
   if(emergencyJob)endEmergencyShift('Shift interrupted');
@@ -60471,7 +60482,7 @@ function loop(t,fromTimer=false,draw=true) {
     const lurch = (f || s) ? Math.sin(T * 1.7) * 0.35 * Math.min(1, fx.booze) : 0; // drunk: you weave as you walk
     if (body.seat && (f || s)) standUp(); // walking gets you up
     if (!body.seat) {
-      const scale = sp * footSlow() * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
+      const scale = sp * footSlow() * needsMood().pace * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
       const airborne = body.z > 0 || body.vz > 0;
       const ice = mode === 'walk' && oceanIceAt(px,py);
       if (!airborne && ice) stepIceMotion(f,s,run,dt);
@@ -60538,8 +60549,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepFishing(dt); stepFishingUI(); // (fishing.js, fishing-render.js)
   if (stepGun(dt) === 'down') shotDown(); stepGunUI(); // (the revolver, and the police shooting back: gun.js, gun-ui.js)
   const need = stepNeeds(dt, onFootMode() && !game && !sleep); // (at the wheel or mid-shift you hang on till you stop)
-  if (need === 'faint') passOut(needs.drink <= 0 ? 'You collapsed in the street. Dehydration. Drink some water, would you?' : 'You collapsed in the street. When did you last eat?');
-  else if (need) say(need, 4);
+  if (need) say(need, 4);
   stepWake(dt);
   if (mode === 'taxi') {
     stepTaxiCamera(dt);

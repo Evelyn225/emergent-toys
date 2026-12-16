@@ -381,7 +381,7 @@ function interact() {
     [px, py] = room.def.spawn || [room.W / 2, room.H - 1.6];
   }
 }
-// out cold (hunger, thirst, a bad fall): you come to in a bed at the nearest hospital, and they've billed you
+// out cold (a bad fall, a shot): you come to in a bed at the nearest hospital, and they've billed you
 let wakeT = 0;
 function passOut(why) {
   if(emergencyJob)endEmergencyShift('Shift interrupted');

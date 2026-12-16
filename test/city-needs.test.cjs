@@ -22,7 +22,7 @@ test('food fills hunger and drink fills thirst; water is best for thirst, a meal
   assert.strictEqual(j('needs.health'), 50);
 });
 
-test('the meters run down in real time, thirst first; empty, your health goes; at nothing you pass out, at the wheel you hang on', () => {
+test('the meters run down in real time, thirst first; empty, you slow down but never lose health or pass out', () => {
   const { ev } = loadCity();
   const j = e => JSON.parse(ev(`JSON.stringify(${e})`));
   const run = (secs, canFaint = true) => ev(`(() => { let r = ''; for (let t = 0; t < ${secs}; t += 1) { const s = stepNeeds(1, ${canFaint}); if (s === 'faint') return 'faint'; if (s) r = s; } return r; })()`);
@@ -32,17 +32,30 @@ test('the meters run down in real time, thirst first; empty, your health goes; a
   assert.ok(d < f && Math.abs(d - 75) < 1 && Math.abs(f - 81.25) < 1, `an hour drains thirst, 80 minutes hunger (${f}, ${d})`);
   assert.strictEqual(j('needs.health'), 100);
   ev('needs.drink = 0; needs.food = 80; needs.health = 100');
-  assert.match(run(60), /DEHYDRATED/, 'warned');
-  assert.ok(Math.abs(j('needs.health') - 90) < .01, 'one empty meter takes ten minutes to drain full health');
-  ev('needs.health = 100'); assert.notStrictEqual(run(10 * 60, false), 'faint', 'driving: no faint');
-  assert.strictEqual(j('needs.health'), 1);
-  assert.strictEqual(run(10), 'faint');
+  assert.match(run(60), /DEHYDRATED.*slower/, 'warned');
+  assert.strictEqual(j('needs.health'), 100, 'thirst alone never hurts you');
+  ev('needs.drink = needs.food = 0; needs.health = 100');
+  assert.notStrictEqual(run(60 * 60), 'faint', 'an hour with nothing: still on your feet');
+  assert.strictEqual(j('needs.health'), 100);
+  ev('needs.health = 50'); run(60);
+  assert.strictEqual(j('needs.health'), 50, 'but an injury does not mend on an empty stomach');
+  // the pace: a little off for each low meter, more when empty, a little extra well fed
+  const pace = (food, drink) => j(`(needs.food = ${food}, needs.drink = ${drink}, needsMood().pace)`);
+  assert.strictEqual(pace(50, 50), 1);
+  assert.ok(pace(15, 50) < 1 && pace(15, 50) > .9, 'hungry: a little slower');
+  assert.ok(pace(0, 50) < pace(15, 50), 'starving: slower still');
+  assert.ok(pace(0, 0) >= .7, `both empty is a debuff, not a punishment (${pace(0, 0)})`);
+  assert.ok(pace(80, 80) > 1, 'well fed: a little quicker');
+  // injuries still put you in the hospital, with the bill
   ev('money = 60');
   assert.strictEqual(j('hospitalised()'), 60, 'the bill, or all you have');
   assert.deepStrictEqual(j('[money, needs.health, needs.drink >= 50]'), [0, 100, true]);
-  // fed and watered, health comes back slowly
+  // fed and watered, health comes back slowly; well fed, twice as fast
+  ev('needs.food = needs.drink = 50; needs.health = 40'); run(60);
+  const fed = j('needs.health') - 40;
+  assert.ok(fed > 5 && fed < 10, `ten minutes from nothing to full (${fed})`);
   ev('needs.food = needs.drink = 100; needs.health = 40'); run(60);
-  assert.ok(j('needs.health') > 45 && j('needs.health') < 50);
+  assert.ok(Math.abs(j('needs.health') - 40 - fed * 2) < .5, 'well fed: twice as fast');
 });
 
 test('falls: a storey is nothing, a few storeys hurt, a tall building is the hospital', () => {
