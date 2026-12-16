@@ -183,7 +183,7 @@ function animateHeldUse(it) {
   if (d.kind === 'gun' || d.rod || ['yoyo', 'skateboard', 'ball'].includes(it.id)) return;
   heldUse = { item: it, t: T, duration: d.kind === 'drink' ? .7 : .65 };
 }
-// the boombox's tapes: which recorded music bed each one plays (see audio-mix.js)
+// the boombox's tapes: which recorded music bed each one plays (see audio-mix.js); its radio: car-radio.js
 // luck: carry jade and the odds tip your way a little (pachinko, mahjong; more to come). The bangle's barely
 // anything, the dragon's a bit more, and they add up
 const carrying = id => inv.some(it => it.id === id);
@@ -227,7 +227,12 @@ const yoyoSwing = (dx, dy = 0) => {
   const x = yoyo.aimX + dx / 200, y = yoyo.aimY + dy / 200, r = Math.hypot(x, y);
   yoyo.aimX = r > 1 ? x / r : x; yoyo.aimY = r > 1 ? y / r : y;
 };
-const BOOMBOX_SONGS = ['bossa', 'coffee', 'karaoke', 'arcade', 'aquarium'], SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music' };
+// the tapes, then the radio: a station of each genre, streamed (car-radio.js), 'radio:<genre tag>'
+const BOOMBOX_TAPES = ['bossa', 'coffee', 'karaoke', 'arcade', 'aquarium'];
+const BOOMBOX_RADIO_GENRES = [['jazz', 'Jazz'], ['hiphop', 'Hip hop'], ['rock', 'Rock'], ['electronic', 'Electronic'], ['lofi', 'Lo-fi'], ['classical', 'Classical'], ['soul', 'Soul'], ['news', 'Talk']];
+const BOOMBOX_SONGS = [...BOOMBOX_TAPES, ...BOOMBOX_RADIO_GENRES.map(([tag]) => 'radio:' + tag)];
+const SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music',
+  ...Object.fromEntries(BOOMBOX_RADIO_GENRES.map(([tag, name]) => ['radio:' + tag, `Radio: ${name}`])) };
 // B with the boombox playing: on to the next tape, in order
 function nextSong() { fx.song = BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(fx.song) + 1) % BOOMBOX_SONGS.length]; return SONG_NAMES[fx.song]; }
 let cigTip = 0; // how hot the cigarette tip is (a drag heats it)
@@ -372,9 +377,9 @@ function useHeld(near) {
     case 'skateboard':
       if (near.indoors || mode !== 'walk' && mode !== 'roof') return [near.indoors ? 'Not in here.' : 'Not up here.', null];
       fx.iceSkating = false; if(typeof skateDismount==='function')skateDismount(); fx.skating = !fx.skating; return [fx.skating ? 'You drop the board and kick off.' : 'You flip the board up into your hand.', 'board'];
-    case 'boombox': // a different tape each time you switch it on
+    case 'boombox': // a different tape each time you switch it on; the radio stays on the radio
       fx.boombox = !fx.boombox;
-      if (fx.boombox) fx.song = pick(BOOMBOX_SONGS.filter(s => s !== fx.song));
+      if (fx.boombox && !String(fx.song).startsWith('radio:')) fx.song = pick(BOOMBOX_TAPES.filter(s => s !== fx.song));
       return [fx.boombox ? `You hit play. ${SONG_NAMES[fx.song]}.` : 'You stop the tape.', fx.boombox ? 'tape' : 'click'];
     case 'ball':
       if (near.indoors) return ['Not in here.', null];

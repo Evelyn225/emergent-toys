@@ -71,6 +71,7 @@ function buildPause() {
       <p class="sub" data-update-status style="display:${ASCII_CITY_DESKTOP_APP ? 'block' : 'none'}"></p>
       <h2>sound</h2>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
+      ${toggle('venueRadio', 'Real radio in shops and cafes')}
       <h2>view</h2>
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
@@ -180,7 +181,7 @@ function openControls() {
           <b>C</b><span>Hold to crouch, or sit when there’s a seat.</span>
           <b>H</b><span>Hail a taxi.</span>
           <b>V</b><span>Change the car camera.</span>
-          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off.</span>
+          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off. Holding a boombox that's on: the next tape, then the radio.</span>
           <b>M</b><span>Open the city map.</span>
           <b>Shift + M</b><span>Toggle the minimap.</span>
           <b>1–8</b><span>Equip a quick-slot item. Press the same key again to put it away. In a taxi or train, pick a stop.</span>
