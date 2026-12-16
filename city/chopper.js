@@ -21,7 +21,18 @@ function drawChopperPool(lx,ly,ground,strength){
 function drawChopper() {
   if (!heli) return;
   const vx = rel(heli.x - px), vy = rel(heli.y - py), z = heli.z, hx = Math.cos(heli.h), hy = Math.sin(heli.h);
-  if (Math.hypot(vx, vy) > vis + 4) return;
+  const dist = Math.hypot(vx, vy);
+  if (dist > (heli.leaving ? Math.max(vis, HELI_GONE) : vis) + 4) return; // (flying off: its lights stay in sight past the haze)
+  // far off, too small to draw: its red and blue lights blinking, a point against the sky
+  if (dist > 14) {
+    const depth = dx * vx + dy * vy;
+    if (depth > 0.2) {
+      const c = Math.floor(cols / 2 + (-dy * vx + dx * vy) * projX / depth), r = Math.floor(hor - (z - eye) * projY / depth);
+      if (c >= 0 && r >= 0 && c < cols && r < rows && depth < ZB[r * cols + c] && Math.floor(T * 3) % 3) { const i = r * cols + c; set(i, '*', C(Math.floor(T * 1.5) % 2 ? RED : BLUE, 14)); FOGS[i] = 0; }
+    }
+    if (dist > 26) return;
+  }
+  if (heli.leaving) { drawHeliModel([vx, vy, z], craftFrame(heli.h, -0.12, 0), CHOPPER_SIZE, { body: WHITE, belly: GRAY, checker: true, stripe: BLUE, bright: 1.5, rotor: 0.5, ang: T * 27, police: true, id: 7 }); return; } // (its light's out)
   const lx = rel(heli.sx - px), ly = rel(heli.sy - py), ground = Math.max(map[idx(Math.floor(heli.sx),Math.floor(heli.sy))]||0,roadGroundHeight(heli.sx,heli.sy));
   const strength = 0.35 + 0.65 * Math.max(night, overcast * 0.6); // (much plainer by night)
   drawChopperPool(lx,ly,ground,strength);
