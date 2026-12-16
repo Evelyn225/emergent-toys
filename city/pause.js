@@ -180,6 +180,7 @@ function openControls() {
           <b>C</b><span>Hold to crouch, or sit when there’s a seat.</span>
           <b>H</b><span>Hail a taxi.</span>
           <b>V</b><span>Change the car camera.</span>
+          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off.</span>
           <b>M</b><span>Open the city map.</span>
           <b>Shift + M</b><span>Toggle the minimap.</span>
           <b>1–8</b><span>Equip a quick-slot item. Press the same key again to put it away. In a taxi or train, pick a stop.</span>

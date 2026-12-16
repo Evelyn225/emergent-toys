@@ -72,6 +72,7 @@ onkeydown = e => {
     if (e.code === 'KeyP') startPee();
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
+  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
@@ -319,6 +320,7 @@ function drive(dt) {
 let t0 = performance.now();
 function loop(t,fromTimer=false,draw=true) {
   const workStart=performance.now();
+  radioTick(); // (the car radio: in or out of the car, paused or not: car-radio.js)
   netFrame(t,fromTimer); // (multiplayer: sent and received whatever else is going on, the menus and cabinets included: net.js)
   if(!game)hideMinigamePresentation();
   if(!fromTimer)controllerTick(clamp((t-t0)/1000,0,.05));

@@ -1,0 +1,67 @@
+'use strict';
+// The car radio (city/car-radio.js): real stations from the Radio Browser directory, B to step through genres, heard only
+// in a car. The directory and the audio element are faked here, so it runs with no network and no sound.
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+const PAGE=pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href;
+const station=(name,url,extra={})=>({name,url,url_resolved:url,stationuuid:name.replace(/\W/g,''),codec:'MP3',hls:0,lastcheckok:1,...extra});
+const JAZZ=[station('Plain HTTP','http://example.test/a.mp3'),station('A Playlist','https://example.test/live.m3u8'),station('Lossless','https://example.test/b.flac',{codec:'FLAC'}),
+  station('Jazz One','https://example.test/jazz1.mp3'),station('Jazz One again','https://example.test/jazz1.mp3'),station('Jazz Two','https://example.test/jazz2.mp3')];
+async function withPage(fn,{directory=true}={}){
+  const browser=await chromium.launch();
+  try{
+    const p=await browser.newPage(),errors=[],asked=[];p.on('pageerror',e=>errors.push(e.message));
+    await p.route(/radio-browser\.info/,route=>{const u=route.request().url();asked.push(u);
+      if(!directory)return route.abort();
+      if(/\/json\/url\//.test(u))return route.fulfill({json:{ok:true}});
+      const tag=new URL(u).searchParams.get('tag');return route.fulfill({json:tag==='jazz'?JAZZ:[station(tag+' FM','https://example.test/'+tag+'.mp3')]});});
+    await p.addInitScript(()=>{requestAnimationFrame=()=>0;}); // (no game loop: the test steps the radio itself)
+    await p.addInitScript(()=>{ // an audio element that keeps a record instead of streaming
+      window.Audio=class{constructor(){this.paused=true;this.volume=1;this.attrs={};window.__radioEl=this;}
+        set src(v){this.attrs.src=v;}get src(){return this.attrs.src||'';}removeAttribute(k){delete this.attrs[k];}load(){}
+        play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}};
+    });
+    await p.goto(PAGE);
+    await p.evaluate(()=>{paused=false;soundOn=true;settings.radio=-1;radioTune(-1,true);});
+    await fn(p,asked);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+}
+const settle=p=>p.waitForTimeout(50);
+test('B in a car tunes real stations by genre, skipping what a browser cannot play, then off; silent on foot',()=>withPage(async(p,asked)=>{
+  await p.evaluate(()=>{const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;});
+  await p.keyboard.press('KeyB');await settle(p);
+  let r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,paused:__radioEl.paused,saved:settings.radio,msg:msgText}));
+  assert.equal(r.genre,0);assert.equal(r.src,'https://example.test/jazz1.mp3','the first https mp3 in the list');assert.equal(r.paused,false);assert.equal(r.saved,0);
+  assert.match(r.msg,/Jazz - Jazz One/);
+  assert.ok(asked.some(u=>/tag=jazz/.test(u)&&/is_https=true/.test(u)),'asked the directory for jazz over https');
+  // the stream fails: the next station in the genre (not the duplicate of the failed one)
+  await p.evaluate(()=>__radioEl.onerror());
+  assert.equal(await p.evaluate(()=>__radioEl.src),'https://example.test/jazz2.mp3');
+  // out of the car: silent; back in: on again
+  await p.evaluate(()=>{mode='walk';radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
+  await p.evaluate(()=>{mode='drive';radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),false);
+  // paused game, sound off: silent
+  await p.evaluate(()=>{paused=true;radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
+  await p.evaluate(()=>{paused=false;soundOn=false;radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
+  await p.evaluate(()=>{soundOn=true;radioTick();});
+  // every genre, then off
+  const n=await p.evaluate(()=>RADIO_GENRES.length);
+  for(let k=1;k<n;k++){await p.keyboard.press('KeyB');await settle(p);}
+  assert.equal(await p.evaluate(()=>radio.genre),n-1);
+  assert.match(await p.evaluate(()=>__radioEl.src),/example\.test\/news\.mp3/);
+  await p.keyboard.press('KeyB');await settle(p);
+  r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,saved:settings.radio,msg:msgText}));
+  assert.deepEqual([r.genre,r.src,r.saved],[-1,'',-1]);assert.match(r.msg,/Radio off/);
+}));
+test('the station you had on comes back when you get in a car again, even after a reload',()=>withPage(async p=>{
+  await p.evaluate(()=>{mode='drive';radioTune(4,true);});await settle(p);
+  assert.equal(await p.evaluate(()=>settings.radio),4);
+  await p.reload();await p.evaluate(()=>{paused=false;soundOn=true;});
+  await p.evaluate(()=>{mode='walk';radioTick();mode='drive';radioTick();});await settle(p);
+  const r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,paused:__radioEl.paused}));
+  assert.equal(r.genre,4);assert.match(r.src,/lofi\.mp3/);assert.equal(r.paused,false);
+}));
+test('with the directory unreachable, the stand-in stations play',()=>withPage(async p=>{
+  await p.evaluate(()=>{mode='drive';radioTune(0,true);});await p.waitForTimeout(300);
+  assert.match(await p.evaluate(()=>__radioEl.src),/^https:\/\/ice2\.somafm\.com\//);
+},{directory:false}));
