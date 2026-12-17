@@ -83,7 +83,7 @@ function shutterDrop(sh, t = tod) {
 const shopLit = sh => openAt(sh, tod) || shutterDrop(sh) < 1;
 // a shutter part of the way down shows the window under it: the caller draws that when this returns false
 function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
-  const w = SHOP_SHUTTER, paint = shutterPaint(sh), top = z1 - w.housing, k = shutterDrop(sh);
+  const w = SHOP_SHUTTER, paint = shutterPaint(sh), top = z1 - w.housing, k = shutterDrop(sh) || 1; // (asked for while open: all the way down)
   if (z > top) { // the housing, its lower lip
     BG[i] = C(GRAY, 1.5 + L * .12 + day * .3);
     if (z - top < .004) BG[i] = C(GRAY, 1 + L * .1); // its lower lip, in shadow
