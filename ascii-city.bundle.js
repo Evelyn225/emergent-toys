@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, lod: 1, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 1, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, up to 3x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 const lodScale = () => clamp(+settings.lod || 1, 0.5, 3);
@@ -7984,7 +7984,7 @@ function audioMix(s) {
     if (k === 'aquarium') { out.waves = 0.22; out.city = 0.02; } // the tanks' pumps and bubblers, like the sea far off
     if (k === 'islandhome'||k==='islandshelter'||s.wilderness) { out.waves=.3;out.city=out.night=out.crowd=0;out.birds=.12*s.day*(1-.65*s.rain);out.wind=.06; }
     if(s.record)out[s.record.song]=.7*s.record.gain;
-    if(s.boombox)out[s.song||'bossa']=.7;
+    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7; // (a tape; the radio's a stream: car-radio.js)
     return out;
   }
   const d = AUDIO_DISTRICT[s.district] || AUDIO_DISTRICT.midtown;
@@ -8011,7 +8011,7 @@ function audioMix(s) {
   // Use the botanical garden's nature recording, including after dark. Apply
   // this after event beds so a distant city fireworks show cannot restore crowds.
   if(s.wilderness){out.city=out.crowd=out.night=out.pachinko=out.arcade=0;out.birds=(.25+.75*s.day)*(1-.65*s.rain);}
-  if (s.boombox) out[s.song || 'bossa'] = 0.7; // your boombox, playing whichever tape's in
+  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7; // your boombox, playing whichever tape's in (the radio: car-radio.js)
   out.board = s.skating ? 0.3 + 0.4 * clamp(s.skating, 0, 1.3) : 0; // wheels on asphalt, louder the faster they roll (skating: speed / cruising top)
   out.engine = s.mode === 'air' ? 0.35 + 0.55 * clamp(s.throttle || 0, 0, 1) : s.mode === 'drive' ? 0.35 + 0.65 * clamp(Math.abs(s.speed) / 2.5, 0, 1) : s.mode === 'taxi' ? 0.25 + 0.3 * clamp(s.speed / 2, 0, 1) : s.mode === 'sea' ? 0.25 + 0.5 * clamp(Math.abs(s.speed) / 1.5, 0, 1) : 0;
   if(s.mode==='ferry') {
@@ -8313,7 +8313,7 @@ function animateHeldUse(it) {
   if (d.kind === 'gun' || d.rod || ['yoyo', 'skateboard', 'ball'].includes(it.id)) return;
   heldUse = { item: it, t: T, duration: d.kind === 'drink' ? .7 : .65 };
 }
-// the boombox's tapes: which recorded music bed each one plays (see audio-mix.js)
+// the boombox's tapes: which recorded music bed each one plays (see audio-mix.js); its radio: car-radio.js
 // luck: carry jade and the odds tip your way a little (pachinko, mahjong; more to come). The bangle's barely
 // anything, the dragon's a bit more, and they add up
 const carrying = id => inv.some(it => it.id === id);
@@ -8357,7 +8357,12 @@ const yoyoSwing = (dx, dy = 0) => {
   const x = yoyo.aimX + dx / 200, y = yoyo.aimY + dy / 200, r = Math.hypot(x, y);
   yoyo.aimX = r > 1 ? x / r : x; yoyo.aimY = r > 1 ? y / r : y;
 };
-const BOOMBOX_SONGS = ['bossa', 'coffee', 'karaoke', 'arcade', 'aquarium'], SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music' };
+// the tapes, then the radio: a station of each genre, streamed (car-radio.js), 'radio:<genre tag>'
+const BOOMBOX_TAPES = ['bossa', 'coffee', 'karaoke', 'arcade', 'aquarium'];
+const BOOMBOX_RADIO_GENRES = [['jazz', 'Jazz'], ['hiphop', 'Hip hop'], ['rock', 'Rock'], ['electronic', 'Electronic'], ['lofi', 'Lo-fi'], ['classical', 'Classical'], ['soul', 'Soul'], ['news', 'Talk']];
+const BOOMBOX_SONGS = [...BOOMBOX_TAPES, ...BOOMBOX_RADIO_GENRES.map(([tag]) => 'radio:' + tag)];
+const SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music',
+  ...Object.fromEntries(BOOMBOX_RADIO_GENRES.map(([tag, name]) => ['radio:' + tag, `Radio: ${name}`])) };
 // B with the boombox playing: on to the next tape, in order
 function nextSong() { fx.song = BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(fx.song) + 1) % BOOMBOX_SONGS.length]; return SONG_NAMES[fx.song]; }
 let cigTip = 0; // how hot the cigarette tip is (a drag heats it)
@@ -8502,9 +8507,9 @@ function useHeld(near) {
     case 'skateboard':
       if (near.indoors || mode !== 'walk' && mode !== 'roof') return [near.indoors ? 'Not in here.' : 'Not up here.', null];
       fx.iceSkating = false; if(typeof skateDismount==='function')skateDismount(); fx.skating = !fx.skating; return [fx.skating ? 'You drop the board and kick off.' : 'You flip the board up into your hand.', 'board'];
-    case 'boombox': // a different tape each time you switch it on
+    case 'boombox': // a different tape each time you switch it on; the radio stays on the radio
       fx.boombox = !fx.boombox;
-      if (fx.boombox) fx.song = pick(BOOMBOX_SONGS.filter(s => s !== fx.song));
+      if (fx.boombox && !String(fx.song).startsWith('radio:')) fx.song = pick(BOOMBOX_TAPES.filter(s => s !== fx.song));
       return [fx.boombox ? `You hit play. ${SONG_NAMES[fx.song]}.` : 'You stop the tape.', fx.boombox ? 'tape' : 'click'];
     case 'ball':
       if (near.indoors) return ['Not in here.', null];
@@ -10568,7 +10573,7 @@ GAMES.market = () => {
 const COP_SIGHT = 13, CIV_SIGHT = 8, DISPATCH_R = 45, REPORT_DELAY = 5;
 const POLICE_SCENE_R = 6, POLICE_GIVE_UP = 90; // (on the scene: a unit this near where you were last seen; give up after this long regardless)
 const MAX_STARS = 5;
-const ESCAPE_T = [0, 25, 40, 60, 80, 100];   // seconds out of sight to lose them, by stars
+const ESCAPE_T = [0, 8, 18, 35, 60, 100];   // seconds out of sight to lose them, by stars: a star's soon shaken off, five aren't
 const UNITS = [0, 2, 3, 5, 6, 7];            // patrol cars after you, by stars
 const FINE = [0, 50, 150, 300, 600, 1000];   // what they'll take instead of a cell
 const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 2, name: 'hitting someone with a car' },
@@ -10891,11 +10896,13 @@ function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   if (civSees) { reports.push({ t: T + reportDelay(), x, y, kind }); return 'reported'; } // (a carjacked driver, a clerk, or a boat's owner always calls it in)
   return '';
 }
-// a red light only counts with a cop right there
-function redLightCrime(x, y) {
+// a red light only counts with a cop right there, and even then they don't always bother (roll: for the tests)
+const RED_LIGHT_CHANCE = 0.4;
+function redLightCrime(x, y, roll = Math.random()) {
   const cop = cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < 2.5) || footCops.some(c => near(c.x, c.y, x, y) < 2.5);
-  if (cop) addWanted('redlight', x, y, true);
-  return cop;
+  const pulled = cop && roll < RED_LIGHT_CHANCE;
+  if (pulled) addWanted('redlight', x, y, true);
+  return pulled;
 }
 function addWanted(kind, x, y, seen) {
   if (kind !== 'spotted') newsEvent(kind, x, y); // (it's in the papers, and it's yours: notoriety.js)
@@ -11126,8 +11133,11 @@ function stepRoadblocks() {
 // streets round there. Caught in the light, you're seen: from up there the buildings don't hide you, only a roof over
 // your head does (indoors, under the el's deck, under the Shotengai's glass). The light swings slower than the
 // helicopter flies, so a fast car can get out from under it. Once the heat's off it flies away.
-const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 45;
-let heli = null; // { x, y, z, h (heading), sx, sy (where the light's on the ground), leaving }
+const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 70;
+// called off: light out, straight away from you, climbing over the skyline so you can watch it go (chopper.js draws
+// its lights as a point once it's too small to make out)
+const HELI_LEAVE_Z = 10, HELI_LEAVE_SPEED = 3.4;
+let heli = null; // { x, y, z, h (heading), sx, sy (where the light's on the ground), leaving, away (the heading it leaves on) }
 const underCover = (x, y) => mode === 'room' || (mode === 'walk' || mode === 'drive' || mode === 'taxi') && (arcadeAt(x, y) || underEl(y,x));
 function heliLineOfSight(x,y){
   const dx=rel(x-heli.x),dy=rel(y-heli.y),steps=Math.ceil(Math.hypot(dx,dy)*3),targetZ=roadGroundHeight(x,y)+.15;
@@ -11145,7 +11155,8 @@ function stepHeli(dt) {
     heli = { x: worldCoord(wanted.lastX + Math.cos(k) * 30), y: worldCoord(wanted.lastY + Math.sin(k) * 30), z: HELI_Z, h: k + Math.PI, sx: 0, sy: 0, leaving: false, sweep: Math.random() * TAU };
     heli.sx = heli.x; heli.sy = heli.y;
   }
-  if (!hot) heli.leaving = true;
+  if (!hot && !heli.leaving) { heli.leaving = true; heli.away = Math.atan2(rel(heli.y - wy), rel(heli.x - wx)); }
+  if (hot && heli.leaving) heli.leaving = false; // (wanted again before it got away: back it comes)
   const visual=!underCover(wx,wy)&&near(heli.x,heli.y,wx,wy)<18&&heliLineOfSight(wx,wy);
   const tracking=visual||wanted.seen&&T-(wanted.observedT??-Infinity)<2;
   const lit = !heli.leaving && near(heli.sx, heli.sy, wx, wy) < SPOT_R && !underCover(wx, wy);
@@ -11153,14 +11164,14 @@ function stepHeli(dt) {
   // the search otherwise; away over the rooftops once it's called off. High enough to clear the towers it passes over.
   heli.orbit = (heli.orbit ?? heli.h + Math.PI) + dt * 0.22;
   const ox = Math.cos(heli.orbit) * HELI_ORBIT, oy = Math.sin(heli.orbit) * HELI_ORBIT;
-  let tx = heli.leaving ? heli.x + Math.cos(heli.h) * 50 : (tracking ? wx : wanted.searchX) + ox, ty = heli.leaving ? heli.y + Math.sin(heli.h) * 50 : (tracking ? wy : wanted.searchY) + oy;
-  const clear = Math.max(HELI_Z, (map[idx(Math.floor(heli.x), Math.floor(heli.y))] || 0) + 1.5, builtHeight(heli.x, heli.y) + 1.5);
+  let tx = heli.leaving ? heli.x + Math.cos(heli.away) * 50 : (tracking ? wx : wanted.searchX) + ox, ty = heli.leaving ? heli.y + Math.sin(heli.away) * 50 : (tracking ? wy : wanted.searchY) + oy;
+  const clear = Math.max(heli.leaving ? HELI_LEAVE_Z : HELI_Z, (map[idx(Math.floor(heli.x), Math.floor(heli.y))] || 0) + 1.5, builtHeight(heli.x, heli.y) + 1.5);
   heli.z += clamp(clear - heli.z, -0.8 * dt, 1.5 * dt);
   const vx = rel(tx - heli.x), vy = rel(ty - heli.y), d = Math.hypot(vx, vy);
   if (d > 0.3) {
     const want = Math.atan2(vy, vx), turn = mod(want - heli.h + Math.PI, TAU) - Math.PI;
     heli.h += clamp(turn, -1.2 * dt, 1.2 * dt);
-    const sp = Math.min(HELI_SPEED, d * 0.8) * Math.max(0.3, Math.cos(turn));
+    const sp = Math.min(heli.leaving ? HELI_LEAVE_SPEED : HELI_SPEED, d * 0.8) * Math.max(0.3, Math.cos(turn));
     heli.x = worldCoord(heli.x + Math.cos(heli.h) * sp * dt); heli.y = worldCoord(heli.y + Math.sin(heli.h) * sp * dt);
   }
   // the light: on you, or sweeping round the search
@@ -31635,7 +31646,18 @@ function drawChopperPool(lx,ly,ground,strength){
 function drawChopper() {
   if (!heli) return;
   const vx = rel(heli.x - px), vy = rel(heli.y - py), z = heli.z, hx = Math.cos(heli.h), hy = Math.sin(heli.h);
-  if (Math.hypot(vx, vy) > vis + 4) return;
+  const dist = Math.hypot(vx, vy);
+  if (dist > (heli.leaving ? Math.max(vis, HELI_GONE) : vis) + 4) return; // (flying off: its lights stay in sight past the haze)
+  // far off, too small to draw: its red and blue lights blinking, a point against the sky
+  if (dist > 14) {
+    const depth = dx * vx + dy * vy;
+    if (depth > 0.2) {
+      const c = Math.floor(cols / 2 + (-dy * vx + dx * vy) * projX / depth), r = Math.floor(hor - (z - eye) * projY / depth);
+      if (c >= 0 && r >= 0 && c < cols && r < rows && depth < ZB[r * cols + c] && Math.floor(T * 3) % 3) { const i = r * cols + c; set(i, '*', C(Math.floor(T * 1.5) % 2 ? RED : BLUE, 14)); FOGS[i] = 0; }
+    }
+    if (dist > 26) return;
+  }
+  if (heli.leaving) { drawHeliModel([vx, vy, z], craftFrame(heli.h, -0.12, 0), CHOPPER_SIZE, { body: WHITE, belly: GRAY, checker: true, stripe: BLUE, bright: 1.5, rotor: 0.5, ang: T * 27, police: true, id: 7 }); return; } // (its light's out)
   const lx = rel(heli.sx - px), ly = rel(heli.sy - py), ground = Math.max(map[idx(Math.floor(heli.sx),Math.floor(heli.sy))]||0,roadGroundHeight(heli.sx,heli.sy));
   const strength = 0.35 + 0.65 * Math.max(night, overcast * 0.6); // (much plainer by night)
   drawChopperPool(lx,ly,ground,strength);
@@ -33254,6 +33276,7 @@ function audioTick(dt) {
     wilderness:worldReady&&!!wildIslandAt(...audioWorldPosition(mode,room,px,py)),ferryInside:mode==='ferry'&&ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46,ferryMoving:mode==='ferry'&&!ferryShip(ferryRide.id).stopped,
     seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
+  if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
     serenade ? { bossa: soundDistanceProfile(rel(COURIER_NICO.x - px), rel(COURIER_NICO.y - py), 0, a).pan } : {};
@@ -33927,6 +33950,7 @@ function buildPause() {
       <p class="sub" data-update-status style="display:${ASCII_CITY_DESKTOP_APP ? 'block' : 'none'}"></p>
       <h2>sound</h2>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
+      ${toggle('venueRadio', 'Real radio in shops and cafes')}
       <h2>view</h2>
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
@@ -34036,7 +34060,7 @@ function openControls() {
           <b>C</b><span>Hold to crouch, or sit when there’s a seat.</span>
           <b>H</b><span>Hail a taxi.</span>
           <b>V</b><span>Change the car camera.</span>
-          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off.</span>
+          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off. Holding a boombox that's on: the next tape, then the radio.</span>
           <b>M</b><span>Open the city map.</span>
           <b>Shift + M</b><span>Toggle the minimap.</span>
           <b>1–8</b><span>Equip a quick-slot item. Press the same key again to put it away. In a taxi or train, pick a stop.</span>
@@ -60124,14 +60148,19 @@ function netEmergencyMessage(type,data,from,p){
   if(data.action==='deliver'&&s.veh?.kind==='amb'&&SERVICES.some(b=>b.kind==='amb'&&near(s.x,s.y,b.door[0],b.lane)<1.6)&&Math.abs(s.veh.v||0)<STOP_V)applyEmergencyAction(f,'deliver',from);
   emergencyNetT=0;return true;
 }
-// ===== the car radio: real internet radio stations, by genre. In a car (at the wheel, or in the back of a cab) B steps
-// through the genres and then off. The stations come from Radio Browser (radio-browser.info), a free, community-run
-// directory of public station streams: the most-played working ones in each genre, over HTTPS (an http stream won't
-// play on an https page), in a codec a browser plays (not an HLS playlist). If the directory can't be reached, a few
-// long-running listener-supported stations stand in. A stream that fails moves on to the next station in its genre.
-// It plays through a plain <audio> element (a station's stream rarely allows the cross-origin reads Web Audio needs),
-// at the Master and Music volumes; silent out of the car, paused, with the sound off or the tab hidden, and back
-// where you left it when you get in again. settings.radio: the genre last on, or -1 for off.
+// ===== the radio: real internet radio stations, by genre, from three places. A car's radio (at the wheel, or in the back
+// of a cab: B steps through the genres and then off), a boombox tuned to the radio (goods.js), and the shops and cafes
+// that play music (a station to suit each one, in place of the recorded beds: audio-mix.js). The stations come from
+// Radio Browser (radio-browser.info), a free, community-run directory of public station streams: the most-played
+// working ones in each genre, over HTTPS (an http stream won't play on an https page), in a codec a browser plays (not an
+// HLS playlist). If the directory can't be reached, a few long-running listener-supported stations stand in. A stream
+// that fails moves on to the next station in its genre.
+// The radio is in the world: get out of the car and you still hear it from the car, muffled, fading as you walk away;
+// step out of a shop and its music follows you out of the door the same way. That takes Web Audio (a filter, a panner),
+// which a stream only allows if its server says so (CORS): most do (Icecast's default). A stream that won't is played
+// plain instead, which can still fade with distance but not muffle or pan. One stream plays at a time: the car you're
+// in if its radio is on, then your boombox, then the shop you're in, then a parked car or a shop door you've left.
+// settings.radio: the car genre last on, or -1 for off; settings.venueRadio: false for the recorded beds in shops.
 const RADIO_GENRES = [['Jazz', 'jazz'], ['Hip hop', 'hiphop'], ['Rock', 'rock'], ['Electronic', 'electronic'], ['Lo-fi', 'lofi'],
   ['Classical', 'classical'], ['Soul', 'soul'], ['Talk', 'news']];
 // (the directory's own round-robin name first, then two of its servers)
@@ -60144,7 +60173,7 @@ const RADIO_FALLBACK = [['jazz', 'SomaFM Sonic Universe', 'https://ice2.somafm.c
   ['rock', 'SomaFM Underground 80s', 'https://ice2.somafm.com/u80s-128-mp3'],
   ['soul', 'SomaFM Seven Inch Soul', 'https://ice2.somafm.com/7soul-128-mp3']];
 const RADIO_CODECS = new Set(['MP3', 'AAC', 'AAC+', 'OGG']);
-const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, audio: null, playing: null, want: false, fails: 0, label: '' };
+const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, audio: null, spatialEl: null, graph: null, el: null, playing: null, want: false, label: '', cur: null, live: false, car: null, door: null };
 // the stations for a genre tag: [{name, url, uuid}], fetched once and kept (the fallback ones if the directory fails)
 function radioStations(tag) {
   if (radio.stations.has(tag)) return Promise.resolve(radio.stations.get(tag));
@@ -60203,53 +60232,137 @@ function radioNext() {
   radioTune(next);
   return next;
 }
+// the car radio to a genre (-1: off). Heard from whichever car you're in, and the one you've just got out of
 function radioTune(genre, quiet = false) {
-  radio.genre = genre; radio.tried = 0; radio.fails = 0;
+  radio.genre = genre;
   settings.radio = genre; saveSettings();
-  if (genre < 0) { radioStop(); radio.label = ''; if (!quiet) say('Radio off.', 2); return; }
-  const [label, tag] = RADIO_GENRES[genre], ask = genre;
-  radio.label = label;
-  if (!quiet) say(`Radio: ${label}. Tuning...`, 2);
-  radioStations(tag).then(list => { if (radio.genre === ask) radioPlayFrom(list, quiet); });
+  if (genre < 0) { if (radio.cur?.who === 'car') radioStop(); radio.label = ''; if (!quiet) say('Radio off.', 2); return; }
+  radio.label = RADIO_GENRES[genre][0];
+  if (inRadioCar()) radio.car = me;
+  if (!quiet) say(`Radio: ${radio.label}. Tuning...`, 2);
+  const w = radioWanted();
+  if (w && w.who === 'car') radioLoad(w, quiet);
 }
-// start the genre's station number radio.tried, or the next that works
-function radioPlayFrom(list, quiet) {
-  const genre = radio.genre;
-  if (radio.tried >= list.length) { radioStop(); if (!quiet) say(`Radio: ${radio.label}. No signal.`, 3); return; }
-  const s = list[radio.tried];
-  radio.playing = s;
-  const el = radioAudio();
+// what each kind of shop has on, when it has music on at all (ROOM_AUDIO's bossa or coffee bed); cafes play jazz
+const VENUE_GENRE = { bar: 'soul', diner: 'rock', burgerjoint: 'rock', stripclub: 'electronic', hotel: 'jazz', grandhotel: 'classical', hotelroom: 'jazz',
+  florist: 'classical', store: 'lofi', laundry: 'soul', barber: 'hiphop', petshop: 'lofi', grocer: 'soul', deli: 'jazz', hardware: 'rock', skate: 'hiphop',
+  sports: 'hiphop', toys: 'lofi', thrift: 'soul', records: 'rock', tattoo: 'rock', pizzeria: 'soul', taqueria: 'soul', sushibar: 'lofi', icecream: 'lofi',
+  bakery: 'jazz', chickenshop: 'hiphop', kebabshop: 'electronic', bento: 'lofi', takoyaki: 'lofi', donutshop: 'soul', juicebar: 'electronic', bagelshop: 'jazz',
+  thai: 'lofi', kissaten: 'jazz', izakaya: 'jazz', bodega: 'hiphop', markethall: 'soul', fruitshop: 'lofi', motel: 'rock', welding: 'rock', tireshop: 'rock',
+  tailor: 'classical', antiques: 'classical', drugstore: 'lofi', delicatessen: 'jazz', gacha: 'electronic', roastery: 'jazz', pharmacy: 'lofi', tobacco: 'jazz',
+  video: 'electronic', herbs: 'lofi', phones: 'electronic', pawn: 'soul', liquor: 'rock', jeweler: 'classical', gas: 'rock', terminal: 'lofi' };
+// (headless test runs keep the recorded beds, so the audio tests don't hang on a real stream; a test can opt in)
+const venueRadioOn = () => settings.venueRadio !== false && (!navigator.webdriver || !!window.__venueRadioTest);
+// the shop you're in, if it has music on: { tag, level (the bed it replaces), key (one station per shop) }
+function venueRadio() {
+  if (mode !== 'room' || !room || room.burgled || !venueRadioOn()) return null;
+  const k = room.kind, [, bossa, coffee] = ROOM_AUDIO[k] || [0, 0, 0], cafe = CAFE_WORDS.has(room.word);
+  const level = cafe ? 0.8 : k === 'hotelroom' ? (room.suite ? 0.2 : 0) : Math.max(bossa, coffee);
+  if (level <= 0) return null;
+  const tag = cafe ? 'jazz' : VENUE_GENRE[k] || (bossa >= coffee ? 'jazz' : 'lofi'), cell = room.cell || audioWorldPosition(mode, room, px, py).map(Math.floor);
+  return { who: 'venue', tag, level, key: `venue:${tag}:${cell[0]},${cell[1]}`, pick: Math.floor(hash(cell[0], cell[1], 91) * 997) };
+}
+const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:jazz' (goods.js)
+const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
+// which stream should be on now, or null: [who, tag, key, level, and where it is]
+function radioWanted() {
+  const inCar = inRadioCar();
+  if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
+  if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
+  const v = venueRadio();
+  if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
+  // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
+  if (!inCar && radio.genre >= 0 && radio.car && cars.includes(radio.car)) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 14, ref: 2.5, muffle: 1100, shell: 0.5 };
+  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, range: 9, ref: 1.8, muffle: 700, shell: 0.6 };
+  return null;
+}
+// tune the stream to a source (a car's genre, the boombox, a shop)
+function radioLoad(w, quiet = true) {
+  radio.cur = { key: w.key, who: w.who, tag: w.tag }; radio.live = false; radio.tried = 0;
+  const cur = radio.cur;
+  radioStations(w.tag).then(list => { if (radio.cur === cur) radioPlayFrom(list, quiet, (w.pick || 0) % Math.max(1, list.length)); });
+}
+// start station number (start + radio.tried) of the list, or the next that works
+function radioPlayFrom(list, quiet, start = 0) {
+  const cur = radio.cur;
+  if (!cur) return;
+  if (radio.tried >= list.length) { radioStop(); if (!quiet) say(`Radio: ${RADIO_GENRES.find(g => g[1] === cur.tag)?.[0] || 'radio'}. No signal.`, 3); return; }
+  const s = list[(start + radio.tried) % list.length];
+  // in the world through Web Audio if the station allows it (and the sound's started); plain if not
+  const spatial = !s.plain && radioCanSpatial();
+  const el = radioAudio(spatial), other = el === radio.spatialEl ? radio.audio : radio.spatialEl;
+  if (other) radioRelease(other);
+  radio.playing = s; radio.el = el; radio.live = false;
   el.src = s.url;
   radio.want = true;
+  el.onplaying = () => { if (radio.playing === s) radio.live = true; };
+  el.onerror = () => {
+    if (radio.cur !== cur || radio.playing !== s) return;
+    if (el === radio.spatialEl) s.plain = true; else radio.tried++; // (refused to Web Audio: the same station plain; plain too: the next one)
+    radioPlayFrom(list, quiet, start);
+  };
   radioApply(true);
-  if (!quiet) say(`Radio: ${radio.label} - ${s.name}`, 3);
+  if (!quiet) say(`${cur.who === 'box' ? 'Boombox' : 'Radio'}: ${RADIO_GENRES.find(g => g[1] === cur.tag)?.[0] || ''} - ${s.name}`, 3);
   if (s.uuid) fetch(`${RADIO_DIRECTORY[0]}/json/url/${encodeURIComponent(s.uuid)}`, { cache: 'no-store' }).catch(() => {}); // (the directory counts a play: how it ranks stations)
-  el.onerror = () => { if (radio.genre !== genre || radio.playing !== s) return; radio.tried++; radioPlayFrom(list, quiet); };
 }
-function radioAudio() {
-  if (!radio.audio) { radio.audio = new Audio(); radio.audio.preload = 'none'; }
-  return radio.audio;
+const radioCanSpatial = () => !radio.noSpatial && typeof actx !== 'undefined' && !!actx && actx.state === 'running' && !!musicBus && typeof actx.createMediaElementSource === 'function';
+// the plain element, or the one wired through Web Audio (once wired, an element stays wired: so two)
+function radioAudio(spatial = false) {
+  if (!spatial) { if (!radio.audio) { radio.audio = new Audio(); radio.audio.preload = 'none'; } return radio.audio; }
+  if (!radio.spatialEl) {
+    try {
+      const el = new Audio(); el.preload = 'none'; el.crossOrigin = 'anonymous';
+      const src = actx.createMediaElementSource(el), lp = actx.createBiquadFilter(), pan = actx.createStereoPanner(), gain = actx.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 18000; gain.gain.value = 0;
+      src.connect(lp); lp.connect(pan); pan.connect(gain); gain.connect(musicBus);
+      radio.spatialEl = el; radio.graph = { lp, pan, gain };
+    } catch (e) { radio.noSpatial = true; return radioAudio(false); } // (the browser won't wire it up: plain it is, from now on)
+  }
+  return radio.spatialEl;
 }
+function radioRelease(el) { el.onerror = el.onplaying = null; el.pause(); el.removeAttribute('src'); el.load(); } // (stop downloading the stream)
 function radioStop() {
-  radio.want = false; radio.playing = null;
-  if (radio.audio) { radio.audio.onerror = null; radio.audio.pause(); radio.audio.removeAttribute('src'); radio.audio.load(); } // (stop downloading the stream)
+  radio.want = false; radio.playing = null; radio.cur = null; radio.live = false;
+  for (const el of [radio.audio, radio.spatialEl]) if (el) radioRelease(el);
 }
-// should it be heard right now?
-const radioAudible = () => radio.want && inRadioCar() && soundOn && !paused && !document.hidden;
-// every frame: the volume, and playing or not. force: start it even if it looked like it already was
+// where you hear it from: in the car, holding the boombox, in the shop, all of it; from outside, through the car's body or
+// the shop's walls, by distance and muffled
+function radioHeard(w) {
+  if (!w || w.inside) return { gain: w ? 1 : 0, cutoff: 18000, pan: 0 };
+  const [lx, ly] = audioWorldPosition(mode, room, px, py), p = soundDistanceProfile(rel(w.at[0] - lx), rel(w.at[1] - ly), 0, a, w.range, w.ref, mode === 'room');
+  return { gain: p.gain * (w.shell ?? 1), cutoff: Math.min(p.cutoff, w.muffle), pan: p.pan }; // (shell: the car's body, the shop's walls)
+}
+// how loud each source is at full volume (streams are mastered louder than the recorded beds)
+const RADIO_LEVEL = { car: 0.55, box: 0.45, venue: 0.4 };
+// should it be heard right now? (the car radio test reads this)
+const radioAudible = () => radio.want && !!radio.cur && soundOn && !paused && !document.hidden && radioHeard(radioWanted()).gain > 0.002 && radioWanted()?.key === radio.cur.key;
+// every frame: the volume, the muffling, and playing or not. force: start it even if it looked like it already was
 function radioApply(force = false) {
-  const el = radio.audio;
+  const el = radio.el;
   if (!el || !radio.playing) return;
-  el.volume = clamp(settings.master * settings.music, 0, 1) ** 1.5;
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : 1);
+  if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
+    const now = actx.currentTime, g = radio.graph;
+    g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.15); g.lp.frequency.setTargetAtTime(heard.cutoff, now, 0.15); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
+  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6, 0, 1);
   const on = radioAudible();
   if (on && (el.paused || force)) { const p = el.play(); if (p && p.catch) p.catch(() => {}); } // (refused before any click: the next frame after one)
   else if (!on && !el.paused) el.pause();
 }
+// the recorded beds a live shop station stands in for (audio.js zeroes them)
+function radioCovers(mix) {
+  if (radio.live && radio.cur?.who === 'venue' && mode === 'room' && radioAudible()) mix.bossa = mix.coffee = 0;
+}
 let radioWasIn = false;
 function radioTick() {
   const inCar = inRadioCar();
+  if (inCar) radio.car = me;
   if (inCar && !radioWasIn && radio.genre < 0 && (settings.radio ?? -1) >= 0) radioTune(settings.radio, true); // (back in a car: the station you had on)
   radioWasIn = inCar;
+  let w = radioWanted();
+  if (w && w.who === 'venue' && !w.inside && radioHeard(w).gain < 0.002) { radio.door = null; w = radioWanted(); } // (walked off out of earshot of the shop)
+  if (w && w.key !== radio.cur?.key) radioLoad(w, true);
+  else if (!w && radio.cur && radio.cur.who !== 'car') radioStop(); // (a shop out of earshot, a boombox off: let the stream go. A car's waits)
   radioApply();
 }
 // Closing a menu recaptures the desktop mouse, including Esc. In a browser, Esc needs a click or another key.
@@ -60492,6 +60605,9 @@ function drawTireMarks() {
     });
   }
 }
+// can the car be at (x, y) facing (hx, hy), rolling forwards (sg 1) or back (-1)? Its body clear, no other car, the bumper clear
+const carSpotClear = (c, x, y, hx, hy, sg) => carBodyClear(x, y, hx, hy) && free(x + hx * 0.22 * sg, y + hy * 0.22 * sg) && !cars.some(o => o !== c && carContact(c, o, x, y, hx, hy));
+const CAR_SCRAPE = 1.2, CAR_BOUNCE = 0.15; // (speed lost scraping along something, per second; how much of a hit comes back as a bounce)
 function drive(dt) {
   const oldA = a;
   // A wreck disables controls but need not have the PIT manoeuvre's spin timer.
@@ -60556,10 +60672,37 @@ function drive(dt) {
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
     if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
-    if (sp > CRASH_V) { damageCar(c, crashDamage(sp)); if (hitCar) damageCar(hitCar, crashDamage(sp) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (sp - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) crime(hitCar.patrol ? 'ram' : 'crash', c.x, c.y); }
-    else if (sp > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * sp); // a soft thud
     if (bodyHit || hitCar) a = oldA;
-    c.v = 0; c.travelA = a;
+    // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
+    // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
+    // grid, so the axis you can still move along is the one along the wall.)
+    const ahx = Math.cos(a), ahy = Math.sin(a), sg = Math.sign(c.v) || 1, ox = Math.cos(c.travelA) * c.v, oy = Math.sin(c.travelA) * c.v;
+    let vx = ox, vy = oy;
+    if (hitPerson) vx = vy = 0;
+    else {
+      const okX = carSpotClear(c, oldX + vx * dt, oldY, ahx, ahy, sg), okY = carSpotClear(c, oldX, oldY + vy * dt, ahx, ahy, sg);
+      if (okX && !okY) vy = 0; else if (okY && !okX) vx = 0; else if (okX && okY) { if (Math.abs(vx) >= Math.abs(vy)) vy = 0; else vx = 0; } else vx = vy = 0;
+    }
+    const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
+    const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
+    vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) crime(hitCar.patrol ? 'ram' : 'crash', c.x, c.y); }
+    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
+    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
+    if (hitCar && !hitCar.player && impact > 0.1) hitCar.v = (hitCar.v || 0) * 0.5; // (shunted: it loses its way too)
+    const nsp = Math.hypot(vx, vy);
+    if (nsp < 1e-3) { c.v = 0; c.travelA = a; }
+    else {
+      const along = vx * ahx + vy * ahy >= 0; // (still rolling the way it faces, or knocked back)
+      c.travelA = along ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); c.v = along ? nsp : -nsp;
+      const tx = oldX + vx * dt, ty = oldY + vy * dt;
+      if (carSpotClear(c, tx, ty, ahx, ahy, Math.sign(c.v))) { c.x = worldCoord(tx); c.y = worldCoord(ty); }
+      // scraping along, the wall swings the car round parallel to it
+      if (impact > 0.02 && nsp > 0.2) {
+        const d = mod(c.travelA - a + Math.PI, Math.PI * 2) - Math.PI, na = a + d * (1 - Math.exp(-4 * dt));
+        if (carSpotClear(c, c.x, c.y, Math.cos(na), Math.sin(na), Math.sign(c.v))) a = na;
+      }
+    }
   } else { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
   const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop

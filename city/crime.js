@@ -12,7 +12,7 @@
 const COP_SIGHT = 13, CIV_SIGHT = 8, DISPATCH_R = 45, REPORT_DELAY = 5;
 const POLICE_SCENE_R = 6, POLICE_GIVE_UP = 90; // (on the scene: a unit this near where you were last seen; give up after this long regardless)
 const MAX_STARS = 5;
-const ESCAPE_T = [0, 25, 40, 60, 80, 100];   // seconds out of sight to lose them, by stars
+const ESCAPE_T = [0, 8, 18, 35, 60, 100];   // seconds out of sight to lose them, by stars: a star's soon shaken off, five aren't
 const UNITS = [0, 2, 3, 5, 6, 7];            // patrol cars after you, by stars
 const FINE = [0, 50, 150, 300, 600, 1000];   // what they'll take instead of a cell
 const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 2, name: 'hitting someone with a car' },
@@ -335,11 +335,13 @@ function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   if (civSees) { reports.push({ t: T + reportDelay(), x, y, kind }); return 'reported'; } // (a carjacked driver, a clerk, or a boat's owner always calls it in)
   return '';
 }
-// a red light only counts with a cop right there
-function redLightCrime(x, y) {
+// a red light only counts with a cop right there, and even then they don't always bother (roll: for the tests)
+const RED_LIGHT_CHANCE = 0.4;
+function redLightCrime(x, y, roll = Math.random()) {
   const cop = cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < 2.5) || footCops.some(c => near(c.x, c.y, x, y) < 2.5);
-  if (cop) addWanted('redlight', x, y, true);
-  return cop;
+  const pulled = cop && roll < RED_LIGHT_CHANCE;
+  if (pulled) addWanted('redlight', x, y, true);
+  return pulled;
 }
 function addWanted(kind, x, y, seen) {
   if (kind !== 'spotted') newsEvent(kind, x, y); // (it's in the papers, and it's yours: notoriety.js)
@@ -570,8 +572,11 @@ function stepRoadblocks() {
 // streets round there. Caught in the light, you're seen: from up there the buildings don't hide you, only a roof over
 // your head does (indoors, under the el's deck, under the Shotengai's glass). The light swings slower than the
 // helicopter flies, so a fast car can get out from under it. Once the heat's off it flies away.
-const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 45;
-let heli = null; // { x, y, z, h (heading), sx, sy (where the light's on the ground), leaving }
+const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 70;
+// called off: light out, straight away from you, climbing over the skyline so you can watch it go (chopper.js draws
+// its lights as a point once it's too small to make out)
+const HELI_LEAVE_Z = 10, HELI_LEAVE_SPEED = 3.4;
+let heli = null; // { x, y, z, h (heading), sx, sy (where the light's on the ground), leaving, away (the heading it leaves on) }
 const underCover = (x, y) => mode === 'room' || (mode === 'walk' || mode === 'drive' || mode === 'taxi') && (arcadeAt(x, y) || underEl(y,x));
 function heliLineOfSight(x,y){
   const dx=rel(x-heli.x),dy=rel(y-heli.y),steps=Math.ceil(Math.hypot(dx,dy)*3),targetZ=roadGroundHeight(x,y)+.15;
@@ -589,7 +594,8 @@ function stepHeli(dt) {
     heli = { x: worldCoord(wanted.lastX + Math.cos(k) * 30), y: worldCoord(wanted.lastY + Math.sin(k) * 30), z: HELI_Z, h: k + Math.PI, sx: 0, sy: 0, leaving: false, sweep: Math.random() * TAU };
     heli.sx = heli.x; heli.sy = heli.y;
   }
-  if (!hot) heli.leaving = true;
+  if (!hot && !heli.leaving) { heli.leaving = true; heli.away = Math.atan2(rel(heli.y - wy), rel(heli.x - wx)); }
+  if (hot && heli.leaving) heli.leaving = false; // (wanted again before it got away: back it comes)
   const visual=!underCover(wx,wy)&&near(heli.x,heli.y,wx,wy)<18&&heliLineOfSight(wx,wy);
   const tracking=visual||wanted.seen&&T-(wanted.observedT??-Infinity)<2;
   const lit = !heli.leaving && near(heli.sx, heli.sy, wx, wy) < SPOT_R && !underCover(wx, wy);
@@ -597,14 +603,14 @@ function stepHeli(dt) {
   // the search otherwise; away over the rooftops once it's called off. High enough to clear the towers it passes over.
   heli.orbit = (heli.orbit ?? heli.h + Math.PI) + dt * 0.22;
   const ox = Math.cos(heli.orbit) * HELI_ORBIT, oy = Math.sin(heli.orbit) * HELI_ORBIT;
-  let tx = heli.leaving ? heli.x + Math.cos(heli.h) * 50 : (tracking ? wx : wanted.searchX) + ox, ty = heli.leaving ? heli.y + Math.sin(heli.h) * 50 : (tracking ? wy : wanted.searchY) + oy;
-  const clear = Math.max(HELI_Z, (map[idx(Math.floor(heli.x), Math.floor(heli.y))] || 0) + 1.5, builtHeight(heli.x, heli.y) + 1.5);
+  let tx = heli.leaving ? heli.x + Math.cos(heli.away) * 50 : (tracking ? wx : wanted.searchX) + ox, ty = heli.leaving ? heli.y + Math.sin(heli.away) * 50 : (tracking ? wy : wanted.searchY) + oy;
+  const clear = Math.max(heli.leaving ? HELI_LEAVE_Z : HELI_Z, (map[idx(Math.floor(heli.x), Math.floor(heli.y))] || 0) + 1.5, builtHeight(heli.x, heli.y) + 1.5);
   heli.z += clamp(clear - heli.z, -0.8 * dt, 1.5 * dt);
   const vx = rel(tx - heli.x), vy = rel(ty - heli.y), d = Math.hypot(vx, vy);
   if (d > 0.3) {
     const want = Math.atan2(vy, vx), turn = mod(want - heli.h + Math.PI, TAU) - Math.PI;
     heli.h += clamp(turn, -1.2 * dt, 1.2 * dt);
-    const sp = Math.min(HELI_SPEED, d * 0.8) * Math.max(0.3, Math.cos(turn));
+    const sp = Math.min(heli.leaving ? HELI_LEAVE_SPEED : HELI_SPEED, d * 0.8) * Math.max(0.3, Math.cos(turn));
     heli.x = worldCoord(heli.x + Math.cos(heli.h) * sp * dt); heli.y = worldCoord(heli.y + Math.sin(heli.h) * sp * dt);
   }
   // the light: on you, or sweeping round the search

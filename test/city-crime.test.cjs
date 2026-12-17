@@ -40,12 +40,20 @@ test('a cop who sees it: wanted at once, with units on the way; a passer-by call
   assert.strictEqual(e2('wanted.stars'), 1, 'the call came in');
 });
 
-test('a red light only counts with a cop right there', () => {
+test('a red light only counts with a cop right there, and only sometimes', () => {
   const { ev } = scene();
-  assert.strictEqual(ev('redLightCrime(px, py)'), false);
+  assert.strictEqual(ev('redLightCrime(px, py, 0)'), false);
   ev('footCops[0].x = px + 1.5; footCops[0].y = py');
-  assert.strictEqual(ev('redLightCrime(px, py)'), true);
+  assert.strictEqual(ev('redLightCrime(px, py, 0.9)'), false, 'the cop lets it go');
+  assert.strictEqual(ev('wanted.stars'), 0);
+  assert.strictEqual(ev('redLightCrime(px, py, 0)'), true);
   assert.strictEqual(ev('wanted.stars'), 1);
+});
+test('one star is quickly shaken off; five take a long time', () => {
+  const { ev } = scene();
+  const t = ev('ESCAPE_T');
+  assert.ok(t[1] <= 10 && t[5] >= 100, JSON.stringify(t));
+  for (let k = 2; k <= 5; k++) assert.ok(t[k] > t[k - 1], 'more stars, longer');
 });
 
 test('out of sight long enough, and they give up', () => {

@@ -37,9 +37,15 @@ test('B in a car tunes real stations by genre, skipping what a browser cannot pl
   // the stream fails: the next station in the genre (not the duplicate of the failed one)
   await p.evaluate(()=>__radioEl.onerror());
   assert.equal(await p.evaluate(()=>__radioEl.src),'https://example.test/jazz2.mp3');
-  // out of the car: silent; back in: on again
-  await p.evaluate(()=>{mode='walk';radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
-  await p.evaluate(()=>{mode='drive';radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),false);
+  // out of the car: still on, heard from the car, quieter; walk away and it fades out; back in: on again, full
+  const full=await p.evaluate(()=>__radioEl.volume);
+  await p.evaluate(()=>{mode='walk';radioTick();});
+  r=await p.evaluate(()=>({paused:__radioEl.paused,volume:__radioEl.volume}));
+  assert.equal(r.paused,false,'stood by the car: you still hear it');assert.ok(r.volume<full,`fainter outside (${r.volume} < ${full})`);
+  await p.evaluate(()=>{px=worldCoord(me.x+3);radioTick();});
+  const further=await p.evaluate(()=>__radioEl.volume);assert.ok(further<r.volume,'fainter still as you walk off');
+  await p.evaluate(()=>{px=worldCoord(me.x+30);radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true,'out of earshot');
+  await p.evaluate(()=>{px=me.x;mode='drive';radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),false);
   // paused game, sound off: silent
   await p.evaluate(()=>{paused=true;radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
   await p.evaluate(()=>{paused=false;soundOn=false;radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
@@ -95,4 +101,39 @@ test('on a controller, D-pad down is the radio in a car and still opens actions 
   assert.equal(r.inCar.sheet,false,'no actions sheet in the car');
   assert.equal(r.onFootGenre,0,'on foot it left the radio alone');
   assert.equal(r.actions,true,'on foot it opened actions');
+}));
+
+test('a shop with music on plays a real station to suit it, in place of its recording once it is playing, and it follows you out of the door',()=>withPage(async p=>{
+  await p.evaluate(()=>{window.__venueRadioTest=true;mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();});await settle(p);
+  let r=await p.evaluate(()=>({src:__radioEl.src,paused:__radioEl.paused,who:radio.cur&&radio.cur.who}));
+  assert.equal(r.who,'venue');assert.match(r.src,/hiphop\.mp3/,'a barber plays hip hop');assert.equal(r.paused,false);
+  // the recording plays until the stream really starts, then stands down
+  const mix=()=>p.evaluate(()=>{const m={bossa:0,coffee:.55};radioCovers(m);return m.coffee;});
+  assert.equal(await mix(),.55,'not playing yet: the recording carries on');
+  await p.evaluate(()=>__radioEl.onplaying());
+  assert.equal(await mix(),0,'live: the station instead');
+  const inside=await p.evaluate(()=>__radioEl.volume);
+  // out of the door: still heard, quieter; down the street: gone
+  await p.evaluate(()=>{mode='walk';room=null;radioTick();});
+  r=await p.evaluate(()=>({paused:__radioEl.paused,volume:__radioEl.volume}));
+  assert.equal(r.paused,false);assert.ok(r.volume<inside,`through the door, quieter (${r.volume} < ${inside})`);
+  await p.evaluate(()=>{px=worldCoord(px+20);radioTick();});
+  assert.equal(await p.evaluate(()=>__radioEl.src),'','out of earshot: the stream is let go');
+  // and with the setting off, shops keep their recordings
+  await p.evaluate(()=>{settings.venueRadio=false;mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();});await settle(p);
+  assert.equal(await p.evaluate(()=>radio.cur),null);
+}));
+
+test('the boombox plays its tapes and then the radio',()=>withPage(async p=>{
+  const r=await p.evaluate(async()=>{
+    mode='walk';room=null;fx.boombox=true;fx.song='aquarium';
+    const next=nextSong();radioTick();await new Promise(r=>setTimeout(r,50));
+    const tuned={next,who:radio.cur&&radio.cur.who,src:__radioEl.src,paused:__radioEl.paused};
+    const names=[];for(let k=0;k<BOOMBOX_SONGS.length;k++)names.push(nextSong());
+    fx.boombox=false;radioTick();
+    return {...tuned,names,off:__radioEl.src};
+  });
+  assert.equal(r.next,'Radio: Jazz');assert.equal(r.who,'box');assert.equal(r.src,'https://example.test/jazz1.mp3');assert.equal(r.paused,false);
+  assert.ok(r.names.includes('Arcade chiptunes')&&r.names.includes('Radio: Talk'),'the tapes are all still there, and every genre');
+  assert.equal(r.off,'','switched off: the stream is let go');
 }));

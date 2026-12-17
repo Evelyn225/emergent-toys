@@ -238,6 +238,9 @@ function drawTireMarks() {
     });
   }
 }
+// can the car be at (x, y) facing (hx, hy), rolling forwards (sg 1) or back (-1)? Its body clear, no other car, the bumper clear
+const carSpotClear = (c, x, y, hx, hy, sg) => carBodyClear(x, y, hx, hy) && free(x + hx * 0.22 * sg, y + hy * 0.22 * sg) && !cars.some(o => o !== c && carContact(c, o, x, y, hx, hy));
+const CAR_SCRAPE = 1.2, CAR_BOUNCE = 0.15; // (speed lost scraping along something, per second; how much of a hit comes back as a bounce)
 function drive(dt) {
   const oldA = a;
   // A wreck disables controls but need not have the PIT manoeuvre's spin timer.
@@ -302,10 +305,37 @@ function drive(dt) {
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
     if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
-    if (sp > CRASH_V) { damageCar(c, crashDamage(sp)); if (hitCar) damageCar(hitCar, crashDamage(sp) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (sp - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) crime(hitCar.patrol ? 'ram' : 'crash', c.x, c.y); }
-    else if (sp > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * sp); // a soft thud
     if (bodyHit || hitCar) a = oldA;
-    c.v = 0; c.travelA = a;
+    // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
+    // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
+    // grid, so the axis you can still move along is the one along the wall.)
+    const ahx = Math.cos(a), ahy = Math.sin(a), sg = Math.sign(c.v) || 1, ox = Math.cos(c.travelA) * c.v, oy = Math.sin(c.travelA) * c.v;
+    let vx = ox, vy = oy;
+    if (hitPerson) vx = vy = 0;
+    else {
+      const okX = carSpotClear(c, oldX + vx * dt, oldY, ahx, ahy, sg), okY = carSpotClear(c, oldX, oldY + vy * dt, ahx, ahy, sg);
+      if (okX && !okY) vy = 0; else if (okY && !okX) vx = 0; else if (okX && okY) { if (Math.abs(vx) >= Math.abs(vy)) vy = 0; else vx = 0; } else vx = vy = 0;
+    }
+    const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
+    const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
+    vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) crime(hitCar.patrol ? 'ram' : 'crash', c.x, c.y); }
+    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
+    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
+    if (hitCar && !hitCar.player && impact > 0.1) hitCar.v = (hitCar.v || 0) * 0.5; // (shunted: it loses its way too)
+    const nsp = Math.hypot(vx, vy);
+    if (nsp < 1e-3) { c.v = 0; c.travelA = a; }
+    else {
+      const along = vx * ahx + vy * ahy >= 0; // (still rolling the way it faces, or knocked back)
+      c.travelA = along ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); c.v = along ? nsp : -nsp;
+      const tx = oldX + vx * dt, ty = oldY + vy * dt;
+      if (carSpotClear(c, tx, ty, ahx, ahy, Math.sign(c.v))) { c.x = worldCoord(tx); c.y = worldCoord(ty); }
+      // scraping along, the wall swings the car round parallel to it
+      if (impact > 0.02 && nsp > 0.2) {
+        const d = mod(c.travelA - a + Math.PI, Math.PI * 2) - Math.PI, na = a + d * (1 - Math.exp(-4 * dt));
+        if (carSpotClear(c, c.x, c.y, Math.cos(na), Math.sin(na), Math.sign(c.v))) a = na;
+      }
+    }
   } else { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
   const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop

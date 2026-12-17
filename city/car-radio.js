@@ -1,11 +1,16 @@
-// ===== the car radio: real internet radio stations, by genre. In a car (at the wheel, or in the back of a cab) B steps
-// through the genres and then off. The stations come from Radio Browser (radio-browser.info), a free, community-run
-// directory of public station streams: the most-played working ones in each genre, over HTTPS (an http stream won't
-// play on an https page), in a codec a browser plays (not an HLS playlist). If the directory can't be reached, a few
-// long-running listener-supported stations stand in. A stream that fails moves on to the next station in its genre.
-// It plays through a plain <audio> element (a station's stream rarely allows the cross-origin reads Web Audio needs),
-// at the Master and Music volumes; silent out of the car, paused, with the sound off or the tab hidden, and back
-// where you left it when you get in again. settings.radio: the genre last on, or -1 for off.
+// ===== the radio: real internet radio stations, by genre, from three places. A car's radio (at the wheel, or in the back
+// of a cab: B steps through the genres and then off), a boombox tuned to the radio (goods.js), and the shops and cafes
+// that play music (a station to suit each one, in place of the recorded beds: audio-mix.js). The stations come from
+// Radio Browser (radio-browser.info), a free, community-run directory of public station streams: the most-played
+// working ones in each genre, over HTTPS (an http stream won't play on an https page), in a codec a browser plays (not an
+// HLS playlist). If the directory can't be reached, a few long-running listener-supported stations stand in. A stream
+// that fails moves on to the next station in its genre.
+// The radio is in the world: get out of the car and you still hear it from the car, muffled, fading as you walk away;
+// step out of a shop and its music follows you out of the door the same way. That takes Web Audio (a filter, a panner),
+// which a stream only allows if its server says so (CORS): most do (Icecast's default). A stream that won't is played
+// plain instead, which can still fade with distance but not muffle or pan. One stream plays at a time: the car you're
+// in if its radio is on, then your boombox, then the shop you're in, then a parked car or a shop door you've left.
+// settings.radio: the car genre last on, or -1 for off; settings.venueRadio: false for the recorded beds in shops.
 const RADIO_GENRES = [['Jazz', 'jazz'], ['Hip hop', 'hiphop'], ['Rock', 'rock'], ['Electronic', 'electronic'], ['Lo-fi', 'lofi'],
   ['Classical', 'classical'], ['Soul', 'soul'], ['Talk', 'news']];
 // (the directory's own round-robin name first, then two of its servers)
@@ -18,7 +23,7 @@ const RADIO_FALLBACK = [['jazz', 'SomaFM Sonic Universe', 'https://ice2.somafm.c
   ['rock', 'SomaFM Underground 80s', 'https://ice2.somafm.com/u80s-128-mp3'],
   ['soul', 'SomaFM Seven Inch Soul', 'https://ice2.somafm.com/7soul-128-mp3']];
 const RADIO_CODECS = new Set(['MP3', 'AAC', 'AAC+', 'OGG']);
-const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, audio: null, playing: null, want: false, fails: 0, label: '' };
+const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, audio: null, spatialEl: null, graph: null, el: null, playing: null, want: false, label: '', cur: null, live: false, car: null, door: null };
 // the stations for a genre tag: [{name, url, uuid}], fetched once and kept (the fallback ones if the directory fails)
 function radioStations(tag) {
   if (radio.stations.has(tag)) return Promise.resolve(radio.stations.get(tag));
@@ -77,52 +82,136 @@ function radioNext() {
   radioTune(next);
   return next;
 }
+// the car radio to a genre (-1: off). Heard from whichever car you're in, and the one you've just got out of
 function radioTune(genre, quiet = false) {
-  radio.genre = genre; radio.tried = 0; radio.fails = 0;
+  radio.genre = genre;
   settings.radio = genre; saveSettings();
-  if (genre < 0) { radioStop(); radio.label = ''; if (!quiet) say('Radio off.', 2); return; }
-  const [label, tag] = RADIO_GENRES[genre], ask = genre;
-  radio.label = label;
-  if (!quiet) say(`Radio: ${label}. Tuning...`, 2);
-  radioStations(tag).then(list => { if (radio.genre === ask) radioPlayFrom(list, quiet); });
+  if (genre < 0) { if (radio.cur?.who === 'car') radioStop(); radio.label = ''; if (!quiet) say('Radio off.', 2); return; }
+  radio.label = RADIO_GENRES[genre][0];
+  if (inRadioCar()) radio.car = me;
+  if (!quiet) say(`Radio: ${radio.label}. Tuning...`, 2);
+  const w = radioWanted();
+  if (w && w.who === 'car') radioLoad(w, quiet);
 }
-// start the genre's station number radio.tried, or the next that works
-function radioPlayFrom(list, quiet) {
-  const genre = radio.genre;
-  if (radio.tried >= list.length) { radioStop(); if (!quiet) say(`Radio: ${radio.label}. No signal.`, 3); return; }
-  const s = list[radio.tried];
-  radio.playing = s;
-  const el = radioAudio();
+// what each kind of shop has on, when it has music on at all (ROOM_AUDIO's bossa or coffee bed); cafes play jazz
+const VENUE_GENRE = { bar: 'soul', diner: 'rock', burgerjoint: 'rock', stripclub: 'electronic', hotel: 'jazz', grandhotel: 'classical', hotelroom: 'jazz',
+  florist: 'classical', store: 'lofi', laundry: 'soul', barber: 'hiphop', petshop: 'lofi', grocer: 'soul', deli: 'jazz', hardware: 'rock', skate: 'hiphop',
+  sports: 'hiphop', toys: 'lofi', thrift: 'soul', records: 'rock', tattoo: 'rock', pizzeria: 'soul', taqueria: 'soul', sushibar: 'lofi', icecream: 'lofi',
+  bakery: 'jazz', chickenshop: 'hiphop', kebabshop: 'electronic', bento: 'lofi', takoyaki: 'lofi', donutshop: 'soul', juicebar: 'electronic', bagelshop: 'jazz',
+  thai: 'lofi', kissaten: 'jazz', izakaya: 'jazz', bodega: 'hiphop', markethall: 'soul', fruitshop: 'lofi', motel: 'rock', welding: 'rock', tireshop: 'rock',
+  tailor: 'classical', antiques: 'classical', drugstore: 'lofi', delicatessen: 'jazz', gacha: 'electronic', roastery: 'jazz', pharmacy: 'lofi', tobacco: 'jazz',
+  video: 'electronic', herbs: 'lofi', phones: 'electronic', pawn: 'soul', liquor: 'rock', jeweler: 'classical', gas: 'rock', terminal: 'lofi' };
+// (headless test runs keep the recorded beds, so the audio tests don't hang on a real stream; a test can opt in)
+const venueRadioOn = () => settings.venueRadio !== false && (!navigator.webdriver || !!window.__venueRadioTest);
+// the shop you're in, if it has music on: { tag, level (the bed it replaces), key (one station per shop) }
+function venueRadio() {
+  if (mode !== 'room' || !room || room.burgled || !venueRadioOn()) return null;
+  const k = room.kind, [, bossa, coffee] = ROOM_AUDIO[k] || [0, 0, 0], cafe = CAFE_WORDS.has(room.word);
+  const level = cafe ? 0.8 : k === 'hotelroom' ? (room.suite ? 0.2 : 0) : Math.max(bossa, coffee);
+  if (level <= 0) return null;
+  const tag = cafe ? 'jazz' : VENUE_GENRE[k] || (bossa >= coffee ? 'jazz' : 'lofi'), cell = room.cell || audioWorldPosition(mode, room, px, py).map(Math.floor);
+  return { who: 'venue', tag, level, key: `venue:${tag}:${cell[0]},${cell[1]}`, pick: Math.floor(hash(cell[0], cell[1], 91) * 997) };
+}
+const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:jazz' (goods.js)
+const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
+// which stream should be on now, or null: [who, tag, key, level, and where it is]
+function radioWanted() {
+  const inCar = inRadioCar();
+  if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
+  if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
+  const v = venueRadio();
+  if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
+  // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
+  if (!inCar && radio.genre >= 0 && radio.car && cars.includes(radio.car)) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 14, ref: 2.5, muffle: 1100, shell: 0.5 };
+  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, range: 9, ref: 1.8, muffle: 700, shell: 0.6 };
+  return null;
+}
+// tune the stream to a source (a car's genre, the boombox, a shop)
+function radioLoad(w, quiet = true) {
+  radio.cur = { key: w.key, who: w.who, tag: w.tag }; radio.live = false; radio.tried = 0;
+  const cur = radio.cur;
+  radioStations(w.tag).then(list => { if (radio.cur === cur) radioPlayFrom(list, quiet, (w.pick || 0) % Math.max(1, list.length)); });
+}
+// start station number (start + radio.tried) of the list, or the next that works
+function radioPlayFrom(list, quiet, start = 0) {
+  const cur = radio.cur;
+  if (!cur) return;
+  if (radio.tried >= list.length) { radioStop(); if (!quiet) say(`Radio: ${RADIO_GENRES.find(g => g[1] === cur.tag)?.[0] || 'radio'}. No signal.`, 3); return; }
+  const s = list[(start + radio.tried) % list.length];
+  // in the world through Web Audio if the station allows it (and the sound's started); plain if not
+  const spatial = !s.plain && radioCanSpatial();
+  const el = radioAudio(spatial), other = el === radio.spatialEl ? radio.audio : radio.spatialEl;
+  if (other) radioRelease(other);
+  radio.playing = s; radio.el = el; radio.live = false;
   el.src = s.url;
   radio.want = true;
+  el.onplaying = () => { if (radio.playing === s) radio.live = true; };
+  el.onerror = () => {
+    if (radio.cur !== cur || radio.playing !== s) return;
+    if (el === radio.spatialEl) s.plain = true; else radio.tried++; // (refused to Web Audio: the same station plain; plain too: the next one)
+    radioPlayFrom(list, quiet, start);
+  };
   radioApply(true);
-  if (!quiet) say(`Radio: ${radio.label} - ${s.name}`, 3);
+  if (!quiet) say(`${cur.who === 'box' ? 'Boombox' : 'Radio'}: ${RADIO_GENRES.find(g => g[1] === cur.tag)?.[0] || ''} - ${s.name}`, 3);
   if (s.uuid) fetch(`${RADIO_DIRECTORY[0]}/json/url/${encodeURIComponent(s.uuid)}`, { cache: 'no-store' }).catch(() => {}); // (the directory counts a play: how it ranks stations)
-  el.onerror = () => { if (radio.genre !== genre || radio.playing !== s) return; radio.tried++; radioPlayFrom(list, quiet); };
 }
-function radioAudio() {
-  if (!radio.audio) { radio.audio = new Audio(); radio.audio.preload = 'none'; }
-  return radio.audio;
+const radioCanSpatial = () => !radio.noSpatial && typeof actx !== 'undefined' && !!actx && actx.state === 'running' && !!musicBus && typeof actx.createMediaElementSource === 'function';
+// the plain element, or the one wired through Web Audio (once wired, an element stays wired: so two)
+function radioAudio(spatial = false) {
+  if (!spatial) { if (!radio.audio) { radio.audio = new Audio(); radio.audio.preload = 'none'; } return radio.audio; }
+  if (!radio.spatialEl) {
+    try {
+      const el = new Audio(); el.preload = 'none'; el.crossOrigin = 'anonymous';
+      const src = actx.createMediaElementSource(el), lp = actx.createBiquadFilter(), pan = actx.createStereoPanner(), gain = actx.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 18000; gain.gain.value = 0;
+      src.connect(lp); lp.connect(pan); pan.connect(gain); gain.connect(musicBus);
+      radio.spatialEl = el; radio.graph = { lp, pan, gain };
+    } catch (e) { radio.noSpatial = true; return radioAudio(false); } // (the browser won't wire it up: plain it is, from now on)
+  }
+  return radio.spatialEl;
 }
+function radioRelease(el) { el.onerror = el.onplaying = null; el.pause(); el.removeAttribute('src'); el.load(); } // (stop downloading the stream)
 function radioStop() {
-  radio.want = false; radio.playing = null;
-  if (radio.audio) { radio.audio.onerror = null; radio.audio.pause(); radio.audio.removeAttribute('src'); radio.audio.load(); } // (stop downloading the stream)
+  radio.want = false; radio.playing = null; radio.cur = null; radio.live = false;
+  for (const el of [radio.audio, radio.spatialEl]) if (el) radioRelease(el);
 }
-// should it be heard right now?
-const radioAudible = () => radio.want && inRadioCar() && soundOn && !paused && !document.hidden;
-// every frame: the volume, and playing or not. force: start it even if it looked like it already was
+// where you hear it from: in the car, holding the boombox, in the shop, all of it; from outside, through the car's body or
+// the shop's walls, by distance and muffled
+function radioHeard(w) {
+  if (!w || w.inside) return { gain: w ? 1 : 0, cutoff: 18000, pan: 0 };
+  const [lx, ly] = audioWorldPosition(mode, room, px, py), p = soundDistanceProfile(rel(w.at[0] - lx), rel(w.at[1] - ly), 0, a, w.range, w.ref, mode === 'room');
+  return { gain: p.gain * (w.shell ?? 1), cutoff: Math.min(p.cutoff, w.muffle), pan: p.pan }; // (shell: the car's body, the shop's walls)
+}
+// how loud each source is at full volume (streams are mastered louder than the recorded beds)
+const RADIO_LEVEL = { car: 0.55, box: 0.45, venue: 0.4 };
+// should it be heard right now? (the car radio test reads this)
+const radioAudible = () => radio.want && !!radio.cur && soundOn && !paused && !document.hidden && radioHeard(radioWanted()).gain > 0.002 && radioWanted()?.key === radio.cur.key;
+// every frame: the volume, the muffling, and playing or not. force: start it even if it looked like it already was
 function radioApply(force = false) {
-  const el = radio.audio;
+  const el = radio.el;
   if (!el || !radio.playing) return;
-  el.volume = clamp(settings.master * settings.music, 0, 1) ** 1.5;
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : 1);
+  if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
+    const now = actx.currentTime, g = radio.graph;
+    g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.15); g.lp.frequency.setTargetAtTime(heard.cutoff, now, 0.15); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
+  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6, 0, 1);
   const on = radioAudible();
   if (on && (el.paused || force)) { const p = el.play(); if (p && p.catch) p.catch(() => {}); } // (refused before any click: the next frame after one)
   else if (!on && !el.paused) el.pause();
 }
+// the recorded beds a live shop station stands in for (audio.js zeroes them)
+function radioCovers(mix) {
+  if (radio.live && radio.cur?.who === 'venue' && mode === 'room' && radioAudible()) mix.bossa = mix.coffee = 0;
+}
 let radioWasIn = false;
 function radioTick() {
   const inCar = inRadioCar();
+  if (inCar) radio.car = me;
   if (inCar && !radioWasIn && radio.genre < 0 && (settings.radio ?? -1) >= 0) radioTune(settings.radio, true); // (back in a car: the station you had on)
   radioWasIn = inCar;
+  let w = radioWanted();
+  if (w && w.who === 'venue' && !w.inside && radioHeard(w).gain < 0.002) { radio.door = null; w = radioWanted(); } // (walked off out of earshot of the shop)
+  if (w && w.key !== radio.cur?.key) radioLoad(w, true);
+  else if (!w && radio.cur && radio.cur.who !== 'car') radioStop(); // (a shop out of earshot, a boombox off: let the stream go. A car's waits)
   radioApply();
 }
