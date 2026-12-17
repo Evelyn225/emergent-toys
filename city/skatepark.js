@@ -82,5 +82,22 @@ function rampHeight(o, u) {
   if (o.ramp === 'kicker') return o.z0+(o.z1-o.z0) * clamp((u + o.hl) / (o.run||2*o.hl), 0, 1);
   return o.z0+(o.z1-o.z0) * clamp(Math.min((u + o.hl) / o.run, (o.hl - u) / o.run), 0, 1);
 }
+// Cars don't roll up ramps (you do, on a board): every ramp, kicker and quarter pipe is a block to a car's whole
+// footprint, by separating axes between the two rectangles. (The bowls and the pool are holes, with their own walls.)
+let skateCarRamps = null, skateCarRampsFrom = -1;
+function skateRampCarClear(x, y, hx, hy, hl, hw) {
+  if (skateCarRampsFrom !== SKATE_FEATURES.length) { skateCarRamps = SKATE_FEATURES.filter(o => o.ramp && !o.bowl); skateCarRampsFrom = SKATE_FEATURES.length; }
+  for (const o of skateCarRamps) {
+    const qx = rel(o.x - x), qy = rel(o.y - y), reach = hl + hw + o.hl + o.hw;
+    if (Math.abs(qx) > reach || Math.abs(qy) > reach) continue;
+    let apart = false;
+    for (const [ax, ay] of [[hx, hy], [-hy, hx], [o.c, o.s], [-o.s, o.c]]) {
+      const d = Math.abs(qx * ax + qy * ay), car = hl * Math.abs(hx * ax + hy * ay) + hw * Math.abs(-hy * ax + hx * ay), ramp = o.hl * Math.abs(o.c * ax + o.s * ay) + o.hw * Math.abs(-o.s * ax + o.c * ay);
+      if (d >= car + ramp) { apart = true; break; }
+    }
+    if (!apart) return false;
+  }
+  return true;
+}
 const skateRampAt = (x, y) => SKATE_FEATURES.find(o => { if (!o.ramp) return false; const qx = rel(x - o.x), qy = rel(y - o.y); return Math.abs(qx * o.c + qy * o.s) <= o.hl && Math.abs(-qx * o.s + qy * o.c) <= o.hw; });
 // Slope acceleration and lip exits now live in skate-physics.js.
