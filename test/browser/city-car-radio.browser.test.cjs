@@ -82,13 +82,13 @@ test('a genre plays its curated ad-free stations first, then the directory\'s if
     for(let k=0;k<RADIO_CURATED.jazz.length;k++){names.push(radio.playing.name);__radioEl.onerror();}
     return {first,names,after:__radioEl.src,curated:RADIO_CURATED.jazz.map(s=>s[0]),count:radio.stations.get('jazz').curated,
       all:Object.values(RADIO_CURATED).flat().every(([,u])=>u.startsWith('https://')),
-      genres:RADIO_GENRES.filter(g=>g[1]!=='news').every(g=>RADIO_CURATED[g[1]]?.length>=2)};
+      genres:RADIO_GENRES.every(g=>RADIO_CURATED[g[1]]?.length>=2)};
   });
   assert.equal(r.first,'https://icecast.radiofrance.fr/fipjazz-midfi.mp3','the first curated jazz station, at once');
   assert.deepEqual(r.names,r.curated,'every curated one before any other');assert.equal(r.count,r.curated.length);
   assert.equal(r.after,'https://example.test/jazz1.mp3','then the directory\'s');
   assert.ok(asked.some(u=>/tag=jazz/.test(u)),'the directory was still asked, for after');
-  assert.equal(r.all,true);assert.equal(r.genres,true,'every music genre has at least two');
+  assert.equal(r.all,true);assert.equal(r.genres,true,'every genre, talk too, has at least two');
 },{curated:true}));
 
 test('a genre gets stations that are that genre: no tag-stuffers, no holiday stations, no half-word matches; the player\'s language first',()=>withPage(async p=>{

@@ -39,7 +39,10 @@ const RADIO_CURATED = {
   classical: [['France Musique Classique Plus', RADIO_FR('francemusiqueclassiqueplus')], ['France Musique Baroque', RADIO_FR('francemusiquebaroque')],
     ['France Musique Opera', RADIO_FR('francemusiqueopera')], ['France Musique Easy Classique', RADIO_FR('francemusiqueeasyclassique')]],
   soul: [['SomaFM Seven Inch Soul', RADIO_SOMA('7soul')], ['FIP Groove', RADIO_FR('fipgroove')], ['FIP', RADIO_FR('fip')]],
-  // (talk: none yet in English without ads: the directory's)
+  // talk: public broadcasters with no commercials (StreamTheWorld's redirect, as its numbered servers change)
+  news: [['CBC Radio One', 'https://playerservices.streamtheworld.com/api/livestream-redirect/CBLAFM_CBC.mp3'],
+    ['ABC Radio National', 'https://abc.streamguys1.com/live/rnnsw/icecast.audio'],
+    ['C-SPAN Radio', 'https://playerservices.streamtheworld.com/api/livestream-redirect/CSPANRADIO.mp3']],
 };
 const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, audio: null, spatialEl: null, graph: null, el: null, playing: null, want: false, label: '', cur: null, live: false, car: null, door: null, static: null, staticLoading: false };
 // the stations for a genre tag: [{name, url, uuid}], kept once found: the curated ones at once (list.curated: how
