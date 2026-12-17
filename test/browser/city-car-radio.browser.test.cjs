@@ -6,7 +6,7 @@ const PAGE=pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href;
 const station=(name,url,extra={})=>({name,url,url_resolved:url,stationuuid:name.replace(/\W/g,''),codec:'MP3',hls:0,lastcheckok:1,...extra});
 const JAZZ=[station('Plain HTTP','http://example.test/a.mp3'),station('A Playlist','https://example.test/live.m3u8'),station('Lossless','https://example.test/b.flac',{codec:'FLAC'}),
   station('Jazz One','https://example.test/jazz1.mp3'),station('Jazz One again','https://example.test/jazz1.mp3'),station('Jazz Two','https://example.test/jazz2.mp3')];
-async function withPage(fn,{directory=true,realAudio=false}={}){
+async function withPage(fn,{directory=true,realAudio=false,curated=false}={}){
   const browser=await chromium.launch();
   try{
     const p=await browser.newPage(),errors=[],asked=[];p.on('pageerror',e=>errors.push(e.message));
@@ -21,7 +21,8 @@ async function withPage(fn,{directory=true,realAudio=false}={}){
         play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}};
     });
     await p.goto(PAGE);
-    await p.evaluate(()=>{paused=false;soundOn=true;settings.radio=-1;radioTune(-1,true);});
+    await p.evaluate(curated=>{paused=false;soundOn=true;settings.radio=-1;radioTune(-1,true);
+      if(!curated)for(const k in RADIO_CURATED)delete RADIO_CURATED[k];},curated); // (most tests are of the directory's stations)
     await fn(p,asked);
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
@@ -65,13 +66,30 @@ test('the station you had on comes back when you get in a car again, even after 
   assert.equal(await p.evaluate(()=>settings.radio),4);
   await p.reload();await p.evaluate(()=>{paused=false;soundOn=true;});
   await p.evaluate(()=>{mode='walk';radioTick();mode='drive';radioTick();});await settle(p);
-  const r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,paused:__radioEl.paused}));
-  assert.equal(r.genre,4);assert.match(r.src,/lofi\.mp3/);assert.equal(r.paused,false);
+  const r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,paused:__radioEl.paused,want:RADIO_CURATED.lofi[0][1]})); // (after the reload: the curated stations again)
+  assert.equal(r.genre,4);assert.equal(r.src,r.want);assert.equal(r.paused,false);
 }));
 test('with the directory unreachable, the stand-in stations play',()=>withPage(async p=>{
   await p.evaluate(()=>{mode='drive';radioTune(0,true);});await p.waitForTimeout(300);
   assert.match(await p.evaluate(()=>__radioEl.src),/^https:\/\/ice2\.somafm\.com\//);
 },{directory:false}));
+
+test('a genre plays its curated ad-free stations first, then the directory\'s if none of those will',()=>withPage(async(p,asked)=>{
+  await p.evaluate(()=>{const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;});
+  await p.keyboard.press('KeyB');await settle(p);
+  const r=await p.evaluate(async()=>{
+    const first=__radioEl.src,names=[];
+    for(let k=0;k<RADIO_CURATED.jazz.length;k++){names.push(radio.playing.name);__radioEl.onerror();}
+    return {first,names,after:__radioEl.src,curated:RADIO_CURATED.jazz.map(s=>s[0]),count:radio.stations.get('jazz').curated,
+      all:Object.values(RADIO_CURATED).flat().every(([,u])=>u.startsWith('https://')),
+      genres:RADIO_GENRES.filter(g=>g[1]!=='news').every(g=>RADIO_CURATED[g[1]]?.length>=2)};
+  });
+  assert.equal(r.first,'https://icecast.radiofrance.fr/fipjazz-midfi.mp3','the first curated jazz station, at once');
+  assert.deepEqual(r.names,r.curated,'every curated one before any other');assert.equal(r.count,r.curated.length);
+  assert.equal(r.after,'https://example.test/jazz1.mp3','then the directory\'s');
+  assert.ok(asked.some(u=>/tag=jazz/.test(u)),'the directory was still asked, for after');
+  assert.equal(r.all,true);assert.equal(r.genres,true,'every music genre has at least two');
+},{curated:true}));
 
 test('a genre gets stations that are that genre: no tag-stuffers, no holiday stations, no half-word matches; the player\'s language first',()=>withPage(async p=>{
   const got=await p.evaluate(()=>{

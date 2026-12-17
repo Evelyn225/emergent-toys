@@ -23,10 +23,38 @@ const RADIO_FALLBACK = [['jazz', 'SomaFM Sonic Universe', 'https://ice2.somafm.c
   ['rock', 'SomaFM Underground 80s', 'https://ice2.somafm.com/u80s-128-mp3'],
   ['soul', 'SomaFM Seven Inch Soul', 'https://ice2.somafm.com/7soul-128-mp3']];
 const RADIO_CODECS = new Set(['MP3', 'AAC', 'AAC+', 'OGG']);
+// stations picked by hand for each genre: no ad breaks (public or listener-funded; KEXP has short sponsor credits) and
+// each sends CORS, so it plays through Web Audio (heard in the world, the shop speakers' filtering). Checked Dec 2026.
+// They play first; the directory's come after them, for if none of these will. [name, stream]
+const RADIO_FR = k => `https://icecast.radiofrance.fr/${k}-midfi.mp3`, RADIO_SOMA = k => `https://ice2.somafm.com/${k}-128-mp3`;
+const RADIO_CURATED = {
+  jazz: [['FIP Jazz', RADIO_FR('fipjazz')], ['France Musique La Jazz', RADIO_FR('francemusiquelajazz')], ['SomaFM Sonic Universe', RADIO_SOMA('sonicuniverse')]],
+  hiphop: [['FIP Hip-Hop', RADIO_FR('fiphiphop')], ['FIP Groove', RADIO_FR('fipgroove')]],
+  rock: [['Radio Paradise Rock Mix', 'https://stream.radioparadise.com/rock-192'], ['FIP Rock', RADIO_FR('fiprock')], ['KEXP', 'https://kexp-mp3-128.streamguys1.com/kexp128.mp3'],
+    ['SomaFM Underground 80s', RADIO_SOMA('u80s')]],
+  electronic: [['FIP Electro', RADIO_FR('fipelectro')], ['Nightride FM', 'https://stream.nightride.fm/nightride.mp3'], ['SomaFM Groove Salad', RADIO_SOMA('groovesalad')],
+    ['Nightride Datawave', 'https://stream.nightride.fm/datawave.mp3']],
+  lofi: [['Radio Paradise Mellow Mix', 'https://stream.radioparadise.com/mellow-192'], ['Nightride Chillsynth', 'https://stream.nightride.fm/chillsynth.mp3'],
+    ['Nightwave Plaza', 'https://radio.plaza.one/mp3'], ['SomaFM Fluid', RADIO_SOMA('fluid')]],
+  classical: [['France Musique Classique Plus', RADIO_FR('francemusiqueclassiqueplus')], ['France Musique Baroque', RADIO_FR('francemusiquebaroque')],
+    ['France Musique Opera', RADIO_FR('francemusiqueopera')], ['France Musique Easy Classique', RADIO_FR('francemusiqueeasyclassique')]],
+  soul: [['SomaFM Seven Inch Soul', RADIO_SOMA('7soul')], ['FIP Groove', RADIO_FR('fipgroove')], ['FIP', RADIO_FR('fip')]],
+  // (talk: none yet in English without ads: the directory's)
+};
 const radio = { genre: -1, stations: new Map(), loading: new Map(), tried: 0, audio: null, spatialEl: null, graph: null, el: null, playing: null, want: false, label: '', cur: null, live: false, car: null, door: null, static: null, staticLoading: false };
-// the stations for a genre tag: [{name, url, uuid}], fetched once and kept (the fallback ones if the directory fails)
+// the stations for a genre tag: [{name, url, uuid}], kept once found: the curated ones at once (list.curated: how
+// many), the directory's joining the end when they come; with none curated, the directory's (the fallback ones if it fails)
 function radioStations(tag) {
   if (radio.stations.has(tag)) return Promise.resolve(radio.stations.get(tag));
+  const picked = (RADIO_CURATED[tag] || []).map(([name, url]) => ({ name, url, uuid: null }));
+  if (picked.length) {
+    picked.curated = picked.length; radio.stations.set(tag, picked);
+    radioDirectory(tag).then(list => { for (const s of list) if (!picked.some(p => p.url === s.url)) picked.push(s); });
+    return Promise.resolve(picked);
+  }
+  return radioDirectory(tag).then(list => { radio.stations.set(tag, list); return list; });
+}
+function radioDirectory(tag) {
   if (radio.loading.has(tag)) return radio.loading.get(tag);
   const query = `/json/stations/search?tag=${encodeURIComponent(tag)}&order=clickcount&reverse=true&hidebroken=true&is_https=true&limit=100`;
   const tryServer = k => k >= RADIO_DIRECTORY.length ? Promise.resolve([]) : fetch(RADIO_DIRECTORY[k] + query, { cache: 'no-store' })
@@ -35,7 +63,7 @@ function radioStations(tag) {
     const list = radioPickStations(Array.isArray(rows) ? rows : [], tag);
     const fallback = RADIO_FALLBACK.filter(f => f[0] === tag).map(([, name, url]) => ({ name, url, uuid: null }));
     const out = list.length ? list : fallback;
-    radio.stations.set(tag, out); radio.loading.delete(tag);
+    radio.loading.delete(tag);
     return out;
   });
   radio.loading.set(tag, job);
@@ -162,7 +190,7 @@ function radioWanted() {
 function radioLoad(w, quiet = true) {
   radio.cur = { key: w.key, who: w.who, tag: w.tag, t0: performance.now() }; radio.live = false; radio.tried = 0;
   const cur = radio.cur;
-  radioStations(w.tag).then(list => { if (radio.cur === cur) radioPlayFrom(list, quiet, (w.pick || 0) % Math.max(1, list.length)); });
+  radioStations(w.tag).then(list => { if (radio.cur === cur) radioPlayFrom(list, quiet, (w.pick || 0) % Math.max(1, list.curated || list.length)); }); // (a shop's pick among the curated)
 }
 // start station number (start + radio.tried) of the list, or the next that works
 function radioPlayFrom(list, quiet, start = 0) {
