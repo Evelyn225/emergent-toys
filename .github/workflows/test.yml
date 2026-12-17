@@ -2,12 +2,20 @@
 # can serve static files with no build configuration. test/bundle-current.test.cjs
 # fails if the committed bundle drifts from its sources in os/, but nothing ran it:
 # no CI, no git hooks, and Vercel's legacy `builds` array skips build steps entirely.
-# This workflow closes that gap by running the test suite on every push and PR.
+# This workflow closes that gap by running the test suite on pushes to main and on PRs.
 name: Tests
 
+# Pushes to main and pull requests only. Triggering on every push as well as pull_request ran the whole suite twice
+# for each commit on a PR branch: twice the runner time, and twice the chance of a red check from a flaky test.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer push to the same PR or branch cancels the run it replaces.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   bundle-and-tests:
@@ -29,7 +37,7 @@ jobs:
   browser:
     name: Browser tests (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # each shard runs twice; slow runners need time to finish both checks
+    timeout-minutes: 30 # a shard takes 14-23 minutes; a test that hangs fails the job rather than holding a runner
     strategy:
       fail-fast: false
       matrix:
