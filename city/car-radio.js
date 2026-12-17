@@ -122,8 +122,8 @@ function radioWanted() {
   const v = venueRadio();
   if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
   // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
-  if (!inCar && radio.genre >= 0 && radio.car && cars.includes(radio.car)) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 14, ref: 2.5, muffle: 1100, shell: 0.5 };
-  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, range: 9, ref: 1.8, muffle: 700, shell: 0.6 };
+  if (!inCar && radio.genre >= 0 && radio.car && cars.includes(radio.car)) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 }; // (cells are 10m: a car stereo through shut doors, gone by 40m)
+  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, range: 3, ref: 0.6, muffle: 700, shell: 0.6 }; // (a shop's music out of its door: gone by 30m)
   return null;
 }
 // tune the stream to a source (a car's genre, the boombox, a shop)

@@ -42,9 +42,9 @@ test('B in a car tunes real stations by genre, skipping what a browser cannot pl
   await p.evaluate(()=>{mode='walk';radioTick();});
   r=await p.evaluate(()=>({paused:__radioEl.paused,volume:__radioEl.volume}));
   assert.equal(r.paused,false,'stood by the car: you still hear it');assert.ok(r.volume<full,`fainter outside (${r.volume} < ${full})`);
-  await p.evaluate(()=>{px=worldCoord(me.x+3);radioTick();});
+  await p.evaluate(()=>{px=worldCoord(me.x+1.5);radioTick();});
   const further=await p.evaluate(()=>__radioEl.volume);assert.ok(further<r.volume,'fainter still as you walk off');
-  await p.evaluate(()=>{px=worldCoord(me.x+30);radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true,'out of earshot');
+  await p.evaluate(()=>{px=worldCoord(me.x+5);radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true,'50m off: out of earshot');
   await p.evaluate(()=>{px=me.x;mode='drive';radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),false);
   // paused game, sound off: silent
   await p.evaluate(()=>{paused=true;radioTick();});assert.equal(await p.evaluate(()=>__radioEl.paused),true);
@@ -117,7 +117,7 @@ test('a shop with music on plays a real station to suit it, in place of its reco
   await p.evaluate(()=>{mode='walk';room=null;radioTick();});
   r=await p.evaluate(()=>({paused:__radioEl.paused,volume:__radioEl.volume}));
   assert.equal(r.paused,false);assert.ok(r.volume<inside,`through the door, quieter (${r.volume} < ${inside})`);
-  await p.evaluate(()=>{px=worldCoord(px+20);radioTick();});
+  await p.evaluate(()=>{px=worldCoord(px+4);radioTick();});
   assert.equal(await p.evaluate(()=>__radioEl.src),'','out of earshot: the stream is let go');
   // and with the setting off, shops keep their recordings
   await p.evaluate(()=>{settings.venueRadio=false;mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();});await settle(p);

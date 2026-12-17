@@ -16,6 +16,21 @@ test('Detail distance scales the detail cutoffs and is in the pause menu',async(
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });
+test('Detail distance is 2x by default, goes up to 6x, and an old save on the old default 1x moves up',async()=>{
+ const browser=await chromium.launch(),p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ try{
+  await p.addInitScript(()=>requestAnimationFrame=()=>0);const url=pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href;await p.goto(url);
+  let r=await p.evaluate(()=>{const d=settings.lod;settings.lod=9;const top=lodScale();return{d,top};});
+  assert.deepEqual(r,{d:2,top:6});
+  await p.evaluate(()=>{localStorage.setItem(SETTINGS_KEY,JSON.stringify({v:2,lod:1,fov:80}));});await p.reload();
+  assert.deepEqual(await p.evaluate(()=>[settings.lod,settings.fov]),[2,80],'the old default moves up; the rest of the save is kept');
+  await p.evaluate(()=>{localStorage.setItem(SETTINGS_KEY,JSON.stringify({v:2,lod:1.4}));});await p.reload();
+  assert.equal(await p.evaluate(()=>settings.lod),1.4,'a setting somebody chose is left alone');
+  await p.evaluate(()=>{settings.lod=1;saveSettings();});await p.reload();
+  assert.equal(await p.evaluate(()=>settings.lod),1,'and 1x chosen now stays 1x');
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
+});
 test('Detail distance shows on a real street: the paving, road markings and window interiors carry further out',async()=>{
  const browser=await chromium.launch(),p=await browser.newPage({viewport:{width:1200,height:700}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
  try{
