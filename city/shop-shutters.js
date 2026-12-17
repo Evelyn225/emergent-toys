@@ -126,3 +126,69 @@ function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
   if(sh.kind===SHOP_SHUT)BG[i]=abandonedShutterTint(sh,ca,cz,a0,a1,z0,top,L,d,BG[i]);
   return set(i, ' ', 0), true;
 }
+
+// ---- the shopkeeper: at closing time one of the staff steps out, hauls the shutter down by its bottom bar (arms up,
+// then bent over as it comes down), crouches to lock it at the foot, and steps back to the pavement to walk home as an
+// ordinary passer-by. At opening time someone crouches to unlock it, pushes it up overhead, and goes in. Only near you.
+const SHUTTER_LOCK = 0.06, SHUTTER_STEP = 0.05; // game hours: locking up (a second or so), stepping back (one more)
+const SHUTTER_KEEPER_R = 5; // cells
+const shutterKeepers = new Map(); // door -> { p, key }
+const shutterWall = new WeakMap(); // door -> how far in from its pavement line the front is
+function shutterFront(d) {
+  let w = shutterWall.get(d);
+  if (w === undefined) {
+    const n = Math.hypot(d.nx || 0, d.ny || 0) || 1, ux = (d.nx || 0) / n, uy = (d.ny || 0) / n;
+    for (w = 0; w < 0.4 && !map[idx(Math.floor(worldCoord(d.x + ux * w)), Math.floor(worldCoord(d.y + uy * w)))]; w += 0.01);
+    shutterWall.set(d, w = w >= 0.4 ? 0.1 : w);
+  }
+  return w;
+}
+// someone to do it: one of the shop's own staff if they're in, else anyone indoors out of your sight
+function shutterKeeperFor(d) {
+  let best = null;
+  for (const p of people) {
+    if (!p.hidden || p.dead || p.follow || p.hooked) continue;
+    if (p.work === d) return p;
+    if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > VIS_R) best = p;
+  }
+  return best;
+}
+// where they are in it: [pose, out from the front (0 at it), done]
+function shutterKeeperPhase(sh) {
+  const [o, c] = sh.hours, since = h => mod(tod - h, 24), sc = since(c), so = since(o);
+  if (!openAt(sh, tod) && sc < SHUTTER_ROLL + SHUTTER_LOCK + SHUTTER_STEP) {
+    if (sc < SHUTTER_ROLL) return { pose: shutterDrop(sh) < 0.55 ? 'cheer' : 'reach', back: 0, closing: true };
+    if (sc < SHUTTER_ROLL + SHUTTER_LOCK) return { pose: 'crouch', back: 0, closing: true };
+    const k = (sc - SHUTTER_ROLL - SHUTTER_LOCK) / SHUTTER_STEP;
+    return { pose: 'walk' + (Math.floor(k * 12) & 7), back: k, closing: true, turned: true };
+  }
+  if (openAt(sh, tod) && so < SHUTTER_ROLL) return { pose: so < SHUTTER_ROLL * 0.25 ? 'crouch' : shutterDrop(sh) > 0.45 ? 'reach' : 'cheer', back: 0, closing: false };
+  return null;
+}
+function drawShutterKeepers() {
+  if (mode === 'room') return;
+  const seen = new Set();
+  forNear(doorsB, d => {
+    const sh = d.sh;
+    if (d.use !== 'shop' || !sh.hours || sh.kind === SHOP_SHUT || sh.kind === SHOP_APTS || sh.base || sh.hours[1] - sh.hours[0] >= 24) return;
+    if (Math.hypot(rel(d.x - px), rel(d.y - py)) > SHUTTER_KEEPER_R) return;
+    const ph = shutterKeeperPhase(sh);
+    if (!ph) return;
+    const key = `${dayNum}:${ph.closing ? 'c' : 'o'}`;
+    let k = shutterKeepers.get(d);
+    if (!k || k.key !== key) { const p = shutterKeeperFor(d); if (!p) return; shutterKeepers.set(d, k = { p, key }); }
+    seen.add(d);
+    if (k.done) return;
+    const n = Math.hypot(d.nx || 0, d.ny || 0) || 1, ux = (d.nx || 0) / n, uy = (d.ny || 0) / n, out = (shutterFront(d) - 0.035) * (1 - ph.back);
+    const x = worldCoord(d.x + ux * out), y = worldCoord(d.y + uy * out), [vx, vy] = R(x, y);
+    if (ph.closing && ph.back >= 0.95) return shutterKeeperOff(d, k); // back on the pavement
+    if (inView(vx, vy, 0.3)) drawFigure(vx, vy, walkGround(x, y), 0.175, ph.turned ? -ux : ux, ph.turned ? -uy : uy, streetLook(k.p), ph.pose);
+  });
+  for (const [d, k] of shutterKeepers) if (!seen.has(d)) { shutterKeeperOff(d, k); shutterKeepers.delete(d); } // (out of range, or all done: next time, someone new)
+}
+// from here they're just somebody walking home (closing up; opening, they've gone in)
+function shutterKeeperOff(d, k) {
+  if (k.done) return;
+  k.done = true;
+  if (k.key.endsWith('c')) Object.assign(k.p, { x: d.x, y: d.y, hidden: false, inside: null, act: '', wait: 1e-4, path: [] });
+}
