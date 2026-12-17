@@ -356,6 +356,9 @@ const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensiti
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
+// the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
+// than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
+const lodTexScale = () => Math.min(1, lodScale());
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
@@ -47479,7 +47482,7 @@ function coveDetail(t,size=1) {
   return 1-smooth(clamp((t/projX/size-.012)/.065,0,1));
 }
 function coveGroove(u,period,width,footprint) {
-  footprint/=Math.min(1,lodScale()); // (a lower Detail distance blurs them sooner; a higher one can't make a line finer than a pixel: it would only stripe)
+  footprint/=lodTexScale(); // (a lower Detail distance blurs them sooner: lodTexScale)
   if(footprint>period*.5)return width/period;
   const f=fract(u/period),distance=Math.min(f,1-f)*period,filter=Math.max(width*.3,footprint);
   return (1-smooth(clamp((distance-width*.5)/filter+.5,0,1)))*Math.min(1,width/filter);
@@ -54514,7 +54517,7 @@ function homeBalconyPavingFootprint(t,height,unit=1){
   t=Math.max(t,groundFootprintNear);
   // Row-to-row floor spacing grows faster at grazing angles than distance
   // alone. Account for both screen axes before filtering the metre joints.
-  return Math.max(t/projX,t*t/(Math.max(.001/unit,Math.abs(height))*projY))*unit/Math.min(1,lodScale()); // (a lower Detail distance filters sooner; never finer than a pixel, or the joints stripe)
+  return Math.max(t/projX,t*t/(Math.max(.001/unit,Math.abs(height))*projY))*unit/lodTexScale(); // (a lower Detail distance filters sooner: lodTexScale)
 }
 const homeBalconyDeckModels=new WeakMap();
 function homeBalconyDeckModel(home,b){

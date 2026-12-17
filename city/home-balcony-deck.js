@@ -13,7 +13,7 @@ function homeBalconyPavingFootprint(t,height,unit=1){
   t=Math.max(t,groundFootprintNear);
   // Row-to-row floor spacing grows faster at grazing angles than distance
   // alone. Account for both screen axes before filtering the metre joints.
-  return Math.max(t/projX,t*t/(Math.max(.001/unit,Math.abs(height))*projY))*unit/Math.min(1,lodScale()); // (a lower Detail distance filters sooner; never finer than a pixel, or the joints stripe)
+  return Math.max(t/projX,t*t/(Math.max(.001/unit,Math.abs(height))*projY))*unit/lodTexScale(); // (a lower Detail distance filters sooner: lodTexScale)
 }
 const homeBalconyDeckModels=new WeakMap();
 function homeBalconyDeckModel(home,b){

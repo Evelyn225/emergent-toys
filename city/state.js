@@ -19,6 +19,9 @@ const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensiti
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
+// the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
+// than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
+const lodTexScale = () => Math.min(1, lodScale());
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
