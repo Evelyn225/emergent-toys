@@ -343,6 +343,19 @@ function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   if (civSees) { reports.push({ t: T + reportDelay(), x, y, kind }); return 'reported'; } // (a carjacked driver, a clerk, or a boat's owner always calls it in)
   return '';
 }
+// crashing into somebody's car: a cop who sees it pulls you over, but bystanders shrug off a fender-bender. Only a
+// hard one (CRASH_REPORT_V and up: 65 km/h), or a run of them (CRASH_SPREE in CRASH_SPREE_T seconds: you're driving
+// like a maniac), gets called in, and even then not always. Returns what crime() would. (roll: for the tests)
+const CRASH_REPORT_V = 1.8, CRASH_REPORT_CHANCE = 0.5, CRASH_SPREE = 3, CRASH_SPREE_T = 30;
+const crashLog = [];
+function crashCrime(x, y, impact, roll = Math.random()) {
+  crashLog.push(T);
+  while (crashLog.length && crashLog[0] < T - CRASH_SPREE_T) crashLog.shift();
+  if (copSees(x, y)) { addWanted('crash', x, y, true); return 'cop'; }
+  const spree = crashLog.length >= CRASH_SPREE;
+  if (!spree && (impact < CRASH_REPORT_V || roll >= CRASH_REPORT_CHANCE)) return '';
+  return crime('crash', x, y);
+}
 // a red light only counts with a cop right there, and even then they don't always bother (roll: for the tests)
 const RED_LIGHT_CHANCE = 0.4;
 function redLightCrime(x, y, roll = Math.random()) {

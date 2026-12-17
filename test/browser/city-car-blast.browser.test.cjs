@@ -13,7 +13,10 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
       const base=cars[0],c=addCar({kind:'car',body:BLUE,x:base.x,y:base.y,hx:1,hy:0,parked:true});px=worldCoord(c.x-.4);py=c.y;a=0;pitch=0;
       const fire=()=>{let n=0;for(let i=0;i<cols*rows;i++){const b=BG[i]>>4;if((b===ORANGE||b===YEL)&&(BG[i]&15)>=10)n++;}return n;};
       render(0);const before=fire();
-      needs.health=100;c.fireT=0;carBang(c);c.wrecked=true;const close=100-needs.health;
+      const near=addCar({kind:'car',body:GREEN,x:worldCoord(base.x+.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true}),hit=addCar({kind:'car',body:GREEN,x:worldCoord(base.x-.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true,dmg:80}),apart=addCar({kind:'car',body:GREEN,x:worldCoord(base.x+1.5),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true});
+      needs.health=100;c.fireT=0;carBang(c);const cars_={near:near.dmg,alarm:near.alarmT===T,hit:hit.fireT,apart:apart.dmg||0};
+      for(const o of [near,hit,apart])cars.splice(cars.indexOf(o),1); // (out of the picture: the one alight has flames of its own)
+      c.wrecked=true;const close=100-needs.health;
       const shake=[];for(let k=0;k<8;k++){T+=.013;shake.push(blastShake());}
       T=BLASTS.at(-1).t+.1;render(0);const ball=fire();
       const debris=PARTS.filter(p=>p.kind==='debris').length;
@@ -22,8 +25,11 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
       T=BLASTS.at(-1).t+12;render(0);const out=fire(),left=BLASTS.length;
       // across the street (20 m): nothing
       const d=addCar({kind:'car',body:RED,x:worldCoord(base.x+3),y:base.y,hx:1,hy:0,parked:true});needs.health=100;px=worldCoord(d.x-2);py=d.y;carBang(d);d.wrecked=true;
-      return {before,close,shake:Math.max(...shake.map(Math.abs)),ball,debris,landed,flames,out,left,far:100-needs.health};
+      return {cars:cars_,before,close,shake:Math.max(...shake.map(Math.abs)),ball,debris,landed,flames,out,left,far:100-needs.health};
     });
+    assert.ok(r.cars.near>=25&&r.cars.near<60&&r.cars.alarm,`a car 4m off is dented and its alarm goes (${JSON.stringify(r.cars)})`);
+    assert.equal(r.cars.hit,0,'a car already badly hit catches fire');
+    assert.equal(r.cars.apart,0,'15m off: untouched');
     assert.ok(r.close>=30&&r.close<=60,`4 m off: hurt badly (${r.close})`);
     assert.ok(r.shake>=1,`the view jolts (${r.shake} rows)`);
     assert.ok(r.ball>r.before+200,`a fireball fills the view (${r.before} -> ${r.ball} fire cells)`);
