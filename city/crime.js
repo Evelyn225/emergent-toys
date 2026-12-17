@@ -197,7 +197,9 @@ function roomSearchLead(dt) {
     searchedRoom = room; roomCops.length = 0; roomLead = null;
     const ret = room.ret;
     if (!ret) return false;
-    const policeSawDoor = copSees(ret[0], ret[1]);
+    // the call came from in here (an alarm): nobody saw you go in, and a unit sent to it doesn't count as having. Only an
+    // officer already at the door hears it and comes straight in
+    const policeSawDoor = wanted.calledRoom === room ? footCops.some(c => !c.down && !c.dead && near(c.x, c.y, ret[0], ret[1]) < 1.5) : copSees(ret[0], ret[1]);
     const witnessSawDoor = people.some(p => !p.hidden && near(p.x, p.y, ret[0], ret[1]) < 4 && lineOfSight(p.x, p.y, ret[0], ret[1]));
     const lastSeenAtDoor = near(wanted.lastX, wanted.lastY, ret[0], ret[1]) < 0.9;
     if (wanted.seen || policeSawDoor || witnessSawDoor || lastSeenAtDoor) {
@@ -355,7 +357,7 @@ function addWanted(kind, x, y, seen) {
   wanted.stars = Math.min(MAX_STARS, c.least === undefined ? was + c.stars : Math.max(c.stars, was && was + c.least));
   if (c.kills || !wanted.killed) wanted.crime = c.name; // (a shot fired doesn't make a murder sound any better)
   if (c.kills) wanted.killed = true;
-  if (!was) { wanted.onScene = false; wanted.calledT = T; wanted.responseAt = seen ? 0 : T + (CALL_RESPONSE[kind] ?? CALL_RESPONSE_ELSE); } // (a fresh call: nobody's there yet, and nobody's lost you until they are)
+  if (!was) { wanted.onScene = false; wanted.calledT = T; wanted.responseAt = seen ? 0 : T + (CALL_RESPONSE[kind] ?? CALL_RESPONSE_ELSE); wanted.calledRoom = mode === 'room' ? room : null; } // (a fresh call: nobody's there yet, and nobody's lost you until they are)
   if (seen) { wanted.onScene = true; wanted.responseAt = 0; } // (seen doing it: they're already there)
   wanted.lastX = x; wanted.lastY = y; wanted.hideT = 0; wanted.seen = seen;
   wanted.lastVX = 0; wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
@@ -423,7 +425,7 @@ function callUnits() {
   }
 }
 function clearWanted() {
-  wanted.stars = 0; wanted.seen = false; wanted.hideT = 0; wanted.responseAt = 0; wanted.bustT = 0; wanted.busted = false;
+  wanted.stars = 0; wanted.seen = false; wanted.hideT = 0; wanted.responseAt = 0; wanted.calledRoom = null; wanted.bustT = 0; wanted.busted = false;
   wanted.lastVX = wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
   wanted.toldT = 0; wanted.pitPending = false; wanted.fired = false; wanted.killed = false; wanted.onScene = false;
   const units = cars.filter(c => c.pursuit);

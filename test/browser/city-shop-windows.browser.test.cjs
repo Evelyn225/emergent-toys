@@ -40,7 +40,7 @@ test('every shop family shows its displays up close and flat glass further off; 
    let ok=false;
    for(const o of cands.slice(0,12)){const sh=SHOP[o.ownerCell];if(!openAt(sh,14))continue;
     const count=d=>{px=o.x+o.nx*d;py=o.y+o.ny*d;a=Math.atan2(-o.ny,-o.nx);pitch=-.15;tod=14;env(0);let n=0;const w0=shopWindow;shopWindow=(...z)=>{if(z[7]===sh)n++;return w0(...z);};try{render(0);}finally{shopWindow=w0;}return n;};
-    const near=count(.3),far=count(shopSceneFor(sh)?6:4.5); // (45 m; a restaurant's room, out to 56 m)
+    const near=count(.3),far=count((shopSceneFor(sh)?6:4.5)*lodScale()); // (past the Detail distance: 45 m at 1x; a restaurant's room, out to 56 m)
     if(far)bad.push([fam,'displays drawn from further off',far]);
     if(near>20){ok=true;break;}}
    if(!ok)bad.push([fam,'no shop window display up close']);}

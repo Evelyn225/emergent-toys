@@ -2425,12 +2425,20 @@ test('breaking in at night: the till pays well but sets off the alarm and the po
 
 test('a burglar alarm is a call, not a sighting: the police take a while to get there, the prompt counts them down, and nobody walks in on you at once', () => withPage(async page => {
   const r = await page.evaluate(() => {
-    tod = 23; clearWanted(); roomCops.length = 0;
-    enterRoom('store', { word: 'DELI', neon: RED, ret: [px, py, a], line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
-    px = room.def.keeper[0]; py = room.def.keeper[1] + 0.5; interact();
-    const t0 = T, at = [];
-    for (let k = 0; k <= 30 * 10; k++) { T = t0 + k / 10; stepCrime(0.1); if (k % 10 === 0) at.push({ s: k / 10, cops: roomCops.length, prompt: promptText() }); }
-    return { stars: wanted.stars, at };
+    // nobody in uniform about to see the door (one who does comes straight in: checked after)
+    const run = watched => {
+      tod = 23; clearWanted(); roomCops.length = 0; if (room) leaveRoom();
+      footCops.length = 0; for (let k = cars.length - 1; k >= 0; k--) if (cars[k].patrol) cars.splice(k, 1);
+      const ret = [px, py, a];
+      if (watched) footCops.push({ x: px + 0.3, y: py, corner: null, dir: 0, goal: null, chase: false, ph: 0, post: true });
+      enterRoom('store', { word: 'DELI', neon: RED, ret, line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
+      px = room.def.keeper[0]; py = room.def.keeper[1] + 0.5; interact();
+      const t0 = T, at = [];
+      for (let k = 0; k <= 30 * 10; k++) { T = t0 + k / 10; stepCrime(0.1); if (k % 10 === 0) at.push({ s: k / 10, cops: roomCops.length, prompt: promptText() }); }
+      [px, py] = ret; return at;
+    };
+    const at = run(false), stars = wanted.stars, watched = run(true);
+    return { stars, at, watchedFirst: watched.find(o => o.cops)?.s };
   });
   assert.ok(r.stars >= 2);
   const s = t => r.at.find(o => o.s === t);
@@ -2439,6 +2447,7 @@ test('a burglar alarm is a call, not a sighting: the police take a while to get 
   assert.ok(s(30).cops >= 1, `they do come: ${JSON.stringify(r.at.filter(o => o.cops).slice(0, 1))}`);
   const first = r.at.find(o => o.cops).s;
   assert.ok(first >= 18 && first <= 26, `in about 20s (${first}s)`);
+  assert.ok(r.watchedFirst != null && r.watchedFirst <= 5, `an officer who saw the door comes straight in (${r.watchedFirst}s)`);
 }));
 
 test('dog walkers: out with their dogs in the morning, at lunch and before dinner, never at night; you can pet the dog', () => withPage(async page => {
