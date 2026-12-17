@@ -6,7 +6,7 @@ const PAGE=pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href;
 const station=(name,url,extra={})=>({name,url,url_resolved:url,stationuuid:name.replace(/\W/g,''),codec:'MP3',hls:0,lastcheckok:1,...extra});
 const JAZZ=[station('Plain HTTP','http://example.test/a.mp3'),station('A Playlist','https://example.test/live.m3u8'),station('Lossless','https://example.test/b.flac',{codec:'FLAC'}),
   station('Jazz One','https://example.test/jazz1.mp3'),station('Jazz One again','https://example.test/jazz1.mp3'),station('Jazz Two','https://example.test/jazz2.mp3')];
-async function withPage(fn,{directory=true}={}){
+async function withPage(fn,{directory=true,realAudio=false}={}){
   const browser=await chromium.launch();
   try{
     const p=await browser.newPage(),errors=[],asked=[];p.on('pageerror',e=>errors.push(e.message));
@@ -15,7 +15,7 @@ async function withPage(fn,{directory=true}={}){
       if(/\/json\/url\//.test(u))return route.fulfill({json:{ok:true}});
       const tag=new URL(u).searchParams.get('tag');return route.fulfill({json:tag==='jazz'?JAZZ:[station(tag+' FM','https://example.test/'+tag+'.mp3')]});});
     await p.addInitScript(()=>{requestAnimationFrame=()=>0;}); // (no game loop: the test steps the radio itself)
-    await p.addInitScript(()=>{ // an audio element that keeps a record instead of streaming
+    if(!realAudio)await p.addInitScript(()=>{ // an audio element that keeps a record instead of streaming
       window.Audio=class{constructor(){this.paused=true;this.volume=1;this.attrs={};window.__radioEl=this;}
         set src(v){this.attrs.src=v;}get src(){return this.attrs.src||'';}removeAttribute(k){delete this.attrs[k];}load(){}
         play(){this.paused=false;return Promise.resolve();}pause(){this.paused=true;}};
@@ -38,6 +38,7 @@ test('B in a car tunes real stations by genre, skipping what a browser cannot pl
   await p.evaluate(()=>__radioEl.onerror());
   assert.equal(await p.evaluate(()=>__radioEl.src),'https://example.test/jazz2.mp3');
   // out of the car: still on, heard from the car, quieter; walk away and it fades out; back in: on again, full
+  await p.evaluate(()=>__radioEl.onplaying());await p.waitForTimeout(300);await p.evaluate(()=>radioTick());
   const full=await p.evaluate(()=>__radioEl.volume);
   await p.evaluate(()=>{mode='walk';radioTick();});
   r=await p.evaluate(()=>({paused:__radioEl.paused,volume:__radioEl.volume}));
@@ -107,12 +108,16 @@ test('a shop with music on plays a real station to suit it, in place of its reco
   await p.evaluate(()=>{window.__venueRadioTest=true;mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();});await settle(p);
   let r=await p.evaluate(()=>({src:__radioEl.src,paused:__radioEl.paused,who:radio.cur&&radio.cur.who}));
   assert.equal(r.who,'venue');assert.match(r.src,/hiphop\.mp3/,'a barber plays hip hop');assert.equal(r.paused,false);
-  // the recording plays until the stream really starts, then stands down
+  // no recording cut off for the stream: the shop's quiet (but for its chatter) while the station comes in, which fades up
   const mix=()=>p.evaluate(()=>{const m={bossa:0,coffee:.55};radioCovers(m);return m.coffee;});
-  assert.equal(await mix(),.55,'not playing yet: the recording carries on');
-  await p.evaluate(()=>__radioEl.onplaying());
+  assert.equal(await mix(),0,'coming in: no recording to cut off');
+  assert.equal(await p.evaluate(()=>__radioEl.volume),0,'nothing heard before it plays');
+  await p.evaluate(()=>{__radioEl.onplaying();radioTick();});
   assert.equal(await mix(),0,'live: the station instead');
+  const first=await p.evaluate(()=>__radioEl.volume);
+  await p.waitForTimeout(1600);await p.evaluate(()=>radioTick());
   const inside=await p.evaluate(()=>__radioEl.volume);
+  assert.ok(first<inside*0.3,`it fades up as you walk in (${first} then ${inside})`);
   // out of the door: still heard, quieter; down the street: gone
   await p.evaluate(()=>{mode='walk';room=null;radioTick();});
   r=await p.evaluate(()=>({paused:__radioEl.paused,volume:__radioEl.volume}));
@@ -123,6 +128,65 @@ test('a shop with music on plays a real station to suit it, in place of its reco
   await p.evaluate(()=>{settings.venueRadio=false;mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();});await settle(p);
   assert.equal(await p.evaluate(()=>radio.cur),null);
 }));
+
+test('walking up to a shop with music on, its station loads and you hear it through the walls; inside, the same stream carries on',()=>withPage(async p=>{
+  const r=await p.evaluate(async()=>{
+    window.__venueRadioTest=true;mode='walk';room=null;tod=13;
+    // a barber's, open, two cells off; nothing else with music about
+    for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++)SHOP[idx(worldCoord(Math.floor(px)+x),worldCoord(Math.floor(py)+y))]=null;
+    const sx=worldCoord(Math.floor(px)+2),sy=Math.floor(py),sh={word:'BARBER',kind:0,hours:[0,24]};SHOP[idx(sx,sy)]=sh;
+    const step=()=>{radioStreet.t=-Infinity;radioTick();};
+    px=worldCoord(sx+6.5);step();const far={cur:radio.cur&&radio.cur.key};
+    px=worldCoord(sx+2.2);step();await new Promise(r=>setTimeout(r,50));step();
+    const near={cur:radio.cur&&radio.cur.key,src:__radioEl.src,paused:__radioEl.paused};
+    __radioEl.onplaying();await new Promise(r=>setTimeout(r,400));step();const outside=__radioEl.volume;
+    mode='room';room={kind:'barber',word:'BARBER',cell:[sx,sy],ret:[px,py,0],def:{}};step();await new Promise(r=>setTimeout(r,1600));step();
+    const inside={cur:radio.cur&&radio.cur.key,src:__radioEl.src,volume:__radioEl.volume,bed:(()=>{const m={bossa:0,coffee:.55};radioCovers(m);return m.coffee;})()};
+    return {far,near,outside,inside,key:`venue:hiphop:${sx},${sy}`};
+  });
+  assert.equal(r.far.cur,null,'60m off: nothing');
+  assert.equal(r.near.cur,r.key);assert.match(r.near.src,/hiphop\.mp3/);assert.equal(r.near.paused,false,'near: loading, playing');
+  assert.ok(r.outside>0&&r.outside<r.inside.volume*0.7,`through the walls, quieter (${r.outside} vs ${r.inside.volume})`);
+  assert.equal(r.inside.cur,r.key,'inside: the same station');assert.equal(r.inside.src,r.near.src,'not reloaded');assert.equal(r.inside.bed,0);
+}));
+
+test('a shop whose station is slow to come in puts its own recording on, and keeps it rather than cut over',()=>withPage(async p=>{
+  await p.evaluate(()=>{window.__venueRadioTest=true;mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();});await settle(p);
+  const mix=()=>p.evaluate(()=>{const m={bossa:0,coffee:.55};radioCovers(m);return m.coffee;});
+  assert.equal(await mix(),0);
+  await p.evaluate(()=>{radio.cur.t0-=RADIO_VENUE_WAIT+1;radioTick();});
+  let r=await p.evaluate(()=>({gaveUp:radio.cur.gaveUp,src:__radioEl.src,paused:__radioEl.paused}));
+  assert.equal(r.gaveUp,true);assert.equal(r.src,'','the stream is let go');assert.equal(r.paused,true);
+  assert.equal(await mix(),.55,'the recording');
+  await p.evaluate(()=>{for(let k=0;k<5;k++)radioTick();});
+  assert.equal(await p.evaluate(()=>__radioEl.src),'','and it does not try again this visit');
+  // every station failing does the same
+  await p.evaluate(()=>{mode='walk';room=null;radio.door=null;radioTick();mode='room';room={kind:'barber',word:'BARBER',cell:[60,70],ret:[px,py,0],def:{}};radioTick();});await settle(p);
+  await p.evaluate(()=>{__radioEl.onerror();});
+  r=await p.evaluate(()=>({gaveUp:!!radio.cur?.gaveUp,mix:(()=>{const m={bossa:0,coffee:.55};radioCovers(m);return m.coffee;})()}));
+  assert.equal(r.gaveUp,true);assert.equal(r.mix,.55);
+}));
+
+test('a shop station through Web Audio sounds like ceiling speakers in a room; a car stereo does not',()=>withPage(async p=>{
+  await p.route(/example\.test/,route=>route.fulfill({status:200,contentType:'audio/mpeg',body:''})); // (no real stream: it won't decode, so the test puts it back on the wiring)
+  await p.mouse.click(5,5);
+  const r=await p.evaluate(async()=>{
+    audioStart();await actx.resume();window.__venueRadioTest=true;
+    mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();await new Promise(r=>setTimeout(r,50));
+    const g=radio.graph;if(!g)return null;
+    radio.el=radio.spatialEl;radio.playing||={};radio.want=true;radio.live=true;radio.liveAt=0;radio.cur.gaveUp=false;
+    const read=()=>({hp:g.hp.frequency.value,pk:g.pk.gain.value,lp:g.lp.frequency.value,wet:g.wet.gain.value});
+    await new Promise(r=>setTimeout(r,800));radioApply();const shop=read();
+    mode='walk';room=null;radio.door=null;radioTick();
+    const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;radioTune(0,true);await new Promise(r=>setTimeout(r,50));
+    // (the stand-in stream won't decode, so the car's station may have dropped to plain: put it back on the wiring)
+    radio.el=radio.spatialEl;radio.playing||={};radio.want=true;radio.live=true;radio.liveAt=0;for(let k=0;k<3;k++)radioApply();await new Promise(r=>setTimeout(r,800));radioApply();
+    return {shop,car:read()};
+  });
+  assert.ok(r,'wired through Web Audio');
+  assert.ok(r.shop.hp>200&&r.shop.pk>3&&r.shop.lp<6000&&r.shop.wet>0.1,JSON.stringify(r.shop));
+  assert.ok(r.car.hp<50&&r.car.pk<0.5&&r.car.lp>15000&&r.car.wet<0.02,JSON.stringify(r.car));
+},{realAudio:true}));
 
 test('the boombox plays its tapes and then the radio',()=>withPage(async p=>{
   const r=await p.evaluate(async()=>{
@@ -136,4 +200,30 @@ test('the boombox plays its tapes and then the radio',()=>withPage(async p=>{
   assert.equal(r.next,'Radio: Jazz');assert.equal(r.who,'box');assert.equal(r.src,'https://example.test/jazz1.mp3');assert.equal(r.paused,false);
   assert.ok(r.names.includes('Arcade chiptunes')&&r.names.includes('Radio: Talk'),'the tapes are all still there, and every genre');
   assert.equal(r.off,'','switched off: the stream is let go');
+}));
+
+test('tuning in a car plays static from a random point in the recording, gone the moment the station starts',()=>withPage(async p=>{
+  await p.route(/example\.test/,route=>route.fulfill({status:200,contentType:'audio/mpeg',body:''})); // (no real stream: it won't decode, so the test puts it back on the wiring)
+  await p.mouse.click(5,5);
+  const r=await p.evaluate(async()=>{
+    audioStart();await actx.resume();
+    const buf=actx.createBuffer(1,actx.sampleRate*4,actx.sampleRate);CLIPS['radio-tuning']=Promise.resolve(buf);
+    const offsets=[];const realStart=AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start=function(when,off){if(this.buffer===buf)offsets.push(off);return realStart.call(this,when,off);};
+    const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;
+    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+    const tune=async()=>{radioNext();for(let k=0;k<5;k++){radioTick();await wait(10);}};
+    await tune();
+    const tuning={running:actx.state,static:!!radio.static,gain:radio.static&&radio.static.g.gain.value,live:radio.live};
+    await wait(300);radioTick();const level=radio.static&&radio.static.g.gain.value;
+    __radioEl.onplaying&&__radioEl.onplaying();for(let k=0;k<25;k++)radioTick();
+    const after={live:radio.live,static:radio.static};
+    await tune();await wait(50);radioTick();
+    return {tuning,level,after,again:!!radio.static,offsets,dur:buf.duration};
+  });
+  assert.equal(r.tuning.running,'running','headless Chromium runs Web Audio after a click');
+  assert.ok(r.tuning.static,'static while it tunes');assert.ok(r.level>0.01,`and you hear it (${r.level})`);
+  assert.equal(r.after.live,true);assert.equal(r.after.static,null,'the station is up: static gone');
+  assert.ok(r.again,'tuning again: static again');
+  assert.equal(r.offsets.length,2);assert.ok(r.offsets.every(o=>o>=0&&o<r.dur),'from somewhere in the recording');
 }));

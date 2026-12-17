@@ -197,7 +197,7 @@ const nearVault = () => mode === 'room' && room.burgled && (room.kind === 'bank'
 function raiseAlarm(bank) {
   if (room.alarm) return;
   room.alarm = true;
-  addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], true); // (they head for the door you came in by)
+  addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
   if (actx) { const at = actx.currentTime; for (let k = 0; k < 24; k++) tone(at + k * 0.11, k & 1 ? 1800 : 2400, 0.09, 0.05, 'square'); } // the bell
 }
 function emptyTill() {
@@ -247,7 +247,7 @@ function crimeKey(code) {
 function crimePrompt() {
   if (mode === 'room' && room.kind === 'grandhotelheist') return grandHotelPrompt();
   if (mode === 'room' && room.burgled && room.kind === 'museum') return museumPrompt() + (nearExit() ? '   E: leave' : '');
-  if (mode === 'room' && room.burgled) return (room.alarm ? 'ALARM! Get out!   ' : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
+  if (mode === 'room' && room.burgled) return (room.alarm ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
   const vm = nearMachine(), use = vm ? `E: ${VENDING[vm.kind].title.toLowerCase()}   ` : ''; // (a machine right here still works: say so)
   const np=netPickTarget();if(np)return use+`G: pick ${np.name}'s pocket`; // (another player: net.js)
   const target=pickTarget();if(target)return use+(target.dead?'G: search pockets':'G: pick their pocket');

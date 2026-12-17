@@ -495,7 +495,17 @@ function figView(rx, ry, fx, fy, hold) {
 const figCount = new Uint16Array(FIG_ROLES),figShadowCount=new Uint16Array(FIG_ROLES);
 const FIG_FAMILY=Uint8Array.from({length:FIG_ROLES},(_,i)=>i);
 for(const k of ['HAIR','SKIN','TOP','BOT','HAT','PACK'])FIG_FAMILY[FR[k+'_D']]=FR[k];
-function figSample(spr, pu, pz, su, sz) {
+// the highest row a sprite fills, counted up from its feet
+const FIG_HEAD_PX = 6; // (about the head and its hat, in pixels down from the top of a coarse sprite)
+function figTop(spr) {
+  if (spr.top == null) { const W = FIG_W * (spr.S || 1), H = spr.length / W; let r = 0; while (r < H && !spr.subarray(r * W, r * W + W).some(Boolean)) r++; spr.top = H - r; }
+  return spr.top;
+}
+function figSample(spr, pu, pz, su, sz, head = null) {
+  // two or more sprite pixels to a cell, the stride's bob and the head's lean slid the few cells of a head between cap,
+  // cap band and face from one step to the next (a far-off officer flicked between two complexions as they ran off):
+  // there the head is the resting frame's, and only the rest of them runs
+  if (head && sz > 2 && pz >= figTop(head) - FIG_HEAD_PX) spr = head;
   const S = spr.S || 1, W = FIG_W * S, H = FIG_H * S;
   pu *= S; pz *= S; su *= S; sz *= S;
   if (su <= 1.25 && sz <= 1.25) { // a pixel to a cell or bigger: just that pixel (its details too, once nothing can be skipped)
@@ -527,7 +537,7 @@ const FIG_MARK = []; FIG_MARK[FR.EYE] = 'o'; FIG_MARK[FR.MOUTH] = '-'; // (drawn
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
-  let spr;
+  let spr, head = null;
   const sprite = dz => {
     if (!spr) {
       const rowsPer = unit / dz, hold = opts?.hold;
@@ -547,6 +557,7 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
         else if (got === S) { hold.figSpr = spr; hold.figLook = look;hold.figSprView=view; }
         hold.figS = spr.S || 1;
       }
+      if (!look.build && (spr.S || 1) === 1 && /^(walk|run)[1-7]$/.test(pose)) head = figSprite(look, view, pose.slice(0, -1) + '0');
     }
     return spr;
   };
@@ -560,7 +571,7 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
   try { drawShape(rx, ry, z0, FIG_W / 2 * unit, FIG_H * unit, (i, u, z, du, dz, L) => {
     // Standing sprites remain lazy; seated sprites are also requested by the surface-depth sampler.
     sprite(dz);
-    const role = figSample(spr, u / unit + FIG_W / 2, z / unit, du / unit, dz / unit);
+    const role = figSample(spr, u / unit + FIG_W / 2, z / unit, du / unit, dz / unit, head);
     if (!role) return false;
     const lit = Math.max(floor, L), k = clamp(0.32 + lit / 15 * 0.78, 0.32, 1);
     // an eye or a mouth is a mark on the face, not a block of its own colour: the skin, with the feature drawn on it

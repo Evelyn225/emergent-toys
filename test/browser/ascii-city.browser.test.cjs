@@ -2404,7 +2404,7 @@ test('the casino: blackjack, roulette and slots take your stake and pay out; jad
   assert.ok(rtp[1] > rtp[0], `jade helps: ${rtp[1]} vs ${rtp[0]}`);
 }));
 
-test('breaking in at night: the till pays well but sets off the alarm, the police come at once; a bank\'s vault pays a fortune and brings everyone', () => withPage(async page => {
+test('breaking in at night: the till pays well but sets off the alarm and the police are called; a bank\'s vault pays a fortune and brings everyone', () => withPage(async page => {
   const r = await page.evaluate(() => {
     tod = 23; money = 0;
     enterRoom('store', { word: 'DELI', neon: RED, ret: [px, py, a], line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
@@ -2421,6 +2421,24 @@ test('breaking in at night: the till pays well but sets off the alarm, the polic
   });
   assert.ok(r[0][0] >= 120 && r[0][1] >= 2 && r[0][2] && r[0][3], `the shop till: ${JSON.stringify(r[0])}`);
   assert.deepStrictEqual(r.slice(1), [true, 'lockpick', true, 3]);
+}));
+
+test('a burglar alarm is a call, not a sighting: the police take a while to get there, the prompt counts them down, and nobody walks in on you at once', () => withPage(async page => {
+  const r = await page.evaluate(() => {
+    tod = 23; clearWanted(); roomCops.length = 0;
+    enterRoom('store', { word: 'DELI', neon: RED, ret: [px, py, a], line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
+    px = room.def.keeper[0]; py = room.def.keeper[1] + 0.5; interact();
+    const t0 = T, at = [];
+    for (let k = 0; k <= 30 * 10; k++) { T = t0 + k / 10; stepCrime(0.1); if (k % 10 === 0) at.push({ s: k / 10, cops: roomCops.length, prompt: promptText() }); }
+    return { stars: wanted.stars, at };
+  });
+  assert.ok(r.stars >= 2);
+  const s = t => r.at.find(o => o.s === t);
+  assert.equal(s(10).cops, 0, 'nobody in 10s after the alarm');
+  assert.match(s(10).prompt, /ALARM! Police in \d+s/);
+  assert.ok(s(30).cops >= 1, `they do come: ${JSON.stringify(r.at.filter(o => o.cops).slice(0, 1))}`);
+  const first = r.at.find(o => o.cops).s;
+  assert.ok(first >= 18 && first <= 26, `in about 20s (${first}s)`);
 }));
 
 test('dog walkers: out with their dogs in the morning, at lunch and before dinner, never at night; you can pet the dog', () => withPage(async page => {

@@ -34,6 +34,9 @@ const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, k
 const jammed = new Map(); // shop -> T until its lock can be tried again
 const roomCops = []; // officers who got a reliable lead that you entered the current building
 const ROOM_ENTRY_DELAY = 2.5; // Officers need time to get through the entrance, even when they saw you go in.
+// a call nobody saw you on (a burglar alarm, a neighbour phoning it in): seconds until a car's at the door and they come
+// in after you. Seen going in, it's ROOM_ENTRY_DELAY; an alarm used to count as seen, and they were in before you'd turned round
+const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22 }, CALL_RESPONSE_ELSE = 15;
 let roomLead = null;
 const roofCops = [];
 let roofLead = null;
@@ -185,6 +188,8 @@ function roomPoliceSees(c) {
   }
   return true;
 }
+// seconds until the police come in through the door after you (0: not coming, or already in)
+const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : 0;
 function roomSearchLead(dt) {
   if (mode !== 'room') { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
   if (!wanted.stars) { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
@@ -200,10 +205,11 @@ function roomSearchLead(dt) {
       const door = roomDoorCell();
       if (door) {
         wanted.roomX = px; wanted.roomY = py;
-        roomLead = { door, arriveAt: T + ROOM_ENTRY_DELAY, count: Math.min(2, Math.max(1, wanted.stars)) };
+        roomLead = { door, arriveAt: Math.max(T + ROOM_ENTRY_DELAY, policeSawDoor ? 0 : wanted.responseAt || 0), count: Math.min(2, Math.max(1, wanted.stars)) };
       }
     }
   }
+  if (roomLead && !roomLead.warned && roomLead.arriveAt - T < 6 && roomLead.arriveAt - T > ROOM_ENTRY_DELAY) { roomLead.warned = true; say('Sirens, right outside. Car doors. They\'re coming in.', 3); }
   if (roomLead && T >= roomLead.arriveAt) {
     for (let i = 0; i < roomLead.count; i++)
       roomCops.push({ x: roomLead.door[0], y: roomLead.door[1], targetX: wanted.roomX, targetY: wanted.roomY, path: [], pathT: 0, searchT: 0, searchI: 0, sees: false });
@@ -349,8 +355,8 @@ function addWanted(kind, x, y, seen) {
   wanted.stars = Math.min(MAX_STARS, c.least === undefined ? was + c.stars : Math.max(c.stars, was && was + c.least));
   if (c.kills || !wanted.killed) wanted.crime = c.name; // (a shot fired doesn't make a murder sound any better)
   if (c.kills) wanted.killed = true;
-  if (!was) { wanted.onScene = false; wanted.calledT = T; } // (a fresh call: nobody's there yet, and nobody's lost you until they are)
-  if (seen) wanted.onScene = true; // (seen doing it: they're already there)
+  if (!was) { wanted.onScene = false; wanted.calledT = T; wanted.responseAt = seen ? 0 : T + (CALL_RESPONSE[kind] ?? CALL_RESPONSE_ELSE); } // (a fresh call: nobody's there yet, and nobody's lost you until they are)
+  if (seen) { wanted.onScene = true; wanted.responseAt = 0; } // (seen doing it: they're already there)
   wanted.lastX = x; wanted.lastY = y; wanted.hideT = 0; wanted.seen = seen;
   wanted.lastVX = 0; wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
   if (seen) observeSuspect(x, y);
@@ -417,7 +423,7 @@ function callUnits() {
   }
 }
 function clearWanted() {
-  wanted.stars = 0; wanted.seen = false; wanted.hideT = 0; wanted.bustT = 0; wanted.busted = false;
+  wanted.stars = 0; wanted.seen = false; wanted.hideT = 0; wanted.responseAt = 0; wanted.bustT = 0; wanted.busted = false;
   wanted.lastVX = wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
   wanted.toldT = 0; wanted.pitPending = false; wanted.fired = false; wanted.killed = false; wanted.onScene = false;
   const units = cars.filter(c => c.pursuit);
