@@ -3494,6 +3494,23 @@ function rampHeight(o, u) {
   if (o.ramp === 'kicker') return o.z0+(o.z1-o.z0) * clamp((u + o.hl) / (o.run||2*o.hl), 0, 1);
   return o.z0+(o.z1-o.z0) * clamp(Math.min((u + o.hl) / o.run, (o.hl - u) / o.run), 0, 1);
 }
+// Cars don't roll up ramps (you do, on a board): every ramp, kicker and quarter pipe is a block to a car's whole
+// footprint, by separating axes between the two rectangles. (The bowls and the pool are holes, with their own walls.)
+let skateCarRamps = null, skateCarRampsFrom = -1;
+function skateRampCarClear(x, y, hx, hy, hl, hw) {
+  if (skateCarRampsFrom !== SKATE_FEATURES.length) { skateCarRamps = SKATE_FEATURES.filter(o => o.ramp && !o.bowl); skateCarRampsFrom = SKATE_FEATURES.length; }
+  for (const o of skateCarRamps) {
+    const qx = rel(o.x - x), qy = rel(o.y - y), reach = hl + hw + o.hl + o.hw;
+    if (Math.abs(qx) > reach || Math.abs(qy) > reach) continue;
+    let apart = false;
+    for (const [ax, ay] of [[hx, hy], [-hy, hx], [o.c, o.s], [-o.s, o.c]]) {
+      const d = Math.abs(qx * ax + qy * ay), car = hl * Math.abs(hx * ax + hy * ay) + hw * Math.abs(-hy * ax + hx * ay), ramp = o.hl * Math.abs(o.c * ax + o.s * ay) + o.hw * Math.abs(-o.s * ax + o.c * ay);
+      if (d >= car + ramp) { apart = true; break; }
+    }
+    if (!apart) return false;
+  }
+  return true;
+}
 const skateRampAt = (x, y) => SKATE_FEATURES.find(o => { if (!o.ramp) return false; const qx = rel(x - o.x), qy = rel(y - o.y); return Math.abs(qx * o.c + qy * o.s) <= o.hl && Math.abs(-qx * o.s + qy * o.c) <= o.hw; });
 // Slope acceleration and lip exits now live in skate-physics.js.
 // ===== the football match engine (STADIUM_PLAN.md): a whole match of eleven against eleven, simulated from the ball,
@@ -5469,7 +5486,7 @@ function carBodyClear(x, y, hx, hy, hl = 0.24, hw = 0.11) {
     const qx = mx + 0.5 - x, qy = my + 0.5 - y;
     if (Math.abs(qx) < ex + 0.5 && Math.abs(qy) < ey + 0.5 && Math.abs(qx * hx + qy * hy) < hl + diagonal && Math.abs(-qx * hy + qy * hx) < hw + diagonal) return false;
   }
-  return architectureCarClear(x, y, hx, hy, hl, hw) && landmarkCarClear(x, y, hx, hy, hl, hw) && gasCarClear(x, y, hx, hy, hl, hw) && streetSceneCarClear(x,y,hx,hy,hl,hw);
+  return architectureCarClear(x, y, hx, hy, hl, hw) && landmarkCarClear(x, y, hx, hy, hl, hw) && gasCarClear(x, y, hx, hy, hl, hw) && streetSceneCarClear(x,y,hx,hy,hl,hw) && skateRampCarClear(x, y, hx, hy, hl, hw);
 }
 // A short local route around buildings for a cruiser in close pursuit. The wider street network still handles
 // dispatch from far away; nearby cruisers can leave their lane, reverse and intercept rather than circling a block.
@@ -19009,9 +19026,9 @@ function drawCarFire(m, vx, vy, hx, hy) {
   for(const side of [-1,1])drawFirePlume(vx+hx*hl*.55-hy*hw*side*.45,vy+hy*hl*.55+hx*hw*side*.45,top,.08,tall,m.id*.37+side*3);
 }
 let vehicleDrawFrame=null;
-function vehicleDrawBox(b,shade) {
+function vehicleDrawBox(b,shade,intersect=rayBox) {
   const frame=vehicleDrawFrame;
-  if(!frame?.tilted)return drawBox(b,shade);
+  if(!frame?.tilted)return drawBox(b,shade,intersect);
   const {f,side,up,hx,hy,vx,vy}=frame;
   const turn=(x,y,z)=>{
     const u=x*hx+y*hy,v=-x*hy+y*hx;
@@ -19031,7 +19048,7 @@ function vehicleDrawBox(b,shade) {
   const origin=inverse(-vx,-vy,eye);
   drawBox(envelope,shade,(ox,oy,oz,rx,ry,rz)=>{
     const r=inverse(rx,ry,rz);
-    return rayBox(origin[0]+vx,origin[1]+vy,origin[2],r[0],r[1],r[2],b);
+    return intersect(origin[0]+vx,origin[1]+vy,origin[2],r[0],r[1],r[2],b);
   });
 }
 function drawVehicle(m, vx, vy, hx, hy) {
@@ -19048,9 +19065,35 @@ const SIGNAL_FROM = 2.5;
 // back; headlamps that fold flat into the bonnet by day and swing up when the lights come on (or the fob flashes
 // them); a wing across the tail on two struts; twin white stripes nose to tail.
 const SPORT_SHAPE = [0.058, 0.108, 0.08, -0.045]; // [body top, cabin top, cabin half length, cabin offset back]
-const SPORT_LAMP = { u: 0.72, hl: 0.11, v: 0.6, hw: 0.22, rise: 0.026, t: 0.45 }; // (u, hl: of the half length; v, hw: of the half width; rise: up; t: seconds)
+const SPORT_LAMP = { u: 0.7, hl: 0.14, v: 0.6, hw: 0.22, rise: 0.026, t: 0.45, back: 0.15 }; // (u, hl: of the half length; v, hw: of the half width; rise: up; t: seconds)
 const SPORT_WING = { u: -0.86, hl: 0.024, z: 0.034, t: 0.008, post: 0.55 };
 const sportStripe = v => Math.abs(v) > .007 && Math.abs(v) < .016;
+// a wedge: the box, its top sloping down from the full height at the front (+u) to b.back of it at the back, like
+// rayBox otherwise. The slope is face 5 (it's the top), with HIT.slope set.
+function rayWedge(ox, oy, oz, rx, ry, rz, b) {
+  const qx = ox - b.x, qy = oy - b.y;
+  const lu = qx * b.c + qy * b.s, lv = -qx * b.s + qy * b.c, du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
+  let tmin = -Infinity, tmax = Infinity, face = 0;
+  const slab = (o, d, lo, hi, fLo, fHi) => {
+    if (Math.abs(d) < 1e-12) return o >= lo && o <= hi;
+    let t1 = (lo - o) / d, t2 = (hi - o) / d, f1 = fLo, f2 = fHi;
+    if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = fHi; f2 = fLo; }
+    if (t1 > tmin) { tmin = t1; face = f1; }
+    if (t2 < tmax) tmax = t2;
+    return tmin <= tmax;
+  };
+  if (!slab(lu, du, -b.hl, b.hl, 2, 1) || !slab(lv, dv, -b.hw, b.hw, 4, 3) || !slab(oz, rz, b.z0, b.z1, 6, 5)) return -1;
+  // the slope: w - z0 <= H * (back + (1 - back) * (u + hl) / 2hl), as -k*u + w <= dP
+  const H = b.z1 - b.z0, k = H * (1 - b.back) / (2 * b.hl), dP = b.z0 + H * b.back + k * b.hl;
+  const vel = -k * du + rz, dist = dP + k * lu - oz;
+  let slope = false;
+  if (Math.abs(vel) < 1e-12) { if (dist < 0) return -1; }
+  else if (vel > 0) tmax = Math.min(tmax, dist / vel);
+  else if (dist / vel > tmin) { tmin = dist / vel; face = 5; slope = true; }
+  if (tmin > tmax || tmin < 0.01) return -1;
+  HIT.face = face; HIT.u = lu + du * tmin; HIT.v = lv + dv * tmin; HIT.w = oz + rz * tmin; HIT.slope = slope;
+  return tmin;
+}
 // how far up the lamps are, 0-1: they take SPORT_LAMP.t to swing either way
 function sportLampsUp(m, want) {
   if (m.popUp === undefined) { m.popUp = want; m.popAt = -1e9; }
@@ -19064,11 +19107,12 @@ function drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fob
   const up = sportLampsUp(m, lightsOn || fobBlinking), lit = (fobBlinking ? fobHeadlight : lightsOn) && up > .85;
   if (up > 0.02) for (const sd of [-1, 1]) { // a pod each side: the body's colour, the lamp in its face
     const [x, y] = at(SPORT_LAMP.u * hl, sd * SPORT_LAMP.v * hw);
-    vehicleDrawBox(boxAt(x, y, hx, hy, SPORT_LAMP.hl * hl, SPORT_LAMP.hw * hw, top - .002, top + SPORT_LAMP.rise * up), (i, t, L) => {
+    vehicleDrawBox({ ...boxAt(x, y, hx, hy, SPORT_LAMP.hl * hl, SPORT_LAMP.hw * hw, top - .002, top + SPORT_LAMP.rise * up), back: SPORT_LAMP.back }, (i, t, L) => {
       const f = HIT.face;
+      if (HIT.slope) { BG[i] = paintBody(5, L, -.3); return set(i, ' ', 0), true; } // (the raked back of the pod: a little darker than the flat top)
       if (f === 1 && HIT.w > top + .003) { const r = Math.hypot(HIT.v / (SPORT_LAMP.hw * hw), (HIT.w - top - SPORT_LAMP.rise * up * .5) / (SPORT_LAMP.rise * .5)); BG[i] = r < .8 ? (lit ? C(WHITE, 15) : C(WHITE, 5 + L * .2)) : paintBody(f, L); return set(i, ' ', 0), true; }
       BG[i] = paintBody(f, L); return set(i, ' ', 0), true;
-    });
+    }, rayWedge);
   }
   const wu = SPORT_WING.u * hl, wz = top + SPORT_WING.z;
   for (const sd of [-1, 1]) { const [x, y] = at(wu, sd * SPORT_WING.post * hw); vehicleDrawBox(boxAt(x, y, hx, hy, .006, .004, top - .002, wz), (i, t, L) => (BG[i] = C(GRAY, 1.2 + L * .2 * shadeFace(HIT.face)), set(i, ' ', 0), true)); }
