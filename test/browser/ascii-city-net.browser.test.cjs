@@ -256,8 +256,10 @@ test('shared cars: Bob\'s car in Ann\'s traffic, a lift (carried along, out by E
     await A.evaluate(() => { damageCar([...net.cars.values()][0], 16); });
     await until(B, () => ([...net.mine][0]?.dmg || 0) >= 16, null, 'dented on Bob\'s side');
     assert.equal(await B.evaluate(() => [...net.mine][0].alarmT !== undefined), true, 'and its alarm goes');
-    const shot = await A.evaluate(c => { clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; gun.reload = 0; mode = 'walk'; px = mod(c.x - c.hy * 0.5, N); py = mod(c.y + c.hx * 0.5, N); a = Math.atan2(rel(c.y - py), rel(c.x - px)); const s = fireGun(px, py, walkGround(px, py) + 0.12, a, -0.12); return s && s.what; }, car);
-    assert.equal(shot, 'car', 'Ann\'s bullet hits the stand-in');
+    // (aimed at her own copy of the stand-in, from close enough that the traffic going round it can't pass between:
+    // from half a cell off, a passing car could take the round, and Bob's car never got the bump)
+    const shot = await A.evaluate(() => { const c = [...net.cars.values()][0]; clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; gun.reload = 0; mode = 'walk'; px = mod(c.x - c.hy * 0.2, N); py = mod(c.y + c.hx * 0.2, N); a = Math.atan2(rel(c.y - py), rel(c.x - px)); const s = fireGun(px, py, walkGround(px, py) + 0.12, a, -0.12); return s && [s.what, s.who === c]; });
+    assert.deepEqual(shot, ['car', true], 'Ann\'s bullet hits the stand-in');
     await until(B, () => ([...net.mine][0]?.dmg || 0) >= 28, null, 'and Bob\'s car takes it');
 
     // Ann takes the car Bob left: hers, and gone from his city
@@ -344,7 +346,10 @@ test('guns: Ann\'s shot hits Bob (his game takes the damage), enough put him in 
     await A.evaluate(s => { mode = 'walk'; room = null; px = s.x; py = s.y; a = s.a; pitch = 0; clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; for (const p of people) p.hidden = true; }, spot);
     await B.evaluate(facing, spot);
     await inFront();
-    const fire = (indoors = false) => A.evaluate(i => { inv[0].uses = 6; gun.cool = 0; gun.reload = 0; render(0); const r = fireGun(px, py, i ? eye - 0.3 : eye, a, 0, i); return r && r.what; }, indoors);
+    // Everyone but the players is hidden at each shot: street scenes, vendors and the like come and go with the clock,
+    // and one stepping into the line made the round stop at a 'person' instead of Bob or the air. Shooting Bob is a
+    // crime, so Ann's wanted level is cleared too: police arresting her mid-test left fireGun with no gun to fire (null).
+    const fire = (indoors = false) => A.evaluate(i => { for (const p of people) p.hidden = true; for (const t of gunSceneFigures(true)) t.who.hidden = true; clearWanted(); if (!heldGun()) { clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; } heldGun().uses = 6; gun.cool = 0; gun.reload = 0; render(0); const r = fireGun(px, py, i ? eye - 0.3 : eye, a, 0, i); return r && r.what; }, indoors);
 
     assert.equal(await fire(), 'player', 'the round stops at Bob');
     await until(B, () => needs.health < 100 && gun.copShots.some(s => s.hit), null, 'Bob hit, on his side');
@@ -674,6 +679,16 @@ test('the players menu and visiting: Tab shows everyone, whisper, give money and
     await A.evaluate(() => { carryItem({ id: 'candy', uses: 1 }); held = 0; dropHere(); netSendDrops(); });
     const dpos = await A.evaluate(() => { const d = dropped.find(d => d.at === ''); return [d.x, d.y]; });
     await until(B, () => [...net.peers.values()][0].drops?.length === 1, null, 'Bob sees it');
+    // Ann steps away from what she put down. Left standing on it, Bob would be within pickpocket reach of her at the
+    // drop, and his prompt would offer her pocket or the candy depending on where her smoothed avatar had got to.
+    await A.evaluate(d => {
+      for (const t of [Math.PI, Math.PI / 2, -Math.PI / 2, 0]) {
+        const x = worldCoord(d[0] + Math.cos(a + t) * 0.8), y = worldCoord(d[1] + Math.sin(a + t) * 0.8);
+        if (free(x, y)) { px = x; py = y; return; }
+      }
+      throw new Error('nowhere clear for Ann to step to');
+    }, dpos);
+    await until(B, d => { const v = netViewOf([...net.peers.values()][0]); return v && Math.hypot(rel(v.x - d[0]), rel(v.y - d[1])) > 0.6; }, dpos, 'Bob sees Ann step away from it');
     // Stage the pickup in one tick: normal collision updates can move this
     // artificially positioned player away from the doorway between RPCs.
     const dropPrompt = await B.evaluate(d => { px = d[0]; py = d[1]; const prompt = promptText(); interact(); return prompt; }, dpos);
