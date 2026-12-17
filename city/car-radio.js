@@ -188,7 +188,7 @@ function radioWanted() {
   const v = venueRadio();
   if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
   // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
-  const parked = !inCar && radio.genre >= 0 && radio.car && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
+  const parked = !inCar && radio.genre >= 0 && radio.car && !radio.car.wrecked && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
   if (!parked || radioHeard(parked).gain <= 0.002) { const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
   if (parked) return parked; // (cells are 10m: a car stereo through shut doors, gone by 40m)
   if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, ...RADIO_SHOP_OUT }; // (a shop's music out of its door: gone by 30m)

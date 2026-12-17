@@ -201,7 +201,7 @@ function render(dt,sceneOnly=false,mask=null) {
     if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0);
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
-  hor = (rows >> 1) + pitch * rows | 0;
+  hor = ((rows >> 1) + pitch * rows | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
@@ -310,6 +310,7 @@ function render(dt,sceneOnly=false,mask=null) {
   else {
     if (fade > 0) { g.fillStyle = `rgba(0,0,0,${fade})`; g.fillRect(0, 0, cv.width, cv.height); }
     wreckOverlay(); // (going in, in an aircraft: flight.js)
+    blastOverlay(); // (a car going up: damage-fx.js)
     if (!cleanShot) {
       hud();
       netOverlay(); // their names, speech bubbles and the chat (net.js)

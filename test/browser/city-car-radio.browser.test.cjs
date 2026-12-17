@@ -247,3 +247,11 @@ test('tuning in a car plays static from a random point in the recording, gone th
   assert.ok(r.again,'tuning again: static again');
   assert.equal(r.offsets.length,2);assert.ok(r.offsets.every(o=>o>=0&&o<r.dur),'from somewhere in the recording');
 }));
+test('a car that goes up takes its radio with it: the stream stops and stays stopped',()=>withPage(async p=>{
+  await p.evaluate(()=>{const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;radioTune(0,true);});await settle(p);
+  await p.evaluate(()=>{__radioEl.onplaying();mode='walk';px=worldCoord(me.x+.8);radioTick();});
+  assert.equal(await p.evaluate(()=>__radioEl.paused),false,'stood by it, the radio plays');
+  const r=await p.evaluate(()=>{const c=me;me=null;c.fireT=0;carBang(c);c.wrecked=true;radioTick();radioTick();
+    return {paused:__radioEl.paused,car:radio.car,cur:radio.cur};});
+  assert.deepEqual(r,{paused:true,car:null,cur:null});
+}));
