@@ -16501,6 +16501,72 @@ function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
   if(sh.kind===SHOP_SHUT)BG[i]=abandonedShutterTint(sh,ca,cz,a0,a1,z0,top,L,d,BG[i]);
   return set(i, ' ', 0), true;
 }
+
+// ---- the shopkeeper: at closing time one of the staff steps out, hauls the shutter down by its bottom bar (arms up,
+// then bent over as it comes down), crouches to lock it at the foot, and steps back to the pavement to walk home as an
+// ordinary passer-by. At opening time someone crouches to unlock it, pushes it up overhead, and goes in. Only near you.
+const SHUTTER_LOCK = 0.06, SHUTTER_STEP = 0.05; // game hours: locking up (a second or so), stepping back (one more)
+const SHUTTER_KEEPER_R = 5; // cells
+const shutterKeepers = new Map(); // door -> { p, key }
+const shutterWall = new WeakMap(); // door -> how far in from its pavement line the front is
+function shutterFront(d) {
+  let w = shutterWall.get(d);
+  if (w === undefined) {
+    const n = Math.hypot(d.nx || 0, d.ny || 0) || 1, ux = (d.nx || 0) / n, uy = (d.ny || 0) / n;
+    for (w = 0; w < 0.4 && !map[idx(Math.floor(worldCoord(d.x + ux * w)), Math.floor(worldCoord(d.y + uy * w)))]; w += 0.01);
+    shutterWall.set(d, w = w >= 0.4 ? 0.1 : w);
+  }
+  return w;
+}
+// someone to do it: one of the shop's own staff if they're in, else anyone indoors out of your sight
+function shutterKeeperFor(d) {
+  let best = null;
+  for (const p of people) {
+    if (!p.hidden || p.dead || p.follow || p.hooked) continue;
+    if (p.work === d) return p;
+    if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > VIS_R) best = p;
+  }
+  return best;
+}
+// where they are in it: [pose, out from the front (0 at it), done]
+function shutterKeeperPhase(sh) {
+  const [o, c] = sh.hours, since = h => mod(tod - h, 24), sc = since(c), so = since(o);
+  if (!openAt(sh, tod) && sc < SHUTTER_ROLL + SHUTTER_LOCK + SHUTTER_STEP) {
+    if (sc < SHUTTER_ROLL) return { pose: shutterDrop(sh) < 0.55 ? 'cheer' : 'reach', back: 0, closing: true };
+    if (sc < SHUTTER_ROLL + SHUTTER_LOCK) return { pose: 'crouch', back: 0, closing: true };
+    const k = (sc - SHUTTER_ROLL - SHUTTER_LOCK) / SHUTTER_STEP;
+    return { pose: 'walk' + (Math.floor(k * 12) & 7), back: k, closing: true, turned: true };
+  }
+  if (openAt(sh, tod) && so < SHUTTER_ROLL) return { pose: so < SHUTTER_ROLL * 0.25 ? 'crouch' : shutterDrop(sh) > 0.45 ? 'reach' : 'cheer', back: 0, closing: false };
+  return null;
+}
+function drawShutterKeepers() {
+  if (mode === 'room') return;
+  const seen = new Set();
+  forNear(doorsB, d => {
+    const sh = d.sh;
+    if (d.use !== 'shop' || !sh.hours || sh.kind === SHOP_SHUT || sh.kind === SHOP_APTS || sh.base || sh.hours[1] - sh.hours[0] >= 24) return;
+    if (Math.hypot(rel(d.x - px), rel(d.y - py)) > SHUTTER_KEEPER_R) return;
+    const ph = shutterKeeperPhase(sh);
+    if (!ph) return;
+    const key = `${dayNum}:${ph.closing ? 'c' : 'o'}`;
+    let k = shutterKeepers.get(d);
+    if (!k || k.key !== key) { const p = shutterKeeperFor(d); if (!p) return; shutterKeepers.set(d, k = { p, key }); }
+    seen.add(d);
+    if (k.done) return;
+    const n = Math.hypot(d.nx || 0, d.ny || 0) || 1, ux = (d.nx || 0) / n, uy = (d.ny || 0) / n, out = (shutterFront(d) - 0.035) * (1 - ph.back);
+    const x = worldCoord(d.x + ux * out), y = worldCoord(d.y + uy * out), [vx, vy] = R(x, y);
+    if (ph.closing && ph.back >= 0.95) return shutterKeeperOff(d, k); // back on the pavement
+    if (inView(vx, vy, 0.3)) drawFigure(vx, vy, walkGround(x, y), 0.175, ph.turned ? -ux : ux, ph.turned ? -uy : uy, streetLook(k.p), ph.pose);
+  });
+  for (const [d, k] of shutterKeepers) if (!seen.has(d)) { shutterKeeperOff(d, k); shutterKeepers.delete(d); } // (out of range, or all done: next time, someone new)
+}
+// from here they're just somebody walking home (closing up; opening, they've gone in)
+function shutterKeeperOff(d, k) {
+  if (k.done) return;
+  k.done = true;
+  if (k.key.endsWith('c')) Object.assign(k.p, { x: d.x, y: d.y, hidden: false, inside: null, act: '', wait: 1e-4, path: [] });
+}
 // A shop's front, after Cabin Cove's lesson: depth from tone. Every shop picks a style from its name: a painted
 // timber front, a glazed-tile front, a polished granite one, an aluminium modern one, or brick with arched lights.
 // Each has its own stallriser under the window, sill, glazing bars, transom lights and pilasters. Frames are
@@ -17411,15 +17477,18 @@ function architectureFasciaShade(o, i, t, L) {
 }
 // a shop's awning: a striped sheet sloping out from the wall (darker underneath) and a valance along its front with a
 // scalloped hem
+// the wind in an awning's canvas: a breeze ripples it, rain and a storm whip it about (0.5 .. about 2)
+const clothWind = () => 0.5 + rain * 0.5 + (storm || 0) * 1.2 + snow * 0.3;
 function architectureAwningShade(o, i, t, L) {
   const sh = SHOP[o.ownerCell], col = sh.neon === WHITE ? RED : sh.neon;
-  const stripe = fract(HIT.u * 20 + .25) < .5 ? col : WHITE;
-  if (o.part === 'valance') {
-    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0;
-    if (hem < .006 * 4 * x * x) return false; // (between the scallops)
-    BG[i] = C(stripe, (1.6 + L * .2) * shadeFace(HIT.face)); return set(i, ' ', 0), true;
+  const stripe = fract(HIT.u * 20 + .25) < .5 ? col : WHITE, wind = clothWind(), ph = o.ownerCell % 97; // (each its own gusts)
+  const ripple = Math.sin(HIT.u * 11 - T * (2.2 + wind) + ph) * Math.sin(T * 0.7 + ph * 0.3); // (a wave running along it, coming and going)
+  if (o.part === 'valance') { // the hem lifting and dropping along its length, the cloth catching the light where it bellies out
+    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0, lift = .0045 * wind * (.5 + .5 * ripple);
+    if (hem < .006 * 4 * x * x + lift) return false; // (between the scallops)
+    BG[i] = C(stripe, (1.6 + L * .2) * shadeFace(HIT.face) + ripple * wind * .3); return set(i, ' ', 0), true;
   }
-  BG[i] = C(stripe, HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18);
+  BG[i] = C(stripe, (HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18) + (HIT.face === 5 ? ripple * wind * .2 : 0));
   return set(i, ' ', 0), true;
 }
 // the building's number on the front board of its entrance canopy, read from the pavement: white block letters on the
@@ -18256,6 +18325,7 @@ function citySpritesDraw() {
     }
     if (m.hailing) drawArt(...R(m.x, m.y), 0.2, 0.03, 0.06, ['!'], () => C(YEL, fract(T * 3) < 0.6 ? 15 : 8)); // waving you down
   }
+  drawShutterKeepers(); // (closing up, or opening: shop-shutters.js)
   drawBall();
   for (const c of footCops) { // police on foot: navy cap, uniform, running when they're after you
     const [vx, vy] = R(c.x, c.y);
@@ -18966,6 +19036,13 @@ function drawVehicle(m, vx, vy, hx, hy) {
   try { drawVehicleBody(m, vx, vy, hx, hy); }
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
+// a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
+// left; -1: its right; 0: going straight on, parked, or yours). From 25 m out (traffic.js plan: nh, the way it'll go)
+const SIGNAL_FROM = 2.5;
+function turnSignal(m) {
+  if (!m.nh || m.player || m.wrecked || m.parked || m.pursuit || m.remote || !(m.left < SIGNAL_FROM)) return 0;
+  return Math.sign(-m.nh[0] * m.hy + m.nh[1] * m.hx);
+}
 function drawVehicleBody(m, vx, vy, hx, hy) {
   drawCarFire(m, vx, vy, hx, hy);
   if (m.kind === 'amb') return drawAmbulance(m, vx, vy, hx, hy);
@@ -18976,6 +19053,8 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const fobBlinking = m.owned && m.fobBlinkAt !== undefined && T - m.fobBlinkAt < 2.4 || carAlarming(m);
   const fobHeadlight = !fobBlinking || (carAlarming(m) ? alarmFlash : Math.floor((T - m.fobBlinkAt) * 4) % 2 === 0);
   const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : m.body, burnt = wreck ? 0.35 : 1;
+  const sig = turnSignal(m), blink = sig && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; // (the indicator, a click and a half a second; not in step with every other car's)
+  const amber = v => sig && Math.sign(v) === sig ? C(ORANGE, blink ? 15 : 5) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
   // body: wheels and a dark sill along the bottom, headlights and grille at the front, tail lights at the back
   vehicleDrawBox(boxAt(vx, vy, hx, hy, hl, hw, 0.012, top), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w, k = shadeFace(f);
@@ -18989,12 +19068,14 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     }
     if (f === 1) { // the front: headlamps, a grille, the bumper lit along its top
       const lamp = w < 0.05 && w > .02 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .92;
+      if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .92 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
       if (lamp) { const on = fobBlinking ? fobHeadlight : true, lit = on && (fobBlinking || lightsOn); BG[i] = lit ? C(WHITE, 15) : C(on ? WHITE : GRAY, on ? 6 + L * .2 : 1.5); return set(i, ' ', 0), true; }
       if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper
       if (w < 0.045 && Math.abs(v) < hw * .5) { BG[i] = C(GRAY, 1 + roadBands(w, .008, .5, fp) * .8); return set(i, ' ', 0), true; } // the grille's slats
       return paint(lvB);
     }
     if (f === 2) { // the back: tail lights (bright when braking), the boot lid's shut line
+      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.78 && Math.abs(v) < hw * .95 && !alarmFlash) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, the outer end of the cluster
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
       if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7);
       return paint(lvB - roadLine(Math.abs(w - .062), .004, fp) * .6);
@@ -30070,9 +30151,54 @@ let hudReadouts=[];
 const dashText = (r, c, s, col) => { if(uiScale()!==1){hudReadouts.push({r,c,s,col,fs:FS,width:cw,rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
 // rows at the foot of the screen the bonnet and dashboard take from the driver's seat (the prompt and a fire on the bonnet sit above them)
 const DASH_ROWS = 8;
+// ---- rain on the windscreen, from the front seat: drops landing on the glass (more of them the faster you go, and
+// running up it at speed), and two wiper blades sweeping them off from their spindles at the foot of the glass:
+// steadily in a downpour, now and then in a drizzle. Screen-space: the glass is the whole view above the bonnet.
+const SCREEN_DROPS = [], SCREEN_DROPS_MAX = 260;
+const wiper = { a: 0, t: 0, lastT: 0, wet: 0 }; // a: 0 parked .. 1 up at the far end; t: where it is in its sweep
+const WIPE_ARC = 2.4; // radians a blade swings through
+function windscreenRain(c) {
+  const dt = clamp(T - wiper.lastT, 0, 0.1); wiper.lastT = T;
+  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - DASH_ROWS;
+  wiper.wet = fall > 0.04 ? 1 : Math.max(0, wiper.wet - dt / 20); // (keep wiping a little after it stops)
+  let n = fall * (75 + Math.abs(c.v) * 35) * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+  for (let k = 0; k < n; k++) { if (SCREEN_DROPS.length >= SCREEN_DROPS_MAX) SCREEN_DROPS.shift(); SCREEN_DROPS.push({ x: Math.random() * cols, y: Math.random() * top, size: Math.random(), snow: snow > rain }); }
+  // the blades: a sweep every 1.1 s in a downpour, a pause between sweeps in light rain, parked when it's dry
+  const period = 1.1, pause = fall > 0.5 ? 0 : fall > 0.15 ? 1.2 : 3;
+  if (wiper.wet > 0 || wiper.t > 0) {
+    wiper.t += dt;
+    if (wiper.t > period + pause) wiper.t = wiper.wet > 0 ? wiper.t - period - pause : 0;
+  }
+  const prev = wiper.a, k = Math.min(1, wiper.t / period); wiper.a = k < 1 ? 0.5 - 0.5 * Math.cos(k * TAU) : 0; // (up and back)
+  const len = cols * cw * 0.36, piv = [[cols * 0.3, top], [cols * 0.68, top]], ang = q => Math.PI - 0.2 - q * WIPE_ARC; // (parked lying along the foot to the left, sweeping up and over to the right)
+  const lo = Math.min(prev, wiper.a), hi = Math.max(prev, wiper.a);
+  for (let j = SCREEN_DROPS.length - 1; j >= 0; j--) { // drops: running down, or up and out at speed; wiped where a blade went past
+    const d = SCREEN_DROPS[j];
+    if (!d.snow) d.y += (Math.abs(c.v) > 1.2 ? -(Math.abs(c.v) - 1.2) * 4 : 0.6 + d.size) * dt;
+    let gone = d.y < 0 || d.y >= top;
+    if (!gone && hi > lo) for (const [x0, y0] of piv) {
+      const ex = (d.x - x0) * cw, ey = (y0 - d.y) * FS, r = Math.hypot(ex, ey), q = (Math.PI - 0.2 - Math.atan2(ey, ex)) / WIPE_ARC;
+      if (r < len && q >= lo - 0.02 && q <= hi + 0.02) { gone = true; break; }
+    }
+    if (gone) { SCREEN_DROPS.splice(j, 1); continue; }
+    const i = Math.floor(d.y) * cols + Math.floor(d.x), big = d.size > 0.7;
+    if (d.snow) { set(i, big ? '*' : '.', C(WHITE, 13)); FOGS[i] = 0; continue; }
+    set(i, big ? 'o' : d.size > 0.35 ? ',' : '.', C(WHITE, big ? 12 : 10)); FOGS[i] = 0; // (catching the light; the street behind it as it was)
+  }
+  if (!(wiper.wet > 0 || wiper.t > 0)) return;
+  for (const [x0, y0] of piv) { // each blade: its arm out from the spindle, the rubber along it
+    const th = ang(wiper.a), ux = Math.cos(th), uy = Math.sin(th);
+    for (let s = 0; s <= len; s += Math.min(cw, FS) * 0.5) {
+      const x = Math.floor(x0 + ux * s / cw), y = Math.floor(y0 - uy * s / FS);
+      if (x < 0 || x >= cols || y < 0 || y >= top) continue;
+      const i = y * cols + x; BG[i] = C(BLACK, 0); set(i, ' ', 0); FOGS[i] = FOGB[i] = 0;
+    }
+  }
+}
 function dash() {
   const c = me;
   if (!chaseOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour
+    windscreenRain(c);
     const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
     const wr = Math.max(10, cols * .14), wy = rows - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
     for (let r = top; r < rows; r++) for (let x = 0; x < cols; x++) {

@@ -183,15 +183,18 @@ function architectureFasciaShade(o, i, t, L) {
 }
 // a shop's awning: a striped sheet sloping out from the wall (darker underneath) and a valance along its front with a
 // scalloped hem
+// the wind in an awning's canvas: a breeze ripples it, rain and a storm whip it about (0.5 .. about 2)
+const clothWind = () => 0.5 + rain * 0.5 + (storm || 0) * 1.2 + snow * 0.3;
 function architectureAwningShade(o, i, t, L) {
   const sh = SHOP[o.ownerCell], col = sh.neon === WHITE ? RED : sh.neon;
-  const stripe = fract(HIT.u * 20 + .25) < .5 ? col : WHITE;
-  if (o.part === 'valance') {
-    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0;
-    if (hem < .006 * 4 * x * x) return false; // (between the scallops)
-    BG[i] = C(stripe, (1.6 + L * .2) * shadeFace(HIT.face)); return set(i, ' ', 0), true;
+  const stripe = fract(HIT.u * 20 + .25) < .5 ? col : WHITE, wind = clothWind(), ph = o.ownerCell % 97; // (each its own gusts)
+  const ripple = Math.sin(HIT.u * 11 - T * (2.2 + wind) + ph) * Math.sin(T * 0.7 + ph * 0.3); // (a wave running along it, coming and going)
+  if (o.part === 'valance') { // the hem lifting and dropping along its length, the cloth catching the light where it bellies out
+    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0, lift = .0045 * wind * (.5 + .5 * ripple);
+    if (hem < .006 * 4 * x * x + lift) return false; // (between the scallops)
+    BG[i] = C(stripe, (1.6 + L * .2) * shadeFace(HIT.face) + ripple * wind * .3); return set(i, ' ', 0), true;
   }
-  BG[i] = C(stripe, HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18);
+  BG[i] = C(stripe, (HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18) + (HIT.face === 5 ? ripple * wind * .2 : 0));
   return set(i, ' ', 0), true;
 }
 // the building's number on the front board of its entrance canopy, read from the pavement: white block letters on the

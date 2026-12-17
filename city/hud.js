@@ -3,9 +3,54 @@ let hudReadouts=[];
 const dashText = (r, c, s, col) => { if(uiScale()!==1){hudReadouts.push({r,c,s,col,fs:FS,width:cw,rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
 // rows at the foot of the screen the bonnet and dashboard take from the driver's seat (the prompt and a fire on the bonnet sit above them)
 const DASH_ROWS = 8;
+// ---- rain on the windscreen, from the front seat: drops landing on the glass (more of them the faster you go, and
+// running up it at speed), and two wiper blades sweeping them off from their spindles at the foot of the glass:
+// steadily in a downpour, now and then in a drizzle. Screen-space: the glass is the whole view above the bonnet.
+const SCREEN_DROPS = [], SCREEN_DROPS_MAX = 260;
+const wiper = { a: 0, t: 0, lastT: 0, wet: 0 }; // a: 0 parked .. 1 up at the far end; t: where it is in its sweep
+const WIPE_ARC = 2.4; // radians a blade swings through
+function windscreenRain(c) {
+  const dt = clamp(T - wiper.lastT, 0, 0.1); wiper.lastT = T;
+  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - DASH_ROWS;
+  wiper.wet = fall > 0.04 ? 1 : Math.max(0, wiper.wet - dt / 20); // (keep wiping a little after it stops)
+  let n = fall * (75 + Math.abs(c.v) * 35) * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+  for (let k = 0; k < n; k++) { if (SCREEN_DROPS.length >= SCREEN_DROPS_MAX) SCREEN_DROPS.shift(); SCREEN_DROPS.push({ x: Math.random() * cols, y: Math.random() * top, size: Math.random(), snow: snow > rain }); }
+  // the blades: a sweep every 1.1 s in a downpour, a pause between sweeps in light rain, parked when it's dry
+  const period = 1.1, pause = fall > 0.5 ? 0 : fall > 0.15 ? 1.2 : 3;
+  if (wiper.wet > 0 || wiper.t > 0) {
+    wiper.t += dt;
+    if (wiper.t > period + pause) wiper.t = wiper.wet > 0 ? wiper.t - period - pause : 0;
+  }
+  const prev = wiper.a, k = Math.min(1, wiper.t / period); wiper.a = k < 1 ? 0.5 - 0.5 * Math.cos(k * TAU) : 0; // (up and back)
+  const len = cols * cw * 0.36, piv = [[cols * 0.3, top], [cols * 0.68, top]], ang = q => Math.PI - 0.2 - q * WIPE_ARC; // (parked lying along the foot to the left, sweeping up and over to the right)
+  const lo = Math.min(prev, wiper.a), hi = Math.max(prev, wiper.a);
+  for (let j = SCREEN_DROPS.length - 1; j >= 0; j--) { // drops: running down, or up and out at speed; wiped where a blade went past
+    const d = SCREEN_DROPS[j];
+    if (!d.snow) d.y += (Math.abs(c.v) > 1.2 ? -(Math.abs(c.v) - 1.2) * 4 : 0.6 + d.size) * dt;
+    let gone = d.y < 0 || d.y >= top;
+    if (!gone && hi > lo) for (const [x0, y0] of piv) {
+      const ex = (d.x - x0) * cw, ey = (y0 - d.y) * FS, r = Math.hypot(ex, ey), q = (Math.PI - 0.2 - Math.atan2(ey, ex)) / WIPE_ARC;
+      if (r < len && q >= lo - 0.02 && q <= hi + 0.02) { gone = true; break; }
+    }
+    if (gone) { SCREEN_DROPS.splice(j, 1); continue; }
+    const i = Math.floor(d.y) * cols + Math.floor(d.x), big = d.size > 0.7;
+    if (d.snow) { set(i, big ? '*' : '.', C(WHITE, 13)); FOGS[i] = 0; continue; }
+    set(i, big ? 'o' : d.size > 0.35 ? ',' : '.', C(WHITE, big ? 12 : 10)); FOGS[i] = 0; // (catching the light; the street behind it as it was)
+  }
+  if (!(wiper.wet > 0 || wiper.t > 0)) return;
+  for (const [x0, y0] of piv) { // each blade: its arm out from the spindle, the rubber along it
+    const th = ang(wiper.a), ux = Math.cos(th), uy = Math.sin(th);
+    for (let s = 0; s <= len; s += Math.min(cw, FS) * 0.5) {
+      const x = Math.floor(x0 + ux * s / cw), y = Math.floor(y0 - uy * s / FS);
+      if (x < 0 || x >= cols || y < 0 || y >= top) continue;
+      const i = y * cols + x; BG[i] = C(BLACK, 0); set(i, ' ', 0); FOGS[i] = FOGB[i] = 0;
+    }
+  }
+}
 function dash() {
   const c = me;
   if (!chaseOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour
+    windscreenRain(c);
     const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
     const wr = Math.max(10, cols * .14), wy = rows - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
     for (let r = top; r < rows; r++) for (let x = 0; x < cols; x++) {

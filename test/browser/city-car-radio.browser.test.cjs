@@ -192,7 +192,8 @@ test('a shop station through Web Audio sounds like ceiling speakers in a room; a
   await p.mouse.click(5,5);
   const r=await p.evaluate(async()=>{
     audioStart();await actx.resume();window.__venueRadioTest=true;
-    mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();await new Promise(r=>setTimeout(r,50));
+    mode='room';room={kind:'barber',word:'BARBER',cell:[40,50],ret:[px,py,0],def:{}};radioTick();
+    for(let k=0;k<60&&!radio.graph;k++)await new Promise(r=>setTimeout(r,50)); // (its stations come from the directory first: a slow machine takes a while)
     const g=radio.graph;if(!g)return null;
     radio.el=radio.spatialEl;radio.playing||={};radio.want=true;radio.live=true;radio.liveAt=0;radio.cur.gaveUp=false;
     const read=()=>({hp:g.hp.frequency.value,pk:g.pk.gain.value,lp:g.lp.frequency.value,wet:g.wet.gain.value});
