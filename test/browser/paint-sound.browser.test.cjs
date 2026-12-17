@@ -182,10 +182,13 @@ test('a fast eraser scrub spaces its rubs at least a clip-length apart', async (
       }
       fire('pointerup', x);
       const rubs = __played.filter(p => p[1] === 'paint-eraser').map(p => p[0]);
-      return rubs.slice(1).map((t, i) => t - rubs[i]);
+      return { min: PAINT_RUB_MIN_MS, gaps: rubs.slice(1).map((t, i) => t - rubs[i]) };
     });
-    assert.ok(gaps.length >= 3, 'a 2s scrub should rub several times, got ' + (gaps.length + 1));
-    gaps.forEach(g => assert.ok(g >= 349, 'two rubs only ' + Math.round(g) + 'ms apart'));
+    // The spy stamps each rub when playSound is called, a moment after paint read the clock for its gate, and a busy
+    // runner can stall between the two: CI saw 346 and 348ms from a 350ms gate. A few ms of slack still fails rubs
+    // fired on every 16ms move, which is what this guards against.
+    assert.ok(gaps.gaps.length >= 3, 'a 2s scrub should rub several times, got ' + (gaps.gaps.length + 1));
+    gaps.gaps.forEach(g => assert.ok(g >= gaps.min - 10, 'two rubs only ' + Math.round(g) + 'ms apart'));
   });
 });
 
