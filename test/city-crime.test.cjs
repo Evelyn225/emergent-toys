@@ -342,3 +342,20 @@ test('an officer on foot gains on a straight sprint, but a coffee sprint gets yo
   assert.ok(speeds[1] > speeds[0] && speeds[1] < 1.3);
   assert.ok(speeds[2] > 2.5 && speeds[2] < 2.5 * 1.4, 'indoors, a touch faster than your 2.5');
 });
+
+test('a fender-bender with people watching gets shrugged off; a hard crash may be called in; a run of them is; a cop sees any', () => {
+  const { ev } = scene();
+  ev('people[0].x = px + 2; people[0].y = py; people[0].hidden = false');
+  assert.strictEqual(ev('crashCrime(px, py, 1.2, 0)'), '', 'a bump at 43 km/h: nobody rings the police');
+  assert.strictEqual(ev('reports.length'), 0);
+  assert.strictEqual(ev('crashCrime(px, py, 2.5, 0.9)'), '', 'a hard crash, and they let it go this time');
+  ev('T += 60');
+  assert.strictEqual(ev('crashCrime(px, py, 2.5, 0.1)'), 'reported', 'a hard crash, and they ring it in');
+  ev('reports.length = 0; T += 60');
+  assert.strictEqual(ev('crashCrime(px, py, 1.2, 0.9)'), '');
+  assert.strictEqual(ev('T += 5, crashCrime(px, py, 1.2, 0.9)'), '');
+  assert.strictEqual(ev('T += 5, crashCrime(px, py, 1.2, 0.9)'), 'reported', 'the third in half a minute: you are driving like a maniac');
+  ev('reports.length = 0; T += 60; far(); var cop = cars.find(c => c.patrol); cop.x = px + 3; cop.y = py; cop.ex = cop.x; cop.ey = cop.y');
+  assert.strictEqual(ev('crashCrime(px, py, 1.1, 0.9)'), 'cop', 'a cop right there: even a bump');
+  assert.strictEqual(ev('wanted.stars'), 1);
+});

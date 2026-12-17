@@ -5,7 +5,7 @@ function merchantFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   const dir = side ? (rel(py - my) < 0 ? 0 : 1) : (rel(px - mx) < 0 ? 2 : 3), f = MERCHANT_FACES[dir][k];
   if (!f || f.height !== h) return false;
   const p = b.profile, width = f.end - f.start, along = rel(wc - f.start), local = along - width / 2;
-  const L = fog * amb * (side ? 11 : 15), japan = b.region === 'shotengai', open = openAt(sh,tod), sk = sk0(b.seed);
+  const L = fog * amb * (side ? 11 : 15), japan = b.region === 'shotengai', open = shopLit(sh), sk = sk0(b.seed);
   const grain = hash(Math.floor(wc * 18),Math.floor(z * 30),sk);
   BG[i] = C(p.wall,2.2 + L * .28 + grain * .45);
   const fpM = Math.max(uStep, d / projY);

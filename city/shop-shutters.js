@@ -66,8 +66,24 @@ function abandonedShutterTint(sh,a,z,a0,a1,z0,z1,L,d,col) {
   if(lod<2){const dx=u-s.dent,dy=(v-.53)*1.7;if(dx*dx+dy*dy<.008)level+=dx<0?1:-1;}
   return C(base,level);
 }
+// how far down a shop's shutter is (0: up, out of sight in its housing; 1: down to the sill). At closing time it rolls
+// down over SHUTTER_ROLL game hours (about 3 real seconds: a game hour is 20), easing in and out; at opening time it
+// rolls back up the same way. From the clock alone, so every facade family agrees and a reload looks the same.
+const SHUTTER_ROLL = 0.15;
+function shutterDrop(sh, t = tod) {
+  if (sh.kind === SHOP_APTS) return 0;
+  if (sh.kind === SHOP_SHUT || !sh.hours) return openAt(sh, t) ? 0 : 1;
+  const [o, c] = sh.hours;
+  if (c - o >= 24) return 0;
+  const ease = k => k * k * (3 - 2 * k), since = h => mod(t - h, 24);
+  if (!openAt(sh, t)) return since(c) < SHUTTER_ROLL ? ease(since(c) / SHUTTER_ROLL) : 1; // (coming down)
+  return since(o) < SHUTTER_ROLL ? 1 - ease(since(o) / SHUTTER_ROLL) : 0; // (going up)
+}
+// for drawing: open, or shut with its shutter still on the way down or up (its lights still on behind it)
+const shopLit = sh => openAt(sh, tod) || shutterDrop(sh) < 1;
+// a shutter part of the way down shows the window under it: the caller draws that when this returns false
 function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
-  const w = SHOP_SHUTTER, paint = shutterPaint(sh), top = z1 - w.housing;
+  const w = SHOP_SHUTTER, paint = shutterPaint(sh), top = z1 - w.housing, k = shutterDrop(sh) || 1; // (asked for while open: all the way down)
   if (z > top) { // the housing, its lower lip
     BG[i] = C(GRAY, 1.5 + L * .12 + day * .3);
     if (z - top < .004) BG[i] = C(GRAY, 1 + L * .1); // its lower lip, in shadow
@@ -83,8 +99,13 @@ function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
     if (sz < -1e-6 && (z0 - z) / sz < q) { q = (z0 - z) / sz; s = 'floor'; }
     if (s === 'side') { BG[i] = C(GRAY, .9 + L * .1); return set(i, ' ', 0), true; } // the guide rail's channel
     if (s === 'ceil') { BG[i] = C(GRAY, .5); return set(i, ' ', 0), true; } // under the housing
-    if (s === 'floor') { BG[i] = C(GRAY, 1 + L * .1); return set(i, ' ', 0), true; } // the sill
+    if (s === 'floor') { if (k < 1) return false; BG[i] = C(GRAY, 1 + L * .1); return set(i, ' ', 0), true; } // the sill
     ca = a + sa * q; cz = z + sz * q;
+  }
+  if (k < 1) { // on its way: the curtain's foot at zb, everything on it riding up and down with it
+    const zb = top - k * (top - z0);
+    if (cz < zb) return false;
+    cz -= zb - z0;
   }
   const fine = w.slat * projY / d; // (rows a slat spans on screen)
   if (ca - a0 < w.rail || a1 - ca < w.rail) { BG[i] = C(GRAY, 1.2 + L * .12); return set(i, ' ', 0), true; } // its edges in the rails

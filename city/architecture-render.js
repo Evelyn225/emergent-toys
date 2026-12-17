@@ -31,7 +31,7 @@ function shopDoor(i, du, z, sh, L, trim, d) {
   if (Math.abs(du) > SHOP_DOOR_HALF + 0.012 || z > SHOP_DOOR_TOP + 0.014) return false;
   if (architectureShutter(i, z, sh, L, d, du, -SHOP_DOOR_HALF - 0.012, SHOP_DOOR_HALF + 0.012, 0, SHOP_DOOR_TOP + 0.014)) return true;
   if (Math.abs(du) > SHOP_DOOR_HALF || z > SHOP_DOOR_TOP) { BG[i] = C(trim, 1.4 + L * 0.25); return set(i, ' ', 0), true; } // the frame
-  return doorGlass(i, du, z, openAt(sh, tod), L, trim, d / projY);
+  return doorGlass(i, du, z, shopLit(sh), L, trim, d / projY);
 }
 // the glass of a shop's double door, du across it (0 where the two leaves meet): a solid panel at the foot, a push bar
 // across each leaf, the meeting stiles; by day the street and a streak of sky in it, after dark the shop lit up behind
@@ -48,7 +48,7 @@ function doorGlass(i, du, z, open, L, trim, fp = 0) {
 // a shop's opening when it's shut: the roller shutter (shop-shutters.js), a across the opening, a0..a1 and z0..z1 its
 // sides and its sill and head, along the wall. True if it drew (i)
 function architectureShutter(i, z, sh, L, d, a, a0, a1, z0, z1) {
-  return !openAt(sh, tod) && shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d);
+  return shutterDrop(sh) > 0 && shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d);
 }
 function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   const base = BROWNSTONE_MATERIALS[b.material], sk = sk0(b.seed), unit = clamp(Math.floor(along / f.spacing), 0, f.units - 1);
@@ -61,7 +61,7 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   // A walk-up's house number goes on the clear wall between the first unit's door hood and the next one's, not across the
   // middle of the front where the next door hood stands out from the wall in front of it.
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) {
-    const g = architectureSignSpec(b, f, sh), signLight = openAt(sh, tod) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
+    const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
     const mid = walkUp ? f.start + f.spacing * 0.76 : f.start + (f.end - f.start) / 2, cwid = walkUp ? Math.min(g.cwid, f.spacing * 0.6 / sh.word.length) : g.cwid;
     if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * mid, g.zc,
       cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
@@ -88,10 +88,10 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
       if (architectureShutter(i, z, sh, L, d, local, -f.spacing * 0.39, f.spacing * 0.39, 0.04, 0.34)) return;
       if (d < SHOP_WINDOW.near * (shopSceneFor(sh) ? 1.6 : 1) && z < 0.3 && Math.abs(local) >= f.spacing * 0.03) { // up close, the display behind the glass (shop-windows.js)
         const e = Math.sign(local), sg = Math.sign(u * wc) || 1, ua = sg * (f.start + center + e * f.spacing * 0.03), ub = sg * (f.start + center + e * f.spacing * 0.39);
-        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.3, sh, openAt(sh, tod), L, sk + unit * 2 + (e > 0 ? 1 : 0))) return;
+        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.3, sh, shopLit(sh), L, sk + unit * 2 + (e > 0 ? 1 : 0))) return;
       }
       const fp = Math.max(uStep, d / projY);
-      if (sh.kind !== SHOP_NEON) return shopfrontBay(i, local + f.spacing * .39, f.spacing * .78, z, 0, .34, sh, L, fp, openAt(sh, tod) && (night > .3 || overcast > .6), d); // its own style of front (shopfront-kit.js)
+      if (sh.kind !== SHOP_NEON) return shopfrontBay(i, local + f.spacing * .39, f.spacing * .78, z, 0, .34, sh, L, fp, shopLit(sh) && (night > .3 || overcast > .6), d); // its own style of front (shopfront-kit.js)
       const mullion = facadeLine(Math.abs(local), f.spacing * 0.06, fp);
       set(i, ' ', 0);
       if (mullion > .5 || z > 0.3) { BG[i] = C(STONE, 1.6 + L * 0.28); return; } // the mullion and transom
@@ -117,7 +117,7 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   const podium = b.tiers[0].h, onPodium = z < podium && b.tiers.length > 1, stone = b.sty === 14 || onPodium;
   BG[i] = C(stone ? base : b.sty === 1 ? BLUE : GRAY, stone ? 2 + L * 0.3 : 0.6 + day * 0.7);
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) { // (before the band course: the lettering's top runs up into it)
-    const g = architectureSignSpec(b, f, sh), signLight = openAt(sh, tod) ? Math.max(L, night * 14) : L * 0.5;
+    const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 14) : L * 0.5;
     if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
       g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
   }
@@ -134,11 +134,11 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
       if (architectureShutter(i, z, sh, L, d, along, s0, s1, 0.04, 0.31)) return;
       if (!lobby && d < SHOP_WINDOW.near * (shopSceneFor(sh) ? 1.6 : 1) && z < 0.245 && sh.kind !== SHOP_APTS && (sh.kind !== SHOP_NEON || shopSceneFor(sh))) { // up close, the display behind the glass (shop-windows.js)
         const a0 = 0.06 + (bay + 0.16) * spacing, a1 = 0.06 + (bay + 0.84) * spacing, sg = Math.sign(u * wc) || 1, ua = sg * (f.start + a0), ub = sg * (f.start + a1);
-        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.245, sh, openAt(sh, tod), L, sk0(b.seed) + bay)) return;
+        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.245, sh, shopLit(sh), L, sk0(b.seed) + bay)) return;
       }
       const fp = Math.max(uStep, d / projY);
       if (!lobby && sh.kind !== SHOP_APTS && sh.kind !== SHOP_NEON) // a shop's bay: its own style of front (shopfront-kit.js)
-        return shopfrontBay(i, (fu - .16) * spacing, .68 * spacing, z, 0, .31, sh, L, fp, openAt(sh, tod) && (night > .3 || overcast > .6), d);
+        return shopfrontBay(i, (fu - .16) * spacing, .68 * spacing, z, 0, .31, sh, L, fp, shopLit(sh) && (night > .3 || overcast > .6), d);
       const bar = Math.max(facadeLine(Math.min(fu, 1 - fu) * spacing, spacing * .16, fp), facadeLine(Math.abs(z - 0.26), .028, fp));
       set(i, ' ', 0);
       BG[i] = bar > .5 ? C(stone ? base : GRAY, 1.8 + L * 0.3) : C(lobby ? WARM : CYAN, (1 + night * 3 + day * .5) * (1 - bar * .5)); // glass in its frames
@@ -171,7 +171,7 @@ function architectureFasciaShade(o, i, t, L) {
   if (sh.word !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA): refit its name to the board
     o.word = sh.word; o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
   }
-  const open = openAt(sh, tod), front = HIT.face === (o.outSign > 0 ? 3 : 4);
+  const open = shopLit(sh), front = HIT.face === (o.outSign > 0 ? 3 : 4);
   const board = o.style === 'painted' ? FASCIA_BOARDS[Math.floor(fract(o.seed * 13) * 4)] : o.style === 'box' ? GRAY : sh.neon;
   const base = o.style === 'box' ? .8 + L * .08 + (open ? night * 1.4 : 0) : 1.3 + L * .14;
   if (!front || o.hl - Math.abs(HIT.u) < o.edge * .6 || Math.abs(HIT.w - o.zc) > o.band / 2 + o.edge * .4) { // the frame, top and ends

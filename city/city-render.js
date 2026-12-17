@@ -86,11 +86,11 @@ function belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL) {
     if (Math.abs(du) < spacing * 0.35 && (z > 0.045 || doorway) && z < archTop) {
       if (Math.abs(du) > spacing * 0.32 || z > archTop - 0.02) { BG[i] = C(WHITE, 2.2 + L * .28); return set(i, ' ', 0); } // the arch's moulding
       if (doorway && architectureShutter(i, z, SHOP[k], L, d, du, -spacing * 0.32, spacing * 0.32, 0, 0.245)) return; // (the shutter's housing fills the arch's head)
-      if (doorway) return void doorGlass(i, du, z, openAt(SHOP[k], tod), L, WHITE, fpB);
+      if (doorway) return void doorGlass(i, du, z, shopLit(SHOP[k]), L, WHITE, fpB);
       const bar = facadeLine(Math.abs(du), .03, fpB);
       if (bar <= .5 && SHOP[k].kind !== SHOP_APTS && d < SHOP_WINDOW.near * (shopSceneFor(SHOP[k]) ? 1.6 : 1)) { // up close, the shop's display behind the arch (shop-windows.js)
         const sg = Math.sign(u * wc) || 1, mid = start + (bay + .5) * spacing, ua = sg * (mid - spacing * .32), ub = sg * (mid + spacing * .32);
-        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), .045, .3, SHOP[k], openAt(SHOP[k], tod), L, sk + bay)) return;
+        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), .045, .3, SHOP[k], shopLit(SHOP[k]), L, sk + bay)) return;
       }
       BG[i] = bar > .5 ? C(WHITE, 1.8 + L * .25) : C(SHOP[k].kind === SHOP_APTS ? BRICK : CYAN, (1 + night * 2 + day * .5) * (1 - bar * .5));
       return set(i, ' ', 0);
@@ -174,7 +174,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (sty >= 3 && sty <= 6) return landmarkFacade(i, u, uStep, z, h, d, side, sty, fog, wc, mx, my);
   if (architectureFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
   if (merchantFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
-  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, open = openAt(sh, tod);
+  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, drop = shutterDrop(sh), open = shopLit(sh); // (lit behind a shutter on its way down or up)
   if (sty === 24) return belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL);
   if (sty === 8 && !(z < .4 && z > .28 && shopfrontFace(side, mx, my, h)?.fascia) && industrialFacade(i, u, uStep, z, h, d, side, mx, my, wc, sh, sk, L, glowL, open)) return; // the docks and yards: shed, mill, cold store or works (industrial-facades.js)
   BG[i] = bgAt(sty === 1 && day < 0.6 ? GRAY : (FACADE_BG[sty] ?? WHITE), day * 3 * (0.45 + 0.55 * fog) * (side ? 0.7 : 1), d); // (a glass tower's blue was the night sky's exact navy: it vanished)
@@ -215,7 +215,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     if (sty === 8) { // warehouse: big roll-up doors
       const fd = fract(u * 0.8);
       if (fd > 0.12 && fd < 0.88 && z < 0.3) {
-        if (!open) { const w0 = Math.floor(u * 0.8) / 0.8; return void shopShutter(i, u, z, w0 + 0.15, w0 + 1.1, 0, 0.3, sh, L, d, glassSlopes(u, z)[0]); }
+        if (drop > 0) { const w0 = Math.floor(u * 0.8) / 0.8; if (shopShutter(i, u, z, w0 + 0.15, w0 + 1.1, 0, 0.3, sh, L, d, glassSlopes(u, z)[0])) return; }
         if (shopSceneFor(sh) && z < .265) { // a restaurant or bar in a converted warehouse: the door rolled up, glazed in, the room behind
           const w0 = Math.floor(u * 0.8) / 0.8;
           if (z < .03) { set(i, ' ', 0); BG[i] = C(GRAY, 1.4 + L * .2); return; } // the threshold kerb
@@ -251,7 +251,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
       const sg = Math.sign(u * wc) || 1, bay = Math.round((sg * (face.start + face.end) / 2 - 0.27) * 2); // (the bay nearest its middle)
       if (Math.floor(u * 2) === bay && shopDoor(i, sg * (u - bay / 2 - 0.27), z, sh, L, GRAY, d)) return;
     }
-    if (!open) { const w0 = Math.floor(u * 2) / 2; return void shopShutter(i, u, z, w0 + 0.04, w0 + 0.5, 0, 0.3, sh, L, d, glassSlopes(u, z)[0]); } // roll-down shutter: vacant, or shut for the night
+    if (drop > 0) { const w0 = Math.floor(u * 2) / 2; if (shopShutter(i, u, z, w0 + 0.04, w0 + 0.5, 0, 0.3, sh, L, d, glassSlopes(u, z)[0])) return; } // roll-down shutter: vacant, or shut for the night
     if (sh.kind === SHOP_PRODUCE && z < 0.08) { // crates of fruit out front: a crate's slatted front, the fruit heaped in it
       const crate = Math.floor(u * 20), rim = z > .06 || coveGroove(u, .05, .004, fpG) > .5;
       BG[i] = rim ? C(BRICK, 1.5 + L * .15) : C(ITEM_COL[hash(crate, 2, sk) * 4 | 0], 2 + L * .3); return set(i, ' ', 0);

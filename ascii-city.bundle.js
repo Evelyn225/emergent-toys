@@ -10920,6 +10920,19 @@ function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   if (civSees) { reports.push({ t: T + reportDelay(), x, y, kind }); return 'reported'; } // (a carjacked driver, a clerk, or a boat's owner always calls it in)
   return '';
 }
+// crashing into somebody's car: a cop who sees it pulls you over, but bystanders shrug off a fender-bender. Only a
+// hard one (CRASH_REPORT_V and up: 65 km/h), or a run of them (CRASH_SPREE in CRASH_SPREE_T seconds: you're driving
+// like a maniac), gets called in, and even then not always. Returns what crime() would. (roll: for the tests)
+const CRASH_REPORT_V = 1.8, CRASH_REPORT_CHANCE = 0.5, CRASH_SPREE = 3, CRASH_SPREE_T = 30;
+const crashLog = [];
+function crashCrime(x, y, impact, roll = Math.random()) {
+  crashLog.push(T);
+  while (crashLog.length && crashLog[0] < T - CRASH_SPREE_T) crashLog.shift();
+  if (copSees(x, y)) { addWanted('crash', x, y, true); return 'cop'; }
+  const spree = crashLog.length >= CRASH_SPREE;
+  if (!spree && (impact < CRASH_REPORT_V || roll >= CRASH_REPORT_CHANCE)) return '';
+  return crime('crash', x, y);
+}
 // a red light only counts with a cop right there, and even then they don't always bother (roll: for the tests)
 const RED_LIGHT_CHANCE = 0.4;
 function redLightCrime(x, y, roll = Math.random()) {
@@ -14660,11 +14673,11 @@ function belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL) {
     if (Math.abs(du) < spacing * 0.35 && (z > 0.045 || doorway) && z < archTop) {
       if (Math.abs(du) > spacing * 0.32 || z > archTop - 0.02) { BG[i] = C(WHITE, 2.2 + L * .28); return set(i, ' ', 0); } // the arch's moulding
       if (doorway && architectureShutter(i, z, SHOP[k], L, d, du, -spacing * 0.32, spacing * 0.32, 0, 0.245)) return; // (the shutter's housing fills the arch's head)
-      if (doorway) return void doorGlass(i, du, z, openAt(SHOP[k], tod), L, WHITE, fpB);
+      if (doorway) return void doorGlass(i, du, z, shopLit(SHOP[k]), L, WHITE, fpB);
       const bar = facadeLine(Math.abs(du), .03, fpB);
       if (bar <= .5 && SHOP[k].kind !== SHOP_APTS && d < SHOP_WINDOW.near * (shopSceneFor(SHOP[k]) ? 1.6 : 1)) { // up close, the shop's display behind the arch (shop-windows.js)
         const sg = Math.sign(u * wc) || 1, mid = start + (bay + .5) * spacing, ua = sg * (mid - spacing * .32), ub = sg * (mid + spacing * .32);
-        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), .045, .3, SHOP[k], openAt(SHOP[k], tod), L, sk + bay)) return;
+        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), .045, .3, SHOP[k], shopLit(SHOP[k]), L, sk + bay)) return;
       }
       BG[i] = bar > .5 ? C(WHITE, 1.8 + L * .25) : C(SHOP[k].kind === SHOP_APTS ? BRICK : CYAN, (1 + night * 2 + day * .5) * (1 - bar * .5));
       return set(i, ' ', 0);
@@ -14748,7 +14761,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (sty >= 3 && sty <= 6) return landmarkFacade(i, u, uStep, z, h, d, side, sty, fog, wc, mx, my);
   if (architectureFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
   if (merchantFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
-  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, open = openAt(sh, tod);
+  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, drop = shutterDrop(sh), open = shopLit(sh); // (lit behind a shutter on its way down or up)
   if (sty === 24) return belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL);
   if (sty === 8 && !(z < .4 && z > .28 && shopfrontFace(side, mx, my, h)?.fascia) && industrialFacade(i, u, uStep, z, h, d, side, mx, my, wc, sh, sk, L, glowL, open)) return; // the docks and yards: shed, mill, cold store or works (industrial-facades.js)
   BG[i] = bgAt(sty === 1 && day < 0.6 ? GRAY : (FACADE_BG[sty] ?? WHITE), day * 3 * (0.45 + 0.55 * fog) * (side ? 0.7 : 1), d); // (a glass tower's blue was the night sky's exact navy: it vanished)
@@ -14789,7 +14802,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     if (sty === 8) { // warehouse: big roll-up doors
       const fd = fract(u * 0.8);
       if (fd > 0.12 && fd < 0.88 && z < 0.3) {
-        if (!open) { const w0 = Math.floor(u * 0.8) / 0.8; return void shopShutter(i, u, z, w0 + 0.15, w0 + 1.1, 0, 0.3, sh, L, d, glassSlopes(u, z)[0]); }
+        if (drop > 0) { const w0 = Math.floor(u * 0.8) / 0.8; if (shopShutter(i, u, z, w0 + 0.15, w0 + 1.1, 0, 0.3, sh, L, d, glassSlopes(u, z)[0])) return; }
         if (shopSceneFor(sh) && z < .265) { // a restaurant or bar in a converted warehouse: the door rolled up, glazed in, the room behind
           const w0 = Math.floor(u * 0.8) / 0.8;
           if (z < .03) { set(i, ' ', 0); BG[i] = C(GRAY, 1.4 + L * .2); return; } // the threshold kerb
@@ -14825,7 +14838,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
       const sg = Math.sign(u * wc) || 1, bay = Math.round((sg * (face.start + face.end) / 2 - 0.27) * 2); // (the bay nearest its middle)
       if (Math.floor(u * 2) === bay && shopDoor(i, sg * (u - bay / 2 - 0.27), z, sh, L, GRAY, d)) return;
     }
-    if (!open) { const w0 = Math.floor(u * 2) / 2; return void shopShutter(i, u, z, w0 + 0.04, w0 + 0.5, 0, 0.3, sh, L, d, glassSlopes(u, z)[0]); } // roll-down shutter: vacant, or shut for the night
+    if (drop > 0) { const w0 = Math.floor(u * 2) / 2; if (shopShutter(i, u, z, w0 + 0.04, w0 + 0.5, 0, 0.3, sh, L, d, glassSlopes(u, z)[0])) return; } // roll-down shutter: vacant, or shut for the night
     if (sh.kind === SHOP_PRODUCE && z < 0.08) { // crates of fruit out front: a crate's slatted front, the fruit heaped in it
       const crate = Math.floor(u * 20), rim = z > .06 || coveGroove(u, .05, .004, fpG) > .5;
       BG[i] = rim ? C(BRICK, 1.5 + L * .15) : C(ITEM_COL[hash(crate, 2, sk) * 4 | 0], 2 + L * .3); return set(i, ' ', 0);
@@ -16428,8 +16441,24 @@ function abandonedShutterTint(sh,a,z,a0,a1,z0,z1,L,d,col) {
   if(lod<2){const dx=u-s.dent,dy=(v-.53)*1.7;if(dx*dx+dy*dy<.008)level+=dx<0?1:-1;}
   return C(base,level);
 }
+// how far down a shop's shutter is (0: up, out of sight in its housing; 1: down to the sill). At closing time it rolls
+// down over SHUTTER_ROLL game hours (about 3 real seconds: a game hour is 20), easing in and out; at opening time it
+// rolls back up the same way. From the clock alone, so every facade family agrees and a reload looks the same.
+const SHUTTER_ROLL = 0.15;
+function shutterDrop(sh, t = tod) {
+  if (sh.kind === SHOP_APTS) return 0;
+  if (sh.kind === SHOP_SHUT || !sh.hours) return openAt(sh, t) ? 0 : 1;
+  const [o, c] = sh.hours;
+  if (c - o >= 24) return 0;
+  const ease = k => k * k * (3 - 2 * k), since = h => mod(t - h, 24);
+  if (!openAt(sh, t)) return since(c) < SHUTTER_ROLL ? ease(since(c) / SHUTTER_ROLL) : 1; // (coming down)
+  return since(o) < SHUTTER_ROLL ? 1 - ease(since(o) / SHUTTER_ROLL) : 0; // (going up)
+}
+// for drawing: open, or shut with its shutter still on the way down or up (its lights still on behind it)
+const shopLit = sh => openAt(sh, tod) || shutterDrop(sh) < 1;
+// a shutter part of the way down shows the window under it: the caller draws that when this returns false
 function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
-  const w = SHOP_SHUTTER, paint = shutterPaint(sh), top = z1 - w.housing;
+  const w = SHOP_SHUTTER, paint = shutterPaint(sh), top = z1 - w.housing, k = shutterDrop(sh) || 1; // (asked for while open: all the way down)
   if (z > top) { // the housing, its lower lip
     BG[i] = C(GRAY, 1.5 + L * .12 + day * .3);
     if (z - top < .004) BG[i] = C(GRAY, 1 + L * .1); // its lower lip, in shadow
@@ -16445,8 +16474,13 @@ function shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d, sa = WH.sl) {
     if (sz < -1e-6 && (z0 - z) / sz < q) { q = (z0 - z) / sz; s = 'floor'; }
     if (s === 'side') { BG[i] = C(GRAY, .9 + L * .1); return set(i, ' ', 0), true; } // the guide rail's channel
     if (s === 'ceil') { BG[i] = C(GRAY, .5); return set(i, ' ', 0), true; } // under the housing
-    if (s === 'floor') { BG[i] = C(GRAY, 1 + L * .1); return set(i, ' ', 0), true; } // the sill
+    if (s === 'floor') { if (k < 1) return false; BG[i] = C(GRAY, 1 + L * .1); return set(i, ' ', 0), true; } // the sill
     ca = a + sa * q; cz = z + sz * q;
+  }
+  if (k < 1) { // on its way: the curtain's foot at zb, everything on it riding up and down with it
+    const zb = top - k * (top - z0);
+    if (cz < zb) return false;
+    cz -= zb - z0;
   }
   const fine = w.slat * projY / d; // (rows a slat spans on screen)
   if (ca - a0 < w.rail || a1 - ca < w.rail) { BG[i] = C(GRAY, 1.2 + L * .12); return set(i, ' ', 0), true; } // its edges in the rails
@@ -17225,7 +17259,7 @@ function shopDoor(i, du, z, sh, L, trim, d) {
   if (Math.abs(du) > SHOP_DOOR_HALF + 0.012 || z > SHOP_DOOR_TOP + 0.014) return false;
   if (architectureShutter(i, z, sh, L, d, du, -SHOP_DOOR_HALF - 0.012, SHOP_DOOR_HALF + 0.012, 0, SHOP_DOOR_TOP + 0.014)) return true;
   if (Math.abs(du) > SHOP_DOOR_HALF || z > SHOP_DOOR_TOP) { BG[i] = C(trim, 1.4 + L * 0.25); return set(i, ' ', 0), true; } // the frame
-  return doorGlass(i, du, z, openAt(sh, tod), L, trim, d / projY);
+  return doorGlass(i, du, z, shopLit(sh), L, trim, d / projY);
 }
 // the glass of a shop's double door, du across it (0 where the two leaves meet): a solid panel at the foot, a push bar
 // across each leaf, the meeting stiles; by day the street and a streak of sky in it, after dark the shop lit up behind
@@ -17242,7 +17276,7 @@ function doorGlass(i, du, z, open, L, trim, fp = 0) {
 // a shop's opening when it's shut: the roller shutter (shop-shutters.js), a across the opening, a0..a1 and z0..z1 its
 // sides and its sill and head, along the wall. True if it drew (i)
 function architectureShutter(i, z, sh, L, d, a, a0, a1, z0, z1) {
-  return !openAt(sh, tod) && shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d);
+  return shutterDrop(sh) > 0 && shopShutter(i, a, z, a0, a1, z0, z1, sh, L, d);
 }
 function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   const base = BROWNSTONE_MATERIALS[b.material], sk = sk0(b.seed), unit = clamp(Math.floor(along / f.spacing), 0, f.units - 1);
@@ -17255,7 +17289,7 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   // A walk-up's house number goes on the clear wall between the first unit's door hood and the next one's, not across the
   // middle of the front where the next door hood stands out from the wall in front of it.
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) {
-    const g = architectureSignSpec(b, f, sh), signLight = openAt(sh, tod) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
+    const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
     const mid = walkUp ? f.start + f.spacing * 0.76 : f.start + (f.end - f.start) / 2, cwid = walkUp ? Math.min(g.cwid, f.spacing * 0.6 / sh.word.length) : g.cwid;
     if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * mid, g.zc,
       cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
@@ -17282,10 +17316,10 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
       if (architectureShutter(i, z, sh, L, d, local, -f.spacing * 0.39, f.spacing * 0.39, 0.04, 0.34)) return;
       if (d < SHOP_WINDOW.near * (shopSceneFor(sh) ? 1.6 : 1) && z < 0.3 && Math.abs(local) >= f.spacing * 0.03) { // up close, the display behind the glass (shop-windows.js)
         const e = Math.sign(local), sg = Math.sign(u * wc) || 1, ua = sg * (f.start + center + e * f.spacing * 0.03), ub = sg * (f.start + center + e * f.spacing * 0.39);
-        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.3, sh, openAt(sh, tod), L, sk + unit * 2 + (e > 0 ? 1 : 0))) return;
+        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.3, sh, shopLit(sh), L, sk + unit * 2 + (e > 0 ? 1 : 0))) return;
       }
       const fp = Math.max(uStep, d / projY);
-      if (sh.kind !== SHOP_NEON) return shopfrontBay(i, local + f.spacing * .39, f.spacing * .78, z, 0, .34, sh, L, fp, openAt(sh, tod) && (night > .3 || overcast > .6), d); // its own style of front (shopfront-kit.js)
+      if (sh.kind !== SHOP_NEON) return shopfrontBay(i, local + f.spacing * .39, f.spacing * .78, z, 0, .34, sh, L, fp, shopLit(sh) && (night > .3 || overcast > .6), d); // its own style of front (shopfront-kit.js)
       const mullion = facadeLine(Math.abs(local), f.spacing * 0.06, fp);
       set(i, ' ', 0);
       if (mullion > .5 || z > 0.3) { BG[i] = C(STONE, 1.6 + L * 0.28); return; } // the mullion and transom
@@ -17311,7 +17345,7 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   const podium = b.tiers[0].h, onPodium = z < podium && b.tiers.length > 1, stone = b.sty === 14 || onPodium;
   BG[i] = C(stone ? base : b.sty === 1 ? BLUE : GRAY, stone ? 2 + L * 0.3 : 0.6 + day * 0.7);
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) { // (before the band course: the lettering's top runs up into it)
-    const g = architectureSignSpec(b, f, sh), signLight = openAt(sh, tod) ? Math.max(L, night * 14) : L * 0.5;
+    const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 14) : L * 0.5;
     if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
       g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
   }
@@ -17328,11 +17362,11 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
       if (architectureShutter(i, z, sh, L, d, along, s0, s1, 0.04, 0.31)) return;
       if (!lobby && d < SHOP_WINDOW.near * (shopSceneFor(sh) ? 1.6 : 1) && z < 0.245 && sh.kind !== SHOP_APTS && (sh.kind !== SHOP_NEON || shopSceneFor(sh))) { // up close, the display behind the glass (shop-windows.js)
         const a0 = 0.06 + (bay + 0.16) * spacing, a1 = 0.06 + (bay + 0.84) * spacing, sg = Math.sign(u * wc) || 1, ua = sg * (f.start + a0), ub = sg * (f.start + a1);
-        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.245, sh, openAt(sh, tod), L, sk0(b.seed) + bay)) return;
+        if (shopWindow(i, u, z, Math.min(ua, ub), Math.max(ua, ub), 0.04, 0.245, sh, shopLit(sh), L, sk0(b.seed) + bay)) return;
       }
       const fp = Math.max(uStep, d / projY);
       if (!lobby && sh.kind !== SHOP_APTS && sh.kind !== SHOP_NEON) // a shop's bay: its own style of front (shopfront-kit.js)
-        return shopfrontBay(i, (fu - .16) * spacing, .68 * spacing, z, 0, .31, sh, L, fp, openAt(sh, tod) && (night > .3 || overcast > .6), d);
+        return shopfrontBay(i, (fu - .16) * spacing, .68 * spacing, z, 0, .31, sh, L, fp, shopLit(sh) && (night > .3 || overcast > .6), d);
       const bar = Math.max(facadeLine(Math.min(fu, 1 - fu) * spacing, spacing * .16, fp), facadeLine(Math.abs(z - 0.26), .028, fp));
       set(i, ' ', 0);
       BG[i] = bar > .5 ? C(stone ? base : GRAY, 1.8 + L * 0.3) : C(lobby ? WARM : CYAN, (1 + night * 3 + day * .5) * (1 - bar * .5)); // glass in its frames
@@ -17365,7 +17399,7 @@ function architectureFasciaShade(o, i, t, L) {
   if (sh.word !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA): refit its name to the board
     o.word = sh.word; o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
   }
-  const open = openAt(sh, tod), front = HIT.face === (o.outSign > 0 ? 3 : 4);
+  const open = shopLit(sh), front = HIT.face === (o.outSign > 0 ? 3 : 4);
   const board = o.style === 'painted' ? FASCIA_BOARDS[Math.floor(fract(o.seed * 13) * 4)] : o.style === 'box' ? GRAY : sh.neon;
   const base = o.style === 'box' ? .8 + L * .08 + (open ? night * 1.4 : 0) : 1.3 + L * .14;
   if (!front || o.hl - Math.abs(HIT.u) < o.edge * .6 || Math.abs(HIT.w - o.zc) > o.band / 2 + o.edge * .4) { // the frame, top and ends
@@ -17488,7 +17522,7 @@ function canopyNumberShown(f) {
 // Windows have complete bays, corner margins and a fitted top floor; geometry carries the balconies and escapes.
 const MIDTOWN_MATERIALS = [STONE, GRAY, SKIN, WHITE, STONE];
 function housingGroundFacade(i, u, uStep, z, d, wc, along, b, f, sh, L, wall, trim) {
-  const width = f.end - f.start, center = width / 2, open = openAt(sh, tod);
+  const width = f.end - f.start, center = width / 2, open = shopLit(sh);
   const g = architectureSignSpec(b, f, sh);
   if (z > .28 && architectureSignedFace(f, sh) && !canopyNumberShown(f) && (!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + center), g.zc,
     g.cwid, g.band, C(trim, open ? Math.max(L, night * 10) : L * .5), C(wall, 2))) return; // (up close, the fascia board carries it)
@@ -17764,7 +17798,7 @@ function merchantFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   const dir = side ? (rel(py - my) < 0 ? 0 : 1) : (rel(px - mx) < 0 ? 2 : 3), f = MERCHANT_FACES[dir][k];
   if (!f || f.height !== h) return false;
   const p = b.profile, width = f.end - f.start, along = rel(wc - f.start), local = along - width / 2;
-  const L = fog * amb * (side ? 11 : 15), japan = b.region === 'shotengai', open = openAt(sh,tod), sk = sk0(b.seed);
+  const L = fog * amb * (side ? 11 : 15), japan = b.region === 'shotengai', open = shopLit(sh), sk = sk0(b.seed);
   const grain = hash(Math.floor(wc * 18),Math.floor(z * 30),sk);
   BG[i] = C(p.wall,2.2 + L * .28 + grain * .45);
   const fpM = Math.max(uStep, d / projY);
@@ -31754,6 +31788,7 @@ const BLAST_FIRE_T = 8; // seconds of flames on the wreck after the ball's gone
 const BLAST_R = 0.34; // the fireball at its biggest (cells: 3.4 m)
 const BLAST_HURT_R = 1.1, BLAST_HURT = 60; // on foot: 60 health right at it, nothing past 11 m
 const BLAST_CAR_R = 0.7, BLAST_CAR_HURT = 25; // at the wheel of another car beside it: the doors take some of it
+const BLAST_DENT_R = 0.8, BLAST_DENT = 80; // the cars round it: dented and smoking close by, and one already badly hit goes up in turn
 function carBang(c) {
   const g0 = terrainHeight(c.x, c.y), top = g0 + (VEHICLES[c.kind]?.[2] || 0.15);
   BLASTS.push({ x: c.x, y: c.y, z: g0 + 0.12, top, t: T });
@@ -31768,6 +31803,10 @@ function carBang(c) {
     const a = Math.random() * TAU, sp = 0.25 + Math.random() * 0.9, hot = Math.random() < 0.65;
     partAdd({ kind: 'debris', hot, x: c.x + Math.cos(a) * 0.08, y: c.y + Math.sin(a) * 0.08, z: g0 + 0.08 + Math.random() * 0.1,
       vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 0.3 + Math.random() * 0.9, age: 0, life: hot ? 1 + Math.random() * 1.5 : 4 + Math.random() * 4, ground: g0, seed: Math.random() });
+  }
+  for (const o of cars) { // the cars round it (yours too), their alarms set off
+    const od = o === c ? Infinity : Math.hypot(rel(o.x - c.x), rel(o.y - c.y));
+    if (od < BLAST_DENT_R) damageCar(o, BLAST_DENT * (1 - od / BLAST_DENT_R));
   }
   const d = Math.hypot(rel(c.x - px), rel(c.y - py));
   if (actx) {
@@ -31786,7 +31825,6 @@ function carBang(c) {
     if (!dead) say(d < 0.5 ? 'The blast throws you off your feet. Your ears are ringing.' : 'The blast knocks you flat.', 3);
   } else if ((mode === 'drive' || mode === 'taxi') && me && c !== me && d < BLAST_CAR_R) {
     hurt(BLAST_CAR_HURT * (1 - d / BLAST_CAR_R));
-    damageCar(me, 20 * (1 - d / BLAST_CAR_R));
     say('The blast rocks the car. Glass everywhere.', 3);
   }
   if (c.owned) say(`Your ${ITEMS[c.model].name} is a burnt-out shell. The garage will tow it and fix it up (the key fob, ${fmt$(TOW_FEE)}).`, 6);
@@ -60931,7 +60969,7 @@ function drive(dt) {
     const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) crime(hitCar.patrol ? 'ram' : 'crash', c.x, c.y); }
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
     if (hitCar && !hitCar.player && impact > 0.1) hitCar.v = (hitCar.v || 0) * 0.5; // (shunted: it loses its way too)

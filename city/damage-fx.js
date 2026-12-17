@@ -26,6 +26,7 @@ const BLAST_FIRE_T = 8; // seconds of flames on the wreck after the ball's gone
 const BLAST_R = 0.34; // the fireball at its biggest (cells: 3.4 m)
 const BLAST_HURT_R = 1.1, BLAST_HURT = 60; // on foot: 60 health right at it, nothing past 11 m
 const BLAST_CAR_R = 0.7, BLAST_CAR_HURT = 25; // at the wheel of another car beside it: the doors take some of it
+const BLAST_DENT_R = 0.8, BLAST_DENT = 80; // the cars round it: dented and smoking close by, and one already badly hit goes up in turn
 function carBang(c) {
   const g0 = terrainHeight(c.x, c.y), top = g0 + (VEHICLES[c.kind]?.[2] || 0.15);
   BLASTS.push({ x: c.x, y: c.y, z: g0 + 0.12, top, t: T });
@@ -40,6 +41,10 @@ function carBang(c) {
     const a = Math.random() * TAU, sp = 0.25 + Math.random() * 0.9, hot = Math.random() < 0.65;
     partAdd({ kind: 'debris', hot, x: c.x + Math.cos(a) * 0.08, y: c.y + Math.sin(a) * 0.08, z: g0 + 0.08 + Math.random() * 0.1,
       vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, vz: 0.3 + Math.random() * 0.9, age: 0, life: hot ? 1 + Math.random() * 1.5 : 4 + Math.random() * 4, ground: g0, seed: Math.random() });
+  }
+  for (const o of cars) { // the cars round it (yours too), their alarms set off
+    const od = o === c ? Infinity : Math.hypot(rel(o.x - c.x), rel(o.y - c.y));
+    if (od < BLAST_DENT_R) damageCar(o, BLAST_DENT * (1 - od / BLAST_DENT_R));
   }
   const d = Math.hypot(rel(c.x - px), rel(c.y - py));
   if (actx) {
@@ -58,7 +63,6 @@ function carBang(c) {
     if (!dead) say(d < 0.5 ? 'The blast throws you off your feet. Your ears are ringing.' : 'The blast knocks you flat.', 3);
   } else if ((mode === 'drive' || mode === 'taxi') && me && c !== me && d < BLAST_CAR_R) {
     hurt(BLAST_CAR_HURT * (1 - d / BLAST_CAR_R));
-    damageCar(me, 20 * (1 - d / BLAST_CAR_R));
     say('The blast rocks the car. Glass everywhere.', 3);
   }
   if (c.owned) say(`Your ${ITEMS[c.model].name} is a burnt-out shell. The garage will tow it and fix it up (the key fob, ${fmt$(TOW_FEE)}).`, 6);
