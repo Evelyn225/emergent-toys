@@ -7,7 +7,7 @@ function casinoFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   const c = CASINO, x0 = c.bx * 8 + 2, x1 = c.bx * 8 + 8, y0 = c.by * 8 + 2, y1 = c.by * 8 + 6;
   const front = side && Math.abs(rel((my + (rel(py - my) < 0 ? 0 : 1)) - y0)) < 0.01; // the face on the plaza
   const a0 = side ? x0 : y0, a1 = side ? x1 : y1, along = wc - a0, len = a1 - a0; // along this face, in cells
-  const chase = Math.floor(T * 8);
+  const chase = Math.floor(T * (calmFx() ? 1.5 : 8));
   if (along < 0.05 || along > len - 0.05 || z > h - 0.06) { // bulbs round the edge of the face, chasing
     const k = Math.floor((along + z) * 12);
     BG[i] = (k + chase) % 3 === 0 ? C(YEL, 15) : C(ORANGE, Math.max(L * .5, glow * 6)); // bulbs round the edge, chasing

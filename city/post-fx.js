@@ -253,13 +253,13 @@ function postFxGrid(st, world = true) {
   const { gl } = st, U = st.pf.U, vignette = settings.vignette ? 0.22 : 0, grain = settings.grain ? 1 : 0;
   const exposure = world && settings.eyeAdapt ? postFxExposure(st.fxState ||= {}) : 1;
   if (!world || !settings.eyeAdapt) { if (st.fxState) st.fxState.adapt = null; }
-  const grade = world && settings.colorGrade ? postFxGrade() : null;
-  const on = vignette || grain || grade || Math.abs(exposure - 1) > 0.001;
+  const grade = world && settings.colorGrade ? postFxGrade() : null, soft = clamp(+settings.softness || 0, 0, 1);
+  const on = vignette || grain || grade || soft || Math.abs(exposure - 1) > 0.001;
   if (!on) return false;
   gl.useProgram(st.pf.prog);
   gl.uniform1f(U('exposure'), exposure); gl.uniform1f(U('grade'), grade ? 1 : 0);
   if (grade) { gl.uniform3fv(U('shadowTint'), grade.shadow); gl.uniform3fv(U('lightTint'), grade.light); gl.uniform1f(U('sat'), grade.sat); }
-  gl.uniform1f(U('vignette'), vignette); gl.uniform1f(U('grain'), grain); gl.uniform1f(U('seed'), (T * 60 % 997) | 0);
+  gl.uniform1f(U('soft'), soft); gl.uniform1f(U('vignette'), vignette); gl.uniform1f(U('grain'), grain); gl.uniform1f(U('seed'), (T * 60 % 997) | 0);
   return true;
 }
 

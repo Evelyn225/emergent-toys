@@ -107,6 +107,7 @@ function blastShake() {
     const t = T - b.t, d = Math.hypot(rel(b.x - px), rel(b.y - py));
     if (t < 0.8 && d < 5) s += (1 - t / 0.8) * (1 - d / 5);
   }
+  if (calmFx()) return 0;
   return s > 0 ? Math.round(Math.sin(T * 63) * Math.min(1, s) * rows * 0.035) : 0;
 }
 // over the picture (render.js): the flash, orange-white, brightest close to it
@@ -115,7 +116,8 @@ function blastOverlay() {
   let f = 0;
   for (const b of BLASTS) {
     const t = T - b.t, d = Math.hypot(rel(b.x - px), rel(b.y - py));
-    if (t < 0.35 && d < 15) f = Math.max(f, (1 - t / 0.35) * clamp(1.15 - d / 13, 0, 1) * 0.7);
+    if (calmFx()) { if (t < 1 && d < 15) f = Math.max(f, Math.sin(Math.PI * t) * clamp(1.15 - d / 13, 0, 1) * 0.15); } // (a soft warm glow, not a flash)
+    else if (t < 0.35 && d < 15) f = Math.max(f, (1 - t / 0.35) * clamp(1.15 - d / 13, 0, 1) * 0.7);
   }
   if (f > 0.01) { g.fillStyle = `rgba(255,200,130,${f})`; g.fillRect(0, 0, cv.width, cv.height); }
 }

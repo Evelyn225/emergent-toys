@@ -14,7 +14,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -53,9 +53,14 @@ function earn(amount) { money = Math.round((money + amount) * 100) / 100; if (on
 // thunderstorms: lightning every few seconds. bolt = the latest strike {t: when, az: which way, d: how far (cells),
 // seed: its zigzag}; flash() is how bright it is lighting the city right now (a double flicker, then a fade)
 let bolt = null;
+// Reduce flashing and motion (settings.calmFx, the pause menu): no flicker, a soft glow up and down at a third the
+// brightness; the police lights, the casino's and arcades' chasing bulbs slowed under three flashes a second; no
+// shaking or white-out when something blows up near you or you crash a plane
+const calmFx = () => !!settings.calmFx;
 function flash() {
   if (!bolt) return 0;
   const s = T - bolt.t, near = clamp(1.3 - bolt.d / 80, 0.35, 1);
+  if (calmFx()) return s < 0 ? 0 : (s < 0.3 ? s / 0.3 : Math.exp(-(s - 0.3) * 3)) * 0.3 * near;
   const f = s < 0 ? 0 : s < 0.07 ? 1 : s < 0.13 ? 0.15 : s < 0.2 ? 0.75 : Math.exp(-(s - 0.2) * 7) * 0.6;
   return f * near;
 }

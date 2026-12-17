@@ -152,7 +152,7 @@ function grandHotelFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
 }
 // uStep = how far u moves between this screen column and the next
 function facade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
-  const ah = arcadeRoofHit(z,side,mx,my,wc); // the Shotengai canopy occludes the painted wall behind it
+  const ah = arcadeRoofHit(z,side,mx,my,WH.wc); // the Shotengai canopy occludes the painted wall behind it (where the ray really is: WH.wc, not wc, which far off is snapped to a grid for the wall's texture, render.js)
   if (ah) { arcadeRoofCell(i,worldCoord(ah[0]),worldCoord(ah[1]),ah[2]); return ah[2]; }
   if (backroomsSeamFace(i, uStep, z, d, side, mx, my, fog, wc)) return; // (a stretch of blank wall down a lane: backrooms.js)
   if (windowRailwayCell(i,u,uStep,z,h,d,side,mx,my,fog,wc)) return;
@@ -201,7 +201,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
         }
       }
       if (ARCADE_SIGN.has(w) && open) { // flashier than the rest: a chasing rainbow, bulbs between
-        const lit = Math.max(lvl, 13), chase = Math.floor(T * 6);
+        const lit = Math.max(lvl, 13), chase = Math.floor(T * (calmFx() ? 1.5 : 6));
         if (p < w.length) return set(i, centered ? w[p] : ' ', C(NEON[(p + chase) & 3], lit));
         if (centered && (p + chase) & 1) BG[i] = C(YEL, 6 + lit * .3); // a bulb
         return set(i, ' ', 0);
