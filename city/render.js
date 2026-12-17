@@ -153,6 +153,7 @@ const boxAt = (x, y, ca, sa, hl, hw, z0, z1) => ({ x, y, c: ca, s: sa, hl, hw, z
 
 // the el deck in one screen column, for the stretch of ray [t0, t1] that's inside it: its underside (from below) or
 // top (from above), and the girder along its side where the ray comes in. Only fills cells nothing nearer covered.
+const WALL_SNAP_FROM = 0.03; // a column 30 cm of wall wide (render: wall samples snapped to a grid beyond it)
 function drawDeck(x, rx, ry, t0, t1) {
   const below = eye < EL_BOT, above = eye > EL_TOP;
   if (below || above) {
@@ -258,11 +259,16 @@ function render(dt,sceneOnly=false,mask=null) {
       // u runs left-to-right on screen for whichever face we see, so signs read correctly
       const u = side ? (ry > 0 ? -1 : 1) * (px + rx * d) : (rx > 0 ? 1 : -1) * (py + ry * d);
       const uStep = side ? Math.abs(rx2 * (ry * d / ry2) - rx * d) : Math.abs(ry2 * (rx * d / rx2) - ry * d);
+      // far off, where a column spans more wall than a window's width, sample it at a fixed point of a world-anchored grid
+      // (a power of two at least a column wide): the same spot of wall then shows the same thing frame to frame as you
+      // turn, instead of a window one frame and the brick beside it the next (the far end of a street crawled with it)
+      const snapQ = uStep > WALL_SNAP_FROM ? 2 ** Math.ceil(Math.log2(uStep)) : 0, uS = snapQ ? (Math.floor(u / snapQ) + 0.5) * snapQ : u;
+      const wcS = (side ? px + rx * d : py + ry * d) + (uS - u) * (side ? (ry > 0 ? -1 : 1) : (rx > 0 ? 1 : -1));
       WH.wc = side ? px + rx * d : py + ry * d; WH.dn = Math.abs(side ? ry * d : rx * d) || 1e-4; WH.sl = (side ? rx * d : ry * d) / WH.dn; // (for things seen through glass)
       for (let r = top; r < bot; r++) {
         const i = r * cols + x;
         if (holes && ZB[i] >= 0) continue;
-        const surfaceDepth = W.wall(i, u, uStep, eye + (hor - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, side ? px + rx * d : py + ry * d);
+        const surfaceDepth = W.wall(i, uS, uStep, eye + (hor - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, wcS);
         // A canopy can replace a farther wall sample: keep the surface's forward ray depth.
         ZB[i] = typeof surfaceDepth === 'number' && surfaceDepth > 0 ? surfaceDepth : d; FL[i] = 0;
       }
@@ -323,6 +329,9 @@ function render(dt,sceneOnly=false,mask=null) {
 // picture as you see it, both layers together, takes frameCanvas().)
 function present(world = true) {
   if (!glPresent(world)) present2D();
+  // Soften contrast without WebGL (the GPU pass does it there): the same, near enough, as a filter on the canvas
+  const soft = GLP_OFF ? clamp(+settings.softness || 0, 0, 1) : 0, f = soft ? `saturate(${1 - 0.3 * soft}) contrast(${1 - 0.2 * soft}) brightness(${1 - 0.07 * soft})` : '';
+  if (cv.style.filter !== f) cv.style.filter = f;
 }
 // One pass of a fragment shader over the WebGL canvas: per cell, its character (from an atlas of the ASCII
 // glyphs drawn in the game's own font), its text and background colours (palette indices) and their fog. The rare
@@ -338,13 +347,18 @@ ${FOG_SAMPLE_GLSL}
 // the per-pixel post effects (post-fx.js postFxGrid sets these). Only in the program built with PF defined, so with
 // them all off the frame is drawn by the plain program, exactly as before (a GPU without real branches would
 // otherwise work them out for every pixel anyway).
-uniform float exposure, grade, sat, vignette, grain, seed; uniform vec3 shadowTint, lightTint;
+uniform float exposure, grade, sat, soft, vignette, grain, seed; uniform vec3 shadowTint, lightTint;
 float pfHash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 vec3 postFx(vec3 s) {
   if (abs(exposure - 1.0) > 0.001) s = 1.0 - pow(1.0 - clamp(s, 0.0, 1.0), vec3(exposure)); // (eye adjustment; no hard clip either way)
   if (grade > 0.0) {
     float l = dot(s, vec3(0.299, 0.587, 0.114));
     s = clamp(mix(vec3(l), s, sat) * mix(shadowTint, lightTint, smoothstep(0.05, 0.6, l)), 0.0, 1.0);
+  }
+  if (soft > 0.0) { // (Soften contrast: a little less colour, blacks lifted a touch, the brightest lights brought down)
+    float l = dot(s, vec3(0.299, 0.587, 0.114));
+    s = mix(vec3(l), s, 1.0 - 0.3 * soft);
+    s = mix(s, 0.035 + 0.8 * s, soft);
   }
   if (vignette > 0.0) s *= 1.0 - vignette * smoothstep(0.35, 1.0, length((gl_FragCoord.xy / vec2(canvasW, canvasH) - 0.5) * vec2(canvasW / canvasH, 1.0)));
   if (grain > 0.0) {

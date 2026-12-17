@@ -201,7 +201,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
         }
       }
       if (ARCADE_SIGN.has(w) && open) { // flashier than the rest: a chasing rainbow, bulbs between
-        const lit = Math.max(lvl, 13), chase = Math.floor(T * 6);
+        const lit = Math.max(lvl, 13), chase = Math.floor(T * (calmFx() ? 1.5 : 6));
         if (p < w.length) return set(i, centered ? w[p] : ' ', C(NEON[(p + chase) & 3], lit));
         if (centered && (p + chase) & 1) BG[i] = C(YEL, 6 + lit * .3); // a bulb
         return set(i, ' ', 0);

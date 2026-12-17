@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -390,9 +390,14 @@ function earn(amount) { money = Math.round((money + amount) * 100) / 100; if (on
 // thunderstorms: lightning every few seconds. bolt = the latest strike {t: when, az: which way, d: how far (cells),
 // seed: its zigzag}; flash() is how bright it is lighting the city right now (a double flicker, then a fade)
 let bolt = null;
+// Reduce flashing and motion (settings.calmFx, the pause menu): no flicker, a soft glow up and down at a third the
+// brightness; the police lights, the casino's and arcades' chasing bulbs slowed under three flashes a second; no
+// shaking or white-out when something blows up near you or you crash a plane
+const calmFx = () => !!settings.calmFx;
 function flash() {
   if (!bolt) return 0;
   const s = T - bolt.t, near = clamp(1.3 - bolt.d / 80, 0.35, 1);
+  if (calmFx()) return s < 0 ? 0 : (s < 0.3 ? s / 0.3 : Math.exp(-(s - 0.3) * 3)) * 0.3 * near;
   const f = s < 0 ? 0 : s < 0.07 ? 1 : s < 0.13 ? 0.15 : s < 0.2 ? 0.75 : Math.exp(-(s - 0.2) * 7) * 0.6;
   return f * near;
 }
@@ -14788,7 +14793,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
         }
       }
       if (ARCADE_SIGN.has(w) && open) { // flashier than the rest: a chasing rainbow, bulbs between
-        const lit = Math.max(lvl, 13), chase = Math.floor(T * 6);
+        const lit = Math.max(lvl, 13), chase = Math.floor(T * (calmFx() ? 1.5 : 6));
         if (p < w.length) return set(i, centered ? w[p] : ' ', C(NEON[(p + chase) & 3], lit));
         if (centered && (p + chase) & 1) BG[i] = C(YEL, 6 + lit * .3); // a bulb
         return set(i, ' ', 0);
@@ -18034,7 +18039,7 @@ const inView = (vx, vy, r) => { const d = dx * vx + dy * vy; return d > -r && d 
 const across = (ax, ay, vx, vy) => { const n = Math.hypot(vx, vy) || 1; return (ax * -vy + ay * vx) / n; };
 let siren = null; // the emergency vehicle in sight, if any: floorCell washes its lights over the street
 // the light bar's strobe: a double flash of red, a double flash of blue, dark in between. RED, BLUE or -1 (dark)
-function strobe() { const p = Math.floor(fract(T * 1.4) * 10); return p === 0 || p === 2 ? RED : p === 5 || p === 7 ? BLUE : -1; }
+function strobe() { if (calmFx()) return fract(T * 0.6) < 0.5 ? RED : BLUE; const p = Math.floor(fract(T * 1.4) * 10); return p === 0 || p === 2 ? RED : p === 5 || p === 7 ? BLUE : -1; }
 
 // ---- trees: a solid canopy you can't see the sky through (shaded lighter on top, ragged at the edges), on a trunk.
 // Sizes for a tree of s = 1, in cells: [half width, height]
@@ -27577,7 +27582,7 @@ function casinoFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   const c = CASINO, x0 = c.bx * 8 + 2, x1 = c.bx * 8 + 8, y0 = c.by * 8 + 2, y1 = c.by * 8 + 6;
   const front = side && Math.abs(rel((my + (rel(py - my) < 0 ? 0 : 1)) - y0)) < 0.01; // the face on the plaza
   const a0 = side ? x0 : y0, a1 = side ? x1 : y1, along = wc - a0, len = a1 - a0; // along this face, in cells
-  const chase = Math.floor(T * 8);
+  const chase = Math.floor(T * (calmFx() ? 1.5 : 8));
   if (along < 0.05 || along > len - 0.05 || z > h - 0.06) { // bulbs round the edge of the face, chasing
     const k = Math.floor((along + z) * 12);
     BG[i] = (k + chase) % 3 === 0 ? C(YEL, 15) : C(ORANGE, Math.max(L * .5, glow * 6)); // bulbs round the edge, chasing
@@ -29119,6 +29124,7 @@ const boxAt = (x, y, ca, sa, hl, hw, z0, z1) => ({ x, y, c: ca, s: sa, hl, hw, z
 
 // the el deck in one screen column, for the stretch of ray [t0, t1] that's inside it: its underside (from below) or
 // top (from above), and the girder along its side where the ray comes in. Only fills cells nothing nearer covered.
+const WALL_SNAP_FROM = 0.03; // a column 30 cm of wall wide (render: wall samples snapped to a grid beyond it)
 function drawDeck(x, rx, ry, t0, t1) {
   const below = eye < EL_BOT, above = eye > EL_TOP;
   if (below || above) {
@@ -29224,11 +29230,16 @@ function render(dt,sceneOnly=false,mask=null) {
       // u runs left-to-right on screen for whichever face we see, so signs read correctly
       const u = side ? (ry > 0 ? -1 : 1) * (px + rx * d) : (rx > 0 ? 1 : -1) * (py + ry * d);
       const uStep = side ? Math.abs(rx2 * (ry * d / ry2) - rx * d) : Math.abs(ry2 * (rx * d / rx2) - ry * d);
+      // far off, where a column spans more wall than a window's width, sample it at a fixed point of a world-anchored grid
+      // (a power of two at least a column wide): the same spot of wall then shows the same thing frame to frame as you
+      // turn, instead of a window one frame and the brick beside it the next (the far end of a street crawled with it)
+      const snapQ = uStep > WALL_SNAP_FROM ? 2 ** Math.ceil(Math.log2(uStep)) : 0, uS = snapQ ? (Math.floor(u / snapQ) + 0.5) * snapQ : u;
+      const wcS = (side ? px + rx * d : py + ry * d) + (uS - u) * (side ? (ry > 0 ? -1 : 1) : (rx > 0 ? 1 : -1));
       WH.wc = side ? px + rx * d : py + ry * d; WH.dn = Math.abs(side ? ry * d : rx * d) || 1e-4; WH.sl = (side ? rx * d : ry * d) / WH.dn; // (for things seen through glass)
       for (let r = top; r < bot; r++) {
         const i = r * cols + x;
         if (holes && ZB[i] >= 0) continue;
-        const surfaceDepth = W.wall(i, u, uStep, eye + (hor - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, side ? px + rx * d : py + ry * d);
+        const surfaceDepth = W.wall(i, uS, uStep, eye + (hor - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, wcS);
         // A canopy can replace a farther wall sample: keep the surface's forward ray depth.
         ZB[i] = typeof surfaceDepth === 'number' && surfaceDepth > 0 ? surfaceDepth : d; FL[i] = 0;
       }
@@ -29289,6 +29300,9 @@ function render(dt,sceneOnly=false,mask=null) {
 // picture as you see it, both layers together, takes frameCanvas().)
 function present(world = true) {
   if (!glPresent(world)) present2D();
+  // Soften contrast without WebGL (the GPU pass does it there): the same, near enough, as a filter on the canvas
+  const soft = GLP_OFF ? clamp(+settings.softness || 0, 0, 1) : 0, f = soft ? `saturate(${1 - 0.3 * soft}) contrast(${1 - 0.2 * soft}) brightness(${1 - 0.07 * soft})` : '';
+  if (cv.style.filter !== f) cv.style.filter = f;
 }
 // One pass of a fragment shader over the WebGL canvas: per cell, its character (from an atlas of the ASCII
 // glyphs drawn in the game's own font), its text and background colours (palette indices) and their fog. The rare
@@ -29304,13 +29318,18 @@ ${FOG_SAMPLE_GLSL}
 // the per-pixel post effects (post-fx.js postFxGrid sets these). Only in the program built with PF defined, so with
 // them all off the frame is drawn by the plain program, exactly as before (a GPU without real branches would
 // otherwise work them out for every pixel anyway).
-uniform float exposure, grade, sat, vignette, grain, seed; uniform vec3 shadowTint, lightTint;
+uniform float exposure, grade, sat, soft, vignette, grain, seed; uniform vec3 shadowTint, lightTint;
 float pfHash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 vec3 postFx(vec3 s) {
   if (abs(exposure - 1.0) > 0.001) s = 1.0 - pow(1.0 - clamp(s, 0.0, 1.0), vec3(exposure)); // (eye adjustment; no hard clip either way)
   if (grade > 0.0) {
     float l = dot(s, vec3(0.299, 0.587, 0.114));
     s = clamp(mix(vec3(l), s, sat) * mix(shadowTint, lightTint, smoothstep(0.05, 0.6, l)), 0.0, 1.0);
+  }
+  if (soft > 0.0) { // (Soften contrast: a little less colour, blacks lifted a touch, the brightest lights brought down)
+    float l = dot(s, vec3(0.299, 0.587, 0.114));
+    s = mix(vec3(l), s, 1.0 - 0.3 * soft);
+    s = mix(s, 0.035 + 0.8 * s, soft);
   }
   if (vignette > 0.0) s *= 1.0 - vignette * smoothstep(0.35, 1.0, length((gl_FragCoord.xy / vec2(canvasW, canvasH) - 0.5) * vec2(canvasW / canvasH, 1.0)));
   if (grain > 0.0) {
@@ -29717,13 +29736,13 @@ function postFxGrid(st, world = true) {
   const { gl } = st, U = st.pf.U, vignette = settings.vignette ? 0.22 : 0, grain = settings.grain ? 1 : 0;
   const exposure = world && settings.eyeAdapt ? postFxExposure(st.fxState ||= {}) : 1;
   if (!world || !settings.eyeAdapt) { if (st.fxState) st.fxState.adapt = null; }
-  const grade = world && settings.colorGrade ? postFxGrade() : null;
-  const on = vignette || grain || grade || Math.abs(exposure - 1) > 0.001;
+  const grade = world && settings.colorGrade ? postFxGrade() : null, soft = clamp(+settings.softness || 0, 0, 1);
+  const on = vignette || grain || grade || soft || Math.abs(exposure - 1) > 0.001;
   if (!on) return false;
   gl.useProgram(st.pf.prog);
   gl.uniform1f(U('exposure'), exposure); gl.uniform1f(U('grade'), grade ? 1 : 0);
   if (grade) { gl.uniform3fv(U('shadowTint'), grade.shadow); gl.uniform3fv(U('lightTint'), grade.light); gl.uniform1f(U('sat'), grade.sat); }
-  gl.uniform1f(U('vignette'), vignette); gl.uniform1f(U('grain'), grain); gl.uniform1f(U('seed'), (T * 60 % 997) | 0);
+  gl.uniform1f(U('soft'), soft); gl.uniform1f(U('vignette'), vignette); gl.uniform1f(U('grain'), grain); gl.uniform1f(U('seed'), (T * 60 % 997) | 0);
   return true;
 }
 
@@ -31995,6 +32014,7 @@ function blastShake() {
     const t = T - b.t, d = Math.hypot(rel(b.x - px), rel(b.y - py));
     if (t < 0.8 && d < 5) s += (1 - t / 0.8) * (1 - d / 5);
   }
+  if (calmFx()) return 0;
   return s > 0 ? Math.round(Math.sin(T * 63) * Math.min(1, s) * rows * 0.035) : 0;
 }
 // over the picture (render.js): the flash, orange-white, brightest close to it
@@ -32003,7 +32023,8 @@ function blastOverlay() {
   let f = 0;
   for (const b of BLASTS) {
     const t = T - b.t, d = Math.hypot(rel(b.x - px), rel(b.y - py));
-    if (t < 0.35 && d < 15) f = Math.max(f, (1 - t / 0.35) * clamp(1.15 - d / 13, 0, 1) * 0.7);
+    if (calmFx()) { if (t < 1 && d < 15) f = Math.max(f, Math.sin(Math.PI * t) * clamp(1.15 - d / 13, 0, 1) * 0.15); } // (a soft warm glow, not a flash)
+    else if (t < 0.35 && d < 15) f = Math.max(f, (1 - t / 0.35) * clamp(1.15 - d / 13, 0, 1) * 0.7);
   }
   if (f > 0.01) { g.fillStyle = `rgba(255,200,130,${f})`; g.fillRect(0, 0, cv.width, cv.height); }
 }
@@ -32753,7 +32774,7 @@ function wreckOverlay() {
   const k = wreckCam.t / WRECK_T[wreckCam.kind];
   if (wreckCam.kind === 'crash') {
     const flash = clamp(1 - wreckCam.t / 0.35, 0, 1), dark = clamp((k - 0.55) / 0.4, 0, 1);
-    if (flash > 0) { g.fillStyle = `rgba(255,240,210,${flash * 0.85})`; g.fillRect(0, 0, cv.width, cv.height); }
+    if (flash > 0) { g.fillStyle = `rgba(255,240,210,${flash * (calmFx() ? 0.2 : 0.85)})`; g.fillRect(0, 0, cv.width, cv.height); }
     if (dark > 0) { g.fillStyle = `rgba(0,0,0,${dark})`; g.fillRect(0, 0, cv.width, cv.height); }
     return;
   }
@@ -32850,7 +32871,7 @@ function airCam(dt) {
 // going in: from outside, shaken hard at first, swinging round it and pulling back (a crash), or sinking down to the
 // water's surface beside it as it goes under (a ditching)
 function wreckView(c, T_, dt) {
-  const w = wreckCam, k = w.t / WRECK_T[w.kind], size = T_.heli ? 1 : T_.len, shake = Math.max(0, 1 - w.t / 1.2) * 0.05 * size;
+  const w = wreckCam, k = w.t / WRECK_T[w.kind], size = T_.heli ? 1 : T_.len, shake = calmFx() ? 0 : Math.max(0, 1 - w.t / 1.2) * 0.05 * size;
   airCamYaw += dt * (w.kind === 'crash' ? 0.7 : 0.25);
   const back = size * (w.kind === 'crash' ? 1 + k * 1.2 : 1.3), j = () => (Math.random() - 0.5) * shake;
   const cx = worldCoord(c.x - Math.cos(airCamYaw) * back + j()), cy = worldCoord(c.y - Math.sin(airCamYaw) * back + j());
@@ -34245,6 +34266,7 @@ function buildPause() {
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
+      ${toggle('calmFx', 'Reduce flashing and motion')}${slider('softness', 'Soften contrast', 0, 1, 0.05)}
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
