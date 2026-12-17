@@ -163,6 +163,11 @@ function stepParticles(dt) {
       }
     } else if (p.kind === 'spark') {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz *= 1 - Math.min(1, dt * 0.8);
+    } else if (p.kind === 'debris') { // a car's blast (damage-fx.js carBang): thrown out, falling, lying where it lands
+      if (p.z > p.ground) {
+        p.vz -= fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+        if (p.z <= p.ground) { p.z = p.ground; p.vx = p.vy = p.vz = 0; }
+      }
     }
     if (p.age >= p.life) PARTS.splice(k, 1);
   }
@@ -185,5 +190,11 @@ function drawParticles(dt) {
       if (gone > 0 && hash(Math.floor(p.seed * 1e4), Math.floor(p.age * 3), 3311) < gone) continue;
       speck(p.x, p.y, p.z + (down ? 0.003 : 0), down ? (p.seed > 0.5 ? ',' : '.') : '`,~\''[Math.floor(p.age * 5 + p.seed * 4) & 3], C(p.base, (4 + 8 * lit) * (down ? 0.75 : 1)), down ? 0.97 : 1);
     } else if (p.kind === 'spark') speck(p.x, p.y, p.z, f < 0.5 ? "'" : '.', C(f < 0.4 ? YEL : ORANGE, 14 - f * 6));
+    else if (p.kind === 'debris') {
+      const down = p.z <= p.ground;
+      if (p.hot) speck(p.x, p.y, p.z + 0.003, f < 0.5 ? '*' : "'", C(f < 0.3 ? YEL : f < 0.7 ? ORANGE : RED, 15 - f * 7), down ? 0.97 : 1);
+      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(GRAY, 2 + 3 * lit), down ? 0.97 : 1);
+    }
   }
+  drawBlasts(); // (fireballs: damage-fx.js)
 }

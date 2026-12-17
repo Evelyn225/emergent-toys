@@ -153,6 +153,9 @@ const shopRadioCell = (sh, cell) => sh.radioCell ||= [...cell];
 // walking past a shop with music on: you hear it through its walls, and the stream's loading from the moment you're in
 // earshot, so it's already playing when you go in. The nearest one (the one already on, by a little)
 const RADIO_STREET_R = 3; // cells: as far as a shop's music carries (its door's range)
+const RADIO_STREET_LOAD = 4; // cells: from here a shop's stream starts, silent, so it's playing by the time you hear it
+// heard from outside: through a glass front and an open door, so clear enough to make out, fading to nothing by 30m
+const RADIO_SHOP_OUT = { range: RADIO_STREET_R, ref: 1, muffle: 1800, shell: 0.9 };
 const radioStreet = { t: -Infinity, w: null };
 function streetRadio() {
   if (mode !== 'walk' || !venueRadioOn() || typeof SHOP === 'undefined') return null;
@@ -161,14 +164,16 @@ function streetRadio() {
   radioStreet.t = now;
   let best = null, bd = Infinity;
   const cx = Math.floor(px), cy = Math.floor(py);
-  for (let dy = -RADIO_STREET_R; dy <= RADIO_STREET_R; dy++) for (let dx = -RADIO_STREET_R; dx <= RADIO_STREET_R; dx++) {
+  for (let dy = -RADIO_STREET_LOAD; dy <= RADIO_STREET_LOAD; dy++) for (let dx = -RADIO_STREET_LOAD; dx <= RADIO_STREET_LOAD; dx++) {
     const x = worldCoord(cx + dx), y = worldCoord(cy + dy), sh = SHOP[idx(x, y)];
     if (!sh || sh.kind === SHOP_SHUT || sh.kind === SHOP_APTS || sh.base || sh.islandCabin || sh.stadium || !openAt(sh, tod) || homeAt(sh)) continue;
     const v = venueMusic(ROOM_FOR[sh.word] || 'store', sh.word, shopRadioCell(sh, [x, y]));
     if (!v) continue;
-    const w = { ...v, at: [x + 0.5, y + 0.5], range: RADIO_STREET_R, ref: 0.6, muffle: 700, shell: 0.6 };
-    if (radioHeard(w).gain <= 0.002) continue;
-    const d = Math.hypot(rel(x + 0.5 - px), rel(y + 0.5 - py)) * (v.key === radio.cur?.key ? 0.8 : 1);
+    const dist = Math.hypot(rel(x + 0.5 - px), rel(y + 0.5 - py));
+    if (dist > RADIO_STREET_LOAD) continue;
+    const w = { ...v, at: [x + 0.5, y + 0.5], ...RADIO_SHOP_OUT };
+    w.preload = radioHeard(w).gain <= 0.002; // (not heard yet: loading, playing silent)
+    const d = dist * (v.key === radio.cur?.key ? 0.8 : 1);
     if (d < bd) { bd = d; best = w; }
   }
   return radioStreet.w = best;
@@ -183,10 +188,10 @@ function radioWanted() {
   const v = venueRadio();
   if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
   // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
-  const parked = !inCar && radio.genre >= 0 && radio.car && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
+  const parked = !inCar && radio.genre >= 0 && radio.car && !radio.car.wrecked && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
   if (!parked || radioHeard(parked).gain <= 0.002) { const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
   if (parked) return parked; // (cells are 10m: a car stereo through shut doors, gone by 40m)
-  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, range: 3, ref: 0.6, muffle: 700, shell: 0.6 }; // (a shop's music out of its door: gone by 30m)
+  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, ...RADIO_SHOP_OUT }; // (a shop's music out of its door: gone by 30m)
   return null;
 }
 // tune the stream to a source (a car's genre, the boombox, a shop)
@@ -266,7 +271,7 @@ const RADIO_FADE_IN = { car: 250, box: 250, venue: 1500 };
 const RADIO_VENUE_WAIT = 4000;
 const radioFade = () => radio.live ? clamp((performance.now() - (radio.liveAt ?? 0)) / (RADIO_FADE_IN[radio.cur?.who] || 250), 0, 1) : 0;
 // should it be heard right now? (the car radio test reads this)
-const radioAudible = () => radio.want && !!radio.cur && !radio.cur.gaveUp && soundOn && !paused && !document.hidden && radioHeard(radioWanted()).gain > 0.002 && radioWanted()?.key === radio.cur.key;
+const radioAudible = () => { const w = radioWanted(); return radio.want && !!radio.cur && !radio.cur.gaveUp && soundOn && !paused && !document.hidden && (radioHeard(w).gain > 0.002 || !!w?.preload) && w?.key === radio.cur.key; }; // (preload: playing, silent, coming up on a shop)
 // every frame: the volume, the muffling, and playing or not. force: start it even if it looked like it already was
 function radioApply(force = false) {
   const el = radio.el;
@@ -324,7 +329,7 @@ function radioTick() {
   if (inCar && !radioWasIn && radio.genre < 0 && (settings.radio ?? -1) >= 0) radioTune(settings.radio, true); // (back in a car: the station you had on)
   radioWasIn = inCar;
   let w = radioWanted();
-  if (w && w.who === 'venue' && !w.inside && radioHeard(w).gain < 0.002) { radio.door = null; w = radioWanted(); } // (walked off out of earshot of the shop)
+  if (w && w.who === 'venue' && !w.inside && !w.preload && radioHeard(w).gain < 0.002) { radio.door = null; w = radioWanted(); } // (walked off out of earshot of the shop)
   const cur = radio.cur;
   if (cur?.who === 'venue' && !cur.gaveUp && !radio.live && mode === 'room' && performance.now() - cur.t0 > RADIO_VENUE_WAIT) radioGiveUp(); // (too slow: the recording)
   if (w && w.key !== radio.cur?.key) radioLoad(w, true);

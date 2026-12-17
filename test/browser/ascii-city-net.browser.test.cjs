@@ -502,7 +502,7 @@ test('what else others see: paused (can\'t be shot, says so), spraying, a bail, 
     // paused: shots pass through him, and his name says so
     await sent('paused = true');
     await seen('v && v.away', 'Bob away');
-    assert.equal(await A.evaluate(() => { clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; render(0); const r = fireGun(px, py, eye, a, 0, false); return r && r.what; }), 'air', 'the round goes past him');
+    assert.equal(await A.evaluate(() => { for (const p of people) p.hidden = true; for (const t of gunSceneFigures(true)) t.who.hidden = true; clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; render(0); const r = fireGun(px, py, eye, a, 0, false); return r && r.what; }), 'air', 'the round goes past him');
     await A.waitForTimeout(300);
     assert.equal(await B.evaluate(() => needs.health), 100);
     await sent('paused = false');
