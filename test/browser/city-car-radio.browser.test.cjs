@@ -155,16 +155,18 @@ test('walking up to a shop with music on, its station loads and you hear it thro
     const sx=worldCoord(Math.floor(px)+2),sy=Math.floor(py),sh={word:'BARBER',kind:0,hours:[0,24]};SHOP[idx(sx,sy)]=sh;
     const step=()=>{radioStreet.t=-Infinity;radioTick();};
     px=worldCoord(sx+6.5);step();const far={cur:radio.cur&&radio.cur.key};
-    px=worldCoord(sx+2.2);step();await new Promise(r=>setTimeout(r,50));step();
+    px=worldCoord(sx+4);step();await new Promise(r=>setTimeout(r,50));step();const coming={cur:radio.cur&&radio.cur.key,paused:__radioEl.paused,volume:__radioEl.volume};
+    px=worldCoord(sx+1.7);step();await new Promise(r=>setTimeout(r,50));step();
     const near={cur:radio.cur&&radio.cur.key,src:__radioEl.src,paused:__radioEl.paused};
-    __radioEl.onplaying();await new Promise(r=>setTimeout(r,400));step();const outside=__radioEl.volume;
+    __radioEl.onplaying();await new Promise(r=>setTimeout(r,1600));step();const outside=__radioEl.volume;
     mode='room';room={kind:'barber',word:'BARBER',cell:[sx,sy],ret:[px,py,0],def:{}};step();await new Promise(r=>setTimeout(r,1600));step();
     const inside={cur:radio.cur&&radio.cur.key,src:__radioEl.src,volume:__radioEl.volume,bed:(()=>{const m={bossa:0,coffee:.55};radioCovers(m);return m.coffee;})()};
-    return {far,near,outside,inside,key:`venue:hiphop:${sx},${sy}`};
+    return {far,coming,near,outside,inside,key:`venue:hiphop:${sx},${sy}`};
   });
   assert.equal(r.far.cur,null,'60m off: nothing');
+  assert.equal(r.coming.cur,r.key,'35m off: already loading');assert.equal(r.coming.paused,false,'playing, so it buffers');assert.equal(r.coming.volume,0,'but silent');
   assert.equal(r.near.cur,r.key);assert.match(r.near.src,/hiphop\.mp3/);assert.equal(r.near.paused,false,'near: loading, playing');
-  assert.ok(r.outside>0&&r.outside<r.inside.volume*0.7,`through the walls, quieter (${r.outside} vs ${r.inside.volume})`);
+  assert.ok(r.outside>r.inside.volume*0.25&&r.outside<r.inside.volume*0.7,`at the door, clearly there but quieter (${r.outside} vs ${r.inside.volume})`);
   assert.equal(r.inside.cur,r.key,'inside: the same station');assert.equal(r.inside.src,r.near.src,'not reloaded');assert.equal(r.inside.bed,0);
 }));
 
