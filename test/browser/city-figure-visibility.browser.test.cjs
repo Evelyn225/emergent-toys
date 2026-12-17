@@ -141,3 +141,23 @@ test('invisible figures leave fine detail for visible people and its budget rene
   assert.equal(result.fineSprites, 4);
   assert.equal(result.frozen, true);
 }));
+
+test('a far-off officer running away keeps the same head from one stride frame to the next', () => withPage(async page => {
+  const result = await page.evaluate(() => {
+    dx = 1; dy = 0; eye = .17; hor = rows / 2;
+    const look = figCopLook(5), out = [];
+    for (const d of [1.2, 1.6]) for (let f = 0; f < 8; f++) {
+      ZB.fill(Infinity); ZBG.fill(Infinity); BG.fill(0);
+      drawFigure(d, 0, 0, .18, 1, 0, look, 'run' + f);
+      // the head: what's painted in the figure's top two rows, by colour
+      const hit = []; for (let i = 0; i < BG.length; i++) if (BG[i]) hit.push(i);
+      const top = Math.floor(Math.min(...hit) / cols);
+      out.push({ d, head: [...new Set(hit.filter(i => Math.floor(i / cols) < top + 2).map(i => BG[i]))].sort().join() });
+    }
+    return out;
+  });
+  for (const d of [1.2, 1.6]) {
+    const heads = new Set(result.filter(r => r.d === d).map(r => r.head));
+    assert.equal(heads.size, 1, JSON.stringify(result.filter(r => r.d === d)));
+  }
+}));
