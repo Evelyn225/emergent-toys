@@ -10,7 +10,7 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
     await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
     const r=await p.evaluate(()=>{
       paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;T=26;tod=22;env(0);
-      const base=cars[0],c=addCar({kind:'car',type:'car',body:BLUE,x:base.x,y:base.y,hx:1,hy:0,parked:true});px=worldCoord(c.x-.4);py=c.y;a=0;pitch=0;
+      const base={x:cars[0].x,y:cars[0].y};cars.length=0;/* (the street to ourselves: traffic parked on the spot, a taxi say, would sit in the fire and change what burns) */const c=addCar({kind:'car',type:'car',body:BLUE,x:base.x,y:base.y,hx:1,hy:0,parked:true});px=worldCoord(c.x-.4);py=c.y;a=0;pitch=0;
       const fire=()=>{let n=0;for(let i=0;i<cols*rows;i++){const b=BG[i]>>4;if((b===ORANGE||b===YEL)&&(BG[i]&15)>=10)n++;}return n;};
       render(0);const before=fire();
       const near=addCar({kind:'car',type:'car',body:GREEN,x:worldCoord(base.x+.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true}),hit=addCar({kind:'car',type:'car',body:GREEN,x:worldCoord(base.x-.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true,dmg:80}),apart=addCar({kind:'car',type:'car',body:GREEN,x:worldCoord(base.x+1.5),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true});
