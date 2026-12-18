@@ -155,10 +155,12 @@ function winterTreeCell(i, u, z, du, dz, L, t) {
   return set(i, ' ', 0), true;
 }
 
-// a person's look, kept until the season changes their clothes; their pose from their walk phase (still: standing)
+// a person's look, kept until the season changes their clothes or the rain starts or stops (umbrellas up, hoods up);
+// their pose from their walk phase (still: standing)
+const STREET_RAIN = 0.15; // (rain this heavy and up go the umbrellas)
 function streetLook(m) {
-  const si = seasonIdx();
-  if (m.look?.si !== si) { m.look = figStreetLook(m.seed ??= Math.random() * 1e9 | 0, m.shirt, m.pants || GRAY, si); m.look.si = si; }
+  const si = seasonIdx(), wet = rain > STREET_RAIN * (m.look?.si & 1 ? 0.6 : 1), key = si * 2 + (wet ? 1 : 0); // (a little longer to put one down)
+  if (m.look?.si !== key) { m.look = figStreetLook(m.seed ??= Math.random() * 1e9 | 0, m.shirt, m.pants || GRAY, si, undefined, wet); m.look.si = key; }
   return m.look;
 }
 const copLook = c => c.look ||= figCopLook(c.seed ??= Math.random() * 1e9 | 0);
