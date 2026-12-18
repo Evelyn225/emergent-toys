@@ -166,13 +166,16 @@ function tone(at, freq, len, gain, type = 'sine', pan = 0) {
 // [scuff filter, freq, Q, tail seconds, level, thud Hz (0 = none)]
 const STEP = { ice: ['bandpass', 1500, .6, .1, .35, 100], stone: ['lowpass', 1000, 0.7, 0.07, 0.6, 72], grass: ['lowpass', 550, 0.5, 0.1, 0.45, 0], wood: ['bandpass', 420, 1.4, 0.09, 0.6, 115],
                metal: ['bandpass', 1300, 2.5, 0.12, 0.4, 90], gravel: ['bandpass', 1500, 0.6, 0.09, 0.5, 0], sand: ['lowpass', 650, 0.5, 0.1, 0.35, 0],
-               tile: ['bandpass', 1300, 1, 0.05, 0.5, 95], carpet: ['lowpass', 380, 0.5, 0.06, 0.35, 0] };
+               tile: ['bandpass', 1300, 1, 0.05, 0.5, 95], carpet: ['lowpass', 380, 0.5, 0.06, 0.35, 0],
+               snow: ['lowpass', 800, 0.6, 0.12, 0.5, 0], puddle: ['bandpass', 1700, 0.7, 0.16, 0.55, 70] };
 let stepSide = 1, iceBladeAudioT = -9;
 function sfxStep(surface, run) {
   const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + Math.random() * 0.01;
   const g = lvl * (run ? 0.11 : 0.075) * (0.8 + Math.random() * 0.4);
   stepSide = -stepSide;
   burst(at, tail, [filt(type, f * (0.85 + Math.random() * 0.3), q), filt('lowpass', 2500)], g * 0.6, stepSide * 0.12);
+  if (surface === 'snow') burst(at + 0.03, 0.1, [filt('bandpass', 2200, 0.9), filt('lowpass', 3000)], g * 0.25, stepSide * 0.12); // the squeak as it packs down
+  if (surface === 'puddle') burst(at + 0.02, 0.22, [filt('bandpass', 2600, 1.2), filt('lowpass', 4000)], g * 0.45, stepSide * 0.12); // the slosh
   if (surface === 'gravel') burst(at + 0.035, tail, [filt(type, f * 0.8, q), filt('lowpass', 2500)], g * 0.35, stepSide * 0.12); // crunch
   if (thump) tone(at, thump * (0.9 + Math.random() * 0.2), 0.07, g * 1.2);
   if (surface === 'metal') tone(at, 600 + Math.random() * 150, 0.1, g * 0.12, 'sine');

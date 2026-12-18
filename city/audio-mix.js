@@ -126,7 +126,7 @@ function soundDistanceProfile(rx,ry,rz,yaw,range=180,reference=14,indoors=false)
 }
 
 // what's underfoot, for the footstep sound
-function surfaceAt(mode, room, x, y) {
+function surfaceAt(mode, room, x, y, plain = false) { // (plain: the ground itself, not the snow or a puddle on it)
   if(mode==='ferry')return ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46?'carpet':'wood';
   if (mode === 'room') {
     const f = room.def.footstepFloor || room.def.floor;
@@ -135,6 +135,8 @@ function surfaceAt(mode, room, x, y) {
   }
   if (mode === 'elplat' || mode === 'roof') return mode === 'roof' ? 'gravel' : 'metal';
   if(oceanIceAt(x,y))return 'ice';
+  if (!plain && snowTakesMark(x, y)) return 'snow'; // (ground-marks.js)
+  if (!plain && puddleAt(x, y)) return 'puddle';
   if (onPier(x, y)) return 'wood';
   const k = ROAD[idx(Math.floor(x), Math.floor(y))], bx = Math.floor(x / 8), by = Math.floor(y / 8);
   if (k === 1 && onBridge(bx, by)) return 'metal';

@@ -64,7 +64,8 @@
     "city/navigation.js",
     "city/terrain.js",
     "city/ferry.js",
-    "city/net-core.js"
+    "city/net-core.js",
+    "city/ground-marks.js"
   ],
   "dom": [
     "city/screen.js",

@@ -1,5 +1,5 @@
 // ===== little things in the air, outdoors: moths round the streetlamps on warm nights, rain hitting the ground (and
-// rings spreading in the puddles), drips off awnings, eaves and the el once the rain stops, autumn leaves coming down
+// rings spreading in the puddles: ground-marks.js), drips off awnings, eaves and the el once the rain stops, autumn leaves coming down
 // off the trees and lying a while, and sparks off the night market's grill and lit campfires. Each is one character in
 // one cell (a speck), depth-tested against the scene and fogged like it. Cold breath is a kind of haze (smoke.js).
 //
@@ -63,7 +63,7 @@ function drawMoths() {
   forNear(extrasB, o => { if (o.parkLamp) mothsRound(o.x, o.y, 0.324, key(o.x, o.y), 0.03, 0.03, 0.02); }); // (city-sprites.js drawParkLamp: its globe)
 }
 
-// ---- rain: splashes where drops land near you, rings in the puddles
+// ---- rain: splashes where drops land near you (in the puddles, rings: ground-marks.js)
 function spawnRain(dt) {
   if (rain < 0.05 || mode === 'room') return;
   let n = rain * 70 * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
@@ -74,8 +74,8 @@ function spawnRain(dt) {
     if (!(t > 0.05 && t < 3.5) || !(ZB[i - cols] > t * 1.02)) continue; // (near, and facing up)
     const [x, y, z] = cellPoint(i);
     if (z > eye || partSheltered(x, y, z)) continue;
-    const ring = FL[i] === 2;
-    partAdd({ kind: ring ? 'ring' : 'splash', x, y, z, vx: 0, vy: 0, vz: 0, age: 0, life: ring ? 0.5 : 0.16 + Math.random() * 0.06, seed: Math.random() });
+    if (FL[i] === 2) continue; // (a puddle: its rings are in the water itself, ground-marks.js puddleRipple)
+    partAdd({ kind: 'splash', x, y, z, vx: 0, vy: 0, vz: 0, age: 0, life: 0.16 + Math.random() * 0.06, seed: Math.random() });
   }
 }
 // ---- drips off undersides once the rain has stopped and things are still wet
@@ -146,6 +146,7 @@ function stepBreath(dt) {
 }
 
 function stepParticles(dt) {
+  stepGroundMarks(dt); // prints and tyre tracks in the snow, splashes in puddles (ground-marks.js)
   if (mode === 'room') { PARTS.length = 0; return; }
   spawnLeaves(dt); spawnSparks(dt); stepBreath(dt);
   const fall = 0.98; // (gravity, in cells a second squared: a cell is 10 m)
@@ -163,6 +164,9 @@ function stepParticles(dt) {
       }
     } else if (p.kind === 'spark') {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vz *= 1 - Math.min(1, dt * 0.8);
+    } else if (p.kind === 'spray') { // out of a puddle (ground-marks.js puddleSplash): up, out, and back down into it
+      p.vz -= fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      if (p.z <= p.ground) p.age = p.life;
     } else if (p.kind === 'debris') { // a car's blast (damage-fx.js carBang): thrown out, falling, lying where it lands
       if (p.z > p.ground) {
         p.vz -= fall * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
@@ -183,7 +187,7 @@ function drawParticles(dt) {
   for (const p of PARTS) {
     const f = p.age / p.life;
     if (p.kind === 'splash') speck(p.x, p.y, p.z + 0.004, f < 0.4 ? "'" : f < 0.75 ? '.' : ',', C(WHITE, (5 + day * 5) * (1 - f * 0.5)), 0.97);
-    else if (p.kind === 'ring') speck(p.x, p.y, p.z + 0.002, f < 0.25 ? '.' : f < 0.6 ? 'o' : 'O', C(WET, Math.min(14, (8 + day * 4) * (1 - f * 0.6))), 0.97);
+    else if (p.kind === 'spray') speck(p.x, p.y, p.z + 0.002, p.vz > 0 ? (p.seed > 0.5 ? "'" : '`') : p.seed > 0.5 ? ',' : '.', C(p.seed > 0.3 ? WHITE : CYAN, Math.min(15, 6 + day * 6 + lampsOn * glow(p.x, p.y) * 6)), 0.98);
     else if (p.kind === 'drip') speck(p.x, p.y, p.z, "'", C(WHITE, 8 + day * 4));
     else if (p.kind === 'leaf') {
       const down = p.z <= p.ground, gone = Math.max(0, (p.age - (p.life - 4)) / 4); // (lying a while, then gone)
