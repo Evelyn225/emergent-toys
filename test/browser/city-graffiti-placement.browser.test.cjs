@@ -4,7 +4,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
 let browser,page,errors=[];
 test.before(async()=>{browser=await chromium.launch();page=await browser.newPage({viewport:{width:960,height:640}});page.on('pageerror',e=>errors.push(e.message));
-  await page.addInitScript(()=>{requestAnimationFrame=()=>0;});await page.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);});
+  await page.addInitScript(()=>{requestAnimationFrame=()=>0;});await page.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
+  // (a lit, dry noon, rendered once: each test stands on its own, as CI's shards run them apart)
+  await page.evaluate(()=>{paused=false;mode='walk';room=me=freecam=null;weather='clear';rain=wet=snow=snowCover=storm=0;fogAmt=0;tod=12;T=300;env(0);render(0);});});
 test.after(async()=>{assert.deepEqual(errors,[]);await browser?.close();});
 
 test('murals and street tags are painted on bare wall, never over glass or a lit window',async()=>{
