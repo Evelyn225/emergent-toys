@@ -15608,7 +15608,7 @@ function reflect() {
         BG[i]=reflectsBackground?hazeTint(under,BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
         if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
           const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
-          if(rip>.12)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,7+day*7+lamp*.4)),.35+.55*rip); // (the sky caught on the crest)
+          if(rip>.2)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,5+day*5+lamp*.3)),.15+.3*rip); // (the sky caught faintly on the crest: see-through, the reflection still there under it)
         }
         if(reflectsGlyph){
           const lv=(COL[j]&15)*.55;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
