@@ -17066,7 +17066,7 @@ function tagPlace(m, at, half, z) {
   const zh = 0.03;
   for (let s = 0; s <= 40; s++) for (const sg of s ? [1, -1] : [1]) {
     const c = at + sg * s * 0.02;
-    if (c - half < 0.03 || c + half > 0.97) continue;
+    if (c - half < 0.045 || c + half > 0.955) continue; // (clear of the corners, as streetTags keeps them)
     if (paintClear(m, c - half, c + half, z - zh, z + zh)) return c;
   }
   return null;
