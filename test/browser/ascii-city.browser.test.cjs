@@ -178,14 +178,16 @@ test('murals fade over the actual facade and leave its color and masonry intact 
   const result = await page.evaluate(() => {
     paused = true; tod = 12; weather = 'clear'; env(0); render(0);
     let spot=null;
-    for(let y=0;y<N&&!spot;y++)for(let x=0;x<N&&!spot;x++){
-      const k=idx(x,y),seed=muralSeed(k,x,y,'N');
-      if(seed>=0&&map[k]>1.9&&muralPlan(seed,themeAt(x,y)).image?.blocks)spot={x,y,k,seed};
+    for(const face of ['N','S','E','W'])for(let y=0;y<N&&!spot;y++)for(let x=0;x<N&&!spot;x++){
+      const k=idx(x,y),seed=muralSeed(k,x,y,face);
+      if(seed<0||map[k]<=1.9||!muralPlan(seed,themeAt(x,y)).image?.blocks)continue;
+      T+=.01;const m=paintMask(k,x,y,face),at=m&&muralPlace(m,.45,Math.min(map[k]-.1,1.9)); // (only on bare wall: graffiti-placement.js)
+      if(at)spot={x,y,k,seed,at,face};
     }
     if(!spot)throw Error('No block-art mural');
-    const {x,y,k}=spot;px=x+.5;py=y-.8;
+    const {x,y,k,at,face}=spot,[fx,fy]=PAINT_FACE_DIR[face],side=face==='N'||face==='S';px=x+.5+fx*.8;py=y+.5+fy*.8;
     const testPixel=(lu,lz)=>{
-      const wc=x+lu,z=.45+lz*1.45,args=[0,-wc,.012,z,map[k],.8,true,x,y,1,wc];
+      const wc=(side?x:y)+at.a0+lu*(at.a1-at.a0),z=at.z0+lz*(at.z1-at.z0),u=(side?(face==='N'?-1:1):face==='W'?1:-1)*wc,args=[0,u,.012,z,map[k],.8,side,x,y,1,wc];
       baseFacade(...args); const wall=[CH[0],COL[0],BG[0]];
       facade(...args); return wall.some((v,i)=>v!==[CH[0],COL[0],BG[0]][i]);
     };

@@ -127,12 +127,15 @@ const designCount = SYMBOL_DESIGN_START + TAG_SYMBOLS.length;
 
 // a mural on this face? deterministic per face, so it's always there
 const paintable = k => { const sh = SHOP[k]; return sh && !sh.base && !sh.aqua && !sh.glass && !sh.casino && !sh.exchange && !sh.club && !(STY[k] >= 3 && STY[k] <= 6) && !(STY[k] >= 11 && STY[k] <= 13); };
+const MURAL_OFFER = 6;
 function muralSeed(k, mx, my, face) {
   if (!paintable(k)) return -1;
   const fx_ = face === 'E' ? 1 : face === 'W' ? -1 : 0, fy = face === 'S' ? 1 : face === 'N' ? -1 : 0;
   if (map[idx(mx + fx_, my + fy)]) return -1; // a wall nobody can see
   const h = hash(mx * 3 + fx_, my * 3 + fy, 601);
-  return h < themeAt(mx, my).chance ? hash(mx, my, 602) : -1;
+  // (six times as many walls are offered one as the district's share, since only the ones with a big enough stretch of
+  // bare wall take it: graffiti-placement.js muralPlace. About one in ten do: about two thirds as many murals as before, all on bare wall)
+  return h < themeAt(mx, my).chance * MURAL_OFFER ? hash(mx, my, 602) : -1;
 }
 const muralPlanCache = new WeakMap();
 function muralPlan(seed, th, span = 1.45) {
@@ -271,6 +274,9 @@ function streetTags(k, mx, my, face) {
   if (map[idx(mx + fx_, my + fy)]) return null;
   const key = k * 4 + PAINT_FACE[face];
   if (streetTagCache.has(key)) return streetTagCache.get(key);
+  const mask = paintMask(k, mx, my, face); // (where the wall's bare: graffiti-placement.js)
+  if (!mask) return null; // (not worked out yet: next frame)
+  const flip = face === 'N' || face === 'E' ? -1 : 1; // (as graffitiCell reads along the face)
   const abandoned=SHOP[k]?.kind===SHOP_SHUT&&!SHOP[k]?.wilderness;
   const chance=abandoned?Math.max(th.tags,.72):th.tags;
   const pals=th.pals.length?th.pals:[[MAG,CYAN,YEL]];
@@ -279,8 +285,12 @@ function streetTags(k, mx, my, face) {
     if (h >= chance) continue;
     const word = STREET_MARKS[hash(mx + s,my,612) * STREET_MARKS.length | 0].replace(/E/g,hash(mx,my + s,613) > .6 ? '3' : 'E').replace(/A/g,hash(mx,my + s,614) > .6 ? '4' : 'A');
     const half = paintGlyphs(word).length * .028 / 2;
-    const at = clamp(s ? .78 + hash(mx,my + s,615) * .1 : .12 + hash(mx,my + s,615) * .1,half + .045,1 - half - .045);
-    out.push({ word,half,at,z: .12 + hash(mx + s,my,616) * .12,col: pals[hash(mx,my,617) * pals.length | 0][s + 1] });
+    const at0 = clamp(s ? .78 + hash(mx,my + s,615) * .1 : .12 + hash(mx,my + s,615) * .1,half + .045,1 - half - .045), z = .12 + hash(mx + s,my,616) * .12;
+    const c = tagPlace(mask, flip > 0 ? at0 : 1 - at0, half, z); // (moved along to bare wall, off any window or door; or not painted)
+    if (c === null) continue;
+    const at = flip > 0 ? c : 1 - c;
+    if (out.some(o => Math.abs(o.at - at) < o.half + half + .02)) continue; // (not on top of the other one)
+    out.push({ word,half,at,z,col: pals[hash(mx,my,617) * pals.length | 0][s + 1] });
   }
   const result = out.length ? out : null;
   streetTagCache.set(key,result);
@@ -332,8 +342,12 @@ function graffitiCell(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (z < 0.45 || z > Math.min(h - 0.1, 1.9)) return false;
   const seed = muralSeed(k, mx, my, face);
   if (seed < 0) return false;
-  const f = fract(wc), top = Math.min(h - 0.1, 1.9);
-  return muralCell(i, flip > 0 ? f : 1 - f, (z - .45) / (top - .45),seed,L,themeAt(mx,my),uStep,d / projY / (top - .45),top - .45) !== false;
+  const top = Math.min(h - 0.1, 1.9), m = paintMask(k, mx, my, face), at = m && muralPlace(m, .45, top);
+  if (!at) return false; // (no bare wall for one, or not worked out yet)
+  const f = fract(wc), w = at.a1 - at.a0, hh = at.z1 - at.z0;
+  if (f < at.a0 || f > at.a1 || z < at.z0 || z > at.z1) return false; // (only on its stretch of bare wall)
+  const lu = (flip > 0 ? f - at.a0 : at.a1 - f) / w;
+  return muralCell(i, lu, (z - at.z0) / hh,seed,L,themeAt(mx,my),uStep / w,d / projY / hh,hh / w) !== false;
 }
 
 // ---- spraying: hold the can, face a wall up close, Q
@@ -349,6 +363,12 @@ function sprayTarget() {
 function sprayTag() {
   const it = heldItem(), tg = sprayTarget();
   if (!tg) return say(mode === 'walk' ? 'Get up close to a wall.' : 'Not here.');
+  // not over a window, a door or a sign: shuffled along a little to bare wall if there's some close by (graffiti-placement.js)
+  const m = paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face) || (paintMaskBudget = 1, paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face)), along = fract(tg.u);
+  let spot = null;
+  for (let s = 0; s <= 12 && spot === null; s++) for (const sg of s ? [1, -1] : [1]) { const c = along + sg * s * .02; if (paintClear(m, c - TAG_W / 2, c + TAG_W / 2, tg.z - TAG_H / 2, tg.z + TAG_H / 2)) { spot = c; break; } }
+  if (spot === null) return say('Not over the glass or a door. Find some bare wall.');
+  tg.u = worldCoord(tg.u - along + spot);
   if ((tagIndex.get(tg.cell) || []).some(t => t.face === tg.face && Math.abs(rel(t.u - tg.u)) < TAG_W)) return say('There\'s a tag there already. Find a clean wall.'); // (anyone's)
   tags.push({ ...tg, design: Math.random() * designCount | 0 });
   if (tags.length > TAG_MAX) tags.shift(); // (the council scrubs the oldest)

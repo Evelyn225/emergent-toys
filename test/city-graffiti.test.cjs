@@ -12,7 +12,10 @@ function loadPaint() {
     const oneCell=(off,step)=>Math.abs(off)<step/2;
     const CH=['wall'],COL=new Uint8Array(1),BG=new Uint8Array(1);
     const set=(i,ch,col)=>{CH[i]=ch;COL[i]=col;};`,city.ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../city/graffiti-placement.js'),'utf8'),city.ctx,{filename:'city/graffiti-placement.js'});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../city/graffiti.js'),'utf8'),city.ctx,{filename:'city/graffiti.js'});
+  // (no facades to sample here: every wall bare, as if it had no windows. The browser tests sample the real ones)
+  vm.runInContext(`paintMask=()=>({gz:Math.ceil(PAINT_TOP/PAINT_DZ),open:new Uint8Array(PAINT_GX*Math.ceil(PAINT_TOP/PAINT_DZ)),wall:true,mural:undefined});`,city.ctx);
   return city;
 }
 

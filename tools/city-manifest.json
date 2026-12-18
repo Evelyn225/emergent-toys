@@ -78,6 +78,7 @@
     "city/industrial-facades.js",
     "city/shop-shutters.js",
     "city/shopfront-kit.js",
+    "city/graffiti-placement.js",
     "city/graffiti.js",
     "city/spray-paint.js",
     "city/belle.js",

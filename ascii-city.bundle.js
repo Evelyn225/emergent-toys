@@ -16936,6 +16936,141 @@ function corrugated(i, a, base, L, fp, lift = 0) {
   const fine = clamp(1 - fp / .02, 0, 1), f = fract(a / .0075);
   BG[i] = C(base, 1.7 + L * .24 + lift + (f < .3 ? .5 : f > .65 ? -.45 : 0) * fine);
 }
+// ===== where paint can go on a wall: not over its windows, doors, shopfronts or signs.
+// A face's openings are found by asking the facade itself: it is drawn once at a grid of points (as if seen from just in
+// front), and whatever isn't the wall's own colour (glass, lit rooms, doors, frames, signs) is an opening. The wall's
+// colours are those covering a good share of the face; two-tone walls (brick with stone bands) are still wall. A speck
+// on its own (a mortar line, a vent) doesn't count, and each opening gets a small margin round it.
+// Murals then go on the biggest clear stretch of the upper wall (or not at all); the quick street tags slide along to bare wall or aren't painted; and your own can won't go on glass or a door.
+
+const PAINT_GX = 32, PAINT_DZ = 0.03, PAINT_TOP = 2; // (samples across a cell's face; between samples up it; as high as it looks)
+const PAINT_OPENING_BASES = new Set([CYAN, WARM, BLACK]); // (glass, a lit room, a dark doorway: never wall)
+const PAINT_FACE_DIR = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+const paintMasks = new Map(); // face key -> { gz, open: Uint8Array (gz rows of PAINT_GX), mural }
+let paintMaskBudget = 0, paintMaskT = -1;
+const PAINT_MASKS_A_FRAME = 2; // (each is a millisecond or two: a wall seen for the first time waits a frame or two for its paint)
+
+// draw the facade at each grid point, from just in front of the face, in plain daylight (so a wall first seen at night
+// isn't all dark: its unlit windows still glass, its wall still wall). Each sample is its colour (BG), 256 for none, 257 for a shop's rolled-down shutter
+function samplePaintFace(k, mx, my, face) {
+  const h = map[k], [fx, fy] = PAINT_FACE_DIR[face], side = face === 'N' || face === 'S', d = 0.8;
+  const gz = Math.ceil(Math.min(h, PAINT_TOP) / PAINT_DZ), bases = new Uint16Array(PAINT_GX * gz);
+  const keep = [px, py, WH.wc, WH.dn, WH.sl, BG[0], CH[0], COL[0], FL[0], ZBG[0], LAMPL[0], NOGLOW[0], day, night, dusk, amb, lampsOn, litT, tod];
+  tod = 12; day = 1; night = 0; dusk = 0; amb = 1; lampsOn = 0; litT = 2; // (noon, every window dark, every shop's shutters up)
+  px = mx + 0.5 + fx * d; py = my + 0.5 + fy * d; WH.dn = d; WH.sl = 0;
+  const shutter = shopShutter; let shut = false; // (a rolled-down shutter is fair game, whatever its colours: a sample it drew is wall)
+  shopShutter = (...a) => (shut = shutter(...a));
+  try {
+    for (let gx = 0; gx < PAINT_GX; gx++) {
+      const wc = (side ? mx : my) + (gx + 0.5) / PAINT_GX, u = (side ? (face === 'N' ? -1 : 1) : face === 'W' ? 1 : -1) * wc;
+      WH.wc = wc;
+      for (let g = 0; g < gz; g++) { BG[0] = NONE; CH[0] = ' '; shut = false; baseFacade(0, u, 0.01, (g + 0.5) * PAINT_DZ, h, d, side, mx, my, 1, wc); bases[g * PAINT_GX + gx] = shut ? PAINT_SHUTTER : BG[0] === NONE ? 256 : BG[0]; }
+    }
+  } finally {
+    shopShutter = shutter;
+    [px, py, WH.wc, WH.dn, WH.sl, BG[0], CH[0], COL[0], FL[0], ZBG[0], LAMPL[0], NOGLOW[0], day, night, dusk, amb, lampsOn, litT, tod] = keep;
+  }
+  return { gz, bases };
+}
+// a sample's kind of colour: its base, and dark, mid or bright (a dark doorway or a deck's gaps are grey too, but dark)
+const PAINT_SHUTTER = 257;
+const paintTone = v => v === PAINT_SHUTTER ? -2 : v === 256 ? -1 : (v >> 4) * 3 + ((v & 15) < 5 ? 0 : (v & 15) < 10 ? 1 : 2);
+// which samples are openings: not one of the wall's colours; specks on their own dropped, then a margin round the rest
+function paintOpenings(gz, bases) {
+  const n = bases.length, count = new Map(), tones = new Int16Array(n);
+  for (let j = 0; j < n; j++) { const t = tones[j] = paintTone(bases[j]); count.set(t, (count.get(t) || 0) + 1); }
+  const wall = new Set([...count].filter(([t, c]) => c >= n * 0.12 && t >= 0 && !PAINT_OPENING_BASES.has(Math.floor(t / 3)) && t % 3 > 0).map(([t]) => t)); // (never a dark tone: in daylight, a wall isn't dark)
+  const raw = new Uint8Array(n), open = new Uint8Array(n);
+  for (let j = 0; j < n; j++) raw[j] = wall.has(tones[j]) || tones[j] === -2 ? 0 : 1;
+  const at = (x, z) => x >= 0 && x < PAINT_GX && z >= 0 && z < gz ? raw[z * PAINT_GX + x] : 0;
+  const kept = new Uint8Array(n);
+  for (let z = 0; z < gz; z++) for (let x = 0; x < PAINT_GX; x++) {
+    if (!raw[z * PAINT_GX + x]) continue;
+    let near = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) near += at(x + a, z + b);
+    if (near >= 2) kept[z * PAINT_GX + x] = 1;
+  }
+  for (let z = 0; z < gz; z++) for (let x = 0; x < PAINT_GX; x++) {
+    let o = 0;
+    for (let a = -1; a <= 1 && !o; a++) for (let b = -1; b <= 1 && !o; b++) { const xx = x + a, zz = z + b; if (xx >= 0 && xx < PAINT_GX && zz >= 0 && zz < gz && kept[zz * PAINT_GX + xx]) o = 1; }
+    open[z * PAINT_GX + x] = o;
+  }
+  return { open, wall: wall.size > 0 };
+}
+// the biggest clear rectangle of wall in rows z0..z1 (grid), as [x0, x1, g0, g1) in grid units, or null
+function paintClearRect(open, gz, g0, g1) {
+  const hgt = new Int32Array(PAINT_GX);
+  let best = null, area = 0;
+  for (let g = g0; g < g1; g++) {
+    for (let x = 0; x < PAINT_GX; x++) hgt[x] = open[g * PAINT_GX + x] ? 0 : hgt[x] + 1;
+    const st = [];
+    for (let x = 0; x <= PAINT_GX; x++) { // (the largest rectangle under a histogram)
+      const hh = x < PAINT_GX ? hgt[x] : 0;
+      let start = x;
+      while (st.length && st[st.length - 1][1] >= hh) {
+        const [s, v] = st.pop(), a = v * (x - s);
+        if (a > area) { area = a; best = [s, x, g - v + 1, g + 1]; }
+        start = s;
+      }
+      st.push([start, hh]);
+    }
+  }
+  return best;
+}
+// a face's mask, worked out the first time it's needed (null if this frame's budget is spent: try again next frame)
+function paintMask(k, mx, my, face) {
+  const key = k * 4 + PAINT_FACE[face];
+  let m = paintMasks.get(key);
+  if (m) return m;
+  if (T !== paintMaskT) { paintMaskT = T; paintMaskBudget = PAINT_MASKS_A_FRAME; }
+  if (paintMaskBudget <= 0) return null;
+  paintMaskBudget--;
+  const { gz, bases } = samplePaintFace(k, mx, my, face), { open, wall } = paintOpenings(gz, bases);
+  m = { gz, open, wall, mural: undefined };
+  if (paintMasks.size > 4000) paintMasks.delete(paintMasks.keys().next().value);
+  paintMasks.set(key, m);
+  return m;
+}
+// is (along 0..1 across the cell's face, in world terms; z up it) an opening?
+function paintOpenAt(m, along, z) {
+  const g = Math.floor(z / PAINT_DZ);
+  if (g < 0 || g >= m.gz) return false;
+  return m.open[g * PAINT_GX + clamp(Math.floor(along * PAINT_GX), 0, PAINT_GX - 1)] === 1;
+}
+// is a box of wall (along a0..a1, z z0..z1) clear of openings?
+function paintClear(m, a0, a1, z0, z1) {
+  const x0 = Math.max(0, Math.floor(a0 * PAINT_GX)), x1 = Math.min(PAINT_GX - 1, Math.floor(a1 * PAINT_GX));
+  const g0 = Math.max(0, Math.floor(z0 / PAINT_DZ)), g1 = Math.min(m.gz - 1, Math.floor(z1 / PAINT_DZ));
+  if (a0 < 0 || a1 > 1) return false;
+  for (let g = g0; g <= g1; g++) for (let x = x0; x <= x1; x++) if (m.open[g * PAINT_GX + x]) return false;
+  return true;
+}
+// where a face's mural goes, from z0 up to top: { a0, a1, z0, z1 } in world terms (across the cell's face, and up), or
+// null for none: the biggest clear stretch of wall, if it's big enough for a picture. (Painting round the windows
+// instead chopped the pictures into scraps: a wall that's mostly windows just doesn't get one.)
+function muralPlace(m, z0, top) {
+  if (m.mural !== undefined) return m.mural;
+  let place = null;
+  const g0 = Math.ceil(z0 / PAINT_DZ), g1 = Math.min(m.gz, Math.floor(top / PAINT_DZ));
+  if (m.wall && g1 - g0 >= 4) {
+    const r = paintClearRect(m.open, m.gz, g0, g1);
+    const w = r ? (r[1] - r[0]) / PAINT_GX : 0, h = r ? (r[3] - r[2]) * PAINT_DZ : 0;
+    if (r && w >= 0.3 && h >= 0.24 && h / w < 4) place = { a0: r[0] / PAINT_GX, a1: r[1] / PAINT_GX, z0: r[2] * PAINT_DZ, z1: r[3] * PAINT_DZ };
+  }
+  m.mural = place;
+  return place;
+}
+// slide a street tag along its face (its centre at `at`, world terms, half its width `half`, its middle at z) to the
+// nearest spot of bare wall, or null if there's none
+function tagPlace(m, at, half, z) {
+  const zh = 0.03;
+  for (let s = 0; s <= 40; s++) for (const sg of s ? [1, -1] : [1]) {
+    const c = at + sg * s * 0.02;
+    if (c - half < 0.045 || c + half > 0.955) continue; // (clear of the corners, as streetTags keeps them)
+    if (paintClear(m, c - half, c + half, z - zh, z + zh)) return c;
+  }
+  return null;
+}
 // ===== graffiti: murals painted across some buildings' upper floors, each district in its own style (rust and anchors on
 // the docks, dragons in Chinatown, flowers in the Brownstones, a lone stencil downtown), quick tags low on the shutters, and the tags
 // you spray yourself with a can from the hardware store. Police don't like it: spraying is vandalism, and if a cop
@@ -17065,12 +17200,15 @@ const designCount = SYMBOL_DESIGN_START + TAG_SYMBOLS.length;
 
 // a mural on this face? deterministic per face, so it's always there
 const paintable = k => { const sh = SHOP[k]; return sh && !sh.base && !sh.aqua && !sh.glass && !sh.casino && !sh.exchange && !sh.club && !(STY[k] >= 3 && STY[k] <= 6) && !(STY[k] >= 11 && STY[k] <= 13); };
+const MURAL_OFFER = 6;
 function muralSeed(k, mx, my, face) {
   if (!paintable(k)) return -1;
   const fx_ = face === 'E' ? 1 : face === 'W' ? -1 : 0, fy = face === 'S' ? 1 : face === 'N' ? -1 : 0;
   if (map[idx(mx + fx_, my + fy)]) return -1; // a wall nobody can see
   const h = hash(mx * 3 + fx_, my * 3 + fy, 601);
-  return h < themeAt(mx, my).chance ? hash(mx, my, 602) : -1;
+  // (six times as many walls are offered one as the district's share, since only the ones with a big enough stretch of
+  // bare wall take it: graffiti-placement.js muralPlace. About one in ten do: about two thirds as many murals as before, all on bare wall)
+  return h < themeAt(mx, my).chance * MURAL_OFFER ? hash(mx, my, 602) : -1;
 }
 const muralPlanCache = new WeakMap();
 function muralPlan(seed, th, span = 1.45) {
@@ -17209,6 +17347,9 @@ function streetTags(k, mx, my, face) {
   if (map[idx(mx + fx_, my + fy)]) return null;
   const key = k * 4 + PAINT_FACE[face];
   if (streetTagCache.has(key)) return streetTagCache.get(key);
+  const mask = paintMask(k, mx, my, face); // (where the wall's bare: graffiti-placement.js)
+  if (!mask) return null; // (not worked out yet: next frame)
+  const flip = face === 'N' || face === 'E' ? -1 : 1; // (as graffitiCell reads along the face)
   const abandoned=SHOP[k]?.kind===SHOP_SHUT&&!SHOP[k]?.wilderness;
   const chance=abandoned?Math.max(th.tags,.72):th.tags;
   const pals=th.pals.length?th.pals:[[MAG,CYAN,YEL]];
@@ -17217,8 +17358,12 @@ function streetTags(k, mx, my, face) {
     if (h >= chance) continue;
     const word = STREET_MARKS[hash(mx + s,my,612) * STREET_MARKS.length | 0].replace(/E/g,hash(mx,my + s,613) > .6 ? '3' : 'E').replace(/A/g,hash(mx,my + s,614) > .6 ? '4' : 'A');
     const half = paintGlyphs(word).length * .028 / 2;
-    const at = clamp(s ? .78 + hash(mx,my + s,615) * .1 : .12 + hash(mx,my + s,615) * .1,half + .045,1 - half - .045);
-    out.push({ word,half,at,z: .12 + hash(mx + s,my,616) * .12,col: pals[hash(mx,my,617) * pals.length | 0][s + 1] });
+    const at0 = clamp(s ? .78 + hash(mx,my + s,615) * .1 : .12 + hash(mx,my + s,615) * .1,half + .045,1 - half - .045), z = .12 + hash(mx + s,my,616) * .12;
+    const c = tagPlace(mask, flip > 0 ? at0 : 1 - at0, half, z); // (moved along to bare wall, off any window or door; or not painted)
+    if (c === null) continue;
+    const at = flip > 0 ? c : 1 - c;
+    if (out.some(o => Math.abs(o.at - at) < o.half + half + .02)) continue; // (not on top of the other one)
+    out.push({ word,half,at,z,col: pals[hash(mx,my,617) * pals.length | 0][s + 1] });
   }
   const result = out.length ? out : null;
   streetTagCache.set(key,result);
@@ -17270,8 +17415,12 @@ function graffitiCell(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (z < 0.45 || z > Math.min(h - 0.1, 1.9)) return false;
   const seed = muralSeed(k, mx, my, face);
   if (seed < 0) return false;
-  const f = fract(wc), top = Math.min(h - 0.1, 1.9);
-  return muralCell(i, flip > 0 ? f : 1 - f, (z - .45) / (top - .45),seed,L,themeAt(mx,my),uStep,d / projY / (top - .45),top - .45) !== false;
+  const top = Math.min(h - 0.1, 1.9), m = paintMask(k, mx, my, face), at = m && muralPlace(m, .45, top);
+  if (!at) return false; // (no bare wall for one, or not worked out yet)
+  const f = fract(wc), w = at.a1 - at.a0, hh = at.z1 - at.z0;
+  if (f < at.a0 || f > at.a1 || z < at.z0 || z > at.z1) return false; // (only on its stretch of bare wall)
+  const lu = (flip > 0 ? f - at.a0 : at.a1 - f) / w;
+  return muralCell(i, lu, (z - at.z0) / hh,seed,L,themeAt(mx,my),uStep / w,d / projY / hh,hh / w) !== false;
 }
 
 // ---- spraying: hold the can, face a wall up close, Q
@@ -17287,6 +17436,12 @@ function sprayTarget() {
 function sprayTag() {
   const it = heldItem(), tg = sprayTarget();
   if (!tg) return say(mode === 'walk' ? 'Get up close to a wall.' : 'Not here.');
+  // not over a window, a door or a sign: shuffled along a little to bare wall if there's some close by (graffiti-placement.js)
+  const m = paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face) || (paintMaskBudget = 1, paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face)), along = fract(tg.u);
+  let spot = null;
+  for (let s = 0; s <= 12 && spot === null; s++) for (const sg of s ? [1, -1] : [1]) { const c = along + sg * s * .02; if (paintClear(m, c - TAG_W / 2, c + TAG_W / 2, tg.z - TAG_H / 2, tg.z + TAG_H / 2)) { spot = c; break; } }
+  if (spot === null) return say('Not over the glass or a door. Find some bare wall.');
+  tg.u = worldCoord(tg.u - along + spot);
   if ((tagIndex.get(tg.cell) || []).some(t => t.face === tg.face && Math.abs(rel(t.u - tg.u)) < TAG_W)) return say('There\'s a tag there already. Find a clean wall.'); // (anyone's)
   tags.push({ ...tg, design: Math.random() * designCount | 0 });
   if (tags.length > TAG_MAX) tags.shift(); // (the council scrubs the oldest)
