@@ -70,17 +70,17 @@ test('one wind: outdoor smoke and steam drift the way the flags fly, faster in a
       for(let k=0;k<20;k++)stepHaze(.1);return [p.x-x0,p.y-y0];};
     const out=[];for(const t of [50.7,152,900,2500]){const [fx,fy]=(T=t,clothWindDir()),d=drift(t,0),n=Math.hypot(...d);out.push({dot:(d[0]*fx+d[1]*fy)/n,n});}
     const gale=Math.hypot(...drift(900,1));storm=0;haze.length=0;
-    // a factory stack's smoke, side on to the wind: which half of the screen it's in
-    const s=stacks[0];T=900;const [fx,fy]=clothWindDir();
-    px=s.x-fy*4;py=s.y+fx*4;a=Math.atan2(s.y-py,s.x-px);pitch=0;env(0);
-    let right=0,left=0;const [vx,vy]=R(s.x,s.y),lean=Math.min(.75,.25+.2*clothWind())*(-dy*fx+dx*fy);
-    ZB.fill(Infinity);ZBG.fill(Infinity);BG.fill(NONE);
-    drawShape(vx,vy,s.z+s.H,2.2,2.2,(i,u,z,du,dz,L)=>{const hit=smokeCell(i,u,z,L,s,lean);if(hit&&z>.5){if(u>0)right++;else left++;}return hit;});
-    const downRight=fx*-Math.sin(a)+fy*Math.cos(a)>0;
-    return {out,gale,right,left,downRight};
+    // a factory stack's smoke, seen side on to the wind: sampled across the plume (u sideways on screen, z up from
+    // the stack's top), with the lean smokeCell is given for a wind blowing to screen right; then to screen left
+    const s=stacks[0],side=lean=>{let right=0,left=0;for(let z=.5;z<2;z+=.02)for(let u=-2;u<=2;u+=.02)if(smokeCell(0,u,z,8,s,lean)){if(u>0)right++;else left++;}return [right,left];};
+    // looking with the wind coming from the left, then from the right (screen right is (-dy, dx))
+    T=900;storm=0;const [fx,fy]=clothWindDir(),sdx=dx,sdy=dy;
+    dx=fy;dy=-fx;const leanR=stackSmokeLean();dx=-fy;dy=fx;const leanL=stackSmokeLean();dx=sdx;dy=sdy;
+    const [right,left]=side(leanR),[r2,l2]=side(leanL);
+    return {out,gale,right,left,r2,l2};
   });
   for(const o of r.out)assert.ok(o.dot>.99,`the steam goes downwind (cos ${o.dot.toFixed(3)})`);
   assert.ok(r.gale>r.out[1].n*3,`a storm carries it off faster (${r.gale.toFixed(3)} vs ${r.out[1].n.toFixed(3)})`);
-  const down=r.downRight?r.right:r.left,up=r.downRight?r.left:r.right;
-  assert.ok(down>8&&down>up*4,`the stack's smoke streams off downwind (${down} cells that side, ${up} the other)`);
+  assert.ok(r.right>50&&r.right>r.left*4,`wind to the right: the stack's smoke streams off right (${r.right} cells that side, ${r.left} the other)`);
+  assert.ok(r.l2>50&&r.l2>r.r2*4,`wind to the left: off left (${r.l2} vs ${r.r2})`);
 });

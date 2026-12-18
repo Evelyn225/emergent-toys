@@ -242,7 +242,7 @@ function citySpritesDraw() {
   shopExteriors(); // barber poles, pharmacy crosses, lanterns, café boards, florists' buckets, bar signs (shop-exteriors.js)
   for (const s of stacks) {
     const [vx, vy] = R(s.x, s.y);
-    if (Math.abs(vx) < vis && Math.abs(vy) < vis && inView(vx, vy, 1.6)) { drawStack(s, vx, vy); const [fx, fy] = clothWindDir(), lean = Math.min(0.75, 0.25 + 0.2 * clothWind()) * (-dy * fx + dx * fy); drawShape(vx, vy, s.z + s.H, 2.2, 2.2, (i, u, z, du, dz, L) => smokeCell(i, u, z, L, s, lean)); }
+    if (Math.abs(vx) < vis && Math.abs(vy) < vis && inView(vx, vy, 1.6)) { drawStack(s, vx, vy); const lean = stackSmokeLean(); drawShape(vx, vy, s.z + s.H, 2.2, 2.2, (i, u, z, du, dz, L) => smokeCell(i, u, z, L, s, lean)); }
   }
   forNear(lampsB, ({ x, y, ax, ay, top = LAMP_TOP }) => {
     const [vx, vy] = R(x, y), depth = dx * vx + dy * vy;
@@ -1559,6 +1559,8 @@ function drawStack(s, vx, vy) {
     return set(i, ' ', 0), true;
   }, rayFrustum);
 }
+// how far a stack's smoke goes sideways on screen a cell up: the wind (cloth.js) seen from where you're looking
+function stackSmokeLean() { const [fx, fy] = clothWindDir(); return Math.min(0.75, 0.25 + 0.2 * clothWind()) * (-dy * fx + dx * fy); }
 // its smoke: curling off downwind as it rises (z from the stack's top). lean: how far it goes sideways on screen a cell
 // up, the wind (cloth.js) seen from here: side on it streams off, end on it hardly seems to lean at all
 function smokeCell(i, u, sz, L, s, lean = 0.6) {
