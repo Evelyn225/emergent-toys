@@ -57,7 +57,10 @@ test('puddles: just where the ground draws them; rings when it rains, none when 
     // rings: puddle cells change from one moment to the next in the rain, and not once it's stopped
     [px,py]=view;a=1;pitch=-.45;
     const changed=()=>{T=300;env(0);render(0);const a0=Array.from(BG);T=300.2;render(0);let n=0;for(let i=0;i<BG.length;i++)if(FL[i]===2&&BG[i]!==a0[i])n++;return n;};
-    const raining=changed();rain=0;env(0);const dry=changed();
+    const raining=changed();
+    // and dry: no ring drawn anywhere (counted at the ripple itself: a puddle also mirrors signs and lights that change)
+    rain=0;env(0);puddleRings.length=0;let dry=0;const realR=puddleRipple;puddleRipple=function(){const v=realR.apply(this,arguments);if(v>.2)dry++;return v;};
+    try{T=300;render(0);T=300.2;render(0);}finally{puddleRipple=realR;}
     // a car through a puddle at speed: spray off its wheels; slowly, none
     let spot=null;for(let k=0;k<4000&&!spot;k++){const x=px+(k%60)*.03-.9,y=py+Math.floor(k/60)*.03-.9;if([[0,0],[.1,0],[-.1,0],[.2,0],[-.2,0],[0,.06],[0,-.06]].every(([u,v])=>puddleAt(x+u,y+v)))spot=[x,y];}
     const sprayFrom=speed=>{PARTS.length=0;puddleRings.length=0;const c={kind:'car',ex:spot[0]-.25,ey:spot[1],hx:1,hy:0};cars.length=0;cars.push(c);stepGroundMarks(.05);
