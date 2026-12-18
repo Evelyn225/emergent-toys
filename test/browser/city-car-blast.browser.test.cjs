@@ -10,10 +10,10 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
     await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
     const r=await p.evaluate(()=>{
       paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;T=26;tod=22;env(0);
-      const base=cars[0],c=addCar({kind:'car',body:BLUE,x:base.x,y:base.y,hx:1,hy:0,parked:true});px=worldCoord(c.x-.4);py=c.y;a=0;pitch=0;
+      const base=cars[0],c=addCar({kind:'car',type:'car',body:BLUE,x:base.x,y:base.y,hx:1,hy:0,parked:true});px=worldCoord(c.x-.4);py=c.y;a=0;pitch=0;
       const fire=()=>{let n=0;for(let i=0;i<cols*rows;i++){const b=BG[i]>>4;if((b===ORANGE||b===YEL)&&(BG[i]&15)>=10)n++;}return n;};
       render(0);const before=fire();
-      const near=addCar({kind:'car',body:GREEN,x:worldCoord(base.x+.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true}),hit=addCar({kind:'car',body:GREEN,x:worldCoord(base.x-.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true,dmg:80}),apart=addCar({kind:'car',body:GREEN,x:worldCoord(base.x+1.5),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true});
+      const near=addCar({kind:'car',type:'car',body:GREEN,x:worldCoord(base.x+.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true}),hit=addCar({kind:'car',type:'car',body:GREEN,x:worldCoord(base.x-.3),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true,dmg:80}),apart=addCar({kind:'car',type:'car',body:GREEN,x:worldCoord(base.x+1.5),y:worldCoord(base.y+.25),hx:1,hy:0,parked:true});
       needs.health=100;c.fireT=0;carBang(c);const cars_={near:near.dmg,alarm:near.alarmT===T,hit:hit.fireT,apart:apart.dmg||0};
       for(const o of [near,hit,apart])cars.splice(cars.indexOf(o),1); // (out of the picture: the one alight has flames of its own)
       c.wrecked=true;const close=100-needs.health;
@@ -24,7 +24,7 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
       T=BLASTS.at(-1).t+4;render(0);const flames=fire();
       T=BLASTS.at(-1).t+12;render(0);const out=fire(),left=BLASTS.length;
       // across the street (20 m): nothing
-      const d=addCar({kind:'car',body:RED,x:worldCoord(base.x+3),y:base.y,hx:1,hy:0,parked:true});needs.health=100;px=worldCoord(d.x-2);py=d.y;carBang(d);d.wrecked=true;
+      const d=addCar({kind:'car',type:'car',body:RED,x:worldCoord(base.x+3),y:base.y,hx:1,hy:0,parked:true});needs.health=100;px=worldCoord(d.x-2);py=d.y;carBang(d);d.wrecked=true;
       return {cars:cars_,before,close,shake:Math.max(...shake.map(Math.abs)),ball,debris,landed,flames,out,left,far:100-needs.health};
     });
     assert.ok(r.cars.near>=25&&r.cars.near<60&&r.cars.alarm,`a car 4m off is dented and its alarm goes (${JSON.stringify(r.cars)})`);

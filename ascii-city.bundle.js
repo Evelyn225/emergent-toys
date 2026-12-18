@@ -11324,7 +11324,10 @@ function stepCrime(dt) {
   wanted.seen = (inside ? roomSeen : onRoof ? roofSeen : cars.some(c => c.pursuit && sees(c)) || footCops.some(sees)) || heliSees;
   // they can only lose you once they've got there: until a unit reaches the scene (or sees you) the clock doesn't run,
   // so a call from across town isn't over before the car turns up. They don't wait forever, though
-  if (!wanted.onScene && (wanted.seen || cars.some(c => c.pursuit && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || footCops.some(c => c.chase && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || T - (wanted.calledT ?? -Infinity) > POLICE_GIVE_UP)) wanted.onScene = true;
+  // (a unit near the scene counts once the call's response time is up: a car that happens to be sent from round the
+  // corner hasn't got there before the dispatcher's said it would, so the clock can't run out before anyone came in)
+  const due = T >= (wanted.responseAt || 0);
+  if (!wanted.onScene && (wanted.seen || due && cars.some(c => c.pursuit && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || due && footCops.some(c => c.chase && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || T - (wanted.calledT ?? -Infinity) > POLICE_GIVE_UP)) wanted.onScene = true;
   if (wanted.seen) { if (!inside) observeSuspect(wx, wy); wanted.hideT = 0; wanted.searchX = wanted.lastX; wanted.searchY = wanted.lastY; }
   else if (wanted.onScene && (wanted.hideT += dt) > ESCAPE_T[wanted.stars]) { if (wanted.stars >= 2) newsEvent('escape', wanted.lastX, wanted.lastY); clearWanted(); return 'lost'; }
   else if ((wanted.searchT -= dt) <= 0) {

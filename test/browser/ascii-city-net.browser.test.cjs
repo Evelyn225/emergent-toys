@@ -87,7 +87,7 @@ test('two players: seen in the street, chat in a bubble, one clock, the same roo
 
     // at the wheel: a car
     await A.evaluate(() => leaveRoom()); await B.evaluate(() => leaveRoom());
-    const car = await B.evaluate(() => { const c = cars.find(c => c.kind === 'car' && !c.patrol && !c.ev); px = c.x; py = c.y; mode = 'drive'; me = c; c.player = true; c.parked = false; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
+    const car = await B.evaluate(() => { const c = cars.find(c => c.kind === 'car' && c.type === 'car' && !c.patrol && !c.ev); px = c.x; py = c.y; mode = 'drive'; me = c; c.player = true; c.parked = false; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
     await A.evaluate(c => { mode = 'walk'; room = null; px = mod(c.x - c.hy * 0.6, N); py = mod(c.y + c.hx * 0.6, N); a = Math.atan2(c.y - py, c.x - px); pitch = 0; }, car);
     await until(A, v => v.drawn && v.veh === 'car', 'at the wheel: a car');
 
@@ -225,7 +225,7 @@ test('shared cars: Bob\'s car in Ann\'s traffic, a lift (carried along, out by E
     await A.evaluate(r => netJoin(r, 'Ann'), room); await B.evaluate(r => netJoin(r, 'Bob'), room);
     await A.waitForFunction(() => [...net.peers.values()].some(p => p.hello), null, { timeout: 8000, polling: 100 });
     const until = async (P, f, arg, what) => { for (let k = 0; k < 80; k++) { if (await P.evaluate(f, arg)) return; await P.waitForTimeout(100); } assert.fail(what); };
-    const drive = () => B.evaluate(() => { const c = cars.find(c => c.kind === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); mode = 'walk'; room = null; px = c.x; py = c.y; me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 0; c.dmg = 0; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
+    const drive = () => B.evaluate(() => { const c = cars.find(c => c.kind === 'car' && c.type === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); mode = 'walk'; room = null; px = c.x; py = c.y; me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 0; c.dmg = 0; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
     const beside = c => { mode = 'walk'; room = null; me = null; px = mod(c.x - c.hy * 0.3, N); py = mod(c.y + c.hx * 0.3, N); a = 0; };
 
     // Bob at the wheel: a stand-in in Ann's traffic that her traffic never drives
@@ -462,7 +462,7 @@ test('police: the chase after Bob is in Ann\'s street (lights, siren, the office
     assert.equal(await A.evaluate(() => netCopCarNear({ x: [...net.cars.values()].find(c => c.cop).x, y: [...net.cars.values()].find(c => c.cop).y })), true, 'her own patrol car there would be hidden');
 
     // Bob drives, Ann rides, Bob's busted: she's put out, and wanted
-    const car = await B.evaluate(() => { clearWanted(); const c = cars.find(c => c.kind === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); px = c.x; py = c.y; me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 0; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
+    const car = await B.evaluate(() => { clearWanted(); const c = cars.find(c => c.kind === 'car' && c.type === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); px = c.x; py = c.y; me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 0; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
     await A.evaluate(c => { clearWanted(); mode = 'walk'; room = null; me = null; px = mod(c.x - c.hy * 0.3, N); py = mod(c.y + c.hx * 0.3, N); }, car);
     await until(A, () => !!netCarNear(), null, 'Bob\'s car near'); await A.evaluate(() => netCarUse());
     await until(A, () => mode === 'ride', null, 'Ann rides');
@@ -539,7 +539,7 @@ test('what else others see: paused (can\'t be shot, says so), spraying, a bail, 
     assert.deepEqual(await A.evaluate(() => { const q = netMapPlayers()[0]; return [q.inside, Math.round(q.x * 10) / 10 === Math.round(LIGHTHOUSE.x * 10) / 10]; }), [true, true], 'inside: shown at the door he went in by');
     await B.evaluate(() => leaveRoom());
     // Bob in Ann's car: the tag over it has him too
-    const car = await A.evaluate(() => { clearInventory(); const c = cars.find(c => c.kind === 'car' && !c.patrol && !c.ev && c.body !== TAXI); px = c.x; py = c.y; me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 0; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
+    const car = await A.evaluate(() => { clearInventory(); const c = cars.find(c => c.kind === 'car' && c.type === 'car' && !c.patrol && !c.ev && c.body !== TAXI); px = c.x; py = c.y; me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 0; a = Math.atan2(c.hy, c.hx); return { x: c.x, y: c.y, hx: c.hx, hy: c.hy }; });
     await B.evaluate(c => { mode = 'walk'; room = null; me = null; px = worldCoord(c.x - c.hy * 0.3); py = worldCoord(c.y + c.hx * 0.3); }, car);
     for (let k = 0; k < 40 && !(await B.evaluate(() => !!netCarNear())); k++) await B.waitForTimeout(100);
     await B.evaluate(() => netCarUse());
@@ -581,7 +581,7 @@ test('car hits, pickpocketing and soccer balls between players: knocked flat the
     await seeB('Math.abs(Math.hypot(rel(v.x - px), rel(v.y - py)) - 0.6) < 0.02', 'Bob in front');
 
     // hit by Ann's car (as drive() finds him at the bumper): hurt and flat for a moment, which Ann sees; then hard enough for hospital
-    await A.evaluate(() => { const c = cars.find(c => c.kind === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 1.2; window.myCar = c; });
+    await A.evaluate(() => { const c = cars.find(c => c.kind === 'car' && c.type === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 1.2; window.myCar = c; });
     assert.equal(await A.evaluate(() => { myCar.v = 1.2; const v = netViewOf([...net.peers.values()][0]); return netCarHitsPlayer(myCar, v.x, v.y); }), true); // (the speed set here: her own driving would slow the car between steps)
     await until(B, () => !!net.knocked && needs.health < 100 && needs.health > 0, null, 'Bob knocked flat, hurt');
     await seeB("v.pose === 'down'", 'Ann sees him down');

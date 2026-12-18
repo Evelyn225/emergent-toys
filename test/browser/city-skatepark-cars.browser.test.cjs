@@ -14,7 +14,7 @@ test('driving into a skatepark ramp stops the car at it, from the end or the sid
     const run=(o,along)=>{ // drive at it along its length (from -u) or across it (from -v)
       const ax=along?o.c:-o.s,ay=along?o.s:o.c,reach=along?o.hl:o.hw,back=reach+.36;
       for(const key of Object.keys(K))K[key]=false;
-      cars.length=0;me=addCar({x:o.x-ax*back,y:o.y-ay*back,hx:ax,hy:ay,player:true,v:1.2,travelA:Math.atan2(ay,ax)});
+      cars.length=0;me=addCar({type:'car',x:o.x-ax*back,y:o.y-ay*back,hx:ax,hy:ay,player:true,v:1.2,travelA:Math.atan2(ay,ax)});
       px=me.x;py=me.y;a=Math.atan2(ay,ax);camYaw=look=pitch=0;K.KeyW=true;
       let deepest=-Infinity;
       for(let k=0;k<80;k++){drive(.02);const front=(me.x-o.x)*ax+(me.y-o.y)*ay+.24;deepest=Math.max(deepest,front+reach);} // (how far the bumper got past the ramp's near edge)
