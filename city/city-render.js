@@ -603,6 +603,7 @@ function floorCell(i, r, x, rx, ry) {
   if (road === 1) wear = snowRoadWear(lx);
   else if (road === 2) wear = snowRoadWear(ly);
   else if (road === 3) wear = Math.max(snowRoadWear(lx), snowRoadWear(ly));
+  if (snowMarks.length && d < 6) wear = Math.max(wear, snowMarkAt(wx, wy, homeBalconyPavingFootprint(d, eye)) * 0.75); // prints and tyre tracks (ground-marks.js)
   paintSettledSnow(i, wx, wy, Math.max(0, 1 - d / vis * 1.5) * 6 * (0.6 + amb), 1, wear);
   if(iceTracks.length&&oceanIceAt(wx,wy))paintSnowIceTracks(i,wx,wy,d);
 }
@@ -994,6 +995,10 @@ function reflect() {
         const reflectsGlyph=source&&CH[j]&&CH[j]!==' '&&ZB[j]>=depth;
         const slope=Math.max(0,(r-hor+.5)/projY),grazing=1-slope/Math.sqrt(1+slope*slope);
         BG[i]=reflectsBackground?hazeTint(under,BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
+        if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
+          const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
+          if(rip>.12)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,7+day*7+lamp*.4)),.35+.55*rip); // (the sky caught on the crest)
+        }
         if(reflectsGlyph){
           const lv=(COL[j]&15)*.55;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
         }else set(i,' ',0);

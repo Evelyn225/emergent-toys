@@ -63,7 +63,7 @@ function terrainCell(i, x, y, depth, sx, sy, light) {
   // Colour surfaces stay opaque below one palette step; NONE exposes black.
   BG[i] = surface ? C(background,level) : bgAt(background,level); // (water's surface is level: the hillside's slope doesn't shade it)
   set(i, ch, C(base, L * (rock ? 1.15 : .9) * tone));
-  if (snowCover > 0 && !surface?.water) paintSettledSnow(i, x, y, L, 1, 0);
+  if (snowCover > 0 && !surface?.water) paintSettledSnow(i, x, y, L, 1, snowMarks.length && ZB[i] < 6 ? snowMarkAt(x, y, homeBalconyPavingFootprint(ZB[i], eye)) * 0.75 : 0); // (prints and tracks: ground-marks.js)
   const fire=FIRES.length?fireGlow(x,y):0;
   if(fire>.01){BG[i]=campfireLightColour(BG[i],fire);COL[i]=campfireLightColour(COL[i],fire);}
 }
