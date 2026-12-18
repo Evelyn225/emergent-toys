@@ -48,6 +48,8 @@ test('real abandoned shopfronts visibly age in native renders and remain anonymo
 test('closed-for-good street faces attract substantially more tags, including a valid palette in otherwise pristine districts',()=>fixture(async p=>{
  const r=await p.evaluate(()=>{
   const cells=[];for(let k=0;k<map.length&&cells.length<160;k++){const sh=SHOP[k],x=k%N,y=Math.floor(k/N);if(sh?.kind===SHOP_SHUT&&!sh.wilderness&&paintable(k)&&!map[idx(x,y+1)])cells.push([k,x,y,sh]);}
+  // (a wall's paint mask is worked out a couple a frame: step the clock as frames would)
+  for(const[k,x,y]of cells){T+=.01;paintMask(k,x,y,'S');}
   let aged=0,normal=0,invalid=0;
   for(const[k,x,y,sh]of cells){const kind=sh.kind;try{streetTagCache.clear();aged+=(streetTags(k,x,y,'S')||[]).length;sh.kind=SHOP_LIT;streetTagCache.clear();normal+=(streetTags(k,x,y,'S')||[]).length;}finally{sh.kind=kind;}}
   const themes={...MURAL_THEMES};let belle=0;
