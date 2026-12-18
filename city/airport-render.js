@@ -115,7 +115,7 @@ function drawAirport() {
     }
   }
   { // the windsock, at the east end: a pole, and the sock streaming off downwind in orange and white
-    const [vx, vy] = R(RUNWAY.x1 - 1.5, RUNWAY.y - RUNWAY.hw - 1.2), wl = Math.hypot(...HAZE_WIND) || 1, ax = HAZE_WIND[0] / wl, ay = HAZE_WIND[1] / wl;
+    const [vx, vy] = R(RUNWAY.x1 - 1.5, RUNWAY.y - RUNWAY.hw - 1.2), [ax, ay] = clothWindDir();
     if (inView(vx, vy, 0.6)) {
       rod(vx, vy, 0, vx, vy, 0.62, 0.01, GRAY, 1.2);
       for (let k = 0; k < 5; k++) {

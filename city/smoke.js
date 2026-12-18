@@ -4,7 +4,6 @@
 // hazy. Walk into a cloud and it fogs your view. Close wisps use the same colour-only treatment in goods-ui.js.
 const haze = []; // { at: placeKey, kind: 'smoke' | 'vape' | 'steam' | 'engine' | 'soot' | 'breath' (cold breath: particles.js), x, y, z, r, vx, vy, s (world units a metre), life 1..0, fade, seed }
 let hazeLastTip = 0, hazeDue = 0, hazeWisp = 0;
-const HAZE_WIND = [0.035, 0.012]; // outside, in cells a second (a light breeze)
 // breathe out (amount 0..3: a wisp, a drag, a big vape cloud) in front of you
 function hazeExhale(amount, kind) {
   const at = placeKey();
@@ -23,9 +22,10 @@ function stepHaze(dt) {
   hazeLastTip = cigTip;
   if (hazeDue > 0 && (hazeDue -= dt) <= 0) hazeExhale(0.45, 'smoke');
   if (fx.smoke > 0 && onFootMode() && (hazeWisp -= dt) <= 0) { hazeWisp = 1.4 + Math.random() * 1.2; hazeExhale(-0.3, 'smoke'); } // off the end of it
+  const [wx, wy] = windVel(); // outside it goes where the flags point (cloth.js)
   for (let k = haze.length - 1; k >= 0; k--) {
     const p = haze[k], out = p.at === '';
-    p.x += (p.vx + (out ? HAZE_WIND[0] : 0)) * dt; p.y += (p.vy + (out ? HAZE_WIND[1] : 0)) * dt;
+    p.x += (p.vx + (out ? wx : 0)) * dt; p.y += (p.vy + (out ? wy : 0)) * dt;
     p.vx *= 1 - Math.min(1, dt * 1.2); p.vy *= 1 - Math.min(1, dt * 1.2); // the breath slows; then it's just the air moving it
     p.z += (p.vz ?? 0.08 * p.s) * dt; p.r += (p.rMax - p.r) * Math.min(1, dt * (out ? 0.6 : 0.3)); // rising, spreading out to a limit
     if ((p.life -= p.fade * dt) <= 0) haze.splice(k, 1);

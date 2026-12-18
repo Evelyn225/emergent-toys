@@ -3406,7 +3406,7 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
       const alongX = hash(...lot, 18) < 0.5;
       roofs.push({ x, y, z: h, kind: 'board', word: ADS[hash(...lot, 16) * ADS.length | 0], neon: NEON[hash(...lot, 17) * 4 | 0],
                    c: alongX ? (lx ? 1 : -1) : 0, s: alongX ? 0 : (ly ? 1 : -1) });
-    }
+    } else if (r < 0.62 && h < 5) roofs.push({ x, y, z: h, kind: 'flag', design: hash(...lot, 19) * 4 | 0, cols: [hash(...lot, 20), hash(...lot, 21), hash(...lot, 22)] }); // a flagpole (cloth.js)
   }
 }
 const roofsB = bucketed(roofs);
@@ -16543,8 +16543,9 @@ function shutterFront(d) {
 // someone to do it: one of the shop's own staff if they're in, else anyone indoors out of your sight
 function shutterKeeperFor(d) {
   let best = null;
+  const busy = new Set([...shutterKeepers.values()].filter(k => !k.done).map(k => k.p)); // (one shutter at a time: two shops closing side by side get a person each)
   for (const p of people) {
-    if (!p.hidden || p.dead || p.follow || p.hooked) continue;
+    if (!p.hidden || p.dead || p.follow || p.hooked || busy.has(p)) continue;
     if (p.work === d) return p;
     if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > VIS_R) best = p;
   }
@@ -17501,16 +17502,29 @@ function architectureFasciaShade(o, i, t, L) {
 // scalloped hem
 // the wind in an awning's canvas: a breeze ripples it, rain and a storm whip it about (0.5 .. about 2)
 const clothWind = () => 0.5 + rain * 0.5 + (storm || 0) * 1.2 + snow * 0.3;
+// the valance as cloth (cloth.js), hung from its top edge: the wind pushes it out and lets it fall back, and a ripple
+// runs along it. The sheet's box has its normal (the awning's v) as u, so the hit is turned back into the awning's
+// own u, v and faces for the shading.
+function drawAwningValance(o, vx, vy) {
+  const wind = clothWind(), ph = o.ownerCell % 97, gust = clothGust(ph), h = o.z1 - o.z0;
+  const push = 0.004 * wind * gust * (0.6 + 0.4 * Math.sin(T * 1.6 + ph)), ripple = 0.0028 * wind * gust;
+  const box = { x: vx, y: vy, c: -o.s, s: o.c, hl: Math.abs(push) + ripple + 0.003, hw: o.hl, z0: o.z0, z1: o.z1,
+    disp: (v, w) => { const k = clamp((o.z1 - w) / h, 0, 1); return o.outSign * k * (push + ripple * Math.sin(v * 30 - T * (2.4 + wind) + ph)); } };
+  drawBox(box, (i, t, L) => {
+    const off = HIT.u; HIT.u = -HIT.v; HIT.v = off; HIT.face = HIT.face === 1 ? 3 : 4;
+    return architectureAwningShade(o, i, t, L * clothLight(2.5));
+  }, rayCloth);
+}
 function architectureAwningShade(o, i, t, L) {
   const sh = SHOP[o.ownerCell], col = sh.neon === WHITE ? RED : sh.neon;
   const stripe = fract(HIT.u * 20 + .25) < .5 ? col : WHITE, wind = clothWind(), ph = o.ownerCell % 97; // (each its own gusts)
   const ripple = Math.sin(HIT.u * 11 - T * (2.2 + wind) + ph) * Math.sin(T * 0.7 + ph * 0.3); // (a wave running along it, coming and going)
   if (o.part === 'valance') { // the hem lifting and dropping along its length, the cloth catching the light where it bellies out
-    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0, lift = .0045 * wind * (.5 + .5 * ripple);
+    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0, lift = .007 * wind * (.5 + .5 * ripple);
     if (hem < .006 * 4 * x * x + lift) return false; // (between the scallops)
     BG[i] = C(stripe, (1.6 + L * .2) * shadeFace(HIT.face) + ripple * wind * .3); return set(i, ' ', 0), true;
   }
-  BG[i] = C(stripe, (HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18) + (HIT.face === 5 ? ripple * wind * .2 : 0));
+  BG[i] = C(stripe, (HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18) + (HIT.face === 5 ? ripple * wind * .45 : 0));
   return set(i, ' ', 0), true;
 }
 // the building's number on the front board of its entrance canopy, read from the pavement: white block letters on the
@@ -17599,6 +17613,7 @@ function drawArchitecture() {
     if (far < 0.02 || edge > far * tf) return;
     if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
       o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
+    if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
     lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
   });
 }
@@ -18033,6 +18048,91 @@ function drawPavilions() {
     drawBox({ ...o,x: vx,y: vy },(i,t,L) => pavilionDetailShade(o,i,t,L),intersect);
   });
 }
+// ===== cloth that moves in the wind: a thin sheet that really bends, not a flat box shaded to look like it does.
+// A sheet is a box (boxAt) whose u axis is the sheet's normal: the cloth lies at u = b.disp(v, w), anywhere within
+// |u| <= b.hl (its most swing either way). rayCloth marches a ray through that box to where it crosses the sheet.
+// The wind's strength is clothWind() (architecture-render.js: a breeze 0.5, a storm about 2.7).
+
+const CLOTH_STEPS = 10; // (samples across the box: enough to find a crossing of a sheet this gentle)
+// The sheet as a ray hits it: HIT.v, HIT.w on it, HIT.u its offset there, HIT.face 1 or 2 for the side you see
+// (as rayBox's u faces), HIT.slope how far it's turned toward (+) or away from (-) the light falling across it.
+function rayCloth(ox, oy, oz, rx, ry, rz, b) {
+  const qx = ox - b.x, qy = oy - b.y;
+  const lu = qx * b.c + qy * b.s, lv = -qx * b.s + qy * b.c, du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
+  let t0 = 0.01, t1 = Infinity;
+  for (const [o, d, lo, hi] of [[lu, du, -b.hl, b.hl], [lv, dv, -b.hw, b.hw], [oz, rz, b.z0, b.z1]]) {
+    if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) return -1; continue; }
+    const a = (lo - o) / d, c = (hi - o) / d;
+    t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
+  }
+  if (!(t0 < t1)) return -1;
+  const g = t => lu + du * t - b.disp(lv + dv * t, oz + rz * t);
+  let ta = t0, ga = g(ta);
+  for (let k = 1; k <= CLOTH_STEPS; k++) {
+    let tb = t0 + (t1 - t0) * k / CLOTH_STEPS; const gb = g(tb);
+    if (ga === 0 || ga * gb < 0) { // crossed it between ta and tb: home in
+      for (let j = 0; j < 6; j++) { const tm = (ta + tb) / 2, gm = g(tm); if (ga * gm <= 0) tb = tm; else { ta = tm; ga = gm; } }
+      const t = (ta + tb) / 2, v = lv + dv * t, w = oz + rz * t, e = 0.002;
+      HIT.u = b.disp(v, w); HIT.v = v; HIT.w = w; HIT.face = du < 0 ? 1 : 2;
+      HIT.slope = (b.disp(v + e, w) - b.disp(v - e, w)) / (2 * e) * (du < 0 ? 1 : -1); // (the cloth's tilt across, seen from your side)
+      return t;
+    }
+    ta = tb; ga = gb;
+  }
+  return -1;
+}
+// which way the wind blows (a unit vector): mostly from the west, wandering a little
+function clothWindDir() { const a = 0.35 + 0.25 * Math.sin(T * 0.031) + 0.1 * Math.sin(T * 0.11); return [Math.cos(a), Math.sin(a)]; }
+// the same wind as a velocity along the ground, in cells a second: what smoke, steam, soot and leaves drift on outside
+// (a breeze about 0.037, a storm about 0.2), so they lean the way the flags fly
+function windVel(scale = 1) { const [fx, fy] = clothWindDir(), s = 0.074 * clothWind() * scale; return [fx * s, fy * s]; }
+// a gust: 0.3 .. 1, slow and uneven, each thing its own (ph)
+const clothGust = ph => 0.65 + 0.2 * Math.sin(T * 0.37 + ph) + 0.15 * Math.sin(T * 0.91 + ph * 1.7);
+// light on a fold: brighter where it turns to you across the light, darker in the troughs
+const clothLight = k => clamp(1 + HIT.slope * k, 0.55, 1.35);
+
+// A banner hung from a rail along its top (z1): it swings out from the rail as a whole, more the further down, and
+// ripples along its width, the bottom most. ph: its own gusts. Returns the box to draw with rayCloth.
+function clothBanner(box, ph) {
+  const wind = clothWind(), h = box.z1 - box.z0, gust = clothGust(ph);
+  const swing = 0.01 * wind * gust * Math.sin(T * 1.3 + ph), ripple = 0.005 * wind * gust;
+  const hl = Math.abs(swing) + ripple + 0.002;
+  return { ...box, hl, disp: (v, w) => {
+    const k = clamp((box.z1 - w) / h, 0, 1);
+    return k * (swing + ripple * k * Math.sin(v * 38 - T * (2.4 + wind) + ph)) + 0.0015 * k * Math.sin(v * 15 + ph);
+  } };
+}
+
+// A flag on a pole at (x, y), the hoist from z0 to z1, flying toward (fx, fy) (a unit vector) for fly: a wave running
+// out along it to the free end, bigger there, quicker the harder it blows. Drawn with shade(i, t, L, along) where
+// along is 0 at the pole and 1 at the free end; HIT.w the height on it.
+function drawFlag(x, y, z0, z1, fx, fy, fly, ph, shade) {
+  const wind = clothWind(), gust = clothGust(ph), amp = fly * (0.07 + 0.05 * wind) * gust;
+  const box = boxAt(x + fx * fly / 2, y + fy * fly / 2, -fy, fx, amp + 0.002, fly / 2, z0 - fly * .08, z1); // (u: the flag's normal; v: out from the pole)
+  const droop = fly * 0.12 / (0.5 + wind); // (a light breeze: it hangs a little at the free end)
+  box.disp = (v, w) => { const a = (v + fly / 2) / fly; return amp * a * Math.sin(a * 7 - T * (4 + 2.5 * wind) + ph) * (0.8 + 0.2 * Math.sin(w * 90 + T * 3)); };
+  const sag = v => droop * ((v + fly / 2) / fly) ** 2;
+  drawBox(box, (i, t, L) => {
+    const along = (HIT.v + fly / 2) / fly, lo = z0 - sag(HIT.v), hi = z1 - sag(HIT.v);
+    if (HIT.w < lo || HIT.w > hi) return false; // (the sheet's outline: the free end dropping a little)
+    return shade(i, t, L * clothLight(4), along);
+  }, rayCloth);
+}
+
+// a flagpole on a roof (props.js roofs, kind 'flag'): a white pole with a ball on top, the flag at the head of it.
+// The designs are plain ones of the city's own: two or three bands across, two halves, or a field with a stripe.
+const ROOF_FLAG = { pole: 0.42, hoist: 0.09, fly: 0.15 }, ROOF_FLAG_COLS = [RED, BLUE, GREEN, YEL, WHITE, ORANGE, MAG, CYAN];
+function drawRoofFlag(o, vx, vy) {
+  const top = o.z + ROOF_FLAG.pole, [fx, fy] = clothWindDir(), pick = k => ROOF_FLAG_COLS[o.cols[k] * ROOF_FLAG_COLS.length | 0];
+  let a = pick(0), b = pick(1), c = pick(2); if (b === a) b = a === WHITE ? RED : WHITE; if (c === a || c === b) c = WHITE === a || WHITE === b ? BLUE : WHITE;
+  rod(vx, vy, o.z, vx, vy, top + 0.01, 0.0025, WHITE, 0.9);
+  drawBox(boxAt(vx, vy, 1, 0, 0.006, 0.006, top + 0.01, top + 0.022), (i, t, L) => (BG[i] = C(YEL, 4 + L * 0.4), set(i, ' ', 0), true)); // (the ball)
+  drawFlag(vx, vy, top - ROOF_FLAG.hoist, top, fx, fy, ROOF_FLAG.fly, o.x * 3.7 + o.y, (i, t, L, along) => {
+    const h = (HIT.w - (top - ROOF_FLAG.hoist)) / ROOF_FLAG.hoist; // (0 at the foot of the flag, 1 at its head; near enough with the droop)
+    const col = o.design === 0 ? (h > 0.66 ? a : h > 0.33 ? b : c) : o.design === 1 ? (h > 0.5 ? a : b) : o.design === 2 ? (along < 0.4 ? a : b) : (Math.abs(h - 0.5) < 0.14 ? b : a);
+    BG[i] = C(col, Math.max(2.5, 3 + L * 0.5)); return set(i, ' ', 0), true;
+  });
+}
 // ===== city sprites: everything drawn over the raycast scene, nearest-first order doesn't matter (drawArt depth-tests)
 // visit the props in the blocks within draw distance
 // While the sprites draw (forNearCull), a block wholly outside the view cone is skipped: what's in it is bucketed by
@@ -18258,7 +18358,7 @@ function citySpritesDraw() {
   for (const s of stations) { const [vx, vy] = R(s.x, s.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, 1)) drawStationEntrance(s, vx, vy); }
   forNear(roofsB, o => {
     const [vx, vy] = R(o.x, o.y);
-    if (Math.hypot(vx, vy) < vis + 1 && inView(vx, vy, 0.6)) (o.kind === 'tank' ? drawTank : o.kind === 'antenna' ? drawAntenna : drawBoard)(o, vx, vy);
+    if (Math.hypot(vx, vy) < vis + 1 && inView(vx, vy, 0.6)) (o.kind === 'tank' ? drawTank : o.kind === 'antenna' ? drawAntenna : o.kind === 'flag' ? drawRoofFlag : drawBoard)(o, vx, vy);
   });
   for (const k of cranes) {
     if(k.hidden)continue;
@@ -18277,7 +18377,7 @@ function citySpritesDraw() {
   shopExteriors(); // barber poles, pharmacy crosses, lanterns, café boards, florists' buckets, bar signs (shop-exteriors.js)
   for (const s of stacks) {
     const [vx, vy] = R(s.x, s.y);
-    if (Math.abs(vx) < vis && Math.abs(vy) < vis && inView(vx, vy, 1.6)) { drawStack(s, vx, vy); drawShape(vx, vy, s.z + s.H, 1.6, 2.2, (i, u, z, du, dz, L) => smokeCell(i, u, z, L, s)); }
+    if (Math.abs(vx) < vis && Math.abs(vy) < vis && inView(vx, vy, 1.6)) { drawStack(s, vx, vy); const [fx, fy] = clothWindDir(), lean = Math.min(0.75, 0.25 + 0.2 * clothWind()) * (-dy * fx + dx * fy); drawShape(vx, vy, s.z + s.H, 2.2, 2.2, (i, u, z, du, dz, L) => smokeCell(i, u, z, L, s, lean)); }
   }
   forNear(lampsB, ({ x, y, ax, ay, top = LAMP_TOP }) => {
     const [vx, vy] = R(x, y), depth = dx * vx + dy * vy;
@@ -18879,15 +18979,15 @@ function drawBanner(o, vx, vy) {
   const at = v => [vx - s * v, vy + c * v], far = farDepth(vx, vy, hw), tc = midDepth(vx, vy), band0 = z0 + 0.025, bandH = 0.05;
   { const [ax, ay] = at(-hw - 0.01), [bx, by] = at(hw + 0.01); rod(ax, ay, z1 + 0.004, bx, by, z1 + 0.004, 0.004); } // the rail
   for (const e of [-1, 1]) { const [x, y] = at(e * hw * 0.85); rod(x, y, z1 + 0.004, x, y, ARCADE_Z, 0.0015, GRAY, 0.6); }
-  drawBox(boxAt(vx, vy, c, s, 0.003, hw, z0, z1), (i, t, L) => {
-    const f = HIT.face, v = HIT.v, w = HIT.w;
+  drawBox(clothBanner(boxAt(vx, vy, c, s, 0.003, hw, z0, z1), (o.x * 7.3 + o.y * 3.1) % 6.28), (i, t, L) => { // (cloth.js: it swings and ripples in the wind)
+    const f = HIT.face, v = HIT.v, w = HIT.w, fold = clothLight(3);
     if (w < z0 + 0.01 && fract((v + hw) * 45) > 0.5) return false; // the fringe
     const edge = Math.min(hw - Math.abs(v), z1 - w, w - z0 - 0.01) < 0.01;
-    BG[i] = C(o.col, (edge ? 3.5 : 2.2) + L * 0.3 + glow * (edge ? 3 : 1));
+    BG[i] = C(o.col, ((edge ? 3.5 : 2.2) + L * 0.3) * fold + glow * (edge ? 3 : 1));
     if (f !== 1 && f !== 2 || edge) return set(i, ' ', 0), true;
     const q = f === 1 ? (hw - v) / (2 * hw) : (v + hw) / (2 * hw);
     return set(i, signLine(word, q * n - 2, (band0 + bandH - w) / bandH, i, band0 + bandH / 2, tc, t, 2 * hw / n, bandH, far, ...(f === 1 ? [s, -c] : [-s, c])) ?? ' ', C(WHITE, Math.max(L, 10))), true;
-  });
+   }, rayCloth);
 }
 
 // the aquarium's sign: a neon fish in glass tube mounted off the wall over the doors, drawn as tube outlines on the
@@ -19594,9 +19694,10 @@ function drawStack(s, vx, vy) {
     return set(i, ' ', 0), true;
   }, rayFrustum);
 }
-// its smoke: curling off downwind as it rises (z from the stack's top)
-function smokeCell(i, u, sz, L, s) {
-  const cu = u - sz * 0.6 - Math.sin(T * 0.3 + s.x) * 0.1 * sz; // drifts downwind as it rises
+// its smoke: curling off downwind as it rises (z from the stack's top). lean: how far it goes sideways on screen a cell
+// up, the wind (cloth.js) seen from here: side on it streams off, end on it hardly seems to lean at all
+function smokeCell(i, u, sz, L, s, lean = 0.6) {
+  const cu = u - sz * lean - Math.sin(T * 0.3 + s.x) * 0.1 * sz; // drifts downwind as it rises
   if (sz > 0 && sz < 2 && Math.abs(cu) < 0.15 + sz * 0.25) {
     const n = noise(cu * 4 + T * 0.2, sz * 3 - T * 0.6, 57 + s.x);
     if (n > 0.45 + sz * 0.15) { BG[i] = C(GRAY, (2 + n * 6) * (0.4 + 0.6 * amb) * (1 - sz / 2.2)); return set(i, ' ', 0), true; }
@@ -30068,7 +30169,7 @@ function stepParticles(dt) {
     } else if (p.kind === 'leaf') {
       if (p.z > p.ground) { // tumbling down on the breeze
         const sway = Math.sin(p.age * 2.4 + p.seed * 20);
-        p.x += (HAZE_WIND[0] * 1.5 + Math.cos(p.seed * 30) * 0.01 * sway) * dt; p.y += (HAZE_WIND[1] * 1.5 + Math.sin(p.seed * 30) * 0.01 * sway) * dt;
+        const [wx, wy] = windVel(1.5); p.x += (wx + Math.cos(p.seed * 30) * 0.01 * sway) * dt; p.y += (wy + Math.sin(p.seed * 30) * 0.01 * sway) * dt;
         p.z = Math.max(p.ground, p.z + p.vz * (0.7 + 0.3 * Math.abs(sway)) * dt);
       }
     } else if (p.kind === 'spark') {
@@ -32391,7 +32492,7 @@ function drawAirport() {
     }
   }
   { // the windsock, at the east end: a pole, and the sock streaming off downwind in orange and white
-    const [vx, vy] = R(RUNWAY.x1 - 1.5, RUNWAY.y - RUNWAY.hw - 1.2), wl = Math.hypot(...HAZE_WIND) || 1, ax = HAZE_WIND[0] / wl, ay = HAZE_WIND[1] / wl;
+    const [vx, vy] = R(RUNWAY.x1 - 1.5, RUNWAY.y - RUNWAY.hw - 1.2), [ax, ay] = clothWindDir();
     if (inView(vx, vy, 0.6)) {
       rod(vx, vy, 0, vx, vy, 0.62, 0.01, GRAY, 1.2);
       for (let k = 0; k < 5; k++) {
@@ -40212,7 +40313,6 @@ function stepRoomPanic(dt){
 // hazy. Walk into a cloud and it fogs your view. Close wisps use the same colour-only treatment in goods-ui.js.
 const haze = []; // { at: placeKey, kind: 'smoke' | 'vape' | 'steam' | 'engine' | 'soot' | 'breath' (cold breath: particles.js), x, y, z, r, vx, vy, s (world units a metre), life 1..0, fade, seed }
 let hazeLastTip = 0, hazeDue = 0, hazeWisp = 0;
-const HAZE_WIND = [0.035, 0.012]; // outside, in cells a second (a light breeze)
 // breathe out (amount 0..3: a wisp, a drag, a big vape cloud) in front of you
 function hazeExhale(amount, kind) {
   const at = placeKey();
@@ -40231,9 +40331,10 @@ function stepHaze(dt) {
   hazeLastTip = cigTip;
   if (hazeDue > 0 && (hazeDue -= dt) <= 0) hazeExhale(0.45, 'smoke');
   if (fx.smoke > 0 && onFootMode() && (hazeWisp -= dt) <= 0) { hazeWisp = 1.4 + Math.random() * 1.2; hazeExhale(-0.3, 'smoke'); } // off the end of it
+  const [wx, wy] = windVel(); // outside it goes where the flags point (cloth.js)
   for (let k = haze.length - 1; k >= 0; k--) {
     const p = haze[k], out = p.at === '';
-    p.x += (p.vx + (out ? HAZE_WIND[0] : 0)) * dt; p.y += (p.vy + (out ? HAZE_WIND[1] : 0)) * dt;
+    p.x += (p.vx + (out ? wx : 0)) * dt; p.y += (p.vy + (out ? wy : 0)) * dt;
     p.vx *= 1 - Math.min(1, dt * 1.2); p.vy *= 1 - Math.min(1, dt * 1.2); // the breath slows; then it's just the air moving it
     p.z += (p.vz ?? 0.08 * p.s) * dt; p.r += (p.rMax - p.r) * Math.min(1, dt * (out ? 0.6 : 0.3)); // rising, spreading out to a limit
     if ((p.life -= p.fade * dt) <= 0) haze.splice(k, 1);
@@ -58405,7 +58506,11 @@ function drawFerry(ship) {
   // A lifebuoy and flag make the open deck recognisable from the water.
   part(-1.65,.595,.075,.006,z+.03,z+.11,(i,t,L)=>paint(i,Math.abs(HIT.u)<.045&&HIT.w>z+.045&&HIT.w<z+.09?' ':'O',ORANGE,Math.max(7,L),WHITE,3));
   line(-2.02,0,z,-2.02,0,z+.38,.0045,GRAY,1.1);
-  part(-2.02,.075,.003,.075,z+.28,z+.36,(i,t,L)=>paint(i,' ',RED,Math.max(7,L),RED,5));
+  { // the flag: streaming aft under way, with the wind at the pier (cloth.js)
+    const [wx,wy]=clothWindDir(),fx=ship.stopped?wx:-ship.c,fy=ship.stopped?wy:-ship.s;
+    drawFlag(vx+ship.c*-2.02,vy+ship.s*-2.02,z+.29,z+.37,fx,fy,.15,ship.c*3,(i,t,L,along)=>{
+      BG[i]=C(Math.abs(HIT.w-(z+.33))<.012?WHITE:RED,Math.max(4,L*.9));return set(i,' ',0),true;}); // (red, a white band across it)
+  }
 }
 function drawFerryTerminal(stop) {
   const position=ferrySignPosition(stop),[x,y]=R(...position);if(Math.hypot(x,y)>vis)return;

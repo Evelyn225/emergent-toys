@@ -51,16 +51,17 @@ test('at closing time one of the staff pulls the shutter down, locks it, and wal
     shutterKeepers.clear();
     const at=h=>{tod=((h%24)+24)%24;env(0);render(0);const k=shutterKeepers.get(d);return {pose:k&&!k.done?shutterKeeperPhase(d.sh).pose:null,p:k?.p};};
     const early=at(c+SHUTTER_ROLL*.2),late=at(c+SHUTTER_ROLL*.8),lock=at(c+SHUTTER_ROLL+SHUTTER_LOCK/2),step=at(c+SHUTTER_ROLL+SHUTTER_LOCK+SHUTTER_STEP/2);
-    const who=early.p,same=[late,lock,step].every(x=>x.p===who),wasHidden=who?.hidden;
+    const who=early.p,same=[late,lock,step].every(x=>x.p===who),wasHidden=who?.hidden,keepers=[...shutterKeepers.values()],distinct=new Set(keepers.map(k=>k.p)).size===keepers.length; // (the shop next door may be closing too: a person each)
     at(c+1);const out={hidden:who.hidden,x:who.x,y:who.y,atDoor:who.x===d.x&&who.y===d.y};
     // morning: someone unlocks it and pushes it up
     shutterKeepers.clear();const am=[at(o+SHUTTER_ROLL*.1).pose,at(o+SHUTTER_ROLL*.9).pose];
     // far off: nobody
     shutterKeepers.clear();px=worldCoord(d.x+20);at(c+SHUTTER_ROLL*.5);const far=shutterKeepers.has(d)?1:0;
-    return {poses:[early.pose,late.pose,lock.pose,step.pose.slice(0,4)],same,wasHidden,out,am,far,staff:who.work===d};
+    return {distinct,keepers:keepers.length,poses:[early.pose,late.pose,lock.pose,step.pose.slice(0,4)],same,wasHidden,out,am,far,staff:who.work===d};
   });
   assert.deepEqual(r.poses,['cheer','reach','crouch','walk']);
   assert.ok(r.same,'the same person all the way through');
+  assert.ok(r.distinct,`one person to a shutter (${r.keepers} closing near by)`);
   assert.equal(r.out.hidden,false,'out on the pavement afterwards');assert.ok(r.out.atDoor);
   assert.deepEqual(r.am,['crouch','cheer']);
   assert.equal(r.far,0);

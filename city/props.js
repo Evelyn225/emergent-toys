@@ -536,7 +536,7 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
       const alongX = hash(...lot, 18) < 0.5;
       roofs.push({ x, y, z: h, kind: 'board', word: ADS[hash(...lot, 16) * ADS.length | 0], neon: NEON[hash(...lot, 17) * 4 | 0],
                    c: alongX ? (lx ? 1 : -1) : 0, s: alongX ? 0 : (ly ? 1 : -1) });
-    }
+    } else if (r < 0.62 && h < 5) roofs.push({ x, y, z: h, kind: 'flag', design: hash(...lot, 19) * 4 | 0, cols: [hash(...lot, 20), hash(...lot, 21), hash(...lot, 22)] }); // a flagpole (cloth.js)
   }
 }
 const roofsB = bucketed(roofs);

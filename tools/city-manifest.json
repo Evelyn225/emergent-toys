@@ -84,6 +84,7 @@
     "city/residential-render.js",
     "city/landmark-render.js",
     "city/pavilion-render.js",
+    "city/cloth.js",
     "city/city-sprites.js",
     "city/skatepark-render.js",
     "city/skate-transition-render.js",

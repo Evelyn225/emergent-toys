@@ -127,7 +127,11 @@ function drawFerry(ship) {
   // A lifebuoy and flag make the open deck recognisable from the water.
   part(-1.65,.595,.075,.006,z+.03,z+.11,(i,t,L)=>paint(i,Math.abs(HIT.u)<.045&&HIT.w>z+.045&&HIT.w<z+.09?' ':'O',ORANGE,Math.max(7,L),WHITE,3));
   line(-2.02,0,z,-2.02,0,z+.38,.0045,GRAY,1.1);
-  part(-2.02,.075,.003,.075,z+.28,z+.36,(i,t,L)=>paint(i,' ',RED,Math.max(7,L),RED,5));
+  { // the flag: streaming aft under way, with the wind at the pier (cloth.js)
+    const [wx,wy]=clothWindDir(),fx=ship.stopped?wx:-ship.c,fy=ship.stopped?wy:-ship.s;
+    drawFlag(vx+ship.c*-2.02,vy+ship.s*-2.02,z+.29,z+.37,fx,fy,.15,ship.c*3,(i,t,L,along)=>{
+      BG[i]=C(Math.abs(HIT.w-(z+.33))<.012?WHITE:RED,Math.max(4,L*.9));return set(i,' ',0),true;}); // (red, a white band across it)
+  }
 }
 function drawFerryTerminal(stop) {
   const position=ferrySignPosition(stop),[x,y]=R(...position);if(Math.hypot(x,y)>vis)return;
