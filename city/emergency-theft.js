@@ -6,13 +6,8 @@
 // it goes back to its station.
 
 const EV_NAME = { amb: 'ambulance', fire: 'fire engine', police: 'police car' };
-// multipliers on an ordinary car's driving (main.js drive): pickup, braking, steering, grip; and its own top speeds
-const EV_HANDLING = {
-  amb: { accel: 1.35, brake: .8, steer: .7, grip: .85, top: 2.0, boost: 2.6 }, // heavy and slow to turn, but quick off the line
-  fire: { accel: .7, brake: .65, steer: .55, grip: .8, top: 1.7, boost: 2.1 }, // the heaviest thing on the road: everything takes a while
-  police: { accel: 1.25, brake: 1.15, steer: 1.12, grip: 1.1, top: 2.6, boost: 3.6 }, // built for it
-};
-const NO_HANDLING = { accel: 1, brake: 1, steer: 1, grip: 1 };
+// how each drives: its line in VEHICLE_STATS (traffic.js), as every vehicle's is
+const EV_HANDLING = { amb: VEHICLE_STATS.amb, fire: VEHICLE_STATS.fire, police: VEHICLE_STATS.police };
 
 // the station vehicle within reach, waiting at its kerb
 function nearStationVehicle(r = .5) {

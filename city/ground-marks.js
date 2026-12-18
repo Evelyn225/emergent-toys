@@ -155,7 +155,7 @@ function stepWalkerMarks(key, x, y, ground) {
   if (puddleAt(fx, fy)) puddleSplash(worldCoord(fx), worldCoord(fy), key === 'me' ? 7 : 4, w.hx * d * 30, w.hy * d * 30, key === 'me' ? 0.8 : 0.6);
 }
 function stepCarMarks(m, dt) {
-  const kind = VEHICLES[m.kind];
+  const kind = vehicleDims(m);
   if (!kind || m.parked || m.wrecked) { markLast.delete(m); return; }
   const x = m.ex ?? m.x, y = m.ey ?? m.y, last = markLast.get(m);
   if (!last || Math.hypot(rel(x - last.x), rel(y - last.y)) > 0.6) { markLast.set(m, { x, y, t: T, spray: 0 }); return; }

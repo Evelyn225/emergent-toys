@@ -12,7 +12,7 @@ function stepCarDamage(dt) {
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
-    const [hl, , top] = VEHICLES[c.kind], ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
+    const [hl, , top] = vehicleDims(c), ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
     haze.push({ at: '', kind: black ? 'soot' : 'engine', s: 0.1, x: c.x + ax * at + (Math.random() - 0.5) * 0.04, y: c.y + ay * at + (Math.random() - 0.5) * 0.04, z: top,
       r: 0.045, rMax: black ? 0.22 : 0.2, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: black ? 1 / 3 : 1 / 3, seed: Math.random() * 100 });
   }
@@ -28,7 +28,7 @@ const BLAST_HURT_R = 1.1, BLAST_HURT = 60; // on foot: 60 health right at it, no
 const BLAST_CAR_R = 0.7, BLAST_CAR_HURT = 25; // at the wheel of another car beside it: the doors take some of it
 const BLAST_DENT_R = 0.8, BLAST_DENT = 80; // the cars round it: dented and smoking close by, and one already badly hit goes up in turn
 function carBang(c) {
-  const g0 = terrainHeight(c.x, c.y), top = g0 + (VEHICLES[c.kind]?.[2] || 0.15);
+  const g0 = terrainHeight(c.x, c.y), top = g0 + (vehicleDims(c)[2] || 0.15);
   BLASTS.push({ x: c.x, y: c.y, z: g0 + 0.12, top, t: T });
   while (BLASTS.length > 6) BLASTS.shift();
   if (c === radio.car) { radio.car = null; if (radio.cur?.who === 'car') radioStop(); } // (its stereo's gone with it)

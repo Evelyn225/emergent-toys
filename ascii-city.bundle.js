@@ -5348,7 +5348,36 @@ function shopExteriors() {
 const VEHICLES = {
   car: [0.21, 0.09, 0.075, 0.13, 0.11, -0.02], taxi: [0.21, 0.09, 0.075, 0.13, 0.11, -0.02],
   police: [0.22, 0.09, 0.075, 0.13, 0.11, -0.02], amb: [0.25, 0.1, 0.15, 0, 0, 0], fire: [0.37, 0.1, 0.14, 0.17, 0.06, 0.29],
+  // the traffic's own kinds of car (c.type, on a kind 'car'): a short hatchback, its roof running to the tail; a tall
+  // SUV on big wheels; a pickup, its cab forward of an open bed; a van, all cabin; and the sports car (property.js)
+  hatch: [0.18, 0.088, 0.075, 0.135, 0.1, -0.05], suv: [0.22, 0.1, 0.095, 0.165, 0.13, -0.045],
+  pickup: [0.25, 0.1, 0.085, 0.155, 0.065, 0.065], van: [0.23, 0.1, 0.08, 0.175, 0.185, -0.03], sports: [0.21, 0.09, 0.075, 0.13, 0.11, -0.02],
 };
+// a vehicle's size and shape (VEHICLES): its type's, if it's one of the traffic's kinds of car, else its kind's
+const vehicleDims = c => c.kind === 'car' && VEHICLES[c.type] || VEHICLES[c.kind] || VEHICLES.car;
+// How each drives (never shown): multipliers on an ordinary car's pickup, braking, steering and grip (main.js drive);
+// the top speed it's driven at, and flat out (Shift); how much a crash takes out of it (strength: damage.js divides by
+// it, and a car hitting another hits as hard as it's strong); and how fast the traffic drives one (cruise).
+const VEHICLE_STATS = {
+  car: { accel: 1, brake: 1, steer: 1, grip: 1, top: 2.3, boost: 3.3, strength: 1, cruise: 1 }, // (a saloon)
+  taxi: { accel: 1, brake: 1, steer: 1.05, grip: 1, top: 2.2, boost: 3.2, strength: 1, cruise: 1 },
+  hatch: { accel: 1.1, brake: 1.05, steer: 1.18, grip: 1.05, top: 2.0, boost: 2.9, strength: 0.8, cruise: 0.95 }, // nippy, light, flimsy
+  suv: { accel: 0.9, brake: 0.85, steer: 0.85, grip: 0.95, top: 2.2, boost: 3.1, strength: 1.4, cruise: 1 }, // heavy and tall: leans on its brakes
+  pickup: { accel: 0.85, brake: 0.8, steer: 0.78, grip: 0.9, top: 2.1, boost: 3.0, strength: 1.6, cruise: 0.95 }, // built like a tank, turns like one
+  van: { accel: 0.75, brake: 0.8, steer: 0.75, grip: 0.88, top: 1.9, boost: 2.6, strength: 1.3, cruise: 0.85 }, // slow everything
+  sports: { accel: 1.4, brake: 1.2, steer: 1.2, grip: 1.15, top: 2.8, boost: 4.2, strength: 0.75, cruise: 1.1 }, // quick, sharp and fragile
+  police: { accel: 1.25, brake: 1.15, steer: 1.12, grip: 1.1, top: 2.6, boost: 3.6, strength: 1.5, cruise: 1 }, // built for it, and a push bar
+  amb: { accel: 1.35, brake: .8, steer: .7, grip: .85, top: 2.0, boost: 2.6, strength: 1.7, cruise: 1 }, // heavy and slow to turn, but quick off the line
+  fire: { accel: .7, brake: .65, steer: .55, grip: .8, top: 1.7, boost: 2.1, strength: 3, cruise: 1 }, // the heaviest thing on the road: everything takes a while
+};
+const vehicleStats = c => c && (c.kind === 'car' && VEHICLE_STATS[c.type] || VEHICLE_STATS[c.kind]) || VEHICLE_STATS.car;
+// the traffic's mix of cars, by weight
+const CAR_TYPE_MIX = [['car', 40], ['hatch', 22], ['suv', 18], ['pickup', 10], ['van', 10]];
+function pickCarType(r = Math.random()) {
+  let w = r * CAR_TYPE_MIX.reduce((s, [, n]) => s + n, 0);
+  for (const [t, n] of CAR_TYPE_MIX) if ((w -= n) < 0) return t;
+  return 'car';
+}
 
 // ---- traffic lights, at intersections where three or four streets meet (corners and the bridges just flow).
 // 16s cycle: vertical green 0-6, yellow 6-7, all red 7-8, horizontal green 8-14, yellow, all red.
@@ -5425,8 +5454,9 @@ const BODIES = [RED, BLUE, WHITE, TAXI, TAXI, GREEN, GRAY];
 // World units are 10m: 72km/h, 4.5m/s² acceleration and 9m/s² braking.
 const COP_CAR_SPEED = 2, COP_CAR_ACCEL = 0.45, COP_CAR_BRAKE = 0.9;
 const CAR_FOOTPRINTS = { car: [0.24, 0.11], amb: [0.25, 0.1], fire: [0.37, 0.1] };
+for (const t of ['hatch', 'suv', 'pickup', 'van']) CAR_FOOTPRINTS[t] = [VEHICLES[t][0] + 0.03, VEHICLES[t][1] + 0.02]; // (as an ordinary car's is round its body)
 function carFootprint(c) {
-  return CAR_FOOTPRINTS[c.kind] || CAR_FOOTPRINTS.car;
+  return c.kind === 'car' && CAR_FOOTPRINTS[c.type] || CAR_FOOTPRINTS[c.kind] || CAR_FOOTPRINTS.car;
 }
 // A person's small footprint against the actual rotated vehicle, rather than a broad bumper circle.
 function carPersonOverlap(c,p,x=c.x,y=c.y,hx=c.hx,hy=c.hy) {
@@ -5468,7 +5498,7 @@ function resolveCruiserContact(c, o, hit) {
     if (c.pursuit && movingPlayer && closing > 0.35 && Math.abs(o.v) > 0.7 && rear < -0.06 && Math.abs(nx * o.hy - ny * o.hx) > 0.5) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
     }
-    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16); damageCar(c, (closing - 0.5) * 10); } // (a proper knock: both of them)
+    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 10 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     c.v *= c.pursuit ? .55 : .15;
     if (movingPlayer) o.v *= 0.65;
   }
@@ -5594,6 +5624,8 @@ let carId = 0;
 function addCar(props) {
   const c = { id: carId++, v: 0, brake: false, off: 0, cruise: 1 + Math.random() * 0.5, kind: 'car', ...props };
   if (c.body === TAXI && c.kind === 'car') c.kind = 'taxi';
+  if (c.kind === 'car' && !c.type) c.type = pickCarType();
+  if (!('cruise' in props)) c.cruise *= vehicleStats(c).cruise;
   c.ex = c.x; c.ey = c.y; plan(c); cars.push(c);
   return c;
 }
@@ -5920,7 +5952,7 @@ function stepTraffic(dt, t, everywhere = false) {
 
     const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1));
     c.brake = target < c.v;
-    c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : code(c) || c.rush ? 1.4 : 0.8) * dt);
+    c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : (code(c) || c.rush ? 1.4 : 0.8) * vehicleStats(c).accel) * dt);
     const d = c.v * dt, step = Math.min(d, c.left);
     const nextX=vert?c.x:worldCoord(c.x+dir*step),nextY=vert?worldCoord(c.y+dir*step):c.y;
     if(!streetSceneCarClear(nextX+c.hy*c.off,nextY-c.hx*c.off,c.hx,c.hy,...carFootprint(c))) {
@@ -6156,7 +6188,7 @@ function damageCar(c, n) {
   if (!c || c.wrecked || !(n > 0)) return;
   if (c.remote) return typeof netHurtCar === 'function' && netHurtCar(c, n); // (another player's: it's theirs to dent, net.js)
   if (c.parked && !playerCar(c) && !c.patrol) c.alarmT = T;
-  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n);
+  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n / vehicleStats(c).strength); // (a van shrugs off what crumples a hatchback)
   if (c.dmg >= DMG_FIRE && c.fireT == null) c.fireT = 0; // alight
   if (c.fireT != null && !playerCar(c) && !c.parked) { c.parked = true; c.v = 0; c.ex = c.x; c.ey = c.y; c.pursuit = false; c.bail = true; } // (whoever's driving it stops and gets out)
 }
@@ -6181,7 +6213,7 @@ function createCarIncident(c){
   const volatile=!!(c.owned||playerCar(c));
   Object.assign(c,{fireT:c.fireT??0,dmg:DMG_FIRE});
   if(!playerCar(c))Object.assign(c,{parked:true,v:0,ex:c.x,ey:c.y,bail:true});
-  const [hl,hw,top]=VEHICLES[c.kind],x=c.x+c.hx*hl*.55,y=c.y+c.hy*hl*.55;
+  const [hl,hw,top]=vehicleDims(c),x=c.x+c.hx*hl*.55,y=c.y+c.hy*hl*.55;
   const f={id:++fireIncidentId,kind:'car',x:c.x,y:c.y,born:T,car:c,volatile,nodes:[-.5,.5].map(s=>fireNode(x-c.hy*hw*s,y+c.hx*hw*s,top+.04,volatile?2:4))};
   c.fireIncident=f;cityFires.push(f);if(typeof registerIncident==='function')registerIncident(f);return f;
 }
@@ -6268,7 +6300,7 @@ function hoseSurfaceHit(from,to){
  const extend=Math.min(.22,len*.35),end=[from[0]+ex*(1+extend/len),from[1]+ey*(1+extend/len),from[2]+ez*(1+extend/len)];
  let best=peeObjectHit(...from,...end,true);
  const offer=h=>{if(h&&(!best||h.t<best.t))best=h;};
- for(const c of cars)if(!c.wrecked||c.fireIncident){const v=VEHICLES[c.kind];if(v&&near(c.x,c.y,from[0],from[1])<3.5)offer(peeBoxHit(...from,...end,{x:c.x,y:c.y,c:c.hx,s:c.hy,hl:v[0],hw:v[1],z0:terrainHeight(c.x,c.y),z1:terrainHeight(c.x,c.y)+v[2]}));}
+ for(const c of cars)if(!c.wrecked||c.fireIncident){const v=vehicleDims(c);if(v&&near(c.x,c.y,from[0],from[1])<3.5)offer(peeBoxHit(...from,...end,{x:c.x,y:c.y,c:c.hx,s:c.hy,hl:v[0],hw:v[1],z0:terrainHeight(c.x,c.y),z1:terrainHeight(c.x,c.y)+v[2]}));}
  const steps=Math.ceil(len/.018);let prev=from;
  for(let k=1;k<=steps;k++){
   const t=k/steps,p=from.map((v,j)=>v+(end[j]-v)*t),x=worldCoord(p[0]),y=worldCoord(p[1]),ground=terrainHeight(x,y),height=map[idx(x,y)];
@@ -11574,7 +11606,7 @@ function courierLadderNear() {
 // A car you own is a car in `cars` flagged `owned`: always parked where you left it (never handed back to the
 // traffic), yours to get into without it being a crime, faster or slower depending on the model.
 const CAR_MODELS = {
-  car_hatch: { body: GREEN, top: 2.0, boost: 2.9 }, car_sedan: { body: BLUE, top: 2.3, boost: 3.3 }, car_sports: { body: RED, top: 2.8, boost: 4.2 },
+  car_hatch: { body: GREEN, type: 'hatch' }, car_sedan: { body: BLUE, type: 'car' }, car_sports: { body: RED, type: 'sports' }, // (how each drives: VEHICLE_STATS, traffic.js)
 };
 // a home is the apartment building on a lot (any cell of it: they share one SHOP), and how big a place you bought
 ITEMS.home_island = { name: 'Fern Island house', price: 6800, kind: 'home' };
@@ -11600,7 +11632,7 @@ function laneNear(x, y) {
 }
 // a car of yours, parked at (x, y) facing (hx, hy) (exactly there, or pulled in to the kerb)
 function spawnOwnedCar(model, x, y, hx, hy, exact = false) {
-  const m = CAR_MODELS[model], c = addCar({ x, y, hx, hy, body: m.body, owned: true, model, top: m.top, boost: m.boost, mine: true });
+  const m = CAR_MODELS[model], c = addCar({ x, y, hx, hy, body: m.body, owned: true, model, type: m.type, mine: true });
   if (!exact) parkCar(c); else { c.ex = c.x; c.ey = c.y; c.parked = true; }
   owned.cars.push(c);
   return c;
@@ -14043,6 +14075,9 @@ function loadFerryJourney(journey) {
 // every client applies the same way so nobody needs a server to referee (MULTIPLAYER_PLAN.md). Each client still runs
 // its own city; the network only carries players, their chat and the shared clock. The transport and the drawing are in
 // net.js.
+
+// a car's type (VEHICLES, traffic.js) as another player sent it: one we know, or none (an ordinary car)
+const netCarType = t => typeof t === 'string' && Object.hasOwn(VEHICLE_STATS, t) && Object.hasOwn(VEHICLES, t) ? t : undefined;
 const NET_PROTOCOL = 13; // shared homes/transit plus returning police and visible held/smoking props
 // (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides)
 const NET_MAX_PEERS = 7; // others in the room (eight players in all: everyone connects to everyone)
@@ -14112,7 +14147,7 @@ function netCheckTick(d) {
   const out = { t: d.t, x: d.x, y: d.y, z: clamp(d.z, -5, 200), a: d.a, mode: d.mode, rk: d.rk, pose, held: typeof d.held === 'string' ? d.held.slice(0, 24) : '', stars: clamp(d.stars | 0, 0, 5) };
   if (d.loc && netNum(d.loc.x) && netNum(d.loc.y)) out.loc = { x: worldCoord(d.loc.x), y: worldCoord(d.loc.y), inside: !!d.loc.inside };
   if (d.veh && typeof d.veh === 'object' && typeof d.veh.kind === 'string' && d.veh.kind.length < 16 && netNum(d.veh.body))
-    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, shift: !!d.veh.shift };
+    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, shift: !!d.veh.shift };
   if(['cigarette','joint','pipe'].includes(d.smoking))out.smoking=d.smoking;
   if(netNum(d.heldUses))out.heldUses=clamp(d.heldUses,0,999);
   if (Array.isArray(d.cops)) out.cops = netCheckCops(d.cops);
@@ -14179,7 +14214,7 @@ function netCheckParked(d) {
   const out = [];
   for (const c of d.slice(0, NET_PARKED_MAX)) {
     if (!c || !netCarId(c.id) || typeof c.kind !== 'string' || c.kind.length > 15 || !netNum(c.body) || !netNum(c.x) || !netNum(c.y) || !netNum(c.a)) continue;
-    out.push({ id: c.id, kind: c.kind, body: c.body | 0, x: worldCoord(c.x), y: worldCoord(c.y), a: c.a, dmg: netNum(c.dmg) ? clamp(c.dmg, 0, 200) : 0,
+    out.push({ id: c.id, kind: c.kind, type: netCarType(c.type), body: c.body | 0, x: worldCoord(c.x), y: worldCoord(c.y), a: c.a, dmg: netNum(c.dmg) ? clamp(c.dmg, 0, 200) : 0,
       wrecked: !!c.wrecked, locked: !!c.locked, patrol: !!c.patrol, ev: !!c.ev });
   }
   return out;
@@ -14491,7 +14526,7 @@ function stepWalkerMarks(key, x, y, ground) {
   if (puddleAt(fx, fy)) puddleSplash(worldCoord(fx), worldCoord(fy), key === 'me' ? 7 : 4, w.hx * d * 30, w.hy * d * 30, key === 'me' ? 0.8 : 0.6);
 }
 function stepCarMarks(m, dt) {
-  const kind = VEHICLES[m.kind];
+  const kind = vehicleDims(m);
   if (!kind || m.parked || m.wrecked) { markLast.delete(m); return; }
   const x = m.ex ?? m.x, y = m.ey ?? m.y, last = markLast.get(m);
   if (!last || Math.hypot(rel(x - last.x), rel(y - last.y)) > 0.6) { markLast.set(m, { x, y, t: T, spray: 0 }); return; }
@@ -19477,7 +19512,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
 // a car on fire (damage.js): flames out of the bonnet, licking up the windscreen, higher as it goes on
 function drawCarFire(m, vx, vy, hx, hy) {
   if(!burning(m))return;
-  const f=m.fireIncident,[hl,hw,top]=VEHICLES[m.kind];
+  const f=m.fireIncident,[hl,hw,top]=vehicleDims(m);
   if(fireActive(f)){
     for(const [k,n]of f.nodes.entries())if(n.heat>0)
       drawFirePlume(vx+hx*hl*.55-hy*hw*(k-.5),vy+hy*hl*.55+hx*hw*(k-.5),top,.085,.2,m.id*.37+k*3,n.heat/n.max);
@@ -19514,7 +19549,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
 }
 function drawVehicle(m, vx, vy, hx, hy) {
   const savedEye=eye,savedFrame=vehicleDrawFrame;
-  const frame=vehicleGroundFrame(VEHICLES[m.kind],px+vx,py+vy,hx,hy);
+  const frame=vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy);
   eye-=frame.z;vehicleDrawFrame={...frame,vx,vy};
   try { drawVehicleBody(m, vx, vy, hx, hy); }
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
@@ -19585,6 +19620,16 @@ function drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fob
     return set(i, ' ', 0), true;
   });
 }
+// a police car's push bar: two uprights off the front bumper and two rails across them, black steel with a rubber
+// face along the top rail. From the street it's the first thing you see of one coming the other way.
+const PUSH_BAR = { out: 0.016, post: 0.36, rail: 0.62, z0: 0.008, z1: 0.07, rails: [0.026, 0.056], th: 0.0055 };
+function drawPushBar(vx, vy, hx, hy, hl, hw, wreck) {
+  const at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v], P = PUSH_BAR, u = hl + P.out;
+  const steel = (i, t, L) => { const f = HIT.face; BG[i] = C(GRAY, wreck ? 0.5 : (f === 5 ? 1.6 : 0.9) + L * 0.12 * shadeFace(f)); return set(i, ' ', 0), true; };
+  for (const sd of [-1, 1]) { const [x, y] = at(u - P.out / 2, sd * P.post * hw); vehicleDrawBox(boxAt(x, y, hx, hy, P.out / 2 + P.th, P.th, P.z0, P.z1), steel); } // the uprights, from the bumper
+  for (const z of P.rails) { const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th, P.rail * hw, z - P.th, z + P.th), steel); }
+  const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th * 1.4, P.post * hw * 1.15, P.z1 - 0.012, P.z1), (i, t, L) => (BG[i] = C(BLACK, 0), set(i, ' ', 0), true)); // the rubber pad on top
+}
 function turnSignal(m) {
   if (!m.nh || m.player || m.wrecked || m.parked || m.pursuit || m.remote || !(m.left < SIGNAL_FROM)) return 0;
   return Math.sign(-m.nh[0] * m.hy + m.nh[1] * m.hx);
@@ -19592,15 +19637,18 @@ function turnSignal(m) {
 function drawVehicleBody(m, vx, vy, hx, hy) {
   drawCarFire(m, vx, vy, hx, hy);
   if (m.kind === 'amb') return drawAmbulance(m, vx, vy, hx, hy);
-  let [hl, hw, top, cab, chl, cof] = VEHICLES[m.kind]; const wreck = !!m.wrecked, lightsOn = !wreck && (night > 0.4 || overcast > 0.5);
-  const sport = m.model === 'car_sports' && !wreck; // (the sports car: low, its cabin set back, pop-up lamps, a wing)
+  let [hl, hw, top, cab, chl, cof] = vehicleDims(m); const wreck = !!m.wrecked, lightsOn = !wreck && (night > 0.4 || overcast > 0.5);
+  const type = m.kind === 'car' ? m.type : null; // (the traffic's kinds of car: VEHICLES, traffic.js)
+  const sport = (m.model === 'car_sports' || type === 'sports') && !wreck; // (the sports car: low, its cabin set back, pop-up lamps, a wing)
+  const police = m.kind === 'police' && !wreck; // (black and white: a dark body, white doors and roof, a push bar on the nose)
+  const wheel = type === 'suv' || type === 'pickup' ? 1.2 : type === 'van' ? 1.08 : 1, beltZ = type ? top * 2 / 3 : 0.05; // (bigger wheels under the tall ones)
   if (sport) [top, cab, chl, cof] = SPORT_SHAPE;
   // damage (damage.js): dents and scrapes over the body, more of them the worse it is; a wreck is burnt black
   const dmg = m.dmg || 0, dented = (u, w) => dmg >= DMG_DENTS && hash(Math.floor(u * 22), Math.floor(w * 40), m.id) < (dmg - 15) / 160;
   const alarmFlash = carAlarming(m) && fract(T * 1.5) < 0.5; // (an alarm going: every light on it flashing)
   const fobBlinking = m.owned && m.fobBlinkAt !== undefined && T - m.fobBlinkAt < 2.4 || carAlarming(m);
   const fobHeadlight = !fobBlinking || (carAlarming(m) ? alarmFlash : Math.floor((T - m.fobBlinkAt) * 4) % 2 === 0);
-  const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : m.body, burnt = wreck ? 0.35 : 1;
+  const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
   const sig = turnSignal(m), blink = sig && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; // (the indicator, a click and a half a second; not in step with every other car's)
   const amber = v => sig && Math.sign(v) === sig ? C(ORANGE, blink ? 15 : 5) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
   // body: wheels and a dark sill along the bottom, headlights and grille at the front, tail lights at the back
@@ -19616,6 +19664,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
         const lu = Math.abs(u - SPORT_LAMP.u * hl) - SPORT_LAMP.hl, lv = Math.abs(Math.abs(v) - SPORT_LAMP.v * hw) - SPORT_LAMP.hw * hw;
         if (lu < 0 && lv < 0) return paint(lvB + .6 - roadLine(Math.max(lu, lv), .004, fp) * .7);
       }
+      if (type === 'pickup' && u < cof - chl - 0.01 && u > -hl + 0.014 && Math.abs(v) < hw - 0.012) { BG[i] = C(GRAY, 0.8 + L * 0.12 + (fract(v * 70) < 0.3 ? 0.5 : 0)); return set(i, ' ', 0), true; } // the open bed: its ribbed floor, down inside the sides
       if (m.kind === 'amb' && Math.max(Math.abs(u), Math.abs(v)) < 0.05 && Math.min(Math.abs(u), Math.abs(v)) < .017) { BG[i] = C(RED, 9 + L * .2); return set(i, ' ', 0), true; }
       return paint(lvB + .6 - roadLine(hw * .8 - Math.abs(v), .006, fp) * .5);
     }
@@ -19650,25 +19699,27 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (f === 6) return set(i, ' ', 0), true;
     // the sides: round wheels (tyre, rim, hub) in arches, a dark sill, a creased beltline, door shut lines
     for (const wc of [hl * 0.62, -hl * 0.62]) {
-      const dr = Math.hypot(u - wc, (w - .03) * 1.0);
-      if (dr < .036) { BG[i] = dr < .012 ? C(GRAY, 5 + L * .3) : dr < .022 ? C(GRAY, 2.5 + L * .25 + (w > .03 ? .6 : 0)) : C(BLACK, 0); return set(i, ' ', 0), true; }
-      if (dr < .042 && w > .03) return paint(lvB * .45); // the arch's shadow
+      const dr = Math.hypot(u - wc, w - .03 * wheel) / wheel;
+      if (dr < .036) { BG[i] = dr < .012 ? C(GRAY, 5 + L * .3) : dr < .022 ? C(GRAY, 2.5 + L * .25 + (w > .03 * wheel ? .6 : 0)) : C(BLACK, 0); return set(i, ' ', 0), true; }
+      if (dr < .042 && w > .03 * wheel) return paint(lvB * .45); // the arch's shadow
     }
-    if (w < 0.022) { BG[i] = C(GRAY, 1 + (w > .017 ? .5 : 0)); return set(i, ' ', 0), true; }
+    if (w < 0.022 || type === 'suv' && w < 0.036) { BG[i] = C(GRAY, 1 + (w > (type === 'suv' ? .031 : .017) ? .5 : 0)); return set(i, ' ', 0), true; } // the sill (an SUV's deep plastic cladding)
+    if (police && w < top - 0.004 && Math.abs(u - cof) < chl) { BG[i] = C(WHITE, (2 + L * 0.5) * k - roadLine(Math.abs(u - cof), .003, fp) * 1.5 - (Math.abs(w - beltZ) < .004 ? .8 : 0)); return set(i, ' ', 0), true; } // the white doors
     if (m.kind === 'amb' && w > 0.06 && w < 0.13) { // the ambulance's side: windows up front, a red stripe and cross
       if (u > hl * 0.55 && w > 0.09) { BG[i] = C(CYAN, 2 + L * 0.15 + (w > .11 ? .6 : 0)); return set(i, ' ', 0), true; }
       if (Math.abs(w - 0.08) < 0.008) { BG[i] = C(RED, 9 + L * .2); return set(i, ' ', 0), true; }
       if (Math.abs(u) < 0.03 && w > 0.095 && w < .125 && (Math.abs(u) < .01 || Math.abs(w - .11) < .01)) { BG[i] = C(RED, 10 + L * .2); return set(i, ' ', 0), true; }
     }
     if (m.kind === 'fire' && w > 0.05) { BG[i] = C(GRAY, 1.6 + L * .3 * k + (Math.abs(fract(u * 12) - 0.5) < 0.06 ? -.8 : roadBands(w, .01, .5, fp) * .4)); return set(i, ' ', 0), true; } // roller-shutter lockers
-    const belt = Math.abs(w - 0.05), seam = cab ? Math.min(Math.abs(u - (cof + chl)), Math.abs(u - cof), Math.abs(u - (cof - chl))) : 1;
-    return paint(lvB + (w > .05 && belt < .004 ? .7 : 0) - (w < .05 && belt < .005 ? .6 : 0) - roadLine(seam, .003, fp) * .7 - (w < .035 ? .3 : 0));
+    const belt = Math.abs(w - beltZ), seam = cab ? Math.min(Math.abs(u - (cof + chl)), Math.abs(u - cof), Math.abs(u - (cof - chl))) : 1;
+    return paint(lvB + (w > beltZ && belt < .004 ? .7 : 0) - (w < beltZ && belt < .005 ? .6 : 0) - roadLine(seam, .003, fp) * .7 - (w < .035 ? .3 : 0));
   });
   // cabin: glass all round with the sky in it, pillars at the corners, a roof
   if (cab) vehicleDrawBox(boxAt(vx + hx * cof, vy + hy * cof, hx, hy, chl, hw * (sport ? .84 : 0.9), top, cab), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w;
     if (sport && f === 5 && sportStripe(v)) { BG[i] = C(WHITE, 8 + L * .3); return set(i, ' ', 0), true; }
-    if (f === 5 || f === 6) { BG[i] = C(body, (1.5 + L * 0.45) * shadeFace(f) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
+    if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
+    if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { BG[i] = C(body, Math.max(.6, (1.5 + L * 0.45) * shadeFace(f) * burnt - (f > 2 && Math.abs(u - chl * 0.3) < .003 ? .6 : 0))); return set(i, ' ', 0), true; } // a van: panel sides and back doors, glass only up front
     const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
@@ -19682,6 +19733,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   if (m.kind === 'taxi') vehicleDrawBox(boxAt(vx, vy, hx, hy, 0.03, 0.05, roof, roof + 0.02), (i, t, L) => {
     BG[i] = C(YEL, (lightsOn ? 13 : 9) * (HIT.face === 5 ? 1 : shadeFace(HIT.face))); return set(i, ' ', 0), true;
   });
+  if (m.kind === 'police') drawPushBar(vx, vy, hx, hy, hl, hw, wreck);
   if (m.ev || m.patrol) vehicleDrawBox(boxAt(vx + hx * (m.kind === 'amb' ? hl * 0.7 : 0), vy + hy * (m.kind === 'amb' ? hl * 0.7 : 0), hx, hy, 0.02, hw * 0.8, roof, roof + 0.015), (i, t, L) => {
     const side = HIT.v > 0 ? RED : BLUE, on = !wreck && lightsOn_(m) && strobe() === side; // the light bar: red on one side, blue the other
     BG[i] = on ? C(WHITE, 15) : C(side, 3 + (HIT.face === 5 ? .8 : 0)); return set(i, ' ', 0), true;
@@ -31840,13 +31892,8 @@ function hail() {
 // it goes back to its station.
 
 const EV_NAME = { amb: 'ambulance', fire: 'fire engine', police: 'police car' };
-// multipliers on an ordinary car's driving (main.js drive): pickup, braking, steering, grip; and its own top speeds
-const EV_HANDLING = {
-  amb: { accel: 1.35, brake: .8, steer: .7, grip: .85, top: 2.0, boost: 2.6 }, // heavy and slow to turn, but quick off the line
-  fire: { accel: .7, brake: .65, steer: .55, grip: .8, top: 1.7, boost: 2.1 }, // the heaviest thing on the road: everything takes a while
-  police: { accel: 1.25, brake: 1.15, steer: 1.12, grip: 1.1, top: 2.6, boost: 3.6 }, // built for it
-};
-const NO_HANDLING = { accel: 1, brake: 1, steer: 1, grip: 1 };
+// how each drives: its line in VEHICLE_STATS (traffic.js), as every vehicle's is
+const EV_HANDLING = { amb: VEHICLE_STATS.amb, fire: VEHICLE_STATS.fire, police: VEHICLE_STATS.police };
 
 // the station vehicle within reach, waiting at its kerb
 function nearStationVehicle(r = .5) {
@@ -32490,7 +32537,7 @@ function stepCarDamage(dt) {
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
-    const [hl, , top] = VEHICLES[c.kind], ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
+    const [hl, , top] = vehicleDims(c), ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
     haze.push({ at: '', kind: black ? 'soot' : 'engine', s: 0.1, x: c.x + ax * at + (Math.random() - 0.5) * 0.04, y: c.y + ay * at + (Math.random() - 0.5) * 0.04, z: top,
       r: 0.045, rMax: black ? 0.22 : 0.2, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: black ? 1 / 3 : 1 / 3, seed: Math.random() * 100 });
   }
@@ -32506,7 +32553,7 @@ const BLAST_HURT_R = 1.1, BLAST_HURT = 60; // on foot: 60 health right at it, no
 const BLAST_CAR_R = 0.7, BLAST_CAR_HURT = 25; // at the wheel of another car beside it: the doors take some of it
 const BLAST_DENT_R = 0.8, BLAST_DENT = 80; // the cars round it: dented and smoking close by, and one already badly hit goes up in turn
 function carBang(c) {
-  const g0 = terrainHeight(c.x, c.y), top = g0 + (VEHICLES[c.kind]?.[2] || 0.15);
+  const g0 = terrainHeight(c.x, c.y), top = g0 + (vehicleDims(c)[2] || 0.15);
   BLASTS.push({ x: c.x, y: c.y, z: g0 + 0.12, top, t: T });
   while (BLASTS.length > 6) BLASTS.shift();
   if (c === radio.car) { radio.car = null; if (radio.cur?.who === 'car') radioStop(); } // (its stereo's gone with it)
@@ -59199,7 +59246,7 @@ function netSendTick(now) {
   if (skatingNow() && !car && !SK.bailAt) s.sk = { yaw: SKB.yaw, nose: SKB.pitch, roll: SKB.roll, st: SK.stance };
   if(fx.smoke>0)s.smoking=fx.smokeKind==='joint'?'joint':fx.pipe?'pipe':'cigarette';
   if(it&&ITEMS[it.id])s.heldUses=Math.max(0,it.uses||0);
-  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren };
+  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren };
   net.lastSent = s;
   net.tx.send('tick', s);
 }
@@ -59221,7 +59268,7 @@ function netMyParked() {
 }
 function netSendParked(to) {
   if (!net.on || !NET_FEATURES.cars) return;
-  net.tx.send('parked', netMyParked().map(c => ({ id: c.netId, kind: c.kind, body: c.body, x: c.x, y: c.y, a: Math.atan2(c.hy, c.hx), dmg: c.dmg || 0,
+  net.tx.send('parked', netMyParked().map(c => ({ id: c.netId, kind: c.kind, type: c.type, body: c.body, x: c.x, y: c.y, a: Math.atan2(c.hy, c.hx), dmg: c.dmg || 0,
     wrecked: !!c.wrecked || c.fireT != null, locked: !!c.owned, patrol: !!c.patrol, ev: !!c.ev })), to);
 }
 // every frame: the stand-ins match what everyone's told us (made, moved, or gone)
@@ -59240,7 +59287,7 @@ function netSyncCars(now) {
   for (const [id, w] of want) {
     let c = net.cars.get(id);
     if (!c) { c = { id: ++carId, remote: true, netId: id, path: [], last: [0, 0], off: 0 }; net.cars.set(id, c); cars.push(c); }
-    Object.assign(c, { owner: w.owner, kind: w.kind, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
+    Object.assign(c, { owner: w.owner, kind: w.kind, type: w.type, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
       brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop,
       state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined }); // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
   }
@@ -61622,13 +61669,13 @@ function drive(dt) {
   // A wreck disables controls but need not have the PIT manoeuvre's spin timer.
   const c = me, spun = c.spunT > T, disabled = spun || c.wrecked;
   const f = disabled ? 0 : controllerAxis((K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),'throttle'), s = disabled ? 0 : controllerAxis((K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0),'steer');
-  const H = c.handling || NO_HANDLING; // (an ambulance, fire engine or police car drives like one: emergency-theft.js)
+  const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
   const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
   if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; }
   if (f > 0) c.v += (c.v < 0 ? 2.5 * braking : acceleration) * f * dt;
   else if (f < 0) c.v -= (c.v > 0 ? 2.5 * braking : 0.8 * acceleration) * -f * dt;
   else c.v *= 1 - 0.7 * dt;
-  c.v = clamp(c.v, -0.5, (K.ShiftLeft || K.ShiftRight ? c.boost || 3.2 : c.top || 2.2) * carPower(c)); // (a car you own goes as fast as its model; a smoking one doesn't)
+  c.v = clamp(c.v, -0.5, (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c)); // (as fast as its kind goes; a smoking one doesn't)
   if (c.wrecked) c.v = 0;
   const handbrake = !!K.Space && !spun, fast = Math.abs(c.v) > 0.8;
   if (handbrake) c.v *= Math.exp(-dt * (fast ? 0.65 : 5) * braking);
@@ -61695,7 +61742,8 @@ function drive(dt) {
     const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * (hitCar ? vehicleStats(hitCar).strength : 1)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
     if (hitCar && !hitCar.player && impact > 0.1) hitCar.v = (hitCar.v || 0) * 0.5; // (shunted: it loses its way too)

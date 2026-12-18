@@ -3,7 +3,36 @@
 const VEHICLES = {
   car: [0.21, 0.09, 0.075, 0.13, 0.11, -0.02], taxi: [0.21, 0.09, 0.075, 0.13, 0.11, -0.02],
   police: [0.22, 0.09, 0.075, 0.13, 0.11, -0.02], amb: [0.25, 0.1, 0.15, 0, 0, 0], fire: [0.37, 0.1, 0.14, 0.17, 0.06, 0.29],
+  // the traffic's own kinds of car (c.type, on a kind 'car'): a short hatchback, its roof running to the tail; a tall
+  // SUV on big wheels; a pickup, its cab forward of an open bed; a van, all cabin; and the sports car (property.js)
+  hatch: [0.18, 0.088, 0.075, 0.135, 0.1, -0.05], suv: [0.22, 0.1, 0.095, 0.165, 0.13, -0.045],
+  pickup: [0.25, 0.1, 0.085, 0.155, 0.065, 0.065], van: [0.23, 0.1, 0.08, 0.175, 0.185, -0.03], sports: [0.21, 0.09, 0.075, 0.13, 0.11, -0.02],
 };
+// a vehicle's size and shape (VEHICLES): its type's, if it's one of the traffic's kinds of car, else its kind's
+const vehicleDims = c => c.kind === 'car' && VEHICLES[c.type] || VEHICLES[c.kind] || VEHICLES.car;
+// How each drives (never shown): multipliers on an ordinary car's pickup, braking, steering and grip (main.js drive);
+// the top speed it's driven at, and flat out (Shift); how much a crash takes out of it (strength: damage.js divides by
+// it, and a car hitting another hits as hard as it's strong); and how fast the traffic drives one (cruise).
+const VEHICLE_STATS = {
+  car: { accel: 1, brake: 1, steer: 1, grip: 1, top: 2.3, boost: 3.3, strength: 1, cruise: 1 }, // (a saloon)
+  taxi: { accel: 1, brake: 1, steer: 1.05, grip: 1, top: 2.2, boost: 3.2, strength: 1, cruise: 1 },
+  hatch: { accel: 1.1, brake: 1.05, steer: 1.18, grip: 1.05, top: 2.0, boost: 2.9, strength: 0.8, cruise: 0.95 }, // nippy, light, flimsy
+  suv: { accel: 0.9, brake: 0.85, steer: 0.85, grip: 0.95, top: 2.2, boost: 3.1, strength: 1.4, cruise: 1 }, // heavy and tall: leans on its brakes
+  pickup: { accel: 0.85, brake: 0.8, steer: 0.78, grip: 0.9, top: 2.1, boost: 3.0, strength: 1.6, cruise: 0.95 }, // built like a tank, turns like one
+  van: { accel: 0.75, brake: 0.8, steer: 0.75, grip: 0.88, top: 1.9, boost: 2.6, strength: 1.3, cruise: 0.85 }, // slow everything
+  sports: { accel: 1.4, brake: 1.2, steer: 1.2, grip: 1.15, top: 2.8, boost: 4.2, strength: 0.75, cruise: 1.1 }, // quick, sharp and fragile
+  police: { accel: 1.25, brake: 1.15, steer: 1.12, grip: 1.1, top: 2.6, boost: 3.6, strength: 1.5, cruise: 1 }, // built for it, and a push bar
+  amb: { accel: 1.35, brake: .8, steer: .7, grip: .85, top: 2.0, boost: 2.6, strength: 1.7, cruise: 1 }, // heavy and slow to turn, but quick off the line
+  fire: { accel: .7, brake: .65, steer: .55, grip: .8, top: 1.7, boost: 2.1, strength: 3, cruise: 1 }, // the heaviest thing on the road: everything takes a while
+};
+const vehicleStats = c => c && (c.kind === 'car' && VEHICLE_STATS[c.type] || VEHICLE_STATS[c.kind]) || VEHICLE_STATS.car;
+// the traffic's mix of cars, by weight
+const CAR_TYPE_MIX = [['car', 40], ['hatch', 22], ['suv', 18], ['pickup', 10], ['van', 10]];
+function pickCarType(r = Math.random()) {
+  let w = r * CAR_TYPE_MIX.reduce((s, [, n]) => s + n, 0);
+  for (const [t, n] of CAR_TYPE_MIX) if ((w -= n) < 0) return t;
+  return 'car';
+}
 
 // ---- traffic lights, at intersections where three or four streets meet (corners and the bridges just flow).
 // 16s cycle: vertical green 0-6, yellow 6-7, all red 7-8, horizontal green 8-14, yellow, all red.
@@ -80,8 +109,9 @@ const BODIES = [RED, BLUE, WHITE, TAXI, TAXI, GREEN, GRAY];
 // World units are 10m: 72km/h, 4.5m/s² acceleration and 9m/s² braking.
 const COP_CAR_SPEED = 2, COP_CAR_ACCEL = 0.45, COP_CAR_BRAKE = 0.9;
 const CAR_FOOTPRINTS = { car: [0.24, 0.11], amb: [0.25, 0.1], fire: [0.37, 0.1] };
+for (const t of ['hatch', 'suv', 'pickup', 'van']) CAR_FOOTPRINTS[t] = [VEHICLES[t][0] + 0.03, VEHICLES[t][1] + 0.02]; // (as an ordinary car's is round its body)
 function carFootprint(c) {
-  return CAR_FOOTPRINTS[c.kind] || CAR_FOOTPRINTS.car;
+  return c.kind === 'car' && CAR_FOOTPRINTS[c.type] || CAR_FOOTPRINTS[c.kind] || CAR_FOOTPRINTS.car;
 }
 // A person's small footprint against the actual rotated vehicle, rather than a broad bumper circle.
 function carPersonOverlap(c,p,x=c.x,y=c.y,hx=c.hx,hy=c.hy) {
@@ -123,7 +153,7 @@ function resolveCruiserContact(c, o, hit) {
     if (c.pursuit && movingPlayer && closing > 0.35 && Math.abs(o.v) > 0.7 && rear < -0.06 && Math.abs(nx * o.hy - ny * o.hx) > 0.5) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
     }
-    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16); damageCar(c, (closing - 0.5) * 10); } // (a proper knock: both of them)
+    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 10 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     c.v *= c.pursuit ? .55 : .15;
     if (movingPlayer) o.v *= 0.65;
   }
@@ -249,6 +279,8 @@ let carId = 0;
 function addCar(props) {
   const c = { id: carId++, v: 0, brake: false, off: 0, cruise: 1 + Math.random() * 0.5, kind: 'car', ...props };
   if (c.body === TAXI && c.kind === 'car') c.kind = 'taxi';
+  if (c.kind === 'car' && !c.type) c.type = pickCarType();
+  if (!('cruise' in props)) c.cruise *= vehicleStats(c).cruise;
   c.ex = c.x; c.ey = c.y; plan(c); cars.push(c);
   return c;
 }
@@ -575,7 +607,7 @@ function stepTraffic(dt, t, everywhere = false) {
 
     const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1));
     c.brake = target < c.v;
-    c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : code(c) || c.rush ? 1.4 : 0.8) * dt);
+    c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : (code(c) || c.rush ? 1.4 : 0.8) * vehicleStats(c).accel) * dt);
     const d = c.v * dt, step = Math.min(d, c.left);
     const nextX=vert?c.x:worldCoord(c.x+dir*step),nextY=vert?worldCoord(c.y+dir*step):c.y;
     if(!streetSceneCarClear(nextX+c.hy*c.off,nextY-c.hx*c.off,c.hx,c.hy,...carFootprint(c))) {

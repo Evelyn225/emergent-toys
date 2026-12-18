@@ -3,7 +3,7 @@
 // A car you own is a car in `cars` flagged `owned`: always parked where you left it (never handed back to the
 // traffic), yours to get into without it being a crime, faster or slower depending on the model.
 const CAR_MODELS = {
-  car_hatch: { body: GREEN, top: 2.0, boost: 2.9 }, car_sedan: { body: BLUE, top: 2.3, boost: 3.3 }, car_sports: { body: RED, top: 2.8, boost: 4.2 },
+  car_hatch: { body: GREEN, type: 'hatch' }, car_sedan: { body: BLUE, type: 'car' }, car_sports: { body: RED, type: 'sports' }, // (how each drives: VEHICLE_STATS, traffic.js)
 };
 // a home is the apartment building on a lot (any cell of it: they share one SHOP), and how big a place you bought
 ITEMS.home_island = { name: 'Fern Island house', price: 6800, kind: 'home' };
@@ -29,7 +29,7 @@ function laneNear(x, y) {
 }
 // a car of yours, parked at (x, y) facing (hx, hy) (exactly there, or pulled in to the kerb)
 function spawnOwnedCar(model, x, y, hx, hy, exact = false) {
-  const m = CAR_MODELS[model], c = addCar({ x, y, hx, hy, body: m.body, owned: true, model, top: m.top, boost: m.boost, mine: true });
+  const m = CAR_MODELS[model], c = addCar({ x, y, hx, hy, body: m.body, owned: true, model, type: m.type, mine: true });
   if (!exact) parkCar(c); else { c.ex = c.x; c.ey = c.y; c.parked = true; }
   owned.cars.push(c);
   return c;

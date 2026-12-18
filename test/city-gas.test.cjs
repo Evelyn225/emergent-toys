@@ -82,7 +82,7 @@ test('left to themselves, passing cars do pull in now and then, and none of them
   const r = j(`(() => {
     mode = 'drive';
     const ids = new Set(), done = new Set(); let stuck = 0;
-    for (let n = 0; n < 150 * 20; n++) { // (the whole city, not just round you)
+    for (let n = 0; n < 150 * 30; n++) { // (the whole city, not just round you; long enough that a slow-pulling mix of cars still shows a few)
       T += 0.05; stepTraffic(0.05, T, true);
       for (const c of cars) if (c.pit) { ids.add(c.id); if (c.pit.stuck > 20) stuck++; } else if (ids.has(c.id)) done.add(c.id);
     }

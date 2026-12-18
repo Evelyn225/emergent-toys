@@ -15,7 +15,7 @@ function damageCar(c, n) {
   if (!c || c.wrecked || !(n > 0)) return;
   if (c.remote) return typeof netHurtCar === 'function' && netHurtCar(c, n); // (another player's: it's theirs to dent, net.js)
   if (c.parked && !playerCar(c) && !c.patrol) c.alarmT = T;
-  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n);
+  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n / vehicleStats(c).strength); // (a van shrugs off what crumples a hatchback)
   if (c.dmg >= DMG_FIRE && c.fireT == null) c.fireT = 0; // alight
   if (c.fireT != null && !playerCar(c) && !c.parked) { c.parked = true; c.v = 0; c.ex = c.x; c.ey = c.y; c.pursuit = false; c.bail = true; } // (whoever's driving it stops and gets out)
 }
