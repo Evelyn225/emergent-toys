@@ -27,7 +27,7 @@ test('a car about to turn blinks the indicators on that side, front and back; go
 test('driving in the rain: drops gather on the glass and the wipers sweep them off; dry, the wipers stay parked',async()=>{
   await reset();
   const r=await page.evaluate(()=>{
-    const c=cars.find(c=>!c.patrol&&!c.ev);me=c;c.player=true;mode='drive';px=c.x;py=c.y;a=Math.atan2(c.hy,c.hx);chaseOn=false;tod=14;env(0);
+    const c=cars.find(c=>!c.patrol&&!c.ev&&!partSheltered(c.x,c.y,.1));me=c;c.player=true;mode='drive';px=c.x;py=c.y;a=Math.atan2(c.hy,c.hx);chaseOn=false;tod=14;env(0);
     SCREEN_DROPS.length=0;Object.assign(wiper,{a:0,t:0,lastT:T,wet:0});rain=.8;
     const blade=()=>{const top=rows-DASH_ROWS,th=Math.PI-.2-wiper.a*WIPE_ARC,s=cols*cw*.36*.6,x=Math.floor(cols*.3+Math.cos(th)*s/cw),y=Math.floor(top-Math.sin(th)*s/FS);return BG[y*cols+x]===C(BLACK,0);}; // (a point 60% out along the left blade's arm)
     let most=0,moved=new Set(),swept=0;
