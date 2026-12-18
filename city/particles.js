@@ -158,7 +158,7 @@ function stepParticles(dt) {
     } else if (p.kind === 'leaf') {
       if (p.z > p.ground) { // tumbling down on the breeze
         const sway = Math.sin(p.age * 2.4 + p.seed * 20);
-        p.x += (HAZE_WIND[0] * 1.5 + Math.cos(p.seed * 30) * 0.01 * sway) * dt; p.y += (HAZE_WIND[1] * 1.5 + Math.sin(p.seed * 30) * 0.01 * sway) * dt;
+        const [wx, wy] = windVel(1.5); p.x += (wx + Math.cos(p.seed * 30) * 0.01 * sway) * dt; p.y += (wy + Math.sin(p.seed * 30) * 0.01 * sway) * dt;
         p.z = Math.max(p.ground, p.z + p.vz * (0.7 + 0.3 * Math.abs(sway)) * dt);
       }
     } else if (p.kind === 'spark') {

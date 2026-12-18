@@ -185,16 +185,29 @@ function architectureFasciaShade(o, i, t, L) {
 // scalloped hem
 // the wind in an awning's canvas: a breeze ripples it, rain and a storm whip it about (0.5 .. about 2)
 const clothWind = () => 0.5 + rain * 0.5 + (storm || 0) * 1.2 + snow * 0.3;
+// the valance as cloth (cloth.js), hung from its top edge: the wind pushes it out and lets it fall back, and a ripple
+// runs along it. The sheet's box has its normal (the awning's v) as u, so the hit is turned back into the awning's
+// own u, v and faces for the shading.
+function drawAwningValance(o, vx, vy) {
+  const wind = clothWind(), ph = o.ownerCell % 97, gust = clothGust(ph), h = o.z1 - o.z0;
+  const push = 0.004 * wind * gust * (0.6 + 0.4 * Math.sin(T * 1.6 + ph)), ripple = 0.0028 * wind * gust;
+  const box = { x: vx, y: vy, c: -o.s, s: o.c, hl: Math.abs(push) + ripple + 0.003, hw: o.hl, z0: o.z0, z1: o.z1,
+    disp: (v, w) => { const k = clamp((o.z1 - w) / h, 0, 1); return o.outSign * k * (push + ripple * Math.sin(v * 30 - T * (2.4 + wind) + ph)); } };
+  drawBox(box, (i, t, L) => {
+    const off = HIT.u; HIT.u = -HIT.v; HIT.v = off; HIT.face = HIT.face === 1 ? 3 : 4;
+    return architectureAwningShade(o, i, t, L * clothLight(2.5));
+  }, rayCloth);
+}
 function architectureAwningShade(o, i, t, L) {
   const sh = SHOP[o.ownerCell], col = sh.neon === WHITE ? RED : sh.neon;
   const stripe = fract(HIT.u * 20 + .25) < .5 ? col : WHITE, wind = clothWind(), ph = o.ownerCell % 97; // (each its own gusts)
   const ripple = Math.sin(HIT.u * 11 - T * (2.2 + wind) + ph) * Math.sin(T * 0.7 + ph * 0.3); // (a wave running along it, coming and going)
   if (o.part === 'valance') { // the hem lifting and dropping along its length, the cloth catching the light where it bellies out
-    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0, lift = .0045 * wind * (.5 + .5 * ripple);
+    const x = fract(HIT.u * 25) - .5, hem = HIT.w - o.z0, lift = .007 * wind * (.5 + .5 * ripple);
     if (hem < .006 * 4 * x * x + lift) return false; // (between the scallops)
     BG[i] = C(stripe, (1.6 + L * .2) * shadeFace(HIT.face) + ripple * wind * .3); return set(i, ' ', 0), true;
   }
-  BG[i] = C(stripe, (HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18) + (HIT.face === 5 ? ripple * wind * .2 : 0));
+  BG[i] = C(stripe, (HIT.face === 5 ? 1.9 + L * .24 : HIT.face === 6 ? .8 + L * .06 : 1.5 + L * .18) + (HIT.face === 5 ? ripple * wind * .45 : 0));
   return set(i, ' ', 0), true;
 }
 // the building's number on the front board of its entrance canopy, read from the pavement: white block letters on the
@@ -283,6 +296,7 @@ function drawArchitecture() {
     if (far < 0.02 || edge > far * tf) return;
     if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
       o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
+    if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
     lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
   });
 }

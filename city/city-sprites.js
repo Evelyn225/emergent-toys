@@ -223,7 +223,7 @@ function citySpritesDraw() {
   for (const s of stations) { const [vx, vy] = R(s.x, s.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, 1)) drawStationEntrance(s, vx, vy); }
   forNear(roofsB, o => {
     const [vx, vy] = R(o.x, o.y);
-    if (Math.hypot(vx, vy) < vis + 1 && inView(vx, vy, 0.6)) (o.kind === 'tank' ? drawTank : o.kind === 'antenna' ? drawAntenna : drawBoard)(o, vx, vy);
+    if (Math.hypot(vx, vy) < vis + 1 && inView(vx, vy, 0.6)) (o.kind === 'tank' ? drawTank : o.kind === 'antenna' ? drawAntenna : o.kind === 'flag' ? drawRoofFlag : drawBoard)(o, vx, vy);
   });
   for (const k of cranes) {
     if(k.hidden)continue;
@@ -242,7 +242,7 @@ function citySpritesDraw() {
   shopExteriors(); // barber poles, pharmacy crosses, lanterns, café boards, florists' buckets, bar signs (shop-exteriors.js)
   for (const s of stacks) {
     const [vx, vy] = R(s.x, s.y);
-    if (Math.abs(vx) < vis && Math.abs(vy) < vis && inView(vx, vy, 1.6)) { drawStack(s, vx, vy); drawShape(vx, vy, s.z + s.H, 1.6, 2.2, (i, u, z, du, dz, L) => smokeCell(i, u, z, L, s)); }
+    if (Math.abs(vx) < vis && Math.abs(vy) < vis && inView(vx, vy, 1.6)) { drawStack(s, vx, vy); const lean = stackSmokeLean(); drawShape(vx, vy, s.z + s.H, 2.2, 2.2, (i, u, z, du, dz, L) => smokeCell(i, u, z, L, s, lean)); }
   }
   forNear(lampsB, ({ x, y, ax, ay, top = LAMP_TOP }) => {
     const [vx, vy] = R(x, y), depth = dx * vx + dy * vy;
@@ -844,15 +844,15 @@ function drawBanner(o, vx, vy) {
   const at = v => [vx - s * v, vy + c * v], far = farDepth(vx, vy, hw), tc = midDepth(vx, vy), band0 = z0 + 0.025, bandH = 0.05;
   { const [ax, ay] = at(-hw - 0.01), [bx, by] = at(hw + 0.01); rod(ax, ay, z1 + 0.004, bx, by, z1 + 0.004, 0.004); } // the rail
   for (const e of [-1, 1]) { const [x, y] = at(e * hw * 0.85); rod(x, y, z1 + 0.004, x, y, ARCADE_Z, 0.0015, GRAY, 0.6); }
-  drawBox(boxAt(vx, vy, c, s, 0.003, hw, z0, z1), (i, t, L) => {
-    const f = HIT.face, v = HIT.v, w = HIT.w;
+  drawBox(clothBanner(boxAt(vx, vy, c, s, 0.003, hw, z0, z1), (o.x * 7.3 + o.y * 3.1) % 6.28), (i, t, L) => { // (cloth.js: it swings and ripples in the wind)
+    const f = HIT.face, v = HIT.v, w = HIT.w, fold = clothLight(3);
     if (w < z0 + 0.01 && fract((v + hw) * 45) > 0.5) return false; // the fringe
     const edge = Math.min(hw - Math.abs(v), z1 - w, w - z0 - 0.01) < 0.01;
-    BG[i] = C(o.col, (edge ? 3.5 : 2.2) + L * 0.3 + glow * (edge ? 3 : 1));
+    BG[i] = C(o.col, ((edge ? 3.5 : 2.2) + L * 0.3) * fold + glow * (edge ? 3 : 1));
     if (f !== 1 && f !== 2 || edge) return set(i, ' ', 0), true;
     const q = f === 1 ? (hw - v) / (2 * hw) : (v + hw) / (2 * hw);
     return set(i, signLine(word, q * n - 2, (band0 + bandH - w) / bandH, i, band0 + bandH / 2, tc, t, 2 * hw / n, bandH, far, ...(f === 1 ? [s, -c] : [-s, c])) ?? ' ', C(WHITE, Math.max(L, 10))), true;
-  });
+   }, rayCloth);
 }
 
 // the aquarium's sign: a neon fish in glass tube mounted off the wall over the doors, drawn as tube outlines on the
@@ -1559,9 +1559,12 @@ function drawStack(s, vx, vy) {
     return set(i, ' ', 0), true;
   }, rayFrustum);
 }
-// its smoke: curling off downwind as it rises (z from the stack's top)
-function smokeCell(i, u, sz, L, s) {
-  const cu = u - sz * 0.6 - Math.sin(T * 0.3 + s.x) * 0.1 * sz; // drifts downwind as it rises
+// how far a stack's smoke goes sideways on screen a cell up: the wind (cloth.js) seen from where you're looking
+function stackSmokeLean() { const [fx, fy] = clothWindDir(); return Math.min(0.75, 0.25 + 0.2 * clothWind()) * (-dy * fx + dx * fy); }
+// its smoke: curling off downwind as it rises (z from the stack's top). lean: how far it goes sideways on screen a cell
+// up, the wind (cloth.js) seen from here: side on it streams off, end on it hardly seems to lean at all
+function smokeCell(i, u, sz, L, s, lean = 0.6) {
+  const cu = u - sz * lean - Math.sin(T * 0.3 + s.x) * 0.1 * sz; // drifts downwind as it rises
   if (sz > 0 && sz < 2 && Math.abs(cu) < 0.15 + sz * 0.25) {
     const n = noise(cu * 4 + T * 0.2, sz * 3 - T * 0.6, 57 + s.x);
     if (n > 0.45 + sz * 0.15) { BG[i] = C(GRAY, (2 + n * 6) * (0.4 + 0.6 * amb) * (1 - sz / 2.2)); return set(i, ' ', 0), true; }

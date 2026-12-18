@@ -146,8 +146,9 @@ function shutterFront(d) {
 // someone to do it: one of the shop's own staff if they're in, else anyone indoors out of your sight
 function shutterKeeperFor(d) {
   let best = null;
+  const busy = new Set([...shutterKeepers.values()].filter(k => !k.done).map(k => k.p)); // (one shutter at a time: two shops closing side by side get a person each)
   for (const p of people) {
-    if (!p.hidden || p.dead || p.follow || p.hooked) continue;
+    if (!p.hidden || p.dead || p.follow || p.hooked || busy.has(p)) continue;
     if (p.work === d) return p;
     if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > VIS_R) best = p;
   }
