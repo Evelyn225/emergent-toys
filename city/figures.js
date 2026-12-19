@@ -5,14 +5,15 @@
 // Units: sprite pixels; a standing adult's head is FIG_TALL high. Body frame: x their right, y ahead of them, z up.
 const FIG_W = 29, FIG_H = 34, FIG_TALL = 26.45, FIG_VIEWS = 16;
 const FR = Object.fromEntries(['HAIR', 'HAIR_D', 'SKIN', 'SKIN_D', 'EYE', 'TOP', 'TOP_D', 'INNER', 'BOT', 'BOT_D', 'POCKET', 'BELT',
-  'BUCKLE', 'SHOE', 'HAT', 'HAT_D', 'BADGE', 'CAPBADGE', 'PACK', 'PACK_D', 'STRAP', 'SHADES', 'TIE', 'MIC', 'TIGHTS', 'INK', 'SCLERA', 'MOUTH'].map((k, i) => [k, i + 1]));
+  'BUCKLE', 'SHOE', 'HAT', 'HAT_D', 'BADGE', 'CAPBADGE', 'PACK', 'PACK_D', 'STRAP', 'SHADES', 'TIE', 'MIC', 'TIGHTS', 'INK', 'SCLERA', 'MOUTH',
+  'CARRY', 'CARRY_D', 'BAG', 'BAG_D', 'SCARF', 'SCARF_D', 'APRON', 'APRON_D', 'BRELLY', 'BRELLY_D'].map((k, i) => [k, i + 1]));
 const FIG_ROLES = Object.keys(FR).length + 1;
 // a detail one pixel across, and what it reads as once a pixel is smaller than a screen cell (or it would flicker)
 const FIG_COARSE = new Uint8Array(FIG_ROLES);
 for (const [d, c] of [['EYE', 'SKIN'], ['SCLERA', 'SKIN'], ['MOUTH', 'SKIN'], ['POCKET', 'BOT'], ['BUCKLE', 'BELT'], ['BADGE', 'TOP'], ['CAPBADGE', 'HAT'], ['STRAP', 'TOP'], ['TIE', 'INNER']]) FIG_COARSE[FR[d]] = FR[c];
 // lit side / shadow side: which roles have a darker shade for the faces turned away from the light
 const FIG_DARK = new Uint8Array(FIG_ROLES);
-for (const k of ['HAIR', 'SKIN', 'TOP', 'BOT', 'HAT', 'PACK']) FIG_DARK[FR[k]] = FR[k + '_D'];
+for (const k of ['HAIR', 'SKIN', 'TOP', 'BOT', 'HAT', 'PACK', 'CARRY', 'BAG', 'SCARF', 'APRON', 'BRELLY']) FIG_DARK[FR[k]] = FR[k + '_D'];
 
 // up close (figSprite's fine sprites, FIG_FINE while one's being cast) a face has brows, a nose and a mouth round its
 // eyes; further off a face is a pixel an eye and that's all there's room for
@@ -117,7 +118,19 @@ const figHair = { // which of the head (its unit-sphere point l: x right, y ahea
 // a shoe: a block from the heel to the toe along the sole (how far behind and ahead of the ankle), a little wider than
 // the shin so it reads from the front too, from the sole (this far below the ankle) up to just over the ankle
 const FIG_SOLE = [-1.2, 2.1], FIG_SHOE_LO = 0.8, FIG_SHOE_HI = 0.85;
-const FIG_SLEEVELESS = new Set(['tank', 'bikini']), FIG_LONG = new Set(['long', 'jacket', 'suit', 'uniform']);
+const FIG_SLEEVELESS = new Set(['tank', 'bikini']), FIG_LONG = new Set(['long', 'jacket', 'suit', 'uniform', 'coat']);
+// what's held (look.carry, in the right hand; look.carryL, in the left) and the poses that hold it: a still arm for the
+// phone at the ear, a cup of coffee or an umbrella up (the rest swing a bag or a briefcase as they walk)
+const FIG_HELD = { phone: 1, coffee: 1, umbrella: 1 };
+const figHolds = key => /^(stand|walk|run)/.test(key);
+// an arm bent to put the hand at `hand`: the elbow out towards `pole` (shoulder, hand and pole in the body's space)
+function figReach(sh, hand, pole, a = 4.3, b = 4.45) {
+  const v = fSub(hand, sh), d = clamp(Math.hypot(...v), 0.5, a + b - 0.01), n = fMul(v, 1 / (Math.hypot(...v) || 1));
+  const along = (a * a - b * b + d * d) / (2 * d), up = Math.sqrt(Math.max(0, a * a - along * along));
+  const side = fNorm(fSub(pole, fMul(n, fDot(pole, n))));
+  const elbow = fAdd(sh, fAdd(fMul(n, along), fMul(side, up))), h = fAdd(sh, fMul(n, d));
+  return { elbow, wrist: fAdd(elbow, fMul(fNorm(fSub(h, elbow)), 3.9)), hand: h };
+}
 function figBody(look, key) {
   const P = figPose(key), bw = look.bw || 1, bd = 0.9 + 0.1 * bw, hs = look.kid ? 1.2 : 1, R = FR;
   const parts = [], decals = [], hands=[], legR = 1.15 * (0.85 + 0.15 * bw), shinR = 1.1 * (0.85 + 0.15 * bw);
@@ -139,7 +152,7 @@ function figBody(look, key) {
   const ex = fSub(fMul([1, 0, 0], Math.cos(rl)), fMul(ez0, Math.sin(rl))), ez = fAdd(fMul(ez0, Math.cos(rl)), fMul([1, 0, 0], Math.sin(rl))), ax = [ex, ey, ez];
   const U = (x, y, z) => fAdd([0, 0, hipZ], fAdd(fMul(ex, x), fAdd(fMul(ey, y), fMul(ez, z))));
   const top = look.top, bot = look.bot, legSkin = look.tights ? R.TIGHTS : R.SKIN;
-  const bikini = top === 'bikini', open = top === 'jacket' || top === 'suit', belted = !open && !bikini && top !== 'dress' && (bot === 'pants' || bot === 'shorts');
+  const bikini = top === 'bikini', open = top === 'jacket' || top === 'suit', belted = !open && !bikini && top !== 'dress' && top !== 'coat' && (bot === 'pants' || bot === 'shorts');
   // the torso: a chest box over a narrower waist; what's on its front depends what they're wearing
   const faceOf = l => { const a = l.map(Math.abs), m = Math.max(...a); return a[1] === m ? (l[1] > 0 ? 'front' : 'back') : a[2] === m ? (l[2] > 0 ? 'top' : 'bottom') : 'side'; };
   const chest = figBox(U(0, 0, 4.9), ax, [3.3 * bw, 2.0 * bd, 2.1], h => {
@@ -173,6 +186,7 @@ function figBody(look, key) {
     if (hat === 'cap' && l[2] > 0.28) return R.HAT;
     if (hat === 'beanie' && l[2] > 0.12) return l[2] < 0.34 ? R.HAT_D : R.HAT;
     if (look.shades && l[1] > 0.35 && Math.abs(l[0]) < 0.8 && l[2] > -0.05 && l[2] < 0.32) return R.SHADES;
+    if (look.hood && (l[2] > 0.45 || l[1] < 0.3)) return R.TOP_D; // (the hood up: just the face showing)
     if (hair(l)) return R.HAIR;
     return FIG_FINE && !look.form && figFace(l) || R.SKIN;
   });
@@ -180,10 +194,11 @@ function figBody(look, key) {
   if (look.form) parts.push(figEll(U(0, 0.1, 8.6), ax, [1.2, 1.2, 0.8], () => R.SKIN)); // a dress form: the knob on its neck, no head
   else parts.push(head);
   const HU = (x, y, z) => fAdd(H, fAdd(fMul(ex, x), fAdd(fMul(ey, y), fMul(ez, z))));
-  if (look.hair === 'long') parts.push(figBox(U(0, -1.4, 8.1), ax, [2.9, 1.1, 2.9], () => R.HAIR)); // down over the shoulders
-  if (look.hair === 'bun') parts.push(figEll(HU(0, -2.2, 2.2), ax, [1.4, 1.4, 1.4], () => R.HAIR));
-  if (look.hair === 'pony') parts.push(figCap(HU(0, -2.8, 1.0), U(0, -2.9, 5.0), 0.85, () => R.HAIR));
-  if (look.hair === 'afro') parts.push(figEll(HU(0, -0.5, 0.8), ax, [3.9, 3.6, 3.4], h => h.l[1] > 0.3 && h.l[2] < 0.45 ? 0 : R.HAIR));
+  if (look.hood) parts.push(figEll(HU(0, -0.45, 0.35), ax, [3.55 * hs, 3.4 * hs, 3.45 * hs], h => h.l[1] > 0.5 ? 0 : R.TOP_D)); // its rim round the face
+  else if (look.hair === 'long') parts.push(figBox(U(0, -1.4, 8.1), ax, [2.9, 1.1, 2.9], () => R.HAIR)); // down over the shoulders
+  if (look.hair === 'bun' && !look.hood) parts.push(figEll(HU(0, -2.2, 2.2), ax, [1.4, 1.4, 1.4], () => R.HAIR));
+  if (look.hair === 'pony' && !look.hood) parts.push(figCap(HU(0, -2.8, 1.0), U(0, -2.9, 5.0), 0.85, () => R.HAIR));
+  if (look.hair === 'afro' && !look.hood) parts.push(figEll(HU(0, -0.5, 0.8), ax, [3.9, 3.6, 3.4], h => h.l[1] > 0.3 && h.l[2] < 0.45 ? 0 : R.HAIR));
   if (hat === 'cap') parts.push(figBox(HU(0, 2.75 * hs, 0.85 * hs), ax, [2.2, 1.3, 0.22], () => R.HAT_D, false));
   if (hat === 'copcap') { // a peaked cap: flat crown wider than the head, a black band, a shiny peak, the badge
     parts.push(figBox(HU(0, 0.25, 2.75), ax, [3.4, 3.2, 0.7], () => R.HAT), figBox(HU(0, 0.2, 1.7), ax, [3.15, 3.0, 0.45], () => R.HAT_D, false),
@@ -205,8 +220,27 @@ function figBody(look, key) {
   for (const [k, sg] of look.form ? [] : [[0, 1], [1, -1]]) {
     const [up, ua, fp, fa] = P.arms[k], toU = d => fAdd(fMul(ex, d[0]), fAdd(fMul(ey, d[1]), fMul(ez, d[2])));
     const sh = U(sg * 4.05 * bw, 0, 6.35), du = toU(fLimb(up, ua, sg)), df = toU(fLimb(fp, fa, sg));
-    const elbow = fAdd(sh, fMul(du, 4.3)), wrist = fAdd(elbow, fMul(df, 3.9)), hand = fAdd(wrist, fMul(df, 0.55));
+    let elbow = fAdd(sh, fMul(du, 4.3)), wrist = fAdd(elbow, fMul(df, 3.9)), hand = fAdd(wrist, fMul(df, 0.55));
+    const held = sg === 1 && FIG_HELD[look.carry] && figHolds(key) ? look.carry : null;
+    if (held) ({ elbow, wrist, hand } = figReach(sh,
+      held === 'phone' ? HU(2.35 * hs, 0.55, -0.25) : held === 'coffee' ? U(2.5 * bw, 3.3, 3.2) : U(1.3 * bw, 2.7, 6.6), // (at the ear; out in front at the waist; up at the chest)
+      held === 'phone' ? fAdd(fMul(ey, 0.8), fAdd(fMul(ex, 0.25), fMul(ez, -1))) : fAdd(fMul(ex, 1), fAdd(fMul(ez, -0.8), fMul(ey, held === 'coffee' ? -0.4 : 0)))));
     hands[k]=hand;
+    if (held === 'phone') parts.push(figBox(HU(2.95 * hs, 0.7, -0.05), ax, [0.32, 0.75, 1.5], () => R.CARRY, false));
+    if (held === 'coffee') parts.push(figCap(fAdd(hand, fMul(ez, 0.1)), fAdd(hand, fMul(ez, 1.9)), 0.66, h => h.s > 0.3 && h.s < 0.62 ? R.CARRY_D : R.CARRY), // a paper cup, its sleeve, its lid
+      figEll(fAdd(hand, fMul(ez, 2.0)), ax, [0.72, 0.72, 0.28], () => R.CARRY_D));
+    if (held === 'umbrella') { // the shaft up from the hand, and the canopy open over the head: its underside in its own shade
+      const tip = U(0.35 * bw, 1.1, 15.6);
+      parts.push(figCap(fAdd(hand, fMul(ez, -0.9)), tip, 0.22, () => R.SHOE, false),
+        figEll(tip, ax, [6.8, 6.8, 3.3], h => h.l[2] < -0.12 ? 0 : (Math.atan2(h.l[1], h.l[0]) / Math.PI * 4 + 8) % 2 < 0.12 ? R.BRELLY_D : R.BRELLY),
+        figCap(fAdd(tip, fMul(ez, 2.1)), fAdd(tip, fMul(ez, 3.0)), 0.25, () => R.SHOE, false));
+    }
+    if (sg === -1 && look.carryL && figHolds(key)) { // hanging from the other hand, swinging with it
+      if (look.carryL === 'briefcase') parts.push(figBox(fAdd(hand, fMul(ez, -1.75)), ax, [0.5, 2.0, 1.4], () => R.BAG),
+        figCap(fAdd(hand, fAdd(fMul(ey, -0.6), fMul(ez, -0.3))), fAdd(hand, fAdd(fMul(ey, 0.6), fMul(ez, -0.3))), 0.2, () => R.BAG_D, false));
+      else parts.push(figBox(fAdd(hand, fMul(ez, -2.3)), ax, [0.75, 1.6, 1.9], h => h.l[2] > 0.82 ? R.BAG_D : R.BAG), // a shopping bag: its fold at the top, the handles
+        figCap(fAdd(hand, fMul(ez, 0.1)), fAdd(hand, fMul(ez, -0.6)), 0.25, () => R.BAG_D, false));
+    }
     parts.push(figCap(sh, elbow, 0.95 * (0.9 + 0.1 * bw), sleeve, false), figCap(elbow, wrist, 0.85 * (0.9 + 0.1 * bw), fore, false), figEll(hand, ax, [0.95, 0.95, 0.95], () => R.SKIN));
     if (look.mic && sg === 1) parts.push(figEll(fAdd(hand, fMul(df, 0.9)), ax, [0.7, 0.7, 0.7], () => R.MIC, false));
     if (P.gun && sg === 1) parts.push(figBox(fAdd(hand, fAdd(fMul(df, 1.2), fMul(ez, 0.3))), ax, [0.35, 1.25, 0.5], () => R.MIC, false), // the pistol, gunmetal, and its grip down into the hand
@@ -220,6 +254,14 @@ function figBody(look, key) {
     figBox(fAdd(l.ankle, fAdd(fMul(l.fy, (FIG_SOLE[0] + FIG_SOLE[1]) / 2), fMul(l.fz, (FIG_SHOE_HI - FIG_SHOE_LO) / 2))), [[1, 0, 0], l.fy, l.fz],
            [shinR * 1.1, (FIG_SOLE[1] - FIG_SOLE[0]) / 2, (FIG_SHOE_HI + FIG_SHOE_LO) / 2], () => R.SHOE, false));
   if (bot === 'skirt' || top === 'dress') parts.push(figEll([0, 0, hipZ - 2.4], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [3.4 * bw, 2.8 * bd, 4.2], h => h.l[2] > 0.35 ? 0 : top === 'dress' ? R.TOP : R.BOT));
+  // a winter coat: down past the hips to the knee, a dark seam up the front where it buttons
+  if (top === 'coat') parts.push(figEll([0, 0, hipZ - 1.2], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [3.3 * bw, 2.45 * bd, 5.2], h => h.l[2] > 0.2 ? 0 : faceOf(h.l) === 'front' && Math.abs(h.l[0]) < 0.08 ? R.TOP_D : R.TOP));
+  // a scarf: wound round the neck, one end down the front
+  if (look.scarf) parts.push(figEll(U(0, 0.15, 7.15), ax, [2.3, 2.15, 0.95], () => R.SCARF), figBox(U(-1.0 * bw, 2.05 * bd + 0.25, 4.6), ax, [0.6, 0.25, 2.1], h => h.l[2] < -0.8 ? R.SCARF_D : R.SCARF));
+  // a shop apron: a bib on the chest, the skirt of it down over the thighs, its strings round the waist
+  if (look.apron) parts.push(figBox(U(0, 2.0 * bd + 0.12, 4.5), ax, [2.3 * bw, 0.12, 2.4], () => R.APRON),
+    figBox([0, 1.7 * bd + 0.55, hipZ - 2.1], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [2.9 * bw, 0.14, 3.6], h => h.l[2] > 0.9 ? R.APRON_D : R.APRON),
+    figBox(U(0, 0, 1.15), ax, [2.85 * bw, 1.85 * bd, 0.22], () => R.APRON_D, false));
   // what's on the back and the belt
   if (look.pack) parts.push(figBox(U(0, -(2.0 * bd + 1.2), 4.5), ax, [2.4, 1.2, 2.4], h => h.l[2] > 0.55 ? R.PACK_D : R.PACK));
   if (look.holster) parts.push(figBox(U(3.2 * bw, -0.4, 0.8), ax, [0.6, 0.9, 1.2], () => R.BELT, false));
@@ -396,13 +438,15 @@ function figSprite(look, view, key, S = 1) {
 const FIG_SKINS = [[STONE, 14], [SKIN, 14], [SKIN, 12], [SKIN, 10], [BRICK, 9], [BRICK, 7], [BRICK, 5]];
 const FIG_HAIRS = [[GRAY, 2], [GRAY, 2], [BRICK, 4], [BRICK, 6], [ORANGE, 7], [YEL, 11], [STONE, 11], [GRAY, 8]];
 const FIG_SHOES = [[GRAY, 1], [GRAY, 1], [WHITE, 12], [BRICK, 4], [GRAY, 6]];
-// look: { hair, hat, top, bot, pack, shades, holster, badge, mic, tights, kid, bw (build), sparkle,
-//         col: { hair, skin, top, inner, bot, belt, shoe, hat, hatD, pack, tie, tights } }
+// look: { hair, hat, top, bot, pack, shades, holster, badge, mic, tights, kid, bw (build), sparkle, carry (right hand: phone,
+//         coffee, umbrella), carryL (left: bag, briefcase), scarf, hood (up), apron,
+//         col: { hair, skin, top, inner, bot, belt, shoe, hat, hatD, pack, tie, tights, carry, bag, scarf, apron, brelly } }
 function figLook(o) {
   const col = { hair: [GRAY, 1], skin: [SKIN, 13], top: [GRAY, 8], inner: [WHITE, 12], bot: [BLUE, 5], belt: [GRAY, 1], shoe: [GRAY, 1],
-                hat: [GRAY, 3], hatD: [GRAY, 1], pack: [GRAY, 4], tie: [GRAY, 1], tights: [GRAY, 2], ...o.col };
+                hat: [GRAY, 3], hatD: [GRAY, 1], pack: [GRAY, 4], tie: [GRAY, 1], tights: [GRAY, 2],
+                carry: [WHITE, 13], bag: [WHITE, 12], scarf: [RED, 7], apron: [WHITE, 12], brelly: [GRAY, 2], ...o.col };
   const look = { hair: 'short', top: 'tee', bot: 'pants', bw: 1, ...o, col };
-  look.shape = ['hair', 'hat', 'top', 'bot', 'pack', 'shades', 'holster', 'badge', 'mic', 'tights', 'kid', 'bw', 'form', 'ink'].map(k => look[k] ?? '').join(',');
+  look.shape = ['hair', 'hat', 'top', 'bot', 'pack', 'shades', 'holster', 'badge', 'mic', 'tights', 'kid', 'bw', 'form', 'ink', 'carry', 'carryL', 'scarf', 'hood', 'apron'].map(k => look[k] ?? '').join(',');
   // per role: palette base and brightness (shadow roles darker)
   const B = new Uint8Array(FIG_ROLES), Lv = new Float32Array(FIG_ROLES), put = (role, [b, l], k = 1) => { B[FR[role]] = b; Lv[FR[role]] = l * k; };
   put('HAIR', col.hair); put('HAIR_D', col.hair, 0.65); put('SKIN', col.skin); put('SKIN_D', col.skin, 0.72); put('EYE', [GRAY, 1]);
@@ -410,24 +454,39 @@ function figLook(o) {
   put('POCKET', col.bot, 0.45); put('BELT', col.belt); put('BUCKLE', [YEL, 12]); put('SHOE', col.shoe); put('HAT', col.hat); put('HAT_D', col.hatD);
   put('BADGE', [YEL, 15]); put('CAPBADGE', [YEL, 15]); put('PACK', col.pack); put('PACK_D', col.pack, 0.65); put('STRAP', col.pack, 0.65);
   put('SHADES', [GRAY, 0]); put('TIE', col.tie); put('MIC', [GRAY, 5]); put('TIGHTS', col.tights); put('INK', col.ink || [GREEN, 5]);
+  put('CARRY', col.carry); put('CARRY_D', col.carry, 0.6); put('BAG', col.bag); put('BAG_D', col.bag, 0.6); put('SCARF', col.scarf); put('SCARF_D', col.scarf, 0.65);
+  put('APRON', col.apron); put('APRON_D', col.apron, 0.62); put('BRELLY', col.brelly); put('BRELLY_D', col.brelly, 0.55);
   put('SCLERA', [WHITE, 13]); put('MOUTH', [BRICK, Math.max(3, col.skin[1] * 0.55)]); // (close up: the whites of the eyes, the lips)
   look.base = B; look.lvl = Lv;
   return look;
 }
-// someone on the street, from a seed: dressed for the season, in their own shirt and trousers colours
-function figStreetLook(seed, shirt, pants, si = seasonIdx(), extra) {
+// someone on the street, from a seed: dressed for the season, in their own shirt and trousers colours. Out in the rain
+// (wet: it's raining now) they've an umbrella up, or their hood
+const FIG_CARRY_COLS = { phone: [[GRAY, 1], [GRAY, 1], [WHITE, 12], [MAG, 9]], coffee: [[WHITE, 13], [STONE, 12], [BRICK, 7]],
+  bag: [[WARM, 9], [WHITE, 12], [RED, 7], [GREEN, 6], [STONE, 10], [MAG, 9]], briefcase: [[BRICK, 4], [GRAY, 1], [BRICK, 6]] };
+const FIG_BRELLIES = [[GRAY, 1], [GRAY, 1], [RED, 7], [BLUE, 6], [GREEN, 5], [YEL, 11], [MAG, 8], [CYAN, 8]];
+function figStreetLook(seed, shirt, pants, si = seasonIdx(), extra, wet = false) {
   const h = k => hash(seed, k, 9071), of = (a, k) => a[Math.floor(h(k) * a.length)];
-  const warm = si === 1, cold = si === 3;
-  const top = of(warm ? ['tee', 'tee', 'tee', 'tank', 'dress', 'long'] : cold ? ['jacket', 'jacket', 'long', 'long', 'jacket'] : ['tee', 'long', 'jacket', 'tee', 'long', 'dress'], 1);
+  const warm = si === 1, cold = si === 3, fall = si === 2;
+  const top = of(warm ? ['tee', 'tee', 'tee', 'tank', 'dress', 'long'] : cold ? ['coat', 'coat', 'jacket', 'long', 'jacket', 'coat'] : ['tee', 'long', 'jacket', 'tee', 'long', 'dress'], 1);
   const bot = top === 'dress' ? 'pants' : of(warm ? ['pants', 'shorts', 'shorts', 'skirt'] : cold ? ['pants', 'pants', 'pants', 'skirt'] : ['pants', 'pants', 'skirt', 'shorts'], 2);
   const hair = of(['short', 'short', 'long', 'long', 'bob', 'bun', 'pony', 'buzz', 'afro', 'bald'], 3);
-  const hat = cold && h(4) < 0.35 ? 'beanie' : h(4) < 0.1 ? 'cap' : null;
+  const hat = cold && h(4) < 0.4 || fall && h(4) < 0.1 ? 'beanie' : h(4) > (warm ? 0.8 : 0.88) ? 'cap' : null;
+  // in their hands: about a third carry something. In the rain an umbrella, if they have one (most do), up over them
+  const r = h(16), suited = top === 'jacket' || top === 'coat' || top === 'long';
+  let carry = r < 0.1 ? 'phone' : r < (cold || fall ? 0.24 : 0.19) ? 'coffee' : null;
+  let carryL = h(17) < 0.14 ? 'bag' : suited && h(17) < 0.22 ? 'briefcase' : null;
+  const brolly = wet && h(18) < 0.62, hood = wet && !brolly && !hat && (suited || top === 'coat');
+  if (brolly) carry = 'umbrella';
+  if (extra?.kid) { carry = brolly ? 'umbrella' : null; carryL = null; } // (a child's hands are free)
   const topLvl = [8, 11, 13][Math.floor(h(5) * 3)], jeans = pants === BLUE;
   const botCol = top === 'dress' ? [shirt, topLvl] : bot === 'skirt' ? of([[GRAY, 2], [shirt, 6], [BRICK, 5], [BLUE, 4]], 6) : jeans ? [BLUE, 5 + Math.floor(h(6) * 3)] : of([[GRAY, 2], [GRAY, 5], [STONE, 8], [GRAY, 9]], 6);
-  return figLook({ hair, hat, top, bot, pack: h(7) < 0.22, shades: warm && h(8) < 0.15, tights: (bot === 'skirt' || top === 'dress') && cold, bw: [0.9, 1, 1, 1.12][Math.floor(h(9) * 4)],
+  return figLook({ hair, hat, top, bot, pack: h(7) < 0.22, shades: warm && !wet && h(8) < 0.15, tights: (bot === 'skirt' || top === 'dress') && cold, bw: [0.9, 1, 1, 1.12][Math.floor(h(9) * 4)],
+    carry, carryL, scarf: cold && h(19) < 0.55 || fall && h(19) < 0.12, hood,
     col: { hair: of(FIG_HAIRS, 10), skin: of(FIG_SKINS, 11), top: [shirt, topLvl], inner: of([[WHITE, 12], [GRAY, 3], [STONE, 11]], 12), bot: botCol,
            shoe: of(FIG_SHOES, 13), hat: of([[RED, 7], [GRAY, 3], [BLUE, 6], [GREEN, 6], [YEL, 10]], 14), hatD: [GRAY, 2], pack: of([[GRAY, 3], [RED, 6], [BLUE, 5], [GREEN, 5], [BRICK, 5]], 15),
-           tights: [GRAY, 2] }, ...extra });
+           tights: [GRAY, 2], carry: carry && carry !== 'umbrella' ? of(FIG_CARRY_COLS[carry], 20) : [WHITE, 13], bag: carryL ? of(FIG_CARRY_COLS[carryL], 21) : [WHITE, 12],
+           scarf: of([[RED, 7], [GRAY, 3], [BLUE, 6], [GREEN, 5], [YEL, 10], [STONE, 11], [MAG, 7]], 22), brelly: of(FIG_BRELLIES, 23) }, ...extra });
 }
 // someone in a room or at a stall: a new face each time, in the shirt colour the room asks for
 const figAnyone = (shirt, extra) => figStreetLook(Math.random() * 1e9 | 0, shirt, Math.random() < 0.6 ? BLUE : GRAY, seasonIdx(), extra);

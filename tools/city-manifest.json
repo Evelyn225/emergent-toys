@@ -12,6 +12,7 @@
     "city/needs.js",
     "city/art.js",
     "city/figures.js",
+    "city/staff-dress.js",
     "city/world.js",
     "city/islands.js",
     "city/courier-world.js",
