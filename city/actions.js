@@ -12,22 +12,28 @@ function tipDriver() {
   me.rush = true;
   say(pick(['"Hold on to something."', '"You got it, boss." The meter ticks faster than ever.', '"Lights? What lights?"']), 3);
 }
-// the driver of a car you've just taken: out onto the sidewalk beside it, shouting (someone from far off stands in)
+// the driver of a car you've just taken: out onto the sidewalk beside it, shouting, and anyone riding with them (someone
+// from far off stands in for each, dressed as they were in the seat: vehicle-parts.js carSeats)
 function ejectDriver(c) {
+  const seats = carSeats({ ...c, player: false, remote: false, mine: false, owned: false }) || []; c.emptied = true;
   // A manned cruiser ejects its officer into the real foot-pursuit system.
   // A unit which already deployed its officer must not create another one.
   if(c.kind==='police'){
     if(c.dropped)return;
     const at=cruiserOfficerExit(c);if(!at)return;
     c.dropped=true;
-    const officer={x:at[0],y:at[1],car:null,returnCar:null,corner:null,dir:0,goal:null,chase:true,ph:0,extra:true,burst:T+5};
+    const officer={x:at[0],y:at[1],car:null,returnCar:null,corner:null,dir:0,goal:null,chase:true,ph:0,extra:true,burst:T+5,seed:seats[0]?.seed}; // (the one you saw at the wheel)
     footCops.push(officer);return officer;
   }
-  const p = people.find(q => !q.follow && !q.hailing && Math.hypot(rel(q.x - px), rel(q.y - py)) > 40);
-  if (!p) return;
-  const [x, y] = curbOf(c);
-  Object.assign(p, { x, y, hidden: false, inside: null, path: [], wait: 0, talk: 3, goal: null });
-  snapToCorner(p);
+  const [x, y] = curbOf(c), out = [];
+  for (const [k, seat] of seats.entries()) {
+    const p = people.find(q => !q.follow && !q.hailing && !out.includes(q) && Math.hypot(rel(q.x - px), rel(q.y - py)) > 40);
+    if (!p) break;
+    Object.assign(p, { x: x - c.hx * k * 0.06, y: y - c.hy * k * 0.06, hidden: false, inside: null, path: [], wait: 0, talk: 3, goal: null,
+      seed: seat.seed, shirt: seat.shirt, pants: seat.pants, look: null }); // (who was in that seat)
+    snapToCorner(p); out.push(p);
+  }
+  return out[0];
 }
 // A stolen cruiser is now a player's vehicle, not a dispatched police unit.
 // In particular, ending a chase must not send it home or take it out of cars.

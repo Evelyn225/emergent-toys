@@ -43,6 +43,8 @@ let roofLead = null;
 let searchedRoom = null;
 
 // can you see (bx, by) from (ax, ay)? Nothing built in the way (cells taller than eye height block it)
+// who's in a police car: the same officer every time you see it (vehicle-parts.js draws them; they're who gets out)
+const cruiserOfficerSeed = c => hash(c.id ?? 0, 1, 613) * 1e9 | 0;
 function lineOfSight(ax, ay, bx, by) {
   const dx = rel(bx - ax), dy = rel(by - ay), n = Math.ceil(Math.hypot(dx, dy) * 3);
   for (let k = 1; k < n; k++) if (map[idx(Math.floor(ax + dx * k / n), Math.floor(ay + dy * k / n))] > 0.15) return false;
@@ -710,7 +712,7 @@ function stepCrime(dt) {
   if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<.55) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < 1.4) {
     const exit=cruiserOfficerExit(c);if(!exit)continue;
     c.dropped = true; c.dropT = T; c.drops = (c.drops || 0) + 1;
-    footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5 });
+    footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c) }); // (the officer you saw in it: vehicle-parts.js carSeats)
   }
   // A nearby cruiser tells you to pull over. Only an actual rear-quarter impact can perform a PIT.
   let told = false;

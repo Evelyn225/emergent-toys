@@ -67,10 +67,58 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
     }
     BG[i] = C(GRAY, r < .13 ? rim.hub * .5 + L * .1 : rim.hub + L * .25); return set(i, ' ', 0), true; // the hub, a dark nut in its middle
   };
-  for (const u of axles) for (const sd of [-1, 1]) {
-    const v = sd * (hw - WHEEL_INSET - W), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
-    vehicleDrawBox({ ...boxAt(x, y, hx, hy, R, W, 0, 2 * R), R, zc: R }, shade, rayWheel);
+  const st = wheelSteer(m), front = Math.max(...axles), cs = Math.cos(st), sn = Math.sin(st);
+  const saved = vehicleDrawFrame; if (saved?.ground) vehicleDrawFrame = saved.ground; // (the wheels stay on the road while the body leans over them)
+  try {
+    for (const u of axles) for (const sd of [-1, 1]) {
+      const v = sd * (hw - WHEEL_INSET - W), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
+      const turned = u === front && st !== 0, wx = turned ? hx * cs - hy * sn : hx, wy = turned ? hy * cs + hx * sn : hy; // (the front pair turned with the steering)
+      vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, 0, 2 * R), R, zc: R }, shade, rayWheel);
+    }
+  } finally { vehicleDrawFrame = saved; }
+}
+// how far the front wheels are turned (radians; + toward its right, the way your heading goes up as you steer right).
+// Yours: from the steering (main.js drive). A cab easing round: toward where it's heading. The rest of the traffic
+// swings round a corner in a moment (traffic.js), so its wheels turn in just before and straighten just after
+const STEER_MAX = 0.45;
+function wheelSteer(m) {
+  if (m.wrecked || m.parked) return 0;
+  if (playerCar(m)) return m.steerA || 0;
+  if (m.kind === 'taxi' && m.laneYaw != null) return clamp(mod(Math.atan2(m.hy, m.hx) - m.laneYaw + Math.PI, TAU) - Math.PI, -STEER_MAX, STEER_MAX);
+  if (m.pursuit) return 0;
+  if (m.sigUntil > T) return m.sigSide * STEER_MAX * clamp((m.sigUntil - T - SIGNAL_HOLD + 0.3) / 0.3, 0, 1);
+  if (m.nh && m.left < 0.2) return Math.sign(m.hx * m.nh[1] - m.hy * m.nh[0]) * STEER_MAX * clamp(1 - m.left / 0.2, 0, 1);
+  return 0;
+}
+// the body on its springs: the nose dips when it brakes and lifts as it pulls away, it leans out on a bend, and it
+// rocks as someone gets in or out. A spring each way, a little underdamped so it settles with a bob. Returns
+// [pitch, roll] (radians: + nose down, + its right side up) or null when it's sitting level
+const LEAN = { near: 3, pitch: 0.012, roll: 0.05, maxP: 0.035, maxR: 0.045, k: 140, c: 13, rock: 0.5 };
+function vehicleLean(m, hx, hy) {
+  const yaw = Math.atan2(hy, hx), v = m.v || 0, inside = !!(m.player || m.rider);
+  if (m._leanT === undefined) Object.assign(m, { _leanT: T, _lv: v, _ly: yaw, _in: inside, pa: 0, pv: 0, ra: 0, rv: 0 });
+  const dt = clamp(T - m._leanT, 0, 0.1);
+  if (dt > 1e-4) {
+    m._leanT = T;
+    const acc = (v - m._lv) / dt, yr = (mod(yaw - m._ly + Math.PI, TAU) - Math.PI) / dt; m._lv = v; m._ly = yaw;
+    const still = m.wrecked || m.parked && !inside, L = LEAN;
+    const tp = still ? 0 : clamp(-acc * L.pitch, -L.maxP, L.maxP), tr = still ? 0 : clamp(yr * v * L.roll, -L.maxR, L.maxR);
+    if (inside !== m._in) { m.rv += (hash(m.id ?? 0, Math.floor(T), 5) < 0.5 ? -1 : 1) * L.rock; m._in = inside; if (inside) m.startT = T; } // (someone getting in or out; in, they start it up)
+    for (let k = 0, n = Math.ceil(dt / 0.02), h = dt / n; k < n; k++) { // (small steps: a stiff spring)
+      m.pv += ((tp - m.pa) * L.k - m.pv * L.c) * h; m.pa += m.pv * h;
+      m.rv += ((tr - m.ra) * L.k - m.rv * L.c) * h; m.ra += m.rv * h;
+    }
+    m.pa = clamp(m.pa, -L.maxP * 1.5, L.maxP * 1.5); m.ra = clamp(m.ra, -L.maxR * 1.5, L.maxR * 1.5);
   }
+  return Math.abs(m.pa) + Math.abs(m.ra) > 0.002 ? [m.pa, m.ra] : null;
+}
+// the body's frame, pitched and rolled on the ground's (vehicleGroundFrame, movement.js)
+function leanFrame(fr, p, r) {
+  const mix = (a, b, ca, cb) => a.map((q, k) => q * ca + b[k] * cb);
+  const cp = Math.cos(p), sp = Math.sin(p), cr = Math.cos(r), sr = Math.sin(r);
+  const f = mix(fr.f, fr.up, cp, -sp), up1 = mix(fr.up, fr.f, cp, sp);
+  const side = mix(fr.side, up1, cr, sr), up = mix(up1, fr.side, cr, -sr);
+  return { ...fr, f, side, up, tilted: true };
 }
 // the arch a wheel sits in, on a side of the body (u, w on it): 'hole' where the wheel itself is (leave it to
 // drawWheels), 'well' for the dark inside of the arch round it, 'lip' for its edge, else null
@@ -107,6 +155,164 @@ function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false) {
       return set(i, ' ', 0), true;
     });
   }
+}
+
+// ---- the exhaust: a tailpipe under the back bumper (two on the sports car), and on a cold day the breath of it, a
+// wisp that hangs about it idling and trails off behind on the move; a cough of it as it starts
+const EXHAUST = { near: 3, start: 2.5 };
+const exhaustCold = () => season() === 'winter' || snow > 0 || season() !== 'summer' && (tod < 9 || tod > 20);
+function drawExhaust(m, vx, vy, hx, hy, hl, hw, twin = false) {
+  if (m.wrecked || vx * vx + vy * vy > EXHAUST.near * EXHAUST.near) return;
+  const pipes = twin ? [-hw * 0.3, hw * 0.3] : [-hw * 0.55], u = -hl - 0.003;
+  for (const v of pipes) {
+    const x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
+    vehicleDrawBox(boxAt(x, y, hx, hy, 0.006, 0.0045, 0.007, 0.0155), (i, t, L) => {
+      const f = HIT.face, mouth = f === 2 && Math.hypot(HIT.v, HIT.w - 0.0112) < 0.0028;
+      BG[i] = mouth ? C(BLACK, 0) : C(GRAY, 1.6 + L * 0.18 * shadeFace(f)); return set(i, ' ', 0), true; // (dull steel, the hole in it black)
+    });
+  }
+  const running = playerCar(m) || !m.parked, starting = m.startT !== undefined && T - m.startT < EXHAUST.start;
+  if (!running || !(starting || exhaustCold())) return;
+  const sp = Math.abs(m.v || 0), back = 0.04 + Math.min(sp, 2) * 0.05, k = starting ? 1 - (T - m.startT) / EXHAUST.start : 0;
+  const x = vx + hx * (u - back) - hy * pipes[0], y = vy + hy * (u - back) + hx * pipes[0], seed = (m.id ?? 0) * 3.7;
+  const hwide = 0.045 + back * 0.6 + k * 0.03, tall = 0.05 + k * 0.05 - Math.min(sp, 2) * 0.012;
+  drawShape(x, y, 0.004, hwide, tall, (i, uu, z) => {
+    const r = z / tall, n = noise(uu * 90 + seed, z * 110 - T * 3, 91 + seed) * 0.6 + noise(uu * 40 - T * .5, z * 45 - T * 1.4, 17 + seed) * 0.4;
+    if (n < 0.52 + r * 0.22 + Math.abs(uu) / hwide * 0.25 - k * 0.12) return false;
+    BG[i] = C(WHITE, (1.6 + (n - .5) * 6 + k * 2.5) * (0.45 + 0.55 * amb) * (1 - r * 0.6)); return set(i, ' ', 0), true;
+  });
+}
+
+// ---- the weather on the paint: rain beading on it while it's wet (close up: specks of light on the roof and sides),
+// road dirt thrown up the lower body and the back (some cars are filthier than others; worse while the roads are wet),
+// and snow lying on the roof, bonnet and boot of one that's been parked while it fell
+const WEATHER_NEAR = 3;
+function bodyWeather(m, d2) {
+  const id = m.id ?? 0, wetK = clamp((wet - 0.15) / 0.5, 0, 1) * (d2 < WEATHER_NEAR * WEATHER_NEAR ? 1 : 0);
+  const dirt = m.wrecked ? 0 : clamp((m.dirt ?? hash(id, 4, 77) ** 2 * 0.65) + wet * 0.35, 0, 1), snowy = snowCover > 0.25 && !!m.parked && !playerCar(m) && !m.wrecked;
+  const weathered = (c, lv, f, u, v, w, L) => {
+    if (dirt > 0.05 && f !== 5 && f !== 1 && w < 0.055) {
+      const g = (1 - w / 0.055) * dirt * 1.8 + noise(u * 80, w * 120, id) * 0.5 - 0.55;
+      if (g > 0) c = C(STONE, Math.max(0.6, lv * 0.45 + 0.5 + g * 0.6)); // (grime: dull and brownish, thickest at the sills)
+    }
+    if (wetK > 0 && (f === 5 || f === 3 || f === 4) && hash(Math.floor(u * 420), Math.floor((f === 5 ? v : w) * 420), id) < (f === 5 ? 0.025 : 0.01) * wetK) c = C(WHITE, 3.6 + L * 0.25); // (a bead of water catching the light)
+    return c;
+  };
+  return [weathered, snowy];
+}
+// is there snow on the top at (u, v)? Thick in the middle, ragged toward the edges
+const snowLies = (u, v, hl, hw) => Math.min(hl - Math.abs(u), hw - Math.abs(v)) > 0.004 + noise(u * 90, v * 90, 33) * 0.01 * (1.2 - snowCover);
+
+// ---- its lamps on the road after dark: the tail lights' red under the back (brighter braking), the indicators' amber
+// blinking at the corners, the headlights' pool ahead, white behind when it backs up. On a wet road each one is
+// drawn out into a streak toward you, as a reflection is. The nearest few cars only; gathered as they're drawn
+// (city-sprites.js) and used by the street under them (city-render.js floorBaseCell) the next frame
+const CAR_GLOW = { near: 2.5, cars: 8, night: 0.35 };
+let carGlow = [], carGlowN = 0, carGlowBox = null;
+function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
+function carGlowAdd(m, vx, vy, hx, hy) {
+  if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || vx * vx + vy * vy > CAR_GLOW.near * CAR_GLOW.near) return;
+  const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
+  if (!live && !litL && !litR) return;
+  const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy;
+  const add = (u, v, r, k, tint) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, r, k, tint });
+    const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - r * 3); b[1] = Math.min(b[1], y - r * 3); b[2] = Math.max(b[2], x + r * 3); b[3] = Math.max(b[3], y + r * 3); };
+  carGlowN++;
+  for (const sd of [-1, 1]) {
+    if (live) add(-hl - 0.03, sd * hw * 0.7, braking ? 0.12 : 0.07, braking ? 0.95 : 0.5, RED);
+    if (sd > 0 ? litL : litR) { add(hl + 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); add(-hl - 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); }
+  }
+  if (live) add(hl + 0.2, 0, 0.2, 0.7, WHITE);
+  if (live && (m.v || 0) < -0.01) add(-hl - 0.07, 0, 0.09, 0.8, WHITE);
+}
+// the strongest of them at (wx, wy): [intensity 0..1, its colour] or null
+function carGlowAt(wx, wy) {
+  const b = carGlowBox; if (!b || wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) return null;
+  const wetK = clamp(wet * 2, 0, 1), boost = 1 + wetK * 0.3;
+  let best = 0, tint = 0;
+  for (const s of carGlow) {
+    let dx = wx - s.x, dy = wy - s.y;
+    if (Math.abs(dx) > s.r * 3 || Math.abs(dy) > s.r * 3) continue;
+    if (wetK > 0) { // (drawn out toward you)
+      const ex = px - s.x, ey = py - s.y, el = Math.hypot(ex, ey) || 1, along = (dx * ex + dy * ey) / el;
+      const ux = ex / el, uy = ey / el, perp = -dx * uy + dy * ux, sq = along > 0 ? along / (1 + wetK * 3) : along, wide = perp * (1 + wetK * 1.5); // (long toward you, narrow across)
+      dx = ux * sq - uy * wide; dy = uy * sq + ux * wide;
+    }
+    const g = (1 - Math.hypot(dx, dy) / s.r) * s.k * boost;
+    if (g > best) { best = g; tint = s.tint; }
+  }
+  return best > 0.02 ? [Math.min(1, best), tint] : null;
+}
+
+// ---- the people in it, seen through the glass: a head and shoulders for each seat that's taken, painted on the glass
+// (a couple of cells across, the shape is what reads; no depth behind it). Each seat holds a real someone: the seed and
+// clothes a passer-by is drawn from (people.js), so whoever you drag out of it (actions.js ejectDriver) is the one you
+// saw at the wheel. Seats across the cabin box (u, v from its centre): the driver on its left (v < 0), maybe someone
+// beside them, now and then someone in the back. A police car: its one officer, until they're out on foot. Yours: you
+const OCC_SHIRTS = [RED, BLUE, GREEN, MAG, ORANGE, WHITE, YEL];
+function carSeats(m) {
+  if (m.wrecked) return null;
+  if (playerCar(m)) return m.remote ? null : [YOU_SEAT];
+  if (m.parked || m.mine || m.owned || m.emptied) return null; // (nobody left in it)
+  if (m.kind === 'police') return m.dropped ? null : (m._seats ??= [{ row: 0, side: -1, seed: cruiserOfficerSeed(m), cop: true }]);
+  if (m._seats) return m._seats;
+  const h = k => hash(m.id ?? 0, k, 613), who = (row, side, k) => ({ row, side, seed: h(k) * 1e9 | 0, shirt: OCC_SHIRTS[Math.floor(h(k + 1) * OCC_SHIRTS.length)], pants: h(k + 2) < 0.6 ? BLUE : GRAY });
+  const seats = [who(0, -1, 1)];
+  if (h(9) < 0.3) seats.push(who(0, 1, 4));
+  if (h(11) < 0.12) seats.push(who(1, h(12) < .5 ? -1 : 1, 7));
+  return m._seats = seats;
+}
+// you, at the wheel of whatever you're driving: as you've dressed yourself (player-appearance.js)
+const YOU_SEAT = { row: 0, side: -1, you: true };
+let youSeatLook = null, youSeatFor;
+function seatLook(s) {
+  if (s.you) { if (youSeatFor !== playerAppearance || !youSeatLook) { youSeatFor = playerAppearance; youSeatLook = figLook(netAppearanceOptions(playerAppearance || appearanceDefault())); } return youSeatLook; }
+  return s.cop ? copLook(s) : streetLook(s);
+}
+// a seat's colours as they show through the glass: [base, level] of the hair (a hat, if there's one), the skin, the top
+function seatColours(s) {
+  const l = seatLook(s), at = k => [l.base[FR[k]], l.lvl[FR[k]]];
+  const skin = at('SKIN'), hair = l.hat ? at('HAT') : l.hair === 'bald' ? skin : at('HAIR');
+  return { hair, skin, top: at('TOP') };
+}
+// Who you see through the glass at (u, v, w) of face f: the ray that met the glass (cabRay, kept by cabIsect) carried
+// on into the cabin, to a head (a ball: the face toward the front, hair over the top and back, a hat if they wear one)
+// and shoulders (a block in their top's colour), whichever it meets first. Real things in there: they shift against
+// the glass as you go past, and the one nearer you hides the one beyond. Dimmed and tinted by the glass. Cabin box: chl
+// half length, gw half width, glass from top to cab. Paints it and returns true, or false (just glass, then)
+let cabRay = null;
+function cabIsect(ox, oy, oz, rx, ry, rz, b) { const t = rayBox(ox, oy, oz, rx, ry, rz, b); if (t > 0) cabRay = [rx * b.c + ry * b.s, -rx * b.s + ry * b.c, rz]; return t; }
+function occupantShade(i, L, m, f, u, v, w, chl, gw, top, cab, glass) {
+  let seats = carSeats(m); if (!seats || !cabRay) return false;
+  if (m.rider && !playerCar(m)) seats = [...seats, m._fare ??= { row: 1, side: 1, seed: hash(m.id ?? 0, 21, 613) * 1e9 | 0, shirt: OCC_SHIRTS[(m.id ?? 0) % OCC_SHIRTS.length], pants: GRAY }]; // (a cab's fare, in the back)
+  const [du, dv, dw] = cabRay, gh = cab - top, rh = gh * 0.22, hc = cab - gh * 0.38;
+  let best = Infinity, hit = null;
+  for (const s of seats) {
+    const su = s.row ? -chl * 0.5 : chl * 0.05, sv = s.side * gw * 0.5;
+    // the head
+    const qu = u - su, qv = v - sv, qw = w - hc, a = du * du + dv * dv + dw * dw, bb = qu * du + qv * dv + qw * dw, disc = bb * bb - a * (qu * qu + qv * qv + qw * qw - rh * rh);
+    if (disc >= 0) { const t = (-bb - Math.sqrt(disc)) / a; if (t > 0 && t < best) { best = t; hit = { s, head: true, nu: (qu + du * t) / rh, nv: (qv + dv * t) / rh, nw: (qw + dw * t) / rh }; } }
+    // the shoulders and chest: a block from the seat up to the neck (face: 1/2 front/back, 3/4 sides, 5 top)
+    let t0 = 0, t1 = Infinity, face = 0;
+    for (const [o, d, lo, hi, fLo, fHi] of [[u, du, su - rh * 1.1, su + rh * 0.8, 2, 1], [v, dv, sv - rh * 1.7, sv + rh * 1.7, 4, 3], [w, dw, top - 0.02, hc - rh * 0.75, 6, 5]]) {
+      if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) t0 = Infinity; continue; }
+      const ta = (lo - o) / d, tb = (hi - o) / d, near = Math.min(ta, tb);
+      if (near > t0) { t0 = near; face = ta < tb ? fLo : fHi; }
+      t1 = Math.min(t1, Math.max(ta, tb));
+    }
+    if (t0 <= t1 && t0 > 0 && t0 < best) { // (its shoulders sloping in to the neck)
+      const hv = Math.abs(v + dv * t0 - sv), hw_ = w + dw * t0 - (hc - rh * 1.9);
+      if (hv < rh * 1.7 - Math.max(0, hw_) * 1.4) { best = t0; hit = { s, head: false, face }; }
+    }
+  }
+  if (!hit) return false;
+  const col = seatColours(hit.s), dim = (0.03 + L * 0.0012) * (1 - night * 0.75); // (in the shade of the roof)
+  let c, k;
+  if (hit.head) {
+    const lit = 0.65 + 0.35 * Math.max(0, hit.nw * 0.6 + hit.nu * 0.3 - hit.nv * 0.2), hair = hit.nw > 0.35 || hit.nu < -0.1; // (lit from above; the hair over the top and the back of the head)
+    [c, k] = hair ? col.hair : col.skin; k *= lit;
+  } else { [c, k] = col.top; k *= hit.face === 5 ? 1 : hit.face <= 2 ? 0.85 : 0.7; }
+  BG[i] = hazeTint(C(c, Math.max(0.4, k * dim * 10)), glass, 0.4); return set(i, ' ', 0), true;
 }
 
 // ---- the fire engine: a tall crew cab up front, red with a white roof and a white stripe; behind it the body,
@@ -168,7 +374,7 @@ function drawFireEngine(m, vx, vy, hx, hy) {
     if (f === 2) { // the back: the rear step, chevrons, the plate, tail lights, the pump panel's door
       if (w < .044) { BG[i] = chrome(L, fract(v * 60) < .3 ? .6 : 1); return set(i, ' ', 0), true; } // the step
       if (plateShade(i, L, v, w, .05, .066, lightsOn)) return true;
-      if (Math.abs(v) > .074 && w > .05 && w < .09) { BG[i] = w > .07 ? C(RED, braking ? 15 : 6 + L * .15) : C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 4); return set(i, ' ', 0), true; } // the lights, the indicator under
+      if (Math.abs(v) > .074 && w > .05 && w < .09) { BG[i] = w > .08 ? C(WHITE, !wreck && (m.v || 0) < -0.01 ? 15 : 3.5 + L * .2) : w > .065 ? C(RED, braking ? 15 : 6 + L * .15) : C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 4); return set(i, ' ', 0), true; } // the lights, the indicator under
       if (w < .1) { const c = fract((Math.abs(v) + w) * 16) < .5; BG[i] = C(c ? RED : YEL, c ? 8 : 11); return set(i, ' ', 0), true; } // the chevrons
       if (Math.abs(v) < .06 && w > .104 && w < .144) { BG[i] = C(GRAY, 2.2 + L * .2 - (fract(w * 90) < .25 ? .8 : 0)); return set(i, ' ', 0), true; } // a shutter
       BG[i] = red(f, L); return set(i, ' ', 0), true;
