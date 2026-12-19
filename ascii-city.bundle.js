@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -744,6 +744,152 @@ function vehicleGroundFrame([hl,hw],x,y,hx,hy,sample=roadGroundHeight) {
   const f=norm([hx,hy,along]),normal=norm([-hx*along+hy*across,-hy*along-hx*across,1]);
   const side=norm(cross(normal,f)),up=cross(f,side);
   return {z:(fl+fr+bl+br)/4,f,side,up,hx,hy,tilted:Math.abs(along)+Math.abs(across)>1e-5};
+}
+// ===== how a car handles (DRIVING_PLAN.md, tier 1). A two-axle ("bicycle") model: each axle's tyres make a sideways
+// force from their slip angle, up to a peak and then falling away as they slide; what the tyres spend on braking or
+// driving comes out of what's left for cornering; and the weight moves forward under braking and back under
+// throttle, so a car turns in harder on the brakes and its tail steps out if you lift mid-corner. Understeer,
+// oversteer, power slides and handbrake turns all come out of that rather than being special cases.
+// Units: 1 = 10 m, seconds. Directions are in the yaw's own sense (a turn that increases the heading `a` is +): the
+// sideways axis n = (-sin a, cos a), the yaw rate is da/dt, a + steer angle turns the car toward +n.
+// Below parking speeds the car simply rolls where its wheels point (no slip), so parking stays easy.
+const DRIVE = {
+  g: 0.981,        // gravity, units/s²
+  mu: 1.75,        // tyre grip: an arcade road tyre (a real one is about 1), so corners can be taken at city speeds
+  B: 14, C: 1.45,  // the tyre curve's stiffness and shape: grip peaks near 7.5° of slip and falls to ~3/4 sliding
+  lock: 0.5,       // full lock at a crawl, radians, for an ordinary car (VEHICLE_STATS steer scales it)
+  lockV: 1.1,      // the speed at which full lock has halved (a keyboard can't saturate the front tyres at speed)
+  steerRate: 2.6,  // how fast the front wheels turn, radians a second; they come back to centre at the same rate
+  slow: 0.25, fast: 0.6, // below `slow` the car rolls where its wheels point; above `fast` it's all tyre forces
+  aero: 0.04,      // air drag, per unit of speed squared
+  coast: 0.35,     // engine braking with the throttle off (a share of the speed a second; was 0.7 before the
+                   // tyres had weight on them, but lifting off then threw the weight forward like a stab of the brakes)
+  long: 1.4,       // the tyres grip harder pulling or braking than sideways (and the launches stay quick)
+  transfer: 0.6,   // how much of the weight really shifts (all of it makes every lift of the throttle a snap)
+  power: 1.2,      // above this speed the engine's pull falls off (it has only so much power)
+  handbrakeGrip: 0.2, // a locked rear wheel's share of its sideways grip
+  sub: 1 / 240,    // the step the forces are worked out on
+};
+// the driving aids (stability control and counter-steer help): 0 for none, 1 as each car comes; pause menu
+const driveAssist = () => clamp(Number(settings.driveAssist ?? 1), 0, 1);
+// The chassis by kind (c.type for the traffic's cars, else c.kind): where the engine drives (f/r/a), the front's share
+// of the weight, the centre of gravity's height as a share of the roof's, the rear tyres' grip next to the front's
+// (more: it runs wide before its tail steps out, as road cars are set up; the sports car's is nearly even), and how
+// much its stability control does (a van barely lets go; the sports car lets you slide it).
+const CHASSIS = {
+  car: { drive: 'f', front: .58, cg: .45, rear: 1.18, aid: .7 }, taxi: { drive: 'f', front: .58, cg: .45, rear: 1.18, aid: .75 },
+  hatch: { drive: 'f', front: .6, cg: .45, rear: 1.2, aid: .6 }, suv: { drive: 'a', front: .55, cg: .55, rear: 1.2, aid: .85 },
+  pickup: { drive: 'r', front: .58, cg: .5, rear: 1.1, aid: .55 }, van: { drive: 'r', front: .52, cg: .55, rear: 1.25, aid: .9 },
+  sports: { drive: 'r', front: .5, cg: .38, rear: 1.05, aid: .35 }, police: { drive: 'r', front: .54, cg: .45, rear: 1.1, aid: .5 },
+  amb: { drive: 'r', front: .5, cg: .55, rear: 1.25, aid: .9 }, fire: { drive: 'r', front: .5, cg: .55, rear: 1.3, aid: 1 },
+};
+const carChassis = c => c && (c.kind === 'car' && CHASSIS[c.type] || CHASSIS[c.kind]) || CHASSIS.car;
+// the tyre curve: sideways force for a slip angle, as a share of the most the tyre can give
+const tyreCurve = slip => Math.sin(DRIVE.C * Math.atan(DRIVE.B * slip));
+// full lock at this forward speed
+const steerLock = (u, H) => DRIVE.lock * (H.steer || 1) / (1 + (u / DRIVE.lockV) ** 2);
+// The car's geometry and grip for this step: wheelbase, the axles' distances from the centre of gravity, its height,
+// and the sideways grip (traction is roadTraction's; the weather costs some grip, not all of it).
+function carGeometry(c, H, traction) {
+  const dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, front = ch.front;
+  return { L, lf: L * (1 - front), lr: L * front, h: Math.max(dims[2], dims[3] || 0) * ch.cg, front,
+    mu: DRIVE.mu * (H.grip || 1) * (.4 + .6 * traction), ch };
+}
+// One frame of the player's car. Reads and writes c.v (signed speed: - rolling backwards), c.travelA (the direction
+// it's going, or the reverse of it backing up), c.yawV (yaw rate), c.steerA (the front wheels' angle), and leaves
+// c.latA / c.lonA (sideways / forward acceleration) and c.slide (how far past their grip the tyres are, 0 to 1).
+// in: { f: throttle -1..1 (- brakes, then reverses), s: steer -1..1, hand: handbrake, top: the speed it's held to, H: handling,
+// brake: braking (with the weather in it), accel: pull (likewise), traction }. Returns the new heading.
+function vehicleStep(c, a, inp, dt) {
+  const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
+  let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
+  let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
+  const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
+  const assist = driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
+  const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
+  if (inp.hand) c.handT = T;
+  for (let k = 0; k < n; k++) {
+    const hx = Math.cos(a), hy = Math.sin(a);
+    let u = vx * hx + vy * hy, w = -vx * hy + vy * hx;
+    // the wheel: toward where you're steering, at most full lock for this speed; sliding, the aids point the front
+    // wheels some of the way along where the car is actually going (counter-steer)
+    const beta = u > DRIVE.slow ? Math.atan2(w, u) : 0;
+    let target = inp.s * steerLock(Math.abs(u), H);
+    if (Math.abs(beta) > 0.06) target += counter * (beta - Math.sign(beta) * 0.06);
+    target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
+    d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);
+    // the pedals: what the engine and brakes ask of the tyres, forward (+) along the car
+    let pull = 0, brakeF = 0, brakeR = 0;
+    const f = inp.f;
+    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, DRIVE.power / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
+    else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
+    else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
+    else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
+    // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
+    const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift), zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift);
+    const gripF = G.mu * zf, gripR = G.mu * zr * ch.rear;
+    const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
+    // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
+    // the cornering grip: a rear-drive car's tail steps out under power)
+    let xf = pull * split, xr = pull * (1 - split);
+    const longF = gripF * DRIVE.long, longR = gripR * DRIVE.long;
+    if (Math.abs(xf) > longF * .95) xf = Math.sign(xf) * longF * .95;
+    if (Math.abs(xr) > longR * .95) xr = Math.sign(xr) * longR * .95;
+    // braking isn't limited by grip (the brakes have ABS, and the weather's already in inp.brake), but it uses up
+    // most of what the tyres have for cornering: trail-braking turns in, braking hard mid-corner pushes wide
+    const usedF = Math.min(.95, Math.hypot(xf, brakeF) / longF), usedR = Math.min(.95, Math.hypot(xr, brakeR) / longR);
+    let latF = gripF * Math.sqrt(1 - usedF * usedF), latR = gripR * Math.sqrt(1 - usedR * usedR);
+    let handDecel = 0;
+    if (inp.hand) { // the rear wheels locked: they drag, and keep only a little of their sideways grip
+      latR = gripR * DRIVE.handbrakeGrip;
+      handDecel = Math.abs(u) > 0.8 ? 0.65 * inp.brake : 5 * inp.brake;
+    }
+    const dyn = clamp((Math.hypot(u, w) - DRIVE.slow) / (DRIVE.fast - DRIVE.slow), 0, 1);
+    let du, dw, dr, sf = 0, sr = 0;
+    if (dyn > 0) {
+      // each tyre's slip: the angle between where it points and where it's going, in its own frame (so a car going
+      // sideways or backwards after a spin is still worked out right)
+      const cd = Math.cos(d), sd = Math.sin(d), wf = w + G.lf * r;
+      const af = Math.atan2(-u * sd + wf * cd, Math.abs(u * cd + wf * sd)), ar = Math.atan2(w - G.lr * r, Math.abs(u));
+      const fyf = -latF * tyreCurve(af), fyr = -latR * tyreCurve(ar);
+      sf = Math.abs(af) * DRIVE.B / 1.87; sr = Math.abs(ar) * DRIVE.B / 1.87; // (1: at the peak)
+      const fx = xf * Math.cos(d) - fyf * Math.sin(d) + xr;
+      const fy = xf * Math.sin(d) + fyf * Math.cos(d) + fyr;
+      du = fx + w * r; dw = fy - u * r;
+      dr = (G.lf * (fyf * Math.cos(d) + xf * Math.sin(d)) - G.lr * fyr) / (G.lf * G.lr);
+      // stability control: hold the yaw rate near what the wheels ask for (no more than the grip allows)
+      if (aid > 0) {
+        const want = clamp(u * Math.tan(d) / G.L, -G.mu * DRIVE.g / Math.max(u, .3), G.mu * DRIVE.g / Math.max(u, .3));
+        if (Math.abs(r - want) > 0.15) dr -= aid * 9 * (r - want - Math.sign(r - want) * 0.15);
+      }
+    } else { du = xf * Math.cos(d) + xr; dw = 0; dr = 0; }
+    // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
+    const sg = Math.sign(u);
+    let resist = DRIVE.aero * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
+    const stopping = (brakeF + brakeR + handDecel) * sg;
+    const u0 = u;
+    u += (du - resist) * h; w += dw * h;
+    if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
+    else u -= stopping * h;
+    if (f > 0 && u > inp.top) u = u0 <= inp.top ? inp.top : Math.max(inp.top, u - 1.5 * h); // (held at its top speed; over it, as when you let go of Shift, it winds down)
+    if (f < 0 && u < -0.5 && u0 >= -0.5) u = -0.5; // (and backing up, held at 18 km/h)
+    // the low-speed end: rolling where the wheels point, turning about the rear axle (so the middle of the car, where
+    // its position is, moves a little toward the inside of the turn)
+    const rk = u * Math.tan(d) / G.L;
+    if (dyn > 0) r += dr * h;
+    const settle = (1 - dyn) * Math.min(1, 25 * h); // (slowing to a crawl, it settles onto its wheels over a moment)
+    r += (rk - r) * settle; w += (G.lr * rk - w) * settle;
+    a += r * h;
+    const nx = Math.cos(a), ny = Math.sin(a);
+    lonA = du - resist; latA = dw + u * r;
+    vx = nx * u - ny * w; vy = ny * u + nx * w;
+    slide = Math.max(slide, clamp(Math.max(sf, sr) - 1, 0, 1), inp.hand && Math.abs(u) > 0.8 ? 1 : 0);
+  }
+  const hx = Math.cos(a), hy = Math.sin(a), u = vx * hx + vy * hy, sp = Math.hypot(vx, vy);
+  if (sp < 1e-4) { c.v = 0; c.travelA = a; }
+  else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
+  c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
+  return a;
 }
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
@@ -35270,6 +35416,8 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
+      <h2>driving</h2>
+      ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}
@@ -62055,21 +62203,12 @@ function drive(dt) {
   else if (!(c.indicateUntil > T)) c.indicate = 0;
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
   const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
-  if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; }
-  if (f > 0) c.v += (c.v < 0 ? 2.5 * braking : acceleration) * f * dt;
-  else if (f < 0) c.v -= (c.v > 0 ? 2.5 * braking : 0.8 * acceleration) * -f * dt;
-  else c.v *= 1 - 0.7 * dt;
-  c.v = clamp(c.v, -0.5, (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c)); // (as fast as its kind goes; a smoking one doesn't)
-  if (c.wrecked) c.v = 0;
-  const handbrake = !!K.Space && !spun, fast = Math.abs(c.v) > 0.8;
-  if (handbrake) c.v *= Math.exp(-dt * (fast ? 0.65 : 5) * braking);
-  a += s * dt * (handbrake && fast ? 2.5 : 1.8) * H.steer * clamp(c.v / 0.5, -1, 1);
+  const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
   c.travelA ??= oldA;
-  const slip = mod(a - c.travelA + Math.PI, Math.PI * 2) - Math.PI;
-  const grip = (handbrake && fast ? 1.2 : 10) * traction * H.grip;
-  c.travelA += slip * (1 - Math.exp(-grip * dt));
-  if (!fast) c.travelA = a;
-  const drifting = fast && (handbrake && Math.abs(slip) > 0.12 || traction < 0.99 && Math.abs(slip) > 0.2);
+  if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; c.yawV = 0; }
+  else if (c.wrecked) { c.v = 0; c.yawV = 0; c.travelA = a; }
+  else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction }, dt); // (the tyres, the weight, the grip: vehicle-physics.js)
+  const drifting = Math.abs(c.v) > 0.6 && c.slide > 0.05;
   const oldX = c.x, oldY = c.y, hx = Math.cos(a), hy = Math.sin(a);
   const nx = c.x + Math.cos(c.travelA) * c.v * dt, ny = c.y + Math.sin(c.travelA) * c.v * dt;
   const fx = nx + hx * 0.22 * Math.sign(c.v), fy = ny + hy * 0.22 * Math.sign(c.v); // bumper
@@ -62112,7 +62251,7 @@ function drive(dt) {
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
     if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
-    if (bodyHit || hitCar) a = oldA;
+    if (bodyHit || hitCar) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it)
     // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
     // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
     // grid, so the axis you can still move along is the one along the wall.)
