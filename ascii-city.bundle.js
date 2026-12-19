@@ -31081,8 +31081,8 @@ function render(dt,sceneOnly=false,mask=null) {
     if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0);
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
-  const ride = city && !freecam ? carRide(projY) : [0, 0]; eye += ride[0]; // (in a car, on its springs: vehicle-physics.js)
-  hor = ((rows >> 1) + pitch * rows + ride[1] | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
+  hor = ((rows >> 1) + pitch * rows + bob[1] | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
