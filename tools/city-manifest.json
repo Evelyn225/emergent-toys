@@ -151,6 +151,7 @@
     "city/events.js",
     "city/laundry.js",
     "city/audio.js",
+    "city/car-audio.js",
     "city/gameplay-audio.js",
     "city/transit-audio.js",
     "city/menu.js",

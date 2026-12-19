@@ -79,7 +79,8 @@ function dash() {
     dashText(rows-3,3,`${emergencyKindName(j.kind)} · ${j.calls} calls · ${fmt$(j.earned)} · ${c.siren?'SIREN ON':'H: SIREN'}`,C(j.kind==='amb'?CYAN:ORANGE,15));
     dashText(rows-2,3,`${Math.abs(c.v*36)|0} km/h · ${t?t.what:'Awaiting dispatch…'}`,C(WHITE,13));damageDash();
   } else if (mode === 'drive') {
-    dashText(rows - 2, 3, `${Math.abs(c.v * 36) | 0} km/h`, C(CYAN, 15)); // 1 unit/s = 10 m/s
+    const speedo = `${Math.abs(c.v * 36) | 0} km/h   ${gearDash(c)}`; // 1 unit/s = 10 m/s; the gear (vehicle-physics.js) and the rev counter (damage-fx.js)
+    dashText(rows - 2, 3, speedo, C(CYAN, 15)); tachoBar(rows - 2, 3 + speedo.length + 2, c);
     damageDash();
   } else {
     dashText(rows - 3, 3, `TAXI   fare ${fmt$(taxiFare(c.fare))}   you have ${fmt$(money)}`, C(TAXI, 15));

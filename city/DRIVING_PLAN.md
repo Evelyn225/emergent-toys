@@ -83,6 +83,21 @@ Status:
   grass throws turf. Tram rails: there are no trams in the city, so nothing to do. Gravel at the cabin cove: the
   islands can't be driven to. Not done: lane traffic still reads only the weather (it never leaves the road), tyre
   noise by surface (#10), oil and ice seen by other players.
+- #10 done: a drivetrain you can hear (`stepDrivetrain`, vehicle-physics.js; `car-audio.js`). Five engines (a four
+  for the saloon, taxi and hatch, a V6 SUV, V8 pickup and police car, a diesel van, ambulance and fire engine, a
+  turbo six in the sports car), each with its idle, redline and 4 to 6 gears, geared to be near the top of top gear
+  flat out. The automatic changes up between half and 92% of the redline (later the harder you press), kicks down,
+  holds its gear mid-slide, and costs 30% of the pull for a change up (the saloon's 0-60 km/h 1.83 s to 1.98 s).
+  Manual in the pause menu (Q up, Z down): torque peaks at two thirds of the redline, lugs low down, and the rev
+  limiter holds each gear to its top speed (the needle bouncing off it). A burnout: W and S together in a rear-drive
+  car (sports car, pickup, van, police car, ambulance, fire engine): the fronts hold, the backs spin at the limiter (squeal,
+  smoke, rubber laid down, both back tyres cooked in about 5 s), and steering swings the tail round the front wheels
+  at 1.6 rad/s. In the air the revs go free. The dash shows the gear ('3rd', 'rev', 'manual') and a rev counter of lit cells, green to red, flashing on the limiter. The sound, all
+  synthesised: three sawtooths at the firing rate, half and double, through a lowpass opened by throttle and revs;
+  the V8's burble, the diesel's clatter, the four's buzz, the sports car's rasp, turbo whistle and blow-off, pops
+  lifting off high in the revs (the sports car, sometimes the V8); tyre squeal from the real slip (only on hard
+  ground); wind rising with the speed squared. Not done: recorded engine loops (would sound better than the synth),
+  other cars' engines, a controller burnout (the triggers are one axis), a clutch.
 
 ## Where it started (December 2026)
 

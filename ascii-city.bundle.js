@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -809,6 +809,10 @@ function vehicleStep(c, a, inp, dt) {
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
+  // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6;
+  c.burn = burn;
+  const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
   let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
@@ -831,7 +835,8 @@ function vehicleStep(c, a, inp, dt) {
     // the pedals: what the engine and brakes ask of the tyres, forward (+) along the car
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
-    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
+    if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
+    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
     else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
@@ -898,7 +903,10 @@ function vehicleStep(c, a, inp, dt) {
     // (slowing to a crawl, it settles onto its wheels; shoved sideways, its tyres scrub the sideways speed off, no
     // faster than their grip allows, so a car knocked sideways slides a little before it stops)
     const scrub = (1 - dyn) * G.mu * DRIVE.g * h;
-    w += clamp(G.lr * rk - w, -scrub, scrub); r += clamp(rk - r, -scrub * 2 / G.L, scrub * 2 / G.L);
+    w += clamp(G.lr * rk - w, -scrub, scrub); if (!burn) r += clamp(rk - r, -scrub * 2 / G.L, scrub * 2 / G.L);
+    if (burn) { // the tail swung round the held front wheels: it turns about the front axle
+      r += clamp(inp.s * GEARBOX.burnSpin * surfR - r, -6 * h, 6 * h); w = -G.lf * r;
+    }
     a += r * h;
     const nx = Math.cos(a), ny = Math.sin(a);
     lonA = du - resist; latA = dw + u * r;
@@ -910,7 +918,7 @@ function vehicleStep(c, a, inp, dt) {
   else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
   c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
   c.accA = dt > 1e-6 ? (c.v - vWas) / dt : 0; // (what the body feels, the brakes too: lonA leaves them out, for the weight on the tyres)
-  if (dt > 1e-6) tyreStep(c, slipF / dt, slipR / dt, u, dt);
+  if (dt > 1e-6) { tyreStep(c, slipF / dt, slipR / dt, u, dt, burn ? GEARBOX.burnWheel : 0); c.slipF = slipF / dt; c.slipR = slipR / dt; } // (and for the squeal, car-audio.js)
   suspensionStep(c, hx, hy, dt);
   return a;
 }
@@ -1082,10 +1090,10 @@ function tyreEffect(c) {
     TYRE.pullF * (t.flat[1] - t.flat[0]) + TYRE.pullR * (t.flat[3] - t.flat[2]), TYRE.drag * (t.flat[0] + t.flat[1] + t.flat[2] + t.flat[3])];
 }
 // after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
-function tyreStep(c, slipF, slipR, u, dt) {
-  const t = carTyres(c), sp = Math.abs(u), warm = TYRE.warm;
+function tyreStep(c, slipF, slipR, u, dt, spinR = 0) { // (spinR: the back wheels' own speed, spinning on the spot in a burnout)
+  const t = carTyres(c), warm = TYRE.warm;
   for (let i = 0; i < 4; i++) {
-    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3);
+    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3), sp = Math.max(Math.abs(u), i < 2 ? 0 : spinR);
     t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * over * sp) * dt, 0, 1.6);
     t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * dt);
   }
@@ -1120,6 +1128,85 @@ function loadTyres(o) {
   const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
   const flat = four(o?.flat, 0, 1);
   return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
+}
+
+// ---- the drivetrain (DRIVING_PLAN.md #10): an engine turning at c.rpm through a gearbox (c.gear: 1 up, -1 reverse).
+// An automatic changes up earlier the lighter your foot, holds a gear longer flat out, and changes down as you slow
+// or floor it; each change is a moment's gap in the pull. Manual (the pause menu's gearbox; Q up, Z down): the gear
+// you're in pulls hardest in the middle of its range, bogs low down and cuts out at the rev limiter, which holds
+// the car to that gear's top speed. The rev limiter bounces the needle (and the note) off the redline wherever it's
+// reached: a burnout, free-revving in the air, flat out in a low gear. A burnout: on a rear-drive car, throttle and
+// brake together at a standstill: the front brakes hold, the back wheels spin (smoke, rubber, hot tyres), steering
+// swings the tail round the front wheels. What the sound's made of: car-audio.js.
+// Each engine: cylinders, idle and redline rpm, gears, seconds a change takes, the gearing's spread (first's ratio
+// over top's), and its sound (car-audio.js).
+const ENGINES = {
+  four: { cyl: 4, idle: 850, red: 6500, gears: 5, shift: .22, spread: 3.2, sound: 'four' },
+  v6: { cyl: 6, idle: 750, red: 6000, gears: 5, shift: .25, spread: 3.1, sound: 'v6' },
+  v8: { cyl: 8, idle: 700, red: 5800, gears: 4, shift: .22, spread: 2.6, sound: 'v8' },
+  diesel: { cyl: 4, idle: 750, red: 4300, gears: 5, shift: .35, spread: 3.4, sound: 'diesel' },
+  sport: { cyl: 6, idle: 950, red: 7800, gears: 6, shift: .12, spread: 3.6, sound: 'sport', turbo: true },
+};
+const ENGINE_OF = { car: 'four', taxi: 'four', hatch: 'four', suv: 'v6', pickup: 'v8', van: 'diesel', sports: 'sport', police: 'v8', amb: 'diesel', fire: 'diesel' };
+const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the pull through a change; how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
+const carEngine = c => ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+const manualGears = () => !!settings.manualGears;
+// the dash's gear: '3rd', 'rev' backing up, 'manual' after it with the manual box (the rev counter beside it is lit
+// cells, damage-fx.js tachoBar: the dash's readouts are digits and lower case)
+function gearDash(c) {
+  const g = c.gear || 1;
+  return (g < 0 ? 'rev' : g + (['st', 'nd', 'rd'][g - 1] || 'th')) + (manualGears() ? ' manual' : '');
+}
+// rpm per cell a second of road speed in gear g (1 first .. n top): top gear at the redline's .86 flat out
+function gearRatio(c, g, H = vehicleStats(c)) {
+  const E = carEngine(c), top = GEARBOX.top * E.red / Math.max(1, Math.min(H.boost || 3, Math.cbrt(DRIVE.power * (H.accel || 1) / DRIVE.aero))); // (geared for the fastest it really goes: where the air holds it, or its boost)
+  return top * E.spread ** ((E.gears - Math.max(1, g)) / (E.gears - 1));
+}
+// how hard the engine pulls at this share of its redline (manual only: the automatic keeps it in its band)
+const torqueAt = x => clamp(1 - 2.2 * (x - 0.65) ** 2, 0.25, 1); // (its best at two thirds of the redline)
+// the manual's gear change (Q, Z: main.js): false if there's no gear that way
+function shiftGear(c, dir) {
+  const E = carEngine(c), g = c.gear || 1;
+  if (g < 0 || g + dir < 1 || g + dir > E.gears) return false;
+  c.gear = g + dir; c.shiftT = E.shift; c.shiftAt = T; c.shiftDir = dir;
+  return true;
+}
+// one frame of the engine and gearbox: u, speed along the car (cells/s); thr, the throttle 0..1; free, the wheels
+// not on the road (in the air) or spinning (a burnout). Leaves c.rpm, c.gear, c.load; returns what the pull is
+// worth this frame (a change's gap, the limiter's cut, manual's torque).
+function stepDrivetrain(c, u, thr, dt, free = false, H = vehicleStats(c)) {
+  const E = carEngine(c), manual = manualGears() && c === me, spd = Math.abs(u);
+  let g = c.gear;
+  if (!g) { g = 1; while (g < E.gears && spd * gearRatio(c, g, H) > E.red * 0.6) g++; } // (a car first driven already moving: in the gear for its speed)
+  if ((c.shiftT || 0) > 0) c.shiftT -= dt;
+  if (u < -0.03 && !free) g = -1; // (backing up)
+  else if (g < 0) g = 1;
+  else if (!manual && !free && !(c.shiftT > 0)) { // the automatic
+    const sliding = c.slide > 0.15, up = E.red * (sliding ? 0.97 : 0.48 + 0.44 * thr), down = E.red * (sliding ? 0.2 : 0.26 + 0.34 * thr); // (mid-slide it holds the gear it's in)
+    if (g < E.gears && spd * gearRatio(c, g, H) > up) { g++; c.shiftT = E.shift; c.shiftAt = T; c.shiftDir = 1; }
+    else if (g > 1 && spd * gearRatio(c, g, H) < down && spd * gearRatio(c, g - 1, H) < up * 0.9) { g--; c.shiftT = E.shift * 0.7; c.shiftAt = T; c.shiftDir = -1; }
+  }
+  c.gear = g;
+  const road = spd * gearRatio(c, g, H);
+  // what the revs head for: the wheels' speed through the gear (slipping the clutch pulling away), or free
+  let want = free ? E.idle + thr * (E.red * 1.1 - E.idle) : Math.max(road, E.idle * (1 + (g === 1 || g < 0 ? 1.4 : 0.3) * thr * clamp(1 - road / (E.idle * 2.2), 0, 1)));
+  const rpm0 = c.rpm || E.idle;
+  if (c.cutT > T) want = Math.min(want, E.red - 450); // (the limiter's cut: the revs drop back)
+  if (c.shiftT > 0) want = rpm0 + (want - rpm0) * Math.min(1, dt / Math.max(dt, c.shiftT)); // (through a change they swing over to the new gear's)
+  const rate = (want > rpm0 ? GEARBOX.rise * (0.3 + 0.7 * thr) : GEARBOX.fall) * E.red; // (free, they climb with the throttle and die back slower)
+  let rpm = free || c.cutT > T || c.shiftT > 0 ? rpm0 + clamp(want - rpm0, -rate * dt, rate * dt) : want;
+  if (rpm >= E.red) { rpm = E.red; if (thr > 0.05 && !(c.cutT > T)) c.cutT = T + GEARBOX.cut; } // (the rev limiter)
+  c.rpm = Math.max(E.idle * 0.9, rpm); c.load = thr; c.rpmT = T;
+  let pull = c.shiftT > 0 && c.shiftDir > 0 ? GEARBOX.gap : 1; // (changing up, the clutch is in a moment; down, it keeps pulling)
+  if (c.cutT > T) pull = 0;
+  else if (manual && g > 0) pull *= torqueAt(c.rpm / E.red);
+  return pull;
+}
+// a car not driven on the tyre model this frame (the cab you're riding in): its revs from its speed, the automatic
+function drivetrainFromSpeed(c, dt) {
+  if (c.rpmT === T) return;
+  const was = c.v0 ?? c.v ?? 0; c.v0 = c.v || 0;
+  stepDrivetrain(c, c.v || 0, clamp(((c.v || 0) - was) / Math.max(dt, 1e-3) / 1.5 + 0.2, 0, 1), dt);
 }
 
 // ---- what the wheels are on (DRIVING_PLAN.md #9). Each wheel finds its own ground: the road, its painted lines,
@@ -1220,6 +1307,7 @@ function airStep(c, a, inp, dt) {
   c.v = v - Math.sign(v) * Math.min(Math.abs(v), DRIVE.aero * v * v * dt);
   c.steerA = d + clamp(target - d, -DRIVE.steerRate * dt, DRIVE.steerRate * dt);
   c.lonA = c.latA = c.slide = 0; c.accA = dt > 1e-6 ? (c.v - v) / dt : 0;
+  stepDrivetrain(c, v, Math.max(0, inp.f || 0), dt, true, H); c.burn = false; // (the wheels in the air: the revs go free)
   if (inp.hand) c.handT = T;
   const na = a + (c.yawV || 0) * dt;
   suspensionStep(c, Math.cos(na), Math.sin(na), dt);
@@ -32455,7 +32543,8 @@ function dash() {
     dashText(rows-3,3,`${emergencyKindName(j.kind)} · ${j.calls} calls · ${fmt$(j.earned)} · ${c.siren?'SIREN ON':'H: SIREN'}`,C(j.kind==='amb'?CYAN:ORANGE,15));
     dashText(rows-2,3,`${Math.abs(c.v*36)|0} km/h · ${t?t.what:'Awaiting dispatch…'}`,C(WHITE,13));damageDash();
   } else if (mode === 'drive') {
-    dashText(rows - 2, 3, `${Math.abs(c.v * 36) | 0} km/h`, C(CYAN, 15)); // 1 unit/s = 10 m/s
+    const speedo = `${Math.abs(c.v * 36) | 0} km/h   ${gearDash(c)}`; // 1 unit/s = 10 m/s; the gear (vehicle-physics.js) and the rev counter (damage-fx.js)
+    dashText(rows - 2, 3, speedo, C(CYAN, 15)); tachoBar(rows - 2, 3 + speedo.length + 2, c);
     damageDash();
   } else {
     dashText(rows - 3, 3, `TAXI   fare ${fmt$(taxiFare(c.fare))}   you have ${fmt$(money)}`, C(TAXI, 15));
@@ -34284,6 +34373,7 @@ function stepCarSurfaces(dt) {
   const dry = Math.max(wet, rain * 0.65) < 0.35;
   for (const c of cars) {
     const sp = Math.abs(c.v || 0);
+    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7)) tyreSmoke(c, sp);
     if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
     const x = c.ex ?? c.x, y = c.ey ?? c.y;
     if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;
@@ -34297,6 +34387,30 @@ function stepCarSurfaces(dt) {
       else partAdd({ kind: 'debris', base: dry ? GREEN : WARM, x: wx, y: wy, z: g0 + 0.004, vx: -hx * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15,
         vy: -hy * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15, vz: 0.1 + Math.random() * 0.15 * k, age: 0, life: 0.8 + Math.random() * 0.8, ground: g0, seed: Math.random() });
     }
+  }
+}
+// smoke off the back tyres (a burnout, or a hard slide on hot ones) and, burning out, rubber laid on the road under
+// them (main.js tireMarks)
+function tyreSmoke(c, sp) {
+  const x = c.ex ?? c.x, y = c.ey ?? c.y;
+  if (Math.abs(rel(x - px)) > 12 || Math.abs(rel(y - py)) > 12 || c.surf && carHardShare(c) < 0.5) return;
+  const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = vehicleDims(c), g0 = terrainHeight(x, y), u = -hl * 0.62;
+  for (const e of [-1, 1]) {
+    const wx = x + hx * u - hy * hw * 0.78 * e, wy = y + hy * u + hx * hw * 0.78 * e;
+    if (Math.random() < (c.burn ? 0.8 : 0.45)) haze.push({ at: '', kind: 'tyre', s: 0.1, x: wx - hx * 0.03, y: wy - hy * 0.03, z: g0 + 0.01, r: 0.03, rMax: c.burn ? 0.22 : 0.14,
+      vx: -hx * (0.15 + sp * 0.2) + (Math.random() - 0.5) * 0.1, vy: -hy * (0.15 + sp * 0.2) + (Math.random() - 0.5) * 0.1, vz: 0.06, life: 1, fade: 1 / (c.burn ? 2.6 : 1.8), seed: Math.random() * 100 });
+    if (c.burn && Math.random() < 0.5) tireMarks.push({ x: worldCoord(wx + (Math.random() - 0.5) * 0.01), y: worldCoord(wy + (Math.random() - 0.5) * 0.01), c: hx, s: hy, hl: 0.012 + Math.random() * 0.01, t: T });
+  }
+  if (tireMarks.length > 256) tireMarks.splice(0, tireMarks.length - 256);
+}
+// the rev counter: ten cells lit from the left with the revs, green, then yellow, red near the redline (flashing on
+// the limiter)
+function tachoBar(r, c0, car) {
+  const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
+  if (r < 0 || r >= rows) return;
+  for (let k = 0; k < n && c0 + k < cols; k++) {
+    const i = r * cols + c0 + k, f = (k + 1) / n, on = f <= x + 0.05;
+    set(i, ' ', 0); BG[i] = on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2); FOGB[i] = FOGS[i] = 0;
   }
 }
 // the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
@@ -36003,6 +36117,7 @@ function audioTick(dt) {
   const boardSurface = SKB.surf?.material || 'asphalt';
   if(oceanFrozen())mix.waves=0;
   mix.board *= ({concrete:.8,grass:.6,wood:.9,stone:1.15})[boardSurface] || 1;
+  const carLevel = me ? mix.engine : 0; if (me) mix.engine = 0; // (the car you're in is heard on its own: car-audio.js)
   for (const k in CAL) synth[k].gain.setTargetAtTime(mix[k] * LEVEL[k] * CAL[k], now, k === 'board' ? 0.04 : GLIDE); // (the wheels cut out the instant you pop, and back on landing)
   if (pilot && PLANE_TYPES[pilot.type].heli && gameplayBuffers.rotor) synth.engine.gain.setTargetAtTime(0, now, .08);
   if (fx.skating) synth.board.src?.playbackRate.setTargetAtTime((0.75 + 0.3 * Math.min(1.3, SK.v / SK_TOP)) * (({concrete:1.08,grass:.75,wood:.85,stone:.92})[boardSurface] || 1), now, 0.1); // (the wheels' whirr rising with speed)
@@ -36011,8 +36126,9 @@ function audioTick(dt) {
   if (indoors && room.kind === 'conservatory') {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
-  if (me || sea) { // the engine note follows the car (or the boat: lower, burbling)
-    const v = Math.abs((me || sea).v), m = me ? 1 : 0.7;
+  tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
+  if (sea && !me) { // the engine note follows the boat: low, burbling
+    const v = Math.abs(sea.v), m = 0.7;
     synth.engineOsc.frequency.setTargetAtTime((38 + v * 32) * m, now, 0.08);
     synth.engineLP.frequency.setTargetAtTime(300 + v * 400 * m, now, 0.1);
   } else if(mode==='ferry') {
@@ -36049,6 +36165,90 @@ function audioTick(dt) {
     if (stepAcc >= 1) { stepAcc = 0; sfxStep(surfaceAt(mode, room, px, py), run); }
   }
   lastPos = footPos;
+}
+// The car you're in, heard (DRIVING_PLAN.md #10). The engine is built from its revs (c.rpm, vehicle-physics.js
+// stepDrivetrain): a sawtooth at the firing rate (rpm / 60 x cylinders / 2), one at half of it under it and one at
+// twice it over it, through a lowpass that opens with the throttle and the revs, and a breath of intake noise. Each
+// engine has its own character: the four-cylinder's buzz, the V6's smoother hum, the V8's burble (its uneven firing:
+// the note throbbing at half the crank's speed, strongest low down), the diesel's clatter (ticks of bright noise on
+// every firing, over a low drone), the sports car's rasp, its turbo whistling up with the boost and blowing off when
+// you lift, and pops out of the exhaust lifting off high in the revs. The limiter's bounce, the gear changes and
+// the burnout are all just the revs. Beside it: the tyres squealing with the slip they're really at (c.slipF /
+// c.slipR, only on hard ground: on gravel and grass they scrabble), and the wind, rising with the speed squared.
+// All synthesised (audio.js's noise and oscillators): a recorded loop per engine would sound better.
+const CAR_SOUND = { // [the sub's share, the upper's, intake noise, the lowpass from / with the throttle (Hz), burble, clatter]
+  four: { sub: .3, up: .35, breath: .25, lp: 700, open: 2600, burble: 0, clatter: 0 },
+  v6: { sub: .45, up: .2, breath: .2, lp: 600, open: 2000, burble: .12, clatter: 0 },
+  v8: { sub: .8, up: .15, breath: .2, lp: 450, open: 1500, burble: .55, clatter: 0 },
+  diesel: { sub: .5, up: .1, breath: .15, lp: 380, open: 900, burble: .1, clatter: .55 },
+  sport: { sub: .25, up: .5, breath: .35, lp: 1100, open: 4200, burble: .15, clatter: 0, turbo: true, pops: true },
+};
+const CAR_AUDIO = { squeal: .07, wind: .05, whistle: .018, pop: .16 };
+let carSnd = null, carPopT = 0, carPops = 0, carLoadWas = 0, carBoost = 0;
+function carSoundNodes() {
+  if (carSnd) return carSnd;
+  const n = {}, osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
+  n.out = gain(0); n.out.connect(ambBus);
+  n.lp = filt('lowpass', 600, 1.2);
+  n.am = gain(1); n.lp.connect(n.am).connect(n.out); // (the burble's throb)
+  n.amLfo = osc('sine', 10); n.amDepth = gain(0); n.amLfo.connect(n.amDepth).connect(n.am.gain);
+  n.main = osc('sawtooth', 30); n.main.connect(n.lp);
+  n.sub = osc('square', 15); n.subG = gain(.3); n.sub.connect(n.subG).connect(n.lp);
+  n.up = osc('sawtooth', 60); n.upG = gain(.3); n.up.connect(n.upG).connect(n.lp);
+  n.breathF = filt('bandpass', 300, 1); n.breathG = gain(0); chain(noiseSrc(), n.breathF, n.breathG, n.out);
+  // the diesel's clatter: bright noise, gated by a square wave at the firing rate
+  n.clatF = filt('bandpass', 2600, 2); n.clatAm = gain(1); n.clatG = gain(0); chain(noiseSrc(1.3), n.clatF, n.clatAm, n.clatG, n.out);
+  n.clatLfo = osc('square', 20); n.clatLfo.connect(n.clatAm.gain);
+  // the turbo's whistle
+  n.whistle = osc('sine', 2500); n.whistleG = gain(0); n.whistle.connect(n.whistleG).connect(n.out);
+  // the tyres: a resonant band of noise and a tone wavering over it, on the effects bus
+  n.sq = gain(0); n.sq.connect(sfxBus);
+  n.sqF = filt('bandpass', 1100, 7); chain(noiseSrc(), n.sqF, n.sq);
+  n.sqTone = osc('triangle', 1150); n.sqToneG = gain(.35); n.sqTone.connect(n.sqToneG).connect(n.sq);
+  n.sqWob = osc('sine', 7); n.sqWobG = gain(25); n.sqWob.connect(n.sqWobG).connect(n.sqTone.frequency);
+  // the wind past the car
+  n.wind = gain(0); n.wind.connect(ambBus); n.windF = filt('bandpass', 700, .5); chain(noiseSrc(0.8), n.windF, n.wind);
+  return carSnd = n;
+}
+// what share of the car's wheels are on hard ground (the squeal's: off the road the tyres don't sing)
+const carHardShare = c => c.surf ? c.surf.filter(k => k !== 'grass' && k !== 'gravel' && k !== 'sand').length / 4 : 1;
+// one frame of it: c the car you're in (null: out of one, it all fades), level the mix's engine level
+function tickCarAudio(c, dt, now, level) {
+  if (!actx) return;
+  const n = carSoundNodes(), off = t => { for (const g of [n.out, n.sq, n.wind]) g.gain.setTargetAtTime(0, now, t); };
+  if (!c || c.wrecked || mode === 'room') { off(0.15); carBoost = 0; n.at = null; return; }
+  drivetrainFromSpeed(c, dt); // (a car not on the tyre model this frame, the cab you're in: its revs from its speed)
+  const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
+  const fire = rpm / 60 * E.cyl / 2, k = 0.04; // (the firing rate, Hz)
+  n.main.frequency.setTargetAtTime(fire, now, k); n.sub.frequency.setTargetAtTime(fire / 2, now, k); n.up.frequency.setTargetAtTime(fire * 2, now, k);
+  n.subG.gain.setTargetAtTime(S.sub, now, .1); n.upG.gain.setTargetAtTime(S.up * (0.4 + 0.6 * x), now, .1);
+  n.lp.frequency.setTargetAtTime(S.lp + S.open * load * (0.3 + 0.7 * x) + fire * 1.5, now, 0.06);
+  n.breathF.frequency.setTargetAtTime(fire * 3, now, k); n.breathG.gain.setTargetAtTime(S.breath * (0.3 + 0.7 * load) * x, now, .08);
+  n.amLfo.frequency.setTargetAtTime(rpm / 60 / 2, now, k); n.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
+  n.clatLfo.frequency.setTargetAtTime(fire, now, k); n.clatG.gain.setTargetAtTime(S.clatter * (1 - 0.5 * x) * (0.6 + 0.4 * load), now, .1);
+  n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x), now, 0.05);
+  // the turbo: spooling up with the throttle and the revs, blowing off when you lift
+  if (S.turbo) {
+    const want = load * clamp((x - 0.3) / 0.5, 0, 1);
+    if (carBoost > 0.45 && want < 0.1) burst(now, 0.35, [filt('highpass', 1800), filt('bandpass', 3500, 0.7)], 0.12 * carBoost * level / 0.06, 0);
+    carBoost += (want - carBoost) * Math.min(1, dt * (want > carBoost ? 1.6 : 6));
+    n.whistle.frequency.setTargetAtTime(1600 + 4200 * carBoost, now, 0.08); n.whistleG.gain.setTargetAtTime(CAR_AUDIO.whistle * carBoost, now, 0.08);
+  } else n.whistleG.gain.setTargetAtTime(0, now, 0.1);
+  // pops: lifting off high in the revs (the sports car; now and then the V8)
+  if ((S.pops || E.sound === 'v8') && carLoadWas > 0.6 && load < 0.1 && x > 0.55 && Math.random() < (S.pops ? 1 : 0.35)) { carPops = 2 + Math.floor(Math.random() * 4); carPopT = 0.05; }
+  if (carPops > 0 && (carPopT -= dt) <= 0) {
+    carPops--; carPopT = 0.06 + Math.random() * 0.12;
+    burst(now, 0.06, [filt('lowpass', 900 + Math.random() * 600)], CAR_AUDIO.pop * Math.min(1, level / 0.06), (Math.random() - 0.5) * 0.2);
+  }
+  carLoadWas = load;
+  // the tyres
+  const sp = Math.abs(c.v || 0), slip = c.burn ? 2 : Math.max(c.slipF || 0, c.slipR || 0);
+  const squeal = clamp((slip - 1.05) / 0.8, 0, 1) * clamp((sp + (c.burn ? 1 : 0)) / 0.4, 0, 1) * carHardShare(c) * (c.flying ? 0 : 1);
+  n.sq.gain.setTargetAtTime(CAR_AUDIO.squeal * squeal, now, 0.05);
+  n.sqF.frequency.setTargetAtTime(950 + 300 * squeal + (Math.random() - 0.5) * 60, now, 0.05); n.sqTone.frequency.setTargetAtTime(1000 + 250 * squeal, now, 0.08);
+  // the wind
+  n.wind.gain.setTargetAtTime(CAR_AUDIO.wind * Math.min(1.5, (sp / 3) ** 2), now, 0.2); n.windF.frequency.setTargetAtTime(500 + sp * 250, now, 0.2);
+  n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops }; // (what it's heading for this frame: the tests read it)
 }
 // Event one-shots never wait for the network: warm the cache at unlock and retain
 // synthesised fallbacks until ready. Loops start only from current simulation state.
@@ -36682,6 +36882,7 @@ function buildPause() {
       ${toggle('help', 'Help line')}
       <h2>driving</h2>
       ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
+      ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}
@@ -63290,6 +63491,7 @@ onkeydown = e => {
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
@@ -63473,7 +63675,7 @@ function drive(dt) {
   c.travelA ??= oldA;
   separateCars(c); // (pressed into another car: pushed apart first, so you're never stuck inside one: traffic.js)
   if (c.wrecked) { c.v = 0; c.yawV = 0; c.travelA = a; }
-  else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction, ...spun && { assist: 0 } }, dt); // (the tyres, the weight, the grip: vehicle-physics.js; spun, nobody's in control)
+  else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction, burn: !disabled && !!(K.KeyW || K.ArrowUp) && !!(K.KeyS || K.ArrowDown), ...spun && { assist: 0 } }, dt); // (the tyres, the weight, the grip: vehicle-physics.js; spun, nobody's in control)
   const drifting = Math.abs(c.v) > 0.6 && c.slide > 0.05;
   const oldX = c.x, oldY = c.y, hx = Math.cos(a), hy = Math.sin(a);
   const nx = c.x + Math.cos(c.travelA) * c.v * dt, ny = c.y + Math.sin(c.travelA) * c.v * dt;

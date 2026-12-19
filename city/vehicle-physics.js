@@ -62,6 +62,10 @@ function vehicleStep(c, a, inp, dt) {
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
+  // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6;
+  c.burn = burn;
+  const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
   let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
@@ -84,7 +88,8 @@ function vehicleStep(c, a, inp, dt) {
     // the pedals: what the engine and brakes ask of the tyres, forward (+) along the car
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
-    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
+    if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
+    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
     else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
@@ -151,7 +156,10 @@ function vehicleStep(c, a, inp, dt) {
     // (slowing to a crawl, it settles onto its wheels; shoved sideways, its tyres scrub the sideways speed off, no
     // faster than their grip allows, so a car knocked sideways slides a little before it stops)
     const scrub = (1 - dyn) * G.mu * DRIVE.g * h;
-    w += clamp(G.lr * rk - w, -scrub, scrub); r += clamp(rk - r, -scrub * 2 / G.L, scrub * 2 / G.L);
+    w += clamp(G.lr * rk - w, -scrub, scrub); if (!burn) r += clamp(rk - r, -scrub * 2 / G.L, scrub * 2 / G.L);
+    if (burn) { // the tail swung round the held front wheels: it turns about the front axle
+      r += clamp(inp.s * GEARBOX.burnSpin * surfR - r, -6 * h, 6 * h); w = -G.lf * r;
+    }
     a += r * h;
     const nx = Math.cos(a), ny = Math.sin(a);
     lonA = du - resist; latA = dw + u * r;
@@ -163,7 +171,7 @@ function vehicleStep(c, a, inp, dt) {
   else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
   c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
   c.accA = dt > 1e-6 ? (c.v - vWas) / dt : 0; // (what the body feels, the brakes too: lonA leaves them out, for the weight on the tyres)
-  if (dt > 1e-6) tyreStep(c, slipF / dt, slipR / dt, u, dt);
+  if (dt > 1e-6) { tyreStep(c, slipF / dt, slipR / dt, u, dt, burn ? GEARBOX.burnWheel : 0); c.slipF = slipF / dt; c.slipR = slipR / dt; } // (and for the squeal, car-audio.js)
   suspensionStep(c, hx, hy, dt);
   return a;
 }
@@ -335,10 +343,10 @@ function tyreEffect(c) {
     TYRE.pullF * (t.flat[1] - t.flat[0]) + TYRE.pullR * (t.flat[3] - t.flat[2]), TYRE.drag * (t.flat[0] + t.flat[1] + t.flat[2] + t.flat[3])];
 }
 // after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
-function tyreStep(c, slipF, slipR, u, dt) {
-  const t = carTyres(c), sp = Math.abs(u), warm = TYRE.warm;
+function tyreStep(c, slipF, slipR, u, dt, spinR = 0) { // (spinR: the back wheels' own speed, spinning on the spot in a burnout)
+  const t = carTyres(c), warm = TYRE.warm;
   for (let i = 0; i < 4; i++) {
-    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3);
+    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3), sp = Math.max(Math.abs(u), i < 2 ? 0 : spinR);
     t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * over * sp) * dt, 0, 1.6);
     t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * dt);
   }
@@ -373,6 +381,85 @@ function loadTyres(o) {
   const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
   const flat = four(o?.flat, 0, 1);
   return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
+}
+
+// ---- the drivetrain (DRIVING_PLAN.md #10): an engine turning at c.rpm through a gearbox (c.gear: 1 up, -1 reverse).
+// An automatic changes up earlier the lighter your foot, holds a gear longer flat out, and changes down as you slow
+// or floor it; each change is a moment's gap in the pull. Manual (the pause menu's gearbox; Q up, Z down): the gear
+// you're in pulls hardest in the middle of its range, bogs low down and cuts out at the rev limiter, which holds
+// the car to that gear's top speed. The rev limiter bounces the needle (and the note) off the redline wherever it's
+// reached: a burnout, free-revving in the air, flat out in a low gear. A burnout: on a rear-drive car, throttle and
+// brake together at a standstill: the front brakes hold, the back wheels spin (smoke, rubber, hot tyres), steering
+// swings the tail round the front wheels. What the sound's made of: car-audio.js.
+// Each engine: cylinders, idle and redline rpm, gears, seconds a change takes, the gearing's spread (first's ratio
+// over top's), and its sound (car-audio.js).
+const ENGINES = {
+  four: { cyl: 4, idle: 850, red: 6500, gears: 5, shift: .22, spread: 3.2, sound: 'four' },
+  v6: { cyl: 6, idle: 750, red: 6000, gears: 5, shift: .25, spread: 3.1, sound: 'v6' },
+  v8: { cyl: 8, idle: 700, red: 5800, gears: 4, shift: .22, spread: 2.6, sound: 'v8' },
+  diesel: { cyl: 4, idle: 750, red: 4300, gears: 5, shift: .35, spread: 3.4, sound: 'diesel' },
+  sport: { cyl: 6, idle: 950, red: 7800, gears: 6, shift: .12, spread: 3.6, sound: 'sport', turbo: true },
+};
+const ENGINE_OF = { car: 'four', taxi: 'four', hatch: 'four', suv: 'v6', pickup: 'v8', van: 'diesel', sports: 'sport', police: 'v8', amb: 'diesel', fire: 'diesel' };
+const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the pull through a change; how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
+const carEngine = c => ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+const manualGears = () => !!settings.manualGears;
+// the dash's gear: '3rd', 'rev' backing up, 'manual' after it with the manual box (the rev counter beside it is lit
+// cells, damage-fx.js tachoBar: the dash's readouts are digits and lower case)
+function gearDash(c) {
+  const g = c.gear || 1;
+  return (g < 0 ? 'rev' : g + (['st', 'nd', 'rd'][g - 1] || 'th')) + (manualGears() ? ' manual' : '');
+}
+// rpm per cell a second of road speed in gear g (1 first .. n top): top gear at the redline's .86 flat out
+function gearRatio(c, g, H = vehicleStats(c)) {
+  const E = carEngine(c), top = GEARBOX.top * E.red / Math.max(1, Math.min(H.boost || 3, Math.cbrt(DRIVE.power * (H.accel || 1) / DRIVE.aero))); // (geared for the fastest it really goes: where the air holds it, or its boost)
+  return top * E.spread ** ((E.gears - Math.max(1, g)) / (E.gears - 1));
+}
+// how hard the engine pulls at this share of its redline (manual only: the automatic keeps it in its band)
+const torqueAt = x => clamp(1 - 2.2 * (x - 0.65) ** 2, 0.25, 1); // (its best at two thirds of the redline)
+// the manual's gear change (Q, Z: main.js): false if there's no gear that way
+function shiftGear(c, dir) {
+  const E = carEngine(c), g = c.gear || 1;
+  if (g < 0 || g + dir < 1 || g + dir > E.gears) return false;
+  c.gear = g + dir; c.shiftT = E.shift; c.shiftAt = T; c.shiftDir = dir;
+  return true;
+}
+// one frame of the engine and gearbox: u, speed along the car (cells/s); thr, the throttle 0..1; free, the wheels
+// not on the road (in the air) or spinning (a burnout). Leaves c.rpm, c.gear, c.load; returns what the pull is
+// worth this frame (a change's gap, the limiter's cut, manual's torque).
+function stepDrivetrain(c, u, thr, dt, free = false, H = vehicleStats(c)) {
+  const E = carEngine(c), manual = manualGears() && c === me, spd = Math.abs(u);
+  let g = c.gear;
+  if (!g) { g = 1; while (g < E.gears && spd * gearRatio(c, g, H) > E.red * 0.6) g++; } // (a car first driven already moving: in the gear for its speed)
+  if ((c.shiftT || 0) > 0) c.shiftT -= dt;
+  if (u < -0.03 && !free) g = -1; // (backing up)
+  else if (g < 0) g = 1;
+  else if (!manual && !free && !(c.shiftT > 0)) { // the automatic
+    const sliding = c.slide > 0.15, up = E.red * (sliding ? 0.97 : 0.48 + 0.44 * thr), down = E.red * (sliding ? 0.2 : 0.26 + 0.34 * thr); // (mid-slide it holds the gear it's in)
+    if (g < E.gears && spd * gearRatio(c, g, H) > up) { g++; c.shiftT = E.shift; c.shiftAt = T; c.shiftDir = 1; }
+    else if (g > 1 && spd * gearRatio(c, g, H) < down && spd * gearRatio(c, g - 1, H) < up * 0.9) { g--; c.shiftT = E.shift * 0.7; c.shiftAt = T; c.shiftDir = -1; }
+  }
+  c.gear = g;
+  const road = spd * gearRatio(c, g, H);
+  // what the revs head for: the wheels' speed through the gear (slipping the clutch pulling away), or free
+  let want = free ? E.idle + thr * (E.red * 1.1 - E.idle) : Math.max(road, E.idle * (1 + (g === 1 || g < 0 ? 1.4 : 0.3) * thr * clamp(1 - road / (E.idle * 2.2), 0, 1)));
+  const rpm0 = c.rpm || E.idle;
+  if (c.cutT > T) want = Math.min(want, E.red - 450); // (the limiter's cut: the revs drop back)
+  if (c.shiftT > 0) want = rpm0 + (want - rpm0) * Math.min(1, dt / Math.max(dt, c.shiftT)); // (through a change they swing over to the new gear's)
+  const rate = (want > rpm0 ? GEARBOX.rise * (0.3 + 0.7 * thr) : GEARBOX.fall) * E.red; // (free, they climb with the throttle and die back slower)
+  let rpm = free || c.cutT > T || c.shiftT > 0 ? rpm0 + clamp(want - rpm0, -rate * dt, rate * dt) : want;
+  if (rpm >= E.red) { rpm = E.red; if (thr > 0.05 && !(c.cutT > T)) c.cutT = T + GEARBOX.cut; } // (the rev limiter)
+  c.rpm = Math.max(E.idle * 0.9, rpm); c.load = thr; c.rpmT = T;
+  let pull = c.shiftT > 0 && c.shiftDir > 0 ? GEARBOX.gap : 1; // (changing up, the clutch is in a moment; down, it keeps pulling)
+  if (c.cutT > T) pull = 0;
+  else if (manual && g > 0) pull *= torqueAt(c.rpm / E.red);
+  return pull;
+}
+// a car not driven on the tyre model this frame (the cab you're riding in): its revs from its speed, the automatic
+function drivetrainFromSpeed(c, dt) {
+  if (c.rpmT === T) return;
+  const was = c.v0 ?? c.v ?? 0; c.v0 = c.v || 0;
+  stepDrivetrain(c, c.v || 0, clamp(((c.v || 0) - was) / Math.max(dt, 1e-3) / 1.5 + 0.2, 0, 1), dt);
 }
 
 // ---- what the wheels are on (DRIVING_PLAN.md #9). Each wheel finds its own ground: the road, its painted lines,
@@ -473,6 +560,7 @@ function airStep(c, a, inp, dt) {
   c.v = v - Math.sign(v) * Math.min(Math.abs(v), DRIVE.aero * v * v * dt);
   c.steerA = d + clamp(target - d, -DRIVE.steerRate * dt, DRIVE.steerRate * dt);
   c.lonA = c.latA = c.slide = 0; c.accA = dt > 1e-6 ? (c.v - v) / dt : 0;
+  stepDrivetrain(c, v, Math.max(0, inp.f || 0), dt, true, H); c.burn = false; // (the wheels in the air: the revs go free)
   if (inp.hand) c.handT = T;
   const na = a + (c.yawV || 0) * dt;
   suspensionStep(c, Math.cos(na), Math.sin(na), dt);

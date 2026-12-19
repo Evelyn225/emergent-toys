@@ -162,6 +162,7 @@ function stepCarSurfaces(dt) {
   const dry = Math.max(wet, rain * 0.65) < 0.35;
   for (const c of cars) {
     const sp = Math.abs(c.v || 0);
+    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7)) tyreSmoke(c, sp);
     if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
     const x = c.ex ?? c.x, y = c.ey ?? c.y;
     if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;
@@ -175,6 +176,30 @@ function stepCarSurfaces(dt) {
       else partAdd({ kind: 'debris', base: dry ? GREEN : WARM, x: wx, y: wy, z: g0 + 0.004, vx: -hx * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15,
         vy: -hy * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15, vz: 0.1 + Math.random() * 0.15 * k, age: 0, life: 0.8 + Math.random() * 0.8, ground: g0, seed: Math.random() });
     }
+  }
+}
+// smoke off the back tyres (a burnout, or a hard slide on hot ones) and, burning out, rubber laid on the road under
+// them (main.js tireMarks)
+function tyreSmoke(c, sp) {
+  const x = c.ex ?? c.x, y = c.ey ?? c.y;
+  if (Math.abs(rel(x - px)) > 12 || Math.abs(rel(y - py)) > 12 || c.surf && carHardShare(c) < 0.5) return;
+  const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = vehicleDims(c), g0 = terrainHeight(x, y), u = -hl * 0.62;
+  for (const e of [-1, 1]) {
+    const wx = x + hx * u - hy * hw * 0.78 * e, wy = y + hy * u + hx * hw * 0.78 * e;
+    if (Math.random() < (c.burn ? 0.8 : 0.45)) haze.push({ at: '', kind: 'tyre', s: 0.1, x: wx - hx * 0.03, y: wy - hy * 0.03, z: g0 + 0.01, r: 0.03, rMax: c.burn ? 0.22 : 0.14,
+      vx: -hx * (0.15 + sp * 0.2) + (Math.random() - 0.5) * 0.1, vy: -hy * (0.15 + sp * 0.2) + (Math.random() - 0.5) * 0.1, vz: 0.06, life: 1, fade: 1 / (c.burn ? 2.6 : 1.8), seed: Math.random() * 100 });
+    if (c.burn && Math.random() < 0.5) tireMarks.push({ x: worldCoord(wx + (Math.random() - 0.5) * 0.01), y: worldCoord(wy + (Math.random() - 0.5) * 0.01), c: hx, s: hy, hl: 0.012 + Math.random() * 0.01, t: T });
+  }
+  if (tireMarks.length > 256) tireMarks.splice(0, tireMarks.length - 256);
+}
+// the rev counter: ten cells lit from the left with the revs, green, then yellow, red near the redline (flashing on
+// the limiter)
+function tachoBar(r, c0, car) {
+  const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
+  if (r < 0 || r >= rows) return;
+  for (let k = 0; k < n && c0 + k < cols; k++) {
+    const i = r * cols + c0 + k, f = (k + 1) / n, on = f <= x + 0.05;
+    set(i, ' ', 0); BG[i] = on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2); FOGB[i] = FOGS[i] = 0;
   }
 }
 // the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
