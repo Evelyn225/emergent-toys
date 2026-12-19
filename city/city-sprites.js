@@ -981,7 +981,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
 // a car on fire (damage.js): flames out of the bonnet, licking up the windscreen, higher as it goes on
 function drawCarFire(m, vx, vy, hx, hy) {
   if(!burning(m))return;
-  const f=m.fireIncident,[hl,hw,top]=VEHICLES[m.kind];
+  const f=m.fireIncident,[hl,hw,top]=vehicleDims(m);
   if(fireActive(f)){
     for(const [k,n]of f.nodes.entries())if(n.heat>0)
       drawFirePlume(vx+hx*hl*.55-hy*hw*(k-.5),vy+hy*hl*.55+hx*hw*(k-.5),top,.085,.2,m.id*.37+k*3,n.heat/n.max);
@@ -1018,7 +1018,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
 }
 function drawVehicle(m, vx, vy, hx, hy) {
   const savedEye=eye,savedFrame=vehicleDrawFrame;
-  const frame=vehicleGroundFrame(VEHICLES[m.kind],px+vx,py+vy,hx,hy);
+  const frame=vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy);
   eye-=frame.z;vehicleDrawFrame={...frame,vx,vy};
   try { drawVehicleBody(m, vx, vy, hx, hy); }
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
@@ -1089,6 +1089,16 @@ function drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fob
     return set(i, ' ', 0), true;
   });
 }
+// a police car's push bar: two uprights off the front bumper and two rails across them, black steel with a rubber
+// face along the top rail. From the street it's the first thing you see of one coming the other way.
+const PUSH_BAR = { out: 0.016, post: 0.36, rail: 0.62, z0: 0.008, z1: 0.07, rails: [0.026, 0.056], th: 0.0055 };
+function drawPushBar(vx, vy, hx, hy, hl, hw, wreck) {
+  const at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v], P = PUSH_BAR, u = hl + P.out;
+  const steel = (i, t, L) => { const f = HIT.face; BG[i] = C(GRAY, wreck ? 0.5 : (f === 5 ? 1.6 : 0.9) + L * 0.12 * shadeFace(f)); return set(i, ' ', 0), true; };
+  for (const sd of [-1, 1]) { const [x, y] = at(u - P.out / 2, sd * P.post * hw); vehicleDrawBox(boxAt(x, y, hx, hy, P.out / 2 + P.th, P.th, P.z0, P.z1), steel); } // the uprights, from the bumper
+  for (const z of P.rails) { const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th, P.rail * hw, z - P.th, z + P.th), steel); }
+  const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th * 1.4, P.post * hw * 1.15, P.z1 - 0.012, P.z1), (i, t, L) => (BG[i] = C(BLACK, 0), set(i, ' ', 0), true)); // the rubber pad on top
+}
 function turnSignal(m) {
   if (!m.nh || m.player || m.wrecked || m.parked || m.pursuit || m.remote || !(m.left < SIGNAL_FROM)) return 0;
   return Math.sign(-m.nh[0] * m.hy + m.nh[1] * m.hx);
@@ -1096,15 +1106,18 @@ function turnSignal(m) {
 function drawVehicleBody(m, vx, vy, hx, hy) {
   drawCarFire(m, vx, vy, hx, hy);
   if (m.kind === 'amb') return drawAmbulance(m, vx, vy, hx, hy);
-  let [hl, hw, top, cab, chl, cof] = VEHICLES[m.kind]; const wreck = !!m.wrecked, lightsOn = !wreck && (night > 0.4 || overcast > 0.5);
-  const sport = m.model === 'car_sports' && !wreck; // (the sports car: low, its cabin set back, pop-up lamps, a wing)
+  let [hl, hw, top, cab, chl, cof] = vehicleDims(m); const wreck = !!m.wrecked, lightsOn = !wreck && (night > 0.4 || overcast > 0.5);
+  const type = m.kind === 'car' ? m.type : null; // (the traffic's kinds of car: VEHICLES, traffic.js)
+  const sport = (m.model === 'car_sports' || type === 'sports') && !wreck; // (the sports car: low, its cabin set back, pop-up lamps, a wing)
+  const police = m.kind === 'police' && !wreck; // (black and white: a dark body, white doors and roof, a push bar on the nose)
+  const wheel = type === 'suv' || type === 'pickup' ? 1.2 : type === 'van' ? 1.08 : 1, beltZ = type ? top * 2 / 3 : 0.05; // (bigger wheels under the tall ones)
   if (sport) [top, cab, chl, cof] = SPORT_SHAPE;
   // damage (damage.js): dents and scrapes over the body, more of them the worse it is; a wreck is burnt black
   const dmg = m.dmg || 0, dented = (u, w) => dmg >= DMG_DENTS && hash(Math.floor(u * 22), Math.floor(w * 40), m.id) < (dmg - 15) / 160;
   const alarmFlash = carAlarming(m) && fract(T * 1.5) < 0.5; // (an alarm going: every light on it flashing)
   const fobBlinking = m.owned && m.fobBlinkAt !== undefined && T - m.fobBlinkAt < 2.4 || carAlarming(m);
   const fobHeadlight = !fobBlinking || (carAlarming(m) ? alarmFlash : Math.floor((T - m.fobBlinkAt) * 4) % 2 === 0);
-  const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : m.body, burnt = wreck ? 0.35 : 1;
+  const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
   const sig = turnSignal(m), blink = sig && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; // (the indicator, a click and a half a second; not in step with every other car's)
   const amber = v => sig && Math.sign(v) === sig ? C(ORANGE, blink ? 15 : 5) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
   // body: wheels and a dark sill along the bottom, headlights and grille at the front, tail lights at the back
@@ -1120,6 +1133,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
         const lu = Math.abs(u - SPORT_LAMP.u * hl) - SPORT_LAMP.hl, lv = Math.abs(Math.abs(v) - SPORT_LAMP.v * hw) - SPORT_LAMP.hw * hw;
         if (lu < 0 && lv < 0) return paint(lvB + .6 - roadLine(Math.max(lu, lv), .004, fp) * .7);
       }
+      if (type === 'pickup' && u < cof - chl - 0.01 && u > -hl + 0.014 && Math.abs(v) < hw - 0.012) { BG[i] = C(GRAY, 0.8 + L * 0.12 + (fract(v * 70) < 0.3 ? 0.5 : 0)); return set(i, ' ', 0), true; } // the open bed: its ribbed floor, down inside the sides
       if (m.kind === 'amb' && Math.max(Math.abs(u), Math.abs(v)) < 0.05 && Math.min(Math.abs(u), Math.abs(v)) < .017) { BG[i] = C(RED, 9 + L * .2); return set(i, ' ', 0), true; }
       return paint(lvB + .6 - roadLine(hw * .8 - Math.abs(v), .006, fp) * .5);
     }
@@ -1154,25 +1168,27 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (f === 6) return set(i, ' ', 0), true;
     // the sides: round wheels (tyre, rim, hub) in arches, a dark sill, a creased beltline, door shut lines
     for (const wc of [hl * 0.62, -hl * 0.62]) {
-      const dr = Math.hypot(u - wc, (w - .03) * 1.0);
-      if (dr < .036) { BG[i] = dr < .012 ? C(GRAY, 5 + L * .3) : dr < .022 ? C(GRAY, 2.5 + L * .25 + (w > .03 ? .6 : 0)) : C(BLACK, 0); return set(i, ' ', 0), true; }
-      if (dr < .042 && w > .03) return paint(lvB * .45); // the arch's shadow
+      const dr = Math.hypot(u - wc, w - .03 * wheel) / wheel;
+      if (dr < .036) { BG[i] = dr < .012 ? C(GRAY, 5 + L * .3) : dr < .022 ? C(GRAY, 2.5 + L * .25 + (w > .03 * wheel ? .6 : 0)) : C(BLACK, 0); return set(i, ' ', 0), true; }
+      if (dr < .042 && w > .03 * wheel) return paint(lvB * .45); // the arch's shadow
     }
-    if (w < 0.022) { BG[i] = C(GRAY, 1 + (w > .017 ? .5 : 0)); return set(i, ' ', 0), true; }
+    if (w < 0.022 || type === 'suv' && w < 0.036) { BG[i] = C(GRAY, 1 + (w > (type === 'suv' ? .031 : .017) ? .5 : 0)); return set(i, ' ', 0), true; } // the sill (an SUV's deep plastic cladding)
+    if (police && w < top - 0.004 && Math.abs(u - cof) < chl) { BG[i] = C(WHITE, (2 + L * 0.5) * k - roadLine(Math.abs(u - cof), .003, fp) * 1.5 - (Math.abs(w - beltZ) < .004 ? .8 : 0)); return set(i, ' ', 0), true; } // the white doors
     if (m.kind === 'amb' && w > 0.06 && w < 0.13) { // the ambulance's side: windows up front, a red stripe and cross
       if (u > hl * 0.55 && w > 0.09) { BG[i] = C(CYAN, 2 + L * 0.15 + (w > .11 ? .6 : 0)); return set(i, ' ', 0), true; }
       if (Math.abs(w - 0.08) < 0.008) { BG[i] = C(RED, 9 + L * .2); return set(i, ' ', 0), true; }
       if (Math.abs(u) < 0.03 && w > 0.095 && w < .125 && (Math.abs(u) < .01 || Math.abs(w - .11) < .01)) { BG[i] = C(RED, 10 + L * .2); return set(i, ' ', 0), true; }
     }
     if (m.kind === 'fire' && w > 0.05) { BG[i] = C(GRAY, 1.6 + L * .3 * k + (Math.abs(fract(u * 12) - 0.5) < 0.06 ? -.8 : roadBands(w, .01, .5, fp) * .4)); return set(i, ' ', 0), true; } // roller-shutter lockers
-    const belt = Math.abs(w - 0.05), seam = cab ? Math.min(Math.abs(u - (cof + chl)), Math.abs(u - cof), Math.abs(u - (cof - chl))) : 1;
-    return paint(lvB + (w > .05 && belt < .004 ? .7 : 0) - (w < .05 && belt < .005 ? .6 : 0) - roadLine(seam, .003, fp) * .7 - (w < .035 ? .3 : 0));
+    const belt = Math.abs(w - beltZ), seam = cab ? Math.min(Math.abs(u - (cof + chl)), Math.abs(u - cof), Math.abs(u - (cof - chl))) : 1;
+    return paint(lvB + (w > beltZ && belt < .004 ? .7 : 0) - (w < beltZ && belt < .005 ? .6 : 0) - roadLine(seam, .003, fp) * .7 - (w < .035 ? .3 : 0));
   });
   // cabin: glass all round with the sky in it, pillars at the corners, a roof
   if (cab) vehicleDrawBox(boxAt(vx + hx * cof, vy + hy * cof, hx, hy, chl, hw * (sport ? .84 : 0.9), top, cab), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w;
     if (sport && f === 5 && sportStripe(v)) { BG[i] = C(WHITE, 8 + L * .3); return set(i, ' ', 0), true; }
-    if (f === 5 || f === 6) { BG[i] = C(body, (1.5 + L * 0.45) * shadeFace(f) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
+    if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
+    if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { BG[i] = C(body, Math.max(.6, (1.5 + L * 0.45) * shadeFace(f) * burnt - (f > 2 && Math.abs(u - chl * 0.3) < .003 ? .6 : 0))); return set(i, ' ', 0), true; } // a van: panel sides and back doors, glass only up front
     const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
@@ -1186,6 +1202,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   if (m.kind === 'taxi') vehicleDrawBox(boxAt(vx, vy, hx, hy, 0.03, 0.05, roof, roof + 0.02), (i, t, L) => {
     BG[i] = C(YEL, (lightsOn ? 13 : 9) * (HIT.face === 5 ? 1 : shadeFace(HIT.face))); return set(i, ' ', 0), true;
   });
+  if (m.kind === 'police') drawPushBar(vx, vy, hx, hy, hl, hw, wreck);
   if (m.ev || m.patrol) vehicleDrawBox(boxAt(vx + hx * (m.kind === 'amb' ? hl * 0.7 : 0), vy + hy * (m.kind === 'amb' ? hl * 0.7 : 0), hx, hy, 0.02, hw * 0.8, roof, roof + 0.015), (i, t, L) => {
     const side = HIT.v > 0 ? RED : BLUE, on = !wreck && lightsOn_(m) && strobe() === side; // the light bar: red on one side, blue the other
     BG[i] = on ? C(WHITE, 15) : C(side, 3 + (HIT.face === 5 ? .8 : 0)); return set(i, ' ', 0), true;

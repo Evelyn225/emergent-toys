@@ -25,7 +25,7 @@ test('nearby foot officers do not pin an innocent driver; real contact knocks th
         for(const k of Object.keys(K))K[k]=false;
         K[reverse?'KeyS':'KeyW']=true;
         a=yaw;const hx=Math.cos(a),hy=Math.sin(a);
-        me=addCar({x:roadX,y:roadY,hx,hy,player:true,v:speed,travelA:a});px=roadX;py=roadY;
+        me=addCar({type:'car',x:roadX,y:roadY,hx,hy,player:true,v:speed,travelA:a});px=roadX;py=roadY;
         const officer={x:roadX+hx*ox-hy*oy,y:roadY+hy*ox+hx*oy,chase:!!stars,ph:0};
         footCops.push(officer);wanted.stars=stars;
         const start=carPersonOverlap(me,officer);
@@ -39,7 +39,7 @@ test('nearby foot officers do not pin an innocent driver; real contact knocks th
       const hit=scenario(.32,0,{speed:1}),wantedHit=scenario(.32,0,{speed:1,stars:1});
       // a passer-by in the road: knocked flat too, and you're wanted for it
       clearWanted();cars.length=footCops.length=0;for(const k of Object.keys(K))K[k]=false;K.KeyW=true;a=0;
-      me=addCar({x:roadX,y:roadY,hx:1,hy:0,player:true,v:1.5,travelA:0});px=roadX;py=roadY;
+      me=addCar({type:'car',x:roadX,y:roadY,hx:1,hy:0,player:true,v:1.5,travelA:0});px=roadX;py=roadY;
       const walker={x:roadX+.6,y:roadY,hidden:false,path:[],last:[0,0],wait:0,sp:.1,ph:0};people.push(walker);
       for(let k=0;k<30;k++)drive(.05);
       const pedestrian={down:!!walker.down,along:me.x-roadX,speed:me.v,crime:wanted.stars>0||reports.length>0};

@@ -10,7 +10,7 @@ function createCarIncident(c){
   const volatile=!!(c.owned||playerCar(c));
   Object.assign(c,{fireT:c.fireT??0,dmg:DMG_FIRE});
   if(!playerCar(c))Object.assign(c,{parked:true,v:0,ex:c.x,ey:c.y,bail:true});
-  const [hl,hw,top]=VEHICLES[c.kind],x=c.x+c.hx*hl*.55,y=c.y+c.hy*hl*.55;
+  const [hl,hw,top]=vehicleDims(c),x=c.x+c.hx*hl*.55,y=c.y+c.hy*hl*.55;
   const f={id:++fireIncidentId,kind:'car',x:c.x,y:c.y,born:T,car:c,volatile,nodes:[-.5,.5].map(s=>fireNode(x-c.hy*hw*s,y+c.hx*hw*s,top+.04,volatile?2:4))};
   c.fireIncident=f;cityFires.push(f);if(typeof registerIncident==='function')registerIncident(f);return f;
 }

@@ -6,7 +6,7 @@ function hoseSurfaceHit(from,to){
  const extend=Math.min(.22,len*.35),end=[from[0]+ex*(1+extend/len),from[1]+ey*(1+extend/len),from[2]+ez*(1+extend/len)];
  let best=peeObjectHit(...from,...end,true);
  const offer=h=>{if(h&&(!best||h.t<best.t))best=h;};
- for(const c of cars)if(!c.wrecked||c.fireIncident){const v=VEHICLES[c.kind];if(v&&near(c.x,c.y,from[0],from[1])<3.5)offer(peeBoxHit(...from,...end,{x:c.x,y:c.y,c:c.hx,s:c.hy,hl:v[0],hw:v[1],z0:terrainHeight(c.x,c.y),z1:terrainHeight(c.x,c.y)+v[2]}));}
+ for(const c of cars)if(!c.wrecked||c.fireIncident){const v=vehicleDims(c);if(v&&near(c.x,c.y,from[0],from[1])<3.5)offer(peeBoxHit(...from,...end,{x:c.x,y:c.y,c:c.hx,s:c.hy,hl:v[0],hw:v[1],z0:terrainHeight(c.x,c.y),z1:terrainHeight(c.x,c.y)+v[2]}));}
  const steps=Math.ceil(len/.018);let prev=from;
  for(let k=1;k<=steps;k++){
   const t=k/steps,p=from.map((v,j)=>v+(end[j]-v)*t),x=worldCoord(p[0]),y=worldCoord(p[1]),ground=terrainHeight(x,y),height=map[idx(x,y)];

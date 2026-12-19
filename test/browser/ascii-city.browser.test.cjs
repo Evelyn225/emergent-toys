@@ -676,7 +676,7 @@ test('police physically intercept a driven car and leave quietly after the fine'
     paused=true;clearWanted();cars.length=0;people.length=0;footCops.length=0;evTimer=1000;
     const [ox,oy]=citySourcePoint(41,81),X=x=>ox+x-41,Y=y=>oy+y-73;
     for(let y=68;y<84;y++)for(let x=34;x<64;x++){map[idx(X(x),Y(y))]=0;SHOP[idx(X(x),Y(y))]=null;}
-    const car=addCar({x:X(41),y:Y(73),hx:1,hy:0,player:true,owned:true,parked:false,v:1});
+    const car=addCar({type:"car",x:X(41),y:Y(73),hx:1,hy:0,player:true,owned:true,parked:false,v:1});
     const cop=addCar({x:X(42),y:Y(73),hx:-1,hy:0,patrol:true,kind:'police',pursuit:true,v:2,travelA:Math.PI,dest:[X(41),Y(73)],cruise:COP_CAR_SPEED});
     me=car;mode='drive';px=car.x;py=car.y;a=0;money=200;wanted.stars=1;wanted.seen=true;
     let overlap=false,clear=true,stopped=false;
@@ -712,7 +712,7 @@ test('cruisers remember a northbound driver after losing sight at a street corne
       const cell=idx(X(x),Y(y));tiles.push([cell,map[cell],SHOP[cell]]);
       map[cell]=(y>=72&&y<74||x>=46&&x<49)?0:3;SHOP[cell]=null;
     }
-    const car=addCar({x:X(47),y:Y(73),hx:0,hy:1,player:true,v:1,travelA:Math.PI/2});
+    const car=addCar({type:"car",x:X(47),y:Y(73),hx:0,hy:1,player:true,v:1,travelA:Math.PI/2});
     const cop=addCar({x:X(42),y:Y(73),hx:1,hy:0,patrol:true,pursuit:true,kind:'police',dest:[X(47),Y(73)],cruise:COP_CAR_SPEED});
     me=car;mode='drive';px=car.x;py=car.y;a=Math.PI/2;wanted.stars=1;wanted.seen=true;stepCrime(.05);
     let blind=false,ahead=false,clear=true,remembered=false;
@@ -735,7 +735,7 @@ test('drift collision protects the rear bumper and chase camera stops before int
     const X=x=>x+CITY_LAYOUT.cityX,Y=y=>y+CITY_LAYOUT.southY;
     for (let y = 70; y < 76; y++) for (let x = 38; x < 47; x++) map[idx(X(x),Y(y))] = 0;
     map[idx(X(42),Y(72))] = 3;
-    const car = addCar({x:X(42.4),y:Y(73.245),hx:0,hy:1,player:true,v:2}); me = car; a = Math.PI/2; px=car.x; py=car.y; car.travelA=-Math.PI/2;
+    const car = addCar({type:"car",x:X(42.4),y:Y(73.245),hx:0,hy:1,player:true,v:2}); me = car; a = Math.PI/2; px=car.x; py=car.y; car.travelA=-Math.PI/2;
     K.Space = K.KeyD = true; drive(0.05); K.Space = K.KeyD = false;
     const rear = carBodyClear(car.x,car.y,car.hx,car.hy) && Math.abs(car.v) < 0.5 && car.y >= Y(73.245); // (the wall takes the speed going into it; never into or through it)
     car.x=X(42.25);car.y=Y(73.27);car.hx=Math.cos(1);car.hy=Math.sin(1);camYaw=a=1;look=0;
@@ -2772,7 +2772,7 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
     let spot = null;
     for (let y = 1; y < N && !spot; y += 8) for (let x = 2; x < N && !spot; x += 8)
       if (ROAD[idx(x, y)] === 2 && map[idx(x, y - 2)] > 0) spot = [x + 0.5, y - 0.65]; // the north side of the street, a building just beyond the kerb
-    const c = addCar({ x: spot[0], y: spot[1], hx: 0, hy: -1, body: GREEN }); me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = -Math.PI / 2; c.travelA = a; c.v = 2.2;
+    const c = addCar({ type: "car", x: spot[0], y: spot[1], hx: 0, hy: -1, body: GREEN }); me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = -Math.PI / 2; c.travelA = a; c.v = 2.2;
     for (let k = 0; k < 30 && !c.dmg; k++) drive(1 / 60);
     return { dmg: Math.round(c.dmg), v: c.v };
   });
@@ -2787,7 +2787,7 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
   assert.deepStrictEqual(await page.evaluate(() => [mode, me === null || me !== wreck, needs.health < 70, wreck.parked, /thrown|tarmac/.test(msgText)]), ['walk', true, true, true, true], 'out on the tarmac, singed (35 off, healing a little since)');
   // a respray at an AUTO REPAIR, by E at its door
   const before = await page.evaluate(() => {
-    const d = doors.find(o => o.sh.word === 'AUTO REPAIR'), c = addCar({ x: d.x - d.nx * 6, y: d.y - d.ny * 6, hx: 1, hy: 0, body: RED });
+    const d = doors.find(o => o.sh.word === 'AUTO REPAIR'), c = addCar({ type: "car", x: d.x - d.nx * 6, y: d.y - d.ny * 6, hx: 1, hy: 0, body: RED });
     me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = 0; money = 300; damageCar(c, 40);
     addWanted('crash', px, py, false); // Dispatch first, then put every responding unit out of sight.
     for (const o of cars) if (o.patrol) { o.x = o.ex = mod(px + N / 2, N); o.y = o.ey = mod(py + N / 2, N); } for (const o of footCops) { o.x = mod(px + N / 2, N); o.y = mod(py + N / 2, N); } // (the far side of the city: a shift by a set amount could wrap one right back round to here)

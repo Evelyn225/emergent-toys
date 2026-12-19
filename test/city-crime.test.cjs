@@ -161,7 +161,7 @@ function driving() {
       let ok = true; for (let d = 0; d < 22; d++) if (ROAD[idx(x + d, y)] !== 2 && ROAD[idx(x + d, y)] !== 3) { ok = false; break; }
       if (ok && ROAD[idx(x, y)] === 2) spot = [x + 0.5, y + 0.4];
     }
-    var c = addCar({ x: spot[0], y: spot[1], hx: 1, hy: 0, body: GREEN }); me = c; c.player = true; c.travelA = 0; mode = 'drive'; a = 0; px = c.x; py = c.y;
+    var c = addCar({ x: spot[0], y: spot[1], hx: 1, hy: 0, body: GREEN, type: 'car' }); /* (a saloon: VEHICLE_STATS strength 1) */ me = c; c.player = true; c.travelA = 0; mode = 'drive'; a = 0; px = c.x; py = c.y;
     far();
   })()`);
   return s;
