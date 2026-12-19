@@ -730,7 +730,7 @@ function stepTraffic(dt, t, everywhere = false) {
       else { room_ = 0; c.arrived = true; }
     }
 
-    const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1));
+    const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1)) * laneTyreCap(c); // (on a flat, it limps: vehicle-physics.js)
     c.brake = target < c.v;
     c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : (code(c) || c.rush ? 1.4 : 0.8) * vehicleStats(c).accel) * dt);
     const d = c.v * dt, step = Math.min(d, c.left);

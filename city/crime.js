@@ -541,7 +541,10 @@ function stepReturningPolice(dt) {
 // block or two ahead of you, lights going, with an officer out of two of them. The gaps between them are a car's width
 // and a little: thread one, ram one, or turn off before you get there. One at a time: the next goes up once you're
 // past the last one or well away from it, and they're packed up (out of your sight) once the heat's off.
-const roadblocks = []; // { x, y, cars, cops, t, stale }
+const roadblocks = []; // { x, y, cars, cops, strips, t, stale }
+// and a spike strip laid in front of a gap (both of them at 5 stars): thread that one and your tyres go down
+// (vehicle-physics.js puncture). { x, y, ax, ay (along the strip), half }; damage-fx.js draws them
+const SPIKES = [], SPIKE_HALF = 0.3, SPIKE_W = 0.02, SPIKE_OUT = 0.5;
 const ROADBLOCK_STARS = 4, ROADBLOCK_AHEAD = [10, 20], ROADBLOCK_SPACING = 0.74, ROADBLOCK_EVERY = 10;
 let roadblockT = -Infinity;
 function placeRoadblock() {
@@ -557,7 +560,13 @@ function placeRoadblock() {
     const spots = [-1, 0, 1].map(k => vert ? [worldCoord(x + k * ROADBLOCK_SPACING), y] : [x, worldCoord(y + k * ROADBLOCK_SPACING)]);
     const hx = vert ? 1 : 0, hy = vert ? 0 : 1; // (lying across the street)
     if (!spots.every(([sx, sy]) => carBodyClear(sx, sy, hx, hy) && !cars.some(o => near(o.x, o.y, sx, sy) < 0.5))) continue;
-    const block = { x, y, cars: [], cops: [], t: T, stale: false };
+    const block = { x, y, cars: [], cops: [], strips: [], t: T, stale: false };
+    const gaps = wanted.stars >= 5 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
+    for (const g of gaps) { // (a strip across the gap, on your side of the line: SPIKE_OUT short of it)
+      const [ax_, ay_] = spots[g], [bx_, by_] = spots[g + 1], mx = ax_ + rel(bx_ - ax_) / 2, my = ay_ + rel(by_ - ay_) / 2;
+      const s = { x: vert ? mx : worldCoord(mx - dir * SPIKE_OUT), y: vert ? worldCoord(my - dir * SPIKE_OUT) : my, ax: hx, ay: hy, half: SPIKE_HALF, block };
+      SPIKES.push(s); block.strips.push(s);
+    }
     spots.forEach(([sx, sy], k) => {
       const c = { id: carId++, v: 0, brake: true, off: 0, cruise: 0, kind: 'police', body: BLUE, patrol: true, extra: true, parked: true, roadblock: true,
         state: 'scene', x: sx, y: sy, ex: sx, ey: sy, hx: k === 1 ? -hx : hx, hy: k === 1 ? -hy : hy };
@@ -575,9 +584,27 @@ function placeRoadblock() {
 function removeRoadblock(b) {
   for (const c of b.cars) { const k = cars.indexOf(c); if (k >= 0 && c !== me) cars.splice(k, 1); }
   for (const c of b.cops) { const k = footCops.indexOf(c); if (k >= 0) footCops.splice(k, 1); }
+  for (const s of b.strips || []) { const k = SPIKES.indexOf(s); if (k >= 0) SPIKES.splice(k, 1); }
   roadblocks.splice(roadblocks.indexOf(b), 1);
 }
-function stepRoadblocks() {
+// every frame: any wheel that crosses a strip, punctured (the cars on the tyre model and the lane traffic alike)
+function stepSpikes(dt) {
+  if (!SPIKES.length) return;
+  for (const c of cars) {
+    if (c.parked && !c.loose || c.wrecked || c.remote || Math.abs(c.v || 0) < 0.05) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), [vx, vy] = carVelocity(c);
+    for (const s of SPIKES) {
+      if (Math.abs(rel(s.x - c.x)) > 1 || Math.abs(rel(s.y - c.y)) > 1) continue;
+      const nx = -s.ay, ny = s.ax;
+      for (let i = 0; i < 4; i++) {
+        const u = (i < 2 ? 1 : -1) * hl * 0.62, v = (i & 1 ? 1 : -1) * hw * 0.88, rx = rel(c.x + hx * u - hy * v - s.x), ry = rel(c.y + hy * u + hx * v - s.y);
+        const now = rx * nx + ry * ny, was = now - (vx * nx + vy * ny) * dt; // (this frame's path across it)
+        if (Math.abs(rx * s.ax + ry * s.ay) < s.half && (Math.abs(now) < SPIKE_W || Math.sign(now) !== Math.sign(was))) puncture(c, i, TYRE.spikes);
+      }
+    }
+  }
+}
+function stepRoadblocks(dt = 0) {
   const [wx, wy] = crimePos(), hot = wanted.stars >= ROADBLOCK_STARS;
   for (const b of [...roadblocks]) {
     const d = near(b.x, b.y, wx, wy);
@@ -589,6 +616,7 @@ function stepRoadblocks() {
     if (b.stale && d > 25 && !b.cars.includes(me)) removeRoadblock(b);
   }
   if (hot && mode === 'drive' && !roadblocks.some(b => !b.stale) && T - roadblockT > ROADBLOCK_EVERY) placeRoadblock();
+  stepSpikes(dt);
 }
 
 // ---- the helicopter, at 5 stars: it flies out to where you were last seen and sweeps its searchlight over the
@@ -680,7 +708,7 @@ function stepCrime(dt) {
     else if (r.kind !== 'spotted') newsEvent(r.kind, r.x, r.y); // (nobody to send, but it's still in the papers)
   }
   stepReturningPolice(dt);
-  stepRoadblocks();
+  stepRoadblocks(dt);
   const heliSees = stepHeli(dt);
   for (const c of footCops) if (!c.chase && !c.returnCar && !c.post) patrolStep(c, dt);
   // a cab you've paid to step on it, seen by a cop: pulled over, and the driver's arrested

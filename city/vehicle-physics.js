@@ -59,7 +59,8 @@ function vehicleStep(c, a, inp, dt) {
   const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
-  const vWas = c.v || 0;
+  const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
+  let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
   const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
@@ -74,7 +75,7 @@ function vehicleStep(c, a, inp, dt) {
     // the wheel: toward where you're steering, at most full lock for this speed; sliding, the aids point the front
     // wheels some of the way along where the car is actually going (counter-steer)
     const beta = u > DRIVE.slow ? Math.atan2(w, u) : 0;
-    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0); // (a wheel knocked out of line: it pulls, damage.js)
+    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0) + tyrePull; // (a wheel knocked out of line, damage.js, or a flat: it pulls)
     if (Math.abs(beta) > 0.06) target += counter * (beta - Math.sign(beta) * 0.06);
     target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
     d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);
@@ -87,7 +88,7 @@ function vehicleStep(c, a, inp, dt) {
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
     const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift), zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift);
-    const gripF = G.mu * zf, gripR = G.mu * zr * ch.rear;
+    const gripF = G.mu * zf * tyreF, gripR = G.mu * zr * ch.rear * tyreR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
     // the cornering grip: a rear-drive car's tail steps out under power)
@@ -113,6 +114,7 @@ function vehicleStep(c, a, inp, dt) {
       const af = Math.atan2(-u * sd + wf * cd, Math.abs(u * cd + wf * sd)), ar = Math.atan2(w - G.lr * r, Math.abs(u));
       const fyf = -latF * tyreCurve(af), fyr = -latR * tyreCurve(ar);
       sf = Math.abs(af) * DRIVE.B / 1.87; sr = Math.abs(ar) * DRIVE.B / 1.87; // (1: at the peak)
+      slipF += Math.min(2, sf) * h; slipR += Math.min(2, inp.hand && Math.abs(u) > 0.3 ? 2 : sr) * h; // (for the tyres' heat: locked, the back ones are all slip)
       const fx = xf * Math.cos(d) - fyf * Math.sin(d) + xr;
       const fy = xf * Math.sin(d) + fyf * Math.cos(d) + fyr;
       du = fx + w * r; dw = fy - u * r;
@@ -130,7 +132,7 @@ function vehicleStep(c, a, inp, dt) {
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
     const sg = Math.sign(u);
     let resist = DRIVE.aero * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
-    const stopping = (brakeF + brakeR + handDecel) * sg;
+    const stopping = (brakeF + brakeR + handDecel + tyreDrag) * sg;
     const u0 = u;
     u += (du - resist) * h; w += dw * h;
     if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
@@ -156,6 +158,7 @@ function vehicleStep(c, a, inp, dt) {
   else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
   c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
   c.accA = dt > 1e-6 ? (c.v - vWas) / dt : 0; // (what the body feels, the brakes too: lonA leaves them out, for the weight on the tyres)
+  if (dt > 1e-6) tyreStep(c, slipF / dt, slipR / dt, u, dt);
   suspensionStep(c, hx, hy, dt);
   return a;
 }
@@ -207,7 +210,8 @@ function suspensionStep(c, hx, hy, dt) {
   const sp = carSprings(c), dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, lf = L * (1 - ch.front), lr = L * ch.front, tw = dims[1] * .88;
   const inside = !!(c.player || c.rider), placed = Number.isFinite(c.x) && Number.isFinite(c.y) && typeof ROAD !== 'undefined';
   const at = (u, v) => placed ? roadBump(c.x + hx * u - hy * v, c.y + hy * u + hx * v) : 0;
-  const fl = at(lf, tw), fr = at(lf, -tw), rl = at(-lr, tw), rr = at(-lr, -tw);
+  const down = c.tyres?.flat || [0, 0, 0, 0], sink = TYRE.sink; // (a flat drops its corner)
+  const fl = at(lf, tw) - sink * down[1], fr = at(lf, -tw) - sink * down[0], rl = at(-lr, tw) - sink * down[3], rr = at(-lr, -tw) - sink * down[2];
   const want = [(fl + fr + rl + rr) / 4,
     clamp(-(c.accA || 0) * sp.pitch, -.04, .04) + (rl + rr - fl - fr) / 2 / L,
     clamp((c.latA || 0) * sp.roll, -.055, .055) + (fl + rl - fr - rr) / 2 / (2 * tw)]; // (latA toward its left: the body leans away, left side up)
@@ -292,4 +296,76 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
   carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
   return closing;
+}
+
+// ---- the tyres (DRIVING_PLAN.md #6): four of them, each with its heat, its wear and how far down it's gone.
+// c.tyres = { heat, wear, flat, leak }, four each, indexed (front ? 0 : 2) + (on the + side ? 1 : 0) (the side
+// drawMirrors and damage.js's hubcaps call +). heat: 0 stone cold, 0.3 to 0.8 at their best (they sit at 0.35), past 1 cooking; wear: 0
+// new, 1 bald; flat: 0 up, 1 on the rim; leak: seconds a punctured one takes to go right down (0: whole). Sliding heats
+// and wears them; a gunshot low on a wheel (gun.js) or a police spike strip (crime.js) punctures one. A flat costs that
+// axle its grip, drags, pulls the car toward it and drops that corner. Lane traffic only slows. The respray puts new
+// tyres on (repairCar).
+const TYRE = {
+  warm: 0.35,      // the heat just driving along keeps them at
+  cool: 0.08,      // a second, back toward that
+  slipHeat: 0.05,  // per unit of slip past 0.3 (1: at the tyre's peak), per unit/s, a second: a long drift cooks them in ~7 s
+  cold: 0.92, hot: 0.82, // the share of their grip stone cold, and cooked
+  wearSlip: 0.0012, wearRoll: 0.00001, worn: 0.15, // wear a second from sliding (likewise), from rolling; the grip a bald one's lost
+  rim: 0.55,       // the grip left on the bare rim
+  drag: 0.5,       // rolling drag of a flat, units/s^2 (one on the rim: a saloon's top speed 83 km/h down to 67)
+  pullF: 0.022, pullR: 0.008, // the steering's pull toward a flat at the front, at the back (radians)
+  sink: 0.01,      // how far its corner drops (10 cm)
+  shot: 0.5, spikes: 1.2, // seconds to go right down: shot, spiked (hollow spikes: a slower hiss)
+};
+const carTyres = c => c.tyres ??= { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: [0, 0, 0, 0], flat: [0, 0, 0, 0], leak: [0, 0, 0, 0] };
+const tyreIndex = (front, v) => (front ? 0 : 2) + (v > 0 ? 1 : 0);
+const TYRE_NAMES = ['front left', 'front right', 'back left', 'back right']; // (the + side is on your right as you sit in it)
+const heatGrip = h => h < 0.3 ? TYRE.cold + (1 - TYRE.cold) * Math.max(0, h) / 0.3 : h <= 0.8 ? 1 : Math.max(TYRE.hot, 1 - (h - 0.8) * 0.25);
+const tyreGrip = (t, i) => heatGrip(t.heat[i]) * (1 - TYRE.worn * t.wear[i]) * (1 - (1 - TYRE.rim) * t.flat[i]);
+// what the tyres do to this step: each axle's share of its grip, the steering pull toward a flat, the flats' drag
+function tyreEffect(c) {
+  const t = c.tyres;
+  if (!t) return [1, 1, 0, 0];
+  return [(tyreGrip(t, 0) + tyreGrip(t, 1)) / 2, (tyreGrip(t, 2) + tyreGrip(t, 3)) / 2,
+    TYRE.pullF * (t.flat[1] - t.flat[0]) + TYRE.pullR * (t.flat[3] - t.flat[2]), TYRE.drag * (t.flat[0] + t.flat[1] + t.flat[2] + t.flat[3])];
+}
+// after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
+function tyreStep(c, slipF, slipR, u, dt) {
+  const t = carTyres(c), sp = Math.abs(u), warm = TYRE.warm;
+  for (let i = 0; i < 4; i++) {
+    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3);
+    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * over * sp) * dt, 0, 1.6);
+    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * dt);
+  }
+}
+// a punctured tyre going down (every car, every frame: damage.js stepWounds)
+function tyreLeaks(c, dt) {
+  const t = c.tyres;
+  if (t) for (let i = 0; i < 4; i++) if (t.leak[i] > 0 && t.flat[i] < 1) t.flat[i] = Math.min(1, t.flat[i] + dt / t.leak[i]);
+}
+// punctured: going down over secs (it stays punctured; only a quicker one speeds it up)
+function puncture(c, i, secs) {
+  if (!c || c.wrecked || c.remote) return false;
+  const t = carTyres(c);
+  if (t.leak[i] > 0 && t.leak[i] <= secs) return false;
+  const fresh = !(t.leak[i] > 0);
+  t.leak[i] = secs;
+  if (fresh && typeof woundEvent === 'function') { const [hl, hw] = carFootprint(c); woundEvent(c, 'tyre', (i < 2 ? 1 : -1) * hl * 0.62, (i & 1 ? 1 : -1) * hw, i & 1 ? 1 : -1, 0); }
+  return fresh;
+}
+const tyresFlat = c => c?.tyres ? Math.max(...c.tyres.flat) : 0;
+// a lane car (not on the tyre model) on a flat: it limps along
+const laneTyreCap = c => c.tyres ? 1 - 0.6 * tyresFlat(c) : 1;
+// a shot into a car's box at (u, v) in its own frame, lz up from the road (gun.js): low on a wheel, that tyre
+function tyreShot(c, u, v, lz) {
+  const [hl, hw] = carFootprint(c), axle = hl * 0.62;
+  if (!(lz < 0.065) || Math.abs(v) < hw * 0.55 || Math.abs(Math.abs(u) - axle) > 0.045) return false;
+  return puncture(c, tyreIndex(u > 0, v), TYRE.shot);
+}
+// saved with an owned car (save.js): wear and flats (a leaking one's saved flat)
+const savedTyres = t => ({ wear: t.wear.slice(), flat: t.flat.map((f, i) => t.leak[i] > 0 ? 1 : f) });
+function loadTyres(o) {
+  const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
+  const flat = four(o?.flat, 0, 1);
+  return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
 }

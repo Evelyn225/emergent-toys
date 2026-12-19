@@ -359,3 +359,21 @@ test('a fender-bender with people watching gets shrugged off; a hard crash may b
   assert.strictEqual(ev('crashCrime(px, py, 1.1, 0.9)'), 'cop', 'a cop right there: even a bump');
   assert.strictEqual(ev('wanted.stars'), 1);
 });
+
+test('roadblock spike strips: one gap spiked at four stars, both at five, on your side of the line, packed up with it', () => {
+  const { ev, step } = driving();
+  ev("addWanted('bankjob', px, py, true); addWanted('ram', px, py, true)");
+  step(0.1);
+  const one = JSON.parse(ev('JSON.stringify(roadblocks[0].strips.map(s => ({ ahead: rel(s.x - px), toCars: rel(roadblocks[0].x - s.x), across: [s.ax, s.ay] })))'));
+  assert.equal(one.length, 1, JSON.stringify(one));
+  assert.ok(one[0].toCars > 0.3 && one[0].toCars < 0.7, `just short of the cruisers: ${JSON.stringify(one)}`);
+  assert.deepEqual(one[0].across, [0, 1], 'lying across the street');
+  assert.equal(ev('SPIKES.length'), 1);
+  ev('clearWanted(); px = mod(px - 40, N); me.x = px');
+  step(0.1);
+  assert.deepEqual([ev('roadblocks.length'), ev('SPIKES.length')], [0, 0], 'gone with it');
+  ev("px = mod(px + 40, N); me.x = px; T += 20; addWanted('bankjob', px, py, true); addWanted('ram', px, py, true); addWanted('hitcop', px, py, true)");
+  step(0.1);
+  assert.equal(ev('wanted.stars'), 5);
+  assert.equal(ev('roadblocks.length ? roadblocks[0].strips.length : -1'), 2, 'five stars: both gaps');
+});

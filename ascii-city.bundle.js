@@ -806,7 +806,8 @@ function vehicleStep(c, a, inp, dt) {
   const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
-  const vWas = c.v || 0;
+  const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
+  let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
   const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
@@ -821,7 +822,7 @@ function vehicleStep(c, a, inp, dt) {
     // the wheel: toward where you're steering, at most full lock for this speed; sliding, the aids point the front
     // wheels some of the way along where the car is actually going (counter-steer)
     const beta = u > DRIVE.slow ? Math.atan2(w, u) : 0;
-    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0); // (a wheel knocked out of line: it pulls, damage.js)
+    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0) + tyrePull; // (a wheel knocked out of line, damage.js, or a flat: it pulls)
     if (Math.abs(beta) > 0.06) target += counter * (beta - Math.sign(beta) * 0.06);
     target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
     d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);
@@ -834,7 +835,7 @@ function vehicleStep(c, a, inp, dt) {
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
     const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift), zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift);
-    const gripF = G.mu * zf, gripR = G.mu * zr * ch.rear;
+    const gripF = G.mu * zf * tyreF, gripR = G.mu * zr * ch.rear * tyreR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
     // the cornering grip: a rear-drive car's tail steps out under power)
@@ -860,6 +861,7 @@ function vehicleStep(c, a, inp, dt) {
       const af = Math.atan2(-u * sd + wf * cd, Math.abs(u * cd + wf * sd)), ar = Math.atan2(w - G.lr * r, Math.abs(u));
       const fyf = -latF * tyreCurve(af), fyr = -latR * tyreCurve(ar);
       sf = Math.abs(af) * DRIVE.B / 1.87; sr = Math.abs(ar) * DRIVE.B / 1.87; // (1: at the peak)
+      slipF += Math.min(2, sf) * h; slipR += Math.min(2, inp.hand && Math.abs(u) > 0.3 ? 2 : sr) * h; // (for the tyres' heat: locked, the back ones are all slip)
       const fx = xf * Math.cos(d) - fyf * Math.sin(d) + xr;
       const fy = xf * Math.sin(d) + fyf * Math.cos(d) + fyr;
       du = fx + w * r; dw = fy - u * r;
@@ -877,7 +879,7 @@ function vehicleStep(c, a, inp, dt) {
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
     const sg = Math.sign(u);
     let resist = DRIVE.aero * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
-    const stopping = (brakeF + brakeR + handDecel) * sg;
+    const stopping = (brakeF + brakeR + handDecel + tyreDrag) * sg;
     const u0 = u;
     u += (du - resist) * h; w += dw * h;
     if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
@@ -903,6 +905,7 @@ function vehicleStep(c, a, inp, dt) {
   else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
   c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
   c.accA = dt > 1e-6 ? (c.v - vWas) / dt : 0; // (what the body feels, the brakes too: lonA leaves them out, for the weight on the tyres)
+  if (dt > 1e-6) tyreStep(c, slipF / dt, slipR / dt, u, dt);
   suspensionStep(c, hx, hy, dt);
   return a;
 }
@@ -954,7 +957,8 @@ function suspensionStep(c, hx, hy, dt) {
   const sp = carSprings(c), dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, lf = L * (1 - ch.front), lr = L * ch.front, tw = dims[1] * .88;
   const inside = !!(c.player || c.rider), placed = Number.isFinite(c.x) && Number.isFinite(c.y) && typeof ROAD !== 'undefined';
   const at = (u, v) => placed ? roadBump(c.x + hx * u - hy * v, c.y + hy * u + hx * v) : 0;
-  const fl = at(lf, tw), fr = at(lf, -tw), rl = at(-lr, tw), rr = at(-lr, -tw);
+  const down = c.tyres?.flat || [0, 0, 0, 0], sink = TYRE.sink; // (a flat drops its corner)
+  const fl = at(lf, tw) - sink * down[1], fr = at(lf, -tw) - sink * down[0], rl = at(-lr, tw) - sink * down[3], rr = at(-lr, -tw) - sink * down[2];
   const want = [(fl + fr + rl + rr) / 4,
     clamp(-(c.accA || 0) * sp.pitch, -.04, .04) + (rl + rr - fl - fr) / 2 / L,
     clamp((c.latA || 0) * sp.roll, -.055, .055) + (fl + rl - fr - rr) / 2 / (2 * tw)]; // (latA toward its left: the body leans away, left side up)
@@ -1039,6 +1043,78 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
   carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
   return closing;
+}
+
+// ---- the tyres (DRIVING_PLAN.md #6): four of them, each with its heat, its wear and how far down it's gone.
+// c.tyres = { heat, wear, flat, leak }, four each, indexed (front ? 0 : 2) + (on the + side ? 1 : 0) (the side
+// drawMirrors and damage.js's hubcaps call +). heat: 0 stone cold, 0.3 to 0.8 at their best (they sit at 0.35), past 1 cooking; wear: 0
+// new, 1 bald; flat: 0 up, 1 on the rim; leak: seconds a punctured one takes to go right down (0: whole). Sliding heats
+// and wears them; a gunshot low on a wheel (gun.js) or a police spike strip (crime.js) punctures one. A flat costs that
+// axle its grip, drags, pulls the car toward it and drops that corner. Lane traffic only slows. The respray puts new
+// tyres on (repairCar).
+const TYRE = {
+  warm: 0.35,      // the heat just driving along keeps them at
+  cool: 0.08,      // a second, back toward that
+  slipHeat: 0.05,  // per unit of slip past 0.3 (1: at the tyre's peak), per unit/s, a second: a long drift cooks them in ~7 s
+  cold: 0.92, hot: 0.82, // the share of their grip stone cold, and cooked
+  wearSlip: 0.0012, wearRoll: 0.00001, worn: 0.15, // wear a second from sliding (likewise), from rolling; the grip a bald one's lost
+  rim: 0.55,       // the grip left on the bare rim
+  drag: 0.5,       // rolling drag of a flat, units/s^2 (one on the rim: a saloon's top speed 83 km/h down to 67)
+  pullF: 0.022, pullR: 0.008, // the steering's pull toward a flat at the front, at the back (radians)
+  sink: 0.01,      // how far its corner drops (10 cm)
+  shot: 0.5, spikes: 1.2, // seconds to go right down: shot, spiked (hollow spikes: a slower hiss)
+};
+const carTyres = c => c.tyres ??= { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: [0, 0, 0, 0], flat: [0, 0, 0, 0], leak: [0, 0, 0, 0] };
+const tyreIndex = (front, v) => (front ? 0 : 2) + (v > 0 ? 1 : 0);
+const TYRE_NAMES = ['front left', 'front right', 'back left', 'back right']; // (the + side is on your right as you sit in it)
+const heatGrip = h => h < 0.3 ? TYRE.cold + (1 - TYRE.cold) * Math.max(0, h) / 0.3 : h <= 0.8 ? 1 : Math.max(TYRE.hot, 1 - (h - 0.8) * 0.25);
+const tyreGrip = (t, i) => heatGrip(t.heat[i]) * (1 - TYRE.worn * t.wear[i]) * (1 - (1 - TYRE.rim) * t.flat[i]);
+// what the tyres do to this step: each axle's share of its grip, the steering pull toward a flat, the flats' drag
+function tyreEffect(c) {
+  const t = c.tyres;
+  if (!t) return [1, 1, 0, 0];
+  return [(tyreGrip(t, 0) + tyreGrip(t, 1)) / 2, (tyreGrip(t, 2) + tyreGrip(t, 3)) / 2,
+    TYRE.pullF * (t.flat[1] - t.flat[0]) + TYRE.pullR * (t.flat[3] - t.flat[2]), TYRE.drag * (t.flat[0] + t.flat[1] + t.flat[2] + t.flat[3])];
+}
+// after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
+function tyreStep(c, slipF, slipR, u, dt) {
+  const t = carTyres(c), sp = Math.abs(u), warm = TYRE.warm;
+  for (let i = 0; i < 4; i++) {
+    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3);
+    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * over * sp) * dt, 0, 1.6);
+    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * dt);
+  }
+}
+// a punctured tyre going down (every car, every frame: damage.js stepWounds)
+function tyreLeaks(c, dt) {
+  const t = c.tyres;
+  if (t) for (let i = 0; i < 4; i++) if (t.leak[i] > 0 && t.flat[i] < 1) t.flat[i] = Math.min(1, t.flat[i] + dt / t.leak[i]);
+}
+// punctured: going down over secs (it stays punctured; only a quicker one speeds it up)
+function puncture(c, i, secs) {
+  if (!c || c.wrecked || c.remote) return false;
+  const t = carTyres(c);
+  if (t.leak[i] > 0 && t.leak[i] <= secs) return false;
+  const fresh = !(t.leak[i] > 0);
+  t.leak[i] = secs;
+  if (fresh && typeof woundEvent === 'function') { const [hl, hw] = carFootprint(c); woundEvent(c, 'tyre', (i < 2 ? 1 : -1) * hl * 0.62, (i & 1 ? 1 : -1) * hw, i & 1 ? 1 : -1, 0); }
+  return fresh;
+}
+const tyresFlat = c => c?.tyres ? Math.max(...c.tyres.flat) : 0;
+// a lane car (not on the tyre model) on a flat: it limps along
+const laneTyreCap = c => c.tyres ? 1 - 0.6 * tyresFlat(c) : 1;
+// a shot into a car's box at (u, v) in its own frame, lz up from the road (gun.js): low on a wheel, that tyre
+function tyreShot(c, u, v, lz) {
+  const [hl, hw] = carFootprint(c), axle = hl * 0.62;
+  if (!(lz < 0.065) || Math.abs(v) < hw * 0.55 || Math.abs(Math.abs(u) - axle) > 0.045) return false;
+  return puncture(c, tyreIndex(u > 0, v), TYRE.shot);
+}
+// saved with an owned car (save.js): wear and flats (a leaking one's saved flat)
+const savedTyres = t => ({ wear: t.wear.slice(), flat: t.flat.map((f, i) => t.leak[i] > 0 ? 1 : f) });
+function loadTyres(o) {
+  const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
+  const flat = four(o?.flat, 0, 1);
+  return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
 }
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
@@ -6491,7 +6567,7 @@ function stepTraffic(dt, t, everywhere = false) {
       else { room_ = 0; c.arrived = true; }
     }
 
-    const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1));
+    const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1)) * laneTyreCap(c); // (on a flat, it limps: vehicle-physics.js)
     c.brake = target < c.v;
     c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : (code(c) || c.rush ? 1.4 : 0.8) * vehicleStats(c).accel) * dt);
     const d = c.v * dt, step = Math.min(d, c.left);
@@ -6746,7 +6822,7 @@ function stepCarFires(dt) {
   for (const c of cars) if (burning(c) && !c.remote && (!fireActive(c.fireIncident)||c.fireIncident.volatile&&!(c.fireIncident.wetUntil>T)) && (c.fireT += dt) >= BURN_T) { c.wrecked = true; c.v = 0; c.boomT = T; out.push(c); }
   return out;
 }
-function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; c.wounds = null; }
+function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; c.wounds = null; c.tyres = null; }
 
 // ---- where it was hit (DRIVING_PLAN.md #5). A knock lands on one part of the car, and what breaks depends on which:
 // the front (enough of it and the radiator goes: steam, and the engine's down on power), a wheel (knocked out of line,
@@ -6807,9 +6883,10 @@ function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
   const [hl, hw] = carFootprint(c), du = nx * hx + ny * hy, dv = -nx * hy + ny * hx;
   carWound(c, hl * clamp(du * 3, -1, 1), hw * clamp(dv * 3, -1, 1), n, speed);
 }
-// every frame: a hanging bumper drags along under any car that's moving, till it's torn off
+// every frame: a hanging bumper drags along under any car that's moving, till it's torn off; punctures go down
 function stepWounds(dt) {
   for (const c of cars) {
+    tyreLeaks(c, dt); // (a punctured tyre going down: vehicle-physics.js)
     const W = c.wounds;
     if (!W || !W.hang || c.wrecked) continue;
     if ((W.drag += Math.abs(c.v || 0) * dt) < WOUND.drag) continue;
@@ -11799,7 +11876,10 @@ function stepReturningPolice(dt) {
 // block or two ahead of you, lights going, with an officer out of two of them. The gaps between them are a car's width
 // and a little: thread one, ram one, or turn off before you get there. One at a time: the next goes up once you're
 // past the last one or well away from it, and they're packed up (out of your sight) once the heat's off.
-const roadblocks = []; // { x, y, cars, cops, t, stale }
+const roadblocks = []; // { x, y, cars, cops, strips, t, stale }
+// and a spike strip laid in front of a gap (both of them at 5 stars): thread that one and your tyres go down
+// (vehicle-physics.js puncture). { x, y, ax, ay (along the strip), half }; damage-fx.js draws them
+const SPIKES = [], SPIKE_HALF = 0.3, SPIKE_W = 0.02, SPIKE_OUT = 0.5;
 const ROADBLOCK_STARS = 4, ROADBLOCK_AHEAD = [10, 20], ROADBLOCK_SPACING = 0.74, ROADBLOCK_EVERY = 10;
 let roadblockT = -Infinity;
 function placeRoadblock() {
@@ -11815,7 +11895,13 @@ function placeRoadblock() {
     const spots = [-1, 0, 1].map(k => vert ? [worldCoord(x + k * ROADBLOCK_SPACING), y] : [x, worldCoord(y + k * ROADBLOCK_SPACING)]);
     const hx = vert ? 1 : 0, hy = vert ? 0 : 1; // (lying across the street)
     if (!spots.every(([sx, sy]) => carBodyClear(sx, sy, hx, hy) && !cars.some(o => near(o.x, o.y, sx, sy) < 0.5))) continue;
-    const block = { x, y, cars: [], cops: [], t: T, stale: false };
+    const block = { x, y, cars: [], cops: [], strips: [], t: T, stale: false };
+    const gaps = wanted.stars >= 5 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
+    for (const g of gaps) { // (a strip across the gap, on your side of the line: SPIKE_OUT short of it)
+      const [ax_, ay_] = spots[g], [bx_, by_] = spots[g + 1], mx = ax_ + rel(bx_ - ax_) / 2, my = ay_ + rel(by_ - ay_) / 2;
+      const s = { x: vert ? mx : worldCoord(mx - dir * SPIKE_OUT), y: vert ? worldCoord(my - dir * SPIKE_OUT) : my, ax: hx, ay: hy, half: SPIKE_HALF, block };
+      SPIKES.push(s); block.strips.push(s);
+    }
     spots.forEach(([sx, sy], k) => {
       const c = { id: carId++, v: 0, brake: true, off: 0, cruise: 0, kind: 'police', body: BLUE, patrol: true, extra: true, parked: true, roadblock: true,
         state: 'scene', x: sx, y: sy, ex: sx, ey: sy, hx: k === 1 ? -hx : hx, hy: k === 1 ? -hy : hy };
@@ -11833,9 +11919,27 @@ function placeRoadblock() {
 function removeRoadblock(b) {
   for (const c of b.cars) { const k = cars.indexOf(c); if (k >= 0 && c !== me) cars.splice(k, 1); }
   for (const c of b.cops) { const k = footCops.indexOf(c); if (k >= 0) footCops.splice(k, 1); }
+  for (const s of b.strips || []) { const k = SPIKES.indexOf(s); if (k >= 0) SPIKES.splice(k, 1); }
   roadblocks.splice(roadblocks.indexOf(b), 1);
 }
-function stepRoadblocks() {
+// every frame: any wheel that crosses a strip, punctured (the cars on the tyre model and the lane traffic alike)
+function stepSpikes(dt) {
+  if (!SPIKES.length) return;
+  for (const c of cars) {
+    if (c.parked && !c.loose || c.wrecked || c.remote || Math.abs(c.v || 0) < 0.05) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), [vx, vy] = carVelocity(c);
+    for (const s of SPIKES) {
+      if (Math.abs(rel(s.x - c.x)) > 1 || Math.abs(rel(s.y - c.y)) > 1) continue;
+      const nx = -s.ay, ny = s.ax;
+      for (let i = 0; i < 4; i++) {
+        const u = (i < 2 ? 1 : -1) * hl * 0.62, v = (i & 1 ? 1 : -1) * hw * 0.88, rx = rel(c.x + hx * u - hy * v - s.x), ry = rel(c.y + hy * u + hx * v - s.y);
+        const now = rx * nx + ry * ny, was = now - (vx * nx + vy * ny) * dt; // (this frame's path across it)
+        if (Math.abs(rx * s.ax + ry * s.ay) < s.half && (Math.abs(now) < SPIKE_W || Math.sign(now) !== Math.sign(was))) puncture(c, i, TYRE.spikes);
+      }
+    }
+  }
+}
+function stepRoadblocks(dt = 0) {
   const [wx, wy] = crimePos(), hot = wanted.stars >= ROADBLOCK_STARS;
   for (const b of [...roadblocks]) {
     const d = near(b.x, b.y, wx, wy);
@@ -11847,6 +11951,7 @@ function stepRoadblocks() {
     if (b.stale && d > 25 && !b.cars.includes(me)) removeRoadblock(b);
   }
   if (hot && mode === 'drive' && !roadblocks.some(b => !b.stale) && T - roadblockT > ROADBLOCK_EVERY) placeRoadblock();
+  stepSpikes(dt);
 }
 
 // ---- the helicopter, at 5 stars: it flies out to where you were last seen and sweeps its searchlight over the
@@ -11938,7 +12043,7 @@ function stepCrime(dt) {
     else if (r.kind !== 'spotted') newsEvent(r.kind, r.x, r.y); // (nobody to send, but it's still in the papers)
   }
   stepReturningPolice(dt);
-  stepRoadblocks();
+  stepRoadblocks(dt);
   const heliSees = stepHeli(dt);
   for (const c of footCops) if (!c.chase && !c.returnCar && !c.post) patrolStep(c, dt);
   // a cab you've paid to step on it, seen by a cop: pulled over, and the driver's arrested
@@ -13312,6 +13417,7 @@ const underCounter = t => t >= 21 || t < 2; // (after nine, till the pawnbroker 
 const HEAR_R = 9, PANIC_T = [5, 9], SPEED_OFF_T = 8; // how far a shot carries, how long people run, how long the traffic does
 const BODY_CALL = 4, BODY_LOAD = 7, BODY_MAX = 150, POOL_T = 240; // seconds: till the call goes in; at the scene; at most; the blood
 const COP_FIRE_R = 8, COP_FIRE_GAP = [1.1, 2.3], COP_HURT = [10, 18], COP_GUNS = 3, CALM_T = 30; // (the nearest three take aim)
+const COP_TYRE_ODDS = 0.08; // a hit on your car: the chance it's a tyre (vehicle-physics.js puncture)
 const CAR_HIT = { amb: [0.25, 0.1, 0.15], fire: [0.37, 0.1, 0.17] }, CAR_DEFAULT = [0.21, 0.09, 0.14]; // [half length, half width, height]
 const gun = { cool: 0, reload: 0, kick: 0, spin: 0, aimHeld: false, aim: 0, lastShotT: -Infinity, shots: [], copShots: [], hurtT: -Infinity };
 const bodies = []; // { who, cop, x, y, t, amb, atT }
@@ -13392,7 +13498,7 @@ function traceShot(x, y, z, hx, hy, slope) {
       t0 = Math.max(t0, Math.min(a_, b_)); t1 = Math.min(t1, Math.max(a_, b_));
     }
     const localZ = z + slope * t0 - roadGroundHeight(c.x, c.y);
-    if (t0 <= t1 && closer(t0) && localZ >= 0 && localZ < h) best = { d: t0, what: 'car', who: c };
+    if (t0 <= t1 && closer(t0) && localZ >= 0 && localZ < h) best = { d: t0, what: 'car', who: c, u: ux + vx * t0, v: uy + vy * t0, lz: localZ }; // (where on it: low on a wheel, the tyre)
   }
   const r = best || { d: end, what };
   return { ...r, x: worldCoord(x + hx * r.d), y: worldCoord(y + hy * r.d), z: Math.max(0, z + slope * r.d) };
@@ -13426,7 +13532,7 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
       if (gunCrime(hit.what === 'cop' ? 'copkill' : 'murder', x, y) === '') gunCrime('gunfire', x, y); // (nobody saw it: they heard it)
     } else gunCrime('gunfire', x, y);
   } else {
-    if (hit.what === 'car') { damageCar(hit.who, 12); if (!hit.who.patrol && !hit.who.parked) speedOff(hit.who); }
+    if (hit.what === 'car') { tyreShot(hit.who, hit.u, hit.v, hit.lz); damageCar(hit.who, 12); if (!hit.who.patrol && !hit.who.parked) speedOff(hit.who); }
     // The driver calls it in; an unattended car's alarm does too. Don't depend on a pedestrian being outside.
     if (gunCrime('gunfire', x, y) === '' && hit.what === 'car') {
       reports.push({ t: T + reportDelay(), x, y, kind: 'gunfire' });
@@ -13541,7 +13647,7 @@ function copsShoot(dt) {
     gun.copShots.push({ x: c.x, y: c.y, hit, t: T, room: inside, side: Math.random() < 0.5 ? -1 : 1 });
     if (!inside) panicAt(c.x, c.y);
     if (!hit) continue;
-    if (driving) { damageCar(me, 7); if (Math.random() < 0.3) hurt(8); }
+    if (driving) { damageCar(me, 7); if (Math.random() < 0.3) hurt(8); if (Math.random() < COP_TYRE_ODDS) puncture(me, Math.random() * 4 | 0, TYRE.shot); } // (now and then, a tyre: vehicle-physics.js)
     else hurt(COP_HURT[0] + Math.random() * (COP_HURT[1] - COP_HURT[0]));
     gun.hurtT = T;
     if (needs.health <= 0) return 'down';
@@ -33953,6 +34059,13 @@ function blastOverlay() {
 // at the wheel: the warning lights, and in the driver's seat the fire coming up over the bonnet
 function damageDash() {
   const c = me;
+  if (c?.tyres && !c.wrecked) { // a flat (red, blinking), or worn bald (yellow): to the left of the damage light
+    const flat = tyresFlat(c) > 0.3, worn = Math.max(...c.tyres.wear) > 0.75, cooked = Math.max(...c.tyres.heat) > 1.1;
+    if (flat || worn || cooked) {
+      const off = c.dmg >= DMG_DENTS ? (burning(c) ? 13 : 6) + 2 : 0, label = flat ? 'FLAT TYRE' : worn ? 'TYRES WORN' : 'TYRES HOT';
+      dashText(rows - 2, cols - label.length - 3 - off, label, C(flat ? RED : YEL, flat ? (fract(T * 2) < 0.5 ? 15 : 7) : 13));
+    }
+  }
   if (!c || !c.dmg) return;
   const fire = burning(c), bad = c.dmg >= DMG_BAD, blink = fract(T * 2) < 0.5;
   const label = fire ? 'FIRE! GET OUT' : c.dmg >= DMG_SMOKE ? 'ENGINE' : 'DAMAGE';
@@ -33998,8 +34111,9 @@ const WOUND_SAY = {
   mirror: () => '*CRACK* There goes the wing mirror.',
   hang: () => 'The bumper\'s hanging off, dragging on the road.',
   bumper: () => 'The bumper tears off.',
+  tyre: e => `*BANG* The ${TYRE_NAMES[tyreIndex(e.u > 0, e.v)]} tyre's gone. It's going down.`,
 };
-let woundSparkT = 0, woundScrapeT = 0;
+let woundSparkT = 0, woundScrapeT = 0, rimSlapT = 0;
 function carBitOff(e) {
   const c = e.c, yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
   const x = worldCoord(c.x + hx * e.u - hy * e.v), y = worldCoord(c.y + hy * e.u + hx * e.v), out = e.side || 0;
@@ -34020,6 +34134,10 @@ function stepCarWounds(dt) {
   for (const e of WOUND_EVENTS.splice(0)) {
     if (!cars.includes(e.c)) continue;
     if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
+      const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);
+      if (p.gain > 0.001) { const at = actx.currentTime + p.delay; burst(at, 0.07, [filt('highpass', 700)], 0.5 * p.gain, p.pan); burst(at + 0.05, 0.6, [filt('bandpass', 2500)], 0.08 * p.gain, p.pan); } // (the pop, and the air rushing out)
+    }
     if (e.c === me && (mode === 'drive' || mode === 'taxi') && WOUND_SAY[e.what] && !burning(me)) told.push(WOUND_SAY[e.what](e));
   }
   if (told.length) say(told.join(' '), 3 + told.length);
@@ -34035,9 +34153,25 @@ function stepCarWounds(dt) {
     const k1 = Math.max(0, sp - drag * dt) / sp; b.vx *= k1; b.vy *= k1;
     if (b.kind === 'hubcap' && !b.down) { const turn = (b.seed - 0.5) * 0.9 * dt; const cs = Math.cos(turn), sn = Math.sin(turn); [b.vx, b.vy] = [b.vx * cs - b.vy * sn, b.vx * sn + b.vy * cs]; if (sp < 0.08) b.down = true; } // (curving off as it slows, then over it goes)
   }
-  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
   const spark = (woundSparkT -= dt) <= 0;
   if (spark) woundSparkT = 0.04;
+  // on the rim: sparks off the road from that wheel, and the slap of the rubber from the driving seat
+  for (const c of cars) {
+    const t = c.tyres, sp = Math.abs(c.v || 0);
+    if (!t || sp < 0.4 || c.wrecked || !(tyresFlat(c) > 0.8) || !spark) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
+    for (let i = 0; i < 4; i++) {
+      if (t.flat[i] < 0.8 || Math.random() > 0.3 + sp * 0.25) continue;
+      const u = (i < 2 ? 1 : -1) * hl * 0.62, v = (i & 1 ? 1 : -1) * hw * 0.95, x = c.x + hx * u - hy * v, y = c.y + hy * u + hx * v;
+      partAdd({ kind: 'spark', x, y, z: g0 + 0.004, vx: -vx * 0.35 + (Math.random() - 0.5) * 0.25, vy: -vy * 0.35 + (Math.random() - 0.5) * 0.25, vz: 0.04 + Math.random() * 0.12, age: 0, life: 0.15 + Math.random() * 0.2, seed: Math.random() });
+    }
+  }
+  if (me && (mode === 'drive' || mode === 'taxi') && actx && tyresFlat(me) > 0.5 && Math.abs(me.v) > 0.1 && (rimSlapT -= dt) <= 0) {
+    rimSlapT = 0.5 / (1 + Math.abs(me.v) * 4); // (once a turn of the wheel, near enough)
+    tone(actx.currentTime, 55 + Math.random() * 15, 0.05, 0.05 * Math.min(1, Math.abs(me.v)), 'square');
+  }
+  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
   for (const c of cars) {
     const W = c.wounds, sp = Math.abs(c.v || 0);
     if (!W?.hang || sp < 0.25 || c.wrecked || !spark) continue;
@@ -34063,6 +34197,15 @@ function radiatorSteam(c) {
 // into the scene with the particles (particles.js drawParticles): each bit a speck or a few
 function drawCarBits() {
   const lit = Math.max(0.35, amb);
+  for (const s of SPIKES) { // a police spike strip: a row of steel teeth across the road, glinting
+    const d = Math.hypot(rel(s.x - px), rel(s.y - py));
+    if (d > 12) continue;
+    const n = clamp(Math.round(2 * s.half * projX / Math.max(0.05, d)), 3, 60), g = terrainHeight(s.x, s.y);
+    for (let k = 0; k <= n; k++) {
+      const q = (k / n * 2 - 1) * s.half, glint = hash(k, Math.floor(T * 3), 3401) > 0.85;
+      speck(s.x + s.ax * q, s.y + s.ay * q, g + 0.004, k & 1 ? '^' : '.', C(glint ? WHITE : GRAY, glint ? 12 : 3 + 6 * lit), 0.97);
+    }
+  }
   for (const b of CAR_BITS) {
     if (Math.abs(rel(b.x - px)) > 8 || Math.abs(rel(b.y - py)) > 8) continue;
     if (b.kind === 'hubcap') {
@@ -60025,7 +60168,7 @@ function saveGame() {
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
     journey:saveCityJourney(),
-    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) } })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
+    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
 }
 function loadGame() {
@@ -60091,6 +60234,7 @@ function loadGame() {
     if (Number.isInteger(c.body)) o.body = c.body; // (resprayed)
     if (c.wrecked) { o.dmg = DMG_FIRE; o.wrecked = true; } else if (c.dmg > 0) o.dmg = clamp(c.dmg, 0, DMG_FIRE - 1); // (a fire's out by the time you're back)
     if (!c.wrecked && c.wounds) o.wounds = loadWounds(c.wounds); // (a bent wheel, a holed radiator, the bits gone: damage.js)
+    if (!c.wrecked && c.tyres) o.tyres = loadTyres(c.tyres); // (worn, or flat: vehicle-physics.js)
   }
   ensureCarKeys();
   loadBoats(d.boats);

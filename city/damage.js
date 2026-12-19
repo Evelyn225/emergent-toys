@@ -28,7 +28,7 @@ function stepCarFires(dt) {
   for (const c of cars) if (burning(c) && !c.remote && (!fireActive(c.fireIncident)||c.fireIncident.volatile&&!(c.fireIncident.wetUntil>T)) && (c.fireT += dt) >= BURN_T) { c.wrecked = true; c.v = 0; c.boomT = T; out.push(c); }
   return out;
 }
-function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; c.wounds = null; }
+function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; c.wounds = null; c.tyres = null; }
 
 // ---- where it was hit (DRIVING_PLAN.md #5). A knock lands on one part of the car, and what breaks depends on which:
 // the front (enough of it and the radiator goes: steam, and the engine's down on power), a wheel (knocked out of line,
@@ -89,9 +89,10 @@ function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
   const [hl, hw] = carFootprint(c), du = nx * hx + ny * hy, dv = -nx * hy + ny * hx;
   carWound(c, hl * clamp(du * 3, -1, 1), hw * clamp(dv * 3, -1, 1), n, speed);
 }
-// every frame: a hanging bumper drags along under any car that's moving, till it's torn off
+// every frame: a hanging bumper drags along under any car that's moving, till it's torn off; punctures go down
 function stepWounds(dt) {
   for (const c of cars) {
+    tyreLeaks(c, dt); // (a punctured tyre going down: vehicle-physics.js)
     const W = c.wounds;
     if (!W || !W.hang || c.wrecked) continue;
     if ((W.drag += Math.abs(c.v || 0) * dt) < WOUND.drag) continue;

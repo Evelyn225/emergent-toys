@@ -47,6 +47,17 @@ Status:
   72 km/h) and from 4 knocks its hubcap off, rolling away down the street and falling flat. Anything along a side
   above 18 km/h snaps that mirror off. You're told what went. Saved with an owned car; the respray puts it right.
   Not done: a hanging bumper drawn hanging, the hubcap missing from the wheel drawn, other players seeing it (net).
+- #6 done: tyres with state (the tyre section of vehicle-physics.js). Each of the four has heat, wear and how flat it
+  is. They sit at full grip just driving; sliding past 30% of the tyre's peak slip heats them (about 7 s of continuous
+  drifting to cook them, 82% grip at worst) and wears them (7 minutes of donuts to bald, 85% grip); they cool in a
+  minute or so. A gunshot low on a wheel (`tyreShot`, gun.js) flattens it in half a second; a cop's bullet hitting
+  your car has an 8% chance of taking a tyre. Roadblocks lay a spike strip in front of one gap (both at five stars,
+  `stepSpikes`, crime.js): each wheel that crosses it goes down over 1.2 s. On the rim: 55% grip on that axle, rolling
+  drag (a saloon's top speed 83 to 67 km/h on one), a pull toward it (about 7°/s at the front at 72 km/h), that corner
+  dropped 10 cm on the springs, sparks off the rim and a slap from the driving seat. Lane traffic just limps
+  (`laneTyreCap`). The dash shows FLAT TYRE, TYRES WORN or TYRES HOT. Saved with an owned car; the respray fits new
+  ones. Not done: the flat drawn squashed on the wheel, the strip retracted for a cruiser, temperatures by side in
+  a long corner, other players seeing it.
 
 ## Where it started (December 2026)
 

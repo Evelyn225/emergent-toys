@@ -126,6 +126,13 @@ function blastOverlay() {
 // at the wheel: the warning lights, and in the driver's seat the fire coming up over the bonnet
 function damageDash() {
   const c = me;
+  if (c?.tyres && !c.wrecked) { // a flat (red, blinking), or worn bald (yellow): to the left of the damage light
+    const flat = tyresFlat(c) > 0.3, worn = Math.max(...c.tyres.wear) > 0.75, cooked = Math.max(...c.tyres.heat) > 1.1;
+    if (flat || worn || cooked) {
+      const off = c.dmg >= DMG_DENTS ? (burning(c) ? 13 : 6) + 2 : 0, label = flat ? 'FLAT TYRE' : worn ? 'TYRES WORN' : 'TYRES HOT';
+      dashText(rows - 2, cols - label.length - 3 - off, label, C(flat ? RED : YEL, flat ? (fract(T * 2) < 0.5 ? 15 : 7) : 13));
+    }
+  }
   if (!c || !c.dmg) return;
   const fire = burning(c), bad = c.dmg >= DMG_BAD, blink = fract(T * 2) < 0.5;
   const label = fire ? 'FIRE! GET OUT' : c.dmg >= DMG_SMOKE ? 'ENGINE' : 'DAMAGE';
@@ -171,8 +178,9 @@ const WOUND_SAY = {
   mirror: () => '*CRACK* There goes the wing mirror.',
   hang: () => 'The bumper\'s hanging off, dragging on the road.',
   bumper: () => 'The bumper tears off.',
+  tyre: e => `*BANG* The ${TYRE_NAMES[tyreIndex(e.u > 0, e.v)]} tyre's gone. It's going down.`,
 };
-let woundSparkT = 0, woundScrapeT = 0;
+let woundSparkT = 0, woundScrapeT = 0, rimSlapT = 0;
 function carBitOff(e) {
   const c = e.c, yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
   const x = worldCoord(c.x + hx * e.u - hy * e.v), y = worldCoord(c.y + hy * e.u + hx * e.v), out = e.side || 0;
@@ -193,6 +201,10 @@ function stepCarWounds(dt) {
   for (const e of WOUND_EVENTS.splice(0)) {
     if (!cars.includes(e.c)) continue;
     if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
+      const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);
+      if (p.gain > 0.001) { const at = actx.currentTime + p.delay; burst(at, 0.07, [filt('highpass', 700)], 0.5 * p.gain, p.pan); burst(at + 0.05, 0.6, [filt('bandpass', 2500)], 0.08 * p.gain, p.pan); } // (the pop, and the air rushing out)
+    }
     if (e.c === me && (mode === 'drive' || mode === 'taxi') && WOUND_SAY[e.what] && !burning(me)) told.push(WOUND_SAY[e.what](e));
   }
   if (told.length) say(told.join(' '), 3 + told.length);
@@ -208,9 +220,25 @@ function stepCarWounds(dt) {
     const k1 = Math.max(0, sp - drag * dt) / sp; b.vx *= k1; b.vy *= k1;
     if (b.kind === 'hubcap' && !b.down) { const turn = (b.seed - 0.5) * 0.9 * dt; const cs = Math.cos(turn), sn = Math.sin(turn); [b.vx, b.vy] = [b.vx * cs - b.vy * sn, b.vx * sn + b.vy * cs]; if (sp < 0.08) b.down = true; } // (curving off as it slows, then over it goes)
   }
-  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
   const spark = (woundSparkT -= dt) <= 0;
   if (spark) woundSparkT = 0.04;
+  // on the rim: sparks off the road from that wheel, and the slap of the rubber from the driving seat
+  for (const c of cars) {
+    const t = c.tyres, sp = Math.abs(c.v || 0);
+    if (!t || sp < 0.4 || c.wrecked || !(tyresFlat(c) > 0.8) || !spark) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
+    for (let i = 0; i < 4; i++) {
+      if (t.flat[i] < 0.8 || Math.random() > 0.3 + sp * 0.25) continue;
+      const u = (i < 2 ? 1 : -1) * hl * 0.62, v = (i & 1 ? 1 : -1) * hw * 0.95, x = c.x + hx * u - hy * v, y = c.y + hy * u + hx * v;
+      partAdd({ kind: 'spark', x, y, z: g0 + 0.004, vx: -vx * 0.35 + (Math.random() - 0.5) * 0.25, vy: -vy * 0.35 + (Math.random() - 0.5) * 0.25, vz: 0.04 + Math.random() * 0.12, age: 0, life: 0.15 + Math.random() * 0.2, seed: Math.random() });
+    }
+  }
+  if (me && (mode === 'drive' || mode === 'taxi') && actx && tyresFlat(me) > 0.5 && Math.abs(me.v) > 0.1 && (rimSlapT -= dt) <= 0) {
+    rimSlapT = 0.5 / (1 + Math.abs(me.v) * 4); // (once a turn of the wheel, near enough)
+    tone(actx.currentTime, 55 + Math.random() * 15, 0.05, 0.05 * Math.min(1, Math.abs(me.v)), 'square');
+  }
+  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
   for (const c of cars) {
     const W = c.wounds, sp = Math.abs(c.v || 0);
     if (!W?.hang || sp < 0.25 || c.wrecked || !spark) continue;
@@ -236,6 +264,15 @@ function radiatorSteam(c) {
 // into the scene with the particles (particles.js drawParticles): each bit a speck or a few
 function drawCarBits() {
   const lit = Math.max(0.35, amb);
+  for (const s of SPIKES) { // a police spike strip: a row of steel teeth across the road, glinting
+    const d = Math.hypot(rel(s.x - px), rel(s.y - py));
+    if (d > 12) continue;
+    const n = clamp(Math.round(2 * s.half * projX / Math.max(0.05, d)), 3, 60), g = terrainHeight(s.x, s.y);
+    for (let k = 0; k <= n; k++) {
+      const q = (k / n * 2 - 1) * s.half, glint = hash(k, Math.floor(T * 3), 3401) > 0.85;
+      speck(s.x + s.ax * q, s.y + s.ay * q, g + 0.004, k & 1 ? '^' : '.', C(glint ? WHITE : GRAY, glint ? 12 : 3 + 6 * lit), 0.97);
+    }
+  }
   for (const b of CAR_BITS) {
     if (Math.abs(rel(b.x - px)) > 8 || Math.abs(rel(b.y - py)) > 8) continue;
     if (b.kind === 'hubcap') {
