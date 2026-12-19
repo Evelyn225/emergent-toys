@@ -47,6 +47,7 @@ function streetFixtureBoxes(o, kind) {
   if (kind === 'blade') return [box(.022,.006,0,.33,o.x,o.y,0,1)];
   if (kind === 'bench') return [box(.18,.07,.01,.13,o.x,o.y,-o.fy,o.fx)];
   if (kind === 'bike') return [box(.092,.026,0,.1,o.x,o.y,o.c,o.s)];
+  if (kind === 'vendor' && o.type.tall) return [box(o.type.w*.38+.02,.13,0,.26,o.x,o.y,o.oy?1:0,o.oy?0:1)]; // (a kiosk: the vendor's inside it; its counter and awning out front)
   if (kind === 'vendor') return [box(o.type.w*.38+.055,.075,0,.2,o.x,o.y,o.oy?1:0,o.oy?0:1),
     box(.03,.03,0,.18,o.x+o.ox,o.y+o.oy),
     ...(o.type.roof==='awning'?[box(o.type.w*.38+.015,.1,.18,.215,o.x,o.y,o.oy?1:0,o.oy?0:1)]:[])];

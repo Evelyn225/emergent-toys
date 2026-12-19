@@ -493,8 +493,10 @@ const VENDOR_TYPES = [
 const vendors = [];
 // on a sidewalk between the lamps, clear of the subway entrances; o/x offset = toward the building behind the cart
 alongStreets(4.4, 1.78, (x, y, ax, ay, bx, by, o) => {
-  if (hash(bx, by, o === 'h' ? 200 : 202) < 0.03 && !blockKind(bx, by) && districtOf(bx, by) !== 'industrial')
-    vendors.push({ x, y, ox: o === 'v' ? 0.12 : 0, oy: o === 'h' ? 0.12 : 0, type: VENDOR_TYPES[vendors.length % VENDOR_TYPES.length], shirt: pick([RED, BLUE, GREEN, WHITE]) });
+  if (hash(bx, by, o === 'h' ? 200 : 202) < 0.03 && !blockKind(bx, by) && districtOf(bx, by) !== 'industrial') {
+    const type = VENDOR_TYPES[vendors.length % VENDOR_TYPES.length], off = type.tall ? 0.025 : 0.12; // (in a kiosk, the vendor stands inside it)
+    vendors.push({ x, y, ox: o === 'v' ? off : 0, oy: o === 'h' ? off : 0, type, shirt: pick([RED, BLUE, GREEN, WHITE]) });
+  }
 });
 // and a cotton candy cart at the foot of the Sunset Pier
 const CANDY_CART = { name: 'COTTON CANDY', item: 'a cotton candy', price: 3, color: MAG, w: 0.3, roof: 'floss', trim: WHITE };

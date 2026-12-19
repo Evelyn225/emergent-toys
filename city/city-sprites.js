@@ -654,23 +654,71 @@ function drawElStairs(st) {
   });
 }
 
-// ---- street carts (vendors, props.js): a body on two wheels with a push handle, its name on the front, and an
-// umbrella, an awning or a cloud of candy floss on top. Kiosks (tall) have a serving hatch you see the vendor through.
-const CART_WHEEL = (i, t, L) => { BG[i] = C(GRAY, 1); return set(i, '@', C(GRAY, L * 0.5)), true; };
+// ---- street carts (vendors, props.js): a body on two wheels with a push handle, its name on the street side, and an
+// umbrella, an awning or a cloud of candy floss on top; the vendor's side is cupboard doors, the top the kind's own kit
+// (a griddle, steam wells and sauces, freezer lids, an urn, a stock pot). Kiosks (tall) are booths the vendor stands in.
+const CART_TOP = { // what's on top of each kind, by name: wells across the worktop, and the things standing on it
+  'HOT DOGS': { wells: 2, well: GRAY, things: [['bottle', RED], ['bottle', YEL]] },
+  'ICE CREAM': { wells: 3, well: WHITE, lids: true, things: [['cones', BRICK]] },
+  'COFFEE': { wells: 1, well: GRAY, things: [['urn', GRAY], ['cups', WHITE]] },
+  'NOODLES': { wells: 1, well: GRAY, things: [['pot', GRAY], ['bowls', WHITE]] },
+  'TACOS': { wells: 2, well: GRAY, things: [['bottle', RED], ['bottle', GREEN]] },
+};
+const CART_TYRE = { spokes: 6, hi: 2.4, lo: 0.6, hub: 3 }; // (small steel wheels)
+// a little thing standing on a worktop at (x, y), z its foot: bottles, a stack of cups or bowls, an urn, a pot
+function cartThing(kind, col, x, y, z, c, s) {
+  const steel = (i, t, L) => { BG[i] = C(GRAY, 2 + L * 0.3 + (HIT.face === 5 ? 1 : 0)); return set(i, ' ', 0), true; };
+  if (kind === 'bottle') { drawBox(boxAt(x, y, c, s, 0.005, 0.005, z, z + 0.022), (i, t, L) => { BG[i] = C(col, (HIT.w > z + 0.017 ? 1.2 : 2.6) + L * 0.3); return set(i, ' ', 0), true; }); return; } // (a squeeze bottle, its cap darker)
+  if (kind === 'cups' || kind === 'bowls') { const r = kind === 'cups' ? 0.006 : 0.012, h = kind === 'cups' ? 0.024 : 0.014; drawRod(x, y, z, x, y, z + h, r, (i, t, L) => { BG[i] = C(col, 3 + L * 0.35 - (fract((HIT.w ?? z) * 300) < 0.3 ? 0.8 : 0)); return set(i, ' ', 0), true; }); return; }
+  if (kind === 'urn') { drawRod(x, y, z, x, y, z + 0.04, 0.012, steel); drawBox(boxAt(x, y, c, s, 0.004, 0.004, z + 0.04, z + 0.046), steel); return; }
+  if (kind === 'pot') { drawRod(x, y, z, x, y, z + 0.022, 0.018, steel); return; }
+  if (kind === 'cones') { drawBox(boxAt(x, y, c, s, 0.012, 0.006, z, z + 0.012), (i, t, L) => { BG[i] = C(col, 2.5 + L * 0.3); return set(i, HIT.face === 5 ? 'v' : ' ', C(YEL, 6)), true; }); }
+}
+// the worktop: a steel rim round wells (lidded on the ice cream cart, a griddle on a hot one)
+function cartTopShade(t, hl, hw, inset = 0) {
+  const k = CART_TOP[t.name] || { wells: 1, well: GRAY };
+  return (i, tt, L) => {
+    const u = HIT.u, v = HIT.v, rim = Math.abs(u) > hl - 0.01 || Math.abs(v) > hw - 0.008 - inset;
+    if (rim) { BG[i] = C(GRAY, 2.4 + L * 0.3); return set(i, ' ', 0), true; }
+    const q = (u + hl - 0.01) / (2 * (hl - 0.01)) * k.wells, gap = fract(q) < 0.06 || fract(q) > 0.94;
+    if (gap) { BG[i] = C(GRAY, 1.3); return set(i, ' ', 0), true; }
+    if (k.lids) { BG[i] = C(k.well, 3 + L * 0.3); return set(i, Math.abs(v) < 0.004 ? '-' : ' ', C(GRAY, 4)), true; } // (freezer lids, a handle down each)
+    BG[i] = C(k.well, 1.2 + L * 0.2);
+    return set(i, t.hot ? '#' : '=', C(GRAY, 2 + L * 0.4)), true;
+  };
+}
+// the vendor's side: cupboard doors, a frame round each, a handle; a dark kick plate along the bottom
+function cartDoors(i, L, f, u, w, hl, z0, z1, col, doors) {
+  const q = (u + hl) / (2 * hl) * doors, k = fract(q), frame = k < 0.07 || k > 0.93 || w < z0 + 0.012 || w > z1 - 0.008;
+  if (w < z0 + 0.008) { BG[i] = C(GRAY, 0.8); return set(i, ' ', 0), true; }
+  BG[i] = C(col, (frame ? 1.9 : 1.35) * (1 + L * 0.2) * shadeFace(f));
+  const handle = Math.abs(k - ((q | 0) & 1 ? 0.18 : 0.82)) < 0.03 && Math.abs(w - (z0 + z1) / 2 - 0.01) < 0.008;
+  if (handle) BG[i] = C(GRAY, 4 + L * 0.3);
+  return set(i, ' ', 0), true;
+}
+// a price card stuck on the end: white, a line of print per item
+function priceCard(i, L, u, w, zc) {
+  if (Math.abs(u) > 0.022 || Math.abs(w - zc) > 0.02) return false;
+  BG[i] = C(WHITE, 4 + L * 0.3);
+  return set(i, ' ', 0), true;
+}
 function drawCart(v) {
   const t = v.type, [vx, vy] = R(v.x, v.y);
   if (Math.hypot(vx, vy) > vis) return;
+  if (t.tall) return drawKiosk(v, vx, vy);
   const c = v.oy ? 1 : 0, s = v.oy ? 0 : 1, fs = Math.sign(s * v.ox - c * v.oy) || 1; // along the street; fs: which side (v) faces it
-  const hl = t.w * 0.38, hw = 0.045, top = t.tall ? 0.17 : 0.1, glow = Math.max(night, overcast * 0.6), n = t.name.length + 2;
-  const at = (u, w) => [vx + c * u - s * w, vy + s * u + c * w], far = farDepth(vx, vy, hl);
-  for (const su of [-1, 1]) { const [ax, ay] = at(su * hl * 0.6, -hw - 0.006), [bx, by] = at(su * hl * 0.6, hw + 0.006); drawRod(ax, ay, 0.022, bx, by, 0.022, 0.02, CART_WHEEL); }
+  const hl = t.w * 0.38, hw = 0.045, top = 0.1, glow = Math.max(night, overcast * 0.6), n = t.name.length + 2;
+  const at = (u, w) => [vx + c * u - s * w, vy + s * u + c * w], far = farDepth(vx, vy, hl), near = Math.hypot(vx, vy) < 3;
+  drawWheels({ v: 0, parked: true }, vx, vy, c, s, [hl * 0.6, -hl * 0.6], 0.022, hw + 0.016, CART_TYRE, 0.008);
   { const [ax, ay] = at(-hl, 0), [bx, by] = at(-hl - 0.05, 0); rod(ax, ay, 0.08, bx, by, 0.095, 0.004); } // the push handle
+  const doTop = cartTopShade(t, hl, hw);
   drawBox(boxAt(vx, vy, c, s, hl, hw, 0.035, top), (i, tt, L) => {
     const f = HIT.face, u = HIT.u, w = HIT.w;
-    if (f === 5) { BG[i] = C(GRAY, 1.6 + L * 0.3); return set(i, t.hot ? '#' : '=', C(GRAY, L * 0.7)), true; } // a griddle, or lids
+    if (f === 5) return doTop(i, tt, L);
     if (f === 6) { BG[i] = C(GRAY, 1); return set(i, ' ', 0), true; }
-    const front = (f === 3 || f === 4) && Math.sign(HIT.v) === fs, q = (u * fs + hl) / (2 * hl);
-    if (front && t.tall && w > 0.1 && w < 0.15 && Math.abs(u) < hl * 0.8) return false; // the hatch
+    const side = f === 3 || f === 4, front = side && Math.sign(HIT.v) === fs, q = (u * fs + hl) / (2 * hl);
+    if (side && !front) return cartDoors(i, L, f, u, w, hl, 0.035, top, t.color, 2); // (the vendor's side)
+    if (!side && near && Math.sign(HIT.u) > 0 && priceCard(i, L, HIT.v, w, 0.07)) return true; // (the price card, on the end away from the handle)
     if (front && w > top - 0.035 && w < top - 0.005) { // the name, lit after dark
       BG[i] = C(t.color, 3 + glow * 6);
       const ch = signLine(t.name, q * n - 1, (top - 0.005 - w) / 0.03, i, top - 0.02, midDepth(vx, vy), tt, 2 * hl / n, 0.03, far, fs * c, fs * s);
@@ -680,6 +728,10 @@ function drawCart(v) {
     if (Math.abs(w - 0.05) < Math.max(0.004, 0.5 * tt / projY)) { BG[i] = C(t.trim, 3 + L * 0.3); return set(i, ' ', 0), true; } // a stripe round it
     return set(i, w < 0.042 ? '_' : ' ', C(GRAY, L * 0.5)), true;
   });
+  if (near) { // what stands on the worktop, toward the vendor
+    const things = CART_TOP[t.name]?.things || [];
+    things.forEach(([kind, col], k) => { const [x, y] = at(hl * (0.55 - k * 0.3), -fs * hw * 0.5); cartThing(kind, col, x, y, top, c, s); });
+  }
   if (t.roof === 'umbrella') {
     rod(vx, vy, top, vx, vy, 0.23, 0.004);
     drawBox(boxAt(vx, vy, 1, 0, 0.15, 0.15, 0.2, 0.245), (i, tt, L) => { // panels in two colours
@@ -688,20 +740,92 @@ function drawCart(v) {
     }, rayCone);
   } else if (t.roof === 'awning') {
     for (const su of [-1, 1]) { const [x, y] = at(su * hl * 0.95, -fs * hw * 0.85); rod(x, y, top, x, y, 0.215, 0.004); }
-    const stripe = (L, k) => C(fract(HIT.u * 14) < 0.5 ? t.color : t.trim, (2.2 + L * 0.3) * k);
-    const [ax, ay] = at(0, fs * 0.015), [ex, ey] = at(0, fs * (hw + 0.045));
-    drawBox(boxAt(ax, ay, c, s, hl + 0.015, hw + 0.03, 0.2, 0.215), (i, tt, L) => { BG[i] = stripe(L, shadeFace(HIT.face)); return set(i, ' ', 0), true; });
-    drawBox(boxAt(ex, ey, c, s, hl + 0.015, 0.003, 0.18, 0.2), (i, tt, L) => { // the scalloped valance along the front
-      if (HIT.w < 0.19 && fract((HIT.u + hl) * 30) > 0.5) return false;
-      BG[i] = stripe(L, 1); return set(i, ' ', 0), true;
-    });
+    cartAwning(t, at, c, s, fs, hl, hw, 0.2);
   } else if (t.roof === 'floss') {
     for (const [u, z, r] of [[0, 0.145, 0.035], [-0.04, 0.135, 0.027], [0.04, 0.133, 0.025]]) {
       const [x, y] = at(u, 0);
       dot(x, y, z, r, (i, tt, L) => { BG[i] = C(MAG, 3 + L * 0.35); return set(i, '@', C(WHITE, L * 0.5 + 3)), true; });
     }
   }
-  if (t.hot) { const [x, y] = at(-hl * 0.4, fs * 0.02); drawArt(x, y, top + 0.004, 0.04, 0.018, [(T * 2 | 0) & 1 ? ' ~ ~' : '~ ~ '], (ch, row, L) => C(WHITE, L * 0.6)); } // steam off the front of the griddle
+  if (t.hot) { const [x, y] = at(-hl * 0.4, fs * 0.02); drawArt(x, y, top + 0.004, 0.04, 0.018, [(T * 2 | 0) & 1 ? ' ~ ~' : '~ ~ '], (ch, row, L) => C(WHITE, L * 0.6)); } // steam off the griddle
+}
+// a striped awning at height z, its scalloped valance hanging along the street side
+function cartAwning(t, at, c, s, fs, hl, hw, z, reach = 0.045, wall = false) { // (wall: hung off a wall, out from it only)
+  const stripe = (L, k) => C(fract(HIT.u * 14) < 0.5 ? t.color : t.trim, (2.2 + L * 0.3) * k);
+  const v0 = wall ? hw : -hw + 0.03, [ax, ay] = at(0, fs * (v0 + hw + reach) / 2), [ex, ey] = at(0, fs * (hw + reach));
+  drawBox(boxAt(ax, ay, c, s, hl + 0.015, (hw + reach - v0) / 2, z, z + 0.015), (i, tt, L) => { BG[i] = stripe(L, shadeFace(HIT.face)); return set(i, ' ', 0), true; });
+  drawBox(boxAt(ex, ey, c, s, hl + 0.015, 0.003, z - 0.02, z), (i, tt, L) => { // the valance
+    if (HIT.w < z - 0.01 && fract((HIT.u + hl) * 30) > 0.5) return false;
+    BG[i] = stripe(L, 1); return set(i, ' ', 0), true;
+  });
+}
+// a kiosk (the taco stand): a booth on the sidewalk, the vendor inside at the griddle. A cupboard base, panelled walls,
+// a serving hatch across the street side with a counter outside it and an awning over it, the name on a board above,
+// a flat roof with a flue. Seen through the hatch: the menu on the back wall, the griddle, a light that's on after dark.
+const CART_KIOSK = { hw: 0.075, base: 0.1, hatch: 0.19, roof: 0.25, wall: 0.006 };
+function drawKiosk(v, vx, vy) {
+  const t = v.type, c = v.oy ? 1 : 0, s = v.oy ? 0 : 1, fs = Math.sign(s * v.ox - c * v.oy) || 1;
+  const hl = t.w * 0.38, { hw, base, hatch, roof, wall } = CART_KIOSK, glow = Math.max(night, overcast * 0.6), n = t.name.length;
+  const at = (u, w) => [vx + c * u - s * w, vy + s * u + c * w], far = farDepth(vx, vy, hl), near = Math.hypot(vx, vy) < 3;
+  const panel = col => (i, tt, L) => { // outside walls: panels with seams, a trim stripe
+    const f = HIT.face, w = HIT.w, seam = fract((HIT.face <= 2 ? HIT.v : HIT.u) * 18) < 0.06;
+    BG[i] = C(col, (1.7 + L * 0.3) * shadeFace(f) * (seam ? 0.8 : 1));
+    if (Math.abs(w - 0.05) < Math.max(0.004, 0.5 * tt / projY)) BG[i] = C(t.trim, 3 + L * 0.3);
+    return set(i, ' ', 0), true;
+  };
+  const inside = 1 + glow * 4, wallIn = glow > 0.3 ? WARM : t.trim; // (lit inside after dark, warm; shady by day)
+  // the base: doors on the back, panels elsewhere; its top inside is the worktop
+  const doTop = cartTopShade(t, hl - wall, hw - wall, 0.02), outer = panel(t.color);
+  drawBox(boxAt(vx, vy, c, s, hl, hw, 0, base), (i, tt, L) => {
+    const f = HIT.face;
+    if (f === 5) { if (Math.sign(HIT.v) === fs && Math.abs(HIT.v) > hw - 0.03) { BG[i] = C(GRAY, 2 + inside * 0.4); return set(i, ' ', 0), true; } return doTop(i, tt, inside * 4); }
+    if ((f === 3 || f === 4) && Math.sign(HIT.v) !== fs) return cartDoors(i, L, f, HIT.u, HIT.w, hl, 0, base, t.color, 3);
+    return outer(i, tt, L);
+  });
+  // the walls above it: the back (a vent up top), the two ends, the header over the hatch with the name on it
+  const [bx, by] = at(0, -fs * (hw - wall / 2));
+  drawBox(boxAt(bx, by, c, s, hl, wall / 2, base, roof), (i, tt, L) => {
+    if (Math.sign(HIT.v) === fs) { // inside: the menu board, rows of prices, lit after dark
+      const mu = Math.abs(HIT.u), row = (roof - 0.02 - HIT.w) / 0.012;
+      if (mu < hl * 0.7 && row > 0 && row < 5) { BG[i] = C(BLACK, 0); const ln = fract(row) > 0.35 && fract(row) < 0.75 && fract(HIT.u * 40) < 0.7; return set(i, ' ', 0), ln && (BG[i] = C(row < 1 ? YEL : WHITE, 3 + inside * 1.5)), true; }
+      BG[i] = C(wallIn, 1.2 + inside * 0.5); return set(i, ' ', 0), true;
+    }
+    if (HIT.face === 3 || HIT.face === 4) { // outside, the vendor's side: a door, a vent
+      const du = HIT.u + hl * 0.55;
+      if (Math.abs(du) < 0.035 && HIT.w < roof - 0.02) { BG[i] = C(t.color, (Math.abs(du) > 0.03 ? 1.9 : 1.4) * (1 + L * 0.2)); if (Math.abs(du - 0.022) < 0.004 && Math.abs(HIT.w - 0.15) < 0.006) BG[i] = C(GRAY, 4); return set(i, ' ', 0), true; }
+      if (Math.abs(HIT.u - hl * 0.4) < 0.03 && HIT.w > roof - 0.04 && HIT.w < roof - 0.015) { BG[i] = C(GRAY, fract(HIT.w * 300) < 0.5 ? 1 : 2.5); return set(i, ' ', 0), true; }
+    }
+    return outer(i, tt, L);
+  });
+  for (const su of [-1, 1]) {
+    const [ex, ey] = at(su * (hl - wall / 2), 0);
+    drawBox(boxAt(ex, ey, c, s, wall / 2, hw, base, roof), (i, tt, L) => {
+      if (Math.sign(HIT.u) !== su) { BG[i] = C(wallIn, 1.2 + inside * 0.5); return set(i, ' ', 0), true; } // (inside)
+      if (near && su > 0 && priceCard(i, L, HIT.v, HIT.w, 0.16)) return true;
+      return outer(i, tt, L);
+    });
+  }
+  const [hx, hy] = at(0, fs * (hw - wall / 2)), bandH = roof - hatch - 0.012, letterW = Math.min(2 * hl / (n + 2), bandH * 0.8);
+  drawBox(boxAt(hx, hy, c, s, hl, wall / 2, hatch, roof), (i, tt, L) => { // the name board, lit after dark
+    if (Math.sign(HIT.v) !== fs) { BG[i] = C(wallIn, 1 + inside * 0.4); if (glow > 0.2 && HIT.w < hatch + 0.008) BG[i] = C(WARM, 6 + glow * 8); return set(i, ' ', 0), true; } // (inside: the strip light along it)
+    if (HIT.face !== 3 && HIT.face !== 4) return outer(i, tt, L);
+    if (HIT.w < hatch + 0.006 || HIT.w > roof - 0.006) { BG[i] = C(t.trim, 3 + L * 0.3); return set(i, ' ', 0), true; }
+    BG[i] = C(t.color, 2.4 + glow * 6);
+    const ch = signLine(t.name, ((HIT.u * fs) / letterW) + n / 2, (roof - 0.006 - HIT.w) / bandH, i, (hatch + roof) / 2, midDepth(vx, vy), tt, letterW, bandH, far, fs * c, fs * s);
+    return set(i, ch ?? ' ', C(WHITE, 15)), true;
+  });
+  // the roof, a little proud of the walls, and a flue with steam off it
+  drawBox(boxAt(vx, vy, c, s, hl + 0.01, hw + 0.01, roof, roof + 0.01), (i, tt, L) => { BG[i] = C(GRAY, (HIT.face === 5 ? 2.2 : 1.6) + L * 0.25); return set(i, ' ', 0), true; });
+  const [fx, fy] = at(-hl * 0.5, -fs * hw * 0.4); drawRod(fx, fy, roof, fx, fy, roof + 0.04, 0.007, (i, tt, L) => { BG[i] = C(GRAY, 2 + L * 0.3); return set(i, ' ', 0), true; });
+  // the counter outside the hatch, the sauces and the napkins on it, and the awning
+  const [kx, ky] = at(0, fs * (hw + 0.012));
+  drawBox(boxAt(kx, ky, c, s, hl - 0.01, 0.014, base - 0.006, base + 0.004), (i, tt, L) => { BG[i] = C(GRAY, 2.4 + L * 0.3); return set(i, ' ', 0), true; });
+  if (near) {
+    for (const [u, kind, col] of [[-hl * 0.6, 'bottle', RED], [-hl * 0.5, 'bottle', GREEN], [hl * 0.6, 'cups', WHITE]]) { const [x, y] = at(u, fs * (hw + 0.012)); cartThing(kind, col, x, y, base + 0.004, c, s); }
+    const [gx, gy] = at(-hl * 0.2, -fs * 0.01); drawArt(gx, gy, base + 0.004, 0.05, 0.02, [(T * 2 | 0) & 1 ? ' ~ ~' : '~ ~ '], (ch, row, L) => C(WHITE, 3 + L * 0.4)); // (steam off the griddle)
+  }
+  cartAwning(t, at, c, s, fs, hl, hw, hatch - 0.016, 0.05, true); // (its top just under the name board, so it never hides the name)
+  if (t.hot) { drawArt(fx, fy, roof + 0.045, 0.03, 0.02, [(T * 1.5 | 0) & 1 ? ' ~' : '~ '], (ch, row, L) => C(WHITE, L * 0.5)); }
 }
 
 // a garden lamp: a post on a little plinth, a cap, and a glass globe that glows after dark
