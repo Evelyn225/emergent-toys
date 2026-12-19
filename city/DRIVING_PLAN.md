@@ -10,8 +10,17 @@ Status:
   traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
   manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency
   vehicles on a call still follow their lanes; they move onto the model when a knock puts them out of lane (#4).
-- You can get out of the car at any speed. The car stops where you left it; once #4 is in, a car you bail out of
-  should roll on, empty, until it stops or hits something.
+- #4 done for car-on-car hits: `carImpulse` (vehicle-physics.js) swaps momentum at the point the bodies touch, with
+  per-kind mass, a yaw inertia from the footprint, restitution 0.2 and panel friction, so an off-centre hit spins the
+  car and a van shoves a hatch harder than the other way round. A car standing still doesn't move for a nudge under
+  0.35 (13 km/h): its brakes hold it. A traffic car knocked harder than 0.15 comes loose (`knockLoose`, traffic.js):
+  it rolls and spins on the tyre model with its brakes on, knocks into others, and once stopped waits 3 s and rejoins
+  the lane that runs its way. You're pushed out of any car you overlap before each step (`separateCars`), and moving
+  away from a car you're already touching isn't a hit, so you can't be stuck inside one. Cruiser contacts (PIT
+  included) go through the same impulse; a cruiser that has hit you then sits on your bumper instead of shoving you
+  along. Walls still use the old grid-axis bounce (no spin off a wall yet).
+- You can get out of the car at any speed. The car stops where you left it; it should roll on, empty, the way a
+  loose car does (next).
 
 ## Where it started (December 2026)
 

@@ -132,8 +132,10 @@ function vehicleStep(c, a, inp, dt) {
     // its position is, moves a little toward the inside of the turn)
     const rk = u * Math.tan(d) / G.L;
     if (dyn > 0) r += dr * h;
-    const settle = (1 - dyn) * Math.min(1, 25 * h); // (slowing to a crawl, it settles onto its wheels over a moment)
-    r += (rk - r) * settle; w += (G.lr * rk - w) * settle;
+    // (slowing to a crawl, it settles onto its wheels; shoved sideways, its tyres scrub the sideways speed off, no
+    // faster than their grip allows, so a car knocked sideways slides a little before it stops)
+    const scrub = (1 - dyn) * G.mu * DRIVE.g * h;
+    w += clamp(G.lr * rk - w, -scrub, scrub); r += clamp(rk - r, -scrub * 2 / G.L, scrub * 2 / G.L);
     a += r * h;
     const nx = Math.cos(a), ny = Math.sin(a);
     lonA = du - resist; latA = dw + u * r;
@@ -145,4 +147,57 @@ function vehicleStep(c, a, inp, dt) {
   else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
   c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
   return a;
+}
+
+// ===== cars hitting cars (DRIVING_PLAN.md #4). Each car is a rigid body: a mass, a moment of inertia from its
+// footprint, a velocity (c.v along c.travelA, or along its heading for the lane traffic) and a yaw rate (c.yawV). Two
+// that touch swap momentum through the point where they touch, so a blow off-centre spins them: clip a parked car's
+// rear corner and it swings round; a nudge at the rear quarter puts a car into a spin (the PIT).
+const CAR_MASS = { car: 1, taxi: 1, hatch: .8, suv: 1.35, pickup: 1.5, van: 1.3, sports: .9, police: 1.15, amb: 1.8, fire: 3.5 };
+const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] || 1;
+function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
+const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
+// panels; a knock gentler than `nudge` doesn't shift a car that's standing still
+function carVelocity(c) {
+  const ang = c.travelA ?? Math.atan2(c.hy, c.hx), v = c.v || 0;
+  return [Math.cos(ang) * v, Math.sin(ang) * v];
+}
+// set a car's velocity: its speed signed by whether it's rolling forwards or back, and its direction of travel
+function setCarVelocity(c, vx, vy) {
+  const sp = Math.hypot(vx, vy), fwd = vx * c.hx + vy * c.hy >= 0;
+  if (sp < 1e-5) { c.v = 0; c.travelA = Math.atan2(c.hy, c.hx); return; }
+  c.v = fwd ? sp : -sp; c.travelA = fwd ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx);
+}
+// where two touching cars touch: the corners of each that are inside the other, averaged (the middle between them if
+// neither has a corner in: an edge across an edge). A at (x, y) facing (hx, hy); B where it's drawn (ex, ey).
+function carContactPoint(A, x, y, hx, hy, B) {
+  const inside = (px_, py_, cx, cy, chx, chy, [l, w]) => { const rx = rel(px_ - cx), ry = rel(py_ - cy); return Math.abs(rx * chx + ry * chy) <= l && Math.abs(-rx * chy + ry * chx) <= w; };
+  const corners = (cx, cy, chx, chy, [l, w]) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([s, t]) => [cx + chx * l * s - chy * w * t, cy + chy * l * s + chx * w * t]);
+  const fa = carFootprint(A), fb = carFootprint(B), pts = [];
+  for (const p of corners(x, y, hx, hy, fa)) if (inside(p[0], p[1], B.ex, B.ey, B.hx, B.hy, fb)) pts.push(p);
+  for (const p of corners(B.ex, B.ey, B.hx, B.hy, fb)) if (inside(p[0], p[1], x, y, hx, hy, fa)) pts.push([x + rel(p[0] - x), y + rel(p[1] - y)]);
+  if (!pts.length) return [x + rel(B.ex - x) / 2, y + rel(B.ey - y) / 2];
+  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+}
+// The knock between A (at its pose x, y, hx, hy) and B, touching along normal (nx, ny) from A toward B (carContact's).
+// fixedB: B doesn't move (another player's car: theirs to move). Changes both cars' velocity and yaw rate and returns
+// the closing speed at the point they hit, units/s (0 if they were already parting).
+function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
+  const [cx, cy] = carContactPoint(A, x, y, hx, hy, B);
+  const rax = rel(cx - x), ray = rel(cy - y), rbx = rel(cx - B.ex), rby = rel(cy - B.ey);
+  const [avx, avy] = carVelocity(A), [bvx, bvy] = fixedB ? [0, 0] : carVelocity(B), wa = A.yawV || 0, wb = fixedB ? 0 : B.yawV || 0;
+  // the two points' velocities, and how fast they're closing along the normal
+  const pax = avx - wa * ray, pay = avy + wa * rax, pbx = bvx - wb * rby, pby = bvy + wb * rbx;
+  const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
+  if (closing <= 0) return 0;
+  if (closing < CRASH.nudge && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge)
+  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
+  const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
+  const j = (1 + CRASH.bounce) * closing / kick(nx, ny);
+  // friction along the panels, no more than the push allows, and only up to stopping them sliding
+  const tx = -ny, ty = nx, slideV = relx * tx + rely * ty, jt = clamp(-slideV / kick(tx, ty), -CRASH.rub * j, CRASH.rub * j);
+  const ix = nx * j + tx * jt, iy = ny * j + ty * jt; // (the impulse on B, pushing it away from A; A gets the opposite)
+  setCarVelocity(A, avx - ix * ima, avy - iy * ima); A.yawV = wa - (rax * iy - ray * ix) * iia;
+  if (!fixedB) { setCarVelocity(B, bvx + ix * imb, bvy + iy * imb); B.yawV = wb + (rbx * iy - rby * ix) * iib; }
+  return closing;
 }

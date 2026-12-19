@@ -137,8 +137,35 @@ function carContact(c, o, x = c.ex, y = c.ey, hx = c.hx, hy = c.hy) {
   }
   return { depth, nx, ny };
 }
+// Two cars pressed into each other (a shove, or one driving into the other at a crawl) are pushed apart the shortest way
+// out, each by its share (the lighter one goes further); if a wall stops one of them, the other takes all of it.
+// Another player's car stays put: theirs to move. Returns whether c is clear of every car afterwards.
+function separateCars(c) {
+  const shift = (car, dx, dy) => {
+    if (!dx && !dy) return true;
+    const x = worldCoord(car.x + dx), y = worldCoord(car.y + dy);
+    if (!carBodyClear(x, y, car.hx, car.hy, ...carFootprint(car)) || isWater(x, y)) return false;
+    car.x = x; car.y = y; car.ex = worldCoord(car.ex + dx); car.ey = worldCoord(car.ey + dy);
+    if (car === me && mode === 'drive') { px = x; py = y; }
+    return true;
+  };
+  let clear = true;
+  for (const o of cars) {
+    if (o === c || o.hidden) continue;
+    const hit = carContact(c, o, c.x, c.y, c.hx, c.hy);
+    if (!hit) continue;
+    const d = hit.depth + 0.002, share = o.remote ? 1 : carMass(o) / (carMass(c) + carMass(o));
+    const ok = share < 1 && shift(c, -hit.nx * d * share, -hit.ny * d * share) && (shift(o, hit.nx * d * (1 - share), hit.ny * d * (1 - share)) || shift(c, -hit.nx * d * (1 - share), -hit.ny * d * (1 - share)))
+      || shift(c, -hit.nx * d, -hit.ny * d) || !o.remote && shift(o, hit.nx * d, hit.ny * d);
+    clear &&= ok;
+  }
+  return clear;
+}
 function resolveCruiserContact(c, o, hit) {
-  const { nx, ny } = hit, depth = hit.depth + 0.0001;
+  const { nx, ny } = hit, depth = hit.depth + 0.0001, spinBefore = o.yawV || 0;
+  const ca0 = c.travelA ?? Math.atan2(c.hy, c.hx), oa0 = o.travelA ?? Math.atan2(o.hy, o.hx);
+  const closing0 = (Math.cos(ca0) * c.v - Math.cos(oa0) * o.v) * nx + (Math.sin(ca0) * c.v - Math.sin(oa0) * o.v) * ny;
+  const knock = carImpulse(c, o, c.x, c.y, c.hx, c.hy, nx, ny, !!o.remote); // (where they touch, before they're parted: vehicle-physics.js)
   const movingPlayer = o === me && mode === 'drive', share = movingPlayer ? depth / 2 : 0;
   const ox = worldCoord(o.x + nx * share), oy = worldCoord(o.y + ny * share);
   const canPush = share && carBodyClear(ox, oy, o.hx, o.hy, ...carFootprint(o)) && !isWater(ox, oy);
@@ -146,18 +173,18 @@ function resolveCruiserContact(c, o, hit) {
   if (!carBodyClear(cx, cy, c.hx, c.hy, ...carFootprint(c)) || isWater(cx, cy)) return false;
   c.x = cx; c.y = cy;
   if (canPush) { o.x = ox; o.y = oy; o.ex = ox; o.ey = oy; px = ox; py = oy; }
-  const ca = c.travelA ?? Math.atan2(c.hy, c.hx), oa = o.travelA ?? Math.atan2(o.hy, o.hx);
-  const closing = (Math.cos(ca) * c.v - Math.cos(oa) * o.v) * nx + (Math.sin(ca) * c.v - Math.sin(oa) * o.v) * ny;
+  const closing = closing0;
   if (closing > 0) {
     if(c.pursuit)c.contactRecoveryT=T+1.3;
     // Impact requires actual body contact; following someone's bumper alone cannot spin them out.
     const rear = rel(c.x - o.x) * o.hx + rel(c.y - o.y) * o.hy;
     if (c.pursuit && movingPlayer && closing > 0.35 && Math.abs(o.v) > 0.7 && rear < -0.06 && Math.abs(nx * o.hy - ny * o.hx) > 0.5) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
+      o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
     if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 10 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
-    c.v *= c.pursuit ? .55 : .15;
-    if (movingPlayer) o.v *= 0.65;
+    if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
+    if (knock > 0.15 && !playerCar(o)) knockLoose(o);
   }
   c.ex = c.x; c.ey = c.y; c.routeT = 0;
   return true;
@@ -255,6 +282,55 @@ function steerCruiser(c, tx, ty, speed, dt, arrive = true, next = null) {
   if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (sliding: rubber on the road, main.js)
   c.off = 0; c.ex = c.x; c.ey = c.y;
 }
+// A car knocked out of its lane (or off its spot, parked): it slides on its tyres (vehicle-physics.js), the driver
+// standing on the brakes, or for a parked car the handbrake holding it, until it stops. Whatever it runs into, it
+// knocks in turn. Stopped, a driven one sits a moment (shaken) and then pulls back into the traffic; a parked one
+// stays where it ended up.
+// the lane a car knocked out of the traffic drives back into: the one running the way it's facing, a little ahead of it
+// (if that's road and there's room), else wherever a cruiser would go back to (crime.js)
+function rejoinLane(c) {
+  const vert = Math.abs(c.hy) > Math.abs(c.hx), dir = Math.sign(vert ? c.hy : c.hx) || 1;
+  for (const ahead of [0.7, 1.2, 0.3]) {
+    const l = vert ? { x: worldCoord(Math.round((c.x - 1) / 8) * 8 + 1 + 0.4 * dir), y: worldCoord(c.y + dir * ahead), hx: 0, hy: dir }
+      : { x: worldCoord(c.x + dir * ahead), y: worldCoord(Math.round((c.y - 1) / 8) * 8 + 1 - 0.4 * dir), hx: dir, hy: 0 };
+    if ((ROAD[idx(Math.floor(l.x), Math.floor(l.y))] === 1 || ROAD[idx(Math.floor(l.x), Math.floor(l.y))] === 2) && near(l.x, l.y, c.x, c.y) < 1.6
+      && carBodyClear(l.x, l.y, l.hx, l.hy) && !cars.some(o => o !== c && carContact(c, o, l.x, l.y, l.hx, l.hy))) return l;
+  }
+  return policeReturnLane(c);
+}
+function knockLoose(c) {
+  if (playerCar(c) || c.remote || c.pursuit || c.merging) return; // (a cruiser's driver keeps driving; yours is yours)
+  c.loose = true; c.pit = null; c.pass = null; c.off = 0; c.laneYaw = null; c.x = c.ex; c.y = c.ey;
+}
+function stepLooseCar(c, dt) {
+  const oldAngle = Math.atan2(c.hy, c.hx), traction = roadTraction(c.x, c.y), H = vehicleStats(c), driven = !c.parked && !c.wrecked;
+  c.travelA ??= oldAngle;
+  const angle = vehicleStep(c, oldAngle, { f: c.v >= 0 ? -1 : 1, s: 0, hand: !driven, top: 0, H, brake: (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5),
+    accel: 0, traction, assist: driven ? 1 : 0 }, dt);
+  const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
+  const sx = Math.cos(c.travelA) * c.v * dt / n, sy = Math.sin(c.travelA) * c.v * dt / n;
+  for (let k = 1; k <= n; k++) {
+    const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
+    if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
+      if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
+      c.v = 0; c.yawV = 0; break;
+    }
+    const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));
+    if (other) { // (into another car: it takes the knock and comes loose too; this one stops where it was)
+      const hit = carContact(c, other, x, y, hx, hy), closing = carImpulse(c, other, x, y, hx, hy, hit.nx, hit.ny, !!other.remote || playerCar(other));
+      if (closing > CRASH_V) { damageCar(c, crashDamage(closing) * 0.6); damageCar(other, crashDamage(closing) * 0.6); }
+      if (closing > 0.15) knockLoose(other);
+      break;
+    }
+    c.x = x; c.y = y; c.hx = hx; c.hy = hy;
+  }
+  if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy);
+  c.ex = c.x; c.ey = c.y; c.brake = true;
+  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05) { // at rest
+    c.loose = false; c.v = 0; c.yawV = 0; c.travelA = null;
+    if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
+  }
+}
 function cruiserLineClear(c, tx, ty) {
   if (!lineOfSight(c.x, c.y, tx, ty)) return false;
   const vx = rel(tx - c.x), vy = rel(ty - c.y), distance = Math.hypot(vx, vy);
@@ -290,7 +366,15 @@ function stepPursuitCar(c, dt) {
   const stopForOfficer = mode !== 'drive' && distance < 1.05;
   const stoppedDriver = driving && wanted.seen && Math.abs(me.v) < 0.1 && near(c.x, c.y, me.x, me.y) < 0.52;
   const before=[c.x,c.y];
-  steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : COP_CAR_SPEED, dt, direct || c.route.length <= 1, !direct && c.route[1]);
+  // pulling up on a driver who's stopped (or nearly): it boxes them in, it doesn't ram them (that's for a car on the run)
+  const pullUp = driving && Math.abs(me.v) < 0.3 ? Math.max(0.15, Math.sqrt(2 * COP_CAR_BRAKE * 0.55 * Math.max(0, distance - 0.55))) : COP_CAR_SPEED;
+  // once it's hit you, it sits on your bumper: no faster than you're getting away from it, and a touch slower, or it would shove you along
+  let hold = COP_CAR_SPEED;
+  if (driving && c.contactRecoveryT > T && near(c.x, c.y, me.x, me.y) < 0.62) {
+    const [vx, vy] = carVelocity(me), d = near(c.x, c.y, me.x, me.y) || 1;
+    hold = Math.max(0, (vx * rel(me.x - c.x) + vy * rel(me.y - c.y)) / d * 0.85 - 0.05); // (dropping back a touch)
+  }
+  steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : Math.min(COP_CAR_SPEED, pullUp, hold), dt, direct || c.route.length <= 1, !direct && c.route[1]);
   const facing=(rel(goal[0]-c.x)*c.hx+rel(goal[1]-c.y)*c.hy)/(near(c.x,c.y,...goal)||1);
   c.stuckT=facing>.5&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,...before)<.05*dt?(c.stuckT||0)+dt:0;
   if(c.stuckT>.45){
@@ -500,6 +584,9 @@ function stepTraffic(dt, t, everywhere = false) {
     const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
     if(c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
     if (c.ev && c.mine && !c.player && c.parked && d > 45) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
+    if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
+      c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
+    }
     if (c.owned || playerCar(c) || !c.parked) continue; // (another player's car is theirs to keep or lose: net.js)
     if ((c.wrecked || c.fireT != null) && d > 30) cars.splice(k, 1);
     else if (d > 45 && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
@@ -518,8 +605,9 @@ function stepTraffic(dt, t, everywhere = false) {
     if (!live(c)) continue;
     for (const o of nearby(carGrid, c.ex, c.ey, c.near || (c.near = []))) if (o !== c) { const g = carGap(c, o); if (g < best) { best = g; c.blk = o; } }
   }
+  for (const c of cars) if (c.loose && !playerCar(c) && !c.remote) stepLooseCar(c, dt);
   for (const c of cars) {
-    if (!live(c)) continue; // driven by you, or too far away to matter
+    if (c.loose || !live(c)) continue; // driven by you, knocked loose (stepLooseCar), or too far away to matter
     if (c.waitingCrew) { c.v = 0; c.brake = true; c.ex = c.x; c.ey = c.y; continue; }
     if (c.pit) { stepPit(c, dt); continue; } // (at a gas station: gas.js)
     if (c.pursuit && c.dest && (c.pursuitDrive || Math.hypot(rel(c.dest[0] - c.x), rel(c.dest[1] - c.y)) < 18)) { stepPursuitCar(c, dt); continue; }

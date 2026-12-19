@@ -99,3 +99,46 @@ test('a cruiser chasing at speed corners on its tyres, keeps up and stays out of
     assert.ok(r.atSpeed > 300 && r.peakLat < 2.4, `on the tyres, within their grip: ${JSON.stringify(r)}`);
   }
 });
+
+// Collisions (DRIVING_PLAN.md #4): two cars meeting swap momentum where they touch.
+ev(`var knock = (aType, bType, av, bv, off, opts = {}) => {
+  const A = { kind: 'car', type: aType, x: 10, y: 10, ex: 10, ey: 10, hx: 1, hy: 0, v: av, travelA: 0, yawV: 0 };
+  const [al] = carFootprint(A), B = { kind: 'car', type: bType, hx: 0, hy: 1, v: bv, travelA: Math.PI / 2, yawV: 0, ...opts };
+  const [, bw] = carFootprint(B); B.x = B.ex = 10 + al + bw - .01; B.y = B.ey = 10 + off;
+  const p = c => { const [vx, vy] = carVelocity(c); return [vx * carMass(c), vy * carMass(c)]; };
+  const e = c => { const [vx, vy] = carVelocity(c); return carMass(c) * (vx * vx + vy * vy) + carInertia(c) * (c.yawV || 0) ** 2; };
+  const p0 = [p(A), p(B)], e0 = e(A) + e(B);
+  const closing = carImpulse(A, B, A.x, A.y, A.hx, A.hy, 1, 0);
+  const p1 = [p(A), p(B)];
+  return { closing, A: { v: A.v, yawV: A.yawV }, B: { v: B.v, travelA: B.travelA, yawV: B.yawV, vx: carVelocity(B)[0] },
+    dp: Math.hypot(p1[0][0] + p1[1][0] - p0[0][0] - p0[1][0], p1[0][1] + p1[1][1] - p0[0][1] - p0[1][1]), e0, e1: e(A) + e(B) };
+};`);
+const knock = (...args) => JSON.parse(ev(`JSON.stringify(knock(${args.map(x => JSON.stringify(x)).join(',')}))`));
+
+test('a knock between two cars keeps their momentum and never adds energy', () => {
+  for (const [a, b, av, bv, off] of [['car', 'car', 2, 0, 0], ['van', 'hatch', 1.5, .8, .15], ['sports', 'suv', 2.4, -1, -.2]]) {
+    const r = knock(a, b, av, bv, off);
+    assert.ok(r.closing > 0, `they met: ${JSON.stringify(r)}`);
+    assert.ok(r.dp < 1e-9, `momentum kept: ${JSON.stringify(r)}`);
+    assert.ok(r.e1 <= r.e0 + 1e-9, `no energy from nowhere: ${JSON.stringify(r)}`);
+  }
+});
+
+test('hit square on a car is shoved straight; hit near its end, it spins', () => {
+  const square = knock('car', 'car', 2, 0, 0), end = knock('car', 'car', 2, 0, .17);
+  assert.ok(square.B.vx > .8 && Math.abs(square.B.yawV) < 1e-9, JSON.stringify(square));
+  assert.ok(Math.abs(end.B.yawV) > 1, `spun: ${JSON.stringify(end)}`);
+});
+
+test('the heavier car does the shoving', () => {
+  const vanHitsHatch = knock('van', 'hatch', 1.5, 0, 0), hatchHitsVan = knock('hatch', 'van', 1.5, 0, 0);
+  assert.ok(vanHitsHatch.B.vx > hatchHitsVan.B.vx * 1.3, `${vanHitsHatch.B.vx} vs ${hatchHitsVan.B.vx}`);
+  assert.ok(vanHitsHatch.A.v > hatchHitsVan.A.v, 'and keeps more of its own speed');
+});
+
+test("a nudge doesn't shift a car standing still, but a real knock does, and a loose car always moves", () => {
+  const nudge = knock('car', 'car', .2, 0, 0), real = knock('car', 'car', 1, 0, 0), loose = knock('car', 'car', .2, 0, 0, { loose: true });
+  assert.equal(nudge.B.v, 0); assert.ok(nudge.A.v <= 0, `you stop against it: ${JSON.stringify(nudge)}`);
+  assert.ok(real.B.vx > .3, JSON.stringify(real));
+  assert.ok(loose.B.vx > .05, JSON.stringify(loose));
+});
