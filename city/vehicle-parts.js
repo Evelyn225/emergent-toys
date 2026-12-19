@@ -96,6 +96,8 @@ function wheelSteer(m) {
 const LEAN = { near: 3, pitch: 0.012, roll: 0.05, maxP: 0.035, maxR: 0.045, k: 140, c: 13, rock: 0.5 };
 function vehicleLean(m, hx, hy) {
   const yaw = Math.atan2(hy, hx), v = m.v || 0, inside = !!(m.player || m.rider);
+  const sprung = carSprung(m); // (on the tyre model, its springs are worked out with it: vehicle-physics.js; this estimate takes over smoothly after)
+  if (sprung) { Object.assign(m, { _leanT: T, _lv: v, _ly: yaw, _in: inside, pa: sprung[0], pv: m.susp.pv, ra: sprung[1], rv: m.susp.rv }); return sprung.slice(0, 2); }
   if (m._leanT === undefined) Object.assign(m, { _leanT: T, _lv: v, _ly: yaw, _in: inside, pa: 0, pv: 0, ra: 0, rv: 0 });
   const dt = clamp(T - m._leanT, 0, 0.1);
   if (dt > 1e-4) {

@@ -31,7 +31,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   the physics doesn't touch them. Shared fields: `c.v`, `c.travelA`, `a` keep their meaning; `c.steerA` is the road
   wheels' real angle; new `c.yawV`, `c.latA`, `c.lonA`, `c.slide` for lean, squeal and marks. Also owns
   `steerCruiser` in traffic.js (cruisers on the tyre model above a crawl), and car-on-car collisions: `carImpulse`,
-  `separateCars`, `knockLoose`/`stepLooseCar`/`rejoinLane` in traffic.js.
+  `separateCars`, `knockLoose`/`stepLooseCar`/`rejoinLane` in traffic.js, and the suspension (`suspensionStep`,
+  `roadBump`, `carSprung`, `carRide`). One-line hooks into the car-visuals files: `vehicleLean` returns `carSprung(m)`
+  when a car has it, `drawVehicle` lifts the body by its bounce, and render.js adds `carRide` to the eye and horizon.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

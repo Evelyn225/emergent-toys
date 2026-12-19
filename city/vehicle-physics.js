@@ -59,6 +59,7 @@ function vehicleStep(c, a, inp, dt) {
   const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
+  const vWas = c.v || 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
   const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
@@ -154,7 +155,87 @@ function vehicleStep(c, a, inp, dt) {
   if (sp < 1e-4) { c.v = 0; c.travelA = a; }
   else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
   c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
+  c.accA = dt > 1e-6 ? (c.v - vWas) / dt : 0; // (what the body feels, the brakes too: lonA leaves them out, for the weight on the tyres)
+  suspensionStep(c, hx, hy, dt);
   return a;
+}
+
+// ===== the suspension (DRIVING_PLAN.md #7). The body rides on springs over its four wheels: three ways it can move,
+// up and down (heave, units), nose down (pitch, radians, + nose down) and over (roll, radians, + the car's left side up,
+// its left being (-hy, hx), as in vehicleLean and leanFrame, vehicle-parts.js). Each is a damped spring pulled toward where the
+// forces and the road put it: braking dives the nose, pulling away squats it, a corner leans it out, and the wheels
+// ride the street's kerbs, repair patches, trenches, lids and paving slabs (roadBump). What it's for: the body you see
+// (vehicleLean, drawVehicle) and the view from the driving seat (carRide, render.js). It doesn't change the grip.
+const SUSPENSION = { kerb: 0.012, lip: 0.0012, trench: -0.0016, lid: -0.001, slab: -0.0005, maxP: 0.06, maxR: 0.06 };
+// per kind: how quick the springs are (hz), how damped (zeta), and how far it leans per unit/s² of cornering and of
+// braking or pulling away (a soft van rolls and bobs; the sports car is stiff and low)
+const SPRINGS = {
+  car: { hz: 1.5, zeta: .35, roll: .022, pitch: .011 }, taxi: { hz: 1.4, zeta: .32, roll: .024, pitch: .012 },
+  hatch: { hz: 1.6, zeta: .35, roll: .022, pitch: .012 }, suv: { hz: 1.3, zeta: .32, roll: .033, pitch: .013 },
+  pickup: { hz: 1.3, zeta: .3, roll: .032, pitch: .013 }, van: { hz: 1.2, zeta: .3, roll: .04, pitch: .015 },
+  sports: { hz: 2.2, zeta: .5, roll: .011, pitch: .007 }, police: { hz: 1.7, zeta: .4, roll: .018, pitch: .01 },
+  amb: { hz: 1.15, zeta: .3, roll: .04, pitch: .015 }, fire: { hz: 1.1, zeta: .3, roll: .03, pitch: .012 },
+};
+const carSprings = c => c.kind === 'car' && SPRINGS[c.type] || SPRINGS[c.kind] || SPRINGS.car;
+// what's under a wheel at (x, y): its height above the asphalt, units. The pavement, and everything off the street, is
+// up a kerb; on the asphalt, the edge of a newer patch is a lip, a utility trench and a manhole lid sag a little.
+// (The patches and trenches are where roadSurface draws them, road-surface.js; the pavement's edge is its kerb line.)
+function roadBump(x, y) {
+  const S = SUSPENSION, road = ROAD[idx(Math.floor(x), Math.floor(y))];
+  const slabs = () => S.kerb + (fract(x / .06) < .06 || fract(y / .06 + (Math.floor(x / .06) & 1) / 2) < .06 ? S.slab : 0);
+  if (!road) return isWater(x, y) ? 0 : slabs();
+  const bx = Math.floor(x / 8), by = Math.floor(y / 8), lx = mod(x, 8), ly = mod(y, 8);
+  if (road === 3) {
+    const n = ly < 0.3 ? vseg(bx, by - 1) : ly > 1.7 ? vseg(bx, by) : -1, w = lx < 0.3 ? hseg(bx - 1, by) : lx > 1.7 ? hseg(bx, by) : -1;
+    if (n === 0 || w === 0) return slabs();
+  } else {
+    if (road === 1 && onBridge(bx, by)) return 0;
+    const e = road === 1 ? lx : ly;
+    if (Math.min(e, 2 - e) < 0.292) return slabs();
+  }
+  const pu = Math.floor(x / .4), pv = Math.floor(y / .4), ph = hash(pu, pv, 1901), fx = fract(x / .4), fy = fract(y / .4);
+  if (ph > .82 && fx > .2 && fx < .2 + .3 * hash(pu, pv, 1902) + .2 && fy > .3 && fy < .55) { // a patch: proud of the road at its edges
+    const fx1 = .2 + .3 * hash(pu, pv, 1902) + .2, rim = Math.min(fx - .2, fx1 - fx, fy - .3, .55 - fy) * .4;
+    return rim < .006 ? S.lip : 0;
+  }
+  if (ph < .06 && Math.abs(fract(x / .4 + y / .4 * .02) - .5) < .025) return S.trench;
+  if (road !== 3 && typeof manholeAt === 'function') { const m = manholeAt(x, y); if (m && Math.hypot(rel(x - m[0]), rel(y - m[1])) < .03) return S.lid; }
+  return 0;
+}
+// one frame of the springs, after the tyres have had their say (vehicleStep); (hx, hy): where the car now faces
+function suspensionStep(c, hx, hy, dt) {
+  const sp = carSprings(c), dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, lf = L * (1 - ch.front), lr = L * ch.front, tw = dims[1] * .88;
+  const inside = !!(c.player || c.rider), placed = Number.isFinite(c.x) && Number.isFinite(c.y) && typeof ROAD !== 'undefined';
+  const at = (u, v) => placed ? roadBump(c.x + hx * u - hy * v, c.y + hy * u + hx * v) : 0;
+  const fl = at(lf, tw), fr = at(lf, -tw), rl = at(-lr, tw), rr = at(-lr, -tw);
+  const want = [(fl + fr + rl + rr) / 4,
+    clamp(-(c.accA || 0) * sp.pitch, -.04, .04) + (rl + rr - fl - fr) / 2 / L,
+    clamp((c.latA || 0) * sp.roll, -.055, .055) + (fl + rl - fr - rr) / 2 / (2 * tw)]; // (latA toward its left: the body leans away, left side up)
+  let s = c.susp;
+  if (!s || !(T - s.t < 0.5)) s = c.susp = { h: want[0], hv: 0, p: want[1], pv: 0, r: want[2], rv: 0, zh: want[0], was: want, t: T, inside };
+  if (inside !== s.inside) { s.rv += (hash(c.id ?? 0, Math.floor(T), 5) < 0.5 ? -1 : 1) * 0.5; s.inside = inside; } // (someone getting in or out)
+  const w = 2 * Math.PI * sp.hz, n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n, was = s.was;
+  // the target's own speed: a wheel going up a kerb shoves the body up through the damper, not only the spring
+  const rate = want.map((q, k) => dt > 1e-6 ? clamp((q - was[k]) / dt, -1.5, 1.5) : 0);
+  for (let k = 1; k <= n; k++) {
+    const f = k / n, tH = was[0] + (want[0] - was[0]) * f, tP = was[1] + (want[1] - was[1]) * f, tR = was[2] + (want[2] - was[2]) * f;
+    s.hv += (w * w * (tH - s.h) + 2 * sp.zeta * w * (rate[0] - s.hv)) * h; s.h += s.hv * h;
+    s.pv += (w * w * (tP - s.p) + 2 * sp.zeta * w * (rate[1] - s.pv)) * h; s.p += s.pv * h;
+    s.rv += (w * w * (tR - s.r) + 2 * sp.zeta * w * (rate[2] - s.rv)) * h; s.r += s.rv * h;
+  }
+  s.p = clamp(s.p, -SUSPENSION.maxP, SUSPENSION.maxP); s.r = clamp(s.r, -SUSPENSION.maxR, SUSPENSION.maxR); s.h = clamp(s.h, want[0] - .03, want[0] + .03);
+  s.zh = want[0]; s.was = want; s.t = T;
+}
+// a car's body on its springs, if they're being worked out this frame: [pitch, roll, heave above where its wheels
+// put it]; else null (lane traffic, which doesn't run on the tyre model: vehicleLean estimates it)
+const carSprung = c => c.susp && T - c.susp.t < 0.2 ? [c.susp.p, c.susp.r, c.susp.h - c.susp.zh] : null;
+// the view from the driving seat on the springs: [eye lift, horizon shift in rows] (render.js). The camera behind the
+// car (chaseOn) isn't bolted to it: it only feels the jolts, a little.
+function carRide(projY) {
+  if (!(mode === 'drive' || mode === 'taxi') || !me) return [0, 0];
+  const b = carSprung(me);
+  if (!b) return [0, 0];
+  return chaseOn ? [b[2] * .4, 0] : [b[2], -b[0] * projY];
 }
 
 // ===== cars hitting cars (DRIVING_PLAN.md #4). Each car is a rigid body: a mass, a moment of inertia from its

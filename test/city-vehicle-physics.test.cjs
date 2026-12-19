@@ -169,3 +169,41 @@ test("a nudge doesn't shift a car standing still, but a real knock does, and a l
   assert.ok(real.B.vx > .3, JSON.stringify(real));
   assert.ok(loose.B.vx > .05, JSON.stringify(loose));
 });
+
+// The suspension (DRIVING_PLAN.md #7): the body on its springs, from the forces and the street under the wheels.
+ev(`var springRun = (type, v, ctl, secs, place) => {
+  T = 100; const c = { kind: 'car', type, v, travelA: 0, yawV: 0, ...place }, H = vehicleStats(c);
+  let h = Math.atan2(c.hy ?? 0, c.hx ?? 1), p = [0, 0], r = [0, 0], lift = [0, 0];
+  for (let t = 0; t < secs - 1e-9; t += 1 / 60) {
+    T += 1 / 60; const k = { f: 0, s: 0, hand: false, ...ctl(t) };
+    h = vehicleStep(c, h, { ...k, top: H.top, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60);
+    if (place) { c.x += Math.cos(c.travelA) * c.v / 60; c.y += Math.sin(c.travelA) * c.v / 60; }
+    const b = carSprung(c); p = [Math.min(p[0], b[0]), Math.max(p[1], b[0])]; r = [Math.min(r[0], b[1]), Math.max(r[1], b[1])]; lift = [Math.min(lift[0], b[2]), Math.max(lift[1], b[2])];
+  }
+  return { p, r, lift, end: carSprung(c) };
+};`);
+const springs = (type, v, ctl, secs, place) => JSON.parse(ev(`JSON.stringify(springRun(${JSON.stringify(type)}, ${v}, ${ctl}, ${secs}, ${JSON.stringify(place)}))`));
+
+test('braking dips the nose, pulling away squats it, a corner leans the body out, more in a van than the sports car', () => {
+  const brake = springs('car', 2, 't => ({ f: -1 })', 1), pull = springs('car', 0, 't => ({ f: 1 })', 1);
+  assert.ok(brake.p[1] > .025, `nose down under the brakes: ${JSON.stringify(brake)}`);
+  assert.ok(pull.p[0] < -.006 && pull.p[1] < .002, `tail down pulling away: ${JSON.stringify(pull)}`);
+  const lean = type => springs(type, 1.4, 't => ({ f: 1, s: 1 })', 1.5).r[1];
+  const car = lean('car'), van = lean('van'), sports = lean('sports');
+  assert.ok(car > .02 && van > car * 1.15 && sports < car * .7, `leaning out: car ${car}, van ${van}, sports ${sports}`);
+  const settled = springs('car', 2, 't => ({ f: t < .5 ? -1 : 0 })', 4).end;
+  assert.ok(Math.abs(settled[0]) < 2e-3 && Math.abs(settled[1]) < 2e-3, `and settles once it's stopped: ${settled}`);
+});
+
+test('the wheels ride the street: up a kerb the nose lifts and the body jolts, then it sits level on the pavement', () => {
+  const at = JSON.parse(ev(`(() => { for (let bx = 10; bx < 40; bx++) for (let y = 200; y < 300; y++) { const x = bx * 8 + 1;
+    if (ROAD[idx(x, y)] === 1 && ROAD[idx(x - 1, y)] === 1 && !onBridge(bx, Math.floor(y / 8)) && !isWater(x - 2, y)) return JSON.stringify([x, y + .5]); } })()`));
+  const [x, y] = at, kerbX = Math.floor(x / 8) * 8 + .292;
+  assert.equal(+ev(`roadBump(${x}, ${y})`) <= .0012, true, 'the asphalt is (all but) flat');
+  assert.ok(+ev(`roadBump(${kerbX - .05}, ${y})`) > .01, 'the pavement is up a kerb');
+  // across the street and up onto the pavement, west, at 25 km/h
+  const r = springs('car', .7, 't => ({ f: .3 })', 2.2, { x: x + .5, y, hx: -1, hy: 0, travelA: Math.PI });
+  assert.ok(r.p[0] < -.02, `the front wheels go up first: nose up ${JSON.stringify(r)}`);
+  assert.ok(r.lift[0] < -.002, `the springs take the knock: ${JSON.stringify(r)}`);
+  assert.ok(Math.abs(r.end[0]) < .01 && Math.abs(r.end[2]) < .002, `then level on the pavement: ${JSON.stringify(r)}`);
+});
