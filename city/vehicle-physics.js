@@ -308,6 +308,7 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   // where each was hit (damage.js): the front, a wheel, a mirror, a bumper
   carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
   carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
+  carCamKick(A, closing); carCamKick(B, closing); // (the view shaken, if it was yours: car-camera.js)
   return closing;
 }
 

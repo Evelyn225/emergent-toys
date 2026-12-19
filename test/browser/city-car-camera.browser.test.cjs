@@ -1,0 +1,65 @@
+'use strict';
+// The camera at the wheel (car-camera.js, DRIVING_PLAN.md #11) through the real drive loop and renderCameraView: V
+// going round behind / driver's seat / bumper, the bumper cam low at the front with no bonnet, the view wider at
+// speed and put back after each frame, a crash shaking the picture.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+test('camera: V round the three views, the bumper cam, wider with speed, a crash shakes it', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1170, height: 800 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); cars.length = people.length = footCops.length = 0; mode = 'drive'; pitch = 0; third = true; bumper = false;
+      wet = rain = snow = snowCover = 0; haze.length = 0; settings.calmFx = false;
+      const keys = h => { for (const k of Object.keys(K)) K[k] = false; Object.assign(K, h); };
+      const seen = [], render0 = render; // (what each frame is drawn with)
+      render = dt => { seen.push({ fov: FOV, x: px, y: py, a, pitch, eye: null, chase: chaseOn, bumper: bumperOn }); render0(dt); seen.at(-1).eye = eye; };
+      const frame = () => { seen.length = 0; renderCameraView(1 / 30); return seen.at(-1); };
+      const tick = (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { T += dt; drive(dt); renderCameraView(dt); } };
+      const probe = { kind: 'car', type: 'sports', v: 1 };
+      let road = null;
+      for (let y = 0; y < N && !road; y += 0.29) for (let x = 0; x < N; x += 0.31) {
+        if (ROAD[idx(Math.floor(x), Math.floor(y))] !== 2 || isWater(x, y)) continue;
+        if ([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every(u => ROAD[idx(Math.floor(x + u), Math.floor(y))] >= 2 && carSpotClear(probe, x + u, y, 1, 0, 1))) { road = [x, y]; break; }
+      }
+      const put = (type, v = 0) => { cars.length = 0; me = addCar({ kind: 'car', type, x: road[0], y: road[1], hx: 1, hy: 0, player: true, v, travelA: 0, body: RED }); a = 0; px = me.x; py = me.y; camYaw = 0; carCam.shake = carCam.fov = 0; };
+      const out = { road: !!road, base: FOV };
+      put('car');
+      const view = () => { const f = frame(), top = (rows - DASH_ROWS) * cols + (cols >> 1); return { ...f, bonnet: BG[top] >> 4 === RED, fwd: (f.x - me.x) * Math.cos(a) + (f.y - me.y) * Math.sin(a) }; };
+      paused = false; // (the keys are ignored paused; nothing runs between here and pausing again)
+      out.views = [view()];
+      for (let k = 0; k < 3; k++) { dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' })); out.views.push(view()); }
+      paused = true;
+      out.after = { x: px, y: py, a, pitch, fov: FOV };
+      // flat out in the sports car, from behind: the view widens
+      third = true; put('sports', 3.5); keys({ KeyW: true }); tick(45); keys({});
+      out.fast = { fov: frame().fov, v: me.v };
+      // into a parked car at 60 km/h: the picture shakes
+      put('car', 1.7); addCar({ kind: 'car', type: 'van', x: road[0] + 1.2, y: road[1], hx: 1, hy: 0, v: 0, travelA: 0, body: BLUE, parked: true });
+      const pitches = [];
+      for (let i = 0; i < 30; i++) { T += 1 / 30; drive(1 / 30); seen.length = 0; renderCameraView(1 / 30); pitches.push(seen.at(-1).pitch); }
+      out.crash = { pitches, peak: Math.max(...pitches.map(Math.abs)), after: pitch };
+      render = render0;
+      return out;
+    });
+    assert.ok(r.road, 'a straight to drive on');
+    const [chase, cabin, bump, again] = r.views;
+    assert.ok(chase.chase && !chase.bumper && chase.fwd < -0.5, `behind the car: ${JSON.stringify(chase)}`);
+    assert.ok(!cabin.chase && !cabin.bumper && cabin.bonnet && Math.abs(cabin.fwd) < 1e-6, `the driver's seat, the bonnet in front: ${JSON.stringify(cabin)}`);
+    assert.ok(bump.bumper && !bump.bonnet && bump.fwd > 0.1 && bump.eye < cabin.eye - 0.03, `on the bumper, low, no bonnet: ${JSON.stringify(bump)}`);
+    assert.ok(again.chase, 'and round again');
+    assert.equal(r.after.fov, r.base, 'the FOV put back after the frame');
+    assert.equal(r.after.pitch, 0, 'the pitch put back');
+    assert.ok(r.fast.fov > r.base + 8 * Math.PI / 180, `flat out, wider: ${r.fast.fov} vs ${r.base} at ${r.fast.v}`);
+    assert.ok(r.crash.peak > 0.005, `the crash shook it: ${r.crash.peak}`);
+    assert.equal(r.crash.after, 0, 'pitch back after');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

@@ -80,6 +80,7 @@ onkeydown = e => {
   if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
+  else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)
   else if (e.code === 'KeyV' && (me || mode === 'sea' || mode === 'air' || mode === 'boat' || skatingNow())) third = !third;
   const n = /^Digit([1-6])$/.exec(e.code);
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
@@ -330,6 +331,7 @@ function drive(dt) {
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
+    carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
@@ -498,7 +500,20 @@ function renderView(dt) {
   const previous=mapRenderPosition;mapRenderPosition=mapPlayerLocation();
   try{return renderCameraView(dt);}finally{mapRenderPosition=previous;}
 }
+// at the wheel (car-camera.js): the view widened with speed and shaken by kerbs and crashes; on the bumper, from there
 function renderCameraView(dt) {
+  stepCarCam(dt);
+  if (!carViewOn()) { bumperOn = false; return renderViewFrom(dt); }
+  const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
+  bumperOn = bumperCamOn();
+  try {
+    FOV += carCam.fov; pitch += sp; carCam.jit = sy;
+    if (bumperOn) [px, py] = bumperCamSpot(me, a);
+    if (!third) a += sy; // (behind the car, chaseCam adds it)
+    renderViewFrom(dt);
+  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = 0; bumperOn = false; }
+}
+function renderViewFrom(dt) {
   if (mode === 'air') { // from behind it, or from its cockpit; then put the real position back
     const saved = [px, py, a, pitch], [cx, cy, yaw, cz, vp] = airCam(dt);
     px = cx; py = cy; a = yaw; pitch = vp; airEye = cz; chaseOn = third || !!wreckCam; render(dt); [px, py, a, pitch] = saved;
@@ -533,20 +548,23 @@ function drunkVision(wob) {
   const k = Math.min(1, wob), ox = Math.sin(T * 0.7) * 18 * k + 4 * k, oy = Math.cos(T * 0.53) * 6 * k;
   g.save(); g.globalAlpha = 0.18 + 0.22 * k; g.drawImage(frameCanvas(), ox, oy); g.restore(); // (the whole picture, frame and all)
 }
-// third person: behind and above the car, easing round corners; pulled in if a wall is in the way
+// third person: behind and above the car, easing round corners; pulled in if a wall is in the way. It hangs back as
+// the car pulls away and closes up under braking, and in a turn it's thrown out wide, looking back in at a spot just
+// ahead of the car, so the view swings into the bend (carCam: car-camera.js)
 function chaseCam(dt) {
   const taxi = mode === 'taxi', target = carYaw(me) + look;
   camYaw += (mod(target - camYaw + Math.PI, 2 * Math.PI) - Math.PI) * (1 - Math.exp(-5 * dt));
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
-  const bx = Math.cos(camYaw), by = Math.sin(camYaw);
+  const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
+  const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
   let back = 0;
-  for (let step = 0.04; step <= 1.1; step += 0.04) {
-    const x = cx - bx * step, y = cy - by * step;
-    const blocked = [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-    if (blocked) break;
+  for (let step = 0.04; step <= reach; step += 0.04) {
+    if (blocked(cx - bx * step, cy - by * step)) break;
     back = step;
   }
-  return [cx - bx * back, cy - by * back, camYaw];
+  let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
+  if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
+  return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim) + carCam.jit];
 }
 function stepTaxiCamera(dt) {
   px = me.ex; py = me.ey;

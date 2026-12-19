@@ -99,6 +99,16 @@ Status:
   lifting off high in the revs (the sports car, sometimes the V8); tyre squeal from the real slip (only on hard
   ground); wind rising with the speed squared. Not done: recorded engine loops (would sound better than the synth),
   other cars' engines, a controller burnout (the triggers are one axis), a clutch.
+- #11 done: the camera at the wheel (`city/car-camera.js`). V at the wheel goes behind the car, the driver's seat,
+  the bumper (half a metre up at the front, no bonnet), round again; in the back of a cab it only swaps the first two.
+  The view widens with speed from 22 km/h to all of it at 150 (14 degrees behind, 9 in the seat, 16 on the bumper),
+  eased in. Behind the car the camera hangs back up to 0.16 of a cell pulling away and closes up to 0.12 braking,
+  and in a turn it's thrown out up to 0.12 to the outside and aims back at a spot just ahead of the car, so the view
+  swings into the bend (less of it when a wall's pulled it in). Shake: from the body's heave speed jumping (kerbs,
+  potholes, landings: suspensionStep) and from a crash's closing speed (carImpulse, the walls in main.js), up and
+  down and a little side to side, gone in under a second; none with calm effects on. Not done: a real roll of the
+  picture into a turn (the renderer has one horizon row for every column; the lean is the swing and aim instead),
+  a camera that dodges lamp posts and trees behind the car (it's only pulled in by walls).
 
 ## Where it started (December 2026)
 

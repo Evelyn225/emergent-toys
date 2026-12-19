@@ -40,7 +40,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   unless the car's flying), and render.js's driving eye uses `carEyeZ(me, ...)`. Surfaces: `floorCell` (city-render.js)
   calls `slickFloor` for oil and black ice. Drivetrain and its sound: owns `city/car-audio.js`; audio.js hands the
   engine level for the car you're in to `tickCarAudio` (the old engine oscillator stays for boats and aircraft); the
-  dash's km/h line in hud.js shows `gearDash(c)`; Q and Z shift the manual gearbox in main.js's keydown.
+  dash's km/h line in hud.js shows `gearDash(c)`; Q and Z shift the manual gearbox in main.js's keydown. Camera:
+  owns `city/car-camera.js`; main.js's `renderCameraView` wraps the old body (now `renderViewFrom`) to widen the FOV,
+  shake and move to the bumper; `chaseCam` reads `carCam` for its lag and swing; V at the wheel calls
+  `cycleCarView`; `bumperOn` (state.js) lowers the eye in render.js and leaves the bonnet off in hud.js and the roof
+  off in rainFx; `carImpulse` and the wall crash call `carCamKick`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

@@ -31,6 +31,7 @@
     "city/traffic.js",
     "city/gas.js",
     "city/damage.js",
+    "city/car-camera.js",
     "city/emergency-incidents.js",
     "city/hose-wetness.js",
     "city/fire-shapes.js",
