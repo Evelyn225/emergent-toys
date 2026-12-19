@@ -1132,7 +1132,7 @@ function loadTyres(o) {
 
 // ---- the drivetrain (DRIVING_PLAN.md #10): an engine turning at c.rpm through a gearbox (c.gear: 1 up, -1 reverse).
 // An automatic changes up earlier the lighter your foot, holds a gear longer flat out, and changes down as you slow
-// or floor it; each change is a moment's gap in the pull. Manual (the pause menu's gearbox; Q up, Z down): the gear
+// or floor it; you hear each change (the revs dropping), the pull doesn't break. Manual (the pause menu's gearbox; Q up, Z down): the gear
 // you're in pulls hardest in the middle of its range, bogs low down and cuts out at the rev limiter, which holds
 // the car to that gear's top speed. The rev limiter bounces the needle (and the note) off the redline wherever it's
 // reached: a burnout, free-revving in the air, flat out in a low gear. A burnout: on a rear-drive car, throttle and
@@ -1148,7 +1148,7 @@ const ENGINES = {
   sport: { cyl: 6, idle: 950, red: 7800, gears: 6, shift: .12, spread: 3.6, sound: 'sport', turbo: true },
 };
 const ENGINE_OF = { car: 'four', taxi: 'four', hatch: 'four', suv: 'v6', pickup: 'v8', van: 'diesel', sports: 'sport', police: 'v8', amb: 'diesel', fire: 'diesel' };
-const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the pull through a change; how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
+const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the manual's pull through a change (the clutch in); how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
 const carEngine = c => ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
 const manualGears = () => !!settings.manualGears;
 // the dash's gear: '3rd', 'rev' backing up, 'manual' after it with the manual box (the rev counter beside it is lit
@@ -1197,7 +1197,7 @@ function stepDrivetrain(c, u, thr, dt, free = false, H = vehicleStats(c)) {
   let rpm = free || c.cutT > T || c.shiftT > 0 ? rpm0 + clamp(want - rpm0, -rate * dt, rate * dt) : want;
   if (rpm >= E.red) { rpm = E.red; if (thr > 0.05 && !(c.cutT > T)) c.cutT = T + GEARBOX.cut; } // (the rev limiter)
   c.rpm = Math.max(E.idle * 0.9, rpm); c.load = thr; c.rpmT = T;
-  let pull = c.shiftT > 0 && c.shiftDir > 0 ? GEARBOX.gap : 1; // (changing up, the clutch is in a moment; down, it keeps pulling)
+  let pull = manual && c.shiftT > 0 ? GEARBOX.gap : 1; // (the manual's clutch is in through a change; the automatic's are seamless: you hear them, the revs dropping)
   if (c.cutT > T) pull = 0;
   else if (manual && g > 0) pull *= torqueAt(c.rpm / E.red);
   return pull;

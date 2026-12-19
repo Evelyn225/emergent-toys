@@ -87,7 +87,8 @@ Status:
   for the saloon, taxi and hatch, a V6 SUV, V8 pickup and police car, a diesel van, ambulance and fire engine, a
   turbo six in the sports car), each with its idle, redline and 4 to 6 gears, geared to be near the top of top gear
   flat out. The automatic changes up between half and 92% of the redline (later the harder you press), kicks down,
-  holds its gear mid-slide, and costs 30% of the pull for a change up (the saloon's 0-60 km/h 1.83 s to 1.98 s).
+  holds its gear mid-slide; its changes are seamless (heard as the revs dropping; a gap in the pull made the
+  ambulance lose its launch to the police car). The manual's clutch costs 30% of the pull through a change.
   Manual in the pause menu (Q up, Z down): torque peaks at two thirds of the redline, lugs low down, and the rev
   limiter holds each gear to its top speed (the needle bouncing off it). A burnout: W and S together in a rear-drive
   car (sports car, pickup, van, police car, ambulance, fire engine): the fronts hold, the backs spin at the limiter (squeal,
