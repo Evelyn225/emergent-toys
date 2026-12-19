@@ -201,6 +201,11 @@ function stepCarWounds(dt) {
   for (const e of WOUND_EVENTS.splice(0)) {
     if (!cars.includes(e.c)) continue;
     if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.what === 'land') { // down from a jump: the thump, and from the driving seat how long and how far
+      if (actx) { const p = worldClip('crash', 0.3, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y), 20, 4); if (p.gain > 0.001) { tone(actx.currentTime + p.delay, 48, 0.25, Math.min(0.5, e.speed * 0.6) * p.gain, 'sine', p.pan); if (e.speed > AIR.hard) burst(actx.currentTime + p.delay, 0.2, [filt('lowpass', 900)], 0.3 * p.gain, p.pan); } }
+      const air = T - (e.c.airT ?? T), far = Math.hypot(rel(e.c.x - (e.c.airX ?? e.c.x)), rel(e.c.y - (e.c.airY ?? e.c.y))) * 10;
+      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' *CRUNCH* That landing hurt it.' : ''}`);
+    }
     if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
       const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);
       if (p.gain > 0.001) { const at = actx.currentTime + p.delay; burst(at, 0.07, [filt('highpass', 700)], 0.5 * p.gain, p.pan); burst(at + 0.05, 0.6, [filt('bandpass', 2500)], 0.08 * p.gain, p.pan); } // (the pop, and the air rushing out)

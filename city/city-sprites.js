@@ -1152,7 +1152,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
 }
 function drawVehicle(m, vx, vy, hx, hy) {
   const savedEye=eye,savedFrame=vehicleDrawFrame;
-  const frame=vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy);
+  const frame=carAirFrame(m,vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy)); // (in the air: at its height, nose along its path: vehicle-physics.js)
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
   const lean=vx*vx+vy*vy<LEAN.near*LEAN.near&&vehicleLean(m,hx,hy); // (the body on its springs, close enough to see it: vehicle-parts.js)
   if(lean)vehicleDrawFrame={...leanFrame(frame,lean[0],lean[1]),vx,vy,ground:vehicleDrawFrame};

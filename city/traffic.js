@@ -281,6 +281,7 @@ function steerCruiser(c, tx, ty, speed, dt, arrive = true, next = null) {
   }
   if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (sliding: rubber on the road, main.js)
   c.off = 0; c.ex = c.x; c.ey = c.y;
+  carVertical(c, dt); // (airtime: vehicle-physics.js)
 }
 // A car knocked out of its lane (or off its spot, parked): it slides on its tyres (vehicle-physics.js), the driver
 // standing on the brakes, or for a parked car the handbrake holding it, until it stops. Whatever it runs into, it
@@ -337,7 +338,8 @@ function stepLooseCar(c, dt) {
     if (p) { knockDown(p, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); c.v *= 0.6; }
   }
   c.ex = c.x; c.ey = c.y; c.brake = !nobody;
-  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05) { // at rest
+  carVertical(c, dt); // (airtime: vehicle-physics.js)
+  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air) { // at rest
     c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
   }

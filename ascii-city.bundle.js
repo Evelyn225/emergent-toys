@@ -803,6 +803,7 @@ function carGeometry(c, H, traction) {
 // power: the speed the engine's pull starts to fall off above (else DRIVE.power) }.
 // Returns the new heading.
 function vehicleStep(c, a, inp, dt) {
+  if (c.flying) return airStep(c, a, inp, dt); // (off the ground: airtime, below)
   const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
@@ -1116,6 +1117,76 @@ function loadTyres(o) {
   const flat = four(o?.flat, 0, 1);
   return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
 }
+
+// ---- airtime (DRIVING_PLAN.md #8). A car's height (c.z, the ground under it when it's on it) and its vertical
+// speed (c.vz). On the ground it rides the ground's rise and fall; where the ground falls away faster than gravity
+// pulls the car down after it (a bridge's crest at speed, a hill's brow off-road) it leaves it and flies: no grip, so
+// no steering, throttle or brakes, still turning as it was, till it comes down. Landing, the springs take it; hard, it
+// costs the car (damage.js). Every car on the tyre model: yours, loose ones, cruisers. c.air: off the ground at all;
+// c.flying: high enough off it that the tyres have nothing (a hop of a centimetre or two over a hillside's
+// ridge isn't flight). Drawn: city-sprites.js drawVehicle's frame (carAirFrame); the eye: render.js (carEyeZ).
+const AIR = {
+  g: 0.98,       // gravity, cells a second squared
+  lift: 0.003,   // off the ground by more than this (3 cm), the tyres have nothing to push on
+  slope: 0.4,    // the steepest ground it follows (as speed up per speed along): a sharper step is a bump, for the springs
+  hard: 0.35,    // coming down faster than this onto the ground (3.5 m/s: a drop of 60 cm) costs the car
+  dmg: 40,       // damage per unit of landing speed past that
+  stale: 0.5,    // seconds unstepped (a lane car's, or one just placed): it's put back on the ground
+};
+const carGroundSample = (x, y) => roadGroundHeight(x, y);
+const carGroundZ = (c, hx = c.hx, hy = c.hy) => vehicleGroundFrame(vehicleDims(c), c.x, c.y, hx, hy, carGroundSample).z;
+// a frame in the air: the tyres have nothing to push on. It flies on the way it was going (less a little air drag),
+// turning as it was; the front wheels still turn to the steering, for what good it does
+function airStep(c, a, inp, dt) {
+  const H = inp.H, v = c.v || 0, d = c.steerA || 0, target = clamp(inp.s * steerLock(Math.abs(v), H), -DRIVE.lock, DRIVE.lock);
+  c.v = v - Math.sign(v) * Math.min(Math.abs(v), DRIVE.aero * v * v * dt);
+  c.steerA = d + clamp(target - d, -DRIVE.steerRate * dt, DRIVE.steerRate * dt);
+  c.lonA = c.latA = c.slide = 0; c.accA = dt > 1e-6 ? (c.v - v) / dt : 0;
+  if (inp.hand) c.handT = T;
+  const na = a + (c.yawV || 0) * dt;
+  suspensionStep(c, Math.cos(na), Math.sin(na), dt);
+  return na;
+}
+// after a car has moved this frame: up and down
+function carVertical(c, dt) {
+  if (!(dt > 0) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+  const g = carGroundZ(c), sp = Math.abs(c.v || 0);
+  if (!Number.isFinite(c.z) || !(T - (c.zT ?? -9) < AIR.stale)) { c.z = g; c.vz = 0; c.gz = g; c.air = c.flying = false; c.zT = T; c.zFresh = true; return; }
+  const groundV = clamp((g - (c.gz ?? g)) / dt, -sp * AIR.slope - 0.05, sp * AIR.slope + 0.05); // (how fast the ground under it is rising)
+  if (c.zFresh) { c.zFresh = false; c.z = g; c.vz = groundV; c.gz = g; c.zT = T; return; } // (just put down: it takes up the ground's own rise or fall, not a hop)
+  if (c.air) {
+    c.vz -= AIR.g * dt; c.z += c.vz * dt;
+    if (c.z <= g) { const hit = Math.max(0, groundV - c.vz); c.z = g; c.vz = groundV; c.air = false; carLanded(c, hit, true); }
+  } else if (groundV < c.vz - AIR.g * dt) { // the ground drops away faster than it can fall: off it goes
+    c.vz -= AIR.g * dt; c.z += c.vz * dt; c.air = true; c.airT = T; c.airX = c.x; c.airY = c.y;
+    if (c.z <= g) { c.z = g; c.vz = groundV; c.air = false; }
+  } else { // on it: a dip's far side (the ground rising faster than it was) presses it into its springs
+    if (groundV > c.vz + 0.05) carLanded(c, groundV - c.vz, false);
+    c.z = g; c.vz = groundV;
+  }
+  c.flying = c.air && c.z - g > AIR.lift;
+  c.gz = g; c.zT = T;
+}
+// down: the springs take it; from the air, a hard one dents it (a dip's far side only compresses them)
+function carLanded(c, hit, fromAir) {
+  if (c.susp) c.susp.hv -= hit * 0.25;
+  if (!fromAir) return;
+  c.landT = T; c.landHit = hit;
+  if (hit > AIR.hard && typeof damageCar === 'function') damageCar(c, (hit - AIR.hard) * AIR.dmg);
+  if (hit > 0.12 && typeof woundEvent === 'function') woundEvent(c, 'land', 0, 0, 0, hit);
+}
+// the frame it's drawn in (city-sprites.js drawVehicle): in the air, at its height, its nose following its path
+function carAirFrame(m, frame) {
+  if (!m.flying || !Number.isFinite(m.z) || !(T - (m.zT ?? -9) < AIR.stale)) return frame;
+  const { hx, hy } = frame, along = clamp((m.vz || 0) / Math.max(0.3, Math.abs(m.v || 0)), -0.5, 0.5) * 0.7 * (m.v < 0 ? -1 : 1);
+  const n = v => { const l = Math.hypot(...v); return v.map(q => q / l); };
+  const f = n([hx, hy, along]), normal = n([-hx * along, -hy * along, 1]);
+  const side = n([normal[1] * f[2] - normal[2] * f[1], normal[2] * f[0] - normal[0] * f[2], normal[0] * f[1] - normal[1] * f[0]]);
+  const up = [f[1] * side[2] - f[2] * side[1], f[2] * side[0] - f[0] * side[2], f[0] * side[1] - f[1] * side[0]];
+  return { z: m.z, f, side, up, hx, hy, tilted: true };
+}
+// the ground (or the air) under you at the wheel, for the eye (render.js)
+const carEyeZ = (c, fallback) => c && Number.isFinite(c.z) && T - (c.zT ?? -9) < AIR.stale ? c.z : fallback;
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
 // well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
@@ -6118,6 +6189,7 @@ function steerCruiser(c, tx, ty, speed, dt, arrive = true, next = null) {
   }
   if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (sliding: rubber on the road, main.js)
   c.off = 0; c.ex = c.x; c.ey = c.y;
+  carVertical(c, dt); // (airtime: vehicle-physics.js)
 }
 // A car knocked out of its lane (or off its spot, parked): it slides on its tyres (vehicle-physics.js), the driver
 // standing on the brakes, or for a parked car the handbrake holding it, until it stops. Whatever it runs into, it
@@ -6174,7 +6246,8 @@ function stepLooseCar(c, dt) {
     if (p) { knockDown(p, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); c.v *= 0.6; }
   }
   c.ex = c.x; c.ey = c.y; c.brake = !nobody;
-  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05) { // at rest
+  carVertical(c, dt); // (airtime: vehicle-physics.js)
+  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air) { // at rest
     c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
   }
@@ -20437,7 +20510,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
 }
 function drawVehicle(m, vx, vy, hx, hy) {
   const savedEye=eye,savedFrame=vehicleDrawFrame;
-  const frame=vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy);
+  const frame=carAirFrame(m,vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy)); // (in the air: at its height, nose along its path: vehicle-physics.js)
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
   const lean=vx*vx+vy*vy<LEAN.near*LEAN.near&&vehicleLean(m,hx,hy); // (the body on its springs, close enough to see it: vehicle-parts.js)
   if(lean)vehicleDrawFrame={...leanFrame(frame,lean[0],lean[1]),vx,vy,ground:vehicleDrawFrame};
@@ -31184,7 +31257,7 @@ function render(dt,sceneOnly=false,mask=null) {
   else {
     eye += eyeLift() * (mode === 'room' ? 1 : 0.1); // jumping, crouching, sitting (metres; a cell outdoors is 10)
     if (mode === 'walk') eye += walkGround(px, py);
-    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0);
+    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += carEyeZ(mode !== 'ride' && me, Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0)); // (in the air, its height: vehicle-physics.js)
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
   const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
@@ -34134,6 +34207,11 @@ function stepCarWounds(dt) {
   for (const e of WOUND_EVENTS.splice(0)) {
     if (!cars.includes(e.c)) continue;
     if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.what === 'land') { // down from a jump: the thump, and from the driving seat how long and how far
+      if (actx) { const p = worldClip('crash', 0.3, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y), 20, 4); if (p.gain > 0.001) { tone(actx.currentTime + p.delay, 48, 0.25, Math.min(0.5, e.speed * 0.6) * p.gain, 'sine', p.pan); if (e.speed > AIR.hard) burst(actx.currentTime + p.delay, 0.2, [filt('lowpass', 900)], 0.3 * p.gain, p.pan); } }
+      const air = T - (e.c.airT ?? T), far = Math.hypot(rel(e.c.x - (e.c.airX ?? e.c.x)), rel(e.c.y - (e.c.airY ?? e.c.y))) * 10;
+      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' *CRUNCH* That landing hurt it.' : ''}`);
+    }
     if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
       const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);
       if (p.gain > 0.001) { const at = actx.currentTime + p.delay; burst(at, 0.07, [filt('highpass', 700)], 0.5 * p.gain, p.pan); burst(at + 0.05, 0.6, [filt('bandpass', 2500)], 0.08 * p.gain, p.pan); } // (the pop, and the air rushing out)
@@ -63314,6 +63392,7 @@ function drive(dt) {
     }
   } else if (!hitK) { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
+  carVertical(c, dt); // (over a crest at speed: airtime, vehicle-physics.js)
   const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop
   if (road === 3 && c.lastRoad && c.lastRoad !== 3 && Math.abs(c.v) > 0.4) {
     const ix = Math.floor(c.x / 8) * 8, iy = Math.floor(c.y / 8) * 8;

@@ -58,6 +58,16 @@ Status:
   (`laneTyreCap`). The dash shows FLAT TYRE, TYRES WORN or TYRES HOT. Saved with an owned car; the respray fits new
   ones. Not done: the flat drawn squashed on the wheel, the strip retracted for a cruiser, temperatures by side in
   a long corner, other players seeing it.
+- #8 in part: airtime (`carVertical`, vehicle-physics.js). Every car on the tyre model has a height and a vertical
+  speed. It rides the ground's rise and fall, and where the ground falls away faster than gravity can pull it after
+  (v^2 x curvature > g), it flies: the road bridges' 8° ramps meet the deck in a sharp crest, so flat out (83 km/h)
+  you leave the road for about 0.5 s and 11 m, 27 cm up, and 0.7 s and 20 m on the boost; the same going over the far
+  crest down onto the ramp. Hill brows off-road do it too. In the air the tyres do nothing (no steering, throttle or
+  brakes, still turning as it was) and the car is drawn at its height with its nose along its path (`carAirFrame` in
+  drawVehicle); the driving seat's eye goes up with it. Landing kicks the springs; past 3.5 m/s (a 60 cm drop) it
+  dents the car (40 a unit past that). You're told "Airborne 0.5 s, 12 m". The far side of a dip only presses the
+  springs. Not done: the skate park's kickers (they're solids among the ledges and rails, and the park isn't laid out
+  for cars), garage ramps (no drivable garages exist), hidden stunt jumps, a shadow under a flying car.
 
 ## Where it started (December 2026)
 
