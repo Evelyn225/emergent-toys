@@ -1242,12 +1242,12 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
-    if (occupantShade(i, L, m, f, u, v, w, chl, hw * (sport ? .84 : 0.9), top, cab)) return true; // who's in it (vehicle-parts.js)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
     BG[i] = C(CYAN, 1 + L * 0.12 + sky * (.6 + day * .8));
+    if (occupantShade(i, L, m, f, u, v, w, chl, hw * (sport ? .84 : 0.9), top, cab, BG[i])) return true; // who's in it, seen through it (vehicle-parts.js)
     if (dmg >= DMG_SMOKE && hash(Math.floor(u * 40 + v * 13), Math.floor(w * 60), m.id + 9) < 0.18) BG[i] = C(WHITE, 6 + L * 0.2); // cracked
     return set(i, ' ', 0), true;
-  });
+  }, cabIsect); // (keeping the ray: who's inside is drawn along it)
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)

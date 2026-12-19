@@ -106,7 +106,7 @@ test('white reversing lamps when it backs up; hazards on a cab waiting for its f
   assert.deepEqual(r.stopped, [true, true]); assert.deepEqual(r.parked, [false, false]); assert.deepEqual(r.fine, [false, false]);
 }));
 
-test('someone at the wheel of a car on the move, nobody in a parked one, two in a police car', () => withPage(async page => {
+test('someone at the wheel of a car on the move, nobody in a parked one, one officer in a police car', () => withPage(async page => {
   const r = await page.evaluate(() => {
     const painted = props => {
       const c = scene(props, 0.45), keep = occupantShade; let n = 0;
@@ -119,7 +119,32 @@ test('someone at the wheel of a car on the move, nobody in a parked one, two in 
   assert.ok(r.moving.n > 5, `a head and shoulders through the glass (${r.moving.n} cells)`);
   assert.deepEqual(r.moving.seats[0], [0, -1], 'the driver on its left');
   assert.equal(r.parked.n, 0); assert.equal(r.parked.seats, null);
-  assert.deepEqual(r.police.seats, [[0, -1], [0, 1]]);
+  assert.deepEqual(r.police.seats, [[0, -1]]);
+}));
+
+test('the people you drag out of a car are the ones you saw in it, and then it is you at the wheel', () => withPage(async page => {
+  const r = await page.evaluate(() => {
+    const cols = s => JSON.stringify(seatColours(s)), lookCols = p => { const l = streetLook(p), at = k => [l.base[FR[k]], l.lvl[FR[k]]]; return JSON.stringify({ hair: l.hat ? at('HAT') : l.hair === 'bald' ? at('SKIN') : at('HAIR'), skin: at('SKIN'), top: at('TOP') }); };
+    // a car with a passenger (an id whose seats hold two), stopped beside you
+    let id = 1; while ((carSeats({ id, kind: 'car' }) || []).length < 2) id++;
+    const c = scene({ id, v: 0 }, 0.3); px = c.x; py = c.y + 0.3;
+    for (let k = 0; k < 3; k++) people.push({ x: worldCoord(px + 60 + k), y: py, path: [], ph: 0, shirt: RED, pants: GRAY, seed: 7 + k }); // (passers-by far off, to stand in)
+    const seen = carSeats(c).map(s => ({ seed: s.seed, shirt: s.shirt, cols: cols(s) }));
+    interact(); // (E, beside it)
+    const out = people.filter(p => !p.hidden && seen.some(s => s.seed === p.seed) && Math.hypot(rel(p.x - c.x), rel(p.y - c.y)) < 1.5).map(p => ({ seed: p.seed, shirt: p.shirt, cols: lookCols(p) }));
+    const now = carSeats(c), you = now?.[0]?.you, stolen = mode === 'drive' && me === c;
+    me.player = false; me = null; mode = 'walk'; c.parked = true; const leftParked = carSeats(c); c.parked = false; const leftOnRoad = carSeats(c);
+    // a police car: its officer gets out on foot looking as they did in it, and the car shows empty
+    const cop = scene({ kind: 'police', body: BLUE, id: 9 }), officerSeed = carSeats(cop)[0].seed; cop.patrol = true;
+    const officer = ejectDriver(cop), copAfter = carSeats(cop);
+    return { seen, out, you, stolen, n: now?.length, leftParked, leftOnRoad, officerSeed, officer: officer?.seed, copAfter };
+  });
+  assert.ok(r.stolen, 'you took it');
+  assert.equal(r.out.length, r.seen.length, `everyone in it got out (${r.out.length} of ${r.seen.length})`);
+  for (const s of r.seen) assert.ok(r.out.some(p => p.seed === s.seed && p.shirt === s.shirt && p.cols === s.cols), `someone on the kerb looks like the one in the seat (${s.cols})`);
+  assert.ok(r.you && r.n === 1, 'then just you at the wheel');
+  assert.equal(r.leftParked, null); assert.equal(r.leftOnRoad, null, 'and empty when you leave it');
+  assert.equal(r.officer, r.officerSeed, 'the officer on foot is the one from the car'); assert.equal(r.copAfter, null);
 }));
 
 test('a tailpipe (two on the sports car), and its breath only on a cold day or as it starts', () => withPage(async page => {

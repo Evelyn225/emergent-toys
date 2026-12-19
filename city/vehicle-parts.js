@@ -245,37 +245,74 @@ function carGlowAt(wx, wy) {
 }
 
 // ---- the people in it, seen through the glass: a head and shoulders for each seat that's taken, painted on the glass
-// (a couple of cells across, the shape is what reads; no depth behind it). Seats across the cabin box (u, v from its
-// centre): the driver on its left (v < 0), maybe someone beside them, now and then someone in the back
-const OCC_HAIR = [[GRAY, .5], [GRAY, .9], [BRICK, 1.6], [YEL, 4.5], [GRAY, 3.5], [BRICK, .8]];
-const OCC_SKIN = [7.5, 6, 4.5, 3, 2];
-const OCC_TOP = [[BLUE, 2.5], [GRAY, 1.2], [RED, 2.5], [GREEN, 2], [WHITE, 4], [GRAY, 3]];
+// (a couple of cells across, the shape is what reads; no depth behind it). Each seat holds a real someone: the seed and
+// clothes a passer-by is drawn from (people.js), so whoever you drag out of it (actions.js ejectDriver) is the one you
+// saw at the wheel. Seats across the cabin box (u, v from its centre): the driver on its left (v < 0), maybe someone
+// beside them, now and then someone in the back. A police car: its one officer, until they're out on foot. Yours: you
+const OCC_SHIRTS = [RED, BLUE, GREEN, MAG, ORANGE, WHITE, YEL];
 function carSeats(m) {
-  if (m.wrecked || !m.player && (m.parked || m.remote) && !m.rider) return null;
-  if (m._seatsFor === m.id && m._seats) return m._seats;
-  const h = k => hash(m.id ?? 0, k, 613), police = m.kind === 'police';
-  const who = k => ({ hair: OCC_HAIR[Math.floor(h(k) * OCC_HAIR.length)], skin: OCC_SKIN[Math.floor(h(k + 1) * OCC_SKIN.length)], top: police ? [BLUE, 1.2] : OCC_TOP[Math.floor(h(k + 2) * OCC_TOP.length)], cap: police });
-  const seats = [{ row: 0, side: -1, ...who(1) }];
-  if (police || h(9) < 0.3) seats.push({ row: 0, side: 1, ...who(4) });
-  if (!police && h(11) < 0.12) seats.push({ row: 1, side: h(12) < .5 ? -1 : 1, ...who(7) });
-  m._seatsFor = m.id; return m._seats = seats;
+  if (m.wrecked) return null;
+  if (playerCar(m)) return m.remote ? null : [YOU_SEAT];
+  if (m.parked || m.mine || m.owned || m.emptied) return null; // (nobody left in it)
+  if (m.kind === 'police') return m.dropped ? null : (m._seats ??= [{ row: 0, side: -1, seed: cruiserOfficerSeed(m), cop: true }]);
+  if (m._seats) return m._seats;
+  const h = k => hash(m.id ?? 0, k, 613), who = (row, side, k) => ({ row, side, seed: h(k) * 1e9 | 0, shirt: OCC_SHIRTS[Math.floor(h(k + 1) * OCC_SHIRTS.length)], pants: h(k + 2) < 0.6 ? BLUE : GRAY });
+  const seats = [who(0, -1, 1)];
+  if (h(9) < 0.3) seats.push(who(0, 1, 4));
+  if (h(11) < 0.12) seats.push(who(1, h(12) < .5 ? -1 : 1, 7));
+  return m._seats = seats;
 }
-// on the glass at (u, v, w) of face f (cabin box: chl half length, gw half width, glass from top to cab)? Paints it
-function occupantShade(i, L, m, f, u, v, w, chl, gw, top, cab) {
-  let seats = carSeats(m); if (!seats) return false;
-  if (m.rider && !seats.some(s => s.row === 1)) seats = [...seats, { row: 1, side: 1, ...seats.fare ??= { hair: OCC_HAIR[(m.id ?? 0) % OCC_HAIR.length], skin: OCC_SKIN[(m.id ?? 0) % OCC_SKIN.length], top: OCC_TOP[(m.id ?? 0) % OCC_TOP.length] } }]; // (a cab's fare, in the back)
-  const gh = cab - top, rh = gh * 0.2, hc = cab - gh * 0.38, dim = (0.65 + L * 0.02) * (1 - night * 0.75);
+// you, at the wheel of whatever you're driving: as you've dressed yourself (player-appearance.js)
+const YOU_SEAT = { row: 0, side: -1, you: true };
+let youSeatLook = null, youSeatFor;
+function seatLook(s) {
+  if (s.you) { if (youSeatFor !== playerAppearance || !youSeatLook) { youSeatFor = playerAppearance; youSeatLook = figLook(netAppearanceOptions(playerAppearance || appearanceDefault())); } return youSeatLook; }
+  return s.cop ? copLook(s) : streetLook(s);
+}
+// a seat's colours as they show through the glass: [base, level] of the hair (a hat, if there's one), the skin, the top
+function seatColours(s) {
+  const l = seatLook(s), at = k => [l.base[FR[k]], l.lvl[FR[k]]];
+  const skin = at('SKIN'), hair = l.hat ? at('HAT') : l.hair === 'bald' ? skin : at('HAIR');
+  return { hair, skin, top: at('TOP') };
+}
+// Who you see through the glass at (u, v, w) of face f: the ray that met the glass (cabRay, kept by cabIsect) carried
+// on into the cabin, to a head (a ball: the face toward the front, hair over the top and back, a hat if they wear one)
+// and shoulders (a block in their top's colour), whichever it meets first. Real things in there: they shift against
+// the glass as you go past, and the one nearer you hides the one beyond. Dimmed and tinted by the glass. Cabin box: chl
+// half length, gw half width, glass from top to cab. Paints it and returns true, or false (just glass, then)
+let cabRay = null;
+function cabIsect(ox, oy, oz, rx, ry, rz, b) { const t = rayBox(ox, oy, oz, rx, ry, rz, b); if (t > 0) cabRay = [rx * b.c + ry * b.s, -rx * b.s + ry * b.c, rz]; return t; }
+function occupantShade(i, L, m, f, u, v, w, chl, gw, top, cab, glass) {
+  let seats = carSeats(m); if (!seats || !cabRay) return false;
+  if (m.rider && !playerCar(m)) seats = [...seats, m._fare ??= { row: 1, side: 1, seed: hash(m.id ?? 0, 21, 613) * 1e9 | 0, shirt: OCC_SHIRTS[(m.id ?? 0) % OCC_SHIRTS.length], pants: GRAY }]; // (a cab's fare, in the back)
+  const [du, dv, dw] = cabRay, gh = cab - top, rh = gh * 0.22, hc = cab - gh * 0.38;
+  let best = Infinity, hit = null;
   for (const s of seats) {
-    const across = f <= 2, d = across ? v - s.side * gw * 0.48 : u - (s.row ? -chl * 0.55 : chl * 0.12);
-    const head = d * d + (w - hc) * (w - hc) < rh * rh, shoulders = !head && w < hc - rh * 0.9 && Math.abs(d) < rh * (across ? 1.8 : 1.3);
-    if (!head && !shoulders) continue;
-    let c;
-    if (shoulders) c = C(s.top[0], s.top[1] * dim);
-    else if (s.cap && w > hc + rh * 0.2) c = C(BLUE, .9 * dim); // (an officer's cap)
-    else c = w > hc + rh * 0.3 || f === 2 ? C(s.hair[0], s.hair[1] * dim) : C(SKIN, s.skin * dim);
-    BG[i] = c; return set(i, ' ', 0), true;
+    const su = s.row ? -chl * 0.5 : chl * 0.05, sv = s.side * gw * 0.5;
+    // the head
+    const qu = u - su, qv = v - sv, qw = w - hc, a = du * du + dv * dv + dw * dw, bb = qu * du + qv * dv + qw * dw, disc = bb * bb - a * (qu * qu + qv * qv + qw * qw - rh * rh);
+    if (disc >= 0) { const t = (-bb - Math.sqrt(disc)) / a; if (t > 0 && t < best) { best = t; hit = { s, head: true, nu: (qu + du * t) / rh, nv: (qv + dv * t) / rh, nw: (qw + dw * t) / rh }; } }
+    // the shoulders and chest: a block from the seat up to the neck (face: 1/2 front/back, 3/4 sides, 5 top)
+    let t0 = 0, t1 = Infinity, face = 0;
+    for (const [o, d, lo, hi, fLo, fHi] of [[u, du, su - rh * 1.1, su + rh * 0.8, 2, 1], [v, dv, sv - rh * 1.7, sv + rh * 1.7, 4, 3], [w, dw, top - 0.02, hc - rh * 0.75, 6, 5]]) {
+      if (Math.abs(d) < 1e-12) { if (o < lo || o > hi) t0 = Infinity; continue; }
+      const ta = (lo - o) / d, tb = (hi - o) / d, near = Math.min(ta, tb);
+      if (near > t0) { t0 = near; face = ta < tb ? fLo : fHi; }
+      t1 = Math.min(t1, Math.max(ta, tb));
+    }
+    if (t0 <= t1 && t0 > 0 && t0 < best) { // (its shoulders sloping in to the neck)
+      const hv = Math.abs(v + dv * t0 - sv), hw_ = w + dw * t0 - (hc - rh * 1.9);
+      if (hv < rh * 1.7 - Math.max(0, hw_) * 1.4) { best = t0; hit = { s, head: false, face }; }
+    }
   }
-  return false;
+  if (!hit) return false;
+  const col = seatColours(hit.s), dim = (0.03 + L * 0.0012) * (1 - night * 0.75); // (in the shade of the roof)
+  let c, k;
+  if (hit.head) {
+    const lit = 0.65 + 0.35 * Math.max(0, hit.nw * 0.6 + hit.nu * 0.3 - hit.nv * 0.2), hair = hit.nw > 0.35 || hit.nu < -0.1; // (lit from above; the hair over the top and the back of the head)
+    [c, k] = hair ? col.hair : col.skin; k *= lit;
+  } else { [c, k] = col.top; k *= hit.face === 5 ? 1 : hit.face <= 2 ? 0.85 : 0.7; }
+  BG[i] = hazeTint(C(c, Math.max(0.4, k * dim * 10)), glass, 0.4); return set(i, ' ', 0), true;
 }
 
 // ---- the fire engine: a tall crew cab up front, red with a white roof and a white stripe; behind it the body,
