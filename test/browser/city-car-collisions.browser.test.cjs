@@ -56,3 +56,43 @@ test('crashing into cars: never stuck inside one, a side hit spins it, a shunted
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('bail out of a moving car and it rolls on empty, past you, till it stops, hits a wall or knocks someone down', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      const [rx, ry] = citySourcePoint(41, 73), walker = people.find(q => !q.hidden && !q.down);
+      paused = true; clearWanted(); cars.length = people.length = footCops.length = 0;
+      for (let y = ry - 4; y < ry + 5; y++) for (let x = rx - 4; x < rx + 14; x++) map[idx(x, y)] = 0;
+      lampsB.forEach(b => b.length = 0); solidsB.forEach(b => b.length = 0);
+      const bail = (v, step = c => { T += .05; stepTraffic(.05, T); }) => {
+        cars.length = 0; for (const k of Object.keys(K)) K[k] = false; mode = 'drive';
+        const c = me = addCar({ kind: 'car', type: 'car', x: rx, y: ry, hx: 1, hy: 0, player: true, v, travelA: 0, mine: true }); a = 0; px = c.x; py = c.y;
+        leaveCar(); const out = { exitAhead: px - rx > .05, rolling: !!c.loose };
+        let t = 0; for (; t < 20 && c.loose; t += .05) step(c);
+        return { ...out, went: c.x - rx, t, parked: c.parked && !c.loose && c.v === 0, inWall: !carBodyClear(c.x, c.y, c.hx, c.hy, ...carFootprint(c)), c };
+      };
+      const fast = bail(2.3), still = bail(0);
+      for (let y = ry - 4; y < ry + 5; y++) map[idx(rx + 3, y)] = 1;
+      const wall = bail(2.3);
+      for (let y = ry - 4; y < ry + 5; y++) map[idx(rx + 3, y)] = 0;
+      people.push(Object.assign(structuredClone(walker), { x: rx + 2, y: ry, down: null, hidden: false }));
+      const knock = bail(1.5, c => { T += .05; stepLooseCar(c, .05); }), down = !!people[0].down;
+      // a slow roll: you can jump back in, and it's yours to drive again
+      const back = bail(0.5, () => {}); mode = 'walk'; px = back.c.x; py = back.c.y + .25; interact();
+      const strip = ({ c, ...rest }) => rest;
+      return { fast: strip(fast), still: strip(still), wall: strip(wall), knock: strip(knock), down, back: { mode, loose: !!back.c.loose, player: !!back.c.player } };
+    });
+    assert.ok(r.fast.rolling && !r.fast.exitAhead, `out beside it, and it rolls on: ${JSON.stringify(r.fast)}`);
+    assert.ok(r.fast.went > 2.5 && r.fast.went < 8 && r.fast.parked && r.fast.t < 12, `rolls 25-80 m and comes to rest: ${JSON.stringify(r.fast)}`);
+    assert.ok(!r.still.rolling && r.still.went === 0 && r.still.parked, `stopped, it stays put: ${JSON.stringify(r.still)}`);
+    assert.ok(r.wall.went < 2.8 && r.wall.parked && !r.wall.inWall, `stopped by the wall, not through it: ${JSON.stringify(r.wall)}`);
+    assert.ok(r.down, 'somebody in its path is knocked down');
+    assert.deepEqual(r.back, { mode: 'drive', loose: false, player: true });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

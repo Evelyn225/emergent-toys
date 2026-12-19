@@ -24,8 +24,10 @@ Status:
   away from a car you're already touching isn't a hit, so you can't be stuck inside one. Cruiser contacts (PIT
   included) go through the same impulse; a cruiser that has hit you then sits on your bumper instead of shoving you
   along. Walls still use the old grid-axis bounce (no spin off a wall yet).
-- You can get out of the car at any speed. The car stops where you left it; it should roll on, empty, the way a
-  loose car does (next).
+- You can get out of the car at any speed. Moving, it rolls on empty (a loose car with nobody at the controls: no
+  brakes, only engine braking, air and tyre drag), about 40 m from 83 km/h, till it stops, hits a wall or another car,
+  or knocks down whoever's in the way. You step out beside or behind it, never in front. Loose cars of any kind now
+  knock down pedestrians in their path.
 
 ## Where it started (December 2026)
 

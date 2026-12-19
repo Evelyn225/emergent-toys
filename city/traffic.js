@@ -305,8 +305,12 @@ function knockLoose(c) {
 function stepLooseCar(c, dt) {
   const oldAngle = Math.atan2(c.hy, c.hx), traction = roadTraction(c.x, c.y), H = vehicleStats(c), driven = !c.parked && !c.wrecked;
   c.travelA ??= oldAngle;
-  const angle = vehicleStep(c, oldAngle, { f: c.v >= 0 ? -1 : 1, s: 0, hand: !driven, top: 0, H, brake: (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5),
-    accel: 0, traction, assist: driven ? 1 : 0 }, dt);
+  // a driver stands on the brakes; a parked car has its handbrake on; one you bailed out of (c.rolling) has nobody at
+  // the controls: it rolls on in gear, slowing only as the engine and the air hold it back
+  const nobody = !!c.rolling;
+  const angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
+    brake: nobody ? 0 : (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5), accel: 0, traction, assist: driven ? 1 : 0 }, dt);
+  if (nobody) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 0.12 * dt); // (and the tyres' own drag, which brings it to rest at last)
   const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
   const sx = Math.cos(c.travelA) * c.v * dt / n, sy = Math.sin(c.travelA) * c.v * dt / n;
   for (let k = 1; k <= n; k++) {
@@ -325,9 +329,15 @@ function stepLooseCar(c, dt) {
     c.x = x; c.y = y; c.hx = hx; c.hy = hy;
   }
   if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy);
-  c.ex = c.x; c.ey = c.y; c.brake = true;
+  const sp = Math.abs(c.v);
+  if (sp > 0.4) { // somebody in the way: knocked flat (people.js), and it ploughs on, slower
+    const sg = Math.sign(c.v), bx = c.x + c.hx * 0.22 * sg, by = c.y + c.hy * 0.22 * sg;
+    const p = [...people, ...footCops].find(q => !q.hidden && !q.down && Math.hypot(rel(q.x - bx), rel(q.y - by)) < 0.15);
+    if (p) { knockDown(p, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); c.v *= 0.6; }
+  }
+  c.ex = c.x; c.ey = c.y; c.brake = !nobody;
   if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05) { // at rest
-    c.loose = false; c.v = 0; c.yawV = 0; c.travelA = null;
+    c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
   }
 }

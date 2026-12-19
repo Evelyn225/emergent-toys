@@ -5980,8 +5980,12 @@ function knockLoose(c) {
 function stepLooseCar(c, dt) {
   const oldAngle = Math.atan2(c.hy, c.hx), traction = roadTraction(c.x, c.y), H = vehicleStats(c), driven = !c.parked && !c.wrecked;
   c.travelA ??= oldAngle;
-  const angle = vehicleStep(c, oldAngle, { f: c.v >= 0 ? -1 : 1, s: 0, hand: !driven, top: 0, H, brake: (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5),
-    accel: 0, traction, assist: driven ? 1 : 0 }, dt);
+  // a driver stands on the brakes; a parked car has its handbrake on; one you bailed out of (c.rolling) has nobody at
+  // the controls: it rolls on in gear, slowing only as the engine and the air hold it back
+  const nobody = !!c.rolling;
+  const angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
+    brake: nobody ? 0 : (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5), accel: 0, traction, assist: driven ? 1 : 0 }, dt);
+  if (nobody) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 0.12 * dt); // (and the tyres' own drag, which brings it to rest at last)
   const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
   const sx = Math.cos(c.travelA) * c.v * dt / n, sy = Math.sin(c.travelA) * c.v * dt / n;
   for (let k = 1; k <= n; k++) {
@@ -6000,9 +6004,15 @@ function stepLooseCar(c, dt) {
     c.x = x; c.y = y; c.hx = hx; c.hy = hy;
   }
   if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy);
-  c.ex = c.x; c.ey = c.y; c.brake = true;
+  const sp = Math.abs(c.v);
+  if (sp > 0.4) { // somebody in the way: knocked flat (people.js), and it ploughs on, slower
+    const sg = Math.sign(c.v), bx = c.x + c.hx * 0.22 * sg, by = c.y + c.hy * 0.22 * sg;
+    const p = [...people, ...footCops].find(q => !q.hidden && !q.down && Math.hypot(rel(q.x - bx), rel(q.y - by)) < 0.15);
+    if (p) { knockDown(p, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); c.v *= 0.6; }
+  }
+  c.ex = c.x; c.ey = c.y; c.brake = !nobody;
   if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05) { // at rest
-    c.loose = false; c.v = 0; c.yawV = 0; c.travelA = null;
+    c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
   }
 }
@@ -32456,10 +32466,12 @@ function takePoliceCar(c) {
   for (const p of [...roomCops,...roofCops]) if (p.returnCar === c) p.returnCar = null;
 }
 // where you step out: right beside the car, whichever side (or end) has room; the kerb only if nowhere near does
-function exitSpot(c) {
+function exitSpot(c, rolling = false) {
   const lx = c.hy, ly = -c.hx; // (the car's left)
-  const cx = c.rider ? c.ex : c.x, cy = c.rider ? c.ey : c.y;
-  for (const d of [0.22, 0.32, 0.45]) for (const [ox, oy] of [[lx, ly], [-lx, -ly], [-c.hx * 1.3, -c.hy * 1.3], [c.hx * 1.3, c.hy * 1.3]]) {
+  const cx = c.rider ? c.ex : c.x, cy = c.rider ? c.ey : c.y, sg = Math.sign(c.v) || 1;
+  const sides = [[lx, ly], [-lx, -ly], [-c.hx * 1.3 * sg, -c.hy * 1.3 * sg], [c.hx * 1.3 * sg, c.hy * 1.3 * sg]];
+  if (rolling) sides.pop(); // (not out in front of it, as it rolls on)
+  for (const d of [0.22, 0.32, 0.45]) for (const [ox, oy] of sides) {
     const x = worldCoord(cx + ox * d), y = worldCoord(cy + oy * d);
     if (free(x, y) && !cars.some(o => o !== c && Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.2)) return [x, y];
   }
@@ -32468,9 +32480,12 @@ function exitSpot(c) {
 function leaveCar() {
   const c = me;
   endTaxiShift();
-  [px, py] = exitSpot(c);
-  if (mode === 'drive') { // the car stays just where you stopped it (traffic goes round it)
-    c.player = false; c.v = 0; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
+  const rolling = mode === 'drive' && Math.abs(c.v) > 0.05 && !c.wrecked;
+  [px, py] = exitSpot(c, rolling);
+  if (mode === 'drive') { // stopped, the car stays just where you left it (traffic goes round it); moving, it rolls on
+    // empty, nobody on the brakes, till it stops or hits something (stepLooseCar, traffic.js)
+    c.player = false; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
+    if (rolling) { c.loose = true; c.rolling = true; } else { c.v = 0; c.yawV = 0; }
     a = Math.atan2(rel(py - c.y), rel(px - c.x));
   }
   else if (cabUnmanned(c)) { // nobody up front to pay: you just get out
@@ -32700,7 +32715,7 @@ function interact() {
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
   if (mode === 'drive' && sprayPrompt()) return startRespray(); // pulled up at a garage's door (or told why not)
-  if (mode === 'drive') return leaveCar(); // (at any speed: the car stops where you left it)
+  if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
   if (mode === 'air') { if (wreckCam) return; if (pilot.ground && pilot.v < 0.3) leaveAircraft(); else if (pilot.ground) say('Slow down first.', 2); else bailOut(); return; }
   if (netDropUse()) return; // (something another player put down: net.js)
@@ -32726,7 +32741,7 @@ function interact() {
     }
     else { // a stolen car: if anyone saw, the police hear about it
       takePoliceCar(c);
-      mode = 'drive'; c.player = true; c.v = 0; a = Math.atan2(c.hy, c.hx); c.travelA = a; look = 0; delete c.alarmT; // (the alarm: off with the key)
+      mode = 'drive'; c.player = true; c.v = 0; c.yawV = 0; c.loose = c.rolling = false; a = Math.atan2(c.hy, c.hx); c.travelA = a; look = 0; delete c.alarmT; // (the alarm: off with the key)
       const pump = gasFilling(c); c.pit = null; c.gas = null; // (filling up at a gas station: gas.js)
       if (pump && !c.owned && !c.mine) {
         c.mine = true; ejectDriver(c);
