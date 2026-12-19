@@ -68,6 +68,21 @@ Status:
   dents the car (40 a unit past that). You're told "Airborne 0.5 s, 12 m". The far side of a dip only presses the
   springs. Not done: the skate park's kickers (they're solids among the ledges and rails, and the park isn't laid out
   for cars), garage ramps (no drivable garages exist), hidden stunt jumps, a shadow under a flying car.
+- #9 done: surfaces (`wheelSurface` / `carSurface`, vehicle-physics.js). Each wheel finds its own ground, using the
+  footstep sound's map of it (`surfaceAt`, audio-mix.js): grass (62% grip, down to 47% in the wet, rolling drag),
+  gravel (72%), sand (55%, the most drag), a pier's boards, a bridge's steel deck (85% wet). An axle's grip is its two
+  wheels'; the brakes are held to it too. Off the road a saloon takes 2.8 s (gravel), 4.1 s (grass) and 5.8 s (sand)
+  to 60 km/h against 1.8 s, and tops out at 84 to 97 km/h. In the wet the painted centre lines and zebra bars drop to
+  72%, and a puddle above 54 km/h lifts the tyre off (25% grip by 90 km/h, AQUAPLANING on the dash) and throws the
+  spray it already did. On a frosty day (snow out or lying) about a third of the road under the el, where the snow
+  never settles so it looks clear, is black ice in 2 m patches (25%), and the same on the bridge decks; drawn as a
+  glassy teal sheen with glints, ICE on the dash. A car past `DMG_SMOKE` leaks oil from under its engine: drops
+  scattered behind it on the move, a pool spreading to 1.4 m where it stands, fading over two minutes (faster in the
+  rain), drawn as a dark stain with a faint film on it in the wet, 42% grip, OIL on the dash. One side on ice or oil
+  and the other gripping, braking slews the car toward the gripping side. Gravel and sand throw dust when it's dry,
+  grass throws turf. Tram rails: there are no trams in the city, so nothing to do. Gravel at the cabin cove: the
+  islands can't be driven to. Not done: lane traffic still reads only the weather (it never leaves the road), tyre
+  noise by surface (#10), oil and ice seen by other players.
 
 ## Where it started (December 2026)
 

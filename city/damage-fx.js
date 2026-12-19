@@ -8,6 +8,7 @@ function stepCarDamage(dt) {
   if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
   stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
+  stepCarSurfaces(dt); // (dust off gravel and sand, turf off the grass; the dash's ICE / OIL / AQUAPLANING)
   if ((carSmokeT -= dt) > 0) return;
   carSmokeT = 0.1;
   for (const c of cars) if (c.wounds?.radiator && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) < 10) radiatorSteam(c);
@@ -126,6 +127,7 @@ function blastOverlay() {
 // at the wheel: the warning lights, and in the driver's seat the fire coming up over the bonnet
 function damageDash() {
   const c = me;
+  if (c) surfaceDash();
   if (c?.tyres && !c.wrecked) { // a flat (red, blinking), or worn bald (yellow): to the left of the damage light
     const flat = tyresFlat(c) > 0.3, worn = Math.max(...c.tyres.wear) > 0.75, cooked = Math.max(...c.tyres.heat) > 1.1;
     if (flat || worn || cooked) {
@@ -142,6 +144,60 @@ function damageDash() {
     if (!mid) continue;
     const b0 = rows - DASH_ROWS - 1; // (just above the bonnet)
     for (let r = b0; r > b0 - h; r--) { const i = r * cols + x; BG[i]=C(r===b0?ORANGE:YEL,r===b0?9+h:13);set(i,' ',0); FOGS[i] = FOGB[i] = 0; }
+  }
+}
+// ---- what the wheels are on (vehicle-physics.js carSurface, DRIVING_PLAN.md #9): dust off gravel and sand when it's
+// dry, turf off the grass, a warning on the dash on ice, oil or a puddle too fast; and on the ground, oil's dark stain
+// with a sheen on it in the wet, and black ice's glassy patches (slickFloor, from city-render.js floorCell)
+let surfFxT = 0, surfDash = '', surfDashT = 0;
+function stepCarSurfaces(dt) {
+  if (me?.surf && !me.flying && !me.wrecked) {
+    const k = me.surf, sp = Math.abs(me.v || 0);
+    const w = k.includes('ice') ? 'ICE' : k.includes('oil') ? 'OIL' : k.includes('puddle') && sp > AQUA.v0 ? 'AQUAPLANING' : '';
+    if (w) { surfDash = w; surfDashT = 0.8; }
+  }
+  surfDashT -= dt;
+  if ((surfFxT -= dt) > 0 || mode === 'room') return;
+  surfFxT = 0.06;
+  const dry = Math.max(wet, rain * 0.65) < 0.35;
+  for (const c of cars) {
+    const sp = Math.abs(c.v || 0);
+    if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
+    const x = c.ex ?? c.x, y = c.ey ?? c.y;
+    if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = vehicleDims(c), g0 = terrainHeight(x, y), k = Math.min(1, sp / 2);
+    for (let i = 0; i < 4; i++) {
+      const kind = c.surf[i], grit = dry && (kind === 'gravel' || kind === 'sand'), turf = kind === 'grass';
+      if (!grit && !turf || Math.random() > (grit ? 0.55 : 0.35) * k) continue;
+      const u = i < 2 ? hl * 0.62 : -hl * 0.62, v = i & 1 ? hw * 0.78 : -hw * 0.78, wx = x + hx * u - hy * v, wy = y + hy * u + hx * v;
+      if (grit) haze.push({ at: '', kind: 'dust', s: 0.1, x: wx - hx * 0.02, y: wy - hy * 0.02, z: g0 + 0.006, r: 0.02, rMax: 0.05 + 0.06 * k,
+        vx: -hx * sp * 0.15 + (Math.random() - 0.5) * 0.05, vy: -hy * sp * 0.15 + (Math.random() - 0.5) * 0.05, vz: 0.03, life: 1, fade: 1 / (kind === 'sand' ? 1.4 : 1.9), seed: Math.random() * 100 });
+      else partAdd({ kind: 'debris', base: dry ? GREEN : WARM, x: wx, y: wy, z: g0 + 0.004, vx: -hx * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15,
+        vy: -hy * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15, vz: 0.1 + Math.random() * 0.15 * k, age: 0, life: 0.8 + Math.random() * 0.8, ground: g0, seed: Math.random() });
+    }
+  }
+}
+// the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
+function surfaceDash() {
+  if (surfDashT <= 0 || !surfDash) return;
+  const col = surfDash === 'ICE' ? CYAN : surfDash === 'OIL' ? MAG : BLUE;
+  dashText(rows - 3, cols - surfDash.length - 3, surfDash, C(col, fract(T * 3) < 0.5 ? 15 : 9));
+}
+// a floor cell at (wx, wy), d away, the ground already painted (city-render.js floorCell): oil, black ice
+const slickWeather = () => OIL.length > 0 || frosty();
+function slickFloor(i, wx, wy, d) {
+  if (OIL.length && d < 16) {
+    const o = oilAt(wx, wy);
+    if (o > 0) {
+      BG[i] = hazeTint(BG[i], C(GRAY, 0.4), Math.min(0.85, o));
+      if (wet > 0.1 && d < 5 && noise(wx * 30, wy * 30, 917) > 0.68) // (a film on the wet: the rainbow in it, faint)
+        BG[i] = hazeTint(BG[i], C(noise(wx * 12, wy * 12, 918) > 0.5 ? MAG : CYAN, 3 + day * 3), 0.3 * Math.min(1, o));
+      return;
+    }
+  }
+  if (frosty() && d < 22 && blackIceAt(wx, wy)) { // glassy: darker than the road round it, and glinting near
+    BG[i] = hazeTint(BG[i], C(CYAN, 2 + day * 4), 0.28);
+    if (d < 6 && hash(Math.floor(wx * 80), Math.floor(wy * 80), 919) > 0.93) set(i, '.', C(WHITE, 10 + day * 4));
   }
 }
 // ---- the respray

@@ -593,6 +593,7 @@ function pondCell(i, r, x, wx, wy, sd, L, freeze = true) {
 }
 function floorCell(i, r, x, rx, ry) {
   const water=floorBaseCell(i, r, x, rx, ry);
+  if (!water && FL[i] < 3 && slickWeather()) slickFloor(i, px + rx * ZB[i], py + ry * ZB[i], ZB[i]); // (oil, black ice: damage-fx.js)
   if (snowCover <= 0 || water || FL[i] >= 3) return; // open water remains open water
   const d = ZB[i], wx = px + rx * d, wy = py + ry * d, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
   if (road === 2 && subwayHole(wx, wy, Math.floor(wx / 8), Math.floor(wy / 8)) >= 0) return;

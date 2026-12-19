@@ -91,6 +91,7 @@ function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
 }
 // every frame: a hanging bumper drags along under any car that's moving, till it's torn off; punctures go down
 function stepWounds(dt) {
+  stepOil(dt);
   for (const c of cars) {
     tyreLeaks(c, dt); // (a punctured tyre going down: vehicle-physics.js)
     const W = c.wounds;
@@ -101,6 +102,42 @@ function stepWounds(dt) {
   }
 }
 const woundPower = c => c?.wounds?.radiator ? WOUND.power : 1;
+// ---- oil (DRIVING_PLAN.md #9): a car smoking (dmg past DMG_SMOKE) leaks oil from under its engine: drops along
+// the road behind it on the move, a pool where it stands. A wheel on it has little grip (vehicle-physics.js
+// wheelSurface); it fades over a couple of minutes, faster in the rain. Only near you (further off nobody would
+// drive through it in time to matter). { x, y, r, t: seconds it has left, life }
+const OIL = [], OIL_MAX = 90, OIL_NEAR = 14;
+const LEAK = { gap: 0.12, still: 1.2, drop: 0.03, pool: 0.14, grow: 0.008, life: 140 }; // a drop every 1.2 m moving, every 1.2 s standing; a splash's radius (30 cm), the most a pool spreads to (1.4 m: out under the wheels), how much each drop adds; seconds one lasts
+function oilAt(x, y) { // 0 none .. 1 a fresh pool's middle
+  let best = 0;
+  for (const o of OIL) {
+    const dx = rel(x - o.x), dy = rel(y - o.y);
+    if (Math.abs(dx) > o.r || Math.abs(dy) > o.r) continue;
+    const d = Math.hypot(dx, dy) / o.r;
+    if (d < 1) best = Math.max(best, Math.min(1, (1.3 - d) * Math.min(1, o.t / o.life * 3)));
+  }
+  return best;
+}
+function oilDrip(x, y) {
+  for (const o of OIL) if (Math.hypot(rel(x - o.x), rel(y - o.y)) < o.r * 0.7) { o.r = Math.min(LEAK.pool, o.r + LEAK.grow); o.t = o.life; return o; } // (onto one already there: it spreads)
+  const o = { x, y, r: LEAK.drop, t: LEAK.life, life: LEAK.life };
+  OIL.push(o);
+  if (OIL.length > OIL_MAX) OIL.shift();
+  return o;
+}
+function stepOil(dt) {
+  for (let k = OIL.length - 1; k >= 0; k--) if ((OIL[k].t -= dt * (1 + rain * 3)) <= 0) OIL.splice(k, 1);
+  for (const c of cars) {
+    if ((c.dmg || 0) < DMG_SMOKE || c.flying) { c.leak = 0; continue; }
+    const x = c.ex ?? c.x, y = c.ey ?? c.y;
+    if (Math.abs(rel(x - px)) > OIL_NEAR || Math.abs(rel(y - py)) > OIL_NEAR) continue;
+    const sp = Math.abs(c.v || 0), worse = 1 + (c.dmg - DMG_SMOKE) / 25; // (worse the more it's smashed)
+    if ((c.leak = (c.leak || 0) + (sp > 0.05 ? sp / LEAK.gap : 1 / LEAK.still) * worse * dt) < 1) continue;
+    c.leak = 0;
+    const yaw = carYaw(c), [hl, hw] = vehicleDims(c) || [0.2, 0.08], u = hl * 0.4, v = sp > 0.05 ? (Math.random() - 0.5) * 1.4 * hw : 0; // (on the move, blown about under the car)
+    oilDrip(worldCoord(x + Math.cos(yaw) * u - Math.sin(yaw) * v), worldCoord(y + Math.sin(yaw) * u + Math.cos(yaw) * v));
+  }
+}
 // saved with an owned car (save.js): what's broken stays broken till the respray. (A hanging bumper's saved hanging.)
 const savedWounds = W => ({ front: W.front, radiator: W.radiator, toe: W.toe, mirrors: W.mirrors, hang: W.hang, bumpers: W.bumpers, hubs: W.hubs });
 function loadWounds(o) {

@@ -808,6 +808,7 @@ function vehicleStep(c, a, inp, dt) {
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
+  const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
   let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
@@ -834,9 +835,10 @@ function vehicleStep(c, a, inp, dt) {
     else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
+    brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
     const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift), zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift);
-    const gripF = G.mu * zf * tyreF, gripR = G.mu * zr * ch.rear * tyreR;
+    const gripF = G.mu * zf * tyreF * surfF, gripR = G.mu * zr * ch.rear * tyreR * surfR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
     // the cornering grip: a rear-drive car's tail steps out under power)
@@ -851,7 +853,7 @@ function vehicleStep(c, a, inp, dt) {
     let handDecel = 0;
     if (inp.hand) { // the rear wheels locked: they drag, and keep only a little of their sideways grip
       latR = gripR * DRIVE.handbrakeGrip;
-      handDecel = Math.abs(u) > 0.8 ? 0.65 * inp.brake : 5 * inp.brake;
+      handDecel = (Math.abs(u) > 0.8 ? 0.65 * inp.brake : 5 * inp.brake) * surfR;
     }
     const dyn = clamp((Math.hypot(u, w) - DRIVE.slow) / (DRIVE.fast - DRIVE.slow), 0, 1);
     let du, dw, dr, sf = 0, sr = 0;
@@ -872,6 +874,8 @@ function vehicleStep(c, a, inp, dt) {
         const want = clamp(u * Math.tan(d) / G.L, -G.mu * DRIVE.g / Math.max(u, .3), G.mu * DRIVE.g / Math.max(u, .3));
         if (Math.abs(r - want) > 0.15) dr -= aid * 9 * (r - want - Math.sign(r - want) * 0.15);
       }
+      // one side on ice, the other on the road: braking, the gripping side pulls harder and the car slews round toward it
+      if (surfSplit) dr += BLACK_ICE.split * (brakeF + brakeR + handDecel) * surfSplit * Math.sign(u) * trackW / (G.lf * G.lr);
       if (catchA > 0 && u > 0.3) {
         const ahead = beta - r * 0.3, over = ahead - clamp(ahead, -slideMax, slideMax); // (where the slide will be in a moment at this rate of swing: the slide goes the other way to the yaw)
         if (over) dr += catchA * 22 * over;
@@ -880,7 +884,7 @@ function vehicleStep(c, a, inp, dt) {
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
     const sg = Math.sign(u);
     let resist = DRIVE.aero * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
-    const stopping = (brakeF + brakeR + handDecel + tyreDrag) * sg;
+    const stopping = (brakeF + brakeR + handDecel + tyreDrag + surfDrag) * sg;
     const u0 = u;
     u += (du - resist) * h; w += dw * h;
     if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
@@ -1116,6 +1120,80 @@ function loadTyres(o) {
   const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
   const flat = four(o?.flat, 0, 1);
   return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
+}
+
+// ---- what the wheels are on (DRIVING_PLAN.md #9). Each wheel finds its own ground: the road, its painted lines,
+// a bridge's steel deck, a pier's boards, the park's and the gardens' grass, their gravel paths, the beach's sand,
+// sea ice, black ice, a puddle, a car's oil. Each has its grip next to the dry road's (roadTraction's weather comes on
+// top: snow, and the road's own wet), what the wet does to it besides, and its rolling drag. An axle's grip is its
+// two wheels' (one on ice, half of it); braking, a wheel on the grippier side pulls harder, and the car slews toward
+// it. A puddle at speed lifts the tyre off the road (aquaplaning). Black ice: on a frosty day (snow out or settled),
+// in patches on the bridges' decks and on the road in the shade under the el, which the snow never reaches (it
+// looks clear). Oil: damage.js's leaks. Drawn: damage-fx.js (slickFloor, the dust).
+// [grip on the dry, the most the wet takes off it (1: nothing), rolling drag in cells a second squared]
+const SURFACE = {
+  road: [1, 1, 0], paint: [1, .72, 0], metal: [1, .85, 0], wood: [.9, .8, .02],
+  grass: [.62, .75, .25], gravel: [.72, .95, .15], sand: [.55, 1, .3],
+  ice: [.25, 1, 0], oil: [.42, 1, 0], puddle: [1, 1, .06],
+};
+const AQUA = { v0: 1.5, span: 1, most: .75, drag: .04 }; // aquaplaning from 54 km/h, as bad as it gets 36 km/h later; the water's drag a cell a second
+const BLACK_ICE = { el: .64, deck: .66, scale: 5, split: .3 }; // black ice: how much of the shade under the el and of a bridge's deck (noise over this), its patches' size; split: how hard uneven grip slews the car braking
+const frosty = () => snowCover > 0.05 || snow > 0.1;
+// black ice at (x, y)? (on a bridge's deck: where surfaceAt calls the ground metal, audio-mix.js)
+function blackIceAt(x, y) {
+  if (!frosty()) return false;
+  const over = underEl(y, x) ? BLACK_ICE.el : ROAD[idx(Math.floor(x), Math.floor(y))] === 1 && onBridge(Math.floor(x / 8), Math.floor(y / 8)) ? BLACK_ICE.deck : 0;
+  return over > 0 && noise(x * BLACK_ICE.scale, y * BLACK_ICE.scale, 913) > over;
+}
+// a painted line under (x, y): a street's centre dashes or a crossing's stripes (where roadSurface paints them,
+// road-surface.js ROAD_SURFACE: the centre line 60 cm wide, dashed every 5 m; the zebra's bars 1.25 m)
+function roadPaintAt(x, y) {
+  const road = ROAD[idx(Math.floor(x), Math.floor(y))];
+  if (!road) return false;
+  const bx = Math.floor(x / 8), by = Math.floor(y / 8), lx = mod(x, 8), ly = mod(y, 8);
+  const band = (u, p) => { const f = fract(u / p); return Math.min(f, 1 - f) < .25; };
+  if (road === 3) {
+    const n = ly < 0.3 ? vseg(bx, by - 1) : ly > 1.7 ? vseg(bx, by) : -1, w = lx < 0.3 ? hseg(bx - 1, by) : lx > 1.7 ? hseg(bx, by) : -1;
+    if (n === 0 || w === 0) return false;
+    return (n === 1 || w === 1) && band(n === 1 ? lx : ly, .25);
+  }
+  if (road === 1 && onBridge(bx, by)) return false;
+  const e = road === 1 ? lx : ly;
+  return Math.abs(e - 1) < .03 && band((road === 1 ? y : x) + .125, .5);
+}
+// the ground under a wheel at (x, y) going sp: [kind, grip, drag]
+function wheelSurface(x, y, sp) {
+  const water = clamp(Math.max(wet, rain * 0.65), 0, 1), s = surfaceAt('walk', null, x, y, true);
+  let kind = s === 'stone' ? 'road' : SURFACE[s] ? s : 'road', grip, drag;
+  const oil = OIL.length ? oilAt(x, y) : 0;
+  if (oil > 0.3) kind = 'oil';
+  else if (s === 'ice' || blackIceAt(x, y)) kind = 'ice';
+  else if (wet > 0.05 && puddleAt(x, y)) kind = 'puddle';
+  else if (kind === 'road' && water > 0.05 && roadPaintAt(x, y)) kind = 'paint';
+  const [dry, inWet, roll] = SURFACE[kind];
+  grip = dry * (1 - water * (1 - inWet)); drag = roll;
+  if (kind === 'oil') grip = 1 - (1 - dry) * Math.min(1, oil);
+  if (kind === 'puddle') { grip *= 1 - AQUA.most * clamp((sp - AQUA.v0) / AQUA.span, 0, 1); drag += AQUA.drag * sp; }
+  return [kind, grip, drag];
+}
+const SURF_PLAIN = [1, 1, 0, 0];
+// what the four wheels are on this frame: [the front axle's grip, the rear's, the rolling drag, how much grippier
+// the right side is than the left (-1..1)]; leaves c.surf (the four kinds, tyreIndex order) and c.surfGrip. A car
+// standing still keeps what it found (it re-looks after a second, or once it's moved a centimetre).
+function carSurface(c, a) {
+  const sp = Math.abs(c.v || 0), k = c.surfK;
+  if (k && Math.abs(c.x - k[0]) + Math.abs(c.y - k[1]) < 1e-3 && T - k[2] < 1 && sp < 0.05) return k[3];
+  const [hl, hw] = vehicleDims(c) || [0.2, 0.08], hx = Math.cos(a), hy = Math.sin(a), lu = hl * .62, tw = hw * .78;
+  const kinds = c.surf || (c.surf = ['road', 'road', 'road', 'road']), g = c.surfGrip || (c.surfGrip = [1, 1, 1, 1]);
+  let drag = 0;
+  for (let i = 0; i < 4; i++) {
+    const u = i < 2 ? lu : -lu, v = i & 1 ? tw : -tw, [kind, grip, roll] = wheelSurface(c.x + hx * u - hy * v, c.y + hy * u + hx * v, sp);
+    kinds[i] = kind; g[i] = grip; drag += roll / 4;
+  }
+  const out = g[0] + g[1] + g[2] + g[3] === 4 && !drag ? SURF_PLAIN
+    : [(g[0] + g[1]) / 2, (g[2] + g[3]) / 2, drag, (g[1] + g[3] - g[0] - g[2]) / Math.max(.1, g[0] + g[1] + g[2] + g[3])];
+  c.surfK = [c.x, c.y, T, out];
+  return out;
 }
 
 // ---- airtime (DRIVING_PLAN.md #8). A car's height (c.z, the ground under it when it's on it) and its vertical
@@ -6958,6 +7036,7 @@ function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
 }
 // every frame: a hanging bumper drags along under any car that's moving, till it's torn off; punctures go down
 function stepWounds(dt) {
+  stepOil(dt);
   for (const c of cars) {
     tyreLeaks(c, dt); // (a punctured tyre going down: vehicle-physics.js)
     const W = c.wounds;
@@ -6968,6 +7047,42 @@ function stepWounds(dt) {
   }
 }
 const woundPower = c => c?.wounds?.radiator ? WOUND.power : 1;
+// ---- oil (DRIVING_PLAN.md #9): a car smoking (dmg past DMG_SMOKE) leaks oil from under its engine: drops along
+// the road behind it on the move, a pool where it stands. A wheel on it has little grip (vehicle-physics.js
+// wheelSurface); it fades over a couple of minutes, faster in the rain. Only near you (further off nobody would
+// drive through it in time to matter). { x, y, r, t: seconds it has left, life }
+const OIL = [], OIL_MAX = 90, OIL_NEAR = 14;
+const LEAK = { gap: 0.12, still: 1.2, drop: 0.03, pool: 0.14, grow: 0.008, life: 140 }; // a drop every 1.2 m moving, every 1.2 s standing; a splash's radius (30 cm), the most a pool spreads to (1.4 m: out under the wheels), how much each drop adds; seconds one lasts
+function oilAt(x, y) { // 0 none .. 1 a fresh pool's middle
+  let best = 0;
+  for (const o of OIL) {
+    const dx = rel(x - o.x), dy = rel(y - o.y);
+    if (Math.abs(dx) > o.r || Math.abs(dy) > o.r) continue;
+    const d = Math.hypot(dx, dy) / o.r;
+    if (d < 1) best = Math.max(best, Math.min(1, (1.3 - d) * Math.min(1, o.t / o.life * 3)));
+  }
+  return best;
+}
+function oilDrip(x, y) {
+  for (const o of OIL) if (Math.hypot(rel(x - o.x), rel(y - o.y)) < o.r * 0.7) { o.r = Math.min(LEAK.pool, o.r + LEAK.grow); o.t = o.life; return o; } // (onto one already there: it spreads)
+  const o = { x, y, r: LEAK.drop, t: LEAK.life, life: LEAK.life };
+  OIL.push(o);
+  if (OIL.length > OIL_MAX) OIL.shift();
+  return o;
+}
+function stepOil(dt) {
+  for (let k = OIL.length - 1; k >= 0; k--) if ((OIL[k].t -= dt * (1 + rain * 3)) <= 0) OIL.splice(k, 1);
+  for (const c of cars) {
+    if ((c.dmg || 0) < DMG_SMOKE || c.flying) { c.leak = 0; continue; }
+    const x = c.ex ?? c.x, y = c.ey ?? c.y;
+    if (Math.abs(rel(x - px)) > OIL_NEAR || Math.abs(rel(y - py)) > OIL_NEAR) continue;
+    const sp = Math.abs(c.v || 0), worse = 1 + (c.dmg - DMG_SMOKE) / 25; // (worse the more it's smashed)
+    if ((c.leak = (c.leak || 0) + (sp > 0.05 ? sp / LEAK.gap : 1 / LEAK.still) * worse * dt) < 1) continue;
+    c.leak = 0;
+    const yaw = carYaw(c), [hl, hw] = vehicleDims(c) || [0.2, 0.08], u = hl * 0.4, v = sp > 0.05 ? (Math.random() - 0.5) * 1.4 * hw : 0; // (on the move, blown about under the car)
+    oilDrip(worldCoord(x + Math.cos(yaw) * u - Math.sin(yaw) * v), worldCoord(y + Math.sin(yaw) * u + Math.cos(yaw) * v));
+  }
+}
 // saved with an owned car (save.js): what's broken stays broken till the respray. (A hanging bumper's saved hanging.)
 const savedWounds = W => ({ front: W.front, radiator: W.radiator, toe: W.toe, mirrors: W.mirrors, hang: W.hang, bumpers: W.bumpers, hubs: W.hubs });
 function loadWounds(o) {
@@ -16247,6 +16362,7 @@ function pondCell(i, r, x, wx, wy, sd, L, freeze = true) {
 }
 function floorCell(i, r, x, rx, ry) {
   const water=floorBaseCell(i, r, x, rx, ry);
+  if (!water && FL[i] < 3 && slickWeather()) slickFloor(i, px + rx * ZB[i], py + ry * ZB[i], ZB[i]); // (oil, black ice: damage-fx.js)
   if (snowCover <= 0 || water || FL[i] >= 3) return; // open water remains open water
   const d = ZB[i], wx = px + rx * d, wy = py + ry * d, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
   if (road === 2 && subwayHole(wx, wy, Math.floor(wx / 8), Math.floor(wy / 8)) >= 0) return;
@@ -32092,7 +32208,7 @@ function drawParticles(dt) {
     else if (p.kind === 'debris') {
       const down = p.z <= p.ground;
       if (p.hot) speck(p.x, p.y, p.z + 0.003, f < 0.5 ? '*' : "'", C(f < 0.3 ? YEL : f < 0.7 ? ORANGE : RED, 15 - f * 7), down ? 0.97 : 1);
-      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(GRAY, 2 + 3 * lit), down ? 0.97 : 1);
+      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(p.base ?? GRAY, 2 + 3 * lit), down ? 0.97 : 1); // (p.base: a clod of turf, damage-fx.js)
     }
   }
   drawBlasts(); // (fireballs: damage-fx.js)
@@ -34014,6 +34130,7 @@ function stepCarDamage(dt) {
   if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
   stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
+  stepCarSurfaces(dt); // (dust off gravel and sand, turf off the grass; the dash's ICE / OIL / AQUAPLANING)
   if ((carSmokeT -= dt) > 0) return;
   carSmokeT = 0.1;
   for (const c of cars) if (c.wounds?.radiator && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) < 10) radiatorSteam(c);
@@ -34132,6 +34249,7 @@ function blastOverlay() {
 // at the wheel: the warning lights, and in the driver's seat the fire coming up over the bonnet
 function damageDash() {
   const c = me;
+  if (c) surfaceDash();
   if (c?.tyres && !c.wrecked) { // a flat (red, blinking), or worn bald (yellow): to the left of the damage light
     const flat = tyresFlat(c) > 0.3, worn = Math.max(...c.tyres.wear) > 0.75, cooked = Math.max(...c.tyres.heat) > 1.1;
     if (flat || worn || cooked) {
@@ -34148,6 +34266,60 @@ function damageDash() {
     if (!mid) continue;
     const b0 = rows - DASH_ROWS - 1; // (just above the bonnet)
     for (let r = b0; r > b0 - h; r--) { const i = r * cols + x; BG[i]=C(r===b0?ORANGE:YEL,r===b0?9+h:13);set(i,' ',0); FOGS[i] = FOGB[i] = 0; }
+  }
+}
+// ---- what the wheels are on (vehicle-physics.js carSurface, DRIVING_PLAN.md #9): dust off gravel and sand when it's
+// dry, turf off the grass, a warning on the dash on ice, oil or a puddle too fast; and on the ground, oil's dark stain
+// with a sheen on it in the wet, and black ice's glassy patches (slickFloor, from city-render.js floorCell)
+let surfFxT = 0, surfDash = '', surfDashT = 0;
+function stepCarSurfaces(dt) {
+  if (me?.surf && !me.flying && !me.wrecked) {
+    const k = me.surf, sp = Math.abs(me.v || 0);
+    const w = k.includes('ice') ? 'ICE' : k.includes('oil') ? 'OIL' : k.includes('puddle') && sp > AQUA.v0 ? 'AQUAPLANING' : '';
+    if (w) { surfDash = w; surfDashT = 0.8; }
+  }
+  surfDashT -= dt;
+  if ((surfFxT -= dt) > 0 || mode === 'room') return;
+  surfFxT = 0.06;
+  const dry = Math.max(wet, rain * 0.65) < 0.35;
+  for (const c of cars) {
+    const sp = Math.abs(c.v || 0);
+    if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
+    const x = c.ex ?? c.x, y = c.ey ?? c.y;
+    if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = vehicleDims(c), g0 = terrainHeight(x, y), k = Math.min(1, sp / 2);
+    for (let i = 0; i < 4; i++) {
+      const kind = c.surf[i], grit = dry && (kind === 'gravel' || kind === 'sand'), turf = kind === 'grass';
+      if (!grit && !turf || Math.random() > (grit ? 0.55 : 0.35) * k) continue;
+      const u = i < 2 ? hl * 0.62 : -hl * 0.62, v = i & 1 ? hw * 0.78 : -hw * 0.78, wx = x + hx * u - hy * v, wy = y + hy * u + hx * v;
+      if (grit) haze.push({ at: '', kind: 'dust', s: 0.1, x: wx - hx * 0.02, y: wy - hy * 0.02, z: g0 + 0.006, r: 0.02, rMax: 0.05 + 0.06 * k,
+        vx: -hx * sp * 0.15 + (Math.random() - 0.5) * 0.05, vy: -hy * sp * 0.15 + (Math.random() - 0.5) * 0.05, vz: 0.03, life: 1, fade: 1 / (kind === 'sand' ? 1.4 : 1.9), seed: Math.random() * 100 });
+      else partAdd({ kind: 'debris', base: dry ? GREEN : WARM, x: wx, y: wy, z: g0 + 0.004, vx: -hx * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15,
+        vy: -hy * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15, vz: 0.1 + Math.random() * 0.15 * k, age: 0, life: 0.8 + Math.random() * 0.8, ground: g0, seed: Math.random() });
+    }
+  }
+}
+// the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
+function surfaceDash() {
+  if (surfDashT <= 0 || !surfDash) return;
+  const col = surfDash === 'ICE' ? CYAN : surfDash === 'OIL' ? MAG : BLUE;
+  dashText(rows - 3, cols - surfDash.length - 3, surfDash, C(col, fract(T * 3) < 0.5 ? 15 : 9));
+}
+// a floor cell at (wx, wy), d away, the ground already painted (city-render.js floorCell): oil, black ice
+const slickWeather = () => OIL.length > 0 || frosty();
+function slickFloor(i, wx, wy, d) {
+  if (OIL.length && d < 16) {
+    const o = oilAt(wx, wy);
+    if (o > 0) {
+      BG[i] = hazeTint(BG[i], C(GRAY, 0.4), Math.min(0.85, o));
+      if (wet > 0.1 && d < 5 && noise(wx * 30, wy * 30, 917) > 0.68) // (a film on the wet: the rainbow in it, faint)
+        BG[i] = hazeTint(BG[i], C(noise(wx * 12, wy * 12, 918) > 0.5 ? MAG : CYAN, 3 + day * 3), 0.3 * Math.min(1, o));
+      return;
+    }
+  }
+  if (frosty() && d < 22 && blackIceAt(wx, wy)) { // glassy: darker than the road round it, and glinting near
+    BG[i] = hazeTint(BG[i], C(CYAN, 2 + day * 4), 0.28);
+    if (d < 6 && hash(Math.floor(wx * 80), Math.floor(wy * 80), 919) > 0.93) set(i, '.', C(WHITE, 10 + day * 4));
   }
 }
 // ---- the respray
@@ -42408,7 +42580,7 @@ function drawHaze() {
     if (p.at !== at) continue;
     const rx_ = room_ ? p.x - px : rel(p.x - px), ry_ = room_ ? p.y - py : rel(p.y - py), depth = dx * rx_ + dy * ry_;
     const near = Math.hypot(rx_, ry_, p.z - eye) / p.r;
-    if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
+    if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath' && p.kind !== 'dust') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
     if (depth < 0.05 * p.s * 10 || depth > vis) continue;
     const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, rw = p.r * sc, cy = hor - (p.z - eye) * projY / depth, rh = p.r * projY / depth * 0.75;
     const c0 = Math.max(0, Math.floor(cx - rw)), c1 = Math.min(cols, Math.ceil(cx + rw)), r0 = Math.max(0, Math.floor(cy - rh)), r1 = Math.min(rows, Math.ceil(cy + rh));
@@ -42444,6 +42616,7 @@ function hazeCell(i,dens,kind,depth=0){
   let target,opacity;
   if(kind==='breath'){target=C(WHITE,(10+dens*4)*Math.max(.6,amb));opacity=dens*.38;}
   else if(kind==='soot'){target=C(GRAY,.3+dens*.8);opacity=dens*.9;}
+  else if(kind==='dust'){target=C(WARM,(5+dens*4)*Math.max(.35,amb));opacity=dens*.5;} // (off a car's wheels on gravel or sand: damage-fx.js)
   else if(kind==='fwsmoke'){
     const flash=Math.exp(-Math.max(0,T-fwLight.t)*2.5),col=flash>.15?fwLight.col:GRAY;
     target=C(col,(2+dens*4)*(.5+flash*2));opacity=dens*.65;

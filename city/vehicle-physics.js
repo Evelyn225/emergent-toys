@@ -61,6 +61,7 @@ function vehicleStep(c, a, inp, dt) {
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
+  const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
   let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
@@ -87,9 +88,10 @@ function vehicleStep(c, a, inp, dt) {
     else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
+    brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
     const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift), zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift);
-    const gripF = G.mu * zf * tyreF, gripR = G.mu * zr * ch.rear * tyreR;
+    const gripF = G.mu * zf * tyreF * surfF, gripR = G.mu * zr * ch.rear * tyreR * surfR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
     // the cornering grip: a rear-drive car's tail steps out under power)
@@ -104,7 +106,7 @@ function vehicleStep(c, a, inp, dt) {
     let handDecel = 0;
     if (inp.hand) { // the rear wheels locked: they drag, and keep only a little of their sideways grip
       latR = gripR * DRIVE.handbrakeGrip;
-      handDecel = Math.abs(u) > 0.8 ? 0.65 * inp.brake : 5 * inp.brake;
+      handDecel = (Math.abs(u) > 0.8 ? 0.65 * inp.brake : 5 * inp.brake) * surfR;
     }
     const dyn = clamp((Math.hypot(u, w) - DRIVE.slow) / (DRIVE.fast - DRIVE.slow), 0, 1);
     let du, dw, dr, sf = 0, sr = 0;
@@ -125,6 +127,8 @@ function vehicleStep(c, a, inp, dt) {
         const want = clamp(u * Math.tan(d) / G.L, -G.mu * DRIVE.g / Math.max(u, .3), G.mu * DRIVE.g / Math.max(u, .3));
         if (Math.abs(r - want) > 0.15) dr -= aid * 9 * (r - want - Math.sign(r - want) * 0.15);
       }
+      // one side on ice, the other on the road: braking, the gripping side pulls harder and the car slews round toward it
+      if (surfSplit) dr += BLACK_ICE.split * (brakeF + brakeR + handDecel) * surfSplit * Math.sign(u) * trackW / (G.lf * G.lr);
       if (catchA > 0 && u > 0.3) {
         const ahead = beta - r * 0.3, over = ahead - clamp(ahead, -slideMax, slideMax); // (where the slide will be in a moment at this rate of swing: the slide goes the other way to the yaw)
         if (over) dr += catchA * 22 * over;
@@ -133,7 +137,7 @@ function vehicleStep(c, a, inp, dt) {
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
     const sg = Math.sign(u);
     let resist = DRIVE.aero * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
-    const stopping = (brakeF + brakeR + handDecel + tyreDrag) * sg;
+    const stopping = (brakeF + brakeR + handDecel + tyreDrag + surfDrag) * sg;
     const u0 = u;
     u += (du - resist) * h; w += dw * h;
     if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
@@ -369,6 +373,80 @@ function loadTyres(o) {
   const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
   const flat = four(o?.flat, 0, 1);
   return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
+}
+
+// ---- what the wheels are on (DRIVING_PLAN.md #9). Each wheel finds its own ground: the road, its painted lines,
+// a bridge's steel deck, a pier's boards, the park's and the gardens' grass, their gravel paths, the beach's sand,
+// sea ice, black ice, a puddle, a car's oil. Each has its grip next to the dry road's (roadTraction's weather comes on
+// top: snow, and the road's own wet), what the wet does to it besides, and its rolling drag. An axle's grip is its
+// two wheels' (one on ice, half of it); braking, a wheel on the grippier side pulls harder, and the car slews toward
+// it. A puddle at speed lifts the tyre off the road (aquaplaning). Black ice: on a frosty day (snow out or settled),
+// in patches on the bridges' decks and on the road in the shade under the el, which the snow never reaches (it
+// looks clear). Oil: damage.js's leaks. Drawn: damage-fx.js (slickFloor, the dust).
+// [grip on the dry, the most the wet takes off it (1: nothing), rolling drag in cells a second squared]
+const SURFACE = {
+  road: [1, 1, 0], paint: [1, .72, 0], metal: [1, .85, 0], wood: [.9, .8, .02],
+  grass: [.62, .75, .25], gravel: [.72, .95, .15], sand: [.55, 1, .3],
+  ice: [.25, 1, 0], oil: [.42, 1, 0], puddle: [1, 1, .06],
+};
+const AQUA = { v0: 1.5, span: 1, most: .75, drag: .04 }; // aquaplaning from 54 km/h, as bad as it gets 36 km/h later; the water's drag a cell a second
+const BLACK_ICE = { el: .64, deck: .66, scale: 5, split: .3 }; // black ice: how much of the shade under the el and of a bridge's deck (noise over this), its patches' size; split: how hard uneven grip slews the car braking
+const frosty = () => snowCover > 0.05 || snow > 0.1;
+// black ice at (x, y)? (on a bridge's deck: where surfaceAt calls the ground metal, audio-mix.js)
+function blackIceAt(x, y) {
+  if (!frosty()) return false;
+  const over = underEl(y, x) ? BLACK_ICE.el : ROAD[idx(Math.floor(x), Math.floor(y))] === 1 && onBridge(Math.floor(x / 8), Math.floor(y / 8)) ? BLACK_ICE.deck : 0;
+  return over > 0 && noise(x * BLACK_ICE.scale, y * BLACK_ICE.scale, 913) > over;
+}
+// a painted line under (x, y): a street's centre dashes or a crossing's stripes (where roadSurface paints them,
+// road-surface.js ROAD_SURFACE: the centre line 60 cm wide, dashed every 5 m; the zebra's bars 1.25 m)
+function roadPaintAt(x, y) {
+  const road = ROAD[idx(Math.floor(x), Math.floor(y))];
+  if (!road) return false;
+  const bx = Math.floor(x / 8), by = Math.floor(y / 8), lx = mod(x, 8), ly = mod(y, 8);
+  const band = (u, p) => { const f = fract(u / p); return Math.min(f, 1 - f) < .25; };
+  if (road === 3) {
+    const n = ly < 0.3 ? vseg(bx, by - 1) : ly > 1.7 ? vseg(bx, by) : -1, w = lx < 0.3 ? hseg(bx - 1, by) : lx > 1.7 ? hseg(bx, by) : -1;
+    if (n === 0 || w === 0) return false;
+    return (n === 1 || w === 1) && band(n === 1 ? lx : ly, .25);
+  }
+  if (road === 1 && onBridge(bx, by)) return false;
+  const e = road === 1 ? lx : ly;
+  return Math.abs(e - 1) < .03 && band((road === 1 ? y : x) + .125, .5);
+}
+// the ground under a wheel at (x, y) going sp: [kind, grip, drag]
+function wheelSurface(x, y, sp) {
+  const water = clamp(Math.max(wet, rain * 0.65), 0, 1), s = surfaceAt('walk', null, x, y, true);
+  let kind = s === 'stone' ? 'road' : SURFACE[s] ? s : 'road', grip, drag;
+  const oil = OIL.length ? oilAt(x, y) : 0;
+  if (oil > 0.3) kind = 'oil';
+  else if (s === 'ice' || blackIceAt(x, y)) kind = 'ice';
+  else if (wet > 0.05 && puddleAt(x, y)) kind = 'puddle';
+  else if (kind === 'road' && water > 0.05 && roadPaintAt(x, y)) kind = 'paint';
+  const [dry, inWet, roll] = SURFACE[kind];
+  grip = dry * (1 - water * (1 - inWet)); drag = roll;
+  if (kind === 'oil') grip = 1 - (1 - dry) * Math.min(1, oil);
+  if (kind === 'puddle') { grip *= 1 - AQUA.most * clamp((sp - AQUA.v0) / AQUA.span, 0, 1); drag += AQUA.drag * sp; }
+  return [kind, grip, drag];
+}
+const SURF_PLAIN = [1, 1, 0, 0];
+// what the four wheels are on this frame: [the front axle's grip, the rear's, the rolling drag, how much grippier
+// the right side is than the left (-1..1)]; leaves c.surf (the four kinds, tyreIndex order) and c.surfGrip. A car
+// standing still keeps what it found (it re-looks after a second, or once it's moved a centimetre).
+function carSurface(c, a) {
+  const sp = Math.abs(c.v || 0), k = c.surfK;
+  if (k && Math.abs(c.x - k[0]) + Math.abs(c.y - k[1]) < 1e-3 && T - k[2] < 1 && sp < 0.05) return k[3];
+  const [hl, hw] = vehicleDims(c) || [0.2, 0.08], hx = Math.cos(a), hy = Math.sin(a), lu = hl * .62, tw = hw * .78;
+  const kinds = c.surf || (c.surf = ['road', 'road', 'road', 'road']), g = c.surfGrip || (c.surfGrip = [1, 1, 1, 1]);
+  let drag = 0;
+  for (let i = 0; i < 4; i++) {
+    const u = i < 2 ? lu : -lu, v = i & 1 ? tw : -tw, [kind, grip, roll] = wheelSurface(c.x + hx * u - hy * v, c.y + hy * u + hx * v, sp);
+    kinds[i] = kind; g[i] = grip; drag += roll / 4;
+  }
+  const out = g[0] + g[1] + g[2] + g[3] === 4 && !drag ? SURF_PLAIN
+    : [(g[0] + g[1]) / 2, (g[2] + g[3]) / 2, drag, (g[1] + g[3] - g[0] - g[2]) / Math.max(.1, g[0] + g[1] + g[2] + g[3])];
+  c.surfK = [c.x, c.y, T, out];
+  return out;
 }
 
 // ---- airtime (DRIVING_PLAN.md #8). A car's height (c.z, the ground under it when it's on it) and its vertical
