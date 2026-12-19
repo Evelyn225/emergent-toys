@@ -100,6 +100,33 @@ test('a cruiser chasing at speed corners on its tyres, keeps up and stays out of
   }
 });
 
+// slide(type, speed, controls, assist): the most the car's heading got away from the way it was going, degrees
+ev(`var slideRun = (type, v, ctl, assist = 1) => {
+  settings.driveAssist = assist; T = 100;
+  const c = { kind: type === 'police' ? 'police' : 'car', type, v, travelA: 0, yawV: 0 }, H = vehicleStats(c);
+  let h = 0, most = 0;
+  for (let t = 0; t < 3.5; t += 1 / 60) {
+    T += 1 / 60; const k = { f: 0, s: 0, hand: false, ...ctl(t) };
+    h = vehicleStep(c, h, { ...k, top: H.top, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60);
+    const going = c.travelA + (c.v < 0 ? Math.PI : 0), b = Math.abs(((h - going) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+    if (Math.abs(c.v) > .3) most = Math.max(most, b);
+  }
+  settings.driveAssist = 1;
+  return most * 180 / Math.PI;
+};`);
+const slide = (type, v, ctl, assist = 1) => +ev(`slideRun(${JSON.stringify(type)}, ${v}, ${ctl}, ${assist})`);
+
+test('with the aids on, a handbrake flick into a drift held on the throttle slides but does not spin', () => {
+  const flick = hold => `t => ({ s: t < 2.5 ? 1 : 0, hand: t < ${hold}, f: t > ${hold} ? 1 : 0 })`;
+  for (const type of ['car', 'hatch', 'sports', 'police', 'van']) for (const v of [1.8, 2.4]) for (const hold of [.35, .5]) {
+    const most = slide(type, v, flick(hold));
+    assert.ok(most < 75, `${type} at ${v}, handbrake ${hold} s: ${most.toFixed(0)} degrees`);
+  }
+  assert.ok(slide('sports', 1.8, flick(.35)) > 35, 'the sports car still drifts');
+  assert.ok(slide('sports', 2.4, flick(.35), 0) > 100, 'and with the aids off it spins');
+  assert.ok(slide('car', 1.8, `t => ({ s: t < 2 ? 1 : 0, hand: t < .8, f: t > .8 ? 1 : 0 })`) > 90, 'a long pull on the handbrake still turns it round');
+});
+
 // Collisions (DRIVING_PLAN.md #4): two cars meeting swap momentum where they touch.
 ev(`var knock = (aType, bType, av, bv, off, opts = {}) => {
   const A = { kind: 'car', type: aType, x: 10, y: 10, ex: 10, ey: 10, hx: 1, hy: 0, v: av, travelA: 0, yawV: 0 };

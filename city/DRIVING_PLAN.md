@@ -6,6 +6,11 @@ mean redoing it.
 
 Status:
 - #1 and #2 done for the player's car (`city/vehicle-physics.js`, PR #589).
+  - Drift catch (after play-testing: drifts spun out too easily): the stability control is off while the handbrake
+    is held and fades back in over 0.8 s, which was exactly when the tail went. Now the aids also hold the slide
+    under a per-car angle (about 43° saloon, 53° sports, 37° van), acting on where the slide is heading 0.3 s out, from
+    the moment the handbrake comes off, and partly while it's held above 43 km/h. A long pull at a crawl is still a
+    handbrake turn. Scales with the Driving aids slider; at 0 the cars spin as before.
 - #3 in part: cruisers in close pursuit and rejoining traffic drive on the tyre model above a crawl (`steerCruiser`,
   traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
   manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency

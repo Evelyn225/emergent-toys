@@ -809,6 +809,10 @@ function vehicleStep(c, a, inp, dt) {
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
   const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
+  // the drift catch: past this angle of slide the aids pull the tail back in, straight after the handbrake too (a
+  // flick and then holding the turn shouldn't spin it), and partly while it's held at speed (there it starts a drift;
+  // slower, it's a handbrake turn, left alone). The sports car lets the slide go furthest, the van least.
+  const catchA = assist * (inp.hand ? clamp((Math.abs(c.v || 0) - 1.2) / 1.2, 0, .6) : 1), slideMax = 0.6 + 0.5 * (1 - ch.aid);
   if (inp.hand) c.handT = T;
   for (let k = 0; k < n; k++) {
     const hx = Math.cos(a), hy = Math.sin(a);
@@ -863,6 +867,10 @@ function vehicleStep(c, a, inp, dt) {
       if (aid > 0) {
         const want = clamp(u * Math.tan(d) / G.L, -G.mu * DRIVE.g / Math.max(u, .3), G.mu * DRIVE.g / Math.max(u, .3));
         if (Math.abs(r - want) > 0.15) dr -= aid * 9 * (r - want - Math.sign(r - want) * 0.15);
+      }
+      if (catchA > 0 && u > 0.3) {
+        const ahead = beta - r * 0.3, over = ahead - clamp(ahead, -slideMax, slideMax); // (where the slide will be in a moment at this rate of swing: the slide goes the other way to the yaw)
+        if (over) dr += catchA * 22 * over;
       }
     } else { du = xf * Math.cos(d) + xr; dw = 0; dr = 0; }
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
