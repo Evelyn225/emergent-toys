@@ -801,6 +801,7 @@ function floorBaseCell(i, r, x, rx, ry) {
     const on = strobe();
     if (s > 0 && on >= 0) BG[i] = C(on, 1 + s * 3.5);
   }
+  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1]) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);
   return islandTexture?.water===true;
