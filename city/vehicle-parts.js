@@ -141,7 +141,7 @@ function drawFireEngine(m, vx, vy, hx, hy) {
       if (w < .052) { if (plateShade(i, L, v, w, .03, .046)) return true; BG[i] = chrome(L, w > .046 ? 1.2 : .9); return set(i, ' ', 0), true; } // the chrome bumper
       if (w > .056 && w < .094 && Math.abs(v) < .046) { BG[i] = C(GRAY, 1.2 + roadBands(w, .007, .5, fp(t)) * 1.6 + L * .12); return set(i, ' ', 0), true; } // the grille
       if (w > .058 && w < .078 && Math.abs(v) > .056 && Math.abs(v) < .086) { BG[i] = lightsOn ? C(WHITE, 15) : C(WHITE, 6 + L * .2); return set(i, ' ', 0), true; } // the headlamps
-      if (w > .058 && w < .078 && Math.abs(v) >= .086) { BG[i] = C(ORANGE, 4); return set(i, ' ', 0), true; }
+      if (w > .058 && w < .078 && Math.abs(v) >= .086) { BG[i] = C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 4); return set(i, ' ', 0), true; } // the indicators
       if (w > F.stripe[0] + .02 && w < F.stripe[1] + .02 && Math.abs(v) > .088) { BG[i] = C(WHITE, 5 + L * .4); return set(i, ' ', 0), true; } // (the stripe round the corner)
       BG[i] = red(f, L); return set(i, ' ', 0), true;
     }
@@ -168,7 +168,7 @@ function drawFireEngine(m, vx, vy, hx, hy) {
     if (f === 2) { // the back: the rear step, chevrons, the plate, tail lights, the pump panel's door
       if (w < .044) { BG[i] = chrome(L, fract(v * 60) < .3 ? .6 : 1); return set(i, ' ', 0), true; } // the step
       if (plateShade(i, L, v, w, .05, .066, lightsOn)) return true;
-      if (Math.abs(v) > .074 && w > .05 && w < .09) { BG[i] = w > .07 ? C(RED, braking ? 15 : 6 + L * .15) : C(ORANGE, 4); return set(i, ' ', 0), true; } // the lights, the indicator under
+      if (Math.abs(v) > .074 && w > .05 && w < .09) { BG[i] = w > .07 ? C(RED, braking ? 15 : 6 + L * .15) : C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 4); return set(i, ' ', 0), true; } // the lights, the indicator under
       if (w < .1) { const c = fract((Math.abs(v) + w) * 16) < .5; BG[i] = C(c ? RED : YEL, c ? 8 : 11); return set(i, ' ', 0), true; } // the chevrons
       if (Math.abs(v) < .06 && w > .104 && w < .144) { BG[i] = C(GRAY, 2.2 + L * .2 - (fract(w * 90) < .25 ? .8 : 0)); return set(i, ' ', 0), true; } // a shutter
       BG[i] = red(f, L); return set(i, ' ', 0), true;

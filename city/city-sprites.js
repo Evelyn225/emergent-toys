@@ -941,7 +941,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
       if (Math.abs(v) < 0.006) { BG[i] = C(WHITE, (1.6 + L * .45) * shadeFace(f)); return set(i, ' ', 0), true; } // where the doors meet
       if (w > 0.11 && w < 0.145 && Math.abs(v) > 0.02 && Math.abs(v) < 0.075) { BG[i] = C(CYAN, 2 + L * 0.15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .024, .038, night > .4)) return true;
-      if (w < 0.05 && Math.abs(v) > hw * 0.75) { BG[i] = C(RED, braking ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
+      if (w < 0.072 && Math.abs(v) > hw * 0.78) { BG[i] = w < .045 ? C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 3.5) : C(RED, braking ? 15 : 6 + L * .15); return set(i, ' ', 0), true; } // the tail lights, the indicators under them
       if (w < 0.06) { const c = fract((v * (v > 0 ? 1 : -1) + w) * 18) < 0.5; BG[i] = C(c ? RED : YEL, c ? 9 : 12); return set(i, ' ', 0), true; }
       return set(i, ' ', 0), true;
     }
@@ -962,6 +962,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
     if (f === 5) return set(i, ' ', 0), true;
     if (f === 1) { // the windscreen, headlights, a grille
       if (w > 0.07 && Math.abs(v) < hw * 0.82) { BG[i] = C(CYAN, 2 + L * 0.15 + (w > .095 ? .6 + day * .6 : 0)); return set(i, ' ', 0), true; } // the windscreen, the sky in its top
+      if (w < 0.05 && w > .02 && Math.abs(v) > hw * 0.84) { BG[i] = C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 3.5); return set(i, ' ', 0), true; } // the indicators
       if (w < 0.05 && w > .02 && Math.abs(v) > hw * 0.55) { BG[i] = lightsOn ? C(WHITE, 15) : C(WHITE, 6 + L * .2); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .016, .03)) return true;
       if (w < 0.045) { BG[i] = C(GRAY, 1 + roadBands(w, .008, .5, t / projY) * .8); return set(i, ' ', 0), true; } // the grille
@@ -1032,8 +1033,8 @@ function drawVehicle(m, vx, vy, hx, hy) {
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
 // a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
-// left; -1: its right; 0: going straight on, parked, or yours). From 25 m out (traffic.js plan: nh, the way it'll go)
-const SIGNAL_FROM = 2.5;
+// right; -1: its left; 0: going straight on or parked; yours follow your steering). From 25 m out (traffic.js plan: nh, the way it'll go)
+const SIGNAL_FROM = 2.5; // (and for SIGNAL_HOLD after it turns: traffic.js)
 // ---- the sports car (property.js car_sports): its own shape on the car's footprint. Lower, the cabin smaller and set
 // back; headlamps that fold flat into the bonnet by day and swing up when the lights come on (or the fob flashes
 // them); a wing across the tail on two struts; twin white stripes nose to tail.
@@ -1108,9 +1109,15 @@ function drawPushBar(vx, vy, hx, hy, hl, hw, wreck) {
   const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th * 1.4, P.post * hw * 1.15, P.z1 - 0.012, P.z1), (i, t, L) => (BG[i] = C(BLACK, 0), set(i, ' ', 0), true)); // the rubber pad on top
 }
 function turnSignal(m) {
-  if (!m.nh || m.player || m.wrecked || m.parked || m.pursuit || m.remote || !(m.left < SIGNAL_FROM)) return 0;
+  if (m.wrecked || m.parked || m.pursuit || m.remote) return 0;
+  if (playerCar(m)) return m.indicate || 0; // (yours: from your steering, main.js drive)
+  if (m.sigUntil > T) return m.sigSide; // (just turned: still going round the corner)
+  if (!m.nh || !(m.left < SIGNAL_FROM)) return 0;
   return Math.sign(-m.nh[0] * m.hy + m.nh[1] * m.hx);
 }
+// the indicator lamps: lit or dull for side sd (1: HIT.v > 0, the car's right), blinking a click and a half a second,
+// each car out of step with the next
+function indicatorLit(m, sd) { const sig = turnSignal(m); return !!sig && sig === sd && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; }
 function drawVehicleBody(m, vx, vy, hx, hy) {
   drawCarFire(m, vx, vy, hx, hy);
   if (m.kind === 'amb') return drawAmbulance(m, vx, vy, hx, hy);
@@ -1124,6 +1131,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const R = WHEEL_R * wheel, axles = [hl * 0.62, -hl * 0.62]; wheelRoll(m, R); // the wheels (vehicle-parts.js): round, sat on the road, rolling
   // the door handles (u of each one's back edge: just ahead of the shut line behind it), the fuel flap (right side)
   const doorBacks = !cab ? [] : sport || type === 'pickup' ? [cof - chl] : type === 'van' ? [cof + chl * 0.3] : [cof, cof - chl];
+  const repU = axles[0] - R * 1.45 - 0.006, repW = Math.min(beltZ, R * 2.5) - 0.002; // (the indicator's repeater on each side)
   const handleZ = beltZ - 0.009, fuelU = -(hl - 0.042), fuelW = [beltZ + 0.004, Math.min(top - 0.004, beltZ + 0.02)];
   // damage (damage.js): dents and scrapes over the body, more of them the worse it is; a wreck is burnt black
   const dmg = m.dmg || 0, dented = (u, w) => dmg >= DMG_DENTS && hash(Math.floor(u * 22), Math.floor(w * 40), m.id) < (dmg - 15) / 160;
@@ -1131,8 +1139,8 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const fobBlinking = m.owned && m.fobBlinkAt !== undefined && T - m.fobBlinkAt < 2.4 || carAlarming(m);
   const fobHeadlight = !fobBlinking || (carAlarming(m) ? alarmFlash : Math.floor((T - m.fobBlinkAt) * 4) % 2 === 0);
   const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
-  const sig = turnSignal(m), blink = sig && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; // (the indicator, a click and a half a second; not in step with every other car's)
-  const amber = v => sig && Math.sign(v) === sig ? C(ORANGE, blink ? 15 : 5) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
+  const litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
+  const amber = v => (v > 0 ? litL : litR) ? C(ORANGE, 15) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
   // body: wheels and a dark sill along the bottom, headlights and grille at the front, tail lights at the back
   vehicleDrawBox(boxAt(vx, vy, hx, hy, hl, hw, 0.012, top), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w, k = shadeFace(f);
@@ -1162,8 +1170,8 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       return paint(w < .012 ? lvB * .7 : lvB);
     }
     if (f === 1) { // the front: headlamps, a grille, the bumper lit along its top
-      const lamp = w < 0.05 && w > .02 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .92;
-      if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .92 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
+      const lamp = w < 0.05 && w > .02 && Math.abs(v) > hw * 0.5 && Math.abs(v) < hw * .84;
+      if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .84 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
       if (lamp) { const on = fobBlinking ? fobHeadlight : true, lit = on && (fobBlinking || lightsOn); BG[i] = lit ? C(WHITE, 15) : C(on ? WHITE : GRAY, on ? 6 + L * .2 : 1.5); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .016, .03)) return true; // the number plate, over the bottom of the grille
       if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper
@@ -1191,6 +1199,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     const arch = wheelArch(u, w, axles, R);
     if (arch === 'well') { BG[i] = C(GRAY, .25 + L * .02); return set(i, ' ', 0), true; } // the dark inside of the arch
     if (arch === 'lip') return paint(lvB * .55); // its edge, in shadow
+    if (!wreck && Math.abs(u - repU) < .006 && Math.abs(w - repW) < .0035) { BG[i] = amber(f === 3 ? 1 : -1); return set(i, ' ', 0), true; } // the side repeater, on the wing behind the front wheel
     if (Math.abs(w - handleZ) < .0035 && doorBacks.some(d => u > d + .007 && u < d + .022)) { // a door handle: lit along its top, its recess in shadow under it
       if (w > handleZ - .001) { BG[i] = police ? C(GRAY, 1 + L * .1) : C(GRAY, 2.6 + L * .3); return set(i, ' ', 0), true; }
       return paint(lvB * .5);
