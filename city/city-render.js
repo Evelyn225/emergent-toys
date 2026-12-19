@@ -643,6 +643,22 @@ function seaCell(i, r, x, rx, ry, wx, wy, d, f) {
     }
   }
 }
+// rotor wash over a sea cell seaCell already shaded (WASH_HIT from rotorWashAt): the disc under the rotor beaten flat
+// and dull with streaks blown out from the middle, bright ripple crests, white spray. Rough water mirrors nothing,
+// so no reflection across it.
+function washCell(i, r, x, wx, wy) {
+  const { flat, ring, trough, spray, calm } = WASH_HIT, lvl = day * 3.3 + (1 - day) * 1.8;
+  if (BAYER[(r & 3) * 4 + (x & 3)] < calm * 1.1) BG[i] = C(BLUE, Math.max(0.5, lvl - trough * (1 + day))); // (the sea's own chop pushed down: dithered out to the rim)
+  else if (ring < 0.1 && spray < 0.1) return;
+  if (flat > 0.05) {
+    const streak = noise(wx * 40 + T * 3, wy * 40 - T * 3, 143) * flat;
+    BG[i] = C(BLUE, Math.max(0.6, lvl * (1 - flat * 0.25) + streak * (0.6 + day)));
+    if (streak > 0.5) BG[i] = C(day > 0.3 ? CYAN : BLUE, lvl + streak * 2);
+  }
+  if (ring > 0.1) BG[i] = C(ring > 0.35 && day > 0.3 ? CYAN : BLUE, lvl + 0.8 + ring * (2 + day * 3));
+  if (spray > 0.1) BG[i] = C(WHITE, 2 + day * 4 + spray * 3);
+  set(i, ' ', 0); if (calm > 0.3 || ring > 0.1 || spray > 0.1) FL[i] = 0;
+}
 // Shared ordered light falloff: retain material variation as the source tint
 // becomes sparser towards a pool's edge.
 function lightPoolColour(base,level,intensity,row,column,tint=WARM){
@@ -711,6 +727,7 @@ function floorBaseCell(i, r, x, rx, ry) {
         const froth = noise(wx * 7, wy * 7 + T * 0.8, 95), k = WAKE_HIT.k * (WAKE_HIT.arm ? 0.6 + 0.4 * froth : froth); // (churn: broken white water)
         if(k>.18){BG[i]=C(k>.5?WHITE:CYAN,(2+day*3)+k*(3+day*4));set(i,' ',0);FL[i]=0;}
       }
+      if (washers.length && rotorWashAt(wx, wy, Math.max(d * d / (eye * projY), d / projX)) > 0.05) washCell(i, r, x, wx, wy); // a helicopter low overhead
       const lb = beamOnWater(wx, wy); // the lighthouse beam sweeping over it
       if(lb>.05){BG[i]=C(WARM,1+lb*7);set(i,' ',0);FL[i]=0;}
       return true;

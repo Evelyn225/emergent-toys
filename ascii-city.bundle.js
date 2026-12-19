@@ -15617,6 +15617,22 @@ function seaCell(i, r, x, rx, ry, wx, wy, d, f) {
     }
   }
 }
+// rotor wash over a sea cell seaCell already shaded (WASH_HIT from rotorWashAt): the disc under the rotor beaten flat
+// and dull with streaks blown out from the middle, bright ripple crests, white spray. Rough water mirrors nothing,
+// so no reflection across it.
+function washCell(i, r, x, wx, wy) {
+  const { flat, ring, trough, spray, calm } = WASH_HIT, lvl = day * 3.3 + (1 - day) * 1.8;
+  if (BAYER[(r & 3) * 4 + (x & 3)] < calm * 1.1) BG[i] = C(BLUE, Math.max(0.5, lvl - trough * (1 + day))); // (the sea's own chop pushed down: dithered out to the rim)
+  else if (ring < 0.1 && spray < 0.1) return;
+  if (flat > 0.05) {
+    const streak = noise(wx * 40 + T * 3, wy * 40 - T * 3, 143) * flat;
+    BG[i] = C(BLUE, Math.max(0.6, lvl * (1 - flat * 0.25) + streak * (0.6 + day)));
+    if (streak > 0.5) BG[i] = C(day > 0.3 ? CYAN : BLUE, lvl + streak * 2);
+  }
+  if (ring > 0.1) BG[i] = C(ring > 0.35 && day > 0.3 ? CYAN : BLUE, lvl + 0.8 + ring * (2 + day * 3));
+  if (spray > 0.1) BG[i] = C(WHITE, 2 + day * 4 + spray * 3);
+  set(i, ' ', 0); if (calm > 0.3 || ring > 0.1 || spray > 0.1) FL[i] = 0;
+}
 // Shared ordered light falloff: retain material variation as the source tint
 // becomes sparser towards a pool's edge.
 function lightPoolColour(base,level,intensity,row,column,tint=WARM){
@@ -15685,6 +15701,7 @@ function floorBaseCell(i, r, x, rx, ry) {
         const froth = noise(wx * 7, wy * 7 + T * 0.8, 95), k = WAKE_HIT.k * (WAKE_HIT.arm ? 0.6 + 0.4 * froth : froth); // (churn: broken white water)
         if(k>.18){BG[i]=C(k>.5?WHITE:CYAN,(2+day*3)+k*(3+day*4));set(i,' ',0);FL[i]=0;}
       }
+      if (washers.length && rotorWashAt(wx, wy, Math.max(d * d / (eye * projY), d / projX)) > 0.05) washCell(i, r, x, wx, wy); // a helicopter low overhead
       const lb = beamOnWater(wx, wy); // the lighthouse beam sweeping over it
       if(lb>.05){BG[i]=C(WARM,1+lb*7);set(i,' ',0);FL[i]=0;}
       return true;
@@ -29754,6 +29771,46 @@ function wakeAt(wx, wy, foot = 0) {
     }
   }
   return WAKE_HIT.k;
+}
+// ---- rotor wash: a helicopter hovering low over open water pushes the sea flat under it, rings of ripples run out
+// from there and spray kicks up where they start. Fades out by WASH.H up (25 m) and as the rotor spins down; the
+// higher it hovers the wider the patch. Built every frame (stepWash), read cell by cell (rotorWashAt, from washCell).
+const WASH = { H: 2.5, speed: 0.55 }, washers = [], WASH_HIT = { flat: 0, ring: 0, trough: 0, spray: 0, calm: 0 };
+function stepWash() {
+  washers.length = 0;
+  if (oceanFrozen()) return;
+  for (const a of aircraft) {
+    if (!PLANE_TYPES[a.type]?.heli || a.ditched || !(a.rotor > 0.05)) continue;
+    const s = a.rotor * clamp(1 - a.z / WASH.H, 0, 1);
+    if (s > 0.04 && seaAt(a.x, a.y)) washers.push({ x: a.x, y: a.y, s, R: 1.3 + a.z * 0.6, lam: 0.2 + a.z * 0.04 });
+  }
+}
+// (wx, wy) on open water; foot: how much water the screen cell covers. Fills WASH_HIT: flat (the beaten-down disc
+// under the rotor), ring / trough (on a ripple's crest / in the dip after it), spray (thrown white), calm (how much of
+// the sea's own chop it beats down), each 0..1; returns the strongest
+function rotorWashAt(wx, wy, foot = 0) {
+  WASH_HIT.flat = WASH_HIT.ring = WASH_HIT.trough = WASH_HIT.spray = WASH_HIT.calm = 0;
+  for (const w of washers) {
+    const dx = rel(wx - w.x), dy = rel(wy - w.y), r = Math.hypot(dx, dy);
+    if (r >= w.R) continue;
+    const q = r / w.R, s = w.s, ang = Math.atan2(dy, dx);
+    const flat = s * clamp(1 - q / 0.3, 0, 1);
+    // rings: crests running outward, a little out of round, strongest just past the flat disc and dying at the rim
+    const wob = (noise(Math.cos(ang) * 3 + T * 0.4, Math.sin(ang) * 3, 141) - 0.5) * w.lam * 0.8;
+    const ph = (r + wob - T * WASH.speed) / w.lam * TAU, c = Math.cos(ph), crest = Math.max(0, c) ** 2;
+    const env = smooth(clamp((q - 0.12) / 0.18, 0, 1)) * (1 - q) ** 1.2 * 1.5, sharp = clamp(1 - foot / (w.lam * 0.45), 0, 1);
+    const ring = s * crest * env * sharp, trough = s * Math.max(0, -c) * env * sharp; // (too far to make out a ripple: no ripple)
+    // spray: white flecks flung off the edge of the disc, flickering
+    const fleck = noise(wx * 34 + T * 5, wy * 34 - T * 4, 142), band = Math.max(0, 1 - Math.abs(q - 0.2) / 0.12);
+    const spray = fleck > 1 - 0.4 * s * band ? s * band : 0;
+    if (flat > WASH_HIT.flat) WASH_HIT.flat = flat;
+    if (ring > WASH_HIT.ring) WASH_HIT.ring = ring;
+    if (trough > WASH_HIT.trough) WASH_HIT.trough = trough;
+    const calm = s * smooth(clamp((1 - q) / 0.45, 0, 1)); // (how much of the sea's own chop is beaten down: all of it in the middle, fading out to the rim)
+    if (calm > WASH_HIT.calm) WASH_HIT.calm = calm;
+    if (spray > WASH_HIT.spray) WASH_HIT.spray = spray;
+  }
+  return Math.max(WASH_HIT.calm, WASH_HIT.ring, WASH_HIT.spray);
 }
 const boatBob = (x, y) => oceanFrozen() ? 0 : Math.sin(T * 1.3 + x * 3 + y * 2) * 0.0035;
 // b: { kind, col }. (vx, vy) relative to you, (hx, hy) the way the bow points. moving: 0..1 how hard it's going (a wake)
@@ -62465,6 +62522,7 @@ function loop(t,fromTimer=false,draw=true) {
   fighterNews(stepFighters(mode === 'air' && !wreckCam ? pilot : null, dt)); // (the interceptors after a stolen aircraft: fighters.js, flight.js)
   stepAirWrecks(dt); // (burning and sinking aircraft: flight.js)
   stepWakes(); // (boat wakes: marina.js)
+  stepWash(); // (rotor wash on the water: marina.js)
   stepTask(dt);
   stepLaundry();
   stepEvents(dt);
