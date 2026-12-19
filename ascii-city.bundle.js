@@ -799,13 +799,15 @@ function carGeometry(c, H, traction) {
 // it's going, or the reverse of it backing up), c.yawV (yaw rate), c.steerA (the front wheels' angle), and leaves
 // c.latA / c.lonA (sideways / forward acceleration) and c.slide (how far past their grip the tyres are, 0 to 1).
 // in: { f: throttle -1..1 (- brakes, then reverses), s: steer -1..1, hand: handbrake, top: the speed it's held to, H: handling,
-// brake: braking (with the weather in it), accel: pull (likewise), traction }. Returns the new heading.
+// brake: braking (with the weather in it), accel: pull (likewise), traction, assist: the aids (else the pause menu's),
+// power: the speed the engine's pull starts to fall off above (else DRIVE.power) }.
+// Returns the new heading.
 function vehicleStep(c, a, inp, dt) {
   const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
-  const assist = driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
+  const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
   const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
   if (inp.hand) c.handT = T;
   for (let k = 0; k < n; k++) {
@@ -821,7 +823,7 @@ function vehicleStep(c, a, inp, dt) {
     // the pedals: what the engine and brakes ask of the tyres, forward (+) along the car
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
-    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, DRIVE.power / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
+    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
     else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
@@ -5719,6 +5721,7 @@ function sceneRoute(c) {
 const BODIES = [RED, BLUE, WHITE, TAXI, TAXI, GREEN, GRAY];
 // World units are 10m: 72km/h, 4.5m/s² acceleration and 9m/s² braking.
 const COP_CAR_SPEED = 2, COP_CAR_ACCEL = 0.45, COP_CAR_BRAKE = 0.9;
+const CRUISER_CORNER = 1.1; // the speed a cruiser takes a right-angle corner at, flat out (smaller turns faster: steerCruiser)
 const CAR_FOOTPRINTS = { car: [0.24, 0.11], amb: [0.25, 0.1], fire: [0.37, 0.1] };
 for (const t of ['hatch', 'suv', 'pickup', 'van']) CAR_FOOTPRINTS[t] = [VEHICLES[t][0] + 0.03, VEHICLES[t][1] + 0.02]; // (as an ordinary car's is round its body)
 function carFootprint(c) {
@@ -5806,28 +5809,51 @@ function pursuitRoute(c, tx, ty) {
   if (best === last && !map[last]) path.unshift([tx, ty]);
   return path.reverse();
 }
-function steerCruiser(c, tx, ty, speed, dt, arrive = true) {
+// A cruiser (or an ambulance or fire engine on a call) heading for (tx, ty). Above a crawl it drives on the tyres like
+// your car does (vehicle-physics.js): an AI at the wheel steers for the heading it wants, brakes for the corner after
+// `next` (the route's following point), and can run wide or slide on a wet road. At a crawl it manoeuvres as before,
+// swinging straight round to its goal, so it can still stop on a spot, merge into a lane and box you in.
+const CRUISER_CRAWL = 0.3;
+function steerCruiser(c, tx, ty, speed, dt, arrive = true, next = null) {
   const vx = rel(tx - c.x), vy = rel(ty - c.y), distance = Math.hypot(vx, vy), oldAngle = Math.atan2(c.hy, c.hx);
   const traction = roadTraction(c.x, c.y), braking = COP_CAR_BRAKE * (0.55 + traction * 0.45);
-  if (distance < 0.025 && arrive) { c.v = 0; c.brake = true; return; }
+  if (distance < 0.025 && arrive) { c.v = 0; c.brake = true; c.yawV = 0; return; }
   const wantedAngle = Math.atan2(vy, vx), turn = mod(wantedAngle - oldAngle + Math.PI, TAU) - Math.PI;
   // Brake before reversing direction or arriving. Slow turns align the tyres instead of orbiting the goal.
-  const turnRate = c.v < 0.3 ? 3.2 : 1.8;
-  const angle = oldAngle + clamp(turn, -turnRate * dt, turnRate * dt);
   let targetSpeed = Math.min(speed, COP_CAR_SPEED);
   if (arrive) targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * braking * Math.max(0, distance - 0.02)));
   targetSpeed *= Math.max(0, Math.cos(turn));
-  c.brake = targetSpeed < c.v;
-  c.v += clamp(targetSpeed - c.v, -braking * dt, COP_CAR_ACCEL * (c.contactRecoveryT>T?2:1) * (0.75 + traction * 0.25) * dt);
-  c.travelA ??= oldAngle;
-  const slip = mod(angle - c.travelA + Math.PI, TAU) - Math.PI;
-  c.travelA += slip * (1 - Math.exp(-dt * 12 * traction));
-  if (c.v < 0.3) c.travelA = angle;
-  const step = Math.min(distance, c.v * dt), samples = Math.max(1, Math.ceil(step / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
+  if (next) { // the corner after this point: no faster at it than the tyres will take round it
+    const turnThere = Math.abs(mod(Math.atan2(rel(next[1] - ty), rel(next[0] - tx)) - wantedAngle + Math.PI, TAU) - Math.PI);
+    if (turnThere > 0.3) targetSpeed = Math.min(targetSpeed, Math.sqrt(CRUISER_CORNER ** 2 / turnThere + 2 * braking * distance));
+  }
+  const pull = COP_CAR_ACCEL * (c.contactRecoveryT>T?2:1) * (0.75 + traction * 0.25);
+  let angle;
+  if (Math.abs(c.v) < CRUISER_CRAWL) {
+    const turnRate = c.v < 0.3 ? 3.2 : 1.8;
+    angle = oldAngle + clamp(turn, -turnRate * dt, turnRate * dt);
+    c.brake = targetSpeed < c.v;
+    c.v += clamp(targetSpeed - c.v, -braking * dt, pull * dt);
+    c.travelA ??= oldAngle;
+    const slip = mod(angle - c.travelA + Math.PI, TAU) - Math.PI;
+    c.travelA += slip * (1 - Math.exp(-dt * 12 * traction));
+    if (c.v < 0.3) c.travelA = angle;
+    c.yawV = dt > 0 ? (angle - oldAngle) / dt : 0; c.slide = 0; c.lonA = c.latA = 0;
+  } else {
+    // the driver: aim the yaw rate at the heading error, then the wheel angle that gives that yaw rate
+    const H = vehicleStats(c), u = c.v, L = 2 * vehicleDims(c)[0] * .62;
+    const yawWant = clamp(4 * turn, -2.2, 2.2) - 0.25 * ((c.yawV || 0) - clamp(4 * turn, -2.2, 2.2));
+    const s = clamp(Math.atan(yawWant * L / Math.max(u, 0.1)) / steerLock(u, H), -1, 1);
+    let f = u > targetSpeed ? -clamp((u - targetSpeed) * 4, 0, 1) : clamp((targetSpeed - u) * 4, 0, 1);
+    c.travelA ??= oldAngle;
+    angle = vehicleStep(c, oldAngle, { f, s, hand: false, top: Math.min(speed, COP_CAR_SPEED), H, brake: braking / 2.5, accel: pull, traction, assist: 1, power: 2.4 }, dt);
+    c.brake = f < 0;
+  }
+  const ox = c.x, oy = c.y, step = Math.min(distance, c.v * dt), samples = Math.max(1, Math.ceil(step / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
   const sx = Math.cos(c.travelA) * step / samples, sy = Math.sin(c.travelA) * step / samples;
   for (let k = 1; k <= samples; k++) {
     const ha = oldAngle + (angle - oldAngle) * k / samples, nhx = Math.cos(ha), nhy = Math.sin(ha), nx = worldCoord(c.x + sx), ny = worldCoord(c.y + sy);
-    if (!carBodyClear(nx, ny, nhx, nhy, ...carFootprint(c)) || isWater(nx, ny)) { c.v = 0; c.travelA = oldAngle; c.routeT = 0; break; }
+    if (!carBodyClear(nx, ny, nhx, nhy, ...carFootprint(c)) || isWater(nx, ny)) { c.v = 0; c.yawV = 0; c.travelA = oldAngle; c.routeT = 0; break; }
     const other = (c.near || cars).find(o => o !== c && carContact(c, o, nx, ny, nhx, nhy));
     if (other) {
       const hit = carContact(c, other, nx, ny, nhx, nhy);
@@ -5838,6 +5864,7 @@ function steerCruiser(c, tx, ty, speed, dt, arrive = true) {
     }
     c.x = nx; c.y = ny; c.hx = nhx; c.hy = nhy;
   }
+  if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (sliding: rubber on the road, main.js)
   c.off = 0; c.ex = c.x; c.ey = c.y;
 }
 function cruiserLineClear(c, tx, ty) {
@@ -5875,7 +5902,7 @@ function stepPursuitCar(c, dt) {
   const stopForOfficer = mode !== 'drive' && distance < 1.05;
   const stoppedDriver = driving && wanted.seen && Math.abs(me.v) < 0.1 && near(c.x, c.y, me.x, me.y) < 0.52;
   const before=[c.x,c.y];
-  steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : COP_CAR_SPEED, dt, direct || c.route.length <= 1);
+  steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : COP_CAR_SPEED, dt, direct || c.route.length <= 1, !direct && c.route[1]);
   const facing=(rel(goal[0]-c.x)*c.hx+rel(goal[1]-c.y)*c.hy)/(near(c.x,c.y,...goal)||1);
   c.stuckT=facing>.5&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,...before)<.05*dt?(c.stuckT||0)+dt:0;
   if(c.stuckT>.45){
@@ -6120,7 +6147,7 @@ function stepTraffic(dt, t, everywhere = false) {
           goal = c.route?.[0];
           if (goal && c.route.length > 1 && Math.hypot(rel(goal[0] - c.x), rel(goal[1] - c.y)) < 0.18) { c.route.shift(); goal = c.route[0]; }
         }
-        if (goal) steerCruiser(c, goal[0], goal[1], 1.2, dt, direct || c.route.length <= 1); else c.v = 0;
+        if (goal) steerCruiser(c, goal[0], goal[1], 1.2, dt, direct || c.route.length <= 1, !direct && c.route[1]); else c.v = 0;
         continue;
       }
       c.x = l.x; c.y = l.y; c.ex = c.x; c.ey = c.y; c.hx = l.hx; c.hy = l.hy; c.merging = null; c.travelA = null; plan(c);

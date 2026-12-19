@@ -52,13 +52,15 @@ function carGeometry(c, H, traction) {
 // it's going, or the reverse of it backing up), c.yawV (yaw rate), c.steerA (the front wheels' angle), and leaves
 // c.latA / c.lonA (sideways / forward acceleration) and c.slide (how far past their grip the tyres are, 0 to 1).
 // in: { f: throttle -1..1 (- brakes, then reverses), s: steer -1..1, hand: handbrake, top: the speed it's held to, H: handling,
-// brake: braking (with the weather in it), accel: pull (likewise), traction }. Returns the new heading.
+// brake: braking (with the weather in it), accel: pull (likewise), traction, assist: the aids (else the pause menu's),
+// power: the speed the engine's pull starts to fall off above (else DRIVE.power) }.
+// Returns the new heading.
 function vehicleStep(c, a, inp, dt) {
   const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
   let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
-  const assist = driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
+  const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
   const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
   if (inp.hand) c.handT = T;
   for (let k = 0; k < n; k++) {
@@ -74,7 +76,7 @@ function vehicleStep(c, a, inp, dt) {
     // the pedals: what the engine and brakes ask of the tyres, forward (+) along the car
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
-    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, DRIVE.power / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
+    if (f > 0 && u >= -0.02) pull = inp.accel * f * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
     else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h

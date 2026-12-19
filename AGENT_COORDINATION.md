@@ -29,8 +29,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
   Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;
   the physics doesn't touch them. Shared fields: `c.v`, `c.travelA`, `a` keep their meaning; `c.steerA` is the road
-  wheels' real angle; new `c.yawV`, `c.latA`, `c.lonA`, `c.slide` for lean, squeal and marks. Next: cruisers and
-  traffic on the same model (`steerCruiser`, traffic.js), then impulse collisions.
+  wheels' real angle; new `c.yawV`, `c.latA`, `c.lonA`, `c.slide` for lean, squeal and marks. Also owns
+  `steerCruiser` in traffic.js (cruisers on the tyre model above a crawl). Next: impulse collisions (#4).
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

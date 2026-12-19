@@ -74,3 +74,28 @@ test('the front wheels turn less the faster the car goes, and come back to centr
   const back = run('car', 1.5, t => ({ s: t < .3 ? 1 : 0, f: 1 }), 1);
   assert.ok(Math.abs(back.steerA) < .02, JSON.stringify(back));
 });
+
+test('a cruiser chasing at speed corners on its tyres, keeps up and stays out of the walls', () => {
+  for (const seed of [1, 4]) {
+    const { ev: run } = loadCity(seed);
+    const r = JSON.parse(run(`JSON.stringify((()=>{
+      T=10;evTimer=1e9;people.length=0;footCops.length=0;mode='drive';wet=rain=snowCover=snow=0;
+      const lead=cars.find(c=>c.kind==='car'&&!c.parked&&!c.ev);lead.cruise=1.7;
+      me={x:lead.x,y:lead.y,ex:lead.x,ey:lead.y,hx:lead.hx,hy:lead.hy,v:0,kind:'car',type:'car',player:true};
+      const cop=addCar({x:lead.x-lead.hx*2.5,y:lead.y-lead.hy*2.5,hx:lead.hx,hy:lead.hy,kind:'police',patrol:true,pursuit:true,
+        dest:[lead.x,lead.y],cruise:COP_CAR_SPEED,v:1.5,travelA:Math.atan2(lead.hy,lead.hx)});
+      wanted.stars=1;wanted.seen=true;
+      let gap=0,inside=0,peakLat=0,atSpeed=0;
+      for(let k=0;k<600;k++){T+=.05;
+        Object.assign(me,{x:lead.ex,y:lead.ey,ex:lead.ex,ey:lead.ey,hx:lead.hx,hy:lead.hy,v:lead.v,travelA:Math.atan2(lead.hy,lead.hx)});
+        cop.dest=[me.x,me.y];const h0=Math.atan2(cop.hy,cop.hx);stepTraffic(.05,T,true);
+        const yawRate=Math.abs(mod(Math.atan2(cop.hy,cop.hx)-h0+Math.PI,TAU)-Math.PI)/.05; // (from its heading, whatever drives it)
+        gap+=near(cop.x,cop.y,lead.ex,lead.ey)/600;inside+=!carBodyClear(cop.x,cop.y,cop.hx,cop.hy);
+        if(Math.abs(cop.v)>=.3){atSpeed++;peakLat=Math.max(peakLat,yawRate*Math.abs(cop.v));}
+      }
+      return {gap,inside,peakLat,atSpeed};
+    })())`));
+    assert.ok(r.gap < 2 && r.inside === 0, `seed ${seed}: ${JSON.stringify(r)}`);
+    assert.ok(r.atSpeed > 300 && r.peakLat < 2.4, `on the tyres, within their grip: ${JSON.stringify(r)}`);
+  }
+});

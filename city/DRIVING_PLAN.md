@@ -4,7 +4,14 @@ Ideas for making the car drive like a car, in the order they should be built. Mo
 a model with real tyre forces and a velocity vector. Bolting drift scoring or tuning onto the old kinematic model would
 mean redoing it.
 
-Status: Tier 1 (#1 and #2) for the player's car is the first chunk, `city/vehicle-physics.js`. Everything else is open.
+Status:
+- #1 and #2 done for the player's car (`city/vehicle-physics.js`, PR #589).
+- #3 in part: cruisers in close pursuit and rejoining traffic drive on the tyre model above a crawl (`steerCruiser`,
+  traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
+  manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency
+  vehicles on a call still follow their lanes; they move onto the model when a knock puts them out of lane (#4).
+- You can get out of the car at any speed. The car stops where you left it; once #4 is in, a car you bail out of
+  should roll on, empty, until it stops or hits something.
 
 ## Where it started (December 2026)
 
