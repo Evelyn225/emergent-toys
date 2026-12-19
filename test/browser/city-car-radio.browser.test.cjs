@@ -256,3 +256,9 @@ test('a car that goes up takes its radio with it: the stream stops and stays sto
     return {paused:__radioEl.paused,car:radio.car,cur:radio.cur};});
   assert.deepEqual(r,{paused:true,car:null,cur:null});
 }));
+
+test('a shop\'s music carries about 20 m out of its door and is gone by 25 m',()=>withPage(async p=>{
+  const r=await p.evaluate(()=>{mode='walk';room=null;const at=audioWorldPosition(mode,room,px,py),g=d=>radioHeard({who:'venue',at:[at[0]+d,at[1]],...RADIO_SHOP_OUT}).gain;return {near:g(1),mid:g(2),edge:g(2.5),past:g(2.7)};});
+  assert.ok(r.near>r.mid&&r.mid>0.002,`heard nearby (${r.near}, ${r.mid})`);
+  assert.ok(r.edge<=0.002&&r.past<=0.002,`gone by 25 m (${r.edge}, ${r.past})`);
+}));

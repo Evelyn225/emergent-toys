@@ -62230,7 +62230,7 @@ function venueMusic(k, word, cell, suite) {
 const shopRadioCell = (sh, cell) => sh.radioCell ||= [...cell];
 // walking past a shop with music on: you hear it through its walls, and the stream's loading from the moment you're in
 // earshot, so it's already playing when you go in. The nearest one (the one already on, by a little)
-const RADIO_STREET_R = 3; // cells: as far as a shop's music carries (its door's range)
+const RADIO_STREET_R = 2.5; // cells: as far as a shop's music carries (its door's range)
 const RADIO_STREET_LOAD = 4; // cells: from here a shop's stream starts, silent, so it's playing by the time you hear it
 // heard from outside: through a glass front and an open door, so clear enough to make out, fading to nothing by 30m
 const RADIO_SHOP_OUT = { range: RADIO_STREET_R, ref: 1, muffle: 1800, shell: 0.9 };
@@ -62269,7 +62269,7 @@ function radioWanted() {
   const parked = !inCar && radio.genre >= 0 && radio.car && !radio.car.wrecked && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
   if (!parked || radioHeard(parked).gain <= 0.002) { const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
   if (parked) return parked; // (cells are 10m: a car stereo through shut doors, gone by 40m)
-  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, ...RADIO_SHOP_OUT }; // (a shop's music out of its door: gone by 30m)
+  if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, ...RADIO_SHOP_OUT }; // (a shop's music out of its door: gone by 25m)
   return null;
 }
 // tune the stream to a source (a car's genre, the boombox, a shop)
