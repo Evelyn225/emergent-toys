@@ -821,7 +821,7 @@ function vehicleStep(c, a, inp, dt) {
     // the wheel: toward where you're steering, at most full lock for this speed; sliding, the aids point the front
     // wheels some of the way along where the car is actually going (counter-steer)
     const beta = u > DRIVE.slow ? Math.atan2(w, u) : 0;
-    let target = inp.s * steerLock(Math.abs(u), H);
+    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0); // (a wheel knocked out of line: it pulls, damage.js)
     if (Math.abs(beta) > 0.06) target += counter * (beta - Math.sign(beta) * 0.06);
     target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
     d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);
@@ -1035,6 +1035,9 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const ix = nx * j + tx * jt, iy = ny * j + ty * jt; // (the impulse on B, pushing it away from A; A gets the opposite)
   setCarVelocity(A, avx - ix * ima, avy - iy * ima); A.yawV = wa - (rax * iy - ray * ix) * iia;
   if (!fixedB) { setCarVelocity(B, bvx + ix * imb, bvy + iy * imb); B.yawV = wb + (rbx * iy - rby * ix) * iib; }
+  // where each was hit (damage.js): the front, a wheel, a mirror, a bumper
+  carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
+  carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
   return closing;
 }
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
@@ -6075,6 +6078,7 @@ function stepLooseCar(c, dt) {
     const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
     if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
       if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
+      if (Math.abs(c.v) > 0.3) carWoundToward(c, Math.cos(c.travelA) * Math.sign(c.v), Math.sin(c.travelA) * Math.sign(c.v), crashDamage(Math.abs(c.v)) * 0.5, Math.abs(c.v), hx, hy);
       c.v = 0; c.yawV = 0; break;
     }
     const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));
@@ -6734,7 +6738,7 @@ function damageCar(c, n) {
   if (c.dmg >= DMG_FIRE && c.fireT == null) c.fireT = 0; // alight
   if (c.fireT != null && !playerCar(c) && !c.parked) { c.parked = true; c.v = 0; c.ex = c.x; c.ey = c.y; c.pursuit = false; c.bail = true; } // (whoever's driving it stops and gets out)
 }
-const carPower = c => !c || !c.dmg ? 1 : c.dmg >= DMG_BAD ? 0.7 : c.dmg >= DMG_SMOKE ? 0.9 : 1; // the share of its top speed it can still make
+const carPower = c => (!c || !c.dmg ? 1 : c.dmg >= DMG_BAD ? 0.7 : c.dmg >= DMG_SMOKE ? 0.9 : 1) * woundPower(c); // the share of its top speed it can still make (a holed radiator: less again)
 const burning = c => c.fireT != null && !c.wrecked;
 // every frame: fires burn down to the bang; returns the cars that have just gone up
 function stepCarFires(dt) {
@@ -6742,7 +6746,85 @@ function stepCarFires(dt) {
   for (const c of cars) if (burning(c) && !c.remote && (!fireActive(c.fireIncident)||c.fireIncident.volatile&&!(c.fireIncident.wetUntil>T)) && (c.fireT += dt) >= BURN_T) { c.wrecked = true; c.v = 0; c.boomT = T; out.push(c); }
   return out;
 }
-function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; }
+function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; c.wounds = null; }
+
+// ---- where it was hit (DRIVING_PLAN.md #5). A knock lands on one part of the car, and what breaks depends on which:
+// the front (enough of it and the radiator goes: steam, and the engine's down on power), a wheel (knocked out of line,
+// so the car pulls that way; and its hubcap's off down the road), a wing mirror (snapped off by anything along the
+// side), a bumper (a hard knock leaves it hanging and dragging sparks; another, or a few hundred metres of that, tears it
+// off into the road). c.wounds holds it all; a respray (repairCar) puts it right. On screen: damage-fx.js.
+// n: the knock's damage (crashDamage's scale, before the car's strength); speed: how fast the two met, units/s
+const WOUND = {
+  radiator: 10,  // this much damage to the front, all told, and the radiator's holed
+  hang: 7,       // a knock this hard on either end leaves its bumper hanging
+  tear: 3,       // and one this hard on a hanging bumper tears it off
+  drag: 30,      // or after dragging it this far (cells: 300 m)
+  wheel: 3,      // this hard near a wheel bends it out of line
+  hubcap: 4,     // and this hard knocks its hubcap off
+  toe: 0.004,    // radians of steering a bent wheel adds (a knock of 8), up to toeMax: a pull you can feel but hold
+  toeMax: 0.011,
+  mirror: 0.5,   // a mirror snaps off at anything along that side faster than this (18 km/h)
+  power: 0.88,   // a holed radiator: the share of its top speed it still makes, and of its pull
+};
+const carWounds = c => c.wounds ??= { front: 0, radiator: false, toe: 0, mirrors: 0, hang: 0, bumpers: 0, hubs: 0, drag: 0 };
+// what's broken or come off since damage-fx.js last looked: { c, what: 'radiator' | 'wheel' | 'hubcap' | 'mirror' |
+// 'hang' | 'bumper', u, v (where on the car: along it, across it, world units), side, speed (of the knock) }
+const WOUND_EVENTS = [];
+function woundEvent(c, what, u, v, side = 0, speed = 0) { WOUND_EVENTS.push({ c, what, u, v, side, speed }); if (WOUND_EVENTS.length > 32) WOUND_EVENTS.shift(); }
+// c hit at (u, v) in its own frame: u along it (+ forward), v across (+ to its right: the side drawMirrors puts at +)
+function carWound(c, u, v, n, speed) {
+  if (!c || c.wrecked || c.remote || !(n > 0 || speed > WOUND.mirror)) return;
+  const [hl, hw] = carFootprint(c), fu = clamp(u / hl, -1, 1), fv = clamp(v / hw, -1, 1), W = carWounds(c);
+  const end = Math.abs(fu) > 0.7 && Math.abs(fu) >= Math.abs(fv) * 0.9 ? Math.sign(fu) : 0; // (a corner is both)
+  const side = Math.abs(fv) > 0.6 && Math.abs(fv) >= Math.abs(fu) * 0.9 - 0.1 ? Math.sign(fv) : 0;
+  if (end > 0 && n > 0 && (W.front += n) >= WOUND.radiator && !W.radiator) { W.radiator = true; woundEvent(c, 'radiator', hl, 0); }
+  if (end) {
+    const bit = end > 0 ? 1 : 2;
+    if (!(W.bumpers & bit)) {
+      if (W.hang & bit && n >= WOUND.tear) { W.hang &= ~bit; W.bumpers |= bit; woundEvent(c, 'bumper', end * hl, 0); }
+      else if (!(W.hang & bit) && n >= WOUND.hang) { W.hang |= bit; W.drag = 0; woundEvent(c, 'hang', end * hl, 0); }
+    }
+  }
+  if (Math.abs(fv) > 0.55 && Math.abs(fu) > 0.32 && n >= WOUND.wheel) { // near a wheel: side on, or the corner
+    const front = fu > 0, sd = Math.sign(fv) || 1, was = W.toe;
+    W.toe = clamp(W.toe + sd * WOUND.toe * Math.min(1.5, n / 8) * (front ? 1 : 0.5), -WOUND.toeMax, WOUND.toeMax); // (it pulls toward the side it was hit; a bent back wheel, less)
+    if (Math.abs(W.toe) > Math.abs(was) + 1e-6) woundEvent(c, 'wheel', fu * hl, sd * hw, sd);
+    const bit = 1 << ((front ? 0 : 2) + (sd > 0 ? 1 : 0));
+    if (n >= WOUND.hubcap && !(W.hubs & bit)) { W.hubs |= bit; woundEvent(c, 'hubcap', (front ? 1 : -1) * hl * 0.62, sd * hw, sd, speed); }
+  }
+  if (side && fu > -0.45 && speed > WOUND.mirror) { // (the mirrors stand off the front of the doors)
+    const bit = side > 0 ? 2 : 1;
+    if (!(W.mirrors & bit)) { W.mirrors |= bit; woundEvent(c, 'mirror', hl * 0.35, side * hw, side, speed); }
+  }
+}
+// hit at a world point (x, y): the car at (cx, cy), facing (hx, hy)
+function carWoundAt(c, x, y, n, speed, cx = c.x, cy = c.y, hx = c.hx, hy = c.hy) {
+  const rx = rel(x - cx), ry = rel(y - cy);
+  carWound(c, rx * hx + ry * hy, -rx * hy + ry * hx, n, speed);
+}
+// into a wall along (nx, ny) (a unit vector): the part of it furthest that way takes it
+function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
+  const [hl, hw] = carFootprint(c), du = nx * hx + ny * hy, dv = -nx * hy + ny * hx;
+  carWound(c, hl * clamp(du * 3, -1, 1), hw * clamp(dv * 3, -1, 1), n, speed);
+}
+// every frame: a hanging bumper drags along under any car that's moving, till it's torn off
+function stepWounds(dt) {
+  for (const c of cars) {
+    const W = c.wounds;
+    if (!W || !W.hang || c.wrecked) continue;
+    if ((W.drag += Math.abs(c.v || 0) * dt) < WOUND.drag) continue;
+    const bit = W.hang & 1 ? 1 : 2, [hl] = carFootprint(c);
+    W.hang &= ~bit; W.bumpers |= bit; W.drag = 0; woundEvent(c, 'bumper', bit === 1 ? hl : -hl, 0);
+  }
+}
+const woundPower = c => c?.wounds?.radiator ? WOUND.power : 1;
+// saved with an owned car (save.js): what's broken stays broken till the respray. (A hanging bumper's saved hanging.)
+const savedWounds = W => ({ front: W.front, radiator: W.radiator, toe: W.toe, mirrors: W.mirrors, hang: W.hang, bumpers: W.bumpers, hubs: W.hubs });
+function loadWounds(o) {
+  const num = (x, lo, hi) => clamp(Number(x) || 0, lo, hi), bits = (x, max) => (Number(x) | 0) & max;
+  return { front: num(o.front, 0, 1e3), radiator: !!o.radiator, toe: num(o.toe, -WOUND.toeMax, WOUND.toeMax), mirrors: bits(o.mirrors, 3),
+    hang: bits(o.hang, 3), bumpers: bits(o.bumpers, 3), hubs: bits(o.hubs, 15), drag: 0 };
+}
 // Real, bounded street incidents shared by dispatch and the player's shifts.
 // Positions outdoors are ten-metre cells; pressure and heat are simulation seconds.
 const cityFires=[];
@@ -20198,7 +20280,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
     return set(i, ' ', 0), true;
   });
   drawWheels(m, vx, vy, hx, hy, axles, R, hw * 0.94, RIMS.steel);
-  if (!m.wrecked && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, co + chl - 0.012, hw * 0.94 - 0.002, 0.072, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true);
+  if (!m.wrecked && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, co + chl - 0.012, hw * 0.94 - 0.002, 0.072, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true, m.wounds?.mirrors);
   const lb = mo + mhl - 0.02; // the light bar, and a lamp on each back corner
   vehicleDrawBox(boxAt(vx + hx * lb, vy + hy * lb, hx, hy, 0.018, hw * 0.85, MH, MH + 0.016), (i, t, L) => {
     const side = HIT.v > 0 ? RED : BLUE, on = !m.wrecked && lightsOn_(m) && strobe() === side;
@@ -20406,7 +20488,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .84 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
       if (lamp) { const on = fobBlinking ? fobHeadlight : true, lit = on && (fobBlinking || lightsOn); BG[i] = lit ? C(WHITE, 15) : C(on ? WHITE : GRAY, on ? 6 + L * .2 : 1.5); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .016, .03)) return true; // the number plate, over the bottom of the grille
-      if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper
+      if (w < 0.02) return m.wounds?.bumpers & 1 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper (torn off: the bare crossmember, damage.js)
       if (w < 0.045 && Math.abs(v) < hw * .5) { BG[i] = C(GRAY, 1 + roadBands(w, .008, .5, fp) * .8); return set(i, ' ', 0), true; } // the grille's slats
       return paint(lvB);
     }
@@ -20424,7 +20506,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
-      if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7);
+      if (w < 0.02) return m.wounds?.bumpers & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
       return paint(lvB - roadLine(Math.abs(w - .062), .004, fp) * .6);
     }
     if (f === 6) return set(i, ' ', 0), true;
@@ -20472,7 +20554,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
-  if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)));
+  if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof
   if (m.kind === 'taxi') vehicleDrawBox(boxAt(vx, vy, hx, hy, 0.03, 0.05, roof, roof + 0.02), (i, t, L) => {
     BG[i] = C(YEL, (lightsOn ? 13 : 9) * (HIT.face === 5 ? 1 : shadeFace(HIT.face))); return set(i, ' ', 0), true;
@@ -21281,9 +21363,10 @@ function plateShade(i, L, v, w, w0, w1, lamp = false) {
 // a wing mirror each side (within MIRROR_NEAR of the eye: beyond, they're less than a cell): a little housing in the body's colour off the front of the door, its glass to the back.
 // u: how far forward; z: its bottom; paint(f, L): the housing
 const MIRROR_NEAR = 4;
-function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false) {
+function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false, gone = 0) { // gone: the ones snapped off (bits: 1 the - side, 2 the +; damage.js carWound)
   const mw = big ? .014 : .009, mt = big ? .03 : .014;
   for (const sd of [-1, 1]) {
+    if (gone & (sd < 0 ? 1 : 2)) continue;
     const v = sd * (hw + mw), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
     vehicleDrawBox(boxAt(x, y, hx, hy, .006, mw, z, z + mt), (i, t, L) => {
       const f = HIT.face;
@@ -21556,7 +21639,7 @@ function drawFireEngine(m, vx, vy, hx, hy) {
   for (const s of [-1, 1]) { const [x, y] = at(b0 + .012, s * hw * .82); vehicleDrawBox(boxAt(x, y, hx, hy, .01, .012, F.bodyTop, F.bodyTop + .012), i => {
     const on = !wreck && lightsOn_(m) && strobe() === (s > 0 ? RED : BLUE); BG[i] = on ? C(WHITE, 15) : C(RED, 4); return set(i, ' ', 0), true; }); }
   // big mirrors out on arms from the front corners of the cab
-  if (!wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, .352, hw + .004, .09, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true);
+  if (!wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, .352, hw + .004, .09, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true, m.wounds?.mirrors);
 }
 // ===== the skatepark drawn (skatepark.js builds it): steel flat bars on posts, granite ledges with steel coping, a
 // concrete manual pad, and the park's smooth concrete with its saw-cut joints. Fine detail fades with distance
@@ -31834,6 +31917,7 @@ function drawParticles(dt) {
     }
   }
   drawBlasts(); // (fireballs: damage-fx.js)
+  drawCarBits(); // (a hubcap, a mirror, a bumper off a car: damage-fx.js)
 }
 // ===== light that falls where the lamps are, indoors. A room is otherwise lit evenly; here each screen cell, from its
 // depth, finds where it is in the room and is brightened under and near the room's own lights (pendants, paper
@@ -33750,8 +33834,10 @@ function stepCarDamage(dt) {
   for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver bails out and runs. E: get out, now!', 4); } // (the driver, out and running; no fare after that)
   if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
+  stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
   if ((carSmokeT -= dt) > 0) return;
   carSmokeT = 0.1;
+  for (const c of cars) if (c.wounds?.radiator && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) < 10) radiatorSteam(c);
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
@@ -33899,6 +33985,98 @@ function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
   if (sleep.t >= 1 && !sleep.done) { sleep.done = true; sleep.lost = applyRespray(me); if ((tod += 1 / 6) >= 24) { tod -= 24; dayNum++; } }
   if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Ten minutes later the shutter rolls up: new paint, the dents knocked out.${sleep.lost ? ' Nobody\'s looking for this car now.' : ''}`, 5); }
   if (sleep.t > 3.2) { sleep = null; fade = 0; }
+}
+
+// ---- where it was hit (the rules: damage.js carWound). What came off lies in the road: a hubcap rolling away and
+// falling flat, a wing mirror, a bumper (CAR_BITS, drawn with the particles). A holed radiator steams out of the
+// grille; a hanging bumper drags sparks off the road behind it. In the driving seat you're told what went.
+const CAR_BITS = []; // { kind: 'hubcap' | 'mirror' | 'bumper', x, y, z, vx, vy, vz, yaw, body, t, seed, down }
+const CAR_BITS_MAX = 24, CAR_BIT_LIFE = 120;
+const WOUND_SAY = {
+  radiator: () => 'Steam out of the grille: the radiator\'s holed. It\'s down on power.',
+  wheel: e => `Something bent at the wheel. It pulls to the ${e.side > 0 ? 'right' : 'left'} now.`,
+  mirror: () => '*CRACK* There goes the wing mirror.',
+  hang: () => 'The bumper\'s hanging off, dragging on the road.',
+  bumper: () => 'The bumper tears off.',
+};
+let woundSparkT = 0, woundScrapeT = 0;
+function carBitOff(e) {
+  const c = e.c, yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
+  const x = worldCoord(c.x + hx * e.u - hy * e.v), y = worldCoord(c.y + hy * e.u + hx * e.v), out = e.side || 0;
+  const bit = { kind: e.what, x, y, z: g0, ground: g0, vx: vx * 0.7, vy: vy * 0.7, vz: 0, yaw, body: c.body, t: T, seed: Math.random(), down: false };
+  const kick = Math.min(1, (e.speed || 0) / 2), along = (Math.random() - 0.5) * 2; // (flung by the knock: off to the side, and some way along the car)
+  if (e.what === 'hubcap') { // off the wheel and away on its edge, the way the knock sends the car (or out from the side, if it hardly moves it)
+    const s = 0.25 + 0.6 * kick, cv = Math.hypot(vx, vy), [dx_, dy_] = cv > 0.15 ? [vx / cv, vy / cv] : [-hy * out, hx * out];
+    bit.vx = vx + (dx_ + hx * along * 0.3) * s; bit.vy = vy + (dy_ + hy * along * 0.3) * s; bit.z = g0 + 0.03;
+  }
+  else if (e.what === 'mirror') { const s = 0.1 + 0.3 * kick; bit.z = g0 + 0.09; bit.vx = vx * 0.5 + (hx * along * 0.5 - hy * out) * s; bit.vy = vy * 0.5 + (hy * along * 0.5 + hx * out) * s; bit.vz = 0.15; }
+  else { bit.kind = 'bumper'; bit.vx = vx * 0.6; bit.vy = vy * 0.6; bit.yaw = yaw + Math.PI / 2 + (Math.random() - 0.5) * 0.6; bit.half = carFootprint(c)[1] * 0.9; }
+  CAR_BITS.push(bit);
+  while (CAR_BITS.length > CAR_BITS_MAX) CAR_BITS.shift();
+}
+function stepCarWounds(dt) {
+  stepWounds(dt);
+  const told = [];
+  for (const e of WOUND_EVENTS.splice(0)) {
+    if (!cars.includes(e.c)) continue;
+    if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.c === me && (mode === 'drive' || mode === 'taxi') && WOUND_SAY[e.what] && !burning(me)) told.push(WOUND_SAY[e.what](e));
+  }
+  if (told.length) say(told.join(' '), 3 + told.length);
+  for (let k = CAR_BITS.length - 1; k >= 0; k--) { // rolling, falling, sliding to a stop
+    const b = CAR_BITS[k], sp = Math.hypot(b.vx, b.vy);
+    if (T - b.t > CAR_BIT_LIFE) { CAR_BITS.splice(k, 1); continue; }
+    if (b.z > b.ground) { b.vz -= 0.98 * dt; b.z = Math.max(b.ground, b.z + b.vz * dt); }
+    if (sp < 1e-3) { b.vx = b.vy = 0; if (b.kind === 'hubcap') b.down = true; continue; }
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (ballBlocked(nx, ny, 0.02)) { b.vx *= -0.4; b.vy *= -0.4; if (b.kind === 'hubcap' && sp < 0.6) b.down = true; continue; } // (off a kerb post, a wall: back a little)
+    b.x = worldCoord(nx); b.y = worldCoord(ny);
+    const drag = b.kind === 'hubcap' && !b.down ? 0.25 : b.kind === 'bumper' ? 2.4 : 1.6; // (a hubcap rolls a long way; a bumper scrapes to a stop)
+    const k1 = Math.max(0, sp - drag * dt) / sp; b.vx *= k1; b.vy *= k1;
+    if (b.kind === 'hubcap' && !b.down) { const turn = (b.seed - 0.5) * 0.9 * dt; const cs = Math.cos(turn), sn = Math.sin(turn); [b.vx, b.vy] = [b.vx * cs - b.vy * sn, b.vx * sn + b.vy * cs]; if (sp < 0.08) b.down = true; } // (curving off as it slows, then over it goes)
+  }
+  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
+  const spark = (woundSparkT -= dt) <= 0;
+  if (spark) woundSparkT = 0.04;
+  for (const c of cars) {
+    const W = c.wounds, sp = Math.abs(c.v || 0);
+    if (!W?.hang || sp < 0.25 || c.wrecked || !spark) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), end = W.hang & 1 ? hl : -hl, g0 = terrainHeight(c.x, c.y);
+    const [vx, vy] = carVelocity(c), n = 1 + (sp > 1 ? 2 : 0);
+    for (let k = 0; k < n; k++) {
+      const v = (Math.random() - 0.5) * hw * 1.6, x = c.x + hx * end - hy * v, y = c.y + hy * end + hx * v;
+      partAdd({ kind: 'spark', x, y, z: g0 + 0.004, vx: -vx * 0.3 + (Math.random() - 0.5) * 0.3, vy: -vy * 0.3 + (Math.random() - 0.5) * 0.3, vz: 0.05 + Math.random() * 0.15, age: 0, life: 0.2 + Math.random() * 0.25, seed: Math.random() });
+    }
+    if (c === me && actx && (woundScrapeT -= 0.04) <= 0) { woundScrapeT = 0.12; tone(actx.currentTime, 110 + Math.random() * 50, 0.1, 0.018 * Math.min(1, sp / 2), 'sawtooth'); }
+  }
+}
+// steam out of a holed radiator's grille (from stepCarDamage's smoke, ten times a second): a wisp on the move, a cloud
+// when it stands
+function radiatorSteam(c) {
+  const [hl, , top] = vehicleDims(c), yaw = carYaw(c), ax = Math.cos(yaw), ay = Math.sin(yaw), still = Math.abs(c.v || 0) < 0.3;
+  if (!still && Math.random() < 0.5) return;
+  const g0 = terrainHeight(c.x, c.y);
+  haze.push({ at: '', kind: 'steam', s: 0.1, x: c.x + ax * (hl + 0.01) + (Math.random() - 0.5) * 0.04, y: c.y + ay * (hl + 0.01) + (Math.random() - 0.5) * 0.04, z: g0 + Math.min(top * 0.6, 0.08),
+    r: 0.03, rMax: still ? 0.16 : 0.1, vx: 0, vy: 0, vz: 0.1, life: 1, fade: 1 / 2.2, seed: Math.random() * 100 });
+}
+// into the scene with the particles (particles.js drawParticles): each bit a speck or a few
+function drawCarBits() {
+  const lit = Math.max(0.35, amb);
+  for (const b of CAR_BITS) {
+    if (Math.abs(rel(b.x - px)) > 8 || Math.abs(rel(b.y - py)) > 8) continue;
+    if (b.kind === 'hubcap') {
+      if (b.down) speck(b.x, b.y, b.ground + 0.003, '-', C(GRAY, 3 + 6 * lit), 0.97);
+      else speck(b.x, b.y, b.ground + 0.03, 'oO0O'[Math.floor((T - b.t) * 10 + b.seed * 4) & 3], C(GRAY, 4 + 8 * lit));
+    } else if (b.kind === 'mirror') speck(b.x, b.y, b.z + 0.006, b.z > b.ground ? '\'' : ']', C(b.body ?? GRAY, 3 + 7 * lit), 0.97);
+    else { // a bumper: a bent bar lying across the road, a speck a cell along it (its end kinked up)
+      const n = clamp(Math.round(2 * b.half * projX / Math.max(0.05, Math.hypot(rel(b.x - px), rel(b.y - py)))), 2, 40);
+      for (let k = 0; k <= n; k++) {
+        const s = (k / n * 2 - 1) * b.half, x = b.x + Math.cos(b.yaw) * s, y = b.y + Math.sin(b.yaw) * s, kink = k === n;
+        speck(x, y, b.ground + 0.006 + (kink ? 0.006 : 0), kink ? '/' : '=', C(b.body ?? GRAY, 3 + 6 * lit), 0.97);
+      }
+    }
+  }
 }
 function drawFirePlume(vx,vy,z,width,height,seed,strength=1){
   if(strength<=0||dx*vx+dy*vy<.05||dx*vx+dy*vy>vis||!inView(vx,vy,width+.02))return;
@@ -59847,7 +60025,7 @@ function saveGame() {
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
     journey:saveCityJourney(),
-    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
+    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) } })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
 }
 function loadGame() {
@@ -59912,6 +60090,7 @@ function loadGame() {
     const o = spawnOwnedCar(c.model, c.x, c.y, c.hx, c.hy, true);
     if (Number.isInteger(c.body)) o.body = c.body; // (resprayed)
     if (c.wrecked) { o.dmg = DMG_FIRE; o.wrecked = true; } else if (c.dmg > 0) o.dmg = clamp(c.dmg, 0, DMG_FIRE - 1); // (a fire's out by the time you're back)
+    if (!c.wrecked && c.wounds) o.wounds = loadWounds(c.wounds); // (a bent wheel, a holed radiator, the bits gone: damage.js)
   }
   ensureCarKeys();
   loadBoats(d.boats);
@@ -62894,7 +63073,7 @@ function drive(dt) {
   if (c.steerHeld > 0.25) { c.indicate = steerSide; c.indicateUntil = T + 0.6; }
   else if (!(c.indicateUntil > T)) c.indicate = 0;
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
-  const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
+  const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel * woundPower(c);
   const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
   c.travelA ??= oldA;
   separateCars(c); // (pressed into another car: pushed apart first, so you're never stuck inside one: traffic.js)
@@ -62972,6 +63151,7 @@ function drive(dt) {
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
+    if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall

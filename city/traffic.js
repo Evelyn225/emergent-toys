@@ -317,6 +317,7 @@ function stepLooseCar(c, dt) {
     const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
     if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
       if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
+      if (Math.abs(c.v) > 0.3) carWoundToward(c, Math.cos(c.travelA) * Math.sign(c.v), Math.sin(c.travelA) * Math.sign(c.v), crashDamage(Math.abs(c.v)) * 0.5, Math.abs(c.v), hx, hy);
       c.v = 0; c.yawV = 0; break;
     }
     const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));

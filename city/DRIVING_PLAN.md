@@ -39,6 +39,14 @@ Status:
 - Crash damage softened by about a quarter (after play-testing: cars broke too soon). `crashDamage` is 16 per unit of
   impact speed over 0.6 (was 22), so a flat-out wall hit is 26 rather than 35 and a car takes four or so big hits to
   catch fire; cruiser knocks are scaled the same.
+- #5 done: damage by where you were hit (`carWound` in damage.js, fed by `carImpulse` for every car-on-car knock and
+  by the wall code; damage-fx.js for what you see). 10 damage to the front, all told, holes the radiator: steam out of
+  the grille and 88% of the power. A knock of 7 on either end leaves that bumper hanging, dragging sparks (and a scrape
+  in the driving seat) till another knock or 300 m tears it off into the road; the car drawn then shows the bare
+  crossmember. A hit near a wheel bends it toward that side (0.004 rad a knock, at most 0.011: about 5°/s of pull at
+  72 km/h) and from 4 knocks its hubcap off, rolling away down the street and falling flat. Anything along a side
+  above 18 km/h snaps that mirror off. You're told what went. Saved with an owned car; the respray puts it right.
+  Not done: a hanging bumper drawn hanging, the hubcap missing from the wheel drawn, other players seeing it (net).
 
 ## Where it started (December 2026)
 

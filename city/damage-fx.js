@@ -7,8 +7,10 @@ function stepCarDamage(dt) {
   for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver bails out and runs. E: get out, now!', 4); } // (the driver, out and running; no fare after that)
   if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
+  stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
   if ((carSmokeT -= dt) > 0) return;
   carSmokeT = 0.1;
+  for (const c of cars) if (c.wounds?.radiator && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) < 10) radiatorSteam(c);
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
@@ -156,4 +158,96 @@ function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
   if (sleep.t >= 1 && !sleep.done) { sleep.done = true; sleep.lost = applyRespray(me); if ((tod += 1 / 6) >= 24) { tod -= 24; dayNum++; } }
   if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Ten minutes later the shutter rolls up: new paint, the dents knocked out.${sleep.lost ? ' Nobody\'s looking for this car now.' : ''}`, 5); }
   if (sleep.t > 3.2) { sleep = null; fade = 0; }
+}
+
+// ---- where it was hit (the rules: damage.js carWound). What came off lies in the road: a hubcap rolling away and
+// falling flat, a wing mirror, a bumper (CAR_BITS, drawn with the particles). A holed radiator steams out of the
+// grille; a hanging bumper drags sparks off the road behind it. In the driving seat you're told what went.
+const CAR_BITS = []; // { kind: 'hubcap' | 'mirror' | 'bumper', x, y, z, vx, vy, vz, yaw, body, t, seed, down }
+const CAR_BITS_MAX = 24, CAR_BIT_LIFE = 120;
+const WOUND_SAY = {
+  radiator: () => 'Steam out of the grille: the radiator\'s holed. It\'s down on power.',
+  wheel: e => `Something bent at the wheel. It pulls to the ${e.side > 0 ? 'right' : 'left'} now.`,
+  mirror: () => '*CRACK* There goes the wing mirror.',
+  hang: () => 'The bumper\'s hanging off, dragging on the road.',
+  bumper: () => 'The bumper tears off.',
+};
+let woundSparkT = 0, woundScrapeT = 0;
+function carBitOff(e) {
+  const c = e.c, yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
+  const x = worldCoord(c.x + hx * e.u - hy * e.v), y = worldCoord(c.y + hy * e.u + hx * e.v), out = e.side || 0;
+  const bit = { kind: e.what, x, y, z: g0, ground: g0, vx: vx * 0.7, vy: vy * 0.7, vz: 0, yaw, body: c.body, t: T, seed: Math.random(), down: false };
+  const kick = Math.min(1, (e.speed || 0) / 2), along = (Math.random() - 0.5) * 2; // (flung by the knock: off to the side, and some way along the car)
+  if (e.what === 'hubcap') { // off the wheel and away on its edge, the way the knock sends the car (or out from the side, if it hardly moves it)
+    const s = 0.25 + 0.6 * kick, cv = Math.hypot(vx, vy), [dx_, dy_] = cv > 0.15 ? [vx / cv, vy / cv] : [-hy * out, hx * out];
+    bit.vx = vx + (dx_ + hx * along * 0.3) * s; bit.vy = vy + (dy_ + hy * along * 0.3) * s; bit.z = g0 + 0.03;
+  }
+  else if (e.what === 'mirror') { const s = 0.1 + 0.3 * kick; bit.z = g0 + 0.09; bit.vx = vx * 0.5 + (hx * along * 0.5 - hy * out) * s; bit.vy = vy * 0.5 + (hy * along * 0.5 + hx * out) * s; bit.vz = 0.15; }
+  else { bit.kind = 'bumper'; bit.vx = vx * 0.6; bit.vy = vy * 0.6; bit.yaw = yaw + Math.PI / 2 + (Math.random() - 0.5) * 0.6; bit.half = carFootprint(c)[1] * 0.9; }
+  CAR_BITS.push(bit);
+  while (CAR_BITS.length > CAR_BITS_MAX) CAR_BITS.shift();
+}
+function stepCarWounds(dt) {
+  stepWounds(dt);
+  const told = [];
+  for (const e of WOUND_EVENTS.splice(0)) {
+    if (!cars.includes(e.c)) continue;
+    if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.c === me && (mode === 'drive' || mode === 'taxi') && WOUND_SAY[e.what] && !burning(me)) told.push(WOUND_SAY[e.what](e));
+  }
+  if (told.length) say(told.join(' '), 3 + told.length);
+  for (let k = CAR_BITS.length - 1; k >= 0; k--) { // rolling, falling, sliding to a stop
+    const b = CAR_BITS[k], sp = Math.hypot(b.vx, b.vy);
+    if (T - b.t > CAR_BIT_LIFE) { CAR_BITS.splice(k, 1); continue; }
+    if (b.z > b.ground) { b.vz -= 0.98 * dt; b.z = Math.max(b.ground, b.z + b.vz * dt); }
+    if (sp < 1e-3) { b.vx = b.vy = 0; if (b.kind === 'hubcap') b.down = true; continue; }
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (ballBlocked(nx, ny, 0.02)) { b.vx *= -0.4; b.vy *= -0.4; if (b.kind === 'hubcap' && sp < 0.6) b.down = true; continue; } // (off a kerb post, a wall: back a little)
+    b.x = worldCoord(nx); b.y = worldCoord(ny);
+    const drag = b.kind === 'hubcap' && !b.down ? 0.25 : b.kind === 'bumper' ? 2.4 : 1.6; // (a hubcap rolls a long way; a bumper scrapes to a stop)
+    const k1 = Math.max(0, sp - drag * dt) / sp; b.vx *= k1; b.vy *= k1;
+    if (b.kind === 'hubcap' && !b.down) { const turn = (b.seed - 0.5) * 0.9 * dt; const cs = Math.cos(turn), sn = Math.sin(turn); [b.vx, b.vy] = [b.vx * cs - b.vy * sn, b.vx * sn + b.vy * cs]; if (sp < 0.08) b.down = true; } // (curving off as it slows, then over it goes)
+  }
+  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
+  const spark = (woundSparkT -= dt) <= 0;
+  if (spark) woundSparkT = 0.04;
+  for (const c of cars) {
+    const W = c.wounds, sp = Math.abs(c.v || 0);
+    if (!W?.hang || sp < 0.25 || c.wrecked || !spark) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), end = W.hang & 1 ? hl : -hl, g0 = terrainHeight(c.x, c.y);
+    const [vx, vy] = carVelocity(c), n = 1 + (sp > 1 ? 2 : 0);
+    for (let k = 0; k < n; k++) {
+      const v = (Math.random() - 0.5) * hw * 1.6, x = c.x + hx * end - hy * v, y = c.y + hy * end + hx * v;
+      partAdd({ kind: 'spark', x, y, z: g0 + 0.004, vx: -vx * 0.3 + (Math.random() - 0.5) * 0.3, vy: -vy * 0.3 + (Math.random() - 0.5) * 0.3, vz: 0.05 + Math.random() * 0.15, age: 0, life: 0.2 + Math.random() * 0.25, seed: Math.random() });
+    }
+    if (c === me && actx && (woundScrapeT -= 0.04) <= 0) { woundScrapeT = 0.12; tone(actx.currentTime, 110 + Math.random() * 50, 0.1, 0.018 * Math.min(1, sp / 2), 'sawtooth'); }
+  }
+}
+// steam out of a holed radiator's grille (from stepCarDamage's smoke, ten times a second): a wisp on the move, a cloud
+// when it stands
+function radiatorSteam(c) {
+  const [hl, , top] = vehicleDims(c), yaw = carYaw(c), ax = Math.cos(yaw), ay = Math.sin(yaw), still = Math.abs(c.v || 0) < 0.3;
+  if (!still && Math.random() < 0.5) return;
+  const g0 = terrainHeight(c.x, c.y);
+  haze.push({ at: '', kind: 'steam', s: 0.1, x: c.x + ax * (hl + 0.01) + (Math.random() - 0.5) * 0.04, y: c.y + ay * (hl + 0.01) + (Math.random() - 0.5) * 0.04, z: g0 + Math.min(top * 0.6, 0.08),
+    r: 0.03, rMax: still ? 0.16 : 0.1, vx: 0, vy: 0, vz: 0.1, life: 1, fade: 1 / 2.2, seed: Math.random() * 100 });
+}
+// into the scene with the particles (particles.js drawParticles): each bit a speck or a few
+function drawCarBits() {
+  const lit = Math.max(0.35, amb);
+  for (const b of CAR_BITS) {
+    if (Math.abs(rel(b.x - px)) > 8 || Math.abs(rel(b.y - py)) > 8) continue;
+    if (b.kind === 'hubcap') {
+      if (b.down) speck(b.x, b.y, b.ground + 0.003, '-', C(GRAY, 3 + 6 * lit), 0.97);
+      else speck(b.x, b.y, b.ground + 0.03, 'oO0O'[Math.floor((T - b.t) * 10 + b.seed * 4) & 3], C(GRAY, 4 + 8 * lit));
+    } else if (b.kind === 'mirror') speck(b.x, b.y, b.z + 0.006, b.z > b.ground ? '\'' : ']', C(b.body ?? GRAY, 3 + 7 * lit), 0.97);
+    else { // a bumper: a bent bar lying across the road, a speck a cell along it (its end kinked up)
+      const n = clamp(Math.round(2 * b.half * projX / Math.max(0.05, Math.hypot(rel(b.x - px), rel(b.y - py)))), 2, 40);
+      for (let k = 0; k <= n; k++) {
+        const s = (k / n * 2 - 1) * b.half, x = b.x + Math.cos(b.yaw) * s, y = b.y + Math.sin(b.yaw) * s, kink = k === n;
+        speck(x, y, b.ground + 0.006 + (kink ? 0.006 : 0), kink ? '/' : '=', C(b.body ?? GRAY, 3 + 6 * lit), 0.97);
+      }
+    }
+  }
 }

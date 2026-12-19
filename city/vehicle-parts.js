@@ -146,9 +146,10 @@ function plateShade(i, L, v, w, w0, w1, lamp = false) {
 // a wing mirror each side (within MIRROR_NEAR of the eye: beyond, they're less than a cell): a little housing in the body's colour off the front of the door, its glass to the back.
 // u: how far forward; z: its bottom; paint(f, L): the housing
 const MIRROR_NEAR = 4;
-function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false) {
+function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false, gone = 0) { // gone: the ones snapped off (bits: 1 the - side, 2 the +; damage.js carWound)
   const mw = big ? .014 : .009, mt = big ? .03 : .014;
   for (const sd of [-1, 1]) {
+    if (gone & (sd < 0 ? 1 : 2)) continue;
     const v = sd * (hw + mw), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
     vehicleDrawBox(boxAt(x, y, hx, hy, .006, mw, z, z + mt), (i, t, L) => {
       const f = HIT.face;
@@ -421,5 +422,5 @@ function drawFireEngine(m, vx, vy, hx, hy) {
   for (const s of [-1, 1]) { const [x, y] = at(b0 + .012, s * hw * .82); vehicleDrawBox(boxAt(x, y, hx, hy, .01, .012, F.bodyTop, F.bodyTop + .012), i => {
     const on = !wreck && lightsOn_(m) && strobe() === (s > 0 ? RED : BLUE); BG[i] = on ? C(WHITE, 15) : C(RED, 4); return set(i, ' ', 0), true; }); }
   // big mirrors out on arms from the front corners of the cab
-  if (!wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, .352, hw + .004, .09, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true);
+  if (!wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, .352, hw + .004, .09, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true, m.wounds?.mirrors);
 }

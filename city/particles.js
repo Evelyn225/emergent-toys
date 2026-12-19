@@ -201,4 +201,5 @@ function drawParticles(dt) {
     }
   }
   drawBlasts(); // (fireballs: damage-fx.js)
+  drawCarBits(); // (a hubcap, a mirror, a bumper off a car: damage-fx.js)
 }

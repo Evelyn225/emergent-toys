@@ -34,6 +34,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `separateCars`, `knockLoose`/`stepLooseCar`/`rejoinLane` in traffic.js, and the suspension (`suspensionStep`,
   `roadBump`, `carSprung`, `carRide`). One-line hooks into the car-visuals files: `vehicleLean` returns `carSprung(m)`
   when a car has it, `drawVehicle` lifts the body by its bounce, and render.js adds `carRide` to the eye and horizon.
+  Damage by where it was hit (`carWound`, damage.js; props, steam and sparks in damage-fx.js): `drawMirrors` takes a
+  `gone` bitmask (callers pass `m.wounds?.mirrors`), and `drawVehicleBody`'s bumper band goes grey when
+  `m.wounds.bumpers` says it's torn off.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

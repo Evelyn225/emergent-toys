@@ -74,7 +74,7 @@ function vehicleStep(c, a, inp, dt) {
     // the wheel: toward where you're steering, at most full lock for this speed; sliding, the aids point the front
     // wheels some of the way along where the car is actually going (counter-steer)
     const beta = u > DRIVE.slow ? Math.atan2(w, u) : 0;
-    let target = inp.s * steerLock(Math.abs(u), H);
+    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0); // (a wheel knocked out of line: it pulls, damage.js)
     if (Math.abs(beta) > 0.06) target += counter * (beta - Math.sign(beta) * 0.06);
     target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
     d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);
@@ -288,5 +288,8 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const ix = nx * j + tx * jt, iy = ny * j + ty * jt; // (the impulse on B, pushing it away from A; A gets the opposite)
   setCarVelocity(A, avx - ix * ima, avy - iy * ima); A.yawV = wa - (rax * iy - ray * ix) * iia;
   if (!fixedB) { setCarVelocity(B, bvx + ix * imb, bvy + iy * imb); B.yawV = wb + (rbx * iy - rby * ix) * iib; }
+  // where each was hit (damage.js): the front, a wheel, a mirror, a bumper
+  carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
+  carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
   return closing;
 }
