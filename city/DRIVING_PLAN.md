@@ -1,0 +1,88 @@
+# Driving mechanics plan
+
+Ideas for making the car drive like a car, in the order they should be built. Most of tiers 2 to 5 depend on tier 1:
+a model with real tyre forces and a velocity vector. Bolting drift scoring or tuning onto the old kinematic model would
+mean redoing it.
+
+Status: Tier 1 (#1 and #2) for the player's car is the first chunk, `city/vehicle-physics.js`. Everything else is open.
+
+## Where it started (December 2026)
+
+`drive()` in `main.js` was a kinematic arcade model: one scalar speed `c.v`, the heading `a` turned directly by the
+steering, and the travel direction `c.travelA` chasing the heading at an exponential rate (a fake slip angle).
+
+- Yaw rate didn't depend on speed: full lock was 1.8 rad/s above 5 m/s whatever the speed, about 4 g of cornering at
+  top speed. Turning at 80 km/h was as twitchy as at 20. No understeer.
+- Grip never ran out. The travel direction always caught up at 10 x traction a second, so the car only slid with the
+  handbrake or on a wet road. No power oversteer, no lift-off oversteer.
+- Keyboard steering went to full lock at once, with no ramp and no self-centring.
+- Hitting a car didn't push it (`hitCar.v *= 0.5`). Wall hits split speed along the grid axes, so nothing spun. The PIT
+  spin is a scripted timer (`spunT`).
+- Engine sound: one sawtooth whose pitch follows speed. No gears, no RPM.
+- Rolling resistance linear in speed, no aero drag.
+
+## Tier 1: the foundation
+
+1. **Two-axle physics model with tyre slip** (`vehicle-physics.js`, fixed sub-steps). Each axle has a slip angle and a
+   simple tyre curve; braking and throttle use up part of the grip available for cornering (friction circle). Weight
+   shifts forward under braking and back under throttle. Per-car mass, wheelbase (from the footprint), centre-of-gravity
+   height and drive layout: rear-wheel drive for sports and police, front-wheel drive for hatch and taxi, all-wheel drive
+   for the SUV. Lift-off oversteer, trail braking, power slides and understeer come out of the model.
+2. **Driving aids** so it stays approachable: counter-steer help, stability control per car (high on the van, low on
+   the sports car), traction control, and a sim/arcade setting. Keyboard steering ramps in and self-centres; full lock
+   shrinks with speed.
+3. **One model for everyone.** Cop cruisers (`steerCruiser`), traffic and other players (`net.js`) on the same physics,
+   so NPCs skid in the rain, lose it in chases and pile into each other.
+
+## Tier 2: the car as a physical object
+
+4. **Crashes with real momentum and spin.** Impulse collisions with angular momentum. Clip a parked car's rear corner
+   and it spins. The PIT becomes physics, so the player can do it to cops.
+5. **Damage by where you were hit**, on top of `vehicle-parts.js`: a front hit steams the radiator and cuts power, a hit
+   near a wheel knocks the alignment out so it pulls to one side, mirrors snap off and lie in the road as props, a bumper
+   hangs and drags sparks, a hubcap rolls away down the street.
+6. **Tyres with state**: temperature and wear, shot out with `gun.js`, spike strips at police roadblocks, running on the
+   rim with sparks and a pull to one side, fixed at the auto repair.
+7. **Suspension**: a spring and damper at each of `vehicleGroundFrame`'s four contacts. Body roll, dive and squat in the
+   chase cam and on the first-person horizon. The repair patches and trenches in `road-surface.js` become real bumps;
+   kerbs jolt; the pavement is rough.
+8. **Airtime**: hill crests, garage ramps and the skate ramps (cars are blocked from them now by
+   `skateRampCarClear`). Landings compress the suspension; hard ones cause damage. Hidden stunt jumps as collectibles.
+
+## Tier 3: surfaces and sound
+
+9. **Surfaces beyond wet and snow**: grass in the gardens, gravel at the cabin cove, sand on the beach, tram rails that
+   go slippery in the rain, painted lines slick when wet, puddles that make you aquaplane and throw spray, ice under
+   bridges, oil from cars leaking past `DMG_SMOKE`.
+10. **A drivetrain you can hear**: gears and RPM (automatic, manual optional); engine sound built from RPM with a
+    character per kind (police V8 burble, hatch buzz, van diesel clatter); turbo whistle and backfire pops on the sports
+    car; rev-limiter bounce; burnouts on rear-wheel-drive cars (throttle and brake) with smoke and rubber; tyre squeal
+    from actual slip rather than the `drifting` flag; wind noise rising with speed squared.
+
+## Tier 4: feel and presentation
+
+11. **Camera**: FOV widens with speed, the chase cam lags and leans into turns, shake from kerbs and impacts, a bumper
+    cam.
+12. **A working rear-view mirror**: a second, low-resolution ASCII view in a strip of the HUD. The mirrors are already
+    modelled on the car.
+13. **Controller rumble** from tyre slip, kerbs and impacts (Gamepad `vibrationActuator`).
+
+## Tier 5: things to do with it
+
+- **Tuning at the workshop** (`workshop-ui.js`): tyre compound, springs, brake bias, limited-slip diff, turbo. All of it
+  just changes the per-car handling values.
+- **Night street races**: checkpoint sprints, a drag strip at the docks, a drift-scoring zone in a parking garage.
+- **Ghost replays** of your best courier runs.
+- **Speed cameras** that flash and post fines to your apartment.
+- **Tow truck job**, a towed car swinging on a hitch, hooked into the existing wreck towing (`TOW_FEE`).
+- **Fuel**: the fuel flap exists and so do the gas stations. Keep it optional; fuel management gets tedious fast.
+
+## Order and risks
+
+Build #1 and #2 (player only), then #3, then #4 and #7. The biggest risk is collision: walls are axis-split against the
+grid (`carSpotClear`), and a car with sideways momentum will find cases the old model never reached. Keep the
+rotated-footprint wall tests (`test/browser/road-traction.browser.test.cjs`) passing at every step.
+
+Coordination: car visuals (PR #588, `vehicle-parts.js`) read `c.v`, the change in heading, and `c.steerA`. The physics
+keeps those meaning what they did and adds `c.yawV` (yaw rate), `c.latA` / `c.lonA` (sideways and forward acceleration,
+units/s^2) so body lean can follow the real forces.

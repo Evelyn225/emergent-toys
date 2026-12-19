@@ -35,11 +35,13 @@ test('wet and snowy driving adds mild slip and braking distance, keeps parking e
         for(let k=0;k<100 && me.v>.01;k++){const before=me.x;drive(.02);distance+=Math.abs(rel(me.x-before));}
         const stopped=me.v<=.01;
         reset(surface,.4);K.KeyD=true;for(let k=0;k<5;k++)drive(.05);
-        const parkingSlip=Math.abs(a-me.travelA);
+        // (at a crawl the car rolls where its wheels point: its middle moves at the turn's geometric angle to the
+        // heading, atan(rear axle's distance / wheelbase x tan steer), never sliding: vehicle-physics.js)
+        const G=carGeometry(me,vehicleStats(me),1),parkingSlip=Math.abs(a-me.travelA)-Math.abs(Math.atan(G.lr/G.L*Math.tan(me.steerA))),parkingSlide=me.slide;
         reset(surface);wet=rain=snowCover=0;K.KeyD=true;
         for(let k=0;k<12;k++)drive(.05);
         const driedSlip=Math.abs(a-me.travelA);
-        return {surface,slip,speed,recovery,distance,stopped,parkingSlip,driedSlip};
+        return {surface,slip,speed,recovery,distance,stopped,parkingSlip,parkingSlide,driedSlip};
       });
     });
     const [dry,rain,snow]=results;
@@ -47,7 +49,7 @@ test('wet and snowy driving adds mild slip and braking distance, keeps parking e
     assert.ok(rain.slip-dry.slip<.1 && snow.slip-dry.slip<.2,'extra slip stays below about 6 degrees in rain and 12 in snow');
     assert.ok(dry.distance<rain.distance && rain.distance<snow.distance && snow.distance/dry.distance<1.3,JSON.stringify(results));
     for(const r of results){
-      assert.ok(r.speed>1 && r.stopped && r.parkingSlip===0 && r.recovery<.001,JSON.stringify(r));
+      assert.ok(r.speed>1 && r.stopped && Math.abs(r.parkingSlip)<.05 && r.parkingSlide===0 && r.recovery<.001,JSON.stringify(r));
       assert.ok(Math.abs(r.driedSlip-dry.slip)<1e-9,'dry roads immediately regain normal handling');
     }
     assert.deepEqual(errors,[]);

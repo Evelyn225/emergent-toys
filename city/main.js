@@ -253,21 +253,12 @@ function drive(dt) {
   else if (!(c.indicateUntil > T)) c.indicate = 0;
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
   const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
-  if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; }
-  if (f > 0) c.v += (c.v < 0 ? 2.5 * braking : acceleration) * f * dt;
-  else if (f < 0) c.v -= (c.v > 0 ? 2.5 * braking : 0.8 * acceleration) * -f * dt;
-  else c.v *= 1 - 0.7 * dt;
-  c.v = clamp(c.v, -0.5, (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c)); // (as fast as its kind goes; a smoking one doesn't)
-  if (c.wrecked) c.v = 0;
-  const handbrake = !!K.Space && !spun, fast = Math.abs(c.v) > 0.8;
-  if (handbrake) c.v *= Math.exp(-dt * (fast ? 0.65 : 5) * braking);
-  a += s * dt * (handbrake && fast ? 2.5 : 1.8) * H.steer * clamp(c.v / 0.5, -1, 1);
+  const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
   c.travelA ??= oldA;
-  const slip = mod(a - c.travelA + Math.PI, Math.PI * 2) - Math.PI;
-  const grip = (handbrake && fast ? 1.2 : 10) * traction * H.grip;
-  c.travelA += slip * (1 - Math.exp(-grip * dt));
-  if (!fast) c.travelA = a;
-  const drifting = fast && (handbrake && Math.abs(slip) > 0.12 || traction < 0.99 && Math.abs(slip) > 0.2);
+  if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; c.yawV = 0; }
+  else if (c.wrecked) { c.v = 0; c.yawV = 0; c.travelA = a; }
+  else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction }, dt); // (the tyres, the weight, the grip: vehicle-physics.js)
+  const drifting = Math.abs(c.v) > 0.6 && c.slide > 0.05;
   const oldX = c.x, oldY = c.y, hx = Math.cos(a), hy = Math.sin(a);
   const nx = c.x + Math.cos(c.travelA) * c.v * dt, ny = c.y + Math.sin(c.travelA) * c.v * dt;
   const fx = nx + hx * 0.22 * Math.sign(c.v), fy = ny + hy * 0.22 * Math.sign(c.v); // bumper
@@ -310,7 +301,7 @@ function drive(dt) {
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
     if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
-    if (bodyHit || hitCar) a = oldA;
+    if (bodyHit || hitCar) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it)
     // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
     // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
     // grid, so the axis you can still move along is the one along the wall.)
