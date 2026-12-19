@@ -28,6 +28,7 @@ const VEHICLE_STATS = {
 const vehicleStats = c => c && (c.kind === 'car' && VEHICLE_STATS[c.type] || VEHICLE_STATS[c.kind]) || VEHICLE_STATS.car;
 // the traffic's mix of cars, by weight
 const CAR_TYPE_MIX = [['car', 40], ['hatch', 22], ['suv', 18], ['pickup', 10], ['van', 10]];
+const SIGNAL_HOLD = 0.7; // a car's indicator keeps blinking this long after it's turned the corner (city-sprites.js turnSignal)
 function pickCarType(r = Math.random()) {
   let w = r * CAR_TYPE_MIX.reduce((s, [, n]) => s + n, 0);
   for (const [t, n] of CAR_TYPE_MIX) if ((w -= n) < 0) return t;
@@ -619,7 +620,11 @@ function stepTraffic(dt, t, everywhere = false) {
     if (vert) c.y = worldCoord(c.y + dir * step); else c.x = worldCoord(c.x + dir * step);
     c.left -= step;
     if (c.rider) c.fare += step;
-    if (c.left <= 0) { [c.hx, c.hy] = c.nh; plan(c); }
+    if (c.left <= 0) {
+      const side = Math.sign(c.hx * c.nh[1] - c.hy * c.nh[0]); // (turning: its indicator keeps going through the turn, then cancels)
+      if (side) { c.sigSide = side; c.sigUntil = T + SIGNAL_HOLD; }
+      [c.hx, c.hy] = c.nh; plan(c);
+    }
     c.ex = worldCoord(c.x + c.hy * c.off); c.ey = worldCoord(c.y - c.hx * c.off);
     const gz = GAS_ZONE[idx(Math.floor(c.x), Math.floor(c.y))];
     if (gz || c.gas) gasConsider(c, gz || null);
