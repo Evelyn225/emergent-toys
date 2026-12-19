@@ -432,6 +432,7 @@ function loop(t,fromTimer=false,draw=true) {
   fighterNews(stepFighters(mode === 'air' && !wreckCam ? pilot : null, dt)); // (the interceptors after a stolen aircraft: fighters.js, flight.js)
   stepAirWrecks(dt); // (burning and sinking aircraft: flight.js)
   stepWakes(); // (boat wakes: marina.js)
+  stepWash(); // (rotor wash on the water: marina.js)
   stepTask(dt);
   stepLaundry();
   stepEvents(dt);
