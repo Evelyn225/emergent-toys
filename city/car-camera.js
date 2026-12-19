@@ -38,7 +38,7 @@ function stepCarCam(dt) {
 }
 // a crash (main.js, traffic.js, through carImpulse): the harder it was, the harder it shakes
 function carCamKick(c, hit) {
-  if (c && c === me && hit > 0) carCam.shake = Math.min(1, carCam.shake + hit * CARCAM.hitK);
+  if (c && c === me && hit > 0) { carCam.shake = Math.min(1, carCam.shake + hit * CARCAM.hitK); carRumbleKick(hit); } // (and the controller: car-rumble.js)
 }
 // the shake this frame: [pitch (screen heights), yaw (radians)]; none with calm effects on (the pause menu)
 function carCamShake() {

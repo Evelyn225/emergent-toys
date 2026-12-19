@@ -109,6 +109,18 @@ Status:
   down and a little side to side, gone in under a second; none with calm effects on. Not done: a real roll of the
   picture into a turn (the renderer has one horizon row for every column; the lean is the swing and aim instead),
   a camera that dodges lamp posts and trees behind the car (it's only pulled in by walls).
+- #12 done: a rear-view mirror (`city/car-mirror.js`). From the driver's seat and on the bumper cam, a strip a third
+  of the screen wide and six rows deep across the top, on a stalk, shows what's behind: the city drawn a second time
+  from the driver's head looking back, with a lens 1.3 times wider, every other column, only the cells the strip needs,
+  into buffers of its own (as the cabin-cove windows do), then turned left for right. Drawn afresh every other frame:
+  about 1 ms a frame on average. Off in the pause menu (Rear-view mirror). Not done: the wing mirrors (they're drawn
+  on the car, and a crash can knock them off, but there's no view in them), a mirror in the chase view.
+- #13 done: controller rumble (`city/car-rumble.js`, through `controllerPlay` in controller-core.js). The small motor
+  buzzes with the tyres sliding (from just under the squeal's slip), harder in a burnout, on gravel, grass and sand
+  (more the faster you go) and on the rev limiter; the big one thumps for kerbs, potholes and landings (the body's
+  heave speed jumping, as the camera shake reads it) and for crashes by their closing speed. A 120 ms effect renewed
+  every 60 ms so it runs without gaps; stops when you get out; only with a controller in use and Controller
+  vibration on, never paused. An ordinary street (slab joints, patches) stays still.
 
 ## Where it started (December 2026)
 

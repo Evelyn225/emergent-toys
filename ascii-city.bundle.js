@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, mirror: true, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -688,7 +688,13 @@ function controllerRumble(kind,impact=0){
   if(!actuator)return;
   const cues={pop:[.14,.04,45],grind:[.2,.08,60],land:[.12,Math.min(.55,.08+Math.abs(impact)*.045),85],bail:[.25,Math.min(.7,.25+Math.abs(impact)*.3),150]};
   const cue=cues[kind];if(!cue)return;
-  const [weakMagnitude,strongMagnitude,duration]=cue;
+  return controllerPlay(...cue);
+}
+// one dual-rumble effect (each motor 0..1, for ms): the driving rumble renews one every few frames (car-rumble.js)
+function controllerPlay(weakMagnitude,strongMagnitude,duration){
+  if(!CONTROLLER.active||!CONTROLLER.pad||typeof settings!=='undefined'&&settings.controllerVibration===false||typeof paused!=='undefined'&&paused)return;
+  const actuator=CONTROLLER.pad.vibrationActuator||CONTROLLER.pad.hapticActuators?.[0];
+  if(!actuator)return;
   CONTROLLER.rumbleActuator=actuator;CONTROLLER.rumbleUntil=(typeof performance==='undefined'?Date.now():performance.now())+duration;
   try{
     const effect=actuator.playEffect?actuator.playEffect('dual-rumble',{startDelay:0,duration,weakMagnitude,strongMagnitude}):actuator.pulse?.(Math.max(weakMagnitude,strongMagnitude),duration);
@@ -7219,7 +7225,7 @@ function stepCarCam(dt) {
 }
 // a crash (main.js, traffic.js, through carImpulse): the harder it was, the harder it shakes
 function carCamKick(c, hit) {
-  if (c && c === me && hit > 0) carCam.shake = Math.min(1, carCam.shake + hit * CARCAM.hitK);
+  if (c && c === me && hit > 0) { carCam.shake = Math.min(1, carCam.shake + hit * CARCAM.hitK); carRumbleKick(hit); } // (and the controller: car-rumble.js)
 }
 // the shake this frame: [pitch (screen heights), yaw (radians)]; none with calm effects on (the pause menu)
 function carCamShake() {
@@ -7231,6 +7237,52 @@ function carCamShake() {
 function bumperCamSpot(c, yaw) {
   const [hl] = carFootprint(c);
   return [worldCoord(c.x + Math.cos(yaw) * hl * CARCAM.bumperAt), worldCoord(c.y + Math.sin(yaw) * hl * CARCAM.bumperAt)];
+}
+// ===== the controller rumbling at the wheel (DRIVING_PLAN.md #13). A gamepad's two motors: the small fast one (weak)
+// buzzes with the tyres sliding (from just before they squeal: the same slip car-audio.js hears), a burnout, rough
+// ground under the wheels (gravel, grass, sand, faster the quicker you go) and the rev limiter; the big slow one
+// (strong) thumps for a kerb, a pothole or a landing (the body's heave speed jumping, as the camera shake reads it:
+// car-camera.js) and for a crash, by how hard it was. One effect is renewed every few frames, a little longer than
+// the gap, so it runs on without a break; it stops when you're out of the car. Through controller-core.js's
+// controllerPlay: only with a controller in use and Controller vibration on (the pause menu), never paused.
+const RUMBLE = {
+  every: .06, hold: 120, // a new effect every 60 ms, each 120 ms long
+  slipFrom: .8, slipFull: 1.8, slip: .55, burn: .6, // the tyres: from just under the squeal's slip to sliding
+  rough: .22, roughV: 2, // rough ground: this much buzz at 72 km/h and up
+  limiter: .25, // the limiter cutting in
+  kerbK: 5, kerbDead: .03, hitK: .5, decay: 9, // thumps: per heave speed jump, per unit of crash speed; how fast they die
+  floor: .02, // under this both motors count as still
+};
+const ROUGH = new Set(['gravel', 'grass', 'sand']);
+const carRumble = { thump: 0, hv: null, t: 0, on: false, at: [0, 0] };
+// a crash (car-camera.js's carCamKick passes them on): the harder, the bigger the thump
+function carRumbleKick(hit) { carRumble.thump = Math.min(1, carRumble.thump + hit * RUMBLE.hitK); }
+// what the motors want this frame: [weak, strong], each 0..1
+function carRumbleTarget(c) {
+  const sp = Math.abs(c.v || 0), slip = c.burn ? 2 : Math.max(c.slipF || 0, c.slipR || 0);
+  const slide = clamp((slip - RUMBLE.slipFrom) / (RUMBLE.slipFull - RUMBLE.slipFrom), 0, 1) * clamp((sp + (c.burn ? 1 : 0)) / .4, 0, 1);
+  const rough = c.surf ? c.surf.filter(k => ROUGH.has(k)).length / 4 : 0;
+  let weak = c.flying ? 0 : Math.max(slide * (c.burn ? RUMBLE.burn : RUMBLE.slip), rough * RUMBLE.rough * Math.min(1, sp / RUMBLE.roughV));
+  if ((c.cutT ?? -1) > T) weak = Math.max(weak, RUMBLE.limiter);
+  return [Math.min(1, weak), Math.min(1, carRumble.thump)];
+}
+function stepCarRumble(dt) {
+  const c = me, driving = !!c && mode === 'drive' && !freecam;
+  if (!driving) {
+    carRumble.thump = 0; carRumble.hv = null; carRumble.at = [0, 0];
+    if (carRumble.on) { carRumble.on = false; if (typeof controllerStopRumble === 'function') controllerStopRumble(); }
+    return;
+  }
+  const s = c.susp, hv = s && T - s.t < 0.2 ? s.hv : 0;
+  if (carRumble.hv !== null) carRumble.thump = Math.min(1, carRumble.thump + Math.max(0, Math.abs(hv - carRumble.hv) - RUMBLE.kerbDead) * RUMBLE.kerbK);
+  carRumble.hv = hv;
+  const [weak, strong] = carRumble.at = carRumbleTarget(c);
+  carRumble.thump *= Math.exp(-RUMBLE.decay * dt);
+  if ((carRumble.t -= dt) > 0) return;
+  carRumble.t = RUMBLE.every;
+  const still = weak < RUMBLE.floor && strong < RUMBLE.floor;
+  if (still) { if (carRumble.on) { carRumble.on = false; controllerStopRumble(); } return; }
+  carRumble.on = true; controllerPlay(weak, strong, RUMBLE.hold);
 }
 // Real, bounded street incidents shared by dispatch and the player's shifts.
 // Positions outdoors are ten-metre cells; pressure and heat are simulation seconds.
@@ -32567,6 +32619,7 @@ function windscreenRain(c) {
 }
 function dash() {
   const c = me;
+  carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
   if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
     windscreenRain(c);
     const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
@@ -33028,6 +33081,86 @@ function drawHudInformation(worldFS){
       bar[(n - 1) >> 1] = '|'; bar[m] = 'o';
       row('[' + bar.join('') + ']', y + FS + 6, Math.abs(b) > .7 ? '#f44' : '#fff');
     }
+  }
+}
+// ===== the rear-view mirror (DRIVING_PLAN.md #12). From the driver's seat and on the bumper cam, a strip across the top
+// of the screen shows what's behind: the city drawn a second time from the driver's head looking back, with a wider lens
+// (a mirror takes in more than a window's worth), every other column (the one beside it copied), only the cells the
+// strip needs, into buffers of its own; then turned left for right, as a mirror does, into its frame. Off in the pause
+// menu (Rear-view mirror). hud.js's dash() calls carMirror() over the frame, before it's painted.
+const MIRROR = {
+  w: .3, rows: 6, top: 2, // a third of the screen wide, six rows deep, two rows down from the top (the stalk, the rim)
+  lens: 1.3, maxFov: 150 * Math.PI / 180, // its view this much wider than yours (no more than 150 degrees)
+  level: .58, // the horizon this far down it
+  step: 2, // every other column drawn
+  every: 2, // and drawn afresh every other frame (about 3 ms a time, most of it the people and cars in it)
+  frame: 2.2, // the frame's brightness (GRAY)
+};
+const MIRROR_VIEW = { buf: null, passes: 0, rect: null, key: '', frame: 0 };
+const mirrorOn = () => settings.mirror !== false && !!me && mode === 'drive' && !third && !freecam && !cleanShot && rows > 20 && cols > 40;
+// where it goes on screen: [x0, y0, width, height] in cells
+function mirrorRect() {
+  const w = Math.max(12, Math.round(cols * MIRROR.w)) & ~1, h = MIRROR.rows;
+  return [(cols - w) >> 1, MIRROR.top, w, h];
+}
+function mirrorBuffers() {
+  const n = cols * rows, b = MIRROR_VIEW.buf;
+  if (b && b.CH.length === n && b.BASE.length === cols) return b;
+  return MIRROR_VIEW.buf = { CH: new Array(n), COL: new Uint8Array(n), BG: new Uint8Array(n), ZB: new Float32Array(n), ZBG: new Float32Array(n), FL: new Uint8Array(n), FOGS: new Uint8Array(n), FOGB: new Uint8Array(n), BASE: new Int32Array(cols), LAMPL: new Uint8Array(n), NOGLOW: new Uint8Array(n) };
+}
+// the cells the strip needs drawn behind you; and (for the puddles' and the sea's reflections, which look up the sky
+// mirrored about the horizon) the cells they read
+function mirrorMask([x0, y0, w, h], horizon) {
+  const mask = { cells: new Uint8Array(cols * rows), columns: new Uint8Array(cols) };
+  for (let x = x0; x < x0 + w; x += MIRROR.step) {
+    mask.columns[x] = 1;
+    for (let r = y0; r < y0 + h; r++) {
+      mask.cells[r * cols + x] = 1;
+      if (r > horizon) for (let k = -1; k <= 1; k++) { const s = 2 * horizon - r - 1 + k; if (s >= 0 && s < rows) mask.cells[s * cols + x] = 1; }
+    }
+  }
+  return mask;
+}
+// draw it: the scene behind you into its own buffers, then flipped into the strip
+function carMirror() {
+  MIRROR_VIEW.rect = null;
+  if (!mirrorOn()) return;
+  const rect = mirrorRect(), [x0, y0, w, h] = rect, view = mirrorBuffers();
+  const key = [cols, rows, ...rect].join(), fresh = key !== MIRROR_VIEW.key || MIRROR_VIEW.frame++ % MIRROR.every === 0;
+  if (fresh) mirrorScene(rect, view);
+  MIRROR_VIEW.key = key;
+  // into the strip, turned round: the mirror's left is what's behind you on your left, the back view's right
+  for (let r = y0; r < y0 + h; r++) for (let x = x0; x < x0 + w; x++) {
+    const sx = x0 + w - 1 - (x - x0), s = r * cols + (sx - (sx - x0) % MIRROR.step), i = r * cols + x;
+    CH[i] = view.CH[s]; COL[i] = view.COL[s]; BG[i] = view.BG[s]; FOGS[i] = view.FOGS[s]; FOGB[i] = view.FOGB[s]; ZB[i] = 0; NOGLOW[i] = view.NOGLOW[s];
+  }
+  // its frame: a dark rim round it, and the stalk up to the roof
+  const rim = C(GRAY, MIRROR.frame), stalk = x0 + (w >> 1);
+  const edge = i => { set(i, ' ', 0); BG[i] = rim; FOGS[i] = FOGB[i] = 0; ZB[i] = 0; NOGLOW[i] = 1; };
+  for (let x = x0 - 1; x <= x0 + w; x++) { if (y0 - 1 >= 0) edge((y0 - 1) * cols + x); edge((y0 + h) * cols + x); }
+  for (let r = y0; r < y0 + h; r++) { edge(r * cols + x0 - 1); edge(r * cols + x0 + w); }
+  for (let r = 0; r < y0 - 1; r++) edge(r * cols + stalk);
+  MIRROR_VIEW.rect = rect;
+}
+// the scene behind you, from the driver's head, into the mirror's own buffers
+function mirrorScene(rect, view) {
+  const [, y0, , h] = rect;
+  const screen = { CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW };
+  const saved = [px, py, a, pitch, FOV, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN, chaseOn, bumperOn];
+  const wh = { ...WH }, hit = { ...HIT };
+  try {
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW } = view);
+    ZB.fill(0); FL.fill(0); FOGS.fill(0); FOGB.fill(0);
+    const horizon = Math.round(y0 + h * MIRROR.level);
+    chaseOn = bumperOn = false; // (from the driver's head, whichever view you're in; your own car not drawn)
+    px = me.x; py = me.y; a = carYaw(me) + Math.PI;
+    FOV = Math.min(MIRROR.maxFov, (FOV - carCam.fov) * MIRROR.lens); // (not widened with speed: car-camera.js)
+    pitch = (horizon - (rows >> 1)) / rows;
+    render(0, true, mirrorMask(rect, horizon)); MIRROR_VIEW.passes++;
+  } finally {
+    [px, py, a, pitch, FOV, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN, chaseOn, bumperOn] = saved;
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW } = screen);
+    Object.assign(WH, wh); Object.assign(HIT, hit);
   }
 }
 // E and its prompt resolve the same visible target before proximity fallbacks.
@@ -36937,6 +37070,7 @@ function buildPause() {
       <h2>driving</h2>
       ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
       ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
+      ${toggle('mirror', 'Rear-view mirror')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}
@@ -63974,7 +64108,7 @@ function renderView(dt) {
 }
 // at the wheel (car-camera.js): the view widened with speed and shaken by kerbs and crashes; on the bumper, from there
 function renderCameraView(dt) {
-  stepCarCam(dt);
+  stepCarCam(dt); stepCarRumble(dt); // (and the controller's rumble: car-rumble.js)
   if (!carViewOn()) { bumperOn = false; return renderViewFrom(dt); }
   const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
   bumperOn = bumperCamOn();

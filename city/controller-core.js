@@ -29,7 +29,13 @@ function controllerRumble(kind,impact=0){
   if(!actuator)return;
   const cues={pop:[.14,.04,45],grind:[.2,.08,60],land:[.12,Math.min(.55,.08+Math.abs(impact)*.045),85],bail:[.25,Math.min(.7,.25+Math.abs(impact)*.3),150]};
   const cue=cues[kind];if(!cue)return;
-  const [weakMagnitude,strongMagnitude,duration]=cue;
+  return controllerPlay(...cue);
+}
+// one dual-rumble effect (each motor 0..1, for ms): the driving rumble renews one every few frames (car-rumble.js)
+function controllerPlay(weakMagnitude,strongMagnitude,duration){
+  if(!CONTROLLER.active||!CONTROLLER.pad||typeof settings!=='undefined'&&settings.controllerVibration===false||typeof paused!=='undefined'&&paused)return;
+  const actuator=CONTROLLER.pad.vibrationActuator||CONTROLLER.pad.hapticActuators?.[0];
+  if(!actuator)return;
   CONTROLLER.rumbleActuator=actuator;CONTROLLER.rumbleUntil=(typeof performance==='undefined'?Date.now():performance.now())+duration;
   try{
     const effect=actuator.playEffect?actuator.playEffect('dual-rumble',{startDelay:0,duration,weakMagnitude,strongMagnitude}):actuator.pulse?.(Math.max(weakMagnitude,strongMagnitude),duration);

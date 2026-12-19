@@ -44,7 +44,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   owns `city/car-camera.js`; main.js's `renderCameraView` wraps the old body (now `renderViewFrom`) to widen the FOV,
   shake and move to the bumper; `chaseCam` reads `carCam` for its lag and swing; V at the wheel calls
   `cycleCarView`; `bumperOn` (state.js) lowers the eye in render.js and leaves the bonnet off in hud.js and the roof
-  off in rainFx; `carImpulse` and the wall crash call `carCamKick`.
+  off in rainFx; `carImpulse` and the wall crash call `carCamKick`. Mirror: owns `city/car-mirror.js`; hud.js's
+  `dash()` calls `carMirror()` first (a masked scene pass into its own buffers, like the cabin-cove windows); the
+  `mirror` setting (state.js, pause.js). Rumble: owns `city/car-rumble.js`; controller-core.js gains
+  `controllerPlay(weak, strong, ms)` (`controllerRumble`'s cues now go through it); `renderCameraView` calls
+  `stepCarRumble`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

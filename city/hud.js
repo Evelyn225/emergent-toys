@@ -49,6 +49,7 @@ function windscreenRain(c) {
 }
 function dash() {
   const c = me;
+  carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
   if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
     windscreenRain(c);
     const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);

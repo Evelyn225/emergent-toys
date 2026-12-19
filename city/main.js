@@ -502,7 +502,7 @@ function renderView(dt) {
 }
 // at the wheel (car-camera.js): the view widened with speed and shaken by kerbs and crashes; on the bumper, from there
 function renderCameraView(dt) {
-  stepCarCam(dt);
+  stepCarCam(dt); stepCarRumble(dt); // (and the controller's rumble: car-rumble.js)
   if (!carViewOn()) { bumperOn = false; return renderViewFrom(dt); }
   const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
   bumperOn = bumperCamOn();
