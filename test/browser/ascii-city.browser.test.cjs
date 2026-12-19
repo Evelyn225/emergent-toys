@@ -2776,8 +2776,8 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
     for (let k = 0; k < 30 && !c.dmg; k++) drive(1 / 60);
     return { dmg: Math.round(c.dmg), v: c.v };
   });
-  assert.ok(crash.dmg >= 30 && crash.dmg <= 40 && crash.v <= 0 && crash.v > -0.5, JSON.stringify(crash)); // (stopped dead, or knocked back a little)
-  await page.evaluate(() => { damageCar(me, 30); third = false; }); // (60: smoking)
+  assert.ok(crash.dmg >= 22 && crash.dmg <= 30 && crash.v <= 0 && crash.v > -0.5, JSON.stringify(crash)); // (stopped dead, or knocked back a little)
+  await page.evaluate(() => { damageCar(me, 30); third = false; }); // (56: smoking)
   await page.waitForTimeout(300);
   const dash = await page.evaluate(() => { const row = (rows - 2) * cols; return CH.slice(row, row + cols).join(''); });
   assert.match(dash, /ENGINE/);

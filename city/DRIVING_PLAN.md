@@ -36,6 +36,9 @@ Status:
   brakes, only engine braking, air and tyre drag), about 40 m from 83 km/h, till it stops, hits a wall or another car,
   or knocks down whoever's in the way. You step out beside or behind it, never in front. Loose cars of any kind now
   knock down pedestrians in their path.
+- Crash damage softened by about a quarter (after play-testing: cars broke too soon). `crashDamage` is 16 per unit of
+  impact speed over 0.6 (was 22), so a flat-out wall hit is 26 rather than 35 and a car takes four or so big hits to
+  catch fire; cruiser knocks are scaled the same.
 
 ## Where it started (December 2026)
 

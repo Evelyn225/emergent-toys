@@ -257,7 +257,7 @@ test('car alarms: a parked car with nobody in it goes off when hit, for a while;
 
 test('car damage: crashes add up, a smoking car is down on power, past the top it burns and then goes up; the traffic gets out of a burning car', () => {
   const { ev } = driving();
-  assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 22'));
+  assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 16'));
   assert.strictEqual(ev('crashDamage(0.5)'), 0, 'a bump does nothing');
   ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 1, 'dented, runs fine');
   ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 0.9, 'smoking');

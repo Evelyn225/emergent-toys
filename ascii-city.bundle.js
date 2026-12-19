@@ -5940,7 +5940,7 @@ function resolveCruiserContact(c, o, hit) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
       o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
-    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 10 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
+    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 12 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 7.5 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
     if (knock > 0.15 && !playerCar(o)) knockLoose(o);
   }
@@ -6721,7 +6721,7 @@ const GAS_FILL = [[0, 4], [0, 3], [1, 3]];
 // damage-fx.js (smoke, the bang, the dashboard).
 const DMG_DENTS = 25, DMG_SMOKE = 50, DMG_BAD = 75, DMG_FIRE = 100, BURN_T = 6, TOW_FEE = 200;
 const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
-const crashDamage = speed => Math.max(0, (speed - 0.6) * 22); // 1 (36 km/h): 9; flat out (79): 35; boosting: 57
+const crashDamage = speed => Math.max(0, (speed - 0.6) * 16); // 1 (36 km/h): 6; flat out (79): 26; boosting: 41 (four or so big hits to burn)
 // a car left parked with nobody in it (not a police car) that's shot or knocked sets its alarm off: CAR_ALARM_T
 // seconds of whooping (audio.js) and flashing lights (city-sprites.js)
 const CAR_ALARM_T = 20;
