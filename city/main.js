@@ -251,7 +251,6 @@ function drive(dt) {
   c.steerHeld = steerSide && steerSide === c.steerSide ? (c.steerHeld || 0) + dt : 0; c.steerSide = steerSide;
   if (c.steerHeld > 0.25) { c.indicate = steerSide; c.indicateUntil = T + 0.6; }
   else if (!(c.indicateUntil > T)) c.indicate = 0;
-  c.steerA = (c.steerA || 0) + (s * STEER_MAX - (c.steerA || 0)) * (1 - Math.exp(-10 * dt)); // the front wheels following the wheel (vehicle-parts.js)
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
   const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
   const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
