@@ -68,7 +68,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   that yard's skate loading dock (skate-street-spots.js, unchanged) now sits 3 units further in. Races against
   other players: owns `city/net-race.js`; net.js adds `raceAsk` / `raceGo` / `raceDone` / `raceOut` to NET_TYPES
   and hands them to `netRaceMessage`; actions.js tries `netRaceUse` before `raceJoin`. Horns: owns `city/car-horn.js`; main.js calls
-  `stepCarHorns`, audio.js `tickHorns`; net.js / net-core.js carry `horn` with the car. Ghost replays: owns
+  `stepCarHorns`, audio.js `tickHorns`, and main.js's car-on-car hit `hornBumped`; net.js / net-core.js carry `horn` with the car. Ghost replays: owns
   `city/ghosts.js` and `city/ghost-ui.js` (their own localStorage key, `ascii-city-ghosts`, not the save). Hooks: the
   main loop calls `stepGhosts` after `stepRace`; courier.js's `finishCourier` and street-races.js's `raceFinish` call
   `ghostDone`; render.js calls `drawGhosts` after `drawPeers`; `settings.ghosts` (state.js) with a pause-menu toggle.

@@ -89,3 +89,36 @@ test('horns: yours on H, the traffic stuck behind you, cut up, head-on, answerin
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('horns: a car you knock into leans on it at you a moment later; a parked one or a cruiser doesn\'t', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13;
+      for (const c of cars) c.player = false;
+      const l = randomLane(0), dt = 1 / 50;
+      for (const o of cars) if (Math.hypot(rel(o.x - l.x), rel(o.y - l.y)) < 5) { o.x = o.ex = mod(o.x + 60, N); }
+      // the car ahead, stopped in the lane; you rolling into its back at 10 km/h
+      const them = addCar({ type: 'car', x: worldCoord(l.x + l.hx * 0.7), y: worldCoord(l.y + l.hy * 0.7), hx: l.hx, hy: l.hy, body: BLUE });
+      them.v = 0; them.ex = them.x; them.ey = them.y;
+      const you = addCar({ type: 'car', x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: RED, owned: true });
+      you.player = true; you.v = 0.28; you.travelA = Math.atan2(l.hy, l.hx); me = you; mode = 'drive'; px = you.x; py = you.y; a = you.travelA;
+      const seen = [];
+      for (let i = 0; i < 50 * 2.5; i++) { K.KeyW = i < 50 ? 1 : 0; T += dt; drive(dt); stepCarHorns(dt); for (const e of hornEvents) if (!seen.includes(e)) seen.push(e); }
+      K.KeyW = 0;
+      const blast = seen.filter(e => e.c === them).map(e => ({ len: +e.len.toFixed(2) }));
+      // a parked car, a cruiser: no
+      const parked = addCar({ type: 'car', x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: GREEN, parked: true });
+      const cruiser = addCar({ kind: 'police', type: 'car', x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: BLUE, patrol: true });
+      return { blast, parked: hornBumped(parked, 0.3), cruiser: hornBumped(cruiser, 0.3), again: hornBumped(them, 0.3) };
+    });
+    assert.equal(r.blast.length, 1, JSON.stringify(r.blast));
+    assert.ok(r.blast[0].len >= 1.2, `a long blast: ${r.blast[0].len}`);
+    assert.deepEqual([r.parked, r.cruiser, r.again], [false, false, false], 'not parked cars or cruisers; and not again straight away');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

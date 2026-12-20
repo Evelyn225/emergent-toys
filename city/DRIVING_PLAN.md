@@ -137,7 +137,8 @@ Status:
   done (`city/car-horn.js`): yours on H at the wheel (LB on a controller, Horn in the touch sheet), as long as you
   hold it (an emergency vehicle's H stays its siren), and other players hear it on your car. A car stuck behind you while you sit in its lane, not at a red,
   taps its horn after about two seconds and leans on it longer each time; one you cut up (in front of it, slower)
-  or come at on its side of the road lets you have it; one stopped in your way may answer yours. Two notes a third
+  or come at on its side of the road lets you have it; one stopped in your way may answer yours; one you knock into
+  leans on it at you a moment later (1.2 to 2.2 s), and half the time there's a word through the window. Two notes a third
   apart, pitched by kind (a van lower, a sports car higher, a fire engine's air horn), placed in the world. Not
   done: recorded engine loops (would sound better than the synth), a controller burnout (the triggers are one axis), a clutch.
 - **People diving out of the way** (done: `ped-dodge.js`). Somebody in the path of a car that won't stop for them

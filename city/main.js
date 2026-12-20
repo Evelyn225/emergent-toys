@@ -320,6 +320,7 @@ function drive(dt) {
     c.shoving = f * Math.sign(c.v || f) > 0.3;
     const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
     if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)

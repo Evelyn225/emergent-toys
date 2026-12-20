@@ -38254,13 +38254,15 @@ const HORN = {
   head: [3, 0.6],        // head-on: you within this far, coming at it this fast along its line
   cool: 4,               // seconds before the same car honks at you for that again
   back: [0.35, 0.9, 0.5],// sounding yours at a car stopped in your way: it answers after this long (s), maybe (chance)
+  bump: [0.35, 0.8, 1.2, 2.2], // a car you knock into: it leans on it after [from, to] s, for [from, to] s
   voices: 3,             // traffic horns heard at once
   range: 6, ref: 0.8,    // heard: out to 60 m, half level at 8 m
   level: 0.09,
 };
 const HORN_NOTES = { car: 410, taxi: 430, hatch: 450, sports: 500, suv: 370, pickup: 350, van: 330, police: 390, amb: 360, fire: 190 };
 const hornNote = c => HORN_NOTES[c.kind === 'police' || c.kind === 'amb' || c.kind === 'fire' ? c.kind : c.type] || HORN_NOTES.car;
-let hornEvents = [], hornWas = false, hornBackAt = null;
+let hornEvents = [], hornWas = false, hornBackAt = null, hornBumps = [];
+const HORN_SHOUTS = ['"Are you BLIND?!"', '"Hey! Watch it!"', '"What the hell, man?!"', '"Learn to drive!"', '"You\'re paying for that!"'];
 // sound a car's horn for len seconds (heard: tickHorns)
 function honk(c, len) { if (!hornEvents.some(e => e.c === c && T < e.t0 + e.len)) hornEvents.push({ c, len, t0: T, f: hornNote(c) }); }
 // the lane traffic that might honk: driving itself, near you
@@ -38280,8 +38282,23 @@ function hornRel(c, o) {
   return [dx * c.hx + dy * c.hy - hl, Math.abs(-dx * c.hy + dy * c.hx)];
 }
 // each frame (main.js): you holding H; the traffic's patience with you
+// you've knocked into car c (main.js): somebody's at its wheel, so a long blast at you in a moment, and now and then
+// a word through the window. Not a parked car, a cruiser or an ambulance, a racer, another player's, or a wreck.
+function hornBumped(c, impact, rand = Math.random) {
+  if (!c || c.parked || c.emptied || c.wrecked || c.remote || c.patrol || c.pursuit || c.ev || c.racer || c.player || playerCar(c) || c.towed) return false;
+  if (T < (c.hornCool || 0) || hornBumps.some(b => b.c === c)) return false;
+  const B = HORN.bump;
+  hornBumps.push({ c, at: T + B[0] + rand() * (B[1] - B[0]), len: B[2] + rand() * (B[3] - B[2]) * Math.min(1, 0.4 + impact), shout: rand() < 0.5 });
+  c.hornCool = T + HORN.cool + 2;
+  return true;
+}
 function stepCarHorns(dt) {
   hornEvents = hornEvents.filter(e => T < e.t0 + e.len + 0.2 && cars.includes(e.c));
+  for (const b of hornBumps) if (T >= b.at && cars.includes(b.c) && !b.c.wrecked && !b.c.emptied) { // (a car you knocked into)
+    honk(b.c, b.len);
+    if (b.shout && mode === 'drive' && Math.hypot(rel(b.c.x - px), rel(b.c.y - py)) < 2 && !(msgT > 0.5)) say(pick(HORN_SHOUTS), 2);
+  }
+  hornBumps = hornBumps.filter(b => T < b.at && cars.includes(b.c));
   const you = mode === 'drive' && me && !me.wrecked ? me : null;
   const on = !!(you && !you.ev && K.KeyH);
   if (you) you.horn = on;
@@ -66390,6 +66407,7 @@ function drive(dt) {
     c.shoving = f * Math.sign(c.v || f) > 0.3;
     const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
     if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
