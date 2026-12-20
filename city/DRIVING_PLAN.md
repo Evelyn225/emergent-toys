@@ -45,6 +45,12 @@ Status:
   against a parked car from a standstill and it slides along ahead of you on its locked tyres (`shoving` in
   `carImpulse`: no bounce and no nudge rule; `shovedT` and `SHOVE_DRAG` in `stepLooseCar`), sideways too, with no damage.
   A car put down inside something solid can always drive out: moves that don't go deeper are let through (`carClearScale`).
+- Spinning off walls. A wall hit now puts its own spin on the car from where it landed (`wallSpin`, vehicle-physics.js:
+  the rigid-body impulse at the corner furthest in, two level corners sharing it, so square on there's none). A corner
+  catching at a glancing angle swings the car round along the wall; nearly square on it squares the car up to it. And
+  a turn that swings the tail into the wall no longer stops the car dead: the turn's stopped there, the spin comes
+  back off the wall a little, and the car carries on where it was going. At 45 degrees and 90 km/h you now keep
+  0.72 u/s (26 km/h) along the wall where you kept 0.31, swung round about 40 degrees.
 - #5 done: damage by where you were hit (`carWound` in damage.js, fed by `carImpulse` for every car-on-car knock and
   by the wall code; damage-fx.js for what you see). 10 damage to the front, all told, holes the radiator: steam out of
   the grille and 88% of the power. A knock of 7 on either end leaves that bumper hanging, dragging sparks (and a scrape
@@ -246,7 +252,8 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   mended for nothing (the garage's `TOW_FEE` is for fetching it). Out of the truck, the shift's over; the truck stays
   a tow truck in the traffic. Calls and towed cars are left alone by the traffic clean-up. Not done: the hooked end
   drawn lifted, the towed car rolling on its own physics, police impounds.
-- **Fuel**: the fuel flap exists and so do the gas stations. Keep it optional; fuel management gets tedious fast.
+- **Fuel**: decided against (December 2026). GTA IV and V have none, and this plan already said it gets tedious fast;
+  the fuel flap stays a detail on the car. Revisit only as an opt-in setting if someone asks for it.
 
 ## Order and risks
 

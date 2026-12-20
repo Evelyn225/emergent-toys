@@ -1022,6 +1022,18 @@ const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] ||
 function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
 const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
 // panels; a knock gentler than `nudge` doesn't shift a car that's standing still
+// a wall hit (main.js): the spin the knock puts on the car, from where on it the wall took it. (nx, ny): into the
+// wall, a unit; v: the speed going into it; bounce: how much comes back. Square on (both front corners at once) it's
+// through the middle and doesn't turn the car; one corner catching swings the rest of the car on round it.
+function wallSpin(c, hx, hy, nx, ny, v, bounce) {
+  const [hl, hw] = carFootprint(c), cs = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([s, t]) => [hx * hl * s - hy * hw * t, hy * hl * s + hx * hw * t]);
+  const best = Math.max(...cs.map(([rx, ry]) => rx * nx + ry * ny));
+  let sx = 0, sy = 0, sw = 0; // (the corners furthest in, by how far: two level corners share it)
+  for (const [rx, ry] of cs) { const w = Math.exp(-(best - (rx * nx + ry * ny)) / 0.01); sx += rx * w; sy += ry * w; sw += w; }
+  const rx = sx / sw, ry = sy / sw, rn = rx * ny - ry * nx, I = carInertia(c);
+  const j = (1 + bounce) * v / (1 / carMass(c) + rn * rn / I);
+  return -rn * j / I;
+}
 function carVelocity(c) {
   const ang = c.travelA ?? Math.atan2(c.hy, c.hx), v = c.v || 0;
   return [Math.cos(ang) * v, Math.sin(ang) * v];
@@ -65178,6 +65190,7 @@ function drawTireMarks() {
 }
 // can the car be at (x, y) facing (hx, hy), rolling forwards (sg 1) or back (-1)? Its body clear, no other car, the bumper clear
 const carSpotClear = (c, x, y, hx, hy, sg) => carBodyClear(x, y, hx, hy) && free(x + hx * 0.22 * sg, y + hy * 0.22 * sg) && !cars.some(o => o !== c && carContact(c, o, x, y, hx, hy));
+const WALL_SPIN = 1, WALL_SPIN_MAX = 5; // (of the spin a rigid knock would give: the rest goes into the crumple; rad/s at most)
 const CAR_SCRAPE = 1.2, CAR_BOUNCE = 0.15; // (speed lost scraping along something, per second; how much of a hit comes back as a bounce)
 function drive(dt) {
   const oldA = a;
@@ -65210,9 +65223,17 @@ function drive(dt) {
   // already inside something solid (put down there, or knocked into it): any move that doesn't go in deeper is let
   // through, so you can always drive out (carClearScale: how much of the car's footprint is clear, traffic.js)
   const room0 = carBodyClear(oldX, oldY, Math.cos(oldA), Math.sin(oldA)) ? 1 : carClearScale(oldX, oldY, Math.cos(oldA), Math.sin(oldA));
+  const wallOk = (x, y, ang) => room0 === 1 ? carBodyClear(x, y, Math.cos(ang), Math.sin(ang)) : carClearScale(x, y, Math.cos(ang), Math.sin(ang)) >= room0;
+  let turnStopped = false;
   for (let k = 1; k <= samples; k++) {
-    const f = k / samples, angle = oldA + (a - oldA) * f, sx = oldX + (nx - oldX) * f, sy = oldY + (ny - oldY) * f;
-    if (room0 === 1 ? !carBodyClear(sx, sy, Math.cos(angle), Math.sin(angle)) : carClearScale(sx, sy, Math.cos(angle), Math.sin(angle)) < room0) { bodyHit = true; break; }
+    const f = k / samples, sx = oldX + (nx - oldX) * f, sy = oldY + (ny - oldY) * f;
+    let angle = turnStopped ? oldA : oldA + (a - oldA) * f;
+    if (!wallOk(sx, sy, angle)) {
+      // only the turn takes it in (the tail swinging round into the wall): the turn's stopped there, the tail slaps
+      // the wall and the spin comes back off it a little, and the car still goes where it was going
+      if (!turnStopped && a !== oldA && wallOk(sx, sy, oldA)) { turnStopped = true; a = angle = oldA; c.yawV = -(c.yawV || 0) * 0.25; }
+      else { bodyHit = true; break; }
+    }
     hitCar = cars.find(o => { if (o === c) return false; const h = carContact(c, o, oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle)); return h && h.depth > (pressed.get(o) ?? 0) + 1e-6; });
     if (hitCar) { hitK = k; break; }
     const officer=footCops.find(p=>{
@@ -65260,7 +65281,7 @@ function drive(dt) {
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
     if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); const cop = footCops.includes(hitPerson); if (copSees(c.x, c.y)) addWanted(cop ? 'hitcop' : 'hit', c.x, c.y, true); } // you bump someone who stays up: only a cop watching makes anything of it (an officer: worse)
-    if (bodyHit) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it)
+    if (bodyHit) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it, and puts its own on: below)
     // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
     // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
     // grid, so the axis you can still move along is the one along the wall.)
@@ -65272,6 +65293,7 @@ function drive(dt) {
       if (okX && !okY) vy = 0; else if (okY && !okX) vx = 0; else if (okX && okY) { if (Math.abs(vx) >= Math.abs(vy)) vy = 0; else vx = 0; } else vx = vy = 0;
     }
     const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
+    if (bodyHit && impact > 0.05) c.yawV = clamp(c.yawV + wallSpin(c, ahx, ahy, nX / impact, nY / impact, impact, CAR_BOUNCE) * WALL_SPIN, -WALL_SPIN_MAX, WALL_SPIN_MAX); // (a corner caught: vehicle-physics.js)
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)

@@ -232,3 +232,43 @@ test('a car put down with its nose in something solid: it can back out, but not 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('into a wall at an angle: a corner catches and the car is swung round along it, still moving; square on, no spin', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0;
+      // an east-west lane with a wall 0.8-2.5 units to its +y side, clear along it
+      const wallAt = l => { for (let d = 0.2; d < 2.5; d += 0.05) if (!carBodyClear(l.x, l.y + d, 1, 0)) return d; return 0; };
+      let l, n = 0;
+      do l = randomLane(); while (n++ < 5000 && !(l && l.hy === 0 && carBodyClear(l.x, l.y, 1, 0) && wallAt(l) > 0.8 && [1, 2, 3].every(s => carBodyClear(l.x + s, l.y, 1, 0) && wallAt({ x: l.x + s, y: l.y }) > 0.8)));
+      const run = (deg, v) => {
+        cars.length = 0;
+        const t = deg * Math.PI / 180, c = spawnOwnedCar('car_sedan', l.x, l.y, Math.cos(t), Math.sin(t), true);
+        c.x = c.ex = l.x; c.y = c.ey = l.y; c.hx = Math.cos(t); c.hy = Math.sin(t);
+        me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = t; c.travelA = a; c.v = v;
+        for (const k in K) K[k] = 0;
+        let maxYaw = 0, bad = 0;
+        for (let i = 0; i < 60; i++) { T += 1 / 30; drive(1 / 30); px = c.x; py = c.y; maxYaw = Math.max(maxYaw, Math.abs(c.yawV || 0)); if (!carBodyClear(c.x, c.y, c.hx, c.hy)) bad++; }
+        return { turned: (a - t) * 180 / Math.PI, v: c.v, maxYaw, bad };
+      };
+      return { found: n < 5000, glance: run(45, 2.5), fast: run(45, 3.2), square: run(90, 2.5) };
+    });
+    assert.ok(r.found, 'found a wall beside a lane');
+    for (const k of ['glance', 'fast']) {
+      const g = r[k];
+      assert.ok(g.turned < -30 && g.turned > -60, `${k}: swung round toward along the wall (${g.turned.toFixed(0)} degrees)`);
+      assert.ok(g.v > 0.5, `${k}: still going (${g.v.toFixed(2)})`);
+      assert.ok(g.maxYaw > 2, `${k}: a real spin off it (${g.maxYaw.toFixed(2)} rad/s)`);
+      assert.equal(g.bad, 0);
+    }
+    assert.ok(Math.abs(r.square.turned) < 1 && r.square.maxYaw < 0.05, `square on: no spin (${JSON.stringify(r.square)})`);
+    assert.ok(r.square.v <= 0.05, 'and stopped');
+    assert.equal(r.square.bad, 0);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

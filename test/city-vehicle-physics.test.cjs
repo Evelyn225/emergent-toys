@@ -207,3 +207,17 @@ test('the wheels ride the street: up a kerb the nose lifts and the body jolts, t
   assert.ok(r.lift[0] < -.002, `the springs take the knock: ${JSON.stringify(r)}`);
   assert.ok(Math.abs(r.end[0]) < .01 && Math.abs(r.end[2]) < .002, `then level on the pavement: ${JSON.stringify(r)}`);
 });
+
+test('a wall hit: square on, no spin; one corner catching swings the car on round it, harder the faster, the right way', () => {
+  const { ev } = loadCity();
+  const spin = (deg, v = 2) => ev(`(() => { const c = { kind: 'car', type: 'car' }, t = ${deg} * Math.PI / 180; return wallSpin(c, Math.cos(t), Math.sin(t), 0, 1, ${v}, 0.15); })()`);
+  assert.ok(Math.abs(spin(90)) < 1e-6, 'nose first into a wall ahead: through the middle');
+  assert.ok(Math.abs(spin(0)) < 1e-6, 'side on, the whole flank at once');
+  // heading 45 degrees toward a wall on its left (+y): the front-left corner catches and the nose is pushed back
+  // out, the car turning clockwise (toward running along the wall)
+  assert.ok(spin(45) < -1, `swung round: ${spin(45)}`);
+  assert.ok(Math.abs(spin(45, 3) / spin(45, 1.5) - 2) < 1e-9, 'in proportion to the speed into it');
+  assert.ok(spin(-45 + 180) > 1, 'the mirror image the other way');
+  // nearly square on, the corner caught is just across the middle: it squares the car up to the wall
+  assert.ok(spin(75) > 0, `squared up: ${spin(75)}`);
+});

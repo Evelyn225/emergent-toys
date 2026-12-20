@@ -269,6 +269,18 @@ const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] ||
 function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
 const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
 // panels; a knock gentler than `nudge` doesn't shift a car that's standing still
+// a wall hit (main.js): the spin the knock puts on the car, from where on it the wall took it. (nx, ny): into the
+// wall, a unit; v: the speed going into it; bounce: how much comes back. Square on (both front corners at once) it's
+// through the middle and doesn't turn the car; one corner catching swings the rest of the car on round it.
+function wallSpin(c, hx, hy, nx, ny, v, bounce) {
+  const [hl, hw] = carFootprint(c), cs = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([s, t]) => [hx * hl * s - hy * hw * t, hy * hl * s + hx * hw * t]);
+  const best = Math.max(...cs.map(([rx, ry]) => rx * nx + ry * ny));
+  let sx = 0, sy = 0, sw = 0; // (the corners furthest in, by how far: two level corners share it)
+  for (const [rx, ry] of cs) { const w = Math.exp(-(best - (rx * nx + ry * ny)) / 0.01); sx += rx * w; sy += ry * w; sw += w; }
+  const rx = sx / sw, ry = sy / sw, rn = rx * ny - ry * nx, I = carInertia(c);
+  const j = (1 + bounce) * v / (1 / carMass(c) + rn * rn / I);
+  return -rn * j / I;
+}
 function carVelocity(c) {
   const ang = c.travelA ?? Math.atan2(c.hy, c.hx), v = c.v || 0;
   return [Math.cos(ang) * v, Math.sin(ang) * v];
