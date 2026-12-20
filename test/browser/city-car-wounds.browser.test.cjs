@@ -85,3 +85,39 @@ test('where it was hit: radiator steam, a dragging bumper, a bent wheel and its 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('drawn: a hanging bumper hangs to the road at one corner, a hubcap gone shows the bare hub, a flat sits the rim down', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1170, height: 800 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      const [rx, ry] = citySourcePoint(41, 73);
+      paused = true; clearWanted(); cars.length = people.length = footCops.length = 0; tod = 13;
+      for (let y = ry - 8; y < ry + 10; y++) for (let x = rx - 8; x < rx + 14; x++) map[idx(x, y)] = 0;
+      lampsB.forEach(b => b.length = 0); solidsB.forEach(b => b.length = 0);
+      PARTS.length = 0; CAR_BITS.length = 0; haze.length = 0; me = null; mode = 'walk';
+      // a parked car facing +x; you on foot ahead of it and off to its -y side, looking at its nose and that side's front wheel
+      const v = addCar({ kind: 'car', type: 'car', x: rx + 2, y: ry + 4, hx: 1, hy: 0, parked: true, v: 0, body: GREEN });
+      px = v.x + 0.55; py = v.y - 0.3; a = Math.atan2(v.y - py, v.x - px); pitch = -0.15;
+      const shot = () => { render(0); return { key: CH.join('') + BG.join(','), bg: BG.slice() }; };
+      // the lowest row with the car's green in it
+      const lowest = bg => { let low = -1; for (let i = 0; i < bg.length; i++) if (bg[i] >> 4 === GREEN) low = Math.max(low, Math.floor(i / cols)); return low; };
+      const whole = shot();
+      carWounds(v).hang = 1; const hanging = shot(); v.wounds = null;
+      carWounds(v).hubs = 1; const bare = shot(); v.wounds = null;
+      carTyres(v).flat[0] = 1; const flat = shot(); v.tyres = null;
+      const back = shot();
+      return { hang: hanging.key !== whole.key, low: [lowest(whole.bg), lowest(hanging.bg)], bare: bare.key !== whole.key, flat: flat.key !== whole.key,
+        back: back.key === whole.key, differ: new Set([hanging.key, bare.key, flat.key]).size };
+    });
+    assert.deepEqual(errors, []);
+    assert.ok(r.hang && r.low[1] > r.low[0], `the hanging bumper's drawn, lower than the body comes (${r.low})`);
+    assert.ok(r.bare, 'the bare hub drawn where the hubcap was');
+    assert.ok(r.flat, 'the flat drawn');
+    assert.equal(r.differ, 3, 'each its own');
+    assert.ok(r.back, 'mended, it\'s drawn as before');
+  } finally { await browser.close(); }
+});

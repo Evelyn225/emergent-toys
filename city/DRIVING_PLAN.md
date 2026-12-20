@@ -58,7 +58,9 @@ Status:
   crossmember. A hit near a wheel bends it toward that side (0.004 rad a knock, at most 0.011: about 5°/s of pull at
   72 km/h) and from 4 knocks its hubcap off, rolling away down the street and falling flat. Anything along a side
   above 18 km/h snaps that mirror off. You're told what went. Saved with an owned car; the respray puts it right.
-  Not done: a hanging bumper drawn hanging, the hubcap missing from the wheel drawn, other players seeing it (net).
+  A hanging bumper's drawn hanging (come away at one corner, that end down on the road, `drawHangingBumpers` in
+  vehicle-parts.js) and a wheel that's lost its hubcap shows the bare hub and its nuts. Not done: other players seeing
+  it (net).
 - #6 done: tyres with state (the tyre section of vehicle-physics.js). Each of the four has heat, wear and how flat it
   is. They sit at full grip just driving; sliding past 30% of the tyre's peak slip heats them (about 7 s of continuous
   drifting to cook them, 82% grip at worst) and wears them (7 minutes of donuts to bald, 85% grip); they cool in a
@@ -68,7 +70,8 @@ Status:
   drag (a saloon's top speed 83 to 67 km/h on one), a pull toward it (about 7°/s at the front at 72 km/h), that corner
   dropped 10 cm on the springs, sparks off the rim and a slap from the driving seat. Lane traffic just limps
   (`laneTyreCap`). The dash shows FLAT TYRE, TYRES WORN or TYRES HOT. Saved with an owned car; the respray fits new
-  ones. Not done: the flat drawn squashed on the wheel, the strip retracted for a cruiser, temperatures by side in
+  ones. A flat's drawn with the rim sat down 30% of the radius into the tyre (`TYRE_SQUASH`, vehicle-parts.js). Not
+  done: the strip retracted for a cruiser, temperatures by side in
   a long corner, other players seeing it.
 - #8 in part: airtime (`carVertical`, vehicle-physics.js). Every car on the tyre model has a height and a vertical
   speed. It rides the ground's rise and fall, and where the ground falls away faster than gravity can pull it after

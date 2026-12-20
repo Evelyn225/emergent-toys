@@ -22146,7 +22146,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .84 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
       if (lamp) { const on = fobBlinking ? fobHeadlight : true, lit = on && (fobBlinking || lightsOn); BG[i] = lit ? C(WHITE, 15) : C(on ? WHITE : GRAY, on ? 6 + L * .2 : 1.5); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .016, .03)) return true; // the number plate, over the bottom of the grille
-      if (w < 0.02) return m.wounds?.bumpers & 1 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper (torn off: the bare crossmember, damage.js)
+      if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 1 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper (torn off: the bare crossmember, damage.js)
       if (w < 0.045 && Math.abs(v) < hw * .5) { BG[i] = C(GRAY, 1 + roadBands(w, .008, .5, fp) * .8); return set(i, ' ', 0), true; } // the grille's slats
       return paint(lvB);
     }
@@ -22164,7 +22164,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
-      if (w < 0.02) return m.wounds?.bumpers & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
+      if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
       return paint(lvB - roadLine(Math.abs(w - .062), .004, fp) * .6);
     }
     if (f === 6) return set(i, ' ', 0), true;
@@ -22212,6 +22212,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   }, cabIsect); // (keeping the ray: who's inside is drawn along it)
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
+  drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
   if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof
@@ -22880,6 +22881,25 @@ function fairSprites() {
 // wheels: a tyre on its rim, sat on the road (its centre one radius up), turning as the car goes. Each is a short
 // cylinder on its own (rayWheel), set a little in from the side so it sits in the arch the body leaves open for it.
 const WHEEL_R = 0.03, WHEEL_TYRE_W = 0.012, WHEEL_INSET = 0.003;
+const TYRE_SQUASH = 0.3; // (a flat: the rim down this much of the radius, the tyre flattened under it on the road)
+// a bumper hanging (damage.js): come away at one corner, that end down on the road, the other still on its bracket;
+// out in front of the face it came off. Drawn in six short lengths, each a little lower.
+function drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body) {
+  const hang = m.wounds?.hang || 0;
+  if (!hang || m.wrecked) return;
+  const n = 6, at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v];
+  for (const end of [1, -1]) {
+    if (!(hang & (end > 0 ? 1 : 2))) continue;
+    const s = hash(m.id ?? 0, end, 4417) < 0.5 ? -1 : 1, u = end * (hl + 0.005); // (s: the side that's come away)
+    for (let k = 0; k < n; k++) {
+      const v = (-1 + (2 * k + 1) / n) * hw * 0.96, drop = (v * s / hw + 1) / 2, w = 0.016 - 0.012 * drop * drop;
+      const [x, y] = at(u, v);
+      vehicleDrawBox(boxAt(x, y, hx, hy, 0.004, hw * 0.96 / n + 0.001, w - 0.004, w + 0.004), (i, t, L) => {
+        BG[i] = C(body, Math.max(.6, (1.5 + L * .45) * shadeFace(HIT.face) + (HIT.face === 5 ? .6 : 0))); return set(i, ' ', 0), true;
+      });
+    }
+  }
+}
 // a cylinder lying across the car (its axis along v) in box b: centre height b.zc, radius b.R, half width b.hw. Sets
 // HIT as rayBox does: face 3 / 4 the outer / inner disc (v > 0 / v < 0), 7 the tread; HIT.w the height above ground.
 function rayWheel(ox, oy, oz, rx, ry, rz, b) {
@@ -22929,8 +22949,10 @@ function rimFor(m, type) {
 function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
   const roll = m.roll || 0, spin = Math.abs(m.v || 0) / R / 30, blur = clamp((spin - 0.3) / 0.6, 0, 1); // (spin: how far round a frame at 30 fps)
   const wreck = !!m.wrecked, mid = rim.hi * 0.5 + rim.lo * 0.5;
+  let cz = R, bare = false; // (this wheel: its centre's height, down on a flat; its hubcap knocked off: damage.js)
   const shade = (i, t, L) => {
-    const f = HIT.face, du = HIT.u, dz = HIT.w - R, r = Math.hypot(du, dz) / R, ang = Math.atan2(dz, du) + roll;
+    if (HIT.w < 0) return false; // (a flat's rim sits down into the tyre: what would be under the road isn't drawn)
+    const f = HIT.face, du = HIT.u, dz = HIT.w - cz, r = Math.hypot(du, dz) / R, ang = Math.atan2(dz, du) + roll;
     if (wreck) { BG[i] = r > .68 && f !== 7 ? C(GRAY, .3) : C(GRAY, .6 + L * .06 + (r < .3 ? .4 : 0)); return set(i, ' ', 0), true; } // (the tyres burnt off: bare rims)
     if (f === 7) { const groove = blur < .5 && fract(ang * 14 / TAU) < .3; BG[i] = groove ? C(BLACK, 0) : C(GRAY, L * .07); return set(i, ' ', 0), true; } // the tread, its grooves black
     if (r > .7) { BG[i] = r > .9 ? C(BLACK, 0) : C(GRAY, L * .06 + (r < .76 ? 1 : 0)); return set(i, ' ', 0), true; } // the sidewall: black rubber at its edge, a sheen across it, the bead lit where it meets the rim
@@ -22943,6 +22965,10 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
       const lv = on ? rim.hi : rim.lo;
       BG[i] = C(GRAY, lv + (mid - lv) * blur + lit); return set(i, ' ', 0), true;
     }
+    if (bare) { // the hubcap's off: the bare hub, dark, its wheel nuts round it
+      const nut = r > .13 && r < .24 && Math.cos(5 * ang) > .7;
+      BG[i] = C(GRAY, r < .07 ? 1.6 : nut ? 1 + (2.6 - 1) * (1 - blur) + L * .12 : .7 + L * .06); return set(i, ' ', 0), true;
+    }
     BG[i] = C(GRAY, r < .13 ? rim.hub * .5 + L * .1 : rim.hub + L * .25); return set(i, ' ', 0), true; // the hub, a dark nut in its middle
   };
   const st = wheelSteer(m), front = Math.max(...axles), cs = Math.cos(st), sn = Math.sin(st);
@@ -22951,7 +22977,9 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
     for (const u of axles) for (const sd of [-1, 1]) {
       const v = sd * (hw - WHEEL_INSET - W), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
       const turned = u === front && st !== 0, wx = turned ? hx * cs - hy * sn : hx, wy = turned ? hy * cs + hx * sn : hy; // (the front pair turned with the steering)
-      vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, 0, 2 * R), R, zc: R }, shade, rayWheel);
+      const k = (u === front ? 0 : 2) + (sd > 0 ? 1 : 0); // (as vehicle-physics.js's tyres and damage.js's hubcaps number them)
+      cz = R * (1 - TYRE_SQUASH * (wreck ? 0 : m.tyres?.flat?.[k] || 0)); bare = !!(m.wounds?.hubs & (1 << k));
+      vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, cz - R, cz + R), R, zc: cz }, shade, rayWheel);
     }
   } finally { vehicleDrawFrame = saved; }
 }

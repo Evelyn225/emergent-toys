@@ -1314,7 +1314,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .84 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
       if (lamp) { const on = fobBlinking ? fobHeadlight : true, lit = on && (fobBlinking || lightsOn); BG[i] = lit ? C(WHITE, 15) : C(on ? WHITE : GRAY, on ? 6 + L * .2 : 1.5); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .016, .03)) return true; // the number plate, over the bottom of the grille
-      if (w < 0.02) return m.wounds?.bumpers & 1 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper (torn off: the bare crossmember, damage.js)
+      if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 1 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper (torn off: the bare crossmember, damage.js)
       if (w < 0.045 && Math.abs(v) < hw * .5) { BG[i] = C(GRAY, 1 + roadBands(w, .008, .5, fp) * .8); return set(i, ' ', 0), true; } // the grille's slats
       return paint(lvB);
     }
@@ -1332,7 +1332,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
-      if (w < 0.02) return m.wounds?.bumpers & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
+      if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
       return paint(lvB - roadLine(Math.abs(w - .062), .004, fp) * .6);
     }
     if (f === 6) return set(i, ' ', 0), true;
@@ -1380,6 +1380,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   }, cabIsect); // (keeping the ray: who's inside is drawn along it)
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
+  drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
   if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof
