@@ -209,6 +209,7 @@ test('a car put down with its nose in something solid: it can back out, but not 
         if (Math.abs(y - l.y) >= 3) continue;
         y += dir * 0.07; // (its nose 0.7 m into it)
         if (carBodyClear(l.x, y, 0, dir) || carClearScale(l.x, y, 0, dir) === 0) continue;
+        if (carBodyClear(l.x, y, 0, dir, 0.24, 0.055)) continue; // (in front of the middle of the nose: a post only grazing a front corner lets it drive on past)
         const run = keys => {
           cars.length = 0;
           const c = spawnOwnedCar('car_sedan', l.x, y, 0, dir, true);
