@@ -1,7 +1,8 @@
 // ===== tuning and the look of a car (DRIVING_PLAN.md, tier 5): fitted at any AUTO REPAIR to a car you own
 // (garage-ui.js), kept with it (save.js). c.tune = { tyres, springs, brakes, diff, turbo, engine, gears } (each a key
-// below; missing: stock); c.look = { stripe, rims, tint, glow, wing } (stripe: a colour, -1 none; rims: a RIMS key;
-// tint: 0/1; glow: a colour for the neon under it; wing: a WINGS key, a spoiler, which the physics reads too). The physics reads one resolved spec, carTune(c), cached on the car till the tune
+// below; missing: stock); c.look = { stripe, rims, tint, glow, wing, kit } (stripe: a colour, -1 none; rims: a RIMS key;
+// tint: 0/1; glow: a colour for the neon under it; wing: a WINGS key, a spoiler, and kit: a KITS key, a body kit, both
+// of which the physics reads too). The physics reads one resolved spec, carTune(c), cached on the car till the tune
 // changes. Stolen cars and the traffic are stock.
 const TUNING = {
   tyres: {
@@ -51,21 +52,28 @@ const WINGS = {
   lip: { name: 'Ducktail spoiler', price: 180, down: .06, drag: 1.01, note: 'a little more grip at the back at speed' },
   wing: { name: 'Rear wing', price: 320, down: .14, drag: 1.04, note: 'planted at speed; a touch less top end' },
 };
-const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz: 1, roll: 1, cg: 1, kerb: 1, bias: .65, stop: 1, cap: 1, hold: 0, pull: 1, top: 1, power: 1, spool: 0, turbo: false, accel: 1, final: 1, limit: 0, down: 0, drag: 1 });
+// a body kit (c.look.kit: seen, so other players see it too; drawn by car-kits.js). The street kit is looks only; the
+// race kit's splitter and canards press the front tyres down (front: a share more weight on them at 100 km/h, with
+// the speed squared, as a spoiler does the back), its diffuser the back a little, for a touch of drag
+const KITS = {
+  street: { name: 'Street kit', price: 380, note: 'a front lip, side skirts and a rear valance in the body colour: looks only' },
+  race: { name: 'Race kit', price: 760, front: .1, down: .03, drag: 1.02, note: 'a carbon splitter, canards, skirts and a diffuser: more front grip at speed' },
+};
+const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz: 1, roll: 1, cg: 1, kerb: 1, bias: .65, stop: 1, cap: 1, hold: 0, pull: 1, top: 1, power: 1, spool: 0, turbo: false, accel: 1, final: 1, limit: 0, down: 0, front: 0, drag: 1 });
 // what's fitted in each slot (stock where nothing is)
 const tuneOf = (c, slot) => TUNING[slot][c?.tune?.[slot]] ? c.tune[slot] : TUNE_STOCK[slot];
 // the car's tuning, worked out: multipliers on its grip and the rest (TUNE_PLAIN for a stock car)
 function carTune(c) {
-  const t = c?.tune, wg = WINGS[c?.look?.wing];
-  if (!t && !wg) return TUNE_PLAIN;
-  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '');
+  const t = c?.tune, wg = WINGS[c?.look?.wing], kt = KITS[c?.look?.kit];
+  if (!t && !wg && !kt) return TUNE_PLAIN;
+  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '') + (kt ? ',kit:' + c.look.kit : '');
   if (c.tuneSpec?.key === key) return c.tuneSpec;
   const ty = TUNING.tyres[tuneOf(c, 'tyres')], sp = TUNING.springs[tuneOf(c, 'springs')], br = TUNING.brakes[tuneOf(c, 'brakes')];
   const df = TUNING.diff[tuneOf(c, 'diff')], tb = TUNING.turbo[tuneOf(c, 'turbo')], en = TUNING.engine[tuneOf(c, 'engine')], gb = TUNING.gears[tuneOf(c, 'gears')];
   return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
     hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, stop: br.stop ?? 1, cap: df.cap ?? 1, hold: df.hold ?? 0,
     pull: tb.pull ?? 1, top: tb.top ?? 1, power: (tb.power ?? 1) * (en.power ?? 1) * (gb.power ?? 1), spool: tb.spool ?? 0, turbo: !!tb.spool,
-    accel: (en.accel ?? 1) * (gb.accel ?? 1), final: gb.final ?? 1, limit: gb.limit ?? 0, down: wg?.down ?? 0, drag: wg?.drag ?? 1 };
+    accel: (en.accel ?? 1) * (gb.accel ?? 1), final: gb.final ?? 1, limit: gb.limit ?? 0, down: (wg?.down ?? 0) + (kt?.down ?? 0), front: kt?.front ?? 0, drag: (wg?.drag ?? 1) * (kt?.drag ?? 1) };
 }
 // the turbo's boost: spools up with the throttle down and the revs past 45% of the redline (lag: about 1/spool s),
 // drops quickly off it; the pull it adds (vehicleStep)
@@ -87,7 +95,7 @@ function fitTune(c, slot, key) {
 // ---- the look
 const LOOK_RIMS = { factory: 'As it came', alloy: 'Silver alloys', sport: 'Ten-spoke', dark: 'Dark alloys', steel: 'Steelies', chrome: 'Chrome' };
 const LOOK_COLS = [RED, BLUE, GREEN, WHITE, YEL, ORANGE, MAG, CYAN, GRAY, BRICK]; // (the respray's colours)
-const LOOK_PRICE = { paint: 100, stripe: 60, rims: 140, tint: 80, glow: 150 }; // (the spoilers' prices: WINGS)
+const LOOK_PRICE = { paint: 100, stripe: 60, rims: 140, tint: 80, glow: 150 }; // (the spoilers' prices: WINGS; the kits': KITS)
 // the saved forms, checked (save.js): anything not one of the choices is dropped
 function loadTune(o) {
   if (!o || typeof o !== 'object') return undefined;
@@ -102,6 +110,7 @@ function loadLook(o) {
   if (typeof o.rims === 'string' && LOOK_RIMS[o.rims] && o.rims !== 'factory') l.rims = o.rims;
   if (o.tint === 1) l.tint = 1;
   if (LOOK_COLS.includes(o.glow)) l.glow = o.glow;
-  if (typeof o.wing === 'string' && WINGS[o.wing]) l.wing = o.wing;
+  if (typeof o.wing === 'string' && Object.hasOwn(WINGS, o.wing)) l.wing = o.wing;
+  if (typeof o.kit === 'string' && Object.hasOwn(KITS, o.kit)) l.kit = o.kit;
   return Object.keys(l).length ? l : undefined;
 }

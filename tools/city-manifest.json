@@ -104,6 +104,7 @@
     "city/cloth.js",
     "city/city-sprites.js",
     "city/vehicle-parts.js",
+    "city/car-kits.js",
     "city/skatepark-render.js",
     "city/skate-transition-render.js",
     "city/skate-bowl-render.js",

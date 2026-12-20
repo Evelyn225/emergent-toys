@@ -582,14 +582,14 @@ test('car hits, pickpocketing and soccer balls between players: knocked flat the
 
     // hit by Ann's car (as drive() finds him at the bumper): hurt and flat for a moment, which Ann sees; then hard enough for hospital
     await A.evaluate(() => { const c = cars.find(c => c.kind === 'car' && c.type === 'car' && !c.patrol && !c.ev && c.body !== TAXI && !c.remote); me = c; mode = 'drive'; c.player = true; c.parked = false; c.v = 1.2; window.myCar = c; });
-    assert.equal(await A.evaluate(() => { myCar.v = 1.2; const v = netViewOf([...net.peers.values()][0]); return netCarHitsPlayer(myCar, v.x, v.y); }), true); // (the speed set here: her own driving would slow the car between steps)
+    assert.equal(await A.evaluate(() => { myCar.v = 1.2; const v = netViewOf([...net.peers.values()][0]); const hit = netCarHitsPlayer(myCar, v.x, v.y); myCar.v = 0; return hit; }), true); // (the speed set here: her own driving would slow the car between steps; stopped after, so it isn't left rolling into a wall while we wait, which can throw her through the windscreen: car-eject.js)
     await until(B, () => !!net.knocked && needs.health < 100 && needs.health > 0, null, 'Bob knocked flat, hurt');
     await seeB("v.pose === 'down'", 'Ann sees him down');
     await until(B, () => !net.knocked, null, 'up again');
-    await A.evaluate(() => { net.runT.clear(); myCar.v = 2.2; }); await B.evaluate(() => { needs.health = 20; });
+    await B.evaluate(() => { needs.health = 20; });
     await seeB("v.pose !== 'down'", 'up, for Ann');
     for (let k = 0; k < 10 && !(await B.evaluate(() => mode === 'room')); k++) { // (till Ann's view of him has caught up with where the first hit left him)
-      await A.evaluate(() => { net.runT.clear(); myCar.v = 2.2; const v = netViewOf([...net.peers.values()][0]); netCarHitsPlayer(myCar, v.x, v.y); });
+      await A.evaluate(() => { net.runT.clear(); myCar.v = 2.2; const v = netViewOf([...net.peers.values()][0]); netCarHitsPlayer(myCar, v.x, v.y); myCar.v = 0; });
       await A.waitForTimeout(300);
     }
     await until(B, () => mode === 'room' && room.kind === 'hospital', null, 'Bob in hospital');

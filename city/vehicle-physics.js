@@ -99,7 +99,8 @@ function vehicleStep(c, a, inp, dt) {
     brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
     const down = tn.down ? tn.down * DRIVE.g * (1 - G.front) * (u / 2.78) ** 2 : 0; // (a spoiler's downforce, with the speed squared: car-tuning.js)
-    const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift) + down * .5, zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift) + down;
+    const downF = tn.front ? tn.front * DRIVE.g * G.front * (u / 2.78) ** 2 : 0; // (a race kit's splitter: car-tuning.js KITS)
+    const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift) + down * .5 + downF, zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift) + down;
     const gripF = G.mu * zf * tyreF * surfF * bumpF, gripR = G.mu * zr * ch.rear * tyreR * surfR * bumpR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs

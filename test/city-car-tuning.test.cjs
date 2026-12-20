@@ -121,6 +121,31 @@ test('a spoiler: more grip at the back at speed, none standing still; a touch le
   assert.equal(ev("loadLook({ wing: 'huge' }) === undefined"), true, 'not one of the choices: dropped');
 });
 
+test('a body kit: the street kit is looks only; the race kit grips harder at the front at speed, costs a little top speed, and stacks with a wing', () => {
+  const { ev } = loadCity(); setup(ev);
+  const spec = look => json(ev, `(() => { const s = carTune({ kind: 'car', type: 'car', look: ${JSON.stringify(look)} }); return { down: s.down, front: s.front, drag: s.drag }; })()`);
+  assert.deepEqual(spec({ kit: 'street' }), { down: 0, front: 0, drag: 1 });
+  assert.deepEqual(spec({ kit: 'race' }), { down: 0.03, front: 0.1, drag: 1.02 });
+  const both = spec({ kit: 'race', wing: 'wing' });
+  assert.ok(Math.abs(both.down - 0.17) < 1e-9 && Math.abs(both.drag - 1.02 * 1.04) < 1e-9, JSON.stringify(both));
+  // the saloon (front-drive) flat out into a long bend at 110 km/h: how hard it corners
+  const peak = kit => json(ev, `(() => { T = 100; const c = { kind: 'car', type: 'car', v: 3.05, travelA: 0, yawV: 0, x: 0, y: 0, ${kit ? `look: { kit: '${kit}' }` : ''} }, H = vehicleStats(c); let a = 0, best = 0;
+    for (let k = 0; k < 180; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 0.7, s: 1, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); suspensionStep(c, Math.cos(a), Math.sin(a), 1 / 60); if (k > 30 && c.v > 2.4) best = Math.max(best, Math.abs(c.latA)); }
+    return best; })()`);
+  const plain = peak(null);
+  assert.equal(peak('street'), plain, 'the street kit changes nothing');
+  assert.ok(peak('race') > plain * 1.02, `the race kit holds more through a fast corner: ${peak('race')} vs ${plain}`);
+  const top = kit => json(ev, `(() => { T = 100; const c = { kind: 'car', type: 'car', v: 0, travelA: 0, yawV: 0, x: 0, y: 0, ${kit ? `look: { kit: '${kit}' }` : ''} }, H = vehicleStats(c); let a = 0;
+    for (let k = 0; k < 1800; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 1, s: 0, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); } return c.v; })()`);
+  assert.ok(top('race') < top(null), `a touch less top speed: ${top('race')} vs ${top(null)}`);
+  // on the rolling road: more grip, the same braking
+  const dyno = kit => json(ev, `(() => { const c = { kind: 'car', type: 'car' }; return carDyno(c, undefined, ${kit ? `{ kit: '${kit}' }` : 'undefined'}); })()`);
+  assert.ok(dyno('race').grip > dyno(null).grip, `grip ${dyno('race').grip} vs ${dyno(null).grip}`);
+  assert.deepEqual(json(ev, "loadLook({ kit: 'race', wing: 'lip' })"), { wing: 'lip', kit: 'race' });
+  assert.equal(ev("loadLook({ kit: 'wide' }) === undefined"), true, 'not one of the choices: dropped');
+  assert.equal(ev("loadLook({ kit: 'toString' }) === undefined"), true);
+});
+
 
 test('the rolling road: a copy of the car on the tyre model; the parts show where they should, the clock left alone', () => {
   const { ev } = require('./helpers/load-city.cjs').loadCity();

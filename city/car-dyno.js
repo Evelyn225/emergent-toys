@@ -30,7 +30,7 @@ function dynoRun(c, v0, ctl, maxT) {
 }
 // the sheet: { t60, t100: s to 60 and 100 km/h, top: km/h, stop: m from 100, grip: g round the corner }
 function carDyno(c, tune = c.tune, look = c.look) {
-  const key = [c.kind, c.type, c.model, c.top, c.boost, JSON.stringify(tune || {}), look?.wing || ''].join('|');
+  const key = [c.kind, c.type, c.model, c.top, c.boost, JSON.stringify(tune || {}), look?.wing || '', look?.kit || ''].join('|');
   if (dynoCache.has(key)) return dynoCache.get(key);
   const T0 = T; // (the copy runs on the game clock, moved on and put back: the gearbox and the limiter time by it)
   try {
