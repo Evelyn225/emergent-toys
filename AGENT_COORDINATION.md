@@ -91,6 +91,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   People diving out of a car's way: owns `city/ped-dodge.js` (pure list, after people.js). Hook: traffic.js's
   `stepTraffic` calls `stepPedDodge` before `stepPeople`; a dive is a `p.down` with `dive: true`.
   Traffic on ice and oil: owns `city/traffic-slips.js` (pure list, after traffic.js); `stepTraffic` calls `stepTrafficSlips`.
+  Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
+  `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
+  while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

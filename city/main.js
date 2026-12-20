@@ -324,6 +324,7 @@ function drive(dt) {
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
+    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth');
@@ -351,6 +352,7 @@ function drive(dt) {
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
     carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
+    if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
@@ -377,6 +379,7 @@ function drive(dt) {
   }
   c.lastRoad = road;
   c.off = 0; c.ex = c.x; c.ey = c.y; // where it's drawn and where traffic sees it: right here
+  if (typeof ejectPending !== 'undefined' && ejectPending) carEjectNow(c); // (thrown out by this step's crash: car-eject.js)
 }
 
 let t0 = performance.now();
@@ -424,7 +427,8 @@ function loop(t,fromTimer=false,draw=true) {
     const cx = Math.cos(a), cy = Math.sin(a);
     const lurch = (f || s) ? Math.sin(T * 1.7) * 0.35 * Math.min(1, fx.booze) : 0; // drunk: you weave as you walk
     if (body.seat && (f || s)) standUp(); // walking gets you up
-    if (!body.seat) {
+    if (body.down && typeof carEjectStep === 'function' && carEjectStep(dt)) {} // (thrown from a car: flying, skidding, flat on the road; car-eject.js)
+    else if (!body.seat) {
       const scale = sp * footSlow() * needsMood().pace * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
       const airborne = body.z > 0 || body.vz > 0;
       const ice = mode === 'walk' && oceanIceAt(px,py);

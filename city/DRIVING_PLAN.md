@@ -64,6 +64,11 @@ Status:
   your car, driving or parked (`netWounds` / `netCheckWounds` in damage.js: the mirrors, bumpers hanging or gone,
   bare hubs, a holed radiator's steam, the tyres flat to a twentieth; a dragging bumper sparks for them too). Their
   game leaves it as you sent it: no leaks or tearing off by their clock.
+  Through the windscreen (`city/car-eject.js`): nose first into a wall or another car at 76 km/h or more (an impact
+  of 2.1, the hit within about 30° of dead ahead) and you go out over the bonnet: the car stops where it hit, you fly
+  on at three quarters of the speed and a couple of metres up, land hard (30 health, up to 85 the faster it was),
+  skid along the road, lie there flat for a moment with the view at the tarmac, and get up. If that's the last of
+  you, it's the hospital. A police car on duty keeps its driver belted in, and so does an ambulance on a call.
 - #6 done: tyres with state (the tyre section of vehicle-physics.js). Each of the four has heat, wear and how flat it
   is. They sit at full grip just driving; sliding past 30% of the tyre's peak slip heats them (about 7 s of continuous
   drifting to cook them, 82% grip at worst) and wears them (7 minutes of donuts to bald, 85% grip); they cool in a
