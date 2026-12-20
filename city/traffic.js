@@ -140,6 +140,11 @@ function carContact(c, o, x = c.ex, y = c.ey, hx = c.hx, hy = c.hy) {
 // Two cars pressed into each other (a shove, or one driving into the other at a crawl) are pushed apart the shortest way
 // out, each by its share (the lighter one goes further); if a wall stops one of them, the other takes all of it.
 // Another player's car stays put: theirs to move. Returns whether c is clear of every car afterwards.
+// would c, moved to (x, y), be further into o than it is now?
+function carIntrudes(c, o, x, y, hx = c.hx, hy = c.hy) {
+  const h = carContact(c, o, x, y, hx, hy);
+  return !!h && h.depth > (carContact(c, o)?.depth ?? 0) + 1e-4;
+}
 function separateCars(c) {
   const shift = (car, dx, dy) => {
     if (!dx && !dy) return true;
@@ -342,6 +347,7 @@ function stepLooseCar(c, dt) {
   if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air) { // at rest
     c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
+    else c.parked = true; // (a wreck, or a parked one knocked along: it stays where it stopped, not back into the traffic)
   }
 }
 function cruiserLineClear(c, tx, ty) {
@@ -679,12 +685,28 @@ function stepTraffic(dt, t, everywhere = false) {
       Math.abs(rel(o.x - c.x) * c.hx + rel(o.y - c.y) * c.hy) < 0.55 && Math.abs(rel(o.x - c.x) * c.hy - rel(o.y - c.y) * c.hx) < 0.3);
     const pull = !code(c) && c.state !== 'scene' && c.left > 1 && line > 1 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3 && !kerbTaken && evs.some(behind);
     const taxi = c.kind === 'taxi';
-    // a parked car sitting in our lane (you leave yours wherever you get out): swing out round it, then back in
-    const passing = !taxi && !code(c) && c.near.some(o => {
-      if (o === c || !o.parked) return false;
-      const rx = rel(o.ex - c.x), ry = rel(o.ey - c.y), al = rx * c.hx + ry * c.hy;
-      return Math.abs(rx * c.hy - ry * c.hx) < 0.24 && al > -0.6 && al < 1.6;
-    });
+    // a parked car sitting in our lane (you leave yours wherever you get out; a wreck stops wherever it ends up, often
+    // across the lane at an angle): swing out far enough to clear it as it sits, or in toward the kerb if that's
+    // nearer, then back in; one that leaves no way past, wait behind it. Not alongside it till we're out far enough.
+    let passOff = 0, passWait = Infinity;
+    if (!taxi && !code(c)) {
+      const [chl, chw] = carFootprint(c);
+      let nearest = Infinity;
+      for (const o of c.near) {
+        if (o === c || !o.parked) continue;
+        const rx = rel(o.ex - c.x), ry = rel(o.ey - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
+        const [ol, ow] = carFootprint(o), cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
+        const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + 0.04;
+        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
+        nearest = al;
+        const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
+        passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
+        if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
+        else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
+      }
+    }
+    const passing = passOff !== 0;
+    if (passWait < Infinity) room_ = Math.min(room_, Math.max(0, passWait));
     // a cab you've paid to step on it: out into the oncoming lane round anything slower in front, if nothing's coming
     // and there's no junction to get through first; back in once past
     let overtake = false;
@@ -709,7 +731,7 @@ function stepTraffic(dt, t, everywhere = false) {
     else if (pull || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
-    else if (passing) offTarget = -0.34;
+    else if (passing) offTarget = passOff;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
     const sway = c.rush ? 1.6 : 0.6; // (a rushing cab swings out and back smartly)
     if (taxi) {
@@ -743,6 +765,11 @@ function stepTraffic(dt, t, everywhere = false) {
       c.off=oldOff;c.offV=0;
       if(!streetSceneCarClear(nextX+c.hy*c.off,nextY-c.hx*c.off,c.hx,c.hy,...carFootprint(c))){c.v=0;continue;}
     }
+    // never into a car that isn't in the lanes (yours, a parked one, a wreck, one knocked loose, another
+    // player's): its real shape, not the queue's narrow band, so one sitting at an angle or half in the lane is seen;
+    // pressed into one already (you drove into it), only a step that eases out of it
+    { const ex = worldCoord(nextX + c.hy * c.off), ey = worldCoord(nextY - c.hx * c.off);
+      if (c.near.some(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o)) && carIntrudes(c, o, ex, ey))) { c.off = oldOff; c.v = 0; c.ex = worldCoord(c.x + c.hy * c.off); c.ey = worldCoord(c.y - c.hx * c.off); continue; } }
     if (vert) c.y = worldCoord(c.y + dir * step); else c.x = worldCoord(c.x + dir * step);
     c.left -= step;
     if (c.rider) c.fare += step;

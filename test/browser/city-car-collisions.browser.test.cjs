@@ -96,3 +96,59 @@ test('bail out of a moving car and it rolls on empty, past you, till it stops, h
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('traffic never drives into a wreck or a car you left across its lane: it goes round or waits, and you can always drive off', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0;
+      let l; do l = randomLane(); while (!l || l.hy !== 0 || !carBodyClear(l.x + l.hx * 3, l.y, l.hx, 0) || !carBodyClear(l.x + l.hx * 6, l.y, l.hx, 0));
+      const dt = 1 / 30, wrecks = [], mine = [];
+      const lane = () => { const t = addCar({ type: 'car', x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: BLUE }); t.v = 1.2; t.left = 99; t.nh = [l.hx, 0]; return t; };
+      // a burnt-out car part across the lane, at an angle: traffic must neither enter it nor sit forever behind it
+      for (const [off, ang] of [[-0.3, 0], [-0.15, 0.6], [0, 0.6], [0.15, 1.57], [0.3, 0]]) {
+        cars.length = 0; me = null; mode = 'walk'; px = l.x; py = l.y - 3;
+        const w = addCar({ type: 'car', x: l.x + l.hx * 3, y: l.y + off, hx: Math.cos(ang) * l.hx, hy: Math.sin(ang), body: RED });
+        w.wrecked = true; w.dmg = 100; w.parked = true;
+        const t = lane();
+        let over = 0;
+        for (let i = 0; i < 900; i++) { T += dt; stepTraffic(dt, T, true); const h = carContact(t, w); if (h) over = Math.max(over, h.depth); }
+        wrecks.push({ off, ang, over, past: (t.ex - w.ex) * l.hx });
+      }
+      // a wreck that was knocked loose and rolled to a stop stays a wreck (it used to rejoin traffic as a driven car)
+      cars.length = 0;
+      const loose = addCar({ type: 'car', x: l.x + l.hx * 3, y: l.y, hx: l.hx, hy: 0, body: RED });
+      loose.wrecked = true; loose.dmg = 100; knockLoose(loose); loose.v = 0.3;
+      for (let i = 0; i < 300; i++) { T += dt; stepTraffic(dt, T, true); }
+      const rested = { loose: !!loose.loose, parked: !!loose.parked };
+      // your car stopped half across the lane: traffic waits or passes but never noses into you, and you can reverse out
+      for (const [off, ang] of [[-0.2, 0], [0, 0.5], [0.2, 1.2]]) {
+        cars.length = 0;
+        const c = spawnOwnedCar('car_sedan', l.x + l.hx * 3, l.y + off, Math.cos(ang) * l.hx, Math.sin(ang), true);
+        me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = Math.atan2(c.hy, c.hx); c.travelA = a;
+        const t = lane();
+        let over = 0;
+        for (let i = 0; i < 300; i++) { T += dt; for (const k in K) K[k] = 0; drive(dt); stepTraffic(dt, T, true); const h = carContact(t, c); if (h) over = Math.max(over, h.depth); }
+        K.KeyS = 1; const x0 = c.x, y0 = c.y;
+        for (let i = 0; i < 45; i++) { T += dt; drive(dt); stepTraffic(dt, T, true); }
+        K.KeyS = 0;
+        mine.push({ off, ang, over, away: Math.hypot(rel(c.x - x0), rel(c.y - y0)) });
+      }
+      return { wrecks, rested, mine };
+    });
+    for (const w of r.wrecks) {
+      assert.ok(w.over < 0.01, `traffic drove into a wreck at ${w.off}/${w.ang}: ${w.over.toFixed(3)} deep`);
+      assert.ok(w.past > 2, `traffic stuck at a wreck at ${w.off}/${w.ang}: ${w.past.toFixed(2)} past it`);
+    }
+    assert.deepEqual(r.rested, { loose: false, parked: true });
+    for (const m of r.mine) {
+      assert.ok(m.over < 0.01, `traffic drove into your car at ${m.off}/${m.ang}: ${m.over.toFixed(3)} deep`);
+      assert.ok(m.away > 0.1, `couldn't reverse out at ${m.off}/${m.ang}: ${m.away.toFixed(2)}`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
