@@ -7,6 +7,9 @@
 // you lift, and pops out of the exhaust lifting off high in the revs. The limiter's bounce, the gear changes and
 // the burnout are all just the revs. Beside it: the tyres squealing with the slip they're really at (c.slipF /
 // c.slipR, only on hard ground: on gravel and grass they scrabble), and the wind, rising with the speed squared.
+// Under it all, the tyres rolling, by what each wheel's on (CAR_ROLL): a low hum on the road, a buzz over a bridge's
+// steel deck, a drum on boards, a crunch of gravel (crackling, and louder as they scrabble for grip), the swish of
+// grass, the hiss of sand; and on a wet road a hiss of spray, a rush through a puddle.
 // All synthesised (audio.js's noise and oscillators): a recorded loop per engine would sound better.
 const CAR_SOUND = { // [the sub's share, the upper's, intake noise, the lowpass from / with the throttle (Hz), burble, clatter]
   four: { sub: .3, up: .35, breath: .25, lp: 700, open: 2600, burble: 0, clatter: 0 },
@@ -16,6 +19,13 @@ const CAR_SOUND = { // [the sub's share, the upper's, intake noise, the lowpass 
   sport: { sub: .25, up: .5, breath: .35, lp: 1100, open: 4200, burble: .15, clatter: 0, turbo: true, pops: true },
 };
 const CAR_AUDIO = { squeal: .07, wind: .05, whistle: .018, pop: .16 };
+// the rolling: [band centre (Hz), its Q, level at speed, crackle (how much it jumps about), loose (scrabbles when it slips)]
+const CAR_ROLL = {
+  road: [170, .7, .035, 0, 0], paint: [170, .7, .035, 0, 0], oil: [170, .7, .03, 0, 0], ice: [210, .9, .02, 0, 0],
+  metal: [420, 3, .045, .1, 0], wood: [260, 1.6, .05, .35, 0], puddle: [2600, .6, .07, .3, 0],
+  gravel: [1900, .8, .07, .8, 1], grass: [650, .6, .045, .25, 1], sand: [1300, .5, .04, .2, 1],
+};
+const CAR_HISS = .045; // a wet road's spray, flat out
 let carSnd = null, carPopT = 0, carPops = 0, carLoadWas = 0, carBoost = 0;
 function carSoundNodes() {
   if (carSnd) return carSnd;
@@ -38,16 +48,35 @@ function carSoundNodes() {
   n.sqF = filt('bandpass', 1100, 7); chain(noiseSrc(), n.sqF, n.sq);
   n.sqTone = osc('triangle', 1150); n.sqToneG = gain(.35); n.sqTone.connect(n.sqToneG).connect(n.sq);
   n.sqWob = osc('sine', 7); n.sqWobG = gain(25); n.sqWob.connect(n.sqWobG).connect(n.sqTone.frequency);
+  // the tyres rolling (CAR_ROLL), and the wet road's hiss of spray
+  n.roll = gain(0); n.roll.connect(sfxBus); n.rollF = filt('bandpass', 170, .7); chain(noiseSrc(0.9), n.rollF, n.roll);
+  n.hiss = gain(0); n.hiss.connect(sfxBus); n.hissF = filt('highpass', 2400, .5); chain(noiseSrc(1.1), n.hissF, n.hiss);
   // the wind past the car
   n.wind = gain(0); n.wind.connect(ambBus); n.windF = filt('bandpass', 700, .5); chain(noiseSrc(0.8), n.windF, n.wind);
   return carSnd = n;
 }
 // what share of the car's wheels are on hard ground (the squeal's: off the road the tyres don't sing)
 const carHardShare = c => c.surf ? c.surf.filter(k => k !== 'grass' && k !== 'gravel' && k !== 'sand').length / 4 : 1;
+// the tyres rolling this frame: each wheel's ground mixed (the band's centre and Q weighted by how loud each is), up
+// with the speed; the loose ground louder as they slip on it; the crackle a random jump frame to frame. And the hiss:
+// how wet the road is, with the speed. Returns { gain, f, q, hiss, kinds } (kinds: the wheels' share of each ground)
+function carRollMix(c, sp, slip = 0) {
+  const kinds = {}, surf = c.surf || ['road', 'road', 'road', 'road'];
+  for (const k of surf) kinds[k] = (kinds[k] || 0) + 0.25;
+  const up = clamp(sp / 2, 0, 1.2) * (c.flying ? 0 : 1), scrabble = clamp((slip - 0.9) / 0.6, 0, 1);
+  let gain = 0, lf = 0, q = 0, w = 0;
+  for (const [k, share] of Object.entries(kinds)) {
+    const [f, Q, level, crackle, loose] = CAR_ROLL[k] || CAR_ROLL.road;
+    const g = share * level * (1 + loose * scrabble * 1.5) * (1 - crackle * 0.5 + crackle * Math.random());
+    gain += g; lf += Math.log(f) * g; q += Q * g; w += g;
+  }
+  const water = clamp(Math.max(typeof wet === 'number' ? wet : 0, (typeof rain === 'number' ? rain : 0) * 0.65), 0, 1);
+  return { gain: gain * up, f: w ? Math.exp(lf / w) : 170, q: w ? q / w : .7, hiss: CAR_HISS * water * clamp(sp / 2.5, 0, 1.2) * (c.flying ? 0 : 1), kinds };
+}
 // one frame of it: c the car you're in (null: out of one, it all fades), level the mix's engine level
 function tickCarAudio(c, dt, now, level) {
   if (!actx) return;
-  const n = carSoundNodes(), off = t => { for (const g of [n.out, n.sq, n.wind]) g.gain.setTargetAtTime(0, now, t); };
+  const n = carSoundNodes(), off = t => { for (const g of [n.out, n.sq, n.wind, n.roll, n.hiss]) g.gain.setTargetAtTime(0, now, t); };
   if (!c || c.wrecked || mode === 'room') { off(0.15); carBoost = 0; n.at = null; return; }
   drivetrainFromSpeed(c, dt); // (a car not on the tyre model this frame, the cab you're in: its revs from its speed)
   const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
@@ -78,7 +107,10 @@ function tickCarAudio(c, dt, now, level) {
   const squeal = clamp((slip - 1.05) / 0.8, 0, 1) * clamp((sp + (c.burn ? 1 : 0)) / 0.4, 0, 1) * carHardShare(c) * (c.flying ? 0 : 1);
   n.sq.gain.setTargetAtTime(CAR_AUDIO.squeal * squeal, now, 0.05);
   n.sqF.frequency.setTargetAtTime(950 + 300 * squeal + (Math.random() - 0.5) * 60, now, 0.05); n.sqTone.frequency.setTargetAtTime(1000 + 250 * squeal, now, 0.08);
+  const roll = carRollMix(c, sp, slip);
+  n.roll.gain.setTargetAtTime(roll.gain, now, 0.04); n.rollF.frequency.setTargetAtTime(roll.f, now, 0.08); n.rollF.Q.setTargetAtTime(roll.q, now, 0.08);
+  n.hiss.gain.setTargetAtTime(roll.hiss, now, 0.15);
   // the wind
   n.wind.gain.setTargetAtTime(CAR_AUDIO.wind * Math.min(1.5, (sp / 3) ** 2), now, 0.2); n.windF.frequency.setTargetAtTime(500 + sp * 250, now, 0.2);
-  n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops }; // (what it's heading for this frame: the tests read it)
+  n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops, roll }; // (what it's heading for this frame: the tests read it)
 }

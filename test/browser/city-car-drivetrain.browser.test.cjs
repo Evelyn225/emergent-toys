@@ -81,3 +81,45 @@ test('drivetrain: gear and revs on the dash, the engine note, a burnout, pops, t
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('the tyres rolling: a hum on the road, a crunch on gravel that scrabbles when they slip, a swish on grass, a hiss when wet; nothing standing still or in the air', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(async () => {
+      audioStart(); await new Promise(res => setTimeout(res, 200));
+      paused = true; clearWanted(); cars.length = people.length = footCops.length = 0; wet = rain = snow = snowCover = 0;
+      const on = (kinds, sp, slip = 0, extra = {}) => { const avg = k => { let g = 0, f = 0, q = 0, h = 0; for (let i = 0; i < k; i++) { const m = carRollMix({ surf: kinds, ...extra }, sp, slip); g += m.gain; f += Math.log(m.f); q += m.q; h += m.hiss; } return { gain: g / k, f: Math.exp(f / k), q: q / k, hiss: h / k }; }; return avg(200); };
+      const road = ['road', 'road', 'road', 'road'], gravel = ['gravel', 'gravel', 'gravel', 'gravel'], grass = ['grass', 'grass', 'grass', 'grass'];
+      const out = { road: on(road, 2), slow: on(road, 1), still: on(road, 0), gravel: on(gravel, 2), slipping: on(gravel, 2, 1.6), roadSlip: on(road, 2, 1.6),
+        grass: on(grass, 2), half: on(['road', 'gravel', 'road', 'gravel'], 2), air: on(gravel, 2, 0, { flying: true }), metal: on(['metal', 'metal', 'metal', 'metal'], 2) };
+      wet = 1; out.wet = on(road, 2); out.wetStill = on(road, 0); wet = 0;
+      // driving down a street: the mix the sound's heading for has the road under all four
+      let spot = null;
+      for (let y = 0; y < N && !spot; y += 0.29) for (let x = 0; x < N; x += 0.31) if (ROAD[idx(Math.floor(x), Math.floor(y))] === 2 && [0, 1, 2, 3].every(u => carSpotClear({ kind: 'car', type: 'car' }, x + u, y, 1, 0, 1))) { spot = [x, y]; break; }
+      me = addCar({ kind: 'car', type: 'car', x: spot[0], y: spot[1], hx: 1, hy: 0, player: true, v: 1.5, travelA: 0, body: RED }); mode = 'drive'; a = 0; px = me.x; py = me.y;
+      for (const k in K) K[k] = false; K.KeyW = true;
+      for (let i = 0; i < 20; i++) { T += 1 / 30; drive(1 / 30); audioTick(1 / 30); }
+      K.KeyW = false;
+      out.live = { ...carSnd.at.roll, kinds: carSnd.at.roll.kinds };
+      return out;
+    });
+    assert.ok(Math.abs(r.road.f - 170) < 1 && Math.abs(r.road.gain - 0.035) < 1e-6, `the road's hum: ${JSON.stringify(r.road)}`);
+    assert.ok(Math.abs(r.slow.gain - r.road.gain / 2) < 1e-6, 'quieter slower');
+    assert.equal(r.still.gain, 0);
+    assert.ok(r.gravel.f > 1800 && r.gravel.gain > r.road.gain * 1.5, `gravel crunches: ${JSON.stringify(r.gravel)}`);
+    assert.ok(r.slipping.gain > r.gravel.gain * 2, 'and scrabbles when they slip');
+    assert.ok(Math.abs(r.roadSlip.gain - r.road.gain) < 1e-6, 'on the road a slide is the squeal, not the roll');
+    assert.ok(r.grass.f > 500 && r.grass.f < 800);
+    assert.ok(r.half.f > r.road.f && r.half.f < r.gravel.f, 'two wheels on each: between');
+    assert.equal(r.air.gain, 0); assert.equal(r.air.hiss, 0);
+    assert.ok(r.metal.f > 400 && r.metal.q > 2, 'a steel deck buzzes');
+    assert.equal(r.road.hiss, 0, 'dry: no hiss');
+    assert.ok(r.wet.hiss > 0.03, `wet: the spray (${r.wet.hiss})`); assert.equal(r.wetStill.hiss, 0);
+    assert.equal(r.live.kinds.road, 1); assert.ok(r.live.gain > 0.02, JSON.stringify(r.live));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

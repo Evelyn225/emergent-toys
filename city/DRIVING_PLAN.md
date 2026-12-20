@@ -93,8 +93,11 @@ Status:
   rain), drawn as a dark stain with a faint film on it in the wet, 42% grip, OIL on the dash. One side on ice or oil
   and the other gripping, braking slews the car toward the gripping side. Gravel and sand throw dust when it's dry,
   grass throws turf. Tram rails: there are no trams in the city, so nothing to do. Gravel at the cabin cove: the
-  islands can't be driven to. Not done: lane traffic still reads only the weather (it never leaves the road), tyre
-  noise by surface (#10), oil and ice seen by other players.
+  islands can't be driven to. Not done: lane traffic still reads only the weather (it never leaves the road), oil
+  and ice seen by other players. Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
+  a buzz on a bridge's steel deck, a drum on boards, a crackling crunch on gravel, a swish on grass, a hiss on sand,
+  louder with speed; on loose ground a slide scrabbles (louder roll, where on the road it squeals); a wet road hisses
+  with spray; nothing in the air.
 - #10 done: a drivetrain you can hear (`stepDrivetrain`, vehicle-physics.js; `car-audio.js`). Five engines (a four
   for the saloon, taxi and hatch, a V6 SUV, V8 pickup and police car, a diesel van, ambulance and fire engine, a
   turbo six in the sports car), each with its idle, redline and 4 to 6 gears, geared to be near the top of top gear
