@@ -15,7 +15,7 @@ const MAX_STARS = 5;
 const ESCAPE_T = [0, 8, 18, 35, 60, 100];   // seconds out of sight to lose them, by stars: a star's soon shaken off, five aren't
 const UNITS = [0, 2, 3, 5, 6, 7];            // patrol cars after you, by stars
 const FINE = [0, 50, 150, 300, 600, 1000];   // what they'll take instead of a cell
-const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 2, name: 'hitting someone with a car' },
+const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 'hitting someone with a car' },
                  crash: { stars: 1, name: 'reckless driving' }, redlight: { stars: 1, name: 'running a red light' },
                  pickpocket: { stars: 1, name: 'pickpocketing' }, shoplift: { stars: 1, name: 'shoplifting' },
                  burglary: { stars: 2, name: 'breaking and entering' }, graffiti: { stars: 1, name: 'vandalism' },
@@ -26,7 +26,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 2, name: 
                  // the revolver (gun.js): these don't add up, they set how bad it is at least (a killing: one more each time)
                  gunfire: { stars: 2, name: 'firing a gun in the street', least: 0 }, murder: { stars: 4, name: 'murder', least: 1, kills: true },
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
-                 roadkill: { stars: 4, name: 'killing someone with a car', least: 1, kills: true },
+                 roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
                  accomplice: { stars: 1, name: 'riding with a wanted driver' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };

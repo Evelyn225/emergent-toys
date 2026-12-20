@@ -315,7 +315,7 @@ function drive(dt) {
   const hit = bodyHit || !free(fx, fy) || hitPerson;
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
-    if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
+    if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); const cop = footCops.includes(hitPerson); if (copSees(c.x, c.y)) addWanted(cop ? 'hitcop' : 'hit', c.x, c.y, true); } // you bump someone who stays up: only a cop watching makes anything of it (an officer: worse)
     if (bodyHit) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it)
     // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
     // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the

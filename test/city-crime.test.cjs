@@ -30,14 +30,30 @@ test('a cop who sees it: wanted at once, with units on the way; a passer-by call
   const { ev, step } = scene();
   ev('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
   assert.strictEqual(ev("crime('hit')"), 'cop');
-  assert.strictEqual(ev('wanted.stars'), 2);
-  assert.strictEqual(ev('cars.filter(c => c.pursuit).length'), 3, 'two stars, three cars');
+  assert.strictEqual(ev('wanted.stars'), 1, 'knocking somebody over: one star, not two');
+  assert.strictEqual(ev('cars.filter(c => c.pursuit).length'), 2, 'one star, two cars');
+  assert.strictEqual(ev("crime('burglary')"), 'cop');
+  assert.strictEqual(ev('wanted.stars'), 3);
+  assert.strictEqual(ev('cars.filter(c => c.pursuit).length'), 5, 'three stars, five cars');
   const { ev: e2, step: s2 } = scene();
   e2('people[0].x = px + 2; people[0].y = py; people[0].hidden = false; footCops[0].x = px + 30; footCops[0].y = py'); // a cop within reach, not in sight
   assert.strictEqual(e2("crime('steal')"), 'reported');
   assert.strictEqual(e2('wanted.stars'), 0, 'not yet');
   s2(6);
   assert.strictEqual(e2('wanted.stars'), 1, 'the call came in');
+});
+
+test('a pedestrian hit is a lighter matter than a shooting: one star knocked over, three killed, an officer still worse', () => {
+  const { ev } = scene();
+  ev('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
+  ev("crime('roadkill')"); assert.strictEqual(ev('wanted.stars'), 3, 'killed with a car: three, no roadblocks yet');
+  ev("crime('roadkill')"); assert.strictEqual(ev('wanted.stars'), 4, 'a second: one more');
+  const { ev: e2 } = scene();
+  e2('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
+  e2("crime('murder')"); assert.strictEqual(e2('wanted.stars'), 4, 'shot dead: still four');
+  const { ev: e3 } = scene();
+  e3('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
+  e3("crime('hitcop')"); assert.strictEqual(e3('wanted.stars'), 2, 'an officer knocked down: two');
 });
 
 test('a red light only counts with a cop right there, and only sometimes', () => {
