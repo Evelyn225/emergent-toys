@@ -41,7 +41,8 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
       step(5);
       out.near = { prompt: promptText(), frames: backed };
       out.hooked = towUse();
-      out.lifted = { towed: c.towed === t };
+      { const g = roadGroundHeight(c.x, c.y), f = vehicleGroundFrame(vehicleDims(c), c.x, c.y, c.hx, c.hy, towLiftSample(c)), flat = vehicleGroundFrame(vehicleDims(c), c.x, c.y, c.hx, c.hy);
+        out.lifted = { towed: c.towed === t, up: f.z - g, nose: f.f[2] * tow.hooked.end, flat: flat.f[2], tilted: f.tilted }; } // (drawn: the hooked end up, the other on the road)
       // off down the street: it follows, the same distance behind, never into anything or the truck
       const start = [t.x, t.y];
       // (on the hitch: the towed car's middle stays its own half length from the hitch point, however the two are bent)
@@ -85,6 +86,8 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
     assert.equal(r.far, false);
     assert.equal(r.near.prompt, 'E: hook it up', `backed up ${r.near.frames} frames`);
     assert.equal(r.hooked, true); assert.equal(r.lifted.towed, true);
+    assert.ok(r.lifted.tilted && r.lifted.nose > 0.05 && Math.abs(r.lifted.flat) < 0.01, `drawn with the hooked end up (${JSON.stringify(r.lifted)})`);
+    assert.ok(Math.abs(r.lifted.up - 0.025) < 0.005, 'its middle half way up the lift');
     assert.ok(r.follow.moved > 1, `towed it ${r.follow.moved}`);
     assert.ok(r.follow.worst < 1e-4, `it stays on the hitch: ${r.follow.worst}`);
     assert.equal(r.follow.overlap, 0, 'never into anything');

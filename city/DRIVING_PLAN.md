@@ -262,8 +262,9 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   goes into a wall or a car: the truck's held where it was instead. With a car on, the truck tops out at 58 km/h.
   Stopped at the yard, E drops it off: $60 and $3 a unit (10 m) from where it was hooked; your own car comes back
   mended for nothing (the garage's `TOW_FEE` is for fetching it). Out of the truck, the shift's over; the truck stays
-  a tow truck in the traffic. Calls and towed cars are left alone by the traffic clean-up. Not done: the hooked end
-  drawn lifted, the towed car rolling on its own physics, police impounds.
+  a tow truck in the traffic. Calls and towed cars are left alone by the traffic clean-up. The hooked end's drawn up on
+  the wheel-lift (50 cm, `towLiftSample` in tow-ui.js), the other end's wheels on the road. Not done: the towed car
+  rolling on its own physics, police impounds.
 - **Fuel**: decided against (December 2026). GTA IV and V have none, and this plan already said it gets tedious fast;
   the fuel flap stays a detail on the car. Revisit only as an opt-in setting if someone asks for it.
 

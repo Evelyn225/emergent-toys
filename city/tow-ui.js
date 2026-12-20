@@ -17,3 +17,12 @@ function drawTowRig(m, vx, vy, hx, hy) {
   for (const sd of [-1, 1]) box(cof, sd * hw * 0.32, 0.012, hw * 0.3, cab, cab + 0.014,
     (i, t, L) => { BG[i] = working && (sd > 0) === ph ? C(ORANGE, 15) : C(ORANGE, wreck ? 1 : 4 + L * 0.1); return set(i, ' ', 0), true; });
 }
+// the car on the hook, drawn with that end up on the wheel-lift (50 cm) and the other end's wheels on the road: the
+// ground under it, as drawVehicle's frame sees it, raised toward the hooked end
+const TOW_LIFT = 0.05;
+function towLiftSample(m) {
+  const end = tow?.hooked?.car === m ? tow.hooked.end : 0;
+  if (!end) return roadGroundHeight;
+  const axle = vehicleDims(m)[0] * 0.62;
+  return (x, y) => roadGroundHeight(x, y) + TOW_LIFT * clamp(((rel(x - m.x) * m.hx + rel(y - m.y) * m.hy) * end + axle) / (2 * axle), 0, 1);
+}
