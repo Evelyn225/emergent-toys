@@ -63,7 +63,7 @@ test('the pawnbroker after nine, the gun in your hand, Q and R, the fortune tell
   } finally { await browser.close(); }
 });
 
-test('hit somebody fast enough in a car and they die: a body for the ambulance, 4 stars for it, no fine; slower, they get up', async () => {
+test('hit somebody fast enough in a car and they die: a body for the ambulance, 3 stars for it (a shooting is 4), no fine; slower, they get up with 1', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage(), errors = [];
@@ -85,9 +85,9 @@ test('hit somebody fast enough in a car and they die: a body for the ambulance, 
       return { down: !!who.down, dead: !!who.dead, body: bodies.some(b => b.who === who), stars: wanted.stars, crime: wanted.crime, fine: wanted.killed };
     }, speed);
     const slow = await run(0.8);
-    assert.deepEqual([slow.down, slow.dead, slow.body], [true, false, false], JSON.stringify(slow));
+    assert.deepEqual([slow.down, slow.dead, slow.body, slow.stars], [true, false, false, 1], JSON.stringify(slow));
     const fast = await run(2.6);
-    assert.deepEqual(fast, { down: true, dead: true, body: true, stars: 4, crime: 'killing someone with a car', fine: true });
+    assert.deepEqual(fast, { down: true, dead: true, body: true, stars: 3, crime: 'killing someone with a car', fine: true });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
