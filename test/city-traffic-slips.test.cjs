@@ -40,3 +40,18 @@ test('slow, off the ice, or far from you: nothing', () => {
   ev('px = 160');
   assert.equal(ev('slipLookAt(0.9, 0, 0)'), 0, 'too far off to matter');
 });
+
+test('in the wet: a hard stop or a corner at speed now and then, more on a soaked or snowy road; steady, never', () => {
+  const wetScene = (v, w = 1) => { const ev = scene(v, false); ev(`wet = ${w}; rain = ${w}; blackIceAt = () => false`); return ev; };
+  assert.equal(wetScene(1)('trafficWetSlip(100, 100).toFixed(2)'), '0.34');
+  assert.equal(wetScene(1, 0)('trafficWetSlip(100, 100)'), 0, 'dry');
+  assert.equal(wetScene(1)('slipLookAt(0, 0, 0)'), 0, 'steady in the rain: holds it');
+  assert.equal(wetScene(1)('slipLookAt(0, 3.3, 0.05)'), 1, 'a hard stop');
+  assert.equal(wetScene(1)('slipLookAt(0, 3.3, 0.3)'), 0, 'mostly holds it even so');
+  assert.equal(wetScene(1)('slipLookAt(0, 1.5, 0)'), 0, 'ordinary braking: fine');
+  assert.equal(wetScene(1)('slipLookAt(5, 0, 0.05)'), 1, 'round a corner');
+  assert.equal(wetScene(1)('slipLookAt(5, 0, 0.1)'), 0);
+  assert.equal(wetScene(0.7)('slipLookAt(5, 0, 0)'), 0, 'too slow');
+  const stop = wetScene(1); stop('slipLookAt(0, 3.3, 0.05)');
+  assert.ok(stop('c.v') > 0.8, `locked up, not stopped: still sliding on at ${stop('c.v')}`);
+});

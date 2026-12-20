@@ -2774,9 +2774,12 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
       if (ROAD[idx(x, y)] === 2 && map[idx(x, y - 2)] > 0) spot = [x + 0.5, y - 0.65]; // the north side of the street, a building just beyond the kerb
     const c = addCar({ type: "car", x: spot[0], y: spot[1], hx: 0, hy: -1, body: GREEN }); me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = -Math.PI / 2; c.travelA = a; c.v = 2.2;
     for (let k = 0; k < 30 && !c.dmg; k++) drive(1 / 60);
-    return { dmg: Math.round(c.dmg), v: c.v };
+    const out = { dmg: Math.round(c.dmg), v: c.v, thrown: mode === 'walk' && !!body.down }; // (76 km/h and up, head on: through the windscreen, car-eject.js)
+    body.down = null; ejectPending = null; me = c; c.player = true; c.parked = false; mode = 'drive'; px = c.x; py = c.y; // (back in it for the rest)
+    return out;
   });
   assert.ok(crash.dmg >= 17 && crash.dmg <= 25 && crash.v <= 0 && crash.v > -0.5, JSON.stringify(crash)); // (stopped dead, or knocked back a little)
+  assert.equal(crash.thrown, true, 'and you go out over the bonnet');
   await page.evaluate(() => { damageCar(me, 32); third = false; }); // (53: smoking)
   await page.waitForTimeout(300);
   const dash = await page.evaluate(() => { const row = (rows - 2) * cols; return CH.slice(row, row + cols).join(''); });

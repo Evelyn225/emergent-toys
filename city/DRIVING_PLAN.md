@@ -14,7 +14,12 @@ Status:
 - #3 in part: cruisers in close pursuit and rejoining traffic drive on the tyre model above a crawl (`steerCruiser`,
   traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
   manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency
-  vehicles on a call still follow their lanes; they move onto the model when a knock puts them out of lane (#4).
+  vehicles on a call still follow their lanes; they move onto the model when a knock puts them out of lane (#4), or
+  when they lose it on ice, oil or a wet road (`traffic-slips.js`). Decided against putting them on the model all the
+  time: they already dive, squat and lean on estimated springs (`vehicleLean`), the moments where the physics shows
+  (a knock, a slide, a chase) already hand them over to it, and the lane driver's queueing at lights, merging, pulling
+  over for sirens, the taxis' and the gas stations' business all rest on exact lane positions. Rewriting that for cars
+  that look the same nearly all the time isn't worth the breakage.
 - #4 done for car-on-car hits: `carImpulse` (vehicle-physics.js) swaps momentum at the point the bodies touch, with
   per-kind mass, a yaw inertia from the footprint, restitution 0.2 and panel friction, so an off-centre hit spins the
   car and a van shoves a hatch harder than the other way round. A car standing still doesn't move for a nudge under
@@ -119,7 +124,10 @@ Status:
   lane car on black ice or oil above 29 km/h, turning or braking, loses the back end 45% of the time it looks (every
   0.25 s), straight on and steady 4%: it comes off its lane with a twitch the way it was turning and slides on the
   tyre model, then rejoins once stopped. Only within 140 m of you. On a frosty day under the el, about three cars in a
-  minute and a half. Lane traffic still never leaves the road, so grass and sand don't apply to it. Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
+  minute and a half. In the rain and on snow, no slick needed: a lane car going 32 km/h or more that stops hard
+  (locking up and sliding on instead) or swings round a corner may lose it, the wetter the likelier, about one car in
+  two minutes near you in a downpour, none in a drizzle. Lane traffic still never leaves the road, so grass and sand
+  don't apply to it. Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
   a buzz on a bridge's steel deck, a drum on boards, a crackling crunch on gravel, a swish on grass, a hiss on sand,
   louder with speed; on loose ground a slide scrabbles (louder roll, where on the road it squeals); a wet road hisses
   with spray; nothing in the air. Other cars' tyres sing too (`trafficSqueal`, traffic-audio.js): a knocked car

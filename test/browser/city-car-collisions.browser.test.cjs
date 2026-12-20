@@ -254,8 +254,9 @@ test('into a wall at an angle: a corner catches and the car is swung round along
         me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = t; c.travelA = a; c.v = v;
         for (const k in K) K[k] = 0;
         let maxYaw = 0, bad = 0;
-        for (let i = 0; i < 60; i++) { T += 1 / 30; drive(1 / 30); px = c.x; py = c.y; maxYaw = Math.max(maxYaw, Math.abs(c.yawV || 0)); if (!carBodyClear(c.x, c.y, c.hx, c.hy)) bad++; }
-        return { turned: (a - t) * 180 / Math.PI, v: c.v, maxYaw, bad };
+        for (let i = 0; i < 60 && mode === 'drive'; i++) { T += 1 / 30; drive(1 / 30); if (mode === 'drive') { px = c.x; py = c.y; } maxYaw = Math.max(maxYaw, Math.abs(c.yawV || 0)); if (!carBodyClear(c.x, c.y, c.hx, c.hy)) bad++; }
+        // (the car's own heading: square on at speed you can go through the windscreen, car-eject.js, and look away)
+        return { turned: (mod(Math.atan2(c.hy, c.hx) - t + Math.PI, TAU) - Math.PI) * 180 / Math.PI, v: c.v, maxYaw, bad };
       };
       return { found: n < 5000, glance: run(45, 2.5), fast: run(45, 3.2), square: run(90, 2.5) };
     });
