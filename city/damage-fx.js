@@ -162,7 +162,7 @@ function stepCarSurfaces(dt) {
   const dry = Math.max(wet, rain * 0.65) < 0.35;
   for (const c of cars) {
     const sp = Math.abs(c.v || 0);
-    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7)) tyreSmoke(c, sp);
+    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7 || c.remote && c.sk === 1 && sp > 0.5)) tyreSmoke(c, sp); // (another player's: what their game says, net.js)
     if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
     const x = c.ex ?? c.x, y = c.ey ?? c.y;
     if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;

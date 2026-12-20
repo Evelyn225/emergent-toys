@@ -164,6 +164,13 @@ test('the traffic heard: the nearest running cars each with an engine, panned to
       me = addCar({ kind: 'car', type: 'car', x: px, y: py, hx: 1, hy: 0, player: true, v: 0, travelA: 0, body: RED }); mode = 'drive';
       for (let i = 0; i < 3; i++) { T += dt; audioTick(dt); }
       out.shell = { out: outside.gain, in: voiceOf(o).gain, cut: voiceOf(o).cut };
+      // tyres singing: a car sliding (knocked loose), another player's drifting (what their game says), one gripping
+      me = null; mode = 'walk'; cars.length = 0; audioTick(dt);
+      const slid = addCar({ kind: 'car', type: 'car', x: sx + 1, y: sy, hx: 1, hy: 0, v: 1.5, travelA: 0.4, slide: 0.3, body: GREEN });
+      const grips = addCar({ kind: 'car', type: 'car', x: sx - 1, y: sy, hx: 1, hy: 0, v: 1.5, travelA: 0, slide: 0, body: BLUE });
+      const theirs = addCar({ kind: 'car', type: 'car', x: sx, y: sy + 1, hx: 1, hy: 0, v: 1.5, travelA: 0, body: RED }); theirs.remote = true; theirs.sk = 1;
+      for (let i = 0; i < 3; i++) { T += dt; audioTick(dt); }
+      out.squeal = { slid: voiceOf(slid)?.squeal, grips: voiceOf(grips)?.squeal, theirs: voiceOf(theirs)?.squeal };
       return out;
     });
     assert.deepEqual(errors, []);
@@ -176,6 +183,7 @@ test('the traffic heard: the nearest running cars each with an engine, panned to
     assert.equal(r.parked, null, 'a parked car\'s engine is off');
     assert.deepEqual(r.ring, [true, true, true, true, false, false], 'only the four nearest');
     assert.ok(r.shell.in < r.shell.out * 0.7 && r.shell.cut <= 1500, `through your own car's body: ${JSON.stringify(r.shell)}`);
+    assert.ok(r.squeal.slid > 0.005 && r.squeal.theirs > 0.005 && r.squeal.grips === 0, `tyres squealing when they slide: ${JSON.stringify(r.squeal)}`);
   } finally { await browser.close(); }
 });
 

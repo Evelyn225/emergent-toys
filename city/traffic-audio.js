@@ -14,7 +14,11 @@ const TRAFFIC_SND = {
   sound: 34.3,     // the speed of sound, units a second
   doppler: 1.6,    // how much of it
   shell: [0.6, 1500], // heard from inside your own car: the level, and the lowpass
+  squeal: 0.06,    // its tyres sliding: a knocked car, a cruiser in a chase, another player drifting (net.js sk)
 };
+// how hard c's tyres are singing, 0 to 1: another player's by what their game says (net.js), the rest by their slide
+const trafficSqueal = c => c.remote ? (c.sk === 2 ? 1 : c.sk === 1 ? 0.8 : 0)
+  : c.burn ? 1 : Math.abs(c.v || 0) > 0.5 ? clamp(((c.slide || 0) - 0.06) / 0.25, 0, 1) : 0;
 let trafficVoices = null;
 function trafficVoice() {
   const osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
@@ -27,6 +31,7 @@ function trafficVoice() {
   v.sub = osc('square', 15); v.subG = gain(.3); v.sub.connect(v.subG).connect(v.lp);
   v.up = osc('sawtooth', 60); v.upG = gain(.2); v.up.connect(v.upG).connect(v.lp);
   v.roll = gain(0); v.roll.connect(v.pan); v.rollF = filt('bandpass', 170, .7); chain(noiseSrc(0.9), v.rollF, v.roll);
+  v.sq = gain(0); v.sq.connect(v.pan); v.sqF = filt('bandpass', 1100, 6); chain(noiseSrc(1.3), v.sqF, v.sq);
   return v;
 }
 // a car with its engine going: not parked and still, not burnt out, not yours
@@ -56,7 +61,7 @@ function tickTrafficAudio(dt, now) {
   const inside = !!me && mode === 'drive', [shellK, shellF] = inside ? TRAFFIC_SND.shell : [1, 18000];
   for (const v of trafficVoices) {
     const c = v.car;
-    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.at = null; continue; }
+    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.sq.gain.setTargetAtTime(0, now, 0.1); v.at = null; continue; }
     drivetrainFromSpeed(c, dt); // (its revs, from its speed and how it's changing: vehicle-physics.js)
     const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
     const p = worldSoundProfile(c.x, c.y, roadGroundHeight(c.x, c.y) + 0.05, TRAFFIC_SND.range * 1.5, TRAFFIC_SND.ref);
@@ -72,7 +77,9 @@ function tickTrafficAudio(dt, now) {
     v.out.gain.setTargetAtTime(gain, now, 0.06);
     const roll = TRAFFIC_SND.roll * p.gain * shellK * clamp(sp / 2, 0, 1.2);
     v.roll.gain.setTargetAtTime(roll, now, 0.06); v.rollF.frequency.setTargetAtTime(170 * dop, now, 0.08);
+    const squeal = TRAFFIC_SND.squeal * p.gain * shellK * trafficSqueal(c) * (typeof carHardShare === 'function' ? carHardShare(c) : 1);
+    v.sq.gain.setTargetAtTime(squeal, now, 0.05); v.sqF.frequency.setTargetAtTime((950 + 200 * trafficSqueal(c)) * dop + (Math.random() - 0.5) * 50, now, 0.05);
     v.pan.pan.setTargetAtTime(p.pan, now, 0.06);
-    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
+    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, squeal, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
   }
 }

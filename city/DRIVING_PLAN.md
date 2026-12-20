@@ -117,7 +117,9 @@ Status:
   minute and a half. Lane traffic still never leaves the road, so grass and sand don't apply to it. Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
   a buzz on a bridge's steel deck, a drum on boards, a crackling crunch on gravel, a swish on grass, a hiss on sand,
   louder with speed; on loose ground a slide scrabbles (louder roll, where on the road it squeals); a wet road hisses
-  with spray; nothing in the air.
+  with spray; nothing in the air. Other cars' tyres sing too (`trafficSqueal`, traffic-audio.js): a knocked car
+  sliding, a cruiser in a chase, a burnout, another player drifting. Other players' slides and burnouts go out with
+  their car (`sk` in the tick, net.js), so their stand-in smokes and lays rubber in your game as well.
 - #10 done: a drivetrain you can hear (`stepDrivetrain`, vehicle-physics.js; `car-audio.js`). Five engines (a four
   for the saloon, taxi and hatch, a V6 SUV, V8 pickup and police car, a diesel van, ambulance and fire engine, a
   turbo six in the sports car), each with its idle, redline and 4 to 6 gears, geared to be near the top of top gear

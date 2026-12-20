@@ -16918,7 +16918,7 @@ function netCheckTick(d) {
   const out = { t: d.t, x: d.x, y: d.y, z: clamp(d.z, -5, 200), a: d.a, mode: d.mode, rk: d.rk, pose, held: typeof d.held === 'string' ? d.held.slice(0, 24) : '', stars: clamp(d.stars | 0, 0, 5) };
   if (d.loc && netNum(d.loc.x) && netNum(d.loc.y)) out.loc = { x: worldCoord(d.loc.x), y: worldCoord(d.loc.y), inside: !!d.loc.inside };
   if (d.veh && typeof d.veh === 'object' && typeof d.veh.kind === 'string' && d.veh.kind.length < 16 && netNum(d.veh.body))
-    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
+    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, sk: d.veh.sk === 1 || d.veh.sk === 2 ? d.veh.sk : 0, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
   if(['cigarette','joint','pipe'].includes(d.smoking))out.smoking=d.smoking;
   if(netNum(d.heldUses))out.heldUses=clamp(d.heldUses,0,999);
   if (Array.isArray(d.cops)) out.cops = netCheckCops(d.cops);
@@ -36291,7 +36291,7 @@ function stepCarSurfaces(dt) {
   const dry = Math.max(wet, rain * 0.65) < 0.35;
   for (const c of cars) {
     const sp = Math.abs(c.v || 0);
-    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7)) tyreSmoke(c, sp);
+    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7 || c.remote && c.sk === 1 && sp > 0.5)) tyreSmoke(c, sp); // (another player's: what their game says, net.js)
     if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
     const x = c.ex ?? c.x, y = c.ey ?? c.y;
     if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;
@@ -38219,7 +38219,11 @@ const TRAFFIC_SND = {
   sound: 34.3,     // the speed of sound, units a second
   doppler: 1.6,    // how much of it
   shell: [0.6, 1500], // heard from inside your own car: the level, and the lowpass
+  squeal: 0.06,    // its tyres sliding: a knocked car, a cruiser in a chase, another player drifting (net.js sk)
 };
+// how hard c's tyres are singing, 0 to 1: another player's by what their game says (net.js), the rest by their slide
+const trafficSqueal = c => c.remote ? (c.sk === 2 ? 1 : c.sk === 1 ? 0.8 : 0)
+  : c.burn ? 1 : Math.abs(c.v || 0) > 0.5 ? clamp(((c.slide || 0) - 0.06) / 0.25, 0, 1) : 0;
 let trafficVoices = null;
 function trafficVoice() {
   const osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
@@ -38232,6 +38236,7 @@ function trafficVoice() {
   v.sub = osc('square', 15); v.subG = gain(.3); v.sub.connect(v.subG).connect(v.lp);
   v.up = osc('sawtooth', 60); v.upG = gain(.2); v.up.connect(v.upG).connect(v.lp);
   v.roll = gain(0); v.roll.connect(v.pan); v.rollF = filt('bandpass', 170, .7); chain(noiseSrc(0.9), v.rollF, v.roll);
+  v.sq = gain(0); v.sq.connect(v.pan); v.sqF = filt('bandpass', 1100, 6); chain(noiseSrc(1.3), v.sqF, v.sq);
   return v;
 }
 // a car with its engine going: not parked and still, not burnt out, not yours
@@ -38261,7 +38266,7 @@ function tickTrafficAudio(dt, now) {
   const inside = !!me && mode === 'drive', [shellK, shellF] = inside ? TRAFFIC_SND.shell : [1, 18000];
   for (const v of trafficVoices) {
     const c = v.car;
-    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.at = null; continue; }
+    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.sq.gain.setTargetAtTime(0, now, 0.1); v.at = null; continue; }
     drivetrainFromSpeed(c, dt); // (its revs, from its speed and how it's changing: vehicle-physics.js)
     const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
     const p = worldSoundProfile(c.x, c.y, roadGroundHeight(c.x, c.y) + 0.05, TRAFFIC_SND.range * 1.5, TRAFFIC_SND.ref);
@@ -38277,8 +38282,10 @@ function tickTrafficAudio(dt, now) {
     v.out.gain.setTargetAtTime(gain, now, 0.06);
     const roll = TRAFFIC_SND.roll * p.gain * shellK * clamp(sp / 2, 0, 1.2);
     v.roll.gain.setTargetAtTime(roll, now, 0.06); v.rollF.frequency.setTargetAtTime(170 * dop, now, 0.08);
+    const squeal = TRAFFIC_SND.squeal * p.gain * shellK * trafficSqueal(c) * (typeof carHardShare === 'function' ? carHardShare(c) : 1);
+    v.sq.gain.setTargetAtTime(squeal, now, 0.05); v.sqF.frequency.setTargetAtTime((950 + 200 * trafficSqueal(c)) * dop + (Math.random() - 0.5) * 50, now, 0.05);
     v.pan.pan.setTargetAtTime(p.pan, now, 0.06);
-    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
+    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, squeal, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
   }
 }
 // ===== horns. Yours on H at the wheel (an emergency vehicle's H is still its lights and siren), held as long as you
@@ -63849,7 +63856,7 @@ function netSendTick(now) {
   if (skatingNow() && !car && !SK.bailAt) s.sk = { yaw: SKB.yaw, nose: SKB.pitch, roll: SKB.roll, st: SK.stance };
   if(fx.smoke>0)s.smoking=fx.smokeKind==='joint'?'joint':fx.pipe?'pipe':'cigarette';
   if(it&&ITEMS[it.id])s.heldUses=Math.max(0,it.uses||0);
-  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, look: car.look, hurt: netWounds(car) }; // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
+  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
   net.lastSent = s;
   net.tx.send('tick', s);
 }
@@ -63890,10 +63897,13 @@ function netSyncCars(now) {
   for (const [id, w] of want) {
     let c = net.cars.get(id);
     if (!c) { c = { id: ++carId, remote: true, netId: id, path: [], last: [0, 0], off: 0 }; net.cars.set(id, c); cars.push(c); }
+    const ox = c.x, oy = c.y;
     Object.assign(c, { owner: w.owner, kind: w.kind, type: w.type, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
       brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
      
-      state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined }); // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
+      state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined, // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
+      sk: w.sk || 0, burn: w.sk === 2 }); // (sliding, or a burnout: damage-fx.js's tyre smoke)
+    if (c.sk && ox != null && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (and the rubber it lays)
   }
   for (const [id, t] of net.taken) if (now > t) net.taken.delete(id);
 }

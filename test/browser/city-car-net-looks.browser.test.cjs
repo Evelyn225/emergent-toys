@@ -118,3 +118,50 @@ test('net: what\'s broken on your car reaches other players and is drawn on thei
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('net: your slides and burnouts go out with your car; their stand-in smokes and lays rubber in your game', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; cars.length = 0; tod = 13; rain = wet = 0;
+      const l = randomLane(0), c = spawnOwnedCar('car_sedan', l.x, l.y, l.hx, l.hy, true);
+      me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = Math.atan2(l.hy, l.hx);
+      const sent = [], wire = o => JSON.parse(JSON.stringify(o));
+      Object.assign(net, { tx: { send: (type, data) => sent.push([type, wire(data)]) }, selfId: 'me', carN: 0, mine: new Set(), cars: new Map(), taken: new Map(), balls: new Map(), ballGone: new Map(), peers: new Map() });
+      const sk = () => { sent.length = 0; netSendTick(10); return netCheckTick(sent.find(s => s[0] === 'tick')[1])?.veh?.sk; };
+      const out = {};
+      c.v = 1.5; c.slide = 0; out.grip = sk();
+      c.slide = 0.2; out.slide = sk();
+      c.slide = 0; c.v = 0; c.burn = true; out.burn = sk(); c.burn = false;
+      out.junk = netCheckTick({ ...sent.find(s => s[0] === 'tick')[1], veh: { ...sent.find(s => s[0] === 'tick')[1].veh, sk: 7 } }).veh.sk;
+      // their car, sliding past you
+      me = null; c.player = false; mode = 'walk'; cars.length = 0;
+      NET_FEATURES.cars = true; net.on = true;
+      const them = { id: 'them', name: 'Robin', hello: { look: netCheckLook({}) }, snaps: [], stale: false };
+      net.peers.set('them', them);
+      let tt = 1;
+      const at = (x, y, s) => { them.snaps = []; them.off = undefined; netPushSnap(them, netCheckTick({ t: tt++, x, y, z: 0, a: 0, mode: 'drive', rk: 'out', pose: 'stand', held: '', stars: 0, veh: { id: 'them:1', kind: 'car', type: 'car', body: 2, v: 1.5, sk: s } }), netNow() + 1); };
+      px = l.x; py = l.y - 0.5;
+      tireMarks.length = 0; haze.length = 0;
+      for (let k = 0; k < 20; k++) { at(l.x + k * 0.05, l.y, 1); netSyncCars(netNow()); T += 0.07; stepCarSurfaces(0.07); }
+      const s = [...net.cars.values()][0];
+      out.standIn = s && { sk: s.sk, remote: s.remote };
+      out.marks = tireMarks.length; out.smoke = haze.filter(h => h.kind === 'tyre').length;
+      tireMarks.length = 0; haze.length = 0;
+      for (let k = 20; k < 40; k++) { at(l.x + k * 0.05, l.y, 0); netSyncCars(netNow()); T += 0.07; stepCarSurfaces(0.07); }
+      out.gripMarks = tireMarks.length; out.gripSmoke = haze.filter(h => h.kind === 'tyre').length;
+      net.on = false; net.peers.clear();
+      return out;
+    });
+    assert.deepEqual([r.grip, r.slide, r.burn, r.junk], [0, 1, 2, 0]);
+    assert.deepEqual(r.standIn, { sk: 1, remote: true });
+    assert.ok(r.marks > 10, `rubber on the road: ${r.marks}`);
+    assert.ok(r.smoke > 3, `smoke off the tyres: ${r.smoke}`);
+    assert.deepEqual([r.gripMarks, r.gripSmoke], [0, 0], 'gripping: nothing');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
