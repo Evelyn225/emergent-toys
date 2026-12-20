@@ -175,6 +175,7 @@ function racePromptText() {
   if (me.wrecked || me.patrol || me.ev) return `${s.name}: not in that`;
   if (wanted.stars > 0 && s.kind !== 'drift') return `${s.name}: nobody races with the police after you`;
   if (Math.abs(me.v) > 0.4) return `${s.name}: stop to join`;
+  { const vs = typeof netRacePrompt === 'function' ? netRacePrompt(s) : ''; if (vs) return `${s.name}   ${vs}`; } // (another player at the meet: net-race.js)
   const best = s.kind === 'drift' ? raceRecords.drift ? `best ${Math.round(raceRecords.drift)}` : ''
     : s.kind === 'drag' ? raceRecords.drag ? `best ${raceRecords.drag.et.toFixed(2)} s` : ''
     : raceRecords.best[s.id] ? `best ${raceClock(raceRecords.best[s.id])}` : '';
@@ -184,26 +185,27 @@ function racePromptText() {
   return `${s.name}   ${what}${best ? '   ' + best : ''}`;
 }
 const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
-function raceJoin() {
+function raceJoin(opts = {}) { // opts.vs { id, name }: against another player too (net-race.js), you at opts.slot, them at opts.other
   const s = raceSpotNear();
   if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
   if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
-  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind) };
+  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id };
   if (s.kind === 'drift') { Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 }); raceCue('go'); return true; }
   // onto the grid: you at the back, facing up the street; the rivals round you
-  const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = slots.at(-1);
+  const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = opts.slot || slots.at(-1);
   racePlace(me, s, you); a = Math.atan2(s.hy, s.hx); px = me.x; py = me.y;
   raceClearRoad(s);
-  const n = s.kind === 'drag' ? 1 : 3, types = raceRivalTypes(me);
+  const n = s.kind === 'drag' ? 1 : opts.vs ? 2 : 3, types = raceRivalTypes(me);
   for (let k = 0; k < n; k++) {
     const c = addCar({ type: types[k % types.length], x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: pick(BODIES), racer: true, parked: false });
     c.look = { glow: pick([MAG, CYAN, GREEN, BLUE, RED]), rims: pick(['sport', 'dark', 'chrome']), ...(k === 0 ? { stripe: pick([WHITE, YEL, RED]) } : {}) };
     racePlace(c, s, slots[k]);
     race.rivals.push({ car: c, skill: s.kind === 'drag' ? 1 : RACE.rival.skill[k], across: slots[k][0], hint: 0, s: 0, done: null, stuckT: 0, react: RACE.drag.react[0] + Math.random() * (RACE.drag.react[1] - RACE.drag.react[0]) });
   }
+  if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, hint: 0, across: (opts.other || RACE.grid[2])[0] }); // (driven by them: net-race.js)
   if (s.kind === 'drag') Object.assign(race, { phase: 'tree', foul: false, launch: null, splits: {}, rivalSplits: {}, rivalTime: null });
   raceCue('grid');
   return true;
@@ -252,6 +254,7 @@ function stepRace(dt) {
     if (lit === 4) { r.phase = 'go'; r.goT = T0(r); }
   }
   stepRaceRivals(dt);
+  if (r.vs && typeof netRaceStep === 'function') netRaceStep(); // (where the other player's got to: net-race.js)
   if (r.phase !== 'go') return;
   raceCops(r, c);
   const p = raceProgress(s.line, c.x, c.y, r.hint); r.hint = p.seg; r.s = p.s;
@@ -313,7 +316,8 @@ function raceFinish() {
     money += prize; if (place === 1) raceRecords.wins++;
     const best = raceRecords.best[s.id], record = !best || el < best; if (record) raceRecords.best[s.id] = el;
     if (typeof ghostDone === 'function') ghostDone(s.id, el, record); // (a new best keeps its ghost: ghosts.js)
-    r.result = { place, time: el, prize, record };
+    const vs = r.rivals.find(v => v.human);
+    r.result = { place, time: el, prize, record, ...vs && { vs: { name: vs.name, beat: vs.done == null } } };
   } else {
     const rt = r.rivals[0].done, won = !r.foul && (rt == null || el < rt), et = el - (r.launch ?? 0);
     if (won) { money += RACE.drag.prize; raceRecords.wins++; }
@@ -327,6 +331,7 @@ function raceEnd(why) {
   const r = race; if (!r || r.over) return;
   r.over = why; r.overT = T;
   if (why !== 'done') r.result = { lost: why };
+  if (r.vs && typeof netRaceSend === 'function') netRaceSend(r, why); // (racing another player: they hear how it went, net-race.js)
   raceCue(why === 'done' && (r.result.place === 1 || r.result.won) ? 'win' : 'end');
   if (r.kind === 'drift') return;
   if (typeof saveGame === 'function') saveGame();

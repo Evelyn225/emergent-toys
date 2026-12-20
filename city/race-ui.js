@@ -74,7 +74,8 @@ function drawRaceHud() {
     const res = r.result || {};
     let lines;
     if (res.lost) lines = [[{ left: 'You left the race.', wrecked: 'Wrecked. Race over.', lost: 'Off the route: race lost.' }[res.lost] || 'Race over.', '#f86']];
-    else if (r.kind === 'sprint') lines = [[`${raceOrd(res.place)}   ${raceClock(res.time)}${res.prize ? '   +' + fmt$(res.prize) : ''}${res.record ? '   NEW BEST' : ''}`, res.place === 1 ? '#ff4' : '#fff']];
+    else if (r.kind === 'sprint') lines = [[`${raceOrd(res.place)}   ${raceClock(res.time)}${res.prize ? '   +' + fmt$(res.prize) : ''}${res.record ? '   NEW BEST' : ''}`, res.place === 1 ? '#ff4' : '#fff'],
+      ...(res.vs ? [[res.vs.beat ? `You beat ${res.vs.name}` : `${res.vs.name} beat you`, res.vs.beat ? '#4f4' : '#f86']] : [])];
     else if (r.kind === 'drag') {
       const sp = res.splits || {}, sp_ = (k, m) => sp[k] ? `${m} ${(sp[k].t - (res.react ?? 0)).toFixed(2)}` : '';
       lines = [[res.foul ? 'RED LIGHT: jumped the start' : res.won ? `WIN   +${fmt$(res.prize)}` : 'LOST', res.foul ? '#f44' : res.won ? '#4f4' : '#f86'],

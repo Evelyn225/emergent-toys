@@ -259,7 +259,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   43 km/h joins in, and three races in ten somebody calls it in, 15 to 45 s after the off in a sprint (6 to 12 s in
   the drag), with units there in 10 s. One star for street racing either way; the race goes on and still pays at the
   finish, but you've then got them to lose, and nobody races with the police after you (the drift pad is a private
-  yard: no police). Not done: races against other players, a series or a championship, betting. (Ghosts of your best
+  yard: no police). Against another player (`net-race.js`): two of you
+  at a sprint meet, one presses E and flashes their lights, the other presses E to take them on, and both games start
+  the sprint with two AI racers and the two of you on the grid (the one who asked at the back). Each game drives its
+  own AI racers; the other player is their real car, placed in the order by how far along the route it is, and the
+  finish, or dropping out, goes over the wire. The result says who beat whom. Only the sprints. Not done: a series or
+  a championship, betting, the drag and drift against other players. (Ghosts of your best
   run: done, below.)
 - **Ghost replays** (done: `ghosts.js`, `ghost-ui.js`). Your best courier rooftop run and your best time on each
   night sprint are recorded (a sample every 0.2 s, played back on a Catmull-Rom curve) and run again beside you next

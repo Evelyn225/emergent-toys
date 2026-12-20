@@ -7677,6 +7677,7 @@ function racePromptText() {
   if (me.wrecked || me.patrol || me.ev) return `${s.name}: not in that`;
   if (wanted.stars > 0 && s.kind !== 'drift') return `${s.name}: nobody races with the police after you`;
   if (Math.abs(me.v) > 0.4) return `${s.name}: stop to join`;
+  { const vs = typeof netRacePrompt === 'function' ? netRacePrompt(s) : ''; if (vs) return `${s.name}   ${vs}`; } // (another player at the meet: net-race.js)
   const best = s.kind === 'drift' ? raceRecords.drift ? `best ${Math.round(raceRecords.drift)}` : ''
     : s.kind === 'drag' ? raceRecords.drag ? `best ${raceRecords.drag.et.toFixed(2)} s` : ''
     : raceRecords.best[s.id] ? `best ${raceClock(raceRecords.best[s.id])}` : '';
@@ -7686,26 +7687,27 @@ function racePromptText() {
   return `${s.name}   ${what}${best ? '   ' + best : ''}`;
 }
 const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
-function raceJoin() {
+function raceJoin(opts = {}) { // opts.vs { id, name }: against another player too (net-race.js), you at opts.slot, them at opts.other
   const s = raceSpotNear();
   if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
   if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
-  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind) };
+  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id };
   if (s.kind === 'drift') { Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 }); raceCue('go'); return true; }
   // onto the grid: you at the back, facing up the street; the rivals round you
-  const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = slots.at(-1);
+  const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = opts.slot || slots.at(-1);
   racePlace(me, s, you); a = Math.atan2(s.hy, s.hx); px = me.x; py = me.y;
   raceClearRoad(s);
-  const n = s.kind === 'drag' ? 1 : 3, types = raceRivalTypes(me);
+  const n = s.kind === 'drag' ? 1 : opts.vs ? 2 : 3, types = raceRivalTypes(me);
   for (let k = 0; k < n; k++) {
     const c = addCar({ type: types[k % types.length], x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: pick(BODIES), racer: true, parked: false });
     c.look = { glow: pick([MAG, CYAN, GREEN, BLUE, RED]), rims: pick(['sport', 'dark', 'chrome']), ...(k === 0 ? { stripe: pick([WHITE, YEL, RED]) } : {}) };
     racePlace(c, s, slots[k]);
     race.rivals.push({ car: c, skill: s.kind === 'drag' ? 1 : RACE.rival.skill[k], across: slots[k][0], hint: 0, s: 0, done: null, stuckT: 0, react: RACE.drag.react[0] + Math.random() * (RACE.drag.react[1] - RACE.drag.react[0]) });
   }
+  if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, hint: 0, across: (opts.other || RACE.grid[2])[0] }); // (driven by them: net-race.js)
   if (s.kind === 'drag') Object.assign(race, { phase: 'tree', foul: false, launch: null, splits: {}, rivalSplits: {}, rivalTime: null });
   raceCue('grid');
   return true;
@@ -7754,6 +7756,7 @@ function stepRace(dt) {
     if (lit === 4) { r.phase = 'go'; r.goT = T0(r); }
   }
   stepRaceRivals(dt);
+  if (r.vs && typeof netRaceStep === 'function') netRaceStep(); // (where the other player's got to: net-race.js)
   if (r.phase !== 'go') return;
   raceCops(r, c);
   const p = raceProgress(s.line, c.x, c.y, r.hint); r.hint = p.seg; r.s = p.s;
@@ -7815,7 +7818,8 @@ function raceFinish() {
     money += prize; if (place === 1) raceRecords.wins++;
     const best = raceRecords.best[s.id], record = !best || el < best; if (record) raceRecords.best[s.id] = el;
     if (typeof ghostDone === 'function') ghostDone(s.id, el, record); // (a new best keeps its ghost: ghosts.js)
-    r.result = { place, time: el, prize, record };
+    const vs = r.rivals.find(v => v.human);
+    r.result = { place, time: el, prize, record, ...vs && { vs: { name: vs.name, beat: vs.done == null } } };
   } else {
     const rt = r.rivals[0].done, won = !r.foul && (rt == null || el < rt), et = el - (r.launch ?? 0);
     if (won) { money += RACE.drag.prize; raceRecords.wins++; }
@@ -7829,6 +7833,7 @@ function raceEnd(why) {
   const r = race; if (!r || r.over) return;
   r.over = why; r.overT = T;
   if (why !== 'done') r.result = { lost: why };
+  if (r.vs && typeof netRaceSend === 'function') netRaceSend(r, why); // (racing another player: they hear how it went, net-race.js)
   raceCue(why === 'done' && (r.result.place === 1 || r.result.won) ? 'win' : 'end');
   if (r.kind === 'drift') return;
   if (typeof saveGame === 'function') saveGame();
@@ -34987,7 +34992,7 @@ function interact() {
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
   if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
-  if (mode === 'drive' && raceSpotNear()) return raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js)
+  if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
   if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
   if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
@@ -46124,7 +46129,8 @@ function drawRaceHud() {
     const res = r.result || {};
     let lines;
     if (res.lost) lines = [[{ left: 'You left the race.', wrecked: 'Wrecked. Race over.', lost: 'Off the route: race lost.' }[res.lost] || 'Race over.', '#f86']];
-    else if (r.kind === 'sprint') lines = [[`${raceOrd(res.place)}   ${raceClock(res.time)}${res.prize ? '   +' + fmt$(res.prize) : ''}${res.record ? '   NEW BEST' : ''}`, res.place === 1 ? '#ff4' : '#fff']];
+    else if (r.kind === 'sprint') lines = [[`${raceOrd(res.place)}   ${raceClock(res.time)}${res.prize ? '   +' + fmt$(res.prize) : ''}${res.record ? '   NEW BEST' : ''}`, res.place === 1 ? '#ff4' : '#fff'],
+      ...(res.vs ? [[res.vs.beat ? `You beat ${res.vs.name}` : `${res.vs.name} beat you`, res.vs.beat ? '#4f4' : '#f86']] : [])];
     else if (r.kind === 'drag') {
       const sp = res.splits || {}, sp_ = (k, m) => sp[k] ? `${m} ${(sp[k].t - (res.react ?? 0)).toFixed(2)}` : '';
       lines = [[res.foul ? 'RED LIGHT: jumped the start' : res.won ? `WIN   +${fmt$(res.prize)}` : 'LOST', res.foul ? '#f44' : res.won ? '#4f4' : '#f86'],
@@ -63075,7 +63081,7 @@ function drawFerries() {
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -63227,6 +63233,7 @@ function netReceive(type, data, from) {
   if (!p.hello || p.mismatch) return;
   if (netEmergencyMessage(type,data,from,p))return;
   if (netCarMessage(type, data, from, p, now)) return;
+  if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
@@ -64765,6 +64772,93 @@ function closeNetMenu() {
 let netPendingCode = '';
 try { netPendingCode = netCode(new URLSearchParams(location.search).get('room') || ''); } catch (e) { /* no query */ }
 if (netPendingCode) setTimeout(() => say(`You've been invited to room "${netPendingCode}". Esc, then Multiplayer, to join.`, 10), 1500);
+// ===== street races against another player (DRIVING_PLAN.md: races against other players). A night sprint, two of
+// you at the same meet: one presses E and flashes their lights (raceAsk), the other presses E to take them on
+// (raceGo), and both games start the same sprint at once, two AI racers and the two of you on the grid (the one who
+// asked at the back, the other beside). Each game drives its own AI racers; the other player is their real car (the
+// stand-in in your traffic, net.js), placed by how far along the route they are. Whoever crosses the line first
+// tells the other (raceDone), so the places count both of you; dropping out or leaving tells them too (raceOut).
+// Only the sprints: the drag strip and the drift pad stay against the AI.
+const NET_RACE = { ask: 20, still: 0.4 }; // an ask lasts this long (s); "stopped" for the other car (units/s)
+// the other players at meet s, in a car and stopped there: [{ id, name }]
+function netRacePeersAt(s) {
+  if (!net.on || !s || s.kind !== 'sprint') return [];
+  const now = netNow(), out = [];
+  for (const p of net.peers.values()) {
+    if (!p.hello || p.mismatch || p.stale) continue;
+    const q = netSample(p, now);
+    if (q && q.mode === 'drive' && q.veh && q.rk === 'out' && Math.abs(q.veh.v || 0) < NET_RACE.still && Math.hypot(rel(q.x - s.x), rel(q.y - s.y)) < RACE.meetR + 0.6) out.push({ id: p.id, name: p.name });
+  }
+  return out;
+}
+const netRaceAskLive = () => net.raceAsk && T - net.raceAsk.t < NET_RACE.ask;
+const netRaceInviteLive = s => net.raceInvite && net.raceInvite.spot === s.id && T - net.raceInvite.t < NET_RACE.ask && net.peers.has(net.raceInvite.from);
+// what the prompt at a meet says with another player there (or '' for the usual)
+function netRacePrompt(s) {
+  if (!net.on || s.kind !== 'sprint') return '';
+  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name} (and two others) · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`;
+  if (netRaceAskLive() && net.raceAsk.spot === s.id) return `Waiting for ${net.raceAsk.name} to press E...   E: race without them`;
+  const them = netRacePeersAt(s)[0];
+  return them ? `E: challenge ${them.name} to the sprint · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win` : '';
+}
+// E at a meet (actions.js, before raceJoin): accept their ask, or ask them. True if that's what E did
+function netRaceUse() {
+  const s = raceSpotNear();
+  if (!net.on || !s || s.kind !== 'sprint' || !raceNight() || Math.abs(me.v) > 0.4 || wanted.stars > 0) return false;
+  if (netRaceInviteLive(s)) { // they asked: take them on (you beside them on the grid)
+    const inv = net.raceInvite; net.raceInvite = null;
+    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: RACE.grid[2], other: RACE.grid[3] }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
+    net.tx.send('raceGo', { spot: s.id }, inv.from);
+    return true;
+  }
+  if (netRaceAskLive() && net.raceAsk.spot === s.id) { net.raceAsk = null; return false; } // (E again: on your own)
+  const them = netRacePeersAt(s)[0];
+  if (!them) return false;
+  if (money < RACE.sprint.entry) return say(`It's ${fmt$(RACE.sprint.entry)} to race.`, 3), true;
+  net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T };
+  net.tx.send('raceAsk', { spot: s.id }, them.id);
+  say(`You flash your lights at ${them.name}. If they press E, you're on.`, 4);
+  return true;
+}
+// sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
+function netRaceSend(r, why) {
+  if (!net.on || !r.vs) return;
+  if (why === 'done') net.tx.send('raceDone', { spot: r.spot.id, t: r.done }, r.vs);
+  else net.tx.send('raceOut', { spot: r.spot.id }, r.vs);
+}
+const netRaceRival = () => race?.vs ? race.rivals.find(v => v.human === race.vs) : null;
+// the race messages (true if it was one)
+function netRaceMessage(type, data, from, p) {
+  if (!['raceAsk', 'raceGo', 'raceDone', 'raceOut'].includes(type)) return false;
+  const s = data && typeof data.spot === 'string' ? raceSpots().find(o => o.id === data.spot && o.kind === 'sprint') : null;
+  if (!s) return true;
+  if (type === 'raceAsk') {
+    if (race || mode !== 'drive' || !me) return true;
+    net.raceInvite = { from, name: p.name, spot: s.id, t: T };
+    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race? E to take them on.`, 5);
+    return true;
+  }
+  if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
+    const ask = net.raceAsk; net.raceAsk = null;
+    if (!ask || ask.to !== from || ask.spot !== s.id || race || raceSpotNear() !== s || Math.abs(me.v) > 0.4 ||
+      !raceJoin({ vs: { id: from, name: p.name }, slot: RACE.grid[3], other: RACE.grid[2] }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
+    return true;
+  }
+  const v = netRaceRival();
+  if (!v || race.spot.id !== s.id || race.vs !== from) return true;
+  if (type === 'raceDone' && v.done == null && !v.out) { v.done = T - (race.goT ?? T); v.s = race.spot.line.len; } // (when it reached you: who crossed first, as you'd see it)
+  if (type === 'raceOut' && v.done == null) { v.out = true; if (!race.over) say(`${v.name}'s out of the race.`, 3); }
+  return true;
+}
+// every frame in a race against someone: how far along they are, from where their car is; gone, and they're out
+function netRaceStep() {
+  if (net.raceAsk && !netRaceAskLive()) net.raceAsk = null;
+  const v = netRaceRival(); if (!v || v.done != null || v.out) return;
+  const p = net.peers.get(race.vs), q = p && !p.stale ? netSample(p, netNow()) : null;
+  if (!p || !net.on) { v.out = true; return; }
+  if (!q || q.mode !== 'drive' || q.rk !== 'out') return;
+  const at = raceProgress(race.spot.line, q.x, q.y, v.hint); v.hint = at.seg; v.s = at.s;
+}
 // Invited homes share their equipment and TV through the homeowner. Guests keep
 // their own bags; the owner's game reserves workshop supplies and awards output.
 let netHomeGuests, netHomeViews, netHomeJobs, netHomePending, netHomeActivity, netHomeTimer;

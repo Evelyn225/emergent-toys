@@ -379,6 +379,7 @@
     "city/el-life.js",
     "city/ferry-render.js",
     "city/net.js",
+    "city/net-race.js",
     "city/net-homes.js",
     "city/net-teleport.js",
     "city/player-appearance.js",
