@@ -134,8 +134,8 @@ Status:
   tyres' rumble; placed where they are (quieter and duller with distance, panned, muffled behind a building), with a
   doppler a little stronger than real, so a car going by at 72 km/h sweeps down about 10%. Parked cars are silent,
   ones at the lights idle, and from inside your own car the rest come through the body (60%, under 1.5 kHz). Horns:
-  done (`city/car-horn.js`): yours on H at the wheel, as long as you hold it (an emergency vehicle's H stays its
-  siren), and other players hear it on your car. A car stuck behind you while you sit in its lane, not at a red,
+  done (`city/car-horn.js`): yours on H at the wheel (LB on a controller, Horn in the touch sheet), as long as you
+  hold it (an emergency vehicle's H stays its siren), and other players hear it on your car. A car stuck behind you while you sit in its lane, not at a red,
   taps its horn after about two seconds and leans on it longer each time; one you cut up (in front of it, slower)
   or come at on its side of the road lets you have it; one stopped in your way may answer yours. Two notes a third
   apart, pitched by kind (a van lower, a sports car higher, a fire engine's air horn), placed in the world. Not

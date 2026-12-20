@@ -95,3 +95,14 @@ test('controller operates boats and aircraft, with directional fallback for tran
   return {slow,fast,flight,powered,passenger,canopy,clear:!K.KeyW};
  });assert.ok(r.slow>0&&r.fast>r.slow*1.8,JSON.stringify(r));assert.ok(r.flight[0]>.1&&r.flight[1]<-.1);assert.ok(r.powered&&r.passenger&&r.canopy&&r.clear);
 }));
+
+test('controller: LB at the wheel is the horn (held), an emergency vehicle\'s siren; on foot it still cycles the quick slots',()=>fixture(async page=>{
+ const r=await page.evaluate(()=>{
+  const l=randomLane(),c=addCar({kind:'car',type:'car',x:l.x,y:l.y,hx:l.hx,hy:l.hy,v:0,body:RED,player:true});me=c;mode='drive';px=c.x;py=c.y;
+  padButton(4,true);padFrame(3);const held=!!K.KeyH&&c.horn,hint=CONTROLLER.hint;padButton(4,false);padFrame(2);const off=!K.KeyH&&!c.horn;
+  c.ev=true;c.siren=false;padTap(4);const siren=c.siren;c.ev=false;c.siren=false;
+  me=null;c.player=false;mode='walk';padTap(4);
+  return {held,hint,off,siren,walkHorn:!!K.KeyH};
+ });
+ assert.ok(r.held,'held: sounding');assert.match(r.hint,/LB horn/);assert.ok(r.off,'let go: quiet');assert.equal(r.siren,true,'an emergency vehicle: its siren');assert.equal(r.walkHorn,false);
+}));
