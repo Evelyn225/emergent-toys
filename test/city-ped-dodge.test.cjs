@@ -59,3 +59,21 @@ test('getting up, a word for you if you were driving', () => {
   ev('msgT = 0; msgText = ""; run(0.7); me.v = 0; run(1.6, false)');
   assert.match(ev('msgText'), /^"/);
 });
+
+test('an officer on foot dives too', () => {
+  const ev = scene(1.2, 2.2);
+  ev('people.length = 0; footCops.length = 0; footCops.push(who)');
+  ev('run(0.8)');
+  assert.equal(ev('!!(who.down && who.down.dive)'), true);
+});
+
+test('a car up on the pavement at speed: the people beside its way run for it; on the road, they don\'t', () => {
+  const ev = scene(1.2, 1.2, 0.45);
+  ev('var paved = false; roadBump = () => paved ? SUSPENSION.kerb : 0');
+  ev('run(0.1, false)');
+  assert.equal(ev('!!who.flee'), false, 'on the road: nobody runs');
+  ev('paved = true; run(0.1, false)');
+  assert.equal(ev('!!who.flee'), true, 'up on the pavement');
+  assert.ok(ev('who.flee.y') < 0, `away from its line (they're to its left, -y): ${ev('who.flee.y')}`);
+  assert.equal(ev('!!who.down'), false, 'not a dive: not in its way');
+});

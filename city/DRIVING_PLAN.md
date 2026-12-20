@@ -145,8 +145,8 @@ Status:
   to 1.1 s to react, then dives clear of its line, away from it (the other way with a wall there): flat a moment, up
   again, and a shout at you if you were driving. Too little time left to get clear and they freeze, and it hits them
   as before. Driving at somebody 25 m off, everyone gets out of the way at town speeds; at 80 km/h about four in ten
-  don't. Lane traffic already stops for people. Not done: a crowd scattering from a car up on the pavement, cops
-  diving.
+  don't. Officers on foot dive too. A car up on the pavement above 29 km/h sends the people beside its way (within
+  7 m of its line, 1.4 s off) running, away from it, as from a gunshot. Lane traffic already stops for people.
 - #11 done: the camera at the wheel (`city/car-camera.js`). V at the wheel goes behind the car, the driver's seat,
   the bumper (half a metre up at the front, no bonnet), round again; in the back of a cab it only swaps the first two.
   The view widens with speed from 22 km/h to all of it at 150 (14 degrees behind, 9 in the seat, 16 on the bumper),
