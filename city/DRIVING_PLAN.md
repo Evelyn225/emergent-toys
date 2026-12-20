@@ -107,8 +107,10 @@ Status:
   rain), drawn as a dark stain with a faint film on it in the wet, 42% grip, OIL on the dash. One side on ice or oil
   and the other gripping, braking slews the car toward the gripping side. Gravel and sand throw dust when it's dry,
   grass throws turf. Tram rails: there are no trams in the city, so nothing to do. Gravel at the cabin cove: the
-  islands can't be driven to. Not done: lane traffic still reads only the weather (it never leaves the road), oil
-  and ice seen by other players. Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
+  islands can't be driven to. Other players: the black ice is the same for everyone (fixed spots, and the weather
+  comes from whoever keeps the clock), and a smoking car of theirs leaks oil on your road like any other (its damage
+  goes out with it; the drops land where they land in each game). Not done: lane traffic still reads only the
+  weather (it never leaves the road). Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
   a buzz on a bridge's steel deck, a drum on boards, a crackling crunch on gravel, a swish on grass, a hiss on sand,
   louder with speed; on loose ground a slide scrabbles (louder roll, where on the road it squeals); a wet road hisses
   with spray; nothing in the air.
@@ -271,8 +273,9 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   fine is $40 and $4 a km/h over 50, up to $400. In your own car it's posted home: the next time you're in one of your
   homes, the letters are on the mat and paid in order while your money lasts (the rest waits for the next visit).
   With no home, it's taken from your account at once. In a car that isn't yours the fine goes to its owner; an
-  emergency vehicle with its lights on isn't fined. No stars. Fines owed are in the save. Not done: late fees, a
-  camera on the map, average-speed zones.
+  emergency vehicle with its lights on isn't fined. No stars. Fines owed are in the save. A letter still unpaid a
+  week after it came has a late fee when you open it (half as much again, once: a final notice). The cameras are on
+  the map (Transport), and so are the street races (Things to do, with their hours). Not done: average-speed zones.
 - **Tow truck job** (done: `tow-job.js`, `tow-ui.js`). On foot at any AUTO REPAIR's door, E takes the garage's tow
   truck out (a yellow pickup with an A-frame boom, a wheel-lift bar and an amber light bar), parked at the kerb out
   front: that's the yard. Calls come over the radio: your own wrecked car if there is one, else a burnt-out wreck in

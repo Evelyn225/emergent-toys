@@ -78,3 +78,20 @@ test('saved: the letters owed and the tally, checked on load', () => {
   ev('loadSpeedCams({ paid: -3, count: "lots", owed: "none" })');
   assert.deepEqual(JSON.parse(ev('JSON.stringify(camFines)')), { owed: [], paid: 0, count: 0 });
 });
+
+test('late fees: a letter a week overdue when you open it is half as much again, once, and kept in the save', () => {
+  const ev = scene();
+  ev('dayNum = 10; through(1.8); T += 5; dayNum = 15; through(2.5)'); // $100 on day 10, $200 on day 15
+  ev('dayNum = 17; money = 0; mode = "room"; room = { mine: true }; stepSpeedCams()');
+  assert.deepEqual(JSON.parse(ev('JSON.stringify(camFines.owed.map(f => [f.amt, !!f.late]))')), [[150, true], [200, false]], 'the first is a week old: $100 to $150');
+  assert.match(ev('msgText'), /2 letters on the mat: speed camera fines \(1 with a late fee\), \$350\.00\. You can't cover it yet/);
+  ev('room = null; mode = "walk"; stepSpeedCams(); dayNum = 30; money = 1000; mode = "room"; room = { mine: true }; stepSpeedCams()');
+  assert.equal(ev('money'), 1000 - 150 - 300, 'the first not charged again; the second late now too');
+  // saved with its late fee, and not charged again after a load
+  ev('room = null; mode = "drive"; T += 5; dayNum = 31; through(1.8); dayNum = 40');
+  const d = JSON.parse(ev('camFines.owed[0].late = true; camFines.owed[0].amt = 150; JSON.stringify(camFines)'));
+  ev(`loadSpeedCams(${JSON.stringify(d)})`);
+  assert.deepEqual(JSON.parse(ev('JSON.stringify(camFines.owed)')), d.owed);
+  ev('mode = "walk"; stepSpeedCams(); mode = "room"; room = { mine: true }; stepSpeedCams()');
+  assert.equal(ev('money'), 550 - 150);
+});

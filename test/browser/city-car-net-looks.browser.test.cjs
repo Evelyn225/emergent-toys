@@ -100,6 +100,9 @@ test('net: what\'s broken on your car reaches other players and is drawn on thei
       const broken = shot(); const W = s.wounds, T = s.tyres; s.wounds = null; s.tyres = null;
       const whole = shot(); s.wounds = W; s.tyres = T;
       out.changed = broken.filter((v, i) => v !== whole[i]).length;
+      // smoking (its damage goes out with it too): it leaks oil on your road like any car (damage.js stepOil)
+      OIL.length = 0; s.dmg = DMG_SMOKE + 10; s.v = 0; px = s.x + 0.5; py = s.y; for (let i = 0; i < 90; i++) stepOil(1 / 30);
+      out.oil = OIL.length > 0 && oilAt(s.x + Math.cos(carYaw(s)) * 0.08, s.y + Math.sin(carYaw(s)) * 0.08) > 0;
       net.on = false; net.peers.clear();
       return out;
     });
@@ -111,6 +114,7 @@ test('net: what\'s broken on your car reaches other players and is drawn on thei
     assert.equal(r.none, true, 'nothing for nothing');
     assert.deepEqual(r.after, { hang: 2, flat: 0.35 }, 'left as sent');
     assert.ok(r.changed >= 6, `drawn broken: ${r.changed} cells differ from the whole car`);
+    assert.equal(r.oil, true, 'a smoking stand-in leaks oil where you can drive through it');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

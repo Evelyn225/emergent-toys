@@ -87,7 +87,14 @@ function mapDirectory() {
     const b=drugBuyerProfile(drugBuyer.visit.id);
     add({id:`buyer:${b.id}`,name:`${b.name} · buyer`,x:drugBuyer.x,y:drugBuyer.y,category:'contacts',kind:'buyer',description:b.description,status:'Waiting outside your apartment'});
   }
-  for(const [index,c] of owned.cars.entries())add({id:`car:${index}`,name:`Your ${CAR_MODELS[c.model]?.name||'car'}`,x:c.x,y:c.y,category:'transport',kind:'car',description:'Your parked vehicle.',status:c.wrecked?'Wrecked':'Owned'});
+  for(const [index,c] of owned.cars.entries())add({id:`car:${index}`,name:`Your ${ITEMS[c.model]?.name||'car'}`,x:c.x,y:c.y,category:'transport',kind:'car',
+    description:c.impound?`Clamped in the police impound outside the station. Press E at the car to pay the ${fmt$(c.impound.fee)} release fee.`:'Your parked vehicle.',status:c.wrecked?'Wrecked':c.impound?`Impounded · ${fmt$(c.impound.fee)}`:'Owned'});
+  // street races (street-races.js) and the speed cameras (speed-cameras.js): on the map, as GTA marks its races
+  for(const s of raceSpots())add({id:`race:${s.id}`,name:s.name||(s.kind==='drag'?'Drag strip':'Drift pad'),x:s.x,y:s.y,category:'activities',kind:'race',
+    description:s.kind==='sprint'?`Night street race: a checkpoint sprint across town against three. ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win. Pull up in a car, stopped, and press E.`:s.kind==='drag'?`Night drag race: 402 m, one rival, a light tree. ${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win. Pull up in a car, stopped, and press E.`:`Drift pad: a minute to score as much as you can sideways. Pull up in a car, stopped, and press E.`,
+    status:`21:00 to 05:00 · ${raceNight()?'on now':'not yet'}`});
+  for(const c of speedCams())add({id:`speedcam:${c.id}`,name:`Speed camera · ${titleCase(streetName(c.x,c.y)||'street')}`,x:c.post[0],y:c.post[1],category:'transport',kind:'speedcam',
+    description:`Flashes anything over 60 km/h in the 50 here, both ways: ${fmt$(SPEEDCAM.fine[0])} and ${fmt$(SPEEDCAM.fine[1])} a km/h over.`,status:'Speed camera'});
   for(const b of fleet)if(b.deal==='mine'||b.hired)add({id:`boat:${b.id}`,name:`${b.hired?'Your rental':'Your boat'} · ${b.name}`,x:b.x,y:b.y,category:'transport',kind:'boat',description:b.hired?'Waiting for your return trip. Bring it back to the marina to end the rental.':'Your boat stays where you tie it up.',status:b.hired?'Hired':'Owned'});
   for(const [index,v] of vendors.entries())add({id:`vendor:${index}`,name:v.type.name,x:v.x,y:v.y,category:'food',kind:'vendor',description:`Street vendor: ${v.type.item}.`});
   for(const f of emergencyIncidents())if(!f.out)add({id:f.id,name:f.kind==='medical'?'Medical call':f.kind==='car'?'Vehicle fire':'Building fire',x:f.x,y:f.y,category:'activities',kind:'incident',description:f.assigned?'Emergency crew assigned.':'Emergency call awaiting a crew.'});

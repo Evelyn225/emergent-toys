@@ -59,7 +59,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   main.js calls `stepImpound()` and adds `impoundLost()` to "You lost them."; crime-ui.js's `bustedChoice` calls
   `impoundBusted` / `impoundTow`; actions.js and hud.js hand a clamped car (`c.impound`) to `impoundUse` /
   `impoundPrompt`; property.js's `summonCar` skips clamped cars; save.js keeps `impound`; vehicle-parts.js's
-  `drawWheels` calls `drawWheelClamp`. Street races: owns `city/street-races.js` and
+  `drawWheels` calls `drawWheelClamp`. map-directory.js lists race meets (`raceSpots`), speed cameras (`speedCams`) and an
+  impounded car's status. Street races: owns `city/street-races.js` and
   `city/race-ui.js`. Hooks: main.js's `drive()` calls `raceHold` after `vehicleStep` and the loop calls `stepRace`;
   traffic.js leaves `c.racer` cars alone (not lane traffic, not rejoined, not entered); actions.js joins with E;
   hud.js's prompt, minimap (`raceMapMarks`) and HUD (`drawRaceHud`); city-sprites.js calls `drawRaceMarks`; save.js

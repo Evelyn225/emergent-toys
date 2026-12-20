@@ -14,6 +14,7 @@ const SPEEDCAM = {
   fine: [40, 4],    // $40, and $4 a km/h over the limit
   cap: 400,
   rest: 4,          // seconds before the same camera flashes again
+  late: [7, 0.5],   // a letter still unpaid a week after it came gets a late fee: half as much again (once)
 };
 let SPEED_CAMS = null;
 let camFines = { owed: [], paid: 0, count: 0 }; // owed: letters in the post: [{ day, amt, kmh, street }]
@@ -82,13 +83,19 @@ function speedCamCaught(c, car) {
   say(`Flash: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine is in the post to your place.`, 4);
   return { why: 'posted', kmh, amt };
 }
+// a week overdue and it's half as much again (once): the final notice
+function camLateFees() {
+  let n = 0;
+  for (const f of camFines.owed) if (!f.late && dayNum - f.day >= SPEEDCAM.late[0]) { f.amt += Math.round(f.amt * SPEEDCAM.late[1] / 5) * 5; f.late = true; n++; }
+  return n;
+}
 // home: the letters on the mat, paid in the order they came while the money lasts
 function camOpenPost() {
-  const n = camFines.owed.length; let paid = 0, k = 0;
+  const late = camLateFees(), n = camFines.owed.length; let paid = 0, k = 0;
   while (k < n && money >= camFines.owed[k].amt) { paid += camFines.owed[k].amt; money -= camFines.owed[k].amt; k++; }
   const left = camFines.owed.slice(k); camFines.owed = left; camFines.paid += paid;
   const owe = left.reduce((t, f) => t + f.amt, 0);
-  const letters = n === 1 ? 'A letter on the mat: a speed camera fine' : `${n} letters on the mat: speed camera fines`;
+  const letters = (n === 1 ? 'A letter on the mat: a speed camera fine' : `${n} letters on the mat: speed camera fines`) + (late ? ` (${late === n ? (n === 1 ? 'a final notice, with a late fee' : 'final notices, with late fees') : `${late} with a late fee`})` : '');
   say(paid ? `${letters}. You pay ${fmt$(paid)}${owe ? `; ${fmt$(owe)} more when you have it` : ''}.` : `${letters}, ${fmt$(owe)}. You can't cover it yet.`, 5);
   return { paid, owe };
 }
@@ -99,6 +106,6 @@ function loadSpeedCams(d) {
   if (!d || typeof d !== 'object') return;
   for (const k of ['paid', 'count']) if (Number.isFinite(d[k]) && d[k] >= 0) camFines[k] = Math.floor(d[k]);
   if (Array.isArray(d.owed)) for (const f of d.owed.slice(0, 50))
-    if (f && Number.isFinite(f.amt) && f.amt > 0 && f.amt <= SPEEDCAM.cap && Number.isFinite(f.kmh) && Number.isInteger(f.day))
-      camFines.owed.push({ day: f.day, amt: f.amt, kmh: f.kmh, street: typeof f.street === 'string' ? f.street.slice(0, 40) : '' });
+    if (f && Number.isFinite(f.amt) && f.amt > 0 && f.amt <= SPEEDCAM.cap * (1 + SPEEDCAM.late[1]) && Number.isFinite(f.kmh) && Number.isInteger(f.day))
+      camFines.owed.push({ day: f.day, amt: f.amt, kmh: f.kmh, street: typeof f.street === 'string' ? f.street.slice(0, 40) : '', ...f.late && { late: true } });
 }

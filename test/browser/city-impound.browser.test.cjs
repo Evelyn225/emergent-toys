@@ -81,3 +81,32 @@ test('impound: ditched while wanted, found, clamped at the station, the fob refu
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// the map's places (map-directory.js): an impounded car says so; the street races and the speed cameras are on it
+test('map: an impounded car shows as impounded; the races and the speed cameras are listed', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; cars.length = 0; owned.cars.length = 0; tod = 23;
+      const st = SERVICES.find(b => b.kind === 'police'), l = laneNear(st.x + 24, st.y + 0.5);
+      const c = spawnOwnedCar('car_sedan', l.x, l.y, l.hx, l.hy), d = spawnOwnedCar('car_hatch', l.x + 1, l.y, l.hx, l.hy);
+      impoundCar(c);
+      const places = mapDirectory(), car = places.filter(p => p.kind === 'car').map(p => [p.name, p.status, Math.hypot(p.x - c.x, p.y - c.y) < 0.01 || Math.hypot(p.x - d.x, p.y - d.y) < 0.01]);
+      const races = places.filter(p => p.kind === 'race'), cams = places.filter(p => p.kind === 'speedcam');
+      return { car, impText: places.find(p => p.status?.startsWith('Impounded'))?.description,
+        races: races.map(p => [p.name, p.category, p.status]), raceSpots: raceSpots().length,
+        cams: cams.length, camSpots: speedCams().length, camName: cams[0]?.name, camAt: cams.every(p => speedCams().some(s => s.post[0] === p.x && s.post[1] === p.y)) };
+    });
+    assert.deepEqual(r.car, [['Your sedan', 'Impounded · $250.00', true], ['Your old hatchback', 'Owned', true]]);
+    assert.match(r.impText, /police impound.*\$250\.00 release fee/);
+    assert.ok(r.raceSpots >= 3 && r.races.length === r.raceSpots, JSON.stringify(r.races));
+    assert.ok(r.races.every(([n, cat, st]) => n && cat === 'activities' && st === '21:00 to 05:00 · on now'), JSON.stringify(r.races));
+    assert.ok(r.camSpots >= 10 && r.cams === r.camSpots && r.camAt, `${r.cams} of ${r.camSpots}`);
+    assert.match(r.camName, /^Speed camera · [A-Z]/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
