@@ -62,7 +62,7 @@ function exitSpot(c, rolling = false) {
 }
 function leaveCar() {
   const c = me;
-  endTaxiShift();
+  endTaxiShift(); if (tow && c === tow.truck) towEnd(); // (tow-job.js)
   const rolling = mode === 'drive' && Math.abs(c.v) > 0.05 && !c.wrecked;
   [px, py] = exitSpot(c, rolling);
   if (mode === 'drive') { // stopped, the car stays just where you left it (traffic goes round it); moving, it rolls on
@@ -182,6 +182,7 @@ function interact() {
   if (streetSceneUse()) return;
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
+  if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
   if (workshopUse()) return;
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk()) return openShop('PIES & PINTS', KIOSK_STOCK); // (the kiosk inside the gate: stadium-extras.js)
@@ -297,6 +298,7 @@ function interact() {
   if (mode === 'sea') return useMarina();
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
+  if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
   if (mode === 'drive' && raceSpotNear()) return raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js)
   if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
   if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)

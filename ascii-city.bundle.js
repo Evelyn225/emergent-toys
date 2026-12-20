@@ -6306,6 +6306,7 @@ function carPersonOverlap(c,p,x=c.x,y=c.y,hx=c.hx,hy=c.hy) {
 }
 // Minimum separating translation between two rotated bodies, with toroidal world coordinates.
 function carContact(c, o, x = c.ex, y = c.ey, hx = c.hx, hy = c.hy) {
+  if (c.towed === o || o.towed === c) return null; // (a tow truck and what's on its hook: tow-job.js)
   const rx = rel(o.ex - x), ry = rel(o.ey - y);
   if (Math.abs(rx) > 0.95 || Math.abs(ry) > 0.95) return null;
   const [hl, hw] = carFootprint(c), [ol, ow] = carFootprint(o);
@@ -6804,6 +6805,7 @@ function stepTraffic(dt, t, everywhere = false) {
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
       c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
     }
+    if (c.towCall || c.towed) continue; // (a tow call, or on the hook: tow-job.js)
     if (c.owned || playerCar(c) || !c.parked) continue; // (another player's car is theirs to keep or lose: net.js)
     if ((c.wrecked || c.fireT != null) && d > 30) cars.splice(k, 1);
     else if (d > 45 && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
@@ -13541,6 +13543,172 @@ function loadSpeedCams(d) {
   if (Array.isArray(d.owed)) for (const f of d.owed.slice(0, 50))
     if (f && Number.isFinite(f.amt) && f.amt > 0 && f.amt <= SPEEDCAM.cap && Number.isFinite(f.kmh) && Number.isInteger(f.day))
       camFines.owed.push({ day: f.day, amt: f.amt, kmh: f.kmh, street: typeof f.street === 'string' ? f.street.slice(0, 40) : '' });
+}
+// ===== the tow truck job (DRIVING_PLAN.md tier 5). On foot at any AUTO REPAIR's door, E takes the garage's tow truck
+// out (a yellow pickup with a boom and a light bar), parked at the kerb out front: that's the yard. Calls come in: a
+// car broken down somewhere 120-400 m off (hazards on, smoking), a burnt-out wreck left in the street, or your own
+// wrecked car. Back up to either end of it and stop, and E hooks it: that end's lifted onto the hitch and it swings
+// along behind on its other wheels, as a trailer does (it's stopped by walls and cars, and so are you). Back at the
+// yard, stop and E drops it off: $60 and $3 a unit (10 m) it was towed, and your own car's put right for nothing
+// (the garage's fee, TOW_FEE, is for fetching it). Out of the truck, the shift's over.
+const TOW = {
+  pay: 60, perUnit: 3,   // the pay: this, and this a unit as the crow flies from where you hooked it to the yard
+  hitch: 0.3,            // the hitch: this far behind the truck's middle (its back bumper is at 0.24)
+  hookR: 0.3,            // a bumper within this of the hitch to hook it
+  lead: 0.39,            // from a towed car's lifted end to its axle at the other end, still on the road
+  dropR: 1.5, stopV: 0.3,
+  call: [12, 40],        // a call this far from where you are
+  every: [4, 9],         // seconds between a drop-off and the next call
+  slow: 1.6,             // with a car on the hook, no faster than this (58 km/h)
+  drag: 0.3,             // and it pulls this much harder (units/s^2)
+};
+let tow = null; // the shift: { truck, yard: [x, y], calls, earned, call: { car, kind, x, y }, hooked: { car, end, from, axle }, next, last }
+
+const towBusy = () => (typeof job !== 'undefined' && job) || (typeof emergencyJob !== 'undefined' && emergencyJob) || (typeof race !== 'undefined' && race && !race.over);
+// where to put the truck: on the road beside the garage's door, along the street, clear
+function towYardSpot(d) {
+  for (let r = 0.5; r < 3; r += 0.1) for (let k = 0; k < 24; k++) {
+    const t = k / 24 * Math.PI * 2, x = worldCoord(d.x + Math.cos(t) * r), y = worldCoord(d.y + Math.sin(t) * r);
+    const nearH = Math.abs(rel(y - (Math.round((y - 1) / 8) * 8 + 1))), nearV = Math.abs(rel(x - (Math.round((x - 1) / 8) * 8 + 1)));
+    const horiz = nearH <= nearV, off = horiz ? nearH : nearV;
+    if (off < 0.3 || off > 0.85 || !streetName(x, y)) continue; // (in the near lane, not the middle of the road)
+    const hx = horiz ? 1 : 0, hy = horiz ? 0 : 1;
+    if (carBodyClear(x, y, hx, hy) && !isWater(x, y) && !cars.some(o => Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.6)) return { x, y, hx, hy };
+  }
+  return null;
+}
+function towStart(d) {
+  if (tow) return false;
+  if (towBusy()) return say('Finish what you\'re doing first.', 3), true;
+  const s = towYardSpot(d);
+  if (!s) return say('"Truck\'s boxed in out front. Try later."', 3), true;
+  const truck = addCar({ type: 'pickup', x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: YEL, towTruck: true, mine: true, parked: false });
+  me = truck; truck.player = true; mode = 'drive'; truck.v = 0; a = Math.atan2(s.hy, s.hx); truck.travelA = a; px = truck.x; py = truck.y;
+  tow = { truck, yard: [s.x, s.y], calls: 0, earned: 0, call: null, hooked: null, next: 2, last: null };
+  say('You take the tow truck out. Calls will come over the radio.', 4);
+  return true;
+}
+// out of the truck: the shift's over. Whatever's on the hook stays where it is.
+function towEnd() {
+  if (!tow) return;
+  if (tow.hooked) towUnhook();
+  if (tow.call && tow.call.kind === 'breakdown' && tow.call.car && !tow.call.car.owned) tow.call.car.towCall = false; // (the traffic can have it back)
+  say(`Tow shift over: ${tow.calls} call${tow.calls === 1 ? '' : 's'}, ${fmt$(tow.earned)}.`, 4);
+  tow = null;
+}
+
+// ---- the calls
+function towSpot(near, [d0, d1]) { // a stretch of street a way off, a car's width into the near lane
+  for (let k = 0; k < 300; k++) {
+    const bx = worldBlock(Math.floor(near[0] / 8) + (Math.random() * 11 | 0) - 5), by = clamp(Math.floor(near[1] / 8) + (Math.random() * 11 | 0) - 5, 1, SHORE_S - 1);
+    const vert = Math.random() < 0.5; if (!(vert ? vseg(bx, by) : hseg(bx, by))) continue;
+    const along = 3 + Math.random() * 3, side = Math.random() < 0.5 ? -1 : 1;
+    const x = worldCoord(vert ? bx * 8 + 1 + 0.4 * side : bx * 8 + along), y = vert ? by * 8 + along : by * 8 + 1 + 0.4 * side;
+    const hx = vert ? 0 : -side, hy = vert ? side : 0, d = Math.hypot(rel(x - near[0]), rel(y - near[1]));
+    if (d < d0 || d > d1 || !streetName(x, y) || !carBodyClear(x, y, hx, hy) || cars.some(o => Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.7)) continue;
+    return { x, y, hx, hy };
+  }
+  return null;
+}
+function towNewCall() {
+  const t = tow.truck, d = o => Math.hypot(rel(o.x - t.x), rel(o.y - t.y));
+  // your own car, wrecked out there; else a wreck left in the street; else someone's broken down
+  let car = owned.cars.find(c => c.wrecked && cars.includes(c) && !c.towed && d(c) > 4 && d(c) < 80), kind = 'yours';
+  if (!car) { car = cars.find(c => c.wrecked && !c.owned && !c.towed && !c.remote && c.fireT == null && d(c) > TOW.call[0] && d(c) < TOW.call[1]); kind = 'wreck'; }
+  if (!car) {
+    const s = towSpot([t.x, t.y], TOW.call); if (!s) return null;
+    car = addCar({ type: pickCarType(), x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: pick(BODIES), parked: true });
+    car.dmg = 55 + Math.random() * 15; kind = 'breakdown';
+  }
+  car.towCall = true;
+  tow.call = { car, kind, x: car.x, y: car.y, street: streetName(car.x, car.y) || 'a side street' };
+  say(kind === 'yours' ? 'Radio: "Your own car\'s a wreck out there. Bring it in, we\'ll fix it for nothing."'
+    : kind === 'wreck' ? `Radio: "Burnt-out car on ${tow.call.street}. Get it off the street."` : `Radio: "Breakdown on ${tow.call.street}. Bring it in."`, 5);
+  return tow.call;
+}
+
+// ---- the hook
+const towHitch = t => [worldCoord(t.x - t.hx * TOW.hitch), worldCoord(t.y - t.hy * TOW.hitch)];
+// which end of car c is at the hitch, if either: 1 its nose, -1 its tail
+function towEndNear(c) {
+  const [hx, hy] = towHitch(tow.truck), [l] = carFootprint(c);
+  for (const end of [1, -1]) if (Math.hypot(rel(c.x + c.hx * l * end - hx), rel(c.y + c.hy * l * end - hy)) < TOW.hookR) return end;
+  return 0;
+}
+function towHook() {
+  const c = tow.call.car, end = towEndNear(c); if (!end) return false;
+  const [l] = carFootprint(c);
+  c.towed = tow.truck; c.parked = true; c.loose = false; c.v = 0; c.player = false;
+  tow.hooked = { car: c, end, from: [c.x, c.y], axle: [c.x - c.hx * end * (TOW.lead - l), c.y - c.hy * end * (TOW.lead - l)] };
+  towFollow(); // (onto the hitch)
+  say('Hooked. The boom whines and it lifts. Back to the yard.', 3);
+  return true;
+}
+function towUnhook() {
+  const h = tow.hooked; if (!h) return;
+  h.car.towed = null; h.car.ex = h.car.x; h.car.ey = h.car.y; tow.hooked = null;
+}
+// the towed car: its lifted end on the hitch, its heading from the wheels still on the road to the hitch (they roll
+// straight on, so it swings in behind on a turn, the way a trailer does). Returns false if it would go into something.
+function towFollow(dry = false) {
+  const h = tow.hooked, c = h.car, [qx, qy] = towHitch(tow.truck), [l] = carFootprint(c);
+  let dx = rel(qx - h.axle[0]), dy = rel(qy - h.axle[1]); const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+  const x = worldCoord(qx - dx * l), y = worldCoord(qy - dy * l), chx = dx * h.end, chy = dy * h.end;
+  if (dry) return carBodyClear(x, y, chx, chy) && !cars.some(o => o !== c && o !== tow.truck && !o.hidden && carContact(c, o, x, y, chx, chy));
+  h.axle = [worldCoord(qx - dx * TOW.lead), worldCoord(qy - dy * TOW.lead)];
+  Object.assign(c, { x, y, ex: x, ey: y, hx: chx, hy: chy, v: 0 });
+  return true;
+}
+
+// ---- each frame (main.js, after you've driven)
+function stepTowJob(dt) {
+  if (!tow) return;
+  const t = tow.truck;
+  if (t.wrecked) { say('The truck\'s done for.', 3); return towEnd(); }
+  if (mode !== 'drive' || me !== t) return;
+  if (!tow.call && !tow.hooked && (tow.next -= dt) <= 0) { if (!towNewCall()) tow.next = 3; }
+  if (tow.call && !tow.hooked && (!cars.includes(tow.call.car) || tow.call.car.player)) { tow.call = null; tow.next = 3; } // (gone: taken, or towed off by the city)
+  if (tow.hooked) {
+    const sg = Math.sign(t.v); t.v -= sg * Math.min(Math.abs(t.v), TOW.drag * dt); if (Math.abs(t.v) > TOW.slow) t.v = sg * TOW.slow; // (the weight on the hook)
+    if (!towFollow(true) && tow.last) { // it'd go into something: you're held where you were
+      Object.assign(t, tow.last); px = t.x; py = t.y; a = Math.atan2(t.hy, t.hx); t.travelA = a; t.v = 0; t.yawV = 0;
+    } else towFollow();
+  }
+  tow.last = { x: t.x, y: t.y, ex: t.ex, ey: t.ey, hx: t.hx, hy: t.hy };
+}
+const towAtYard = () => !!tow && Math.hypot(rel(tow.truck.x - tow.yard[0]), rel(tow.truck.y - tow.yard[1])) < TOW.dropR;
+function towDeliver() {
+  const h = tow.hooked, c = h.car, kind = tow.call.kind;
+  const dist = Math.hypot(rel(c.x - h.from[0]), rel(c.y - h.from[1])), pay_ = Math.round(TOW.pay + TOW.perUnit * Math.hypot(rel(tow.yard[0] - h.from[0]), rel(tow.yard[1] - h.from[1])));
+  towUnhook(); c.towCall = false;
+  if (kind === 'yours') { repairCar(c); c.parked = true; } // (fixed up, left at the yard for you)
+  else { const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
+  money += pay_; tow.earned += pay_; tow.calls++; tow.call = null;
+  tow.next = TOW.every[0] + Math.random() * (TOW.every[1] - TOW.every[0]);
+  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}, and they'll have your car fixed up by the time you're back.` : `Dropped off. +${fmt$(pay_)}.`, 4);
+  return { pay: pay_, dist };
+}
+// E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
+function towUse() {
+  if (mode === 'walk' && !tow) { const d = sprayShopAt(px, py); return d ? towStart(d) : false; }
+  if (!tow || mode !== 'drive' || me !== tow.truck || Math.abs(me.v) > TOW.stopV) return false;
+  if (tow.hooked && towAtYard()) return towDeliver(), true;
+  if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return towHook();
+  return false;
+}
+function towPromptText() {
+  if (mode === 'walk' && !tow && sprayShopAt(px, py)) return 'AUTO REPAIR   E: tow truck work';
+  if (!tow || mode !== 'drive' || me !== tow.truck) return '';
+  if (tow.hooked && towAtYard()) return Math.abs(me.v) > TOW.stopV ? 'stop to drop it off' : 'E: drop it off';
+  if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return Math.abs(me.v) > TOW.stopV ? 'stop to hook it' : 'E: hook it up';
+  return '';
+}
+// where the arrow points: the call, then the yard
+function towTarget() {
+  if (!tow || mode !== 'drive' || me !== tow.truck) return null;
+  if (tow.hooked) return { x: tow.yard[0], y: tow.yard[1], what: 'TOW YARD', radius: TOW.dropR, stop: 'DROP OFF' };
+  if (tow.call) return { x: tow.call.car.x, y: tow.call.car.y, what: tow.call.kind === 'yours' ? 'YOUR CAR' : 'TOW CALL', radius: 0.6, stop: 'BACK UP TO IT' };
+  return null;
 }
 // ===== owning things: a car from a CAR LOT, a home from a REALTY office. Pure (no DOM), so the node tests can buy
 // them; save.js keeps them (and your money and things) in localStorage between visits.
@@ -21650,7 +21818,7 @@ function drawVehicle(m, vx, vy, hx, hy) {
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
   const lean=vx*vx+vy*vy<LEAN.near*LEAN.near&&vehicleLean(m,hx,hy); // (the body on its springs, close enough to see it: vehicle-parts.js)
   if(lean)vehicleDrawFrame={...leanFrame(frame,lean[0],lean[1]),vx,vy,ground:vehicleDrawFrame};
-  try { drawVehicleBody(m, vx, vy, hx, hy); }
+  try { drawVehicleBody(m, vx, vy, hx, hy); if (m.towTruck) drawTowRig(m, vx, vy, hx, hy); } // (tow-ui.js)
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
 // a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
@@ -21744,7 +21912,7 @@ function turnSignal(m) {
 function hazardsOn(m) {
   if (m.wrecked || Math.abs(m.v || 0) > 0.02) return false;
   if (m.kind === 'taxi' && !playerCar(m) && (m.arrived || m.stopT > T)) return true;
-  return !m.parked && (m.dmg || 0) >= DMG_SMOKE;
+  return (!m.parked || m.towCall) && (m.dmg || 0) >= DMG_SMOKE; // (or broken down, waiting for the tow truck: tow-job.js)
 }
 function indicatorLit(m, sd) { const sig = hazardsOn(m) ? sd : turnSignal(m); return !!sig && sig === sd && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; }
 function drawVehicleBody(m, vx, vy, hx, hy) {
@@ -33599,6 +33767,7 @@ function promptText() {
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
   const cp = crimePrompt();
   if (cp) return cp;
+  { const tp = towPromptText(); if (tp) return tp; } // (tow-job.js)
   { const rp = racePromptText(); if (rp) return rp; } // (at a street race's meet: street-races.js)
   { const sp = sprayPrompt(); if (sp) return sp; } // (at the wheel, at a garage's door)
   if (mode === 'room') {
@@ -33778,6 +33947,7 @@ function minimap() {
   mark(WHEEL.x, WHEEL.y, '*', fract(T) < 0.5 ? '#f6f' : '#ff6'); // the Ferris wheel
   const tt = taskTarget(); if (tt) mark(tt.x, tt.y, '?', '#4ff');
   const et=emergencyTarget();if(et)mark(et.x,et.y,'!','#f97');
+  const twt = towTarget(); if (twt && fract(T * 2) < 0.7) mark(twt.x, twt.y, 'T', '#fb4'); // (a tow call, or the yard: tow-job.js)
   const jt = jobTarget(); if (jt && fract(T * 2) < 0.7) mark(jt.x, jt.y, '!', '#ff0');
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
@@ -34181,7 +34351,7 @@ function exitSpot(c, rolling = false) {
 }
 function leaveCar() {
   const c = me;
-  endTaxiShift();
+  endTaxiShift(); if (tow && c === tow.truck) towEnd(); // (tow-job.js)
   const rolling = mode === 'drive' && Math.abs(c.v) > 0.05 && !c.wrecked;
   [px, py] = exitSpot(c, rolling);
   if (mode === 'drive') { // stopped, the car stays just where you left it (traffic goes round it); moving, it rolls on
@@ -34301,6 +34471,7 @@ function interact() {
   if (streetSceneUse()) return;
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
+  if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
   if (workshopUse()) return;
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk()) return openShop('PIES & PINTS', KIOSK_STOCK); // (the kiosk inside the gate: stadium-extras.js)
@@ -34416,6 +34587,7 @@ function interact() {
   if (mode === 'sea') return useMarina();
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
+  if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
   if (mode === 'drive' && raceSpotNear()) return raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js)
   if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
   if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
@@ -39677,6 +39849,7 @@ function navigationTargets() {
   if(mapWaypoint)add(mapWaypoint,mapWaypoint.name,'#8de5df',0,'',true);
   if(job&&mode==='drive') {const t=jobTarget();add(t,job.ride?'DROP OFF':'PICK UP','#ffd575',DROP_R,'STOP');}
   if(courierRoute()) {const [t,guide]=courierGuide();add(t,guide.label,'#ffd575',guide.radius,guide.stop);}
+  {const t=towTarget();if(t)add(t,t.what,'#ffb347',t.radius,t.stop);} // (a tow call, or the yard: tow-job.js)
   add(taskTarget(),'CURRENT FAVOR','#4ff');
   if(mode==='taxi'&&me?.dest)add({x:me.dest[0],y:me.dest[1]},me.destName||'TAXI DESTINATION','#ffd575');
   return targets;
@@ -45560,6 +45733,25 @@ function drawSpeedCamFlash() {
   if (age > 0.3 || age < 0) return;
   const peak = settings.calmFx ? 0.12 : 0.55;
   g.save(); g.globalAlpha = peak * (1 - age / 0.3); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.restore();
+}
+// ===== the tow truck on screen (tow-job.js): a pickup with an A-frame mast in its bed, a boom out over the tail, the
+// cable down to a wheel-lift bar across the back, and an amber light bar on the cab roof, flashing while it's working.
+// city-sprites.js's drawVehicle calls drawTowRig for any car with towTruck set (it stays one when the shift's over).
+function drawTowRig(m, vx, vy, hx, hy) {
+  const [hl, hw, top, cab, chl, cof] = vehicleDims(m), wreck = !!m.wrecked;
+  const at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v];
+  const paint = (col, lv) => (i, t, L) => { const f = HIT.face; BG[i] = C(wreck ? GRAY : col, wreck ? 0.6 : (lv + L * 0.12) * shadeFace(f)); return set(i, ' ', 0), true; };
+  const box = (u, v, l, w, z0, z1, shade) => { const [x, y] = at(u, v); vehicleDrawBox(boxAt(x, y, hx, hy, l, w, z0, z1), shade); };
+  const steel = paint(GRAY, 1.4), yellow = paint(YEL, 3.5);
+  const mastU = -hl * 0.2, tipU = -hl - 0.055, boomZ = cab + 0.005;
+  for (const sd of [-1, 1]) box(mastU, sd * hw * 0.35, 0.008, 0.008, top - 0.01, boomZ + 0.012, yellow); // the A-frame's legs, up out of the bed
+  box((mastU + tipU) / 2, 0, (mastU - tipU) / 2, 0.009, boomZ, boomZ + 0.014, yellow); // the boom, back over the tail
+  box(tipU, 0, 0.003, 0.003, 0.034, boomZ, steel); // the cable
+  box(tipU + 0.01, 0, 0.018, hw * 0.75, 0.018, 0.034, steel); // the wheel-lift bar
+  // the light bar: amber, its two halves taking turns while it's out on a job
+  const working = !wreck && typeof tow !== 'undefined' && tow && tow.truck === m, ph = fract(T * 2.2) < 0.5;
+  for (const sd of [-1, 1]) box(cof, sd * hw * 0.32, 0.012, hw * 0.3, cab, cab + 0.014,
+    (i, t, L) => { BG[i] = working && (sd > 0) === ph ? C(ORANGE, 15) : C(ORANGE, wreck ? 1 : 4 + L * 0.1); return set(i, ' ', 0), true; });
 }
 // Negotiation and a supplier who can visit your building. The cupboard remains a convenient order book.
 let drugSaleContext=null, buyerAwayUntil=0, supplierEl=null, supplierVisit=null;
@@ -65187,6 +65379,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
   stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
+  stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
   stepCarDamage(dt); // (smoke, fire, the bang: damage-fx.js)

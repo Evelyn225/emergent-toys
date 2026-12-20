@@ -123,6 +123,7 @@ function carPersonOverlap(c,p,x=c.x,y=c.y,hx=c.hx,hy=c.hy) {
 }
 // Minimum separating translation between two rotated bodies, with toroidal world coordinates.
 function carContact(c, o, x = c.ex, y = c.ey, hx = c.hx, hy = c.hy) {
+  if (c.towed === o || o.towed === c) return null; // (a tow truck and what's on its hook: tow-job.js)
   const rx = rel(o.ex - x), ry = rel(o.ey - y);
   if (Math.abs(rx) > 0.95 || Math.abs(ry) > 0.95) return null;
   const [hl, hw] = carFootprint(c), [ol, ow] = carFootprint(o);
@@ -621,6 +622,7 @@ function stepTraffic(dt, t, everywhere = false) {
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
       c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
     }
+    if (c.towCall || c.towed) continue; // (a tow call, or on the hook: tow-job.js)
     if (c.owned || playerCar(c) || !c.parked) continue; // (another player's car is theirs to keep or lose: net.js)
     if ((c.wrecked || c.fireT != null) && d > 30) cars.splice(k, 1);
     else if (d > 45 && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }

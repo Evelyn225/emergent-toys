@@ -1158,7 +1158,7 @@ function drawVehicle(m, vx, vy, hx, hy) {
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
   const lean=vx*vx+vy*vy<LEAN.near*LEAN.near&&vehicleLean(m,hx,hy); // (the body on its springs, close enough to see it: vehicle-parts.js)
   if(lean)vehicleDrawFrame={...leanFrame(frame,lean[0],lean[1]),vx,vy,ground:vehicleDrawFrame};
-  try { drawVehicleBody(m, vx, vy, hx, hy); }
+  try { drawVehicleBody(m, vx, vy, hx, hy); if (m.towTruck) drawTowRig(m, vx, vy, hx, hy); } // (tow-ui.js)
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
 // a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
@@ -1252,7 +1252,7 @@ function turnSignal(m) {
 function hazardsOn(m) {
   if (m.wrecked || Math.abs(m.v || 0) > 0.02) return false;
   if (m.kind === 'taxi' && !playerCar(m) && (m.arrived || m.stopT > T)) return true;
-  return !m.parked && (m.dmg || 0) >= DMG_SMOKE;
+  return (!m.parked || m.towCall) && (m.dmg || 0) >= DMG_SMOKE; // (or broken down, waiting for the tow truck: tow-job.js)
 }
 function indicatorLit(m, sd) { const sig = hazardsOn(m) ? sd : turnSignal(m); return !!sig && sig === sd && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; }
 function drawVehicleBody(m, vx, vy, hx, hy) {

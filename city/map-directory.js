@@ -213,6 +213,7 @@ function navigationTargets() {
   if(mapWaypoint)add(mapWaypoint,mapWaypoint.name,'#8de5df',0,'',true);
   if(job&&mode==='drive') {const t=jobTarget();add(t,job.ride?'DROP OFF':'PICK UP','#ffd575',DROP_R,'STOP');}
   if(courierRoute()) {const [t,guide]=courierGuide();add(t,guide.label,'#ffd575',guide.radius,guide.stop);}
+  {const t=towTarget();if(t)add(t,t.what,'#ffb347',t.radius,t.stop);} // (a tow call, or the yard: tow-job.js)
   add(taskTarget(),'CURRENT FAVOR','#4ff');
   if(mode==='taxi'&&me?.dest)add({x:me.dest[0],y:me.dest[1]},me.destName||'TAXI DESTINATION','#ffd575');
   return targets;

@@ -196,6 +196,7 @@ function promptText() {
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
   const cp = crimePrompt();
   if (cp) return cp;
+  { const tp = towPromptText(); if (tp) return tp; } // (tow-job.js)
   { const rp = racePromptText(); if (rp) return rp; } // (at a street race's meet: street-races.js)
   { const sp = sprayPrompt(); if (sp) return sp; } // (at the wheel, at a garage's door)
   if (mode === 'room') {
@@ -375,6 +376,7 @@ function minimap() {
   mark(WHEEL.x, WHEEL.y, '*', fract(T) < 0.5 ? '#f6f' : '#ff6'); // the Ferris wheel
   const tt = taskTarget(); if (tt) mark(tt.x, tt.y, '?', '#4ff');
   const et=emergencyTarget();if(et)mark(et.x,et.y,'!','#f97');
+  const twt = towTarget(); if (twt && fract(T * 2) < 0.7) mark(twt.x, twt.y, 'T', '#fb4'); // (a tow call, or the yard: tow-job.js)
   const jt = jobTarget(); if (jt && fract(T * 2) < 0.7) mark(jt.x, jt.y, '!', '#ff0');
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');

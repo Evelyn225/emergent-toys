@@ -236,7 +236,16 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   With no home, it's taken from your account at once. In a car that isn't yours the fine goes to its owner; an
   emergency vehicle with its lights on isn't fined. No stars. Fines owed are in the save. Not done: late fees, a
   camera on the map, average-speed zones.
-- **Tow truck job**, a towed car swinging on a hitch, hooked into the existing wreck towing (`TOW_FEE`).
+- **Tow truck job** (done: `tow-job.js`, `tow-ui.js`). On foot at any AUTO REPAIR's door, E takes the garage's tow
+  truck out (a yellow pickup with an A-frame boom, a wheel-lift bar and an amber light bar), parked at the kerb out
+  front: that's the yard. Calls come over the radio: your own wrecked car if there is one, else a burnt-out wreck in
+  the street, else a breakdown 120-400 m off (smoking, hazards on). Back up to either end and stop, E hooks it: it
+  follows on the hitch as a trailer (the wheels on the road roll straight on, so it swings in on a turn). It never
+  goes into a wall or a car: the truck's held where it was instead. With a car on, the truck tops out at 58 km/h.
+  Stopped at the yard, E drops it off: $60 and $3 a unit (10 m) from where it was hooked; your own car comes back
+  mended for nothing (the garage's `TOW_FEE` is for fetching it). Out of the truck, the shift's over; the truck stays
+  a tow truck in the traffic. Calls and towed cars are left alone by the traffic clean-up. Not done: the hooked end
+  drawn lifted, the towed car rolling on its own physics, police impounds.
 - **Fuel**: the fuel flap exists and so do the gas stations. Keep it optional; fuel management gets tedious fast.
 
 ## Order and risks
