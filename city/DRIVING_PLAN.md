@@ -196,8 +196,9 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   5.7 s to 4.2 s, about 0.7 s of lag, 6% more top speed, the whistle). Looks: the respray in the colour you choose ($100, still ten
   minutes, still clears the stars), stripes in nine colours ($60; the sports car's white ones can go), wheels (silver,
   ten-spoke, dark, steelies, chrome: $140), tinted windows ($80: nobody seen inside), neon underglow in eight colours
-  ($150, lit at night, parked too). Going back to how it came is free. Kept with the car in the save. A stolen car
-  gets only the old quick respray. Not done: tuning for the traffic and other players, engine and gearbox tunes
+  ($150, lit at night, parked too). Going back to how it came is free. Kept with the car in the save. Other players
+  see the looks (stripes, wheels, tint, neon) on your car, driving or parked; the paint already went with it. A stolen car
+  gets only the old quick respray. Not done: tuning for the traffic (other players' parts only matter to their own game), engine and gearbox tunes
   (shorter gears, a remap), body kits and spoilers, a test drive or dyno readout.
 - **Night street races**: checkpoint sprints, a drag strip at the docks, a drift-scoring zone in a parking garage.
 - **Ghost replays** of your best courier runs.

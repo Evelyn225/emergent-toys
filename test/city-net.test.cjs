@@ -103,6 +103,10 @@ test('shared cars: ids, the parked list, and the traffic leaving another player\
   assert.strictEqual(parked[0].locked, true);
   assert.strictEqual(ev(`netCheckParked(Array.from({ length: 40 }, (_, k) => ({ id: 'p:' + k, kind: 'car', body: 1, x: 1, y: 1, a: 0 }))).length`), ev('NET_PARKED_MAX'));
   assert.strictEqual(ev(`netCheckTick(${tick({ mode: 'drive', veh: { id: 'p:9', kind: 'car', body: 2 } })}).veh.id`), 'p:9');
+  // the garage's looks (car-tuning.js) go with the car, checked: driving, and parked
+  assert.deepStrictEqual(j(ev, `netCheckTick(${tick({ mode: 'drive', veh: { id: 'p:9', kind: 'car', body: 2, look: { stripe: +ev('WHITE'), rims: 'chrome', tint: 1, glow: 'x', extra: '<b>' } } })}).veh.look`), j(ev, "({ stripe: WHITE, rims: 'chrome', tint: 1 })"));
+  assert.deepStrictEqual(j(ev, `netCheckParked([{ id: 'p:3', kind: 'car', body: 2, x: 1, y: 1, a: 0, look: { glow: GREEN, rims: 'nope' } }])[0].look`), j(ev, '({ glow: GREEN })'));
+  assert.strictEqual(ev(`netCheckParked([{ id: 'p:3', kind: 'car', body: 2, x: 1, y: 1, a: 0, look: 'chrome' }])[0].look === undefined`), true);
   assert.strictEqual(ev(`playerCar({ remote: true })`), true);
   assert.strictEqual(ev(`playerCar({ player: true })`), true);
   assert.strictEqual(ev(`playerCar({})`), false);
