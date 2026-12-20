@@ -317,6 +317,7 @@ function interact() {
   if (takeEmergencyVehicle()) return; // (an ambulance, fire engine or police car: emergency-theft.js)
   if (netCarUse() || netCraftUse()) return; // (another player's car, boat or aircraft, in multiplayer: net.js)
   const c = nearestCar(0.5);
+  if (c?.impound) return impoundUse(c); // (clamped outside the police station: impound.js)
   if (c && c.v < 0.6) {
     me = c;
     if (c.body === TAXI) {

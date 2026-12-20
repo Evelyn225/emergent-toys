@@ -453,6 +453,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
   stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
   stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
+  stepImpound(); // (a car of yours left on the street while wanted: impound.js)
   stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
@@ -481,7 +482,7 @@ function loop(t,fromTimer=false,draw=true) {
   const law = stepCrime(dt);
   stepNewsUI(dt); // (being known, and the news: notoriety.js, news-ui.js)
   if (law === 'busted') openBusted();
-  else if (law === 'lost') say('You lost them.', 3);
+  else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
   else if (law === 'pullover') say('"PULL OVER!" booms from the cruiser on your tail.', 3);
   else if (law === 'pit') { say('The cruiser clips your back corner and you spin out.', 3); if (actx) playClip('crash', 0.6); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
@@ -570,7 +571,7 @@ function drunkVision(wob) {
   const k = Math.min(1, wob), ox = Math.sin(T * 0.7) * 18 * k + 4 * k, oy = Math.cos(T * 0.53) * 6 * k;
   g.save(); g.globalAlpha = 0.18 + 0.22 * k; g.drawImage(frameCanvas(), ox, oy); g.restore(); // (the whole picture, frame and all)
 }
-// third person: behind and above the car, easing round corners; pulled in if a wall is in the way. It hangs back as
+// third person: behind and above the car, easing round corners; pulled in if a wall, a lamp post or a tree is in the way. It hangs back as
 // the car pulls away and closes up under braking, and in a turn it's thrown out wide, looking back in at a spot just
 // ahead of the car, so the view swings into the bend (carCam: car-camera.js)
 function chaseCam(dt) {
@@ -579,11 +580,15 @@ function chaseCam(dt) {
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
   const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
   const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-  let back = 0;
+  let wall = 0;
   for (let step = 0.04; step <= reach; step += 0.04) {
     if (blocked(cx - bx * step, cy - by * step)) break;
-    back = step;
+    wall = step;
   }
+  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
+  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
   let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
   if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
   return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim) + carCam.jit];

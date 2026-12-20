@@ -63,3 +63,50 @@ test('camera: V round the three views, the bumper cam, wider with speed, a crash
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// the chase cam pulls in past a lamp post or a tree trunk behind the car (car-camera.js chasePostBack), quickly, and
+// eases back out once it's clear; one off to the side leaves it be
+test('camera: the chase cam pulls in past a lamp post behind the car and eases back out', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 600 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); cars.length = people.length = footCops.length = 0; mode = 'drive'; third = true; bumper = false; look = 0;
+      const probe = { kind: 'car', type: 'car', v: 1 };
+      let road = null;
+      for (let y = 0; y < N && !road; y += 0.29) for (let x = 0; x < N; x += 0.31) {
+        if (ROAD[idx(Math.floor(x), Math.floor(y))] !== 2 || isWater(x, y)) continue;
+        if ([0, 1, 2, 3, 4, 5, 6].every(u => ROAD[idx(Math.floor(x + u), Math.floor(y))] >= 2 && carSpotClear(probe, x + u, y, 1, 0, 1))) { road = [x, y]; break; }
+      }
+      // facing -x, so the clear road is behind it
+      me = addCar({ kind: 'car', type: 'car', x: road[0] + 1.5, y: road[1], hx: -1, hy: 0, player: true, v: 0, travelA: Math.PI, body: RED });
+      px = me.x; py = me.y; a = Math.PI; camYaw = Math.PI; Object.assign(carCam, { lag: 0, swing: 0, pin: 0 });
+      // (no lamps, lights, trees or pillars of its own nearby: only the ones put down here)
+      const b = bi(Math.floor(me.x / 8), Math.floor(me.y / 8)), keep = [lampsB, lightsB, treesB, elPillarsB].map(B => B.map(l => l.slice()));
+      for (const B of [lampsB, lightsB, treesB, elPillarsB]) for (const l of B) l.length = 0;
+      const back = (n = 1) => { let c; for (let i = 0; i < n; i++) c = chaseCam(1 / 30); return Math.hypot(c[0] - me.x, c[1] - me.y); };
+      const out = { clear: back(30), reach: 1.1 + carCam.lag };
+      const lamp = { x: me.x + 0.6, y: me.y + 0.01, ax: 0, ay: 1 };
+      lampsB[b].push(lamp);
+      out.first = back(1); out.settled = back(15);
+      lampsB[b].length = 0;
+      out.leaving = back(3); out.out = back(90);
+      treesB[b].push({ x: me.x + 0.6, y: me.y + 0.2, kind: 'oak', s: 1 }); out.beside = back(10); treesB[b].length = 0;
+      treesB[b].push({ x: me.x + 0.6, y: me.y, kind: 'oak', s: 1 }); out.tree = back(15); treesB[b].length = 0;
+      [lampsB, lightsB, treesB, elPillarsB].forEach((B, k) => B.forEach((l, i) => l.push(...keep[k][i])));
+      return out;
+    });
+    const lampAt = 0.6 - 0.028;
+    assert.ok(Math.abs(r.clear - r.reach) < 0.045, `clear: all the way back (${r.clear} of ${r.reach})`);
+    assert.ok(r.first < lampAt - 0.01, `never inside or touching the post, even the first frame: ${r.first}`);
+    assert.ok(Math.abs(r.settled - (lampAt - 0.07)) < 0.02, `settles a little short of it: ${r.settled}`);
+    assert.ok(r.leaving > r.settled && r.leaving < r.reach - 0.2, `eases back out, not a snap: ${r.leaving}`);
+    assert.ok(Math.abs(r.out - r.clear) < 0.005, `all the way out again: ${r.out} (${r.clear})`);
+    assert.ok(Math.abs(r.beside - r.clear) < 0.005, `one off to the side leaves it be: ${r.beside}`);
+    assert.ok(r.tree < 0.6 - 0.025, `a tree trunk too: ${r.tree}`);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

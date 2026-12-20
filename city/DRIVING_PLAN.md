@@ -140,8 +140,10 @@ Status:
   swings into the bend (less of it when a wall's pulled it in). Shake: from the body's heave speed jumping (kerbs,
   potholes, landings: suspensionStep) and from a crash's closing speed (carImpulse, the walls in main.js), up and
   down and a little side to side, gone in under a second; none with calm effects on. Not done: a real roll of the
-  picture into a turn (the renderer has one horizon row for every column; the lean is the swing and aim instead),
-  a camera that dodges lamp posts and trees behind the car (it's only pulled in by walls).
+  picture into a turn (the renderer has one horizon row for every column; the lean is the swing and aim instead).
+  Done since: the chase cam pulls in past lamp posts, traffic lights, tree trunks and the el's pillars behind the car
+  as well as walls (`chasePostBack` in car-camera.js), quickly coming in, never inside one, and easing back out over
+  about a second once it's clear (walls too, where it used to snap back).
 - #12 done: a rear-view mirror (`city/car-mirror.js`). From the driver's seat and on the bumper cam, a strip a third
   of the screen wide and six rows deep across the top, on a stalk, shows what's behind: the city drawn a second time
   from the driver's head looking back, with a lens 1.3 times wider, every other column, only the cells the strip needs,
@@ -281,7 +283,13 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   mended for nothing (the garage's `TOW_FEE` is for fetching it). Out of the truck, the shift's over; the truck stays
   a tow truck in the traffic. Calls and towed cars are left alone by the traffic clean-up. The hooked end's drawn up on
   the wheel-lift (50 cm, `towLiftSample` in tow-ui.js), the other end's wheels on the road. Not done: the towed car
-  rolling on its own physics, police impounds.
+  rolling on its own physics.
+- **Police impounds** (done: `impound.js`). A car of yours goes to the pound, towed to the kerb in front of the nearest
+  police station with a yellow clamp on its kerb-side front wheel (`drawWheelClamp`, vehicle-parts.js), two ways: you
+  go to jail from its driving seat, or you got out of it while wanted and lose the police more than 30 m from it (they
+  found it, the way GTA's police tow a car you ditch in a chase). Paying the fine still leaves the car where they
+  stopped you. E at the clamped car pays the $250 release fee; the key fob won't fetch it and says where it is. Kept
+  in the save. (Going to jail from your own car used to hand it to the traffic, which drove it off.)
 - **Fuel**: decided against (December 2026). GTA IV and V have none, and this plan already said it gets tedious fast;
   the fuel flap stays a detail on the car. Revisit only as an opt-in setting if someone asks for it.
 

@@ -285,6 +285,7 @@ function promptText() {
   if (ev) return ev;
   const shared = netCarPrompt() || netCraftPrompt(); // (another player's car, boat or aircraft: net.js)
   if (shared) return shared;
+  if (c?.impound) return impoundPrompt(c); // (impound.js)
   if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}`;
   if (c && c.v < 0.6 && !c.ev) return c.body === TAXI ? 'E: get in the taxi   J: drive it (taxi shift)' : c.owned ? `E: get in your ${ITEMS[c.model].name}` : 'E: take this car';
   if (nearWalkedDog()) return 'E: pet the dog';

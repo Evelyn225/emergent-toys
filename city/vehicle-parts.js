@@ -23,6 +23,17 @@ function drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body) {
     }
   }
 }
+// a wheel clamp (impound.js): a yellow plate over the outside of the wheel, an arm over the top of the tyre, a lock
+function drawWheelClamp(x, y, hx, hy, sd, R, W, cz) {
+  const out = (v, u = 0) => [x + hx * u - hy * v * sd, y + hy * u + hx * v * sd];
+  const paint = (lv, glint) => (i, t, L) => { BG[i] = C(YEL, Math.max(.5, (lv + L * .5) * shadeFace(HIT.face))); return set(i, glint && HIT.face === 5 ? '.' : ' ', C(WHITE, 6)), true; };
+  let [px_, py_] = out(W + 0.004);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, R * 0.7, 0.003, cz - R * 0.55, cz + R * 0.55), paint(5.5)); // the plate
+  [px_, py_] = out(W * 0.2);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, 0.006, W * 0.95, cz + R * 0.95, cz + R * 1.12), paint(5)); // the arm over the tread
+  [px_, py_] = out(W + 0.012);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, 0.008, 0.006, cz - 0.006, cz + 0.008), paint(1.6, true)); // the lock
+}
 // a cylinder lying across the car (its axis along v) in box b: centre height b.zc, radius b.R, half width b.hw. Sets
 // HIT as rayBox does: face 3 / 4 the outer / inner disc (v > 0 / v < 0), 7 the tread; HIT.w the height above ground.
 function rayWheel(ox, oy, oz, rx, ry, rz, b) {
@@ -103,6 +114,7 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
       const k = (u === front ? 0 : 2) + (sd > 0 ? 1 : 0); // (as vehicle-physics.js's tyres and damage.js's hubcaps number them)
       cz = R * (1 - TYRE_SQUASH * (wreck ? 0 : m.tyres?.flat?.[k] || 0)); bare = !!(m.wounds?.hubs & (1 << k));
       vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, cz - R, cz + R), R, zc: cz }, shade, rayWheel);
+      if (m.impound && u === front && sd === m.impound.side) drawWheelClamp(x, y, wx, wy, sd, R, W, cz); // (impound.js)
     }
   } finally { vehicleDrawFrame = saved; }
 }

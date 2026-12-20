@@ -12,7 +12,29 @@ const CARCAM = {
   pitch: .03, yaw: .012, // a full shake: this much of the screen's height up and down, this many radians side to side
   bumperEye: .05, bumperAt: .96, // the bumper cam: half a metre up, at the very front
 };
-const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, hv: null, jit: 0 };
+const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, hv: null, jit: 0, pin: 0 };
+// the chase cam's way past what stands behind the car: a wall pulls it in (main.js chaseCam), and so do the lamp
+// posts, traffic lights, tree trunks and the el's pillars (each [radius, cells]), so it never sits inside one or has
+// one filling the picture. It comes in quickly and goes back out slowly (carCam.pin: how far it's pulled in), never
+// nearer than `skin` to a post's surface.
+const CAMPOST = { pad: .07, skin: .015, inRate: 14, outRate: 2.2, lamp: .028, light: .03, tree: .025, pillar: .05 };
+function chasePostBack(cx, cy, bx, by, reach) {
+  let soft = reach, hard = reach;
+  const look = (list, r) => { for (const o of list) {
+    const dx = rel(o.x - cx), dy = rel(o.y - cy), t = -(dx * bx + dy * by), d = Math.abs(dy * bx - dx * by);
+    for (const [R, k] of [[r + CAMPOST.pad, 0], [r + CAMPOST.skin, 1]]) {
+      if (t <= 0 || d >= R || t - Math.sqrt(R * R - d * d) > reach) continue; // (beside the line, or past the camera)
+      const at = Math.max(0, t - Math.sqrt(R * R - d * d));
+      if (k) hard = Math.min(hard, at); else soft = Math.min(soft, at);
+    }
+  } };
+  const gx = Math.floor(cx / 8), gy = Math.floor(cy / 8);
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const b = bi(gx + i, gy + j);
+    look(lampsB[b], CAMPOST.lamp); look(lightsB[b], CAMPOST.light); look(treesB[b], CAMPOST.tree); look(elPillarsB[b], CAMPOST.pillar);
+  }
+  return [soft, hard];
+}
 const carViewOn = () => !!me && (mode === 'drive' || mode === 'taxi') && !freecam;
 const bumperCamOn = () => !!me && mode === 'drive' && !third && bumper && !freecam;
 const carView = () => third ? 'chase' : bumperCamOn() ? 'bumper' : 'cabin';
@@ -24,7 +46,7 @@ function cycleCarView() {
   else { bumper = false; third = true; }
 }
 function stepCarCam(dt) {
-  if (!carViewOn()) { carCam.fov = carCam.lag = carCam.swing = carCam.shake = carCam.jit = 0; carCam.hv = null; return; }
+  if (!carViewOn()) { carCam.fov = carCam.lag = carCam.swing = carCam.shake = carCam.jit = carCam.pin = 0; carCam.hv = null; return; }
   const c = me, ease = r => 1 - Math.exp(-r * dt);
   const f = clamp((Math.abs(c.v || 0) - CARCAM.fovFrom) / (CARCAM.fovTo - CARCAM.fovFrom), 0, 1);
   carCam.fov += (f * f * (3 - 2 * f) * CARCAM.fov[carView()] * Math.PI / 180 - carCam.fov) * ease(CARCAM.fovRate);

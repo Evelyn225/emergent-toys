@@ -59,6 +59,7 @@
     "city/stunt-jumps.js",
     "city/tow-job.js",
     "city/property.js",
+    "city/impound.js",
     "city/boats.js",
     "city/winter-ocean.js",
     "city/fishing.js",

@@ -42,7 +42,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   engine level for the car you're in to `tickCarAudio` (the old engine oscillator stays for boats and aircraft); the
   dash's km/h line in hud.js shows `gearDash(c)`; Q and Z shift the manual gearbox in main.js's keydown. Camera:
   owns `city/car-camera.js`; main.js's `renderCameraView` wraps the old body (now `renderViewFrom`) to widen the FOV,
-  shake and move to the bumper; `chaseCam` reads `carCam` for its lag and swing; V at the wheel calls
+  shake and move to the bumper; `chaseCam` reads `carCam` for its lag and swing, and `chasePostBack` for posts and trees behind the car; V at the wheel calls
   `cycleCarView`; `bumperOn` (state.js) lowers the eye in render.js and leaves the bonnet off in hud.js and the roof
   off in rainFx; `carImpulse` and the wall crash call `carCamKick`. Mirror: owns `city/car-mirror.js`; hud.js's
   `dash()` calls `carMirror()` first (a masked scene pass into its own buffers, like the cabin-cove windows); the
@@ -55,7 +55,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `rimFor` and `carGlowAdd` take `m.look.rims` / `m.look.glow` (and a `chrome` rim); crime.js's `applyRespray` takes
   `c.sprayCol`; damage-fx.js's `sprayPrompt` offers the garage to an owned car; actions.js opens it; goods-ui.js's
   `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`. net.js / net-core.js send and check `hurt` (damage.js's
-  `netWounds` / `netCheckWounds`) beside `look`; stepWounds skips remote cars. Street races: owns `city/street-races.js` and
+  `netWounds` / `netCheckWounds`) beside `look`; stepWounds skips remote cars. Impounds: owns `city/impound.js`. Small hooks:
+  main.js calls `stepImpound()` and adds `impoundLost()` to "You lost them."; crime-ui.js's `bustedChoice` calls
+  `impoundBusted` / `impoundTow`; actions.js and hud.js hand a clamped car (`c.impound`) to `impoundUse` /
+  `impoundPrompt`; property.js's `summonCar` skips clamped cars; save.js keeps `impound`; vehicle-parts.js's
+  `drawWheels` calls `drawWheelClamp`. Street races: owns `city/street-races.js` and
   `city/race-ui.js`. Hooks: main.js's `drive()` calls `raceHold` after `vehicleStep` and the loop calls `stepRace`;
   traffic.js leaves `c.racer` cars alone (not lane traffic, not rejoined, not entered); actions.js joins with E;
   hud.js's prompt, minimap (`raceMapMarks`) and HUD (`drawRaceHud`); city-sprites.js calls `drawRaceMarks`; save.js

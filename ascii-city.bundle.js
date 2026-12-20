@@ -7393,7 +7393,29 @@ const CARCAM = {
   pitch: .03, yaw: .012, // a full shake: this much of the screen's height up and down, this many radians side to side
   bumperEye: .05, bumperAt: .96, // the bumper cam: half a metre up, at the very front
 };
-const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, hv: null, jit: 0 };
+const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, hv: null, jit: 0, pin: 0 };
+// the chase cam's way past what stands behind the car: a wall pulls it in (main.js chaseCam), and so do the lamp
+// posts, traffic lights, tree trunks and the el's pillars (each [radius, cells]), so it never sits inside one or has
+// one filling the picture. It comes in quickly and goes back out slowly (carCam.pin: how far it's pulled in), never
+// nearer than `skin` to a post's surface.
+const CAMPOST = { pad: .07, skin: .015, inRate: 14, outRate: 2.2, lamp: .028, light: .03, tree: .025, pillar: .05 };
+function chasePostBack(cx, cy, bx, by, reach) {
+  let soft = reach, hard = reach;
+  const look = (list, r) => { for (const o of list) {
+    const dx = rel(o.x - cx), dy = rel(o.y - cy), t = -(dx * bx + dy * by), d = Math.abs(dy * bx - dx * by);
+    for (const [R, k] of [[r + CAMPOST.pad, 0], [r + CAMPOST.skin, 1]]) {
+      if (t <= 0 || d >= R || t - Math.sqrt(R * R - d * d) > reach) continue; // (beside the line, or past the camera)
+      const at = Math.max(0, t - Math.sqrt(R * R - d * d));
+      if (k) hard = Math.min(hard, at); else soft = Math.min(soft, at);
+    }
+  } };
+  const gx = Math.floor(cx / 8), gy = Math.floor(cy / 8);
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const b = bi(gx + i, gy + j);
+    look(lampsB[b], CAMPOST.lamp); look(lightsB[b], CAMPOST.light); look(treesB[b], CAMPOST.tree); look(elPillarsB[b], CAMPOST.pillar);
+  }
+  return [soft, hard];
+}
 const carViewOn = () => !!me && (mode === 'drive' || mode === 'taxi') && !freecam;
 const bumperCamOn = () => !!me && mode === 'drive' && !third && bumper && !freecam;
 const carView = () => third ? 'chase' : bumperCamOn() ? 'bumper' : 'cabin';
@@ -7405,7 +7427,7 @@ function cycleCarView() {
   else { bumper = false; third = true; }
 }
 function stepCarCam(dt) {
-  if (!carViewOn()) { carCam.fov = carCam.lag = carCam.swing = carCam.shake = carCam.jit = 0; carCam.hv = null; return; }
+  if (!carViewOn()) { carCam.fov = carCam.lag = carCam.swing = carCam.shake = carCam.jit = carCam.pin = 0; carCam.hv = null; return; }
   const c = me, ease = r => 1 - Math.exp(-r * dt);
   const f = clamp((Math.abs(c.v || 0) - CARCAM.fovFrom) / (CARCAM.fovTo - CARCAM.fovFrom), 0, 1);
   carCam.fov += (f * f * (3 - 2 * f) * CARCAM.fov[carView()] * Math.PI / 180 - carCam.fov) * ease(CARCAM.fovRate);
@@ -13992,7 +14014,8 @@ function ensureCarKeys() { // (a save from before there were keys: you get a set
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
 }
 function summonCar(model) {
-  const name = ITEMS[model].name, mine = owned.cars.filter(c => c.model === model && !c.player), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
+  const name = ITEMS[model].name, all = owned.cars.filter(c => c.model === model && !c.player), mine = all.filter(c => !c.impound), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
+  if (!mine.length && all.length) return [`You press the fob. Nothing comes. Your ${name}'s clamped in the police impound, outside the station: pay the release fee there.`, 'click']; // (impound.js)
   if (!mine.length) return [`You press the fob. Nothing. Wherever your ${name} is, it isn't listening.`, 'click'];
   if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try it out on the street.' : 'Not from up here. Try it down on the street.', null];
   const here = mine.find(c => dist(c) < 2 && !c.wrecked && c.fireT == null); // (a wreck, even right here, goes to the garage)
@@ -14079,6 +14102,80 @@ function buyProperty(id, x, y) {
   if (!pay(it.price)) return [false, `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
   owned.homes.push({ cell, kind: id, decor: [], fridge: [], pet: null });
   return [true, `You buy ${aOrSome(it.name)} at ${SHOP[cell].word}. Your keys. (H on your map)`];
+}
+// ===== police impounds. A car of yours goes to the pound: towed to the kerb outside the nearest police station, a
+// yellow wheel clamp on its front wheel on the kerb side (vehicle-parts.js drawWheelClamp). Two ways it gets there:
+// you go to jail from its driving seat, or you'd got out of it and left it on the street while the police were after
+// you, and you lose them more than 30 m from it (they found it; GTA's way with a car you ditch in a chase). It waits
+// there, saved, till you pay the release fee at the car (E); then it's yours to drive off. The key fob can't fetch a
+// clamped car (property.js summonCar). Paying the fine when you're busted leaves the car where they stopped you.
+const IMPOUND = {
+  fee: 250,
+  far: 3,                                                     // lose them this far from it (cells) and they've found it
+  spots: [1.3, -1.3, 2, -2, 2.7, -2.7, 3.4, -3.4, 4.1, -4.1], // along the kerb from the station's door (not in front of it)
+  gap: 0.5,                                                   // clear of any other car by this much
+};
+let impoundLast = null; // the car of yours you were driving last frame (one you get out of while wanted is marked)
+
+// the police station nearest (x, y): a SERVICES entry
+function impoundStation(x, y) {
+  let best = null, bd = Infinity;
+  for (const b of SERVICES) if (b.kind === 'police') { const d = Math.hypot(rel(b.x - x), rel(b.y - y)); if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+// tow c to the pound: parked at the kerb in front of the station, clamped. The station, or null if there's none
+function impoundCar(c) {
+  const st = impoundStation(c.x, c.y);
+  if (!st) return null;
+  const y = st.lane; // (the lane on the station's side of the street in front of it: world.js)
+  for (const s of IMPOUND.spots) {
+    c.x = worldCoord(st.door[0] + s); c.y = y; c.hx = s > 0 ? -1 : 1; c.hy = 0; parkCar(c); // (facing the door: towed in from either end)
+    if (!cars.some(o => o !== c && Math.hypot(rel((o.ex ?? o.x) - c.x), rel((o.ey ?? o.y) - c.y)) < IMPOUND.gap)) break;
+  }
+  const ky = Math.sign(c.y - (st.by * 8 + 1)) || 1; // the kerb: the side of the street the car's pulled in to
+  Object.assign(c, { v: 0, yawV: 0, rolling: false, loose: false, player: false, impound: { fee: IMPOUND.fee, side: Math.sign(c.hx * ky) || 1 } });
+  delete c.leftWanted; delete c.alarmT;
+  return st;
+}
+const impoundName = c => ITEMS[c.model]?.name || 'car';
+// every frame: a car of yours you get out of (or bail out of) while they're after you is one they might find
+function stepImpound() {
+  const cur = mode === 'drive' && me?.owned ? me : null;
+  if (impoundLast && impoundLast !== cur && wanted.stars > 0 && owned.cars.includes(impoundLast) && !impoundLast.wrecked) impoundLast.leftWanted = true;
+  impoundLast = cur;
+  if (cur) delete cur.leftWanted; // (back in it: it's with you)
+}
+// you've lost them: whatever of yours they found goes to the pound. What to add to "You lost them."
+function impoundLost() {
+  const got = [];
+  for (const c of owned.cars) if (c.leftWanted) {
+    delete c.leftWanted;
+    if (!c.player && !c.impound && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) > IMPOUND.far && impoundCar(c)) got.push(c);
+  }
+  impoundLast = null;
+  if (!got.length) return '';
+  return ` They found your ${got.map(impoundName).join(' and your ')}, though: ${got.length > 1 ? 'they\'re' : 'it\'s'} clamped outside the police station (${fmt$(IMPOUND.fee)} to get ${got.length > 1 ? 'each' : 'it'} back).`;
+}
+// busted, and you chose: to jail from the driving seat of your own car, and it's towed; anything of yours they'd found
+// on the way goes too. Called before you're taken out of it. What to add to what's said
+function impoundBusted(how) {
+  const got = [];
+  if (how === 'jail' && mode === 'drive' && me?.owned && !me.wrecked) got.push(me);
+  for (const c of owned.cars) if (c.leftWanted) { delete c.leftWanted; if (how === 'jail' && !c.wrecked && !got.includes(c)) got.push(c); }
+  impoundLast = null;
+  return got;
+}
+function impoundTow(got) { // (after you're out of it: outOfCar)
+  const done = got.filter(c => impoundCar(c));
+  return done.length ? ` Your ${done.map(impoundName).join(' and your ')} ${done.length > 1 ? 'are' : 'is'} in the police impound (${fmt$(IMPOUND.fee)} to get ${done.length > 1 ? 'each' : 'it'} back).` : '';
+}
+// at the clamped car: E pays the release fee
+const impoundPrompt = c => `E: pay the release fee for your ${impoundName(c)} (${fmt$(c.impound.fee)})`;
+function impoundUse(c) {
+  if (!pay(c.impound.fee)) return say(`The release fee's ${fmt$(c.impound.fee)}. You're short.`, 3);
+  delete c.impound;
+  say(`You pay the ${fmt$(IMPOUND.fee)} release fee. An officer comes out, unlocks the clamp and hands you a receipt. "Drive carefully."`, 4);
+  if (typeof saveGame === 'function') saveGame();
 }
 // ===== boats of your own: at the marina (world.js lays out its jetty) you can rent one by the trip, buy one outright
 // (it's yours, tied up wherever you leave it, and kept in the save), or hotwire somebody else's (boat theft). Out on
@@ -22979,6 +23076,17 @@ function drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body) {
     }
   }
 }
+// a wheel clamp (impound.js): a yellow plate over the outside of the wheel, an arm over the top of the tyre, a lock
+function drawWheelClamp(x, y, hx, hy, sd, R, W, cz) {
+  const out = (v, u = 0) => [x + hx * u - hy * v * sd, y + hy * u + hx * v * sd];
+  const paint = (lv, glint) => (i, t, L) => { BG[i] = C(YEL, Math.max(.5, (lv + L * .5) * shadeFace(HIT.face))); return set(i, glint && HIT.face === 5 ? '.' : ' ', C(WHITE, 6)), true; };
+  let [px_, py_] = out(W + 0.004);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, R * 0.7, 0.003, cz - R * 0.55, cz + R * 0.55), paint(5.5)); // the plate
+  [px_, py_] = out(W * 0.2);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, 0.006, W * 0.95, cz + R * 0.95, cz + R * 1.12), paint(5)); // the arm over the tread
+  [px_, py_] = out(W + 0.012);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, 0.008, 0.006, cz - 0.006, cz + 0.008), paint(1.6, true)); // the lock
+}
 // a cylinder lying across the car (its axis along v) in box b: centre height b.zc, radius b.R, half width b.hw. Sets
 // HIT as rayBox does: face 3 / 4 the outer / inner disc (v > 0 / v < 0), 7 the tread; HIT.w the height above ground.
 function rayWheel(ox, oy, oz, rx, ry, rz, b) {
@@ -23059,6 +23167,7 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
       const k = (u === front ? 0 : 2) + (sd > 0 ? 1 : 0); // (as vehicle-physics.js's tyres and damage.js's hubcaps number them)
       cz = R * (1 - TYRE_SQUASH * (wreck ? 0 : m.tyres?.flat?.[k] || 0)); bare = !!(m.wounds?.hubs & (1 << k));
       vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, cz - R, cz + R), R, zc: cz }, shade, rayWheel);
+      if (m.impound && u === front && sd === m.impound.side) drawWheelClamp(x, y, wx, wy, sd, R, W, cz); // (impound.js)
     }
   } finally { vehicleDrawFrame = saved; }
 }
@@ -34137,6 +34246,7 @@ function promptText() {
   if (ev) return ev;
   const shared = netCarPrompt() || netCraftPrompt(); // (another player's car, boat or aircraft: net.js)
   if (shared) return shared;
+  if (c?.impound) return impoundPrompt(c); // (impound.js)
   if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}`;
   if (c && c.v < 0.6 && !c.ev) return c.body === TAXI ? 'E: get in the taxi   J: drive it (taxi shift)' : c.owned ? `E: get in your ${ITEMS[c.model].name}` : 'E: take this car';
   if (nearWalkedDog()) return 'E: pet the dog';
@@ -34888,6 +34998,7 @@ function interact() {
   if (takeEmergencyVehicle()) return; // (an ambulance, fire engine or police car: emergency-theft.js)
   if (netCarUse() || netCraftUse()) return; // (another player's car, boat or aircraft, in multiplayer: net.js)
   const c = nearestCar(0.5);
+  if (c?.impound) return impoundUse(c); // (clamped outside the police station: impound.js)
   if (c && c.v < 0.6) {
     me = c;
     if (c.body === TAXI) {
@@ -45292,13 +45403,15 @@ function bustedChoice(how) {
   const f = fineFor(wanted.stars);
   const armed = inv.some(it => ITEMS[it.id].kind === 'gun'),stolen=inv.some(stolenGoods);
   if (how === 'fine' && !payFine()) return;
+  const pound = impoundBusted(how); // (to jail from your own car: it's towed, impound.js)
   hidePanel(bustedEl); endTaxiShift(); outOfCar(how === 'fine');
   const escorted = how === 'fine' && escortOut();
   if (how === 'fine') return say(`You pay the ${fmt$(f)} fine.${escorted ? ' They walk you out onto the street.' : ''} "Don't let me see you again."${armed ? ' They keep the revolver.' : ''}${stolen?' They confiscate the stolen goods.':''}`, 4);
   const [st] = SERVICES.filter(b => b.kind === 'police').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity]);
   goToJail();
   enterRoom('jail', { word: 'JAIL', ret: [st.x + 0.6, st.by * 8 + 1.9, Math.PI / 2], until: T + JAIL_T }, [11, 3.2, Math.PI / 2]); // facing the bars
-  say('The cell door slams. Everything you were carrying is in an evidence bag.', 5);
+  const towed = impoundTow(pound);
+  say('The cell door slams. Everything you were carrying is in an evidence bag.' + towed, towed ? 7 : 5);
 }
 
 // caught inside a building (a heist, a robbed shop) and let off with a fine: marched out the front door to the
@@ -62616,7 +62729,7 @@ function saveGame() {
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
     journey:saveCityJourney(),
-    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } , ...c.tune && { tune: { ...c.tune } }, ...c.look && { look: { ...c.look } }})), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
+    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } , ...c.tune && { tune: { ...c.tune } }, ...c.look && { look: { ...c.look } }, ...c.impound && { impound: c.impound }})), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
 }
 function loadGame() {
@@ -62684,6 +62797,7 @@ function loadGame() {
     if (!c.wrecked && c.wounds) o.wounds = loadWounds(c.wounds); // (a bent wheel, a holed radiator, the bits gone: damage.js)
     if (!c.wrecked && c.tyres) o.tyres = loadTyres(c.tyres); // (worn, or flat: vehicle-physics.js)
     const tune = loadTune(c.tune), look = loadLook(c.look); if (tune) o.tune = tune; if (look) o.look = look; // (what the garage fitted: car-tuning.js)
+    if (c.impound && typeof c.impound === 'object') o.impound = { fee: clamp(Number(c.impound.fee) || IMPOUND.fee, 0, 5000), side: c.impound.side < 0 ? -1 : 1 }; // (clamped at the pound: impound.js)
   }
   ensureCarKeys();
   loadBoats(d.boats);
@@ -65872,6 +65986,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
   stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
   stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
+  stepImpound(); // (a car of yours left on the street while wanted: impound.js)
   stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
@@ -65900,7 +66015,7 @@ function loop(t,fromTimer=false,draw=true) {
   const law = stepCrime(dt);
   stepNewsUI(dt); // (being known, and the news: notoriety.js, news-ui.js)
   if (law === 'busted') openBusted();
-  else if (law === 'lost') say('You lost them.', 3);
+  else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
   else if (law === 'pullover') say('"PULL OVER!" booms from the cruiser on your tail.', 3);
   else if (law === 'pit') { say('The cruiser clips your back corner and you spin out.', 3); if (actx) playClip('crash', 0.6); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
@@ -65989,7 +66104,7 @@ function drunkVision(wob) {
   const k = Math.min(1, wob), ox = Math.sin(T * 0.7) * 18 * k + 4 * k, oy = Math.cos(T * 0.53) * 6 * k;
   g.save(); g.globalAlpha = 0.18 + 0.22 * k; g.drawImage(frameCanvas(), ox, oy); g.restore(); // (the whole picture, frame and all)
 }
-// third person: behind and above the car, easing round corners; pulled in if a wall is in the way. It hangs back as
+// third person: behind and above the car, easing round corners; pulled in if a wall, a lamp post or a tree is in the way. It hangs back as
 // the car pulls away and closes up under braking, and in a turn it's thrown out wide, looking back in at a spot just
 // ahead of the car, so the view swings into the bend (carCam: car-camera.js)
 function chaseCam(dt) {
@@ -65998,11 +66113,15 @@ function chaseCam(dt) {
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
   const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
   const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-  let back = 0;
+  let wall = 0;
   for (let step = 0.04; step <= reach; step += 0.04) {
     if (blocked(cx - bx * step, cy - by * step)) break;
-    back = step;
+    wall = step;
   }
+  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
+  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
   let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
   if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
   return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim) + carCam.jit];
