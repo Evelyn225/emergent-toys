@@ -95,3 +95,35 @@ test('late fees: a letter a week overdue when you open it is half as much again,
   ev('mode = "walk"; stepSpeedCams(); mode = "room"; room = { mine: true }; stepSpeedCams()');
   assert.equal(ev('money'), 550 - 150);
 });
+
+test('an average-speed check: timed from one gantry to the other, either way; off the street, forgotten', () => {
+  const ev = scene();
+  // 400 m of an east-west street at y = 101, gantries at x = 100 and 140
+  ev(`SPEED_CAMS = []; AVG_CAMS = [{ id: 0, vert: false, line: 101, a0: 100, a1: 140, ax: 1, ay: 0, street: 'TEST ST', len: 40,
+      gates: [{ x: 100, y: 101, posts: [[100, 99.8], [100, 102.2]], lastT: -99 }, { x: 140, y: 101, posts: [[140, 99.8], [140, 102.2]], lastT: -99 }] }];
+    var along = (v, from, to, at = () => 101.4) => { me.v = Math.abs(v); me.travelA = to > from ? 0 : Math.PI; const out = []; const d = Math.sign(to - from);
+      for (let x = from; d * (to - x) > 0; x += d * Math.abs(v) / 30) { T += 1 / 30; me.x = x; me.y = at(x); const r = stepSpeedCams(); if (r) out.push(r); } return out; }`);
+  // 54 km/h the whole way: started, nothing at the end
+  let r = JSON.parse(ev('JSON.stringify(along(1.5, 99, 141))'));
+  assert.deepEqual(r.map(o => o.why), ['start', 'under']);
+  assert.match(ev('msgText'), /Average speed check: 50 km\/h for the next 400 m/);
+  // 72 km/h: fined at the far end, by the average
+  r = JSON.parse(ev('JSON.stringify(along(2, 99, 141))'));
+  assert.deepEqual(r.at(-1), { why: 'posted', kmh: 72, amt: 130 });
+  assert.match(ev('msgText'), /Average speed: 72 km\/h in a 50 on TEST ST/);
+  assert.ok(ev('camFlash.cam === AVG_CAMS[0].gates[1]'), 'the far gantry flashes');
+  // fast, then slow for the far camera: the average still catches it (100 km/h for 300 m, 40 for the last 100)
+  ev('along(2.78, 99, 130); along(1.11, 130, 141)');
+  assert.equal(ev('camFines.owed.at(-1).kmh > 60'), true);
+  // the other way along
+  r = JSON.parse(ev('JSON.stringify(along(2.2, 141, 99))'));
+  assert.equal(r.at(-1).kmh, 79);
+  // off the street halfway (down a side street and back on): forgotten
+  ev('var n = camFines.owed.length');
+  r = JSON.parse(ev('JSON.stringify(along(2.5, 99, 141, x => x > 115 && x < 120 ? 104 : 101.4))'));
+  assert.deepEqual(r.map(o => o.why), ['start']);
+  assert.equal(ev('camFines.owed.length - n'), 0);
+  // coming onto it from a side street in the middle: nothing to time
+  r = JSON.parse(ev('JSON.stringify(along(2.5, 110, 141))'));
+  assert.deepEqual(r, []);
+});

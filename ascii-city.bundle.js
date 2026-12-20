@@ -13719,6 +13719,13 @@ const SPEEDCAM = {
   rest: 4,          // seconds before the same camera flashes again
   late: [7, 0.5],   // a letter still unpaid a week after it came gets a late fee: half as much again (once)
 };
+// average-speed checks: a gantry at each end of a long straight stretch of one street, a camera either side of the
+// road at each. Through the first, your time's taken; through the other, your average over the stretch, and over 60
+// km/h it's a fine as from any camera (the same post, the same rules for a car that isn't yours or one on a call).
+// Turn off the street, or take more than AVGCAM.maxT over it, and it's forgotten. Either way along.
+const AVGCAM = { n: 3, blocks: 6, maxT: 150, off: 1.4 }; // blocks: from the middle of the first to the middle of the last (400 m)
+let AVG_CAMS = null;
+let avgRun = null; // under way: { zone, from (0 or 1: the gantry you came through), t0 }
 let SPEED_CAMS = null;
 let camFines = { owed: [], paid: 0, count: 0 }; // owed: letters in the post: [{ day, amt, kmh, street }]
 let camHome = false; // (you were at home last frame)
@@ -13747,6 +13754,72 @@ function buildSpeedCams() {
   }
   return out;
 }
+function avgCams() {
+  if (!AVG_CAMS && worldReady) AVG_CAMS = buildAvgCams();
+  return AVG_CAMS || [];
+}
+// the long straight runs of one named street through town (AVGCAM.blocks segments in a row), a few, on different streets
+function buildAvgCams() {
+  const out = [], cand = [], L = AVGCAM.blocks;
+  for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) for (const vert of [false, true]) {
+    const seg = k => { const x = vert ? bx : bx + k, y = vert ? by + k : by; return (vert ? vseg(x, y) : hseg(x, y)) && raceInTown(x, y) && raceInTown(x + !vert, y + vert); };
+    let ok = true; for (let k = 0; k < L && ok; k++) ok = seg(k);
+    if (ok) cand.push({ bx, by, vert, r: hash(bx, by, vert ? 8813 : 8811) });
+  }
+  cand.sort((p, q) => p.r - q.r);
+  for (const c of cand) {
+    if (out.length >= AVGCAM.n) break;
+    const line = (c.vert ? c.bx : c.by) * 8 + 1, a0 = (c.vert ? c.by : c.bx) * 8 + 5, a1 = a0 + (L - 1) * 8;
+    const ax = c.vert ? 0 : 1, ay = c.vert ? 1 : 0, at = d => c.vert ? [line, d] : [d, line];
+    const street = streetName(...at(a0));
+    if (!street || streetName(...at(a1)) !== street || out.some(o => o.street === street)) continue; // (the one street all the way, and one check to a street)
+    if (out.some(o => o.vert === c.vert && Math.abs(rel(o.line - line)) < 1 && Math.abs(rel(o.a0 - a0)) < L * 8)) continue;
+    if (![a0, a1].every(d => !isWater(...at(d)) && carBodyClear(...at(d), ax, ay))) continue;
+    const gate = d => { const [x, y] = at(d); return { x: worldCoord(x), y: worldCoord(y), posts: [-1, 1].map(s => [worldCoord(x - ay * s * SPEEDCAM.side), worldCoord(y + ax * s * SPEEDCAM.side)]), lastT: -99 }; };
+    out.push({ id: out.length, vert: c.vert, line, a0, a1, ax, ay, street, len: (L - 1) * 8, gates: [gate(a0), gate(a1)] });
+  }
+  return out;
+}
+// the average so far in the stretch under way (units/s), or null
+function avgRunSpeed(car) {
+  if (!avgRun || T - avgRun.t0 < 1) return null;
+  const [al] = avgCamPos(avgRun.zone, car.x, car.y), from = avgRun.from ? avgRun.zone.len : 0;
+  return Math.abs(al - from) / (T - avgRun.t0);
+}
+// where (x, y) is against zone z: [how far along from the first gantry, how far off the street's line]
+function avgCamPos(z, x, y) {
+  const along = rel((z.vert ? y : x) - z.a0), off = rel((z.vert ? x : y) - z.line);
+  return [along, off];
+}
+// each frame in a car: through a gantry heading into the stretch starts it; through the other ends it, and fines
+function stepAvgCams(car) {
+  if (avgRun) {
+    const z = avgRun.zone, [al, off] = avgCamPos(z, car.x, car.y);
+    if (Math.abs(off) > AVGCAM.off || T - avgRun.t0 > AVGCAM.maxT || al < -SPEEDCAM.gate * 2 - 1 || al > z.len + SPEEDCAM.gate * 2 + 1) { avgRun = null; return null; } // (off the street: forgotten)
+    const end = 1 - avgRun.from, endAl = end ? z.len : 0;
+    if (Math.abs(al - endAl) < SPEEDCAM.gate) {
+      const secs = T - avgRun.t0, v = z.len / Math.max(secs, 0.1); avgRun = null;
+      if (v <= SPEEDCAM.limit + SPEEDCAM.grace) return { why: 'under', kmh: camKmh(v) };
+      return speedCamCaught(z.gates[end], car, camKmh(v), z.street);
+    }
+    return null;
+  }
+  if (Math.abs(car.v) < 0.3) return null;
+  for (const z of avgCams()) {
+    const [al, off] = avgCamPos(z, car.x, car.y);
+    if (Math.abs(off) > SPEEDCAM.half) continue;
+    const dir = car.v * (Math.cos(car.travelA ?? Math.atan2(car.hy, car.hx)) * z.ax + Math.sin(car.travelA ?? Math.atan2(car.hy, car.hx)) * z.ay); // (+: toward the far gantry)
+    for (const from of [0, 1]) {
+      const gAl = from ? z.len : 0;
+      if (Math.abs(al - gAl) < SPEEDCAM.gate && (from ? dir < 0 : dir > 0)) {
+        avgRun = { zone: z, from, t0: T };
+        say(`Average speed check: 50 km/h for the next ${z.len * 10} m.`, 3);
+        return { why: 'start', zone: z.id };
+      }
+    }
+  }
+  return null;
+}
 // the camera whose stretch of road (x, y) is in, or null
 function speedCamAt(x, y) {
   for (const c of speedCams()) {
@@ -13764,26 +13837,28 @@ function stepSpeedCams() {
   const home = mode === 'room' && typeof homeRecord === 'function' && !!homeRecord(room);
   if (home && !camHome && camFines.owed.length) camOpenPost(); // (once each time you come in)
   camHome = home;
-  if (mode !== 'drive' || !me || me.wrecked) return null;
+  if (mode !== 'drive' || !me || me.wrecked) { avgRun = null; return null; }
+  const avg = stepAvgCams(me); if (avg && avg.why !== 'start' && avg.why !== 'under') return avg;
   const c = speedCamAt(me.x, me.y);
-  if (!c || Math.abs(me.v) <= SPEEDCAM.limit + SPEEDCAM.grace || T - c.lastT < SPEEDCAM.rest) return null;
+  if (!c || Math.abs(me.v) <= SPEEDCAM.limit + SPEEDCAM.grace || T - c.lastT < SPEEDCAM.rest) return avg; // (a check starting, or passed under the limit)
   return speedCamCaught(c, me);
 }
 // flashed: the fine (or why there isn't one), and what's said. Returns what happened.
-function speedCamCaught(c, car) {
+function speedCamCaught(c, car, avgKmh = null, avgStreet = '') { // (avgKmh: an average-speed check's, over its stretch)
   c.lastT = T; camFlash = { t: T, cam: c };
-  const kmh = camKmh(car.v), street = streetName(c.x, c.y) || 'the street', amt = camFine(kmh);
+  const kmh = avgKmh ?? camKmh(car.v), street = avgStreet || streetName(c.x, c.y) || 'the street', amt = camFine(kmh);
+  const what = avgKmh != null ? 'Average speed' : 'Flash';
   if ((car.patrol || car.ev) && car.siren) return { why: 'duty', kmh }; // (on a call, lights going: no fine)
-  if (!car.owned) { say(`Flash: ${kmh} km/h on ${street}. Not your car: the fine goes to whoever it's registered to.`, 4); return { why: 'stolen', kmh }; }
+  if (!car.owned) { say(`${what}: ${kmh} km/h on ${street}. Not your car: the fine goes to whoever it's registered to.`, 4); return { why: 'stolen', kmh }; }
   camFines.count++;
   if (!camHasHome()) {
     const paid = Math.min(Math.max(0, money), amt); money -= paid; camFines.paid += paid;
     if (paid < amt) camFines.owed.push({ day: dayNum, amt: amt - paid, kmh, street }); // (the rest waits for a home to post it to)
-    say(`Flash: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine${paid ? ', taken from your account' : ''}.`, 4);
+    say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine${paid ? ', taken from your account' : ''}.`, 4);
     return { why: 'fined', kmh, amt, paid };
   }
   camFines.owed.push({ day: dayNum, amt, kmh, street });
-  say(`Flash: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine is in the post to your place.`, 4);
+  say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine is in the post to your place.`, 4);
   return { why: 'posted', kmh, amt };
 }
 // a week overdue and it's half as much again (once): the final notice
@@ -13805,7 +13880,7 @@ function camOpenPost() {
 
 // ---- saved: the letters still owed and the tally
 function loadSpeedCams(d) {
-  camFines = { owed: [], paid: 0, count: 0 }; camFlash = null;
+  camFines = { owed: [], paid: 0, count: 0 }; camFlash = null; avgRun = null;
   if (!d || typeof d !== 'object') return;
   for (const k of ['paid', 'count']) if (Number.isFinite(d[k]) && d[k] >= 0) camFines[k] = Math.floor(d[k]);
   if (Array.isArray(d.owed)) for (const f of d.owed.slice(0, 50))
@@ -40519,6 +40594,8 @@ function mapDirectory() {
     status:`21:00 to 05:00 · ${raceNight()?'on now':'not yet'}`});
   for(const c of speedCams())add({id:`speedcam:${c.id}`,name:`Speed camera · ${titleCase(streetName(c.x,c.y)||'street')}`,x:c.post[0],y:c.post[1],category:'transport',kind:'speedcam',
     description:`Flashes anything over 60 km/h in the 50 here, both ways: ${fmt$(SPEEDCAM.fine[0])} and ${fmt$(SPEEDCAM.fine[1])} a km/h over.`,status:'Speed camera'});
+  for(const z of avgCams())add({id:`avgcam:${z.id}`,name:`Average speed check · ${titleCase(z.street)}`,x:z.gates[0].posts[0][0],y:z.gates[0].posts[0][1],category:'transport',kind:'speedcam',
+    description:`Cameras at both ends of ${z.len*10} m of ${titleCase(z.street)} time you between them: an average over 60 km/h is a fine, either way along.`,status:'Average speed check'});
   for(const b of fleet)if(b.deal==='mine'||b.hired)add({id:`boat:${b.id}`,name:`${b.hired?'Your rental':'Your boat'} · ${b.name}`,x:b.x,y:b.y,category:'transport',kind:'boat',description:b.hired?'Waiting for your return trip. Bring it back to the marina to end the rental.':'Your boat stays where you tie it up.',status:b.hired?'Hired':'Owned'});
   for(const [index,v] of vendors.entries())add({id:`vendor:${index}`,name:v.type.name,x:v.x,y:v.y,category:'food',kind:'vendor',description:`Street vendor: ${v.type.item}.`});
   for(const f of emergencyIncidents())if(!f.out)add({id:f.id,name:f.kind==='medical'?'Medical call':f.kind==='car'?'Vehicle fire':'Building fire',x:f.x,y:f.y,category:'activities',kind:'incident',description:f.assigned?'Emergency crew assigned.':'Emergency call awaiting a crew.'});
@@ -46533,10 +46610,22 @@ function drawSpeedCams() {
     if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
     drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (c === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
   }
+  for (const z of avgCams()) for (const gt of z.gates) for (const [x, y] of gt.posts) { // (an average-speed check: a camera each side of the road, each end)
+    const [vx, vy] = R(x, y);
+    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
+    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (gt === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
+  }
 }
 let camFlashSeen = -1;
 // over the frame, after it's painted (hud.js): the flash, and its click the frame it fires
 function drawSpeedCamFlash() {
+  const avg = mode === 'drive' && me ? avgRunSpeed(me) : null;
+  if (avg != null) { // in an average-speed check: your average so far, red over the limit
+    const kmh = camKmh(avg), txt = `AVERAGE SPEED CHECK   ${kmh} km/h`, font = Math.round(FS * 1.05) + 'px monospace';
+    g.save(); g.font = font; const w = g.measureText(txt).width, x = cv.width / 2 - w / 2, y = Math.max(cv.height * 0.08, hudBottom + 4);
+    g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(x - 8, y - 3, w + 16, FS * 1.05 + 6);
+    g.fillStyle = avg > SPEEDCAM.limit + SPEEDCAM.grace ? '#f66' : '#fd4'; g.textBaseline = 'top'; g.fillText(txt, x, y); g.restore();
+  }
   if (!camFlash) return;
   const age = T - camFlash.t;
   if (camFlash.t !== camFlashSeen) {

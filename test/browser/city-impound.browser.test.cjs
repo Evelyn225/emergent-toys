@@ -83,7 +83,7 @@ test('impound: ditched while wanted, found, clamped at the station, the fob refu
 });
 
 // the map's places (map-directory.js): an impounded car says so; the street races and the speed cameras are on it
-test('map: an impounded car shows as impounded; the races and the speed cameras are listed', async () => {
+test('map: an impounded car shows as impounded; the races, the speed cameras and the average-speed checks are listed', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage(), errors = [];
@@ -96,10 +96,11 @@ test('map: an impounded car shows as impounded; the races and the speed cameras 
       const c = spawnOwnedCar('car_sedan', l.x, l.y, l.hx, l.hy), d = spawnOwnedCar('car_hatch', l.x + 1, l.y, l.hx, l.hy);
       impoundCar(c);
       const places = mapDirectory(), car = places.filter(p => p.kind === 'car').map(p => [p.name, p.status, Math.hypot(p.x - c.x, p.y - c.y) < 0.01 || Math.hypot(p.x - d.x, p.y - d.y) < 0.01]);
-      const races = places.filter(p => p.kind === 'race'), cams = places.filter(p => p.kind === 'speedcam');
+      const races = places.filter(p => p.kind === 'race'), all = places.filter(p => p.kind === 'speedcam'), cams = all.filter(p => p.id.startsWith('speedcam:')), avg = all.filter(p => p.id.startsWith('avgcam:'));
       return { car, impText: places.find(p => p.status?.startsWith('Impounded'))?.description,
         races: races.map(p => [p.name, p.category, p.status]), raceSpots: raceSpots().length,
-        cams: cams.length, camSpots: speedCams().length, camName: cams[0]?.name, camAt: cams.every(p => speedCams().some(s => s.post[0] === p.x && s.post[1] === p.y)) };
+        cams: cams.length, camSpots: speedCams().length, camName: cams[0]?.name, camAt: cams.every(p => speedCams().some(s => s.post[0] === p.x && s.post[1] === p.y)),
+        avg: avg.length, avgSpots: avgCams().length, avgName: avg[0]?.name, other: all.length - cams.length - avg.length };
     });
     assert.deepEqual(r.car, [['Your sedan', 'Impounded · $250.00', true], ['Your old hatchback', 'Owned', true]]);
     assert.match(r.impText, /police impound.*\$250\.00 release fee/);
@@ -107,6 +108,8 @@ test('map: an impounded car shows as impounded; the races and the speed cameras 
     assert.ok(r.races.every(([n, cat, st]) => n && cat === 'activities' && st === '21:00 to 05:00 · on now'), JSON.stringify(r.races));
     assert.ok(r.camSpots >= 10 && r.cams === r.camSpots && r.camAt, `${r.cams} of ${r.camSpots}`);
     assert.match(r.camName, /^Speed camera · [A-Z]/);
+    assert.ok(r.avgSpots >= 1 && r.avg === r.avgSpots && r.other === 0, `${r.avg} of ${r.avgSpots} average-speed checks`);
+    assert.match(r.avgName, /^Average speed check · [A-Z]/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

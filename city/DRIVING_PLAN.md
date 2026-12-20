@@ -301,7 +301,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   With no home, it's taken from your account at once. In a car that isn't yours the fine goes to its owner; an
   emergency vehicle with its lights on isn't fined. No stars. Fines owed are in the save. A letter still unpaid a
   week after it came has a late fee when you open it (half as much again, once: a final notice). The cameras are on
-  the map (Transport), and so are the street races (Things to do, with their hours). Not done: average-speed zones.
+  the map (Transport), and so are the street races (Things to do, with their hours). Average-speed checks: three
+  400 m straight stretches of one street (a different street each), a camera each side of the road at each end.
+  Through the first gantry heading in, AVERAGE SPEED CHECK and your average so far go up on the screen (red over 60);
+  through the other, an average over 60 km/h is fined like any camera, the far gantry flashing. Either way along;
+  slowing down for the last camera doesn't help. Turn off the street, or take over 2.5 minutes, and it's forgotten.
+  On the map with the cameras.
 - **Tow truck job** (done: `tow-job.js`, `tow-ui.js`). On foot at any AUTO REPAIR's door, E takes the garage's tow
   truck out (a yellow pickup with an A-frame boom, a wheel-lift bar and an amber light bar), parked at the kerb out
   front: that's the yard. Calls come over the radio: your own wrecked car if there is one, else a burnt-out wreck in

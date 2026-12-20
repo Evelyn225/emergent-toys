@@ -95,6 +95,8 @@ function mapDirectory() {
     status:`21:00 to 05:00 · ${raceNight()?'on now':'not yet'}`});
   for(const c of speedCams())add({id:`speedcam:${c.id}`,name:`Speed camera · ${titleCase(streetName(c.x,c.y)||'street')}`,x:c.post[0],y:c.post[1],category:'transport',kind:'speedcam',
     description:`Flashes anything over 60 km/h in the 50 here, both ways: ${fmt$(SPEEDCAM.fine[0])} and ${fmt$(SPEEDCAM.fine[1])} a km/h over.`,status:'Speed camera'});
+  for(const z of avgCams())add({id:`avgcam:${z.id}`,name:`Average speed check · ${titleCase(z.street)}`,x:z.gates[0].posts[0][0],y:z.gates[0].posts[0][1],category:'transport',kind:'speedcam',
+    description:`Cameras at both ends of ${z.len*10} m of ${titleCase(z.street)} time you between them: an average over 60 km/h is a fine, either way along.`,status:'Average speed check'});
   for(const b of fleet)if(b.deal==='mine'||b.hired)add({id:`boat:${b.id}`,name:`${b.hired?'Your rental':'Your boat'} · ${b.name}`,x:b.x,y:b.y,category:'transport',kind:'boat',description:b.hired?'Waiting for your return trip. Bring it back to the marina to end the rental.':'Your boat stays where you tie it up.',status:b.hired?'Hired':'Owned'});
   for(const [index,v] of vendors.entries())add({id:`vendor:${index}`,name:v.type.name,x:v.x,y:v.y,category:'food',kind:'vendor',description:`Street vendor: ${v.type.item}.`});
   for(const f of emergencyIncidents())if(!f.out)add({id:f.id,name:f.kind==='medical'?'Medical call':f.kind==='car'?'Vehicle fire':'Building fire',x:f.x,y:f.y,category:'activities',kind:'incident',description:f.assigned?'Emergency crew assigned.':'Emergency call awaiting a crew.'});
