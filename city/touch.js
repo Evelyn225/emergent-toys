@@ -96,7 +96,7 @@ function touchActions() {
     out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [...(/\bX: /.test(p) ? [['Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];

@@ -7570,7 +7570,7 @@ const RACE = {
   series: { pts: [10, 6, 4, 2, 1], bonus: 1000, regulars: ['Dex', 'Marisol', 'Kofi'] },
 };
 let race = null; // the one under way: { spot, phase, t0, ... }
-let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null };
+let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null, book: {} }; // (book: your record at each kind for the odds, race-bets.js)
 const raceNight = (t = tod) => t >= RACE.night[0] || t < RACE.night[1];
 let RACE_SPOTS = null;
 function raceSpots() {
@@ -7734,7 +7734,8 @@ function racePromptText() {
   const what = s.kind === 'sprint' ? `E: race three others · ${s.gates.length} checkpoints · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`
     : s.kind === 'drag' ? `E: a 402 m drag · ${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win`
     : `E: a ${RACE.drift.secs} s drift run · slide for points`;
-  return `${s.name}   ${what}${best ? '   ' + best : ''}${s.kind === 'sprint' ? '   ' + raceSeriesPrompt(s) : ''}`;
+  const bet = typeof raceBetPrompt === 'function' ? raceBetPrompt(s) : ''; // (race-bets.js)
+  return `${s.name}   ${what}${bet ? '   ' + bet : ''}${best ? '   ' + best : ''}${s.kind === 'sprint' ? '   ' + raceSeriesPrompt(s) : ''}`;
 }
 const raceOrd = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
@@ -7747,6 +7748,7 @@ function raceJoin(opts = {}) { // opts.vs { id, name }: against another player t
   money -= entry; raceRecords.races++;
   race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id,
     series: s.kind === 'sprint' && !raceSeriesNow().done.includes(s.id) };
+  if (typeof raceBetPlace === 'function') raceBetPlace(race, opts); // (money on it: race-bets.js)
   if (s.kind === 'drift') {
     Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 });
     if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, score: null }); // (a drift-off: their score comes over the wire, net-race.js)
@@ -7799,7 +7801,7 @@ function stepRace(dt) {
   const r = race, s = r.spot, c = me;
   // out of the car, or it's wrecked: it's over
   if (!r.over && (mode !== 'drive' || !c || c.wrecked)) raceEnd(c?.wrecked ? 'wrecked' : 'left');
-  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > (raceDriftWaiting(r) ? 6 + RACE.drag.wait : 6)) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
+  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > (raceDriftWaiting(r) ? 6 + RACE.drag.wait : 6)) { if (typeof raceBetSettle === 'function') raceBetSettle(r, true); race = null; } return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
   if (r.kind === 'drift') return stepDrift(dt);
   if (r.kind === 'drag') raceClearRoad(s);
   const t = T - r.t0;
@@ -7907,6 +7909,7 @@ function raceEnd(why) {
   r.over = why; r.overT = T;
   if (why !== 'done') r.result = { lost: why };
   if (r.series) r.result.series = raceSeriesScore(r);
+  if (typeof raceBetSettle === 'function') raceBetSettle(r); // (the bet, paid or kept: race-bets.js)
   if (r.vs && !r.sent && typeof netRaceSend === 'function') netRaceSend(r, why); // (racing another player: they hear how it went, net-race.js)
   raceCue(why === 'done' && (r.result.place === 1 || r.result.won) ? 'win' : 'end');
   if (r.kind === 'drift') return;
@@ -8083,6 +8086,7 @@ function stepDrift(dt) {
     r.result = { score: r.score, medal, pay, record, early: t < D.secs };
     const h = r.rivals.find(v => v.human);
     if (h) { r.result.vs = { name: h.name, score: null }; raceDriftVs(r); } // (against another player: theirs, now or when it comes)
+    if (typeof raceBetSettle === 'function') raceBetSettle(r);
     r.over = 'done'; r.overT = T; raceCue(medal ? 'win' : 'end');
     if (r.vs && typeof netRaceSend === 'function') { netRaceSend(r, 'done'); r.sent = true; }
     if (typeof saveGame === 'function') saveGame();
@@ -8092,15 +8096,16 @@ function stepDrift(dt) {
 const raceDriftWaiting = r => r.kind === 'drift' && r.result?.vs && r.result.vs.score == null && !r.result.vs.out;
 function raceDriftVs(r) {
   const h = r.rivals.find(v => v.human), vs = r.result?.vs; if (!h || !vs || vs.score != null || vs.out) return;
-  if (h.out) { vs.out = true; vs.beat = true; return; }
+  if (h.out) { vs.out = true; vs.beat = true; if (typeof raceBetSettle === 'function') raceBetSettle(r); return; }
   if (h.score == null) return;
   vs.score = h.score; vs.beat = r.result.score > h.score;
+  if (typeof raceBetSettle === 'function') raceBetSettle(r);
 }
 const raceCue = k => { if (race) race.cues.push(k); };
 
 // ---- saved: the records only (a race under way isn't: it's gone if you load)
 function loadRaces(d) {
-  raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null }; race = null;
+  raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null, book: {} }; race = null;
   if (!d || typeof d !== 'object') return;
   for (const k of ['wins', 'races', 'medal']) if (Number.isFinite(d[k]) && d[k] >= 0) raceRecords[k] = Math.floor(d[k]);
   raceRecords.medal = Math.min(raceRecords.medal, RACE.drift.medals.length);
@@ -8108,12 +8113,109 @@ function loadRaces(d) {
   if (d.drag && Number.isFinite(d.drag.et) && d.drag.et > 0 && Number.isFinite(d.drag.trap)) raceRecords.drag = { et: d.drag.et, trap: d.drag.trap };
   if (d.best && typeof d.best === 'object') for (const [k, v] of Object.entries(d.best)) if (/^sprint\d$/.test(k) && Number.isFinite(v) && v > 0) raceRecords.best[k] = v;
   if (Number.isFinite(d.champ) && d.champ >= 0) raceRecords.champ = Math.floor(d.champ);
+  if (d.book && typeof d.book === 'object') for (const k of ['sprint', 'drag']) { const b = d.book[k]; if (Array.isArray(b) && b.length === 2 && b.every(x => Number.isInteger(x) && x >= 0) && b[0] <= b[1]) raceRecords.book[k] = b; }
   const q = d.series; // (tonight's series, if the save's from tonight: checked here, dropped by raceSeriesNow otherwise)
   if (q && Number.isInteger(q.night) && Array.isArray(q.done) && q.res && typeof q.res === 'object') {
     const done = [...new Set(q.done.filter(k => /^sprint\d$/.test(k)))], res = {};
     for (const [n, ps] of Object.entries(q.res)) if (typeof n === 'string' && n.length <= 24 && Array.isArray(ps) && ps.length <= done.length && ps.every(p => Number.isInteger(p) && p >= 0 && p <= 8)) res[n] = ps;
     if (done.length) raceRecords.series = { night: q.night, done, res };
   }
+}
+// ===== betting on the night races (DRIVING_PLAN.md tier 5). At a sprint or drag meet, X puts money on yourself
+// with Lou, who runs the book at the meets: each press goes up a step (RACE_BET.steps, as far as you can cover on top
+// of the entry), round to nothing. The odds are his: from how often you've won that kind of race (a sprint starts you
+// at about one in four, the drag one in two), less his cut, as the nearest odds a bookie would quote. Win and he pays
+// the stake back and the winnings; lose, and he's kept it. Against another player it's between the two of you: the
+// one who asks names the stake ($ a side, it goes with the ask, net-race.js), the one who takes them on has to cover
+// it, and the winner takes both (each game pays its own player, by its own result). A drift-off can be bet on that
+// way too; the drift pad on your own has no book. Leaving the race, or wrecking, loses the bet.
+const RACE_BET = {
+  steps: [0, 100, 250, 500, 1000, 2500],
+  prior: { sprint: 0.25, drag: 0.5 }, weight: 4, // (your chance before he's seen you race; how many races that's worth)
+  cut: 0.8, // (the odds he offers, against the fair ones)
+  max: 2500,
+  bookie: 'Lou',
+};
+const RACE_ODDS = [[1, 5], [1, 4], [2, 7], [1, 3], [2, 5], [1, 2], [4, 7], [4, 6], [4, 5], [1, 1], [6, 5], [11, 8], [6, 4], [7, 4], [2, 1], [9, 4], [5, 2], [3, 1], [7, 2], [4, 1], [9, 2], [5, 1], [6, 1], [8, 1]];
+let raceStake = 0; // what X has you putting on the next race
+const raceBetKind = s => s && (s.kind === 'sprint' || s.kind === 'drag');
+const raceOddsText = ([n, d]) => n === d ? 'evens' : `${n}/${d}`;
+// the odds on you at a kind of race: [n, d] to 1, from your record at it (raceRecords.book[kind] = [wins, runs])
+function raceOdds(kind) {
+  const [w, n] = raceRecords.book?.[kind] || [0, 0], k = RACE_BET.weight;
+  const p = (w + RACE_BET.prior[kind] * k) / (n + k), fair = (1 - p) / p * RACE_BET.cut;
+  let best = RACE_ODDS[0];
+  for (const o of RACE_ODDS) if (Math.abs(Math.log(o[0] / o[1] / fair)) < Math.abs(Math.log(best[0] / best[1] / fair))) best = o;
+  return best;
+}
+const raceBetPays = (stake, [n, d]) => stake + Math.round(stake * n / d);
+// what you can put on: the steps you can cover with the entry (or their stake, against a player) on top
+const raceBetMax = entry => RACE_BET.steps.filter(x => x <= Math.max(0, money - entry)).at(-1) || 0;
+// X at a meet: the next step up, round to nothing (true if it was that)
+function raceBetKey() {
+  if (mode !== 'drive' || !me || race) return false;
+  const s = raceSpotNear(); if (!s || !raceNight()) return false;
+  const vs = typeof netRacePeersAt === 'function' && net.on && netRaceKind(s) && (netRacePeersAt(s).length || netRaceInviteLive(s));
+  if (!raceBetKind(s) && !vs) return false;
+  if (vs && netRaceInviteLive(s)) return say(`${net.raceInvite.name} named the stake: ${net.raceInvite.bet ? fmt$(net.raceInvite.bet) + ' a side' : 'nothing on it'}.`, 3), true;
+  if (vs && netRaceAskLive() && net.raceAsk.spot === s.id) return say('You\'ve asked them already. E to race on your own.', 3), true;
+  const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0, top = raceBetMax(entry);
+  if (top < RACE_BET.steps[1]) { raceStake = 0; return say(`You can't cover a bet on top of the ${fmt$(entry)}.`, 3), true; }
+  const next = RACE_BET.steps[RACE_BET.steps.indexOf(raceStake) + 1];
+  raceStake = next != null && next <= top ? next : 0;
+  say(!raceStake ? 'No bet.' : vs ? `${fmt$(raceStake)} a side, if they'll have it. E to ask them.`
+    : `${RACE_BET.bookie} will take ${fmt$(raceStake)} on you at ${raceOddsText(raceOdds(s.kind))}: ${fmt$(raceBetPays(raceStake, raceOdds(s.kind)))} back if you win. E to race.`, 4);
+  return true;
+}
+// the meet's prompt: what X does there
+function raceBetPrompt(s, vs = false) {
+  if (!vs && !raceBetKind(s)) return '';
+  const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0, stake = Math.min(raceStake, raceBetMax(entry)); // (what you can still cover)
+  if (vs) return stake ? `X: ${fmt$(stake)} a side` : 'X: put money on it';
+  const o = raceOddsText(raceOdds(s.kind));
+  return stake ? `X: ${fmt$(stake)} on you at ${o}` : `X: bet on yourself (${o})`;
+}
+// at the off (raceJoin): the stake taken. opts.bet: the stake a side against another player
+function raceBetPlace(r, opts = {}) {
+  const vs = !!opts.vs, stake = vs ? Math.max(0, Math.floor(opts.bet || 0)) : raceBetKind(r.spot) ? Math.min(raceStake, raceBetMax(0)) : 0; // (on your own: as much of it as you've still got)
+  if (!stake || money < stake) return null;
+  money -= stake;
+  r.bet = vs ? { stake, vs: true, pays: stake * 2 } : { stake, odds: raceOdds(r.kind), pays: raceBetPays(stake, raceOdds(r.kind)) };
+  return r.bet;
+}
+// whether you won what you bet on: true, false, or null (not known yet)
+function raceBetWon(r) {
+  const res = r.result; if (!res) return null;
+  if (res.lost) return false;
+  if (r.bet?.vs) {
+    const vs = res.vs; if (!vs) return null;
+    if (r.kind === 'drift') return vs.out ? true : vs.score == null ? null : !!vs.beat;
+    return !!vs.beat;
+  }
+  return r.kind === 'sprint' ? res.place === 1 : !!res.won;
+}
+// a race over, or its result in (raceEnd, raceDriftVs): the book on your record, and the bet paid or kept. final:
+// the race is going (stepRace) with it still not known, so the stake's handed back
+function raceBetSettle(r, final = false) {
+  if (!r) return;
+  if (!r.formed && raceBetKind(r.spot) && r.result) { // (every sprint and drag counts toward the odds, bet or not)
+    const won = raceBetWon({ ...r, bet: null });
+    if (won != null) { r.formed = true; const b = (raceRecords.book ||= {})[r.kind] ||= [0, 0]; b[0] += won ? 1 : 0; b[1]++; }
+  }
+  const b = r.bet; if (!b || b.done) return;
+  const won = raceBetWon(r);
+  if (won == null && !final) return;
+  b.done = true; b.won = won;
+  b.paid = won ? b.pays : won == null ? b.stake : 0;
+  money += b.paid;
+  if (r.result) r.result.bet = b;
+}
+// the line under a result
+function raceBetLine(b, vsName) {
+  if (!b || !b.done) return b ? [`${fmt$(b.stake)} riding on it...`, '#aef'] : null;
+  if (b.won == null) return [`No result: your ${fmt$(b.stake)} back`, '#aef'];
+  if (b.vs) return b.won ? [`You take the ${fmt$(b.pays)} pot`, '#4f4'] : [`${fmt$(b.stake)} to ${vsName || 'them'}`, '#f86'];
+  return b.won ? [`${RACE_BET.bookie} pays ${fmt$(b.paid)} (${fmt$(b.stake)} at ${raceOddsText(b.odds)})`, '#4f4'] : [`${RACE_BET.bookie} keeps your ${fmt$(b.stake)}`, '#f86'];
 }
 // Real, bounded street incidents shared by dispatch and the player's shifts.
 // Positions outdoors are ten-metre cells; pressure and heat are simulation seconds.
@@ -46662,6 +46764,7 @@ function drawRaceHud() {
         : vs.beat ? [`You beat ${vs.name}: ${n(res.score)} to ${n(vs.score)}`, '#4f4'] : [`${vs.name} beat you: ${n(vs.score)} to ${n(res.score)}`, '#f86']);
     }
     if (res.series) lines.push(...raceSeriesLines(res.series));
+    { const b = typeof raceBetLine === 'function' && raceBetLine(r.bet, res.vs?.name); if (b) lines.push(b); } // (money on it: race-bets.js)
     raceBox(lines, y0, font);
     return;
   }
@@ -65345,34 +65448,38 @@ function netRacePeersAt(s) {
   }
   return out;
 }
+const netRaceEntry = s => s.kind === 'drift' ? 0 : s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
 const netRaceAskLive = () => net.raceAsk && T - net.raceAsk.t < NET_RACE.ask;
 const netRaceInviteLive = s => net.raceInvite && net.raceInvite.spot === s.id && T - net.raceInvite.t < NET_RACE.ask && net.peers.has(net.raceInvite.from);
 // what the prompt at a meet says with another player there (or '' for the usual)
 function netRacePrompt(s) {
   if (!net.on || !netRaceKind(s)) return '';
-  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drift' ? ' at a drift-off' : s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}`;
+  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drift' ? ' at a drift-off' : s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}${net.raceInvite.bet ? ` · ${fmt$(net.raceInvite.bet)} a side` : ''}`;
   if (netRaceAskLive() && net.raceAsk.spot === s.id) return `Waiting for ${net.raceAsk.name} to press E...   E: race without them`;
   const them = netRacePeersAt(s)[0];
-  return them ? `E: challenge ${them.name} to ${s.kind === 'drift' ? 'a drift-off' : 'the ' + s.kind} · ${netRaceTerms(s)}` : '';
+  const bet = typeof raceBetPrompt === 'function' ? raceBetPrompt(s, true) : ''; // (money on it: race-bets.js)
+  return them ? `E: challenge ${them.name} to ${s.kind === 'drift' ? 'a drift-off' : 'the ' + s.kind} · ${netRaceTerms(s)}${bet ? '   ' + bet : ''}` : '';
 }
 // E at a meet (actions.js, before raceJoin): accept their ask, or ask them. True if that's what E did
 function netRaceUse() {
   const s = raceSpotNear();
   if (!net.on || !netRaceKind(s) || !raceNight() || Math.abs(me.v) > 0.4 || wanted.stars > 0) return false;
   if (netRaceInviteLive(s)) { // they asked: take them on (you beside them on the grid)
-    const inv = net.raceInvite, l = netRaceLanes(s); net.raceInvite = null;
-    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: l.taker, other: l.asker }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
+    const inv = net.raceInvite, l = netRaceLanes(s), entry = netRaceEntry(s);
+    if (inv.bet && money < entry + inv.bet) return say(`You can't cover ${fmt$(inv.bet)} a side${entry ? ` and the ${fmt$(entry)}` : ''}.`, 3), true;
+    net.raceInvite = null;
+    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: l.taker, other: l.asker, bet: inv.bet }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
     net.tx.send('raceGo', { spot: s.id }, inv.from);
     return true;
   }
   if (netRaceAskLive() && net.raceAsk.spot === s.id) { net.raceAsk = null; return false; } // (E again: on your own)
   const them = netRacePeersAt(s)[0];
   if (!them) return false;
-  const entry = s.kind === 'drift' ? 0 : s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
+  const entry = netRaceEntry(s), bet = typeof raceStake === 'number' ? Math.min(raceStake, raceBetMax(entry)) : 0; // (the stake X set, as much as you can cover: race-bets.js)
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
-  net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T };
-  net.tx.send('raceAsk', { spot: s.id }, them.id);
-  say(`You flash your lights at ${them.name}. If they press E, you're on.`, 4);
+  net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T, bet };
+  net.tx.send('raceAsk', { spot: s.id, bet }, them.id);
+  say(`You flash your lights at ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. If they press E, you're on.`, 4);
   return true;
 }
 // sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
@@ -65389,14 +65496,15 @@ function netRaceMessage(type, data, from, p) {
   if (!s) return true;
   if (type === 'raceAsk') {
     if (race || mode !== 'drive' || !me) return true;
-    net.raceInvite = { from, name: p.name, spot: s.id, t: T };
-    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race? E to take them on.`, 5);
+    const bet = Number.isInteger(data.bet) && data.bet > 0 && data.bet <= (typeof RACE_BET === 'object' ? RACE_BET.max : 0) ? data.bet : 0; // (a stake a side: race-bets.js)
+    net.raceInvite = { from, name: p.name, spot: s.id, t: T, bet };
+    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race${bet ? `, ${fmt$(bet)} a side` : ''}? E to take them on.`, 5);
     return true;
   }
   if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
     const ask = net.raceAsk; net.raceAsk = null;
     if (!ask || ask.to !== from || ask.spot !== s.id || race || raceSpotNear() !== s || Math.abs(me.v) > 0.4 ||
-      !raceJoin({ vs: { id: from, name: p.name }, slot: netRaceLanes(s).asker, other: netRaceLanes(s).taker }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
+      !raceJoin({ vs: { id: from, name: p.name }, slot: netRaceLanes(s).asker, other: netRaceLanes(s).taker, bet: ask.bet }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
     return true;
   }
   const v = netRaceRival();
@@ -66279,6 +66387,7 @@ onkeydown = e => {
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
@@ -66980,7 +67089,7 @@ function touchActions() {
     out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [...(/\bX: /.test(p) ? [['Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];

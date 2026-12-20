@@ -127,7 +127,7 @@ test('the drag: held on the tree; throttle before the green is a foul; the times
 test('records load checked: bad numbers and unknown routes are dropped, a race under way is not restored', () => {
   const { ev } = loadCity();
   ev(`loadRaces({ best: { sprint0: 81.5, sprint9: -3, bogus: 50, sprint1: 'x' }, wins: 3.7, races: -1, drag: { et: 11.2, trap: 5.1 }, drift: 6400, medal: 9 })`);
-  assert.deepEqual(JSON.parse(ev('JSON.stringify(raceRecords)')), { best: { sprint0: 81.5 }, wins: 3, races: 0, drag: { et: 11.2, trap: 5.1 }, drift: 6400, medal: 3, champ: 0, series: null });
+  assert.deepEqual(JSON.parse(ev('JSON.stringify(raceRecords)')), { best: { sprint0: 81.5 }, wins: 3, races: 0, drag: { et: 11.2, trap: 5.1 }, drift: 6400, medal: 3, champ: 0, series: null, book: {} });
   ev(`loadRaces({ drag: { et: 0, trap: 4 }, drift: NaN })`);
   assert.deepEqual([ev('raceRecords.drag'), ev('raceRecords.drift'), ev('race')], [null, 0, null]);
   ev('loadRaces("junk")');

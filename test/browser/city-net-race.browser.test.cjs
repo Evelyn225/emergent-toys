@@ -230,3 +230,67 @@ test('net drift-off: both on the pad for the same 60 s, the scores swapped at th
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('net race with money on it: the stake set with X goes with the ask, both pay it, the winner takes both; one they can\'t cover is refused', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 640 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; loadRaces(null); tod = 23; RACE.cops.chance = 0; RACE.cops.seenV = Infinity; raceStake = 0;
+      const s = raceSpots()[0], sent = [];
+      Object.assign(net, { on: true, tx: { send: (type, data, to) => sent.push([type, JSON.parse(JSON.stringify(data)), to]) }, selfId: 'me', carN: 0, mine: new Set(), cars: new Map(), taken: new Map(), balls: new Map(), ballGone: new Map(), peers: new Map(), raceAsk: null, raceInvite: null });
+      const them = { id: 'them', name: 'Robin', hello: { look: netCheckLook({}) }, snaps: [], stale: false };
+      net.peers.set('them', them);
+      let tt = 1;
+      const at = (x, y, v = 0) => { them.snaps = []; them.off = undefined; netPushSnap(them, netCheckTick({ t: tt++, x, y, z: 0, a: 0, mode: 'drive', rk: 'out', pose: 'stand', held: '', stars: 0, veh: { id: 'them:1', kind: 'car', type: 'car', body: 2, v } }), netNow() + 1); };
+      const fresh = cash => {
+        race = null; cars.length = 0; owned.cars.length = 0; money = cash;
+        const c = spawnOwnedCar('car_sedan', s.x - s.hx * 1.2, s.y - s.hy * 1.2, s.hx, s.hy, true);
+        me = c; c.player = true; mode = 'drive'; c.v = 0; px = c.x; py = c.y; a = Math.atan2(s.hy, s.hx); c.travelA = a;
+        at(s.x + s.hy * 0.5, s.y - s.hx * 0.5); sent.length = 0; net.raceAsk = net.raceInvite = null;
+      };
+      const out = {};
+      // you: X twice ($250), E asks with it, their go takes the entry and the stake; you beat them, the pot's yours
+      fresh(1000); out.before = promptText();
+      raceBetKey(); raceBetKey(); out.set = [raceStake, msgText, promptText()];
+      interact(); out.ask = sent.filter(m => m[0] === 'raceAsk').map(m => m[1].bet); out.askSaid = msgText;
+      netReceive('raceGo', { spot: s.id }, 'them');
+      out.paid = money; out.bet = race && JSON.parse(JSON.stringify(race.bet));
+      race.phase = 'go'; race.goT = T; for (const v of race.rivals) if (v.car) { v.s = 0; v.done = null; }
+      T += 40; raceFinish(); out.won = [race.result.vs.beat, money, race.result.bet?.won]; out.line = raceBetLine(race.bet, 'Robin');
+      // they ask with $500 a side; with $300 you can't cover it: no race, the invite stands
+      fresh(300); netReceive('raceAsk', { spot: s.id, bet: 500 }, 'them');
+      out.invited = [promptText(), msgText];
+      raceBetKey(); out.xSaid = msgText;
+      interact(); out.short = [!!race, msgText, money, sent.length, !!net.raceInvite];
+      // with $1,000 you can: both stakes in, they win: it's theirs
+      money = 1000; interact(); out.took = [race?.bet?.stake, money, sent.filter(m => m[0] === 'raceGo').length];
+      race.phase = 'go'; race.goT = T; T += 20; netReceive('raceDone', { spot: s.id, t: 19 }, 'them');
+      raceEnd('left'); out.lost = [money, race.bet.won, raceBetLine(race.bet, 'Robin')[0]];
+      // nonsense stakes are none
+      fresh(1000); netReceive('raceAsk', { spot: s.id, bet: 1e9 }, 'them'); out.junk1 = net.raceInvite.bet;
+      fresh(1000); netReceive('raceAsk', { spot: s.id, bet: 'lots' }, 'them'); out.junk2 = net.raceInvite.bet;
+      net.on = false; net.peers.clear(); race = null;
+      return out;
+    });
+    assert.match(r.before, /X: put money on it/);
+    assert.equal(r.set[0], 250); assert.match(r.set[1], /\$250\.00 a side, if they'll have it/); assert.match(r.set[2], /X: \$250\.00 a side/);
+    assert.deepEqual(r.ask, [250]); assert.match(r.askSaid, /Robin: \$250\.00 a side/);
+    assert.equal(r.paid, 1000 - 100 - 250);
+    assert.deepEqual(r.bet, { stake: 250, vs: true, pays: 500 });
+    assert.equal(r.won[0], true); assert.equal(r.won[2], true);
+    assert.ok(r.won[1] >= 650 + 500, `the pot (and any prize): ${r.won[1]}`);
+    assert.deepEqual(r.line, ['You take the $500.00 pot', '#4f4']);
+    assert.match(r.invited[0], /E: take on Robin.*\$500\.00 a side/); assert.match(r.invited[1], /a race, \$500\.00 a side\?/);
+    assert.match(r.xSaid, /Robin named the stake: \$500\.00 a side/);
+    assert.deepEqual(r.short.slice(0, 1), [false]); assert.match(r.short[1], /can't cover \$500\.00 a side and the \$100\.00/);
+    assert.deepEqual(r.short.slice(2), [300, 0, true]);
+    assert.deepEqual(r.took, [500, 400, 1]);
+    assert.deepEqual(r.lost.slice(0, 2), [400, false]); assert.match(r.lost[2], /\$500\.00 to Robin/);
+    assert.equal(r.junk1, 0); assert.equal(r.junk2, 0);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

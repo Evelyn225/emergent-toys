@@ -36,6 +36,7 @@
     "city/car-camera.js",
     "city/car-rumble.js",
     "city/street-races.js",
+    "city/race-bets.js",
     "city/emergency-incidents.js",
     "city/hose-wetness.js",
     "city/fire-shapes.js",

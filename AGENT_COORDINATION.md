@@ -91,6 +91,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   People diving out of a car's way: owns `city/ped-dodge.js` (pure list, after people.js). Hook: traffic.js's
   `stepTraffic` calls `stepPedDodge` before `stepPeople`; a dive is a `p.down` with `dive: true`.
   Traffic on ice and oil: owns `city/traffic-slips.js` (pure list, after traffic.js); `stepTraffic` calls `stepTrafficSlips`.
+  Race betting: owns `city/race-bets.js` (pure list, after street-races.js). Hooks: street-races.js's `raceJoin`
+  (`raceBetPlace`), `raceEnd`, `stepDrift`, `raceDriftVs` and `stepRace` (`raceBetSettle`), `racePromptText`
+  (`raceBetPrompt`); race-ui.js's result box (`raceBetLine`); net-race.js's ask carries `bet`; main.js KeyX in a car
+  (`raceBetKey`); touch.js's drive buttons get Bet when the prompt offers X.
   Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
   `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
   while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.

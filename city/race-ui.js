@@ -88,6 +88,7 @@ function drawRaceHud() {
         : vs.beat ? [`You beat ${vs.name}: ${n(res.score)} to ${n(vs.score)}`, '#4f4'] : [`${vs.name} beat you: ${n(vs.score)} to ${n(res.score)}`, '#f86']);
     }
     if (res.series) lines.push(...raceSeriesLines(res.series));
+    { const b = typeof raceBetLine === 'function' && raceBetLine(r.bet, res.vs?.name); if (b) lines.push(b); } // (money on it: race-bets.js)
     raceBox(lines, y0, font);
     return;
   }

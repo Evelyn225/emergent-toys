@@ -298,7 +298,15 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   decided once both times are in (8 s at most, then the one over the line wins), so the lag between the two games
   doesn't pick the winner. A jumped start loses. The drift pad the same way: a drift-off, both of you on the pad
   for the same 60 s from the off, the scores swapped at the end, the higher wins (nothing's paid for it; the medals
-  are as ever). Not done: betting. (Ghosts of your best
+  are as ever). Betting (`race-bets.js`): at a sprint or drag meet X puts money on yourself with Lou, who runs the
+  book at the meets, a step at a time ($100, $250, $500, $1,000, $2,500, as far as you can cover on top of the
+  entry, then round to nothing). His odds come from how often you've won that kind of race (a new face is about one
+  in four at a sprint, one in two at the drag: 5/2 and 4/5 after his cut), quoted as a bookie would, so they shorten
+  as you win; every sprint and drag counts, bet or not, and the record is saved. Win and he pays the stake and the
+  winnings; lose, leave or wreck and he keeps it. Against another player it's a stake a side: the one who asks sets
+  it with X and it goes with the ask, the one taking them on has to cover it, and the winner takes both (each game
+  pays its own player by its own result; a drift-off too, and a score that never comes hands the stake back). The
+  stake stays set for the next race. Touch and the controller get a Bet button at a meet. (Ghosts of your best
   run: done, below.)
 - **Ghost replays** (done: `ghosts.js`, `ghost-ui.js`). Your best courier rooftop run and your best time on each
   night sprint are recorded (a sample every 0.2 s, played back on a Catmull-Rom curve) and run again beside you next

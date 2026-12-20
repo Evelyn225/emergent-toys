@@ -24,34 +24,38 @@ function netRacePeersAt(s) {
   }
   return out;
 }
+const netRaceEntry = s => s.kind === 'drift' ? 0 : s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
 const netRaceAskLive = () => net.raceAsk && T - net.raceAsk.t < NET_RACE.ask;
 const netRaceInviteLive = s => net.raceInvite && net.raceInvite.spot === s.id && T - net.raceInvite.t < NET_RACE.ask && net.peers.has(net.raceInvite.from);
 // what the prompt at a meet says with another player there (or '' for the usual)
 function netRacePrompt(s) {
   if (!net.on || !netRaceKind(s)) return '';
-  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drift' ? ' at a drift-off' : s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}`;
+  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drift' ? ' at a drift-off' : s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}${net.raceInvite.bet ? ` · ${fmt$(net.raceInvite.bet)} a side` : ''}`;
   if (netRaceAskLive() && net.raceAsk.spot === s.id) return `Waiting for ${net.raceAsk.name} to press E...   E: race without them`;
   const them = netRacePeersAt(s)[0];
-  return them ? `E: challenge ${them.name} to ${s.kind === 'drift' ? 'a drift-off' : 'the ' + s.kind} · ${netRaceTerms(s)}` : '';
+  const bet = typeof raceBetPrompt === 'function' ? raceBetPrompt(s, true) : ''; // (money on it: race-bets.js)
+  return them ? `E: challenge ${them.name} to ${s.kind === 'drift' ? 'a drift-off' : 'the ' + s.kind} · ${netRaceTerms(s)}${bet ? '   ' + bet : ''}` : '';
 }
 // E at a meet (actions.js, before raceJoin): accept their ask, or ask them. True if that's what E did
 function netRaceUse() {
   const s = raceSpotNear();
   if (!net.on || !netRaceKind(s) || !raceNight() || Math.abs(me.v) > 0.4 || wanted.stars > 0) return false;
   if (netRaceInviteLive(s)) { // they asked: take them on (you beside them on the grid)
-    const inv = net.raceInvite, l = netRaceLanes(s); net.raceInvite = null;
-    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: l.taker, other: l.asker }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
+    const inv = net.raceInvite, l = netRaceLanes(s), entry = netRaceEntry(s);
+    if (inv.bet && money < entry + inv.bet) return say(`You can't cover ${fmt$(inv.bet)} a side${entry ? ` and the ${fmt$(entry)}` : ''}.`, 3), true;
+    net.raceInvite = null;
+    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: l.taker, other: l.asker, bet: inv.bet }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
     net.tx.send('raceGo', { spot: s.id }, inv.from);
     return true;
   }
   if (netRaceAskLive() && net.raceAsk.spot === s.id) { net.raceAsk = null; return false; } // (E again: on your own)
   const them = netRacePeersAt(s)[0];
   if (!them) return false;
-  const entry = s.kind === 'drift' ? 0 : s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
+  const entry = netRaceEntry(s), bet = typeof raceStake === 'number' ? Math.min(raceStake, raceBetMax(entry)) : 0; // (the stake X set, as much as you can cover: race-bets.js)
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
-  net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T };
-  net.tx.send('raceAsk', { spot: s.id }, them.id);
-  say(`You flash your lights at ${them.name}. If they press E, you're on.`, 4);
+  net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T, bet };
+  net.tx.send('raceAsk', { spot: s.id, bet }, them.id);
+  say(`You flash your lights at ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. If they press E, you're on.`, 4);
   return true;
 }
 // sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
@@ -68,14 +72,15 @@ function netRaceMessage(type, data, from, p) {
   if (!s) return true;
   if (type === 'raceAsk') {
     if (race || mode !== 'drive' || !me) return true;
-    net.raceInvite = { from, name: p.name, spot: s.id, t: T };
-    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race? E to take them on.`, 5);
+    const bet = Number.isInteger(data.bet) && data.bet > 0 && data.bet <= (typeof RACE_BET === 'object' ? RACE_BET.max : 0) ? data.bet : 0; // (a stake a side: race-bets.js)
+    net.raceInvite = { from, name: p.name, spot: s.id, t: T, bet };
+    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race${bet ? `, ${fmt$(bet)} a side` : ''}? E to take them on.`, 5);
     return true;
   }
   if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
     const ask = net.raceAsk; net.raceAsk = null;
     if (!ask || ask.to !== from || ask.spot !== s.id || race || raceSpotNear() !== s || Math.abs(me.v) > 0.4 ||
-      !raceJoin({ vs: { id: from, name: p.name }, slot: netRaceLanes(s).asker, other: netRaceLanes(s).taker }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
+      !raceJoin({ vs: { id: from, name: p.name }, slot: netRaceLanes(s).asker, other: netRaceLanes(s).taker, bet: ask.bet }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
     return true;
   }
   const v = netRaceRival();
