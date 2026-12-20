@@ -1497,6 +1497,81 @@ function loadLook(o) {
   if (typeof o.wing === 'string' && WINGS[o.wing]) l.wing = o.wing;
   return Object.keys(l).length ? l : undefined;
 }
+// ===== the rolling road at the AUTO REPAIR (DRIVING_PLAN.md tier 5: tuning, "a test drive or dyno readout"): what the
+// car does, worked out by running a copy of it on the same tyre model you drive (vehicleStep), on a dry road with
+// fresh tyres and the aids on: 0-100 km/h flat out on Shift, its top speed, the distance it stops in from 100, and the
+// most it'll hold round a steady corner at 72 km/h. The garage shows it under the car's name, and next to each part
+// what fitting it would change (garage-ui.js), the way a tuning shop's sheet would.
+const DYNO = {
+  dt: 1 / 30,
+  hundred: 100 / 36, // 100 km/h, units/s
+  corner: 2,         // 72 km/h, for the cornering grip
+  maxT: 45,          // flat out this long at most, for the top speed (s)
+};
+const dynoCache = new Map();
+// a copy of car c to run, with tune / look in place of its own if given
+function dynoCopy(c, tune = c.tune, look = c.look) {
+  return { kind: c.kind || 'car', type: c.type, model: c.model, handling: c.handling, top: c.top, boost: c.boost, tune: tune ? { ...tune } : undefined, look: look ? { ...look } : undefined, v: 0, travelA: 0, yawV: 0 };
+}
+// one run: ctl(t, car) -> { f, s, done } each step; the copy's state at the end, how long it took and how far it went
+function dynoRun(c, v0, ctl, maxT) {
+  const H = c.handling || vehicleStats(c), top = (c.boost || H.boost);
+  c.v = v0; c.travelA = 0; c.yawV = 0; c.steerA = 0; c.lonA = 0; c.gear = null; c.rpm = null; c.shiftT = 0; c.cutT = 0; c.turbo = 0;
+  let a = 0, t = 0, dist = 0, peakLat = 0, latSum = 0, latN = 0;
+  for (; t < maxT; t += DYNO.dt) {
+    T += DYNO.dt;
+    const k = ctl(t, c); if (k.done) break;
+    a = vehicleStep(c, a, { f: k.f || 0, s: k.s || 0, hand: false, top, H, brake: H.brake, accel: H.accel, traction: 1, assist: 1 }, DYNO.dt);
+    dist += Math.abs(c.v) * DYNO.dt; peakLat = Math.max(peakLat, Math.abs(c.latA || 0));
+    if (k.lat) { latSum += Math.abs(c.latA || 0); latN++; }
+  }
+  return { t, dist, v: c.v, peakLat, lat: latN ? latSum / latN : 0 };
+}
+// the sheet: { t60, t100: s to 60 and 100 km/h, top: km/h, stop: m from 100, grip: g round the corner }
+function carDyno(c, tune = c.tune, look = c.look) {
+  const key = [c.kind, c.type, c.model, c.top, c.boost, JSON.stringify(tune || {}), look?.wing || ''].join('|');
+  if (dynoCache.has(key)) return dynoCache.get(key);
+  const T0 = T; // (the copy runs on the game clock, moved on and put back: the gearbox and the limiter time by it)
+  try {
+    let at60 = null, at100 = null, topV = 0, mark = 0, markT = 0; // (flat out till the speed stops climbing: 60 and 100 on the way, then the top)
+    dynoRun(dynoCopy(c, tune, look), 0, (t, x) => {
+      if (at60 == null && x.v >= DYNO.hundred * 0.6) at60 = t;
+      if (at100 == null && x.v >= DYNO.hundred) at100 = t;
+      topV = Math.max(topV, x.v);
+      if (t - markT >= 1) { if (x.v - mark < 0.004 && t > 3) return { done: true }; mark = x.v; markT = t; }
+      return { f: 1 };
+    }, DYNO.maxT);
+    const stop = dynoRun(dynoCopy(c, tune, look), DYNO.hundred, (t, x) => x.v <= 0.01 ? { done: true } : { f: -1 }, 10);
+    const corner = dynoRun(dynoCopy(c, tune, look), DYNO.corner, (t, x) => ({ s: 1, f: x.v < DYNO.corner ? 0.6 : 0, lat: t > 1.5 }), 3);
+    const out = { t60: at60 ?? Infinity, t100: at100 ?? Infinity, top: topV * 36, stop: stop.dist * 10, grip: corner.lat * 10 / 9.81 };
+    dynoCache.set(key, out);
+    return out;
+  } finally { T = T0; }
+}
+const dynoLine = d => `0-100 ${Number.isFinite(d.t100) ? d.t100.toFixed(1) + ' s' : '-'} · top ${Math.round(d.top)} km/h · 100-0 in ${Math.round(d.stop)} m · ${d.grip.toFixed(2)} g`;
+// what fitting a part would change against what's on it now: the figures that move, as "+6 km/h", "-0.4 s"...
+function dynoDiff(now, then) {
+  const out = [];
+  const add = (k, d, unit, places, better) => { if (Math.abs(d) >= (places ? 0.05 : 0.5)) out.push({ k, text: `${d > 0 ? '+' : '-'}${Math.abs(d).toFixed(places)}${unit}`, better: better(d) }); };
+  if (Number.isFinite(now.t100) && Number.isFinite(then.t100)) add('0-100', then.t100 - now.t100, ' s', 1, d => d < 0);
+  else if (Number.isFinite(now.t60) && Number.isFinite(then.t60)) add('0-60', then.t60 - now.t60, ' s', 1, d => d < 0);
+  add('top', then.top - now.top, ' km/h', 0, d => d > 0);
+  add('stop', then.stop - now.stop, ' m', 0, d => d < 0);
+  if (Math.abs(then.grip - now.grip) >= 0.03) // (less is the noise of a run, not the part)
+    out.push({ k: 'grip', text: `${then.grip > now.grip ? '+' : '-'}${Math.abs(then.grip - now.grip).toFixed(2)} g`, better: then.grip > now.grip });
+  return out;
+}
+// the four bars a tuning sheet shows, out of 10: [name, filled, what it says] (one that never makes 100: a sliver of
+// acceleration)
+function dynoBars(d) {
+  const n = (v, lo, hi) => Math.round(clamp((v - lo) / (hi - lo), 0, 1) * 10);
+  return [
+    ['Speed', n(d.top, 80, 160), `${Math.round(d.top)} km/h`],
+    ['Acceleration', Number.isFinite(d.t100) ? n(-d.t100, -9, -2) : Number.isFinite(d.t60) ? 1 : 0, Number.isFinite(d.t100) ? `0-100 ${d.t100.toFixed(1)}s` : Number.isFinite(d.t60) ? `0-60 ${d.t60.toFixed(1)}s` : ''],
+    ['Braking', n(-d.stop, -20, -8), ''],
+    ['Grip', n(d.grip, 0.9, 2.1), ''],
+  ];
+}
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
 // well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
@@ -46628,7 +46703,8 @@ function workshopUse() {
 // respray: damage-fx.js). The first page lists what's fitted: the respray, the tuning (tyres, suspension, brakes,
 // the diff; the turbo, engine and gearbox together on one page), the stripes, the wheels, the windows and a spoiler,
 // the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
-// E or Esc out). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
+// E or Esc out). Under the car's name, its figures off the rolling road as four bars, and beside each part what it
+// would change (car-dyno.js). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
 let garageEl = null, garagePage = null;
 const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
 const garageCol = k => GARAGE_COL_NAMES.get(k) || 'colour';
@@ -46676,16 +46752,29 @@ function garageRespray(c, col) {
 function openGarage(page = null) {
   const c = garageCar(); if (!c) return closeGarage();
   garageEl ||= panel('garage'); garagePage = page;
-  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}`).join('');
+  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}${r.dyno ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.dyno}</p>` : ''}`).join('');
   let body;
-  if (page == null) body = `<h2>your ${name}</h2>${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
+  if (page == null) body = `<h2>your ${name}</h2>${garageDynoHtml(c)}${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
   else {
     const P = GARAGE_PAGES[page], opts = P.opts(c);
-    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note })))}
+    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note, dyno: garageDynoDiff(c, o) })))}
       <p class="hint">1-9, 0 fit &middot; Backspace back &middot; E / Esc close</p>`;
   }
   showPanel(garageEl, `<h1>Auto repair</h1><p class="sub">${fmt$(money)} on you</p>${body}`);
   garageEl.onclick = e => { const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
+}
+// the rolling road (car-dyno.js): the car's four bars under its name, and what a part would change beside it
+function garageDynoHtml(c) {
+  if (typeof carDyno !== 'function') return '';
+  const rows = dynoBars(carDyno(c)).map(([k, n, t]) => `${k.padEnd(13)}<span style="color:#ff4">${'\u2588'.repeat(n)}</span><span style="opacity:.35">${'\u2591'.repeat(10 - n)}</span>  ${t}`);
+  return `<p class="sub" style="font-family:monospace;font-size:.88em;white-space:pre;line-height:1.35;margin:2px 0 8px">${rows.join('\n')}</p>`;
+}
+function garageDynoDiff(c, o) {
+  if (typeof carDyno !== 'function' || o.on) return '';
+  const then = o.slot ? carDyno(c, { ...(c.tune || {}), [o.slot]: o.key }, c.look) : o.k === 'wing' ? carDyno(c, c.tune, { ...(c.look || {}), wing: o.v }) : null;
+  if (!then) return '';
+  const d = dynoDiff(carDyno(c), then);
+  return d.length ? 'on the rolling road: ' + d.map(x => `<span style="color:${x.better ? '#4f4' : '#f86'}">${x.k} ${x.text}</span>`).join(' &middot; ') : '';
 }
 function garageChoose(k) {
   const c = garageCar(); if (!c) return closeGarage();

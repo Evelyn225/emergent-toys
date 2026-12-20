@@ -48,7 +48,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `dash()` calls `carMirror()` first (a masked scene pass into its own buffers, like the cabin-cove windows); the
   `mirror` setting (state.js, pause.js). Rumble: owns `city/car-rumble.js`; controller-core.js gains
   `controllerPlay(weak, strong, ms)` (`controllerRumble`'s cues now go through it); `renderCameraView` calls
-  `stepCarRumble`. Tuning and looks: owns `city/car-tuning.js` and `city/garage-ui.js`. Small hooks: vehicle-physics
+  `stepCarRumble`. Tuning and looks: owns `city/car-tuning.js`, `city/car-dyno.js` (the rolling road, pure list after car-tuning.js) and `city/garage-ui.js`. Small hooks: vehicle-physics
   reads `carTune(c)` (grip, wet, brake bias, LSD cap, turbo, engine, gear ratios, spoiler downforce and drag, springs,
   tyre heat and wear, winter tyres on ice); city-sprites.js's `drawCarWing` draws `m.look.wing`;
   city-sprites.js draws `stripeCol(m, sport)` stripes on any car and tinted glass from `m.look`; vehicle-parts.js's

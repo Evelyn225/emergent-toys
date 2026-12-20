@@ -121,3 +121,27 @@ test('a spoiler: more grip at the back at speed, none standing still; a touch le
   assert.equal(ev("loadLook({ wing: 'huge' }) === undefined"), true, 'not one of the choices: dropped');
 });
 
+
+test('the rolling road: a copy of the car on the tyre model; the parts show where they should, the clock left alone', () => {
+  const { ev } = require('./helpers/load-city.cjs').loadCity();
+  const r = JSON.parse(ev(`JSON.stringify((() => {
+    T = 50; const d = tune => carDyno({ kind: 'car', type: 'car', tune });
+    const stock = d(), race = d({ engine: 'race' }), short = d({ gears: 'short' }), slick = d({ tyres: 'slick' }), front = d({ brakes: 'front' });
+    const sports = carDyno({ kind: 'car', type: 'sports' }), van = carDyno({ kind: 'car', type: 'van' });
+    return { T, stock, race, short, slick, front, sports, van, diff: dynoDiff(stock, race), same: dynoDiff(stock, d({ diff: 'open' })), bars: dynoBars(stock), vanBars: dynoBars(van) };
+  })())`));
+  assert.equal(r.T, 50, 'the game clock put back');
+  assert.ok(r.stock.t100 > 4 && r.stock.t100 < 8 && r.stock.top > 100 && r.stock.top < 125, JSON.stringify(r.stock));
+  assert.ok(r.race.t100 < r.stock.t100 - 1 && r.race.top > r.stock.top + 3, 'a race engine: quicker and faster');
+  assert.ok(r.short.t100 < r.stock.t100 && r.short.top < r.stock.top, 'short gears: quicker, a lower top speed');
+  assert.ok(r.slick.grip > r.stock.grip + 0.05, 'semi-slicks hold on harder');
+  assert.ok(r.front.stop < r.stock.stop - 1, 'the brakes forward stop shorter');
+  assert.ok(r.sports.t100 < r.stock.t100 && r.sports.top > r.stock.top && r.sports.grip > r.stock.grip, 'the sports car beats the saloon');
+  assert.ok(!Number.isFinite(r.van.t100) && r.van.top < r.stock.top, 'the van never makes 100');
+  assert.deepEqual(r.diff.map(x => [x.k, x.better]), [['0-100', true], ['top', true]]);
+  assert.deepEqual(r.same, [], 'stock for stock: nothing to say');
+  assert.deepEqual(r.bars.map(b => b[0]), ['Speed', 'Acceleration', 'Braking', 'Grip']);
+  assert.ok(r.bars.every(b => b[1] >= 0 && b[1] <= 10));
+  assert.equal(r.vanBars[1][1], 1, 'a sliver for the van');
+  assert.equal(ev(`(() => { const c = { kind: 'car', type: 'car' }; const a = carDyno(c); return a === carDyno(c); })()`), true, 'worked out once');
+});

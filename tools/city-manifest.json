@@ -11,6 +11,7 @@
     "city/movement.js",
     "city/vehicle-physics.js",
     "city/car-tuning.js",
+    "city/car-dyno.js",
     "city/needs.js",
     "city/art.js",
     "city/figures.js",

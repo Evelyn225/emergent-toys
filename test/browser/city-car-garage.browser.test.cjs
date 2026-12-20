@@ -27,7 +27,8 @@ test('garage: tuning and looks fitted to your own car, paid for, drawn, and kept
       out.home = [...garageEl.querySelectorAll('[data-g]')].map(b => b.textContent.replace(/\s+/g, ' ').trim());
       key('Digit2'); out.tyresPage = garageEl.querySelector('h2').textContent;
       key('Digit3'); out.tyres = tuneOf(c, 'tyres'); out.paid = 3000 - money; // (semi-slicks)
-      key('Backspace'); key('Digit6'); key('Digit2'); out.turbo = tuneOf(c, 'turbo'); out.spec = carTune(c).turbo;
+      key('Backspace'); out.home2 = garageEl.textContent; key('Digit6'); out.engineDyno = garageEl.textContent;
+      key('Digit2'); out.turbo = tuneOf(c, 'turbo'); out.spec = carTune(c).turbo;
       out.enginePage = [...garageEl.querySelectorAll('[data-g]')].map(b => b.textContent.replace(/\s+/g, ' ').trim());
       key('Digit4'); out.engine = tuneOf(c, 'engine'); // (the turbo, then the engine, then the gears: an ECU remap)
       key('Backspace'); key('Digit7'); key('Digit6'); out.stripe = c.look?.stripe; // (orange)
@@ -69,6 +70,9 @@ test('garage: tuning and looks fitted to your own car, paid for, drawn, and kept
     assert.equal(r.rims, 'chrome'); assert.equal(r.tint, 1); assert.equal(r.glow, true);
     assert.equal(r.engine, 'remap'); assert.equal(r.enginePage.length, 8, `the turbo, the engine and the gears on one page: ${r.enginePage}`);
     assert.equal(r.wing, 'wing');
+    assert.match(r.home2, /Speed\s*█+░*\s*\d+ km\/h\s*Acceleration\s*█+░*\s*0-100 \d+\.\ds\s*Braking\s*█+░*\s*Grip\s*█+░*/, 'the bars under its name');
+    assert.match(r.engineDyno, /Turbo kit[\s\S]*on the rolling road: 0-100 -\d\.\d s · top \+\d+ km\/h/, 'what the turbo would do');
+    assert.match(r.engineDyno, /Short gears[\s\S]*on the rolling road: 0-100 -\d\.\d s · top -\d+ km\/h/, 'quicker, but a lower top end');
     assert.equal(r.spent, 320 + 600 + 350 + 60 + 140 + 80 + 320 + 150);
     assert.equal(r.stock, 'street'); assert.equal(r.spent2, r.spent, 'back to stock: free');
     assert.ok(r.closed);

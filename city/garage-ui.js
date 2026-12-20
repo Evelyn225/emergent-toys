@@ -2,7 +2,8 @@
 // respray: damage-fx.js). The first page lists what's fitted: the respray, the tuning (tyres, suspension, brakes,
 // the diff; the turbo, engine and gearbox together on one page), the stripes, the wheels, the windows and a spoiler,
 // the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
-// E or Esc out). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
+// E or Esc out). Under the car's name, its figures off the rolling road as four bars, and beside each part what it
+// would change (car-dyno.js). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
 let garageEl = null, garagePage = null;
 const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
 const garageCol = k => GARAGE_COL_NAMES.get(k) || 'colour';
@@ -50,16 +51,29 @@ function garageRespray(c, col) {
 function openGarage(page = null) {
   const c = garageCar(); if (!c) return closeGarage();
   garageEl ||= panel('garage'); garagePage = page;
-  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}`).join('');
+  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}${r.dyno ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.dyno}</p>` : ''}`).join('');
   let body;
-  if (page == null) body = `<h2>your ${name}</h2>${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
+  if (page == null) body = `<h2>your ${name}</h2>${garageDynoHtml(c)}${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
   else {
     const P = GARAGE_PAGES[page], opts = P.opts(c);
-    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note })))}
+    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note, dyno: garageDynoDiff(c, o) })))}
       <p class="hint">1-9, 0 fit &middot; Backspace back &middot; E / Esc close</p>`;
   }
   showPanel(garageEl, `<h1>Auto repair</h1><p class="sub">${fmt$(money)} on you</p>${body}`);
   garageEl.onclick = e => { const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
+}
+// the rolling road (car-dyno.js): the car's four bars under its name, and what a part would change beside it
+function garageDynoHtml(c) {
+  if (typeof carDyno !== 'function') return '';
+  const rows = dynoBars(carDyno(c)).map(([k, n, t]) => `${k.padEnd(13)}<span style="color:#ff4">${'\u2588'.repeat(n)}</span><span style="opacity:.35">${'\u2591'.repeat(10 - n)}</span>  ${t}`);
+  return `<p class="sub" style="font-family:monospace;font-size:.88em;white-space:pre;line-height:1.35;margin:2px 0 8px">${rows.join('\n')}</p>`;
+}
+function garageDynoDiff(c, o) {
+  if (typeof carDyno !== 'function' || o.on) return '';
+  const then = o.slot ? carDyno(c, { ...(c.tune || {}), [o.slot]: o.key }, c.look) : o.k === 'wing' ? carDyno(c, c.tune, { ...(c.look || {}), wing: o.v }) : null;
+  if (!then) return '';
+  const d = dynoDiff(carDyno(c), then);
+  return d.length ? 'on the rolling road: ' + d.map(x => `<span style="color:${x.better ? '#4f4' : '#f86'}">${x.k} ${x.text}</span>`).join(' &middot; ') : '';
 }
 function garageChoose(k) {
   const c = garageCar(); if (!c) return closeGarage();

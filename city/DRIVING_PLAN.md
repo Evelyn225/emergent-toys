@@ -275,8 +275,13 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   4.7 s, top 112 to 117 km/h), a race engine ($900: 4.05 s, 119 km/h), short gears ($260: 4.7 s, but it runs out of
   revs sooner), long gears ($260: slower off the line, top 116 km/h). Spoilers on the windows page: a ducktail lip
   ($180) and a wing on posts ($320), pressing the back tyres down as the square of speed (more rear grip fast, a
-  touch more drag); other players see them. Not done: tuning for the traffic (other players' parts only matter to
-  their own game), body kits, a test drive or dyno readout.
+  touch more drag); other players see them. The rolling road (`car-dyno.js`): the garage's first page shows the car's
+  Speed, Acceleration, Braking and Grip as bars out of ten (with its top speed and 0-100 time), and every part on the
+  tuning pages says what it would change (0-100 -1.5 s, top +10 km/h, in green or red). The figures come from a copy
+  of the car run on the same tyre model you drive: flat out on Shift till the speed levels off, a stop from 100, a
+  steady corner at 72 km/h, dry road, fresh tyres, the aids on; worked out once per set of parts (about 90 ms). The
+  game's braking and cornering are arcade-strong (14 m from 100, 1.5 g), so those two are bars without figures. Not
+  done: tuning for the traffic (other players' parts only matter to their own game), body kits, a test drive.
 - **Night street races** (done: `street-races.js`, `race-ui.js`). From 21:00 to 05:00, pull up at a meet in a car,
   stopped, and press E. Three checkpoint sprints ($100 in; $500 to win, $150 for second), each a walk of 170 to 215 units (1.7 to 2.2 km)
   through the street grid with at least five turns, found from whatever streets exist when the world's built, with a
