@@ -229,8 +229,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   ten-spoke, dark, steelies, chrome: $140), tinted windows ($80: nobody seen inside), neon underglow in eight colours
   ($150, lit at night, parked too). Going back to how it came is free. Kept with the car in the save. Other players
   see the looks (stripes, wheels, tint, neon) on your car, driving or parked; the paint already went with it. A stolen car
-  gets only the old quick respray. Not done: tuning for the traffic (other players' parts only matter to their own game), engine and gearbox tunes
-  (shorter gears, a remap), body kits and spoilers, a test drive or dyno readout.
+  gets only the old quick respray. Engine and gearbox (one page with the turbo): a remap ($350: 0-100 km/h 5.7 s to
+  4.7 s, top 112 to 117 km/h), a race engine ($900: 4.05 s, 119 km/h), short gears ($260: 4.7 s, but it runs out of
+  revs sooner), long gears ($260: slower off the line, top 116 km/h). Spoilers on the windows page: a ducktail lip
+  ($180) and a wing on posts ($320), pressing the back tyres down as the square of speed (more rear grip fast, a
+  touch more drag); other players see them. Not done: tuning for the traffic (other players' parts only matter to
+  their own game), body kits, a test drive or dyno readout.
 - **Night street races** (done: `street-races.js`, `race-ui.js`). From 21:00 to 05:00, pull up at a meet in a car,
   stopped, and press E. Three checkpoint sprints ($100 in; $500 to win, $150 for second), each a walk of 170 to 215 units (1.7 to 2.2 km)
   through the street grid with at least five turns, found from whatever streets exist when the world's built, with a

@@ -1,6 +1,7 @@
 // ===== the garage: pull up at any AUTO REPAIR's door in a car you own and E opens it (a stolen one only gets the quick
-// respray: damage-fx.js). The first page lists what's fitted: the respray, the five kinds of tuning, the stripes, the
-// wheels, the windows and the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
+// respray: damage-fx.js). The first page lists what's fitted: the respray, the tuning (tyres, suspension, brakes,
+// the diff; the turbo, engine and gearbox together on one page), the stripes, the wheels, the windows and a spoiler,
+// the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
 // E or Esc out). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
 let garageEl = null, garagePage = null;
 const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
@@ -10,23 +11,29 @@ const NEON_COLS = [RED, BLUE, GREEN, MAG, CYAN, YEL, ORANGE, WHITE];
 const GARAGE_PAGES = [
   { id: 'paint', name: 'Respray and fix it up', now: c => garageCol(c.body),
     opts: c => LOOK_COLS.map(k => ({ name: garageCol(k), price: SPRAY_FEE, on: c.body === k, col: k, note: 'dents out, new paint, nobody looking for it' })), pick: (c, o) => garageRespray(c, o.col) },
-  ...TUNE_SLOTS.map(slot => ({ id: slot, name: { tyres: 'Tyres', springs: 'Suspension', brakes: 'Brake balance', diff: 'Differential', turbo: 'Turbo' }[slot], now: c => TUNING[slot][tuneOf(c, slot)].name,
-    opts: c => Object.entries(TUNING[slot]).map(([k, t]) => ({ key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note })),
-    pick: (c, o) => fitTune(c, slot, o.key) })),
+  ...['tyres', 'springs', 'brakes', 'diff'].map(slot => ({ id: slot, name: { tyres: 'Tyres', springs: 'Suspension', brakes: 'Brake balance', diff: 'Differential' }[slot], now: c => TUNING[slot][tuneOf(c, slot)].name,
+    opts: c => garageSlotOpts(c, slot), pick: (c, o) => fitTune(c, o.slot, o.key) })),
+  { id: 'engine', name: 'Engine and gearbox', now: c => GARAGE_ENGINE.filter(s => tuneOf(c, s) !== TUNE_STOCK[s]).map(s => TUNING[s][tuneOf(c, s)].name.toLowerCase()).join(', ') || 'as it came',
+    opts: c => GARAGE_ENGINE.flatMap(s => garageSlotOpts(c, s)), pick: (c, o) => fitTune(c, o.slot, o.key) },
   { id: 'stripe', name: 'Stripes', now: c => { const s = stripeCol(c, garageSporty(c)); return s == null ? 'none' : garageCol(s); },
     opts: c => [{ name: 'none', price: 0, on: stripeCol(c, garageSporty(c)) == null, col: -1 }, ...LOOK_COLS.slice(0, 9).map(k => ({ name: garageCol(k), price: LOOK_PRICE.stripe, on: stripeCol(c, garageSporty(c)) === k, col: k }))],
     pick: (c, o) => garageLook(c, 'stripe', o.col === (garageSporty(c) ? WHITE : -1) ? undefined : o.col), note: 'twin stripes nose to tail' },
   { id: 'rims', name: 'Wheels', now: c => LOOK_RIMS[c.look?.rims || 'factory'],
     opts: c => Object.entries(LOOK_RIMS).map(([k, n]) => ({ key: k, name: n, price: k === 'factory' ? 0 : LOOK_PRICE.rims, on: (c.look?.rims || 'factory') === k })),
     pick: (c, o) => garageLook(c, 'rims', o.key === 'factory' ? undefined : o.key) },
-  { id: 'tint', name: 'Windows', now: c => c.look?.tint ? 'tinted' : 'clear',
-    opts: c => [{ name: 'clear', price: 0, on: !c.look?.tint, v: undefined }, { name: 'tinted', price: LOOK_PRICE.tint, on: !!c.look?.tint, v: 1, note: 'nobody sees in' }],
-    pick: (c, o) => garageLook(c, 'tint', o.v) },
+  { id: 'tint', name: 'Windows and spoiler', now: c => `${c.look?.tint ? 'tinted' : 'clear'}${c.look?.wing ? ', ' + WINGS[c.look.wing].name.toLowerCase() : ''}`,
+    opts: c => [{ k: 'tint', name: 'clear', price: 0, on: !c.look?.tint, v: undefined }, { k: 'tint', name: 'tinted', price: LOOK_PRICE.tint, on: !!c.look?.tint, v: 1, note: 'nobody sees in' },
+      { k: 'wing', name: 'no spoiler', price: 0, on: !c.look?.wing, v: undefined }, ...Object.entries(WINGS).map(([k, w]) => ({ k: 'wing', name: w.name, price: w.price, on: c.look?.wing === k, v: k, note: w.note }))],
+    pick: (c, o) => garageLook(c, o.k, o.v) },
   { id: 'glow', name: 'Neon underglow', now: c => c.look?.glow != null ? garageCol(c.look.glow) : 'none',
     opts: c => [{ name: 'none', price: 0, on: c.look?.glow == null, v: undefined }, ...NEON_COLS.map(k => ({ name: garageCol(k), price: LOOK_PRICE.glow, on: c.look?.glow === k, v: k, note: 'lights the road under it at night' }))],
     pick: (c, o) => garageLook(c, 'glow', o.v) },
 ];
 const garageSporty = c => c.model === 'car_sports' || c.type === 'sports';
+const GARAGE_ENGINE = ['turbo', 'engine', 'gears']; // (one page: the turbo first, then the engine itself, then the gears)
+function garageSlotOpts(c, slot) {
+  return Object.entries(TUNING[slot]).map(([k, t]) => ({ slot, key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note }));
+}
 const garageCar = () => mode === 'drive' && me && me.owned && !me.wrecked && Math.abs(me.v) <= 0.3 && sprayShopAt(me.x, me.y) ? me : null;
 function garageLook(c, k, v) {
   if ((c.look?.[k]) === v) return false;

@@ -1230,6 +1230,21 @@ function drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fob
     return set(i, ' ', 0), true;
   });
 }
+// a spoiler fitted at the garage (car-tuning.js WINGS) on a car that didn't come with one: a ducktail, a lip kicked up
+// along the back edge of the boot in the body's colour; or a wing, a blade on two black posts over it (on a van or an
+// estate, whose roof runs to the back, at the back of the roof)
+function drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body) {
+  const at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v], deck = cof - chl < -hl * 0.75 ? cab : top;
+  const paint = (f, L, d = 0) => C(body, Math.max(.6, (1.5 + L * .45) * shadeFace(f) + (f === 5 ? .6 : 0) + d));
+  if (m.look.wing === 'lip') { // (the wedge turned to face back: its high edge at the tail)
+    const [x, y] = at(-hl + 0.012, 0);
+    return vehicleDrawBox({ ...boxAt(x, y, -hx, -hy, 0.012, hw * 0.94, deck - 0.002, deck + 0.009), back: 0.15 }, (i, t, L) => (BG[i] = paint(HIT.slope ? 5 : HIT.face, L, HIT.slope ? -.2 : 0), set(i, ' ', 0), true), rayWedge);
+  }
+  const wu = -hl * 0.86, wz = deck + 0.03;
+  for (const sd of [-1, 1]) { const [x, y] = at(wu, sd * 0.55 * hw); vehicleDrawBox(boxAt(x, y, hx, hy, .006, .004, deck - .002, wz), (i, t, L) => (BG[i] = C(GRAY, 0.6 + L * .12 * shadeFace(HIT.face)), set(i, ' ', 0), true)); }
+  const [x, y] = at(wu, 0);
+  vehicleDrawBox(boxAt(x, y, hx, hy, 0.022, hw * 0.97, wz, wz + 0.007), (i, t, L) => (BG[i] = HIT.face === 6 ? C(GRAY, 1) : paint(HIT.face, L, HIT.face === 1 || HIT.face === 2 ? -.3 : 0), set(i, ' ', 0), true));
+}
 // a police car's push bar: two uprights off the front bumper and two rails across them, black steel with a rubber
 // face along the top rail. From the street it's the first thing you see of one coming the other way.
 const PUSH_BAR = { out: 0.016, post: 0.36, rail: 0.62, z0: 0.008, z1: 0.07, rails: [0.026, 0.056], th: 0.0055 };
@@ -1381,6 +1396,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
   drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
+  if (m.look?.wing && !sport && !wreck && WINGS[m.look.wing]) drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body); // (a spoiler from the garage)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
   if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof

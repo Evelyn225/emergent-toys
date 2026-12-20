@@ -64,7 +64,7 @@ function vehicleStep(c, a, inp, dt) {
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
   // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
-  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, stop = 2.5 * tn.stop, top = inp.top * tn.top; // (tuning: the brakes' balance and bite, a turbo's top end)
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, stop = 2.5 * tn.stop, top = Math.min(inp.top * tn.top, tn.limit ? tn.limit * Math.cbrt((inp.power ?? DRIVE.power) * tn.power * inp.accel * tn.accel / (DRIVE.aero * tn.drag)) : Infinity); // (tuning: the brakes' balance and bite, a turbo's top end; short gears run out of revs)
   c.burn = burn;
   const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
   const turboK = turboStep(c, burn ? 0 : Math.max(0, inp.f), dt, tn); // (a turbo kit's shove, once it's spooled: car-tuning.js)
@@ -91,13 +91,14 @@ function vehicleStep(c, a, inp, dt) {
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
     if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
-    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * turboK * Math.min(1, (inp.power ?? DRIVE.power) * tn.power / Math.max(Math.abs(u), 1e-3)) * (u <= top ? 1 : 0);
+    else if (f > 0 && u >= -0.02) pull = inp.accel * tn.accel * f * gearPull * turboK * Math.min(1, (inp.power ?? DRIVE.power) * tn.power / Math.max(Math.abs(u), 1e-3)) * (u <= top ? 1 : 0);
     else if (f > 0) { brakeF = stop * inp.brake * f * bias; brakeR = stop * inp.brake * f * (1 - bias); } // (rolling back: the brakes first)
     else if (f < 0 && u > 1e-6) { brakeF = stop * inp.brake * -f * bias; brakeR = stop * inp.brake * -f * (1 - bias); }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
     brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
-    const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift), zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift);
+    const down = tn.down ? tn.down * DRIVE.g * (1 - G.front) * (u / 2.78) ** 2 : 0; // (a spoiler's downforce, with the speed squared: car-tuning.js)
+    const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift) + down * .5, zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift) + down;
     const gripF = G.mu * zf * tyreF * surfF, gripR = G.mu * zr * ch.rear * tyreR * surfR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
@@ -143,7 +144,7 @@ function vehicleStep(c, a, inp, dt) {
     } else { du = xf * Math.cos(d) + xr; dw = 0; dr = 0; }
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
     const sg = Math.sign(u);
-    let resist = DRIVE.aero * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
+    let resist = DRIVE.aero * tn.drag * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
     const stopping = (brakeF + brakeR + handDecel + tyreDrag + surfDrag) * sg;
     const u0 = u;
     u += (du - resist) * h; w += dw * h;
@@ -434,7 +435,7 @@ function gearDash(c) {
 // rpm per cell a second of road speed in gear g (1 first .. n top): top gear at the redline's .86 flat out
 function gearRatio(c, g, H = vehicleStats(c)) {
   const E = carEngine(c), top = GEARBOX.top * E.red / Math.max(1, Math.min(H.boost || 3, Math.cbrt(DRIVE.power * (H.accel || 1) / DRIVE.aero))); // (geared for the fastest it really goes: where the air holds it, or its boost)
-  return top * E.spread ** ((E.gears - Math.max(1, g)) / (E.gears - 1));
+  return top * carTune(c).final * E.spread ** ((E.gears - Math.max(1, g)) / (E.gears - 1)); // (short gears: higher revs at a speed, car-tuning.js)
 }
 // how hard the engine pulls at this share of its redline (manual only: the automatic keeps it in its band)
 const torqueAt = x => clamp(1 - 2.2 * (x - 0.65) ** 2, 0.25, 1); // (its best at two thirds of the redline)

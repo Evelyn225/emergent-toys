@@ -86,3 +86,38 @@ test('saved tunes and looks are checked', () => {
   assert.deepEqual(json(ev, "loadLook({ stripe: WHITE, rims: 'chrome', tint: 1, glow: 999, extra: 1 })"), json(ev, "({ stripe: WHITE, rims: 'chrome', tint: 1 })"));
   assert.deepEqual(json(ev, "loadLook({ stripe: -1, rims: 'factory' })"), { stripe: -1 });
 });
+
+test('engine and gearbox: a remap and a race engine pull harder all the way; short gears quicker through the gears but topping out lower and revving higher; long gears the other way', () => {
+  const { ev } = loadCity(); setup(ev);
+  const run = tune => json(ev, `tuneRun('car', ${tune ? JSON.stringify(tune) : 'null'}, 0, () => ({ f: 1 }), 30, (c, t) => [Math.round(t * 60), c.v, c.rpm || 0])`).out;
+  const at = (r, v) => (r.find(s => s[1] >= v)?.[0] ?? Infinity) / 60, top = r => Math.max(...r.map(s => s[1]));
+  const stock = run(null), remap = run({ engine: 'remap' }), race = run({ engine: 'race' }), short = run({ gears: 'short' }), long = run({ gears: 'long' });
+  const t100 = r => at(r, 2.78);
+  assert.ok(t100(remap) < t100(stock) * 0.96 && t100(race) < t100(remap) * 0.95, `0-100 km/h: ${t100(stock)} stock, ${t100(remap)} remap, ${t100(race)} race`);
+  assert.ok(top(race) > top(remap) && top(remap) > top(stock), `top speed: ${top(stock)}, ${top(remap)}, ${top(race)}`);
+  assert.ok(t100(short) < t100(stock) * 0.96, `short gears: 0-100 km/h ${t100(short)} vs ${t100(stock)}`);
+  assert.ok(top(short) < top(stock) * 0.98 && top(long) > top(stock) * 1.01, `short tops out lower, long higher: ${top(short)}, ${top(stock)}, ${top(long)}`);
+  assert.ok(at(long, 1.4) > at(stock, 1.4) * 1.05, `long gears pull slower off the line: 0-50 km/h ${at(long, 1.4)} vs ${at(stock, 1.4)}`);
+  const revs = tune => json(ev, `(() => { const c = { kind: 'car', type: 'car', ${tune ? `tune: ${JSON.stringify(tune)}` : ''} }; return gearRatio(c, 3); })()`);
+  assert.ok(Math.abs(revs({ gears: 'short' }) / revs(null) - 1.08) < 1e-9, 'short gears: 8% more revs at a speed');
+  // kept in the save, checked
+  assert.deepEqual(json(ev, "loadTune({ engine: 'race', gears: 'short', turbo: 'nope' })"), { engine: 'race', gears: 'short' });
+});
+
+test('a spoiler: more grip at the back at speed, none standing still; a touch less top speed; it\'s part of the look', () => {
+  const { ev } = loadCity(); setup(ev);
+  // flat out into a long bend at 110 km/h in the sports car (its back wheels drive): how hard it corners, with and without
+  const lat = wing => json(ev, `(() => { const c = { kind: 'car', type: 'car', ${wing ? `look: { wing: '${wing}' }` : ''} }; return carTune(c).down; })()`);
+  assert.deepEqual([lat(null), lat('lip'), lat('wing')], [0, 0.06, 0.14]);
+  const peak = wing => json(ev, `(() => { T = 100; const c = { kind: 'car', type: 'sports', v: 3.05, travelA: 0, yawV: 0, x: 0, y: 0, ${wing ? `look: { wing: '${wing}' }` : ''} }, H = vehicleStats(c); let a = 0, best = 0;
+    for (let k = 0; k < 180; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 0.7, s: 1, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); suspensionStep(c, Math.cos(a), Math.sin(a), 1 / 60); if (k > 30 && c.v > 2.6) best = Math.max(best, Math.abs(c.latA)); }
+    return best; })()`);
+  const plain = peak(null), winged = peak('wing');
+  assert.ok(winged > plain * 1.02, `a wing holds more through a fast corner: ${winged} vs ${plain}`);
+  const top = wing => json(ev, `(() => { T = 100; const c = { kind: 'car', type: 'car', v: 0, travelA: 0, yawV: 0, x: 0, y: 0, ${wing ? `look: { wing: '${wing}' }` : ''} }, H = vehicleStats(c); let a = 0;
+    for (let k = 0; k < 1800; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 1, s: 0, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); } return c.v; })()`);
+  assert.ok(top('wing') < top(null), `a touch less top speed: ${top('wing')} vs ${top(null)}`);
+  assert.deepEqual(json(ev, "loadLook({ wing: 'wing', tint: 1 })"), { tint: 1, wing: 'wing' });
+  assert.equal(ev("loadLook({ wing: 'huge' }) === undefined"), true, 'not one of the choices: dropped');
+});
+
