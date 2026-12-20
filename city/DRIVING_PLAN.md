@@ -285,7 +285,9 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   player: the same ask and E at the strip, the two of you in the two lanes (the one who asked on the left) and no AI.
   Each game runs its own tree; your time from your own green goes over the wire as you cross the line, and it's
   decided once both times are in (8 s at most, then the one over the line wins), so the lag between the two games
-  doesn't pick the winner. A jumped start loses. Not done: betting, the drift against other players. (Ghosts of your best
+  doesn't pick the winner. A jumped start loses. The drift pad the same way: a drift-off, both of you on the pad
+  for the same 60 s from the off, the scores swapped at the end, the higher wins (nothing's paid for it; the medals
+  are as ever). Not done: betting. (Ghosts of your best
   run: done, below.)
 - **Ghost replays** (done: `ghosts.js`, `ghost-ui.js`). Your best courier rooftop run and your best time on each
   night sprint are recorded (a sample every 0.2 s, played back on a Catmull-Rom curve) and run again beside you next

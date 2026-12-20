@@ -6,11 +6,12 @@
 // tells the other (raceDone), so the places count both of you; dropping out or leaving tells them too (raceOut).
 // The drag the same way: the two of you in the two lanes and no AI, each on your own tree; your time from your own
 // green goes over the wire when you cross the line, and whoever's quicker wins once both times are in (street-races.js
-// raceDragWait), so the lag between the games doesn't decide it. The drift pad stays on your own.
+// raceDragWait), so the lag between the games doesn't decide it. The drift pad: a drift-off, both of you on the pad
+// for the same 60 s from the off, and the scores swapped at the end (the higher wins; nothing's paid for it).
 const NET_RACE = { ask: 20, still: 0.4 }; // an ask lasts this long (s); "stopped" for the other car (units/s)
-const netRaceKind = s => s && (s.kind === 'sprint' || s.kind === 'drag');
+const netRaceKind = s => s && (s.kind === 'sprint' || s.kind === 'drag' || s.kind === 'drift');
 const netRaceLanes = s => s.kind === 'drag' ? { asker: [-0.4, 0], taker: [0.4, 0] } : { asker: RACE.grid[3], taker: RACE.grid[2] }; // (where each of you starts)
-const netRaceTerms = s => s.kind === 'drag' ? `${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win` : `${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`;
+const netRaceTerms = s => s.kind === 'drift' ? `${RACE.drift.secs} s each, the higher score wins` : s.kind === 'drag' ? `${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win` : `${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`;
 // the other players at meet s, in a car and stopped there: [{ id, name }]
 function netRacePeersAt(s) {
   if (!net.on || !netRaceKind(s)) return [];
@@ -18,7 +19,8 @@ function netRacePeersAt(s) {
   for (const p of net.peers.values()) {
     if (!p.hello || p.mismatch || p.stale) continue;
     const q = netSample(p, now);
-    if (q && q.mode === 'drive' && q.veh && q.rk === 'out' && Math.abs(q.veh.v || 0) < NET_RACE.still && Math.hypot(rel(q.x - s.x), rel(q.y - s.y)) < RACE.meetR + 0.6) out.push({ id: p.id, name: p.name });
+    const at = q && (s.kind === 'drift' ? raceInZone(s.zone, q.x, q.y) : Math.hypot(rel(q.x - s.x), rel(q.y - s.y)) < RACE.meetR + 0.6);
+    if (at && q.mode === 'drive' && q.veh && q.rk === 'out' && Math.abs(q.veh.v || 0) < NET_RACE.still) out.push({ id: p.id, name: p.name });
   }
   return out;
 }
@@ -27,10 +29,10 @@ const netRaceInviteLive = s => net.raceInvite && net.raceInvite.spot === s.id &&
 // what the prompt at a meet says with another player there (or '' for the usual)
 function netRacePrompt(s) {
   if (!net.on || !netRaceKind(s)) return '';
-  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}`;
+  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drift' ? ' at a drift-off' : s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}`;
   if (netRaceAskLive() && net.raceAsk.spot === s.id) return `Waiting for ${net.raceAsk.name} to press E...   E: race without them`;
   const them = netRacePeersAt(s)[0];
-  return them ? `E: challenge ${them.name} to the ${s.kind} · ${netRaceTerms(s)}` : '';
+  return them ? `E: challenge ${them.name} to ${s.kind === 'drift' ? 'a drift-off' : 'the ' + s.kind} · ${netRaceTerms(s)}` : '';
 }
 // E at a meet (actions.js, before raceJoin): accept their ask, or ask them. True if that's what E did
 function netRaceUse() {
@@ -45,7 +47,7 @@ function netRaceUse() {
   if (netRaceAskLive() && net.raceAsk.spot === s.id) { net.raceAsk = null; return false; } // (E again: on your own)
   const them = netRacePeersAt(s)[0];
   if (!them) return false;
-  const entry = s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
+  const entry = s.kind === 'drift' ? 0 : s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T };
   net.tx.send('raceAsk', { spot: s.id }, them.id);
@@ -55,7 +57,7 @@ function netRaceUse() {
 // sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
 function netRaceSend(r, why) {
   if (!net.on || !r.vs) return;
-  if (why === 'done') net.tx.send('raceDone', { spot: r.spot.id, t: r.done, ...r.kind === 'drag' && { foul: !!r.foul } }, r.vs);
+  if (why === 'done') net.tx.send('raceDone', r.kind === 'drift' ? { spot: r.spot.id, score: Math.round(r.result?.score ?? r.score ?? 0) } : { spot: r.spot.id, t: r.done, ...r.kind === 'drag' && { foul: !!r.foul } }, r.vs);
   else net.tx.send('raceOut', { spot: r.spot.id }, r.vs);
 }
 const netRaceRival = () => race?.vs ? race.rivals.find(v => v.human === race.vs) : null;
@@ -79,12 +81,17 @@ function netRaceMessage(type, data, from, p) {
   const v = netRaceRival();
   if (!v || race.spot.id !== s.id || race.vs !== from) return true;
   if (type === 'raceDone' && v.done == null && !v.out) {
+    if (race.kind === 'drift') { // their score (checked); yours may already be in
+      if (!Number.isFinite(data.score) || data.score < 0 || data.score > 1e7) return true;
+      v.done = 1; v.score = Math.round(data.score); raceDriftVs(race);
+      return true;
+    }
     if (race.kind === 'drag') { // their time from their own green (checked), and whether they jumped it
       if (!Number.isFinite(data.t) || data.t <= 0 || data.t > 60) return true;
       v.done = data.t; v.foul = data.foul === true; v.s = race.spot.line.len;
     } else { v.done = T - (race.goT ?? T); v.s = race.spot.line.len; } // (a sprint: when it reached you, who crossed first as you'd see it)
   }
-  if (type === 'raceOut' && v.done == null) { v.out = true; if (!race.over) say(`${v.name}'s out of the race.`, 3); }
+  if (type === 'raceOut' && v.done == null) { v.out = true; if (!race.over) say(`${v.name}'s out of the race.`, 3); else if (race.kind === 'drift') raceDriftVs(race); }
   return true;
 }
 // every frame in a race against someone: how far along they are, from where their car is; gone, and they're out

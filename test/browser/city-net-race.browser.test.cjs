@@ -63,8 +63,8 @@ test('net race: challenge and accept at a meet, both on the grid, places count t
       sent.length = 0; raceEnd('left'); out.leftTold = sent.map(m => m[0]);
       fresh(); netReceive('raceAsk', { spot: s.id }, 'them'); interact(); race.phase = 'go'; race.goT = T;
       netReceive('raceOut', { spot: s.id }, 'them'); out.out = race.rivals.find(o => o.human).out;
-      // nonsense: an unknown spot, the drift pad
-      fresh(); netReceive('raceAsk', { spot: 'nowhere' }, 'them'); netReceive('raceAsk', { spot: raceSpots().find(o => o.kind === 'drift').id }, 'them');
+      // nonsense: an unknown spot
+      fresh(); netReceive('raceAsk', { spot: 'nowhere' }, 'them');
       out.junk = net.raceInvite;
       // E again while waiting: you race the AI on your own
       fresh(); interact(); out.waiting = promptText(); interact(); out.alone = race && { vs: race.vs ?? null, rivals: race.rivals.length };
@@ -169,6 +169,64 @@ test('net drag: the two of you in the two lanes, no AI; each timed from their ow
     assert.deepEqual(r.won, { won: true, vs: { name: 'Robin', beat: true, foul: true }, money: 900 + 250 });
     assert.equal(r.junkWait, true);
     assert.equal(r.timedOut, true);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('net drift-off: both on the pad for the same 60 s, the scores swapped at the end, the higher wins', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 640 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23;
+      const s = raceSpots().find(o => o.kind === 'drift'), sent = [], cx = (s.zone[0] + s.zone[2]) / 2, cy = (s.zone[1] + s.zone[3]) / 2;
+      Object.assign(net, { on: true, tx: { send: (type, data, to) => sent.push([type, JSON.parse(JSON.stringify(data)), to]) }, selfId: 'me', carN: 0, mine: new Set(), cars: new Map(), taken: new Map(), balls: new Map(), ballGone: new Map(), peers: new Map(), raceAsk: null, raceInvite: null });
+      const them = { id: 'them', name: 'Robin', hello: { look: netCheckLook({}) }, snaps: [], stale: false };
+      net.peers.set('them', them);
+      let tt = 1;
+      const at = (x, y, v = 0) => { them.snaps = []; them.off = undefined; netPushSnap(them, netCheckTick({ t: tt++, x, y, z: 0, a: 0, mode: 'drive', rk: 'out', pose: 'stand', held: '', stars: 0, veh: { id: 'them:1', kind: 'car', type: 'car', body: 2, v } }), netNow() + 1); };
+      const fresh = () => {
+        race = null; cars.length = 0; owned.cars.length = 0;
+        const c = spawnOwnedCar('car_sedan', cx, cy, 1, 0, true);
+        me = c; c.player = true; mode = 'drive'; c.v = 0; px = c.x; py = c.y; a = 0; c.travelA = 0;
+        at(cx + 1, cy + 1); sent.length = 0; net.raceAsk = net.raceInvite = null;
+      };
+      // a run that scores what it scores: the clock run out with the score set
+      const finish = score => { race.score = score; T += RACE.drift.secs + 0.1; stepRace(1 / 30); };
+      const out = {};
+      fresh();
+      out.prompt = promptText();
+      interact(); netReceive('raceGo', { spot: s.id }, 'them');
+      out.started = race && { kind: race.kind, vs: race.vs, rivals: race.rivals.length, money };
+      finish(12400);
+      out.told = sent.filter(m => m[0] === 'raceDone').map(m => [m[1].score, m[2]]);
+      out.waiting = race.result.vs && race.result.vs.score === null;
+      netReceive('raceDone', { spot: s.id, score: 9800 }, 'them');
+      out.won = race.result.vs;
+      // they finish first, with more: you lose when yours is in
+      fresh(); netReceive('raceAsk', { spot: s.id }, 'them'); out.invited = promptText(); interact();
+      netReceive('raceDone', { spot: s.id, score: 20000 }, 'them');
+      finish(15000);
+      out.lost = race.result.vs;
+      // a nonsense score is ignored; they drop out instead: you win
+      fresh(); netReceive('raceAsk', { spot: s.id }, 'them'); interact(); finish(500);
+      netReceive('raceDone', { spot: s.id, score: -5 }, 'them'); out.junk = race.result.vs.score;
+      netReceive('raceOut', { spot: s.id }, 'them'); out.out = race.result.vs;
+      net.on = false; net.peers.clear(); race = null;
+      return out;
+    });
+    assert.match(r.prompt, /E: challenge Robin to a drift-off · 60 s each, the higher score wins/);
+    assert.deepEqual(r.started, { kind: 'drift', vs: 'them', rivals: 1, money: 1000 });
+    assert.deepEqual(r.told, [[12400, 'them']]);
+    assert.equal(r.waiting, true);
+    assert.deepEqual(r.won, { name: 'Robin', score: 9800, beat: true });
+    assert.match(r.invited, /E: take on Robin at a drift-off/);
+    assert.deepEqual(r.lost, { name: 'Robin', score: 20000, beat: false });
+    assert.equal(r.junk, null);
+    assert.deepEqual(r.out, { name: 'Robin', score: null, out: true, beat: true });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

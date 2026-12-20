@@ -199,7 +199,11 @@ function raceJoin(opts = {}) { // opts.vs { id, name }: against another player t
   money -= entry; raceRecords.races++;
   race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id,
     series: s.kind === 'sprint' && !raceSeriesNow().done.includes(s.id) };
-  if (s.kind === 'drift') { Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 }); raceCue('go'); return true; }
+  if (s.kind === 'drift') {
+    Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 });
+    if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, score: null }); // (a drift-off: their score comes over the wire, net-race.js)
+    raceCue('go'); return true;
+  }
   // onto the grid: you at the back, facing up the street; the rivals round you
   const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = opts.slot || slots.at(-1);
   racePlace(me, s, you); a = Math.atan2(s.hy, s.hx); px = me.x; py = me.y;
@@ -247,7 +251,7 @@ function stepRace(dt) {
   const r = race, s = r.spot, c = me;
   // out of the car, or it's wrecked: it's over
   if (!r.over && (mode !== 'drive' || !c || c.wrecked)) raceEnd(c?.wrecked ? 'wrecked' : 'left');
-  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > 6) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
+  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > (raceDriftWaiting(r) ? 6 + RACE.drag.wait : 6)) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
   if (r.kind === 'drift') return stepDrift(dt);
   if (r.kind === 'drag') raceClearRoad(s);
   const t = T - r.t0;
@@ -529,9 +533,20 @@ function stepDrift(dt) {
     if (record) raceRecords.drift = r.score;
     raceRecords.medal = Math.max(raceRecords.medal, medal);
     r.result = { score: r.score, medal, pay, record, early: t < D.secs };
+    const h = r.rivals.find(v => v.human);
+    if (h) { r.result.vs = { name: h.name, score: null }; raceDriftVs(r); } // (against another player: theirs, now or when it comes)
     r.over = 'done'; r.overT = T; raceCue(medal ? 'win' : 'end');
+    if (r.vs && typeof netRaceSend === 'function') { netRaceSend(r, 'done'); r.sent = true; }
     if (typeof saveGame === 'function') saveGame();
   }
+}
+// a drift-off against another player: who scored more, once both scores are in (or they dropped out)
+const raceDriftWaiting = r => r.kind === 'drift' && r.result?.vs && r.result.vs.score == null && !r.result.vs.out;
+function raceDriftVs(r) {
+  const h = r.rivals.find(v => v.human), vs = r.result?.vs; if (!h || !vs || vs.score != null || vs.out) return;
+  if (h.out) { vs.out = true; vs.beat = true; return; }
+  if (h.score == null) return;
+  vs.score = h.score; vs.beat = r.result.score > h.score;
 }
 const raceCue = k => { if (race) race.cues.push(k); };
 
