@@ -228,7 +228,14 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   In a sprint it waits with you on the grid and the HUD shows GHOST +/- seconds, from when it was where you are along
   the line. Kept in their own storage entry (`ascii-city-ghosts`), checked on load, dropped if the route has moved.
   Off in the pause menu (Ghost of your best run). Not done: the drag (a ghost in the next lane), other players' ghosts.
-- **Speed cameras** that flash and post fines to your apartment.
+- **Speed cameras** (done: `speed-cameras.js`, `speed-camera-ui.js`). 18 round town, mid-block on named streets,
+  at least 3 blocks apart: a yellow box with its lens on a pole at the kerb. Through one over 60 km/h (a 50 limit,
+  10 of grace) and it flashes (the lens and the whole view; soft with Reduce flashing on) with a shutter click. The
+  fine is $40 and $4 a km/h over 50, up to $400. In your own car it's posted home: the next time you're in one of your
+  homes, the letters are on the mat and paid in order while your money lasts (the rest waits for the next visit).
+  With no home, it's taken from your account at once. In a car that isn't yours the fine goes to its owner; an
+  emergency vehicle with its lights on isn't fined. No stars. Fines owed are in the save. Not done: late fees, a
+  camera on the map, average-speed zones.
 - **Tow truck job**, a towed car swinging on a hitch, hooked into the existing wreck towing (`TOW_FEE`).
 - **Fuel**: the fuel flap exists and so do the gas stations. Keep it optional; fuel management gets tedious fast.
 

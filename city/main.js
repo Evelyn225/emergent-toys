@@ -441,6 +441,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTraffic(dt, T);
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
+  stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
   stepCarDamage(dt); // (smoke, fire, the bang: damage-fx.js)

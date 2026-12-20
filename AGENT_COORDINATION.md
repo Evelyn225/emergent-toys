@@ -62,6 +62,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `city/ghosts.js` and `city/ghost-ui.js` (their own localStorage key, `ascii-city-ghosts`, not the save). Hooks: the
   main loop calls `stepGhosts` after `stepRace`; courier.js's `finishCourier` and street-races.js's `raceFinish` call
   `ghostDone`; render.js calls `drawGhosts` after `drawPeers`; `settings.ghosts` (state.js) with a pause-menu toggle.
+  Speed cameras: owns `city/speed-cameras.js` and `city/speed-camera-ui.js`. Hooks: the main loop calls
+  `stepSpeedCams` after `stepGhosts`; city-sprites.js calls `drawSpeedCams`; hud.js calls `drawSpeedCamFlash` before
+  the HUD text; save.js keeps `speedCams`. A car inside a solid can always drive out: main.js's wall check uses
+  `carClearScale` (traffic.js) when the car starts the step overlapping something.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
