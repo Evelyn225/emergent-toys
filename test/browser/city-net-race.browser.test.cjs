@@ -63,8 +63,8 @@ test('net race: challenge and accept at a meet, both on the grid, places count t
       sent.length = 0; raceEnd('left'); out.leftTold = sent.map(m => m[0]);
       fresh(); netReceive('raceAsk', { spot: s.id }, 'them'); interact(); race.phase = 'go'; race.goT = T;
       netReceive('raceOut', { spot: s.id }, 'them'); out.out = race.rivals.find(o => o.human).out;
-      // nonsense: an unknown spot, the drag strip, someone who isn't in it
-      fresh(); netReceive('raceAsk', { spot: 'nowhere' }, 'them'); netReceive('raceAsk', { spot: raceSpots().find(o => o.kind === 'drag').id }, 'them');
+      // nonsense: an unknown spot, the drift pad
+      fresh(); netReceive('raceAsk', { spot: 'nowhere' }, 'them'); netReceive('raceAsk', { spot: raceSpots().find(o => o.kind === 'drift').id }, 'them');
       out.junk = net.raceInvite;
       // E again while waiting: you race the AI on your own
       fresh(); interact(); out.waiting = promptText(); interact(); out.alone = race && { vs: race.vs ?? null, rivals: race.rivals.length };
@@ -93,6 +93,82 @@ test('net race: challenge and accept at a meet, both on the grid, places count t
     assert.match(r.waiting, /Waiting for Robin to press E\.\.\.   E: race without them/);
     assert.deepEqual(r.alone, { vs: null, rivals: 3 });
     assert.match(r.nobody, /E: race three others/);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('net drag: the two of you in the two lanes, no AI; each timed from their own green, decided once both times are in', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 640 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23; RACE.cops.chance = 0; RACE.cops.seenV = Infinity;
+      const s = raceSpots().find(o => o.kind === 'drag'), sent = [];
+      Object.assign(net, { on: true, tx: { send: (type, data, to) => sent.push([type, JSON.parse(JSON.stringify(data)), to]) }, selfId: 'me', carN: 0, mine: new Set(), cars: new Map(), taken: new Map(), balls: new Map(), ballGone: new Map(), peers: new Map(), raceAsk: null, raceInvite: null });
+      const them = { id: 'them', name: 'Robin', hello: { look: netCheckLook({}) }, snaps: [], stale: false };
+      net.peers.set('them', them);
+      let tt = 1;
+      const at = (x, y, v = 0) => { them.snaps = []; them.off = undefined; netPushSnap(them, netCheckTick({ t: tt++, x, y, z: 0, a: 0, mode: 'drive', rk: 'out', pose: 'stand', held: '', stars: 0, veh: { id: 'them:1', kind: 'car', type: 'car', body: 2, v } }), netNow() + 1); };
+      const across = () => -rel(me.x - s.x) * s.hy + rel(me.y - s.y) * s.hx;
+      const fresh = () => {
+        race = null; for (let k = cars.length - 1; k >= 0; k--) if (cars[k].racer) cars.splice(k, 1);
+        cars.length = 0; owned.cars.length = 0;
+        const c = spawnOwnedCar('car_sedan', s.x - s.hx * 1.2, s.y - s.hy * 1.2, s.hx, s.hy, true);
+        me = c; c.player = true; mode = 'drive'; c.v = 0; px = c.x; py = c.y; a = Math.atan2(s.hy, s.hx); c.travelA = a;
+        at(s.x + s.hy * 0.5 - s.hx, s.y - s.hx * 0.5 - s.hy); sent.length = 0; net.raceAsk = net.raceInvite = null;
+      };
+      // down the strip at 4 units a second from the green; you cross at about 10 s from yours
+      const run = () => { for (let k = 0; k < 30 * 14 && race && !race.over; k++) { T += 1 / 30; if (raceHold(me, race.phase === 'tree' ? 0 : 1)) me.v = 0; else { me.x += s.hx * 4 / 30; me.y += s.hy * 4 / 30; me.ex = me.x; me.ey = me.y; me.v = 4; } stepRace(1 / 30); } };
+      const out = {};
+      // you ask; they go: you in the left lane, nobody else on the strip
+      fresh();
+      out.prompt = promptText();
+      interact(); netReceive('raceGo', { spot: s.id }, 'them');
+      out.started = race && { kind: race.kind, vs: race.vs, rivals: race.rivals.length, ai: race.rivals.filter(v => v.car).length, lane: Math.round(across() * 10) / 10, money, phase: race.phase };
+      // over the line first in real time: your time goes to them at once, and it waits for theirs
+      run();
+      out.waiting = race && !race.over && race.waitT != null;
+      out.told = sent.filter(m => m[0] === 'raceDone').map(m => [Math.round(m[1].t), m[1].foul, m[2]]);
+      // their time from their own green is quicker (their game started later): they win
+      const mine = race.done;
+      netReceive('raceDone', { spot: s.id, t: mine - 0.3, foul: false }, 'them');
+      stepRace(1 / 30);
+      out.lost = race.over && { won: race.result.won, vs: race.result.vs, rival: Math.round((race.result.rival - mine) * 10) / 10, money };
+      out.toldOnce = sent.filter(m => m[0] === 'raceDone').length;
+      // they ask, you take them on: the right lane; they jumped the start, so a slower time of yours still wins
+      fresh(); money = 1000;
+      netReceive('raceAsk', { spot: s.id }, 'them');
+      out.invited = promptText();
+      interact();
+      out.lane2 = race && Math.round(across() * 10) / 10;
+      out.go = sent.filter(m => m[0] === 'raceGo').map(m => m[2]);
+      netReceive('raceDone', { spot: s.id, t: 3, foul: true }, 'them');
+      run();
+      out.won = race.over && { won: race.result.won, vs: race.result.vs, money };
+      // a time that makes no sense is ignored; with no word from them for 8 s, you win
+      fresh(); netReceive('raceAsk', { spot: s.id }, 'them'); interact();
+      netReceive('raceDone', { spot: s.id, t: -4 }, 'them');
+      run(); out.junkWait = race.waitT != null && !race.over;
+      T += 8.1; stepRace(1 / 30);
+      out.timedOut = race.over && race.result.won;
+      net.on = false; net.peers.clear(); race = null;
+      return out;
+    });
+    assert.match(r.prompt, /E: challenge Robin to the drag · \$100\.00 in, \$250\.00 to win/);
+    assert.deepEqual(r.started, { kind: 'drag', vs: 'them', rivals: 1, ai: 0, lane: -0.4, money: 900, phase: 'tree' });
+    assert.equal(r.waiting, true, 'over the line, waiting for their time');
+    assert.equal(r.told.length, 1); assert.equal(r.told[0][1], false); assert.equal(r.told[0][2], 'them');
+    assert.deepEqual(r.lost, { won: false, vs: { name: 'Robin', beat: false, foul: false }, rival: -0.3, money: 900 });
+    assert.equal(r.toldOnce, 1, 'your time sent once');
+    assert.match(r.invited, /E: take on Robin down the strip · \$100\.00 in, \$250\.00 to win/);
+    assert.equal(r.lane2, 0.4);
+    assert.deepEqual(r.go, ['them']);
+    assert.deepEqual(r.won, { won: true, vs: { name: 'Robin', beat: true, foul: true }, money: 900 + 250 });
+    assert.equal(r.junkWait, true);
+    assert.equal(r.timedOut, true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

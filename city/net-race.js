@@ -4,11 +4,16 @@
 // asked at the back, the other beside). Each game drives its own AI racers; the other player is their real car (the
 // stand-in in your traffic, net.js), placed by how far along the route they are. Whoever crosses the line first
 // tells the other (raceDone), so the places count both of you; dropping out or leaving tells them too (raceOut).
-// Only the sprints: the drag strip and the drift pad stay against the AI.
+// The drag the same way: the two of you in the two lanes and no AI, each on your own tree; your time from your own
+// green goes over the wire when you cross the line, and whoever's quicker wins once both times are in (street-races.js
+// raceDragWait), so the lag between the games doesn't decide it. The drift pad stays on your own.
 const NET_RACE = { ask: 20, still: 0.4 }; // an ask lasts this long (s); "stopped" for the other car (units/s)
+const netRaceKind = s => s && (s.kind === 'sprint' || s.kind === 'drag');
+const netRaceLanes = s => s.kind === 'drag' ? { asker: [-0.4, 0], taker: [0.4, 0] } : { asker: RACE.grid[3], taker: RACE.grid[2] }; // (where each of you starts)
+const netRaceTerms = s => s.kind === 'drag' ? `${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win` : `${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`;
 // the other players at meet s, in a car and stopped there: [{ id, name }]
 function netRacePeersAt(s) {
-  if (!net.on || !s || s.kind !== 'sprint') return [];
+  if (!net.on || !netRaceKind(s)) return [];
   const now = netNow(), out = [];
   for (const p of net.peers.values()) {
     if (!p.hello || p.mismatch || p.stale) continue;
@@ -21,26 +26,27 @@ const netRaceAskLive = () => net.raceAsk && T - net.raceAsk.t < NET_RACE.ask;
 const netRaceInviteLive = s => net.raceInvite && net.raceInvite.spot === s.id && T - net.raceInvite.t < NET_RACE.ask && net.peers.has(net.raceInvite.from);
 // what the prompt at a meet says with another player there (or '' for the usual)
 function netRacePrompt(s) {
-  if (!net.on || s.kind !== 'sprint') return '';
-  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name} (and two others) · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`;
+  if (!net.on || !netRaceKind(s)) return '';
+  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}`;
   if (netRaceAskLive() && net.raceAsk.spot === s.id) return `Waiting for ${net.raceAsk.name} to press E...   E: race without them`;
   const them = netRacePeersAt(s)[0];
-  return them ? `E: challenge ${them.name} to the sprint · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win` : '';
+  return them ? `E: challenge ${them.name} to the ${s.kind} · ${netRaceTerms(s)}` : '';
 }
 // E at a meet (actions.js, before raceJoin): accept their ask, or ask them. True if that's what E did
 function netRaceUse() {
   const s = raceSpotNear();
-  if (!net.on || !s || s.kind !== 'sprint' || !raceNight() || Math.abs(me.v) > 0.4 || wanted.stars > 0) return false;
+  if (!net.on || !netRaceKind(s) || !raceNight() || Math.abs(me.v) > 0.4 || wanted.stars > 0) return false;
   if (netRaceInviteLive(s)) { // they asked: take them on (you beside them on the grid)
-    const inv = net.raceInvite; net.raceInvite = null;
-    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: RACE.grid[2], other: RACE.grid[3] }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
+    const inv = net.raceInvite, l = netRaceLanes(s); net.raceInvite = null;
+    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: l.taker, other: l.asker }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
     net.tx.send('raceGo', { spot: s.id }, inv.from);
     return true;
   }
   if (netRaceAskLive() && net.raceAsk.spot === s.id) { net.raceAsk = null; return false; } // (E again: on your own)
   const them = netRacePeersAt(s)[0];
   if (!them) return false;
-  if (money < RACE.sprint.entry) return say(`It's ${fmt$(RACE.sprint.entry)} to race.`, 3), true;
+  const entry = s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
+  if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T };
   net.tx.send('raceAsk', { spot: s.id }, them.id);
   say(`You flash your lights at ${them.name}. If they press E, you're on.`, 4);
@@ -49,14 +55,14 @@ function netRaceUse() {
 // sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
 function netRaceSend(r, why) {
   if (!net.on || !r.vs) return;
-  if (why === 'done') net.tx.send('raceDone', { spot: r.spot.id, t: r.done }, r.vs);
+  if (why === 'done') net.tx.send('raceDone', { spot: r.spot.id, t: r.done, ...r.kind === 'drag' && { foul: !!r.foul } }, r.vs);
   else net.tx.send('raceOut', { spot: r.spot.id }, r.vs);
 }
 const netRaceRival = () => race?.vs ? race.rivals.find(v => v.human === race.vs) : null;
 // the race messages (true if it was one)
 function netRaceMessage(type, data, from, p) {
   if (!['raceAsk', 'raceGo', 'raceDone', 'raceOut'].includes(type)) return false;
-  const s = data && typeof data.spot === 'string' ? raceSpots().find(o => o.id === data.spot && o.kind === 'sprint') : null;
+  const s = data && typeof data.spot === 'string' ? raceSpots().find(o => o.id === data.spot && netRaceKind(o)) : null;
   if (!s) return true;
   if (type === 'raceAsk') {
     if (race || mode !== 'drive' || !me) return true;
@@ -67,12 +73,17 @@ function netRaceMessage(type, data, from, p) {
   if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
     const ask = net.raceAsk; net.raceAsk = null;
     if (!ask || ask.to !== from || ask.spot !== s.id || race || raceSpotNear() !== s || Math.abs(me.v) > 0.4 ||
-      !raceJoin({ vs: { id: from, name: p.name }, slot: RACE.grid[3], other: RACE.grid[2] }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
+      !raceJoin({ vs: { id: from, name: p.name }, slot: netRaceLanes(s).asker, other: netRaceLanes(s).taker }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
     return true;
   }
   const v = netRaceRival();
   if (!v || race.spot.id !== s.id || race.vs !== from) return true;
-  if (type === 'raceDone' && v.done == null && !v.out) { v.done = T - (race.goT ?? T); v.s = race.spot.line.len; } // (when it reached you: who crossed first, as you'd see it)
+  if (type === 'raceDone' && v.done == null && !v.out) {
+    if (race.kind === 'drag') { // their time from their own green (checked), and whether they jumped it
+      if (!Number.isFinite(data.t) || data.t <= 0 || data.t > 60) return true;
+      v.done = data.t; v.foul = data.foul === true; v.s = race.spot.line.len;
+    } else { v.done = T - (race.goT ?? T); v.s = race.spot.line.len; } // (a sprint: when it reached you, who crossed first as you'd see it)
+  }
   if (type === 'raceOut' && v.done == null) { v.out = true; if (!race.over) say(`${v.name}'s out of the race.`, 3); }
   return true;
 }

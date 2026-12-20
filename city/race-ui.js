@@ -79,7 +79,8 @@ function drawRaceHud() {
       const sp = res.splits || {}, sp_ = (k, m) => sp[k] ? `${m} ${(sp[k].t - (res.react ?? 0)).toFixed(2)}` : '';
       lines = [[res.foul ? 'RED LIGHT: jumped the start' : res.won ? `WIN   +${fmt$(res.prize)}` : 'LOST', res.foul ? '#f44' : res.won ? '#4f4' : '#f86'],
         [`R/T ${res.react != null ? res.react.toFixed(3) : '-'}   ${sp_('sixty', '18 m')}   ${sp_('eighth', '201 m')} @ ${raceKmh(sp.eighth?.v || 0)}`, '#fff'],
-        [`402 m  ${res.et.toFixed(2)} s @ ${raceKmh(sp.quarter?.v || 0)}${res.rival != null ? `   them ${res.rival.toFixed(2)}` : ''}${res.record ? '   NEW BEST' : ''}`, '#fff']];
+        [`402 m  ${res.et.toFixed(2)} s @ ${raceKmh(sp.quarter?.v || 0)}${res.rival != null ? `   ${res.vs ? res.vs.name : 'them'} ${res.rival.toFixed(2)}` : ''}${res.record ? '   NEW BEST' : ''}`, '#fff'],
+        ...(res.vs ? [[res.vs.beat ? `You beat ${res.vs.name}${res.vs.foul ? ': they jumped the start' : ''}` : `${res.vs.name} beat you`, res.vs.beat ? '#4f4' : '#f86']] : [])];
     } else lines = [[`DRIFT ${Math.round(res.score).toLocaleString()}${res.medal ? '   ' + ['', 'BRONZE', 'SILVER', 'GOLD'][res.medal] : ''}${res.pay ? '   +' + fmt$(res.pay) : ''}${res.record ? '   NEW BEST' : ''}`, res.medal ? '#ff4' : '#fff']];
     if (res.series) lines.push(...raceSeriesLines(res.series));
     raceBox(lines, y0, font);
@@ -102,6 +103,7 @@ function drawRaceHud() {
     if (r.phase === 'tree') lines.push(['hold it on the brakes: throttle on green', '#fff', font]);
     else lines.push([`${Math.max(0, t).toFixed(2)} s   ${raceKmh(me?.v || 0)}   ${Math.max(0, Math.round(rel((me?.x ?? s.x) - s.x) * 10))} / 402 m`, '#fff']);
     if (r.foul) lines.push(['RED LIGHT', '#f44', font]);
+    if (r.waitT != null) lines.push([`over the line: waiting for ${r.rivals[0]?.name ? r.rivals[0].name + "'s" : 'their'} time...`, '#aef', font]);
     raceBox(lines, y0, r.phase === 'tree' ? big : font);
     return;
   }
