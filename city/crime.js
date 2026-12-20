@@ -28,7 +28,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
-                 accomplice: { stars: 1, name: 'riding with a wanted driver' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
+                 accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
 const jammed = new Map(); // shop -> T until its lock can be tried again
@@ -36,7 +36,7 @@ const roomCops = []; // officers who got a reliable lead that you entered the cu
 const ROOM_ENTRY_DELAY = 2.5; // Officers need time to get through the entrance, even when they saw you go in.
 // a call nobody saw you on (a burglar alarm, a neighbour phoning it in): seconds until a car's at the door and they come
 // in after you. Seen going in, it's ROOM_ENTRY_DELAY; an alarm used to count as seen, and they were in before you'd turned round
-const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22 }, CALL_RESPONSE_ELSE = 15;
+const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22, racing: 10 }, CALL_RESPONSE_ELSE = 15;
 let roomLead = null;
 const roofCops = [];
 let roofLead = null;

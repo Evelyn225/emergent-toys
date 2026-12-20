@@ -7456,6 +7456,10 @@ const RACE = {
   grid: [[-0.45, -0.3], [0.45, -0.3], [-0.45, -1.05], [0.45, -1.05]], // [across (+ right of travel), along] from the start line; you're the last
   rival: { skill: [0.95, 0.99, 1.03], corner: 1.2, look: 1.1, brakeK: 0.7 },
   countdown: 3,
+  // the police (sprints and the drag; the drift pad's a private yard): a cruiser that sees you racing joins in, and
+  // now and then somebody calls a race in, a while after the off. One star either way; the race goes on, and the
+  // prize is still paid at the finish, but you've then got them to lose.
+  cops: { chance: 0.3, sprint: [15, 45], drag: [6, 12], seenV: 1.2 },
 };
 let race = null; // the one under way: { spot, phase, t0, ... }
 let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0 };
@@ -7613,6 +7617,7 @@ function racePromptText() {
   const s = raceSpotNear(); if (!s) return '';
   if (!raceNight()) return `${s.name}: the racers meet here after ${RACE.night[0]}:00`;
   if (me.wrecked || me.patrol || me.ev) return `${s.name}: not in that`;
+  if (wanted.stars > 0 && s.kind !== 'drift') return `${s.name}: nobody races with the police after you`;
   if (Math.abs(me.v) > 0.4) return `${s.name}: stop to join`;
   const best = s.kind === 'drift' ? raceRecords.drift ? `best ${Math.round(raceRecords.drift)}` : ''
     : s.kind === 'drag' ? raceRecords.drag ? `best ${raceRecords.drag.et.toFixed(2)} s` : ''
@@ -7626,10 +7631,11 @@ const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, 
 function raceJoin() {
   const s = raceSpotNear();
   if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
+  if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
-  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [] };
+  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind) };
   if (s.kind === 'drift') { Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 }); raceCue('go'); return true; }
   // onto the grid: you at the back, facing up the street; the rivals round you
   const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = slots.at(-1);
@@ -7676,7 +7682,7 @@ function stepRace(dt) {
   const r = race, s = r.spot, c = me;
   // out of the car, or it's wrecked: it's over
   if (!r.over && (mode !== 'drive' || !c || c.wrecked)) raceEnd(c?.wrecked ? 'wrecked' : 'left');
-  if (r.over) { stepRaceRivals(dt); if (T - r.overT > 6) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
+  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > 6) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
   if (r.kind === 'drift') return stepDrift(dt);
   if (r.kind === 'drag') raceClearRoad(s);
   const t = T - r.t0;
@@ -7691,6 +7697,7 @@ function stepRace(dt) {
   }
   stepRaceRivals(dt);
   if (r.phase !== 'go') return;
+  raceCops(r, c);
   const p = raceProgress(s.line, c.x, c.y, r.hint); r.hint = p.seg; r.s = p.s;
   if (r.kind === 'sprint') {
     const g = s.gates[r.cp];
@@ -7706,6 +7713,25 @@ function stepRace(dt) {
   }
 }
 const T0 = r => r.t0 + RACE.drag.tree[3];
+// when (seconds after the off) somebody'll call this one in, or null (roll: for the tests)
+function raceCallAt(kind, roll = Math.random(), when = Math.random()) {
+  const w = RACE.cops[kind];
+  return w && roll < RACE.cops.chance ? w[0] + (w[1] - w[0]) * when : null;
+}
+// the police and a race under way (or just over): a cruiser seeing you at it, or the call coming in
+function raceCops(r, c) {
+  if (r.kind === 'drift' || r.copped) return null;
+  const el = T - (r.goT ?? T);
+  if (Math.abs(c.v || 0) > RACE.cops.seenV && copSees(c.x, c.y)) {
+    r.copped = 'seen'; addWanted('racing', c.x, c.y, true);
+    say('A cruiser\'s seen the race. Lights on behind you.', 4); return 'seen';
+  }
+  if (r.callAt != null && el >= r.callAt) {
+    r.copped = 'called'; addWanted('racing', c.x, c.y, false);
+    say('Somebody\'s called the race in. The police are on their way.', 4); return 'called';
+  }
+  return null;
+}
 // you held still on the grid (true): the car's kept where it is, though the engine revs. On the drag tree, any
 // throttle before the green is a jump start: the red light, and you've lost.
 function raceHold(c, f) {
@@ -12360,7 +12386,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
-                 accomplice: { stars: 1, name: 'riding with a wanted driver' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
+                 accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
 const jammed = new Map(); // shop -> T until its lock can be tried again
@@ -12368,7 +12394,7 @@ const roomCops = []; // officers who got a reliable lead that you entered the cu
 const ROOM_ENTRY_DELAY = 2.5; // Officers need time to get through the entrance, even when they saw you go in.
 // a call nobody saw you on (a burglar alarm, a neighbour phoning it in): seconds until a car's at the door and they come
 // in after you. Seen going in, it's ROOM_ENTRY_DELAY; an alarm used to count as seen, and they were in before you'd turned round
-const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22 }, CALL_RESPONSE_ELSE = 15;
+const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22, racing: 10 }, CALL_RESPONSE_ELSE = 15;
 let roomLead = null;
 const roofCops = [];
 let roofLead = null;
@@ -13135,7 +13161,7 @@ function goToJail() {
 // Pure: the score, the log and the headlines. goods-ui.js reads the paper, actions.js the telly, news-ui.js the rest.
 // Gentle on purpose: a crime is easy to commit by accident (a red light, a fender bender, a bad moment with a pedestrian),
 // and the odd slip should barely register. It takes a run of serious ones to get you known.
-const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2 }; // (a crime: by its stars, slips less)
+const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2, racing: 2 }; // (a crime: by its stars, slips less)
 const NOTO_GUN = { gunfire: 4, murder: 25, copkill: 35, roadkill: 22 }; // (the revolver, gun.js, and a car driven into somebody too fast: a shot less than its stars, a killing a lot more)
 const NOTO_EVENT = { scramble: 12, blownup: 8, ejected: 6, planecrash: 6 };
 const NOTO_FADE = 0.5; // what's left of it each morning
@@ -13197,6 +13223,7 @@ const NEWS = {
   hitcop: w => `Police officer knocked down by a car in ${w}. The department describes this as unhelpful.`,
   crash: w => `Reckless driving reported in ${w}. Residents say they were not surprised.`,
   redlight: w => `Driver runs a red light in ${w} in full view of a police officer. The officer describes this as a choice.`,
+  racing: (w, n) => `${n > 1 ? 'Street races' : 'A street race'} through ${w} overnight. Residents report the noise, and that one of the cars was quite nice.`,
   pickpocket: (w, n) => `${n > 1 ? 'Several pickpocketings' : 'Pickpocketing'} reported in ${w}. Residents are reminded to keep their wallets in their pockets, and their hands on them.`,
   shoplift: w => `A shop in ${w} reports the theft of low-value goods. The owner says it is the principle of the thing.`,
   burglary: w => `Break-in at a business in ${w}. The owner says nothing of value was taken, then checked again.`,

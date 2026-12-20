@@ -12,6 +12,10 @@ const RACE = {
   grid: [[-0.45, -0.3], [0.45, -0.3], [-0.45, -1.05], [0.45, -1.05]], // [across (+ right of travel), along] from the start line; you're the last
   rival: { skill: [0.95, 0.99, 1.03], corner: 1.2, look: 1.1, brakeK: 0.7 },
   countdown: 3,
+  // the police (sprints and the drag; the drift pad's a private yard): a cruiser that sees you racing joins in, and
+  // now and then somebody calls a race in, a while after the off. One star either way; the race goes on, and the
+  // prize is still paid at the finish, but you've then got them to lose.
+  cops: { chance: 0.3, sprint: [15, 45], drag: [6, 12], seenV: 1.2 },
 };
 let race = null; // the one under way: { spot, phase, t0, ... }
 let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0 };
@@ -169,6 +173,7 @@ function racePromptText() {
   const s = raceSpotNear(); if (!s) return '';
   if (!raceNight()) return `${s.name}: the racers meet here after ${RACE.night[0]}:00`;
   if (me.wrecked || me.patrol || me.ev) return `${s.name}: not in that`;
+  if (wanted.stars > 0 && s.kind !== 'drift') return `${s.name}: nobody races with the police after you`;
   if (Math.abs(me.v) > 0.4) return `${s.name}: stop to join`;
   const best = s.kind === 'drift' ? raceRecords.drift ? `best ${Math.round(raceRecords.drift)}` : ''
     : s.kind === 'drag' ? raceRecords.drag ? `best ${raceRecords.drag.et.toFixed(2)} s` : ''
@@ -182,10 +187,11 @@ const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, 
 function raceJoin() {
   const s = raceSpotNear();
   if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
+  if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
-  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [] };
+  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind) };
   if (s.kind === 'drift') { Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 }); raceCue('go'); return true; }
   // onto the grid: you at the back, facing up the street; the rivals round you
   const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = slots.at(-1);
@@ -232,7 +238,7 @@ function stepRace(dt) {
   const r = race, s = r.spot, c = me;
   // out of the car, or it's wrecked: it's over
   if (!r.over && (mode !== 'drive' || !c || c.wrecked)) raceEnd(c?.wrecked ? 'wrecked' : 'left');
-  if (r.over) { stepRaceRivals(dt); if (T - r.overT > 6) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
+  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > 6) race = null; return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
   if (r.kind === 'drift') return stepDrift(dt);
   if (r.kind === 'drag') raceClearRoad(s);
   const t = T - r.t0;
@@ -247,6 +253,7 @@ function stepRace(dt) {
   }
   stepRaceRivals(dt);
   if (r.phase !== 'go') return;
+  raceCops(r, c);
   const p = raceProgress(s.line, c.x, c.y, r.hint); r.hint = p.seg; r.s = p.s;
   if (r.kind === 'sprint') {
     const g = s.gates[r.cp];
@@ -262,6 +269,25 @@ function stepRace(dt) {
   }
 }
 const T0 = r => r.t0 + RACE.drag.tree[3];
+// when (seconds after the off) somebody'll call this one in, or null (roll: for the tests)
+function raceCallAt(kind, roll = Math.random(), when = Math.random()) {
+  const w = RACE.cops[kind];
+  return w && roll < RACE.cops.chance ? w[0] + (w[1] - w[0]) * when : null;
+}
+// the police and a race under way (or just over): a cruiser seeing you at it, or the call coming in
+function raceCops(r, c) {
+  if (r.kind === 'drift' || r.copped) return null;
+  const el = T - (r.goT ?? T);
+  if (Math.abs(c.v || 0) > RACE.cops.seenV && copSees(c.x, c.y)) {
+    r.copped = 'seen'; addWanted('racing', c.x, c.y, true);
+    say('A cruiser\'s seen the race. Lights on behind you.', 4); return 'seen';
+  }
+  if (r.callAt != null && el >= r.callAt) {
+    r.copped = 'called'; addWanted('racing', c.x, c.y, false);
+    say('Somebody\'s called the race in. The police are on their way.', 4); return 'called';
+  }
+  return null;
+}
 // you held still on the grid (true): the car's kept where it is, though the engine revs. On the drag tree, any
 // throttle before the green is a jump start: the red light, and you've lost.
 function raceHold(c, f) {

@@ -16,7 +16,7 @@ test('ghosts: drawn pale cyan and see-through over the frame, hiding nothing; a 
     await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
     await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
     const r = await page.evaluate(() => {
-      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23;
+      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23; RACE.cops.chance = 0; RACE.cops.seenV = Infinity; // (no police turning up: the city-street-races node test has them)
       // what the ghost changed in a finished frame: the cells, and whether every one is cyan and kept the depth behind it
       const ghostCells = (on = true) => {
         settings.ghosts = false; render(0); settings.ghosts = on; // (the frame without it: render draws it too, after the people)

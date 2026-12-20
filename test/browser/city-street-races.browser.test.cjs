@@ -36,7 +36,7 @@ test('street races: three sprints, a Docks drag strip and drift pad; E at night 
     assert.deepEqual([...new Set(onPad)], ['skate'], 'the drift pad is clear');
     // a sprint, by day and then at night
     const r = await page.evaluate(() => {
-      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 14;
+      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 14; RACE.cops.chance = 0; RACE.cops.seenV = Infinity; // (no police turning up: the city-street-races node test has them)
       const s = raceSpots()[0];
       cars.length = 0;
       const c = spawnOwnedCar('car_sedan', s.x - s.hx * 1.5, s.y - s.hy * 1.5, s.hx, s.hy, true);
@@ -118,7 +118,7 @@ test('the drag tree and the drift run on the HUD; the meets marked on the street
     await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
     await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
     const r = await page.evaluate(() => {
-      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23;
+      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23; RACE.cops.chance = 0; RACE.cops.seenV = Infinity; // (no police turning up: the city-street-races node test has them)
       const hud = [], fill = g.fillText; g.fillText = function (t, ...rest) { hud.push(String(t)); return fill.call(this, t, ...rest); };
       const text = () => { hud.length = 0; render(0); return hud.join('|'); };
       try {

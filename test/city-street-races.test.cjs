@@ -149,3 +149,31 @@ test('the drift pad: the Docks container yard, laid out with no containers in it
   assert.equal(r.spot.name, 'Docks yard drift');
   assert.ok(r.spot.zone[2] - r.spot.zone[0] > 13 && r.spot.zone[3] - r.spot.zone[1] > 13, 'a pad more than 130 m a side');
 });
+
+test('the police: a cruiser seeing you racing, or the race called in a while after the off; one star, the race goes on; no joining while wanted', () => {
+  const ev = driftScene();
+  ev(`RACE_SPOTS.push({ id: 'drag', kind: 'drag', name: 'Test strip', x: 100, y: 130, hx: 1, hy: 0, line: raceLine([[100, 130], [140.23, 130], [150, 130]]), finish: [140.23, 130], end: 150 })`);
+  // how often it's called in, and when
+  assert.equal(ev('raceCallAt("sprint", 0.5)'), null, '70% of races nobody calls it in');
+  assert.equal(ev('raceCallAt("sprint", 0.1, 0)'), 15); assert.equal(ev('raceCallAt("sprint", 0.1, 1)'), 45);
+  assert.equal(ev('raceCallAt("drift", 0)'), null, 'never on the drift pad');
+  // a race under way, called in at 8 s
+  ev('me.x = me.ex = 100.5; me.y = me.ey = 130; me.v = 0; clearWanted(); raceJoin(); race.phase = "go"; race.goT = T; race.callAt = 8');
+  ev('me.v = 2; T += 5'); assert.equal(ev('raceCops(race, me)'), null);
+  ev('T += 3.5'); assert.equal(ev('raceCops(race, me)'), 'called');
+  assert.equal(ev('wanted.stars'), 1); assert.equal(ev('wanted.crime'), 'street racing'); assert.equal(ev('wanted.onScene'), false, 'called in: they\'re on their way');
+  assert.match(ev('msgText'), /called the race in/);
+  assert.equal(ev('raceCops(race, me)'), null, 'once a race'); assert.equal(ev('race.over'), undefined, 'the race goes on');
+  // wanted: can't join the next one
+  ev('race = null; me.v = 0');
+  assert.match(ev('racePromptText()'), /nobody races with the police after you/);
+  ev('money = 500'); assert.equal(ev('raceJoin()'), true); assert.equal(ev('race'), null); assert.equal(ev('money'), 500, 'not charged');
+  // a cruiser looking straight at you at speed, nothing between: seen
+  ev('for (let y = 126; y < 134; y++) for (let x = 96; x < 108; x++) map[idx(x, y)] = 0');
+  ev('clearWanted(); raceJoin(); race.phase = "go"; race.goT = T; race.callAt = null');
+  ev('cars.push(addCar({ kind: "police", type: "car", x: 103, y: 130, hx: -1, hy: 0, patrol: true, body: BLUE }))');
+  ev('me.v = 0.5'); assert.equal(ev('raceCops(race, me)'), null, 'rolling slowly by: nothing to see');
+  ev('me.v = 2'); assert.equal(ev('raceCops(race, me)'), 'seen');
+  assert.deepEqual([ev('wanted.stars'), ev('wanted.onScene')], [1, true]);
+});
+

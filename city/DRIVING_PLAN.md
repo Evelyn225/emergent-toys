@@ -245,8 +245,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   points for the slide angle and speed, a combo that grows every 2 s of sliding (up to x5), banked when you straighten
   up, lost to a knock or a spin. Bronze, silver and gold at 4,000, 12,000 and 25,000 pay $60, $150 and $300 once each. A
   wandering donut in the sports car makes bronze; a near-perfect minute is about 45,000. Best times, wins, the drag
-  record and the drift best are in the save. Not done: races against other players, a series or a championship,
-  betting, cops turning up at a meet, ghost cars of your best run.
+  record and the drift best are in the save. The police (sprints and the drag): a cruiser that sees you racing above
+  43 km/h joins in, and three races in ten somebody calls it in, 15 to 45 s after the off in a sprint (6 to 12 s in
+  the drag), with units there in 10 s. One star for street racing either way; the race goes on and still pays at the
+  finish, but you've then got them to lose, and nobody races with the police after you (the drift pad is a private
+  yard: no police). Not done: races against other players, a series or a championship, betting. (Ghosts of your best
+  run: done, below.)
 - **Ghost replays** (done: `ghosts.js`, `ghost-ui.js`). Your best courier rooftop run and your best time on each
   night sprint are recorded (a sample every 0.2 s, played back on a Catmull-Rom curve) and run again beside you next
   time: a pale cyan see-through mesh of you on foot, or of the car you drove, that hides nothing and nothing hits.
