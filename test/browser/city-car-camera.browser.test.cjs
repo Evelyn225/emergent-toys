@@ -20,7 +20,7 @@ test('camera: V round the three views, the bumper cam, wider with speed, a crash
       wet = rain = snow = snowCover = 0; haze.length = 0; settings.calmFx = false;
       const keys = h => { for (const k of Object.keys(K)) K[k] = false; Object.assign(K, h); };
       const seen = [], render0 = render; // (what each frame is drawn with)
-      render = dt => { seen.push({ fov: FOV, x: px, y: py, a, pitch, eye: null, chase: chaseOn, bumper: bumperOn }); render0(dt); seen.at(-1).eye = eye; };
+      render = (...x) => { if (x[1]) return render0(...x); const f = { fov: FOV, x: px, y: py, a, pitch, eye: null, chase: chaseOn, bumper: bumperOn }; seen.push(f); render0(...x); f.eye = eye; }; // (the frame itself, not the mirror's pass inside it: car-mirror.js)
       const frame = () => { seen.length = 0; renderCameraView(1 / 30); return seen.at(-1); };
       const tick = (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { T += dt; drive(dt); renderCameraView(dt); } };
       const probe = { kind: 'car', type: 'sports', v: 1 };
