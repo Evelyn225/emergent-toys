@@ -16,9 +16,13 @@ const RACE = {
   // now and then somebody calls a race in, a while after the off. One star either way; the race goes on, and the
   // prize is still paid at the finish, but you've then got them to lose.
   cops: { chance: 0.3, sprint: [15, 45], drag: [6, 12], seenV: 1.2 },
+  // the night series: the sprints run in one night score points (by place: pts), against the same three regulars,
+  // one to a grid slot (the slowest first), and whoever has the most when the last is run takes the bonus. Level on
+  // points goes to who has more wins, then more seconds, and so on. Each sprint counts once a night.
+  series: { pts: [10, 6, 4, 2, 1], bonus: 1000, regulars: ['Dex', 'Marisol', 'Kofi'] },
 };
 let race = null; // the one under way: { spot, phase, t0, ... }
-let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0 };
+let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null };
 const raceNight = (t = tod) => t >= RACE.night[0] || t < RACE.night[1];
 let RACE_SPOTS = null;
 function raceSpots() {
@@ -182,8 +186,9 @@ function racePromptText() {
   const what = s.kind === 'sprint' ? `E: race three others · ${s.gates.length} checkpoints · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`
     : s.kind === 'drag' ? `E: a 402 m drag · ${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win`
     : `E: a ${RACE.drift.secs} s drift run · slide for points`;
-  return `${s.name}   ${what}${best ? '   ' + best : ''}`;
+  return `${s.name}   ${what}${best ? '   ' + best : ''}${s.kind === 'sprint' ? '   ' + raceSeriesPrompt(s) : ''}`;
 }
+const raceOrd = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
 function raceJoin(opts = {}) { // opts.vs { id, name }: against another player too (net-race.js), you at opts.slot, them at opts.other
   const s = raceSpotNear();
@@ -192,7 +197,8 @@ function raceJoin(opts = {}) { // opts.vs { id, name }: against another player t
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
-  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id };
+  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id,
+    series: s.kind === 'sprint' && !raceSeriesNow().done.includes(s.id) };
   if (s.kind === 'drift') { Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 }); raceCue('go'); return true; }
   // onto the grid: you at the back, facing up the street; the rivals round you
   const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = opts.slot || slots.at(-1);
@@ -201,9 +207,10 @@ function raceJoin(opts = {}) { // opts.vs { id, name }: against another player t
   const n = s.kind === 'drag' ? 1 : opts.vs ? 2 : 3, types = raceRivalTypes(me);
   for (let k = 0; k < n; k++) {
     const c = addCar({ type: types[k % types.length], x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: pick(BODIES), racer: true, parked: false });
-    c.look = { glow: pick([MAG, CYAN, GREEN, BLUE, RED]), rims: pick(['sport', 'dark', 'chrome']), ...(k === 0 ? { stripe: pick([WHITE, YEL, RED]) } : {}) };
+    c.look = s.kind === 'sprint' ? [{ glow: GREEN, rims: 'dark' }, { glow: MAG, rims: 'chrome', stripe: WHITE }, { glow: CYAN, rims: 'sport', stripe: YEL }][k] // (the regulars: the same look every night)
+      : { glow: pick([MAG, CYAN, GREEN, BLUE, RED]), rims: pick(['sport', 'dark', 'chrome']), ...(k === 0 ? { stripe: pick([WHITE, YEL, RED]) } : {}) };
     racePlace(c, s, slots[k]);
-    race.rivals.push({ car: c, skill: s.kind === 'drag' ? 1 : RACE.rival.skill[k], across: slots[k][0], hint: 0, s: 0, done: null, stuckT: 0, react: RACE.drag.react[0] + Math.random() * (RACE.drag.react[1] - RACE.drag.react[0]) });
+    race.rivals.push({ name: s.kind === 'sprint' ? RACE.series.regulars[k] : null, car: c, skill: s.kind === 'drag' ? 1 : RACE.rival.skill[k], across: slots[k][0], hint: 0, s: 0, done: null, stuckT: 0, react: RACE.drag.react[0] + Math.random() * (RACE.drag.react[1] - RACE.drag.react[0]) });
   }
   if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, hint: 0, across: (opts.other || RACE.grid[2])[0] }); // (driven by them: net-race.js)
   if (s.kind === 'drag') Object.assign(race, { phase: 'tree', foul: false, launch: null, splits: {}, rivalSplits: {}, rivalTime: null });
@@ -331,10 +338,46 @@ function raceEnd(why) {
   const r = race; if (!r || r.over) return;
   r.over = why; r.overT = T;
   if (why !== 'done') r.result = { lost: why };
+  if (r.series) r.result.series = raceSeriesScore(r);
   if (r.vs && typeof netRaceSend === 'function') netRaceSend(r, why); // (racing another player: they hear how it went, net-race.js)
   raceCue(why === 'done' && (r.result.place === 1 || r.result.won) ? 'win' : 'end');
   if (r.kind === 'drift') return;
   if (typeof saveGame === 'function') saveGame();
+}
+
+// ---- the night series (RACE.series). raceRecords.series: { night, done: [sprint ids], res: { name: [place, ...] } },
+// a place of 0 for a sprint you didn't finish; 'You' is you. From another night it's over and a new one starts.
+const raceNightOf = (t = tod, d = dayNum) => t < RACE.night[1] ? d - 1 : d;
+function raceSeriesNow() {
+  const q = raceRecords.series;
+  return q && q.night === raceNightOf() ? q : { night: raceNightOf(), done: [], res: {} };
+}
+const raceSeriesPts = places => places.reduce((n, p) => n + (p > 0 ? RACE.series.pts[p - 1] || 0 : 0), 0);
+function raceSeriesTable(q) { // [[name, points], ...] best first: points, then the most wins, then seconds...
+  const key = ([n, ps]) => [raceSeriesPts(ps), ...RACE.series.pts.map((_, k) => ps.filter(p => p === k + 1).length)];
+  return Object.entries(q.res).map(([n, ps]) => [n, ps, key([n, ps])])
+    .sort((x, y) => { for (let k = 0; k < x[2].length; k++) if (x[2][k] !== y[2][k]) return y[2][k] - x[2][k]; return x[0] === 'You' ? 1 : y[0] === 'You' ? -1 : 0; })
+    .map(([n, , k]) => [n, k[0]]);
+}
+// a sprint for the series over (finished or not): everyone's place into the table, and the bonus once all are run
+function raceSeriesScore(r) {
+  const q = raceSeriesNow(), total = raceSpots().filter(s => s.kind === 'sprint').length;
+  const order = racePlaces().filter(o => o.you ? r.done != null : true);
+  const named = o => o.you ? 'You' : o.v.name;
+  for (const o of order) if (named(o)) (q.res[named(o)] ||= []).push(order.indexOf(o) + 1);
+  if (r.done == null) (q.res.You ||= []).push(0);
+  q.done.push(r.spot.id); raceRecords.series = q;
+  const table = raceSeriesTable(q), last = q.done.length >= total, champ = last && table[0][0] === 'You';
+  const place = table.findIndex(t => t[0] === 'You') + 1;
+  if (champ) { money += RACE.series.bonus; raceRecords.champ++; }
+  return { round: q.done.length, of: total, table, last, champ, place, bonus: champ ? RACE.series.bonus : 0 };
+}
+function raceSeriesPrompt(s) {
+  const q = raceSeriesNow(), total = raceSpots().filter(x => x.kind === 'sprint').length;
+  if (q.done.includes(s.id)) return q.done.length >= total ? 'the series is run for tonight' : 'run tonight: not for the series';
+  if (!q.done.length) return `night series: ${total} sprints, ${fmt$(RACE.series.bonus)} to the winner`;
+  const t = raceSeriesTable(q), at = t.findIndex(x => x[0] === 'You') + 1, mine = t[at - 1]?.[1] ?? 0;
+  return `series ${q.done.length}/${total}: you ${mine} pts, ${at === 1 ? 'leading' : raceOrd(at)}`;
 }
 
 // ---- the rivals
@@ -478,11 +521,18 @@ const raceCue = k => { if (race) race.cues.push(k); };
 
 // ---- saved: the records only (a race under way isn't: it's gone if you load)
 function loadRaces(d) {
-  raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0 }; race = null;
+  raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null }; race = null;
   if (!d || typeof d !== 'object') return;
   for (const k of ['wins', 'races', 'medal']) if (Number.isFinite(d[k]) && d[k] >= 0) raceRecords[k] = Math.floor(d[k]);
   raceRecords.medal = Math.min(raceRecords.medal, RACE.drift.medals.length);
   if (Number.isFinite(d.drift) && d.drift >= 0) raceRecords.drift = d.drift;
   if (d.drag && Number.isFinite(d.drag.et) && d.drag.et > 0 && Number.isFinite(d.drag.trap)) raceRecords.drag = { et: d.drag.et, trap: d.drag.trap };
   if (d.best && typeof d.best === 'object') for (const [k, v] of Object.entries(d.best)) if (/^sprint\d$/.test(k) && Number.isFinite(v) && v > 0) raceRecords.best[k] = v;
+  if (Number.isFinite(d.champ) && d.champ >= 0) raceRecords.champ = Math.floor(d.champ);
+  const q = d.series; // (tonight's series, if the save's from tonight: checked here, dropped by raceSeriesNow otherwise)
+  if (q && Number.isInteger(q.night) && Array.isArray(q.done) && q.res && typeof q.res === 'object') {
+    const done = [...new Set(q.done.filter(k => /^sprint\d$/.test(k)))], res = {};
+    for (const [n, ps] of Object.entries(q.res)) if (typeof n === 'string' && n.length <= 24 && Array.isArray(ps) && ps.length <= done.length && ps.every(p => Number.isInteger(p) && p >= 0 && p <= 8)) res[n] = ps;
+    if (done.length) raceRecords.series = { night: q.night, done, res };
+  }
 }

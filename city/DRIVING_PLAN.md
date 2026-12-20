@@ -269,8 +269,13 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   at a sprint meet, one presses E and flashes their lights, the other presses E to take them on, and both games start
   the sprint with two AI racers and the two of you on the grid (the one who asked at the back). Each game drives its
   own AI racers; the other player is their real car, placed in the order by how far along the route it is, and the
-  finish, or dropping out, goes over the wire. The result says who beat whom. Only the sprints. Not done: a series or
-  a championship, betting, the drag and drift against other players. (Ghosts of your best
+  finish, or dropping out, goes over the wire. The result says who beat whom. Only the sprints. The night series:
+  the three sprints run in one night (21:00 to 05:00) score points by place (10, 6, 4, 2, 1) against the same three
+  regulars, Dex, Marisol and Kofi, one to each grid slot with the same look every night (Kofi the quickest); a sprint
+  you don't finish scores nothing, a sprint run twice counts once, and the table is under each result. Whoever leads
+  once all three are run takes it (level on points: more wins, then more seconds); if it's you, $1,000 on top. The
+  meet's prompt says where you stand. Tonight's table and the titles won are in the save. Not done: betting, the drag
+  and drift against other players. (Ghosts of your best
   run: done, below.)
 - **Ghost replays** (done: `ghosts.js`, `ghost-ui.js`). Your best courier rooftop run and your best time on each
   night sprint are recorded (a sample every 0.2 s, played back on a Catmull-Rom curve) and run again beside you next

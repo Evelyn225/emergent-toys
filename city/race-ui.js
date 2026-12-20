@@ -59,7 +59,6 @@ function raceBox(lines, y, font) { // lines: [text, colour, its own font if not 
   }
   return y;
 }
-const raceOrd = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
 const raceKmh = v => Math.round(Math.abs(v) * 36) + ' km/h';
 function raceArrow(x, y) { // which way the point is from where the car's facing, as an arrow
   const c = me || { hx: Math.cos(a), hy: Math.sin(a), x: px, y: py }, ang = mod(Math.atan2(rel(y - c.y), rel(x - c.x)) - Math.atan2(c.hy, c.hx) + Math.PI, TAU) - Math.PI;
@@ -82,6 +81,7 @@ function drawRaceHud() {
         [`R/T ${res.react != null ? res.react.toFixed(3) : '-'}   ${sp_('sixty', '18 m')}   ${sp_('eighth', '201 m')} @ ${raceKmh(sp.eighth?.v || 0)}`, '#fff'],
         [`402 m  ${res.et.toFixed(2)} s @ ${raceKmh(sp.quarter?.v || 0)}${res.rival != null ? `   them ${res.rival.toFixed(2)}` : ''}${res.record ? '   NEW BEST' : ''}`, '#fff']];
     } else lines = [[`DRIFT ${Math.round(res.score).toLocaleString()}${res.medal ? '   ' + ['', 'BRONZE', 'SILVER', 'GOLD'][res.medal] : ''}${res.pay ? '   +' + fmt$(res.pay) : ''}${res.record ? '   NEW BEST' : ''}`, res.medal ? '#ff4' : '#fff']];
+    if (res.series) lines.push(...raceSeriesLines(res.series));
     raceBox(lines, y0, font);
     return;
   }
@@ -110,6 +110,12 @@ function drawRaceHud() {
   raceBox([[`${raceOrd(place)} of ${r.rivals.length + 1}   CP ${Math.min(r.cp + 1, n)}/${n}   ${raceClock(Math.max(0, t))}`, place === 1 ? '#ff4' : '#fff'],
     ...(g_ ? [[`${g_.last ? 'FINISH' : 'NEXT'} ${raceArrow(g_.x, g_.y)}  ${to} m`, '#fb3']] : []),
     ...(r.offT > 1 ? [['back on the route', '#f86']] : []), ...[ghostGapLine()].filter(Boolean)], y0, font);
+}
+// the night series under a sprint's result: the table, and at the last one who took it
+function raceSeriesLines(q) {
+  const table = q.table.map(([n, p]) => `${n} ${p}`).join(' · ');
+  return [[`Night series ${q.round}/${q.of}:  ${table}`, '#aef'],
+    ...(q.last ? [[q.champ ? `SERIES WON   +${fmt$(q.bonus)}` : `Series: ${raceOrd(q.place)}. ${q.table[0][0]} takes it.`, q.champ ? '#ff4' : '#f86']] : [])];
 }
 // the minimap: the meets after dark (R), and in a sprint the next two checkpoints
 function raceMapMarks(mark) {

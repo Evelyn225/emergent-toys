@@ -127,7 +127,7 @@ test('the drag: held on the tree; throttle before the green is a foul; the times
 test('records load checked: bad numbers and unknown routes are dropped, a race under way is not restored', () => {
   const { ev } = loadCity();
   ev(`loadRaces({ best: { sprint0: 81.5, sprint9: -3, bogus: 50, sprint1: 'x' }, wins: 3.7, races: -1, drag: { et: 11.2, trap: 5.1 }, drift: 6400, medal: 9 })`);
-  assert.deepEqual(JSON.parse(ev('JSON.stringify(raceRecords)')), { best: { sprint0: 81.5 }, wins: 3, races: 0, drag: { et: 11.2, trap: 5.1 }, drift: 6400, medal: 3 });
+  assert.deepEqual(JSON.parse(ev('JSON.stringify(raceRecords)')), { best: { sprint0: 81.5 }, wins: 3, races: 0, drag: { et: 11.2, trap: 5.1 }, drift: 6400, medal: 3, champ: 0, series: null });
   ev(`loadRaces({ drag: { et: 0, trap: 4 }, drift: NaN })`);
   assert.deepEqual([ev('raceRecords.drag'), ev('raceRecords.drift'), ev('race')], [null, 0, null]);
   ev('loadRaces("junk")');
@@ -177,3 +177,58 @@ test('the police: a cruiser seeing you racing, or the race called in a while aft
   assert.deepEqual([ev('wanted.stars'), ev('wanted.onScene')], [1, true]);
 });
 
+
+test('the night series: the three sprints in a night score points against the same regulars; the most points takes the bonus', () => {
+  const ev = driftScene();
+  ev(`RACE_SPOTS = [0, 1, 2].map(k => ({ id: 'sprint' + k, kind: 'sprint', name: 'Sprint ' + k, x: 100, y: 100 + k * 20, hx: 1, hy: 0,
+      line: raceLine([[100, 100 + k * 20], [140, 100 + k * 20]]), gates: [{ x: 140, y: 100 + k * 20, s: 40, last: true }] }));
+    dayNum = 10; tod = 22; money = 5000;
+    // a sprint at meet k: the regulars cross the line in the order given (names), you after 'after' of them, or not at all (null)
+    var sprint = (k, order, after) => {
+      me.x = me.ex = 100.5; me.y = me.ey = 100 + k * 20; me.v = 0; race = null;
+      assert(raceJoin(), 'joined'); race.phase = 'go'; race.goT = T; race.callAt = null;
+      order.forEach((n, j) => { const v = race.rivals.find(v => v.name === n); v.done = 1 + j; v.s = 40; });
+      race.rivals.forEach(v => { if (v.done == null) v.s = 10; });
+      if (after == null) raceEnd('left'); else { race.done = null; race.s = 39; race.rivals.filter(v => !order.slice(0, after).includes(v.name)).forEach(v => { v.done = null; v.s = 30 - order.indexOf(v.name); }); T += after + 0.5; raceFinish(); }
+      return JSON.parse(JSON.stringify(race.result));
+    };
+    var assert = (x, m) => { if (!x) throw new Error(m); };`);
+  assert.deepEqual(JSON.parse(ev('JSON.stringify((raceJoin(), race.rivals.map(v => v.name)))')), ['Dex', 'Marisol', 'Kofi'], 'the regulars, one to a slot');
+  assert.match(ev('race = null, me.x = me.ex = 100.5, racePromptText()'), /night series: 3 sprints, \$1,?000\.00 to the winner/);
+  // round 1: you win (10), Marisol, Kofi, Dex
+  let r = JSON.parse(ev('JSON.stringify(sprint(0, ["Marisol", "Kofi", "Dex"], 0))'));
+  assert.equal(r.place, 1);
+  assert.deepEqual(r.series.table, [['You', 10], ['Marisol', 6], ['Kofi', 4], ['Dex', 2]]);
+  assert.deepEqual([r.series.round, r.series.of, r.series.last], [1, 3, false]);
+  assert.match(ev('me.x = me.ex = 100.5; me.y = me.ey = 100; me.v = 0; race = null; racePromptText()'), /run tonight: not for the series/);
+  assert.match(ev('me.y = me.ey = 120; racePromptText()'), /series 1\/3: you 10 pts, leading/);
+  // a sprint run again doesn't count
+  ev('sprint(0, ["Kofi", "Dex", "Marisol"], 3)');
+  assert.equal(ev('race.result.series'), undefined);
+  // round 2: you drop out; Marisol wins
+  r = JSON.parse(ev('JSON.stringify(sprint(1, ["Marisol", "Dex", "Kofi"], null))'));
+  assert.deepEqual(r.series.table, [['Marisol', 16], ['You', 10], ['Dex', 8], ['Kofi', 8]], 'level on points: Dex has a second, Kofi none');
+  // round 3: Marisol, you, ...: level on 16, she has more wins
+  ev('var before = money');
+  r = JSON.parse(ev('JSON.stringify(sprint(2, ["Marisol", "Dex", "Kofi"], 1))'));
+  assert.deepEqual(r.series.table.slice(0, 2), [['Marisol', 26], ['You', 16]]);
+  assert.deepEqual([r.series.last, r.series.champ, r.series.place, r.series.bonus], [true, false, 2, 0]);
+  assert.equal(ev('money - before'), 150 - 100, 'the second place prize only (less the entry)');
+  assert.match(ev('me.y = me.ey = 140; race = null; racePromptText()'), /the series is run for tonight/);
+  // the next night it starts over; this time you win all three and take the bonus
+  ev('tod = 3; dayNum = 11'); assert.match(ev('racePromptText()'), /the series is run for tonight/, 'still the same night at 3 in the morning');
+  ev('tod = 21.5');
+  assert.match(ev('racePromptText()'), /night series: 3 sprints/);
+  ev('sprint(0, ["Dex", "Kofi", "Marisol"], 0); sprint(1, ["Dex", "Kofi", "Marisol"], 0); before = money');
+  r = JSON.parse(ev('JSON.stringify(sprint(2, ["Dex", "Kofi", "Marisol"], 0))'));
+  assert.deepEqual([r.series.champ, r.series.bonus, r.series.table[0]], [true, 1000, ['You', 30]]);
+  assert.equal(ev('money - before'), 500 + 1000 - 100);
+  assert.equal(ev('raceRecords.champ'), 1);
+  // kept in the save, checked
+  const saved = ev('JSON.stringify(raceRecords)');
+  ev(`loadRaces(${saved})`);
+  assert.deepEqual(JSON.parse(ev('JSON.stringify(raceRecords.series)')), JSON.parse(saved).series);
+  ev(`loadRaces({ champ: 2, series: { night: 11, done: ['sprint0', 'bogus'], res: { You: [1], Dex: [2, 1, 3], Kofi: [-1] } } })`);
+  assert.deepEqual(JSON.parse(ev('JSON.stringify(raceRecords.series)')), { night: 11, done: ['sprint0'], res: { You: [1] } }, 'more places than sprints run, or a bad place: dropped');
+  assert.equal(ev('raceRecords.champ'), 2);
+});
