@@ -44,10 +44,12 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
       out.lifted = { towed: c.towed === t };
       // off down the street: it follows, the same distance behind, never into anything or the truck
       const start = [t.x, t.y];
-      let worst = 0, overlap = 0, gap0 = Math.hypot(rel(c.x - t.x), rel(c.y - t.y)), maxV = 0;
+      // (on the hitch: the towed car's middle stays its own half length from the hitch point, however the two are bent)
+      const onHitch = () => { const [qx, qy] = towHitch(t); return Math.hypot(rel(c.x - qx), rel(c.y - qy)) - carFootprint(c)[0]; };
+      let worst = 0, overlap = 0, maxV = 0;
       for (let i = 0; i < 150; i++) {
         step(1, { KeyW: 1, ...(i > 60 && i < 90 ? { KeyD: 1 } : {}) });
-        worst = Math.max(worst, Math.abs(Math.hypot(rel(c.x - t.x), rel(c.y - t.y)) - gap0));
+        worst = Math.max(worst, Math.abs(onHitch()));
         if (!carBodyClear(c.x, c.y, c.hx, c.hy)) overlap++;
         maxV = Math.max(maxV, Math.abs(t.v));
       }
@@ -84,7 +86,7 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
     assert.equal(r.near.prompt, 'E: hook it up', `backed up ${r.near.frames} frames`);
     assert.equal(r.hooked, true); assert.equal(r.lifted.towed, true);
     assert.ok(r.follow.moved > 1, `towed it ${r.follow.moved}`);
-    assert.ok(r.follow.worst < 0.02, `it stays on the hitch: ${r.follow.worst}`);
+    assert.ok(r.follow.worst < 1e-4, `it stays on the hitch: ${r.follow.worst}`);
     assert.equal(r.follow.overlap, 0, 'never into anything');
     assert.ok(r.follow.maxV <= 1.6 + 1e-9, `slower with it on: ${r.follow.maxV}`);
     assert.equal(r.yardPrompt, 'E: drop it off');
