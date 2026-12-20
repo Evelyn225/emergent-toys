@@ -8,6 +8,8 @@
 // green goes over the wire when you cross the line, and whoever's quicker wins once both times are in (street-races.js
 // raceDragWait), so the lag between the games doesn't decide it. The drift pad: a drift-off, both of you on the pad
 // for the same 60 s from the off, and the scores swapped at the end (the higher wins; nothing's paid for it).
+// Ghosts too (netGhostAsk / netGhostMessage, at the end): starting a sprint, a drag or a courier run asks the others
+// for their best on it (ghostAsk), and a quicker one than yours runs beside you instead (ghost).
 const NET_RACE = { ask: 20, still: 0.4 }; // an ask lasts this long (s); "stopped" for the other car (units/s)
 const netRaceKind = s => s && (s.kind === 'sprint' || s.kind === 'drag' || s.kind === 'drift');
 const netRaceLanes = s => s.kind === 'drag' ? { asker: [-0.4, 0], taker: [0.4, 0] } : { asker: RACE.grid[3], taker: RACE.grid[2] }; // (where each of you starts)
@@ -107,4 +109,24 @@ function netRaceStep() {
   if (!p || !net.on) { v.out = true; return; }
   if (!q || q.mode !== 'drive' || q.rk !== 'out') return;
   const at = raceProgress(race.spot.line, q.x, q.y, v.hint); v.hint = at.seg; v.s = at.s;
+}
+
+// ---- ghosts (ghosts.js): starting a run that can have one, everyone here is asked for their best on it; each answers
+// with theirs, if they have one on the same streets, and the quickest is the one that runs beside you (if it beats yours)
+function netGhostAsk(run) {
+  if (!netShared()) return;
+  net.tx.send('ghostAsk', { id: run.id, sig: run.sig });
+}
+function netGhostMessage(type, data, from, p, now) {
+  if (type !== 'ghostAsk' && type !== 'ghost') return false;
+  if (!data || typeof data !== 'object' || !netAllow(p.ghostBucket ||= {}, now, 3, 4)) return true; // (a few, then one every 3 s)
+  if (type === 'ghostAsk') {
+    const g = typeof data.sig === 'string' ? ghostForPeer(data.id, data.sig) : null;
+    if (g) net.tx.send('ghost', g, from);
+    return true;
+  }
+  const run = ghostRun(), g = ghostFromPeer(data, p.name || 'Someone', from);
+  if (g && run && run.id === data.id && ghostFor(run) === g && settings.ghosts !== false)
+    say(`${p.name || 'Someone'}'s best is on the line with you: ${g.secs.toFixed(2)} s.`, 4);
+  return true;
 }

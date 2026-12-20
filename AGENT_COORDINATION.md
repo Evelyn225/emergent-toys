@@ -73,6 +73,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `city/ghosts.js` and `city/ghost-ui.js` (their own localStorage key, `ascii-city-ghosts`, not the save). Hooks: the
   main loop calls `stepGhosts` after `stepRace`; courier.js's `finishCourier` and street-races.js's `raceFinish` call
   `ghostDone`; render.js calls `drawGhosts` after `drawPeers`; `settings.ghosts` (state.js) with a pause-menu toggle.
+  Other players' ghosts: `netGhostAsk` / `netGhostMessage` at the end of net-race.js; net.js has `ghostAsk` and
+  `ghost` in NET_TYPES and calls `netGhostMessage` after `netRaceMessage`.
   Speed cameras: owns `city/speed-cameras.js` and `city/speed-camera-ui.js`. Hooks: the main loop calls
   `stepSpeedCams` after `stepGhosts`; city-sprites.js calls `drawSpeedCams`; hud.js calls `drawSpeedCamFlash` before
   the HUD text; save.js keeps `speedCams`. A car inside a solid can always drive out: main.js's wall check uses

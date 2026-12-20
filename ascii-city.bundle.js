@@ -13854,14 +13854,19 @@ function courierLadderNear() {
 // every drag (in a car; the drag's best by elapsed time, its ghost in your own lane, the other being taken) is recorded as you go; when it's a new best, the recording is kept, and the next time you run that route
 // the ghost runs it too, at the pace you set: a pale cyan you (or your car), see-through, that nothing hits. In a sprint
 // the HUD says how far ahead or behind it you are. Kept in their own localStorage entry, not the save (ghost-ui.js).
+// In a room with other players, starting a run asks them for theirs (net-race.js): the quickest of their bests and
+// yours is the one that runs, and the HUD names whose it is. Theirs are kept for the visit, not stored.
 const GHOST = {
   dt: 0.2,    // seconds between samples (played back on a smooth curve through them)
   maxT: 600,  // a run longer than 10 minutes isn't recorded
   linger: 1,  // seconds the ghost waits at the finish before it goes
   v: 1,
+  peerSecs: 300, // a run longer than this isn't sent to other players (a sprint's about a minute)
 };
 let ghosts = {};      // route id -> { secs, kind: 'car' | 'foot', sig, car: { type, body, look } (a car), pts: [x, y, z, a, p, ...] }
 let ghostRec = null;  // the run being recorded: { id, kind, sig, car, pts }
+let peerGhosts = {};  // route id -> the quickest another player has sent: as ghosts, with { name, from }
+let ghostAsked = null; // the run other players were last asked about (its id and sig)
 let ghostsRead = false; // (read from storage the first time there's a run: ghost-ui.js; by then the city's built)
 // p: in a car, how far along the race line (for the gap); on foot, what you were doing
 const GHOST_POSE = ['stand', 'walk', 'run', 'reach', 'crouch'];
@@ -13900,6 +13905,9 @@ function ghostPush(rec, s) { for (const v of s) rec.pts.push(ghostRound(v)); }
 function stepGhosts() {
   const run = ghostRun();
   if (run && !ghostsRead) { ghostsRead = true; if (typeof ghostLoadStore === 'function') ghostLoadStore(); }
+  const ask = run && !run.hold ? run.id + '@' + run.sig : null;
+  if (ask && ask !== ghostAsked && settings.ghosts !== false && typeof netGhostAsk === 'function') netGhostAsk(run); // (net-race.js)
+  ghostAsked = ask || (run?.hold ? ghostAsked : null);
   if (run?.hold) return;
   if (!run || run.grid) { ghostRec = null; return; }
   if (!ghostRec || ghostRec.id !== run.id || run.t + 1e-6 < (ghostRec.pts.length / 5 - 1) * GHOST.dt) // (a new run, or the clock went back: a load)
@@ -13938,18 +13946,24 @@ function ghostAt(g, t) {
   const turn = Math.atan2(Math.sin(p2[3] - p1[3]), Math.cos(p2[3] - p1[3]));
   return { x, y, z: p1[2] + (p2[2] - p1[2]) * f, a: p1[3] + turn * f, p: f < 0.5 ? p1[4] : p2[4], s: p1[4] + (p2[4] - p1[4]) * f, f };
 }
+// the ghost for a run: your best, or another player's if theirs is quicker (it has their name on it)
+function ghostFor(run) {
+  const fits = g => g && g.sig === run.sig && g.kind === run.kind ? g : null;
+  const own = fits(ghosts[run.id]), theirs = fits(peerGhosts[run.id]);
+  return theirs && (!own || theirs.secs < own.secs) ? theirs : own;
+}
 // the ghost to show now, or null: { x, y, z, a, p, kind, car, g }
 function ghostView() {
   if (settings.ghosts === false || !ghostsRead) return null;
   const run = ghostRun(); if (!run) return null;
-  const g = ghosts[run.id];
-  if (!g || g.sig !== run.sig || g.kind !== run.kind || run.t > g.secs + GHOST.linger) return null;
+  const g = ghostFor(run);
+  if (!g || run.t > g.secs + GHOST.linger) return null;
   return { ...ghostAt(g, run.t), kind: g.kind, car: g.car, g, t: run.t };
 }
 // in a sprint: seconds behind the ghost (+) or ahead of it (-), from when it was where you are now along the line
 function ghostGap() {
   const run = ghostRun(); if (!run || run.grid || run.kind !== 'car' || settings.ghosts === false) return null;
-  const g = ghosts[run.id]; if (!g || g.sig !== run.sig) return null;
+  const g = ghostFor(run); if (!g) return null;
   const s = race.s || 0, n = g.pts.length / 5;
   if (!(s > 1)) return null;
   for (let k = 1; k < n; k++) {
@@ -13963,17 +13977,35 @@ function ghostGap() {
 
 // ---- kept (ghost-ui.js reads and writes them): checked on the way in, as a save is
 function ghostsData() { return { v: GHOST.v, layout: CITY_LAYOUT_ID, ghosts }; }
+// one ghost as stored or sent: the shape we expect, or null. maxT: the longest run taken
+function ghostCheck(id, g, maxT = GHOST.maxT) {
+  if (typeof id !== 'string' || !/^(sprint\d|drag|courier:[a-z0-9_-]{1,40})$/.test(id) || !g || typeof g !== 'object' || !['car', 'foot'].includes(g.kind) || typeof g.sig !== 'string' || g.sig.length > 24) return null;
+  if (!Number.isFinite(g.secs) || g.secs <= 0 || g.secs > maxT + 1) return null;
+  if (!Array.isArray(g.pts) || g.pts.length < 10 || g.pts.length % 5 || g.pts.length > 5 * (maxT / GHOST.dt + 3) || !g.pts.every(Number.isFinite)) return null;
+  const look = g.car?.look && typeof g.car.look === 'object' ? (typeof loadLook === 'function' ? loadLook(g.car.look) : g.car.look) : undefined; // (as a save's: car-tuning.js)
+  const car = g.kind === 'car' && g.car && Object.hasOwn(VEHICLES, g.car.type) ? { type: g.car.type, body: Number.isFinite(g.car.body) ? g.car.body : undefined, look } : undefined;
+  if (g.kind === 'car' && !car) return null;
+  return { secs: g.secs, kind: g.kind, sig: g.sig, car, pts: g.pts, end: Number.isFinite(g.end) ? clamp(g.end, 0, GHOST.dt) : GHOST.dt };
+}
 function loadGhosts(d) {
   ghosts = {}; ghostRec = null; ghostsRead = true;
   if (!d || typeof d !== 'object' || d.v !== GHOST.v || d.layout !== CITY_LAYOUT_ID || !d.ghosts || typeof d.ghosts !== 'object') return;
-  for (const [id, g] of Object.entries(d.ghosts)) {
-    if (!/^(sprint\d|drag|courier:[a-z0-9_-]+)$/.test(id) || !g || !['car', 'foot'].includes(g.kind) || typeof g.sig !== 'string') continue;
-    if (!Number.isFinite(g.secs) || g.secs <= 0 || g.secs > GHOST.maxT + 1) continue;
-    if (!Array.isArray(g.pts) || g.pts.length < 10 || g.pts.length % 5 || g.pts.length > 5 * (GHOST.maxT / GHOST.dt + 3) || !g.pts.every(Number.isFinite)) continue;
-    const car = g.kind === 'car' && g.car && VEHICLES[g.car.type] ? { type: g.car.type, body: Number.isFinite(g.car.body) ? g.car.body : undefined, look: g.car.look && typeof g.car.look === 'object' ? g.car.look : undefined } : undefined;
-    if (g.kind === 'car' && !car) continue;
-    ghosts[id] = { secs: g.secs, kind: g.kind, sig: g.sig, car, pts: g.pts, end: Number.isFinite(g.end) ? clamp(g.end, 0, GHOST.dt) : GHOST.dt };
-  }
+  for (const [id, g] of Object.entries(d.ghosts)) { const ok = ghostCheck(id, g); if (ok) ghosts[id] = ok; }
+}
+// ---- other players' (net-race.js carries them): yours to send, for a run they're starting, or null
+function ghostForPeer(id, sig) {
+  if (!ghostsRead && typeof ghostLoadStore === 'function') ghostLoadStore();
+  const g = typeof id === 'string' && Object.hasOwn(ghosts, id) ? ghosts[id] : null;
+  if (!g || g.sig !== sig || g.secs > GHOST.peerSecs) return null;
+  return { id, v: GHOST.v, secs: g.secs, kind: g.kind, sig: g.sig, car: g.car, pts: g.pts, end: g.end };
+}
+// theirs, sent: kept if it's the quickest anyone's sent for that run. Returns it kept (with name), or null
+function ghostFromPeer(d, name, from) {
+  if (!d || typeof d !== 'object' || d.v !== GHOST.v) return null;
+  const g = ghostCheck(d.id, d, GHOST.peerSecs); if (!g) return null;
+  const was = peerGhosts[d.id];
+  if (was && was.sig === g.sig && was.from !== from && was.secs <= g.secs) return null;
+  return peerGhosts[d.id] = { ...g, name, from };
 }
 // ===== speed cameras: yellow boxes on poles at the kerb, mid-block on streets round town. Go through one over the
 // limit (50 km/h, with 10 km/h of grace) and it flashes: the fine goes in the post. In a car that's yours, the letter's
@@ -47000,10 +47032,11 @@ function drawGhosts() {
   const gait = pose === 'walk' || pose === 'run' ? pose + (Math.floor(g.t * (pose === 'run' ? 12 : 8)) & 7) : pose;
   ghostPaint(() => drawFigure(vx, vy, g.z, 0.175, fx, fy, GHOST_LOOK(), gait, { light: 8 }));
 }
-// in a sprint: the gap to your best, for the race HUD (race-ui.js)
+// in a sprint or a drag: the gap to the ghost (your best, or another player's quicker one), for the race HUD (race-ui.js)
 function ghostGapLine() {
   const gap = ghostGap(); if (gap == null) return null;
-  return [`GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
+  const who = ghostFor(ghostRun())?.name; // (another player's best: ghosts.js)
+  return [`${who ? who.toUpperCase().slice(0, 12) + "'S " : ''}GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
 }
 // ===== the speed cameras on screen (speed-cameras.js): a yellow box with its lens on a grey pole at the kerb, the
 // lens going white when it fires; the flash over the whole view (soft with Reduce flashing on), and the shutter's click.
@@ -63855,7 +63888,7 @@ function drawFerries() {
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -64008,6 +64041,7 @@ function netReceive(type, data, from) {
   if (netEmergencyMessage(type,data,from,p))return;
   if (netCarMessage(type, data, from, p, now)) return;
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
+  if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
@@ -65559,6 +65593,8 @@ if (netPendingCode) setTimeout(() => say(`You've been invited to room "${netPend
 // green goes over the wire when you cross the line, and whoever's quicker wins once both times are in (street-races.js
 // raceDragWait), so the lag between the games doesn't decide it. The drift pad: a drift-off, both of you on the pad
 // for the same 60 s from the off, and the scores swapped at the end (the higher wins; nothing's paid for it).
+// Ghosts too (netGhostAsk / netGhostMessage, at the end): starting a sprint, a drag or a courier run asks the others
+// for their best on it (ghostAsk), and a quicker one than yours runs beside you instead (ghost).
 const NET_RACE = { ask: 20, still: 0.4 }; // an ask lasts this long (s); "stopped" for the other car (units/s)
 const netRaceKind = s => s && (s.kind === 'sprint' || s.kind === 'drag' || s.kind === 'drift');
 const netRaceLanes = s => s.kind === 'drag' ? { asker: [-0.4, 0], taker: [0.4, 0] } : { asker: RACE.grid[3], taker: RACE.grid[2] }; // (where each of you starts)
@@ -65658,6 +65694,26 @@ function netRaceStep() {
   if (!p || !net.on) { v.out = true; return; }
   if (!q || q.mode !== 'drive' || q.rk !== 'out') return;
   const at = raceProgress(race.spot.line, q.x, q.y, v.hint); v.hint = at.seg; v.s = at.s;
+}
+
+// ---- ghosts (ghosts.js): starting a run that can have one, everyone here is asked for their best on it; each answers
+// with theirs, if they have one on the same streets, and the quickest is the one that runs beside you (if it beats yours)
+function netGhostAsk(run) {
+  if (!netShared()) return;
+  net.tx.send('ghostAsk', { id: run.id, sig: run.sig });
+}
+function netGhostMessage(type, data, from, p, now) {
+  if (type !== 'ghostAsk' && type !== 'ghost') return false;
+  if (!data || typeof data !== 'object' || !netAllow(p.ghostBucket ||= {}, now, 3, 4)) return true; // (a few, then one every 3 s)
+  if (type === 'ghostAsk') {
+    const g = typeof data.sig === 'string' ? ghostForPeer(data.id, data.sig) : null;
+    if (g) net.tx.send('ghost', g, from);
+    return true;
+  }
+  const run = ghostRun(), g = ghostFromPeer(data, p.name || 'Someone', from);
+  if (g && run && run.id === data.id && ghostFor(run) === g && settings.ghosts !== false)
+    say(`${p.name || 'Someone'}'s best is on the line with you: ${g.secs.toFixed(2)} s.`, 4);
+  return true;
 }
 // Invited homes share their equipment and TV through the homeowner. Guests keep
 // their own bags; the owner's game reserves workshop supplies and awards output.

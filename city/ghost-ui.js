@@ -41,8 +41,9 @@ function drawGhosts() {
   const gait = pose === 'walk' || pose === 'run' ? pose + (Math.floor(g.t * (pose === 'run' ? 12 : 8)) & 7) : pose;
   ghostPaint(() => drawFigure(vx, vy, g.z, 0.175, fx, fy, GHOST_LOOK(), gait, { light: 8 }));
 }
-// in a sprint: the gap to your best, for the race HUD (race-ui.js)
+// in a sprint or a drag: the gap to the ghost (your best, or another player's quicker one), for the race HUD (race-ui.js)
 function ghostGapLine() {
   const gap = ghostGap(); if (gap == null) return null;
-  return [`GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
+  const who = ghostFor(ghostRun())?.name; // (another player's best: ghosts.js)
+  return [`${who ? who.toUpperCase().slice(0, 12) + "'S " : ''}GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
 }

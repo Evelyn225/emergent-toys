@@ -294,3 +294,61 @@ test('net race with money on it: the stake set with X goes with the ask, both pa
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('net ghosts: starting a sprint asks the others for their best; theirs, quicker than yours, runs with their name on it; yours goes to them', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 640 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; money = 1000; loadRaces(null); tod = 23; RACE.cops.chance = 0; RACE.cops.seenV = Infinity;
+      const s = raceSpots().find(o => o.kind === 'sprint'), sent = [];
+      Object.assign(net, { on: true, tx: { send: (type, data, to) => sent.push([type, JSON.parse(JSON.stringify(data)), to]) }, selfId: 'me', carN: 0, mine: new Set(), cars: new Map(), taken: new Map(), balls: new Map(), ballGone: new Map(), peers: new Map(), raceAsk: null, raceInvite: null });
+      const them = { id: 'them', name: 'Robin', hello: { look: netCheckLook({}) }, snaps: [], stale: false };
+      net.peers.set('them', them);
+      // a run down the route at v units a second, as a ghost
+      const ghostOf = v => {
+        const pts = [], n = Math.floor(s.line.len / v / GHOST.dt);
+        for (let k = 0; k <= n; k++) { const d = Math.min(s.line.len, v * k * GHOST.dt), p = raceAt(s.line, d); pts.push(p[0], p[1], 0, Math.atan2(p[3], p[2]), d); }
+        return { secs: n * GHOST.dt, kind: 'car', sig: ghostSig(s.x, s.y), car: { type: 'car', body: 2, look: { stripe: WHITE } }, pts, end: GHOST.dt };
+      };
+      ghosts = { [s.id]: ghostOf(3) }; ghostsRead = true;
+      const out = {};
+      // they ask for yours: it goes to them, and only for the same streets
+      netReceive('ghostAsk', { id: s.id, sig: ghostSig(s.x, s.y) }, 'them');
+      out.sentMine = sent.filter(m => m[0] === 'ghost').map(m => [m[1].id, m[1].pts.length === ghosts[s.id].pts.length, m[1].car.look.stripe === WHITE, m[2]]);
+      sent.length = 0; netReceive('ghostAsk', { id: s.id, sig: '1,2' }, 'them'); out.wrongSig = sent.length;
+      // you pull up and join: they're asked, once
+      race = null; cars.length = 0; owned.cars.length = 0;
+      const c = spawnOwnedCar('car_sedan', s.x - s.hx * 1.2, s.y - s.hy * 1.2, s.hx, s.hy, true);
+      me = c; c.player = true; mode = 'drive'; c.v = 0; px = c.x; py = c.y; a = Math.atan2(s.hy, s.hx); c.travelA = a;
+      sent.length = 0; raceJoin(); stepGhosts(); stepGhosts();
+      out.asked = sent.map(m => [m[0], m[1].id, m[2] ?? null]);
+      // theirs comes back, quicker: you're told, it's the one on the line, and the HUD names it
+      msgText = ''; netReceive('ghost', { id: s.id, v: GHOST.v, ...ghostOf(5) }, 'them');
+      out.said = msgText;
+      out.shown = ghostFor(ghostRun())?.name;
+      race.phase = 'go'; race.goT = T - 10; race.s = 30;
+      out.gap = ghostGapLine();
+      render(0); present();
+      // a flood of asks: a few answers, then no more
+      sent.length = 0; them.ghostBucket = {};
+      for (let k = 0; k < 20; k++) netReceive('ghostAsk', { id: s.id, sig: ghostSig(s.x, s.y) }, 'them');
+      out.flood = sent.length;
+      race = null; net.on = false; net.peers.clear();
+      return out;
+    });
+    assert.equal(r.sentMine.length, 1);
+    assert.deepEqual(r.sentMine[0].slice(1), [true, true, 'them']);
+    assert.equal(r.wrongSig, 0);
+    assert.equal(r.asked.length, 1, `asked once: ${JSON.stringify(r.asked)}`);
+    assert.equal(r.asked[0][0], 'ghostAsk'); assert.equal(r.asked[0][2], null, 'everyone here');
+    assert.match(r.said, /Robin's best is on the line with you/);
+    assert.equal(r.shown, 'Robin');
+    assert.match(r.gap[0], /^ROBIN'S GHOST \+/, `behind theirs: ${r.gap[0]}`);
+    assert.equal(r.flood, 4);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

@@ -333,7 +333,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   Off in the pause menu (Ghost of your best run). The drag too: your best run on the strip (best by elapsed time, kept
   with the record) waits on the line through the tree and goes from the green, in your own lane rather than the next
   (the AI or the other player is in that one), with GHOST +/- on the way down; against another player it ends where
-  you crossed, not where you'd rolled to by the time their time came. Not done: other players' ghosts.
+  you crossed, not where you'd rolled to by the time their time came. Other players' ghosts: in a room, starting a
+  sprint, a drag or a courier run asks everyone else for their best on it (`ghostAsk`, net-race.js); each sends
+  theirs if they have one on the same streets and it's under 5 minutes (`ghost`, checked as a save's ghost is, the
+  car's looks as a save's). The quickest anyone's sent is kept for the visit (not stored), and if it beats yours it's
+  the one that runs: you're told ("Robin's best is on the line with you: 52.40 s") and the HUD reads ROBIN'S GHOST
+  +/-. A few asks a player, then one every 3 s.
 - **Speed cameras** (done: `speed-cameras.js`, `speed-camera-ui.js`). 18 round town, mid-block on named streets,
   at least 3 blocks apart: a yellow box with its lens on a pole at the kerb. Through one over 60 km/h (a 50 limit,
   10 of grace) and it flashes (the lens and the whole view; soft with Reduce flashing on) with a shutter click. The

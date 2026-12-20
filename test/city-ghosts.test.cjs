@@ -1,6 +1,7 @@
 'use strict';
 // Ghost replays (city/ghosts.js, DRIVING_PLAN.md tier 5): a best run is recorded and played back on the next try, on
-// foot (a courier rooftop run) and in a car (a night sprint), with the gap to it in a sprint; kept and checked on load.
+// foot (a courier rooftop run) and in a car (a night sprint), with the gap to it in a sprint; kept and checked on load;
+// another player's quicker one, sent over (net-race.js), runs in place of yours.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadCity } = require('./helpers/load-city.cjs');
@@ -176,4 +177,66 @@ test('kept: written and read back the same; bad or out-of-place ghosts dropped',
   // a ghost from a route that's moved since (the city built differently) isn't shown
   ev(`loadGhosts(JSON.parse(${JSON.stringify(data)})); ghosts["courier:" + route.id].sig = "1,2"; mode = 'room'; startCourier(route.id); mode = 'roof'`);
   assert.equal(ev('ghostView()'), null);
+});
+
+test('other players\' ghosts: asked for on the grid, a quicker one than yours runs instead, junk and slower ones dropped', () => {
+  const { ev } = loadCity();
+  ev(`tod = 23; money = 2000; loadRaces(null); mode = 'drive'; me = addCar({ type: 'sports', x: 0, y: 0, hx: 1, hy: 0, body: RED }); me.player = true;
+    const nodes = []; for (let k = 0; k <= 6; k++) nodes.push([20 + k, 20]); for (let k = 1; k <= 3; k++) nodes.push([26, 20 + k]);
+    RACE_SPOTS = [raceSprintSpot(nodes, 'sprint0', 'Test sprint')];
+    var S = RACE_SPOTS[0], asked = [];
+    globalThis.netGhostAsk = run => asked.push(run.id + '@' + run.sig); // (net-race.js, in the game)
+    var sprint = v => {
+      me.x = me.ex = S.x; me.y = me.ey = S.y; me.v = 0;
+      if (!raceJoin()) throw new Error('not joined');
+      for (const rv of race.rivals) rv.car.x = rv.car.ex = -500;
+      race.rivals = [];
+      let d = 3, gaps = [];
+      for (let k = 0; k < 30 * 120 && race && !race.over; k++) {
+        T += 1 / 30;
+        if (race.phase === 'go') { d += v / 30; const p = raceAt(S.line, d); me.x = me.ex = p[0]; me.y = me.ey = p[1]; me.hx = p[2]; me.hy = p[3]; me.v = v; }
+        stepRace(1 / 30); stepGhosts();
+        if (race && !race.over && race.phase === 'go' && k % 30 === 0) gaps.push(ghostGap());
+      }
+      const res = race.result; T += 7; stepRace(0);
+      return { res, gaps };
+    }`);
+  // a quick run (5 u/s), as another player would have it to send
+  ev('sprint(5)');
+  assert.equal(ev('asked.length'), 1, 'asked once, on the grid (not again at the green)');
+  assert.match(ev('asked[0]'), /^sprint0@/);
+  const theirs = ev('JSON.stringify(ghostForPeer("sprint0", ghostSig(S.x, S.y)))');
+  assert.ok(theirs && JSON.parse(theirs).pts.length > 10);
+  assert.equal(ev('ghostForPeer("sprint0", "1,2")'), null, 'not for a route somewhere else');
+  assert.equal(ev('ghostForPeer("sprint1", ghostSig(S.x, S.y))'), null, 'nor one you have no ghost for');
+  // now yours is a slower one (4 u/s)
+  ev('ghosts = {}; raceRecords.best = {}; sprint(4)');
+  const mine = ev('ghosts.sprint0.secs');
+  // theirs comes in: it's the one that runs, with their name on it
+  assert.ok(ev(`!!ghostFromPeer(${theirs}, 'Robin', 'p1')`));
+  ev('me.x = me.ex = S.x; me.y = me.ey = S.y; me.v = 0; raceJoin()');
+  assert.equal(ev('ghostFor(ghostRun()).name'), 'Robin');
+  assert.ok(ev('ghostFor(ghostRun()).secs') < mine - 1);
+  ev('T += 7; raceEnd("left"); T += 7; stepRace(0)');
+  const run = JSON.parse(ev('JSON.stringify(sprint(4))'));
+  const gs = run.gaps.filter(x => x != null);
+  assert.ok(gs.length > 5 && gs.at(-1) > 1, `behind Robin's: ${gs.map(x => x.toFixed(2))}`);
+  // someone else's slower one doesn't replace it; Robin's own slower one does (it's their latest best)
+  const slower = JSON.stringify({ ...JSON.parse(theirs), secs: JSON.parse(theirs).secs + 5 });
+  assert.equal(ev(`ghostFromPeer(${slower}, 'Sam', 'p2')`), null);
+  assert.equal(ev('peerGhosts.sprint0.name'), 'Robin');
+  // junk is dropped
+  const t = JSON.parse(theirs);
+  for (const [why, d] of Object.entries({
+    'an old version': { ...t, v: 0 }, 'an unknown route': { ...t, id: 'nowhere' }, 'a broken sample': { ...t, pts: [...t.pts.slice(0, -1), 'x'] },
+    'too long to send': { ...t, secs: 400 }, 'a car of no kind': { ...t, car: { type: 'hovercraft' } },
+  })) {
+    assert.equal(ev(`ghostFromPeer(${JSON.stringify(d)}, 'Kit', 'p3')`), null, why);
+  }
+  const look = JSON.parse(ev(`JSON.stringify(ghostFromPeer(${JSON.stringify({ ...t, car: { ...t.car, look: { stripe: 'evil', tint: 1 } } })}, 'Robin', 'p1').car.look)`));
+  assert.deepEqual(look, { tint: 1 }, 'their looks checked as a save\'s');
+  // a quicker one of your own: yours runs again
+  ev('ghosts.sprint0.secs = 1');
+  ev('me.x = me.ex = S.x; me.y = me.ey = S.y; me.v = 0; raceJoin()');
+  assert.equal(ev('ghostFor(ghostRun()).name'), undefined);
 });
