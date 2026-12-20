@@ -321,7 +321,10 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   time: a pale cyan see-through mesh of you on foot, or of the car you drove, that hides nothing and nothing hits.
   In a sprint it waits with you on the grid and the HUD shows GHOST +/- seconds, from when it was where you are along
   the line. Kept in their own storage entry (`ascii-city-ghosts`), checked on load, dropped if the route has moved.
-  Off in the pause menu (Ghost of your best run). Not done: the drag (a ghost in the next lane), other players' ghosts.
+  Off in the pause menu (Ghost of your best run). The drag too: your best run on the strip (best by elapsed time, kept
+  with the record) waits on the line through the tree and goes from the green, in your own lane rather than the next
+  (the AI or the other player is in that one), with GHOST +/- on the way down; against another player it ends where
+  you crossed, not where you'd rolled to by the time their time came. Not done: other players' ghosts.
 - **Speed cameras** (done: `speed-cameras.js`, `speed-camera-ui.js`). 18 round town, mid-block on named streets,
   at least 3 blocks apart: a yellow box with its lens on a pole at the kerb. Through one over 60 km/h (a 50 limit,
   10 of grace) and it flashes (the lens and the whole view; soft with Reduce flashing on) with a shutter click. The

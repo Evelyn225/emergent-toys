@@ -110,6 +110,7 @@ function drawRaceHud() {
     else lines.push([`${Math.max(0, t).toFixed(2)} s   ${raceKmh(me?.v || 0)}   ${Math.max(0, Math.round(rel((me?.x ?? s.x) - s.x) * 10))} / 402 m`, '#fff']);
     if (r.foul) lines.push(['RED LIGHT', '#f44', font]);
     if (r.waitT != null) lines.push([`over the line: waiting for ${r.rivals[0]?.name ? r.rivals[0].name + "'s" : 'their'} time...`, '#aef', font]);
+    else if (r.phase === 'go') { const g = ghostGapLine(); if (g) lines.push([...g, font]); } // (your best run: ghosts.js)
     raceBox(lines, y0, r.phase === 'tree' ? big : font);
     return;
   }

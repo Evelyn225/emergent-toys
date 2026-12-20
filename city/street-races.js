@@ -335,7 +335,7 @@ function raceFinish(el = T - race.goT) {
   r.done = el;
   const h = raceDragHuman(r);
   if (h && !r.foul && h.done == null && !h.out && r.waitT == null) {
-    r.waitT = T; raceCue('finish');
+    r.waitT = T; raceCue('finish'); r.ghostAt = typeof ghostSelf === 'function' ? ghostSelf('car') : null; // (where you crossed, for the ghost: ghosts.js)
     if (typeof netRaceSend === 'function') { netRaceSend(r, 'done'); r.sent = true; }
     return;
   }
@@ -351,6 +351,7 @@ function raceFinish(el = T - race.goT) {
     if (won) { money += RACE.drag.prize; raceRecords.wins++; }
     const record = !r.foul && (!raceRecords.drag || et < raceRecords.drag.et);
     if (record) raceRecords.drag = { et, trap: r.splits.quarter.v };
+    if (typeof ghostDone === 'function') ghostDone('drag', el, record, r.ghostAt); // (a new best keeps its ghost: ghosts.js)
     r.result = { won, foul: r.foul, react: r.launch, et, splits: r.splits, rival: rt, prize: won ? RACE.drag.prize : 0, record,
       ...rv.human && { vs: { name: rv.name, beat: won, foul: !!rv.foul } } };
   }

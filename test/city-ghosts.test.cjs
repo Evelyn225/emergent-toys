@@ -102,6 +102,60 @@ test('a sprint: the ghost car on the line, and how far ahead or behind it you ar
   assert.ok(ev('ghosts.sprint0.secs') < g.secs - 1);
 });
 
+test('the drag: your best run on the strip, from the green, in your lane; the gap on the way down; a jumped start keeps nothing', () => {
+  const { ev } = loadCity();
+  ev(`tod = 23; money = 5000; loadRaces(null); mode = 'drive'; me = addCar({ type: 'sports', x: 100.5, y: 130, hx: 1, hy: 0, body: RED }); me.player = true;
+    RACE_SPOTS = [{ id: 'drag', kind: 'drag', name: 'Test strip', x: 100, y: 130, hx: 1, hy: 0, line: raceLine([[100, 130], [140.23, 130], [150, 130]]), finish: [140.23, 130], end: 150 }];
+    var drag = (v, jump = false) => {
+      me.x = me.ex = 100.5; me.y = me.ey = 130; me.v = 0;
+      if (!raceJoin()) throw new Error('not joined');
+      race.rivals[0].react = 99;
+      const y0 = me.y, gaps = [], view = [];
+      for (let k = 0; k < 30 * 30 && race && !race.over; k++) {
+        T += 1 / 30;
+        if (jump && race.phase === 'tree' && T - race.t0 > 1.2) raceHold(me, 1);
+        if (race.phase === 'go' && T >= race.goT) { me.x += v / 30; me.ex = me.x; me.v = v; }
+        stepRace(1 / 30); stepGhosts();
+        if (race && !race.over && k % 15 === 0) { gaps.push(ghostGap()); const g = ghostView(); view.push(g && [g.x, g.y]); }
+      }
+      const res = race.result; T += 7; stepRace(0);
+      return { res, gaps, view, y0 };
+    }`);
+  const first = JSON.parse(ev('JSON.stringify(drag(4))'));
+  assert.equal(first.res.record, true);
+  const g = JSON.parse(ev('JSON.stringify(ghosts.drag)'));
+  assert.equal(g.kind, 'car');
+  assert.ok(Math.abs(g.secs - (first.res.et + (first.res.react ?? 0))) < 0.05, `timed from the green: ${g.secs}`);
+  const slow = JSON.parse(ev('JSON.stringify(drag(3))'));
+  const gs = slow.gaps.filter(x => x != null);
+  assert.ok(gs.length > 4 && gs.at(-1) > 1, `behind it, more so down the strip: ${gs.map(x => x.toFixed(2))}`);
+  const v = slow.view.filter(Boolean);
+  assert.ok(v.length > 4 && v.every(p => Math.abs(p[1] - slow.y0) < 0.01), 'in your lane');
+  assert.ok(v.some(p => p[0] > 104), 'and down the strip ahead of you');
+  assert.ok(Math.abs(ev('ghosts.drag.secs') - g.secs) < 1e-9, 'slower: the ghost kept as it was');
+  ev('raceRecords.drag = null'); // (so a jumped start would be a record, if it counted)
+  const jumped = JSON.parse(ev('JSON.stringify(drag(6, true))'));
+  assert.equal(jumped.res.foul, true);
+  assert.ok(Math.abs(ev('ghosts.drag.secs') - g.secs) < 1e-9, 'a jumped start keeps no ghost');
+  // against another player: over the line, rolling on while their time comes; the ghost ends where you crossed
+  const vs = JSON.parse(ev(`JSON.stringify((() => {
+    me.x = me.ex = 100.5; me.y = me.ey = 130; me.v = 0; raceRecords.drag = null;
+    raceJoin({ vs: { id: 'p2', name: 'Ana' }, slot: [-0.4, 0], other: [0.4, 0] });
+    const h = race.rivals[0];
+    for (let k = 0; k < 30 * 30 && race && !race.over; k++) {
+      T += 1 / 30;
+      if (race.phase === 'go' && T >= race.goT) { me.x += 5 / 30; me.ex = me.x; me.v = 5; }
+      if (race.waitT != null && T - race.waitT > 2) h.done = 30;
+      stepRace(1 / 30); stepGhosts();
+    }
+    const g = ghosts.drag, n = g.pts.length / 5;
+    return { won: race.result.won, secs: g.secs, last: g.pts[5 * (n - 1)], before: g.pts[5 * (n - 2)], me: me.x };
+  })())`));
+  assert.equal(vs.won, true);
+  assert.ok(Math.abs(vs.last - 140.23) < 0.2 && vs.me > 148, `the last sample at the line (${vs.last}), not where you rolled on to (${vs.me})`);
+  assert.ok(vs.before <= vs.last, 'and none past it');
+});
+
 test('kept: written and read back the same; bad or out-of-place ghosts dropped', () => {
   const ev = courierScene();
   ev('courierRun(20)');

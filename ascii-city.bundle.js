@@ -7901,7 +7901,7 @@ function raceFinish(el = T - race.goT) {
   r.done = el;
   const h = raceDragHuman(r);
   if (h && !r.foul && h.done == null && !h.out && r.waitT == null) {
-    r.waitT = T; raceCue('finish');
+    r.waitT = T; raceCue('finish'); r.ghostAt = typeof ghostSelf === 'function' ? ghostSelf('car') : null; // (where you crossed, for the ghost: ghosts.js)
     if (typeof netRaceSend === 'function') { netRaceSend(r, 'done'); r.sent = true; }
     return;
   }
@@ -7917,6 +7917,7 @@ function raceFinish(el = T - race.goT) {
     if (won) { money += RACE.drag.prize; raceRecords.wins++; }
     const record = !r.foul && (!raceRecords.drag || et < raceRecords.drag.et);
     if (record) raceRecords.drag = { et, trap: r.splits.quarter.v };
+    if (typeof ghostDone === 'function') ghostDone('drag', el, record, r.ghostAt); // (a new best keeps its ghost: ghosts.js)
     r.result = { won, foul: r.foul, react: r.launch, et, splits: r.splits, rival: rt, prize: won ? RACE.drag.prize : 0, record,
       ...rv.human && { vs: { name: rv.name, beat: won, foul: !!rv.foul } } };
   }
@@ -13765,8 +13766,8 @@ function courierLadderNear() {
   }
   return null;
 }
-// ===== ghost replays: your best run, run again beside you. Every courier rooftop run (on foot) and every night sprint
-// (in a car) is recorded as you go; when it's a new best, the recording is kept, and the next time you run that route
+// ===== ghost replays: your best run, run again beside you. Every courier rooftop run (on foot), every night sprint and
+// every drag (in a car; the drag's best by elapsed time, its ghost in your own lane, the other being taken) is recorded as you go; when it's a new best, the recording is kept, and the next time you run that route
 // the ghost runs it too, at the pace you set: a pale cyan you (or your car), see-through, that nothing hits. In a sprint
 // the HUD says how far ahead or behind it you are. Kept in their own localStorage entry, not the save (ghost-ui.js).
 const GHOST = {
@@ -13788,6 +13789,12 @@ function ghostRun() {
   const r = typeof race !== 'undefined' ? race : null;
   if (r && !r.over && r.kind === 'sprint' && (r.phase === 'grid' || r.phase === 'go') && me)
     return { id: r.spot.id, kind: 'car', sig: ghostSig(r.spot.x, r.spot.y), t: r.phase === 'go' ? T - r.goT : 0, grid: r.phase === 'grid' };
+  // the drag: on the line through the tree (and a jumped start's wait for the green), timed from the green; over the
+  // line against another player and waiting for their time, it holds what it's got (hold)
+  if (r && !r.over && r.kind === 'drag' && (r.phase === 'tree' || r.phase === 'go') && me) {
+    const grid = r.phase === 'tree' || T < r.goT;
+    return { id: 'drag', kind: 'car', sig: ghostSig(r.spot.x, r.spot.y), t: grid ? 0 : T - r.goT, grid, hold: r.waitT != null };
+  }
   if (courierJob && !courierJob.street) {
     const route = courierRoute(); if (!route) return null;
     return { id: 'courier:' + route.id, kind: 'foot', sig: ghostSig(route.recipient.x, route.recipient.y), t: courierJob.took };
@@ -13809,6 +13816,7 @@ function ghostPush(rec, s) { for (const v of s) rec.pts.push(ghostRound(v)); }
 function stepGhosts() {
   const run = ghostRun();
   if (run && !ghostsRead) { ghostsRead = true; if (typeof ghostLoadStore === 'function') ghostLoadStore(); }
+  if (run?.hold) return;
   if (!run || run.grid) { ghostRec = null; return; }
   if (!ghostRec || ghostRec.id !== run.id || run.t + 1e-6 < (ghostRec.pts.length / 5 - 1) * GHOST.dt) // (a new run, or the clock went back: a load)
     ghostRec = { id: run.id, kind: run.kind, sig: run.sig, pts: [], car: run.kind === 'car' ? { type: me.type, body: me.body, look: me.look ? { ...me.look } : undefined } : undefined };
@@ -13816,12 +13824,14 @@ function stepGhosts() {
   while (ghostRec.pts.length / 5 * GHOST.dt <= run.t) ghostPush(ghostRec, ghostSelf(run.kind));
 }
 // the run's over and counted (courier.js finishCourier, street-races.js raceFinish): a new best keeps the recording.
-// Returns whether it was kept.
-function ghostDone(id, secs, best) {
+// Returns whether it was kept. last: where you crossed the line, if that wasn't this frame (the drag, waiting on
+// another player's time)
+function ghostDone(id, secs, best, last = null) {
   const rec = ghostRec; ghostRec = null;
   if (!best || !rec || rec.id !== id || rec.over || !(secs > 0) || rec.pts.length < 10) return false;
-  while (rec.pts.length / 5 * GHOST.dt < secs) ghostPush(rec, ghostSelf(rec.kind)); // (any it missed this frame)
-  ghostPush(rec, ghostSelf(rec.kind)); // (the last one: where you crossed the line, at the time you did)
+  const at = last || ghostSelf(rec.kind);
+  while (rec.pts.length / 5 * GHOST.dt < secs) ghostPush(rec, at); // (any it missed this frame)
+  ghostPush(rec, at); // (the last one: where you crossed the line, at the time you did)
   ghosts[id] = { secs: ghostRound(secs), kind: rec.kind, sig: rec.sig, car: rec.car, pts: rec.pts, end: secs - (rec.pts.length / 5 - 2) * GHOST.dt };
   if (typeof ghostStore === 'function') ghostStore();
   return true;
@@ -13873,7 +13883,7 @@ function loadGhosts(d) {
   ghosts = {}; ghostRec = null; ghostsRead = true;
   if (!d || typeof d !== 'object' || d.v !== GHOST.v || d.layout !== CITY_LAYOUT_ID || !d.ghosts || typeof d.ghosts !== 'object') return;
   for (const [id, g] of Object.entries(d.ghosts)) {
-    if (!/^(sprint\d|courier:[a-z0-9_-]+)$/.test(id) || !g || !['car', 'foot'].includes(g.kind) || typeof g.sig !== 'string') continue;
+    if (!/^(sprint\d|drag|courier:[a-z0-9_-]+)$/.test(id) || !g || !['car', 'foot'].includes(g.kind) || typeof g.sig !== 'string') continue;
     if (!Number.isFinite(g.secs) || g.secs <= 0 || g.secs > GHOST.maxT + 1) continue;
     if (!Array.isArray(g.pts) || g.pts.length < 10 || g.pts.length % 5 || g.pts.length > 5 * (GHOST.maxT / GHOST.dt + 3) || !g.pts.every(Number.isFinite)) continue;
     const car = g.kind === 'car' && g.car && VEHICLES[g.car.type] ? { type: g.car.type, body: Number.isFinite(g.car.body) ? g.car.body : undefined, look: g.car.look && typeof g.car.look === 'object' ? g.car.look : undefined } : undefined;
@@ -46804,6 +46814,7 @@ function drawRaceHud() {
     else lines.push([`${Math.max(0, t).toFixed(2)} s   ${raceKmh(me?.v || 0)}   ${Math.max(0, Math.round(rel((me?.x ?? s.x) - s.x) * 10))} / 402 m`, '#fff']);
     if (r.foul) lines.push(['RED LIGHT', '#f44', font]);
     if (r.waitT != null) lines.push([`over the line: waiting for ${r.rivals[0]?.name ? r.rivals[0].name + "'s" : 'their'} time...`, '#aef', font]);
+    else if (r.phase === 'go') { const g = ghostGapLine(); if (g) lines.push([...g, font]); } // (your best run: ghosts.js)
     raceBox(lines, y0, r.phase === 'tree' ? big : font);
     return;
   }
