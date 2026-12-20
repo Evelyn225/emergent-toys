@@ -189,10 +189,11 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   at any AUTO REPAIR, pulled up at its door in a car you own, E opens the garage. Tyres (street; sport $180: grip
   +7%, worse wet, wear 1.8x; semi-slicks $320: +14% dry, much worse wet, wear 3x; winter $150: lose half as much in
   rain and snow, better on ice, -4% dry), suspension (comfort $120, sport $250, lowered $300: stiffer, rolls less,
-  lower centre of gravity, a little more grip; lowered takes kerbs harder), brake balance ($40: forward is stable and
-  pushes wide, rearward rotates the car braking into a corner), a limited-slip diff ($280: 8% more drive where the
-  tyres are the limit, and holds a drift on the throttle), a turbo kit ($600: up to 22% more pull once spooled, about
-  0.7 s of lag, 6% more top speed, the whistle). Looks: the respray in the colour you choose ($100, still ten
+  lower centre of gravity, a little more grip; lowered takes kerbs harder), brake balance ($40: forward stops 13%
+  shorter and keeps the car straight braking into a wet corner, but turns in a little less; rearward rotates the car
+  braking into a corner), a limited-slip diff ($280: 8% more drive where the
+  tyres are the limit, and holds a drift on the throttle), a turbo kit ($600: 0-100 km/h 35% quicker in the saloon,
+  5.7 s to 4.2 s, about 0.7 s of lag, 6% more top speed, the whistle). Looks: the respray in the colour you choose ($100, still ten
   minutes, still clears the stars), stripes in nine colours ($60; the sports car's white ones can go), wheels (silver,
   ten-spoke, dark, steelies, chrome: $140), tinted windows ($80: nobody seen inside), neon underglow in eight colours
   ($150, lit at night, parked too). Going back to how it came is free. Kept with the car in the save. A stolen car

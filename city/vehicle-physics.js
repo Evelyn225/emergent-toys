@@ -64,7 +64,7 @@ function vehicleStep(c, a, inp, dt) {
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
   // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
-  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, top = inp.top * tn.top; // (tuning: the brakes' balance, a turbo's top end)
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, stop = 2.5 * tn.stop, top = inp.top * tn.top; // (tuning: the brakes' balance and bite, a turbo's top end)
   c.burn = burn;
   const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
   const turboK = turboStep(c, burn ? 0 : Math.max(0, inp.f), dt, tn); // (a turbo kit's shove, once it's spooled: car-tuning.js)
@@ -92,8 +92,8 @@ function vehicleStep(c, a, inp, dt) {
     const f = inp.f;
     if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
     else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * turboK * Math.min(1, (inp.power ?? DRIVE.power) * tn.power / Math.max(Math.abs(u), 1e-3)) * (u <= top ? 1 : 0);
-    else if (f > 0) { brakeF = 2.5 * inp.brake * f * bias; brakeR = 2.5 * inp.brake * f * (1 - bias); } // (rolling back: the brakes first)
-    else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * bias; brakeR = 2.5 * inp.brake * -f * (1 - bias); }
+    else if (f > 0) { brakeF = stop * inp.brake * f * bias; brakeR = stop * inp.brake * f * (1 - bias); } // (rolling back: the brakes first)
+    else if (f < 0 && u > 1e-6) { brakeF = stop * inp.brake * -f * bias; brakeR = stop * inp.brake * -f * (1 - bias); }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
     brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift

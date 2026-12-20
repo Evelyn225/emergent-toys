@@ -18,7 +18,7 @@ const TUNING = {
   },
   brakes: {
     stock: { name: 'Stock brake balance', price: 0, bias: .65, note: 'two thirds on the front' },
-    front: { name: 'Brake bias forward', price: 40, bias: .75, note: 'stable under braking; pushes wide' },
+    front: { name: 'Brake bias forward', price: 40, bias: .8, stop: 1.15, note: 'stops shorter and stays straight; pushes wide braking into a turn' },
     rear: { name: 'Brake bias rearward', price: 40, bias: .54, note: 'the tail comes round braking into a corner' },
   },
   diff: {
@@ -27,12 +27,12 @@ const TUNING = {
   },
   turbo: {
     none: { name: 'No turbo', price: 0, note: 'what it came with' },
-    kit: { name: 'Turbo kit', price: 600, pull: 1.22, top: 1.06, power: 1.15, spool: 1.4, note: 'a big shove once it spools up; lag below that' },
+    kit: { name: 'Turbo kit', price: 600, pull: 1.16, top: 1.06, power: 1.1, spool: 1.4, note: 'a big shove once it spools up; lag below that' },
   },
 };
 const TUNE_SLOTS = ['tyres', 'springs', 'brakes', 'diff', 'turbo'];
 const TUNE_STOCK = { tyres: 'street', springs: 'stock', brakes: 'stock', diff: 'open', turbo: 'none' };
-const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz: 1, roll: 1, cg: 1, kerb: 1, bias: .65, cap: 1, hold: 0, pull: 1, top: 1, power: 1, spool: 0, turbo: false });
+const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz: 1, roll: 1, cg: 1, kerb: 1, bias: .65, stop: 1, cap: 1, hold: 0, pull: 1, top: 1, power: 1, spool: 0, turbo: false });
 // what's fitted in each slot (stock where nothing is)
 const tuneOf = (c, slot) => TUNING[slot][c?.tune?.[slot]] ? c.tune[slot] : TUNE_STOCK[slot];
 // the car's tuning, worked out: multipliers on its grip and the rest (TUNE_PLAIN for a stock car)
@@ -44,7 +44,7 @@ function carTune(c) {
   const ty = TUNING.tyres[tuneOf(c, 'tyres')], sp = TUNING.springs[tuneOf(c, 'springs')], br = TUNING.brakes[tuneOf(c, 'brakes')];
   const df = TUNING.diff[tuneOf(c, 'diff')], tb = TUNING.turbo[tuneOf(c, 'turbo')];
   return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
-    hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, cap: df.cap ?? 1, hold: df.hold ?? 0,
+    hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, stop: br.stop ?? 1, cap: df.cap ?? 1, hold: df.hold ?? 0,
     pull: tb.pull ?? 1, top: tb.top ?? 1, power: tb.power ?? 1, spool: tb.spool ?? 0, turbo: !!tb.spool };
 }
 // the turbo's boost: spools up with the throttle down and the revs past 45% of the redline (lag: about 1/spool s),
