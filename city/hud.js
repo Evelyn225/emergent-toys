@@ -196,6 +196,7 @@ function promptText() {
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
   const cp = crimePrompt();
   if (cp) return cp;
+  { const rp = racePromptText(); if (rp) return rp; } // (at a street race's meet: street-races.js)
   { const sp = sprayPrompt(); if (sp) return sp; } // (at the wheel, at a garage's door)
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk() && !stadiumTV) return 'E: the kiosk (pies & pints)';
@@ -377,6 +378,7 @@ function minimap() {
   const jt = jobTarget(); if (jt && fract(T * 2) < 0.7) mark(jt.x, jt.y, '!', '#ff0');
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
+  raceMapMarks(mark); // (street races: race-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -424,7 +426,7 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
-  try{drawHudInformation(worldFS);}finally{FS=worldFS;g.restore();g.font=font;}
+  try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
     const x=q.c>q.cols/2?cv.width-width-3*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;

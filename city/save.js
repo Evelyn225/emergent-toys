@@ -34,6 +34,7 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
+    races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
     drugContacts,
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
@@ -111,6 +112,7 @@ function loadGame() {
   loadBoats(d.boats);
   loadPlanes(d.planes);
   loadCourier(d.courier);
+  loadRaces(d.races);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
   if (Number.isFinite(d.season)) seasonShift = mod(d.season + Math.floor(dayNum / (d.seasonDays > 0 ? d.seasonDays : 7)) - Math.floor(dayNum / SEASON_DAYS), 4);

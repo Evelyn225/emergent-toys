@@ -305,7 +305,7 @@ function rejoinLane(c) {
   return policeReturnLane(c);
 }
 function knockLoose(c) {
-  if (playerCar(c) || c.remote || c.pursuit || c.merging) return; // (a cruiser's driver keeps driving; yours is yours)
+  if (playerCar(c) || c.remote || c.pursuit || c.merging || c.racer) return; // (a cruiser's driver keeps driving; yours is yours; a racer races on: street-races.js)
   c.loose = true; c.pit = null; c.pass = null; c.off = 0; c.laneYaw = null; c.x = c.ex; c.y = c.ey;
 }
 function stepLooseCar(c, dt) {
@@ -618,7 +618,7 @@ function stepTraffic(dt, t, everywhere = false) {
   const cross = (c, o) => Math.abs(c.hx * o.hy - c.hy * o.hx);
   const band = (c, o) => code(c) || code(o) ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
   const carGap = (c, o) => ahead(c, o.ex, o.ey, band(c, o) + 0.25 * cross(c, o)) - (0.55 - 0.13 * cross(c, o));
-  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
+  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
   for (const c of cars) {
     c.blk = null; let best = Infinity;
     if (!live(c)) continue;
@@ -765,11 +765,11 @@ function stepTraffic(dt, t, everywhere = false) {
       c.off=oldOff;c.offV=0;
       if(!streetSceneCarClear(nextX+c.hy*c.off,nextY-c.hx*c.off,c.hx,c.hy,...carFootprint(c))){c.v=0;continue;}
     }
-    // never into a car that isn't in the lanes (yours, a parked one, a wreck, one knocked loose, another
+    // never into a car that isn't in the lanes (yours, a parked one, a wreck, one knocked loose, a racer, another
     // player's): its real shape, not the queue's narrow band, so one sitting at an angle or half in the lane is seen;
     // pressed into one already (you drove into it), only a step that eases out of it
     { const ex = worldCoord(nextX + c.hy * c.off), ey = worldCoord(nextY - c.hx * c.off);
-      if (c.near.some(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o)) && carIntrudes(c, o, ex, ey))) { c.off = oldOff; c.v = 0; c.ex = worldCoord(c.x + c.hy * c.off); c.ey = worldCoord(c.y - c.hx * c.off); continue; } }
+      if (c.near.some(o => o !== c && !o.hidden && (o.parked || o.loose || o.racer || playerCar(o)) && carIntrudes(c, o, ex, ey))) { c.off = oldOff; c.v = 0; c.ex = worldCoord(c.x + c.hy * c.off); c.ey = worldCoord(c.y - c.hx * c.off); continue; } }
     if (vert) c.y = worldCoord(c.y + dir * step); else c.x = worldCoord(c.x + dir * step);
     c.left -= step;
     if (c.rider) c.fare += step;

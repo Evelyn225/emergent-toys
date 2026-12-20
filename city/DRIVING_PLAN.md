@@ -200,7 +200,22 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   see the looks (stripes, wheels, tint, neon) on your car, driving or parked; the paint already went with it. A stolen car
   gets only the old quick respray. Not done: tuning for the traffic (other players' parts only matter to their own game), engine and gearbox tunes
   (shorter gears, a remap), body kits and spoilers, a test drive or dyno readout.
-- **Night street races**: checkpoint sprints, a drag strip at the docks, a drift-scoring zone in a parking garage.
+- **Night street races** (done: `street-races.js`, `race-ui.js`). From 21:00 to 05:00, pull up at a meet in a car,
+  stopped, and press E. Three checkpoint sprints ($100 in; $500 to win, $150 for second), each a walk of 170 to 215 units (1.7 to 2.2 km)
+  through the street grid with at least five turns, found from whatever streets exist when the world's built, with a
+  checkpoint at every corner, every four blocks on a straight and the finish. Three rivals in cars about as fast as
+  yours (a sports car races sports cars), each with neon and wheels, held on the grid through a 3 s countdown with you,
+  then driven by an AI on the same tyre model: it brakes for the corners it can see, picks a line round traffic and
+  parked cars, and gives a little either way so the field stays close. Leave the route for 8 s, leave the car or wreck it
+  and it's over. The drag strip ($100 in, $250 to win) is on WATERFRONT DR in the Docks: a tree (three ambers, then
+  green at 2.5 s), a jump start is a red light and a loss, and the timeslip gives reaction time, 18 m, 201 m with its
+  speed, and 402 m with the trap speed. The drift run is free: 60 s in the Docks container yard (laid out with no
+  containers and only the fence round it, 135 m a side; the city's parking garages are only facades, so not there),
+  points for the slide angle and speed, a combo that grows every 2 s of sliding (up to x5), banked when you straighten
+  up, lost to a knock or a spin. Bronze, silver and gold at 4,000, 12,000 and 25,000 pay $60, $150 and $300 once each. A
+  wandering donut in the sports car makes bronze; a near-perfect minute is about 45,000. Best times, wins, the drag
+  record and the drift best are in the save. Not done: races against other players, a series or a championship,
+  betting, cops turning up at a meet, ghost cars of your best run.
 - **Ghost replays** of your best courier runs.
 - **Speed cameras** that flash and post fines to your apartment.
 - **Tow truck job**, a towed car swinging on a hitch, hooked into the existing wreck towing (`TOW_FEE`).

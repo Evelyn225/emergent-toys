@@ -53,7 +53,12 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   city-sprites.js draws `stripeCol(m, sport)` stripes on any car and tinted glass from `m.look`; vehicle-parts.js's
   `rimFor` and `carGlowAdd` take `m.look.rims` / `m.look.glow` (and a `chrome` rim); crime.js's `applyRespray` takes
   `c.sprayCol`; damage-fx.js's `sprayPrompt` offers the garage to an owned car; actions.js opens it; goods-ui.js's
-  `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`.
+  `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`. Street races: owns `city/street-races.js` and
+  `city/race-ui.js`. Hooks: main.js's `drive()` calls `raceHold` after `vehicleStep` and the loop calls `stepRace`;
+  traffic.js leaves `c.racer` cars alone (not lane traffic, not rejoined, not entered); actions.js joins with E;
+  hud.js's prompt, minimap (`raceMapMarks`) and HUD (`drawRaceHud`); city-sprites.js calls `drawRaceMarks`; save.js
+  keeps `races`; props.js lays the Docks container yard out with no containers (`driftPadBlock`, `driftYardAt`), so
+  that yard's skate loading dock (skate-street-spots.js, unchanged) now sits 3 units further in.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

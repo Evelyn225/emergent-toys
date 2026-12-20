@@ -179,6 +179,7 @@ function citySpritesDraw() {
   drawDrugBuyer();
   drawWorkshopSupplier();
   drawCourier();
+  drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
   drawMuseumRoof();
   drawRoofPolice();
   drawChopper(); // (5 stars: chopper.js)

@@ -259,6 +259,7 @@ function drive(dt) {
   separateCars(c); // (pressed into another car: pushed apart first, so you're never stuck inside one: traffic.js)
   if (c.wrecked) { c.v = 0; c.yawV = 0; c.travelA = a; }
   else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction, burn: !disabled && !!(K.KeyW || K.ArrowUp) && !!(K.KeyS || K.ArrowDown), ...spun && { assist: 0 } }, dt); // (the tyres, the weight, the grip: vehicle-physics.js; spun, nobody's in control)
+  if (raceHold(c, f)) { c.v = 0; c.yawV = 0; c.travelA = a; } // (on a race's grid or the drag tree: held on the brakes, the engine revving: street-races.js)
   const drifting = Math.abs(c.v) > 0.6 && c.slide > 0.05;
   const oldX = c.x, oldY = c.y, hx = Math.cos(a), hy = Math.sin(a);
   const nx = c.x + Math.cos(c.travelA) * c.v * dt, ny = c.y + Math.sin(c.travelA) * c.v * dt;
@@ -432,6 +433,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
   stepTraffic(dt, T);
+  stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
   stepCarDamage(dt); // (smoke, fire, the bang: damage-fx.js)
