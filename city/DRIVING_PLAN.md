@@ -44,6 +44,7 @@ Status:
   car in pursuit can't be knocked loose. They stay parked now, and ramming one shoves it aside. Pushing: throttle
   against a parked car from a standstill and it slides along ahead of you on its locked tyres (`shoving` in
   `carImpulse`: no bounce and no nudge rule; `shovedT` and `SHOVE_DRAG` in `stepLooseCar`), sideways too, with no damage.
+  A car put down inside something solid can always drive out: moves that don't go deeper are let through (`carClearScale`).
 - #5 done: damage by where you were hit (`carWound` in damage.js, fed by `carImpulse` for every car-on-car knock and
   by the wall code; damage-fx.js for what you see). 10 damage to the front, all told, holes the radiator: steam out of
   the grille and 88% of the power. A knock of 7 on either end leaves that bumper hanging, dragging sparks (and a scrape

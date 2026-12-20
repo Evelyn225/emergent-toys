@@ -191,3 +191,44 @@ test('a parked car or a roadblock cruiser: a coasting bump leaves it; throttle f
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('a car put down with its nose in something solid: it can back out, but not drive in deeper', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0;
+      const out = [];
+      for (let n = 0; out.length < 4 && n < 400; n++) {
+        const l = randomLane(); if (!l || l.hy !== 0 || !carBodyClear(l.x, l.y, 0, 1) || !carBodyClear(l.x, l.y, 0, -1)) continue;
+        const dir = n & 1 ? 1 : -1; // (nose toward the sidewalk on one side or the other)
+        let y = l.y; while (Math.abs(y - l.y) < 3 && carBodyClear(l.x, y + dir * 0.02, 0, dir)) y += dir * 0.02;
+        if (Math.abs(y - l.y) >= 3) continue;
+        y += dir * 0.07; // (its nose 0.7 m into it)
+        if (carBodyClear(l.x, y, 0, dir) || carClearScale(l.x, y, 0, dir) === 0) continue;
+        const run = keys => {
+          cars.length = 0;
+          const c = spawnOwnedCar('car_sedan', l.x, y, 0, dir, true);
+          c.x = c.ex = l.x; c.y = c.ey = y; c.hx = 0; c.hy = dir;
+          me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = Math.atan2(dir, 0); c.travelA = a; c.v = 0;
+          const s0 = carClearScale(c.x, c.y, c.hx, c.hy);
+          for (const k in K) K[k] = 0; Object.assign(K, keys);
+          for (let i = 0; i < 45; i++) { T += 1 / 30; drive(1 / 30); px = c.x; py = c.y; }
+          for (const k in K) K[k] = 0;
+          return { moved: (c.y - y) * dir, s0, s1: carClearScale(c.x, c.y, c.hx, c.hy), clear: carBodyClear(c.x, c.y, c.hx, c.hy) };
+        };
+        out.push({ at: [l.x, y, dir], back: run({ KeyS: 1 }), fwd: run({ KeyW: 1 }) });
+      }
+      return out;
+    });
+    assert.equal(r.length, 4, 'found the places');
+    for (const p of r) {
+      assert.ok(p.back.moved < -0.1 && p.back.clear, `backed out at ${p.at}: ${JSON.stringify(p.back)}`);
+      assert.ok(p.fwd.moved < 0.08 && p.fwd.s1 >= p.fwd.s0, `not further in at ${p.at}: ${JSON.stringify(p.fwd)}`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

@@ -207,6 +207,13 @@ function carBodyClear(x, y, hx, hy, hl = 0.24, hw = 0.11) {
   }
   return architectureCarClear(x, y, hx, hy, hl, hw) && landmarkCarClear(x, y, hx, hy, hl, hw) && gasCarClear(x, y, hx, hy, hl, hw) && streetSceneCarClear(x,y,hx,hy,hl,hw) && skateRampCarClear(x, y, hx, hy, hl, hw);
 }
+// how much of a car's footprint at (x, y) is clear of the solid world: 1 all of it; else the largest of 0.8, 0.6, 0.4,
+// 0.2 of it (about its middle) that is, or 0 (main.js: a car stuck inside something can still drive out of it)
+function carClearScale(x, y, hx, hy, hl = 0.24, hw = 0.11) {
+  if (carBodyClear(x, y, hx, hy, hl, hw)) return 1;
+  for (const k of [0.8, 0.6, 0.4, 0.2]) if (carBodyClear(x, y, hx, hy, hl * k, hw * k)) return k;
+  return 0;
+}
 // A short local route around buildings for a cruiser in close pursuit. The wider street network still handles
 // dispatch from far away; nearby cruisers can leave their lane, reverse and intercept rather than circling a block.
 function pursuitRoute(c, tx, ty) {

@@ -270,9 +270,12 @@ function drive(dt) {
   let hitPerson = people.find(p => !p.hidden && !p.down && Math.hypot(rel(p.x - fx), rel(p.y - fy)) < 0.15);
   const samples = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.04), Math.ceil(Math.abs(a - oldA) / 0.08));
   let bodyHit = false;
+  // already inside something solid (put down there, or knocked into it): any move that doesn't go in deeper is let
+  // through, so you can always drive out (carClearScale: how much of the car's footprint is clear, traffic.js)
+  const room0 = carBodyClear(oldX, oldY, Math.cos(oldA), Math.sin(oldA)) ? 1 : carClearScale(oldX, oldY, Math.cos(oldA), Math.sin(oldA));
   for (let k = 1; k <= samples; k++) {
-    const f = k / samples, angle = oldA + (a - oldA) * f;
-    if (!carBodyClear(oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle))) { bodyHit = true; break; }
+    const f = k / samples, angle = oldA + (a - oldA) * f, sx = oldX + (nx - oldX) * f, sy = oldY + (ny - oldY) * f;
+    if (room0 === 1 ? !carBodyClear(sx, sy, Math.cos(angle), Math.sin(angle)) : carClearScale(sx, sy, Math.cos(angle), Math.sin(angle)) < room0) { bodyHit = true; break; }
     hitCar = cars.find(o => { if (o === c) return false; const h = carContact(c, o, oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle)); return h && h.depth > (pressed.get(o) ?? 0) + 1e-6; });
     if (hitCar) { hitK = k; break; }
     const officer=footCops.find(p=>{
