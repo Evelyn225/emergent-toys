@@ -286,6 +286,7 @@ function raceFinish() {
     const place = 1 + r.rivals.filter(v => v.done != null).length, prize = RACE.sprint.prize[place - 1] || 0;
     money += prize; if (place === 1) raceRecords.wins++;
     const best = raceRecords.best[s.id], record = !best || el < best; if (record) raceRecords.best[s.id] = el;
+    if (typeof ghostDone === 'function') ghostDone(s.id, el, record); // (a new best keeps its ghost: ghosts.js)
     r.result = { place, time: el, prize, record };
   } else {
     const rt = r.rivals[0].done, won = !r.foul && (rt == null || el < rt), et = el - (r.launch ?? 0);

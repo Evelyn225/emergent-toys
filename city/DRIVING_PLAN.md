@@ -221,7 +221,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   wandering donut in the sports car makes bronze; a near-perfect minute is about 45,000. Best times, wins, the drag
   record and the drift best are in the save. Not done: races against other players, a series or a championship,
   betting, cops turning up at a meet, ghost cars of your best run.
-- **Ghost replays** of your best courier runs.
+- **Ghost replays** (done: `ghosts.js`, `ghost-ui.js`). Your best courier rooftop run and your best time on each
+  night sprint are recorded (a sample every 0.2 s, played back on a Catmull-Rom curve) and run again beside you next
+  time: a pale cyan see-through mesh of you on foot, or of the car you drove, that hides nothing and nothing hits.
+  In a sprint it waits with you on the grid and the HUD shows GHOST +/- seconds, from when it was where you are along
+  the line. Kept in their own storage entry (`ascii-city-ghosts`), checked on load, dropped if the route has moved.
+  Off in the pause menu (Ghost of your best run). Not done: the drag (a ghost in the next lane), other players' ghosts.
 - **Speed cameras** that flash and post fines to your apartment.
 - **Tow truck job**, a towed car swinging on a hitch, hooked into the existing wreck towing (`TOW_FEE`).
 - **Fuel**: the fuel flap exists and so do the gas stations. Keep it optional; fuel management gets tedious fast.

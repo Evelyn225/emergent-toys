@@ -58,7 +58,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   traffic.js leaves `c.racer` cars alone (not lane traffic, not rejoined, not entered); actions.js joins with E;
   hud.js's prompt, minimap (`raceMapMarks`) and HUD (`drawRaceHud`); city-sprites.js calls `drawRaceMarks`; save.js
   keeps `races`; props.js lays the Docks container yard out with no containers (`driftPadBlock`, `driftYardAt`), so
-  that yard's skate loading dock (skate-street-spots.js, unchanged) now sits 3 units further in.
+  that yard's skate loading dock (skate-street-spots.js, unchanged) now sits 3 units further in. Ghost replays: owns
+  `city/ghosts.js` and `city/ghost-ui.js` (their own localStorage key, `ascii-city-ghosts`, not the save). Hooks: the
+  main loop calls `stepGhosts` after `stepRace`; courier.js's `finishCourier` and street-races.js's `raceFinish` call
+  `ghostDone`; render.js calls `drawGhosts` after `drawPeers`; `settings.ghosts` (state.js) with a pause-menu toggle.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

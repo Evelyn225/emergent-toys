@@ -59,6 +59,7 @@ function finishCourier() {
   earn(pay);courierRecords.trips++;courierRecords.earned+=pay;
   // Best times (and so unlocks) are for unbroken rooftop runs only.
   if(!street)best[route.id]=best[route.id]==null?seconds:Math.min(best[route.id],seconds);
+  if(!street&&typeof ghostDone==='function')ghostDone('courier:'+route.id,seconds,best[route.id]===seconds); // (a new best keeps its ghost: ghosts.js)
   courierJob=null;return {route,pay,bonus,seconds,street};
 }
 // Where the HUD arrow points: the recipient while you're up on the roofs, and from anywhere else (the street, a car)

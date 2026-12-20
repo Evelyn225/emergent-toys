@@ -1,0 +1,116 @@
+// ===== ghost replays: your best run, run again beside you. Every courier rooftop run (on foot) and every night sprint
+// (in a car) is recorded as you go; when it's a new best, the recording is kept, and the next time you run that route
+// the ghost runs it too, at the pace you set: a pale cyan you (or your car), see-through, that nothing hits. In a sprint
+// the HUD says how far ahead or behind it you are. Kept in their own localStorage entry, not the save (ghost-ui.js).
+const GHOST = {
+  dt: 0.2,    // seconds between samples (played back on a smooth curve through them)
+  maxT: 600,  // a run longer than 10 minutes isn't recorded
+  linger: 1,  // seconds the ghost waits at the finish before it goes
+  v: 1,
+};
+let ghosts = {};      // route id -> { secs, kind: 'car' | 'foot', sig, car: { type, body, look } (a car), pts: [x, y, z, a, p, ...] }
+let ghostRec = null;  // the run being recorded: { id, kind, sig, car, pts }
+let ghostsRead = false; // (read from storage the first time there's a run: ghost-ui.js; by then the city's built)
+// p: in a car, how far along the race line (for the gap); on foot, what you were doing
+const GHOST_POSE = ['stand', 'walk', 'run', 'reach', 'crouch'];
+const ghostSig = (x, y) => Math.round(x * 10) + ',' + Math.round(y * 10); // (where the route is: a ghost from a city built differently isn't shown)
+
+// the run under way that can have a ghost, or null: { id, kind, sig, t (seconds into it) }. On the grid before the
+// green, a sprint's ghost sits on the line (grid: true) and nothing is recorded yet.
+function ghostRun() {
+  const r = typeof race !== 'undefined' ? race : null;
+  if (r && !r.over && r.kind === 'sprint' && (r.phase === 'grid' || r.phase === 'go') && me)
+    return { id: r.spot.id, kind: 'car', sig: ghostSig(r.spot.x, r.spot.y), t: r.phase === 'go' ? T - r.goT : 0, grid: r.phase === 'grid' };
+  if (courierJob && !courierJob.street) {
+    const route = courierRoute(); if (!route) return null;
+    return { id: 'courier:' + route.id, kind: 'foot', sig: ghostSig(route.recipient.x, route.recipient.y), t: courierJob.took };
+  }
+  return null;
+}
+// where you are now, as a sample
+function ghostSelf(kind) {
+  if (kind === 'car') return [me.x, me.y, 0, Math.atan2(me.hy, me.hx), race?.s || 0];
+  const z = mode === 'ladder' && climbing ? climbing.z : mode === 'roof' ? roofH + Math.max(0, body.z) / 10 : walkGround(px, py) + Math.max(0, body.z) / 10;
+  const sp = Math.hypot(body.mx || 0, body.my || 0);
+  const pose = mode === 'ladder' ? 3 : body.z > 0.05 ? 4 : sp > 0.65 ? 2 : sp > 0.05 ? 1 : 0;
+  return [px, py, z, a, pose];
+}
+const ghostRound = v => Math.round(v * 100) / 100;
+function ghostPush(rec, s) { for (const v of s) rec.pts.push(ghostRound(v)); }
+
+// each frame (main.js, after the races and the courier have stepped): a sample every GHOST.dt of the run
+function stepGhosts() {
+  const run = ghostRun();
+  if (run && !ghostsRead) { ghostsRead = true; if (typeof ghostLoadStore === 'function') ghostLoadStore(); }
+  if (!run || run.grid) { ghostRec = null; return; }
+  if (!ghostRec || ghostRec.id !== run.id || run.t + 1e-6 < (ghostRec.pts.length / 5 - 1) * GHOST.dt) // (a new run, or the clock went back: a load)
+    ghostRec = { id: run.id, kind: run.kind, sig: run.sig, pts: [], car: run.kind === 'car' ? { type: me.type, body: me.body, look: me.look ? { ...me.look } : undefined } : undefined };
+  if (run.t > GHOST.maxT) { ghostRec.over = true; return; }
+  while (ghostRec.pts.length / 5 * GHOST.dt <= run.t) ghostPush(ghostRec, ghostSelf(run.kind));
+}
+// the run's over and counted (courier.js finishCourier, street-races.js raceFinish): a new best keeps the recording.
+// Returns whether it was kept.
+function ghostDone(id, secs, best) {
+  const rec = ghostRec; ghostRec = null;
+  if (!best || !rec || rec.id !== id || rec.over || !(secs > 0) || rec.pts.length < 10) return false;
+  while (rec.pts.length / 5 * GHOST.dt < secs) ghostPush(rec, ghostSelf(rec.kind)); // (any it missed this frame)
+  ghostPush(rec, ghostSelf(rec.kind)); // (the last one: where you crossed the line, at the time you did)
+  ghosts[id] = { secs: ghostRound(secs), kind: rec.kind, sig: rec.sig, car: rec.car, pts: rec.pts, end: secs - (rec.pts.length / 5 - 2) * GHOST.dt };
+  if (typeof ghostStore === 'function') ghostStore();
+  return true;
+}
+
+// sample k's time: every GHOST.dt, but the last, which is when you finished
+const ghostTimeOf = (g, k) => k < g.pts.length / 5 - 1 ? k * GHOST.dt : (k - 1) * GHOST.dt + (g.end ?? GHOST.dt);
+// the ghost's own sample k (clamped to the run)
+const ghostPt = (g, k) => { const n = g.pts.length / 5, i = 5 * clamp(k, 0, n - 1); return g.pts.slice(i, i + 5); };
+// where the ghost is t seconds into its run: a smooth curve through the samples (Catmull-Rom), the heading the short way round
+function ghostAt(g, t) {
+  const n = g.pts.length / 5;
+  t = clamp(t, 0, g.secs);
+  let k = Math.min(n - 2, Math.floor(t / GHOST.dt));
+  const t0 = ghostTimeOf(g, k), t1 = ghostTimeOf(g, k + 1), f = clamp((t - t0) / Math.max(1e-6, t1 - t0), 0, 1);
+  const p0 = ghostPt(g, k - 1), p1 = ghostPt(g, k), p2 = ghostPt(g, k + 1), p3 = ghostPt(g, k + 2);
+  const cr = (a0, a1, a2, a3) => a1 + 0.5 * f * (a2 - a0 + f * (2 * a0 - 5 * a1 + 4 * a2 - a3 + f * (3 * (a1 - a2) + a3 - a0)));
+  const along = j => cr(rel(p0[j] - p1[j]), 0, rel(p2[j] - p1[j]), rel(p3[j] - p1[j]));
+  const x = worldCoord(p1[0] + along(0)), y = worldCoord(p1[1] + along(1));
+  const turn = Math.atan2(Math.sin(p2[3] - p1[3]), Math.cos(p2[3] - p1[3]));
+  return { x, y, z: p1[2] + (p2[2] - p1[2]) * f, a: p1[3] + turn * f, p: f < 0.5 ? p1[4] : p2[4], s: p1[4] + (p2[4] - p1[4]) * f, f };
+}
+// the ghost to show now, or null: { x, y, z, a, p, kind, car, g }
+function ghostView() {
+  if (settings.ghosts === false || !ghostsRead) return null;
+  const run = ghostRun(); if (!run) return null;
+  const g = ghosts[run.id];
+  if (!g || g.sig !== run.sig || g.kind !== run.kind || run.t > g.secs + GHOST.linger) return null;
+  return { ...ghostAt(g, run.t), kind: g.kind, car: g.car, g, t: run.t };
+}
+// in a sprint: seconds behind the ghost (+) or ahead of it (-), from when it was where you are now along the line
+function ghostGap() {
+  const run = ghostRun(); if (!run || run.grid || run.kind !== 'car' || settings.ghosts === false) return null;
+  const g = ghosts[run.id]; if (!g || g.sig !== run.sig) return null;
+  const s = race.s || 0, n = g.pts.length / 5;
+  if (!(s > 1)) return null;
+  for (let k = 1; k < n; k++) {
+    const s1 = g.pts[5 * k + 4];
+    if (s1 < s) continue;
+    const s0 = g.pts[5 * (k - 1) + 4], t0 = ghostTimeOf(g, k - 1), t1 = ghostTimeOf(g, k);
+    return run.t - (t0 + (t1 - t0) * clamp((s - s0) / Math.max(1e-6, s1 - s0), 0, 1));
+  }
+  return run.t - g.secs; // (past where it finished)
+}
+
+// ---- kept (ghost-ui.js reads and writes them): checked on the way in, as a save is
+function ghostsData() { return { v: GHOST.v, layout: CITY_LAYOUT_ID, ghosts }; }
+function loadGhosts(d) {
+  ghosts = {}; ghostRec = null; ghostsRead = true;
+  if (!d || typeof d !== 'object' || d.v !== GHOST.v || d.layout !== CITY_LAYOUT_ID || !d.ghosts || typeof d.ghosts !== 'object') return;
+  for (const [id, g] of Object.entries(d.ghosts)) {
+    if (!/^(sprint\d|courier:[a-z0-9_-]+)$/.test(id) || !g || !['car', 'foot'].includes(g.kind) || typeof g.sig !== 'string') continue;
+    if (!Number.isFinite(g.secs) || g.secs <= 0 || g.secs > GHOST.maxT + 1) continue;
+    if (!Array.isArray(g.pts) || g.pts.length < 10 || g.pts.length % 5 || g.pts.length > 5 * (GHOST.maxT / GHOST.dt + 3) || !g.pts.every(Number.isFinite)) continue;
+    const car = g.kind === 'car' && g.car && VEHICLES[g.car.type] ? { type: g.car.type, body: Number.isFinite(g.car.body) ? g.car.body : undefined, look: g.car.look && typeof g.car.look === 'object' ? g.car.look : undefined } : undefined;
+    if (g.kind === 'car' && !car) continue;
+    ghosts[id] = { secs: g.secs, kind: g.kind, sig: g.sig, car, pts: g.pts, end: Number.isFinite(g.end) ? clamp(g.end, 0, GHOST.dt) : GHOST.dt };
+  }
+}

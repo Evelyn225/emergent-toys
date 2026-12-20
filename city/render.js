@@ -287,6 +287,7 @@ function render(dt,sceneOnly=false,mask=null) {
   W.sprites();
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
+  if (city) drawGhosts(); // your best run, run again (ghost-ui.js)
   drawPeeMarks(); // stains on walls and solid static objects
   if (city) drawBulletHoles(); // (gun-ui.js)
   if (!city && room.def.fx) room.def.fx(); // a room's own lighting over the top (the museum's torches)

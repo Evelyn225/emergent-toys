@@ -87,6 +87,7 @@ function buildPause() {
       ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
       ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
       ${toggle('mirror', 'Rear-view mirror')}
+      ${toggle('ghosts', 'Ghost of your best run')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}

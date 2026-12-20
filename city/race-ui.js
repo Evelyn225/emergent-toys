@@ -108,7 +108,7 @@ function drawRaceHud() {
   const to = g_ ? Math.round(Math.max(0, g_.s - (r.s || 0)) * 10) : 0;
   raceBox([[`${raceOrd(place)} of ${r.rivals.length + 1}   CP ${Math.min(r.cp + 1, n)}/${n}   ${raceClock(Math.max(0, t))}`, place === 1 ? '#ff4' : '#fff'],
     ...(g_ ? [[`${g_.last ? 'FINISH' : 'NEXT'} ${raceArrow(g_.x, g_.y)}  ${to} m`, '#fb3']] : []),
-    ...(r.offT > 1 ? [['back on the route', '#f86']] : [])], y0, font);
+    ...(r.offT > 1 ? [['back on the route', '#f86']] : []), ...[ghostGapLine()].filter(Boolean)], y0, font);
 }
 // the minimap: the meets after dark (R), and in a sprint the next two checkpoints
 function raceMapMarks(mark) {
