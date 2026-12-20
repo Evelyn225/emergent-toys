@@ -221,3 +221,33 @@ test('a wall hit: square on, no spin; one corner catching swings the car on roun
   // nearly square on, the corner caught is just across the middle: it squares the car up to the wall
   assert.ok(spin(75) > 0, `squared up: ${spin(75)}`);
 });
+
+test('a bump costs grip: over a kerb, that axle goes light a moment; a corner taken over one turns less; a patch barely counts', () => {
+  const r = JSON.parse(ev(`JSON.stringify((() => {
+    const bump0 = roadBump; let ground = (x, y) => y > 100.25 ? SUSPENSION.kerb : 0; roadBump = (x, y) => ground(x, y);
+    const go = (s, bump = true, secs = 1.5) => {
+      const keep = BUMP.max; if (!bump) BUMP.max = 0; T = 300;
+      const c = { kind: 'car', type: 'car', x: 100, y: 100, v: 2.1, travelA: 0, yawV: 0 }, H = vehicleStats(c);
+      let a = 0, grip = [];
+      for (let t = 0; t < secs; t += 1 / 60) {
+        T += 1 / 60;
+        a = vehicleStep(c, a, { f: .6, s, hand: false, top: H.top, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60);
+        c.x += Math.cos(c.travelA) * c.v / 60; c.y += Math.sin(c.travelA) * c.v / 60; grip.push(carBumpGrip(c));
+      }
+      BUMP.max = keep;
+      return { a, grip, front: Math.min(...grip.map(g => g[0])), rear: Math.min(...grip.map(g => g[1])), end: grip.at(-1) };
+    };
+    const kerb = go(1), flat = go(1, false), away = go(-1);
+    const hitF = kerb.grip.findIndex(g => g[0] < .9), hitR = kerb.grip.findIndex(g => g[1] < .9);
+    ground = (x, y) => y > 100.25 ? SUSPENSION.lip : 0; const lip = go(1);
+    roadBump = bump0;
+    return { front: kerb.front, rear: kerb.rear, hitF, hitR, back: kerb.grip[hitF + 45][0], aKerb: kerb.a, aFlat: flat.a, away: away.front, lip: lip.front };
+  })())`));
+  assert.ok(r.front < .5 && r.front >= .3, `the front over the kerb: ${r.front}`);
+  assert.ok(r.rear < .5, `then the back: ${r.rear}`);
+  assert.ok(r.hitF >= 0 && r.hitR > r.hitF, 'the front first');
+  assert.ok(r.back > .95, `and it's back within 0.75 s (the other front wheel goes over a moment after): ${r.back}`);
+  assert.ok(r.aKerb < r.aFlat - .03, `turned less over the kerb: ${r.aKerb} vs ${r.aFlat}`);
+  assert.equal(r.away, 1, 'turning away from it: no bump, no loss');
+  assert.ok(r.lip > .9, `a patch's lip: ${r.lip}`);
+});

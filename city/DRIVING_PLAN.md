@@ -36,8 +36,12 @@ Status:
   manhole lids, slab joints. Braking hard dips the nose about 2°, a hard corner leans a saloon 2°, a van 3°, the sports
   car 1°; mounting a kerb lifts the nose and compresses the springs. The body drawn (`vehicleLean`, vehicle-parts.js)
   uses it for any car on the tyre model; lane traffic keeps the estimate. The driving-seat view bobs and pitches with
-  it (`carRide`, render.js: a row or two of horizon); the chase camera only feels the bounce. Not done: roll in the view
-  (the column renderer has no camera roll), bumps costing grip, and the kerb as real geometry (the drawn street is flat).
+  it (`carRide`, render.js: a row or two of horizon); the chase camera only feels the bounce. Bumps cost grip (`BUMP`):
+  an axle whose wheels jump up or drop a kerb's height goes light, 60% of its grip gone for a moment and back over
+  about a tenth of a second (each wheel as it goes over), so clipping a kerb at the limit of a corner washes the nose
+  out, then kicks the tail; a patch's lip costs a few percent, nothing you'd feel. Every car on the tyre model has it.
+  Not done: roll in the view (the column renderer has no camera roll), and the kerb as real geometry (the drawn street
+  is flat).
 - You can get out of the car at any speed. Moving, it rolls on empty (a loose car with nobody at the controls: no
   brakes, only engine braking, air and tyre drag), about 40 m from 83 km/h, till it stops, hits a wall or another car,
   or knocks down whoever's in the way. You step out beside or behind it, never in front. Loose cars of any kind now

@@ -63,6 +63,7 @@ function vehicleStep(c, a, inp, dt) {
   let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
+  const [bumpF, bumpR] = carBumpGrip(c); // (an axle that's just gone over a kerb is light a moment: suspensionStep)
   // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
   const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, stop = 2.5 * tn.stop, top = Math.min(inp.top * tn.top, tn.limit ? tn.limit * Math.cbrt((inp.power ?? DRIVE.power) * tn.power * inp.accel * tn.accel / (DRIVE.aero * tn.drag)) : Infinity); // (tuning: the brakes' balance and bite, a turbo's top end; short gears run out of revs)
   c.burn = burn;
@@ -99,7 +100,7 @@ function vehicleStep(c, a, inp, dt) {
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
     const down = tn.down ? tn.down * DRIVE.g * (1 - G.front) * (u / 2.78) ** 2 : 0; // (a spoiler's downforce, with the speed squared: car-tuning.js)
     const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift) + down * .5, zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift) + down;
-    const gripF = G.mu * zf * tyreF * surfF, gripR = G.mu * zr * ch.rear * tyreR * surfR;
+    const gripF = G.mu * zf * tyreF * surfF * bumpF, gripR = G.mu * zr * ch.rear * tyreR * surfR * bumpR;
     const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
     // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
     // the cornering grip: a rear-drive car's tail steps out under power)
@@ -186,6 +187,9 @@ function vehicleStep(c, a, inp, dt) {
 // ride the street's kerbs, repair patches, trenches, lids and paving slabs (roadBump). What it's for: the body you see
 // (vehicleLean, drawVehicle) and the view from the driving seat (carRide, render.js). It doesn't change the grip.
 const SUSPENSION = { kerb: 0.012, lip: 0.0012, trench: -0.0016, lid: -0.001, slab: -0.0005, maxP: 0.06, maxR: 0.06 };
+// a bump costs grip: the axle whose wheels jump up or drop (a kerb, mostly) goes light a moment. A kerb's height in
+// one go takes `loss` of its grip (at most `max`), coming back over `fade` seconds; a patch's lip barely registers.
+const BUMP = { loss: 0.6, max: 0.7, fade: 0.12 };
 // per kind: how quick the springs are (hz), how damped (zeta), and how far it leans per unit/s² of cornering and of
 // braking or pulling away (a soft van rolls and bobs; the sports car is stiff and low)
 const SPRINGS = {
@@ -231,6 +235,7 @@ function suspensionStep(c, hx, hy, dt) {
   const at = (u, v) => placed ? roadBump(c.x + hx * u - hy * v, c.y + hy * u + hx * v) : 0;
   const down = c.tyres?.flat || [0, 0, 0, 0], sink = TYRE.sink; // (a flat drops its corner)
   const fl = at(lf, tw) - sink * down[1], fr = at(lf, -tw) - sink * down[0], rl = at(-lr, tw) - sink * down[3], rr = at(-lr, -tw) - sink * down[2];
+  const wh = [fl, fr, rl, rr], was_ = c.susp && T - c.susp.t < 0.5 && c.susp.wh || wh; // (each wheel's ground last frame: for the grip a bump costs, BUMP)
   const want = [(fl + fr + rl + rr) / 4,
     clamp(-(c.accA || 0) * sp.pitch, -.04, .04) + (rl + rr - fl - fr) / 2 / L,
     clamp((c.latA || 0) * sp.roll, -.055, .055) + (fl + rl - fr - rr) / 2 / (2 * tw)]; // (latA toward its left: the body leans away, left side up)
@@ -247,8 +252,12 @@ function suspensionStep(c, hx, hy, dt) {
     s.rv += (w * w * (tR - s.r) + 2 * sp.zeta * w * (rate[2] - s.rv)) * h; s.r += s.rv * h;
   }
   s.p = clamp(s.p, -SUSPENSION.maxP, SUSPENSION.maxP); s.r = clamp(s.r, -SUSPENSION.maxR, SUSPENSION.maxR); s.h = clamp(s.h, want[0] - .03, want[0] + .03);
+  const fade = Math.exp(-dt / BUMP.fade), jolt = (i, j) => clamp(Math.max(Math.abs(wh[i] - was_[i]), Math.abs(wh[j] - was_[j])) / SUSPENSION.kerb * BUMP.loss, 0, BUMP.max);
+  s.bf = Math.max((s.bf || 0) * fade, jolt(0, 1)); s.br = Math.max((s.br || 0) * fade, jolt(2, 3)); s.wh = wh;
   s.zh = want[0]; s.was = want; s.t = T;
 }
+// what a bump's left of each axle's grip this frame: [front, rear], 1 for all of it (suspensionStep keeps the jolt)
+const carBumpGrip = c => c.susp && T - c.susp.t < 0.2 ? [1 - (c.susp.bf || 0), 1 - (c.susp.br || 0)] : [1, 1];
 // a car's body on its springs, if they're being worked out this frame: [pitch, roll, heave above where its wheels
 // put it]; else null (lane traffic, which doesn't run on the tyre model: vehicleLean estimates it)
 const carSprung = c => c.susp && T - c.susp.t < 0.2 ? [c.susp.p, c.susp.r, c.susp.h - c.susp.zh] : null;
