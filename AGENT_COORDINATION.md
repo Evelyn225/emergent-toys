@@ -75,6 +75,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   its `dt` by `stuntTimeScale()` (dynamic resolution still gets the real one) and calls `stepStuntJumps` before
   `stepSpeedCams`; render.js calls `drawAirShadows` after `drawPuddles`; city-sprites.js calls `drawStuntRamps`;
   hud.js calls `drawStuntSlow`; `settings.stuntSlow` with a pause-menu toggle; save.js keeps `stunts`.
+  Traffic heard: owns `city/traffic-audio.js`. Hook: audio.js's `audioTick` calls `tickTrafficAudio` after `tickCarAudio`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

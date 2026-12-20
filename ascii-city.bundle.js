@@ -37527,6 +37527,7 @@ function audioTick(dt) {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
   tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
+  tickTrafficAudio(dt, now); // (the cars round you, heard: traffic-audio.js)
   if (sea && !me) { // the engine note follows the boat: low, burbling
     const v = Math.abs(sea.v), m = 0.7;
     synth.engineOsc.frequency.setTargetAtTime((38 + v * 32) * m, now, 0.08);
@@ -37681,6 +37682,84 @@ function tickCarAudio(c, dt, now, level) {
   // the wind
   n.wind.gain.setTargetAtTime(CAR_AUDIO.wind * Math.min(1.5, (sp / 3) ** 2), now, 0.2); n.windF.frequency.setTargetAtTime(500 + sp * 250, now, 0.2);
   n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops, roll }; // (what it's heading for this frame: the tests read it)
+}
+// ===== other cars heard (DRIVING_PLAN.md #10): the nearest few with their engines running, each its own engine (the
+// four's buzz, the V8's burble, the diesel's clatter: car-audio.js's CAR_SOUND, a lighter build of the same voice) at
+// its own revs (from its speed and how hard it's pulling: drivetrainFromSpeed), with the rumble of its tyres under it.
+// Each is placed where the car is (worldSoundProfile, audio.js): quieter and duller with distance, panned to its side,
+// muffled behind a building. Its pitch carries the doppler of it coming at you and going away (a little more than
+// real, as a film does it), so a car going by sweeps down. A parked car's engine is off; one waiting at the lights
+// idles. In your own car the others come through the body: quieter, duller.
+const TRAFFIC_SND = {
+  voices: 4,       // how many at once: the nearest
+  range: 4,        // units (40 m): nothing further off gets a voice
+  ref: 0.6,        // the distance it's at half level
+  level: 0.05,     // an engine at the kerb, pulling away
+  roll: 0.035,     // its tyres at speed
+  sound: 34.3,     // the speed of sound, units a second
+  doppler: 1.6,    // how much of it
+  shell: [0.6, 1500], // heard from inside your own car: the level, and the lowpass
+};
+let trafficVoices = null;
+function trafficVoice() {
+  const osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
+  const v = { car: null, lastD: null };
+  v.pan = actx.createStereoPanner(); v.pan.connect(ambBus);
+  v.out = gain(0); v.out.connect(v.pan);
+  v.lp = filt('lowpass', 600, 1); v.am = gain(1); v.lp.connect(v.am).connect(v.out);
+  v.amLfo = osc('sine', 10); v.amDepth = gain(0); v.amLfo.connect(v.amDepth).connect(v.am.gain); // (the burble's throb)
+  v.main = osc('sawtooth', 30); v.main.connect(v.lp);
+  v.sub = osc('square', 15); v.subG = gain(.3); v.sub.connect(v.subG).connect(v.lp);
+  v.up = osc('sawtooth', 60); v.upG = gain(.2); v.up.connect(v.upG).connect(v.lp);
+  v.roll = gain(0); v.roll.connect(v.pan); v.rollF = filt('bandpass', 170, .7); chain(noiseSrc(0.9), v.rollF, v.roll);
+  return v;
+}
+// a car with its engine going: not parked and still, not burnt out, not yours
+const trafficRunning = c => c !== me && !c.hidden && !c.wrecked && !(c.parked && Math.abs(c.v || 0) < 0.02);
+// the nearest running cars in range of (x, y): [{ c, d }], nearest first
+function trafficNearest(x, y, n = TRAFFIC_SND.voices, range = TRAFFIC_SND.range) {
+  const out = [];
+  for (const c of cars) {
+    if (!trafficRunning(c)) continue;
+    const dx = rel(c.x - x), dy = rel(c.y - y);
+    if (Math.abs(dx) > range || Math.abs(dy) > range) continue;
+    const d = Math.hypot(dx, dy);
+    if (d < range) out.push({ c, d });
+  }
+  return out.sort((p, q) => p.d - q.d).slice(0, n);
+}
+// each frame (audio.js audioTick)
+function tickTrafficAudio(dt, now) {
+  if (!actx) return;
+  trafficVoices ??= Array.from({ length: TRAFFIC_SND.voices }, trafficVoice);
+  const quiet = mode === 'room' || !worldReady;
+  const [lx, ly] = quiet ? [0, 0] : worldSoundListener(), near = quiet ? [] : trafficNearest(lx, ly);
+  // a car keeps its voice while it's among the nearest (no click as the set changes); new ones take a free one
+  const want = new Set(near.map(e => e.c));
+  for (const v of trafficVoices) if (v.car && !want.has(v.car)) { v.car = null; v.lastD = null; }
+  for (const e of near) if (!trafficVoices.some(v => v.car === e.c)) { const v = trafficVoices.find(q => !q.car); if (v) { v.car = e.c; v.lastD = null; } }
+  const inside = !!me && mode === 'drive', [shellK, shellF] = inside ? TRAFFIC_SND.shell : [1, 18000];
+  for (const v of trafficVoices) {
+    const c = v.car;
+    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.at = null; continue; }
+    drivetrainFromSpeed(c, dt); // (its revs, from its speed and how it's changing: vehicle-physics.js)
+    const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
+    const p = worldSoundProfile(c.x, c.y, roadGroundHeight(c.x, c.y) + 0.05, TRAFFIC_SND.range * 1.5, TRAFFIC_SND.ref);
+    const vr = v.lastD == null || !(dt > 0) ? 0 : (p.distance - v.lastD) / dt; v.lastD = p.distance; // (closing: negative)
+    const dop = clamp(TRAFFIC_SND.sound / (TRAFFIC_SND.sound + vr * TRAFFIC_SND.doppler), 0.8, 1.25);
+    const fire = rpm / 60 * E.cyl / 2 * dop, k = 0.05;
+    v.main.frequency.setTargetAtTime(fire, now, k); v.sub.frequency.setTargetAtTime(fire / 2, now, k); v.up.frequency.setTargetAtTime(fire * 2, now, k);
+    v.subG.gain.setTargetAtTime(S.sub, now, .1); v.upG.gain.setTargetAtTime(S.up * (0.4 + 0.6 * x), now, .1);
+    v.amLfo.frequency.setTargetAtTime(rpm / 60 / 2 * dop, now, k); v.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
+    const cut = Math.min(p.cutoff, shellF, S.lp + S.open * load * (0.3 + 0.7 * x) + fire * 1.5);
+    v.lp.frequency.setTargetAtTime(cut, now, 0.08);
+    const sp = Math.abs(c.v || 0), gain = TRAFFIC_SND.level * p.gain * shellK * (0.35 + 0.4 * load + 0.25 * x) * (c.ev || c.patrol ? 1.2 : 1);
+    v.out.gain.setTargetAtTime(gain, now, 0.06);
+    const roll = TRAFFIC_SND.roll * p.gain * shellK * clamp(sp / 2, 0, 1.2);
+    v.roll.gain.setTargetAtTime(roll, now, 0.06); v.rollF.frequency.setTargetAtTime(170 * dop, now, 0.08);
+    v.pan.pan.setTargetAtTime(p.pan, now, 0.06);
+    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
+  }
 }
 // Event one-shots never wait for the network: warm the cache at unlock and retain
 // synthesised fallbacks until ready. Loops start only from current simulation state.

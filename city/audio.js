@@ -433,6 +433,7 @@ function audioTick(dt) {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
   tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
+  tickTrafficAudio(dt, now); // (the cars round you, heard: traffic-audio.js)
   if (sea && !me) { // the engine note follows the boat: low, burbling
     const v = Math.abs(sea.v), m = 0.7;
     synth.engineOsc.frequency.setTargetAtTime((38 + v * 32) * m, now, 0.08);

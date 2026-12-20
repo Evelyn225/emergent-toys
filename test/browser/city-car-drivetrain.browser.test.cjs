@@ -123,3 +123,59 @@ test('the tyres rolling: a hum on the road, a crunch on gravel that scrabbles wh
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('the traffic heard: the nearest running cars each with an engine, panned to their side, sweeping down in pitch as they go by; parked ones silent; quieter from inside your own car', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(async () => {
+      audioStart(); await new Promise(res => setTimeout(res, 200));
+      paused = true; clearWanted(); cars.length = people.length = footCops.length = 0; tod = 13;
+      // a long straight bit of street, open to the sky: you stand at its middle, facing along it (+x)
+      let spot = null;
+      for (let y = 0; y < N && !spot; y += 0.29) for (let x = 0; x < N; x += 0.31) if (ROAD[idx(Math.floor(x), Math.floor(y))] === 2 && [-4, -2, 0, 2, 4].every(u => carSpotClear({ kind: 'car', type: 'car' }, x + u, y, 1, 0, 1))) { spot = [x, y]; break; }
+      const [sx, sy] = spot, dt = 1 / 30;
+      me = null; mode = 'walk'; px = sx; py = sy - 0.35; a = 0;
+      const voiceOf = c => trafficVoices?.find(v => v.car === c)?.at || null;
+      // a car going by along the street, from 3.5 behind you to 4.5 past (out of range)
+      const c = addCar({ kind: 'car', type: 'car', x: sx - 3.5, y: sy, hx: 1, hy: 0, v: 2, travelA: 0, body: RED });
+      const track = [];
+      for (let i = 0; i < 120; i++) { T += dt; c.x = worldCoord(c.x + c.v * dt); c.ex = c.x; audioTick(dt); const at = voiceOf(c); track.push(at && { x: rel(c.x - px), ...at }); }
+      const before = track.filter(t => t && t.x < -1 && t.x > -3), after = track.filter(t => t && t.x > 1 && t.x < 3), close = track.filter(t => t && Math.abs(t.x) < 0.3);
+      const avg = (l, k) => l.reduce((s, t) => s + t[k], 0) / Math.max(1, l.length);
+      const out = { heard: track.filter(Boolean).length, sound: track.find(Boolean)?.sound,
+        dopIn: avg(before, 'dop'), dopOut: avg(after, 'dop'), fireIn: avg(before, 'fire'), fireOut: avg(after, 'fire'),
+        gainFar: avg(before.slice(0, 3), 'gain'), gainNear: avg(close, 'gain'), panSide: avg(close, 'pan'), gone: track[track.length - 1] };
+      // parked beside you: silent. Six running round you: only the four nearest heard.
+      cars.length = 0; audioTick(dt);
+      const parked = addCar({ kind: 'car', type: 'car', x: sx + 0.5, y: sy, hx: 1, hy: 0, parked: true, v: 0, body: BLUE });
+      audioTick(dt); out.parked = voiceOf(parked);
+      const ring = [0.6, 0.9, 1.2, 1.5, 1.8, 2.1].map(d => addCar({ kind: 'car', type: 'car', x: sx + d, y: sy, hx: 1, hy: 0, v: 0.01, travelA: 0, body: GREEN }));
+      T += dt; audioTick(dt);
+      out.ring = ring.map(q => !!voiceOf(q));
+      // the same car from inside your own car: quieter and duller
+      cars.length = 0; audioTick(dt);
+      const o = addCar({ kind: 'car', type: 'car', x: sx + 1, y: sy, hx: 1, hy: 0, v: 1, travelA: 0, body: GREEN });
+      for (let i = 0; i < 3; i++) { T += dt; audioTick(dt); }
+      const outside = voiceOf(o);
+      me = addCar({ kind: 'car', type: 'car', x: px, y: py, hx: 1, hy: 0, player: true, v: 0, travelA: 0, body: RED }); mode = 'drive';
+      for (let i = 0; i < 3; i++) { T += dt; audioTick(dt); }
+      out.shell = { out: outside.gain, in: voiceOf(o).gain, cut: voiceOf(o).cut };
+      return out;
+    });
+    assert.deepEqual(errors, []);
+    assert.ok(r.heard > 90 && r.sound, `heard all the way by: ${r.heard} frames, ${r.sound}`);
+    assert.ok(r.dopIn > 1.04 && r.dopOut < 0.97, `higher coming, lower going: ${r.dopIn.toFixed(3)} / ${r.dopOut.toFixed(3)}`);
+    assert.ok(r.fireIn > r.fireOut * 1.07, `the note sweeps down as it passes: ${r.fireIn.toFixed(1)} Hz to ${r.fireOut.toFixed(1)} Hz`);
+    assert.ok(r.gainNear > r.gainFar * 2.5, `louder close by: ${r.gainFar} to ${r.gainNear}`);
+    assert.ok(Math.abs(r.panSide) > 0.5, `going by on one side: pan ${r.panSide}`);
+    assert.equal(r.gone, null, 'out of range: its voice is let go');
+    assert.equal(r.parked, null, 'a parked car\'s engine is off');
+    assert.deepEqual(r.ring, [true, true, true, true, false, false], 'only the four nearest');
+    assert.ok(r.shell.in < r.shell.out * 0.7 && r.shell.cut <= 1500, `through your own car's body: ${JSON.stringify(r.shell)}`);
+  } finally { await browser.close(); }
+});
+

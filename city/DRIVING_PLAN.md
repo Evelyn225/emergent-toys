@@ -124,8 +124,12 @@ Status:
   synthesised: three sawtooths at the firing rate, half and double, through a lowpass opened by throttle and revs;
   the V8's burble, the diesel's clatter, the four's buzz, the sports car's rasp, turbo whistle and blow-off, pops
   lifting off high in the revs (the sports car, sometimes the V8); tyre squeal from the real slip (only on hard
-  ground); wind rising with the speed squared. Not done: recorded engine loops (would sound better than the synth),
-  other cars' engines, a controller burnout (the triggers are one axis), a clutch.
+  ground); wind rising with the speed squared. Other cars' engines: done (`city/traffic-audio.js`): the four nearest
+  running cars within 40 m each get a lighter build of the same voice, their own engine at their own revs, with their
+  tyres' rumble; placed where they are (quieter and duller with distance, panned, muffled behind a building), with a
+  doppler a little stronger than real, so a car going by at 72 km/h sweeps down about 10%. Parked cars are silent,
+  ones at the lights idle, and from inside your own car the rest come through the body (60%, under 1.5 kHz). Not
+  done: recorded engine loops (would sound better than the synth), a controller burnout (the triggers are one axis), a clutch.
 - #11 done: the camera at the wheel (`city/car-camera.js`). V at the wheel goes behind the car, the driver's seat,
   the bumper (half a metre up at the front, no bonnet), round again; in the back of a cab it only swaps the first two.
   The view widens with speed from 22 km/h to all of it at 150 (14 degrees behind, 9 in the seat, 16 on the bumper),
