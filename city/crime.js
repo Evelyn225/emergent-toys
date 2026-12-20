@@ -688,7 +688,7 @@ function sprayShopAt(x, y) {
 const sprayRefusal = c => c.wrecked ? 'wreck' : wanted.stars && copSees(c.x, c.y) ? 'seen' : money < SPRAY_FEE ? 'money' : '';
 function applyRespray(c) {
   const was = c.body;
-  c.body = pick(SPRAY_COLS.filter(k => k !== was));
+  c.body = c.sprayCol ?? pick(SPRAY_COLS.filter(k => k !== was)); delete c.sprayCol; // (your own car: the colour you chose, garage-ui.js)
   repairCar(c);
   const lost = wanted.stars > 0;
   if (lost) clearWanted();

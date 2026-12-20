@@ -1169,6 +1169,8 @@ const SPORT_SHAPE = [0.058, 0.108, 0.08, -0.045]; // [body top, cabin top, cabin
 const SPORT_LAMP = { u: 0.7, hl: 0.14, v: 0.6, hw: 0.22, rise: 0.026, t: 0.45, back: 0.15 }; // (u, hl: of the half length; v, hw: of the half width; rise: up; t: seconds)
 const SPORT_WING = { u: -0.86, hl: 0.024, z: 0.034, t: 0.008, post: 0.55 };
 const sportStripe = v => Math.abs(v) > .007 && Math.abs(v) < .016;
+// the stripes' colour, if it has them: the sports car's white unless it's been changed; others only if fitted (car-tuning.js)
+const stripeCol = (m, sport) => m.look?.stripe != null ? (m.look.stripe < 0 ? null : m.look.stripe) : sport ? WHITE : null;
 // a wedge: the box, its top sloping down from the full height at the front (+u) to b.back of it at the back, like
 // rayBox otherwise. The slope is face 5 (it's the top), with HIT.slope set.
 function rayWedge(ox, oy, oz, rx, ry, rz, b) {
@@ -1285,8 +1287,8 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (f > 2 && f < 5 && w > 0.025 && dented(u, w)) { const sh = hash(i, m.id, 3); BG[i] = sh < .5 ? C(body, (0.8 + L * 0.3) * k) : C(GRAY, 3 + L * .3); return set(i, ' ', 0), true; } // a dent in shadow, or a scrape to bare metal
     if (f === 5) { // the roof or bonnet: lit by the sky, a crease down each side
       if (snowy && snowLies(u, v, hl, hw)) { BG[i] = C(WHITE, 7.5 + L * .4); return set(i, ' ', 0), true; } // (parked out in it: snow on the bonnet and the boot)
-      if (sport) { // twin stripes down the middle, and the lids of the lamps folded flat into the bonnet
-        if (sportStripe(v)) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; } // twin stripes down the middle
+      if (sport) { // and the lids of the lamps folded flat into the bonnet
         const fc = Math.hypot(u + hl * .78, v + hw * .55); // its fuel filler: a chrome cap on the back deck
         if (fc < .009) { BG[i] = C(GRAY, (fc > .006 ? 2.6 : 3.6) + L * .3); return set(i, ' ', 0), true; }
         const lu = Math.abs(u - SPORT_LAMP.u * hl) - SPORT_LAMP.hl, lv = Math.abs(Math.abs(v) - SPORT_LAMP.v * hw) - SPORT_LAMP.hw * hw;
@@ -1301,7 +1303,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w > .036 && w < .046 && Math.abs(v) >= hw * .82 && Math.abs(v) < hw * .97) { BG[i] = amber(v); return set(i, ' ', 0), true; }
       if (w > .036 && w < .046 && Math.abs(v) > hw * .5) { BG[i] = lightsOn || fobBlinking && fobHeadlight ? C(WHITE, 12) : C(WHITE, 5 + L * .2); return set(i, ' ', 0), true; }
       if (w > .012 && w < .03 && Math.abs(v) < hw * .75) { BG[i] = C(GRAY, .6 + roadBands(w, .006, .5, fp) * .6); return set(i, ' ', 0), true; } // the intake, a mesh behind it
-      if (sportStripe(v) && w > .046) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v) && w > .046) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(w < .012 ? lvB * .7 : lvB);
     }
     if (f === 1) { // the front: headlamps, a grille, the bumper lit along its top
@@ -1319,7 +1321,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = C(RED, braking || alarmFlash ? 15 : Math.abs(v) > hw * .5 ? 6 + L * .15 : 3 + L * .1); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .017, .031, lightsOn)) return true;
       if (w < .016) { BG[i] = C(GRAY, .8 + (fract(v * 60) < .3 ? .7 : 0)); return set(i, ' ', 0), true; }
-      if (sportStripe(v) && w > .048) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v) && w > .048) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(lvB);
     }
     if (f === 2) { // the back: tail lights (bright when braking), the boot lid's shut line
@@ -1359,7 +1361,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   // cabin: glass all round with the sky in it, pillars at the corners, a roof
   if (cab) vehicleDrawBox(boxAt(vx + hx * cof, vy + hy * cof, hx, hy, chl, hw * (sport ? .84 : 0.9), top, cab), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w;
-    if (sport && f === 5 && sportStripe(v)) { BG[i] = C(WHITE, 8 + L * .3); return set(i, ' ', 0), true; }
+    if (f === 5 && stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 8 + L * .3); return set(i, ' ', 0), true; }
     if (f === 5 && snowy && snowLies(u, v, chl, hw * .9)) { BG[i] = C(WHITE, 8 + L * .4); return set(i, ' ', 0), true; }
     if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
     if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { BG[i] = C(body, Math.max(.6, (1.5 + L * 0.45) * shadeFace(f) * burnt - (f > 2 && Math.abs(u - chl * 0.3) < .003 ? .6 : 0))); return set(i, ' ', 0), true; } // a van: panel sides and back doors, glass only up front
@@ -1367,6 +1369,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
+    if (m.look?.tint) { BG[i] = C(GRAY, .5 + L * .05 + sky * (.4 + day * .5)); return set(i, ' ', 0), true; } // (tinted: the sky dim in it, nobody seen through it: car-tuning.js)
     BG[i] = C(CYAN, 1 + L * 0.12 + sky * (.6 + day * .8));
     if (occupantShade(i, L, m, f, u, v, w, chl, hw * (sport ? .84 : 0.9), top, cab, BG[i])) return true; // who's in it, seen through it (vehicle-parts.js)
     if (dmg >= DMG_SMOKE && hash(Math.floor(u * 40 + v * 13), Math.floor(w * 60), m.id + 9) < 0.18) BG[i] = C(WHITE, 6 + L * 0.2); // cracked

@@ -229,6 +229,7 @@ function slickFloor(i, wx, wy, d) {
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
+  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
   return why === 'seen' ? '"Not with the cops watching!" The shutter stays down.' : why === 'wreck' ? '' : `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})`;
 }
 function startRespray() {

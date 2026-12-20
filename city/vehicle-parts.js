@@ -39,8 +39,10 @@ const RIMS = {
   sport: { spokes: 10, hi: 3.8, lo: 0.6, hub: 4.5 }, // (thin and many: the sports car)
   dark: { spokes: 6, hi: 1.6, lo: 0.5, hub: 2.4 }, // (the SUV and the pickup: dark grey alloys)
   steel: { spokes: 8, hi: 2.2, lo: 1.4, hub: 1.2, holes: true }, // (vans, police, the big trucks: plain steel, a ring of holes)
+  chrome: { spokes: 7, hi: 4.8, lo: 1.3, hub: 5.2 }, // (fitted at the garage: car-tuning.js)
 };
 function rimFor(m, type) {
+  if (RIMS[m.look?.rims]) return RIMS[m.look.rims]; // (what you had fitted: car-tuning.js)
   if (m.kind === 'police' || m.kind === 'fire' || m.kind === 'amb' || type === 'van') return RIMS.steel;
   if (m.model === 'car_sports' || type === 'sports') return RIMS.sport;
   if (type === 'suv' || type === 'pickup') return RIMS.dark;
@@ -216,7 +218,7 @@ function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
 function carGlowAdd(m, vx, vy, hx, hy) {
   if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || vx * vx + vy * vy > CAR_GLOW.near * CAR_GLOW.near) return;
   const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
-  if (!live && !litL && !litR) return;
+  if (!live && !litL && !litR && m.look?.glow == null) return; // (neon stays lit parked: car-tuning.js)
   const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy;
   const add = (u, v, r, k, tint) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, r, k, tint });
     const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - r * 3); b[1] = Math.min(b[1], y - r * 3); b[2] = Math.max(b[2], x + r * 3); b[3] = Math.max(b[3], y + r * 3); };
@@ -226,6 +228,7 @@ function carGlowAdd(m, vx, vy, hx, hy) {
     if (sd > 0 ? litL : litR) { add(hl + 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); add(-hl - 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); }
   }
   if (live) add(hl + 0.2, 0, 0.2, 0.7, WHITE);
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) add(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
   if (live && (m.v || 0) < -0.01) add(-hl - 0.07, 0, 0.09, 0.8, WHITE);
 }
 // the strongest of them at (wx, wy): [intensity 0..1, its colour] or null

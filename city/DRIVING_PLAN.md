@@ -185,8 +185,19 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
 
 ## Tier 5: things to do with it
 
-- **Tuning at the workshop** (`workshop-ui.js`): tyre compound, springs, brake bias, limited-slip diff, turbo. All of it
-  just changes the per-car handling values.
+- **Tuning and looks** (done: `car-tuning.js`, `garage-ui.js`). Not at the apartment workshop (that's the Neon lab):
+  at any AUTO REPAIR, pulled up at its door in a car you own, E opens the garage. Tyres (street; sport $180: grip
+  +7%, worse wet, wear 1.8x; semi-slicks $320: +14% dry, much worse wet, wear 3x; winter $150: lose half as much in
+  rain and snow, better on ice, -4% dry), suspension (comfort $120, sport $250, lowered $300: stiffer, rolls less,
+  lower centre of gravity, a little more grip; lowered takes kerbs harder), brake balance ($40: forward is stable and
+  pushes wide, rearward rotates the car braking into a corner), a limited-slip diff ($280: 8% more drive where the
+  tyres are the limit, and holds a drift on the throttle), a turbo kit ($600: up to 22% more pull once spooled, about
+  0.7 s of lag, 6% more top speed, the whistle). Looks: the respray in the colour you choose ($100, still ten
+  minutes, still clears the stars), stripes in nine colours ($60; the sports car's white ones can go), wheels (silver,
+  ten-spoke, dark, steelies, chrome: $140), tinted windows ($80: nobody seen inside), neon underglow in eight colours
+  ($150, lit at night, parked too). Going back to how it came is free. Kept with the car in the save. A stolen car
+  gets only the old quick respray. Not done: tuning for the traffic and other players, engine and gearbox tunes
+  (shorter gears, a remap), body kits and spoilers, a test drive or dyno readout.
 - **Night street races**: checkpoint sprints, a drag strip at the docks, a drift-scoring zone in a parking garage.
 - **Ghost replays** of your best courier runs.
 - **Speed cameras** that flash and post fines to your apartment.

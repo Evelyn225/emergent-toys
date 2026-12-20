@@ -44,9 +44,10 @@ const steerLock = (u, H) => DRIVE.lock * (H.steer || 1) / (1 + (u / DRIVE.lockV)
 // The car's geometry and grip for this step: wheelbase, the axles' distances from the centre of gravity, its height,
 // and the sideways grip (traction is roadTraction's; the weather costs some grip, not all of it).
 function carGeometry(c, H, traction) {
-  const dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, front = ch.front;
-  return { L, lf: L * (1 - front), lr: L * front, h: Math.max(dims[2], dims[3] || 0) * ch.cg, front,
-    mu: DRIVE.mu * (H.grip || 1) * (.4 + .6 * traction), ch };
+  const dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, front = ch.front, tn = carTune(c); // (tuned: car-tuning.js)
+  const wetT = clamp(1 - (1 - traction) * tn.wet, 0, 1); // (the tyres: semi-slicks lose more of their grip in the wet, winter tyres less)
+  return { L, lf: L * (1 - front), lr: L * front, h: Math.max(dims[2], dims[3] || 0) * ch.cg * tn.cg, front,
+    mu: DRIVE.mu * (H.grip || 1) * tn.grip * (.4 + .6 * wetT), ch, tn };
 }
 // One frame of the player's car. Reads and writes c.v (signed speed: - rolling backwards), c.travelA (the direction
 // it's going, or the reverse of it backing up), c.yawV (yaw rate), c.steerA (the front wheels' angle), and leaves
@@ -63,9 +64,10 @@ function vehicleStep(c, a, inp, dt) {
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
   // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
-  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6;
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, top = inp.top * tn.top; // (tuning: the brakes' balance, a turbo's top end)
   c.burn = burn;
   const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
+  const turboK = turboStep(c, burn ? 0 : Math.max(0, inp.f), dt, tn); // (a turbo kit's shove, once it's spooled: car-tuning.js)
   let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
@@ -73,7 +75,7 @@ function vehicleStep(c, a, inp, dt) {
   // the drift catch: past this angle of slide the aids pull the tail back in, straight after the handbrake too (a
   // flick and then holding the turn shouldn't spin it), and partly while it's held at speed (there it starts a drift;
   // slower, it's a handbrake turn, left alone). The sports car lets the slide go furthest, the van least.
-  const catchA = assist * (inp.hand ? clamp((Math.abs(c.v || 0) - 1.2) / 1.2, 0, .6) : 1), slideMax = 0.6 + 0.5 * (1 - ch.aid);
+  const catchA = Math.max(assist * (inp.hand ? clamp((Math.abs(c.v || 0) - 1.2) / 1.2, 0, .6) : 1), inp.hand ? 0 : tn.hold * Math.max(0, inp.f)), slideMax = 0.6 + 0.5 * (1 - ch.aid);
   if (inp.hand) c.handT = T;
   for (let k = 0; k < n; k++) {
     const hx = Math.cos(a), hy = Math.sin(a);
@@ -89,9 +91,9 @@ function vehicleStep(c, a, inp, dt) {
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
     if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
-    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
-    else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
-    else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
+    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * turboK * Math.min(1, (inp.power ?? DRIVE.power) * tn.power / Math.max(Math.abs(u), 1e-3)) * (u <= top ? 1 : 0);
+    else if (f > 0) { brakeF = 2.5 * inp.brake * f * bias; brakeR = 2.5 * inp.brake * f * (1 - bias); } // (rolling back: the brakes first)
+    else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * bias; brakeR = 2.5 * inp.brake * -f * (1 - bias); }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
     brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
@@ -102,8 +104,8 @@ function vehicleStep(c, a, inp, dt) {
     // the cornering grip: a rear-drive car's tail steps out under power)
     let xf = pull * split, xr = pull * (1 - split);
     const longF = gripF * DRIVE.long, longR = gripR * DRIVE.long;
-    if (Math.abs(xf) > longF * .95) xf = Math.sign(xf) * longF * .95;
-    if (Math.abs(xr) > longR * .95) xr = Math.sign(xr) * longR * .95;
+    if (Math.abs(xf) > longF * .95 * tn.cap) xf = Math.sign(xf) * longF * .95 * tn.cap; // (a limited-slip diff puts a little more down: car-tuning.js)
+    if (Math.abs(xr) > longR * .95 * tn.cap) xr = Math.sign(xr) * longR * .95 * tn.cap;
     // braking isn't limited by grip (the brakes have ABS, and the weather's already in inp.brake), but it uses up
     // most of what the tyres have for cornering: trail-braking turns in, braking hard mid-corner pushes wide
     const usedF = Math.min(.95, Math.hypot(xf, brakeF) / longF), usedR = Math.min(.95, Math.hypot(xr, brakeR) / longR);
@@ -147,7 +149,7 @@ function vehicleStep(c, a, inp, dt) {
     u += (du - resist) * h; w += dw * h;
     if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
     else u -= stopping * h;
-    if (f > 0 && u > inp.top) u = u0 <= inp.top ? inp.top : Math.max(inp.top, u - 1.5 * h); // (held at its top speed; over it, as when you let go of Shift, it winds down)
+    if (f > 0 && u > top) u = u0 <= top ? top : Math.max(top, u - 1.5 * h); // (held at its top speed; over it, as when you let go of Shift, it winds down)
     if (f < 0 && u < -0.5 && u0 >= -0.5) u = -0.5; // (and backing up, held at 18 km/h)
     // the low-speed end: rolling where the wheels point, turning about the rear axle (so the middle of the car, where
     // its position is, moves a little toward the inside of the turn)
@@ -192,7 +194,10 @@ const SPRINGS = {
   sports: { hz: 2.2, zeta: .5, roll: .011, pitch: .007 }, police: { hz: 1.7, zeta: .4, roll: .018, pitch: .01 },
   amb: { hz: 1.15, zeta: .3, roll: .04, pitch: .015 }, fire: { hz: 1.1, zeta: .3, roll: .03, pitch: .012 },
 };
-const carSprings = c => c.kind === 'car' && SPRINGS[c.type] || SPRINGS[c.kind] || SPRINGS.car;
+function carSprings(c) {
+  const b = c.kind === 'car' && SPRINGS[c.type] || SPRINGS[c.kind] || SPRINGS.car, tn = carTune(c);
+  return tn === TUNE_PLAIN ? b : tn.springs ??= { hz: b.hz * tn.hz, zeta: b.zeta, roll: b.roll * tn.roll, pitch: b.pitch * tn.roll }; // (tuned: car-tuning.js)
+}
 // what's under a wheel at (x, y): its height above the asphalt, units. The pavement, and everything off the street, is
 // up a kerb; on the asphalt, the edge of a newer patch is a lip, a utility trench and a manhole lid sag a little.
 // (The patches and trenches are where roadSurface draws them, road-surface.js; the pavement's edge is its kerb line.)
@@ -233,7 +238,7 @@ function suspensionStep(c, hx, hy, dt) {
   if (inside !== s.inside) { s.rv += (hash(c.id ?? 0, Math.floor(T), 5) < 0.5 ? -1 : 1) * 0.5; s.inside = inside; } // (someone getting in or out)
   const w = 2 * Math.PI * sp.hz, n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n, was = s.was;
   // the target's own speed: a wheel going up a kerb shoves the body up through the damper, not only the spring
-  const rate = want.map((q, k) => dt > 1e-6 ? clamp((q - was[k]) / dt, -1.5, 1.5) : 0);
+  const kerb = carTune(c).kerb, rate = want.map((q, k) => dt > 1e-6 ? clamp((q - was[k]) / dt * kerb, -1.5 * kerb, 1.5 * kerb) : 0); // (lowered, it takes kerbs harder)
   for (let k = 1; k <= n; k++) {
     const f = k / n, tH = was[0] + (want[0] - was[0]) * f, tP = was[1] + (want[1] - was[1]) * f, tR = was[2] + (want[2] - was[2]) * f;
     s.hv += (w * w * (tH - s.h) + 2 * sp.zeta * w * (rate[0] - s.hv)) * h; s.h += s.hv * h;
@@ -345,11 +350,11 @@ function tyreEffect(c) {
 }
 // after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
 function tyreStep(c, slipF, slipR, u, dt, spinR = 0) { // (spinR: the back wheels' own speed, spinning on the spot in a burnout)
-  const t = carTyres(c), warm = TYRE.warm;
+  const t = carTyres(c), warm = TYRE.warm, tn = carTune(c); // (softer compounds heat and wear faster: car-tuning.js)
   for (let i = 0; i < 4; i++) {
     const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3), sp = Math.max(Math.abs(u), i < 2 ? 0 : spinR);
-    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * over * sp) * dt, 0, 1.6);
-    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * dt);
+    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * tn.heat * over * sp) * dt, 0, 1.6);
+    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * tn.wear * dt);
   }
 }
 // a punctured tyre going down (every car, every frame: damage.js stepWounds)
@@ -403,7 +408,10 @@ const ENGINES = {
 };
 const ENGINE_OF = { car: 'four', taxi: 'four', hatch: 'four', suv: 'v6', pickup: 'v8', van: 'diesel', sports: 'sport', police: 'v8', amb: 'diesel', fire: 'diesel' };
 const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the manual's pull through a change (the clutch in); how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
-const carEngine = c => ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+function carEngine(c) {
+  const E = ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+  return !E.turbo && c?.tune?.turbo && carTune(c).turbo ? E.turboed ??= { ...E, turbo: true } : E; // (a turbo kit fitted: car-tuning.js)
+}
 const manualGears = () => !!settings.manualGears;
 // the dash's gear: '3rd', 'rev' backing up, 'manual' after it with the manual box (the rev counter beside it is lit
 // cells, damage-fx.js tachoBar: the dash's readouts are digits and lower case)
@@ -529,7 +537,7 @@ function carSurface(c, a) {
   let drag = 0;
   for (let i = 0; i < 4; i++) {
     const u = i < 2 ? lu : -lu, v = i & 1 ? tw : -tw, [kind, grip, roll] = wheelSurface(c.x + hx * u - hy * v, c.y + hy * u + hx * v, sp);
-    kinds[i] = kind; g[i] = grip; drag += roll / 4;
+    kinds[i] = kind; g[i] = kind === 'ice' ? Math.min(1, grip * carTune(c).ice) : grip; drag += roll / 4; // (winter tyres: car-tuning.js)
   }
   const out = g[0] + g[1] + g[2] + g[3] === 4 && !drag ? SURF_PLAIN
     : [(g[0] + g[1]) / 2, (g[2] + g[3]) / 2, drag, (g[1] + g[3] - g[0] - g[2]) / Math.max(.1, g[0] + g[1] + g[2] + g[3])];

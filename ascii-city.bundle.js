@@ -797,9 +797,10 @@ const steerLock = (u, H) => DRIVE.lock * (H.steer || 1) / (1 + (u / DRIVE.lockV)
 // The car's geometry and grip for this step: wheelbase, the axles' distances from the centre of gravity, its height,
 // and the sideways grip (traction is roadTraction's; the weather costs some grip, not all of it).
 function carGeometry(c, H, traction) {
-  const dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, front = ch.front;
-  return { L, lf: L * (1 - front), lr: L * front, h: Math.max(dims[2], dims[3] || 0) * ch.cg, front,
-    mu: DRIVE.mu * (H.grip || 1) * (.4 + .6 * traction), ch };
+  const dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, front = ch.front, tn = carTune(c); // (tuned: car-tuning.js)
+  const wetT = clamp(1 - (1 - traction) * tn.wet, 0, 1); // (the tyres: semi-slicks lose more of their grip in the wet, winter tyres less)
+  return { L, lf: L * (1 - front), lr: L * front, h: Math.max(dims[2], dims[3] || 0) * ch.cg * tn.cg, front,
+    mu: DRIVE.mu * (H.grip || 1) * tn.grip * (.4 + .6 * wetT), ch, tn };
 }
 // One frame of the player's car. Reads and writes c.v (signed speed: - rolling backwards), c.travelA (the direction
 // it's going, or the reverse of it backing up), c.yawV (yaw rate), c.steerA (the front wheels' angle), and leaves
@@ -816,9 +817,10 @@ function vehicleStep(c, a, inp, dt) {
   const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
   const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
   // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
-  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6;
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, top = inp.top * tn.top; // (tuning: the brakes' balance, a turbo's top end)
   c.burn = burn;
   const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
+  const turboK = turboStep(c, burn ? 0 : Math.max(0, inp.f), dt, tn); // (a turbo kit's shove, once it's spooled: car-tuning.js)
   let slipF = 0, slipR = 0;
   const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
   const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
@@ -826,7 +828,7 @@ function vehicleStep(c, a, inp, dt) {
   // the drift catch: past this angle of slide the aids pull the tail back in, straight after the handbrake too (a
   // flick and then holding the turn shouldn't spin it), and partly while it's held at speed (there it starts a drift;
   // slower, it's a handbrake turn, left alone). The sports car lets the slide go furthest, the van least.
-  const catchA = assist * (inp.hand ? clamp((Math.abs(c.v || 0) - 1.2) / 1.2, 0, .6) : 1), slideMax = 0.6 + 0.5 * (1 - ch.aid);
+  const catchA = Math.max(assist * (inp.hand ? clamp((Math.abs(c.v || 0) - 1.2) / 1.2, 0, .6) : 1), inp.hand ? 0 : tn.hold * Math.max(0, inp.f)), slideMax = 0.6 + 0.5 * (1 - ch.aid);
   if (inp.hand) c.handT = T;
   for (let k = 0; k < n; k++) {
     const hx = Math.cos(a), hy = Math.sin(a);
@@ -842,9 +844,9 @@ function vehicleStep(c, a, inp, dt) {
     let pull = 0, brakeF = 0, brakeR = 0;
     const f = inp.f;
     if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
-    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * Math.min(1, (inp.power ?? DRIVE.power) / Math.max(Math.abs(u), 1e-3)) * (u <= inp.top ? 1 : 0);
-    else if (f > 0) { brakeF = 2.5 * inp.brake * f * .65; brakeR = 2.5 * inp.brake * f * .35; } // (rolling back: the brakes first)
-    else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * .65; brakeR = 2.5 * inp.brake * -f * .35; }
+    else if (f > 0 && u >= -0.02) pull = inp.accel * f * gearPull * turboK * Math.min(1, (inp.power ?? DRIVE.power) * tn.power / Math.max(Math.abs(u), 1e-3)) * (u <= top ? 1 : 0);
+    else if (f > 0) { brakeF = 2.5 * inp.brake * f * bias; brakeR = 2.5 * inp.brake * f * (1 - bias); } // (rolling back: the brakes first)
+    else if (f < 0 && u > 1e-6) { brakeF = 2.5 * inp.brake * -f * bias; brakeR = 2.5 * inp.brake * -f * (1 - bias); }
     else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
     brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
     // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
@@ -855,8 +857,8 @@ function vehicleStep(c, a, inp, dt) {
     // the cornering grip: a rear-drive car's tail steps out under power)
     let xf = pull * split, xr = pull * (1 - split);
     const longF = gripF * DRIVE.long, longR = gripR * DRIVE.long;
-    if (Math.abs(xf) > longF * .95) xf = Math.sign(xf) * longF * .95;
-    if (Math.abs(xr) > longR * .95) xr = Math.sign(xr) * longR * .95;
+    if (Math.abs(xf) > longF * .95 * tn.cap) xf = Math.sign(xf) * longF * .95 * tn.cap; // (a limited-slip diff puts a little more down: car-tuning.js)
+    if (Math.abs(xr) > longR * .95 * tn.cap) xr = Math.sign(xr) * longR * .95 * tn.cap;
     // braking isn't limited by grip (the brakes have ABS, and the weather's already in inp.brake), but it uses up
     // most of what the tyres have for cornering: trail-braking turns in, braking hard mid-corner pushes wide
     const usedF = Math.min(.95, Math.hypot(xf, brakeF) / longF), usedR = Math.min(.95, Math.hypot(xr, brakeR) / longR);
@@ -900,7 +902,7 @@ function vehicleStep(c, a, inp, dt) {
     u += (du - resist) * h; w += dw * h;
     if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
     else u -= stopping * h;
-    if (f > 0 && u > inp.top) u = u0 <= inp.top ? inp.top : Math.max(inp.top, u - 1.5 * h); // (held at its top speed; over it, as when you let go of Shift, it winds down)
+    if (f > 0 && u > top) u = u0 <= top ? top : Math.max(top, u - 1.5 * h); // (held at its top speed; over it, as when you let go of Shift, it winds down)
     if (f < 0 && u < -0.5 && u0 >= -0.5) u = -0.5; // (and backing up, held at 18 km/h)
     // the low-speed end: rolling where the wheels point, turning about the rear axle (so the middle of the car, where
     // its position is, moves a little toward the inside of the turn)
@@ -945,7 +947,10 @@ const SPRINGS = {
   sports: { hz: 2.2, zeta: .5, roll: .011, pitch: .007 }, police: { hz: 1.7, zeta: .4, roll: .018, pitch: .01 },
   amb: { hz: 1.15, zeta: .3, roll: .04, pitch: .015 }, fire: { hz: 1.1, zeta: .3, roll: .03, pitch: .012 },
 };
-const carSprings = c => c.kind === 'car' && SPRINGS[c.type] || SPRINGS[c.kind] || SPRINGS.car;
+function carSprings(c) {
+  const b = c.kind === 'car' && SPRINGS[c.type] || SPRINGS[c.kind] || SPRINGS.car, tn = carTune(c);
+  return tn === TUNE_PLAIN ? b : tn.springs ??= { hz: b.hz * tn.hz, zeta: b.zeta, roll: b.roll * tn.roll, pitch: b.pitch * tn.roll }; // (tuned: car-tuning.js)
+}
 // what's under a wheel at (x, y): its height above the asphalt, units. The pavement, and everything off the street, is
 // up a kerb; on the asphalt, the edge of a newer patch is a lip, a utility trench and a manhole lid sag a little.
 // (The patches and trenches are where roadSurface draws them, road-surface.js; the pavement's edge is its kerb line.)
@@ -986,7 +991,7 @@ function suspensionStep(c, hx, hy, dt) {
   if (inside !== s.inside) { s.rv += (hash(c.id ?? 0, Math.floor(T), 5) < 0.5 ? -1 : 1) * 0.5; s.inside = inside; } // (someone getting in or out)
   const w = 2 * Math.PI * sp.hz, n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n, was = s.was;
   // the target's own speed: a wheel going up a kerb shoves the body up through the damper, not only the spring
-  const rate = want.map((q, k) => dt > 1e-6 ? clamp((q - was[k]) / dt, -1.5, 1.5) : 0);
+  const kerb = carTune(c).kerb, rate = want.map((q, k) => dt > 1e-6 ? clamp((q - was[k]) / dt * kerb, -1.5 * kerb, 1.5 * kerb) : 0); // (lowered, it takes kerbs harder)
   for (let k = 1; k <= n; k++) {
     const f = k / n, tH = was[0] + (want[0] - was[0]) * f, tP = was[1] + (want[1] - was[1]) * f, tR = was[2] + (want[2] - was[2]) * f;
     s.hv += (w * w * (tH - s.h) + 2 * sp.zeta * w * (rate[0] - s.hv)) * h; s.h += s.hv * h;
@@ -1098,11 +1103,11 @@ function tyreEffect(c) {
 }
 // after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
 function tyreStep(c, slipF, slipR, u, dt, spinR = 0) { // (spinR: the back wheels' own speed, spinning on the spot in a burnout)
-  const t = carTyres(c), warm = TYRE.warm;
+  const t = carTyres(c), warm = TYRE.warm, tn = carTune(c); // (softer compounds heat and wear faster: car-tuning.js)
   for (let i = 0; i < 4; i++) {
     const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3), sp = Math.max(Math.abs(u), i < 2 ? 0 : spinR);
-    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * over * sp) * dt, 0, 1.6);
-    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * dt);
+    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * tn.heat * over * sp) * dt, 0, 1.6);
+    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * tn.wear * dt);
   }
 }
 // a punctured tyre going down (every car, every frame: damage.js stepWounds)
@@ -1156,7 +1161,10 @@ const ENGINES = {
 };
 const ENGINE_OF = { car: 'four', taxi: 'four', hatch: 'four', suv: 'v6', pickup: 'v8', van: 'diesel', sports: 'sport', police: 'v8', amb: 'diesel', fire: 'diesel' };
 const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the manual's pull through a change (the clutch in); how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
-const carEngine = c => ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+function carEngine(c) {
+  const E = ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+  return !E.turbo && c?.tune?.turbo && carTune(c).turbo ? E.turboed ??= { ...E, turbo: true } : E; // (a turbo kit fitted: car-tuning.js)
+}
 const manualGears = () => !!settings.manualGears;
 // the dash's gear: '3rd', 'rev' backing up, 'manual' after it with the manual box (the rev counter beside it is lit
 // cells, damage-fx.js tachoBar: the dash's readouts are digits and lower case)
@@ -1282,7 +1290,7 @@ function carSurface(c, a) {
   let drag = 0;
   for (let i = 0; i < 4; i++) {
     const u = i < 2 ? lu : -lu, v = i & 1 ? tw : -tw, [kind, grip, roll] = wheelSurface(c.x + hx * u - hy * v, c.y + hy * u + hx * v, sp);
-    kinds[i] = kind; g[i] = grip; drag += roll / 4;
+    kinds[i] = kind; g[i] = kind === 'ice' ? Math.min(1, grip * carTune(c).ice) : grip; drag += roll / 4; // (winter tyres: car-tuning.js)
   }
   const out = g[0] + g[1] + g[2] + g[3] === 4 && !drag ? SURF_PLAIN
     : [(g[0] + g[1]) / 2, (g[2] + g[3]) / 2, drag, (g[1] + g[3] - g[0] - g[2]) / Math.max(.1, g[0] + g[1] + g[2] + g[3])];
@@ -1360,6 +1368,92 @@ function carAirFrame(m, frame) {
 }
 // the ground (or the air) under you at the wheel, for the eye (render.js)
 const carEyeZ = (c, fallback) => c && Number.isFinite(c.z) && T - (c.zT ?? -9) < AIR.stale ? c.z : fallback;
+// ===== tuning and the look of a car (DRIVING_PLAN.md, tier 5): fitted at any AUTO REPAIR to a car you own
+// (garage-ui.js), kept with it (save.js). c.tune = { tyres, springs, brakes, diff, turbo } (each a key below; missing:
+// stock); c.look = { stripe, rims, tint, glow } (stripe: a colour, -1 none; rims: a RIMS key; tint: 0/1; glow: a
+// colour for the neon under it). The physics reads one resolved spec, carTune(c), cached on the car till the tune
+// changes. Stolen cars and the traffic are stock.
+const TUNING = {
+  tyres: {
+    street: { name: 'Street tyres', price: 0, note: 'what it came with' },
+    sport: { name: 'Sport tyres', price: 180, grip: 1.07, wet: 1.15, heat: 1.3, wear: 1.8, note: 'more grip; worse in the wet; wear faster' },
+    slick: { name: 'Semi-slicks', price: 320, grip: 1.14, wet: 1.6, heat: 1.6, wear: 3, note: 'the most grip when dry and warm; treacherous in rain' },
+    winter: { name: 'Winter tyres', price: 150, grip: .96, wet: .5, heat: .8, wear: 1.2, ice: 1.8, note: 'lose half as much grip in rain and snow; better on ice; a little less when dry' },
+  },
+  springs: {
+    stock: { name: 'Stock springs', price: 0, note: 'what it came with' },
+    soft: { name: 'Comfort springs', price: 120, hz: .8, roll: 1.3, grip: .98, note: 'soaks up kerbs; leans more' },
+    sport: { name: 'Sport springs', price: 250, hz: 1.3, roll: .65, cg: .95, grip: 1.03, note: 'stiffer and flatter through corners' },
+    lowered: { name: 'Lowered', price: 300, hz: 1.55, roll: .5, cg: .85, grip: 1.05, kerb: 1.6, note: 'low and flat; every kerb a jolt' },
+  },
+  brakes: {
+    stock: { name: 'Stock brake balance', price: 0, bias: .65, note: 'two thirds on the front' },
+    front: { name: 'Brake bias forward', price: 40, bias: .75, note: 'stable under braking; pushes wide' },
+    rear: { name: 'Brake bias rearward', price: 40, bias: .54, note: 'the tail comes round braking into a corner' },
+  },
+  diff: {
+    open: { name: 'Open differential', price: 0, note: 'what it came with' },
+    lsd: { name: 'Limited-slip diff', price: 280, cap: 1.08, hold: .5, note: 'puts the power down out of corners; holds a drift on the throttle' },
+  },
+  turbo: {
+    none: { name: 'No turbo', price: 0, note: 'what it came with' },
+    kit: { name: 'Turbo kit', price: 600, pull: 1.22, top: 1.06, power: 1.15, spool: 1.4, note: 'a big shove once it spools up; lag below that' },
+  },
+};
+const TUNE_SLOTS = ['tyres', 'springs', 'brakes', 'diff', 'turbo'];
+const TUNE_STOCK = { tyres: 'street', springs: 'stock', brakes: 'stock', diff: 'open', turbo: 'none' };
+const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz: 1, roll: 1, cg: 1, kerb: 1, bias: .65, cap: 1, hold: 0, pull: 1, top: 1, power: 1, spool: 0, turbo: false });
+// what's fitted in each slot (stock where nothing is)
+const tuneOf = (c, slot) => TUNING[slot][c?.tune?.[slot]] ? c.tune[slot] : TUNE_STOCK[slot];
+// the car's tuning, worked out: multipliers on its grip and the rest (TUNE_PLAIN for a stock car)
+function carTune(c) {
+  const t = c?.tune;
+  if (!t) return TUNE_PLAIN;
+  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join();
+  if (c.tuneSpec?.key === key) return c.tuneSpec;
+  const ty = TUNING.tyres[tuneOf(c, 'tyres')], sp = TUNING.springs[tuneOf(c, 'springs')], br = TUNING.brakes[tuneOf(c, 'brakes')];
+  const df = TUNING.diff[tuneOf(c, 'diff')], tb = TUNING.turbo[tuneOf(c, 'turbo')];
+  return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
+    hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, cap: df.cap ?? 1, hold: df.hold ?? 0,
+    pull: tb.pull ?? 1, top: tb.top ?? 1, power: tb.power ?? 1, spool: tb.spool ?? 0, turbo: !!tb.spool };
+}
+// the turbo's boost: spools up with the throttle down and the revs past 45% of the redline (lag: about 1/spool s),
+// drops quickly off it; the pull it adds (vehicleStep)
+function turboStep(c, thr, dt, spec = carTune(c)) {
+  if (!spec.spool) { c.spool = 0; return 1; }
+  const E = carEngine(c), want = thr > .3 && (c.rpm || 0) > E.red * .45 ? 1 : 0;
+  c.spool = clamp((c.spool || 0) + (want ? spec.spool : -3) * dt, 0, 1);
+  return 1 + (spec.pull - 1) * c.spool;
+}
+// fit something (garage-ui.js): true if it changed anything
+function fitTune(c, slot, key) {
+  if (!TUNING[slot]?.[key] || tuneOf(c, slot) === key) return false;
+  c.tune = { ...(c.tune || {}), [slot]: key };
+  if (key === TUNE_STOCK[slot]) delete c.tune[slot];
+  if (!Object.keys(c.tune).length) delete c.tune;
+  c.tuneSpec = null; c.spool = 0;
+  return true;
+}
+// ---- the look
+const LOOK_RIMS = { factory: 'As it came', alloy: 'Silver alloys', sport: 'Ten-spoke', dark: 'Dark alloys', steel: 'Steelies', chrome: 'Chrome' };
+const LOOK_COLS = [RED, BLUE, GREEN, WHITE, YEL, ORANGE, MAG, CYAN, GRAY, BRICK]; // (the respray's colours)
+const LOOK_PRICE = { paint: 100, stripe: 60, rims: 140, tint: 80, glow: 150 };
+// the saved forms, checked (save.js): anything not one of the choices is dropped
+function loadTune(o) {
+  if (!o || typeof o !== 'object') return undefined;
+  const t = {};
+  for (const s of TUNE_SLOTS) if (typeof o[s] === 'string' && TUNING[s][o[s]] && o[s] !== TUNE_STOCK[s]) t[s] = o[s];
+  return Object.keys(t).length ? t : undefined;
+}
+function loadLook(o) {
+  if (!o || typeof o !== 'object') return undefined;
+  const l = {};
+  if (o.stripe === -1 || LOOK_COLS.includes(o.stripe)) l.stripe = o.stripe;
+  if (typeof o.rims === 'string' && LOOK_RIMS[o.rims] && o.rims !== 'factory') l.rims = o.rims;
+  if (o.tint === 1) l.tint = 1;
+  if (LOOK_COLS.includes(o.glow)) l.glow = o.glow;
+  return Object.keys(l).length ? l : undefined;
+}
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
 // well fed and watered you're quicker on your feet and heal faster; hungry or thirsty you're a little slower, and
@@ -12405,7 +12499,7 @@ function sprayShopAt(x, y) {
 const sprayRefusal = c => c.wrecked ? 'wreck' : wanted.stars && copSees(c.x, c.y) ? 'seen' : money < SPRAY_FEE ? 'money' : '';
 function applyRespray(c) {
   const was = c.body;
-  c.body = pick(SPRAY_COLS.filter(k => k !== was));
+  c.body = c.sprayCol ?? pick(SPRAY_COLS.filter(k => k !== was)); delete c.sprayCol; // (your own car: the colour you chose, garage-ui.js)
   repairCar(c);
   const lost = wanted.stars > 0;
   if (lost) clearWanted();
@@ -20837,6 +20931,8 @@ const SPORT_SHAPE = [0.058, 0.108, 0.08, -0.045]; // [body top, cabin top, cabin
 const SPORT_LAMP = { u: 0.7, hl: 0.14, v: 0.6, hw: 0.22, rise: 0.026, t: 0.45, back: 0.15 }; // (u, hl: of the half length; v, hw: of the half width; rise: up; t: seconds)
 const SPORT_WING = { u: -0.86, hl: 0.024, z: 0.034, t: 0.008, post: 0.55 };
 const sportStripe = v => Math.abs(v) > .007 && Math.abs(v) < .016;
+// the stripes' colour, if it has them: the sports car's white unless it's been changed; others only if fitted (car-tuning.js)
+const stripeCol = (m, sport) => m.look?.stripe != null ? (m.look.stripe < 0 ? null : m.look.stripe) : sport ? WHITE : null;
 // a wedge: the box, its top sloping down from the full height at the front (+u) to b.back of it at the back, like
 // rayBox otherwise. The slope is face 5 (it's the top), with HIT.slope set.
 function rayWedge(ox, oy, oz, rx, ry, rz, b) {
@@ -20953,8 +21049,8 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (f > 2 && f < 5 && w > 0.025 && dented(u, w)) { const sh = hash(i, m.id, 3); BG[i] = sh < .5 ? C(body, (0.8 + L * 0.3) * k) : C(GRAY, 3 + L * .3); return set(i, ' ', 0), true; } // a dent in shadow, or a scrape to bare metal
     if (f === 5) { // the roof or bonnet: lit by the sky, a crease down each side
       if (snowy && snowLies(u, v, hl, hw)) { BG[i] = C(WHITE, 7.5 + L * .4); return set(i, ' ', 0), true; } // (parked out in it: snow on the bonnet and the boot)
-      if (sport) { // twin stripes down the middle, and the lids of the lamps folded flat into the bonnet
-        if (sportStripe(v)) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; } // twin stripes down the middle
+      if (sport) { // and the lids of the lamps folded flat into the bonnet
         const fc = Math.hypot(u + hl * .78, v + hw * .55); // its fuel filler: a chrome cap on the back deck
         if (fc < .009) { BG[i] = C(GRAY, (fc > .006 ? 2.6 : 3.6) + L * .3); return set(i, ' ', 0), true; }
         const lu = Math.abs(u - SPORT_LAMP.u * hl) - SPORT_LAMP.hl, lv = Math.abs(Math.abs(v) - SPORT_LAMP.v * hw) - SPORT_LAMP.hw * hw;
@@ -20969,7 +21065,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w > .036 && w < .046 && Math.abs(v) >= hw * .82 && Math.abs(v) < hw * .97) { BG[i] = amber(v); return set(i, ' ', 0), true; }
       if (w > .036 && w < .046 && Math.abs(v) > hw * .5) { BG[i] = lightsOn || fobBlinking && fobHeadlight ? C(WHITE, 12) : C(WHITE, 5 + L * .2); return set(i, ' ', 0), true; }
       if (w > .012 && w < .03 && Math.abs(v) < hw * .75) { BG[i] = C(GRAY, .6 + roadBands(w, .006, .5, fp) * .6); return set(i, ' ', 0), true; } // the intake, a mesh behind it
-      if (sportStripe(v) && w > .046) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v) && w > .046) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(w < .012 ? lvB * .7 : lvB);
     }
     if (f === 1) { // the front: headlamps, a grille, the bumper lit along its top
@@ -20987,7 +21083,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = C(RED, braking || alarmFlash ? 15 : Math.abs(v) > hw * .5 ? 6 + L * .15 : 3 + L * .1); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .017, .031, lightsOn)) return true;
       if (w < .016) { BG[i] = C(GRAY, .8 + (fract(v * 60) < .3 ? .7 : 0)); return set(i, ' ', 0), true; }
-      if (sportStripe(v) && w > .048) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v) && w > .048) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(lvB);
     }
     if (f === 2) { // the back: tail lights (bright when braking), the boot lid's shut line
@@ -21027,7 +21123,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   // cabin: glass all round with the sky in it, pillars at the corners, a roof
   if (cab) vehicleDrawBox(boxAt(vx + hx * cof, vy + hy * cof, hx, hy, chl, hw * (sport ? .84 : 0.9), top, cab), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w;
-    if (sport && f === 5 && sportStripe(v)) { BG[i] = C(WHITE, 8 + L * .3); return set(i, ' ', 0), true; }
+    if (f === 5 && stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 8 + L * .3); return set(i, ' ', 0), true; }
     if (f === 5 && snowy && snowLies(u, v, chl, hw * .9)) { BG[i] = C(WHITE, 8 + L * .4); return set(i, ' ', 0), true; }
     if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
     if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { BG[i] = C(body, Math.max(.6, (1.5 + L * 0.45) * shadeFace(f) * burnt - (f > 2 && Math.abs(u - chl * 0.3) < .003 ? .6 : 0))); return set(i, ' ', 0), true; } // a van: panel sides and back doors, glass only up front
@@ -21035,6 +21131,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
+    if (m.look?.tint) { BG[i] = C(GRAY, .5 + L * .05 + sky * (.4 + day * .5)); return set(i, ' ', 0), true; } // (tinted: the sky dim in it, nobody seen through it: car-tuning.js)
     BG[i] = C(CYAN, 1 + L * 0.12 + sky * (.6 + day * .8));
     if (occupantShade(i, L, m, f, u, v, w, chl, hw * (sport ? .84 : 0.9), top, cab, BG[i])) return true; // who's in it, seen through it (vehicle-parts.js)
     if (dmg >= DMG_SMOKE && hash(Math.floor(u * 40 + v * 13), Math.floor(w * 60), m.id + 9) < 0.18) BG[i] = C(WHITE, 6 + L * 0.2); // cracked
@@ -21745,8 +21842,10 @@ const RIMS = {
   sport: { spokes: 10, hi: 3.8, lo: 0.6, hub: 4.5 }, // (thin and many: the sports car)
   dark: { spokes: 6, hi: 1.6, lo: 0.5, hub: 2.4 }, // (the SUV and the pickup: dark grey alloys)
   steel: { spokes: 8, hi: 2.2, lo: 1.4, hub: 1.2, holes: true }, // (vans, police, the big trucks: plain steel, a ring of holes)
+  chrome: { spokes: 7, hi: 4.8, lo: 1.3, hub: 5.2 }, // (fitted at the garage: car-tuning.js)
 };
 function rimFor(m, type) {
+  if (RIMS[m.look?.rims]) return RIMS[m.look.rims]; // (what you had fitted: car-tuning.js)
   if (m.kind === 'police' || m.kind === 'fire' || m.kind === 'amb' || type === 'van') return RIMS.steel;
   if (m.model === 'car_sports' || type === 'sports') return RIMS.sport;
   if (type === 'suv' || type === 'pickup') return RIMS.dark;
@@ -21922,7 +22021,7 @@ function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
 function carGlowAdd(m, vx, vy, hx, hy) {
   if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || vx * vx + vy * vy > CAR_GLOW.near * CAR_GLOW.near) return;
   const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
-  if (!live && !litL && !litR) return;
+  if (!live && !litL && !litR && m.look?.glow == null) return; // (neon stays lit parked: car-tuning.js)
   const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy;
   const add = (u, v, r, k, tint) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, r, k, tint });
     const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - r * 3); b[1] = Math.min(b[1], y - r * 3); b[2] = Math.max(b[2], x + r * 3); b[3] = Math.max(b[3], y + r * 3); };
@@ -21932,6 +22031,7 @@ function carGlowAdd(m, vx, vy, hx, hy) {
     if (sd > 0 ? litL : litR) { add(hl + 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); add(-hl - 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); }
   }
   if (live) add(hl + 0.2, 0, 0.2, 0.7, WHITE);
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) add(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
   if (live && (m.v || 0) < -0.01) add(-hl - 0.07, 0, 0.09, 0.8, WHITE);
 }
 // the strongest of them at (wx, wy): [intensity 0..1, its colour] or null
@@ -33580,7 +33680,7 @@ function interact() {
   if (mode === 'sea') return useMarina();
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
-  if (mode === 'drive' && sprayPrompt()) return startRespray(); // pulled up at a garage's door (or told why not)
+  if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
   if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
   if (mode === 'air') { if (wreckCam) return; if (pilot.ground && pilot.v < 0.3) leaveAircraft(); else if (pilot.ground) say('Slow down first.', 2); else bailOut(); return; }
@@ -34627,6 +34727,7 @@ function slickFloor(i, wx, wy, d) {
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
+  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
   return why === 'seen' ? '"Not with the cops watching!" The shutter stays down.' : why === 'wreck' ? '' : `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})`;
 }
 function startRespray() {
@@ -39904,7 +40005,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -39989,6 +40090,7 @@ function panelKey(e) {
   if(furnishingEl?.style.display==='flex'){if(['Escape','KeyE','KeyF','KeyI'].includes(e.code))hidePanel(furnishingEl);return true;}
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
+  if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
     const n = /^Digit([1-9])$/.exec(e.code);
@@ -44426,6 +44528,86 @@ function workshopUse() {
   }
   if(b){if(workshopCanRun(workshopHome(),b))openWorkshop();else startWorkshopBatch(b);return true;}
   return false;
+}
+// ===== the garage: pull up at any AUTO REPAIR's door in a car you own and E opens it (a stolen one only gets the quick
+// respray: damage-fx.js). The first page lists what's fitted: the respray, the five kinds of tuning, the stripes, the
+// wheels, the windows and the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
+// E or Esc out). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
+let garageEl = null, garagePage = null;
+const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
+const garageCol = k => GARAGE_COL_NAMES.get(k) || 'colour';
+const NEON_COLS = [RED, BLUE, GREEN, MAG, CYAN, YEL, ORANGE, WHITE];
+// the pages: what each lists, what's fitted, and what choosing one does
+const GARAGE_PAGES = [
+  { id: 'paint', name: 'Respray and fix it up', now: c => garageCol(c.body),
+    opts: c => LOOK_COLS.map(k => ({ name: garageCol(k), price: SPRAY_FEE, on: c.body === k, col: k, note: 'dents out, new paint, nobody looking for it' })), pick: (c, o) => garageRespray(c, o.col) },
+  ...TUNE_SLOTS.map(slot => ({ id: slot, name: { tyres: 'Tyres', springs: 'Suspension', brakes: 'Brake balance', diff: 'Differential', turbo: 'Turbo' }[slot], now: c => TUNING[slot][tuneOf(c, slot)].name,
+    opts: c => Object.entries(TUNING[slot]).map(([k, t]) => ({ key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note })),
+    pick: (c, o) => fitTune(c, slot, o.key) })),
+  { id: 'stripe', name: 'Stripes', now: c => { const s = stripeCol(c, garageSporty(c)); return s == null ? 'none' : garageCol(s); },
+    opts: c => [{ name: 'none', price: 0, on: stripeCol(c, garageSporty(c)) == null, col: -1 }, ...LOOK_COLS.slice(0, 9).map(k => ({ name: garageCol(k), price: LOOK_PRICE.stripe, on: stripeCol(c, garageSporty(c)) === k, col: k }))],
+    pick: (c, o) => garageLook(c, 'stripe', o.col === (garageSporty(c) ? WHITE : -1) ? undefined : o.col), note: 'twin stripes nose to tail' },
+  { id: 'rims', name: 'Wheels', now: c => LOOK_RIMS[c.look?.rims || 'factory'],
+    opts: c => Object.entries(LOOK_RIMS).map(([k, n]) => ({ key: k, name: n, price: k === 'factory' ? 0 : LOOK_PRICE.rims, on: (c.look?.rims || 'factory') === k })),
+    pick: (c, o) => garageLook(c, 'rims', o.key === 'factory' ? undefined : o.key) },
+  { id: 'tint', name: 'Windows', now: c => c.look?.tint ? 'tinted' : 'clear',
+    opts: c => [{ name: 'clear', price: 0, on: !c.look?.tint, v: undefined }, { name: 'tinted', price: LOOK_PRICE.tint, on: !!c.look?.tint, v: 1, note: 'nobody sees in' }],
+    pick: (c, o) => garageLook(c, 'tint', o.v) },
+  { id: 'glow', name: 'Neon underglow', now: c => c.look?.glow != null ? garageCol(c.look.glow) : 'none',
+    opts: c => [{ name: 'none', price: 0, on: c.look?.glow == null, v: undefined }, ...NEON_COLS.map(k => ({ name: garageCol(k), price: LOOK_PRICE.glow, on: c.look?.glow === k, v: k, note: 'lights the road under it at night' }))],
+    pick: (c, o) => garageLook(c, 'glow', o.v) },
+];
+const garageSporty = c => c.model === 'car_sports' || c.type === 'sports';
+const garageCar = () => mode === 'drive' && me && me.owned && !me.wrecked && Math.abs(me.v) <= 0.3 && sprayShopAt(me.x, me.y) ? me : null;
+function garageLook(c, k, v) {
+  if ((c.look?.[k]) === v) return false;
+  c.look = { ...(c.look || {}) };
+  if (v === undefined) delete c.look[k]; else c.look[k] = v;
+  if (!Object.keys(c.look).length) delete c.look;
+  return true;
+}
+// the respray, in the colour you chose: the shutter, ten minutes (damage-fx.js stepSpray)
+function garageRespray(c, col) {
+  c.sprayCol = col; closeGarage(); startRespray(); // (applyRespray takes the colour: crime.js)
+  return 'spray';
+}
+function openGarage(page = null) {
+  const c = garageCar(); if (!c) return closeGarage();
+  garageEl ||= panel('garage'); garagePage = page;
+  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}`).join('');
+  let body;
+  if (page == null) body = `<h2>your ${name}</h2>${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
+  else {
+    const P = GARAGE_PAGES[page], opts = P.opts(c);
+    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note })))}
+      <p class="hint">1-9, 0 fit &middot; Backspace back &middot; E / Esc close</p>`;
+  }
+  showPanel(garageEl, `<h1>Auto repair</h1><p class="sub">${fmt$(money)} on you</p>${body}`);
+  garageEl.onclick = e => { const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
+}
+function garageChoose(k) {
+  const c = garageCar(); if (!c) return closeGarage();
+  if (garagePage == null) { if (GARAGE_PAGES[k]) openGarage(k); return; }
+  const P = GARAGE_PAGES[garagePage], o = P.opts(c)[k];
+  if (!o) return;
+  if (o.on) return say('That\'s what it has.', 2);
+  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
+  if (o.price > money) return say(`"That's ${fmt$(o.price)}." You can't cover it.`, 3);
+  if (P.id === 'paint') { P.pick(c, o); return; } // (paid for in startRespray)
+  if (!P.pick(c, o)) return;
+  if (o.price) pay(o.price);
+  say(o.price ? `Fitted: ${o.name.toLowerCase()} (${fmt$(o.price)}).` : `Back to how it came: ${o.name.toLowerCase()}.`, 3);
+  openGarage(garagePage);
+}
+function closeGarage() { hidePanel(garageEl); garagePage = null; }
+// keys while it's up (goods-ui.js panelKey asks); true if handled
+function garagePanelKey(e) {
+  if (garageEl?.style.display !== 'flex') return false;
+  const n = /^Digit([0-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') closeGarage();
+  else if (e.code === 'Backspace' && garagePage != null) openGarage(null);
+  else if (n) garageChoose((+n[1] + 9) % 10);
+  return true;
 }
 // Negotiation and a supplier who can visit your building. The cupboard remains a convenient order book.
 let drugSaleContext=null, buyerAwayUntil=0, supplierEl=null, supplierVisit=null;
@@ -60808,7 +60990,7 @@ function saveGame() {
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
     journey:saveCityJourney(),
-    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
+    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } , ...c.tune && { tune: { ...c.tune } }, ...c.look && { look: { ...c.look } }})), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
 }
 function loadGame() {
@@ -60875,6 +61057,7 @@ function loadGame() {
     if (c.wrecked) { o.dmg = DMG_FIRE; o.wrecked = true; } else if (c.dmg > 0) o.dmg = clamp(c.dmg, 0, DMG_FIRE - 1); // (a fire's out by the time you're back)
     if (!c.wrecked && c.wounds) o.wounds = loadWounds(c.wounds); // (a bent wheel, a holed radiator, the bits gone: damage.js)
     if (!c.wrecked && c.tyres) o.tyres = loadTyres(c.tyres); // (worn, or flat: vehicle-physics.js)
+    const tune = loadTune(c.tune), look = loadLook(c.look); if (tune) o.tune = tune; if (look) o.look = look; // (what the garage fitted: car-tuning.js)
   }
   ensureCarKeys();
   loadBoats(d.boats);
