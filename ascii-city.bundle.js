@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, mirror: true, ghosts: true, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -1325,7 +1325,7 @@ const AIR = {
   dmg: 40,       // damage per unit of landing speed past that
   stale: 0.5,    // seconds unstepped (a lane car's, or one just placed): it's put back on the ground
 };
-const carGroundSample = (x, y) => roadGroundHeight(x, y);
+const carGroundSample = (x, y) => Math.max(roadGroundHeight(x, y), stuntRampHeight(x, y)); // (a stunt ramp's slope is ground too: stunt-jumps.js)
 const carGroundZ = (c, hx = c.hx, hy = c.hy) => vehicleGroundFrame(vehicleDims(c), c.x, c.y, hx, hy, carGroundSample).z;
 // a frame in the air: the tyres have nothing to push on. It flies on the way it was going (less a little air drag),
 // turning as it was; the front wheels still turn to the steering, for what good it does
@@ -13556,6 +13556,166 @@ function loadSpeedCams(d) {
     if (f && Number.isFinite(f.amt) && f.amt > 0 && f.amt <= SPEEDCAM.cap && Number.isFinite(f.kmh) && Number.isInteger(f.day))
       camFines.owed.push({ day: f.day, amt: f.amt, kmh: f.kmh, street: typeof f.street === 'string' ? f.street.slice(0, 40) : '' });
 }
+// ===== stunt jumps (DRIVING_PLAN.md #8): wooden kicker ramps hidden round the map, nothing marking them on the map or
+// the minimap. Most sit in a lot beside a street, facing across it: hit one fast enough and you fly over the road and
+// land in the lot on the far side. A few are out on open ground past the edge of town. The ramp is part of the ground
+// for every car on the tyre model (carGroundSample, vehicle-physics.js), so the airtime is the same physics as a
+// bridge's crest: up the slope, off the lip with its rise, gravity brings it down. Off the lip fast enough to make it,
+// time slows while you're climbing (not with other players on: their game doesn't slow with yours). Landed past the
+// far side, on your wheels and pointing roughly the way you went, it counts, once: $100, and $2000 more for the set.
+// Short of it, or landed sideways, it doesn't, and you're told by how much.
+const STUNT = {
+  n: 12,          // how many: road crossings first, then open ground
+  roads: 9,       // of them, across a street
+  apart: 30,      // at least this far apart (units: 300 m)
+  hl: 0.3,        // the ramp: half its length (6 m long)
+  hw: 0.17,       // half its width (3.4 m wide)
+  h: 0.15,        // the lip's height (1.5 m): a slope of a quarter
+  run: 5,         // clear ground before it, to get up to speed (50 m)
+  land: [2.6, 5.6], // and to land on, from the lip (out on open ground)
+  reach: 3,       // across a street: its far side no further than this from the lip (30 m; about 80 km/h does it)
+  past: 0.4,      // and down this far past it (4 m) to count
+  open: 2.2,      // out on open ground, how far you have to fly (22 m)
+  pay: 100, all: 2000,
+  slow: 0.3,      // time slowed to this off the lip
+  slowFor: 0.55,  // for this long (game seconds), then back over
+  slowEase: 0.3,
+  turn: 1.05,     // landed more than this (60°) off the way you took off: it doesn't count
+  tryV: 1,        // off the lip slower than this (36 km/h): not a go at it
+};
+let STUNT_JUMPS = null;
+let stuntDone = new Set(); // the keys of the ones done (in the save)
+let stuntRun = null; // this go: { j, phase: 'ramp' | 'air', t, x0, y0, a0, slow }
+function stuntJumps() {
+  if (!STUNT_JUMPS && worldReady) STUNT_JUMPS = buildStuntJumps();
+  return STUNT_JUMPS || [];
+}
+const stuntKey = j => `${j.lx},${j.ly},${j.dx},${j.dy}`;
+// the ground along a line from (x, y) the way (dx, dy), from s0 to s1: test(X, Y) at every quarter unit
+function stuntAlong(x, y, dx, dy, s0, s1, test) {
+  for (let s = s0; s <= s1 + 1e-9; s += 0.25) if (!test(x + dx * s, y + dy * s, s)) return false;
+  return true;
+}
+const stuntRoadCell = (X, Y) => !!ROAD[idx(Math.floor(mod(X, NB * 8)), Math.floor(mod(Y, NB * 8)))];
+const stuntLand = (X, Y) => !isWater(X, Y) && !(typeof seaAt === 'function' && seaAt(X, Y));
+// a ramp with its lip at (x, y), facing (dx, dy): the run-up, the ramp, and the landing clear and flat; road
+// crossing: the street just past the lip, clear to fly over (no lamp posts in the way), and it's far enough past the
+// street's far side to make it at full speed. Returns the jump, or null.
+function stuntTry(x, y, dx, dy, road) {
+  const g0 = roadGroundHeight(x, y), car = (X, Y) => stuntLand(X, Y) && carBodyClear(worldCoord(X), worldCoord(Y), dx, dy);
+  const flat = (X, Y, tol) => Math.abs(roadGroundHeight(X, Y) - g0) < tol;
+  if (!stuntAlong(x, y, dx, dy, -STUNT.run, 0, (X, Y, s) => car(X, Y) && flat(X, Y, 0.04) && (s < -2 * STUNT.hl - 0.4 || !stuntRoadCell(X, Y)))) return null;
+  let last = -1, gap = false; // (the far side of the street: the last road under the flight)
+  if (!stuntAlong(x, y, dx, dy, 0.25, road ? STUNT.reach : STUNT.land[0] - 0.25, (X, Y, s) => {
+    if (gap) return true;
+    if (stuntRoadCell(X, Y)) last = s; else if (last > 0) gap = true;
+    return car(X, Y) && flat(X, Y, 0.06);
+  })) return null;
+  if (road ? last < 1 || last + STUNT.past > STUNT.reach : last >= 0) return null;
+  const land = road ? [last + STUNT.past, last + STUNT.past + 3] : STUNT.land;
+  if (!stuntAlong(x, y, dx, dy, ...land, (X, Y) => car(X, Y) && flat(X, Y, 0.06) && !stuntRoadCell(X, Y))) return null;
+  return { lx: worldCoord(x), ly: worldCoord(y), dx, dy, z0: g0, road, need: road ? last + STUNT.past : STUNT.open,
+    x: worldCoord(x - dx * STUNT.hl), y: worldCoord(y - dy * STUNT.hl) }; // (x, y: the ramp's middle)
+}
+// the set, the same for everyone (from the map alone): lots facing across streets, then open ground out of town
+function buildStuntJumps() {
+  const out = [], S = NB * 8, far = (x, y) => out.every(o => Math.hypot(rel(o.lx - x), rel(o.ly - y)) > STUNT.apart);
+  const cand = [];
+  for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) for (const vert of [false, true]) {
+    if (!(vert ? vseg(bx, by) : hseg(bx, by))) continue;
+    cand.push({ bx, by, vert, r: hash(bx, by, vert ? 9103 : 9101) });
+  }
+  cand.sort((p, q) => p.r - q.r);
+  for (const c of cand) {
+    if (out.length >= STUNT.roads) break;
+    const line = (c.vert ? c.bx : c.by) * 8 + 1, mid = (c.vert ? c.by : c.bx) * 8 + 3 + Math.floor(c.r * 47) % 5 + 0.5; // (the street's middle, and a way along it)
+    for (const side of hash(c.bx, c.by, 9105) < 0.5 ? [-1, 1] : [1, -1]) {
+      let j = null;
+      for (const off of [1.3, 1.6, 2]) { // (out from the street's middle, facing back across it)
+        const x = c.vert ? line + side * off : mid, y = c.vert ? mid : line + side * off, dx = c.vert ? -side : 0, dy = c.vert ? 0 : -side;
+        if (far(x, y) && (j = stuntTry(x, y, dx, dy, true))) break;
+      }
+      if (j) { out.push(j); break; }
+    }
+  }
+  for (let k = 0; k < 60000 && out.length < STUNT.n; k++) {
+    const x = Math.floor(hash(k, 1, 9107) * S) + 0.5, y = Math.floor(hash(k, 2, 9107) * S) + 0.5;
+    if (!stuntLand(x, y) || stuntRoadCell(x, y) || raceInTown(Math.floor(x / 8), Math.floor(y / 8)) || !far(x, y)) continue;
+    const d = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(hash(k, 3, 9107) * 4)], j = stuntTry(x, y, d[0], d[1], false);
+    if (j) out.push(j);
+  }
+  out.forEach((j, i) => { j.id = i; j.key = stuntKey(j); });
+  return out;
+}
+// the ramp at (x, y), and how far along it (0 at the foot, 1 at the lip), or null
+function stuntRampAt(x, y) {
+  for (const j of stuntJumps()) {
+    const rx = rel(x - j.x), ry = rel(y - j.y);
+    if (Math.abs(rx) > 0.5 || Math.abs(ry) > 0.5) continue;
+    const u = rx * j.dx + ry * j.dy, v = -rx * j.dy + ry * j.dx;
+    if (Math.abs(u) <= STUNT.hl && Math.abs(v) <= STUNT.hw) return { j, k: (u + STUNT.hl) / (2 * STUNT.hl) };
+  }
+  return null;
+}
+// the ramp's top at (x, y): part of the ground for a car (vehicle-physics.js carGroundSample); -Infinity off it
+function stuntRampHeight(x, y) {
+  if (!STUNT_JUMPS) return -Infinity;
+  const at = stuntRampAt(x, y);
+  return at ? at.j.z0 + STUNT.h * at.k : -Infinity;
+}
+// time's pace this frame (main.js): slowed off a lip you're going to make
+function stuntTimeScale() {
+  const r = stuntRun;
+  if (!r || !r.slow || r.phase !== 'air' || (typeof net !== 'undefined' && net.on)) return 1;
+  const e = T - r.t - STUNT.slowFor;
+  return e < 0 ? STUNT.slow : e < STUNT.slowEase ? STUNT.slow + (1 - STUNT.slow) * e / STUNT.slowEase : 1;
+}
+// how far it'll fly from the lip at this speed: up at the slope's rise, from the lip's height
+function stuntReach(v) {
+  const vz = v * STUNT.h / (2 * STUNT.hl), t = (vz + Math.sqrt(vz * vz + 2 * AIR.g * STUNT.h)) / AIR.g;
+  return v * t;
+}
+// each frame, after the driving (main.js): up a ramp, off its lip, down again
+function stepStuntJumps() {
+  if (mode !== 'drive' || !me || me.wrecked) { stuntRun = null; return null; }
+  const r = stuntRun;
+  if (!r || r.phase === 'ramp') {
+    const at = stuntRampAt(me.x, me.y), sp = me.v || 0;
+    if (at && sp > 0.3 && me.hx * at.j.dx + me.hy * at.j.dy > 0.7) { // (up it, nose first)
+      stuntRun = { j: at.j, phase: 'ramp', t: T };
+      return null;
+    }
+    if (r && me.air && T - r.t < 0.5 && sp > STUNT.tryV) { // off the lip (rolled off it slowly: not a go)
+      const j = r.j, reach = stuntReach(Math.abs(sp));
+      stuntRun = { j, phase: 'air', t: T, a0: Math.atan2(me.hy, me.hx), slow: settings.stuntSlow !== false && reach > j.need * 0.95 };
+      return 'off';
+    }
+    if (r && T - r.t > 0.5) stuntRun = null;
+    return null;
+  }
+  if (me.air) return null;
+  // down
+  stuntRun = null;
+  const j = r.j, d = (rel(me.x - j.lx) * j.dx + rel(me.y - j.ly) * j.dy) * 10;
+  const turned = Math.abs(mod(Math.atan2(me.hy, me.hx) - r.a0 + Math.PI, Math.PI * 2) - Math.PI);
+  return stuntLanded(j, d, turned, T - r.t);
+}
+// down off a ramp: d metres past the lip, turned this far from the way it took off, after so long in the air
+function stuntLanded(j, d, turned, air) {
+  const need = Math.round(j.need * 10), m = Math.round(d);
+  if (turned > STUNT.turn) { say(`Stunt jump: ${m} m, but you landed sideways. It doesn't count.`, 4); return { ok: false, why: 'sideways', d }; }
+  if (d < j.need * 10) { say(`Stunt jump: ${m} m. You needed ${need} m.`, 4); return { ok: false, why: 'short', d }; }
+  if (stuntDone.has(j.key)) { say(`Stunt jump: ${m} m, ${air.toFixed(1)} s in the air. You've done this one.`, 4); return { ok: true, again: true, d }; }
+  stuntDone.add(j.key);
+  const n = stuntJumps().filter(o => stuntDone.has(o.key)).length, total = stuntJumps().length, all = n >= total;
+  const pay = STUNT.pay + (all ? STUNT.all : 0);
+  money += pay;
+  say(`STUNT JUMP ${n} of ${total}: ${m} m, ${air.toFixed(1)} s in the air. +${fmt$(pay)}${all ? '. That\'s every one of them.' : ''}`, 6);
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, n, total, pay, d };
+}
+const stuntData = () => [...stuntDone];
+function loadStuntJumps(d) { stuntDone = new Set(Array.isArray(d) ? d.filter(k => typeof k === 'string') : []); stuntRun = null; }
 // ===== the tow truck job (DRIVING_PLAN.md tier 5). On foot at any AUTO REPAIR's door, E takes the garage's tow truck
 // out (a yellow pickup with a boom and a light bar), parked at the kerb out front: that's the yard. Calls come in: a
 // car broken down somewhere 120-400 m off (hazards on, smoking), a burnt-out wreck left in the street, or your own
@@ -20853,6 +21013,7 @@ function citySpritesDraw() {
   drawCourier();
   drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
   drawSpeedCams(); // (speed-camera-ui.js)
+  drawStuntRamps(); // (stunt-ui.js)
   drawMuseumRoof();
   drawRoofPolice();
   drawChopper(); // (5 stars: chopper.js)
@@ -32664,6 +32825,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if (city) drawTireMarks();
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
+  drawAirShadows(); // (under a car in the air: stunt-ui.js)
   W.sprites();
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
@@ -34011,6 +34173,7 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
+  drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
   try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
@@ -38126,6 +38289,7 @@ function buildPause() {
       ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
       ${toggle('mirror', 'Rear-view mirror')}
       ${toggle('ghosts', 'Ghost of your best run')}
+      ${toggle('stuntSlow', 'Slow motion off a stunt jump')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}
@@ -45777,6 +45941,75 @@ function drawSpeedCamFlash() {
   if (age > 0.3 || age < 0) return;
   const peak = settings.calmFx ? 0.12 : 0.55;
   g.save(); g.globalAlpha = peak * (1 - age / 0.3); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.restore();
+}
+// ===== stunt jumps on screen (stunt-jumps.js): the ramps, a shadow under any car in the air, and bars top and bottom
+// while time's slowed off a lip.
+// the ramps: a plank deck on a frame, a yellow and black band along the lip
+function drawStuntRamps() {
+  if (mode === 'room' || !worldReady) return;
+  for (const j of stuntJumps()) {
+    const [vx, vy] = R(j.x, j.y);
+    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.4)) continue;
+    drawBox({ ...boxAt(vx, vy, j.dx, j.dy, STUNT.hl, STUNT.hw, j.z0, j.z0 + STUNT.h), back: 0 }, (i, t, L) => {
+      const u = HIT.u, v = HIT.v, w = HIT.w - j.z0;
+      if (HIT.slope || HIT.face === 5) {
+        if (u > STUNT.hl - 0.035) { BG[i] = fract((v + u) / 0.05) < 0.5 ? C(YEL, 4 + L * 0.5) : C(GRAY, 0.6 + L * 0.06); return set(i, ' ', 0), true; } // (the lip)
+        const gap = fract((u + STUNT.hl) / 0.045) < 0.14; // (between the planks)
+        BG[i] = C(WARM, (gap ? 0.8 : 1.8 + (hash(Math.floor((u + 1) / 0.045), 0, 9111) - 0.5) * 0.6) + L * 0.25);
+        return set(i, ' ', 0), true;
+      }
+      if (HIT.face === 1) { BG[i] = fract(v / 0.05) < 0.5 ? C(YEL, 3 + L * 0.35) : C(GRAY, 0.5 + L * 0.05); return set(i, ' ', 0), true; } // (the lip's face, striped)
+      // the sides: the frame, its posts and a brace across
+      const post = fract((u + STUNT.hl) / 0.15) < 0.18, brace = Math.abs(w / STUNT.h - fract((u + STUNT.hl) / 0.15)) < 0.12;
+      BG[i] = C(WARM, (post || brace ? 1.3 : 0.6) + L * 0.15 * shadeFace(HIT.face));
+      return set(i, ' ', 0), true;
+    }, rayWedge);
+  }
+}
+// a car in the air: its shadow on the ground under it, smaller and fainter the higher it is. Before the sprites, as
+// the puddles are (render.js), so the car's drawn over it.
+function drawAirShadows() {
+  if (mode === 'room' || !worldReady) return;
+  for (const c of cars) {
+    if (!c.flying || !Number.isFinite(c.z) || !Number.isFinite(c.gz)) continue;
+    const up = c.z - c.gz, rx_ = rel(c.x - px), ry_ = rel(c.y - py);
+    if (up < 0.02 || Math.hypot(rx_, ry_) > vis) continue;
+    const k = (eye - c.gz) * projY;
+    if (k <= 0) continue;
+    const dims = vehicleDims(c), grow = 1 + up * 0.25, hl = dims.hl * grow, hw = dims.hw * grow, hx = c.hx, hy = c.hy;
+    const dark = Math.round(clamp(5 - up * 3, 1.5, 5) * clamp(amb, 0.35, 1));
+    let c0 = cols, c1 = -1, r0 = rows, r1 = -1, behind = 0;
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+      const X = rx_ + su * hl * hx - sv * hw * hy, Y = ry_ + su * hl * hy + sv * hw * hx, depth = dx * X + dy * Y;
+      if (depth < 0.01) { behind++; continue; }
+      const col = cols / 2 + (-dy * X + dx * Y) * projX / depth, row = hor + k / depth;
+      c0 = Math.min(c0, col); c1 = Math.max(c1, col); r0 = Math.min(r0, row); r1 = Math.max(r1, row);
+    }
+    if (behind === 4) continue;
+    if (behind) { c0 = 0; c1 = cols; r1 = rows; r0 = Math.min(r0, rows); }
+    c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
+    r0 = Math.max(0, Math.floor(r0), Math.ceil(hor)); r1 = Math.min(rows, Math.ceil(r1) + 1);
+    for (let col = c0; col < c1; col++) {
+      const cx = 2 * (col + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
+      for (let r = r0; r < r1; r++) {
+        const i = r * cols + col, d = k / (r - hor + 0.5);
+        if (d <= 0 || ZB[i] >= 0 && ZB[i] < d * 0.97) continue; // (something in front of the ground there)
+        const ex = rx * d - rx_, ey = ry * d - ry_, u = (ex * hx + ey * hy) / hl, v = (-ex * hy + ey * hx) / hw;
+        const e = Math.max(Math.abs(u), Math.abs(v)) ** 4 + Math.min(Math.abs(u), Math.abs(v)) ** 4; // (a rounded box)
+        if (e >= 1) continue;
+        const by = e > 0.6 ? Math.ceil(dark / 2) : dark;
+        if (BG[i] < BG_UNSET) BG[i] = (BG[i] & ~15) | Math.max(0, (BG[i] & 15) - by);
+        COL[i] = (COL[i] & ~15) | Math.max(0, (COL[i] & 15) - by);
+      }
+    }
+  }
+}
+// bars top and bottom while time's slowed (hud.js)
+function drawStuntSlow() {
+  const s = stuntTimeScale();
+  if (s >= 1) return;
+  const h = Math.round(cv.height * 0.08 * clamp((1 - s) / (1 - STUNT.slow), 0, 1));
+  g.save(); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, h); g.fillRect(0, cv.height - h, cv.width, h); g.restore();
 }
 // ===== the tow truck on screen (tow-job.js): a pickup with an A-frame mast in its bed, a boom out over the tail, the
 // cable down to a wheel-lift bar across the back, and an amber light bar on the cab roof, flashing while it's working.
@@ -62176,6 +62409,7 @@ function saveGame() {
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
     speedCams: camFines, // (speed-cameras.js: the fines still in the post)
+    stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
@@ -62255,6 +62489,7 @@ function loadGame() {
   loadCourier(d.courier);
   loadRaces(d.races);
   loadSpeedCams(d.speedCams);
+  loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
   if (Number.isFinite(d.season)) seasonShift = mod(d.season + Math.floor(dayNum / (d.seasonDays > 0 ? d.seasonDays : 7)) - Math.floor(dayNum / SEASON_DAYS), 4);
@@ -65372,7 +65607,7 @@ function loop(t,fromTimer=false,draw=true) {
     for(const key in K)K[key]=0;for(const axis in CONTROLLER.motion)CONTROLLER.motion[axis]=0;gun.aimHeld=false;
   }
   // The first RAF timestamp can precede the performance.now() baseline taken during startup.
-  const dt = clamp((t - t0) / 1000, 0, 0.05); t0 = t;
+  const realDt = clamp((t - t0) / 1000, 0, 0.05), dt = realDt * stuntTimeScale(); t0 = t; // (time slowed off a stunt ramp's lip: stunt-jumps.js)
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
@@ -65432,6 +65667,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTraffic(dt, T);
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
+  stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
   stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
   stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
@@ -65491,7 +65727,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,dt); // (how long the world took: auto resolution)
+  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,realDt); // (how long the world took: auto resolution)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your

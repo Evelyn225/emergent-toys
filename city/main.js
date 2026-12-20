@@ -391,7 +391,7 @@ function loop(t,fromTimer=false,draw=true) {
     for(const key in K)K[key]=0;for(const axis in CONTROLLER.motion)CONTROLLER.motion[axis]=0;gun.aimHeld=false;
   }
   // The first RAF timestamp can precede the performance.now() baseline taken during startup.
-  const dt = clamp((t - t0) / 1000, 0, 0.05); t0 = t;
+  const realDt = clamp((t - t0) / 1000, 0, 0.05), dt = realDt * stuntTimeScale(); t0 = t; // (time slowed off a stunt ramp's lip: stunt-jumps.js)
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
@@ -451,6 +451,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTraffic(dt, T);
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
+  stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
   stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
   stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
@@ -510,7 +511,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,dt); // (how long the world took: auto resolution)
+  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,realDt); // (how long the world took: auto resolution)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your

@@ -572,7 +572,7 @@ const AIR = {
   dmg: 40,       // damage per unit of landing speed past that
   stale: 0.5,    // seconds unstepped (a lane car's, or one just placed): it's put back on the ground
 };
-const carGroundSample = (x, y) => roadGroundHeight(x, y);
+const carGroundSample = (x, y) => Math.max(roadGroundHeight(x, y), stuntRampHeight(x, y)); // (a stunt ramp's slope is ground too: stunt-jumps.js)
 const carGroundZ = (c, hx = c.hx, hy = c.hy) => vehicleGroundFrame(vehicleDims(c), c.x, c.y, hx, hy, carGroundSample).z;
 // a frame in the air: the tyres have nothing to push on. It flies on the way it was going (less a little air drag),
 // turning as it was; the front wheels still turn to the steering, for what good it does

@@ -36,6 +36,7 @@ function saveGame() {
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
     speedCams: camFines, // (speed-cameras.js: the fines still in the post)
+    stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
@@ -115,6 +116,7 @@ function loadGame() {
   loadCourier(d.courier);
   loadRaces(d.races);
   loadSpeedCams(d.speedCams);
+  loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
   if (Number.isFinite(d.season)) seasonShift = mod(d.season + Math.floor(dayNum / (d.seasonDays > 0 ? d.seasonDays : 7)) - Math.floor(dayNum / SEASON_DAYS), 4);

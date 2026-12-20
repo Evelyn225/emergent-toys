@@ -79,7 +79,16 @@ Status:
   drawVehicle); the driving seat's eye goes up with it. Landing kicks the springs; past 3.5 m/s (a 60 cm drop) it
   dents the car (40 a unit past that). You're told "Airborne 0.5 s, 12 m". The far side of a dip only presses the
   springs. Not done: the skate park's kickers (they're solids among the ledges and rails, and the park isn't laid out
-  for cars), garage ramps (no drivable garages exist), hidden stunt jumps, a shadow under a flying car.
+  for cars), garage ramps (no drivable garages exist). Hidden stunt jumps: done (`stunt-jumps.js`, `stunt-ui.js`):
+  twelve wooden kicker ramps (6 m long, 1.5 m lip, a yellow and black band along it), on no map. Nine sit in a lot
+  beside a street facing across it, with 50 m of clear run-up and clear ground past the street's far side; three are
+  out on open ground past the edge of town. The ramp is part of the ground for every car on the tyre model
+  (`carGroundSample`), so the flight is the same airtime physics as a bridge's crest. Off the lip fast enough to make
+  it, time slows to 0.3 for about two seconds, with bars top and bottom (not with other players on; off in the pause
+  menu: Slow motion off a stunt jump). Down 4 m past the street's far side (22 m out on open ground), on its wheels
+  and within 60° of the way it took off: it counts once, $100, and $2000 more for the set; short or sideways, you're
+  told by how much. The ones done are in the save. A shadow under a flying car: done (`drawAirShadows`): the ground
+  under it darkened in the car's shape, fainter and wider the higher it is, drawn before the sprites so the car's over it.
 - #9 done: surfaces (`wheelSurface` / `carSurface`, vehicle-physics.js). Each wheel finds its own ground, using the
   footstep sound's map of it (`surfaceAt`, audio-mix.js): grass (62% grip, down to 47% in the wet, rolling drag),
   gravel (72%), sand (55%, the most drag), a pier's boards, a bridge's steel deck (85% wet). An axle's grip is its two

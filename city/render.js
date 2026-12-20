@@ -284,6 +284,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if (city) drawTireMarks();
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
+  drawAirShadows(); // (under a car in the air: stunt-ui.js)
   W.sprites();
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
