@@ -103,14 +103,36 @@ function towUnhook() {
   h.car.towed = null; h.car.ex = h.car.x; h.car.ey = h.car.y; tow.hooked = null;
 }
 // the towed car: its lifted end on the hitch, its heading from the wheels still on the road to the hitch (they roll
-// straight on, so it swings in behind on a turn, the way a trailer does). Returns false if it would go into something.
+// straight on, so it swings in behind on a turn, the way a trailer does). dry: where it'd go, checked: true if
+// clear, false into a wall, or the car it'd swing into ({ car, hit }).
 function towFollow(dry = false) {
   const h = tow.hooked, c = h.car, [qx, qy] = towHitch(tow.truck), [l] = carFootprint(c);
   let dx = rel(qx - h.axle[0]), dy = rel(qy - h.axle[1]); const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
   const x = worldCoord(qx - dx * l), y = worldCoord(qy - dy * l), chx = dx * h.end, chy = dy * h.end;
-  if (dry) return carBodyClear(x, y, chx, chy) && !cars.some(o => o !== c && o !== tow.truck && !o.hidden && carContact(c, o, x, y, chx, chy));
+  if (dry) {
+    if (!carBodyClear(x, y, chx, chy)) return false;
+    for (const o of cars) { if (o === c || o === tow.truck || o.hidden) continue; const hit = carContact(c, o, x, y, chx, chy); if (hit) return { car: o, hit, x, y, hx: chx, hy: chy }; }
+    return true;
+  }
   h.axle = [worldCoord(qx - dx * TOW.lead), worldCoord(qy - dy * TOW.lead)];
   Object.assign(c, { x, y, ex: x, ey: y, hx: chx, hy: chy, v: 0 });
+  return true;
+}
+
+// the towed car swinging into another as the truck pulls it round: it's shoved out of the way like any knock
+// (carImpulse, vehicle-physics.js), the towed car moving as the truck does, and the truck loses what it gave. A car
+// that won't be knocked loose (another player's, a cruiser on a chase, yours) holds you up instead: false.
+function towShove({ car: o, hit, x, y, hx, hy }, dt = 1 / 30) {
+  const c = tow.hooked.car, t = tow.truck;
+  if (playerCar(o) || o.remote || o.pursuit || o.racer || o.towed) return false;
+  const keep = { v: c.v, travelA: c.travelA, yawV: c.yawV };
+  setCarVelocity(c, rel(x - c.x) / dt, rel(y - c.y) / dt); c.yawV = 0; c.shoving = true; // (as fast as it's swinging, this frame)
+  const closing = carImpulse(c, o, x, y, hx, hy, hit.nx, hit.ny);
+  c.shoving = false; Object.assign(c, keep, { v: 0 });
+  knockLoose(o); o.shovedT = T;
+  o.x = o.ex = worldCoord(o.ex + hit.nx * (hit.depth + 0.005)); o.y = o.ey = worldCoord(o.ey + hit.ny * (hit.depth + 0.005)); // (out of the way now: no overlap left)
+  if (!carBodyClear(o.x, o.y, o.hx, o.hy)) { o.x = o.ex = worldCoord(o.x - hit.nx * (hit.depth + 0.005)); o.y = o.ey = worldCoord(o.y - hit.ny * (hit.depth + 0.005)); return false; } // (pinned against a wall: it won't go)
+  t.v *= 1 - Math.min(0.5, closing * 0.6 + hit.depth * 4); // (the truck gives what it takes to move it)
   return true;
 }
 
@@ -124,7 +146,8 @@ function stepTowJob(dt) {
   if (tow.call && !tow.hooked && (!cars.includes(tow.call.car) || tow.call.car.player)) { tow.call = null; tow.next = 3; } // (gone: taken, or towed off by the city)
   if (tow.hooked) {
     const sg = Math.sign(t.v); t.v -= sg * Math.min(Math.abs(t.v), TOW.drag * dt); if (Math.abs(t.v) > TOW.slow) t.v = sg * TOW.slow; // (the weight on the hook)
-    if (!towFollow(true) && tow.last) { // it'd go into something: you're held where you were
+    const way = towFollow(true);
+    if (way !== true && !(way && towShove(way, dt)) && tow.last) { // into a wall (or a car that won't move): you're held where you were
       Object.assign(t, tow.last); px = t.x; py = t.y; a = Math.atan2(t.hy, t.hx); t.travelA = a; t.v = 0; t.yawV = 0;
     } else towFollow();
   }

@@ -138,3 +138,43 @@ test('towing into a wall: the truck is held, the towed car never goes into it', 
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('the towed car swinging into another shoves it out of the way; the truck isn\'t stopped dead', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13;
+      const d = doors.find(d => d.sh && d.sh.word === 'AUTO REPAIR');
+      mode = 'walk'; px = d.x; py = d.y; towUse();
+      const t = tow.truck, dt = 1 / 30;
+      a = Math.atan2(t.hy, t.hx); t.travelA = a;
+      const c = addCar({ type: 'car', x: worldCoord(t.x - t.hx * 0.54), y: worldCoord(t.y - t.hy * 0.54), hx: t.hx, hy: t.hy, body: RED, parked: true });
+      tow.call = { car: c, kind: 'breakdown', x: c.x, y: c.y }; c.towCall = true;
+      const hooked = towUse();
+      for (const o of cars) if (o !== t && o !== c && Math.hypot(rel(o.x - t.x), rel(o.y - t.y)) < 4) { o.x = o.ex = mod(o.x + 60, N); }
+      // the towed car, as the truck moves off, about to swing into a car parked just beside where it'll go
+      const way = towFollow(true), side = [-t.hy, t.hx];
+      const o = addCar({ type: 'hatch', x: worldCoord(c.x + side[0] * 0.2), y: worldCoord(c.y + side[1] * 0.2), hx: t.hx, hy: t.hy, body: BLUE, parked: true });
+      const o0 = [o.x, o.y];
+      t.v = 0.5; t.travelA = a;
+      const shoved = towFollow(true), clear0 = way === true;
+      const res = towShove(shoved);
+      return { hooked, clear0, hitCar: shoved && shoved.car === o, res, loose: !!o.loose, moved: Math.hypot(rel(o.x - o0[0]), rel(o.y - o0[1])), v: t.v,
+        apart: !carContact(c, o, c.x, c.y, c.hx, c.hy), cv: c.v, after: towFollow(true) === true || (towFollow(true) && towFollow(true).car !== o) };
+    });
+    assert.equal(r.hooked, true);
+    assert.equal(r.clear0, true);
+    assert.equal(r.hitCar, true, 'swinging into the parked car');
+    assert.equal(r.res, true, 'shoved');
+    assert.equal(r.loose, true);
+    assert.ok(r.moved > 0.01, `pushed out of the way: ${r.moved}`);
+    assert.ok(r.v > 0 && r.v < 0.5, `the truck slowed, not stopped: ${r.v}`);
+    assert.equal(r.cv, 0);
+    assert.equal(r.after, true, 'no longer in the way');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

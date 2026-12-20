@@ -312,12 +312,15 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   front: that's the yard. Calls come over the radio: your own wrecked car if there is one, else a burnt-out wreck in
   the street, else a breakdown 120-400 m off (smoking, hazards on). Back up to either end and stop, E hooks it: it
   follows on the hitch as a trailer (the wheels on the road roll straight on, so it swings in on a turn). It never
-  goes into a wall or a car: the truck's held where it was instead. With a car on, the truck tops out at 58 km/h.
+  goes into a wall: the truck's held where it was instead. Swung into a car, it shoves it out of the way
+  (`towShove`: the impulse at the speed it's swinging, the car knocked loose, the truck slowed by what it gave); one
+  that won't be knocked loose (another player's, a cruiser on a chase) holds the truck like a wall. With a car on, the truck tops out at 58 km/h.
   Stopped at the yard, E drops it off: $60 and $3 a unit (10 m) from where it was hooked; your own car comes back
   mended for nothing (the garage's `TOW_FEE` is for fetching it). Out of the truck, the shift's over; the truck stays
   a tow truck in the traffic. Calls and towed cars are left alone by the traffic clean-up. The hooked end's drawn up on
-  the wheel-lift (50 cm, `towLiftSample` in tow-ui.js), the other end's wheels on the road. Not done: the towed car
-  rolling on its own physics.
+  the wheel-lift (50 cm, `towLiftSample` in tow-ui.js), the other end's wheels on the road. Not done: the towed
+  wheels sliding on a wet road or ice (they always roll true, as a trailer's; at the truck's 58 km/h with a car on
+  it, the grip it would take is well inside even the wet).
 - **Police impounds** (done: `impound.js`). A car of yours goes to the pound, towed to the kerb in front of the nearest
   police station with a yellow clamp on its kerb-side front wheel (`drawWheelClamp`, vehicle-parts.js), two ways: you
   go to jail from its driving seat, or you got out of it while wanted and lose the police more than 30 m from it (they
