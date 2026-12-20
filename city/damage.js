@@ -7,7 +7,7 @@
 // damage-fx.js (smoke, the bang, the dashboard).
 const DMG_DENTS = 25, DMG_SMOKE = 50, DMG_BAD = 75, DMG_FIRE = 100, BURN_T = 6, TOW_FEE = 200;
 const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
-const crashDamage = speed => Math.max(0, (speed - 0.6) * 16); // 1 (36 km/h): 6; flat out (79): 26; boosting: 41 (four or so big hits to burn)
+const crashDamage = speed => Math.max(0, (speed - 0.6) * 13); // 1 (36 km/h): 5; flat out (79): 21; boosting: 34 (five or so big hits to burn)
 // a car left parked with nobody in it (not a police car) that's shot or knocked sets its alarm off: CAR_ALARM_T
 // seconds of whooping (audio.js) and flashing lights (city-sprites.js)
 const CAR_ALARM_T = 20;

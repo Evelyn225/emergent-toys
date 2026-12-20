@@ -152,3 +152,42 @@ test('traffic never drives into a wreck or a car you left across its lane: it go
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('a parked car or a roadblock cruiser: a coasting bump leaves it; throttle from a standstill against it shoves it along, sideways too', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0;
+      let l; do l = randomLane(); while (!l || l.hy !== 0 || ![1, 2, 3, 4].every(k => carBodyClear(l.x + l.hx * k, l.y, l.hx, 0)));
+      const dt = 1 / 60, out = {};
+      const scene = (kind) => {
+        cars.length = 0;
+        const c = spawnOwnedCar('car_sedan', l.x, l.y, l.hx, 0, true);
+        me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = Math.atan2(0, l.hx); c.travelA = a;
+        const o = addCar({ type: 'car', x: l.x, y: l.y, hx: 0, hy: 1, body: RED, ...(kind === 'cop' ? { kind: 'police', patrol: true, roadblock: true } : {}) });
+        o.x = o.ex = worldCoord(l.x + l.hx * (carFootprint(c)[0] + carFootprint(o)[1] + 0.01)); o.parked = true; o.v = 0; // (just touching: no run-up)
+        return [c, o, o.x];
+      };
+      // coasting into it at a walking pace: it doesn't budge
+      { const [c, o, x0] = scene('car'); c.x = c.ex = worldCoord(c.x - l.hx * 0.1); c.v = 0.2; for (let k = 0; k < 60; k++) { T += dt; for (const q in K) K[q] = 0; drive(dt); stepTraffic(dt, T, true); } out.bump = Math.abs(rel(o.x - x0)); }
+      // on the throttle from a standstill against it, a parked car and a roadblock's cruiser
+      for (const kind of ['car', 'cop']) {
+        const [c, o, x0] = scene(kind);
+        for (let k = 0; k < 180; k++) { T += dt; for (const q in K) K[q] = 0; K.KeyW = 1; drive(dt); stepTraffic(dt, T, true); }
+        out[kind] = { moved: rel(o.x - x0) * l.hx, v: c.v, overlap: carContact(c, o)?.depth || 0, dmg: c.dmg || 0 };
+      }
+      K.KeyW = 0;
+      return out;
+    });
+    assert.ok(r.bump < 0.005, `a coasting bump moved it ${r.bump}`);
+    for (const k of ['car', 'cop']) {
+      assert.ok(r[k].moved > 0.3 && r[k].v < 1.2, `${k}: shoved ${r[k].moved.toFixed(2)}, and slowly: ${r[k].v.toFixed(2)}`);
+      assert.ok(r[k].overlap < 0.01 && r[k].dmg === 0, `${k}: ${JSON.stringify(r[k])}`);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});

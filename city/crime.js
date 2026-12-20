@@ -425,10 +425,12 @@ function policeSpawnLane(x, y) {
   }
   return randomLane(30, x, y);
 }
-// enough patrol cars on the case for the stars: the nearest free ones first, then more from a few blocks off
+// enough patrol cars on the case for the stars: the nearest free ones first, then more from a few blocks off. Not a
+// roadblock's: those are parked across the street with nobody in them, and one put on the chase could neither drive off
+// nor be shoved aside (a cruiser on a chase isn't knocked loose), so ramming it was hitting a wall
 function callUnits() {
   const on = cars.filter(c => c.pursuit).length, need = UNITS[wanted.stars] - on;
-  const free = cars.filter(c => c.patrol && !c.pursuit && !playerCar(c) && !c.returning).sort((a_, b) => near(a_.x, a_.y, wanted.lastX, wanted.lastY) - near(b.x, b.y, wanted.lastX, wanted.lastY));
+  const free = cars.filter(c => c.patrol && !c.pursuit && !c.roadblock && !playerCar(c) && !c.returning).sort((a_, b) => near(a_.x, a_.y, wanted.lastX, wanted.lastY) - near(b.x, b.y, wanted.lastX, wanted.lastY));
   for (let k = 0; k < need; k++) {
     let c = free[k];
     if (!c || near(c.x, c.y, wanted.lastX, wanted.lastY) > POLICE_NEAR_SPAWN) { // nobody close: one drives in, from a block or two off and out of your sight

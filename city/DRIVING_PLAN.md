@@ -39,6 +39,11 @@ Status:
 - Crash damage softened by about a quarter (after play-testing: cars broke too soon). `crashDamage` is 16 per unit of
   impact speed over 0.6 (was 22), so a flat-out wall hit is 26 rather than 35 and a car takes four or so big hits to
   catch fire; cruiser knocks are scaled the same.
+- Softened again: `crashDamage` is 13 per unit over 0.6, so a flat-out wall hit is 21 and five or so big hits burn a
+  car. Police roadblocks were brick walls: `callUnits` was putting the parked roadblock cruisers on the chase, and a
+  car in pursuit can't be knocked loose. They stay parked now, and ramming one shoves it aside. Pushing: throttle
+  against a parked car from a standstill and it slides along ahead of you on its locked tyres (`shoving` in
+  `carImpulse`: no bounce and no nudge rule; `shovedT` and `SHOVE_DRAG` in `stepLooseCar`), sideways too, with no damage.
 - #5 done: damage by where you were hit (`carWound` in damage.js, fed by `carImpulse` for every car-on-car knock and
   by the wall code; damage-fx.js for what you see). 10 damage to the front, all told, holes the radiator: steam out of
   the grille and 88% of the power. A knock of 7 on either end leaves that bumper hanging, dragging sparks (and a scrape

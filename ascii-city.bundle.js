@@ -1054,10 +1054,10 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const pax = avx - wa * ray, pay = avy + wa * rax, pbx = bvx - wb * rby, pby = bvy + wb * rbx;
   const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
   if (closing <= 0) return 0;
-  if (closing < CRASH.nudge && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge)
+  if (closing < CRASH.nudge && !A.shoving && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge; it does for one driven into it under power, a shove)
   const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
   const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
-  const j = (1 + CRASH.bounce) * closing / kick(nx, ny);
+  const j = (1 + (A.shoving ? 0 : CRASH.bounce)) * closing / kick(nx, ny); // (a shove: no bounce, they go on together)
   // friction along the panels, no more than the push allows, and only up to stopping them sliding
   const tx = -ny, ty = nx, slideV = relx * tx + rely * ty, jt = clamp(-slideV / kick(tx, ty), -CRASH.rub * j, CRASH.rub * j);
   const ix = nx * j + tx * jt, iy = ny * j + ty * jt; // (the impulse on B, pushing it away from A; A gets the opposite)
@@ -6370,7 +6370,7 @@ function resolveCruiserContact(c, o, hit) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
       o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
-    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 12 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 7.5 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
+    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 10 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 6 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
     if (knock > 0.15 && !playerCar(o)) knockLoose(o);
   }
@@ -6491,13 +6491,21 @@ function knockLoose(c) {
   if (playerCar(c) || c.remote || c.pursuit || c.merging || c.racer) return; // (a cruiser's driver keeps driving; yours is yours; a racer races on: street-races.js)
   c.loose = true; c.pit = null; c.pass = null; c.off = 0; c.laneYaw = null; c.x = c.ex; c.y = c.ey;
 }
+const SHOVE_DRAG = 0.5; // units/s^2: a car being pushed along on its locked tyres (a saloon pulls about 1 from rest, so the two creep up to speed)
 function stepLooseCar(c, dt) {
   const oldAngle = Math.atan2(c.hy, c.hx), traction = roadTraction(c.x, c.y), H = vehicleStats(c), driven = !c.parked && !c.wrecked;
   c.travelA ??= oldAngle;
   // a driver stands on the brakes; a parked car has its handbrake on; one you bailed out of (c.rolling) has nobody at
   // the controls: it rolls on in gear, slowing only as the engine and the air hold it back
-  const nobody = !!c.rolling;
-  const angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
+  // being shoved along by a car under power (main.js: c.shovedT), whichever way it's pointing (a roadblock's cruiser
+  // is pushed sideways): its tyres skid, a steady drag less than a car's pull from a standstill, so the car pushing
+  // it gets it moving, slowly
+  const nobody = !!c.rolling, shoved = T - (c.shovedT ?? -9) < 0.15;
+  let angle;
+  if (shoved) {
+    c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), SHOVE_DRAG * dt); c.yawV = (c.yawV || 0) * Math.exp(-4 * dt); c.slide = 1;
+    angle = oldAngle + c.yawV * dt;
+  } else angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
     brake: nobody ? 0 : (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5), accel: 0, traction, assist: driven ? 1 : 0 }, dt);
   if (nobody) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 0.12 * dt); // (and the tyres' own drag, which brings it to rest at last)
   const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
@@ -6527,7 +6535,7 @@ function stepLooseCar(c, dt) {
   }
   c.ex = c.x; c.ey = c.y; c.brake = !nobody;
   carVertical(c, dt); // (airtime: vehicle-physics.js)
-  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air) { // at rest
+  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air && !shoved) { // at rest (not while it's being pushed)
     c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
     else c.parked = true; // (a wreck, or a parked one knocked along: it stays where it stopped, not back into the traffic)
@@ -7176,7 +7184,7 @@ const GAS_FILL = [[0, 4], [0, 3], [1, 3]];
 // damage-fx.js (smoke, the bang, the dashboard).
 const DMG_DENTS = 25, DMG_SMOKE = 50, DMG_BAD = 75, DMG_FIRE = 100, BURN_T = 6, TOW_FEE = 200;
 const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
-const crashDamage = speed => Math.max(0, (speed - 0.6) * 16); // 1 (36 km/h): 6; flat out (79): 26; boosting: 41 (four or so big hits to burn)
+const crashDamage = speed => Math.max(0, (speed - 0.6) * 13); // 1 (36 km/h): 5; flat out (79): 21; boosting: 34 (five or so big hits to burn)
 // a car left parked with nobody in it (not a police car) that's shot or knocked sets its alarm off: CAR_ALARM_T
 // seconds of whooping (audio.js) and flashing lights (city-sprites.js)
 const CAR_ALARM_T = 20;
@@ -12727,10 +12735,12 @@ function policeSpawnLane(x, y) {
   }
   return randomLane(30, x, y);
 }
-// enough patrol cars on the case for the stars: the nearest free ones first, then more from a few blocks off
+// enough patrol cars on the case for the stars: the nearest free ones first, then more from a few blocks off. Not a
+// roadblock's: those are parked across the street with nobody in them, and one put on the chase could neither drive off
+// nor be shoved aside (a cruiser on a chase isn't knocked loose), so ramming it was hitting a wall
 function callUnits() {
   const on = cars.filter(c => c.pursuit).length, need = UNITS[wanted.stars] - on;
-  const free = cars.filter(c => c.patrol && !c.pursuit && !playerCar(c) && !c.returning).sort((a_, b) => near(a_.x, a_.y, wanted.lastX, wanted.lastY) - near(b.x, b.y, wanted.lastX, wanted.lastY));
+  const free = cars.filter(c => c.patrol && !c.pursuit && !c.roadblock && !playerCar(c) && !c.returning).sort((a_, b) => near(a_.x, a_.y, wanted.lastX, wanted.lastY) - near(b.x, b.y, wanted.lastX, wanted.lastY));
   for (let k = 0; k < need; k++) {
     let c = free[k];
     if (!c || near(c.x, c.y, wanted.lastX, wanted.lastY) > POLICE_NEAR_SPAWN) { // nobody close: one drives in, from a block or two off and out of your sight
@@ -64731,8 +64741,11 @@ function drive(dt) {
   if (hitCar && !bodyHit) { // into another car: the two swap momentum where they touch (vehicle-physics.js) and it's knocked out of its lane
     const fk = hitK / samples, ak = oldA + (a - oldA) * fk, kx = oldX + (nx - oldX) * fk, ky = oldY + (ny - oldY) * fk;
     const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
+    // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
+    c.shoving = f * Math.sign(c.v || f) > 0.3;
     const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
-    if (impact > 0.15) knockLoose(hitCar);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }

@@ -301,10 +301,10 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const pax = avx - wa * ray, pay = avy + wa * rax, pbx = bvx - wb * rby, pby = bvy + wb * rbx;
   const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
   if (closing <= 0) return 0;
-  if (closing < CRASH.nudge && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge)
+  if (closing < CRASH.nudge && !A.shoving && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge; it does for one driven into it under power, a shove)
   const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
   const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
-  const j = (1 + CRASH.bounce) * closing / kick(nx, ny);
+  const j = (1 + (A.shoving ? 0 : CRASH.bounce)) * closing / kick(nx, ny); // (a shove: no bounce, they go on together)
   // friction along the panels, no more than the push allows, and only up to stopping them sliding
   const tx = -ny, ty = nx, slideV = relx * tx + rely * ty, jt = clamp(-slideV / kick(tx, ty), -CRASH.rub * j, CRASH.rub * j);
   const ix = nx * j + tx * jt, iy = ny * j + ty * jt; // (the impulse on B, pushing it away from A; A gets the opposite)

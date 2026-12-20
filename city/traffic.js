@@ -187,7 +187,7 @@ function resolveCruiserContact(c, o, hit) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
       o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
-    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 12 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 7.5 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
+    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 10 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 6 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
     if (knock > 0.15 && !playerCar(o)) knockLoose(o);
   }
@@ -308,13 +308,21 @@ function knockLoose(c) {
   if (playerCar(c) || c.remote || c.pursuit || c.merging || c.racer) return; // (a cruiser's driver keeps driving; yours is yours; a racer races on: street-races.js)
   c.loose = true; c.pit = null; c.pass = null; c.off = 0; c.laneYaw = null; c.x = c.ex; c.y = c.ey;
 }
+const SHOVE_DRAG = 0.5; // units/s^2: a car being pushed along on its locked tyres (a saloon pulls about 1 from rest, so the two creep up to speed)
 function stepLooseCar(c, dt) {
   const oldAngle = Math.atan2(c.hy, c.hx), traction = roadTraction(c.x, c.y), H = vehicleStats(c), driven = !c.parked && !c.wrecked;
   c.travelA ??= oldAngle;
   // a driver stands on the brakes; a parked car has its handbrake on; one you bailed out of (c.rolling) has nobody at
   // the controls: it rolls on in gear, slowing only as the engine and the air hold it back
-  const nobody = !!c.rolling;
-  const angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
+  // being shoved along by a car under power (main.js: c.shovedT), whichever way it's pointing (a roadblock's cruiser
+  // is pushed sideways): its tyres skid, a steady drag less than a car's pull from a standstill, so the car pushing
+  // it gets it moving, slowly
+  const nobody = !!c.rolling, shoved = T - (c.shovedT ?? -9) < 0.15;
+  let angle;
+  if (shoved) {
+    c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), SHOVE_DRAG * dt); c.yawV = (c.yawV || 0) * Math.exp(-4 * dt); c.slide = 1;
+    angle = oldAngle + c.yawV * dt;
+  } else angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
     brake: nobody ? 0 : (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5), accel: 0, traction, assist: driven ? 1 : 0 }, dt);
   if (nobody) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 0.12 * dt); // (and the tyres' own drag, which brings it to rest at last)
   const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
@@ -344,7 +352,7 @@ function stepLooseCar(c, dt) {
   }
   c.ex = c.x; c.ey = c.y; c.brake = !nobody;
   carVertical(c, dt); // (airtime: vehicle-physics.js)
-  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air) { // at rest
+  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air && !shoved) { // at rest (not while it's being pushed)
     c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
     if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
     else c.parked = true; // (a wreck, or a parked one knocked along: it stays where it stopped, not back into the traffic)

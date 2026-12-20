@@ -210,6 +210,8 @@ test('roadblocks: at four stars, three cruisers across the street ahead of you, 
   const gaps = b.cars.map(c => c[0]).sort((p, q) => p - q);
   assert.ok(gaps[1] - gaps[0] - 2 * 0.24 > 0.22, 'a gap a car can just get through');
   assert.strictEqual(b.cops, 2);
+  ev('for (const c of cars) if (c.patrol && !c.roadblock) cars.splice(cars.indexOf(c), 1); for (const c of cars) if (c.pursuit) c.pursuit = false; callUnits()');
+  assert.ok(ev('roadblocks[0].cars.every(c => !c.pursuit && c.parked)'), 'the units sent for are never the roadblock (nobody in it: it could neither drive nor be shoved aside)');
   ev('me.x=roadblocks[0].x-1; me.y=roadblocks[0].y; px=me.x;py=me.y;');
   const before=JSON.parse(ev('JSON.stringify(roadblocks[0].cops.map(c=>[c.x,c.y]))'));
   step(.5);
@@ -273,7 +275,7 @@ test('car alarms: a parked car with nobody in it goes off when hit, for a while;
 
 test('car damage: crashes add up, a smoking car is down on power, past the top it burns and then goes up; the traffic gets out of a burning car', () => {
   const { ev } = driving();
-  assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 16'));
+  assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 13'));
   assert.strictEqual(ev('crashDamage(0.5)'), 0, 'a bump does nothing');
   ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 1, 'dented, runs fine');
   ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 0.9, 'smoking');
