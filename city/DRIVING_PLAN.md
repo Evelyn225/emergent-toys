@@ -110,8 +110,11 @@ Status:
   grass throws turf. Tram rails: there are no trams in the city, so nothing to do. Gravel at the cabin cove: the
   islands can't be driven to. Other players: the black ice is the same for everyone (fixed spots, and the weather
   comes from whoever keeps the clock), and a smoking car of theirs leaks oil on your road like any other (its damage
-  goes out with it; the drops land where they land in each game). Not done: lane traffic still reads only the
-  weather (it never leaves the road). Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
+  goes out with it; the drops land where they land in each game). The traffic on the slick (`traffic-slips.js`): a
+  lane car on black ice or oil above 29 km/h, turning or braking, loses the back end 45% of the time it looks (every
+  0.25 s), straight on and steady 4%: it comes off its lane with a twitch the way it was turning and slides on the
+  tyre model, then rejoins once stopped. Only within 140 m of you. On a frosty day under the el, about three cars in a
+  minute and a half. Lane traffic still never leaves the road, so grass and sand don't apply to it. Tyre noise by surface: done (`carRollMix`, car-audio.js): a low hum on the road,
   a buzz on a bridge's steel deck, a drum on boards, a crackling crunch on gravel, a swish on grass, a hiss on sand,
   louder with speed; on loose ground a slide scrabbles (louder roll, where on the road it squeals); a wet road hisses
   with spray; nothing in the air.

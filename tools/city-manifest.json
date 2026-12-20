@@ -30,6 +30,7 @@
     "city/abandoned-ground-dressing.js",
     "city/shop-exteriors.js",
     "city/traffic.js",
+    "city/traffic-slips.js",
     "city/gas.js",
     "city/damage.js",
     "city/car-camera.js",

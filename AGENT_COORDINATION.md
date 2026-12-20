@@ -89,6 +89,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   Traffic heard: owns `city/traffic-audio.js`. Hook: audio.js's `audioTick` calls `tickTrafficAudio` after `tickCarAudio`.
   People diving out of a car's way: owns `city/ped-dodge.js` (pure list, after people.js). Hook: traffic.js's
   `stepTraffic` calls `stepPedDodge` before `stepPeople`; a dive is a `p.down` with `dive: true`.
+  Traffic on ice and oil: owns `city/traffic-slips.js` (pure list, after traffic.js); `stepTraffic` calls `stepTrafficSlips`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
