@@ -1396,6 +1396,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
   drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
+  if (m.look?.kit) drawCarKit(m, vx, vy, hx, hy, hl, hw, axles, R, body); // (a body kit from the garage: car-kits.js)
   if (m.look?.wing && !sport && !wreck && WINGS[m.look.wing]) drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body); // (a spoiler from the garage)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
   if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);

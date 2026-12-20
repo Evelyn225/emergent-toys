@@ -1,5 +1,5 @@
 'use strict';
-// Other players see your garage looks (car-tuning.js, net.js): the stripes, wheels, tint and neon go out with your car
+// Other players see your garage looks (car-tuning.js, net.js): the stripes, wheels, tint, neon and body kit go out with your car
 // while you drive it and in the parked list once you leave it, are checked on the way in (net-core.js), and the
 // stand-in in their traffic is drawn with them. The same for what's broken on it (damage.js's netWounds): mirrors
 // snapped off, a bumper hanging or gone, bare hubs, a holed radiator, flat tyres.
@@ -20,7 +20,7 @@ test('net: your car\'s looks reach other players, driving and parked, and are dr
       paused = true; clearWanted(); people.length = footCops.length = 0; cars.length = 0;
       const d = doors.find(o => o.sh.word === 'AUTO REPAIR');
       const c = spawnOwnedCar('car_sedan', d.x - d.nx * 0.5, d.y - d.ny * 0.5, 1, 0, true);
-      c.look = { stripe: ORANGE, rims: 'chrome', tint: 1, glow: GREEN };
+      c.look = { stripe: ORANGE, rims: 'chrome', tint: 1, glow: GREEN, kit: 'race' };
       me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = 0;
       // what goes out: in the tick while driving it, then in the parked list (as it would arrive, through JSON)
       const sent = [], wire = o => JSON.parse(JSON.stringify(o));
@@ -45,15 +45,16 @@ test('net: your car\'s looks reach other players, driving and parked, and are dr
       out.chrome = rimFor(s, 'car') === RIMS.chrome;
       const keep = s.look; s.look = undefined; const plain = orange(); s.look = keep;
       out.orange = withLooks.filter((o, i) => o && !plain[i]).length; out.lost = plain.filter((o, i) => o && !withLooks[i]).length; // (the cells the stripes turn orange)
+      s.look = { ...keep, kit: undefined }; render(0); const noKit = BG.join(); s.look = keep; render(0); out.kit = BG.join() !== noKit; // (the race kit on it)
       net.on = false; net.peers.clear();
       return out;
     });
-    const want = await page.evaluate(() => ({ stripe: ORANGE, rims: 'chrome', tint: 1, glow: GREEN }));
+    const want = await page.evaluate(() => ({ stripe: ORANGE, rims: 'chrome', tint: 1, glow: GREEN, kit: 'race' }));
     assert.deepEqual(r.driving, want, 'in the tick while you drive it');
     assert.deepEqual(r.parkedSent, want, 'in the parked list once you leave it');
     assert.deepEqual(r.standIn, { look: want, remote: true, body: true }, 'their stand-in has them');
     assert.ok(r.orange >= 4 && r.lost === 0, `orange stripes drawn on it: ${r.orange} cells turn orange, ${r.lost} stop being`);
-    assert.ok(r.glow && r.chrome, JSON.stringify({ glow: r.glow, chrome: r.chrome }));
+    assert.ok(r.glow && r.chrome && r.kit, JSON.stringify({ glow: r.glow, chrome: r.chrome, kit: r.kit }));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

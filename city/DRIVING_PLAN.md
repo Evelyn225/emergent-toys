@@ -281,7 +281,16 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   of the car run on the same tyre model you drive: flat out on Shift till the speed levels off, a stop from 100, a
   steady corner at 72 km/h, dry road, fresh tyres, the aids on; worked out once per set of parts (about 90 ms). The
   game's braking and cornering are arcade-strong (14 m from 100, 1.5 g), so those two are bars without figures. Not
-  done: tuning for the traffic (other players' parts only matter to their own game), body kits, a test drive.
+  done: tuning for the traffic (other players' parts only matter to their own game), a test drive. Body kits
+  (`KITS` in car-tuning.js, drawn by `car-kits.js`), on the windows and spoiler page: a street kit ($380, looks only:
+  a lip under the front bumper, skirts between the wheels, a valance under the back, all in the body's colour) and a
+  race kit ($760: a carbon splitter with endplates, two canards a side, deeper skirts, a diffuser with four fins, the
+  arches flared out over the wheels). The race kit's splitter presses the front tyres down as the square of speed
+  (10% more weight on them at 100 km/h; the diffuser 3% on the back; 2% more drag): the saloon corners about 11%
+  harder at 110 km/h, Grip 5 to 6 bars on the rolling road, top speed 112 to 111 km/h. It stacks with a wing. A
+  bumper torn off or hanging takes its end of the kit with it. Other players see it. The garage now shows the four
+  bars on every page as well as the first (they move as you fit things), each part's rolling-road change on its own
+  row, and fits on the screen without scrolling down to a 640 px tall window.
 - **Night street races** (done: `street-races.js`, `race-ui.js`). From 21:00 to 05:00, pull up at a meet in a car,
   stopped, and press E. Three checkpoint sprints ($100 in; $500 to win, $150 for second), each a walk of 170 to 215 units (1.7 to 2.2 km)
   through the street grid with at least five turns, found from whatever streets exist when the world's built, with a
