@@ -93,6 +93,7 @@ function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
 function stepWounds(dt) {
   stepOil(dt);
   for (const c of cars) {
+    if (c.remote) continue; // (another player's: what's broken on it comes from them, net.js)
     tyreLeaks(c, dt); // (a punctured tyre going down: vehicle-physics.js)
     const W = c.wounds;
     if (!W || !W.hang || c.wrecked) continue;
@@ -140,6 +141,19 @@ function stepOil(dt) {
 }
 // saved with an owned car (save.js): what's broken stays broken till the respray. (A hanging bumper's saved hanging.)
 const savedWounds = W => ({ front: W.front, radiator: W.radiator, toe: W.toe, mirrors: W.mirrors, hang: W.hang, bumpers: W.bumpers, hubs: W.hubs });
+// what other players see of it (net.js, every update): the bits gone or hanging, a holed radiator's steam, flat tyres.
+// Small: four bitfields and the four tyres to a twentieth. Nothing at all for a car with nothing wrong.
+function netWounds(c) {
+  const W = c.wounds, f = c.tyres?.flat;
+  if (c.wrecked || !(W && (W.mirrors | W.hang | W.bumpers | W.hubs || W.radiator)) && !f?.some(x => x > 0.02)) return undefined;
+  return { m: W?.mirrors | 0, h: W?.hang | 0, b: W?.bumpers | 0, u: W?.hubs | 0, r: W?.radiator ? 1 : 0, f: f ? f.map(x => Math.round(x * 20) / 20) : [0, 0, 0, 0] };
+}
+// checked like a save's (anything off is dropped): { wounds, tyres } for the stand-in, or nothing
+function netCheckWounds(d) {
+  if (!d || typeof d !== 'object') return undefined;
+  const wounds = loadWounds({ mirrors: d.m, hang: d.h, bumpers: d.b, hubs: d.u, radiator: d.r === 1 });
+  return { wounds, tyres: loadTyres({ flat: d.f }) };
+}
 function loadWounds(o) {
   const num = (x, lo, hi) => clamp(Number(x) || 0, lo, hi), bits = (x, max) => (Number(x) | 0) & max;
   return { front: num(o.front, 0, 1e3), radiator: !!o.radiator, toe: num(o.toe, -WOUND.toeMax, WOUND.toeMax), mirrors: bits(o.mirrors, 3),

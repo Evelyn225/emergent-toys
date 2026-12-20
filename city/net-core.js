@@ -74,7 +74,7 @@ function netCheckTick(d) {
   const out = { t: d.t, x: d.x, y: d.y, z: clamp(d.z, -5, 200), a: d.a, mode: d.mode, rk: d.rk, pose, held: typeof d.held === 'string' ? d.held.slice(0, 24) : '', stars: clamp(d.stars | 0, 0, 5) };
   if (d.loc && netNum(d.loc.x) && netNum(d.loc.y)) out.loc = { x: worldCoord(d.loc.x), y: worldCoord(d.loc.y), inside: !!d.loc.inside };
   if (d.veh && typeof d.veh === 'object' && typeof d.veh.kind === 'string' && d.veh.kind.length < 16 && netNum(d.veh.body))
-    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, shift: !!d.veh.shift, look: loadLook(d.veh.look) }; // (checked like a save's: car-tuning.js)
+    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
   if(['cigarette','joint','pipe'].includes(d.smoking))out.smoking=d.smoking;
   if(netNum(d.heldUses))out.heldUses=clamp(d.heldUses,0,999);
   if (Array.isArray(d.cops)) out.cops = netCheckCops(d.cops);
@@ -142,7 +142,7 @@ function netCheckParked(d) {
   for (const c of d.slice(0, NET_PARKED_MAX)) {
     if (!c || !netCarId(c.id) || typeof c.kind !== 'string' || c.kind.length > 15 || !netNum(c.body) || !netNum(c.x) || !netNum(c.y) || !netNum(c.a)) continue;
     out.push({ id: c.id, kind: c.kind, type: netCarType(c.type), body: c.body | 0, x: worldCoord(c.x), y: worldCoord(c.y), a: c.a, dmg: netNum(c.dmg) ? clamp(c.dmg, 0, 200) : 0,
-      wrecked: !!c.wrecked, locked: !!c.locked, patrol: !!c.patrol, ev: !!c.ev, look: loadLook(c.look) });
+      wrecked: !!c.wrecked, locked: !!c.locked, patrol: !!c.patrol, ev: !!c.ev, look: loadLook(c.look), hurt: netCheckWounds(c.hurt) });
   }
   return out;
 }

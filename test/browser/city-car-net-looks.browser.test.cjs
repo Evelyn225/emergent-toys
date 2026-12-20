@@ -1,7 +1,8 @@
 'use strict';
 // Other players see your garage looks (car-tuning.js, net.js): the stripes, wheels, tint and neon go out with your car
 // while you drive it and in the parked list once you leave it, are checked on the way in (net-core.js), and the
-// stand-in in their traffic is drawn with them.
+// stand-in in their traffic is drawn with them. The same for what's broken on it (damage.js's netWounds): mirrors
+// snapped off, a bumper hanging or gone, bare hubs, a holed radiator, flat tyres.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -53,6 +54,63 @@ test('net: your car\'s looks reach other players, driving and parked, and are dr
     assert.deepEqual(r.standIn, { look: want, remote: true, body: true }, 'their stand-in has them');
     assert.ok(r.orange >= 4 && r.lost === 0, `orange stripes drawn on it: ${r.orange} cells turn orange, ${r.lost} stop being`);
     assert.ok(r.glow && r.chrome, JSON.stringify({ glow: r.glow, chrome: r.chrome }));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('net: what\'s broken on your car reaches other players and is drawn on their stand-in', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 } }), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; cars.length = 0; tod = 13; night = 0;
+      const d = doors.find(o => o.sh.word === 'AUTO REPAIR');
+      const c = spawnOwnedCar('car_sedan', d.x - d.nx * 0.5, d.y - d.ny * 0.5, 1, 0, true);
+      me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = 0;
+      const sent = [], wire = o => JSON.parse(JSON.stringify(o));
+      Object.assign(net, { tx: { send: (type, data) => sent.push([type, wire(data)]) }, selfId: 'me', carN: 0, mine: new Set(), cars: new Map(), taken: new Map(), balls: new Map(), ballGone: new Map() });
+      netSendTick(10);
+      const out = { healthy: sent.find(s => s[0] === 'tick')[1].veh.hurt };
+      Object.assign(carWounds(c), { mirrors: 1, hang: 2, bumpers: 1, hubs: 5, radiator: true });
+      carTyres(c).flat[2] = 1; c.tyres.flat[3] = 0.33;
+      sent.length = 0; netSendTick(11);
+      const hurt = netCheckTick(sent.find(s => s[0] === 'tick')[1])?.veh?.hurt;
+      out.driving = hurt && { ...hurt.wounds, flat: hurt.tyres.flat };
+      me = null; c.player = false; c.parked = true; mode = 'walk'; sent.length = 0;
+      NET_FEATURES.cars = true; net.on = true; netSendParked();
+      const list = sent.find(s => s[0] === 'parked')?.[1];
+      // junk is cut down to what can be: bits masked, tyres 0 to 1
+      const junk = netCheckWounds({ m: 255, h: -1, u: 'x', r: 2, f: [5, -3, 'a'] });
+      out.junk = { m: junk.wounds.mirrors, h: junk.wounds.hang, u: junk.wounds.hubs, r: junk.wounds.radiator, f: junk.tyres.flat };
+      out.none = netCheckWounds(undefined) === undefined && netCheckWounds('x') === undefined;
+      cars.length = 0;
+      net.peers.set('peer', { id: 'peer', name: 'Them', hello: { look: netCheckLook({}) }, snaps: [], stale: true, parked: netCheckParked(list) });
+      netSyncCars(performance.now() / 1000);
+      const s = [...net.cars.values()][0];
+      out.standIn = s && { ...s.wounds, flat: s.tyres.flat, remote: s.remote };
+      // their game leaves it as sent: no leak, no bumper torn off by their clock
+      s.v = 2; for (let i = 0; i < 200; i++) stepWounds(0.05); s.v = 0;
+      out.after = { hang: s.wounds.hang, flat: s.tyres.flat[3] };
+      // drawn: the stand-in looks different broken than whole (the hanging bumper, the bare hubs, the flat)
+      px = s.x + 0.55; py = s.y - 0.35; a = Math.atan2(s.y - py, s.x - px); pitch = -0.3;
+      const shot = () => { render(0); render(0); return Array.from(BG, (b, i) => b * 256 + COL[i]); };
+      const broken = shot(); const W = s.wounds, T = s.tyres; s.wounds = null; s.tyres = null;
+      const whole = shot(); s.wounds = W; s.tyres = T;
+      out.changed = broken.filter((v, i) => v !== whole[i]).length;
+      net.on = false; net.peers.clear();
+      return out;
+    });
+    assert.equal(r.healthy, undefined, 'nothing sent for a car with nothing wrong');
+    const want = { front: 0, radiator: true, toe: 0, mirrors: 1, hang: 2, bumpers: 1, hubs: 5, drag: 0 };
+    assert.deepEqual(r.driving, { ...want, flat: [0, 0, 1, 0.35] }, 'in the tick while you drive it');
+    assert.deepEqual(r.standIn, { ...want, flat: [0, 0, 1, 0.35], remote: true }, 'on their stand-in, from the parked list');
+    assert.deepEqual(r.junk, { m: 3, h: 3, u: 0, r: false, f: [1, 0, 0, 0] });
+    assert.equal(r.none, true, 'nothing for nothing');
+    assert.deepEqual(r.after, { hang: 2, flat: 0.35 }, 'left as sent');
+    assert.ok(r.changed >= 6, `drawn broken: ${r.changed} cells differ from the whole car`);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

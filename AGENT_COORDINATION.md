@@ -54,7 +54,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   city-sprites.js draws `stripeCol(m, sport)` stripes on any car and tinted glass from `m.look`; vehicle-parts.js's
   `rimFor` and `carGlowAdd` take `m.look.rims` / `m.look.glow` (and a `chrome` rim); crime.js's `applyRespray` takes
   `c.sprayCol`; damage-fx.js's `sprayPrompt` offers the garage to an owned car; actions.js opens it; goods-ui.js's
-  `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`. Street races: owns `city/street-races.js` and
+  `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`. net.js / net-core.js send and check `hurt` (damage.js's
+  `netWounds` / `netCheckWounds`) beside `look`; stepWounds skips remote cars. Street races: owns `city/street-races.js` and
   `city/race-ui.js`. Hooks: main.js's `drive()` calls `raceHold` after `vehicleStep` and the loop calls `stepRace`;
   traffic.js leaves `c.racer` cars alone (not lane traffic, not rejoined, not entered); actions.js joins with E;
   hud.js's prompt, minimap (`raceMapMarks`) and HUD (`drawRaceHud`); city-sprites.js calls `drawRaceMarks`; save.js

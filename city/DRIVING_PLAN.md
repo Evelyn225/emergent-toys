@@ -59,8 +59,10 @@ Status:
   72 km/h) and from 4 knocks its hubcap off, rolling away down the street and falling flat. Anything along a side
   above 18 km/h snaps that mirror off. You're told what went. Saved with an owned car; the respray puts it right.
   A hanging bumper's drawn hanging (come away at one corner, that end down on the road, `drawHangingBumpers` in
-  vehicle-parts.js) and a wheel that's lost its hubcap shows the bare hub and its nuts. Not done: other players seeing
-  it (net).
+  vehicle-parts.js) and a wheel that's lost its hubcap shows the bare hub and its nuts. Other players see it all on
+  your car, driving or parked (`netWounds` / `netCheckWounds` in damage.js: the mirrors, bumpers hanging or gone,
+  bare hubs, a holed radiator's steam, the tyres flat to a twentieth; a dragging bumper sparks for them too). Their
+  game leaves it as you sent it: no leaks or tearing off by their clock.
 - #6 done: tyres with state (the tyre section of vehicle-physics.js). Each of the four has heat, wear and how flat it
   is. They sit at full grip just driving; sliding past 30% of the tyre's peak slip heats them (about 7 s of continuous
   drifting to cook them, 82% grip at worst) and wears them (7 minutes of donuts to bald, 85% grip); they cool in a
