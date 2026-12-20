@@ -41,6 +41,7 @@
     "city/aircraft.js",
     "city/fighters.js",
     "city/people.js",
+    "city/ped-dodge.js",
     "city/talk.js",
     "city/elevated.js",
     "city/belle-geometry.js",

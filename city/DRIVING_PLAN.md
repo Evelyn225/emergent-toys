@@ -140,6 +140,13 @@ Status:
   or come at on its side of the road lets you have it; one stopped in your way may answer yours. Two notes a third
   apart, pitched by kind (a van lower, a sports car higher, a fire engine's air horn), placed in the world. Not
   done: recorded engine loops (would sound better than the synth), a controller burnout (the triggers are one axis), a clutch.
+- **People diving out of the way** (done: `ped-dodge.js`). Somebody in the path of a car that won't stop for them
+  (yours, one rolling loose, a cruiser or racer on the tyres, another player's) notices it under 1.8 s out, takes 0.6
+  to 1.1 s to react, then dives clear of its line, away from it (the other way with a wall there): flat a moment, up
+  again, and a shout at you if you were driving. Too little time left to get clear and they freeze, and it hits them
+  as before. Driving at somebody 25 m off, everyone gets out of the way at town speeds; at 80 km/h about four in ten
+  don't. Lane traffic already stops for people. Not done: a crowd scattering from a car up on the pavement, cops
+  diving.
 - #11 done: the camera at the wheel (`city/car-camera.js`). V at the wheel goes behind the car, the driver's seat,
   the bumper (half a metre up at the front, no bonnet), round again; in the back of a cab it only swaps the first two.
   The view widens with speed from 22 km/h to all of it at 150 (14 degrees behind, 9 in the seat, 16 on the bumper),

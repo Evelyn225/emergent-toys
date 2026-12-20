@@ -87,6 +87,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   hud.js calls `drawStuntSlow`; `settings.stuntSlow` with a pause-menu toggle; save.js keeps `stunts`.
   Street races also add `racing` to crime.js's `CRIMES` and `CALL_RESPONSE`, and its line to notoriety.js's `NEWS`.
   Traffic heard: owns `city/traffic-audio.js`. Hook: audio.js's `audioTick` calls `tickTrafficAudio` after `tickCarAudio`.
+  People diving out of a car's way: owns `city/ped-dodge.js` (pure list, after people.js). Hook: traffic.js's
+  `stepTraffic` calls `stepPedDodge` before `stepPeople`; a dive is a `p.down` with `dive: true`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
