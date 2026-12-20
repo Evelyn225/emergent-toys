@@ -163,6 +163,7 @@
     "city/audio.js",
     "city/car-audio.js",
     "city/traffic-audio.js",
+    "city/car-horn.js",
     "city/gameplay-audio.js",
     "city/transit-audio.js",
     "city/menu.js",

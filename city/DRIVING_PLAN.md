@@ -23,7 +23,8 @@ Status:
   the lane that runs its way. You're pushed out of any car you overlap before each step (`separateCars`), and moving
   away from a car you're already touching isn't a hit, so you can't be stuck inside one. Cruiser contacts (PIT
   included) go through the same impulse; a cruiser that has hit you then sits on your bumper instead of shoving you
-  along. Walls still use the old grid-axis bounce (no spin off a wall yet).
+  along. Walls: still the grid-axis bounce for where the car goes, with its own spin off the corner that caught
+  (`wallSpin`, below).
 - #7 in part: the suspension (`suspensionStep`, vehicle-physics.js). Heave, pitch and roll on damped springs per kind
   (van soft and rolly at 1.2 Hz, sports car stiff at 2.2 Hz), driven by the real braking, pulling-away and cornering
   forces and by the street under each wheel (`roadBump`): pavements up a 12 cm kerb, repair-patch lips, trenches,
@@ -132,7 +133,12 @@ Status:
   running cars within 40 m each get a lighter build of the same voice, their own engine at their own revs, with their
   tyres' rumble; placed where they are (quieter and duller with distance, panned, muffled behind a building), with a
   doppler a little stronger than real, so a car going by at 72 km/h sweeps down about 10%. Parked cars are silent,
-  ones at the lights idle, and from inside your own car the rest come through the body (60%, under 1.5 kHz). Not
+  ones at the lights idle, and from inside your own car the rest come through the body (60%, under 1.5 kHz). Horns:
+  done (`city/car-horn.js`): yours on H at the wheel, as long as you hold it (an emergency vehicle's H stays its
+  siren), and other players hear it on your car. A car stuck behind you while you sit in its lane, not at a red,
+  taps its horn after about two seconds and leans on it longer each time; one you cut up (in front of it, slower)
+  or come at on its side of the road lets you have it; one stopped in your way may answer yours. Two notes a third
+  apart, pitched by kind (a van lower, a sports car higher, a fire engine's air horn), placed in the world. Not
   done: recorded engine loops (would sound better than the synth), a controller burnout (the triggers are one axis), a clutch.
 - #11 done: the camera at the wheel (`city/car-camera.js`). V at the wheel goes behind the car, the driver's seat,
   the bumper (half a metre up at the front, no bonnet), round again; in the back of a cab it only swaps the first two.

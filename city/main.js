@@ -454,6 +454,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
   stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
   stepImpound(); // (a car of yours left on the street while wanted: impound.js)
+  stepCarHorns(dt); // (H at the wheel; the traffic leaning on theirs: car-horn.js)
   stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
