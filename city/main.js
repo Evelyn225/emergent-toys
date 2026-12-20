@@ -73,12 +73,15 @@ onkeydown = e => {
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
+  if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
   if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
+  else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)
   else if (e.code === 'KeyV' && (me || mode === 'sea' || mode === 'air' || mode === 'boat' || skatingNow())) third = !third;
   const n = /^Digit([1-6])$/.exec(e.code);
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
@@ -213,7 +216,6 @@ function move(fx, fy) {
   } else elStairOn=null;
   stepHomeBalcony(fx);
 }
-const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
 const FATAL_V = 1.6; // 58 km/h: hit somebody faster than this and they don't get up (gun.js sees to the body)
 // Short, bounded skid segments remain on the road for two minutes.
 const tireMarks = [];
@@ -240,6 +242,7 @@ function drawTireMarks() {
 }
 // can the car be at (x, y) facing (hx, hy), rolling forwards (sg 1) or back (-1)? Its body clear, no other car, the bumper clear
 const carSpotClear = (c, x, y, hx, hy, sg) => carBodyClear(x, y, hx, hy) && free(x + hx * 0.22 * sg, y + hy * 0.22 * sg) && !cars.some(o => o !== c && carContact(c, o, x, y, hx, hy));
+const WALL_SPIN = 1, WALL_SPIN_MAX = 5; // (of the spin a rigid knock would give: the rest goes into the crumple; rad/s at most)
 const CAR_SCRAPE = 1.2, CAR_BOUNCE = 0.15; // (speed lost scraping along something, per second; how much of a hit comes back as a bounce)
 function drive(dt) {
   const oldA = a;
@@ -251,36 +254,40 @@ function drive(dt) {
   c.steerHeld = steerSide && steerSide === c.steerSide ? (c.steerHeld || 0) + dt : 0; c.steerSide = steerSide;
   if (c.steerHeld > 0.25) { c.indicate = steerSide; c.indicateUntil = T + 0.6; }
   else if (!(c.indicateUntil > T)) c.indicate = 0;
-  c.steerA = (c.steerA || 0) + (s * STEER_MAX - (c.steerA || 0)) * (1 - Math.exp(-10 * dt)); // the front wheels following the wheel (vehicle-parts.js)
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
-  const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
-  if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; }
-  if (f > 0) c.v += (c.v < 0 ? 2.5 * braking : acceleration) * f * dt;
-  else if (f < 0) c.v -= (c.v > 0 ? 2.5 * braking : 0.8 * acceleration) * -f * dt;
-  else c.v *= 1 - 0.7 * dt;
-  c.v = clamp(c.v, -0.5, (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c)); // (as fast as its kind goes; a smoking one doesn't)
-  if (c.wrecked) c.v = 0;
-  const handbrake = !!K.Space && !spun, fast = Math.abs(c.v) > 0.8;
-  if (handbrake) c.v *= Math.exp(-dt * (fast ? 0.65 : 5) * braking);
-  a += s * dt * (handbrake && fast ? 2.5 : 1.8) * H.steer * clamp(c.v / 0.5, -1, 1);
+  const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel * woundPower(c);
+  const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
   c.travelA ??= oldA;
-  const slip = mod(a - c.travelA + Math.PI, Math.PI * 2) - Math.PI;
-  const grip = (handbrake && fast ? 1.2 : 10) * traction * H.grip;
-  c.travelA += slip * (1 - Math.exp(-grip * dt));
-  if (!fast) c.travelA = a;
-  const drifting = fast && (handbrake && Math.abs(slip) > 0.12 || traction < 0.99 && Math.abs(slip) > 0.2);
+  separateCars(c); // (pressed into another car: pushed apart first, so you're never stuck inside one: traffic.js)
+  if (c.wrecked) { c.v = 0; c.yawV = 0; c.travelA = a; }
+  else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction, burn: !disabled && !!(K.KeyW || K.ArrowUp) && !!(K.KeyS || K.ArrowDown), ...spun && { assist: 0 } }, dt); // (the tyres, the weight, the grip: vehicle-physics.js; spun, nobody's in control)
+  if (raceHold(c, f)) { c.v = 0; c.yawV = 0; c.travelA = a; } // (on a race's grid or the drag tree: held on the brakes, the engine revving: street-races.js)
+  const drifting = Math.abs(c.v) > 0.6 && c.slide > 0.05;
   const oldX = c.x, oldY = c.y, hx = Math.cos(a), hy = Math.sin(a);
   const nx = c.x + Math.cos(c.travelA) * c.v * dt, ny = c.y + Math.sin(c.travelA) * c.v * dt;
   const fx = nx + hx * 0.22 * Math.sign(c.v), fy = ny + hy * 0.22 * Math.sign(c.v); // bumper
-  let hitCar = null;
+  let hitCar = null, hitK = 0;
+  // cars you're already touching (pushed apart couldn't quite clear it): moving out of them isn't hitting them
+  const pressed = new Map(cars.filter(o => o !== c).map(o => [o, carContact(c, o, oldX, oldY, Math.cos(oldA), Math.sin(oldA))]).filter(e => e[1]).map(([o, h]) => [o, h.depth]));
   let hitPerson = people.find(p => !p.hidden && !p.down && Math.hypot(rel(p.x - fx), rel(p.y - fy)) < 0.15);
   const samples = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.04), Math.ceil(Math.abs(a - oldA) / 0.08));
   let bodyHit = false;
+  // already inside something solid (put down there, or knocked into it): any move that doesn't go in deeper is let
+  // through, so you can always drive out (carClearScale: how much of the car's footprint is clear, traffic.js)
+  const room0 = carBodyClear(oldX, oldY, Math.cos(oldA), Math.sin(oldA)) ? 1 : carClearScale(oldX, oldY, Math.cos(oldA), Math.sin(oldA));
+  const wallOk = (x, y, ang) => room0 === 1 ? carBodyClear(x, y, Math.cos(ang), Math.sin(ang)) : carClearScale(x, y, Math.cos(ang), Math.sin(ang)) >= room0;
+  let turnStopped = false;
   for (let k = 1; k <= samples; k++) {
-    const f = k / samples, angle = oldA + (a - oldA) * f;
-    if (!carBodyClear(oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle))) { bodyHit = true; break; }
-    hitCar = cars.find(o => o !== c && carContact(c, o, oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle)));
-    if (hitCar) break;
+    const f = k / samples, sx = oldX + (nx - oldX) * f, sy = oldY + (ny - oldY) * f;
+    let angle = turnStopped ? oldA : oldA + (a - oldA) * f;
+    if (!wallOk(sx, sy, angle)) {
+      // only the turn takes it in (the tail swinging round into the wall): the turn's stopped there, the tail slaps
+      // the wall and the spin comes back off it a little, and the car still goes where it was going
+      if (!turnStopped && a !== oldA && wallOk(sx, sy, oldA)) { turnStopped = true; a = angle = oldA; c.yawV = -(c.yawV || 0) * 0.25; }
+      else { bodyHit = true; break; }
+    }
+    hitCar = cars.find(o => { if (o === c) return false; const h = carContact(c, o, oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle)); return h && h.depth > (pressed.get(o) ?? 0) + 1e-6; });
+    if (hitCar) { hitK = k; break; }
     const officer=footCops.find(p=>{
       if(p.down)return false; // (already on the ground: you go over them)
       const overlap=carPersonOverlap(c,p,oldX+(nx-oldX)*f,oldY+(ny-oldY)*f,Math.cos(angle),Math.sin(angle));
@@ -307,11 +314,28 @@ function drive(dt) {
     if (sp > CRASH_V) damageCar(c, crashDamage(sp) * 0.2);
     c.v *= 0.6; hitPerson = null;
   }
-  const hit = bodyHit || !free(fx, fy) || hitCar || hitPerson;
+  if (hitCar && !bodyHit) { // into another car: the two swap momentum where they touch (vehicle-physics.js) and it's knocked out of its lane
+    const fk = hitK / samples, ak = oldA + (a - oldA) * fk, kx = oldX + (nx - oldX) * fk, ky = oldY + (ny - oldY) * fk;
+    const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
+    // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
+    c.shoving = f * Math.sign(c.v || f) > 0.3;
+    const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
+    c.shoving = false;
+    const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
+    // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
+    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
+    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth');
+    hitCar = null;
+  }
+  const hit = bodyHit || !free(fx, fy) || hitPerson;
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
-    if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
-    if (bodyHit || hitCar) a = oldA;
+    if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); const cop = footCops.includes(hitPerson); if (copSees(c.x, c.y)) addWanted(cop ? 'hitcop' : 'hit', c.x, c.y, true); } // you bump someone who stays up: only a cop watching makes anything of it (an officer: worse)
+    if (bodyHit) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it, and puts its own on: below)
     // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
     // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
     // grid, so the axis you can still move along is the one along the wall.)
@@ -323,13 +347,16 @@ function drive(dt) {
       if (okX && !okY) vy = 0; else if (okY && !okX) vx = 0; else if (okX && okY) { if (Math.abs(vx) >= Math.abs(vy)) vy = 0; else vx = 0; } else vx = vy = 0;
     }
     const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
+    if (bodyHit && impact > 0.05) c.yawV = clamp(c.yawV + wallSpin(c, ahx, ahy, nX / impact, nY / impact, impact, CAR_BOUNCE) * WALL_SPIN, -WALL_SPIN_MAX, WALL_SPIN_MAX); // (a corner caught: vehicle-physics.js)
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * (hitCar ? vehicleStats(hitCar).strength : 1)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
+    if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
+    if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
-    if (hitCar && !hitCar.player && impact > 0.1) hitCar.v = (hitCar.v || 0) * 0.5; // (shunted: it loses its way too)
     const nsp = Math.hypot(vx, vy);
     if (nsp < 1e-3) { c.v = 0; c.travelA = a; }
     else {
@@ -343,8 +370,9 @@ function drive(dt) {
         if (carSpotClear(c, c.x, c.y, Math.cos(na), Math.sin(na), Math.sign(c.v))) a = na;
       }
     }
-  } else { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
+  } else if (!hitK) { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
+  carVertical(c, dt); // (over a crest at speed: airtime, vehicle-physics.js)
   const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop
   if (road === 3 && c.lastRoad && c.lastRoad !== 3 && Math.abs(c.v) > 0.4) {
     const ix = Math.floor(c.x / 8) * 8, iy = Math.floor(c.y / 8) * 8;
@@ -352,6 +380,7 @@ function drive(dt) {
   }
   c.lastRoad = road;
   c.off = 0; c.ex = c.x; c.ey = c.y; // where it's drawn and where traffic sees it: right here
+  if (typeof ejectPending !== 'undefined' && ejectPending) carEjectNow(c); // (thrown out by this step's crash: car-eject.js)
 }
 
 let t0 = performance.now();
@@ -367,7 +396,7 @@ function loop(t,fromTimer=false,draw=true) {
     for(const key in K)K[key]=0;for(const axis in CONTROLLER.motion)CONTROLLER.motion[axis]=0;gun.aimHeld=false;
   }
   // The first RAF timestamp can precede the performance.now() baseline taken during startup.
-  const dt = clamp((t - t0) / 1000, 0, 0.05); t0 = t;
+  const realDt = clamp((t - t0) / 1000, 0, 0.05), dt = realDt * stuntTimeScale(); t0 = t; // (time slowed off a stunt ramp's lip: stunt-jumps.js)
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
@@ -399,7 +428,8 @@ function loop(t,fromTimer=false,draw=true) {
     const cx = Math.cos(a), cy = Math.sin(a);
     const lurch = (f || s) ? Math.sin(T * 1.7) * 0.35 * Math.min(1, fx.booze) : 0; // drunk: you weave as you walk
     if (body.seat && (f || s)) standUp(); // walking gets you up
-    if (!body.seat) {
+    if (body.down && typeof carEjectStep === 'function' && carEjectStep(dt)) {} // (thrown from a car: flying, skidding, flat on the road; car-eject.js)
+    else if (!body.seat) {
       const scale = sp * footSlow() * needsMood().pace * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
       const airborne = body.z > 0 || body.vz > 0;
       const ice = mode === 'walk' && oceanIceAt(px,py);
@@ -425,6 +455,13 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
   stepTraffic(dt, T);
+  stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
+  stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
+  stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
+  stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
+  stepImpound(); // (a car of yours left on the street while wanted: impound.js)
+  stepCarHorns(dt); // (H at the wheel; the traffic leaning on theirs: car-horn.js)
+  stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
   stepCarDamage(dt); // (smoke, fire, the bang: damage-fx.js)
@@ -452,7 +489,7 @@ function loop(t,fromTimer=false,draw=true) {
   const law = stepCrime(dt);
   stepNewsUI(dt); // (being known, and the news: notoriety.js, news-ui.js)
   if (law === 'busted') openBusted();
-  else if (law === 'lost') say('You lost them.', 3);
+  else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
   else if (law === 'pullover') say('"PULL OVER!" booms from the cruiser on your tail.', 3);
   else if (law === 'pit') { say('The cruiser clips your back corner and you spin out.', 3); if (actx) playClip('crash', 0.6); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
@@ -482,7 +519,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,dt); // (how long the world took: auto resolution)
+  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,realDt); // (how long the world took: auto resolution)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your
@@ -493,7 +530,20 @@ function renderView(dt) {
   const previous=mapRenderPosition;mapRenderPosition=mapPlayerLocation();
   try{return renderCameraView(dt);}finally{mapRenderPosition=previous;}
 }
+// at the wheel (car-camera.js): the view widened with speed and shaken by kerbs and crashes; on the bumper, from there
 function renderCameraView(dt) {
+  stepCarCam(dt); stepCarRumble(dt); // (and the controller's rumble: car-rumble.js)
+  if (!carViewOn()) { bumperOn = false; return renderViewFrom(dt); }
+  const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
+  bumperOn = bumperCamOn();
+  try {
+    FOV += carCam.fov; pitch += sp; carCam.jit = sy;
+    if (bumperOn) [px, py] = bumperCamSpot(me, a);
+    if (!third) a += sy; // (behind the car, chaseCam adds it)
+    renderViewFrom(dt);
+  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = 0; bumperOn = false; }
+}
+function renderViewFrom(dt) {
   if (mode === 'air') { // from behind it, or from its cockpit; then put the real position back
     const saved = [px, py, a, pitch], [cx, cy, yaw, cz, vp] = airCam(dt);
     px = cx; py = cy; a = yaw; pitch = vp; airEye = cz; chaseOn = third || !!wreckCam; render(dt); [px, py, a, pitch] = saved;
@@ -528,20 +578,27 @@ function drunkVision(wob) {
   const k = Math.min(1, wob), ox = Math.sin(T * 0.7) * 18 * k + 4 * k, oy = Math.cos(T * 0.53) * 6 * k;
   g.save(); g.globalAlpha = 0.18 + 0.22 * k; g.drawImage(frameCanvas(), ox, oy); g.restore(); // (the whole picture, frame and all)
 }
-// third person: behind and above the car, easing round corners; pulled in if a wall is in the way
+// third person: behind and above the car, easing round corners; pulled in if a wall, a lamp post or a tree is in the way. It hangs back as
+// the car pulls away and closes up under braking, and in a turn it's thrown out wide, looking back in at a spot just
+// ahead of the car, so the view swings into the bend (carCam: car-camera.js)
 function chaseCam(dt) {
   const taxi = mode === 'taxi', target = carYaw(me) + look;
   camYaw += (mod(target - camYaw + Math.PI, 2 * Math.PI) - Math.PI) * (1 - Math.exp(-5 * dt));
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
-  const bx = Math.cos(camYaw), by = Math.sin(camYaw);
-  let back = 0;
-  for (let step = 0.04; step <= 1.1; step += 0.04) {
-    const x = cx - bx * step, y = cy - by * step;
-    const blocked = [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-    if (blocked) break;
-    back = step;
+  const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
+  const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
+  let wall = 0;
+  for (let step = 0.04; step <= reach; step += 0.04) {
+    if (blocked(cx - bx * step, cy - by * step)) break;
+    wall = step;
   }
-  return [cx - bx * back, cy - by * back, camYaw];
+  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
+  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
+  let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
+  if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
+  return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim) + carCam.jit];
 }
 function stepTaxiCamera(dt) {
   px = me.ex; py = me.ey;

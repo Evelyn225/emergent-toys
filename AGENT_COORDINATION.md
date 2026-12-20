@@ -25,6 +25,81 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   authorised by the user. Another Claude session is working on skate parks, grinding and then ocean waves: check
   open PRs before touching `city/skate*.js`, `city/skatepark*.js` or the sea.
 - **Multiplayer (Claude):** branch `multiplayer`, see `MULTIPLAYER_PLAN.md`. Owns `city/net-core.js`, `city/net.js`, `vendor/`; small hooks in `main.js`, `render.js`, `pause.js`, `state.js` (env) and `actions.js` (sleep). Phases 0-3 merged in #509; phases 4-6 (guns, rod hooks, police) on the branch, PR #510.
+- **Driving physics (Claude):** branch `claude/relaxed-fermat-iwh8e1`, plan in `city/DRIVING_PLAN.md`. Owns
+  `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
+  Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;
+  the physics doesn't touch them. Shared fields: `c.v`, `c.travelA`, `a` keep their meaning; `c.steerA` is the road
+  wheels' real angle; new `c.yawV`, `c.latA`, `c.lonA`, `c.slide` for lean, squeal and marks. Also owns
+  `steerCruiser` in traffic.js (cruisers on the tyre model above a crawl), and car-on-car collisions: `carImpulse`,
+  `separateCars`, `knockLoose`/`stepLooseCar`/`rejoinLane` in traffic.js, and the suspension (`suspensionStep`,
+  `roadBump`, `carSprung`, `carRide`). One-line hooks into the car-visuals files: `vehicleLean` returns `carSprung(m)`
+  when a car has it, `drawVehicle` lifts the body by its bounce, and render.js adds `carRide` to the eye and horizon.
+  Damage by where it was hit (`carWound`, damage.js; props, steam and sparks in damage-fx.js): `drawMirrors` takes a
+  `gone` bitmask (callers pass `m.wounds?.mirrors`), and `drawVehicleBody`'s bumper band goes grey when
+  `m.wounds.bumpers` says it's torn off. Airtime: `drawVehicle` wraps its ground frame in `carAirFrame(m, ...)` (unchanged
+  unless the car's flying), and render.js's driving eye uses `carEyeZ(me, ...)`. Surfaces: `floorCell` (city-render.js)
+  calls `slickFloor` for oil and black ice. Drivetrain and its sound: owns `city/car-audio.js`; audio.js hands the
+  engine level for the car you're in to `tickCarAudio` (the old engine oscillator stays for boats and aircraft); the
+  dash's km/h line in hud.js shows `gearDash(c)`; Q and Z shift the manual gearbox in main.js's keydown. Camera:
+  owns `city/car-camera.js`; main.js's `renderCameraView` wraps the old body (now `renderViewFrom`) to widen the FOV,
+  shake and move to the bumper; `chaseCam` reads `carCam` for its lag and swing, and `chasePostBack` for posts and trees behind the car; V at the wheel calls
+  `cycleCarView`; `bumperOn` (state.js) lowers the eye in render.js and leaves the bonnet off in hud.js and the roof
+  off in rainFx; `carImpulse` and the wall crash call `carCamKick`. Mirror: owns `city/car-mirror.js`; hud.js's
+  `dash()` calls `carMirror()` first (a masked scene pass into its own buffers, like the cabin-cove windows); the
+  `mirror` setting (state.js, pause.js). Rumble: owns `city/car-rumble.js`; controller-core.js gains
+  `controllerPlay(weak, strong, ms)` (`controllerRumble`'s cues now go through it); `renderCameraView` calls
+  `stepCarRumble`. Tuning and looks: owns `city/car-tuning.js`, `city/car-dyno.js` (the rolling road, pure list after car-tuning.js) and `city/garage-ui.js`. Small hooks: vehicle-physics
+  reads `carTune(c)` (grip, wet, brake bias, LSD cap, turbo, engine, gear ratios, spoiler downforce and drag, springs,
+  tyre heat and wear, winter tyres on ice); city-sprites.js's `drawCarWing` draws `m.look.wing`;
+  city-sprites.js draws `stripeCol(m, sport)` stripes on any car and tinted glass from `m.look`; vehicle-parts.js's
+  `rimFor` and `carGlowAdd` take `m.look.rims` / `m.look.glow` (and a `chrome` rim); crime.js's `applyRespray` takes
+  `c.sprayCol`; damage-fx.js's `sprayPrompt` offers the garage to an owned car; actions.js opens it; goods-ui.js's
+  `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`. net.js / net-core.js send and check `hurt` (damage.js's
+  `netWounds` / `netCheckWounds`) beside `look`; stepWounds skips remote cars. Impounds: owns `city/impound.js`. Small hooks:
+  main.js calls `stepImpound()` and adds `impoundLost()` to "You lost them."; crime-ui.js's `bustedChoice` calls
+  `impoundBusted` / `impoundTow`; actions.js and hud.js hand a clamped car (`c.impound`) to `impoundUse` /
+  `impoundPrompt`; property.js's `summonCar` skips clamped cars; save.js keeps `impound`; vehicle-parts.js's
+  `drawWheels` calls `drawWheelClamp`. map-directory.js lists race meets (`raceSpots`), speed cameras (`speedCams`) and an
+  impounded car's status. Street races: owns `city/street-races.js` and
+  `city/race-ui.js`. Hooks: main.js's `drive()` calls `raceHold` after `vehicleStep` and the loop calls `stepRace`;
+  traffic.js leaves `c.racer` cars alone (not lane traffic, not rejoined, not entered); actions.js joins with E;
+  hud.js's prompt, minimap (`raceMapMarks`) and HUD (`drawRaceHud`); city-sprites.js calls `drawRaceMarks`; save.js
+  keeps `races`; props.js lays the Docks container yard out with no containers (`driftPadBlock`, `driftYardAt`), so
+  that yard's skate loading dock (skate-street-spots.js, unchanged) now sits 3 units further in. Races against
+  other players: owns `city/net-race.js`; net.js adds `raceAsk` / `raceGo` / `raceDone` / `raceOut` to NET_TYPES
+  and hands them to `netRaceMessage`; actions.js tries `netRaceUse` before `raceJoin`. Horns: owns `city/car-horn.js`; main.js calls
+  `stepCarHorns`, audio.js `tickHorns`, and main.js's car-on-car hit `hornBumped`; net.js / net-core.js carry `horn` with the car,
+  and `sk` (sliding 1, a burnout 2), which their stand-in turns into smoke (damage-fx.js) and rubber (`leaveTireMarks`). Ghost replays: owns
+  `city/ghosts.js` and `city/ghost-ui.js` (their own localStorage key, `ascii-city-ghosts`, not the save). Hooks: the
+  main loop calls `stepGhosts` after `stepRace`; courier.js's `finishCourier` and street-races.js's `raceFinish` call
+  `ghostDone`; render.js calls `drawGhosts` after `drawPeers`; `settings.ghosts` (state.js) with a pause-menu toggle.
+  Other players' ghosts: `netGhostAsk` / `netGhostMessage` at the end of net-race.js; net.js has `ghostAsk` and
+  `ghost` in NET_TYPES and calls `netGhostMessage` after `netRaceMessage`.
+  Speed cameras: owns `city/speed-cameras.js` and `city/speed-camera-ui.js`. Hooks: the main loop calls
+  `stepSpeedCams` after `stepGhosts`; city-sprites.js calls `drawSpeedCams`; hud.js calls `drawSpeedCamFlash` before
+  the HUD text; save.js keeps `speedCams`. A car inside a solid can always drive out: main.js's wall check uses
+  `carClearScale` (traffic.js) when the car starts the step overlapping something. Tow truck job: owns
+  `city/tow-job.js` and `city/tow-ui.js`. Hooks: the main loop calls `stepTowJob` after `stepSpeedCams`; actions.js
+  `towUse` on E (on foot and in a car) and `towEnd` in `leaveCar`; hud.js's prompt (`towPromptText`) and minimap T;
+  map-directory.js's `navigationTargets` (`towTarget`); traffic.js's `carContact` ignores a truck and what it tows,
+  and the parked-car clean-up skips `towCall` / `towed` cars; city-sprites.js's `drawVehicle` calls `drawTowRig`
+  for `towTruck` cars and `hazardsOn` lights a broken-down `towCall` car. Stunt jumps: owns `city/stunt-jumps.js` and
+  `city/stunt-ui.js`. Hooks: vehicle-physics.js's `carGroundSample` takes `stuntRampHeight` too; the main loop scales
+  its `dt` by `stuntTimeScale()` (dynamic resolution still gets the real one) and calls `stepStuntJumps` before
+  `stepSpeedCams`; render.js calls `drawAirShadows` after `drawPuddles`; city-sprites.js calls `drawStuntRamps`;
+  hud.js calls `drawStuntSlow`; `settings.stuntSlow` with a pause-menu toggle; save.js keeps `stunts`.
+  Street races also add `racing` to crime.js's `CRIMES` and `CALL_RESPONSE`, and its line to notoriety.js's `NEWS`.
+  Traffic heard: owns `city/traffic-audio.js`. Hook: audio.js's `audioTick` calls `tickTrafficAudio` after `tickCarAudio`.
+  People diving out of a car's way: owns `city/ped-dodge.js` (pure list, after people.js). Hook: traffic.js's
+  `stepTraffic` calls `stepPedDodge` before `stepPeople`; a dive is a `p.down` with `dive: true`.
+  Traffic on ice and oil: owns `city/traffic-slips.js` (pure list, after traffic.js); `stepTraffic` calls `stepTrafficSlips`.
+  Race betting: owns `city/race-bets.js` (pure list, after street-races.js). Hooks: street-races.js's `raceJoin`
+  (`raceBetPlace`), `raceEnd`, `stepDrift`, `raceDriftVs` and `stepRace` (`raceBetSettle`), `racePromptText`
+  (`raceBetPrompt`); race-ui.js's result box (`raceBetLine`); net-race.js's ask carries `bet`; main.js KeyX in a car
+  (`raceBetKey`); touch.js's drive buttons get Bet when the prompt offers X.
+  Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
+  `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
+  while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

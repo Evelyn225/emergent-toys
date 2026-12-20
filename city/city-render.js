@@ -593,6 +593,7 @@ function pondCell(i, r, x, wx, wy, sd, L, freeze = true) {
 }
 function floorCell(i, r, x, rx, ry) {
   const water=floorBaseCell(i, r, x, rx, ry);
+  if (!water && FL[i] < 3 && slickWeather()) slickFloor(i, px + rx * ZB[i], py + ry * ZB[i], ZB[i]); // (oil, black ice: damage-fx.js)
   if (snowCover <= 0 || water || FL[i] >= 3) return; // open water remains open water
   const d = ZB[i], wx = px + rx * d, wy = py + ry * d, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
   if (road === 2 && subwayHole(wx, wy, Math.floor(wx / 8), Math.floor(wy / 8)) >= 0) return;
@@ -1031,7 +1032,7 @@ function reflect() {
 const drops = Array.from({ length: 700 }, () => [Math.random(), Math.random(), 0.7 + Math.random() * 0.6]);
 function rainFx(dt) {
   const under = heldItem() && heldItem().id === 'umbrella'; // the umbrella keeps most of it off
-  const cabin=!freecam&&!chaseOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
+  const cabin=!freecam&&!chaseOn&&!bumperOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
   const roofed = quietPlaceCover(px,py,eye) || cabin || mode==='ferry'&&ferryRide&&ferryRide.u>-.98&&ferryRide.u<1.63&&Math.abs(ferryRide.v)<.46 || eye < ARCADE_Z && arcadeAt(px, py) || airportIndoors(px, py, eye) || mode === 'walk' && (shelterRoofAt(px, py, eye)||waterWeatherCoverAt(px,py,eye)); // covered ferry lounge, Shotengai, airport or a street shelter (kerb-fixtures.js)
   const n = roofed ? 0 : drops.length * rain * (under ? 0.3 : 1) | 0;
   for (let k = 0; k < n; k++) {

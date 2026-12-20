@@ -103,7 +103,7 @@ function stepBody(dt) {
   body.ground = ground; body.groundMode = mode;
   const da = mod(a - (body.lastA ?? a) + Math.PI, Math.PI * 2) - Math.PI, moved = Math.hypot(rel(px - (body.lx ?? px)), rel(py - (body.ly ?? py))) > 1e-4;
   body.lastA = a; body.lx = px; body.ly = py;
-  if (!onFootMode() || sleep) { body.z = body.vz = body.peak = 0; body.trick = null; body.seat = null; body.hop = 1; body.buf = body.landedAt = -9; return; }
+  if (!onFootMode() || sleep) { body.z = body.vz = body.peak = 0; body.trick = null; body.seat = null; body.hop = 1; body.buf = body.landedAt = -9; body.down = null; return; }
   body.crouch += clamp((K.KeyC && !skatingNow() && !body.seat ? 1 : 0) - body.crouch, -dt * 6, dt * 6);
   if (wasAir) { // (uphill the ground can come up past you between frames: you still land, rather than being stranded mid-trick)
     body.vz -= GRAV * dt; body.z += body.vz * dt; body.peak = Math.max(body.peak || 0, body.z);
@@ -245,7 +245,7 @@ function edgeDrop() {
   return h < roofH - ROOF_STEP ? Math.round((roofH - h) * 10) : 0;
 }
 // how far your eyes are off standing height (metres): up in a jump, down crouching or sitting, up a little on the board
-const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) : 0; // (sat on something higher, a stool, you're higher)
+const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) : 0; // (sat on something higher, a stool, you're higher)
 const footSlow = () => body.crouch > 0.5 ? 0.45 : 1;
 
 // ---- the board under your feet, in camera space: x right, y down, z ahead (metres), drawn into the character grid

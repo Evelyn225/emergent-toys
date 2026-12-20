@@ -30,14 +30,30 @@ test('a cop who sees it: wanted at once, with units on the way; a passer-by call
   const { ev, step } = scene();
   ev('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
   assert.strictEqual(ev("crime('hit')"), 'cop');
-  assert.strictEqual(ev('wanted.stars'), 2);
-  assert.strictEqual(ev('cars.filter(c => c.pursuit).length'), 3, 'two stars, three cars');
+  assert.strictEqual(ev('wanted.stars'), 1, 'knocking somebody over: one star, not two');
+  assert.strictEqual(ev('cars.filter(c => c.pursuit).length'), 2, 'one star, two cars');
+  assert.strictEqual(ev("crime('burglary')"), 'cop');
+  assert.strictEqual(ev('wanted.stars'), 3);
+  assert.strictEqual(ev('cars.filter(c => c.pursuit).length'), 5, 'three stars, five cars');
   const { ev: e2, step: s2 } = scene();
   e2('people[0].x = px + 2; people[0].y = py; people[0].hidden = false; footCops[0].x = px + 30; footCops[0].y = py'); // a cop within reach, not in sight
   assert.strictEqual(e2("crime('steal')"), 'reported');
   assert.strictEqual(e2('wanted.stars'), 0, 'not yet');
   s2(6);
   assert.strictEqual(e2('wanted.stars'), 1, 'the call came in');
+});
+
+test('a pedestrian hit is a lighter matter than a shooting: one star knocked over, three killed, an officer still worse', () => {
+  const { ev } = scene();
+  ev('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
+  ev("crime('roadkill')"); assert.strictEqual(ev('wanted.stars'), 3, 'killed with a car: three, no roadblocks yet');
+  ev("crime('roadkill')"); assert.strictEqual(ev('wanted.stars'), 4, 'a second: one more');
+  const { ev: e2 } = scene();
+  e2('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
+  e2("crime('murder')"); assert.strictEqual(e2('wanted.stars'), 4, 'shot dead: still four');
+  const { ev: e3 } = scene();
+  e3('footCops[0].x = px + 3; footCops[0].y = py; footCops[0].chase = false');
+  e3("crime('hitcop')"); assert.strictEqual(e3('wanted.stars'), 2, 'an officer knocked down: two');
 });
 
 test('a red light only counts with a cop right there, and only sometimes', () => {
@@ -194,6 +210,8 @@ test('roadblocks: at four stars, three cruisers across the street ahead of you, 
   const gaps = b.cars.map(c => c[0]).sort((p, q) => p - q);
   assert.ok(gaps[1] - gaps[0] - 2 * 0.24 > 0.22, 'a gap a car can just get through');
   assert.strictEqual(b.cops, 2);
+  ev('for (const c of cars) if (c.patrol && !c.roadblock) cars.splice(cars.indexOf(c), 1); for (const c of cars) if (c.pursuit) c.pursuit = false; callUnits()');
+  assert.ok(ev('roadblocks[0].cars.every(c => !c.pursuit && c.parked)'), 'the units sent for are never the roadblock (nobody in it: it could neither drive nor be shoved aside)');
   ev('me.x=roadblocks[0].x-1; me.y=roadblocks[0].y; px=me.x;py=me.y;');
   const before=JSON.parse(ev('JSON.stringify(roadblocks[0].cops.map(c=>[c.x,c.y]))'));
   step(.5);
@@ -257,7 +275,7 @@ test('car alarms: a parked car with nobody in it goes off when hit, for a while;
 
 test('car damage: crashes add up, a smoking car is down on power, past the top it burns and then goes up; the traffic gets out of a burning car', () => {
   const { ev } = driving();
-  assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 22'));
+  assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 13'));
   assert.strictEqual(ev('crashDamage(0.5)'), 0, 'a bump does nothing');
   ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 1, 'dented, runs fine');
   ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 0.9, 'smoking');
@@ -358,4 +376,22 @@ test('a fender-bender with people watching gets shrugged off; a hard crash may b
   ev('reports.length = 0; T += 60; far(); var cop = cars.find(c => c.patrol); cop.x = px + 3; cop.y = py; cop.ex = cop.x; cop.ey = cop.y');
   assert.strictEqual(ev('crashCrime(px, py, 1.1, 0.9)'), 'cop', 'a cop right there: even a bump');
   assert.strictEqual(ev('wanted.stars'), 1);
+});
+
+test('roadblock spike strips: one gap spiked at four stars, both at five, on your side of the line, packed up with it', () => {
+  const { ev, step } = driving();
+  ev("addWanted('bankjob', px, py, true); addWanted('ram', px, py, true)");
+  step(0.1);
+  const one = JSON.parse(ev('JSON.stringify(roadblocks[0].strips.map(s => ({ ahead: rel(s.x - px), toCars: rel(roadblocks[0].x - s.x), across: [s.ax, s.ay] })))'));
+  assert.equal(one.length, 1, JSON.stringify(one));
+  assert.ok(one[0].toCars > 0.3 && one[0].toCars < 0.7, `just short of the cruisers: ${JSON.stringify(one)}`);
+  assert.deepEqual(one[0].across, [0, 1], 'lying across the street');
+  assert.equal(ev('SPIKES.length'), 1);
+  ev('clearWanted(); px = mod(px - 40, N); me.x = px');
+  step(0.1);
+  assert.deepEqual([ev('roadblocks.length'), ev('SPIKES.length')], [0, 0], 'gone with it');
+  ev("px = mod(px + 40, N); me.x = px; T += 20; addWanted('bankjob', px, py, true); addWanted('ram', px, py, true); addWanted('hitcop', px, py, true)");
+  step(0.1);
+  assert.equal(ev('wanted.stars'), 5);
+  assert.equal(ev('roadblocks.length ? roadblocks[0].strips.length : -1'), 2, 'five stars: both gaps');
 });

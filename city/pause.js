@@ -83,6 +83,12 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
+      <h2>driving</h2>
+      ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
+      ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
+      ${toggle('mirror', 'Rear-view mirror')}
+      ${toggle('ghosts', 'Ghost of your best run')}
+      ${toggle('stuntSlow', 'Slow motion off a stunt jump')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}

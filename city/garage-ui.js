@@ -1,0 +1,101 @@
+// ===== the garage: pull up at any AUTO REPAIR's door in a car you own and E opens it (a stolen one only gets the quick
+// respray: damage-fx.js). The first page lists what's fitted: the respray, the tuning (tyres, suspension, brakes,
+// the diff; the turbo, engine and gearbox together on one page), the stripes, the wheels, the windows and a spoiler,
+// the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
+// E or Esc out). Under the car's name, its figures off the rolling road as four bars, and beside each part what it
+// would change (car-dyno.js). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
+let garageEl = null, garagePage = null;
+const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
+const garageCol = k => GARAGE_COL_NAMES.get(k) || 'colour';
+const NEON_COLS = [RED, BLUE, GREEN, MAG, CYAN, YEL, ORANGE, WHITE];
+// the pages: what each lists, what's fitted, and what choosing one does
+const GARAGE_PAGES = [
+  { id: 'paint', name: 'Respray and fix it up', now: c => garageCol(c.body),
+    opts: c => LOOK_COLS.map(k => ({ name: garageCol(k), price: SPRAY_FEE, on: c.body === k, col: k, note: 'dents out, new paint, nobody looking for it' })), pick: (c, o) => garageRespray(c, o.col) },
+  ...['tyres', 'springs', 'brakes', 'diff'].map(slot => ({ id: slot, name: { tyres: 'Tyres', springs: 'Suspension', brakes: 'Brake balance', diff: 'Differential' }[slot], now: c => TUNING[slot][tuneOf(c, slot)].name,
+    opts: c => garageSlotOpts(c, slot), pick: (c, o) => fitTune(c, o.slot, o.key) })),
+  { id: 'engine', name: 'Engine and gearbox', now: c => GARAGE_ENGINE.filter(s => tuneOf(c, s) !== TUNE_STOCK[s]).map(s => TUNING[s][tuneOf(c, s)].name.toLowerCase()).join(', ') || 'as it came',
+    opts: c => GARAGE_ENGINE.flatMap(s => garageSlotOpts(c, s)), pick: (c, o) => fitTune(c, o.slot, o.key) },
+  { id: 'stripe', name: 'Stripes', now: c => { const s = stripeCol(c, garageSporty(c)); return s == null ? 'none' : garageCol(s); },
+    opts: c => [{ name: 'none', price: 0, on: stripeCol(c, garageSporty(c)) == null, col: -1 }, ...LOOK_COLS.slice(0, 9).map(k => ({ name: garageCol(k), price: LOOK_PRICE.stripe, on: stripeCol(c, garageSporty(c)) === k, col: k }))],
+    pick: (c, o) => garageLook(c, 'stripe', o.col === (garageSporty(c) ? WHITE : -1) ? undefined : o.col), note: 'twin stripes nose to tail' },
+  { id: 'rims', name: 'Wheels', now: c => LOOK_RIMS[c.look?.rims || 'factory'],
+    opts: c => Object.entries(LOOK_RIMS).map(([k, n]) => ({ key: k, name: n, price: k === 'factory' ? 0 : LOOK_PRICE.rims, on: (c.look?.rims || 'factory') === k })),
+    pick: (c, o) => garageLook(c, 'rims', o.key === 'factory' ? undefined : o.key) },
+  { id: 'tint', name: 'Windows and spoiler', now: c => `${c.look?.tint ? 'tinted' : 'clear'}${c.look?.wing ? ', ' + WINGS[c.look.wing].name.toLowerCase() : ''}`,
+    opts: c => [{ k: 'tint', name: 'clear', price: 0, on: !c.look?.tint, v: undefined }, { k: 'tint', name: 'tinted', price: LOOK_PRICE.tint, on: !!c.look?.tint, v: 1, note: 'nobody sees in' },
+      { k: 'wing', name: 'no spoiler', price: 0, on: !c.look?.wing, v: undefined }, ...Object.entries(WINGS).map(([k, w]) => ({ k: 'wing', name: w.name, price: w.price, on: c.look?.wing === k, v: k, note: w.note }))],
+    pick: (c, o) => garageLook(c, o.k, o.v) },
+  { id: 'glow', name: 'Neon underglow', now: c => c.look?.glow != null ? garageCol(c.look.glow) : 'none',
+    opts: c => [{ name: 'none', price: 0, on: c.look?.glow == null, v: undefined }, ...NEON_COLS.map(k => ({ name: garageCol(k), price: LOOK_PRICE.glow, on: c.look?.glow === k, v: k, note: 'lights the road under it at night' }))],
+    pick: (c, o) => garageLook(c, 'glow', o.v) },
+];
+const garageSporty = c => c.model === 'car_sports' || c.type === 'sports';
+const GARAGE_ENGINE = ['turbo', 'engine', 'gears']; // (one page: the turbo first, then the engine itself, then the gears)
+function garageSlotOpts(c, slot) {
+  return Object.entries(TUNING[slot]).map(([k, t]) => ({ slot, key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note }));
+}
+const garageCar = () => mode === 'drive' && me && me.owned && !me.wrecked && Math.abs(me.v) <= 0.3 && sprayShopAt(me.x, me.y) ? me : null;
+function garageLook(c, k, v) {
+  if ((c.look?.[k]) === v) return false;
+  c.look = { ...(c.look || {}) };
+  if (v === undefined) delete c.look[k]; else c.look[k] = v;
+  if (!Object.keys(c.look).length) delete c.look;
+  return true;
+}
+// the respray, in the colour you chose: the shutter, ten minutes (damage-fx.js stepSpray)
+function garageRespray(c, col) {
+  c.sprayCol = col; closeGarage(); startRespray(); // (applyRespray takes the colour: crime.js)
+  return 'spray';
+}
+function openGarage(page = null) {
+  const c = garageCar(); if (!c) return closeGarage();
+  garageEl ||= panel('garage'); garagePage = page;
+  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}${r.dyno ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.dyno}</p>` : ''}`).join('');
+  let body;
+  if (page == null) body = `<h2>your ${name}</h2>${garageDynoHtml(c)}${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
+  else {
+    const P = GARAGE_PAGES[page], opts = P.opts(c);
+    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note, dyno: garageDynoDiff(c, o) })))}
+      <p class="hint">1-9, 0 fit &middot; Backspace back &middot; E / Esc close</p>`;
+  }
+  showPanel(garageEl, `<h1>Auto repair</h1><p class="sub">${fmt$(money)} on you</p>${body}`);
+  garageEl.onclick = e => { const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
+}
+// the rolling road (car-dyno.js): the car's four bars under its name, and what a part would change beside it
+function garageDynoHtml(c) {
+  if (typeof carDyno !== 'function') return '';
+  const rows = dynoBars(carDyno(c)).map(([k, n, t]) => `${k.padEnd(13)}<span style="color:#ff4">${'\u2588'.repeat(n)}</span><span style="opacity:.35">${'\u2591'.repeat(10 - n)}</span>  ${t}`);
+  return `<p class="sub" style="font-family:monospace;font-size:.88em;white-space:pre;line-height:1.35;margin:2px 0 8px">${rows.join('\n')}</p>`;
+}
+function garageDynoDiff(c, o) {
+  if (typeof carDyno !== 'function' || o.on) return '';
+  const then = o.slot ? carDyno(c, { ...(c.tune || {}), [o.slot]: o.key }, c.look) : o.k === 'wing' ? carDyno(c, c.tune, { ...(c.look || {}), wing: o.v }) : null;
+  if (!then) return '';
+  const d = dynoDiff(carDyno(c), then);
+  return d.length ? 'on the rolling road: ' + d.map(x => `<span style="color:${x.better ? '#4f4' : '#f86'}">${x.k} ${x.text}</span>`).join(' &middot; ') : '';
+}
+function garageChoose(k) {
+  const c = garageCar(); if (!c) return closeGarage();
+  if (garagePage == null) { if (GARAGE_PAGES[k]) openGarage(k); return; }
+  const P = GARAGE_PAGES[garagePage], o = P.opts(c)[k];
+  if (!o) return;
+  if (o.on) return say('That\'s what it has.', 2);
+  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
+  if (o.price > money) return say(`"That's ${fmt$(o.price)}." You can't cover it.`, 3);
+  if (P.id === 'paint') { P.pick(c, o); return; } // (paid for in startRespray)
+  if (!P.pick(c, o)) return;
+  if (o.price) pay(o.price);
+  say(o.price ? `Fitted: ${o.name.toLowerCase()} (${fmt$(o.price)}).` : `Back to how it came: ${o.name.toLowerCase()}.`, 3);
+  openGarage(garagePage);
+}
+function closeGarage() { hidePanel(garageEl); garagePage = null; }
+// keys while it's up (goods-ui.js panelKey asks); true if handled
+function garagePanelKey(e) {
+  if (garageEl?.style.display !== 'flex') return false;
+  const n = /^Digit([0-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') closeGarage();
+  else if (e.code === 'Backspace' && garagePage != null) openGarage(null);
+  else if (n) garageChoose((+n[1] + 9) % 10);
+  return true;
+}

@@ -188,7 +188,7 @@ function render(dt,sceneOnly=false,mask=null) {
   figFineT = T; figFineN = 0;
   const W = mode === 'room' ? ROOMW : CITY, city = W === CITY;
   eye = mode === 'room' ? 1.7 + stairRise(px, py) : mode === 'roof' ? roofH + 0.17 : mode === 'el' ? EL_TOP+(ride?.seat ? .135 : .19) : mode === 'elplat' ? EL_TOP + 0.17 : mode === 'fair' ? fairEye
-      : mode === 'walk' ? 0.17 : mode === 'boat' ? (chaseOn ? 0.2 : 0.11) : mode === 'sea' ? seaEye() : chaseOn ? 0.28 : 0.12;
+      : mode === 'walk' ? 0.17 : mode === 'boat' ? (chaseOn ? 0.2 : 0.11) : mode === 'sea' ? seaEye() : chaseOn ? 0.28 : bumperOn ? CARCAM.bumperEye : 0.12; // (the bumper cam: car-camera.js)
   if (freecam) eye = freecam.z;
   else if(mode==='ferry')eye=ferryGround()+(ferryRide?.seat!=null ? .115 : .17);
   else if (mode === 'air') eye = airEye;
@@ -199,10 +199,11 @@ function render(dt,sceneOnly=false,mask=null) {
   else {
     eye += eyeLift() * (mode === 'room' ? 1 : 0.1); // jumping, crouching, sitting (metres; a cell outdoors is 10)
     if (mode === 'walk') eye += walkGround(px, py);
-    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0);
+    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += carEyeZ(mode !== 'ride' && me, Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0)); // (in the air, its height: vehicle-physics.js)
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
-  hor = ((rows >> 1) + pitch * rows | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
+  hor = ((rows >> 1) + pitch * rows + bob[1] | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
@@ -283,9 +284,11 @@ function render(dt,sceneOnly=false,mask=null) {
   if (city) drawTireMarks();
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
+  drawAirShadows(); // (under a car in the air: stunt-ui.js)
   W.sprites();
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
+  if (city) drawGhosts(); // your best run, run again (ghost-ui.js)
   drawPeeMarks(); // stains on walls and solid static objects
   if (city) drawBulletHoles(); // (gun-ui.js)
   if (!city && room.def.fx) room.def.fx(); // a room's own lighting over the top (the museum's torches)

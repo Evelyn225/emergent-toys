@@ -423,6 +423,7 @@ function audioTick(dt) {
   const boardSurface = SKB.surf?.material || 'asphalt';
   if(oceanFrozen())mix.waves=0;
   mix.board *= ({concrete:.8,grass:.6,wood:.9,stone:1.15})[boardSurface] || 1;
+  const carLevel = me ? mix.engine : 0; if (me) mix.engine = 0; // (the car you're in is heard on its own: car-audio.js)
   for (const k in CAL) synth[k].gain.setTargetAtTime(mix[k] * LEVEL[k] * CAL[k], now, k === 'board' ? 0.04 : GLIDE); // (the wheels cut out the instant you pop, and back on landing)
   if (pilot && PLANE_TYPES[pilot.type].heli && gameplayBuffers.rotor) synth.engine.gain.setTargetAtTime(0, now, .08);
   if (fx.skating) synth.board.src?.playbackRate.setTargetAtTime((0.75 + 0.3 * Math.min(1.3, SK.v / SK_TOP)) * (({concrete:1.08,grass:.75,wood:.85,stone:.92})[boardSurface] || 1), now, 0.1); // (the wheels' whirr rising with speed)
@@ -431,8 +432,11 @@ function audioTick(dt) {
   if (indoors && room.kind === 'conservatory') {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
-  if (me || sea) { // the engine note follows the car (or the boat: lower, burbling)
-    const v = Math.abs((me || sea).v), m = me ? 1 : 0.7;
+  tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
+  tickTrafficAudio(dt, now); // (the cars round you, heard: traffic-audio.js)
+  tickHorns(dt, now); // (horns: yours, theirs, the traffic's: car-horn.js)
+  if (sea && !me) { // the engine note follows the boat: low, burbling
+    const v = Math.abs(sea.v), m = 0.7;
     synth.engineOsc.frequency.setTargetAtTime((38 + v * 32) * m, now, 0.08);
     synth.engineLP.frequency.setTargetAtTime(300 + v * 400 * m, now, 0.1);
   } else if(mode==='ferry') {

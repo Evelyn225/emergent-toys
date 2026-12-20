@@ -45,7 +45,8 @@ function ensureCarKeys() { // (a save from before there were keys: you get a set
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
 }
 function summonCar(model) {
-  const name = ITEMS[model].name, mine = owned.cars.filter(c => c.model === model && !c.player), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
+  const name = ITEMS[model].name, all = owned.cars.filter(c => c.model === model && !c.player), mine = all.filter(c => !c.impound), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
+  if (!mine.length && all.length) return [`You press the fob. Nothing comes. Your ${name}'s clamped in the police impound, outside the station: pay the release fee there.`, 'click']; // (impound.js)
   if (!mine.length) return [`You press the fob. Nothing. Wherever your ${name} is, it isn't listening.`, 'click'];
   if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try it out on the street.' : 'Not from up here. Try it down on the street.', null];
   const here = mine.find(c => dist(c) < 2 && !c.wrecked && c.fireT == null); // (a wreck, even right here, goes to the garage)

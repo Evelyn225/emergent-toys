@@ -63,7 +63,7 @@ function drawHaze() {
     if (p.at !== at) continue;
     const rx_ = room_ ? p.x - px : rel(p.x - px), ry_ = room_ ? p.y - py : rel(p.y - py), depth = dx * rx_ + dy * ry_;
     const near = Math.hypot(rx_, ry_, p.z - eye) / p.r;
-    if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
+    if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath' && p.kind !== 'dust') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
     if (depth < 0.05 * p.s * 10 || depth > vis) continue;
     const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, rw = p.r * sc, cy = hor - (p.z - eye) * projY / depth, rh = p.r * projY / depth * 0.75;
     const c0 = Math.max(0, Math.floor(cx - rw)), c1 = Math.min(cols, Math.ceil(cx + rw)), r0 = Math.max(0, Math.floor(cy - rh)), r1 = Math.min(rows, Math.ceil(cy + rh));
@@ -99,6 +99,7 @@ function hazeCell(i,dens,kind,depth=0){
   let target,opacity;
   if(kind==='breath'){target=C(WHITE,(10+dens*4)*Math.max(.6,amb));opacity=dens*.38;}
   else if(kind==='soot'){target=C(GRAY,.3+dens*.8);opacity=dens*.9;}
+  else if(kind==='dust'){target=C(WARM,(5+dens*4)*Math.max(.35,amb));opacity=dens*.5;} // (off a car's wheels on gravel or sand: damage-fx.js)
   else if(kind==='fwsmoke'){
     const flash=Math.exp(-Math.max(0,T-fwLight.t)*2.5),col=flash>.15?fwLight.col:GRAY;
     target=C(col,(2+dens*4)*(.5+flash*2));opacity=dens*.65;

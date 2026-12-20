@@ -34,11 +34,14 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
+    races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
+    speedCams: camFines, // (speed-cameras.js: the fines still in the post)
+    stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
     journey:saveCityJourney(),
-    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
+    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } , ...c.tune && { tune: { ...c.tune } }, ...c.look && { look: { ...c.look } }, ...c.impound && { impound: c.impound }})), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
 }
 function loadGame() {
@@ -103,11 +106,18 @@ function loadGame() {
     const o = spawnOwnedCar(c.model, c.x, c.y, c.hx, c.hy, true);
     if (Number.isInteger(c.body)) o.body = c.body; // (resprayed)
     if (c.wrecked) { o.dmg = DMG_FIRE; o.wrecked = true; } else if (c.dmg > 0) o.dmg = clamp(c.dmg, 0, DMG_FIRE - 1); // (a fire's out by the time you're back)
+    if (!c.wrecked && c.wounds) o.wounds = loadWounds(c.wounds); // (a bent wheel, a holed radiator, the bits gone: damage.js)
+    if (!c.wrecked && c.tyres) o.tyres = loadTyres(c.tyres); // (worn, or flat: vehicle-physics.js)
+    const tune = loadTune(c.tune), look = loadLook(c.look); if (tune) o.tune = tune; if (look) o.look = look; // (what the garage fitted: car-tuning.js)
+    if (c.impound && typeof c.impound === 'object') o.impound = { fee: clamp(Number(c.impound.fee) || IMPOUND.fee, 0, 5000), side: c.impound.side < 0 ? -1 : 1 }; // (clamped at the pound: impound.js)
   }
   ensureCarKeys();
   loadBoats(d.boats);
   loadPlanes(d.planes);
   loadCourier(d.courier);
+  loadRaces(d.races);
+  loadSpeedCams(d.speedCams);
+  loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
   if (Number.isFinite(d.season)) seasonShift = mod(d.season + Math.floor(dayNum / (d.seasonDays > 0 ? d.seasonDays : 7)) - Math.floor(dayNum / SEASON_DAYS), 4);

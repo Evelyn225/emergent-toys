@@ -49,7 +49,8 @@ function windscreenRain(c) {
 }
 function dash() {
   const c = me;
-  if (!chaseOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour
+  carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
+  if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
     windscreenRain(c);
     const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
     const wr = Math.max(10, cols * .14), wy = rows - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
@@ -79,7 +80,8 @@ function dash() {
     dashText(rows-3,3,`${emergencyKindName(j.kind)} · ${j.calls} calls · ${fmt$(j.earned)} · ${c.siren?'SIREN ON':'H: SIREN'}`,C(j.kind==='amb'?CYAN:ORANGE,15));
     dashText(rows-2,3,`${Math.abs(c.v*36)|0} km/h · ${t?t.what:'Awaiting dispatch…'}`,C(WHITE,13));damageDash();
   } else if (mode === 'drive') {
-    dashText(rows - 2, 3, `${Math.abs(c.v * 36) | 0} km/h`, C(CYAN, 15)); // 1 unit/s = 10 m/s
+    const speedo = `${Math.abs(c.v * 36) | 0} km/h   ${gearDash(c)}`; // 1 unit/s = 10 m/s; the gear (vehicle-physics.js) and the rev counter (damage-fx.js)
+    dashText(rows - 2, 3, speedo, C(CYAN, 15)); tachoBar(rows - 2, 3 + speedo.length + 2, c);
     damageDash();
   } else {
     dashText(rows - 3, 3, `TAXI   fare ${fmt$(taxiFare(c.fare))}   you have ${fmt$(money)}`, C(TAXI, 15));
@@ -194,6 +196,8 @@ function promptText() {
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
   const cp = crimePrompt();
   if (cp) return cp;
+  { const tp = towPromptText(); if (tp) return tp; } // (tow-job.js)
+  { const rp = racePromptText(); if (rp) return rp; } // (at a street race's meet: street-races.js)
   { const sp = sprayPrompt(); if (sp) return sp; } // (at the wheel, at a garage's door)
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk() && !stadiumTV) return 'E: the kiosk (pies & pints)';
@@ -281,6 +285,7 @@ function promptText() {
   if (ev) return ev;
   const shared = netCarPrompt() || netCraftPrompt(); // (another player's car, boat or aircraft: net.js)
   if (shared) return shared;
+  if (c?.impound) return impoundPrompt(c); // (impound.js)
   if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}`;
   if (c && c.v < 0.6 && !c.ev) return c.body === TAXI ? 'E: get in the taxi   J: drive it (taxi shift)' : c.owned ? `E: get in your ${ITEMS[c.model].name}` : 'E: take this car';
   if (nearWalkedDog()) return 'E: pet the dog';
@@ -372,9 +377,11 @@ function minimap() {
   mark(WHEEL.x, WHEEL.y, '*', fract(T) < 0.5 ? '#f6f' : '#ff6'); // the Ferris wheel
   const tt = taskTarget(); if (tt) mark(tt.x, tt.y, '?', '#4ff');
   const et=emergencyTarget();if(et)mark(et.x,et.y,'!','#f97');
+  const twt = towTarget(); if (twt && fract(T * 2) < 0.7) mark(twt.x, twt.y, 'T', '#fb4'); // (a tow call, or the yard: tow-job.js)
   const jt = jobTarget(); if (jt && fract(T * 2) < 0.7) mark(jt.x, jt.y, '!', '#ff0');
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
+  raceMapMarks(mark); // (street races: race-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -422,7 +429,9 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
-  try{drawHudInformation(worldFS);}finally{FS=worldFS;g.restore();g.font=font;}
+  drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
+  drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
+  try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
     const x=q.c>q.cols/2?cv.width-width-3*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;
@@ -486,7 +495,7 @@ function drawHudInformation(worldFS){
   }
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
-  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
+  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8);

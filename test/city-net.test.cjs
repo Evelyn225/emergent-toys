@@ -19,7 +19,7 @@ test('updates from other players: the expected shape or nothing', () => {
   assert.strictEqual(ev(`netCheckTick(${tick({ pose: '<script>' })}).pose`), 'stand', 'an unknown pose falls back to standing');
   assert.strictEqual(ev(`netCheckTick(${tick({ stars: 99 })}).stars`), 5);
   assert.deepStrictEqual(j(ev, `netCheckTick(${tick({ mode: 'drive', veh: { kind: 'car', body: 2, v: 1.5, brake: 1 } })}).veh`),
-    { id: '', kind: 'car', body: 2, v: 1.5, brake: true, dmg: 0, patrol: false, ev: false, siren: false, shift: false }); // (a taxi you're riding in has no id: only cars you drive are shared)
+    { id: '', kind: 'car', body: 2, v: 1.5, brake: true, dmg: 0, patrol: false, ev: false, siren: false, horn: false, sk: 0, shift: false }); // (a taxi you're riding in has no id: only cars you drive are shared)
   assert.strictEqual(ev(`netCheckHello({ name: 'a\\u0000b\\u202e  c', ver: 'x', look: { hat: 99, top: 1, bot: 0 } }).name`), 'ab c', 'control and direction characters stripped');
   assert.deepStrictEqual(j(ev, `netCheckHello({ name: 'a', ver: 'x', look: { hat: 99, top: 1, bot: 0 } }).look`), { hat: 0, top: 1, bot: 0 }, 'a bad colour: the default outfit');
   assert.strictEqual(ev(`netCheckClock({ tod: 30, dayNum: 3, weather: 'rain', seasonShift: 5 }).tod`), 6);
@@ -103,6 +103,10 @@ test('shared cars: ids, the parked list, and the traffic leaving another player\
   assert.strictEqual(parked[0].locked, true);
   assert.strictEqual(ev(`netCheckParked(Array.from({ length: 40 }, (_, k) => ({ id: 'p:' + k, kind: 'car', body: 1, x: 1, y: 1, a: 0 }))).length`), ev('NET_PARKED_MAX'));
   assert.strictEqual(ev(`netCheckTick(${tick({ mode: 'drive', veh: { id: 'p:9', kind: 'car', body: 2 } })}).veh.id`), 'p:9');
+  // the garage's looks (car-tuning.js) go with the car, checked: driving, and parked
+  assert.deepStrictEqual(j(ev, `netCheckTick(${tick({ mode: 'drive', veh: { id: 'p:9', kind: 'car', body: 2, look: { stripe: +ev('WHITE'), rims: 'chrome', tint: 1, glow: 'x', extra: '<b>' } } })}).veh.look`), j(ev, "({ stripe: WHITE, rims: 'chrome', tint: 1 })"));
+  assert.deepStrictEqual(j(ev, `netCheckParked([{ id: 'p:3', kind: 'car', body: 2, x: 1, y: 1, a: 0, look: { glow: GREEN, rims: 'nope' } }])[0].look`), j(ev, '({ glow: GREEN })'));
+  assert.strictEqual(ev(`netCheckParked([{ id: 'p:3', kind: 'car', body: 2, x: 1, y: 1, a: 0, look: 'chrome' }])[0].look === undefined`), true);
   assert.strictEqual(ev(`playerCar({ remote: true })`), true);
   assert.strictEqual(ev(`playerCar({ player: true })`), true);
   assert.strictEqual(ev(`playerCar({})`), false);

@@ -17,6 +17,7 @@ const underCounter = t => t >= 21 || t < 2; // (after nine, till the pawnbroker 
 const HEAR_R = 9, PANIC_T = [5, 9], SPEED_OFF_T = 8; // how far a shot carries, how long people run, how long the traffic does
 const BODY_CALL = 4, BODY_LOAD = 7, BODY_MAX = 150, POOL_T = 240; // seconds: till the call goes in; at the scene; at most; the blood
 const COP_FIRE_R = 8, COP_FIRE_GAP = [1.1, 2.3], COP_HURT = [10, 18], COP_GUNS = 3, CALM_T = 30; // (the nearest three take aim)
+const COP_TYRE_ODDS = 0.08; // a hit on your car: the chance it's a tyre (vehicle-physics.js puncture)
 const CAR_HIT = { amb: [0.25, 0.1, 0.15], fire: [0.37, 0.1, 0.17] }, CAR_DEFAULT = [0.21, 0.09, 0.14]; // [half length, half width, height]
 const gun = { cool: 0, reload: 0, kick: 0, spin: 0, aimHeld: false, aim: 0, lastShotT: -Infinity, shots: [], copShots: [], hurtT: -Infinity };
 const bodies = []; // { who, cop, x, y, t, amb, atT }
@@ -97,7 +98,7 @@ function traceShot(x, y, z, hx, hy, slope) {
       t0 = Math.max(t0, Math.min(a_, b_)); t1 = Math.min(t1, Math.max(a_, b_));
     }
     const localZ = z + slope * t0 - roadGroundHeight(c.x, c.y);
-    if (t0 <= t1 && closer(t0) && localZ >= 0 && localZ < h) best = { d: t0, what: 'car', who: c };
+    if (t0 <= t1 && closer(t0) && localZ >= 0 && localZ < h) best = { d: t0, what: 'car', who: c, u: ux + vx * t0, v: uy + vy * t0, lz: localZ }; // (where on it: low on a wheel, the tyre)
   }
   const r = best || { d: end, what };
   return { ...r, x: worldCoord(x + hx * r.d), y: worldCoord(y + hy * r.d), z: Math.max(0, z + slope * r.d) };
@@ -131,7 +132,7 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
       if (gunCrime(hit.what === 'cop' ? 'copkill' : 'murder', x, y) === '') gunCrime('gunfire', x, y); // (nobody saw it: they heard it)
     } else gunCrime('gunfire', x, y);
   } else {
-    if (hit.what === 'car') { damageCar(hit.who, 12); if (!hit.who.patrol && !hit.who.parked) speedOff(hit.who); }
+    if (hit.what === 'car') { tyreShot(hit.who, hit.u, hit.v, hit.lz); damageCar(hit.who, 12); if (!hit.who.patrol && !hit.who.parked) speedOff(hit.who); }
     // The driver calls it in; an unattended car's alarm does too. Don't depend on a pedestrian being outside.
     if (gunCrime('gunfire', x, y) === '' && hit.what === 'car') {
       reports.push({ t: T + reportDelay(), x, y, kind: 'gunfire' });
@@ -246,7 +247,7 @@ function copsShoot(dt) {
     gun.copShots.push({ x: c.x, y: c.y, hit, t: T, room: inside, side: Math.random() < 0.5 ? -1 : 1 });
     if (!inside) panicAt(c.x, c.y);
     if (!hit) continue;
-    if (driving) { damageCar(me, 7); if (Math.random() < 0.3) hurt(8); }
+    if (driving) { damageCar(me, 7); if (Math.random() < 0.3) hurt(8); if (Math.random() < COP_TYRE_ODDS) puncture(me, Math.random() * 4 | 0, TYRE.shot); } // (now and then, a tyre: vehicle-physics.js)
     else hurt(COP_HURT[0] + Math.random() * (COP_HURT[1] - COP_HURT[0]));
     gun.hurtT = T;
     if (needs.health <= 0) return 'down';

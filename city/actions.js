@@ -49,10 +49,12 @@ function takePoliceCar(c) {
   for (const p of [...roomCops,...roofCops]) if (p.returnCar === c) p.returnCar = null;
 }
 // where you step out: right beside the car, whichever side (or end) has room; the kerb only if nowhere near does
-function exitSpot(c) {
+function exitSpot(c, rolling = false) {
   const lx = c.hy, ly = -c.hx; // (the car's left)
-  const cx = c.rider ? c.ex : c.x, cy = c.rider ? c.ey : c.y;
-  for (const d of [0.22, 0.32, 0.45]) for (const [ox, oy] of [[lx, ly], [-lx, -ly], [-c.hx * 1.3, -c.hy * 1.3], [c.hx * 1.3, c.hy * 1.3]]) {
+  const cx = c.rider ? c.ex : c.x, cy = c.rider ? c.ey : c.y, sg = Math.sign(c.v) || 1;
+  const sides = [[lx, ly], [-lx, -ly], [-c.hx * 1.3 * sg, -c.hy * 1.3 * sg], [c.hx * 1.3 * sg, c.hy * 1.3 * sg]];
+  if (rolling) sides.pop(); // (not out in front of it, as it rolls on)
+  for (const d of [0.22, 0.32, 0.45]) for (const [ox, oy] of sides) {
     const x = worldCoord(cx + ox * d), y = worldCoord(cy + oy * d);
     if (free(x, y) && !cars.some(o => o !== c && Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.2)) return [x, y];
   }
@@ -60,10 +62,13 @@ function exitSpot(c) {
 }
 function leaveCar() {
   const c = me;
-  endTaxiShift();
-  [px, py] = exitSpot(c);
-  if (mode === 'drive') { // the car stays just where you stopped it (traffic goes round it)
-    c.player = false; c.v = 0; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
+  endTaxiShift(); if (tow && c === tow.truck) towEnd(); // (tow-job.js)
+  const rolling = mode === 'drive' && Math.abs(c.v) > 0.05 && !c.wrecked;
+  [px, py] = exitSpot(c, rolling);
+  if (mode === 'drive') { // stopped, the car stays just where you left it (traffic goes round it); moving, it rolls on
+    // empty, nobody on the brakes, till it stops or hits something (stepLooseCar, traffic.js)
+    c.player = false; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
+    if (rolling) { c.loose = true; c.rolling = true; } else { c.v = 0; c.yawV = 0; }
     a = Math.atan2(rel(py - c.y), rel(px - c.x));
   }
   else if (cabUnmanned(c)) { // nobody up front to pay: you just get out
@@ -177,6 +182,7 @@ function interact() {
   if (streetSceneUse()) return;
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
+  if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
   if (workshopUse()) return;
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk()) return openShop('PIES & PINTS', KIOSK_STOCK); // (the kiosk inside the gate: stadium-extras.js)
@@ -292,8 +298,10 @@ function interact() {
   if (mode === 'sea') return useMarina();
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
-  if (mode === 'drive' && sprayPrompt()) return startRespray(); // pulled up at a garage's door (or told why not)
-  if (mode === 'drive') { if (Math.abs(me.v) < 0.3) leaveCar(); else say('Slow down first.'); return; }
+  if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
+  if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
+  if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
+  if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
   if (mode === 'air') { if (wreckCam) return; if (pilot.ground && pilot.v < 0.3) leaveAircraft(); else if (pilot.ground) say('Slow down first.', 2); else bailOut(); return; }
   if (netDropUse()) return; // (something another player put down: net.js)
@@ -309,6 +317,7 @@ function interact() {
   if (takeEmergencyVehicle()) return; // (an ambulance, fire engine or police car: emergency-theft.js)
   if (netCarUse() || netCraftUse()) return; // (another player's car, boat or aircraft, in multiplayer: net.js)
   const c = nearestCar(0.5);
+  if (c?.impound) return impoundUse(c); // (clamped outside the police station: impound.js)
   if (c && c.v < 0.6) {
     me = c;
     if (c.body === TAXI) {
@@ -319,7 +328,7 @@ function interact() {
     }
     else { // a stolen car: if anyone saw, the police hear about it
       takePoliceCar(c);
-      mode = 'drive'; c.player = true; c.v = 0; a = Math.atan2(c.hy, c.hx); c.travelA = a; look = 0; delete c.alarmT; // (the alarm: off with the key)
+      mode = 'drive'; c.player = true; c.v = 0; c.yawV = 0; c.loose = c.rolling = false; a = Math.atan2(c.hy, c.hx); c.travelA = a; look = 0; delete c.alarmT; // (the alarm: off with the key)
       const pump = gasFilling(c); c.pit = null; c.gas = null; // (filling up at a gas station: gas.js)
       if (pump && !c.owned && !c.mine) {
         c.mine = true; ejectDriver(c);

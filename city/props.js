@@ -232,6 +232,13 @@ for (let k = 0; k < 28; k++) {
 // landmark, construction-site and industrial props. Fences and shipping containers are real boxes (solids): drawn
 // with drawBox and solid to walk or drive into. {x, y, c, s: long axis, hl, hw, z0, z1, kind, k: a per-thing seed}
 const extras = [], cranes = [], stacks = [], solids = [], radios = [], potties = [];
+// the drift run's yard (street-races.js): the container superblock in the Docks (else the first one). A function, as
+// the superblocks move when the world's laid out (world-bootstrap.js) and the answer has to follow them
+function driftPadBlock() {
+  const sup = SUPER.filter(r => r[4] === 'yard').map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1, docks: districtName(x0, y0) === 'industrial' }));
+  return sup.find(r => r.docks) || sup[0] || null;
+}
+function driftYardAt(bx, by) { const p = driftPadBlock(); return p && bx >= p.x0 && bx <= p.x1 && by >= p.y0 && by <= p.y1 ? p : null; }
 const solidBox = (x, y, alongX, hl, hw, z0, z1, kind, k) => solids.push({ x, y, c: alongX ? 1 : 0, s: alongX ? 0 : 1, hl, hw, z0, z1, kind, k });
 for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
   const X = bx * 8, Y = by * 8, lm = landmarkOf.get(bi(bx, by)), kind = blockKind(bx, by);
@@ -244,15 +251,16 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
     // a portapotty or two inside the fence, doors facing the site (west: the box's -u end, face 2)
     for (let k = 0, n = hash(bx, by, 95) < 0.5 ? 2 : 1; k < n; k++) { solidBox(X + 7.3, Y + 2.95 + k * 0.15, true, 0.06, 0.065, 0, 0.23, 'potty', bx * 13 + by + k); potties.push(solids[solids.length - 1]); }
   }
+  const pad = kind === 'yard' && driftYardAt(bx, by); // (the Docks yard kept clear for the drift run, street-races.js: no containers, only the fence round it)
   if (kind === 'yard') { // container stacks on a loose grid (so they never overlap), a chain-link fence with gates
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 6 && !pad; k++) {
       if (hash(bx, by, k * 3 + 43) < 0.2) continue; // an empty bay
       const col = k & 1, row = k >> 1, x = X + 3.2 + col * 2.6 + (hash(bx, by, k * 3 + 40) - 0.5) * 0.4, y = Y + 3 + row * 1.9 + (hash(bx, by, k * 3 + 41) - 0.5) * 0.3;
       const n = 1 + (hash(bx, by, k * 3 + 42) * 3 | 0), alongX = hash(bx, by, k * 3 + 44) > 0.25;
       for (let lv = 0; lv < n; lv++) solidBox(x, y, alongX, 0.6, 0.125, lv * 0.26, lv * 0.26 + 0.25, 'container', bx * 31 + by * 7 + k * 3 + lv);
     }
-    for (const s of [3.5, 6.5]) for (const [x, y, ax] of [[s, 2.1, 1], [s, 7.9, 1], [2.1, s, 0], [7.9, s, 0]])
-      solidBox(X + x, Y + y, ax, 1.2, 0.01, 0, 0.2, 'chain', 0);
+    for (const s of [3.5, 6.5]) for (const [x, y, ax, out] of [[s, 2.1, 1, by === pad?.y0], [s, 7.9, 1, by === pad?.y1], [2.1, s, 0, bx === pad?.x0], [7.9, s, 0, bx === pad?.x1]])
+      if (!pad || out) solidBox(X + x, Y + y, ax, 1.2, 0.01, 0, 0.2, 'chain', 0);
   }
   if (districtOf(bx, by) === 'industrial' && !kind && hash(bx, by, 51) < 0.45) { // a smokestack on the warehouse roof
     const x = X + 3 + hash(bx, by, 52) * 4, y = Y + 3 + hash(bx, by, 53) * 4;

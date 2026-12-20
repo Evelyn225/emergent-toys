@@ -7,7 +7,7 @@
 // Pure: the score, the log and the headlines. goods-ui.js reads the paper, actions.js the telly, news-ui.js the rest.
 // Gentle on purpose: a crime is easy to commit by accident (a red light, a fender bender, a bad moment with a pedestrian),
 // and the odd slip should barely register. It takes a run of serious ones to get you known.
-const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2 }; // (a crime: by its stars, slips less)
+const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2, racing: 2 }; // (a crime: by its stars, slips less)
 const NOTO_GUN = { gunfire: 4, murder: 25, copkill: 35, roadkill: 22 }; // (the revolver, gun.js, and a car driven into somebody too fast: a shot less than its stars, a killing a lot more)
 const NOTO_EVENT = { scramble: 12, blownup: 8, ejected: 6, planecrash: 6 };
 const NOTO_FADE = 0.5; // what's left of it each morning
@@ -69,6 +69,7 @@ const NEWS = {
   hitcop: w => `Police officer knocked down by a car in ${w}. The department describes this as unhelpful.`,
   crash: w => `Reckless driving reported in ${w}. Residents say they were not surprised.`,
   redlight: w => `Driver runs a red light in ${w} in full view of a police officer. The officer describes this as a choice.`,
+  racing: (w, n) => `${n > 1 ? 'Street races' : 'A street race'} through ${w} overnight. Residents report the noise, and that one of the cars was quite nice.`,
   pickpocket: (w, n) => `${n > 1 ? 'Several pickpocketings' : 'Pickpocketing'} reported in ${w}. Residents are reminded to keep their wallets in their pockets, and their hands on them.`,
   shoplift: w => `A shop in ${w} reports the theft of low-value goods. The owner says it is the principle of the thing.`,
   burglary: w => `Break-in at a business in ${w}. The owner says nothing of value was taken, then checked again.`,

@@ -197,8 +197,9 @@ function drawParticles(dt) {
     else if (p.kind === 'debris') {
       const down = p.z <= p.ground;
       if (p.hot) speck(p.x, p.y, p.z + 0.003, f < 0.5 ? '*' : "'", C(f < 0.3 ? YEL : f < 0.7 ? ORANGE : RED, 15 - f * 7), down ? 0.97 : 1);
-      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(GRAY, 2 + 3 * lit), down ? 0.97 : 1);
+      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(p.base ?? GRAY, 2 + 3 * lit), down ? 0.97 : 1); // (p.base: a clod of turf, damage-fx.js)
     }
   }
   drawBlasts(); // (fireballs: damage-fx.js)
+  drawCarBits(); // (a hubcap, a mirror, a bumper off a car: damage-fx.js)
 }

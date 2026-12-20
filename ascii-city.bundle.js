@@ -342,7 +342,7 @@ let dayNum = 4; // days since a Monday: you arrive on a Friday evening (events.j
 let T = 0, tod = 9, weather = 'clear', wTimer = 90, rain = 0, fogAmt = 0, wet = 0, storm = 0, snow = 0, snowCover = 0; // snow: falling now (0..1); snowCover: lying on the ground
 let day, night, dusk, amb, vis, lampsOn, overcast, litT;
 let me = null, room = null, roofH = 0, msgText = '', msgT = 0;
-let third = true, chaseOn = false, camYaw = 0; // in a car: third-person chase camera (V toggles)
+let third = true, chaseOn = false, camYaw = 0, bumper = false, bumperOn = false; // in a car: third-person chase camera (V toggles; at the wheel V goes round to the bumper cam too: car-camera.js)
 const K = {}; // keys held, by KeyboardEvent.code
 const usingHeldItem = () => !!(K.KeyQ || K.MouseUse);
 const body = { z: 0, vz: 0, crouch: 0, seat: null, trick: null }; // jumping, crouching, sitting (see moves.js)
@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -688,7 +688,13 @@ function controllerRumble(kind,impact=0){
   if(!actuator)return;
   const cues={pop:[.14,.04,45],grind:[.2,.08,60],land:[.12,Math.min(.55,.08+Math.abs(impact)*.045),85],bail:[.25,Math.min(.7,.25+Math.abs(impact)*.3),150]};
   const cue=cues[kind];if(!cue)return;
-  const [weakMagnitude,strongMagnitude,duration]=cue;
+  return controllerPlay(...cue);
+}
+// one dual-rumble effect (each motor 0..1, for ms): the driving rumble renews one every few frames (car-rumble.js)
+function controllerPlay(weakMagnitude,strongMagnitude,duration){
+  if(!CONTROLLER.active||!CONTROLLER.pad||typeof settings!=='undefined'&&settings.controllerVibration===false||typeof paused!=='undefined'&&paused)return;
+  const actuator=CONTROLLER.pad.vibrationActuator||CONTROLLER.pad.hapticActuators?.[0];
+  if(!actuator)return;
   CONTROLLER.rumbleActuator=actuator;CONTROLLER.rumbleUntil=(typeof performance==='undefined'?Date.now():performance.now())+duration;
   try{
     const effect=actuator.playEffect?actuator.playEffect('dual-rumble',{startDelay:0,duration,weakMagnitude,strongMagnitude}):actuator.pulse?.(Math.max(weakMagnitude,strongMagnitude),duration);
@@ -744,6 +750,827 @@ function vehicleGroundFrame([hl,hw],x,y,hx,hy,sample=roadGroundHeight) {
   const f=norm([hx,hy,along]),normal=norm([-hx*along+hy*across,-hy*along-hx*across,1]);
   const side=norm(cross(normal,f)),up=cross(f,side);
   return {z:(fl+fr+bl+br)/4,f,side,up,hx,hy,tilted:Math.abs(along)+Math.abs(across)>1e-5};
+}
+// ===== how a car handles (DRIVING_PLAN.md, tier 1). A two-axle ("bicycle") model: each axle's tyres make a sideways
+// force from their slip angle, up to a peak and then falling away as they slide; what the tyres spend on braking or
+// driving comes out of what's left for cornering; and the weight moves forward under braking and back under
+// throttle, so a car turns in harder on the brakes and its tail steps out if you lift mid-corner. Understeer,
+// oversteer, power slides and handbrake turns all come out of that rather than being special cases.
+// Units: 1 = 10 m, seconds. Directions are in the yaw's own sense (a turn that increases the heading `a` is +): the
+// sideways axis n = (-sin a, cos a), the yaw rate is da/dt, a + steer angle turns the car toward +n.
+// Below parking speeds the car simply rolls where its wheels point (no slip), so parking stays easy.
+const DRIVE = {
+  g: 0.981,        // gravity, units/s²
+  mu: 1.75,        // tyre grip: an arcade road tyre (a real one is about 1), so corners can be taken at city speeds
+  B: 14, C: 1.45,  // the tyre curve's stiffness and shape: grip peaks near 7.5° of slip and falls to ~3/4 sliding
+  lock: 0.5,       // full lock at a crawl, radians, for an ordinary car (VEHICLE_STATS steer scales it)
+  lockV: 1.1,      // the speed at which full lock has halved (a keyboard can't saturate the front tyres at speed)
+  steerRate: 2.6,  // how fast the front wheels turn, radians a second; they come back to centre at the same rate
+  slow: 0.25, fast: 0.6, // below `slow` the car rolls where its wheels point; above `fast` it's all tyre forces
+  aero: 0.04,      // air drag, per unit of speed squared
+  coast: 0.35,     // engine braking with the throttle off (a share of the speed a second; was 0.7 before the
+                   // tyres had weight on them, but lifting off then threw the weight forward like a stab of the brakes)
+  long: 1.4,       // the tyres grip harder pulling or braking than sideways (and the launches stay quick)
+  transfer: 0.6,   // how much of the weight really shifts (all of it makes every lift of the throttle a snap)
+  power: 1.2,      // above this speed the engine's pull falls off (it has only so much power)
+  handbrakeGrip: 0.2, // a locked rear wheel's share of its sideways grip
+  sub: 1 / 240,    // the step the forces are worked out on
+};
+// the driving aids (stability control and counter-steer help): 0 for none, 1 as each car comes; pause menu
+const driveAssist = () => clamp(Number(settings.driveAssist ?? 1), 0, 1);
+// The chassis by kind (c.type for the traffic's cars, else c.kind): where the engine drives (f/r/a), the front's share
+// of the weight, the centre of gravity's height as a share of the roof's, the rear tyres' grip next to the front's
+// (more: it runs wide before its tail steps out, as road cars are set up; the sports car's is nearly even), and how
+// much its stability control does (a van barely lets go; the sports car lets you slide it).
+const CHASSIS = {
+  car: { drive: 'f', front: .58, cg: .45, rear: 1.18, aid: .7 }, taxi: { drive: 'f', front: .58, cg: .45, rear: 1.18, aid: .75 },
+  hatch: { drive: 'f', front: .6, cg: .45, rear: 1.2, aid: .6 }, suv: { drive: 'a', front: .55, cg: .55, rear: 1.2, aid: .85 },
+  pickup: { drive: 'r', front: .58, cg: .5, rear: 1.1, aid: .55 }, van: { drive: 'r', front: .52, cg: .55, rear: 1.25, aid: .9 },
+  sports: { drive: 'r', front: .5, cg: .38, rear: 1.05, aid: .35 }, police: { drive: 'r', front: .54, cg: .45, rear: 1.1, aid: .5 },
+  amb: { drive: 'r', front: .5, cg: .55, rear: 1.25, aid: .9 }, fire: { drive: 'r', front: .5, cg: .55, rear: 1.3, aid: 1 },
+};
+const carChassis = c => c && (c.kind === 'car' && CHASSIS[c.type] || CHASSIS[c.kind]) || CHASSIS.car;
+// the tyre curve: sideways force for a slip angle, as a share of the most the tyre can give
+const tyreCurve = slip => Math.sin(DRIVE.C * Math.atan(DRIVE.B * slip));
+// full lock at this forward speed
+const steerLock = (u, H) => DRIVE.lock * (H.steer || 1) / (1 + (u / DRIVE.lockV) ** 2);
+// The car's geometry and grip for this step: wheelbase, the axles' distances from the centre of gravity, its height,
+// and the sideways grip (traction is roadTraction's; the weather costs some grip, not all of it).
+function carGeometry(c, H, traction) {
+  const dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, front = ch.front, tn = carTune(c); // (tuned: car-tuning.js)
+  const wetT = clamp(1 - (1 - traction) * tn.wet, 0, 1); // (the tyres: semi-slicks lose more of their grip in the wet, winter tyres less)
+  return { L, lf: L * (1 - front), lr: L * front, h: Math.max(dims[2], dims[3] || 0) * ch.cg * tn.cg, front,
+    mu: DRIVE.mu * (H.grip || 1) * tn.grip * (.4 + .6 * wetT), ch, tn };
+}
+// One frame of the player's car. Reads and writes c.v (signed speed: - rolling backwards), c.travelA (the direction
+// it's going, or the reverse of it backing up), c.yawV (yaw rate), c.steerA (the front wheels' angle), and leaves
+// c.latA / c.lonA (sideways / forward acceleration) and c.slide (how far past their grip the tyres are, 0 to 1).
+// in: { f: throttle -1..1 (- brakes, then reverses), s: steer -1..1, hand: handbrake, top: the speed it's held to, H: handling,
+// brake: braking (with the weather in it), accel: pull (likewise), traction, assist: the aids (else the pause menu's),
+// power: the speed the engine's pull starts to fall off above (else DRIVE.power) }.
+// Returns the new heading.
+function vehicleStep(c, a, inp, dt) {
+  if (c.flying) return airStep(c, a, inp, dt); // (off the ground: airtime, below)
+  const H = inp.H, G = carGeometry(c, H, inp.traction), ch = G.ch;
+  let vx = Math.cos(c.travelA ?? a) * (c.v || 0), vy = Math.sin(c.travelA ?? a) * (c.v || 0);
+  let r = c.yawV || 0, d = c.steerA || 0, lonA = c.lonA || 0, latA = 0, slide = 0;
+  const vWas = c.v || 0, [tyreF, tyreR, tyrePull, tyreDrag] = tyreEffect(c); // (heat, wear, flats: the tyres below)
+  const [surfF, surfR, surfDrag, surfSplit] = carSurface(c, a), trackW = (vehicleDims(c)?.[1] || .08) * .78; // (grass, gravel, ice, a puddle, oil: what the wheels are on, below)
+  const [bumpF, bumpR] = carBumpGrip(c); // (an axle that's just gone over a kerb is light a moment: suspensionStep)
+  // a burnout (a rear-drive car, throttle and brake held together, near enough stopped); the engine and gearbox
+  const burn = !!inp.burn && ch.drive === 'r' && Math.abs(c.v || 0) < 0.6, tn = G.tn, bias = tn.bias, stop = 2.5 * tn.stop, top = Math.min(inp.top * tn.top, tn.limit ? tn.limit * Math.cbrt((inp.power ?? DRIVE.power) * tn.power * inp.accel * tn.accel / (DRIVE.aero * tn.drag)) : Infinity); // (tuning: the brakes' balance and bite, a turbo's top end; short gears run out of revs)
+  c.burn = burn;
+  const gearPull = stepDrivetrain(c, (c.v || 0) * Math.cos((c.travelA ?? a) - a), burn ? 1 : Math.max(0, inp.f), dt, burn, H);
+  const turboK = turboStep(c, burn ? 0 : Math.max(0, inp.f), dt, tn); // (a turbo kit's shove, once it's spooled: car-tuning.js)
+  let slipF = 0, slipR = 0;
+  const n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n;
+  const assist = inp.assist ?? driveAssist(), ease = inp.hand ? 0 : Math.min(1, (T - (c.handT ?? -9)) / 0.8); // (no aids holding the handbrake; they ease back in after)
+  const aid = assist * ch.aid * ease, counter = assist * (0.3 + 0.4 * ch.aid) * ease;
+  // the drift catch: past this angle of slide the aids pull the tail back in, straight after the handbrake too (a
+  // flick and then holding the turn shouldn't spin it), and partly while it's held at speed (there it starts a drift;
+  // slower, it's a handbrake turn, left alone). The sports car lets the slide go furthest, the van least.
+  const catchA = Math.max(assist * (inp.hand ? clamp((Math.abs(c.v || 0) - 1.2) / 1.2, 0, .6) : 1), inp.hand ? 0 : tn.hold * Math.max(0, inp.f)), slideMax = 0.6 + 0.5 * (1 - ch.aid);
+  if (inp.hand) c.handT = T;
+  for (let k = 0; k < n; k++) {
+    const hx = Math.cos(a), hy = Math.sin(a);
+    let u = vx * hx + vy * hy, w = -vx * hy + vy * hx;
+    // the wheel: toward where you're steering, at most full lock for this speed; sliding, the aids point the front
+    // wheels some of the way along where the car is actually going (counter-steer)
+    const beta = u > DRIVE.slow ? Math.atan2(w, u) : 0;
+    let target = inp.s * steerLock(Math.abs(u), H) + (c.wounds?.toe || 0) + tyrePull; // (a wheel knocked out of line, damage.js, or a flat: it pulls)
+    if (Math.abs(beta) > 0.06) target += counter * (beta - Math.sign(beta) * 0.06);
+    target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
+    d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);
+    // the pedals: what the engine and brakes ask of the tyres, forward (+) along the car
+    let pull = 0, brakeF = 0, brakeR = 0;
+    const f = inp.f;
+    if (burn) { brakeF = 2.5 * inp.brake * .65; slipR += GEARBOX.burnSlip * h; } // (the fronts held, the backs spinning)
+    else if (f > 0 && u >= -0.02) pull = inp.accel * tn.accel * f * gearPull * turboK * Math.min(1, (inp.power ?? DRIVE.power) * tn.power / Math.max(Math.abs(u), 1e-3)) * (u <= top ? 1 : 0);
+    else if (f > 0) { brakeF = stop * inp.brake * f * bias; brakeR = stop * inp.brake * f * (1 - bias); } // (rolling back: the brakes first)
+    else if (f < 0 && u > 1e-6) { brakeF = stop * inp.brake * -f * bias; brakeR = stop * inp.brake * -f * (1 - bias); }
+    else if (f < 0 && !(c.revT > T)) pull = -0.8 * inp.accel * -f * (u > -0.5 ? 1 : 0); // reverse, up to 18 km/h
+    brakeF *= surfF; brakeR *= surfR; // (the ABS holds each axle's brakes to what its ground will take)
+    // the weight shifts with the last step's acceleration; neither axle ever goes light enough to lift
+    const down = tn.down ? tn.down * DRIVE.g * (1 - G.front) * (u / 2.78) ** 2 : 0; // (a spoiler's downforce, with the speed squared: car-tuning.js)
+    const shift = DRIVE.transfer * lonA * G.h / G.L, zf = Math.max(.15, DRIVE.g * G.front - shift) + down * .5, zr = Math.max(.15, DRIVE.g * (1 - G.front) + shift) + down;
+    const gripF = G.mu * zf * tyreF * surfF * bumpF, gripR = G.mu * zr * ch.rear * tyreR * surfR * bumpR;
+    const split = ch.drive === 'f' ? 1 : ch.drive === 'r' ? 0 : .45;
+    // traction control: the driven wheels pull no harder than their grip allows (they spin up to it, which costs
+    // the cornering grip: a rear-drive car's tail steps out under power)
+    let xf = pull * split, xr = pull * (1 - split);
+    const longF = gripF * DRIVE.long, longR = gripR * DRIVE.long;
+    if (Math.abs(xf) > longF * .95 * tn.cap) xf = Math.sign(xf) * longF * .95 * tn.cap; // (a limited-slip diff puts a little more down: car-tuning.js)
+    if (Math.abs(xr) > longR * .95 * tn.cap) xr = Math.sign(xr) * longR * .95 * tn.cap;
+    // braking isn't limited by grip (the brakes have ABS, and the weather's already in inp.brake), but it uses up
+    // most of what the tyres have for cornering: trail-braking turns in, braking hard mid-corner pushes wide
+    const usedF = Math.min(.95, Math.hypot(xf, brakeF) / longF), usedR = Math.min(.95, Math.hypot(xr, brakeR) / longR);
+    let latF = gripF * Math.sqrt(1 - usedF * usedF), latR = gripR * Math.sqrt(1 - usedR * usedR);
+    let handDecel = 0;
+    if (inp.hand) { // the rear wheels locked: they drag, and keep only a little of their sideways grip
+      latR = gripR * DRIVE.handbrakeGrip;
+      handDecel = (Math.abs(u) > 0.8 ? 0.65 * inp.brake : 5 * inp.brake) * surfR;
+    }
+    const dyn = clamp((Math.hypot(u, w) - DRIVE.slow) / (DRIVE.fast - DRIVE.slow), 0, 1);
+    let du, dw, dr, sf = 0, sr = 0;
+    if (dyn > 0) {
+      // each tyre's slip: the angle between where it points and where it's going, in its own frame (so a car going
+      // sideways or backwards after a spin is still worked out right)
+      const cd = Math.cos(d), sd = Math.sin(d), wf = w + G.lf * r;
+      const af = Math.atan2(-u * sd + wf * cd, Math.abs(u * cd + wf * sd)), ar = Math.atan2(w - G.lr * r, Math.abs(u));
+      const fyf = -latF * tyreCurve(af), fyr = -latR * tyreCurve(ar);
+      sf = Math.abs(af) * DRIVE.B / 1.87; sr = Math.abs(ar) * DRIVE.B / 1.87; // (1: at the peak)
+      slipF += Math.min(2, sf) * h; slipR += Math.min(2, inp.hand && Math.abs(u) > 0.3 ? 2 : sr) * h; // (for the tyres' heat: locked, the back ones are all slip)
+      const fx = xf * Math.cos(d) - fyf * Math.sin(d) + xr;
+      const fy = xf * Math.sin(d) + fyf * Math.cos(d) + fyr;
+      du = fx + w * r; dw = fy - u * r;
+      dr = (G.lf * (fyf * Math.cos(d) + xf * Math.sin(d)) - G.lr * fyr) / (G.lf * G.lr);
+      // stability control: hold the yaw rate near what the wheels ask for (no more than the grip allows)
+      if (aid > 0) {
+        const want = clamp(u * Math.tan(d) / G.L, -G.mu * DRIVE.g / Math.max(u, .3), G.mu * DRIVE.g / Math.max(u, .3));
+        if (Math.abs(r - want) > 0.15) dr -= aid * 9 * (r - want - Math.sign(r - want) * 0.15);
+      }
+      // one side on ice, the other on the road: braking, the gripping side pulls harder and the car slews round toward it
+      if (surfSplit) dr += BLACK_ICE.split * (brakeF + brakeR + handDecel) * surfSplit * Math.sign(u) * trackW / (G.lf * G.lr);
+      if (catchA > 0 && u > 0.3) {
+        const ahead = beta - r * 0.3, over = ahead - clamp(ahead, -slideMax, slideMax); // (where the slide will be in a moment at this rate of swing: the slide goes the other way to the yaw)
+        if (over) dr += catchA * 22 * over;
+      }
+    } else { du = xf * Math.cos(d) + xr; dw = 0; dr = 0; }
+    // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
+    const sg = Math.sign(u);
+    let resist = DRIVE.aero * tn.drag * u * Math.abs(u) + (f === 0 && !inp.hand ? DRIVE.coast * u : 0);
+    const stopping = (brakeF + brakeR + handDecel + tyreDrag + surfDrag) * sg;
+    const u0 = u;
+    u += (du - resist) * h; w += dw * h;
+    if (stopping && Math.abs(u) <= Math.abs(stopping) * h) { u = 0; if (f) c.revT = T + 0.25; } // (the brakes stop it; keep holding them a moment and it backs up)
+    else u -= stopping * h;
+    if (f > 0 && u > top) u = u0 <= top ? top : Math.max(top, u - 1.5 * h); // (held at its top speed; over it, as when you let go of Shift, it winds down)
+    if (f < 0 && u < -0.5 && u0 >= -0.5) u = -0.5; // (and backing up, held at 18 km/h)
+    // the low-speed end: rolling where the wheels point, turning about the rear axle (so the middle of the car, where
+    // its position is, moves a little toward the inside of the turn)
+    const rk = u * Math.tan(d) / G.L;
+    if (dyn > 0) r += dr * h;
+    // (slowing to a crawl, it settles onto its wheels; shoved sideways, its tyres scrub the sideways speed off, no
+    // faster than their grip allows, so a car knocked sideways slides a little before it stops)
+    const scrub = (1 - dyn) * G.mu * DRIVE.g * h;
+    w += clamp(G.lr * rk - w, -scrub, scrub); if (!burn) r += clamp(rk - r, -scrub * 2 / G.L, scrub * 2 / G.L);
+    if (burn) { // the tail swung round the held front wheels: it turns about the front axle
+      r += clamp(inp.s * GEARBOX.burnSpin * surfR - r, -6 * h, 6 * h); w = -G.lf * r;
+    }
+    a += r * h;
+    const nx = Math.cos(a), ny = Math.sin(a);
+    lonA = du - resist; latA = dw + u * r;
+    vx = nx * u - ny * w; vy = ny * u + nx * w;
+    slide = Math.max(slide, clamp(Math.max(sf, sr) - 1, 0, 1), inp.hand && Math.abs(u) > 0.8 ? 1 : 0);
+  }
+  const hx = Math.cos(a), hy = Math.sin(a), u = vx * hx + vy * hy, sp = Math.hypot(vx, vy);
+  if (sp < 1e-4) { c.v = 0; c.travelA = a; }
+  else { c.v = u >= 0 ? sp : -sp; c.travelA = u >= 0 ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx); }
+  c.yawV = r; c.steerA = d; c.lonA = lonA; c.latA = latA; c.slide = slide;
+  c.accA = dt > 1e-6 ? (c.v - vWas) / dt : 0; // (what the body feels, the brakes too: lonA leaves them out, for the weight on the tyres)
+  if (dt > 1e-6) { tyreStep(c, slipF / dt, slipR / dt, u, dt, burn ? GEARBOX.burnWheel : 0); c.slipF = slipF / dt; c.slipR = slipR / dt; } // (and for the squeal, car-audio.js)
+  suspensionStep(c, hx, hy, dt);
+  return a;
+}
+
+// ===== the suspension (DRIVING_PLAN.md #7). The body rides on springs over its four wheels: three ways it can move,
+// up and down (heave, units), nose down (pitch, radians, + nose down) and over (roll, radians, + the car's left side up,
+// its left being (-hy, hx), as in vehicleLean and leanFrame, vehicle-parts.js). Each is a damped spring pulled toward where the
+// forces and the road put it: braking dives the nose, pulling away squats it, a corner leans it out, and the wheels
+// ride the street's kerbs, repair patches, trenches, lids and paving slabs (roadBump). What it's for: the body you see
+// (vehicleLean, drawVehicle) and the view from the driving seat (carRide, render.js). It doesn't change the grip.
+const SUSPENSION = { kerb: 0.012, lip: 0.0012, trench: -0.0016, lid: -0.001, slab: -0.0005, maxP: 0.06, maxR: 0.06 };
+// a bump costs grip: the axle whose wheels jump up or drop (a kerb, mostly) goes light a moment. A kerb's height in
+// one go takes `loss` of its grip (at most `max`), coming back over `fade` seconds; a patch's lip barely registers.
+const BUMP = { loss: 0.6, max: 0.7, fade: 0.12 };
+// per kind: how quick the springs are (hz), how damped (zeta), and how far it leans per unit/s² of cornering and of
+// braking or pulling away (a soft van rolls and bobs; the sports car is stiff and low)
+const SPRINGS = {
+  car: { hz: 1.5, zeta: .35, roll: .022, pitch: .011 }, taxi: { hz: 1.4, zeta: .32, roll: .024, pitch: .012 },
+  hatch: { hz: 1.6, zeta: .35, roll: .022, pitch: .012 }, suv: { hz: 1.3, zeta: .32, roll: .033, pitch: .013 },
+  pickup: { hz: 1.3, zeta: .3, roll: .032, pitch: .013 }, van: { hz: 1.2, zeta: .3, roll: .04, pitch: .015 },
+  sports: { hz: 2.2, zeta: .5, roll: .011, pitch: .007 }, police: { hz: 1.7, zeta: .4, roll: .018, pitch: .01 },
+  amb: { hz: 1.15, zeta: .3, roll: .04, pitch: .015 }, fire: { hz: 1.1, zeta: .3, roll: .03, pitch: .012 },
+};
+function carSprings(c) {
+  const b = c.kind === 'car' && SPRINGS[c.type] || SPRINGS[c.kind] || SPRINGS.car, tn = carTune(c);
+  return tn === TUNE_PLAIN ? b : tn.springs ??= { hz: b.hz * tn.hz, zeta: b.zeta, roll: b.roll * tn.roll, pitch: b.pitch * tn.roll }; // (tuned: car-tuning.js)
+}
+// what's under a wheel at (x, y): its height above the asphalt, units. The pavement, and everything off the street, is
+// up a kerb; on the asphalt, the edge of a newer patch is a lip, a utility trench and a manhole lid sag a little.
+// (The patches and trenches are where roadSurface draws them, road-surface.js; the pavement's edge is its kerb line.)
+function roadBump(x, y) {
+  const S = SUSPENSION, road = ROAD[idx(Math.floor(x), Math.floor(y))];
+  const slabs = () => S.kerb + (fract(x / .06) < .06 || fract(y / .06 + (Math.floor(x / .06) & 1) / 2) < .06 ? S.slab : 0);
+  if (!road) return isWater(x, y) ? 0 : slabs();
+  const bx = Math.floor(x / 8), by = Math.floor(y / 8), lx = mod(x, 8), ly = mod(y, 8);
+  if (road === 3) {
+    const n = ly < 0.3 ? vseg(bx, by - 1) : ly > 1.7 ? vseg(bx, by) : -1, w = lx < 0.3 ? hseg(bx - 1, by) : lx > 1.7 ? hseg(bx, by) : -1;
+    if (n === 0 || w === 0) return slabs();
+  } else {
+    if (road === 1 && onBridge(bx, by)) return 0;
+    const e = road === 1 ? lx : ly;
+    if (Math.min(e, 2 - e) < 0.292) return slabs();
+  }
+  const pu = Math.floor(x / .4), pv = Math.floor(y / .4), ph = hash(pu, pv, 1901), fx = fract(x / .4), fy = fract(y / .4);
+  if (ph > .82 && fx > .2 && fx < .2 + .3 * hash(pu, pv, 1902) + .2 && fy > .3 && fy < .55) { // a patch: proud of the road at its edges
+    const fx1 = .2 + .3 * hash(pu, pv, 1902) + .2, rim = Math.min(fx - .2, fx1 - fx, fy - .3, .55 - fy) * .4;
+    return rim < .006 ? S.lip : 0;
+  }
+  if (ph < .06 && Math.abs(fract(x / .4 + y / .4 * .02) - .5) < .025) return S.trench;
+  if (road !== 3 && typeof manholeAt === 'function') { const m = manholeAt(x, y); if (m && Math.hypot(rel(x - m[0]), rel(y - m[1])) < .03) return S.lid; }
+  return 0;
+}
+// one frame of the springs, after the tyres have had their say (vehicleStep); (hx, hy): where the car now faces
+function suspensionStep(c, hx, hy, dt) {
+  const sp = carSprings(c), dims = vehicleDims(c), ch = carChassis(c), L = 2 * dims[0] * .62, lf = L * (1 - ch.front), lr = L * ch.front, tw = dims[1] * .88;
+  const inside = !!(c.player || c.rider), placed = Number.isFinite(c.x) && Number.isFinite(c.y) && typeof ROAD !== 'undefined';
+  const at = (u, v) => placed ? roadBump(c.x + hx * u - hy * v, c.y + hy * u + hx * v) : 0;
+  const down = c.tyres?.flat || [0, 0, 0, 0], sink = TYRE.sink; // (a flat drops its corner)
+  const fl = at(lf, tw) - sink * down[1], fr = at(lf, -tw) - sink * down[0], rl = at(-lr, tw) - sink * down[3], rr = at(-lr, -tw) - sink * down[2];
+  const wh = [fl, fr, rl, rr], was_ = c.susp && T - c.susp.t < 0.5 && c.susp.wh || wh; // (each wheel's ground last frame: for the grip a bump costs, BUMP)
+  const want = [(fl + fr + rl + rr) / 4,
+    clamp(-(c.accA || 0) * sp.pitch, -.04, .04) + (rl + rr - fl - fr) / 2 / L,
+    clamp((c.latA || 0) * sp.roll, -.055, .055) + (fl + rl - fr - rr) / 2 / (2 * tw)]; // (latA toward its left: the body leans away, left side up)
+  let s = c.susp;
+  if (!s || !(T - s.t < 0.5)) s = c.susp = { h: want[0], hv: 0, p: want[1], pv: 0, r: want[2], rv: 0, zh: want[0], was: want, t: T, inside };
+  if (inside !== s.inside) { s.rv += (hash(c.id ?? 0, Math.floor(T), 5) < 0.5 ? -1 : 1) * 0.5; s.inside = inside; } // (someone getting in or out)
+  const w = 2 * Math.PI * sp.hz, n = Math.max(1, Math.ceil(dt / DRIVE.sub)), h = dt / n, was = s.was;
+  // the target's own speed: a wheel going up a kerb shoves the body up through the damper, not only the spring
+  const kerb = carTune(c).kerb, rate = want.map((q, k) => dt > 1e-6 ? clamp((q - was[k]) / dt * kerb, -1.5 * kerb, 1.5 * kerb) : 0); // (lowered, it takes kerbs harder)
+  for (let k = 1; k <= n; k++) {
+    const f = k / n, tH = was[0] + (want[0] - was[0]) * f, tP = was[1] + (want[1] - was[1]) * f, tR = was[2] + (want[2] - was[2]) * f;
+    s.hv += (w * w * (tH - s.h) + 2 * sp.zeta * w * (rate[0] - s.hv)) * h; s.h += s.hv * h;
+    s.pv += (w * w * (tP - s.p) + 2 * sp.zeta * w * (rate[1] - s.pv)) * h; s.p += s.pv * h;
+    s.rv += (w * w * (tR - s.r) + 2 * sp.zeta * w * (rate[2] - s.rv)) * h; s.r += s.rv * h;
+  }
+  s.p = clamp(s.p, -SUSPENSION.maxP, SUSPENSION.maxP); s.r = clamp(s.r, -SUSPENSION.maxR, SUSPENSION.maxR); s.h = clamp(s.h, want[0] - .03, want[0] + .03);
+  const fade = Math.exp(-dt / BUMP.fade), jolt = (i, j) => clamp(Math.max(Math.abs(wh[i] - was_[i]), Math.abs(wh[j] - was_[j])) / SUSPENSION.kerb * BUMP.loss, 0, BUMP.max);
+  s.bf = Math.max((s.bf || 0) * fade, jolt(0, 1)); s.br = Math.max((s.br || 0) * fade, jolt(2, 3)); s.wh = wh;
+  s.zh = want[0]; s.was = want; s.t = T;
+}
+// what a bump's left of each axle's grip this frame: [front, rear], 1 for all of it (suspensionStep keeps the jolt)
+const carBumpGrip = c => c.susp && T - c.susp.t < 0.2 ? [1 - (c.susp.bf || 0), 1 - (c.susp.br || 0)] : [1, 1];
+// a car's body on its springs, if they're being worked out this frame: [pitch, roll, heave above where its wheels
+// put it]; else null (lane traffic, which doesn't run on the tyre model: vehicleLean estimates it)
+const carSprung = c => c.susp && T - c.susp.t < 0.2 ? [c.susp.p, c.susp.r, c.susp.h - c.susp.zh] : null;
+// the view from the driving seat on the springs: [eye lift, horizon shift in rows] (render.js). The camera behind the
+// car (chaseOn) isn't bolted to it: it only feels the jolts, a little.
+function carRide(projY) {
+  if (!(mode === 'drive' || mode === 'taxi') || !me) return [0, 0];
+  const b = carSprung(me);
+  if (!b) return [0, 0];
+  return chaseOn ? [b[2] * .4, 0] : [b[2], -b[0] * projY];
+}
+
+// ===== cars hitting cars (DRIVING_PLAN.md #4). Each car is a rigid body: a mass, a moment of inertia from its
+// footprint, a velocity (c.v along c.travelA, or along its heading for the lane traffic) and a yaw rate (c.yawV). Two
+// that touch swap momentum through the point where they touch, so a blow off-centre spins them: clip a parked car's
+// rear corner and it swings round; a nudge at the rear quarter puts a car into a spin (the PIT).
+const CAR_MASS = { car: 1, taxi: 1, hatch: .8, suv: 1.35, pickup: 1.5, van: 1.3, sports: .9, police: 1.15, amb: 1.8, fire: 3.5 };
+const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] || 1;
+function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
+const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
+// panels; a knock gentler than `nudge` doesn't shift a car that's standing still
+// a wall hit (main.js): the spin the knock puts on the car, from where on it the wall took it. (nx, ny): into the
+// wall, a unit; v: the speed going into it; bounce: how much comes back. Square on (both front corners at once) it's
+// through the middle and doesn't turn the car; one corner catching swings the rest of the car on round it.
+function wallSpin(c, hx, hy, nx, ny, v, bounce) {
+  const [hl, hw] = carFootprint(c), cs = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([s, t]) => [hx * hl * s - hy * hw * t, hy * hl * s + hx * hw * t]);
+  const best = Math.max(...cs.map(([rx, ry]) => rx * nx + ry * ny));
+  let sx = 0, sy = 0, sw = 0; // (the corners furthest in, by how far: two level corners share it)
+  for (const [rx, ry] of cs) { const w = Math.exp(-(best - (rx * nx + ry * ny)) / 0.01); sx += rx * w; sy += ry * w; sw += w; }
+  const rx = sx / sw, ry = sy / sw, rn = rx * ny - ry * nx, I = carInertia(c);
+  const j = (1 + bounce) * v / (1 / carMass(c) + rn * rn / I);
+  return -rn * j / I;
+}
+function carVelocity(c) {
+  const ang = c.travelA ?? Math.atan2(c.hy, c.hx), v = c.v || 0;
+  return [Math.cos(ang) * v, Math.sin(ang) * v];
+}
+// set a car's velocity: its speed signed by whether it's rolling forwards or back, and its direction of travel
+function setCarVelocity(c, vx, vy) {
+  const sp = Math.hypot(vx, vy), fwd = vx * c.hx + vy * c.hy >= 0;
+  if (sp < 1e-5) { c.v = 0; c.travelA = Math.atan2(c.hy, c.hx); return; }
+  c.v = fwd ? sp : -sp; c.travelA = fwd ? Math.atan2(vy, vx) : Math.atan2(-vy, -vx);
+}
+// where two touching cars touch: the corners of each that are inside the other, averaged (the middle between them if
+// neither has a corner in: an edge across an edge). A at (x, y) facing (hx, hy); B where it's drawn (ex, ey).
+function carContactPoint(A, x, y, hx, hy, B) {
+  const inside = (px_, py_, cx, cy, chx, chy, [l, w]) => { const rx = rel(px_ - cx), ry = rel(py_ - cy); return Math.abs(rx * chx + ry * chy) <= l && Math.abs(-rx * chy + ry * chx) <= w; };
+  const corners = (cx, cy, chx, chy, [l, w]) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([s, t]) => [cx + chx * l * s - chy * w * t, cy + chy * l * s + chx * w * t]);
+  const fa = carFootprint(A), fb = carFootprint(B), pts = [];
+  for (const p of corners(x, y, hx, hy, fa)) if (inside(p[0], p[1], B.ex, B.ey, B.hx, B.hy, fb)) pts.push(p);
+  for (const p of corners(B.ex, B.ey, B.hx, B.hy, fb)) if (inside(p[0], p[1], x, y, hx, hy, fa)) pts.push([x + rel(p[0] - x), y + rel(p[1] - y)]);
+  if (!pts.length) return [x + rel(B.ex - x) / 2, y + rel(B.ey - y) / 2];
+  return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length];
+}
+// The knock between A (at its pose x, y, hx, hy) and B, touching along normal (nx, ny) from A toward B (carContact's).
+// fixedB: B doesn't move (another player's car: theirs to move). Changes both cars' velocity and yaw rate and returns
+// the closing speed at the point they hit, units/s (0 if they were already parting).
+function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
+  const [cx, cy] = carContactPoint(A, x, y, hx, hy, B);
+  const rax = rel(cx - x), ray = rel(cy - y), rbx = rel(cx - B.ex), rby = rel(cy - B.ey);
+  const [avx, avy] = carVelocity(A), [bvx, bvy] = fixedB ? [0, 0] : carVelocity(B), wa = A.yawV || 0, wb = fixedB ? 0 : B.yawV || 0;
+  // the two points' velocities, and how fast they're closing along the normal
+  const pax = avx - wa * ray, pay = avy + wa * rax, pbx = bvx - wb * rby, pby = bvy + wb * rbx;
+  const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
+  if (closing <= 0) return 0;
+  if (closing < CRASH.nudge && !A.shoving && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge; it does for one driven into it under power, a shove)
+  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
+  const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
+  const j = (1 + (A.shoving ? 0 : CRASH.bounce)) * closing / kick(nx, ny); // (a shove: no bounce, they go on together)
+  // friction along the panels, no more than the push allows, and only up to stopping them sliding
+  const tx = -ny, ty = nx, slideV = relx * tx + rely * ty, jt = clamp(-slideV / kick(tx, ty), -CRASH.rub * j, CRASH.rub * j);
+  const ix = nx * j + tx * jt, iy = ny * j + ty * jt; // (the impulse on B, pushing it away from A; A gets the opposite)
+  setCarVelocity(A, avx - ix * ima, avy - iy * ima); A.yawV = wa - (rax * iy - ray * ix) * iia;
+  if (!fixedB) { setCarVelocity(B, bvx + ix * imb, bvy + iy * imb); B.yawV = wb + (rbx * iy - rby * ix) * iib; }
+  // where each was hit (damage.js): the front, a wheel, a mirror, a bumper
+  carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
+  carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
+  carCamKick(A, closing); carCamKick(B, closing); // (the view shaken, if it was yours: car-camera.js)
+  return closing;
+}
+
+// ---- the tyres (DRIVING_PLAN.md #6): four of them, each with its heat, its wear and how far down it's gone.
+// c.tyres = { heat, wear, flat, leak }, four each, indexed (front ? 0 : 2) + (on the + side ? 1 : 0) (the side
+// drawMirrors and damage.js's hubcaps call +). heat: 0 stone cold, 0.3 to 0.8 at their best (they sit at 0.35), past 1 cooking; wear: 0
+// new, 1 bald; flat: 0 up, 1 on the rim; leak: seconds a punctured one takes to go right down (0: whole). Sliding heats
+// and wears them; a gunshot low on a wheel (gun.js) or a police spike strip (crime.js) punctures one. A flat costs that
+// axle its grip, drags, pulls the car toward it and drops that corner. Lane traffic only slows. The respray puts new
+// tyres on (repairCar).
+const TYRE = {
+  warm: 0.35,      // the heat just driving along keeps them at
+  cool: 0.08,      // a second, back toward that
+  slipHeat: 0.05,  // per unit of slip past 0.3 (1: at the tyre's peak), per unit/s, a second: a long drift cooks them in ~7 s
+  cold: 0.92, hot: 0.82, // the share of their grip stone cold, and cooked
+  wearSlip: 0.0012, wearRoll: 0.00001, worn: 0.15, // wear a second from sliding (likewise), from rolling; the grip a bald one's lost
+  rim: 0.55,       // the grip left on the bare rim
+  drag: 0.5,       // rolling drag of a flat, units/s^2 (one on the rim: a saloon's top speed 83 km/h down to 67)
+  pullF: 0.022, pullR: 0.008, // the steering's pull toward a flat at the front, at the back (radians)
+  sink: 0.01,      // how far its corner drops (10 cm)
+  shot: 0.5, spikes: 1.2, // seconds to go right down: shot, spiked (hollow spikes: a slower hiss)
+};
+const carTyres = c => c.tyres ??= { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: [0, 0, 0, 0], flat: [0, 0, 0, 0], leak: [0, 0, 0, 0] };
+const tyreIndex = (front, v) => (front ? 0 : 2) + (v > 0 ? 1 : 0);
+const TYRE_NAMES = ['front left', 'front right', 'back left', 'back right']; // (the + side is on your right as you sit in it)
+const heatGrip = h => h < 0.3 ? TYRE.cold + (1 - TYRE.cold) * Math.max(0, h) / 0.3 : h <= 0.8 ? 1 : Math.max(TYRE.hot, 1 - (h - 0.8) * 0.25);
+const tyreGrip = (t, i) => heatGrip(t.heat[i]) * (1 - TYRE.worn * t.wear[i]) * (1 - (1 - TYRE.rim) * t.flat[i]);
+// what the tyres do to this step: each axle's share of its grip, the steering pull toward a flat, the flats' drag
+function tyreEffect(c) {
+  const t = c.tyres;
+  if (!t) return [1, 1, 0, 0];
+  return [(tyreGrip(t, 0) + tyreGrip(t, 1)) / 2, (tyreGrip(t, 2) + tyreGrip(t, 3)) / 2,
+    TYRE.pullF * (t.flat[1] - t.flat[0]) + TYRE.pullR * (t.flat[3] - t.flat[2]), TYRE.drag * (t.flat[0] + t.flat[1] + t.flat[2] + t.flat[3])];
+}
+// after a step on the tyre model: each axle's slip this frame (time-averaged, 1: at the peak) heats and wears its pair
+function tyreStep(c, slipF, slipR, u, dt, spinR = 0) { // (spinR: the back wheels' own speed, spinning on the spot in a burnout)
+  const t = carTyres(c), warm = TYRE.warm, tn = carTune(c); // (softer compounds heat and wear faster: car-tuning.js)
+  for (let i = 0; i < 4; i++) {
+    const over = Math.max(0, Math.min(2, i < 2 ? slipF : slipR) - 0.3), sp = Math.max(Math.abs(u), i < 2 ? 0 : spinR);
+    t.heat[i] = clamp(t.heat[i] + ((warm - t.heat[i]) * TYRE.cool + TYRE.slipHeat * tn.heat * over * sp) * dt, 0, 1.6);
+    t.wear[i] = Math.min(1, t.wear[i] + (TYRE.wearSlip * over * sp + TYRE.wearRoll * sp) * tn.wear * dt);
+  }
+}
+// a punctured tyre going down (every car, every frame: damage.js stepWounds)
+function tyreLeaks(c, dt) {
+  const t = c.tyres;
+  if (t) for (let i = 0; i < 4; i++) if (t.leak[i] > 0 && t.flat[i] < 1) t.flat[i] = Math.min(1, t.flat[i] + dt / t.leak[i]);
+}
+// punctured: going down over secs (it stays punctured; only a quicker one speeds it up)
+function puncture(c, i, secs) {
+  if (!c || c.wrecked || c.remote) return false;
+  const t = carTyres(c);
+  if (t.leak[i] > 0 && t.leak[i] <= secs) return false;
+  const fresh = !(t.leak[i] > 0);
+  t.leak[i] = secs;
+  if (fresh && typeof woundEvent === 'function') { const [hl, hw] = carFootprint(c); woundEvent(c, 'tyre', (i < 2 ? 1 : -1) * hl * 0.62, (i & 1 ? 1 : -1) * hw, i & 1 ? 1 : -1, 0); }
+  return fresh;
+}
+const tyresFlat = c => c?.tyres ? Math.max(...c.tyres.flat) : 0;
+// a lane car (not on the tyre model) on a flat: it limps along
+const laneTyreCap = c => c.tyres ? 1 - 0.6 * tyresFlat(c) : 1;
+// a shot into a car's box at (u, v) in its own frame, lz up from the road (gun.js): low on a wheel, that tyre
+function tyreShot(c, u, v, lz) {
+  const [hl, hw] = carFootprint(c), axle = hl * 0.62;
+  if (!(lz < 0.065) || Math.abs(v) < hw * 0.55 || Math.abs(Math.abs(u) - axle) > 0.045) return false;
+  return puncture(c, tyreIndex(u > 0, v), TYRE.shot);
+}
+// saved with an owned car (save.js): wear and flats (a leaking one's saved flat)
+const savedTyres = t => ({ wear: t.wear.slice(), flat: t.flat.map((f, i) => t.leak[i] > 0 ? 1 : f) });
+function loadTyres(o) {
+  const four = (a, lo, hi) => [0, 1, 2, 3].map(i => clamp(Number(Array.isArray(a) ? a[i] : 0) || 0, lo, hi));
+  const flat = four(o?.flat, 0, 1);
+  return { heat: [TYRE.warm, TYRE.warm, TYRE.warm, TYRE.warm], wear: four(o?.wear, 0, 1), flat, leak: flat.map(f => f > 0 ? TYRE.shot : 0) };
+}
+
+// ---- the drivetrain (DRIVING_PLAN.md #10): an engine turning at c.rpm through a gearbox (c.gear: 1 up, -1 reverse).
+// An automatic changes up earlier the lighter your foot, holds a gear longer flat out, and changes down as you slow
+// or floor it; you hear each change (the revs dropping), the pull doesn't break. Manual (the pause menu's gearbox; Q up, Z down): the gear
+// you're in pulls hardest in the middle of its range, bogs low down and cuts out at the rev limiter, which holds
+// the car to that gear's top speed. The rev limiter bounces the needle (and the note) off the redline wherever it's
+// reached: a burnout, free-revving in the air, flat out in a low gear. A burnout: on a rear-drive car, throttle and
+// brake together at a standstill: the front brakes hold, the back wheels spin (smoke, rubber, hot tyres), steering
+// swings the tail round the front wheels. What the sound's made of: car-audio.js.
+// Each engine: cylinders, idle and redline rpm, gears, seconds a change takes, the gearing's spread (first's ratio
+// over top's), and its sound (car-audio.js).
+const ENGINES = {
+  four: { cyl: 4, idle: 850, red: 6500, gears: 5, shift: .22, spread: 3.2, sound: 'four' },
+  v6: { cyl: 6, idle: 750, red: 6000, gears: 5, shift: .25, spread: 3.1, sound: 'v6' },
+  v8: { cyl: 8, idle: 700, red: 5800, gears: 4, shift: .22, spread: 2.6, sound: 'v8' },
+  diesel: { cyl: 4, idle: 750, red: 4300, gears: 5, shift: .35, spread: 3.4, sound: 'diesel' },
+  sport: { cyl: 6, idle: 950, red: 7800, gears: 6, shift: .12, spread: 3.6, sound: 'sport', turbo: true },
+};
+const ENGINE_OF = { car: 'four', taxi: 'four', hatch: 'four', suv: 'v6', pickup: 'v8', van: 'diesel', sports: 'sport', police: 'v8', amb: 'diesel', fire: 'diesel' };
+const GEARBOX = { top: .86, cut: .07, gap: .7, rise: 9, fall: 4, burnSpin: 1.6, burnSlip: 2, burnWheel: 2 }; // top gear's rpm flat out over the redline; the limiter's cut, seconds; the manual's pull through a change (the clutch in); how fast the revs climb and drop free (a second, share of the range); a burnout's swing (rad/s at full lock), wheelspin and the back wheels' speed (cells/s)
+function carEngine(c) {
+  const E = ENGINES[c && (c.kind === 'car' && ENGINE_OF[c.type] || ENGINE_OF[c.kind])] || ENGINES.four;
+  return !E.turbo && c?.tune?.turbo && carTune(c).turbo ? E.turboed ??= { ...E, turbo: true } : E; // (a turbo kit fitted: car-tuning.js)
+}
+const manualGears = () => !!settings.manualGears;
+// the dash's gear: '3rd', 'rev' backing up, 'manual' after it with the manual box (the rev counter beside it is lit
+// cells, damage-fx.js tachoBar: the dash's readouts are digits and lower case)
+function gearDash(c) {
+  const g = c.gear || 1;
+  return (g < 0 ? 'rev' : g + (['st', 'nd', 'rd'][g - 1] || 'th')) + (manualGears() ? ' manual' : '');
+}
+// rpm per cell a second of road speed in gear g (1 first .. n top): top gear at the redline's .86 flat out
+function gearRatio(c, g, H = vehicleStats(c)) {
+  const E = carEngine(c), top = GEARBOX.top * E.red / Math.max(1, Math.min(H.boost || 3, Math.cbrt(DRIVE.power * (H.accel || 1) / DRIVE.aero))); // (geared for the fastest it really goes: where the air holds it, or its boost)
+  return top * carTune(c).final * E.spread ** ((E.gears - Math.max(1, g)) / (E.gears - 1)); // (short gears: higher revs at a speed, car-tuning.js)
+}
+// how hard the engine pulls at this share of its redline (manual only: the automatic keeps it in its band)
+const torqueAt = x => clamp(1 - 2.2 * (x - 0.65) ** 2, 0.25, 1); // (its best at two thirds of the redline)
+// the manual's gear change (Q, Z: main.js): false if there's no gear that way
+function shiftGear(c, dir) {
+  const E = carEngine(c), g = c.gear || 1;
+  if (g < 0 || g + dir < 1 || g + dir > E.gears) return false;
+  c.gear = g + dir; c.shiftT = E.shift; c.shiftAt = T; c.shiftDir = dir;
+  return true;
+}
+// one frame of the engine and gearbox: u, speed along the car (cells/s); thr, the throttle 0..1; free, the wheels
+// not on the road (in the air) or spinning (a burnout). Leaves c.rpm, c.gear, c.load; returns what the pull is
+// worth this frame (a change's gap, the limiter's cut, manual's torque).
+function stepDrivetrain(c, u, thr, dt, free = false, H = vehicleStats(c)) {
+  const E = carEngine(c), manual = manualGears() && c === me, spd = Math.abs(u);
+  let g = c.gear;
+  if (!g) { g = 1; while (g < E.gears && spd * gearRatio(c, g, H) > E.red * 0.6) g++; } // (a car first driven already moving: in the gear for its speed)
+  if ((c.shiftT || 0) > 0) c.shiftT -= dt;
+  if (u < -0.03 && !free) g = -1; // (backing up)
+  else if (g < 0) g = 1;
+  else if (!manual && !free && !(c.shiftT > 0)) { // the automatic
+    const sliding = c.slide > 0.15, up = E.red * (sliding ? 0.97 : 0.48 + 0.44 * thr), down = E.red * (sliding ? 0.2 : 0.26 + 0.34 * thr); // (mid-slide it holds the gear it's in)
+    if (g < E.gears && spd * gearRatio(c, g, H) > up) { g++; c.shiftT = E.shift; c.shiftAt = T; c.shiftDir = 1; }
+    else if (g > 1 && spd * gearRatio(c, g, H) < down && spd * gearRatio(c, g - 1, H) < up * 0.9) { g--; c.shiftT = E.shift * 0.7; c.shiftAt = T; c.shiftDir = -1; }
+  }
+  c.gear = g;
+  const road = spd * gearRatio(c, g, H);
+  // what the revs head for: the wheels' speed through the gear (slipping the clutch pulling away), or free
+  let want = free ? E.idle + thr * (E.red * 1.1 - E.idle) : Math.max(road, E.idle * (1 + (g === 1 || g < 0 ? 1.4 : 0.3) * thr * clamp(1 - road / (E.idle * 2.2), 0, 1)));
+  const rpm0 = c.rpm || E.idle;
+  if (c.cutT > T) want = Math.min(want, E.red - 450); // (the limiter's cut: the revs drop back)
+  if (c.shiftT > 0) want = rpm0 + (want - rpm0) * Math.min(1, dt / Math.max(dt, c.shiftT)); // (through a change they swing over to the new gear's)
+  const rate = (want > rpm0 ? GEARBOX.rise * (0.3 + 0.7 * thr) : GEARBOX.fall) * E.red; // (free, they climb with the throttle and die back slower)
+  let rpm = free || c.cutT > T || c.shiftT > 0 ? rpm0 + clamp(want - rpm0, -rate * dt, rate * dt) : want;
+  if (rpm >= E.red) { rpm = E.red; if (thr > 0.05 && !(c.cutT > T)) c.cutT = T + GEARBOX.cut; } // (the rev limiter)
+  c.rpm = Math.max(E.idle * 0.9, rpm); c.load = thr; c.rpmT = T;
+  let pull = manual && c.shiftT > 0 ? GEARBOX.gap : 1; // (the manual's clutch is in through a change; the automatic's are seamless: you hear them, the revs dropping)
+  if (c.cutT > T) pull = 0;
+  else if (manual && g > 0) pull *= torqueAt(c.rpm / E.red);
+  return pull;
+}
+// a car not driven on the tyre model this frame (the cab you're riding in): its revs from its speed, the automatic
+function drivetrainFromSpeed(c, dt) {
+  if (c.rpmT === T) return;
+  const was = c.v0 ?? c.v ?? 0; c.v0 = c.v || 0;
+  stepDrivetrain(c, c.v || 0, clamp(((c.v || 0) - was) / Math.max(dt, 1e-3) / 1.5 + 0.2, 0, 1), dt);
+}
+
+// ---- what the wheels are on (DRIVING_PLAN.md #9). Each wheel finds its own ground: the road, its painted lines,
+// a bridge's steel deck, a pier's boards, the park's and the gardens' grass, their gravel paths, the beach's sand,
+// sea ice, black ice, a puddle, a car's oil. Each has its grip next to the dry road's (roadTraction's weather comes on
+// top: snow, and the road's own wet), what the wet does to it besides, and its rolling drag. An axle's grip is its
+// two wheels' (one on ice, half of it); braking, a wheel on the grippier side pulls harder, and the car slews toward
+// it. A puddle at speed lifts the tyre off the road (aquaplaning). Black ice: on a frosty day (snow out or settled),
+// in patches on the bridges' decks and on the road in the shade under the el, which the snow never reaches (it
+// looks clear). Oil: damage.js's leaks. Drawn: damage-fx.js (slickFloor, the dust).
+// [grip on the dry, the most the wet takes off it (1: nothing), rolling drag in cells a second squared]
+const SURFACE = {
+  road: [1, 1, 0], paint: [1, .72, 0], metal: [1, .85, 0], wood: [.9, .8, .02],
+  grass: [.62, .75, .25], gravel: [.72, .95, .15], sand: [.55, 1, .3],
+  ice: [.25, 1, 0], oil: [.42, 1, 0], puddle: [1, 1, .06],
+};
+const AQUA = { v0: 1.5, span: 1, most: .75, drag: .04 }; // aquaplaning from 54 km/h, as bad as it gets 36 km/h later; the water's drag a cell a second
+const BLACK_ICE = { el: .64, deck: .66, scale: 5, split: .3 }; // black ice: how much of the shade under the el and of a bridge's deck (noise over this), its patches' size; split: how hard uneven grip slews the car braking
+const frosty = () => snowCover > 0.05 || snow > 0.1;
+// black ice at (x, y)? (on a bridge's deck: where surfaceAt calls the ground metal, audio-mix.js)
+function blackIceAt(x, y) {
+  if (!frosty()) return false;
+  const over = underEl(y, x) ? BLACK_ICE.el : ROAD[idx(Math.floor(x), Math.floor(y))] === 1 && onBridge(Math.floor(x / 8), Math.floor(y / 8)) ? BLACK_ICE.deck : 0;
+  return over > 0 && noise(x * BLACK_ICE.scale, y * BLACK_ICE.scale, 913) > over;
+}
+// a painted line under (x, y): a street's centre dashes or a crossing's stripes (where roadSurface paints them,
+// road-surface.js ROAD_SURFACE: the centre line 60 cm wide, dashed every 5 m; the zebra's bars 1.25 m)
+function roadPaintAt(x, y) {
+  const road = ROAD[idx(Math.floor(x), Math.floor(y))];
+  if (!road) return false;
+  const bx = Math.floor(x / 8), by = Math.floor(y / 8), lx = mod(x, 8), ly = mod(y, 8);
+  const band = (u, p) => { const f = fract(u / p); return Math.min(f, 1 - f) < .25; };
+  if (road === 3) {
+    const n = ly < 0.3 ? vseg(bx, by - 1) : ly > 1.7 ? vseg(bx, by) : -1, w = lx < 0.3 ? hseg(bx - 1, by) : lx > 1.7 ? hseg(bx, by) : -1;
+    if (n === 0 || w === 0) return false;
+    return (n === 1 || w === 1) && band(n === 1 ? lx : ly, .25);
+  }
+  if (road === 1 && onBridge(bx, by)) return false;
+  const e = road === 1 ? lx : ly;
+  return Math.abs(e - 1) < .03 && band((road === 1 ? y : x) + .125, .5);
+}
+// the ground under a wheel at (x, y) going sp: [kind, grip, drag]
+function wheelSurface(x, y, sp) {
+  const water = clamp(Math.max(wet, rain * 0.65), 0, 1), s = surfaceAt('walk', null, x, y, true);
+  let kind = s === 'stone' ? 'road' : SURFACE[s] ? s : 'road', grip, drag;
+  const oil = OIL.length ? oilAt(x, y) : 0;
+  if (oil > 0.3) kind = 'oil';
+  else if (s === 'ice' || blackIceAt(x, y)) kind = 'ice';
+  else if (wet > 0.05 && puddleAt(x, y)) kind = 'puddle';
+  else if (kind === 'road' && water > 0.05 && roadPaintAt(x, y)) kind = 'paint';
+  const [dry, inWet, roll] = SURFACE[kind];
+  grip = dry * (1 - water * (1 - inWet)); drag = roll;
+  if (kind === 'oil') grip = 1 - (1 - dry) * Math.min(1, oil);
+  if (kind === 'puddle') { grip *= 1 - AQUA.most * clamp((sp - AQUA.v0) / AQUA.span, 0, 1); drag += AQUA.drag * sp; }
+  return [kind, grip, drag];
+}
+const SURF_PLAIN = [1, 1, 0, 0];
+// what the four wheels are on this frame: [the front axle's grip, the rear's, the rolling drag, how much grippier
+// the right side is than the left (-1..1)]; leaves c.surf (the four kinds, tyreIndex order) and c.surfGrip. A car
+// standing still keeps what it found (it re-looks after a second, or once it's moved a centimetre).
+function carSurface(c, a) {
+  const sp = Math.abs(c.v || 0), k = c.surfK;
+  if (k && Math.abs(c.x - k[0]) + Math.abs(c.y - k[1]) < 1e-3 && T - k[2] < 1 && sp < 0.05) return k[3];
+  const [hl, hw] = vehicleDims(c) || [0.2, 0.08], hx = Math.cos(a), hy = Math.sin(a), lu = hl * .62, tw = hw * .78;
+  const kinds = c.surf || (c.surf = ['road', 'road', 'road', 'road']), g = c.surfGrip || (c.surfGrip = [1, 1, 1, 1]);
+  let drag = 0;
+  for (let i = 0; i < 4; i++) {
+    const u = i < 2 ? lu : -lu, v = i & 1 ? tw : -tw, [kind, grip, roll] = wheelSurface(c.x + hx * u - hy * v, c.y + hy * u + hx * v, sp);
+    kinds[i] = kind; g[i] = kind === 'ice' ? Math.min(1, grip * carTune(c).ice) : grip; drag += roll / 4; // (winter tyres: car-tuning.js)
+  }
+  const out = g[0] + g[1] + g[2] + g[3] === 4 && !drag ? SURF_PLAIN
+    : [(g[0] + g[1]) / 2, (g[2] + g[3]) / 2, drag, (g[1] + g[3] - g[0] - g[2]) / Math.max(.1, g[0] + g[1] + g[2] + g[3])];
+  c.surfK = [c.x, c.y, T, out];
+  return out;
+}
+
+// ---- airtime (DRIVING_PLAN.md #8). A car's height (c.z, the ground under it when it's on it) and its vertical
+// speed (c.vz). On the ground it rides the ground's rise and fall; where the ground falls away faster than gravity
+// pulls the car down after it (a bridge's crest at speed, a hill's brow off-road) it leaves it and flies: no grip, so
+// no steering, throttle or brakes, still turning as it was, till it comes down. Landing, the springs take it; hard, it
+// costs the car (damage.js). Every car on the tyre model: yours, loose ones, cruisers. c.air: off the ground at all;
+// c.flying: high enough off it that the tyres have nothing (a hop of a centimetre or two over a hillside's
+// ridge isn't flight). Drawn: city-sprites.js drawVehicle's frame (carAirFrame); the eye: render.js (carEyeZ).
+const AIR = {
+  g: 0.98,       // gravity, cells a second squared
+  lift: 0.003,   // off the ground by more than this (3 cm), the tyres have nothing to push on
+  slope: 0.4,    // the steepest ground it follows (as speed up per speed along): a sharper step is a bump, for the springs
+  hard: 0.35,    // coming down faster than this onto the ground (3.5 m/s: a drop of 60 cm) costs the car
+  dmg: 40,       // damage per unit of landing speed past that
+  stale: 0.5,    // seconds unstepped (a lane car's, or one just placed): it's put back on the ground
+};
+const carGroundSample = (x, y) => Math.max(roadGroundHeight(x, y), stuntRampHeight(x, y)); // (a stunt ramp's slope is ground too: stunt-jumps.js)
+const carGroundZ = (c, hx = c.hx, hy = c.hy) => vehicleGroundFrame(vehicleDims(c), c.x, c.y, hx, hy, carGroundSample).z;
+// a frame in the air: the tyres have nothing to push on. It flies on the way it was going (less a little air drag),
+// turning as it was; the front wheels still turn to the steering, for what good it does
+function airStep(c, a, inp, dt) {
+  const H = inp.H, v = c.v || 0, d = c.steerA || 0, target = clamp(inp.s * steerLock(Math.abs(v), H), -DRIVE.lock, DRIVE.lock);
+  c.v = v - Math.sign(v) * Math.min(Math.abs(v), DRIVE.aero * v * v * dt);
+  c.steerA = d + clamp(target - d, -DRIVE.steerRate * dt, DRIVE.steerRate * dt);
+  c.lonA = c.latA = c.slide = 0; c.accA = dt > 1e-6 ? (c.v - v) / dt : 0;
+  stepDrivetrain(c, v, Math.max(0, inp.f || 0), dt, true, H); c.burn = false; // (the wheels in the air: the revs go free)
+  if (inp.hand) c.handT = T;
+  const na = a + (c.yawV || 0) * dt;
+  suspensionStep(c, Math.cos(na), Math.sin(na), dt);
+  return na;
+}
+// after a car has moved this frame: up and down
+function carVertical(c, dt) {
+  if (!(dt > 0) || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+  const g = carGroundZ(c), sp = Math.abs(c.v || 0);
+  if (!Number.isFinite(c.z) || !(T - (c.zT ?? -9) < AIR.stale)) { c.z = g; c.vz = 0; c.gz = g; c.air = c.flying = false; c.zT = T; c.zFresh = true; return; }
+  const groundV = clamp((g - (c.gz ?? g)) / dt, -sp * AIR.slope - 0.05, sp * AIR.slope + 0.05); // (how fast the ground under it is rising)
+  if (c.zFresh) { c.zFresh = false; c.z = g; c.vz = groundV; c.gz = g; c.zT = T; return; } // (just put down: it takes up the ground's own rise or fall, not a hop)
+  if (c.air) {
+    c.vz -= AIR.g * dt; c.z += c.vz * dt;
+    if (c.z <= g) { const hit = Math.max(0, groundV - c.vz); c.z = g; c.vz = groundV; c.air = false; carLanded(c, hit, true); }
+  } else if (groundV < c.vz - AIR.g * dt) { // the ground drops away faster than it can fall: off it goes
+    c.vz -= AIR.g * dt; c.z += c.vz * dt; c.air = true; c.airT = T; c.airX = c.x; c.airY = c.y;
+    if (c.z <= g) { c.z = g; c.vz = groundV; c.air = false; }
+  } else { // on it: a dip's far side (the ground rising faster than it was) presses it into its springs
+    if (groundV > c.vz + 0.05) carLanded(c, groundV - c.vz, false);
+    c.z = g; c.vz = groundV;
+  }
+  c.flying = c.air && c.z - g > AIR.lift;
+  c.gz = g; c.zT = T;
+}
+// down: the springs take it; from the air, a hard one dents it (a dip's far side only compresses them)
+function carLanded(c, hit, fromAir) {
+  if (c.susp) c.susp.hv -= hit * 0.25;
+  if (!fromAir) return;
+  c.landT = T; c.landHit = hit;
+  if (hit > AIR.hard && typeof damageCar === 'function') damageCar(c, (hit - AIR.hard) * AIR.dmg);
+  if (hit > 0.12 && typeof woundEvent === 'function') woundEvent(c, 'land', 0, 0, 0, hit);
+}
+// the frame it's drawn in (city-sprites.js drawVehicle): in the air, at its height, its nose following its path
+function carAirFrame(m, frame) {
+  if (!m.flying || !Number.isFinite(m.z) || !(T - (m.zT ?? -9) < AIR.stale)) return frame;
+  const { hx, hy } = frame, along = clamp((m.vz || 0) / Math.max(0.3, Math.abs(m.v || 0)), -0.5, 0.5) * 0.7 * (m.v < 0 ? -1 : 1);
+  const n = v => { const l = Math.hypot(...v); return v.map(q => q / l); };
+  const f = n([hx, hy, along]), normal = n([-hx * along, -hy * along, 1]);
+  const side = n([normal[1] * f[2] - normal[2] * f[1], normal[2] * f[0] - normal[0] * f[2], normal[0] * f[1] - normal[1] * f[0]]);
+  const up = [f[1] * side[2] - f[2] * side[1], f[2] * side[0] - f[0] * side[2], f[0] * side[1] - f[1] * side[0]];
+  return { z: m.z, f, side, up, hx, hy, tilted: true };
+}
+// the ground (or the air) under you at the wheel, for the eye (render.js)
+const carEyeZ = (c, fallback) => c && Number.isFinite(c.z) && T - (c.zT ?? -9) < AIR.stale ? c.z : fallback;
+// ===== tuning and the look of a car (DRIVING_PLAN.md, tier 5): fitted at any AUTO REPAIR to a car you own
+// (garage-ui.js), kept with it (save.js). c.tune = { tyres, springs, brakes, diff, turbo, engine, gears } (each a key
+// below; missing: stock); c.look = { stripe, rims, tint, glow, wing } (stripe: a colour, -1 none; rims: a RIMS key;
+// tint: 0/1; glow: a colour for the neon under it; wing: a WINGS key, a spoiler, which the physics reads too). The physics reads one resolved spec, carTune(c), cached on the car till the tune
+// changes. Stolen cars and the traffic are stock.
+const TUNING = {
+  tyres: {
+    street: { name: 'Street tyres', price: 0, note: 'what it came with' },
+    sport: { name: 'Sport tyres', price: 180, grip: 1.07, wet: 1.15, heat: 1.3, wear: 1.8, note: 'more grip; worse in the wet; wear faster' },
+    slick: { name: 'Semi-slicks', price: 320, grip: 1.14, wet: 1.6, heat: 1.6, wear: 3, note: 'the most grip when dry and warm; treacherous in rain' },
+    winter: { name: 'Winter tyres', price: 150, grip: .96, wet: .5, heat: .8, wear: 1.2, ice: 1.8, note: 'lose half as much grip in rain and snow; better on ice; a little less when dry' },
+  },
+  springs: {
+    stock: { name: 'Stock springs', price: 0, note: 'what it came with' },
+    soft: { name: 'Comfort springs', price: 120, hz: .8, roll: 1.3, grip: .98, note: 'soaks up kerbs; leans more' },
+    sport: { name: 'Sport springs', price: 250, hz: 1.3, roll: .65, cg: .95, grip: 1.03, note: 'stiffer and flatter through corners' },
+    lowered: { name: 'Lowered', price: 300, hz: 1.55, roll: .5, cg: .85, grip: 1.05, kerb: 1.6, note: 'low and flat; every kerb a jolt' },
+  },
+  brakes: {
+    stock: { name: 'Stock brake balance', price: 0, bias: .65, note: 'two thirds on the front' },
+    front: { name: 'Brake bias forward', price: 40, bias: .8, stop: 1.15, note: 'stops shorter and stays straight; pushes wide braking into a turn' },
+    rear: { name: 'Brake bias rearward', price: 40, bias: .54, note: 'the tail comes round braking into a corner' },
+  },
+  diff: {
+    open: { name: 'Open differential', price: 0, note: 'what it came with' },
+    lsd: { name: 'Limited-slip diff', price: 280, cap: 1.08, hold: .5, note: 'puts the power down out of corners; holds a drift on the throttle' },
+  },
+  turbo: {
+    none: { name: 'No turbo', price: 0, note: 'what it came with' },
+    kit: { name: 'Turbo kit', price: 600, pull: 1.16, top: 1.06, power: 1.1, spool: 1.4, note: 'a big shove once it spools up; lag below that' },
+  },
+  // accel: the pull off the line and through the gears; power: how long it keeps pulling as the speed builds (what
+  // the top speed comes down to, against the air); limit: top gear runs out of revs at this share of the speed the
+  // air would hold it to; final: the gearing (revs at a speed: shorter gears rev higher)
+  engine: {
+    stock: { name: 'Stock engine', price: 0, note: 'what it came with' },
+    remap: { name: 'ECU remap', price: 350, accel: 1.06, power: 1.08, note: 'a little more everywhere, no lag' },
+    race: { name: 'Race engine', price: 900, accel: 1.12, power: 1.18, note: 'built: much stronger, all the way up' },
+  },
+  gears: {
+    stock: { name: 'Stock gearbox', price: 0, note: 'what it came with' },
+    short: { name: 'Short gears', price: 260, accel: 1.15, limit: .9, final: 1.08, note: 'quicker off the line and through the gears; a lower top speed' },
+    long: { name: 'Long gears', price: 260, accel: .92, power: 1.2, final: .94, note: 'slower to pull; taller, so more top speed' },
+  },
+};
+const TUNE_SLOTS = ['tyres', 'springs', 'brakes', 'diff', 'turbo', 'engine', 'gears'];
+const TUNE_STOCK = { tyres: 'street', springs: 'stock', brakes: 'stock', diff: 'open', turbo: 'none', engine: 'stock', gears: 'stock' };
+// a spoiler (c.look.wing: seen, so other players see it too): downforce, a share more weight on the back wheels at
+// 100 km/h (and half that on the front), going up with the speed squared; its drag costs a little top speed
+const WINGS = {
+  lip: { name: 'Ducktail spoiler', price: 180, down: .06, drag: 1.01, note: 'a little more grip at the back at speed' },
+  wing: { name: 'Rear wing', price: 320, down: .14, drag: 1.04, note: 'planted at speed; a touch less top end' },
+};
+const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz: 1, roll: 1, cg: 1, kerb: 1, bias: .65, stop: 1, cap: 1, hold: 0, pull: 1, top: 1, power: 1, spool: 0, turbo: false, accel: 1, final: 1, limit: 0, down: 0, drag: 1 });
+// what's fitted in each slot (stock where nothing is)
+const tuneOf = (c, slot) => TUNING[slot][c?.tune?.[slot]] ? c.tune[slot] : TUNE_STOCK[slot];
+// the car's tuning, worked out: multipliers on its grip and the rest (TUNE_PLAIN for a stock car)
+function carTune(c) {
+  const t = c?.tune, wg = WINGS[c?.look?.wing];
+  if (!t && !wg) return TUNE_PLAIN;
+  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '');
+  if (c.tuneSpec?.key === key) return c.tuneSpec;
+  const ty = TUNING.tyres[tuneOf(c, 'tyres')], sp = TUNING.springs[tuneOf(c, 'springs')], br = TUNING.brakes[tuneOf(c, 'brakes')];
+  const df = TUNING.diff[tuneOf(c, 'diff')], tb = TUNING.turbo[tuneOf(c, 'turbo')], en = TUNING.engine[tuneOf(c, 'engine')], gb = TUNING.gears[tuneOf(c, 'gears')];
+  return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
+    hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, stop: br.stop ?? 1, cap: df.cap ?? 1, hold: df.hold ?? 0,
+    pull: tb.pull ?? 1, top: tb.top ?? 1, power: (tb.power ?? 1) * (en.power ?? 1) * (gb.power ?? 1), spool: tb.spool ?? 0, turbo: !!tb.spool,
+    accel: (en.accel ?? 1) * (gb.accel ?? 1), final: gb.final ?? 1, limit: gb.limit ?? 0, down: wg?.down ?? 0, drag: wg?.drag ?? 1 };
+}
+// the turbo's boost: spools up with the throttle down and the revs past 45% of the redline (lag: about 1/spool s),
+// drops quickly off it; the pull it adds (vehicleStep)
+function turboStep(c, thr, dt, spec = carTune(c)) {
+  if (!spec.spool) { c.spool = 0; return 1; }
+  const E = carEngine(c), want = thr > .3 && (c.rpm || 0) > E.red * .45 ? 1 : 0;
+  c.spool = clamp((c.spool || 0) + (want ? spec.spool : -3) * dt, 0, 1);
+  return 1 + (spec.pull - 1) * c.spool;
+}
+// fit something (garage-ui.js): true if it changed anything
+function fitTune(c, slot, key) {
+  if (!TUNING[slot]?.[key] || tuneOf(c, slot) === key) return false;
+  c.tune = { ...(c.tune || {}), [slot]: key };
+  if (key === TUNE_STOCK[slot]) delete c.tune[slot];
+  if (!Object.keys(c.tune).length) delete c.tune;
+  c.tuneSpec = null; c.spool = 0;
+  return true;
+}
+// ---- the look
+const LOOK_RIMS = { factory: 'As it came', alloy: 'Silver alloys', sport: 'Ten-spoke', dark: 'Dark alloys', steel: 'Steelies', chrome: 'Chrome' };
+const LOOK_COLS = [RED, BLUE, GREEN, WHITE, YEL, ORANGE, MAG, CYAN, GRAY, BRICK]; // (the respray's colours)
+const LOOK_PRICE = { paint: 100, stripe: 60, rims: 140, tint: 80, glow: 150 }; // (the spoilers' prices: WINGS)
+// the saved forms, checked (save.js): anything not one of the choices is dropped
+function loadTune(o) {
+  if (!o || typeof o !== 'object') return undefined;
+  const t = {};
+  for (const s of TUNE_SLOTS) if (typeof o[s] === 'string' && TUNING[s][o[s]] && o[s] !== TUNE_STOCK[s]) t[s] = o[s];
+  return Object.keys(t).length ? t : undefined;
+}
+function loadLook(o) {
+  if (!o || typeof o !== 'object') return undefined;
+  const l = {};
+  if (o.stripe === -1 || LOOK_COLS.includes(o.stripe)) l.stripe = o.stripe;
+  if (typeof o.rims === 'string' && LOOK_RIMS[o.rims] && o.rims !== 'factory') l.rims = o.rims;
+  if (o.tint === 1) l.tint = 1;
+  if (LOOK_COLS.includes(o.glow)) l.glow = o.glow;
+  if (typeof o.wing === 'string' && WINGS[o.wing]) l.wing = o.wing;
+  return Object.keys(l).length ? l : undefined;
+}
+// ===== the rolling road at the AUTO REPAIR (DRIVING_PLAN.md tier 5: tuning, "a test drive or dyno readout"): what the
+// car does, worked out by running a copy of it on the same tyre model you drive (vehicleStep), on a dry road with
+// fresh tyres and the aids on: 0-100 km/h flat out on Shift, its top speed, the distance it stops in from 100, and the
+// most it'll hold round a steady corner at 72 km/h. The garage shows it under the car's name, and next to each part
+// what fitting it would change (garage-ui.js), the way a tuning shop's sheet would.
+const DYNO = {
+  dt: 1 / 30,
+  hundred: 100 / 36, // 100 km/h, units/s
+  corner: 2,         // 72 km/h, for the cornering grip
+  maxT: 45,          // flat out this long at most, for the top speed (s)
+};
+const dynoCache = new Map();
+// a copy of car c to run, with tune / look in place of its own if given
+function dynoCopy(c, tune = c.tune, look = c.look) {
+  return { kind: c.kind || 'car', type: c.type, model: c.model, handling: c.handling, top: c.top, boost: c.boost, tune: tune ? { ...tune } : undefined, look: look ? { ...look } : undefined, v: 0, travelA: 0, yawV: 0 };
+}
+// one run: ctl(t, car) -> { f, s, done } each step; the copy's state at the end, how long it took and how far it went
+function dynoRun(c, v0, ctl, maxT) {
+  const H = c.handling || vehicleStats(c), top = (c.boost || H.boost);
+  c.v = v0; c.travelA = 0; c.yawV = 0; c.steerA = 0; c.lonA = 0; c.gear = null; c.rpm = null; c.shiftT = 0; c.cutT = 0; c.turbo = 0;
+  let a = 0, t = 0, dist = 0, peakLat = 0, latSum = 0, latN = 0;
+  for (; t < maxT; t += DYNO.dt) {
+    T += DYNO.dt;
+    const k = ctl(t, c); if (k.done) break;
+    a = vehicleStep(c, a, { f: k.f || 0, s: k.s || 0, hand: false, top, H, brake: H.brake, accel: H.accel, traction: 1, assist: 1 }, DYNO.dt);
+    dist += Math.abs(c.v) * DYNO.dt; peakLat = Math.max(peakLat, Math.abs(c.latA || 0));
+    if (k.lat) { latSum += Math.abs(c.latA || 0); latN++; }
+  }
+  return { t, dist, v: c.v, peakLat, lat: latN ? latSum / latN : 0 };
+}
+// the sheet: { t60, t100: s to 60 and 100 km/h, top: km/h, stop: m from 100, grip: g round the corner }
+function carDyno(c, tune = c.tune, look = c.look) {
+  const key = [c.kind, c.type, c.model, c.top, c.boost, JSON.stringify(tune || {}), look?.wing || ''].join('|');
+  if (dynoCache.has(key)) return dynoCache.get(key);
+  const T0 = T; // (the copy runs on the game clock, moved on and put back: the gearbox and the limiter time by it)
+  try {
+    let at60 = null, at100 = null, topV = 0, mark = 0, markT = 0; // (flat out till the speed stops climbing: 60 and 100 on the way, then the top)
+    dynoRun(dynoCopy(c, tune, look), 0, (t, x) => {
+      if (at60 == null && x.v >= DYNO.hundred * 0.6) at60 = t;
+      if (at100 == null && x.v >= DYNO.hundred) at100 = t;
+      topV = Math.max(topV, x.v);
+      if (t - markT >= 1) { if (x.v - mark < 0.004 && t > 3) return { done: true }; mark = x.v; markT = t; }
+      return { f: 1 };
+    }, DYNO.maxT);
+    const stop = dynoRun(dynoCopy(c, tune, look), DYNO.hundred, (t, x) => x.v <= 0.01 ? { done: true } : { f: -1 }, 10);
+    const corner = dynoRun(dynoCopy(c, tune, look), DYNO.corner, (t, x) => ({ s: 1, f: x.v < DYNO.corner ? 0.6 : 0, lat: t > 1.5 }), 3);
+    const out = { t60: at60 ?? Infinity, t100: at100 ?? Infinity, top: topV * 36, stop: stop.dist * 10, grip: corner.lat * 10 / 9.81 };
+    dynoCache.set(key, out);
+    return out;
+  } finally { T = T0; }
+}
+const dynoLine = d => `0-100 ${Number.isFinite(d.t100) ? d.t100.toFixed(1) + ' s' : '-'} · top ${Math.round(d.top)} km/h · 100-0 in ${Math.round(d.stop)} m · ${d.grip.toFixed(2)} g`;
+// what fitting a part would change against what's on it now: the figures that move, as "+6 km/h", "-0.4 s"...
+function dynoDiff(now, then) {
+  const out = [];
+  const add = (k, d, unit, places, better) => { if (Math.abs(d) >= (places ? 0.05 : 0.5)) out.push({ k, text: `${d > 0 ? '+' : '-'}${Math.abs(d).toFixed(places)}${unit}`, better: better(d) }); };
+  if (Number.isFinite(now.t100) && Number.isFinite(then.t100)) add('0-100', then.t100 - now.t100, ' s', 1, d => d < 0);
+  else if (Number.isFinite(now.t60) && Number.isFinite(then.t60)) add('0-60', then.t60 - now.t60, ' s', 1, d => d < 0);
+  add('top', then.top - now.top, ' km/h', 0, d => d > 0);
+  add('stop', then.stop - now.stop, ' m', 0, d => d < 0);
+  if (Math.abs(then.grip - now.grip) >= 0.03) // (less is the noise of a run, not the part)
+    out.push({ k: 'grip', text: `${then.grip > now.grip ? '+' : '-'}${Math.abs(then.grip - now.grip).toFixed(2)} g`, better: then.grip > now.grip });
+  return out;
+}
+// the four bars a tuning sheet shows, out of 10: [name, filled, what it says] (one that never makes 100: a sliver of
+// acceleration)
+function dynoBars(d) {
+  const n = (v, lo, hi) => Math.round(clamp((v - lo) / (hi - lo), 0, 1) * 10);
+  return [
+    ['Speed', n(d.top, 80, 160), `${Math.round(d.top)} km/h`],
+    ['Acceleration', Number.isFinite(d.t100) ? n(-d.t100, -9, -2) : Number.isFinite(d.t60) ? 1 : 0, Number.isFinite(d.t100) ? `0-100 ${d.t100.toFixed(1)}s` : Number.isFinite(d.t60) ? `0-60 ${d.t60.toFixed(1)}s` : ''],
+    ['Braking', n(-d.stop, -20, -8), ''],
+    ['Grip', n(d.grip, 0.9, 2.1), ''],
+  ];
 }
 // ===== hunger, thirst and health. Food fills `food`, drink fills `drink` (0-100); both run down as you play
 // (real time: neither fast-forward nor a night's sleep speeds them up), thirst a little faster. They never hurt you:
@@ -3221,6 +4048,13 @@ for (let k = 0; k < 28; k++) {
 // landmark, construction-site and industrial props. Fences and shipping containers are real boxes (solids): drawn
 // with drawBox and solid to walk or drive into. {x, y, c, s: long axis, hl, hw, z0, z1, kind, k: a per-thing seed}
 const extras = [], cranes = [], stacks = [], solids = [], radios = [], potties = [];
+// the drift run's yard (street-races.js): the container superblock in the Docks (else the first one). A function, as
+// the superblocks move when the world's laid out (world-bootstrap.js) and the answer has to follow them
+function driftPadBlock() {
+  const sup = SUPER.filter(r => r[4] === 'yard').map(([x0, y0, x1, y1]) => ({ x0, y0, x1, y1, docks: districtName(x0, y0) === 'industrial' }));
+  return sup.find(r => r.docks) || sup[0] || null;
+}
+function driftYardAt(bx, by) { const p = driftPadBlock(); return p && bx >= p.x0 && bx <= p.x1 && by >= p.y0 && by <= p.y1 ? p : null; }
 const solidBox = (x, y, alongX, hl, hw, z0, z1, kind, k) => solids.push({ x, y, c: alongX ? 1 : 0, s: alongX ? 0 : 1, hl, hw, z0, z1, kind, k });
 for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
   const X = bx * 8, Y = by * 8, lm = landmarkOf.get(bi(bx, by)), kind = blockKind(bx, by);
@@ -3233,15 +4067,16 @@ for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) {
     // a portapotty or two inside the fence, doors facing the site (west: the box's -u end, face 2)
     for (let k = 0, n = hash(bx, by, 95) < 0.5 ? 2 : 1; k < n; k++) { solidBox(X + 7.3, Y + 2.95 + k * 0.15, true, 0.06, 0.065, 0, 0.23, 'potty', bx * 13 + by + k); potties.push(solids[solids.length - 1]); }
   }
+  const pad = kind === 'yard' && driftYardAt(bx, by); // (the Docks yard kept clear for the drift run, street-races.js: no containers, only the fence round it)
   if (kind === 'yard') { // container stacks on a loose grid (so they never overlap), a chain-link fence with gates
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 6 && !pad; k++) {
       if (hash(bx, by, k * 3 + 43) < 0.2) continue; // an empty bay
       const col = k & 1, row = k >> 1, x = X + 3.2 + col * 2.6 + (hash(bx, by, k * 3 + 40) - 0.5) * 0.4, y = Y + 3 + row * 1.9 + (hash(bx, by, k * 3 + 41) - 0.5) * 0.3;
       const n = 1 + (hash(bx, by, k * 3 + 42) * 3 | 0), alongX = hash(bx, by, k * 3 + 44) > 0.25;
       for (let lv = 0; lv < n; lv++) solidBox(x, y, alongX, 0.6, 0.125, lv * 0.26, lv * 0.26 + 0.25, 'container', bx * 31 + by * 7 + k * 3 + lv);
     }
-    for (const s of [3.5, 6.5]) for (const [x, y, ax] of [[s, 2.1, 1], [s, 7.9, 1], [2.1, s, 0], [7.9, s, 0]])
-      solidBox(X + x, Y + y, ax, 1.2, 0.01, 0, 0.2, 'chain', 0);
+    for (const s of [3.5, 6.5]) for (const [x, y, ax, out] of [[s, 2.1, 1, by === pad?.y0], [s, 7.9, 1, by === pad?.y1], [2.1, s, 0, bx === pad?.x0], [7.9, s, 0, bx === pad?.x1]])
+      if (!pad || out) solidBox(X + x, Y + y, ax, 1.2, 0.01, 0, 0.2, 'chain', 0);
   }
   if (districtOf(bx, by) === 'industrial' && !kind && hash(bx, by, 51) < 0.45) { // a smokestack on the warehouse roof
     const x = X + 3 + hash(bx, by, 52) * 4, y = Y + 3 + hash(bx, by, 53) * 4;
@@ -5575,6 +6410,7 @@ function sceneRoute(c) {
 const BODIES = [RED, BLUE, WHITE, TAXI, TAXI, GREEN, GRAY];
 // World units are 10m: 72km/h, 4.5m/s² acceleration and 9m/s² braking.
 const COP_CAR_SPEED = 2, COP_CAR_ACCEL = 0.45, COP_CAR_BRAKE = 0.9;
+const CRUISER_CORNER = 1.1; // the speed a cruiser takes a right-angle corner at, flat out (smaller turns faster: steerCruiser)
 const CAR_FOOTPRINTS = { car: [0.24, 0.11], amb: [0.25, 0.1], fire: [0.37, 0.1] };
 for (const t of ['hatch', 'suv', 'pickup', 'van']) CAR_FOOTPRINTS[t] = [VEHICLES[t][0] + 0.03, VEHICLES[t][1] + 0.02]; // (as an ordinary car's is round its body)
 function carFootprint(c) {
@@ -5588,6 +6424,7 @@ function carPersonOverlap(c,p,x=c.x,y=c.y,hx=c.hx,hy=c.hy) {
 }
 // Minimum separating translation between two rotated bodies, with toroidal world coordinates.
 function carContact(c, o, x = c.ex, y = c.ey, hx = c.hx, hy = c.hy) {
+  if (c.towed === o || o.towed === c) return null; // (a tow truck and what's on its hook: tow-job.js)
   const rx = rel(o.ex - x), ry = rel(o.ey - y);
   if (Math.abs(rx) > 0.95 || Math.abs(ry) > 0.95) return null;
   const [hl, hw] = carFootprint(c), [ol, ow] = carFootprint(o);
@@ -5602,8 +6439,40 @@ function carContact(c, o, x = c.ex, y = c.ey, hx = c.hx, hy = c.hy) {
   }
   return { depth, nx, ny };
 }
+// Two cars pressed into each other (a shove, or one driving into the other at a crawl) are pushed apart the shortest way
+// out, each by its share (the lighter one goes further); if a wall stops one of them, the other takes all of it.
+// Another player's car stays put: theirs to move. Returns whether c is clear of every car afterwards.
+// would c, moved to (x, y), be further into o than it is now?
+function carIntrudes(c, o, x, y, hx = c.hx, hy = c.hy) {
+  const h = carContact(c, o, x, y, hx, hy);
+  return !!h && h.depth > (carContact(c, o)?.depth ?? 0) + 1e-4;
+}
+function separateCars(c) {
+  const shift = (car, dx, dy) => {
+    if (!dx && !dy) return true;
+    const x = worldCoord(car.x + dx), y = worldCoord(car.y + dy);
+    if (!carBodyClear(x, y, car.hx, car.hy, ...carFootprint(car)) || isWater(x, y)) return false;
+    car.x = x; car.y = y; car.ex = worldCoord(car.ex + dx); car.ey = worldCoord(car.ey + dy);
+    if (car === me && mode === 'drive') { px = x; py = y; }
+    return true;
+  };
+  let clear = true;
+  for (const o of cars) {
+    if (o === c || o.hidden) continue;
+    const hit = carContact(c, o, c.x, c.y, c.hx, c.hy);
+    if (!hit) continue;
+    const d = hit.depth + 0.002, share = o.remote ? 1 : carMass(o) / (carMass(c) + carMass(o));
+    const ok = share < 1 && shift(c, -hit.nx * d * share, -hit.ny * d * share) && (shift(o, hit.nx * d * (1 - share), hit.ny * d * (1 - share)) || shift(c, -hit.nx * d * (1 - share), -hit.ny * d * (1 - share)))
+      || shift(c, -hit.nx * d, -hit.ny * d) || !o.remote && shift(o, hit.nx * d, hit.ny * d);
+    clear &&= ok;
+  }
+  return clear;
+}
 function resolveCruiserContact(c, o, hit) {
-  const { nx, ny } = hit, depth = hit.depth + 0.0001;
+  const { nx, ny } = hit, depth = hit.depth + 0.0001, spinBefore = o.yawV || 0;
+  const ca0 = c.travelA ?? Math.atan2(c.hy, c.hx), oa0 = o.travelA ?? Math.atan2(o.hy, o.hx);
+  const closing0 = (Math.cos(ca0) * c.v - Math.cos(oa0) * o.v) * nx + (Math.sin(ca0) * c.v - Math.sin(oa0) * o.v) * ny;
+  const knock = carImpulse(c, o, c.x, c.y, c.hx, c.hy, nx, ny, !!o.remote); // (where they touch, before they're parted: vehicle-physics.js)
   const movingPlayer = o === me && mode === 'drive', share = movingPlayer ? depth / 2 : 0;
   const ox = worldCoord(o.x + nx * share), oy = worldCoord(o.y + ny * share);
   const canPush = share && carBodyClear(ox, oy, o.hx, o.hy, ...carFootprint(o)) && !isWater(ox, oy);
@@ -5611,18 +6480,18 @@ function resolveCruiserContact(c, o, hit) {
   if (!carBodyClear(cx, cy, c.hx, c.hy, ...carFootprint(c)) || isWater(cx, cy)) return false;
   c.x = cx; c.y = cy;
   if (canPush) { o.x = ox; o.y = oy; o.ex = ox; o.ey = oy; px = ox; py = oy; }
-  const ca = c.travelA ?? Math.atan2(c.hy, c.hx), oa = o.travelA ?? Math.atan2(o.hy, o.hx);
-  const closing = (Math.cos(ca) * c.v - Math.cos(oa) * o.v) * nx + (Math.sin(ca) * c.v - Math.sin(oa) * o.v) * ny;
+  const closing = closing0;
   if (closing > 0) {
     if(c.pursuit)c.contactRecoveryT=T+1.3;
     // Impact requires actual body contact; following someone's bumper alone cannot spin them out.
     const rear = rel(c.x - o.x) * o.hx + rel(c.y - o.y) * o.hy;
     if (c.pursuit && movingPlayer && closing > 0.35 && Math.abs(o.v) > 0.7 && rear < -0.06 && Math.abs(nx * o.hy - ny * o.hx) > 0.5) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
+      o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
-    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 16 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 10 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
-    c.v *= c.pursuit ? .55 : .15;
-    if (movingPlayer) o.v *= 0.65;
+    if (closing > 0.5) { damageCar(o, (closing - 0.5) * 10 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 6 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
+    if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
+    if (knock > 0.15 && !playerCar(o)) knockLoose(o);
   }
   c.ex = c.x; c.ey = c.y; c.routeT = 0;
   return true;
@@ -5639,6 +6508,13 @@ function carBodyClear(x, y, hx, hy, hl = 0.24, hw = 0.11) {
     if (Math.abs(qx) < ex + 0.5 && Math.abs(qy) < ey + 0.5 && Math.abs(qx * hx + qy * hy) < hl + diagonal && Math.abs(-qx * hy + qy * hx) < hw + diagonal) return false;
   }
   return architectureCarClear(x, y, hx, hy, hl, hw) && landmarkCarClear(x, y, hx, hy, hl, hw) && gasCarClear(x, y, hx, hy, hl, hw) && streetSceneCarClear(x,y,hx,hy,hl,hw) && skateRampCarClear(x, y, hx, hy, hl, hw);
+}
+// how much of a car's footprint at (x, y) is clear of the solid world: 1 all of it; else the largest of 0.8, 0.6, 0.4,
+// 0.2 of it (about its middle) that is, or 0 (main.js: a car stuck inside something can still drive out of it)
+function carClearScale(x, y, hx, hy, hl = 0.24, hw = 0.11) {
+  if (carBodyClear(x, y, hx, hy, hl, hw)) return 1;
+  for (const k of [0.8, 0.6, 0.4, 0.2]) if (carBodyClear(x, y, hx, hy, hl * k, hw * k)) return k;
+  return 0;
 }
 // A short local route around buildings for a cruiser in close pursuit. The wider street network still handles
 // dispatch from far away; nearby cruisers can leave their lane, reverse and intercept rather than circling a block.
@@ -5662,28 +6538,51 @@ function pursuitRoute(c, tx, ty) {
   if (best === last && !map[last]) path.unshift([tx, ty]);
   return path.reverse();
 }
-function steerCruiser(c, tx, ty, speed, dt, arrive = true) {
+// A cruiser (or an ambulance or fire engine on a call) heading for (tx, ty). Above a crawl it drives on the tyres like
+// your car does (vehicle-physics.js): an AI at the wheel steers for the heading it wants, brakes for the corner after
+// `next` (the route's following point), and can run wide or slide on a wet road. At a crawl it manoeuvres as before,
+// swinging straight round to its goal, so it can still stop on a spot, merge into a lane and box you in.
+const CRUISER_CRAWL = 0.3;
+function steerCruiser(c, tx, ty, speed, dt, arrive = true, next = null) {
   const vx = rel(tx - c.x), vy = rel(ty - c.y), distance = Math.hypot(vx, vy), oldAngle = Math.atan2(c.hy, c.hx);
   const traction = roadTraction(c.x, c.y), braking = COP_CAR_BRAKE * (0.55 + traction * 0.45);
-  if (distance < 0.025 && arrive) { c.v = 0; c.brake = true; return; }
+  if (distance < 0.025 && arrive) { c.v = 0; c.brake = true; c.yawV = 0; return; }
   const wantedAngle = Math.atan2(vy, vx), turn = mod(wantedAngle - oldAngle + Math.PI, TAU) - Math.PI;
   // Brake before reversing direction or arriving. Slow turns align the tyres instead of orbiting the goal.
-  const turnRate = c.v < 0.3 ? 3.2 : 1.8;
-  const angle = oldAngle + clamp(turn, -turnRate * dt, turnRate * dt);
   let targetSpeed = Math.min(speed, COP_CAR_SPEED);
   if (arrive) targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * braking * Math.max(0, distance - 0.02)));
   targetSpeed *= Math.max(0, Math.cos(turn));
-  c.brake = targetSpeed < c.v;
-  c.v += clamp(targetSpeed - c.v, -braking * dt, COP_CAR_ACCEL * (c.contactRecoveryT>T?2:1) * (0.75 + traction * 0.25) * dt);
-  c.travelA ??= oldAngle;
-  const slip = mod(angle - c.travelA + Math.PI, TAU) - Math.PI;
-  c.travelA += slip * (1 - Math.exp(-dt * 12 * traction));
-  if (c.v < 0.3) c.travelA = angle;
-  const step = Math.min(distance, c.v * dt), samples = Math.max(1, Math.ceil(step / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
+  if (next) { // the corner after this point: no faster at it than the tyres will take round it
+    const turnThere = Math.abs(mod(Math.atan2(rel(next[1] - ty), rel(next[0] - tx)) - wantedAngle + Math.PI, TAU) - Math.PI);
+    if (turnThere > 0.3) targetSpeed = Math.min(targetSpeed, Math.sqrt(CRUISER_CORNER ** 2 / turnThere + 2 * braking * distance));
+  }
+  const pull = COP_CAR_ACCEL * (c.contactRecoveryT>T?2:1) * (0.75 + traction * 0.25);
+  let angle;
+  if (Math.abs(c.v) < CRUISER_CRAWL) {
+    const turnRate = c.v < 0.3 ? 3.2 : 1.8;
+    angle = oldAngle + clamp(turn, -turnRate * dt, turnRate * dt);
+    c.brake = targetSpeed < c.v;
+    c.v += clamp(targetSpeed - c.v, -braking * dt, pull * dt);
+    c.travelA ??= oldAngle;
+    const slip = mod(angle - c.travelA + Math.PI, TAU) - Math.PI;
+    c.travelA += slip * (1 - Math.exp(-dt * 12 * traction));
+    if (c.v < 0.3) c.travelA = angle;
+    c.yawV = dt > 0 ? (angle - oldAngle) / dt : 0; c.slide = 0; c.lonA = c.latA = 0;
+  } else {
+    // the driver: aim the yaw rate at the heading error, then the wheel angle that gives that yaw rate
+    const H = vehicleStats(c), u = c.v, L = 2 * vehicleDims(c)[0] * .62;
+    const yawWant = clamp(4 * turn, -2.2, 2.2) - 0.25 * ((c.yawV || 0) - clamp(4 * turn, -2.2, 2.2));
+    const s = clamp(Math.atan(yawWant * L / Math.max(u, 0.1)) / steerLock(u, H), -1, 1);
+    let f = u > targetSpeed ? -clamp((u - targetSpeed) * 4, 0, 1) : clamp((targetSpeed - u) * 4, 0, 1);
+    c.travelA ??= oldAngle;
+    angle = vehicleStep(c, oldAngle, { f, s, hand: false, top: Math.min(speed, COP_CAR_SPEED), H, brake: braking / 2.5, accel: pull, traction, assist: 1, power: 2.4 }, dt);
+    c.brake = f < 0;
+  }
+  const ox = c.x, oy = c.y, step = Math.min(distance, c.v * dt), samples = Math.max(1, Math.ceil(step / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
   const sx = Math.cos(c.travelA) * step / samples, sy = Math.sin(c.travelA) * step / samples;
   for (let k = 1; k <= samples; k++) {
     const ha = oldAngle + (angle - oldAngle) * k / samples, nhx = Math.cos(ha), nhy = Math.sin(ha), nx = worldCoord(c.x + sx), ny = worldCoord(c.y + sy);
-    if (!carBodyClear(nx, ny, nhx, nhy, ...carFootprint(c)) || isWater(nx, ny)) { c.v = 0; c.travelA = oldAngle; c.routeT = 0; break; }
+    if (!carBodyClear(nx, ny, nhx, nhy, ...carFootprint(c)) || isWater(nx, ny)) { c.v = 0; c.yawV = 0; c.travelA = oldAngle; c.routeT = 0; break; }
     const other = (c.near || cars).find(o => o !== c && carContact(c, o, nx, ny, nhx, nhy));
     if (other) {
       const hit = carContact(c, other, nx, ny, nhx, nhy);
@@ -5694,7 +6593,79 @@ function steerCruiser(c, tx, ty, speed, dt, arrive = true) {
     }
     c.x = nx; c.y = ny; c.hx = nhx; c.hy = nhy;
   }
+  if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (sliding: rubber on the road, main.js)
   c.off = 0; c.ex = c.x; c.ey = c.y;
+  carVertical(c, dt); // (airtime: vehicle-physics.js)
+}
+// A car knocked out of its lane (or off its spot, parked): it slides on its tyres (vehicle-physics.js), the driver
+// standing on the brakes, or for a parked car the handbrake holding it, until it stops. Whatever it runs into, it
+// knocks in turn. Stopped, a driven one sits a moment (shaken) and then pulls back into the traffic; a parked one
+// stays where it ended up.
+// the lane a car knocked out of the traffic drives back into: the one running the way it's facing, a little ahead of it
+// (if that's road and there's room), else wherever a cruiser would go back to (crime.js)
+function rejoinLane(c) {
+  const vert = Math.abs(c.hy) > Math.abs(c.hx), dir = Math.sign(vert ? c.hy : c.hx) || 1;
+  for (const ahead of [0.7, 1.2, 0.3]) {
+    const l = vert ? { x: worldCoord(Math.round((c.x - 1) / 8) * 8 + 1 + 0.4 * dir), y: worldCoord(c.y + dir * ahead), hx: 0, hy: dir }
+      : { x: worldCoord(c.x + dir * ahead), y: worldCoord(Math.round((c.y - 1) / 8) * 8 + 1 - 0.4 * dir), hx: dir, hy: 0 };
+    if ((ROAD[idx(Math.floor(l.x), Math.floor(l.y))] === 1 || ROAD[idx(Math.floor(l.x), Math.floor(l.y))] === 2) && near(l.x, l.y, c.x, c.y) < 1.6
+      && carBodyClear(l.x, l.y, l.hx, l.hy) && !cars.some(o => o !== c && carContact(c, o, l.x, l.y, l.hx, l.hy))) return l;
+  }
+  return policeReturnLane(c);
+}
+function knockLoose(c) {
+  if (playerCar(c) || c.remote || c.pursuit || c.merging || c.racer) return; // (a cruiser's driver keeps driving; yours is yours; a racer races on: street-races.js)
+  c.loose = true; c.pit = null; c.pass = null; c.off = 0; c.laneYaw = null; c.x = c.ex; c.y = c.ey;
+}
+const SHOVE_DRAG = 0.5; // units/s^2: a car being pushed along on its locked tyres (a saloon pulls about 1 from rest, so the two creep up to speed)
+function stepLooseCar(c, dt) {
+  const oldAngle = Math.atan2(c.hy, c.hx), traction = roadTraction(c.x, c.y), H = vehicleStats(c), driven = !c.parked && !c.wrecked;
+  c.travelA ??= oldAngle;
+  // a driver stands on the brakes; a parked car has its handbrake on; one you bailed out of (c.rolling) has nobody at
+  // the controls: it rolls on in gear, slowing only as the engine and the air hold it back
+  // being shoved along by a car under power (main.js: c.shovedT), whichever way it's pointing (a roadblock's cruiser
+  // is pushed sideways): its tyres skid, a steady drag less than a car's pull from a standstill, so the car pushing
+  // it gets it moving, slowly
+  const nobody = !!c.rolling, shoved = T - (c.shovedT ?? -9) < 0.15;
+  let angle;
+  if (shoved) {
+    c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), SHOVE_DRAG * dt); c.yawV = (c.yawV || 0) * Math.exp(-4 * dt); c.slide = 1;
+    angle = oldAngle + c.yawV * dt;
+  } else angle = vehicleStep(c, oldAngle, { f: nobody ? 0 : c.v >= 0 ? -1 : 1, s: 0, hand: !driven && !nobody, top: 0, H,
+    brake: nobody ? 0 : (0.55 + traction * 0.45) * H.brake * (driven ? 1 : 0.5), accel: 0, traction, assist: driven ? 1 : 0 }, dt);
+  if (nobody) c.v -= Math.sign(c.v) * Math.min(Math.abs(c.v), 0.12 * dt); // (and the tyres' own drag, which brings it to rest at last)
+  const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldAngle) / 0.06));
+  const sx = Math.cos(c.travelA) * c.v * dt / n, sy = Math.sin(c.travelA) * c.v * dt / n;
+  for (let k = 1; k <= n; k++) {
+    const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
+    if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
+      if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
+      if (Math.abs(c.v) > 0.3) carWoundToward(c, Math.cos(c.travelA) * Math.sign(c.v), Math.sin(c.travelA) * Math.sign(c.v), crashDamage(Math.abs(c.v)) * 0.5, Math.abs(c.v), hx, hy);
+      c.v = 0; c.yawV = 0; break;
+    }
+    const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));
+    if (other) { // (into another car: it takes the knock and comes loose too; this one stops where it was)
+      const hit = carContact(c, other, x, y, hx, hy), closing = carImpulse(c, other, x, y, hx, hy, hit.nx, hit.ny, !!other.remote || playerCar(other));
+      if (closing > CRASH_V) { damageCar(c, crashDamage(closing) * 0.6); damageCar(other, crashDamage(closing) * 0.6); }
+      if (closing > 0.15) knockLoose(other);
+      break;
+    }
+    c.x = x; c.y = y; c.hx = hx; c.hy = hy;
+  }
+  if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy);
+  const sp = Math.abs(c.v);
+  if (sp > 0.4) { // somebody in the way: knocked flat (people.js), and it ploughs on, slower
+    const sg = Math.sign(c.v), bx = c.x + c.hx * 0.22 * sg, by = c.y + c.hy * 0.22 * sg;
+    const p = [...people, ...footCops].find(q => !q.hidden && !q.down && Math.hypot(rel(q.x - bx), rel(q.y - by)) < 0.15);
+    if (p) { knockDown(p, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); c.v *= 0.6; }
+  }
+  c.ex = c.x; c.ey = c.y; c.brake = !nobody;
+  carVertical(c, dt); // (airtime: vehicle-physics.js)
+  if (Math.abs(c.v) < 0.02 && Math.abs(c.yawV || 0) < 0.05 && !c.air && !shoved) { // at rest (not while it's being pushed)
+    c.loose = c.rolling = false; c.v = 0; c.yawV = 0; c.travelA = null;
+    if (driven) { c.parked = true; c.stranded = T; } // (the driver gathers themself before pulling out: stepTraffic)
+    else c.parked = true; // (a wreck, or a parked one knocked along: it stays where it stopped, not back into the traffic)
+  }
 }
 function cruiserLineClear(c, tx, ty) {
   if (!lineOfSight(c.x, c.y, tx, ty)) return false;
@@ -5731,7 +6702,15 @@ function stepPursuitCar(c, dt) {
   const stopForOfficer = mode !== 'drive' && distance < 1.05;
   const stoppedDriver = driving && wanted.seen && Math.abs(me.v) < 0.1 && near(c.x, c.y, me.x, me.y) < 0.52;
   const before=[c.x,c.y];
-  steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : COP_CAR_SPEED, dt, direct || c.route.length <= 1);
+  // pulling up on a driver who's stopped (or nearly): it boxes them in, it doesn't ram them (that's for a car on the run)
+  const pullUp = driving && Math.abs(me.v) < 0.3 ? Math.max(0.15, Math.sqrt(2 * COP_CAR_BRAKE * 0.55 * Math.max(0, distance - 0.55))) : COP_CAR_SPEED;
+  // once it's hit you, it sits on your bumper: no faster than you're getting away from it, and a touch slower, or it would shove you along
+  let hold = COP_CAR_SPEED;
+  if (driving && c.contactRecoveryT > T && near(c.x, c.y, me.x, me.y) < 0.62) {
+    const [vx, vy] = carVelocity(me), d = near(c.x, c.y, me.x, me.y) || 1;
+    hold = Math.max(0, (vx * rel(me.x - c.x) + vy * rel(me.y - c.y)) / d * 0.85 - 0.05); // (dropping back a touch)
+  }
+  steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : Math.min(COP_CAR_SPEED, pullUp, hold), dt, direct || c.route.length <= 1, !direct && c.route[1]);
   const facing=(rel(goal[0]-c.x)*c.hx+rel(goal[1]-c.y)*c.hy)/(near(c.x,c.y,...goal)||1);
   c.stuckT=facing>.5&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,...before)<.05*dt?(c.stuckT||0)+dt:0;
   if(c.stuckT>.45){
@@ -5936,11 +6915,17 @@ function parkedCarAt(x, y, pad) {
 
 // ponytail: pairwise deadlocks are broken by id; a 3+ car loop in one intersection could still lock (rare at this density)
 function stepTraffic(dt, t, everywhere = false) {
+  if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
+  if (typeof stepTrafficSlips === 'function') stepTrafficSlips(dt); // (a car on black ice or oil losing it: traffic-slips.js)
   stepPeople(dt, t, everywhere);
   for (let k = cars.length - 1; k >= 0; k--) { // left behind: back into the traffic, mended; a wreck's towed away
     const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
     if(c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
     if (c.ev && c.mine && !c.player && c.parked && d > 45) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
+    if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
+      c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
+    }
+    if (c.towCall || c.towed) continue; // (a tow call, or on the hook: tow-job.js)
     if (c.owned || playerCar(c) || !c.parked) continue; // (another player's car is theirs to keep or lose: net.js)
     if ((c.wrecked || c.fireT != null) && d > 30) cars.splice(k, 1);
     else if (d > 45 && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
@@ -5953,14 +6938,15 @@ function stepTraffic(dt, t, everywhere = false) {
   const cross = (c, o) => Math.abs(c.hx * o.hy - c.hy * o.hx);
   const band = (c, o) => code(c) || code(o) ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
   const carGap = (c, o) => ahead(c, o.ex, o.ey, band(c, o) + 0.25 * cross(c, o)) - (0.55 - 0.13 * cross(c, o));
-  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
+  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
   for (const c of cars) {
     c.blk = null; let best = Infinity;
     if (!live(c)) continue;
     for (const o of nearby(carGrid, c.ex, c.ey, c.near || (c.near = []))) if (o !== c) { const g = carGap(c, o); if (g < best) { best = g; c.blk = o; } }
   }
+  for (const c of cars) if (c.loose && !playerCar(c) && !c.remote) stepLooseCar(c, dt);
   for (const c of cars) {
-    if (!live(c)) continue; // driven by you, or too far away to matter
+    if (c.loose || !live(c)) continue; // driven by you, knocked loose (stepLooseCar), or too far away to matter
     if (c.waitingCrew) { c.v = 0; c.brake = true; c.ex = c.x; c.ey = c.y; continue; }
     if (c.pit) { stepPit(c, dt); continue; } // (at a gas station: gas.js)
     if (c.pursuit && c.dest && (c.pursuitDrive || Math.hypot(rel(c.dest[0] - c.x), rel(c.dest[1] - c.y)) < 18)) { stepPursuitCar(c, dt); continue; }
@@ -5976,7 +6962,7 @@ function stepTraffic(dt, t, everywhere = false) {
           goal = c.route?.[0];
           if (goal && c.route.length > 1 && Math.hypot(rel(goal[0] - c.x), rel(goal[1] - c.y)) < 0.18) { c.route.shift(); goal = c.route[0]; }
         }
-        if (goal) steerCruiser(c, goal[0], goal[1], 1.2, dt, direct || c.route.length <= 1); else c.v = 0;
+        if (goal) steerCruiser(c, goal[0], goal[1], 1.2, dt, direct || c.route.length <= 1, !direct && c.route[1]); else c.v = 0;
         continue;
       }
       c.x = l.x; c.y = l.y; c.ex = c.x; c.ey = c.y; c.hx = l.hx; c.hy = l.hy; c.merging = null; c.travelA = null; plan(c);
@@ -6019,12 +7005,28 @@ function stepTraffic(dt, t, everywhere = false) {
       Math.abs(rel(o.x - c.x) * c.hx + rel(o.y - c.y) * c.hy) < 0.55 && Math.abs(rel(o.x - c.x) * c.hy - rel(o.y - c.y) * c.hx) < 0.3);
     const pull = !code(c) && c.state !== 'scene' && c.left > 1 && line > 1 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3 && !kerbTaken && evs.some(behind);
     const taxi = c.kind === 'taxi';
-    // a parked car sitting in our lane (you leave yours wherever you get out): swing out round it, then back in
-    const passing = !taxi && !code(c) && c.near.some(o => {
-      if (o === c || !o.parked) return false;
-      const rx = rel(o.ex - c.x), ry = rel(o.ey - c.y), al = rx * c.hx + ry * c.hy;
-      return Math.abs(rx * c.hy - ry * c.hx) < 0.24 && al > -0.6 && al < 1.6;
-    });
+    // a parked car sitting in our lane (you leave yours wherever you get out; a wreck stops wherever it ends up, often
+    // across the lane at an angle): swing out far enough to clear it as it sits, or in toward the kerb if that's
+    // nearer, then back in; one that leaves no way past, wait behind it. Not alongside it till we're out far enough.
+    let passOff = 0, passWait = Infinity;
+    if (!taxi && !code(c)) {
+      const [chl, chw] = carFootprint(c);
+      let nearest = Infinity;
+      for (const o of c.near) {
+        if (o === c || !o.parked) continue;
+        const rx = rel(o.ex - c.x), ry = rel(o.ey - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
+        const [ol, ow] = carFootprint(o), cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
+        const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + 0.04;
+        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
+        nearest = al;
+        const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
+        passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
+        if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
+        else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
+      }
+    }
+    const passing = passOff !== 0;
+    if (passWait < Infinity) room_ = Math.min(room_, Math.max(0, passWait));
     // a cab you've paid to step on it: out into the oncoming lane round anything slower in front, if nothing's coming
     // and there's no junction to get through first; back in once past
     let overtake = false;
@@ -6049,7 +7051,7 @@ function stepTraffic(dt, t, everywhere = false) {
     else if (pull || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
-    else if (passing) offTarget = -0.34;
+    else if (passing) offTarget = passOff;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
     const sway = c.rush ? 1.6 : 0.6; // (a rushing cab swings out and back smartly)
     if (taxi) {
@@ -6072,7 +7074,7 @@ function stepTraffic(dt, t, everywhere = false) {
       else { room_ = 0; c.arrived = true; }
     }
 
-    const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1));
+    const target = Math.min(Math.max(0, room_ * 2.5), c.cruise * (c.rush ? 1.8 : 1)) * laneTyreCap(c); // (on a flat, it limps: vehicle-physics.js)
     c.brake = target < c.v;
     c.v = Math.min(target, c.v + (c.kind === 'police' ? COP_CAR_ACCEL : (code(c) || c.rush ? 1.4 : 0.8) * vehicleStats(c).accel) * dt);
     const d = c.v * dt, step = Math.min(d, c.left);
@@ -6083,6 +7085,11 @@ function stepTraffic(dt, t, everywhere = false) {
       c.off=oldOff;c.offV=0;
       if(!streetSceneCarClear(nextX+c.hy*c.off,nextY-c.hx*c.off,c.hx,c.hy,...carFootprint(c))){c.v=0;continue;}
     }
+    // never into a car that isn't in the lanes (yours, a parked one, a wreck, one knocked loose, a racer, another
+    // player's): its real shape, not the queue's narrow band, so one sitting at an angle or half in the lane is seen;
+    // pressed into one already (you drove into it), only a step that eases out of it
+    { const ex = worldCoord(nextX + c.hy * c.off), ey = worldCoord(nextY - c.hx * c.off);
+      if (c.near.some(o => o !== c && !o.hidden && (o.parked || o.loose || o.racer || playerCar(o)) && carIntrudes(c, o, ex, ey))) { c.off = oldOff; c.v = 0; c.ex = worldCoord(c.x + c.hy * c.off); c.ey = worldCoord(c.y - c.hx * c.off); continue; } }
     if (vert) c.y = worldCoord(c.y + dir * step); else c.x = worldCoord(c.x + dir * step);
     c.left -= step;
     if (c.rider) c.fare += step;
@@ -6120,6 +7127,68 @@ function selfTest(steps = 9000) {
   }
   console.log(`selftest: crash-frames=${crashes} turns=${turns} longest stop=${worst.toFixed(1)}s`);
   return { crashes, turns, worst };
+}
+// ===== the traffic losing it on black ice, oil and wet roads (DRIVING_PLAN.md #9: lane traffic read only the weather). A car in
+// its lane that hits a patch of black ice or a slick of oil above TRAFFIC_SLIP.v, while it's turning or braking, may
+// lose the back end: it comes off its lane (knockLoose, traffic.js) with a twitch of yaw the way it was turning and
+// slides on the tyre model like a knocked car (stepLooseCar), the slick under it taking its grip, its driver on the
+// brakes, then rejoins once stopped. Straight on at a steady speed it mostly holds it. Only near you (where you'd see
+// it) and only cars the lanes drive. In the rain or on snow (no slick needed) a car going some that stamps on its brakes
+// or swings round a corner may lose it too, the more the wetter. stepTraffic (traffic.js) calls stepTrafficSlips first.
+const TRAFFIC_SLIP = {
+  v: 0.8,          // slower than this (29 km/h) nobody loses it
+  near: 14,        // only this near you (units)
+  every: 0.25,     // how often each car looks at what's under it (s)
+  turn: 0.5,       // turning harder than this (rad/s) counts as turning
+  brake: 0.8,      // slowing harder than this (units/s^2) counts as braking
+  chance: [0.04, 0.45], // per look on a slick patch: going straight, turning or braking
+  oil: 0.3,        // this much oil under it counts
+  kick: [0.6, 1.4],// the twitch of yaw it goes with (rad/s)
+  // a wet or snowy road (roadTraction under this): only a car going some, that stamps on its brakes or swings round a
+  // corner, and the chance grows with how slippery it is (at the road's worst, 0.55, the full chance)
+  wet: { traction: 0.93, v: 0.9, brake: 3, chance: [0.25, 0.6] }, // [turning, a hard stop]
+};
+// something slick under car c: 'ice', 'oil' or ''
+function trafficSlickUnder(c) {
+  if (typeof blackIceAt === 'function' && blackIceAt(c.x, c.y)) return 'ice';
+  if (typeof oilAt === 'function' && OIL.length && oilAt(c.x, c.y) > TRAFFIC_SLIP.oil) return 'oil';
+  return '';
+}
+const trafficSlipper = c => !c.loose && !c.parked && !c.player && !c.remote && !c.racer && !c.pursuit && !c.merging && !c.wrecked && !c.hidden && !c.towed && !c.pit && !c.waitingCrew && !playerCar(c);
+// how slippery the road is at (x, y) for a wet slip: 0 (dry, or grippy enough) to 1 (the worst it gets)
+function trafficWetSlip(x, y) {
+  if (typeof roadTraction !== 'function') return 0;
+  const g = roadTraction(x, y), W = TRAFFIC_SLIP.wet;
+  return g >= W.traction ? 0 : clamp((W.traction - g) / (W.traction - 0.55), 0, 1);
+}
+const trafficWetOut = () => typeof wet !== 'undefined' && (Math.max(wet, rain * 0.65) > 0.3 || snowCover > 0.15);
+function stepTrafficSlips(dt, rand = Math.random) {
+  if (!(OIL.length || (typeof frosty === 'function' && frosty()) || trafficWetOut())) return 0;
+  let n = 0;
+  for (const c of cars) {
+    if (!trafficSlipper(c) || Math.abs(rel(c.x - px)) > TRAFFIC_SLIP.near || Math.abs(rel(c.y - py)) > TRAFFIC_SLIP.near) { c.slipLook = null; continue; }
+    const ang = Math.atan2(c.hy, c.hx), was = c.slipLook;
+    if (!was) { c.slipLook = { t: T, a: ang, v: c.v || 0 }; continue; }
+    const el = T - was.t; if (el < TRAFFIC_SLIP.every) continue;
+    const yaw = (mod(ang - was.a + Math.PI, TAU) - Math.PI) / el, decel = (was.v - (c.v || 0)) / el;
+    c.slipLook = { t: T, a: ang, v: c.v || 0 };
+    if (trafficSlickUnder(c)) {
+      if ((c.v || 0) < TRAFFIC_SLIP.v) continue;
+      const busy = Math.abs(yaw) > TRAFFIC_SLIP.turn || decel > TRAFFIC_SLIP.brake;
+      if (rand() >= TRAFFIC_SLIP.chance[busy ? 1 : 0]) continue;
+    } else { // the wet: a hard stop or a corner taken at speed, now and then
+      const W = TRAFFIC_SLIP.wet, slip = trafficWetSlip(c.x, c.y), turning = Math.abs(yaw) > TRAFFIC_SLIP.turn;
+      if (!slip || Math.max(c.v || 0, was.v) < W.v || !(turning || decel > W.brake)) continue;
+      if (rand() >= W.chance[turning ? 0 : 1] * slip) continue;
+      if (!turning) c.v = Math.max(c.v || 0, was.v * 0.85); // (it locked up instead of stopping: still going)
+    }
+    const k = TRAFFIC_SLIP.kick, way = Math.abs(yaw) > TRAFFIC_SLIP.turn ? Math.sign(yaw) : rand() < 0.5 ? -1 : 1;
+    c.travelA = ang; c.slide = 0;
+    knockLoose(c);
+    if (!c.loose) continue;
+    c.yawV = way * (k[0] + rand() * (k[1] - k[0])); c.slipped = T; c.slipLook = null; n++;
+  }
+  return n;
 }
 // ---- gas stations (world.js has where they are and how a forecourt's laid out; gas-render.js draws them). The canopy,
 // islands, pumps and price sign are solids, the islands solid to cars as well as people. Now and then a car going past
@@ -6305,7 +7374,8 @@ const GAS_FILL = [[0, 4], [0, 3], [1, 3]];
 // AUTO REPAIR (crime.js) puts any car right. On screen: city-sprites.js (dents, cracks, flames, the shell) and
 // damage-fx.js (smoke, the bang, the dashboard).
 const DMG_DENTS = 25, DMG_SMOKE = 50, DMG_BAD = 75, DMG_FIRE = 100, BURN_T = 6, TOW_FEE = 200;
-const crashDamage = speed => Math.max(0, (speed - 0.6) * 22); // 1 (36 km/h): 9; flat out (79): 35; boosting: 57
+const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
+const crashDamage = speed => Math.max(0, (speed - 0.6) * 13); // 1 (36 km/h): 5; flat out (79): 21; boosting: 34 (five or so big hits to burn)
 // a car left parked with nobody in it (not a police car) that's shot or knocked sets its alarm off: CAR_ALARM_T
 // seconds of whooping (audio.js) and flashing lights (city-sprites.js)
 const CAR_ALARM_T = 20;
@@ -6318,7 +7388,7 @@ function damageCar(c, n) {
   if (c.dmg >= DMG_FIRE && c.fireT == null) c.fireT = 0; // alight
   if (c.fireT != null && !playerCar(c) && !c.parked) { c.parked = true; c.v = 0; c.ex = c.x; c.ey = c.y; c.pursuit = false; c.bail = true; } // (whoever's driving it stops and gets out)
 }
-const carPower = c => !c || !c.dmg ? 1 : c.dmg >= DMG_BAD ? 0.7 : c.dmg >= DMG_SMOKE ? 0.9 : 1; // the share of its top speed it can still make
+const carPower = c => (!c || !c.dmg ? 1 : c.dmg >= DMG_BAD ? 0.7 : c.dmg >= DMG_SMOKE ? 0.9 : 1) * woundPower(c); // the share of its top speed it can still make (a holed radiator: less again)
 const burning = c => c.fireT != null && !c.wrecked;
 // every frame: fires burn down to the bang; returns the cars that have just gone up
 function stepCarFires(dt) {
@@ -6326,7 +7396,930 @@ function stepCarFires(dt) {
   for (const c of cars) if (burning(c) && !c.remote && (!fireActive(c.fireIncident)||c.fireIncident.volatile&&!(c.fireIncident.wetUntil>T)) && (c.fireT += dt) >= BURN_T) { c.wrecked = true; c.v = 0; c.boomT = T; out.push(c); }
   return out;
 }
-function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; }
+function repairCar(c) { c.dmg = 0; c.fireT = null; c.wrecked = false; c.boomT = undefined; c.wounds = null; c.tyres = null; }
+
+// ---- where it was hit (DRIVING_PLAN.md #5). A knock lands on one part of the car, and what breaks depends on which:
+// the front (enough of it and the radiator goes: steam, and the engine's down on power), a wheel (knocked out of line,
+// so the car pulls that way; and its hubcap's off down the road), a wing mirror (snapped off by anything along the
+// side), a bumper (a hard knock leaves it hanging and dragging sparks; another, or a few hundred metres of that, tears it
+// off into the road). c.wounds holds it all; a respray (repairCar) puts it right. On screen: damage-fx.js.
+// n: the knock's damage (crashDamage's scale, before the car's strength); speed: how fast the two met, units/s
+const WOUND = {
+  radiator: 10,  // this much damage to the front, all told, and the radiator's holed
+  hang: 7,       // a knock this hard on either end leaves its bumper hanging
+  tear: 3,       // and one this hard on a hanging bumper tears it off
+  drag: 30,      // or after dragging it this far (cells: 300 m)
+  wheel: 3,      // this hard near a wheel bends it out of line
+  hubcap: 4,     // and this hard knocks its hubcap off
+  toe: 0.004,    // radians of steering a bent wheel adds (a knock of 8), up to toeMax: a pull you can feel but hold
+  toeMax: 0.011,
+  mirror: 0.5,   // a mirror snaps off at anything along that side faster than this (18 km/h)
+  power: 0.88,   // a holed radiator: the share of its top speed it still makes, and of its pull
+};
+const carWounds = c => c.wounds ??= { front: 0, radiator: false, toe: 0, mirrors: 0, hang: 0, bumpers: 0, hubs: 0, drag: 0 };
+// what's broken or come off since damage-fx.js last looked: { c, what: 'radiator' | 'wheel' | 'hubcap' | 'mirror' |
+// 'hang' | 'bumper', u, v (where on the car: along it, across it, world units), side, speed (of the knock) }
+const WOUND_EVENTS = [];
+function woundEvent(c, what, u, v, side = 0, speed = 0) { WOUND_EVENTS.push({ c, what, u, v, side, speed }); if (WOUND_EVENTS.length > 32) WOUND_EVENTS.shift(); }
+// c hit at (u, v) in its own frame: u along it (+ forward), v across (+ to its right: the side drawMirrors puts at +)
+function carWound(c, u, v, n, speed) {
+  if (!c || c.wrecked || c.remote || !(n > 0 || speed > WOUND.mirror)) return;
+  const [hl, hw] = carFootprint(c), fu = clamp(u / hl, -1, 1), fv = clamp(v / hw, -1, 1), W = carWounds(c);
+  const end = Math.abs(fu) > 0.7 && Math.abs(fu) >= Math.abs(fv) * 0.9 ? Math.sign(fu) : 0; // (a corner is both)
+  const side = Math.abs(fv) > 0.6 && Math.abs(fv) >= Math.abs(fu) * 0.9 - 0.1 ? Math.sign(fv) : 0;
+  if (end > 0 && n > 0 && (W.front += n) >= WOUND.radiator && !W.radiator) { W.radiator = true; woundEvent(c, 'radiator', hl, 0); }
+  if (end) {
+    const bit = end > 0 ? 1 : 2;
+    if (!(W.bumpers & bit)) {
+      if (W.hang & bit && n >= WOUND.tear) { W.hang &= ~bit; W.bumpers |= bit; woundEvent(c, 'bumper', end * hl, 0); }
+      else if (!(W.hang & bit) && n >= WOUND.hang) { W.hang |= bit; W.drag = 0; woundEvent(c, 'hang', end * hl, 0); }
+    }
+  }
+  if (Math.abs(fv) > 0.55 && Math.abs(fu) > 0.32 && n >= WOUND.wheel) { // near a wheel: side on, or the corner
+    const front = fu > 0, sd = Math.sign(fv) || 1, was = W.toe;
+    W.toe = clamp(W.toe + sd * WOUND.toe * Math.min(1.5, n / 8) * (front ? 1 : 0.5), -WOUND.toeMax, WOUND.toeMax); // (it pulls toward the side it was hit; a bent back wheel, less)
+    if (Math.abs(W.toe) > Math.abs(was) + 1e-6) woundEvent(c, 'wheel', fu * hl, sd * hw, sd);
+    const bit = 1 << ((front ? 0 : 2) + (sd > 0 ? 1 : 0));
+    if (n >= WOUND.hubcap && !(W.hubs & bit)) { W.hubs |= bit; woundEvent(c, 'hubcap', (front ? 1 : -1) * hl * 0.62, sd * hw, sd, speed); }
+  }
+  if (side && fu > -0.45 && speed > WOUND.mirror) { // (the mirrors stand off the front of the doors)
+    const bit = side > 0 ? 2 : 1;
+    if (!(W.mirrors & bit)) { W.mirrors |= bit; woundEvent(c, 'mirror', hl * 0.35, side * hw, side, speed); }
+  }
+}
+// hit at a world point (x, y): the car at (cx, cy), facing (hx, hy)
+function carWoundAt(c, x, y, n, speed, cx = c.x, cy = c.y, hx = c.hx, hy = c.hy) {
+  const rx = rel(x - cx), ry = rel(y - cy);
+  carWound(c, rx * hx + ry * hy, -rx * hy + ry * hx, n, speed);
+}
+// into a wall along (nx, ny) (a unit vector): the part of it furthest that way takes it
+function carWoundToward(c, nx, ny, n, speed, hx = c.hx, hy = c.hy) {
+  const [hl, hw] = carFootprint(c), du = nx * hx + ny * hy, dv = -nx * hy + ny * hx;
+  carWound(c, hl * clamp(du * 3, -1, 1), hw * clamp(dv * 3, -1, 1), n, speed);
+}
+// every frame: a hanging bumper drags along under any car that's moving, till it's torn off; punctures go down
+function stepWounds(dt) {
+  stepOil(dt);
+  for (const c of cars) {
+    if (c.remote) continue; // (another player's: what's broken on it comes from them, net.js)
+    tyreLeaks(c, dt); // (a punctured tyre going down: vehicle-physics.js)
+    const W = c.wounds;
+    if (!W || !W.hang || c.wrecked) continue;
+    if ((W.drag += Math.abs(c.v || 0) * dt) < WOUND.drag) continue;
+    const bit = W.hang & 1 ? 1 : 2, [hl] = carFootprint(c);
+    W.hang &= ~bit; W.bumpers |= bit; W.drag = 0; woundEvent(c, 'bumper', bit === 1 ? hl : -hl, 0);
+  }
+}
+const woundPower = c => c?.wounds?.radiator ? WOUND.power : 1;
+// ---- oil (DRIVING_PLAN.md #9): a car smoking (dmg past DMG_SMOKE) leaks oil from under its engine: drops along
+// the road behind it on the move, a pool where it stands. A wheel on it has little grip (vehicle-physics.js
+// wheelSurface); it fades over a couple of minutes, faster in the rain. Only near you (further off nobody would
+// drive through it in time to matter). { x, y, r, t: seconds it has left, life }
+const OIL = [], OIL_MAX = 90, OIL_NEAR = 14;
+const LEAK = { gap: 0.12, still: 1.2, drop: 0.03, pool: 0.14, grow: 0.008, life: 140 }; // a drop every 1.2 m moving, every 1.2 s standing; a splash's radius (30 cm), the most a pool spreads to (1.4 m: out under the wheels), how much each drop adds; seconds one lasts
+function oilAt(x, y) { // 0 none .. 1 a fresh pool's middle
+  let best = 0;
+  for (const o of OIL) {
+    const dx = rel(x - o.x), dy = rel(y - o.y);
+    if (Math.abs(dx) > o.r || Math.abs(dy) > o.r) continue;
+    const d = Math.hypot(dx, dy) / o.r;
+    if (d < 1) best = Math.max(best, Math.min(1, (1.3 - d) * Math.min(1, o.t / o.life * 3)));
+  }
+  return best;
+}
+function oilDrip(x, y) {
+  for (const o of OIL) if (Math.hypot(rel(x - o.x), rel(y - o.y)) < o.r * 0.7) { o.r = Math.min(LEAK.pool, o.r + LEAK.grow); o.t = o.life; return o; } // (onto one already there: it spreads)
+  const o = { x, y, r: LEAK.drop, t: LEAK.life, life: LEAK.life };
+  OIL.push(o);
+  if (OIL.length > OIL_MAX) OIL.shift();
+  return o;
+}
+function stepOil(dt) {
+  for (let k = OIL.length - 1; k >= 0; k--) if ((OIL[k].t -= dt * (1 + rain * 3)) <= 0) OIL.splice(k, 1);
+  for (const c of cars) {
+    if ((c.dmg || 0) < DMG_SMOKE || c.flying) { c.leak = 0; continue; }
+    const x = c.ex ?? c.x, y = c.ey ?? c.y;
+    if (Math.abs(rel(x - px)) > OIL_NEAR || Math.abs(rel(y - py)) > OIL_NEAR) continue;
+    const sp = Math.abs(c.v || 0), worse = 1 + (c.dmg - DMG_SMOKE) / 25; // (worse the more it's smashed)
+    if ((c.leak = (c.leak || 0) + (sp > 0.05 ? sp / LEAK.gap : 1 / LEAK.still) * worse * dt) < 1) continue;
+    c.leak = 0;
+    const yaw = carYaw(c), [hl, hw] = vehicleDims(c) || [0.2, 0.08], u = hl * 0.4, v = sp > 0.05 ? (Math.random() - 0.5) * 1.4 * hw : 0; // (on the move, blown about under the car)
+    oilDrip(worldCoord(x + Math.cos(yaw) * u - Math.sin(yaw) * v), worldCoord(y + Math.sin(yaw) * u + Math.cos(yaw) * v));
+  }
+}
+// saved with an owned car (save.js): what's broken stays broken till the respray. (A hanging bumper's saved hanging.)
+const savedWounds = W => ({ front: W.front, radiator: W.radiator, toe: W.toe, mirrors: W.mirrors, hang: W.hang, bumpers: W.bumpers, hubs: W.hubs });
+// what other players see of it (net.js, every update): the bits gone or hanging, a holed radiator's steam, flat tyres.
+// Small: four bitfields and the four tyres to a twentieth. Nothing at all for a car with nothing wrong.
+function netWounds(c) {
+  const W = c.wounds, f = c.tyres?.flat;
+  if (c.wrecked || !(W && (W.mirrors | W.hang | W.bumpers | W.hubs || W.radiator)) && !f?.some(x => x > 0.02)) return undefined;
+  return { m: W?.mirrors | 0, h: W?.hang | 0, b: W?.bumpers | 0, u: W?.hubs | 0, r: W?.radiator ? 1 : 0, f: f ? f.map(x => Math.round(x * 20) / 20) : [0, 0, 0, 0] };
+}
+// checked like a save's (anything off is dropped): { wounds, tyres } for the stand-in, or nothing
+function netCheckWounds(d) {
+  if (!d || typeof d !== 'object') return undefined;
+  const wounds = loadWounds({ mirrors: d.m, hang: d.h, bumpers: d.b, hubs: d.u, radiator: d.r === 1 });
+  return { wounds, tyres: loadTyres({ flat: d.f }) };
+}
+function loadWounds(o) {
+  const num = (x, lo, hi) => clamp(Number(x) || 0, lo, hi), bits = (x, max) => (Number(x) | 0) & max;
+  return { front: num(o.front, 0, 1e3), radiator: !!o.radiator, toe: num(o.toe, -WOUND.toeMax, WOUND.toeMax), mirrors: bits(o.mirrors, 3),
+    hang: bits(o.hang, 3), bumpers: bits(o.bumpers, 3), hubs: bits(o.hubs, 15), drag: 0 };
+}
+// ===== the camera at the wheel (DRIVING_PLAN.md #11). Three views, V going round them at the wheel: behind the car
+// (the chase cam), the driver's seat, and down on the front bumper (in the back of a cab, V still only swaps the first
+// two). Whichever it is, the view widens as the car gets going, and kerbs, landings and crashes shake it. Behind the
+// car the camera hangs back as it pulls away and closes up under braking, and in a turn it's thrown out wide and turns
+// to look back in at the car, so the view swings into the bend. (main.js renderCameraView and chaseCam put this on the
+// picture; render.js puts the bumper's eye down low; hud.js leaves the bonnet off it.)
+const CARCAM = {
+  fovFrom: .6, fovTo: 4.2, fov: { chase: 14, cabin: 9, bumper: 16 }, fovRate: 2.5, // degrees wider flat out (from 22 km/h, all of it at 150)
+  lagK: .035, lagMin: -.12, lagMax: .16, lagRate: 4, // the chase cam's distance (cells) per unit of acceleration
+  swingK: .08, swingMax: .12, swingRate: 3, aim: .45, // thrown out sideways per unit of cornering; it aims this far ahead of the car
+  kerbK: 2.4, kerbDead: .03, hitK: .4, decay: 5, // shake: from the body's heave speed jumping (kerbs, landings); from a crash's closing speed
+  pitch: .03, yaw: .012, // a full shake: this much of the screen's height up and down, this many radians side to side
+  bumperEye: .05, bumperAt: .96, // the bumper cam: half a metre up, at the very front
+};
+const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, hv: null, jit: 0, pin: 0 };
+// the chase cam's way past what stands behind the car: a wall pulls it in (main.js chaseCam), and so do the lamp
+// posts, traffic lights, tree trunks and the el's pillars (each [radius, cells]), so it never sits inside one or has
+// one filling the picture. It comes in quickly and goes back out slowly (carCam.pin: how far it's pulled in), never
+// nearer than `skin` to a post's surface.
+const CAMPOST = { pad: .07, skin: .015, inRate: 14, outRate: 2.2, lamp: .028, light: .03, tree: .025, pillar: .05 };
+function chasePostBack(cx, cy, bx, by, reach) {
+  let soft = reach, hard = reach;
+  const look = (list, r) => { for (const o of list) {
+    const dx = rel(o.x - cx), dy = rel(o.y - cy), t = -(dx * bx + dy * by), d = Math.abs(dy * bx - dx * by);
+    for (const [R, k] of [[r + CAMPOST.pad, 0], [r + CAMPOST.skin, 1]]) {
+      if (t <= 0 || d >= R || t - Math.sqrt(R * R - d * d) > reach) continue; // (beside the line, or past the camera)
+      const at = Math.max(0, t - Math.sqrt(R * R - d * d));
+      if (k) hard = Math.min(hard, at); else soft = Math.min(soft, at);
+    }
+  } };
+  const gx = Math.floor(cx / 8), gy = Math.floor(cy / 8);
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const b = bi(gx + i, gy + j);
+    look(lampsB[b], CAMPOST.lamp); look(lightsB[b], CAMPOST.light); look(treesB[b], CAMPOST.tree); look(elPillarsB[b], CAMPOST.pillar);
+  }
+  return [soft, hard];
+}
+const carViewOn = () => !!me && (mode === 'drive' || mode === 'taxi') && !freecam;
+const bumperCamOn = () => !!me && mode === 'drive' && !third && bumper && !freecam;
+const carView = () => third ? 'chase' : bumperCamOn() ? 'bumper' : 'cabin';
+// V at the wheel: behind it, the driver's seat, the bumper, round again
+function cycleCarView() {
+  if (mode !== 'drive') { third = !third; return; }
+  if (third) { third = false; bumper = false; }
+  else if (!bumper) bumper = true;
+  else { bumper = false; third = true; }
+}
+function stepCarCam(dt) {
+  if (!carViewOn()) { carCam.fov = carCam.lag = carCam.swing = carCam.shake = carCam.jit = carCam.pin = 0; carCam.hv = null; return; }
+  const c = me, ease = r => 1 - Math.exp(-r * dt);
+  const f = clamp((Math.abs(c.v || 0) - CARCAM.fovFrom) / (CARCAM.fovTo - CARCAM.fovFrom), 0, 1);
+  carCam.fov += (f * f * (3 - 2 * f) * CARCAM.fov[carView()] * Math.PI / 180 - carCam.fov) * ease(CARCAM.fovRate);
+  carCam.lag += (clamp((c.accA || 0) * CARCAM.lagK, CARCAM.lagMin, CARCAM.lagMax) - carCam.lag) * ease(CARCAM.lagRate);
+  carCam.swing += (clamp(-(c.latA || 0) * CARCAM.swingK, -CARCAM.swingMax, CARCAM.swingMax) - carCam.swing) * ease(CARCAM.swingRate);
+  // a kerb, a pothole, a landing: the body's heave speed changing all at once (suspensionStep)
+  const s = c.susp, hv = s && T - s.t < 0.2 ? s.hv : 0;
+  if (carCam.hv !== null) carCam.shake += Math.max(0, Math.abs(hv - carCam.hv) - CARCAM.kerbDead) * CARCAM.kerbK;
+  carCam.hv = hv;
+  carCam.shake = Math.min(1, carCam.shake) * Math.exp(-CARCAM.decay * dt);
+}
+// a crash (main.js, traffic.js, through carImpulse): the harder it was, the harder it shakes
+function carCamKick(c, hit) {
+  if (c && c === me && hit > 0) { carCam.shake = Math.min(1, carCam.shake + hit * CARCAM.hitK); carRumbleKick(hit); } // (and the controller: car-rumble.js)
+}
+// the shake this frame: [pitch (screen heights), yaw (radians)]; none with calm effects on (the pause menu)
+function carCamShake() {
+  const s = carCam.shake;
+  if (s < 1e-3 || calmFx()) return [0, 0];
+  return [(Math.sin(T * 61) + 0.6 * Math.sin(T * 97 + 1)) / 1.6 * s * CARCAM.pitch, (Math.sin(T * 53 + 2) + 0.5 * Math.sin(T * 89)) / 1.5 * s * CARCAM.yaw];
+}
+// the bumper cam's spot: the middle of the front bumper
+function bumperCamSpot(c, yaw) {
+  const [hl] = carFootprint(c);
+  return [worldCoord(c.x + Math.cos(yaw) * hl * CARCAM.bumperAt), worldCoord(c.y + Math.sin(yaw) * hl * CARCAM.bumperAt)];
+}
+// ===== the controller rumbling at the wheel (DRIVING_PLAN.md #13). A gamepad's two motors: the small fast one (weak)
+// buzzes with the tyres sliding (from just before they squeal: the same slip car-audio.js hears), a burnout, rough
+// ground under the wheels (gravel, grass, sand, faster the quicker you go) and the rev limiter; the big slow one
+// (strong) thumps for a kerb, a pothole or a landing (the body's heave speed jumping, as the camera shake reads it:
+// car-camera.js) and for a crash, by how hard it was. One effect is renewed every few frames, a little longer than
+// the gap, so it runs on without a break; it stops when you're out of the car. Through controller-core.js's
+// controllerPlay: only with a controller in use and Controller vibration on (the pause menu), never paused.
+const RUMBLE = {
+  every: .06, hold: 120, // a new effect every 60 ms, each 120 ms long
+  slipFrom: .8, slipFull: 1.8, slip: .55, burn: .6, // the tyres: from just under the squeal's slip to sliding
+  rough: .22, roughV: 2, // rough ground: this much buzz at 72 km/h and up
+  limiter: .25, // the limiter cutting in
+  kerbK: 5, kerbDead: .03, hitK: .5, decay: 9, // thumps: per heave speed jump, per unit of crash speed; how fast they die
+  floor: .02, // under this both motors count as still
+};
+const ROUGH = new Set(['gravel', 'grass', 'sand']);
+const carRumble = { thump: 0, hv: null, t: 0, on: false, at: [0, 0] };
+// a crash (car-camera.js's carCamKick passes them on): the harder, the bigger the thump
+function carRumbleKick(hit) { carRumble.thump = Math.min(1, carRumble.thump + hit * RUMBLE.hitK); }
+// what the motors want this frame: [weak, strong], each 0..1
+function carRumbleTarget(c) {
+  const sp = Math.abs(c.v || 0), slip = c.burn ? 2 : Math.max(c.slipF || 0, c.slipR || 0);
+  const slide = clamp((slip - RUMBLE.slipFrom) / (RUMBLE.slipFull - RUMBLE.slipFrom), 0, 1) * clamp((sp + (c.burn ? 1 : 0)) / .4, 0, 1);
+  const rough = c.surf ? c.surf.filter(k => ROUGH.has(k)).length / 4 : 0;
+  let weak = c.flying ? 0 : Math.max(slide * (c.burn ? RUMBLE.burn : RUMBLE.slip), rough * RUMBLE.rough * Math.min(1, sp / RUMBLE.roughV));
+  if ((c.cutT ?? -1) > T) weak = Math.max(weak, RUMBLE.limiter);
+  return [Math.min(1, weak), Math.min(1, carRumble.thump)];
+}
+function stepCarRumble(dt) {
+  const c = me, driving = !!c && mode === 'drive' && !freecam;
+  if (!driving) {
+    carRumble.thump = 0; carRumble.hv = null; carRumble.at = [0, 0];
+    if (carRumble.on) { carRumble.on = false; if (typeof controllerStopRumble === 'function') controllerStopRumble(); }
+    return;
+  }
+  const s = c.susp, hv = s && T - s.t < 0.2 ? s.hv : 0;
+  if (carRumble.hv !== null) carRumble.thump = Math.min(1, carRumble.thump + Math.max(0, Math.abs(hv - carRumble.hv) - RUMBLE.kerbDead) * RUMBLE.kerbK);
+  carRumble.hv = hv;
+  const [weak, strong] = carRumble.at = carRumbleTarget(c);
+  carRumble.thump *= Math.exp(-RUMBLE.decay * dt);
+  if ((carRumble.t -= dt) > 0) return;
+  carRumble.t = RUMBLE.every;
+  const still = weak < RUMBLE.floor && strong < RUMBLE.floor;
+  if (still) { if (carRumble.on) { carRumble.on = false; controllerStopRumble(); } return; }
+  carRumble.on = true; controllerPlay(weak, strong, RUMBLE.hold);
+}
+// ===== night street races (DRIVING_PLAN.md tier 5): checkpoint sprints against three rivals, a drag strip at the
+// Docks, and a drift zone in a Docks yard. After dark (RACE.night), pull up at a meet in a car and press E. The routes
+// are worked out from the street grid once the world's built (raceSpots), so they follow whatever streets exist.
+// The rivals drive on the tyre model like you (vehicle-physics.js): an AI at the wheel that steers along the route,
+// brakes for the corners and swings round traffic. Drawing, the HUD and the keys: race-ui.js.
+const RACE = {
+  night: [21, 5], // [from, until) in game hours
+  sprint: { entry: 100, prize: [500, 150, 0, 0], segs: [20, 27], turns: 5, gateEvery: 4, gateR: 1.5, offRoute: 7, offT: 8 },
+  drag: { entry: 100, prize: 250, wait: 8, len: 40.23, sixty: 1.829, eighth: 20.12, tree: [1, 1.5, 2, 2.5], react: [0.17, 0.45] }, // (402 m, 18 m, 201 m; the ambers and the green, s)
+  drift: { secs: 60, minV: 0.8, from: 10, upTo: 80, bank: 0.7, comboT: 2, comboMax: 5, medals: [4000, 12000, 25000], pay: [60, 150, 300] },
+  meetR: 2.4, // how near the start you need to be to join (units)
+  grid: [[-0.45, -0.3], [0.45, -0.3], [-0.45, -1.05], [0.45, -1.05]], // [across (+ right of travel), along] from the start line; you're the last
+  rival: { skill: [0.95, 0.99, 1.03], corner: 1.2, look: 1.1, brakeK: 0.7 },
+  countdown: 3,
+  // the police (sprints and the drag; the drift pad's a private yard): a cruiser that sees you racing joins in, and
+  // now and then somebody calls a race in, a while after the off. One star either way; the race goes on, and the
+  // prize is still paid at the finish, but you've then got them to lose.
+  cops: { chance: 0.3, sprint: [15, 45], drag: [6, 12], seenV: 1.2 },
+  // the night series: the sprints run in one night score points (by place: pts), against the same three regulars,
+  // one to a grid slot (the slowest first), and whoever has the most when the last is run takes the bonus. Level on
+  // points goes to who has more wins, then more seconds, and so on. Each sprint counts once a night.
+  series: { pts: [10, 6, 4, 2, 1], bonus: 1000, regulars: ['Dex', 'Marisol', 'Kofi'] },
+};
+let race = null; // the one under way: { spot, phase, t0, ... }
+let raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null, book: {} }; // (book: your record at each kind for the odds, race-bets.js)
+const raceNight = (t = tod) => t >= RACE.night[0] || t < RACE.night[1];
+let RACE_SPOTS = null;
+function raceSpots() {
+  if (!RACE_SPOTS && worldReady) RACE_SPOTS = buildRaceSpots();
+  return RACE_SPOTS || [];
+}
+
+// ---- the routes, from the street grid. A node is an intersection (bx, by), at (bx*8+1, by*8+1).
+const raceNode = (bx, by) => [bx * 8 + 1, by * 8 + 1];
+const RACE_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+function raceSegOn(bx, by, d) { // the street from node (bx, by) in direction d
+  const [ex, ey] = RACE_DIRS[d];
+  return ex === 1 ? hseg(bx, by) : ex === -1 ? hseg(bx - 1, by) : ey === 1 ? vseg(bx, by) : vseg(bx, by - 1);
+}
+const raceInTown = (bx, by) => by > SHORE_N && by < SHORE_S && !BRIDGE_X.includes(bx) && districtOf(bx, by) !== 'sea' && districtOf(bx, by) !== 'waterfront';
+// a street a car can get along: some line across it is clear every half unit (street scenes, works, kiosks)
+function raceStreetClear(x0, y0, x1, y1) {
+  const L = Math.hypot(x1 - x0, y1 - y0), hx = (x1 - x0) / L, hy = (y1 - y0) / L;
+  for (let s = 0.5; s < L; s += 0.5) {
+    if (![0, -0.45, 0.45].some(o => { const x = x0 + hx * s - hy * o, y = y0 + hy * s + hx * o; return carBodyClear(x, y, hx, hy) && !isWater(x, y); })) return false;
+  }
+  return true;
+}
+// a sprint: a walk through the grid from (bx, by), mostly straight on, turning now and then, never back over itself
+function raceWalk(bx, by, seed) {
+  const R = RACE.sprint, nodes = [[bx, by]], seen = new Set([bx + ',' + by]);
+  let d = -1, turns = 0, k = 0;
+  const want = R.segs[0] + Math.floor(hash(bx, by, seed) * (R.segs[1] - R.segs[0] + 1));
+  while (nodes.length - 1 < want && k++ < 200) {
+    const [x, y] = nodes.at(-1), opts = [];
+    for (let e = 0; e < 4; e++) {
+      if (d >= 0 && e === (d + 2) % 4) continue;
+      const [ex, ey] = RACE_DIRS[e], nx = x + ex, ny = y + ey;
+      if (!raceSegOn(x, y, e) || seen.has(nx + ',' + ny) || !raceInTown(nx, ny)) continue;
+      opts.push([e, e === d ? 2.2 : 1]);
+    }
+    if (!opts.length) return null;
+    let r = hash(x * 7 + nodes.length, y * 13, seed + 5) * opts.reduce((t, o) => t + o[1], 0), pick_ = opts[0][0];
+    for (const [e, w] of opts) if ((r -= w) <= 0) { pick_ = e; break; }
+    if (d >= 0 && pick_ !== d) turns++;
+    d = pick_; const [ex, ey] = RACE_DIRS[d], n = [x + ex, y + ey];
+    const [ax, ay] = raceNode(x, y), [cx, cy] = raceNode(...n);
+    if (!raceStreetClear(ax, ay, cx, cy)) return null;
+    nodes.push(n); seen.add(n.join(','));
+  }
+  return nodes.length - 1 >= R.segs[0] && turns >= R.turns ? nodes : null;
+}
+// the points a racer follows, the distance along at each, and the checkpoints (every corner, every few blocks on a
+// straight, the finish). The start line is 3 units along the first street.
+function raceLine(points) {
+  const at = [0];
+  for (let k = 1; k < points.length; k++) at.push(at[k - 1] + Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]));
+  return { points, at, len: at.at(-1) };
+}
+function raceSprintSpot(nodes, id, name) {
+  const pts = nodes.map(n => raceNode(...n)), [x0, y0] = pts[0], [x1, y1] = pts[1], L = Math.hypot(x1 - x0, y1 - y0), hx = (x1 - x0) / L, hy = (y1 - y0) / L;
+  const start = [x0 + hx * 3, y0 + hy * 3], line = raceLine([start, ...pts.slice(1)]), gates = [];
+  let straight = 0;
+  for (let k = 1; k < line.points.length; k++) {
+    const last = k === line.points.length - 1, p = line.points[k], q = line.points[k - 1], r = line.points[k + 1];
+    const turn = !last && Math.abs((p[0] - q[0]) * (r[1] - p[1]) - (p[1] - q[1]) * (r[0] - p[0])) > 0.01;
+    straight++;
+    if (last || turn || straight >= RACE.sprint.gateEvery) { gates.push({ x: p[0], y: p[1], s: line.at[k], turn, last }); straight = 0; }
+  }
+  return { id, kind: 'sprint', name, x: start[0], y: start[1], hx, hy, line, gates };
+}
+function buildRaceSpots() {
+  const spots = [], used = [];
+  // the sprints: starts spread round town, each a walk that comes out long enough and twisty enough
+  const starts = [];
+  for (let by = SHORE_N + 2; by < SHORE_S - 1; by++) for (let bx = 0; bx < NB; bx++)
+    if (raceInTown(bx, by) && degree(bx, by) >= 3) starts.push([bx, by, hash(bx, by, 911)]);
+  starts.sort((p, q) => p[2] - q[2]);
+  for (const [bx, by] of starts) {
+    if (spots.length >= 3) break;
+    if (used.some(([ux, uy]) => Math.hypot(ux - bx, uy - by) < 9)) continue;
+    let nodes = null;
+    for (let seed = 1; seed < 12 && !nodes; seed++) nodes = raceWalk(bx, by, 300 + seed);
+    if (!nodes) continue;
+    const [sx, sy] = raceNode(bx, by), [tx, ty] = raceNode(...nodes[1]);
+    const street = streetName((sx + tx) / 2, (sy + ty) / 2) || DISTRICT_TITLE[districtName(bx, by)];
+    spots.push(raceSprintSpot(nodes, 'sprint' + spots.length, `${titleCase(street)} sprint`)); used.push([bx, by]);
+  }
+  const drag = raceDragSpot(); if (drag) spots.push(drag);
+  const drift = raceDriftSpot(); if (drift) spots.push(drift);
+  return spots;
+}
+const titleCase = s => String(s).toLowerCase().replace(/(^|[\s&.-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+// the drag strip: the longest clear straight in the Docks (else anywhere), at least 6 blocks: 402 m and room to stop
+function raceDragSpot() {
+  let best = null;
+  for (const docks of [true, false]) {
+    for (let by = SHORE_N + 1; by <= SHORE_S; by++) {
+      let run = 0;
+      for (let bx = 0; bx <= NB; bx++) {
+        const ok = bx < NB && hseg(bx, by) && (!docks || districtName(bx, by) === 'industrial' || districtName(bx, by - 1) === 'industrial'); // (the Docks: the industrial district, not the shore road past the Belle)
+        if (ok) { run++; continue; }
+        if (run >= 6 && (!best || run > best.run)) {
+          const x0 = (bx - run) * 8 + 1, y = by * 8 + 1;
+          if (raceStreetClear(x0 + 1, y, x0 + run * 8 - 1, y)) best = { run, x0, y };
+        }
+        run = 0;
+      }
+    }
+    if (best) { best.docks = docks; break; }
+  }
+  if (!best) return null;
+  const docks_ = best.docks;
+  const x = best.x0 + 3, y = best.y, line = raceLine([[x, y], [x + RACE.drag.len, y], [best.x0 + best.run * 8 - 1, y]]);
+  return { id: 'drag', kind: 'drag', name: docks_ ? 'Docks drag strip' : 'Drag strip', x, y, hx: 1, hy: 0, line, finish: [x + RACE.drag.len, y], end: best.x0 + best.run * 8 - 1 };
+}
+// the drift pad: the container yard in the Docks (a 2 x 2 superblock, no streets through it; the city's parking garages
+// are only facades), laid out with no containers and only the fence round it (driftPadBlock, props.js)
+function raceDriftSpot() {
+  const b = driftPadBlock(); if (!b) return null;
+  const zone = [b.x0 * 8 + 2.25, b.y0 * 8 + 2.25, (b.x1 + 1) * 8 - 0.25, (b.y1 + 1) * 8 - 0.25]; // (inside the fence)
+  return { id: 'drift', kind: 'drift', name: b.docks ? 'Docks yard drift' : 'Yard drift', x: (zone[0] + zone[2]) / 2, y: (zone[1] + zone[3]) / 2, hx: 1, hy: 0, zone };
+}
+const raceInZone = (z, x, y) => x >= z[0] && x <= z[2] && y >= z[1] && y <= z[3];
+
+// ---- where you are along a line: the distance along it of the nearest point, searching near the last one
+function raceProgress(line, x, y, hint = 0) {
+  const P = line.points;
+  let best = Infinity, s = 0, seg = 0;
+  for (let k = Math.max(0, hint - 2); k < Math.min(P.length - 1, hint + 4); k++) {
+    const [ax, ay] = P[k], [bx, by] = P[k + 1], lx = bx - ax, ly = by - ay, L2 = lx * lx + ly * ly || 1;
+    const t = clamp((rel(x - ax) * lx + rel(y - ay) * ly) / L2, 0, 1), qx = ax + lx * t, qy = ay + ly * t, d = Math.hypot(rel(x - qx), rel(y - qy));
+    if (d < best) { best = d; s = line.at[k] + t * Math.sqrt(L2); seg = k; }
+  }
+  return { s, seg, off: best };
+}
+// the point d along the line, moved `across` to the right of the way it runs
+function raceAt(line, d, across = 0) {
+  const P = line.points, A = line.at;
+  let k = 0;
+  while (k < P.length - 2 && A[k + 1] < d) k++;
+  const [ax, ay] = P[k], [bx, by] = P[k + 1], L = A[k + 1] - A[k] || 1, t = clamp((d - A[k]) / L, 0, 1), hx = (bx - ax) / L, hy = (by - ay) / L;
+  return [ax + (bx - ax) * t - hy * across, ay + (by - ay) * t + hx * across, hx, hy, k];
+}
+
+// ---- joining. You're in a car, near the start, slow, at night: E. The prompt says what it is and what it costs.
+function raceSpotNear() {
+  if (mode !== 'drive' || !me || race) return null;
+  for (const s of raceSpots()) {
+    const d = s.kind === 'drift' ? (raceInZone(s.zone, me.x, me.y) ? 0 : Infinity) : Math.hypot(rel(me.x - s.x), rel(me.y - s.y));
+    if (d < RACE.meetR) return s;
+  }
+  return null;
+}
+function racePromptText() {
+  if (race) return '';
+  const s = raceSpotNear(); if (!s) return '';
+  if (!raceNight()) return `${s.name}: the racers meet here after ${RACE.night[0]}:00`;
+  if (me.wrecked || me.patrol || me.ev) return `${s.name}: not in that`;
+  if (wanted.stars > 0 && s.kind !== 'drift') return `${s.name}: nobody races with the police after you`;
+  if (Math.abs(me.v) > 0.4) return `${s.name}: stop to join`;
+  { const vs = typeof netRacePrompt === 'function' ? netRacePrompt(s) : ''; if (vs) return `${s.name}   ${vs}`; } // (another player at the meet: net-race.js)
+  const best = s.kind === 'drift' ? raceRecords.drift ? `best ${Math.round(raceRecords.drift)}` : ''
+    : s.kind === 'drag' ? raceRecords.drag ? `best ${raceRecords.drag.et.toFixed(2)} s` : ''
+    : raceRecords.best[s.id] ? `best ${raceClock(raceRecords.best[s.id])}` : '';
+  const what = s.kind === 'sprint' ? `E: race three others · ${s.gates.length} checkpoints · ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`
+    : s.kind === 'drag' ? `E: a 402 m drag · ${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win`
+    : `E: a ${RACE.drift.secs} s drift run · slide for points`;
+  const bet = typeof raceBetPrompt === 'function' ? raceBetPrompt(s) : ''; // (race-bets.js)
+  return `${s.name}   ${what}${bet ? '   ' + bet : ''}${best ? '   ' + best : ''}${s.kind === 'sprint' ? '   ' + raceSeriesPrompt(s) : ''}`;
+}
+const raceOrd = n => n + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, '0')}`;
+function raceJoin(opts = {}) { // opts.vs { id, name }: against another player too (net-race.js), you at opts.slot, them at opts.other
+  const s = raceSpotNear();
+  if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
+  if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
+  const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
+  if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
+  money -= entry; raceRecords.races++;
+  race = { spot: s, kind: s.kind, phase: 'grid', t0: T, entry, rivals: [], cp: 0, hint: 0, offT: 0, cues: [], callAt: raceCallAt(s.kind), vs: opts.vs?.id,
+    series: s.kind === 'sprint' && !raceSeriesNow().done.includes(s.id) };
+  if (typeof raceBetPlace === 'function') raceBetPlace(race, opts); // (money on it: race-bets.js)
+  if (s.kind === 'drift') {
+    Object.assign(race, { phase: 'run', score: 0, pending: 0, combo: 1, driftT: 0, calmT: 0, dmg0: me.dmg || 0, outT: 0, best: 0 });
+    if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, score: null }); // (a drift-off: their score comes over the wire, net-race.js)
+    raceCue('go'); return true;
+  }
+  // onto the grid: you at the back, facing up the street; the rivals round you
+  const slots = s.kind === 'drag' ? [[-0.4, 0], [0.4, 0]] : RACE.grid, you = opts.slot || slots.at(-1);
+  racePlace(me, s, you); a = Math.atan2(s.hy, s.hx); px = me.x; py = me.y;
+  raceClearRoad(s);
+  const n = s.kind === 'drag' ? (opts.vs ? 0 : 1) : opts.vs ? 2 : 3, types = raceRivalTypes(me);
+  for (let k = 0; k < n; k++) {
+    const c = addCar({ type: types[k % types.length], x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: pick(BODIES), racer: true, parked: false });
+    c.look = s.kind === 'sprint' ? [{ glow: GREEN, rims: 'dark' }, { glow: MAG, rims: 'chrome', stripe: WHITE }, { glow: CYAN, rims: 'sport', stripe: YEL }][k] // (the regulars: the same look every night)
+      : { glow: pick([MAG, CYAN, GREEN, BLUE, RED]), rims: pick(['sport', 'dark', 'chrome']), ...(k === 0 ? { stripe: pick([WHITE, YEL, RED]) } : {}) };
+    racePlace(c, s, slots[k]);
+    race.rivals.push({ name: s.kind === 'sprint' ? RACE.series.regulars[k] : null, car: c, skill: s.kind === 'drag' ? 1 : RACE.rival.skill[k], across: slots[k][0], hint: 0, s: 0, done: null, stuckT: 0, react: RACE.drag.react[0] + Math.random() * (RACE.drag.react[1] - RACE.drag.react[0]) });
+  }
+  if (opts.vs) race.rivals.push({ human: opts.vs.id, name: opts.vs.name, car: null, s: 0, done: null, hint: 0, across: (opts.other || RACE.grid[2])[0] }); // (driven by them: net-race.js)
+  if (s.kind === 'drag') Object.assign(race, { phase: 'tree', foul: false, launch: null, splits: {}, rivalSplits: {}, rivalTime: null });
+  raceCue('grid');
+  return true;
+}
+function racePlace(c, s, [across, along]) {
+  c.x = c.ex = worldCoord(s.x + s.hx * along - s.hy * across); c.y = c.ey = worldCoord(s.y + s.hy * along + s.hx * across);
+  c.hx = s.hx; c.hy = s.hy; c.v = 0; c.yawV = 0; c.travelA = Math.atan2(s.hy, s.hx); c.steerA = 0; c.slide = 0;
+}
+// rivals in about what you're in: the kinds that go within 15% of your car's top speed (a sports car races sports cars)
+function raceRivalTypes(c) {
+  const top = (c.handling || vehicleStats(c)).boost * carTune(c).top;
+  const t = ['sports', 'car', 'suv', 'hatch', 'pickup'].filter(k => VEHICLE_STATS[k].boost >= top * 0.86 && VEHICLE_STATS[k].boost <= top * 1.12);
+  return t.length ? t : top > 3.6 ? ['sports'] : ['car'];
+}
+// the traffic sent elsewhere: everything on the strip (the drag), or on the grid (a sprint)
+function raceClearRoad(s) {
+  for (const c of cars) {
+    if (c === me || c.racer || c.parked || c.owned || c.remote || c.ev || c.pursuit || c.patrol || playerCar(c)) continue;
+    if (!raceOnStrip(s, c.x, c.y)) continue;
+    const l = randomLane(); if (!l) continue;
+    Object.assign(c, l); c.ex = c.x; c.ey = c.y; c.v = 0; c.loose = false; c.merging = null; c.laneYaw = null; plan(c);
+  }
+}
+function raceOnStrip(s, x, y) {
+  const rx = rel(x - s.x), ry = rel(y - s.y), al = rx * s.hx + ry * s.hy, ac = -rx * s.hy + ry * s.hx;
+  return s.kind === 'drag' ? al > -3 && al < s.end - s.x + 1 && Math.abs(ac) < 1.4 : al > -2.5 && al < 2 && Math.abs(ac) < 1.4;
+}
+
+// ---- each frame
+function stepRace(dt) {
+  if (!race) return stepRaceLeftovers(dt);
+  const r = race, s = r.spot, c = me;
+  // out of the car, or it's wrecked: it's over
+  if (!r.over && (mode !== 'drive' || !c || c.wrecked)) raceEnd(c?.wrecked ? 'wrecked' : 'left');
+  if (r.over) { stepRaceRivals(dt); if (r.over === 'done' && mode === 'drive' && c && !c.wrecked) raceCops(r, c); if (T - r.overT > (raceDriftWaiting(r) ? 6 + RACE.drag.wait : 6)) { if (typeof raceBetSettle === 'function') raceBetSettle(r, true); race = null; } return; } // (the result on the screen a while; the rivals drive on, then go: stepRaceLeftovers)
+  if (r.kind === 'drift') return stepDrift(dt);
+  if (r.kind === 'drag') raceClearRoad(s);
+  const t = T - r.t0;
+  if (r.phase === 'grid') {
+    const n = Math.ceil(RACE.countdown - t);
+    if (n !== r.count) { r.count = n; if (n > 0) raceCue('beep'); }
+    if (t >= RACE.countdown) { r.phase = 'go'; r.goT = T; raceCue('go'); }
+  } else if (r.phase === 'tree') {
+    const lit = RACE.drag.tree.filter(x => t >= x).length;
+    if (lit !== r.lit) { r.lit = lit; raceCue(lit === 4 ? 'go' : 'beep'); }
+    if (lit === 4) { r.phase = 'go'; r.goT = T0(r); }
+  }
+  stepRaceRivals(dt);
+  if (r.vs && typeof netRaceStep === 'function') netRaceStep(); // (where the other player's got to: net-race.js)
+  if (r.phase !== 'go') return;
+  raceCops(r, c);
+  const p = raceProgress(s.line, c.x, c.y, r.hint); r.hint = p.seg; r.s = p.s;
+  if (r.kind === 'sprint') {
+    const g = s.gates[r.cp];
+    if (g && Math.hypot(rel(c.x - g.x), rel(c.y - g.y)) < RACE.sprint.gateR) { r.cp++; raceCue(g.last ? 'finish' : 'gate'); if (g.last) return raceFinish(); }
+    r.offT = p.off > RACE.sprint.offRoute ? r.offT + dt : 0;
+    if (r.offT > RACE.sprint.offT) raceEnd('lost');
+  } else { // the drag: the splits as you cross them, and the finish
+    if (r.waitT != null) return raceDragWait(); // (over the line against another player: their time to come)
+    const run = rel(c.x - s.x), el = T - r.goT;
+    for (const [k, at] of [['sixty', RACE.drag.sixty], ['eighth', RACE.drag.eighth], ['quarter', RACE.drag.len]])
+      if (r.splits[k] == null && run >= at) r.splits[k] = { t: el, v: Math.abs(c.v) };
+    if (r.splits.quarter) return raceFinish();
+    if (el > 30 || p.off > 3) raceEnd('lost');
+  }
+}
+const T0 = r => r.t0 + RACE.drag.tree[3];
+// when (seconds after the off) somebody'll call this one in, or null (roll: for the tests)
+function raceCallAt(kind, roll = Math.random(), when = Math.random()) {
+  const w = RACE.cops[kind];
+  return w && roll < RACE.cops.chance ? w[0] + (w[1] - w[0]) * when : null;
+}
+// the police and a race under way (or just over): a cruiser seeing you at it, or the call coming in
+function raceCops(r, c) {
+  if (r.kind === 'drift' || r.copped) return null;
+  const el = T - (r.goT ?? T);
+  if (Math.abs(c.v || 0) > RACE.cops.seenV && copSees(c.x, c.y)) {
+    r.copped = 'seen'; addWanted('racing', c.x, c.y, true);
+    say('A cruiser\'s seen the race. Lights on behind you.', 4); return 'seen';
+  }
+  if (r.callAt != null && el >= r.callAt) {
+    r.copped = 'called'; addWanted('racing', c.x, c.y, false);
+    say('Somebody\'s called the race in. The police are on their way.', 4); return 'called';
+  }
+  return null;
+}
+// you held still on the grid (true): the car's kept where it is, though the engine revs. On the drag tree, any
+// throttle before the green is a jump start: the red light, and you've lost.
+function raceHold(c, f) {
+  if (!race || race.over || c !== me || race.kind === 'drift') return false;
+  if (race.phase === 'grid') return true;
+  if (race.phase === 'tree') {
+    if (f > 0.3 && T - race.t0 > RACE.drag.tree[0] * 0.5) { race.foul = true; race.phase = 'go'; race.goT = T0(race); raceCue('foul'); return false; }
+    return true;
+  }
+  if (race.kind === 'drag' && race.phase === 'go' && race.launch == null && f > 0.3) race.launch = T - race.goT;
+  return false;
+}
+function racePlaces() { // [you, ...rivals] by who's furthest on (finished first)
+  const r = race, all = [{ you: true, s: r.done != null ? 1e9 - r.done : r.s || 0 }, ...r.rivals.map(v => ({ v, s: v.done != null ? 1e9 - v.done : v.s }))];
+  return all.sort((p, q) => q.s - p.s);
+}
+const racePlace_ = () => racePlaces().findIndex(o => o.you) + 1;
+// over the line in the drag against another player who isn't yet: your time goes to them now, and it's decided when
+// theirs comes (each timed from their own green, so the lag between the two games doesn't pick the winner), they drop
+// out, or RACE.drag.wait goes by with neither
+const raceDragHuman = r => r.kind === 'drag' && r.rivals.find(v => v.human);
+function raceDragWait() {
+  const r = race, h = raceDragHuman(r);
+  if (h.done != null || h.out || T - r.waitT > RACE.drag.wait) raceFinish(r.done);
+}
+function raceFinish(el = T - race.goT) {
+  const r = race, s = r.spot;
+  r.done = el;
+  const h = raceDragHuman(r);
+  if (h && !r.foul && h.done == null && !h.out && r.waitT == null) {
+    r.waitT = T; raceCue('finish'); r.ghostAt = typeof ghostSelf === 'function' ? ghostSelf('car') : null; // (where you crossed, for the ghost: ghosts.js)
+    if (typeof netRaceSend === 'function') { netRaceSend(r, 'done'); r.sent = true; }
+    return;
+  }
+  if (r.kind === 'sprint') {
+    const place = 1 + r.rivals.filter(v => v.done != null).length, prize = RACE.sprint.prize[place - 1] || 0;
+    money += prize; if (place === 1) raceRecords.wins++;
+    const best = raceRecords.best[s.id], record = !best || el < best; if (record) raceRecords.best[s.id] = el;
+    if (typeof ghostDone === 'function') ghostDone(s.id, el, record); // (a new best keeps its ghost: ghosts.js)
+    const vs = r.rivals.find(v => v.human);
+    r.result = { place, time: el, prize, record, ...vs && { vs: { name: vs.name, beat: vs.done == null } } };
+  } else {
+    const rv = r.rivals[0], rt = rv.foul ? null : rv.done, won = !r.foul && (rt == null || el < rt), et = el - (r.launch ?? 0);
+    if (won) { money += RACE.drag.prize; raceRecords.wins++; }
+    const record = !r.foul && (!raceRecords.drag || et < raceRecords.drag.et);
+    if (record) raceRecords.drag = { et, trap: r.splits.quarter.v };
+    if (typeof ghostDone === 'function') ghostDone('drag', el, record, r.ghostAt); // (a new best keeps its ghost: ghosts.js)
+    r.result = { won, foul: r.foul, react: r.launch, et, splits: r.splits, rival: rt, prize: won ? RACE.drag.prize : 0, record,
+      ...rv.human && { vs: { name: rv.name, beat: won, foul: !!rv.foul } } };
+  }
+  raceEnd('done');
+}
+function raceEnd(why) {
+  const r = race; if (!r || r.over) return;
+  r.over = why; r.overT = T;
+  if (why !== 'done') r.result = { lost: why };
+  if (r.series) r.result.series = raceSeriesScore(r);
+  if (typeof raceBetSettle === 'function') raceBetSettle(r); // (the bet, paid or kept: race-bets.js)
+  if (r.vs && !r.sent && typeof netRaceSend === 'function') netRaceSend(r, why); // (racing another player: they hear how it went, net-race.js)
+  raceCue(why === 'done' && (r.result.place === 1 || r.result.won) ? 'win' : 'end');
+  if (r.kind === 'drift') return;
+  if (typeof saveGame === 'function') saveGame();
+}
+
+// ---- the night series (RACE.series). raceRecords.series: { night, done: [sprint ids], res: { name: [place, ...] } },
+// a place of 0 for a sprint you didn't finish; 'You' is you. From another night it's over and a new one starts.
+const raceNightOf = (t = tod, d = dayNum) => t < RACE.night[1] ? d - 1 : d;
+function raceSeriesNow() {
+  const q = raceRecords.series;
+  return q && q.night === raceNightOf() ? q : { night: raceNightOf(), done: [], res: {} };
+}
+const raceSeriesPts = places => places.reduce((n, p) => n + (p > 0 ? RACE.series.pts[p - 1] || 0 : 0), 0);
+function raceSeriesTable(q) { // [[name, points], ...] best first: points, then the most wins, then seconds...
+  const key = ([n, ps]) => [raceSeriesPts(ps), ...RACE.series.pts.map((_, k) => ps.filter(p => p === k + 1).length)];
+  return Object.entries(q.res).map(([n, ps]) => [n, ps, key([n, ps])])
+    .sort((x, y) => { for (let k = 0; k < x[2].length; k++) if (x[2][k] !== y[2][k]) return y[2][k] - x[2][k]; return x[0] === 'You' ? 1 : y[0] === 'You' ? -1 : 0; })
+    .map(([n, , k]) => [n, k[0]]);
+}
+// a sprint for the series over (finished or not): everyone's place into the table, and the bonus once all are run
+function raceSeriesScore(r) {
+  const q = raceSeriesNow(), total = raceSpots().filter(s => s.kind === 'sprint').length;
+  const order = racePlaces().filter(o => o.you ? r.done != null : true);
+  const named = o => o.you ? 'You' : o.v.name;
+  for (const o of order) if (named(o)) (q.res[named(o)] ||= []).push(order.indexOf(o) + 1);
+  if (r.done == null) (q.res.You ||= []).push(0);
+  q.done.push(r.spot.id); raceRecords.series = q;
+  const table = raceSeriesTable(q), last = q.done.length >= total, champ = last && table[0][0] === 'You';
+  const place = table.findIndex(t => t[0] === 'You') + 1;
+  if (champ) { money += RACE.series.bonus; raceRecords.champ++; }
+  return { round: q.done.length, of: total, table, last, champ, place, bonus: champ ? RACE.series.bonus : 0 };
+}
+function raceSeriesPrompt(s) {
+  const q = raceSeriesNow(), total = raceSpots().filter(x => x.kind === 'sprint').length;
+  if (q.done.includes(s.id)) return q.done.length >= total ? 'the series is run for tonight' : 'run tonight: not for the series';
+  if (!q.done.length) return `night series: ${total} sprints, ${fmt$(RACE.series.bonus)} to the winner`;
+  const t = raceSeriesTable(q), at = t.findIndex(x => x[0] === 'You') + 1, mine = t[at - 1]?.[1] ?? 0;
+  return `series ${q.done.length}/${total}: you ${mine} pts, ${at === 1 ? 'leading' : raceOrd(at)}`;
+}
+
+// ---- the rivals
+function stepRaceRivals(dt) {
+  const r = race; if (!r) return;
+  for (const v of r.rivals) {
+    const c = v.car;
+    if (!cars.includes(c)) continue;
+    const held = !r.over && (r.phase === 'grid' || r.phase === 'tree' || r.kind === 'drag' && r.phase === 'go' && T - r.goT < v.react);
+    const p = raceProgress(r.spot.line, c.x, c.y, v.hint); v.hint = p.seg; v.s = p.s;
+    if (v.done == null && r.phase === 'go' && !held) {
+      if (r.kind === 'sprint' && p.s >= r.spot.line.len - 0.6) v.done = T - r.goT;
+      if (r.kind === 'drag' && rel(c.x - r.spot.x) >= RACE.drag.len) v.done = T - r.goT;
+    }
+    const stop = held || v.done != null || r.over && r.result?.lost === 'left';
+    raceDrive(c, v, stop, dt);
+  }
+}
+// leftovers once a race is over: rivals drive off, then go once you can't see them
+function stepRaceLeftovers(dt) {
+  for (let k = cars.length - 1; k >= 0; k--) {
+    const c = cars[k]; if (!c.racer) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 14 || c.wrecked) cars.splice(k, 1);
+    else { c.v *= Math.exp(-dt); c.brake = true; }
+  }
+}
+// the driver: the point a little up the route (at its own line across the road, or round whatever's in front), the
+// speed the next corner allows, then the wheel and pedals to get there; the same tyre model as yours
+function raceDrive(c, v, stop, dt) {
+  const r = race, line = r.spot.line, H = vehicleStats(c), u = c.v, traction = roadTraction(c.x, c.y), skill = v.skill;
+  const brakeA = RACE.rival.brakeK * 2.5 * H.brake * (0.55 + traction * 0.45);
+  // a car in the way: the line across the road with the most room ahead (looked at five times a second)
+  if ((v.lookT = (v.lookT || 0) - dt) <= 0) { v.lookT = 0.2; v.dodge = raceDodge(c, v); }
+  const across = v.dodge ?? v.across, look = RACE.rival.look + 0.45 * Math.abs(u);
+  const [tx, ty] = raceAt(line, Math.min(line.len, v.s + look), across);
+  // the next corner within reach: slow enough at it to get round
+  let want = stop ? 0 : H.boost * skill * carTune(c).top;
+  for (let k = Math.max(1, v.hint); k < line.points.length - 1; k++) { // (from the corner it's in: near it, where it is snaps onto the street after)
+    const dist = line.at[k] - v.s; if (dist > 14) break; if (dist < -1.5) continue;
+    const [p, q, s] = [line.points[k - 1], line.points[k], line.points[k + 1]];
+    const turn = Math.abs(mod(Math.atan2(s[1] - q[1], s[0] - q[0]) - Math.atan2(q[1] - p[1], q[0] - p[0]) + Math.PI, TAU) - Math.PI);
+    if (turn < 0.3) continue;
+    const vc = RACE.rival.corner * skill * Math.sqrt((H.grip || 1) * (0.5 + traction * 0.5)) * (1.6 / turn) ** 0.5;
+    want = Math.min(want, Math.sqrt(vc * vc + 2 * brakeA * Math.max(0, dist - 0.6)));
+  }
+  if (v.blocked != null) want = Math.min(want, Math.max(0, v.blocked));
+  if (!stop && r.kind === 'sprint' && v.done == null) { // a little give: not running away, not left behind
+    const gap = v.s - (r.s || 0);
+    want *= gap > 8 ? 0.94 : gap < -12 ? 1.05 : 1;
+  }
+  const oldA = Math.atan2(c.hy, c.hx), turn = mod(Math.atan2(rel(ty - c.y), rel(tx - c.x)) - oldA + Math.PI, TAU) - Math.PI;
+  const L = 2 * vehicleDims(c)[0] * .62, yawWant = clamp(4 * turn, -2.4, 2.4) - 0.25 * ((c.yawV || 0) - clamp(4 * turn, -2.4, 2.4));
+  const s = stop ? 0 : clamp(Math.atan(yawWant * L / Math.max(u, 0.1)) / steerLock(Math.abs(u), H), -1, 1);
+  const f = stop ? (Math.abs(u) > 0.02 ? -1 : 0) : u > want ? -clamp((u - want) * 4, 0, 1) : clamp((want - u) * 4, 0, 1);
+  c.travelA ??= oldA;
+  const held = stop && r.phase !== 'go' && !r.over;
+  const angle = held ? oldA : vehicleStep(c, oldA, { f, s, hand: false, top: H.boost * skill * carTune(c).top, H, brake: H.brake * (0.55 + traction * 0.45), accel: H.accel * (0.75 + traction * 0.25), traction, assist: 1 }, dt);
+  if (held) { c.v = 0; c.yawV = 0; }
+  c.brake = f < 0;
+  // moving it: walls stop it short, cars take a knock (and you feel it, if it's you). Pressed into one already, it's
+  // pushed out first (as yours is), and drawing away from a car it's touching isn't a hit
+  separateCars(c);
+  const ox = c.x, oy = c.y, n = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.035), Math.ceil(Math.abs(angle - oldA) / 0.06));
+  const sx = Math.cos(c.travelA) * c.v * dt / n, sy = Math.sin(c.travelA) * c.v * dt / n;
+  for (let k = 1; k <= n; k++) {
+    const ha = oldA + (angle - oldA) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
+    if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) {
+      if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.4);
+      c.v *= 0.3; c.yawV = 0; c.travelA = ha; c.hx = hx; c.hy = hy; break;
+    }
+    const o = cars.find(q => q !== c && !q.hidden && Math.abs(rel(q.ex - x)) < 0.7 && Math.abs(rel(q.ey - y)) < 0.7 && carContact(c, q, x, y, hx, hy));
+    const hit = o && carContact(c, o, x, y, hx, hy), oa = o && (o.travelA ?? Math.atan2(o.hy, o.hx));
+    if (hit && (Math.cos(c.travelA) * c.v - Math.cos(oa) * (o.v || 0)) * hit.nx + (Math.sin(c.travelA) * c.v - Math.sin(oa) * (o.v || 0)) * hit.ny > 0.02) {
+      const closing = carImpulse(c, o, x, y, hx, hy, hit.nx, hit.ny, !!o.remote || playerCar(o));
+      if (closing > CRASH_V) { damageCar(c, crashDamage(closing) * 0.5); damageCar(o, crashDamage(closing) * 0.5); }
+      if (closing > 0.15 && !o.racer) knockLoose(o);
+      break;
+    }
+    c.x = x; c.y = y; c.hx = hx; c.hy = hy;
+  }
+  if (c.slide > 0.05 && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy);
+  c.ex = c.x; c.ey = c.y;
+  carVertical(c, dt);
+  // stuck (into a wall, round the wrong way): after 4 s, put back on the route where you won't see it happen
+  v.stuckT = !stop && Math.abs(c.v) < 0.2 ? v.stuckT + dt : 0;
+  if (v.stuckT > 4 && Math.hypot(rel(c.x - px), rel(c.y - py)) > 4) {
+    const [x, y, hx, hy] = raceAt(line, Math.min(line.len - 1, v.s + 1.5), v.across);
+    if (carBodyClear(x, y, hx, hy)) { Object.assign(c, { x, y, ex: x, ey: y, hx, hy, v: 0.6, yawV: 0, travelA: Math.atan2(hy, hx) }); v.stuckT = 0; }
+  }
+}
+// what's in front: for each line across the road, how much room before a car; the best line (yours if it's clear)
+function raceDodge(c, v) {
+  const line = race.spot.line, lines = [v.across, -0.6, -0.2, 0.2, 0.6], room = lines.map(() => 6);
+  let slowest = Infinity;
+  for (const o of cars) {
+    if (o === c || o.hidden || Math.abs(rel(o.ex - c.x)) > 7 || Math.abs(rel(o.ey - c.y)) > 7) continue;
+    const p = raceProgress(line, o.ex, o.ey, v.hint), ahead_ = p.s - v.s;
+    if (ahead_ < 0.2 || ahead_ > 6 || p.off > 1.4) continue;
+    const [lx, ly, hx, hy] = raceAt(line, p.s), side = -rel(o.ex - lx) * hy + rel(o.ey - ly) * hx;
+    lines.forEach((l, k) => { if (Math.abs(side - l) < 0.32) room[k] = Math.min(room[k], ahead_); });
+    if (Math.abs(side - v.across) < 0.32) slowest = Math.min(slowest, o.v);
+  }
+  let k = 0;
+  lines.forEach((l, j) => { if (room[j] > room[k] + 0.6) k = j; });
+  const stopIn = 0.8 + c.v * c.v / 4; // (about what it takes to come down to their speed)
+  v.blocked = room[k] < stopIn ? (Number.isFinite(slowest) ? Math.max(0, slowest) + room[k] * 0.4 : room[k] * 0.6) : null;
+  return k === 0 ? null : lines[k];
+}
+
+// ---- the drift run: points while you slide in the zone (more for a bigger angle, more for speed, and the combo for
+// keeping it going); a slide banks when you straighten up, and a knock or a spin loses what wasn't banked
+function stepDrift(dt) {
+  const r = race, D = RACE.drift, c = me, z = r.spot.zone, t = T - r.t0;
+  const inside = raceInZone(z, c.x, c.y);
+  r.outT = inside ? 0 : r.outT + dt;
+  const beta = Math.abs(mod((c.travelA ?? Math.atan2(c.hy, c.hx)) - Math.atan2(c.hy, c.hx) + Math.PI, TAU) - Math.PI) * 180 / Math.PI;
+  const hurt = (c.dmg || 0) > r.dmg0 + 0.5; r.dmg0 = c.dmg || 0;
+  if (r.pending && (hurt || beta > 110)) { r.lostT = T; r.lostWhy = hurt ? 'crashed' : 'spun out'; r.pending = 0; r.driftT = 0; r.combo = 1; raceCue('lose'); }
+  const sliding = inside && Math.abs(c.v) > D.minV && beta > D.from && beta < D.upTo + 30;
+  if (sliding) {
+    r.driftT += dt; r.calmT = 0;
+    r.combo = Math.min(D.comboMax, 1 + Math.floor(r.driftT / D.comboT));
+    r.pending += (Math.min(beta, D.upTo) - 5) * Math.abs(c.v) * 36 / 20 * r.combo * dt;
+  } else if (r.pending) {
+    r.calmT += dt;
+    if (r.calmT > D.bank || !inside || Math.abs(c.v) < 0.4) { r.score += r.pending; r.bankT = T; r.banked = r.pending; r.pending = 0; r.driftT = 0; r.combo = 1; raceCue('bank'); }
+  }
+  r.angle = beta;
+  if (t >= D.secs || r.outT > 3) {
+    r.score += r.pending; r.pending = 0;
+    const medal = D.medals.filter(m => r.score >= m).length, pay = medal > raceRecords.medal ? D.pay.slice(raceRecords.medal, medal).reduce((p, q) => p + q, 0) : 0;
+    money += pay; const record = r.score > raceRecords.drift;
+    if (record) raceRecords.drift = r.score;
+    raceRecords.medal = Math.max(raceRecords.medal, medal);
+    r.result = { score: r.score, medal, pay, record, early: t < D.secs };
+    const h = r.rivals.find(v => v.human);
+    if (h) { r.result.vs = { name: h.name, score: null }; raceDriftVs(r); } // (against another player: theirs, now or when it comes)
+    if (typeof raceBetSettle === 'function') raceBetSettle(r);
+    r.over = 'done'; r.overT = T; raceCue(medal ? 'win' : 'end');
+    if (r.vs && typeof netRaceSend === 'function') { netRaceSend(r, 'done'); r.sent = true; }
+    if (typeof saveGame === 'function') saveGame();
+  }
+}
+// a drift-off against another player: who scored more, once both scores are in (or they dropped out)
+const raceDriftWaiting = r => r.kind === 'drift' && r.result?.vs && r.result.vs.score == null && !r.result.vs.out;
+function raceDriftVs(r) {
+  const h = r.rivals.find(v => v.human), vs = r.result?.vs; if (!h || !vs || vs.score != null || vs.out) return;
+  if (h.out) { vs.out = true; vs.beat = true; if (typeof raceBetSettle === 'function') raceBetSettle(r); return; }
+  if (h.score == null) return;
+  vs.score = h.score; vs.beat = r.result.score > h.score;
+  if (typeof raceBetSettle === 'function') raceBetSettle(r);
+}
+const raceCue = k => { if (race) race.cues.push(k); };
+
+// ---- saved: the records only (a race under way isn't: it's gone if you load)
+function loadRaces(d) {
+  raceRecords = { best: {}, wins: 0, races: 0, drag: null, drift: 0, medal: 0, champ: 0, series: null, book: {} }; race = null;
+  if (!d || typeof d !== 'object') return;
+  for (const k of ['wins', 'races', 'medal']) if (Number.isFinite(d[k]) && d[k] >= 0) raceRecords[k] = Math.floor(d[k]);
+  raceRecords.medal = Math.min(raceRecords.medal, RACE.drift.medals.length);
+  if (Number.isFinite(d.drift) && d.drift >= 0) raceRecords.drift = d.drift;
+  if (d.drag && Number.isFinite(d.drag.et) && d.drag.et > 0 && Number.isFinite(d.drag.trap)) raceRecords.drag = { et: d.drag.et, trap: d.drag.trap };
+  if (d.best && typeof d.best === 'object') for (const [k, v] of Object.entries(d.best)) if (/^sprint\d$/.test(k) && Number.isFinite(v) && v > 0) raceRecords.best[k] = v;
+  if (Number.isFinite(d.champ) && d.champ >= 0) raceRecords.champ = Math.floor(d.champ);
+  if (d.book && typeof d.book === 'object') for (const k of ['sprint', 'drag']) { const b = d.book[k]; if (Array.isArray(b) && b.length === 2 && b.every(x => Number.isInteger(x) && x >= 0) && b[0] <= b[1]) raceRecords.book[k] = b; }
+  const q = d.series; // (tonight's series, if the save's from tonight: checked here, dropped by raceSeriesNow otherwise)
+  if (q && Number.isInteger(q.night) && Array.isArray(q.done) && q.res && typeof q.res === 'object') {
+    const done = [...new Set(q.done.filter(k => /^sprint\d$/.test(k)))], res = {};
+    for (const [n, ps] of Object.entries(q.res)) if (typeof n === 'string' && n.length <= 24 && Array.isArray(ps) && ps.length <= done.length && ps.every(p => Number.isInteger(p) && p >= 0 && p <= 8)) res[n] = ps;
+    if (done.length) raceRecords.series = { night: q.night, done, res };
+  }
+}
+// ===== betting on the night races (DRIVING_PLAN.md tier 5). At a sprint or drag meet, X puts money on yourself
+// with Lou, who runs the book at the meets: each press goes up a step (RACE_BET.steps, as far as you can cover on top
+// of the entry), round to nothing. The odds are his: from how often you've won that kind of race (a sprint starts you
+// at about one in four, the drag one in two), less his cut, as the nearest odds a bookie would quote. Win and he pays
+// the stake back and the winnings; lose, and he's kept it. Against another player it's between the two of you: the
+// one who asks names the stake ($ a side, it goes with the ask, net-race.js), the one who takes them on has to cover
+// it, and the winner takes both (each game pays its own player, by its own result). A drift-off can be bet on that
+// way too; the drift pad on your own has no book. Leaving the race, or wrecking, loses the bet.
+const RACE_BET = {
+  steps: [0, 100, 250, 500, 1000, 2500],
+  prior: { sprint: 0.25, drag: 0.5 }, weight: 4, // (your chance before he's seen you race; how many races that's worth)
+  cut: 0.8, // (the odds he offers, against the fair ones)
+  max: 2500,
+  bookie: 'Lou',
+};
+const RACE_ODDS = [[1, 5], [1, 4], [2, 7], [1, 3], [2, 5], [1, 2], [4, 7], [4, 6], [4, 5], [1, 1], [6, 5], [11, 8], [6, 4], [7, 4], [2, 1], [9, 4], [5, 2], [3, 1], [7, 2], [4, 1], [9, 2], [5, 1], [6, 1], [8, 1]];
+let raceStake = 0; // what X has you putting on the next race
+const raceBetKind = s => s && (s.kind === 'sprint' || s.kind === 'drag');
+const raceOddsText = ([n, d]) => n === d ? 'evens' : `${n}/${d}`;
+// the odds on you at a kind of race: [n, d] to 1, from your record at it (raceRecords.book[kind] = [wins, runs])
+function raceOdds(kind) {
+  const [w, n] = raceRecords.book?.[kind] || [0, 0], k = RACE_BET.weight;
+  const p = (w + RACE_BET.prior[kind] * k) / (n + k), fair = (1 - p) / p * RACE_BET.cut;
+  let best = RACE_ODDS[0];
+  for (const o of RACE_ODDS) if (Math.abs(Math.log(o[0] / o[1] / fair)) < Math.abs(Math.log(best[0] / best[1] / fair))) best = o;
+  return best;
+}
+const raceBetPays = (stake, [n, d]) => stake + Math.round(stake * n / d);
+// what you can put on: the steps you can cover with the entry (or their stake, against a player) on top
+const raceBetMax = entry => RACE_BET.steps.filter(x => x <= Math.max(0, money - entry)).at(-1) || 0;
+// X at a meet: the next step up, round to nothing (true if it was that)
+function raceBetKey() {
+  if (mode !== 'drive' || !me || race) return false;
+  const s = raceSpotNear(); if (!s || !raceNight()) return false;
+  const vs = typeof netRacePeersAt === 'function' && net.on && netRaceKind(s) && (netRacePeersAt(s).length || netRaceInviteLive(s));
+  if (!raceBetKind(s) && !vs) return false;
+  if (vs && netRaceInviteLive(s)) return say(`${net.raceInvite.name} named the stake: ${net.raceInvite.bet ? fmt$(net.raceInvite.bet) + ' a side' : 'nothing on it'}.`, 3), true;
+  if (vs && netRaceAskLive() && net.raceAsk.spot === s.id) return say('You\'ve asked them already. E to race on your own.', 3), true;
+  const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0, top = raceBetMax(entry);
+  if (top < RACE_BET.steps[1]) { raceStake = 0; return say(`You can't cover a bet on top of the ${fmt$(entry)}.`, 3), true; }
+  const next = RACE_BET.steps[RACE_BET.steps.indexOf(raceStake) + 1];
+  raceStake = next != null && next <= top ? next : 0;
+  say(!raceStake ? 'No bet.' : vs ? `${fmt$(raceStake)} a side, if they'll have it. E to ask them.`
+    : `${RACE_BET.bookie} will take ${fmt$(raceStake)} on you at ${raceOddsText(raceOdds(s.kind))}: ${fmt$(raceBetPays(raceStake, raceOdds(s.kind)))} back if you win. E to race.`, 4);
+  return true;
+}
+// the meet's prompt: what X does there
+function raceBetPrompt(s, vs = false) {
+  if (!vs && !raceBetKind(s)) return '';
+  const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0, stake = Math.min(raceStake, raceBetMax(entry)); // (what you can still cover)
+  if (vs) return stake ? `X: ${fmt$(stake)} a side` : 'X: put money on it';
+  const o = raceOddsText(raceOdds(s.kind));
+  return stake ? `X: ${fmt$(stake)} on you at ${o}` : `X: bet on yourself (${o})`;
+}
+// at the off (raceJoin): the stake taken. opts.bet: the stake a side against another player
+function raceBetPlace(r, opts = {}) {
+  const vs = !!opts.vs, stake = vs ? Math.max(0, Math.floor(opts.bet || 0)) : raceBetKind(r.spot) ? Math.min(raceStake, raceBetMax(0)) : 0; // (on your own: as much of it as you've still got)
+  if (!stake || money < stake) return null;
+  money -= stake;
+  r.bet = vs ? { stake, vs: true, pays: stake * 2 } : { stake, odds: raceOdds(r.kind), pays: raceBetPays(stake, raceOdds(r.kind)) };
+  return r.bet;
+}
+// whether you won what you bet on: true, false, or null (not known yet)
+function raceBetWon(r) {
+  const res = r.result; if (!res) return null;
+  if (res.lost) return false;
+  if (r.bet?.vs) {
+    const vs = res.vs; if (!vs) return null;
+    if (r.kind === 'drift') return vs.out ? true : vs.score == null ? null : !!vs.beat;
+    return !!vs.beat;
+  }
+  return r.kind === 'sprint' ? res.place === 1 : !!res.won;
+}
+// a race over, or its result in (raceEnd, raceDriftVs): the book on your record, and the bet paid or kept. final:
+// the race is going (stepRace) with it still not known, so the stake's handed back
+function raceBetSettle(r, final = false) {
+  if (!r) return;
+  if (!r.formed && raceBetKind(r.spot) && r.result) { // (every sprint and drag counts toward the odds, bet or not)
+    const won = raceBetWon({ ...r, bet: null });
+    if (won != null) { r.formed = true; const b = (raceRecords.book ||= {})[r.kind] ||= [0, 0]; b[0] += won ? 1 : 0; b[1]++; }
+  }
+  const b = r.bet; if (!b || b.done) return;
+  const won = raceBetWon(r);
+  if (won == null && !final) return;
+  b.done = true; b.won = won;
+  b.paid = won ? b.pays : won == null ? b.stake : 0;
+  money += b.paid;
+  if (r.result) r.result.bet = b;
+}
+// the line under a result
+function raceBetLine(b, vsName) {
+  if (!b || !b.done) return b ? [`${fmt$(b.stake)} riding on it...`, '#aef'] : null;
+  if (b.won == null) return [`No result: your ${fmt$(b.stake)} back`, '#aef'];
+  if (b.vs) return b.won ? [`You take the ${fmt$(b.pays)} pot`, '#4f4'] : [`${fmt$(b.stake)} to ${vsName || 'them'}`, '#f86'];
+  return b.won ? [`${RACE_BET.bookie} pays ${fmt$(b.paid)} (${fmt$(b.stake)} at ${raceOddsText(b.odds)})`, '#4f4'] : [`${RACE_BET.bookie} keeps your ${fmt$(b.stake)}`, '#f86'];
+}
 // Real, bounded street incidents shared by dispatch and the player's shifts.
 // Positions outdoors are ten-metre cells; pressure and heat are simulation seconds.
 const cityFires=[];
@@ -7289,6 +9282,98 @@ function stepPeople(dt, t, everywhere = false) {
         } else { p.hidden = true; p.wait = 6 + Math.random() * 14; }
       }
     } else { p.x = worldCoord(p.x + ex / dist * step); p.y = worldCoord(p.y + ey / dist * step); p.ph += dt * 4; }
+  }
+}
+// ===== people diving out of the way of a car (DRIVING_PLAN.md, after GTA IV's pedestrians). Somebody in the path of a
+// car coming at them sees it, takes a moment to react (PED_DODGE.react), and if there's still time to get clear they
+// throw themselves aside, away from its line: flat on the pavement a moment, up again, and a few words for the driver
+// if it was you. Too close, too fast, and they freeze, and it hits them as before (main.js, traffic.js). The cars
+// that can do it are the ones that don't stop for people: yours, one rolling loose or knocked out of its lane, a
+// cruiser or racer driving on the tyres, another player's. Lane traffic already waits for them (traffic.js room_).
+// The dive is a knock-down of its own (p.down with dive: true): drawn the same way, sprawled then flat then up, and a
+// car goes over somebody who's down. Officers on foot dive too. A car up on the pavement at speed sends the people
+// beside its way running (p.flee, as from a gunshot: people.js stepFlee) as well. stepPedDodge runs before
+// stepPeople (traffic.js stepTraffic).
+const PED_DODGE = {
+  look: 3.5, // how far ahead of a car anyone looks at it (units)
+  see: 1.8, // how soon before it'd reach them they notice it (s)
+  react: [0.6, 1.1], // from noticing to moving (s), each time
+  path: 0.17, // how far from the car's line its bumper still hits you (main.js: 0.15 round the bumper)
+  clear: 0.21, // where a dive lands you, off its line
+  speed: 0.7, // how fast the dive takes you sideways (units/s: 7 m/s for a third of a second)
+  fly: 0.3, // seconds in the air
+  dur: 1.5, // down and up again (s)
+  minV: 0.5, // slower than this (18 km/h) nobody bothers
+  // a car up on the pavement and going (above 29 km/h): the people near its way, not right in it, scatter
+  scatter: { v: 0.8, wide: 0.7, see: 1.4, run: [1, 1.6] },
+};
+const PED_SHOUTS = ['"Watch where you\'re going!"', '"Are you crazy?!"', '"Slow down, maniac!"', '"You nearly killed me!"', '"Learn to drive!"', '"HEY!"'];
+// the cars that could run somebody down: moving, and not lane traffic (which stops for people)
+function pedDodgeCars() {
+  const out = [];
+  for (const c of cars) {
+    if (c.wrecked || Math.abs(c.v || 0) < PED_DODGE.minV) continue;
+    if (c === me && mode === 'drive' || c.loose || c.pursuit || c.racer || c.remote || playerCar(c)) out.push(c);
+  }
+  return out;
+}
+// p in c's path: [time till it reaches them (s), which side of its line they're on (+1 left of travel, -1 right), how
+// far off its line], or null
+function pedThreat(c, p, wide = PED_DODGE.path) {
+  const sg = Math.sign(c.v), a = c.travelA ?? Math.atan2(c.hy, c.hx), dx = Math.cos(a) * sg, dy = Math.sin(a) * sg;
+  const rx = rel(p.x - c.x), ry = rel(p.y - c.y), along = rx * dx + ry * dy, lat = -rx * dy + ry * dx;
+  const nose = carFootprint(c)[0];
+  if (along < nose * 0.5 || along > PED_DODGE.look || Math.abs(lat) > wide) return null;
+  return [(along - nose) / Math.abs(c.v), lat >= 0 ? 1 : -1, Math.abs(lat), dx, dy];
+}
+const pedOpen = (x, y) => !map[idx(Math.floor(x), Math.floor(y))] && !isWater(x, y);
+const pedOnPavement = c => roadBump(c.x, c.y) >= SUSPENSION.kerb * 0.9; // (up the kerb: vehicle-physics.js)
+function stepPedDodge(dt, rand = Math.random) {
+  // the dives under way: sideways through the air, then down a moment (stepDown in people.js counts that)
+  for (const p of [...people, ...footCops]) {
+    const d = p.down; if (!d || !d.dive) continue;
+    if (d.left > 0) {
+      const s = Math.min(d.left, dt * d.v), nx = worldCoord(p.x + d.fx * s), ny = worldCoord(p.y + d.fy * s);
+      d.left -= s; if (pedOpen(nx, ny)) { p.x = nx; p.y = ny; } else d.left = 0;
+    }
+    if (d.t + dt >= d.dur && d.by === me && mode === 'drive' && !d.shouted) { // (getting up: a word for the driver, if it was you)
+      d.shouted = true;
+      if (Math.hypot(rel(p.x - px), rel(p.y - py)) < 3 && rand() < 0.6 && !(msgT > 0)) say(pick(PED_SHOUTS), 2);
+    }
+  }
+  const movers = pedDodgeCars(), all = [...people, ...footCops];
+  if (!movers.length) { for (const p of all) delete p.dodge; return; }
+  const paved = movers.filter(c => Math.abs(c.v) > PED_DODGE.scatter.v && pedOnPavement(c));
+  for (const p of all) {
+    if (p.hidden || p.down || p.dead || p.hooked || p.follow) { delete p.dodge; continue; }
+    if (!simulated(p.x, p.y)) continue;
+    let th = null, by = null;
+    for (const c of movers) {
+      if (Math.abs(rel(p.x - c.x)) > PED_DODGE.look || Math.abs(rel(p.y - c.y)) > PED_DODGE.look) continue;
+      const t = pedThreat(c, p);
+      if (t && t[0] < PED_DODGE.see && (!th || t[0] < th[0])) { th = t; by = c; }
+    }
+    if (!th) {
+      if (p.dodge && T - p.dodge.t0 > 2) delete p.dodge;
+      if (!p.flee && people.includes(p)) for (const c of paved) { // (beside its way, on the pavement: they run for it)
+        const t = pedThreat(c, p, PED_DODGE.scatter.wide);
+        if (!t || t[0] > PED_DODGE.scatter.see) continue;
+        const [, side, , dx, dy] = t, run = PED_DODGE.scatter.run;
+        p.flee = { t: run[0] + rand() * (run[1] - run[0]), x: -dy * side * 0.8 + dx * 0.6, y: dx * side * 0.8 + dy * 0.6 }; p.talk = 0;
+        break;
+      }
+      continue;
+    }
+    if (!p.dodge) p.dodge = { t0: T, at: T + PED_DODGE.react[0] + rand() * (PED_DODGE.react[1] - PED_DODGE.react[0]) };
+    if (T < p.dodge.at) continue; // (still taking it in)
+    // which way: away from the car's line, unless there's a wall there; can they get clear before it's on them?
+    const [tti, side, off, dx, dy] = th;
+    let way = side, need = PED_DODGE.clear - off;
+    const land = w => { const n = w === side ? need : PED_DODGE.clear + off; return pedOpen(p.x - dy * w * n, p.y + dx * w * n) ? n : null; };
+    if (land(way) == null) { way = -side; if (land(way) == null) { delete p.dodge; continue; } need = land(way); }
+    if (tti < need / PED_DODGE.speed * 0.7) continue; // (no time: frozen to the spot)
+    p.down = { t: 0, dur: PED_DODGE.dur, fx: -dy * way, fy: dx * way, dive: true, v: need / PED_DODGE.fly, left: need, by };
+    delete p.dodge; delete p.flee; if (p.path) p.talk = 0;
   }
 }
 // ---- talking to people (E): a line that depends on where you are, the time and the weather. Some ask a favour.
@@ -10775,7 +12860,7 @@ const MAX_STARS = 5;
 const ESCAPE_T = [0, 8, 18, 35, 60, 100];   // seconds out of sight to lose them, by stars: a star's soon shaken off, five aren't
 const UNITS = [0, 2, 3, 5, 6, 7];            // patrol cars after you, by stars
 const FINE = [0, 50, 150, 300, 600, 1000];   // what they'll take instead of a cell
-const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 2, name: 'hitting someone with a car' },
+const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 'hitting someone with a car' },
                  crash: { stars: 1, name: 'reckless driving' }, redlight: { stars: 1, name: 'running a red light' },
                  pickpocket: { stars: 1, name: 'pickpocketing' }, shoplift: { stars: 1, name: 'shoplifting' },
                  burglary: { stars: 2, name: 'breaking and entering' }, graffiti: { stars: 1, name: 'vandalism' },
@@ -10786,9 +12871,9 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 2, name: 
                  // the revolver (gun.js): these don't add up, they set how bad it is at least (a killing: one more each time)
                  gunfire: { stars: 2, name: 'firing a gun in the street', least: 0 }, murder: { stars: 4, name: 'murder', least: 1, kills: true },
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
-                 roadkill: { stars: 4, name: 'killing someone with a car', least: 1, kills: true },
+                 roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
-                 accomplice: { stars: 1, name: 'riding with a wanted driver' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
+                 accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
 const jammed = new Map(); // shop -> T until its lock can be tried again
@@ -10796,7 +12881,7 @@ const roomCops = []; // officers who got a reliable lead that you entered the cu
 const ROOM_ENTRY_DELAY = 2.5; // Officers need time to get through the entrance, even when they saw you go in.
 // a call nobody saw you on (a burglar alarm, a neighbour phoning it in): seconds until a car's at the door and they come
 // in after you. Seen going in, it's ROOM_ENTRY_DELAY; an alarm used to count as seen, and they were in before you'd turned round
-const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22 }, CALL_RESPONSE_ELSE = 15;
+const CALL_RESPONSE = { alarm: 22, bankjob: 14, burglary: 22, racing: 10 }, CALL_RESPONSE_ELSE = 15;
 let roomLead = null;
 const roofCops = [];
 let roofLead = null;
@@ -11185,10 +13270,12 @@ function policeSpawnLane(x, y) {
   }
   return randomLane(30, x, y);
 }
-// enough patrol cars on the case for the stars: the nearest free ones first, then more from a few blocks off
+// enough patrol cars on the case for the stars: the nearest free ones first, then more from a few blocks off. Not a
+// roadblock's: those are parked across the street with nobody in them, and one put on the chase could neither drive off
+// nor be shoved aside (a cruiser on a chase isn't knocked loose), so ramming it was hitting a wall
 function callUnits() {
   const on = cars.filter(c => c.pursuit).length, need = UNITS[wanted.stars] - on;
-  const free = cars.filter(c => c.patrol && !c.pursuit && !playerCar(c) && !c.returning).sort((a_, b) => near(a_.x, a_.y, wanted.lastX, wanted.lastY) - near(b.x, b.y, wanted.lastX, wanted.lastY));
+  const free = cars.filter(c => c.patrol && !c.pursuit && !c.roadblock && !playerCar(c) && !c.returning).sort((a_, b) => near(a_.x, a_.y, wanted.lastX, wanted.lastY) - near(b.x, b.y, wanted.lastX, wanted.lastY));
   for (let k = 0; k < need; k++) {
     let c = free[k];
     if (!c || near(c.x, c.y, wanted.lastX, wanted.lastY) > POLICE_NEAR_SPAWN) { // nobody close: one drives in, from a block or two off and out of your sight
@@ -11301,7 +13388,10 @@ function stepReturningPolice(dt) {
 // block or two ahead of you, lights going, with an officer out of two of them. The gaps between them are a car's width
 // and a little: thread one, ram one, or turn off before you get there. One at a time: the next goes up once you're
 // past the last one or well away from it, and they're packed up (out of your sight) once the heat's off.
-const roadblocks = []; // { x, y, cars, cops, t, stale }
+const roadblocks = []; // { x, y, cars, cops, strips, t, stale }
+// and a spike strip laid in front of a gap (both of them at 5 stars): thread that one and your tyres go down
+// (vehicle-physics.js puncture). { x, y, ax, ay (along the strip), half }; damage-fx.js draws them
+const SPIKES = [], SPIKE_HALF = 0.3, SPIKE_W = 0.02, SPIKE_OUT = 0.5;
 const ROADBLOCK_STARS = 4, ROADBLOCK_AHEAD = [10, 20], ROADBLOCK_SPACING = 0.74, ROADBLOCK_EVERY = 10;
 let roadblockT = -Infinity;
 function placeRoadblock() {
@@ -11317,7 +13407,13 @@ function placeRoadblock() {
     const spots = [-1, 0, 1].map(k => vert ? [worldCoord(x + k * ROADBLOCK_SPACING), y] : [x, worldCoord(y + k * ROADBLOCK_SPACING)]);
     const hx = vert ? 1 : 0, hy = vert ? 0 : 1; // (lying across the street)
     if (!spots.every(([sx, sy]) => carBodyClear(sx, sy, hx, hy) && !cars.some(o => near(o.x, o.y, sx, sy) < 0.5))) continue;
-    const block = { x, y, cars: [], cops: [], t: T, stale: false };
+    const block = { x, y, cars: [], cops: [], strips: [], t: T, stale: false };
+    const gaps = wanted.stars >= 5 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
+    for (const g of gaps) { // (a strip across the gap, on your side of the line: SPIKE_OUT short of it)
+      const [ax_, ay_] = spots[g], [bx_, by_] = spots[g + 1], mx = ax_ + rel(bx_ - ax_) / 2, my = ay_ + rel(by_ - ay_) / 2;
+      const s = { x: vert ? mx : worldCoord(mx - dir * SPIKE_OUT), y: vert ? worldCoord(my - dir * SPIKE_OUT) : my, ax: hx, ay: hy, half: SPIKE_HALF, block };
+      SPIKES.push(s); block.strips.push(s);
+    }
     spots.forEach(([sx, sy], k) => {
       const c = { id: carId++, v: 0, brake: true, off: 0, cruise: 0, kind: 'police', body: BLUE, patrol: true, extra: true, parked: true, roadblock: true,
         state: 'scene', x: sx, y: sy, ex: sx, ey: sy, hx: k === 1 ? -hx : hx, hy: k === 1 ? -hy : hy };
@@ -11335,9 +13431,27 @@ function placeRoadblock() {
 function removeRoadblock(b) {
   for (const c of b.cars) { const k = cars.indexOf(c); if (k >= 0 && c !== me) cars.splice(k, 1); }
   for (const c of b.cops) { const k = footCops.indexOf(c); if (k >= 0) footCops.splice(k, 1); }
+  for (const s of b.strips || []) { const k = SPIKES.indexOf(s); if (k >= 0) SPIKES.splice(k, 1); }
   roadblocks.splice(roadblocks.indexOf(b), 1);
 }
-function stepRoadblocks() {
+// every frame: any wheel that crosses a strip, punctured (the cars on the tyre model and the lane traffic alike)
+function stepSpikes(dt) {
+  if (!SPIKES.length) return;
+  for (const c of cars) {
+    if (c.parked && !c.loose || c.wrecked || c.remote || Math.abs(c.v || 0) < 0.05) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), [vx, vy] = carVelocity(c);
+    for (const s of SPIKES) {
+      if (Math.abs(rel(s.x - c.x)) > 1 || Math.abs(rel(s.y - c.y)) > 1) continue;
+      const nx = -s.ay, ny = s.ax;
+      for (let i = 0; i < 4; i++) {
+        const u = (i < 2 ? 1 : -1) * hl * 0.62, v = (i & 1 ? 1 : -1) * hw * 0.88, rx = rel(c.x + hx * u - hy * v - s.x), ry = rel(c.y + hy * u + hx * v - s.y);
+        const now = rx * nx + ry * ny, was = now - (vx * nx + vy * ny) * dt; // (this frame's path across it)
+        if (Math.abs(rx * s.ax + ry * s.ay) < s.half && (Math.abs(now) < SPIKE_W || Math.sign(now) !== Math.sign(was))) puncture(c, i, TYRE.spikes);
+      }
+    }
+  }
+}
+function stepRoadblocks(dt = 0) {
   const [wx, wy] = crimePos(), hot = wanted.stars >= ROADBLOCK_STARS;
   for (const b of [...roadblocks]) {
     const d = near(b.x, b.y, wx, wy);
@@ -11349,6 +13463,7 @@ function stepRoadblocks() {
     if (b.stale && d > 25 && !b.cars.includes(me)) removeRoadblock(b);
   }
   if (hot && mode === 'drive' && !roadblocks.some(b => !b.stale) && T - roadblockT > ROADBLOCK_EVERY) placeRoadblock();
+  stepSpikes(dt);
 }
 
 // ---- the helicopter, at 5 stars: it flies out to where you were last seen and sweeps its searchlight over the
@@ -11420,7 +13535,7 @@ function sprayShopAt(x, y) {
 const sprayRefusal = c => c.wrecked ? 'wreck' : wanted.stars && copSees(c.x, c.y) ? 'seen' : money < SPRAY_FEE ? 'money' : '';
 function applyRespray(c) {
   const was = c.body;
-  c.body = pick(SPRAY_COLS.filter(k => k !== was));
+  c.body = c.sprayCol ?? pick(SPRAY_COLS.filter(k => k !== was)); delete c.sprayCol; // (your own car: the colour you chose, garage-ui.js)
   repairCar(c);
   const lost = wanted.stars > 0;
   if (lost) clearWanted();
@@ -11440,7 +13555,7 @@ function stepCrime(dt) {
     else if (r.kind !== 'spotted') newsEvent(r.kind, r.x, r.y); // (nobody to send, but it's still in the papers)
   }
   stepReturningPolice(dt);
-  stepRoadblocks();
+  stepRoadblocks(dt);
   const heliSees = stepHeli(dt);
   for (const c of footCops) if (!c.chase && !c.returnCar && !c.post) patrolStep(c, dt);
   // a cab you've paid to step on it, seen by a cop: pulled over, and the driver's arrested
@@ -11533,7 +13648,7 @@ function goToJail() {
 // Pure: the score, the log and the headlines. goods-ui.js reads the paper, actions.js the telly, news-ui.js the rest.
 // Gentle on purpose: a crime is easy to commit by accident (a red light, a fender bender, a bad moment with a pedestrian),
 // and the odd slip should barely register. It takes a run of serious ones to get you known.
-const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2 }; // (a crime: by its stars, slips less)
+const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2, racing: 2 }; // (a crime: by its stars, slips less)
 const NOTO_GUN = { gunfire: 4, murder: 25, copkill: 35, roadkill: 22 }; // (the revolver, gun.js, and a car driven into somebody too fast: a shot less than its stars, a killing a lot more)
 const NOTO_EVENT = { scramble: 12, blownup: 8, ejected: 6, planecrash: 6 };
 const NOTO_FADE = 0.5; // what's left of it each morning
@@ -11595,6 +13710,7 @@ const NEWS = {
   hitcop: w => `Police officer knocked down by a car in ${w}. The department describes this as unhelpful.`,
   crash: w => `Reckless driving reported in ${w}. Residents say they were not surprised.`,
   redlight: w => `Driver runs a red light in ${w} in full view of a police officer. The officer describes this as a choice.`,
+  racing: (w, n) => `${n > 1 ? 'Street races' : 'A street race'} through ${w} overnight. Residents report the noise, and that one of the cars was quite nice.`,
   pickpocket: (w, n) => `${n > 1 ? 'Several pickpocketings' : 'Pickpocketing'} reported in ${w}. Residents are reminded to keep their wallets in their pockets, and their hands on them.`,
   shoplift: w => `A shop in ${w} reports the theft of low-value goods. The owner says it is the principle of the thing.`,
   burglary: w => `Break-in at a business in ${w}. The owner says nothing of value was taken, then checked again.`,
@@ -11714,6 +13830,7 @@ function finishCourier() {
   earn(pay);courierRecords.trips++;courierRecords.earned+=pay;
   // Best times (and so unlocks) are for unbroken rooftop runs only.
   if(!street)best[route.id]=best[route.id]==null?seconds:Math.min(best[route.id],seconds);
+  if(!street&&typeof ghostDone==='function')ghostDone('courier:'+route.id,seconds,best[route.id]===seconds); // (a new best keeps its ghost: ghosts.js)
   courierJob=null;return {route,pay,bonus,seconds,street};
 }
 // Where the HUD arrow points: the recipient while you're up on the roofs, and from anywhere else (the street, a car)
@@ -11731,6 +13848,698 @@ function courierLadderNear() {
     const p=ladder[end];
     if(Math.abs(z-p[2])<.12 && near(px,py,p[0],p[1])<.35)return {ladder,end};
   }
+  return null;
+}
+// ===== ghost replays: your best run, run again beside you. Every courier rooftop run (on foot), every night sprint and
+// every drag (in a car; the drag's best by elapsed time, its ghost in your own lane, the other being taken) is recorded as you go; when it's a new best, the recording is kept, and the next time you run that route
+// the ghost runs it too, at the pace you set: a pale cyan you (or your car), see-through, that nothing hits. In a sprint
+// the HUD says how far ahead or behind it you are. Kept in their own localStorage entry, not the save (ghost-ui.js).
+// In a room with other players, starting a run asks them for theirs (net-race.js): the quickest of their bests and
+// yours is the one that runs, and the HUD names whose it is. Theirs are kept for the visit, not stored.
+const GHOST = {
+  dt: 0.2,    // seconds between samples (played back on a smooth curve through them)
+  maxT: 600,  // a run longer than 10 minutes isn't recorded
+  linger: 1,  // seconds the ghost waits at the finish before it goes
+  v: 1,
+  peerSecs: 300, // a run longer than this isn't sent to other players (a sprint's about a minute)
+};
+let ghosts = {};      // route id -> { secs, kind: 'car' | 'foot', sig, car: { type, body, look } (a car), pts: [x, y, z, a, p, ...] }
+let ghostRec = null;  // the run being recorded: { id, kind, sig, car, pts }
+let peerGhosts = {};  // route id -> the quickest another player has sent: as ghosts, with { name, from }
+let ghostAsked = null; // the run other players were last asked about (its id and sig)
+let ghostsRead = false; // (read from storage the first time there's a run: ghost-ui.js; by then the city's built)
+// p: in a car, how far along the race line (for the gap); on foot, what you were doing
+const GHOST_POSE = ['stand', 'walk', 'run', 'reach', 'crouch'];
+const ghostSig = (x, y) => Math.round(x * 10) + ',' + Math.round(y * 10); // (where the route is: a ghost from a city built differently isn't shown)
+
+// the run under way that can have a ghost, or null: { id, kind, sig, t (seconds into it) }. On the grid before the
+// green, a sprint's ghost sits on the line (grid: true) and nothing is recorded yet.
+function ghostRun() {
+  const r = typeof race !== 'undefined' ? race : null;
+  if (r && !r.over && r.kind === 'sprint' && (r.phase === 'grid' || r.phase === 'go') && me)
+    return { id: r.spot.id, kind: 'car', sig: ghostSig(r.spot.x, r.spot.y), t: r.phase === 'go' ? T - r.goT : 0, grid: r.phase === 'grid' };
+  // the drag: on the line through the tree (and a jumped start's wait for the green), timed from the green; over the
+  // line against another player and waiting for their time, it holds what it's got (hold)
+  if (r && !r.over && r.kind === 'drag' && (r.phase === 'tree' || r.phase === 'go') && me) {
+    const grid = r.phase === 'tree' || T < r.goT;
+    return { id: 'drag', kind: 'car', sig: ghostSig(r.spot.x, r.spot.y), t: grid ? 0 : T - r.goT, grid, hold: r.waitT != null };
+  }
+  if (courierJob && !courierJob.street) {
+    const route = courierRoute(); if (!route) return null;
+    return { id: 'courier:' + route.id, kind: 'foot', sig: ghostSig(route.recipient.x, route.recipient.y), t: courierJob.took };
+  }
+  return null;
+}
+// where you are now, as a sample
+function ghostSelf(kind) {
+  if (kind === 'car') return [me.x, me.y, 0, Math.atan2(me.hy, me.hx), race?.s || 0];
+  const z = mode === 'ladder' && climbing ? climbing.z : mode === 'roof' ? roofH + Math.max(0, body.z) / 10 : walkGround(px, py) + Math.max(0, body.z) / 10;
+  const sp = Math.hypot(body.mx || 0, body.my || 0);
+  const pose = mode === 'ladder' ? 3 : body.z > 0.05 ? 4 : sp > 0.65 ? 2 : sp > 0.05 ? 1 : 0;
+  return [px, py, z, a, pose];
+}
+const ghostRound = v => Math.round(v * 100) / 100;
+function ghostPush(rec, s) { for (const v of s) rec.pts.push(ghostRound(v)); }
+
+// each frame (main.js, after the races and the courier have stepped): a sample every GHOST.dt of the run
+function stepGhosts() {
+  const run = ghostRun();
+  if (run && !ghostsRead) { ghostsRead = true; if (typeof ghostLoadStore === 'function') ghostLoadStore(); }
+  const ask = run && !run.hold ? run.id + '@' + run.sig : null;
+  if (ask && ask !== ghostAsked && settings.ghosts !== false && typeof netGhostAsk === 'function') netGhostAsk(run); // (net-race.js)
+  ghostAsked = ask || (run?.hold ? ghostAsked : null);
+  if (run?.hold) return;
+  if (!run || run.grid) { ghostRec = null; return; }
+  if (!ghostRec || ghostRec.id !== run.id || run.t + 1e-6 < (ghostRec.pts.length / 5 - 1) * GHOST.dt) // (a new run, or the clock went back: a load)
+    ghostRec = { id: run.id, kind: run.kind, sig: run.sig, pts: [], car: run.kind === 'car' ? { type: me.type, body: me.body, look: me.look ? { ...me.look } : undefined } : undefined };
+  if (run.t > GHOST.maxT) { ghostRec.over = true; return; }
+  while (ghostRec.pts.length / 5 * GHOST.dt <= run.t) ghostPush(ghostRec, ghostSelf(run.kind));
+}
+// the run's over and counted (courier.js finishCourier, street-races.js raceFinish): a new best keeps the recording.
+// Returns whether it was kept. last: where you crossed the line, if that wasn't this frame (the drag, waiting on
+// another player's time)
+function ghostDone(id, secs, best, last = null) {
+  const rec = ghostRec; ghostRec = null;
+  if (!best || !rec || rec.id !== id || rec.over || !(secs > 0) || rec.pts.length < 10) return false;
+  const at = last || ghostSelf(rec.kind);
+  while (rec.pts.length / 5 * GHOST.dt < secs) ghostPush(rec, at); // (any it missed this frame)
+  ghostPush(rec, at); // (the last one: where you crossed the line, at the time you did)
+  ghosts[id] = { secs: ghostRound(secs), kind: rec.kind, sig: rec.sig, car: rec.car, pts: rec.pts, end: secs - (rec.pts.length / 5 - 2) * GHOST.dt };
+  if (typeof ghostStore === 'function') ghostStore();
+  return true;
+}
+
+// sample k's time: every GHOST.dt, but the last, which is when you finished
+const ghostTimeOf = (g, k) => k < g.pts.length / 5 - 1 ? k * GHOST.dt : (k - 1) * GHOST.dt + (g.end ?? GHOST.dt);
+// the ghost's own sample k (clamped to the run)
+const ghostPt = (g, k) => { const n = g.pts.length / 5, i = 5 * clamp(k, 0, n - 1); return g.pts.slice(i, i + 5); };
+// where the ghost is t seconds into its run: a smooth curve through the samples (Catmull-Rom), the heading the short way round
+function ghostAt(g, t) {
+  const n = g.pts.length / 5;
+  t = clamp(t, 0, g.secs);
+  let k = Math.min(n - 2, Math.floor(t / GHOST.dt));
+  const t0 = ghostTimeOf(g, k), t1 = ghostTimeOf(g, k + 1), f = clamp((t - t0) / Math.max(1e-6, t1 - t0), 0, 1);
+  const p0 = ghostPt(g, k - 1), p1 = ghostPt(g, k), p2 = ghostPt(g, k + 1), p3 = ghostPt(g, k + 2);
+  const cr = (a0, a1, a2, a3) => a1 + 0.5 * f * (a2 - a0 + f * (2 * a0 - 5 * a1 + 4 * a2 - a3 + f * (3 * (a1 - a2) + a3 - a0)));
+  const along = j => cr(rel(p0[j] - p1[j]), 0, rel(p2[j] - p1[j]), rel(p3[j] - p1[j]));
+  const x = worldCoord(p1[0] + along(0)), y = worldCoord(p1[1] + along(1));
+  const turn = Math.atan2(Math.sin(p2[3] - p1[3]), Math.cos(p2[3] - p1[3]));
+  return { x, y, z: p1[2] + (p2[2] - p1[2]) * f, a: p1[3] + turn * f, p: f < 0.5 ? p1[4] : p2[4], s: p1[4] + (p2[4] - p1[4]) * f, f };
+}
+// the ghost for a run: your best, or another player's if theirs is quicker (it has their name on it)
+function ghostFor(run) {
+  const fits = g => g && g.sig === run.sig && g.kind === run.kind ? g : null;
+  const own = fits(ghosts[run.id]), theirs = fits(peerGhosts[run.id]);
+  return theirs && (!own || theirs.secs < own.secs) ? theirs : own;
+}
+// the ghost to show now, or null: { x, y, z, a, p, kind, car, g }
+function ghostView() {
+  if (settings.ghosts === false || !ghostsRead) return null;
+  const run = ghostRun(); if (!run) return null;
+  const g = ghostFor(run);
+  if (!g || run.t > g.secs + GHOST.linger) return null;
+  return { ...ghostAt(g, run.t), kind: g.kind, car: g.car, g, t: run.t };
+}
+// in a sprint: seconds behind the ghost (+) or ahead of it (-), from when it was where you are now along the line
+function ghostGap() {
+  const run = ghostRun(); if (!run || run.grid || run.kind !== 'car' || settings.ghosts === false) return null;
+  const g = ghostFor(run); if (!g) return null;
+  const s = race.s || 0, n = g.pts.length / 5;
+  if (!(s > 1)) return null;
+  for (let k = 1; k < n; k++) {
+    const s1 = g.pts[5 * k + 4];
+    if (s1 < s) continue;
+    const s0 = g.pts[5 * (k - 1) + 4], t0 = ghostTimeOf(g, k - 1), t1 = ghostTimeOf(g, k);
+    return run.t - (t0 + (t1 - t0) * clamp((s - s0) / Math.max(1e-6, s1 - s0), 0, 1));
+  }
+  return run.t - g.secs; // (past where it finished)
+}
+
+// ---- kept (ghost-ui.js reads and writes them): checked on the way in, as a save is
+function ghostsData() { return { v: GHOST.v, layout: CITY_LAYOUT_ID, ghosts }; }
+// one ghost as stored or sent: the shape we expect, or null. maxT: the longest run taken
+function ghostCheck(id, g, maxT = GHOST.maxT) {
+  if (typeof id !== 'string' || !/^(sprint\d|drag|courier:[a-z0-9_-]{1,40})$/.test(id) || !g || typeof g !== 'object' || !['car', 'foot'].includes(g.kind) || typeof g.sig !== 'string' || g.sig.length > 24) return null;
+  if (!Number.isFinite(g.secs) || g.secs <= 0 || g.secs > maxT + 1) return null;
+  if (!Array.isArray(g.pts) || g.pts.length < 10 || g.pts.length % 5 || g.pts.length > 5 * (maxT / GHOST.dt + 3) || !g.pts.every(Number.isFinite)) return null;
+  const look = g.car?.look && typeof g.car.look === 'object' ? (typeof loadLook === 'function' ? loadLook(g.car.look) : g.car.look) : undefined; // (as a save's: car-tuning.js)
+  const car = g.kind === 'car' && g.car && Object.hasOwn(VEHICLES, g.car.type) ? { type: g.car.type, body: Number.isFinite(g.car.body) ? g.car.body : undefined, look } : undefined;
+  if (g.kind === 'car' && !car) return null;
+  return { secs: g.secs, kind: g.kind, sig: g.sig, car, pts: g.pts, end: Number.isFinite(g.end) ? clamp(g.end, 0, GHOST.dt) : GHOST.dt };
+}
+function loadGhosts(d) {
+  ghosts = {}; ghostRec = null; ghostsRead = true;
+  if (!d || typeof d !== 'object' || d.v !== GHOST.v || d.layout !== CITY_LAYOUT_ID || !d.ghosts || typeof d.ghosts !== 'object') return;
+  for (const [id, g] of Object.entries(d.ghosts)) { const ok = ghostCheck(id, g); if (ok) ghosts[id] = ok; }
+}
+// ---- other players' (net-race.js carries them): yours to send, for a run they're starting, or null
+function ghostForPeer(id, sig) {
+  if (!ghostsRead && typeof ghostLoadStore === 'function') ghostLoadStore();
+  const g = typeof id === 'string' && Object.hasOwn(ghosts, id) ? ghosts[id] : null;
+  if (!g || g.sig !== sig || g.secs > GHOST.peerSecs) return null;
+  return { id, v: GHOST.v, secs: g.secs, kind: g.kind, sig: g.sig, car: g.car, pts: g.pts, end: g.end };
+}
+// theirs, sent: kept if it's the quickest anyone's sent for that run. Returns it kept (with name), or null
+function ghostFromPeer(d, name, from) {
+  if (!d || typeof d !== 'object' || d.v !== GHOST.v) return null;
+  const g = ghostCheck(d.id, d, GHOST.peerSecs); if (!g) return null;
+  const was = peerGhosts[d.id];
+  if (was && was.sig === g.sig && was.from !== from && was.secs <= g.secs) return null;
+  return peerGhosts[d.id] = { ...g, name, from };
+}
+// ===== speed cameras: yellow boxes on poles at the kerb, mid-block on streets round town. Go through one over the
+// limit (50 km/h, with 10 km/h of grace) and it flashes: the fine goes in the post. In a car that's yours, the letter's
+// waiting the next time you're home, and it's paid then (what you can cover; the rest waits for the next visit). With
+// no home to post it to, it comes straight out of your account. In a car that isn't yours, the fine goes to whoever
+// it's registered to; a cruiser or an ambulance on a call isn't fined at all. No stars: it's a fine, not the police.
+const SPEEDCAM = {
+  n: 18,            // how many round town
+  apart: 3,         // at least this many blocks between any two
+  limit: 50 / 36,   // units/s (50 km/h)
+  grace: 10 / 36,   // flashed over 60 km/h
+  gate: 0.35,       // half the length of road it watches, along the street
+  half: 1.05,       // and across it (the whole road, both ways)
+  side: 1.2,        // the post, out from the middle of the street (on the sidewalk, past the kerb)
+  fine: [40, 4],    // $40, and $4 a km/h over the limit
+  cap: 400,
+  rest: 4,          // seconds before the same camera flashes again
+  late: [7, 0.5],   // a letter still unpaid a week after it came gets a late fee: half as much again (once)
+};
+// average-speed checks: a gantry at each end of a long straight stretch of one street, a camera either side of the
+// road at each. Through the first, your time's taken; through the other, your average over the stretch, and over 60
+// km/h it's a fine as from any camera (the same post, the same rules for a car that isn't yours or one on a call).
+// Turn off the street, or take more than AVGCAM.maxT over it, and it's forgotten. Either way along.
+const AVGCAM = { n: 3, blocks: 6, maxT: 150, off: 1.4 }; // blocks: from the middle of the first to the middle of the last (400 m)
+let AVG_CAMS = null;
+let avgRun = null; // under way: { zone, from (0 or 1: the gantry you came through), t0 }
+let SPEED_CAMS = null;
+let camFines = { owed: [], paid: 0, count: 0 }; // owed: letters in the post: [{ day, amt, kmh, street }]
+let camHome = false; // (you were at home last frame)
+let camFlash = null; // the last flash, for the screen and the post's lamp: { t, cam }
+function speedCams() {
+  if (!SPEED_CAMS && worldReady) SPEED_CAMS = buildSpeedCams();
+  return SPEED_CAMS || [];
+}
+// mid-block on a street in town, the post on one side or the other; spread out
+function buildSpeedCams() {
+  const out = [], cand = [];
+  for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) for (const vert of [false, true]) {
+    if (!(vert ? vseg(bx, by) : hseg(bx, by)) || !raceInTown(bx, by) || !raceInTown(bx + !vert, by + vert)) continue;
+    cand.push({ bx, by, vert, r: hash(bx, by, vert ? 8803 : 8801) });
+  }
+  cand.sort((p, q) => p.r - q.r);
+  for (const c of cand) {
+    if (out.length >= SPEEDCAM.n) break;
+    if (out.some(o => Math.abs(o.bx - c.bx) + Math.abs(o.by - c.by) < SPEEDCAM.apart)) continue;
+    const mid = (c.vert ? c.by : c.bx) * 8 + 5, line = (c.vert ? c.bx : c.by) * 8 + 1, side = hash(c.bx, c.by, 8805) < 0.5 ? -1 : 1;
+    const x = c.vert ? line : mid, y = c.vert ? mid : line;
+    const ax = c.vert ? 0 : 1, ay = c.vert ? 1 : 0; // (along the street)
+    const post = [x - ay * side * SPEEDCAM.side, y + ax * side * SPEEDCAM.side];
+    if (isWater(x, y) || isWater(...post) || !carBodyClear(x, y, ax, ay) || !streetName(x, y)) continue; // (a named street, that a car can get along)
+    out.push({ id: out.length, bx: c.bx, by: c.by, x: worldCoord(x), y: worldCoord(y), ax, ay, post: post.map(worldCoord), lastT: -99 });
+  }
+  return out;
+}
+function avgCams() {
+  if (!AVG_CAMS && worldReady) AVG_CAMS = buildAvgCams();
+  return AVG_CAMS || [];
+}
+// the long straight runs of one named street through town (AVGCAM.blocks segments in a row), a few, on different streets
+function buildAvgCams() {
+  const out = [], cand = [], L = AVGCAM.blocks;
+  for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) for (const vert of [false, true]) {
+    const seg = k => { const x = vert ? bx : bx + k, y = vert ? by + k : by; return (vert ? vseg(x, y) : hseg(x, y)) && raceInTown(x, y) && raceInTown(x + !vert, y + vert); };
+    let ok = true; for (let k = 0; k < L && ok; k++) ok = seg(k);
+    if (ok) cand.push({ bx, by, vert, r: hash(bx, by, vert ? 8813 : 8811) });
+  }
+  cand.sort((p, q) => p.r - q.r);
+  for (const c of cand) {
+    if (out.length >= AVGCAM.n) break;
+    const line = (c.vert ? c.bx : c.by) * 8 + 1, a0 = (c.vert ? c.by : c.bx) * 8 + 5, a1 = a0 + (L - 1) * 8;
+    const ax = c.vert ? 0 : 1, ay = c.vert ? 1 : 0, at = d => c.vert ? [line, d] : [d, line];
+    const street = streetName(...at(a0));
+    if (!street || streetName(...at(a1)) !== street || out.some(o => o.street === street)) continue; // (the one street all the way, and one check to a street)
+    if (out.some(o => o.vert === c.vert && Math.abs(rel(o.line - line)) < 1 && Math.abs(rel(o.a0 - a0)) < L * 8)) continue;
+    if (![a0, a1].every(d => !isWater(...at(d)) && carBodyClear(...at(d), ax, ay))) continue;
+    const gate = d => { const [x, y] = at(d); return { x: worldCoord(x), y: worldCoord(y), posts: [-1, 1].map(s => [worldCoord(x - ay * s * SPEEDCAM.side), worldCoord(y + ax * s * SPEEDCAM.side)]), lastT: -99 }; };
+    out.push({ id: out.length, vert: c.vert, line, a0, a1, ax, ay, street, len: (L - 1) * 8, gates: [gate(a0), gate(a1)] });
+  }
+  return out;
+}
+// the average so far in the stretch under way (units/s), or null
+function avgRunSpeed(car) {
+  if (!avgRun || T - avgRun.t0 < 1) return null;
+  const [al] = avgCamPos(avgRun.zone, car.x, car.y), from = avgRun.from ? avgRun.zone.len : 0;
+  return Math.abs(al - from) / (T - avgRun.t0);
+}
+// where (x, y) is against zone z: [how far along from the first gantry, how far off the street's line]
+function avgCamPos(z, x, y) {
+  const along = rel((z.vert ? y : x) - z.a0), off = rel((z.vert ? x : y) - z.line);
+  return [along, off];
+}
+// each frame in a car: through a gantry heading into the stretch starts it; through the other ends it, and fines
+function stepAvgCams(car) {
+  if (avgRun) {
+    const z = avgRun.zone, [al, off] = avgCamPos(z, car.x, car.y);
+    if (Math.abs(off) > AVGCAM.off || T - avgRun.t0 > AVGCAM.maxT || al < -SPEEDCAM.gate * 2 - 1 || al > z.len + SPEEDCAM.gate * 2 + 1) { avgRun = null; return null; } // (off the street: forgotten)
+    const end = 1 - avgRun.from, endAl = end ? z.len : 0;
+    if (Math.abs(al - endAl) < SPEEDCAM.gate) {
+      const secs = T - avgRun.t0, v = z.len / Math.max(secs, 0.1); avgRun = null;
+      if (v <= SPEEDCAM.limit + SPEEDCAM.grace) return { why: 'under', kmh: camKmh(v) };
+      return speedCamCaught(z.gates[end], car, camKmh(v), z.street);
+    }
+    return null;
+  }
+  if (Math.abs(car.v) < 0.3) return null;
+  for (const z of avgCams()) {
+    const [al, off] = avgCamPos(z, car.x, car.y);
+    if (Math.abs(off) > SPEEDCAM.half) continue;
+    const dir = car.v * (Math.cos(car.travelA ?? Math.atan2(car.hy, car.hx)) * z.ax + Math.sin(car.travelA ?? Math.atan2(car.hy, car.hx)) * z.ay); // (+: toward the far gantry)
+    for (const from of [0, 1]) {
+      const gAl = from ? z.len : 0;
+      if (Math.abs(al - gAl) < SPEEDCAM.gate && (from ? dir < 0 : dir > 0)) {
+        avgRun = { zone: z, from, t0: T };
+        say(`Average speed check: 50 km/h for the next ${z.len * 10} m.`, 3);
+        return { why: 'start', zone: z.id };
+      }
+    }
+  }
+  return null;
+}
+// the camera whose stretch of road (x, y) is in, or null
+function speedCamAt(x, y) {
+  for (const c of speedCams()) {
+    const rx = rel(x - c.x), ry = rel(y - c.y);
+    if (Math.abs(rx * c.ax + ry * c.ay) < SPEEDCAM.gate && Math.abs(-rx * c.ay + ry * c.ax) < SPEEDCAM.half) return c;
+  }
+  return null;
+}
+const camKmh = v => Math.round(Math.abs(v) * 36);
+const camFine = kmh => Math.min(SPEEDCAM.cap, Math.round((SPEEDCAM.fine[0] + SPEEDCAM.fine[1] * Math.max(0, kmh - 50)) / 5) * 5);
+const camHasHome = () => typeof owned !== 'undefined' && owned.homes.length > 0;
+
+// each frame (main.js): you through a camera too fast; and the post at home
+function stepSpeedCams() {
+  const home = mode === 'room' && typeof homeRecord === 'function' && !!homeRecord(room);
+  if (home && !camHome && camFines.owed.length) camOpenPost(); // (once each time you come in)
+  camHome = home;
+  if (mode !== 'drive' || !me || me.wrecked) { avgRun = null; return null; }
+  const avg = stepAvgCams(me); if (avg && avg.why !== 'start' && avg.why !== 'under') return avg;
+  const c = speedCamAt(me.x, me.y);
+  if (!c || Math.abs(me.v) <= SPEEDCAM.limit + SPEEDCAM.grace || T - c.lastT < SPEEDCAM.rest) return avg; // (a check starting, or passed under the limit)
+  return speedCamCaught(c, me);
+}
+// flashed: the fine (or why there isn't one), and what's said. Returns what happened.
+function speedCamCaught(c, car, avgKmh = null, avgStreet = '') { // (avgKmh: an average-speed check's, over its stretch)
+  c.lastT = T; camFlash = { t: T, cam: c };
+  const kmh = avgKmh ?? camKmh(car.v), street = avgStreet || streetName(c.x, c.y) || 'the street', amt = camFine(kmh);
+  const what = avgKmh != null ? 'Average speed' : 'Flash';
+  if ((car.patrol || car.ev) && car.siren) return { why: 'duty', kmh }; // (on a call, lights going: no fine)
+  if (!car.owned) { say(`${what}: ${kmh} km/h on ${street}. Not your car: the fine goes to whoever it's registered to.`, 4); return { why: 'stolen', kmh }; }
+  camFines.count++;
+  if (!camHasHome()) {
+    const paid = Math.min(Math.max(0, money), amt); money -= paid; camFines.paid += paid;
+    if (paid < amt) camFines.owed.push({ day: dayNum, amt: amt - paid, kmh, street }); // (the rest waits for a home to post it to)
+    say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine${paid ? ', taken from your account' : ''}.`, 4);
+    return { why: 'fined', kmh, amt, paid };
+  }
+  camFines.owed.push({ day: dayNum, amt, kmh, street });
+  say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine is in the post to your place.`, 4);
+  return { why: 'posted', kmh, amt };
+}
+// a week overdue and it's half as much again (once): the final notice
+function camLateFees() {
+  let n = 0;
+  for (const f of camFines.owed) if (!f.late && dayNum - f.day >= SPEEDCAM.late[0]) { f.amt += Math.round(f.amt * SPEEDCAM.late[1] / 5) * 5; f.late = true; n++; }
+  return n;
+}
+// home: the letters on the mat, paid in the order they came while the money lasts
+function camOpenPost() {
+  const late = camLateFees(), n = camFines.owed.length; let paid = 0, k = 0;
+  while (k < n && money >= camFines.owed[k].amt) { paid += camFines.owed[k].amt; money -= camFines.owed[k].amt; k++; }
+  const left = camFines.owed.slice(k); camFines.owed = left; camFines.paid += paid;
+  const owe = left.reduce((t, f) => t + f.amt, 0);
+  const letters = (n === 1 ? 'A letter on the mat: a speed camera fine' : `${n} letters on the mat: speed camera fines`) + (late ? ` (${late === n ? (n === 1 ? 'a final notice, with a late fee' : 'final notices, with late fees') : `${late} with a late fee`})` : '');
+  say(paid ? `${letters}. You pay ${fmt$(paid)}${owe ? `; ${fmt$(owe)} more when you have it` : ''}.` : `${letters}, ${fmt$(owe)}. You can't cover it yet.`, 5);
+  return { paid, owe };
+}
+
+// ---- saved: the letters still owed and the tally
+function loadSpeedCams(d) {
+  camFines = { owed: [], paid: 0, count: 0 }; camFlash = null; avgRun = null;
+  if (!d || typeof d !== 'object') return;
+  for (const k of ['paid', 'count']) if (Number.isFinite(d[k]) && d[k] >= 0) camFines[k] = Math.floor(d[k]);
+  if (Array.isArray(d.owed)) for (const f of d.owed.slice(0, 50))
+    if (f && Number.isFinite(f.amt) && f.amt > 0 && f.amt <= SPEEDCAM.cap * (1 + SPEEDCAM.late[1]) && Number.isFinite(f.kmh) && Number.isInteger(f.day))
+      camFines.owed.push({ day: f.day, amt: f.amt, kmh: f.kmh, street: typeof f.street === 'string' ? f.street.slice(0, 40) : '', ...f.late && { late: true } });
+}
+// ===== stunt jumps (DRIVING_PLAN.md #8): wooden kicker ramps hidden round the map, nothing marking them on the map or
+// the minimap. Most sit in a lot beside a street, facing across it: hit one fast enough and you fly over the road and
+// land in the lot on the far side. A few are out on open ground past the edge of town. The ramp is part of the ground
+// for every car on the tyre model (carGroundSample, vehicle-physics.js), so the airtime is the same physics as a
+// bridge's crest: up the slope, off the lip with its rise, gravity brings it down. Off the lip fast enough to make it,
+// time slows while you're climbing (not with other players on: their game doesn't slow with yours). Landed past the
+// far side, on your wheels and pointing roughly the way you went, it counts, once: $100, and $2000 more for the set.
+// Short of it, or landed sideways, it doesn't, and you're told by how much.
+const STUNT = {
+  n: 12,          // how many: road crossings first, then open ground
+  roads: 9,       // of them, across a street
+  apart: 30,      // at least this far apart (units: 300 m)
+  hl: 0.3,        // the ramp: half its length (6 m long)
+  hw: 0.17,       // half its width (3.4 m wide)
+  h: 0.15,        // the lip's height (1.5 m): a slope of a quarter
+  run: 5,         // clear ground before it, to get up to speed (50 m)
+  land: [2.6, 5.6], // and to land on, from the lip (out on open ground)
+  reach: 3,       // across a street: its far side no further than this from the lip (30 m; about 80 km/h does it)
+  past: 0.4,      // and down this far past it (4 m) to count
+  open: 2.2,      // out on open ground, how far you have to fly (22 m)
+  pay: 100, all: 2000,
+  slow: 0.3,      // time slowed to this off the lip
+  slowFor: 0.55,  // for this long (game seconds), then back over
+  slowEase: 0.3,
+  turn: 1.05,     // landed more than this (60°) off the way you took off: it doesn't count
+  tryV: 1,        // off the lip slower than this (36 km/h): not a go at it
+};
+let STUNT_JUMPS = null;
+let stuntDone = new Set(); // the keys of the ones done (in the save)
+let stuntRun = null; // this go: { j, phase: 'ramp' | 'air', t, x0, y0, a0, slow }
+function stuntJumps() {
+  if (!STUNT_JUMPS && worldReady) STUNT_JUMPS = buildStuntJumps();
+  return STUNT_JUMPS || [];
+}
+const stuntKey = j => `${j.lx},${j.ly},${j.dx},${j.dy}`;
+// the ground along a line from (x, y) the way (dx, dy), from s0 to s1: test(X, Y) at every quarter unit
+function stuntAlong(x, y, dx, dy, s0, s1, test) {
+  for (let s = s0; s <= s1 + 1e-9; s += 0.25) if (!test(x + dx * s, y + dy * s, s)) return false;
+  return true;
+}
+const stuntRoadCell = (X, Y) => !!ROAD[idx(Math.floor(mod(X, NB * 8)), Math.floor(mod(Y, NB * 8)))];
+const stuntLand = (X, Y) => !isWater(X, Y) && !(typeof seaAt === 'function' && seaAt(X, Y));
+// a ramp with its lip at (x, y), facing (dx, dy): the run-up, the ramp, and the landing clear and flat; road
+// crossing: the street just past the lip, clear to fly over (no lamp posts in the way), and it's far enough past the
+// street's far side to make it at full speed. Returns the jump, or null.
+function stuntTry(x, y, dx, dy, road) {
+  const g0 = roadGroundHeight(x, y), car = (X, Y) => stuntLand(X, Y) && carBodyClear(worldCoord(X), worldCoord(Y), dx, dy);
+  const flat = (X, Y, tol) => Math.abs(roadGroundHeight(X, Y) - g0) < tol;
+  if (!stuntAlong(x, y, dx, dy, -STUNT.run, 0, (X, Y, s) => car(X, Y) && flat(X, Y, 0.04) && (s < -2 * STUNT.hl - 0.4 || !stuntRoadCell(X, Y)))) return null;
+  let last = -1, gap = false; // (the far side of the street: the last road under the flight)
+  if (!stuntAlong(x, y, dx, dy, 0.25, road ? STUNT.reach : STUNT.land[0] - 0.25, (X, Y, s) => {
+    if (gap) return true;
+    if (stuntRoadCell(X, Y)) last = s; else if (last > 0) gap = true;
+    return car(X, Y) && flat(X, Y, 0.06);
+  })) return null;
+  if (road ? last < 1 || last + STUNT.past > STUNT.reach : last >= 0) return null;
+  const land = road ? [last + STUNT.past, last + STUNT.past + 3] : STUNT.land;
+  if (!stuntAlong(x, y, dx, dy, ...land, (X, Y) => car(X, Y) && flat(X, Y, 0.06) && !stuntRoadCell(X, Y))) return null;
+  return { lx: worldCoord(x), ly: worldCoord(y), dx, dy, z0: g0, road, need: road ? last + STUNT.past : STUNT.open,
+    x: worldCoord(x - dx * STUNT.hl), y: worldCoord(y - dy * STUNT.hl) }; // (x, y: the ramp's middle)
+}
+// the set, the same for everyone (from the map alone): lots facing across streets, then open ground out of town
+function buildStuntJumps() {
+  const out = [], S = NB * 8, far = (x, y) => out.every(o => Math.hypot(rel(o.lx - x), rel(o.ly - y)) > STUNT.apart);
+  const cand = [];
+  for (let by = 0; by < NB; by++) for (let bx = 0; bx < NB; bx++) for (const vert of [false, true]) {
+    if (!(vert ? vseg(bx, by) : hseg(bx, by))) continue;
+    cand.push({ bx, by, vert, r: hash(bx, by, vert ? 9103 : 9101) });
+  }
+  cand.sort((p, q) => p.r - q.r);
+  for (const c of cand) {
+    if (out.length >= STUNT.roads) break;
+    const line = (c.vert ? c.bx : c.by) * 8 + 1, mid = (c.vert ? c.by : c.bx) * 8 + 3 + Math.floor(c.r * 47) % 5 + 0.5; // (the street's middle, and a way along it)
+    for (const side of hash(c.bx, c.by, 9105) < 0.5 ? [-1, 1] : [1, -1]) {
+      let j = null;
+      for (const off of [1.3, 1.6, 2]) { // (out from the street's middle, facing back across it)
+        const x = c.vert ? line + side * off : mid, y = c.vert ? mid : line + side * off, dx = c.vert ? -side : 0, dy = c.vert ? 0 : -side;
+        if (far(x, y) && (j = stuntTry(x, y, dx, dy, true))) break;
+      }
+      if (j) { out.push(j); break; }
+    }
+  }
+  for (let k = 0; k < 60000 && out.length < STUNT.n; k++) {
+    const x = Math.floor(hash(k, 1, 9107) * S) + 0.5, y = Math.floor(hash(k, 2, 9107) * S) + 0.5;
+    if (!stuntLand(x, y) || stuntRoadCell(x, y) || raceInTown(Math.floor(x / 8), Math.floor(y / 8)) || !far(x, y)) continue;
+    const d = [[1, 0], [0, 1], [-1, 0], [0, -1]][Math.floor(hash(k, 3, 9107) * 4)], j = stuntTry(x, y, d[0], d[1], false);
+    if (j) out.push(j);
+  }
+  out.forEach((j, i) => { j.id = i; j.key = stuntKey(j); });
+  return out;
+}
+// the ramp at (x, y), and how far along it (0 at the foot, 1 at the lip), or null
+function stuntRampAt(x, y) {
+  for (const j of stuntJumps()) {
+    const rx = rel(x - j.x), ry = rel(y - j.y);
+    if (Math.abs(rx) > 0.5 || Math.abs(ry) > 0.5) continue;
+    const u = rx * j.dx + ry * j.dy, v = -rx * j.dy + ry * j.dx;
+    if (Math.abs(u) <= STUNT.hl && Math.abs(v) <= STUNT.hw) return { j, k: (u + STUNT.hl) / (2 * STUNT.hl) };
+  }
+  return null;
+}
+// the ramp's top at (x, y): part of the ground for a car (vehicle-physics.js carGroundSample); -Infinity off it
+function stuntRampHeight(x, y) {
+  if (!STUNT_JUMPS) return -Infinity;
+  const at = stuntRampAt(x, y);
+  return at ? at.j.z0 + STUNT.h * at.k : -Infinity;
+}
+// time's pace this frame (main.js): slowed off a lip you're going to make
+function stuntTimeScale() {
+  const r = stuntRun;
+  if (!r || !r.slow || r.phase !== 'air' || (typeof net !== 'undefined' && net.on)) return 1;
+  const e = T - r.t - STUNT.slowFor;
+  return e < 0 ? STUNT.slow : e < STUNT.slowEase ? STUNT.slow + (1 - STUNT.slow) * e / STUNT.slowEase : 1;
+}
+// how far it'll fly from the lip at this speed: up at the slope's rise, from the lip's height
+function stuntReach(v) {
+  const vz = v * STUNT.h / (2 * STUNT.hl), t = (vz + Math.sqrt(vz * vz + 2 * AIR.g * STUNT.h)) / AIR.g;
+  return v * t;
+}
+// each frame, after the driving (main.js): up a ramp, off its lip, down again
+function stepStuntJumps() {
+  if (mode !== 'drive' || !me || me.wrecked) { stuntRun = null; return null; }
+  const r = stuntRun;
+  if (!r || r.phase === 'ramp') {
+    const at = stuntRampAt(me.x, me.y), sp = me.v || 0;
+    if (at && sp > 0.3 && me.hx * at.j.dx + me.hy * at.j.dy > 0.7) { // (up it, nose first)
+      stuntRun = { j: at.j, phase: 'ramp', t: T };
+      return null;
+    }
+    if (r && me.air && T - r.t < 0.5 && sp > STUNT.tryV) { // off the lip (rolled off it slowly: not a go)
+      const j = r.j, reach = stuntReach(Math.abs(sp));
+      stuntRun = { j, phase: 'air', t: T, a0: Math.atan2(me.hy, me.hx), slow: settings.stuntSlow !== false && reach > j.need * 0.95 };
+      return 'off';
+    }
+    if (r && T - r.t > 0.5) stuntRun = null;
+    return null;
+  }
+  if (me.air) return null;
+  // down
+  stuntRun = null;
+  const j = r.j, d = (rel(me.x - j.lx) * j.dx + rel(me.y - j.ly) * j.dy) * 10;
+  const turned = Math.abs(mod(Math.atan2(me.hy, me.hx) - r.a0 + Math.PI, Math.PI * 2) - Math.PI);
+  return stuntLanded(j, d, turned, T - r.t);
+}
+// down off a ramp: d metres past the lip, turned this far from the way it took off, after so long in the air
+function stuntLanded(j, d, turned, air) {
+  const need = Math.round(j.need * 10), m = Math.round(d);
+  if (turned > STUNT.turn) { say(`Stunt jump: ${m} m, but you landed sideways. It doesn't count.`, 4); return { ok: false, why: 'sideways', d }; }
+  if (d < j.need * 10) { say(`Stunt jump: ${m} m. You needed ${need} m.`, 4); return { ok: false, why: 'short', d }; }
+  if (stuntDone.has(j.key)) { say(`Stunt jump: ${m} m, ${air.toFixed(1)} s in the air. You've done this one.`, 4); return { ok: true, again: true, d }; }
+  stuntDone.add(j.key);
+  const n = stuntJumps().filter(o => stuntDone.has(o.key)).length, total = stuntJumps().length, all = n >= total;
+  const pay = STUNT.pay + (all ? STUNT.all : 0);
+  money += pay;
+  say(`STUNT JUMP ${n} of ${total}: ${m} m, ${air.toFixed(1)} s in the air. +${fmt$(pay)}${all ? '. That\'s every one of them.' : ''}`, 6);
+  if (typeof saveGame === 'function') saveGame();
+  return { ok: true, n, total, pay, d };
+}
+const stuntData = () => [...stuntDone];
+function loadStuntJumps(d) { stuntDone = new Set(Array.isArray(d) ? d.filter(k => typeof k === 'string') : []); stuntRun = null; }
+// ===== the tow truck job (DRIVING_PLAN.md tier 5). On foot at any AUTO REPAIR's door, E takes the garage's tow truck
+// out (a yellow pickup with a boom and a light bar), parked at the kerb out front: that's the yard. Calls come in: a
+// car broken down somewhere 120-400 m off (hazards on, smoking), a burnt-out wreck left in the street, or your own
+// wrecked car. Back up to either end of it and stop, and E hooks it: that end's lifted onto the hitch and it swings
+// along behind on its other wheels, as a trailer does (it's stopped by walls and cars, and so are you). Back at the
+// yard, stop and E drops it off: $60 and $3 a unit (10 m) it was towed, and your own car's put right for nothing
+// (the garage's fee, TOW_FEE, is for fetching it). Out of the truck, the shift's over.
+const TOW = {
+  pay: 60, perUnit: 3,   // the pay: this, and this a unit as the crow flies from where you hooked it to the yard
+  hitch: 0.3,            // the hitch: this far behind the truck's middle (its back bumper is at 0.24)
+  hookR: 0.3,            // a bumper within this of the hitch to hook it
+  lead: 0.39,            // from a towed car's lifted end to its axle at the other end, still on the road
+  dropR: 1.5, stopV: 0.3,
+  call: [12, 40],        // a call this far from where you are
+  every: [4, 9],         // seconds between a drop-off and the next call
+  slow: 1.6,             // with a car on the hook, no faster than this (58 km/h)
+  drag: 0.3,             // and it pulls this much harder (units/s^2)
+};
+let tow = null; // the shift: { truck, yard: [x, y], calls, earned, call: { car, kind, x, y }, hooked: { car, end, from, axle }, next, last }
+
+const towBusy = () => (typeof job !== 'undefined' && job) || (typeof emergencyJob !== 'undefined' && emergencyJob) || (typeof race !== 'undefined' && race && !race.over);
+// where to put the truck: on the road beside the garage's door, along the street, clear
+function towYardSpot(d) {
+  for (let r = 0.5; r < 3; r += 0.1) for (let k = 0; k < 24; k++) {
+    const t = k / 24 * Math.PI * 2, x = worldCoord(d.x + Math.cos(t) * r), y = worldCoord(d.y + Math.sin(t) * r);
+    const nearH = Math.abs(rel(y - (Math.round((y - 1) / 8) * 8 + 1))), nearV = Math.abs(rel(x - (Math.round((x - 1) / 8) * 8 + 1)));
+    const horiz = nearH <= nearV, off = horiz ? nearH : nearV;
+    if (off < 0.3 || off > 0.85 || !streetName(x, y)) continue; // (in the near lane, not the middle of the road)
+    const hx = horiz ? 1 : 0, hy = horiz ? 0 : 1;
+    if (carBodyClear(x, y, hx, hy) && !isWater(x, y) && !cars.some(o => Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.6)) return { x, y, hx, hy };
+  }
+  return null;
+}
+function towStart(d) {
+  if (tow) return false;
+  if (towBusy()) return say('Finish what you\'re doing first.', 3), true;
+  const s = towYardSpot(d);
+  if (!s) return say('"Truck\'s boxed in out front. Try later."', 3), true;
+  const truck = addCar({ type: 'pickup', x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: YEL, towTruck: true, mine: true, parked: false });
+  me = truck; truck.player = true; mode = 'drive'; truck.v = 0; a = Math.atan2(s.hy, s.hx); truck.travelA = a; px = truck.x; py = truck.y;
+  tow = { truck, yard: [s.x, s.y], calls: 0, earned: 0, call: null, hooked: null, next: 2, last: null };
+  say('You take the tow truck out. Calls will come over the radio.', 4);
+  return true;
+}
+// out of the truck: the shift's over. Whatever's on the hook stays where it is.
+function towEnd() {
+  if (!tow) return;
+  if (tow.hooked) towUnhook();
+  if (tow.call && tow.call.kind === 'breakdown' && tow.call.car && !tow.call.car.owned) tow.call.car.towCall = false; // (the traffic can have it back)
+  say(`Tow shift over: ${tow.calls} call${tow.calls === 1 ? '' : 's'}, ${fmt$(tow.earned)}.`, 4);
+  tow = null;
+}
+
+// ---- the calls
+function towSpot(near, [d0, d1]) { // a stretch of street a way off, a car's width into the near lane
+  for (let k = 0; k < 300; k++) {
+    const bx = worldBlock(Math.floor(near[0] / 8) + (Math.random() * 11 | 0) - 5), by = clamp(Math.floor(near[1] / 8) + (Math.random() * 11 | 0) - 5, 1, SHORE_S - 1);
+    const vert = Math.random() < 0.5; if (!(vert ? vseg(bx, by) : hseg(bx, by))) continue;
+    const along = 3 + Math.random() * 3, side = Math.random() < 0.5 ? -1 : 1;
+    const x = worldCoord(vert ? bx * 8 + 1 + 0.4 * side : bx * 8 + along), y = vert ? by * 8 + along : by * 8 + 1 + 0.4 * side;
+    const hx = vert ? 0 : -side, hy = vert ? side : 0, d = Math.hypot(rel(x - near[0]), rel(y - near[1]));
+    if (d < d0 || d > d1 || !streetName(x, y) || !carBodyClear(x, y, hx, hy) || cars.some(o => Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.7)) continue;
+    return { x, y, hx, hy };
+  }
+  return null;
+}
+function towNewCall() {
+  const t = tow.truck, d = o => Math.hypot(rel(o.x - t.x), rel(o.y - t.y));
+  // your own car, wrecked out there; else a wreck left in the street; else someone's broken down
+  let car = owned.cars.find(c => c.wrecked && cars.includes(c) && !c.towed && d(c) > 4 && d(c) < 80), kind = 'yours';
+  if (!car) { car = cars.find(c => c.wrecked && !c.owned && !c.towed && !c.remote && c.fireT == null && d(c) > TOW.call[0] && d(c) < TOW.call[1]); kind = 'wreck'; }
+  if (!car) {
+    const s = towSpot([t.x, t.y], TOW.call); if (!s) return null;
+    car = addCar({ type: pickCarType(), x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: pick(BODIES), parked: true });
+    car.dmg = 55 + Math.random() * 15; kind = 'breakdown';
+  }
+  car.towCall = true;
+  tow.call = { car, kind, x: car.x, y: car.y, street: streetName(car.x, car.y) || 'a side street' };
+  say(kind === 'yours' ? 'Radio: "Your own car\'s a wreck out there. Bring it in, we\'ll fix it for nothing."'
+    : kind === 'wreck' ? `Radio: "Burnt-out car on ${tow.call.street}. Get it off the street."` : `Radio: "Breakdown on ${tow.call.street}. Bring it in."`, 5);
+  return tow.call;
+}
+
+// ---- the hook
+const towHitch = t => [worldCoord(t.x - t.hx * TOW.hitch), worldCoord(t.y - t.hy * TOW.hitch)];
+// which end of car c is at the hitch, if either: 1 its nose, -1 its tail
+function towEndNear(c) {
+  const [hx, hy] = towHitch(tow.truck), [l] = carFootprint(c);
+  for (const end of [1, -1]) if (Math.hypot(rel(c.x + c.hx * l * end - hx), rel(c.y + c.hy * l * end - hy)) < TOW.hookR) return end;
+  return 0;
+}
+function towHook() {
+  const c = tow.call.car, end = towEndNear(c); if (!end) return false;
+  const [l] = carFootprint(c);
+  c.towed = tow.truck; c.parked = true; c.loose = false; c.v = 0; c.player = false;
+  tow.hooked = { car: c, end, from: [c.x, c.y], axle: [c.x - c.hx * end * (TOW.lead - l), c.y - c.hy * end * (TOW.lead - l)] };
+  towFollow(); // (onto the hitch)
+  say('Hooked. The boom whines and it lifts. Back to the yard.', 3);
+  return true;
+}
+function towUnhook() {
+  const h = tow.hooked; if (!h) return;
+  h.car.towed = null; h.car.ex = h.car.x; h.car.ey = h.car.y; tow.hooked = null;
+}
+// the towed car: its lifted end on the hitch, its heading from the wheels still on the road to the hitch (they roll
+// straight on, so it swings in behind on a turn, the way a trailer does). dry: where it'd go, checked: true if
+// clear, false into a wall, or the car it'd swing into ({ car, hit }).
+function towFollow(dry = false) {
+  const h = tow.hooked, c = h.car, [qx, qy] = towHitch(tow.truck), [l] = carFootprint(c);
+  let dx = rel(qx - h.axle[0]), dy = rel(qy - h.axle[1]); const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+  const x = worldCoord(qx - dx * l), y = worldCoord(qy - dy * l), chx = dx * h.end, chy = dy * h.end;
+  if (dry) {
+    if (!carBodyClear(x, y, chx, chy)) return false;
+    for (const o of cars) { if (o === c || o === tow.truck || o.hidden) continue; const hit = carContact(c, o, x, y, chx, chy); if (hit) return { car: o, hit, x, y, hx: chx, hy: chy }; }
+    return true;
+  }
+  h.axle = [worldCoord(qx - dx * TOW.lead), worldCoord(qy - dy * TOW.lead)];
+  Object.assign(c, { x, y, ex: x, ey: y, hx: chx, hy: chy, v: 0 });
+  return true;
+}
+
+// the towed car swinging into another as the truck pulls it round: it's shoved out of the way like any knock
+// (carImpulse, vehicle-physics.js), the towed car moving as the truck does, and the truck loses what it gave. A car
+// that won't be knocked loose (another player's, a cruiser on a chase, yours) holds you up instead: false.
+function towShove({ car: o, hit, x, y, hx, hy }, dt = 1 / 30) {
+  const c = tow.hooked.car, t = tow.truck;
+  if (playerCar(o) || o.remote || o.pursuit || o.racer || o.towed) return false;
+  const keep = { v: c.v, travelA: c.travelA, yawV: c.yawV };
+  setCarVelocity(c, rel(x - c.x) / dt, rel(y - c.y) / dt); c.yawV = 0; c.shoving = true; // (as fast as it's swinging, this frame)
+  const closing = carImpulse(c, o, x, y, hx, hy, hit.nx, hit.ny);
+  c.shoving = false; Object.assign(c, keep, { v: 0 });
+  knockLoose(o); o.shovedT = T;
+  o.x = o.ex = worldCoord(o.ex + hit.nx * (hit.depth + 0.005)); o.y = o.ey = worldCoord(o.ey + hit.ny * (hit.depth + 0.005)); // (out of the way now: no overlap left)
+  if (!carBodyClear(o.x, o.y, o.hx, o.hy)) { o.x = o.ex = worldCoord(o.x - hit.nx * (hit.depth + 0.005)); o.y = o.ey = worldCoord(o.y - hit.ny * (hit.depth + 0.005)); return false; } // (pinned against a wall: it won't go)
+  t.v *= 1 - Math.min(0.5, closing * 0.6 + hit.depth * 4); // (the truck gives what it takes to move it)
+  return true;
+}
+
+// ---- each frame (main.js, after you've driven)
+function stepTowJob(dt) {
+  if (!tow) return;
+  const t = tow.truck;
+  if (t.wrecked) { say('The truck\'s done for.', 3); return towEnd(); }
+  if (mode !== 'drive' || me !== t) return;
+  if (!tow.call && !tow.hooked && (tow.next -= dt) <= 0) { if (!towNewCall()) tow.next = 3; }
+  if (tow.call && !tow.hooked && (!cars.includes(tow.call.car) || tow.call.car.player)) { tow.call = null; tow.next = 3; } // (gone: taken, or towed off by the city)
+  if (tow.hooked) {
+    const sg = Math.sign(t.v); t.v -= sg * Math.min(Math.abs(t.v), TOW.drag * dt); if (Math.abs(t.v) > TOW.slow) t.v = sg * TOW.slow; // (the weight on the hook)
+    const way = towFollow(true);
+    if (way !== true && !(way && towShove(way, dt)) && tow.last) { // into a wall (or a car that won't move): you're held where you were
+      Object.assign(t, tow.last); px = t.x; py = t.y; a = Math.atan2(t.hy, t.hx); t.travelA = a; t.v = 0; t.yawV = 0;
+    } else towFollow();
+  }
+  tow.last = { x: t.x, y: t.y, ex: t.ex, ey: t.ey, hx: t.hx, hy: t.hy };
+}
+const towAtYard = () => !!tow && Math.hypot(rel(tow.truck.x - tow.yard[0]), rel(tow.truck.y - tow.yard[1])) < TOW.dropR;
+function towDeliver() {
+  const h = tow.hooked, c = h.car, kind = tow.call.kind;
+  const dist = Math.hypot(rel(c.x - h.from[0]), rel(c.y - h.from[1])), pay_ = Math.round(TOW.pay + TOW.perUnit * Math.hypot(rel(tow.yard[0] - h.from[0]), rel(tow.yard[1] - h.from[1])));
+  towUnhook(); c.towCall = false;
+  if (kind === 'yours') { repairCar(c); c.parked = true; } // (fixed up, left at the yard for you)
+  else { const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
+  money += pay_; tow.earned += pay_; tow.calls++; tow.call = null;
+  tow.next = TOW.every[0] + Math.random() * (TOW.every[1] - TOW.every[0]);
+  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}, and they'll have your car fixed up by the time you're back.` : `Dropped off. +${fmt$(pay_)}.`, 4);
+  return { pay: pay_, dist };
+}
+// E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
+function towUse() {
+  if (mode === 'walk' && !tow) { const d = sprayShopAt(px, py); return d ? towStart(d) : false; }
+  if (!tow || mode !== 'drive' || me !== tow.truck || Math.abs(me.v) > TOW.stopV) return false;
+  if (tow.hooked && towAtYard()) return towDeliver(), true;
+  if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return towHook();
+  return false;
+}
+function towPromptText() {
+  if (mode === 'walk' && !tow && sprayShopAt(px, py)) return 'AUTO REPAIR   E: tow truck work';
+  if (!tow || mode !== 'drive' || me !== tow.truck) return '';
+  if (tow.hooked && towAtYard()) return Math.abs(me.v) > TOW.stopV ? 'stop to drop it off' : 'E: drop it off';
+  if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return Math.abs(me.v) > TOW.stopV ? 'stop to hook it' : 'E: hook it up';
+  return '';
+}
+// where the arrow points: the call, then the yard
+function towTarget() {
+  if (!tow || mode !== 'drive' || me !== tow.truck) return null;
+  if (tow.hooked) return { x: tow.yard[0], y: tow.yard[1], what: 'TOW YARD', radius: TOW.dropR, stop: 'DROP OFF' };
+  if (tow.call) return { x: tow.call.car.x, y: tow.call.car.y, what: tow.call.kind === 'yours' ? 'YOUR CAR' : 'TOW CALL', radius: 0.6, stop: 'BACK UP TO IT' };
   return null;
 }
 // ===== owning things: a car from a CAR LOT, a home from a REALTY office. Pure (no DOM), so the node tests can buy
@@ -11780,7 +14589,8 @@ function ensureCarKeys() { // (a save from before there were keys: you get a set
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
 }
 function summonCar(model) {
-  const name = ITEMS[model].name, mine = owned.cars.filter(c => c.model === model && !c.player), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
+  const name = ITEMS[model].name, all = owned.cars.filter(c => c.model === model && !c.player), mine = all.filter(c => !c.impound), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
+  if (!mine.length && all.length) return [`You press the fob. Nothing comes. Your ${name}'s clamped in the police impound, outside the station: pay the release fee there.`, 'click']; // (impound.js)
   if (!mine.length) return [`You press the fob. Nothing. Wherever your ${name} is, it isn't listening.`, 'click'];
   if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try it out on the street.' : 'Not from up here. Try it down on the street.', null];
   const here = mine.find(c => dist(c) < 2 && !c.wrecked && c.fireT == null); // (a wreck, even right here, goes to the garage)
@@ -11867,6 +14677,80 @@ function buyProperty(id, x, y) {
   if (!pay(it.price)) return [false, `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
   owned.homes.push({ cell, kind: id, decor: [], fridge: [], pet: null });
   return [true, `You buy ${aOrSome(it.name)} at ${SHOP[cell].word}. Your keys. (H on your map)`];
+}
+// ===== police impounds. A car of yours goes to the pound: towed to the kerb outside the nearest police station, a
+// yellow wheel clamp on its front wheel on the kerb side (vehicle-parts.js drawWheelClamp). Two ways it gets there:
+// you go to jail from its driving seat, or you'd got out of it and left it on the street while the police were after
+// you, and you lose them more than 30 m from it (they found it; GTA's way with a car you ditch in a chase). It waits
+// there, saved, till you pay the release fee at the car (E); then it's yours to drive off. The key fob can't fetch a
+// clamped car (property.js summonCar). Paying the fine when you're busted leaves the car where they stopped you.
+const IMPOUND = {
+  fee: 250,
+  far: 3,                                                     // lose them this far from it (cells) and they've found it
+  spots: [1.3, -1.3, 2, -2, 2.7, -2.7, 3.4, -3.4, 4.1, -4.1], // along the kerb from the station's door (not in front of it)
+  gap: 0.5,                                                   // clear of any other car by this much
+};
+let impoundLast = null; // the car of yours you were driving last frame (one you get out of while wanted is marked)
+
+// the police station nearest (x, y): a SERVICES entry
+function impoundStation(x, y) {
+  let best = null, bd = Infinity;
+  for (const b of SERVICES) if (b.kind === 'police') { const d = Math.hypot(rel(b.x - x), rel(b.y - y)); if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+// tow c to the pound: parked at the kerb in front of the station, clamped. The station, or null if there's none
+function impoundCar(c) {
+  const st = impoundStation(c.x, c.y);
+  if (!st) return null;
+  const y = st.lane; // (the lane on the station's side of the street in front of it: world.js)
+  for (const s of IMPOUND.spots) {
+    c.x = worldCoord(st.door[0] + s); c.y = y; c.hx = s > 0 ? -1 : 1; c.hy = 0; parkCar(c); // (facing the door: towed in from either end)
+    if (!cars.some(o => o !== c && Math.hypot(rel((o.ex ?? o.x) - c.x), rel((o.ey ?? o.y) - c.y)) < IMPOUND.gap)) break;
+  }
+  const ky = Math.sign(c.y - (st.by * 8 + 1)) || 1; // the kerb: the side of the street the car's pulled in to
+  Object.assign(c, { v: 0, yawV: 0, rolling: false, loose: false, player: false, impound: { fee: IMPOUND.fee, side: Math.sign(c.hx * ky) || 1 } });
+  delete c.leftWanted; delete c.alarmT;
+  return st;
+}
+const impoundName = c => ITEMS[c.model]?.name || 'car';
+// every frame: a car of yours you get out of (or bail out of) while they're after you is one they might find
+function stepImpound() {
+  const cur = mode === 'drive' && me?.owned ? me : null;
+  if (impoundLast && impoundLast !== cur && wanted.stars > 0 && owned.cars.includes(impoundLast) && !impoundLast.wrecked) impoundLast.leftWanted = true;
+  impoundLast = cur;
+  if (cur) delete cur.leftWanted; // (back in it: it's with you)
+}
+// you've lost them: whatever of yours they found goes to the pound. What to add to "You lost them."
+function impoundLost() {
+  const got = [];
+  for (const c of owned.cars) if (c.leftWanted) {
+    delete c.leftWanted;
+    if (!c.player && !c.impound && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) > IMPOUND.far && impoundCar(c)) got.push(c);
+  }
+  impoundLast = null;
+  if (!got.length) return '';
+  return ` They found your ${got.map(impoundName).join(' and your ')}, though: ${got.length > 1 ? 'they\'re' : 'it\'s'} clamped outside the police station (${fmt$(IMPOUND.fee)} to get ${got.length > 1 ? 'each' : 'it'} back).`;
+}
+// busted, and you chose: to jail from the driving seat of your own car, and it's towed; anything of yours they'd found
+// on the way goes too. Called before you're taken out of it. What to add to what's said
+function impoundBusted(how) {
+  const got = [];
+  if (how === 'jail' && mode === 'drive' && me?.owned && !me.wrecked) got.push(me);
+  for (const c of owned.cars) if (c.leftWanted) { delete c.leftWanted; if (how === 'jail' && !c.wrecked && !got.includes(c)) got.push(c); }
+  impoundLast = null;
+  return got;
+}
+function impoundTow(got) { // (after you're out of it: outOfCar)
+  const done = got.filter(c => impoundCar(c));
+  return done.length ? ` Your ${done.map(impoundName).join(' and your ')} ${done.length > 1 ? 'are' : 'is'} in the police impound (${fmt$(IMPOUND.fee)} to get ${done.length > 1 ? 'each' : 'it'} back).` : '';
+}
+// at the clamped car: E pays the release fee
+const impoundPrompt = c => `E: pay the release fee for your ${impoundName(c)} (${fmt$(c.impound.fee)})`;
+function impoundUse(c) {
+  if (!pay(c.impound.fee)) return say(`The release fee's ${fmt$(c.impound.fee)}. You're short.`, 3);
+  delete c.impound;
+  say(`You pay the ${fmt$(IMPOUND.fee)} release fee. An officer comes out, unlocks the clamp and hands you a receipt. "Drive carefully."`, 4);
+  if (typeof saveGame === 'function') saveGame();
 }
 // ===== boats of your own: at the marina (world.js lays out its jetty) you can rent one by the trip, buy one outright
 // (it's yours, tied up wherever you leave it, and kept in the save), or hotwire somebody else's (boat theft). Out on
@@ -12814,6 +15698,7 @@ const underCounter = t => t >= 21 || t < 2; // (after nine, till the pawnbroker 
 const HEAR_R = 9, PANIC_T = [5, 9], SPEED_OFF_T = 8; // how far a shot carries, how long people run, how long the traffic does
 const BODY_CALL = 4, BODY_LOAD = 7, BODY_MAX = 150, POOL_T = 240; // seconds: till the call goes in; at the scene; at most; the blood
 const COP_FIRE_R = 8, COP_FIRE_GAP = [1.1, 2.3], COP_HURT = [10, 18], COP_GUNS = 3, CALM_T = 30; // (the nearest three take aim)
+const COP_TYRE_ODDS = 0.08; // a hit on your car: the chance it's a tyre (vehicle-physics.js puncture)
 const CAR_HIT = { amb: [0.25, 0.1, 0.15], fire: [0.37, 0.1, 0.17] }, CAR_DEFAULT = [0.21, 0.09, 0.14]; // [half length, half width, height]
 const gun = { cool: 0, reload: 0, kick: 0, spin: 0, aimHeld: false, aim: 0, lastShotT: -Infinity, shots: [], copShots: [], hurtT: -Infinity };
 const bodies = []; // { who, cop, x, y, t, amb, atT }
@@ -12894,7 +15779,7 @@ function traceShot(x, y, z, hx, hy, slope) {
       t0 = Math.max(t0, Math.min(a_, b_)); t1 = Math.min(t1, Math.max(a_, b_));
     }
     const localZ = z + slope * t0 - roadGroundHeight(c.x, c.y);
-    if (t0 <= t1 && closer(t0) && localZ >= 0 && localZ < h) best = { d: t0, what: 'car', who: c };
+    if (t0 <= t1 && closer(t0) && localZ >= 0 && localZ < h) best = { d: t0, what: 'car', who: c, u: ux + vx * t0, v: uy + vy * t0, lz: localZ }; // (where on it: low on a wheel, the tyre)
   }
   const r = best || { d: end, what };
   return { ...r, x: worldCoord(x + hx * r.d), y: worldCoord(y + hy * r.d), z: Math.max(0, z + slope * r.d) };
@@ -12928,7 +15813,7 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
       if (gunCrime(hit.what === 'cop' ? 'copkill' : 'murder', x, y) === '') gunCrime('gunfire', x, y); // (nobody saw it: they heard it)
     } else gunCrime('gunfire', x, y);
   } else {
-    if (hit.what === 'car') { damageCar(hit.who, 12); if (!hit.who.patrol && !hit.who.parked) speedOff(hit.who); }
+    if (hit.what === 'car') { tyreShot(hit.who, hit.u, hit.v, hit.lz); damageCar(hit.who, 12); if (!hit.who.patrol && !hit.who.parked) speedOff(hit.who); }
     // The driver calls it in; an unattended car's alarm does too. Don't depend on a pedestrian being outside.
     if (gunCrime('gunfire', x, y) === '' && hit.what === 'car') {
       reports.push({ t: T + reportDelay(), x, y, kind: 'gunfire' });
@@ -13043,7 +15928,7 @@ function copsShoot(dt) {
     gun.copShots.push({ x: c.x, y: c.y, hit, t: T, room: inside, side: Math.random() < 0.5 ? -1 : 1 });
     if (!inside) panicAt(c.x, c.y);
     if (!hit) continue;
-    if (driving) { damageCar(me, 7); if (Math.random() < 0.3) hurt(8); }
+    if (driving) { damageCar(me, 7); if (Math.random() < 0.3) hurt(8); if (Math.random() < COP_TYRE_ODDS) puncture(me, Math.random() * 4 | 0, TYRE.shot); } // (now and then, a tyre: vehicle-physics.js)
     else hurt(COP_HURT[0] + Math.random() * (COP_HURT[1] - COP_HURT[0]));
     gun.hurtT = T;
     if (needs.health <= 0) return 'down';
@@ -14279,7 +17164,7 @@ function netCheckTick(d) {
   const out = { t: d.t, x: d.x, y: d.y, z: clamp(d.z, -5, 200), a: d.a, mode: d.mode, rk: d.rk, pose, held: typeof d.held === 'string' ? d.held.slice(0, 24) : '', stars: clamp(d.stars | 0, 0, 5) };
   if (d.loc && netNum(d.loc.x) && netNum(d.loc.y)) out.loc = { x: worldCoord(d.loc.x), y: worldCoord(d.loc.y), inside: !!d.loc.inside };
   if (d.veh && typeof d.veh === 'object' && typeof d.veh.kind === 'string' && d.veh.kind.length < 16 && netNum(d.veh.body))
-    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, shift: !!d.veh.shift };
+    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, sk: d.veh.sk === 1 || d.veh.sk === 2 ? d.veh.sk : 0, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
   if(['cigarette','joint','pipe'].includes(d.smoking))out.smoking=d.smoking;
   if(netNum(d.heldUses))out.heldUses=clamp(d.heldUses,0,999);
   if (Array.isArray(d.cops)) out.cops = netCheckCops(d.cops);
@@ -14347,7 +17232,7 @@ function netCheckParked(d) {
   for (const c of d.slice(0, NET_PARKED_MAX)) {
     if (!c || !netCarId(c.id) || typeof c.kind !== 'string' || c.kind.length > 15 || !netNum(c.body) || !netNum(c.x) || !netNum(c.y) || !netNum(c.a)) continue;
     out.push({ id: c.id, kind: c.kind, type: netCarType(c.type), body: c.body | 0, x: worldCoord(c.x), y: worldCoord(c.y), a: c.a, dmg: netNum(c.dmg) ? clamp(c.dmg, 0, 200) : 0,
-      wrecked: !!c.wrecked, locked: !!c.locked, patrol: !!c.patrol, ev: !!c.ev });
+      wrecked: !!c.wrecked, locked: !!c.locked, patrol: !!c.patrol, ev: !!c.ev, look: loadLook(c.look), hurt: netCheckWounds(c.hurt) });
   }
   return out;
 }
@@ -15570,6 +18455,7 @@ function pondCell(i, r, x, wx, wy, sd, L, freeze = true) {
 }
 function floorCell(i, r, x, rx, ry) {
   const water=floorBaseCell(i, r, x, rx, ry);
+  if (!water && FL[i] < 3 && slickWeather()) slickFloor(i, px + rx * ZB[i], py + ry * ZB[i], ZB[i]); // (oil, black ice: damage-fx.js)
   if (snowCover <= 0 || water || FL[i] >= 3) return; // open water remains open water
   const d = ZB[i], wx = px + rx * d, wy = py + ry * d, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
   if (road === 2 && subwayHole(wx, wy, Math.floor(wx / 8), Math.floor(wy / 8)) >= 0) return;
@@ -16008,7 +18894,7 @@ function reflect() {
 const drops = Array.from({ length: 700 }, () => [Math.random(), Math.random(), 0.7 + Math.random() * 0.6]);
 function rainFx(dt) {
   const under = heldItem() && heldItem().id === 'umbrella'; // the umbrella keeps most of it off
-  const cabin=!freecam&&!chaseOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
+  const cabin=!freecam&&!chaseOn&&!bumperOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
   const roofed = quietPlaceCover(px,py,eye) || cabin || mode==='ferry'&&ferryRide&&ferryRide.u>-.98&&ferryRide.u<1.63&&Math.abs(ferryRide.v)<.46 || eye < ARCADE_Z && arcadeAt(px, py) || airportIndoors(px, py, eye) || mode === 'walk' && (shelterRoofAt(px, py, eye)||waterWeatherCoverAt(px,py,eye)); // covered ferry lounge, Shotengai, airport or a street shelter (kerb-fixtures.js)
   const n = roofed ? 0 : drops.length * rain * (under ? 0.3 : 1) | 0;
   for (let k = 0; k < n; k++) {
@@ -18860,6 +21746,9 @@ function citySpritesDraw() {
   drawDrugBuyer();
   drawWorkshopSupplier();
   drawCourier();
+  drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
+  drawSpeedCams(); // (speed-camera-ui.js)
+  drawStuntRamps(); // (stunt-ui.js)
   drawMuseumRoof();
   drawRoofPolice();
   drawChopper(); // (5 stars: chopper.js)
@@ -19782,7 +22671,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
     return set(i, ' ', 0), true;
   });
   drawWheels(m, vx, vy, hx, hy, axles, R, hw * 0.94, RIMS.steel);
-  if (!m.wrecked && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, co + chl - 0.012, hw * 0.94 - 0.002, 0.072, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true);
+  if (!m.wrecked && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, co + chl - 0.012, hw * 0.94 - 0.002, 0.072, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true, m.wounds?.mirrors);
   const lb = mo + mhl - 0.02; // the light bar, and a lamp on each back corner
   vehicleDrawBox(boxAt(vx + hx * lb, vy + hy * lb, hx, hy, 0.018, hw * 0.85, MH, MH + 0.016), (i, t, L) => {
     const side = HIT.v > 0 ? RED : BLUE, on = !m.wrecked && lightsOn_(m) && strobe() === side;
@@ -19833,11 +22722,11 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
 }
 function drawVehicle(m, vx, vy, hx, hy) {
   const savedEye=eye,savedFrame=vehicleDrawFrame;
-  const frame=vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy);
-  eye-=frame.z;vehicleDrawFrame={...frame,vx,vy};
+  const frame=carAirFrame(m,vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy,m.towed?towLiftSample(m):undefined)); // (in the air: at its height, nose along its path: vehicle-physics.js; on a tow truck's hook, that end up: tow-ui.js)
+  eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
   const lean=vx*vx+vy*vy<LEAN.near*LEAN.near&&vehicleLean(m,hx,hy); // (the body on its springs, close enough to see it: vehicle-parts.js)
   if(lean)vehicleDrawFrame={...leanFrame(frame,lean[0],lean[1]),vx,vy,ground:vehicleDrawFrame};
-  try { drawVehicleBody(m, vx, vy, hx, hy); }
+  try { drawVehicleBody(m, vx, vy, hx, hy); if (m.towTruck) drawTowRig(m, vx, vy, hx, hy); } // (tow-ui.js)
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
 // a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
@@ -19850,6 +22739,8 @@ const SPORT_SHAPE = [0.058, 0.108, 0.08, -0.045]; // [body top, cabin top, cabin
 const SPORT_LAMP = { u: 0.7, hl: 0.14, v: 0.6, hw: 0.22, rise: 0.026, t: 0.45, back: 0.15 }; // (u, hl: of the half length; v, hw: of the half width; rise: up; t: seconds)
 const SPORT_WING = { u: -0.86, hl: 0.024, z: 0.034, t: 0.008, post: 0.55 };
 const sportStripe = v => Math.abs(v) > .007 && Math.abs(v) < .016;
+// the stripes' colour, if it has them: the sports car's white unless it's been changed; others only if fitted (car-tuning.js)
+const stripeCol = (m, sport) => m.look?.stripe != null ? (m.look.stripe < 0 ? null : m.look.stripe) : sport ? WHITE : null;
 // a wedge: the box, its top sloping down from the full height at the front (+u) to b.back of it at the back, like
 // rayBox otherwise. The slope is face 5 (it's the top), with HIT.slope set.
 function rayWedge(ox, oy, oz, rx, ry, rz, b) {
@@ -19906,6 +22797,21 @@ function drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fob
     return set(i, ' ', 0), true;
   });
 }
+// a spoiler fitted at the garage (car-tuning.js WINGS) on a car that didn't come with one: a ducktail, a lip kicked up
+// along the back edge of the boot in the body's colour; or a wing, a blade on two black posts over it (on a van or an
+// estate, whose roof runs to the back, at the back of the roof)
+function drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body) {
+  const at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v], deck = cof - chl < -hl * 0.75 ? cab : top;
+  const paint = (f, L, d = 0) => C(body, Math.max(.6, (1.5 + L * .45) * shadeFace(f) + (f === 5 ? .6 : 0) + d));
+  if (m.look.wing === 'lip') { // (the wedge turned to face back: its high edge at the tail)
+    const [x, y] = at(-hl + 0.012, 0);
+    return vehicleDrawBox({ ...boxAt(x, y, -hx, -hy, 0.012, hw * 0.94, deck - 0.002, deck + 0.009), back: 0.15 }, (i, t, L) => (BG[i] = paint(HIT.slope ? 5 : HIT.face, L, HIT.slope ? -.2 : 0), set(i, ' ', 0), true), rayWedge);
+  }
+  const wu = -hl * 0.86, wz = deck + 0.03;
+  for (const sd of [-1, 1]) { const [x, y] = at(wu, sd * 0.55 * hw); vehicleDrawBox(boxAt(x, y, hx, hy, .006, .004, deck - .002, wz), (i, t, L) => (BG[i] = C(GRAY, 0.6 + L * .12 * shadeFace(HIT.face)), set(i, ' ', 0), true)); }
+  const [x, y] = at(wu, 0);
+  vehicleDrawBox(boxAt(x, y, hx, hy, 0.022, hw * 0.97, wz, wz + 0.007), (i, t, L) => (BG[i] = HIT.face === 6 ? C(GRAY, 1) : paint(HIT.face, L, HIT.face === 1 || HIT.face === 2 ? -.3 : 0), set(i, ' ', 0), true));
+}
 // a police car's push bar: two uprights off the front bumper and two rails across them, black steel with a rubber
 // face along the top rail. From the street it's the first thing you see of one coming the other way.
 const PUSH_BAR = { out: 0.016, post: 0.36, rail: 0.62, z0: 0.008, z1: 0.07, rails: [0.026, 0.056], th: 0.0055 };
@@ -19929,7 +22835,7 @@ function turnSignal(m) {
 function hazardsOn(m) {
   if (m.wrecked || Math.abs(m.v || 0) > 0.02) return false;
   if (m.kind === 'taxi' && !playerCar(m) && (m.arrived || m.stopT > T)) return true;
-  return !m.parked && (m.dmg || 0) >= DMG_SMOKE;
+  return (!m.parked || m.towCall) && (m.dmg || 0) >= DMG_SMOKE; // (or broken down, waiting for the tow truck: tow-job.js)
 }
 function indicatorLit(m, sd) { const sig = hazardsOn(m) ? sd : turnSignal(m); return !!sig && sig === sd && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; }
 function drawVehicleBody(m, vx, vy, hx, hy) {
@@ -19966,8 +22872,8 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (f > 2 && f < 5 && w > 0.025 && dented(u, w)) { const sh = hash(i, m.id, 3); BG[i] = sh < .5 ? C(body, (0.8 + L * 0.3) * k) : C(GRAY, 3 + L * .3); return set(i, ' ', 0), true; } // a dent in shadow, or a scrape to bare metal
     if (f === 5) { // the roof or bonnet: lit by the sky, a crease down each side
       if (snowy && snowLies(u, v, hl, hw)) { BG[i] = C(WHITE, 7.5 + L * .4); return set(i, ' ', 0), true; } // (parked out in it: snow on the bonnet and the boot)
-      if (sport) { // twin stripes down the middle, and the lids of the lamps folded flat into the bonnet
-        if (sportStripe(v)) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; } // twin stripes down the middle
+      if (sport) { // and the lids of the lamps folded flat into the bonnet
         const fc = Math.hypot(u + hl * .78, v + hw * .55); // its fuel filler: a chrome cap on the back deck
         if (fc < .009) { BG[i] = C(GRAY, (fc > .006 ? 2.6 : 3.6) + L * .3); return set(i, ' ', 0), true; }
         const lu = Math.abs(u - SPORT_LAMP.u * hl) - SPORT_LAMP.hl, lv = Math.abs(Math.abs(v) - SPORT_LAMP.v * hw) - SPORT_LAMP.hw * hw;
@@ -19982,7 +22888,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w > .036 && w < .046 && Math.abs(v) >= hw * .82 && Math.abs(v) < hw * .97) { BG[i] = amber(v); return set(i, ' ', 0), true; }
       if (w > .036 && w < .046 && Math.abs(v) > hw * .5) { BG[i] = lightsOn || fobBlinking && fobHeadlight ? C(WHITE, 12) : C(WHITE, 5 + L * .2); return set(i, ' ', 0), true; }
       if (w > .012 && w < .03 && Math.abs(v) < hw * .75) { BG[i] = C(GRAY, .6 + roadBands(w, .006, .5, fp) * .6); return set(i, ' ', 0), true; } // the intake, a mesh behind it
-      if (sportStripe(v) && w > .046) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v) && w > .046) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(w < .012 ? lvB * .7 : lvB);
     }
     if (f === 1) { // the front: headlamps, a grille, the bumper lit along its top
@@ -19990,7 +22896,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.05 && w > .02 && Math.abs(v) >= hw * .84 && Math.abs(v) < hw * .99 && !wreck) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, outboard of the lamp
       if (lamp) { const on = fobBlinking ? fobHeadlight : true, lit = on && (fobBlinking || lightsOn); BG[i] = lit ? C(WHITE, 15) : C(on ? WHITE : GRAY, on ? 6 + L * .2 : 1.5); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .016, .03)) return true; // the number plate, over the bottom of the grille
-      if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper
+      if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 1 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // the bumper (torn off: the bare crossmember, damage.js)
       if (w < 0.045 && Math.abs(v) < hw * .5) { BG[i] = C(GRAY, 1 + roadBands(w, .008, .5, fp) * .8); return set(i, ' ', 0), true; } // the grille's slats
       return paint(lvB);
     }
@@ -20000,7 +22906,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = C(RED, braking || alarmFlash ? 15 : Math.abs(v) > hw * .5 ? 6 + L * .15 : 3 + L * .1); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .017, .031, lightsOn)) return true;
       if (w < .016) { BG[i] = C(GRAY, .8 + (fract(v * 60) < .3 ? .7 : 0)); return set(i, ' ', 0), true; }
-      if (sportStripe(v) && w > .048) { BG[i] = C(WHITE, 7 + L * .3); return set(i, ' ', 0), true; }
+      if (stripeCol(m, sport) != null && sportStripe(v) && w > .048) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(lvB);
     }
     if (f === 2) { // the back: tail lights (bright when braking), the boot lid's shut line
@@ -20008,7 +22914,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
-      if (w < 0.02) return paint(w > .016 ? lvB + .6 : lvB * .7);
+      if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
       return paint(lvB - roadLine(Math.abs(w - .062), .004, fp) * .6);
     }
     if (f === 6) return set(i, ' ', 0), true;
@@ -20040,7 +22946,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   // cabin: glass all round with the sky in it, pillars at the corners, a roof
   if (cab) vehicleDrawBox(boxAt(vx + hx * cof, vy + hy * cof, hx, hy, chl, hw * (sport ? .84 : 0.9), top, cab), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w;
-    if (sport && f === 5 && sportStripe(v)) { BG[i] = C(WHITE, 8 + L * .3); return set(i, ' ', 0), true; }
+    if (f === 5 && stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 8 + L * .3); return set(i, ' ', 0), true; }
     if (f === 5 && snowy && snowLies(u, v, chl, hw * .9)) { BG[i] = C(WHITE, 8 + L * .4); return set(i, ' ', 0), true; }
     if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
     if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { BG[i] = C(body, Math.max(.6, (1.5 + L * 0.45) * shadeFace(f) * burnt - (f > 2 && Math.abs(u - chl * 0.3) < .003 ? .6 : 0))); return set(i, ' ', 0), true; } // a van: panel sides and back doors, glass only up front
@@ -20048,6 +22954,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
+    if (m.look?.tint) { BG[i] = C(GRAY, .5 + L * .05 + sky * (.4 + day * .5)); return set(i, ' ', 0), true; } // (tinted: the sky dim in it, nobody seen through it: car-tuning.js)
     BG[i] = C(CYAN, 1 + L * 0.12 + sky * (.6 + day * .8));
     if (occupantShade(i, L, m, f, u, v, w, chl, hw * (sport ? .84 : 0.9), top, cab, BG[i])) return true; // who's in it, seen through it (vehicle-parts.js)
     if (dmg >= DMG_SMOKE && hash(Math.floor(u * 40 + v * 13), Math.floor(w * 60), m.id + 9) < 0.18) BG[i] = C(WHITE, 6 + L * 0.2); // cracked
@@ -20055,8 +22962,10 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   }, cabIsect); // (keeping the ray: who's inside is drawn along it)
   if (sport) drawSportKit(m, vx, vy, hx, hy, hl, hw, top, lightsOn, fobBlinking, fobHeadlight);
   drawWheels(m, vx, vy, hx, hy, axles, R, hw, rimFor(m, type));
+  drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
+  if (m.look?.wing && !sport && !wreck && WINGS[m.look.wing]) drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body); // (a spoiler from the garage)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
-  if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)));
+  if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof
   if (m.kind === 'taxi') vehicleDrawBox(boxAt(vx, vy, hx, hy, 0.03, 0.05, roof, roof + 0.02), (i, t, L) => {
     BG[i] = C(YEL, (lightsOn ? 13 : 9) * (HIT.face === 5 ? 1 : shadeFace(HIT.face))); return set(i, ' ', 0), true;
@@ -20723,6 +23632,36 @@ function fairSprites() {
 // wheels: a tyre on its rim, sat on the road (its centre one radius up), turning as the car goes. Each is a short
 // cylinder on its own (rayWheel), set a little in from the side so it sits in the arch the body leaves open for it.
 const WHEEL_R = 0.03, WHEEL_TYRE_W = 0.012, WHEEL_INSET = 0.003;
+const TYRE_SQUASH = 0.3; // (a flat: the rim down this much of the radius, the tyre flattened under it on the road)
+// a bumper hanging (damage.js): come away at one corner, that end down on the road, the other still on its bracket;
+// out in front of the face it came off. Drawn in six short lengths, each a little lower.
+function drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body) {
+  const hang = m.wounds?.hang || 0;
+  if (!hang || m.wrecked) return;
+  const n = 6, at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v];
+  for (const end of [1, -1]) {
+    if (!(hang & (end > 0 ? 1 : 2))) continue;
+    const s = hash(m.id ?? 0, end, 4417) < 0.5 ? -1 : 1, u = end * (hl + 0.005); // (s: the side that's come away)
+    for (let k = 0; k < n; k++) {
+      const v = (-1 + (2 * k + 1) / n) * hw * 0.96, drop = (v * s / hw + 1) / 2, w = 0.016 - 0.012 * drop * drop;
+      const [x, y] = at(u, v);
+      vehicleDrawBox(boxAt(x, y, hx, hy, 0.004, hw * 0.96 / n + 0.001, w - 0.004, w + 0.004), (i, t, L) => {
+        BG[i] = C(body, Math.max(.6, (1.5 + L * .45) * shadeFace(HIT.face) + (HIT.face === 5 ? .6 : 0))); return set(i, ' ', 0), true;
+      });
+    }
+  }
+}
+// a wheel clamp (impound.js): a yellow plate over the outside of the wheel, an arm over the top of the tyre, a lock
+function drawWheelClamp(x, y, hx, hy, sd, R, W, cz) {
+  const out = (v, u = 0) => [x + hx * u - hy * v * sd, y + hy * u + hx * v * sd];
+  const paint = (lv, glint) => (i, t, L) => { BG[i] = C(YEL, Math.max(.5, (lv + L * .5) * shadeFace(HIT.face))); return set(i, glint && HIT.face === 5 ? '.' : ' ', C(WHITE, 6)), true; };
+  let [px_, py_] = out(W + 0.004);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, R * 0.7, 0.003, cz - R * 0.55, cz + R * 0.55), paint(5.5)); // the plate
+  [px_, py_] = out(W * 0.2);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, 0.006, W * 0.95, cz + R * 0.95, cz + R * 1.12), paint(5)); // the arm over the tread
+  [px_, py_] = out(W + 0.012);
+  vehicleDrawBox(boxAt(px_, py_, hx, hy, 0.008, 0.006, cz - 0.006, cz + 0.008), paint(1.6, true)); // the lock
+}
 // a cylinder lying across the car (its axis along v) in box b: centre height b.zc, radius b.R, half width b.hw. Sets
 // HIT as rayBox does: face 3 / 4 the outer / inner disc (v > 0 / v < 0), 7 the tread; HIT.w the height above ground.
 function rayWheel(ox, oy, oz, rx, ry, rz, b) {
@@ -20758,8 +23697,10 @@ const RIMS = {
   sport: { spokes: 10, hi: 3.8, lo: 0.6, hub: 4.5 }, // (thin and many: the sports car)
   dark: { spokes: 6, hi: 1.6, lo: 0.5, hub: 2.4 }, // (the SUV and the pickup: dark grey alloys)
   steel: { spokes: 8, hi: 2.2, lo: 1.4, hub: 1.2, holes: true }, // (vans, police, the big trucks: plain steel, a ring of holes)
+  chrome: { spokes: 7, hi: 4.8, lo: 1.3, hub: 5.2 }, // (fitted at the garage: car-tuning.js)
 };
 function rimFor(m, type) {
+  if (RIMS[m.look?.rims]) return RIMS[m.look.rims]; // (what you had fitted: car-tuning.js)
   if (m.kind === 'police' || m.kind === 'fire' || m.kind === 'amb' || type === 'van') return RIMS.steel;
   if (m.model === 'car_sports' || type === 'sports') return RIMS.sport;
   if (type === 'suv' || type === 'pickup') return RIMS.dark;
@@ -20770,8 +23711,10 @@ function rimFor(m, type) {
 function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
   const roll = m.roll || 0, spin = Math.abs(m.v || 0) / R / 30, blur = clamp((spin - 0.3) / 0.6, 0, 1); // (spin: how far round a frame at 30 fps)
   const wreck = !!m.wrecked, mid = rim.hi * 0.5 + rim.lo * 0.5;
+  let cz = R, bare = false; // (this wheel: its centre's height, down on a flat; its hubcap knocked off: damage.js)
   const shade = (i, t, L) => {
-    const f = HIT.face, du = HIT.u, dz = HIT.w - R, r = Math.hypot(du, dz) / R, ang = Math.atan2(dz, du) + roll;
+    if (HIT.w < 0) return false; // (a flat's rim sits down into the tyre: what would be under the road isn't drawn)
+    const f = HIT.face, du = HIT.u, dz = HIT.w - cz, r = Math.hypot(du, dz) / R, ang = Math.atan2(dz, du) + roll;
     if (wreck) { BG[i] = r > .68 && f !== 7 ? C(GRAY, .3) : C(GRAY, .6 + L * .06 + (r < .3 ? .4 : 0)); return set(i, ' ', 0), true; } // (the tyres burnt off: bare rims)
     if (f === 7) { const groove = blur < .5 && fract(ang * 14 / TAU) < .3; BG[i] = groove ? C(BLACK, 0) : C(GRAY, L * .07); return set(i, ' ', 0), true; } // the tread, its grooves black
     if (r > .7) { BG[i] = r > .9 ? C(BLACK, 0) : C(GRAY, L * .06 + (r < .76 ? 1 : 0)); return set(i, ' ', 0), true; } // the sidewall: black rubber at its edge, a sheen across it, the bead lit where it meets the rim
@@ -20784,6 +23727,10 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
       const lv = on ? rim.hi : rim.lo;
       BG[i] = C(GRAY, lv + (mid - lv) * blur + lit); return set(i, ' ', 0), true;
     }
+    if (bare) { // the hubcap's off: the bare hub, dark, its wheel nuts round it
+      const nut = r > .13 && r < .24 && Math.cos(5 * ang) > .7;
+      BG[i] = C(GRAY, r < .07 ? 1.6 : nut ? 1 + (2.6 - 1) * (1 - blur) + L * .12 : .7 + L * .06); return set(i, ' ', 0), true;
+    }
     BG[i] = C(GRAY, r < .13 ? rim.hub * .5 + L * .1 : rim.hub + L * .25); return set(i, ' ', 0), true; // the hub, a dark nut in its middle
   };
   const st = wheelSteer(m), front = Math.max(...axles), cs = Math.cos(st), sn = Math.sin(st);
@@ -20792,7 +23739,10 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
     for (const u of axles) for (const sd of [-1, 1]) {
       const v = sd * (hw - WHEEL_INSET - W), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
       const turned = u === front && st !== 0, wx = turned ? hx * cs - hy * sn : hx, wy = turned ? hy * cs + hx * sn : hy; // (the front pair turned with the steering)
-      vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, 0, 2 * R), R, zc: R }, shade, rayWheel);
+      const k = (u === front ? 0 : 2) + (sd > 0 ? 1 : 0); // (as vehicle-physics.js's tyres and damage.js's hubcaps number them)
+      cz = R * (1 - TYRE_SQUASH * (wreck ? 0 : m.tyres?.flat?.[k] || 0)); bare = !!(m.wounds?.hubs & (1 << k));
+      vehicleDrawBox({ ...boxAt(x, y, wx, wy, R, W, cz - R, cz + R), R, zc: cz }, shade, rayWheel);
+      if (m.impound && u === front && sd === m.impound.side) drawWheelClamp(x, y, wx, wy, sd, R, W, cz); // (impound.js)
     }
   } finally { vehicleDrawFrame = saved; }
 }
@@ -20815,6 +23765,8 @@ function wheelSteer(m) {
 const LEAN = { near: 3, pitch: 0.012, roll: 0.05, maxP: 0.035, maxR: 0.045, k: 140, c: 13, rock: 0.5 };
 function vehicleLean(m, hx, hy) {
   const yaw = Math.atan2(hy, hx), v = m.v || 0, inside = !!(m.player || m.rider);
+  const sprung = carSprung(m); // (on the tyre model, its springs are worked out with it: vehicle-physics.js; this estimate takes over smoothly after)
+  if (sprung) { Object.assign(m, { _leanT: T, _lv: v, _ly: yaw, _in: inside, pa: sprung[0], pv: m.susp.pv, ra: sprung[1], rv: m.susp.rv }); return sprung.slice(0, 2); }
   if (m._leanT === undefined) Object.assign(m, { _leanT: T, _lv: v, _ly: yaw, _in: inside, pa: 0, pv: 0, ra: 0, rv: 0 });
   const dt = clamp(T - m._leanT, 0, 0.1);
   if (dt > 1e-4) {
@@ -20863,9 +23815,10 @@ function plateShade(i, L, v, w, w0, w1, lamp = false) {
 // a wing mirror each side (within MIRROR_NEAR of the eye: beyond, they're less than a cell): a little housing in the body's colour off the front of the door, its glass to the back.
 // u: how far forward; z: its bottom; paint(f, L): the housing
 const MIRROR_NEAR = 4;
-function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false) {
+function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false, gone = 0) { // gone: the ones snapped off (bits: 1 the - side, 2 the +; damage.js carWound)
   const mw = big ? .014 : .009, mt = big ? .03 : .014;
   for (const sd of [-1, 1]) {
+    if (gone & (sd < 0 ? 1 : 2)) continue;
     const v = sd * (hw + mw), x = vx + hx * u - hy * v, y = vy + hy * u + hx * v;
     vehicleDrawBox(boxAt(x, y, hx, hy, .006, mw, z, z + mt), (i, t, L) => {
       const f = HIT.face;
@@ -20932,7 +23885,7 @@ function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
 function carGlowAdd(m, vx, vy, hx, hy) {
   if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || vx * vx + vy * vy > CAR_GLOW.near * CAR_GLOW.near) return;
   const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
-  if (!live && !litL && !litR) return;
+  if (!live && !litL && !litR && m.look?.glow == null) return; // (neon stays lit parked: car-tuning.js)
   const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy;
   const add = (u, v, r, k, tint) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, r, k, tint });
     const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - r * 3); b[1] = Math.min(b[1], y - r * 3); b[2] = Math.max(b[2], x + r * 3); b[3] = Math.max(b[3], y + r * 3); };
@@ -20942,6 +23895,7 @@ function carGlowAdd(m, vx, vy, hx, hy) {
     if (sd > 0 ? litL : litR) { add(hl + 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); add(-hl - 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); }
   }
   if (live) add(hl + 0.2, 0, 0.2, 0.7, WHITE);
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) add(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
   if (live && (m.v || 0) < -0.01) add(-hl - 0.07, 0, 0.09, 0.8, WHITE);
 }
 // the strongest of them at (wx, wy): [intensity 0..1, its colour] or null
@@ -21138,7 +24092,7 @@ function drawFireEngine(m, vx, vy, hx, hy) {
   for (const s of [-1, 1]) { const [x, y] = at(b0 + .012, s * hw * .82); vehicleDrawBox(boxAt(x, y, hx, hy, .01, .012, F.bodyTop, F.bodyTop + .012), i => {
     const on = !wreck && lightsOn_(m) && strobe() === (s > 0 ? RED : BLUE); BG[i] = on ? C(WHITE, 15) : C(RED, 4); return set(i, ' ', 0), true; }); }
   // big mirrors out on arms from the front corners of the cab
-  if (!wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, .352, hw + .004, .09, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true);
+  if (!wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, .352, hw + .004, .09, (f, L) => C(GRAY, .8 + L * .1 * shadeFace(f)), true, m.wounds?.mirrors);
 }
 // ===== the skatepark drawn (skatepark.js builds it): steel flat bars on posts, granite ledges with steel coping, a
 // concrete manual pad, and the park's smooth concrete with its saw-cut joints. Fine detail fades with distance
@@ -30566,7 +33520,7 @@ function render(dt,sceneOnly=false,mask=null) {
   figFineT = T; figFineN = 0;
   const W = mode === 'room' ? ROOMW : CITY, city = W === CITY;
   eye = mode === 'room' ? 1.7 + stairRise(px, py) : mode === 'roof' ? roofH + 0.17 : mode === 'el' ? EL_TOP+(ride?.seat ? .135 : .19) : mode === 'elplat' ? EL_TOP + 0.17 : mode === 'fair' ? fairEye
-      : mode === 'walk' ? 0.17 : mode === 'boat' ? (chaseOn ? 0.2 : 0.11) : mode === 'sea' ? seaEye() : chaseOn ? 0.28 : 0.12;
+      : mode === 'walk' ? 0.17 : mode === 'boat' ? (chaseOn ? 0.2 : 0.11) : mode === 'sea' ? seaEye() : chaseOn ? 0.28 : bumperOn ? CARCAM.bumperEye : 0.12; // (the bumper cam: car-camera.js)
   if (freecam) eye = freecam.z;
   else if(mode==='ferry')eye=ferryGround()+(ferryRide?.seat!=null ? .115 : .17);
   else if (mode === 'air') eye = airEye;
@@ -30577,10 +33531,11 @@ function render(dt,sceneOnly=false,mask=null) {
   else {
     eye += eyeLift() * (mode === 'room' ? 1 : 0.1); // jumping, crouching, sitting (metres; a cell outdoors is 10)
     if (mode === 'walk') eye += walkGround(px, py);
-    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0);
+    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += carEyeZ(mode !== 'ride' && me, Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0)); // (in the air, its height: vehicle-physics.js)
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
-  hor = ((rows >> 1) + pitch * rows | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
+  hor = ((rows >> 1) + pitch * rows + bob[1] | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
@@ -30661,9 +33616,11 @@ function render(dt,sceneOnly=false,mask=null) {
   if (city) drawTireMarks();
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
+  drawAirShadows(); // (under a car in the air: stunt-ui.js)
   W.sprites();
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
+  if (city) drawGhosts(); // your best run, run again (ghost-ui.js)
   drawPeeMarks(); // stains on walls and solid static objects
   if (city) drawBulletHoles(); // (gun-ui.js)
   if (!city && room.def.fx) room.def.fx(); // a room's own lighting over the top (the museum's torches)
@@ -31411,10 +34368,11 @@ function drawParticles(dt) {
     else if (p.kind === 'debris') {
       const down = p.z <= p.ground;
       if (p.hot) speck(p.x, p.y, p.z + 0.003, f < 0.5 ? '*' : "'", C(f < 0.3 ? YEL : f < 0.7 ? ORANGE : RED, 15 - f * 7), down ? 0.97 : 1);
-      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(GRAY, 2 + 3 * lit), down ? 0.97 : 1);
+      else speck(p.x, p.y, p.z + 0.003, down ? (p.seed > 0.5 ? ',' : '.') : '`\'^~'[Math.floor(p.age * 9 + p.seed * 4) & 3], C(p.base ?? GRAY, 2 + 3 * lit), down ? 0.97 : 1); // (p.base: a clod of turf, damage-fx.js)
     }
   }
   drawBlasts(); // (fireballs: damage-fx.js)
+  drawCarBits(); // (a hubcap, a mirror, a bumper off a car: damage-fx.js)
 }
 // ===== light that falls where the lamps are, indoors. A room is otherwise lit evenly; here each screen cell, from its
 // depth, finds where it is in the room and is brightened under and near the room's own lights (pendants, paper
@@ -31627,7 +34585,8 @@ function windscreenRain(c) {
 }
 function dash() {
   const c = me;
-  if (!chaseOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour
+  carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
+  if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
     windscreenRain(c);
     const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
     const wr = Math.max(10, cols * .14), wy = rows - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
@@ -31657,7 +34616,8 @@ function dash() {
     dashText(rows-3,3,`${emergencyKindName(j.kind)} · ${j.calls} calls · ${fmt$(j.earned)} · ${c.siren?'SIREN ON':'H: SIREN'}`,C(j.kind==='amb'?CYAN:ORANGE,15));
     dashText(rows-2,3,`${Math.abs(c.v*36)|0} km/h · ${t?t.what:'Awaiting dispatch…'}`,C(WHITE,13));damageDash();
   } else if (mode === 'drive') {
-    dashText(rows - 2, 3, `${Math.abs(c.v * 36) | 0} km/h`, C(CYAN, 15)); // 1 unit/s = 10 m/s
+    const speedo = `${Math.abs(c.v * 36) | 0} km/h   ${gearDash(c)}`; // 1 unit/s = 10 m/s; the gear (vehicle-physics.js) and the rev counter (damage-fx.js)
+    dashText(rows - 2, 3, speedo, C(CYAN, 15)); tachoBar(rows - 2, 3 + speedo.length + 2, c);
     damageDash();
   } else {
     dashText(rows - 3, 3, `TAXI   fare ${fmt$(taxiFare(c.fare))}   you have ${fmt$(money)}`, C(TAXI, 15));
@@ -31772,6 +34732,8 @@ function promptText() {
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
   const cp = crimePrompt();
   if (cp) return cp;
+  { const tp = towPromptText(); if (tp) return tp; } // (tow-job.js)
+  { const rp = racePromptText(); if (rp) return rp; } // (at a street race's meet: street-races.js)
   { const sp = sprayPrompt(); if (sp) return sp; } // (at the wheel, at a garage's door)
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk() && !stadiumTV) return 'E: the kiosk (pies & pints)';
@@ -31859,6 +34821,7 @@ function promptText() {
   if (ev) return ev;
   const shared = netCarPrompt() || netCraftPrompt(); // (another player's car, boat or aircraft: net.js)
   if (shared) return shared;
+  if (c?.impound) return impoundPrompt(c); // (impound.js)
   if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}`;
   if (c && c.v < 0.6 && !c.ev) return c.body === TAXI ? 'E: get in the taxi   J: drive it (taxi shift)' : c.owned ? `E: get in your ${ITEMS[c.model].name}` : 'E: take this car';
   if (nearWalkedDog()) return 'E: pet the dog';
@@ -31950,9 +34913,11 @@ function minimap() {
   mark(WHEEL.x, WHEEL.y, '*', fract(T) < 0.5 ? '#f6f' : '#ff6'); // the Ferris wheel
   const tt = taskTarget(); if (tt) mark(tt.x, tt.y, '?', '#4ff');
   const et=emergencyTarget();if(et)mark(et.x,et.y,'!','#f97');
+  const twt = towTarget(); if (twt && fract(T * 2) < 0.7) mark(twt.x, twt.y, 'T', '#fb4'); // (a tow call, or the yard: tow-job.js)
   const jt = jobTarget(); if (jt && fract(T * 2) < 0.7) mark(jt.x, jt.y, '!', '#ff0');
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
+  raceMapMarks(mark); // (street races: race-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -32000,7 +34965,9 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
-  try{drawHudInformation(worldFS);}finally{FS=worldFS;g.restore();g.font=font;}
+  drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
+  drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
+  try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
     const x=q.c>q.cols/2?cv.width-width-3*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;
@@ -32064,7 +35031,7 @@ function drawHudInformation(worldFS){
   }
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
-  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
+  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8);
@@ -32087,6 +35054,86 @@ function drawHudInformation(worldFS){
       bar[(n - 1) >> 1] = '|'; bar[m] = 'o';
       row('[' + bar.join('') + ']', y + FS + 6, Math.abs(b) > .7 ? '#f44' : '#fff');
     }
+  }
+}
+// ===== the rear-view mirror (DRIVING_PLAN.md #12). From the driver's seat and on the bumper cam, a strip across the top
+// of the screen shows what's behind: the city drawn a second time from the driver's head looking back, with a wider lens
+// (a mirror takes in more than a window's worth), every other column (the one beside it copied), only the cells the
+// strip needs, into buffers of its own; then turned left for right, as a mirror does, into its frame. Off in the pause
+// menu (Rear-view mirror). hud.js's dash() calls carMirror() over the frame, before it's painted.
+const MIRROR = {
+  w: .3, rows: 6, top: 2, // a third of the screen wide, six rows deep, two rows down from the top (the stalk, the rim)
+  lens: 1.3, maxFov: 150 * Math.PI / 180, // its view this much wider than yours (no more than 150 degrees)
+  level: .58, // the horizon this far down it
+  step: 2, // every other column drawn
+  every: 2, // and drawn afresh every other frame (about 3 ms a time, most of it the people and cars in it)
+  frame: 2.2, // the frame's brightness (GRAY)
+};
+const MIRROR_VIEW = { buf: null, passes: 0, rect: null, key: '', frame: 0 };
+const mirrorOn = () => settings.mirror !== false && !!me && mode === 'drive' && !third && !freecam && !cleanShot && rows > 20 && cols > 40;
+// where it goes on screen: [x0, y0, width, height] in cells
+function mirrorRect() {
+  const w = Math.max(12, Math.round(cols * MIRROR.w)) & ~1, h = MIRROR.rows;
+  return [(cols - w) >> 1, MIRROR.top, w, h];
+}
+function mirrorBuffers() {
+  const n = cols * rows, b = MIRROR_VIEW.buf;
+  if (b && b.CH.length === n && b.BASE.length === cols) return b;
+  return MIRROR_VIEW.buf = { CH: new Array(n), COL: new Uint8Array(n), BG: new Uint8Array(n), ZB: new Float32Array(n), ZBG: new Float32Array(n), FL: new Uint8Array(n), FOGS: new Uint8Array(n), FOGB: new Uint8Array(n), BASE: new Int32Array(cols), LAMPL: new Uint8Array(n), NOGLOW: new Uint8Array(n) };
+}
+// the cells the strip needs drawn behind you; and (for the puddles' and the sea's reflections, which look up the sky
+// mirrored about the horizon) the cells they read
+function mirrorMask([x0, y0, w, h], horizon) {
+  const mask = { cells: new Uint8Array(cols * rows), columns: new Uint8Array(cols) };
+  for (let x = x0; x < x0 + w; x += MIRROR.step) {
+    mask.columns[x] = 1;
+    for (let r = y0; r < y0 + h; r++) {
+      mask.cells[r * cols + x] = 1;
+      if (r > horizon) for (let k = -1; k <= 1; k++) { const s = 2 * horizon - r - 1 + k; if (s >= 0 && s < rows) mask.cells[s * cols + x] = 1; }
+    }
+  }
+  return mask;
+}
+// draw it: the scene behind you into its own buffers, then flipped into the strip
+function carMirror() {
+  MIRROR_VIEW.rect = null;
+  if (!mirrorOn()) return;
+  const rect = mirrorRect(), [x0, y0, w, h] = rect, view = mirrorBuffers();
+  const key = [cols, rows, ...rect].join(), fresh = key !== MIRROR_VIEW.key || MIRROR_VIEW.frame++ % MIRROR.every === 0;
+  if (fresh) mirrorScene(rect, view);
+  MIRROR_VIEW.key = key;
+  // into the strip, turned round: the mirror's left is what's behind you on your left, the back view's right
+  for (let r = y0; r < y0 + h; r++) for (let x = x0; x < x0 + w; x++) {
+    const sx = x0 + w - 1 - (x - x0), s = r * cols + (sx - (sx - x0) % MIRROR.step), i = r * cols + x;
+    CH[i] = view.CH[s]; COL[i] = view.COL[s]; BG[i] = view.BG[s]; FOGS[i] = view.FOGS[s]; FOGB[i] = view.FOGB[s]; ZB[i] = 0; NOGLOW[i] = view.NOGLOW[s];
+  }
+  // its frame: a dark rim round it, and the stalk up to the roof
+  const rim = C(GRAY, MIRROR.frame), stalk = x0 + (w >> 1);
+  const edge = i => { set(i, ' ', 0); BG[i] = rim; FOGS[i] = FOGB[i] = 0; ZB[i] = 0; NOGLOW[i] = 1; };
+  for (let x = x0 - 1; x <= x0 + w; x++) { if (y0 - 1 >= 0) edge((y0 - 1) * cols + x); edge((y0 + h) * cols + x); }
+  for (let r = y0; r < y0 + h; r++) { edge(r * cols + x0 - 1); edge(r * cols + x0 + w); }
+  for (let r = 0; r < y0 - 1; r++) edge(r * cols + stalk);
+  MIRROR_VIEW.rect = rect;
+}
+// the scene behind you, from the driver's head, into the mirror's own buffers
+function mirrorScene(rect, view) {
+  const [, y0, , h] = rect;
+  const screen = { CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW };
+  const saved = [px, py, a, pitch, FOV, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN, chaseOn, bumperOn];
+  const wh = { ...WH }, hit = { ...HIT };
+  try {
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW } = view);
+    ZB.fill(0); FL.fill(0); FOGS.fill(0); FOGB.fill(0);
+    const horizon = Math.round(y0 + h * MIRROR.level);
+    chaseOn = bumperOn = false; // (from the driver's head, whichever view you're in; your own car not drawn)
+    px = me.x; py = me.y; a = carYaw(me) + Math.PI;
+    FOV = Math.min(MIRROR.maxFov, (FOV - carCam.fov) * MIRROR.lens); // (not widened with speed: car-camera.js)
+    pitch = (horizon - (rows >> 1)) / rows;
+    render(0, true, mirrorMask(rect, horizon)); MIRROR_VIEW.passes++;
+  } finally {
+    [px, py, a, pitch, FOV, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN, chaseOn, bumperOn] = saved;
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW } = screen);
+    Object.assign(WH, wh); Object.assign(HIT, hit);
   }
 }
 // E and its prompt resolve the same visible target before proximity fallbacks.
@@ -32258,10 +35305,12 @@ function takePoliceCar(c) {
   for (const p of [...roomCops,...roofCops]) if (p.returnCar === c) p.returnCar = null;
 }
 // where you step out: right beside the car, whichever side (or end) has room; the kerb only if nowhere near does
-function exitSpot(c) {
+function exitSpot(c, rolling = false) {
   const lx = c.hy, ly = -c.hx; // (the car's left)
-  const cx = c.rider ? c.ex : c.x, cy = c.rider ? c.ey : c.y;
-  for (const d of [0.22, 0.32, 0.45]) for (const [ox, oy] of [[lx, ly], [-lx, -ly], [-c.hx * 1.3, -c.hy * 1.3], [c.hx * 1.3, c.hy * 1.3]]) {
+  const cx = c.rider ? c.ex : c.x, cy = c.rider ? c.ey : c.y, sg = Math.sign(c.v) || 1;
+  const sides = [[lx, ly], [-lx, -ly], [-c.hx * 1.3 * sg, -c.hy * 1.3 * sg], [c.hx * 1.3 * sg, c.hy * 1.3 * sg]];
+  if (rolling) sides.pop(); // (not out in front of it, as it rolls on)
+  for (const d of [0.22, 0.32, 0.45]) for (const [ox, oy] of sides) {
     const x = worldCoord(cx + ox * d), y = worldCoord(cy + oy * d);
     if (free(x, y) && !cars.some(o => o !== c && Math.hypot(rel(o.ex - x), rel(o.ey - y)) < 0.2)) return [x, y];
   }
@@ -32269,10 +35318,13 @@ function exitSpot(c) {
 }
 function leaveCar() {
   const c = me;
-  endTaxiShift();
-  [px, py] = exitSpot(c);
-  if (mode === 'drive') { // the car stays just where you stopped it (traffic goes round it)
-    c.player = false; c.v = 0; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
+  endTaxiShift(); if (tow && c === tow.truck) towEnd(); // (tow-job.js)
+  const rolling = mode === 'drive' && Math.abs(c.v) > 0.05 && !c.wrecked;
+  [px, py] = exitSpot(c, rolling);
+  if (mode === 'drive') { // stopped, the car stays just where you left it (traffic goes round it); moving, it rolls on
+    // empty, nobody on the brakes, till it stops or hits something (stepLooseCar, traffic.js)
+    c.player = false; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
+    if (rolling) { c.loose = true; c.rolling = true; } else { c.v = 0; c.yawV = 0; }
     a = Math.atan2(rel(py - c.y), rel(px - c.x));
   }
   else if (cabUnmanned(c)) { // nobody up front to pay: you just get out
@@ -32386,6 +35438,7 @@ function interact() {
   if (streetSceneUse()) return;
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
+  if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
   if (workshopUse()) return;
   if (mode === 'room') {
     if (room.kind === 'stadium' && nearKiosk()) return openShop('PIES & PINTS', KIOSK_STOCK); // (the kiosk inside the gate: stadium-extras.js)
@@ -32501,8 +35554,10 @@ function interact() {
   if (mode === 'sea') return useMarina();
   if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
-  if (mode === 'drive' && sprayPrompt()) return startRespray(); // pulled up at a garage's door (or told why not)
-  if (mode === 'drive') { if (Math.abs(me.v) < 0.3) leaveCar(); else say('Slow down first.'); return; }
+  if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
+  if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
+  if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
+  if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
   if (mode === 'air') { if (wreckCam) return; if (pilot.ground && pilot.v < 0.3) leaveAircraft(); else if (pilot.ground) say('Slow down first.', 2); else bailOut(); return; }
   if (netDropUse()) return; // (something another player put down: net.js)
@@ -32518,6 +35573,7 @@ function interact() {
   if (takeEmergencyVehicle()) return; // (an ambulance, fire engine or police car: emergency-theft.js)
   if (netCarUse() || netCraftUse()) return; // (another player's car, boat or aircraft, in multiplayer: net.js)
   const c = nearestCar(0.5);
+  if (c?.impound) return impoundUse(c); // (clamped outside the police station: impound.js)
   if (c && c.v < 0.6) {
     me = c;
     if (c.body === TAXI) {
@@ -32528,7 +35584,7 @@ function interact() {
     }
     else { // a stolen car: if anyone saw, the police hear about it
       takePoliceCar(c);
-      mode = 'drive'; c.player = true; c.v = 0; a = Math.atan2(c.hy, c.hx); c.travelA = a; look = 0; delete c.alarmT; // (the alarm: off with the key)
+      mode = 'drive'; c.player = true; c.v = 0; c.yawV = 0; c.loose = c.rolling = false; a = Math.atan2(c.hy, c.hx); c.travelA = a; look = 0; delete c.alarmT; // (the alarm: off with the key)
       const pump = gasFilling(c); c.pit = null; c.gas = null; // (filling up at a gas station: gas.js)
       if (pump && !c.owned && !c.mine) {
         c.mine = true; ejectDriver(c);
@@ -32678,6 +35734,70 @@ function hail() {
   for (const c of cars) if (c.body === TAXI && !c.rider && !playerCar(c) && !cabUnmanned(c)) { const d = Math.hypot(rel(c.x - px), rel(c.y - py)); if (d < bd) { bd = d; best = c; } }
   if (best) { best.hail = true; say('TAXI!'); } else say('No taxi nearby.');
 }
+// ===== through the windscreen (after GTA IV): a head-on crash hard enough, nose first into a wall or another car,
+// throws you out over the bonnet. You fly on with most of the speed the car lost, come down, skid and tumble along the
+// road, lie there a moment and get up, hurt: worse the harder it was, and past what you can take, it's the hospital
+// (passOut, actions.js). Not from a police car or an ambulance on a call (belted in on duty), a cab you're riding in,
+// or anything slower than EJECT.v. main.js's drive() notes the crash (carEjectNote) and throws you at the end of the
+// step (carEjectNow); the walk step hands the tumble to carEjectStep while you're down.
+const EJECT = {
+  v: 2.1,          // the speed lost in the crash, nose first (units/s: 76 km/h; a saloon tops out at 83)
+  frontal: 0.85,   // how square on it has to be (the crash's direction against the car's heading)
+  keep: 0.75,      // of the speed it lost, what you fly on with
+  up: 2.6,         // m/s up off the bonnet
+  hurt: [30, 30, 85], // health: this much at EJECT.v, this much more per unit/s over it, at most this
+  skid: 3.5,       // how fast the road takes your speed once you're down (per s)
+  lie: 1.4,        // seconds flat once you've stopped
+};
+let ejectPending = null; // { impact, nx, ny } from this step's crash
+// a crash in drive(): impact (units/s lost), the way it went (nx, ny: into what it hit)
+function carEjectNote(c, impact, nx, ny) {
+  if (c !== me || mode !== 'drive' || c.patrol || c.ev || impact < EJECT.v) return false;
+  const f = nx * c.hx + ny * c.hy; // (+: nose first)
+  if (f < EJECT.frontal) return false;
+  if (!ejectPending || ejectPending.t !== T || impact > ejectPending.impact) ejectPending = { impact, nx, ny, t: T };
+  return true;
+}
+// the end of drive(): out you go, if this step's crash was the one
+function carEjectNow(c) {
+  const e = ejectPending; ejectPending = null;
+  if (!e || e.t !== T || c !== me || mode !== 'drive') return false;
+  const [hl] = carFootprint(c), hx = c.hx, hy = c.hy, fly = e.impact * EJECT.keep;
+  c.v = 0; c.yawV = 0;
+  leaveCar(); // (out of it as from E: the car stays, a race or a shift ends: actions.js)
+  if (mode !== 'walk') return false;
+  // from the windscreen, over the bonnet: out in front of the nose if there's room, else at the nose
+  const nose = [worldCoord(c.x + hx * hl * 0.9), worldCoord(c.y + hy * hl * 0.9)], past = [worldCoord(c.x + hx * (hl + 0.08)), worldCoord(c.y + hy * (hl + 0.08))];
+  [px, py] = free(...past) ? past : nose;
+  a = Math.atan2(hy, hx); pitch = -0.35;
+  body.z = 0.9; body.vz = EJECT.up; body.peak = body.z; body.seat = null; body.crouch = 0;
+  body.mx = hx * fly; body.my = hy * fly; body.hop = 1;
+  body.down = { t: 0, ground: 0, hurt: Math.min(EJECT.hurt[2], EJECT.hurt[0] + EJECT.hurt[1] * (e.impact - EJECT.v)) };
+  if (typeof actx !== 'undefined' && actx) { playClip('crash', 0.8); tone(actx.currentTime + 0.05, 340, 0.08, 0.06, 'square'); } // (and the glass)
+  say(pick(['Through the windscreen.', 'You go out through the glass.', 'No seatbelt. Out over the bonnet you go.']), 3);
+  return true;
+}
+// each frame while you're down (main.js's walk step, in place of walking): flying on, then skidding along the road,
+// then flat a moment. True while it has you.
+function carEjectStep(dt) {
+  const d = body.down; if (!d) return false;
+  const air = body.z > 0 || body.vz > 0;
+  if (!air) {
+    if (!d.landed) { // down on the road: what it cost you
+      d.landed = true;
+      if (hurt(d.hurt)) { body.down = null; passOut('Thrown through the windscreen. Somebody called an ambulance. You\'re lucky to be alive.'); return true; }
+    }
+    d.lt = (d.lt || 0) + dt;
+    const k = Math.exp(-EJECT.skid * dt); body.mx *= k; body.my *= k;
+    if (Math.hypot(body.mx, body.my) < 0.05) { body.mx = body.my = 0; d.ground += dt; }
+  }
+  move(body.mx * dt, body.my * dt);
+  d.t += dt;
+  if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You pick yourself up off the road. Everything hurts.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
+  return true;
+}
+// how far your eyes are down while you're lying in the road (moves.js eyeLift): flat out once you've landed
+const carEjectEyeDrop = () => body.down && body.down.landed ? 1.25 * Math.min(1, (body.down.lt || 0) * 4) : 0;
 'use strict';
 // ---- the emergency vehicles you can take (WORLD_QUALITY item 45). The ambulance, fire engine or police car parked out
 // front of its station is a real vehicle: walk up, E, and it's yours (and stolen: the station always calls it in). One
@@ -33326,8 +36446,11 @@ function stepCarDamage(dt) {
   for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver bails out and runs. E: get out, now!', 4); } // (the driver, out and running; no fare after that)
   if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
+  stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
+  stepCarSurfaces(dt); // (dust off gravel and sand, turf off the grass; the dash's ICE / OIL / AQUAPLANING)
   if ((carSmokeT -= dt) > 0) return;
   carSmokeT = 0.1;
+  for (const c of cars) if (c.wounds?.radiator && !c.wrecked && Math.hypot(rel(c.x - px), rel(c.y - py)) < 10) radiatorSteam(c);
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
@@ -33443,6 +36566,14 @@ function blastOverlay() {
 // at the wheel: the warning lights, and in the driver's seat the fire coming up over the bonnet
 function damageDash() {
   const c = me;
+  if (c) surfaceDash();
+  if (c?.tyres && !c.wrecked) { // a flat (red, blinking), or worn bald (yellow): to the left of the damage light
+    const flat = tyresFlat(c) > 0.3, worn = Math.max(...c.tyres.wear) > 0.75, cooked = Math.max(...c.tyres.heat) > 1.1;
+    if (flat || worn || cooked) {
+      const off = c.dmg >= DMG_DENTS ? (burning(c) ? 13 : 6) + 2 : 0, label = flat ? 'FLAT TYRE' : worn ? 'TYRES WORN' : 'TYRES HOT';
+      dashText(rows - 2, cols - label.length - 3 - off, label, C(flat ? RED : YEL, flat ? (fract(T * 2) < 0.5 ? 15 : 7) : 13));
+    }
+  }
   if (!c || !c.dmg) return;
   const fire = burning(c), bad = c.dmg >= DMG_BAD, blink = fract(T * 2) < 0.5;
   const label = fire ? 'FIRE! GET OUT' : c.dmg >= DMG_SMOKE ? 'ENGINE' : 'DAMAGE';
@@ -33454,10 +36585,90 @@ function damageDash() {
     for (let r = b0; r > b0 - h; r--) { const i = r * cols + x; BG[i]=C(r===b0?ORANGE:YEL,r===b0?9+h:13);set(i,' ',0); FOGS[i] = FOGB[i] = 0; }
   }
 }
+// ---- what the wheels are on (vehicle-physics.js carSurface, DRIVING_PLAN.md #9): dust off gravel and sand when it's
+// dry, turf off the grass, a warning on the dash on ice, oil or a puddle too fast; and on the ground, oil's dark stain
+// with a sheen on it in the wet, and black ice's glassy patches (slickFloor, from city-render.js floorCell)
+let surfFxT = 0, surfDash = '', surfDashT = 0;
+function stepCarSurfaces(dt) {
+  if (me?.surf && !me.flying && !me.wrecked) {
+    const k = me.surf, sp = Math.abs(me.v || 0);
+    const w = k.includes('ice') ? 'ICE' : k.includes('oil') ? 'OIL' : k.includes('puddle') && sp > AQUA.v0 ? 'AQUAPLANING' : '';
+    if (w) { surfDash = w; surfDashT = 0.8; }
+  }
+  surfDashT -= dt;
+  if ((surfFxT -= dt) > 0 || mode === 'room') return;
+  surfFxT = 0.06;
+  const dry = Math.max(wet, rain * 0.65) < 0.35;
+  for (const c of cars) {
+    const sp = Math.abs(c.v || 0);
+    if (!c.flying && !c.wrecked && (c.burn || (c.slipR || 0) > 1.5 && sp > 0.5 && Math.max(...(c.tyres?.heat || [0])) > 0.7 || c.remote && c.sk === 1 && sp > 0.5)) tyreSmoke(c, sp); // (another player's: what their game says, net.js)
+    if (!c.surf || sp < 0.35 || c.flying || c.wrecked || c.parked && !c.loose) continue;
+    const x = c.ex ?? c.x, y = c.ey ?? c.y;
+    if (Math.abs(rel(x - px)) > 10 || Math.abs(rel(y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = vehicleDims(c), g0 = terrainHeight(x, y), k = Math.min(1, sp / 2);
+    for (let i = 0; i < 4; i++) {
+      const kind = c.surf[i], grit = dry && (kind === 'gravel' || kind === 'sand'), turf = kind === 'grass';
+      if (!grit && !turf || Math.random() > (grit ? 0.55 : 0.35) * k) continue;
+      const u = i < 2 ? hl * 0.62 : -hl * 0.62, v = i & 1 ? hw * 0.78 : -hw * 0.78, wx = x + hx * u - hy * v, wy = y + hy * u + hx * v;
+      if (grit) haze.push({ at: '', kind: 'dust', s: 0.1, x: wx - hx * 0.02, y: wy - hy * 0.02, z: g0 + 0.006, r: 0.02, rMax: 0.05 + 0.06 * k,
+        vx: -hx * sp * 0.15 + (Math.random() - 0.5) * 0.05, vy: -hy * sp * 0.15 + (Math.random() - 0.5) * 0.05, vz: 0.03, life: 1, fade: 1 / (kind === 'sand' ? 1.4 : 1.9), seed: Math.random() * 100 });
+      else partAdd({ kind: 'debris', base: dry ? GREEN : WARM, x: wx, y: wy, z: g0 + 0.004, vx: -hx * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15,
+        vy: -hy * sp * (0.2 + Math.random() * 0.2) + (Math.random() - 0.5) * 0.15, vz: 0.1 + Math.random() * 0.15 * k, age: 0, life: 0.8 + Math.random() * 0.8, ground: g0, seed: Math.random() });
+    }
+  }
+}
+// smoke off the back tyres (a burnout, or a hard slide on hot ones) and, burning out, rubber laid on the road under
+// them (main.js tireMarks)
+function tyreSmoke(c, sp) {
+  const x = c.ex ?? c.x, y = c.ey ?? c.y;
+  if (Math.abs(rel(x - px)) > 12 || Math.abs(rel(y - py)) > 12 || c.surf && carHardShare(c) < 0.5) return;
+  const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = vehicleDims(c), g0 = terrainHeight(x, y), u = -hl * 0.62;
+  for (const e of [-1, 1]) {
+    const wx = x + hx * u - hy * hw * 0.78 * e, wy = y + hy * u + hx * hw * 0.78 * e;
+    if (Math.random() < (c.burn ? 0.8 : 0.45)) haze.push({ at: '', kind: 'tyre', s: 0.1, x: wx - hx * 0.03, y: wy - hy * 0.03, z: g0 + 0.01, r: 0.03, rMax: c.burn ? 0.22 : 0.14,
+      vx: -hx * (0.15 + sp * 0.2) + (Math.random() - 0.5) * 0.1, vy: -hy * (0.15 + sp * 0.2) + (Math.random() - 0.5) * 0.1, vz: 0.06, life: 1, fade: 1 / (c.burn ? 2.6 : 1.8), seed: Math.random() * 100 });
+    if (c.burn && Math.random() < 0.5) tireMarks.push({ x: worldCoord(wx + (Math.random() - 0.5) * 0.01), y: worldCoord(wy + (Math.random() - 0.5) * 0.01), c: hx, s: hy, hl: 0.012 + Math.random() * 0.01, t: T });
+  }
+  if (tireMarks.length > 256) tireMarks.splice(0, tireMarks.length - 256);
+}
+// the rev counter: ten cells lit from the left with the revs, green, then yellow, red near the redline (flashing on
+// the limiter)
+function tachoBar(r, c0, car) {
+  const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
+  if (r < 0 || r >= rows) return;
+  for (let k = 0; k < n && c0 + k < cols; k++) {
+    const i = r * cols + c0 + k, f = (k + 1) / n, on = f <= x + 0.05;
+    set(i, ' ', 0); BG[i] = on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2); FOGB[i] = FOGS[i] = 0;
+  }
+}
+// the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
+function surfaceDash() {
+  if (surfDashT <= 0 || !surfDash) return;
+  const col = surfDash === 'ICE' ? CYAN : surfDash === 'OIL' ? MAG : BLUE;
+  dashText(rows - 3, cols - surfDash.length - 3, surfDash, C(col, fract(T * 3) < 0.5 ? 15 : 9));
+}
+// a floor cell at (wx, wy), d away, the ground already painted (city-render.js floorCell): oil, black ice
+const slickWeather = () => OIL.length > 0 || frosty();
+function slickFloor(i, wx, wy, d) {
+  if (OIL.length && d < 16) {
+    const o = oilAt(wx, wy);
+    if (o > 0) {
+      BG[i] = hazeTint(BG[i], C(GRAY, 0.4), Math.min(0.85, o));
+      if (wet > 0.1 && d < 5 && noise(wx * 30, wy * 30, 917) > 0.68) // (a film on the wet: the rainbow in it, faint)
+        BG[i] = hazeTint(BG[i], C(noise(wx * 12, wy * 12, 918) > 0.5 ? MAG : CYAN, 3 + day * 3), 0.3 * Math.min(1, o));
+      return;
+    }
+  }
+  if (frosty() && d < 22 && blackIceAt(wx, wy)) { // glassy: darker than the road round it, and glinting near
+    BG[i] = hazeTint(BG[i], C(CYAN, 2 + day * 4), 0.28);
+    if (d < 6 && hash(Math.floor(wx * 80), Math.floor(wy * 80), 919) > 0.93) set(i, '.', C(WHITE, 10 + day * 4));
+  }
+}
 // ---- the respray
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
+  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
   return why === 'seen' ? '"Not with the cops watching!" The shutter stays down.' : why === 'wreck' ? '' : `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})`;
 }
 function startRespray() {
@@ -33475,6 +36686,133 @@ function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
   if (sleep.t >= 1 && !sleep.done) { sleep.done = true; sleep.lost = applyRespray(me); if ((tod += 1 / 6) >= 24) { tod -= 24; dayNum++; } }
   if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Ten minutes later the shutter rolls up: new paint, the dents knocked out.${sleep.lost ? ' Nobody\'s looking for this car now.' : ''}`, 5); }
   if (sleep.t > 3.2) { sleep = null; fade = 0; }
+}
+
+// ---- where it was hit (the rules: damage.js carWound). What came off lies in the road: a hubcap rolling away and
+// falling flat, a wing mirror, a bumper (CAR_BITS, drawn with the particles). A holed radiator steams out of the
+// grille; a hanging bumper drags sparks off the road behind it. In the driving seat you're told what went.
+const CAR_BITS = []; // { kind: 'hubcap' | 'mirror' | 'bumper', x, y, z, vx, vy, vz, yaw, body, t, seed, down }
+const CAR_BITS_MAX = 24, CAR_BIT_LIFE = 120;
+const WOUND_SAY = {
+  radiator: () => 'Steam out of the grille: the radiator\'s holed. It\'s down on power.',
+  wheel: e => `Something bent at the wheel. It pulls to the ${e.side > 0 ? 'right' : 'left'} now.`,
+  mirror: () => '*CRACK* There goes the wing mirror.',
+  hang: () => 'The bumper\'s hanging off, dragging on the road.',
+  bumper: () => 'The bumper tears off.',
+  tyre: e => `*BANG* The ${TYRE_NAMES[tyreIndex(e.u > 0, e.v)]} tyre's gone. It's going down.`,
+};
+let woundSparkT = 0, woundScrapeT = 0, rimSlapT = 0;
+function carBitOff(e) {
+  const c = e.c, yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
+  const x = worldCoord(c.x + hx * e.u - hy * e.v), y = worldCoord(c.y + hy * e.u + hx * e.v), out = e.side || 0;
+  const bit = { kind: e.what, x, y, z: g0, ground: g0, vx: vx * 0.7, vy: vy * 0.7, vz: 0, yaw, body: c.body, t: T, seed: Math.random(), down: false };
+  const kick = Math.min(1, (e.speed || 0) / 2), along = (Math.random() - 0.5) * 2; // (flung by the knock: off to the side, and some way along the car)
+  if (e.what === 'hubcap') { // off the wheel and away on its edge, the way the knock sends the car (or out from the side, if it hardly moves it)
+    const s = 0.25 + 0.6 * kick, cv = Math.hypot(vx, vy), [dx_, dy_] = cv > 0.15 ? [vx / cv, vy / cv] : [-hy * out, hx * out];
+    bit.vx = vx + (dx_ + hx * along * 0.3) * s; bit.vy = vy + (dy_ + hy * along * 0.3) * s; bit.z = g0 + 0.03;
+  }
+  else if (e.what === 'mirror') { const s = 0.1 + 0.3 * kick; bit.z = g0 + 0.09; bit.vx = vx * 0.5 + (hx * along * 0.5 - hy * out) * s; bit.vy = vy * 0.5 + (hy * along * 0.5 + hx * out) * s; bit.vz = 0.15; }
+  else { bit.kind = 'bumper'; bit.vx = vx * 0.6; bit.vy = vy * 0.6; bit.yaw = yaw + Math.PI / 2 + (Math.random() - 0.5) * 0.6; bit.half = carFootprint(c)[1] * 0.9; }
+  CAR_BITS.push(bit);
+  while (CAR_BITS.length > CAR_BITS_MAX) CAR_BITS.shift();
+}
+function stepCarWounds(dt) {
+  stepWounds(dt);
+  const told = [];
+  for (const e of WOUND_EVENTS.splice(0)) {
+    if (!cars.includes(e.c)) continue;
+    if (e.what === 'hubcap' || e.what === 'mirror' || e.what === 'bumper') carBitOff(e);
+    if (e.what === 'land') { // down from a jump: the thump, and from the driving seat how long and how far
+      if (actx) { const p = worldClip('crash', 0.3, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y), 20, 4); if (p.gain > 0.001) { tone(actx.currentTime + p.delay, 48, 0.25, Math.min(0.5, e.speed * 0.6) * p.gain, 'sine', p.pan); if (e.speed > AIR.hard) burst(actx.currentTime + p.delay, 0.2, [filt('lowpass', 900)], 0.3 * p.gain, p.pan); } }
+      const air = T - (e.c.airT ?? T), far = Math.hypot(rel(e.c.x - (e.c.airX ?? e.c.x)), rel(e.c.y - (e.c.airY ?? e.c.y))) * 10;
+      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' *CRUNCH* That landing hurt it.' : ''}`);
+    }
+    if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
+      const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);
+      if (p.gain > 0.001) { const at = actx.currentTime + p.delay; burst(at, 0.07, [filt('highpass', 700)], 0.5 * p.gain, p.pan); burst(at + 0.05, 0.6, [filt('bandpass', 2500)], 0.08 * p.gain, p.pan); } // (the pop, and the air rushing out)
+    }
+    if (e.c === me && (mode === 'drive' || mode === 'taxi') && WOUND_SAY[e.what] && !burning(me)) told.push(WOUND_SAY[e.what](e));
+  }
+  if (told.length) say(told.join(' '), 3 + told.length);
+  for (let k = CAR_BITS.length - 1; k >= 0; k--) { // rolling, falling, sliding to a stop
+    const b = CAR_BITS[k], sp = Math.hypot(b.vx, b.vy);
+    if (T - b.t > CAR_BIT_LIFE) { CAR_BITS.splice(k, 1); continue; }
+    if (b.z > b.ground) { b.vz -= 0.98 * dt; b.z = Math.max(b.ground, b.z + b.vz * dt); }
+    if (sp < 1e-3) { b.vx = b.vy = 0; if (b.kind === 'hubcap') b.down = true; continue; }
+    const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt;
+    if (ballBlocked(nx, ny, 0.02)) { b.vx *= -0.4; b.vy *= -0.4; if (b.kind === 'hubcap' && sp < 0.6) b.down = true; continue; } // (off a kerb post, a wall: back a little)
+    b.x = worldCoord(nx); b.y = worldCoord(ny);
+    const drag = b.kind === 'hubcap' && !b.down ? 0.25 : b.kind === 'bumper' ? 2.4 : 1.6; // (a hubcap rolls a long way; a bumper scrapes to a stop)
+    const k1 = Math.max(0, sp - drag * dt) / sp; b.vx *= k1; b.vy *= k1;
+    if (b.kind === 'hubcap' && !b.down) { const turn = (b.seed - 0.5) * 0.9 * dt; const cs = Math.cos(turn), sn = Math.sin(turn); [b.vx, b.vy] = [b.vx * cs - b.vy * sn, b.vx * sn + b.vy * cs]; if (sp < 0.08) b.down = true; } // (curving off as it slows, then over it goes)
+  }
+  const spark = (woundSparkT -= dt) <= 0;
+  if (spark) woundSparkT = 0.04;
+  // on the rim: sparks off the road from that wheel, and the slap of the rubber from the driving seat
+  for (const c of cars) {
+    const t = c.tyres, sp = Math.abs(c.v || 0);
+    if (!t || sp < 0.4 || c.wrecked || !(tyresFlat(c) > 0.8) || !spark) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), [vx, vy] = carVelocity(c), g0 = terrainHeight(c.x, c.y);
+    for (let i = 0; i < 4; i++) {
+      if (t.flat[i] < 0.8 || Math.random() > 0.3 + sp * 0.25) continue;
+      const u = (i < 2 ? 1 : -1) * hl * 0.62, v = (i & 1 ? 1 : -1) * hw * 0.95, x = c.x + hx * u - hy * v, y = c.y + hy * u + hx * v;
+      partAdd({ kind: 'spark', x, y, z: g0 + 0.004, vx: -vx * 0.35 + (Math.random() - 0.5) * 0.25, vy: -vy * 0.35 + (Math.random() - 0.5) * 0.25, vz: 0.04 + Math.random() * 0.12, age: 0, life: 0.15 + Math.random() * 0.2, seed: Math.random() });
+    }
+  }
+  if (me && (mode === 'drive' || mode === 'taxi') && actx && tyresFlat(me) > 0.5 && Math.abs(me.v) > 0.1 && (rimSlapT -= dt) <= 0) {
+    rimSlapT = 0.5 / (1 + Math.abs(me.v) * 4); // (once a turn of the wheel, near enough)
+    tone(actx.currentTime, 55 + Math.random() * 15, 0.05, 0.05 * Math.min(1, Math.abs(me.v)), 'square');
+  }
+  // a bumper dragging: sparks off the road behind it, and a scrape you can hear from the driving seat
+  for (const c of cars) {
+    const W = c.wounds, sp = Math.abs(c.v || 0);
+    if (!W?.hang || sp < 0.25 || c.wrecked || !spark) continue;
+    if (Math.hypot(rel(c.x - px), rel(c.y - py)) > 10) continue;
+    const yaw = carYaw(c), hx = Math.cos(yaw), hy = Math.sin(yaw), [hl, hw] = carFootprint(c), end = W.hang & 1 ? hl : -hl, g0 = terrainHeight(c.x, c.y);
+    const [vx, vy] = carVelocity(c), n = 1 + (sp > 1 ? 2 : 0);
+    for (let k = 0; k < n; k++) {
+      const v = (Math.random() - 0.5) * hw * 1.6, x = c.x + hx * end - hy * v, y = c.y + hy * end + hx * v;
+      partAdd({ kind: 'spark', x, y, z: g0 + 0.004, vx: -vx * 0.3 + (Math.random() - 0.5) * 0.3, vy: -vy * 0.3 + (Math.random() - 0.5) * 0.3, vz: 0.05 + Math.random() * 0.15, age: 0, life: 0.2 + Math.random() * 0.25, seed: Math.random() });
+    }
+    if (c === me && actx && (woundScrapeT -= 0.04) <= 0) { woundScrapeT = 0.12; tone(actx.currentTime, 110 + Math.random() * 50, 0.1, 0.018 * Math.min(1, sp / 2), 'sawtooth'); }
+  }
+}
+// steam out of a holed radiator's grille (from stepCarDamage's smoke, ten times a second): a wisp on the move, a cloud
+// when it stands
+function radiatorSteam(c) {
+  const [hl, , top] = vehicleDims(c), yaw = carYaw(c), ax = Math.cos(yaw), ay = Math.sin(yaw), still = Math.abs(c.v || 0) < 0.3;
+  if (!still && Math.random() < 0.5) return;
+  const g0 = terrainHeight(c.x, c.y);
+  haze.push({ at: '', kind: 'steam', s: 0.1, x: c.x + ax * (hl + 0.01) + (Math.random() - 0.5) * 0.04, y: c.y + ay * (hl + 0.01) + (Math.random() - 0.5) * 0.04, z: g0 + Math.min(top * 0.6, 0.08),
+    r: 0.03, rMax: still ? 0.16 : 0.1, vx: 0, vy: 0, vz: 0.1, life: 1, fade: 1 / 2.2, seed: Math.random() * 100 });
+}
+// into the scene with the particles (particles.js drawParticles): each bit a speck or a few
+function drawCarBits() {
+  const lit = Math.max(0.35, amb);
+  for (const s of SPIKES) { // a police spike strip: a row of steel teeth across the road, glinting
+    const d = Math.hypot(rel(s.x - px), rel(s.y - py));
+    if (d > 12) continue;
+    const n = clamp(Math.round(2 * s.half * projX / Math.max(0.05, d)), 3, 60), g = terrainHeight(s.x, s.y);
+    for (let k = 0; k <= n; k++) {
+      const q = (k / n * 2 - 1) * s.half, glint = hash(k, Math.floor(T * 3), 3401) > 0.85;
+      speck(s.x + s.ax * q, s.y + s.ay * q, g + 0.004, k & 1 ? '^' : '.', C(glint ? WHITE : GRAY, glint ? 12 : 3 + 6 * lit), 0.97);
+    }
+  }
+  for (const b of CAR_BITS) {
+    if (Math.abs(rel(b.x - px)) > 8 || Math.abs(rel(b.y - py)) > 8) continue;
+    if (b.kind === 'hubcap') {
+      if (b.down) speck(b.x, b.y, b.ground + 0.003, '-', C(GRAY, 3 + 6 * lit), 0.97);
+      else speck(b.x, b.y, b.ground + 0.03, 'oO0O'[Math.floor((T - b.t) * 10 + b.seed * 4) & 3], C(GRAY, 4 + 8 * lit));
+    } else if (b.kind === 'mirror') speck(b.x, b.y, b.z + 0.006, b.z > b.ground ? '\'' : ']', C(b.body ?? GRAY, 3 + 7 * lit), 0.97);
+    else { // a bumper: a bent bar lying across the road, a speck a cell along it (its end kinked up)
+      const n = clamp(Math.round(2 * b.half * projX / Math.max(0.05, Math.hypot(rel(b.x - px), rel(b.y - py)))), 2, 40);
+      for (let k = 0; k <= n; k++) {
+        const s = (k / n * 2 - 1) * b.half, x = b.x + Math.cos(b.yaw) * s, y = b.y + Math.sin(b.yaw) * s, kink = k === n;
+        speck(x, y, b.ground + 0.006 + (kink ? 0.006 : 0), kink ? '/' : '=', C(b.body ?? GRAY, 3 + 6 * lit), 0.97);
+      }
+    }
+  }
 }
 function drawFirePlume(vx,vy,z,width,height,seed,strength=1){
   if(strength<=0||dx*vx+dy*vy<.05||dx*vx+dy*vy>vis||!inView(vx,vy,width+.02))return;
@@ -35008,6 +38346,7 @@ function audioTick(dt) {
   const boardSurface = SKB.surf?.material || 'asphalt';
   if(oceanFrozen())mix.waves=0;
   mix.board *= ({concrete:.8,grass:.6,wood:.9,stone:1.15})[boardSurface] || 1;
+  const carLevel = me ? mix.engine : 0; if (me) mix.engine = 0; // (the car you're in is heard on its own: car-audio.js)
   for (const k in CAL) synth[k].gain.setTargetAtTime(mix[k] * LEVEL[k] * CAL[k], now, k === 'board' ? 0.04 : GLIDE); // (the wheels cut out the instant you pop, and back on landing)
   if (pilot && PLANE_TYPES[pilot.type].heli && gameplayBuffers.rotor) synth.engine.gain.setTargetAtTime(0, now, .08);
   if (fx.skating) synth.board.src?.playbackRate.setTargetAtTime((0.75 + 0.3 * Math.min(1.3, SK.v / SK_TOP)) * (({concrete:1.08,grass:.75,wood:.85,stone:.92})[boardSurface] || 1), now, 0.1); // (the wheels' whirr rising with speed)
@@ -35016,8 +38355,11 @@ function audioTick(dt) {
   if (indoors && room.kind === 'conservatory') {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
-  if (me || sea) { // the engine note follows the car (or the boat: lower, burbling)
-    const v = Math.abs((me || sea).v), m = me ? 1 : 0.7;
+  tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
+  tickTrafficAudio(dt, now); // (the cars round you, heard: traffic-audio.js)
+  tickHorns(dt, now); // (horns: yours, theirs, the traffic's: car-horn.js)
+  if (sea && !me) { // the engine note follows the boat: low, burbling
+    const v = Math.abs(sea.v), m = 0.7;
     synth.engineOsc.frequency.setTargetAtTime((38 + v * 32) * m, now, 0.08);
     synth.engineLP.frequency.setTargetAtTime(300 + v * 400 * m, now, 0.1);
   } else if(mode==='ferry') {
@@ -35054,6 +38396,335 @@ function audioTick(dt) {
     if (stepAcc >= 1) { stepAcc = 0; sfxStep(surfaceAt(mode, room, px, py), run); }
   }
   lastPos = footPos;
+}
+// The car you're in, heard (DRIVING_PLAN.md #10). The engine is built from its revs (c.rpm, vehicle-physics.js
+// stepDrivetrain): a sawtooth at the firing rate (rpm / 60 x cylinders / 2), one at half of it under it and one at
+// twice it over it, through a lowpass that opens with the throttle and the revs, and a breath of intake noise. Each
+// engine has its own character: the four-cylinder's buzz, the V6's smoother hum, the V8's burble (its uneven firing:
+// the note throbbing at half the crank's speed, strongest low down), the diesel's clatter (ticks of bright noise on
+// every firing, over a low drone), the sports car's rasp, its turbo whistling up with the boost and blowing off when
+// you lift, and pops out of the exhaust lifting off high in the revs. The limiter's bounce, the gear changes and
+// the burnout are all just the revs. Beside it: the tyres squealing with the slip they're really at (c.slipF /
+// c.slipR, only on hard ground: on gravel and grass they scrabble), and the wind, rising with the speed squared.
+// Under it all, the tyres rolling, by what each wheel's on (CAR_ROLL): a low hum on the road, a buzz over a bridge's
+// steel deck, a drum on boards, a crunch of gravel (crackling, and louder as they scrabble for grip), the swish of
+// grass, the hiss of sand; and on a wet road a hiss of spray, a rush through a puddle.
+// All synthesised (audio.js's noise and oscillators): a recorded loop per engine would sound better.
+const CAR_SOUND = { // [the sub's share, the upper's, intake noise, the lowpass from / with the throttle (Hz), burble, clatter]
+  four: { sub: .3, up: .35, breath: .25, lp: 700, open: 2600, burble: 0, clatter: 0 },
+  v6: { sub: .45, up: .2, breath: .2, lp: 600, open: 2000, burble: .12, clatter: 0 },
+  v8: { sub: .8, up: .15, breath: .2, lp: 450, open: 1500, burble: .55, clatter: 0 },
+  diesel: { sub: .5, up: .1, breath: .15, lp: 380, open: 900, burble: .1, clatter: .55 },
+  sport: { sub: .25, up: .5, breath: .35, lp: 1100, open: 4200, burble: .15, clatter: 0, turbo: true, pops: true },
+};
+const CAR_AUDIO = { squeal: .07, wind: .05, whistle: .018, pop: .16 };
+// the rolling: [band centre (Hz), its Q, level at speed, crackle (how much it jumps about), loose (scrabbles when it slips)]
+const CAR_ROLL = {
+  road: [170, .7, .035, 0, 0], paint: [170, .7, .035, 0, 0], oil: [170, .7, .03, 0, 0], ice: [210, .9, .02, 0, 0],
+  metal: [420, 3, .045, .1, 0], wood: [260, 1.6, .05, .35, 0], puddle: [2600, .6, .07, .3, 0],
+  gravel: [1900, .8, .07, .8, 1], grass: [650, .6, .045, .25, 1], sand: [1300, .5, .04, .2, 1],
+};
+const CAR_HISS = .045; // a wet road's spray, flat out
+let carSnd = null, carPopT = 0, carPops = 0, carLoadWas = 0, carBoost = 0;
+function carSoundNodes() {
+  if (carSnd) return carSnd;
+  const n = {}, osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
+  n.out = gain(0); n.out.connect(ambBus);
+  n.lp = filt('lowpass', 600, 1.2);
+  n.am = gain(1); n.lp.connect(n.am).connect(n.out); // (the burble's throb)
+  n.amLfo = osc('sine', 10); n.amDepth = gain(0); n.amLfo.connect(n.amDepth).connect(n.am.gain);
+  n.main = osc('sawtooth', 30); n.main.connect(n.lp);
+  n.sub = osc('square', 15); n.subG = gain(.3); n.sub.connect(n.subG).connect(n.lp);
+  n.up = osc('sawtooth', 60); n.upG = gain(.3); n.up.connect(n.upG).connect(n.lp);
+  n.breathF = filt('bandpass', 300, 1); n.breathG = gain(0); chain(noiseSrc(), n.breathF, n.breathG, n.out);
+  // the diesel's clatter: bright noise, gated by a square wave at the firing rate
+  n.clatF = filt('bandpass', 2600, 2); n.clatAm = gain(1); n.clatG = gain(0); chain(noiseSrc(1.3), n.clatF, n.clatAm, n.clatG, n.out);
+  n.clatLfo = osc('square', 20); n.clatLfo.connect(n.clatAm.gain);
+  // the turbo's whistle
+  n.whistle = osc('sine', 2500); n.whistleG = gain(0); n.whistle.connect(n.whistleG).connect(n.out);
+  // the tyres: a resonant band of noise and a tone wavering over it, on the effects bus
+  n.sq = gain(0); n.sq.connect(sfxBus);
+  n.sqF = filt('bandpass', 1100, 7); chain(noiseSrc(), n.sqF, n.sq);
+  n.sqTone = osc('triangle', 1150); n.sqToneG = gain(.35); n.sqTone.connect(n.sqToneG).connect(n.sq);
+  n.sqWob = osc('sine', 7); n.sqWobG = gain(25); n.sqWob.connect(n.sqWobG).connect(n.sqTone.frequency);
+  // the tyres rolling (CAR_ROLL), and the wet road's hiss of spray
+  n.roll = gain(0); n.roll.connect(sfxBus); n.rollF = filt('bandpass', 170, .7); chain(noiseSrc(0.9), n.rollF, n.roll);
+  n.hiss = gain(0); n.hiss.connect(sfxBus); n.hissF = filt('highpass', 2400, .5); chain(noiseSrc(1.1), n.hissF, n.hiss);
+  // the wind past the car
+  n.wind = gain(0); n.wind.connect(ambBus); n.windF = filt('bandpass', 700, .5); chain(noiseSrc(0.8), n.windF, n.wind);
+  return carSnd = n;
+}
+// what share of the car's wheels are on hard ground (the squeal's: off the road the tyres don't sing)
+const carHardShare = c => c.surf ? c.surf.filter(k => k !== 'grass' && k !== 'gravel' && k !== 'sand').length / 4 : 1;
+// the tyres rolling this frame: each wheel's ground mixed (the band's centre and Q weighted by how loud each is), up
+// with the speed; the loose ground louder as they slip on it; the crackle a random jump frame to frame. And the hiss:
+// how wet the road is, with the speed. Returns { gain, f, q, hiss, kinds } (kinds: the wheels' share of each ground)
+function carRollMix(c, sp, slip = 0) {
+  const kinds = {}, surf = c.surf || ['road', 'road', 'road', 'road'];
+  for (const k of surf) kinds[k] = (kinds[k] || 0) + 0.25;
+  const up = clamp(sp / 2, 0, 1.2) * (c.flying ? 0 : 1), scrabble = clamp((slip - 0.9) / 0.6, 0, 1);
+  let gain = 0, lf = 0, q = 0, w = 0;
+  for (const [k, share] of Object.entries(kinds)) {
+    const [f, Q, level, crackle, loose] = CAR_ROLL[k] || CAR_ROLL.road;
+    const g = share * level * (1 + loose * scrabble * 1.5) * (1 - crackle * 0.5 + crackle * Math.random());
+    gain += g; lf += Math.log(f) * g; q += Q * g; w += g;
+  }
+  const water = clamp(Math.max(typeof wet === 'number' ? wet : 0, (typeof rain === 'number' ? rain : 0) * 0.65), 0, 1);
+  return { gain: gain * up, f: w ? Math.exp(lf / w) : 170, q: w ? q / w : .7, hiss: CAR_HISS * water * clamp(sp / 2.5, 0, 1.2) * (c.flying ? 0 : 1), kinds };
+}
+// one frame of it: c the car you're in (null: out of one, it all fades), level the mix's engine level
+function tickCarAudio(c, dt, now, level) {
+  if (!actx) return;
+  const n = carSoundNodes(), off = t => { for (const g of [n.out, n.sq, n.wind, n.roll, n.hiss]) g.gain.setTargetAtTime(0, now, t); };
+  if (!c || c.wrecked || mode === 'room') { off(0.15); carBoost = 0; n.at = null; return; }
+  drivetrainFromSpeed(c, dt); // (a car not on the tyre model this frame, the cab you're in: its revs from its speed)
+  const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
+  const fire = rpm / 60 * E.cyl / 2, k = 0.04; // (the firing rate, Hz)
+  n.main.frequency.setTargetAtTime(fire, now, k); n.sub.frequency.setTargetAtTime(fire / 2, now, k); n.up.frequency.setTargetAtTime(fire * 2, now, k);
+  n.subG.gain.setTargetAtTime(S.sub, now, .1); n.upG.gain.setTargetAtTime(S.up * (0.4 + 0.6 * x), now, .1);
+  n.lp.frequency.setTargetAtTime(S.lp + S.open * load * (0.3 + 0.7 * x) + fire * 1.5, now, 0.06);
+  n.breathF.frequency.setTargetAtTime(fire * 3, now, k); n.breathG.gain.setTargetAtTime(S.breath * (0.3 + 0.7 * load) * x, now, .08);
+  n.amLfo.frequency.setTargetAtTime(rpm / 60 / 2, now, k); n.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
+  n.clatLfo.frequency.setTargetAtTime(fire, now, k); n.clatG.gain.setTargetAtTime(S.clatter * (1 - 0.5 * x) * (0.6 + 0.4 * load), now, .1);
+  n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x), now, 0.05);
+  // the turbo: spooling up with the throttle and the revs, blowing off when you lift
+  if (S.turbo) {
+    const want = load * clamp((x - 0.3) / 0.5, 0, 1);
+    if (carBoost > 0.45 && want < 0.1) burst(now, 0.35, [filt('highpass', 1800), filt('bandpass', 3500, 0.7)], 0.12 * carBoost * level / 0.06, 0);
+    carBoost += (want - carBoost) * Math.min(1, dt * (want > carBoost ? 1.6 : 6));
+    n.whistle.frequency.setTargetAtTime(1600 + 4200 * carBoost, now, 0.08); n.whistleG.gain.setTargetAtTime(CAR_AUDIO.whistle * carBoost, now, 0.08);
+  } else n.whistleG.gain.setTargetAtTime(0, now, 0.1);
+  // pops: lifting off high in the revs (the sports car; now and then the V8)
+  if ((S.pops || E.sound === 'v8') && carLoadWas > 0.6 && load < 0.1 && x > 0.55 && Math.random() < (S.pops ? 1 : 0.35)) { carPops = 2 + Math.floor(Math.random() * 4); carPopT = 0.05; }
+  if (carPops > 0 && (carPopT -= dt) <= 0) {
+    carPops--; carPopT = 0.06 + Math.random() * 0.12;
+    burst(now, 0.06, [filt('lowpass', 900 + Math.random() * 600)], CAR_AUDIO.pop * Math.min(1, level / 0.06), (Math.random() - 0.5) * 0.2);
+  }
+  carLoadWas = load;
+  // the tyres
+  const sp = Math.abs(c.v || 0), slip = c.burn ? 2 : Math.max(c.slipF || 0, c.slipR || 0);
+  const squeal = clamp((slip - 1.05) / 0.8, 0, 1) * clamp((sp + (c.burn ? 1 : 0)) / 0.4, 0, 1) * carHardShare(c) * (c.flying ? 0 : 1);
+  n.sq.gain.setTargetAtTime(CAR_AUDIO.squeal * squeal, now, 0.05);
+  n.sqF.frequency.setTargetAtTime(950 + 300 * squeal + (Math.random() - 0.5) * 60, now, 0.05); n.sqTone.frequency.setTargetAtTime(1000 + 250 * squeal, now, 0.08);
+  const roll = carRollMix(c, sp, slip);
+  n.roll.gain.setTargetAtTime(roll.gain, now, 0.04); n.rollF.frequency.setTargetAtTime(roll.f, now, 0.08); n.rollF.Q.setTargetAtTime(roll.q, now, 0.08);
+  n.hiss.gain.setTargetAtTime(roll.hiss, now, 0.15);
+  // the wind
+  n.wind.gain.setTargetAtTime(CAR_AUDIO.wind * Math.min(1.5, (sp / 3) ** 2), now, 0.2); n.windF.frequency.setTargetAtTime(500 + sp * 250, now, 0.2);
+  n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops, roll }; // (what it's heading for this frame: the tests read it)
+}
+// ===== other cars heard (DRIVING_PLAN.md #10): the nearest few with their engines running, each its own engine (the
+// four's buzz, the V8's burble, the diesel's clatter: car-audio.js's CAR_SOUND, a lighter build of the same voice) at
+// its own revs (from its speed and how hard it's pulling: drivetrainFromSpeed), with the rumble of its tyres under it.
+// Each is placed where the car is (worldSoundProfile, audio.js): quieter and duller with distance, panned to its side,
+// muffled behind a building. Its pitch carries the doppler of it coming at you and going away (a little more than
+// real, as a film does it), so a car going by sweeps down. A parked car's engine is off; one waiting at the lights
+// idles. In your own car the others come through the body: quieter, duller.
+const TRAFFIC_SND = {
+  voices: 4,       // how many at once: the nearest
+  range: 4,        // units (40 m): nothing further off gets a voice
+  ref: 0.6,        // the distance it's at half level
+  level: 0.05,     // an engine at the kerb, pulling away
+  roll: 0.035,     // its tyres at speed
+  sound: 34.3,     // the speed of sound, units a second
+  doppler: 1.6,    // how much of it
+  shell: [0.6, 1500], // heard from inside your own car: the level, and the lowpass
+  squeal: 0.06,    // its tyres sliding: a knocked car, a cruiser in a chase, another player drifting (net.js sk)
+};
+// how hard c's tyres are singing, 0 to 1: another player's by what their game says (net.js), the rest by their slide
+const trafficSqueal = c => c.remote ? (c.sk === 2 ? 1 : c.sk === 1 ? 0.8 : 0)
+  : c.burn ? 1 : Math.abs(c.v || 0) > 0.5 ? clamp(((c.slide || 0) - 0.06) / 0.25, 0, 1) : 0;
+let trafficVoices = null;
+function trafficVoice() {
+  const osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
+  const v = { car: null, lastD: null };
+  v.pan = actx.createStereoPanner(); v.pan.connect(ambBus);
+  v.out = gain(0); v.out.connect(v.pan);
+  v.lp = filt('lowpass', 600, 1); v.am = gain(1); v.lp.connect(v.am).connect(v.out);
+  v.amLfo = osc('sine', 10); v.amDepth = gain(0); v.amLfo.connect(v.amDepth).connect(v.am.gain); // (the burble's throb)
+  v.main = osc('sawtooth', 30); v.main.connect(v.lp);
+  v.sub = osc('square', 15); v.subG = gain(.3); v.sub.connect(v.subG).connect(v.lp);
+  v.up = osc('sawtooth', 60); v.upG = gain(.2); v.up.connect(v.upG).connect(v.lp);
+  v.roll = gain(0); v.roll.connect(v.pan); v.rollF = filt('bandpass', 170, .7); chain(noiseSrc(0.9), v.rollF, v.roll);
+  v.sq = gain(0); v.sq.connect(v.pan); v.sqF = filt('bandpass', 1100, 6); chain(noiseSrc(1.3), v.sqF, v.sq);
+  return v;
+}
+// a car with its engine going: not parked and still, not burnt out, not yours
+const trafficRunning = c => c !== me && !c.hidden && !c.wrecked && !(c.parked && Math.abs(c.v || 0) < 0.02);
+// the nearest running cars in range of (x, y): [{ c, d }], nearest first
+function trafficNearest(x, y, n = TRAFFIC_SND.voices, range = TRAFFIC_SND.range) {
+  const out = [];
+  for (const c of cars) {
+    if (!trafficRunning(c)) continue;
+    const dx = rel(c.x - x), dy = rel(c.y - y);
+    if (Math.abs(dx) > range || Math.abs(dy) > range) continue;
+    const d = Math.hypot(dx, dy);
+    if (d < range) out.push({ c, d });
+  }
+  return out.sort((p, q) => p.d - q.d).slice(0, n);
+}
+// each frame (audio.js audioTick)
+function tickTrafficAudio(dt, now) {
+  if (!actx) return;
+  trafficVoices ??= Array.from({ length: TRAFFIC_SND.voices }, trafficVoice);
+  const quiet = mode === 'room' || !worldReady;
+  const [lx, ly] = quiet ? [0, 0] : worldSoundListener(), near = quiet ? [] : trafficNearest(lx, ly);
+  // a car keeps its voice while it's among the nearest (no click as the set changes); new ones take a free one
+  const want = new Set(near.map(e => e.c));
+  for (const v of trafficVoices) if (v.car && !want.has(v.car)) { v.car = null; v.lastD = null; }
+  for (const e of near) if (!trafficVoices.some(v => v.car === e.c)) { const v = trafficVoices.find(q => !q.car); if (v) { v.car = e.c; v.lastD = null; } }
+  const inside = !!me && mode === 'drive', [shellK, shellF] = inside ? TRAFFIC_SND.shell : [1, 18000];
+  for (const v of trafficVoices) {
+    const c = v.car;
+    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.sq.gain.setTargetAtTime(0, now, 0.1); v.at = null; continue; }
+    drivetrainFromSpeed(c, dt); // (its revs, from its speed and how it's changing: vehicle-physics.js)
+    const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
+    const p = worldSoundProfile(c.x, c.y, roadGroundHeight(c.x, c.y) + 0.05, TRAFFIC_SND.range * 1.5, TRAFFIC_SND.ref);
+    const vr = v.lastD == null || !(dt > 0) ? 0 : (p.distance - v.lastD) / dt; v.lastD = p.distance; // (closing: negative)
+    const dop = clamp(TRAFFIC_SND.sound / (TRAFFIC_SND.sound + vr * TRAFFIC_SND.doppler), 0.8, 1.25);
+    const fire = rpm / 60 * E.cyl / 2 * dop, k = 0.05;
+    v.main.frequency.setTargetAtTime(fire, now, k); v.sub.frequency.setTargetAtTime(fire / 2, now, k); v.up.frequency.setTargetAtTime(fire * 2, now, k);
+    v.subG.gain.setTargetAtTime(S.sub, now, .1); v.upG.gain.setTargetAtTime(S.up * (0.4 + 0.6 * x), now, .1);
+    v.amLfo.frequency.setTargetAtTime(rpm / 60 / 2 * dop, now, k); v.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
+    const cut = Math.min(p.cutoff, shellF, S.lp + S.open * load * (0.3 + 0.7 * x) + fire * 1.5);
+    v.lp.frequency.setTargetAtTime(cut, now, 0.08);
+    const sp = Math.abs(c.v || 0), gain = TRAFFIC_SND.level * p.gain * shellK * (0.35 + 0.4 * load + 0.25 * x) * (c.ev || c.patrol ? 1.2 : 1);
+    v.out.gain.setTargetAtTime(gain, now, 0.06);
+    const roll = TRAFFIC_SND.roll * p.gain * shellK * clamp(sp / 2, 0, 1.2);
+    v.roll.gain.setTargetAtTime(roll, now, 0.06); v.rollF.frequency.setTargetAtTime(170 * dop, now, 0.08);
+    const squeal = TRAFFIC_SND.squeal * p.gain * shellK * trafficSqueal(c) * (typeof carHardShare === 'function' ? carHardShare(c) : 1);
+    v.sq.gain.setTargetAtTime(squeal, now, 0.05); v.sqF.frequency.setTargetAtTime((950 + 200 * trafficSqueal(c)) * dop + (Math.random() - 0.5) * 50, now, 0.05);
+    v.pan.pan.setTargetAtTime(p.pan, now, 0.06);
+    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, squeal, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
+  }
+}
+// ===== horns. Yours on H at the wheel (an emergency vehicle's H is still its lights and siren), held as long as you
+// hold it; other players hear it on your car (net.js sends it with the car). The traffic has its own: a car stuck
+// behind you while you sit in its lane (not at a red light) gives it a tap after a couple of seconds and leans on it
+// the longer you stay; one you cut up, pulling in front and making it brake, or coming at it on its side of the road,
+// lets you have it; and one sitting in your way when you sound yours may sound back. Each kind of car has its own
+// pitch: two notes a third apart, a van's lower, a sports car's higher, a fire engine's air horn. Placed in the world
+// like the engines (worldSoundProfile, audio.js).
+const HORN = {
+  near: 6,               // cars further than this from you (units) don't bother
+  ahead: [0.15, 1.25],   // you're in its way: this far in front of it (units, nose to centre)
+  side: 0.32,            // and this near its line
+  still: 0.15,           // both stopped (units/s)
+  wait: 1.8,             // seconds stuck before the first tap
+  again: [2.2, 4.5],     // then again every so often, longer each time
+  cut: [0.6, 0.5],       // cut up: you moving in front of it, it closing on you this much faster (units/s), within this much past ahead[0]
+  head: [3, 0.6],        // head-on: you within this far, coming at it this fast along its line
+  cool: 4,               // seconds before the same car honks at you for that again
+  back: [0.35, 0.9, 0.5],// sounding yours at a car stopped in your way: it answers after this long (s), maybe (chance)
+  bump: [0.35, 0.8, 1.2, 2.2], // a car you knock into: it leans on it after [from, to] s, for [from, to] s
+  voices: 3,             // traffic horns heard at once
+  range: 6, ref: 0.8,    // heard: out to 60 m, half level at 8 m
+  level: 0.09,
+};
+const HORN_NOTES = { car: 410, taxi: 430, hatch: 450, sports: 500, suv: 370, pickup: 350, van: 330, police: 390, amb: 360, fire: 190 };
+const hornNote = c => HORN_NOTES[c.kind === 'police' || c.kind === 'amb' || c.kind === 'fire' ? c.kind : c.type] || HORN_NOTES.car;
+let hornEvents = [], hornWas = false, hornBackAt = null, hornBumps = [];
+const HORN_SHOUTS = ['"Are you BLIND?!"', '"Hey! Watch it!"', '"What the hell, man?!"', '"Learn to drive!"', '"You\'re paying for that!"'];
+// sound a car's horn for len seconds (heard: tickHorns)
+function honk(c, len) { if (!hornEvents.some(e => e.c === c && T < e.t0 + e.len)) hornEvents.push({ c, len, t0: T, f: hornNote(c) }); }
+// the lane traffic that might honk: driving itself, near you
+const hornDriver = c => c !== me && !c.parked && !c.player && !c.remote && !c.racer && !c.ev && !c.patrol && !c.wrecked && !c.loose && !c.hidden && !c.rider && c.kind !== 'taxi';
+// a red (or amber) light just ahead of c: waiting there isn't your fault
+function hornRedAhead(c) {
+  for (let d = 0; d <= 2.6; d += 0.4) {
+    const x = c.x + c.hx * d, y = c.y + c.hy * d;
+    if (ROAD[idx(Math.floor(x), Math.floor(y))] !== 3) continue;
+    return light(Math.floor(x / 8) * 8, Math.floor(y / 8) * 8, Math.abs(c.hy) > Math.abs(c.hx), T) !== 'G';
+  }
+  return false;
+}
+// where o is from c: [along its line (from its nose), across it]
+function hornRel(c, o) {
+  const dx = rel(o.x - c.x), dy = rel(o.y - c.y), [hl] = carFootprint(c);
+  return [dx * c.hx + dy * c.hy - hl, Math.abs(-dx * c.hy + dy * c.hx)];
+}
+// each frame (main.js): you holding H; the traffic's patience with you
+// you've knocked into car c (main.js): somebody's at its wheel, so a long blast at you in a moment, and now and then
+// a word through the window. Not a parked car, a cruiser or an ambulance, a racer, another player's, or a wreck.
+function hornBumped(c, impact, rand = Math.random) {
+  if (!c || c.parked || c.emptied || c.wrecked || c.remote || c.patrol || c.pursuit || c.ev || c.racer || c.player || playerCar(c) || c.towed) return false;
+  if (T < (c.hornCool || 0) || hornBumps.some(b => b.c === c)) return false;
+  const B = HORN.bump;
+  hornBumps.push({ c, at: T + B[0] + rand() * (B[1] - B[0]), len: B[2] + rand() * (B[3] - B[2]) * Math.min(1, 0.4 + impact), shout: rand() < 0.5 });
+  c.hornCool = T + HORN.cool + 2;
+  return true;
+}
+function stepCarHorns(dt) {
+  hornEvents = hornEvents.filter(e => T < e.t0 + e.len + 0.2 && cars.includes(e.c));
+  for (const b of hornBumps) if (T >= b.at && cars.includes(b.c) && !b.c.wrecked && !b.c.emptied) { // (a car you knocked into)
+    honk(b.c, b.len);
+    if (b.shout && mode === 'drive' && Math.hypot(rel(b.c.x - px), rel(b.c.y - py)) < 2 && !(msgT > 0.5)) say(pick(HORN_SHOUTS), 2);
+  }
+  hornBumps = hornBumps.filter(b => T < b.at && cars.includes(b.c));
+  const you = mode === 'drive' && me && !me.wrecked ? me : null;
+  const on = !!(you && !you.ev && K.KeyH);
+  if (you) you.horn = on;
+  if (on && !hornWas) { // you've just sounded it: a car sat in your way may give it back
+    const o = cars.find(c => hornDriver(c) && Math.abs(c.v || 0) < HORN.still && (() => { const [al, ac] = hornRel(you, c); return al > 0 && al < 1.4 && ac < HORN.side; })());
+    hornBackAt = o && Math.random() < HORN.back[2] ? { c: o, t: T + HORN.back[0] + Math.random() * (HORN.back[1] - HORN.back[0]) } : null;
+  }
+  hornWas = on;
+  if (hornBackAt && T >= hornBackAt.t) { if (cars.includes(hornBackAt.c)) honk(hornBackAt.c, 0.35); hornBackAt = null; }
+  const them = [you, ...cars.filter(c => c.remote && !c.parked)].filter(Boolean); // (you, and other players' cars: net.js)
+  if (!them.length) return;
+  for (const c of cars) {
+    if (!hornDriver(c) || Math.abs(rel(c.x - px)) > HORN.near || Math.abs(rel(c.y - py)) > HORN.near) { if (c.hornWait) c.hornWait = 0; continue; }
+    let blocked = false;
+    for (const o of them) {
+      const [al, ac] = hornRel(c, o);
+      if (ac > HORN.side) continue;
+      const ov = (o.v || 0) * (Math.cos(o.travelA ?? Math.atan2(o.hy, o.hx)) * c.hx + Math.sin(o.travelA ?? Math.atan2(o.hy, o.hx)) * c.hy); // (o's speed along c's line)
+      if (al > HORN.ahead[0] && al < HORN.ahead[1] && Math.abs(c.v || 0) < HORN.still && Math.abs(o.v || 0) < HORN.still && !hornRedAhead(c)) blocked = true;
+      if (T < (c.hornCool || 0)) continue;
+      if (al > 0 && al < HORN.ahead[0] + HORN.cut[1] && ov > 0.25 && (c.v || 0) > 0.5 && (c.v || 0) - ov > HORN.cut[0]) { honk(c, 0.5 + Math.random() * 0.3); c.hornCool = T + HORN.cool; } // cut up
+      else if (al > 0 && al < HORN.head[0] && ov < -HORN.head[1]) { honk(c, 1 + Math.random() * 0.5); c.hornCool = T + HORN.cool; } // coming at it
+    }
+    if (!blocked) { c.hornWait = 0; c.hornN = 0; continue; }
+    c.hornWait = (c.hornWait || 0) + dt;
+    if (c.hornWait >= (c.hornN ? c.hornNext : HORN.wait)) {
+      c.hornN = (c.hornN || 0) + 1; honk(c, Math.min(1.6, 0.18 + 0.25 * c.hornN));
+      c.hornNext = c.hornWait + HORN.again[0] + Math.random() * (HORN.again[1] - HORN.again[0]);
+    }
+  }
+}
+
+// ---- heard (audio.js, each frame): yours, the nearest other player's, and the traffic's
+let hornVoices = null;
+function hornVoice() {
+  const g = v => { const n = actx.createGain(); n.gain.value = v; return n; };
+  const v = { c: null, out: g(0), pan: actx.createStereoPanner(), bp: filt('bandpass', 1100, 0.9), lp: filt('lowpass', 4000, 0.7) };
+  v.a = actx.createOscillator(); v.a.type = 'square'; v.b = actx.createOscillator(); v.b.type = 'square';
+  v.a.connect(v.bp); v.b.connect(v.bp); v.bp.connect(v.lp).connect(v.out).connect(v.pan).connect(sfxBus);
+  v.a.start(); v.b.start();
+  return v;
+}
+function tickHorns(dt, now) {
+  if (!actx) return;
+  hornVoices ??= Array.from({ length: HORN.voices + 2 }, hornVoice);
+  const quiet = mode === 'room' || !worldReady;
+  const sounding = [];
+  if (!quiet) {
+    if (me?.horn && mode === 'drive') sounding.push({ c: me, mine: true });
+    const remote = cars.filter(c => c.remote && c.horn).sort((p, q) => Math.hypot(rel(p.x - px), rel(p.y - py)) - Math.hypot(rel(q.x - px), rel(q.y - py)))[0];
+    if (remote) sounding.push({ c: remote });
+    for (const e of hornEvents) if (T >= e.t0 && T < e.t0 + e.len && sounding.length < HORN.voices + 2) sounding.push({ c: e.c, e });
+  }
+  for (let k = 0; k < hornVoices.length; k++) {
+    const v = hornVoices[k], s = sounding[k];
+    if (!s) { v.out.gain.setTargetAtTime(0, now, 0.02); v.c = null; v.at = null; continue; }
+    const f = s.e?.f || hornNote(s.c), p = s.mine ? { gain: 1, pan: 0, cutoff: 2600, distance: 0 } : worldSoundProfile(s.c.x, s.c.y, roadGroundHeight(s.c.x, s.c.y) + 0.08, HORN.range * 1.5, HORN.ref);
+    const shell = me && mode === 'drive' && !s.mine ? 0.6 : 1;
+    v.a.frequency.setTargetAtTime(f, now, 0.005); v.b.frequency.setTargetAtTime(f * 1.26, now, 0.005); // (a major third)
+    v.lp.frequency.setTargetAtTime(Math.min(p.cutoff, 4000), now, 0.02); v.pan.pan.setTargetAtTime(p.pan, now, 0.02);
+    const gain = HORN.level * p.gain * shell * (s.mine ? 0.55 : 1);
+    v.out.gain.setTargetAtTime(gain, now, 0.012);
+    v.c = s.c; v.at = { f, gain, pan: p.pan, mine: !!s.mine, id: s.c.id }; // (for the tests)
+  }
 }
 // Event one-shots never wait for the network: warm the cache at unlock and retain
 // synthesised fallbacks until ready. Loops start only from current simulation state.
@@ -35685,6 +39356,12 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
+      <h2>driving</h2>
+      ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
+      ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
+      ${toggle('mirror', 'Rear-view mirror')}
+      ${toggle('ghosts', 'Ghost of your best run')}
+      ${toggle('stuntSlow', 'Slow motion off a stunt jump')}
       <h2>mouse</h2>
       ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
       ${toggle('invertY', 'Invert Y')}
@@ -37326,7 +41003,16 @@ function mapDirectory() {
     const b=drugBuyerProfile(drugBuyer.visit.id);
     add({id:`buyer:${b.id}`,name:`${b.name} · buyer`,x:drugBuyer.x,y:drugBuyer.y,category:'contacts',kind:'buyer',description:b.description,status:'Waiting outside your apartment'});
   }
-  for(const [index,c] of owned.cars.entries())add({id:`car:${index}`,name:`Your ${CAR_MODELS[c.model]?.name||'car'}`,x:c.x,y:c.y,category:'transport',kind:'car',description:'Your parked vehicle.',status:c.wrecked?'Wrecked':'Owned'});
+  for(const [index,c] of owned.cars.entries())add({id:`car:${index}`,name:`Your ${ITEMS[c.model]?.name||'car'}`,x:c.x,y:c.y,category:'transport',kind:'car',
+    description:c.impound?`Clamped in the police impound outside the station. Press E at the car to pay the ${fmt$(c.impound.fee)} release fee.`:'Your parked vehicle.',status:c.wrecked?'Wrecked':c.impound?`Impounded · ${fmt$(c.impound.fee)}`:'Owned'});
+  // street races (street-races.js) and the speed cameras (speed-cameras.js): on the map, as GTA marks its races
+  for(const s of raceSpots())add({id:`race:${s.id}`,name:s.name||(s.kind==='drag'?'Drag strip':'Drift pad'),x:s.x,y:s.y,category:'activities',kind:'race',
+    description:s.kind==='sprint'?`Night street race: a checkpoint sprint across town against three. ${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win. Pull up in a car, stopped, and press E.`:s.kind==='drag'?`Night drag race: 402 m, one rival, a light tree. ${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win. Pull up in a car, stopped, and press E.`:`Drift pad: a minute to score as much as you can sideways. Pull up in a car, stopped, and press E.`,
+    status:`21:00 to 05:00 · ${raceNight()?'on now':'not yet'}`});
+  for(const c of speedCams())add({id:`speedcam:${c.id}`,name:`Speed camera · ${titleCase(streetName(c.x,c.y)||'street')}`,x:c.post[0],y:c.post[1],category:'transport',kind:'speedcam',
+    description:`Flashes anything over 60 km/h in the 50 here, both ways: ${fmt$(SPEEDCAM.fine[0])} and ${fmt$(SPEEDCAM.fine[1])} a km/h over.`,status:'Speed camera'});
+  for(const z of avgCams())add({id:`avgcam:${z.id}`,name:`Average speed check · ${titleCase(z.street)}`,x:z.gates[0].posts[0][0],y:z.gates[0].posts[0][1],category:'transport',kind:'speedcam',
+    description:`Cameras at both ends of ${z.len*10} m of ${titleCase(z.street)} time you between them: an average over 60 km/h is a fine, either way along.`,status:'Average speed check'});
   for(const b of fleet)if(b.deal==='mine'||b.hired)add({id:`boat:${b.id}`,name:`${b.hired?'Your rental':'Your boat'} · ${b.name}`,x:b.x,y:b.y,category:'transport',kind:'boat',description:b.hired?'Waiting for your return trip. Bring it back to the marina to end the rental.':'Your boat stays where you tie it up.',status:b.hired?'Hired':'Owned'});
   for(const [index,v] of vendors.entries())add({id:`vendor:${index}`,name:v.type.name,x:v.x,y:v.y,category:'food',kind:'vendor',description:`Street vendor: ${v.type.item}.`});
   for(const f of emergencyIncidents())if(!f.out)add({id:f.id,name:f.kind==='medical'?'Medical call':f.kind==='car'?'Vehicle fire':'Building fire',x:f.x,y:f.y,category:'activities',kind:'incident',description:f.assigned?'Emergency crew assigned.':'Emergency call awaiting a crew.'});
@@ -37452,6 +41138,7 @@ function navigationTargets() {
   if(mapWaypoint)add(mapWaypoint,mapWaypoint.name,'#8de5df',0,'',true);
   if(job&&mode==='drive') {const t=jobTarget();add(t,job.ride?'DROP OFF':'PICK UP','#ffd575',DROP_R,'STOP');}
   if(courierRoute()) {const [t,guide]=courierGuide();add(t,guide.label,'#ffd575',guide.radius,guide.stop);}
+  {const t=towTarget();if(t)add(t,t.what,'#ffb347',t.radius,t.stop);} // (a tow call, or the yard: tow-job.js)
   add(taskTarget(),'CURRENT FAVOR','#4ff');
   if(mode==='taxi'&&me?.dest)add({x:me.dest[0],y:me.dest[1]},me.destName||'TAXI DESTINATION','#ffd575');
   return targets;
@@ -38518,7 +42205,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -38603,6 +42290,7 @@ function panelKey(e) {
   if(furnishingEl?.style.display==='flex'){if(['Escape','KeyE','KeyF','KeyI'].includes(e.code))hidePanel(furnishingEl);return true;}
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
+  if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
     const n = /^Digit([1-9])$/.exec(e.code);
@@ -41583,7 +45271,7 @@ function drawHaze() {
     if (p.at !== at) continue;
     const rx_ = room_ ? p.x - px : rel(p.x - px), ry_ = room_ ? p.y - py : rel(p.y - py), depth = dx * rx_ + dy * ry_;
     const near = Math.hypot(rx_, ry_, p.z - eye) / p.r;
-    if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
+    if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath' && p.kind !== 'dust') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
     if (depth < 0.05 * p.s * 10 || depth > vis) continue;
     const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, rw = p.r * sc, cy = hor - (p.z - eye) * projY / depth, rh = p.r * projY / depth * 0.75;
     const c0 = Math.max(0, Math.floor(cx - rw)), c1 = Math.min(cols, Math.ceil(cx + rw)), r0 = Math.max(0, Math.floor(cy - rh)), r1 = Math.min(rows, Math.ceil(cy + rh));
@@ -41619,6 +45307,7 @@ function hazeCell(i,dens,kind,depth=0){
   let target,opacity;
   if(kind==='breath'){target=C(WHITE,(10+dens*4)*Math.max(.6,amb));opacity=dens*.38;}
   else if(kind==='soot'){target=C(GRAY,.3+dens*.8);opacity=dens*.9;}
+  else if(kind==='dust'){target=C(WARM,(5+dens*4)*Math.max(.35,amb));opacity=dens*.5;} // (off a car's wheels on gravel or sand: damage-fx.js)
   else if(kind==='fwsmoke'){
     const flash=Math.exp(-Math.max(0,T-fwLight.t)*2.5),col=flash>.15?fwLight.col:GRAY;
     target=C(col,(2+dens*4)*(.5+flash*2));opacity=dens*.65;
@@ -42498,13 +46187,15 @@ function bustedChoice(how) {
   const f = fineFor(wanted.stars);
   const armed = inv.some(it => ITEMS[it.id].kind === 'gun'),stolen=inv.some(stolenGoods);
   if (how === 'fine' && !payFine()) return;
+  const pound = impoundBusted(how); // (to jail from your own car: it's towed, impound.js)
   hidePanel(bustedEl); endTaxiShift(); outOfCar(how === 'fine');
   const escorted = how === 'fine' && escortOut();
   if (how === 'fine') return say(`You pay the ${fmt$(f)} fine.${escorted ? ' They walk you out onto the street.' : ''} "Don't let me see you again."${armed ? ' They keep the revolver.' : ''}${stolen?' They confiscate the stolen goods.':''}`, 4);
   const [st] = SERVICES.filter(b => b.kind === 'police').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity]);
   goToJail();
   enterRoom('jail', { word: 'JAIL', ret: [st.x + 0.6, st.by * 8 + 1.9, Math.PI / 2], until: T + JAIL_T }, [11, 3.2, Math.PI / 2]); // facing the bars
-  say('The cell door slams. Everything you were carrying is in an evidence bag.', 5);
+  const towed = impoundTow(pound);
+  say('The cell door slams. Everything you were carrying is in an evidence bag.' + towed, towed ? 7 : 5);
 }
 
 // caught inside a building (a heist, a robbed shop) and let off with a fine: marched out the front door to the
@@ -43040,6 +46731,447 @@ function workshopUse() {
   if(b){if(workshopCanRun(workshopHome(),b))openWorkshop();else startWorkshopBatch(b);return true;}
   return false;
 }
+// ===== the garage: pull up at any AUTO REPAIR's door in a car you own and E opens it (a stolen one only gets the quick
+// respray: damage-fx.js). The first page lists what's fitted: the respray, the tuning (tyres, suspension, brakes,
+// the diff; the turbo, engine and gearbox together on one page), the stripes, the wheels, the windows and a spoiler,
+// the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
+// E or Esc out). Under the car's name, its figures off the rolling road as four bars, and beside each part what it
+// would change (car-dyno.js). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
+let garageEl = null, garagePage = null;
+const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
+const garageCol = k => GARAGE_COL_NAMES.get(k) || 'colour';
+const NEON_COLS = [RED, BLUE, GREEN, MAG, CYAN, YEL, ORANGE, WHITE];
+// the pages: what each lists, what's fitted, and what choosing one does
+const GARAGE_PAGES = [
+  { id: 'paint', name: 'Respray and fix it up', now: c => garageCol(c.body),
+    opts: c => LOOK_COLS.map(k => ({ name: garageCol(k), price: SPRAY_FEE, on: c.body === k, col: k, note: 'dents out, new paint, nobody looking for it' })), pick: (c, o) => garageRespray(c, o.col) },
+  ...['tyres', 'springs', 'brakes', 'diff'].map(slot => ({ id: slot, name: { tyres: 'Tyres', springs: 'Suspension', brakes: 'Brake balance', diff: 'Differential' }[slot], now: c => TUNING[slot][tuneOf(c, slot)].name,
+    opts: c => garageSlotOpts(c, slot), pick: (c, o) => fitTune(c, o.slot, o.key) })),
+  { id: 'engine', name: 'Engine and gearbox', now: c => GARAGE_ENGINE.filter(s => tuneOf(c, s) !== TUNE_STOCK[s]).map(s => TUNING[s][tuneOf(c, s)].name.toLowerCase()).join(', ') || 'as it came',
+    opts: c => GARAGE_ENGINE.flatMap(s => garageSlotOpts(c, s)), pick: (c, o) => fitTune(c, o.slot, o.key) },
+  { id: 'stripe', name: 'Stripes', now: c => { const s = stripeCol(c, garageSporty(c)); return s == null ? 'none' : garageCol(s); },
+    opts: c => [{ name: 'none', price: 0, on: stripeCol(c, garageSporty(c)) == null, col: -1 }, ...LOOK_COLS.slice(0, 9).map(k => ({ name: garageCol(k), price: LOOK_PRICE.stripe, on: stripeCol(c, garageSporty(c)) === k, col: k }))],
+    pick: (c, o) => garageLook(c, 'stripe', o.col === (garageSporty(c) ? WHITE : -1) ? undefined : o.col), note: 'twin stripes nose to tail' },
+  { id: 'rims', name: 'Wheels', now: c => LOOK_RIMS[c.look?.rims || 'factory'],
+    opts: c => Object.entries(LOOK_RIMS).map(([k, n]) => ({ key: k, name: n, price: k === 'factory' ? 0 : LOOK_PRICE.rims, on: (c.look?.rims || 'factory') === k })),
+    pick: (c, o) => garageLook(c, 'rims', o.key === 'factory' ? undefined : o.key) },
+  { id: 'tint', name: 'Windows and spoiler', now: c => `${c.look?.tint ? 'tinted' : 'clear'}${c.look?.wing ? ', ' + WINGS[c.look.wing].name.toLowerCase() : ''}`,
+    opts: c => [{ k: 'tint', name: 'clear', price: 0, on: !c.look?.tint, v: undefined }, { k: 'tint', name: 'tinted', price: LOOK_PRICE.tint, on: !!c.look?.tint, v: 1, note: 'nobody sees in' },
+      { k: 'wing', name: 'no spoiler', price: 0, on: !c.look?.wing, v: undefined }, ...Object.entries(WINGS).map(([k, w]) => ({ k: 'wing', name: w.name, price: w.price, on: c.look?.wing === k, v: k, note: w.note }))],
+    pick: (c, o) => garageLook(c, o.k, o.v) },
+  { id: 'glow', name: 'Neon underglow', now: c => c.look?.glow != null ? garageCol(c.look.glow) : 'none',
+    opts: c => [{ name: 'none', price: 0, on: c.look?.glow == null, v: undefined }, ...NEON_COLS.map(k => ({ name: garageCol(k), price: LOOK_PRICE.glow, on: c.look?.glow === k, v: k, note: 'lights the road under it at night' }))],
+    pick: (c, o) => garageLook(c, 'glow', o.v) },
+];
+const garageSporty = c => c.model === 'car_sports' || c.type === 'sports';
+const GARAGE_ENGINE = ['turbo', 'engine', 'gears']; // (one page: the turbo first, then the engine itself, then the gears)
+function garageSlotOpts(c, slot) {
+  return Object.entries(TUNING[slot]).map(([k, t]) => ({ slot, key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note }));
+}
+const garageCar = () => mode === 'drive' && me && me.owned && !me.wrecked && Math.abs(me.v) <= 0.3 && sprayShopAt(me.x, me.y) ? me : null;
+function garageLook(c, k, v) {
+  if ((c.look?.[k]) === v) return false;
+  c.look = { ...(c.look || {}) };
+  if (v === undefined) delete c.look[k]; else c.look[k] = v;
+  if (!Object.keys(c.look).length) delete c.look;
+  return true;
+}
+// the respray, in the colour you chose: the shutter, ten minutes (damage-fx.js stepSpray)
+function garageRespray(c, col) {
+  c.sprayCol = col; closeGarage(); startRespray(); // (applyRespray takes the colour: crime.js)
+  return 'spray';
+}
+function openGarage(page = null) {
+  const c = garageCar(); if (!c) return closeGarage();
+  garageEl ||= panel('garage'); garagePage = page;
+  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span>${r.name}${r.on ? ' &middot; fitted' : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>${r.note ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.note}</p>` : ''}${r.dyno ? `<p class="sub" style="margin:-4px 0 4px 40px">${r.dyno}</p>` : ''}`).join('');
+  let body;
+  if (page == null) body = `<h2>your ${name}</h2>${garageDynoHtml(c)}${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">1-9, 0 choose &middot; E / Esc close</p>`;
+  else {
+    const P = GARAGE_PAGES[page], opts = P.opts(c);
+    body = `<h2>${P.name.toLowerCase()}</h2>${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note, dyno: garageDynoDiff(c, o) })))}
+      <p class="hint">1-9, 0 fit &middot; Backspace back &middot; E / Esc close</p>`;
+  }
+  showPanel(garageEl, `<h1>Auto repair</h1><p class="sub">${fmt$(money)} on you</p>${body}`);
+  garageEl.onclick = e => { const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
+}
+// the rolling road (car-dyno.js): the car's four bars under its name, and what a part would change beside it
+function garageDynoHtml(c) {
+  if (typeof carDyno !== 'function') return '';
+  const rows = dynoBars(carDyno(c)).map(([k, n, t]) => `${k.padEnd(13)}<span style="color:#ff4">${'\u2588'.repeat(n)}</span><span style="opacity:.35">${'\u2591'.repeat(10 - n)}</span>  ${t}`);
+  return `<p class="sub" style="font-family:monospace;font-size:.88em;white-space:pre;line-height:1.35;margin:2px 0 8px">${rows.join('\n')}</p>`;
+}
+function garageDynoDiff(c, o) {
+  if (typeof carDyno !== 'function' || o.on) return '';
+  const then = o.slot ? carDyno(c, { ...(c.tune || {}), [o.slot]: o.key }, c.look) : o.k === 'wing' ? carDyno(c, c.tune, { ...(c.look || {}), wing: o.v }) : null;
+  if (!then) return '';
+  const d = dynoDiff(carDyno(c), then);
+  return d.length ? 'on the rolling road: ' + d.map(x => `<span style="color:${x.better ? '#4f4' : '#f86'}">${x.k} ${x.text}</span>`).join(' &middot; ') : '';
+}
+function garageChoose(k) {
+  const c = garageCar(); if (!c) return closeGarage();
+  if (garagePage == null) { if (GARAGE_PAGES[k]) openGarage(k); return; }
+  const P = GARAGE_PAGES[garagePage], o = P.opts(c)[k];
+  if (!o) return;
+  if (o.on) return say('That\'s what it has.', 2);
+  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
+  if (o.price > money) return say(`"That's ${fmt$(o.price)}." You can't cover it.`, 3);
+  if (P.id === 'paint') { P.pick(c, o); return; } // (paid for in startRespray)
+  if (!P.pick(c, o)) return;
+  if (o.price) pay(o.price);
+  say(o.price ? `Fitted: ${o.name.toLowerCase()} (${fmt$(o.price)}).` : `Back to how it came: ${o.name.toLowerCase()}.`, 3);
+  openGarage(garagePage);
+}
+function closeGarage() { hidePanel(garageEl); garagePage = null; }
+// keys while it's up (goods-ui.js panelKey asks); true if handled
+function garagePanelKey(e) {
+  if (garageEl?.style.display !== 'flex') return false;
+  const n = /^Digit([0-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') closeGarage();
+  else if (e.code === 'Backspace' && garagePage != null) openGarage(null);
+  else if (n) garageChoose((+n[1] + 9) % 10);
+  return true;
+}
+// ===== the street races on screen (street-races.js). Out in the street at night: flares and a banner where the racers
+// meet, the next checkpoint's flares (the one after it dimmer), the drag strip's start and finish, flares round the
+// drift zone. On the HUD: the countdown, the drag tree, your place, the clock and the way to the next checkpoint; the
+// result (a timeslip for the drag); the drift score. The sounds are the start beeps and a chime per checkpoint.
+const RACE_POST = ['@', '|', '|', '|', '|', '|'];
+function drawRacePost(x, y, col, flash = false, dim = false) {
+  const [vx, vy] = R(x, y);
+  if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) return;
+  const on = !flash || fract(T * 2.5) < 0.6;
+  drawArt(vx, vy, 0, 0.035, 0.42, RACE_POST, (ch, ay, L) => ay === 0 ? C(col, dim ? 8 : on ? 15 : 10) : C(GRAY, Math.max(3, L * 0.6)));
+}
+function drawRaceBanner(x, y, text, colFn) {
+  const [vx, vy] = R(x, y);
+  if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 1.2)) return;
+  drawArt(vx, vy, 0.34, Math.max(0.6, text.length * 0.11), 0.07, [text], colFn);
+}
+// a pair of flares across the road at (x, y), the road running (hx, hy)
+function drawRaceGate(x, y, hx, hy, col, flash, dim, banner = '') {
+  for (const s of [-1.05, 1.05]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
+  if (banner) drawRaceBanner(x, y, banner, () => C(banner === 'FINISH' ? WHITE : col, 15));
+}
+const raceGateDir = (s, k) => raceAt(s.line, Math.max(0, s.gates[k].s - 0.5)).slice(2, 4); // (the way you come into checkpoint k)
+function drawRaceMarks() {
+  if (mode === 'room' || !worldReady) return;
+  const r = race;
+  if (!r || r.over) { // the meets, after dark
+    if (!raceNight()) return;
+    for (const s of raceSpots()) {
+      if (Math.hypot(rel(s.x - px), rel(s.y - py)) > vis + 2) continue;
+      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceBanner(s.x, s.y, 'DRIFT', () => C(MAG, 15)); }
+      else drawRaceGate(s.x, s.y, s.hx, s.hy, s.kind === 'drag' ? CYAN : YEL, true, false, s.kind === 'drag' ? 'DRAG' : 'RACE');
+    }
+    return;
+  }
+  const s = r.spot;
+  if (r.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1]]) drawRacePost(x, y, MAG, true); return; }
+  if (r.kind === 'drag') {
+    drawRaceGate(s.x, s.y, 1, 0, raceTreeCol(), false, false);
+    drawRaceGate(s.finish[0], s.finish[1], 1, 0, WHITE, true, false, 'FINISH');
+    return;
+  }
+  if (r.phase === 'grid') drawRaceGate(s.x, s.y, s.hx, s.hy, YEL, true, false, 'START');
+  for (let k = r.cp; k < Math.min(s.gates.length, r.cp + 2); k++) {
+    const g = s.gates[k], [hx, hy] = raceGateDir(s, k);
+    drawRaceGate(g.x, g.y, hx, hy, g.last ? WHITE : ORANGE, k === r.cp, k > r.cp, k === r.cp ? g.last ? 'FINISH' : 'CHECKPOINT' : '');
+  }
+}
+// the drag tree's colour now: amber as each comes on, green, or red for a jump start
+const raceTreeCol = () => !race || race.kind !== 'drag' ? CYAN : race.foul ? RED : (race.lit || 0) >= 4 ? GREEN : (race.lit || 0) ? YEL : GRAY;
+
+// ---- the HUD
+function raceBox(lines, y, font) { // lines: [text, colour, its own font if not this one]
+  for (const [s, col, f = font] of lines) {
+    g.font = f;
+    const w = g.measureText(s).width, x = cv.width / 2 - w / 2, h = parseInt(f) + 6;
+    g.fillStyle = 'rgba(0,0,0,0.72)'; g.fillRect(x - 8, y - 3, w + 16, h);
+    g.fillStyle = col; g.fillText(s, x, y);
+    y += h;
+  }
+  return y;
+}
+const raceKmh = v => Math.round(Math.abs(v) * 36) + ' km/h';
+function raceArrow(x, y) { // which way the point is from where the car's facing, as an arrow
+  const c = me || { hx: Math.cos(a), hy: Math.sin(a), x: px, y: py }, ang = mod(Math.atan2(rel(y - c.y), rel(x - c.x)) - Math.atan2(c.hy, c.hx) + Math.PI, TAU) - Math.PI;
+  return ['^', '/>', '>', '\\>', 'v', '</', '<', '<\\'][mod(Math.round(ang / (Math.PI / 4)), 8)];
+}
+function drawRaceHud() {
+  raceSounds();
+  const r = race; if (!r || mode === 'room') return;
+  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8);
+  const t = T - (r.goT ?? r.t0), s = r.spot;
+  if (r.over) {
+    const res = r.result || {};
+    let lines;
+    if (res.lost) lines = [[{ left: 'You left the race.', wrecked: 'Wrecked. Race over.', lost: 'Off the route: race lost.' }[res.lost] || 'Race over.', '#f86']];
+    else if (r.kind === 'sprint') lines = [[`${raceOrd(res.place)}   ${raceClock(res.time)}${res.prize ? '   +' + fmt$(res.prize) : ''}${res.record ? '   NEW BEST' : ''}`, res.place === 1 ? '#ff4' : '#fff'],
+      ...(res.vs ? [[res.vs.beat ? `You beat ${res.vs.name}` : `${res.vs.name} beat you`, res.vs.beat ? '#4f4' : '#f86']] : [])];
+    else if (r.kind === 'drag') {
+      const sp = res.splits || {}, sp_ = (k, m) => sp[k] ? `${m} ${(sp[k].t - (res.react ?? 0)).toFixed(2)}` : '';
+      lines = [[res.foul ? 'RED LIGHT: jumped the start' : res.won ? `WIN   +${fmt$(res.prize)}` : 'LOST', res.foul ? '#f44' : res.won ? '#4f4' : '#f86'],
+        [`R/T ${res.react != null ? res.react.toFixed(3) : '-'}   ${sp_('sixty', '18 m')}   ${sp_('eighth', '201 m')} @ ${raceKmh(sp.eighth?.v || 0)}`, '#fff'],
+        [`402 m  ${res.et.toFixed(2)} s @ ${raceKmh(sp.quarter?.v || 0)}${res.rival != null ? `   ${res.vs ? res.vs.name : 'them'} ${res.rival.toFixed(2)}` : ''}${res.record ? '   NEW BEST' : ''}`, '#fff'],
+        ...(res.vs ? [[res.vs.beat ? `You beat ${res.vs.name}${res.vs.foul ? ': they jumped the start' : ''}` : `${res.vs.name} beat you`, res.vs.beat ? '#4f4' : '#f86']] : [])];
+    } else {
+      lines = [[`DRIFT ${Math.round(res.score).toLocaleString()}${res.medal ? '   ' + ['', 'BRONZE', 'SILVER', 'GOLD'][res.medal] : ''}${res.pay ? '   +' + fmt$(res.pay) : ''}${res.record ? '   NEW BEST' : ''}`, res.medal ? '#ff4' : '#fff']];
+      const vs = res.vs, n = x => Math.round(x).toLocaleString();
+      if (vs) lines.push(vs.out ? [`${vs.name} dropped out: you win`, '#4f4'] : vs.score == null ? [`waiting for ${vs.name}'s score...`, '#aef']
+        : vs.beat ? [`You beat ${vs.name}: ${n(res.score)} to ${n(vs.score)}`, '#4f4'] : [`${vs.name} beat you: ${n(vs.score)} to ${n(res.score)}`, '#f86']);
+    }
+    if (res.series) lines.push(...raceSeriesLines(res.series));
+    { const b = typeof raceBetLine === 'function' && raceBetLine(r.bet, res.vs?.name); if (b) lines.push(b); } // (money on it: race-bets.js)
+    raceBox(lines, y0, font);
+    return;
+  }
+  if (r.kind === 'drift') {
+    const left = Math.max(0, RACE.drift.secs - (T - r.t0)), lost = r.lostT && T - r.lostT < 1.2, bank = r.bankT && T - r.bankT < 1.2;
+    const lines = [[`DRIFT ${Math.round(r.score).toLocaleString()}   0:${String(Math.ceil(left)).padStart(2, '0')}`, '#f6f']];
+    if (r.pending) lines.push([`+${Math.round(r.pending).toLocaleString()}  x${r.combo}   ${Math.round(r.angle)}°`, '#ff4']);
+    else if (lost) lines.push([r.lostWhy.toUpperCase(), '#f44']);
+    else if (bank) lines.push([`+${Math.round(r.banked).toLocaleString()}`, '#4f4']);
+    if (r.outT > 0) lines.push(['back into the yard', '#f86']);
+    raceBox(lines, y0, font);
+    return;
+  }
+  if (r.phase === 'grid') { const n = Math.ceil(RACE.countdown - (T - r.t0)); raceBox([[n > 0 ? String(n) : 'GO', '#ff4']], cv.height * 0.3, big); return; }
+  if (r.kind === 'drag') {
+    const lit = r.lit || 0, lamp = k => k < lit ? (k === 3 ? 'O' : 'o') : '.';
+    const lines = [[`${lamp(0)} ${lamp(1)} ${lamp(2)}   ${lamp(3)}`, r.foul ? '#f44' : lit >= 4 ? '#4f4' : '#fb3']];
+    if (r.phase === 'tree') lines.push(['hold it on the brakes: throttle on green', '#fff', font]);
+    else lines.push([`${Math.max(0, t).toFixed(2)} s   ${raceKmh(me?.v || 0)}   ${Math.max(0, Math.round(rel((me?.x ?? s.x) - s.x) * 10))} / 402 m`, '#fff']);
+    if (r.foul) lines.push(['RED LIGHT', '#f44', font]);
+    if (r.waitT != null) lines.push([`over the line: waiting for ${r.rivals[0]?.name ? r.rivals[0].name + "'s" : 'their'} time...`, '#aef', font]);
+    else if (r.phase === 'go') { const g = ghostGapLine(); if (g) lines.push([...g, font]); } // (your best run: ghosts.js)
+    raceBox(lines, y0, r.phase === 'tree' ? big : font);
+    return;
+  }
+  const g_ = s.gates[r.cp], n = s.gates.length, place = racePlace_();
+  const to = g_ ? Math.round(Math.max(0, g_.s - (r.s || 0)) * 10) : 0;
+  raceBox([[`${raceOrd(place)} of ${r.rivals.length + 1}   CP ${Math.min(r.cp + 1, n)}/${n}   ${raceClock(Math.max(0, t))}`, place === 1 ? '#ff4' : '#fff'],
+    ...(g_ ? [[`${g_.last ? 'FINISH' : 'NEXT'} ${raceArrow(g_.x, g_.y)}  ${to} m`, '#fb3']] : []),
+    ...(r.offT > 1 ? [['back on the route', '#f86']] : []), ...[ghostGapLine()].filter(Boolean)], y0, font);
+}
+// the night series under a sprint's result: the table, and at the last one who took it
+function raceSeriesLines(q) {
+  const table = q.table.map(([n, p]) => `${n} ${p}`).join(' · ');
+  return [[`Night series ${q.round}/${q.of}:  ${table}`, '#aef'],
+    ...(q.last ? [[q.champ ? `SERIES WON   +${fmt$(q.bonus)}` : `Series: ${raceOrd(q.place)}. ${q.table[0][0]} takes it.`, q.champ ? '#ff4' : '#f86']] : [])];
+}
+// the minimap: the meets after dark (R), and in a sprint the next two checkpoints
+function raceMapMarks(mark) {
+  const r = race;
+  if (r && !r.over && r.kind === 'sprint') {
+    const s = r.spot;
+    for (let k = r.cp; k < Math.min(s.gates.length, r.cp + 2); k++) mark(s.gates[k].x, s.gates[k].y, s.gates[k].last ? 'F' : k === r.cp ? '!' : 'o', k === r.cp && fract(T * 2) < 0.5 ? '#ff4' : '#fb3');
+    return;
+  }
+  if (r && !r.over && r.kind === 'drag') { mark(r.spot.finish[0], r.spot.finish[1], 'F', '#fff'); return; }
+  if (!raceNight() || mode === 'room') return;
+  for (const s of raceSpots()) mark(s.x, s.y, 'R', s.kind === 'drift' ? '#f6f' : s.kind === 'drag' ? '#6ff' : '#ff4');
+}
+// the race's cues, as sounds
+function raceSounds() {
+  const r = race; if (!r || !r.cues.length) return;
+  const cues = r.cues.splice(0);
+  if (typeof actx === 'undefined' || !actx) return;
+  const at = actx.currentTime;
+  for (const k of cues) {
+    if (k === 'beep') tone(at, 660, 0.18, 0.09, 'square');
+    else if (k === 'go') tone(at, 1320, 0.45, 0.1, 'square');
+    else if (k === 'gate') { tone(at, 990, 0.12, 0.07); tone(at + 0.08, 1320, 0.16, 0.06); }
+    else if (k === 'finish' || k === 'win') { tone(at, 784, 0.2, 0.08); tone(at + 0.12, 988, 0.2, 0.08); tone(at + 0.24, 1319, 0.4, 0.08); }
+    else if (k === 'foul') tone(at, 180, 0.6, 0.1, 'sawtooth');
+    else if (k === 'bank') tone(at, 1175, 0.12, 0.05);
+    else if (k === 'lose') tone(at, 220, 0.3, 0.07, 'triangle');
+    else if (k === 'end') tone(at, 330, 0.4, 0.06, 'triangle');
+  }
+}
+// ===== the ghosts (ghosts.js) drawn, and kept. A ghost is drawn as anything else is, then made see-through: every
+// cell it changed turns pale cyan, and every other one of them (a fine mesh) shows what was behind it. It hides
+// nothing (the depth behind it is put back), so anything drawn after it draws over it.
+const GHOST_KEY = 'ascii-city-ghosts';
+function ghostStore() { try { localStorage.setItem(GHOST_KEY, JSON.stringify(ghostsData())); } catch (e) { /* not kept: still shown this visit */ } }
+function ghostLoadStore() { try { loadGhosts(JSON.parse(localStorage.getItem(GHOST_KEY))); } catch (e) { loadGhosts(null); } }
+
+let ghostBuf = null;
+function ghostPaint(draw) {
+  const n = CH.length;
+  if (!ghostBuf || ghostBuf.n !== n) ghostBuf = { n, ch: new Array(n), col: new Uint8Array(n), bg: new Uint8Array(n), zb: new Float32Array(n) };
+  const b = ghostBuf;
+  for (let i = 0; i < n; i++) b.ch[i] = CH[i];
+  b.col.set(COL); b.bg.set(BG); b.zb.set(ZB);
+  try { draw(); }
+  finally {
+    for (let i = 0; i < n; i++) {
+      const bgNew = BG[i] !== b.bg[i];
+      if (CH[i] === b.ch[i] && COL[i] === b.col[i] && !bgNew) continue;
+      const x = i % cols, y = (i - x) / cols;
+      if ((x + y) & 1) { CH[i] = b.ch[i]; COL[i] = b.col[i]; BG[i] = b.bg[i]; continue; } // (a hole in the mesh)
+      COL[i] = C(CYAN, 8 + (COL[i] & 15) * 0.45);
+      if (bgNew) BG[i] = BG[i] === NONE ? b.bg[i] : C(CYAN, 5 + (BG[i] & 15) * 0.5);
+    }
+    ZB.set(b.zb);
+  }
+}
+const GHOST_LOOK = () => GHOST_LOOK.l ||= figLook({ hair: 'short', top: 'jacket', bot: 'pants', pack: true });
+let ghostCarObj = null;
+function drawGhosts() {
+  const g = ghostView(); if (!g) return;
+  const vx = rel(g.x - px), vy = rel(g.y - py), d = Math.hypot(vx, vy);
+  if (d > vis || d < (g.kind === 'car' ? 0.02 : 0.06)) return; // (too far off, or right where you are: you'd be inside it)
+  const fx = Math.cos(g.a), fy = Math.sin(g.a);
+  if (g.kind === 'car') {
+    const c = ghostCarObj = Object.assign(ghostCarObj || { id: 987654321, ghost: true }, { type: g.car.type, body: g.car.body, look: g.car.look, x: g.x, y: g.y, hx: fx, hy: fy, v: 0, parked: false });
+    ghostPaint(() => drawVehicle(c, vx, vy, fx, fy));
+    return;
+  }
+  const pose = GHOST_POSE[g.p | 0] || 'stand';
+  const gait = pose === 'walk' || pose === 'run' ? pose + (Math.floor(g.t * (pose === 'run' ? 12 : 8)) & 7) : pose;
+  ghostPaint(() => drawFigure(vx, vy, g.z, 0.175, fx, fy, GHOST_LOOK(), gait, { light: 8 }));
+}
+// in a sprint or a drag: the gap to the ghost (your best, or another player's quicker one), for the race HUD (race-ui.js)
+function ghostGapLine() {
+  const gap = ghostGap(); if (gap == null) return null;
+  const who = ghostFor(ghostRun())?.name; // (another player's best: ghosts.js)
+  return [`${who ? who.toUpperCase().slice(0, 12) + "'S " : ''}GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
+}
+// ===== the speed cameras on screen (speed-cameras.js): a yellow box with its lens on a grey pole at the kerb, the
+// lens going white when it fires; the flash over the whole view (soft with Reduce flashing on), and the shutter's click.
+const SPEEDCAM_ART = ['###', '#o#', ' | ', ' | ', ' | ', ' | ']; // (drawn solid: the box, its lens, the pole)
+function drawSpeedCams() {
+  if (mode === 'room' || !worldReady) return;
+  const lit = camFlash && T - camFlash.t < 0.25 ? camFlash.cam : null;
+  for (const c of speedCams()) {
+    const [vx, vy] = R(c.post[0], c.post[1]);
+    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
+    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (c === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
+  }
+  for (const z of avgCams()) for (const gt of z.gates) for (const [x, y] of gt.posts) { // (an average-speed check: a camera each side of the road, each end)
+    const [vx, vy] = R(x, y);
+    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
+    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (gt === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
+  }
+}
+let camFlashSeen = -1;
+// over the frame, after it's painted (hud.js): the flash, and its click the frame it fires
+function drawSpeedCamFlash() {
+  const avg = mode === 'drive' && me ? avgRunSpeed(me) : null;
+  if (avg != null) { // in an average-speed check: your average so far, red over the limit
+    const kmh = camKmh(avg), txt = `AVERAGE SPEED CHECK   ${kmh} km/h`, font = Math.round(FS * 1.05) + 'px monospace';
+    g.save(); g.font = font; const w = g.measureText(txt).width, x = cv.width / 2 - w / 2, y = Math.max(cv.height * 0.08, hudBottom + 4);
+    g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(x - 8, y - 3, w + 16, FS * 1.05 + 6);
+    g.fillStyle = avg > SPEEDCAM.limit + SPEEDCAM.grace ? '#f66' : '#fd4'; g.textBaseline = 'top'; g.fillText(txt, x, y); g.restore();
+  }
+  if (!camFlash) return;
+  const age = T - camFlash.t;
+  if (camFlash.t !== camFlashSeen) {
+    camFlashSeen = camFlash.t;
+    if (typeof actx !== 'undefined' && actx) { const at = actx.currentTime; tone(at, 2600, 0.03, 0.05, 'square'); tone(at + 0.035, 1500, 0.05, 0.04, 'square'); }
+  }
+  if (age > 0.3 || age < 0) return;
+  const peak = settings.calmFx ? 0.12 : 0.55;
+  g.save(); g.globalAlpha = peak * (1 - age / 0.3); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.restore();
+}
+// ===== stunt jumps on screen (stunt-jumps.js): the ramps, a shadow under any car in the air, and bars top and bottom
+// while time's slowed off a lip.
+// the ramps: a plank deck on a frame, a yellow and black band along the lip
+function drawStuntRamps() {
+  if (mode === 'room' || !worldReady) return;
+  for (const j of stuntJumps()) {
+    const [vx, vy] = R(j.x, j.y);
+    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.4)) continue;
+    drawBox({ ...boxAt(vx, vy, j.dx, j.dy, STUNT.hl, STUNT.hw, j.z0, j.z0 + STUNT.h), back: 0 }, (i, t, L) => {
+      const u = HIT.u, v = HIT.v, w = HIT.w - j.z0;
+      if (HIT.slope || HIT.face === 5) {
+        if (u > STUNT.hl - 0.035) { BG[i] = fract((v + u) / 0.05) < 0.5 ? C(YEL, 4 + L * 0.5) : C(GRAY, 0.6 + L * 0.06); return set(i, ' ', 0), true; } // (the lip)
+        const gap = fract((u + STUNT.hl) / 0.045) < 0.14; // (between the planks)
+        BG[i] = C(WARM, (gap ? 0.8 : 1.8 + (hash(Math.floor((u + 1) / 0.045), 0, 9111) - 0.5) * 0.6) + L * 0.25);
+        return set(i, ' ', 0), true;
+      }
+      if (HIT.face === 1) { BG[i] = fract(v / 0.05) < 0.5 ? C(YEL, 3 + L * 0.35) : C(GRAY, 0.5 + L * 0.05); return set(i, ' ', 0), true; } // (the lip's face, striped)
+      // the sides: the frame, its posts and a brace across
+      const post = fract((u + STUNT.hl) / 0.15) < 0.18, brace = Math.abs(w / STUNT.h - fract((u + STUNT.hl) / 0.15)) < 0.12;
+      BG[i] = C(WARM, (post || brace ? 1.3 : 0.6) + L * 0.15 * shadeFace(HIT.face));
+      return set(i, ' ', 0), true;
+    }, rayWedge);
+  }
+}
+// a car in the air: its shadow on the ground under it, smaller and fainter the higher it is. Before the sprites, as
+// the puddles are (render.js), so the car's drawn over it.
+function drawAirShadows() {
+  if (mode === 'room' || !worldReady) return;
+  for (const c of cars) {
+    if (!c.flying || !Number.isFinite(c.z) || !Number.isFinite(c.gz)) continue;
+    const up = c.z - c.gz, rx_ = rel(c.x - px), ry_ = rel(c.y - py);
+    if (up < 0.02 || Math.hypot(rx_, ry_) > vis) continue;
+    const k = (eye - c.gz) * projY;
+    if (k <= 0) continue;
+    const dims = vehicleDims(c), grow = 1 + up * 0.25, hl = dims.hl * grow, hw = dims.hw * grow, hx = c.hx, hy = c.hy;
+    const dark = Math.round(clamp(5 - up * 3, 1.5, 5) * clamp(amb, 0.35, 1));
+    let c0 = cols, c1 = -1, r0 = rows, r1 = -1, behind = 0;
+    for (const su of [-1, 1]) for (const sv of [-1, 1]) {
+      const X = rx_ + su * hl * hx - sv * hw * hy, Y = ry_ + su * hl * hy + sv * hw * hx, depth = dx * X + dy * Y;
+      if (depth < 0.01) { behind++; continue; }
+      const col = cols / 2 + (-dy * X + dx * Y) * projX / depth, row = hor + k / depth;
+      c0 = Math.min(c0, col); c1 = Math.max(c1, col); r0 = Math.min(r0, row); r1 = Math.max(r1, row);
+    }
+    if (behind === 4) continue;
+    if (behind) { c0 = 0; c1 = cols; r1 = rows; r0 = Math.min(r0, rows); }
+    c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
+    r0 = Math.max(0, Math.floor(r0), Math.ceil(hor)); r1 = Math.min(rows, Math.ceil(r1) + 1);
+    for (let col = c0; col < c1; col++) {
+      const cx = 2 * (col + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
+      for (let r = r0; r < r1; r++) {
+        const i = r * cols + col, d = k / (r - hor + 0.5);
+        if (d <= 0 || ZB[i] >= 0 && ZB[i] < d * 0.97) continue; // (something in front of the ground there)
+        const ex = rx * d - rx_, ey = ry * d - ry_, u = (ex * hx + ey * hy) / hl, v = (-ex * hy + ey * hx) / hw;
+        const e = Math.max(Math.abs(u), Math.abs(v)) ** 4 + Math.min(Math.abs(u), Math.abs(v)) ** 4; // (a rounded box)
+        if (e >= 1) continue;
+        const by = e > 0.6 ? Math.ceil(dark / 2) : dark;
+        if (BG[i] < BG_UNSET) BG[i] = (BG[i] & ~15) | Math.max(0, (BG[i] & 15) - by);
+        COL[i] = (COL[i] & ~15) | Math.max(0, (COL[i] & 15) - by);
+      }
+    }
+  }
+}
+// bars top and bottom while time's slowed (hud.js)
+function drawStuntSlow() {
+  const s = stuntTimeScale();
+  if (s >= 1) return;
+  const h = Math.round(cv.height * 0.08 * clamp((1 - s) / (1 - STUNT.slow), 0, 1));
+  g.save(); g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, h); g.fillRect(0, cv.height - h, cv.width, h); g.restore();
+}
+// ===== the tow truck on screen (tow-job.js): a pickup with an A-frame mast in its bed, a boom out over the tail, the
+// cable down to a wheel-lift bar across the back, and an amber light bar on the cab roof, flashing while it's working.
+// city-sprites.js's drawVehicle calls drawTowRig for any car with towTruck set (it stays one when the shift's over).
+function drawTowRig(m, vx, vy, hx, hy) {
+  const [hl, hw, top, cab, chl, cof] = vehicleDims(m), wreck = !!m.wrecked;
+  const at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v];
+  const paint = (col, lv) => (i, t, L) => { const f = HIT.face; BG[i] = C(wreck ? GRAY : col, wreck ? 0.6 : (lv + L * 0.12) * shadeFace(f)); return set(i, ' ', 0), true; };
+  const box = (u, v, l, w, z0, z1, shade) => { const [x, y] = at(u, v); vehicleDrawBox(boxAt(x, y, hx, hy, l, w, z0, z1), shade); };
+  const steel = paint(GRAY, 1.4), yellow = paint(YEL, 3.5);
+  const mastU = -hl * 0.2, tipU = -hl - 0.055, boomZ = cab + 0.005;
+  for (const sd of [-1, 1]) box(mastU, sd * hw * 0.35, 0.008, 0.008, top - 0.01, boomZ + 0.012, yellow); // the A-frame's legs, up out of the bed
+  box((mastU + tipU) / 2, 0, (mastU - tipU) / 2, 0.009, boomZ, boomZ + 0.014, yellow); // the boom, back over the tail
+  box(tipU, 0, 0.003, 0.003, 0.034, boomZ, steel); // the cable
+  box(tipU + 0.01, 0, 0.018, hw * 0.75, 0.018, 0.034, steel); // the wheel-lift bar
+  // the light bar: amber, its two halves taking turns while it's out on a job
+  const working = !wreck && typeof tow !== 'undefined' && tow && tow.truck === m, ph = fract(T * 2.2) < 0.5;
+  for (const sd of [-1, 1]) box(cof, sd * hw * 0.32, 0.012, hw * 0.3, cab, cab + 0.014,
+    (i, t, L) => { BG[i] = working && (sd > 0) === ph ? C(ORANGE, 15) : C(ORANGE, wreck ? 1 : 4 + L * 0.1); return set(i, ' ', 0), true; });
+}
+// the car on the hook, drawn with that end up on the wheel-lift (50 cm) and the other end's wheels on the road: the
+// ground under it, as drawVehicle's frame sees it, raised toward the hooked end
+const TOW_LIFT = 0.05;
+function towLiftSample(m) {
+  const end = tow?.hooked?.car === m ? tow.hooked.end : 0;
+  if (!end) return roadGroundHeight;
+  const axle = vehicleDims(m)[0] * 0.62;
+  return (x, y) => roadGroundHeight(x, y) + TOW_LIFT * clamp(((rel(x - m.x) * m.hx + rel(y - m.y) * m.hy) * end + axle) / (2 * axle), 0, 1);
+}
 // Negotiation and a supplier who can visit your building. The cupboard remains a convenient order book.
 let drugSaleContext=null, buyerAwayUntil=0, supplierEl=null, supplierVisit=null;
 function streetContactLook(profile) {return figLook(profile.look);}
@@ -43284,7 +47416,7 @@ function stepBody(dt) {
   body.ground = ground; body.groundMode = mode;
   const da = mod(a - (body.lastA ?? a) + Math.PI, Math.PI * 2) - Math.PI, moved = Math.hypot(rel(px - (body.lx ?? px)), rel(py - (body.ly ?? py))) > 1e-4;
   body.lastA = a; body.lx = px; body.ly = py;
-  if (!onFootMode() || sleep) { body.z = body.vz = body.peak = 0; body.trick = null; body.seat = null; body.hop = 1; body.buf = body.landedAt = -9; return; }
+  if (!onFootMode() || sleep) { body.z = body.vz = body.peak = 0; body.trick = null; body.seat = null; body.hop = 1; body.buf = body.landedAt = -9; body.down = null; return; }
   body.crouch += clamp((K.KeyC && !skatingNow() && !body.seat ? 1 : 0) - body.crouch, -dt * 6, dt * 6);
   if (wasAir) { // (uphill the ground can come up past you between frames: you still land, rather than being stranded mid-trick)
     body.vz -= GRAV * dt; body.z += body.vz * dt; body.peak = Math.max(body.peak || 0, body.z);
@@ -43426,7 +47558,7 @@ function edgeDrop() {
   return h < roofH - ROOF_STEP ? Math.round((roofH - h) * 10) : 0;
 }
 // how far your eyes are off standing height (metres): up in a jump, down crouching or sitting, up a little on the board
-const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) : 0; // (sat on something higher, a stool, you're higher)
+const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) : 0; // (sat on something higher, a stool, you're higher)
 const footSlow = () => body.crouch > 0.5 ? 0.45 : 1;
 
 // ---- the board under your feet, in camera space: x right, y down, z ahead (metres), drawn into the character grid
@@ -59417,11 +63549,14 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
+    races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
+    speedCams: camFines, // (speed-cameras.js: the fines still in the post)
+    stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
     journey:saveCityJourney(),
-    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked })), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
+    homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } , ...c.tune && { tune: { ...c.tune } }, ...c.look && { look: { ...c.look } }, ...c.impound && { impound: c.impound }})), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
 }
 function loadGame() {
@@ -59486,11 +63621,18 @@ function loadGame() {
     const o = spawnOwnedCar(c.model, c.x, c.y, c.hx, c.hy, true);
     if (Number.isInteger(c.body)) o.body = c.body; // (resprayed)
     if (c.wrecked) { o.dmg = DMG_FIRE; o.wrecked = true; } else if (c.dmg > 0) o.dmg = clamp(c.dmg, 0, DMG_FIRE - 1); // (a fire's out by the time you're back)
+    if (!c.wrecked && c.wounds) o.wounds = loadWounds(c.wounds); // (a bent wheel, a holed radiator, the bits gone: damage.js)
+    if (!c.wrecked && c.tyres) o.tyres = loadTyres(c.tyres); // (worn, or flat: vehicle-physics.js)
+    const tune = loadTune(c.tune), look = loadLook(c.look); if (tune) o.tune = tune; if (look) o.look = look; // (what the garage fitted: car-tuning.js)
+    if (c.impound && typeof c.impound === 'object') o.impound = { fee: clamp(Number(c.impound.fee) || IMPOUND.fee, 0, 5000), side: c.impound.side < 0 ? -1 : 1 }; // (clamped at the pound: impound.js)
   }
   ensureCarKeys();
   loadBoats(d.boats);
   loadPlanes(d.planes);
   loadCourier(d.courier);
+  loadRaces(d.races);
+  loadSpeedCams(d.speedCams);
+  loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
   if (Number.isFinite(d.season)) seasonShift = mod(d.season + Math.floor(dayNum / (d.seasonDays > 0 ? d.seasonDays : 7)) - Math.floor(dayNum / SEASON_DAYS), 4);
@@ -59746,7 +63888,7 @@ function drawFerries() {
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -59898,6 +64040,8 @@ function netReceive(type, data, from) {
   if (!p.hello || p.mismatch) return;
   if (netEmergencyMessage(type,data,from,p))return;
   if (netCarMessage(type, data, from, p, now)) return;
+  if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
+  if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
@@ -60040,7 +64184,7 @@ function netSendTick(now) {
   if (skatingNow() && !car && !SK.bailAt) s.sk = { yaw: SKB.yaw, nose: SKB.pitch, roll: SKB.roll, st: SK.stance };
   if(fx.smoke>0)s.smoking=fx.smokeKind==='joint'?'joint':fx.pipe?'pipe':'cigarette';
   if(it&&ITEMS[it.id])s.heldUses=Math.max(0,it.uses||0);
-  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren };
+  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
   net.lastSent = s;
   net.tx.send('tick', s);
 }
@@ -60063,7 +64207,7 @@ function netMyParked() {
 function netSendParked(to) {
   if (!net.on || !NET_FEATURES.cars) return;
   net.tx.send('parked', netMyParked().map(c => ({ id: c.netId, kind: c.kind, type: c.type, body: c.body, x: c.x, y: c.y, a: Math.atan2(c.hy, c.hx), dmg: c.dmg || 0,
-    wrecked: !!c.wrecked || c.fireT != null, locked: !!c.owned, patrol: !!c.patrol, ev: !!c.ev })), to);
+    wrecked: !!c.wrecked || c.fireT != null, locked: !!c.owned, patrol: !!c.patrol, ev: !!c.ev, look: c.look, hurt: netWounds(c) })), to);
 }
 // every frame: the stand-ins match what everyone's told us (made, moved, or gone)
 function netSyncCars(now) {
@@ -60081,9 +64225,13 @@ function netSyncCars(now) {
   for (const [id, w] of want) {
     let c = net.cars.get(id);
     if (!c) { c = { id: ++carId, remote: true, netId: id, path: [], last: [0, 0], off: 0 }; net.cars.set(id, c); cars.push(c); }
+    const ox = c.x, oy = c.y;
     Object.assign(c, { owner: w.owner, kind: w.kind, type: w.type, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
-      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop,
-      state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined }); // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
+      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
+     
+      state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined, // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
+      sk: w.sk || 0, burn: w.sk === 2 }); // (sliding, or a burnout: damage-fx.js's tyre smoke)
+    if (c.sk && ox != null && typeof leaveTireMarks === 'function') leaveTireMarks(c, c.hx, c.hy, ox, oy); // (and the rubber it lays)
   }
   for (const [id, t] of net.taken) if (now > t) net.taken.delete(id);
 }
@@ -61435,6 +65583,138 @@ function closeNetMenu() {
 let netPendingCode = '';
 try { netPendingCode = netCode(new URLSearchParams(location.search).get('room') || ''); } catch (e) { /* no query */ }
 if (netPendingCode) setTimeout(() => say(`You've been invited to room "${netPendingCode}". Esc, then Multiplayer, to join.`, 10), 1500);
+// ===== street races against another player (DRIVING_PLAN.md: races against other players). A night sprint, two of
+// you at the same meet: one presses E and flashes their lights (raceAsk), the other presses E to take them on
+// (raceGo), and both games start the same sprint at once, two AI racers and the two of you on the grid (the one who
+// asked at the back, the other beside). Each game drives its own AI racers; the other player is their real car (the
+// stand-in in your traffic, net.js), placed by how far along the route they are. Whoever crosses the line first
+// tells the other (raceDone), so the places count both of you; dropping out or leaving tells them too (raceOut).
+// The drag the same way: the two of you in the two lanes and no AI, each on your own tree; your time from your own
+// green goes over the wire when you cross the line, and whoever's quicker wins once both times are in (street-races.js
+// raceDragWait), so the lag between the games doesn't decide it. The drift pad: a drift-off, both of you on the pad
+// for the same 60 s from the off, and the scores swapped at the end (the higher wins; nothing's paid for it).
+// Ghosts too (netGhostAsk / netGhostMessage, at the end): starting a sprint, a drag or a courier run asks the others
+// for their best on it (ghostAsk), and a quicker one than yours runs beside you instead (ghost).
+const NET_RACE = { ask: 20, still: 0.4 }; // an ask lasts this long (s); "stopped" for the other car (units/s)
+const netRaceKind = s => s && (s.kind === 'sprint' || s.kind === 'drag' || s.kind === 'drift');
+const netRaceLanes = s => s.kind === 'drag' ? { asker: [-0.4, 0], taker: [0.4, 0] } : { asker: RACE.grid[3], taker: RACE.grid[2] }; // (where each of you starts)
+const netRaceTerms = s => s.kind === 'drift' ? `${RACE.drift.secs} s each, the higher score wins` : s.kind === 'drag' ? `${fmt$(RACE.drag.entry)} in, ${fmt$(RACE.drag.prize)} to win` : `${fmt$(RACE.sprint.entry)} in, ${fmt$(RACE.sprint.prize[0])} to win`;
+// the other players at meet s, in a car and stopped there: [{ id, name }]
+function netRacePeersAt(s) {
+  if (!net.on || !netRaceKind(s)) return [];
+  const now = netNow(), out = [];
+  for (const p of net.peers.values()) {
+    if (!p.hello || p.mismatch || p.stale) continue;
+    const q = netSample(p, now);
+    const at = q && (s.kind === 'drift' ? raceInZone(s.zone, q.x, q.y) : Math.hypot(rel(q.x - s.x), rel(q.y - s.y)) < RACE.meetR + 0.6);
+    if (at && q.mode === 'drive' && q.veh && q.rk === 'out' && Math.abs(q.veh.v || 0) < NET_RACE.still) out.push({ id: p.id, name: p.name });
+  }
+  return out;
+}
+const netRaceEntry = s => s.kind === 'drift' ? 0 : s.kind === 'drag' ? RACE.drag.entry : RACE.sprint.entry;
+const netRaceAskLive = () => net.raceAsk && T - net.raceAsk.t < NET_RACE.ask;
+const netRaceInviteLive = s => net.raceInvite && net.raceInvite.spot === s.id && T - net.raceInvite.t < NET_RACE.ask && net.peers.has(net.raceInvite.from);
+// what the prompt at a meet says with another player there (or '' for the usual)
+function netRacePrompt(s) {
+  if (!net.on || !netRaceKind(s)) return '';
+  if (netRaceInviteLive(s)) return `E: take on ${net.raceInvite.name}${s.kind === 'drift' ? ' at a drift-off' : s.kind === 'drag' ? ' down the strip' : ' (and two others)'} · ${netRaceTerms(s)}${net.raceInvite.bet ? ` · ${fmt$(net.raceInvite.bet)} a side` : ''}`;
+  if (netRaceAskLive() && net.raceAsk.spot === s.id) return `Waiting for ${net.raceAsk.name} to press E...   E: race without them`;
+  const them = netRacePeersAt(s)[0];
+  const bet = typeof raceBetPrompt === 'function' ? raceBetPrompt(s, true) : ''; // (money on it: race-bets.js)
+  return them ? `E: challenge ${them.name} to ${s.kind === 'drift' ? 'a drift-off' : 'the ' + s.kind} · ${netRaceTerms(s)}${bet ? '   ' + bet : ''}` : '';
+}
+// E at a meet (actions.js, before raceJoin): accept their ask, or ask them. True if that's what E did
+function netRaceUse() {
+  const s = raceSpotNear();
+  if (!net.on || !netRaceKind(s) || !raceNight() || Math.abs(me.v) > 0.4 || wanted.stars > 0) return false;
+  if (netRaceInviteLive(s)) { // they asked: take them on (you beside them on the grid)
+    const inv = net.raceInvite, l = netRaceLanes(s), entry = netRaceEntry(s);
+    if (inv.bet && money < entry + inv.bet) return say(`You can't cover ${fmt$(inv.bet)} a side${entry ? ` and the ${fmt$(entry)}` : ''}.`, 3), true;
+    net.raceInvite = null;
+    if (!raceJoin({ vs: { id: inv.from, name: inv.name }, slot: l.taker, other: l.asker, bet: inv.bet }) || !race) { net.tx.send('raceOut', { spot: s.id }, inv.from); return true; }
+    net.tx.send('raceGo', { spot: s.id }, inv.from);
+    return true;
+  }
+  if (netRaceAskLive() && net.raceAsk.spot === s.id) { net.raceAsk = null; return false; } // (E again: on your own)
+  const them = netRacePeersAt(s)[0];
+  if (!them) return false;
+  const entry = netRaceEntry(s), bet = typeof raceStake === 'number' ? Math.min(raceStake, raceBetMax(entry)) : 0; // (the stake X set, as much as you can cover: race-bets.js)
+  if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
+  net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T, bet };
+  net.tx.send('raceAsk', { spot: s.id, bet }, them.id);
+  say(`You flash your lights at ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. If they press E, you're on.`, 4);
+  return true;
+}
+// sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
+function netRaceSend(r, why) {
+  if (!net.on || !r.vs) return;
+  if (why === 'done') net.tx.send('raceDone', r.kind === 'drift' ? { spot: r.spot.id, score: Math.round(r.result?.score ?? r.score ?? 0) } : { spot: r.spot.id, t: r.done, ...r.kind === 'drag' && { foul: !!r.foul } }, r.vs);
+  else net.tx.send('raceOut', { spot: r.spot.id }, r.vs);
+}
+const netRaceRival = () => race?.vs ? race.rivals.find(v => v.human === race.vs) : null;
+// the race messages (true if it was one)
+function netRaceMessage(type, data, from, p) {
+  if (!['raceAsk', 'raceGo', 'raceDone', 'raceOut'].includes(type)) return false;
+  const s = data && typeof data.spot === 'string' ? raceSpots().find(o => o.id === data.spot && netRaceKind(o)) : null;
+  if (!s) return true;
+  if (type === 'raceAsk') {
+    if (race || mode !== 'drive' || !me) return true;
+    const bet = Number.isInteger(data.bet) && data.bet > 0 && data.bet <= (typeof RACE_BET === 'object' ? RACE_BET.max : 0) ? data.bet : 0; // (a stake a side: race-bets.js)
+    net.raceInvite = { from, name: p.name, spot: s.id, t: T, bet };
+    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race${bet ? `, ${fmt$(bet)} a side` : ''}? E to take them on.`, 5);
+    return true;
+  }
+  if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
+    const ask = net.raceAsk; net.raceAsk = null;
+    if (!ask || ask.to !== from || ask.spot !== s.id || race || raceSpotNear() !== s || Math.abs(me.v) > 0.4 ||
+      !raceJoin({ vs: { id: from, name: p.name }, slot: netRaceLanes(s).asker, other: netRaceLanes(s).taker, bet: ask.bet }) || !race) { net.tx.send('raceOut', { spot: s.id }, from); return true; }
+    return true;
+  }
+  const v = netRaceRival();
+  if (!v || race.spot.id !== s.id || race.vs !== from) return true;
+  if (type === 'raceDone' && v.done == null && !v.out) {
+    if (race.kind === 'drift') { // their score (checked); yours may already be in
+      if (!Number.isFinite(data.score) || data.score < 0 || data.score > 1e7) return true;
+      v.done = 1; v.score = Math.round(data.score); raceDriftVs(race);
+      return true;
+    }
+    if (race.kind === 'drag') { // their time from their own green (checked), and whether they jumped it
+      if (!Number.isFinite(data.t) || data.t <= 0 || data.t > 60) return true;
+      v.done = data.t; v.foul = data.foul === true; v.s = race.spot.line.len;
+    } else { v.done = T - (race.goT ?? T); v.s = race.spot.line.len; } // (a sprint: when it reached you, who crossed first as you'd see it)
+  }
+  if (type === 'raceOut' && v.done == null) { v.out = true; if (!race.over) say(`${v.name}'s out of the race.`, 3); else if (race.kind === 'drift') raceDriftVs(race); }
+  return true;
+}
+// every frame in a race against someone: how far along they are, from where their car is; gone, and they're out
+function netRaceStep() {
+  if (net.raceAsk && !netRaceAskLive()) net.raceAsk = null;
+  const v = netRaceRival(); if (!v || v.done != null || v.out) return;
+  const p = net.peers.get(race.vs), q = p && !p.stale ? netSample(p, netNow()) : null;
+  if (!p || !net.on) { v.out = true; return; }
+  if (!q || q.mode !== 'drive' || q.rk !== 'out') return;
+  const at = raceProgress(race.spot.line, q.x, q.y, v.hint); v.hint = at.seg; v.s = at.s;
+}
+
+// ---- ghosts (ghosts.js): starting a run that can have one, everyone here is asked for their best on it; each answers
+// with theirs, if they have one on the same streets, and the quickest is the one that runs beside you (if it beats yours)
+function netGhostAsk(run) {
+  if (!netShared()) return;
+  net.tx.send('ghostAsk', { id: run.id, sig: run.sig });
+}
+function netGhostMessage(type, data, from, p, now) {
+  if (type !== 'ghostAsk' && type !== 'ghost') return false;
+  if (!data || typeof data !== 'object' || !netAllow(p.ghostBucket ||= {}, now, 3, 4)) return true; // (a few, then one every 3 s)
+  if (type === 'ghostAsk') {
+    const g = typeof data.sig === 'string' ? ghostForPeer(data.id, data.sig) : null;
+    if (g) net.tx.send('ghost', g, from);
+    return true;
+  }
+  const run = ghostRun(), g = ghostFromPeer(data, p.name || 'Someone', from);
+  if (g && run && run.id === data.id && ghostFor(run) === g && settings.ghosts !== false)
+    say(`${p.name || 'Someone'}'s best is on the line with you: ${g.secs.toFixed(2)} s.`, 4);
+  return true;
+}
 // Invited homes share their equipment and TV through the homeowner. Guests keep
 // their own bags; the owner's game reserves workshop supplies and awards output.
 let netHomeGuests, netHomeViews, netHomeJobs, netHomePending, netHomeActivity, netHomeTimer;
@@ -62290,12 +66570,15 @@ onkeydown = e => {
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
+  if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
   if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
+  else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)
   else if (e.code === 'KeyV' && (me || mode === 'sea' || mode === 'air' || mode === 'boat' || skatingNow())) third = !third;
   const n = /^Digit([1-6])$/.exec(e.code);
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
@@ -62430,7 +66713,6 @@ function move(fx, fy) {
   } else elStairOn=null;
   stepHomeBalcony(fx);
 }
-const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
 const FATAL_V = 1.6; // 58 km/h: hit somebody faster than this and they don't get up (gun.js sees to the body)
 // Short, bounded skid segments remain on the road for two minutes.
 const tireMarks = [];
@@ -62457,6 +66739,7 @@ function drawTireMarks() {
 }
 // can the car be at (x, y) facing (hx, hy), rolling forwards (sg 1) or back (-1)? Its body clear, no other car, the bumper clear
 const carSpotClear = (c, x, y, hx, hy, sg) => carBodyClear(x, y, hx, hy) && free(x + hx * 0.22 * sg, y + hy * 0.22 * sg) && !cars.some(o => o !== c && carContact(c, o, x, y, hx, hy));
+const WALL_SPIN = 1, WALL_SPIN_MAX = 5; // (of the spin a rigid knock would give: the rest goes into the crumple; rad/s at most)
 const CAR_SCRAPE = 1.2, CAR_BOUNCE = 0.15; // (speed lost scraping along something, per second; how much of a hit comes back as a bounce)
 function drive(dt) {
   const oldA = a;
@@ -62468,36 +66751,40 @@ function drive(dt) {
   c.steerHeld = steerSide && steerSide === c.steerSide ? (c.steerHeld || 0) + dt : 0; c.steerSide = steerSide;
   if (c.steerHeld > 0.25) { c.indicate = steerSide; c.indicateUntil = T + 0.6; }
   else if (!(c.indicateUntil > T)) c.indicate = 0;
-  c.steerA = (c.steerA || 0) + (s * STEER_MAX - (c.steerA || 0)) * (1 - Math.exp(-10 * dt)); // the front wheels following the wheel (vehicle-parts.js)
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
-  const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel;
-  if (spun) { c.v *= 1 - 2.5 * dt; a += dt * 5 * Math.min(1, Math.abs(c.v) * 2 + 0.3) * (c.spunT - T) / 2.5; }
-  if (f > 0) c.v += (c.v < 0 ? 2.5 * braking : acceleration) * f * dt;
-  else if (f < 0) c.v -= (c.v > 0 ? 2.5 * braking : 0.8 * acceleration) * -f * dt;
-  else c.v *= 1 - 0.7 * dt;
-  c.v = clamp(c.v, -0.5, (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c)); // (as fast as its kind goes; a smoking one doesn't)
-  if (c.wrecked) c.v = 0;
-  const handbrake = !!K.Space && !spun, fast = Math.abs(c.v) > 0.8;
-  if (handbrake) c.v *= Math.exp(-dt * (fast ? 0.65 : 5) * braking);
-  a += s * dt * (handbrake && fast ? 2.5 : 1.8) * H.steer * clamp(c.v / 0.5, -1, 1);
+  const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel * woundPower(c);
+  const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
   c.travelA ??= oldA;
-  const slip = mod(a - c.travelA + Math.PI, Math.PI * 2) - Math.PI;
-  const grip = (handbrake && fast ? 1.2 : 10) * traction * H.grip;
-  c.travelA += slip * (1 - Math.exp(-grip * dt));
-  if (!fast) c.travelA = a;
-  const drifting = fast && (handbrake && Math.abs(slip) > 0.12 || traction < 0.99 && Math.abs(slip) > 0.2);
+  separateCars(c); // (pressed into another car: pushed apart first, so you're never stuck inside one: traffic.js)
+  if (c.wrecked) { c.v = 0; c.yawV = 0; c.travelA = a; }
+  else a = vehicleStep(c, a, { f, s, hand: handbrake, top, H, brake: braking, accel: acceleration, traction, burn: !disabled && !!(K.KeyW || K.ArrowUp) && !!(K.KeyS || K.ArrowDown), ...spun && { assist: 0 } }, dt); // (the tyres, the weight, the grip: vehicle-physics.js; spun, nobody's in control)
+  if (raceHold(c, f)) { c.v = 0; c.yawV = 0; c.travelA = a; } // (on a race's grid or the drag tree: held on the brakes, the engine revving: street-races.js)
+  const drifting = Math.abs(c.v) > 0.6 && c.slide > 0.05;
   const oldX = c.x, oldY = c.y, hx = Math.cos(a), hy = Math.sin(a);
   const nx = c.x + Math.cos(c.travelA) * c.v * dt, ny = c.y + Math.sin(c.travelA) * c.v * dt;
   const fx = nx + hx * 0.22 * Math.sign(c.v), fy = ny + hy * 0.22 * Math.sign(c.v); // bumper
-  let hitCar = null;
+  let hitCar = null, hitK = 0;
+  // cars you're already touching (pushed apart couldn't quite clear it): moving out of them isn't hitting them
+  const pressed = new Map(cars.filter(o => o !== c).map(o => [o, carContact(c, o, oldX, oldY, Math.cos(oldA), Math.sin(oldA))]).filter(e => e[1]).map(([o, h]) => [o, h.depth]));
   let hitPerson = people.find(p => !p.hidden && !p.down && Math.hypot(rel(p.x - fx), rel(p.y - fy)) < 0.15);
   const samples = Math.max(1, Math.ceil(Math.abs(c.v * dt) / 0.04), Math.ceil(Math.abs(a - oldA) / 0.08));
   let bodyHit = false;
+  // already inside something solid (put down there, or knocked into it): any move that doesn't go in deeper is let
+  // through, so you can always drive out (carClearScale: how much of the car's footprint is clear, traffic.js)
+  const room0 = carBodyClear(oldX, oldY, Math.cos(oldA), Math.sin(oldA)) ? 1 : carClearScale(oldX, oldY, Math.cos(oldA), Math.sin(oldA));
+  const wallOk = (x, y, ang) => room0 === 1 ? carBodyClear(x, y, Math.cos(ang), Math.sin(ang)) : carClearScale(x, y, Math.cos(ang), Math.sin(ang)) >= room0;
+  let turnStopped = false;
   for (let k = 1; k <= samples; k++) {
-    const f = k / samples, angle = oldA + (a - oldA) * f;
-    if (!carBodyClear(oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle))) { bodyHit = true; break; }
-    hitCar = cars.find(o => o !== c && carContact(c, o, oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle)));
-    if (hitCar) break;
+    const f = k / samples, sx = oldX + (nx - oldX) * f, sy = oldY + (ny - oldY) * f;
+    let angle = turnStopped ? oldA : oldA + (a - oldA) * f;
+    if (!wallOk(sx, sy, angle)) {
+      // only the turn takes it in (the tail swinging round into the wall): the turn's stopped there, the tail slaps
+      // the wall and the spin comes back off it a little, and the car still goes where it was going
+      if (!turnStopped && a !== oldA && wallOk(sx, sy, oldA)) { turnStopped = true; a = angle = oldA; c.yawV = -(c.yawV || 0) * 0.25; }
+      else { bodyHit = true; break; }
+    }
+    hitCar = cars.find(o => { if (o === c) return false; const h = carContact(c, o, oldX + (nx - oldX) * f, oldY + (ny - oldY) * f, Math.cos(angle), Math.sin(angle)); return h && h.depth > (pressed.get(o) ?? 0) + 1e-6; });
+    if (hitCar) { hitK = k; break; }
     const officer=footCops.find(p=>{
       if(p.down)return false; // (already on the ground: you go over them)
       const overlap=carPersonOverlap(c,p,oldX+(nx-oldX)*f,oldY+(ny-oldY)*f,Math.cos(angle),Math.sin(angle));
@@ -62524,11 +66811,28 @@ function drive(dt) {
     if (sp > CRASH_V) damageCar(c, crashDamage(sp) * 0.2);
     c.v *= 0.6; hitPerson = null;
   }
-  const hit = bodyHit || !free(fx, fy) || hitCar || hitPerson;
+  if (hitCar && !bodyHit) { // into another car: the two swap momentum where they touch (vehicle-physics.js) and it's knocked out of its lane
+    const fk = hitK / samples, ak = oldA + (a - oldA) * fk, kx = oldX + (nx - oldX) * fk, ky = oldY + (ny - oldY) * fk;
+    const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
+    // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
+    c.shoving = f * Math.sign(c.v || f) > 0.3;
+    const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
+    c.shoving = false;
+    const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
+    // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
+    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
+    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth');
+    hitCar = null;
+  }
+  const hit = bodyHit || !free(fx, fy) || hitPerson;
   if (hit) { // a real crash only above CRASH_V; anything slower is a bump
     const sp = Math.abs(c.v);
-    if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); crime(footCops.includes(hitPerson) ? 'hitcop' : 'hit', c.x, c.y); } // you hit someone (a cop: worse)
-    if (bodyHit || hitCar) a = oldA;
+    if (hitPerson && sp > 0.4) { hitPerson.talk = 3; say(pick(['"Watch it!"', '"Are you CRAZY?"', '"Hey! You hit me!"']), 2); const cop = footCops.includes(hitPerson); if (copSees(c.x, c.y)) addWanted(cop ? 'hitcop' : 'hit', c.x, c.y, true); } // you bump someone who stays up: only a cop watching makes anything of it (an officer: worse)
+    if (bodyHit) { a = oldA; c.yawV = (c.yawV || 0) * 0.3; } // (the knock takes most of the spin out of it, and puts its own on: below)
     // what you hit takes the part of your speed going into it (and gives a little back); the part along it you keep,
     // less some scrape: a glancing blow slides you along the wall, a head-on one stops you. (Walls run along the
     // grid, so the axis you can still move along is the one along the wall.)
@@ -62540,13 +66844,16 @@ function drive(dt) {
       if (okX && !okY) vy = 0; else if (okY && !okX) vx = 0; else if (okX && okY) { if (Math.abs(vx) >= Math.abs(vy)) vy = 0; else vx = 0; } else vx = vy = 0;
     }
     const nX = ox - vx, nY = oy - vy, impact = Math.hypot(nX, nY), keep = Math.exp(-CAR_SCRAPE * dt);
+    if (bodyHit && impact > 0.05) c.yawV = clamp(c.yawV + wallSpin(c, ahx, ahy, nX / impact, nY / impact, impact, CAR_BOUNCE) * WALL_SPIN, -WALL_SPIN_MAX, WALL_SPIN_MAX); // (a corner caught: vehicle-physics.js)
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * (hitCar ? vehicleStats(hitCar).strength : 1)); if (hitCar) damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (hitCar && !hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
+    if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
+    if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
     else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
     else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
-    if (hitCar && !hitCar.player && impact > 0.1) hitCar.v = (hitCar.v || 0) * 0.5; // (shunted: it loses its way too)
     const nsp = Math.hypot(vx, vy);
     if (nsp < 1e-3) { c.v = 0; c.travelA = a; }
     else {
@@ -62560,8 +66867,9 @@ function drive(dt) {
         if (carSpotClear(c, c.x, c.y, Math.cos(na), Math.sin(na), Math.sign(c.v))) a = na;
       }
     }
-  } else { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
+  } else if (!hitK) { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
+  carVertical(c, dt); // (over a crest at speed: airtime, vehicle-physics.js)
   const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop
   if (road === 3 && c.lastRoad && c.lastRoad !== 3 && Math.abs(c.v) > 0.4) {
     const ix = Math.floor(c.x / 8) * 8, iy = Math.floor(c.y / 8) * 8;
@@ -62569,6 +66877,7 @@ function drive(dt) {
   }
   c.lastRoad = road;
   c.off = 0; c.ex = c.x; c.ey = c.y; // where it's drawn and where traffic sees it: right here
+  if (typeof ejectPending !== 'undefined' && ejectPending) carEjectNow(c); // (thrown out by this step's crash: car-eject.js)
 }
 
 let t0 = performance.now();
@@ -62584,7 +66893,7 @@ function loop(t,fromTimer=false,draw=true) {
     for(const key in K)K[key]=0;for(const axis in CONTROLLER.motion)CONTROLLER.motion[axis]=0;gun.aimHeld=false;
   }
   // The first RAF timestamp can precede the performance.now() baseline taken during startup.
-  const dt = clamp((t - t0) / 1000, 0, 0.05); t0 = t;
+  const realDt = clamp((t - t0) / 1000, 0, 0.05), dt = realDt * stuntTimeScale(); t0 = t; // (time slowed off a stunt ramp's lip: stunt-jumps.js)
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
@@ -62616,7 +66925,8 @@ function loop(t,fromTimer=false,draw=true) {
     const cx = Math.cos(a), cy = Math.sin(a);
     const lurch = (f || s) ? Math.sin(T * 1.7) * 0.35 * Math.min(1, fx.booze) : 0; // drunk: you weave as you walk
     if (body.seat && (f || s)) standUp(); // walking gets you up
-    if (!body.seat) {
+    if (body.down && typeof carEjectStep === 'function' && carEjectStep(dt)) {} // (thrown from a car: flying, skidding, flat on the road; car-eject.js)
+    else if (!body.seat) {
       const scale = sp * footSlow() * needsMood().pace * (body.hop || 1), ix = (cx * f - cy * (s + lurch)) * scale, iy = (cy * f + cx * (s + lurch)) * scale;
       const airborne = body.z > 0 || body.vz > 0;
       const ice = mode === 'walk' && oceanIceAt(px,py);
@@ -62642,6 +66952,13 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
   stepTraffic(dt, T);
+  stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
+  stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
+  stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
+  stepSpeedCams(); // (flashed going too fast; the fines in the post: speed-cameras.js)
+  stepImpound(); // (a car of yours left on the street while wanted: impound.js)
+  stepCarHorns(dt); // (H at the wheel; the traffic leaning on theirs: car-horn.js)
+  stepTowJob(dt); // (a tow truck shift: what's on the hook follows you: tow-job.js)
   if ((leagueTickT -= dt) <= 0) { leagueTickT = 2; updateLeague(); } // (results from the matches played: league.js)
   stepCityFires(dt);stepEmergencyWater(dt);stepEmergencyJob(dt);
   stepCarDamage(dt); // (smoke, fire, the bang: damage-fx.js)
@@ -62669,7 +66986,7 @@ function loop(t,fromTimer=false,draw=true) {
   const law = stepCrime(dt);
   stepNewsUI(dt); // (being known, and the news: notoriety.js, news-ui.js)
   if (law === 'busted') openBusted();
-  else if (law === 'lost') say('You lost them.', 3);
+  else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
   else if (law === 'pullover') say('"PULL OVER!" booms from the cruiser on your tail.', 3);
   else if (law === 'pit') { say('The cruiser clips your back corner and you spin out.', 3); if (actx) playClip('crash', 0.6); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
@@ -62699,7 +67016,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,dt); // (how long the world took: auto resolution)
+  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,realDt); // (how long the world took: auto resolution)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your
@@ -62710,7 +67027,20 @@ function renderView(dt) {
   const previous=mapRenderPosition;mapRenderPosition=mapPlayerLocation();
   try{return renderCameraView(dt);}finally{mapRenderPosition=previous;}
 }
+// at the wheel (car-camera.js): the view widened with speed and shaken by kerbs and crashes; on the bumper, from there
 function renderCameraView(dt) {
+  stepCarCam(dt); stepCarRumble(dt); // (and the controller's rumble: car-rumble.js)
+  if (!carViewOn()) { bumperOn = false; return renderViewFrom(dt); }
+  const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
+  bumperOn = bumperCamOn();
+  try {
+    FOV += carCam.fov; pitch += sp; carCam.jit = sy;
+    if (bumperOn) [px, py] = bumperCamSpot(me, a);
+    if (!third) a += sy; // (behind the car, chaseCam adds it)
+    renderViewFrom(dt);
+  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = 0; bumperOn = false; }
+}
+function renderViewFrom(dt) {
   if (mode === 'air') { // from behind it, or from its cockpit; then put the real position back
     const saved = [px, py, a, pitch], [cx, cy, yaw, cz, vp] = airCam(dt);
     px = cx; py = cy; a = yaw; pitch = vp; airEye = cz; chaseOn = third || !!wreckCam; render(dt); [px, py, a, pitch] = saved;
@@ -62745,20 +67075,27 @@ function drunkVision(wob) {
   const k = Math.min(1, wob), ox = Math.sin(T * 0.7) * 18 * k + 4 * k, oy = Math.cos(T * 0.53) * 6 * k;
   g.save(); g.globalAlpha = 0.18 + 0.22 * k; g.drawImage(frameCanvas(), ox, oy); g.restore(); // (the whole picture, frame and all)
 }
-// third person: behind and above the car, easing round corners; pulled in if a wall is in the way
+// third person: behind and above the car, easing round corners; pulled in if a wall, a lamp post or a tree is in the way. It hangs back as
+// the car pulls away and closes up under braking, and in a turn it's thrown out wide, looking back in at a spot just
+// ahead of the car, so the view swings into the bend (carCam: car-camera.js)
 function chaseCam(dt) {
   const taxi = mode === 'taxi', target = carYaw(me) + look;
   camYaw += (mod(target - camYaw + Math.PI, 2 * Math.PI) - Math.PI) * (1 - Math.exp(-5 * dt));
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
-  const bx = Math.cos(camYaw), by = Math.sin(camYaw);
-  let back = 0;
-  for (let step = 0.04; step <= 1.1; step += 0.04) {
-    const x = cx - bx * step, y = cy - by * step;
-    const blocked = [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-    if (blocked) break;
-    back = step;
+  const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
+  const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
+  let wall = 0;
+  for (let step = 0.04; step <= reach; step += 0.04) {
+    if (blocked(cx - bx * step, cy - by * step)) break;
+    wall = step;
   }
-  return [cx - bx * back, cy - by * back, camYaw];
+  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
+  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
+  let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
+  if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
+  return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim) + carCam.jit];
 }
 function stepTaxiCamera(dt) {
   px = me.ex; py = me.ey;
@@ -62935,7 +67272,7 @@ function touchActions() {
     out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [...(/\bX: /.test(p) ? [['Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];
@@ -62967,7 +67304,7 @@ function touchActions() {
 const SHEET = [
   ['Crouch', 'KeyC', () => onFootMode() && !body.seat, true], ['Drop item', 'KeyX', () => onFootMode() && !!heldItem()],
   ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()],
-  ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Sound on/off', 'KeyN'],
+  ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Horn', 'KeyH', () => mode === 'drive' && !me?.ev, true], ['Sound on/off', 'KeyN'],
   ['Pee', 'KeyP', () => onFootMode()],
   ['Chat', 'KeyT', () => net.on && NET_FEATURES.chat], // (in a multiplayer room: net.js; a controller gets it in its Actions too)
   ['Players', 'Tab', () => net.on], // (the players menu: whisper, give, invite)
@@ -63311,7 +67648,8 @@ function controllerTick(dt){
     if(edge(5))controllerTap('KeyE');
     controllerHint('L3 step off · A / stick forward push · X mongo · B brake · hold stick back: pivot/reverse · right stick tricks · hold RT at takeoff: air out · LB + right stick look · RB interact · Y actions');
   }else{
-    if(edge(4))cycleQuickSlot(-1);if(edge(5))cycleQuickSlot(1);
+    if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
+    if(edge(5))cycleQuickSlot(1);
     hold('Space',held(0));hold(vehicle?'KeyS':'KeyC',held(1));hold('KeyE',held(2));
     const moving=Math.hypot(...left)>.05;
     if(!moving||vehicle||freecam)CONTROLLER.sprint=false;
@@ -63327,7 +67665,7 @@ function controllerTick(dt){
     }else{
       hold('KeyW',left[1]<-.2);hold('KeyS',left[1]>.2);hold('KeyD',left[0]>.2);hold('KeyA',left[0]<-.2);hold('KeyQ',held(7));
     }
-    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action · Y actions${inRadioCar()?' · D-pad down radio':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio':''}`);
+    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action${mode==='drive'?(me?.ev?' · LB siren':' · LB horn'):''} · Y actions${inRadioCar()?' · D-pad down radio':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio':''}`);
   }
   controllerKeys(wanted);
   if(!skate||cameraLook){
