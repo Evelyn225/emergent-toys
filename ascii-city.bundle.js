@@ -34933,11 +34933,19 @@ function mapTile(mx, my) {
   if (inGardens(wx, wy)) { const [gx, gy] = gardenLocal(wx, wy); return gardenPathDist(gx, gy) < 0.4 ? '#5a5038' : '#24662e'; }
   return MAP_COL[blockKind(Math.floor(worldCoord(mx) / 8), Math.floor(worldCoord(my) / 8))] || '#2a2a30';
 }
-function minimap() {
-  if (!showMap || mode === 'room') return;
-  const fs = Math.max(8, Math.round(cv.height / 100*uiScale())); g.font = fs + 'px monospace'; // ~270px across at 900 tall
+// where the minimap goes: its size and its corner (the panel round it is cw_ * 1.5 wider each side, fs * 1.2 taller)
+function minimapGeom() {
+  const fs = Math.max(8, Math.round(cv.height / 100*uiScale())), font = g.font; g.font = fs + 'px monospace'; // ~270px across at 900 tall
   const cw_ = g.measureText('M').width, n = MAP_R * 2 + 1, W = n * 2 * cw_, H = n * fs, x0 = Math.round(cv.width - W - 14 - (TOUCH && cv.width > cv.height ? TOUCH_PAD_W - 40 : 0)); // (sideways on a phone: left of the buttons)
   const y0 = TOUCH || cv.width < 700 || uiScale()>1 ? Math.max(56, hudBottom) + fs * 1.2 : 44; // (clear of the buttons and the text on a phone)
+  g.font = font;
+  return { fs, cw_, n, W, H, x0, y0 };
+}
+// the minimap's panel as [left, top] px, or null when it isn't up (map-directory.js keeps the waypoint tracker clear of it)
+const minimapCorner = () => !showMap || mode === 'room' ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
+function minimap() {
+  if (!showMap || mode === 'room') return;
+  const { fs, cw_, n, W, H, x0, y0 } = minimapGeom(); g.font = fs + 'px monospace';
   g.fillStyle = 'rgba(0,0,0,0.82)'; g.fillRect(x0 - cw_ * 1.5, y0 - fs * 1.2, W + cw_ * 3, H + fs * 2.4);
   const ox = Math.floor(px), oy = Math.floor(py), tw = 2 * cw_;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { g.fillStyle = mapTile(ox + i - MAP_R, oy + j - MAP_R); g.fillRect(x0 + i * tw, y0 + j * fs, tw + 0.5, fs + 0.5); }
@@ -35054,7 +35062,9 @@ function drawHudInformation(worldFS){
   const meters = needMeters(),alert=needsAlert(),alertLines=alert?wrapText(alert.text,maxW):[];
   const alertHeight=alertLines.length?(FS+4)*alertLines.length+8:0;
   hudBottom = top + (lines.length + task_.length + 1) * FS + 14 + alertHeight;
-  if (!stadiumTVOn()) hudBottom += drawNavigationCompass(hudBottom); // (the TV picture's just the match)
+  // the waypoint tracker: up at the top, centred, unless the text block reaches across to it; then under the text
+  const textRight = Math.max(...[...lines, ...task_].map(l => g.measureText(l).width + 8), meters.reduce((t, m) => t + g.measureText(m[0] + '  ').width, 8), alertLines.length ? Math.min(maxW + 8, Math.max(...alertLines.map(s => g.measureText(s).width)) * 1.1 + 12) : 0);
+  if (!stadiumTVOn()) hudBottom += drawNavigationCompass(hudBottom, top, textRight); else navCompassBottom = 0; // (the TV picture's just the match)
   wantedHud();
   minimap();
   g.font=FS+'px monospace';const hotbarTop = hotbar();
@@ -35085,7 +35095,7 @@ function drawHudInformation(worldFS){
   const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
-  const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8);
+  const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
   for (const [ls, y0, col, cx] of [[prompt, pb - prompt.length * (FS + 4), '#ff8', TOUCH ? left / 2 + 6 : cv.width / 2],
                                    [msg, msgY, '#fff', cv.width / 2]]) {
     ls.forEach((s, k) => {
@@ -41198,11 +41208,22 @@ function navigationBearing(t) {
   const p=mapPlayerLocation(),yaw=Math.atan2(mapDifference(t.y-p.y,MAP_WORLD.height),mapDifference(t.x-p.x,MAP_WORLD.width));
   return mod(yaw-(chaseOn?camYaw:a)+Math.PI,Math.PI*2)-Math.PI;
 }
-function drawNavigationCompass(top) {
+// the tracker along the top: at `high` (the top of the screen) if the HUD's text block, which ends at clearOf px from
+// the left, doesn't reach it; else under the text, at `top`. Returns the height it takes there (0 up top: the text
+// block's height is unchanged); navCompassBottom is where it ends either way, for the wanted stars to go under it
+let navCompassBottom=0;
+function drawNavigationCompass(top,high=top,clearOf=Infinity) {
+  navCompassBottom=0;
   const targets=navigationTargets();if(!targets.length)return 0;
-  const bar=TOUCH?touchBarBox():null,right=bar&&top<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;
-  const width=Math.min(420*uiScale(),right-16),left=(right-width)/2,cx=right/2,y=top+4,indoor=mode==='room';
-  const height=indoor?FS+12:FS*3+20,range=Math.PI/2,scale=(width/2-14)/range;
+  const indoor=mode==='room',height=indoor?FS+12:FS*3+20;
+  const barAt=t=>{const bar=TOUCH?touchBarBox():null;return bar&&t<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;};
+  const width_=r=>Math.min(420*uiScale(),r-16);
+  // up top: centred, or nudged right of centre to clear the text, as long as it stays left of the minimap
+  const map=typeof minimapCorner==='function'?minimapCorner():null,wide=barAt(high),w=width_(wide);
+  const limit=Math.min(wide-8,map&&map[1]<high+height+8?map[0]-8:Infinity),upLeft=Math.max((wide-w)/2,clearOf+8),up=upLeft+w<=limit;
+  if(up)top=high;
+  const right=barAt(top),width=up?w:width_(right),left=up?upLeft:(right-width)/2,cx=left+width/2,y=top+4;
+  const range=Math.PI/2,scale=(width/2-14)/range;
   const first=targets.find(t=>t.radius&&t.distance<t.radius*10)||targets[0];
   const distance=first.routed?mapRouteDistance():first.distance;
   const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
@@ -41230,7 +41251,8 @@ function drawNavigationCompass(top) {
   while(name.length>1&&g.measureText(prefix+name+suffix).width>width-20)name=name.slice(0,-2).trimEnd()+'…';
   const label=prefix+name+suffix;
   g.fillStyle=first.color;g.fillText(label,cx-g.measureText(label).width/2,y+(indoor?6:FS*2+14));g.restore();
-  return height+8;
+  navCompassBottom=y+height;
+  return up?0:height+8;
 }
 // Full map and city directory. M opens it directly; Pause can open it without changing the return destination.
 let bigMapEl = null, bigMapCv = null, bigMapSheet = null;
@@ -46179,7 +46201,8 @@ function wantedHud() {
   g.font = s + 'px monospace';
   const fit = room_ / ((line.length + 2) * g.measureText('M').width);
   if (fit < 1) { s = Math.max(8, Math.floor(s * fit)); g.font = s + 'px monospace'; }
-  const w = g.measureText('M').width, y = phone ? Math.max(52, hudBottom + 6) : 44, x = phone ? w + 6 : cv.width / 2 - line.length * w / 2;
+  const w = g.measureText('M').width, nav = typeof navCompassBottom === 'number' ? navCompassBottom : 0, y = phone ? Math.max(52, hudBottom + 6, nav + 6) : Math.max(44, nav + 6 + s * .15), // (under the waypoint tracker if it's up: map-directory.js)
+     x = phone ? w + 6 : cv.width / 2 - line.length * w / 2;
   const flash = fract(T * 3) < 0.5, hue = wanted.seen ? (flash ? RED : BLUE) : flash ? WHITE : GRAY;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w, y - s * 0.15, (line.length + 2) * w, s * 1.3);
   artText([line], x, y, s, (c, r, k) => pend ? C(GRAY, 12) : c === '.' ? C(GRAY, 7) : C(hue, 15)); // flashing: you can't miss it
@@ -46968,7 +46991,7 @@ function raceArrow(x, y) { // which way the point is from where the car's facing
 function drawRaceHud() {
   raceSounds();
   const r = race; if (!r || mode === 'room') return;
-  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8);
+  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8, navCompassBottom + 8); // (under the waypoint tracker too: map-directory.js)
   const t = T - (r.goT ?? r.t0), s = r.spot;
   if (r.over) {
     const res = r.result || {};
@@ -47128,7 +47151,7 @@ function drawSpeedCamFlash() {
   const avg = mode === 'drive' && me ? avgRunSpeed(me) : null;
   if (avg != null) { // in an average-speed check: your average so far, red over the limit
     const kmh = camKmh(avg), txt = `AVERAGE SPEED CHECK   ${kmh} km/h`, font = Math.round(FS * 1.05) + 'px monospace';
-    g.save(); g.font = font; const w = g.measureText(txt).width, x = cv.width / 2 - w / 2, y = Math.max(cv.height * 0.08, hudBottom + 4);
+    g.save(); g.font = font; const w = g.measureText(txt).width, x = cv.width / 2 - w / 2, y = Math.max(cv.height * 0.08, hudBottom + 4, navCompassBottom + 4);
     g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(x - 8, y - 3, w + 16, FS * 1.05 + 6);
     g.fillStyle = avg > SPEEDCAM.limit + SPEEDCAM.grace ? '#f66' : '#fd4'; g.textBaseline = 'top'; g.fillText(txt, x, y); g.restore();
   }

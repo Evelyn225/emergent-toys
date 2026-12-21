@@ -16,7 +16,8 @@ function wantedHud() {
   g.font = s + 'px monospace';
   const fit = room_ / ((line.length + 2) * g.measureText('M').width);
   if (fit < 1) { s = Math.max(8, Math.floor(s * fit)); g.font = s + 'px monospace'; }
-  const w = g.measureText('M').width, y = phone ? Math.max(52, hudBottom + 6) : 44, x = phone ? w + 6 : cv.width / 2 - line.length * w / 2;
+  const w = g.measureText('M').width, nav = typeof navCompassBottom === 'number' ? navCompassBottom : 0, y = phone ? Math.max(52, hudBottom + 6, nav + 6) : Math.max(44, nav + 6 + s * .15), // (under the waypoint tracker if it's up: map-directory.js)
+     x = phone ? w + 6 : cv.width / 2 - line.length * w / 2;
   const flash = fract(T * 3) < 0.5, hue = wanted.seen ? (flash ? RED : BLUE) : flash ? WHITE : GRAY;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w, y - s * 0.15, (line.length + 2) * w, s * 1.3);
   artText([line], x, y, s, (c, r, k) => pend ? C(GRAY, 12) : c === '.' ? C(GRAY, 7) : C(hue, 15)); // flashing: you can't miss it

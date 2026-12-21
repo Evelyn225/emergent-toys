@@ -231,11 +231,22 @@ function navigationBearing(t) {
   const p=mapPlayerLocation(),yaw=Math.atan2(mapDifference(t.y-p.y,MAP_WORLD.height),mapDifference(t.x-p.x,MAP_WORLD.width));
   return mod(yaw-(chaseOn?camYaw:a)+Math.PI,Math.PI*2)-Math.PI;
 }
-function drawNavigationCompass(top) {
+// the tracker along the top: at `high` (the top of the screen) if the HUD's text block, which ends at clearOf px from
+// the left, doesn't reach it; else under the text, at `top`. Returns the height it takes there (0 up top: the text
+// block's height is unchanged); navCompassBottom is where it ends either way, for the wanted stars to go under it
+let navCompassBottom=0;
+function drawNavigationCompass(top,high=top,clearOf=Infinity) {
+  navCompassBottom=0;
   const targets=navigationTargets();if(!targets.length)return 0;
-  const bar=TOUCH?touchBarBox():null,right=bar&&top<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;
-  const width=Math.min(420*uiScale(),right-16),left=(right-width)/2,cx=right/2,y=top+4,indoor=mode==='room';
-  const height=indoor?FS+12:FS*3+20,range=Math.PI/2,scale=(width/2-14)/range;
+  const indoor=mode==='room',height=indoor?FS+12:FS*3+20;
+  const barAt=t=>{const bar=TOUCH?touchBarBox():null;return bar&&t<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;};
+  const width_=r=>Math.min(420*uiScale(),r-16);
+  // up top: centred, or nudged right of centre to clear the text, as long as it stays left of the minimap
+  const map=typeof minimapCorner==='function'?minimapCorner():null,wide=barAt(high),w=width_(wide);
+  const limit=Math.min(wide-8,map&&map[1]<high+height+8?map[0]-8:Infinity),upLeft=Math.max((wide-w)/2,clearOf+8),up=upLeft+w<=limit;
+  if(up)top=high;
+  const right=barAt(top),width=up?w:width_(right),left=up?upLeft:(right-width)/2,cx=left+width/2,y=top+4;
+  const range=Math.PI/2,scale=(width/2-14)/range;
   const first=targets.find(t=>t.radius&&t.distance<t.radius*10)||targets[0];
   const distance=first.routed?mapRouteDistance():first.distance;
   const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
@@ -263,5 +274,6 @@ function drawNavigationCompass(top) {
   while(name.length>1&&g.measureText(prefix+name+suffix).width>width-20)name=name.slice(0,-2).trimEnd()+'…';
   const label=prefix+name+suffix;
   g.fillStyle=first.color;g.fillText(label,cx-g.measureText(label).width/2,y+(indoor?6:FS*2+14));g.restore();
-  return height+8;
+  navCompassBottom=y+height;
+  return up?0:height+8;
 }
