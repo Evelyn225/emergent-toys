@@ -40,8 +40,12 @@ Status:
   an axle whose wheels jump up or drop a kerb's height goes light, 60% of its grip gone for a moment and back over
   about a tenth of a second (each wheel as it goes over), so clipping a kerb at the limit of a corner washes the nose
   out, then kicks the tail; a patch's lip costs a few percent, nothing you'd feel. Every car on the tyre model has it.
-  Not done: roll in the view (the column renderer has no camera roll), and the kerb as real geometry (the drawn street
-  is flat).
+  Roll in the view: done (`city/view-roll.js`). The renderer has one horizon row per column, so the drawn scene is
+  sheared instead: each column slides up or down by its distance from the middle, after the scene and before the
+  dash, your hands and the HUD. From the driving seat or the bumper it follows the body's roll at 1.5 times (a hard
+  corner tilts the picture about 3°, 2 to 3 rows at the screen's edges); flying, the chase camera takes 40% of the
+  bank (up to 0.3 rad). The car's chase cam stays level, and calm effects turn it off. Not done: the kerb as real
+  geometry (the drawn street is flat).
 - You can get out of the car at any speed. Moving, it rolls on empty (a loose car with nobody at the controls: no
   brakes, only engine braking, air and tyre drag), about 40 m from 83 km/h, till it stops, hits a wall or another car,
   or knocks down whoever's in the way. You step out beside or behind it, never in front. Loose cars of any kind now
@@ -177,8 +181,8 @@ Status:
   and in a turn it's thrown out up to 0.12 to the outside and aims back at a spot just ahead of the car, so the view
   swings into the bend (less of it when a wall's pulled it in). Shake: from the body's heave speed jumping (kerbs,
   potholes, landings: suspensionStep) and from a crash's closing speed (carImpulse, the walls in main.js), up and
-  down and a little side to side, gone in under a second; none with calm effects on. Not done: a real roll of the
-  picture into a turn (the renderer has one horizon row for every column; the lean is the swing and aim instead).
+  down and a little side to side, gone in under a second; none with calm effects on. The chase cam doesn't roll (the
+  lean is the swing and aim); the driving seat does (view-roll.js).
   Done since: the chase cam pulls in past lamp posts, traffic lights, tree trunks and the el's pillars behind the car
   as well as walls (`chasePostBack` in car-camera.js), quickly coming in, never inside one, and easing back out over
   about a second once it's clear (walls too, where it used to snap back).

@@ -143,6 +143,7 @@
     "city/terrain-render.js",
     "city/world-bridges-render.js",
     "city/render.js",
+    "city/view-roll.js",
     "city/post-fx.js",
     "city/particles.js",
     "city/room-light.js",

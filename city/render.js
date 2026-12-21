@@ -303,6 +303,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if(!sceneOnly)drawFishing(); // the player's line and rod view belong to the main camera; window passes retain ambient anglers above
   drawShots(); // a shot's streak, the police's flashes (gun-ui.js)
   if(sceneOnly)return;
+  if (city) rollView(); // (tilted with the car's body or the aircraft's bank: view-roll.js)
   if (!cleanShot) drawFurnishingPreview();
   if (!freecam) {
     if (mode === 'drive' || mode === 'taxi') dash();
