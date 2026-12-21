@@ -10471,9 +10471,13 @@ const ITEMS = {
   // property (property.js): not carried, owned
   car_hatch: { name: 'old hatchback', price: 450, kind: 'car' }, car_sedan: { name: 'sedan', price: 1500, kind: 'car' },
   car_sports: { name: 'sports car', price: 4000, kind: 'car' },
+  // (not sold on the lot: only ever stolen off the street and put in your name at a garage, property.js registerCar)
+  car_suv: { name: 'SUV', price: 2400, kind: 'car' }, car_pickup: { name: 'pickup truck', price: 1800, kind: 'car' }, car_van: { name: 'van', price: 1100, kind: 'car' },
   // a car's keys (you get them with it; Q calls it round to you, see property.js). Not for sale, not worth anything
   key_car_hatch: { name: 'hatchback keys', price: 0, kind: 'keys', car: 'car_hatch' }, key_car_sedan: { name: 'sedan keys', price: 0, kind: 'keys', car: 'car_sedan' },
   key_car_sports: { name: 'sports car keys', price: 0, kind: 'keys', car: 'car_sports' },
+  key_car_suv: { name: 'SUV keys', price: 0, kind: 'keys', car: 'car_suv' }, key_car_pickup: { name: 'pickup keys', price: 0, kind: 'keys', car: 'car_pickup' },
+  key_car_van: { name: 'van keys', price: 0, kind: 'keys', car: 'car_van' },
   home_studio: { name: 'studio apartment', price: 1200, kind: 'home' }, home_loft: { name: 'loft', price: 4200, kind: 'home' },
   home_belle: { name: 'Belle Époque residence', price: 11000, kind: 'home' },
   // a change of look (nothing to carry: it's on you), which makes you harder to place (notoriety.js)
@@ -14558,6 +14562,7 @@ function towTarget() {
 // traffic), yours to get into without it being a crime, faster or slower depending on the model.
 const CAR_MODELS = {
   car_hatch: { body: GREEN, type: 'hatch' }, car_sedan: { body: BLUE, type: 'car' }, car_sports: { body: RED, type: 'sports' }, // (how each drives: VEHICLE_STATS, traffic.js)
+  car_suv: { body: GRAY, type: 'suv' }, car_pickup: { body: BRICK, type: 'pickup' }, car_van: { body: WHITE, type: 'van' }, // (not on the lot: stolen, then registered)
 };
 // a home is the apartment building on a lot (any cell of it: they share one SHOP), and how big a place you bought
 ITEMS.home_island = { name: 'Fern Island house', price: 6800, kind: 'home' };
@@ -14594,6 +14599,22 @@ function giveCarKeys(model) { // into your hands, or if they're full, your stora
   const k = { id: 'key_' + model, uses: 0 };
   if (inv.length < INV_SIZE) { carryItem(k, false); return 'Here are the keys (hold them, Q: it comes to you).'; }
   stored.push(k); return 'Your bag is full: the keys are in your storage unit.';
+}
+// putting a stolen car in your name: pulled up at an AUTO REPAIR's door in a street car you took, with no stars on you.
+// It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
+const REG_SHARE = 0.4;
+const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === (c.type || 'car')) || null;
+const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
+// a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
+const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
+  && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
+function registerCar(c) { // -> [done, what to say]
+  if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
+  if (wanted.stars) return [false, '"Not while the police are looking for it." Lose the heat first (a respray will).'];
+  const fee = registerFee(c), m = carModelOf(c);
+  if (!pay(fee)) return [false, `"Papers are ${fmt$(fee)}." You can't cover it.`];
+  c.owned = true; c.model = m; owned.cars.push(c);
+  return [true, `New plates and a registration in your name, no questions asked (${fmt$(fee)}). The ${ITEMS[m].name}'s yours (C on your map). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
@@ -36730,7 +36751,17 @@ function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
   if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
-  return why === 'seen' ? '"Not with the cops watching!" The shutter stays down.' : why === 'wreck' ? '' : `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})`;
+  if (why === 'seen') return '"Not with the cops watching!" The shutter stays down.';
+  if (why === 'wreck') return '';
+  return `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: put it in your name (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
+}
+// X at the door, in a car you stole: papers in your name, and it's yours to keep
+function registerKey() {
+  if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y) || !registrable(me)) return false;
+  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3), true;
+  const [ok, line] = registerCar(me);
+  say(line, ok ? 6 : 3);
+  return true;
 }
 function startRespray() {
   const why = sprayRefusal(me);
@@ -41819,6 +41850,7 @@ const DROPPED_ART = {
   duck: () => [['    __', '  <(o )___', '   ( ._> /', "    `---'"], (c, r) => c === '>' ? C(ORANGE, 15) : c === 'o' ? C(WHITE, 15) : C(YEL, 15)],
   sparklers: () => [['  |', '  |', '  |', '  |', '  |'], (c, r) => C(GRAY, 12)],
   key_car_hatch: () => KEYS_ART, key_car_sedan: () => KEYS_ART, key_car_sports: () => KEYS_ART,
+  key_car_suv: () => KEYS_ART, key_car_pickup: () => KEYS_ART, key_car_van: () => KEYS_ART,
   umbrella: () => [['     .', '    /|\\', '   / | \\', '  |  |  |', '  |==|==|', '  |  |  |', '   \\ | /', '    \\|/', '     |', '     |'],
     (c, r) => c === '=' ? C(WHITE, 14) : c === '|' && r > 7 ? C(GRAY, 12) : c === '.' ? C(GRAY, 14) : C(BLUE, 13)],
 };
@@ -42170,7 +42202,7 @@ const droppedHere = () => {
 // life size. ITEM_SIZE: its longer side in metres, by item, else by kind; fish go by their weight
 const ITEM_SIZE = {
   revolver:.32, apple: 0.08, luckycoin: 0.025, oldcoin: 0.03, wishcoins: 0.04, goldring: 0.025, pearl: 0.015, diamond: 0.05, redstring: 0.07, tigerbalm: 0.05,
-  key_car_hatch: 0.08, key_car_sports: 0.08, pocketwatch: 0.06, compass: 0.07, divewatch: 0.05, pocketknife: 0.1, fortunecookie: 0.07,
+  key_car_hatch: 0.08, key_car_sedan: 0.08, key_car_sports: 0.08, key_car_suv: 0.08, key_car_pickup: 0.08, key_car_van: 0.08, pocketwatch: 0.06, compass: 0.07, divewatch: 0.05, pocketknife: 0.1, fortunecookie: 0.07,
   cigarettes: 0.09, vape: 0.1, yoyo: 0.06, duck: 0.1, cityglobe: 0.12, replicastar: 0.1, trolleywheel: 0.12, tincan: 0.1,
   book: 0.18, soggybook: 0.18, vhs: 0.19, postcard: 0.15, vinyl: 0.31, spraypaint: 0.2, mysterybox: 0.2, dinotoy: 0.2, goldfish: 0.22,
   lantern: 0.3, firecrackers: 0.25, orrery: 0.35, boombox: 0.45, movinglamp: 0.45, skateboard: 0.8, rod: 1.4, carbonrod: 1.4,
@@ -43439,6 +43471,9 @@ Object.assign(DENSE, {
   key_car_hatch: dCarKeys,
   key_car_sedan: dCarKeys,
   key_car_sports: dCarKeys,
+  key_car_suv: dCarKeys,
+  key_car_pickup: dCarKeys,
+  key_car_van: dCarKeys,
   // the wire, its top two thirds coated silver; lit, it burns down from the tip, leaving grey ash (#) above the fizz
   sparklers: () => { const front = sparkBurn() * 9 - 7; return sculptSurface(10, 15, (x, y) => Math.abs(x) >= 0.2 ? null : y < front ? ['#', C(GRAY, 6)] : y < 2 ? ['=', C(WHITE, 13)] : ['|',C(GRAY,12),true]); },
   umbrella: () => sculptSurface(16, 19, (x, y) => { // furled, a strap round it, the hooked handle
@@ -66660,6 +66695,7 @@ onkeydown = e => {
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && registerKey()) return; // (a stolen car into your name, at a garage: damage-fx.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
@@ -67362,7 +67398,7 @@ function touchActions() {
     out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [...(/\bX: /.test(p) ? [['Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [...(/\bX: /.test(p) ? [[/X: put it in your name/.test(p) ? 'Register' : 'Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];

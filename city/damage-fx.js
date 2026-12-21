@@ -230,7 +230,17 @@ function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
   if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
-  return why === 'seen' ? '"Not with the cops watching!" The shutter stays down.' : why === 'wreck' ? '' : `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})`;
+  if (why === 'seen') return '"Not with the cops watching!" The shutter stays down.';
+  if (why === 'wreck') return '';
+  return `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: put it in your name (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
+}
+// X at the door, in a car you stole: papers in your name, and it's yours to keep
+function registerKey() {
+  if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y) || !registrable(me)) return false;
+  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3), true;
+  const [ok, line] = registerCar(me);
+  say(line, ok ? 6 : 3);
+  return true;
 }
 function startRespray() {
   const why = sprayRefusal(me);

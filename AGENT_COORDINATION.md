@@ -53,7 +53,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   tyre heat and wear, winter tyres on ice); city-sprites.js's `drawCarWing` draws `m.look.wing`, and drawVehicleBody calls `drawCarKit` after `drawHangingBumpers` for `m.look.kit`;
   city-sprites.js draws `stripeCol(m, sport)` stripes on any car and tinted glass from `m.look`; vehicle-parts.js's
   `rimFor` and `carGlowAdd` take `m.look.rims` / `m.look.glow` (and a `chrome` rim); crime.js's `applyRespray` takes
-  `c.sprayCol`; damage-fx.js's `sprayPrompt` offers the garage to an owned car; actions.js opens it; goods-ui.js's
+  `c.sprayCol`; damage-fx.js's `sprayPrompt` offers the garage to an owned car, and to a stolen street car offers X
+  (`registerKey`; main.js calls it before `raceBetKey`, touch.js labels the button 'Register') to put it in your name
+  (property.js `registerCar`, `registrable`, `registerFee`; CAR_MODELS and ITEMS gain `car_suv`/`car_pickup`/`car_van`,
+  not on the lot, with keys); actions.js opens it; goods-ui.js's
   `panelOpen` / `panelKey` know `garageEl`; save.js keeps `tune` and `look`. net.js / net-core.js send and check `hurt` (damage.js's
   `netWounds` / `netCheckWounds`) beside `look`; stepWounds skips remote cars. Impounds: owns `city/impound.js`. Small hooks:
   main.js calls `stepImpound()` and adds `impoundLost()` to "You lost them."; crime-ui.js's `bustedChoice` calls
