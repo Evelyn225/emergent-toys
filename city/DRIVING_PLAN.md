@@ -291,6 +291,12 @@ steering, and the travel direction `c.travelA` chasing the heading at an exponen
   bumper torn off or hanging takes its end of the kit with it. Other players see it. The garage now shows the four
   bars on every page as well as the first (they move as you fit things), each part's rolling-road change on its own
   row, and fits on the screen without scrolling down to a 640 px tall window.
+- **Registering a stolen car** (done: property.js `registerCar`, damage-fx.js `registerKey`). Pull up at an AUTO
+  REPAIR in a street car you took and the prompt offers X: put it in your name, for 40% of what the model costs new
+  (hatchback $180, saloon $600, sports car $1,600, SUV $960, pickup $720, van $440). Not while you're wanted (respray
+  first), not with a cop watching, and not for a cab, an emergency vehicle, a race rival's car, the tow truck or a
+  tow call. After that it's a car you own: keys, C on the map, kept in the save in its colour, and the full garage
+  instead of the quick respray. The SUV, pickup and van are models you can only get this way.
 - **Night street races** (done: `street-races.js`, `race-ui.js`). From 21:00 to 05:00, pull up at a meet in a car,
   stopped, and press E. Three checkpoint sprints ($100 in; $500 to win, $150 for second), each a walk of 170 to 215 units (1.7 to 2.2 km)
   through the street grid with at least five turns, found from whatever streets exist when the world's built, with a

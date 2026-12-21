@@ -10471,9 +10471,13 @@ const ITEMS = {
   // property (property.js): not carried, owned
   car_hatch: { name: 'old hatchback', price: 450, kind: 'car' }, car_sedan: { name: 'sedan', price: 1500, kind: 'car' },
   car_sports: { name: 'sports car', price: 4000, kind: 'car' },
+  // (not sold on the lot: only ever stolen off the street and put in your name at a garage, property.js registerCar)
+  car_suv: { name: 'SUV', price: 2400, kind: 'car' }, car_pickup: { name: 'pickup truck', price: 1800, kind: 'car' }, car_van: { name: 'van', price: 1100, kind: 'car' },
   // a car's keys (you get them with it; Q calls it round to you, see property.js). Not for sale, not worth anything
   key_car_hatch: { name: 'hatchback keys', price: 0, kind: 'keys', car: 'car_hatch' }, key_car_sedan: { name: 'sedan keys', price: 0, kind: 'keys', car: 'car_sedan' },
   key_car_sports: { name: 'sports car keys', price: 0, kind: 'keys', car: 'car_sports' },
+  key_car_suv: { name: 'SUV keys', price: 0, kind: 'keys', car: 'car_suv' }, key_car_pickup: { name: 'pickup keys', price: 0, kind: 'keys', car: 'car_pickup' },
+  key_car_van: { name: 'van keys', price: 0, kind: 'keys', car: 'car_van' },
   home_studio: { name: 'studio apartment', price: 1200, kind: 'home' }, home_loft: { name: 'loft', price: 4200, kind: 'home' },
   home_belle: { name: 'Belle Époque residence', price: 11000, kind: 'home' },
   // a change of look (nothing to carry: it's on you), which makes you harder to place (notoriety.js)
@@ -14558,6 +14562,7 @@ function towTarget() {
 // traffic), yours to get into without it being a crime, faster or slower depending on the model.
 const CAR_MODELS = {
   car_hatch: { body: GREEN, type: 'hatch' }, car_sedan: { body: BLUE, type: 'car' }, car_sports: { body: RED, type: 'sports' }, // (how each drives: VEHICLE_STATS, traffic.js)
+  car_suv: { body: GRAY, type: 'suv' }, car_pickup: { body: BRICK, type: 'pickup' }, car_van: { body: WHITE, type: 'van' }, // (not on the lot: stolen, then registered)
 };
 // a home is the apartment building on a lot (any cell of it: they share one SHOP), and how big a place you bought
 ITEMS.home_island = { name: 'Fern Island house', price: 6800, kind: 'home' };
@@ -14594,6 +14599,22 @@ function giveCarKeys(model) { // into your hands, or if they're full, your stora
   const k = { id: 'key_' + model, uses: 0 };
   if (inv.length < INV_SIZE) { carryItem(k, false); return 'Here are the keys (hold them, Q: it comes to you).'; }
   stored.push(k); return 'Your bag is full: the keys are in your storage unit.';
+}
+// putting a stolen car in your name: pulled up at an AUTO REPAIR's door in a street car you took, with no stars on you.
+// It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
+const REG_SHARE = 0.4;
+const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === (c.type || 'car')) || null;
+const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
+// a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
+const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
+  && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
+function registerCar(c) { // -> [done, what to say]
+  if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
+  if (wanted.stars) return [false, '"Not while the police are looking for it." Lose the heat first (a respray will).'];
+  const fee = registerFee(c), m = carModelOf(c);
+  if (!pay(fee)) return [false, `"Papers are ${fmt$(fee)}." You can't cover it.`];
+  c.owned = true; c.model = m; owned.cars.push(c);
+  return [true, `New plates and a registration in your name, no questions asked (${fmt$(fee)}). The ${ITEMS[m].name}'s yours (C on your map). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
@@ -34933,11 +34954,19 @@ function mapTile(mx, my) {
   if (inGardens(wx, wy)) { const [gx, gy] = gardenLocal(wx, wy); return gardenPathDist(gx, gy) < 0.4 ? '#5a5038' : '#24662e'; }
   return MAP_COL[blockKind(Math.floor(worldCoord(mx) / 8), Math.floor(worldCoord(my) / 8))] || '#2a2a30';
 }
-function minimap() {
-  if (!showMap || mode === 'room') return;
-  const fs = Math.max(8, Math.round(cv.height / 100*uiScale())); g.font = fs + 'px monospace'; // ~270px across at 900 tall
+// where the minimap goes: its size and its corner (the panel round it is cw_ * 1.5 wider each side, fs * 1.2 taller)
+function minimapGeom() {
+  const fs = Math.max(8, Math.round(cv.height / 100*uiScale())), font = g.font; g.font = fs + 'px monospace'; // ~270px across at 900 tall
   const cw_ = g.measureText('M').width, n = MAP_R * 2 + 1, W = n * 2 * cw_, H = n * fs, x0 = Math.round(cv.width - W - 14 - (TOUCH && cv.width > cv.height ? TOUCH_PAD_W - 40 : 0)); // (sideways on a phone: left of the buttons)
   const y0 = TOUCH || cv.width < 700 || uiScale()>1 ? Math.max(56, hudBottom) + fs * 1.2 : 44; // (clear of the buttons and the text on a phone)
+  g.font = font;
+  return { fs, cw_, n, W, H, x0, y0 };
+}
+// the minimap's panel as [left, top] px, or null when it isn't up (map-directory.js keeps the waypoint tracker clear of it)
+const minimapCorner = () => !showMap || mode === 'room' ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
+function minimap() {
+  if (!showMap || mode === 'room') return;
+  const { fs, cw_, n, W, H, x0, y0 } = minimapGeom(); g.font = fs + 'px monospace';
   g.fillStyle = 'rgba(0,0,0,0.82)'; g.fillRect(x0 - cw_ * 1.5, y0 - fs * 1.2, W + cw_ * 3, H + fs * 2.4);
   const ox = Math.floor(px), oy = Math.floor(py), tw = 2 * cw_;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { g.fillStyle = mapTile(ox + i - MAP_R, oy + j - MAP_R); g.fillRect(x0 + i * tw, y0 + j * fs, tw + 0.5, fs + 0.5); }
@@ -35054,7 +35083,9 @@ function drawHudInformation(worldFS){
   const meters = needMeters(),alert=needsAlert(),alertLines=alert?wrapText(alert.text,maxW):[];
   const alertHeight=alertLines.length?(FS+4)*alertLines.length+8:0;
   hudBottom = top + (lines.length + task_.length + 1) * FS + 14 + alertHeight;
-  if (!stadiumTVOn()) hudBottom += drawNavigationCompass(hudBottom); // (the TV picture's just the match)
+  // the waypoint tracker: up at the top, centred, unless the text block reaches across to it; then under the text
+  const textRight = Math.max(...[...lines, ...task_].map(l => g.measureText(l).width + 8), meters.reduce((t, m) => t + g.measureText(m[0] + '  ').width, 8), alertLines.length ? Math.min(maxW + 8, Math.max(...alertLines.map(s => g.measureText(s).width)) * 1.1 + 12) : 0);
+  if (!stadiumTVOn()) hudBottom += drawNavigationCompass(hudBottom, top, textRight); else navCompassBottom = 0; // (the TV picture's just the match)
   wantedHud();
   minimap();
   g.font=FS+'px monospace';const hotbarTop = hotbar();
@@ -35085,7 +35116,7 @@ function drawHudInformation(worldFS){
   const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
-  const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8);
+  const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
   for (const [ls, y0, col, cx] of [[prompt, pb - prompt.length * (FS + 4), '#ff8', TOUCH ? left / 2 + 6 : cv.width / 2],
                                    [msg, msgY, '#fff', cv.width / 2]]) {
     ls.forEach((s, k) => {
@@ -36720,7 +36751,17 @@ function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
   if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
-  return why === 'seen' ? '"Not with the cops watching!" The shutter stays down.' : why === 'wreck' ? '' : `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})`;
+  if (why === 'seen') return '"Not with the cops watching!" The shutter stays down.';
+  if (why === 'wreck') return '';
+  return `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: put it in your name (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
+}
+// X at the door, in a car you stole: papers in your name, and it's yours to keep
+function registerKey() {
+  if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y) || !registrable(me)) return false;
+  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3), true;
+  const [ok, line] = registerCar(me);
+  say(line, ok ? 6 : 3);
+  return true;
 }
 function startRespray() {
   const why = sprayRefusal(me);
@@ -41198,11 +41239,22 @@ function navigationBearing(t) {
   const p=mapPlayerLocation(),yaw=Math.atan2(mapDifference(t.y-p.y,MAP_WORLD.height),mapDifference(t.x-p.x,MAP_WORLD.width));
   return mod(yaw-(chaseOn?camYaw:a)+Math.PI,Math.PI*2)-Math.PI;
 }
-function drawNavigationCompass(top) {
+// the tracker along the top: at `high` (the top of the screen) if the HUD's text block, which ends at clearOf px from
+// the left, doesn't reach it; else under the text, at `top`. Returns the height it takes there (0 up top: the text
+// block's height is unchanged); navCompassBottom is where it ends either way, for the wanted stars to go under it
+let navCompassBottom=0;
+function drawNavigationCompass(top,high=top,clearOf=Infinity) {
+  navCompassBottom=0;
   const targets=navigationTargets();if(!targets.length)return 0;
-  const bar=TOUCH?touchBarBox():null,right=bar&&top<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;
-  const width=Math.min(420*uiScale(),right-16),left=(right-width)/2,cx=right/2,y=top+4,indoor=mode==='room';
-  const height=indoor?FS+12:FS*3+20,range=Math.PI/2,scale=(width/2-14)/range;
+  const indoor=mode==='room',height=indoor?FS+12:FS*3+20;
+  const barAt=t=>{const bar=TOUCH?touchBarBox():null;return bar&&t<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;};
+  const width_=r=>Math.min(420*uiScale(),r-16);
+  // up top: centred, or nudged right of centre to clear the text, as long as it stays left of the minimap
+  const map=typeof minimapCorner==='function'?minimapCorner():null,wide=barAt(high),w=width_(wide);
+  const limit=Math.min(wide-8,map&&map[1]<high+height+8?map[0]-8:Infinity),upLeft=Math.max((wide-w)/2,clearOf+8),up=upLeft+w<=limit;
+  if(up)top=high;
+  const right=barAt(top),width=up?w:width_(right),left=up?upLeft:(right-width)/2,cx=left+width/2,y=top+4;
+  const range=Math.PI/2,scale=(width/2-14)/range;
   const first=targets.find(t=>t.radius&&t.distance<t.radius*10)||targets[0];
   const distance=first.routed?mapRouteDistance():first.distance;
   const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
@@ -41230,7 +41282,8 @@ function drawNavigationCompass(top) {
   while(name.length>1&&g.measureText(prefix+name+suffix).width>width-20)name=name.slice(0,-2).trimEnd()+'…';
   const label=prefix+name+suffix;
   g.fillStyle=first.color;g.fillText(label,cx-g.measureText(label).width/2,y+(indoor?6:FS*2+14));g.restore();
-  return height+8;
+  navCompassBottom=y+height;
+  return up?0:height+8;
 }
 // Full map and city directory. M opens it directly; Pause can open it without changing the return destination.
 let bigMapEl = null, bigMapCv = null, bigMapSheet = null;
@@ -41797,6 +41850,7 @@ const DROPPED_ART = {
   duck: () => [['    __', '  <(o )___', '   ( ._> /', "    `---'"], (c, r) => c === '>' ? C(ORANGE, 15) : c === 'o' ? C(WHITE, 15) : C(YEL, 15)],
   sparklers: () => [['  |', '  |', '  |', '  |', '  |'], (c, r) => C(GRAY, 12)],
   key_car_hatch: () => KEYS_ART, key_car_sedan: () => KEYS_ART, key_car_sports: () => KEYS_ART,
+  key_car_suv: () => KEYS_ART, key_car_pickup: () => KEYS_ART, key_car_van: () => KEYS_ART,
   umbrella: () => [['     .', '    /|\\', '   / | \\', '  |  |  |', '  |==|==|', '  |  |  |', '   \\ | /', '    \\|/', '     |', '     |'],
     (c, r) => c === '=' ? C(WHITE, 14) : c === '|' && r > 7 ? C(GRAY, 12) : c === '.' ? C(GRAY, 14) : C(BLUE, 13)],
 };
@@ -42148,7 +42202,7 @@ const droppedHere = () => {
 // life size. ITEM_SIZE: its longer side in metres, by item, else by kind; fish go by their weight
 const ITEM_SIZE = {
   revolver:.32, apple: 0.08, luckycoin: 0.025, oldcoin: 0.03, wishcoins: 0.04, goldring: 0.025, pearl: 0.015, diamond: 0.05, redstring: 0.07, tigerbalm: 0.05,
-  key_car_hatch: 0.08, key_car_sports: 0.08, pocketwatch: 0.06, compass: 0.07, divewatch: 0.05, pocketknife: 0.1, fortunecookie: 0.07,
+  key_car_hatch: 0.08, key_car_sedan: 0.08, key_car_sports: 0.08, key_car_suv: 0.08, key_car_pickup: 0.08, key_car_van: 0.08, pocketwatch: 0.06, compass: 0.07, divewatch: 0.05, pocketknife: 0.1, fortunecookie: 0.07,
   cigarettes: 0.09, vape: 0.1, yoyo: 0.06, duck: 0.1, cityglobe: 0.12, replicastar: 0.1, trolleywheel: 0.12, tincan: 0.1,
   book: 0.18, soggybook: 0.18, vhs: 0.19, postcard: 0.15, vinyl: 0.31, spraypaint: 0.2, mysterybox: 0.2, dinotoy: 0.2, goldfish: 0.22,
   lantern: 0.3, firecrackers: 0.25, orrery: 0.35, boombox: 0.45, movinglamp: 0.45, skateboard: 0.8, rod: 1.4, carbonrod: 1.4,
@@ -43417,6 +43471,9 @@ Object.assign(DENSE, {
   key_car_hatch: dCarKeys,
   key_car_sedan: dCarKeys,
   key_car_sports: dCarKeys,
+  key_car_suv: dCarKeys,
+  key_car_pickup: dCarKeys,
+  key_car_van: dCarKeys,
   // the wire, its top two thirds coated silver; lit, it burns down from the tip, leaving grey ash (#) above the fizz
   sparklers: () => { const front = sparkBurn() * 9 - 7; return sculptSurface(10, 15, (x, y) => Math.abs(x) >= 0.2 ? null : y < front ? ['#', C(GRAY, 6)] : y < 2 ? ['=', C(WHITE, 13)] : ['|',C(GRAY,12),true]); },
   umbrella: () => sculptSurface(16, 19, (x, y) => { // furled, a strap round it, the hooked handle
@@ -46179,7 +46236,8 @@ function wantedHud() {
   g.font = s + 'px monospace';
   const fit = room_ / ((line.length + 2) * g.measureText('M').width);
   if (fit < 1) { s = Math.max(8, Math.floor(s * fit)); g.font = s + 'px monospace'; }
-  const w = g.measureText('M').width, y = phone ? Math.max(52, hudBottom + 6) : 44, x = phone ? w + 6 : cv.width / 2 - line.length * w / 2;
+  const w = g.measureText('M').width, nav = typeof navCompassBottom === 'number' ? navCompassBottom : 0, y = phone ? Math.max(52, hudBottom + 6, nav + 6) : Math.max(44, nav + 6 + s * .15), // (under the waypoint tracker if it's up: map-directory.js)
+     x = phone ? w + 6 : cv.width / 2 - line.length * w / 2;
   const flash = fract(T * 3) < 0.5, hue = wanted.seen ? (flash ? RED : BLUE) : flash ? WHITE : GRAY;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w, y - s * 0.15, (line.length + 2) * w, s * 1.3);
   artText([line], x, y, s, (c, r, k) => pend ? C(GRAY, 12) : c === '.' ? C(GRAY, 7) : C(hue, 15)); // flashing: you can't miss it
@@ -46968,7 +47026,7 @@ function raceArrow(x, y) { // which way the point is from where the car's facing
 function drawRaceHud() {
   raceSounds();
   const r = race; if (!r || mode === 'room') return;
-  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8);
+  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8, navCompassBottom + 8); // (under the waypoint tracker too: map-directory.js)
   const t = T - (r.goT ?? r.t0), s = r.spot;
   if (r.over) {
     const res = r.result || {};
@@ -47128,7 +47186,7 @@ function drawSpeedCamFlash() {
   const avg = mode === 'drive' && me ? avgRunSpeed(me) : null;
   if (avg != null) { // in an average-speed check: your average so far, red over the limit
     const kmh = camKmh(avg), txt = `AVERAGE SPEED CHECK   ${kmh} km/h`, font = Math.round(FS * 1.05) + 'px monospace';
-    g.save(); g.font = font; const w = g.measureText(txt).width, x = cv.width / 2 - w / 2, y = Math.max(cv.height * 0.08, hudBottom + 4);
+    g.save(); g.font = font; const w = g.measureText(txt).width, x = cv.width / 2 - w / 2, y = Math.max(cv.height * 0.08, hudBottom + 4, navCompassBottom + 4);
     g.fillStyle = 'rgba(0,0,0,0.65)'; g.fillRect(x - 8, y - 3, w + 16, FS * 1.05 + 6);
     g.fillStyle = avg > SPEEDCAM.limit + SPEEDCAM.grace ? '#f66' : '#fd4'; g.textBaseline = 'top'; g.fillText(txt, x, y); g.restore();
   }
@@ -66637,6 +66695,7 @@ onkeydown = e => {
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && registerKey()) return; // (a stolen car into your name, at a garage: damage-fx.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
@@ -67339,7 +67398,7 @@ function touchActions() {
     out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [...(/\bX: /.test(p) ? [['Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [...(/\bX: /.test(p) ? [[/X: put it in your name/.test(p) ? 'Register' : 'Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];

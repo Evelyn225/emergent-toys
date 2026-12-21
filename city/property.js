@@ -4,6 +4,7 @@
 // traffic), yours to get into without it being a crime, faster or slower depending on the model.
 const CAR_MODELS = {
   car_hatch: { body: GREEN, type: 'hatch' }, car_sedan: { body: BLUE, type: 'car' }, car_sports: { body: RED, type: 'sports' }, // (how each drives: VEHICLE_STATS, traffic.js)
+  car_suv: { body: GRAY, type: 'suv' }, car_pickup: { body: BRICK, type: 'pickup' }, car_van: { body: WHITE, type: 'van' }, // (not on the lot: stolen, then registered)
 };
 // a home is the apartment building on a lot (any cell of it: they share one SHOP), and how big a place you bought
 ITEMS.home_island = { name: 'Fern Island house', price: 6800, kind: 'home' };
@@ -40,6 +41,22 @@ function giveCarKeys(model) { // into your hands, or if they're full, your stora
   const k = { id: 'key_' + model, uses: 0 };
   if (inv.length < INV_SIZE) { carryItem(k, false); return 'Here are the keys (hold them, Q: it comes to you).'; }
   stored.push(k); return 'Your bag is full: the keys are in your storage unit.';
+}
+// putting a stolen car in your name: pulled up at an AUTO REPAIR's door in a street car you took, with no stars on you.
+// It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
+const REG_SHARE = 0.4;
+const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === (c.type || 'car')) || null;
+const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
+// a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
+const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
+  && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
+function registerCar(c) { // -> [done, what to say]
+  if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
+  if (wanted.stars) return [false, '"Not while the police are looking for it." Lose the heat first (a respray will).'];
+  const fee = registerFee(c), m = carModelOf(c);
+  if (!pay(fee)) return [false, `"Papers are ${fmt$(fee)}." You can't cover it.`];
+  c.owned = true; c.model = m; owned.cars.push(c);
+  return [true, `New plates and a registration in your name, no questions asked (${fmt$(fee)}). The ${ITEMS[m].name}'s yours (C on your map). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);

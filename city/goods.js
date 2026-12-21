@@ -47,9 +47,13 @@ const ITEMS = {
   // property (property.js): not carried, owned
   car_hatch: { name: 'old hatchback', price: 450, kind: 'car' }, car_sedan: { name: 'sedan', price: 1500, kind: 'car' },
   car_sports: { name: 'sports car', price: 4000, kind: 'car' },
+  // (not sold on the lot: only ever stolen off the street and put in your name at a garage, property.js registerCar)
+  car_suv: { name: 'SUV', price: 2400, kind: 'car' }, car_pickup: { name: 'pickup truck', price: 1800, kind: 'car' }, car_van: { name: 'van', price: 1100, kind: 'car' },
   // a car's keys (you get them with it; Q calls it round to you, see property.js). Not for sale, not worth anything
   key_car_hatch: { name: 'hatchback keys', price: 0, kind: 'keys', car: 'car_hatch' }, key_car_sedan: { name: 'sedan keys', price: 0, kind: 'keys', car: 'car_sedan' },
   key_car_sports: { name: 'sports car keys', price: 0, kind: 'keys', car: 'car_sports' },
+  key_car_suv: { name: 'SUV keys', price: 0, kind: 'keys', car: 'car_suv' }, key_car_pickup: { name: 'pickup keys', price: 0, kind: 'keys', car: 'car_pickup' },
+  key_car_van: { name: 'van keys', price: 0, kind: 'keys', car: 'car_van' },
   home_studio: { name: 'studio apartment', price: 1200, kind: 'home' }, home_loft: { name: 'loft', price: 4200, kind: 'home' },
   home_belle: { name: 'Belle Époque residence', price: 11000, kind: 'home' },
   // a change of look (nothing to carry: it's on you), which makes you harder to place (notoriety.js)

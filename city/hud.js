@@ -346,11 +346,19 @@ function mapTile(mx, my) {
   if (inGardens(wx, wy)) { const [gx, gy] = gardenLocal(wx, wy); return gardenPathDist(gx, gy) < 0.4 ? '#5a5038' : '#24662e'; }
   return MAP_COL[blockKind(Math.floor(worldCoord(mx) / 8), Math.floor(worldCoord(my) / 8))] || '#2a2a30';
 }
-function minimap() {
-  if (!showMap || mode === 'room') return;
-  const fs = Math.max(8, Math.round(cv.height / 100*uiScale())); g.font = fs + 'px monospace'; // ~270px across at 900 tall
+// where the minimap goes: its size and its corner (the panel round it is cw_ * 1.5 wider each side, fs * 1.2 taller)
+function minimapGeom() {
+  const fs = Math.max(8, Math.round(cv.height / 100*uiScale())), font = g.font; g.font = fs + 'px monospace'; // ~270px across at 900 tall
   const cw_ = g.measureText('M').width, n = MAP_R * 2 + 1, W = n * 2 * cw_, H = n * fs, x0 = Math.round(cv.width - W - 14 - (TOUCH && cv.width > cv.height ? TOUCH_PAD_W - 40 : 0)); // (sideways on a phone: left of the buttons)
   const y0 = TOUCH || cv.width < 700 || uiScale()>1 ? Math.max(56, hudBottom) + fs * 1.2 : 44; // (clear of the buttons and the text on a phone)
+  g.font = font;
+  return { fs, cw_, n, W, H, x0, y0 };
+}
+// the minimap's panel as [left, top] px, or null when it isn't up (map-directory.js keeps the waypoint tracker clear of it)
+const minimapCorner = () => !showMap || mode === 'room' ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
+function minimap() {
+  if (!showMap || mode === 'room') return;
+  const { fs, cw_, n, W, H, x0, y0 } = minimapGeom(); g.font = fs + 'px monospace';
   g.fillStyle = 'rgba(0,0,0,0.82)'; g.fillRect(x0 - cw_ * 1.5, y0 - fs * 1.2, W + cw_ * 3, H + fs * 2.4);
   const ox = Math.floor(px), oy = Math.floor(py), tw = 2 * cw_;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { g.fillStyle = mapTile(ox + i - MAP_R, oy + j - MAP_R); g.fillRect(x0 + i * tw, y0 + j * fs, tw + 0.5, fs + 0.5); }
@@ -467,7 +475,9 @@ function drawHudInformation(worldFS){
   const meters = needMeters(),alert=needsAlert(),alertLines=alert?wrapText(alert.text,maxW):[];
   const alertHeight=alertLines.length?(FS+4)*alertLines.length+8:0;
   hudBottom = top + (lines.length + task_.length + 1) * FS + 14 + alertHeight;
-  if (!stadiumTVOn()) hudBottom += drawNavigationCompass(hudBottom); // (the TV picture's just the match)
+  // the waypoint tracker: up at the top, centred, unless the text block reaches across to it; then under the text
+  const textRight = Math.max(...[...lines, ...task_].map(l => g.measureText(l).width + 8), meters.reduce((t, m) => t + g.measureText(m[0] + '  ').width, 8), alertLines.length ? Math.min(maxW + 8, Math.max(...alertLines.map(s => g.measureText(s).width)) * 1.1 + 12) : 0);
+  if (!stadiumTVOn()) hudBottom += drawNavigationCompass(hudBottom, top, textRight); else navCompassBottom = 0; // (the TV picture's just the match)
   wantedHud();
   minimap();
   g.font=FS+'px monospace';const hotbarTop = hotbar();
@@ -498,7 +508,7 @@ function drawHudInformation(worldFS){
   const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
-  const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8);
+  const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
   for (const [ls, y0, col, cx] of [[prompt, pb - prompt.length * (FS + 4), '#ff8', TOUCH ? left / 2 + 6 : cv.width / 2],
                                    [msg, msgY, '#fff', cv.width / 2]]) {
     ls.forEach((s, k) => {

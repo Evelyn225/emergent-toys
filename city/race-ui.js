@@ -67,7 +67,7 @@ function raceArrow(x, y) { // which way the point is from where the car's facing
 function drawRaceHud() {
   raceSounds();
   const r = race; if (!r || mode === 'room') return;
-  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8);
+  const fs = Math.round(FS * 1.15), font = fs + 'px monospace', big = Math.round(FS * 4) + 'px monospace', y0 = Math.max(cv.height * 0.12, hudBottom + 8, navCompassBottom + 8); // (under the waypoint tracker too: map-directory.js)
   const t = T - (r.goT ?? r.t0), s = r.spot;
   if (r.over) {
     const res = r.result || {};

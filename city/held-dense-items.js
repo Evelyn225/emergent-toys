@@ -867,6 +867,9 @@ Object.assign(DENSE, {
   key_car_hatch: dCarKeys,
   key_car_sedan: dCarKeys,
   key_car_sports: dCarKeys,
+  key_car_suv: dCarKeys,
+  key_car_pickup: dCarKeys,
+  key_car_van: dCarKeys,
   // the wire, its top two thirds coated silver; lit, it burns down from the tip, leaving grey ash (#) above the fizz
   sparklers: () => { const front = sparkBurn() * 9 - 7; return sculptSurface(10, 15, (x, y) => Math.abs(x) >= 0.2 ? null : y < front ? ['#', C(GRAY, 6)] : y < 2 ? ['=', C(WHITE, 13)] : ['|',C(GRAY,12),true]); },
   umbrella: () => sculptSurface(16, 19, (x, y) => { // furled, a strap round it, the hooked handle
