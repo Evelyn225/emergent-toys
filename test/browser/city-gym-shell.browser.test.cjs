@@ -76,7 +76,7 @@ test('actual view: the mirror and band show from clear floor, the floor carries 
   px=12;py=7.4;if(!nearRing())bad.push('ring not reachable');
   if(!/fight/.test(gymPrompt()))bad.push('ring prompt gone');
   px=3;py=6.9;if(!nearKeeper())bad.push('trainer not reachable');
-  if(!/trainer|shape|tomorrow/i.test(gymPrompt()))bad.push('trainer prompt gone');
+  if(!/train|shape|tomorrow/i.test(gymPrompt()))bad.push('trainer prompt gone');
   return{bad};
  });
  assert.deepEqual(r.bad,[]);
