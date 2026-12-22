@@ -17,6 +17,7 @@ test('wet and snowy driving adds mild slip and braking distance, keeps parking e
       const [roadX,roadY]=citySourcePoint(41,73);
       if(isWater(roadX,roadY))throw new Error('Driving fixture must start on dry land');
       paused=true;clearWanted();cars.length=people.length=footCops.length=0;mode='drive';
+      settings.driveAssist=1; // (tuned with the aids on, the old default: off, a full-lock turn at 72 km/h let go of spins most cars)
       for(let y=roadY-5;y<roadY+9;y++)for(let x=roadX-5;x<roadX+11;x++)map[idx(x,y)]=0;
       lampsB.forEach(b=>b.length=0);solidsB.forEach(b=>b.length=0);
       function reset(surface,speed=2){
