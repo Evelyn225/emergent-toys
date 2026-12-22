@@ -36,8 +36,8 @@ test('sliding heats the tyres and wears them, cooked ones grip less, and they co
   const { ev } = loadCity(); setup(ev);
   const cruise = json(ev, 'tyreRun(2, () => ({ f: .3 }), 10).tyres');
   assert.ok(cruise.heat.every(h => h < 0.4) && cruise.wear.every(w => w < 0.001), `just driving: ${JSON.stringify(cruise)}`);
-  // donuts: full lock, handbrake on and off, foot down, for 12 s
-  const slid = json(ev, "tyreRun(2, t => ({ f: 1, s: 1, hand: (t % 1.5) < .4 }), 12, undefined, 'sports').tyres");
+  // drifting round in circles: a flick of the handbrake, then full lock and foot down for 12 s (the aids hold the slide)
+  const slid = json(ev, "tyreRun(2, t => ({ f: 1, s: 1, hand: t < .5 }), 12, undefined, 'sports').tyres");
   assert.ok(Math.max(slid.heat[2], slid.heat[3]) > 1, `the back ones cooked: ${JSON.stringify(slid)}`);
   assert.ok(slid.wear[2] > 20 * cruise.wear[2] + 0.005, `and worn: ${JSON.stringify(slid.wear)}`);
   ev(`var cooked = { tyres: ${JSON.stringify(slid)} }`);

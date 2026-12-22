@@ -11,6 +11,19 @@ Status:
     under a per-car angle (about 43° saloon, 53° sports, 37° van), acting on where the slide is heading 0.3 s out, from
     the moment the handbrake comes off, and partly while it's held above 43 km/h. A long pull at a crawl is still a
     handbrake turn. Scales with the Driving aids slider; at 0 the cars spin as before.
+  - Drift hold and catching it yourself (after play-testing: with the aids on, a drift you were steering through a
+    turn got pulled straight; with them off the car spun far too easily). With the aids on the stability control
+    goes by the stick, not by where the front wheels point (its own counter-steer had read as you asking to go
+    straight and killed the rotation). It still helps a car that's pushing wide round and still keeps the tail in
+    on the power. Once a drift's been started on the handbrake above 36 km/h, steering into the turn holds the slide
+    at an angle set by how much lock and throttle you give it: about 25° in the saloon at full lock and full throttle
+    (38° sports car, 22° van). The car goes round far tighter than on the grip: 170° in 3 s from 72 km/h, against
+    105°. Half lock, a shallower slide; let go of the wheel or lift off and it straightens up in under a second;
+    opposite lock ends it. Aids on or off: counter-steering a slide now turns the wheels as far as the slide needs,
+    the usual lock past the way the front's going. The speed-shrunk lock had capped opposite lock at about 7° at
+    72 km/h, so you couldn't catch a 30° slide with the keys. A slide also grows less suddenly (`slideDamp`), so
+    there's time to catch it. Off, the saloon recovers from a short handbrake flick; a sports car left alone still
+    spins.
 - #3 in part: cruisers in close pursuit and rejoining traffic drive on the tyre model above a crawl (`steerCruiser`,
   traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
   manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency
