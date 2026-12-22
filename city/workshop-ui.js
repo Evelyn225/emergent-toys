@@ -171,7 +171,7 @@ function openWorkshop(tab) {
     if (b.dataset.pack) {
       const key = +b.dataset.pack,part=w.parts.find(p=>p.key===key);
       if(netHomeBenchBusy(home,{key:part?.bench??key}))return say('Someone is using this equipment.',3);
-      if (w.parts.find(p=>p.key===key)?.crop) return say('Harvest this plant before packing up the rack.',3);
+      if (w.parts.find(p=>p.key===key)?.crop) return say('Harvest the plant first.',3);
       w.parts = w.parts.filter(p=>p.key!==key && p.bench!==key); refreshWorkshopRoom();
     }
     if (result) say(result[1], 5);
@@ -185,7 +185,7 @@ function beginWorkshopPlacement(id) {
   if (!w || !WORKSHOP_PARTS[id] || w.owned[id] <= w.parts.filter(p=>p.id===id).length) return;
   hidePanel(workshopEl); workshopPlacement = { id, home, a: 0, held }; held = -1;
   lockMouse();
-  say('Walk and look to position it. E places; Q / left click rotates; Esc cancels.', 5);
+  say('E: place   Q / click: rotate   Esc: cancel', 5);
 }
 function workshopCandidate() {
   const placement = workshopPlacement;
@@ -222,7 +222,7 @@ function placeWorkshopPart() {
   const w = workshopState(workshopPlacement.home), {ok,...part}=p;
   w.parts.push({...part,key:w.next++});
   endWorkshopPlacement(); refreshWorkshopRoom(); saveGame();
-  say(`${cap(WORKSHOP_PARTS[p.id].name)} set down. E at the cupboard for the next piece.`,4);
+  say(`${cap(WORKSHOP_PARTS[p.id].name)} placed. Next piece: E at the cupboard.`,4);
 }
 function workshopKey(e) {
   if (e.repeat || !workshopPlacement) return false;

@@ -115,7 +115,7 @@ test('the new prizes all do something', () => {
   const { ev, j } = fresh();
   const use = (id, near = '{}') => j(`(inv.length = 0, inv.push({ id: '${id}', uses: ITEMS['${id}'].uses || 0 }), held = 0, useHeld(Object.assign({ headlines: ['x'] }, ${near})))`);
   assert.strictEqual(use('yoyo')[1], 'whirr'); assert.ok(ev('fx.yoyo') > 0);
-  assert.strictEqual(use('duck', '{ water: true }')[0], 'You float the duck on the water a while, then fish it back out.');
+  assert.strictEqual(use('duck', '{ water: true }')[0], 'The duck floats. You fish it back out.');
   assert.strictEqual(use('duck')[1], 'squeak');
   assert.strictEqual(use('harmonica')[1], 'harmonica');
   ev('money = 0'); for (let k = 0; k < 30; k++) use('harmonica', '{ person: {} }');

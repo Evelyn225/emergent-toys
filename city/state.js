@@ -33,6 +33,8 @@ function loadSettings() {
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* not saved, still applied */ } }
 loadSettings();
+// (messages: one short sentence. What happened, then the number or key you need, about 60 characters at most. Don't
+// narrate the scene; people talking say one line)
 const say = (s, t = 3) => { msgText = s; msgT = t; };
 
 // ---- money: you start with $100; taxis, the subway, the el and street food cost, favours pay

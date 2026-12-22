@@ -42,7 +42,7 @@ function nearBoat() {
 const nearOffice = () => mode === 'walk' && Math.abs(rel(px - MARINA.office.x)) < 0.8 && Math.abs(rel(py - MARINA.office.y)) < 0.6;
 const boatTitle = b => `the ${BOAT_KINDS[b.kind].name} '${b.name}'`;
 function marinaPrompt() {
-  if(oceanFrozen() && (mode==='sea'||nearBoat()||nearOffice()))return mode==='sea'?'FROZEN OCEAN · E: step off onto the ice':'MARINA: frozen in for winter. Ice skate shops beside the jetty.';
+  if(oceanFrozen() && (mode==='sea'||nearBoat()||nearOffice()))return mode==='sea'?'FROZEN OCEAN · E: step off onto the ice':'MARINA: frozen in. Ice skates sold by the jetty.';
   if (mode === 'sea') {
     const k = BOAT_KINDS[sea.kind];
     if (landingSpot(sea)) return Math.abs(sea.v) > 0.25 ? 'Slow down to step off' : `E: tie up and step off${sea.hired && inMarina(sea.x, sea.y) ? ' (return rental)' : ''}`;
@@ -50,7 +50,7 @@ function marinaPrompt() {
     return typeof TOUCH !== 'undefined' && TOUCH ? `stick: throttle / helm; full forward: cruise; back: brake   ${speed}` : `W throttle | Shift: cruise | S brake / astern | A/D steer | mouse: look around | V: camera   ${speed}`;
   }
   const b = nearBoat();
-  if (!b) return nearOffice() ? (marinaOpen() ? 'MARINA: boats by the trip or to buy, down on the jetty.' : 'MARINA: shut. Open 7am till 9pm.') : '';
+  if (!b) return nearOffice() ? (marinaOpen() ? 'MARINA: rent or buy boats on the jetty' : 'MARINA: shut. Open 7am till 9pm.') : '';
   const k = BOAT_KINDS[b.kind], nm = boatTitle(b);
   if (b.deal === 'mine' || b.deal === 'stolen') return `E: take ${nm} out`;
   if (b.deal === 'rent' && b.hired) return `E: continue your trip in ${nm}`;
@@ -62,32 +62,32 @@ function useMarina() { // true if E did something
   if (mode === 'sea') { leaveBoat(); return true; }
   const b = nearBoat();
   if (!b) return false;
-  if(oceanFrozen()){say('The ocean is frozen. Boats stay tied up until spring.',3);return true;}
+  if(oceanFrozen()){say('Frozen in. No boats until spring.',3);return true;}
   const k = BOAT_KINDS[b.kind];
-  if (b.deal === 'rent' && b.hired) { boardBoat(b); say(`You cast off. Return the '${b.name}' to the marina when you're finished.`, 3); return true; }
+  if (b.deal === 'rent' && b.hired) { boardBoat(b); say(`You cast off. Return the '${b.name}' to the marina.`, 3); return true; }
   if (b.deal === 'mine' || b.deal === 'stolen') { boardBoat(b); say(b.deal === 'mine' ? `You cast off the '${b.name}'.` : 'Back at the helm of your ill-gotten boat.', 3); return true; }
-  if (b.deal === 'private') { say("Somebody's boat. Not for hire. (L to hotwire it, if you're that kind of person.)", 3); return true; }
+  if (b.deal === 'private') { say("Not for hire. (L: hotwire it)", 3); return true; }
   if (!marinaOpen()) { say('The marina\'s shut. Open 7am till 9pm.', 3); return true; }
   if (b.deal === 'rent') {
     if (!pay(k.rent)) { say(`That's ${fmt$(k.rent)} for the trip.`); return true; }
     b.hired = true; boardBoat(b);
     const controls = typeof TOUCH !== 'undefined' && TOUCH ? 'Stick to steer; full forward to cruise, back to brake.' : 'W to go, A/D to steer. Hold Shift to cruise; S to brake.';
-    say(`"Have her back in one piece." Return the ${k.name} to the marina when you're finished. ${controls}`, 5);
+    say(`Return the ${k.name} to the marina when you're done. ${controls}`, 5);
     return true;
   }
   if (!pay(k.price)) { say(`The '${b.name}' is ${fmt$(k.price)}. You have ${fmt$(money)}.`, 3); return true; }
   b.deal = 'mine';
-  say(`Sold! The '${b.name}' is yours. She stays tied up wherever you leave her. E to take her out.`, 4);
+  say(`The '${b.name}' is yours. E: take her out.`, 4);
   return true;
 }
 function stealBoat() { // L beside a boat that isn't yours: true if it did
   const b = nearBoat();
   if (!b || b.deal === 'mine' || b.deal === 'stolen' || b.hired) return false;
-  if(oceanFrozen()){say('Frozen in. You cannot drive a boat on the ice.',3);return true;}
+  if(oceanFrozen()){say('Frozen in.',3);return true;}
   b.deal = 'stolen'; b.hired = false;
   const seen = crime('boattheft', b.x, b.y);
   boardBoat(b);
-  say(`You pry the panel off, twist two wires together, and the engine coughs into life.${seen === 'cop' ? ' A whistle blows on the promenade.' : seen ? ' Somebody on the jetty is on the phone.' : ''}`, 4);
+  say(`Hotwired.${seen === 'cop' ? ' A cop saw you.' : seen ? ' Somebody\'s calling it in.' : ''}`, 4);
   return true;
 }
 function boardBoat(b) {
@@ -110,15 +110,15 @@ function leaveBoat() {
   if(oceanFrozen())b.v=0;
   if (Math.abs(b.v) > 0.25) return say('Slow down first.', 2);
   const at = landingSpot(b);
-  if (!at) return say('Nowhere to step off. Pull up alongside a jetty or the sea wall.', 3);
+  if (!at) return say('Pull up to a jetty or the sea wall.', 3);
   a = Math.atan2(rel(at[1] - b.y), rel(at[0] - b.x)); [px, py] = at; mode = 'walk'; sea = null; b.v = 0;
   if (b.hired) {
     if (inMarina(b.x, b.y)) {
       const s = SLOTS[b.slot];
       b.hired = false; Object.assign(b, { x: s.x, y: s.y, hx: s.hx, hy: s.hy });
       say('You tie her up and hand the keys back.', 3);
-    } else say(`You tie up the '${b.name}'. She's waiting for your return trip.`, 3);
-  } else say(b.deal === 'mine' ? `You tie up the '${b.name}'. She'll be here when you get back.` : 'You tie her up and walk away whistling.', 3);
+    } else say(`'${b.name}' tied up. It's still your rental.`, 3);
+  } else say(b.deal === 'mine' ? `'${b.name}' tied up.` : 'You tie her up and walk away whistling.', 3);
 }
 // out on the water: nothing solid at the hull's corners (the shore, a jetty, a bridge, a moored boat)
 const navigable = (x, y, allowIce = false) => (allowIce || !oceanFrozen()) && seaAt(x, y) && (isWater(x, y) || !!roadBridgeAt(x,y) || !!airportBridgeAt(x,y)) && !roadBridgePierAt(x,y);

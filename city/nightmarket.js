@@ -13,7 +13,7 @@ function marketPrompt(o) {
   return `E: ${o.word} stall`;
 }
 function useMarket(o) {
-  if (!nightMarketOpen(tod)) return say(pick(['A tarp\'s roped down over it. The market sets up after dark.', 'Nothing yet. Come back after eight.']), 2);
+  if (!nightMarketOpen(tod)) return say(pick(['Closed. The market opens after dark.', 'Nothing yet. Come back after eight.']), 2);
   if (o.word === 'GOLDFISH') return pay(GOLDFISH_FEE) ? startGame('goldfish', 'arcade') : say(`"${fmt$(GOLDFISH_FEE)} a net, love."`, 2);
   if (o.word === 'FORTUNES') return pay(FORTUNE_FEE) ? say(tellFortune(), 7) : say(`"The spirits want ${fmt$(FORTUNE_FEE)}. So do I."`, 2);
   return openShop(o.word, stockFor('', o.word));

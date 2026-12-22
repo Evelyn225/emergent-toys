@@ -55,7 +55,7 @@ test('E and drop place on an extra Belle shelf, save the board, and let you take
  assert.equal(await p.evaluate(()=>interactionFocus()?.kind),'home-display');await p.keyboard.press('KeyE');assert.equal(await p.evaluate(()=>homeRecord().decor.length),0);assert.ok(await p.evaluate(()=>inv.some(it=>it.id==='apple'&&!it.shelfPlacement)));
  await p.evaluate(()=>{px=10.9;py=2.5;a=-Math.PI/2;pitch=((1.2-interactionEye())/(2.5-1.536))*projY/rows;held=inv.findIndex(it=>it.id==='apple');render(0);});await p.keyboard.press('KeyX');assert.equal(await p.evaluate(()=>homeRecord().decor[0].shelfPlacement.level),1);assert.equal(await p.evaluate(()=>dropped.length),0);
  // An oversized held object stays in your hands after a failed placement.
- await p.evaluate(()=>{carryItem({id:'rod',uses:0});held=inv.length-1;px=10.5;render(0);});await p.keyboard.press('KeyE');assert.equal(await p.evaluate(()=>heldItem()?.id),'rod');assert.match(await p.evaluate(()=>msgText),/does not fit/);
+ await p.evaluate(()=>{carryItem({id:'rod',uses:0});held=inv.length-1;px=10.5;render(0);});await p.keyboard.press('KeyE');assert.equal(await p.evaluate(()=>heldItem()?.id),'rod');assert.match(await p.evaluate(()=>msgText),/doesn't fit/);
  // Empty-handed access opens the shelf panel at the aimed board, not the
  // designated display spot on the opposite side of the room.
  await p.evaluate(()=>{held=-1;px=10.5;render(0);});await p.keyboard.press('KeyE');await p.locator('[data-take="0"]').click();assert.ok(await p.evaluate(()=>inv.some(it=>it.id==='apple'&&!it.shelfPlacement)));

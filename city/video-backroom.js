@@ -56,8 +56,8 @@ function videoBackroomTick(){
  if(videoMusicRoom&&(videoMusicRoom!==r||!r.tv||!r.videoTape))stopVideoTapeMusic();
  if(r.kind==='video'){
   const inside=px>=9&&py<4.5,dt=clamp(T-(r.videoTick??T),0,.1);r.videoTick=T;
-  if(inside&&r.videoCustomer&&!r.videoSeen){r.videoSeen=true;r.videoExitAt=T+.9;say('The customer freezes. "I’m just… looking for the documentaries."',5);}
-  if(r.videoSeen&&!inside&&r.videoInside&&!r.videoRemarked){r.videoRemarked=true;say('The clerk gives you a look. "Find what you were looking for?"',4);}
+  if(inside&&r.videoCustomer&&!r.videoSeen){r.videoSeen=true;r.videoExitAt=T+.9;say('"I’m just… looking for the documentaries."',5);}
+  if(r.videoSeen&&!inside&&r.videoInside&&!r.videoRemarked){r.videoRemarked=true;say('"Find what you were looking for?"',4);}
   r.videoInside=inside;
   const p=r.videoCustomer;
   if(p&&!p.dead&&r.videoExitAt!=null&&T>r.videoExitAt){
@@ -71,9 +71,9 @@ function videoBackroomTick(){
  }
 }
 function videoRentalUse(t){
- if(inv.length>=INV_SIZE)return say('Your bag is full. Make room for one more questionable decision.',3);
- if(!pay(6))return say('The rental is $6. Even artistic research has a budget.',3);
- carryItem({id:'vhs_afterhours_'+t.index,uses:0});saveGame();say('The clerk silently slides you a plain brown bag. "Due back Tuesday."',4);
+ if(inv.length>=INV_SIZE)return say('Your bag is full.',3);
+ if(!pay(6))return say('You can\'t afford the rental ($6).',3);
+ carryItem({id:'vhs_afterhours_'+t.index,uses:0});saveGame();say('A plain brown bag. "Due back Tuesday."',4);
 }
 function videoTapeNearby(){
  if(mode!=='room'||!room)return false;
@@ -85,10 +85,10 @@ function videoTapePrompt(){
  return videoPlayableTape(heldItem()) ? (room.tv&&room.videoTape===heldItem().id?' · Q: eject tape':' · Q: play VHS') : '';
 }
 function videoTapeUse(it){
- if(!videoTapeNearby())return ['A VHS tape. Press Q near a TV at home, or in your hotel or motel room.',null];
- if(room.videoTape===it.id&&room.tv){room.videoTape=null;return ['You eject the tape. Back to regular television.','click'];}
+ if(!videoTapeNearby())return ['Press Q near a TV to play it.',null];
+ if(room.videoTape===it.id&&room.tv){room.videoTape=null;return ['Tape ejected.','click'];}
  room.videoTape=it.id;room.tv=true;room.videoTapeStart=T;room.videoMusicAt=-1;videoBackroomTick();
- return [it.id==='vhs'?'The tape clicks in. Mist, pines, a waterfall… FIR CREEK.':'The tape clicks in. A sax-like honk. The entire picture says [ CENSORED ].','click'];
+ return [it.id==='vhs'?'The tape clicks in. Mist, pines, a waterfall… FIR CREEK.':'The whole picture says [ CENSORED ].','click'];
 }
 function videoTapeFrame(id,u,v,time){
  if(id!=='vhs'){

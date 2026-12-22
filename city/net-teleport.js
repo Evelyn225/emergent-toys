@@ -7,9 +7,9 @@ function netTeleportFrame(now){if(netTeleports)for(const [id,r]of netTeleports)i
 function netTeleportCanMove(){return ['walk','room','roof','elplat'].includes(mode)&&!sleep&&!game&&!wanted.busted;}
 function netTeleportRequest(p,dir){
   if(!net.on||!p.hello||p.mismatch)return;
-  if(dir==='to'&&!netTeleportCanMove())return say('Leave your vehicle or activity before teleporting.',3);
+  if(dir==='to'&&!netTeleportCanMove())return say('Leave your vehicle or activity first.',3);
   const id=netRandomId();netTeleports.set(id,{peer:p.id,dir,incoming:false,until:netNow()+30});
-  net.tx.send('teleport',{op:'request',id,dir},p.id);netLog(`Teleport request sent to ${p.name}. They have 30 seconds to accept.`);
+  net.tx.send('teleport',{op:'request',id,dir},p.id);netLog(`Teleport request sent to ${p.name} (30 s).`);
 }
 function netTeleportShow(el){
   const list=el.querySelector('[data-np="requests"]');if(!list)return;
@@ -55,7 +55,7 @@ function netTeleportPlace(peer){
 function netTeleportAnswer(id,ok){
   const r=netTeleports.get(id),p=r&&net.peers.get(r.peer);if(!p||!r.incoming||r.until<netNow())return;
   if(!ok){net.tx.send('teleport',{op:'decline',id},p.id);netTeleports.delete(id);return;}
-  if(r.dir==='here'&&!netTeleportCanMove())return say('Leave your vehicle or activity before teleporting.',3);
+  if(r.dir==='here'&&!netTeleportCanMove())return say('Leave your vehicle or activity first.',3);
   if(r.dir==='to'){
     const place=netTeleportPlace(p);if(!place)return say('There is no safe arrival spot here.',3);
     net.tx.send('teleport',{op:'move',id,place},p.id);netTeleports.delete(id);
@@ -79,7 +79,7 @@ function netTeleportApply(place,from){
   for(const k in K)K[k]=0;
   if(interior){const {kind,...extra}=interior;enterRoom(kind,extra,place.spawn);if(!roomOpen(px,py))[px,py]=room.def.spawn||[room.W/2,room.H-1.6];}
   else if(v){net.invites.set(from,v);[px,py]=v.door||[v.cell%N+.5,Math.floor(v.cell/N)+.5];netEnterAsGuest(v);}else{room=null;me=null;mode='walk';[px,py]=land;a=netNum(place.a)?place.a:0;pitch=0;}
-  closeNetPlayers();say(place.entrance?'Teleport accepted. You arrive at their building entrance.':'Teleport accepted. You arrive beside your friend.',3);net.sendT=0;
+  closeNetPlayers();say(place.entrance?'Teleported to their building.':'Teleported to your friend.',3);net.sendT=0;
 }
 function netTeleportMessage(type,d,from,p,now){
   if(type!=='teleport')return false;

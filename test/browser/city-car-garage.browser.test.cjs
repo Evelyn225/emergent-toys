@@ -65,7 +65,7 @@ test('garage: tuning and looks fitted to your own car, paid for, drawn, and kept
       out.stolen = sprayPrompt();
       return out;
     });
-    assert.ok(r.at && /E: the garage/.test(r.prompt), `the prompt: ${r.prompt}`);
+    assert.ok(r.at && /E: garage/.test(r.prompt), `the prompt: ${r.prompt}`);
     assert.ok(r.open, 'E opens it');
     assert.equal(r.home.length, 10, `ten pages: ${r.home}`);
     assert.match(r.tyresPage, /tyres/);
@@ -90,7 +90,7 @@ test('garage: tuning and looks fitted to your own car, paid for, drawn, and kept
     assert.ok(r.drawn.green && r.drawn.chrome && r.drawn.wing && r.drawn.kit, JSON.stringify(r.drawn));
     assert.deepEqual(r.saved.tune, { turbo: 'kit', engine: 'remap' });
     assert.equal(r.saved.look.rims, 'chrome'); assert.equal(r.saved.look.wing, 'wing'); assert.equal(r.saved.look.kit, 'race');
-    assert.match(r.stolen, /E: respray and fix it up/);
+    assert.match(r.stolen, /E: respray and repair/);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -27,8 +27,8 @@ function nearAircraft() {
 function enterAircraft(c) {
   const T_ = PLANE_TYPES[c.type];
   if (c.owed) { // the insurance's excess, from last time
-    if (!pay(AIR_EXCESS)) return say(`The hangar won't release your ${T_.name} till the insurance excess is paid: ${fmt$(AIR_EXCESS)}.`, 4);
-    c.owed = false; say(`You settle the insurance excess on the ${T_.name}: ${fmt$(AIR_EXCESS)}.`, 3);
+    if (!pay(AIR_EXCESS)) return say(`Pay the ${fmt$(AIR_EXCESS)} insurance excess to get your ${T_.name} back.`, 4);
+    c.owed = false; say(`Paid the ${fmt$(AIR_EXCESS)} excess on the ${T_.name}.`, 3);
   }
   const theft = !c.owned && !c.stolen;
   if (c.type === 'airliner') c.gate = null; // (the airline's lost it)
@@ -37,12 +37,12 @@ function enterAircraft(c) {
   airCamYaw = c.yaw; px = c.x; py = c.y; airMouse[0] = airMouse[1] = airStick[0] = airStick[1] = 0;
   const up = settings.invertY ? 'down' : 'up', click = TOUCH || mouseCaptured() ? '' : '   (click to take it with the mouse)';
   const stick = TOUCH ? 'LEFT STICK' : 'MOUSE', w = TOUCH ? 'POWER +' : 'W', ws = TOUCH ? 'POWER +/-' : 'W/S';
-  say(T_.heli ? `You climb into the ${T_.name}. The rotor starts to turn.   ${stick}: turn, and ${up} to climb   ${ws} forward and back${click}` :
-    `You climb into the ${T_.name}.   ${stick} flies it: ${up} to climb, sideways to bank   ${w}: throttle up; past ${Math.round(T_.vr * 36)} km/h, ${TOUCH ? 'stick' : 'mouse'} ${up} to lift off${click}`, 6);
+  say(T_.heli ? `${stick}: turn, ${up} to climb   ${ws} forward and back${click}` :
+    `${stick}: ${up} to climb, sideways to bank   ${w}: throttle up; past ${Math.round(T_.vr * 36)} km/h, ${TOUCH ? 'stick' : 'mouse'} ${up} to lift off${click}`, 6);
   if (theft) { // not yours: the tower's on the radio to the police before you're off the ground
     c.stolen = true; addWanted('planetheft', c.x, c.y, true);
-    say(T_.price ? `You climb into the ${T_.name} and get it started. The radio crackles: "Unauthorised movement on stand ${c.id}. Police are on the way."` :
-      `You shut the door on the empty cabin and spool up the engines. The tower: "ASCII City heavy at the gate, you are NOT cleared to push. Police are on the way."   (S backs it off the gate)`, 6);
+    say(T_.price ? `Radio: "Unauthorised movement on stand ${c.id}. Police on the way."` :
+      `Tower: "You are NOT cleared to push. Police on the way."   (S backs it off the gate)`, 6);
   }
 }
 // buying the one you're standing by: it's yours, kept where you leave it (and saved)
@@ -50,10 +50,10 @@ function buyAircraft(c) {
   const T_ = PLANE_TYPES[c.type];
   if (!T_.price) return say(`The airline isn't selling.`, 2);
   if (c.stolen && !c.owned) return say('Not one you\'ve just stolen.', 2);
-  if (!pay(T_.price)) return say(`The ${T_.name} is ${fmt$(T_.price)}. You can't cover it.`, 3);
+  if (!pay(T_.price)) return say(`You can't afford the ${T_.name} (${fmt$(T_.price)}).`, 3);
   c.owned = true; c.forSale = false; saveGame();
   if (actx) sfxUse('click');
-  say(`The ${T_.name} is yours. Keys, logbook, and a full tank. Park it anywhere: it stays where you leave it.`, 5);
+  say(`The ${T_.name} is yours. It stays where you park it.`, 5);
 }
 function aircraftPrompt(c) {
   const T_ = PLANE_TYPES[c.type];
@@ -148,9 +148,9 @@ function airCrash(c) {
   pilot = null; c.state = 'parked'; mode = 'walk'; px = x; py = y; a = Math.atan2(rel(c.y - y), rel(c.x - x)); pitch = 0; body.z = body.vz = 0;
   const blown = c.blown; delete c.blown;
   if (c.stolen && !blown) newsEvent('planecrash', c.x, c.y);
-  if (hurt(hurtBy)) return passOut(blown ? 'It blew apart in the air with you still in it. They found you in the wreckage, somehow alive.' : 'Pulled from the wreck of an aircraft. Lucky to be alive.');
+  if (hurt(hurtBy)) return passOut(blown ? 'Your aircraft blew up in the air.' : 'Pulled from a plane wreck.');
   if (needs.health < 35) needs.warned = 'weak'; // (you know)
-  say(blown ? 'It blows apart around you. You come to in the wreckage, burnt and half deaf, somehow alive.' : 'You come down hard. You crawl out of the wreck before it goes up.', 5);
+  say(blown ? 'It blows up around you. You survive, just.' : 'You crawl out before it blows.', 5);
 }
 // into the bay: it sinks, and you swim for the nearest dry land
 function airDitch(c) {
@@ -158,7 +158,7 @@ function airDitch(c) {
   if (c.stolen) newsEvent('planecrash', c.x, c.y);
   if (c.sinkT == null) c.sinkT = T;
   swimAshore(c.x, c.y);
-  hurt(15); say('It goes under. You kick free of the cockpit and swim for the nearest shore, and drag yourself out, soaked.', 6);
+  hurt(15); say('It sinks. You swim ashore.', 6);
 }
 // out of the water at the nearest land to (x, y), looking inland
 function swimAshore(x, y) {
@@ -180,8 +180,8 @@ function stepAirWrecks(dt) {
   for (const c of aircraft) if (c.sinkT != null) c.z = -Math.min(0.5, (T - c.sinkT) * 0.12); // (going under)
   for (let k = aircraft.length - 1; k >= 0; k--) if (aircraft[k].sinkT != null && T - aircraft[k].sinkT > 4 && aircraft[k] !== pilot && !aircraft[k].home) aircraft.splice(k, 1);
   for (const c of stepFleet(px, py, pilot)) if (c.owned) { // yours, replaced on the insurance
-    if (pay(AIR_EXCESS)) say(`The insurers have a new ${PLANE_TYPES[c.type].name} waiting on its stand at the airport. The excess: ${fmt$(AIR_EXCESS)}.`, 5);
-    else { c.owed = true; say(`The insurers have a new ${PLANE_TYPES[c.type].name} on its stand at the airport, for when you can pay the ${fmt$(AIR_EXCESS)} excess.`, 5); }
+    if (pay(AIR_EXCESS)) say(`Insurance replaced your ${PLANE_TYPES[c.type].name}. It's at the airport. Excess: ${fmt$(AIR_EXCESS)}.`, 5);
+    else { c.owed = true; say(`A new ${PLANE_TYPES[c.type].name} is at the airport once you pay the ${fmt$(AIR_EXCESS)} excess.`, 5); }
   }
   if ((airSmokeT -= dt) > 0) return;
   airSmokeT = 0.12;
@@ -258,12 +258,12 @@ function airDash() {
 // the interceptors (fighters.js): what you hear about them, on the radio and otherwise
 function fighterNews(ev) {
   for (const e of ev) {
-    if (e === 'scramble') say('The radio: "Unidentified aircraft, this is the air force. Two interceptors are on their way to you. Land at once."', 6);
-    else if (e === 'six') { say('BANDIT ON YOUR SIX! Bank hard, or get down low among the rooftops.', 3); if (actx) for (let k = 0; k < 4; k++) tone(actx.currentTime + k * 0.18, 1400, 0.1, 0.05, 'square'); }
+    if (e === 'scramble') say('Radio: "Air force. Two interceptors inbound. Land at once."', 6);
+    else if (e === 'six') { say('BANDIT ON YOUR SIX! Bank hard or get low.', 3); if (actx) for (let k = 0; k < 4; k++) tone(actx.currentTime + k * 0.18, 1400, 0.1, 0.05, 'square'); }
     else if (e === 'hit') { say('Hit! Rounds slamming into the airframe.', 1.5); if (actx) { playClip('crash', 0.25); tone(actx.currentTime, 90, 0.2, 0.08, 'sawtooth'); } }
-    else if (e === 'toolow') say('They pull up: too low over the rooftops to take the shot.', 2);
-    else if (e === 'breakoff') say('The fighters break off, circle once, and climb away.', 4);
-    else if (e === 'bingo') say('"Bingo fuel, returning to base." The fighters peel away.', 4);
+    else if (e === 'toolow') say('Too low for them to shoot.', 2);
+    else if (e === 'breakoff') say('The fighters break off.', 4);
+    else if (e === 'bingo') say('The fighters are out of fuel and head home.', 4);
     if (e === 'guns' && actx) gunBurst();
   }
 }
@@ -308,16 +308,16 @@ function bailOut() {
   if (T_.eject) { // the Comet's seat: a rocket under you, up and clear of the tail, and the chute opens by itself
     body.vz = 25; chute.autoT = T + 1.6;
     if (actx) { burst(actx.currentTime, 0.5, [filt('lowpass', 900, 0.7)], 0.35); playClip('crash', 0.3); }
-    return say('BANG! The seat fires you up and out through the canopy. The chute will open by itself.', 4);
+    return say('Ejected. The chute opens by itself.', 4);
   }
   if (actx) playClip('crash', 0.15);
-  say(`You jump.   SPACE: pull the cord${body.z > CHUTE_AUTO * 10 ? ' (it opens by itself at 150m)' : ''}`, 4);
+  say(`You jump.   SPACE: pull the cord${body.z > CHUTE_AUTO * 10 ? ' (opens by itself at 150m)' : ''}`, 4);
 }
 function pullCord() {
   if (!chute || chute.open) return;
   chute.open = true; chute.openT = T; body.peak = body.z;
   if (actx) { burst(actx.currentTime, 0.35, [filt('bandpass', 500, 0.7)], 0.25); tone(actx.currentTime, 90, 0.2, 0.08); }
-  say('The canopy snaps open over you.   A/D or mouse: steer   W: faster down   S: flare', 4);
+  say('Chute open.   A/D or mouse: steer   W: faster down   S: flare', 4);
 }
 function stepChute(dt) {
   if (!(body.z > 0 || body.vz > 0)) return chuteDown(); // (down: stepBody has done the landing, and any hurt)
@@ -342,9 +342,9 @@ function chuteDown() {
   if (mode === 'room') return; // (passed out on the way down: the hospital has you)
   if (isWater(px, py) || overWater(px, py)) { // in the bay: swim for it
     swimAshore(px, py);
-    return say('Splashdown. You cut yourself free of the lines and swim for the nearest shore.', 5);
+    return say('Splashdown. You swim ashore.', 5);
   }
-  if (was.open) say(mode === 'roof' ? 'You flare and set down on the roof. Not bad.' : 'You flare, run out the landing, and gather up the canopy.', 4);
+  if (was.open) say(mode === 'roof' ? 'You flare and set down on the roof. Not bad.' : 'Clean landing.', 4);
 }
 // the empty aircraft: a plane's nose drops and it goes in; a helicopter's rotor winds down and it falls
 function stepAbandoned(dt) {

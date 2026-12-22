@@ -198,7 +198,7 @@ function devItems() {
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }
 function devGive(id) {
-  if (inv.length >= INV_SIZE) return say(`Your bag is full (${INV_SIZE}). Drop something first, or use Other: empty your pockets.`, 3);
+  if (inv.length >= INV_SIZE) return say(`Your bag is full (${INV_SIZE}). Drop something first.`, 3);
   const item=ITEMS[id];
   carryItem({ id, uses: item.kind==='gun'?CYLINDER:item.uses||0, ...(item.kg?{kg:Math.round((item.kg[0]+item.kg[1])*5)/10}:{}), ...(item.cooked?{q:'fine'}:{}) }); say(`Spawned ${aOrSome(ITEMS[id].name)}.`, 2);
 }

@@ -9,8 +9,8 @@ const eventToday = kind => EVENTS.find(([d, , , k]) => k === kind && d === weekd
 let toldEvent = '';
 function stepEvents(dt) {
   const fw = eventToday('fireworks'), key = dayNum + ':fw';
-  if (fw && tod >= 20 && tod < 21 && toldEvent !== key + ':soon') { toldEvent = key + ':soon'; say('Fireworks over the bay at 9 tonight. Head down to the waterfront.', 5); }
-  if (fw && tod >= 21 && tod < 21.1 && toldEvent !== key + ':go') { toldEvent = key + ':go'; say(weather === 'storm' ? 'The fireworks are off: too much wind.' : 'BOOM. The fireworks have started over the bay.', 4); }
+  if (fw && tod >= 20 && tod < 21 && toldEvent !== key + ':soon') { toldEvent = key + ':soon'; say('Fireworks over the bay tonight at 9.', 5); }
+  if (fw && tod >= 21 && tod < 21.1 && toldEvent !== key + ':go') { toldEvent = key + ':go'; say(weather === 'storm' ? 'The fireworks are off: too much wind.' : 'The fireworks have started over the bay.', 4); }
   stepFireworks(dt);
 }
 

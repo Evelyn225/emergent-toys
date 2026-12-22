@@ -57,7 +57,7 @@ function netRaceUse() {
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T, bet };
   net.tx.send('raceAsk', { spot: s.id, bet }, them.id);
-  say(`You flash your lights at ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. If they press E, you're on.`, 4);
+  say(`Race offered to ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. Waiting for them.`, 4);
   return true;
 }
 // sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
@@ -76,7 +76,7 @@ function netRaceMessage(type, data, from, p) {
     if (race || mode !== 'drive' || !me) return true;
     const bet = Number.isInteger(data.bet) && data.bet > 0 && data.bet <= (typeof RACE_BET === 'object' ? RACE_BET.max : 0) ? data.bet : 0; // (a stake a side: race-bets.js)
     net.raceInvite = { from, name: p.name, spot: s.id, t: T, bet };
-    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race${bet ? `, ${fmt$(bet)} a side` : ''}? E to take them on.`, 5);
+    if (raceSpotNear() === s) say(`${p.name} wants to race${bet ? `, ${fmt$(bet)} a side` : ''}. E: accept`, 5);
     return true;
   }
   if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
@@ -127,6 +127,6 @@ function netGhostMessage(type, data, from, p, now) {
   }
   const run = ghostRun(), g = ghostFromPeer(data, p.name || 'Someone', from);
   if (g && run && run.id === data.id && ghostFor(run) === g && settings.ghosts !== false)
-    say(`${p.name || 'Someone'}'s best is on the line with you: ${g.secs.toFixed(2)} s.`, 4);
+    say(`${p.name || 'Someone'}'s ghost joins you: ${g.secs.toFixed(2)} s.`, 4);
   return true;
 }

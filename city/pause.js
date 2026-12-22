@@ -146,9 +146,9 @@ function buildPause() {
     if (b.dataset.act === 'map') openBigMap();
     if (b.dataset.act === 'appearance') openAppearance('pause');
     if (b.dataset.act === 'multiplayer') openNetMenu(); // (net.js)
-    if (b.dataset.act === 'cancel-courier' && cancelCourier()) { saveGame(); say('You call dispatch and hand the parcel back. No pay, no hard feelings.', 4); closePause(true); }
+    if (b.dataset.act === 'cancel-courier' && cancelCourier()) { saveGame(); say('Delivery cancelled. No pay.', 4); closePause(true); }
     if(b.dataset.act==='end-emergency'){endEmergencyShift();closePause(true);}
-    if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('You call it off. The light goes back on: someone else will flag you down soon.', 4); closePause(true); }
+    if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('Fare cancelled. Your light\'s back on.', 4); closePause(true); }
     if (b.dataset.act === 'newgame') { if (b.dataset.sure) newGame(); else { b.dataset.sure = 1; b.textContent = 'Start over: lose your money, things, home and car? Click again'; } }
     if (b.dataset.toggle) settings[b.dataset.toggle] = !settings[b.dataset.toggle];
     if (b.dataset.detail) { settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)

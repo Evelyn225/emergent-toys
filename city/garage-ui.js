@@ -104,8 +104,8 @@ function garageChoose(k) {
   const P = GARAGE_PAGES[garagePage], o = P.opts(c)[k];
   if (!o) return;
   if (o.on) return say('That\'s what it has.', 2);
-  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
-  if (o.price > money) return say(`"That's ${fmt$(o.price)}." You can't cover it.`, 3);
+  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!"', 3);
+  if (o.price > money) return say(`You can't afford that (${fmt$(o.price)}).`, 3);
   if (P.id === 'paint') { P.pick(c, o); return; } // (paid for in startRespray)
   if (!P.pick(c, o)) return;
   if (o.price) pay(o.price);

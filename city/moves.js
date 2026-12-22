@@ -126,8 +126,8 @@ function stepBody(dt) {
       const dmg = fallHurt(fell);
       if (dmg > 0) {
         if (actx) playClip('ground-impact', 0.32);
-        if (hurt(dmg)) passOut(`You fell ${Math.round(fell)} meters. Somebody called an ambulance. You're lucky to be alive.`);
-        else say(fell > 15 ? 'You hit the ground hard. Something in your ankle goes crunch.' : 'Oof. You land hard.', 3);
+        if (hurt(dmg)) passOut(`You fell ${Math.round(fell)} meters.`);
+        else say(fell > 15 ? 'Hard landing. You hurt your ankle.' : 'Oof. You land hard.', 3);
       }
     }
   } else if (T - (body.landedAt ?? -9) > HOP_KEEP) body.hop = Math.max(1, (body.hop || 1) - dt * 2.5); // on the ground: a moment, then the speed bleeds off
@@ -213,7 +213,7 @@ function stepElImpact(from,t0,t1) {
   if(!elTrainImpact(from,outdoorFeet(),t0,t1,height))return;
   if(actx)playClip('ground-impact',.6);
   plat=ride=null;
-  passOut('You were hit by an elevated train. Somebody called an ambulance.');
+  passOut('Hit by an elevated train.');
 }
 const onRoofLot = () => !roofLot || roofLot.has(idx(Math.floor(px), Math.floor(py)));
 // any other roof: the fire escape, down the side of the building to the nearest bit of sidewalk

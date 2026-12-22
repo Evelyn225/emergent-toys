@@ -23,7 +23,7 @@ test('flashed only over 60 km/h, only on its stretch of road, once a pass; the f
   assert.equal(ev('through(2.5, 1.25)'), null, 'on the sidewalk past it, not the road');
   const hit = JSON.parse(ev('JSON.stringify(through(1.8))'));
   assert.deepEqual(hit, { why: 'posted', kmh: 65, amt: 100 }, '65 km/h: $40 and $4 a km/h over 50');
-  assert.match(ev('msgText'), /Flash: 65 km\/h in a 50 .*\$100\.00 fine is in the post to your place/);
+  assert.match(ev('msgText'), /Flash: 65 km\/h in a 50 .*\$100\.00 fine in the post/);
   assert.equal(ev('through(2)'), null, 'the same camera rests a few seconds');
   ev('T += 5');
   assert.equal(JSON.parse(ev('JSON.stringify(through(2, -0.4))')).kmh, 72, 'the other way, the other lane: flashed too');
@@ -35,7 +35,7 @@ test('flashed only over 60 km/h, only on its stretch of road, once a pass; the f
 test('not your car: the fine goes to its owner; a cruiser or ambulance with its lights on: no fine', () => {
   const ev = scene({ owned: false });
   assert.equal(JSON.parse(ev('JSON.stringify(through(2.5))')).why, 'stolen');
-  assert.match(ev('msgText'), /Not your car: the fine goes to whoever it's registered to/);
+  assert.match(ev('msgText'), /Not your car, not your fine/);
   ev('T += 5; me.patrol = true; me.siren = true');
   assert.equal(JSON.parse(ev('JSON.stringify(through(2.5))')).why, 'duty');
   ev('T += 5; me.siren = false');
@@ -59,7 +59,7 @@ test('the post at home: paid in order while the money lasts, once each time you 
   assert.deepEqual(JSON.parse(ev('JSON.stringify(camFines.owed.map(f => f.amt))')), [100, 200, 130]);
   ev('money = 350; mode = "room"; room = { mine: true }; stepSpeedCams()');
   assert.equal(ev('money'), 50, 'the first two, not the third');
-  assert.match(ev('msgText'), /3 letters on the mat: speed camera fines\. You pay \$300\.00; \$130\.00 more when you have it/);
+  assert.match(ev('msgText'), /3 letters on the mat: speed camera fines\. Paid \$300\.00, \$130\.00 still owed/);
   ev('money = 500; msgText = ""; stepSpeedCams()');
   assert.equal(ev('money'), 500, 'not again while you stay in');
   ev('room = null; mode = "walk"; stepSpeedCams(); mode = "room"; room = { mine: true }; stepSpeedCams()');
@@ -84,7 +84,7 @@ test('late fees: a letter a week overdue when you open it is half as much again,
   ev('dayNum = 10; through(1.8); T += 5; dayNum = 15; through(2.5)'); // $100 on day 10, $200 on day 15
   ev('dayNum = 17; money = 0; mode = "room"; room = { mine: true }; stepSpeedCams()');
   assert.deepEqual(JSON.parse(ev('JSON.stringify(camFines.owed.map(f => [f.amt, !!f.late]))')), [[150, true], [200, false]], 'the first is a week old: $100 to $150');
-  assert.match(ev('msgText'), /2 letters on the mat: speed camera fines \(1 with a late fee\), \$350\.00\. You can't cover it yet/);
+  assert.match(ev('msgText'), /2 letters on the mat: speed camera fines \(1 with a late fee\), \$350\.00\. You can't pay yet/);
   ev('room = null; mode = "walk"; stepSpeedCams(); dayNum = 30; money = 1000; mode = "room"; room = { mine: true }; stepSpeedCams()');
   assert.equal(ev('money'), 1000 - 150 - 300, 'the first not charged again; the second late now too');
   // saved with its late fee, and not charged again after a load
@@ -106,7 +106,7 @@ test('an average-speed check: timed from one gantry to the other, either way; of
   // 54 km/h the whole way: started, nothing at the end
   let r = JSON.parse(ev('JSON.stringify(along(1.5, 99, 141))'));
   assert.deepEqual(r.map(o => o.why), ['start', 'under']);
-  assert.match(ev('msgText'), /Average speed check: 50 km\/h for the next 400 m/);
+  assert.match(ev('msgText'), /Average speed check: 50 km\/h for 400 m/);
   // 72 km/h: fined at the far end, by the average
   r = JSON.parse(ev('JSON.stringify(along(2, 99, 141))'));
   assert.deepEqual(r.at(-1), { why: 'posted', kmh: 72, amt: 130 });

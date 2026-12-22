@@ -213,7 +213,7 @@ function roomSearchLead(dt) {
       }
     }
   }
-  if (roomLead && !roomLead.warned && roomLead.arriveAt - T < 6 && roomLead.arriveAt - T > ROOM_ENTRY_DELAY) { roomLead.warned = true; say('Sirens, right outside. Car doors. They\'re coming in.', 3); }
+  if (roomLead && !roomLead.warned && roomLead.arriveAt - T < 6 && roomLead.arriveAt - T > ROOM_ENTRY_DELAY) { roomLead.warned = true; say('Police outside. They\'re coming in.', 3); }
   if (roomLead && T >= roomLead.arriveAt) {
     for (let i = 0; i < roomLead.count; i++)
       roomCops.push({ x: roomLead.door[0], y: roomLead.door[1], targetX: wanted.roomX, targetY: wanted.roomY, path: [], pathT: 0, searchT: 0, searchI: 0, sees: false });

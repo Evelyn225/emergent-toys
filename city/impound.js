@@ -65,10 +65,10 @@ function impoundTow(got) { // (after you're out of it: outOfCar)
   return done.length ? ` Your ${done.map(impoundName).join(' and your ')} ${done.length > 1 ? 'are' : 'is'} in the police impound (${fmt$(IMPOUND.fee)} to get ${done.length > 1 ? 'each' : 'it'} back).` : '';
 }
 // at the clamped car: E pays the release fee
-const impoundPrompt = c => `E: pay the release fee for your ${impoundName(c)} (${fmt$(c.impound.fee)})`;
+const impoundPrompt = c => `E: release your ${impoundName(c)} (${fmt$(c.impound.fee)})`;
 function impoundUse(c) {
-  if (!pay(c.impound.fee)) return say(`The release fee's ${fmt$(c.impound.fee)}. You're short.`, 3);
+  if (!pay(c.impound.fee)) return say(`You can't afford the release fee (${fmt$(c.impound.fee)}).`, 3);
   delete c.impound;
-  say(`You pay the ${fmt$(IMPOUND.fee)} release fee. An officer comes out, unlocks the clamp and hands you a receipt. "Drive carefully."`, 4);
+  say(`Paid the ${fmt$(IMPOUND.fee)} release fee. "Drive carefully."`, 4);
   if (typeof saveGame === 'function') saveGame();
 }

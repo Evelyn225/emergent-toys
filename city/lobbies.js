@@ -54,7 +54,7 @@ const WALKUP_LANDING = (() => {
 })();
 const walkupTint = r => r.district === 'chinatown' || r.district === 'shotengai' ? RED : GREEN;
 ROOM_DEFS.walkup = { grid: boxRoom(7, 10, { '4,0': 'E', '5,0': 'E' }), light: 0.6, floor: 'checker', ceil: 'pendant', height: 3.4, stairs: WALKUP_STAIRS, ex: 4.85, exReach: 1.2,
-  upPrompt: 'E: up the stairs to the roof', upSay: 'You climb flight after flight, and shoulder open the roof door.',
+  upPrompt: 'E: up the stairs to the roof', upSay: 'The roof.',
   liftWall: (i, u, uStep, z, d, mx, my, L) => { // the roof door, up on the landing, and the sign over it
     const s = WALKUP_STAIRS;
     if (wallText(i, u, uStep, z, d, 'ROOF ^', 4.85, s.rise + 2.2, 0.16, 0.22, C(GREEN, 15))) return;

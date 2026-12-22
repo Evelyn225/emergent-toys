@@ -72,7 +72,7 @@ test('eating it: perfect fills you more than burnt, and leaves you well fed (hun
   ev('var f0 = needs.food; stepNeeds(60, true); var fedDrop = f0 - needs.food; fx.fed = 0; f0 = needs.food; stepNeeds(60, true); var plainDrop = f0 - needs.food');
   assert.ok(Math.abs(ev('fedDrop') * 2 - ev('plainDrop')) < 1e-6, 'half the pace');
   assert.match(ev("clearInventory(); carryItem({ id: 'toast', uses: 2, q: 'burnt' }); useHeld({ indoors: true })[0]"), /burnt|Black/);
-  assert.match(ev("clearInventory(); carryItem({ id: 'onion', uses: 0 }); useHeld({ indoors: true })[0]"), /cook|pan/, 'you don\'t eat an onion like an apple');
+  assert.match(ev("clearInventory(); carryItem({ id: 'onion', uses: 0 }); useHeld({ indoors: true })[0]"), /cook|pan/i, 'you don\'t eat an onion like an apple');
 });
 
 test('somewhere to cook out of doors: two beach grills, one in a park, a campfire on Lighthouse Island, all on dry ground and solid', () => {

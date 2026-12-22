@@ -1,7 +1,7 @@
 // Temporary, deliberately fantastical screen effects. Timers use simulation seconds, never wall-clock time.
 const DRUG_EFFECTS = {
-  weed: { duration: 80, label: 'green haze', line: 'You use a little weed. The city takes a long, warm breath.', sound: 'drag' },
-  neon: { duration: 65, label: 'Neon vision', line: 'You take a Neon packet. The edges of the city start remembering where they were.', sound: 'sip' }
+  weed: { duration: 80, label: 'green haze', line: 'The city takes a long, warm breath.', sound: 'drag' },
+  neon: { duration: 65, label: 'Neon vision', line: 'The edges of the city start to glow.', sound: 'sip' }
 };
 const drugEffects = { weed: 0, neon: 0, weedIn: 0, neonIn: 0, cooldown: 0 };
 ITEMS.joint = {name:'joint',price:0,kind:'smoke',uses:1,weed:true};
@@ -16,7 +16,7 @@ function prepareJoint(it) {
   animateHeldUse(it);
   if(it.uses===1) {inv[inv.indexOf(it)]=joint;held=inv.indexOf(joint);}
   else {it.uses--;carryItem(joint);}
-  return ['You take out a joint. Q / left click to light it, then take drags with empty hands.','page'];
+  return ['Q / click: light the joint','page'];
 }
 function takeSmokeDrag() {
   if(fx.smokeKind==='joint') {
@@ -24,7 +24,7 @@ function takeSmokeDrag() {
     addDrugEffect('weed',fx.smokeQuality,.15);drugEffects.cooldown=1.2;
   }
   cigTip=1;
-  return [fx.smokeKind==='joint'?'You take a drag of the joint. The city breathes with you.':'You take a drag.','drag'];
+  return [fx.smokeKind==='joint'?'The city breathes with you.':'You take a drag.','drag'];
 }
 function lightJoint(it) {
   if(fx.smoke>0)return takeSmokeDrag();
@@ -32,7 +32,7 @@ function lightJoint(it) {
   addDrugEffect('weed',it.q,.75);drugEffects.cooldown=1.2;
   fx.smoke=55;fx.pipe=false;fx.smokeKind='joint';fx.smokeQuality=it.q;cigTip=1;
   removeInventoryAt(inv.indexOf(it));held=-1;
-  return ['You light the joint. Q / left click with empty hands takes a drag.','light'];
+  return ['Lit. Q / click with empty hands: take a drag','light'];
 }
 function consumeDrug(it) {
   const effect=DRUG_EFFECTS[it?.id];

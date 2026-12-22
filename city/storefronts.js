@@ -292,8 +292,8 @@ const nearGacha = () => mode === 'room' && room.props.find(s => s.gacha && Math.
 function turnGacha() {
   if (!pay(GACHA_PRICE)) return say(`It's ${fmt$(GACHA_PRICE)} a go.`);
   const id = pick(GACHA_TOYS);
-  if (carryItem({ id, uses: ITEMS[id].uses || 0 }) < 0) { earn(GACHA_PRICE); return say('Your bag\'s full. You put the coins back in your pocket.'); }
-  say(`Clunk. A capsule rolls out: a ${ITEMS[id].name}!`, 3);
+  if (carryItem({ id, uses: ITEMS[id].uses || 0 }) < 0) { earn(GACHA_PRICE); return say('Your bag is full.'); }
+  say(`A ${ITEMS[id].name}!`, 3);
 }
 function gachaWall(i, u, uStep, z, d, mx, my, L) {
   if (frontWindow(i, u, uStep, z, d, my, L)) return true;

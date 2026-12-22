@@ -116,12 +116,12 @@ function roomFixtureUse(t) {
   if (t.kind === 'tap') {
     t.tap.on = !t.tap.on;
     if (actx) burst(actx.currentTime, t.tap.on ? .5 : .12, [filt('bandpass', 2800, .8)], t.tap.on ? .07 : .03);
-    if (!t.tap.on) return say('You turn the tap off. It drips once, and stops.', 2);
+    if (!t.tap.on) return say('Tap off.', 2);
     if (needs.drink < 70 && !heldItem()) { // (empty-handed and thirsty: you cup your hands under it)
       needs.drink = Math.min(100, needs.drink + 15);
-      return say('You cup your hands under the tap and drink. Cold, and a bit metallic.', 3);
+      return say('You drink from the tap.', 3);
     }
-    return say(pick(['The tap coughs, then runs clear.', 'Water drums into the basin.', 'You run the tap. It takes a moment to get cold.']), 2);
+    return say(pick(['The tap coughs, then runs clear.', 'Water drums into the basin.', 'Tap on.']), 2);
   }
   const on = !roomLightsOn();
   setRoomLights(on);

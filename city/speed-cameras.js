@@ -110,7 +110,7 @@ function stepAvgCams(car) {
       const gAl = from ? z.len : 0;
       if (Math.abs(al - gAl) < SPEEDCAM.gate && (from ? dir < 0 : dir > 0)) {
         avgRun = { zone: z, from, t0: T };
-        say(`Average speed check: 50 km/h for the next ${z.len * 10} m.`, 3);
+        say(`Average speed check: 50 km/h for ${z.len * 10} m.`, 3);
         return { why: 'start', zone: z.id };
       }
     }
@@ -146,16 +146,16 @@ function speedCamCaught(c, car, avgKmh = null, avgStreet = '') { // (avgKmh: an 
   const kmh = avgKmh ?? camKmh(car.v), street = avgStreet || streetName(c.x, c.y) || 'the street', amt = camFine(kmh);
   const what = avgKmh != null ? 'Average speed' : 'Flash';
   if ((car.patrol || car.ev) && car.siren) return { why: 'duty', kmh }; // (on a call, lights going: no fine)
-  if (!car.owned) { say(`${what}: ${kmh} km/h on ${street}. Not your car: the fine goes to whoever it's registered to.`, 4); return { why: 'stolen', kmh }; }
+  if (!car.owned) { say(`${what}: ${kmh} km/h on ${street}. Not your car, not your fine.`, 4); return { why: 'stolen', kmh }; }
   camFines.count++;
   if (!camHasHome()) {
     const paid = Math.min(Math.max(0, money), amt); money -= paid; camFines.paid += paid;
     if (paid < amt) camFines.owed.push({ day: dayNum, amt: amt - paid, kmh, street }); // (the rest waits for a home to post it to)
-    say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine${paid ? ', taken from your account' : ''}.`, 4);
+    say(`${what}: ${kmh} km/h in a 50 on ${street}. ${fmt$(amt)} fine${paid ? ' paid' : ''}.`, 4);
     return { why: 'fined', kmh, amt, paid };
   }
   camFines.owed.push({ day: dayNum, amt, kmh, street });
-  say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine is in the post to your place.`, 4);
+  say(`${what}: ${kmh} km/h in a 50 on ${street}. ${fmt$(amt)} fine in the post.`, 4);
   return { why: 'posted', kmh, amt };
 }
 // a week overdue and it's half as much again (once): the final notice
@@ -171,7 +171,7 @@ function camOpenPost() {
   const left = camFines.owed.slice(k); camFines.owed = left; camFines.paid += paid;
   const owe = left.reduce((t, f) => t + f.amt, 0);
   const letters = (n === 1 ? 'A letter on the mat: a speed camera fine' : `${n} letters on the mat: speed camera fines`) + (late ? ` (${late === n ? (n === 1 ? 'a final notice, with a late fee' : 'final notices, with late fees') : `${late} with a late fee`})` : '');
-  say(paid ? `${letters}. You pay ${fmt$(paid)}${owe ? `; ${fmt$(owe)} more when you have it` : ''}.` : `${letters}, ${fmt$(owe)}. You can't cover it yet.`, 5);
+  say(paid ? `${letters}. Paid ${fmt$(paid)}${owe ? `, ${fmt$(owe)} still owed` : ''}.` : `${letters}, ${fmt$(owe)}. You can't pay yet.`, 5);
   return { paid, owe };
 }
 

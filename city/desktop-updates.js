@@ -25,7 +25,7 @@ async function checkDesktopUpdates() {
     if (!response.ok) throw new Error('Release check failed');
     desktopUpdate = desktopReleaseUpdate(await response.json(), window.__ASCII_CITY_VERSION__);
     desktopUpdateState = desktopUpdate ? 'available' : 'current';
-    if (desktopUpdate) say(`ASCII City ${desktopUpdate.version} is available. Open the pause menu to download it.`, 8);
+    if (desktopUpdate) say(`Update ${desktopUpdate.version} available in the pause menu.`, 8);
   } catch (error) {
     desktopUpdateState = 'unavailable';
   } finally {

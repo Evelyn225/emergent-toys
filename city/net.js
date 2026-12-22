@@ -77,7 +77,7 @@ async function netJoin(codeIn, nameIn) {
   netHomeReset(); netTeleportReset();
   tx.onJoin = netPeerJoined; tx.onLeave = netPeerLeft; tx.onMessage = netReceive;
   tx.onError = text => { netLog('A connection failed (' + text + '). Their network may need a relay server.', null, '#f96'); netMenuShow(); };
-  netLog(`You're in room "${code}". Invite friends with the link from the multiplayer menu.`);
+  netLog(`You're in room "${code}".`);
   netStatus(`In room "${code}". Waiting for others...`);
 }
 function netLeave() {
@@ -371,7 +371,7 @@ function netCarUse() { // (actions.js, on E: true if it was about another player
   if (!c) return false;
   if (!c.parked) return netAskRide(c), true;
   if (c.locked) return say(`That's ${netOwnerName(c)}'s car. It's locked.`, 3), true;
-  if (c.wrecked) return say('It\'s a wreck. Nobody\'s driving that anywhere.', 3), true;
+  if (c.wrecked) return say('It\'s wrecked.', 3), true;
   if (net.claiming) return true;
   net.claiming = { id: c.netId, t: netNow() };
   net.tx.send('claim', { id: c.netId }, c.owner);
@@ -494,7 +494,7 @@ function netGetOut() {
   const R_ = net.ride;
   if (R_.craft) {
     const p = net.peers.get(R_.peer), s = p && netViewOf(p);
-    if (R_.craft !== 'air' && !netLandNear(px, py, 0.6)) return say('Not out here. Wait till they pull in to the side.', 2);
+    if (R_.craft !== 'air' && !netLandNear(px, py, 0.6)) return say('Wait until they pull over.', 2);
     if (p) net.tx.send('rideOut', { id: R_.id }, p.id);
     return netEject(R_.craft === 'air' && s && s.z - walkGround(px, py) > 0.3 ? '' : 'You climb out.');
   }
@@ -637,7 +637,7 @@ function netGunMessage(type, data, from, p, now) {
 function netShotDown(by, cause = 'shot') {
   net.knocked = null;
   net.tx.send('down', { by: by.id, x: px, y: py, z: netSelfZ(), a, rk: netRoomKey(), cause });
-  passOut(cause === 'car' ? `Hit by a car. ${by.name} was driving, they say.` : `Gunshot wounds. Someone called ${by.name} did this, they say.`);
+  passOut(cause === 'car' ? `Run over by ${by.name}.` : `Shot by ${by.name}.`);
 }
 function netDrawShots() { // (gun-ui.js's drawShots: their shots, a streak from them to where it stopped)
   if (!net.on) return;
@@ -682,15 +682,15 @@ function netHookMessage(type, data, from, p, now) {
     if (mode !== 'walk' || skatingNow() || net.hooked || sleep || wakeT || netAway() || net.peaceful) { net.tx.send('unhook', { why: 'no' }, from); return true; }
     net.hooked = { by: from, t: 0, haul: false, struggle: 0, d0: Math.max(0.15, netViewOf(p) ? Math.hypot(rel(netViewOf(p).x - px), rel(netViewOf(p).y - py)) : 0.5), keys: false };
     body.seat = null;
-    say(`${p.name}'s fishing line has you by the coat! (Space or E, again and again: work it loose)`, 4);
+    say(`${p.name} hooked your coat! (mash Space or E)`, 4);
     return true;
   }
   if (type === 'reel') { if (net.hooked && net.hooked.by === from) { net.hooked.haul = true; say(`${p.name} starts reeling you in!`, 2); } return true; }
   // unhook: from the angler (they let go: you're free) or from the one you'd hooked (they're free)
   if (net.hooked && net.hooked.by === from) { net.hooked = null; if (data && data.why === 'snap') say('The line snaps tight and you pull free.', 2); return true; }
   if (net.hooking === from && fishing && fishing.who && fishing.who.netPeer === from) {
-    const why = data && data.why, msg = why === 'free' ? `${p.name} works the hook loose and glares at you.` : why === 'reeled' ? `${p.name} is at your feet. They yank the hook out and shove it back at you.`
-      : why === 'snag' ? 'The line snags on the corner and they pull free.' : why === 'no' ? 'The hook doesn\'t catch.' : `${p.name} is off your line.`;
+    const why = data && data.why, msg = why === 'free' ? `${p.name} works the hook loose and glares at you.` : why === 'reeled' ? `${p.name} is at your feet and pulls the hook out.`
+      : why === 'snag' ? 'They pull free.' : why === 'no' ? 'The hook doesn\'t catch.' : `${p.name} is off your line.`;
     netHookLetGo(fishing, msg);
   }
   return true;
@@ -711,9 +711,9 @@ function netHookFrame(dt) { // every frame: both ends of a line
   if (!h.haul && h.t > NET_HOOK_SLACK) return free('free', 'The hook works itself loose.');
   const ex = rel(s.x - px), ey = rel(s.y - py), d = Math.hypot(ex, ey) || 1;
   if (h.haul) { // in you come, staggering, the way you'd reel in anyone
-    if (d < .1) return free('reeled', pick([`"Are you out of your MIND?" You yank the hook out and shove it back at ${p.name}.`, 'At their feet, you tug yourself free.']));
+    if (d < .1) return free('reeled', pick([`You hand ${p.name} their hook back.`, 'At their feet, you tug yourself free.']));
     const step = Math.min(d - .09, HOOK_HAUL * dt * (.7 + .3 * Math.sin(T * 9))), nx = worldCoord(px + ex / d * step), ny = worldCoord(py + ey / d * step);
-    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) return free('snag', 'The line snags on the corner and you pull free.');
+    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) return free('snag', 'You pull free.');
     px = nx; py = ny;
   } else if (d > h.d0 + .08) { px = worldCoord(px + ex / d * (d - h.d0 - .08)); py = worldCoord(py + ey / d * (d - h.d0 - .08)); } // (held at the end of the line)
 }
@@ -935,7 +935,7 @@ function netGiftFrame(now) {
 function netInvite(p) {
   const near = h => { const d = h.door || [h.cell % N + 0.5, Math.floor(h.cell / N) + 0.5]; return Math.hypot(rel(d[0] - px), rel(d[1] - py)); };
   const home = homeRecord(room) || [...owned.homes].sort((a_, b) => near(a_) - near(b))[0];
-  if (!home) return say('You need a home of your own to invite anyone over.', 3);
+  if (!home) return say('You need a home to invite anyone.', 3);
   netHomeInvite(p, home);
   net.tx.send('invite', { cell: home.cell, kind: home.kind, door: home.door || null, rec: JSON.parse(JSON.stringify(home)) }, p.id);
   netLog(`You invite ${p.name} over to your place.`);
@@ -955,7 +955,7 @@ function netGoToInvite(p) {
   if (!v) return;
   const [x, y] = v.door || [v.cell % N + 0.5, Math.floor(v.cell / N) + 0.5];
   setMapWaypoint({ id: 'invite:' + p.id, name: `${p.name}'s home`, x, y });
-  say(`${p.name}'s place is marked on your map. Go in by their door.`, 4);
+  say(`${p.name}'s place is on your map.`, 4);
 }
 function netInviteAt(sh) { // (actions.js, at a door: a home you've been invited to, behind it)
   if (!net.on) return null;
@@ -1322,7 +1322,7 @@ function netPickpocket(p) {
     if (caught) return; // (they caught you: netCrimeMessage has said so)
     if (ok === 'abort') return net.tx.send('pick', { ok: false, abort: true }, p.id);
     net.tx.send('pick', { ok: !!ok }, p.id);
-    if (!ok) { say(pick([`"HEY!" ${p.name} spins round. "Get your hand out of my pocket!"`, `${p.name} feels it and slaps your hand away.`]), 3); crime('pickpocket', px, py); }
+    if (!ok) { say(pick([`${p.name}: "Get your hand out of my pocket!"`, `${p.name} feels it and slaps your hand away.`]), 3); crime('pickpocket', px, py); }
   });
 }
 function netPickFrame(dt) { // you: is there a hand in your pocket?
@@ -1330,7 +1330,7 @@ function netPickFrame(dt) { // you: is there a hand in your pocket?
   if (!h) return;
   const p = net.peers.get(h.by), s = p && netViewOf(p);
   if (!p || !s || (h.t += dt) > 20) { net.picked = null; return; }
-  if (!h.noticed && h.t > h.notice) { h.noticed = true; say('You feel a hand in your pocket! Turn round, or step away!', 3); if (actx) tone(actx.currentTime, 520, 0.08, 0.12); }
+  if (!h.noticed && h.t > h.notice) { h.noticed = true; say('Pickpocket! Turn round or step away!', 3); if (actx) tone(actx.currentTime, 520, 0.08, 0.12); }
   if (!h.noticed || h.stopped) return;
   const ex = rel(s.x - px), ey = rel(s.y - py), d = Math.hypot(ex, ey) || 1, facing = (Math.cos(a) * ex + Math.sin(a) * ey) / d;
   if (facing > 0.5 || d > 0.45) { // caught them at it
@@ -1353,7 +1353,7 @@ function netCrimeMessage(type, data, from, p, now) {
     if (actx) playClip('crash', 0.4);
     if (needs.health <= 0) { netShotDown(p, 'car'); return true; }
     net.knocked = { t: 0, dur: 1.2 + Math.min(1.5, sp * 0.6), x: px, y: py };
-    say(pick([`*THUMP* ${p.name}'s car knocks you flat.`, `${p.name} runs you down. You're on your back in the road.`]), 3);
+    say(pick([`*THUMP* ${p.name}'s car knocks you flat.`, `${p.name} runs you down.`]), 3);
     return true;
   }
   if (type === 'pickStart') { // a hand in your pocket (you'll feel it in a moment)
@@ -1365,7 +1365,7 @@ function netCrimeMessage(type, data, from, p, now) {
   if (type === 'pickStop') { // they caught you at it
     if (net.picking && net.picking.id === from) {
       net.picking.stopped = true;
-      say(pick([`${p.name} turns round and grabs your wrist. "I don't THINK so."`, `${p.name} catches you at it. "Hey! Thief!"`]), 3);
+      say(pick([`${p.name} grabs your wrist. "I don't THINK so."`, `${p.name} catches you at it. "Hey! Thief!"`]), 3);
       crime('pickpocket', px, py);
       if (game && game.kind === 'crime') { const cb = game.onDone; game = null; cb('abort'); }
     }
@@ -1382,13 +1382,13 @@ function netCrimeMessage(type, data, from, p, now) {
     const cash = Math.min(money, NET_PICK_MAX, Math.max(Math.min(1, money), Math.round(money * NET_PICK_SHARE * 4) / 4));
     if (cash > 0) pay(cash);
     net.tx.send('picked', { cash }, from);
-    setTimeout(() => say(cash > 0 ? `Your pocket feels lighter. ${fmt$(cash)} gone.` : 'Someone was in your pocket. Lucky it was empty.', 3), 1500);
+    setTimeout(() => say(cash > 0 ? `Pickpocketed: ${fmt$(cash)} gone.` : 'Someone tried your pocket. It was empty.', 3), 1500);
     return true;
   }
   if (type === 'picked') { // what came out of their pocket
     const cash = netNum(data.cash) ? clamp(data.cash, 0, NET_PICK_MAX) : 0;
     if (data.caught) { say(`${p.name} catches your hand at the last second!`, 3); crime('pickpocket', px, py); return true; }
-    if (cash > 0) { earn(cash); say(`You lift ${fmt$(cash)} from ${p.name}'s pocket. They walk on.`, 3); }
+    if (cash > 0) { earn(cash); say(`You lift ${fmt$(cash)} from ${p.name}.`, 3); }
     else say(`${p.name}'s pockets are empty.`, 2);
     return true;
   }
@@ -1698,4 +1698,4 @@ function closeNetMenu() {
 // a link with ?room=code: that room's filled in, and you're told how to join it
 let netPendingCode = '';
 try { netPendingCode = netCode(new URLSearchParams(location.search).get('room') || ''); } catch (e) { /* no query */ }
-if (netPendingCode) setTimeout(() => say(`You've been invited to room "${netPendingCode}". Esc, then Multiplayer, to join.`, 10), 1500);
+if (netPendingCode) setTimeout(() => say(`Invited to room "${netPendingCode}". Join: Esc, Multiplayer.`, 10), 1500);

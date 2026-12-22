@@ -79,12 +79,12 @@ function bustedChoice(how) {
   const pound = impoundBusted(how); // (to jail from your own car: it's towed, impound.js)
   hidePanel(bustedEl); endTaxiShift(); outOfCar(how === 'fine');
   const escorted = how === 'fine' && escortOut();
-  if (how === 'fine') return say(`You pay the ${fmt$(f)} fine.${escorted ? ' They walk you out onto the street.' : ''} "Don't let me see you again."${armed ? ' They keep the revolver.' : ''}${stolen?' They confiscate the stolen goods.':''}`, 4);
+  if (how === 'fine') return say(`Paid the ${fmt$(f)} fine.${escorted ? ' They walk you out.' : ''}${armed ? ' They keep the revolver.' : ''}${stolen?' Stolen goods confiscated.':''}`, 4);
   const [st] = SERVICES.filter(b => b.kind === 'police').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity]);
   goToJail();
   enterRoom('jail', { word: 'JAIL', ret: [st.x + 0.6, st.by * 8 + 1.9, Math.PI / 2], until: T + JAIL_T }, [11, 3.2, Math.PI / 2]); // facing the bars
   const towed = impoundTow(pound);
-  say('The cell door slams. Everything you were carrying is in an evidence bag.' + towed, towed ? 7 : 5);
+  say('Locked up. Your things are in evidence.' + towed, towed ? 7 : 5);
 }
 
 // caught inside a building (a heist, a robbed shop) and let off with a fine: marched out the front door to the
@@ -106,7 +106,7 @@ function jailWithCabbie() {
   goToJail();
   enterRoom('jail', { word: 'JAIL', ret: [st.x + 0.6, st.by * 8 + 1.9, Math.PI / 2], until: T + JAIL_T, cabbie: true }, [11, 3.2, Math.PI / 2]);
   saveGame();
-  say('The cruiser boxes the cab in. The officer runs the driver\'s license, then takes one look at you in the back. "Well, well." You both ride to the station in the same back seat. He doesn\'t say a word the whole way.'+(deliveryFailed?' Your courier delivery failed.':''), 7);
+  say('They stop the cab. "Well, well." You and your driver share the ride to the station.'+(deliveryFailed?' Your courier delivery failed.':''), 7);
 }
 const CABBIE_LINES = ['Twenty bucks to step on it, you said. TWENTY BUCKS.', 'Nineteen years I\'ve driven this city. Clean record. Then you get in.', 'Don\'t talk to me.', 'You were WANTED? And you didn\'t think to mention that?', 'My wife\'s gonna kill me. Then she\'s gonna come for you.',
   'When we get out of here, you\'re walking. Everywhere. Forever.', 'I want you to know the meter was still running.', '...', 'Don\'t sit on my bunk.', 'You owe me a cab. And a lawyer.'];
@@ -188,7 +188,7 @@ function pickLock(sh) {
     enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
     px = room.W / 2; py = room.H - 1.6;
     room.props = room.props.filter(p => !p.fig || p.guard !== undefined || p.still && !p.cutout); // nobody here (but the night guards, and the mannequins and the shop cat; the cardboard film star's put away for the night: in the dark he'd pass for a person)
-    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A little red light blinks by the door...', 4); }
+    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A red light starts blinking.', 4); }
     else say('The lock gives. Inside, it\'s dark and quiet.', 3);
   });
 }
@@ -208,18 +208,18 @@ function emptyTill() {
   room.tillTaken = true;
   const bank = room.kind === 'bank', c = Math.round((bank ? 300 + Math.random() * 300 : 120 + Math.random() * 200) * 4) / 4;
   earn(c); raiseAlarm(bank);
-  return say(`You empty the till: ${fmt$(c)}. An alarm starts shrieking. The police are on their way: get out!`, 4);
+  return say(`You take ${fmt$(c)} from the till. Alarm! Get out!`, 4);
 }
 function crackVault() {
   if (room.vaultTaken) return say('The vault\'s empty. You took it all.');
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
     raiseAlarm(true);
-    if (!ok) return say('The dial won\'t give, and every alarm in the building goes off. RUN.', 4);
+    if (!ok) return say('You blew it. Alarm! RUN.', 4);
     room.vaultTaken = true;
     const casino = room.kind === 'casino', c = Math.round(((casino ? 1500 : 1000) + Math.random() * (casino ? 2500 : 1500)) / 10) * 10; earn(c);
-    if (casino) return say(`The cage's safe swings open: the night's takings. You stuff ${fmt$(c)} into your bag. Alarms everywhere: every cop in town is coming!`, 5);
-    say(`The vault door swings open. You stuff ${fmt$(c)} into your bag. Alarms everywhere: every cop in town is coming!`, 5);
+    if (casino) return say(`You take ${fmt$(c)} from the safe. Alarm! Get out!`, 5);
+    say(`You take ${fmt$(c)} from the vault. Alarm! Get out!`, 5);
   });
 }
 function grabStock() {
@@ -235,7 +235,7 @@ function crimeKey(code) {
   if (code === 'KeyG') {
     if (mode === 'room' && room.kind === 'grandhotelheist') {
       const painting = hotelHeistPaintingNear();
-      return painting ? stealHotelPainting(painting) : say('The paintings are mounted along the far wall.');
+      return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
     }
     if (mode === 'room' && room.burgled) return grabStock();
     const corpse=pickTarget();if(corpse?.dead)return pickpocket(corpse);

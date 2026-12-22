@@ -44,14 +44,14 @@ function takeEmergencyVehicle() {
     b.out = true;
     const c = addCar({ kind: b.kind, body: EV_BODY[b.kind], x: b.x, y: b.y, hx: -1, hy: 0 });
     makeEvYours(c, b); c.ex = c.x; c.ey = c.y;
-    driveOff(c, b.kind === 'police' ? 'The keys are in it. Of course they are.' : b.kind === 'fire' ? 'You haul yourself up into the cab. It\'s enormous.' : 'You climb into the ambulance. The keys are in it.');
+    driveOff(c, b.kind === 'police' ? 'The keys are in it. Of course they are.' : b.kind === 'fire' ? 'You climb into the cab.' : 'You climb in. The keys are in it.');
     return true;
   }
   const c = nearSceneVehicle();
   if (c) {
     if (c.pursuit || c.patrol || c.returning) takePoliceCar(c);
     makeEvYours(c, c.base);
-    driveOff(c, `The crew's busy. You slide into the ${EV_NAME[c.kind]} and pull away.`);
+    driveOff(c, `You take the ${EV_NAME[c.kind]} while the crew's busy.`);
     return true;
   }
   return false;

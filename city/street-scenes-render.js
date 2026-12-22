@@ -353,14 +353,14 @@ function streetSceneUse() {
   const which=streetSceneNear();if(!which)return false;
   if(which==='railway') {
     streetSceneState.demoUntil=T+48;
-    say('You press the brass button. The Little Loop starts its demonstration: a red engine, two coaches, a river bridge and the hillside tunnel. A hand-lettered card says: "Built here. Please enjoy the view."',7);
+    say('The Little Loop starts up. A card says: "Built here. Please enjoy the view."',7);
   } else if(which==='moving') {
-    if(movingPhase()==='loading')say(fract(T*.05)<.5?'"It fitted through the old door," the mover says. "We measured everything except the new one."':'"Books in the small boxes, pillows in the big ones. Wish we had remembered that this morning."',6);
+    if(movingPhase()==='loading')say(fract(T*.05)<.5?'"We measured everything except the new door."':'"Books in small boxes. Should\'ve remembered that."',6);
     else if(streetSceneState.lampWeek!==movingWeek()) {
       if(inv.length>=INV_SIZE){say('Your bag is full. The lamp can wait.');return true;}
-      carryItem({id:'movinglamp',uses:0},false);streetSceneState.lampWeek=movingWeek();saveGame();say('FREE TO A GOOD HOME. You take the little amber table lamp. It will fit on your display shelf.',5);
-    } else say('The van has gone. Just a rectangle of clean sidewalk where the boxes stood.',4);
-  } else say(snowCover>.15?'Snow covers the artist\'s patch of paving. The chalk box is packed away.':chalkWash()>.65?'Rain has almost erased the whale and its impossible city. A few blue chalk lines linger between the paving stones.':tod<9?'Clean paving. The artist usually starts around nine.':chalkProgress()<.5?'A chalk whale is taking shape. The artist taps a blue stick against the paving. "Come back later. It is taking the whole city for a ride. Stand on the white footprints for the best view."':'THE CITY SAILS. Stand on the white footprints: the stretched chalk lines resolve into a turquoise whale carrying a tiny golden skyline. From the side, the city tumbles back into streaks of chalk.',6);
+      carryItem({id:'movinglamp',uses:0},false);streetSceneState.lampWeek=movingWeek();saveGame();say('You take the free table lamp. It fits on a shelf at home.',5);
+    } else say('The van has gone.',4);
+  } else say(snowCover>.15?'Snowed over. No chalk today.':chalkWash()>.65?'The rain has washed most of the whale away.':tod<9?'The artist starts around nine.':chalkProgress()<.5?'A chalk whale, half done. "Come back later. Best view\'s from the white footprints."':'THE CITY SAILS: a chalk whale carrying a skyline. Best from the white footprints.',6);
   return true;
 }
 buildStreetScenes();

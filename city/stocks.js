@@ -58,7 +58,7 @@ function stepMarket() {
 // buying and selling: [ok, what happened]
 function buyShares(sym, n) {
   const s = stockBy(sym), cost = Math.round((s.price * n + TRADE_FEE) * 100) / 100;
-  if (!marketOpen()) return [false, "The market's closed. It opens at 9:30, Monday to Friday."];
+  if (!marketOpen()) return [false, "Market closed. Opens 9:30, Monday to Friday."];
   if (money < cost) return [false, `That's ${fmt$(cost)} with the fee. You have ${fmt$(money)}.`];
   pay(cost);
   const h = shares[sym] || (shares[sym] = { n: 0, cost: 0 });
@@ -67,7 +67,7 @@ function buyShares(sym, n) {
 }
 function sellShares(sym, n) {
   const s = stockBy(sym), h = shares[sym];
-  if (!marketOpen()) return [false, "The market's closed. It opens at 9:30, Monday to Friday."];
+  if (!marketOpen()) return [false, "Market closed. Opens 9:30, Monday to Friday."];
   if (!h || h.n < 1) return [false, `You don't own any ${sym}.`];
   n = Math.min(n, h.n);
   const avg = h.cost / h.n, got = Math.round((s.price * n - TRADE_FEE) * 100) / 100, gain = (s.price - avg) * n;

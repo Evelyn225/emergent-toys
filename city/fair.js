@@ -25,7 +25,7 @@ function fairPrompt(sp) {
   return `E: ride the ${name} (${fmt$(sp.kind === 'wheel' ? WHEEL_FARE : CAROUSEL_FARE)})`;
 }
 function useFair(sp) {
-  if (!fairOpen()) return say(sp.kind === 'booth' ? 'Shuttered. Come back in the morning.' : 'Chained up for the night. The rides start again at 9.', 2);
+  if (!fairOpen()) return say(sp.kind === 'booth' ? 'Shuttered. Come back in the morning.' : 'Closed for the night. Opens at 9.', 2);
   if (sp.kind === 'booth') {
     const b = sp.b;
     if (b.game) return pay(CREDIT) ? startGame(b.game, 'arcade') : say(`It's ${fmt$(CREDIT)} a go.`);
@@ -69,7 +69,7 @@ function endFairRide() {
   else {
     const ps = Math.atan2(rel(py - CAROUSEL.y), rel(px - CAROUSEL.x));
     px = CAROUSEL.x + (CAROUSEL.r + 0.15) * Math.cos(ps); py = CAROUSEL.y + (CAROUSEL.r + 0.15) * Math.sin(ps); a = ps;
-    say('The music winds down. You climb off, a little dizzy.', 3);
+    say('You climb off, a little dizzy.', 3);
   }
 }
 function fairRidePrompt() {

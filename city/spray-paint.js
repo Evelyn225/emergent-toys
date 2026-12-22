@@ -92,7 +92,7 @@ function stepSprayPaint(dt) {
     sprayStroke = { last: null, still: 0, born: T, dist: 0, hiss: 0, crimeT: T };
     const w = crime('graffiti', px, py);
     if (w === 'cop') say('"HEY! You! Drop the can!"', 3);
-    else if (w === 'reported') say('Somebody across the street gets their phone out.', 3);
+    else if (w === 'reported') say('Somebody\'s calling it in.', 3);
   }
   if (T - sprayStroke.crimeT > 6) { sprayStroke.crimeT = T; crime('graffiti', px, py); } // (a long session gets noticed again)
   const dots = [], seed = () => Math.floor(Math.random() * 1e6);

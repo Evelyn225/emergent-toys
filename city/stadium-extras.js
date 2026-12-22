@@ -35,9 +35,9 @@ function settleBets(n, home, away, score) {
 // the scarf: held up, and at the ground the end around you joins in if it's your side's match
 function useScarf(it) {
   const m = stadiumMatch, there = mode === 'room' && room?.kind === 'stadium' && m, side = there ? m.teams.findIndex(t => t.club.id === it.of) : -1;
-  if (side >= 0) { if (actx) sfxStadium(m.phase === 'play' ? 'chant' : 'cheer', m); return [`You hold your ${clubName(it.of)} scarf up over your head, and the end round you takes up the song.`, null]; }
-  if (there) return ['You hold the scarf up. A few people look at it, and at you, and look away. Wrong club.', null];
-  return [`You hold up your ${clubName(it.of || 'yards')} scarf. Nobody joins in. It's not match day here.`, null];
+  if (side >= 0) { if (actx) sfxStadium(m.phase === 'play' ? 'chant' : 'cheer', m); return [`Scarf up. The end round you starts singing.`, null]; }
+  if (there) return ['Wrong club. People look away.', null];
+  return [`Nobody joins in. It's not match day.`, null];
 }
 // the programme: both sides' line-ups, as named on the day
 function readProgramme(it) {

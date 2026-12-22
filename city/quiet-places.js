@@ -26,7 +26,7 @@ function quietPlaceTargets(){
 function quietPlaceUse(t){
  if(t.action==='pump'){
   t.site.flowUntil=T+18;
-  say('The handle resists, then gives. Water rattles up the pipe and spills into the stone trough. Someone has left a brush beside the drain.',5);
+  say('Water spills into the stone trough.',5);
  }else say(typeof t.text==='function'?t.text():t.text,7);
 }
 

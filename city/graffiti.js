@@ -367,9 +367,9 @@ function sprayTag() {
   const m = paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face) || (paintMaskBudget = 1, paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face)), along = fract(tg.u);
   let spot = null;
   for (let s = 0; s <= 12 && spot === null; s++) for (const sg of s ? [1, -1] : [1]) { const c = along + sg * s * .02; if (paintClear(m, c - TAG_W / 2, c + TAG_W / 2, tg.z - TAG_H / 2, tg.z + TAG_H / 2)) { spot = c; break; } }
-  if (spot === null) return say('Not over the glass or a door. Find some bare wall.');
+  if (spot === null) return say('Not on glass or doors. Find bare wall.');
   tg.u = worldCoord(tg.u - along + spot);
-  if ((tagIndex.get(tg.cell) || []).some(t => t.face === tg.face && Math.abs(rel(t.u - tg.u)) < TAG_W)) return say('There\'s a tag there already. Find a clean wall.'); // (anyone's)
+  if ((tagIndex.get(tg.cell) || []).some(t => t.face === tg.face && Math.abs(rel(t.u - tg.u)) < TAG_W)) return say('Already tagged. Find a clean wall.'); // (anyone's)
   tags.push({ ...tg, design: Math.random() * designCount | 0 });
   if (tags.length > TAG_MAX) tags.shift(); // (the council scrubs the oldest)
   reindexTags(); netSendTags(); // (and everyone else in a multiplayer room sees it: net.js)
@@ -377,5 +377,5 @@ function sprayTag() {
   const empty = --it.uses <= 0;
   if (empty) removeHeld();
   const w = crime('graffiti', px, py);
-  say((w === 'cop' ? '"HEY! You! Drop the can!"' : w === 'reported' ? 'Psssht. Somebody across the street gets their phone out.' : pick(['Psssht. Nice.', 'Psssht. Your mark on the city.', 'Psssht. Nobody saw. Probably.'])) + (empty ? ' The can rattles empty.' : ''), 3);
+  say((w === 'cop' ? '"HEY! You! Drop the can!"' : w === 'reported' ? 'Somebody\'s calling it in.' : pick(['Psssht. Nice.', 'Psssht. Your mark on the city.', 'Psssht. Nobody saw. Probably.'])) + (empty ? ' The can rattles empty.' : ''), 3);
 }

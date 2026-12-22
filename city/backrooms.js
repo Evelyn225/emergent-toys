@@ -35,7 +35,7 @@ function backroomsSeamFace(i, uStep, z, d, side, mx, my, fog, wc) {
 const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math.floor(worldCoord(x)) === S.x && Math.floor(worldCoord(y)) === S.cy && Math.abs(rel(y - S.y)) < SEAM_HW && rel(x - S.x) < 0.12; };
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
-  say('The wall gives like a curtain. You stumble through, and the hum of the lights closes round you.', 4);
+  say('You stumble through the wall.', 4);
 }
 
 // ---- the place: a maze on a 4m grid (3m rooms, 1m walls), every room reachable from every other (a random spanning

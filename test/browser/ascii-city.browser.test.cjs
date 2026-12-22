@@ -1611,7 +1611,7 @@ test('running dry never knocks you out; a bad fall does: the hospital, a bill, a
   assert.deepStrictEqual(await page.evaluate(() => [mode, money, needs.health]), ['walk', 500, 50], 'empty meters: slower, not out cold');
   await page.evaluate(() => { needs.health = 0; passOut('You took a bad fall.'); });
   assert.deepStrictEqual(await page.evaluate(() => [mode, room && room.kind, money, needs.health]), ['room', 'hospital', 420, 100]);
-  assert.match(await page.evaluate(() => msgText), /hospital bed.*bad fall.*\$80/);
+  assert.match(await page.evaluate(() => msgText), /^Hospital\. .*bad fall.*\$80/);
   await page.evaluate(() => { needs.health = 40; const [kx, ky] = room.def.keeper; px = kx; py = ky + 1.2; a = -Math.PI / 2; });
   assert.match(await page.evaluate(() => promptText()), /patched up/);
   await page.keyboard.press('KeyE');
@@ -2809,7 +2809,7 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
     held = inv.findIndex(it => it.id === 'key_car_sedan'); useHeldItem();
     return { msg: msgText, fixed: !c.wrecked && !c.dmg, money };
   });
-  assert.match(tow.msg, /towed what was left of it/);
+  assert.match(tow.msg, /Towed and fixed/);
   assert.deepStrictEqual([tow.fixed, tow.money], [true, 10000 - await page.evaluate(() => ITEMS.car_sedan.price) - 200]);
   await page.evaluate(() => { const c = owned.cars[owned.cars.length - 1]; c.dmg = 45; saveGame(); });
   await page.reload(); await page.waitForTimeout(300);

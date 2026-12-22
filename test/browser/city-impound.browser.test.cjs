@@ -67,9 +67,9 @@ test('impound: ditched while wanted, found, clamped at the station, the fob refu
     assert.equal(r.impound?.fee, 250);
     assert.ok(r.parked && r.moved > 5, `towed off: ${r.moved}`);
     assert.ok(r.atStation.dx < 4.5 && r.atStation.dy < 0.5, `at the kerb in front of the station: ${JSON.stringify(r.atStation)}`);
-    assert.match(r.fob, /clamped in the police impound/);
+    assert.match(r.fob, /in the police impound/);
     assert.equal(r.fobMoved, 0, 'the fob can\'t fetch it');
-    assert.match(r.prompt, /release fee for your sedan \(\$250/);
+    assert.match(r.prompt, /release your sedan \(\$250/);
     assert.equal(r.hud, r.prompt, 'the HUD offers it');
     assert.deepEqual(r.short, { imp: true, mode: 'walk', money: 100 }, 'short of the fee: still clamped, and E doesn\'t get you in');
     assert.ok(r.clampCells >= 4, `the clamp drawn: ${r.clampCells} yellow cells`);

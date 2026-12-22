@@ -250,7 +250,7 @@ test('a garden delivery opens the dispatch board, which hands out the site rush'
     result.click={job:courierJob?.id,closed:courierBoardEl.style.display,relocked};
     return result;
   });
-  assert.match(r.firstPrompt,/take a rooftop delivery \(\$80/);assert.equal(r.locked,null,'the rush stays locked on a fresh save');
+  assert.match(r.firstPrompt,/rooftop delivery \(\$80/);assert.equal(r.locked,null,'the rush stays locked on a fresh save');
   assert.match(r.prompt,/dispatch board/);assert.equal(r.board.open,'flex');assert.equal(r.board.job,null);
   assert.match(r.board.text,/Topping Out: stamped drawings for Teo/);assert.match(r.board.text,/best 41\.0s/);
   assert.deepEqual(r.job,{id:'site',took:0});assert.equal(r.closed,'none');assert.equal(r.paused,false);

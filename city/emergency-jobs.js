@@ -19,18 +19,18 @@ function emergencyBase(kind,r=room){
   const at=r?.ret||[px,py];return SERVICES.filter(b=>b.kind===kind).reduce((a,b)=>!a||near(...b.door,...at.slice(0,2))<near(...a.door,...at.slice(0,2))?b:a,null);
 }
 function startEmergencyShift(kind){
-  if(emergencyJob)return say('Finish your current emergency shift at a dispatch desk first.',4);
-  if(wanted.stars)return say('Dispatch cannot sign you on while the police are looking for you.',4);
-  if(room?.evacuating)return say('The building is evacuating. Dispatch is closed.',3);
+  if(emergencyJob)return say('Finish your current shift first.',4);
+  if(wanted.stars)return say('Not while the police want you.',4);
+  if(room?.evacuating)return say('Evacuating. Dispatch is closed.',3);
   const base=emergencyBase(kind);if(!base)return;
-  if(base.out)return say('This station’s vehicle is on a call. Try another station or wait for it to return.',4);
-  if(job||courierJob)return say('Finish your current job before signing on with emergency dispatch.',4);
+  if(base.out)return say('Vehicle out on a call. Wait, or try another station.',4);
+  if(job||courierJob)return say('Finish your current job first.',4);
   base.out=true;
   const c=addCar({kind,body:EV_BODY[kind],x:base.x,y:base.y,hx:-1,hy:0});makeEvYours(c,base);
   c.emergencyShift=true;c.siren=true;c.player=true;
   emergencyJob={kind,car:c,base,calls:0,earned:0,next:2,call:null,hose:false,care:0};
   room=null;mode='drive';me=c;px=c.x;py=c.y;a=Math.PI;pitch=0;look=0;body.seat=null;body.z=body.vz=0;
-  transitSync();say(`${emergencyKindName(kind)} SHIFT · H: siren · E: get out when stopped. Dispatch will radio your first call.`,7);
+  transitSync();say(`${emergencyKindName(kind)} SHIFT · H: siren · E: get out`,7);
 }
 function releaseEmergencyCall(j=emergencyJob){
   if(!j?.call)return;
@@ -43,7 +43,7 @@ function releaseEmergencyCall(j=emergencyJob){
 function endEmergencyShift(reason='Shift finished'){
   const j=emergencyJob;if(!j)return;
   releaseEmergencyCall(j);j.hose=false;j.car.emergencyShift=false;j.car.siren=false;
-  emergencyJob=null;say(`${reason}: ${j.calls} call${j.calls===1?'':'s'}, ${fmt$(j.earned)} earned. The vehicle will return to station when clear.`,6);
+  emergencyJob=null;say(`${reason}: ${j.calls} call${j.calls===1?'':'s'}, ${fmt$(j.earned)} earned.`,6);
 }
 function emergencyIncidentAction(f,action,extra={}){
   if(typeof netEmergencyAction==='function'&&netEmergencyAction(f,action,extra))return;
@@ -65,7 +65,7 @@ function nextEmergencyCall(){
   if(!f){j.next=4;return;}
   j.call=f;j.started=T;j.care=0;j.claimDue=1;j.rough=0;j.damage=j.car.dmg||0;
   emergencyIncidentAction(f,'claim');
-  say(`DISPATCH · ${f.kind==='medical'?f.caseName:f.kind==='car'?'Vehicle fire':'Building fire'} · Follow the marker. ${j.kind==='amb'?'Park, get out and E beside the patient.':'Park, get out and E beside your engine for the hose.'}`,8);
+  say(`DISPATCH · ${f.kind==='medical'?f.caseName:f.kind==='car'?'Vehicle fire':'Building fire'} · ${j.kind==='amb'?'E beside the patient.':'E beside your engine for the hose.'}`,8);
 }
 const emergencySelf=()=>typeof net!=='undefined'&&net.on?net.selfId:'solo';
 function finishEmergencyCall(){
@@ -74,8 +74,8 @@ function finishEmergencyCall(){
   if(ours&&!f.failed){
     const base=j.kind==='amb'?95:f.kind==='building'?140:100,bonus=Math.max(0,Math.round(35-(T-j.started)*.15-j.rough*.4)),paid=base+bonus;
     earn(paid);j.calls++;j.earned+=paid;saveGame();
-    say(`${j.kind==='amb'?'Patient handed over to triage':'Fire out. Scene safe'}. ${fmt$(base)} + ${fmt$(bonus)} response bonus.`,6);
-  }else say(f.failed?'Dispatch: the vehicle was lost. No pay for this call.':'Dispatch: another crew has completed that call.',4);
+    say(`${j.kind==='amb'?'Patient delivered':'Fire out'}. ${fmt$(base)} + ${fmt$(bonus)} bonus.`,6);
+  }else say(f.failed?'Vehicle lost. No pay for this call.':'Another crew took that call.',4);
   j.call=null;j.care=0;j.next=5;j.hose=false;
 }
 function emergencyTarget(){
@@ -114,10 +114,10 @@ function emergencyUse(){
   if(f?.kind==='medical'&&!f.out&&f.stage==='waiting'&&near(px,py,f.x,f.y)<.35){
     if(f.assigned!==emergencySelf())return say('Another crew is assigned to this patient.',3),true;
     if(near(j.car.x,j.car.y,f.x,f.y)>1.8)return say('Park your ambulance within 18m first.',3),true;
-    j.care=.001;say('Checking the patient and securing the stretcher… Stay close.',4);return true;
+    j.care=.001;say('Loading the patient. Stay close.',4);return true;
   }
   if(near(px,py,j.car.x,j.car.y)<.6){
-    if(j.kind==='fire'){j.hose=!j.hose;j.care=0;say(j.hose?'Hose ready. Aim at the flames and hold Q or click. J beside the engine: drive.':'Hose stowed. J: drive the engine.',5);}
+    if(j.kind==='fire'){j.hose=!j.hose;j.care=0;say(j.hose?'Hose ready. Hold Q or click: spray. J: drive.':'Hose stowed. J: drive the engine.',5);}
     else enterShiftVehicle();return true;
   }
   return false;
@@ -136,7 +136,7 @@ function stepEmergencyJob(dt){
   if(j.care>0){
     if(mode!=='walk'||near(px,py,f.x,f.y)>.4||near(j.car.x,j.car.y,f.x,f.y)>1.8){j.care=0;return;}
     j.care+=dt;
-    if(j.care>=3){emergencyIncidentAction(f,'load');j.care=0;say('Patient secured. E beside the ambulance to drive; follow the hospital marker.',6);}
+    if(j.care>=3){emergencyIncidentAction(f,'load');j.care=0;say('Patient aboard. E: drive to the hospital.',6);}
   }
   if(f.kind==='medical'&&f.stage==='transport'&&mode==='drive'&&me===j.car){
     j.rough+=Math.max(0,(j.car.dmg||0)-(j.damage||0));j.damage=j.car.dmg||0;

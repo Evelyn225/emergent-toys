@@ -51,12 +51,12 @@ test('register a stolen car: refused while wanted or short, then yours, keys and
       return out;
     });
     assert.ok(r.stole, `taken off the street: ${r.mode}`);
-    assert.match(r.prompt, /E: respray and fix it up \(\$100\.00\) {3}X: put it in your name \(\$960\.00\)/, r.prompt);
+    assert.match(r.prompt, /E: respray and repair \(\$100\.00\) {3}X: register it \(\$960\.00\)/, r.prompt);
     assert.match(r.wanted, /Lose the heat first/); assert.equal(r.ownedWanted, false);
-    assert.match(r.short, /Papers are \$960\.00/); assert.equal(r.money1, 100);
+    assert.match(r.short, /afford the papers \(\$960\.00\)/); assert.equal(r.money1, 100);
     assert.match(r.done, /yours/); assert.equal(r.paid, 960);
     assert.equal(r.owned, 'car_suv'); assert.ok(r.keys, 'the keys');
-    assert.match(r.after, /E: the garage/);
+    assert.match(r.after, /E: garage/);
     assert.doesNotMatch(r.rival, /X: /); assert.equal(r.rivalOwned, false);
     assert.deepEqual(r.saved, { body: r.saved?.CYAN, CYAN: r.saved?.CYAN });
     assert.deepEqual(r.loaded, { type: 'suv', body: r.saved.CYAN, owned: true });

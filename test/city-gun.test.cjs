@@ -32,7 +32,7 @@ test('under the counter: the pawnbroker has it from nine till two, not for the p
   assert.match(ev("buy('revolver')[1]"), /police/);
   ev('clearWanted()');
   const [ok, line] = j(ev, "buy('revolver')");
-  assert.ok(ok); assert.match(line, /under the counter/); assert.match(line, /box of rounds/, 'it comes empty');
+  assert.ok(ok); assert.match(line, /You didn't get it here/); assert.match(line, /Not loaded/, 'it comes empty');
   assert.strictEqual(ev('money'), 4400);
   assert.ok(ev("sellPrice({ id: 'revolver', uses: 0 }, SELL_RATE.PAWN) > 0"), 'and they\'ll buy it back');
 });

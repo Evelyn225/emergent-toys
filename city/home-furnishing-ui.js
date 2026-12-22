@@ -84,11 +84,11 @@ function openHomeFurnishings() {
 function beginFurnishingPlacement(item,part=null) {
   const home=mode==='room'&&homeRecord(room);
   if(!home)return say('Unpack furniture inside a home you own.',3);
-  if(homeFurnishings(home).parts.length>=48&&!part)return say('This home has room for 48 movable furnishings.',3);
+  if(homeFurnishings(home).parts.length>=48&&!part)return say('Home full: 48 furnishings max.',3);
   const id=part?.id||item?.id;if(!HOME_FURNITURE[id])return;
   if(workshopPlacement)endWorkshopPlacement();if(body.seat)standUp();hidePanel(furnishingEl);closeInventory();
   furnishingPlacement={home,id,item,part,a:part?.a||0,held};held=-1;lockMouse();
-  say(HOME_FURNITURE[id].wall?'Look at a wall to hang it. E places; Esc cancels.':'Walk and look to position it. E places; Q rotates; Esc cancels.',5);
+  say(HOME_FURNITURE[id].wall?'Look at a wall.   E: hang   Esc: cancel':'E: place   Q: rotate   Esc: cancel',5);
 }
 // Cache the authored bed pieces, then probe their actual top surfaces. The
 // conservative bed box includes pillows, which are not a flat support plane.
@@ -215,13 +215,13 @@ function drawFurnishingPreview() {
 }
 function takeHomePhoto() {
   if(T-photoLastT<.6)return;photoLastT=T;
-  if(homePhotos.photos.length>=8)return say('Your album is full. F at home opens it; delete a photograph to make room.',4);
+  if(homePhotos.photos.length>=8)return say('Album full. Delete a photo at home (F).',4);
   const photo={id:homePhotos.next++,w:48,h:28,chars:'',fg:[],bg:[],title:mode==='room'?room.word||'Home':wildIslandAt(px,py)?.name||districtAt(px,py)||'City view'};
   for(let y=0;y<28;y++)for(let x=0;x<48;x++) {
     const i=Math.min(rows-1,Math.floor((y+.5)*rows/28))*cols+Math.min(cols-1,Math.floor((x+.5)*cols/48));
     photo.chars+=Array.from(CH[i]||' ')[0];photo.fg.push(COL[i]);photo.bg.push(BG[i]);
   }
-  homePhotos.photos.push(photo);saveGame();if(actx)sfxUse('click');say(`Photograph ${photo.id} saved. Display it in a frame at home.`,3);
+  homePhotos.photos.push(photo);saveGame();if(actx)sfxUse('click');say(`Photo ${photo.id} saved. Frame it at home.`,3);
 }
 function openHomePhotos(part=null) {
   furnishingPanel();

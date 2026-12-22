@@ -3,8 +3,8 @@
 function stepNewsUI(dt) {
   stepNotoriety();
   const seen = recognise(dt);
-  if (seen) say(seen.called ? 'A passer-by looks at you, then at their phone, then at you again. They start dialling.'
-    : pick(['Someone stops and looks at you a beat too long, then walks on.', 'A passer-by gives you a second look. Then a third.', '"Aren\'t you...?" They decide you aren\'t.']), 3);
+  if (seen) say(seen.called ? 'A passer-by recognises you and starts dialling.'
+    : pick(['Someone looks at you a beat too long.', 'A passer-by gives you a second look.', '"Aren\'t you...?" They decide you aren\'t.']), 3);
   // walk into a bar (or the motel office) and the news is on: the top story, once a visit, when nothing else is being said
   if (mode === 'room' && room && (room.kind === 'bar' || room.kind === 'motel') && !room.newsShown) {
     room.newsAt ??= T + 2;

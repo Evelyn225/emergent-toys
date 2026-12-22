@@ -17,7 +17,7 @@ function gymPrompt() {
   if (nearKeeper()) {
     if (trainedOut()) return '"You\'re in the best shape of your life. Go and use it: the ring\'s over there."';
     if (needs.trained === dayNum) return '"Good work today. Same time tomorrow."';
-    return `"Want to get in shape?"   E: an hour with the trainer (${fmt$(GYM_FEE)})`;
+    return `E: train for an hour (${fmt$(GYM_FEE)})`;
   }
   return '';
 }
@@ -29,9 +29,9 @@ function gymAct() {
 }
 function trainSession() {
   if (trainedOut()) return say('"Nothing left to build. Go and use it."', 3);
-  if (needs.trained === dayNum) return say('"You\'ve done your work today. Eat, sleep, come back tomorrow."', 3);
-  if (!pay(GYM_FEE)) return say(`"It's ${fmt$(GYM_FEE)} a session." You can't cover it.`, 3);
-  say('"Right. Rope first, then the pads. Let\'s go."', 2);
+  if (needs.trained === dayNum) return say('"That\'s enough today. Come back tomorrow."', 3);
+  if (!pay(GYM_FEE)) return say(`You can't afford a session (${fmt$(GYM_FEE)}).`, 3);
+  say('"Rope first, then the pads."', 2);
   sleep = { t: 0, workout: true }; // (a fade, like a night's sleep: stepSleep hands it to stepWorkout)
 }
 // an hour goes by in a fade to black
@@ -44,12 +44,12 @@ function stepWorkout(dt) {
   }
   if (sleep.t > 2.2 && !sleep.said) {
     sleep.said = true;
-    say(sleep.gain ? `An hour of rope, pads and the heavy bag. You ache all over, in a good way. Health up to ${maxHealth()}.` : 'An hour of rope, pads and the heavy bag.', 5);
+    say(sleep.gain ? `Good session. Health up to ${maxHealth()}.` : 'An hour of rope, pads and the heavy bag.', 5);
   }
   if (sleep.t > 3.4) { sleep = null; fade = 0; }
 }
 function startBout() {
-  if (needs.health < RING_MIN_HEALTH) return say('"Not in that state," the trainer says, and stands in the way. "Eat something. Rest up."', 3);
+  if (needs.health < RING_MIN_HEALTH) return say('"Not in that state. Eat something, rest up."', 3);
   startGame('boxing', 'bout', '', { foe: Math.min(boxRank, BOXERS.length - 1), hp: needs.health, max: maxHealth() });
 }
 // the final bell (or the towel): what it cost you, and what it paid
@@ -62,8 +62,8 @@ function finishBout(g, quit) {
     if (g.foe >= boxRank) boxRank = Math.min(BOXERS.length, g.foe + 1);
     const how = { KO: 'by knockout', TKO: 'on a stoppage', decision: 'on points' }[res.how] || '';
     const next = champ ? ' You\'re the champion of ASCII City.' : ` Next on the card: ${nextBoxer().name}.`;
-    return say(`You beat ${g.name} ${how}. The purse is yours: ${fmt$(g.purse)}.${next}`, 6);
+    return say(`You beat ${g.name} ${how}. +${fmt$(g.purse)}.${next}`, 6);
   }
-  say({ towel: 'You throw in the towel. No purse.', KO: `${g.name} puts you down for the count. No purse.`, TKO: 'The ref waves it off. No purse.',
+  say({ towel: 'You throw in the towel. No purse.', KO: `${g.name} knocks you out. No purse.`, TKO: 'The ref waves it off. No purse.',
         decision: `The judges give it to ${g.name}. No purse.` }[res.how] || 'No purse.', 5);
 }

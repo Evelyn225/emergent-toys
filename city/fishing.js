@@ -128,7 +128,7 @@ function rodUse(near) {
   const it = heldRod();
   if (near.indoors) return ['Not in here.', null];
   if (afloat() && boatSpeed() > 0.12 && !fishing) return ['Not while she\'s moving. Ease off and let her drift.', null];
-  if (afloat() && third) { third = false; return ['You settle in over the side with the rod. (V: the view from behind again, and the line comes in)', null]; }
+  if (afloat() && third) { third = false; return ['Rod out. (V: stop fishing)', null]; }
   if (!fishingFrom()) return ['Not from up here.', null];
   if (fx.skating) return ['Not while you\'re on the board.', null];
   const f = fishing;
@@ -184,7 +184,7 @@ function stepFishing(dt, rnd = Math.random) {
       if (f.water && f.water !== 'ice') { f.st = 'wait'; f.next = biteWait(f.rod, rnd); splash(f.x, f.y, 6, 0.25); fishSfx.push('plop'); f.ring = T; }
       else {
         f.st = 'land'; fishSfx.push(f.water === 'ice' ? 'skitter' : 'ground');
-        say(f.water === 'ice' ? 'The bobber skitters across the ice. The pond is frozen solid.' : pick(['It lands on dry ground. Nothing is biting there.', 'Not even close to the water.', 'You catch some ground. It does not fight.']), 2.5);
+        say(f.water === 'ice' ? 'The pond is frozen solid.' : pick(['That\'s dry land.', 'Not even close to the water.', 'You catch some ground. It does not fight.']), 2.5);
       }
     }
   } else if (f.st === 'wait') { // bobbing: then something comes for it, from somewhere off to one side
@@ -220,7 +220,7 @@ function hookPerson(f, p) {
   p.hooked = { t: 0, haul: false }; delete p.flee; delete p.gawk; p.talk = 0; p.wait = 0;
   Object.assign(f, { st: 'hooked', t: 0, who: p, x: p.x, y: p.y, z: walkGround(p.x, p.y) + .11, d: Math.max(f.d, Math.hypot(rel(p.x - px), rel(p.y - py)) + .1) });
   fishSfx.push('ground');
-  say(pick(['You hook someone by the coat. "OW! Hey!"', 'The lure catches a passer-by in the sleeve. "What the-"', 'Right in the jacket. They yelp and spin round.']) + ' (Q: reel them in)', 3);
+  say(pick(['You hook someone by the coat. "OW! Hey!"', 'You hook a passer-by. "What the-"', 'Right in the jacket. They yelp.']) + ' (Q: reel them in)', 3);
 }
 function stepHooked(f, dt) {
   if (f.who && f.who.netPeer) return typeof netHookAnglerStep === 'function' ? netHookAnglerStep(f, dt) : undefined; // (another player on your line: net.js)
@@ -230,16 +230,16 @@ function stepHooked(f, dt) {
   const ex = rel(px - p.x), ey = rel(py - p.y), d = Math.hypot(ex, ey);
   if (f.st === 'hooked' && f.t > 4) { // they work it loose
     unhook(p); f.x = p.x; f.y = p.y; f.catch = null; reelIn();
-    say(pick(['They work the hook out of their sleeve and glare at you.', '"Unbelievable." They pull it out and walk off.']), 2.5); return;
+    say(pick(['They pull the hook out and glare at you.', '"Unbelievable."']), 2.5); return;
   }
   if (f.st === 'haul') {
     if (d < .1) { // at your feet: the hook out, and a piece of their mind
       unhook(p); p.talk = 3; fishing = null; fishSfx.push('reel');
-      say(pick(['"Are you out of your MIND?" They yank the hook out and shove it back at you.', '"I am a PERSON, not a FISH." They tug themselves free.', '"Do that again and I\'m calling the cops." They pull the hook out of their coat.']), 3.5);
+      say(pick(['"Are you out of your MIND?"', '"I am a PERSON, not a FISH."', '"Do that again and I\'m calling the cops."']), 3.5);
       return;
     }
     const step = Math.min(d - .09, HOOK_HAUL * dt * (.7 + .3 * Math.sin(T * 9))), nx = worldCoord(p.x + ex / d * step), ny = worldCoord(p.y + ey / d * step);
-    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) { unhook(p); f.catch = null; reelIn(); say('The line snags on the corner and they pull free.', 2); return; } // (a wall in the way)
+    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) { unhook(p); f.catch = null; reelIn(); say('They pull free.', 2); return; } // (a wall in the way)
     p.x = nx; p.y = ny; p.ph = (p.ph || 0) + dt * 5;
   }
   f.x = p.x; f.y = p.y; f.z = walkGround(p.x, p.y) + .11;
@@ -252,7 +252,7 @@ function landCatch(f) {
   fishSfx.push('land');
   const competitionBest=recordFishingCompetitionCatch(f);
   if (d.kind === 'cash') { const amt = Math.round((0.5 + Math.random() * 3.5) * 4) / 4; earn(amt); return say(`${d.line} ${fmt$(amt)} in all.`, 4); }
-  if (inv.length >= INV_SIZE) return say(`${d.kind === 'fish' ? `A ${catchName(c)}` : cap(d.name)}. Your bag's full, so back it goes.${competitionBest}`, 3);
+  if (inv.length >= INV_SIZE) return say(`${d.kind === 'fish' ? `A ${catchName(c)}` : cap(d.name)}. Bag full, so back it goes.${competitionBest}`, 3);
   carryItem(c.kg ? { id: c.id, uses: 0, kg: c.kg } : { id: c.id, uses: 0 }, false);
   if (d.kind === 'fish') {
     fishLog.caught++;
@@ -261,7 +261,7 @@ function landCatch(f) {
     if (c.kg >= 10) newsEvent('bigfish', px, py, { fish: d.name, kg: c.kg });
     return say(`A ${catchName(c)}.${best && fishLog.caught > 1 ? ' Your biggest yet.' : ''}${competitionBest}`, 3);
   }
-  if (d.kind === 'wish') return say(`A golden koi, ${c.kg}kg, shining like a coin. It looks at you as if it's expecting something. (Q: make a wish)`, 5);
+  if (d.kind === 'wish') return say(`A golden koi, ${c.kg}kg. (Q: make a wish)`, 5);
   return say(d.line, Math.max(3, d.line.length / 20));
 }
 // the golden koi in your hand: Q, and a wish, and back it goes. Something small, and right away
@@ -273,7 +273,7 @@ const KOI_WISHES = [
 function koiWish() {
   const w = pick(KOI_WISHES.filter(([, ok]) => ok()));
   removeHeld();
-  return [`You close your eyes and wish. When you open them the koi gives one flick of its tail and is gone. ${w[2]()}`, 'chime'];
+  return [`You make a wish and the koi is gone. ${w[2]()}`, 'chime'];
 }
 // a message in a bottle: somebody's
 const BOTTLE_NOTES = ['"If you are reading this, I have moved. The new address is enclosed." Nothing else is enclosed.',
@@ -284,9 +284,9 @@ const readBottle = () => [pick(BOTTLE_NOTES), 'page'];
 // the hut: standing at its hatch on the promenade side
 const nearHut = () => mode === 'walk' && Math.abs(rel(px - FISH_HUT.x - FISH_HUT.hatch)) < 0.2 && rel(FISH_HUT.y - FISH_HUT.hw - py) > 0 && rel(FISH_HUT.y - FISH_HUT.hw - py) < 0.4;
 function hutPrompt() {
-  if (!hutOpen() && (fishingCompetitionOpen() || fishCompetition.round)) return 'E: Friday Fish-off (entry, standings & results)';
-  if (!hutOpen()) return 'BAIT & TACKLE: shut. Open 5am till 8pm.';
-  return `E: bait & tackle (rods, and they buy your catch)${fishingCompetitionOpen()?'   Friday Fish-off: entries open':''}${fishLog.best ? `   your best: ${catchName(fishLog.best)}` : ''}`;
+  if (!hutOpen() && (fishingCompetitionOpen() || fishCompetition.round)) return 'E: Friday Fish-off';
+  if (!hutOpen()) return 'BAIT & TACKLE: closed, open 5am to 8pm';
+  return `E: bait & tackle${fishingCompetitionOpen()?'   Friday Fish-off: entries open':''}${fishLog.best ? `   your best: ${catchName(fishLog.best)}` : ''}`;
 }
 
 // ---- the regulars: a few anglers out at the ends of the piers, along the Lighthouse Walk, at a park pond and on the

@@ -27,7 +27,7 @@ const canAimGun = () => (typeof emergencyHoseReady!=='function'||!emergencyHoseR
 const gunAim = () => canAimGun() ? gun.aim : 0;
 const ammoLeft = () => inv.reduce((n, it) => n + (it.id === 'ammo' ? it.uses : 0), 0);
 // what the pawnbroker says, handing it over
-const GUN_SOLD = 'The pawnbroker looks at the door, then at you, and brings a bundle up from under the counter in a rag. "You didn\'t get it here." Left click or Q to fire, hold right click to aim, R to reload.';
+const GUN_SOLD = '"You didn\'t get it here." Q / click: fire   right click: aim   R: reload';
 // R: thumb the rounds in. Done when the time's up (stepGun)
 function reloadGun() {
   const g = heldGun();
