@@ -56,7 +56,7 @@ function buildPause() {
     <div class="panel" role="dialog" aria-label="Paused" style="width: min(520px, calc(100vw - 32px))">
       <h1>Paused</h1>
       <p class="sub">ASCII City</p>
-      <nav class="pause-tabs" aria-label="Pause menu sections">${[['game', 'Game'], ['sound', 'Sound'], ['view', 'View & comfort'], ['input', 'Driving & input'], ['more', 'More']].map(([id, label], k) => `<button data-pause-tab="${id}" aria-pressed="${!k}">${label}</button>`).join('')}</nav>
+      <nav class="pause-tabs" aria-label="Pause menu sections">${[['game', 'Game'], ['sound', 'Sound'], ['view', 'Comfort & view'], ['input', 'Driving & input'], ['more', 'More']].map(([id, label], k) => `<button data-pause-tab="${id}" aria-pressed="${!k}">${label}</button>`).join('')}</nav>
       <section data-pause-section="game">
       <button class="item" data-act="resume">Resume</button>
       <button class="item" data-act="controls">Controls <span class="k" style="margin-left:auto">reference</span></button>
