@@ -514,6 +514,7 @@ function loop(t,fromTimer=false,draw=true) {
     if (room.rideT <= 0) arriveAt(room.dest);
   }
   stepLift(dt);
+  stepWrong(dt); // (wrong-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}

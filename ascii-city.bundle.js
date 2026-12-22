@@ -9601,7 +9601,7 @@ function talkLine(p) {
   if (Math.abs(rel(p.y - (EL_ROW * 8 + 1))) < 12) lines.push('That el train shakes my whole apartment.', 'You get used to the trains. Mostly.');
   if (cars.some(c => code(c) && Math.hypot(rel(c.x - p.x), rel(c.y - p.y)) < 25)) lines.push("Another siren. Hope everyone's okay.", 'Something going on round the corner?');
   lines.push('Hey.', 'Can I help you?', 'Nice evening for it.'.replace('evening', h < 12 ? 'morning' : h < 18 ? 'day' : 'evening'), ...newsGossip());
-  return pick(lines);
+  return wrongTalk(pick(lines), p); // (wrong.js: nearly always what they were going to say)
 }
 
 // one favour at a time: show someone the way (escort), fetch them something from a street cart (fetch), find a dog (dog)
@@ -9808,7 +9808,7 @@ function roomTalkLine(kind, h = tod) {
   if (kind !== 'jail') lines.push(...newsGossip()); // (what's in the papers, and whether you look like it)
   let line = pick(lines);
   for (let k = 0; k < 4 && line === lastRoomLine; k++) line = pick(lines); // (not the same one twice running)
-  return (lastRoomLine = line);
+  return (lastRoomLine = kind === 'jail' ? line : wrongTalk(line));
 }
 // who you'd be talking to: someone sitting or standing within reach, roughly in front, nearer than the counter
 function roomPerson() {
@@ -13956,6 +13956,117 @@ function newsGossip() {
   if (noto.level >= NOTO_KNOWN) out.push('Hang on. Have I seen you somewhere? No. Never mind.', 'You look like somebody. I can\'t think who.');
   if (noto.level >= NOTO_INFAMOUS) out.push('You look a lot like that description in the paper. So does my cousin, to be fair.');
   return out;
+}
+// ===== wrongness: how far things have gone wrong round you, 0 to 100. Nobody in the city will ever admit to it, and
+// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, for now:
+// WEIRD_PLAN.md has the rest), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
+// quarter as fast: so it fades, and never quite goes.
+// What it does is small and rare. A day has one oddity in it, or none (two, past 50): wrongPlan says which, the same
+// all day, and each thing that could go odd asks wrongMay first and says wrongSpend once it has. Pure: wrong-ui.js has
+// the two you see in the street.
+const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
+const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2 }; // (the shop, the revival policy, the extra floor and bad sleep bring their own)
+const WRONG_WAKES = new Set(['backrooms']);
+// each oddity, and the level it starts at
+const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
+let wrongForce = null, wrongEchoed = null, wrongHours = 0; // (wrongForce: dev tools asked for this one, now, whatever the level)
+
+function wrongSettle() { // the days since it was last looked at
+  const days = dayNum - wrong.day; wrong.day = dayNum;
+  if (days > 0) wrong.level = Math.max(wrong.base, wrong.level - WRONG_FADE * days);
+}
+function wrongAdd(kind) {
+  const up = WRONG_UP[kind]; if (!up || !wrong.woke && !WRONG_WAKES.has(kind)) return false;
+  wrongWake(); wrongSettle();
+  wrong.level = Math.min(100, wrong.level + up); wrong.base = Math.min(WRONG_BASE_MAX, wrong.base + up / 4);
+  return true;
+}
+function wrongWake() { if (!wrong.woke) { wrong.woke = true; wrong.day = dayNum; wrong.seed = 1 + Math.floor(Math.random() * 1e6); } }
+function wrongReset() { Object.assign(wrong, { level: 0, base: 0, woke: false, day: dayNum, visit: null, spent: { day: -1, kinds: [] }, paper: null }); wrongForce = wrongEchoed = null; wrongHours = 0; }
+// into the backrooms: the first time, and once a day after that
+function wrongBackrooms() {
+  if (wrong.visit === dayNum) return;
+  wrongAdd(wrong.visit == null ? 'backrooms' : 'backroomsAgain'); wrong.visit = dayNum;
+}
+// leaning on the cursed watch (hours: what it's just skipped)
+function wrongWatch(hours) {
+  if (!wrong.woke) return;
+  for (wrongHours += hours; wrongHours >= WRONG_WATCH_HOURS; wrongHours -= WRONG_WATCH_HOURS) wrongAdd('watch');
+}
+// what today has in it: up to two kinds, or (most days, while it's low) nothing
+function wrongPlan(day = dayNum) {
+  if (!wrong.woke) return [];
+  const at = wrong.level, s = wrong.seed;
+  if (hash(day, s, 401) > 0.25 + at / 125) return [];
+  const kinds = Object.keys(WRONG_ODD).filter(k => at >= WRONG_ODD[k] && k !== 'stare').map((k, i) => [hash(day * 13 + i, s, 403), k]).sort((p, q) => p[0] - q[0]).map(e => e[1]);
+  if (at >= WRONG_ODD.stare && hash(day, s, 402) < 0.2) kinds.unshift('stare'); // (a day in five)
+  return kinds.slice(0, at > 50 ? 2 : 1);
+}
+const wrongSpentToday = () => wrong.spent.day === dayNum ? wrong.spent.kinds : [];
+// not while you've something on: a chase, a race, a delivery, a game
+const wrongBusy = () => !!(wanted.stars || courierJob || typeof race !== 'undefined' && race || typeof game !== 'undefined' && game);
+function wrongMay(kind) {
+  if (wrongForce === kind) return true;
+  if (!wrong.woke || wrongBusy()) return false;
+  wrongSettle();
+  return !wrongSpentToday().includes(kind) && wrongPlan().includes(kind);
+}
+function wrongSpend(kind) {
+  if (wrongForce === kind) { wrongForce = null; return; } // (dev tools' don't count)
+  wrong.spent = { day: dayNum, kinds: [...wrongSpentToday(), kind] };
+}
+
+// ---- what people say. who: the one saying it; line: what they were going to say
+const WRONG_TALK = [
+  'You were taller on Tuesday.', 'Did you get the letter? No. Not yet, then.', 'You left your door open. I closed it.',
+  'You said that yesterday. Sorry. Go on.', 'That\'s not the coat you had on this morning.', 'We don\'t have to do this every day, you know.',
+  'My mother says hello. She\'s met you.', 'I was told you\'d be shorter.', 'Oh good, you\'re back. How was it?',
+  'They finished your building, then. The other one.', 'You\'re early. It\'s fine. Sit down.', 'I thought it was your turn to say something.',
+];
+function wrongTalk(line, who = null) {
+  if (wrongMay('talk') && (wrongForce === 'talk' || Math.random() < 0.35)) { wrongSpend('talk'); return WRONG_TALK[Math.floor(Math.random() * WRONG_TALK.length)]; }
+  if (who && wrongMay('echo')) { // the next person you talk to says just what this one did
+    if (wrongEchoed && wrongEchoed.who !== who && T - wrongEchoed.at < 180) { const said = wrongEchoed.line; wrongEchoed = null; wrongSpend('echo'); return said; }
+    wrongEchoed = { line, who, at: T };
+  }
+  return line;
+}
+// the small notices: one that's about you, and true. The same paper all day; null: nothing in it
+function wrongNotices() {
+  const out = [`A person with ${fmt$(money)} on them is asked to carry on as normal.`, `Correction: it was ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][mod(dayNum - 1, 7)]} for everybody yesterday, including you.`];
+  if (inv.length) out.push(`Found: one ${ITEMS[inv[inv.length - 1].id].name}. The owner has it.`);
+  if (inv.length > 2) out.push(`Anyone carrying exactly ${inv.length} things need not come forward.`);
+  if (owned.homes.length) out.push('To the owner of the flat with the light on: it is off now.');
+  if (needs.food < 45) out.push('Somebody reading this has not eaten. It has been noticed.');
+  if (needs.health < 60) out.push(`Health of local person put at ${Math.round(needs.health)}. No further details.`);
+  if (wrong.visit != null) out.push('The wall has been repainted. Please stop using it.');
+  if (noto.level < 5) out.push('Nothing was reported about you yesterday. We did ask.');
+  return out;
+}
+function wrongPaper() {
+  if (wrong.paper?.day === dayNum && wrongForce !== 'paper') return Math.random() < 0.5 ? wrong.paper.line : null; // (you find it again, or you don't)
+  if (!wrongMay('paper')) return null;
+  const list = wrongNotices(); wrong.paper = { day: dayNum, line: list[Math.floor(Math.random() * list.length)] }; wrongSpend('paper');
+  return wrong.paper.line;
+}
+// over the counter, as you pay
+const WRONG_ORDER = ['"I put it aside for you this morning."', '"Same as tomorrow, then."', '"I\'d already rung it up."', '"You usually get two."'];
+function wrongOrder() {
+  if (!wrongMay('order')) return null;
+  wrongSpend('order'); return WRONG_ORDER[Math.floor(Math.random() * WRONG_ORDER.length)];
+}
+
+// ---- the save: nothing at all while it's dormant
+const wrongSave = () => wrong.woke ? { level: wrong.level, base: wrong.base, day: wrong.day, seed: wrong.seed, visit: wrong.visit, spent: wrong.spent, paper: wrong.paper } : undefined;
+function wrongLoad(d) {
+  wrongReset();
+  if (!d || typeof d !== 'object') return;
+  const num = (v, lo, hi, or) => Number.isFinite(v) ? clamp(v, lo, hi) : or;
+  wrong.woke = true; wrong.base = num(d.base, 0, WRONG_BASE_MAX, 0); wrong.level = num(d.level, wrong.base, 100, wrong.base);
+  wrong.day = Number.isInteger(d.day) ? d.day : dayNum; wrong.seed = num(d.seed, 1, 1e7, 1); wrong.visit = Number.isInteger(d.visit) ? d.visit : null;
+  if (Number.isInteger(d.spent?.day) && Array.isArray(d.spent.kinds)) wrong.spent = { day: d.spent.day, kinds: d.spent.kinds.filter(k => k in WRONG_ODD) };
+  if (Number.isInteger(d.paper?.day) && typeof d.paper.line === 'string') wrong.paper = { day: d.paper.day, line: d.paper.line.slice(0, 160) };
 }
 let courierJob = null;
 // best: fastest delivery per route id. A completed route unlocks any route that names it.
@@ -22076,6 +22187,7 @@ function citySpritesDraw() {
     const [vx, vy] = R(m.x, m.y);
     if (Math.abs(vx) < vis && Math.abs(vy) < vis) { figMotion(m); drawFigure(vx, vy, 0, 0.175, m._fx || 0, m._fy || 0, streetLook(m), m.dead?'dead':walkPose(m)); }
   }
+  drawWrong(R);
   for (const m of people) if (!m.hidden) { // facing the way they last walked: from behind, their back (and their pockets)
     if (m.dead && sheeted(m)) drawSheet(m, ...R(m.x, m.y)); // (shot, and the paramedics are here: gun-ui.js)
     else if (m.down) drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, -m.down.fx, -m.down.fy, streetLook(m), downPose(m.down)); // (knocked down: flat on their back)
@@ -31124,6 +31236,7 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  wrongBackrooms(); // (wrong.js)
 }
 
 // ---- the place: a maze on a 4m grid (3m rooms, 1m walls), every room reachable from every other (a random spanning
@@ -40316,7 +40429,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -40350,6 +40463,7 @@ function openDev() {
       if (e.target.classList.contains('search')) { devFilter = e.target.value; devEl.querySelector('.body').innerHTML = devBody(); return; }
       const k = e.target.dataset.set, v = +e.target.value;
       if (k === 'money' && v >= 0) money = Math.round(v * 100) / 100;
+      if (k === 'wrong') { wrongWake(); wrong.level = v; wrong.base = Math.min(wrong.base, v); wrong.day = dayNum; e.target.nextElementSibling.textContent = v; }
       if (k === 'tod' && v >= 0 && v < 24) tod = v;
     });
     devEl.addEventListener('keydown', e => {
@@ -42686,7 +42800,7 @@ function openShop(title, stock, vendor = null) {
 }
 function shopBuy(id) {
   const [ok, line] = buy(id);
-  say(line, 3);
+  say(ok && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
   if (ok && /MACHINE/.test(shopCtx.title) && actx) sfxUse('vending');
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
   openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
@@ -42795,7 +42909,7 @@ function useHeldItem() {
   }
   const used=heldItem();
   const indoors=mode==='room'||mode==='el'||mode==='ferry'&&ferryRide&&ferryRide.u>FERRY_CABIN.aft&&ferryRide.u<FERRY_CABIN.front&&Math.abs(ferryRide.v)<FERRY_CABIN.side;
-  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: HEADLINES(),
+  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: used?.id === 'newspaper' ? (n => n ? [n] : HEADLINES())(wrongPaper()) : HEADLINES(),
     water: mode==='ferry'&&!indoors || mode === 'walk' && (seaDist(px, py) < 1.2 || blockKind(Math.floor(px / 8), Math.floor(py / 8)) === 'park' && inPond(mod(px, 8), mod(py, 8), Math.floor(px / 8) & (NB - 1), Math.floor(py / 8) & (NB - 1), 0.4)) });
   if ((ITEMS[used?.id]?.kind==='drug' || used?.id==='joint') && sound) {updateDrugBuyer();saveGame();}
   if (line) say(line, Math.max(3, line.length / 20)); // (long enough to read)
@@ -52851,6 +52965,73 @@ function liftPanelKey(e) {
   else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && liftTyped) liftGo(+liftTyped - 1);
   else if (n) { const [typed, go] = liftType(liftTyped, n[1], c.n); liftTyped = typed; if (go !== null) liftGo(go); else openLiftButtons(); }
   return true;
+}
+// ===== wrongness in the street (wrong.js has the value and whose turn it is): a figure in a long coat, a little way behind
+// you, who isn't there once you've lost sight of them; and everyone near you stopped and facing you, till you move.
+let wrongFigure = null, wrongFigureTry = 0, wrongStare = null, wrongStill = 0, wrongLast = null;
+const WRONG_FIG = { near: 0.8, far: 1.3, shy: 0.6, lost: 4, looks: 3 }; // (in tens of metres: how far back it keeps, any further and it's too small to see; how close it lets you; how far off you lose it; how many looks you get)
+const wrongFigureLook = () => figLook({ hair: 'short', top: 'coat', bot: 'pants',
+  col: { hair: [GRAY, 1], skin: FIG_SKINS[1], top: [GRAY, 2], inner: [GRAY, 4], bot: [GRAY, 1], belt: [GRAY, 1], shoe: [GRAY, 1] } });
+const wrongInView = (x, y, d) => d < 0.01 || (rel(x - px) * Math.cos(a) + rel(y - py) * Math.sin(a)) / d > 0.62;
+const wrongClear = (x, y) => !isWater(x, y) && free(x, y);
+function wrongFigureSpot() {
+  for (let k = 0; k < 24; k++) {
+    const an = a + Math.PI + (Math.random() - 0.5) * 1.6, d = WRONG_FIG.near + Math.random() * (WRONG_FIG.far - WRONG_FIG.near), x = px + Math.cos(an) * d, y = py + Math.sin(an) * d;
+    if (wrongClear(x, y) && (!ROAD[idx(Math.floor(x), Math.floor(y))] || pedOnPavement({ x, y })) && lineOfSight(px, py, x, y)) return [worldCoord(x), worldCoord(y)];
+  }
+  return null;
+}
+function stepWrongFigure(dt) {
+  if (mode !== 'walk' || freecam || wrongBusy() && wrongForce !== 'figure') { wrongFigure = null; return; }
+  const f = wrongFigure;
+  if (!f) {
+    if (T < wrongFigureTry || !wrongMay('figure')) return;
+    wrongFigureTry = T + 1;
+    if (wrongForce !== 'figure' && Math.random() > 0.02) return; // (some time in the day, not first thing)
+    const at = wrongFigureSpot(); if (at) wrongFigure = { x: at[0], y: at[1], ph: 0, looks: 0, seen: 0, inView: false, look: wrongFigureLook() };
+    return;
+  }
+  const ex = rel(px - f.x), ey = rel(py - f.y), d = Math.hypot(ex, ey), see = lineOfSight(px, py, f.x, f.y), inView = see && wrongInView(f.x, f.y, d);
+  if (inView) { if ((f.seen += dt) > 0.25 && !f.spent) { f.spent = true; wrongSpend('figure'); } }
+  else if (f.inView && f.seen > 0.25) f.looks++;
+  f.inView = inView;
+  if (!see || d > WRONG_FIG.lost || d < 0.35 || f.looks >= WRONG_FIG.looks) { wrongFigure = null; return; } // (round a corner from you, and that's that)
+  f.facing = [ex / d, ey / d];
+  const go = !inView && d > WRONG_FIG.far ? 0.8 : inView && d < WRONG_FIG.shy ? -0.95 : 0; // (it only comes on while you're not looking)
+  if (go) { const x = f.x + ex / d * go * dt, y = f.y + ey / d * go * dt; if (wrongClear(x, y)) { f.x = worldCoord(x); f.y = worldCoord(y); f.ph += dt * 5; if (go < 0) f.facing = [-ex / d, -ey / d]; } }
+}
+function stepWrongStare(dt) {
+  const moved = !wrongLast || Math.hypot(rel(px - wrongLast[0]), rel(py - wrongLast[1])) > 0.002; wrongLast = [px, py];
+  wrongStill = moved || mode !== 'walk' ? 0 : wrongStill + dt;
+  if (wrongStare) {
+    if (moved || mode !== 'walk' || (wrongStare.t += dt) > 25) { wrongStare = null; return; } // (and they carry on: their stop runs out)
+    for (const p of wrongStare.who) if (!p.dead && !p.down && !p.flee) { const ex = rel(px - p.x), ey = rel(py - p.y), d = Math.hypot(ex, ey) || 1; p.talk = Math.max(p.talk || 0, 0.3); p.facing = [ex / d, ey / d]; }
+    return;
+  }
+  if (wrongStill < 2 || net.on || !wrongMay('stare')) return; // (in multiplayer the crowd's everybody's)
+  const who = people.filter(p => !p.hidden && !p.dead && !p.down && !p.flee && !p.follow && !p.hooked && !p.help && near(p.x, p.y, px, py) < 4 && lineOfSight(px, py, p.x, p.y));
+  if (who.length < (wrongForce ? 1 : 3)) return;
+  wrongStare = { who, t: 0 }; wrongSpend('stare');
+}
+let wrongTod = null;
+function stepWrong(dt) {
+  if (hurrying() && wrongTod != null) { const h = mod(tod - wrongTod, 24); if (h < 12) wrongWatch(h); }
+  wrongTod = tod;
+  stepWrongFigure(dt); stepWrongStare(dt);
+}
+function drawWrong(R) { // (city-sprites.js, with the people)
+  const f = wrongFigure; if (!f) return;
+  drawFigure(...R(f.x, f.y), walkGround(f.x, f.y), 0.175, f.facing?.[0] || 0, f.facing?.[1] || 1, f.look, walkPose(f), { hold: f });
+}
+// dev tools (dev.js, Other)
+const WRONG_NAMES = { talk: 'Odd line (talk to someone)', paper: 'Notice (read a newspaper)', figure: 'Figure behind you', echo: 'Same line twice (talk to two people)', order: 'Shop knows your order (buy something)', stare: 'Everyone stares (stand still near people)' };
+function wrongDev(act) {
+  wrongSettle();
+  const plan = wrongPlan();
+  return `<div class="grp">wrongness</div><p class="note">${wrong.woke ? `awake, never below ${wrong.base.toFixed(1)}; today: ${plan.join(', ') || 'nothing'}${wrongSpentToday().length ? `; done: ${wrongSpentToday().join(', ')}` : ''}` : 'dormant'}${wrongForce ? `; waiting for: ${wrongForce}` : ''}</p>
+    <label class="note">level <input type="range" min="0" max="100" step="1" value="${Math.round(wrong.level)}" data-set="wrong" aria-label="Wrongness level"> <output>${Math.round(wrong.level)}</output></label>
+    <div class="bar">${act('Wake it', () => { wrongWake(); wrong.level = Math.max(wrong.level, 10); })}${act('Back to dormant', wrongReset)}${act('New day (falls 4)', () => { dayNum++; })}</div>
+    <p class="note">make one happen, at any level, not counting against today</p><div class="bar">${Object.keys(WRONG_ODD).map(k => act(WRONG_NAMES[k], () => { wrongForce = k; wrongFigure = wrongEchoed = wrongStare = null; closeDev(); })).join('')}</div>`;
 }
 // Prepared wheeled beds replace the painted mattress/base pairs. Their seated
 // edge is on the clear long side, away from the raised head-side safety rails.
@@ -64488,6 +64669,7 @@ function saveGame() {
   const items = list => list.map(it => ({ id: it.id, uses: it.uses, ...furnishingItemState(it), ...(it.kg ? { kg: it.kg } : {}), ...(it.q ? { q: it.q } : {}), ...(it.of ? { of: it.of } : {}) })); // (a catch's weight; a dish's quality, and the fish in it)
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
+    wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
@@ -64537,6 +64719,7 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
+  wrongLoad(d.wrong);
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -67952,6 +68135,7 @@ function loop(t,fromTimer=false,draw=true) {
     if (room.rideT <= 0) arriveAt(room.dest);
   }
   stepLift(dt);
+  stepWrong(dt); // (wrong-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}

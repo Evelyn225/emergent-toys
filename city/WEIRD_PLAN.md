@@ -6,7 +6,7 @@ that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: 1 and 2 are built. The rest isn't.
+Status: 1 to 3 are built. The rest isn't.
 
 ## Build order
 
@@ -51,9 +51,11 @@ One PR each. 1 to 3 can ship without the rest.
 - Flats you own still open straight off the street. Making you ride a lift home every time would be worse.
 - Multiplayer: players on the same floor see each other. Nobody can teleport to one yet.
 
-## 3. The wrongness value
+## 3. The wrongness value (built)
 
-`city/wrong.js` (pure). `wrong = { level: 0..100, base, woke, day }`, saved as one optional field, no version bump.
+`city/wrong.js` (pure) has the value, the day's budget, the talk, the paper and the shop. `city/wrong-ui.js` has the figure,
+the stare and the dev tools. Saved as one optional field, no version bump. So far only the backrooms wake it and only the
+backrooms and the watch raise it: the other rows come with their own steps (add them to `WRONG_UP` and `WRONG_WAKES`).
 
 **It starts dormant.** At `woke: false` nothing in this plan shows. Three things wake it: walking into the backrooms,
 being revived on a policy, or a night of bad sleep. The first two are the player's doing. Bad sleep is a 1% chance a
@@ -76,19 +78,20 @@ fades, but once woken it never goes away completely. Nothing in the game resets 
 |---|---|
 | 10+ | A passer-by's line is slightly off. "You were taller on Tuesday." |
 | 20+ | The papers run a small notice that's true about you. The extra floor becomes possible |
-| 35+ | A figure in a long coat, a block behind. Gone when you turn a corner toward it |
+| 35+ | A figure in a long coat, 8 to 13m behind (further is too small to see). Gone round a corner, or after three looks |
 | 50+ | Two people in a row say the same line. A shop knows your order |
 | 70+ | One day in five, everyone on one street is facing you. They carry on when you move |
 
-**One oddity a day, at most two above 50.** All of them ask `wrongMay(kind)`, which holds the budget. It says no during
+**One oddity a day, at most two above 50.** `wrongPlan` picks them each morning, and plenty of days have none. All of
+them ask `wrongMay(kind)`, which holds the budget. It says no during
 a chase, race, shift, courier run or minigame. This limit is what keeps it from turning into wallpaper.
 
-- Never shown, hinted at or explained. Dev tools, under Other, gets "Wake it", a level slider, "Back to dormant" and a button
-  for each oddity that ignores the daily limit.
+- Never shown, hinted at or explained. Dev tools, under Other, has "Wake it", a level slider, "Back to dormant" and a button
+  for each oddity that ignores the level and the daily limit.
 - Hooks: `talkLine`, `roomTalkLine`, `newsLines`. The figure is one extra person, not a change to the crowd.
 - Multiplayer: yours alone. Other players don't see your figure. That's better anyway.
 
-The figure and the watch are already wanted in `IDEAS.md` ("The watch's curse"). Take that entry out when this lands.
+The figure and the watch came from `IDEAS.md` ("The watch's curse"), which keeps only what isn't done.
 
 ## 4. The revival policy
 
