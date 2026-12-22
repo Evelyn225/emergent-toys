@@ -166,15 +166,19 @@ function towDeliver() {
   return { pay: pay_, dist };
 }
 // E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
+// on foot at an AUTO REPAIR's door: offered last, once nothing else round you wants E (your car, a person, something on
+// the ground), and not while you're facing the door (that's E to go in)
+const towLookingAtDoor = () => lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit);
+const towDoorNear = () => mode === 'walk' && !tow && !towLookingAtDoor() ? sprayShopAt(px, py) : null;
+function towDoorUse() { const d = towDoorNear(); return d ? towStart(d) : false; }
+const towDoorPrompt = () => towDoorNear() ? 'AUTO REPAIR   E: tow truck work' : '';
 function towUse() {
-  if (mode === 'walk' && !tow) { const d = sprayShopAt(px, py); return d ? towStart(d) : false; }
   if (!tow || mode !== 'drive' || me !== tow.truck || Math.abs(me.v) > TOW.stopV) return false;
   if (tow.hooked && towAtYard()) return towDeliver(), true;
   if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return towHook();
   return false;
 }
 function towPromptText() {
-  if (mode === 'walk' && !tow && sprayShopAt(px, py)) return 'AUTO REPAIR   E: tow truck work';
   if (!tow || mode !== 'drive' || me !== tow.truck) return '';
   if (tow.hooked && towAtYard()) return Math.abs(me.v) > TOW.stopV ? 'stop to drop it off' : 'E: drop it off';
   if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return Math.abs(me.v) > TOW.stopV ? 'stop to hook it' : 'E: hook it up';

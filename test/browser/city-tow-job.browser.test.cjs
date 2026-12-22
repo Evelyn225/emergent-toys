@@ -20,9 +20,14 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
       paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13; money = 100;
       const dt = 1 / 30, step = (n, keys = {}) => { for (const k in K) K[k] = 0; Object.assign(K, keys); for (let i = 0; i < n; i++) { T += dt; drive(dt); stepTraffic(dt, T, true); stepTowJob(dt); px = me.x; py = me.y; } for (const k in K) K[k] = 0; };
       const d = doors.find(d => d.sh && d.sh.word === 'AUTO REPAIR');
-      mode = 'walk'; px = d.x; py = d.y;
-      const out = { prompt: promptText() };
-      out.started = towUse();
+      mode = 'walk'; px = d.x; py = d.y; lookHit = null; // (not facing the door: that's E to go in)
+      // your car parked at the door: E gets you into it, not the tow truck
+      const own = spawnOwnedCar('car_sedan', d.x - d.nx * 0.3, d.y - d.ny * 0.3, 1, 0, true);
+      const out = { ownPrompt: promptText() };
+      interact(); out.intoOwn = me === own && mode === 'drive' && !tow;
+      me = null; own.player = false; mode = 'walk'; cars.splice(cars.indexOf(own), 1); owned.cars.length = 0; px = d.x; py = d.y; lookHit = null;
+      out.prompt = promptText();
+      out.started = interact() === undefined && !!tow;
       const t = tow.truck;
       out.truck = { mode, me: me === t, kind: t.type, yellow: t.body === YEL, clear: carBodyClear(t.x, t.y, t.hx, t.hy) };
       // a call, in a few seconds
@@ -78,6 +83,7 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
       return out;
     });
     assert.equal(r.prompt, 'AUTO REPAIR   E: tow truck work');
+    assert.doesNotMatch(r.ownPrompt, /tow truck/, `your car at the door comes first: ${r.ownPrompt}`); assert.ok(r.intoOwn, 'E gets you into it');
     assert.equal(r.started, true);
     assert.deepEqual(r.truck, { mode: 'drive', me: true, kind: 'pickup', yellow: true, clear: true });
     assert.ok(r.call.d >= 12 && r.call.d <= 40, `the call ${r.call.d} units off`);
@@ -113,7 +119,7 @@ test('towing into a wall: the truck is held, the towed car never goes into it', 
     const r = await page.evaluate(() => {
       paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13;
       const d = doors.find(d => d.sh && d.sh.word === 'AUTO REPAIR');
-      mode = 'walk'; px = d.x; py = d.y; towUse();
+      mode = 'walk'; px = d.x; py = d.y; lookHit = null; towDoorUse();
       const t = tow.truck, dt = 1 / 30;
       // a car on the hook, backed straight at the sidewalk across the street (turned to face across it)
       t.hx = -t.hy || 0; t.hy = t.hx ? 0 : 1; if (!carBodyClear(t.x, t.y, t.hx, t.hy)) { t.hx = 0; t.hy = 1; }
@@ -149,7 +155,7 @@ test('the towed car swinging into another shoves it out of the way; the truck is
     const r = await page.evaluate(() => {
       paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13;
       const d = doors.find(d => d.sh && d.sh.word === 'AUTO REPAIR');
-      mode = 'walk'; px = d.x; py = d.y; towUse();
+      mode = 'walk'; px = d.x; py = d.y; lookHit = null; towDoorUse();
       const t = tow.truck, dt = 1 / 30;
       a = Math.atan2(t.hy, t.hx); t.travelA = a;
       const c = addCar({ type: 'car', x: worldCoord(t.x - t.hx * 0.54), y: worldCoord(t.y - t.hy * 0.54), hx: t.hx, hy: t.hy, body: RED, parked: true });

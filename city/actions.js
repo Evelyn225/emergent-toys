@@ -3,7 +3,7 @@ function curbOf(c) { // sidewalk spot on the car's right, next to its lane
   const vert = Math.abs(c.hy) > Math.abs(c.hx), dir = Math.sign(vert ? c.hy : c.hx) || 1;
   return vert ? [worldCoord(Math.round((c.x - 1) / 8) * 8 + 1 + 0.88 * dir), c.y] : [c.x, worldCoord(Math.round((c.y - 1) / 8) * 8 + 1 - 0.88 * dir)];
 }
-// in a taxi: slip the driver a twenty to step on it (faster, and red lights don't count)
+// in a taxi: slip the driver a twenty to step on it (faster, and through the red lights)
 const TIP = 20;
 function tipDriver() {
   if (me.rush) return say('"I\'m going as fast as I can, pal!"');
@@ -374,6 +374,7 @@ function interact() {
   if (cd) return enterCathedral(cd);
   const td = terminalDoor(px, py);
   if (td >= 0) return enterTerminal(td); // (the airport: terminal.js)
+  if (towDoorUse()) return; // (at an AUTO REPAIR's door with nothing else to hand, not facing it: tow-job.js)
   if (lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit)) {
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return say('The door is around the front.',2);
