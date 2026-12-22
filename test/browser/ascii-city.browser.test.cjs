@@ -862,6 +862,7 @@ test('the pause menu stops the game and keeps its settings', async () => {
     const t0 = await page.evaluate(() => T);
     await page.waitForTimeout(400);
     assert.strictEqual(await page.evaluate(() => T), t0, 'time stands still');
+    await page.click('#pause [data-pause-tab="view"]');
     await page.click('#pause [data-detail="low"]');
     assert.strictEqual(await page.evaluate(() => FS), 15);
     await page.keyboard.press('Escape');
@@ -945,7 +946,9 @@ test('a work shift from the counter pays for how you did', () => withPage(async 
   await page.keyboard.press('KeyJ');
   assert.strictEqual(await page.evaluate(() => game && game.g.id), 'serve');
   await page.evaluate(() => { game.g.score = 10; });
-  await page.keyboard.press('Escape'); // clock off early: still paid for those ten
+  await page.keyboard.press('Escape'); // stops the clock
+  assert.deepStrictEqual(await page.evaluate(() => [game.card, paused, money]), ['pause', false, 100]);
+  await page.keyboard.press('KeyE'); // clock off early: still paid for those ten
   assert.ok(await page.evaluate(() => money) > 100);
   assert.deepStrictEqual(await page.evaluate(() => [game, room.worked, mode, paused]), [null, true, 'room', false]);
 }));
@@ -1089,7 +1092,7 @@ test('on a phone held upright: long HUD lines wrap, and a minigame shrinks to fi
     assert.ok(await page.evaluate(() => wrapText('WASD move | mouse or arrows look | R/F up/down | shift run | space jump | C crouch / sit | E use / talk', cv.width - 24)
       .every(l => g.measureText(l).width <= cv.width - 24)), 'every line fits');
     const fs0 = await page.evaluate(() => FS);
-    await page.evaluate(() => startGame('serve', 'shift', 'DINER'));
+    await page.evaluate(() => startGame('stock', 'shift', 'BODEGA')); // (the widest board: some have a narrow one for a phone)
     await page.waitForTimeout(300);
     const fit = await page.evaluate(() => [cols >= 2 * game.g.W + 6, rows * FS <= innerHeight, FS]);
     assert.deepStrictEqual(fit.slice(0, 2), [true, true], `the cabinet fits across (text ${fit[2]}px)`);
@@ -2108,7 +2111,9 @@ test('mahjong at the tea house: the buy-in goes in the pot, walking away loses i
   await page.keyboard.press('Space'); // throw a tile
   await page.waitForTimeout(150); // (the game takes the key on its next frame)
   assert.strictEqual(await page.evaluate(() => game.g.hands[0].length), 13);
-  await page.keyboard.press('KeyE'); // get up mid-hand
+  await page.keyboard.press('KeyE'); // get up mid-hand: it says what that costs first
+  assert.deepStrictEqual(await page.evaluate(() => [game.card, /stake/.test(gameLeaveCost())]), ['pause', true]);
+  await page.keyboard.press('KeyE');
   assert.deepStrictEqual(await page.evaluate(() => [game, money]), [null, 95], 'the stake stays in the pot');
   await page.keyboard.press('KeyE');
   await page.evaluate(() => { game.g.hands[0].splice(0, 14, 0, 0, 0, 1, 2, 3, 9, 10, 11, 20, 20, 20, 26, 26); });
@@ -2560,6 +2565,8 @@ test('the Velvet Rope: $20 at the door (not with the cops after you), tip the da
   assert.deepStrictEqual([r.money, r.game], [135, 'lapdance']);
   await page.keyboard.press('Space'); await page.waitForTimeout(150);
   assert.ok(await page.evaluate(() => money === 134 && game.g.tips === 1), 'a dollar tip');
+  await page.keyboard.press('KeyE'); // you paid for this: it asks first
+  assert.match(await page.evaluate(() => game && game.card === 'pause' ? gameLeaveCost() : ''), /no refund/);
   await page.keyboard.press('KeyE');
   assert.strictEqual(await page.evaluate(() => game), null);
 }));
@@ -2744,7 +2751,9 @@ test('the gym: an hour with the trainer raises your max health once a day; in th
   await page.evaluate(() => { needs.health = 90; });
   await page.keyboard.press('KeyE');
   await page.evaluate(() => { game.g.hp = 61; });
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); // stops the fight, and says what leaving means
+  assert.match(await page.evaluate(() => game && game.card === 'pause' ? gameLeaveCost() : ''), /towel/);
+  await page.keyboard.press('KeyE');
   assert.deepStrictEqual(await page.evaluate(() => [game, money, Math.round(needs.health), boxRank, msgText]), [null, 120, 61, 1, 'You throw in the towel. No purse.']);
   // kept in the save
   await page.evaluate(() => { leaveRoom(); saveGame(); });

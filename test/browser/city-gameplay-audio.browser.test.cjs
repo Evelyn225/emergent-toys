@@ -88,9 +88,11 @@ test('cooking starts one heat-driven loop, cools/finishes/aborts cleanly and doe
     for (let i = 0; i < 40; i++) { K.Space = 1; stepGame(.025); tickGameplayAudio(); }
     const reheated = gameplayLoops.size;
     gameKey({ code: 'Escape' }); tickGameplayAudio();
-    return { cool, reheated, aborted: !game && gameplayLoops.size === 0 };
+    const hushed = game.card === 'pause' && gameplayLoops.size === 0; // (paused: no sizzle)
+    gameKey({ code: 'KeyE' }); tickGameplayAudio();
+    return { cool, reheated, hushed, aborted: !game && gameplayLoops.size === 0 };
   });
-  assert.deepEqual(cooled, { cool: 0, reheated: 1, aborted: true });
+  assert.deepEqual(cooled, { cool: 0, reheated: 1, hushed: true, aborted: true });
   assert.equal(await page.evaluate(() => {
     startGame('cook', 'cook', '', { recipe: 'panfish' });
     for (let i = 0; i < 40; i++) game.g.step(.025, { act: 1 });

@@ -32,7 +32,7 @@ function freshSpawn() {
     if (!free(sx, sy) || map[idx(Math.floor(sx), Math.floor(sy))] > 0) continue;
     px = sx; py = sy; a = ang; pitch = 0;
     if (typeof devStandBack === 'function') devStandBack(); // (not nose to a wall: dev.js)
-    say(line, 7);
+    say(line, 7); firstStepsAgain();
     return label;
   }
   return null;

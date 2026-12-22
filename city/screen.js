@@ -216,7 +216,7 @@ function nativeMouseCapture(active) {
 // on a touch screen the buttons say what they do, so "E: talk" reads "talk" and "1: Canal St" just "Canal St"
 const keyless = s => TOUCH ? s.replace(/(^|\s)[A-Z0-9](?: \(([^)]*)\))?: /g, (m, sp, note) => sp + (note ? note + ': ' : '')) : s;
 function lockMouse() { // take the mouse (refused or impossible: a click will do it, or there's no mouse at all)
-  if (TOUCH) return;
+  if (TOUCH || game) return; // (a minigame is all keys: its buttons want the pointer loose)
   if (NATIVE_MOUSE_APP) {
     const request = ++desktopMouseRequest;
     desktopMouseWanted = true;

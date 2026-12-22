@@ -4,7 +4,7 @@ let browser;test.before(async()=>browser=await chromium.launch());test.after(asy
 async function fixture(run,viewport={width:1280,height:850}){const p=await browser.newPage({viewport}),errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.addInitScript(()=>requestAnimationFrame=()=>0);await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);await p.evaluate(()=>{lockMouse=()=>{};paused=false;mode='walk';room=me=freecam=null;T=20;tod=14;env(0);render(0);});await run(p);assert.deepEqual(errors,[]);}finally{await p.close();}}
 test('UI scaling enlarges menus, persists and keeps the world projection unchanged',()=>fixture(async p=>{
  const before=await p.evaluate(()=>{openPause();return {FS,cols,rows,width:document.querySelector('#pause .panel')?.getBoundingClientRect().width};});
- await p.locator('[data-set="uiScale"]').fill('1.5');
+ await p.locator('[data-pause-tab="view"]').click();await p.locator('[data-set="uiScale"]').fill('1.5');
  const after=await p.evaluate(()=>({FS,cols,rows,scale:uiScale(),width:document.querySelector('#pause .panel')?.getBoundingClientRect().width}));
  assert.equal(after.scale,1.5);assert.equal(after.FS,before.FS);assert.equal(after.cols,before.cols);assert.equal(after.rows,before.rows);assert.ok(after.width>before.width*1.4,JSON.stringify({before,after}));
  await p.reload();assert.equal(await p.evaluate(()=>uiScale()),1.5);

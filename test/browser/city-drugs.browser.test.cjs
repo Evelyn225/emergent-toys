@@ -111,6 +111,6 @@ test('phone workshop and drug-visual settings fit and persist',()=>fixture(async
   const fit=await page.locator('#workshop .panel').evaluate(el=>({right:el.getBoundingClientRect().right,width:innerWidth,scroll:el.scrollWidth<=el.clientWidth+1}));
   assert.ok(fit.right<=fit.width);assert.equal(fit.scroll,true);
   await page.evaluate(()=>{hidePanel(workshopEl);openPause();});
-  await page.locator('[data-set="tripVisuals"]').fill('0.35');
+  await page.locator('[data-pause-tab="view"]').click();await page.locator('[data-set="tripVisuals"]').fill('0.35');
   await page.reload();assert.equal(await page.evaluate(()=>settings.tripVisuals),.35);
 },true));
