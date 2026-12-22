@@ -13,9 +13,15 @@ test('shore campfires stay dark by day, move at night and burn higher when cooki
 }));
 test('campfire light warms raised shoreline terrain while preserving its material and blank surface',()=>fixture(async p=>{
  const r=await p.evaluate(()=>{
-  const o=FIRES.find(o=>o.z>.05&&o.nightOnly),x=o.x+.12,y=o.y+.06,i=0;
+  const o=FIRES.find(o=>o.z>.05&&o.nightOnly),x=o.x+.12,y=o.y+.06,i=0;px=x-.5;py=y; // (looking at it: only the fires in sight light anything)
   terrainCell(i,x,y,.5,0,0,1);const lit={background:BG[i],ch:CH[i]};
   const index=FIRES.indexOf(o);FIRES.splice(index,1);terrainCell(i,x,y,.5,0,0,1);const dark={background:BG[i],ch:CH[i]};FIRES.splice(index,0,o);
   return {lit,dark,opaque:lit.background!==NONE&&dark.background!==NONE,preservesBlank:lit.ch===dark.ch&&lit.ch===' ',unlitColour:campfireLightColour(C(GREEN,3),0)===C(GREEN,3)};
  });assert.ok(r.opaque&&r.preservesBlank&&r.unlitColour,JSON.stringify(r));assert.notEqual(r.lit.background,r.dark.background);
+}));
+test('ground at the far corner of the screen is lit by the campfire there; a fire well out of sight is passed over',()=>fixture(async p=>{
+ const r=await p.evaluate(()=>{
+  render(0);night=1;const far=vis*Math.hypot(1,tf),x=rel(px+far-.1),near={x,y:py,on:'fire'},off={x:rel(px+far+5),y:py,on:'fire'},was=FIRES.splice(0);FIRES.push(near,off);
+  const out={beyond:far-.1>vis+1,lit:fireGlow(near.x,py)>.1,off:fireGlow(off.x,py)};FIRES.length=0;FIRES.push(...was);return out;
+ });assert.deepEqual(r,{beyond:true,lit:true,off:0});
 }));

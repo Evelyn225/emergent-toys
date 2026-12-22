@@ -10,7 +10,18 @@ const hash = (a, b, c = 0) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const fract = v => v - Math.floor(v), mod = (v, m) => ((v % m) + m) % m, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fract = v => v - Math.floor(v), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// (((v % m) + m) % m, without the % where it can be: on fractions that's a slow library call, and this runs for nearly
+// every cell drawn. The answer has to be the very same, to the last bit: ties in the steering and in crashes hang on
+// it. Round a whole number these sums are exact wherever the % was, and round the same way where it wasn't; round 2 pi
+// they aren't)
+const mod = (v, m) => {
+  if ((m | 0) === m) {
+    const t = v - Math.trunc(v / m) * m, s = t + m;
+    if (v >= 0 ? t >= 0 && t < m && s < 2 * m : t <= 0 && t > -m) return s >= m ? s - m : s;
+  }
+  return ((v % m) + m) % m;
+};
 function noise(x, y, s) { // smooth value noise
   const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
   return (hash(xi, yi, s) * (1 - su) + hash(xi + 1, yi, s) * su) * (1 - sv)
@@ -23,7 +34,7 @@ let NB = CITY_SOURCE_NB, N = CITY_SOURCE_N, worldReady = false;
 // a car somebody's driving or keeping: you (player), or another player in a multiplayer room (remote, a stand-in for
 // theirs: net.js). The traffic never drives either, and the police and the gas stations leave both alone.
 const playerCar = c => !!(c.player || c.remote);
-const rel = v => { const size = worldReady ? OCEAN_SIZE : N; return worldReady && Math.abs(v) < size / 2 ? v : mod(v + size / 2, size) - size / 2; };
+const rel = v => worldReady ? (v < OCEAN_SIZE / 2 && v > -OCEAN_SIZE / 2 ? v : mod(v + OCEAN_SIZE / 2, OCEAN_SIZE) - OCEAN_SIZE / 2) : mod(v + N / 2, N) - N / 2;
 function worldCoord(value) {
   if (!worldReady) return mod(value,N);
   return value>=OCEAN_MIN&&value<OCEAN_MIN+OCEAN_SIZE ? value : mod(value-OCEAN_MIN,OCEAN_SIZE)+OCEAN_MIN;

@@ -31,14 +31,14 @@ const FIRES = GRILLS.filter(o => o.on === 'fire'); // (campfires added later pus
 const fireLit = o => !o.nightOnly || night >= .3 || fireRoar(o) === 1;
 const campfireFlameSeed=o=>hash(Math.floor(o.x*100),Math.floor(o.y*100),1817)*50;
 // The floor asks for every cell, so the lit fires are gathered once per frame (and by day, none).
-const fireGlowState={T:NaN,night:NaN,overcast:NaN,n:-1,game:null,cook:null,scale:0,list:[]};
+const fireGlowState={x:NaN,y:NaN,reach:NaN,T:NaN,night:NaN,overcast:NaN,n:-1,game:null,cook:null,scale:0,list:[]};
 function fireGlowPrepare(){
-  const s=fireGlowState;
-  if(s.T===T&&s.night===night&&s.overcast===overcast&&s.n===FIRES.length&&s.game===game&&s.cook===cookCtx)return s;
-  s.T=T;s.night=night;s.overcast=overcast;s.n=FIRES.length;s.game=game;s.cook=cookCtx;
+  const s=fireGlowState,reach=vis*Math.hypot(1,tf)+1; // (vis is how deep you see: out at the sides of the screen that's further off)
+  if(s.x===px&&s.y===py&&s.reach===reach&&s.T===T&&s.night===night&&s.overcast===overcast&&s.n===FIRES.length&&s.game===game&&s.cook===cookCtx)return s;
+  s.x=px;s.y=py;s.reach=reach;s.T=T;s.night=night;s.overcast=overcast;s.n=FIRES.length;s.game=game;s.cook=cookCtx;
   s.scale=clamp(Math.max(night, overcast * 0.5) * 1.4 - 0.1, 0, 1);s.list.length=0;
   if(s.scale>0)for(const o of FIRES){
-    if(!fireLit(o))continue;
+    if(!(Math.abs(rel(o.x-px))<reach&&Math.abs(rel(o.y-py))<reach)||!fireLit(o))continue; // (out of sight: no ground it lights is on screen)
     s.list.push({o,R:.3+fireRoar(o)*.2,glow:-1});
   }
   return s;

@@ -354,7 +354,7 @@ function onPier(x, y) {
 const seaAt = (wx, wy) => {
   // Only membership is needed here, rather than the exact distance to every coast.
   if (worldReady) return !onIsland(wx, wy) && !onAirport(wx, wy) &&
-    !CITY_ISLANDS.some(island => cityIslandEdge(wx, wy, island) > 0) && !wildIslandAt(wx, wy);
+    !onCityIsland(wx, wy) && !wildIslandAt(wx, wy);
   const y = worldCoord(wy);
   return (y > shoreS(wx) || y < shoreN(wx)) && !onIsland(wx, wy) && !onAirport(wx, wy);
 };
