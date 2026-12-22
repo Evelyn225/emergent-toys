@@ -105,6 +105,12 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
   `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
   while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.
+- **Lifts (Claude):** plan in `city/WEIRD_PLAN.md`. Owns `city/lift.js` (pure list) and `city/lift-render.js` (dom list, after
+  the lobbies' own files: it wraps each `liftWall`). Hooks: actions.js's `interact` calls `callLift`, `liftUse` and
+  `enterLift`, `leaveRoom` hands the car to `exitLift`, and `roofFromLobby` is the way onto any roof; main.js's `move`
+  calls `liftWalkIn` / `liftWalkOut` and the loop `stepLift`; hud.js's prompts; crime.js's `notePoliceRoofEntry` takes
+  `chased`; net-core.js's `netRoomKey`. A new lobby gets a lift by going in `LIFT_KINDS`. In tests, ride one with
+  `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

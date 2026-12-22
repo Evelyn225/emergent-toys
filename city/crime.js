@@ -52,7 +52,7 @@ function lineOfSight(ax, ay, bx, by) {
 }
 const near = (ax, ay, bx, by) => Math.hypot(rel(ax - bx), rel(ay - by));
 // where the police think you are: out on the street, or (indoors) the door you went in by
-const crimePos = () => mode === 'room' && room && room.ret ? [room.ret[0], room.ret[1]] : [px, py];
+const crimePos = () => { const ret = mode === 'room' && room && (room.ret || room.lobby?.ret); return ret ? [ret[0], ret[1]] : [px, py]; }; // (a lift or a hotel room: the building's door)
 
 // ---- the police on foot: three on the beat round each police station, corner to corner along the sidewalks. A
 // corner is an intersection (ix, iy) and which of its four corners (qx, qy).
@@ -251,9 +251,9 @@ function roomSearchLead(dt) {
   return anySees;
 }
 const policeRoofHeight = (x, y) => typeof roofHeightAt === 'function' ? roofHeightAt(x, y) : Math.max(map[idx(Math.floor(x), Math.floor(y))], elDeckHeight(x,y), courierRoofHeight(x,y), belleRoofHeight(x, y), architectureRoofHeight(x, y), landmarkRoofHeight(x, y), pavilionRoofHeight(x, y), homeBalconyHeight(x, y));
-function notePoliceRoofEntry(x, y, ret = null) {
-  if (!wanted.stars || !(wanted.seen || roomCops.length || ret && near(wanted.lastX, wanted.lastY, ret[0], ret[1]) < 1)) return;
-  roofLead = { x, y, ret, targetX: x, targetY: y, arriveAt: T + (roomCops.length ? 1.2 : 3), count: Math.min(2, Math.max(1, wanted.stars)), arrived: false };
+function notePoliceRoofEntry(x, y, ret = null, chased = false) { // (chased: they were in the lobby with you when you got in the lift)
+  if (!wanted.stars || !(wanted.seen || chased || roomCops.length || ret && near(wanted.lastX, wanted.lastY, ret[0], ret[1]) < 1)) return;
+  roofLead = { x, y, ret, targetX: x, targetY: y, arriveAt: T + (chased || roomCops.length ? 1.2 : 3), count: Math.min(2, Math.max(1, wanted.stars)), arrived: false };
 }
 function roofPoliceSees(c) {
   const vx = rel(px - c.x), vy = rel(py - c.y), d = Math.hypot(vx, vy);

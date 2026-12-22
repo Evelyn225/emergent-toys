@@ -174,6 +174,13 @@ function enterRoom(kind, extra, spawn) {
   if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
   transitSync();
 }
+// out onto the roof of the building whose lobby `room` is. chased: the police were in there after you
+function roofFromLobby(chased = false) {
+  const [mx, my] = room.cell, [cx, cy] = buildingMiddle(mx, my);
+  roofH = map[idx(cx, cy)]; mode = 'roof'; px = cx + 0.5; py = cy + 0.5; pitch = 0; roofLot = roofCells(cx, cy);
+  notePoliceRoofEntry(px, py, room.ret, chased);
+  say(`${room.def.upSay ? room.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, room.def.upSay ? 3 : 2);
+}
 function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
   if(emergencyUse())return;
@@ -189,6 +196,7 @@ function interact() {
     if (room.kind === 'stadium') { body.seat = null; say('You head for the exit.', 2); return leaveRoom(); } // (out early, whenever you like)
     if(hotelAmenityUse())return;
     if (room.kind === 'train') return;
+    if (liftUse()) return;
     if (grandHotelUse()) return;
     if (homeRecord(room)) { // your place: sleep whenever you like, your closet, the telly
       const hs = homeSpot();
@@ -251,10 +259,7 @@ function interact() {
     if (aviaryKeeper()) { if (T - seedT < 12) return say('You\'ve still got seed. Hold still.', 2); if (!pay(1)) return say('"A dollar a cup."'); seedT = T; return say('Birds land all over your arms.', 4); }
     if (useShotengai()) return;
     if (nearElevator()) { // up to the roof, standing in the middle of the building you walked into (not the next one's)
-      const [mx, my] = room.cell, [cx, cy] = buildingMiddle(mx, my);
-      roofH = map[idx(cx, cy)]; mode = 'roof'; px = cx + 0.5; py = cy + 0.5; pitch = 0; roofLot = roofCells(cx, cy);
-      notePoliceRoofEntry(px, py, room.ret);
-      return say(`${room.def.upSay ? room.def.upSay + ' ' : ''}Roof, ${roofH * 10}m up.`, room.def.upSay ? 3 : 2);
+      return room.def.lift ? callLift() : roofFromLobby(); // (a lift, or the stairs: lift-render.js)
     }
     if (canBoard()) {
       const from = room.st;
@@ -291,6 +296,7 @@ function interact() {
   if (mode === 'roof' && room && room.kind === 'cathedral') { mode = 'room'; [px, py] = CATH_TOWER; a = -Math.PI / 2; roofLot = null; roofH = 0; return say('Down and down and round and round.', 2); }
   if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Trains and stairs are at the stations.',3);
   if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('Down the fire escape.', 3) : say('No way down here. Jump, or try another roof.', 3);
+  if (mode === 'roof' && room.def.lift) return enterLift(true);
   if (mode === 'roof') { mode = 'room'; px = room.def.ex; py = 1.7; a = Math.PI / 2; roofLot = null; return; }
   if (mode === 'el') return elGetOff();
   if (mode === 'ferry') return useFerry();
@@ -448,6 +454,7 @@ function stepSleep(dt) {
   if (sleep.t > 5) { sleep = null; fade = 0; }
 }
 function leaveRoom() {
+  if (room.kind === 'lift') return exitLift();
   if (room.kind === 'islandhome') room.ret = [...FERN_HOUSE.door,Math.PI];
   body.seat = null;
   if (hotelAlarm) stepGrandHotel(); // A late exit still triggers the alarm while you're inside.

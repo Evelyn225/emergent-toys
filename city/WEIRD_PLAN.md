@@ -6,7 +6,7 @@ that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: nothing built yet.
+Status: 1 is built. The rest isn't.
 
 ## Build order
 
@@ -22,55 +22,30 @@ One PR each. 1 to 3 can ship without the rest.
 | 6 | The extra floor | 1, 2, 3 | medium |
 | 7 | Bad sleep | 3 | large |
 
-PR #599 (smooth camera) is open and touches `main.js`, `hud.js`, `net.js`, `render.js` and `state.js`. Merge it before
-starting 1.
+## 1. The lift car (built)
 
-## 1. The lift car
+`city/lift.js` is the machine: floors, timing, doors. `city/lift-render.js` is the car, the riding and the drawing.
 
-Today `interact()` in `actions.js` checks `nearElevator()` and sets `mode = 'roof'` on the spot. Coming back is as
-instant. The tower's floor numbers are painted on and count at random.
-
-**Which buildings.** Lifts: `apts`, `tower`, `freightlobby`, `bellelobby`, `hotel`. Not lifts, unchanged: `walkup` and
-the motel and courier depot, which are stairs. A `lift` entry on the room def marks them, not `ex`, which all of them have.
-
-**The ride**
-1. E at the doors calls it. The indicator counts to your floor, a bell rings, the doors slide open onto a lit car.
-2. Walk in. The car is its own room (`ROOM_DEFS.lift`), about 2 x 2m.
-3. E opens the button panel. Click or tap a floor, or type its number and Enter.
-4. Doors shut, the car hums and shakes slightly (off with `calmFx`), the indicator counts, the doors open. Walk out.
-
-- Floors: `max(2, round(height * 10 / 3.3))`, ground included, then R.
-- Ride time: 2.5s plus 0.25s a floor, capped at 9s. The tallest building is 130m, so uncapped it would drag.
-- Three cars, one set of code: steel (apts, tower, hotel), the freight cage, the Belle brass cage. In the cages you see
-  the shaft slide past through the bars.
-- From the roof, E on the building's own roof calls the lift, and you ride down.
-
-**How it's built.** The room swap happens at the door, the same cut every door in the game makes. A car joined to the
-lobby with no cut would mean moving every prop in five lobbies to make space behind the back wall. Not worth it.
-
-- `city/lift.js` (pure): floors, timing, state (`idle, coming, open, shut, moving`). Tested in node.
-- `city/lift-render.js` (dom): the car, doors, indicator, panel. It replaces the painted doors in each `liftWall`.
-- The car holds its lobby as `room.lobby`, as hotel rooms do. The roof needs that lobby back as `room`, or coming down breaks.
-- The train is the model for the ride: a room with a destination and a timer, stepped in `main.js`.
-
-**What it can break**
-- **Police.** `notePoliceRoofEntry` uses `roomCops`, and changing room clears them. Swapping into the car first would make
-  every lift a free escape. Record the lead when you press the button and time their arrival to the end of the ride.
-- **Courier.** A lift is the way back up after a fall. The clock keeps running during the ride.
-- **Number keys** pick quick slots. The panel must take them while it's open.
-- **Tests.** `ascii-city.browser`, `courier.browser` and `city-hotel-roof-lift.browser` cover the instant trip or the
-  painted doors. Give them a `rideLift(floor)` helper and keep what they assert: right building, right height, right lobby.
-- **Multiplayer.** First version: everyone rides in their own car, keyed by player, listed in `NET_PRIVATE_ROOMS` so
-  nobody teleports into one. Sharing a car needs its position synced. Later.
-
-**Done when** you can call, ride and leave every lift to the roof and back, by keyboard, touch and pad; stairs are
-unchanged; and being chased onto a roof still gets you followed.
+- **Which.** `apts`, `tower`, `freightlobby`, `bellelobby` and `hotel`, listed in `LIFT_KINDS`, which gives the room def
+  its `lift`. The `walkup`, the motel and the courier depot are stairs and work as before.
+- **The ride.** E calls it, the floor shows over the doors, a bell, they open. Walk in (or E). E goes to the other end:
+  with two stops there's nothing to choose, so the button panel comes with the landings. Walk out. From the roof, E
+  puts you in the car, which is waiting there.
+- **Time.** 2.5s plus 0.25s a floor, capped at 9s. Called, it comes in 3.5s at most, and the doors take 0.8s.
+- **The cars.** Steel (apts, tower, hotel), the freight cage, the Belle's brass cage. The shaft goes by through the bars.
+- **The cut.** The car is a room of its own, `room.lobby` is the lobby object it belongs to, and that one comes back as
+  `room` on the roof and on the way down.
+- **Police.** If they were in the lobby with you they follow you to the roof, and after five seconds sitting at the
+  lobby you're put back out to them.
+- **Multiplayer.** Everyone rides in a car of their own. Sharing one needs its position synced. Later.
+- **Dev tools.** Places > Lifts: the nearest lobby with each kind.
 
 ## 2. Landings
 
-Without these the middle buttons do nothing. One short corridor per building style, in that lobby's materials, with
-numbered doors (`4A`, `4B`) and the lift at one end. Doors, lights and clutter come from a seed of building and floor, so
-a landing is the same each time.
+The lift only stops at the lobby and the roof. With these, E in the car opens a button panel: click or tap a floor, or
+type its number and Enter (the number keys pick quick slots, so the panel has to take them while it's open). One short
+corridor per building style, in that lobby's materials, with numbered doors (`4A`, `4B`) and the lift at one end. Doors,
+lights and clutter come from a seed of building and floor, so a landing is the same each time.
 
 Doors are locked. E knocks: usually nothing, sometimes a line through the door. That's all they do. Generated flats
 behind them would be a much bigger job.
@@ -109,7 +84,8 @@ fades, but once woken it never goes away completely. Nothing in the game resets 
 **One oddity a day, at most two above 50.** All of them ask `wrongMay(kind)`, which holds the budget. It says no during
 a chase, race, shift, courier run or minigame. This limit is what keeps it from turning into wallpaper.
 
-- Never shown, hinted at or explained. The dev menu gets a slider and a "fire this one" list, for testing only.
+- Never shown, hinted at or explained. Dev tools, under Other, gets "Wake it", a level slider, "Back to dormant" and a button
+  for each oddity that ignores the daily limit.
 - Hooks: `talkLine`, `roomTalkLine`, `newsLines`. The figure is one extra person, not a change to the crowd.
 - Multiplayer: yours alone. Other players don't see your figure. That's better anyway.
 
@@ -218,7 +194,7 @@ game. It uses up the day's oddity. Bad sleep raises wrongness and wrongness rais
 - The sun doesn't move.
 
 **Getting out.** Go to sleep again in the bed you started in. The doors have moved, so finding it again is the game. It
-shouldn't take more than a few minutes: after five, any bed works, and after eight you wake up anyway. Dying in there
+shouldn't take more than a few minutes: after three, any bed works, and after five you wake up anyway. Dying in there
 also wakes you, with no bill.
 
 You then wake properly at 7:00, rested, with the usual line. Now and then there's one thing in your bag you picked up
@@ -234,6 +210,8 @@ in there. That's the only thing that comes back with you.
 - Hide traffic and people rather than delete them, so the real morning has them back.
 - The wrong signs are a lookup when a sign is drawn, not a change to `SHOP`. Saves and homes find buildings by it.
 - Multiplayer: off in the first version. The clock and street are shared, so your empty city would have friends in it.
+
+- Dev tools, under Other: "Bad dream now", from anywhere, at any level, ignoring the week's gap, and "Wake up".
 
 Tests: the odds at each level (seeded), the week's gap, the save byte for byte the same after quitting mid-dream, and
 every way out.

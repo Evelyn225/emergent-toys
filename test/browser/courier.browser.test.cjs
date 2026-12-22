@@ -1,4 +1,5 @@
 'use strict';
+const rideLiftHelper=require('./helpers/ride-lift.cjs');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
@@ -121,6 +122,7 @@ test('courier stairs, bridges and their supports clear existing walls and facade
 }));
 
 test('the first route uses existing building entrances for recovery without redundant ladders',()=>withCity(async page=>{
+  await page.evaluate(rideLiftHelper);
   const r=await page.evaluate(()=>{
     startCourier();needs.health=100;
     const ladders=COURIER_LADDERS.filter(l=>l.route==='garden').length,recovery=[];
@@ -132,7 +134,7 @@ test('the first route uses existing building entrances for recovery without redu
       mode='walk';room=null;[px,py]=citySourcePoint(x,y);a=yaw;pitch=0;body.z=body.vz=body.peak=0;render();interact();
       const entered=room?.kind;
       if(kind==='apts'?!LOBBY_KINDS.has(entered):entered!==kind){recovery.push({entered});continue;} // (an apartment building: whichever lobby suits it)
-      px=room.def.ex;py=1.7;interact();
+      px=room.def.ex;py=1.7;if(room.def.lift)rideLift();else interact();
       const up={mode,free:roofFree(px,py),active:!!courierJob};
       interact();const down={mode,kind:room?.kind};
       recovery.push({entered,up,down});
@@ -175,11 +177,12 @@ test('a street run to a mid-route elevator still delivers, for base pay only',()
 }));
 
 test('elevators ride up their own building, and the site deck cannot be stepped onto through its rails',()=>withCity(async page=>{
+  await page.evaluate(rideLiftHelper);
   const r=await page.evaluate(()=>{
     // No.756's east cell used to send riders to the 3-cell grid's middle: the steel frame's deck, past the ladder.
     const flats=SHOP[idx(...citySourcePoint(181,115))];
     enterRoom('apts',{...flats,cell:citySourcePoint(181,115),ret:[...citySourcePoint(181.5,113.2),Math.PI/2]},[0,0,-Math.PI/2]);
-    px=room.def.ex;py=1.7;interact();
+    px=room.def.ex;py=1.7;if(room.def.lift)rideLift();else interact();
     const ride={mode,building:SHOP[idx(Math.floor(px),Math.floor(py))]===flats,height:roofH,own:map[idx(...citySourcePoint(181,115))]};
     // The roof south of the frame is a walkable 3m below the deck; the edge protection stops you at the top.
     mode='roof';room=null;roofH=map[idx(...citySourcePoint(183,117))];roofLot=new Set();[px,py]=citySourcePoint(183.5,117.45);body.z=body.vz=0;

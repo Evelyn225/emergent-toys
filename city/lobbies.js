@@ -5,7 +5,7 @@
 // - a freight lobby (the Docks, the Yards): bare brick, a concrete floor, a freight lift behind its gate
 // - the Belle Époque Quarter: carpet, panelling, a gilt mirror, and a brass cage lift
 // - anywhere else: the plain lobby (apts, rooms.js)
-// Each has ex (the way up, along the back wall) and, where it isn't a lift, upPrompt; liftWall draws the way up (the
+// Each has ex (the way up, along the back wall) and, where it isn't a lift (lift-render.js), upPrompt; liftWall draws the way up (the
 // 'E' cells on the back wall: u runs along x there).
 const LOBBY_KINDS = new Set(['apts', 'walkup', 'tower', 'freightlobby', 'bellelobby']);
 function lobbyKind(mx, my) {
@@ -119,7 +119,6 @@ function towerWall(i, u, z, L) { // big stone panels with a bronze reveal betwee
 
 // ---- the freight lobby: an old warehouse's way in: brick, concrete, pipes, and the freight lift behind its gate
 ROOM_DEFS.freightlobby = { grid: boxRoom(10, 9, { '3,0': 'E', '4,0': 'E', '5,0': 'E', '6,0': 'E' }), light: 0.8, floor: 'concrete', ceil: 'strip', height: 3.8, ex: 5, exReach: 1.6,
-  upPrompt: 'E: freight lift to the roof', upSay: 'The gate rattles shut and the old lift grinds its way up.',
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     const du = u - 5;
     if (z > 2.65 && z < 3.0 && wallText(i, u, uStep, z, d, 'FREIGHT  ROOF ^', 5, 2.82, 0.13, 0.22, C(YEL, 15), C(GRAY, 0.5))) return;

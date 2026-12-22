@@ -1,6 +1,7 @@
 'use strict';
 // ASCII City in a real browser: the bundle loads, every mode renders without throwing, and the canvas isn't blank.
 // The node suite (test/city-world.test.cjs) covers the simulation; this covers the DOM half the vm can't run.
+const rideLiftHelper = require('./helpers/ride-lift.cjs');
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
@@ -62,16 +63,17 @@ test('near-plane balconies outside the vertical view skip rays, and looking up o
   assert.ok(result.lookingUp>0&&result.lookingDown>0,JSON.stringify(result));
 }));
 
-test('Midtown housing elevators retain their flat roof landings and real return stairs', () => withPage(async page => {
+test('Midtown housing elevators retain their flat roof landings and come back down', () => withPage(async page => {
+  await page.evaluate(rideLiftHelper);
   const result=await page.evaluate(()=>{
     paused=true;clearWanted();
     return [16,7,2,0].map(sty=>{
       const b=ARCH_BUILDINGS.find(b=>b.region==='midtown'&&b.sty===sty&&b.sh.kind===SHOP_APTS);
       if(!b)throw Error('Missing apartment '+sty);
       enterRoom('apts',{...b.sh,cell:[mod(b.x0,N),mod(b.y0,N)],ret:[b.x0-.2,b.y0-.2,0]},[4,1.5,-Math.PI/2]);
-      interact();render(0);
+      rideLift();render(0);
       const landing={sty,mode,height:roofH,expected:b.h,clear:roofFree(px,py),stairs:roofLot.has(idx(Math.floor(px),Math.floor(py)))};
-      interact();return{...landing,returned:mode==='room'&&room.kind==='apts'};
+      rideLift();return{...landing,returned:mode==='room'&&room.kind==='apts'};
     });
   });
   for(const r of result){assert.equal(r.mode,'roof');assert.equal(r.height,r.expected);assert.ok(r.clear&&r.stairs&&r.returned,JSON.stringify(r));}
@@ -522,20 +524,22 @@ test('walk up a brownstone stoop, then jump off without changing air strafe mome
 }));
 
 test('downtown apartment elevators still lead to usable flat rooftops', () => withPage(async page => {
+  await page.evaluate(rideLiftHelper);
   const result = await page.evaluate(() => {
     paused = true; clearWanted();
     const b = ARCH_BUILDINGS.find(b => b.region === 'downtown' && b.sh.kind === SHOP_APTS);
     enterRoom('apts', { ...b.sh, cell: [b.x0, b.y0], ret: [b.x0 - 0.2, b.y0 - 0.2, 0] }, [4, 1.5, -Math.PI / 2]);
-    const prompt = promptText(); interact(); render(0);
+    const [prompt] = rideLift(); render(0);
     return { prompt, mode, height: roofH, expected: b.h, clear: roofFree(px, py), stairs: roofLot.has(idx(Math.floor(px), Math.floor(py))) };
   });
-  assert.match(result.prompt, /elevator to the roof/);
+  assert.match(result.prompt, /call the elevator/);
   assert.equal(result.mode, 'roof');
   assert.equal(result.height, result.expected);
   assert.ok(result.clear && result.stairs, JSON.stringify(result));
 }));
 
 test('each kind of building has its own way up to the roof: a walk-up\'s stairs, a tower\'s lifts, a loft\'s freight lift, a Belle Époque cage', () => withPage(async page => {
+  await page.evaluate(rideLiftHelper);
   const r = await page.evaluate(() => {
     paused = true; clearWanted();
     const out = {};
@@ -552,8 +556,9 @@ test('each kind of building has its own way up to the roof: a walk-up\'s stairs,
       const dt = 1 / 30, ex = room.def.ex;
       for (let t = 0; t < 12 && !nearElevator(); t += dt) { const tx = ex, ty = 1.6, d = Math.hypot(tx - px, ty - py) || 1; move((tx - px) / d * 1.6 * dt, (ty - py) / d * 1.6 * dt); }
       const at = { near: nearElevator(), prompt: promptText(), rise: stairRise(px, py) };
-      interact(); const up = mode;
-      interact(); const down = [mode, room.kind, Math.abs(px - ex) < 1e-9];
+      const travel = room.def.lift ? rideLift : interact;
+      travel(); const up = mode;
+      travel(); const down = [mode, room.kind, Math.abs(px - ex) < 1e-9];
       out[region] = { kind, ...at, up, down };
     }
     // the walk-up's banister: on the landing, stepping left off it is stopped
@@ -572,7 +577,7 @@ test('each kind of building has its own way up to the roof: a walk-up\'s stairs,
     assert.deepStrictEqual(v.down, ['room', v.kind, true], `${region}: and back down to it`);
   }
   assert.match(r.brownstones.prompt, /stairs to the roof/); assert.equal(r.brownstones.rise, 1, 'up on the landing');
-  assert.match(r.industrial.prompt, /freight lift/); assert.match(r.downtown.prompt, /elevator to the roof/);
+  assert.match(r.industrial.prompt, /freight lift/); assert.match(r.downtown.prompt, /call the elevator/);
   assert.ok(r.rail[0] > 3.6 && r.rail[1] === 1, `the banister keeps you on the landing (${r.rail})`);
 }));
 
@@ -755,7 +760,8 @@ test('the longer Saturday fireworks show continues through midnight and finishes
   assert.deepEqual(schedule, [false,true,true,true,true,false]);
 }));
 
-test('officers keep chasing a circling player indoors and follow the apartment stairs onto the roof', () => withPage(async page => {
+test('officers keep chasing a circling player indoors and follow the apartment lift onto the roof', () => withPage(async page => {
+  await page.evaluate(rideLiftHelper);
   const result = await page.evaluate(() => {
     paused=true; clearWanted(); mode='room'; room={kind:'fixture',W:10,H:10,grid:boxRoom(10,10),def:{},props:[],ret:[41,73,0]};
     px=6;py=5;wanted.stars=1;wanted.seen=true;wanted.lastX=41;wanted.lastY=73;
@@ -765,7 +771,7 @@ test('officers keep chasing a circling player indoors and follow the apartment s
     const cell=Array.from(map).findIndex((h,i)=>h>1&&SHOP[i]?.kind===SHOP_APTS);
     enterRoom('apts',{cell:[cell%N,Math.floor(cell/N)],ret:[41,73,0]},[4,1.6,-Math.PI/2]);
     wanted.stars=1;wanted.seen=true;wanted.lastX=41;wanted.lastY=73;
-    interact(); const entered=mode==='roof';
+    rideLift(); const entered=mode==='roof';
     T+=3.2; stepCrime(0.05);
     return {captured,entered,following:roofCops.length>0};
   });

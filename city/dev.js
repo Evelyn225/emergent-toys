@@ -182,6 +182,15 @@ function devPlaces() {
     const s = SERVICES.filter(b => b.kind === kind).sort((p, q) => Math.hypot(rel(p.x - px), rel(p.y - py)) - Math.hypot(rel(q.x - px), rel(q.y - py)))[0];
     if (s) out.push(['Landmarks', label, () => devAt(s.x, s.y + 0.15, -Math.PI / 2)]);
   }
+  const upstairs = doors.filter(d => d.sh && (d.sh.word === 'HOTEL' || d.sh.kind === SHOP_APTS && !homeAt(d.sh))).map(d => [near(px, py, d.x, d.y), d]).sort((p, q) => p[0] - q[0]);
+  for (const kind in LIFT_KINDS) { // (the lobby of the nearest building with each kind of lift, at its doors)
+    const cellOf = d => [Math.floor(worldCoord(d.x + Math.sign(d.nx) * 0.5)), Math.floor(worldCoord(d.y + Math.sign(d.ny) * 0.5))];
+    const hit = upstairs.find(([, d]) => { const c = cellOf(d); return SHOP[idx(...c)] === d.sh && (d.sh.word === 'HOTEL' ? 'hotel' : lobbyKind(...c)) === kind; });
+    if (!hit) continue;
+    const d = hit[1], cell = cellOf(d);
+    out.push(['Lifts', { apts: 'Apartments', hotel: 'Hotel', tower: 'Tower', freightlobby: 'Freight lift', bellelobby: 'Belle Époque lift' }[kind], () => {
+      devFree(); enterRoom(kind, { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, [ROOM_DEFS[kind].ex, 3.2, -Math.PI / 2]); }]);
+  }
   for (const d in DISTRICT_TITLE) { const sp = districtSpot(d); if (sp) out.push(['Districts', DISTRICT_TITLE[d].replace(/^the /, 'The '), () => devAt(...sp)]); }
   stations.forEach(s => out.push(['Subway stations', s.name, () => devAt(s.x - 0.25, s.y, 0)]));
   EL_STATIONS.forEach(s => out.push(['El stations', s.name, () => devAt(s.x, EL_Y + 0.12, Math.PI / 2)]));

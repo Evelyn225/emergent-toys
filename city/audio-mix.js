@@ -68,6 +68,7 @@ function audioMix(s) {
     if (k === 'aquarium') { out.aquarium = 0.9; out.waterSoft = 0.7; }
     if (k === 'lighthouse' || k === 'lamproom') { out.waves = 0.55; out.wind = k === 'lamproom' ? 0.5 : 0.15; out.city = 0; } // the sea all round
     if (k === 'train') out.rumble = 0.9;
+    if (k === 'lift') { out.city = 0.02; out.rumble = s.room.car?.st === 'moving' ? 0.3 : 0; out.fluorescent = 0.2; }
     if (k === 'cathedral') out.city = 0.015; // thick walls
     if (k === 'pachinko') out.arcade = 0; // the pachinko recording replaces the generic arcade bed
     if (k === 'cranes') out.arcade = 0.75;
