@@ -27,7 +27,7 @@ const DRIVE = {
   sub: 1 / 240,    // the step the forces are worked out on
 };
 // the driving aids (stability control and counter-steer help): 0 for none, 1 as each car comes; pause menu
-const driveAssist = () => clamp(Number(settings.driveAssist ?? 1), 0, 1);
+const driveAssist = () => clamp(Number(settings.driveAssist ?? 0), 0, 1); // (off unless you turn them up: pause menu)
 // The chassis by kind (c.type for the traffic's cars, else c.kind): where the engine drives (f/r/a), the front's share
 // of the weight, the centre of gravity's height as a share of the roof's, the rear tyres' grip next to the front's
 // (more: it runs wide before its tail steps out, as road cars are set up; the sports car's is nearly even), and how
@@ -149,9 +149,12 @@ function vehicleStep(c, a, inp, dt) {
       // the wheel you've put on asks for (pushing wide), it's helped round
       if (aid > 0) {
         const lim = G.mu * DRIVE.g / Math.max(Math.abs(u), .3), ask = clamp(u * Math.tan(inp.s * steerLock(Math.abs(u), H)) / G.L, -lim, lim);
-        const most = c.drift ? inp.s * DRIVE.driftYaw * lim : ask; // (not drifting, no more than the wheel asks: the tail stays in on the power)
+        // (drifting, the way the car's rotating, whichever way you've the wheel: counter-steer in a drift isn't asking to
+        // turn the other way, and the drift hold below sees to the angle. Not drifting, no more than the wheel asks:
+        // the tail stays in on the power)
+        const most = c.drift ? -Math.sign(beta) * DRIVE.driftYaw * lim : ask;
         let over = r - clamp(r, Math.min(0, most) - .15, Math.max(0, most) + .15);
-        if (!over && inp.s && Math.sign(inp.s) * (r - ask) < -0.15) over = r - ask + Math.sign(inp.s) * 0.15;
+        if (!over && !c.drift && inp.s && Math.sign(inp.s) * (r - ask) < -0.15) over = r - ask + Math.sign(inp.s) * 0.15;
         if (over) dr -= aid * 9 * over;
       }
       // one side on ice, the other on the road: braking, the gripping side pulls harder and the car slews round toward it
@@ -164,13 +167,15 @@ function vehicleStep(c, a, inp, dt) {
       // there's time to catch it with opposite lock before it's a spin. Only while it's growing: a slide coming back in,
       // or a knock swinging the car straight along a wall, isn't held up
       if (Math.abs(beta) > 0.1 && u > 0.5 && dw * w > 0) dr += DRIVE.slideDamp * dw / u;
-      // holding a drift (one started on the handbrake): sliding, and steering into the turn, the aid keeps the slide near an angle set by how far
-      // you're steering and how much throttle you're giving it (it neither dies on you nor runs away into a spin).
-      // Let go of the wheel or lift off, and that angle comes down to nothing: the car gathers itself up
+      // holding a drift (one started on the handbrake): steering into the turn, the aid keeps the slide near an angle set by
+      // how far you're steering and how much throttle you're giving it (it neither dies on you nor runs away into a spin).
+      // Let go of the wheel and the angle comes down to nothing, gently; counter-steer and it comes down quicker the more
+      // lock you give it, settling straight rather than snapping through and flicking the car the other way
       if (c.drift && Math.abs(beta) < 0.05 && !inp.hand) c.drift = false;
-      if (hold > 0 && c.drift && u > 0.5 && Math.abs(beta) > 0.1 && inp.s * beta < 0) {
-        const want = Math.sign(beta) * holdA * Math.abs(inp.s) * (0.4 + 0.6 * Math.max(0, inp.f));
-        dr += hold * (DRIVE.driftHold * (beta - want) + 2 * Math.sqrt(DRIVE.driftHold) * dw / u); // (damped: the slide's own rate of change, dw / u, so it settles instead of swinging)
+      if (hold > 0 && c.drift && u > 0.5) {
+        const into = -Math.sign(beta) * inp.s, K = into > 0 ? DRIVE.driftHold : DRIVE.driftHold * (0.25 + 0.5 * -into);
+        const want = Math.sign(beta) * holdA * Math.max(0, into) * (0.4 + 0.6 * Math.max(0, inp.f));
+        dr += hold * (K * (beta - want) + 2 * Math.sqrt(DRIVE.driftHold) * dw / u); // (damped, the same whatever the angle wanted: the slide's own rate of change, dw / u, so it settles instead of swinging)
       }
     } else { du = xf * Math.cos(d) + xr; dw = 0; dr = 0; }
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling

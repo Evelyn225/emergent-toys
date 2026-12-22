@@ -55,7 +55,7 @@ ev(`var driftRun = (type, v, ctl, assist = 1, secs = 3) => {
   for (let k = 1; k <= secs * 60; k++) {
     T += 1 / 60; const t = k / 60, i = { f: 0, s: 0, hand: false, ...ctl(t, c, a) };
     a = vehicleStep(c, a, { ...i, top: H.top, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60);
-    if (k % 15 === 0) out.push([(((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * 57.3, c.travelA * 57.3]);
+    if (k % 15 === 0) out.push([(((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * 57.3, c.travelA * 57.3, c.yawV]);
   }
   settings.driveAssist = 1;
   return out;
@@ -128,6 +128,17 @@ test('a cruiser chasing at speed corners on its tyres, keeps up and stays out of
     assert.ok(r.gap < 2 && r.inside === 0, `seed ${seed}: ${JSON.stringify(r)}`);
     assert.ok(r.atSpeed > 300 && r.peakLat < 2.4, `on the tyres, within their grip: ${JSON.stringify(r)}`);
   }
+});
+
+test('with the aids on, opposite lock brings a held drift down without flicking the car the other way', () => {
+  // a drift held into a left turn for a second and a quarter, then opposite lock for a moment and the wheel let go
+  const tap = len => `t => t < .35 ? { s: 1, hand: true } : t < 1.6 ? { s: 1, f: 1 } : { s: t < 1.6 + ${len} ? -1 : 0, f: .5 }`;
+  const short = drift('car', 2, tap(.15)), long = drift('car', 2, tap(.5)), after = r => r.slice(6); // (from 1.75 s)
+  assert.ok(short[5][0] > 15, `drifting before it: ${short[5][0].toFixed(0)} degrees`);
+  assert.ok(short[6][0] > 8, `a tap trims it, it doesn't snap straight: ${short[6][0].toFixed(0)} degrees a quarter second on`);
+  assert.ok(after(short).every(r => r[2] > -0.2), `and it doesn't swing the other way: ${after(short).map(r => r[2].toFixed(2))}`);
+  assert.ok(Math.abs(long[8][0]) < 3, `held, opposite lock ends it: ${long[8][0].toFixed(0)} degrees at 2.25 s`);
+  assert.ok(after(long).every(r => r[2] > -0.9), `without flicking it round the other way: ${after(long).map(r => r[2].toFixed(2))}`);
 });
 
 // slide(type, speed, controls, assist): the most the car's heading got away from the way it was going, degrees

@@ -24,6 +24,15 @@ Status:
     72 km/h, so you couldn't catch a 30° slide with the keys. A slide also grows less suddenly (`slideDamp`), so
     there's time to catch it. Off, the saloon recovers from a short handbrake flick; a sports car left alone still
     spins.
+  - Coming out of a drift (play-testing: it snapped straight and then flicked the other way). In a drift the
+    stability control lets the car rotate the way it's already rotating, whichever way the wheel is turned, and no
+    longer helps the car round toward the stick: counter-steer had read as asking for a turn the other way, and it
+    swung the car at up to 70°/s. The drift hold now covers counter-steer and letting go too. With the wheel
+    straight, the slide comes down gently. With opposite lock it comes down faster the more lock you give, damped
+    the same throughout, so it settles straight instead of swinging through. A short tap of opposite lock trims the
+    angle over about a second; holding full lock ends it in about half a second.
+  - Driving aids are off by default (Driving aids slider, pause menu). A saved setting still at the old default,
+    full, moves to off once.
 - #3 in part: cruisers in close pursuit and rejoining traffic drive on the tyre model above a crawl (`steerCruiser`,
   traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
   manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency

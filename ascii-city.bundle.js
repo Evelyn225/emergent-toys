@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 1, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0 };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -364,7 +364,8 @@ function loadSettings() {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
     if (!saved.v && saved.fov === 63) delete saved.fov; // the old default: move up to the new one
     if ((saved.v || 0) < 3 && saved.lod === 1) delete saved.lod; // (the old Detail distance default, 1x: up to the new one)
-    Object.assign(settings, saved, { v: 3 });settings.uiScale=uiScale();
+    if ((saved.v || 0) < 4 && saved.driveAssist === 1) delete saved.driveAssist; // (the old default, aids full on: to the new one, off)
+    Object.assign(settings, saved, { v: 4 });settings.uiScale=uiScale();
   } catch (e) { /* private window etc: defaults */ }
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* not saved, still applied */ } }
@@ -780,7 +781,7 @@ const DRIVE = {
   sub: 1 / 240,    // the step the forces are worked out on
 };
 // the driving aids (stability control and counter-steer help): 0 for none, 1 as each car comes; pause menu
-const driveAssist = () => clamp(Number(settings.driveAssist ?? 1), 0, 1);
+const driveAssist = () => clamp(Number(settings.driveAssist ?? 0), 0, 1); // (off unless you turn them up: pause menu)
 // The chassis by kind (c.type for the traffic's cars, else c.kind): where the engine drives (f/r/a), the front's share
 // of the weight, the centre of gravity's height as a share of the roof's, the rear tyres' grip next to the front's
 // (more: it runs wide before its tail steps out, as road cars are set up; the sports car's is nearly even), and how
@@ -902,9 +903,12 @@ function vehicleStep(c, a, inp, dt) {
       // the wheel you've put on asks for (pushing wide), it's helped round
       if (aid > 0) {
         const lim = G.mu * DRIVE.g / Math.max(Math.abs(u), .3), ask = clamp(u * Math.tan(inp.s * steerLock(Math.abs(u), H)) / G.L, -lim, lim);
-        const most = c.drift ? inp.s * DRIVE.driftYaw * lim : ask; // (not drifting, no more than the wheel asks: the tail stays in on the power)
+        // (drifting, the way the car's rotating, whichever way you've the wheel: counter-steer in a drift isn't asking to
+        // turn the other way, and the drift hold below sees to the angle. Not drifting, no more than the wheel asks:
+        // the tail stays in on the power)
+        const most = c.drift ? -Math.sign(beta) * DRIVE.driftYaw * lim : ask;
         let over = r - clamp(r, Math.min(0, most) - .15, Math.max(0, most) + .15);
-        if (!over && inp.s && Math.sign(inp.s) * (r - ask) < -0.15) over = r - ask + Math.sign(inp.s) * 0.15;
+        if (!over && !c.drift && inp.s && Math.sign(inp.s) * (r - ask) < -0.15) over = r - ask + Math.sign(inp.s) * 0.15;
         if (over) dr -= aid * 9 * over;
       }
       // one side on ice, the other on the road: braking, the gripping side pulls harder and the car slews round toward it
@@ -917,13 +921,15 @@ function vehicleStep(c, a, inp, dt) {
       // there's time to catch it with opposite lock before it's a spin. Only while it's growing: a slide coming back in,
       // or a knock swinging the car straight along a wall, isn't held up
       if (Math.abs(beta) > 0.1 && u > 0.5 && dw * w > 0) dr += DRIVE.slideDamp * dw / u;
-      // holding a drift (one started on the handbrake): sliding, and steering into the turn, the aid keeps the slide near an angle set by how far
-      // you're steering and how much throttle you're giving it (it neither dies on you nor runs away into a spin).
-      // Let go of the wheel or lift off, and that angle comes down to nothing: the car gathers itself up
+      // holding a drift (one started on the handbrake): steering into the turn, the aid keeps the slide near an angle set by
+      // how far you're steering and how much throttle you're giving it (it neither dies on you nor runs away into a spin).
+      // Let go of the wheel and the angle comes down to nothing, gently; counter-steer and it comes down quicker the more
+      // lock you give it, settling straight rather than snapping through and flicking the car the other way
       if (c.drift && Math.abs(beta) < 0.05 && !inp.hand) c.drift = false;
-      if (hold > 0 && c.drift && u > 0.5 && Math.abs(beta) > 0.1 && inp.s * beta < 0) {
-        const want = Math.sign(beta) * holdA * Math.abs(inp.s) * (0.4 + 0.6 * Math.max(0, inp.f));
-        dr += hold * (DRIVE.driftHold * (beta - want) + 2 * Math.sqrt(DRIVE.driftHold) * dw / u); // (damped: the slide's own rate of change, dw / u, so it settles instead of swinging)
+      if (hold > 0 && c.drift && u > 0.5) {
+        const into = -Math.sign(beta) * inp.s, K = into > 0 ? DRIVE.driftHold : DRIVE.driftHold * (0.25 + 0.5 * -into);
+        const want = Math.sign(beta) * holdA * Math.max(0, into) * (0.4 + 0.6 * Math.max(0, inp.f));
+        dr += hold * (K * (beta - want) + 2 * Math.sqrt(DRIVE.driftHold) * dw / u); // (damped, the same whatever the angle wanted: the slide's own rate of change, dw / u, so it settles instead of swinging)
       }
     } else { du = xf * Math.cos(d) + xr; dw = 0; dr = 0; }
     // drag: air, engine braking off the throttle, and the brakes, all against the way it's rolling
@@ -7413,6 +7419,7 @@ const GAS_FILL = [[0, 4], [0, 3], [1, 3]];
 // AUTO REPAIR (crime.js) puts any car right. On screen: city-sprites.js (dents, cracks, flames, the shell) and
 // damage-fx.js (smoke, the bang, the dashboard).
 const DMG_DENTS = 25, DMG_SMOKE = 50, DMG_BAD = 75, DMG_FIRE = 100, BURN_T = 6, TOW_FEE = 200;
+const CAR_TOUGH = 1.3; // every car takes this much more knocking about before it's a wreck (play-testing: they broke too soon)
 const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
 const crashDamage = speed => Math.max(0, (speed - 0.6) * 13); // 1 (36 km/h): 5; flat out (79): 21; boosting: 34 (five or so big hits to burn)
 // a car left parked with nobody in it (not a police car) that's shot or knocked sets its alarm off: CAR_ALARM_T
@@ -7423,7 +7430,7 @@ function damageCar(c, n) {
   if (!c || c.wrecked || !(n > 0)) return;
   if (c.remote) return typeof netHurtCar === 'function' && netHurtCar(c, n); // (another player's: it's theirs to dent, net.js)
   if (c.parked && !playerCar(c) && !c.patrol) c.alarmT = T;
-  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n / vehicleStats(c).strength); // (a van shrugs off what crumples a hatchback)
+  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n / (vehicleStats(c).strength * CAR_TOUGH)); // (a van shrugs off what crumples a hatchback)
   if (c.dmg >= DMG_FIRE && c.fireT == null) c.fireT = 0; // alight
   if (c.fireT != null && !playerCar(c) && !c.parked) { c.parked = true; c.v = 0; c.ex = c.x; c.ey = c.y; c.pursuit = false; c.bail = true; } // (whoever's driving it stops and gets out)
 }
@@ -12904,7 +12911,7 @@ const ESCAPE_T = [0, 8, 18, 35, 60, 100];   // seconds out of sight to lose them
 const UNITS = [0, 2, 3, 5, 6, 7];            // patrol cars after you, by stars
 const FINE = [0, 50, 150, 300, 600, 1000];   // what they'll take instead of a cell
 const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 'hitting someone with a car' },
-                 crash: { stars: 1, name: 'reckless driving' }, redlight: { stars: 1, name: 'running a red light' },
+                 crash: { stars: 1, name: 'reckless driving' },
                  pickpocket: { stars: 1, name: 'pickpocketing' }, shoplift: { stars: 1, name: 'shoplifting' },
                  burglary: { stars: 2, name: 'breaking and entering' }, graffiti: { stars: 1, name: 'vandalism' },
                  alarm: { stars: 2, name: 'burglary' }, bankjob: { stars: 3, name: 'robbing a bank' },
@@ -13246,14 +13253,7 @@ function crashCrime(x, y, impact, roll = Math.random()) {
   if (!spree && (impact < CRASH_REPORT_V || roll >= CRASH_REPORT_CHANCE)) return '';
   return crime('crash', x, y);
 }
-// a red light only counts with a cop right there, and even then they don't always bother (roll: for the tests)
-const RED_LIGHT_CHANCE = 0.4;
-function redLightCrime(x, y, roll = Math.random()) {
-  const cop = cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < 2.5) || footCops.some(c => near(c.x, c.y, x, y) < 2.5);
-  const pulled = cop && roll < RED_LIGHT_CHANCE;
-  if (pulled) addWanted('redlight', x, y, true);
-  return pulled;
-}
+// (running a red light isn't a crime: nobody's pulled over for it, play-testing)
 function addWanted(kind, x, y, seen) {
   if (kind !== 'spotted') newsEvent(kind, x, y); // (it's in the papers, and it's yours: notoriety.js)
   const c = CRIMES[kind], was = Math.max(wanted.stars, 0);
@@ -13689,9 +13689,9 @@ function goToJail() {
 // What happened goes in the papers a day behind, written up in the papers' usual tone (newsLines), and it's on the
 // telly, on in the bars, and what people talk about.
 // Pure: the score, the log and the headlines. goods-ui.js reads the paper, actions.js the telly, news-ui.js the rest.
-// Gentle on purpose: a crime is easy to commit by accident (a red light, a fender bender, a bad moment with a pedestrian),
+// Gentle on purpose: a crime is easy to commit by accident (a fender bender, a bad moment with a pedestrian),
 // and the odd slip should barely register. It takes a run of serious ones to get you known.
-const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { redlight: 1, crash: 1, urination: 2, graffiti: 2, racing: 2 }; // (a crime: by its stars, slips less)
+const NOTO_BY_STARS = [0, 3, 8, 15], NOTO_SLIP = { crash: 1, urination: 2, graffiti: 2, racing: 2 }; // (a crime: by its stars, slips less)
 const NOTO_GUN = { gunfire: 4, murder: 25, copkill: 35, roadkill: 22 }; // (the revolver, gun.js, and a car driven into somebody too fast: a shot less than its stars, a killing a lot more)
 const NOTO_EVENT = { scramble: 12, blownup: 8, ejected: 6, planecrash: 6 };
 const NOTO_FADE = 0.5; // what's left of it each morning
@@ -13752,7 +13752,6 @@ const NEWS = {
   hit: (w, n) => n > 1 ? `${inWords(n)} pedestrians struck by the same car in ${w}. All have since got up. Police would still like a word.` : `Pedestrian struck by a car in ${w}. The driver did not stop. The pedestrian has since got up.`,
   hitcop: w => `Police officer knocked down by a car in ${w}. The department describes this as unhelpful.`,
   crash: w => `Reckless driving reported in ${w}. Residents say they were not surprised.`,
-  redlight: w => `Driver runs a red light in ${w} in full view of a police officer. The officer describes this as a choice.`,
   racing: (w, n) => `${n > 1 ? 'Street races' : 'A street race'} through ${w} overnight. Residents report the noise, and that one of the cars was quite nice.`,
   pickpocket: (w, n) => `${n > 1 ? 'Several pickpocketings' : 'Pickpocketing'} reported in ${w}. Residents are reminded to keep their wallets in their pockets, and their hands on them.`,
   shoplift: w => `A shop in ${w} reports the theft of low-value goods. The owner says it is the principle of the thing.`,
@@ -14564,15 +14563,19 @@ function towDeliver() {
   return { pay: pay_, dist };
 }
 // E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
+// on foot at an AUTO REPAIR's door: offered last, once nothing else round you wants E (your car, a person, something on
+// the ground), and not while you're facing the door (that's E to go in)
+const towLookingAtDoor = () => lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit);
+const towDoorNear = () => mode === 'walk' && !tow && !towLookingAtDoor() ? sprayShopAt(px, py) : null;
+function towDoorUse() { const d = towDoorNear(); return d ? towStart(d) : false; }
+const towDoorPrompt = () => towDoorNear() ? 'AUTO REPAIR   E: tow truck work' : '';
 function towUse() {
-  if (mode === 'walk' && !tow) { const d = sprayShopAt(px, py); return d ? towStart(d) : false; }
   if (!tow || mode !== 'drive' || me !== tow.truck || Math.abs(me.v) > TOW.stopV) return false;
   if (tow.hooked && towAtYard()) return towDeliver(), true;
   if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return towHook();
   return false;
 }
 function towPromptText() {
-  if (mode === 'walk' && !tow && sprayShopAt(px, py)) return 'AUTO REPAIR   E: tow truck work';
   if (!tow || mode !== 'drive' || me !== tow.truck) return '';
   if (tow.hooked && towAtYard()) return Math.abs(me.v) > TOW.stopV ? 'stop to drop it off' : 'E: drop it off';
   if (!tow.hooked && tow.call && towEndNear(tow.call.car)) return Math.abs(me.v) > TOW.stopV ? 'stop to hook it' : 'E: hook it up';
@@ -18584,8 +18587,11 @@ function washCell(i, r, x, wx, wy) {
 }
 // Shared ordered light falloff: retain material variation as the source tint
 // becomes sparser towards a pool's edge.
-function lightPoolColour(base,level,intensity,row,column,tint=WARM){
+// wash: a coloured lamp (a car's tail lights, its neon): the cells between the dither's lit ones take the light's colour
+// too, dimmer, rather than the road's own brightened (its grey brightened reads as a white ground under red or cyan)
+function lightPoolColour(base,level,intensity,row,column,tint=WARM,wash=false){
   const threshold=BAYER[(row&3)*4+(column&3)],lit=threshold<intensity*1.15-.08;
+  if(wash&&!lit)return C(tint,Math.min(15,level*.6+intensity*3));
   return C(lit?tint:base,Math.min(15,level*(lit?.8:1)+intensity*(lit?6:3.5)));
 }
 function floorBaseCell(i, r, x, rx, ry) {
@@ -18741,7 +18747,7 @@ function floorBaseCell(i, r, x, rx, ry) {
     const on = strobe();
     if (s > 0 && on >= 0) BG[i] = C(on, 1 + s * 3.5);
   }
-  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1]) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1], g[1] !== WHITE) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);
   return islandTexture?.water===true;
@@ -34981,6 +34987,7 @@ function promptText() {
   if (nearLighthouse()) return 'E: go into the lighthouse';
   if (churchDoor()) return cathOpen() ? 'E: go into the cathedral' : 'The cathedral: locked for the night (opens at 7)';
   { const td = terminalDoor(px, py); if (td >= 0) return td ? 'E: in to the gates' : 'E: into the terminal'; }
+  { const tp = towDoorPrompt(); if (tp) return tp; } // (tow-job.js)
   if (lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit)) { // (a shop shut for good is just a shuttered wall)
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return '';
@@ -35404,7 +35411,7 @@ function curbOf(c) { // sidewalk spot on the car's right, next to its lane
   const vert = Math.abs(c.hy) > Math.abs(c.hx), dir = Math.sign(vert ? c.hy : c.hx) || 1;
   return vert ? [worldCoord(Math.round((c.x - 1) / 8) * 8 + 1 + 0.88 * dir), c.y] : [c.x, worldCoord(Math.round((c.y - 1) / 8) * 8 + 1 - 0.88 * dir)];
 }
-// in a taxi: slip the driver a twenty to step on it (faster, and red lights don't count)
+// in a taxi: slip the driver a twenty to step on it (faster, and through the red lights)
 const TIP = 20;
 function tipDriver() {
   if (me.rush) return say('"I\'m going as fast as I can, pal!"');
@@ -35775,6 +35782,7 @@ function interact() {
   if (cd) return enterCathedral(cd);
   const td = terminalDoor(px, py);
   if (td >= 0) return enterTerminal(td); // (the airport: terminal.js)
+  if (towDoorUse()) return; // (at an AUTO REPAIR's door with nothing else to hand, not facing it: tow-job.js)
   if (lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit)) {
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return say('The door is around the front.',2);
@@ -36599,9 +36607,13 @@ function stepCarDamage(dt) {
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
+    // how bad: a wisp just past DMG_SMOKE, thickening to a full column as it nears catching fire (a wreck or a fire: the lot)
+    const sev = c.wrecked || burning(c) ? 1 : clamp((c.dmg - DMG_SMOKE) / (DMG_FIRE - DMG_SMOKE), 0, 1);
+    if (Math.random() > 0.3 + 0.7 * sev) continue; // (fewer puffs while it's only a wisp)
     const [hl, , top] = vehicleDims(c), ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
     haze.push({ at: '', kind: black ? 'soot' : 'engine', s: 0.1, x: c.x + ax * at + (Math.random() - 0.5) * 0.04, y: c.y + ay * at + (Math.random() - 0.5) * 0.04, z: top,
-      r: 0.045, rMax: black ? 0.22 : 0.2, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: black ? 1 / 3 : 1 / 3, seed: Math.random() * 100 });
+      r: 0.035 + 0.015 * sev, rMax: 0.1 + 0.12 * sev, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: 1 / 3, seed: Math.random() * 100,
+      a: 0.4 + 0.6 * sev }); // (a: how dense it's drawn, smoke.js drawHaze)
   }
   while (haze.length > 140) haze.shift();
 }
@@ -45381,7 +45393,7 @@ function stepRoomPanic(dt){
 // cigarette sends up the odd wisp, and the vape's cloud is a lot more (mango-coloured). Outside they drift off on the
 // wind and are gone in a few seconds; indoors they hang about for half a minute, so a room you keep smoking in gets
 // hazy. Walk into a cloud and it fogs your view. Close wisps use the same colour-only treatment in goods-ui.js.
-const haze = []; // { at: placeKey, kind: 'smoke' | 'vape' | 'steam' | 'engine' | 'soot' | 'breath' (cold breath: particles.js), x, y, z, r, vx, vy, s (world units a metre), life 1..0, fade, seed }
+const haze = []; // { a (density, 1 if left out), at: placeKey, kind: 'smoke' | 'vape' | 'steam' | 'engine' | 'soot' | 'breath' (cold breath: particles.js), x, y, z, r, vx, vy, s (world units a metre), life 1..0, fade, seed }
 let hazeLastTip = 0, hazeDue = 0, hazeWisp = 0;
 // breathe out (amount 0..3: a wisp, a drag, a big vape cloud) in front of you
 function hazeExhale(amount, kind) {
@@ -45444,6 +45456,10 @@ function drawHaze() {
     const near = Math.hypot(rx_, ry_, p.z - eye) / p.r;
     if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath' && p.kind !== 'dust') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
     if (depth < 0.05 * p.s * 10 || depth > vis) continue;
+    // a car's smoke right in front of the lens (your own bonnet's, driving into it) thins away to nothing rather than
+    // filling the windscreen: fully there from 6 m out, gone inside 2 m
+    const carSmoke = p.kind === 'engine' || p.kind === 'soot', fadeNear = carSmoke ? clamp((depth - 0.2) / 0.4, 0, 1) : 1;
+    if (!fadeNear) continue;
     const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, rw = p.r * sc, cy = hor - (p.z - eye) * projY / depth, rh = p.r * projY / depth * 0.75;
     const c0 = Math.max(0, Math.floor(cx - rw)), c1 = Math.min(cols, Math.ceil(cx + rw)), r0 = Math.max(0, Math.floor(cy - rh)), r1 = Math.min(rows, Math.ceil(cy + rh));
     for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
@@ -45451,7 +45467,7 @@ function drawHaze() {
       if (depth >= ZB[i] && depth >= ZBG[i]) continue;
       const nx = (c + 0.5 - cx) / rw, ny = (r + 0.5 - cy) / rh, d = Math.hypot(nx, ny);
       if (d >= 1) continue;
-      const dens = (1 - d * d) * (0.3 + 0.8 * noise(nx * 2.6 + p.seed, ny * 2.6 - T * 0.25, 991)) * Math.min(1, p.life * 1.6) * (p.kind === 'vape' ? 1.15 : 0.85); // (holds together most of its life, thins out at the end)
+      const dens = (1 - d * d) * (0.3 + 0.8 * noise(nx * 2.6 + p.seed, ny * 2.6 - T * 0.25, 991)) * Math.min(1, p.life * 1.6) * (p.kind === 'vape' ? 1.15 : 0.85) * (p.a ?? 1) * fadeNear; // (holds together most of its life, thins out at the end)
       if (dens < 0.22 || dens < 0.4 && hash(c, r, 993) > 0.6) continue; // thin: the world shows through
       hazeCell(i, dens, p.kind, depth);
     }
@@ -46906,8 +46922,8 @@ function workshopUse() {
 // ===== the garage: pull up at any AUTO REPAIR's door in a car you own and E opens it (a stolen one only gets the quick
 // respray: damage-fx.js). The first page lists what's fitted: the respray, the tuning (tyres, suspension, brakes,
 // the diff; the turbo, engine and gearbox together on one page), the stripes, the wheels, the windows, a spoiler and a body kit,
-// the neon (car-tuning.js); a number opens one, then a number fits a choice (Backspace back,
-// E or Esc out). Under the car's name, and at the top of every page while you choose, its figures off the rolling
+// the neon (car-tuning.js); a number opens one, then a number fits a choice (Esc, Backspace or the Back button: back up a level,
+// E out, or Esc from the first page). Under the car's name, and at the top of every page while you choose, its figures off the rolling
 // road as four bars (they move as you fit things), and beside each part what it would change (car-dyno.js). Taking something back to how it came is free. The respray still takes its ten minutes, in your colour.
 let garageEl = null, garagePage = null;
 const GARAGE_COL_NAMES = new Map([[RED, 'red'], [BLUE, 'blue'], [GREEN, 'green'], [WHITE, 'white'], [YEL, 'yellow'], [ORANGE, 'orange'], [MAG, 'magenta'], [CYAN, 'cyan'], [GRAY, 'grey'], [BRICK, 'brick red']]);
@@ -46931,15 +46947,18 @@ const GARAGE_PAGES = [
     opts: c => [{ k: 'tint', name: 'clear', price: 0, on: !c.look?.tint, v: undefined }, { k: 'tint', name: 'tinted', price: LOOK_PRICE.tint, on: !!c.look?.tint, v: 1, note: 'nobody sees in' },
       { k: 'wing', name: 'no spoiler', price: 0, on: !c.look?.wing, v: undefined }, ...Object.entries(WINGS).map(([k, w]) => ({ k: 'wing', name: w.name, price: w.price, on: c.look?.wing === k, v: k, note: w.note })),
       { k: 'kit', name: 'no body kit', price: 0, on: !c.look?.kit, v: undefined }, ...Object.entries(KITS).map(([k, w]) => ({ k: 'kit', name: w.name, price: w.price, on: c.look?.kit === k, v: k, note: w.note }))],
-    pick: (c, o) => garageLook(c, o.k, o.v) },
+    pick: (c, o) => garageLook(c, o.k, o.v), group: o => GARAGE_GROUPS[o.k] },
   { id: 'glow', name: 'Neon underglow', now: c => c.look?.glow != null ? garageCol(c.look.glow) : 'none',
     opts: c => [{ name: 'none', price: 0, on: c.look?.glow == null, v: undefined }, ...NEON_COLS.map(k => ({ name: garageCol(k), price: LOOK_PRICE.glow, on: c.look?.glow === k, v: k, note: 'lights the road under it at night' }))],
     pick: (c, o) => garageLook(c, 'glow', o.v) },
 ];
 const garageSporty = c => c.model === 'car_sports' || c.type === 'sports';
 const GARAGE_ENGINE = ['turbo', 'engine', 'gears']; // (one page: the turbo first, then the engine itself, then the gears)
+// a page with more than one part on it: each part's choices under its own heading, so fitting one plainly doesn't
+// swap out another (the turbo, the engine and the gears all stay fitted together)
+const GARAGE_GROUPS = { turbo: 'Turbo', engine: 'Engine', gears: 'Gearbox', tint: 'Windows', wing: 'Spoiler', kit: 'Body kit' };
 function garageSlotOpts(c, slot) {
-  return Object.entries(TUNING[slot]).map(([k, t]) => ({ slot, key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note }));
+  return Object.entries(TUNING[slot]).map(([k, t]) => ({ slot, group: GARAGE_GROUPS[slot], key: k, name: t.name, price: k === TUNE_STOCK[slot] ? 0 : t.price, on: tuneOf(c, slot) === k, note: t.note }));
 }
 const garageCar = () => mode === 'drive' && me && me.owned && !me.wrecked && Math.abs(me.v) <= 0.3 && sprayShopAt(me.x, me.y) ? me : null;
 function garageLook(c, k, v) {
@@ -46959,16 +46978,17 @@ function openGarage(page = null) {
   if (!garageEl) { garageEl = panel('garage'); garageStyle(); }
   garagePage = page;
   // a row a choice: its name with what it does under it, what it'd change on the rolling road to the right, the price
-  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span class="gname">${r.name}${r.on ? ' &middot; fitted' : ''}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span>${r.dyno ? `<span class="gdyno">${r.dyno}</span>` : ''}<span class="v">${r.v}</span></button>`).join('');
+  const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => (r.group && r.group !== rows[k - 1]?.group && new Set(rows.map(o => o.group)).size > 1 ? `<div class="ggroup">${r.group}<small>one of these</small></div>` : '') + `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span class="gname">${r.name}${r.on ? ' &middot; fitted' : ''}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span>${r.dyno ? `<span class="gdyno">${r.dyno}</span>` : ''}<span class="v">${r.v}</span></button>`).join('');
   let body;
   if (page == null) body = `<h2>your ${name}</h2>${garageDynoHtml(c)}${list(GARAGE_PAGES.map(p => ({ name: p.name, v: p.now(c) })))}<p class="hint">${fmt$(money)} on you &middot; 1-9, 0 choose &middot; E / Esc close</p>`;
   else {
-    const P = GARAGE_PAGES[page], opts = P.opts(c);
-    body = `<h2>${P.name.toLowerCase()}</h2>${garageDynoHtml(c)}${list(opts.map(o => ({ name: o.name, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note, dyno: garageDynoDiff(c, o) })))}
-      <p class="hint">${fmt$(money)} on you &middot; 1-9, 0 fit &middot; Backspace back &middot; E / Esc close</p>`;
+    const P = GARAGE_PAGES[page], opts = P.opts(c).map(o => P.group ? { ...o, group: P.group(o) } : o);
+    body = `<h2>${P.name.toLowerCase()}</h2>${garageDynoHtml(c)}${list(opts.map(o => ({ name: o.name, group: o.group, on: o.on, v: o.on ? '' : o.price ? fmt$(o.price) : 'free', dis: !o.on && o.price > money, note: o.note || P.note, dyno: garageDynoDiff(c, o) })))}
+      <button class="item gback" data-back><span class="k">&larr;</span><span class="gname">Back to the garage</span></button>
+      <p class="hint">${fmt$(money)} on you &middot; 1-9, 0 fit &middot; Esc / Backspace back &middot; E close</p>`;
   }
   showPanel(garageEl, `<h1>Auto repair</h1>${body}`); // (the money on you in the hint at the bottom: a line less)
-  garageEl.onclick = e => { const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
+  garageEl.onclick = e => { if (e.target.closest('[data-back]')) return openGarage(null); const b = e.target.closest('[data-g]'); if (b) garageChoose(+b.dataset.g); };
 }
 // laid out to fit on the screen without scrolling (the longest page, the engine's, has eight choices): wider than
 // the other panels, a choice's note in small type under its name, the rolling road's word on the same row
@@ -46979,6 +46999,9 @@ function garageStyle() {
     #garage .item { padding: 2px 6px 2px 22px; min-height: 0; line-height: 1.25; }
     #garage .gname small { display: block; font-size: .78em; line-height: 1.1; color: #a1ada8; }
     #garage .gdyno { font-size: .78em; text-align: right; max-width: 45%; }
+    #garage .ggroup { margin: 8px 0 2px; padding-top: 6px; border-top: 1px solid #4a5753; color: #d9e2de; font-size: .85em; letter-spacing: .04em; text-transform: uppercase; display: flex; justify-content: space-between; }
+    #garage .ggroup:first-of-type { border-top: 0; padding-top: 0; }
+    #garage .ggroup small { text-transform: none; letter-spacing: 0; color: #8f9b97; }
     #garage .gbars { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); column-gap: 18px; font-family: monospace; font-size: .82em; line-height: 1.35; white-space: pre; margin: 2px 0 6px; color: #a1ada8; }`;
   document.head.appendChild(st);
 }
@@ -47015,8 +47038,8 @@ function closeGarage() { hidePanel(garageEl); garagePage = null; }
 function garagePanelKey(e) {
   if (garageEl?.style.display !== 'flex') return false;
   const n = /^Digit([0-9])$/.exec(e.code);
-  if (e.code === 'Escape' || e.code === 'KeyE') closeGarage();
-  else if (e.code === 'Backspace' && garagePage != null) openGarage(null);
+  if ((e.code === 'Escape' || e.code === 'Backspace') && garagePage != null) openGarage(null); // (a page: back up to the list of them)
+  else if (e.code === 'Escape' || e.code === 'KeyE') closeGarage();
   else if (n) garageChoose((+n[1] + 9) % 10);
   return true;
 }
@@ -67059,12 +67082,6 @@ function drive(dt) {
   } else if (!hitK) { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
   carVertical(c, dt); // (over a crest at speed: airtime, vehicle-physics.js)
-  const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop
-  if (road === 3 && c.lastRoad && c.lastRoad !== 3 && Math.abs(c.v) > 0.4) {
-    const ix = Math.floor(c.x / 8) * 8, iy = Math.floor(c.y / 8) * 8;
-    if (signalled(ix, iy) && light(ix, iy, Math.abs(hy) > Math.abs(hx), T) === 'R' && redLightCrime(c.x, c.y)) say('A siren whoops behind you.', 2);
-  }
-  c.lastRoad = road;
   c.off = 0; c.ex = c.x; c.ey = c.y; // where it's drawn and where traffic sees it: right here
   if (typeof ejectPending !== 'undefined' && ejectPending) carEjectNow(c); // (thrown out by this step's crash: car-eject.js)
 }
