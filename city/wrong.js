@@ -7,7 +7,7 @@
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9 }; // (revived: policy.js. The shop, the extra floor and bad sleep bring their own)
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5 }; // (revived: policy.js; shop: backroom-shop-ui.js. The extra floor and bad sleep bring their own)
 const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };

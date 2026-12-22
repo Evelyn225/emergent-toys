@@ -6,7 +6,7 @@ that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: 1 to 4 are built. The rest isn't.
+Status: 1 to 5 are built. The rest isn't.
 
 ## Build order
 
@@ -125,13 +125,14 @@ there is one place to change. With no policy, today's $80 bill and nothing else 
 
 Tests: each plan, no policy unchanged, lapsing, a save made before this, and the player's own look intact afterwards.
 
-## 5. The backrooms shop
+## 5. The backrooms shop (built)
 
-The backrooms are finished and empty (`props: r => []`). Put a counter in one of the rooms, not behind a door: you come
-round a corner and there's a shop, lit like everywhere else, with a clerk and a till.
+`city/backroom-shop.js` is what it sells and when; `city/backroom-shop-ui.js` is the counter, the clerk and the sound. It's
+not behind a door: you come round a corner and there's a shop, lit like everywhere else, with a clerk and a till.
 
-- Fixed spot, at least 40m of walking from the seam. The maze is seeded, so choose it once and test that it's reachable.
-- You find it by sound: a till and faint shop music, louder as you get near.
+- Fixed spot: the bottom of a blind corridor on the west side, about 50m of walking from the seam. Tested reachable.
+- You find it by sound: a till and faint shop music, louder the fewer metres there are to walk. Silent when it's shut.
+- A visit you buy something on adds the 5, however much you buy.
 - Open 9 to 5, Monday to Friday. Outside that the clerk is still there, facing the wall. "We're closed."
 - The clerk is ordinary and a bit bored. No menace.
 
@@ -140,13 +141,14 @@ round a corner and there's a shop, lit like everywhere else, with a clerk and a 
 | Your umbrella | $4 | An umbrella. The tag has your name on it |
 | Tin, no label | $2 | Fills food completely. You don't find out what it was |
 | Quiet, 1 jar | $15 | Open it: every sound stops for a minute |
-| Lift button | $60 | One use. Your next ride has the extra floor |
+| Lift button (with step 6: it'd do nothing yet) | $60 | One use. Your next ride has the extra floor |
 | Tuesday | $200 | Skips to next Tuesday, 9:00. Not sold in multiplayer |
 
-There's also a lost property shelf: up to three things the police took off you, at half price (`seized` in
-`crime.js`, which isn't saved today, so it needs adding to the save).
+There's also a lost property shelf: the three dearest things the police took off you when you were last jailed, at half
+price (`seized` in `crime.js`, now in the save).
 
-It uses `def.keeper`, `nearKeeper` and `STOCK_ROOM`, so the shop screen works as it is.
+It uses `def.keeper`, `nearKeeper` and the shop screen as they are. It isn't in `STOCK_ROOM`, so there's no shoplifting
+or working a shift there.
 
 ## 6. The extra floor
 

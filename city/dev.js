@@ -160,6 +160,7 @@ function devPlaces() {
   land.push(['Stadium (the gates)', () => { const b = stadiumBounds(); devAt((b.x0 + b.x1) / 2, b.y1 + .6, -Math.PI / 2); }], ['Stadium (inside, in the main stand)', () => { devFree(); enterStadium('main'); }]);
   if (SKATEPARK) land.push(['Skatepark', () => { const S = SKATEPARK, x = S.bx * 8 + (S.x0 + S.x1) / 2; devAt(x, S.by * 8 + S.y0 + 0.15, Math.PI / 2); }]); // (at the park's edge, looking across it)
   if (BACKROOMS_SEAM) land.push(['Backrooms entrance', () => devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0)]); // (in the lane, facing the seam: walk forward to go through)
+  if (BACKROOMS_SEAM) land.push(['Backrooms shop (9 to 5, Mon to Fri)', () => { devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0); enterBackrooms(); [px, py] = BACKSHOP.from; a = Math.PI / 2; }]);
   if(FERRY_STOPS.length) {
     land.push(['Island ferry terminal',()=>devAt(...FERRY_STOPS[0].land,Math.PI/2)]);
     land.push(['Island ferry (aboard)',()=>{
@@ -204,7 +205,7 @@ function devPlaces() {
 }
 function devItems() {
   const out = [], KIND = { food: 'Food & meals', drink: 'Drinks', ingredient: 'Ingredients', fish: 'Fish', smoke: 'Smokes', drug: 'Drugs', gun: 'Guns', ammo: 'Ammunition', gear: 'Gear', toy: 'Toys', keys: 'Keys', junk: 'Fishing finds', wish: 'Fishing finds', cash: 'Fishing finds' };
-  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
+  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look','day'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
   const order = Object.values(KIND);
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }

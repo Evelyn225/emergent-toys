@@ -121,6 +121,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   list, after the hospital's files: it wraps `ROOM_DEFS.hospital.props`). Your look at the moment is `playerLook()`, not
   `playerAppearance`: read the first, write only the second. Hooks: `passOut`, `hospitalised(charge)`, `eyeLift`, talk.js,
   the newspaper, `panelOpen` / `panelKey`, interactions.js (`policy-kiosk`), `sfxStep(.., late)`, save.js's `policy`, dev.js.
+- **The backrooms shop (Claude):** owns `city/backroom-shop.js` (pure list, after policy.js; adds its own `ITEMS`) and
+  `city/backroom-shop-ui.js` (dom list; sets `ROOM_DEFS.backrooms.keeper` and `.props`). Test for either umbrella with
+  `isUmbrella(it)`. An item's `label` is what a shop's list calls it. Hooks: goods.js's `buy` (kind `day`) and `useHeld`,
+  goods-ui.js's `openShop` / `shopBuy` / `panelKey`, `enterBackrooms` (`lostSort`), audio.js and car-radio.js (`quietNow`),
+  audio-mix.js (`backshop`), pee.js, save.js's `seized`, main.js's loop (`stepBackshop`), dev.js's Places.
 - Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
   view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
   it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a

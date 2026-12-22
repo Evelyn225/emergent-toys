@@ -10440,7 +10440,8 @@ function audioMix(s) {
     if (k === 'pachinko') out.pachinko = 0.75;
     if (k === 'laundry') { out.fluorescent = 0.28; out.washers = 0.7; } // open all night, and somebody's always got a load in
     if (k === 'jail') out.fluorescent = 0.55;
-    if (k === 'backrooms') out.fluorescent = 1; // (nothing else in there but the lights)
+    if (k === 'backrooms') out.fluorescent = 1; // (nothing in there but the lights, and somewhere a shop: backroom-shop-ui.js)
+    if (k === 'backrooms') out.bossa = 0.55 * (s.backshop || 0);
     if (k === 'aviary') out.birds = 0.8;
     if (k === 'conservatory') out.birds = 0.16;
     if (k === 'conservatory') out.waterfall = s.waterfall || 0;
@@ -10854,6 +10855,7 @@ function buy(id) { // false + why, if you can't
   const it = ITEMS[id];
   if (it.kind === 'car' || it.kind === 'home') { const [x, y] = room && room.ret ? room.ret : [px, py]; return buyProperty(id, x, y); }
   if (it.kind === 'tattoo') return getTattoo(id);
+  if (it.kind === 'day') return backshopTuesday(); // (backroom-shop.js)
   if (it.kind === 'look') return pay(it.price) ? [true, `${it.line}${changeLook(it.look)} (${fmt$(it.price)})`] : [false, `A ${it.name} is ${fmt$(it.price)}. You can't afford it.`];
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
   if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police after you."'];
@@ -10878,8 +10880,8 @@ function getTattoo(id) {
   return [true, `${it.hours > 1 ? it.hours + ' hours' : 'An hour'} in the chair. The ${it.name}, ${it.where}. It stings, and it's perfect.${changeLook('tattoo')} (${fmt$(it.price)})`];
 }
 // what you could walk off with (not a car, a flat or somebody's needlework)
-const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo'].includes(ITEMS[id].kind)); // (nor what's under the counter)
-const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
+const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo', 'day'].includes(ITEMS[id].kind)); // (nor what's under the counter)
+const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet','day'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
 const isFridgeItem = it => !!it && ITEMS[it.id] && ['food', 'drink', 'fish', 'ingredient'].includes(ITEMS[it.id].kind);
 function takeSlot(k) { // carried slot k out of your hands, still holding whatever you were holding
   const was = held, it = inv[k];
@@ -10946,6 +10948,7 @@ function useHeld(near) {
     const done = it.uses <= 0;
     if (done) removeHeld();
     if (d.clearsDrugEffects) return [(done ? 'You finish the milk.' : 'You sip the milk.') + ' Your vision clears.' + feel, 'sip'];
+    if (it.id === 'plaintin') return ['You eat all of it. You don\'t find out what it was.', 'bite'];
     if (it.id === 'fortunecookie') return [`You crack it open. The fortune reads: "${fortune()}"`, 'bite'];
     if (d.cooked) { const nm = dishName(it), q = it.q; return [(done ? `You finish the ${nm}.` : q === 'burnt' ? pick([`The ${nm} is burnt. You eat it anyway.`, `Crunchy. Black. ${cap(nm)}, technically.`]) : q === 'perfect' ? pick([`The ${nm} is exactly right.`, `You made this ${nm}, and it's good.`]) : `You take a bite of the ${nm}.`) + feel, 'bite']; }
     return [(done ? `You finish the ${d.name}.` : d.kind === 'food' ? `You take a bite of the ${d.name}.` : `You sip the ${d.name}.`) + feel,
@@ -10994,6 +10997,7 @@ function useHeld(near) {
     case 'ball':
       if (near.indoors) return ['Not in here.', null];
       kickBall(near.x, near.y, near.a); removeHeld(); return ['You punt the ball down the street.', 'kick'];
+    case 'ownumbrella': case 'quietjar': return backshopUse(it, near); // (backroom-shop.js)
     case 'umbrella': return [near.rain > 0.3 ? 'You hold the umbrella up against the rain.' : 'You twirl the umbrella. It isn\'t raining.', null];
     case 'book': return [pick(BOOK_LINES), 'page'];
     case 'newspaper': return [`Headline: ${pick(near.headlines)}`, 'page'];
@@ -14142,7 +14146,7 @@ function newsGossip() {
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9 }; // (revived: policy.js. The shop, the extra floor and bad sleep bring their own)
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5 }; // (revived: policy.js; shop: backroom-shop-ui.js. The extra floor and bad sleep bring their own)
 const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
@@ -14343,6 +14347,65 @@ function policyLoad(d) {
   if (d.off === 'name' || d.off === 'steps') policy.off = d.off;
   if (Number.isInteger(d.seed) && d.seed >= 0) policy.seed = d.seed;
   if (Number.isInteger(d.notice?.day) && typeof d.notice.line === 'string') policy.notice = { day: d.notice.day, line: d.notice.line.slice(0, 200), read: !!d.notice.read };
+}
+// ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
+// hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
+// What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, and next Tuesday.
+// And what the police took off you, at half price. (The plan's lift button waits for the floor it goes to: WEIRD_PLAN.md
+// step 6.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
+Object.assign(ITEMS, {
+  ownumbrella: { name: 'umbrella (yours)', label: 'your umbrella', price: 4, kind: 'gear' },
+  plaintin: { name: 'unlabeled tin', label: 'tin, no label', price: 2, kind: 'food', uses: 1, fill: 100 },
+  quietjar: { name: 'jar of quiet', label: 'quiet, 1 jar', price: 15, kind: 'toy', uses: 1 },
+  tuesday: { name: 'Tuesday', price: 200, kind: 'day' }, // (nothing to carry: it's Tuesday)
+});
+const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'tuesday'];
+const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
+// 9 to 5, Monday to Friday
+const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
+// (a day can't be sold when the clock is everybody's)
+const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) => BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared);
+
+// ---- Tuesday: the next one, 9:00, and never today's
+function backshopTuesday() {
+  if (typeof netClockShared === 'function' && netClockShared()) return [false, '"We don\'t have one in."'];
+  if (wrongBusy()) return [false, '"Finish what you\'re doing first."'];
+  if (!pay(ITEMS.tuesday.price)) return [false, `Tuesday is ${fmt$(ITEMS.tuesday.price)}. You can't afford it.`];
+  dayNum += mod(1 - mod(dayNum, 7), 7) || 7; tod = 9;
+  return [true, 'It\'s Tuesday.'];
+}
+
+// ---- the jar: a minute with no sound in it at all (audio.js and car-radio.js ask)
+const QUIET_T = 60;
+let quietUntil = -1;
+const quietNow = () => T < quietUntil && quietUntil - T <= QUIET_T;
+// using what you bought (goods.js useHeld)
+function backshopUse(it, near) {
+  if (it.id === 'ownumbrella') {
+    if (near.rain > 0.3) return ['You hold your umbrella up against the rain.', null];
+    const name = typeof policyYourName === 'function' ? policyYourName() : '';
+    return [name ? `The tag says ${name}, in your handwriting.` : 'The tag has your name on it, in your handwriting.', null];
+  }
+  if (it.id === 'quietjar') { quietUntil = T + QUIET_T; removeHeld(); return ['You open the jar.', null]; }
+  return null;
+}
+
+// ---- lost property: the best three things from the last time they emptied your pockets (crime.js: seized). They keep
+// no more than that, so it's gone through as you come in
+const LOST_MAX = 3;
+const lostWorth = it => ITEMS[it.id].price || 0;
+const lostPrice = it => Math.max(0.25, Math.round(lostWorth(it) * 2) / 4);
+function lostSort() {
+  const keep = seized.filter(it => ITEMS[it.id] && lostWorth(it) > 0).sort((p, q) => lostWorth(q) - lostWorth(p)).slice(0, LOST_MAX);
+  seized.length = 0; seized.push(...keep);
+}
+function lostBuy(k) {
+  const it = seized[k]; if (!it) return [false, 'Nothing there.'];
+  const p = lostPrice(it), name = itemName(it);
+  if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
+  if (!pay(p)) return [false, `They want ${fmt$(p)} for it. You can't afford that.`];
+  seized.splice(k, 1); carryItem(it);
+  return [true, `You buy back ${/^the /.test(name) ? name : `your ${name}`}. (${fmt$(p)})`];
 }
 let courierJob = null;
 // best: fastest delivery per route id. A completed route unlocks any route that names it.
@@ -19495,7 +19558,7 @@ function reflect() {
 
 const drops = Array.from({ length: 700 }, () => [Math.random(), Math.random(), 0.7 + Math.random() * 0.6]);
 function rainFx(dt) {
-  const under = heldItem() && heldItem().id === 'umbrella'; // the umbrella keeps most of it off
+  const under = isUmbrella(heldItem()); // the umbrella keeps most of it off
   const cabin=!freecam&&!chaseOn&&!bumperOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
   const roofed = quietPlaceCover(px,py,eye) || cabin || mode==='ferry'&&ferryRide&&ferryRide.u>-.98&&ferryRide.u<1.63&&Math.abs(ferryRide.v)<.46 || eye < ARCADE_Z && arcadeAt(px, py) || airportIndoors(px, py, eye) || mode === 'walk' && (shelterRoofAt(px, py, eye)||waterWeatherCoverAt(px,py,eye)); // covered ferry lounge, Shotengai, airport or a street shelter (kerb-fixtures.js)
   const n = roofed ? 0 : drops.length * rain * (under ? 0.3 : 1) | 0;
@@ -31512,6 +31575,7 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  lostSort(); // (what the shop in here has of yours: backroom-shop.js)
   wrongBackrooms(); // (wrong.js)
 }
 
@@ -35578,6 +35642,7 @@ function promptText() {
     if (room.kind === 'storage' && nearKeeper()) return `E: your storage unit (${stored.length} stored)`;
     if (room.kind === 'hospital' && nearKeeper() && needs.health < maxHealth() - 5) return `E: get patched up (${fmt$(NURSE_FEE)})`;
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
+    if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
@@ -36365,6 +36430,7 @@ function interact() {
       if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
       needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
+    if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
     return say('The way out is over by the door.', 2);
@@ -39174,7 +39240,7 @@ function audioTick(dt) {
   if (!actx || actx.state !== 'running') return;
   tickWorkshopHum(); tickSmokeAlarm();
   const now = actx.currentTime, indoors = mode === 'room';
-  master.gain.setTargetAtTime(soundOn ? MASTER * settings.master ** 2 * 1.5 * (1 - fade) : 0, now, 0.3); // the world goes quiet as you fall asleep
+  master.gain.setTargetAtTime(soundOn && !quietNow() ? MASTER * settings.master ** 2 * 1.5 * (1 - fade) : 0, now, 0.3); // the world goes quiet as you fall asleep (or open a jar of it: backroom-shop.js)
   // the el: how close a moving train is, if you're by the el
   const elDist = Math.abs(rel(py - (EL_Y + 1))), trains = elTrains(T);
   const elNear = mode === 'room' ? 0 : clamp(1 - elDist / 7, 0, 1) *
@@ -39184,13 +39250,15 @@ function audioTick(dt) {
   if(mode==='room'&&room.kind==='conservatory')waterfall=clamp(1-Math.hypot(px-CONS_POOL.x,py-.8)/6.5,0,1);
   else if(worldReady&&mode!=='room')waterfall=clamp(1-near(px,py,627,190)/8,0,1);
   const record = homeRecordAudio(), serenade = courierSerenade();
-  const mix = audioMix({ stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
+  const backshop = backshopHeard();
+  const mix = audioMix({ backshop: backshop.gain, stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
     wilderness:worldReady&&!!wildIslandAt(...audioWorldPosition(mode,room,px,py)),ferryInside:mode==='ferry'&&ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46,ferryMoving:mode==='ferry'&&!ferryShip(ferryRide.id).stopped,
     seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
+    backshop.gain ? { bossa: backshop.pan } :
     serenade ? { bossa: soundDistanceProfile(rel(COURIER_NICO.x - px), rel(COURIER_NICO.y - py), 0, a).pan } : {};
   for (const k in beds) { tickBed(beds[k], mix[k] * LEVEL[k], dt); beds[k].pan.pan.setTargetAtTime(musicPan[k] || 0, now, 0.1); }
   beds.rain.lp.frequency.setTargetAtTime(indoors ? 450 : 18000, now, 0.3);
@@ -40679,6 +40747,7 @@ function devPlaces() {
   land.push(['Stadium (the gates)', () => { const b = stadiumBounds(); devAt((b.x0 + b.x1) / 2, b.y1 + .6, -Math.PI / 2); }], ['Stadium (inside, in the main stand)', () => { devFree(); enterStadium('main'); }]);
   if (SKATEPARK) land.push(['Skatepark', () => { const S = SKATEPARK, x = S.bx * 8 + (S.x0 + S.x1) / 2; devAt(x, S.by * 8 + S.y0 + 0.15, Math.PI / 2); }]); // (at the park's edge, looking across it)
   if (BACKROOMS_SEAM) land.push(['Backrooms entrance', () => devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0)]); // (in the lane, facing the seam: walk forward to go through)
+  if (BACKROOMS_SEAM) land.push(['Backrooms shop (9 to 5, Mon to Fri)', () => { devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0); enterBackrooms(); [px, py] = BACKSHOP.from; a = Math.PI / 2; }]);
   if(FERRY_STOPS.length) {
     land.push(['Island ferry terminal',()=>devAt(...FERRY_STOPS[0].land,Math.PI/2)]);
     land.push(['Island ferry (aboard)',()=>{
@@ -40723,7 +40792,7 @@ function devPlaces() {
 }
 function devItems() {
   const out = [], KIND = { food: 'Food & meals', drink: 'Drinks', ingredient: 'Ingredients', fish: 'Fish', smoke: 'Smokes', drug: 'Drugs', gun: 'Guns', ammo: 'Ammunition', gear: 'Gear', toy: 'Toys', keys: 'Keys', junk: 'Fishing finds', wish: 'Fishing finds', cash: 'Fishing finds' };
-  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
+  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look','day'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
   const order = Object.values(KIND);
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }
@@ -42785,7 +42854,7 @@ function drawHeldBig() {
   if (heldIsRod(it)) {
     const G = rodGeom(); drawBehindHand(G.cx, G.hy, G.hsz, () => drawFishingRod(it));
   } else {
-    const canopy = it.id === 'umbrella' && rain > .2 && mode !== 'room';
+    const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
     if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
     else {
@@ -43031,6 +43100,7 @@ const ITEM_SIZE = {
   lemon:.10,rawchicken:.26,mince:.20,bacon:.24,tofu:.14,
   fishstick:.30,fishsandwich:.18,grilledcheese:.16,toast:.14,homeburger:.14,skewers:.30,roastchicken:.32,
   ball:.22,umbrella:.85,newspaper:.40,flowers:.45,telescope:.27,camera:.12,harmonica:.10,scarf:.6,programme:.3,
+  ownumbrella:.85,plaintin:.11,quietjar:.13,
   jadebangle:.075,jadedragon:.18,sharkplush:.55,plushcat:.30,plushbear:.35,snowglobe:.12,
   sparklers:.28,pipe:.15,ammo:.13,knife:.22,joint:.10,
 
@@ -43124,23 +43194,24 @@ const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefi
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
   shopCtx = { title, stock, vendor };
-  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
+  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
   const rate = SELL_RATE[title], sells = rate ? inv.map((it, k) => { const p = sellPrice(it, rate), bin = binnable(it, rate);
     return `<button class="item" data-sell="${k}" ${p || bin ? '' : 'disabled'}><span class="k">${k < 9 ? '^' + (k + 1) : ''}</span><span data-preview-slot="${k}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${p ? fmt$(p) : bin ? 'bin it' : 'no'}</span></button>`; }).join('') || '<p class="sub" style="padding-left:18px">Nothing to sell.</p>' : '';
   const work = shiftHere();
   const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">about ${shiftEarns(work)}</span></button>` : '';
   showPanel(shopEl, `<h1>${title[0] + title.slice(1).toLowerCase()}</h1><p class="sub">${fmt$(money)} on you &middot; carrying ${inv.length}/${INV_SIZE}</p>
-    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
+    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
-  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-work]')) startShift(); };
+  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
   if(title==='BAIT & TACKLE')addFishingCompetitionShop();
 }
 function shopBuy(id) {
   const [ok, line] = buy(id);
-  say(ok && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
+  say(ok && id !== 'tuesday' && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
   if (ok && /MACHINE/.test(shopCtx.title) && actx) sfxUse('vending');
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
-  openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
+  if (ok) backshopSold(id); // (backroom-shop-ui.js)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);
@@ -43220,6 +43291,7 @@ function panelKey(e) {
   if (shop && e.code === 'KeyJ' && shiftHere()) { startShift(); return true; }
   if (shop && n && e.shiftKey && SELL_RATE[shopCtx.title]) { shopSell(n[1] - 1); return true; }
   if (shop && n && shopCtx.stock[n[1] - 1]) { shopBuy(shopCtx.stock[n[1] - 1]); return true; }
+  if (shop && n && inBackrooms() && seized[n[1] - 1 - shopCtx.stock.length]) { backshopLost(n[1] - 1 - shopCtx.stock.length); return true; } // (lost property)
   if (!shop && n) { holdQuickSlot(n[1] - 1); openInventory(); return true; }
   if (!shop && e.code === 'KeyQ') { closeInventory(); useHeldItem(); return true; }
   if (!shop && e.code === 'KeyX') { dropHere(); openInventory(); return true; }
@@ -46471,7 +46543,7 @@ function peeWitness() {
     if (kind === 'jail') { if (!pee.caught) { pee.caught = true; say('The guard bangs on the bars. "Use the toilet, animal."', 3); } return; }
     if (kind === 'aviary') return; // the keeper lets it go when you pee on the aviary floor
     if (inWc(px, py)) return; // in the bathroom: nobody's watching, and it's the right room at least
-    if (!k || room.burgled || homeRecord(room) || kind === 'hotelroom') return; // (your own place, or nobody here: your own business)
+    if (!k || room.burgled || homeRecord(room) || kind === 'hotelroom' || kind === 'backrooms' && Math.hypot(px - k[0], py - k[1]) > 8) return; // (your own place, or nobody here: your own business)
     const there = loos().length ? ' The toilet\'s RIGHT THERE.' : '';
     pee = null; leaveRoom();
     return say(`"Hey! HEY! Not in here!"${there} You're thrown out onto the street.`, 4);
@@ -53605,6 +53677,123 @@ function policyDev(act) {
   return `<div class="grp">revival policy</div><p class="note">${policy.plan ? `${POLICY_PLANS[policy.plan].name}, due day ${policy.due} (today is ${dayNum})` : 'no plan'}${left.length ? `; ${left.join(', ')}` : ''}</p>
     <div class="bar">${act('No plan', () => { policy.plan = null; })}${Object.entries(POLICY_PLANS).map(([id, p]) => act(p.name, () => { policy.plan = id; policy.due = dayNum + POLICY_WEEK; })).join('')}${act('Die now', () => { closeDev(); passOut('Dev tools.'); })}${act('A week passes', () => { dayNum += 7; })}</div>`;
 }
+// ===== the shop in the backrooms, in the place itself (backroom-shop.js has what it sells). It's at the bottom of a
+// blind corridor on the west side, 53m of walking from the seam: the counter right across it, a clerk behind, and a
+// shelf of lost property on the wall. You find it by ear: the till, and the sort of music shops have.
+const BACKSHOP = { x: 2.5, y: 41.6, clerk: [2.5, 42.6], shelf: [1.17, 39.3], from: [2.5, 38.4] }; // (from: where dev tools put you)
+const BACKSHOP_HEARD = 58; // metres of walking: just about nothing at the seam, and a room or two in, something
+// how far it is on foot from each cell of the maze to the counter (steps; -1: nowhere you can stand)
+const BACKSHOP_WALK = (() => {
+  const W = BACKROOMS[0].length, H = BACKROOMS.length, d = new Int16Array(W * H).fill(-1), start = Math.floor(BACKSHOP.y - 1) * W + Math.floor(BACKSHOP.x), queue = [start];
+  d[start] = 0;
+  for (let q = 0; q < queue.length; q++) for (const step of [1, -1, W, -W]) {
+    const c = queue[q] + step, y = Math.floor(c / W);
+    if (d[c] < 0 && BACKROOMS[y]?.[c - y * W] === '.') { d[c] = d[queue[q]] + 1; queue.push(c); }
+  }
+  return d;
+})();
+const inBackrooms = () => mode === 'room' && room.kind === 'backrooms';
+const backshopWalk = (x = px, y = py) => { const d = BACKSHOP_WALK[Math.floor(y) * BACKROOMS[0].length + Math.floor(x)]; return d >= 0 ? d : Infinity; };
+
+// ---- the counter and what's on it
+// words on a face that looks east (hotelFittingText is for the ones that look north or south)
+function backshopSideText(i, u, z, t, text, u0, z0, w, h, col, bg) {
+  const q = (2 * (i % cols + .5) / cols - 1) * tf, rx = dx - dy * q, ry = dy + dx * q, { dn, sl, wc } = WH;
+  WH.dn = Math.max(1e-6, Math.abs(rx * t)); WH.sl = -ry / (Math.abs(rx) || 1e-6); WH.wc = u;
+  try { return wallText(i, u, t / (projX * Math.max(1e-6, Math.abs(rx - dy / projX))), z, t, text, u0, z0, w, h, col, bg); }
+  finally { WH.dn = dn; WH.sl = sl; WH.wc = wc; }
+}
+function BACKSHOP_CARD(x, y, z) { // a card stood on the counter: OPEN, or CLOSED
+  const parts = [];
+  hotelLobbyRound(parts, 'card', .2, .012, z, z + .15, .004, (i, t, L) => {
+    const bg = C(WHITE, 4 + L * .5), text = backshopOpen() ? 'OPEN' : 'CLOSED'; BG[i] = bg;
+    if (HIT.face === 4 && hotelFittingText(i, -HIT.u, HIT.w, t, text, 0, z + .072, .052, .085, C(GRAY, 1), bg)) return true;
+    set(i, ' ', 0); return true;
+  });
+  return ROOM_MODEL(x, y, hotelLobbyDraw(parts));
+}
+const BACKSHOP_THING = (x, y, it, z) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { const d = typeof it === 'function' ? it() : it; if (d) drawDropped({ ...d, z }, vx, vy, 1); }), backshopThing: true });
+function BACKSHOP_SHELF(x, y) { // two boards on the wall, and a box under them nobody's been through
+  const parts = [], wood = (i, t, L) => { BG[i] = C(BRICK, 2 + L * .3 * coveLight(HIT.nx, HIT.ny, HIT.nz)); set(i, ' ', 0); return true; };
+  hotelLobbyRound(parts, 'board', .15, .8, .9, .935, .006, wood);
+  hotelLobbyRound(parts, 'rail', .02, .8, 1.32, 1.5, .006, (i, t, L) => {
+    const bg = C(STONE, 4 + L * .3); BG[i] = bg;
+    if (HIT.face === 1 && backshopSideText(i, -HIT.v, HIT.w, t, 'LOST PROPERTY', 0, 1.41, .1, .12, C(GRAY, 1), bg)) return true;
+    set(i, ' ', 0); return true;
+  });
+  for (const part of parts) if (part.role === 'rail') part.box.x = -.15;
+  for (const v of [-.7, .7]) { const p = hotelLobbyRound(parts, 'bracket', .12, .015, .74, .9, .005, wood); p.box.x = -.03; p.box.y = v; }
+  return { ...ROOM_MODEL(x, y, hotelLobbyDraw(parts)), box: boxAt(x, y, 1, 0, .15, .8, 0, 1.5), radius: .8, backshopShelf: true };
+}
+ROOM_DEFS.backrooms.keeper = BACKSHOP.clerk;
+ROOM_DEFS.backrooms.props = r => {
+  const { x, y, clerk, shelf } = BACKSHOP, top = 1.05;
+  return [FURNITURE_COUNTER(x, y, 1.49, top), GAS_TILL(x + .85, y + .02, top, 0, 1), BACKSHOP_CARD(x + .25, y - .12, top),
+    ...[-1.25, -1.1, -.95].map(u => BACKSHOP_THING(x + u, y, { id: 'plaintin', uses: 1 }, top)), BACKSHOP_THING(x - .6, y, { id: 'quietjar', uses: 1 }, top),
+    { ...standing(...clerk, YEL), backshopClerk: true }, BACKSHOP_SHELF(...shelf),
+    ...[-.5, 0, .5].map((v, k) => BACKSHOP_THING(shelf[0], shelf[1] + v, () => seized[k], .935))];
+};
+
+// ---- at the counter
+const backshopPrompt = () => backshopOpen() ? 'E: shop' : '"We\'re closed."';
+function backshopUseCounter() {
+  if (!backshopOpen()) return say('"We\'re closed."', 3);
+  openShop('SHOP', backshopStock());
+}
+// the lost property, under the stock on the shop's own screen (goods-ui.js openShop); the keys carry on from it
+const backshopRows = stock => !inBackrooms() || !seized.length ? '' : `<h2>lost property</h2>${seized.map((it, k) =>
+  `<button class="item" data-lost="${k}" ${money < lostPrice(it) ? 'disabled' : ''}><span class="k">${stock.length + k + 1}</span><span data-preview-id="${it.id}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${fmt$(lostPrice(it))}</span></button>`).join('')}`;
+function backshopLost(k) {
+  const [ok, line] = lostBuy(k); say(line, 3);
+  if (ok) backshopSold();
+  openShop(shopCtx.title, shopCtx.stock);
+}
+// anything sold. It counts (wrong.js) once a visit; and if it was Tuesday, it's Tuesday
+function backshopSold(id = null) {
+  if (!inBackrooms()) return;
+  if (!room.backshopBought) { room.backshopBought = true; wrongAdd('shop'); }
+  if (id === 'tuesday') { closeShop(); for (const p of people) if (!p.follow) settle(p); }
+  if (actx) sfxTill();
+  saveGame();
+}
+
+// ---- every frame: which way the clerk's facing (closed: the wall), and the till, now and then, from wherever it is
+let backshopTillT = 4;
+function stepBackshop(dt) {
+  if (!inBackrooms()) return;
+  const open = backshopOpen(), clerk = room.props.find(p => p.backshopClerk);
+  if (clerk) clerk.face = open ? null : [0, 1];
+  if (!open || (backshopTillT -= dt) > 0) return;
+  backshopTillT = 9 + Math.random() * 14;
+  const { gain, pan } = backshopHeard();
+  if (gain > 0.01 && actx && actx.state === 'running') { const at = actx.currentTime; tone(at, 2093, 0.7, 0.12 * gain, 'sine', pan); tone(at, 2637, 0.7, 0.1 * gain, 'sine', pan); tone(at + 0.03, 3136, 0.5, 0.06 * gain, 'sine', pan); }
+}
+// how loud it is from here, by how far you'd have to walk, and which side it's on (audio.js)
+function backshopHeard() {
+  if (!inBackrooms() || !backshopOpen()) return { gain: 0, pan: 0 };
+  const near = clamp(1 - backshopWalk() / BACKSHOP_HEARD, 0, 1), x = BACKSHOP.x - px, y = BACKSHOP.y - py;
+  return { gain: near ** 1.6, pan: clamp((-Math.sin(a) * x + Math.cos(a) * y) / Math.max(1, Math.hypot(x, y)), -0.9, 0.9) };
+}
+
+// ---- in your hand
+DENSE.ownumbrella = DENSE.umbrella;
+DENSE.plaintin = () => sculptSurface(32, 19, (x, y) => { // a tin. That's all there is to go on
+  if (Math.abs(x) > 5.4 - Math.max(0, 1 - Math.abs(y)) || Math.abs(y) > 6.7) return null;
+  if (Math.abs(y) > 5.8) return ['=', C(GRAY, 13)];
+  return ['#', C(GRAY, (Math.abs(fract(y * .55) - .5) < .14 ? 5 : 7) + dCyl(x, 5.4) * 5)];
+});
+DENSE.quietjar = () => sculptSurface(28, 19, (x, y) => { // a jam jar, empty, the lid on tight
+  if (y > -7.2 && y < -4.8) return Math.abs(x) < 4 ? ['=', C(BRICK, 8 + dCyl(x, 4) * 5)] : null;
+  if (y < -4.8 || y > 7.4 || Math.abs(x) > (y < -3.6 ? 3.6 : 4.8)) return null;
+  if (y > 0 && y < 3.6 && Math.abs(x) < 3.4) { const word = dText(x, y, 0, 1.8, 'QUIET'); return word ? [word, C(WHITE, 14), true] : ['#', C(WHITE, 12)]; }
+  return Math.abs(x) > 4.1 || y > 6.7 || Math.abs(x + 2.8) < .35 ? ['|', C(WHITE, 11)] : [':', C(CYAN, 3)];
+});
+DENSE.tuesday = () => sculptSurface(26, 17, (x, y) => { // a page off a calendar
+  if (Math.abs(x) > 5.6 || Math.abs(y) > 6.6) return null;
+  if (y < -3.6) return ['#', C(RED, 9)];
+  const word = dText(x, y, 0, 1.4, 'TUE');
+  return word ? [word, C(WHITE, 15), true] : ['#', C(WHITE, 13)];
+});
 // Prepared wheeled beds replace the painted mattress/base pairs. Their seated
 // edge is on the clear long side, away from the raised head-side safety rails.
 function HOSPITAL_BED(x,y) {
@@ -65242,6 +65431,7 @@ function saveGame() {
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
+    seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
@@ -65285,7 +65475,7 @@ function loadGame() {
   tags.length = 0; for (const t of d.tags || []) tags.push(t); reindexTags();
   paintLoad(d.paint); // (freehand spray paint: spray-paint.js)
   fishLog.caught = d.fish?.caught | 0; fishLog.best = d.fish?.best && ITEMS[d.fish.best.id] && Number.isFinite(d.fish.best.kg) ? { id: d.fish.best.id, kg: d.fish.best.kg } : null;
-  items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet);
+  items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet); items(d.seized, seized, INV_SIZE);
   fx.iceSkating = d.iceSkates === true && inv.some(it=>it.id==='iceskates');
   iceShore = null;
   tattoos.length = 0; for (const id of d.tattoos || []) if (ITEMS[id] && ITEMS[id].kind === 'tattoo' && !tattoos.includes(id)) tattoos.push(id);
@@ -68143,7 +68333,7 @@ function radioApply(force = false) {
     // a shop's ceiling speakers: no bass, no air, a honk in the middle, the room ringing a little
     g.lp.frequency.setTargetAtTime(Math.min(heard.cutoff, shop ? 5500 : 18000), now, 0.15);
     g.hp.frequency.setTargetAtTime(shop ? 280 : 20, now, 0.15); g.pk.gain.setTargetAtTime(shop ? 5 : 0, now, 0.15); g.wet.gain.setTargetAtTime(shop ? 0.2 : 0, now, 0.15);
-  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6, 0, 1);
+  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6 * (quietNow() ? 0 : 1), 0, 1);
   const on = radioAudible();
   if (on && (el.paused || force)) { const p = el.play(); if (p && p.catch) p.catch(() => {}); } // (refused before any click: the next frame after one)
   else if (!on && !el.paused) el.pause();
@@ -68717,6 +68907,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepLift(dt);
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
+  stepBackshop(dt); // (backroom-shop-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
