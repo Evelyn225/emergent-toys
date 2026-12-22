@@ -110,13 +110,14 @@ function mapDirectory() {
 function mapFilteredPlaces() {
   if(net.on||BIGMAP.places.some(p=>p.kind==='player'))netRefreshMapPlaces();
   const q=BIGMAP.query.trim().toLowerCase(),origin=mapPlayerLocation();
-  const key=`${q}|${BIGMAP.category}|${origin.x}|${origin.y}`;
+  const key=`${q}|${BIGMAP.category}|${origin.x}|${origin.y}|${Math.floor(tod*4)}`; // (what is open changes the order)
   if(mapPlaceCache?.places===BIGMAP.places&&mapPlaceCache.key===key)return mapPlaceCache.results;
   const results=BIGMAP.places.filter(p=>(BIGMAP.category==='all'?(p.category!=='area'||q):p.category===BIGMAP.category)&&
     (!q||`${p.name} ${p.description} ${p.category}`.toLowerCase().includes(q)))
     .sort((a,b)=>{
       const av=a.virtual||a.x===null,bv=b.virtual||b.x===null;
       if(av!==bv)return av?1:-1;if(av)return a.name.localeCompare(b.name);
+      const ac=a.shop&&!openAt(a.shop,tod),bc=b.shop&&!openAt(b.shop,tod);if(BIGMAP.category!=='all'&&!q&&ac!==bc)return ac?1:-1; // (somewhere you can go now, before somewhere shut)
       return mapDistance(origin,a)-mapDistance(origin,b)||a.name.localeCompare(b.name);
     });
   mapPlaceCache={places:BIGMAP.places,key,results};return results;

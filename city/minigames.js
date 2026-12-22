@@ -9,56 +9,67 @@
 // put(x, y, ch, col, bg?) paints one game cell; text(x, y, s, col) writes a label at a cell, at normal size.
 const GAMES = {};
 
-// snake: eat the apples, don't hit the walls or yourself; it speeds up as it grows
-GAMES.snake = (rnd = Math.random) => {
-  const W = 28, H = 16, g = { id: 'snake', title: 'SNAKE', W, H, score: 0, over: false };
-  let body = [[8, 8], [7, 8], [6, 8]], dir = [1, 0], next = [1, 0], food = null, acc = 0;
-  const place = () => { do food = [rnd() * W | 0, rnd() * H | 0]; while (body.some(b => b[0] === food[0] && b[1] === food[1])); };
-  place();
+// opts.tall: a phone held upright. The games on a plain grid lay themselves out tall and narrow, so a cell is big
+// enough to see. g.at, where a game sets it, is the cell the last score came from (minigame-ui.js floats a +N off it).
+
+// snake: eat the apples, don't hit the walls or yourself; it speeds up as it grows. Every fifth apple brings out a
+// gold one, worth three, that doesn't hang about. Two turns can be queued, so a quick up-and-left is both.
+GAMES.snake = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 17 : 28, H = o.tall ? 23 : 16, g = { id: 'snake', title: 'SNAKE', W, H, score: 0, over: false };
+  let body = [[8, 8], [7, 8], [6, 8]], dir = [1, 0], turns = [], food = null, gold = null, apples = 0, acc = 0;
+  const spot = () => { let p; do p = [rnd() * W | 0, rnd() * H | 0]; while ([...body, food, gold].some(b => b && b[0] === p[0] && b[1] === p[1])); return p; };
+  food = spot();
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
-    for (const [key, d] of [['leftP', [-1, 0]], ['rightP', [1, 0]], ['upP', [0, -1]], ['downP', [0, 1]]])
-      if (k[key] && (d[0] !== -dir[0] || d[1] !== -dir[1])) next = d; // no turning back on yourself
+    for (const [key, d] of [['leftP', [-1, 0]], ['rightP', [1, 0]], ['upP', [0, -1]], ['downP', [0, 1]]]) {
+      const from = turns.at(-1) || dir;
+      if (k[key] && turns.length < 2 && d[0] * from[0] + d[1] * from[1] === 0) turns.push(d); // only ever a turn: no doubling back on yourself
+    }
+    if (gold && (gold.t -= dt) <= 0) gold = null;
     acc += dt;
-    const period = Math.max(0.055, 0.14 - g.score * 0.004);
+    const period = Math.max(0.055, 0.14 - apples * 0.004);
     while (acc >= period) {
-      acc -= period; dir = next;
-      const h = [body[0][0] + dir[0], body[0][1] + dir[1]], eats = h[0] === food[0] && h[1] === food[1];
+      acc -= period; dir = turns.shift() || dir;
+      const h = [body[0][0] + dir[0], body[0][1] + dir[1]], on = f => f && h[0] === f[0] && h[1] === f[1], eats = on(food) || on(gold);
       const hitSelf = body.some((b, i) => (eats || i < body.length - 1) && b[0] === h[0] && b[1] === h[1]);
       if (h[0] < 0 || h[1] < 0 || h[0] >= W || h[1] >= H || hitSelf) { g.over = true; ev.push('die'); break; }
       body.unshift(h);
-      if (eats) { g.score++; ev.push('eat'); place(); } else body.pop();
+      if (!eats) { body.pop(); continue; }
+      g.at = h; apples++;
+      if (on(gold)) { g.score += 3; gold = null; ev.push('eat', 'clear'); continue; }
+      g.score++; ev.push('eat'); food = spot();
+      if (apples % 5 === 0) { gold = spot(); gold.t = 7; }
     }
     return ev;
   };
   g.draw = put => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, ' ', 0, C(GREEN, (x + y) & 1 ? 0.7 : 1.2)); // the lawn
     put(food[0], food[1], '@', C(RED, 15), C(RED, 4));
-    body.forEach((b, i) => put(b[0], b[1], i ? 'o' : 'O', C(GREEN, i ? 12 : 15), C(GREEN, i ? 4 : 7)));
+    if (gold && (gold.t > 2 || gold.t % 0.4 > 0.15)) put(gold[0], gold[1], '$', C(YEL, 15), C(YEL, 6)); // (blinking when it's about to go)
+    body.forEach((b, i) => put(b[0], b[1], i ? 'o' : 'O', C(GREEN, i ? 12 : 15), i ? C(GREEN, i & 1 ? 5 : 4) : g.over ? C(RED, 7) : C(GREEN, 8)));
   };
-  g.status = () => `APPLES ${g.score}`;
+  g.status = () => `APPLES ${g.score}${gold ? `   GOLD ${Math.ceil(gold.t)}s` : ''}   ARROWS turn`;
   g.reward = () => g.score * 2;
   g.body = () => body;
   return g;
 };
 
-// breakout: knock out the bricks with the ball, keep it off the floor with the paddle; three balls
-GAMES.breakout = (rnd = Math.random) => {
-  const W = 30, H = 20, PW = 5, g = { id: 'breakout', title: 'BREAKOUT', W, H, score: 0, over: false };
-  let paddle = W / 2, ball = null, lives = 3, speed = 13, bricks;
-  const fill = () => { bricks = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 10; c++) bricks.push({ r, c, on: true }); };
-  const stick = () => { ball = { x: paddle, y: H - 2, vx: 0, vy: 0, stuck: true }; };
+// breakout: knock out the bricks with the ball, keep it off the floor with the paddle; three balls. The ball quickens
+// with every return and each wall is a new pattern. Some bricks drop a letter to catch: W a wider paddle, M two more
+// balls, S slows it down. Clear a wall and you get a ball back.
+const BREAKOUT_WALLS = [() => 1, (r, c) => (r + c) % 4 === 3 ? 0 : 1, (r, c, n) => r === 0 ? 2 : c === 0 || c === n - 1 || r % 2 === 0 ? 1 : 0, (r, c) => (r + c) % 2 ? 1 : 2, (r, c, n) => Math.abs(c - (n - 1) / 2) <= r + 0.5 ? 2 : 1];
+GAMES.breakout = (rnd = Math.random, word = '', o = {}) => {
+  const N_ = o.tall ? 6 : 10, W = N_ * 3, H = o.tall ? 25 : 20, g = { id: 'breakout', title: 'BREAKOUT', W, H, score: 0, over: false };
+  let paddle = W / 2, balls = [], lives = 3, level = 0, speed = 13, wide = 0, bricks, drops = [];
+  const base = () => 13 * 1.12 ** level, pw = () => wide > 0 ? 8 : 5;
+  const fill = () => { bricks = []; for (let r = 0; r < 5; r++) for (let c = 0; c < N_; c++) { const hp = BREAKOUT_WALLS[level % BREAKOUT_WALLS.length](r, c, N_); if (hp) bricks.push({ r, c, hp, on: true }); } };
+  const stick = () => { speed = base(); drops = []; balls = [{ x: paddle, y: H - 2, vx: 0, vy: 0, stuck: true }]; };
+  const aim = (b, a_) => { b.vx = Math.cos(a_) * speed; b.vy = Math.sin(a_) * speed; };
+  const pace = v => { speed = v; for (const b of balls) if (!b.stuck) aim(b, Math.atan2(b.vy, b.vx)); };
   fill(); stick();
   const brickAt = (x, y) => bricks.find(b => b.on && y >= 2 + b.r && y < 3 + b.r && x >= b.c * 3 && x < b.c * 3 + 3);
-  g.step = (dt, k) => {
-    const ev = [];
-    if (g.over) return ev;
-    paddle = clamp(paddle + ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * 24 * dt, PW / 2, W - PW / 2);
-    if (ball.stuck) {
-      ball.x = paddle;
-      if (k.actP || k.upP) { const a_ = -Math.PI / 2 + (rnd() - 0.5) * 0.8; ball.vx = Math.cos(a_) * speed; ball.vy = Math.sin(a_) * speed; ball.stuck = false; ev.push('launch'); }
-      return ev;
-    }
+  const move = (ball, dt, ev) => { // one ball's go; true if the wall's down
     const n = Math.ceil(dt * speed * 4); // small steps so it never skips through a brick
     for (let s = 0; s < n; s++) {
       const h = dt / n, px_ = ball.x, py_ = ball.y;
@@ -66,36 +77,67 @@ GAMES.breakout = (rnd = Math.random) => {
       if (ball.x < 0 || ball.x >= W) { ball.vx = -ball.vx; ball.x = clamp(ball.x, 0, W - 1e-3); ev.push('wall'); }
       if (ball.y < 0) { ball.vy = Math.abs(ball.vy); ball.y = 0; ev.push('wall'); }
       const b = brickAt(ball.x, ball.y);
-      if (b) { // knock it out; bounce off whichever side we came in through
-        b.on = false; g.score++; ev.push('brick');
+      if (b) { // knock it out (a hard one takes two); bounce off whichever side we came in through
         if (Math.floor(py_) !== Math.floor(ball.y)) ball.vy = -ball.vy; else ball.vx = -ball.vx;
         ball.x = px_; ball.y = py_;
-        if (!bricks.some(o => o.on)) { fill(); speed *= 1.12; stick(); ev.push('clear'); return ev; }
+        if (--b.hp > 0) { ev.push('bump'); continue; }
+        b.on = false; g.score++; g.at = [b.c * 3 + 1, 2 + b.r]; ev.push('brick');
+        if (drops.length < 2 && rnd() < 0.14) drops.push({ x: b.c * 3 + 1, y: 2 + b.r, what: 'WMS'[rnd() * 3 | 0] });
+        if (!bricks.some(q => q.on)) return true;
       }
-      if (ball.vy > 0 && ball.y >= H - 1 && ball.y < H && Math.abs(ball.x - paddle) <= PW / 2 + 0.5) { // off the paddle: where it hits steers it
-        const off = clamp((ball.x - paddle) / (PW / 2 + 0.5), -1, 1), a_ = -Math.PI / 2 + off * 1.05;
-        ball.vx = Math.cos(a_) * speed; ball.vy = Math.sin(a_) * speed; ball.y = H - 1 - 1e-3; ev.push('paddle');
+      if (ball.vy > 0 && ball.y >= H - 1 && ball.y < H && Math.abs(ball.x - paddle) <= pw() / 2 + 0.5) { // off the paddle: where it hits steers it
+        speed = Math.min(base() + 14, speed + 0.3);
+        aim(ball, -Math.PI / 2 + clamp((ball.x - paddle) / (pw() / 2 + 0.5), -1, 1) * 1.05); ball.y = H - 1 - 1e-3; ev.push('paddle');
       }
-      if (ball.y >= H + 0.5) { lives--; ev.push('miss'); if (!lives) { g.over = true; ev.push('die'); } else stick(); return ev; }
+      if (ball.y >= H + 0.5) { ball.lost = true; return false; }
     }
+    return false;
+  };
+  g.step = (dt, k) => {
+    const ev = [];
+    if (g.over) return ev;
+    paddle = clamp(paddle + ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * 24 * dt, pw() / 2, W - pw() / 2);
+    if (balls[0].stuck) {
+      balls[0].x = paddle;
+      if (k.actP || k.upP) { balls[0].stuck = false; aim(balls[0], -Math.PI / 2 + (rnd() - 0.5) * 0.8); ev.push('launch'); }
+      return ev;
+    }
+    wide = Math.max(0, wide - dt);
+    for (const d of drops) {
+      d.y += dt * 5;
+      if (d.y >= H - 1.5 && Math.abs(d.x + 0.5 - paddle) <= pw() / 2 + 0.7) {
+        d.y = H + 9; g.at = [Math.round(paddle), H - 2]; ev.push('place');
+        if (d.what === 'W') wide = 14;
+        else if (d.what === 'S') pace(Math.max(11, speed * 0.7));
+        else for (const t of [-0.5, 0.5]) { const b = { x: balls[0].x, y: Math.min(balls[0].y, H - 2), vx: 0, vy: 0 }; aim(b, -Math.PI / 2 + t); balls.push(b); }
+      }
+    }
+    drops = drops.filter(d => d.y < H);
+    for (const b of balls) if (move(b, dt, ev)) { level++; lives = Math.min(4, lives + 1); fill(); stick(); ev.push('clear'); return ev; }
+    const left = balls.filter(b => !b.lost);
+    if (left.length) balls = left;
+    else { lives--; wide = 0; ev.push('miss'); if (!lives) { g.over = true; ev.push('die'); } else stick(); }
     return ev;
   };
   g.draw = put => {
     const BCOL = [RED, ORANGE, YEL, GREEN, CYAN];
-    for (const b of bricks) if (b.on) for (let k = 0; k < 2; k++) put(b.c * 3 + k, 2 + b.r, '#', C(BCOL[b.r], 15), C(BCOL[b.r], 4)); // and a gap
-    for (let x = Math.round(paddle - PW / 2); x < Math.round(paddle + PW / 2); x++) put(x, H - 1, '=', C(WHITE, 15), C(GRAY, 5));
-    put(Math.floor(ball.x), Math.floor(ball.y), 'o', C(WHITE, 15));
+    for (const b of bricks) if (b.on) for (let k = 0; k < 3; k++) put(b.c * 3 + k, 2 + b.r, k < 2 ? b.hp > 1 ? 'H' : '#' : ' ', C(BCOL[b.r], 15), k < 2 ? C(b.hp > 1 ? GRAY : BCOL[b.r], b.hp > 1 ? 7 : 5) : NONE); // and a gap
+    for (const d of drops) put(d.x, Math.floor(d.y), d.what, C(WHITE, 15), C({ W: BLUE, M: MAG, S: GREEN }[d.what], 6));
+    const p = pw();
+    for (let x = Math.round(paddle - p / 2); x < Math.round(paddle + p / 2); x++) put(x, H - 1, '=', C(WHITE, 15), wide > 0 ? C(BLUE, wide > 3 || wide % 0.5 > 0.25 ? 8 : 4) : C(GRAY, 5));
+    for (const b of balls) if (!b.lost) put(Math.floor(b.x), Math.floor(b.y), 'o', C(WHITE, 15), C(GRAY, 6));
   };
-  g.status = () => `BRICKS ${g.score}   BALLS ${'o'.repeat(lives)}${ball.stuck ? '   SPACE to launch' : ''}`;
+  g.status = () => `BRICKS ${g.score}   WALL ${level + 1}   BALLS ${'o'.repeat(lives)}   LEFT/RIGHT paddle${balls[0].stuck ? '   SPACE launch' : ''}`;
   g.reward = () => Math.floor(g.score / 2);
-  g.state = () => ({ ball, paddle, lives, bricks });
+  g.state = () => ({ ball: balls[0], balls, paddle, lives, bricks, level, speed, drops });
   return g;
 };
 
-// street crosser: get across two carriageways of traffic to the far sidewalk, one hop at a time; faster each crossing
-GAMES.crosser = (rnd = Math.random) => {
-  const W = 25, H = 13, g = { id: 'crosser', title: 'STREET CROSSER', W, H, score: 0, over: false };
-  let you = [12, 12], lives = 4, splat = 0, lanes;
+// street crosser: get across two carriageways of traffic to the far sidewalk, one hop at a time; faster each
+// crossing. There's a coin lying in one of the lanes each time, if you fancy the detour.
+GAMES.crosser = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 17 : 25, H = 13, home = W >> 1, g = { id: 'crosser', title: 'STREET CROSSER', W, H, score: 0, over: false };
+  let you = [home, 12], lives = 4, splat = 0, lanes, coin = null, coins = 0;
   const make = () => {
     lanes = [];
     for (let y = 1; y < H - 1; y++) { // row 6 is the median, 0 and 12 the sidewalks
@@ -103,6 +145,7 @@ GAMES.crosser = (rnd = Math.random) => {
       const dir = y < 6 ? -1 : 1, len = 2 + (rnd() * 3 | 0), gap = len + 4 + (rnd() * 5 | 0); // (room to slip through)
       lanes.push({ y, dir, len, gap, sp: (1.6 + rnd() * 2.2) * (1 + g.score * 0.08), off: rnd() * gap, col: [RED, BLUE, TAXI, WHITE, GREEN][rnd() * 5 | 0] });
     }
+    coin = [2 + rnd() * (W - 4) | 0, lanes[rnd() * lanes.length | 0].y];
   };
   make();
   const carOn = (l, x) => mod(x - l.off * l.dir, l.gap) < l.len; // is column x under a car in lane l
@@ -110,46 +153,50 @@ GAMES.crosser = (rnd = Math.random) => {
     const ev = [];
     if (g.over) return ev;
     for (const l of lanes) l.off = mod(l.off + l.sp * dt, l.gap);
-    if (splat > 0) { splat -= dt; if (splat <= 0) you = [12, 12]; return ev; }
+    if (splat > 0) { splat -= dt; if (splat <= 0) you = [home, 12]; return ev; }
     const mv = k.leftP ? [-1, 0] : k.rightP ? [1, 0] : k.upP ? [0, -1] : k.downP ? [0, 1] : null;
     if (mv) { you = [clamp(you[0] + mv[0], 0, W - 1), clamp(you[1] + mv[1], 0, H - 1)]; ev.push('hop'); }
-    const l = lanes.find(o => o.y === you[1]);
+    const l = lanes.find(q => q.y === you[1]);
     if (l && carOn(l, you[0])) { lives--; splat = 0.8; ev.push('miss'); if (!lives) { g.over = true; ev.push('die'); } return ev; }
-    if (you[1] === 0) { g.score++; ev.push('score'); you = [12, 12]; make(); }
+    if (coin && you[0] === coin[0] && you[1] === coin[1]) { coin = null; coins++; ev.push('eat'); }
+    if (you[1] === 0) { g.score++; g.at = [you[0], 1]; ev.push('score'); you = [home, 12]; make(); }
     return ev;
   };
   g.draw = put => {
-    for (let x = 0; x < W; x++) { put(x, 0, ',', C(GRAY, 6), C(GRAY, 2)); put(x, 6, ',', C(GRAY, 6), C(GRAY, 2)); put(x, H - 1, ',', C(GRAY, 6), C(GRAY, 2)); }
+    for (let x = 0; x < W; x++) for (const y of [0, 6, H - 1]) put(x, y, y ? ',' : '=', C(y ? GRAY : GREEN, y ? 6 : 12), C(y ? GRAY : GREEN, y ? 2 : 3)); // (green: where you're going)
     for (const l of lanes) for (let x = 0; x < W; x++) {
-      if (carOn(l, x)) { const head = l.dir > 0 ? !carOn(l, x + 1) : !carOn(l, x - 1); put(x, l.y, head ? 'o' : '#', C(l.col, 15), C(l.col, 4)); }
+      if (carOn(l, x)) { const head = l.dir > 0 ? !carOn(l, x + 1) : !carOn(l, x - 1); put(x, l.y, head ? 'o' : '#', C(l.col, 15), C(l.col, head ? 7 : 5)); }
       else if (x % 4 === 0 && l.y !== 5 && l.y !== 11) put(x, l.y, '-', C(YEL, 5));
     }
-    put(you[0], you[1], splat > 0 ? '*' : '@', splat > 0 ? C(RED, 15) : C(WHITE, 15));
+    if (coin && !carOn(lanes.find(l => l.y === coin[1]), coin[0])) put(coin[0], coin[1], '$', C(YEL, 15), C(YEL, 4));
+    put(you[0], you[1], splat > 0 ? '*' : '@', splat > 0 ? C(RED, 15) : C(WHITE, 15), splat > 0 ? C(RED, 5) : C(BLUE, 6));
   };
-  g.status = () => `CROSSINGS ${g.score}   LIVES ${'@'.repeat(lives)}`;
-  g.reward = () => g.score * 3;
+  g.status = () => `CROSSINGS ${g.score}   COINS ${coins}   LIVES ${'@'.repeat(lives)}   ARROWS hop`;
+  g.reward = () => g.score * 3 + coins * 2;
   g.lanes = () => lanes; g.you = () => you;
   return g;
 };
 
 // pong: you on the left, the machine on the right (a little slow to react, so it can be beaten); first to 7. The
-// ball speeds up every rally hit and leaves your paddle at an angle set by where it hit.
-GAMES.pong = (rnd = Math.random) => {
-  const W = 32, H = 18, PH = 4, WIN = 7, g = { id: 'pong', title: 'PONG', W, H, score: 0, over: false };
-  let you = H / 2, cpu = H / 2, them = 0, ball, wait = 1;
-  const serve = dir => { const a_ = (rnd() - 0.5) * 0.9; ball = { x: W / 2, y: H / 2, vx: Math.cos(a_) * 11 * dir, vy: Math.sin(a_) * 11 }; wait = 0.8; };
+// ball speeds up every rally hit and leaves your paddle at an angle set by where it hit. opts.level: beat it and the
+// next one along is quicker and steadier, and worth more (minigame-records.js remembers who's next).
+GAMES.pong = (rnd = Math.random, word = '', o = {}) => {
+  const level = clamp(o.level | 0, 1, 9), quick = 5.5 + (level - 1) * 1.6, wobble = 1.6 * 0.8 ** (level - 1);
+  const W = o.tall ? 21 : 32, H = o.tall ? 23 : 18, PH = 4, WIN = 7, V = o.tall ? 11 : 13, g = { id: 'pong', title: 'PONG', W, H, score: 0, over: false };
+  let you = H / 2, cpu = H / 2, them = 0, ball, wait = 1, rally = 0;
+  const serve = dir => { rally = 0; const a_ = (rnd() - 0.5) * 0.9; ball = { x: W / 2, y: H / 2, vx: Math.cos(a_) * V * dir, vy: Math.sin(a_) * V }; wait = 0.8; };
   serve(rnd() < 0.5 ? 1 : -1);
   const bounce = (py, dir) => { // off a paddle at py: faster, and angled by where on the paddle it hit
     const off = clamp((ball.y - py) / (PH / 2 + 0.5), -1, 1), sp = Math.min(26, Math.hypot(ball.vx, ball.vy) * 1.1), a_ = off * 1.0;
-    ball.vx = Math.cos(a_) * sp * dir; ball.vy = Math.sin(a_) * sp;
+    rally++; ball.vx = Math.cos(a_) * sp * dir; ball.vy = Math.sin(a_) * sp;
   };
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
     you = clamp(you + ((k.down ? 1 : 0) - (k.up ? 1 : 0)) * 16 * dt, PH / 2, H - PH / 2);
     // the machine: chases the ball when it's coming (a little slow, and misjudging it by a wobbling bit), drifts home when not
-    const aim = ball.vx > 0 ? ball.y + Math.sin(ball.x * 0.7 + them) * 1.6 : H / 2;
-    cpu = clamp(cpu + clamp(aim - cpu, -5.5 * dt, 5.5 * dt), PH / 2, H - PH / 2);
+    const aim = ball.vx > 0 ? ball.y + Math.sin(ball.x * 0.7 + them) * (wobble + rally * 0.11) : H / 2; // (it tires: a long rally always ends)
+    cpu = clamp(cpu + clamp(aim - cpu, -quick * dt, quick * dt), PH / 2, H - PH / 2);
     if (wait > 0) { wait -= dt; return ev; }
     const n = Math.ceil(dt * 40);
     for (let s = 0; s < n; s++) {
@@ -171,51 +218,71 @@ GAMES.pong = (rnd = Math.random) => {
     for (let y = 0; y < H; y += 2) put(W / 2, y, ':', C(GRAY, 7)); // the net
     for (let y = Math.round(you - PH / 2); y < Math.round(you + PH / 2); y++) put(0, y, '#', C(WHITE, 15), C(GRAY, 5));
     for (let y = Math.round(cpu - PH / 2); y < Math.round(cpu + PH / 2); y++) put(W - 1, y, '#', C(RED, 14), C(RED, 4));
-    if (wait <= 0 || fract(wait * 4) < 0.5) put(Math.floor(ball.x), Math.floor(ball.y), 'o', C(WHITE, 15));
+    if (wait <= 0 || fract(wait * 4) < 0.5) put(Math.floor(ball.x), Math.floor(ball.y), 'o', C(WHITE, 15), C(GRAY, 6));
   };
-  g.status = () => `YOU ${g.score} - ${them} CPU   first to ${WIN}   UP/DOWN move`;
-  g.reward = () => g.score * 2 + (g.score >= WIN ? 10 : 0);
+  g.level = level;
+  g.status = () => `YOU ${g.score} - ${them} CPU   LEVEL ${level}   FIRST TO ${WIN}   UP/DOWN move`;
+  g.outcome = () => g.score >= WIN ? { win: true, title: 'YOU WIN', text: `${g.score} - ${them} against level ${level}.${level < 9 ? ` Level ${level + 1} is next.` : ''}` } : { title: 'THE MACHINE WINS', text: `${g.score} - ${them} against level ${level}.` };
+  g.reward = () => g.score * 2 + (g.score >= WIN ? 10 + (level - 1) * 6 : 0);
   g.state = () => ({ you, cpu, ball, them });
   return g;
 };
 
+// a customer at a counter: a face that sours as they get near your end, green to amber to red behind it
+const counterFace = (put, text, x, y, wait, vip) => {
+  put(x, y, ' ', 0, vip ? C(YEL, 8) : C(wait > 0.55 ? GREEN : wait > 0.28 ? ORANGE : RED, wait > 0.28 ? 5 : 7));
+  text(x, y, vip ? '$)' : wait > 0.55 ? ':)' : wait > 0.28 ? ':|' : ':(', C(WHITE, 15));
+};
+
 // waiting tables (a shift at a diner, cafe or noodle bar): customers come down the four counters toward you; slide
 // each a plate before they reach the end. A plate with nobody to catch it breaks; a customer who gets to you walks
-// out. 75 seconds, or five mistakes. Pays per customer served.
-GAMES.serve = (rnd = Math.random) => {
-  const W = 34, H = 12, LANES = [1, 4, 7, 10], g = { id: 'serve', title: 'LUNCH RUSH', W, H, score: 0, over: false, shift: true };
-  let lane = 0, cust = [], plates = [], misses = 0, t = 0, spawn = 1;
+// out. Twice a shift there's a rush. A big tipper (gold) is in a hurry; five in a row without a mistake and the
+// tips start. 75 seconds, or five mistakes. Pays per customer served.
+GAMES.serve = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 21 : 34, H = 12, LANES = [1, 4, 7, 10], pace = W / 34, g = { id: 'serve', title: 'LUNCH RUSH', W, H, score: 0, over: false, shift: true };
+  let lane = 0, cust = [], plates = [], misses = 0, t = 0, spawn = 1, streak = 0, tips = 0;
+  const rush = () => t > 25 && t < 33 || t > 54 && t < 62, slip = () => { misses++; streak = 0; };
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
-    t += dt;
+    const was = rush(); t += dt; if (rush() && !was) ev.push('end'); // (the bell on the door)
     if (k.upP) lane = Math.max(0, lane - 1);
     if (k.downP) lane = Math.min(3, lane + 1);
     if (k.actP) { plates.push({ lane, x: 2 }); ev.push('slide'); }
-    if ((spawn -= dt) <= 0) { cust.push({ lane: rnd() * 4 | 0, x: W - 1, sp: 1.1 + rnd() * 0.8 + t * 0.02 }); spawn = Math.max(0.7, 2.2 - t * 0.022) * (0.7 + rnd() * 0.6); }
+    if ((spawn -= dt) <= 0) {
+      const vip = rnd() < 0.09;
+      cust.push({ lane: rnd() * 4 | 0, x: W - 1, vip, sp: (1.1 + rnd() * 0.8 + t * 0.02) * (vip ? 1.5 : 1) * pace });
+      spawn = Math.max(0.7, 2.2 - t * 0.022) * (0.7 + rnd() * 0.6) * (rush() ? 0.6 : 1);
+    }
     for (const c of cust) c.x -= c.sp * dt;
     for (const p of plates) {
-      p.x += 14 * dt;
-      const c = cust.filter(o => o.lane === p.lane && o.x <= p.x + 0.5).sort((a_, b) => a_.x - b.x)[0];
-      if (c) { cust.splice(cust.indexOf(c), 1); p.done = true; g.score++; ev.push('serve'); }
-      else if (p.x >= W - 1) { p.done = true; misses++; ev.push('break'); }
+      p.x += 14 * dt * pace;
+      const c = cust.filter(q => q.lane === p.lane && q.x <= p.x + 0.5).sort((a_, b) => a_.x - b.x)[0];
+      if (c) {
+        cust.splice(cust.indexOf(c), 1); p.done = true; g.score++; streak++; g.at = [Math.round(c.x), LANES[c.lane] - 1];
+        const tip = (c.vip ? 2.5 : 0) + (streak % 5 === 0 ? 1 : 0); tips += tip;
+        g.pop = tip ? `+$${tip.toFixed(2)} TIP` : 'YUM'; ev.push(c.vip ? 'score' : 'serve');
+      } else if (p.x >= W - 1) { p.done = true; slip(); ev.push('break'); }
     }
     plates = plates.filter(p => !p.done);
-    for (const c of cust) if (c.x <= 2) { c.gone = true; misses++; ev.push('angry'); }
+    for (const c of cust) if (c.x <= 2) { c.gone = true; slip(); ev.push('angry'); }
     cust = cust.filter(c => !c.gone);
     if (misses >= 5 || t >= 75) { g.over = true; ev.push('end'); }
     return ev;
   };
-  g.draw = put => {
+  g.draw = (put, text) => {
     LANES.forEach((y, k) => {
-      for (let x = 1; x < W; x++) put(x, y + 1, '=', C(BRICK, 9), C(BRICK, 2)); // the counter
-      put(0, y, k === lane ? '@' : ' ', C(WHITE, 15)); put(0, y + 1, k === lane ? 'A' : '|', C(k === lane ? WHITE : GRAY, k === lane ? 13 : 5));
+      const on = k === lane;
+      for (let x = 1; x < W; x++) { put(x, y, ' ', 0, C(WARM, on ? 1.6 : 0.8)); put(x, y + 1, '=', C(BRICK, on ? 12 : 8), C(BRICK, on ? 3.2 : 2)); } // the counter, yours lit
+      put(0, y, on ? '@' : ' ', C(WHITE, 15), on ? C(BLUE, 6) : NONE); put(0, y + 1, on ? 'A' : '|', C(on ? WHITE : GRAY, on ? 13 : 5));
     });
-    for (const c of cust) put(Math.round(c.x), LANES[c.lane], 'o', C(YEL, 15), C(MAG, 3));
-    for (const p of plates) put(Math.round(p.x), LANES[p.lane], '_', C(WHITE, 15), C(GRAY, 4));
+    for (const c of cust) counterFace(put, text, Math.round(c.x), LANES[c.lane], (c.x - 2) / (W - 3), c.vip);
+    for (const p of plates) { put(Math.round(p.x), LANES[p.lane], ' ', 0, C(WHITE, 9)); text(Math.round(p.x), LANES[p.lane], '()', C(ORANGE, 5)); }
+    if (rush() && t % 0.6 < 0.4) text(W / 2, 0, '* * RUSH! * *', C(RED, 15), 'center');
   };
-  g.status = () => `SERVED ${g.score}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN counter, SPACE slide a plate`;
-  g.reward = () => Math.max(0, Math.round((4 * Math.min(1, t / 75) + g.score * 1.2 - misses * 0.8) * 100) / 100); // the base pay is for the hours worked
+  g.status = () => `SERVED ${g.score}   IN A ROW ${streak}   TIPS $${tips.toFixed(2)}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN counter   SPACE slide a plate`;
+  g.outcome = () => ({ title: misses >= 5 ? 'SENT HOME EARLY' : null, text: `${g.score} served, ${misses} mistake${misses === 1 ? '' : 's'}, $${tips.toFixed(2)} in tips` });
+  g.reward = () => Math.max(0, Math.round((4 * Math.min(1, t / 75) + g.score * 1.1 + tips - misses * 0.8) * 100) / 100); // the base pay is for the hours worked
   g.misses = () => misses; g.cust = () => cust; g.lane = () => lane; g.plates = () => plates;
   return g;
 };
@@ -226,8 +293,8 @@ GAMES.serve = (rnd = Math.random) => {
 // and may slide the empty back: be at that bar to catch it. A mug nobody catches, an empty you miss, a spill, or a
 // customer reaching your end: a mistake. Five and you're done; 75 seconds otherwise. Every proper pint served gets
 // you a little tip on top of the pay; let go early and a short pour still slides, and they drink it, but they don't tip
-GAMES.tapper = (rnd = Math.random) => {
-  const W = 34, H = 12, LANES = [1, 4, 7, 10], g = { id: 'tapper', title: 'LAST ORDERS', W, H, score: 0, over: false, shift: true };
+GAMES.tapper = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 21 : 34, H = 12, LANES = [1, 4, 7, 10], pace = W / 34, g = { id: 'tapper', title: 'LAST ORDERS', W, H, score: 0, over: false, shift: true };
   let lane = 0, cust = [], mugs = [], empties = [], misses = 0, t = 0, spawn = 1, fill = 0, pouring = false, tips = 0, pops = [];
   const FULL = [0.85, 1.15], SHORT = 0.3; // a full pint; less than this and it's barely wet, so you keep pouring
   g.step = (dt, k) => {
@@ -245,23 +312,23 @@ GAMES.tapper = (rnd = Math.random) => {
       else if (fill >= SHORT && fill < FULL[0]) { mugs.push({ lane, x: 2, short: true }); fill = 0; ev.push('slide'); } // (an underpour)
       else if (fill > FULL[1]) { fill = 0; misses++; ev.push('wrong'); }
     }
-    if ((spawn -= dt) <= 0) { cust.push({ lane: rnd() * 4 | 0, x: W - 1, sp: 0.9 + rnd() * 0.6 + t * 0.015, drink: 0 }); spawn = Math.max(0.9, 2.6 - t * 0.022) * (0.7 + rnd() * 0.6); }
+    if ((spawn -= dt) <= 0) { cust.push({ lane: rnd() * 4 | 0, x: W - 1, sp: (0.9 + rnd() * 0.6 + t * 0.015) * pace, drink: 0 }); spawn = Math.max(0.9, 2.6 - t * 0.022) * (0.7 + rnd() * 0.6); }
     for (const c of cust) {
       if (c.drink > 0) { c.drink -= dt; if (c.drink <= 0 && rnd() < 0.55) empties.push({ lane: c.lane, x: c.x - 1 }); continue; }
       c.x -= c.sp * dt;
     }
     for (const m of mugs) {
-      m.x += 12 * dt;
+      m.x += 12 * dt * pace;
       const c = cust.filter(o => o.lane === m.lane && o.drink <= 0 && o.x <= m.x + 0.5).sort((a_, b) => a_.x - b.x)[0];
       if (c) {
         m.done = true; g.score++; ev.push('serve');
         const tip = m.short ? 0 : Math.round((0.25 + rnd() * 0.5) * 20) / 20; // 25 to 75 cents for a proper pint
         tips += tip; pops.push({ lane: m.lane, x: c.x, t: 1.2, txt: tip ? '+$' + tip.toFixed(2) : 'NO TIP' });
-        c.x += 7; c.drink = 1.6; if (c.x >= W - 1) c.gone = true; } // shoved back (out of the door, if far enough)
+        c.x += 7 * pace; c.drink = 1.6; if (c.x >= W - 1) c.gone = true; } // shoved back (out of the door, if far enough)
       else if (m.x >= W - 1) { m.done = true; misses++; ev.push('break'); }
     }
     for (const e of empties) {
-      e.x -= 9 * dt;
+      e.x -= 9 * dt * pace;
       if (e.x <= 1.5) { e.done = true; if (e.lane === lane) { ev.push('place'); g.score += 0.5; } else { misses++; ev.push('break'); } }
     }
     for (const q of pops) q.t -= dt;
@@ -272,16 +339,17 @@ GAMES.tapper = (rnd = Math.random) => {
     if (misses >= 5 || t >= 75) { g.over = true; ev.push('end'); }
     return ev;
   };
-  g.draw = put => {
+  g.draw = (put, text) => {
     LANES.forEach((y, k) => {
-      for (let x = 2; x < W; x++) put(x, y + 1, '=', C(BRICK, 9), C(BRICK, 2)); // the bar
+      for (let x = 2; x < W; x++) { put(x, y, ' ', 0, C(WARM, k === lane ? 1.6 : 0.8)); put(x, y + 1, '=', C(BRICK, k === lane ? 12 : 8), C(BRICK, k === lane ? 3.2 : 2)); } // the bar, yours lit
       put(1, y, '}', C(GRAY, 12)); put(1, y + 1, '|', C(GRAY, 9)); // the tap
-      put(0, y, k === lane ? '@' : ' ', C(WHITE, 15)); put(0, y + 1, k === lane ? 'A' : ' ', C(WHITE, 13));
+      put(0, y, k === lane ? '@' : ' ', C(WHITE, 15), k === lane ? C(BLUE, 6) : NONE); put(0, y + 1, k === lane ? 'A' : ' ', C(WHITE, 13));
     });
     // the mug under the tap, filling: froth on top once it's full, red past full
     const y = LANES[lane], lvl = Math.min(3, Math.floor(fill * 3));
+    if (fill > 0) text(4, y, fill > FULL[1] ? 'SPILLING!' : fill >= FULL[0] ? 'LET GO!' : '#'.repeat(Math.ceil(fill * 6)).padEnd(6, '.'), fill > FULL[1] ? C(RED, 15) : fill >= FULL[0] ? C(GREEN, 15) : C(YEL, 13));
     if (fill > 0) put(2, y, fill > FULL[1] ? '%' : lvl >= 3 ? '@' : lvl >= 2 ? 'U' : lvl >= 1 ? 'u' : '_', fill > FULL[1] ? C(RED, 15) : fill >= FULL[0] ? C(WHITE, 15) : C(YEL, 13), C(YEL, 2 + lvl));
-    for (const c of cust) put(Math.round(c.x), LANES[c.lane], c.drink > 0 ? 'Q' : 'o', C(YEL, 15), C(MAG, 3));
+    for (const c of cust) if (c.drink > 0) put(Math.round(c.x), LANES[c.lane], 'Q', C(YEL, 15), C(MAG, 5)); else counterFace(put, text, Math.round(c.x), LANES[c.lane], (c.x - 2) / (W - 3));
     for (const m of mugs) put(Math.round(m.x), LANES[m.lane], m.short ? 'u' : 'U', C(YEL, m.short ? 11 : 15), C(ORANGE, 3)); // (a short one: no head on it)
     for (const q of pops) for (let k = 0; k < q.txt.length; k++) { // the tip, floating up off the customer
       const x = Math.round(q.x) - (q.txt.length >> 1) + k;
@@ -289,7 +357,8 @@ GAMES.tapper = (rnd = Math.random) => {
     }
     for (const e of empties) put(Math.round(e.x), LANES[e.lane], 'u', C(GRAY, 13), C(GRAY, 3));
   };
-  g.status = () => `SERVED ${Math.floor(g.score)}   TIPS $${tips.toFixed(2)}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN bar, HOLD SPACE pour, let go to slide`;
+  g.status = () => `SERVED ${Math.floor(g.score)}   TIPS $${tips.toFixed(2)}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN bar   HOLD SPACE pour, let go when it's full`;
+  g.outcome = () => ({ title: misses >= 5 ? 'SENT HOME EARLY' : null, text: `${Math.floor(g.score)} served, ${misses} mistake${misses === 1 ? '' : 's'}, $${tips.toFixed(2)} in tips` });
   g.reward = () => Math.max(0, Math.round((4 * Math.min(1, t / 75) + g.score * 1.3 - misses * 0.8) * 100) / 100) + Math.round(tips * 100) / 100; // (tips are yours whatever)
   g.state = () => ({ lane, fill, cust, mugs, empties, misses, tips, pops });
   return g;
@@ -337,7 +406,7 @@ GAMES.stock = (rnd = Math.random, word = '') => {
     if (box < 0 || !shelf[box].includes(false)) box = nextBox(); // nothing to shelve, or its shelf filled: a box that fits
     if (k.actP && box >= 0) {
       if (shelf[cur[0]][cur[1]]) ev.push('bump'); // already full
-      else if (cur[0] === box) { shelf[cur[0]][cur[1]] = true; g.score++; box = nextBox(); ev.push('place'); }
+      else if (cur[0] === box) { shelf[cur[0]][cur[1]] = true; g.score++; g.at = [10 + cur[1] * 2, 1 + cur[0] * 3]; g.pop = '+$0.70'; box = nextBox(); ev.push('place'); }
       else { wrong++; box = nextBox(); ev.push('wrong'); }
     }
     if ((take -= dt) <= 0) { // a shopper takes something
@@ -353,7 +422,8 @@ GAMES.stock = (rnd = Math.random, word = '') => {
   g.draw = (put, text) => {
     STOCK_KINDS.forEach(([name, ch, col], i) => {
       const y = 1 + i * 3;
-      text(1, y, name, C(col, 13));
+      if (i === box) text(1, y, '>', C(YEL, 15));
+      text(2, y, name, C(i === box ? WHITE : col, i === box ? 15 : 12)); // (an arrow at the shelf this box is for)
       for (let j = 0; j < SLOTS; j++) {
         const x = 10 + j * 2, here = cur[0] === i && cur[1] === j;
         put(x, y, shelf[i][j] ? ch : '.', shelf[i][j] ? C(col, 15) : C(GRAY, 6), here ? C(WHITE, 6) : shelf[i][j] ? C(col, 3) : NONE);
@@ -364,7 +434,8 @@ GAMES.stock = (rnd = Math.random, word = '') => {
     const [name, ch, col] = STOCK_KINDS[box];
     put(10, H - 1, ch, C(col, 15), C(col, 4)); text(13, H - 1, `the box in your arms: ${name}`, C(col, 15));
   };
-  g.status = () => `SHELVED ${g.score}   WRONG ${wrong}   ${Math.max(0, 60 - t) | 0}s   ARROWS move, SPACE shelve the box`;
+  g.status = () => `SHELVED ${g.score}   WRONG ${wrong}   ${Math.max(0, 60 - t) | 0}s   ARROWS move   SPACE shelve the box`;
+  g.outcome = () => ({ text: `${g.score} shelved, ${wrong} in the wrong place` });
   g.reward = () => Math.max(0, Math.round((3 * Math.min(1, t / 60) + g.score * 0.7 - wrong * 0.6) * 100) / 100); // the base pay is for the hours worked
   g.shelf = () => shelf; g.box = () => box; g.cur = () => cur; g.wrong = () => wrong;
   return g;
@@ -383,7 +454,8 @@ GAMES.pickpocket = (rnd = Math.random) => {
     pos += dir * speed * dt;
     if (pos < 0 || pos > W - 1) { dir = -dir; pos = clamp(pos, 0, W - 1); }
     if (k.actP) {
-      if (pos >= zone[0] && pos <= zone[1] + 1) { g.score++; ev.push('eat'); speed *= 1.25; if (g.score >= 3) { g.over = g.success = true; ev.push('clear'); } else newZone(); }
+      if (Math.round(pos) >= zone[0] && Math.round(pos) <= zone[1]) { // (judged on where it's drawn)
+        g.score++; ev.push('eat'); speed *= 1.25; if (g.score >= 3) { g.over = g.success = true; ev.push('clear'); } else newZone(); }
       else { g.over = true; ev.push('die'); } // they felt that
     }
     return ev;
@@ -393,7 +465,7 @@ GAMES.pickpocket = (rnd = Math.random) => {
     put(Math.round(pos), 2, 'v', C(YEL, 15)); put(Math.round(pos), 4, '^', C(YEL, 15));
     text(0, 0, `fingers in the pocket: ${'*'.repeat(g.score)}${'.'.repeat(3 - g.score)}`, C(WHITE, 13));
   };
-  g.status = () => 'SPACE when the marker is in the green   miss once and they notice';
+  g.status = () => 'Miss once and they notice   SPACE stop it in the green';
   g.reward = () => 0;
   return g;
 };
@@ -418,12 +490,12 @@ GAMES.shoplift = (rnd = Math.random) => {
     return ev;
   };
   g.draw = (put, text) => {
-    const face = state === 'looking' ? ['  ____  ', ' (O  O) ', '  \__/  ', '   ||   '] : state === 'turning' ? ['  ____  ', ' (  o o)', '   \_/  ', '   ||   '] : ['  ____  ', ' (     )', '  (___) ', '   ||   '];
+    const face = state === 'looking' ? ['  ____  ', ' (O  O) ', '  \\__/  ', '   ||   '] : state === 'turning' ? ['  ____  ', ' (  o o)', '   \\_/  ', '   ||   '] : ['  ____  ', ' (     )', '  (___) ', '   ||   '];
     face.forEach((l, r) => text(11, 1 + r, l, state === 'looking' ? C(RED, 15) : state === 'turning' ? C(YEL, 15) : C(WHITE, 12)));
     text(2, 6, state === 'looking' ? 'THE CLERK IS WATCHING YOU' : state === 'turning' ? 'they\'re turning round...' : 'the clerk\'s looking away', state === 'looking' ? C(RED, 15) : C(GRAY, 11));
     for (let x = 0; x < W; x++) put(x, 8, x / W < grab ? '#' : '.', x / W < grab ? C(GREEN, 14) : C(GRAY, 6));
   };
-  g.status = () => 'HOLD SPACE to pocket it while they look away   let go when they turn';
+  g.status = () => 'HOLD SPACE while they look away, let go when they turn';
   g.reward = () => 0;
   return g;
 };
@@ -454,7 +526,7 @@ GAMES.lockpick = (rnd = Math.random) => {
     }
     text(0, 13, `slips ${'x'.repeat(slips)}${'.'.repeat(3 - slips)}   ${Math.max(0, 40 - t) | 0}s`, C(slips ? RED : GRAY, 12));
   };
-  g.status = () => 'HOLD UP to push the pin, SPACE to set it on the line';
+  g.status = () => 'HOLD UP push the pin   SPACE set it on the line';
   g.reward = () => 0;
   g.state = () => ({ h, shear, cur, slips });
   return g;
@@ -549,7 +621,7 @@ GAMES.jailbreak = (rnd = Math.random) => {
     put(you[0], you[1], '@', C(WHITE, 15), lit.has(cell(you[0], you[1])) ? C(RED, 6) : NONE);
     text(0, 12, `${Math.max(0, LIMIT - t) | 0}s till the head count`, C(t > LIMIT - 10 ? RED : GRAY, 12));
   };
-  g.status = () => g.hasItems ? 'Got your things. Now the door (D).' : 'ARROWS sneak to the door (D). Stay out of the light. ($: your items, if you dare)';
+  g.status = () => g.hasItems ? 'Got your things. Now the door (D).' : 'Stay out of the light   ARROWS sneak to the door (D)';
   g.reward = () => 0;
   g.state = () => ({ you, gx: guards[0].x, gy: guards[0].y, guards: guards.map(gd => [gd.x, gd.y]), lit, door, stash, solid, t, limit: LIMIT });
   return g;
@@ -565,7 +637,7 @@ GAMES.ringtoss = (rnd = Math.random) => {
   const W = 29, H = 12, ROWS = [2, 4, 6], PTS = { 2: 3, 4: 2, 6: 1 }, g = { id: 'ringtoss', title: 'RING TOSS', W, H, score: 0, over: false };
   const necks = [];
   for (const y of ROWS) for (let x = 2 + (y >> 1 & 1) * 2; x < W - 1; x += 4) necks.push({ x, y, ringed: false });
-  let rings = 6, aim = 1, dir = 1, speed = 9, fly = null, hits = 0, last = null;
+  let rings = 6, aim = 1, dir = 1, speed = 12, fly = null, hits = 0, last = null;
   const target = x => { // the bottle a ring thrown up column x comes down on: dead on, or one beside it it'll clip
     for (const y of [...ROWS].reverse()) { const n = necks.find(q => q.y === y && q.x === x && !q.ringed); if (n) return { n, exact: true }; }
     for (const y of [...ROWS].reverse()) { const n = necks.find(q => q.y === y && Math.abs(q.x - x) === 1 && !q.ringed); if (n) return { n, exact: false }; }
@@ -579,7 +651,7 @@ GAMES.ringtoss = (rnd = Math.random) => {
     if (fly) { // up the board to where it'll come down
       fly.y -= dt * 22;
       if (fly.y <= fly.to) {
-        if (fly.n && (fly.exact || rnd() < 0.45)) { fly.n.ringed = true; hits++; g.score += PTS[fly.n.y]; ev.push('score'); last = { text: `RINGED! +${PTS[fly.n.y]}`, col: GREEN, t: 1.2 }; }
+        if (fly.n && (fly.exact || rnd() < 0.3)) { fly.n.ringed = true; hits++; g.score += PTS[fly.n.y]; ev.push('score'); last = { text: `RINGED! +${PTS[fly.n.y]}`, col: GREEN, t: 1.2 }; }
         else { ev.push('miss'); last = { text: fly.n ? 'clink... off the rim' : 'nothing there', col: GRAY, t: 1.2 }; }
         fly = null;
         if (rings === 0) { g.over = true; ev.push('end'); }
@@ -590,7 +662,7 @@ GAMES.ringtoss = (rnd = Math.random) => {
     if (aim < 1 || aim > W - 2) { dir = -dir; aim = clamp(aim, 1, W - 2); }
     if (k.actP && rings > 0) {
       rings--; const x = Math.round(aim), tg = target(x);
-      fly = { x, y: H - 2, to: tg ? tg.n.y : 0, n: tg && tg.n, exact: tg && tg.exact }; speed *= 1.05; ev.push('launch');
+      fly = { x, y: H - 2, to: tg ? tg.n.y : 0, n: tg && tg.n, exact: tg && tg.exact }; speed *= 1.08; ev.push('launch');
     }
     return ev;
   };
@@ -607,17 +679,17 @@ GAMES.ringtoss = (rnd = Math.random) => {
     text(0, 0, `rings: ${'O'.repeat(rings)}${'.'.repeat(6 - rings)}`, C(WHITE, 13));
     if (last) text(9, 0, last.text, C(last.col, 15));
   };
-  g.status = () => `RINGED ${hits}   POINTS ${g.score} (back row 3, middle 2, front 1)   SPACE throw when the dots line up on a bottle`;
+  g.status = () => `RINGED ${hits}   POINTS ${g.score}   SPACE throw when the line turns yellow`;
   g.reward = () => g.score * 4;
   return g;
 };
 // high striker: the power meter swings up and down; GO brings the mallet down at whatever it's at, and the puck
-// flies that high up the tower. Ring the bell (the very top) for the big prize. Three swings.
+// flies that high up the tower. The meter lingers low and flashes past the top. Ring the bell (the very top) for the big prize. Three swings.
 const STRIKER_MARKS = [[0.95, 'DING!'], [0.8, 'HERCULES'], [0.6, 'STRONGMAN'], [0.4, 'NOT BAD'], [0.2, 'TICKLE'], [0, 'WEAKLING']];
 GAMES.strength = (rnd = Math.random) => {
   const W = 26, H = 14, TOP = 1, BOT = H - 2, g = { id: 'strength', title: 'HIGH STRIKER', W, H, score: 0, over: false };
   let swings = 3, power = 0, t = rnd() * 3, puck = null, best = 0, last = '';
-  const meter = g.meter = () => 0.5 - 0.5 * Math.cos(t * (3.2 + (3 - swings) * 0.8)); // faster each swing
+  const meter = g.meter = () => (0.5 - 0.5 * Math.cos(t * (5 + (3 - swings) * 1.2))) ** 3; // faster each swing, and only a moment at the top
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
@@ -648,7 +720,7 @@ GAMES.strength = (rnd = Math.random) => {
     text(0, 0, `swings ${'*'.repeat(swings)}${'.'.repeat(3 - swings)}`, C(WHITE, 13));
     if (last) text(0, BOT + 1, last, C(YEL, 15));
   };
-  g.status = () => `POINTS ${g.score}   BEST ${Math.round(best * 100)}%   SPACE swing`;
+  g.status = () => `POINTS ${g.score}   BEST ${Math.round(best * 100)}%   SPACE swing at the top`;
   g.reward = () => g.score * 2;
   return g;
 };
@@ -767,7 +839,7 @@ GAMES.ducks = (rnd = Math.random) => {
     text(1, 15, `hooks: ${'J'.repeat(hooks)}${'.'.repeat(3 - hooks)}`, C(WHITE, 13));
     text(24, 15, `won ${g.score} tickets`, C(YEL, 14));
   };
-  g.status = () => `TICKETS ${g.score}   ARROWS slide the hook   SPACE dip it   (the hook glows over a duck)`;
+  g.status = () => `TICKETS ${g.score}   DUCKS ${hooks} left   LEFT/RIGHT slide the hook   SPACE dip when it glows`;
   g.reward = () => g.score;
   return g;
 };
@@ -859,7 +931,7 @@ GAMES.darts = (rnd = Math.random) => {
     if (last) text(Math.max(1, (W - Math.ceil(last.text.length / 2)) >> 1), 17, last.text, C(last.col, 15));
     text(24, 18, `won ${g.score} tickets`, C(YEL, 14));
   };
-  g.status = () => `TICKETS ${g.score}   ARROWS aim (it wanders: pick your moment)   SPACE throw   ${DART_PAY} a balloon, a star +${STAR_PAY}, three of a color +${SWEEP_PAY}`;
+  g.status = () => `TICKETS ${g.score}   DARTS ${darts}   ARROWS aim   SPACE throw`;
   g.reward = () => g.score;
   return g;
 };
@@ -939,7 +1011,7 @@ GAMES.goldfish = (rnd = Math.random) => {
     text(22, 15, `caught ${caught.length}: ${g.score} tickets`, C(YEL, 14));
     if (last) text(Math.max(1, (W - Math.ceil(last.text.length / 2)) >> 1), 3, last.text, C(last.col, 15));
   };
-  g.status = () => `CAUGHT ${caught.length}   ARROWS steer the net   HOLD SPACE dip it, LET GO to scoop   (the paper tears: go gentle)`;
+  g.status = () => `CAUGHT ${caught.length}   TICKETS ${g.score}   ARROWS steer the net   HOLD SPACE dip, let go to scoop`;
   g.reward = () => g.score;
   return g;
 };
@@ -949,7 +1021,8 @@ const FAIR_GAMES = ['ringtoss', 'strength', 'ducks', 'darts'];
 // pachinko: hold GO and balls fly up and rain down through a forest of pins; steer where they come in with the
 // stick. Most fall away. The pockets pay balls back; the middle one spins the reels, and three of a kind is FEVER.
 // A credit buys 40 balls; walk away (E) whenever you like and what you've won over that is swapped for tickets, 8
-// balls a ticket (the tray you paid for isn't yours to cash in: no tickets for walking straight back out).
+// balls a ticket (the tray you paid for isn't yours to cash in: no tickets for walking straight back out). Every ball
+// in the red START pocket is a ticket whatever the tray's doing, and a jackpot twenty: aiming always gets you something.
 GAMES.pachinko = (rnd = Math.random) => {
   const W = 23, H = 20, g = { id: 'pachinko', title: 'PACHINKO', W, H, score: 40, over: false };
   const pin = (x, y) => y >= 3 && y <= 15 && y % 2 === 1 && (x + (y >> 1)) % 2 === 0 && x > 0 && x < W - 1;
@@ -960,7 +1033,7 @@ GAMES.pachinko = (rnd = Math.random) => {
   const PAY = { small: 3, start: 5 }, START = g.score;
   // what just happened, drawn so you can't miss it: a +N where a ball dropped into a pocket, an x where one drained,
   // and the reel's verdict (MISS, or 777 FEVER)
-  let aim = 11, fire = 0, balls = [], tick = 0, reel = null, fever = 0, best = '', pops = [], verdict = null;
+  let aim = 11, bonus = 0, fire = 0, balls = [], tick = 0, reel = null, fever = 0, best = '', pops = [], verdict = null;
   g.pops = () => pops; g.verdict = () => verdict; // (for the tests)
   g.step = (dt, k) => {
     const ev = [];
@@ -979,14 +1052,14 @@ GAMES.pachinko = (rnd = Math.random) => {
         let p = POCKETS[b.x];
         if (!p && rnd() < luck() * 0.4) for (const o of [-1, 1]) if (POCKETS[b.x + o]) { p = POCKETS[b.x + o]; break; } // (lucky: it rolls in after all)
         if (p === 'small') { g.score += PAY.small; ev.push('eat'); }
-        if (p === 'start') { g.score += PAY.start; ev.push('score'); if (!reel) reel = { t: 1.6, r: [0, 1, 2].map(() => 1 + (rnd() * 7 | 0)), hit: rnd() < 0.09 + luck() * 0.4 }; }
+        if (p === 'start') { g.score += PAY.start; bonus++; ev.push('score'); if (!reel) reel = { t: 1.6, r: [0, 1, 2].map(() => 1 + (rnd() * 7 | 0)), hit: rnd() < 0.09 + luck() * 0.4 }; }
         pops.push(p ? { x: b.x, text: `+${PAY[p]}`, col: p === 'start' ? YEL : GREEN, t: 0.9 } : { x: b.x, text: 'x', col: GRAY, t: 0.5 });
         b.dead = true;
       }
       balls = balls.filter(b => !b.dead);
     }
     if (reel && (reel.t -= dt) <= 0) {
-      if (reel.hit) { reel.r = [7, 7, 7]; g.score += 50; fever = 3; ev.push('clear'); best = 'FEVER! 777'; verdict = { text: '777 JACKPOT  +50 BALLS', col: MAG, t: 3 }; }
+      if (reel.hit) { reel.r = [7, 7, 7]; g.score += 50; bonus += 10; fever = 3; ev.push('clear'); best = 'FEVER! 777'; verdict = { text: '777! 50 BALLS, 10 TICKETS', col: MAG, t: 3 }; }
       else { if (reel.r[0] === reel.r[1] && reel.r[1] === reel.r[2]) reel.r[2] = reel.r[2] % 7 + 1; ev.push('miss'); verdict = { text: 'no match', col: GRAY, t: 1.2 }; } // (three alike that isn't a win would be a lie)
       reel.shown = reel.r; reel = null;
     }
@@ -1012,34 +1085,41 @@ GAMES.pachinko = (rnd = Math.random) => {
     text(1, 1, `BALLS ${g.score}`, C(WHITE, 14)); text(13, 1, up === 0 ? 'EVEN' : `${up > 0 ? 'UP +' : 'DOWN '}${up}`, C(up > 0 ? GREEN : up < 0 ? RED : GRAY, 15));
     if (best && fever > 0) text(7, 2, best, C(MAG, 15));
   };
-  g.status = () => `BALLS ${g.score}   WON ${g.reward()} TICKETS   HOLD SPACE fire   ARROWS aim (the red U spins the reels)   E cash out`;
-  g.reward = () => Math.floor(Math.max(0, g.score - START) / 8);
+  g.status = () => `BALLS ${g.score}   WON ${g.reward()} TICKETS   HOLD SPACE fire   LEFT/RIGHT aim at the red U`;
+  g.reward = () => Math.floor(Math.max(0, g.score - START) / 8) + bonus;
   return g;
 };
-// the crane game: steer the claw over a prize, GO drops it. It grips, maybe, and carries it to the chute; one try a
-// credit. What it drops in the chute is yours.
+// the crane game: steer the claw over a prize, GO drops it. How well it grips is down to how square you are over
+// it, and the big ones are heavier; what it carries to the chute is yours. One try a credit.
 const CRANE_PRIZES = ['plushcat', 'plushbear', 'sharkplush', 'duck', 'plushcat', 'yoyo'];
+const CRANE_LOOK = { // three characters by two, its colour, and how well the claw holds it
+  plushcat: ['^.^', '(_)', WHITE, 0.85, 'LUCKY CAT'], plushbear: ['o.o', '(")', BRICK, 0.8, 'BEAR'], sharkplush: ['_/\\', '<=>', CYAN, 0.65, 'SHARK (heavy)'],
+  duck: [' @>', '\\_/', YEL, 1, 'DUCK'], yoyo: [' | ', '(O)', RED, 1, 'YO-YO'],
+};
 GAMES.crane = (rnd = Math.random) => {
   const W = 22, H = 14, g = { id: 'crane', title: 'CRANE GAME', W, H, score: 0, over: false, prize: null };
   const pile = Array.from({ length: 6 }, (_, k) => ({ x: 5 + k * 3 + (rnd() * 2 | 0), id: CRANE_PRIZES[rnd() * CRANE_PRIZES.length | 0] }));
-  let cx = 3, cy = 1, state = 'aim', held = null, t = 0;
+  let cx = 3, cy = 1, state = 'aim', held = null, t = 0, why = '';
+  const under = () => pile.filter(q => Math.abs(q.x - cx) <= 1).sort((a_, b) => Math.abs(a_.x - cx) - Math.abs(b.x - cx))[0];
+  const square = p => clamp(1.15 - Math.abs(p.x - cx), 0.15, 1); // 1: dead over it
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
     t += dt;
     if (state === 'aim') {
-      if (k.left) cx = Math.max(2, cx - dt * 6); if (k.right) cx = Math.min(W - 2, cx + dt * 6);
+      if (k.left) cx = Math.max(2, cx - dt * 5); if (k.right) cx = Math.min(W - 2, cx + dt * 5);
       if (k.actP || t > 20) { state = 'down'; ev.push('launch'); }
     } else if (state === 'down') {
       cy += dt * 6;
-      if (cy >= H - 3) {
-        cy = H - 3; state = 'up';
-        const p = pile.find(q => Math.abs(q.x - cx) <= 1);
-        if (p && rnd() < 0.5) { held = p; pile.splice(pile.indexOf(p), 1); ev.push('place'); } else ev.push('bump');
+      if (cy >= H - 4) {
+        cy = H - 4; state = 'up';
+        const p = under();
+        if (p && rnd() < square(p) * 0.85 * CRANE_LOOK[p.id][3]) { held = p; pile.splice(pile.indexOf(p), 1); ev.push('place'); }
+        else { why = p ? square(p) < 0.7 ? 'Off centre: it slid out of the claw.' : 'Good aim, weak claw. So close.' : 'Nothing under the claw.'; ev.push('bump'); }
       }
     } else if (state === 'up') {
       cy -= dt * 5;
-      if (held && cy < 4 && rnd() < dt * 0.25) { pile.push({ ...held, x: Math.round(cx) }); held = null; ev.push('miss'); } // it slips...
+      if (held && cy < 4 && rnd() < dt * 0.12) { pile.push({ ...held, x: Math.round(cx) }); held = null; why = 'It slipped on the way up!'; ev.push('miss'); }
       if (cy <= 1) { cy = 1; state = 'home'; }
     } else if (state === 'home') {
       cx -= dt * 6;
@@ -1051,17 +1131,22 @@ GAMES.crane = (rnd = Math.random) => {
     return ev;
   };
   g.draw = (put, text) => {
-    for (let x = 0; x < W; x++) put(x, 0, '=', C(GRAY, 10));
-    put(0, H - 2, '\\', C(GRAY, 10)); put(1, H - 2, '_', C(GRAY, 10)); put(1, H - 1, 'v', C(YEL, 13)); // the chute
-    const x = Math.round(cx), y = Math.round(cy);
+    for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) put(x, y, ' ', 0, C(MAG, y > H - 5 ? 1.4 : 0.8)); // the back of the case
+    for (let x = 0; x < W; x++) { put(x, 0, '=', C(GRAY, 10)); put(x, H - 1, x < 2 ? 'v' : '#', x < 2 ? C(YEL, 15) : C(MAG, 6), x < 2 ? C(YEL, 4) : NONE); }
+    const x = Math.round(cx), y = Math.round(cy), aim = state === 'aim' && under();
+    const toy = (id, tx, ty, on) => CRANE_LOOK[id].slice(0, 2).forEach((l, r) => {
+      put(tx, ty + r, ' ', 0, C(CRANE_LOOK[id][2], on ? 6 : 3)); text(tx + 0.5, ty + r, l, C(CRANE_LOOK[id][2], 15), 'center'); });
+    for (const p of pile) toy(p.id, p.x, H - 3, p === aim);
+    if (state === 'aim') for (let r = y + 2; r < H - 3; r++) put(x, r, ':', C(aim ? square(aim) > 0.85 ? GREEN : YEL : GRAY, 9)); // where it'll come down
     for (let r = 1; r < y; r++) put(x, r, '|', C(GRAY, 12));
-    put(x - 1, y, held ? '[' : '/', C(WHITE, 15)); put(x + 1, y, held ? ']' : '\\', C(WHITE, 15));
-    if (held) put(x, y + 1, '@', C(ITEM_COL[CRANE_PRIZES.indexOf(held.id) & 7], 15));
-    for (const p of pile) put(p.x, H - 2, '@', C(ITEM_COL[CRANE_PRIZES.indexOf(p.id) & 7], 14));
-    for (let x2 = 2; x2 < W; x2++) put(x2, H - 1, '#', C(MAG, 5));
+    put(x, y, 'T', C(WHITE, 15), C(GRAY, 5)); put(x - 1, y + 1, held ? '[' : '/', C(WHITE, 15)); put(x + 1, y + 1, held ? ']' : '\\', C(WHITE, 15));
+    if (held) toy(held.id, x, y + 1, true);
+    if (aim) text(W / 2, 1, CRANE_LOOK[aim.id][4] + (square(aim) > 0.85 ? ': LINED UP' : ''), C(square(aim) > 0.85 ? GREEN : YEL, 15), 'center');
   };
-  g.status = () => state === 'aim' ? `ARROWS move the claw   SPACE drop (${Math.max(0, 20 - t) | 0}s)` : state === 'home' && held ? 'Got one... got one...' : '...';
+  g.status = () => state === 'aim' ? `${Math.max(0, 20 - t) | 0}s   LEFT/RIGHT move the claw   SPACE drop` : state === 'home' && held ? 'Got one... got one...' : held ? 'It has something...' : '...';
+  g.outcome = () => g.prize ? { win: true, title: 'YOU WON ONE!', text: '' } : { title: 'NOT THIS TIME', text: why };
   g.reward = () => 0;
+  g.state = () => ({ cx, state, pile, held });
   return g;
 };
 
@@ -1103,7 +1188,7 @@ GAMES.mahjong = (rnd = Math.random) => {
   for (let t = 0; t < 27; t++) for (let k = 0; k < 4; k++) wall.push(t);
   for (let i = wall.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [wall[i], wall[j]] = [wall[j], wall[i]]; }
   const hands = [0, 1, 2, 3].map(() => wall.splice(0, 13).sort((a, b) => a - b)), rivers = [[], [], [], []];
-  let turn = 0, state = 'you', wait = 0, cur = 0, drawn = null, last = null, msg = 'Your turn. Draw done: pick a tile to throw away.';
+  let turn = 0, state = 'you', wait = 0, cur = 0, drawn = null, last = null, msg = 'Your turn: pick a tile to throw away.';
   let helpKey='',helpLines=[];
   const wrapHelp=text=>{const lines=[];for(const paragraph of text.split('\n')){let line='';for(const word of paragraph.split(' ')){if(line&&line.length+word.length+1>W*2){lines.push(line);line=word;}else line+=(line?' ':'')+word;}if(line)lines.push(line);}return lines;};
   const sortHand = h => h.sort((a, b) => a - b);
@@ -1151,6 +1236,14 @@ GAMES.mahjong = (rnd = Math.random) => {
     }
     return ev;
   };
+  // a nudge: the tile doing least for your hand, the same way the others pick theirs (none if you've already won)
+  let hintKey = '', hintAt = -1;
+  const hint = g.hint = () => {
+    const key = state === 'you' ? hands[0].join() : '';
+    if (key !== hintKey) { hintKey = key; hintAt = key && hands[0].length === 14 && !mjWins(hands[0]) ? mjDiscard(hands[0], () => 0.5) : -1; }
+    return hintAt;
+  };
+  g.readout = () => state === 'you' && mjWins(hands[0]) ? 'MAHJONG! That is a winning hand: declare it.' : msg + (hint() >= 0 ? ` Suggested throw: ${mjName(hands[0][hint()])}.` : '');
   const SUIT_COL = [RED, GREEN, BLUE];
   // a tile's face, as big as the patch allows: its number, then its suit as pips the way real tiles show them (dots
   // in rows, bamboo sticks, character marks); too small for that, the number and a row of the suit's mark
@@ -1175,7 +1268,7 @@ GAMES.mahjong = (rnd = Math.random) => {
       const rv = rivers[p].slice(-11);
       rv.forEach((t, k) => tileText(text, 6 + k * 2, y, t, last && last.p === p && k === rv.length - 1));
     }
-    text(0, 6, ` YOUR THROWS`, C(GRAY, 10));
+    text(0, 6, ' YOU', C(GRAY, 12));
     rivers[0].slice(-11).forEach((t, k) => tileText(text, 6 + k * 2, 6, t, false));
     text(0, 8, `WALL ${wall.length}`, C(GRAY, 11));
     text(0, 9, msg.slice(0, 62), C(WHITE, 14));
@@ -1187,7 +1280,7 @@ GAMES.mahjong = (rnd = Math.random) => {
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) put(x + dx, y + dy, ' ', 0, C(WHITE, sel ? 15 : (k & 1 ? 11 : 12))); // (alternate shades: the tiles' edges)
       area(x, y, 2, 2, tileFace(t), C(SUIT_COL[t / 9 | 0], 4));
     });
-    if (state === 'you') text(2 + cur * 2, 13, '^^', C(YEL, 15));
+    if (state === 'you') { text(2 + cur * 2, 13, '^^', C(YEL, 15)); const h = hint(); if (h >= 0 && h !== cur) text(2 + h * 2, 13, '..', C(CYAN, 14)); }
     // the help: what you're waiting for, if you're one tile away
     const h13 = state === 'you' ? hand.filter((_, k) => k !== cur) : hand;
     const w = h13.length === 13 ? mjWaits(h13) : [];
@@ -1205,11 +1298,12 @@ const MJ_BUYIN = 5;
 
 // the gardeners' shift: eighteen beds, each plant drying out at its own pace, weeds creeping in (they drink the water
 // twice as fast). Move round with the can: SPACE waters a plant, or pulls the weeds out first if there are any.
-// A plant left dry too long wilts for good. Pay for the hours, and for every plant still standing at the end.
+// A plant left dry too long wilts for good. Pay for the hours, for every plant that needed you and got you, and for
+// what's still standing at the end (so walking off early, with everything still alive, isn't worth much).
 GAMES.garden = (rnd = Math.random) => {
   const W = 26, H = 13, g = { id: 'garden', title: 'THE GARDENERS', W, H, score: 0, over: false, shift: true };
   const beds = Array.from({ length: 18 }, (_, k) => ({ x: 2 + (k % 6) * 4, y: 2 + (k / 6 | 0) * 4, w: 0.6 + rnd() * 0.4, rate: 0.035 + rnd() * 0.04, weed: false, dead: false }));
-  let cur = 0, t = 0, LEN = 60;
+  let cur = 0, t = 0, LEN = 60, tends = 0;
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
@@ -1218,15 +1312,14 @@ GAMES.garden = (rnd = Math.random) => {
     if (k.actP) {
       const b = beds[cur];
       if (b.dead) ev.push('wrong');
-      else if (b.weed) { b.weed = false; ev.push('eat'); }
-      else { b.w = 1; ev.push('place'); }
+      else if (b.weed) { b.weed = false; tends++; g.at = [b.x, b.y - 1]; g.pop = 'WEEDED'; ev.push('eat'); }
+      else { if (b.w < 0.6) { tends++; g.at = [b.x, b.y - 1]; g.pop = 'SPLASH'; } b.w = 1; ev.push('place'); }
     }
     for (const b of beds) {
       if (b.dead) continue;
       b.w -= dt * b.rate * (b.weed ? 2 : 1);
       if (!b.weed && rnd() < dt * 0.025) b.weed = true;
       if (b.w <= 0) { b.dead = true; ev.push('miss'); }
-      if (b.w > 0.5) g.score += dt; // time spent looking good
     }
     if (t >= LEN) { g.over = true; ev.push('end'); }
     return ev;
@@ -1236,17 +1329,19 @@ GAMES.garden = (rnd = Math.random) => {
   g.draw = (put, text) => {
     for (let x = 0; x < W; x++) { put(x, 0, '"', C(GREEN, 6)); put(x, H - 1, '"', C(GREEN, 6)); }
     beds.forEach((b, k) => {
-      for (let dx = -1; dx <= 1; dx++) put(b.x + dx, b.y + 1, '#', C(BRICK, 7), C(BRICK, 2)); // the bed
+      if (k === cur) for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 1; dy++) put(b.x + dx, b.y + dy, ' ', 0, C(BLUE, 3)); // where you are
+      for (let dx = -1; dx <= 1; dx++) put(b.x + dx, b.y + 1, '#', C(BRICK, 7), C(BRICK, b.w > 0.5 || b.dead ? 2 : 4)); // the bed
       const ch = b.dead ? 'x' : b.w > 0.5 ? '*' : b.w > 0.2 ? ',' : '.', col = b.dead ? C(BRICK, 8) : b.w > 0.5 ? C([MAG, YEL, RED, WHITE][k & 3], 15) : b.w > 0.2 ? C(YEL, 11) : C(ORANGE, 9);
       put(b.x, b.y - 1, ch, col); put(b.x, b.y, b.dead ? '_' : '|', b.dead ? C(BRICK, 8) : C(GREEN, b.w > 0.2 ? 13 : 7));
       if (b.weed) { put(b.x - 1, b.y, 'w', C(GREEN, 10)); put(b.x + 1, b.y, 'w', C(GREEN, 10)); }
       const lvl = Math.max(0, Math.round(b.w * 3)); // the water gauge under it
-      text(b.x - 1, b.y + 2, b.dead ? ' - ' : '~'.repeat(lvl).padEnd(3, '.'), C(CYAN, b.dead ? 4 : 12));
+      text(b.x + 0.5, b.y + 2, b.dead ? 'DEAD' : b.weed ? 'WEED!' : b.w < 0.25 ? 'DRY!' : '~'.repeat(lvl).padEnd(3, '.'), b.dead ? C(GRAY, 7) : b.weed ? C(GREEN, 15) : b.w < 0.25 ? C(RED, 15) : C(CYAN, 12), 'center');
       if (k === cur) { put(b.x - 2, b.y, '>', C(WHITE, 15)); put(b.x + 2, b.y, '<', C(WHITE, 15)); }
     });
   };
   g.status = () => `PLANTS ${g.alive()}/18   ${Math.max(0, LEN - t) | 0}s   ARROWS move   SPACE water or weed`;
-  g.reward = () => Math.max(0, Math.round((3 * Math.min(1, t / LEN) + g.alive() * 0.6 + g.score * 0.012) * 100) / 100);
+  g.outcome = () => ({ text: `${g.alive()} of 18 plants alive, ${tends} looked after in time` });
+  g.reward = () => { const f = Math.min(1, t / LEN); return Math.round((3 * f + g.alive() * 0.6 * f * f + Math.min(60, tends) * 0.35) * 100) / 100; };
   return g;
 };
 
@@ -1472,6 +1567,11 @@ GAMES.boxing = (rnd = Math.random, word = '', o = {}) => {
     const bar = (v, m) => { const n = Math.ceil(clamp(v / m, 0, 1) * 10); return '[' + '#'.repeat(n) + '-'.repeat(10 - n) + ']'; };
     text(6, 0, 'YOU ' + bar(g.hp, max), C(g.hp < max * 0.25 ? RED : GREEN, 15), 'center');
     text(W - 7, 0, bar(ohp, omax) + ' ' + F.short, C(ohp < omax * 0.25 ? RED : YEL, 15), 'center');
+    if (fi === 0 && phase === 'fight') { // the first one on the card: your corner talks you through him
+      const [tip, tc] = st === 'wind' ? [move === 'hook' ? side < 0 ? 'SLIP RIGHT >>' : '<< SLIP LEFT' : '<< SLIP >>', YEL] : st === 'open' ? ['NOW! HIT HIM!', GREEN]
+        : st === 'idle' ? [guard === 'high' ? 'HANDS HIGH: GO BODY' : 'HANDS LOW: GO HEAD', WHITE] : ['', WHITE];
+      if (tip) { for (let x = 16 - Math.ceil(tip.length / 4) - 1; x <= 16 + Math.ceil(tip.length / 4); x++) put(x, 12, ' ', 0, C(GRAY, 1)); text(16, 12, tip, C(tc, 15), 'center'); }
+    }
     if (phase === 'intro') {
       text(6, 2, F.name.toUpperCase(), C(YEL, 15), 'center');
       text(6, 3, `${F.rec}, out of ${F.from}`, C(WHITE, 13), 'center');
@@ -1685,7 +1785,7 @@ GAMES.slots = (rnd = Math.random) => {
       for (let k2 = 0; k2 < 3; k2++) shown[k2] = spinT < 0.7 + k2 * 0.35 ? (spinT * 14 + k2 * 2 | 0) % SLOT_SYMS.length : reels[k2]; // stopping left to right
       if (spinT > 0.7 + 2 * 0.35) {
         g.win = Math.round(g.bet * slotPays(reels) * 100) / 100; state = 'done';
-        msg = g.win ? `${slotPays(reels) >= 4 ? 'JACKPOT-ish! ' : ''}Pays ${fmt$(g.win)}.` : 'Nothing.'; ev.push(g.win > g.bet ? 'clear' : g.win ? 'eat' : 'miss'); if (g.win) ev.push('payout');
+        msg = g.win > g.bet ? `${slotPays(reels) >= 12 ? 'JACKPOT! ' : ''}Pays ${fmt$(g.win)}.` : g.win ? `One cherry: half your bet back, ${fmt$(g.win)}.` : 'Nothing.'; ev.push(g.win > g.bet ? 'clear' : g.win ? 'eat' : 'miss'); if (g.win) ev.push('payout');
       }
     }
     return ev;
@@ -1703,7 +1803,7 @@ GAMES.slots = (rnd = Math.random) => {
     put(1, 5, '>', C(RED, 15)); put(W - 2, 5, '<', C(RED, 15));
     text(0, 10, msg, C(WHITE, 15));
     const at = chars || ((c, y, str, col) => text(c / 2, y, str, col)); // the pay table, in the symbols' own colours
-    [[[0, 3, 'x120'], [1, 3, 'x40'], [2, 3, 'x20'], [3, 3, 'x12']], [[4, 3, 'x6'], [5, 3, 'x4'], [4, 2, 'x2']]].forEach((row, r) => {
+    [[[0, 3, 'x120'], [1, 3, 'x40'], [2, 3, 'x20'], [3, 3, 'x12']], [[4, 3, 'x6'], [5, 3, 'x4'], [4, 2, 'x2'], [4, 1, 'half']]].forEach((row, r) => {
       let c = 0;
       for (const [n, k, x] of row) { const s = SLOT_SYMS[n]; at(c, 11 + r, SLOT_GLYPH[s[0]].repeat(k), C(s[3], 15)); at(c + k + 1, 11 + r, x, C(GRAY, 10)); c += k + x.length + 4; }
     });

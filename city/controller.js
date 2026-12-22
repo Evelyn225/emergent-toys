@@ -84,7 +84,7 @@ function controllerTick(dt){
   if(game){
     hold('Space',held(0));hold('KeyE',held(1));hold('ArrowUp',held(2)||held(12)||left[1]<-.45);
     hold('ArrowDown',held(13)||left[1]>.45);hold('ArrowLeft',held(14)||left[0]<-.45);hold('ArrowRight',held(15)||left[0]>.45);
-    controllerKeys(wanted);controllerHint('A action / hold · D-pad move · X secondary · B leave · Y actions · Start pause');return;
+    controllerKeys(wanted);controllerHint(!game?'':game.card||game.g.over?'A continue · B leave · Start pause menu':'A action / hold · D-pad move · X up · B leave · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
   // D-pad down: in a car or cab Y already opens actions, so down is the radio there

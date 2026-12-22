@@ -11206,56 +11206,67 @@ function pickUpBall() {
 // put(x, y, ch, col, bg?) paints one game cell; text(x, y, s, col) writes a label at a cell, at normal size.
 const GAMES = {};
 
-// snake: eat the apples, don't hit the walls or yourself; it speeds up as it grows
-GAMES.snake = (rnd = Math.random) => {
-  const W = 28, H = 16, g = { id: 'snake', title: 'SNAKE', W, H, score: 0, over: false };
-  let body = [[8, 8], [7, 8], [6, 8]], dir = [1, 0], next = [1, 0], food = null, acc = 0;
-  const place = () => { do food = [rnd() * W | 0, rnd() * H | 0]; while (body.some(b => b[0] === food[0] && b[1] === food[1])); };
-  place();
+// opts.tall: a phone held upright. The games on a plain grid lay themselves out tall and narrow, so a cell is big
+// enough to see. g.at, where a game sets it, is the cell the last score came from (minigame-ui.js floats a +N off it).
+
+// snake: eat the apples, don't hit the walls or yourself; it speeds up as it grows. Every fifth apple brings out a
+// gold one, worth three, that doesn't hang about. Two turns can be queued, so a quick up-and-left is both.
+GAMES.snake = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 17 : 28, H = o.tall ? 23 : 16, g = { id: 'snake', title: 'SNAKE', W, H, score: 0, over: false };
+  let body = [[8, 8], [7, 8], [6, 8]], dir = [1, 0], turns = [], food = null, gold = null, apples = 0, acc = 0;
+  const spot = () => { let p; do p = [rnd() * W | 0, rnd() * H | 0]; while ([...body, food, gold].some(b => b && b[0] === p[0] && b[1] === p[1])); return p; };
+  food = spot();
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
-    for (const [key, d] of [['leftP', [-1, 0]], ['rightP', [1, 0]], ['upP', [0, -1]], ['downP', [0, 1]]])
-      if (k[key] && (d[0] !== -dir[0] || d[1] !== -dir[1])) next = d; // no turning back on yourself
+    for (const [key, d] of [['leftP', [-1, 0]], ['rightP', [1, 0]], ['upP', [0, -1]], ['downP', [0, 1]]]) {
+      const from = turns.at(-1) || dir;
+      if (k[key] && turns.length < 2 && d[0] * from[0] + d[1] * from[1] === 0) turns.push(d); // only ever a turn: no doubling back on yourself
+    }
+    if (gold && (gold.t -= dt) <= 0) gold = null;
     acc += dt;
-    const period = Math.max(0.055, 0.14 - g.score * 0.004);
+    const period = Math.max(0.055, 0.14 - apples * 0.004);
     while (acc >= period) {
-      acc -= period; dir = next;
-      const h = [body[0][0] + dir[0], body[0][1] + dir[1]], eats = h[0] === food[0] && h[1] === food[1];
+      acc -= period; dir = turns.shift() || dir;
+      const h = [body[0][0] + dir[0], body[0][1] + dir[1]], on = f => f && h[0] === f[0] && h[1] === f[1], eats = on(food) || on(gold);
       const hitSelf = body.some((b, i) => (eats || i < body.length - 1) && b[0] === h[0] && b[1] === h[1]);
       if (h[0] < 0 || h[1] < 0 || h[0] >= W || h[1] >= H || hitSelf) { g.over = true; ev.push('die'); break; }
       body.unshift(h);
-      if (eats) { g.score++; ev.push('eat'); place(); } else body.pop();
+      if (!eats) { body.pop(); continue; }
+      g.at = h; apples++;
+      if (on(gold)) { g.score += 3; gold = null; ev.push('eat', 'clear'); continue; }
+      g.score++; ev.push('eat'); food = spot();
+      if (apples % 5 === 0) { gold = spot(); gold.t = 7; }
     }
     return ev;
   };
   g.draw = put => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, ' ', 0, C(GREEN, (x + y) & 1 ? 0.7 : 1.2)); // the lawn
     put(food[0], food[1], '@', C(RED, 15), C(RED, 4));
-    body.forEach((b, i) => put(b[0], b[1], i ? 'o' : 'O', C(GREEN, i ? 12 : 15), C(GREEN, i ? 4 : 7)));
+    if (gold && (gold.t > 2 || gold.t % 0.4 > 0.15)) put(gold[0], gold[1], '$', C(YEL, 15), C(YEL, 6)); // (blinking when it's about to go)
+    body.forEach((b, i) => put(b[0], b[1], i ? 'o' : 'O', C(GREEN, i ? 12 : 15), i ? C(GREEN, i & 1 ? 5 : 4) : g.over ? C(RED, 7) : C(GREEN, 8)));
   };
-  g.status = () => `APPLES ${g.score}`;
+  g.status = () => `APPLES ${g.score}${gold ? `   GOLD ${Math.ceil(gold.t)}s` : ''}   ARROWS turn`;
   g.reward = () => g.score * 2;
   g.body = () => body;
   return g;
 };
 
-// breakout: knock out the bricks with the ball, keep it off the floor with the paddle; three balls
-GAMES.breakout = (rnd = Math.random) => {
-  const W = 30, H = 20, PW = 5, g = { id: 'breakout', title: 'BREAKOUT', W, H, score: 0, over: false };
-  let paddle = W / 2, ball = null, lives = 3, speed = 13, bricks;
-  const fill = () => { bricks = []; for (let r = 0; r < 5; r++) for (let c = 0; c < 10; c++) bricks.push({ r, c, on: true }); };
-  const stick = () => { ball = { x: paddle, y: H - 2, vx: 0, vy: 0, stuck: true }; };
+// breakout: knock out the bricks with the ball, keep it off the floor with the paddle; three balls. The ball quickens
+// with every return and each wall is a new pattern. Some bricks drop a letter to catch: W a wider paddle, M two more
+// balls, S slows it down. Clear a wall and you get a ball back.
+const BREAKOUT_WALLS = [() => 1, (r, c) => (r + c) % 4 === 3 ? 0 : 1, (r, c, n) => r === 0 ? 2 : c === 0 || c === n - 1 || r % 2 === 0 ? 1 : 0, (r, c) => (r + c) % 2 ? 1 : 2, (r, c, n) => Math.abs(c - (n - 1) / 2) <= r + 0.5 ? 2 : 1];
+GAMES.breakout = (rnd = Math.random, word = '', o = {}) => {
+  const N_ = o.tall ? 6 : 10, W = N_ * 3, H = o.tall ? 25 : 20, g = { id: 'breakout', title: 'BREAKOUT', W, H, score: 0, over: false };
+  let paddle = W / 2, balls = [], lives = 3, level = 0, speed = 13, wide = 0, bricks, drops = [];
+  const base = () => 13 * 1.12 ** level, pw = () => wide > 0 ? 8 : 5;
+  const fill = () => { bricks = []; for (let r = 0; r < 5; r++) for (let c = 0; c < N_; c++) { const hp = BREAKOUT_WALLS[level % BREAKOUT_WALLS.length](r, c, N_); if (hp) bricks.push({ r, c, hp, on: true }); } };
+  const stick = () => { speed = base(); drops = []; balls = [{ x: paddle, y: H - 2, vx: 0, vy: 0, stuck: true }]; };
+  const aim = (b, a_) => { b.vx = Math.cos(a_) * speed; b.vy = Math.sin(a_) * speed; };
+  const pace = v => { speed = v; for (const b of balls) if (!b.stuck) aim(b, Math.atan2(b.vy, b.vx)); };
   fill(); stick();
   const brickAt = (x, y) => bricks.find(b => b.on && y >= 2 + b.r && y < 3 + b.r && x >= b.c * 3 && x < b.c * 3 + 3);
-  g.step = (dt, k) => {
-    const ev = [];
-    if (g.over) return ev;
-    paddle = clamp(paddle + ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * 24 * dt, PW / 2, W - PW / 2);
-    if (ball.stuck) {
-      ball.x = paddle;
-      if (k.actP || k.upP) { const a_ = -Math.PI / 2 + (rnd() - 0.5) * 0.8; ball.vx = Math.cos(a_) * speed; ball.vy = Math.sin(a_) * speed; ball.stuck = false; ev.push('launch'); }
-      return ev;
-    }
+  const move = (ball, dt, ev) => { // one ball's go; true if the wall's down
     const n = Math.ceil(dt * speed * 4); // small steps so it never skips through a brick
     for (let s = 0; s < n; s++) {
       const h = dt / n, px_ = ball.x, py_ = ball.y;
@@ -11263,36 +11274,67 @@ GAMES.breakout = (rnd = Math.random) => {
       if (ball.x < 0 || ball.x >= W) { ball.vx = -ball.vx; ball.x = clamp(ball.x, 0, W - 1e-3); ev.push('wall'); }
       if (ball.y < 0) { ball.vy = Math.abs(ball.vy); ball.y = 0; ev.push('wall'); }
       const b = brickAt(ball.x, ball.y);
-      if (b) { // knock it out; bounce off whichever side we came in through
-        b.on = false; g.score++; ev.push('brick');
+      if (b) { // knock it out (a hard one takes two); bounce off whichever side we came in through
         if (Math.floor(py_) !== Math.floor(ball.y)) ball.vy = -ball.vy; else ball.vx = -ball.vx;
         ball.x = px_; ball.y = py_;
-        if (!bricks.some(o => o.on)) { fill(); speed *= 1.12; stick(); ev.push('clear'); return ev; }
+        if (--b.hp > 0) { ev.push('bump'); continue; }
+        b.on = false; g.score++; g.at = [b.c * 3 + 1, 2 + b.r]; ev.push('brick');
+        if (drops.length < 2 && rnd() < 0.14) drops.push({ x: b.c * 3 + 1, y: 2 + b.r, what: 'WMS'[rnd() * 3 | 0] });
+        if (!bricks.some(q => q.on)) return true;
       }
-      if (ball.vy > 0 && ball.y >= H - 1 && ball.y < H && Math.abs(ball.x - paddle) <= PW / 2 + 0.5) { // off the paddle: where it hits steers it
-        const off = clamp((ball.x - paddle) / (PW / 2 + 0.5), -1, 1), a_ = -Math.PI / 2 + off * 1.05;
-        ball.vx = Math.cos(a_) * speed; ball.vy = Math.sin(a_) * speed; ball.y = H - 1 - 1e-3; ev.push('paddle');
+      if (ball.vy > 0 && ball.y >= H - 1 && ball.y < H && Math.abs(ball.x - paddle) <= pw() / 2 + 0.5) { // off the paddle: where it hits steers it
+        speed = Math.min(base() + 14, speed + 0.3);
+        aim(ball, -Math.PI / 2 + clamp((ball.x - paddle) / (pw() / 2 + 0.5), -1, 1) * 1.05); ball.y = H - 1 - 1e-3; ev.push('paddle');
       }
-      if (ball.y >= H + 0.5) { lives--; ev.push('miss'); if (!lives) { g.over = true; ev.push('die'); } else stick(); return ev; }
+      if (ball.y >= H + 0.5) { ball.lost = true; return false; }
     }
+    return false;
+  };
+  g.step = (dt, k) => {
+    const ev = [];
+    if (g.over) return ev;
+    paddle = clamp(paddle + ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * 24 * dt, pw() / 2, W - pw() / 2);
+    if (balls[0].stuck) {
+      balls[0].x = paddle;
+      if (k.actP || k.upP) { balls[0].stuck = false; aim(balls[0], -Math.PI / 2 + (rnd() - 0.5) * 0.8); ev.push('launch'); }
+      return ev;
+    }
+    wide = Math.max(0, wide - dt);
+    for (const d of drops) {
+      d.y += dt * 5;
+      if (d.y >= H - 1.5 && Math.abs(d.x + 0.5 - paddle) <= pw() / 2 + 0.7) {
+        d.y = H + 9; g.at = [Math.round(paddle), H - 2]; ev.push('place');
+        if (d.what === 'W') wide = 14;
+        else if (d.what === 'S') pace(Math.max(11, speed * 0.7));
+        else for (const t of [-0.5, 0.5]) { const b = { x: balls[0].x, y: Math.min(balls[0].y, H - 2), vx: 0, vy: 0 }; aim(b, -Math.PI / 2 + t); balls.push(b); }
+      }
+    }
+    drops = drops.filter(d => d.y < H);
+    for (const b of balls) if (move(b, dt, ev)) { level++; lives = Math.min(4, lives + 1); fill(); stick(); ev.push('clear'); return ev; }
+    const left = balls.filter(b => !b.lost);
+    if (left.length) balls = left;
+    else { lives--; wide = 0; ev.push('miss'); if (!lives) { g.over = true; ev.push('die'); } else stick(); }
     return ev;
   };
   g.draw = put => {
     const BCOL = [RED, ORANGE, YEL, GREEN, CYAN];
-    for (const b of bricks) if (b.on) for (let k = 0; k < 2; k++) put(b.c * 3 + k, 2 + b.r, '#', C(BCOL[b.r], 15), C(BCOL[b.r], 4)); // and a gap
-    for (let x = Math.round(paddle - PW / 2); x < Math.round(paddle + PW / 2); x++) put(x, H - 1, '=', C(WHITE, 15), C(GRAY, 5));
-    put(Math.floor(ball.x), Math.floor(ball.y), 'o', C(WHITE, 15));
+    for (const b of bricks) if (b.on) for (let k = 0; k < 3; k++) put(b.c * 3 + k, 2 + b.r, k < 2 ? b.hp > 1 ? 'H' : '#' : ' ', C(BCOL[b.r], 15), k < 2 ? C(b.hp > 1 ? GRAY : BCOL[b.r], b.hp > 1 ? 7 : 5) : NONE); // and a gap
+    for (const d of drops) put(d.x, Math.floor(d.y), d.what, C(WHITE, 15), C({ W: BLUE, M: MAG, S: GREEN }[d.what], 6));
+    const p = pw();
+    for (let x = Math.round(paddle - p / 2); x < Math.round(paddle + p / 2); x++) put(x, H - 1, '=', C(WHITE, 15), wide > 0 ? C(BLUE, wide > 3 || wide % 0.5 > 0.25 ? 8 : 4) : C(GRAY, 5));
+    for (const b of balls) if (!b.lost) put(Math.floor(b.x), Math.floor(b.y), 'o', C(WHITE, 15), C(GRAY, 6));
   };
-  g.status = () => `BRICKS ${g.score}   BALLS ${'o'.repeat(lives)}${ball.stuck ? '   SPACE to launch' : ''}`;
+  g.status = () => `BRICKS ${g.score}   WALL ${level + 1}   BALLS ${'o'.repeat(lives)}   LEFT/RIGHT paddle${balls[0].stuck ? '   SPACE launch' : ''}`;
   g.reward = () => Math.floor(g.score / 2);
-  g.state = () => ({ ball, paddle, lives, bricks });
+  g.state = () => ({ ball: balls[0], balls, paddle, lives, bricks, level, speed, drops });
   return g;
 };
 
-// street crosser: get across two carriageways of traffic to the far sidewalk, one hop at a time; faster each crossing
-GAMES.crosser = (rnd = Math.random) => {
-  const W = 25, H = 13, g = { id: 'crosser', title: 'STREET CROSSER', W, H, score: 0, over: false };
-  let you = [12, 12], lives = 4, splat = 0, lanes;
+// street crosser: get across two carriageways of traffic to the far sidewalk, one hop at a time; faster each
+// crossing. There's a coin lying in one of the lanes each time, if you fancy the detour.
+GAMES.crosser = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 17 : 25, H = 13, home = W >> 1, g = { id: 'crosser', title: 'STREET CROSSER', W, H, score: 0, over: false };
+  let you = [home, 12], lives = 4, splat = 0, lanes, coin = null, coins = 0;
   const make = () => {
     lanes = [];
     for (let y = 1; y < H - 1; y++) { // row 6 is the median, 0 and 12 the sidewalks
@@ -11300,6 +11342,7 @@ GAMES.crosser = (rnd = Math.random) => {
       const dir = y < 6 ? -1 : 1, len = 2 + (rnd() * 3 | 0), gap = len + 4 + (rnd() * 5 | 0); // (room to slip through)
       lanes.push({ y, dir, len, gap, sp: (1.6 + rnd() * 2.2) * (1 + g.score * 0.08), off: rnd() * gap, col: [RED, BLUE, TAXI, WHITE, GREEN][rnd() * 5 | 0] });
     }
+    coin = [2 + rnd() * (W - 4) | 0, lanes[rnd() * lanes.length | 0].y];
   };
   make();
   const carOn = (l, x) => mod(x - l.off * l.dir, l.gap) < l.len; // is column x under a car in lane l
@@ -11307,46 +11350,50 @@ GAMES.crosser = (rnd = Math.random) => {
     const ev = [];
     if (g.over) return ev;
     for (const l of lanes) l.off = mod(l.off + l.sp * dt, l.gap);
-    if (splat > 0) { splat -= dt; if (splat <= 0) you = [12, 12]; return ev; }
+    if (splat > 0) { splat -= dt; if (splat <= 0) you = [home, 12]; return ev; }
     const mv = k.leftP ? [-1, 0] : k.rightP ? [1, 0] : k.upP ? [0, -1] : k.downP ? [0, 1] : null;
     if (mv) { you = [clamp(you[0] + mv[0], 0, W - 1), clamp(you[1] + mv[1], 0, H - 1)]; ev.push('hop'); }
-    const l = lanes.find(o => o.y === you[1]);
+    const l = lanes.find(q => q.y === you[1]);
     if (l && carOn(l, you[0])) { lives--; splat = 0.8; ev.push('miss'); if (!lives) { g.over = true; ev.push('die'); } return ev; }
-    if (you[1] === 0) { g.score++; ev.push('score'); you = [12, 12]; make(); }
+    if (coin && you[0] === coin[0] && you[1] === coin[1]) { coin = null; coins++; ev.push('eat'); }
+    if (you[1] === 0) { g.score++; g.at = [you[0], 1]; ev.push('score'); you = [home, 12]; make(); }
     return ev;
   };
   g.draw = put => {
-    for (let x = 0; x < W; x++) { put(x, 0, ',', C(GRAY, 6), C(GRAY, 2)); put(x, 6, ',', C(GRAY, 6), C(GRAY, 2)); put(x, H - 1, ',', C(GRAY, 6), C(GRAY, 2)); }
+    for (let x = 0; x < W; x++) for (const y of [0, 6, H - 1]) put(x, y, y ? ',' : '=', C(y ? GRAY : GREEN, y ? 6 : 12), C(y ? GRAY : GREEN, y ? 2 : 3)); // (green: where you're going)
     for (const l of lanes) for (let x = 0; x < W; x++) {
-      if (carOn(l, x)) { const head = l.dir > 0 ? !carOn(l, x + 1) : !carOn(l, x - 1); put(x, l.y, head ? 'o' : '#', C(l.col, 15), C(l.col, 4)); }
+      if (carOn(l, x)) { const head = l.dir > 0 ? !carOn(l, x + 1) : !carOn(l, x - 1); put(x, l.y, head ? 'o' : '#', C(l.col, 15), C(l.col, head ? 7 : 5)); }
       else if (x % 4 === 0 && l.y !== 5 && l.y !== 11) put(x, l.y, '-', C(YEL, 5));
     }
-    put(you[0], you[1], splat > 0 ? '*' : '@', splat > 0 ? C(RED, 15) : C(WHITE, 15));
+    if (coin && !carOn(lanes.find(l => l.y === coin[1]), coin[0])) put(coin[0], coin[1], '$', C(YEL, 15), C(YEL, 4));
+    put(you[0], you[1], splat > 0 ? '*' : '@', splat > 0 ? C(RED, 15) : C(WHITE, 15), splat > 0 ? C(RED, 5) : C(BLUE, 6));
   };
-  g.status = () => `CROSSINGS ${g.score}   LIVES ${'@'.repeat(lives)}`;
-  g.reward = () => g.score * 3;
+  g.status = () => `CROSSINGS ${g.score}   COINS ${coins}   LIVES ${'@'.repeat(lives)}   ARROWS hop`;
+  g.reward = () => g.score * 3 + coins * 2;
   g.lanes = () => lanes; g.you = () => you;
   return g;
 };
 
 // pong: you on the left, the machine on the right (a little slow to react, so it can be beaten); first to 7. The
-// ball speeds up every rally hit and leaves your paddle at an angle set by where it hit.
-GAMES.pong = (rnd = Math.random) => {
-  const W = 32, H = 18, PH = 4, WIN = 7, g = { id: 'pong', title: 'PONG', W, H, score: 0, over: false };
-  let you = H / 2, cpu = H / 2, them = 0, ball, wait = 1;
-  const serve = dir => { const a_ = (rnd() - 0.5) * 0.9; ball = { x: W / 2, y: H / 2, vx: Math.cos(a_) * 11 * dir, vy: Math.sin(a_) * 11 }; wait = 0.8; };
+// ball speeds up every rally hit and leaves your paddle at an angle set by where it hit. opts.level: beat it and the
+// next one along is quicker and steadier, and worth more (minigame-records.js remembers who's next).
+GAMES.pong = (rnd = Math.random, word = '', o = {}) => {
+  const level = clamp(o.level | 0, 1, 9), quick = 5.5 + (level - 1) * 1.6, wobble = 1.6 * 0.8 ** (level - 1);
+  const W = o.tall ? 21 : 32, H = o.tall ? 23 : 18, PH = 4, WIN = 7, V = o.tall ? 11 : 13, g = { id: 'pong', title: 'PONG', W, H, score: 0, over: false };
+  let you = H / 2, cpu = H / 2, them = 0, ball, wait = 1, rally = 0;
+  const serve = dir => { rally = 0; const a_ = (rnd() - 0.5) * 0.9; ball = { x: W / 2, y: H / 2, vx: Math.cos(a_) * V * dir, vy: Math.sin(a_) * V }; wait = 0.8; };
   serve(rnd() < 0.5 ? 1 : -1);
   const bounce = (py, dir) => { // off a paddle at py: faster, and angled by where on the paddle it hit
     const off = clamp((ball.y - py) / (PH / 2 + 0.5), -1, 1), sp = Math.min(26, Math.hypot(ball.vx, ball.vy) * 1.1), a_ = off * 1.0;
-    ball.vx = Math.cos(a_) * sp * dir; ball.vy = Math.sin(a_) * sp;
+    rally++; ball.vx = Math.cos(a_) * sp * dir; ball.vy = Math.sin(a_) * sp;
   };
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
     you = clamp(you + ((k.down ? 1 : 0) - (k.up ? 1 : 0)) * 16 * dt, PH / 2, H - PH / 2);
     // the machine: chases the ball when it's coming (a little slow, and misjudging it by a wobbling bit), drifts home when not
-    const aim = ball.vx > 0 ? ball.y + Math.sin(ball.x * 0.7 + them) * 1.6 : H / 2;
-    cpu = clamp(cpu + clamp(aim - cpu, -5.5 * dt, 5.5 * dt), PH / 2, H - PH / 2);
+    const aim = ball.vx > 0 ? ball.y + Math.sin(ball.x * 0.7 + them) * (wobble + rally * 0.11) : H / 2; // (it tires: a long rally always ends)
+    cpu = clamp(cpu + clamp(aim - cpu, -quick * dt, quick * dt), PH / 2, H - PH / 2);
     if (wait > 0) { wait -= dt; return ev; }
     const n = Math.ceil(dt * 40);
     for (let s = 0; s < n; s++) {
@@ -11368,51 +11415,71 @@ GAMES.pong = (rnd = Math.random) => {
     for (let y = 0; y < H; y += 2) put(W / 2, y, ':', C(GRAY, 7)); // the net
     for (let y = Math.round(you - PH / 2); y < Math.round(you + PH / 2); y++) put(0, y, '#', C(WHITE, 15), C(GRAY, 5));
     for (let y = Math.round(cpu - PH / 2); y < Math.round(cpu + PH / 2); y++) put(W - 1, y, '#', C(RED, 14), C(RED, 4));
-    if (wait <= 0 || fract(wait * 4) < 0.5) put(Math.floor(ball.x), Math.floor(ball.y), 'o', C(WHITE, 15));
+    if (wait <= 0 || fract(wait * 4) < 0.5) put(Math.floor(ball.x), Math.floor(ball.y), 'o', C(WHITE, 15), C(GRAY, 6));
   };
-  g.status = () => `YOU ${g.score} - ${them} CPU   first to ${WIN}   UP/DOWN move`;
-  g.reward = () => g.score * 2 + (g.score >= WIN ? 10 : 0);
+  g.level = level;
+  g.status = () => `YOU ${g.score} - ${them} CPU   LEVEL ${level}   FIRST TO ${WIN}   UP/DOWN move`;
+  g.outcome = () => g.score >= WIN ? { win: true, title: 'YOU WIN', text: `${g.score} - ${them} against level ${level}.${level < 9 ? ` Level ${level + 1} is next.` : ''}` } : { title: 'THE MACHINE WINS', text: `${g.score} - ${them} against level ${level}.` };
+  g.reward = () => g.score * 2 + (g.score >= WIN ? 10 + (level - 1) * 6 : 0);
   g.state = () => ({ you, cpu, ball, them });
   return g;
 };
 
+// a customer at a counter: a face that sours as they get near your end, green to amber to red behind it
+const counterFace = (put, text, x, y, wait, vip) => {
+  put(x, y, ' ', 0, vip ? C(YEL, 8) : C(wait > 0.55 ? GREEN : wait > 0.28 ? ORANGE : RED, wait > 0.28 ? 5 : 7));
+  text(x, y, vip ? '$)' : wait > 0.55 ? ':)' : wait > 0.28 ? ':|' : ':(', C(WHITE, 15));
+};
+
 // waiting tables (a shift at a diner, cafe or noodle bar): customers come down the four counters toward you; slide
 // each a plate before they reach the end. A plate with nobody to catch it breaks; a customer who gets to you walks
-// out. 75 seconds, or five mistakes. Pays per customer served.
-GAMES.serve = (rnd = Math.random) => {
-  const W = 34, H = 12, LANES = [1, 4, 7, 10], g = { id: 'serve', title: 'LUNCH RUSH', W, H, score: 0, over: false, shift: true };
-  let lane = 0, cust = [], plates = [], misses = 0, t = 0, spawn = 1;
+// out. Twice a shift there's a rush. A big tipper (gold) is in a hurry; five in a row without a mistake and the
+// tips start. 75 seconds, or five mistakes. Pays per customer served.
+GAMES.serve = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 21 : 34, H = 12, LANES = [1, 4, 7, 10], pace = W / 34, g = { id: 'serve', title: 'LUNCH RUSH', W, H, score: 0, over: false, shift: true };
+  let lane = 0, cust = [], plates = [], misses = 0, t = 0, spawn = 1, streak = 0, tips = 0;
+  const rush = () => t > 25 && t < 33 || t > 54 && t < 62, slip = () => { misses++; streak = 0; };
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
-    t += dt;
+    const was = rush(); t += dt; if (rush() && !was) ev.push('end'); // (the bell on the door)
     if (k.upP) lane = Math.max(0, lane - 1);
     if (k.downP) lane = Math.min(3, lane + 1);
     if (k.actP) { plates.push({ lane, x: 2 }); ev.push('slide'); }
-    if ((spawn -= dt) <= 0) { cust.push({ lane: rnd() * 4 | 0, x: W - 1, sp: 1.1 + rnd() * 0.8 + t * 0.02 }); spawn = Math.max(0.7, 2.2 - t * 0.022) * (0.7 + rnd() * 0.6); }
+    if ((spawn -= dt) <= 0) {
+      const vip = rnd() < 0.09;
+      cust.push({ lane: rnd() * 4 | 0, x: W - 1, vip, sp: (1.1 + rnd() * 0.8 + t * 0.02) * (vip ? 1.5 : 1) * pace });
+      spawn = Math.max(0.7, 2.2 - t * 0.022) * (0.7 + rnd() * 0.6) * (rush() ? 0.6 : 1);
+    }
     for (const c of cust) c.x -= c.sp * dt;
     for (const p of plates) {
-      p.x += 14 * dt;
-      const c = cust.filter(o => o.lane === p.lane && o.x <= p.x + 0.5).sort((a_, b) => a_.x - b.x)[0];
-      if (c) { cust.splice(cust.indexOf(c), 1); p.done = true; g.score++; ev.push('serve'); }
-      else if (p.x >= W - 1) { p.done = true; misses++; ev.push('break'); }
+      p.x += 14 * dt * pace;
+      const c = cust.filter(q => q.lane === p.lane && q.x <= p.x + 0.5).sort((a_, b) => a_.x - b.x)[0];
+      if (c) {
+        cust.splice(cust.indexOf(c), 1); p.done = true; g.score++; streak++; g.at = [Math.round(c.x), LANES[c.lane] - 1];
+        const tip = (c.vip ? 2.5 : 0) + (streak % 5 === 0 ? 1 : 0); tips += tip;
+        g.pop = tip ? `+$${tip.toFixed(2)} TIP` : 'YUM'; ev.push(c.vip ? 'score' : 'serve');
+      } else if (p.x >= W - 1) { p.done = true; slip(); ev.push('break'); }
     }
     plates = plates.filter(p => !p.done);
-    for (const c of cust) if (c.x <= 2) { c.gone = true; misses++; ev.push('angry'); }
+    for (const c of cust) if (c.x <= 2) { c.gone = true; slip(); ev.push('angry'); }
     cust = cust.filter(c => !c.gone);
     if (misses >= 5 || t >= 75) { g.over = true; ev.push('end'); }
     return ev;
   };
-  g.draw = put => {
+  g.draw = (put, text) => {
     LANES.forEach((y, k) => {
-      for (let x = 1; x < W; x++) put(x, y + 1, '=', C(BRICK, 9), C(BRICK, 2)); // the counter
-      put(0, y, k === lane ? '@' : ' ', C(WHITE, 15)); put(0, y + 1, k === lane ? 'A' : '|', C(k === lane ? WHITE : GRAY, k === lane ? 13 : 5));
+      const on = k === lane;
+      for (let x = 1; x < W; x++) { put(x, y, ' ', 0, C(WARM, on ? 1.6 : 0.8)); put(x, y + 1, '=', C(BRICK, on ? 12 : 8), C(BRICK, on ? 3.2 : 2)); } // the counter, yours lit
+      put(0, y, on ? '@' : ' ', C(WHITE, 15), on ? C(BLUE, 6) : NONE); put(0, y + 1, on ? 'A' : '|', C(on ? WHITE : GRAY, on ? 13 : 5));
     });
-    for (const c of cust) put(Math.round(c.x), LANES[c.lane], 'o', C(YEL, 15), C(MAG, 3));
-    for (const p of plates) put(Math.round(p.x), LANES[p.lane], '_', C(WHITE, 15), C(GRAY, 4));
+    for (const c of cust) counterFace(put, text, Math.round(c.x), LANES[c.lane], (c.x - 2) / (W - 3), c.vip);
+    for (const p of plates) { put(Math.round(p.x), LANES[p.lane], ' ', 0, C(WHITE, 9)); text(Math.round(p.x), LANES[p.lane], '()', C(ORANGE, 5)); }
+    if (rush() && t % 0.6 < 0.4) text(W / 2, 0, '* * RUSH! * *', C(RED, 15), 'center');
   };
-  g.status = () => `SERVED ${g.score}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN counter, SPACE slide a plate`;
-  g.reward = () => Math.max(0, Math.round((4 * Math.min(1, t / 75) + g.score * 1.2 - misses * 0.8) * 100) / 100); // the base pay is for the hours worked
+  g.status = () => `SERVED ${g.score}   IN A ROW ${streak}   TIPS $${tips.toFixed(2)}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN counter   SPACE slide a plate`;
+  g.outcome = () => ({ title: misses >= 5 ? 'SENT HOME EARLY' : null, text: `${g.score} served, ${misses} mistake${misses === 1 ? '' : 's'}, $${tips.toFixed(2)} in tips` });
+  g.reward = () => Math.max(0, Math.round((4 * Math.min(1, t / 75) + g.score * 1.1 + tips - misses * 0.8) * 100) / 100); // the base pay is for the hours worked
   g.misses = () => misses; g.cust = () => cust; g.lane = () => lane; g.plates = () => plates;
   return g;
 };
@@ -11423,8 +11490,8 @@ GAMES.serve = (rnd = Math.random) => {
 // and may slide the empty back: be at that bar to catch it. A mug nobody catches, an empty you miss, a spill, or a
 // customer reaching your end: a mistake. Five and you're done; 75 seconds otherwise. Every proper pint served gets
 // you a little tip on top of the pay; let go early and a short pour still slides, and they drink it, but they don't tip
-GAMES.tapper = (rnd = Math.random) => {
-  const W = 34, H = 12, LANES = [1, 4, 7, 10], g = { id: 'tapper', title: 'LAST ORDERS', W, H, score: 0, over: false, shift: true };
+GAMES.tapper = (rnd = Math.random, word = '', o = {}) => {
+  const W = o.tall ? 21 : 34, H = 12, LANES = [1, 4, 7, 10], pace = W / 34, g = { id: 'tapper', title: 'LAST ORDERS', W, H, score: 0, over: false, shift: true };
   let lane = 0, cust = [], mugs = [], empties = [], misses = 0, t = 0, spawn = 1, fill = 0, pouring = false, tips = 0, pops = [];
   const FULL = [0.85, 1.15], SHORT = 0.3; // a full pint; less than this and it's barely wet, so you keep pouring
   g.step = (dt, k) => {
@@ -11442,23 +11509,23 @@ GAMES.tapper = (rnd = Math.random) => {
       else if (fill >= SHORT && fill < FULL[0]) { mugs.push({ lane, x: 2, short: true }); fill = 0; ev.push('slide'); } // (an underpour)
       else if (fill > FULL[1]) { fill = 0; misses++; ev.push('wrong'); }
     }
-    if ((spawn -= dt) <= 0) { cust.push({ lane: rnd() * 4 | 0, x: W - 1, sp: 0.9 + rnd() * 0.6 + t * 0.015, drink: 0 }); spawn = Math.max(0.9, 2.6 - t * 0.022) * (0.7 + rnd() * 0.6); }
+    if ((spawn -= dt) <= 0) { cust.push({ lane: rnd() * 4 | 0, x: W - 1, sp: (0.9 + rnd() * 0.6 + t * 0.015) * pace, drink: 0 }); spawn = Math.max(0.9, 2.6 - t * 0.022) * (0.7 + rnd() * 0.6); }
     for (const c of cust) {
       if (c.drink > 0) { c.drink -= dt; if (c.drink <= 0 && rnd() < 0.55) empties.push({ lane: c.lane, x: c.x - 1 }); continue; }
       c.x -= c.sp * dt;
     }
     for (const m of mugs) {
-      m.x += 12 * dt;
+      m.x += 12 * dt * pace;
       const c = cust.filter(o => o.lane === m.lane && o.drink <= 0 && o.x <= m.x + 0.5).sort((a_, b) => a_.x - b.x)[0];
       if (c) {
         m.done = true; g.score++; ev.push('serve');
         const tip = m.short ? 0 : Math.round((0.25 + rnd() * 0.5) * 20) / 20; // 25 to 75 cents for a proper pint
         tips += tip; pops.push({ lane: m.lane, x: c.x, t: 1.2, txt: tip ? '+$' + tip.toFixed(2) : 'NO TIP' });
-        c.x += 7; c.drink = 1.6; if (c.x >= W - 1) c.gone = true; } // shoved back (out of the door, if far enough)
+        c.x += 7 * pace; c.drink = 1.6; if (c.x >= W - 1) c.gone = true; } // shoved back (out of the door, if far enough)
       else if (m.x >= W - 1) { m.done = true; misses++; ev.push('break'); }
     }
     for (const e of empties) {
-      e.x -= 9 * dt;
+      e.x -= 9 * dt * pace;
       if (e.x <= 1.5) { e.done = true; if (e.lane === lane) { ev.push('place'); g.score += 0.5; } else { misses++; ev.push('break'); } }
     }
     for (const q of pops) q.t -= dt;
@@ -11469,16 +11536,17 @@ GAMES.tapper = (rnd = Math.random) => {
     if (misses >= 5 || t >= 75) { g.over = true; ev.push('end'); }
     return ev;
   };
-  g.draw = put => {
+  g.draw = (put, text) => {
     LANES.forEach((y, k) => {
-      for (let x = 2; x < W; x++) put(x, y + 1, '=', C(BRICK, 9), C(BRICK, 2)); // the bar
+      for (let x = 2; x < W; x++) { put(x, y, ' ', 0, C(WARM, k === lane ? 1.6 : 0.8)); put(x, y + 1, '=', C(BRICK, k === lane ? 12 : 8), C(BRICK, k === lane ? 3.2 : 2)); } // the bar, yours lit
       put(1, y, '}', C(GRAY, 12)); put(1, y + 1, '|', C(GRAY, 9)); // the tap
-      put(0, y, k === lane ? '@' : ' ', C(WHITE, 15)); put(0, y + 1, k === lane ? 'A' : ' ', C(WHITE, 13));
+      put(0, y, k === lane ? '@' : ' ', C(WHITE, 15), k === lane ? C(BLUE, 6) : NONE); put(0, y + 1, k === lane ? 'A' : ' ', C(WHITE, 13));
     });
     // the mug under the tap, filling: froth on top once it's full, red past full
     const y = LANES[lane], lvl = Math.min(3, Math.floor(fill * 3));
+    if (fill > 0) text(4, y, fill > FULL[1] ? 'SPILLING!' : fill >= FULL[0] ? 'LET GO!' : '#'.repeat(Math.ceil(fill * 6)).padEnd(6, '.'), fill > FULL[1] ? C(RED, 15) : fill >= FULL[0] ? C(GREEN, 15) : C(YEL, 13));
     if (fill > 0) put(2, y, fill > FULL[1] ? '%' : lvl >= 3 ? '@' : lvl >= 2 ? 'U' : lvl >= 1 ? 'u' : '_', fill > FULL[1] ? C(RED, 15) : fill >= FULL[0] ? C(WHITE, 15) : C(YEL, 13), C(YEL, 2 + lvl));
-    for (const c of cust) put(Math.round(c.x), LANES[c.lane], c.drink > 0 ? 'Q' : 'o', C(YEL, 15), C(MAG, 3));
+    for (const c of cust) if (c.drink > 0) put(Math.round(c.x), LANES[c.lane], 'Q', C(YEL, 15), C(MAG, 5)); else counterFace(put, text, Math.round(c.x), LANES[c.lane], (c.x - 2) / (W - 3));
     for (const m of mugs) put(Math.round(m.x), LANES[m.lane], m.short ? 'u' : 'U', C(YEL, m.short ? 11 : 15), C(ORANGE, 3)); // (a short one: no head on it)
     for (const q of pops) for (let k = 0; k < q.txt.length; k++) { // the tip, floating up off the customer
       const x = Math.round(q.x) - (q.txt.length >> 1) + k;
@@ -11486,7 +11554,8 @@ GAMES.tapper = (rnd = Math.random) => {
     }
     for (const e of empties) put(Math.round(e.x), LANES[e.lane], 'u', C(GRAY, 13), C(GRAY, 3));
   };
-  g.status = () => `SERVED ${Math.floor(g.score)}   TIPS $${tips.toFixed(2)}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN bar, HOLD SPACE pour, let go to slide`;
+  g.status = () => `SERVED ${Math.floor(g.score)}   TIPS $${tips.toFixed(2)}   MISTAKES ${misses}/5   ${Math.max(0, 75 - t) | 0}s   UP/DOWN bar   HOLD SPACE pour, let go when it's full`;
+  g.outcome = () => ({ title: misses >= 5 ? 'SENT HOME EARLY' : null, text: `${Math.floor(g.score)} served, ${misses} mistake${misses === 1 ? '' : 's'}, $${tips.toFixed(2)} in tips` });
   g.reward = () => Math.max(0, Math.round((4 * Math.min(1, t / 75) + g.score * 1.3 - misses * 0.8) * 100) / 100) + Math.round(tips * 100) / 100; // (tips are yours whatever)
   g.state = () => ({ lane, fill, cust, mugs, empties, misses, tips, pops });
   return g;
@@ -11534,7 +11603,7 @@ GAMES.stock = (rnd = Math.random, word = '') => {
     if (box < 0 || !shelf[box].includes(false)) box = nextBox(); // nothing to shelve, or its shelf filled: a box that fits
     if (k.actP && box >= 0) {
       if (shelf[cur[0]][cur[1]]) ev.push('bump'); // already full
-      else if (cur[0] === box) { shelf[cur[0]][cur[1]] = true; g.score++; box = nextBox(); ev.push('place'); }
+      else if (cur[0] === box) { shelf[cur[0]][cur[1]] = true; g.score++; g.at = [10 + cur[1] * 2, 1 + cur[0] * 3]; g.pop = '+$0.70'; box = nextBox(); ev.push('place'); }
       else { wrong++; box = nextBox(); ev.push('wrong'); }
     }
     if ((take -= dt) <= 0) { // a shopper takes something
@@ -11550,7 +11619,8 @@ GAMES.stock = (rnd = Math.random, word = '') => {
   g.draw = (put, text) => {
     STOCK_KINDS.forEach(([name, ch, col], i) => {
       const y = 1 + i * 3;
-      text(1, y, name, C(col, 13));
+      if (i === box) text(1, y, '>', C(YEL, 15));
+      text(2, y, name, C(i === box ? WHITE : col, i === box ? 15 : 12)); // (an arrow at the shelf this box is for)
       for (let j = 0; j < SLOTS; j++) {
         const x = 10 + j * 2, here = cur[0] === i && cur[1] === j;
         put(x, y, shelf[i][j] ? ch : '.', shelf[i][j] ? C(col, 15) : C(GRAY, 6), here ? C(WHITE, 6) : shelf[i][j] ? C(col, 3) : NONE);
@@ -11561,7 +11631,8 @@ GAMES.stock = (rnd = Math.random, word = '') => {
     const [name, ch, col] = STOCK_KINDS[box];
     put(10, H - 1, ch, C(col, 15), C(col, 4)); text(13, H - 1, `the box in your arms: ${name}`, C(col, 15));
   };
-  g.status = () => `SHELVED ${g.score}   WRONG ${wrong}   ${Math.max(0, 60 - t) | 0}s   ARROWS move, SPACE shelve the box`;
+  g.status = () => `SHELVED ${g.score}   WRONG ${wrong}   ${Math.max(0, 60 - t) | 0}s   ARROWS move   SPACE shelve the box`;
+  g.outcome = () => ({ text: `${g.score} shelved, ${wrong} in the wrong place` });
   g.reward = () => Math.max(0, Math.round((3 * Math.min(1, t / 60) + g.score * 0.7 - wrong * 0.6) * 100) / 100); // the base pay is for the hours worked
   g.shelf = () => shelf; g.box = () => box; g.cur = () => cur; g.wrong = () => wrong;
   return g;
@@ -11580,7 +11651,8 @@ GAMES.pickpocket = (rnd = Math.random) => {
     pos += dir * speed * dt;
     if (pos < 0 || pos > W - 1) { dir = -dir; pos = clamp(pos, 0, W - 1); }
     if (k.actP) {
-      if (pos >= zone[0] && pos <= zone[1] + 1) { g.score++; ev.push('eat'); speed *= 1.25; if (g.score >= 3) { g.over = g.success = true; ev.push('clear'); } else newZone(); }
+      if (Math.round(pos) >= zone[0] && Math.round(pos) <= zone[1]) { // (judged on where it's drawn)
+        g.score++; ev.push('eat'); speed *= 1.25; if (g.score >= 3) { g.over = g.success = true; ev.push('clear'); } else newZone(); }
       else { g.over = true; ev.push('die'); } // they felt that
     }
     return ev;
@@ -11590,7 +11662,7 @@ GAMES.pickpocket = (rnd = Math.random) => {
     put(Math.round(pos), 2, 'v', C(YEL, 15)); put(Math.round(pos), 4, '^', C(YEL, 15));
     text(0, 0, `fingers in the pocket: ${'*'.repeat(g.score)}${'.'.repeat(3 - g.score)}`, C(WHITE, 13));
   };
-  g.status = () => 'SPACE when the marker is in the green   miss once and they notice';
+  g.status = () => 'Miss once and they notice   SPACE stop it in the green';
   g.reward = () => 0;
   return g;
 };
@@ -11615,12 +11687,12 @@ GAMES.shoplift = (rnd = Math.random) => {
     return ev;
   };
   g.draw = (put, text) => {
-    const face = state === 'looking' ? ['  ____  ', ' (O  O) ', '  \__/  ', '   ||   '] : state === 'turning' ? ['  ____  ', ' (  o o)', '   \_/  ', '   ||   '] : ['  ____  ', ' (     )', '  (___) ', '   ||   '];
+    const face = state === 'looking' ? ['  ____  ', ' (O  O) ', '  \\__/  ', '   ||   '] : state === 'turning' ? ['  ____  ', ' (  o o)', '   \\_/  ', '   ||   '] : ['  ____  ', ' (     )', '  (___) ', '   ||   '];
     face.forEach((l, r) => text(11, 1 + r, l, state === 'looking' ? C(RED, 15) : state === 'turning' ? C(YEL, 15) : C(WHITE, 12)));
     text(2, 6, state === 'looking' ? 'THE CLERK IS WATCHING YOU' : state === 'turning' ? 'they\'re turning round...' : 'the clerk\'s looking away', state === 'looking' ? C(RED, 15) : C(GRAY, 11));
     for (let x = 0; x < W; x++) put(x, 8, x / W < grab ? '#' : '.', x / W < grab ? C(GREEN, 14) : C(GRAY, 6));
   };
-  g.status = () => 'HOLD SPACE to pocket it while they look away   let go when they turn';
+  g.status = () => 'HOLD SPACE while they look away, let go when they turn';
   g.reward = () => 0;
   return g;
 };
@@ -11651,7 +11723,7 @@ GAMES.lockpick = (rnd = Math.random) => {
     }
     text(0, 13, `slips ${'x'.repeat(slips)}${'.'.repeat(3 - slips)}   ${Math.max(0, 40 - t) | 0}s`, C(slips ? RED : GRAY, 12));
   };
-  g.status = () => 'HOLD UP to push the pin, SPACE to set it on the line';
+  g.status = () => 'HOLD UP push the pin   SPACE set it on the line';
   g.reward = () => 0;
   g.state = () => ({ h, shear, cur, slips });
   return g;
@@ -11746,7 +11818,7 @@ GAMES.jailbreak = (rnd = Math.random) => {
     put(you[0], you[1], '@', C(WHITE, 15), lit.has(cell(you[0], you[1])) ? C(RED, 6) : NONE);
     text(0, 12, `${Math.max(0, LIMIT - t) | 0}s till the head count`, C(t > LIMIT - 10 ? RED : GRAY, 12));
   };
-  g.status = () => g.hasItems ? 'Got your things. Now the door (D).' : 'ARROWS sneak to the door (D). Stay out of the light. ($: your items, if you dare)';
+  g.status = () => g.hasItems ? 'Got your things. Now the door (D).' : 'Stay out of the light   ARROWS sneak to the door (D)';
   g.reward = () => 0;
   g.state = () => ({ you, gx: guards[0].x, gy: guards[0].y, guards: guards.map(gd => [gd.x, gd.y]), lit, door, stash, solid, t, limit: LIMIT });
   return g;
@@ -11762,7 +11834,7 @@ GAMES.ringtoss = (rnd = Math.random) => {
   const W = 29, H = 12, ROWS = [2, 4, 6], PTS = { 2: 3, 4: 2, 6: 1 }, g = { id: 'ringtoss', title: 'RING TOSS', W, H, score: 0, over: false };
   const necks = [];
   for (const y of ROWS) for (let x = 2 + (y >> 1 & 1) * 2; x < W - 1; x += 4) necks.push({ x, y, ringed: false });
-  let rings = 6, aim = 1, dir = 1, speed = 9, fly = null, hits = 0, last = null;
+  let rings = 6, aim = 1, dir = 1, speed = 12, fly = null, hits = 0, last = null;
   const target = x => { // the bottle a ring thrown up column x comes down on: dead on, or one beside it it'll clip
     for (const y of [...ROWS].reverse()) { const n = necks.find(q => q.y === y && q.x === x && !q.ringed); if (n) return { n, exact: true }; }
     for (const y of [...ROWS].reverse()) { const n = necks.find(q => q.y === y && Math.abs(q.x - x) === 1 && !q.ringed); if (n) return { n, exact: false }; }
@@ -11776,7 +11848,7 @@ GAMES.ringtoss = (rnd = Math.random) => {
     if (fly) { // up the board to where it'll come down
       fly.y -= dt * 22;
       if (fly.y <= fly.to) {
-        if (fly.n && (fly.exact || rnd() < 0.45)) { fly.n.ringed = true; hits++; g.score += PTS[fly.n.y]; ev.push('score'); last = { text: `RINGED! +${PTS[fly.n.y]}`, col: GREEN, t: 1.2 }; }
+        if (fly.n && (fly.exact || rnd() < 0.3)) { fly.n.ringed = true; hits++; g.score += PTS[fly.n.y]; ev.push('score'); last = { text: `RINGED! +${PTS[fly.n.y]}`, col: GREEN, t: 1.2 }; }
         else { ev.push('miss'); last = { text: fly.n ? 'clink... off the rim' : 'nothing there', col: GRAY, t: 1.2 }; }
         fly = null;
         if (rings === 0) { g.over = true; ev.push('end'); }
@@ -11787,7 +11859,7 @@ GAMES.ringtoss = (rnd = Math.random) => {
     if (aim < 1 || aim > W - 2) { dir = -dir; aim = clamp(aim, 1, W - 2); }
     if (k.actP && rings > 0) {
       rings--; const x = Math.round(aim), tg = target(x);
-      fly = { x, y: H - 2, to: tg ? tg.n.y : 0, n: tg && tg.n, exact: tg && tg.exact }; speed *= 1.05; ev.push('launch');
+      fly = { x, y: H - 2, to: tg ? tg.n.y : 0, n: tg && tg.n, exact: tg && tg.exact }; speed *= 1.08; ev.push('launch');
     }
     return ev;
   };
@@ -11804,17 +11876,17 @@ GAMES.ringtoss = (rnd = Math.random) => {
     text(0, 0, `rings: ${'O'.repeat(rings)}${'.'.repeat(6 - rings)}`, C(WHITE, 13));
     if (last) text(9, 0, last.text, C(last.col, 15));
   };
-  g.status = () => `RINGED ${hits}   POINTS ${g.score} (back row 3, middle 2, front 1)   SPACE throw when the dots line up on a bottle`;
+  g.status = () => `RINGED ${hits}   POINTS ${g.score}   SPACE throw when the line turns yellow`;
   g.reward = () => g.score * 4;
   return g;
 };
 // high striker: the power meter swings up and down; GO brings the mallet down at whatever it's at, and the puck
-// flies that high up the tower. Ring the bell (the very top) for the big prize. Three swings.
+// flies that high up the tower. The meter lingers low and flashes past the top. Ring the bell (the very top) for the big prize. Three swings.
 const STRIKER_MARKS = [[0.95, 'DING!'], [0.8, 'HERCULES'], [0.6, 'STRONGMAN'], [0.4, 'NOT BAD'], [0.2, 'TICKLE'], [0, 'WEAKLING']];
 GAMES.strength = (rnd = Math.random) => {
   const W = 26, H = 14, TOP = 1, BOT = H - 2, g = { id: 'strength', title: 'HIGH STRIKER', W, H, score: 0, over: false };
   let swings = 3, power = 0, t = rnd() * 3, puck = null, best = 0, last = '';
-  const meter = g.meter = () => 0.5 - 0.5 * Math.cos(t * (3.2 + (3 - swings) * 0.8)); // faster each swing
+  const meter = g.meter = () => (0.5 - 0.5 * Math.cos(t * (5 + (3 - swings) * 1.2))) ** 3; // faster each swing, and only a moment at the top
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
@@ -11845,7 +11917,7 @@ GAMES.strength = (rnd = Math.random) => {
     text(0, 0, `swings ${'*'.repeat(swings)}${'.'.repeat(3 - swings)}`, C(WHITE, 13));
     if (last) text(0, BOT + 1, last, C(YEL, 15));
   };
-  g.status = () => `POINTS ${g.score}   BEST ${Math.round(best * 100)}%   SPACE swing`;
+  g.status = () => `POINTS ${g.score}   BEST ${Math.round(best * 100)}%   SPACE swing at the top`;
   g.reward = () => g.score * 2;
   return g;
 };
@@ -11964,7 +12036,7 @@ GAMES.ducks = (rnd = Math.random) => {
     text(1, 15, `hooks: ${'J'.repeat(hooks)}${'.'.repeat(3 - hooks)}`, C(WHITE, 13));
     text(24, 15, `won ${g.score} tickets`, C(YEL, 14));
   };
-  g.status = () => `TICKETS ${g.score}   ARROWS slide the hook   SPACE dip it   (the hook glows over a duck)`;
+  g.status = () => `TICKETS ${g.score}   DUCKS ${hooks} left   LEFT/RIGHT slide the hook   SPACE dip when it glows`;
   g.reward = () => g.score;
   return g;
 };
@@ -12056,7 +12128,7 @@ GAMES.darts = (rnd = Math.random) => {
     if (last) text(Math.max(1, (W - Math.ceil(last.text.length / 2)) >> 1), 17, last.text, C(last.col, 15));
     text(24, 18, `won ${g.score} tickets`, C(YEL, 14));
   };
-  g.status = () => `TICKETS ${g.score}   ARROWS aim (it wanders: pick your moment)   SPACE throw   ${DART_PAY} a balloon, a star +${STAR_PAY}, three of a color +${SWEEP_PAY}`;
+  g.status = () => `TICKETS ${g.score}   DARTS ${darts}   ARROWS aim   SPACE throw`;
   g.reward = () => g.score;
   return g;
 };
@@ -12136,7 +12208,7 @@ GAMES.goldfish = (rnd = Math.random) => {
     text(22, 15, `caught ${caught.length}: ${g.score} tickets`, C(YEL, 14));
     if (last) text(Math.max(1, (W - Math.ceil(last.text.length / 2)) >> 1), 3, last.text, C(last.col, 15));
   };
-  g.status = () => `CAUGHT ${caught.length}   ARROWS steer the net   HOLD SPACE dip it, LET GO to scoop   (the paper tears: go gentle)`;
+  g.status = () => `CAUGHT ${caught.length}   TICKETS ${g.score}   ARROWS steer the net   HOLD SPACE dip, let go to scoop`;
   g.reward = () => g.score;
   return g;
 };
@@ -12146,7 +12218,8 @@ const FAIR_GAMES = ['ringtoss', 'strength', 'ducks', 'darts'];
 // pachinko: hold GO and balls fly up and rain down through a forest of pins; steer where they come in with the
 // stick. Most fall away. The pockets pay balls back; the middle one spins the reels, and three of a kind is FEVER.
 // A credit buys 40 balls; walk away (E) whenever you like and what you've won over that is swapped for tickets, 8
-// balls a ticket (the tray you paid for isn't yours to cash in: no tickets for walking straight back out).
+// balls a ticket (the tray you paid for isn't yours to cash in: no tickets for walking straight back out). Every ball
+// in the red START pocket is a ticket whatever the tray's doing, and a jackpot twenty: aiming always gets you something.
 GAMES.pachinko = (rnd = Math.random) => {
   const W = 23, H = 20, g = { id: 'pachinko', title: 'PACHINKO', W, H, score: 40, over: false };
   const pin = (x, y) => y >= 3 && y <= 15 && y % 2 === 1 && (x + (y >> 1)) % 2 === 0 && x > 0 && x < W - 1;
@@ -12157,7 +12230,7 @@ GAMES.pachinko = (rnd = Math.random) => {
   const PAY = { small: 3, start: 5 }, START = g.score;
   // what just happened, drawn so you can't miss it: a +N where a ball dropped into a pocket, an x where one drained,
   // and the reel's verdict (MISS, or 777 FEVER)
-  let aim = 11, fire = 0, balls = [], tick = 0, reel = null, fever = 0, best = '', pops = [], verdict = null;
+  let aim = 11, bonus = 0, fire = 0, balls = [], tick = 0, reel = null, fever = 0, best = '', pops = [], verdict = null;
   g.pops = () => pops; g.verdict = () => verdict; // (for the tests)
   g.step = (dt, k) => {
     const ev = [];
@@ -12176,14 +12249,14 @@ GAMES.pachinko = (rnd = Math.random) => {
         let p = POCKETS[b.x];
         if (!p && rnd() < luck() * 0.4) for (const o of [-1, 1]) if (POCKETS[b.x + o]) { p = POCKETS[b.x + o]; break; } // (lucky: it rolls in after all)
         if (p === 'small') { g.score += PAY.small; ev.push('eat'); }
-        if (p === 'start') { g.score += PAY.start; ev.push('score'); if (!reel) reel = { t: 1.6, r: [0, 1, 2].map(() => 1 + (rnd() * 7 | 0)), hit: rnd() < 0.09 + luck() * 0.4 }; }
+        if (p === 'start') { g.score += PAY.start; bonus++; ev.push('score'); if (!reel) reel = { t: 1.6, r: [0, 1, 2].map(() => 1 + (rnd() * 7 | 0)), hit: rnd() < 0.09 + luck() * 0.4 }; }
         pops.push(p ? { x: b.x, text: `+${PAY[p]}`, col: p === 'start' ? YEL : GREEN, t: 0.9 } : { x: b.x, text: 'x', col: GRAY, t: 0.5 });
         b.dead = true;
       }
       balls = balls.filter(b => !b.dead);
     }
     if (reel && (reel.t -= dt) <= 0) {
-      if (reel.hit) { reel.r = [7, 7, 7]; g.score += 50; fever = 3; ev.push('clear'); best = 'FEVER! 777'; verdict = { text: '777 JACKPOT  +50 BALLS', col: MAG, t: 3 }; }
+      if (reel.hit) { reel.r = [7, 7, 7]; g.score += 50; bonus += 10; fever = 3; ev.push('clear'); best = 'FEVER! 777'; verdict = { text: '777! 50 BALLS, 10 TICKETS', col: MAG, t: 3 }; }
       else { if (reel.r[0] === reel.r[1] && reel.r[1] === reel.r[2]) reel.r[2] = reel.r[2] % 7 + 1; ev.push('miss'); verdict = { text: 'no match', col: GRAY, t: 1.2 }; } // (three alike that isn't a win would be a lie)
       reel.shown = reel.r; reel = null;
     }
@@ -12209,34 +12282,41 @@ GAMES.pachinko = (rnd = Math.random) => {
     text(1, 1, `BALLS ${g.score}`, C(WHITE, 14)); text(13, 1, up === 0 ? 'EVEN' : `${up > 0 ? 'UP +' : 'DOWN '}${up}`, C(up > 0 ? GREEN : up < 0 ? RED : GRAY, 15));
     if (best && fever > 0) text(7, 2, best, C(MAG, 15));
   };
-  g.status = () => `BALLS ${g.score}   WON ${g.reward()} TICKETS   HOLD SPACE fire   ARROWS aim (the red U spins the reels)   E cash out`;
-  g.reward = () => Math.floor(Math.max(0, g.score - START) / 8);
+  g.status = () => `BALLS ${g.score}   WON ${g.reward()} TICKETS   HOLD SPACE fire   LEFT/RIGHT aim at the red U`;
+  g.reward = () => Math.floor(Math.max(0, g.score - START) / 8) + bonus;
   return g;
 };
-// the crane game: steer the claw over a prize, GO drops it. It grips, maybe, and carries it to the chute; one try a
-// credit. What it drops in the chute is yours.
+// the crane game: steer the claw over a prize, GO drops it. How well it grips is down to how square you are over
+// it, and the big ones are heavier; what it carries to the chute is yours. One try a credit.
 const CRANE_PRIZES = ['plushcat', 'plushbear', 'sharkplush', 'duck', 'plushcat', 'yoyo'];
+const CRANE_LOOK = { // three characters by two, its colour, and how well the claw holds it
+  plushcat: ['^.^', '(_)', WHITE, 0.85, 'LUCKY CAT'], plushbear: ['o.o', '(")', BRICK, 0.8, 'BEAR'], sharkplush: ['_/\\', '<=>', CYAN, 0.65, 'SHARK (heavy)'],
+  duck: [' @>', '\\_/', YEL, 1, 'DUCK'], yoyo: [' | ', '(O)', RED, 1, 'YO-YO'],
+};
 GAMES.crane = (rnd = Math.random) => {
   const W = 22, H = 14, g = { id: 'crane', title: 'CRANE GAME', W, H, score: 0, over: false, prize: null };
   const pile = Array.from({ length: 6 }, (_, k) => ({ x: 5 + k * 3 + (rnd() * 2 | 0), id: CRANE_PRIZES[rnd() * CRANE_PRIZES.length | 0] }));
-  let cx = 3, cy = 1, state = 'aim', held = null, t = 0;
+  let cx = 3, cy = 1, state = 'aim', held = null, t = 0, why = '';
+  const under = () => pile.filter(q => Math.abs(q.x - cx) <= 1).sort((a_, b) => Math.abs(a_.x - cx) - Math.abs(b.x - cx))[0];
+  const square = p => clamp(1.15 - Math.abs(p.x - cx), 0.15, 1); // 1: dead over it
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
     t += dt;
     if (state === 'aim') {
-      if (k.left) cx = Math.max(2, cx - dt * 6); if (k.right) cx = Math.min(W - 2, cx + dt * 6);
+      if (k.left) cx = Math.max(2, cx - dt * 5); if (k.right) cx = Math.min(W - 2, cx + dt * 5);
       if (k.actP || t > 20) { state = 'down'; ev.push('launch'); }
     } else if (state === 'down') {
       cy += dt * 6;
-      if (cy >= H - 3) {
-        cy = H - 3; state = 'up';
-        const p = pile.find(q => Math.abs(q.x - cx) <= 1);
-        if (p && rnd() < 0.5) { held = p; pile.splice(pile.indexOf(p), 1); ev.push('place'); } else ev.push('bump');
+      if (cy >= H - 4) {
+        cy = H - 4; state = 'up';
+        const p = under();
+        if (p && rnd() < square(p) * 0.85 * CRANE_LOOK[p.id][3]) { held = p; pile.splice(pile.indexOf(p), 1); ev.push('place'); }
+        else { why = p ? square(p) < 0.7 ? 'Off centre: it slid out of the claw.' : 'Good aim, weak claw. So close.' : 'Nothing under the claw.'; ev.push('bump'); }
       }
     } else if (state === 'up') {
       cy -= dt * 5;
-      if (held && cy < 4 && rnd() < dt * 0.25) { pile.push({ ...held, x: Math.round(cx) }); held = null; ev.push('miss'); } // it slips...
+      if (held && cy < 4 && rnd() < dt * 0.12) { pile.push({ ...held, x: Math.round(cx) }); held = null; why = 'It slipped on the way up!'; ev.push('miss'); }
       if (cy <= 1) { cy = 1; state = 'home'; }
     } else if (state === 'home') {
       cx -= dt * 6;
@@ -12248,17 +12328,22 @@ GAMES.crane = (rnd = Math.random) => {
     return ev;
   };
   g.draw = (put, text) => {
-    for (let x = 0; x < W; x++) put(x, 0, '=', C(GRAY, 10));
-    put(0, H - 2, '\\', C(GRAY, 10)); put(1, H - 2, '_', C(GRAY, 10)); put(1, H - 1, 'v', C(YEL, 13)); // the chute
-    const x = Math.round(cx), y = Math.round(cy);
+    for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) put(x, y, ' ', 0, C(MAG, y > H - 5 ? 1.4 : 0.8)); // the back of the case
+    for (let x = 0; x < W; x++) { put(x, 0, '=', C(GRAY, 10)); put(x, H - 1, x < 2 ? 'v' : '#', x < 2 ? C(YEL, 15) : C(MAG, 6), x < 2 ? C(YEL, 4) : NONE); }
+    const x = Math.round(cx), y = Math.round(cy), aim = state === 'aim' && under();
+    const toy = (id, tx, ty, on) => CRANE_LOOK[id].slice(0, 2).forEach((l, r) => {
+      put(tx, ty + r, ' ', 0, C(CRANE_LOOK[id][2], on ? 6 : 3)); text(tx + 0.5, ty + r, l, C(CRANE_LOOK[id][2], 15), 'center'); });
+    for (const p of pile) toy(p.id, p.x, H - 3, p === aim);
+    if (state === 'aim') for (let r = y + 2; r < H - 3; r++) put(x, r, ':', C(aim ? square(aim) > 0.85 ? GREEN : YEL : GRAY, 9)); // where it'll come down
     for (let r = 1; r < y; r++) put(x, r, '|', C(GRAY, 12));
-    put(x - 1, y, held ? '[' : '/', C(WHITE, 15)); put(x + 1, y, held ? ']' : '\\', C(WHITE, 15));
-    if (held) put(x, y + 1, '@', C(ITEM_COL[CRANE_PRIZES.indexOf(held.id) & 7], 15));
-    for (const p of pile) put(p.x, H - 2, '@', C(ITEM_COL[CRANE_PRIZES.indexOf(p.id) & 7], 14));
-    for (let x2 = 2; x2 < W; x2++) put(x2, H - 1, '#', C(MAG, 5));
+    put(x, y, 'T', C(WHITE, 15), C(GRAY, 5)); put(x - 1, y + 1, held ? '[' : '/', C(WHITE, 15)); put(x + 1, y + 1, held ? ']' : '\\', C(WHITE, 15));
+    if (held) toy(held.id, x, y + 1, true);
+    if (aim) text(W / 2, 1, CRANE_LOOK[aim.id][4] + (square(aim) > 0.85 ? ': LINED UP' : ''), C(square(aim) > 0.85 ? GREEN : YEL, 15), 'center');
   };
-  g.status = () => state === 'aim' ? `ARROWS move the claw   SPACE drop (${Math.max(0, 20 - t) | 0}s)` : state === 'home' && held ? 'Got one... got one...' : '...';
+  g.status = () => state === 'aim' ? `${Math.max(0, 20 - t) | 0}s   LEFT/RIGHT move the claw   SPACE drop` : state === 'home' && held ? 'Got one... got one...' : held ? 'It has something...' : '...';
+  g.outcome = () => g.prize ? { win: true, title: 'YOU WON ONE!', text: '' } : { title: 'NOT THIS TIME', text: why };
   g.reward = () => 0;
+  g.state = () => ({ cx, state, pile, held });
   return g;
 };
 
@@ -12300,7 +12385,7 @@ GAMES.mahjong = (rnd = Math.random) => {
   for (let t = 0; t < 27; t++) for (let k = 0; k < 4; k++) wall.push(t);
   for (let i = wall.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [wall[i], wall[j]] = [wall[j], wall[i]]; }
   const hands = [0, 1, 2, 3].map(() => wall.splice(0, 13).sort((a, b) => a - b)), rivers = [[], [], [], []];
-  let turn = 0, state = 'you', wait = 0, cur = 0, drawn = null, last = null, msg = 'Your turn. Draw done: pick a tile to throw away.';
+  let turn = 0, state = 'you', wait = 0, cur = 0, drawn = null, last = null, msg = 'Your turn: pick a tile to throw away.';
   let helpKey='',helpLines=[];
   const wrapHelp=text=>{const lines=[];for(const paragraph of text.split('\n')){let line='';for(const word of paragraph.split(' ')){if(line&&line.length+word.length+1>W*2){lines.push(line);line=word;}else line+=(line?' ':'')+word;}if(line)lines.push(line);}return lines;};
   const sortHand = h => h.sort((a, b) => a - b);
@@ -12348,6 +12433,14 @@ GAMES.mahjong = (rnd = Math.random) => {
     }
     return ev;
   };
+  // a nudge: the tile doing least for your hand, the same way the others pick theirs (none if you've already won)
+  let hintKey = '', hintAt = -1;
+  const hint = g.hint = () => {
+    const key = state === 'you' ? hands[0].join() : '';
+    if (key !== hintKey) { hintKey = key; hintAt = key && hands[0].length === 14 && !mjWins(hands[0]) ? mjDiscard(hands[0], () => 0.5) : -1; }
+    return hintAt;
+  };
+  g.readout = () => state === 'you' && mjWins(hands[0]) ? 'MAHJONG! That is a winning hand: declare it.' : msg + (hint() >= 0 ? ` Suggested throw: ${mjName(hands[0][hint()])}.` : '');
   const SUIT_COL = [RED, GREEN, BLUE];
   // a tile's face, as big as the patch allows: its number, then its suit as pips the way real tiles show them (dots
   // in rows, bamboo sticks, character marks); too small for that, the number and a row of the suit's mark
@@ -12372,7 +12465,7 @@ GAMES.mahjong = (rnd = Math.random) => {
       const rv = rivers[p].slice(-11);
       rv.forEach((t, k) => tileText(text, 6 + k * 2, y, t, last && last.p === p && k === rv.length - 1));
     }
-    text(0, 6, ` YOUR THROWS`, C(GRAY, 10));
+    text(0, 6, ' YOU', C(GRAY, 12));
     rivers[0].slice(-11).forEach((t, k) => tileText(text, 6 + k * 2, 6, t, false));
     text(0, 8, `WALL ${wall.length}`, C(GRAY, 11));
     text(0, 9, msg.slice(0, 62), C(WHITE, 14));
@@ -12384,7 +12477,7 @@ GAMES.mahjong = (rnd = Math.random) => {
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) put(x + dx, y + dy, ' ', 0, C(WHITE, sel ? 15 : (k & 1 ? 11 : 12))); // (alternate shades: the tiles' edges)
       area(x, y, 2, 2, tileFace(t), C(SUIT_COL[t / 9 | 0], 4));
     });
-    if (state === 'you') text(2 + cur * 2, 13, '^^', C(YEL, 15));
+    if (state === 'you') { text(2 + cur * 2, 13, '^^', C(YEL, 15)); const h = hint(); if (h >= 0 && h !== cur) text(2 + h * 2, 13, '..', C(CYAN, 14)); }
     // the help: what you're waiting for, if you're one tile away
     const h13 = state === 'you' ? hand.filter((_, k) => k !== cur) : hand;
     const w = h13.length === 13 ? mjWaits(h13) : [];
@@ -12402,11 +12495,12 @@ const MJ_BUYIN = 5;
 
 // the gardeners' shift: eighteen beds, each plant drying out at its own pace, weeds creeping in (they drink the water
 // twice as fast). Move round with the can: SPACE waters a plant, or pulls the weeds out first if there are any.
-// A plant left dry too long wilts for good. Pay for the hours, and for every plant still standing at the end.
+// A plant left dry too long wilts for good. Pay for the hours, for every plant that needed you and got you, and for
+// what's still standing at the end (so walking off early, with everything still alive, isn't worth much).
 GAMES.garden = (rnd = Math.random) => {
   const W = 26, H = 13, g = { id: 'garden', title: 'THE GARDENERS', W, H, score: 0, over: false, shift: true };
   const beds = Array.from({ length: 18 }, (_, k) => ({ x: 2 + (k % 6) * 4, y: 2 + (k / 6 | 0) * 4, w: 0.6 + rnd() * 0.4, rate: 0.035 + rnd() * 0.04, weed: false, dead: false }));
-  let cur = 0, t = 0, LEN = 60;
+  let cur = 0, t = 0, LEN = 60, tends = 0;
   g.step = (dt, k) => {
     const ev = [];
     if (g.over) return ev;
@@ -12415,15 +12509,14 @@ GAMES.garden = (rnd = Math.random) => {
     if (k.actP) {
       const b = beds[cur];
       if (b.dead) ev.push('wrong');
-      else if (b.weed) { b.weed = false; ev.push('eat'); }
-      else { b.w = 1; ev.push('place'); }
+      else if (b.weed) { b.weed = false; tends++; g.at = [b.x, b.y - 1]; g.pop = 'WEEDED'; ev.push('eat'); }
+      else { if (b.w < 0.6) { tends++; g.at = [b.x, b.y - 1]; g.pop = 'SPLASH'; } b.w = 1; ev.push('place'); }
     }
     for (const b of beds) {
       if (b.dead) continue;
       b.w -= dt * b.rate * (b.weed ? 2 : 1);
       if (!b.weed && rnd() < dt * 0.025) b.weed = true;
       if (b.w <= 0) { b.dead = true; ev.push('miss'); }
-      if (b.w > 0.5) g.score += dt; // time spent looking good
     }
     if (t >= LEN) { g.over = true; ev.push('end'); }
     return ev;
@@ -12433,17 +12526,19 @@ GAMES.garden = (rnd = Math.random) => {
   g.draw = (put, text) => {
     for (let x = 0; x < W; x++) { put(x, 0, '"', C(GREEN, 6)); put(x, H - 1, '"', C(GREEN, 6)); }
     beds.forEach((b, k) => {
-      for (let dx = -1; dx <= 1; dx++) put(b.x + dx, b.y + 1, '#', C(BRICK, 7), C(BRICK, 2)); // the bed
+      if (k === cur) for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 1; dy++) put(b.x + dx, b.y + dy, ' ', 0, C(BLUE, 3)); // where you are
+      for (let dx = -1; dx <= 1; dx++) put(b.x + dx, b.y + 1, '#', C(BRICK, 7), C(BRICK, b.w > 0.5 || b.dead ? 2 : 4)); // the bed
       const ch = b.dead ? 'x' : b.w > 0.5 ? '*' : b.w > 0.2 ? ',' : '.', col = b.dead ? C(BRICK, 8) : b.w > 0.5 ? C([MAG, YEL, RED, WHITE][k & 3], 15) : b.w > 0.2 ? C(YEL, 11) : C(ORANGE, 9);
       put(b.x, b.y - 1, ch, col); put(b.x, b.y, b.dead ? '_' : '|', b.dead ? C(BRICK, 8) : C(GREEN, b.w > 0.2 ? 13 : 7));
       if (b.weed) { put(b.x - 1, b.y, 'w', C(GREEN, 10)); put(b.x + 1, b.y, 'w', C(GREEN, 10)); }
       const lvl = Math.max(0, Math.round(b.w * 3)); // the water gauge under it
-      text(b.x - 1, b.y + 2, b.dead ? ' - ' : '~'.repeat(lvl).padEnd(3, '.'), C(CYAN, b.dead ? 4 : 12));
+      text(b.x + 0.5, b.y + 2, b.dead ? 'DEAD' : b.weed ? 'WEED!' : b.w < 0.25 ? 'DRY!' : '~'.repeat(lvl).padEnd(3, '.'), b.dead ? C(GRAY, 7) : b.weed ? C(GREEN, 15) : b.w < 0.25 ? C(RED, 15) : C(CYAN, 12), 'center');
       if (k === cur) { put(b.x - 2, b.y, '>', C(WHITE, 15)); put(b.x + 2, b.y, '<', C(WHITE, 15)); }
     });
   };
   g.status = () => `PLANTS ${g.alive()}/18   ${Math.max(0, LEN - t) | 0}s   ARROWS move   SPACE water or weed`;
-  g.reward = () => Math.max(0, Math.round((3 * Math.min(1, t / LEN) + g.alive() * 0.6 + g.score * 0.012) * 100) / 100);
+  g.outcome = () => ({ text: `${g.alive()} of 18 plants alive, ${tends} looked after in time` });
+  g.reward = () => { const f = Math.min(1, t / LEN); return Math.round((3 * f + g.alive() * 0.6 * f * f + Math.min(60, tends) * 0.35) * 100) / 100; };
   return g;
 };
 
@@ -12669,6 +12764,11 @@ GAMES.boxing = (rnd = Math.random, word = '', o = {}) => {
     const bar = (v, m) => { const n = Math.ceil(clamp(v / m, 0, 1) * 10); return '[' + '#'.repeat(n) + '-'.repeat(10 - n) + ']'; };
     text(6, 0, 'YOU ' + bar(g.hp, max), C(g.hp < max * 0.25 ? RED : GREEN, 15), 'center');
     text(W - 7, 0, bar(ohp, omax) + ' ' + F.short, C(ohp < omax * 0.25 ? RED : YEL, 15), 'center');
+    if (fi === 0 && phase === 'fight') { // the first one on the card: your corner talks you through him
+      const [tip, tc] = st === 'wind' ? [move === 'hook' ? side < 0 ? 'SLIP RIGHT >>' : '<< SLIP LEFT' : '<< SLIP >>', YEL] : st === 'open' ? ['NOW! HIT HIM!', GREEN]
+        : st === 'idle' ? [guard === 'high' ? 'HANDS HIGH: GO BODY' : 'HANDS LOW: GO HEAD', WHITE] : ['', WHITE];
+      if (tip) { for (let x = 16 - Math.ceil(tip.length / 4) - 1; x <= 16 + Math.ceil(tip.length / 4); x++) put(x, 12, ' ', 0, C(GRAY, 1)); text(16, 12, tip, C(tc, 15), 'center'); }
+    }
     if (phase === 'intro') {
       text(6, 2, F.name.toUpperCase(), C(YEL, 15), 'center');
       text(6, 3, `${F.rec}, out of ${F.from}`, C(WHITE, 13), 'center');
@@ -12882,7 +12982,7 @@ GAMES.slots = (rnd = Math.random) => {
       for (let k2 = 0; k2 < 3; k2++) shown[k2] = spinT < 0.7 + k2 * 0.35 ? (spinT * 14 + k2 * 2 | 0) % SLOT_SYMS.length : reels[k2]; // stopping left to right
       if (spinT > 0.7 + 2 * 0.35) {
         g.win = Math.round(g.bet * slotPays(reels) * 100) / 100; state = 'done';
-        msg = g.win ? `${slotPays(reels) >= 4 ? 'JACKPOT-ish! ' : ''}Pays ${fmt$(g.win)}.` : 'Nothing.'; ev.push(g.win > g.bet ? 'clear' : g.win ? 'eat' : 'miss'); if (g.win) ev.push('payout');
+        msg = g.win > g.bet ? `${slotPays(reels) >= 12 ? 'JACKPOT! ' : ''}Pays ${fmt$(g.win)}.` : g.win ? `One cherry: half your bet back, ${fmt$(g.win)}.` : 'Nothing.'; ev.push(g.win > g.bet ? 'clear' : g.win ? 'eat' : 'miss'); if (g.win) ev.push('payout');
       }
     }
     return ev;
@@ -12900,7 +13000,7 @@ GAMES.slots = (rnd = Math.random) => {
     put(1, 5, '>', C(RED, 15)); put(W - 2, 5, '<', C(RED, 15));
     text(0, 10, msg, C(WHITE, 15));
     const at = chars || ((c, y, str, col) => text(c / 2, y, str, col)); // the pay table, in the symbols' own colours
-    [[[0, 3, 'x120'], [1, 3, 'x40'], [2, 3, 'x20'], [3, 3, 'x12']], [[4, 3, 'x6'], [5, 3, 'x4'], [4, 2, 'x2']]].forEach((row, r) => {
+    [[[0, 3, 'x120'], [1, 3, 'x40'], [2, 3, 'x20'], [3, 3, 'x12']], [[4, 3, 'x6'], [5, 3, 'x4'], [4, 2, 'x2'], [4, 1, 'half']]].forEach((row, r) => {
       let c = 0;
       for (const [n, k, x] of row) { const s = SLOT_SYMS[n]; at(c, 11 + r, SLOT_GLYPH[s[0]].repeat(k), C(s[3], 15)); at(c + k + 1, 11 + r, x, C(GRAY, 10)); c += k + x.length + 4; }
     });
@@ -12912,6 +13012,82 @@ GAMES.slots = (rnd = Math.random) => {
   g.reward = () => 0;
   return g;
 };
+// ---- what the minigames remember, and how each one introduces itself. Pure: your best at each game and which ones
+// you've been shown the ropes of (saved: save.js), the names already on the high-score boards, and the how-to-play
+// cards minigame-presentation.js puts up before the first go.
+let gameRecords = { seen: {}, best: {}, plays: {}, pong: 1 };
+function loadGameRecords(d) {
+  const nums = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([id, v]) => GAMES[id] && Number.isFinite(v) && v > 0));
+  gameRecords = { seen: nums(d?.seen), best: nums(d?.best), plays: nums(d?.plays), pong: clamp(d?.pong | 0, 1, 9) };
+}
+// what a go is measured by: a shift by its pay, the pachinko by its tickets, Pong by the level you beat, the rest by
+// score. The crane is all or nothing, and the tables are about money: no best for those
+const SCORE_UNIT = { snake: 'points', breakout: 'bricks', crosser: 'crossings', pong: 'level', ringtoss: 'points', strength: 'points', ducks: 'tickets', darts: 'tickets', goldfish: 'tickets', pachinko: 'tickets' };
+const gameMark = (g, kind) => kind === 'shift' ? g.reward() : kind !== 'arcade' || !SCORE_UNIT[g.id] ? 0 : g.id === 'pong' ? g.score >= 7 ? g.level : 0 : g.id === 'pachinko' ? g.reward() : g.score;
+const gameMarkText = (id, kind, v) => kind === 'shift' ? fmt$(v) : id === 'pong' ? `LEVEL ${v}` : `${v}`;
+// a go's over: note it, and say how it compares. { best, isNew, first } (null for a game that keeps no score)
+function recordGame(g, kind, quit = false) { // (quit: walked out partway. The score counts; it isn't a loss at Pong)
+  const id = g.id;
+  gameRecords.plays[id] = (gameRecords.plays[id] || 0) + 1;
+  if (id === 'pong' && !quit) gameRecords.pong = g.score >= 7 ? Math.min(9, g.level + 1) : Math.max(1, g.level - 1);
+  if (kind !== 'shift' && (kind !== 'arcade' || !SCORE_UNIT[id])) return null;
+  const v = gameMark(g, kind), was = gameRecords.best[id] || 0;
+  if (v > was) gameRecords.best[id] = v;
+  return { best: Math.max(v, was), isNew: v > was, first: !was };
+}
+// who's on the board already
+const HOUSE_SCORES = {
+  snake: [['EVE', 45], ['MOX', 26], ['LEO', 12]], breakout: [['ZIG', 160], ['EVE', 90], ['BUN', 40]], crosser: [['MOX', 14], ['ADA', 8], ['LEO', 4]], pong: [['ACE', 6], ['EVE', 4], ['BUN', 2]],
+  ringtoss: [['SAL', 15], ['ADA', 11], ['LEO', 7]], strength: [['GUS', 30], ['MOX', 20], ['BUN', 9]], ducks: [['JOY', 60], ['LEO', 25], ['ADA', 12]], darts: [['ACE', 45], ['SAL', 24], ['JOY', 9]],
+  goldfish: [['MEI', 24], ['JOY', 13], ['KEN', 6]], pachinko: [['KEN', 60], ['MEI', 28], ['OTO', 12]],
+};
+// the top three with you among them, wherever your best puts you: [name, score, you?]
+function scoreBoard(id) {
+  const house = HOUSE_SCORES[id]; if (!house) return [];
+  const best = gameRecords.best[id];
+  return [...house.map(([n, v]) => [n, v, false]), ...best ? [['YOU', best, true]] : []].sort((a_, b) => b[1] - a_[1] || (b[2] ? 1 : -1)).slice(0, 3);
+}
+// the next thing on the prize counter your tickets don't cover yet
+function nextPrize(have = tickets) {
+  const p = PRIZES.find(([, cost]) => cost > have);
+  return p ? { id: p[0], cost: p[1], need: p[1] - have } : null;
+}
+
+// how to play. goal: the point of it, in one line. keys: what each control does, in the same words the status line
+// uses (SPACE, ARROWS...), so they turn into the right buttons for a pad or a phone. pays: what's in it for you.
+// tip: the thing you'd otherwise find out the hard way. act: what the big button on a phone says; pad: which arrows
+// the phone's direction pad needs ('all', 'lr', 'ud' or none).
+const GAME_GUIDE = {
+  snake: { goal: 'Eat the apples. Hit a wall or your own tail and it\'s over.', keys: [['ARROWS', 'turn']], pays: '2 tickets a point', tip: 'A gold $ is worth three, and it doesn\'t stay long.', pad: 'all' },
+  breakout: { goal: 'Knock out every brick and don\'t let the ball past you.', keys: [['LEFT/RIGHT', 'move the paddle'], ['SPACE', 'launch']], pays: '1 ticket for 2 bricks', tip: 'Catch the falling letters: W wide paddle, M more balls, S slow.', act: 'Launch', pad: 'lr' },
+  crosser: { goal: 'Get across the road to the green side. Four lives.', keys: [['ARROWS', 'one hop']], pays: '3 tickets a crossing, 2 a coin', tip: 'The grey strip in the middle is safe. Stop there and look.', pad: 'all' },
+  pong: { goal: 'Get the ball past the red paddle. First to seven.', keys: [['UP/DOWN', 'move your paddle']], pays: '2 tickets a point, 10 and up for a win', tip: 'Hit it with the end of your paddle for a steep angle. Win and the next one is harder.', pad: 'ud' },
+  ringtoss: { goal: 'Six rings. Drop them over the bottles.', keys: [['SPACE', 'throw']], pays: '4 tickets a point: front row 1, middle 2, back 3', tip: 'Yellow line: it\'ll ring it. Grey line: it\'ll probably clip the rim.', act: 'Throw' },
+  strength: { goal: 'Three swings. Send the puck up to the bell.', keys: [['SPACE', 'swing']], pays: 'up to 20 tickets a swing', tip: 'Swing as the meter reaches the top, and it isn\'t there long.', act: 'Swing' },
+  ducks: { goal: 'Hook three ducks. The tickets are written underneath.', keys: [['LEFT/RIGHT', 'slide the hook'], ['SPACE', 'dip it']], pays: '1 to 50 tickets a duck', tip: 'A miss costs nothing, so wait for a gold one.', act: 'Dip', pad: 'lr' },
+  darts: { goal: 'Three darts. Pop the balloons.', keys: [['ARROWS', 'aim'], ['SPACE', 'throw']], pays: '3 tickets a balloon, 15 more for a star, 6 more for three of a color', tip: 'Your hand wanders. Line it up, then wait for it to drift on.', act: 'Throw', pad: 'all' },
+  goldfish: { goal: 'Scoop fish before the paper net tears.', keys: [['ARROWS', 'steer the net'], ['HOLD SPACE', 'dip, let go to scoop']], pays: '2 to 10 tickets a fish, and one to take home', tip: 'The paper only wears in the water. Dip right under a fish and lift at once.', act: 'Dip (hold)', pad: 'all' },
+  pachinko: { goal: 'Fire balls into the red pocket and hope the reels match.', keys: [['HOLD SPACE', 'fire'], ['LEFT/RIGHT', 'aim'], ['E', 'cash out']], pays: '1 ticket each time you hit red, 10 for 777, 1 for every 8 balls you\'re up', tip: 'Stop whenever you like. It ends when the balls run out.', act: 'Fire (hold)', pad: 'lr' },
+  crane: { goal: 'One drop. Pick a prize up and it\'s yours.', keys: [['LEFT/RIGHT', 'move the claw'], ['SPACE', 'drop it']], pays: 'whatever you pick up', tip: 'Green line: you\'re square over it. The shark is heavy and slips.', act: 'Drop', pad: 'lr' },
+  serve: { goal: 'Slide a plate to each customer before they reach your end.', keys: [['UP/DOWN', 'change counter'], ['SPACE', 'slide a plate']], pays: '$1.10 a customer, plus tips and up to $4 for the hours', tip: 'A plate nobody catches breaks. Five in a row earns a tip; gold customers tip big and won\'t wait.', earns: '$20-60', act: 'Slide plate', pad: 'ud' },
+  tapper: { goal: 'Pour a full mug and slide it to each customer.', keys: [['UP/DOWN', 'change tap'], ['HOLD SPACE', 'pour, let go when it\'s full']], pays: '$1.30 a customer, plus tips and up to $4 for the hours', tip: 'Be at that bar to catch the empties they slide back.', earns: '$20-60', act: 'Pour (hold)', pad: 'ud' },
+  stock: { goal: 'Put each box on its own shelf, in any gap.', keys: [['ARROWS', 'move'], ['SPACE', 'shelve the box']], pays: '70c a box, plus up to $3 for the hours', tip: 'The box you\'re holding is at the bottom; the > shows its shelf.', earns: '$20-50', act: 'Shelve', pad: 'all' },
+  garden: { goal: 'Keep the plants alive for a minute.', keys: [['ARROWS', 'move'], ['SPACE', 'water, or pull weeds']], pays: '35c each time you catch a dry or weedy one, 60c for each alive at the end', tip: 'Weeds drink the water twice as fast. Pull those first.', earns: '$20-35', act: 'Water', pad: 'all' },
+  pickpocket: { goal: 'Stop the marker in the green three times.', keys: [['SPACE', 'stop it']], pays: 'what\'s in their pocket', tip: 'Miss once and they notice.', act: 'Now', crime: true },
+  shoplift: { goal: 'Pocket it while the clerk looks away.', keys: [['HOLD SPACE', 'pocket it']], pays: 'whatever you were looking at', tip: 'Let go the moment they start to turn. The bar keeps.', act: 'Pocket (hold)', crime: true },
+  lockpick: { goal: 'Set all four pins on the line.', keys: [['HOLD UP', 'push the pin'], ['SPACE', 'set it']], pays: 'what\'s inside', tip: 'Three slips, or 40 seconds, and it jams.', act: 'Set', pad: 'u', crime: true },
+  jailbreak: { goal: 'Get to the door (D) without stepping in the light.', keys: [['ARROWS', 'sneak']], pays: 'your freedom', tip: 'The $ is everything they took off you, if you dare.', pad: 'all', crime: true },
+  boxing: { goal: 'Make them miss, then hit back. Three knockdowns wins it.', keys: [['LEFT/RIGHT', 'slip a punch'], ['DOWN', 'block (hold)'], ['UP', 'hit the head'], ['SPACE', 'hit the body']], pays: 'the purse', tip: 'A flashing glove is a punch coming. Hit whichever half their gloves aren\'t covering.', act: 'Body', pad: 'lr' },
+  mahjong: { goal: 'Collect four sets of three and a pair, before anyone else.', keys: [['LEFT/RIGHT', 'pick a tile'], ['SPACE', 'throw it away'], ['UP', 'declare a win']], pays: 'the $20 pot, for a $5 seat', tip: 'A set is three the same, or 1-2-3 in one suit. The dots mark a sensible tile to throw.', act: 'Throw', pad: 'lr' },
+  blackjack: { goal: 'Get closer to 21 than the dealer without going over.', keys: [['UP', 'hit: another card'], ['SPACE', 'deal, then stand'], ['DOWN', 'double: one card, twice the bet']], pays: 'your bet again, or 3 to 2 on a blackjack', tip: 'The dealer always draws to 17. UP/DOWN changes your bet between hands.' },
+  roulette: { goal: 'Pick where the ball will land.', keys: [['LEFT/RIGHT', 'pick a bet'], ['UP/DOWN', 'change the stake'], ['SPACE', 'spin']], pays: 'the odds under each bet', tip: 'Red, black, odd and even come up nearly half the time. A single number pays 35 to 1.' },
+  slots: { goal: 'Match three across the middle.', keys: [['SPACE', 'pull'], ['UP/DOWN', 'change the bet']], pays: 'the table under the reels', tip: 'One cherry is half your bet back. Over time the house wins.' },
+  cook: { goal: 'Keep the heat in the green till it\'s done.', keys: [['HOLD SPACE', 'heat'], ['UP', 'flip or stir when it says'], ['DOWN', 'add when it says']], pays: 'a hot dish; cooked perfectly, it fills you longer', tip: 'Let go to cool it down. Taking it off early wastes nothing.' },
+  workshop: { goal: 'Keep the rotor in the green till the batch is sealed.', keys: [['HOLD SPACE', 'power'], ['UP', 'vent when it says'], ['DOWN', 'seal when it says']], pays: 'better quality sells for more', tip: 'Let go of the power to bring it down.' },
+  market: { goal: 'Buy low, sell high.', keys: [['UP/DOWN', 'pick a stock'], ['RIGHT', 'buy'], ['LEFT', 'sell'], ['SPACE', 'how many at a time']], pays: 'whatever you make, less $1 a trade', tip: 'Prices keep moving while you\'re away.' },
+};
+// what the ones on wages usually come to, for the shop counter
+const shiftEarns = id => GAME_GUIDE[id]?.earns || 'paid';
 // ===== the stock market: a handful of the city's companies, their prices moving through the trading day (9:30 to 4,
 // Monday to Friday), a jump overnight, and now and then a piece of news that sends one up or down hard. Buy and sell
 // at the exchange downtown (exchange.js has the building and the trading floor); your shares are kept in the save.
@@ -18124,7 +18300,7 @@ function nativeMouseCapture(active) {
 // on a touch screen the buttons say what they do, so "E: talk" reads "talk" and "1: Canal St" just "Canal St"
 const keyless = s => TOUCH ? s.replace(/(^|\s)[A-Z0-9](?: \(([^)]*)\))?: /g, (m, sp, note) => sp + (note ? note + ': ' : '')) : s;
 function lockMouse() { // take the mouse (refused or impossible: a click will do it, or there's no mouse at all)
-  if (TOUCH) return;
+  if (TOUCH || game) return; // (a minigame is all keys: its buttons want the pointer loose)
   if (NATIVE_MOUSE_APP) {
     const request = ++desktopMouseRequest;
     desktopMouseWanted = true;
@@ -35034,6 +35210,31 @@ function drawDrugVision() {
     memory.drawImage(source,0,0);memory.globalAlpha=1;drugVisionTrailReady=true;
   } else drugVisionTrailReady=false;
 }
+// ===== the first few minutes: one pointer at a time at the top of the screen, gone once you've done it. Only for a
+// new game (spawn-points.js starts them; the pause menu can bring them back), and never in your way: each one ticks
+// itself off whenever you happen to do it, and the help-line setting hides them with the rest.
+let firstSteps = null; // { at: which one, x, y, a: where you were when it came up } or null: done, or an old save
+const FIRST_STEPS = [
+  { text: () => CONTROLLER.active ? 'Left stick to walk, right stick to look around.' : TOUCH ? 'Left thumb to walk, drag on the right to look around.' : 'W A S D to walk, move the mouse to look around. Click the city if the mouse does nothing.',
+    done: s => mapDistance({ x: px, y: py }, s) > 2.5 },
+  { text: () => `Walk up to a door, a person or a parked car: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.`,
+    done: s => mode !== 'walk' || panelOpen() || s.used },
+  { text: () => `Open the map (${CONTROLLER.active ? 'View' : TOUCH ? 'Map' : 'M'}) and pick somewhere under "Things to do". Set a waypoint and follow it.`,
+    done: () => bigMapOpen() || !!mapWaypoint },
+  { text: () => `Make some money or spend some: play an arcade cabinet, or work a shift at the counter of a diner, bar or shop${TOUCH ? '' : CONTROLLER.active ? ' (Y for actions)' : ' (J)'}.`,
+    done: () => !!game },
+];
+const firstStepsOn = () => !!firstSteps && settings.help && !freecam;
+const firstStepText = () => `FIRST STEPS ${firstSteps.at + 1}/${FIRST_STEPS.length}: ${FIRST_STEPS[firstSteps.at].text()}`;
+function firstStepsAgain() { firstSteps = { at: 0, x: px, y: py }; }
+const firstStepsSave = () => firstSteps ? firstSteps.at : -1;
+function firstStepsLoad(at) { firstSteps = Number.isInteger(at) && at >= 0 && at < FIRST_STEPS.length ? { at, x: px, y: py } : null; }
+function stepFirstSteps() {
+  if (!firstSteps || !FIRST_STEPS[firstSteps.at].done(firstSteps)) return;
+  const at = firstSteps.at + 1;
+  if (at < FIRST_STEPS.length) { firstSteps = { at, x: px, y: py }; return; }
+  firstSteps = null; say('That\'s the basics. Everything else is under Controls in the pause menu.', 5);
+}
 // a readout over the view: its letters stay out of the fog (the street behind them doesn't)
 let hudReadouts=[];
 const dashText = (r, c, s, col) => { if(uiScale()!==1){hudReadouts.push({r,c,s,col,fs:FS,width:cw,rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
@@ -35277,7 +35478,7 @@ function promptText() {
     if (room.kind === 'storage' && nearKeeper()) return `E: your storage unit (${stored.length} stored)`;
     if (room.kind === 'hospital' && nearKeeper() && needs.health < maxHealth() - 5) return `E: get patched up (${fmt$(NURSE_FEE)})`;
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
-    if (nearKeeper() && stockFor(room.kind, room.word).length) return room.line ? `"${room.line}"   E: shop` : 'E: shop';
+    if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
     return '';
@@ -35510,7 +35711,7 @@ function drawHudInformation(worldFS){
     : settings.help && mode === 'air' ? (PLANE_TYPES[pilot.type].heli ? 'R/F up & down | V: camera | E: get out (landed)' : 'MOUSE: fly | W/S throttle | V: camera | E: get out (stopped)')
     : settings.help && heldGun() ? 'hold right click: aim | R reload | Esc: pause, all controls'
     : settings.help && (mode === 'drive' || mode === 'taxi') ? 'Esc: pause, all controls' // (the car's own controls are in the prompt under it)
-    : settings.help ? `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
+    : settings.help ? firstStepsOn() ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
   const help=CONTROLLER.active ? (settings.help?CONTROLLER.hint:'') : keyboardHelp;
   // on a phone the buttons take the top right: the text stays left of them, or, if that leaves it too little room (a
   // phone held upright), goes underneath them
@@ -35518,7 +35719,7 @@ function drawHudInformation(worldFS){
   const top=baseTop,maxW=top?cv.width-12:beside;
   const lines = [...wrapText(`${weekday()} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}  ${season()}, ${weather}${hurrying() ? '  >> x40' : ''}   ${fmt$(money)}${where ? '   ' + where : ''}`, maxW),
                  ...(help ? wrapText(help, maxW) : [])];
-  const task_ = [...(fishingCompetitionStatus()?wrapText(fishingCompetitionStatus(),maxW):[]),...(task ? wrapText('TASK: ' + taskText(), maxW) : []),...(courierJob?wrapText(courierText(),maxW):[])];
+  const task_ = [...(firstStepsOn()?wrapText(firstStepText(),maxW):[]),...(fishingCompetitionStatus()?wrapText(fishingCompetitionStatus(),maxW):[]),...(task ? wrapText('TASK: ' + taskText(), maxW) : []),...(courierJob?wrapText(courierText(),maxW):[])];
   const meters = needMeters(),alert=needsAlert(),alertLines=alert?wrapText(alert.text,maxW):[];
   const alertHeight=alertLines.length?(FS+4)*alertLines.length+8:0;
   hudBottom = top + (lines.length + task_.length + 1) * FS + 14 + alertHeight;
@@ -39333,7 +39534,7 @@ function gameplayLoop(owner, key, volume, pan = 0, rate = 1, cutoff = 12000) {
 function tickGameplayAudio() {
   if (!gameplayAudioAllowed()) return hushGameplayAudio();
   const active = new Set();
-  const cooking = game?.kind === 'cook' && !game.g.over ? game.g : null;
+  const cooking = game?.kind === 'cook' && !game.g.over && !game.card ? game.g : null;
   if (cooking) {
     const heat = cooking.state().heat;
     if (heat > .35) { active.add(cooking); gameplayLoop(cooking, 'sizzle', clamp((heat - .2) / .8, 0, 1)); }
@@ -39639,6 +39840,15 @@ const MENU_CSS = `
   #courier-board .item .k,#busted .item .k{grid-row:1/span 2;}
   #courier-board .item .lead,#busted .item .lead{display:none;}
   #courier-board .item .v,#busted .item .v{grid-column:2;font-size:14px;white-space:normal;overflow-wrap:anywhere;color:#cad7cd;}
+  .menu .pause-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px;margin-bottom:10px;border-bottom:1px solid #35423f;}
+  .menu .pause-tabs button{font-size:14px;min-height:44px;padding:8px 12px;border:1px solid #3e4c49;color:#afbfbb;}
+  .menu .pause-tabs button[aria-pressed=true]{background:#b8d9ca;color:#14231c;border-color:#b8d9ca;}
+  .menu .pause-tabs button:focus-visible{outline:2px solid #d1f5df;outline-offset:2px;}
+  .menu [data-pause-section][hidden]{display:none;}
+  #prizes .panel{width:min(520px,calc(100vw - 32px));}
+  #prizes .item .v{text-align:right;}#prizes .item small{display:block;font-size:13px;color:#a1ada8;}
+  #prizes .prize-next{position:relative;display:flex;justify-content:space-between;gap:12px;padding:9px 12px;margin:0 0 12px;border:1px solid #465452;background:#0e1314;overflow:hidden;}
+  #prizes .prize-next span{position:relative;z-index:1;}#prizes .prize-next i{position:absolute;inset:0 auto 0 0;background:#2f4c42;}
   .menu .panel { overflow-x: hidden; }
   .menu .slider { min-width: 0; overflow: hidden; }
   @media (max-width: 520px), (pointer: coarse) { /* touch or narrow screens: scroll down, never sideways */
@@ -39872,6 +40082,8 @@ function buildPause() {
     <div class="panel" role="dialog" aria-label="Paused" style="width: min(520px, calc(100vw - 32px))">
       <h1>Paused</h1>
       <p class="sub">ASCII City</p>
+      <nav class="pause-tabs" aria-label="Pause menu sections">${[['game', 'Game'], ['sound', 'Sound'], ['view', 'Comfort & view'], ['input', 'Driving & input'], ['more', 'More']].map(([id, label], k) => `<button data-pause-tab="${id}" aria-pressed="${!k}">${label}</button>`).join('')}</nav>
+      <section data-pause-section="game">
       <button class="item" data-act="resume">Resume</button>
       <button class="item" data-act="controls">Controls <span class="k" style="margin-left:auto">reference</span></button>
       <button class="item" data-act="map">Map of the city</button>
@@ -39880,20 +40092,21 @@ function buildPause() {
       <button class="item" data-act="cancel-courier" style="display:none">Cancel courier delivery</button>
       <button class="item" data-act="end-emergency" style="display:none">Finish emergency shift</button>
       <button class="item" data-act="cancel-fare" style="display:none">Cancel this fare</button>
-      <button class="item" data-act="newgame">Start over</button>
-      <button class="item" data-act="dev">Dev tools <span class="k" style="margin-left:auto">F2</span></button>
       <div style="display:flex;gap:12px;flex-wrap:wrap">
         <button class="item" data-act="screenshot" style="width:auto;flex:1">Take screenshot <span class="k" style="margin-left:auto">F12</span></button>
         <button class="item" data-act="screenshot-folder" style="width:auto;display:${ASCII_CITY_DESKTOP_APP ? 'flex' : 'none'}">Open screenshot folder</button>
       </div>
       <p class="sub">${ASCII_CITY_DESKTOP_APP ? 'Saved as PNGs in Screenshots beside the game executable.' : 'Screenshots download as PNGs.'}</p>
-      <a class="item" data-desktop-download href="https://github.com/Evelyn225/emergent-toys/releases/latest/download/ASCII-City-Setup.exe" target="_blank" rel="noopener" style="display:${!ASCII_CITY_DESKTOP_APP && !MOBILE_BROWSER ? 'flex' : 'none'}">Download Windows app <span class="k" style="margin-left:auto">desktop</span></a>
       <button class="item" data-act="fullscreen" style="display:${ASCII_CITY_DESKTOP_APP ? 'flex' : 'none'}">Fullscreen <span class="k" style="margin-left:auto">F11</span></button>
       <button class="item" data-act="update" style="display:${ASCII_CITY_DESKTOP_APP ? 'flex' : 'none'}">Check for updates</button>
       <p class="sub" data-update-status style="display:${ASCII_CITY_DESKTOP_APP ? 'block' : 'none'}"></p>
-      <h2>sound</h2>
+      ${ASCII_CITY_DESKTOP_APP ? '<button class="item" data-act="quit">Quit game</button>' : '<a class="item" href="index.html">Quit to Eve Net</a>'}
+      </section>
+      <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
+      </section>
+      <section data-pause-section="view" hidden>
       <h2>comfort</h2>
       ${toggle('calmFx', 'Reduce flashing and motion')}
       ${toggle('centerDot', 'Centre dot')}
@@ -39908,6 +40121,8 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
+      </section>
+      <section data-pause-section="input" hidden>
       <h2>driving</h2>
       ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
       ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
@@ -39923,9 +40138,14 @@ function buildPause() {
       ${slider('controllerSteering', 'Steering response', .5, 2, .1)}
       ${toggle('controllerInvertY', 'Invert controller look')}
       ${toggle('controllerVibration', 'Controller vibration')}
-
-      <h2></h2>
-      ${ASCII_CITY_DESKTOP_APP ? '<button class="item" data-act="quit">Quit game</button>' : '<a class="item" href="index.html">Quit to Eve Net</a>'}
+      </section>
+      <section data-pause-section="more" hidden>
+      <a class="item" data-desktop-download href="https://github.com/Evelyn225/emergent-toys/releases/latest/download/ASCII-City-Setup.exe" target="_blank" rel="noopener" style="display:${!ASCII_CITY_DESKTOP_APP && !MOBILE_BROWSER ? 'flex' : 'none'}">Download Windows app <span class="k" style="margin-left:auto">desktop</span></a>
+      <button class="item" data-act="firststeps">Show the first steps again</button>
+      <button class="item" data-act="dev">Dev tools <span class="k" style="margin-left:auto">F2</span></button>
+      <h2>danger zone</h2>
+      <button class="item" data-act="newgame">Start over</button>
+      </section>
     </div>`);
   const show = () => {
     const fullscreen = el.querySelector('[data-act="fullscreen"]');
@@ -39960,6 +40180,8 @@ function buildPause() {
   el.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.pauseTab) return pauseTab(b.dataset.pauseTab);
+    if (b.dataset.act === 'firststeps') { firstStepsAgain(); closePause(true); }
     if (b.dataset.act === 'fullscreen') toggleDesktopFullscreen();
     if (b.dataset.act === 'screenshot') takeScreenshot();
     if (b.dataset.act === 'screenshot-folder') openScreenshotFolder();
@@ -39983,6 +40205,13 @@ function buildPause() {
   return el;
 }
 
+
+// one section at a time: what you came for first, the settings by kind, and the drastic things out of the way
+function pauseTab(id) {
+  for (const b of pauseEl.querySelectorAll('[data-pause-tab]')) b.setAttribute('aria-pressed', String(b.dataset.pauseTab === id));
+  for (const s of pauseEl.querySelectorAll('[data-pause-section]')) s.hidden = s.dataset.pauseSection !== id;
+  resetStartOver();
+}
 
 // A separate reference screen keeps the pause/settings menu compact.
 let controlsEl = null;
@@ -40075,7 +40304,7 @@ function openControls() {
           <b>Grind balance</b><span>Use A/D to move the balance marker toward the centre. With the right stick or a right-mouse drag, left/right balances and forward/back shifts nose/tail pressure.</span>
           <b>Manual balance</b><span>Adjust forward/back pressure to keep the balance marker centred. With a mouse, the starting drag sets neutral; keep right-click held and move gently forward/back to correct. A/D steers; it doesn’t balance a manual.</span>
       </div></section>
-        <footer class="controls-footer">Game paused · Settings are available in the pause menu</footer>
+        <footer class="controls-footer">Game paused · Settings are in the pause menu's tabs</footer>
       </div>`);
     // Each binding is a single, aligned row, even when its explanation wraps.
     controlsEl.querySelectorAll('.keys').forEach(list => {
@@ -40107,7 +40336,7 @@ function openPause() {
   releaseHeldMouse();
   if (paused) return;
   pauseEl = pauseEl || buildPause();
-  resetStartOver();
+  pauseTab('game');
   paused = true;
   cancelTransitAnnouncements();
   for (const k in K) K[k] = 0; // nothing held down while we're away
@@ -40131,7 +40360,7 @@ document.addEventListener('pointerlockchange', () => {
   const wasLocked=browserMouseObservedLocked;browserMouseObservedLocked=!!document.pointerLockElement;
   // Capture requests can finish after a menu has opened. Release that late
   // capture deliberately, and ignore duplicate notifications of an old loss.
-  if(browserMouseObservedLocked&&paused){releaseMouse();return;}
+  if(browserMouseObservedLocked&&(paused||game)){releaseMouse();return;}
   if(consumeMouseRelease())return;
   if (wasLocked&&!browserMouseObservedLocked && !desktopMouseCaptured && !paused && (freecam || !sleep && !game)) openPause();
 });
@@ -41590,13 +41819,14 @@ function mapDirectory() {
 function mapFilteredPlaces() {
   if(net.on||BIGMAP.places.some(p=>p.kind==='player'))netRefreshMapPlaces();
   const q=BIGMAP.query.trim().toLowerCase(),origin=mapPlayerLocation();
-  const key=`${q}|${BIGMAP.category}|${origin.x}|${origin.y}`;
+  const key=`${q}|${BIGMAP.category}|${origin.x}|${origin.y}|${Math.floor(tod*4)}`; // (what is open changes the order)
   if(mapPlaceCache?.places===BIGMAP.places&&mapPlaceCache.key===key)return mapPlaceCache.results;
   const results=BIGMAP.places.filter(p=>(BIGMAP.category==='all'?(p.category!=='area'||q):p.category===BIGMAP.category)&&
     (!q||`${p.name} ${p.description} ${p.category}`.toLowerCase().includes(q)))
     .sort((a,b)=>{
       const av=a.virtual||a.x===null,bv=b.virtual||b.x===null;
       if(av!==bv)return av?1:-1;if(av)return a.name.localeCompare(b.name);
+      const ac=a.shop&&!openAt(a.shop,tod),bc=b.shop&&!openAt(b.shop,tod);if(BIGMAP.category!=='all'&&!q&&ac!==bc)return ac?1:-1; // (somewhere you can go now, before somewhere shut)
       return mapDistance(origin,a)-mapDistance(origin,b)||a.name.localeCompare(b.name);
     });
   mapPlaceCache={places:BIGMAP.places,key,results};return results;
@@ -42791,7 +43021,7 @@ function openShop(title, stock, vendor = null) {
   const rate = SELL_RATE[title], sells = rate ? inv.map((it, k) => { const p = sellPrice(it, rate), bin = binnable(it, rate);
     return `<button class="item" data-sell="${k}" ${p || bin ? '' : 'disabled'}><span class="k">${k < 9 ? '^' + (k + 1) : ''}</span><span data-preview-slot="${k}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${p ? fmt$(p) : bin ? 'bin it' : 'no'}</span></button>`; }).join('') || '<p class="sub" style="padding-left:18px">Nothing to sell.</p>' : '';
   const work = shiftHere();
-  const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">paid</span></button>` : '';
+  const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">about ${shiftEarns(work)}</span></button>` : '';
   showPanel(shopEl, `<h1>${title[0] + title.slice(1).toLowerCase()}</h1><p class="sub">${fmt$(money)} on you &middot; carrying ${inv.length}/${INV_SIZE}</p>
     ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
@@ -42811,11 +43041,11 @@ function shopSell(k) {
 }
 const closeShop = () => hidePanel(shopEl);
 // work going here? (a room's counter, not a street cart; one shift a visit)
-const shiftHere = () => mode === 'room' && !shopCtx.vendor && !room.worked && SHIFT_FOR[room.kind] || null;
-function startShift() {
-  const id = shiftHere();
+const shiftHere = (ctx = shopCtx) => mode === 'room' && !ctx?.vendor && !room.worked && SHIFT_FOR[room.kind] || null;
+function startShift(ctx = shopCtx) { // (ctx null: straight from the counter, without opening the shop)
+  const id = shiftHere(ctx);
   if (!id) return;
-  room.worked = true; closeShop(); startGame(id, 'shift', room.word);
+  room.worked = true; if (shopEl) closeShop(); startGame(id, 'shift', room.word);
 }
 function openInventory() {
   invEl = invEl || panel('inventory');
@@ -46438,44 +46668,101 @@ let game = null; // { g, kind: 'arcade' | 'shift' | 'bout' | ..., paid, pressed:
 
 const GAME_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up',
                     ArrowDown: 'down', KeyS: 'down', Space: 'act', Enter: 'act' };
-function startGame(id, kind, word = '', opts) { // word: the shop's sign, for what's on its shelves; opts: the game's own (the ring's fighter)
-  for (const k in K) K[k] = 0;
-  game = { g: GAMES[id](Math.random, word, opts), kind, paid: false, pressed: {} }; // (the mouse stays locked: it just doesn't turn you)
+// The how-to-play card before a game. Test automation starts straight in, the way a fresh game always spawns on the
+// same corner for it (spawn-points.js); ?cards shows them there too.
+const GAME_CARDS = !navigator.webdriver || new URLSearchParams(location.search).has('cards');
+const RESULT_HOLD = 700; // ms a result ignores SPACE for: you were probably still hammering it
+const newGameFx = () => ({ shake: 0, flash: 0, col: 0, pops: [], combo: 0, comboT: 0 });
+let gameMouse = false; // the mouse was let go for a game, to take back after
+// which card a game opens with: the full one the first time you play it; after that a short one for the games against
+// a clock, so nothing's started till you're ready. The tables and the rest get on with it
+function gameCard(id, kind) {
+  if (!GAME_CARDS || !GAME_GUIDE[id] || typeof net !== 'undefined' && net.picking) return null; // (another player's pocket won't wait)
+  return !gameRecords.seen[id] ? 'intro' : ['arcade', 'shift', 'bout'].includes(kind) ? 'ready' : null;
 }
-// keys while a game's up; true if handled (every key is, while playing)
-function gameKey(e) {
-  if (!game) return false;
-  const k = GAME_KEYS[e.code];
-  if (k || e.code === 'Escape' || e.code === 'KeyE') e.preventDefault?.(); // Space must not activate the menu button that started the game.
-  if (k) K[e.code] = 1; // held, for the paddle (keyup clears it as usual)
+function startGame(id, kind, word = '', opts, again = false) { // word: the shop's sign, for what's on its shelves; opts: the game's own (the ring's fighter)
+  for (const k in K) K[k] = 0;
+  const o = { ...(TOUCH && innerWidth < innerHeight ? { tall: true } : {}), ...(id === 'pong' ? { level: gameRecords.pong } : {}), ...opts };
+  game = { g: GAMES[id](Math.random, word, o), kind, paid: false, pressed: {}, card: again ? null : gameCard(id, kind), startedAt: msgText, fx: newGameFx(), mute: new Set() };
+  gameMouse = true; releaseMouse(); // the games are all keys: with the mouse loose, their buttons can be clicked
+}
+// what walking away right now would cost, or '' if nothing (then there's no need to ask)
+function gameLeaveCost(g = game.g) {
+  if (g.over || game.card === 'intro' && game.kind !== 'table') return '';
+  if (game.kind === 'casino') return g.inRound() ? `Leave now and you lose your ${fmt$(g.bet)} bet.` : '';
+  if (game.kind === 'table') return `Leave now and you lose your ${fmt$(MJ_BUYIN)} stake.`;
+  if (game.kind === 'bout') return 'Leave now and your corner throws in the towel. That\'s a loss.';
+  if (game.kind === 'show') return 'Leave now and there\'s no refund.';
+  if (game.kind === 'shift') return game.card === 'ready' ? '' : `Clock off now and you're paid ${fmt$(g.reward())} for what you've done.`;
+  return '';
+}
+// what a go costs: a credit at most things, more for a paper net or a seat at the tiles
+const gameFee = (kind, id) => kind === 'table' ? MJ_BUYIN : kind !== 'arcade' ? 0 : id === 'goldfish' ? GOLDFISH_FEE : CREDIT;
+function closeGameCard(code) { // on with it. The key that closed the card isn't a move
+  if (game.card === 'intro') { gameRecords.seen[game.g.id] = 1; saveGame(); }
+  game.card = null; game.pressed = {};
+  for (const c in GAME_KEYS) { if (K[c]) game.mute.add(c); K[c] = 0; }
+  if (code) game.mute.add(code);
+}
+function pauseGame() { if (game && !game.g.over && !game.card) { game.card = 'pause'; for (const c in GAME_KEYS) K[c] = 0; } }
+addEventListener('blur', pauseGame); // (looking at something else: nobody serves your tables while you do)
+function leaveGame() { // walk away: a shift pays for what you did, a game its tickets; a crime you just don't do
+  const g = game.g;
+  if (game.kind === 'market') { game = null; return; }
+  if (game.kind === 'show') { game = null; say('You leave mid-song. No refunds.', 3); return; }
+  if (game.kind === 'casino') { if (g.inRound()) say('You leave mid-hand and lose your bet.', 3); game = null; return; }
+  if (game.kind === 'crime') { const cb = game.onDone; game = null; cb('abort'); return; }
+  if (game.kind === 'cook') { game = null; say('You take it off the heat. Nothing\'s wasted.', 2); return; } // (cooking.js: nothing's used till it's done)
+  if (game.kind === 'workshop') { game = null; workshopRun = null; say('Machine off. You keep your supplies.', 3); return; }
+  if (game.kind === 'arcade' && game.card && game.card !== 'pause') { earn(gameFee('arcade', g.id)); game = null; say('You get your money back.', 2); return; } // (never started it)
+  if (game.kind === 'table' && game.card === 'intro') { earn(MJ_BUYIN); game = null; say('You get up before the first tile. Your stake comes back.', 3); return; }
+  if (game.kind === 'shift' && game.card && game.card !== 'pause') { game = null; if (mode === 'room') room.worked = false; say('Maybe later.', 2); return; }
+  finishGame(true); game = null;
+}
+// keys while a game's up; true if handled (every key is, while playing). button: from a button you clicked on, so it
+// means it, whatever's just happened
+function gameKey(e, button = false) {
+  if (!game || paused && pauseEl?.style.display === 'flex' || controlsOpen()) return false;
+  game.mute ||= new Set();
+  const k = GAME_KEYS[e.code], leave = e.code === 'KeyE', esc = e.code === 'Escape';
+  if (k || esc || leave) e.preventDefault?.(); // Space must not activate the menu button that started the game.
+  if (e.repeat && game.mute.has(e.code)) return true; // (still leaning on the key that started it)
+  game.mute.delete(e.code);
+  if (k && !game.card) K[e.code] = 1; // held, for the paddle (keyup clears it as usual)
   if (e.repeat) return true;
   if (game.g.over) { // the results screen: go again, or walk away
+    if (k === 'act' && !button && !(performance.now() - game.doneAt > RESULT_HOLD)) return true; // you can't have read it yet
     if (game.kind === 'cook') { // Heat is still Space/Enter: it must never dismiss the finished dish.
-      if (e.code === 'KeyE' || e.code === 'Escape') game = null;
+      if (leave || esc) game = null;
       return true;
     }
-    if ((k === 'act') && game.kind === 'arcade') { if (pay(CREDIT)) { const id = game.g.id; startGame(id, 'arcade'); } else say(`You can't afford a credit (${fmt$(CREDIT)}).`); }
-    else if (k === 'act' && game.kind === 'table') { if (pay(MJ_BUYIN)) startGame(game.g.id, 'table'); else say(`You can't afford the buy-in (${fmt$(MJ_BUYIN)}).`); } // another hand
-    else if (e.code === 'Escape' || e.code === 'KeyE' || k === 'act') game = null;
+    const cost = gameFee(game.kind, game.g.id);
+    if (k === 'act' && cost) {
+      if (pay(cost)) { startGame(game.g.id, game.kind, '', undefined, true); game.mute.add(e.code); }
+      else say(`You can't afford ${game.kind === 'table' ? 'the buy-in' : 'another go'} (${fmt$(cost)}). You have ${fmt$(money)}.`, 4);
+    } else if (esc || leave || k === 'act') game = null;
     return true;
   }
-  if (e.code === 'Escape' || e.code === 'KeyE') { // walk away: a shift pays for what you did, a game its tickets; a crime you just don't do
-    if (game.kind === 'market') { game = null; return true; }
-    if (game.kind === 'show') { game = null; say('You leave mid-song. No refunds.', 3); return true; }
-    if (game.kind === 'casino') { if (game.g.inRound()) say('You leave mid-hand and lose your bet.', 3); game = null; return true; }
-    if (game.kind === 'crime') { const cb = game.onDone; game = null; cb('abort'); return true; }
-    if (game.kind === 'cook') { game = null; say('You take it off the heat. Nothing\'s wasted.', 2); return true; } // (cooking.js: nothing's used till it's done)
-    if (game.kind === 'workshop') {game=null;workshopRun=null;say('Machine off. You keep your supplies.',3);return true;}
-    finishGame(true); game = null; return true;
+  if (game.card) { // how to play, ready, or paused: SPACE gets on with it, E walks away
+    if (k === 'act' || esc && game.card === 'pause') closeGameCard(e.code);
+    else if (leave || esc) leaveGame();
+    return true;
   }
+  if (esc && game.kind !== 'crime') { pauseGame(); return true; }
+  if (leave || esc) { if (gameLeaveCost()) pauseGame(); else leaveGame(); return true; }
   if (k) game.pressed[k + 'P'] = 1;
   return true;
 }
 function finishGame(quit) {
+  payGame(quit);
+  if (game) game.lastWord = msgText; // (what it said about it: the result card says it better)
+}
+function payGame(quit) {
   const g = game.g;
   g.over = true;
   if (game.paid) return;
-  game.paid = true;
+  game.paid = true; game.doneAt = performance.now();
+  if (!quit || game.kind === 'shift' || game.kind === 'arcade') game.record = recordGame(g, game.kind, quit);
   if (game.kind === 'crime') { game.closeT = T + 0.8; game.onDone(g.success); return; } // (and the screen closes a moment later)
   if (game.kind === 'cook') { game.onDone(g.result); return; } // (dished up: cooking-ui.js)
   if (game.kind === 'workshop') {game.onDone(g.result);return;}
@@ -46490,6 +46777,7 @@ function finishGame(quit) {
     return;
   }
   if (game.kind === 'arcade' && g.prize) { // the crane dropped something in the chute
+    game.bagFull = inv.length >= INV_SIZE;
     if (g.id === 'goldfish') { tickets += r; const got = inv.length < INV_SIZE; if (got) carryItem({ id: g.prize, uses: 0 }); say(`${r} tickets and a goldfish${got ? '' : ' (bag full: it goes back)'}.`, 4); }
     else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`You won ${aOrSome(ITEMS[g.prize].name)}!`, 4); }
     else say(`You won ${aOrSome(ITEMS[g.prize].name)}, but your bag is full.`, 4);
@@ -46498,26 +46786,42 @@ function finishGame(quit) {
 }
 function stepGame(dt) {
   const g = game.g;
+  if (game.card) return;
   if (g.over) { if (!game.paid) finishGame(false); if (game && game.closeT && T > game.closeT) game = null; return; }
   const keys = { ...game.pressed };
   for (const code in GAME_KEYS) if (K[code]) keys[GAME_KEYS[code]] = 1;
   game.pressed = {};
+  const was = g.score; g.at = g.pop = null;
   const ev = g.step(dt, keys);
+  gameFx(ev, g, g.score - was, dt);
   if (game.kind === 'casino') for (const e of ev) { // the casino: your stake on the table, your winnings back
     if ((e === 'stake' || e === 'double') && !pay(g.bet)) g.refused();
     if (e === 'payout') earn(g.win);
   }
   if (game.kind === 'show') for (const e of ev) if (e === 'tip' && !pay(1)) g.noCash();
-  if (actx) for (const e of new Set(ev)) sfxGame(e);
+  if (actx) for (const e of new Set(ev)) sfxGame(e, game.fx.combo);
   if (g.over) finishGame(false);
 }
-// blips and buzzes
-function sfxGame(e) {
+// what a score or a slip looks like: the bezel flashes, a slip knocks the cabinet, and a +N floats up from where it
+// happened. Several quickly in a row climb in pitch (sfxGame). None of the moving about with calm effects on.
+function gameFx(ev, g, won, dt) {
+  const fx = game.fx ||= newGameFx(), has = (...l) => l.some(e => ev.includes(e));
+  fx.shake = Math.max(0, fx.shake - dt); fx.flash = Math.max(0, fx.flash - dt); fx.comboT -= dt;
+  for (const p of fx.pops) p.t -= dt;
+  if (fx.pops.length) fx.pops = fx.pops.filter(p => p.t > 0);
+  if (has('miss', 'die', 'break', 'angry', 'wrong')) { fx.shake = 0.22; fx.flash = 0.25; fx.col = RED; fx.combo = 0; }
+  else if (has('clear', 'score')) { fx.flash = 0.35; fx.col = YEL; }
+  if (has('eat', 'brick', 'serve', 'place')) { fx.combo = fx.comboT > 0 ? Math.min(12, fx.combo + 1) : 0; fx.comboT = 1.4; }
+  if (g.at) fx.pops.push({ x: g.at[0], y: g.at[1], s: g.pop || `+${won}`, t: 0.8 });
+}
+// blips and buzzes. combo: how many you've had in quick succession, up a semitone each
+function sfxGame(e, combo = 0) {
   if (game && game.kind === 'cook' && sfxCook(e)) return; // (the pan's own noises: cooking-ui.js)
   if (game && game.kind === 'workshop' && sfxWorkshop(e)) return; // (the bench's: workshop-ui.js)
   const at = actx.currentTime, sq = (f, len, gain = 0.05) => tone(at, f, len, gain, 'square');
-  if (e === 'eat' || e === 'place' || e === 'serve') { sq(880, 0.06); tone(at + 0.06, 1320, 0.08, 0.05, 'square'); }
-  else if (e === 'brick') sq(660 + Math.random() * 200, 0.05);
+  up = 2 ** (combo / 12);
+  if (e === 'eat' || e === 'place' || e === 'serve') { sq(880 * up, 0.06); tone(at + 0.06, 1320 * up, 0.08, 0.05, 'square'); }
+  else if (e === 'brick') sq(660 * up, 0.05);
   else if (e === 'paddle' || e === 'wall' || e === 'hop' || e === 'slide' || e === 'launch') sq(e === 'paddle' ? 440 : e === 'hop' ? 520 : 330, 0.03, 0.035);
   else if (e === 'score' || e === 'clear') [523, 659, 784, 1047].forEach((f, k) => tone(at + k * 0.08, f, 0.1, 0.05, 'square'));
   else if (e === 'miss' || e === 'die' || e === 'break' || e === 'angry' || e === 'wrong') { tone(at, 160, 0.25, 0.08, 'sawtooth'); tone(at + 0.12, 110, 0.3, 0.07, 'sawtooth'); }
@@ -46525,17 +46829,20 @@ function sfxGame(e) {
   else if (e === 'end') [784, 659, 523].forEach((f, k) => tone(at + k * 0.1, f, 0.12, 0.05, 'square'));
 }
 
-// on a phone the buttons keep part of the screen (the bottom, held upright; the right, sideways): px to leave clear
+// on a phone the buttons keep part of the screen (the bottom, held upright; both sides, sideways): px to leave clear
+// [right, bottom, left]
 function gameClear() {
-  if(!TOUCH)return[0,0];
-  const pad=touchEl?.querySelector('.pad'),r=pad?.getBoundingClientRect();
-  if(r&&r.height>0)return innerWidth>innerHeight?[Math.max(TOUCH_PAD_W-30,innerWidth-r.left+12),0]:[0,innerHeight-r.top+12];
-  return innerWidth>innerHeight?[TOUCH_PAD_W-30,0]:[0,TOUCH_PAD_H];
+  if(!TOUCH)return[0,0,0];
+  const pad=touchEl?.querySelector('.pad'),r=pad?.getBoundingClientRect(),d=touchEl?.querySelector('.dpad')?.getBoundingClientRect();
+  if(innerWidth>innerHeight)return [r&&r.height>0?Math.max(TOUCH_PAD_W-30,innerWidth-r.left+12):TOUCH_PAD_W-30,0,d&&d.height>0?d.right+8:0];
+  const top=Math.min(r&&r.height>0?r.top:innerHeight,d&&d.height>0?d.top:innerHeight);
+  return [0,top<innerHeight?innerHeight-top+12:TOUCH_PAD_H,0];
 }
 function gameFrameColor(g){return game.kind==='arcade'?NEON[ARCADE_GAMES.indexOf(g.id)&3]:game.kind==='crime'||game.kind==='bout'?RED:game.kind==='table'?GREEN:g.id==='serve'||g.id==='cook'?ORANGE:g.id==='tapper'?YEL:CYAN;}
+const gameBezel = () => TOUCH ? 1 : 3; // characters of frame down each side (a phone hasn't the width to spare)
 function gameFS(g,layout=minigamePresentation(g)) {
   const ratio=cw/FS;
-  return clamp(Math.floor(Math.min(DETAIL[settings.detail],layout.width/((2*g.W+6)*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
+  return clamp(Math.floor(Math.min(TOUCH?40:DETAIL[settings.detail],layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
 }
 // what the screen says to press: on a phone, the buttons' names
 // (on a phone: what the buttons are called. UP is the Mahjong! button only at the mahjong table; lockpicking's HOLD UP
@@ -46550,8 +46857,9 @@ function gameText(s, g) {
       .replace(/\[UP\]/g, `[${verb}]`).replace(/\[DOWN\]/g, '[ADD]');
   }
   if (g && g.id === 'mahjong') s = s.replace(/\bUP\b/g, 'MAHJONG');
-  if (g && g.id === 'boxing') s = s.replace('DOWN block   UP head   SPACE body', 'the buttons block and punch');
-  return s.replace(/HOLD UP/g, 'HOLD THE STICK UP').replace(/UP\/DOWN|ARROWS|LEFT\/RIGHT/g, 'STICK').replace(/SPACE/g, 'GO');
+  if (g && g.id === 'boxing') s = s.replace(/\bDOWN\b/, 'BLOCK').replace(/\bUP\b/, 'HEAD');
+  const act = (GAME_GUIDE[g?.id]?.act || 'Go').replace(/ \(hold\)/, '').toUpperCase();
+  return s.replace(/UP\/DOWN/g, '\u2191 \u2193').replace(/LEFT\/RIGHT/g, '\u2190 \u2192').replace(/HOLD UP/g, 'HOLD \u2191').replace(/SPACE/g, act);
 }
 // the screen: a dark room, the cabinet bezel in the game's colour, the game blown up into blocks of characters
 function drawGame() {
@@ -46560,13 +46868,14 @@ function drawGame() {
   const n = rows * cols;
   for (let i = 0; i < n; i++) { CH[i] = ' '; COL[i] = 0; BG[i] = C(GRAY, 0); }
   FOGS.fill(0); FOGB.fill(0);
+  const bz=gameBezel(),fx=game.fx||=newGameFx(),calm=calmFx(),jolt=fx.shake>0&&!calm?(Math.floor(fx.shake*30)&1?1:-1):0;
   const ac=Math.min(cols-Math.ceil(layout.right/cw),Math.floor(layout.width/cw)),ar=rows-Math.ceil(layout.bottom/FS),top=Math.ceil(layout.top/FS),availableRows=ar-top-Math.ceil(layout.foot/FS);
-  const s=clamp(Math.floor(Math.min((availableRows-4)/g.H,(ac-6)/(2*g.W))),1,3),bw=2*s,bh=s;
-  const gw=g.W*bw,gh=g.H*bh,x0=Math.round(layout.left/cw)+((ac-gw)>>1),y0=top+2+(TOUCH&&innerWidth<=innerHeight?0:Math.max(0,(availableRows-gh-4)>>1)),frame=gameFrameColor(g);
-  for (let y = y0 - 2; y <= y0 + gh + 1; y++) for (let x = x0 - 3; x <= x0 + gw + 2; x++) { // the bezel
+  const s=clamp(Math.floor(Math.min((availableRows-4)/g.H,(ac-2*bz)/(2*g.W))),1,3),bw=2*s,bh=s;
+  const gw=g.W*bw,gh=g.H*bh,x0=clamp(Math.round((layout.left+layout.width/2)/cw-gw/2),bz,Math.max(bz,cols-gw-bz))+jolt,y0=top+2+Math.max(0,(availableRows-gh-4)>>1),frame=fx.flash>0?fx.col:gameFrameColor(g),glow=fx.flash>0&&!calm?14:7;
+  for (let y = y0 - 2; y <= y0 + gh + 1; y++) for (let x = x0 - bz; x < x0 + gw + bz; x++) { // the bezel
     if (y < 0 || y >= rows || x < 0 || x >= cols) continue;
-    const i = y * cols + x, edgeY = y === y0 - 2 || y === y0 + gh + 1, edgeX = x === x0 - 3 || x === x0 + gw + 2;
-    if (edgeY || edgeX) { set(i,' ',0);BG[i]=C(frame,7); }
+    const i = y * cols + x, edgeY = y === y0 - 2 || y === y0 + gh + 1, edgeX = x === x0 - bz || x === x0 + gw + bz - 1;
+    if (edgeY || edgeX) { set(i,' ',0);BG[i]=C(frame,glow); }
     else if (y < y0 || y >= y0 + gh || x < x0 || x >= x0 + gw) BG[i] = C(frame, 1);
     else BG[i] = C(GRAY, 0);
   }
@@ -46585,6 +46894,10 @@ function drawGame() {
        const W_ = w * bw, H_ = h * bh, lines = fill(W_, H_).slice(0, H_), top = y0 + y * bh + ((H_ - lines.length) >> 1);
        lines.forEach((l, r) => { const s_ = l.slice(0, W_); putText(top + r, x0 + x * bw + ((W_ - s_.length) >> 1), s_, col); });
      });
+  for (const p of fx.pops) { // +N, drifting up from where you won it
+    const s_ = p.s, x = clamp(x0 + p.x * bw - ((s_.length - bw) >> 1), x0, Math.max(x0, x0 + gw - s_.length)), y = Math.max(y0, y0 + p.y * bh - Math.round((0.8 - p.t) * 4));
+    putText(y, x, s_, C(YEL, p.t > 0.3 ? 15 : 9));
+  }
   placeMinigameFooter((y0+gh+2)*FS+10);
   present(false);
 }
@@ -46599,8 +46912,9 @@ function playCabinet(cab) {
 let prizeEl = null;
 function openPrizes() {
   prizeEl = prizeEl || panel('prizes');
-  const rows_ = PRIZES.map(([id, cost], k) => `<button class="item" data-prize="${id}" ${tickets < cost ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${ITEMS[id].name}</span><span class="lead"></span><span class="v">${cost} tix</span></button>`).join('');
-  showPanel(prizeEl, `<h1>Prize counter</h1><p class="sub">You have ${tickets} tickets &middot; carrying ${inv.length}/${INV_SIZE}</p>${rows_}<p class="hint">1-${PRIZES.length} trade &middot; E / Esc close</p>`);
+  const next = nextPrize(), rows_ = PRIZES.map(([id, cost], k) => `<button class="item" data-prize="${id}" ${tickets < cost ? 'disabled' : ''}><span class="k">${k + 1}</span><span data-preview-id="${id}"></span><span>${ITEMS[id].name}</span><span class="lead"></span><span class="v">${cost} tickets${tickets < cost ? `<small>${cost - tickets} to go</small>` : ''}</span></button>`).join('');
+  showPanel(prizeEl, `<h1>Prize counter</h1><p class="sub">You have ${tickets} tickets &middot; carrying ${inv.length}/${INV_SIZE}</p>${next ? `<div class="prize-next"><span>Saving for: ${ITEMS[next.id].name}</span><span>${tickets}/${next.cost}</span><i style="width:${Math.min(100, tickets / next.cost * 100).toFixed(1)}%"></i></div>` : ''}${rows_}<p class="hint">1-${PRIZES.length} trade &middot; E / Esc close</p>`);
+  populateItemMenuPreviews(prizeEl);
   prizeEl.onclick = e => { const b = e.target.closest('[data-prize]'); if (b) { say(claimPrize(b.dataset.prize)[1], 3); openPrizes(); } };
 }
 function prizeKey(e) {
@@ -46617,6 +46931,58 @@ function hideMinigamePresentation(){if(MINIGAME_UI&&!MINIGAME_UI.el.hidden){MINI
 function minigameInterfaceText(text,g){
  if(CONTROLLER.active)return text.replace(/HOLD SPACE/g,'HOLD A').replace(/SPACE/g,'A').replace(/UP\/DOWN|LEFT\/RIGHT|ARROWS/g,'D-PAD').replace(/\bUP\b/g,'D-PAD UP / X').replace(/\bDOWN\b/g,'D-PAD DOWN').replace(/E leave/g,'B leave');
  const translated=gameText(text,g);return TOUCH?translated.replace(/\s+E leave\b/g,''):translated;
+}
+// A status line is facts and controls run together, three spaces apart: "SERVED 4   12s   SPACE slide a plate". On
+// screen they're two rows: what's happening, and what to press, each control as a key.
+const GAME_CONTROL=/^(?:HOLD |MASH )?(?:SPACE|ARROWS|LEFT\/RIGHT|UP\/DOWN|LEFT|RIGHT|UP|DOWN|E)\b/;
+const GAME_CAP=/^((?:HOLD |MASH )?(?:D-PAD(?: UP \/ X| DOWN)?|SPACE|ARROWS|LEFT\/RIGHT|UP\/DOWN|LEFT|RIGHT|UP|DOWN|[ABE])\b)\s*(.*)$/;
+const GAME_CAP_NAMES={ARROWS:'← ↑ ↓ →','LEFT/RIGHT':'← →','UP/DOWN':'↑ ↓',LEFT:'←',RIGHT:'→',UP:'↑',DOWN:'↓'};
+const gameKeyHtml=cap=>`<kbd>${mapEscape(cap.replace(/ARROWS|LEFT\/RIGHT|UP\/DOWN|LEFT|RIGHT|\bUP\b(?! \/)|(?<!-PAD )\bDOWN\b/g,m=>CONTROLLER.active&&/D-PAD/.test(cap)?m:GAME_CAP_NAMES[m]))}</kbd>`;
+function gameControlHtml(seg,g){const s=minigameInterfaceText(seg,g),m=GAME_CAP.exec(s);return `<span>${m?gameKeyHtml(m[1])+mapEscape(m[2]):mapEscape(s)}</span>`;}
+function gameStatusHtml(g){
+ const segs=g.status().split(/ {3,}/).filter(s=>s&&!/^E (leave|cash out)/.test(s)),facts=[],keys=[];
+ for(const s of segs)(GAME_CONTROL.test(s)?keys:facts).push(s);
+ if(TOUCH&&!facts.length)facts.push(...keys);
+ return [facts.map(s=>{const time=/^(\d+)s$/.exec(s);return `<span${time?` class="game-clock${+time[1]<=10?' low':''}"`:''}>${mapEscape(minigameInterfaceText(s,g))}</span>`;}).join(''),
+  TOUCH?'':keys.map(s=>gameControlHtml(s,g)).join('')]; // (a phone's buttons say what they do themselves)
+}
+// The controls on a card, one to a line. On a phone each is named after the button that does it.
+function gameGuideKeys(g){
+ const guide=GAME_GUIDE[g.id];if(!guide)return '';
+ return `<dl class="game-keys-list">${guide.keys.map(([key,what])=>{
+  const touch=TOUCH&&/^(HOLD )?SPACE$/.test(key)&&guide.act?guide.act:TOUCH&&key==='E'?'Leave':TOUCH&&key==='ARROWS'?'arrows':null;
+  return `<div><dt>${touch?`<kbd>${mapEscape(touch)}</kbd>`:gameKeyHtml(minigameInterfaceText(key,g))}</dt><dd>${mapEscape(what)}</dd></div>`;}).join('')}</dl>`;
+}
+function gameBoardHtml(id){
+ const rows=scoreBoard(id);if(!rows.length)return '';
+ return `<ol class="game-board" aria-label="High scores">${rows.map(([n,v,you])=>`<li${you?' class="you"':''}><b>${n}</b><span>${gameMarkText(id,'arcade',v)}</span></li>`).join('')}</ol>`;
+}
+// Everything a card says: before a game, paused, or at the end of one.
+function gameCardModel(g){
+ const guide=GAME_GUIDE[g.id]||{},go=CONTROLLER.active?'A':'Space',line=(k,s)=>s?`<p class="game-note"><b>${k}</b> ${mapEscape(s)}</p>`:'';
+ if(game.card==='pause')return{title:'PAUSED',text:gameLeaveCost(g),reward:'',extra:gameGuideKeys(g),start:`Keep playing · ${go}`,leave:game.kind==='shift'?'Clock off':'Leave',menu:true};
+ if(game.card){
+  const best=gameRecords.best[g.id],shift=game.kind==='shift';
+  if(game.card==='ready')return{title:'READY?',text:guide.goal||'',reward:shift&&best?`Best shift: ${fmt$(best)}`:'',extra:gameGuideKeys(g)+(shift?'':gameBoardHtml(g.id)),start:`Start · ${go}`,leave:shift?'Not now':'Leave'};
+  return{title:'HOW TO PLAY',text:guide.goal||'',reward:'',extra:gameGuideKeys(g)+line('Pays',guide.pays)+line('Tip',guide.tip)+(shift?'':gameBoardHtml(g.id)),start:`Start · ${go}`,leave:shift?'Not now':'Leave'};
+ }
+ const r=gameResult(g),fee=gameFee(game.kind,g.id);
+ return{...r,again:fee?`${game.kind==='table'?'Another hand':'Play again'} · ${fmt$(fee)}`:'',leave:fee?'Leave':'Finish'};
+}
+// How a go went: { title, text, reward, extra, win }
+function gameResult(g){
+ const r=g.reward(),res=g.result,out=g.outcome?.()||{},rec=game.record;
+ if(game.kind==='table')return{win:res?.winner===0,title:res?.winner===0?'MAHJONG!':'HAND OVER',text:!res?'You left the table.':res.winner===0?`You win ${res.how}.`:res.winner<0?'The wall ran out.':`${MJ_NAMES[res.winner]} wins ${res.how}.`,reward:r>MJ_BUYIN?`+${fmt$(r)}`:r?'Stakes returned':`-${fmt$(MJ_BUYIN)}`,extra:''};
+ if(game.kind==='bout')return{win:res.win,title:res.win?'YOU WIN':'YOU LOSE',text:`${{KO:'Knockout',TKO:'Stoppage',decision:'On points',towel:'The towel'}[res.how]||''} vs ${g.name}`,reward:res.win?`Purse ${fmt$(g.purse)}`:'No purse',extra:res.win?'':'<p class="game-note"><b>Tip</b> Slip as the flashing glove comes, then throw three.</p>'};
+ if(game.kind==='cook')return{win:res==='perfect',title:{perfect:'PERFECT',fine:'NOT BAD',burnt:'BURNT'}[res]||'DONE',text:g.title.toLowerCase(),reward:res==='perfect'?'Fills you right up. Well fed: hungry slower a while':res==='burnt'?'Less in it than there should be':'A decent meal',extra:''};
+ if(game.kind==='workshop')return{win:true,title:'BATCH SEALED',text:`${DRUG_QUALITY[res]} Neon`,reward:'A buyer waits outside with cash',extra:''};
+ const best=!rec||!rec.best?'':rec.isNew?`<p class="game-best new">NEW BEST${game.kind==='shift'?' SHIFT':''}!</p>`:`<p class="game-best">Best: ${gameMarkText(g.id,game.kind,rec.best)}</p>`;
+ if(game.kind==='shift')return{win:!out.title,title:out.title||'SHIFT OVER',text:out.text||'',reward:`Paid ${fmt$(r)}`,extra:best};
+ if(g.prize&&g.id==='crane')return{win:true,title:'YOU WON ONE!',text:`${ITEMS[g.prize].name[0].toUpperCase()}${ITEMS[g.prize].name.slice(1)}.`,reward:game.bagFull?'Your bag is full, so it stays behind.':'It\'s in your bag.',extra:''};
+ if(g.id==='crane')return{title:out.title,text:out.text,reward:'',extra:''};
+ const next=nextPrize(),facts=g.status().split(/ {3,}/)[0];
+ return{win:out.win||rec?.isNew,title:out.title||(rec?.isNew&&!rec.first?'NEW BEST!':'GAME OVER'),text:out.text||facts+(g.prize==='goldfish'?game.bagFull?'. No room in your bag for a fish.':'. You take one home in a bag.':''),reward:r?`+${r} TICKETS`:'No tickets this time',
+  extra:(rec?.isNew&&!rec.first&&!out.title?'':best)+gameBoardHtml(g.id)+`<p class="game-note">You have ${tickets} tickets.${next?` ${next.need} more for: ${ITEMS[next.id].name}.`:''}</p>`};
 }
 function minigamePresentation(g){
  if(!MINIGAME_UI){
@@ -46640,57 +47006,63 @@ function minigamePresentation(g){
    #minigame-hud .game-result p{margin:8px 0;overflow-wrap:anywhere;}
    #minigame-hud .game-reward{color:#edda94;font-size:20px;}
    #minigame-hud .game-result-space[data-kind=cook] .game-reward,#minigame-hud .game-result-space[data-kind=workshop] .game-reward{font-size:16px;color:#b3c0b7;}
+   #minigame-hud .game-status{display:flex;flex-wrap:wrap;gap:2px 20px;}
+   #minigame-hud .game-controls{margin:6px 0 0;display:flex;flex-wrap:wrap;gap:6px 18px;color:#b9c9c0;font-size:15px;align-items:center;}
+   #minigame-hud kbd{display:inline-block;font:inherit;font-size:14px;line-height:1.3;color:#f2f2e7;background:#24322e;border:1px solid #64756e;border-bottom-width:3px;padding:1px 8px;margin-right:8px;white-space:nowrap;text-transform:capitalize;}
+   #minigame-hud .game-clock.low{color:#ffb35c;}
+   #minigame-hud .game-message{position:absolute;margin:0;left:50%;transform:translateX(-50%);max-width:min(720px,calc(100vw - 32px));width:max-content;box-sizing:border-box;padding:6px 14px;background:#0b1012f2;border:1px solid #64756e;color:#f2f2e7;text-align:center;overflow-wrap:anywhere;z-index:1;}
+   #minigame-hud .game-keys-list{margin:14px 0;display:grid;gap:8px;}#minigame-hud .game-keys-list div{display:grid;grid-template-columns:minmax(92px,max-content) 1fr;gap:12px;align-items:center;}#minigame-hud .game-keys-list dt,#minigame-hud .game-keys-list dd{margin:0;}#minigame-hud .game-keys-list kbd{margin:0;}
+   #minigame-hud .game-note{color:#b3c0b7;font-size:15px;}#minigame-hud .game-note b{font-weight:normal;color:#edda94;margin-right:4px;}
+   #minigame-hud .game-best{color:#b3c0b7;}#minigame-hud .game-best.new{color:#a7f0c4;font-size:20px;}
+   #minigame-hud .game-board{list-style:none;margin:14px 0 0;padding:8px 0 0;border-top:1px solid #35423f;counter-reset:n;}#minigame-hud .game-board li{display:flex;justify-content:space-between;padding:2px 0;color:#a6b5ad;counter-increment:n;}#minigame-hud .game-board b{font-weight:normal;}#minigame-hud .game-board b::before{content:counter(n) '. ';}#minigame-hud .game-board .you{color:#a7f0c4;}
+   #minigame-hud .game-result.win h2{color:#ffe27a;}
+   #minigame-hud .game-actions button.primary{background:#b8d9ca;color:#14231c;border-color:#b8d9ca;}#minigame-hud .game-actions button.primary:hover,#minigame-hud .game-actions button.primary:focus-visible{background:#d6efe3;}
+   #minigame-hud .game-result-space.over .game-result{animation:game-card-in .22s .28s backwards;}#minigame-hud .game-result-space.over{animation:game-scrim-in .2s .28s backwards;}
+   @keyframes game-card-in{from{opacity:0;transform:translateY(10px);}}@keyframes game-scrim-in{from{background:#090d1000;}}
+   @media(prefers-reduced-motion:reduce){#minigame-hud .game-result-space.over,#minigame-hud .game-result-space.over .game-result{animation:none;}}
    #minigame-hud .game-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;}
    #minigame-hud .game-actions button{flex:1;white-space:normal;}
    #touch.minigame .pad button{border-radius:0;}
-   @media(orientation:portrait){#touch.minigame .pad{left:12px;right:12px;align-items:stretch;}#touch.minigame .pops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}#touch.minigame .pops button{width:100%;min-width:0;white-space:normal;padding:0 6px;}#touch.minigame .row{justify-content:flex-end;}#touch.minigame .main{height:52px;}}
+   @media(orientation:portrait){#touch.minigame .pad{left:12px;right:12px;align-items:stretch;}#touch.minigame .pops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}#touch.minigame .pops button{width:100%;min-width:0;white-space:normal;padding:0 6px;}#touch.minigame .row{justify-content:flex-end;}#touch.minigame .main{height:60px;}#touch.minigame.has-dpad .pad{left:184px;}#touch.minigame.has-dpad .pops{grid-template-columns:minmax(0,1fr);}#touch.minigame.has-dpad .main{width:100%;padding:0 6px;}}
    @media(max-height:500px){#minigame-hud header{padding:8px 12px;}#minigame-hud .game-kind{display:none;}#minigame-hud h1{font-size:20px;}}
    @media(max-width:520px){#minigame-hud header,#minigame-hud footer{padding:10px 12px;}#minigame-hud .game-result{padding:18px;}#minigame-hud h1{font-size:22px;}}
   `;document.head.appendChild(style);
   const el=document.createElement('div');el.id='minigame-hud';el.hidden=true;
-  el.innerHTML='<header><p class="game-kind"></p><h1></h1></header><footer><div class="game-readout"><p class="game-summary" hidden></p><p class="game-status"></p><p class="game-earned"></p></div><button data-game-action="leave">Leave</button></footer><div class="game-result-space" hidden><section class="game-result" role="status"><h2></h2><p class="game-outcome"></p><p class="game-reward"></p><div class="game-actions"><button data-game-action="again"></button><button data-game-action="finish">Finish</button></div></section></div>';
+  el.innerHTML='<header><p class="game-kind"></p><h1></h1></header><footer><div class="game-readout"><p class="game-summary" hidden></p><p class="game-status"></p><p class="game-controls"></p><p class="game-earned"></p></div><button data-game-action="leave">Leave</button></footer><p class="game-message" role="status" hidden></p><div class="game-result-space" hidden><section class="game-result" role="status"><h2></h2><p class="game-outcome"></p><p class="game-reward"></p><div class="game-extra"></div><div class="game-actions"><button class="primary" data-game-action="start"></button><button class="primary" data-game-action="again"></button><button data-game-action="finish">Finish</button><button data-game-action="menu">Settings</button></div></section></div>';
   document.body.appendChild(el);
-  el.addEventListener('click',e=>{const b=e.target.closest('[data-game-action]');if(!b||!game)return;gameKey({code:b.dataset.gameAction==='again'?'Space':'KeyE',preventDefault(){}});if(game)minigamePresentation(game.g);else hideMinigamePresentation();});
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-game-action]');if(!b||!game)return;const what=b.dataset.gameAction;if(what==='menu')return openPause();gameKey({code:what==='again'||what==='start'?'Space':'KeyE',preventDefault(){}},true);if(game)game.mute.clear();if(game)minigamePresentation(game.g);else hideMinigamePresentation();});
   el.addEventListener('keydown',e=>{if(e.target.closest('button')&&(e.code==='Enter'||e.code==='Space')){e.preventDefault();e.stopPropagation();e.target.click();}});
   MINIGAME_UI={el,header:el.querySelector('header'),footer:el.querySelector('footer'),result:el.querySelector('.game-result-space'),key:null,layout:null};
   document.fonts.ready.then(()=>{if(MINIGAME_UI)MINIGAME_UI.key=null;});
  }
- const ui=MINIGAME_UI;if(TOUCH){const touchState=[g.over,['casino','table'].includes(game.kind)?g.state?.():'',game.kind==='market'?g.lot():''].join('/');if(ui.touchGame!==game||ui.touchState!==touchState){showTouch();ui.touchGame=game;ui.touchState=touchState;}}
- const [right,touchBottom]=gameClear(),controllerHintEl=document.getElementById('controller-hint'),bottom=Math.max(touchBottom,CONTROLLER.active?(controllerHintEl?.offsetHeight||32)+16:0),available=innerWidth-right,width=Math.min(1120,available-24),left=(available-width)/2;
- const result=g.over&&!['crime','show'].includes(game.kind),status=minigameInterfaceText(g.status(),g),summary=g.readout?.()||'';
+ const ui=MINIGAME_UI;if(TOUCH){const touchState=[g.over,game.card,['casino','table'].includes(game.kind)?g.state?.():'',game.kind==='market'?g.lot():''].join('/');if(ui.touchGame!==game||ui.touchState!==touchState){showTouch();ui.touchGame=game;ui.touchState=touchState;}}
+ const [right,touchBottom,clearLeft]=gameClear(),controllerHintEl=document.getElementById('controller-hint'),bottom=Math.max(touchBottom,CONTROLLER.active?(controllerHintEl?.offsetHeight||32)+16:0),available=innerWidth-right-clearLeft,width=Math.min(1120,available-24),left=clearLeft+(available-width)/2;
+ const over=g.over&&!['crime','show'].includes(game.kind),result=over||!!game.card,[status,controls]=gameStatusHtml(g),summary=g.readout?.()||'';
+ const message=msgT>0&&msgText&&msgText!==game.startedAt&&!(over&&msgText===game.lastWord)&&!game.card?msgText:'';
  const pending=game.kind==='arcade'&&!game.paid&&!g.prize?g.reward():0,earning=game.kind==='shift'&&!game.paid?g.reward():0;
  const earned=game.kind==='arcade'?`TICKETS ${tickets+pending}${pending?` (+${pending} this game)`:''}  ·  ${fmt$(money)}`:game.kind==='shift'?`${fmt$(money+earning)}  ·  ${fmt$(earning)} earned this shift`:game.kind==='crime'?'':game.kind==='casino'?`BALANCE ${fmt$(money)} · BET ${fmt$(g.bet)}`:fmt$(money);
- const lines=result?gameResultLines(g).slice(0,3):[],key=JSON.stringify([innerWidth,innerHeight,right,bottom,width,g.title,game.kind,status,summary,earned,result,lines,TOUCH,CONTROLLER.active]);
+ const card=result?gameCardModel(g):null,key=JSON.stringify([innerWidth,innerHeight,right,bottom,width,g.title,game.kind,status,controls,message,summary,earned,over,card,TOUCH,CONTROLLER.active]);
  if(ui.key!==key||ui.game!==game){
   ui.el.hidden=false;ui.key=key;ui.game=game;ui.el.style.setProperty('--game-accent',PAL[C(gameFrameColor(g),12)]);
   const setText=(sel,text)=>{const el=ui.el.querySelector(sel);if(el.textContent!==text)el.textContent=text;};
   setText('.game-kind',({arcade:'ARCADE',shift:'WORK SHIFT',table:'MAHJONG',casino:'CASINO',crime:'CRIME',cook:'COOKING',workshop:'WORKSHOP',bout:'BOXING',market:'MARKET',show:'SHOW'}[game.kind]||'ASCII CITY'));
-  setText('h1',g.title);setText('.game-summary',summary);ui.el.querySelector('.game-summary').hidden=!summary;setText('.game-status',status);setText('.game-earned',earned);
-  ui.footer.hidden=result;ui.result.hidden=!result;ui.result.dataset.kind=game.kind;ui.el.querySelector('footer button').hidden=TOUCH;setText('footer button',({cook:'Stop cooking',workshop:'Stop machine',shift:'Clock off',crime:'Back off',bout:'Towel'}[game.kind]||'Leave')+(CONTROLLER.active?' · B':' · E / Esc'));ui.el.querySelector('.game-actions').hidden=TOUCH;
+  setText('h1',g.title);setText('.game-summary',summary);ui.el.querySelector('.game-summary').hidden=!summary;{const set=(sel,html)=>{const el=ui.el.querySelector(sel);if(el.dataset.html!==html){el.dataset.html=html;el.innerHTML=html;}};set('.game-status',status);set('.game-controls',controls);set('.game-extra',card?.extra||'');}
+  ui.el.querySelector('.game-controls').hidden=!controls;setText('.game-message',message);ui.el.querySelector('.game-message').hidden=!message;setText('.game-earned',earned);
+  ui.footer.hidden=over;ui.footer.style.visibility=result?'hidden':'';ui.result.hidden=!result;ui.result.dataset.kind=game.kind;ui.el.querySelector('footer button').hidden=TOUCH;setText('footer button',({cook:'Stop cooking',workshop:'Stop machine',shift:'Clock off',crime:'Back off',bout:'Towel'}[game.kind]||'Leave')+(CONTROLLER.active?' · B':' · E'));ui.el.querySelector('.game-actions').hidden=TOUCH;
   for(const el of [ui.header,ui.footer,ui.result]){el.style.left=left+'px';el.style.width=width+'px';}
   ui.footer.style.top='';ui.header.style.top='calc(12px + env(safe-area-inset-top))';ui.footer.style.bottom=(bottom+12)+'px';
-  if(result){setText('.game-result h2',lines[0]||'Finished');setText('.game-outcome',lines[1]||'');setText('.game-reward',lines[2]||'');const again=ui.el.querySelector('[data-game-action=again]');again.hidden=!['arcade','table'].includes(game.kind);again.textContent=game.kind==='table'?`Another hand · ${fmt$(MJ_BUYIN)}`:`Play again · ${fmt$(CREDIT)}`;setText('[data-game-action=finish]',game.kind==='arcade'||game.kind==='table'?'Leave':'Finish');}
-  const top=ui.header.getBoundingClientRect().bottom+10,foot=result?0:ui.footer.getBoundingClientRect().height+20;
+  ui.result.classList.toggle('over',over);
+  if(result){
+   setText('.game-result h2',card.title);setText('.game-outcome',card.text||'');setText('.game-reward',card.reward||'');ui.el.querySelector('.game-result').classList.toggle('win',!!card.win);
+   for(const [action,text] of [['start',card.start],['again',card.again],['finish',card.leave+(CONTROLLER.active?' · B':' · E')],['menu',card.menu?'Settings':'']]){const b=ui.el.querySelector(`[data-game-action=${action}]`);b.hidden=!text;if(b.textContent!==(text||''))b.textContent=text||'';}
+   for(const sel of ['.game-outcome','.game-reward'])ui.el.querySelector(sel).hidden=!ui.el.querySelector(sel).textContent;
+  }
+  ui.el.querySelector('.game-message').style.top=(ui.header.getBoundingClientRect().bottom+4)+'px';
+  const top=ui.header.getBoundingClientRect().bottom+10,foot=over?0:ui.footer.getBoundingClientRect().height+20;
   ui.result.style.top=top+'px';ui.result.style.bottom=(bottom+12)+'px';
   ui.layout={top,foot,bottom,right,width,left};
  }
  return ui.layout;
-}
-
-function gameResultLines(g){
- const r=g.reward(),res=g.result;return game.kind === 'table'
-      ? [res && res.winner === 0 ? 'MAHJONG!' : 'HAND OVER', !res ? 'You left the table.' : res.winner === 0 ? `You win ${res.how}` : res.winner < 0 ? 'The wall ran out' : `${MJ_NAMES[res.winner]} wins ${res.how}`,
-         r > MJ_BUYIN ? `+${fmt$(r)}` : r ? 'Stakes returned' : `-${fmt$(MJ_BUYIN)}`, ...TOUCH ? [] : ['', `SPACE another hand (${fmt$(MJ_BUYIN)})   E leave`]]
-      : game.kind === 'bout'
-      ? [res.win ? 'YOU WIN' : 'YOU LOSE', `${{ KO: 'KNOCKOUT', TKO: 'STOPPAGE', decision: 'ON POINTS', towel: 'THE TOWEL' }[res.how] || ''}  vs  ${g.name.toUpperCase()}`,
-         res.win ? `PURSE ${fmt$(g.purse)}` : 'NO PURSE', ...TOUCH ? [] : ['', 'E or SPACE to leave']]
-      : game.kind === 'cook'
-      ? [{ perfect: 'PERFECT', fine: 'NOT BAD', burnt: 'BURNT' }[res] || 'DONE', g.title.toLowerCase(), res === 'perfect' ? 'Fills you right up. Well fed: hungry slower a while' : res === 'burnt' ? 'Less in it than there should be' : 'A decent meal', ...TOUCH ? [] : ['', 'E / ESC to finish']]
-      : game.kind === 'workshop'
-      ? ['BATCH SEALED', `${DRUG_QUALITY[res]} Neon`, 'A buyer waits outside with cash', ...TOUCH ? [] : ['', 'E or SPACE to finish']]
-      : game.kind === 'arcade'
-      ? ['GAME OVER', `${g.status().split('   ')[0]}`, `+${r} TICKETS`, ...TOUCH ? [] : ['', `SPACE play again (${fmt$(CREDIT)})   E leave`]]
-      : ['SHIFT OVER', g.status().split('   ').slice(0, 2).join('   '), `PAID ${fmt$(r)}`, ...TOUCH ? [] : ['', 'E or SPACE to finish']];
 }
 
 // In portrait the status belongs beside the playfield, leaving the lower gap for thumbs.
@@ -64678,6 +65050,7 @@ function saveGame() {
     drugContacts,
     streetScenes: {chalkDay:streetSceneState.chalkDay,wash:streetSceneState.wash,lampWeek:streetSceneState.lampWeek},
     waypoint:mapWaypoint,
+    minigames: gameRecords, firstSteps: firstStepsSave(), // (bests and which games you've been shown: minigame-records.js; the opening pointers: first-steps.js)
     journey:saveCityJourney(),
     homes: savedCityHomes(), photos: homePhotos, cars: owned.cars.map(c => ({ model: c.model, x: c.x, y: c.y, hx: c.hx, hy: c.hy, body: c.body, dmg: c.dmg || 0, wrecked: !!c.wrecked, ...c.wounds && !c.wrecked && { wounds: savedWounds(c.wounds) }, ...c.tyres && !c.wrecked && { tyres: savedTyres(c.tyres) } , ...c.tune && { tune: { ...c.tune } }, ...c.look && { look: { ...c.look } }, ...c.impound && { impound: c.impound }})), boats: savedBoats(), at: streetSpot, season: seasonShift, seasonDays: SEASON_DAYS, stolen: museumStolen, hotelStolen: grandHotelStolen, needs: { food: needs.food, drink: needs.drink, health: needs.health, bladder: needs.bladder, fit: needs.fit, trained: needs.trained }, boxRank, planes: savedPlanes() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); return true; } catch (e) { return false; }
@@ -64705,6 +65078,7 @@ function loadGame() {
   money = d.money ?? money; tickets = d.tickets || 0; if (d.day !== undefined) dayNum = d.day;
   if (Number.isFinite(d.tod) && d.tod >= 0 && d.tod < 24) tod = d.tod;
   loadStreetScenes(d.streetScenes);
+  loadGameRecords(d.minigames); firstStepsLoad(d.firstSteps);
   loadFishingCompetition(d.fishingCompetition);
   leagueLoad(d.league);
   tags.length = 0; for (const t of d.tags || []) tags.push(t); reindexTags();
@@ -67667,7 +68041,7 @@ onkeydown = e => {
   if(mode==='ferry'&&e.code==='Space'){ferryWaitNextPort();return;}
   if (chute && (e.code === 'Space' || e.code === 'KeyE')) return pullCord(); // (in the air, out of an aircraft)
   if (skatingNow() && skateAir() && (e.code === 'KeyQ' || e.code === 'KeyE')) return;
-  if (e.code === 'KeyE' && !sleep) interact();
+  if (e.code === 'KeyE' && !sleep) { if (firstSteps && promptText()) firstSteps.used = true; interact(); }
   if(e.code==='Space'&&mode==='ladder'){leaveCourierLadder();return;}
   const onFoot = mode === 'walk' || mode === 'room' || mode === 'roof' || mode === 'elplat';
   if ((mode === 'sea' || mode === 'boat') && !sleep) { // out on the water: the quick slots, and Q for a rod (fishing.js)
@@ -67700,6 +68074,7 @@ onkeydown = e => {
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
+  if (e.code === 'KeyJ' && mode === 'room' && nearKeeper() && !sleep && /\bJ: work/.test(promptText())) { startShift(null); return; } // (from the counter: the shop needn't be open)
   if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
@@ -68005,7 +68380,8 @@ function loop(t,fromTimer=false,draw=true) {
   const workStart=performance.now();
   radioTick(); // (the car radio: in or out of the car, paused or not: car-radio.js)
   netFrame(t,fromTimer); // (multiplayer: sent and received whatever else is going on, the menus and cabinets included: net.js)
-  if(!game)hideMinigamePresentation();
+  stepFirstSteps();
+  if(!game){hideMinigamePresentation();if(gameMouse&&!paused&&!panelOpen()){gameMouse=false;lockMouse();}} // (a game had the pointer: back to looking round)
   if(!fromTimer)controllerTick(clamp((t-t0)/1000,0,.05));
   if (paused&&!net.on) { skateFixedReset();t0=t;hushSirens();transitSync();if(!fromTimer)requestAnimationFrame(loop);return; }
   // Multiplayer menus stop input, not gravity, momentum or the rest of the city.
@@ -68290,7 +68666,7 @@ function freshSpawn() {
     if (!free(sx, sy) || map[idx(Math.floor(sx), Math.floor(sy))] > 0) continue;
     px = sx; py = sy; a = ang; pitch = 0;
     if (typeof devStandBack === 'function') devStandBack(); // (not nose to a wall: dev.js)
-    say(line, 7);
+    say(line, 7); firstStepsAgain();
     return label;
   }
   return null;
@@ -68327,6 +68703,13 @@ const TOUCH_CSS = `
   #touch .stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 1px solid rgba(255,255,255,0.25);
     border-radius: 50%; display: none; }
   #touch .nub { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; background: rgba(255,255,255,0.25); border-radius: 50%; display: none; }
+  #touch .dpad { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); width: 156px; height: 156px; display: none; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  #touch .dpad.show { display: block; }
+  #touch .dpad i { position: absolute; width: 52px; height: 52px; box-sizing: border-box; border: 1px solid #64756e; background: #1d2925; color: #e6eae0; display: flex; align-items: center; justify-content: center; font: 22px/1 monospace; }
+  #touch .dpad i.down { background: #b8d9ca; color: #14231c; }
+  #touch .dpad [data-dir=up] { left: 52px; top: 0; } #touch .dpad [data-dir=left] { left: 0; top: 52px; } #touch .dpad [data-dir=right] { left: 104px; top: 52px; } #touch .dpad [data-dir=down] { left: 52px; top: 104px; }
+  #touch .dpad.lr { height: 72px; } #touch .dpad.lr i { width: 74px; height: 72px; top: 0; } #touch .dpad.lr [data-dir=right] { left: 82px; }
+  #touch .dpad.ud, #touch .dpad.u { width: 84px; } #touch .dpad.ud i, #touch .dpad.u i { left: 0; width: 84px; height: 74px; } #touch .dpad.ud [data-dir=down] { top: 82px; } #touch .dpad.u { height: 74px; }
   canvas { touch-action: none; }
   body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }`;
 // how much of the screen the buttons take, for the HUD and the minigames to keep clear of (px)
@@ -68373,7 +68756,8 @@ function touchActions() {
   if (sleep || bustedEl && bustedEl.style.display === 'flex') return []; // (busted: tap a row)
   if (panelOpen() || prizeEl && prizeEl.style.display === 'flex') return [['Close', 'KeyE', 'main']];
   if (game) {
-    if (game.g.over) return game.kind === 'arcade' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(CREDIT)}`, 'Space', 'main']] : game.kind === 'table' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(MJ_BUYIN)}`, 'Space', 'main']] : [['Done', 'KeyE', 'main']];
+    if (game.card) return [[game.card === 'pause' && game.kind === 'shift' ? 'Clock off' : 'Leave', 'KeyE', 'pop'], [game.card === 'pause' ? 'Keep playing' : 'Start', 'Space', 'main']];
+    if (game.g.over) return game.kind === 'arcade' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(gameFee('arcade', game.g.id))}`, 'Space', 'main']] : game.kind === 'table' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(MJ_BUYIN)}`, 'Space', 'main']] : [['Done', 'KeyE', 'main']];
     if (game.kind === 'show') return [['Leave', 'KeyE', 'pop'], ['Tip $1', 'Space', 'main']];
     if (game.kind === 'workshop') return [['Stop','KeyE','pop'],['Vent','ArrowUp','pop'],['Seal','ArrowDown','pop'],['Power (hold)','Space','main']];
     if (game.kind === 'cook') return [['Off heat', 'KeyE', 'pop'], ['Add', 'ArrowDown', 'pop'], [cookVerb(game.g), 'ArrowUp', 'pop'], ['Heat (hold)', 'Space', 'main']];
@@ -68386,7 +68770,8 @@ function touchActions() {
     }
     if (game.kind === 'bout') return [['Towel', 'KeyE', 'pop'], ['Block', 'ArrowDown', 'pop'], ['Head', 'ArrowUp', 'pop'], ['Body', 'Space', 'main']]; // (the stick slips)
     if (game.g.id === 'mahjong') return [['Leave', 'KeyE', 'pop'], ['Mahjong!', 'ArrowUp', 'pop'], [game.g.state() === 'claim' ? 'Pass' : 'Throw', 'Space', 'main']];
-    return [[game.kind === 'shift' ? 'Clock off' : game.kind === 'crime' ? 'Back off' : 'Leave', 'KeyE', 'pop'], ['Go', 'Space', 'main']];
+    const guide = GAME_GUIDE[game.g.id]; // (the big button says what it does in this one; a game that's all steering hasn't one)
+    return [[game.kind === 'shift' ? 'Clock off' : game.kind === 'crime' ? 'Back off' : 'Leave', 'KeyE', 'pop'], ...game.kind === 'crime' ? [] : [['Pause', 'Escape', 'pop']], ...guide && !guide.act ? [] : [[guide?.act || 'Go', 'Space', 'main']]];
   }
   const out = [], p = promptText(), e = eLabel(p);
   if (mode === 'taxi') {
@@ -68411,7 +68796,7 @@ function touchActions() {
   if (mode === 'room' && room.kind === 'train' && room.dest == null) room.opts.forEach((s, k) => out.push([stations[s].name, 'Digit' + (k + 1), 'pop']));
   if (onFootMode()) {
     if(mode==='room'&&homeRecord(room)&&!room.guestHome)out.push(['Furnish','KeyF','pop']);
-    if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
+    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
     if (/\bH: /.test(p)) out.push(['Hail taxi', 'KeyH', 'pop']);
     if (/\bG: pick/.test(p)) out.push(['Pick pocket', 'KeyG', 'pop']);
     if (/\bG: take/.test(p)) out.push(['Grab', 'KeyG', 'pop']);
@@ -68461,6 +68846,33 @@ function bindFlick(b) {
   };
   b.addEventListener('touchend', up, { passive: false }); b.addEventListener('touchcancel', up, { passive: false });
 }
+// the minigames' direction pad: one patch of glass, so a thumb can slide from one arrow to the next. Only the arrows
+// the game uses are there (GAME_GUIDE's pad)
+const DPAD_KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+let dpadDir = null, dpadId = null;
+function setDpad(dir) {
+  if (dir === dpadDir) return;
+  if (dpadDir) keyUp(DPAD_KEYS[dpadDir]);
+  dpadDir = dir; if (dir) keyDown(DPAD_KEYS[dir]);
+  for (const el of touchEl.querySelectorAll('.dpad i')) el.classList.toggle('down', el.dataset.dir === dir);
+}
+function bindDpad(el) {
+  const aim = t => {
+    const kind = el.dataset.kind, r = el.getBoundingClientRect(), dx_ = t.clientX - (r.left + r.width / 2), dy_ = t.clientY - (r.top + r.height / 2);
+    if (kind === 'u') return 'up';
+    return kind === 'lr' || kind !== 'ud' && Math.abs(dx_) > Math.abs(dy_) ? dx_ < 0 ? 'left' : 'right' : dy_ < 0 ? 'up' : 'down';
+  };
+  el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); const t = e.changedTouches[0]; dpadId = t.identifier; setDpad(null); setDpad(aim(t)); }, { passive: false });
+  el.addEventListener('touchmove', e => { e.preventDefault(); const t = [...e.changedTouches].find(q => q.identifier === dpadId); if (t) setDpad(aim(t)); }, { passive: false });
+  for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); if ([...e.changedTouches].some(q => q.identifier === dpadId)) { dpadId = null; setDpad(null); } }, { passive: false });
+}
+function showDpad() {
+  const el = touchEl.querySelector('.dpad'), kind = game && !game.g.over && !game.card && GAME_GUIDE[game.g.id]?.pad || '';
+  if (el.dataset.kind === kind) return;
+  if (!kind) { dpadId = null; setDpad(null); }
+  el.dataset.kind = kind; el.className = `dpad ${kind ? 'show ' + kind : ''}`; touchEl.classList.toggle('has-dpad', !!kind);
+  for (const i of el.children) i.style.display = kind === 'all' || (kind === 'lr' ? /left|right/ : kind === 'u' ? /up/ : /up|down/).test(i.dataset.dir) ? '' : 'none';
+}
 function buildTouch() {
   const s = document.createElement('style'); s.textContent = TOUCH_CSS; document.head.appendChild(s);
   menuStyle(); // (the W95 font comes in with the menu stylesheet)
@@ -68468,8 +68880,10 @@ function buildTouch() {
   touchEl.innerHTML = '<div class="stick"></div><div class="nub"></div>'
     + '<div class="bar"><button data-key="KeyI">Bag</button><button data-key="KeyM">Map</button><button data-more>More</button><button data-key="Escape">II</button></div>'
     + `<div class="sheet">${SHEET.map(([l, k]) => `<button data-sheet="${l}">${l}</button>`).join('')}</div>`
+    + '<div class="dpad"><i data-dir="up">&#9650;</i><i data-dir="left">&#9664;</i><i data-dir="right">&#9654;</i><i data-dir="down">&#9660;</i></div>'
     + '<div class="pad"><div class="pops"></div><div class="row"></div></div>';
   document.body.appendChild(touchEl);
+  bindDpad(touchEl.querySelector('.dpad'));
   for (const b of touchEl.querySelectorAll('.bar [data-key]')) bindHold(b, b.dataset.key, () => setSheet(false));
   const more = touchEl.querySelector('[data-more]');
   more.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); setSheet(!sheetOpen); }, { passive: false });
@@ -68479,7 +68893,7 @@ function buildTouch() {
 function setSheet(on) { sheetOpen = on; touchEl.querySelector('.sheet').classList.toggle('open', on); touchEl.querySelector('[data-more]').classList.toggle('on', on); }
 let padSig = '';
 function showTouch() {
-  touchEl.classList.toggle('minigame',!!game);
+  touchEl.classList.toggle('minigame',!!game);showDpad();
   touchEl.style.display=paused?'none':'block'; // Paused panels provide their own close/back actions.
   const busy = !!game || sleep || panelOpen();
   touchEl.querySelector('.bar').style.visibility = busy ? 'hidden' : 'visible';
@@ -68646,7 +69060,7 @@ function controllerMenuBack(root){
   controllerTap('Escape');
 }
 function controllerMenuStep(root,edge,held,left,right,dt){
-  if(CONTROLLER.root!==root){CONTROLLER.root=root;if(root!==CONTROLLER.keyboard)CONTROLLER.focus=0;}
+  if(CONTROLLER.root!==root){CONTROLLER.root=root;if(root!==CONTROLLER.keyboard)CONTROLLER.focus=root===pauseEl?Math.max(0,controllerControls(root).findIndex(e=>e.dataset.act==='resume')):0;}
   const items=controllerControls(root);if(!items.includes(document.activeElement))controllerFocus(root,CONTROLLER.focus);
   const x=held(15)?1:held(14)?-1:Math.abs(left[0])>.3?Math.sign(left[0]):0;
   const y=held(13)?1:held(12)?-1:Math.abs(left[1])>.3?Math.sign(left[1]):0;
@@ -68654,6 +69068,10 @@ function controllerMenuStep(root,edge,held,left,right,dt){
   if(direction!==CONTROLLER.direction){CONTROLLER.direction=direction;CONTROLLER.repeat=.32;if(direction)controllerMoveFocus(root,x,y);}
   else if(direction&&(CONTROLLER.repeat-=dt)<=0){CONTROLLER.repeat=.11;controllerMoveFocus(root,x,y);}
   if(edge(1)){controllerMenuBack(root);return;}
+  if(root===pauseEl&&(edge(4)||edge(5))){ // the shoulders turn the pages
+    const tabs=[...root.querySelectorAll('[data-pause-tab]')],at=tabs.findIndex(b=>b.getAttribute('aria-pressed')==='true'),to=tabs[mod(at+(edge(5)?1:-1),tabs.length)];
+    pauseTab(to.dataset.pauseTab);controllerFocus(root,controllerControls(root).indexOf(to));return;
+  }
   if(edge(0)){
     const el=controllerFocus(root,items.indexOf(document.activeElement)>=0?items.indexOf(document.activeElement):CONTROLLER.focus);
     if(el&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&['text','search','password','email','number','url'].includes(el.type)))controllerKeyboard(el);
@@ -68756,7 +69174,7 @@ function controllerTick(dt){
   if(game){
     hold('Space',held(0));hold('KeyE',held(1));hold('ArrowUp',held(2)||held(12)||left[1]<-.45);
     hold('ArrowDown',held(13)||left[1]>.45);hold('ArrowLeft',held(14)||left[0]<-.45);hold('ArrowRight',held(15)||left[0]>.45);
-    controllerKeys(wanted);controllerHint('A action / hold · D-pad move · X secondary · B leave · Y actions · Start pause');return;
+    controllerKeys(wanted);controllerHint(!game?'':game.card||game.g.over?'A continue · B leave · Start pause menu':'A action / hold · D-pad move · X up · B leave · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
   // D-pad down: in a car or cab Y already opens actions, so down is the radio there

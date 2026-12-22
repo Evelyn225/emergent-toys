@@ -62,7 +62,7 @@ function gameplayLoop(owner, key, volume, pan = 0, rate = 1, cutoff = 12000) {
 function tickGameplayAudio() {
   if (!gameplayAudioAllowed()) return hushGameplayAudio();
   const active = new Set();
-  const cooking = game?.kind === 'cook' && !game.g.over ? game.g : null;
+  const cooking = game?.kind === 'cook' && !game.g.over && !game.card ? game.g : null;
   if (cooking) {
     const heat = cooking.state().heat;
     if (heat > .35) { active.add(cooking); gameplayLoop(cooking, 'sizzle', clamp((heat - .2) / .8, 0, 1)); }

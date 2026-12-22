@@ -28,6 +28,13 @@ const TOUCH_CSS = `
   #touch .stick { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border: 1px solid rgba(255,255,255,0.25);
     border-radius: 50%; display: none; }
   #touch .nub { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; background: rgba(255,255,255,0.25); border-radius: 50%; display: none; }
+  #touch .dpad { position: absolute; left: calc(14px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); width: 156px; height: 156px; display: none; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; }
+  #touch .dpad.show { display: block; }
+  #touch .dpad i { position: absolute; width: 52px; height: 52px; box-sizing: border-box; border: 1px solid #64756e; background: #1d2925; color: #e6eae0; display: flex; align-items: center; justify-content: center; font: 22px/1 monospace; }
+  #touch .dpad i.down { background: #b8d9ca; color: #14231c; }
+  #touch .dpad [data-dir=up] { left: 52px; top: 0; } #touch .dpad [data-dir=left] { left: 0; top: 52px; } #touch .dpad [data-dir=right] { left: 104px; top: 52px; } #touch .dpad [data-dir=down] { left: 52px; top: 104px; }
+  #touch .dpad.lr { height: 72px; } #touch .dpad.lr i { width: 74px; height: 72px; top: 0; } #touch .dpad.lr [data-dir=right] { left: 82px; }
+  #touch .dpad.ud, #touch .dpad.u { width: 84px; } #touch .dpad.ud i, #touch .dpad.u i { left: 0; width: 84px; height: 74px; } #touch .dpad.ud [data-dir=down] { top: 82px; } #touch .dpad.u { height: 74px; }
   canvas { touch-action: none; }
   body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; }`;
 // how much of the screen the buttons take, for the HUD and the minigames to keep clear of (px)
@@ -74,7 +81,8 @@ function touchActions() {
   if (sleep || bustedEl && bustedEl.style.display === 'flex') return []; // (busted: tap a row)
   if (panelOpen() || prizeEl && prizeEl.style.display === 'flex') return [['Close', 'KeyE', 'main']];
   if (game) {
-    if (game.g.over) return game.kind === 'arcade' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(CREDIT)}`, 'Space', 'main']] : game.kind === 'table' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(MJ_BUYIN)}`, 'Space', 'main']] : [['Done', 'KeyE', 'main']];
+    if (game.card) return [[game.card === 'pause' && game.kind === 'shift' ? 'Clock off' : 'Leave', 'KeyE', 'pop'], [game.card === 'pause' ? 'Keep playing' : 'Start', 'Space', 'main']];
+    if (game.g.over) return game.kind === 'arcade' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(gameFee('arcade', game.g.id))}`, 'Space', 'main']] : game.kind === 'table' ? [['Leave', 'KeyE', 'pop'], [`Again ${fmt$(MJ_BUYIN)}`, 'Space', 'main']] : [['Done', 'KeyE', 'main']];
     if (game.kind === 'show') return [['Leave', 'KeyE', 'pop'], ['Tip $1', 'Space', 'main']];
     if (game.kind === 'workshop') return [['Stop','KeyE','pop'],['Vent','ArrowUp','pop'],['Seal','ArrowDown','pop'],['Power (hold)','Space','main']];
     if (game.kind === 'cook') return [['Off heat', 'KeyE', 'pop'], ['Add', 'ArrowDown', 'pop'], [cookVerb(game.g), 'ArrowUp', 'pop'], ['Heat (hold)', 'Space', 'main']];
@@ -87,7 +95,8 @@ function touchActions() {
     }
     if (game.kind === 'bout') return [['Towel', 'KeyE', 'pop'], ['Block', 'ArrowDown', 'pop'], ['Head', 'ArrowUp', 'pop'], ['Body', 'Space', 'main']]; // (the stick slips)
     if (game.g.id === 'mahjong') return [['Leave', 'KeyE', 'pop'], ['Mahjong!', 'ArrowUp', 'pop'], [game.g.state() === 'claim' ? 'Pass' : 'Throw', 'Space', 'main']];
-    return [[game.kind === 'shift' ? 'Clock off' : game.kind === 'crime' ? 'Back off' : 'Leave', 'KeyE', 'pop'], ['Go', 'Space', 'main']];
+    const guide = GAME_GUIDE[game.g.id]; // (the big button says what it does in this one; a game that's all steering hasn't one)
+    return [[game.kind === 'shift' ? 'Clock off' : game.kind === 'crime' ? 'Back off' : 'Leave', 'KeyE', 'pop'], ...game.kind === 'crime' ? [] : [['Pause', 'Escape', 'pop']], ...guide && !guide.act ? [] : [[guide?.act || 'Go', 'Space', 'main']]];
   }
   const out = [], p = promptText(), e = eLabel(p);
   if (mode === 'taxi') {
@@ -112,7 +121,7 @@ function touchActions() {
   if (mode === 'room' && room.kind === 'train' && room.dest == null) room.opts.forEach((s, k) => out.push([stations[s].name, 'Digit' + (k + 1), 'pop']));
   if (onFootMode()) {
     if(mode==='room'&&homeRecord(room)&&!room.guestHome)out.push(['Furnish','KeyF','pop']);
-    if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
+    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
     if (/\bH: /.test(p)) out.push(['Hail taxi', 'KeyH', 'pop']);
     if (/\bG: pick/.test(p)) out.push(['Pick pocket', 'KeyG', 'pop']);
     if (/\bG: take/.test(p)) out.push(['Grab', 'KeyG', 'pop']);
@@ -162,6 +171,33 @@ function bindFlick(b) {
   };
   b.addEventListener('touchend', up, { passive: false }); b.addEventListener('touchcancel', up, { passive: false });
 }
+// the minigames' direction pad: one patch of glass, so a thumb can slide from one arrow to the next. Only the arrows
+// the game uses are there (GAME_GUIDE's pad)
+const DPAD_KEYS = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+let dpadDir = null, dpadId = null;
+function setDpad(dir) {
+  if (dir === dpadDir) return;
+  if (dpadDir) keyUp(DPAD_KEYS[dpadDir]);
+  dpadDir = dir; if (dir) keyDown(DPAD_KEYS[dir]);
+  for (const el of touchEl.querySelectorAll('.dpad i')) el.classList.toggle('down', el.dataset.dir === dir);
+}
+function bindDpad(el) {
+  const aim = t => {
+    const kind = el.dataset.kind, r = el.getBoundingClientRect(), dx_ = t.clientX - (r.left + r.width / 2), dy_ = t.clientY - (r.top + r.height / 2);
+    if (kind === 'u') return 'up';
+    return kind === 'lr' || kind !== 'ud' && Math.abs(dx_) > Math.abs(dy_) ? dx_ < 0 ? 'left' : 'right' : dy_ < 0 ? 'up' : 'down';
+  };
+  el.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); const t = e.changedTouches[0]; dpadId = t.identifier; setDpad(null); setDpad(aim(t)); }, { passive: false });
+  el.addEventListener('touchmove', e => { e.preventDefault(); const t = [...e.changedTouches].find(q => q.identifier === dpadId); if (t) setDpad(aim(t)); }, { passive: false });
+  for (const ev of ['touchend', 'touchcancel']) el.addEventListener(ev, e => { e.preventDefault(); if ([...e.changedTouches].some(q => q.identifier === dpadId)) { dpadId = null; setDpad(null); } }, { passive: false });
+}
+function showDpad() {
+  const el = touchEl.querySelector('.dpad'), kind = game && !game.g.over && !game.card && GAME_GUIDE[game.g.id]?.pad || '';
+  if (el.dataset.kind === kind) return;
+  if (!kind) { dpadId = null; setDpad(null); }
+  el.dataset.kind = kind; el.className = `dpad ${kind ? 'show ' + kind : ''}`; touchEl.classList.toggle('has-dpad', !!kind);
+  for (const i of el.children) i.style.display = kind === 'all' || (kind === 'lr' ? /left|right/ : kind === 'u' ? /up/ : /up|down/).test(i.dataset.dir) ? '' : 'none';
+}
 function buildTouch() {
   const s = document.createElement('style'); s.textContent = TOUCH_CSS; document.head.appendChild(s);
   menuStyle(); // (the W95 font comes in with the menu stylesheet)
@@ -169,8 +205,10 @@ function buildTouch() {
   touchEl.innerHTML = '<div class="stick"></div><div class="nub"></div>'
     + '<div class="bar"><button data-key="KeyI">Bag</button><button data-key="KeyM">Map</button><button data-more>More</button><button data-key="Escape">II</button></div>'
     + `<div class="sheet">${SHEET.map(([l, k]) => `<button data-sheet="${l}">${l}</button>`).join('')}</div>`
+    + '<div class="dpad"><i data-dir="up">&#9650;</i><i data-dir="left">&#9664;</i><i data-dir="right">&#9654;</i><i data-dir="down">&#9660;</i></div>'
     + '<div class="pad"><div class="pops"></div><div class="row"></div></div>';
   document.body.appendChild(touchEl);
+  bindDpad(touchEl.querySelector('.dpad'));
   for (const b of touchEl.querySelectorAll('.bar [data-key]')) bindHold(b, b.dataset.key, () => setSheet(false));
   const more = touchEl.querySelector('[data-more]');
   more.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); setSheet(!sheetOpen); }, { passive: false });
@@ -180,7 +218,7 @@ function buildTouch() {
 function setSheet(on) { sheetOpen = on; touchEl.querySelector('.sheet').classList.toggle('open', on); touchEl.querySelector('[data-more]').classList.toggle('on', on); }
 let padSig = '';
 function showTouch() {
-  touchEl.classList.toggle('minigame',!!game);
+  touchEl.classList.toggle('minigame',!!game);showDpad();
   touchEl.style.display=paused?'none':'block'; // Paused panels provide their own close/back actions.
   const busy = !!game || sleep || panelOpen();
   touchEl.querySelector('.bar').style.visibility = busy ? 'hidden' : 'visible';

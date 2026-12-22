@@ -46,7 +46,7 @@ onkeydown = e => {
   if(mode==='ferry'&&e.code==='Space'){ferryWaitNextPort();return;}
   if (chute && (e.code === 'Space' || e.code === 'KeyE')) return pullCord(); // (in the air, out of an aircraft)
   if (skatingNow() && skateAir() && (e.code === 'KeyQ' || e.code === 'KeyE')) return;
-  if (e.code === 'KeyE' && !sleep) interact();
+  if (e.code === 'KeyE' && !sleep) { if (firstSteps && promptText()) firstSteps.used = true; interact(); }
   if(e.code==='Space'&&mode==='ladder'){leaveCourierLadder();return;}
   const onFoot = mode === 'walk' || mode === 'room' || mode === 'roof' || mode === 'elplat';
   if ((mode === 'sea' || mode === 'boat') && !sleep) { // out on the water: the quick slots, and Q for a rod (fishing.js)
@@ -79,6 +79,7 @@ onkeydown = e => {
   if (e.code === 'KeyH' && !toggleEvSiren()) hail(); // (at the wheel of an emergency vehicle: its lights and siren)
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
+  if (e.code === 'KeyJ' && mode === 'room' && nearKeeper() && !sleep && /\bJ: work/.test(promptText())) { startShift(null); return; } // (from the counter: the shop needn't be open)
   if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
@@ -384,7 +385,8 @@ function loop(t,fromTimer=false,draw=true) {
   const workStart=performance.now();
   radioTick(); // (the car radio: in or out of the car, paused or not: car-radio.js)
   netFrame(t,fromTimer); // (multiplayer: sent and received whatever else is going on, the menus and cabinets included: net.js)
-  if(!game)hideMinigamePresentation();
+  stepFirstSteps();
+  if(!game){hideMinigamePresentation();if(gameMouse&&!paused&&!panelOpen()){gameMouse=false;lockMouse();}} // (a game had the pointer: back to looking round)
   if(!fromTimer)controllerTick(clamp((t-t0)/1000,0,.05));
   if (paused&&!net.on) { skateFixedReset();t0=t;hushSirens();transitSync();if(!fromTimer)requestAnimationFrame(loop);return; }
   // Multiplayer menus stop input, not gravity, momentum or the rest of the city.

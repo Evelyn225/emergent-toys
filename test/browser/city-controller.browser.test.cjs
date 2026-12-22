@@ -45,6 +45,7 @@ test('controller navigates actions, inventory, settings and map search without a
   padTap(9);if(!paused||pauseEl?.style.display!=='flex')bad.push('pause not open');
   const resume=pauseEl.querySelector('[data-act="resume"]');controllerFocus(pauseEl,controllerControls(pauseEl).indexOf(resume));testPad.axes[1]=.45;padFrame();
   if(document.activeElement===resume)bad.push('menu needs excessive stick travel');testPad.axes[1]=0;padFrame();
+  padTap(5);padTap(5);padTap(5);if(pauseEl.querySelector('[data-pause-section="input"]').hidden)bad.push('RB did not change tab');
   const controls=controllerControls(pauseEl),slider=pauseEl.querySelector('[data-set="controllerLook"]'),old=settings.controllerLook;
   controllerFocus(pauseEl,controls.indexOf(slider));padTap(15);if(settings.controllerLook<=old)bad.push('slider did not adjust');
   padTap(9);if(paused)bad.push('Start did not resume');

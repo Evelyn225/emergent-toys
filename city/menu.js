@@ -54,6 +54,15 @@ const MENU_CSS = `
   #courier-board .item .k,#busted .item .k{grid-row:1/span 2;}
   #courier-board .item .lead,#busted .item .lead{display:none;}
   #courier-board .item .v,#busted .item .v{grid-column:2;font-size:14px;white-space:normal;overflow-wrap:anywhere;color:#cad7cd;}
+  .menu .pause-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 12px;margin-bottom:10px;border-bottom:1px solid #35423f;}
+  .menu .pause-tabs button{font-size:14px;min-height:44px;padding:8px 12px;border:1px solid #3e4c49;color:#afbfbb;}
+  .menu .pause-tabs button[aria-pressed=true]{background:#b8d9ca;color:#14231c;border-color:#b8d9ca;}
+  .menu .pause-tabs button:focus-visible{outline:2px solid #d1f5df;outline-offset:2px;}
+  .menu [data-pause-section][hidden]{display:none;}
+  #prizes .panel{width:min(520px,calc(100vw - 32px));}
+  #prizes .item .v{text-align:right;}#prizes .item small{display:block;font-size:13px;color:#a1ada8;}
+  #prizes .prize-next{position:relative;display:flex;justify-content:space-between;gap:12px;padding:9px 12px;margin:0 0 12px;border:1px solid #465452;background:#0e1314;overflow:hidden;}
+  #prizes .prize-next span{position:relative;z-index:1;}#prizes .prize-next i{position:absolute;inset:0 auto 0 0;background:#2f4c42;}
   .menu .panel { overflow-x: hidden; }
   .menu .slider { min-width: 0; overflow: hidden; }
   @media (max-width: 520px), (pointer: coarse) { /* touch or narrow screens: scroll down, never sideways */
