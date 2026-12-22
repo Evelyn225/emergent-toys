@@ -203,7 +203,9 @@ function render(dt,sceneOnly=false,mask=null) {
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
   const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
-  hor = ((rows >> 1) + pitch * rows + bob[1] | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  const horRow = (rows >> 1) + pitch * rows + bob[1];
+  if (!sceneOnly) smoothAim(horRow); // (the scene's drawn whole cells round and up; the shader slides it the rest: smooth-view.js)
+  hor = (horRow | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
@@ -300,10 +302,11 @@ function render(dt,sceneOnly=false,mask=null) {
   if(city){drawFireworks();rainFx(dt);}
   if(!sceneOnly&&!city&&['islandshelter','islandhome'].includes(room.kind))coveWindowComposite();
   if (city) { drawAnglerLines(); netDrawLines(); } // (the regulars' lines too; and other players', net.js)
+  if (!sceneOnly) smoothSceneDone(); // (what's drawn from here on stays put on the screen)
   if(!sceneOnly)drawFishing(); // the player's line and rod view belong to the main camera; window passes retain ambient anglers above
   drawShots(); // a shot's streak, the police's flashes (gun-ui.js)
   if(sceneOnly)return;
-  if (city) rollView(); // (tilted with the car's body or the aircraft's bank: view-roll.js)
+  if (city) { const roll = viewRoll(); rollView(roll); smoothTilt(roll); } // (tilted with the car's body or the aircraft's bank: view-roll.js)
   if (!cleanShot) drawFurnishingPreview();
   if (!freecam) {
     if (mode === 'drive' || mode === 'taxi') dash();
@@ -314,6 +317,7 @@ function render(dt,sceneOnly=false,mask=null) {
     if (!stadiumTVOn() && !cleanShot) drawHeld(dt); // what's in your hand (or mouth, or under your feet); not on the TV
   }
   drawTelescope(); // (the eyepiece, in the grid: held-curios.js)
+  smoothMark();
   present();
   drawDrugVision();
   if (freecam) { if (!cleanShot) freecamHud(); }
@@ -346,7 +350,7 @@ const GLP_VS = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0);
 const GLP_FS = `precision highp float;
 uniform sampler2D cells, pal, atlas; uniform vec2 grid, cell, atlasSize; uniform float slotW, canvasW, canvasH; uniform vec3 fog;
 vec3 palette(float k) { return k > 254.5 ? vec3(0.0) : texture2D(pal, vec2((k + 0.5) / 256.0, 0.5)).rgb; }
-${FOG_SAMPLE_GLSL}
+${FOG_SAMPLE_GLSL}${SMOOTH_GLSL}
 #ifdef PF
 // the per-pixel post effects (post-fx.js postFxGrid sets these). Only in the program built with PF defined, so with
 // them all off the frame is drawn by the plain program, exactly as before (a GPU without real branches would
@@ -375,12 +379,13 @@ vec3 postFx(vec3 s) {
 void main() {
   vec2 p = vec2(gl_FragCoord.x, canvasH - gl_FragCoord.y), c = floor(p / cell);
   if (c.x >= grid.x || c.y >= grid.y) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5);
+  vec2 q = viewCell(p / cell); c = floor(q);
+  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5); d.r = mod(d.r, 128.0); // (127: nothing written there; 128 more: it stays put)
   float fs = floor(d.a / 16.0), fb = d.a - fs * 16.0;
-  vec2 mist=sampleGridFog(p/cell,vec2(fs,fb)/15.0);
+  vec2 mist=sampleGridFog(q,vec2(fs,fb)/15.0);
   vec3 col = mix(palette(d.b), fog, mist.y);
-  if (d.r < 254.5 && fs < 14.5) {
-    vec2 l = p - c * cell;
+  if (d.r < 126.5 && fs < 14.5) {
+    vec2 l = (q - c) * cell;
     float a = texture2D(atlas, vec2((d.r * slotW + l.x) / atlasSize.x, l.y / atlasSize.y)).a;
     col = mix(col, mix(palette(d.g), fog, mist.x), a);
   }
@@ -452,20 +457,21 @@ function glPresent(world = true) {
   if (!GLP) { try { GLP = glPresentInit(); } catch (e) { GLP = null; } if (!GLP) { GLP_OFF = true; return false; } }
   const st = GLP, { gl, U } = st;
   if (st.key !== [cols, rows, cw, FS, cv.width, cv.height].join()) glPresentSize(st);
-  const D = st.data, odd = []; // (cells whose character isn't plain ASCII: drawn over the top after)
+  const D = st.data, odd = [], fixed = world && SMOOTH.live ? SMOOTH.fixed : null; // (cells whose character isn't plain ASCII: drawn over the top after)
   for (let i = 0, n = cols * rows; i < n; i++) {
     const ch = CH[i], code = typeof ch === 'string' && ch.length === 1 ? ch.charCodeAt(0) : 0, j = i * 4, block = code >= 0x2580 ? BLOCK_CELLS.indexOf(ch) : -1;
-    D[j] = FOGS[i] >= FOG_LEVELS ? 255 : code > 32 && code < 127 ? code - 32 : block > 0 ? 95 + block : 255;
-    if (D[j] === 255 && ch && ch !== ' ' && FOGS[i] < FOG_LEVELS && !(code > 32 && code < 127)) odd.push(i);
+    D[j] = FOGS[i] >= FOG_LEVELS ? 127 : code > 32 && code < 127 ? code - 32 : block > 0 ? 95 + block : 127;
+    if (D[j] === 127 && ch && ch !== ' ' && FOGS[i] < FOG_LEVELS && !(code > 32 && code < 127)) odd.push(i);
+    if (fixed && fixed[i]) D[j] += 128;
     D[j + 1] = COL[i]; D[j + 2] = BG[i]; D[j + 3] = FOGS[i] * 16 + FOGB[i];
   }
   gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, D);
   const grid = postFxGrid(st, world) ? st.pf : st; // (exposure, grade, vignette, grain: in this same pass, post-fx.js)
-  gl.useProgram(grid.prog); gl.uniform3f(grid.U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255);
+  gl.useProgram(grid.prog); gl.uniform3f(grid.U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255); smoothUniforms(gl, grid.U, world);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   postFxGlow(st, world); // (bloom, rain streaks, fog rays: from the cells at 1/4 size, blended over it)
   g.clearRect(0, 0, cv.width, cv.height); // (the game's canvas, clear over the frame for what's drawn on top)
-  for (const i of odd) { g.fillStyle = FOGS[i] ? fogged(COL[i], FOGS[i]) : PAL[COL[i]]; g.fillText(CH[i], (i % cols) * cw, Math.floor(i / cols) * FS, cw); }
+  for (const i of odd) { const [c, r] = fixed ? smoothCell(i) : [i % cols, Math.floor(i / cols)]; g.fillStyle = FOGS[i] ? fogged(COL[i], FOGS[i]) : PAL[COL[i]]; g.fillText(CH[i], c * cw, r * FS, cw); }
   return true;
 }
 // the picture as you see it: the WebGL frame under the game's canvas, flattened into one canvas

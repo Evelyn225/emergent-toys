@@ -57,3 +57,21 @@ test('Soften contrast: the brightest lights come down, black lifts a touch, colo
   assert.ok(r.satSoft<r.satHard-.1,`colour calms (${r.satHard.toFixed(2)} -> ${r.satSoft.toFixed(2)})`);
   assert.equal(r.def,0,'off by default');assert.ok(r.slider>=1,'the slider is in the pause menu');
 });
+test('Reduce flashing and motion holds the view still too: no widening with speed, bouncing or drunken swaying, no grain; a system that asks for less motion turns it on once',async()=>{
+  const r=await page.evaluate(()=>{
+    const d=doors[5],l=laneNear(d.x,d.y),c=spawnOwnedCar('car_sedan',l.x,l.y,l.hx,l.hy,true),real=render,out={};
+    for(const calm of [false,true]){settings.calmFx=calm;env(0);me=c;c.player=true;mode='drive';third=false;px=c.x;py=c.y;fx.booze=0;T=300;c.v=4;c.susp={h:.02,hv:0,p:.02,pv:0,r:0,rv:0,zh:0,t:T};
+      const base=FOV;let wide=0,sway=0;render=()=>{wide=FOV-base;};for(let k=0;k<90;k++)renderCameraView(1/60);
+      const ride=carRide(projY).some(v=>v!==0);me=null;mode='walk';a=0;fx.booze=1;render=()=>{sway=Math.max(sway,Math.abs(a));};const drunk=drunkVision;drunkVision=()=>{};for(let k=0;k<200;k++){T+=.05;renderCameraView(1/60);}drunkVision=drunk;fx.booze=0;
+      out[calm]={wide:+wide.toFixed(3),ride,sway:+sway.toFixed(3)};}
+    render=real;settings.calmFx=false;
+    const mm=matchMedia,saved=localStorage.getItem(SETTINGS_KEY);window.matchMedia=q=>/reduced-motion/.test(q)?{matches:true}:mm.call(window,q);
+    localStorage.setItem(SETTINGS_KEY,JSON.stringify({v:4,calmFx:false}));loadSettings();out.asked=settings.calmFx;
+    settings.calmFx=false;saveSettings();loadSettings();out.kept=settings.calmFx;
+    window.matchMedia=mm;if(saved==null)localStorage.removeItem(SETTINGS_KEY);else localStorage.setItem(SETTINGS_KEY,saved);
+    openPause();out.dot=document.querySelectorAll('[data-toggle="centerDot"]').length;return out;
+  });
+  assert.ok(r.false.wide>.1&&r.false.ride&&r.false.sway>.05,JSON.stringify(r.false));
+  assert.equal(r.true.wide,0);assert.equal(r.true.ride,false);assert.ok(r.true.sway<r.false.sway*.3,JSON.stringify(r.true));
+  assert.equal(r.asked,true);assert.equal(r.kept,false,'turned off again, it stays off');assert.equal(r.dot,1);
+});

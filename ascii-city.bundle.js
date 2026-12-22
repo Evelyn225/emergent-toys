@@ -351,7 +351,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0 };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -365,7 +365,8 @@ function loadSettings() {
     if (!saved.v && saved.fov === 63) delete saved.fov; // the old default: move up to the new one
     if ((saved.v || 0) < 3 && saved.lod === 1) delete saved.lod; // (the old Detail distance default, 1x: up to the new one)
     if ((saved.v || 0) < 4 && saved.driveAssist === 1) delete saved.driveAssist; // (the old default, aids full on: to the new one, off)
-    Object.assign(settings, saved, { v: 4 });settings.uiScale=uiScale();
+    if ((saved.v || 0) < 5 && !saved.calmFx && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) saved.calmFx = true; // (once: the system asks for less motion)
+    Object.assign(settings, saved, { v: 5 });settings.uiScale=uiScale();
   } catch (e) { /* private window etc: defaults */ }
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* not saved, still applied */ } }
@@ -395,7 +396,8 @@ function earn(amount) { money = Math.round((money + amount) * 100) / 100; if (on
 let bolt = null;
 // Reduce flashing and motion (settings.calmFx, the pause menu): no flicker, a soft glow up and down at a third the
 // brightness; the police lights, the casino's and arcades' chasing bulbs slowed under three flashes a second; no
-// shaking or white-out when something blows up near you or you crash a plane
+// shaking or white-out when something blows up near you or you crash a plane; the view doesn't tilt, bounce with the
+// car or widen with speed, sways a quarter as much when you're drunk, and has no film grain
 const calmFx = () => !!settings.calmFx;
 function flash() {
   if (!bolt) return 0;
@@ -733,6 +735,17 @@ function airStrafe(forward, side, speed, dt, yaw = a) {
   const acceleration = Math.min(add, (hopping?AIR_ACCEL:JUMP_AIR_ACCEL) * wishSpeed * dt);
   body.mx = vx + wx * acceleration; body.my = vy + wy * acceleration;
 }
+// Walking gets up to speed and stops over WALK_EASE seconds rather than between one frame and the next, which jolts the
+// view. (wx, wy) is the velocity you want. Whatever velocity is left from before you were last on your feet, or from
+// indoors (another scale), doesn't count.
+const WALK_EASE = 0.1;
+function walkEase(wx, wy, dt) {
+  const w = Math.hypot(wx, wy), fresh = body.walkMode !== mode || !(T - (body.walkT ?? -9) <= 0.15);
+  if (fresh) body.mx = body.my = 0;
+  if (w) body.walkTop = w;
+  const vx = body.mx || 0, vy = body.my || 0, ex = wx - vx, ey = wy - vy, e = Math.hypot(ex, ey), most = Math.max(body.walkTop || 0, w) * dt / WALK_EASE;
+  if (e <= most || !e) { body.mx = wx; body.my = wy; } else { body.mx = vx + ex / e * most; body.my = vy + ey / e * most; }
+}
 // Hopping (body.hop > 1), your momentum also swings round toward where you're going, rate radians a second, at the
 // same speed: a run of hops follows you round a corner in the air instead of jerking round on each landing.
 function airSteer(wx, wy, rate, dt) {
@@ -1058,7 +1071,7 @@ const carSprung = c => c.susp && T - c.susp.t < 0.2 ? [c.susp.p, c.susp.r, c.sus
 // the view from the driving seat on the springs: [eye lift, horizon shift in rows] (render.js). The camera behind the
 // car (chaseOn) isn't bolted to it: it only feels the jolts, a little.
 function carRide(projY) {
-  if (!(mode === 'drive' || mode === 'taxi') || !me) return [0, 0];
+  if (!(mode === 'drive' || mode === 'taxi') || !me || calmFx()) return [0, 0]; // (calm effects: no bouncing)
   const b = carSprung(me);
   if (!b) return [0, 0];
   return chaseOn ? [b[2] * .4, 0] : [b[2], -b[0] * projY];
@@ -7631,7 +7644,7 @@ function stepCarCam(dt) {
   const f = clamp((Math.abs(c.v || 0) - CARCAM.fovFrom) / (CARCAM.fovTo - CARCAM.fovFrom), 0, 1);
   carCam.fov += (f * f * (3 - 2 * f) * CARCAM.fov[carView()] * Math.PI / 180 - carCam.fov) * ease(CARCAM.fovRate);
   carCam.lag += (clamp((c.accA || 0) * CARCAM.lagK, CARCAM.lagMin, CARCAM.lagMax) - carCam.lag) * ease(CARCAM.lagRate);
-  carCam.swing += (clamp(-(c.latA || 0) * CARCAM.swingK, -CARCAM.swingMax, CARCAM.swingMax) - carCam.swing) * ease(CARCAM.swingRate);
+  carCam.swing += (calmFx() ? -carCam.swing : clamp(-(c.latA || 0) * CARCAM.swingK, -CARCAM.swingMax, CARCAM.swingMax) - carCam.swing) * ease(CARCAM.swingRate);
   // a kerb, a pothole, a landing: the body's heave speed changing all at once (suspensionStep)
   const s = c.susp, hv = s && T - s.t < 0.2 ? s.hv : 0;
   if (carCam.hv !== null) carCam.shake += Math.max(0, Math.abs(hv - carCam.hv) - CARCAM.kerbDead) * CARCAM.kerbK;
@@ -33442,6 +33455,70 @@ function drawAirportBridge(){
     const n=Math.ceil(length/1.8);for(let k=0;k<=n;k++){const q=k/n,x=r.x0+(r.x1-r.x0)*q,y=r.y0+(r.y1-r.y0)*q,h=airportBridgeGround(x,y);drawBox(boxAt(x-px,y-py,1,0,.012,.012,h,h+S.rail),metal);}
   }
 }
+// ===== a steady picture as you look about. The scene is a grid of character cells, so a small turn of the head used to
+// move it in jumps of a whole row, or not at all while the edges in it flickered. Now the scene is drawn looking
+// exactly a whole number of cells round and up (smoothAim), and the shader slides the finished picture the rest of the
+// way, to the pixel (viewCell): sideways and round by the angle left over, down by the fraction of a row, and tilted by
+// what the whole-cell tilt (view-roll.js) rounds off.
+// What isn't in the world (the dash, what's in your hand, the rod) mustn't slide with it, so those cells are marked: the
+// grid is copied once the scene's drawn and whatever has changed by the end stays put.
+// WebGL only: without it (the canvas fallback) the picture moves in whole cells, as before.
+const SMOOTH = { off: false, live: false, yaw: 0, fy: 0, roll: 0, exact: 0, ch: [], col: null, bg: null, fixed: null };
+const smoothOn = () => !SMOOTH.off && !!GLP && !GLP_OFF;
+// the start of a frame: which way to draw the scene. `row` is the horizon's exact row; it's drawn at row | 0
+function smoothAim(row) {
+  const s = SMOOTH; s.exact = a; s.yaw = s.fy = s.roll = 0; s.live = smoothOn();
+  if (!s.live) return;
+  s.fy = row - (row | 0);
+  const step = Math.atan(1 / projX); a = Math.round(a / step) * step; s.yaw = s.exact - a; // (a cell's width, in the middle)
+}
+// the scene's drawn: back to exactly where you're looking, for whatever's drawn over it
+function smoothSceneDone() {
+  const s = SMOOTH;
+  if (!s.live) return;
+  a = s.exact; dx = Math.cos(a); dy = Math.sin(a); smoothSnap();
+}
+function smoothSnap() { // (a copy of the grid, to see what's been drawn over it since)
+  const s = SMOOTH, n = cols * rows;
+  if (!s.col || s.col.length !== n) { s.ch = new Array(n); s.col = new Uint8Array(n); s.bg = new Uint8Array(n); s.fixed = new Uint8Array(n); }
+  for (let i = 0; i < n; i++) s.ch[i] = CH[i];
+  s.col.set(COL); s.bg.set(BG);
+}
+function smoothTilt(roll) { const s = SMOOTH; if (s.live && roll) { s.roll = Math.tan(roll) * cw / FS; smoothSnap(); } } // (rollView has just moved the lot)
+function smoothMark() { // before it's presented: the cells that stay put
+  const s = SMOOTH;
+  if (s.live) for (let i = 0, n = cols * rows; i < n; i++) s.fixed[i] = CH[i] !== s.ch[i] || COL[i] !== s.col[i] || BG[i] !== s.bg[i] ? 1 : 0;
+}
+// where something at (column, row) of the scene ends up on screen, for what's drawn in pixels over it: names, speech
+// bubbles. c, r in cells, worked out from the exact view (dx, dy, hor)
+const smoothRow = (c, r) => SMOOTH.live ? r + SMOOTH.fy - (c - cols / 2) * SMOOTH.roll : r;
+// and where a cell of the grid does (the odd character the shader has no glyph for)
+function smoothCell(i) {
+  const s = SMOOTH, c = i % cols, r = Math.floor(i / cols);
+  if (!s.live || s.fixed[i]) return [c, r];
+  const mid = cols / 2, t = Math.tan(s.yaw), tx = (c + 0.5 - mid) / projX, x = (tx - t) / (1 + tx * t), sc = mid + projX * x - 0.5;
+  const scene = r + 0.5 - Math.round(-(c + 0.5 - mid) * s.roll);
+  return [sc, smoothRow(sc + 0.5, hor + (scene - hor) * (1 - x * t) / Math.sqrt(1 + t * t)) - 0.5];
+}
+// the slope of the line through the middle of the screen: where the crosshair is
+const aimSlope = () => (hor + (SMOOTH.live ? SMOOTH.fy : 0) - (rows >> 1)) / projY;
+// in the shaders: the place in the grid (in cells) to show at place q of the screen. A marked cell's code has 128 added
+const SMOOTH_GLSL = `
+uniform vec4 view; uniform float horizon; // view: tan of the angle left over, rows down, rows of tilt a column, columns per unit of slope (0: no sliding)
+bool stays(vec2 c) { return texture2D(cells, (c + 0.5) / grid).r > 0.5; }
+vec2 viewCell(vec2 q) {
+  if (view.w <= 0.0 || stays(floor(q))) return q;
+  float mid = grid.x * 0.5, tx = (q.x - mid) / view.w, den = 1.0 - tx * view.x;
+  vec2 s = vec2(mid + view.w * (tx + view.x) / den, q.y + (q.x - mid) * view.z - view.y);
+  s.y = horizon + (s.y - horizon) * sqrt(1.0 + view.x * view.x) / den;
+  s.x = clamp(s.x, 0.0, grid.x - 0.001);
+  s.y = clamp(s.y + floor(0.5 - (floor(s.x) + 0.5 - mid) * view.z), 0.0, grid.y - 0.001);
+  return stays(floor(s)) ? q : s; // (behind the dash: there's no scene there to slide in)
+}`;
+function smoothUniforms(gl, U, world) {
+  const s = SMOOTH, on = world && s.live;
+  gl.uniform4f(U('view'), on ? Math.tan(s.yaw) : 0, on ? s.fy : 0, on ? s.roll : 0, on ? projX : 0); gl.uniform1f(U('horizon'), hor);
+}
 const isWordChar = ch => ch !== undefined && /[A-WYZ0-9$%]/.test(ch); // capitals & digits; not X (lattice/crane art)
 // billboard: rx_,ry_ = position relative to player; z = base height; w,h = world size
 // solid: each character is a cell of colour (colFn's colour as the background), the way the animals and fish are drawn;
@@ -33647,7 +33724,9 @@ function render(dt,sceneOnly=false,mask=null) {
   }
   tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
   const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
-  hor = ((rows >> 1) + pitch * rows + bob[1] | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  const horRow = (rows >> 1) + pitch * rows + bob[1];
+  if (!sceneOnly) smoothAim(horRow); // (the scene's drawn whole cells round and up; the shader slides it the rest: smooth-view.js)
+  hor = (horRow | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
@@ -33744,10 +33823,11 @@ function render(dt,sceneOnly=false,mask=null) {
   if(city){drawFireworks();rainFx(dt);}
   if(!sceneOnly&&!city&&['islandshelter','islandhome'].includes(room.kind))coveWindowComposite();
   if (city) { drawAnglerLines(); netDrawLines(); } // (the regulars' lines too; and other players', net.js)
+  if (!sceneOnly) smoothSceneDone(); // (what's drawn from here on stays put on the screen)
   if(!sceneOnly)drawFishing(); // the player's line and rod view belong to the main camera; window passes retain ambient anglers above
   drawShots(); // a shot's streak, the police's flashes (gun-ui.js)
   if(sceneOnly)return;
-  if (city) rollView(); // (tilted with the car's body or the aircraft's bank: view-roll.js)
+  if (city) { const roll = viewRoll(); rollView(roll); smoothTilt(roll); } // (tilted with the car's body or the aircraft's bank: view-roll.js)
   if (!cleanShot) drawFurnishingPreview();
   if (!freecam) {
     if (mode === 'drive' || mode === 'taxi') dash();
@@ -33758,6 +33838,7 @@ function render(dt,sceneOnly=false,mask=null) {
     if (!stadiumTVOn() && !cleanShot) drawHeld(dt); // what's in your hand (or mouth, or under your feet); not on the TV
   }
   drawTelescope(); // (the eyepiece, in the grid: held-curios.js)
+  smoothMark();
   present();
   drawDrugVision();
   if (freecam) { if (!cleanShot) freecamHud(); }
@@ -33790,7 +33871,7 @@ const GLP_VS = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0);
 const GLP_FS = `precision highp float;
 uniform sampler2D cells, pal, atlas; uniform vec2 grid, cell, atlasSize; uniform float slotW, canvasW, canvasH; uniform vec3 fog;
 vec3 palette(float k) { return k > 254.5 ? vec3(0.0) : texture2D(pal, vec2((k + 0.5) / 256.0, 0.5)).rgb; }
-${FOG_SAMPLE_GLSL}
+${FOG_SAMPLE_GLSL}${SMOOTH_GLSL}
 #ifdef PF
 // the per-pixel post effects (post-fx.js postFxGrid sets these). Only in the program built with PF defined, so with
 // them all off the frame is drawn by the plain program, exactly as before (a GPU without real branches would
@@ -33819,12 +33900,13 @@ vec3 postFx(vec3 s) {
 void main() {
   vec2 p = vec2(gl_FragCoord.x, canvasH - gl_FragCoord.y), c = floor(p / cell);
   if (c.x >= grid.x || c.y >= grid.y) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5);
+  vec2 q = viewCell(p / cell); c = floor(q);
+  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5); d.r = mod(d.r, 128.0); // (127: nothing written there; 128 more: it stays put)
   float fs = floor(d.a / 16.0), fb = d.a - fs * 16.0;
-  vec2 mist=sampleGridFog(p/cell,vec2(fs,fb)/15.0);
+  vec2 mist=sampleGridFog(q,vec2(fs,fb)/15.0);
   vec3 col = mix(palette(d.b), fog, mist.y);
-  if (d.r < 254.5 && fs < 14.5) {
-    vec2 l = p - c * cell;
+  if (d.r < 126.5 && fs < 14.5) {
+    vec2 l = (q - c) * cell;
     float a = texture2D(atlas, vec2((d.r * slotW + l.x) / atlasSize.x, l.y / atlasSize.y)).a;
     col = mix(col, mix(palette(d.g), fog, mist.x), a);
   }
@@ -33896,20 +33978,21 @@ function glPresent(world = true) {
   if (!GLP) { try { GLP = glPresentInit(); } catch (e) { GLP = null; } if (!GLP) { GLP_OFF = true; return false; } }
   const st = GLP, { gl, U } = st;
   if (st.key !== [cols, rows, cw, FS, cv.width, cv.height].join()) glPresentSize(st);
-  const D = st.data, odd = []; // (cells whose character isn't plain ASCII: drawn over the top after)
+  const D = st.data, odd = [], fixed = world && SMOOTH.live ? SMOOTH.fixed : null; // (cells whose character isn't plain ASCII: drawn over the top after)
   for (let i = 0, n = cols * rows; i < n; i++) {
     const ch = CH[i], code = typeof ch === 'string' && ch.length === 1 ? ch.charCodeAt(0) : 0, j = i * 4, block = code >= 0x2580 ? BLOCK_CELLS.indexOf(ch) : -1;
-    D[j] = FOGS[i] >= FOG_LEVELS ? 255 : code > 32 && code < 127 ? code - 32 : block > 0 ? 95 + block : 255;
-    if (D[j] === 255 && ch && ch !== ' ' && FOGS[i] < FOG_LEVELS && !(code > 32 && code < 127)) odd.push(i);
+    D[j] = FOGS[i] >= FOG_LEVELS ? 127 : code > 32 && code < 127 ? code - 32 : block > 0 ? 95 + block : 127;
+    if (D[j] === 127 && ch && ch !== ' ' && FOGS[i] < FOG_LEVELS && !(code > 32 && code < 127)) odd.push(i);
+    if (fixed && fixed[i]) D[j] += 128;
     D[j + 1] = COL[i]; D[j + 2] = BG[i]; D[j + 3] = FOGS[i] * 16 + FOGB[i];
   }
   gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, D);
   const grid = postFxGrid(st, world) ? st.pf : st; // (exposure, grade, vignette, grain: in this same pass, post-fx.js)
-  gl.useProgram(grid.prog); gl.uniform3f(grid.U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255);
+  gl.useProgram(grid.prog); gl.uniform3f(grid.U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255); smoothUniforms(gl, grid.U, world);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   postFxGlow(st, world); // (bloom, rain streaks, fog rays: from the cells at 1/4 size, blended over it)
   g.clearRect(0, 0, cv.width, cv.height); // (the game's canvas, clear over the frame for what's drawn on top)
-  for (const i of odd) { g.fillStyle = FOGS[i] ? fogged(COL[i], FOGS[i]) : PAL[COL[i]]; g.fillText(CH[i], (i % cols) * cw, Math.floor(i / cols) * FS, cw); }
+  for (const i of odd) { const [c, r] = fixed ? smoothCell(i) : [i % cols, Math.floor(i / cols)]; g.fillStyle = FOGS[i] ? fogged(COL[i], FOGS[i]) : PAL[COL[i]]; g.fillText(CH[i], c * cw, r * FS, cw); }
   return true;
 }
 // the picture as you see it: the WebGL frame under the game's canvas, flattened into one canvas
@@ -34018,28 +34101,29 @@ const POSTFX_VS = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.
 const POSTFX_LOW = `precision highp float;
 uniform sampler2D cells, pal, cover; uniform vec2 grid, cell, canvas, size; uniform vec3 fog; uniform float emissionOnly;
 vec3 palette(float k) { return k > 254.5 ? vec3(0.0) : texture2D(pal, vec2((k + 0.5) / 256.0, 0.5)).rgb; }
-${FOG_SAMPLE_GLSL}
+${FOG_SAMPLE_GLSL}${SMOOTH_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / size, p = vec2(uv.x * canvas.x, canvas.y - uv.y * canvas.y), c = floor(p / cell);
   if (c.x >= grid.x || c.y >= grid.y) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5);
+  vec2 q = viewCell(p / cell); c = floor(q);
+  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5); d.r = mod(d.r, 128.0);
   float fs = floor(d.a / 16.0), fb = d.a - fs * 16.0;
-  vec2 mist=sampleGridFog(p/cell,vec2(fs,fb)/15.0);
+  vec2 mist=sampleGridFog(q,vec2(fs,fb)/15.0);
   // Bloom sees transmitted source light, never the colour of the fog itself.
   vec3 bg = emissionOnly > 0.5 ? palette(d.b) * pow(1.0 - mist.y, 1.35) : mix(palette(d.b), fog, mist.y);
   vec3 fg = emissionOnly > 0.5 ? palette(d.g) * pow(1.0 - mist.x, 1.35) : mix(palette(d.g), fog, mist.x);
   vec3 col = bg;
-  if (d.r < 254.5 && fs < 14.5) col = mix(bg, fg, texture2D(cover, vec2((d.r + 0.5) / 128.0, 0.5)).r);
+  if (d.r < 126.5 && fs < 14.5) col = mix(bg, fg, texture2D(cover, vec2((d.r + 0.5) / 128.0, 0.5)).r);
   gl_FragColor = vec4(col, 1.0);
 }`;
 // keep only what's bright (soft knee, so nothing pops in or out), weighted per cell by the glow mask
 const POSTFX_BRIGHT = `precision highp float;
-uniform sampler2D src, mask; uniform vec2 size, canvas, cell, grid; uniform float threshold, knee;
+uniform sampler2D src, mask, cells; uniform vec2 size, canvas, cell, grid; uniform float threshold, knee;${SMOOTH_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / size;
   vec3 c = texture2D(src, uv).rgb;
   float b = max(c.r, max(c.g, c.b)); c *= smoothstep(threshold, threshold + knee, b);
-  vec2 px = uv * canvas; c *= texture2D(mask, vec2(px.x, canvas.y - px.y) / cell / grid).r; // (per cell: how much it may glow)
+  vec2 px = uv * canvas; c *= texture2D(mask, viewCell(vec2(px.x, canvas.y - px.y) / cell) / grid).r; // (per cell: how much it may glow)
   gl_FragColor = vec4(c, 1.0);
 }`;
 // halve a texture's size (one bilinear tap at the corner between four texels is their average)
@@ -34185,7 +34269,7 @@ function postFxInit(st) {
   // texture units: 0-2 are the grid shader's (cells, palette, glyphs), which the 1/4 picture reads too; 3-7 here
   const U = POSTFX_UNIT, set = (prog, names) => { gl.useProgram(prog.p); for (const n in names) gl.uniform1i(prog.U(n), names[n]); };
   set(fx.low, { cells: 0, pal: 1, cover: U });
-  set(fx.bright, { src: U, mask: U + 1 });
+  set(fx.bright, { cells: 0, src: U, mask: U + 1 });
   set(fx.half, { src: U }); set(fx.blur, { src: U }); set(fx.over, { glow: U });
   set(fx.rays, { src: U, guide: U + 1 });
   set(fx.glow, { low: U, near: U + 1, wide: U + 2, streak: U + 3, rayTex: U + 4 });
@@ -34243,7 +34327,7 @@ function postFxSize(st, fx) {
 // Returns whether any is on, and so which program draws. world: false for a minigame's screen (vignette and grain only).
 let POSTFX_OFF = false;
 function postFxGrid(st, world = true) {
-  const { gl } = st, U = st.pf.U, vignette = settings.vignette ? 0.22 : 0, grain = settings.grain ? 1 : 0;
+  const { gl } = st, U = st.pf.U, vignette = settings.vignette ? 0.22 : 0, grain = settings.grain && !calmFx() ? 1 : 0; // (calm: no moving noise)
   const exposure = world && settings.eyeAdapt ? postFxExposure(st.fxState ||= {}) : 1;
   if (!world || !settings.eyeAdapt) { if (st.fxState) st.fxState.adapt = null; }
   const grade = world && settings.colorGrade ? postFxGrade() : null, soft = clamp(+settings.softness || 0, 0, 1);
@@ -34271,7 +34355,7 @@ function postFxGlow(st, world = true) {
   // the frame at 1/4, from the cells (the grid shader's own textures, units 0-1)
   into(fx.l4); gl.useProgram(fx.low.p); bind(UN, fx.cover); let U = fx.low.U;
   gl.uniform2f(U('grid'), cols, rows); gl.uniform2f(U('cell'), cw, FS); gl.uniform2f(U('canvas'), cv.width, cv.height);
-  gl.uniform1f(U('emissionOnly'),0);gl.uniform2f(U('size'), fx.l4.w, fx.l4.h); gl.uniform3f(U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255); draw();
+  smoothUniforms(gl, U, world); gl.uniform1f(U('emissionOnly'),0);gl.uniform2f(U('size'), fx.l4.w, fx.l4.h); gl.uniform3f(U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255); draw();
   into(fx.e4);gl.uniform1f(U('emissionOnly'),1);draw();
   // its bright parts, each cell weighted by how much it may glow
   const M = fx.maskData, BW = POSTFX_BASE_GLOW;
@@ -34290,6 +34374,7 @@ function postFxGlow(st, world = true) {
   bind(UN + 1, fx.mask); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.LUMINANCE, gl.UNSIGNED_BYTE, M);
   into(fx.p4); gl.useProgram(fx.bright.p); bind(UN, fx.e4); U = fx.bright.U;
   gl.uniform2f(U('size'), fx.p4.w, fx.p4.h); gl.uniform2f(U('canvas'), cv.width, cv.height); gl.uniform2f(U('cell'), cw, FS); gl.uniform2f(U('grid'), cols, rows);
+  smoothUniforms(gl, U, world);
   // (fog scatters light: in fog, dimmer lights count as bright too, and fog dims the distant ones)
   gl.uniform1f(U('threshold'), postFxThreshold()); gl.uniform1f(U('knee'), 0.25); draw();
   // blurs
@@ -35115,10 +35200,18 @@ function needMeters() {
   return out;
 }
 let hudBottom = 0; // where the text block top left ends (px), for the map and the stars to sit under on a narrow screen
+// Centre dot (the pause menu, off by default): something still to rest your eyes on, which helps with motion sickness
+function drawCenterDot() {
+  if (!settings.centerDot || game || stadiumTVOn() || telescopeActive() || heldGun() && handheldMode()) return; // (a gun has its crosshair)
+  const x = cols / 2 * cw, y = (rows >> 1) * FS, r = Math.max(2, FS * 0.18);
+  g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(x, y, r + 1.5, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
 function hud() {
   if(!telescopeActive()&&!stadiumTVOn()){if(emergencyHoseReady())drawHoseHeld();else drawHeldBig();} // (on the TV at the football: just the match)
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
+  drawCenterDot();
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
@@ -39481,6 +39574,12 @@ async function toggleDesktopFullscreen() {
 const MOBILE_BROWSER = navigator.userAgentData?.mobile || /Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent) ||
   (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
+// once, for everyone, a while into playing: where the comfort settings are (not for whoever has them on already)
+function comfortTip() {
+  if (settings.comfortTip || T < 20 || msgT > 0 || navigator.webdriver) return;
+  settings.comfortTip = true; saveSettings();
+  if (!settings.calmFx) say(TOUCH ? 'Motion sick? Pause, then Comfort.' : 'Motion sick? Press Esc, then Comfort.', 6);
+}
 function applySettings() {
   settings.uiScale=uiScale();document.documentElement.style.setProperty('--city-ui-scale',settings.uiScale);
   FOV = settings.fov * Math.PI / 180;
@@ -39517,6 +39616,10 @@ function buildPause() {
       <h2>sound</h2>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
+      <h2>comfort</h2>
+      ${toggle('calmFx', 'Reduce flashing and motion')}
+      ${toggle('centerDot', 'Centre dot')}
+      ${slider('softness', 'Soften contrast', 0, 1, 0.05)}
       <h2>view</h2>
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
@@ -39524,7 +39627,6 @@ function buildPause() {
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
-      ${toggle('calmFx', 'Reduce flashing and motion')}${slider('softness', 'Soften contrast', 0, 1, 0.05)}
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
@@ -45046,7 +45148,7 @@ function drawBulletHoles() {
 
 // ---- Q and R
 function pullTrigger() {
-  const indoors = mode === 'room', slope = (hor - (rows >> 1)) / projY; // (the crosshair's on the middle row)
+  const indoors = mode === 'room', slope = aimSlope(); // (the crosshair's on the middle row: smooth-view.js)
   const r = fireGun(px, py, eye, a, slope, indoors);
   if (!r) return;
   if (r.empty) { if (actx) dryFire(actx.currentTime); return say('*click* It\'s empty. R to reload.', 1.5); }
@@ -45144,7 +45246,7 @@ function drawGunHud() {
 let aimLook = { t: -1, on: false };
 function aimingAt() {
   if (T - aimLook.t < 0.1) return aimLook.on;
-  const r = traceShot(px, py, eye, Math.cos(a), Math.sin(a), (hor - (rows >> 1)) / projY);
+  const r = traceShot(px, py, eye, Math.cos(a), Math.sin(a), aimSlope());
   aimLook = { t: T, on: r.what === 'person' || r.what === 'cop' };
   return aimLook.on;
 }
@@ -65674,7 +65776,7 @@ function netOverlay() {
       if (!head) continue;
       const far = inRoom ? 0 : head.depth, fade = clamp(1.4 - far / 22, 0, 1);
       if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh ? 0.4 : 0.06)) continue;
-      const x = head.c * cw, y = head.r * FS - 4; // (just over the top of their head, or the car's roof)
+      const x = head.c * cw, y = smoothRow(head.c, head.r) * FS - 4; // (just over the top of their head, or the car's roof)
       let tagTop = y;
       const riders = s.veh && s.veh.id ? [...net.peers.values()].filter(q => q.hello && q.view && q.view.ride === s.veh.id).map(q => q.name) : [];
       if (riders.length) p.tagName = p.name + ' + ' + riders.join(', '); else p.tagName = p.name; // (and whoever's riding with them)
@@ -65695,7 +65797,7 @@ function netOverlay() {
     if (net.bubble && net.bubble.until > now && (chaseOn && me || skateView)) {
       const [sx, sy, sz] = chaseOn && me ? [me.x, me.y, roadGroundHeight(me.x, me.y) + 0.16] : [skateView.x, skateView.y, skateGround(skateView.x, skateView.y) + 0.22];
       const q = netProject(rel(sx - px), rel(sy - py), sz);
-      if (q) netBubbleAt(q.c * cw, q.r * FS, net.bubble.lines, clamp((net.bubble.until - now) * 2, 0, 1));
+      if (q) netBubbleAt(q.c * cw, smoothRow(q.c, q.r) * FS, net.bubble.lines, clamp((net.bubble.until - now) * 2, 0, 1));
     }
   }
   // the log, bottom left: the last few lines for a while after they come in; everything recent while you're typing
@@ -67111,7 +67213,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWorkshop(dt); stepDrugEffects(dt);
   const fishingCompetitionLine=stepFishingCompetition(dt);
   if(fishingCompetitionLine){say(fishingCompetitionLine,8);saveGame();}
-  updateMapNavigation();
+  updateMapNavigation(); comfortTip();
   env(dt);
   stepWinterOcean();
   if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
@@ -67148,8 +67250,9 @@ function loop(t,fromTimer=false,draw=true) {
           body.hop = 1 + (body.hop - 1) * Math.max(0, 1 - (1 - (vx * wx + vy * wy) / (v * w)) * 4 * dt);
           const va = Math.atan2(vy, vx), turn = clamp(mod(Math.atan2(wy, wx) - va + Math.PI, Math.PI * 2) - Math.PI, -10 * dt, 10 * dt);
           body.mx = Math.cos(va + turn) * w; body.my = Math.sin(va + turn) * w;
-        } else { body.mx = wx; body.my = wy; } // (walking: you go where you're going)
+        } else walkEase(wx, wy, dt); // (walking: you go where you're going: movement.js)
       } else if (airborne && dt > 0) { airStrafe(f, s + lurch, scale / dt, dt); if (body.hop > 1.001) airSteer(ix, iy, HOP_TURN_RATE, dt); }
+      body.walkT = T; body.walkMode = mode;
       if(ice)moveOnIce(dt);
       else move(dt > 0 ? body.mx * dt : ix, dt > 0 ? body.my * dt : iy); // (air keeps its horizontal momentum; see moves.js)
     }
@@ -67245,7 +67348,7 @@ function renderCameraView(dt) {
   const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
   bumperOn = bumperCamOn();
   try {
-    FOV += carCam.fov; pitch += sp; carCam.jit = sy;
+    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.jit = sy;
     if (bumperOn) [px, py] = bumperCamSpot(me, a);
     if (!third) a += sy; // (behind the car, chaseCam adds it)
     renderViewFrom(dt);
@@ -67267,7 +67370,7 @@ function renderViewFrom(dt) {
     skateFixedRender(camera=>{
       const saved = [px, py, a], [cx, cy, yaw, cz] = camera||skateCam(dt), baseFOV = FOV;
       try {
-        FOV += Math.min(1, Math.hypot(...SKB.v) / 1.4) * 12 * Math.PI / 180;
+        if (!calmFx()) FOV += Math.min(1, Math.hypot(...SKB.v) / 1.4) * 12 * Math.PI / 180;
         skateView = { x: px, y: py, a, eye: cz }; px = cx; py = cy; a = yaw; render(dt);
       } finally { [px, py, a] = saved; skateView = null; FOV = baseFOV; }
     });
@@ -67275,7 +67378,7 @@ function renderViewFrom(dt) {
     const draw=()=>{
     camYaw = a; const wob = Math.min(1.3, fx.booze), lk = mode === 'drive' ? look : skatingNow() ? SK.look : 0; // (and at the wheel, wherever you're looking)
     a += lk;
-    const sa = (Math.sin(T * 0.9) * 0.07 + Math.sin(T * 2.3) * 0.02) * wob, sp_ = (Math.sin(T * 1.3) * 0.04 + Math.sin(T * 3.1) * 0.01) * wob;
+    const sway = wob * (calmFx() ? 0.25 : 1), sa = (Math.sin(T * 0.9) * 0.07 + Math.sin(T * 2.3) * 0.02) * sway, sp_ = (Math.sin(T * 1.3) * 0.04 + Math.sin(T * 3.1) * 0.01) * sway;
     a += sa; pitch += sp_; render(dt); a -= sa + lk; pitch -= sp_;
     if (wob > 0.08) drunkVision(wob);
     };if(skatingNow())skateFixedRender(draw);else draw();

@@ -398,7 +398,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWorkshop(dt); stepDrugEffects(dt);
   const fishingCompetitionLine=stepFishingCompetition(dt);
   if(fishingCompetitionLine){say(fishingCompetitionLine,8);saveGame();}
-  updateMapNavigation();
+  updateMapNavigation(); comfortTip();
   env(dt);
   stepWinterOcean();
   if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
@@ -435,8 +435,9 @@ function loop(t,fromTimer=false,draw=true) {
           body.hop = 1 + (body.hop - 1) * Math.max(0, 1 - (1 - (vx * wx + vy * wy) / (v * w)) * 4 * dt);
           const va = Math.atan2(vy, vx), turn = clamp(mod(Math.atan2(wy, wx) - va + Math.PI, Math.PI * 2) - Math.PI, -10 * dt, 10 * dt);
           body.mx = Math.cos(va + turn) * w; body.my = Math.sin(va + turn) * w;
-        } else { body.mx = wx; body.my = wy; } // (walking: you go where you're going)
+        } else walkEase(wx, wy, dt); // (walking: you go where you're going: movement.js)
       } else if (airborne && dt > 0) { airStrafe(f, s + lurch, scale / dt, dt); if (body.hop > 1.001) airSteer(ix, iy, HOP_TURN_RATE, dt); }
+      body.walkT = T; body.walkMode = mode;
       if(ice)moveOnIce(dt);
       else move(dt > 0 ? body.mx * dt : ix, dt > 0 ? body.my * dt : iy); // (air keeps its horizontal momentum; see moves.js)
     }
@@ -532,7 +533,7 @@ function renderCameraView(dt) {
   const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
   bumperOn = bumperCamOn();
   try {
-    FOV += carCam.fov; pitch += sp; carCam.jit = sy;
+    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.jit = sy;
     if (bumperOn) [px, py] = bumperCamSpot(me, a);
     if (!third) a += sy; // (behind the car, chaseCam adds it)
     renderViewFrom(dt);
@@ -554,7 +555,7 @@ function renderViewFrom(dt) {
     skateFixedRender(camera=>{
       const saved = [px, py, a], [cx, cy, yaw, cz] = camera||skateCam(dt), baseFOV = FOV;
       try {
-        FOV += Math.min(1, Math.hypot(...SKB.v) / 1.4) * 12 * Math.PI / 180;
+        if (!calmFx()) FOV += Math.min(1, Math.hypot(...SKB.v) / 1.4) * 12 * Math.PI / 180;
         skateView = { x: px, y: py, a, eye: cz }; px = cx; py = cy; a = yaw; render(dt);
       } finally { [px, py, a] = saved; skateView = null; FOV = baseFOV; }
     });
@@ -562,7 +563,7 @@ function renderViewFrom(dt) {
     const draw=()=>{
     camYaw = a; const wob = Math.min(1.3, fx.booze), lk = mode === 'drive' ? look : skatingNow() ? SK.look : 0; // (and at the wheel, wherever you're looking)
     a += lk;
-    const sa = (Math.sin(T * 0.9) * 0.07 + Math.sin(T * 2.3) * 0.02) * wob, sp_ = (Math.sin(T * 1.3) * 0.04 + Math.sin(T * 3.1) * 0.01) * wob;
+    const sway = wob * (calmFx() ? 0.25 : 1), sa = (Math.sin(T * 0.9) * 0.07 + Math.sin(T * 2.3) * 0.02) * sway, sp_ = (Math.sin(T * 1.3) * 0.04 + Math.sin(T * 3.1) * 0.01) * sway;
     a += sa; pitch += sp_; render(dt); a -= sa + lk; pitch -= sp_;
     if (wob > 0.08) drunkVision(wob);
     };if(skatingNow())skateFixedRender(draw);else draw();
