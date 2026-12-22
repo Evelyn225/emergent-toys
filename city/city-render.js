@@ -662,8 +662,11 @@ function washCell(i, r, x, wx, wy) {
 }
 // Shared ordered light falloff: retain material variation as the source tint
 // becomes sparser towards a pool's edge.
-function lightPoolColour(base,level,intensity,row,column,tint=WARM){
+// wash: a coloured lamp (a car's tail lights, its neon): the cells between the dither's lit ones take the light's colour
+// too, dimmer, rather than the road's own brightened (its grey brightened reads as a white ground under red or cyan)
+function lightPoolColour(base,level,intensity,row,column,tint=WARM,wash=false){
   const threshold=BAYER[(row&3)*4+(column&3)],lit=threshold<intensity*1.15-.08;
+  if(wash&&!lit)return C(tint,Math.min(15,level*.6+intensity*3));
   return C(lit?tint:base,Math.min(15,level*(lit?.8:1)+intensity*(lit?6:3.5)));
 }
 function floorBaseCell(i, r, x, rx, ry) {
@@ -819,7 +822,7 @@ function floorBaseCell(i, r, x, rx, ry) {
     const on = strobe();
     if (s > 0 && on >= 0) BG[i] = C(on, 1 + s * 3.5);
   }
-  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1]) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1], g[1] !== WHITE) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);
   return islandTexture?.water===true;
