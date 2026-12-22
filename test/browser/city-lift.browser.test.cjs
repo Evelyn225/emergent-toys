@@ -14,7 +14,7 @@ test.before(async () => {
     window.lobby = kind => places.find(d => { d[2](); return room.kind === kind; });
     // w: walking forward, till you've gone from one place to another
     window.steps = (secs, w = false) => { const from = mode + room?.kind; for (let t = 0; t < secs; t += 0.05) { if (w && mode + room?.kind === from) move(Math.cos(a) * 0.08, Math.sin(a) * 0.08); T += 0.05; stepLift(0.05); } };
-    window.rideUp = () => { py = 1.9; interact(); steps(5.5); a = -Math.PI / 2; steps(1, true); steps(0.3); interact(); steps(12); steps(1.2, true); };
+    window.rideUp = () => { py = 1.9; interact(); steps(5.5); a = -Math.PI / 2; steps(1, true); steps(0.3); liftGo(room.car.n); steps(12); steps(1.2, true); };
   });
 });
 test.after(async () => browser?.close());
@@ -31,17 +31,17 @@ for (const kind of ['apts', 'hotel', 'tower', 'freightlobby', 'bellelobby'])
       a = -Math.PI / 2; steps(0.2, true); out.waits = room === here; // (the doors are shut: no walking through them)
       steps(4.6); render(0); steps(0.9); render(0); py = 1.9; for (let t = 0; t < 1; t += 0.05) steps(0.05, true); // still holding forward: in, and not straight out again
       out.inside = room.kind; out.lobby = room.lobby === here; steps(0.3); out.up = promptText();
-      const heard = []; interact(); for (let t = 0; t < 14 && !(room.car.st === 'open' && t > 1); t += 0.05) { T += 0.05; stepLift(0.05); heard.push(room.car.st); if (room.car.st === 'moving') { move(0, 0.05); if (room.kind !== 'lift') out.fellOut = true; } }
+      const heard = []; interact(); out.buttons = panelOpen(); panelKey({ code: 'KeyR' }); for (let t = 0; t < 14 && !(room.car.st === 'open' && t > 1); t += 0.05) { T += 0.05; stepLift(0.05); heard.push(room.car.st); if (room.car.st === 'moving') { move(0, 0.05); if (room.kind !== 'lift') out.fellOut = true; } }
       out.moved = heard.includes('moving'); render(0); steps(1.2, true);
       const [cx, cy] = buildingMiddle(...here.cell);
       out.roof = [mode, roofH === map[idx(cx, cy)], roofFree(px, py), onRoofLot()]; out.down = promptText();
-      interact(); out.back = room.kind; render(0); steps(0.3); interact(); steps(13); steps(1.2, true); render(0);
+      interact(); out.back = room.kind; render(0); steps(0.3); interact(); panelKey({ code: 'KeyL' }); steps(13); steps(1.2, true); render(0);
       out.home = [mode, room === here, roofH, !free(px, py)];
       leaveRoom(); out.street = [mode, room]; return out;
     }, kind);
     assert.ok(r, 'the city has one'); assert.match(r.call, /^E: call the (elevator|lift|freight lift)$/);
-    assert.ok(r.shut && r.waits && r.lobby && r.moved && !r.fellOut, JSON.stringify(r)); assert.equal(r.inside, 'lift');
-    assert.equal(r.up, 'E: up to the roof'); assert.deepEqual(r.roof, ['roof', true, true, true]); assert.match(r.down, /^E: take the .* down/);
+    assert.ok(r.buttons && r.shut && r.waits && r.lobby && r.moved && !r.fellOut, JSON.stringify(r)); assert.equal(r.inside, 'lift');
+    assert.equal(r.up, 'E: choose a floor'); assert.deepEqual(r.roof, ['roof', true, true, true]); assert.match(r.down, /^E: take the .* down/);
     assert.equal(r.back, 'lift'); assert.deepEqual(r.home, ['room', true, 0, false]); assert.deepEqual(r.street, ['walk', null]);
   }));
 test('stairs are still stairs: a walk-up takes you straight up and down', () => city(async p => {
@@ -64,4 +64,23 @@ test('the car is private in multiplayer, and dropped things and crimes keep thei
     lobby('apts'); const at = placeKey(), key = netRoomKey(); py = 1.9; interact(); steps(5.5); interact();
     return [netRoomKey() !== key && netRoomKey().startsWith('lift:'), placeKey() !== at, netTeleportRoomData(room), String(crimePos()) === String(room.lobby.ret.slice(0, 2))];
   }), [true, true, null, true]);
+}));
+test('every landing: the lift stops there, its doors can be knocked on, it draws, and the lift takes you back down', () => city(async p => {
+  const r = await p.evaluate(() => Object.keys(LIFT_KINDS).map(kind => {
+    lobby(kind); const here = room, n = lobbyLift().n, out = { kind }; py = 1.9; interact(); steps(5.5); interact(); steps(0.3);
+    const floor = Math.min(n - 1, 2); interact(); const b = liftEl.querySelectorAll('[data-floor]'); out.buttons = b.length === n + 1; [...b].find(e => +e.dataset.floor === floor).click(); out.closed = !panelOpen() && !paused;
+    steps(12); render(0); steps(1.2, true); render(0);
+    out.at = [room.kind, room.floorNo === floor, free(px, py), room.lobby === here, room.cell.join() === here.cell.join()];
+    const start = [px, py], key = placeKey(); out.key = key.endsWith(',' + floor) && netRoomKey().includes(':' + floor + ':');
+    out.doors = room.plan.doors.map(D => { px = D.side < 0 ? 1.4 : 3.6; py = D.y; a = D.side < 0 ? Math.PI : 0; if (!free(px, py)) return 'blocked ' + D.name; if (promptText() !== 'E: knock on ' + D.name) return promptText(); msgText = ''; interact(); steps(1.3); return msgText ? '' : 'silent'; }).filter(Boolean);
+    [px, py] = start; py = 1.9; a = -Math.PI / 2; out.call = promptText(); interact(); steps(5.5); interact(); out.car = room.kind; steps(0.3); interact(); panelKey({ code: 'KeyL' }); steps(12); steps(1.2, true); out.down = room === here; return out;
+  }));
+  for (const o of r) { assert.deepEqual(o.at, ['landing_' + o.kind, true, true, true, true], o.kind); assert.deepEqual(o.doors, [], o.kind); assert.ok(o.buttons && o.closed && o.key && o.down && o.car === 'lift' && /^E: (call|get in)/.test(o.call), JSON.stringify(o)); }
+}));
+test('police follow you to a landing, and only when they were after you in the lobby', () => city(async p => {
+  assert.deepEqual(await p.evaluate(() => [true, false].map(chased => {
+    lobby('tower'); clearWanted(); searchedRoom = null; roomCops.length = 0; wanted.stars = 2; wanted.seen = false; wanted.lastX = wanted.lastY = -99; people.length = 0; if (chased) roomCops.push({ x: 7, y: 6 });
+    py = 1.9; interact(); steps(5.5); interact(); steps(0.3); liftGo(3); steps(12); steps(1.2, true); wanted.responseAt = 0;
+    for (let t = 0; t < 8 && !roomCops.length; t += 0.05) { T += 0.05; roomSearchLead(0.05); } const came = roomCops.length > 0; clearWanted(); roomCops.length = 0; return [room.kind, came];
+  })), [['landing_tower', true], ['landing_tower', false]]);
 }));

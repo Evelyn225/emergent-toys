@@ -1811,6 +1811,57 @@ function liftLook(u, z, su, sz, half, depth, h, mid = 0) {
   if (sz > 0 && (h - z) / sz < t) { t = (h - z) / sz; face = 'ceil'; }
   return { face, t, u: u + su * t, z: z + sz * t };
 }
+// ===== landings: the floors between the lobby and the roof (lift.js goes to them, landings-render.js draws them).
+// A corridor with the lift at one end and a window at the other, and numbered doors down both sides. What's behind each
+// door, and what's been left outside it, comes from the building and the floor, so a landing's the same every time.
+// Pure: no room, no player, no drawing.
+// len: the corridor, in metres; at: how far along the doors are, on each side; w: how wide a door is
+const LANDINGS = {
+  apts: { len: 11, at: [3.4, 6.2, 9], w: 0.92 },
+  hotel: { len: 13, at: [3.2, 5.7, 8.2, 10.7], w: 0.92 },
+  tower: { len: 12, at: [4, 8.6], w: 1 },
+  freightlobby: { len: 12, at: [4.2, 8.6], w: 1.7 },
+  bellelobby: { len: 11, at: [3.8, 8], w: 1.3 },
+};
+const LANDING_W = 5; // cells across, walls and all
+// the doors of a floor. floor: as the lift counts, 0 the ground; site: a number for the building
+function landingDoors(kind, site, floor) {
+  const P = LANDINGS[kind], out = [];
+  P.at.forEach((y, k) => [-1, 1].forEach((side, s) => {
+    const n = k * 2 + s, r = hash(site, floor * 31 + n, 301);
+    out.push({ side, y, w: P.w, n, name: kind === 'hotel' ? `${floor + 1}${String(n + 1).padStart(2, '0')}` : `${floor + 1}${'ABCDEFGH'[n]}`,
+      mat: kind !== 'freightlobby' && hash(site, floor * 31 + n, 302) < (kind === 'hotel' ? 0 : 0.7), // (what's left outside, beside the door)
+      left: r < 0.12 ? 'parcel' : r < 0.22 ? (kind === 'hotel' ? 'tray' : 'shoes') : r < 0.32 && kind !== 'hotel' ? 'plant' : r < 0.4 ? 'papers' : '' });
+  }));
+  return out;
+}
+const landingLampOut = (site, floor) => hash(site, floor, 303) < 0.3 ? Math.floor(hash(site, floor, 304) * 3) : -1; // (which lamp's gone, or none)
+const LANDING_SAYS = {
+  any: ['"Wrong door."', '"Not today, thank you."', '"Who?"', '"Just leave it on the mat."', '"No, that\'s next door."', '"He moved out in June."', '"I\'m not dressed."', '"We\'re fine, thanks."', '"Is it about the water?"'],
+  night: ['"Do you know what time it is?"', '"Go to bed."', '"I\'m calling downstairs."'],
+  hotel: ['"We have towels."', '"I asked for no housekeeping."', '"The ice machine is on three."', '"Late checkout. I arranged it."'],
+  tower: ['"Deliveries go to the desk."', '"Did the desk send you up?"', '"I\'m on a call."'],
+  freightlobby: ['"Mind the paint, it\'s wet."', '"Use the loading side!"', '"It\'s open studio on Saturday. This isn\'t Saturday."'],
+  bellelobby: ['"Madame is resting."', '"We are not at home."', '"The piano lesson is at four."'],
+};
+const landingLate = hour => hour >= 23 || hour < 6;
+// anybody in, behind a door, at this hour
+const landingIn = (site, floor, n, day, hour) => hash(site + n * 7, floor * 131 + day * 9 + Math.floor(hour / 3), 305) < (landingLate(hour) ? 0.75 : hour >= 18 ? 0.65 : 0.35);
+// what you get for knocking. tries: how many times you've knocked on it already
+function landingAnswer(kind, site, floor, n, day, hour, tries = 0) {
+  if (!landingIn(site, floor, n, day, hour)) return tries === 1 ? 'Still nobody.' : 'No answer.';
+  const r = hash(site + n * 7, floor * 131 + day, 306);
+  if (tries === 0 && r < 0.4) return 'Somebody\'s in. They\'re not coming to the door.';
+  if (tries >= 2) return tries === 2 ? '"I can see you, you know."' : 'They\'ve turned the telly up.';
+  const says = landingLate(hour) ? LANDING_SAYS.night : [...LANDING_SAYS.any, ...(LANDING_SAYS[kind] || []), ...(LANDING_SAYS[kind] || [])]; // (its own lines come up twice as often)
+  return says[Math.floor(hash(site + n * 7, floor * 131 + day, 307 + tries) * says.length)];
+}
+// the lift's buttons: typing a floor's number. Returns [typed so far, the floor to go to or null]: it goes as soon as no
+// longer number could be a floor
+function liftType(typed, digit, n) {
+  let s = typed + digit; if (+s > n || +s < 1) s = +digit >= 1 && +digit <= n ? String(digit) : '';
+  return s && +s * 10 > n ? ['', +s - 1] : [s, null];
+}
 // ---- ascii sprites
 const pad = a => { const w = Math.max(...a.map(l => l.length)); return a.map(l => l.padEnd(w)); };
 const MIR = { '/': '\\', '\\': '/', '(': ')', ')': '(', '[': ']', ']': '[' };
@@ -10396,6 +10447,7 @@ function audioMix(s) {
     if (k === 'aquarium') { out.aquarium = 0.9; out.waterSoft = 0.7; }
     if (k === 'lighthouse' || k === 'lamproom') { out.waves = 0.55; out.wind = k === 'lamproom' ? 0.5 : 0.15; out.city = 0; } // the sea all round
     if (k === 'train') out.rumble = 0.9;
+    if (s.room.floorNo) { out.city = 0.05; out.fluorescent = 0.3; }
     if (k === 'lift') { out.city = 0.02; out.rumble = s.room.car?.st === 'moving' ? 0.3 : 0; out.fluorescent = 0.2; }
     if (k === 'cathedral') out.city = 0.015; // thick walls
     if (k === 'pachinko') out.arcade = 0; // the pachinko recording replaces the generic arcade bed
@@ -17301,7 +17353,7 @@ function netRoomKey(m = mode, r = room) {
   if (r.cell) {
     const cell = idx(Math.floor(r.cell[0]), Math.floor(r.cell[1])), sh = SHOP[cell];
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
-    return r.kind + ':site:' + site;
+    return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
   if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
   if(r.netDoorSite)return r.netDoorSite;
@@ -35080,6 +35132,7 @@ function promptText() {
       ? 'Next stop?   ' + room.opts.map((s, n) => `${n + 1}: ${stations[s].name}`).join('   ')
       : room.rideT > 0 ? `Next stop: ${stations[room.dest].name}` : '';
     if (room.kind === 'lift') return liftCarPrompt();
+    if (room.floorNo && !nearElevator()) return landingPrompt();
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) return 'E: up the stairs to the lamp room';
     if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? 'E: back down the stairs' : '';
@@ -35807,7 +35860,7 @@ function interact() {
     if (room.kind === 'stadium') { body.seat = null; say('You head for the exit.', 2); return leaveRoom(); } // (out early, whenever you like)
     if(hotelAmenityUse())return;
     if (room.kind === 'train') return;
-    if (liftUse()) return;
+    if (liftUse() || landingUse()) return;
     if (grandHotelUse()) return;
     if (homeRecord(room)) { // your place: sleep whenever you like, your closet, the telly
       const hs = homeSpot();
@@ -40207,6 +40260,8 @@ function devPlaces() {
     const d = hit[1], cell = cellOf(d);
     out.push(['Lifts', { apts: 'Apartments', hotel: 'Hotel', tower: 'Tower', freightlobby: 'Freight lift', bellelobby: 'Belle Époque lift' }[kind], () => {
       devFree(); enterRoom(kind, { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, [ROOM_DEFS[kind].ex, 3.2, -Math.PI / 2]); }]);
+    const into = out.at(-1);
+    out.push(['Lifts', into[1] + ', a landing', () => { into[2](); const c = lobbyLift(); c.pos = c.dest = Math.max(1, c.n >> 1); c.open = 1; c.st = 'open'; enterLanding(room, c, false); }]);
   }
   for (const d in DISTRICT_TITLE) { const sp = districtSpot(d); if (sp) out.push(['Districts', DISTRICT_TITLE[d].replace(/^the /, 'The '), () => devAt(...sp)]); }
   stations.forEach(s => out.push(['Subway stations', s.name, () => devAt(s.x - 0.25, s.y, 0)]));
@@ -42469,7 +42524,7 @@ function drawSparks(x,y,size){
 // the place key for dropped things: '' outdoors (the street or a roof, told apart by height), the room's own key
 // indoors, null where you can't (a moving train, the el)
 const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train'
-  ? 'room:' + (room.cell ? room.cell.join(',') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
+  ? 'room:' + (room.cell ? room.cell.join(',') + (room.floorNo ? ',' + room.floorNo : '') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
 function dropHere() {
   const at = placeKey();
   if (!heldItem()) return;
@@ -42613,7 +42668,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -42699,6 +42754,7 @@ function panelKey(e) {
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
+  if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
     const n = /^Digit([1-9])$/.exec(e.code);
@@ -52351,8 +52407,8 @@ ROOM_DEFS.apts.props=r=>{
 ROOM_DEFS.apts.footstepFloor=ROOM_DEFS.apts.floor;
 ROOM_DEFS.apts.floor=ROOM_DEFS.apts.ceil='apartmentLobby';
 // ===== lifts, the car and the riding of it (lift.js has the machine). In a lobby with a lift, E calls it: the floor
-// it's at shows over the doors, a bell goes, they open on the lit car. Walk in (or E), E again to go to the other end,
-// and walk out: onto the roof, or back into the lobby. Coming down from the roof, the car's there waiting.
+// it's at shows over the doors, a bell goes, they open on the lit car. Walk in (or E), E again for the buttons,
+// and walk out: onto the roof, a landing (landings-render.js), or back into the lobby. Coming down from the roof, the car's there waiting.
 // The car's a room of its own that keeps the lobby it belongs to (room.lobby), and you're in it while it goes.
 // Three of them: steel (the apartments, the towers, the hotel), the freight lift's cage, the Belle Époque's brass one;
 // from the cages you see the shaft go by. In multiplayer the car's your own: nobody else is in it (net-core.js).
@@ -52364,6 +52420,7 @@ const LIFT_KINDS = {
   freightlobby: { style: 'cage', half: 0.95, top: 2.4, show: 3.2, wall: [BRICK, 2.2], floor: [GRAY, 1.6], name: 'freight lift' },
   bellelobby: { style: 'brass', half: 0.75, top: 2.4, show: 3.05, wall: [YEL, 3.4], floor: [BRICK, 1.6], name: 'lift' },
 };
+const liftHere = r => r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
 for (const k in LIFT_KINDS) ROOM_DEFS[k].lift = LIFT_KINDS[k];
 LOBBY_KINDS.add('lift'); // (no shop bell on the way in)
 const LIFT_W = 1, LIFT_D = 2, LIFT_H = 2.5, LIFT_MID = 2; // the car inside: half its width, how deep, how high; its middle, in its own room
@@ -52388,46 +52445,47 @@ function liftPrompt() {
 function callLift() {
   const c = lobbyLift();
   if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return;
-  if (c.open > 0.5 && c.pos === 0 && byLiftDoors()) return enterLift();
-  if (c.open > 0) { if (byLiftDoors()) liftSend(c, 0, true); return; }
+  if (c.open > 0.5 && c.pos === liftHere(room) && byLiftDoors()) return enterLift();
+  if (c.open > 0) { if (byLiftDoors()) liftSend(c, liftHere(room), true); return; }
   room.liftX = liftDoorX(room);
-  liftSend(c, 0, true);
+  liftSend(c, liftHere(room), true);
   if (actx) sfxLift('press');
 }
 // walking at the open doors takes you in (main.js's move)
-const liftWalkIn = (dx_, dy_) => !!room.liftCar && room.liftCar.open > 0.7 && room.liftCar.pos === 0 && dy_ < -0.3 && py < 1.5 && Math.abs(px + dx_ * 0.3 - liftAt(room)) < room.def.lift.half;
+const liftWalkIn = (dx_, dy_) => !!room.liftCar && room.liftCar.open > 0.7 && room.liftCar.pos === liftHere(room) && dy_ < -0.3 && py < 1.5 && Math.abs(px + dx_ * 0.3 - liftAt(room)) < room.def.lift.half;
 
 // into the car, turned round to face the doors. From the roof it's there already
 function enterLift(fromRoof = false) {
-  const lobby = room, c = lobbyLift(lobby);
+  const lobby = room.floorNo ? room.lobby : room, c = lobbyLift(lobby);
   const chased = !fromRoof && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
   if (fromRoof) { c.pos = c.dest = c.n; c.open = 1; c.st = 'open'; c.t = 0; roofLot = null; roofH = 0; body.z = body.vz = body.peak = 0; }
   enterRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car: c, chased, walked: T }, [LIFT_MID, 1.9, Math.PI / 2]);
 }
-// out of it, wherever it is: the roof, or the lobby
+// out of it, wherever it is: the roof, a landing or the lobby
 function exitLift() {
   const { lobby, car, chased } = room;
   if (!lobby?.def) { room = null; mode = 'walk'; return; } // (a car on its own: only ever a test's)
-  if (car.pos > car.n / 2) { room = lobby; return roofFromLobby(chased); }
+  if (car.pos === car.n) { room = lobby; return roofFromLobby(chased); }
   const across = px - LIFT_MID;
+  if (car.pos) return enterLanding(lobby, car, chased, across);
   room = lobby; mode = 'room'; px = liftAt(lobby) + clamp(across, -lobby.def.lift.half + 0.25, lobby.def.lift.half - 0.25); py = 1.6;
   car.pos = car.dest = 0; car.open = 1; car.st = 'open'; car.t = 0;
   if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they were in here with you)
   transitSync();
 }
 
-// E in the car: the other end. (The floors between: WEIRD_PLAN.md, landings)
+// E in the car: the buttons (landings-render.js)
 function liftUse() {
   if (mode !== 'room' || room.kind !== 'lift') return false;
   const c = room.car;
-  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftSend(c, c.pos > c.n / 2 ? 0 : c.n); if (actx) sfxLift('press'); }
+  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
   return true;
 }
 function liftCarPrompt() {
   const c = room.car;
   if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}: ${liftLabel(Math.round(c.pos), c.n)}`;
   if (c.st === 'closing') return '';
-  return c.pos > c.n / 2 ? 'E: down to the lobby' : 'E: up to the roof';
+  return 'E: choose a floor';
 }
 // main.js's move: at the doors, from inside. They only let you out open, and not on the step that brought you in
 function liftWalkOut() {
@@ -52444,13 +52502,13 @@ function stepLift(dt) {
     if (px !== room.wasX || py !== room.wasY) { room.wasX = px; room.wasY = py; room.walked = T; }
     else if (T - room.walked > 0.12) room.walked = null;
   }
-  const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === 0 && byLiftDoors());
+  const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === liftHere(room) && byLiftDoors());
   if (inside && !calmFx()) pitch += liftSway(c) - before;
   if (what && actx) sfxLift(what);
   if (what === 'arrive' && inside) room.walked = null;
-  if (!inside) return liftLeaves(room, c.open);
-  // sitting in there with the police in the lobby: they press the button too
-  if (room.chased && wanted.stars && c.pos === 0 && c.st !== 'moving') {
+  if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
+  // sitting in there with the police outside: they press the button too
+  if (room.chased && wanted.stars && c.st !== 'moving') {
     if ((room.heldT = (room.heldT || 0) + dt) > 5) { exitLift(); say('Somebody out here pressed the button.', 3); }
   }
 }
@@ -52523,7 +52581,8 @@ function liftOpening(i, u, z, d, L) {
 function liftOutside(i, x, z, c) {
   const su = WH.sl, sz = (z - eye) / WH.dn, r = room.lobby, S = r?.def?.lift || LIFT_KINDS.apts;
   set(i, ' ', 0);
-  if (c.pos > c.n / 2) { // out over the roof: gravel, a parapet, and the sky
+  if (c.pos > 0 && c.pos < c.n) return landingFromCar(i, x, z, su, sz, c);
+  if (c.pos > 0) { // out over the roof: gravel, a parapet, and the sky
     const q = liftLook(x, z, su, sz, 40, 9, 40);
     if (q.face === 'floor') BG[i] = C(GRAY, 0.5 + day * 2.2 * (1 - q.t / 14) + hash(Math.floor(q.u * 5), Math.floor(q.t * 5), 223) * 0.4);
     else if (q.z < 0.9) BG[i] = C(STONE, 0.6 + day * 2.2);
@@ -52555,16 +52614,17 @@ function liftFront(i, u, uStep, z, d, L) {
   if (s < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(s / gap / (1 - c.open * 0.7)) - 0.5) * gap < wide) { BG[i] = metal; return true; }
   return c.st === 'moving' ? liftShaft(i, x, z, c) : liftOutside(i, x, z, c);
 }
-// the buttons, on the wall to your right as you face the doors
+// the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
 function liftButtons(i, y, z, L) {
-  const e = y - 2.55, c = room.car;
-  if (Math.abs(e) > 0.13 || z < 1 || z > 1.5) return false;
+  const c = room.car, e = y - 2.55, cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, rows = Math.ceil((c.n - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
+  if (Math.abs(e) > hw + 0.03 || Math.abs(z - 1.24) > rows * up / 2 + 0.03) return false;
   set(i, ' ', 0);
-  for (const [bz, top] of [[1.37, true], [1.13, false]]) if (Math.hypot(e, z - bz) < 0.055) {
-    const lit = c.st !== 'open' && c.st !== 'idle' && (c.dest === c.n) === top;
-    BG[i] = lit ? C(ORANGE, 14) : C(WHITE, 5); return true;
+  const row = rows - 1 - Math.floor((top - z) / up), q = (e / hw + 1) / 2 * cols, col = Math.floor(q), end = row === 0 || row === rows - 1;
+  const k = row === 0 ? 0 : row === rows - 1 ? c.n : (row - 1) * cols + col + 1;
+  if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
+    BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
   }
-  BG[i] = C(GRAY, 4.2 + L * 0.2); return true;
+  BG[i] = C(GRAY, 3 + L * 0.2); return true;
 }
 ROOM_FLOORS.lift = (i, f, wx, wy, r, x, L) => liftSurface(i, liftStyle(), 'floor', wx - LIFT_MID, 3 - wy, L, eye * projY / (r - hor + 0.5) / projX, room.car);
 ROOM_CEILS.lift = (i, r, x, wx, wy) => liftSurface(i, liftStyle(), 'ceil', wx - LIFT_MID, 3 - wy, 7, 0.02, room.car);
@@ -52579,12 +52639,12 @@ ROOM_DEFS.lift = { grid: ['####', '#..#', '#..#', '#DD#'], light: 1, height: LIF
   props: r => { r.car ??= liftNew(6); return []; } };
 
 // ---- the lobbies' doors: whatever each paints there, with the opening cut into it and the floor over the top
-for (const kind in LIFT_KINDS) {
-  const def = ROOM_DEFS[kind], S = LIFT_KINDS[kind], shut = def.liftWall;
+function liftDoorway(kind) {
+  const def = ROOM_DEFS[kind], S = def.lift, shut = def.liftWall;
   def.liftWall = (i, u, uStep, z, d, mx, my, L) => {
     const c = room.liftCar;
     if (c) {
-      if (liftOpening(i, u, z, d, L)) return true;
+      if (c.pos === liftHere(room) && liftOpening(i, u, z, d, L)) return true;
       const x = liftAt(room), tower = kind === 'tower';
       const at = tower ? 2.47 : S.show, band = tower ? 0.2 : 0.24;
       if (Math.abs(u - x) < (tower ? 0.6 : 0.4) && Math.abs(z - at) < band / 2 + 0.03 && (c.st !== 'idle' || tower)) {
@@ -52594,6 +52654,7 @@ for (const kind in LIFT_KINDS) {
     return shut(i, u, uStep, z, d, mx, my, L);
   };
 }
+for (const kind in LIFT_KINDS) liftDoorway(kind);
 // the apartments' and the hotel's doors are built, not painted (hotel-roof-lift.js): their leaves draw back into the
 // wall, and the dark behind them goes while they're open
 function liftLeaves(r, open) {
@@ -52603,6 +52664,193 @@ function liftLeaves(r, open) {
   const dark = o.dark ??= parts.find(p => p.role === 'reveal'), at = parts.indexOf(dark);
   if (open > 0 && at >= 0) parts.splice(at, 1); else if (open <= 0 && at < 0) parts.unshift(dark);
   for (const p of parts) if (p.role === 'leaf') { const e = Math.sign(p.box.x), hl = Math.max(0.02, 0.427 * (1 - open)); p.view.hl = hl; p.box.x = open > 0 ? e * (0.857 - hl) : e * 0.43; }
+}
+// ===== landings, drawn and walked about on (landings.js has what's on each). Five kinds, one to each lobby with a lift,
+// in that lobby's own materials. The doors are locked; E knocks. The lift's buttons are here too: E in the car opens
+// them, then click a floor, or type its number (Enter if it could be the start of a longer one), L or R.
+const LANDING_LOOK = { // wall and what's below the rail; the floor; the doors; the letters
+  apts: { wall: [WHITE, 3.1], low: [WHITE, 2.4], rail: 0.95, floor: [GRAY, 1.9], door: [BLUE, 1.7], ink: C(WHITE, 14), light: 0.8 },
+  hotel: { wall: [STONE, 3], low: [BRICK, 2.2], rail: 0.95, floor: [RED, 1.6], door: [BRICK, 1.5], ink: C(YEL, 13), light: 0.75, runner: YEL },
+  tower: { wall: [STONE, 2.6], low: [STONE, 2.6], rail: 0, floor: [GRAY, 2.3], door: [BRICK, 1.8], ink: C(ORANGE, 14), light: 1 },
+  freightlobby: { wall: [BRICK, 2], low: [BRICK, 2], rail: 0, floor: [GRAY, 1.3], door: [GRAY, 2.4], ink: C(YEL, 14), light: 0.75 },
+  bellelobby: { wall: [YEL, 2.8], low: [BRICK, 1.5], rail: 1.05, floor: [BRICK, 1.4], door: [WHITE, 3.4], ink: C(YEL, 14), light: 0.75, runner: RED },
+};
+const LANDING_H = 3, landingKind = r => r.lobby?.kind || r.kind.replace(/^landing_/, '');
+// the building, as a number: the same for every landing in it
+const landingSite = r => { const c = r.cell || r.lobby?.cell; return c ? idx(Math.floor(c[0]), Math.floor(c[1])) : 7; };
+const landingPlanOf = (kind, site, floor) => ({ kind, site, floor, doors: landingDoors(kind, site, floor), out: landingLampOut(site, floor), home: landingDoors(kind, site, floor).map(d => landingIn(site, floor, d.n, dayNum, tod)) });
+const landingLamps = kind => [0.2, 0.52, 0.84].map(k => 1 + k * LANDINGS[kind].len);
+
+// a side wall. y: along it from the lift's wall; side: -1 the left as you leave the lift, seen from above; ut: u as the
+// text wants it (null: no lettering, for the look through the lift's doors)
+function landingSide(i, y, ut, uStep, z, d, side, L, P) {
+  const K = LANDING_LOOK[P.kind], fp = Math.max(uStep, d / projY);
+  set(i, ' ', 0);
+  // (each lamp's pool of light on the wall)
+  let lit = 0; landingLamps(P.kind).forEach((ly, k) => { if (k !== P.out) lit += Math.max(0, 1 - Math.abs(y - ly) / 2.6) * 0.5; });
+  for (const D of P.doors) {
+    if (D.side !== side) continue;
+    const x = y - D.y, ax = Math.abs(x), hw = D.w / 2;
+    if (ax > Math.max(hw + 0.1, 0.5) || z > 2.6) continue;
+    if (ut !== null && z > 2.2 && wallText(i, ut, uStep, z, d, D.name, Math.sign(ut) * D.y, 2.38, 0.15, 0.24, K.ink)) return true;
+    if (ax > hw + 0.09 || z > 2.14) continue;
+    if (ax > hw || z > 2.05) { BG[i] = P.kind === 'freightlobby' ? C(GRAY, 1.2 + lit) : P.kind === 'bellelobby' ? C(YEL, 3.4 + lit) : C(WHITE, 2.2 + L * 0.1 + lit); return true; } // the frame
+    if (z < Math.max(0.025, fp * 0.6) && P.home[D.n] && (tod >= 18 || tod < 7)) { BG[i] = C(WARM, 9); return true; } // a light on in there
+    let v = K.door[1] + L * 0.12 + lit * 0.7;
+    const two = P.kind === 'bellelobby', leaf = two ? Math.abs(ax - hw / 2) : ax, half = two ? hw / 2 : hw;
+    if (ax > hw - 0.035 || z > 2.02) v *= 0.45; // (set back in it)
+    else if (P.kind === 'freightlobby') { v -= coveGroove(x, 0.28, 0.016, fp) * 1.1; if (Math.abs(z - 1.02) < 0.05 || Math.abs(z - 1.9) < 0.05) v += 0.8; } // sheet steel, on a rail
+    else {
+      if (two && ax < Math.max(0.01, fp * 0.5)) v *= 0.4;
+      const px_ = Math.abs(leaf - half * 0.62), pz = Math.min(...[0.2, 0.92, 1.12, 1.88].map(e => Math.abs(z - e)));
+      if ((px_ < 0.012 + fp * 0.3 && z > 0.2 && z < 1.88 && !(z > 0.92 && z < 1.12)) || (pz < 0.012 + fp * 0.3 && leaf < half * 0.62)) v *= 0.72; // two panels
+    }
+    if (Math.abs(x - side * (hw - 0.12)) < 0.035 + fp * 0.3 && Math.abs(z - 1.02) < 0.035 + fp * 0.3) { BG[i] = C(YEL, 9); return true; } // the handle
+    if (P.kind !== 'freightlobby' && !two && Math.hypot(x, z - 1.52) < 0.022 + fp * 0.25) { BG[i] = C(WHITE, P.home[D.n] ? 7 : 3); return true; } // the spyhole
+    BG[i] = C(K.door[0], v); return true;
+  }
+  const low = z < K.rail;
+  let v = (low ? K.low : K.wall)[1] + L * 0.14 + lit;
+  if (z < 0.12) v *= 0.55;
+  if (K.rail && Math.abs(z - K.rail) < 0.03) { BG[i] = C(P.kind === 'bellelobby' ? YEL : WHITE, 3 + lit); return true; }
+  if (P.kind === 'freightlobby') { const row = Math.floor(z / 0.15); v += hash(Math.floor(y / 0.3 + (row & 1) * 0.5), row, 61) * 0.6 - 0.3; if (z > 2.72 && z < 2.84) { BG[i] = C(GRAY, 1.5 + lit); return true; } } // brick, and a pipe
+  else if (P.kind === 'tower') v -= coveGroove(y, 1.5, 0.016, fp) * 0.9;
+  else if (P.kind === 'bellelobby') { if (low) v -= coveGroove(y, 0.6, 0.016, fp) * 0.6; else if (fp < 0.15) v += fract(y / 0.36) < 0.5 ? 0.35 : -0.15; } // panelling, and stripes above it
+  else if (P.kind === 'hotel' && low) v -= coveGroove(y, 0.8, 0.016, fp) * 0.6;
+  BG[i] = C((low ? K.low : K.wall)[0], v); return true;
+}
+// the far end: a window, and which floor this is over it
+function landingEnd(i, x, ut, uStep, z, d, L, P) {
+  const K = LANDING_LOOK[P.kind], ax = Math.abs(x);
+  set(i, ' ', 0);
+  if (ut !== null && z > 2.3 && wallText(i, ut, uStep, z, d, `FLOOR ${P.floor + 1}`, Math.sign(ut) * LANDING_W / 2, 2.56, 0.17, 0.26, K.ink)) return true;
+  if (ax < 0.62 && z > 0.85 && z < 2.27) {
+    if (ax > 0.55 || z < 0.92 || z > 2.2 || ax < 0.025 || Math.abs(z - 1.6) < 0.025) { BG[i] = C(WHITE, 2.6 + L * 0.1); return true; }
+    BG[i] = day > 0.15 ? C(rain > 0.3 || overcast > 0.6 ? GRAY : BLUE, 1.5 + day * 5 + (z - 1.6)) : C(BLUE, 0.8); // the sky
+    if (day <= 0.5 && z < 1.35 && hash(Math.floor(x * 9), Math.floor(z * 11), P.site + P.floor) < 0.22) BG[i] = C(WARM, 7); // (and other people's lights)
+    return true;
+  }
+  const low = z < K.rail; BG[i] = C((low ? K.low : K.wall)[0], ((low ? K.low : K.wall)[1] + L * 0.14) * (z < 0.12 ? 0.55 : 1)); return true;
+}
+function landingFloor(i, x, y, L, fp, P) {
+  const K = LANDING_LOOK[P.kind]; let v = K.floor[1] + L * 0.16;
+  set(i, ' ', 0);
+  landingLamps(P.kind).forEach((ly, k) => { if (k !== P.out) v += Math.max(0, 1 - Math.hypot(x, y - ly) / 2.2) * 0.7; });
+  if (K.runner !== undefined) { // a runner down the middle, or a border round the carpet
+    const e = Math.abs(Math.abs(x) - 1.05) < 0.05; if (e) { BG[i] = C(YEL, 2.4 + L * 0.2); return true; }
+    if (P.kind === 'bellelobby' && Math.abs(x) < 1) { BG[i] = C(RED, v + 0.3); return true; }
+  }
+  if (P.kind === 'apts' || P.kind === 'tower') v -= Math.max(coveGroove(x, P.kind === 'tower' ? 1 : 0.5, 0.008, fp), coveGroove(y, P.kind === 'tower' ? 1 : 0.5, 0.008, fp)) * 1.2;
+  BG[i] = C(K.floor[0], v); return true;
+}
+function landingCeil(i, x, y, L, P) {
+  const k = landingLamps(P.kind).findIndex(ly => Math.abs(y - ly) < (P.kind === 'tower' ? 0.7 : 0.28) && Math.abs(x) < (P.kind === 'tower' ? 0.12 : 0.28));
+  set(i, ' ', 0);
+  BG[i] = k >= 0 ? (k === P.out ? C(GRAY, 2.5) : C(P.kind === 'tower' || P.kind === 'apts' ? WHITE : WARM, 14)) : C(P.kind === 'freightlobby' ? GRAY : WHITE, (P.kind === 'freightlobby' ? 1.3 : 2.6) + L * 0.12);
+  return true;
+}
+// from the car, through its open doors
+function landingFromCar(i, x, z, su, sz, c) {
+  const kind = room.lobby?.kind in LANDINGS ? room.lobby.kind : 'apts', P = (room.outside?.floor === c.pos ? room.outside : room.outside = landingPlanOf(kind, landingSite(room), c.pos));
+  const q = liftLook(x, z, su, sz, LANDING_W / 2 - 1, LANDINGS[kind].len, LANDING_H), fp = (q.t + 0.6) / projX, L = Math.max(0, 1 - q.t / 30) * 9 * LANDING_LOOK[kind].light;
+  if (q.face === 'floor') return landingFloor(i, q.u, 1 + q.t, L, fp, P);
+  if (q.face === 'ceil') return landingCeil(i, q.u, 1 + q.t, L, P);
+  if (q.face === 'back') return landingEnd(i, q.u, null, fp, q.z, q.t, L, P);
+  return landingSide(i, 1 + q.t, null, fp, q.z, q.t, q.face === 'left' ? 1 : -1, L, P); // (facing out of the car, right's the left wall)
+}
+// the lift's doors out here, shut
+function landingLiftShut(i, u, uStep, z, d, L) {
+  const S = room.def.lift, x = u - LANDING_W / 2, ax = Math.abs(x), fp = Math.max(uStep, d / projY);
+  set(i, ' ', 0);
+  if (ax < S.half + 0.1 && z < S.top + 0.1) {
+    const metal = S.style === 'brass' ? C(YEL, 3.6 + L * 0.3) : C(GRAY, 3 + L * 0.25);
+    if (ax > S.half || z > S.top) { if (S.style === 'cage') { const s = Math.floor((u + z) * 5) & 1; BG[i] = C(s ? YEL : GRAY, s ? 6 : 0.6); } else BG[i] = metal; return true; } // the frame
+    if (S.style === 'steel') { BG[i] = C(GRAY, 2.2 + L * 0.25 - (ax < Math.max(0.012, fp * 0.5) ? 1.4 : 0)); return true; }
+    if (ax < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(ax / 0.2) - 0.5) * 0.2 < Math.max(0.014, fp * 0.5)) { BG[i] = metal; return true; }
+    BG[i] = C(BRICK, 0.7); return true; // the shaft, dark
+  }
+  if (Math.abs(ax - S.half - 0.28) < 0.05 && x > 0 && Math.abs(z - 1.15) < 0.08) { BG[i] = room.liftCar?.st === 'moving' ? C(ORANGE, 12) : C(WHITE, 5); return true; } // the button
+  return landingEnd(i, 9, null, uStep, z, d, L, room.plan);
+}
+const landingLeft = (r, D) => { // what's outside a door, at the wall beside it
+  const wall = D.side < 0 ? 1 : LANDING_W - 1, x = wall - D.side * 0.22, y = D.y + D.w / 2 + 0.32, out = [];
+  if (D.mat) out.push({ ...BX(wall - D.side * 0.3, D.y, 0.22, 0.38, 0, 0.018, solid([BRICK, GREEN, GRAY][D.n % 3])), walk: true });
+  if (D.left === 'parcel') out.push(BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }));
+  if (D.left === 'shoes') for (const e of [-0.09, 0.09]) out.push({ ...BX(x, y + e, 0.14, 0.05, 0, 0.09, solid(D.n & 1 ? BRICK : BLUE)), walk: true });
+  if (D.left === 'papers') for (const e of [0, 1, 2]) out.push({ ...BX(x, y + e * 0.02, 0.13, 0.17, e * 0.025, e * 0.025 + 0.022, solid(WHITE)), walk: true });
+  if (D.left === 'tray') out.push({ ...BX(x, y, 0.17, 0.24, 0, 0.03, solid(GRAY, { bright: 1.5 })), walk: true }, { ...BX(x, y - 0.06, 0.08, 0.08, 0.03, 0.12, solid(WHITE, { bright: 1.5 })), walk: true });
+  if (D.left === 'plant') out.push(POT_PLANT(x, y, 0.9, r.floorNo * 7 + D.n));
+  return out;
+};
+ROOM_FLOORS.landing = (i, f, wx, wy, r, x, L) => landingFloor(i, wx - LANDING_W / 2, wy, L, eye * projY / (r - hor + 0.5) / projX, room.plan);
+ROOM_CEILS.landing = (i, r, x, wx, wy) => landingCeil(i, wx - LANDING_W / 2, wy, 7, room.plan);
+for (const kind in LIFT_KINDS) {
+  const H = LANDINGS[kind].len + 2, name = 'landing_' + kind;
+  ROOM_DEFS[name] = { grid: boxRoom(LANDING_W, H, { '1,0': 'E', '2,0': 'E', '3,0': 'E' }, false), light: LANDING_LOOK[kind].light, height: LANDING_H, floor: 'landing', ceil: 'landing', sign: false,
+    footstepFloor: { hotel: 'carpet', bellelobby: 'carpet' }[kind] || 'tile', ex: LANDING_W / 2, exReach: 1.2, entry: [LANDING_W / 2, 1.6, Math.PI / 2], lift: { ...LIFT_KINDS[kind], show: 2.7 },
+    liftWall: (i, u, uStep, z, d, mx, my, L) => landingLiftShut(i, Math.abs(u), uStep, z, d, L),
+    wall: (i, u, uStep, z, d, mx, my, L) => {
+      const w = Math.abs(u);
+      if (my === H - 1) return landingEnd(i, w - LANDING_W / 2, u, uStep, z, d, L, room.plan);
+      return landingSide(i, w, u, uStep, z, d, mx === 0 ? -1 : 1, L, room.plan);
+    },
+    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
+  LOBBY_KINDS.add(name);
+  liftDoorway(name);
+}
+
+// out of the car onto its floor
+function enterLanding(lobby, car, chased, across = 0) {
+  if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they come up after you)
+  enterRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: car, floorNo: car.pos }, [LANDING_W / 2 + clamp(across, -0.6, 0.6), 1.6, Math.PI / 2]);
+}
+const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
+const landingPrompt = () => { const D = landingDoorNear(); return D ? `E: knock on ${D.name}` : ''; };
+function landingUse() {
+  if (mode !== 'room' || !room.plan) return false;
+  const D = landingDoorNear(); if (!D || room.answer) return !!D;
+  const tries = room.knocks[D.n] || 0; room.knocks[D.n] = tries + 1;
+  room.answer = { at: T + 1.1, says: landingAnswer(room.plan.kind, room.plan.site, room.floorNo, D.n, dayNum, tod, tries) };
+  if (actx) for (const k of [0, 0.17, 0.34]) burst(actx.currentTime + k, 0.07, [filt('lowpass', 380)], 0.22);
+  return true;
+}
+function stepLanding() { if (room.answer && T >= room.answer.at) { say(room.answer.says, 3); room.answer = null; } }
+
+// ---- the buttons in the car
+let liftEl = null, liftTyped = '';
+function openLiftButtons() {
+  const c = room.car;
+  if (!liftEl) {
+    liftEl = panel('liftbuttons');
+    const css = document.createElement('style');
+    css.textContent = '#liftbuttons .panel{width:auto;min-width:0;max-width:92vw}#liftbuttons .lifts{display:grid;gap:8px;justify-content:center}#liftbuttons .lifts button{font:inherit;min-width:52px;min-height:44px;padding:6px;cursor:pointer;color:inherit;background:#2a2a2e;border:1px solid #666}#liftbuttons .lifts button:hover,#liftbuttons .lifts button:focus-visible{border-color:#ff9a3c}#liftbuttons .lifts button[aria-current]{color:#ff9a3c;border-color:#ff9a3c}#liftbuttons .lifts button[data-typed]{background:#5a3a12}';
+    document.head.append(css);
+    liftEl.addEventListener('click', e => { const b = e.target.closest('[data-floor]'); if (b) liftGo(+b.dataset.floor); });
+  }
+  const cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, floors = Array.from({ length: c.n - 1 }, (_, k) => k + 1), rows = []; // (as they are in a lift: the roof at the top, the lobby at the bottom, each row left to right)
+  for (let k = 0; k < floors.length; k += cols) rows.unshift(floors.slice(k, k + cols));
+  const button = (k, wide) => `<button data-floor="${k}"${k === c.pos ? ' aria-current="true"' : ''}${liftTyped === String(k + 1) ? ' data-typed' : ''}${wide ? ' style="grid-column:1/-1"' : ''} aria-label="${k === 0 ? 'Lobby' : k === c.n ? 'Roof' : `Floor ${k + 1}`}">${liftLabel(k, c.n)}</button>`;
+  showPanel(liftEl, `<h1>Floor${liftTyped ? ' ' + liftTyped : ''}</h1><div class="lifts" style="grid-template-columns:repeat(${cols},auto)">${button(c.n, true)}${rows.map(r => r.map((k, j) => button(k).replace('<button', j ? '<button' : '<button style="grid-column:1"')).join('')).join('')}${button(0, true)}</div><p class="hint">type a number &middot; L lobby &middot; R roof &middot; E / Esc close</p>`);
+}
+const closeLiftButtons = () => { liftTyped = ''; hidePanel(liftEl); };
+function liftGo(k) {
+  closeLiftButtons();
+  if (mode !== 'room' || room.kind !== 'lift' || room.car.st === 'moving') return;
+  room.heldT = 0;
+  if (k === room.car.pos) say('You\'re on it.', 2);
+  liftSend(room.car, k); if (actx) sfxLift('press');
+}
+// keys while they're up (goods-ui.js panelKey asks); true if handled
+function liftPanelKey(e) {
+  if (liftEl?.style.display !== 'flex') return false;
+  const c = room.car, n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') closeLiftButtons();
+  else if (e.code === 'KeyL') liftGo(0);
+  else if (e.code === 'KeyR') liftGo(c.n);
+  else if (e.code === 'Backspace') { liftTyped = liftTyped.slice(0, -1); openLiftButtons(); }
+  else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && liftTyped) liftGo(+liftTyped - 1);
+  else if (n) { const [typed, go] = liftType(liftTyped, n[1], c.n); liftTyped = typed; if (go !== null) liftGo(go); else openLiftButtons(); }
+  return true;
 }
 // Prepared wheeled beds replace the painted mattress/base pairs. Their seated
 // edge is on the clear long side, away from the raised head-side safety rails.
@@ -61923,7 +62171,7 @@ function ceilLit() {
 const CEIL_OFF_LAMP = 0.7; // (an unlit tube or bulb: near black glass)
 function roomSwitch(r = room) {
   if (r.lightSwitch !== undefined) return r.lightSwitch;
-  const at = r.kind === 'train' || r.kind === 'lift' || r.kind === 'backrooms' || homeRecord(r) && !(r.def.lamps || []).length ? null : roomSwitchSpot(r);
+  const at = r.kind === 'train' || r.kind === 'lift' || r.floorNo || r.kind === 'backrooms' || homeRecord(r) && !(r.def.lamps || []).length ? null : roomSwitchSpot(r);
   if (!at) return r.lightSwitch = null;
   const c = -at.ny, s = at.nx, plate = (i, t, L) => { BG[i] = C(WHITE, 3.4 + L * .25); set(i, ' ', 0); return true; };
   const rocker = (i, t, L) => { BG[i] = C(GRAY, 2 + L * .3); set(i, ' ', 0); return true; };
@@ -66550,7 +66798,7 @@ function netTeleportShow(el){
   }).join('');
   if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
 }
-const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift']);
+const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift',...Object.keys(LIFT_KINDS).map(k=>'landing_'+k)]);
 function netTeleportRoomData(r,depth=0){
   if(!r||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
   const out={kind:r.kind};
@@ -67914,7 +68162,7 @@ function keyUp(code) { onkeyup({ code }); }
 const E_WORDS = [[/^friday fish-off/, 'Fish-off'], [/^press the window railway/, 'Run train'], [/^look at the chalk/, 'Look'], [/^take the free lamp/, 'Take lamp'], [/^knock/, 'Knock'], [/^read/, 'Read'], [/^talk/, 'Talk'], [/^hand it over/, 'Give'], [/^(get in|take this car|get back in|take the (ambulance|fire engine|police car))/, 'Get in'], [/^get out/, 'Get out'],
   [/^get off/, 'Get off'], [/^board/, 'Board'], [/^pick up/, 'Pick up'], [/^buy/, 'Buy'], [/^(shop|bait)/, 'Shop'], [/^cook/, 'Cook'], [/^play/, 'Play'],
   [/^(enter|go into|go in)/, 'Enter'], [/^go down|stairs down|take the stairs down|back down/, 'Go down'], [/^up/, 'Go up'],
-  [/^call the (elevator|lift|freight lift)/, 'Call'], [/^down to the lobby|^take the .* down/, 'Go down'], [/^leave|the guard lets you out/, 'Exit'], [/^sleep/, 'Sleep'], [/^your closet/, 'Closet'],
+  [/^call the (elevator|lift|freight lift)/, 'Call'], [/^choose a floor/, 'Floors'], [/^take the .* down/, 'Go down'], [/^leave|the guard lets you out/, 'Exit'], [/^sleep/, 'Sleep'], [/^your closet/, 'Closet'],
   [/^telly/, 'TV'], [/^book/, 'Book room'], [/^try to break out/, 'Break out'], [/^prize counter/, 'Prizes'],
   [/^your storage/, 'Storage'], [/^call the dog/, 'Call dog'], [/^pet the dog/, 'Pet dog'], [/^the till/, 'Till'], [/machine$/, 'Buy'], [/^ride/, 'Ride'], [/^prize stall/, 'Prizes'], [/^run a wash/, 'Wash'], [/^take out/, 'Take out'], [/^touch the touch pool/, 'Touch'], [/^light a candle/, 'Candle'], [/^train for/, 'Train'], [/^release your/, 'Release'], [/^rooftop delivery/, 'Delivery'], [/^ask about/, 'Ask'], [/^climb/, 'Climb'], [/^crack the vault/, 'Vault'], [/^trade/, 'Trade'], [/^a private dance/, 'VIP dance'], [/^tip the dancer/, 'Tip'], [/^go into/, 'Enter'], [/^back down/, 'Go down'], [/^rent a swan/, 'Rent boat'], [/^rent the/, 'Rent'], [/^buy the/, 'Buy'], [/^take the/, 'Take out'], [/^tie up/, 'Tie up'], [/^back to the jetty/, 'Jetty'], [/^feed the ducks/, 'Feed ducks'], [/^work a shift/, 'Work'], [/^a cup of seed/, 'Buy seed'], [/^bail out/, 'Bail out'], [/^steal/, 'Steal']];
 function eLabel(p) {

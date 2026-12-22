@@ -190,6 +190,8 @@ function devPlaces() {
     const d = hit[1], cell = cellOf(d);
     out.push(['Lifts', { apts: 'Apartments', hotel: 'Hotel', tower: 'Tower', freightlobby: 'Freight lift', bellelobby: 'Belle Époque lift' }[kind], () => {
       devFree(); enterRoom(kind, { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, [ROOM_DEFS[kind].ex, 3.2, -Math.PI / 2]); }]);
+    const into = out.at(-1);
+    out.push(['Lifts', into[1] + ', a landing', () => { into[2](); const c = lobbyLift(); c.pos = c.dest = Math.max(1, c.n >> 1); c.open = 1; c.st = 'open'; enterLanding(room, c, false); }]);
   }
   for (const d in DISTRICT_TITLE) { const sp = districtSpot(d); if (sp) out.push(['Districts', DISTRICT_TITLE[d].replace(/^the /, 'The '), () => devAt(...sp)]); }
   stations.forEach(s => out.push(['Subway stations', s.name, () => devAt(s.x - 0.25, s.y, 0)]));

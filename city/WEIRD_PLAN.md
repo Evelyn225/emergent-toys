@@ -6,7 +6,7 @@ that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: 1 is built. The rest isn't.
+Status: 1 and 2 are built. The rest isn't.
 
 ## Build order
 
@@ -28,29 +28,28 @@ One PR each. 1 to 3 can ship without the rest.
 
 - **Which.** `apts`, `tower`, `freightlobby`, `bellelobby` and `hotel`, listed in `LIFT_KINDS`, which gives the room def
   its `lift`. The `walkup`, the motel and the courier depot are stairs and work as before.
-- **The ride.** E calls it, the floor shows over the doors, a bell, they open. Walk in (or E). E goes to the other end:
-  with two stops there's nothing to choose, so the button panel comes with the landings. Walk out. From the roof, E
-  puts you in the car, which is waiting there.
+- **The ride.** E calls it, the floor shows over the doors, a bell, they open. Walk in (or E). E opens the buttons:
+  click a floor, or type it. Walk out. From the roof, E puts you in the car, which is waiting there.
 - **Time.** 2.5s plus 0.25s a floor, capped at 9s. Called, it comes in 3.5s at most, and the doors take 0.8s.
 - **The cars.** Steel (apts, tower, hotel), the freight cage, the Belle's brass cage. The shaft goes by through the bars.
 - **The cut.** The car is a room of its own, `room.lobby` is the lobby object it belongs to, and that one comes back as
   `room` on the roof and on the way down.
-- **Police.** If they were in the lobby with you they follow you to the roof, and after five seconds sitting at the
-  lobby you're put back out to them.
+- **Police.** If they were in the lobby with you they follow you to the roof or a landing, and after five seconds
+  sitting in the car with the doors open you're put out to them.
 - **Multiplayer.** Everyone rides in a car of their own. Sharing one needs its position synced. Later.
 - **Dev tools.** Places > Lifts: the nearest lobby with each kind.
 
-## 2. Landings
+## 2. Landings (built)
 
-The lift only stops at the lobby and the roof. With these, E in the car opens a button panel: click or tap a floor, or
-type its number and Enter (the number keys pick quick slots, so the panel has to take them while it's open). One short
-corridor per building style, in that lobby's materials, with numbered doors (`4A`, `4B`) and the lift at one end. Doors,
-lights and clutter come from a seed of building and floor, so a landing is the same each time.
+`city/landings.js` has what's on each floor and `city/landings-render.js` draws it, one kind for each lobby with a lift.
 
-Doors are locked. E knocks: usually nothing, sometimes a line through the door. That's all they do. Generated flats
-behind them would be a much bigger job.
-
-Flats you own still open straight off the street. Making you ride a lift home every time would be worse.
+- A corridor with the lift at one end, a window at the other and numbered doors down both sides: `4A`, or `401` in the
+  hotel. Doormats, parcels, shoes, trays and a dead lamp come from a seed of building and floor, so a landing is the same
+  each time. At night there's light under the doors of anyone who's in.
+- Doors are locked. E knocks: often nothing, sometimes a line through the door. That's all they do.
+- The buttons list every floor. A number goes as soon as it can't be the start of a longer one; Enter if it could.
+- Flats you own still open straight off the street. Making you ride a lift home every time would be worse.
+- Multiplayer: players on the same floor see each other. Nobody can teleport to one yet.
 
 ## 3. The wrongness value
 

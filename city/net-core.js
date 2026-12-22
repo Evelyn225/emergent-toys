@@ -54,7 +54,7 @@ function netRoomKey(m = mode, r = room) {
   if (r.cell) {
     const cell = idx(Math.floor(r.cell[0]), Math.floor(r.cell[1])), sh = SHOP[cell];
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
-    return r.kind + ':site:' + site;
+    return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
   if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
   if(r.netDoorSite)return r.netDoorSite;

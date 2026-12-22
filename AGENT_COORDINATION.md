@@ -110,7 +110,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `enterLift`, `leaveRoom` hands the car to `exitLift`, and `roofFromLobby` is the way onto any roof; main.js's `move`
   calls `liftWalkIn` / `liftWalkOut` and the loop `stepLift`; hud.js's prompts; crime.js's `notePoliceRoofEntry` takes
   `chased`; net-core.js's `netRoomKey`. A new lobby gets a lift by going in `LIFT_KINDS`. In tests, ride one with
-  `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof.
+  `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof. The floors between: owns `city/landings.js`
+  (pure list) and `city/landings-render.js` (rooms `landing_<lobby>`, and the lift's buttons). A landing has
+  `room.floorNo`, which `placeKey` and `netRoomKey` add to the building's; goods-ui.js's `panelOpen` / `panelKey` know `liftEl`.
 - Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
   view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
   it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a

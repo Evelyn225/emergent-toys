@@ -196,7 +196,7 @@ function interact() {
     if (room.kind === 'stadium') { body.seat = null; say('You head for the exit.', 2); return leaveRoom(); } // (out early, whenever you like)
     if(hotelAmenityUse())return;
     if (room.kind === 'train') return;
-    if (liftUse()) return;
+    if (liftUse() || landingUse()) return;
     if (grandHotelUse()) return;
     if (homeRecord(room)) { // your place: sleep whenever you like, your closet, the telly
       const hs = homeSpot();

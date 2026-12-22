@@ -19,7 +19,7 @@ function netTeleportShow(el){
   }).join('');
   if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
 }
-const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift']);
+const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift',...Object.keys(LIFT_KINDS).map(k=>'landing_'+k)]);
 function netTeleportRoomData(r,depth=0){
   if(!r||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
   const out={kind:r.kind};

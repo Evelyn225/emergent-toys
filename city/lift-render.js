@@ -1,6 +1,6 @@
 // ===== lifts, the car and the riding of it (lift.js has the machine). In a lobby with a lift, E calls it: the floor
-// it's at shows over the doors, a bell goes, they open on the lit car. Walk in (or E), E again to go to the other end,
-// and walk out: onto the roof, or back into the lobby. Coming down from the roof, the car's there waiting.
+// it's at shows over the doors, a bell goes, they open on the lit car. Walk in (or E), E again for the buttons,
+// and walk out: onto the roof, a landing (landings-render.js), or back into the lobby. Coming down from the roof, the car's there waiting.
 // The car's a room of its own that keeps the lobby it belongs to (room.lobby), and you're in it while it goes.
 // Three of them: steel (the apartments, the towers, the hotel), the freight lift's cage, the Belle Époque's brass one;
 // from the cages you see the shaft go by. In multiplayer the car's your own: nobody else is in it (net-core.js).
@@ -12,6 +12,7 @@ const LIFT_KINDS = {
   freightlobby: { style: 'cage', half: 0.95, top: 2.4, show: 3.2, wall: [BRICK, 2.2], floor: [GRAY, 1.6], name: 'freight lift' },
   bellelobby: { style: 'brass', half: 0.75, top: 2.4, show: 3.05, wall: [YEL, 3.4], floor: [BRICK, 1.6], name: 'lift' },
 };
+const liftHere = r => r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
 for (const k in LIFT_KINDS) ROOM_DEFS[k].lift = LIFT_KINDS[k];
 LOBBY_KINDS.add('lift'); // (no shop bell on the way in)
 const LIFT_W = 1, LIFT_D = 2, LIFT_H = 2.5, LIFT_MID = 2; // the car inside: half its width, how deep, how high; its middle, in its own room
@@ -36,46 +37,47 @@ function liftPrompt() {
 function callLift() {
   const c = lobbyLift();
   if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return;
-  if (c.open > 0.5 && c.pos === 0 && byLiftDoors()) return enterLift();
-  if (c.open > 0) { if (byLiftDoors()) liftSend(c, 0, true); return; }
+  if (c.open > 0.5 && c.pos === liftHere(room) && byLiftDoors()) return enterLift();
+  if (c.open > 0) { if (byLiftDoors()) liftSend(c, liftHere(room), true); return; }
   room.liftX = liftDoorX(room);
-  liftSend(c, 0, true);
+  liftSend(c, liftHere(room), true);
   if (actx) sfxLift('press');
 }
 // walking at the open doors takes you in (main.js's move)
-const liftWalkIn = (dx_, dy_) => !!room.liftCar && room.liftCar.open > 0.7 && room.liftCar.pos === 0 && dy_ < -0.3 && py < 1.5 && Math.abs(px + dx_ * 0.3 - liftAt(room)) < room.def.lift.half;
+const liftWalkIn = (dx_, dy_) => !!room.liftCar && room.liftCar.open > 0.7 && room.liftCar.pos === liftHere(room) && dy_ < -0.3 && py < 1.5 && Math.abs(px + dx_ * 0.3 - liftAt(room)) < room.def.lift.half;
 
 // into the car, turned round to face the doors. From the roof it's there already
 function enterLift(fromRoof = false) {
-  const lobby = room, c = lobbyLift(lobby);
+  const lobby = room.floorNo ? room.lobby : room, c = lobbyLift(lobby);
   const chased = !fromRoof && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
   if (fromRoof) { c.pos = c.dest = c.n; c.open = 1; c.st = 'open'; c.t = 0; roofLot = null; roofH = 0; body.z = body.vz = body.peak = 0; }
   enterRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car: c, chased, walked: T }, [LIFT_MID, 1.9, Math.PI / 2]);
 }
-// out of it, wherever it is: the roof, or the lobby
+// out of it, wherever it is: the roof, a landing or the lobby
 function exitLift() {
   const { lobby, car, chased } = room;
   if (!lobby?.def) { room = null; mode = 'walk'; return; } // (a car on its own: only ever a test's)
-  if (car.pos > car.n / 2) { room = lobby; return roofFromLobby(chased); }
+  if (car.pos === car.n) { room = lobby; return roofFromLobby(chased); }
   const across = px - LIFT_MID;
+  if (car.pos) return enterLanding(lobby, car, chased, across);
   room = lobby; mode = 'room'; px = liftAt(lobby) + clamp(across, -lobby.def.lift.half + 0.25, lobby.def.lift.half - 0.25); py = 1.6;
   car.pos = car.dest = 0; car.open = 1; car.st = 'open'; car.t = 0;
   if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they were in here with you)
   transitSync();
 }
 
-// E in the car: the other end. (The floors between: WEIRD_PLAN.md, landings)
+// E in the car: the buttons (landings-render.js)
 function liftUse() {
   if (mode !== 'room' || room.kind !== 'lift') return false;
   const c = room.car;
-  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftSend(c, c.pos > c.n / 2 ? 0 : c.n); if (actx) sfxLift('press'); }
+  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
   return true;
 }
 function liftCarPrompt() {
   const c = room.car;
   if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}: ${liftLabel(Math.round(c.pos), c.n)}`;
   if (c.st === 'closing') return '';
-  return c.pos > c.n / 2 ? 'E: down to the lobby' : 'E: up to the roof';
+  return 'E: choose a floor';
 }
 // main.js's move: at the doors, from inside. They only let you out open, and not on the step that brought you in
 function liftWalkOut() {
@@ -92,13 +94,13 @@ function stepLift(dt) {
     if (px !== room.wasX || py !== room.wasY) { room.wasX = px; room.wasY = py; room.walked = T; }
     else if (T - room.walked > 0.12) room.walked = null;
   }
-  const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === 0 && byLiftDoors());
+  const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === liftHere(room) && byLiftDoors());
   if (inside && !calmFx()) pitch += liftSway(c) - before;
   if (what && actx) sfxLift(what);
   if (what === 'arrive' && inside) room.walked = null;
-  if (!inside) return liftLeaves(room, c.open);
-  // sitting in there with the police in the lobby: they press the button too
-  if (room.chased && wanted.stars && c.pos === 0 && c.st !== 'moving') {
+  if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
+  // sitting in there with the police outside: they press the button too
+  if (room.chased && wanted.stars && c.st !== 'moving') {
     if ((room.heldT = (room.heldT || 0) + dt) > 5) { exitLift(); say('Somebody out here pressed the button.', 3); }
   }
 }
@@ -171,7 +173,8 @@ function liftOpening(i, u, z, d, L) {
 function liftOutside(i, x, z, c) {
   const su = WH.sl, sz = (z - eye) / WH.dn, r = room.lobby, S = r?.def?.lift || LIFT_KINDS.apts;
   set(i, ' ', 0);
-  if (c.pos > c.n / 2) { // out over the roof: gravel, a parapet, and the sky
+  if (c.pos > 0 && c.pos < c.n) return landingFromCar(i, x, z, su, sz, c);
+  if (c.pos > 0) { // out over the roof: gravel, a parapet, and the sky
     const q = liftLook(x, z, su, sz, 40, 9, 40);
     if (q.face === 'floor') BG[i] = C(GRAY, 0.5 + day * 2.2 * (1 - q.t / 14) + hash(Math.floor(q.u * 5), Math.floor(q.t * 5), 223) * 0.4);
     else if (q.z < 0.9) BG[i] = C(STONE, 0.6 + day * 2.2);
@@ -203,16 +206,17 @@ function liftFront(i, u, uStep, z, d, L) {
   if (s < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(s / gap / (1 - c.open * 0.7)) - 0.5) * gap < wide) { BG[i] = metal; return true; }
   return c.st === 'moving' ? liftShaft(i, x, z, c) : liftOutside(i, x, z, c);
 }
-// the buttons, on the wall to your right as you face the doors
+// the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
 function liftButtons(i, y, z, L) {
-  const e = y - 2.55, c = room.car;
-  if (Math.abs(e) > 0.13 || z < 1 || z > 1.5) return false;
+  const c = room.car, e = y - 2.55, cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, rows = Math.ceil((c.n - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
+  if (Math.abs(e) > hw + 0.03 || Math.abs(z - 1.24) > rows * up / 2 + 0.03) return false;
   set(i, ' ', 0);
-  for (const [bz, top] of [[1.37, true], [1.13, false]]) if (Math.hypot(e, z - bz) < 0.055) {
-    const lit = c.st !== 'open' && c.st !== 'idle' && (c.dest === c.n) === top;
-    BG[i] = lit ? C(ORANGE, 14) : C(WHITE, 5); return true;
+  const row = rows - 1 - Math.floor((top - z) / up), q = (e / hw + 1) / 2 * cols, col = Math.floor(q), end = row === 0 || row === rows - 1;
+  const k = row === 0 ? 0 : row === rows - 1 ? c.n : (row - 1) * cols + col + 1;
+  if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
+    BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
   }
-  BG[i] = C(GRAY, 4.2 + L * 0.2); return true;
+  BG[i] = C(GRAY, 3 + L * 0.2); return true;
 }
 ROOM_FLOORS.lift = (i, f, wx, wy, r, x, L) => liftSurface(i, liftStyle(), 'floor', wx - LIFT_MID, 3 - wy, L, eye * projY / (r - hor + 0.5) / projX, room.car);
 ROOM_CEILS.lift = (i, r, x, wx, wy) => liftSurface(i, liftStyle(), 'ceil', wx - LIFT_MID, 3 - wy, 7, 0.02, room.car);
@@ -227,12 +231,12 @@ ROOM_DEFS.lift = { grid: ['####', '#..#', '#..#', '#DD#'], light: 1, height: LIF
   props: r => { r.car ??= liftNew(6); return []; } };
 
 // ---- the lobbies' doors: whatever each paints there, with the opening cut into it and the floor over the top
-for (const kind in LIFT_KINDS) {
-  const def = ROOM_DEFS[kind], S = LIFT_KINDS[kind], shut = def.liftWall;
+function liftDoorway(kind) {
+  const def = ROOM_DEFS[kind], S = def.lift, shut = def.liftWall;
   def.liftWall = (i, u, uStep, z, d, mx, my, L) => {
     const c = room.liftCar;
     if (c) {
-      if (liftOpening(i, u, z, d, L)) return true;
+      if (c.pos === liftHere(room) && liftOpening(i, u, z, d, L)) return true;
       const x = liftAt(room), tower = kind === 'tower';
       const at = tower ? 2.47 : S.show, band = tower ? 0.2 : 0.24;
       if (Math.abs(u - x) < (tower ? 0.6 : 0.4) && Math.abs(z - at) < band / 2 + 0.03 && (c.st !== 'idle' || tower)) {
@@ -242,6 +246,7 @@ for (const kind in LIFT_KINDS) {
     return shut(i, u, uStep, z, d, mx, my, L);
   };
 }
+for (const kind in LIFT_KINDS) liftDoorway(kind);
 // the apartments' and the hotel's doors are built, not painted (hotel-roof-lift.js): their leaves draw back into the
 // wall, and the dark behind them goes while they're open
 function liftLeaves(r, open) {
