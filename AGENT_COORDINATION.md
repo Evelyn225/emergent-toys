@@ -44,7 +44,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   owns `city/car-camera.js`; main.js's `renderCameraView` wraps the old body (now `renderViewFrom`) to widen the FOV,
   shake and move to the bumper; `chaseCam` reads `carCam` for its lag and swing, and `chasePostBack` for posts and trees behind the car; V at the wheel calls
   `cycleCarView`; `bumperOn` (state.js) lowers the eye in render.js and leaves the bonnet off in hud.js and the roof
-  off in rainFx; `carImpulse` and the wall crash call `carCamKick`. View roll: owns `city/view-roll.js` (dom list after render.js); render.js calls `rollView()` in the city after `drawShots` and the `sceneOnly` return, before the dash (it reads `carSprung`, `chaseOn`, `pilot.roll`, `wreckCam`, `calmFx`). Mirror: owns `city/car-mirror.js`; hud.js's
+  off in rainFx; `carImpulse` and the wall crash call `carCamKick`. View roll: owns `city/view-roll.js` (dom list after render.js); render.js calls `rollView(roll)` in the city after `drawShots` and the `sceneOnly` return, before the dash (it reads `carSprung`, `chaseOn`, `pilot.roll`, `wreckCam`, `calmFx`). Smooth view: owns `city/smooth-view.js` (dom list before render.js); render.js's `smoothAim` snaps `a` to whole cells for the scene only, `smoothSceneDone` puts it back before `drawFishing`, and anything drawn into the grid after that stays still on screen; the grid and post-fx shaders look cells up through `viewCell`, and code 127 (not 255) is a blank cell. Something drawn in pixels over the world must place itself with `smoothRow` (net.js names do), and the crosshair's slope is `aimSlope()`. Walking speed eases through `walkEase` (movement.js). Comfort: pause.js has its own heading, and new camera motion should check `calmFx()`. Mirror: owns `city/car-mirror.js`; hud.js's
   `dash()` calls `carMirror()` first (a masked scene pass into its own buffers, like the cabin-cove windows); the
   `mirror` setting (state.js, pause.js). Rumble: owns `city/car-rumble.js`; controller-core.js gains
   `controllerPlay(weak, strong, ms)` (`controllerRumble`'s cues now go through it); `renderCameraView` calls
@@ -105,6 +105,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
   `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
   while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.
+- Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
+  view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
+  it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a
+  change to `rayBox` goes in both. `test/city-fast-paths.test.cjs` holds both to the plain versions.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

@@ -26,6 +26,8 @@ test('column clipping preserves all visible depths, faces and texture coordinate
   // render.js shares the production fog sampler with the screen compositor.
   const screen = fs.readFileSync(path.join(__dirname, '../city/screen.js'), 'utf8');
   vm.runInContext(screen.match(/const FOG_SAMPLE_GLSL=`[\s\S]*?`;/)[0], ctx);
+  const smooth = fs.readFileSync(path.join(__dirname, '../city/smooth-view.js'), 'utf8'); // (and the view's sliding)
+  vm.runInContext(smooth.match(/const SMOOTH_GLSL = `[\s\S]*?`;/)[0], ctx);
   vm.runInContext(`let mode='walk',room=null,cols=64,rows=48,dx=1,dy=0,tf=.7,projX=cols/2/tf,projY=26,hor=24,eye=.5,vis=40,amb=1;
     const ZB=new Float64Array(cols*rows),ZBG=new Float64Array(cols*rows),BG=new Uint8Array(cols*rows),FL=new Uint8Array(cols*rows),NOGLOW=new Uint8Array(cols*rows);`, ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../city/render.js'), 'utf8'), ctx);

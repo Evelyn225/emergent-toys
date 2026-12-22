@@ -36,6 +36,12 @@ async function toggleDesktopFullscreen() {
 const MOBILE_BROWSER = navigator.userAgentData?.mobile || /Android|iPhone|iPod|iPad|Mobile/i.test(navigator.userAgent) ||
   (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
+// once, for everyone, a while into playing: where the comfort settings are (not for whoever has them on already)
+function comfortTip() {
+  if (settings.comfortTip || T < 20 || msgT > 0 || navigator.webdriver) return;
+  settings.comfortTip = true; saveSettings();
+  if (!settings.calmFx) say(TOUCH ? 'Motion sick? Pause, then Comfort.' : 'Motion sick? Press Esc, then Comfort.', 6);
+}
 function applySettings() {
   settings.uiScale=uiScale();document.documentElement.style.setProperty('--city-ui-scale',settings.uiScale);
   FOV = settings.fov * Math.PI / 180;
@@ -50,7 +56,7 @@ function buildPause() {
     <div class="panel" role="dialog" aria-label="Paused" style="width: min(520px, calc(100vw - 32px))">
       <h1>Paused</h1>
       <p class="sub">ASCII City</p>
-      <nav class="pause-tabs" aria-label="Pause menu sections">${[['game', 'Game'], ['sound', 'Sound'], ['view', 'View'], ['input', 'Driving & input'], ['more', 'More']].map(([id, label], k) => `<button data-pause-tab="${id}" aria-pressed="${!k}">${label}</button>`).join('')}</nav>
+      <nav class="pause-tabs" aria-label="Pause menu sections">${[['game', 'Game'], ['sound', 'Sound'], ['view', 'View & comfort'], ['input', 'Driving & input'], ['more', 'More']].map(([id, label], k) => `<button data-pause-tab="${id}" aria-pressed="${!k}">${label}</button>`).join('')}</nav>
       <section data-pause-section="game">
       <button class="item" data-act="resume">Resume</button>
       <button class="item" data-act="controls">Controls <span class="k" style="margin-left:auto">reference</span></button>
@@ -75,13 +81,17 @@ function buildPause() {
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
       </section>
       <section data-pause-section="view" hidden>
+      <h2>comfort</h2>
+      ${toggle('calmFx', 'Reduce flashing and motion')}
+      ${toggle('centerDot', 'Centre dot')}
+      ${slider('softness', 'Soften contrast', 0, 1, 0.05)}
+      <h2>view</h2>
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
       ${slider('lod', 'Detail distance', 0.5, 6, 0.1)}
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
-      ${toggle('calmFx', 'Reduce flashing and motion')}${slider('softness', 'Soften contrast', 0, 1, 0.05)}
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
