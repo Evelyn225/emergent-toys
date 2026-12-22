@@ -2778,14 +2778,15 @@ test('car damage: a crash at speed dents it and the dash says so; a burning car 
     body.down = null; ejectPending = null; me = c; c.player = true; c.parked = false; mode = 'drive'; px = c.x; py = c.y; // (back in it for the rest)
     return out;
   });
-  assert.ok(crash.dmg >= 17 && crash.dmg <= 25 && crash.v <= 0 && crash.v > -0.5, JSON.stringify(crash)); // (stopped dead, or knocked back a little)
+  const tough = await page.evaluate(() => CAR_TOUGH); // (every car's that much tougher: damage.js)
+  assert.ok(crash.dmg * tough >= 17 && crash.dmg * tough <= 25 && crash.v <= 0 && crash.v > -0.5, JSON.stringify(crash)); // (stopped dead, or knocked back a little)
   assert.equal(crash.thrown, true, 'and you go out over the bonnet');
-  await page.evaluate(() => { damageCar(me, 32); third = false; }); // (53: smoking)
+  await page.evaluate(() => { damageCar(me, (53 - me.dmg) * CAR_TOUGH); third = false; }); // (up to 53: smoking)
   await page.waitForTimeout(300);
   const dash = await page.evaluate(() => { const row = (rows - 2) * cols; return CH.slice(row, row + cols).join(''); });
   assert.match(dash, /ENGINE/);
   // on fire, and you stay in it: thrown clear, hurt, and a burnt-out shell left
-  await page.evaluate(() => { needs.health = 100; damageCar(me, 50); window.wreck = me; });
+  await page.evaluate(() => { needs.health = 100; damageCar(me, 50 * CAR_TOUGH); window.wreck = me; });
   await page.waitForFunction(() => wreck.wrecked, null, { timeout: 15000 });
   assert.deepStrictEqual(await page.evaluate(() => [mode, me === null || me !== wreck, needs.health < 70, wreck.parked, /thrown|tarmac/.test(msgText)]), ['walk', true, true, true, true], 'out on the tarmac, singed (35 off, healing a little since)');
   // a respray at an AUTO REPAIR, by E at its door

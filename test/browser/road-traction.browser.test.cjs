@@ -17,6 +17,7 @@ test('wet and snowy driving adds mild slip and braking distance, keeps parking e
       const [roadX,roadY]=citySourcePoint(41,73);
       if(isWater(roadX,roadY))throw new Error('Driving fixture must start on dry land');
       paused=true;clearWanted();cars.length=people.length=footCops.length=0;mode='drive';
+      settings.driveAssist=1; // (tuned with the aids on, the old default)
       for(let y=roadY-5;y<roadY+9;y++)for(let x=roadX-5;x<roadX+11;x++)map[idx(x,y)]=0;
       lampsB.forEach(b=>b.length=0);solidsB.forEach(b=>b.length=0);
       function reset(surface,speed=2){
@@ -28,7 +29,7 @@ test('wet and snowy driving adds mild slip and braking distance, keeps parking e
       return ['dry','rain','snow'].map(surface=>{
         reset(surface);K.KeyD=true;
         for(let k=0;k<12;k++)drive(.05);
-        const slip=Math.abs(a-me.travelA),speed=me.v;
+        const slip=Math.abs(a-me.travelA),speed=me.v,turned=Math.abs(me.travelA);
         K.KeyD=false;for(let k=0;k<20;k++)drive(.05);
         const recovery=Math.abs(a-me.travelA);
         reset(surface);K.KeyS=true;let distance=0;
@@ -41,12 +42,14 @@ test('wet and snowy driving adds mild slip and braking distance, keeps parking e
         reset(surface);wet=rain=snowCover=0;K.KeyD=true;
         for(let k=0;k<12;k++)drive(.05);
         const driedSlip=Math.abs(a-me.travelA);
-        return {surface,slip,speed,recovery,distance,stopped,parkingSlip,parkingSlide,driedSlip};
+        return {surface,slip,turned,speed,recovery,distance,stopped,parkingSlip,parkingSlide,driedSlip};
       });
     });
     const [dry,rain,snow]=results;
-    assert.ok(dry.slip<rain.slip && rain.slip<snow.slip,JSON.stringify(results));
-    assert.ok(rain.slip-dry.slip<.1 && snow.slip-dry.slip<.2,'extra slip stays below about 6 degrees in rain and 12 in snow');
+    // (the same hard turn: it runs a little wider in the wet and wider again on snow, the front washing out, not the tail)
+    assert.ok(dry.turned>rain.turned && rain.turned>snow.turned,JSON.stringify(results));
+    assert.ok(rain.turned>dry.turned*.8 && snow.turned>dry.turned*.7,'mildly: it still goes most of the way round: '+JSON.stringify(results.map(r=>r.turned)));
+    assert.ok(results.every(r=>r.slip<.12),'and the tail stays in: under about 7 degrees of slide');
     assert.ok(dry.distance<rain.distance && rain.distance<snow.distance && snow.distance/dry.distance<1.3,JSON.stringify(results));
     for(const r of results){
       assert.ok(r.speed>1 && r.stopped && Math.abs(r.parkingSlip)<.05 && r.parkingSlide===0 && r.recovery<.001,JSON.stringify(r));

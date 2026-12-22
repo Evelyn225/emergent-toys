@@ -7,7 +7,8 @@ const { loadCity } = require('./helpers/load-city.cjs');
 const json = (ev, x) => JSON.parse(ev(`JSON.stringify(${x})`));
 
 // a car of this type with this tune, driven for secs; ctl(t, c) -> inputs; log(c, t, heading) each step
-const setup = ev => ev(`wheelSurface = () => ['road', 1, 0];
+const setup = ev => ev(`settings.driveAssist = 1; // (tuned with the aids on: the old default)
+wheelSurface = () => ['road', 1, 0];
   var tuneRun = (type, tune, v, ctl, secs, log = () => null, traction = 1) => {
     T = 100; const c = { kind: 'car', type, v, travelA: 0, yawV: 0, x: 0, y: 0, ...(tune ? { tune } : {}) }, H = vehicleStats(c), out = [];
     let a = 0;
@@ -110,10 +111,13 @@ test('a spoiler: more grip at the back at speed, none standing still; a touch le
   const lat = wing => json(ev, `(() => { const c = { kind: 'car', type: 'car', ${wing ? `look: { wing: '${wing}' }` : ''} }; return carTune(c).down; })()`);
   assert.deepEqual([lat(null), lat('lip'), lat('wing')], [0, 0.06, 0.14]);
   const peak = wing => json(ev, `(() => { T = 100; const c = { kind: 'car', type: 'sports', v: 3.05, travelA: 0, yawV: 0, x: 0, y: 0, ${wing ? `look: { wing: '${wing}' }` : ''} }, H = vehicleStats(c); let a = 0, best = 0;
-    for (let k = 0; k < 180; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 0.7, s: 1, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); suspensionStep(c, Math.cos(a), Math.sin(a), 1 / 60); if (k > 30 && c.v > 2.6) best = Math.max(best, Math.abs(c.latA)); }
-    return best; })()`);
-  const plain = peak(null), winged = peak('wing');
-  assert.ok(winged > plain * 1.02, `a wing holds more through a fast corner: ${winged} vs ${plain}`);
+    let slide = 0;
+    for (let k = 0; k < 180; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 0.7, s: 1, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); suspensionStep(c, Math.cos(a), Math.sin(a), 1 / 60); if (k > 30 && c.v > 2.6) best = Math.max(best, Math.abs(c.latA)); slide = Math.max(slide, Math.abs(Math.atan2(Math.sin(c.travelA - a), Math.cos(c.travelA - a)))); }
+    return [best, slide]; })()`);
+  // (the car's held at the front through that bend, so the wing's grip at the back shows mostly as a tail that stays in)
+  const [plain, plainSlide] = peak(null), [winged, wingedSlide] = peak('wing');
+  assert.ok(winged > plain * 1.01, `a wing holds a little more through a fast corner: ${winged} vs ${plain}`);
+  assert.ok(wingedSlide < plainSlide * 0.8, `and the tail stays in: ${wingedSlide} vs ${plainSlide}`);
   const top = wing => json(ev, `(() => { T = 100; const c = { kind: 'car', type: 'car', v: 0, travelA: 0, yawV: 0, x: 0, y: 0, ${wing ? `look: { wing: '${wing}' }` : ''} }, H = vehicleStats(c); let a = 0;
     for (let k = 0; k < 1800; k++) { T += 1 / 60; a = vehicleStep(c, a, { f: 1, s: 0, hand: false, top: H.boost, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60); } return c.v; })()`);
   assert.ok(top('wing') < top(null), `a touch less top speed: ${top('wing')} vs ${top(null)}`);

@@ -253,14 +253,14 @@ test('shared cars: Bob\'s car in Ann\'s traffic, a lift (carried along, out by E
 
     // parked: a crash and a bullet dent it, on Bob's side (the owner's)
     await until(A, () => [...net.cars.values()].some(c => c.parked), null, 'parked stand-in');
-    await A.evaluate(() => { damageCar([...net.cars.values()][0], 16); });
+    await A.evaluate(() => { damageCar([...net.cars.values()][0], 16 * CAR_TOUGH); });
     await until(B, () => ([...net.mine][0]?.dmg || 0) >= 16, null, 'dented on Bob\'s side');
     assert.equal(await B.evaluate(() => [...net.mine][0].alarmT !== undefined), true, 'and its alarm goes');
     // (aimed at her own copy of the stand-in, from close enough that the traffic going round it can't pass between:
     // from half a cell off, a passing car could take the round, and Bob's car never got the bump)
     const shot = await A.evaluate(() => { const c = [...net.cars.values()][0]; clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; gun.reload = 0; mode = 'walk'; px = mod(c.x - c.hy * 0.2, N); py = mod(c.y + c.hx * 0.2, N); a = Math.atan2(rel(c.y - py), rel(c.x - px)); const s = fireGun(px, py, walkGround(px, py) + 0.12, a, -0.12); return s && [s.what, s.who === c]; });
     assert.deepEqual(shot, ['car', true], 'Ann\'s bullet hits the stand-in');
-    await until(B, () => ([...net.mine][0]?.dmg || 0) >= 28, null, 'and Bob\'s car takes it');
+    await until(B, () => ([...net.mine][0]?.dmg || 0) >= 16 + 12 / CAR_TOUGH - 1e-6, null, 'and Bob\'s car takes it'); // (the bullet's 12, less for a tougher car: damage.js)
 
     // Ann takes the car Bob left: hers, and gone from his city
     await A.evaluate(c => { clearInventory(); mode = 'walk'; px = mod(c.x - c.hy * 0.3, N); py = mod(c.y + c.hx * 0.3, N); }, car);

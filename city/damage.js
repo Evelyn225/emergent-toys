@@ -6,6 +6,7 @@
 // AUTO REPAIR (crime.js) puts any car right. On screen: city-sprites.js (dents, cracks, flames, the shell) and
 // damage-fx.js (smoke, the bang, the dashboard).
 const DMG_DENTS = 25, DMG_SMOKE = 50, DMG_BAD = 75, DMG_FIRE = 100, BURN_T = 6, TOW_FEE = 200;
+const CAR_TOUGH = 1.3; // every car takes this much more knocking about before it's a wreck (play-testing: they broke too soon)
 const CRASH_V = 1; // 36 km/h (1 unit/s = 10 m/s): slower than this and you've only bumped into something
 const crashDamage = speed => Math.max(0, (speed - 0.6) * 13); // 1 (36 km/h): 5; flat out (79): 21; boosting: 34 (five or so big hits to burn)
 // a car left parked with nobody in it (not a police car) that's shot or knocked sets its alarm off: CAR_ALARM_T
@@ -16,7 +17,7 @@ function damageCar(c, n) {
   if (!c || c.wrecked || !(n > 0)) return;
   if (c.remote) return typeof netHurtCar === 'function' && netHurtCar(c, n); // (another player's: it's theirs to dent, net.js)
   if (c.parked && !playerCar(c) && !c.patrol) c.alarmT = T;
-  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n / vehicleStats(c).strength); // (a van shrugs off what crumples a hatchback)
+  c.dmg = Math.min(DMG_FIRE, (c.dmg || 0) + n / (vehicleStats(c).strength * CAR_TOUGH)); // (a van shrugs off what crumples a hatchback)
   if (c.dmg >= DMG_FIRE && c.fireT == null) c.fireT = 0; // alight
   if (c.fireT != null && !playerCar(c) && !c.parked) { c.parked = true; c.v = 0; c.ex = c.x; c.ey = c.y; c.pursuit = false; c.bail = true; } // (whoever's driving it stops and gets out)
 }

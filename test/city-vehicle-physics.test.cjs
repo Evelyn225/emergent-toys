@@ -55,7 +55,7 @@ ev(`var driftRun = (type, v, ctl, assist = 1, secs = 3) => {
   for (let k = 1; k <= secs * 60; k++) {
     T += 1 / 60; const t = k / 60, i = { f: 0, s: 0, hand: false, ...ctl(t, c, a) };
     a = vehicleStep(c, a, { ...i, top: H.top, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60);
-    if (k % 15 === 0) out.push([(((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * 57.3, c.travelA * 57.3]);
+    if (k % 15 === 0) out.push([(((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * 57.3, c.travelA * 57.3, c.yawV]);
   }
   settings.driveAssist = 1;
   return out;
@@ -63,9 +63,16 @@ ev(`var driftRun = (type, v, ctl, assist = 1, secs = 3) => {
 const drift = (type, v, ctl, assist = 1) => JSON.parse(ev(`JSON.stringify(driftRun(${JSON.stringify(type)}, ${v}, ${ctl}, ${assist}))`));
 const counterSteer = `(t, c, a) => { const b = ((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416; return { s: t < .35 ? 1 : b > .12 ? -1 : b < -.12 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 }; }`;
 
-test('without the aids, a slide left alone spins the car, and opposite lock on the keys catches it at speed', () => {
-  const spin = slide('sports', 2.4, `t => ({ s: t < .35 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
-  assert.ok(spin > 100, `left alone, the sports car spins: ${spin.toFixed(0)} degrees`);
+test('without the aids, a slide let go of catches itself, holding it into the turn on the power spins a sports car, and opposite lock on the keys catches it at speed', () => {
+  const left = slide('sports', 2.4, `t => ({ s: t < .35 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
+  assert.ok(left < 45, `let go of, the front wheels trail into the slide and catch it: ${left.toFixed(0)} degrees`);
+  const spin = slide('sports', 2.4, `t => ({ s: 1, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
+  assert.ok(spin > 100, `held into the turn on full throttle, the sports car spins: ${spin.toFixed(0)} degrees`);
+  // a hard turn at 72-90 km/h and let go of the wheel, coasting: no car spins (it used to, with the aids off)
+  for (const type of ['car', 'hatch', 'sports', 'van', 'suv']) for (const v of [2, 2.5]) {
+    const most = slide(type, v, `t => ({ s: t < .6 ? -1 : 0 })`, 0);
+    assert.ok(most < 30, `${type} at ${v}: a hard turn let go of slides ${most.toFixed(0)} degrees`);
+  }
   for (const [type, v] of [['car', 2], ['sports', 2.4], ['hatch', 2]]) {
     const run = drift(type, v, counterSteer, 0), most = Math.max(...run.map(p => Math.abs(p[0])));
     assert.ok(most < 45 && Math.abs(run.at(-1)[0]) < 3, `${type}: caught at ${most.toFixed(0)} degrees, then straight: ${JSON.stringify(run.map(p => p[0].toFixed(0)))}`);
@@ -128,6 +135,17 @@ test('a cruiser chasing at speed corners on its tyres, keeps up and stays out of
     assert.ok(r.gap < 2 && r.inside === 0, `seed ${seed}: ${JSON.stringify(r)}`);
     assert.ok(r.atSpeed > 300 && r.peakLat < 2.4, `on the tyres, within their grip: ${JSON.stringify(r)}`);
   }
+});
+
+test('with the aids on, opposite lock brings a held drift down without flicking the car the other way', () => {
+  // a drift held into a left turn for a second and a quarter, then opposite lock for a moment and the wheel let go
+  const tap = len => `t => t < .35 ? { s: 1, hand: true } : t < 1.6 ? { s: 1, f: 1 } : { s: t < 1.6 + ${len} ? -1 : 0, f: .5 }`;
+  const short = drift('car', 2, tap(.15)), long = drift('car', 2, tap(.5)), after = r => r.slice(6); // (from 1.75 s)
+  assert.ok(short[5][0] > 15, `drifting before it: ${short[5][0].toFixed(0)} degrees`);
+  assert.ok(short[6][0] > 8, `a tap trims it, it doesn't snap straight: ${short[6][0].toFixed(0)} degrees a quarter second on`);
+  assert.ok(after(short).every(r => r[2] > -0.2), `and it doesn't swing the other way: ${after(short).map(r => r[2].toFixed(2))}`);
+  assert.ok(Math.abs(long[8][0]) < 3, `held, opposite lock ends it: ${long[8][0].toFixed(0)} degrees at 2.25 s`);
+  assert.ok(after(long).every(r => r[2] > -0.9), `without flicking it round the other way: ${after(long).map(r => r[2].toFixed(2))}`);
 });
 
 // slide(type, speed, controls, assist): the most the car's heading got away from the way it was going, degrees

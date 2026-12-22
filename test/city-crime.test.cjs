@@ -56,14 +56,10 @@ test('a pedestrian hit is a lighter matter than a shooting: one star knocked ove
   e3("crime('hitcop')"); assert.strictEqual(e3('wanted.stars'), 2, 'an officer knocked down: two');
 });
 
-test('a red light only counts with a cop right there, and only sometimes', () => {
+test('running a red light is no crime', () => {
   const { ev } = scene();
-  assert.strictEqual(ev('redLightCrime(px, py, 0)'), false);
-  ev('footCops[0].x = px + 1.5; footCops[0].y = py');
-  assert.strictEqual(ev('redLightCrime(px, py, 0.9)'), false, 'the cop lets it go');
-  assert.strictEqual(ev('wanted.stars'), 0);
-  assert.strictEqual(ev('redLightCrime(px, py, 0)'), true);
-  assert.strictEqual(ev('wanted.stars'), 1);
+  assert.strictEqual(ev("typeof redLightCrime"), 'undefined');
+  assert.strictEqual(ev("CRIMES.redlight"), undefined);
 });
 test('one star is quickly shaken off; five take a long time', () => {
   const { ev } = scene();
@@ -277,24 +273,24 @@ test('car damage: crashes add up, a smoking car is down on power, past the top i
   const { ev } = driving();
   assert.strictEqual(ev('crashDamage(0.9)'), 0 + ev('(0.9 - 0.6) * 13'));
   assert.strictEqual(ev('crashDamage(0.5)'), 0, 'a bump does nothing');
-  ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 1, 'dented, runs fine');
-  ev('damageCar(me, 30)'); assert.strictEqual(ev('carPower(me)'), 0.9, 'smoking');
-  ev('damageCar(me, 20)'); assert.strictEqual(ev('carPower(me)'), 0.7, 'black smoke');
+  ev('damageCar(me, 30 * CAR_TOUGH)'); assert.strictEqual(ev('carPower(me)'), 1, 'dented, runs fine');
+  ev('damageCar(me, 30 * CAR_TOUGH)'); assert.strictEqual(ev('carPower(me)'), 0.9, 'smoking');
+  ev('damageCar(me, 20 * CAR_TOUGH)'); assert.strictEqual(ev('carPower(me)'), 0.7, 'black smoke');
   assert.strictEqual(ev('burning(me)'), false);
-  ev('damageCar(me, 40)'); assert.deepStrictEqual([ev('me.dmg'), ev('burning(me)')], [100, true], 'on fire');
+  ev('damageCar(me, 40 * CAR_TOUGH)'); assert.deepStrictEqual([ev('me.dmg'), ev('burning(me)')], [100, true], 'on fire');
   assert.strictEqual(ev('me.parked || false'), false, 'yours keeps going (for now)');
   const gone = ev('(() => { let n = []; for (let t = 0; t < BURN_T + 0.2; t += 0.1) n = n.concat(stepCarFires(0.1)); return n.includes(me) && me.wrecked; })()');
   assert.strictEqual(gone, true, 'and up it goes');
-  ev('damageCar(me, 10)'); assert.strictEqual(ev('me.dmg'), 100, 'a wreck takes no more');
+  ev('damageCar(me, 10 * CAR_TOUGH)'); assert.strictEqual(ev('me.dmg'), 100, 'a wreck takes no more');
   ev('repairCar(me)'); assert.deepStrictEqual([ev('me.dmg'), ev('me.wrecked'), ev('burning(me)')], [0, false, false]);
   // a car in the traffic, on fire: it stops, and its driver bails out (and it's out of the chase if it was in it)
-  ev('var o = cars.find(c => !c.player && !c.parked && !c.patrol); o.pursuit = true; damageCar(o, 100)');
+  ev('var o = cars.find(c => !c.player && !c.parked && !c.patrol); o.pursuit = true; damageCar(o, 100 * CAR_TOUGH)');
   assert.deepStrictEqual([ev('o.parked'), ev('o.v'), ev('o.bail'), ev('o.pursuit')], [true, 0, true, false]);
 });
 
 test('wrecks in the traffic are towed once you are well away; a car left smoking goes back into the traffic mended', () => {
   const { ev } = driving();
-  ev('var w = cars.find(c => !c.player && !c.patrol); damageCar(w, 100); w.wrecked = true');
+  ev('var w = cars.find(c => !c.player && !c.patrol); damageCar(w, 100 * CAR_TOUGH); w.wrecked = true');
   ev('var s = cars.find(c => !c.player && !c.patrol && c !== w); s.parked = true; s.dmg = 60');
   ev('w.x = mod(px + 35, N); s.x = mod(px + 50, N); stepTraffic(0.05, T)');
   assert.strictEqual(ev('cars.includes(w)'), false, 'towed');

@@ -16,7 +16,7 @@ const ESCAPE_T = [0, 8, 18, 35, 60, 100];   // seconds out of sight to lose them
 const UNITS = [0, 2, 3, 5, 6, 7];            // patrol cars after you, by stars
 const FINE = [0, 50, 150, 300, 600, 1000];   // what they'll take instead of a cell
 const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 'hitting someone with a car' },
-                 crash: { stars: 1, name: 'reckless driving' }, redlight: { stars: 1, name: 'running a red light' },
+                 crash: { stars: 1, name: 'reckless driving' },
                  pickpocket: { stars: 1, name: 'pickpocketing' }, shoplift: { stars: 1, name: 'shoplifting' },
                  burglary: { stars: 2, name: 'breaking and entering' }, graffiti: { stars: 1, name: 'vandalism' },
                  alarm: { stars: 2, name: 'burglary' }, bankjob: { stars: 3, name: 'robbing a bank' },
@@ -358,14 +358,7 @@ function crashCrime(x, y, impact, roll = Math.random()) {
   if (!spree && (impact < CRASH_REPORT_V || roll >= CRASH_REPORT_CHANCE)) return '';
   return crime('crash', x, y);
 }
-// a red light only counts with a cop right there, and even then they don't always bother (roll: for the tests)
-const RED_LIGHT_CHANCE = 0.4;
-function redLightCrime(x, y, roll = Math.random()) {
-  const cop = cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < 2.5) || footCops.some(c => near(c.x, c.y, x, y) < 2.5);
-  const pulled = cop && roll < RED_LIGHT_CHANCE;
-  if (pulled) addWanted('redlight', x, y, true);
-  return pulled;
-}
+// (running a red light isn't a crime: nobody's pulled over for it, play-testing)
 function addWanted(kind, x, y, seen) {
   if (kind !== 'spotted') newsEvent(kind, x, y); // (it's in the papers, and it's yours: notoriety.js)
   const c = CRIMES[kind], was = Math.max(wanted.stars, 0);

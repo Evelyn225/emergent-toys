@@ -7,7 +7,8 @@ const { loadCity } = require('./helpers/load-city.cjs');
 const json = (ev, x) => JSON.parse(ev(`JSON.stringify(${x})`));
 
 // a car driven for secs on the tyre model from speed v; ctl(t) -> { f, s, hand }; tyres: c.tyres to start with
-const setup = ev => ev(`var tyreRun = (v, ctl, secs, tyres, type = 'car') => {
+const setup = ev => ev(`settings.driveAssist = 1; // (tuned with the aids on: the old default)
+var tyreRun = (v, ctl, secs, tyres, type = 'car') => {
   T = 100; const c = { kind: 'car', type, v, travelA: 0, yawV: 0, tyres }, H = vehicleStats(c);
   let a = 0;
   for (let t = 0; t < secs - 1e-9; t += .05) { T += .05; const k = { f: 0, s: 0, hand: false, ...ctl(t) }; a = vehicleStep(c, a, { ...k, top: 2, H, brake: H.brake, accel: H.accel, traction: 1 }, .05); }

@@ -83,7 +83,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   the HUD text; save.js keeps `speedCams`. A car inside a solid can always drive out: main.js's wall check uses
   `carClearScale` (traffic.js) when the car starts the step overlapping something. Tow truck job: owns
   `city/tow-job.js` and `city/tow-ui.js`. Hooks: the main loop calls `stepTowJob` after `stepSpeedCams`; actions.js
-  `towUse` on E (on foot and in a car) and `towEnd` in `leaveCar`; hud.js's prompt (`towPromptText`) and minimap T;
+  `towUse` on E in a car, `towDoorUse` on foot (last, just before a shop door, so a car or a person at the garage
+  comes first) and `towEnd` in `leaveCar`; hud.js's prompts (`towPromptText`, and `towDoorPrompt` just before the
+  shop-door prompt) and minimap T;
   map-directory.js's `navigationTargets` (`towTarget`); traffic.js's `carContact` ignores a truck and what it tows,
   and the parked-car clean-up skips `towCall` / `towed` cars; city-sprites.js's `drawVehicle` calls `drawTowRig`
   for `towTruck` cars and `hazardsOn` lights a broken-down `towCall` car. Stunt jumps: owns `city/stunt-jumps.js` and

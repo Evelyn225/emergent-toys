@@ -39,6 +39,8 @@ test('garage: tuning and looks fitted to your own car, paid for, drawn, and kept
       out.spent = 3000 - money;
       // back to stock tyres: free
       key('Backspace'); key('Digit2'); key('Digit1'); out.stock = tuneOf(c, 'tyres'); out.spent2 = 3000 - money;
+      key('Escape'); out.escBack = garageEl.style.display === 'flex' && garagePage == null; // (on a page, Esc backs up to the list)
+      key('Digit2'); garageEl.querySelector('[data-back]').click(); out.clickBack = garagePage == null && garageEl.style.display === 'flex';
       key('Escape'); out.closed = garageEl.style.display !== 'flex';
       // the respray, in red (it came blue): the shutter, ten minutes in a fade
       key('KeyE'); key('Digit1'); key('Digit1'); out.sleeping = !!sleep?.spray;
@@ -80,7 +82,8 @@ test('garage: tuning and looks fitted to your own car, paid for, drawn, and kept
     assert.match(r.engineDyno, /Short gears[\s\S]*0-100 -\d\.\d s · top -\d+ km\/h/, 'quicker, but a lower top end');
     assert.equal(r.spent, 320 + 600 + 350 + 60 + 140 + 80 + 320 + 760 + 150);
     assert.equal(r.stock, 'street'); assert.equal(r.spent2, r.spent, 'back to stock: free');
-    assert.ok(r.closed);
+    assert.ok(r.escBack, 'Esc on a page goes back to the list'); assert.ok(r.clickBack, 'and so does the Back button');
+    assert.ok(r.closed, 'Esc on the list closes it');
     assert.ok(r.sleeping, 'the respray under way');
     assert.equal(r.body, r.RED, 'in the colour chosen');
     assert.ok(r.drawn.orange > 3, `orange stripes drawn: ${r.drawn.orange}`);

@@ -34,7 +34,7 @@ test('crashing into cars: never stuck inside one, a side hit spins it, a shunted
       cars.length = 0; keys({}); player(rx, ry, Math.PI / 2, 1.6);
       const o = addCar({ kind: 'car', type: 'car', x: rx + .17, y: ry + 1.2, hx: 1, hy: 0, parked: true, v: 0 });
       let maxYaw = 0, overlaps = 0;
-      for (let i = 0; i < 80; i++) { T += .05; drive(.05); stepTraffic(.05, T); maxYaw = Math.max(maxYaw, Math.abs(o.yawV || 0)); overlaps += !carBodyClear(o.x, o.y, o.hx, o.hy, ...carFootprint(o)) || !!carContact(me, o); }
+      for (let i = 0; i < 80; i++) { T += .05; drive(.05); stepTraffic(.05, T); maxYaw = Math.max(maxYaw, Math.abs(o.yawV || 0)); overlaps += !carBodyClear(o.x, o.y, o.hx, o.hy, ...carFootprint(o)) || (carContact(me, o)?.depth || 0) > 1e-4; } // (a touch of a few micrometres, two cars at rest against each other, is no overlap)
       out.tbone = { maxYaw, turned: Math.abs(Math.atan2(o.hy, o.hx)), moved: Math.hypot(o.x - rx - .17, o.y - ry - 1.2), overlaps, dented: (o.dmg || 0) > 0 };
       // 3: shunt a traffic car from behind: knocked loose, it stops, then drives on the way it was going
       cars.length = 0; keys({}); player(rx - 1, ry + .6, 0, 2);
@@ -243,10 +243,15 @@ test('into a wall at an angle: a corner catches and the car is swung round along
     await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
     const r = await page.evaluate(() => {
       paused = true; clearWanted(); people.length = footCops.length = 0;
+      settings.driveAssist = 1; // (the wall's kick with the aids on, as tuned; off, hands off the wheel, the swing carries on round)
       // an east-west lane with a wall 0.8-2.5 units to its +y side, clear along it
       const wallAt = l => { for (let d = 0.2; d < 2.5; d += 0.05) if (!carBodyClear(l.x, l.y + d, 1, 0)) return d; return 0; };
-      let l, n = 0;
+      // the same lane every run (a seeded draw): picked at random, now and then it was one where the wall has a corner
+      // or a doorway the car bounced straight back off, and the test failed on main too
+      let l, n = 0, seed = 12345;
+      const rnd = Math.random; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
       do l = randomLane(); while (n++ < 5000 && !(l && l.hy === 0 && carBodyClear(l.x, l.y, 1, 0) && wallAt(l) > 0.8 && [1, 2, 3].every(s => carBodyClear(l.x + s, l.y, 1, 0) && wallAt({ x: l.x + s, y: l.y }) > 0.8)));
+      Math.random = rnd;
       const run = (deg, v) => {
         cars.length = 0;
         const t = deg * Math.PI / 180, c = spawnOwnedCar('car_sedan', l.x, l.y, Math.cos(t), Math.sin(t), true);

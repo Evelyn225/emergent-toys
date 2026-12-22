@@ -44,7 +44,8 @@ test('every kind has a shape, a footprint round it and a full set of stats, and 
 test('a crash takes less out of a strong car, and a strong car hits harder', () => {
   const { ev } = loadCity();
   const dmg = ev(`['hatch', 'car', 'pickup'].map(type => { const c = addCar({ x: 20, y: 20, hx: 1, hy: 0, kind: 'car', type, body: RED }); c.parked = false; damageCar(c, 20); const d = c.dmg; cars.splice(cars.indexOf(c), 1); return d; })`);
-  assert.ok(Math.abs(dmg[0] - 25) < 1e-9 && Math.abs(dmg[1] - 20) < 1e-9 && Math.abs(dmg[2] - 12.5) < 1e-9, JSON.stringify(dmg));
+  const tough = ev('CAR_TOUGH'); // (every car's a bit tougher than its strength alone: damage.js)
+  assert.ok(Math.abs(dmg[0] - 25 / tough) < 1e-9 && Math.abs(dmg[1] - 20 / tough) < 1e-9 && Math.abs(dmg[2] - 12.5 / tough) < 1e-9, JSON.stringify(dmg));
   // a cruiser knocking into you: a pickup takes less from it than a hatchback does, and gives the cruiser more back
   const knock = ev(`(() => {
     T = 50; const out = {};

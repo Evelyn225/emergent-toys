@@ -133,7 +133,7 @@ test('no fare once the cab has no driver or is on fire, and no getting into an e
   const ride=()=>{money=100;px=taxi.ex=taxi.x;py=taxi.ey=taxi.y;taxi.v=0;me=taxi;mode='taxi';taxi.rider=true;taxi.fare=5;taxi.dest=null;};
   const reset=()=>{Object.assign(taxi,{wrecked:false,fireT:null,bail:false,ejected:false,stopT:0,parked:false,dmg:0});me=null;mode='walk';};
   ride();leaveCar();if(!(money<100))bad.push('a normal ride was free');
-  reset();ride();damageCar(taxi,DMG_FIRE);stepCarDamage(0);if(!taxi.bail)bad.push('driver did not bail from the fire');
+  reset();ride();damageCar(taxi,DMG_FIRE*CAR_TOUGH*vehicleStats(taxi).strength);stepCarDamage(0);if(!taxi.bail)bad.push('driver did not bail from the fire');
   leaveCar();if(money!==100)bad.push(['paid a fleeing driver',money]);
   reset();ride();taxi.stopT=T+25;leaveCar();if(money!==100)bad.push(['paid an arrested driver',money]);
   reset();ride();taxi.wrecked=true;leaveCar();if(money!==100)bad.push(['paid for a wreck',money]);

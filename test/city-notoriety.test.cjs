@@ -16,8 +16,8 @@ function scene() {
 
 test('the odd slip barely registers; a run of serious crimes gets you known', () => {
   const { ev } = scene();
-  ev("addWanted('redlight', px, py, true); addWanted('crash', px, py, true); clearWanted()");
-  assert.ok(ev('noto.level') <= 2, `a red light and a bump: ${ev('noto.level')}`);
+  ev("addWanted('crash', px, py, true); addWanted('crash', px, py, true); clearWanted()");
+  assert.ok(ev('noto.level') <= 2, `two bumps: ${ev('noto.level')}`);
   ev("for (let k = 0; k < 3; k++) addWanted('alarm', px, py, true); addWanted('bankjob', px, py, true); clearWanted()");
   assert.ok(ev('noto.level') >= NOTO_KNOWN_VAL(ev), `known now: ${ev('noto.level')}`);
 });
