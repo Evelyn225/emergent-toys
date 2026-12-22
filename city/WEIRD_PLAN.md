@@ -1,7 +1,7 @@
 # Lifts and wrongness plan
 
-Four ideas and the thing one of them needs: real lifts, a hidden wrongness value, a shop in the backrooms, a floor
-that shouldn't be there, and a revival policy sold at the hospital.
+Five ideas and the thing one of them needs: real lifts, a hidden wrongness value, a shop in the backrooms, a floor
+that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
@@ -20,6 +20,7 @@ One PR each. 1 to 3 can ship without the rest.
 | 4 | Revival policy | 3 | medium |
 | 5 | Backrooms shop | 3 | medium |
 | 6 | The extra floor | 1, 2, 3 | medium |
+| 7 | Bad sleep | 3 | large |
 
 PR #599 (smooth camera) is open and touches `main.js`, `hud.js`, `net.js`, `render.js` and `state.js`. Merge it before
 starting 1.
@@ -80,8 +81,9 @@ Flats you own still open straight off the street. Making you ride a lift home ev
 
 `city/wrong.js` (pure). `wrong = { level: 0..100, base, woke, day }`, saved as one optional field, no version bump.
 
-**It starts asleep.** At `woke: false` nothing in this plan shows. It wakes the first time you walk into the backrooms
-or are revived on a policy. Someone who only wants to fish and cook never meets it.
+**It starts dormant.** At `woke: false` nothing in this plan shows. Three things wake it: walking into the backrooms,
+being revived on a policy, or a night of bad sleep. The first two are the player's doing. Bad sleep is a 1% chance a
+night, so someone who only fishes and cooks could still meet it eventually, but only rarely.
 
 | Raises it | By |
 |---|---|
@@ -91,9 +93,10 @@ or are revived on a policy. Someone who only wants to fish and cook never meets 
 | Revived on Basic / Plus / Premium | 12 / 6 / 9 |
 | Leaning on the cursed watch, per 6 hours skipped | 2 |
 | The extra floor | 10 |
+| A night of bad sleep | 8 |
 
 It falls 4 a day. `base` rises by a quarter of everything added, up to 30, and the level never falls below it. So it
-settles, but not to zero.
+fades, but once woken it never goes away completely. Nothing in the game resets it except starting over.
 
 | Level | What can happen |
 |---|---|
@@ -190,10 +193,54 @@ walked in, then go back to what they were doing.
   and after a visit.
 - The resident uses your look from `playerAppearance`, not the face Basic gave you. That's the joke if you have both.
 
-## Decisions to make
+## 7. Bad sleep
 
-1. **Does it stay asleep until you find it?** Planned: yes. The other way is that everyone gets level 10 effects from
-   the start, which more people would see and which changes the tone for players who like the city as it is.
-2. **Is there a way back to zero?** Planned: no, it settles at `base`. If yes, sell it at the backrooms shop.
-3. **Basic clearing notoriety.** Planned: yes. It makes dying useful, so watch for people doing it on purpose. If it's
-   too good, halve notoriety instead, like a haircut.
+Every night's sleep, at home, in a hotel or in a capsule, has a small chance of going wrong. You close your eyes, the
+screen fades, and you wake at 7:00 in the same bed. It takes a minute to notice this isn't the real morning.
+
+| Wrongness | Chance a night |
+|---|---|
+| Dormant | 1% |
+| 10 | 3% |
+| 40 | 9% |
+| 80 | 17% |
+| 100 | 21% |
+
+Once woken that's 1% plus a fifth of the level. Never twice in a week, and never on your first three nights in a new
+game. It uses up the day's oddity. Bad sleep raises wrongness and wrongness raises bad sleep, so the week's gap and the
+4-a-day fade are what stop it running away: the most it can add is 8 a week against 28 lost.
+
+**The city in it**
+- No traffic, no police, no sound but your footsteps and the lights.
+- Signs are nearly right: letters swapped, a shop called the name of another.
+- A few people, standing still, facing you wherever you are. They never move while you're looking.
+- Doors go to the wrong place. The grocery is the aquarium. The bank is your hallway.
+- The sun doesn't move.
+
+**Getting out.** Go to sleep again in the bed you started in. The doors have moved, so finding it again is the game. It
+shouldn't take more than a few minutes: after five, any bed works, and after eight you wake up anyway. Dying in there
+also wakes you, with no bill.
+
+You then wake properly at 7:00, rested, with the usual line. Now and then there's one thing in your bag you picked up
+in there. That's the only thing that comes back with you.
+
+**Build notes**
+- `stepSleep` is the one place a night passes, and the hotel, the Grand and the capsule all go through it. Roll there.
+  The gym and the respray also borrow the sleep fade and return early, so roll after those.
+- **Nothing done in there may reach the save.** Block `saveGame` for the whole dream: it runs on a timer, and closing
+  the tab in the middle must leave the save from before you lay down. The morning's save happens when you really wake.
+- Don't snapshot and restore the whole game. Allow only walking, looking, doors and beds: no buying, selling, driving,
+  crime, lifts or picking things up. Then there's nothing to undo except position, room, time and weather.
+- Hide traffic and people rather than delete them, so the real morning has them back.
+- The wrong signs are a lookup when a sign is drawn, not a change to `SHOP`. Saves and homes find buildings by it.
+- Multiplayer: off in the first version. The clock and street are shared, so your empty city would have friends in it.
+
+Tests: the odds at each level (seeded), the week's gap, the save byte for byte the same after quitting mid-dream, and
+every way out.
+
+## Decided
+
+1. **It stays hidden until something triggers it.** The backrooms, a revival policy or bad sleep.
+2. **It fades but never completely.** It settles at `base`. No cure is sold anywhere.
+3. **Basic's new face clears your notoriety.** All of it. If people start dying on purpose to use it, raise the price
+   before weakening it.
