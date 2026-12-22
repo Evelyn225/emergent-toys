@@ -2,7 +2,7 @@
 // cigarette sends up the odd wisp, and the vape's cloud is a lot more (mango-coloured). Outside they drift off on the
 // wind and are gone in a few seconds; indoors they hang about for half a minute, so a room you keep smoking in gets
 // hazy. Walk into a cloud and it fogs your view. Close wisps use the same colour-only treatment in goods-ui.js.
-const haze = []; // { at: placeKey, kind: 'smoke' | 'vape' | 'steam' | 'engine' | 'soot' | 'breath' (cold breath: particles.js), x, y, z, r, vx, vy, s (world units a metre), life 1..0, fade, seed }
+const haze = []; // { a (density, 1 if left out), at: placeKey, kind: 'smoke' | 'vape' | 'steam' | 'engine' | 'soot' | 'breath' (cold breath: particles.js), x, y, z, r, vx, vy, s (world units a metre), life 1..0, fade, seed }
 let hazeLastTip = 0, hazeDue = 0, hazeWisp = 0;
 // breathe out (amount 0..3: a wisp, a drag, a big vape cloud) in front of you
 function hazeExhale(amount, kind) {
@@ -65,6 +65,10 @@ function drawHaze() {
     const near = Math.hypot(rx_, ry_, p.z - eye) / p.r;
     if (near < 1 && p.life * (1 - near) > inside && p.kind !== 'engine' && p.kind !== 'soot' && p.kind !== 'fwsmoke' && p.kind !== 'breath' && p.kind !== 'dust') { inside = p.life * (1 - near); insideKind = p.kind; } // (a car's smoke drifts past you, it doesn't swallow the view)
     if (depth < 0.05 * p.s * 10 || depth > vis) continue;
+    // a car's smoke right in front of the lens (your own bonnet's, driving into it) thins away to nothing rather than
+    // filling the windscreen: fully there from 6 m out, gone inside 2 m
+    const carSmoke = p.kind === 'engine' || p.kind === 'soot', fadeNear = carSmoke ? clamp((depth - 0.2) / 0.4, 0, 1) : 1;
+    if (!fadeNear) continue;
     const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, rw = p.r * sc, cy = hor - (p.z - eye) * projY / depth, rh = p.r * projY / depth * 0.75;
     const c0 = Math.max(0, Math.floor(cx - rw)), c1 = Math.min(cols, Math.ceil(cx + rw)), r0 = Math.max(0, Math.floor(cy - rh)), r1 = Math.min(rows, Math.ceil(cy + rh));
     for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
@@ -72,7 +76,7 @@ function drawHaze() {
       if (depth >= ZB[i] && depth >= ZBG[i]) continue;
       const nx = (c + 0.5 - cx) / rw, ny = (r + 0.5 - cy) / rh, d = Math.hypot(nx, ny);
       if (d >= 1) continue;
-      const dens = (1 - d * d) * (0.3 + 0.8 * noise(nx * 2.6 + p.seed, ny * 2.6 - T * 0.25, 991)) * Math.min(1, p.life * 1.6) * (p.kind === 'vape' ? 1.15 : 0.85); // (holds together most of its life, thins out at the end)
+      const dens = (1 - d * d) * (0.3 + 0.8 * noise(nx * 2.6 + p.seed, ny * 2.6 - T * 0.25, 991)) * Math.min(1, p.life * 1.6) * (p.kind === 'vape' ? 1.15 : 0.85) * (p.a ?? 1) * fadeNear; // (holds together most of its life, thins out at the end)
       if (dens < 0.22 || dens < 0.4 && hash(c, r, 993) > 0.6) continue; // thin: the world shows through
       hazeCell(i, dens, p.kind, depth);
     }

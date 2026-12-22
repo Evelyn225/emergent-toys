@@ -15,9 +15,13 @@ function stepCarDamage(dt) {
   for (const c of cars) { // smoke from the ones that are smoking, near enough to see
     const smoking = c.dmg >= DMG_SMOKE || c.wrecked && T - (c.boomT || 0) < 30;
     if (!smoking || Math.hypot(rel(c.x - px), rel(c.y - py)) > 14) continue;
+    // how bad: a wisp just past DMG_SMOKE, thickening to a full column as it nears catching fire (a wreck or a fire: the lot)
+    const sev = c.wrecked || burning(c) ? 1 : clamp((c.dmg - DMG_SMOKE) / (DMG_FIRE - DMG_SMOKE), 0, 1);
+    if (Math.random() > 0.3 + 0.7 * sev) continue; // (fewer puffs while it's only a wisp)
     const [hl, , top] = vehicleDims(c), ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
     haze.push({ at: '', kind: black ? 'soot' : 'engine', s: 0.1, x: c.x + ax * at + (Math.random() - 0.5) * 0.04, y: c.y + ay * at + (Math.random() - 0.5) * 0.04, z: top,
-      r: 0.045, rMax: black ? 0.22 : 0.2, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: black ? 1 / 3 : 1 / 3, seed: Math.random() * 100 });
+      r: 0.035 + 0.015 * sev, rMax: 0.1 + 0.12 * sev, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: 1 / 3, seed: Math.random() * 100,
+      a: 0.4 + 0.6 * sev }); // (a: how dense it's drawn, smoke.js drawHaze)
   }
   while (haze.length > 140) haze.shift();
 }

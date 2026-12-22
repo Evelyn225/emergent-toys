@@ -374,12 +374,6 @@ function drive(dt) {
   } else if (!hitK) { c.x = worldCoord(nx); c.y = worldCoord(ny); if (drifting) leaveTireMarks(c, hx, hy, oldX, oldY); }
   c.hx = Math.cos(a); c.hy = Math.sin(a); c.ex = c.x; c.ey = c.y; c.brake = f < 0 || handbrake; px = c.x; py = c.y;
   carVertical(c, dt); // (over a crest at speed: airtime, vehicle-physics.js)
-  const road = ROAD[idx(Math.floor(c.x), Math.floor(c.y))]; // into a junction on red, right in front of a cop
-  if (road === 3 && c.lastRoad && c.lastRoad !== 3 && Math.abs(c.v) > 0.4) {
-    const ix = Math.floor(c.x / 8) * 8, iy = Math.floor(c.y / 8) * 8;
-    if (signalled(ix, iy) && light(ix, iy, Math.abs(hy) > Math.abs(hx), T) === 'R' && redLightCrime(c.x, c.y)) say('A siren whoops behind you.', 2);
-  }
-  c.lastRoad = road;
   c.off = 0; c.ex = c.x; c.ey = c.y; // where it's drawn and where traffic sees it: right here
   if (typeof ejectPending !== 'undefined' && ejectPending) carEjectNow(c); // (thrown out by this step's crash: car-eject.js)
 }
