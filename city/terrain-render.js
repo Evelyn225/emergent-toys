@@ -16,42 +16,43 @@ function drawTerrainColumn(column, rx, ry, mx, my, start, end) {
     if (patch >= 0 && terrainPatchData[patch + 7]) {
       const diagonal = Math.abs(rx - ry) < 1e-10 ? Infinity : ((py - y0) - (px - x0)) / (rx - ry);
       const cut = diagonal > from && diagonal < to ? diagonal : to;
-      plane(from, cut);
-      if (cut < to) plane(cut, to);
+      if (terrainPlane(column, rx, ry, x0, y0, patch, from, cut)) painted = true;
+      if (cut < to && terrainPlane(column, rx, ry, x0, y0, patch, cut, to)) painted = true;
     }
     from = to;
-
-    function plane(t0, t1) {
-      const middle = (t0 + t1) / 2, lower = px + rx * middle - x0 >= py + ry * middle - y0;
-      const sx = terrainPatchData[patch + (lower ? 1 : 3)], sy = terrainPatchData[patch + (lower ? 2 : 4)];
-      const light = terrainPatchData[patch + (lower ? 5 : 6)];
-      const base = terrainPatchData[patch] + sx * (px - x0) + sy * (py - y0), along = sx * rx + sy * ry;
-      const project = t => hor - ((base - eye) / t + along) * projY;
-      const r0 = Math.max(0, Math.floor(Math.min(project(t0), project(t1))));
-      const r1 = Math.min(rows, Math.ceil(Math.max(project(t0), project(t1))));
-      for (let r = r0; r < r1; r++) {
-        const i = r * cols + column;
-        // DDA visits near triangles first. A nearer surface already owns this cell,
-        // so no intersection or shading is needed for the triangle behind it.
-        if (ZB[i] >= 0 && ZB[i] <= t0 - 1e-7) continue;
-        const t = (base - eye) / ((hor - r - .5) / projY - along);
-        if (!Number.isFinite(t) || t < t0 - 1e-7 || t > t1 + 1e-7 || (ZB[i] >= 0 && ZB[i] <= t)) continue;
-        const x = px + rx * t, y = py + ry * t;
-        terrainCell(i, x, y, t, sx, sy, light);
-        ZB[i] = t; FL[i] = 1; painted = true;
-      }
-    }
+  }
+  return painted;
+}
+function terrainPlane(column, rx, ry, x0, y0, patch, t0, t1) { // (its own function: one made afresh for every patch costs)
+  let painted = false;
+  const middle = (t0 + t1) / 2, lower = px + rx * middle - x0 >= py + ry * middle - y0;
+  const sx = terrainPatchData[patch + (lower ? 1 : 3)], sy = terrainPatchData[patch + (lower ? 2 : 4)];
+  const light = terrainPatchData[patch + (lower ? 5 : 6)];
+  const base = terrainPatchData[patch] + sx * (px - x0) + sy * (py - y0), along = sx * rx + sy * ry;
+  const project = t => hor - ((base - eye) / t + along) * projY;
+  const r0 = Math.max(0, Math.floor(Math.min(project(t0), project(t1))));
+  const r1 = Math.min(rows, Math.ceil(Math.max(project(t0), project(t1))));
+  for (let r = r0; r < r1; r++) {
+    const i = r * cols + column;
+    // DDA visits near triangles first. A nearer surface already owns this cell,
+    // so no intersection or shading is needed for the triangle behind it.
+    if (ZB[i] >= 0 && ZB[i] <= t0 - 1e-7) continue;
+    const t = (base - eye) / ((hor - r - .5) / projY - along);
+    if (!Number.isFinite(t) || t < t0 - 1e-7 || t > t1 + 1e-7 || (ZB[i] >= 0 && ZB[i] <= t)) continue;
+    const x = px + rx * t, y = py + ry * t;
+    terrainCell(i, x, y, t, sx, sy, light);
+    ZB[i] = t; FL[i] = 1; painted = true;
   }
   return painted;
 }
 
 function terrainCell(i, x, y, depth, sx, sy, light) {
   if(oceanIceAt(x,y)){iceOceanCell(i,x,y,depth,Math.max(0,1-depth/vis*1.5));return;}
-  const island = onIsland(x, y), coast = coastalGround(worldCoord(x), worldCoord(y));
   let surface = islandSurface(x,y);
+  const coast = surface ? null : coastalGround(worldCoord(x), worldCoord(y)); // (none of the rest matters where there's a surface)
   if(!surface&&worldReady&&naturalCoastAt(x,y))surface=islandShoreSurface(x,y,coast.depth,coast.beach);
-  const rock = !surface && (island ? isleEdge(x, y) < .9 : !coast.beach);
-  const grain = hash(Math.floor(x * 12), Math.floor(y * 12), 1374);
+  const island = !surface && onIsland(x, y), rock = !surface && (island ? isleEdge(x, y) < .9 : !coast.beach);
+  const grain = surface ? 0 : hash(Math.floor(x * 12), Math.floor(y * 12), 1374);
   let base = YEL, background = WARM, ch = grain > .8 ? ':' : '.';
   if (rock) { base = background = GRAY; ch = grain > .7 ? '%' : ':'; }
   else if (island) { base = background = GREEN; ch = grain > .65 ? '"' : ','; }

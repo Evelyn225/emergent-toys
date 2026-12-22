@@ -51,7 +51,7 @@ function stepCarCam(dt) {
   const f = clamp((Math.abs(c.v || 0) - CARCAM.fovFrom) / (CARCAM.fovTo - CARCAM.fovFrom), 0, 1);
   carCam.fov += (f * f * (3 - 2 * f) * CARCAM.fov[carView()] * Math.PI / 180 - carCam.fov) * ease(CARCAM.fovRate);
   carCam.lag += (clamp((c.accA || 0) * CARCAM.lagK, CARCAM.lagMin, CARCAM.lagMax) - carCam.lag) * ease(CARCAM.lagRate);
-  carCam.swing += (clamp(-(c.latA || 0) * CARCAM.swingK, -CARCAM.swingMax, CARCAM.swingMax) - carCam.swing) * ease(CARCAM.swingRate);
+  carCam.swing += (calmFx() ? -carCam.swing : clamp(-(c.latA || 0) * CARCAM.swingK, -CARCAM.swingMax, CARCAM.swingMax) - carCam.swing) * ease(CARCAM.swingRate);
   // a kerb, a pothole, a landing: the body's heave speed changing all at once (suspensionStep)
   const s = c.susp, hv = s && T - s.t < 0.2 ? s.hv : 0;
   if (carCam.hv !== null) carCam.shake += Math.max(0, Math.abs(hv - carCam.hv) - CARCAM.kerbDead) * CARCAM.kerbK;

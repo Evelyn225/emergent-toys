@@ -25,28 +25,29 @@ const POSTFX_VS = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.
 const POSTFX_LOW = `precision highp float;
 uniform sampler2D cells, pal, cover; uniform vec2 grid, cell, canvas, size; uniform vec3 fog; uniform float emissionOnly;
 vec3 palette(float k) { return k > 254.5 ? vec3(0.0) : texture2D(pal, vec2((k + 0.5) / 256.0, 0.5)).rgb; }
-${FOG_SAMPLE_GLSL}
+${FOG_SAMPLE_GLSL}${SMOOTH_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / size, p = vec2(uv.x * canvas.x, canvas.y - uv.y * canvas.y), c = floor(p / cell);
   if (c.x >= grid.x || c.y >= grid.y) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5);
+  vec2 q = viewCell(p / cell); c = floor(q);
+  vec4 d = floor(texture2D(cells, (c + 0.5) / grid) * 255.0 + 0.5); d.r = mod(d.r, 128.0);
   float fs = floor(d.a / 16.0), fb = d.a - fs * 16.0;
-  vec2 mist=sampleGridFog(p/cell,vec2(fs,fb)/15.0);
+  vec2 mist=sampleGridFog(q,vec2(fs,fb)/15.0);
   // Bloom sees transmitted source light, never the colour of the fog itself.
   vec3 bg = emissionOnly > 0.5 ? palette(d.b) * pow(1.0 - mist.y, 1.35) : mix(palette(d.b), fog, mist.y);
   vec3 fg = emissionOnly > 0.5 ? palette(d.g) * pow(1.0 - mist.x, 1.35) : mix(palette(d.g), fog, mist.x);
   vec3 col = bg;
-  if (d.r < 254.5 && fs < 14.5) col = mix(bg, fg, texture2D(cover, vec2((d.r + 0.5) / 128.0, 0.5)).r);
+  if (d.r < 126.5 && fs < 14.5) col = mix(bg, fg, texture2D(cover, vec2((d.r + 0.5) / 128.0, 0.5)).r);
   gl_FragColor = vec4(col, 1.0);
 }`;
 // keep only what's bright (soft knee, so nothing pops in or out), weighted per cell by the glow mask
 const POSTFX_BRIGHT = `precision highp float;
-uniform sampler2D src, mask; uniform vec2 size, canvas, cell, grid; uniform float threshold, knee;
+uniform sampler2D src, mask, cells; uniform vec2 size, canvas, cell, grid; uniform float threshold, knee;${SMOOTH_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy / size;
   vec3 c = texture2D(src, uv).rgb;
   float b = max(c.r, max(c.g, c.b)); c *= smoothstep(threshold, threshold + knee, b);
-  vec2 px = uv * canvas; c *= texture2D(mask, vec2(px.x, canvas.y - px.y) / cell / grid).r; // (per cell: how much it may glow)
+  vec2 px = uv * canvas; c *= texture2D(mask, viewCell(vec2(px.x, canvas.y - px.y) / cell) / grid).r; // (per cell: how much it may glow)
   gl_FragColor = vec4(c, 1.0);
 }`;
 // halve a texture's size (one bilinear tap at the corner between four texels is their average)
@@ -192,7 +193,7 @@ function postFxInit(st) {
   // texture units: 0-2 are the grid shader's (cells, palette, glyphs), which the 1/4 picture reads too; 3-7 here
   const U = POSTFX_UNIT, set = (prog, names) => { gl.useProgram(prog.p); for (const n in names) gl.uniform1i(prog.U(n), names[n]); };
   set(fx.low, { cells: 0, pal: 1, cover: U });
-  set(fx.bright, { src: U, mask: U + 1 });
+  set(fx.bright, { cells: 0, src: U, mask: U + 1 });
   set(fx.half, { src: U }); set(fx.blur, { src: U }); set(fx.over, { glow: U });
   set(fx.rays, { src: U, guide: U + 1 });
   set(fx.glow, { low: U, near: U + 1, wide: U + 2, streak: U + 3, rayTex: U + 4 });
@@ -250,7 +251,7 @@ function postFxSize(st, fx) {
 // Returns whether any is on, and so which program draws. world: false for a minigame's screen (vignette and grain only).
 let POSTFX_OFF = false;
 function postFxGrid(st, world = true) {
-  const { gl } = st, U = st.pf.U, vignette = settings.vignette ? 0.22 : 0, grain = settings.grain ? 1 : 0;
+  const { gl } = st, U = st.pf.U, vignette = settings.vignette ? 0.22 : 0, grain = settings.grain && !calmFx() ? 1 : 0; // (calm: no moving noise)
   const exposure = world && settings.eyeAdapt ? postFxExposure(st.fxState ||= {}) : 1;
   if (!world || !settings.eyeAdapt) { if (st.fxState) st.fxState.adapt = null; }
   const grade = world && settings.colorGrade ? postFxGrade() : null, soft = clamp(+settings.softness || 0, 0, 1);
@@ -278,7 +279,7 @@ function postFxGlow(st, world = true) {
   // the frame at 1/4, from the cells (the grid shader's own textures, units 0-1)
   into(fx.l4); gl.useProgram(fx.low.p); bind(UN, fx.cover); let U = fx.low.U;
   gl.uniform2f(U('grid'), cols, rows); gl.uniform2f(U('cell'), cw, FS); gl.uniform2f(U('canvas'), cv.width, cv.height);
-  gl.uniform1f(U('emissionOnly'),0);gl.uniform2f(U('size'), fx.l4.w, fx.l4.h); gl.uniform3f(U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255); draw();
+  smoothUniforms(gl, U, world); gl.uniform1f(U('emissionOnly'),0);gl.uniform2f(U('size'), fx.l4.w, fx.l4.h); gl.uniform3f(U('fog'), fogRGB[0] / 255, fogRGB[1] / 255, fogRGB[2] / 255); draw();
   into(fx.e4);gl.uniform1f(U('emissionOnly'),1);draw();
   // its bright parts, each cell weighted by how much it may glow
   const M = fx.maskData, BW = POSTFX_BASE_GLOW;
@@ -297,6 +298,7 @@ function postFxGlow(st, world = true) {
   bind(UN + 1, fx.mask); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.LUMINANCE, gl.UNSIGNED_BYTE, M);
   into(fx.p4); gl.useProgram(fx.bright.p); bind(UN, fx.e4); U = fx.bright.U;
   gl.uniform2f(U('size'), fx.p4.w, fx.p4.h); gl.uniform2f(U('canvas'), cv.width, cv.height); gl.uniform2f(U('cell'), cw, FS); gl.uniform2f(U('grid'), cols, rows);
+  smoothUniforms(gl, U, world);
   // (fog scatters light: in fog, dimmer lights count as bright too, and fog dims the distant ones)
   gl.uniform1f(U('threshold'), postFxThreshold()); gl.uniform1f(U('knee'), 0.25); draw();
   // blurs

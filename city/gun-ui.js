@@ -88,7 +88,7 @@ function drawBulletHoles() {
 
 // ---- Q and R
 function pullTrigger() {
-  const indoors = mode === 'room', slope = (hor - (rows >> 1)) / projY; // (the crosshair's on the middle row)
+  const indoors = mode === 'room', slope = aimSlope(); // (the crosshair's on the middle row: smooth-view.js)
   const r = fireGun(px, py, eye, a, slope, indoors);
   if (!r) return;
   if (r.empty) { if (actx) dryFire(actx.currentTime); return say('*click* It\'s empty. R to reload.', 1.5); }
@@ -186,7 +186,7 @@ function drawGunHud() {
 let aimLook = { t: -1, on: false };
 function aimingAt() {
   if (T - aimLook.t < 0.1) return aimLook.on;
-  const r = traceShot(px, py, eye, Math.cos(a), Math.sin(a), (hor - (rows >> 1)) / projY);
+  const r = traceShot(px, py, eye, Math.cos(a), Math.sin(a), aimSlope());
   aimLook = { t: T, on: r.what === 'person' || r.what === 'cop' };
   return aimLook.on;
 }

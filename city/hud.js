@@ -434,10 +434,18 @@ function needMeters() {
   return out;
 }
 let hudBottom = 0; // where the text block top left ends (px), for the map and the stars to sit under on a narrow screen
+// Centre dot (the pause menu, off by default): something still to rest your eyes on, which helps with motion sickness
+function drawCenterDot() {
+  if (!settings.centerDot || game || stadiumTVOn() || telescopeActive() || heldGun() && handheldMode()) return; // (a gun has its crosshair)
+  const x = cols / 2 * cw, y = (rows >> 1) * FS, r = Math.max(2, FS * 0.18);
+  g.fillStyle = 'rgba(0,0,0,0.55)'; g.beginPath(); g.arc(x, y, r + 1.5, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
 function hud() {
   if(!telescopeActive()&&!stadiumTVOn()){if(emergencyHoseReady())drawHoseHeld();else drawHeldBig();} // (on the TV at the football: just the match)
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
+  drawCenterDot();
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
