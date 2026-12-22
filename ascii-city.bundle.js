@@ -1745,8 +1745,8 @@ function stepNeeds(dt, canFaint) {
 const fallHurt = m => m < 4 ? 0 : (m - 4) * 4.5;
 function hurt(n) { needs.health = Math.max(0, needs.health - n); return needs.health <= 0; }
 // after passing out: the hospital's done its bit
-function hospitalised() {
-  const bill = Math.min(MEDICAL_BILL, Math.max(0, money));
+function hospitalised(charge = MEDICAL_BILL) { // (charge: nothing, on a policy)
+  const bill = Math.min(charge, Math.max(0, money));
   money -= bill; needs.health = maxHealth(); needs.bladder = 10; needs.food = Math.max(needs.food, 50); needs.drink = Math.max(needs.drink, 50); needs.warned = '';
   return bill;
 }
@@ -9601,7 +9601,7 @@ function talkLine(p) {
   if (Math.abs(rel(p.y - (EL_ROW * 8 + 1))) < 12) lines.push('That el train shakes my whole apartment.', 'You get used to the trains. Mostly.');
   if (cars.some(c => code(c) && Math.hypot(rel(c.x - p.x), rel(c.y - p.y)) < 25)) lines.push("Another siren. Hope everyone's okay.", 'Something going on round the corner?');
   lines.push('Hey.', 'Can I help you?', 'Nice evening for it.'.replace('evening', h < 12 ? 'morning' : h < 18 ? 'day' : 'evening'), ...newsGossip());
-  return wrongTalk(pick(lines), p); // (wrong.js: nearly always what they were going to say)
+  return wrongTalk(policyTalk(pick(lines)), p); // (wrong.js: nearly always what they were going to say)
 }
 
 // one favour at a time: show someone the way (escort), fetch them something from a street cart (fetch), find a dog (dog)
@@ -9808,7 +9808,7 @@ function roomTalkLine(kind, h = tod) {
   if (kind !== 'jail') lines.push(...newsGossip()); // (what's in the papers, and whether you look like it)
   let line = pick(lines);
   for (let k = 0; k < 4 && line === lastRoomLine; k++) line = pick(lines); // (not the same one twice running)
-  return (lastRoomLine = kind === 'jail' ? line : wrongTalk(line));
+  return (lastRoomLine = kind === 'jail' ? line : wrongTalk(policyTalk(line)));
 }
 // who you'd be talking to: someone sitting or standing within reach, roughly in front, nearer than the counter
 function roomPerson() {
@@ -14134,16 +14134,16 @@ function newsGossip() {
   return out;
 }
 // ===== wrongness: how far things have gone wrong round you, 0 to 100. Nobody in the city will ever admit to it, and
-// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, for now:
-// WEIRD_PLAN.md has the rest), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
+// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, or being
+// revived on a policy: WEIRD_PLAN.md has the rest), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
 // quarter as fast: so it fades, and never quite goes.
 // What it does is small and rare. A day has one oddity in it, or none (two, past 50): wrongPlan says which, the same
 // all day, and each thing that could go odd asks wrongMay first and says wrongSpend once it has. Pure: wrong-ui.js has
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2 }; // (the shop, the revival policy, the extra floor and bad sleep bring their own)
-const WRONG_WAKES = new Set(['backrooms']);
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9 }; // (revived: policy.js. The shop, the extra floor and bad sleep bring their own)
+const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
 let wrongForce = null, wrongEchoed = null, wrongHours = 0; // (wrongForce: dev tools asked for this one, now, whatever the level)
@@ -14243,6 +14243,106 @@ function wrongLoad(d) {
   wrong.day = Number.isInteger(d.day) ? d.day : dayNum; wrong.seed = num(d.seed, 1, 1e7, 1); wrong.visit = Number.isInteger(d.visit) ? d.visit : null;
   if (Number.isInteger(d.spent?.day) && Array.isArray(d.spent.kinds)) wrong.spent = { day: d.spent.day, kinds: d.spent.kinds.filter(k => k in WRONG_ODD) };
   if (Number.isInteger(d.paper?.day) && typeof d.paper.line === 'string') wrong.paper = { day: d.paper.day, line: d.paper.line.slice(0, 160) };
+}
+// ===== Continuance: cover for when you die. A kiosk in every hospital sells it by the week, and passOut (actions.js) is
+// the only thing that asks. With no plan it's the $80 bill and a hospital bed, as ever. With one there's no bill, and:
+// - Basic: you come to the next day as whoever was available. Another face (a layer over your own look, which is never
+//   written to: player-appearance.js), 12cm up or down, nobody's looking for you, and for a day people know you as them.
+// - Plus: as yourself, but for one thing: they get your name a letter wrong, or your footsteps come half a beat late.
+// - Premium: in your own bed, as yourself. Tomorrow's paper has a notice for somebody else, at the minute you woke.
+// What it left you with lasts till the next time. Each one is also wrongness (wrong.js). Pure: policy-ui.js has the
+// kiosk, waking up at home, and what's said.
+const POLICY_PLANS = { basic: { name: 'Basic', price: 5, wrong: 'revivedBasic' }, plus: { name: 'Plus', price: 40, wrong: 'revivedPlus' }, premium: { name: 'Premium', price: 150, wrong: 'revivedPremium' } };
+const POLICY_WEEK = 7, POLICY_HEIGHT = 0.12;
+// due: the day it's next charged; face: { look, tall, name } while you're somebody else; known: the day they take you for
+// them; off: Plus's one thing, 'name' or 'steps'; notice: { day, line } for the paper; letter: from the company, unread
+const policy = { plan: null, due: 0, face: null, known: -1, off: null, seed: 0, notice: null, letter: null };
+const policyReset = () => Object.assign(policy, { plan: null, due: 0, face: null, known: -1, off: null, seed: 0, notice: null, letter: null });
+const policyPick = (list, rnd = Math.random) => list[Math.floor(rnd() * list.length)];
+
+function policySign(plan) { // a week up front, whatever you had before
+  const p = POLICY_PLANS[plan];
+  if (!p || policy.plan === plan) return [false, 'You already have that one.'];
+  if (!pay(p.price)) return [false, `You can't afford ${p.name} (${fmt$(p.price)}).`];
+  policy.plan = plan; policy.due = dayNum + POLICY_WEEK;
+  return [true, `Continuance ${p.name}. You're covered.`];
+}
+function policyCancel() {
+  if (!policy.plan) return false;
+  policy.plan = null; return true;
+}
+function policySettle() { // the weekly charge; can't pay, it lapses
+  while (policy.plan && dayNum >= policy.due) {
+    const p = POLICY_PLANS[policy.plan];
+    if (!pay(p.price)) { policy.plan = null; policy.letter = 'A letter from Continuance: your plan has lapsed. They say take all the time you have.'; return; }
+    policy.due += POLICY_WEEK; policy.letter = `Continuance: ${fmt$(p.price)} for another week of ${p.name}.`;
+  }
+}
+
+// ---- dying. name: what people call you, if anybody knows it; shared: the clock's everybody's, so no day can go by.
+// Whatever last time left wears off. Returns { plan, skip } or, uncovered, null
+const POLICY_FIRST = ['Martin', 'Denise', 'Colin', 'Yolanda', 'Graham', 'Beatriz', 'Leonard', 'Priya', 'Stefan', 'Maureen', 'Tomas', 'Ingrid'];
+const POLICY_LAST = ['Halloran', 'Pruitt', 'Okafor', 'Lindqvist', 'Marsh', 'Delgado', 'Weller', 'Tanaka', 'Boyle', 'Szabo', 'Crane', 'Iqbal'];
+function policyRevive({ name = '', shared = false, rnd = Math.random } = {}) {
+  policySettle();
+  Object.assign(policy, { face: null, known: -1, off: null });
+  const plan = policy.plan; if (!plan) return null;
+  wrongAdd(POLICY_PLANS[plan].wrong);
+  if (plan === 'basic') {
+    policy.face = { look: policyFace(rnd), tall: rnd() < 0.5 ? -POLICY_HEIGHT : POLICY_HEIGHT, name: policyPick(POLICY_FIRST, rnd) };
+    policy.known = dayNum + (shared ? 0 : 1);
+    noto.level = 0; noto.lookDay = policy.known;
+  } else if (plan === 'plus') { policy.seed = Math.floor(rnd() * 1e6); policy.off = policyMisname(name) && rnd() < 0.5 ? 'name' : 'steps'; }
+  else policy.notice = { day: dayNum + 1, line: policyNotice(rnd) };
+  return { plan, skip: plan === 'basic' && !shared };
+}
+// somebody else entirely: never your own skin and hair both
+function policyFace(rnd) {
+  const n = k => Math.floor(rnd() * k), look = { custom: 1, hat: n(NET_COLOURS.length), top: n(NET_COLOURS.length), bot: n(3) };
+  for (const k in PLAYER_STYLE_CHOICES) look[k] = n(PLAYER_STYLE_CHOICES[k].length);
+  const own = typeof playerAppearance !== 'undefined' && playerAppearance || { skin: 2 };
+  if (look.skin === own.skin) look.skin = (look.skin + 1 + n(PLAYER_STYLE_CHOICES.skin.length - 1)) % PLAYER_STYLE_CHOICES.skin.length;
+  return netCheckLook(look);
+}
+function policyNotice(rnd) {
+  const m = Math.floor(tod * 60), h = Math.floor(m / 60) % 24, at = `${h % 12 || 12}:${String(m % 60).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
+  return `${policyPick(POLICY_LAST, rnd).toUpperCase()}, ${policyPick(POLICY_FIRST, rnd)}, ${24 + Math.floor(rnd() * 60)}. Suddenly, at ${at} yesterday. ${policyPick(['Had been well.', 'No flowers.', 'The family would like to know why.', 'Was only on the way to the shops.'], rnd)}`;
+}
+// a name with one letter gone to the next of its kind (Evelyn: Evilyn); '' if there's no name to get wrong
+function policyMisname(name, seed = policy.seed) {
+  const at = [...name].map((c, k) => k && /[a-z]/i.test(c) ? k : -1).filter(k => k > 0); if (at.length < 2) return '';
+  const k = at[seed % at.length], c = name[k].toLowerCase(), set = 'aeiou'.includes(c) ? 'aeiou' : 'bcdfghjklmnpqrstvwxyz', to = set[(set.indexOf(c) + 1) % set.length];
+  return name.slice(0, k) + (name[k] === c ? to : to.toUpperCase()) + name.slice(k + 1);
+}
+
+// ---- what it's left you with
+const policyLook = () => policy.face?.look || null;
+const policyTall = () => policy.face?.tall || 0;
+const policyLateSteps = () => policy.off === 'steps';
+const POLICY_KNOWN = [n => `${n}! You said you'd moved.`, n => `${n}? You look well. Better than well.`, n => `Morning, ${n}. How's the leg?`, n => `${n}, I still have your ladder.`,
+  n => `Hello, ${n}. Does your sister know you're out?`, n => `${n}! We were just talking about you. It was nothing.`];
+const POLICY_CALLED = [n => `Morning, ${n}.`, n => `It's ${n}, isn't it?`, n => `Take care, ${n}.`, n => `All right, ${n}?`];
+function policyTalk(line, name = null) { // (talk.js: what somebody was going to say)
+  if (policy.face && policy.known === dayNum && Math.random() < 0.6) return policyPick(POLICY_KNOWN)(policy.face.name);
+  if (policy.off === 'name' && Math.random() < 0.4) { const n = policyMisname(name ?? (typeof policyYourName === 'function' ? policyYourName() : '')); if (n) return policyPick(POLICY_CALLED)(n); }
+  return line;
+}
+// the notice, in the paper you're reading: the first time you open it, and now and then after that
+function policyPaper() {
+  const n = policy.notice; if (!n || n.day !== dayNum || n.read && Math.random() < 0.6) return null;
+  n.read = true; return n.line;
+}
+
+// ---- the save: nothing at all if you've never dealt with them
+const policySave = () => policy.plan || policy.face || policy.off || policy.notice ? { plan: policy.plan, due: policy.due, face: policy.face, known: policy.known, off: policy.off, seed: policy.seed, notice: policy.notice } : undefined;
+function policyLoad(d) {
+  policyReset(); if (!d || typeof d !== 'object') return;
+  if (Object.hasOwn(POLICY_PLANS, d.plan)) { policy.plan = d.plan; policy.due = Number.isInteger(d.due) ? Math.min(d.due, dayNum + POLICY_WEEK) : dayNum + POLICY_WEEK; }
+  if (d.face && typeof d.face === 'object') policy.face = { look: netCheckLook(d.face.look), tall: d.face.tall < 0 ? -POLICY_HEIGHT : POLICY_HEIGHT, name: POLICY_FIRST.includes(d.face.name) ? d.face.name : POLICY_FIRST[0] };
+  if (Number.isInteger(d.known)) policy.known = d.known;
+  if (d.off === 'name' || d.off === 'steps') policy.off = d.off;
+  if (Number.isInteger(d.seed) && d.seed >= 0) policy.seed = d.seed;
+  if (Number.isInteger(d.notice?.day) && typeof d.notice.line === 'string') policy.notice = { day: d.notice.day, line: d.notice.line.slice(0, 200), read: !!d.notice.read };
 }
 let courierJob = null;
 // best: fastest delivery per route id. A completed route unlocks any route that names it.
@@ -24443,7 +24543,7 @@ function carSeats(m) {
 const YOU_SEAT = { row: 0, side: -1, you: true };
 let youSeatLook = null, youSeatFor;
 function seatLook(s) {
-  if (s.you) { if (youSeatFor !== playerAppearance || !youSeatLook) { youSeatFor = playerAppearance; youSeatLook = figLook(netAppearanceOptions(playerAppearance || appearanceDefault())); } return youSeatLook; }
+  if (s.you) { if (youSeatFor !== playerLook() || !youSeatLook) { youSeatFor = playerLook(); youSeatLook = figLook(netAppearanceOptions(playerLook() || appearanceDefault())); } return youSeatLook; }
   return s.cop ? copLook(s) : streetLook(s);
 }
 // a seat's colours as they show through the glass: [base, level] of the hair (a hat, if there's one), the skin, the top
@@ -35934,6 +36034,7 @@ function interactionFocus() {
     for(const t of homeFixtureTargets())offer('home-fixture',t,t.x,t.y,t.z0,t.z1,t.radius,t.reach,t.part,true);
     for(const t of roomFixtureTargets())offer('room-fixture',t,t.x,t.y,t.z0,t.z1,t.radius,t.reach,t.part||null,t.kind==='lamp'); // (taps, switches: room-fixtures.js)
     for(const p of room.props)if(p.emergencyDispatch)offer('emergency-dispatch',p,p.x,p.y,.85,1.65,.55,2.1,p);
+    for(const p of room.props)if(p.policyKiosk)offer('policy-kiosk',p,p.x,p.y,.85,1.65,.35,2.1,p);
     const keeper=room.def.keeper;
     for(const p of room.props)if(isRoomPerson(p)&&!p.roomFlee&&!(keeper&&Math.hypot(p.x-keeper[0],p.y-keeper[1])<.12)) {
       const seated=typeof p.pose==='string'&&p.pose.startsWith('sit');
@@ -35951,6 +36052,7 @@ function interactionFocus() {
 }
 function focusedInteractionPrompt(target=interactionFocus()) {
   if(target?.kind==='emergency-dispatch')return emergencyJob?'E: finish emergency shift':`E: start ${target.who.emergencyDispatch==='amb'?'paramedic':'firefighter'} shift`;
+  if(target?.kind==='policy-kiosk')return 'E: Continuance';
   if(target?.kind==='quiet-place')return `E: ${target.who.label}`;
   if(target?.kind==='bathroom-door')return target.who.bathroomDoor.target===1?'E: close bathroom door':'E: open bathroom door';
   if(target?.kind==='home-display')return `E: take ${itemName(target.who.it)}`;
@@ -35964,6 +36066,7 @@ function focusedInteractionPrompt(target=interactionFocus()) {
 }
 function useFocusedInteraction(target=interactionFocus()) {
   if(target?.kind==='emergency-dispatch'){if(emergencyJob)endEmergencyShift();else startEmergencyShift(target.who.emergencyDispatch);return true;}
+  if(target?.kind==='policy-kiosk'){openPolicy();return true;} // (policy-ui.js)
   if(target?.kind==='quiet-place'){quietPlaceUse(target.who);return true;}
   if(target?.kind==='bathroom-door'){bathroomDoorUse(target.who);return true;}
   if(target?.kind==='home-display'){homeShelfTake(target.who);return true;}
@@ -36391,11 +36494,14 @@ function passOut(why) {
   if (me) outOfCar(); else if (mode === 'sea') { sea.v = 0; sea = null; } else if (pilot) { pilot.state = 'parked'; pilot.throttle = 0; pilot = null; }
   body.seat = null; body.z = body.vz = 0; fx.skating = false; if (game) game = null;
   const s = SERVICES.filter(b => b.kind === 'amb').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity])[0];
-  const bill = hospitalised();
+  const cover = policyRevive({ name: policyYourName(), shared: netClockShared() }), bill = hospitalised(cover ? 0 : MEDICAL_BILL); // (Continuance, if you've a plan: policy.js)
+  policyLookChanged();
   clearWanted(); // (they lost you in the ambulance)
-  enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
+  if (cover?.skip) { dayNum++; tod = 9; for (const p of people) if (!p.follow) settle(p); }
+  const home = cover?.plan === 'premium' && wakeAtHome();
+  if (!home) enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
   wakeT = 3; fade = 1;
-  say(`Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
+  say(cover ? `${home || 'Hospital.'} ${why} You're covered.${cover.skip ? ` It's ${weekday()}.` : ''}` : `Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
 }
 function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT -= dt; fade = clamp(wakeT / 2, 0, 1); } }
 // the hotel: a night's sleep, from 6pm. Fade out, wake at 7:00 in a room upstairs to a clear morning,
@@ -38836,8 +38942,9 @@ const STEP = { ice: ['bandpass', 1500, .6, .1, .35, 100], stone: ['lowpass', 100
                tile: ['bandpass', 1300, 1, 0.05, 0.5, 95], carpet: ['lowpass', 380, 0.5, 0.06, 0.35, 0],
                snow: ['lowpass', 800, 0.6, 0.12, 0.5, 0], puddle: ['bandpass', 1700, 0.7, 0.16, 0.55, 70] };
 let stepSide = 1, iceBladeAudioT = -9;
-function sfxStep(surface, run) {
-  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + Math.random() * 0.01;
+let lastStepAt = -9;
+function sfxStep(surface, run, late = 0) {
+  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + late + Math.random() * 0.01;
   const g = lvl * (run ? 0.11 : 0.075) * (0.8 + Math.random() * 0.4);
   stepSide = -stepSide;
   burst(at, tail, [filt(type, f * (0.85 + Math.random() * 0.3), q), filt('lowpass', 2500)], g * 0.6, stepSide * 0.12);
@@ -39137,7 +39244,7 @@ function audioTick(dt) {
         burst(now,.22,[filt('bandpass',brake?2300:1300,.6),filt('lowpass',4000)],(.006+speed*.022)*(brake?1.5:1),stepSide*.1);
       }
     } else if (moved < 1) stepAcc += moved / (mode === 'room' ? (run ? 1.0 : 0.75) : run ? 0.14 : 0.1);
-    if (stepAcc >= 1) { stepAcc = 0; sfxStep(surfaceAt(mode, room, px, py), run); }
+    if (stepAcc >= 1) { stepAcc = 0; const gap = clamp(T - lastStepAt, 0.2, 1); lastStepAt = T; sfxStep(surfaceAt(mode, room, px, py), run, policyLateSteps() ? gap / 2 : 0); } // (half a beat late: policy.js)
   }
   lastPos = footPos;
 }
@@ -40658,7 +40765,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `${wrongDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -43012,7 +43119,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -43098,6 +43205,7 @@ function panelKey(e) {
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
+  if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
@@ -43139,7 +43247,7 @@ function useHeldItem() {
   }
   const used=heldItem();
   const indoors=mode==='room'||mode==='el'||mode==='ferry'&&ferryRide&&ferryRide.u>FERRY_CABIN.aft&&ferryRide.u<FERRY_CABIN.front&&Math.abs(ferryRide.v)<FERRY_CABIN.side;
-  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: used?.id === 'newspaper' ? (n => n ? [n] : HEADLINES())(wrongPaper()) : HEADLINES(),
+  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: used?.id === 'newspaper' ? (n => n ? [n] : HEADLINES())(policyPaper() || wrongPaper()) : HEADLINES(),
     water: mode==='ferry'&&!indoors || mode === 'walk' && (seaDist(px, py) < 1.2 || blockKind(Math.floor(px / 8), Math.floor(py / 8)) === 'park' && inPond(mod(px, 8), mod(py, 8), Math.floor(px / 8) & (NB - 1), Math.floor(py / 8) & (NB - 1), 0.4)) });
   if ((ITEMS[used?.id]?.kind==='drug' || used?.id==='joint') && sound) {updateDrugBuyer();saveGame();}
   if (line) say(line, Math.max(3, line.length / 20)); // (long enough to read)
@@ -48539,7 +48647,7 @@ function edgeDrop() {
   return h < roofH - ROOF_STEP ? Math.round((roofH - h) * 10) : 0;
 }
 // how far your eyes are off standing height (metres): up in a jump, down crouching or sitting, up a little on the board
-const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) : 0; // (sat on something higher, a stool, you're higher)
+const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) + policyTall() : 0; // (policyTall: somebody else's height, policy.js; sat on something higher, a stool, you're higher)
 const footSlow = () => body.crouch > 0.5 ? 0.45 : 1;
 
 // ---- the board under your feet, in camera space: x right, y down, z ahead (metres), drawn into the character grid
@@ -50437,11 +50545,11 @@ const TATTOO_INK = { tattoo_swallow: [BLUE, 6], tattoo_anchor: [BLUE, 5], tattoo
 // whoever you are: a beanie, short hair under it, a long-sleeved tee, jeans and white sneakers. Got some ink? Then
 // a short-sleeved tee, to show it off: the more hours you've sat for, the more of your arms it covers
 function skaterLook() {
-  const key = tattoos.join(',')+'|'+JSON.stringify(playerAppearance);
+  const key = tattoos.join(',')+'|'+JSON.stringify(playerLook());
   if (skaterLookMemo && key === skaterLookKey) return skaterLookMemo;
   const hours = tattoos.reduce((s, id) => s + ITEMS[id].hours, 0);
   skaterLookKey = key;
-  if(playerAppearance){const options=netAppearanceOptions(playerAppearance);options.ink=hours?Math.round(clamp(hours/10,.2,1)*10)/10:0;options.col.ink=hours?TATTOO_INK[tattoos[tattoos.length-1]]:undefined;return skaterLookMemo=figLook(options);}
+  if(playerLook()){const options=netAppearanceOptions(playerLook());options.ink=hours?Math.round(clamp(hours/10,.2,1)*10)/10:0;options.col.ink=hours?TATTOO_INK[tattoos[tattoos.length-1]]:undefined;return skaterLookMemo=figLook(options);}
   return skaterLookMemo = figLook({ hair: 'short', hat: 'beanie', top: hours ? 'tee' : 'long', bot: 'pants', bw: 1, ink: hours ? Math.round(clamp(hours / 10, 0.2, 1) * 10) / 10 : 0,
     col: { hair: [BRICK, 4], skin: [SKIN, 11], hat: [ORANGE, 11], hatD: [ORANGE, 7], top: [GREEN, 7], bot: [BLUE, 5], shoe: [WHITE, 13], belt: [GRAY, 2],
            ink: hours ? TATTOO_INK[tattoos[tattoos.length - 1]] : undefined } });
@@ -53404,6 +53512,98 @@ function wrongDev(act) {
     <label class="note">level <input type="range" min="0" max="100" step="1" value="${Math.round(wrong.level)}" data-set="wrong" aria-label="Wrongness level"> <output>${Math.round(wrong.level)}</output></label>
     <div class="bar">${act('Wake it', () => { wrongWake(); wrong.level = Math.max(wrong.level, 10); })}${act('Back to dormant', wrongReset)}${act('New day (falls 4)', () => { dayNum++; })}</div>
     <p class="note">make one happen, at any level, not counting against today</p><div class="bar">${Object.keys(WRONG_ODD).map(k => act(WRONG_NAMES[k], () => { wrongForce = k; wrongFigure = wrongEchoed = wrongStare = null; closeDev(); })).join('')}</div>`;
+}
+// ===== Continuance on screen (policy.js has the plans and what each does to you): the kiosk by the desk in every
+// hospital, its panel, the letters, and coming round at home.
+function POLICY_KIOSK(x, y) { // a white post with a screen on it, back to the wall
+  const parts = [], body = (i, t, L) => { BG[i] = C(WHITE, 3 + L * .5 * coveLight(HIT.nx, HIT.ny, HIT.nz)); set(i, ' ', 0); return true; };
+  const box = (role, u, v, hl, hw, z0, z1, r, shade) => { const p = hotelLobbyRound(parts, role, hl, hw, z0, z1, r, shade); p.box.x = u; p.box.y = v; return p; };
+  box('foot', 0, 0, .3, .2, 0, .06, .02, body);
+  box('post', 0, -.04, .16, .09, .06, 1.02, .03, body);
+  box('head', 0, -.04, .56, .06, 1, 1.66, .03, body);
+  const half = .515;
+  box('screen', 0, .024, half, .004, 1.05, 1.61, .005, (i, t, L) => {
+    const bg = C(GREEN, 2.4); BG[i] = bg;
+    if (HIT.face === 3) for (const [text, z, size] of [['STAY', 1.44, .12], ['COVERED', 1.21, .12]]) {
+      const w = Math.min(size, (half - .03) * 2 / text.length);
+      if (hotelFittingText(i, HIT.u, HIT.w, t, text, 0, z, w, w * 1.3, C(WHITE, 14), bg)) return true;
+    }
+    set(i, ' ', 0); return true;
+  });
+  return { ...ROOM_MODEL(x, y, hotelLobbyDraw(parts)), box: boxAt(x, y, 1, 0, .56, .2, 0, 1.66), radius: .5, policyKiosk: true };
+}
+const POLICY_HOSPITAL_PROPS = ROOM_DEFS.hospital.props;
+ROOM_DEFS.hospital.props = r => [...POLICY_HOSPITAL_PROPS(r), POLICY_KIOSK(8.65, 1.3)];
+
+// ---- the panel
+let policyEl = null;
+const policyTerms = () => ({
+  basic: netClockShared() ? 'No bill. You come back as whoever was available.' : 'No bill. You come back the next day, as whoever was available.',
+  plus: 'No bill. You come back as yourself, nearly.',
+  premium: 'No bill. You wake at home, as yourself. Terms apply to others.' });
+function openPolicy(note = '') {
+  if (!policyEl) {
+    policyEl = panel('continuance');
+    policyEl.addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (b && !b.disabled) policyChoose(b.dataset.plan); });
+  }
+  const terms = policyTerms(), rows = Object.entries(POLICY_PLANS).map(([id, p], k) => {
+    const mine = policy.plan === id;
+    return `<button class="item" data-plan="${id}" ${mine || money < p.price ? 'disabled' : ''}${mine ? ' aria-current="true"' : ''}><span class="k">${k + 1}</span><span>${p.name}</span><span class="lead"></span><span class="v">${mine ? 'yours' : fmt$(p.price) + ' a week'}</span></button><p class="hint" style="margin:0 0 10px;text-align:left">${terms[id]}</p>`; }).join('');
+  const have = policy.plan ? `Covered. ${fmt$(POLICY_PLANS[policy.plan].price)} is due on ${WEEKDAYS[mod(policy.due, 7)]}.` : `Not covered. A stay is ${fmt$(MEDICAL_BILL)}.`;
+  showPanel(policyEl, `<h1>Continuance</h1><p class="hint" role="status">${note || have}</p>${rows}${policy.plan ? '<button class="item" data-plan="cancel"><span class="k">4</span><span>Cancel the plan</span><span class="lead"></span><span class="v">no refund</span></button>' : ''}`);
+}
+function policyChoose(id) {
+  if (id === 'cancel') { if (policyCancel()) { saveGame(); openPolicy('Cancelled. They understand.'); } return; }
+  const [ok, line] = policySign(id);
+  if (ok) { saveGame(); if (actx) sfxUse('chime'); }
+  openPolicy(line);
+}
+// keys while it's up (goods-ui.js panelKey asks); true if handled
+function policyPanelKey(e) {
+  if (policyEl?.style.display !== 'flex') return false;
+  const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') hidePanel(policyEl);
+  else if (n) policyChoose([...Object.keys(POLICY_PLANS), 'cancel'][n[1] - 1]);
+  return true;
+}
+
+// ---- the weekly charge, and the post: read out once there's nothing else going on
+function stepPolicy() {
+  policySettle();
+  if (policy.letter && !sleep && !(wakeT > 0) && !wanted.stars && !(msgT > 0)) { say(policy.letter, 5); policy.letter = null; }
+}
+// what people call you, if you've ever told anybody (the multiplayer name)
+const policyYourName = () => net.on ? net.name : netLoadPrefs().name || '';
+// your look's changed under you, or changed back: the skateboard's rider, and the other players
+function policyLookChanged() {
+  skaterLookMemo = null;
+  if (net.on) { net.look = { ...(playerLook() || netLookFor(net.name)) }; net.tx.send('hello', { name: net.name, ver: netBuildId(), look: net.look }); }
+}
+
+// ---- Premium: your own bed (the nearest, if there's a choice), or a hotel's
+function wakeAtHome() {
+  const from = crimePos(), far = p => near(p[0], p[1], from[0], from[1]);
+  const homes = owned.homes.map(h => ({ h, at: h.door || h.kind === 'home_island' && FERN_HOUSE.door || homeKerb(h.cell % N, Math.floor(h.cell / N)) })).sort((p, q) => far(p.at) - far(q.at));
+  if (homes.length) {
+    const { h, at } = homes[0], cell = [h.cell % N, Math.floor(h.cell / N)], kind = homeRoomKind(h.kind), def = ROOM_DEFS[kind];
+    enterRoom(kind, { word: 'HOME', ret: [at[0], at[1], Math.atan2(rel(cell[1] + 0.5 - at[1]), rel(cell[0] + 0.5 - at[0]))], cell }, def.entry);
+    const bed = def.bedBounds || def.spots?.bed && [...def.spots.bed, 0.6, 0.6]; // beside it, looking into the room
+    if (bed) for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const x = bed[0] + sx * (bed[2] + 0.4), y = bed[1] + sy * (bed[3] + 0.4);
+      if (roomOpen(x, y)) { px = x; py = y; a = Math.atan2(def.entry[1] - y, def.entry[0] - x); break; }
+    }
+    return 'Home.';
+  }
+  const d = doors.filter(d => d.sh?.word === 'HOTEL' && !d.sh.grandHotel).sort((p, q) => far([p.x, p.y]) - far([q.x, q.y]))[0]; if (!d) return '';
+  const cell = [Math.floor(worldCoord(d.x + Math.sign(d.nx) * 0.5)), Math.floor(worldCoord(d.y + Math.sign(d.ny) * 0.5))];
+  enterRoom('hotelroom', { lobby: { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, suite: false }, ROOM_DEFS.hotelroom.entry);
+  return 'A hotel room.';
+}
+// dev tools (dev.js, Other)
+function policyDev(act) {
+  const left = [policy.face && `somebody else (${policy.face.name}, ${policy.face.tall > 0 ? 'taller' : 'shorter'})`, policy.off && { name: 'name a letter out', steps: 'late footsteps' }[policy.off], policy.notice && `notice on day ${policy.notice.day}`].filter(Boolean);
+  return `<div class="grp">revival policy</div><p class="note">${policy.plan ? `${POLICY_PLANS[policy.plan].name}, due day ${policy.due} (today is ${dayNum})` : 'no plan'}${left.length ? `; ${left.join(', ')}` : ''}</p>
+    <div class="bar">${act('No plan', () => { policy.plan = null; })}${Object.entries(POLICY_PLANS).map(([id, p]) => act(p.name, () => { policy.plan = id; policy.due = dayNum + POLICY_WEEK; })).join('')}${act('Die now', () => { closeDev(); passOut('Dev tools.'); })}${act('A week passes', () => { dayNum += 7; })}</div>`;
 }
 // Prepared wheeled beds replace the painted mattress/base pairs. Their seated
 // edge is on the clear long side, away from the raised head-side safety rails.
@@ -65041,6 +65241,7 @@ function saveGame() {
   const items = list => list.map(it => ({ id: it.id, uses: it.uses, ...furnishingItemState(it), ...(it.kg ? { kg: it.kg } : {}), ...(it.q ? { q: it.q } : {}), ...(it.of ? { of: it.of } : {}) })); // (a catch's weight; a dish's quality, and the fish in it)
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
+    policy: policySave(), // (policy.js: only once you've had one)
     wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
@@ -65094,6 +65295,7 @@ function loadGame() {
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
   wrongLoad(d.wrong);
+  policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -65453,7 +65655,7 @@ async function netJoin(codeIn, nameIn) {
   try { tx = NET_TRANSPORT === 'local' ? netLocalTransport(code) : await netTrysteroTransport(code); }
   catch (e) { net.joining = false; return netStatus('Could not start multiplayer: ' + (e && e.message || e)); }
   if (!net.joining) { tx.leave(); return; } // (left again while it was connecting)
-  Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerAppearance || netLookFor(name), peers: new Map(), clockOwner: true,
+  Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerLook() || netLookFor(name), peers: new Map(), clockOwner: true,
     cars: new Map(), mine: new Set(), carN: 0, parkedT: 0, taken: new Map(), claiming: null, riders: new Map(), riderCar: '', ride: null, asking: null, hitT: new Map(), paintOut: [], paintKeys: null, shots: [], hooking: '', hooked: null, peaceful: !!netLoadPrefs().peaceful, knocked: null, picking: null, picked: null, pickCool: new Map(), runT: new Map(), balls: new Map(), ballGone: new Map(), myBallT: 0, myBall: null, gifts: new Map(), invites: new Map(), dropTaken: new Map(), dropsT: 0,
     joinedT: performance.now() / 1000, aloneSaid: false, sendT: 0, clockT: 0, lastBolt: bolt, lastWeather: weather, bubble: null, chatBucket: {} });
   netHomeReset(); netTeleportReset();
@@ -67439,17 +67641,19 @@ function netTeleportMessage(type,d,from,p,now){
 const PLAYER_APPEARANCE_KEY='asciiCity.appearance.v1';
 let playerAppearance=null;
 try{const saved=JSON.parse(localStorage.getItem(PLAYER_APPEARANCE_KEY));if(saved?.custom===1)playerAppearance=netCheckLook(saved);}catch(e){/* use the original outfit */}
+// how you look at the moment: your own look, unless you came back as somebody else (policy.js)
+const playerLook=()=>policyLook()||playerAppearance;
 let appearanceEl=null,appearanceView=0,appearanceReturn='pause';
 const appearanceOpen=()=>!!appearanceEl&&appearanceEl.style.display==='flex';
 function setPlayerAppearance(raw){
  playerAppearance=netCheckLook({...raw,custom:1});
  let saved=true;try{localStorage.setItem(PLAYER_APPEARANCE_KEY,JSON.stringify(playerAppearance));}catch(e){saved=false;}
  skaterLookMemo=null;
- if(net.on){net.look={...playerAppearance};net.tx.send('hello',{name:net.name,ver:netBuildId(),look:net.look});}
+ if(net.on){net.look={...playerLook()};net.tx.send('hello',{name:net.name,ver:netBuildId(),look:net.look});}
  return saved;
 }
 function appearanceDefault(){
- return netCheckLook({...((net.on&&net.look)||{hat:3,top:2,bot:0}),skin:2,hairStyle:0,hairColour:1,headwear:0,shirtStyle:0,shoes:0,custom:1});
+ return netCheckLook({...((net.on&&!policyLook()&&net.look)||{hat:3,top:2,bot:0}),skin:2,hairStyle:0,hairColour:1,headwear:0,shirtStyle:0,shoes:0,custom:1});
 }
 function appearancePreview(){
  const canvas=appearanceEl.querySelector('canvas'),ctx=canvas.getContext('2d'),look=figLook(netAppearanceOptions(playerAppearance||appearanceDefault()));
@@ -67492,7 +67696,7 @@ function buildAppearance(){
 }
 function appearanceApply(look){
  const saved=setPlayerAppearance(look);appearanceShow();
- appearanceEl.querySelector('[data-appearance-status]').textContent=saved?'Saved. Your new look is ready.':'Applied for this session.';
+ appearanceEl.querySelector('[data-appearance-status]').textContent=saved&&policyLook()?'Saved. It is not your face at the moment.':saved?'Saved. Your new look is ready.':'Applied for this session.';
 }
 function appearanceShow(){
  const look=playerAppearance||appearanceDefault();
@@ -67513,8 +67717,8 @@ function closeAppearance(){
 }
 
 function playerSkinColour(delta=0,fallback=13){
- if(!playerAppearance)return C(SKIN,fallback);
- const [base,level]=FIG_SKINS[playerAppearance.skin];return C(base,level+delta);
+ const look=playerLook();if(!look)return C(SKIN,fallback);
+ const [base,level]=FIG_SKINS[look.skin];return C(base,level+delta);
 }
 // One authority per incident. The creator owns its state; peers send bounded
 // treatment/water requests. Snapshots include resolved incidents for late packets
@@ -68512,6 +68716,7 @@ function loop(t,fromTimer=false,draw=true) {
   }
   stepLift(dt);
   stepWrong(dt); // (wrong-ui.js)
+  stepPolicy(); // (policy-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}

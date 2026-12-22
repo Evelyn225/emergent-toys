@@ -2,17 +2,19 @@
 const PLAYER_APPEARANCE_KEY='asciiCity.appearance.v1';
 let playerAppearance=null;
 try{const saved=JSON.parse(localStorage.getItem(PLAYER_APPEARANCE_KEY));if(saved?.custom===1)playerAppearance=netCheckLook(saved);}catch(e){/* use the original outfit */}
+// how you look at the moment: your own look, unless you came back as somebody else (policy.js)
+const playerLook=()=>policyLook()||playerAppearance;
 let appearanceEl=null,appearanceView=0,appearanceReturn='pause';
 const appearanceOpen=()=>!!appearanceEl&&appearanceEl.style.display==='flex';
 function setPlayerAppearance(raw){
  playerAppearance=netCheckLook({...raw,custom:1});
  let saved=true;try{localStorage.setItem(PLAYER_APPEARANCE_KEY,JSON.stringify(playerAppearance));}catch(e){saved=false;}
  skaterLookMemo=null;
- if(net.on){net.look={...playerAppearance};net.tx.send('hello',{name:net.name,ver:netBuildId(),look:net.look});}
+ if(net.on){net.look={...playerLook()};net.tx.send('hello',{name:net.name,ver:netBuildId(),look:net.look});}
  return saved;
 }
 function appearanceDefault(){
- return netCheckLook({...((net.on&&net.look)||{hat:3,top:2,bot:0}),skin:2,hairStyle:0,hairColour:1,headwear:0,shirtStyle:0,shoes:0,custom:1});
+ return netCheckLook({...((net.on&&!policyLook()&&net.look)||{hat:3,top:2,bot:0}),skin:2,hairStyle:0,hairColour:1,headwear:0,shirtStyle:0,shoes:0,custom:1});
 }
 function appearancePreview(){
  const canvas=appearanceEl.querySelector('canvas'),ctx=canvas.getContext('2d'),look=figLook(netAppearanceOptions(playerAppearance||appearanceDefault()));
@@ -55,7 +57,7 @@ function buildAppearance(){
 }
 function appearanceApply(look){
  const saved=setPlayerAppearance(look);appearanceShow();
- appearanceEl.querySelector('[data-appearance-status]').textContent=saved?'Saved. Your new look is ready.':'Applied for this session.';
+ appearanceEl.querySelector('[data-appearance-status]').textContent=saved&&policyLook()?'Saved. It is not your face at the moment.':saved?'Saved. Your new look is ready.':'Applied for this session.';
 }
 function appearanceShow(){
  const look=playerAppearance||appearanceDefault();
@@ -76,6 +78,6 @@ function closeAppearance(){
 }
 
 function playerSkinColour(delta=0,fallback=13){
- if(!playerAppearance)return C(SKIN,fallback);
- const [base,level]=FIG_SKINS[playerAppearance.skin];return C(base,level+delta);
+ const look=playerLook();if(!look)return C(SKIN,fallback);
+ const [base,level]=FIG_SKINS[look.skin];return C(base,level+delta);
 }

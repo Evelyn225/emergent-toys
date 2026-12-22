@@ -93,8 +93,8 @@ function stepNeeds(dt, canFaint) {
 const fallHurt = m => m < 4 ? 0 : (m - 4) * 4.5;
 function hurt(n) { needs.health = Math.max(0, needs.health - n); return needs.health <= 0; }
 // after passing out: the hospital's done its bit
-function hospitalised() {
-  const bill = Math.min(MEDICAL_BILL, Math.max(0, money));
+function hospitalised(charge = MEDICAL_BILL) { // (charge: nothing, on a policy)
+  const bill = Math.min(charge, Math.max(0, money));
   money -= bill; needs.health = maxHealth(); needs.bladder = 10; needs.food = Math.max(needs.food, 50); needs.drink = Math.max(needs.drink, 50); needs.warned = '';
   return bill;
 }

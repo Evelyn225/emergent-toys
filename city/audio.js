@@ -169,8 +169,9 @@ const STEP = { ice: ['bandpass', 1500, .6, .1, .35, 100], stone: ['lowpass', 100
                tile: ['bandpass', 1300, 1, 0.05, 0.5, 95], carpet: ['lowpass', 380, 0.5, 0.06, 0.35, 0],
                snow: ['lowpass', 800, 0.6, 0.12, 0.5, 0], puddle: ['bandpass', 1700, 0.7, 0.16, 0.55, 70] };
 let stepSide = 1, iceBladeAudioT = -9;
-function sfxStep(surface, run) {
-  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + Math.random() * 0.01;
+let lastStepAt = -9;
+function sfxStep(surface, run, late = 0) {
+  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + late + Math.random() * 0.01;
   const g = lvl * (run ? 0.11 : 0.075) * (0.8 + Math.random() * 0.4);
   stepSide = -stepSide;
   burst(at, tail, [filt(type, f * (0.85 + Math.random() * 0.3), q), filt('lowpass', 2500)], g * 0.6, stepSide * 0.12);
@@ -470,7 +471,7 @@ function audioTick(dt) {
         burst(now,.22,[filt('bandpass',brake?2300:1300,.6),filt('lowpass',4000)],(.006+speed*.022)*(brake?1.5:1),stepSide*.1);
       }
     } else if (moved < 1) stepAcc += moved / (mode === 'room' ? (run ? 1.0 : 0.75) : run ? 0.14 : 0.1);
-    if (stepAcc >= 1) { stepAcc = 0; sfxStep(surfaceAt(mode, room, px, py), run); }
+    if (stepAcc >= 1) { stepAcc = 0; const gap = clamp(T - lastStepAt, 0.2, 1); lastStepAt = T; sfxStep(surfaceAt(mode, room, px, py), run, policyLateSteps() ? gap / 2 : 0); } // (half a beat late: policy.js)
   }
   lastPos = footPos;
 }

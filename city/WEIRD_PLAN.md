@@ -6,7 +6,7 @@ that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: 1 to 3 are built. The rest isn't.
+Status: 1 to 4 are built. The rest isn't.
 
 ## Build order
 
@@ -54,8 +54,8 @@ One PR each. 1 to 3 can ship without the rest.
 ## 3. The wrongness value (built)
 
 `city/wrong.js` (pure) has the value, the day's budget, the talk, the paper and the shop. `city/wrong-ui.js` has the figure,
-the stare and the dev tools. Saved as one optional field, no version bump. So far only the backrooms wake it and only the
-backrooms and the watch raise it: the other rows come with their own steps (add them to `WRONG_UP` and `WRONG_WAKES`).
+the stare and the dev tools. Saved as one optional field, no version bump. So far the backrooms and being revived
+wake it, and those and the watch raise it: the other rows come with their own steps (add them to `WRONG_UP` and `WRONG_WAKES`).
 
 **It starts dormant.** At `woke: false` nothing in this plan shows. Three things wake it: walking into the backrooms,
 being revived on a policy, or a night of bad sleep. The first two are the player's doing. Bad sleep is a 1% chance a
@@ -93,9 +93,11 @@ a chase, race, shift, courier run or minigame. This limit is what keeps it from 
 
 The figure and the watch came from `IDEAS.md` ("The watch's curse"), which keeps only what isn't done.
 
-## 4. The revival policy
+## 4. The revival policy (built)
 
-A company called **Continuance** has a terminal beside the hospital desk. Every death goes through `passOut(why)`, so
+`city/policy.js` (pure) and `city/policy-ui.js`.
+
+A company called **Continuance** has a kiosk beside the hospital desk. Every death goes through `passOut(why)`, so
 there is one place to change. With no policy, today's $80 bill and nothing else changes.
 
 | | None | Basic | Plus | Premium |
@@ -109,6 +111,7 @@ there is one place to change. With no policy, today's $80 bill and nothing else 
 - **Basic.** A different face and a view 12cm higher or lower, until your next death. The new face clears your notoriety,
   so it's a real reason to buy the bad plan. People you know greet you as someone else for a day.
 - **Plus.** One thing until the next death: you're called by a name one letter out, or your footsteps come half a beat late.
+  The only name the game knows is the multiplayer one, so without that it's always the footsteps.
 - **Premium.** The next day's paper has a two-line death notice for a stranger, at the minute you were revived.
 - Charged weekly. Can't pay, it lapses, and the letter is very polite.
 - With no home, Premium wakes you in a hotel room.
@@ -116,7 +119,7 @@ there is one place to change. With no policy, today's $80 bill and nothing else 
 **Build notes**
 - The face must be a temporary layer over `playerAppearance`. That's saved in its own `localStorage` entry across games,
   so writing to it would destroy the character the player made.
-- You're in first person, so you only see the face from the chase camera, on a board, or in multiplayer. The height and
+- You're in first person, so you only see the face from the chase camera, on a board, or in multiplayer (and the skin on your own hands). The height and
   how people treat you carry this in single player.
 - In multiplayer the clock is shared, so Basic can't skip a day. There it wakes you in hospital the same day.
 

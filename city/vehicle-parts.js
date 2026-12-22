@@ -311,7 +311,7 @@ function carSeats(m) {
 const YOU_SEAT = { row: 0, side: -1, you: true };
 let youSeatLook = null, youSeatFor;
 function seatLook(s) {
-  if (s.you) { if (youSeatFor !== playerAppearance || !youSeatLook) { youSeatFor = playerAppearance; youSeatLook = figLook(netAppearanceOptions(playerAppearance || appearanceDefault())); } return youSeatLook; }
+  if (s.you) { if (youSeatFor !== playerLook() || !youSeatLook) { youSeatFor = playerLook(); youSeatLook = figLook(netAppearanceOptions(playerLook() || appearanceDefault())); } return youSeatLook; }
   return s.cop ? copLook(s) : streetLook(s);
 }
 // a seat's colours as they show through the glass: [base, level] of the hair (a hat, if there's one), the skin, the top

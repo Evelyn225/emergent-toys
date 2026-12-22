@@ -117,6 +117,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `city/wrong-ui.js` (dom list). Anything odd asks `wrongMay(kind)` first and calls `wrongSpend(kind)` once it's happened.
   Hooks: talk.js's `talkLine` / `roomTalkLine`, `enterBackrooms`, goods-ui.js's `shopBuy` and the newspaper, save.js's
   `wrong`, main.js's loop (`stepWrong`), city-sprites.js (`drawWrong`), dev.js's Other tab (`wrongDev`).
+- **Continuance, the revival policy (Claude):** owns `city/policy.js` (pure list, after wrong.js) and `city/policy-ui.js` (dom
+  list, after the hospital's files: it wraps `ROOM_DEFS.hospital.props`). Your look at the moment is `playerLook()`, not
+  `playerAppearance`: read the first, write only the second. Hooks: `passOut`, `hospitalised(charge)`, `eyeLift`, talk.js,
+  the newspaper, `panelOpen` / `panelKey`, interactions.js (`policy-kiosk`), `sfxStep(.., late)`, save.js's `policy`, dev.js.
 - Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
   view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
   it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a

@@ -517,6 +517,7 @@ function loop(t,fromTimer=false,draw=true) {
   }
   stepLift(dt);
   stepWrong(dt); // (wrong-ui.js)
+  stepPolicy(); // (policy-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}

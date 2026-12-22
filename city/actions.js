@@ -413,11 +413,14 @@ function passOut(why) {
   if (me) outOfCar(); else if (mode === 'sea') { sea.v = 0; sea = null; } else if (pilot) { pilot.state = 'parked'; pilot.throttle = 0; pilot = null; }
   body.seat = null; body.z = body.vz = 0; fx.skating = false; if (game) game = null;
   const s = SERVICES.filter(b => b.kind === 'amb').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity])[0];
-  const bill = hospitalised();
+  const cover = policyRevive({ name: policyYourName(), shared: netClockShared() }), bill = hospitalised(cover ? 0 : MEDICAL_BILL); // (Continuance, if you've a plan: policy.js)
+  policyLookChanged();
   clearWanted(); // (they lost you in the ambulance)
-  enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
+  if (cover?.skip) { dayNum++; tod = 9; for (const p of people) if (!p.follow) settle(p); }
+  const home = cover?.plan === 'premium' && wakeAtHome();
+  if (!home) enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
   wakeT = 3; fade = 1;
-  say(`Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
+  say(cover ? `${home || 'Hospital.'} ${why} You're covered.${cover.skip ? ` It's ${weekday()}.` : ''}` : `Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
 }
 function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT -= dt; fade = clamp(wakeT / 2, 0, 1); } }
 // the hotel: a night's sleep, from 6pm. Fade out, wake at 7:00 in a room upstairs to a clear morning,
