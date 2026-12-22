@@ -50,6 +50,8 @@ function buildPause() {
     <div class="panel" role="dialog" aria-label="Paused" style="width: min(520px, calc(100vw - 32px))">
       <h1>Paused</h1>
       <p class="sub">ASCII City</p>
+      <nav class="pause-tabs" aria-label="Pause menu sections">${[['game', 'Game'], ['sound', 'Sound'], ['view', 'View'], ['input', 'Driving & input'], ['more', 'More']].map(([id, label], k) => `<button data-pause-tab="${id}" aria-pressed="${!k}">${label}</button>`).join('')}</nav>
+      <section data-pause-section="game">
       <button class="item" data-act="resume">Resume</button>
       <button class="item" data-act="controls">Controls <span class="k" style="margin-left:auto">reference</span></button>
       <button class="item" data-act="map">Map of the city</button>
@@ -58,21 +60,21 @@ function buildPause() {
       <button class="item" data-act="cancel-courier" style="display:none">Cancel courier delivery</button>
       <button class="item" data-act="end-emergency" style="display:none">Finish emergency shift</button>
       <button class="item" data-act="cancel-fare" style="display:none">Cancel this fare</button>
-      <button class="item" data-act="newgame">Start over</button>
-      <button class="item" data-act="dev">Dev tools <span class="k" style="margin-left:auto">F2</span></button>
       <div style="display:flex;gap:12px;flex-wrap:wrap">
         <button class="item" data-act="screenshot" style="width:auto;flex:1">Take screenshot <span class="k" style="margin-left:auto">F12</span></button>
         <button class="item" data-act="screenshot-folder" style="width:auto;display:${ASCII_CITY_DESKTOP_APP ? 'flex' : 'none'}">Open screenshot folder</button>
       </div>
       <p class="sub">${ASCII_CITY_DESKTOP_APP ? 'Saved as PNGs in Screenshots beside the game executable.' : 'Screenshots download as PNGs.'}</p>
-      <a class="item" data-desktop-download href="https://github.com/Evelyn225/emergent-toys/releases/latest/download/ASCII-City-Setup.exe" target="_blank" rel="noopener" style="display:${!ASCII_CITY_DESKTOP_APP && !MOBILE_BROWSER ? 'flex' : 'none'}">Download Windows app <span class="k" style="margin-left:auto">desktop</span></a>
       <button class="item" data-act="fullscreen" style="display:${ASCII_CITY_DESKTOP_APP ? 'flex' : 'none'}">Fullscreen <span class="k" style="margin-left:auto">F11</span></button>
       <button class="item" data-act="update" style="display:${ASCII_CITY_DESKTOP_APP ? 'flex' : 'none'}">Check for updates</button>
       <p class="sub" data-update-status style="display:${ASCII_CITY_DESKTOP_APP ? 'block' : 'none'}"></p>
-      <h2>sound</h2>
+      ${ASCII_CITY_DESKTOP_APP ? '<button class="item" data-act="quit">Quit game</button>' : '<a class="item" href="index.html">Quit to Eve Net</a>'}
+      </section>
+      <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
-      <h2>view</h2>
+      </section>
+      <section data-pause-section="view" hidden>
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
       ${slider('lod', 'Detail distance', 0.5, 6, 0.1)}
@@ -83,6 +85,8 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
+      </section>
+      <section data-pause-section="input" hidden>
       <h2>driving</h2>
       ${slider('driveAssist', 'Driving aids', 0, 1, 0.05)}
       ${toggle('manualGears', 'Manual gears (Q up, Z down)')}
@@ -98,9 +102,14 @@ function buildPause() {
       ${slider('controllerSteering', 'Steering response', .5, 2, .1)}
       ${toggle('controllerInvertY', 'Invert controller look')}
       ${toggle('controllerVibration', 'Controller vibration')}
-
-      <h2></h2>
-      ${ASCII_CITY_DESKTOP_APP ? '<button class="item" data-act="quit">Quit game</button>' : '<a class="item" href="index.html">Quit to Eve Net</a>'}
+      </section>
+      <section data-pause-section="more" hidden>
+      <a class="item" data-desktop-download href="https://github.com/Evelyn225/emergent-toys/releases/latest/download/ASCII-City-Setup.exe" target="_blank" rel="noopener" style="display:${!ASCII_CITY_DESKTOP_APP && !MOBILE_BROWSER ? 'flex' : 'none'}">Download Windows app <span class="k" style="margin-left:auto">desktop</span></a>
+      <button class="item" data-act="firststeps">Show the first steps again</button>
+      <button class="item" data-act="dev">Dev tools <span class="k" style="margin-left:auto">F2</span></button>
+      <h2>danger zone</h2>
+      <button class="item" data-act="newgame">Start over</button>
+      </section>
     </div>`);
   const show = () => {
     const fullscreen = el.querySelector('[data-act="fullscreen"]');
@@ -135,6 +144,8 @@ function buildPause() {
   el.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.dataset.pauseTab) return pauseTab(b.dataset.pauseTab);
+    if (b.dataset.act === 'firststeps') { firstStepsAgain(); closePause(true); }
     if (b.dataset.act === 'fullscreen') toggleDesktopFullscreen();
     if (b.dataset.act === 'screenshot') takeScreenshot();
     if (b.dataset.act === 'screenshot-folder') openScreenshotFolder();
@@ -158,6 +169,13 @@ function buildPause() {
   return el;
 }
 
+
+// one section at a time: what you came for first, the settings by kind, and the drastic things out of the way
+function pauseTab(id) {
+  for (const b of pauseEl.querySelectorAll('[data-pause-tab]')) b.setAttribute('aria-pressed', String(b.dataset.pauseTab === id));
+  for (const s of pauseEl.querySelectorAll('[data-pause-section]')) s.hidden = s.dataset.pauseSection !== id;
+  resetStartOver();
+}
 
 // A separate reference screen keeps the pause/settings menu compact.
 let controlsEl = null;
@@ -250,7 +268,7 @@ function openControls() {
           <b>Grind balance</b><span>Use A/D to move the balance marker toward the centre. With the right stick or a right-mouse drag, left/right balances and forward/back shifts nose/tail pressure.</span>
           <b>Manual balance</b><span>Adjust forward/back pressure to keep the balance marker centred. With a mouse, the starting drag sets neutral; keep right-click held and move gently forward/back to correct. A/D steers; it doesn’t balance a manual.</span>
       </div></section>
-        <footer class="controls-footer">Game paused · Settings are available in the pause menu</footer>
+        <footer class="controls-footer">Game paused · Settings are in the pause menu's tabs</footer>
       </div>`);
     // Each binding is a single, aligned row, even when its explanation wraps.
     controlsEl.querySelectorAll('.keys').forEach(list => {
@@ -282,7 +300,7 @@ function openPause() {
   releaseHeldMouse();
   if (paused) return;
   pauseEl = pauseEl || buildPause();
-  resetStartOver();
+  pauseTab('game');
   paused = true;
   cancelTransitAnnouncements();
   for (const k in K) K[k] = 0; // nothing held down while we're away
@@ -306,7 +324,7 @@ document.addEventListener('pointerlockchange', () => {
   const wasLocked=browserMouseObservedLocked;browserMouseObservedLocked=!!document.pointerLockElement;
   // Capture requests can finish after a menu has opened. Release that late
   // capture deliberately, and ignore duplicate notifications of an old loss.
-  if(browserMouseObservedLocked&&paused){releaseMouse();return;}
+  if(browserMouseObservedLocked&&(paused||game)){releaseMouse();return;}
   if(consumeMouseRelease())return;
   if (wasLocked&&!browserMouseObservedLocked && !desktopMouseCaptured && !paused && (freecam || !sleep && !game)) openPause();
 });

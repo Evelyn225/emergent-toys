@@ -106,7 +106,7 @@ function controllerMenuBack(root){
   controllerTap('Escape');
 }
 function controllerMenuStep(root,edge,held,left,right,dt){
-  if(CONTROLLER.root!==root){CONTROLLER.root=root;if(root!==CONTROLLER.keyboard)CONTROLLER.focus=0;}
+  if(CONTROLLER.root!==root){CONTROLLER.root=root;if(root!==CONTROLLER.keyboard)CONTROLLER.focus=root===pauseEl?Math.max(0,controllerControls(root).findIndex(e=>e.dataset.act==='resume')):0;}
   const items=controllerControls(root);if(!items.includes(document.activeElement))controllerFocus(root,CONTROLLER.focus);
   const x=held(15)?1:held(14)?-1:Math.abs(left[0])>.3?Math.sign(left[0]):0;
   const y=held(13)?1:held(12)?-1:Math.abs(left[1])>.3?Math.sign(left[1]):0;
@@ -114,6 +114,10 @@ function controllerMenuStep(root,edge,held,left,right,dt){
   if(direction!==CONTROLLER.direction){CONTROLLER.direction=direction;CONTROLLER.repeat=.32;if(direction)controllerMoveFocus(root,x,y);}
   else if(direction&&(CONTROLLER.repeat-=dt)<=0){CONTROLLER.repeat=.11;controllerMoveFocus(root,x,y);}
   if(edge(1)){controllerMenuBack(root);return;}
+  if(root===pauseEl&&(edge(4)||edge(5))){ // the shoulders turn the pages
+    const tabs=[...root.querySelectorAll('[data-pause-tab]')],at=tabs.findIndex(b=>b.getAttribute('aria-pressed')==='true'),to=tabs[mod(at+(edge(5)?1:-1),tabs.length)];
+    pauseTab(to.dataset.pauseTab);controllerFocus(root,controllerControls(root).indexOf(to));return;
+  }
   if(edge(0)){
     const el=controllerFocus(root,items.indexOf(document.activeElement)>=0?items.indexOf(document.activeElement):CONTROLLER.focus);
     if(el&&(el.tagName==='TEXTAREA'||el.tagName==='INPUT'&&['text','search','password','email','number','url'].includes(el.type)))controllerKeyboard(el);

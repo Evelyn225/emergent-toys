@@ -114,8 +114,10 @@ test('FOV bar follows the full slider range and Start over disarms on Resume', (
   }
   assert.equal(new Set(bars).size, 4);
   assert.ok(await page.evaluate(() => Math.abs(FOV - 120 * Math.PI / 180) < .001));
+  await page.locator('[data-pause-tab="more"]').click();
   await page.locator('[data-act="newgame"]').click();
   assert.match(await page.locator('[data-act="newgame"]').textContent(), /Click again/);
+  await page.locator('[data-pause-tab="game"]').click();
   await page.locator('[data-act="resume"]').click();
   await page.evaluate(() => openPause());
   assert.equal(await page.locator('[data-act="newgame"]').textContent(), 'Start over');

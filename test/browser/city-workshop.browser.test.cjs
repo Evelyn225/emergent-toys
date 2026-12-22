@@ -52,7 +52,7 @@ test('the starter crate is unpacked into real collision furniture and runs a pla
     stepGame(0);const packets=drugCount();stepGame(0);return {packets,afterRepeatedFinish:drugCount(),supplies:w.supplies,quality:inv.at(-1).q,buyer:!!drugBuyer};
   });
   assert.equal(r.packets,6);assert.equal(r.afterRepeatedFinish,6);assert.equal(r.supplies,2);assert.equal(r.quality,'perfect');assert.equal(r.buyer,true);
-  await page.keyboard.press('Space');
+  await page.waitForTimeout(750);await page.keyboard.press('Space'); // (a result ignores Space at first: you were holding it)
   await page.evaluate(()=>{leaveRoom();updateDrugBuyer();px=drugBuyer.x-.15;py=drugBuyer.y;a=0;for(const p of people)p.hidden=true;for(const c of cars)c.patrol=false;footCops.length=0;});
   assert.match(await page.evaluate(()=>promptText()),/Kit.*weed or Neon/);
   await page.keyboard.press('KeyE');
