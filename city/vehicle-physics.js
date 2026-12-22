@@ -18,10 +18,10 @@ const DRIVE = {
   coast: 0.35,     // engine braking with the throttle off (a share of the speed a second; was 0.7 before the
                    // tyres had weight on them, but lifting off then threw the weight forward like a stab of the brakes)
   long: 1.4,       // the tyres grip harder pulling or braking than sideways (and the launches stay quick)
-  transfer: 0.6,   // how much of the weight really shifts (all of it makes every lift of the throttle a snap)
+  transfer: 0.3,   // how much of the weight really shifts (more makes a lift of the throttle mid-corner snap the tail round)
   power: 1.2,      // above this speed the engine's pull falls off (it has only so much power)
-  handbrakeGrip: 0.2, // a locked rear wheel's share of its sideways grip
-  slideDamp: 4,    // how much the car's weight slows a slide's swing (see vehicleStep)
+  handbrakeGrip: 0.12, // a locked rear wheel's share of its sideways grip
+  slideDamp: 4, castor: 1,    // how much the car's weight slows a slide's swing (see vehicleStep)
   driftHold: 30,    // with the aids on, how firmly a drift steered into the turn is held at its angle
   driftYaw: 1.2,   // with the aids on, how fast you can turn the car holding full lock: a share of what the grip alone allows
   sub: 1 / 240,    // the step the forces are worked out on
@@ -95,6 +95,9 @@ function vehicleStep(c, a, inp, dt) {
     // lock beyond the way the front's going, at any speed (the lock shrinks with speed so a keyboard can't saturate the
     // tyres turning in, not so you can't catch the tail)
     if (Math.abs(beta) > 0.06 && inp.s * beta > 0 && beta * r < 0) target += Math.abs(inp.s) * (beta > 0 ? Math.max(0, betaF) : Math.min(0, betaF));
+    // the castor: the tail stepping out, the front wheels trail round toward the way the front's going by themselves,
+    // aids or not, unless you hold them into the turn (or the handbrake's on): a slide you let go of mostly catches itself
+    if (!inp.hand && Math.abs(beta) > 0.06 && beta * r < 0) target += DRIVE.castor * (1 - Math.max(0, -inp.s * Math.sign(beta))) * (1 - Math.abs(inp.s) * (inp.s * beta > 0 ? 1 : 0)) * (beta > 0 ? Math.max(0, betaF) : Math.min(0, betaF));
     if (Math.abs(beta) > 0.06) target += counter * (1 - Math.max(0, -inp.s * Math.sign(beta))) * (beta - Math.sign(beta) * 0.06); // (the aid's counter-steer, less of it as you steer into the turn)
     target = clamp(target, -DRIVE.lock * 1.4, DRIVE.lock * 1.4);
     d += clamp(target - d, -DRIVE.steerRate * h, DRIVE.steerRate * h);

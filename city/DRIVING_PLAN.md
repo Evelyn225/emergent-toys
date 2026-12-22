@@ -33,6 +33,23 @@ Status:
     angle over about a second; holding full lock ends it in about half a second.
   - Driving aids are off by default (Driving aids slider, pause menu). A saved setting still at the old default,
     full, moves to off once.
+  - The bare car retuned for aids off (play-testing: a hard turn at 72-90 km/h, then letting go of the wheel, spun
+    nearly every car). Two causes:
+    - Lifting off mid-corner threw too much weight forward and the tail snapped round. Weight transfer is halved
+      (`DRIVE.transfer` 0.6 to 0.3).
+    - Nothing steered into a slide unless you did. Now, aids or not, the front wheels trail round toward the way the
+      front's going when the tail steps out (`DRIVE.castor`), unless you hold them into the turn or the handbrake's
+      on.
+    Results:
+    - That turn now slides under 30° and straightens up in every car.
+    - A handbrake flick let go of catches itself.
+    - The sports car held at full lock on full throttle still spins.
+    - Holding a drift with the aids off now takes the rear-drive cars and the throttle; the front-drive saloon's
+      handbrake slide dies in under a second.
+    - The handbrake bit a little less with less weight transfer, so the locked rear wheels keep less sideways grip
+      (`handbrakeGrip` 0.2 to 0.12): an 0.8 s pull at 65 km/h still turns the saloon round.
+    - Through a fast bend the sports car is now held at the front, so a rear wing shows mostly as a tail that stays
+      in (40% less slide) and about 1.5% more cornering.
 - #3 in part: cruisers in close pursuit and rejoining traffic drive on the tyre model above a crawl (`steerCruiser`,
   traffic.js), with an AI driver that steers for its heading and brakes for route corners. At a crawl they still
   manoeuvre the old way, so they can stop on a spot, merge into a lane slot and box you in. Lane traffic and emergency

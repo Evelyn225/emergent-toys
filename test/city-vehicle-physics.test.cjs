@@ -63,9 +63,16 @@ ev(`var driftRun = (type, v, ctl, assist = 1, secs = 3) => {
 const drift = (type, v, ctl, assist = 1) => JSON.parse(ev(`JSON.stringify(driftRun(${JSON.stringify(type)}, ${v}, ${ctl}, ${assist}))`));
 const counterSteer = `(t, c, a) => { const b = ((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416; return { s: t < .35 ? 1 : b > .12 ? -1 : b < -.12 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 }; }`;
 
-test('without the aids, a slide left alone spins the car, and opposite lock on the keys catches it at speed', () => {
-  const spin = slide('sports', 2.4, `t => ({ s: t < .35 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
-  assert.ok(spin > 100, `left alone, the sports car spins: ${spin.toFixed(0)} degrees`);
+test('without the aids, a slide let go of catches itself, holding it into the turn on the power spins a sports car, and opposite lock on the keys catches it at speed', () => {
+  const left = slide('sports', 2.4, `t => ({ s: t < .35 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
+  assert.ok(left < 45, `let go of, the front wheels trail into the slide and catch it: ${left.toFixed(0)} degrees`);
+  const spin = slide('sports', 2.4, `t => ({ s: 1, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
+  assert.ok(spin > 100, `held into the turn on full throttle, the sports car spins: ${spin.toFixed(0)} degrees`);
+  // a hard turn at 72-90 km/h and let go of the wheel, coasting: no car spins (it used to, with the aids off)
+  for (const type of ['car', 'hatch', 'sports', 'van', 'suv']) for (const v of [2, 2.5]) {
+    const most = slide(type, v, `t => ({ s: t < .6 ? -1 : 0 })`, 0);
+    assert.ok(most < 30, `${type} at ${v}: a hard turn let go of slides ${most.toFixed(0)} degrees`);
+  }
   for (const [type, v] of [['car', 2], ['sports', 2.4], ['hatch', 2]]) {
     const run = drift(type, v, counterSteer, 0), most = Math.max(...run.map(p => Math.abs(p[0])));
     assert.ok(most < 45 && Math.abs(run.at(-1)[0]) < 3, `${type}: caught at ${most.toFixed(0)} degrees, then straight: ${JSON.stringify(run.map(p => p[0].toFixed(0)))}`);
