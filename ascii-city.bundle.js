@@ -11,7 +11,18 @@ const hash = (a, b, c = 0) => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
-const fract = v => v - Math.floor(v), mod = (v, m) => ((v % m) + m) % m, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fract = v => v - Math.floor(v), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// (((v % m) + m) % m, without the % where it can be: on fractions that's a slow library call, and this runs for nearly
+// every cell drawn. The answer has to be the very same, to the last bit: ties in the steering and in crashes hang on
+// it. Round a whole number these sums are exact wherever the % was, and round the same way where it wasn't; round 2 pi
+// they aren't)
+const mod = (v, m) => {
+  if ((m | 0) === m) {
+    const t = v - Math.trunc(v / m) * m, s = t + m;
+    if (v >= 0 ? t >= 0 && t < m && s < 2 * m : t <= 0 && t > -m) return s >= m ? s - m : s;
+  }
+  return ((v % m) + m) % m;
+};
 function noise(x, y, s) { // smooth value noise
   const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
   return (hash(xi, yi, s) * (1 - su) + hash(xi + 1, yi, s) * su) * (1 - sv)
@@ -24,7 +35,7 @@ let NB = CITY_SOURCE_NB, N = CITY_SOURCE_N, worldReady = false;
 // a car somebody's driving or keeping: you (player), or another player in a multiplayer room (remote, a stand-in for
 // theirs: net.js). The traffic never drives either, and the police and the gas stations leave both alone.
 const playerCar = c => !!(c.player || c.remote);
-const rel = v => { const size = worldReady ? OCEAN_SIZE : N; return worldReady && Math.abs(v) < size / 2 ? v : mod(v + size / 2, size) - size / 2; };
+const rel = v => worldReady ? (v < OCEAN_SIZE / 2 && v > -OCEAN_SIZE / 2 ? v : mod(v + OCEAN_SIZE / 2, OCEAN_SIZE) - OCEAN_SIZE / 2) : mod(v + N / 2, N) - N / 2;
 function worldCoord(value) {
   if (!worldReady) return mod(value,N);
   return value>=OCEAN_MIN&&value<OCEAN_MIN+OCEAN_SIZE ? value : mod(value-OCEAN_MIN,OCEAN_SIZE)+OCEAN_MIN;
@@ -224,6 +235,10 @@ function cityIslandEdge(x, y, island) {
   const corner = Math.max(0, 8 - Math.min(Math.abs(y - north), Math.abs(south - y))) * .45;
   return Math.min(x - (island.x0 - side + corner), island.x1 + side - corner - x, end);
 }
+function onCityIsland(x, y) { // (a loop, not some(): asked of every cell of ground and sea)
+  for (let n = 0; n < CITY_ISLANDS.length; n++) if (cityIslandEdge(x, y, CITY_ISLANDS[n]) > 0) return true;
+  return false;
+}
 function archipelagoEdge(x, y) {
   let edge = Math.max(isleEdge(x, y), airportEdge(x, y));
   for (const island of CITY_ISLANDS) edge = Math.max(edge, cityIslandEdge(x, y, island));
@@ -232,9 +247,9 @@ function archipelagoEdge(x, y) {
 }
 function naturalCoastAt(x, y) {
   if (!worldReady) return false;
-  if (cityBlockMask) return !cityBlockAt(x, y) && CITY_ISLANDS.some(island => cityIslandEdge(x, y, island) > 0);
+  if (cityBlockMask) return !cityBlockAt(x, y) && onCityIsland(x, y);
   const outsideBlocks = x < 128 || x >= 384 || y < shoreN(x) || y >= 168 && y < 216;
-  return outsideBlocks && CITY_ISLANDS.some(island => cityIslandEdge(x, y, island) > 0);
+  return outsideBlocks && onCityIsland(x, y);
 }
 // Ramps, deck and clearance share one description. Heights are cells (10 m).
 // The north shore road occupies y=168..170. Start beyond its outer kerb so
@@ -3015,7 +3030,7 @@ function onPier(x, y) {
 const seaAt = (wx, wy) => {
   // Only membership is needed here, rather than the exact distance to every coast.
   if (worldReady) return !onIsland(wx, wy) && !onAirport(wx, wy) &&
-    !CITY_ISLANDS.some(island => cityIslandEdge(wx, wy, island) > 0) && !wildIslandAt(wx, wy);
+    !onCityIsland(wx, wy) && !wildIslandAt(wx, wy);
   const y = worldCoord(wy);
   return (y > shoreS(wx) || y < shoreN(wx)) && !onIsland(wx, wy) && !onAirport(wx, wy);
 };
@@ -17831,10 +17846,12 @@ function fogSteps() {
     }
     return clamp(Math.floor(Math.max(haze,mist)*FOG_LEVELS+.5),0,FOG_LEVELS);
   };
+  const clear=amount<=.01?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it)
   for(let x=0;x<cols;x++){
     const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
     for(let r=0;r<rows;r++){
       const i=r*cols+x,z=ZB[i],zb=ZBG[i];
+      if(z<clear&&zb<clear){FOGS[i]=FOGB[i]=0;continue;}
       FOGS[i]=level(z,r,rx,ry);FOGB[i]=zb===z?FOGS[i]:level(zb,r,rx,ry);
     }
   }
@@ -33325,42 +33342,43 @@ function drawTerrainColumn(column, rx, ry, mx, my, start, end) {
     if (patch >= 0 && terrainPatchData[patch + 7]) {
       const diagonal = Math.abs(rx - ry) < 1e-10 ? Infinity : ((py - y0) - (px - x0)) / (rx - ry);
       const cut = diagonal > from && diagonal < to ? diagonal : to;
-      plane(from, cut);
-      if (cut < to) plane(cut, to);
+      if (terrainPlane(column, rx, ry, x0, y0, patch, from, cut)) painted = true;
+      if (cut < to && terrainPlane(column, rx, ry, x0, y0, patch, cut, to)) painted = true;
     }
     from = to;
-
-    function plane(t0, t1) {
-      const middle = (t0 + t1) / 2, lower = px + rx * middle - x0 >= py + ry * middle - y0;
-      const sx = terrainPatchData[patch + (lower ? 1 : 3)], sy = terrainPatchData[patch + (lower ? 2 : 4)];
-      const light = terrainPatchData[patch + (lower ? 5 : 6)];
-      const base = terrainPatchData[patch] + sx * (px - x0) + sy * (py - y0), along = sx * rx + sy * ry;
-      const project = t => hor - ((base - eye) / t + along) * projY;
-      const r0 = Math.max(0, Math.floor(Math.min(project(t0), project(t1))));
-      const r1 = Math.min(rows, Math.ceil(Math.max(project(t0), project(t1))));
-      for (let r = r0; r < r1; r++) {
-        const i = r * cols + column;
-        // DDA visits near triangles first. A nearer surface already owns this cell,
-        // so no intersection or shading is needed for the triangle behind it.
-        if (ZB[i] >= 0 && ZB[i] <= t0 - 1e-7) continue;
-        const t = (base - eye) / ((hor - r - .5) / projY - along);
-        if (!Number.isFinite(t) || t < t0 - 1e-7 || t > t1 + 1e-7 || (ZB[i] >= 0 && ZB[i] <= t)) continue;
-        const x = px + rx * t, y = py + ry * t;
-        terrainCell(i, x, y, t, sx, sy, light);
-        ZB[i] = t; FL[i] = 1; painted = true;
-      }
-    }
+  }
+  return painted;
+}
+function terrainPlane(column, rx, ry, x0, y0, patch, t0, t1) { // (its own function: one made afresh for every patch costs)
+  let painted = false;
+  const middle = (t0 + t1) / 2, lower = px + rx * middle - x0 >= py + ry * middle - y0;
+  const sx = terrainPatchData[patch + (lower ? 1 : 3)], sy = terrainPatchData[patch + (lower ? 2 : 4)];
+  const light = terrainPatchData[patch + (lower ? 5 : 6)];
+  const base = terrainPatchData[patch] + sx * (px - x0) + sy * (py - y0), along = sx * rx + sy * ry;
+  const project = t => hor - ((base - eye) / t + along) * projY;
+  const r0 = Math.max(0, Math.floor(Math.min(project(t0), project(t1))));
+  const r1 = Math.min(rows, Math.ceil(Math.max(project(t0), project(t1))));
+  for (let r = r0; r < r1; r++) {
+    const i = r * cols + column;
+    // DDA visits near triangles first. A nearer surface already owns this cell,
+    // so no intersection or shading is needed for the triangle behind it.
+    if (ZB[i] >= 0 && ZB[i] <= t0 - 1e-7) continue;
+    const t = (base - eye) / ((hor - r - .5) / projY - along);
+    if (!Number.isFinite(t) || t < t0 - 1e-7 || t > t1 + 1e-7 || (ZB[i] >= 0 && ZB[i] <= t)) continue;
+    const x = px + rx * t, y = py + ry * t;
+    terrainCell(i, x, y, t, sx, sy, light);
+    ZB[i] = t; FL[i] = 1; painted = true;
   }
   return painted;
 }
 
 function terrainCell(i, x, y, depth, sx, sy, light) {
   if(oceanIceAt(x,y)){iceOceanCell(i,x,y,depth,Math.max(0,1-depth/vis*1.5));return;}
-  const island = onIsland(x, y), coast = coastalGround(worldCoord(x), worldCoord(y));
   let surface = islandSurface(x,y);
+  const coast = surface ? null : coastalGround(worldCoord(x), worldCoord(y)); // (none of the rest matters where there's a surface)
   if(!surface&&worldReady&&naturalCoastAt(x,y))surface=islandShoreSurface(x,y,coast.depth,coast.beach);
-  const rock = !surface && (island ? isleEdge(x, y) < .9 : !coast.beach);
-  const grain = hash(Math.floor(x * 12), Math.floor(y * 12), 1374);
+  const island = !surface && onIsland(x, y), rock = !surface && (island ? isleEdge(x, y) < .9 : !coast.beach);
+  const grain = surface ? 0 : hash(Math.floor(x * 12), Math.floor(y * 12), 1374);
   let base = YEL, background = WARM, ch = grain > .8 ? ':' : '.';
   if (rock) { base = background = GRAY; ch = grain > .7 ? '%' : ':'; }
   else if (island) { base = background = GREEN; ch = grain > .65 ? '"' : ','; }
@@ -33641,9 +33659,23 @@ function drawBox(b, shade, intersect = rayBox) {
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
+  // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
+  // as rayBox would) and each row has only the top and bottom to do
+  const plain = intersect === rayBox, lu = plain ? (0 - b.x) * b.c + (0 - b.y) * b.s : 0, lv = plain ? -(0 - b.x) * b.s + (0 - b.y) * b.c : 0;
   for (let c = c0; c < c1; c++) {
     const cx = 2 * (c + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
-    let low = r0, high = r1, columnNear = near;
+    let low = r0, high = r1, columnNear = near, du = 0, dv = 0, sideMin = -Infinity, sideMax = Infinity, sideFace = 0;
+    if (plain) {
+      du = rx * b.c + ry * b.s; dv = -rx * b.s + ry * b.c;
+      if (Math.abs(du) < 1e-12) { if (!(lu >= -b.hl && lu <= b.hl)) continue; }
+      else { const t1 = (-b.hl - lu) / du, t2 = (b.hl - lu) / du; if (t1 > t2) { sideMin = t2; sideMax = t1; sideFace = 1; } else { sideMin = t1; sideMax = t2; sideFace = 2; } }
+      if (Math.abs(dv) < 1e-12) { if (!(lv >= -b.hw && lv <= b.hw)) continue; }
+      else {
+        let t1 = (-b.hw - lv) / dv, t2 = (b.hw - lv) / dv, f1 = 4; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 3; }
+        if (t1 > sideMin) { sideMin = t1; sideFace = f1; } if (t2 < sideMax) sideMax = t2;
+      }
+      if (!(sideMin <= sideMax)) continue;
+    }
     if (clipColumn) {
       // Clip the vertical silhouette at this column's actual horizontal entry
       // and exit, rather than casting through the whole projected rectangle.
@@ -33660,7 +33692,18 @@ function drawBox(b, shade, intersect = rayBox) {
       if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
       if (ZB[i] <= columnNear) continue;
-      const t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
+      let t;
+      if (plain) {
+        const rz = (hor - r - 0.5) / projY; let tmax = sideMax, face = sideFace; t = sideMin;
+        if (Math.abs(rz) < 1e-12) { if (!(eye >= b.z0 && eye <= b.z1)) continue; }
+        else {
+          let t1 = (b.z0 - eye) / rz, t2 = (b.z1 - eye) / rz, f1 = 6; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 5; }
+          if (t1 > t) { t = t1; face = f1; } if (t2 < tmax) tmax = t2;
+          if (!(t <= tmax)) continue;
+        }
+        if (t < 0.01 || t >= ZB[i] || t > vis) continue;
+        HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = eye + rz * t;
+      } else t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
       if (t < 0 || t >= ZB[i] || t > vis) continue;
       const bg = BG[i]; BG[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / vis) * 15 * amb * homeLight);
@@ -44890,14 +44933,14 @@ const FIRES = GRILLS.filter(o => o.on === 'fire'); // (campfires added later pus
 const fireLit = o => !o.nightOnly || night >= .3 || fireRoar(o) === 1;
 const campfireFlameSeed=o=>hash(Math.floor(o.x*100),Math.floor(o.y*100),1817)*50;
 // The floor asks for every cell, so the lit fires are gathered once per frame (and by day, none).
-const fireGlowState={T:NaN,night:NaN,overcast:NaN,n:-1,game:null,cook:null,scale:0,list:[]};
+const fireGlowState={x:NaN,y:NaN,reach:NaN,T:NaN,night:NaN,overcast:NaN,n:-1,game:null,cook:null,scale:0,list:[]};
 function fireGlowPrepare(){
-  const s=fireGlowState;
-  if(s.T===T&&s.night===night&&s.overcast===overcast&&s.n===FIRES.length&&s.game===game&&s.cook===cookCtx)return s;
-  s.T=T;s.night=night;s.overcast=overcast;s.n=FIRES.length;s.game=game;s.cook=cookCtx;
+  const s=fireGlowState,reach=vis*Math.hypot(1,tf)+1; // (vis is how deep you see: out at the sides of the screen that's further off)
+  if(s.x===px&&s.y===py&&s.reach===reach&&s.T===T&&s.night===night&&s.overcast===overcast&&s.n===FIRES.length&&s.game===game&&s.cook===cookCtx)return s;
+  s.x=px;s.y=py;s.reach=reach;s.T=T;s.night=night;s.overcast=overcast;s.n=FIRES.length;s.game=game;s.cook=cookCtx;
   s.scale=clamp(Math.max(night, overcast * 0.5) * 1.4 - 0.1, 0, 1);s.list.length=0;
   if(s.scale>0)for(const o of FIRES){
-    if(!fireLit(o))continue;
+    if(!(Math.abs(rel(o.x-px))<reach&&Math.abs(rel(o.y-py))<reach)||!fireLit(o))continue; // (out of sight: no ground it lights is on screen)
     s.list.push({o,R:.3+fireRoar(o)*.2,glow:-1});
   }
   return s;
@@ -67994,3 +68037,7 @@ addEventListener('blur',()=>{controllerReleaseKeys();CONTROLLER.realKeys.clear()
 {
  const style=document.createElement('style');style.textContent='.controller-focus{outline:2px solid #a5eee6!important;outline-offset:3px!important;color:#fff!important}.slider:has(.controller-focus){outline:2px solid #a5eee6}';document.head.appendChild(style);
 }
+// Lists of things about town that are worked out the first time they're wanted. Left till then, that was in the middle
+// of a frame, and the picture stuck for a moment as you turned to face a new street. So: all of them now, while the
+// game's still loading. (Last in the list of files: everything they look at has to be there.)
+stuntJumps(); hatchesNear(0, 0); treePitsNear(0, 0); abandonedGroundList(); raceSpots(); avgCams();

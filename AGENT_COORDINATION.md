@@ -105,6 +105,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
   `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
   while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.
+- Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
+  view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
+  it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a
+  change to `rayBox` goes in both. `test/city-fast-paths.test.cjs` holds both to the plain versions.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

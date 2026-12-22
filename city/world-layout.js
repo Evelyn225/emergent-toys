@@ -129,6 +129,10 @@ function cityIslandEdge(x, y, island) {
   const corner = Math.max(0, 8 - Math.min(Math.abs(y - north), Math.abs(south - y))) * .45;
   return Math.min(x - (island.x0 - side + corner), island.x1 + side - corner - x, end);
 }
+function onCityIsland(x, y) { // (a loop, not some(): asked of every cell of ground and sea)
+  for (let n = 0; n < CITY_ISLANDS.length; n++) if (cityIslandEdge(x, y, CITY_ISLANDS[n]) > 0) return true;
+  return false;
+}
 function archipelagoEdge(x, y) {
   let edge = Math.max(isleEdge(x, y), airportEdge(x, y));
   for (const island of CITY_ISLANDS) edge = Math.max(edge, cityIslandEdge(x, y, island));
@@ -137,7 +141,7 @@ function archipelagoEdge(x, y) {
 }
 function naturalCoastAt(x, y) {
   if (!worldReady) return false;
-  if (cityBlockMask) return !cityBlockAt(x, y) && CITY_ISLANDS.some(island => cityIslandEdge(x, y, island) > 0);
+  if (cityBlockMask) return !cityBlockAt(x, y) && onCityIsland(x, y);
   const outsideBlocks = x < 128 || x >= 384 || y < shoreN(x) || y >= 168 && y < 216;
-  return outsideBlocks && CITY_ISLANDS.some(island => cityIslandEdge(x, y, island) > 0);
+  return outsideBlocks && onCityIsland(x, y);
 }

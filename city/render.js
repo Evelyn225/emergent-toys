@@ -120,9 +120,23 @@ function drawBox(b, shade, intersect = rayBox) {
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
+  // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
+  // as rayBox would) and each row has only the top and bottom to do
+  const plain = intersect === rayBox, lu = plain ? (0 - b.x) * b.c + (0 - b.y) * b.s : 0, lv = plain ? -(0 - b.x) * b.s + (0 - b.y) * b.c : 0;
   for (let c = c0; c < c1; c++) {
     const cx = 2 * (c + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
-    let low = r0, high = r1, columnNear = near;
+    let low = r0, high = r1, columnNear = near, du = 0, dv = 0, sideMin = -Infinity, sideMax = Infinity, sideFace = 0;
+    if (plain) {
+      du = rx * b.c + ry * b.s; dv = -rx * b.s + ry * b.c;
+      if (Math.abs(du) < 1e-12) { if (!(lu >= -b.hl && lu <= b.hl)) continue; }
+      else { const t1 = (-b.hl - lu) / du, t2 = (b.hl - lu) / du; if (t1 > t2) { sideMin = t2; sideMax = t1; sideFace = 1; } else { sideMin = t1; sideMax = t2; sideFace = 2; } }
+      if (Math.abs(dv) < 1e-12) { if (!(lv >= -b.hw && lv <= b.hw)) continue; }
+      else {
+        let t1 = (-b.hw - lv) / dv, t2 = (b.hw - lv) / dv, f1 = 4; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 3; }
+        if (t1 > sideMin) { sideMin = t1; sideFace = f1; } if (t2 < sideMax) sideMax = t2;
+      }
+      if (!(sideMin <= sideMax)) continue;
+    }
     if (clipColumn) {
       // Clip the vertical silhouette at this column's actual horizontal entry
       // and exit, rather than casting through the whole projected rectangle.
@@ -139,7 +153,18 @@ function drawBox(b, shade, intersect = rayBox) {
       if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
       if (ZB[i] <= columnNear) continue;
-      const t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
+      let t;
+      if (plain) {
+        const rz = (hor - r - 0.5) / projY; let tmax = sideMax, face = sideFace; t = sideMin;
+        if (Math.abs(rz) < 1e-12) { if (!(eye >= b.z0 && eye <= b.z1)) continue; }
+        else {
+          let t1 = (b.z0 - eye) / rz, t2 = (b.z1 - eye) / rz, f1 = 6; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 5; }
+          if (t1 > t) { t = t1; face = f1; } if (t2 < tmax) tmax = t2;
+          if (!(t <= tmax)) continue;
+        }
+        if (t < 0.01 || t >= ZB[i] || t > vis) continue;
+        HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = eye + rz * t;
+      } else t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
       if (t < 0 || t >= ZB[i] || t > vis) continue;
       const bg = BG[i]; BG[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / vis) * 15 * amb * homeLight);
