@@ -142,6 +142,7 @@
     "city/winter-ocean-render.js",
     "city/terrain-render.js",
     "city/world-bridges-render.js",
+    "city/smooth-view.js",
     "city/render.js",
     "city/view-roll.js",
     "city/post-fx.js",

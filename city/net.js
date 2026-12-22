@@ -1574,7 +1574,7 @@ function netOverlay() {
       if (!head) continue;
       const far = inRoom ? 0 : head.depth, fade = clamp(1.4 - far / 22, 0, 1);
       if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh ? 0.4 : 0.06)) continue;
-      const x = head.c * cw, y = head.r * FS - 4; // (just over the top of their head, or the car's roof)
+      const x = head.c * cw, y = smoothRow(head.c, head.r) * FS - 4; // (just over the top of their head, or the car's roof)
       let tagTop = y;
       const riders = s.veh && s.veh.id ? [...net.peers.values()].filter(q => q.hello && q.view && q.view.ride === s.veh.id).map(q => q.name) : [];
       if (riders.length) p.tagName = p.name + ' + ' + riders.join(', '); else p.tagName = p.name; // (and whoever's riding with them)
@@ -1595,7 +1595,7 @@ function netOverlay() {
     if (net.bubble && net.bubble.until > now && (chaseOn && me || skateView)) {
       const [sx, sy, sz] = chaseOn && me ? [me.x, me.y, roadGroundHeight(me.x, me.y) + 0.16] : [skateView.x, skateView.y, skateGround(skateView.x, skateView.y) + 0.22];
       const q = netProject(rel(sx - px), rel(sy - py), sz);
-      if (q) netBubbleAt(q.c * cw, q.r * FS, net.bubble.lines, clamp((net.bubble.until - now) * 2, 0, 1));
+      if (q) netBubbleAt(q.c * cw, smoothRow(q.c, q.r) * FS, net.bubble.lines, clamp((net.bubble.until - now) * 2, 0, 1));
     }
   }
   // the log, bottom left: the last few lines for a while after they come in; everything recent while you're typing

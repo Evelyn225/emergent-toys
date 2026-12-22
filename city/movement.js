@@ -22,6 +22,17 @@ function airStrafe(forward, side, speed, dt, yaw = a) {
   const acceleration = Math.min(add, (hopping?AIR_ACCEL:JUMP_AIR_ACCEL) * wishSpeed * dt);
   body.mx = vx + wx * acceleration; body.my = vy + wy * acceleration;
 }
+// Walking gets up to speed and stops over WALK_EASE seconds rather than between one frame and the next, which jolts the
+// view. (wx, wy) is the velocity you want. Whatever velocity is left from before you were last on your feet, or from
+// indoors (another scale), doesn't count.
+const WALK_EASE = 0.1;
+function walkEase(wx, wy, dt) {
+  const w = Math.hypot(wx, wy), fresh = body.walkMode !== mode || !(T - (body.walkT ?? -9) <= 0.15);
+  if (fresh) body.mx = body.my = 0;
+  if (w) body.walkTop = w;
+  const vx = body.mx || 0, vy = body.my || 0, ex = wx - vx, ey = wy - vy, e = Math.hypot(ex, ey), most = Math.max(body.walkTop || 0, w) * dt / WALK_EASE;
+  if (e <= most || !e) { body.mx = wx; body.my = wy; } else { body.mx = vx + ex / e * most; body.my = vy + ey / e * most; }
+}
 // Hopping (body.hop > 1), your momentum also swings round toward where you're going, rate radians a second, at the
 // same speed: a run of hops follows you round a corner in the air instead of jerking round on each landing.
 function airSteer(wx, wy, rate, dt) {

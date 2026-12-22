@@ -302,7 +302,7 @@ const carSprung = c => c.susp && T - c.susp.t < 0.2 ? [c.susp.p, c.susp.r, c.sus
 // the view from the driving seat on the springs: [eye lift, horizon shift in rows] (render.js). The camera behind the
 // car (chaseOn) isn't bolted to it: it only feels the jolts, a little.
 function carRide(projY) {
-  if (!(mode === 'drive' || mode === 'taxi') || !me) return [0, 0];
+  if (!(mode === 'drive' || mode === 'taxi') || !me || calmFx()) return [0, 0]; // (calm effects: no bouncing)
   const b = carSprung(me);
   if (!b) return [0, 0];
   return chaseOn ? [b[2] * .4, 0] : [b[2], -b[0] * projY];
