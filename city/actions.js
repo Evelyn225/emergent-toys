@@ -346,7 +346,7 @@ function interact() {
     return;
   }
   if (pickUpBall()) return say('You pick up the ball.');
-  if (nearWalkedDog()) { const p = nearWalkedDog(); p.talk = 3; return say(pick(['"She likes you."', 'A wet nose, a wag, a happy little snort.', '"He\'s friendly!" He is. Very.', 'The dog rolls over for a belly rub.']), 3); }
+  if (nearWalkedDog()) { const p = nearWalkedDog(); p.talk = 3; return say(pick(['The dog leans into your hand.', 'A wet nose, a wag, a happy little snort.', '"He\'s friendly!" He is. Very.', 'The dog rolls over for a belly rub.']), 3); }
   if (nearAngler()) return say(pick(ANGLER_TIPS), 4);
   const who = nearPerson();
   if (who) return talkTo(who);
