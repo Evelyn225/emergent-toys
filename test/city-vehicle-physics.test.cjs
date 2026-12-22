@@ -46,11 +46,41 @@ test('the sports car slides where the van barely moves its tail', () => {
   assert.ok(sports.a > van.a * 2, `sports ${sports.a}, van ${van.a}`);
 });
 
-test('the driving aids catch a slide that spins the car without them', () => {
-  const ctl = t => ({ s: t < .7 ? 1 : 0, hand: t < .45, f: t > .45 ? 1 : 0 });
-  const aided = run('car', 1.6, ctl, 2, .05, 1), raw = run('car', 1.6, ctl, 2, .05, 0);
-  assert.ok(aided.a < Math.PI / 2 && aided.v > 1, `aided: ${JSON.stringify(aided)}`);
-  assert.ok(raw.a > aided.a + .5, `no aids: ${JSON.stringify(raw)}`);
+// drift(type, speed, controls(t, c, heading), assist): every quarter second, [slide in degrees (heading less the way
+// it's going, + to the left), how far the way it's going has turned, degrees]
+ev(`var driftRun = (type, v, ctl, assist = 1, secs = 3) => {
+  settings.driveAssist = assist; T = 100;
+  const c = { kind: 'car', type, v, travelA: 0, yawV: 0 }, H = vehicleStats(c), out = [];
+  let a = 0;
+  for (let k = 1; k <= secs * 60; k++) {
+    T += 1 / 60; const t = k / 60, i = { f: 0, s: 0, hand: false, ...ctl(t, c, a) };
+    a = vehicleStep(c, a, { ...i, top: H.top, H, brake: H.brake, accel: H.accel, traction: 1 }, 1 / 60);
+    if (k % 15 === 0) out.push([(((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416) * 57.3, c.travelA * 57.3]);
+  }
+  settings.driveAssist = 1;
+  return out;
+};`);
+const drift = (type, v, ctl, assist = 1) => JSON.parse(ev(`JSON.stringify(driftRun(${JSON.stringify(type)}, ${v}, ${ctl}, ${assist}))`));
+const counterSteer = `(t, c, a) => { const b = ((a - c.travelA) % 6.2832 + 9.4248) % 6.2832 - 3.1416; return { s: t < .35 ? 1 : b > .12 ? -1 : b < -.12 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 }; }`;
+
+test('without the aids, a slide left alone spins the car, and opposite lock on the keys catches it at speed', () => {
+  const spin = slide('sports', 2.4, `t => ({ s: t < .35 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 })`, 0);
+  assert.ok(spin > 100, `left alone, the sports car spins: ${spin.toFixed(0)} degrees`);
+  for (const [type, v] of [['car', 2], ['sports', 2.4], ['hatch', 2]]) {
+    const run = drift(type, v, counterSteer, 0), most = Math.max(...run.map(p => Math.abs(p[0])));
+    assert.ok(most < 45 && Math.abs(run.at(-1)[0]) < 3, `${type}: caught at ${most.toFixed(0)} degrees, then straight: ${JSON.stringify(run.map(p => p[0].toFixed(0)))}`);
+  }
+});
+
+test('with the aids on, a drift steered into the turn holds its angle and turns tighter than grip; let go and it straightens', () => {
+  const held = drift('car', 2, `t => ({ s: 1, hand: t < .35, f: t > .35 ? 1 : 0 })`), grip = drift('car', 2, `t => ({ s: 1, f: 1 })`);
+  const late = held.slice(5).map(p => p[0]); // (from 1.5 s on)
+  assert.ok(late.every(b => b > 12 && b < 40), `still sideways, steadily: ${JSON.stringify(late.map(b => b.toFixed(0)))}`);
+  assert.ok(held.at(-1)[1] > grip.at(-1)[1] + 30, `round further than on the grip: ${held.at(-1)[1].toFixed(0)} vs ${grip.at(-1)[1].toFixed(0)} degrees`);
+  const letGo = drift('car', 2, `t => ({ s: t < .35 ? 1 : 0, hand: t < .35, f: t > .35 ? 1 : 0 })`);
+  assert.ok(letGo.slice(5).every(p => Math.abs(p[0]) < 3), `let go of the wheel and it gathers itself up: ${JSON.stringify(letGo.map(p => p[0].toFixed(0)))}`);
+  const half = drift('sports', 2.4, `t => ({ s: t < .35 ? 1 : .5, hand: t < .35, f: t > .35 ? 1 : 0 })`), full = drift('sports', 2.4, `t => ({ s: 1, hand: t < .35, f: t > .35 ? 1 : 0 })`);
+  assert.ok(Math.abs(half.at(-1)[0]) < Math.abs(full.at(-1)[0]) - 8, `less lock, a shallower slide: ${half.at(-1)[0].toFixed(0)} vs ${full.at(-1)[0].toFixed(0)}`);
 });
 
 test('braking stops the car dead, and only then does holding it reverse', () => {
