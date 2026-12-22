@@ -49,9 +49,9 @@ function courierPrompt() {
   const grab=courierLadderNear();
   if(grab){const {ladder,end}=grab;return `E: grab the ladder (${end==='bottom'?ladder.bottom[2]?'climb up':'up to the roof':ladder.bottom[2]?'climb down':'down to the street'})`;}
   if(mode==='room'&&room.kind==='courier'&&nearKeeper()) {
-    if(courierJob)return 'E: ask the dispatcher about your delivery';
+    if(courierJob)return 'E: ask about your delivery';
     const open=COURIER_ROUTES.filter(courierUnlocked);
-    return open.length>1?'E: read the dispatch board':`E: take a rooftop delivery ($${open[0].pay} + up to $${open[0].bonus} speed bonus)`;
+    return open.length>1?'E: read the dispatch board':`E: rooftop delivery ($${open[0].pay} + up to $${open[0].bonus} bonus)`;
   }
   return '';
 }
@@ -60,13 +60,13 @@ function courierUse() {
   if(courierAtRecipient()) {
     const result=finishCourier();saveGame();
     if(result.route.id==='night')courierEncore=true;
-    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no speed bonus: you came by the street)':''}.`,6);
+    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no bonus: you used the street)':''}.`,6);
     return true;
   }
   const nearby=courierLadderNear();
   if(nearby){grabCourierLadder(nearby);return true;}
   if(mode==='room'&&room.kind==='courier'&&nearKeeper()) {
-    if(courierJob)say(`"${courierRoute().directions} If you fall, use the apartment elevators to get back up. The parcel's safe in your courier bag, but the speed bonus is only for couriers who stay on the roofs."`,8);
+    if(courierJob)say(`"${courierRoute().directions} Stay on the roofs for the speed bonus."`,8);
     else {
       const open=COURIER_ROUTES.filter(courierUnlocked);
       if(open.length>1)openCourierBoard();else takeCourier(open[0]);
@@ -74,13 +74,13 @@ function courierUse() {
     return true;
   }
   const chat=courierRecipientNear();
-  if(chat){say(chat.id==='night'&&courierEncore?"Nico nods along to his own playing and doesn't stop.":chat.chat,4);return true;}
+  if(chat){say(chat.id==='night'&&courierEncore?"Nico nods and keeps playing.":chat.chat,4);return true;}
   return false;
 }
 function takeCourier(route) {
   if(!startCourier(route.id))return;
   saveGame();
-  say(`"${route.offer}" The parcel goes in your courier bag, leaving your hands free.`,8);
+  say(`"${route.offer}"`,8);
 }
 // The dispatch board appears once a second route is open: every route, its pay and your best time.
 let courierBoardEl=null;

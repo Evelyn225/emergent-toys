@@ -194,7 +194,7 @@ const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, 
 function raceJoin(opts = {}) { // opts.vs { id, name }: against another player too (net-race.js), you at opts.slot, them at opts.other
   const s = raceSpotNear();
   if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
-  if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
+  if (wanted.stars > 0 && s.kind !== 'drift') return say('Lose the police first.', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
@@ -297,11 +297,11 @@ function raceCops(r, c) {
   const el = T - (r.goT ?? T);
   if (Math.abs(c.v || 0) > RACE.cops.seenV && copSees(c.x, c.y)) {
     r.copped = 'seen'; addWanted('racing', c.x, c.y, true);
-    say('A cruiser\'s seen the race. Lights on behind you.', 4); return 'seen';
+    say('A cruiser saw the race.', 4); return 'seen';
   }
   if (r.callAt != null && el >= r.callAt) {
     r.copped = 'called'; addWanted('racing', c.x, c.y, false);
-    say('Somebody\'s called the race in. The police are on their way.', 4); return 'called';
+    say('Somebody called the race in.', 4); return 'called';
   }
   return null;
 }

@@ -62,9 +62,9 @@ function winterIcePrompt() {
   const shop=nearWinterSkateShop();
   const lace=mode==='walk'&&heldItem()?.id==='iceskates'&&!iceSkatesOn();
   if(shop)return `E: ${shop.name.toLowerCase()} · ice skates ${fmt$(ITEMS.iceskates.price)}${lace?' | Q: lace up':''}`;
-  if(lace)return 'Q: lace up your ice skates · glide, carve and brake on winter ice';
+  if(lace)return 'Q: lace up your ice skates';
   if(mode!=='walk'||!oceanIceAt(px,py))return '';
-  return iceSkatesOn()?'ICE SKATING · WASD: push / carve | Shift: sprint | C: brake | Space: jump':'SLIPPERY ICE · walk carefully · winter skate shops beside the marina jetty';
+  return iceSkatesOn()?'ICE SKATING · WASD: push / carve | Shift: sprint | C: brake | Space: jump':'SLIPPERY ICE · skates sold by the marina jetty';
 }
 // Acceleration follows the camera, but velocity takes time to turn. Releasing
 // input coasts; opposite input scrubs speed before pushing in the new direction.
@@ -121,5 +121,5 @@ function stepWinterOcean() {
     }
   }
   [px,py]=shore||[MARINA.x,MARINA.y0];body.mx=body.my=body.z=body.vz=0;body.seat=null;
-  say('The winter ice thaws. You make it safely back to shore.',4);
+  say('The ice thaws. You make it back to shore.',4);
 }

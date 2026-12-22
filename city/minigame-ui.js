@@ -21,18 +21,18 @@ function gameKey(e) {
       if (e.code === 'KeyE' || e.code === 'Escape') game = null;
       return true;
     }
-    if ((k === 'act') && game.kind === 'arcade') { if (pay(CREDIT)) { const id = game.g.id; startGame(id, 'arcade'); } else say(`A credit's ${fmt$(CREDIT)}. You're out of cash.`); }
-    else if (k === 'act' && game.kind === 'table') { if (pay(MJ_BUYIN)) startGame(game.g.id, 'table'); else say(`The buy-in's ${fmt$(MJ_BUYIN)}. You're out of cash.`); } // another hand
+    if ((k === 'act') && game.kind === 'arcade') { if (pay(CREDIT)) { const id = game.g.id; startGame(id, 'arcade'); } else say(`You can't afford a credit (${fmt$(CREDIT)}).`); }
+    else if (k === 'act' && game.kind === 'table') { if (pay(MJ_BUYIN)) startGame(game.g.id, 'table'); else say(`You can't afford the buy-in (${fmt$(MJ_BUYIN)}).`); } // another hand
     else if (e.code === 'Escape' || e.code === 'KeyE' || k === 'act') game = null;
     return true;
   }
   if (e.code === 'Escape' || e.code === 'KeyE') { // walk away: a shift pays for what you did, a game its tickets; a crime you just don't do
     if (game.kind === 'market') { game = null; return true; }
-    if (game.kind === 'show') { game = null; say('You leave in the middle of the song. No refunds.', 3); return true; }
-    if (game.kind === 'casino') { if (game.g.inRound()) say('You get up mid-hand. Your bet stays on the table.', 3); game = null; return true; }
+    if (game.kind === 'show') { game = null; say('You leave mid-song. No refunds.', 3); return true; }
+    if (game.kind === 'casino') { if (game.g.inRound()) say('You leave mid-hand and lose your bet.', 3); game = null; return true; }
     if (game.kind === 'crime') { const cb = game.onDone; game = null; cb('abort'); return true; }
     if (game.kind === 'cook') { game = null; say('You take it off the heat. Nothing\'s wasted.', 2); return true; } // (cooking.js: nothing's used till it's done)
-    if (game.kind === 'workshop') {game=null;workshopRun=null;say('You switch the machine off. Your supplies are kept.',3);return true;}
+    if (game.kind === 'workshop') {game=null;workshopRun=null;say('Machine off. You keep your supplies.',3);return true;}
     finishGame(true); game = null; return true;
   }
   if (k) game.pressed[k + 'P'] = 1;
@@ -53,15 +53,15 @@ function finishGame(quit) {
   if (game.kind === 'table') { // the mahjong table: the pot if you won, your stake back if nobody did
     const res = g.result;
     if (r > 0) earn(r);
-    say(quit && !res ? 'You get up from the table. Your stake stays in the pot.' : !res ? '' : res.winner === 0 ? `MAHJONG! You take the pot: ${fmt$(r)}.` : res.winner < 0 ? 'A draw: the wall ran out. Everyone takes their stake back.' : `${MJ_NAMES[res.winner]} wins. Your ${fmt$(MJ_BUYIN)} goes in their pocket.`, 4);
+    say(quit && !res ? 'You leave the table and lose your stake.' : !res ? '' : res.winner === 0 ? `MAHJONG! You take the pot: ${fmt$(r)}.` : res.winner < 0 ? 'A draw. Stakes returned.' : `${MJ_NAMES[res.winner]} wins. You lose ${fmt$(MJ_BUYIN)}.`, 4);
     return;
   }
   if (game.kind === 'arcade' && g.prize) { // the crane dropped something in the chute
-    if (g.id === 'goldfish') { tickets += r; const got = inv.length < INV_SIZE; if (got) carryItem({ id: g.prize, uses: 0 }); say(`${r} tickets, and the stallholder ties one fish up in a bag for you${got ? '' : ' (but your bag is full: it goes back in the tub)'}.`, 4); }
-    else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`It drops down the chute: ${aOrSome(ITEMS[g.prize].name)}! Yours.`, 4); }
-    else say(`It drops down the chute, but your bag is full. You leave ${aOrSome(ITEMS[g.prize].name)} for the next kid.`, 4);
+    if (g.id === 'goldfish') { tickets += r; const got = inv.length < INV_SIZE; if (got) carryItem({ id: g.prize, uses: 0 }); say(`${r} tickets and a goldfish${got ? '' : ' (bag full: it goes back)'}.`, 4); }
+    else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`You won ${aOrSome(ITEMS[g.prize].name)}!`, 4); }
+    else say(`You won ${aOrSome(ITEMS[g.prize].name)}, but your bag is full.`, 4);
   } else if (game.kind === 'arcade') { tickets += r; say(r ? `${r} tickets.` : g.id === 'crane' ? 'The claw comes up empty.' : 'No tickets this time.', 3); }
-  else { if (r > 0) earn(r); say(quit ? `You clock off early. You earned ${fmt$(r)} (less for the hours you didn't work).` : `Shift's over. You earned ${fmt$(r)}.`, 4); }
+  else { if (r > 0) earn(r); say(quit ? `Clocked off early. +${fmt$(r)}.` : `Shift's over. You earned ${fmt$(r)}.`, 4); }
 }
 function stepGame(dt) {
   const g = game.g;
@@ -160,7 +160,7 @@ function drawGame() {
 const nearCabinet = () => mode === 'room' && room.kind === 'arcade' &&
   room.props.find(s => s.game && Math.abs(px - s.cx) < 0.55 && py > s.cy + 0.3 && py < s.cy + 1.5) || null;
 function playCabinet(cab) {
-  if (!pay(CREDIT)) return say(`A credit's ${fmt$(CREDIT)}. You're out of cash.`);
+  if (!pay(CREDIT)) return say(`You can't afford a credit (${fmt$(CREDIT)}).`);
   startGame(cab.game, 'arcade');
 }
 let prizeEl = null;

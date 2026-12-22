@@ -49,7 +49,7 @@ function carEjectStep(dt) {
   if (!air) {
     if (!d.landed) { // down on the road: what it cost you
       d.landed = true;
-      if (hurt(d.hurt)) { body.down = null; passOut('Thrown through the windscreen. Somebody called an ambulance. You\'re lucky to be alive.'); return true; }
+      if (hurt(d.hurt)) { body.down = null; passOut('Thrown through the windscreen.'); return true; }
     }
     d.lt = (d.lt || 0) + dt;
     const k = Math.exp(-EJECT.skid * dt); body.mx *= k; body.my *= k;
@@ -57,7 +57,7 @@ function carEjectStep(dt) {
   }
   move(body.mx * dt, body.my * dt);
   d.t += dt;
-  if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You pick yourself up off the road. Everything hurts.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
+  if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You get up off the road.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
   return true;
 }
 // how far your eyes are down while you're lying in the road (moves.js eyeLift): flat out once you've landed

@@ -23,7 +23,7 @@ test('equipment, power, supplies and bag space are required; finished batches pr
   ev(`buyWorkshopKit(home); globalThis.b={id:'bench',key:1,x:3,y:11,a:0};w.parts.push(b);`);
   assert.match(ev('workshopCanRun(home,b)'),/processor/);
   ev("w.parts.push({id:'processor',key:2,bench:1},{id:'packer',key:3,bench:1})");
-  assert.match(ev('workshopCanRun(home,b)'),/Plug/);
+  assert.match(ev('workshopCanRun(home,b)'),/Connect power/);
   ev('w.powered=true');assert.equal(ev('workshopCanRun(home,b)'),'');
   assert.equal(ev("finishWorkshopBatch(home,b,'perfect')[0]"),true);
   assert.deepEqual(json('inv[0]'),{id:'neon',uses:6,q:'perfect'});assert.equal(ev('w.supplies'),2);

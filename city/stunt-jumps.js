@@ -145,14 +145,14 @@ function stepStuntJumps() {
 // down off a ramp: d metres past the lip, turned this far from the way it took off, after so long in the air
 function stuntLanded(j, d, turned, air) {
   const need = Math.round(j.need * 10), m = Math.round(d);
-  if (turned > STUNT.turn) { say(`Stunt jump: ${m} m, but you landed sideways. It doesn't count.`, 4); return { ok: false, why: 'sideways', d }; }
+  if (turned > STUNT.turn) { say(`Stunt jump: ${m} m, but you landed sideways.`, 4); return { ok: false, why: 'sideways', d }; }
   if (d < j.need * 10) { say(`Stunt jump: ${m} m. You needed ${need} m.`, 4); return { ok: false, why: 'short', d }; }
-  if (stuntDone.has(j.key)) { say(`Stunt jump: ${m} m, ${air.toFixed(1)} s in the air. You've done this one.`, 4); return { ok: true, again: true, d }; }
+  if (stuntDone.has(j.key)) { say(`Stunt jump: ${m} m, ${air.toFixed(1)} s. Already done.`, 4); return { ok: true, again: true, d }; }
   stuntDone.add(j.key);
   const n = stuntJumps().filter(o => stuntDone.has(o.key)).length, total = stuntJumps().length, all = n >= total;
   const pay = STUNT.pay + (all ? STUNT.all : 0);
   money += pay;
-  say(`STUNT JUMP ${n} of ${total}: ${m} m, ${air.toFixed(1)} s in the air. +${fmt$(pay)}${all ? '. That\'s every one of them.' : ''}`, 6);
+  say(`STUNT JUMP ${n} of ${total}: ${m} m, ${air.toFixed(1)} s. +${fmt$(pay)}${all ? '. All done!' : ''}`, 6);
   if (typeof saveGame === 'function') saveGame();
   return { ok: true, n, total, pay, d };
 }

@@ -370,6 +370,8 @@ function loadSettings() {
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* not saved, still applied */ } }
 loadSettings();
+// (messages: one short sentence. What happened, then the number or key you need, about 60 characters at most. Don't
+// narrate the scene; people talking say one line)
 const say = (s, t = 3) => { msgText = s; msgT = t; };
 
 // ---- money: you start with $100; taxis, the subway, the el and street food cost, favours pay
@@ -581,7 +583,7 @@ function quietPlaceTargets(){
 function quietPlaceUse(t){
  if(t.action==='pump'){
   t.site.flowUntil=T+18;
-  say('The handle resists, then gives. Water rattles up the pipe and spills into the stone trough. Someone has left a brush beside the drain.',5);
+  say('Water spills into the stone trough.',5);
  }else say(typeof t.text==='function'?t.text():t.text,7);
 }
 
@@ -7893,7 +7895,7 @@ const raceClock = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, 
 function raceJoin(opts = {}) { // opts.vs { id, name }: against another player too (net-race.js), you at opts.slot, them at opts.other
   const s = raceSpotNear();
   if (!s || !raceNight() || me.wrecked || me.patrol || me.ev || Math.abs(me.v) > 0.4) return false;
-  if (wanted.stars > 0 && s.kind !== 'drift') return say('Nobody races with the police after you. Lose them first.', 3), true;
+  if (wanted.stars > 0 && s.kind !== 'drift') return say('Lose the police first.', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0;
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   money -= entry; raceRecords.races++;
@@ -7996,11 +7998,11 @@ function raceCops(r, c) {
   const el = T - (r.goT ?? T);
   if (Math.abs(c.v || 0) > RACE.cops.seenV && copSees(c.x, c.y)) {
     r.copped = 'seen'; addWanted('racing', c.x, c.y, true);
-    say('A cruiser\'s seen the race. Lights on behind you.', 4); return 'seen';
+    say('A cruiser saw the race.', 4); return 'seen';
   }
   if (r.callAt != null && el >= r.callAt) {
     r.copped = 'called'; addWanted('racing', c.x, c.y, false);
-    say('Somebody\'s called the race in. The police are on their way.', 4); return 'called';
+    say('Somebody called the race in.', 4); return 'called';
   }
   return null;
 }
@@ -8310,13 +8312,13 @@ function raceBetKey() {
   const vs = typeof netRacePeersAt === 'function' && net.on && netRaceKind(s) && (netRacePeersAt(s).length || netRaceInviteLive(s));
   if (!raceBetKind(s) && !vs) return false;
   if (vs && netRaceInviteLive(s)) return say(`${net.raceInvite.name} named the stake: ${net.raceInvite.bet ? fmt$(net.raceInvite.bet) + ' a side' : 'nothing on it'}.`, 3), true;
-  if (vs && netRaceAskLive() && net.raceAsk.spot === s.id) return say('You\'ve asked them already. E to race on your own.', 3), true;
+  if (vs && netRaceAskLive() && net.raceAsk.spot === s.id) return say('Already asked. E: race alone', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0, top = raceBetMax(entry);
-  if (top < RACE_BET.steps[1]) { raceStake = 0; return say(`You can't cover a bet on top of the ${fmt$(entry)}.`, 3), true; }
+  if (top < RACE_BET.steps[1]) { raceStake = 0; return say(`You can't cover a bet and the ${fmt$(entry)} entry.`, 3), true; }
   const next = RACE_BET.steps[RACE_BET.steps.indexOf(raceStake) + 1];
   raceStake = next != null && next <= top ? next : 0;
-  say(!raceStake ? 'No bet.' : vs ? `${fmt$(raceStake)} a side, if they'll have it. E to ask them.`
-    : `${RACE_BET.bookie} will take ${fmt$(raceStake)} on you at ${raceOddsText(raceOdds(s.kind))}: ${fmt$(raceBetPays(raceStake, raceOdds(s.kind)))} back if you win. E to race.`, 4);
+  say(!raceStake ? 'No bet.' : vs ? `${fmt$(raceStake)} a side.   E: ask them`
+    : `${RACE_BET.bookie} will take ${fmt$(raceStake)} on you at ${raceOddsText(raceOdds(s.kind))}: ${fmt$(raceBetPays(raceStake, raceOdds(s.kind)))} back if you win.   E: race`, 4);
   return true;
 }
 // the meet's prompt: what X does there
@@ -10520,8 +10522,8 @@ const ITEMS = {
   home_studio: { name: 'studio apartment', price: 1200, kind: 'home' }, home_loft: { name: 'loft', price: 4200, kind: 'home' },
   home_belle: { name: 'Belle Époque residence', price: 11000, kind: 'home' },
   // a change of look (nothing to carry: it's on you), which makes you harder to place (notoriety.js)
-  haircut: { name: 'haircut', price: 15, kind: 'look', look: 'haircut', line: 'Twenty minutes in the chair, a mirror held up behind you. You look like somebody else. Somebody tidier.' },
-  coat: { name: 'secondhand coat', price: 25, kind: 'look', look: 'coat', line: 'You leave in a coat that used to be somebody else\'s. It fits well enough. The old one goes in the donation bin.' },
+  haircut: { name: 'haircut', price: 15, kind: 'look', look: 'haircut', line: 'Fresh haircut. You look like somebody else.' },
+  coat: { name: 'secondhand coat', price: 25, kind: 'look', look: 'coat', line: 'New old coat. Fits well enough.' },
   // tattoos (the tattoo parlour): not carried, they're on you for good. hours: how long you sit for it; where: on you
   tattoo_swallow: { name: 'swallow', price: 60, kind: 'tattoo', hours: 1, where: 'on the back of your hand' },
   tattoo_anchor: { name: 'anchor', price: 80, kind: 'tattoo', hours: 1, where: 'on your forearm' },
@@ -10713,11 +10715,11 @@ function buy(id) { // false + why, if you can't
   if (it.kind === 'tattoo') return getTattoo(id);
   if (it.kind === 'look') return pay(it.price) ? [true, `${it.line}${changeLook(it.look)} (${fmt$(it.price)})`] : [false, `A ${it.name} is ${fmt$(it.price)}. You can't afford it.`];
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
-  if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police out looking for you. Come back when it\'s quiet."'];
+  if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police after you."'];
   if (!pay(it.price)) return [false, it.kind === 'gun' ? `"${fmt$(it.price)}. Cash. I don't do layaway."` : `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
   carryItem({ id, uses: it.uses || 0 });
-  if (it.kind === 'gun') return [true, `${GUN_SOLD} (${fmt$(it.price)})${ammoLeft() ? '' : ' It isn\'t loaded. You\'ll want a box of rounds.'}`];
-  if (it.kind === 'ammo') return [true, `A box of ${it.uses} rounds goes across the counter in a paper bag. (${fmt$(it.price)})`];
+  if (it.kind === 'gun') return [true, `${GUN_SOLD} (${fmt$(it.price)})${ammoLeft() ? '' : ' Not loaded: buy rounds.'}`];
+  if (it.kind === 'ammo') return [true, `${it.uses} rounds in a paper bag. (${fmt$(it.price)})`];
   return [true, `You buy ${aOrSome(it.name)}. (${fmt$(it.price)})${it.rod ? ' Hold Q to wind up and let go to cast; when the bobber goes under, Q to strike.' : ''}`];
 }
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -10728,8 +10730,8 @@ const STORE_SIZE = 30, HOME_STORE_SIZE = 120, stored = [], closet = []; // the l
 const tattoos = [];
 function getTattoo(id) {
   const it = ITEMS[id];
-  if (tattoos.includes(id)) return [false, `You've already got the ${it.name}. Pick something new off the wall.`];
-  if (!pay(it.price)) return [false, `The ${it.name} is ${fmt$(it.price)}. Come back when you've saved up.`];
+  if (tattoos.includes(id)) return [false, `You already have the ${it.name}.`];
+  if (!pay(it.price)) return [false, `You can't afford the ${it.name} (${fmt$(it.price)}).`];
   tattoos.push(id);
   for (tod += it.hours; tod >= 24; tod -= 24) dayNum++;
   return [true, `${it.hours > 1 ? it.hours + ' hours' : 'An hour'} in the chair. The ${it.name}, ${it.where}. It stings, and it's perfect.${changeLook('tattoo')} (${fmt$(it.price)})`];
@@ -10759,7 +10761,7 @@ const binnable = (it, rate) => rate === 'catch' && ITEMS[it.id].kind === 'junk';
 function sellSlot(k, rate) {
   if (!inv[k]) return [false, 'Nothing there.'];
   const p = sellPrice(inv[k], rate), name = ITEMS[inv[k].id].name;
-  if (!p && binnable(inv[k], rate)) { takeSlot(k); return [true, `They take the ${name} off your hands and drop it in the bin.`]; }
+  if (!p && binnable(inv[k], rate)) { takeSlot(k); return [true, `They bin the ${name} for you.`]; }
   if (!p && rate === 'sushi' && ITEMS[inv[k].id].kind === 'fish') return [false, `"Fish from the sea only. Not ${name}."`];
   if (!p) return [false, `"We don't take ${name}."`];
   const it = takeSlot(k); earn(p);
@@ -10818,12 +10820,12 @@ function useHeld(near) {
     return [`You light a cigarette.${it.uses > 0 ? ` (${it.uses} left)` : ' Last one.'}`, 'light'];
   }
   if (d.kind === 'keys') return summonCar(d.car);
-  if (d.kind === 'ammo') return [`${it.uses} rounds in a cardboard box. With the revolver in your hand, R loads them.`, null];
+  if (d.kind === 'ammo') return [`${it.uses} rounds. Hold the revolver and press R to load.`, null];
   if (d.kind === 'gun') return ['', null]; // (Q fires it: gun-ui.js)
   if (d.rod) return rodUse(near); // (fishing.js)
-  if (d.kind === 'fish') return [pick([`The ${d.name} looks at you. You look at the ${d.name}.`, `A ${catchName(it)}. The hut by the Sunset Pier will take it off you.`, `You hold the ${d.name} up. It is, unmistakably, a fish.`]), null];
-  if (d.kind === 'ingredient') return [pick([`You'll want to cook the ${d.name} first. The stove at home, or a grill down by the water.`, `Raw ${d.name}. It needs a pan.`]), null];
-  if (d.kind === 'junk') return [pick([`It's still ${aOrSome(d.name)}.`, 'You turn it over. No, still junk. The bait hut will bin it for you.']), null];
+  if (d.kind === 'fish') return [pick([`The ${d.name} looks at you. You look at the ${d.name}.`, `A ${catchName(it)}. The Sunset Pier hut buys fish.`, `You hold the ${d.name} up. It is, unmistakably, a fish.`]), null];
+  if (d.kind === 'ingredient') return [pick([`Cook the ${d.name} first: a stove, or a waterfront grill.`, `Raw ${d.name}. It needs a pan.`]), null];
+  if (d.kind === 'junk') return [pick([`It's still ${aOrSome(d.name)}.`, 'Still junk. The bait hut will bin it.']), null];
   switch (it.id) {
     case 'goldkoi': return koiWish();
     case 'bottlemsg': return readBottle();
@@ -10832,7 +10834,7 @@ function useHeld(near) {
     case 'pearl': return ['You roll the pearl in your palm. It is the only perfectly round thing you own.', null];
     case 'compass': return ['The needle swings round and settles. North is where it always was.', null];
     case 'divewatch': return [`The watch says ${String(Math.floor(tod)).padStart(2, '0')}:${String(Math.floor(fract(tod) * 60)).padStart(2, '0')}. It has never been wrong.`, 'click'];
-    case 'pocketknife': return ['A good knife. The gardeners\' crest on the handle. You could hand it in at the gardens. You could.', null];
+    case 'pocketknife': return ['The gardeners\' crest. You could hand it in at the gardens.', null];
     case 'vape': // hold Q to pull, let go to blow it out (stepGoods)
       if (fx.vape > 0) return ['', null];
       fx.vape = 0.001; return ['', 'drag'];
@@ -10840,7 +10842,7 @@ function useHeld(near) {
       if (mode !== 'walk' || near.indoors) return ['Put your skates on outside, beside the ice.', null];
       fx.iceSkating = !fx.iceSkating;
       if (fx.iceSkating) { fx.skating = false; if(typeof skateDismount==='function')skateDismount(); }
-      return [fx.iceSkating ? 'You lace up your ice skates. On ice: WASD to push and carve, Shift to sprint, C to brake. You can walk on land.' : 'You unlace your skates and put your shoes back on.', 'click'];
+      return [fx.iceSkating ? 'Skates on. WASD: push and carve   Shift: sprint   C: brake' : 'Skates off.', 'click'];
     case 'skateboard':
       if (near.indoors || mode !== 'walk' && mode !== 'roof') return [near.indoors ? 'Not in here.' : 'Not up here.', null];
       fx.iceSkating = false; if(typeof skateDismount==='function')skateDismount(); fx.skating = !fx.skating; return [fx.skating ? 'You drop the board and kick off.' : 'You flip the board up into your hand.', 'board'];
@@ -10854,50 +10856,50 @@ function useHeld(near) {
     case 'umbrella': return [near.rain > 0.3 ? 'You hold the umbrella up against the rain.' : 'You twirl the umbrella. It isn\'t raining.', null];
     case 'book': return [pick(BOOK_LINES), 'page'];
     case 'newspaper': return [`Headline: ${pick(near.headlines)}`, 'page'];
-    case 'vinyl': return ['A record in a paper sleeve. Put it on a record player at home.', null];
-    case 'jadebangle': return [pick(['You turn the bangle round your wrist. Cool and smooth. Lucky, they say.', 'The jade catches the light. You feel a tiny bit luckier.']), null];
+    case 'vinyl': return ['Play it on a record player at home.', null];
+    case 'jadebangle': return [pick(['Cool and smooth. Lucky, they say.', 'The jade catches the light. You feel a tiny bit luckier.']), null];
     case 'jadedragon': return [pick(['You rub the dragon\'s head for luck.', 'The little jade dragon stares back, very sure of itself.', 'You give the dragon a pat. Good fortune, apparently, follows.']), null];
-    case 'plushcat': return [pick(['The lucky cat waves its paw. Fortune incoming, surely.', 'You pat the lucky cat on the head. You feel a tiny bit luckier.', 'The lucky cat beckons good fortune your way. A little bit of it, anyway.']), null];
-    case 'petcat': return ['The cat mews from its carrier. It will be glad to have a home.', null];
-    case 'petdog': return ['The dog gives a little whine from its carrier. It will be glad to have a home.', null];
+    case 'plushcat': return [pick(['The lucky cat waves its paw. Fortune incoming, surely.', 'You pat the lucky cat on the head. You feel a tiny bit luckier.', 'A little luck, beckoned your way.']), null];
+    case 'petcat': return ['The cat mews. Take it home.', null];
+    case 'petdog': return ['The dog whines. Take it home.', null];
     case 'plushbear': return [pick(['You give the bear a hug. Nobody saw.', 'The bear has one ear slightly bigger than the other. You love it.']), null];
     case 'sharkplush': return [pick(['You make the plush shark do the Jaws music. Dun dun. Dun dun.', 'You give the plush shark a squeeze. It squeaks.', 'The plush shark stares back with its little felt eyes.', 'You check the tag. It says made in Sweden.']), 'squeak'];
     case 'snowglobe': return [pick(['You shake the snow globe. Glitter swirls round a tiny clownfish.', 'Snow, underwater. It makes no sense and you love it.']), null];
-    case 'movinglamp': return ['You straighten the amber shade. There is a little chip in the base, and a handwritten label: "Still works. New place has no room."',null];
+    case 'movinglamp': return ['The label says: "Still works. New place has no room."',null];
     case 'yoyo': yoyo.out = !yoyo.out; if (yoyo.out) yoyo.aimX = yoyo.aimY = 0; fx.yoyo = 1; return [yoyo.out ? 'You let the yo-yo drop. Move the mouse to steer and reel it in or out.' : 'You reel it back in.', 'whirr'];
     case 'scarf': return useScarf(it);
     case 'programme': return readProgramme(it);
     case 'harmonica':
       if (near.person) { // a little busking: they stop to listen, and might drop you something
         near.person.talk = 4;
-        if (Math.random() < 0.5) { const c = Math.round((0.25 + Math.random() * 1.5) * 4) / 4; earn(c); return [`You play the blues. They listen, and drop you ${fmt$(c)}.`, 'harmonica']; }
-        return ['You play the blues. They listen, nod, and move on.', 'harmonica'];
+        if (Math.random() < 0.5) { const c = Math.round((0.25 + Math.random() * 1.5) * 4) / 4; earn(c); return [`You play the blues. +${fmt$(c)}.`, 'harmonica']; }
+        return ['You play the blues. They nod and move on.', 'harmonica'];
       }
       return ['You play a few bars of the blues.', 'harmonica'];
-    case 'duck': return [near.water ? 'You float the duck on the water a while, then fish it back out.' : 'Squeak.', 'squeak'];
+    case 'duck': return [near.water ? 'The duck floats. You fish it back out.' : 'Squeak.', 'squeak'];
     case 'sparklers':
       if (fx.spark > 0) return ['It\'s still fizzing.', null];
       if (it.uses <= 0) { removeHeld(); return ['The sparkler is spent.', null]; }
       it.uses--; fx.spark = 25;
       return [`You light a sparkler.${it.uses > 0 ? ` (${it.uses} left)` : ' The last one.'}`, 'light'];
-    case 'pocketwatch': return [pick(['The second hand runs fast. Hold Q to hurry the hours and the weather.', 'It ticks a little too loud. The engraving inside the lid has been scratched out.', 'You open the lid. For a moment the street goes quiet, as if waiting.']), 'click'];
+    case 'pocketwatch': return [pick(['The second hand runs fast. Hold Q to hurry the hours and the weather.', 'The engraving has been scratched out.', 'For a moment the street goes quiet.']), 'click'];
     case 'cityglobe': return shakeGlobe();
     case 'orrery': return turnOrrery();
     case 'postcard': return [pick(['A postcard of the T. rex. On the back: "Wish you were here. Actually don\'t, it\'s ten dollars."', 'A postcard of the museum dome under snow.']), null];
     case 'dinotoy': return ['RAWR. The little T. rex\'s arms flap uselessly.', 'squeak'];
     case 'replicastar': return ['Glass, and not very good glass. Still sparkles, though.', null];
-    case 'diamond': return [pick(['The ASCII City Star throws little rainbows all over your hands.', 'Forty carats. The pawn shop would ask very few questions, for a price.', 'You hold it up to the light. Somewhere, an insurance company weeps.']), null];
-    case 'hotelmasterpiece': return ['You study The Duke of Brie. He looks far too pleased with himself for someone being smuggled out of a hotel.', null];
-    case 'hotelharbour': return ['You tilt Harbor at First Light towards the light. The little boats seem to float above the brushstrokes.', null];
-    case 'hotelstilllife': return ['You admire Midnight Supper: wine, pears, and a dinner nobody is ever going to finish. Best keep the frame intact.', null];
-    case 'redstring': return [pick(['You tug the red string round your wrist. A little luck at the tables and the games, the stallholder said.', 'A thread of red. Keeps the bad stuff off, and tips the odds a hair your way at the games.']), null];
+    case 'diamond': return [pick(['The ASCII City Star throws little rainbows all over your hands.', 'Forty carats. The pawn shop won\'t ask questions.', 'You hold it up to the light. Somewhere, an insurance company weeps.']), null];
+    case 'hotelmasterpiece': return ['The Duke of Brie. He looks far too pleased with himself.', null];
+    case 'hotelharbour': return ['Harbor at First Light. The little boats almost float.', null];
+    case 'hotelstilllife': return ['Midnight Supper. A dinner nobody will ever finish.', null];
+    case 'redstring': return [pick(['The red string. A little luck at the games.', 'Tips the odds a hair your way at the games.']), null];
     case 'luckycoin': return [`You flip the lucky coin: ${Math.random() < 0.5 ? 'heads' : 'tails'}. (On you, it nudges the odds at the games.)`, 'click'];
     case 'tigerbalm':
-      if (needs.health >= maxHealth() - 1) return ['You smell the tiger balm. Camphor. You don\'t need it right now.', null];
+      if (needs.health >= maxHealth() - 1) return ['You don\'t need the tiger balm right now.', null];
       it.uses--; needs.health = Math.min(maxHealth(), needs.health + 30);
       if (it.uses <= 0) removeHeld();
       return [`You rub the tiger balm in. It burns, then it doesn't, and everything aches less.${it.uses > 0 ? ` (${it.uses} left)` : ' The tin\'s empty.'}`, null];
-    case 'lantern': return [night > 0.3 ? 'You hold the lantern up. Its warm light spills round you.' : 'A red paper lantern. It\'ll come into its own after dark.', null];
+    case 'lantern': return [night > 0.3 ? 'Its warm light spills round you.' : 'Better after dark.', null];
     case 'firecrackers': {
       if (near.indoors) return ['Not in here!', null];
       it.uses--; if (it.uses <= 0) removeHeld();
@@ -10905,13 +10907,13 @@ function useHeld(near) {
       if (wanted.stars > 0 && !wanted.busted) { // the cops wheel round toward the noise, and lose you for a moment
         const an = Math.random() * Math.PI * 2;
         wanted.seen = false; wanted.lastX = worldCoord(px + Math.cos(an) * 2.5); wanted.lastY = worldCoord(py + Math.sin(an) * 2.5); wanted.hideT += 6;
-        return ['BANG BANG BANG BANG! You toss the firecrackers and slip away while every cop on the street turns toward the racket.', 'kick'];
+        return ['BANG BANG BANG BANG! The cops all look the other way.', 'kick'];
       }
       for (const p of people) if (!p.hidden && Math.hypot(rel(p.x - px), rel(p.y - py)) < 0.8) p.talk = 3;
-      return [pick(['BANG BANG BANG! Everyone nearby jumps out of their skin.', 'A string of firecrackers goes off at your feet. Somewhere a car alarm joins in.']) + (it.uses > 0 ? ` (${it.uses} left)` : ''), 'kick'];
+      return [pick(['BANG BANG BANG! Everyone jumps.', 'BANG BANG BANG! A car alarm joins in.']) + (it.uses > 0 ? ` (${it.uses} left)` : ''), 'kick'];
     }
     case 'telescope': fx.telescope=!fx.telescope;return [fx.telescope?'You raise the telescope. Q lowers it.':'You lower the telescope.',null];
-    case 'goldfish': return [pick(['You hold the bag up to the light. The goldfish looks at you, then at the city, unimpressed.', 'The goldfish does a lap of its bag. Then another.', 'You name the goldfish. It doesn\'t react, but you know.']), null];
+    case 'goldfish': return [pick(['The goldfish looks unimpressed.', 'The goldfish does a lap of its bag. Then another.', 'You name the goldfish. It doesn\'t react, but you know.']), null];
     case 'mysterybox': { // open it: something from the pile, nobody said what
       removeHeld();
       const id = pickWeighted(MYSTERY_BOX);
@@ -10949,8 +10951,8 @@ function shakeGlobe() {
 // (winter brings snow, spring melts it). The gears need a little while before they'll turn again
 const ORRERY_REST = 12;
 let orreryT = -99;
-const ORRERY_LINE = { spring: 'The sun swings low and climbs again. Green comes back to the trees.', summer: 'The little brass sun burns brighter. It\'s summer.',
-  autumn: 'The planets tick round. Leaves turn, all over the city at once.', winter: 'The gears grind round to the shortest day. The air goes cold. Winter.' };
+const ORRERY_LINE = { spring: 'The trees turn green. It\'s spring.', summer: 'The little brass sun burns brighter. It\'s summer.',
+  autumn: 'The leaves turn. It\'s autumn.', winter: 'The air goes cold. It\'s winter.' };
 function turnOrrery() {
   if (T - orreryT < ORRERY_REST) return ['The gears are still settling.', null];
   orreryT = T; seasonShift++; wTimer = 0; // (and the sky catches up)
@@ -12829,7 +12831,7 @@ function stepMarket() {
 // buying and selling: [ok, what happened]
 function buyShares(sym, n) {
   const s = stockBy(sym), cost = Math.round((s.price * n + TRADE_FEE) * 100) / 100;
-  if (!marketOpen()) return [false, "The market's closed. It opens at 9:30, Monday to Friday."];
+  if (!marketOpen()) return [false, "Market closed. Opens 9:30, Monday to Friday."];
   if (money < cost) return [false, `That's ${fmt$(cost)} with the fee. You have ${fmt$(money)}.`];
   pay(cost);
   const h = shares[sym] || (shares[sym] = { n: 0, cost: 0 });
@@ -12838,7 +12840,7 @@ function buyShares(sym, n) {
 }
 function sellShares(sym, n) {
   const s = stockBy(sym), h = shares[sym];
-  if (!marketOpen()) return [false, "The market's closed. It opens at 9:30, Monday to Friday."];
+  if (!marketOpen()) return [false, "Market closed. Opens 9:30, Monday to Friday."];
   if (!h || h.n < 1) return [false, `You don't own any ${sym}.`];
   n = Math.min(n, h.n);
   const avg = h.cost / h.n, got = Math.round((s.price * n - TRADE_FEE) * 100) / 100, gain = (s.price - avg) * n;
@@ -13111,7 +13113,7 @@ function roomSearchLead(dt) {
       }
     }
   }
-  if (roomLead && !roomLead.warned && roomLead.arriveAt - T < 6 && roomLead.arriveAt - T > ROOM_ENTRY_DELAY) { roomLead.warned = true; say('Sirens, right outside. Car doors. They\'re coming in.', 3); }
+  if (roomLead && !roomLead.warned && roomLead.arriveAt - T < 6 && roomLead.arriveAt - T > ROOM_ENTRY_DELAY) { roomLead.warned = true; say('Police outside. They\'re coming in.', 3); }
   if (roomLead && T >= roomLead.arriveAt) {
     for (let i = 0; i < roomLead.count; i++)
       roomCops.push({ x: roomLead.door[0], y: roomLead.door[1], targetX: wanted.roomX, targetY: wanted.roomY, path: [], pathT: 0, searchT: 0, searchI: 0, sees: false });
@@ -14164,7 +14166,7 @@ function stepAvgCams(car) {
       const gAl = from ? z.len : 0;
       if (Math.abs(al - gAl) < SPEEDCAM.gate && (from ? dir < 0 : dir > 0)) {
         avgRun = { zone: z, from, t0: T };
-        say(`Average speed check: 50 km/h for the next ${z.len * 10} m.`, 3);
+        say(`Average speed check: 50 km/h for ${z.len * 10} m.`, 3);
         return { why: 'start', zone: z.id };
       }
     }
@@ -14200,16 +14202,16 @@ function speedCamCaught(c, car, avgKmh = null, avgStreet = '') { // (avgKmh: an 
   const kmh = avgKmh ?? camKmh(car.v), street = avgStreet || streetName(c.x, c.y) || 'the street', amt = camFine(kmh);
   const what = avgKmh != null ? 'Average speed' : 'Flash';
   if ((car.patrol || car.ev) && car.siren) return { why: 'duty', kmh }; // (on a call, lights going: no fine)
-  if (!car.owned) { say(`${what}: ${kmh} km/h on ${street}. Not your car: the fine goes to whoever it's registered to.`, 4); return { why: 'stolen', kmh }; }
+  if (!car.owned) { say(`${what}: ${kmh} km/h on ${street}. Not your car, not your fine.`, 4); return { why: 'stolen', kmh }; }
   camFines.count++;
   if (!camHasHome()) {
     const paid = Math.min(Math.max(0, money), amt); money -= paid; camFines.paid += paid;
     if (paid < amt) camFines.owed.push({ day: dayNum, amt: amt - paid, kmh, street }); // (the rest waits for a home to post it to)
-    say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine${paid ? ', taken from your account' : ''}.`, 4);
+    say(`${what}: ${kmh} km/h in a 50 on ${street}. ${fmt$(amt)} fine${paid ? ' paid' : ''}.`, 4);
     return { why: 'fined', kmh, amt, paid };
   }
   camFines.owed.push({ day: dayNum, amt, kmh, street });
-  say(`${what}: ${kmh} km/h in a 50 on ${street}. A ${fmt$(amt)} fine is in the post to your place.`, 4);
+  say(`${what}: ${kmh} km/h in a 50 on ${street}. ${fmt$(amt)} fine in the post.`, 4);
   return { why: 'posted', kmh, amt };
 }
 // a week overdue and it's half as much again (once): the final notice
@@ -14225,7 +14227,7 @@ function camOpenPost() {
   const left = camFines.owed.slice(k); camFines.owed = left; camFines.paid += paid;
   const owe = left.reduce((t, f) => t + f.amt, 0);
   const letters = (n === 1 ? 'A letter on the mat: a speed camera fine' : `${n} letters on the mat: speed camera fines`) + (late ? ` (${late === n ? (n === 1 ? 'a final notice, with a late fee' : 'final notices, with late fees') : `${late} with a late fee`})` : '');
-  say(paid ? `${letters}. You pay ${fmt$(paid)}${owe ? `; ${fmt$(owe)} more when you have it` : ''}.` : `${letters}, ${fmt$(owe)}. You can't cover it yet.`, 5);
+  say(paid ? `${letters}. Paid ${fmt$(paid)}${owe ? `, ${fmt$(owe)} still owed` : ''}.` : `${letters}, ${fmt$(owe)}. You can't pay yet.`, 5);
   return { paid, owe };
 }
 
@@ -14385,14 +14387,14 @@ function stepStuntJumps() {
 // down off a ramp: d metres past the lip, turned this far from the way it took off, after so long in the air
 function stuntLanded(j, d, turned, air) {
   const need = Math.round(j.need * 10), m = Math.round(d);
-  if (turned > STUNT.turn) { say(`Stunt jump: ${m} m, but you landed sideways. It doesn't count.`, 4); return { ok: false, why: 'sideways', d }; }
+  if (turned > STUNT.turn) { say(`Stunt jump: ${m} m, but you landed sideways.`, 4); return { ok: false, why: 'sideways', d }; }
   if (d < j.need * 10) { say(`Stunt jump: ${m} m. You needed ${need} m.`, 4); return { ok: false, why: 'short', d }; }
-  if (stuntDone.has(j.key)) { say(`Stunt jump: ${m} m, ${air.toFixed(1)} s in the air. You've done this one.`, 4); return { ok: true, again: true, d }; }
+  if (stuntDone.has(j.key)) { say(`Stunt jump: ${m} m, ${air.toFixed(1)} s. Already done.`, 4); return { ok: true, again: true, d }; }
   stuntDone.add(j.key);
   const n = stuntJumps().filter(o => stuntDone.has(o.key)).length, total = stuntJumps().length, all = n >= total;
   const pay = STUNT.pay + (all ? STUNT.all : 0);
   money += pay;
-  say(`STUNT JUMP ${n} of ${total}: ${m} m, ${air.toFixed(1)} s in the air. +${fmt$(pay)}${all ? '. That\'s every one of them.' : ''}`, 6);
+  say(`STUNT JUMP ${n} of ${total}: ${m} m, ${air.toFixed(1)} s. +${fmt$(pay)}${all ? '. All done!' : ''}`, 6);
   if (typeof saveGame === 'function') saveGame();
   return { ok: true, n, total, pay, d };
 }
@@ -14439,7 +14441,7 @@ function towStart(d) {
   const truck = addCar({ type: 'pickup', x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: YEL, towTruck: true, mine: true, parked: false });
   me = truck; truck.player = true; mode = 'drive'; truck.v = 0; a = Math.atan2(s.hy, s.hx); truck.travelA = a; px = truck.x; py = truck.y;
   tow = { truck, yard: [s.x, s.y], calls: 0, earned: 0, call: null, hooked: null, next: 2, last: null };
-  say('You take the tow truck out. Calls will come over the radio.', 4);
+  say('On shift. Calls come over the radio.', 4);
   return true;
 }
 // out of the truck: the shift's over. Whatever's on the hook stays where it is.
@@ -14476,8 +14478,8 @@ function towNewCall() {
   }
   car.towCall = true;
   tow.call = { car, kind, x: car.x, y: car.y, street: streetName(car.x, car.y) || 'a side street' };
-  say(kind === 'yours' ? 'Radio: "Your own car\'s a wreck out there. Bring it in, we\'ll fix it for nothing."'
-    : kind === 'wreck' ? `Radio: "Burnt-out car on ${tow.call.street}. Get it off the street."` : `Radio: "Breakdown on ${tow.call.street}. Bring it in."`, 5);
+  say(kind === 'yours' ? 'Radio: "Bring your own wreck in. We\'ll fix it free."'
+    : kind === 'wreck' ? `Radio: "Burnt-out car on ${tow.call.street}."` : `Radio: "Breakdown on ${tow.call.street}."`, 5);
   return tow.call;
 }
 
@@ -14495,7 +14497,7 @@ function towHook() {
   c.towed = tow.truck; c.parked = true; c.loose = false; c.v = 0; c.player = false;
   tow.hooked = { car: c, end, from: [c.x, c.y], axle: [c.x - c.hx * end * (TOW.lead - l), c.y - c.hy * end * (TOW.lead - l)] };
   towFollow(); // (onto the hitch)
-  say('Hooked. The boom whines and it lifts. Back to the yard.', 3);
+  say('Hooked. Back to the yard.', 3);
   return true;
 }
 function towUnhook() {
@@ -14562,7 +14564,7 @@ function towDeliver() {
   else { const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
   money += pay_; tow.earned += pay_; tow.calls++; tow.call = null;
   tow.next = TOW.every[0] + Math.random() * (TOW.every[1] - TOW.every[0]);
-  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}, and they'll have your car fixed up by the time you're back.` : `Dropped off. +${fmt$(pay_)}.`, 4);
+  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}. Your car's being fixed.` : `Dropped off. +${fmt$(pay_)}.`, 4);
   return { pay: pay_, dist };
 }
 // E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
@@ -14632,8 +14634,8 @@ function spawnOwnedCar(model, x, y, hx, hy, exact = false) {
 // kerb nearest where you're standing (the nearest of them, if you've bought more than one of a model)
 function giveCarKeys(model) { // into your hands, or if they're full, your storage unit
   const k = { id: 'key_' + model, uses: 0 };
-  if (inv.length < INV_SIZE) { carryItem(k, false); return 'Here are the keys (hold them, Q: it comes to you).'; }
-  stored.push(k); return 'Your bag is full: the keys are in your storage unit.';
+  if (inv.length < INV_SIZE) { carryItem(k, false); return 'Hold the keys and press Q to call it.'; }
+  stored.push(k); return 'Bag full: the keys are in your storage unit.';
 }
 // putting a stolen car in your name: pulled up at an AUTO REPAIR's door in a street car you took, with no stars on you.
 // It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
@@ -14645,34 +14647,34 @@ const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.p
   && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
 function registerCar(c) { // -> [done, what to say]
   if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
-  if (wanted.stars) return [false, '"Not while the police are looking for it." Lose the heat first (a respray will).'];
+  if (wanted.stars) return [false, 'Lose the heat first (a respray works).'];
   const fee = registerFee(c), m = carModelOf(c);
-  if (!pay(fee)) return [false, `"Papers are ${fmt$(fee)}." You can't cover it.`];
+  if (!pay(fee)) return [false, `You can't afford the papers (${fmt$(fee)}).`];
   c.owned = true; c.model = m; owned.cars.push(c);
-  return [true, `New plates and a registration in your name, no questions asked (${fmt$(fee)}). The ${ITEMS[m].name}'s yours (C on your map). ${giveCarKeys(m)}`];
+  return [true, `The ${ITEMS[m].name} is yours (${fmt$(fee)}). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
 }
 function summonCar(model) {
   const name = ITEMS[model].name, all = owned.cars.filter(c => c.model === model && !c.player), mine = all.filter(c => !c.impound), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
-  if (!mine.length && all.length) return [`You press the fob. Nothing comes. Your ${name}'s clamped in the police impound, outside the station: pay the release fee there.`, 'click']; // (impound.js)
-  if (!mine.length) return [`You press the fob. Nothing. Wherever your ${name} is, it isn't listening.`, 'click'];
-  if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try it out on the street.' : 'Not from up here. Try it down on the street.', null];
+  if (!mine.length && all.length) return [`Your ${name} is in the police impound. Pay the fee at the station.`, 'click']; // (impound.js)
+  if (!mine.length) return [`No answer from your ${name}.`, 'click'];
+  if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try the street.' : 'Not from up here. Try the street.', null];
   const here = mine.find(c => dist(c) < 2 && !c.wrecked && c.fireT == null); // (a wreck, even right here, goes to the garage)
-  if (here) { here.fobBlinkAt = T; return [`Your ${name}'s right here. Its lights blink at you.`, 'click']; }
+  if (here) { here.fobBlinkAt = T; return [`Your ${name} is right here.`, 'click']; }
   const c = mine.reduce((b, c) => dist(c) < dist(b) ? c : b), l = laneNear(px, py);
   if(worldReady&&!ROAD[idx(Math.floor(l.x),Math.floor(l.y))])return ['No road nearby. Try the fob from a street.','click'];
   let towed = '';
   if (c.wrecked || c.fireT != null) { // a burnt-out shell: the garage tows it in and puts it right, for a price
-    if (!pay(TOW_FEE)) return [`Your ${name}'s a wreck. The garage wants ${fmt$(TOW_FEE)} to tow it in and fix it, and you're short.`, 'click'];
-    repairCar(c); towed = ` The garage towed what was left of it and put it right (${fmt$(TOW_FEE)}).`;
+    if (!pay(TOW_FEE)) return [`You can't afford to tow and fix your ${name} (${fmt$(TOW_FEE)}).`, 'click'];
+    repairCar(c); towed = ` Towed and fixed (${fmt$(TOW_FEE)}).`;
   }
   for (const s of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4]) { // along the kerb to a gap between parked cars
     c.x = worldCoord(l.x + l.hx * s); c.y = worldCoord(l.y + l.hy * s); c.hx = l.hx; c.hy = l.hy; c.v = 0; parkCar(c);
     if (!cars.some(o => o !== c && Math.hypot(rel(o.ex - c.x), rel(o.ey - c.y)) < 0.5)) break;
   }
-  return [`You press the fob. A minute later your ${name} rolls up at the curb, lights blinking.${towed}`, 'click'];
+  return [`Your ${name} rolls up at the curb.${towed}`, 'click'];
 }
 // the nearest apartment building to (x, y) that isn't yours already, within a few blocks: its cell index
 const homeRoomKind = kind => kind === 'home_island' ? 'islandhome' : kind === 'home_belle' ? 'bellehome' : kind === 'home_loft' ? 'loft' : 'home';
@@ -14735,7 +14737,7 @@ function buyProperty(id, x, y) {
   if (it.kind === 'car') {
     if (!pay(it.price)) return [false, `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
     const l = laneNear(x, y); spawnOwnedCar(id, l.x, l.y, l.hx, l.hy);
-    return [true, `You buy ${aOrSome(it.name)}. It's parked out front (C on your map). ${giveCarKeys(id)}`];
+    return [true, `You buy ${aOrSome(it.name)}. It's out front. ${giveCarKeys(id)}`];
   }
   const cell = id === 'home_island' ? cityPlaceCell('fern-house') : freeHomeNear(x, y, id === 'home_belle' ? 'belle' : null);
   if (id === 'home_island' && (cell < 0 || homeAt(SHOP[cell]))) return [false, 'Fern House is already owned.'];
@@ -14811,11 +14813,11 @@ function impoundTow(got) { // (after you're out of it: outOfCar)
   return done.length ? ` Your ${done.map(impoundName).join(' and your ')} ${done.length > 1 ? 'are' : 'is'} in the police impound (${fmt$(IMPOUND.fee)} to get ${done.length > 1 ? 'each' : 'it'} back).` : '';
 }
 // at the clamped car: E pays the release fee
-const impoundPrompt = c => `E: pay the release fee for your ${impoundName(c)} (${fmt$(c.impound.fee)})`;
+const impoundPrompt = c => `E: release your ${impoundName(c)} (${fmt$(c.impound.fee)})`;
 function impoundUse(c) {
-  if (!pay(c.impound.fee)) return say(`The release fee's ${fmt$(c.impound.fee)}. You're short.`, 3);
+  if (!pay(c.impound.fee)) return say(`You can't afford the release fee (${fmt$(c.impound.fee)}).`, 3);
   delete c.impound;
-  say(`You pay the ${fmt$(IMPOUND.fee)} release fee. An officer comes out, unlocks the clamp and hands you a receipt. "Drive carefully."`, 4);
+  say(`Paid the ${fmt$(IMPOUND.fee)} release fee. "Drive carefully."`, 4);
   if (typeof saveGame === 'function') saveGame();
 }
 // ===== boats of your own: at the marina (world.js lays out its jetty) you can rent one by the trip, buy one outright
@@ -14862,7 +14864,7 @@ function nearBoat() {
 const nearOffice = () => mode === 'walk' && Math.abs(rel(px - MARINA.office.x)) < 0.8 && Math.abs(rel(py - MARINA.office.y)) < 0.6;
 const boatTitle = b => `the ${BOAT_KINDS[b.kind].name} '${b.name}'`;
 function marinaPrompt() {
-  if(oceanFrozen() && (mode==='sea'||nearBoat()||nearOffice()))return mode==='sea'?'FROZEN OCEAN · E: step off onto the ice':'MARINA: frozen in for winter. Ice skate shops beside the jetty.';
+  if(oceanFrozen() && (mode==='sea'||nearBoat()||nearOffice()))return mode==='sea'?'FROZEN OCEAN · E: step off onto the ice':'MARINA: frozen in. Ice skates sold by the jetty.';
   if (mode === 'sea') {
     const k = BOAT_KINDS[sea.kind];
     if (landingSpot(sea)) return Math.abs(sea.v) > 0.25 ? 'Slow down to step off' : `E: tie up and step off${sea.hired && inMarina(sea.x, sea.y) ? ' (return rental)' : ''}`;
@@ -14870,7 +14872,7 @@ function marinaPrompt() {
     return typeof TOUCH !== 'undefined' && TOUCH ? `stick: throttle / helm; full forward: cruise; back: brake   ${speed}` : `W throttle | Shift: cruise | S brake / astern | A/D steer | mouse: look around | V: camera   ${speed}`;
   }
   const b = nearBoat();
-  if (!b) return nearOffice() ? (marinaOpen() ? 'MARINA: boats by the trip or to buy, down on the jetty.' : 'MARINA: shut. Open 7am till 9pm.') : '';
+  if (!b) return nearOffice() ? (marinaOpen() ? 'MARINA: rent or buy boats on the jetty' : 'MARINA: shut. Open 7am till 9pm.') : '';
   const k = BOAT_KINDS[b.kind], nm = boatTitle(b);
   if (b.deal === 'mine' || b.deal === 'stolen') return `E: take ${nm} out`;
   if (b.deal === 'rent' && b.hired) return `E: continue your trip in ${nm}`;
@@ -14882,32 +14884,32 @@ function useMarina() { // true if E did something
   if (mode === 'sea') { leaveBoat(); return true; }
   const b = nearBoat();
   if (!b) return false;
-  if(oceanFrozen()){say('The ocean is frozen. Boats stay tied up until spring.',3);return true;}
+  if(oceanFrozen()){say('Frozen in. No boats until spring.',3);return true;}
   const k = BOAT_KINDS[b.kind];
-  if (b.deal === 'rent' && b.hired) { boardBoat(b); say(`You cast off. Return the '${b.name}' to the marina when you're finished.`, 3); return true; }
+  if (b.deal === 'rent' && b.hired) { boardBoat(b); say(`You cast off. Return the '${b.name}' to the marina.`, 3); return true; }
   if (b.deal === 'mine' || b.deal === 'stolen') { boardBoat(b); say(b.deal === 'mine' ? `You cast off the '${b.name}'.` : 'Back at the helm of your ill-gotten boat.', 3); return true; }
-  if (b.deal === 'private') { say("Somebody's boat. Not for hire. (L to hotwire it, if you're that kind of person.)", 3); return true; }
+  if (b.deal === 'private') { say("Not for hire. (L: hotwire it)", 3); return true; }
   if (!marinaOpen()) { say('The marina\'s shut. Open 7am till 9pm.', 3); return true; }
   if (b.deal === 'rent') {
     if (!pay(k.rent)) { say(`That's ${fmt$(k.rent)} for the trip.`); return true; }
     b.hired = true; boardBoat(b);
     const controls = typeof TOUCH !== 'undefined' && TOUCH ? 'Stick to steer; full forward to cruise, back to brake.' : 'W to go, A/D to steer. Hold Shift to cruise; S to brake.';
-    say(`"Have her back in one piece." Return the ${k.name} to the marina when you're finished. ${controls}`, 5);
+    say(`Return the ${k.name} to the marina when you're done. ${controls}`, 5);
     return true;
   }
   if (!pay(k.price)) { say(`The '${b.name}' is ${fmt$(k.price)}. You have ${fmt$(money)}.`, 3); return true; }
   b.deal = 'mine';
-  say(`Sold! The '${b.name}' is yours. She stays tied up wherever you leave her. E to take her out.`, 4);
+  say(`The '${b.name}' is yours. E: take her out.`, 4);
   return true;
 }
 function stealBoat() { // L beside a boat that isn't yours: true if it did
   const b = nearBoat();
   if (!b || b.deal === 'mine' || b.deal === 'stolen' || b.hired) return false;
-  if(oceanFrozen()){say('Frozen in. You cannot drive a boat on the ice.',3);return true;}
+  if(oceanFrozen()){say('Frozen in.',3);return true;}
   b.deal = 'stolen'; b.hired = false;
   const seen = crime('boattheft', b.x, b.y);
   boardBoat(b);
-  say(`You pry the panel off, twist two wires together, and the engine coughs into life.${seen === 'cop' ? ' A whistle blows on the promenade.' : seen ? ' Somebody on the jetty is on the phone.' : ''}`, 4);
+  say(`Hotwired.${seen === 'cop' ? ' A cop saw you.' : seen ? ' Somebody\'s calling it in.' : ''}`, 4);
   return true;
 }
 function boardBoat(b) {
@@ -14930,15 +14932,15 @@ function leaveBoat() {
   if(oceanFrozen())b.v=0;
   if (Math.abs(b.v) > 0.25) return say('Slow down first.', 2);
   const at = landingSpot(b);
-  if (!at) return say('Nowhere to step off. Pull up alongside a jetty or the sea wall.', 3);
+  if (!at) return say('Pull up to a jetty or the sea wall.', 3);
   a = Math.atan2(rel(at[1] - b.y), rel(at[0] - b.x)); [px, py] = at; mode = 'walk'; sea = null; b.v = 0;
   if (b.hired) {
     if (inMarina(b.x, b.y)) {
       const s = SLOTS[b.slot];
       b.hired = false; Object.assign(b, { x: s.x, y: s.y, hx: s.hx, hy: s.hy });
       say('You tie her up and hand the keys back.', 3);
-    } else say(`You tie up the '${b.name}'. She's waiting for your return trip.`, 3);
-  } else say(b.deal === 'mine' ? `You tie up the '${b.name}'. She'll be here when you get back.` : 'You tie her up and walk away whistling.', 3);
+    } else say(`'${b.name}' tied up. It's still your rental.`, 3);
+  } else say(b.deal === 'mine' ? `'${b.name}' tied up.` : 'You tie her up and walk away whistling.', 3);
 }
 // out on the water: nothing solid at the hull's corners (the shore, a jetty, a bridge, a moored boat)
 const navigable = (x, y, allowIce = false) => (allowIce || !oceanFrozen()) && seaAt(x, y) && (isWater(x, y) || !!roadBridgeAt(x,y) || !!airportBridgeAt(x,y)) && !roadBridgePierAt(x,y);
@@ -15073,9 +15075,9 @@ function winterIcePrompt() {
   const shop=nearWinterSkateShop();
   const lace=mode==='walk'&&heldItem()?.id==='iceskates'&&!iceSkatesOn();
   if(shop)return `E: ${shop.name.toLowerCase()} · ice skates ${fmt$(ITEMS.iceskates.price)}${lace?' | Q: lace up':''}`;
-  if(lace)return 'Q: lace up your ice skates · glide, carve and brake on winter ice';
+  if(lace)return 'Q: lace up your ice skates';
   if(mode!=='walk'||!oceanIceAt(px,py))return '';
-  return iceSkatesOn()?'ICE SKATING · WASD: push / carve | Shift: sprint | C: brake | Space: jump':'SLIPPERY ICE · walk carefully · winter skate shops beside the marina jetty';
+  return iceSkatesOn()?'ICE SKATING · WASD: push / carve | Shift: sprint | C: brake | Space: jump':'SLIPPERY ICE · skates sold by the marina jetty';
 }
 // Acceleration follows the camera, but velocity takes time to turn. Releasing
 // input coasts; opposite input scrubs speed before pushing in the new direction.
@@ -15132,7 +15134,7 @@ function stepWinterOcean() {
     }
   }
   [px,py]=shore||[MARINA.x,MARINA.y0];body.mx=body.my=body.z=body.vz=0;body.seat=null;
-  say('The winter ice thaws. You make it safely back to shore.',4);
+  say('The ice thaws. You make it back to shore.',4);
 }
 // ===== fishing. A rod from the bait and tackle hut at the foot of the Sunset Pier (props.js puts the hut up,
 // fishing-render.js draws it and everything on the line), and any water you can stand beside: the bay off the sea
@@ -15264,7 +15266,7 @@ function rodUse(near) {
   const it = heldRod();
   if (near.indoors) return ['Not in here.', null];
   if (afloat() && boatSpeed() > 0.12 && !fishing) return ['Not while she\'s moving. Ease off and let her drift.', null];
-  if (afloat() && third) { third = false; return ['You settle in over the side with the rod. (V: the view from behind again, and the line comes in)', null]; }
+  if (afloat() && third) { third = false; return ['Rod out. (V: stop fishing)', null]; }
   if (!fishingFrom()) return ['Not from up here.', null];
   if (fx.skating) return ['Not while you\'re on the board.', null];
   const f = fishing;
@@ -15320,7 +15322,7 @@ function stepFishing(dt, rnd = Math.random) {
       if (f.water && f.water !== 'ice') { f.st = 'wait'; f.next = biteWait(f.rod, rnd); splash(f.x, f.y, 6, 0.25); fishSfx.push('plop'); f.ring = T; }
       else {
         f.st = 'land'; fishSfx.push(f.water === 'ice' ? 'skitter' : 'ground');
-        say(f.water === 'ice' ? 'The bobber skitters across the ice. The pond is frozen solid.' : pick(['It lands on dry ground. Nothing is biting there.', 'Not even close to the water.', 'You catch some ground. It does not fight.']), 2.5);
+        say(f.water === 'ice' ? 'The pond is frozen solid.' : pick(['That\'s dry land.', 'Not even close to the water.', 'You catch some ground. It does not fight.']), 2.5);
       }
     }
   } else if (f.st === 'wait') { // bobbing: then something comes for it, from somewhere off to one side
@@ -15356,7 +15358,7 @@ function hookPerson(f, p) {
   p.hooked = { t: 0, haul: false }; delete p.flee; delete p.gawk; p.talk = 0; p.wait = 0;
   Object.assign(f, { st: 'hooked', t: 0, who: p, x: p.x, y: p.y, z: walkGround(p.x, p.y) + .11, d: Math.max(f.d, Math.hypot(rel(p.x - px), rel(p.y - py)) + .1) });
   fishSfx.push('ground');
-  say(pick(['You hook someone by the coat. "OW! Hey!"', 'The lure catches a passer-by in the sleeve. "What the-"', 'Right in the jacket. They yelp and spin round.']) + ' (Q: reel them in)', 3);
+  say(pick(['You hook someone by the coat. "OW! Hey!"', 'You hook a passer-by. "What the-"', 'Right in the jacket. They yelp.']) + ' (Q: reel them in)', 3);
 }
 function stepHooked(f, dt) {
   if (f.who && f.who.netPeer) return typeof netHookAnglerStep === 'function' ? netHookAnglerStep(f, dt) : undefined; // (another player on your line: net.js)
@@ -15366,16 +15368,16 @@ function stepHooked(f, dt) {
   const ex = rel(px - p.x), ey = rel(py - p.y), d = Math.hypot(ex, ey);
   if (f.st === 'hooked' && f.t > 4) { // they work it loose
     unhook(p); f.x = p.x; f.y = p.y; f.catch = null; reelIn();
-    say(pick(['They work the hook out of their sleeve and glare at you.', '"Unbelievable." They pull it out and walk off.']), 2.5); return;
+    say(pick(['They pull the hook out and glare at you.', '"Unbelievable."']), 2.5); return;
   }
   if (f.st === 'haul') {
     if (d < .1) { // at your feet: the hook out, and a piece of their mind
       unhook(p); p.talk = 3; fishing = null; fishSfx.push('reel');
-      say(pick(['"Are you out of your MIND?" They yank the hook out and shove it back at you.', '"I am a PERSON, not a FISH." They tug themselves free.', '"Do that again and I\'m calling the cops." They pull the hook out of their coat.']), 3.5);
+      say(pick(['"Are you out of your MIND?"', '"I am a PERSON, not a FISH."', '"Do that again and I\'m calling the cops."']), 3.5);
       return;
     }
     const step = Math.min(d - .09, HOOK_HAUL * dt * (.7 + .3 * Math.sin(T * 9))), nx = worldCoord(p.x + ex / d * step), ny = worldCoord(p.y + ey / d * step);
-    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) { unhook(p); f.catch = null; reelIn(); say('The line snags on the corner and they pull free.', 2); return; } // (a wall in the way)
+    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) { unhook(p); f.catch = null; reelIn(); say('They pull free.', 2); return; } // (a wall in the way)
     p.x = nx; p.y = ny; p.ph = (p.ph || 0) + dt * 5;
   }
   f.x = p.x; f.y = p.y; f.z = walkGround(p.x, p.y) + .11;
@@ -15388,7 +15390,7 @@ function landCatch(f) {
   fishSfx.push('land');
   const competitionBest=recordFishingCompetitionCatch(f);
   if (d.kind === 'cash') { const amt = Math.round((0.5 + Math.random() * 3.5) * 4) / 4; earn(amt); return say(`${d.line} ${fmt$(amt)} in all.`, 4); }
-  if (inv.length >= INV_SIZE) return say(`${d.kind === 'fish' ? `A ${catchName(c)}` : cap(d.name)}. Your bag's full, so back it goes.${competitionBest}`, 3);
+  if (inv.length >= INV_SIZE) return say(`${d.kind === 'fish' ? `A ${catchName(c)}` : cap(d.name)}. Bag full, so back it goes.${competitionBest}`, 3);
   carryItem(c.kg ? { id: c.id, uses: 0, kg: c.kg } : { id: c.id, uses: 0 }, false);
   if (d.kind === 'fish') {
     fishLog.caught++;
@@ -15397,7 +15399,7 @@ function landCatch(f) {
     if (c.kg >= 10) newsEvent('bigfish', px, py, { fish: d.name, kg: c.kg });
     return say(`A ${catchName(c)}.${best && fishLog.caught > 1 ? ' Your biggest yet.' : ''}${competitionBest}`, 3);
   }
-  if (d.kind === 'wish') return say(`A golden koi, ${c.kg}kg, shining like a coin. It looks at you as if it's expecting something. (Q: make a wish)`, 5);
+  if (d.kind === 'wish') return say(`A golden koi, ${c.kg}kg. (Q: make a wish)`, 5);
   return say(d.line, Math.max(3, d.line.length / 20));
 }
 // the golden koi in your hand: Q, and a wish, and back it goes. Something small, and right away
@@ -15409,7 +15411,7 @@ const KOI_WISHES = [
 function koiWish() {
   const w = pick(KOI_WISHES.filter(([, ok]) => ok()));
   removeHeld();
-  return [`You close your eyes and wish. When you open them the koi gives one flick of its tail and is gone. ${w[2]()}`, 'chime'];
+  return [`You make a wish and the koi is gone. ${w[2]()}`, 'chime'];
 }
 // a message in a bottle: somebody's
 const BOTTLE_NOTES = ['"If you are reading this, I have moved. The new address is enclosed." Nothing else is enclosed.',
@@ -15420,9 +15422,9 @@ const readBottle = () => [pick(BOTTLE_NOTES), 'page'];
 // the hut: standing at its hatch on the promenade side
 const nearHut = () => mode === 'walk' && Math.abs(rel(px - FISH_HUT.x - FISH_HUT.hatch)) < 0.2 && rel(FISH_HUT.y - FISH_HUT.hw - py) > 0 && rel(FISH_HUT.y - FISH_HUT.hw - py) < 0.4;
 function hutPrompt() {
-  if (!hutOpen() && (fishingCompetitionOpen() || fishCompetition.round)) return 'E: Friday Fish-off (entry, standings & results)';
-  if (!hutOpen()) return 'BAIT & TACKLE: shut. Open 5am till 8pm.';
-  return `E: bait & tackle (rods, and they buy your catch)${fishingCompetitionOpen()?'   Friday Fish-off: entries open':''}${fishLog.best ? `   your best: ${catchName(fishLog.best)}` : ''}`;
+  if (!hutOpen() && (fishingCompetitionOpen() || fishCompetition.round)) return 'E: Friday Fish-off';
+  if (!hutOpen()) return 'BAIT & TACKLE: closed, open 5am to 8pm';
+  return `E: bait & tackle${fishingCompetitionOpen()?'   Friday Fish-off: entries open':''}${fishLog.best ? `   your best: ${catchName(fishLog.best)}` : ''}`;
 }
 
 // ---- the regulars: a few anglers out at the ends of the piers, along the Lighthouse Walk, at a park pond and on the
@@ -15774,7 +15776,7 @@ const canAimGun = () => (typeof emergencyHoseReady!=='function'||!emergencyHoseR
 const gunAim = () => canAimGun() ? gun.aim : 0;
 const ammoLeft = () => inv.reduce((n, it) => n + (it.id === 'ammo' ? it.uses : 0), 0);
 // what the pawnbroker says, handing it over
-const GUN_SOLD = 'The pawnbroker looks at the door, then at you, and brings a bundle up from under the counter in a rag. "You didn\'t get it here." Left click or Q to fire, hold right click to aim, R to reload.';
+const GUN_SOLD = '"You didn\'t get it here." Q / click: fire   right click: aim   R: reload';
 // R: thumb the rounds in. Done when the time's up (stepGun)
 function reloadGun() {
   const g = heldGun();
@@ -16086,13 +16088,13 @@ function buyWorkshopKit(home) {
   if (!pay(WORKSHOP_KIT_PRICE)) return [false, `The starter kit costs ${fmt$(WORKSHOP_KIT_PRICE)}.`];
   for (const id of ['bench', 'processor', 'packer']) w.owned[id]++;
   w.supplies += 3;
-  return [true, 'A crate arrives: a folding bench, processor, packet press and supplies for three batches. Unpack and place each piece.'];
+  return [true, 'Delivered: bench, processor, press and supplies for three batches. Place each piece.'];
 }
 function buyWorkshopSupplies(home) {
   const w = workshopState(home);
   if (w.supplies > 294) return [false, 'The supply cupboard is full.'];
   if (!pay(WORKSHOP_REFILL_PRICE)) return [false, `Five batches of supplies cost ${fmt$(WORKSHOP_REFILL_PRICE)}.`];
-  w.supplies += 5; return [true, 'Five sealed refill cartridges delivered to the workshop cupboard.'];
+  w.supplies += 5; return [true, 'Five refills added to the workshop cupboard.'];
 }
 function buyWorkshopUpgrade(home, id) {
   const w=workshopState(home), upgrade=WORKSHOP_UPGRADES[id];
@@ -16108,7 +16110,7 @@ function buyWeedEquipment(home, rack = true) {
   if (!pay(price)) return [false,`You need ${fmt$(price)}.`];
   if (rack) w.owned.growrack++;
   w.seeds+=rack?3:5;
-  return [true,rack?'A grow rack and three seed pods arrive. Place the rack, connect power and start growing.':'Five seed pods delivered.'];
+  return [true,rack?'Delivered: a grow rack and three seed pods. Place it and connect power.':'Five seed pods delivered.'];
 }
 function plantWeed(home,rack) {
   const w=workshopState(home);
@@ -16116,12 +16118,12 @@ function plantWeed(home,rack) {
   if (!w.powered) return [false,'Connect workshop power first.'];
   if (!w.seeds) return [false,'Buy seed pods at the cupboard.'];
   w.seeds--; rack.crop={left:WEED_GROW_TIME,tended:false};
-  return [true,'Seed pod planted. Check back to tend the plant once it has sprouted.'];
+  return [true,'Planted. Tend it once it sprouts.'];
 }
 function tendWeed(rack) {
-  if (!rack?.crop || rack.crop.left>50 || rack.crop.left<=0 || rack.crop.tended) return [false,'The plant does not need tending right now.'];
+  if (!rack?.crop || rack.crop.left>50 || rack.crop.left<=0 || rack.crop.tended) return [false,'It doesn\'t need tending yet.'];
   rack.crop.tended=true;
-  return [true,'You tend the plant. This harvest will be premium.'];
+  return [true,'Tended. This harvest will be premium.'];
 }
 function harvestWeed(home,rack) {
   const w=workshopState(home);
@@ -16129,7 +16131,7 @@ function harvestWeed(home,rack) {
   if (inv.length>=INV_SIZE) return [false,'Make room in your bag; the harvest can wait.'];
   const quality=rack.crop.tended?'perfect':'fine', count=4+(w.upgrades.lamp?2:0);
   carryItem({id:'weed',uses:count,q:quality});delete rack.crop;
-  return [true,`${count} ${DRUG_QUALITY[quality]} weed packs harvested. Keep some, store them, or meet the buyer outside.`];
+  return [true,`${count} ${DRUG_QUALITY[quality]} weed packs harvested.`];
 }
 function stepWorkshop(dt) {
   for (const home of owned.homes) {
@@ -16140,10 +16142,10 @@ function stepWorkshop(dt) {
 const workshopBenchReady = (w, bench) => ['processor', 'packer'].every(id => w.parts.some(p => p.id === id && p.bench === bench.key));
 function workshopCanRun(home, bench) {
   const w = workshopState(home);
-  if (!bench || !w.parts.includes(bench) || !workshopBenchReady(w, bench)) return 'Put the processor and packet press on this bench first.';
-  if (!w.powered) return 'Plug the equipment in at the workshop cupboard.';
+  if (!bench || !w.parts.includes(bench) || !workshopBenchReady(w, bench)) return 'Put the processor and press on this bench first.';
+  if (!w.powered) return 'Connect power at the workshop cupboard.';
   if (!w.supplies) return 'The workshop needs refill cartridges.';
-  if (inv.length >= INV_SIZE) return 'Make room in your bag for the finished batch.';
+  if (inv.length >= INV_SIZE) return 'Make room in your bag first.';
   return '';
 }
 function finishWorkshopBatch(home, bench, quality) {
@@ -16153,11 +16155,11 @@ function finishWorkshopBatch(home, bench, quality) {
   workshopState(home).supplies--;
   const count = { perfect: 6, fine: 4, burnt: 2 }[quality] + (workshopState(home).upgrades.press ? 2 : 0);
   carryItem({ id: 'neon', uses: count, q: quality });
-  return [true, `${count} ${DRUG_QUALITY[quality]} Neon packets sealed. A buyer will wait outside while you carry them.`];
+  return [true, `${count} ${DRUG_QUALITY[quality]} Neon packets sealed. A buyer is waiting outside.`];
 }
 function sellDrugBatch() {
   const count = drugCount(), value = drugValue();
-  if (!count) return [false, 'Nothing to sell. Your stored stock stays at home.'];
+  if (!count) return [false, 'Nothing to sell. Bring stock from home.'];
   for (let k = inv.length - 1; k >= 0; k--) if (ITEMS[inv[k].id]?.kind === 'drug') takeSlot(k);
   earn(value);
   return [true, `${count} packets change hands. ${fmt$(value)} in your pocket.`, value];
@@ -16271,8 +16273,8 @@ function furnishingFit(p,grid,obstacles) {
 }
 // Temporary, deliberately fantastical screen effects. Timers use simulation seconds, never wall-clock time.
 const DRUG_EFFECTS = {
-  weed: { duration: 80, label: 'green haze', line: 'You use a little weed. The city takes a long, warm breath.', sound: 'drag' },
-  neon: { duration: 65, label: 'Neon vision', line: 'You take a Neon packet. The edges of the city start remembering where they were.', sound: 'sip' }
+  weed: { duration: 80, label: 'green haze', line: 'The city takes a long, warm breath.', sound: 'drag' },
+  neon: { duration: 65, label: 'Neon vision', line: 'The edges of the city start to glow.', sound: 'sip' }
 };
 const drugEffects = { weed: 0, neon: 0, weedIn: 0, neonIn: 0, cooldown: 0 };
 ITEMS.joint = {name:'joint',price:0,kind:'smoke',uses:1,weed:true};
@@ -16287,7 +16289,7 @@ function prepareJoint(it) {
   animateHeldUse(it);
   if(it.uses===1) {inv[inv.indexOf(it)]=joint;held=inv.indexOf(joint);}
   else {it.uses--;carryItem(joint);}
-  return ['You take out a joint. Q / left click to light it, then take drags with empty hands.','page'];
+  return ['Q / click: light the joint','page'];
 }
 function takeSmokeDrag() {
   if(fx.smokeKind==='joint') {
@@ -16295,7 +16297,7 @@ function takeSmokeDrag() {
     addDrugEffect('weed',fx.smokeQuality,.15);drugEffects.cooldown=1.2;
   }
   cigTip=1;
-  return [fx.smokeKind==='joint'?'You take a drag of the joint. The city breathes with you.':'You take a drag.','drag'];
+  return [fx.smokeKind==='joint'?'The city breathes with you.':'You take a drag.','drag'];
 }
 function lightJoint(it) {
   if(fx.smoke>0)return takeSmokeDrag();
@@ -16303,7 +16305,7 @@ function lightJoint(it) {
   addDrugEffect('weed',it.q,.75);drugEffects.cooldown=1.2;
   fx.smoke=55;fx.pipe=false;fx.smokeKind='joint';fx.smokeQuality=it.q;cigTip=1;
   removeInventoryAt(inv.indexOf(it));held=-1;
-  return ['You light the joint. Q / left click with empty hands takes a drag.','light'];
+  return ['Lit. Q / click with empty hands: take a drag','light'];
 }
 function consumeDrug(it) {
   const effect=DRUG_EFFECTS[it?.id];
@@ -16911,7 +16913,7 @@ function ferryGround() {
 }
 function ferryStepAshore(stop,x=stop.land[0],y=stop.land[1]) {
   px=x;py=y;mode='walk';ferryRide=null;body.seat=null;body.z=body.vz=0;noteStreet();
-  say(`${stop.name}. The ferry returns; E at this terminal to board again.`,4);
+  say(`${stop.name}. E here to board again.`,4);
 }
 // A navigation disc contains the whole hull, so turns are safe too. Pier
 // rectangles are tested analytically: a thin jetty cannot fall between samples.
@@ -17040,7 +17042,7 @@ function ferrySeatToggle() {
     const s=FERRY_SEATS[k],d=Math.hypot(s.u-ferryRide.u,s.v-ferryRide.v);
     if(d<distance){distance=d;best=k;}
   }
-  if(best<0)return say('Move beside an empty window seat or deck bench.',2);
+  if(best<0)return say('Stand by an empty seat first.',2);
   const s=FERRY_SEATS[best];ferryRide.seat=best;ferryRide.u=s.u;ferryRide.v=s.v;a=ferryShip(ferryRide.id).yaw+s.face;ferrySync();
 }
 function ferrySeatOccupied(id,k) {
@@ -17054,7 +17056,7 @@ function stepFerryRide(dt) {
   if(current.stopped)ferryRide.dockStop=current.stop;
   ferrySync();
   const ship=ferryShip(ferryRide.id),state=ship.stopped?'dock:'+ship.stop:'sail:'+ship.next;
-  if(ferryRide.state&&ferryRide.state!==state)say(ship.stopped?`${FERRY_STOPS[ship.stop].name}. The boarding gate is open for ${FERRY.dwell} seconds.`:`Casting off. Next island: ${FERRY_STOPS[ship.next].name}.`,5);
+  if(ferryRide.state&&ferryRide.state!==state)say(ship.stopped?`${FERRY_STOPS[ship.stop].name}. Gate open for ${FERRY.dwell} s.`:`Next: ${FERRY_STOPS[ship.next].name}.`,5);
   ferryRide.state=state;
   a+=((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*2*dt;
   const f=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),s=(K.KeyD?1:0)-(K.KeyA?1:0);
@@ -17094,9 +17096,9 @@ function ferryPrompt() {
     return `${status} | C: sit / stand${ferryRide.seat!=null&&!oceanFrozen()?' | Space: wait to next island':''}${ferryCafeNear()?' | E: café · food & drinks':ship.stopped&&gate?' | Walk ashore':''}`;
   }
   const stop=nearFerryTerminal();if(!stop)return '';
-  if(oceanFrozen())return 'ISLAND FERRY · winter ice · service resumes in spring';
+  if(oceanFrozen())return 'ISLAND FERRY · closed until spring';
   const next=nextFerry(stop);
-  return `ISLAND FERRY · all five outer islands | E: ${next.wait<.1?'board':'wait & board'} · ${fmt$(FERRY.fare)}${next.wait>.1?` · arrives in ${Math.ceil(next.wait)}s`:''}`;
+  return `ISLAND FERRY | E: ${next.wait<.1?'board':'wait & board'} · ${fmt$(FERRY.fare)}${next.wait>.1?` · arrives in ${Math.ceil(next.wait)}s`:''}`;
 }
 function advanceFerryTimetable(seconds) {
   // Skip a long connection or a seated voyage, with at most one game hour
@@ -17106,27 +17108,27 @@ function advanceFerryTimetable(seconds) {
   if(seconds>.1)for(let n=wakes.length-1;n>=0;n--)if(typeof wakes[n].b==='string'&&wakes[n].b.startsWith('island-ferry:'))wakes.splice(n,1);
 }
 function ferryWaitNextPort() {
-  if(oceanFrozen())return say('The ferry is tied up for winter. You can walk ashore.',3);
-  if(!ferryRide||ferryRide.seat==null)return say('Sit on a window seat or deck bench to wait until the next island.',3);
+  if(oceanFrozen())return say('Tied up for winter. Walk ashore.',3);
+  if(!ferryRide||ferryRide.seat==null)return say('Sit down to skip to the next island.',3);
   const ship=ferryShip(ferryRide.id),seconds=ship.left+(ship.stopped?FERRY_LEGS[ship.stop].seconds:0)+.1;
   advanceFerryTimetable(seconds);ferrySync();
-  say(`${FERRY_STOPS[ferryShip(ferryRide.id).stop].name}. Stand up and use the aft gate to step ashore, or stay for the next island.`,5);
+  say(`${FERRY_STOPS[ferryShip(ferryRide.id).stop].name}. Get off by the aft gate, or stay on.`,5);
 }
 function useFerry() {
   if(mode==='ferry'&&ferryRide) {
     if(ferryCafeNear()){openShop('ISLAND FERRY CAFÉ',['coffee','tea','water','soda','sandwich','onigiri','chips']);return true;}
     const ship=ferryShip(ferryRide.id);
-    if(!ship.stopped){say('Stay aboard until the next island. The café is in the forward lounge.',3);return true;}
-    if(Math.hypot(ferryRide.u+.98,ferryRide.v+.53)>.36){say('The boarding gate is aft on the port side. Follow the yellow deck markings.',3);return true;}
+    if(!ship.stopped){say('You can get off at the next island.',3);return true;}
+    if(Math.hypot(ferryRide.u+.98,ferryRide.v+.53)>.36){say('Get off at the aft gate: follow the yellow markings.',3);return true;}
     ferryStepAshore(FERRY_STOPS[ship.stop]);return true;
   }
   const stop=nearFerryTerminal();if(!stop)return false;
-  if(oceanFrozen()){say('The ocean is frozen. The island ferry returns in spring.',3);return true;}
+  if(oceanFrozen()){say('Frozen in. The ferry returns in spring.',3);return true;}
   if(!pay(FERRY.fare)){say(`The island ferry costs ${fmt$(FERRY.fare)}.`,3);return true;}
   const next=nextFerry(stop);noteStreet();
   advanceFerryTimetable(next.wait);
   ferryRide={id:next.id,u:-.98,v:-.51,seat:null,yaw:stop.yaw};mode='ferry';body.seat=null;body.z=body.vz=0;pitch=0;a=stop.yaw-Math.PI/2;ferrySync();
-  say(`Welcome aboard the Island Belle. Walk through the aft doors for window seating and the café; the open deck is behind you. ${fmt$(FERRY.fare)} paid.`,6);return true;
+  say(`Paid ${fmt$(FERRY.fare)}. Seats and café inside, open deck behind you.`,6);return true;
 }
 function savedFerryJourney() {
   return mode==='ferry'&&ferryRide?{kind:'ferry',id:ferryRide.id,u:ferryRide.u,v:ferryRide.v,seat:ferryRide.seat,clock:mod(T+ferryClockOffset,FERRY.cycle),view:a-ferryRide.yaw,pitch}:null;
@@ -20580,9 +20582,9 @@ function sprayTag() {
   const m = paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face) || (paintMaskBudget = 1, paintMask(tg.cell, lookHit.mx, lookHit.my, tg.face)), along = fract(tg.u);
   let spot = null;
   for (let s = 0; s <= 12 && spot === null; s++) for (const sg of s ? [1, -1] : [1]) { const c = along + sg * s * .02; if (paintClear(m, c - TAG_W / 2, c + TAG_W / 2, tg.z - TAG_H / 2, tg.z + TAG_H / 2)) { spot = c; break; } }
-  if (spot === null) return say('Not over the glass or a door. Find some bare wall.');
+  if (spot === null) return say('Not on glass or doors. Find bare wall.');
   tg.u = worldCoord(tg.u - along + spot);
-  if ((tagIndex.get(tg.cell) || []).some(t => t.face === tg.face && Math.abs(rel(t.u - tg.u)) < TAG_W)) return say('There\'s a tag there already. Find a clean wall.'); // (anyone's)
+  if ((tagIndex.get(tg.cell) || []).some(t => t.face === tg.face && Math.abs(rel(t.u - tg.u)) < TAG_W)) return say('Already tagged. Find a clean wall.'); // (anyone's)
   tags.push({ ...tg, design: Math.random() * designCount | 0 });
   if (tags.length > TAG_MAX) tags.shift(); // (the council scrubs the oldest)
   reindexTags(); netSendTags(); // (and everyone else in a multiplayer room sees it: net.js)
@@ -20590,7 +20592,7 @@ function sprayTag() {
   const empty = --it.uses <= 0;
   if (empty) removeHeld();
   const w = crime('graffiti', px, py);
-  say((w === 'cop' ? '"HEY! You! Drop the can!"' : w === 'reported' ? 'Psssht. Somebody across the street gets their phone out.' : pick(['Psssht. Nice.', 'Psssht. Your mark on the city.', 'Psssht. Nobody saw. Probably.'])) + (empty ? ' The can rattles empty.' : ''), 3);
+  say((w === 'cop' ? '"HEY! You! Drop the can!"' : w === 'reported' ? 'Somebody\'s calling it in.' : pick(['Psssht. Nice.', 'Psssht. Your mark on the city.', 'Psssht. Nobody saw. Probably.'])) + (empty ? ' The can rattles empty.' : ''), 3);
 }
 'use strict';
 // ---- freehand spray paint. Hold the can, face a wall, hold Q: paint goes where you're looking, a soft round dot with
@@ -20686,7 +20688,7 @@ function stepSprayPaint(dt) {
     sprayStroke = { last: null, still: 0, born: T, dist: 0, hiss: 0, crimeT: T };
     const w = crime('graffiti', px, py);
     if (w === 'cop') say('"HEY! You! Drop the can!"', 3);
-    else if (w === 'reported') say('Somebody across the street gets their phone out.', 3);
+    else if (w === 'reported') say('Somebody\'s calling it in.', 3);
   }
   if (T - sprayStroke.crimeT > 6) { sprayStroke.crimeT = T; crime('graffiti', px, py); } // (a long session gets noticed again)
   const dots = [], seed = () => Math.floor(Math.random() * 1e6);
@@ -28285,7 +28287,7 @@ const WALKUP_LANDING = (() => {
 })();
 const walkupTint = r => r.district === 'chinatown' || r.district === 'shotengai' ? RED : GREEN;
 ROOM_DEFS.walkup = { grid: boxRoom(7, 10, { '4,0': 'E', '5,0': 'E' }), light: 0.6, floor: 'checker', ceil: 'pendant', height: 3.4, stairs: WALKUP_STAIRS, ex: 4.85, exReach: 1.2,
-  upPrompt: 'E: up the stairs to the roof', upSay: 'You climb flight after flight, and shoulder open the roof door.',
+  upPrompt: 'E: up the stairs to the roof', upSay: 'The roof.',
   liftWall: (i, u, uStep, z, d, mx, my, L) => { // the roof door, up on the landing, and the sign over it
     const s = WALKUP_STAIRS;
     if (wallText(i, u, uStep, z, d, 'ROOF ^', 4.85, s.rise + 2.2, 0.16, 0.22, C(GREEN, 15))) return;
@@ -28721,9 +28723,9 @@ function courierPrompt() {
   const grab=courierLadderNear();
   if(grab){const {ladder,end}=grab;return `E: grab the ladder (${end==='bottom'?ladder.bottom[2]?'climb up':'up to the roof':ladder.bottom[2]?'climb down':'down to the street'})`;}
   if(mode==='room'&&room.kind==='courier'&&nearKeeper()) {
-    if(courierJob)return 'E: ask the dispatcher about your delivery';
+    if(courierJob)return 'E: ask about your delivery';
     const open=COURIER_ROUTES.filter(courierUnlocked);
-    return open.length>1?'E: read the dispatch board':`E: take a rooftop delivery ($${open[0].pay} + up to $${open[0].bonus} speed bonus)`;
+    return open.length>1?'E: read the dispatch board':`E: rooftop delivery ($${open[0].pay} + up to $${open[0].bonus} bonus)`;
   }
   return '';
 }
@@ -28732,13 +28734,13 @@ function courierUse() {
   if(courierAtRecipient()) {
     const result=finishCourier();saveGame();
     if(result.route.id==='night')courierEncore=true;
-    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no speed bonus: you came by the street)':''}.`,6);
+    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no bonus: you used the street)':''}.`,6);
     return true;
   }
   const nearby=courierLadderNear();
   if(nearby){grabCourierLadder(nearby);return true;}
   if(mode==='room'&&room.kind==='courier'&&nearKeeper()) {
-    if(courierJob)say(`"${courierRoute().directions} If you fall, use the apartment elevators to get back up. The parcel's safe in your courier bag, but the speed bonus is only for couriers who stay on the roofs."`,8);
+    if(courierJob)say(`"${courierRoute().directions} Stay on the roofs for the speed bonus."`,8);
     else {
       const open=COURIER_ROUTES.filter(courierUnlocked);
       if(open.length>1)openCourierBoard();else takeCourier(open[0]);
@@ -28746,13 +28748,13 @@ function courierUse() {
     return true;
   }
   const chat=courierRecipientNear();
-  if(chat){say(chat.id==='night'&&courierEncore?"Nico nods along to his own playing and doesn't stop.":chat.chat,4);return true;}
+  if(chat){say(chat.id==='night'&&courierEncore?"Nico nods and keeps playing.":chat.chat,4);return true;}
   return false;
 }
 function takeCourier(route) {
   if(!startCourier(route.id))return;
   saveGame();
-  say(`"${route.offer}" The parcel goes in your courier bag, leaving your hands free.`,8);
+  say(`"${route.offer}"`,8);
 }
 // The dispatch board appears once a second route is open: every route, its pay and your best time.
 let courierBoardEl=null;
@@ -29780,10 +29782,10 @@ function churchDoor() {
   return Math.abs(lx - 5) < 0.4 && ly > 3.4 && ly < 4 ? { bx: mod(bx, NB), by: mod(by, NB) } : null;
 }
 function enterCathedral(cd) {
-  if (!cathOpen()) return say('The great doors are locked for the night. Open again at 7.', 3);
+  if (!cathOpen()) return say('Locked for the night. Opens at 7.', 3);
   enterRoom('cathedral', { word: 'CATHEDRAL', neon: YEL, ret: [px, py, a], tower: [cd.bx * 8 + 3.5, cd.by * 8 + 3.5], candles: 3 + (Math.random() * 6 | 0),
     line: pick(['Peace be with you.', 'All are welcome here.', 'Mind the step by the font.', 'Evensong is at six, if you\'d like to stay.']) }, [11, CATH_D - 1.6, -Math.PI / 2]);
-  say(pick(['The doors close behind you and the city goes quiet.', 'Cool air, old stone, a hush. Your footsteps echo.']), 3);
+  say(pick(['The city goes quiet behind you.', 'Your footsteps echo.']), 3);
 }
 // inside: what's in reach
 const nearCandles = () => room.kind === 'cathedral' && Math.hypot(px - 19, py - 34.6) < 1.3;
@@ -29795,7 +29797,7 @@ function cathedralPrompt() {
 }
 function useCathedral() { // true if E did something
   if (nearCandles()) {
-    if (!pay(1)) return say('A coin in the box for a candle. You have nothing.'), true;
+    if (!pay(1)) return say('You need a coin for a candle.'), true;
     room.candles = Math.min(24, room.candles + 1);
     say(pick(['You light a candle and watch it catch.', 'A small flame, for someone.', 'You light a candle. It flickers, then holds.']), 3);
     if (actx) [262, 330, 392, 523].forEach((f, k) => tone(actx.currentTime + k * 0.25, f, 1.6, 0.025)); // somewhere, the organ
@@ -29805,7 +29807,7 @@ function useCathedral() { // true if E did something
     mode = 'roof'; roofH = map[idx(Math.floor(room.tower[0]), Math.floor(room.tower[1]))]; px = room.tower[0]; py = room.tower[1]; a = -Math.PI / 2; pitch = -0.1;
     roofLot = roofCells(Math.floor(px),Math.floor(py));
     notePoliceRoofEntry(px, py, room.ret);
-    say('Three hundred and twelve steps. The bell hangs over you and the whole city spreads out below.', 5);
+    say('312 steps up. The whole city below.', 5);
     return true;
   }
   return false;
@@ -30148,7 +30150,7 @@ const nearPachinko = () => mode === 'room' && room.props.find(s => s.pachi && Ma
 const nearCrane = () => mode === 'room' && room.props.find(s => s.crane && Math.abs(px - s.cx) < 0.6 && py > s.cy + 0.4 && py < s.cy + 1.4) || null;
 const nearMahjong = () => mode === 'room' && room.props.find(s => s.mj && Math.hypot(px - s.cx, py - s.cy) < 1.3) || null;
 function shotengaiPrompt() {
-  if (nearMahjong()) return `E: sit in on a hand of mahjong (${fmt$(MJ_BUYIN)} in the pot)`;
+  if (nearMahjong()) return `E: play mahjong (${fmt$(MJ_BUYIN)} buy-in)`;
   const pm = nearPachinko();
   if (pm) return pm.busy ? 'Somebody\'s on this one' : `E: play pachinko (${fmt$(CREDIT)} for 40 balls)`;
   if (room.kind === 'pachinko' && nearKeeper()) return `E: swap tickets for prizes (${tickets} tickets)`;
@@ -30159,7 +30161,7 @@ function shotengaiPrompt() {
 }
 const CAPSULE_RATE = 15;
 function useShotengai() { // true if E did something (and the mahjong tables in the tea houses)
-  if (nearMahjong()) { if (!pay(MJ_BUYIN)) say(`The buy-in's ${fmt$(MJ_BUYIN)}.`); else { startGame('mahjong', 'table'); say('"Sit, sit. Four sets and a pair, yes? We play the simple way here."', 4); } return true; }
+  if (nearMahjong()) { if (!pay(MJ_BUYIN)) say(`The buy-in's ${fmt$(MJ_BUYIN)}.`); else { startGame('mahjong', 'table'); say('"Sit, sit. Four sets and a pair, yes?"', 4); } return true; }
   const pm = nearPachinko();
   if (pm) { if (pm.busy) say('Somebody\'s on this one. He doesn\'t look up.'); else if (!pay(CREDIT)) say(`It's ${fmt$(CREDIT)} for a tray of balls.`); else startGame('pachinko', 'arcade'); return true; }
   if (room.kind === 'pachinko' && nearKeeper()) { openPrizes(); return true; }
@@ -30168,7 +30170,7 @@ function useShotengai() { // true if E did something (and the mahjong tables in 
   if (room.kind === 'capsule' && nearKeeper()) {
     if (!pay(CAPSULE_RATE)) { say(`A pod's ${fmt$(CAPSULE_RATE)}.`); return true; }
     sleep = { t: 0, home: true };
-    say(`Pod ${100 + (Math.random() * 300 | 0)}. You crawl in, pull the blind down and the hum of the air vent puts you straight to sleep.`, 4);
+    say(`Pod ${100 + (Math.random() * 300 | 0)}. You're asleep in a minute.`, 4);
     return true;
   }
   return false;
@@ -30915,8 +30917,8 @@ const nearGacha = () => mode === 'room' && room.props.find(s => s.gacha && Math.
 function turnGacha() {
   if (!pay(GACHA_PRICE)) return say(`It's ${fmt$(GACHA_PRICE)} a go.`);
   const id = pick(GACHA_TOYS);
-  if (carryItem({ id, uses: ITEMS[id].uses || 0 }) < 0) { earn(GACHA_PRICE); return say('Your bag\'s full. You put the coins back in your pocket.'); }
-  say(`Clunk. A capsule rolls out: a ${ITEMS[id].name}!`, 3);
+  if (carryItem({ id, uses: ITEMS[id].uses || 0 }) < 0) { earn(GACHA_PRICE); return say('Your bag is full.'); }
+  say(`A ${ITEMS[id].name}!`, 3);
 }
 function gachaWall(i, u, uStep, z, d, mx, my, L) {
   if (frontWindow(i, u, uStep, z, d, my, L)) return true;
@@ -30978,7 +30980,7 @@ function backroomsSeamFace(i, uStep, z, d, side, mx, my, fog, wc) {
 const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math.floor(worldCoord(x)) === S.x && Math.floor(worldCoord(y)) === S.cy && Math.abs(rel(y - S.y)) < SEAM_HW && rel(x - S.x) < 0.12; };
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
-  say('The wall gives like a curtain. You stumble through, and the hum of the lights closes round you.', 4);
+  say('You stumble through the wall.', 4);
 }
 
 // ---- the place: a maze on a 4m grid (3m rooms, 1m walls), every room reachable from every other (a random spanning
@@ -31236,7 +31238,7 @@ function stepGardens(dt) {
   stepDucks(dt);
   // the bell at closing time
   const inside = inGardens(px, py) && mode === 'walk';
-  if (inside && !gardensOpen(tod) && !stepGardens.rang) { stepGardens.rang = true; say('A bell rings: the Gardens are closing. You can still let yourself out.', 4); }
+  if (inside && !gardensOpen(tod) && !stepGardens.rang) { stepGardens.rang = true; say('The Gardens are closing. You can still get out.', 4); }
   if (gardensOpen(tod)) stepGardens.rang = false;
 }
 // birds are shy: walk within BIRD_SHY of one (cells) and it takes off away from you, up over the trees and out of
@@ -31431,7 +31433,7 @@ function gardensPrompt() {
 }
 function useGardens() { // true if E did something
   if (mode === 'boat') {
-    if (atJetty()) { [px, py] = gw(clamp(boat.gx, JETTY.gx0 + 0.4, JETTY.gx1 - 0.3), JETTY.gy); a = Math.PI; pitch = 0; mode = 'walk'; boat = null; say('You tie the swan up and climb back onto the jetty.', 3); }
+    if (atJetty()) { [px, py] = gw(clamp(boat.gx, JETTY.gx0 + 0.4, JETTY.gx1 - 0.3), JETTY.gy); a = Math.PI; pitch = 0; mode = 'walk'; boat = null; say('Back on the jetty.', 3); }
     else say('Paddle back to the end of the jetty to get out.', 2);
     return true;
   }
@@ -31441,7 +31443,7 @@ function useGardens() { // true if E did something
     const [hx, hy] = gardenLocal(px, py), from = BOATS_PARKED.reduce((m, b, k) => Math.hypot(b[0] - hx, b[1] - hy) < Math.hypot(BOATS_PARKED[m][0] - hx, BOATS_PARKED[m][1] - hy) ? k : m, 0);
     const [sx, sy] = BOATS_PARKED[from]; // (the nearest of the moored ones, nudged out clear of the jetty)
     boat = { gx: sx + 0.25, gy: sy + Math.sign(sy - JETTY.gy) * 0.1, v: 0, from }; mode = 'boat'; a = 0; pitch = -0.05; camYaw = a;
-    say('You step down into a swan boat. Pedal with W, steer with A and D. V to see yourself from behind.', 4);
+    say('W: pedal   A/D: steer   V: camera', 4);
     return true;
   }
   if (nearShed() && gardensOpen(tod)) { startGame('garden', 'shift'); say('"Grab a can. Water the dry ones, pull the weeds. Don\'t let anything die."', 4); return true; }
@@ -31451,8 +31453,8 @@ function useGardens() { // true if E did something
     const [gx, gy] = gardenLocal(px, py);
     const n = throwCrumbs(gx, gy, a);
     if (--it.uses <= 0) removeHeld();
-    say(n ? pick(['You scatter some crumbs on the water. Heads turn all over the lake.', 'Crumbs on the water. The nearest duck is already on its way, the rest not far behind.', 'You toss a handful. There\'s a scramble, and a lot of quacking.'])
-      : 'The crumbs land in the reeds. A duck eyes them from the water.', 3);
+    say(n ? pick(['Ducks look up all over the lake.', 'The nearest duck is already on its way.', 'A lot of quacking.'])
+      : 'A duck eyes the crumbs.', 3);
     return true;
   }
   return false;
@@ -32375,8 +32377,8 @@ function stepMuseum(dt) {
   room.spot = clamp((room.spot || 0) + (seen ? dt * 1.6 : -dt), 0, 1);
   if (seen && room.spot > 0.2 && !room.warned && !room.alarm) { room.warned = true; say('A torch beam swings across you. "...Hello?"', 2); if (actx) playClip('guard-hello', 0.55); }
   if (!seen && room.spot === 0) room.warned = false;
-  if (room.spot >= 1 && !room.alarm) museumAlarm('"HEY! STOP RIGHT THERE!" The guard hits the alarm. Every cop in town is coming: RUN.');
-  if (room.silent && T > room.silent && !room.alarm) museumAlarm('The silent alarm\'s done its job: sirens outside, getting closer. Get out, NOW.');
+  if (room.spot >= 1 && !room.alarm) museumAlarm('"HEY! STOP RIGHT THERE!" Alarm! RUN.');
+  if (room.silent && T > room.silent && !room.alarm) museumAlarm('Silent alarm: police are close. Get out!');
 }
 function museumAlarm(line) {
   room.alarm = true;
@@ -32417,11 +32419,11 @@ function museumUse() {
   if (inv.length >= INV_SIZE) return say('Your bag is full.'), true;
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
-    if (!ok) return museumAlarm('The pick slips, the glass cracks, and every alarm in the building goes off. RUN.');
+    if (!ok) return museumAlarm('The glass cracks. Alarm! RUN.');
     museumStolen[c.id] = true; carryItem({ id: c.id, uses: 0 });
     room.props = room.props.filter(p => p.exhibit !== c.id);
     if (!room.silent && !room.alarm) room.silent = T + 30;
-    say(`The case clicks open. ${c.id === 'diamond' ? 'The ASCII City Star' : 'The Equinox Orrery'} is yours. A tiny red light starts blinking: you have half a minute.`, 5);
+    say(`${c.id === 'diamond' ? 'The ASCII City Star' : 'The Equinox Orrery'} is yours. Silent alarm: 30 s to get out.`, 5);
   });
   return true;
 }
@@ -32592,7 +32594,7 @@ const hotelGalleryEmpty = () => HOTEL_PAINTINGS.every(p => grandHotelStolen[p.id
 function grandHotelPrompt() {
   if (room.kind === 'grandhotelheist') {
     if (nearExit()) return 'E: back to the hotel lobby';
-    if (hotelTrolleyNear()) return room.trolleyUsed ? 'The complimentary cheese has been comprehensively investigated.' : 'E: ring the room-service bell (distract the guards)';
+    if (hotelTrolleyNear()) return room.trolleyUsed ? 'The cheese is gone.' : 'E: ring the bell (distracts the guards)';
     if (room.alarm) return 'ALARM! Get out of the hotel!';
     if (room.silent) return `Silent alarm: ${Math.max(0, Math.ceil(room.silent - T))}s`;
     const painting = hotelHeistPaintingNear();
@@ -32609,31 +32611,31 @@ function grandHotelPrompt() {
 }
 function bookGrandHotelSuite() {
   if (!checkInOpen(tod)) return say('"The Royal Suite checks in from 6pm."', 3);
-  if (!pay(HOTEL_SUITE_RATE)) return say(`"The Royal Suite is ${fmt$(HOTEL_SUITE_RATE)} a night." You can't cover it.`, 4);
+  if (!pay(HOTEL_SUITE_RATE)) return say(`You can't afford the Royal Suite (${fmt$(HOTEL_SUITE_RATE)}).`, 4);
   const lobby = { word: room.word, neon: room.neon, ret: room.ret, cell: room.cell, line: room.line, grandHotel: true, suite: true };
-  say('"The Royal Suite. Please enjoy the view. And please leave the chandeliers."', 4);
+  say('"Enjoy the view. Please leave the chandeliers."', 4);
   sleep = { t: 0, lobby };
 }
 function beginGrandHotelHeist() {
-  if (hotelGalleryEmpty()) return say('The staff door has a fresh lock. The hotel has noticed its missing paintings.', 4);
-  if (!(tod >= 23 || tod < 5)) return say('The night manager gives the staff door a pointed look. "That gallery is closed until 11."', 4);
+  if (hotelGalleryEmpty()) return say('They\'ve changed the lock since the paintings went.', 4);
+  if (!(tod >= 23 || tod < 5)) return say('"That gallery is closed until 11."', 4);
   const lobby = { word: room.word, neon: room.neon, ret: room.ret, cell: room.cell, line: room.line, grandHotel: true };
   enterRoom('grandhotelheist', { word: 'PRIVATE GALLERY', ret: room.ret, lobby, burgled: true, spot: 0 }, [12, 14.6, -Math.PI / 2]);
   if (hotelAlarm) room.silent = hotelAlarm.deadline;
-  say('You slip into the private gallery. Somewhere, a guard jingles a comically large ring of keys.', 5);
+  say('The private gallery. Guards are about.', 5);
 }
 function stealHotelPainting(painting) {
-  if (grandHotelStolen[painting.id]) return say('The painting is gone. The empty frame is still under guard.'), true;
-  if (inv.length >= INV_SIZE) return say('Your bag is full. That frame is not going to fit in a quick slot.'), true;
+  if (grandHotelStolen[painting.id]) return say('The painting is gone.'), true;
+  if (inv.length >= INV_SIZE) return say('Your bag is full.'), true;
   const gallery = room;
   startCrime('lockpick', ok => {
     if (ok === 'abort' || room !== gallery || mode !== 'room') return;
-    if (!ok) { armHotelAlarm(); return say('The frame squeals as it comes loose. A silent alarm starts counting down.', 4); }
+    if (!ok) { armHotelAlarm(); return say('It\'s loose. A silent alarm is counting down.', 4); }
     grandHotelStolen[painting.id] = true; carryItem({ id: painting.id, uses: 0 });
     room.props = room.props.filter(p => p.hotelPainting !== painting.id);
     room.props.push(hotelPortrait(painting));
     armHotelAlarm(); saveGame();
-    say(`${painting.title} comes free. ${room.alarm ? 'The alarm is already ringing: get out!' : `Leave the hotel within ${Math.max(0, Math.ceil(room.silent - T))} seconds to beat the silent alarm.`}`, 6);
+    say(`${painting.title} comes free. ${room.alarm ? 'Alarm! Get out!' : `Silent alarm: ${Math.max(0, Math.ceil(room.silent - T))} s to get out.`}`, 6);
   });
   return true;
 }
@@ -32643,7 +32645,7 @@ function grandHotelUse() {
   if (room.kind === 'grandhotelheist' && hotelTrolleyNear()) {
     if (room.trolleyUsed) return say('Not a crumb left.'), true;
     room.trolleyUsed = true; room.distractedUntil = T + 12;
-    say('DING! "Complimentary cheese?" Both guards stop their rounds and turn towards room service. "Who ordered the cheese?"', 5);
+    say('DING! "Who ordered the cheese?" The guards go to look.', 5);
     return true;
   }
   const painting = hotelHeistPaintingNear();
@@ -32668,7 +32670,7 @@ function stepGrandHotel() {
   hotelAlarm = null;
   room.alarm = true;
   addWanted('heist', ret[0], ret[1], true);
-  say('The Grand Hotel alarm goes off. The police are heading for the gallery.', 5);
+  say('Alarm! Police are on the way.', 5);
 }
 
 function hotelSuiteWall(i, u, uStep, z, d, mx, my, L) {
@@ -32859,7 +32861,7 @@ const nearVip = () => mode === 'room' && room.kind === 'stripclub' && Math.hypot
 const nearStage = () => mode === 'room' && room.kind === 'stripclub' && py < 5.2 && px > 4 && px < 14;
 function tipDancer() {
   if (!pay(5)) return say('You pat your pockets. Nothing.', 2);
-  return say(pick(['You tuck $5 in her garter. She gives you a little wave from the pole.', 'Five bucks on the stage. A spin, just for you.', '$5. The dancer blows you a kiss. Your heart, briefly, is full.']), 3);
+  return say(pick(['$5. She gives you a little wave.', '$5. A spin, just for you.', '$5. She blows you a kiss.']), 3);
 }
 
 // the private dance: you sit, she dances, you keep your hands to yourself. SPACE tips a dollar (the vibe goes up),
@@ -34883,7 +34885,7 @@ function promptText() {
     if (room.kind === 'stadium' && nearKiosk() && !stadiumTV) return 'E: the kiosk (pies & pints)';
     if (room.kind === 'stadium') return (stadiumTV ? 'V: back to your seat   ' : (body.seat ? '' : 'C: sit down   ') + 'V: TV view   ') + 'E: leave the ground';
     const hotelPrompt=hotelAmenityPrompt();if(hotelPrompt)return hotelPrompt;
-    if (room.kind === 'jail' && nearCabbie()) return 'E: talk to your cab driver   (he does not want to talk to you)';
+    if (room.kind === 'jail' && nearCabbie()) return 'E: talk to your cab driver';
     if (room.kind === 'jail') return T < room.until ? `In the cell: ${Math.ceil(room.until - T)}s to go${room.tried ? '' : '   E: try to break out (one chance)'}` : 'E: the guard lets you out';
     if (room.kind === 'train') return room.dest == null
       ? 'Next stop?   ' + room.opts.map((s, n) => `${n + 1}: ${stations[s].name}`).join('   ')
@@ -34909,10 +34911,10 @@ function promptText() {
     if (nearVip()) return `E: a private dance (${fmt$(LAPDANCE)})`;
     if (nearStage()) return 'E: tip the dancer ($5)';
     if (nearClubCigs()) return 'E: cigarette machine';
-    if (atBroker()) return `"Buying or selling?"   E: trade (${marketOpen() ? 'market open' : 'market closed'})`;
+    if (atBroker()) return `E: trade (${marketOpen() ? 'market open' : 'market closed'})`;
     const cs = casinoSpot();
     if (cs) return `E: play ${CASINO_NAMES[cs]} ($5 to $100 a go)`;
-    if (aviaryKeeper()) return T - seedT < 12 ? 'The birds are all over you.' : `"Seed for the birds? Hold it out flat."   E: a cup of seed (${fmt$(1)})`;
+    if (aviaryKeeper()) return T - seedT < 12 ? 'The birds are all over you.' : `E: a cup of seed (${fmt$(1)})`;
     { const sp = shotengaiPrompt(); if (sp) return sp; }
     { const gp = gymPrompt(); if (gp) return gp; }
     if (roomPerson()) return 'E: talk';
@@ -34927,9 +34929,9 @@ function promptText() {
   if (mode === 'roof') {
     const dr = droppedHere(), drop = edgeDrop(), edge = drop ? `edge: ${drop}m drop` : '';
     if (dr) return `E: pick up the ${ITEMS[dr.id].name}`;
-    if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony. The city below.';
-    if (room && room.kind === 'cathedral') return 'The bell tower, 80m up.   E: back down the stairs';
-    if(roofH===EL_TOP&&underEl(py))return 'Elevated tracks: watch for trains. Stairs down at the stations.';
+    if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
+    if (room && room.kind === 'cathedral') return 'E: back down the stairs';
+    if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
     return [onRoofLot() ? 'E: take the stairs down' : 'E: fire escape down', edge].filter(Boolean).join('   ');
   }
   if (mode === 'fair') return fairRidePrompt();
@@ -34954,7 +34956,7 @@ function promptText() {
   if (fishing) return fishPrompt(); // (the line's out: fishing.js)
   if (dr) return `E: pick up the ${ITEMS[dr.id].name}`;
   { const nd = netDropPrompt(); if (nd) return nd; } // (another player's: net.js)
-  if (heldItem() && heldItem().id === 'spraypaint') { const it = heldItem(); return sprayAim() ? `Q (hold): spray | R: color (${SPRAY_NAMES[sprayColourOf(it)]}) | Shift: fat cap   (if the police see, it's vandalism)` : `R: color (${SPRAY_NAMES[sprayColourOf(it)]})   get close to a wall to spray`; }
+  if (heldItem() && heldItem().id === 'spraypaint') { const it = heldItem(); return sprayAim() ? `Q (hold): spray | R: color (${SPRAY_NAMES[sprayColourOf(it)]}) | Shift: fat cap` : `R: color (${SPRAY_NAMES[sprayColourOf(it)]})   get closer to a wall`; }
   const vm = nearMachine();
   if (vm) return `E: ${VENDING[vm.kind].title.toLowerCase()}`;
   const iceLine = winterIcePrompt();
@@ -34988,14 +34990,14 @@ function promptText() {
   const ven = nearVendor();
   if (ven) return `E: buy from the ${ven.type.name.toLowerCase()} cart`;
   if (nearLighthouse()) return 'E: go into the lighthouse';
-  if (churchDoor()) return cathOpen() ? 'E: go into the cathedral' : 'The cathedral: locked for the night (opens at 7)';
+  if (churchDoor()) return cathOpen() ? 'E: go into the cathedral' : 'Cathedral: closed, opens at 7:00';
   { const td = terminalDoor(px, py); if (td >= 0) return td ? 'E: in to the gates' : 'E: into the terminal'; }
   { const tp = towDoorPrompt(); if (tp) return tp; } // (tow-job.js)
   if (lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit)) { // (a shop shut for good is just a shuttered wall)
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return '';
     if (sh.stadium) { const f = stadiumNextFixture(); return f.open ? `E: tickets for ${f.short}${f.live ? ' (on now)' : ', ' + f.when}` : `${f.short}, ${f.when}`; }
-    if(sh.base==='fire')return 'E: enter fire station · firefighter dispatch inside';
+    if(sh.base==='fire')return 'E: enter fire station';
     if (sh.base === 'amb') return 'E: go into the hospital';
     if (sh.base) return `${BASE_KINDS[sh.base].title}: staff only`;
     if (!openAt(sh, tod)) return `${sh.word}: closed, opens at ${sh.hours[0]}:00`;
@@ -35406,7 +35408,7 @@ function useFocusedInteraction(target=interactionFocus()) {
   if(target?.kind==='drop'){say(pickUpDropped(target.who)[1]);return true;}
   if(target?.kind==='person'){talkTo(target.who);return true;}
   if(target?.kind==='room-person'&&target.who.stall){openShop(...target.who.stall);return true;}
-  if(target?.kind==='room-person'&&!target.who.cabbie){if(target.who.videoCustomer)say('“I’m just looking for the documentaries.” They refuse to make eye contact.',4);else talkInRoom();return true;}
+  if(target?.kind==='room-person'&&!target.who.cabbie){if(target.who.videoCustomer)say('“I’m just looking for the documentaries.”',4);else talkInRoom();return true;}
   return false;
 }
 // ---- actions
@@ -35421,7 +35423,7 @@ function tipDriver() {
   if (!me.dest) return say('"Where to first?"');
   if (!pay(TIP)) return say(`You don't have ${fmt$(TIP)} to spare.`);
   me.rush = true;
-  say(pick(['"Hold on to something."', '"You got it, boss." The meter ticks faster than ever.', '"Lights? What lights?"']), 3);
+  say(pick(['"Hold on to something."', '"You got it, boss."', '"Lights? What lights?"']), 3);
 }
 // the driver of a car you've just taken: out onto the sidewalk beside it, shouting, and anyone riding with them (someone
 // from far off stands in for each, dressed as they were in the seat: vehicle-parts.js carSeats)
@@ -35483,13 +35485,13 @@ function leaveCar() {
     a = Math.atan2(rel(py - c.y), rel(px - c.x));
   }
   else if (cabUnmanned(c)) { // nobody up front to pay: you just get out
-    say(c.wrecked || c.fireT != null ? 'You scramble out of the cab. Nobody\'s asking for the fare.' : 'You climb out. The driver\'s gone, and the meter with them.', 3);
+    say(c.wrecked || c.fireT != null ? 'You scramble out of the cab.' : 'You climb out. No fare to pay.', 3);
     c.rider = c.dest = c.arrived = c.rush = false;
   }
   else { // settle up: all of it if you can, everything you've got if you can't
     const fare = Math.round(taxiFare(c.fare) * 100) / 100;
     if (pay(fare)) say(`Fare: ${fmt$(fare)}. Thanks!`);
-    else { const all = money; pay(all); say(`Fare's ${fmt$(fare)}. You've only got ${fmt$(all)}. The driver takes it, muttering.`, 4); }
+    else { const all = money; pay(all); say(`Fare ${fmt$(fare)}. You pay the ${fmt$(all)} you have.`, 4); }
     c.rider = c.dest = c.arrived = c.rush = false; plan(c);
   }
   me = null; mode = 'walk'; look = 0;
@@ -35609,7 +35611,7 @@ function interact() {
       if (hs === 'closet') return openStorage(closet, 'your closet', 'Your closet', '120 spaces. Shared between your apartments; equipment and batches fit too.', null, HOME_STORE_SIZE);
       if (hs === 'workshop') return openWorkshop();
       if (hs === 'terrace') { room.ret = [...FERN_HOUSE.terrace, 0];return leaveRoom(); }
-      if(hs==='shelf')return say('Look at the shelf board where you want to put an item.',3);
+      if(hs==='shelf')return say('Look at a shelf to place an item.',3);
       if (hs === 'stove') { home.fridge ||= []; return openCooking('stove', room.guestHome ? null : home.fridge); }
       if (hs === 'fridge') { home.fridge ||= []; return openStorage(home.fridge, 'the fridge', 'Fridge', 'Food and drinks stay here. Click one to take it out.', isFridgeItem); }
       if (hs === 'pet') {
@@ -35617,20 +35619,20 @@ function interact() {
         if (heldItem() && ['petcat', 'petdog'].includes(heldItem().id) && !home.pets.includes(heldItem().id)) {
           const pet = heldItem().id; takeSlot(held); home.pets.push(pet); saveGame();
           if (actx) sfxUse(pet === 'petcat' ? 'meow' : 'bark');
-          return say(pet === 'petcat' ? 'The cat steps out of its carrier and settles in at home.' : 'The dog bounds out of its carrier and settles in at home.', 3);
+          return say(pet === 'petcat' ? 'Your cat settles in.' : 'Your dog settles in.', 3);
         }
         if (home.pets.length) {
           if (actx) sfxUse(pick(home.pets) === 'petcat' ? 'meow' : 'bark');
           return say('Your pets are happy to see you.', 2);
         }
-        return say('Adopt a pet at the pet shop and bring it home.', 2);
+        return say('Adopt a pet at the pet shop first.', 2);
       }
       if (hs === 'tv' && netHomeTVToggle()) return;
       if (hs === 'tv') { room.tv = !room.tv; const news = room.tv ? tellyNews() : ''; return say(room.tv ? 'The TV flickers on.' + news : 'You switch the TV off.', news ? 6 : 2); }
     }
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) { // up the spiral
       enterRoom('lamproom', { word: 'LAMP ROOM', below: { word: room.word, ret: room.ret, line: room.line } }, [1.6, 4.4, -Math.PI / 4]);
-      return say('Round and round and up and up. The lamp room.', 3);
+      return say('The lamp room.', 3);
     }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? enterRoom('lighthouse', room.below, [4, 5.6, -Math.PI / 2]) : say('The hatch down is in the corner.', 2);
     if (room.kind === 'jail' && nearCabbie()) return talkToCabbie();
@@ -35641,10 +35643,10 @@ function interact() {
       return startCrime('jailbreak', ok => {
         if (ok === 'abort') return say('You lose your nerve. No second chances.', 3);
         const got = game && game.g.hasItems;
-        if (!ok) { room.until += 30; return say(got ? '"Nice try. And put those back." Thirty more seconds for that.' : '"Nice try." Thirty more seconds for that.', 4); }
+        if (!ok) { room.until += 30; return say('"Nice try." 30 more seconds.', 4); }
         room.until = T; leaveRoom();
-        if (got && seized.length) { for (const it of seized.splice(0, INV_SIZE - inv.length)) carryItem(it, false); held = inv.length ? 0 : -1; seized.length = 0; return say('You slip out past the front desk with your things stuffed in your jacket. Nobody saw a thing.', 4); }
-        say('You slip out past the front desk. Nobody saw a thing.', 4);
+        if (got && seized.length) { for (const it of seized.splice(0, INV_SIZE - inv.length)) carryItem(it, false); held = inv.length ? 0 : -1; seized.length = 0; return say('You slip out with your things.', 4); }
+        say('You slip out unseen.', 4);
       });
     }
     if (room.kind === 'museum' && museumUse()) return;
@@ -35654,12 +35656,12 @@ function interact() {
     if (nearTouchPool()) return say(pick(TOUCH_LINES), 3);
     if (room.kind === 'cathedral' && useCathedral()) return;
     if (atBroker()) return startGame('market', 'market');
-    if (nearVip()) { if (!pay(LAPDANCE)) return say(`"Private dances are ${fmt$(LAPDANCE)}, sweetie."`, 3); startGame('lapdance', 'show'); return say('The host pulls the curtain back. You sit. Hands on your knees.', 3); }
+    if (nearVip()) { if (!pay(LAPDANCE)) return say(`"Private dances are ${fmt$(LAPDANCE)}, sweetie."`, 3); startGame('lapdance', 'show'); return say('You take a seat behind the curtain.', 3); }
     if (nearStage()) return tipDancer();
     if (nearClubCigs()) return openShop(VENDING.CIGARETTES.title, VENDING.CIGARETTES.stock);
     const cs = casinoSpot(); // a seat at a table, or a slot machine
     if (cs) return startGame(cs, 'casino');
-    if (aviaryKeeper()) { if (T - seedT < 12) return say('You\'ve still got seed. Hold still.', 2); if (!pay(1)) return say('"A dollar a cup."'); seedT = T; return say('You hold out a cup of seed. A dozen birds land on your arms at once.', 4); }
+    if (aviaryKeeper()) { if (T - seedT < 12) return say('You\'ve still got seed. Hold still.', 2); if (!pay(1)) return say('"A dollar a cup."'); seedT = T; return say('Birds land all over your arms.', 4); }
     if (useShotengai()) return;
     if (nearElevator()) { // up to the roof, standing in the middle of the building you walked into (not the next one's)
       const [mx, my] = room.cell, [cx, cy] = buildingMiddle(mx, my);
@@ -35687,8 +35689,8 @@ function interact() {
     if (room.def.rent && nearKeeper()) return bookRoom();
     if (room.kind === 'hospital' && nearKeeper()) {
       if (needs.health >= maxHealth() - 5) return say(`"${pick(NURSE_LINES)}"`, 3);
-      if (!pay(NURSE_FEE)) return say(`"Treatment's ${fmt$(NURSE_FEE)}, I'm afraid." You can't cover it.`, 3);
-      needs.health = maxHealth(); return say('The nurse cleans you up, checks your eyes with a little light and sends you off with a lollipop. Good as new.', 4);
+      if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
+      needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
@@ -35697,17 +35699,17 @@ function interact() {
   if (mode === 'roof' && droppedHere()) return say(pickUpDropped(droppedHere())[1]);
   if (homeBalconyActive()) {
     if (atHomeBalconyDoor()) { leaveHomeBalcony(); return say('Back through the French doors.',2); }
-    return say('The French doors are behind you. The city carries on below.',2);
+    return say('Your balcony.',2);
   }
   if (mode === 'roof' && room && room.kind === 'cathedral') { mode = 'room'; [px, py] = CATH_TOWER; a = -Math.PI / 2; roofLot = null; roofH = 0; return say('Down and down and round and round.', 2); }
-  if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Find a station platform to board a train or take the stairs down.',3);
-  if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('You clang down the fire escape and drop the last bit to the sidewalk.', 3) : say('No way down from here. Jump, or find another roof.', 3);
+  if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Trains and stairs are at the stations.',3);
+  if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('Down the fire escape.', 3) : say('No way down here. Jump, or try another roof.', 3);
   if (mode === 'roof') { mode = 'room'; px = room.def.ex; py = 1.7; a = Math.PI / 2; roofLot = null; return; }
   if (mode === 'el') return elGetOff();
   if (mode === 'ferry') return useFerry();
   if (mode === 'boat') return useGardens();
   if (mode === 'sea') return useMarina();
-  if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
+  if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'Wait until you\'re at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
   if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
   if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
@@ -35732,8 +35734,8 @@ function interact() {
   if (c && c.v < 0.6) {
     me = c;
     if (c.body === TAXI) {
-      if (cabUnmanned(c)) { me = null; return say(c.wrecked || c.fireT != null ? 'It\'s a wreck. Nobody\'s driving that anywhere.' : 'The cab\'s empty. No driver, no ride.', 3); }
-      if (money < 3) { me = null; return say(`"Cash first, pal." You can't cover the flag fall.`); }
+      if (cabUnmanned(c)) { me = null; return say(c.wrecked || c.fireT != null ? 'It\'s wrecked.' : 'The cab\'s empty. No driver, no ride.', 3); }
+      if (money < 3) { me = null; return say(`"Cash first, pal."`); }
       mode = 'taxi'; c.rider = true; c.hail = false; c.fare = 0; c.dest = null; look = 0;
       a = camYaw = carYaw(c);
     }
@@ -35744,28 +35746,28 @@ function interact() {
       if (pump && !c.owned && !c.mine) {
         c.mine = true; ejectDriver(c);
         const w = crime('steal', c.x, c.y);
-        say(w === 'cop' ? 'A cop saw that.' : 'The driver\'s round the back with the nozzle. You slide in and pull away; the hose drops out of the tank and they\'re left shouting at the pump.', 3);
+        say(w === 'cop' ? 'A cop saw that.' : 'You take the car while they\'re at the pump.', 3);
       } else if (c.owned) { c.parked = false; say(`You get into your ${ITEMS[c.model].name}.`, 2); } // yours, bought and paid for
       else if (c.mine) { c.parked = false; } // your own (stolen) car, where you left it
       else {
         c.mine = true; ejectDriver(c);
         const w = crime('steal', c.x, c.y);
-        say(c.kind==='police'?'The officer scrambles out, radios it in and comes straight after you.':w === 'cop' ? 'A cop saw that.' : 'You drag the driver out. They run off shouting...', 3);
+        say(c.kind==='police'?'The officer calls it in and comes after you.':w === 'cop' ? 'A cop saw that.' : 'You drag the driver out.', 3);
       }
     }
     px = c.ex; py = c.ey;
     return;
   }
   if (pickUpBall()) return say('You pick up the ball.');
-  if (nearWalkedDog()) { const p = nearWalkedDog(); p.talk = 3; return say(pick(['The dog leans into your hand. Its owner smiles: "She likes you."', 'A wet nose, a wag, a happy little snort.', '"He\'s friendly!" He is. Very.', 'The dog rolls straight over for a belly rub. Its owner sighs and waits.']), 3); }
+  if (nearWalkedDog()) { const p = nearWalkedDog(); p.talk = 3; return say(pick(['The dog leans into your hand.', 'A wet nose, a wag, a happy little snort.', '"He\'s friendly!" He is. Very.', 'The dog rolls over for a belly rub.']), 3); }
   if (nearAngler()) return say(pick(ANGLER_TIPS), 4);
   const who = nearPerson();
   if (who) return talkTo(who);
-  if (nearDog()) { task.dog.follow = true; return say('The dog wags its whole body and trots after you.'); }
+  if (nearDog()) { task.dog.follow = true; return say('The dog wags and trots after you.'); }
   const el = nearElStairs();
   if (el && elPass && elPass.st === el.s.stairs[el.tr]) return say('The turnstile\'s open. Up you go.', 2);
-  if (el && !pay(SUBWAY_FARE)) return say(`The turnstile wants ${fmt$(SUBWAY_FARE)}. You don't have it.`);
-  if (el) { elPass = { st: el.s.stairs[el.tr] }; if (actx) sfxUse('click'); return say(`Swipe: -${fmt$(SUBWAY_FARE)}. The turnstile clicks round. Up the stairs to the ${el.s.name} el, ${el.tr ? 'south' : 'north'} platform.`, 3); }
+  if (el && !pay(SUBWAY_FARE)) return say(`You can't afford the fare (${fmt$(SUBWAY_FARE)}).`);
+  if (el) { elPass = { st: el.s.stairs[el.tr] }; if (actx) sfxUse('click'); return say(`Paid ${fmt$(SUBWAY_FARE)}. ${el.s.name}, ${el.tr ? 'south' : 'north'}bound platform.`, 3); }
   const fsp = fairSpot();
   if (fsp) return useFair(fsp);
   const mk = marketSpot();
@@ -35777,10 +35779,10 @@ function interact() {
   const ven = nearVendor();
   if (ven) return openShop(ven.type.name, VENDOR_STOCK[ven.type.name], ven);
   const st = nearStation();
-  if (st && !pay(SUBWAY_FARE)) return say(`The turnstile wants ${fmt$(SUBWAY_FARE)}. You don't have it.`);
+  if (st && !pay(SUBWAY_FARE)) return say(`You can't afford the fare (${fmt$(SUBWAY_FARE)}).`);
   if (st) say(`Swipe: -${fmt$(SUBWAY_FARE)}`);
   if (st) return enterRoom('station', { st: stations.indexOf(st), word: st.name, t0: T - 30, ret: [px, py, a] }, [11.5, 7.6, Math.PI / 2]); // at the foot of the stairs, facing the platform
-  if (nearLighthouse()) return enterRoom('lighthouse', { word: 'LIGHTHOUSE', ret: [px, py, a], line: 'Mind the stairs. Two hundred and twelve of them.' }, [4, 6.2, -Math.PI / 2]);
+  if (nearLighthouse()) return enterRoom('lighthouse', { word: 'LIGHTHOUSE', ret: [px, py, a], line: 'Mind the stairs.' }, [4, 6.2, -Math.PI / 2]);
   const cd = churchDoor();
   if (cd) return enterCathedral(cd);
   const td = terminalDoor(px, py);
@@ -35790,18 +35792,18 @@ function interact() {
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return say('The door is around the front.',2);
     if (sh.stadium) return openStadiumTickets(); // (the Yards ground's turnstiles: stadium.js)
-    if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'The desk sergeant shakes their head. Not for you.', 'Nobody here needs you right now. Good.']));
+    if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'Staff only.', 'Nobody here needs you right now. Good.']));
     if (!openAt(sh, tod)) return say(`Closed. Opens at ${sh.hours[0]}:00.`);
     const home = homeAt(sh), guest = netInviteAt(sh); // (a friend's place you've been invited to: net.js)
     if (guest && (!home || mapWaypoint?.id === 'invite:' + guest.from)) return netEnterAsGuest(guest);
     if (home) {
       const kind = homeRoomKind(home.kind), def = ROOM_DEFS[kind];
       enterRoom(kind, { word: 'HOME', ret: [px, py, a], cell: [home.cell % N, Math.floor(home.cell / N)] }, def.entry);
-      return say('Home. Workshop cupboard by the entrance; 120 spaces in your closet.', 5);
+      return say('Home. The workshop cupboard is by the door.', 5);
     }
-    if (sh.club && !CLUB_BOUNCER.dead && !CLUB_BOUNCER.hidden && wanted.stars) return say('The bouncer folds his arms. "Not with the cops on your tail, pal."', 3);
+    if (sh.club && !CLUB_BOUNCER.dead && !CLUB_BOUNCER.hidden && wanted.stars) return say('"Not with the cops on your tail, pal."', 3);
     if (sh.fee && !(sh.club && (CLUB_BOUNCER.dead || CLUB_BOUNCER.hidden)) && !pay(sh.fee)) return say(`Admission's ${fmt$(sh.fee)}. You're short.`);
-    if (sh.fee && !(sh.club && (CLUB_BOUNCER.dead || CLUB_BOUNCER.hidden))) say(sh.club ? `${fmt$(sh.fee)} cover. The bouncer unhooks the rope. "Look, don't touch."` : `Admission: ${fmt$(sh.fee)}. "${sh.aqua ? 'Enjoy the fishes!' : sh.museum ? 'Enjoy the collection. No flash photography.' : 'Mind the butterflies.'}"`, 3);
+    if (sh.fee && !(sh.club && (CLUB_BOUNCER.dead || CLUB_BOUNCER.hidden))) say(sh.club ? `${fmt$(sh.fee)} cover. "Look, don't touch."` : `Admission: ${fmt$(sh.fee)}. "${sh.aqua ? 'Enjoy the fishes!' : sh.museum ? 'No flash photography.' : 'Mind the butterflies.'}"`, 3);
     const kind = sh.kind === SHOP_APTS ? lobbyKind(lookHit.mx, lookHit.my) : ROOM_FOR[sh.word] || 'store'; // (an apartment building: the way up suits the building, lobbies.js)
     const r = { ...sh, cell: [lookHit.mx, lookHit.my], district: districtAt(lookHit.mx + 0.5, lookHit.my + 0.5), ret: [px, py, a], line: pick(LINES).replace('{}', sh.word) };
     enterRoom(kind, r, [0, 0, -Math.PI / 2]);
@@ -35822,7 +35824,7 @@ function passOut(why) {
   clearWanted(); // (they lost you in the ambulance)
   enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
   wakeT = 3; fade = 1;
-  say(`You come to in a hospital bed. "${why}" A nurse hands you the bill: ${fmt$(bill)}.`, 8);
+  say(`Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
 }
 function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT -= dt; fade = clamp(wakeT / 2, 0, 1); } }
 // the hotel: a night's sleep, from 6pm. Fade out, wake at 7:00 in a room upstairs to a clear morning,
@@ -35832,7 +35834,7 @@ const NURSE_LINES = ['Take a seat, someone will call your name.', 'Fill this in 
 function bookRoom() {
   const rate = ROOM_RATE(room.word);
   if (!checkInOpen(tod)) return say('"Sorry, check-in begins at 6pm."', 4);
-  if (!pay(rate)) return say(`"A room's ${fmt$(rate)} a night." You can't afford it.`, 4);
+  if (!pay(rate)) return say(`You can't afford a room (${fmt$(rate)}).`, 4);
   say(`"Room ${400 + (Math.random() * 60 | 0)}. Sleep well."`, 3);
   sleep = { t: 0, lobby: { word: room.word, neon: room.neon, ret: room.ret, cell: room.cell, line: room.line } };
 }
@@ -35855,7 +35857,7 @@ function stepSleep(dt) {
       enterRoom('hotelroom',{lobby,suite:!!lobby.suite},def.entry);
     } // (at home you wake where you are)
   }
-  if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You nap a while and wake rested. The city kept going without you.' : '7:00. You slept well, and the sky has cleared.', 4); }
+  if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You wake up rested.' : '7:00. Rested, and the sky has cleared.', 4); }
   if (sleep.t > 5) { sleep = null; fade = 0; }
 }
 function leaveRoom() {
@@ -35941,7 +35943,7 @@ function carEjectStep(dt) {
   if (!air) {
     if (!d.landed) { // down on the road: what it cost you
       d.landed = true;
-      if (hurt(d.hurt)) { body.down = null; passOut('Thrown through the windscreen. Somebody called an ambulance. You\'re lucky to be alive.'); return true; }
+      if (hurt(d.hurt)) { body.down = null; passOut('Thrown through the windscreen.'); return true; }
     }
     d.lt = (d.lt || 0) + dt;
     const k = Math.exp(-EJECT.skid * dt); body.mx *= k; body.my *= k;
@@ -35949,7 +35951,7 @@ function carEjectStep(dt) {
   }
   move(body.mx * dt, body.my * dt);
   d.t += dt;
-  if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You pick yourself up off the road. Everything hurts.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
+  if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You get up off the road.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
   return true;
 }
 // how far your eyes are down while you're lying in the road (moves.js eyeLift): flat out once you've landed
@@ -36000,14 +36002,14 @@ function takeEmergencyVehicle() {
     b.out = true;
     const c = addCar({ kind: b.kind, body: EV_BODY[b.kind], x: b.x, y: b.y, hx: -1, hy: 0 });
     makeEvYours(c, b); c.ex = c.x; c.ey = c.y;
-    driveOff(c, b.kind === 'police' ? 'The keys are in it. Of course they are.' : b.kind === 'fire' ? 'You haul yourself up into the cab. It\'s enormous.' : 'You climb into the ambulance. The keys are in it.');
+    driveOff(c, b.kind === 'police' ? 'The keys are in it. Of course they are.' : b.kind === 'fire' ? 'You climb into the cab.' : 'You climb in. The keys are in it.');
     return true;
   }
   const c = nearSceneVehicle();
   if (c) {
     if (c.pursuit || c.patrol || c.returning) takePoliceCar(c);
     makeEvYours(c, c.base);
-    driveOff(c, `The crew's busy. You slide into the ${EV_NAME[c.kind]} and pull away.`);
+    driveOff(c, `You take the ${EV_NAME[c.kind]} while the crew's busy.`);
     return true;
   }
   return false;
@@ -36033,14 +36035,14 @@ const DROP_R = 2, STOP_V = 5 / 36; // drop-off: within 20m, rolling at 5 km/h or
 let job = null; // { trips, earned, next: seconds till someone hails, hail: the person waving, ride: the trip under way }
 
 function startTaxiShift(c) {
-  if(typeof emergencyJob!=='undefined'&&emergencyJob)return say('Finish your emergency shift before taking taxi work.',4);
+  if(typeof emergencyJob!=='undefined'&&emergencyJob)return say('Finish your emergency shift first.',4);
   me = c; mode = 'drive'; c.player = true; c.v = 0; c.hail = false; a = Math.atan2(c.hy, c.hx); px = c.x; py = c.y;
   job = { trips: 0, earned: 0, next: 3, hail: null, ride: null };
-  say('You take the taxi out, light on. Watch for people waving you down.', 4);
+  say('On shift. Look for people waving.', 4);
 }
 function endTaxiShift() { // leaving the car
   if (!job) return;
-  if (job.ride) { dropOff(job.ride.p); say('Your fare climbs out mid-trip, unimpressed. No pay for that one.', 4); }
+  if (job.ride) { dropOff(job.ride.p); say('Your fare gets out. No pay.', 4); }
   else say(`Shift over: ${job.trips} trip${job.trips === 1 ? '' : 's'}, ${fmt$(job.earned)}.`, 4);
   if (job.hail) { job.hail.hailing = false; job.hail.talk = 0; }
   job = null;
@@ -36176,18 +36178,18 @@ function emergencyBase(kind,r=room){
   const at=r?.ret||[px,py];return SERVICES.filter(b=>b.kind===kind).reduce((a,b)=>!a||near(...b.door,...at.slice(0,2))<near(...a.door,...at.slice(0,2))?b:a,null);
 }
 function startEmergencyShift(kind){
-  if(emergencyJob)return say('Finish your current emergency shift at a dispatch desk first.',4);
-  if(wanted.stars)return say('Dispatch cannot sign you on while the police are looking for you.',4);
-  if(room?.evacuating)return say('The building is evacuating. Dispatch is closed.',3);
+  if(emergencyJob)return say('Finish your current shift first.',4);
+  if(wanted.stars)return say('Not while the police want you.',4);
+  if(room?.evacuating)return say('Evacuating. Dispatch is closed.',3);
   const base=emergencyBase(kind);if(!base)return;
-  if(base.out)return say('This station’s vehicle is on a call. Try another station or wait for it to return.',4);
-  if(job||courierJob)return say('Finish your current job before signing on with emergency dispatch.',4);
+  if(base.out)return say('Vehicle out on a call. Wait, or try another station.',4);
+  if(job||courierJob)return say('Finish your current job first.',4);
   base.out=true;
   const c=addCar({kind,body:EV_BODY[kind],x:base.x,y:base.y,hx:-1,hy:0});makeEvYours(c,base);
   c.emergencyShift=true;c.siren=true;c.player=true;
   emergencyJob={kind,car:c,base,calls:0,earned:0,next:2,call:null,hose:false,care:0};
   room=null;mode='drive';me=c;px=c.x;py=c.y;a=Math.PI;pitch=0;look=0;body.seat=null;body.z=body.vz=0;
-  transitSync();say(`${emergencyKindName(kind)} SHIFT · H: siren · E: get out when stopped. Dispatch will radio your first call.`,7);
+  transitSync();say(`${emergencyKindName(kind)} SHIFT · H: siren · E: get out`,7);
 }
 function releaseEmergencyCall(j=emergencyJob){
   if(!j?.call)return;
@@ -36200,7 +36202,7 @@ function releaseEmergencyCall(j=emergencyJob){
 function endEmergencyShift(reason='Shift finished'){
   const j=emergencyJob;if(!j)return;
   releaseEmergencyCall(j);j.hose=false;j.car.emergencyShift=false;j.car.siren=false;
-  emergencyJob=null;say(`${reason}: ${j.calls} call${j.calls===1?'':'s'}, ${fmt$(j.earned)} earned. The vehicle will return to station when clear.`,6);
+  emergencyJob=null;say(`${reason}: ${j.calls} call${j.calls===1?'':'s'}, ${fmt$(j.earned)} earned.`,6);
 }
 function emergencyIncidentAction(f,action,extra={}){
   if(typeof netEmergencyAction==='function'&&netEmergencyAction(f,action,extra))return;
@@ -36222,7 +36224,7 @@ function nextEmergencyCall(){
   if(!f){j.next=4;return;}
   j.call=f;j.started=T;j.care=0;j.claimDue=1;j.rough=0;j.damage=j.car.dmg||0;
   emergencyIncidentAction(f,'claim');
-  say(`DISPATCH · ${f.kind==='medical'?f.caseName:f.kind==='car'?'Vehicle fire':'Building fire'} · Follow the marker. ${j.kind==='amb'?'Park, get out and E beside the patient.':'Park, get out and E beside your engine for the hose.'}`,8);
+  say(`DISPATCH · ${f.kind==='medical'?f.caseName:f.kind==='car'?'Vehicle fire':'Building fire'} · ${j.kind==='amb'?'E beside the patient.':'E beside your engine for the hose.'}`,8);
 }
 const emergencySelf=()=>typeof net!=='undefined'&&net.on?net.selfId:'solo';
 function finishEmergencyCall(){
@@ -36231,8 +36233,8 @@ function finishEmergencyCall(){
   if(ours&&!f.failed){
     const base=j.kind==='amb'?95:f.kind==='building'?140:100,bonus=Math.max(0,Math.round(35-(T-j.started)*.15-j.rough*.4)),paid=base+bonus;
     earn(paid);j.calls++;j.earned+=paid;saveGame();
-    say(`${j.kind==='amb'?'Patient handed over to triage':'Fire out. Scene safe'}. ${fmt$(base)} + ${fmt$(bonus)} response bonus.`,6);
-  }else say(f.failed?'Dispatch: the vehicle was lost. No pay for this call.':'Dispatch: another crew has completed that call.',4);
+    say(`${j.kind==='amb'?'Patient delivered':'Fire out'}. ${fmt$(base)} + ${fmt$(bonus)} bonus.`,6);
+  }else say(f.failed?'Vehicle lost. No pay for this call.':'Another crew took that call.',4);
   j.call=null;j.care=0;j.next=5;j.hose=false;
 }
 function emergencyTarget(){
@@ -36271,10 +36273,10 @@ function emergencyUse(){
   if(f?.kind==='medical'&&!f.out&&f.stage==='waiting'&&near(px,py,f.x,f.y)<.35){
     if(f.assigned!==emergencySelf())return say('Another crew is assigned to this patient.',3),true;
     if(near(j.car.x,j.car.y,f.x,f.y)>1.8)return say('Park your ambulance within 18m first.',3),true;
-    j.care=.001;say('Checking the patient and securing the stretcher… Stay close.',4);return true;
+    j.care=.001;say('Loading the patient. Stay close.',4);return true;
   }
   if(near(px,py,j.car.x,j.car.y)<.6){
-    if(j.kind==='fire'){j.hose=!j.hose;j.care=0;say(j.hose?'Hose ready. Aim at the flames and hold Q or click. J beside the engine: drive.':'Hose stowed. J: drive the engine.',5);}
+    if(j.kind==='fire'){j.hose=!j.hose;j.care=0;say(j.hose?'Hose ready. Hold Q or click: spray. J: drive.':'Hose stowed. J: drive the engine.',5);}
     else enterShiftVehicle();return true;
   }
   return false;
@@ -36293,7 +36295,7 @@ function stepEmergencyJob(dt){
   if(j.care>0){
     if(mode!=='walk'||near(px,py,f.x,f.y)>.4||near(j.car.x,j.car.y,f.x,f.y)>1.8){j.care=0;return;}
     j.care+=dt;
-    if(j.care>=3){emergencyIncidentAction(f,'load');j.care=0;say('Patient secured. E beside the ambulance to drive; follow the hospital marker.',6);}
+    if(j.care>=3){emergencyIncidentAction(f,'load');j.care=0;say('Patient aboard. E: drive to the hospital.',6);}
   }
   if(f.kind==='medical'&&f.stage==='transport'&&mode==='drive'&&me===j.car){
     j.rough+=Math.max(0,(j.car.dmg||0)-(j.damage||0));j.damage=j.car.dmg||0;
@@ -36327,7 +36329,7 @@ function fairPrompt(sp) {
   return `E: ride the ${name} (${fmt$(sp.kind === 'wheel' ? WHEEL_FARE : CAROUSEL_FARE)})`;
 }
 function useFair(sp) {
-  if (!fairOpen()) return say(sp.kind === 'booth' ? 'Shuttered. Come back in the morning.' : 'Chained up for the night. The rides start again at 9.', 2);
+  if (!fairOpen()) return say(sp.kind === 'booth' ? 'Shuttered. Come back in the morning.' : 'Closed for the night. Opens at 9.', 2);
   if (sp.kind === 'booth') {
     const b = sp.b;
     if (b.game) return pay(CREDIT) ? startGame(b.game, 'arcade') : say(`It's ${fmt$(CREDIT)} a go.`);
@@ -36371,7 +36373,7 @@ function endFairRide() {
   else {
     const ps = Math.atan2(rel(py - CAROUSEL.y), rel(px - CAROUSEL.x));
     px = CAROUSEL.x + (CAROUSEL.r + 0.15) * Math.cos(ps); py = CAROUSEL.y + (CAROUSEL.r + 0.15) * Math.sin(ps); a = ps;
-    say('The music winds down. You climb off, a little dizzy.', 3);
+    say('You climb off, a little dizzy.', 3);
   }
 }
 function fairRidePrompt() {
@@ -36434,7 +36436,7 @@ function marketPrompt(o) {
   return `E: ${o.word} stall`;
 }
 function useMarket(o) {
-  if (!nightMarketOpen(tod)) return say(pick(['A tarp\'s roped down over it. The market sets up after dark.', 'Nothing yet. Come back after eight.']), 2);
+  if (!nightMarketOpen(tod)) return say(pick(['Closed. The market opens after dark.', 'Nothing yet. Come back after eight.']), 2);
   if (o.word === 'GOLDFISH') return pay(GOLDFISH_FEE) ? startGame('goldfish', 'arcade') : say(`"${fmt$(GOLDFISH_FEE)} a net, love."`, 2);
   if (o.word === 'FORTUNES') return pay(FORTUNE_FEE) ? say(tellFortune(), 7) : say(`"The spirits want ${fmt$(FORTUNE_FEE)}. So do I."`, 2);
   return openShop(o.word, stockFor('', o.word));
@@ -36476,7 +36478,7 @@ function gymPrompt() {
   if (nearKeeper()) {
     if (trainedOut()) return '"You\'re in the best shape of your life. Go and use it: the ring\'s over there."';
     if (needs.trained === dayNum) return '"Good work today. Same time tomorrow."';
-    return `"Want to get in shape?"   E: an hour with the trainer (${fmt$(GYM_FEE)})`;
+    return `E: train for an hour (${fmt$(GYM_FEE)})`;
   }
   return '';
 }
@@ -36488,9 +36490,9 @@ function gymAct() {
 }
 function trainSession() {
   if (trainedOut()) return say('"Nothing left to build. Go and use it."', 3);
-  if (needs.trained === dayNum) return say('"You\'ve done your work today. Eat, sleep, come back tomorrow."', 3);
-  if (!pay(GYM_FEE)) return say(`"It's ${fmt$(GYM_FEE)} a session." You can't cover it.`, 3);
-  say('"Right. Rope first, then the pads. Let\'s go."', 2);
+  if (needs.trained === dayNum) return say('"That\'s enough today. Come back tomorrow."', 3);
+  if (!pay(GYM_FEE)) return say(`You can't afford a session (${fmt$(GYM_FEE)}).`, 3);
+  say('"Rope first, then the pads."', 2);
   sleep = { t: 0, workout: true }; // (a fade, like a night's sleep: stepSleep hands it to stepWorkout)
 }
 // an hour goes by in a fade to black
@@ -36503,12 +36505,12 @@ function stepWorkout(dt) {
   }
   if (sleep.t > 2.2 && !sleep.said) {
     sleep.said = true;
-    say(sleep.gain ? `An hour of rope, pads and the heavy bag. You ache all over, in a good way. Health up to ${maxHealth()}.` : 'An hour of rope, pads and the heavy bag.', 5);
+    say(sleep.gain ? `Good session. Health up to ${maxHealth()}.` : 'An hour of rope, pads and the heavy bag.', 5);
   }
   if (sleep.t > 3.4) { sleep = null; fade = 0; }
 }
 function startBout() {
-  if (needs.health < RING_MIN_HEALTH) return say('"Not in that state," the trainer says, and stands in the way. "Eat something. Rest up."', 3);
+  if (needs.health < RING_MIN_HEALTH) return say('"Not in that state. Eat something, rest up."', 3);
   startGame('boxing', 'bout', '', { foe: Math.min(boxRank, BOXERS.length - 1), hp: needs.health, max: maxHealth() });
 }
 // the final bell (or the towel): what it cost you, and what it paid
@@ -36521,9 +36523,9 @@ function finishBout(g, quit) {
     if (g.foe >= boxRank) boxRank = Math.min(BOXERS.length, g.foe + 1);
     const how = { KO: 'by knockout', TKO: 'on a stoppage', decision: 'on points' }[res.how] || '';
     const next = champ ? ' You\'re the champion of ASCII City.' : ` Next on the card: ${nextBoxer().name}.`;
-    return say(`You beat ${g.name} ${how}. The purse is yours: ${fmt$(g.purse)}.${next}`, 6);
+    return say(`You beat ${g.name} ${how}. +${fmt$(g.purse)}.${next}`, 6);
   }
-  say({ towel: 'You throw in the towel. No purse.', KO: `${g.name} puts you down for the count. No purse.`, TKO: 'The ref waves it off. No purse.',
+  say({ towel: 'You throw in the towel. No purse.', KO: `${g.name} knocks you out. No purse.`, TKO: 'The ref waves it off. No purse.',
         decision: `The judges give it to ${g.name}. No purse.` }[res.how] || 'No purse.', 5);
 }
 // ===== the police helicopter on screen (crime.js flies it, at 5 stars): aircraft-render.js's helicopter, half as big
@@ -36599,8 +36601,8 @@ function stepChopperSound(dt) {
 let carSmokeT = 0;
 function stepCarDamage(dt) {
   for (const c of stepCarFires(dt)) carBang(c);
-  for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver bails out and runs. E: get out, now!', 4); } // (the driver, out and running; no fare after that)
-  if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
+  for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver ran for it. E: get out!', 4); } // (the driver, out and running; no fare after that)
+  if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Engine fire. Get out!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
   stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
   stepCarSurfaces(dt); // (dust off gravel and sand, turf off the grass; the dash's ICE / OIL / AQUAPLANING)
@@ -36659,15 +36661,15 @@ function carBang(c) {
       tone(at, 40, 0.9, 0.12 * p.gain, 'sawtooth', p.pan);
     }
   }
-  if (c === me && (mode === 'drive' || mode === 'taxi')) { leaveCar(); hurt(45); return say('It goes up with you half out of the door. You hit the tarmac, singed.', 5); }
+  if (c === me && (mode === 'drive' || mode === 'taxi')) { leaveCar(); hurt(45); return say('Blown out onto the tarmac.', 5); }
   if (onFootMode() && mode !== 'room' && d < BLAST_HURT_R) {
     const dead = hurt(BLAST_HURT * (1 - d / BLAST_HURT_R));
-    if (!dead) say(d < 0.5 ? 'The blast throws you off your feet. Your ears are ringing.' : 'The blast knocks you flat.', 3);
+    if (!dead) say(d < 0.5 ? 'Thrown by the blast.' : 'Knocked down by the blast.', 3);
   } else if ((mode === 'drive' || mode === 'taxi') && me && c !== me && d < BLAST_CAR_R) {
     hurt(BLAST_CAR_HURT * (1 - d / BLAST_CAR_R));
-    say('The blast rocks the car. Glass everywhere.', 3);
+    say('The blast hits your car.', 3);
   }
-  if (c.owned) say(`Your ${ITEMS[c.model].name} is a burnt-out shell. The garage will tow it and fix it up (the key fob, ${fmt$(TOW_FEE)}).`, 6);
+  if (c.owned) say(`Your ${ITEMS[c.model].name} is burnt out. Use its key fob to tow and fix it (${fmt$(TOW_FEE)}).`, 6);
 }
 // how big the fireball is at age t (seconds), and how hot (1: white at the heart): the ball, then flames on the wreck
 function blastFire(t) {
@@ -36828,33 +36830,33 @@ function slickFloor(i, wx, wy, d) {
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
-  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
-  if (why === 'seen') return '"Not with the cops watching!" The shutter stays down.';
+  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: garage'; // (garage-ui.js)
+  if (why === 'seen') return '"Not with the cops watching!"';
   if (why === 'wreck') return '';
-  return `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: put it in your name (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
+  return `AUTO REPAIR   E: respray and repair (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: register it (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
 }
 // X at the door, in a car you stole: papers in your name, and it's yours to keep
 function registerKey() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y) || !registrable(me)) return false;
-  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3), true;
+  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!"', 3), true;
   const [ok, line] = registerCar(me);
   say(line, ok ? 6 : 3);
   return true;
 }
 function startRespray() {
   const why = sprayRefusal(me);
-  if (why === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
-  if (why === 'money') return say(`"A respray's ${fmt$(SPRAY_FEE)}." You can't cover it.`, 3);
+  if (why === 'seen') return say('"Not with the cops watching!"', 3);
+  if (why === 'money') return say(`You can't afford a respray (${fmt$(SPRAY_FEE)}).`, 3);
   if (why) return;
   pay(SPRAY_FEE); me.v = 0;
   sleep = { t: 0, spray: true };
-  say('The shutter rolls up and you drive in.', 2);
+  say('You drive in.', 2);
 }
 function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
   sleep.t += dt;
   fade = sleep.t < 1 ? sleep.t : sleep.t < 2 ? 1 : clamp(1 - (sleep.t - 2) / 1.2, 0, 1);
   if (sleep.t >= 1 && !sleep.done) { sleep.done = true; sleep.lost = applyRespray(me); if ((tod += 1 / 6) >= 24) { tod -= 24; dayNum++; } }
-  if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Ten minutes later the shutter rolls up: new paint, the dents knocked out.${sleep.lost ? ' Nobody\'s looking for this car now.' : ''}`, 5); }
+  if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Resprayed and repaired.${sleep.lost ? ' Police lost track of it.' : ''}`, 5); }
   if (sleep.t > 3.2) { sleep = null; fade = 0; }
 }
 
@@ -36864,12 +36866,12 @@ function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
 const CAR_BITS = []; // { kind: 'hubcap' | 'mirror' | 'bumper', x, y, z, vx, vy, vz, yaw, body, t, seed, down }
 const CAR_BITS_MAX = 24, CAR_BIT_LIFE = 120;
 const WOUND_SAY = {
-  radiator: () => 'Steam out of the grille: the radiator\'s holed. It\'s down on power.',
-  wheel: e => `Something bent at the wheel. It pulls to the ${e.side > 0 ? 'right' : 'left'} now.`,
-  mirror: () => '*CRACK* There goes the wing mirror.',
-  hang: () => 'The bumper\'s hanging off, dragging on the road.',
-  bumper: () => 'The bumper tears off.',
-  tyre: e => `*BANG* The ${TYRE_NAMES[tyreIndex(e.u > 0, e.v)]} tyre's gone. It's going down.`,
+  radiator: () => 'Radiator holed: less power.',
+  wheel: e => `Wheel bent: pulls ${e.side > 0 ? 'right' : 'left'}.`,
+  mirror: () => 'Mirror gone.',
+  hang: () => 'Bumper dragging.',
+  bumper: () => 'Bumper gone.',
+  tyre: e => `${cap(TYRE_NAMES[tyreIndex(e.u > 0, e.v)])} tyre blown.`,
 };
 let woundSparkT = 0, woundScrapeT = 0, rimSlapT = 0;
 function carBitOff(e) {
@@ -36895,7 +36897,7 @@ function stepCarWounds(dt) {
     if (e.what === 'land') { // down from a jump: the thump, and from the driving seat how long and how far
       if (actx) { const p = worldClip('crash', 0.3, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y), 20, 4); if (p.gain > 0.001) { tone(actx.currentTime + p.delay, 48, 0.25, Math.min(0.5, e.speed * 0.6) * p.gain, 'sine', p.pan); if (e.speed > AIR.hard) burst(actx.currentTime + p.delay, 0.2, [filt('lowpass', 900)], 0.3 * p.gain, p.pan); } }
       const air = T - (e.c.airT ?? T), far = Math.hypot(rel(e.c.x - (e.c.airX ?? e.c.x)), rel(e.c.y - (e.c.airY ?? e.c.y))) * 10;
-      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' *CRUNCH* That landing hurt it.' : ''}`);
+      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' Hard landing.' : ''}`);
     }
     if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
       const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);
@@ -37607,8 +37609,8 @@ function nearAircraft() {
 function enterAircraft(c) {
   const T_ = PLANE_TYPES[c.type];
   if (c.owed) { // the insurance's excess, from last time
-    if (!pay(AIR_EXCESS)) return say(`The hangar won't release your ${T_.name} till the insurance excess is paid: ${fmt$(AIR_EXCESS)}.`, 4);
-    c.owed = false; say(`You settle the insurance excess on the ${T_.name}: ${fmt$(AIR_EXCESS)}.`, 3);
+    if (!pay(AIR_EXCESS)) return say(`Pay the ${fmt$(AIR_EXCESS)} insurance excess to get your ${T_.name} back.`, 4);
+    c.owed = false; say(`Paid the ${fmt$(AIR_EXCESS)} excess on the ${T_.name}.`, 3);
   }
   const theft = !c.owned && !c.stolen;
   if (c.type === 'airliner') c.gate = null; // (the airline's lost it)
@@ -37617,12 +37619,12 @@ function enterAircraft(c) {
   airCamYaw = c.yaw; px = c.x; py = c.y; airMouse[0] = airMouse[1] = airStick[0] = airStick[1] = 0;
   const up = settings.invertY ? 'down' : 'up', click = TOUCH || mouseCaptured() ? '' : '   (click to take it with the mouse)';
   const stick = TOUCH ? 'LEFT STICK' : 'MOUSE', w = TOUCH ? 'POWER +' : 'W', ws = TOUCH ? 'POWER +/-' : 'W/S';
-  say(T_.heli ? `You climb into the ${T_.name}. The rotor starts to turn.   ${stick}: turn, and ${up} to climb   ${ws} forward and back${click}` :
-    `You climb into the ${T_.name}.   ${stick} flies it: ${up} to climb, sideways to bank   ${w}: throttle up; past ${Math.round(T_.vr * 36)} km/h, ${TOUCH ? 'stick' : 'mouse'} ${up} to lift off${click}`, 6);
+  say(T_.heli ? `${stick}: turn, ${up} to climb   ${ws} forward and back${click}` :
+    `${stick}: ${up} to climb, sideways to bank   ${w}: throttle up; past ${Math.round(T_.vr * 36)} km/h, ${TOUCH ? 'stick' : 'mouse'} ${up} to lift off${click}`, 6);
   if (theft) { // not yours: the tower's on the radio to the police before you're off the ground
     c.stolen = true; addWanted('planetheft', c.x, c.y, true);
-    say(T_.price ? `You climb into the ${T_.name} and get it started. The radio crackles: "Unauthorised movement on stand ${c.id}. Police are on the way."` :
-      `You shut the door on the empty cabin and spool up the engines. The tower: "ASCII City heavy at the gate, you are NOT cleared to push. Police are on the way."   (S backs it off the gate)`, 6);
+    say(T_.price ? `Radio: "Unauthorised movement on stand ${c.id}. Police on the way."` :
+      `Tower: "You are NOT cleared to push. Police on the way."   (S backs it off the gate)`, 6);
   }
 }
 // buying the one you're standing by: it's yours, kept where you leave it (and saved)
@@ -37630,10 +37632,10 @@ function buyAircraft(c) {
   const T_ = PLANE_TYPES[c.type];
   if (!T_.price) return say(`The airline isn't selling.`, 2);
   if (c.stolen && !c.owned) return say('Not one you\'ve just stolen.', 2);
-  if (!pay(T_.price)) return say(`The ${T_.name} is ${fmt$(T_.price)}. You can't cover it.`, 3);
+  if (!pay(T_.price)) return say(`You can't afford the ${T_.name} (${fmt$(T_.price)}).`, 3);
   c.owned = true; c.forSale = false; saveGame();
   if (actx) sfxUse('click');
-  say(`The ${T_.name} is yours. Keys, logbook, and a full tank. Park it anywhere: it stays where you leave it.`, 5);
+  say(`The ${T_.name} is yours. It stays where you park it.`, 5);
 }
 function aircraftPrompt(c) {
   const T_ = PLANE_TYPES[c.type];
@@ -37728,9 +37730,9 @@ function airCrash(c) {
   pilot = null; c.state = 'parked'; mode = 'walk'; px = x; py = y; a = Math.atan2(rel(c.y - y), rel(c.x - x)); pitch = 0; body.z = body.vz = 0;
   const blown = c.blown; delete c.blown;
   if (c.stolen && !blown) newsEvent('planecrash', c.x, c.y);
-  if (hurt(hurtBy)) return passOut(blown ? 'It blew apart in the air with you still in it. They found you in the wreckage, somehow alive.' : 'Pulled from the wreck of an aircraft. Lucky to be alive.');
+  if (hurt(hurtBy)) return passOut(blown ? 'Your aircraft blew up in the air.' : 'Pulled from a plane wreck.');
   if (needs.health < 35) needs.warned = 'weak'; // (you know)
-  say(blown ? 'It blows apart around you. You come to in the wreckage, burnt and half deaf, somehow alive.' : 'You come down hard. You crawl out of the wreck before it goes up.', 5);
+  say(blown ? 'It blows up around you. You survive, just.' : 'You crawl out before it blows.', 5);
 }
 // into the bay: it sinks, and you swim for the nearest dry land
 function airDitch(c) {
@@ -37738,7 +37740,7 @@ function airDitch(c) {
   if (c.stolen) newsEvent('planecrash', c.x, c.y);
   if (c.sinkT == null) c.sinkT = T;
   swimAshore(c.x, c.y);
-  hurt(15); say('It goes under. You kick free of the cockpit and swim for the nearest shore, and drag yourself out, soaked.', 6);
+  hurt(15); say('It sinks. You swim ashore.', 6);
 }
 // out of the water at the nearest land to (x, y), looking inland
 function swimAshore(x, y) {
@@ -37760,8 +37762,8 @@ function stepAirWrecks(dt) {
   for (const c of aircraft) if (c.sinkT != null) c.z = -Math.min(0.5, (T - c.sinkT) * 0.12); // (going under)
   for (let k = aircraft.length - 1; k >= 0; k--) if (aircraft[k].sinkT != null && T - aircraft[k].sinkT > 4 && aircraft[k] !== pilot && !aircraft[k].home) aircraft.splice(k, 1);
   for (const c of stepFleet(px, py, pilot)) if (c.owned) { // yours, replaced on the insurance
-    if (pay(AIR_EXCESS)) say(`The insurers have a new ${PLANE_TYPES[c.type].name} waiting on its stand at the airport. The excess: ${fmt$(AIR_EXCESS)}.`, 5);
-    else { c.owed = true; say(`The insurers have a new ${PLANE_TYPES[c.type].name} on its stand at the airport, for when you can pay the ${fmt$(AIR_EXCESS)} excess.`, 5); }
+    if (pay(AIR_EXCESS)) say(`Insurance replaced your ${PLANE_TYPES[c.type].name}. It's at the airport. Excess: ${fmt$(AIR_EXCESS)}.`, 5);
+    else { c.owed = true; say(`A new ${PLANE_TYPES[c.type].name} is at the airport once you pay the ${fmt$(AIR_EXCESS)} excess.`, 5); }
   }
   if ((airSmokeT -= dt) > 0) return;
   airSmokeT = 0.12;
@@ -37838,12 +37840,12 @@ function airDash() {
 // the interceptors (fighters.js): what you hear about them, on the radio and otherwise
 function fighterNews(ev) {
   for (const e of ev) {
-    if (e === 'scramble') say('The radio: "Unidentified aircraft, this is the air force. Two interceptors are on their way to you. Land at once."', 6);
-    else if (e === 'six') { say('BANDIT ON YOUR SIX! Bank hard, or get down low among the rooftops.', 3); if (actx) for (let k = 0; k < 4; k++) tone(actx.currentTime + k * 0.18, 1400, 0.1, 0.05, 'square'); }
+    if (e === 'scramble') say('Radio: "Air force. Two interceptors inbound. Land at once."', 6);
+    else if (e === 'six') { say('BANDIT ON YOUR SIX! Bank hard or get low.', 3); if (actx) for (let k = 0; k < 4; k++) tone(actx.currentTime + k * 0.18, 1400, 0.1, 0.05, 'square'); }
     else if (e === 'hit') { say('Hit! Rounds slamming into the airframe.', 1.5); if (actx) { playClip('crash', 0.25); tone(actx.currentTime, 90, 0.2, 0.08, 'sawtooth'); } }
-    else if (e === 'toolow') say('They pull up: too low over the rooftops to take the shot.', 2);
-    else if (e === 'breakoff') say('The fighters break off, circle once, and climb away.', 4);
-    else if (e === 'bingo') say('"Bingo fuel, returning to base." The fighters peel away.', 4);
+    else if (e === 'toolow') say('Too low for them to shoot.', 2);
+    else if (e === 'breakoff') say('The fighters break off.', 4);
+    else if (e === 'bingo') say('The fighters are out of fuel and head home.', 4);
     if (e === 'guns' && actx) gunBurst();
   }
 }
@@ -37888,16 +37890,16 @@ function bailOut() {
   if (T_.eject) { // the Comet's seat: a rocket under you, up and clear of the tail, and the chute opens by itself
     body.vz = 25; chute.autoT = T + 1.6;
     if (actx) { burst(actx.currentTime, 0.5, [filt('lowpass', 900, 0.7)], 0.35); playClip('crash', 0.3); }
-    return say('BANG! The seat fires you up and out through the canopy. The chute will open by itself.', 4);
+    return say('Ejected. The chute opens by itself.', 4);
   }
   if (actx) playClip('crash', 0.15);
-  say(`You jump.   SPACE: pull the cord${body.z > CHUTE_AUTO * 10 ? ' (it opens by itself at 150m)' : ''}`, 4);
+  say(`You jump.   SPACE: pull the cord${body.z > CHUTE_AUTO * 10 ? ' (opens by itself at 150m)' : ''}`, 4);
 }
 function pullCord() {
   if (!chute || chute.open) return;
   chute.open = true; chute.openT = T; body.peak = body.z;
   if (actx) { burst(actx.currentTime, 0.35, [filt('bandpass', 500, 0.7)], 0.25); tone(actx.currentTime, 90, 0.2, 0.08); }
-  say('The canopy snaps open over you.   A/D or mouse: steer   W: faster down   S: flare', 4);
+  say('Chute open.   A/D or mouse: steer   W: faster down   S: flare', 4);
 }
 function stepChute(dt) {
   if (!(body.z > 0 || body.vz > 0)) return chuteDown(); // (down: stepBody has done the landing, and any hurt)
@@ -37922,9 +37924,9 @@ function chuteDown() {
   if (mode === 'room') return; // (passed out on the way down: the hospital has you)
   if (isWater(px, py) || overWater(px, py)) { // in the bay: swim for it
     swimAshore(px, py);
-    return say('Splashdown. You cut yourself free of the lines and swim for the nearest shore.', 5);
+    return say('Splashdown. You swim ashore.', 5);
   }
-  if (was.open) say(mode === 'roof' ? 'You flare and set down on the roof. Not bad.' : 'You flare, run out the landing, and gather up the canopy.', 4);
+  if (was.open) say(mode === 'roof' ? 'You flare and set down on the roof. Not bad.' : 'Clean landing.', 4);
 }
 // the empty aircraft: a plane's nose drops and it goes in; a helicopter's rotor winds down and it falls
 function stepAbandoned(dt) {
@@ -37968,8 +37970,8 @@ const eventToday = kind => EVENTS.find(([d, , , k]) => k === kind && d === weekd
 let toldEvent = '';
 function stepEvents(dt) {
   const fw = eventToday('fireworks'), key = dayNum + ':fw';
-  if (fw && tod >= 20 && tod < 21 && toldEvent !== key + ':soon') { toldEvent = key + ':soon'; say('Fireworks over the bay at 9 tonight. Head down to the waterfront.', 5); }
-  if (fw && tod >= 21 && tod < 21.1 && toldEvent !== key + ':go') { toldEvent = key + ':go'; say(weather === 'storm' ? 'The fireworks are off: too much wind.' : 'BOOM. The fireworks have started over the bay.', 4); }
+  if (fw && tod >= 20 && tod < 21 && toldEvent !== key + ':soon') { toldEvent = key + ':soon'; say('Fireworks over the bay tonight at 9.', 5); }
+  if (fw && tod >= 21 && tod < 21.1 && toldEvent !== key + ':go') { toldEvent = key + ':go'; say(weather === 'storm' ? 'The fireworks are off: too much wind.' : 'The fireworks have started over the bay.', 4); }
   stepFireworks(dt);
 }
 
@@ -38075,14 +38077,14 @@ function useLaundry() { // true if E did something here
   if (myLaundromat() && wash.n === n) {
     if (T < wash.done) return say(`Still spinning. ${Math.ceil(wash.done - T)}s.`, 2), true;
     wash = null; fx.fresh = 300;
-    if (wanted.stars && !wanted.seen) { clearWanted(); say("You change into clean clothes in the back. Whoever they're looking for, they're not dressed like you.", 5); }
-    else say('Warm, clean, smells like a meadow. You change into them.', 3);
+    if (wanted.stars && !wanted.seen) { clearWanted(); say("You change clothes. You no longer match the description.", 5); }
+    else say('You change into clean clothes.', 3);
     return true;
   }
-  if (wash) return say(myLaundromat() ? 'Your load is in a machine along from this one.' : "You've got a load going somewhere else. One at a time.", 3), true;
+  if (wash) return say(myLaundromat() ? 'Your load is in another machine.' : "You already have a load going elsewhere.", 3), true;
   if (!pay(WASH_FEE)) return say(`It takes quarters. ${fmt$(WASH_FEE)} of them.`), true;
   wash = { cell: room.cell.slice(), n, done: T + WASH_T, told: false };
-  say('Clothes in, quarters in. The drum starts turning.', 3);
+  say('The wash is on.', 3);
   return true;
 }
 function stepLaundry() {
@@ -39589,9 +39591,9 @@ function buildPause() {
     if (b.dataset.act === 'map') openBigMap();
     if (b.dataset.act === 'appearance') openAppearance('pause');
     if (b.dataset.act === 'multiplayer') openNetMenu(); // (net.js)
-    if (b.dataset.act === 'cancel-courier' && cancelCourier()) { saveGame(); say('You call dispatch and hand the parcel back. No pay, no hard feelings.', 4); closePause(true); }
+    if (b.dataset.act === 'cancel-courier' && cancelCourier()) { saveGame(); say('Delivery cancelled. No pay.', 4); closePause(true); }
     if(b.dataset.act==='end-emergency'){endEmergencyShift();closePause(true);}
-    if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('You call it off. The light goes back on: someone else will flag you down soon.', 4); closePause(true); }
+    if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('Fare cancelled. Your light\'s back on.', 4); closePause(true); }
     if (b.dataset.act === 'newgame') { if (b.dataset.sure) newGame(); else { b.dataset.sure = 1; b.textContent = 'Start over: lose your money, things, home and car? Click again'; } }
     if (b.dataset.toggle) settings[b.dataset.toggle] = !settings[b.dataset.toggle];
     if (b.dataset.detail) { settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
@@ -39781,7 +39783,7 @@ async function checkDesktopUpdates() {
     if (!response.ok) throw new Error('Release check failed');
     desktopUpdate = desktopReleaseUpdate(await response.json(), window.__ASCII_CITY_VERSION__);
     desktopUpdateState = desktopUpdate ? 'available' : 'current';
-    if (desktopUpdate) say(`ASCII City ${desktopUpdate.version} is available. Open the pause menu to download it.`, 8);
+    if (desktopUpdate) say(`Update ${desktopUpdate.version} available in the pause menu.`, 8);
   } catch (error) {
     desktopUpdateState = 'unavailable';
   } finally {
@@ -39999,7 +40001,7 @@ function devItems() {
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }
 function devGive(id) {
-  if (inv.length >= INV_SIZE) return say(`Your bag is full (${INV_SIZE}). Drop something first, or use Other: empty your pockets.`, 3);
+  if (inv.length >= INV_SIZE) return say(`Your bag is full (${INV_SIZE}). Drop something first.`, 3);
   const item=ITEMS[id];
   carryItem({ id, uses: item.kind==='gun'?CYLINDER:item.uses||0, ...(item.kg?{kg:Math.round((item.kg[0]+item.kg[1])*5)/10}:{}), ...(item.cooked?{q:'fine'}:{}) }); say(`Spawned ${aOrSome(ITEMS[id].name)}.`, 2);
 }
@@ -40699,7 +40701,7 @@ function stadiumExterior() {
 let ticketEl = null;
 function openStadiumTickets() {
   const f = stadiumNextFixture();
-  if (!f.open) return say(`No match on. Next at the Yards ground: ${clubName(f.home)} v ${clubName(f.away)}, ${f.when}. The gates open an hour and a half before.`, 6);
+  if (!f.open) return say(`No match on. Next at the Yards ground: ${clubName(f.home)} v ${clubName(f.away)}, ${f.when}. Gates open 90 minutes before.`, 6);
   ticketEl ||= panel('tickets');
   const table = leagueTable().slice(0, 8).map((t, k) => `<div class="tbl"><span>${k + 1}. ${t.name}</span><span>${t.p}</span><span>${t.gf - t.ga >= 0 ? '+' : ''}${t.gf - t.ga}</span><span><b>${t.pts}</b></span></div>`).join('');
   const minute = stadiumMatch?.slot === f.n && f.live ? Math.floor(Math.min(90, MatchEngine.minute(stadiumLiveMatch()))) : null;
@@ -40715,7 +40717,7 @@ function openStadiumTickets() {
     const b = e.target.closest('button[data-sec]'); if (!b) return;
     const s = STADIUM_SECTIONS[b.dataset.sec]; if (!hasSeasonTicket() && !pay(s.price)) return say('Not enough on you.', 2);
     hidePanel(ticketEl); enterStadium(b.dataset.sec);
-    say(`${s.name}. ${stadiumMatchLive() ? 'The match is on.' : 'Kick-off soon.'} V: the TV view, E: leave whenever you like.`, 5);
+    say(`${s.name}. ${stadiumMatchLive() ? 'The match is on.' : 'Kick-off soon.'} V: TV view   E: leave`, 5);
   };
 }
 
@@ -40823,7 +40825,7 @@ function stadiumScoreLine() {
 function stadiumAtmosphere() {
   const m = stadiumMatch; if (!m || mode !== 'room' || room?.kind !== 'stadium') return;
   if (m.events.length < stadiumSeen || m !== stadiumAtmosphere.m) { stadiumAtmosphere.m = m; stadiumSeen = m.events.length; } // (a new match: start from now)
-  if (!m.welcomed && m.t > 0) { m.welcomed = true; say(`Welcome to the Yards Ground${m.cup ? ` for the ${m.cup}` : ''}: ${m.teams[0].name} v ${m.teams[1].name}. And they're under way.`, 5); stadiumSaidT = T; sfxStadium('whistle', m); } // (the real kick-off, at the time on the poster)
+  if (!m.welcomed && m.t > 0) { m.welcomed = true; say(`Welcome to the Yards Ground${m.cup ? ` for the ${m.cup}` : ''}: ${m.teams[0].name} v ${m.teams[1].name}. Kick-off!`, 5); stadiumSaidT = T; sfxStadium('whistle', m); } // (the real kick-off, at the time on the poster)
   while (stadiumSeen < m.events.length) stadiumEvent(m, m.events[stadiumSeen++]);
   tickStadiumReplay();
   // the home end singing: when they've something to sing about, now and then, not over an attack
@@ -40840,7 +40842,7 @@ function stadiumEvent(m, e) {
   let line = null;
   if (e.kind === 'kickoff') { if (e.period === 1) return; line = 'The second half is under way.'; } // (the first half's is the welcome)
   else if (e.kind === 'ht') line = `Half time at the Yards: ${m.teams[0].name} ${e.score[0]}, ${m.teams[1].name} ${e.score[1]}.`;
-  else if (e.kind === 'ft') line = `Full time: ${m.teams[0].name} ${e.score[0]}, ${m.teams[1].name} ${e.score[1]}. Thank you for coming, and get home safely.`;
+  else if (e.kind === 'ft') line = `Full time: ${m.teams[0].name} ${e.score[0]}, ${m.teams[1].name} ${e.score[1]}. Get home safely.`;
   else if (STADIUM_LINES[e.kind]) line = STADIUM_LINES[e.kind](e);
   if (line && (big || e.kind === 'kickoff' || msgT <= 0 || T - stadiumSaidT > 2.5)) { say(line, big ? 5 : 2.8); stadiumSaidT = T; }
   // and the sound of it
@@ -40936,9 +40938,9 @@ function settleBets(n, home, away, score) {
 // the scarf: held up, and at the ground the end around you joins in if it's your side's match
 function useScarf(it) {
   const m = stadiumMatch, there = mode === 'room' && room?.kind === 'stadium' && m, side = there ? m.teams.findIndex(t => t.club.id === it.of) : -1;
-  if (side >= 0) { if (actx) sfxStadium(m.phase === 'play' ? 'chant' : 'cheer', m); return [`You hold your ${clubName(it.of)} scarf up over your head, and the end round you takes up the song.`, null]; }
-  if (there) return ['You hold the scarf up. A few people look at it, and at you, and look away. Wrong club.', null];
-  return [`You hold up your ${clubName(it.of || 'yards')} scarf. Nobody joins in. It's not match day here.`, null];
+  if (side >= 0) { if (actx) sfxStadium(m.phase === 'play' ? 'chant' : 'cheer', m); return [`Scarf up. The end round you starts singing.`, null]; }
+  if (there) return ['Wrong club. People look away.', null];
+  return [`Nobody joins in. It's not match day.`, null];
 }
 // the programme: both sides' line-ups, as named on the day
 function readProgramme(it) {
@@ -41270,7 +41272,7 @@ function setMapWaypoint(p) {
   mapWaypoint={id:p.id,name:p.name,x:p.x,y:p.y};MAP_NAV.path=null;MAP_NAV.routeFrom=null;MAP_NAV.next=0;
   updateMapNavigation(true);showMap=true;saveGame();
   if(bigMapOpen()){mapDirectoryUI();bigMapDraw();}
-  say(`${wildIslandAt(p.x,p.y,12)?'Boat / aircraft destination':'Walking waypoint'}: ${p.name}. M opens the map.`,4);
+  say(`${wildIslandAt(p.x,p.y,12)?'Boat or aircraft only':'Waypoint'}: ${p.name}`,4);
 }
 function clearMapWaypoint() {
   mapWaypoint=null;MAP_NAV.path=null;MAP_NAV.routeFrom=null;MAP_NAV.next=0;
@@ -42508,7 +42510,7 @@ function useHeldItem() {
   if (heldItem() && heldItem().id === 'spraypaint') return; // (held down, Q sprays: spray-paint.js)
   if (body.seat && body.seat.grass && heldItem() && ITEMS[heldItem().id].kind === 'food' && chance(0.5)) { // a picnic
     const name = ITEMS[heldItem().id].name, [, sound] = useHeld({ indoors: false, x: px, y: py, a, rain, person: null, headlines: HEADLINES(), water: false });
-    say(rain > 0.3 ? `A soggy picnic. The ${name} is good anyway.` : pick([`A picnic on the grass. The ${name} tastes better out here.`, `You eat your ${name} on the lawn. A sparrow watches every bite.`, day > 0.3 ? `Sun on your back, ${name} in hand. Not a bad afternoon.` : `A picnic by moonlight. The ${name} and the crickets.`]), 3);
+    say(rain > 0.3 ? `A soggy picnic. The ${name} is good anyway.` : pick([`The ${name} tastes better out here.`, `A sparrow watches every bite.`, day > 0.3 ? `Sun out, ${name} in hand.` : `A picnic by moonlight.`]), 3);
     if (actx && sound) sfxUse(sound);
     return;
   }
@@ -45050,7 +45052,7 @@ function pullTrigger() {
   if (r.empty) { if (actx) dryFire(actx.currentTime); return say('*click* It\'s empty. R to reload.', 1.5); }
   if (actx) { gunBang(actx.currentTime, 1, 0, indoors ? 'in' : ''); screams(px, py); }
   shotImpact(r, indoors, slope);
-  if (r.what === 'person' || r.what === 'cop') say(pick(r.what === 'cop' ? ['The officer drops. Somebody on the radio is asking for them.', 'The officer goes down and stays down.']
+  if (r.what === 'person' || r.what === 'cop') say(pick(r.what === 'cop' ? ['The officer drops.', 'The officer goes down and stays down.']
     : ['They go down and don\'t get up.', 'They drop where they stood.', 'They fall. Nobody near them moves to help.']), 2.5);
   else if (r.what === 'car') say(pick(['The round punches through a door panel.', '*PANG* off the car.']), 1.5);
   else if (r.what === 'player') say(pick([`You hit ${r.who.name}.`, `${r.who.name} staggers.`]), 1.5); // (another player: net.js)
@@ -45066,7 +45068,7 @@ function reloadKey() {
 // shot by the police till you dropped: the hospital, and they've kept the gun
 function shotDown() {
   confiscateGun();
-  passOut('Gunshot wounds. You\'re lucky. The police have your revolver, and would like to talk when you\'re up.');
+  passOut('Gunshot wounds. The police took your revolver.');
 }
 
 // ---- the gun in your hand: side-on, muzzle toward the crosshair, the fist round the grip. Drawn as solid colour cells and
@@ -45232,7 +45234,7 @@ function stepGunUI() {
     s.heard = true;
     const d = s.room ? Math.hypot(s.x - px, s.y - py) / 10 : near(s.x, s.y, px, py), side = s.room ? 0 : Math.sin(Math.atan2(rel(s.y - py), rel(s.x - px)) - a);
     if (actx) gunBang(actx.currentTime, clamp(1.1 - d / 9, 0.2, 0.9), clamp(side, -0.8, 0.8), s.room ? 'in' : d > 3 ? 'far' : '');
-    if (s.hit) { if (actx) tone(actx.currentTime + 0.02, 70, 0.2, 0.25); say(pick(['You\'re hit!', 'Something punches you in the side. You\'re hit.', 'Hit! It burns.']) + (needs.health < 35 ? ' You can\'t take much more of this.' : ''), 2); }
+    if (s.hit) { if (actx) tone(actx.currentTime + 0.02, 70, 0.2, 0.25); say(pick(['You\'re hit!', 'You\'re hit.', 'Hit! It burns.']) + (needs.health < 35 ? ' You can\'t take much more of this.' : ''), 2); }
     else if (actx && d < 5) whizz(actx.currentTime + 0.05, clamp(side, -0.8, 0.8)); // (it went past you)
   }
 }
@@ -46059,18 +46061,18 @@ function gameKey(e) {
       if (e.code === 'KeyE' || e.code === 'Escape') game = null;
       return true;
     }
-    if ((k === 'act') && game.kind === 'arcade') { if (pay(CREDIT)) { const id = game.g.id; startGame(id, 'arcade'); } else say(`A credit's ${fmt$(CREDIT)}. You're out of cash.`); }
-    else if (k === 'act' && game.kind === 'table') { if (pay(MJ_BUYIN)) startGame(game.g.id, 'table'); else say(`The buy-in's ${fmt$(MJ_BUYIN)}. You're out of cash.`); } // another hand
+    if ((k === 'act') && game.kind === 'arcade') { if (pay(CREDIT)) { const id = game.g.id; startGame(id, 'arcade'); } else say(`You can't afford a credit (${fmt$(CREDIT)}).`); }
+    else if (k === 'act' && game.kind === 'table') { if (pay(MJ_BUYIN)) startGame(game.g.id, 'table'); else say(`You can't afford the buy-in (${fmt$(MJ_BUYIN)}).`); } // another hand
     else if (e.code === 'Escape' || e.code === 'KeyE' || k === 'act') game = null;
     return true;
   }
   if (e.code === 'Escape' || e.code === 'KeyE') { // walk away: a shift pays for what you did, a game its tickets; a crime you just don't do
     if (game.kind === 'market') { game = null; return true; }
-    if (game.kind === 'show') { game = null; say('You leave in the middle of the song. No refunds.', 3); return true; }
-    if (game.kind === 'casino') { if (game.g.inRound()) say('You get up mid-hand. Your bet stays on the table.', 3); game = null; return true; }
+    if (game.kind === 'show') { game = null; say('You leave mid-song. No refunds.', 3); return true; }
+    if (game.kind === 'casino') { if (game.g.inRound()) say('You leave mid-hand and lose your bet.', 3); game = null; return true; }
     if (game.kind === 'crime') { const cb = game.onDone; game = null; cb('abort'); return true; }
     if (game.kind === 'cook') { game = null; say('You take it off the heat. Nothing\'s wasted.', 2); return true; } // (cooking.js: nothing's used till it's done)
-    if (game.kind === 'workshop') {game=null;workshopRun=null;say('You switch the machine off. Your supplies are kept.',3);return true;}
+    if (game.kind === 'workshop') {game=null;workshopRun=null;say('Machine off. You keep your supplies.',3);return true;}
     finishGame(true); game = null; return true;
   }
   if (k) game.pressed[k + 'P'] = 1;
@@ -46091,15 +46093,15 @@ function finishGame(quit) {
   if (game.kind === 'table') { // the mahjong table: the pot if you won, your stake back if nobody did
     const res = g.result;
     if (r > 0) earn(r);
-    say(quit && !res ? 'You get up from the table. Your stake stays in the pot.' : !res ? '' : res.winner === 0 ? `MAHJONG! You take the pot: ${fmt$(r)}.` : res.winner < 0 ? 'A draw: the wall ran out. Everyone takes their stake back.' : `${MJ_NAMES[res.winner]} wins. Your ${fmt$(MJ_BUYIN)} goes in their pocket.`, 4);
+    say(quit && !res ? 'You leave the table and lose your stake.' : !res ? '' : res.winner === 0 ? `MAHJONG! You take the pot: ${fmt$(r)}.` : res.winner < 0 ? 'A draw. Stakes returned.' : `${MJ_NAMES[res.winner]} wins. You lose ${fmt$(MJ_BUYIN)}.`, 4);
     return;
   }
   if (game.kind === 'arcade' && g.prize) { // the crane dropped something in the chute
-    if (g.id === 'goldfish') { tickets += r; const got = inv.length < INV_SIZE; if (got) carryItem({ id: g.prize, uses: 0 }); say(`${r} tickets, and the stallholder ties one fish up in a bag for you${got ? '' : ' (but your bag is full: it goes back in the tub)'}.`, 4); }
-    else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`It drops down the chute: ${aOrSome(ITEMS[g.prize].name)}! Yours.`, 4); }
-    else say(`It drops down the chute, but your bag is full. You leave ${aOrSome(ITEMS[g.prize].name)} for the next kid.`, 4);
+    if (g.id === 'goldfish') { tickets += r; const got = inv.length < INV_SIZE; if (got) carryItem({ id: g.prize, uses: 0 }); say(`${r} tickets and a goldfish${got ? '' : ' (bag full: it goes back)'}.`, 4); }
+    else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`You won ${aOrSome(ITEMS[g.prize].name)}!`, 4); }
+    else say(`You won ${aOrSome(ITEMS[g.prize].name)}, but your bag is full.`, 4);
   } else if (game.kind === 'arcade') { tickets += r; say(r ? `${r} tickets.` : g.id === 'crane' ? 'The claw comes up empty.' : 'No tickets this time.', 3); }
-  else { if (r > 0) earn(r); say(quit ? `You clock off early. You earned ${fmt$(r)} (less for the hours you didn't work).` : `Shift's over. You earned ${fmt$(r)}.`, 4); }
+  else { if (r > 0) earn(r); say(quit ? `Clocked off early. +${fmt$(r)}.` : `Shift's over. You earned ${fmt$(r)}.`, 4); }
 }
 function stepGame(dt) {
   const g = game.g;
@@ -46198,7 +46200,7 @@ function drawGame() {
 const nearCabinet = () => mode === 'room' && room.kind === 'arcade' &&
   room.props.find(s => s.game && Math.abs(px - s.cx) < 0.55 && py > s.cy + 0.3 && py < s.cy + 1.5) || null;
 function playCabinet(cab) {
-  if (!pay(CREDIT)) return say(`A credit's ${fmt$(CREDIT)}. You're out of cash.`);
+  if (!pay(CREDIT)) return say(`You can't afford a credit (${fmt$(CREDIT)}).`);
   startGame(cab.game, 'arcade');
 }
 let prizeEl = null;
@@ -46381,12 +46383,12 @@ function bustedChoice(how) {
   const pound = impoundBusted(how); // (to jail from your own car: it's towed, impound.js)
   hidePanel(bustedEl); endTaxiShift(); outOfCar(how === 'fine');
   const escorted = how === 'fine' && escortOut();
-  if (how === 'fine') return say(`You pay the ${fmt$(f)} fine.${escorted ? ' They walk you out onto the street.' : ''} "Don't let me see you again."${armed ? ' They keep the revolver.' : ''}${stolen?' They confiscate the stolen goods.':''}`, 4);
+  if (how === 'fine') return say(`Paid the ${fmt$(f)} fine.${escorted ? ' They walk you out.' : ''}${armed ? ' They keep the revolver.' : ''}${stolen?' Stolen goods confiscated.':''}`, 4);
   const [st] = SERVICES.filter(b => b.kind === 'police').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity]);
   goToJail();
   enterRoom('jail', { word: 'JAIL', ret: [st.x + 0.6, st.by * 8 + 1.9, Math.PI / 2], until: T + JAIL_T }, [11, 3.2, Math.PI / 2]); // facing the bars
   const towed = impoundTow(pound);
-  say('The cell door slams. Everything you were carrying is in an evidence bag.' + towed, towed ? 7 : 5);
+  say('Locked up. Your things are in evidence.' + towed, towed ? 7 : 5);
 }
 
 // caught inside a building (a heist, a robbed shop) and let off with a fine: marched out the front door to the
@@ -46408,7 +46410,7 @@ function jailWithCabbie() {
   goToJail();
   enterRoom('jail', { word: 'JAIL', ret: [st.x + 0.6, st.by * 8 + 1.9, Math.PI / 2], until: T + JAIL_T, cabbie: true }, [11, 3.2, Math.PI / 2]);
   saveGame();
-  say('The cruiser boxes the cab in. The officer runs the driver\'s license, then takes one look at you in the back. "Well, well." You both ride to the station in the same back seat. He doesn\'t say a word the whole way.'+(deliveryFailed?' Your courier delivery failed.':''), 7);
+  say('They stop the cab. "Well, well." You and your driver share the ride to the station.'+(deliveryFailed?' Your courier delivery failed.':''), 7);
 }
 const CABBIE_LINES = ['Twenty bucks to step on it, you said. TWENTY BUCKS.', 'Nineteen years I\'ve driven this city. Clean record. Then you get in.', 'Don\'t talk to me.', 'You were WANTED? And you didn\'t think to mention that?', 'My wife\'s gonna kill me. Then she\'s gonna come for you.',
   'When we get out of here, you\'re walking. Everywhere. Forever.', 'I want you to know the meter was still running.', '...', 'Don\'t sit on my bunk.', 'You owe me a cab. And a lawyer.'];
@@ -46490,7 +46492,7 @@ function pickLock(sh) {
     enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
     px = room.W / 2; py = room.H - 1.6;
     room.props = room.props.filter(p => !p.fig || p.guard !== undefined || p.still && !p.cutout); // nobody here (but the night guards, and the mannequins and the shop cat; the cardboard film star's put away for the night: in the dark he'd pass for a person)
-    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A little red light blinks by the door...', 4); }
+    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A red light starts blinking.', 4); }
     else say('The lock gives. Inside, it\'s dark and quiet.', 3);
   });
 }
@@ -46510,18 +46512,18 @@ function emptyTill() {
   room.tillTaken = true;
   const bank = room.kind === 'bank', c = Math.round((bank ? 300 + Math.random() * 300 : 120 + Math.random() * 200) * 4) / 4;
   earn(c); raiseAlarm(bank);
-  return say(`You empty the till: ${fmt$(c)}. An alarm starts shrieking. The police are on their way: get out!`, 4);
+  return say(`You take ${fmt$(c)} from the till. Alarm! Get out!`, 4);
 }
 function crackVault() {
   if (room.vaultTaken) return say('The vault\'s empty. You took it all.');
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
     raiseAlarm(true);
-    if (!ok) return say('The dial won\'t give, and every alarm in the building goes off. RUN.', 4);
+    if (!ok) return say('You blew it. Alarm! RUN.', 4);
     room.vaultTaken = true;
     const casino = room.kind === 'casino', c = Math.round(((casino ? 1500 : 1000) + Math.random() * (casino ? 2500 : 1500)) / 10) * 10; earn(c);
-    if (casino) return say(`The cage's safe swings open: the night's takings. You stuff ${fmt$(c)} into your bag. Alarms everywhere: every cop in town is coming!`, 5);
-    say(`The vault door swings open. You stuff ${fmt$(c)} into your bag. Alarms everywhere: every cop in town is coming!`, 5);
+    if (casino) return say(`You take ${fmt$(c)} from the safe. Alarm! Get out!`, 5);
+    say(`You take ${fmt$(c)} from the vault. Alarm! Get out!`, 5);
   });
 }
 function grabStock() {
@@ -46537,7 +46539,7 @@ function crimeKey(code) {
   if (code === 'KeyG') {
     if (mode === 'room' && room.kind === 'grandhotelheist') {
       const painting = hotelHeistPaintingNear();
-      return painting ? stealHotelPainting(painting) : say('The paintings are mounted along the far wall.');
+      return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
     }
     if (mode === 'room' && room.burgled) return grabStock();
     const corpse=pickTarget();if(corpse?.dead)return pickpocket(corpse);
@@ -46565,8 +46567,8 @@ function crimePrompt() {
 function stepNewsUI(dt) {
   stepNotoriety();
   const seen = recognise(dt);
-  if (seen) say(seen.called ? 'A passer-by looks at you, then at their phone, then at you again. They start dialling.'
-    : pick(['Someone stops and looks at you a beat too long, then walks on.', 'A passer-by gives you a second look. Then a third.', '"Aren\'t you...?" They decide you aren\'t.']), 3);
+  if (seen) say(seen.called ? 'A passer-by recognises you and starts dialling.'
+    : pick(['Someone looks at you a beat too long.', 'A passer-by gives you a second look.', '"Aren\'t you...?" They decide you aren\'t.']), 3);
   // walk into a bar (or the motel office) and the news is on: the top story, once a visit, when nothing else is being said
   if (mode === 'room' && room && (room.kind === 'bar' || room.kind === 'motel') && !room.newsShown) {
     room.newsAt ??= T + 2;
@@ -46752,7 +46754,7 @@ function openWorkshop(tab) {
     if (b.dataset.pack) {
       const key = +b.dataset.pack,part=w.parts.find(p=>p.key===key);
       if(netHomeBenchBusy(home,{key:part?.bench??key}))return say('Someone is using this equipment.',3);
-      if (w.parts.find(p=>p.key===key)?.crop) return say('Harvest this plant before packing up the rack.',3);
+      if (w.parts.find(p=>p.key===key)?.crop) return say('Harvest the plant first.',3);
       w.parts = w.parts.filter(p=>p.key!==key && p.bench!==key); refreshWorkshopRoom();
     }
     if (result) say(result[1], 5);
@@ -46766,7 +46768,7 @@ function beginWorkshopPlacement(id) {
   if (!w || !WORKSHOP_PARTS[id] || w.owned[id] <= w.parts.filter(p=>p.id===id).length) return;
   hidePanel(workshopEl); workshopPlacement = { id, home, a: 0, held }; held = -1;
   lockMouse();
-  say('Walk and look to position it. E places; Q / left click rotates; Esc cancels.', 5);
+  say('E: place   Q / click: rotate   Esc: cancel', 5);
 }
 function workshopCandidate() {
   const placement = workshopPlacement;
@@ -46803,7 +46805,7 @@ function placeWorkshopPart() {
   const w = workshopState(workshopPlacement.home), {ok,...part}=p;
   w.parts.push({...part,key:w.next++});
   endWorkshopPlacement(); refreshWorkshopRoom(); saveGame();
-  say(`${cap(WORKSHOP_PARTS[p.id].name)} set down. E at the cupboard for the next piece.`,4);
+  say(`${cap(WORKSHOP_PARTS[p.id].name)} placed. Next piece: E at the cupboard.`,4);
 }
 function workshopKey(e) {
   if (e.repeat || !workshopPlacement) return false;
@@ -47028,8 +47030,8 @@ function garageChoose(k) {
   const P = GARAGE_PAGES[garagePage], o = P.opts(c)[k];
   if (!o) return;
   if (o.on) return say('That\'s what it has.', 2);
-  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
-  if (o.price > money) return say(`"That's ${fmt$(o.price)}." You can't cover it.`, 3);
+  if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!"', 3);
+  if (o.price > money) return say(`You can't afford that (${fmt$(o.price)}).`, 3);
   if (P.id === 'paint') { P.pick(c, o); return; } // (paid for in startRespray)
   if (!P.pick(c, o)) return;
   if (o.price) pay(o.price);
@@ -47478,7 +47480,7 @@ function settleDrugOrder(it,count,price) {
   endDrugBuyerVisit();saveGame();
 }
 function callWorkshopSupplier(home=workshopHome()||nearestWorkshopHome()) {
-  if(!home){say('Mara delivers to your apartment. Find a realty office on the map to get set up.',5);return false;}
+  if(!home){say('Mara delivers to homes. Buy one at a realty office (see map).',5);return false;}
   const door=buyerDoor(home);if(!door)return say('Mara cannot find a clear place outside.',3);
   let point=null;
   const offsets=[.35,.6,1,1.5].flatMap(r=>[[r,0],[-r,0],[0,r],[0,-r],[r,r],[-r,r],[r,-r],[-r,-r]]);
@@ -47486,11 +47488,11 @@ function callWorkshopSupplier(home=workshopHome()||nearestWorkshopHome()) {
     const x=worldCoord(door[0]+ox),y=worldCoord(door[1]+oy);
     if(!map[idx(Math.floor(x),Math.floor(y))]&&!isWater(x,y)&&!architectureBlocked(x,y)&&!landmarkBlocked(x,y)&&!lampAt(x,y,.05)) {point=[x,y];break;}
   }
-  if(!point){say('Mara cannot find a clear place by this building.',4);return false;}
+  if(!point){say('Mara can\'t find a spot by this building.',4);return false;}
   supplierVisit={home:home.cell,x:point[0],y:point[1],until:Infinity,look:streetContactLook(SUPPLIER)};
   hidePanel(workshopEl);
   setMapWaypoint({id:'supplier',name:'Mara · workshop supplier',x:point[0],y:point[1]});
-  say('Mara: "I\'m outside. Yellow cap." Waypoint set; M opens the map. She will wait for you.',6);
+  say('Mara: "I\'m outside. Yellow cap." Waypoint set.',6);
   return true;
 }
 function nearWorkshopSupplier() {
@@ -47653,8 +47655,8 @@ function stepBody(dt) {
       const dmg = fallHurt(fell);
       if (dmg > 0) {
         if (actx) playClip('ground-impact', 0.32);
-        if (hurt(dmg)) passOut(`You fell ${Math.round(fell)} meters. Somebody called an ambulance. You're lucky to be alive.`);
-        else say(fell > 15 ? 'You hit the ground hard. Something in your ankle goes crunch.' : 'Oof. You land hard.', 3);
+        if (hurt(dmg)) passOut(`You fell ${Math.round(fell)} meters.`);
+        else say(fell > 15 ? 'Hard landing. You hurt your ankle.' : 'Oof. You land hard.', 3);
       }
     }
   } else if (T - (body.landedAt ?? -9) > HOP_KEEP) body.hop = Math.max(1, (body.hop || 1) - dt * 2.5); // on the ground: a moment, then the speed bleeds off
@@ -47740,7 +47742,7 @@ function stepElImpact(from,t0,t1) {
   if(!elTrainImpact(from,outdoorFeet(),t0,t1,height))return;
   if(actx)playClip('ground-impact',.6);
   plat=ride=null;
-  passOut('You were hit by an elevated train. Somebody called an ambulance.');
+  passOut('Hit by an elevated train.');
 }
 const onRoofLot = () => !roofLot || roofLot.has(idx(Math.floor(px), Math.floor(py)));
 // any other roof: the fire escape, down the side of the building to the nearest bit of sidewalk
@@ -49955,7 +49957,7 @@ const atLookoutScope = () => mode==='walk'&&!fx.lookout&&near(px,py,...FERN_LOOK
 function useLookoutScope() {
   if(fx.lookout){fx.lookout=false;return say('You straighten up from the eyepiece.',2);}
   fx.telescope=false;body.crouch=0;body.seat=null;[px,py]=FERN_LOOKOUT.eye;a=FERN_LOOKOUT.dir;pitch=0;fx.lookout=true;
-  say(`You bend to the eyepiece. Across the water: ${FERN_LOOKOUT.target}, its sea stacks crowned with nests and cormorants wheeling over them. Walk or E to step back.`,6);
+  say(`${FERN_LOOKOUT.target}, cormorants circling the stacks. E: step back.`,6);
 }
 // (stepped away, or off somewhere else entirely: the telescope's left behind)
 function stepLookoutScope(){if(fx.lookout&&(mode!=='walk'||near(px,py,...FERN_LOOKOUT.eye)>.05||K.KeyW||K.KeyA||K.KeyS||K.KeyD))fx.lookout=false;}
@@ -49991,10 +49993,10 @@ function islandBuildingUse() {
       // Remember the actual island door even if the player saves immediately after entering.
       streetSpot={x:cabin.door[0],y:cabin.door[1],a:-Math.PI/2};
       enterRoom(cabin.room,{word:cabin.name.toUpperCase(),ret:[...cabin.door,-Math.PI/2],line:''},ROOM_DEFS[cabin.room].entry);
-      say('The door is unlocked. Dry benches, old fishing gear and a visitors\' log. Leave it as you found it.',4);
+      say('Unlocked. Benches, fishing gear and a visitors\' log.',4);
     } else if(T-islandKnockT>=1.2) {
       islandKnockT=T;if(actx)sfxKnock();
-      say('You knock on the door. No answer. Just the wind in the trees.',3);
+      say('You knock. No answer.',3);
     }
     return true;
   }
@@ -50005,7 +50007,7 @@ function islandBuildingUse() {
   const cell=cityPlaceCell('fern-house'),home=homeAt(SHOP[cell]);
   if(!home) { openShop('Fern House · sea-view retreat',['home_island']);return true; }
   enterRoom('islandhome',{word:'FERN HOUSE',cell:[cell%N,Math.floor(cell/N)],ret:[...FERN_HOUSE.door,Math.PI]},ROOM_DEFS.islandhome.entry);
-  say('Fern House. The sea below the windows, the workshop down the hall.',3);
+  say('Fern House. The workshop is down the hall.',3);
   return true;
 }
 
@@ -59856,7 +59858,7 @@ function homeShelfStore(k,target=homeShelfMenuTarget) {
   const home=homeRecord(),it=inv[k];if(!home||!target||!room.props.includes(target.surface.owner)||!it||!homeShelfItem(it))return [false,'Hold a small item to put on the shelf.'];
   if((home.decor||[]).length>=HOME_SHELF_CAPACITY)return [false,'Take an item down first.'];
   const p=homeShelfFind(target.surface,homeShelfSize(it),homeShelfLayout(),target.u);
-  if(!p)return [false,'That item does not fit here. Try another shelf or a smaller item.'];
+  if(!p)return [false,'That doesn\'t fit here.'];
   const item=takeSlot(k);item.shelfPlacement={key:p.surface.key,level:p.surface.level,u:p.u,v:p.v};(home.decor||=[]).push(item);saveGame();
   return [true,`You put the ${itemName(item)} on the shelf.`];
 }
@@ -60700,11 +60702,11 @@ function openHomeFurnishings() {
 function beginFurnishingPlacement(item,part=null) {
   const home=mode==='room'&&homeRecord(room);
   if(!home)return say('Unpack furniture inside a home you own.',3);
-  if(homeFurnishings(home).parts.length>=48&&!part)return say('This home has room for 48 movable furnishings.',3);
+  if(homeFurnishings(home).parts.length>=48&&!part)return say('Home full: 48 furnishings max.',3);
   const id=part?.id||item?.id;if(!HOME_FURNITURE[id])return;
   if(workshopPlacement)endWorkshopPlacement();if(body.seat)standUp();hidePanel(furnishingEl);closeInventory();
   furnishingPlacement={home,id,item,part,a:part?.a||0,held};held=-1;lockMouse();
-  say(HOME_FURNITURE[id].wall?'Look at a wall to hang it. E places; Esc cancels.':'Walk and look to position it. E places; Q rotates; Esc cancels.',5);
+  say(HOME_FURNITURE[id].wall?'Look at a wall.   E: hang   Esc: cancel':'E: place   Q: rotate   Esc: cancel',5);
 }
 // Cache the authored bed pieces, then probe their actual top surfaces. The
 // conservative bed box includes pillows, which are not a flat support plane.
@@ -60831,13 +60833,13 @@ function drawFurnishingPreview() {
 }
 function takeHomePhoto() {
   if(T-photoLastT<.6)return;photoLastT=T;
-  if(homePhotos.photos.length>=8)return say('Your album is full. F at home opens it; delete a photograph to make room.',4);
+  if(homePhotos.photos.length>=8)return say('Album full. Delete a photo at home (F).',4);
   const photo={id:homePhotos.next++,w:48,h:28,chars:'',fg:[],bg:[],title:mode==='room'?room.word||'Home':wildIslandAt(px,py)?.name||districtAt(px,py)||'City view'};
   for(let y=0;y<28;y++)for(let x=0;x<48;x++) {
     const i=Math.min(rows-1,Math.floor((y+.5)*rows/28))*cols+Math.min(cols-1,Math.floor((x+.5)*cols/48));
     photo.chars+=Array.from(CH[i]||' ')[0];photo.fg.push(COL[i]);photo.bg.push(BG[i]);
   }
-  homePhotos.photos.push(photo);saveGame();if(actx)sfxUse('click');say(`Photograph ${photo.id} saved. Display it in a frame at home.`,3);
+  homePhotos.photos.push(photo);saveGame();if(actx)sfxUse('click');say(`Photo ${photo.id} saved. Frame it at home.`,3);
 }
 function openHomePhotos(part=null) {
   furnishingPanel();
@@ -61497,12 +61499,12 @@ function roomFixtureUse(t) {
   if (t.kind === 'tap') {
     t.tap.on = !t.tap.on;
     if (actx) burst(actx.currentTime, t.tap.on ? .5 : .12, [filt('bandpass', 2800, .8)], t.tap.on ? .07 : .03);
-    if (!t.tap.on) return say('You turn the tap off. It drips once, and stops.', 2);
+    if (!t.tap.on) return say('Tap off.', 2);
     if (needs.drink < 70 && !heldItem()) { // (empty-handed and thirsty: you cup your hands under it)
       needs.drink = Math.min(100, needs.drink + 15);
-      return say('You cup your hands under the tap and drink. Cold, and a bit metallic.', 3);
+      return say('You drink from the tap.', 3);
     }
-    return say(pick(['The tap coughs, then runs clear.', 'Water drums into the basin.', 'You run the tap. It takes a moment to get cold.']), 2);
+    return say(pick(['The tap coughs, then runs clear.', 'Water drums into the basin.', 'Tap on.']), 2);
   }
   const on = !roomLightsOn();
   setRoomLights(on);
@@ -61567,8 +61569,8 @@ function videoBackroomTick(){
  if(videoMusicRoom&&(videoMusicRoom!==r||!r.tv||!r.videoTape))stopVideoTapeMusic();
  if(r.kind==='video'){
   const inside=px>=9&&py<4.5,dt=clamp(T-(r.videoTick??T),0,.1);r.videoTick=T;
-  if(inside&&r.videoCustomer&&!r.videoSeen){r.videoSeen=true;r.videoExitAt=T+.9;say('The customer freezes. "I’m just… looking for the documentaries."',5);}
-  if(r.videoSeen&&!inside&&r.videoInside&&!r.videoRemarked){r.videoRemarked=true;say('The clerk gives you a look. "Find what you were looking for?"',4);}
+  if(inside&&r.videoCustomer&&!r.videoSeen){r.videoSeen=true;r.videoExitAt=T+.9;say('"I’m just… looking for the documentaries."',5);}
+  if(r.videoSeen&&!inside&&r.videoInside&&!r.videoRemarked){r.videoRemarked=true;say('"Find what you were looking for?"',4);}
   r.videoInside=inside;
   const p=r.videoCustomer;
   if(p&&!p.dead&&r.videoExitAt!=null&&T>r.videoExitAt){
@@ -61582,9 +61584,9 @@ function videoBackroomTick(){
  }
 }
 function videoRentalUse(t){
- if(inv.length>=INV_SIZE)return say('Your bag is full. Make room for one more questionable decision.',3);
- if(!pay(6))return say('The rental is $6. Even artistic research has a budget.',3);
- carryItem({id:'vhs_afterhours_'+t.index,uses:0});saveGame();say('The clerk silently slides you a plain brown bag. "Due back Tuesday."',4);
+ if(inv.length>=INV_SIZE)return say('Your bag is full.',3);
+ if(!pay(6))return say('You can\'t afford the rental ($6).',3);
+ carryItem({id:'vhs_afterhours_'+t.index,uses:0});saveGame();say('A plain brown bag. "Due back Tuesday."',4);
 }
 function videoTapeNearby(){
  if(mode!=='room'||!room)return false;
@@ -61596,10 +61598,10 @@ function videoTapePrompt(){
  return videoPlayableTape(heldItem()) ? (room.tv&&room.videoTape===heldItem().id?' · Q: eject tape':' · Q: play VHS') : '';
 }
 function videoTapeUse(it){
- if(!videoTapeNearby())return ['A VHS tape. Press Q near a TV at home, or in your hotel or motel room.',null];
- if(room.videoTape===it.id&&room.tv){room.videoTape=null;return ['You eject the tape. Back to regular television.','click'];}
+ if(!videoTapeNearby())return ['Press Q near a TV to play it.',null];
+ if(room.videoTape===it.id&&room.tv){room.videoTape=null;return ['Tape ejected.','click'];}
  room.videoTape=it.id;room.tv=true;room.videoTapeStart=T;room.videoMusicAt=-1;videoBackroomTick();
- return [it.id==='vhs'?'The tape clicks in. Mist, pines, a waterfall… FIR CREEK.':'The tape clicks in. A sax-like honk. The entire picture says [ CENSORED ].','click'];
+ return [it.id==='vhs'?'The tape clicks in. Mist, pines, a waterfall… FIR CREEK.':'The whole picture says [ CENSORED ].','click'];
 }
 function videoTapeFrame(id,u,v,time){
  if(id!=='vhs'){
@@ -63348,14 +63350,14 @@ function streetSceneUse() {
   const which=streetSceneNear();if(!which)return false;
   if(which==='railway') {
     streetSceneState.demoUntil=T+48;
-    say('You press the brass button. The Little Loop starts its demonstration: a red engine, two coaches, a river bridge and the hillside tunnel. A hand-lettered card says: "Built here. Please enjoy the view."',7);
+    say('The Little Loop starts up. A card says: "Built here. Please enjoy the view."',7);
   } else if(which==='moving') {
-    if(movingPhase()==='loading')say(fract(T*.05)<.5?'"It fitted through the old door," the mover says. "We measured everything except the new one."':'"Books in the small boxes, pillows in the big ones. Wish we had remembered that this morning."',6);
+    if(movingPhase()==='loading')say(fract(T*.05)<.5?'"We measured everything except the new door."':'"Books in small boxes. Should\'ve remembered that."',6);
     else if(streetSceneState.lampWeek!==movingWeek()) {
       if(inv.length>=INV_SIZE){say('Your bag is full. The lamp can wait.');return true;}
-      carryItem({id:'movinglamp',uses:0},false);streetSceneState.lampWeek=movingWeek();saveGame();say('FREE TO A GOOD HOME. You take the little amber table lamp. It will fit on your display shelf.',5);
-    } else say('The van has gone. Just a rectangle of clean sidewalk where the boxes stood.',4);
-  } else say(snowCover>.15?'Snow covers the artist\'s patch of paving. The chalk box is packed away.':chalkWash()>.65?'Rain has almost erased the whale and its impossible city. A few blue chalk lines linger between the paving stones.':tod<9?'Clean paving. The artist usually starts around nine.':chalkProgress()<.5?'A chalk whale is taking shape. The artist taps a blue stick against the paving. "Come back later. It is taking the whole city for a ride. Stand on the white footprints for the best view."':'THE CITY SAILS. Stand on the white footprints: the stretched chalk lines resolve into a turquoise whale carrying a tiny golden skyline. From the side, the city tumbles back into streaks of chalk.',6);
+      carryItem({id:'movinglamp',uses:0},false);streetSceneState.lampWeek=movingWeek();saveGame();say('You take the free table lamp. It fits on a shelf at home.',5);
+    } else say('The van has gone.',4);
+  } else say(snowCover>.15?'Snowed over. No chalk today.':chalkWash()>.65?'The rain has washed most of the whale away.':tod<9?'The artist starts around nine.':chalkProgress()<.5?'A chalk whale, half done. "Come back later. Best view\'s from the white footprints."':'THE CITY SAILS: a chalk whale carrying a skyline. Best from the white footprints.',6);
   return true;
 }
 buildStreetScenes();
@@ -64175,7 +64177,7 @@ async function netJoin(codeIn, nameIn) {
   netHomeReset(); netTeleportReset();
   tx.onJoin = netPeerJoined; tx.onLeave = netPeerLeft; tx.onMessage = netReceive;
   tx.onError = text => { netLog('A connection failed (' + text + '). Their network may need a relay server.', null, '#f96'); netMenuShow(); };
-  netLog(`You're in room "${code}". Invite friends with the link from the multiplayer menu.`);
+  netLog(`You're in room "${code}".`);
   netStatus(`In room "${code}". Waiting for others...`);
 }
 function netLeave() {
@@ -64469,7 +64471,7 @@ function netCarUse() { // (actions.js, on E: true if it was about another player
   if (!c) return false;
   if (!c.parked) return netAskRide(c), true;
   if (c.locked) return say(`That's ${netOwnerName(c)}'s car. It's locked.`, 3), true;
-  if (c.wrecked) return say('It\'s a wreck. Nobody\'s driving that anywhere.', 3), true;
+  if (c.wrecked) return say('It\'s wrecked.', 3), true;
   if (net.claiming) return true;
   net.claiming = { id: c.netId, t: netNow() };
   net.tx.send('claim', { id: c.netId }, c.owner);
@@ -64592,7 +64594,7 @@ function netGetOut() {
   const R_ = net.ride;
   if (R_.craft) {
     const p = net.peers.get(R_.peer), s = p && netViewOf(p);
-    if (R_.craft !== 'air' && !netLandNear(px, py, 0.6)) return say('Not out here. Wait till they pull in to the side.', 2);
+    if (R_.craft !== 'air' && !netLandNear(px, py, 0.6)) return say('Wait until they pull over.', 2);
     if (p) net.tx.send('rideOut', { id: R_.id }, p.id);
     return netEject(R_.craft === 'air' && s && s.z - walkGround(px, py) > 0.3 ? '' : 'You climb out.');
   }
@@ -64735,7 +64737,7 @@ function netGunMessage(type, data, from, p, now) {
 function netShotDown(by, cause = 'shot') {
   net.knocked = null;
   net.tx.send('down', { by: by.id, x: px, y: py, z: netSelfZ(), a, rk: netRoomKey(), cause });
-  passOut(cause === 'car' ? `Hit by a car. ${by.name} was driving, they say.` : `Gunshot wounds. Someone called ${by.name} did this, they say.`);
+  passOut(cause === 'car' ? `Run over by ${by.name}.` : `Shot by ${by.name}.`);
 }
 function netDrawShots() { // (gun-ui.js's drawShots: their shots, a streak from them to where it stopped)
   if (!net.on) return;
@@ -64780,15 +64782,15 @@ function netHookMessage(type, data, from, p, now) {
     if (mode !== 'walk' || skatingNow() || net.hooked || sleep || wakeT || netAway() || net.peaceful) { net.tx.send('unhook', { why: 'no' }, from); return true; }
     net.hooked = { by: from, t: 0, haul: false, struggle: 0, d0: Math.max(0.15, netViewOf(p) ? Math.hypot(rel(netViewOf(p).x - px), rel(netViewOf(p).y - py)) : 0.5), keys: false };
     body.seat = null;
-    say(`${p.name}'s fishing line has you by the coat! (Space or E, again and again: work it loose)`, 4);
+    say(`${p.name} hooked your coat! (mash Space or E)`, 4);
     return true;
   }
   if (type === 'reel') { if (net.hooked && net.hooked.by === from) { net.hooked.haul = true; say(`${p.name} starts reeling you in!`, 2); } return true; }
   // unhook: from the angler (they let go: you're free) or from the one you'd hooked (they're free)
   if (net.hooked && net.hooked.by === from) { net.hooked = null; if (data && data.why === 'snap') say('The line snaps tight and you pull free.', 2); return true; }
   if (net.hooking === from && fishing && fishing.who && fishing.who.netPeer === from) {
-    const why = data && data.why, msg = why === 'free' ? `${p.name} works the hook loose and glares at you.` : why === 'reeled' ? `${p.name} is at your feet. They yank the hook out and shove it back at you.`
-      : why === 'snag' ? 'The line snags on the corner and they pull free.' : why === 'no' ? 'The hook doesn\'t catch.' : `${p.name} is off your line.`;
+    const why = data && data.why, msg = why === 'free' ? `${p.name} works the hook loose and glares at you.` : why === 'reeled' ? `${p.name} is at your feet and pulls the hook out.`
+      : why === 'snag' ? 'They pull free.' : why === 'no' ? 'The hook doesn\'t catch.' : `${p.name} is off your line.`;
     netHookLetGo(fishing, msg);
   }
   return true;
@@ -64809,9 +64811,9 @@ function netHookFrame(dt) { // every frame: both ends of a line
   if (!h.haul && h.t > NET_HOOK_SLACK) return free('free', 'The hook works itself loose.');
   const ex = rel(s.x - px), ey = rel(s.y - py), d = Math.hypot(ex, ey) || 1;
   if (h.haul) { // in you come, staggering, the way you'd reel in anyone
-    if (d < .1) return free('reeled', pick([`"Are you out of your MIND?" You yank the hook out and shove it back at ${p.name}.`, 'At their feet, you tug yourself free.']));
+    if (d < .1) return free('reeled', pick([`You hand ${p.name} their hook back.`, 'At their feet, you tug yourself free.']));
     const step = Math.min(d - .09, HOOK_HAUL * dt * (.7 + .3 * Math.sin(T * 9))), nx = worldCoord(px + ex / d * step), ny = worldCoord(py + ey / d * step);
-    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) return free('snag', 'The line snags on the corner and you pull free.');
+    if (map[idx(Math.floor(nx), Math.floor(ny))] > 0) return free('snag', 'You pull free.');
     px = nx; py = ny;
   } else if (d > h.d0 + .08) { px = worldCoord(px + ex / d * (d - h.d0 - .08)); py = worldCoord(py + ey / d * (d - h.d0 - .08)); } // (held at the end of the line)
 }
@@ -65033,7 +65035,7 @@ function netGiftFrame(now) {
 function netInvite(p) {
   const near = h => { const d = h.door || [h.cell % N + 0.5, Math.floor(h.cell / N) + 0.5]; return Math.hypot(rel(d[0] - px), rel(d[1] - py)); };
   const home = homeRecord(room) || [...owned.homes].sort((a_, b) => near(a_) - near(b))[0];
-  if (!home) return say('You need a home of your own to invite anyone over.', 3);
+  if (!home) return say('You need a home to invite anyone.', 3);
   netHomeInvite(p, home);
   net.tx.send('invite', { cell: home.cell, kind: home.kind, door: home.door || null, rec: JSON.parse(JSON.stringify(home)) }, p.id);
   netLog(`You invite ${p.name} over to your place.`);
@@ -65053,7 +65055,7 @@ function netGoToInvite(p) {
   if (!v) return;
   const [x, y] = v.door || [v.cell % N + 0.5, Math.floor(v.cell / N) + 0.5];
   setMapWaypoint({ id: 'invite:' + p.id, name: `${p.name}'s home`, x, y });
-  say(`${p.name}'s place is marked on your map. Go in by their door.`, 4);
+  say(`${p.name}'s place is on your map.`, 4);
 }
 function netInviteAt(sh) { // (actions.js, at a door: a home you've been invited to, behind it)
   if (!net.on) return null;
@@ -65420,7 +65422,7 @@ function netPickpocket(p) {
     if (caught) return; // (they caught you: netCrimeMessage has said so)
     if (ok === 'abort') return net.tx.send('pick', { ok: false, abort: true }, p.id);
     net.tx.send('pick', { ok: !!ok }, p.id);
-    if (!ok) { say(pick([`"HEY!" ${p.name} spins round. "Get your hand out of my pocket!"`, `${p.name} feels it and slaps your hand away.`]), 3); crime('pickpocket', px, py); }
+    if (!ok) { say(pick([`${p.name}: "Get your hand out of my pocket!"`, `${p.name} feels it and slaps your hand away.`]), 3); crime('pickpocket', px, py); }
   });
 }
 function netPickFrame(dt) { // you: is there a hand in your pocket?
@@ -65428,7 +65430,7 @@ function netPickFrame(dt) { // you: is there a hand in your pocket?
   if (!h) return;
   const p = net.peers.get(h.by), s = p && netViewOf(p);
   if (!p || !s || (h.t += dt) > 20) { net.picked = null; return; }
-  if (!h.noticed && h.t > h.notice) { h.noticed = true; say('You feel a hand in your pocket! Turn round, or step away!', 3); if (actx) tone(actx.currentTime, 520, 0.08, 0.12); }
+  if (!h.noticed && h.t > h.notice) { h.noticed = true; say('Pickpocket! Turn round or step away!', 3); if (actx) tone(actx.currentTime, 520, 0.08, 0.12); }
   if (!h.noticed || h.stopped) return;
   const ex = rel(s.x - px), ey = rel(s.y - py), d = Math.hypot(ex, ey) || 1, facing = (Math.cos(a) * ex + Math.sin(a) * ey) / d;
   if (facing > 0.5 || d > 0.45) { // caught them at it
@@ -65451,7 +65453,7 @@ function netCrimeMessage(type, data, from, p, now) {
     if (actx) playClip('crash', 0.4);
     if (needs.health <= 0) { netShotDown(p, 'car'); return true; }
     net.knocked = { t: 0, dur: 1.2 + Math.min(1.5, sp * 0.6), x: px, y: py };
-    say(pick([`*THUMP* ${p.name}'s car knocks you flat.`, `${p.name} runs you down. You're on your back in the road.`]), 3);
+    say(pick([`*THUMP* ${p.name}'s car knocks you flat.`, `${p.name} runs you down.`]), 3);
     return true;
   }
   if (type === 'pickStart') { // a hand in your pocket (you'll feel it in a moment)
@@ -65463,7 +65465,7 @@ function netCrimeMessage(type, data, from, p, now) {
   if (type === 'pickStop') { // they caught you at it
     if (net.picking && net.picking.id === from) {
       net.picking.stopped = true;
-      say(pick([`${p.name} turns round and grabs your wrist. "I don't THINK so."`, `${p.name} catches you at it. "Hey! Thief!"`]), 3);
+      say(pick([`${p.name} grabs your wrist. "I don't THINK so."`, `${p.name} catches you at it. "Hey! Thief!"`]), 3);
       crime('pickpocket', px, py);
       if (game && game.kind === 'crime') { const cb = game.onDone; game = null; cb('abort'); }
     }
@@ -65480,13 +65482,13 @@ function netCrimeMessage(type, data, from, p, now) {
     const cash = Math.min(money, NET_PICK_MAX, Math.max(Math.min(1, money), Math.round(money * NET_PICK_SHARE * 4) / 4));
     if (cash > 0) pay(cash);
     net.tx.send('picked', { cash }, from);
-    setTimeout(() => say(cash > 0 ? `Your pocket feels lighter. ${fmt$(cash)} gone.` : 'Someone was in your pocket. Lucky it was empty.', 3), 1500);
+    setTimeout(() => say(cash > 0 ? `Pickpocketed: ${fmt$(cash)} gone.` : 'Someone tried your pocket. It was empty.', 3), 1500);
     return true;
   }
   if (type === 'picked') { // what came out of their pocket
     const cash = netNum(data.cash) ? clamp(data.cash, 0, NET_PICK_MAX) : 0;
     if (data.caught) { say(`${p.name} catches your hand at the last second!`, 3); crime('pickpocket', px, py); return true; }
-    if (cash > 0) { earn(cash); say(`You lift ${fmt$(cash)} from ${p.name}'s pocket. They walk on.`, 3); }
+    if (cash > 0) { earn(cash); say(`You lift ${fmt$(cash)} from ${p.name}.`, 3); }
     else say(`${p.name}'s pockets are empty.`, 2);
     return true;
   }
@@ -65796,7 +65798,7 @@ function closeNetMenu() {
 // a link with ?room=code: that room's filled in, and you're told how to join it
 let netPendingCode = '';
 try { netPendingCode = netCode(new URLSearchParams(location.search).get('room') || ''); } catch (e) { /* no query */ }
-if (netPendingCode) setTimeout(() => say(`You've been invited to room "${netPendingCode}". Esc, then Multiplayer, to join.`, 10), 1500);
+if (netPendingCode) setTimeout(() => say(`Invited to room "${netPendingCode}". Join: Esc, Multiplayer.`, 10), 1500);
 // ===== street races against another player (DRIVING_PLAN.md: races against other players). A night sprint, two of
 // you at the same meet: one presses E and flashes their lights (raceAsk), the other presses E to take them on
 // (raceGo), and both games start the same sprint at once, two AI racers and the two of you on the grid (the one who
@@ -65856,7 +65858,7 @@ function netRaceUse() {
   if (money < entry) return say(`It's ${fmt$(entry)} to race.`, 3), true;
   net.raceAsk = { to: them.id, name: them.name, spot: s.id, t: T, bet };
   net.tx.send('raceAsk', { spot: s.id, bet }, them.id);
-  say(`You flash your lights at ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. If they press E, you're on.`, 4);
+  say(`Race offered to ${them.name}${bet ? `: ${fmt$(bet)} a side` : ''}. Waiting for them.`, 4);
   return true;
 }
 // sent from street-races.js: you're over the line (raceFinish), or out of it (raceEnd)
@@ -65875,7 +65877,7 @@ function netRaceMessage(type, data, from, p) {
     if (race || mode !== 'drive' || !me) return true;
     const bet = Number.isInteger(data.bet) && data.bet > 0 && data.bet <= (typeof RACE_BET === 'object' ? RACE_BET.max : 0) ? data.bet : 0; // (a stake a side: race-bets.js)
     net.raceInvite = { from, name: p.name, spot: s.id, t: T, bet };
-    if (raceSpotNear() === s) say(`${p.name} flashes their lights at you: a race${bet ? `, ${fmt$(bet)} a side` : ''}? E to take them on.`, 5);
+    if (raceSpotNear() === s) say(`${p.name} wants to race${bet ? `, ${fmt$(bet)} a side` : ''}. E: accept`, 5);
     return true;
   }
   if (type === 'raceGo') { // they took you on: the race starts now (you at the back)
@@ -65926,7 +65928,7 @@ function netGhostMessage(type, data, from, p, now) {
   }
   const run = ghostRun(), g = ghostFromPeer(data, p.name || 'Someone', from);
   if (g && run && run.id === data.id && ghostFor(run) === g && settings.ghosts !== false)
-    say(`${p.name || 'Someone'}'s best is on the line with you: ${g.secs.toFixed(2)} s.`, 4);
+    say(`${p.name || 'Someone'}'s ghost joins you: ${g.secs.toFixed(2)} s.`, 4);
   return true;
 }
 // Invited homes share their equipment and TV through the homeowner. Guests keep
@@ -66059,9 +66061,9 @@ function netTeleportFrame(now){if(netTeleports)for(const [id,r]of netTeleports)i
 function netTeleportCanMove(){return ['walk','room','roof','elplat'].includes(mode)&&!sleep&&!game&&!wanted.busted;}
 function netTeleportRequest(p,dir){
   if(!net.on||!p.hello||p.mismatch)return;
-  if(dir==='to'&&!netTeleportCanMove())return say('Leave your vehicle or activity before teleporting.',3);
+  if(dir==='to'&&!netTeleportCanMove())return say('Leave your vehicle or activity first.',3);
   const id=netRandomId();netTeleports.set(id,{peer:p.id,dir,incoming:false,until:netNow()+30});
-  net.tx.send('teleport',{op:'request',id,dir},p.id);netLog(`Teleport request sent to ${p.name}. They have 30 seconds to accept.`);
+  net.tx.send('teleport',{op:'request',id,dir},p.id);netLog(`Teleport request sent to ${p.name} (30 s).`);
 }
 function netTeleportShow(el){
   const list=el.querySelector('[data-np="requests"]');if(!list)return;
@@ -66107,7 +66109,7 @@ function netTeleportPlace(peer){
 function netTeleportAnswer(id,ok){
   const r=netTeleports.get(id),p=r&&net.peers.get(r.peer);if(!p||!r.incoming||r.until<netNow())return;
   if(!ok){net.tx.send('teleport',{op:'decline',id},p.id);netTeleports.delete(id);return;}
-  if(r.dir==='here'&&!netTeleportCanMove())return say('Leave your vehicle or activity before teleporting.',3);
+  if(r.dir==='here'&&!netTeleportCanMove())return say('Leave your vehicle or activity first.',3);
   if(r.dir==='to'){
     const place=netTeleportPlace(p);if(!place)return say('There is no safe arrival spot here.',3);
     net.tx.send('teleport',{op:'move',id,place},p.id);netTeleports.delete(id);
@@ -66131,7 +66133,7 @@ function netTeleportApply(place,from){
   for(const k in K)K[k]=0;
   if(interior){const {kind,...extra}=interior;enterRoom(kind,extra,place.spawn);if(!roomOpen(px,py))[px,py]=room.def.spawn||[room.W/2,room.H-1.6];}
   else if(v){net.invites.set(from,v);[px,py]=v.door||[v.cell%N+.5,Math.floor(v.cell/N)+.5];netEnterAsGuest(v);}else{room=null;me=null;mode='walk';[px,py]=land;a=netNum(place.a)?place.a:0;pitch=0;}
-  closeNetPlayers();say(place.entrance?'Teleport accepted. You arrive at their building entrance.':'Teleport accepted. You arrive beside your friend.',3);net.sendT=0;
+  closeNetPlayers();say(place.entrance?'Teleported to their building.':'Teleported to your friend.',3);net.sendT=0;
 }
 function netTeleportMessage(type,d,from,p,now){
   if(type!=='teleport')return false;
@@ -67014,7 +67016,7 @@ function drive(dt) {
     if (fatal) { // too fast to survive: thrown down the road and still, as a shooting's victim (gun.js)
       knockDown(hitPerson, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); killFigure(hitPerson, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, cop);
       panicAt(hitPerson.x, hitPerson.y);
-      say(pick(cop ? ['*CRUNCH* The officer goes over the hood and doesn\'t get up.', 'You hit the cop at full speed. They don\'t move.'] : ['*CRUNCH* They go over the hood and lie still.', 'At that speed, nobody gets up.', '*CRUNCH* Somebody screams. The body in the road doesn\'t move.']), 3);
+      say(pick(cop ? ['*CRUNCH* You ran over an officer.', 'You ran over an officer.'] : ['*CRUNCH* Over the hood.', 'At that speed, nobody gets up.', '*CRUNCH* Somebody screams.']), 3);
     } else {
       knockDown(hitPerson, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); hitPerson.talk = 0;
       const saw = gawkAt(hitPerson); // (the people about: staring, and one running over to them)
@@ -67112,7 +67114,7 @@ function loop(t,fromTimer=false,draw=true) {
   updateMapNavigation();
   env(dt);
   stepWinterOcean();
-  if (stepCourier(dt)) say('Down on the street: the speed bonus is gone. The parcel still pays.', 4);
+  if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
   stepCourierEncore();
   if (!game && FS !== worldFontSize()) { FS = worldFontSize(); resize(); } // a game shrank the text to fit, or auto resolution changed it (dynamic-resolution.js)
   if (game) { skateFixedReset(); // a cabinet or a shift has the screen; the world carries on behind it
@@ -67196,12 +67198,12 @@ function loop(t,fromTimer=false,draw=true) {
   stepNewsUI(dt); // (being known, and the news: notoriety.js, news-ui.js)
   if (law === 'busted') openBusted();
   else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
-  else if (law === 'pullover') say('"PULL OVER!" booms from the cruiser on your tail.', 3);
-  else if (law === 'pit') { say('The cruiser clips your back corner and you spin out.', 3); if (actx) playClip('crash', 0.6); }
+  else if (law === 'pullover') say('"PULL OVER!"', 3);
+  else if (law === 'pit') { say('The cruiser spins you out.', 3); if (actx) playClip('crash', 0.6); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
   else if (law === 'cab') { // your cabbie, pulled over for it: he's cuffed, you're out on the sidewalk
     const c = me; c.stopT = T + 25; leaveCar(); c.v = 0; // (the driver's cuffed: no fare)
-    say(pick(['A cruiser lights up behind you. "License and registration." They cuff your driver.', '"Out of the cab, sir." Your driver gets arrested. You walk from here.']), 5);
+    say(pick(['Police pull the cab over and cuff your driver.', 'Your driver is arrested. You walk from here.']), 5);
   }
   if (fract(T / 2) < dt / 2) tidyPolice();
   if (stepGoods(dt) === 'lost') say('Splash. The ball floats away.');
@@ -67434,7 +67436,7 @@ const E_WORDS = [[/^friday fish-off/, 'Fish-off'], [/^press the window railway/,
   [/^(enter|go into|go in)/, 'Enter'], [/^go down|stairs down|take the stairs down|back down/, 'Go down'], [/^up/, 'Go up'],
   [/^elevator/, 'Elevator'], [/^leave|the guard lets you out/, 'Exit'], [/^sleep/, 'Sleep'], [/^your closet/, 'Closet'],
   [/^telly/, 'TV'], [/^book/, 'Book room'], [/^try to break out/, 'Break out'], [/^prize counter/, 'Prizes'],
-  [/^your storage/, 'Storage'], [/^call the dog/, 'Call dog'], [/^pet the dog/, 'Pet dog'], [/^the till/, 'Till'], [/machine$/, 'Buy'], [/^ride/, 'Ride'], [/^prize stall/, 'Prizes'], [/^run a wash/, 'Wash'], [/^take out/, 'Take out'], [/^touch the touch pool/, 'Touch'], [/^light a candle/, 'Candle'], [/^sit in on a hand/, 'Play'], [/^climb/, 'Climb'], [/^crack the vault/, 'Vault'], [/^trade/, 'Trade'], [/^a private dance/, 'VIP dance'], [/^tip the dancer/, 'Tip'], [/^go into/, 'Enter'], [/^back down/, 'Go down'], [/^rent a swan/, 'Rent boat'], [/^rent the/, 'Rent'], [/^buy the/, 'Buy'], [/^take the/, 'Take out'], [/^tie up/, 'Tie up'], [/^back to the jetty/, 'Jetty'], [/^feed the ducks/, 'Feed ducks'], [/^work a shift/, 'Work'], [/^a cup of seed/, 'Buy seed'], [/^bail out/, 'Bail out'], [/^steal/, 'Steal']];
+  [/^your storage/, 'Storage'], [/^call the dog/, 'Call dog'], [/^pet the dog/, 'Pet dog'], [/^the till/, 'Till'], [/machine$/, 'Buy'], [/^ride/, 'Ride'], [/^prize stall/, 'Prizes'], [/^run a wash/, 'Wash'], [/^take out/, 'Take out'], [/^touch the touch pool/, 'Touch'], [/^light a candle/, 'Candle'], [/^train for/, 'Train'], [/^release your/, 'Release'], [/^rooftop delivery/, 'Delivery'], [/^ask about/, 'Ask'], [/^climb/, 'Climb'], [/^crack the vault/, 'Vault'], [/^trade/, 'Trade'], [/^a private dance/, 'VIP dance'], [/^tip the dancer/, 'Tip'], [/^go into/, 'Enter'], [/^back down/, 'Go down'], [/^rent a swan/, 'Rent boat'], [/^rent the/, 'Rent'], [/^buy the/, 'Buy'], [/^take the/, 'Take out'], [/^tie up/, 'Tie up'], [/^back to the jetty/, 'Jetty'], [/^feed the ducks/, 'Feed ducks'], [/^work a shift/, 'Work'], [/^a cup of seed/, 'Buy seed'], [/^bail out/, 'Bail out'], [/^steal/, 'Steal']];
 function eLabel(p) {
   const m = /(?:^|\s)E(?: \([^)]*\))?: ([^"]+?)(?:\s{3}|$)/.exec(p);
   if (!m) return '';
@@ -67481,7 +67483,7 @@ function touchActions() {
     out.push(['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']);
     return out;
   }
-  if (mode === 'drive') return [...(/\bX: /.test(p) ? [[/X: put it in your name/.test(p) ? 'Register' : 'Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
+  if (mode === 'drive') return [...(/\bX: /.test(p) ? [[/X: register it/.test(p) ? 'Register' : 'Bet', 'KeyX', 'pop']] : []), ['Camera', 'KeyV', 'pop'], ['Radio', 'KeyB', 'pop'], ['Get out', 'KeyE', 'main']];
   if (mode === 'air') {
     const heli = PLANE_TYPES[pilot.type].heli; // (Power - shut: the brakes, then backing up)
     return [['Camera', 'KeyV', 'pop'], [heli ? 'Back' : 'Power -', 'KeyS', 'pop'], [heli ? 'Forward' : 'Power +', 'KeyW', 'pop'], ...e ? [[e, 'KeyE', 'main']] : []];

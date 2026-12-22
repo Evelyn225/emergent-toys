@@ -48,7 +48,7 @@ test('off the lip fast enough: time slows, then comes back; landed past the far 
   assert.equal(r.after, 1, 'back to normal once down');
   assert.equal(r.out[3].ok, true); assert.equal(r.out[3].n, 1); assert.equal(r.out[3].pay, 100);
   assert.equal(ev('money'), 100);
-  assert.match(ev('msgText'), /STUNT JUMP 1 of 2: 30 m, 1\.2 s in the air\. \+\$100\.00/);
+  assert.match(ev('msgText'), /STUNT JUMP 1 of 2: 30 m, 1\.2 s\. \+\$100\.00/);
   const again = JSON.parse(ev('JSON.stringify(jump(2.3, 103, 100))'));
   assert.equal(again.out[3].again, true); assert.equal(ev('money'), 100, 'not paid twice');
   assert.deepEqual(JSON.parse(ev('JSON.stringify(stuntData())')), ['100,100,1,0']);
@@ -82,7 +82,7 @@ test('every one done: the bonus for the set; the ones done are kept in the save'
   ev('loadStuntJumps(["300,300,0,1"])');
   const r = JSON.parse(ev('JSON.stringify(jump(2.3, 103, 100))'));
   assert.equal(r.out[3].n, 2); assert.equal(r.out[3].pay, 2100, '$100 and $2000 for the set');
-  assert.match(ev('msgText'), /STUNT JUMP 2 of 2: .*\+\$2100\.00\. That's every one of them\./);
+  assert.match(ev('msgText'), /STUNT JUMP 2 of 2: .*\+\$2100\.00\. All done!/);
   const saved = JSON.parse(ev('JSON.stringify(stuntData())')).sort();
   assert.deepEqual(saved, ['100,100,1,0', '300,300,0,1']);
   ev('loadStuntJumps([5, "x"])'); assert.deepEqual(JSON.parse(ev('JSON.stringify(stuntData())')), ['x'], 'junk in the save is dropped');

@@ -313,7 +313,7 @@ test('the tattoo parlour: pick a design, sit for it, pay; it is on you for good,
   const [ok, line] = j("buy('tattoo_rose')");
   assert.strictEqual(ok, true); assert.match(line, /^2 hours in the chair\. The rose, /);
   assert.deepStrictEqual(j('[money, tod, inv.length, tattoos]'), [180, 16, 0, ['tattoo_rose']]);
-  assert.deepStrictEqual(j("buy('tattoo_rose')"), [false, "You've already got the rose. Pick something new off the wall."]);
+  assert.deepStrictEqual(j("buy('tattoo_rose')"), [false, 'You already have the rose.']);
   assert.strictEqual(j("buy('tattoo_koi')")[0], false, "can't afford the sleeve");
   ev('tod = 22; money = 1000'); j("buy('tattoo_koi')");
   assert.deepStrictEqual(j('[tod, dayNum > 4]'), [3, true], 'five hours from ten at night: three in the morning, the next day');

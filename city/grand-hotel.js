@@ -134,7 +134,7 @@ const hotelGalleryEmpty = () => HOTEL_PAINTINGS.every(p => grandHotelStolen[p.id
 function grandHotelPrompt() {
   if (room.kind === 'grandhotelheist') {
     if (nearExit()) return 'E: back to the hotel lobby';
-    if (hotelTrolleyNear()) return room.trolleyUsed ? 'The complimentary cheese has been comprehensively investigated.' : 'E: ring the room-service bell (distract the guards)';
+    if (hotelTrolleyNear()) return room.trolleyUsed ? 'The cheese is gone.' : 'E: ring the bell (distracts the guards)';
     if (room.alarm) return 'ALARM! Get out of the hotel!';
     if (room.silent) return `Silent alarm: ${Math.max(0, Math.ceil(room.silent - T))}s`;
     const painting = hotelHeistPaintingNear();
@@ -151,31 +151,31 @@ function grandHotelPrompt() {
 }
 function bookGrandHotelSuite() {
   if (!checkInOpen(tod)) return say('"The Royal Suite checks in from 6pm."', 3);
-  if (!pay(HOTEL_SUITE_RATE)) return say(`"The Royal Suite is ${fmt$(HOTEL_SUITE_RATE)} a night." You can't cover it.`, 4);
+  if (!pay(HOTEL_SUITE_RATE)) return say(`You can't afford the Royal Suite (${fmt$(HOTEL_SUITE_RATE)}).`, 4);
   const lobby = { word: room.word, neon: room.neon, ret: room.ret, cell: room.cell, line: room.line, grandHotel: true, suite: true };
-  say('"The Royal Suite. Please enjoy the view. And please leave the chandeliers."', 4);
+  say('"Enjoy the view. Please leave the chandeliers."', 4);
   sleep = { t: 0, lobby };
 }
 function beginGrandHotelHeist() {
-  if (hotelGalleryEmpty()) return say('The staff door has a fresh lock. The hotel has noticed its missing paintings.', 4);
-  if (!(tod >= 23 || tod < 5)) return say('The night manager gives the staff door a pointed look. "That gallery is closed until 11."', 4);
+  if (hotelGalleryEmpty()) return say('They\'ve changed the lock since the paintings went.', 4);
+  if (!(tod >= 23 || tod < 5)) return say('"That gallery is closed until 11."', 4);
   const lobby = { word: room.word, neon: room.neon, ret: room.ret, cell: room.cell, line: room.line, grandHotel: true };
   enterRoom('grandhotelheist', { word: 'PRIVATE GALLERY', ret: room.ret, lobby, burgled: true, spot: 0 }, [12, 14.6, -Math.PI / 2]);
   if (hotelAlarm) room.silent = hotelAlarm.deadline;
-  say('You slip into the private gallery. Somewhere, a guard jingles a comically large ring of keys.', 5);
+  say('The private gallery. Guards are about.', 5);
 }
 function stealHotelPainting(painting) {
-  if (grandHotelStolen[painting.id]) return say('The painting is gone. The empty frame is still under guard.'), true;
-  if (inv.length >= INV_SIZE) return say('Your bag is full. That frame is not going to fit in a quick slot.'), true;
+  if (grandHotelStolen[painting.id]) return say('The painting is gone.'), true;
+  if (inv.length >= INV_SIZE) return say('Your bag is full.'), true;
   const gallery = room;
   startCrime('lockpick', ok => {
     if (ok === 'abort' || room !== gallery || mode !== 'room') return;
-    if (!ok) { armHotelAlarm(); return say('The frame squeals as it comes loose. A silent alarm starts counting down.', 4); }
+    if (!ok) { armHotelAlarm(); return say('It\'s loose. A silent alarm is counting down.', 4); }
     grandHotelStolen[painting.id] = true; carryItem({ id: painting.id, uses: 0 });
     room.props = room.props.filter(p => p.hotelPainting !== painting.id);
     room.props.push(hotelPortrait(painting));
     armHotelAlarm(); saveGame();
-    say(`${painting.title} comes free. ${room.alarm ? 'The alarm is already ringing: get out!' : `Leave the hotel within ${Math.max(0, Math.ceil(room.silent - T))} seconds to beat the silent alarm.`}`, 6);
+    say(`${painting.title} comes free. ${room.alarm ? 'Alarm! Get out!' : `Silent alarm: ${Math.max(0, Math.ceil(room.silent - T))} s to get out.`}`, 6);
   });
   return true;
 }
@@ -185,7 +185,7 @@ function grandHotelUse() {
   if (room.kind === 'grandhotelheist' && hotelTrolleyNear()) {
     if (room.trolleyUsed) return say('Not a crumb left.'), true;
     room.trolleyUsed = true; room.distractedUntil = T + 12;
-    say('DING! "Complimentary cheese?" Both guards stop their rounds and turn towards room service. "Who ordered the cheese?"', 5);
+    say('DING! "Who ordered the cheese?" The guards go to look.', 5);
     return true;
   }
   const painting = hotelHeistPaintingNear();
@@ -210,7 +210,7 @@ function stepGrandHotel() {
   hotelAlarm = null;
   room.alarm = true;
   addWanted('heist', ret[0], ret[1], true);
-  say('The Grand Hotel alarm goes off. The police are heading for the gallery.', 5);
+  say('Alarm! Police are on the way.', 5);
 }
 
 function hotelSuiteWall(i, u, uStep, z, d, mx, my, L) {

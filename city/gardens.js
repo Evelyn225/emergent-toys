@@ -190,7 +190,7 @@ function stepGardens(dt) {
   stepDucks(dt);
   // the bell at closing time
   const inside = inGardens(px, py) && mode === 'walk';
-  if (inside && !gardensOpen(tod) && !stepGardens.rang) { stepGardens.rang = true; say('A bell rings: the Gardens are closing. You can still let yourself out.', 4); }
+  if (inside && !gardensOpen(tod) && !stepGardens.rang) { stepGardens.rang = true; say('The Gardens are closing. You can still get out.', 4); }
   if (gardensOpen(tod)) stepGardens.rang = false;
 }
 // birds are shy: walk within BIRD_SHY of one (cells) and it takes off away from you, up over the trees and out of
@@ -385,7 +385,7 @@ function gardensPrompt() {
 }
 function useGardens() { // true if E did something
   if (mode === 'boat') {
-    if (atJetty()) { [px, py] = gw(clamp(boat.gx, JETTY.gx0 + 0.4, JETTY.gx1 - 0.3), JETTY.gy); a = Math.PI; pitch = 0; mode = 'walk'; boat = null; say('You tie the swan up and climb back onto the jetty.', 3); }
+    if (atJetty()) { [px, py] = gw(clamp(boat.gx, JETTY.gx0 + 0.4, JETTY.gx1 - 0.3), JETTY.gy); a = Math.PI; pitch = 0; mode = 'walk'; boat = null; say('Back on the jetty.', 3); }
     else say('Paddle back to the end of the jetty to get out.', 2);
     return true;
   }
@@ -395,7 +395,7 @@ function useGardens() { // true if E did something
     const [hx, hy] = gardenLocal(px, py), from = BOATS_PARKED.reduce((m, b, k) => Math.hypot(b[0] - hx, b[1] - hy) < Math.hypot(BOATS_PARKED[m][0] - hx, BOATS_PARKED[m][1] - hy) ? k : m, 0);
     const [sx, sy] = BOATS_PARKED[from]; // (the nearest of the moored ones, nudged out clear of the jetty)
     boat = { gx: sx + 0.25, gy: sy + Math.sign(sy - JETTY.gy) * 0.1, v: 0, from }; mode = 'boat'; a = 0; pitch = -0.05; camYaw = a;
-    say('You step down into a swan boat. Pedal with W, steer with A and D. V to see yourself from behind.', 4);
+    say('W: pedal   A/D: steer   V: camera', 4);
     return true;
   }
   if (nearShed() && gardensOpen(tod)) { startGame('garden', 'shift'); say('"Grab a can. Water the dry ones, pull the weeds. Don\'t let anything die."', 4); return true; }
@@ -405,8 +405,8 @@ function useGardens() { // true if E did something
     const [gx, gy] = gardenLocal(px, py);
     const n = throwCrumbs(gx, gy, a);
     if (--it.uses <= 0) removeHeld();
-    say(n ? pick(['You scatter some crumbs on the water. Heads turn all over the lake.', 'Crumbs on the water. The nearest duck is already on its way, the rest not far behind.', 'You toss a handful. There\'s a scramble, and a lot of quacking.'])
-      : 'The crumbs land in the reeds. A duck eyes them from the water.', 3);
+    say(n ? pick(['Ducks look up all over the lake.', 'The nearest duck is already on its way.', 'A lot of quacking.'])
+      : 'A duck eyes the crumbs.', 3);
     return true;
   }
   return false;

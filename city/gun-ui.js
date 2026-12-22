@@ -94,7 +94,7 @@ function pullTrigger() {
   if (r.empty) { if (actx) dryFire(actx.currentTime); return say('*click* It\'s empty. R to reload.', 1.5); }
   if (actx) { gunBang(actx.currentTime, 1, 0, indoors ? 'in' : ''); screams(px, py); }
   shotImpact(r, indoors, slope);
-  if (r.what === 'person' || r.what === 'cop') say(pick(r.what === 'cop' ? ['The officer drops. Somebody on the radio is asking for them.', 'The officer goes down and stays down.']
+  if (r.what === 'person' || r.what === 'cop') say(pick(r.what === 'cop' ? ['The officer drops.', 'The officer goes down and stays down.']
     : ['They go down and don\'t get up.', 'They drop where they stood.', 'They fall. Nobody near them moves to help.']), 2.5);
   else if (r.what === 'car') say(pick(['The round punches through a door panel.', '*PANG* off the car.']), 1.5);
   else if (r.what === 'player') say(pick([`You hit ${r.who.name}.`, `${r.who.name} staggers.`]), 1.5); // (another player: net.js)
@@ -110,7 +110,7 @@ function reloadKey() {
 // shot by the police till you dropped: the hospital, and they've kept the gun
 function shotDown() {
   confiscateGun();
-  passOut('Gunshot wounds. You\'re lucky. The police have your revolver, and would like to talk when you\'re up.');
+  passOut('Gunshot wounds. The police took your revolver.');
 }
 
 // ---- the gun in your hand: side-on, muzzle toward the crosshair, the fist round the grip. Drawn as solid colour cells and
@@ -276,7 +276,7 @@ function stepGunUI() {
     s.heard = true;
     const d = s.room ? Math.hypot(s.x - px, s.y - py) / 10 : near(s.x, s.y, px, py), side = s.room ? 0 : Math.sin(Math.atan2(rel(s.y - py), rel(s.x - px)) - a);
     if (actx) gunBang(actx.currentTime, clamp(1.1 - d / 9, 0.2, 0.9), clamp(side, -0.8, 0.8), s.room ? 'in' : d > 3 ? 'far' : '');
-    if (s.hit) { if (actx) tone(actx.currentTime + 0.02, 70, 0.2, 0.25); say(pick(['You\'re hit!', 'Something punches you in the side. You\'re hit.', 'Hit! It burns.']) + (needs.health < 35 ? ' You can\'t take much more of this.' : ''), 2); }
+    if (s.hit) { if (actx) tone(actx.currentTime + 0.02, 70, 0.2, 0.25); say(pick(['You\'re hit!', 'You\'re hit.', 'Hit! It burns.']) + (needs.health < 35 ? ' You can\'t take much more of this.' : ''), 2); }
     else if (actx && d < 5) whizz(actx.currentTime + 0.05, clamp(side, -0.8, 0.8)); // (it went past you)
   }
 }

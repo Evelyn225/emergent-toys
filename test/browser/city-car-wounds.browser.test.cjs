@@ -30,7 +30,7 @@ test('where it was hit: radiator steam, a dragging bumper, a bent wheel and its 
       for (let x = rx - 3; x < rx + 4; x++) map[idx(x, ry - 3)] = 1;
       player(rx + 0.5, ry - 1.1, -Math.PI / 2, 2);
       let said = '';
-      for (let i = 0; i < 60 && !said.includes('radiator'); i++) { tick(1); said = msgText || ''; }
+      for (let i = 0; i < 60 && !said.includes('Radiator'); i++) { tick(1); said = msgText || ''; }
       const W = me.wounds;
       out.wall = { radiator: !!W?.radiator, hang: W?.hang, mirrors: W?.mirrors, toe: W?.toe, said };
       tick(15); // (standing, steaming)
@@ -74,7 +74,7 @@ test('where it was hit: radiator steam, a dragging bumper, a bent wheel and its 
     });
     assert.ok(r.wall.radiator && r.wall.hang === 1, `the wall holes the radiator and leaves the front bumper hanging: ${JSON.stringify(r)}`);
     assert.ok(!r.wall.mirrors && !r.wall.toe, `head on, the sides and wheels are untouched: ${JSON.stringify(r.wall)}`);
-    assert.match(r.wall.said, /radiator/, 'and you\'re told');
+    assert.match(r.wall.said, /Radiator holed/, 'and you\'re told');
     assert.ok(r.steam >= 2, `steam out of the grille: ${r.steam}`);
     assert.ok(r.sparks > 3, `the bumper drags sparks: ${r.sparks}`);
     assert.ok(r.slower < 1, 'down on power');

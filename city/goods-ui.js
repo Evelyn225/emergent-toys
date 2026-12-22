@@ -768,7 +768,7 @@ function useHeldItem() {
   if (heldItem() && heldItem().id === 'spraypaint') return; // (held down, Q sprays: spray-paint.js)
   if (body.seat && body.seat.grass && heldItem() && ITEMS[heldItem().id].kind === 'food' && chance(0.5)) { // a picnic
     const name = ITEMS[heldItem().id].name, [, sound] = useHeld({ indoors: false, x: px, y: py, a, rain, person: null, headlines: HEADLINES(), water: false });
-    say(rain > 0.3 ? `A soggy picnic. The ${name} is good anyway.` : pick([`A picnic on the grass. The ${name} tastes better out here.`, `You eat your ${name} on the lawn. A sparrow watches every bite.`, day > 0.3 ? `Sun on your back, ${name} in hand. Not a bad afternoon.` : `A picnic by moonlight. The ${name} and the crickets.`]), 3);
+    say(rain > 0.3 ? `A soggy picnic. The ${name} is good anyway.` : pick([`The ${name} tastes better out here.`, `A sparrow watches every bite.`, day > 0.3 ? `Sun out, ${name} in hand.` : `A picnic by moonlight.`]), 3);
     if (actx && sound) sfxUse(sound);
     return;
   }

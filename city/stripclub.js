@@ -149,7 +149,7 @@ const nearVip = () => mode === 'room' && room.kind === 'stripclub' && Math.hypot
 const nearStage = () => mode === 'room' && room.kind === 'stripclub' && py < 5.2 && px > 4 && px < 14;
 function tipDancer() {
   if (!pay(5)) return say('You pat your pockets. Nothing.', 2);
-  return say(pick(['You tuck $5 in her garter. She gives you a little wave from the pole.', 'Five bucks on the stage. A spin, just for you.', '$5. The dancer blows you a kiss. Your heart, briefly, is full.']), 3);
+  return say(pick(['$5. She gives you a little wave.', '$5. A spin, just for you.', '$5. She blows you a kiss.']), 3);
 }
 
 // the private dance: you sit, she dances, you keep your hands to yourself. SPACE tips a dollar (the vibe goes up),

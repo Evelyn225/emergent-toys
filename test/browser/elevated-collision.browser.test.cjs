@@ -67,7 +67,7 @@ test('a moving el train hospitalises the player through the actual frame loop an
     return {mode,kind:room?.kind,wake:wakeT,message:msgText,courier:courierJob,failed:courierRecords.failed,health:needs.health};
   });
   assert.equal(result.mode,'room');assert.equal(result.kind,'hospital');assert.ok(result.wake>0);
-  assert.match(result.message,/hit by an elevated train/);assert.equal(result.courier,null);assert.equal(result.failed,1);
+  assert.match(result.message,/Hit by an elevated train/);assert.equal(result.courier,null);assert.equal(result.failed,1);
 }));
 
 test('walk beneath either stair flight without being lifted, then swipe and climb onto its platform',()=>withCity(async page=>{

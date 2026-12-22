@@ -64,7 +64,7 @@ function ferryGround() {
 }
 function ferryStepAshore(stop,x=stop.land[0],y=stop.land[1]) {
   px=x;py=y;mode='walk';ferryRide=null;body.seat=null;body.z=body.vz=0;noteStreet();
-  say(`${stop.name}. The ferry returns; E at this terminal to board again.`,4);
+  say(`${stop.name}. E here to board again.`,4);
 }
 // A navigation disc contains the whole hull, so turns are safe too. Pier
 // rectangles are tested analytically: a thin jetty cannot fall between samples.
@@ -193,7 +193,7 @@ function ferrySeatToggle() {
     const s=FERRY_SEATS[k],d=Math.hypot(s.u-ferryRide.u,s.v-ferryRide.v);
     if(d<distance){distance=d;best=k;}
   }
-  if(best<0)return say('Move beside an empty window seat or deck bench.',2);
+  if(best<0)return say('Stand by an empty seat first.',2);
   const s=FERRY_SEATS[best];ferryRide.seat=best;ferryRide.u=s.u;ferryRide.v=s.v;a=ferryShip(ferryRide.id).yaw+s.face;ferrySync();
 }
 function ferrySeatOccupied(id,k) {
@@ -207,7 +207,7 @@ function stepFerryRide(dt) {
   if(current.stopped)ferryRide.dockStop=current.stop;
   ferrySync();
   const ship=ferryShip(ferryRide.id),state=ship.stopped?'dock:'+ship.stop:'sail:'+ship.next;
-  if(ferryRide.state&&ferryRide.state!==state)say(ship.stopped?`${FERRY_STOPS[ship.stop].name}. The boarding gate is open for ${FERRY.dwell} seconds.`:`Casting off. Next island: ${FERRY_STOPS[ship.next].name}.`,5);
+  if(ferryRide.state&&ferryRide.state!==state)say(ship.stopped?`${FERRY_STOPS[ship.stop].name}. Gate open for ${FERRY.dwell} s.`:`Next: ${FERRY_STOPS[ship.next].name}.`,5);
   ferryRide.state=state;
   a+=((K.ArrowRight?1:0)-(K.ArrowLeft?1:0))*2*dt;
   const f=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),s=(K.KeyD?1:0)-(K.KeyA?1:0);
@@ -247,9 +247,9 @@ function ferryPrompt() {
     return `${status} | C: sit / stand${ferryRide.seat!=null&&!oceanFrozen()?' | Space: wait to next island':''}${ferryCafeNear()?' | E: café · food & drinks':ship.stopped&&gate?' | Walk ashore':''}`;
   }
   const stop=nearFerryTerminal();if(!stop)return '';
-  if(oceanFrozen())return 'ISLAND FERRY · winter ice · service resumes in spring';
+  if(oceanFrozen())return 'ISLAND FERRY · closed until spring';
   const next=nextFerry(stop);
-  return `ISLAND FERRY · all five outer islands | E: ${next.wait<.1?'board':'wait & board'} · ${fmt$(FERRY.fare)}${next.wait>.1?` · arrives in ${Math.ceil(next.wait)}s`:''}`;
+  return `ISLAND FERRY | E: ${next.wait<.1?'board':'wait & board'} · ${fmt$(FERRY.fare)}${next.wait>.1?` · arrives in ${Math.ceil(next.wait)}s`:''}`;
 }
 function advanceFerryTimetable(seconds) {
   // Skip a long connection or a seated voyage, with at most one game hour
@@ -259,27 +259,27 @@ function advanceFerryTimetable(seconds) {
   if(seconds>.1)for(let n=wakes.length-1;n>=0;n--)if(typeof wakes[n].b==='string'&&wakes[n].b.startsWith('island-ferry:'))wakes.splice(n,1);
 }
 function ferryWaitNextPort() {
-  if(oceanFrozen())return say('The ferry is tied up for winter. You can walk ashore.',3);
-  if(!ferryRide||ferryRide.seat==null)return say('Sit on a window seat or deck bench to wait until the next island.',3);
+  if(oceanFrozen())return say('Tied up for winter. Walk ashore.',3);
+  if(!ferryRide||ferryRide.seat==null)return say('Sit down to skip to the next island.',3);
   const ship=ferryShip(ferryRide.id),seconds=ship.left+(ship.stopped?FERRY_LEGS[ship.stop].seconds:0)+.1;
   advanceFerryTimetable(seconds);ferrySync();
-  say(`${FERRY_STOPS[ferryShip(ferryRide.id).stop].name}. Stand up and use the aft gate to step ashore, or stay for the next island.`,5);
+  say(`${FERRY_STOPS[ferryShip(ferryRide.id).stop].name}. Get off by the aft gate, or stay on.`,5);
 }
 function useFerry() {
   if(mode==='ferry'&&ferryRide) {
     if(ferryCafeNear()){openShop('ISLAND FERRY CAFÉ',['coffee','tea','water','soda','sandwich','onigiri','chips']);return true;}
     const ship=ferryShip(ferryRide.id);
-    if(!ship.stopped){say('Stay aboard until the next island. The café is in the forward lounge.',3);return true;}
-    if(Math.hypot(ferryRide.u+.98,ferryRide.v+.53)>.36){say('The boarding gate is aft on the port side. Follow the yellow deck markings.',3);return true;}
+    if(!ship.stopped){say('You can get off at the next island.',3);return true;}
+    if(Math.hypot(ferryRide.u+.98,ferryRide.v+.53)>.36){say('Get off at the aft gate: follow the yellow markings.',3);return true;}
     ferryStepAshore(FERRY_STOPS[ship.stop]);return true;
   }
   const stop=nearFerryTerminal();if(!stop)return false;
-  if(oceanFrozen()){say('The ocean is frozen. The island ferry returns in spring.',3);return true;}
+  if(oceanFrozen()){say('Frozen in. The ferry returns in spring.',3);return true;}
   if(!pay(FERRY.fare)){say(`The island ferry costs ${fmt$(FERRY.fare)}.`,3);return true;}
   const next=nextFerry(stop);noteStreet();
   advanceFerryTimetable(next.wait);
   ferryRide={id:next.id,u:-.98,v:-.51,seat:null,yaw:stop.yaw};mode='ferry';body.seat=null;body.z=body.vz=0;pitch=0;a=stop.yaw-Math.PI/2;ferrySync();
-  say(`Welcome aboard the Island Belle. Walk through the aft doors for window seating and the café; the open deck is behind you. ${fmt$(FERRY.fare)} paid.`,6);return true;
+  say(`Paid ${fmt$(FERRY.fare)}. Seats and café inside, open deck behind you.`,6);return true;
 }
 function savedFerryJourney() {
   return mode==='ferry'&&ferryRide?{kind:'ferry',id:ferryRide.id,u:ferryRide.u,v:ferryRide.v,seat:ferryRide.seat,clock:mod(T+ferryClockOffset,FERRY.cycle),view:a-ferryRide.yaw,pitch}:null;

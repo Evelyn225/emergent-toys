@@ -70,7 +70,7 @@ function homeShelfStore(k,target=homeShelfMenuTarget) {
   const home=homeRecord(),it=inv[k];if(!home||!target||!room.props.includes(target.surface.owner)||!it||!homeShelfItem(it))return [false,'Hold a small item to put on the shelf.'];
   if((home.decor||[]).length>=HOME_SHELF_CAPACITY)return [false,'Take an item down first.'];
   const p=homeShelfFind(target.surface,homeShelfSize(it),homeShelfLayout(),target.u);
-  if(!p)return [false,'That item does not fit here. Try another shelf or a smaller item.'];
+  if(!p)return [false,'That doesn\'t fit here.'];
   const item=takeSlot(k);item.shelfPlacement={key:p.surface.key,level:p.surface.level,u:p.u,v:p.v};(home.decor||=[]).push(item);saveGame();
   return [true,`You put the ${itemName(item)} on the shelf.`];
 }

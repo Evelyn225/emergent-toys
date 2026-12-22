@@ -76,13 +76,13 @@ function buyWorkshopKit(home) {
   if (!pay(WORKSHOP_KIT_PRICE)) return [false, `The starter kit costs ${fmt$(WORKSHOP_KIT_PRICE)}.`];
   for (const id of ['bench', 'processor', 'packer']) w.owned[id]++;
   w.supplies += 3;
-  return [true, 'A crate arrives: a folding bench, processor, packet press and supplies for three batches. Unpack and place each piece.'];
+  return [true, 'Delivered: bench, processor, press and supplies for three batches. Place each piece.'];
 }
 function buyWorkshopSupplies(home) {
   const w = workshopState(home);
   if (w.supplies > 294) return [false, 'The supply cupboard is full.'];
   if (!pay(WORKSHOP_REFILL_PRICE)) return [false, `Five batches of supplies cost ${fmt$(WORKSHOP_REFILL_PRICE)}.`];
-  w.supplies += 5; return [true, 'Five sealed refill cartridges delivered to the workshop cupboard.'];
+  w.supplies += 5; return [true, 'Five refills added to the workshop cupboard.'];
 }
 function buyWorkshopUpgrade(home, id) {
   const w=workshopState(home), upgrade=WORKSHOP_UPGRADES[id];
@@ -98,7 +98,7 @@ function buyWeedEquipment(home, rack = true) {
   if (!pay(price)) return [false,`You need ${fmt$(price)}.`];
   if (rack) w.owned.growrack++;
   w.seeds+=rack?3:5;
-  return [true,rack?'A grow rack and three seed pods arrive. Place the rack, connect power and start growing.':'Five seed pods delivered.'];
+  return [true,rack?'Delivered: a grow rack and three seed pods. Place it and connect power.':'Five seed pods delivered.'];
 }
 function plantWeed(home,rack) {
   const w=workshopState(home);
@@ -106,12 +106,12 @@ function plantWeed(home,rack) {
   if (!w.powered) return [false,'Connect workshop power first.'];
   if (!w.seeds) return [false,'Buy seed pods at the cupboard.'];
   w.seeds--; rack.crop={left:WEED_GROW_TIME,tended:false};
-  return [true,'Seed pod planted. Check back to tend the plant once it has sprouted.'];
+  return [true,'Planted. Tend it once it sprouts.'];
 }
 function tendWeed(rack) {
-  if (!rack?.crop || rack.crop.left>50 || rack.crop.left<=0 || rack.crop.tended) return [false,'The plant does not need tending right now.'];
+  if (!rack?.crop || rack.crop.left>50 || rack.crop.left<=0 || rack.crop.tended) return [false,'It doesn\'t need tending yet.'];
   rack.crop.tended=true;
-  return [true,'You tend the plant. This harvest will be premium.'];
+  return [true,'Tended. This harvest will be premium.'];
 }
 function harvestWeed(home,rack) {
   const w=workshopState(home);
@@ -119,7 +119,7 @@ function harvestWeed(home,rack) {
   if (inv.length>=INV_SIZE) return [false,'Make room in your bag; the harvest can wait.'];
   const quality=rack.crop.tended?'perfect':'fine', count=4+(w.upgrades.lamp?2:0);
   carryItem({id:'weed',uses:count,q:quality});delete rack.crop;
-  return [true,`${count} ${DRUG_QUALITY[quality]} weed packs harvested. Keep some, store them, or meet the buyer outside.`];
+  return [true,`${count} ${DRUG_QUALITY[quality]} weed packs harvested.`];
 }
 function stepWorkshop(dt) {
   for (const home of owned.homes) {
@@ -130,10 +130,10 @@ function stepWorkshop(dt) {
 const workshopBenchReady = (w, bench) => ['processor', 'packer'].every(id => w.parts.some(p => p.id === id && p.bench === bench.key));
 function workshopCanRun(home, bench) {
   const w = workshopState(home);
-  if (!bench || !w.parts.includes(bench) || !workshopBenchReady(w, bench)) return 'Put the processor and packet press on this bench first.';
-  if (!w.powered) return 'Plug the equipment in at the workshop cupboard.';
+  if (!bench || !w.parts.includes(bench) || !workshopBenchReady(w, bench)) return 'Put the processor and press on this bench first.';
+  if (!w.powered) return 'Connect power at the workshop cupboard.';
   if (!w.supplies) return 'The workshop needs refill cartridges.';
-  if (inv.length >= INV_SIZE) return 'Make room in your bag for the finished batch.';
+  if (inv.length >= INV_SIZE) return 'Make room in your bag first.';
   return '';
 }
 function finishWorkshopBatch(home, bench, quality) {
@@ -143,11 +143,11 @@ function finishWorkshopBatch(home, bench, quality) {
   workshopState(home).supplies--;
   const count = { perfect: 6, fine: 4, burnt: 2 }[quality] + (workshopState(home).upgrades.press ? 2 : 0);
   carryItem({ id: 'neon', uses: count, q: quality });
-  return [true, `${count} ${DRUG_QUALITY[quality]} Neon packets sealed. A buyer will wait outside while you carry them.`];
+  return [true, `${count} ${DRUG_QUALITY[quality]} Neon packets sealed. A buyer is waiting outside.`];
 }
 function sellDrugBatch() {
   const count = drugCount(), value = drugValue();
-  if (!count) return [false, 'Nothing to sell. Your stored stock stays at home.'];
+  if (!count) return [false, 'Nothing to sell. Bring stock from home.'];
   for (let k = inv.length - 1; k >= 0; k--) if (ITEMS[inv[k].id]?.kind === 'drug') takeSlot(k);
   earn(value);
   return [true, `${count} packets change hands. ${fmt$(value)} in your pocket.`, value];

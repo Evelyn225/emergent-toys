@@ -39,8 +39,8 @@ function spawnOwnedCar(model, x, y, hx, hy, exact = false) {
 // kerb nearest where you're standing (the nearest of them, if you've bought more than one of a model)
 function giveCarKeys(model) { // into your hands, or if they're full, your storage unit
   const k = { id: 'key_' + model, uses: 0 };
-  if (inv.length < INV_SIZE) { carryItem(k, false); return 'Here are the keys (hold them, Q: it comes to you).'; }
-  stored.push(k); return 'Your bag is full: the keys are in your storage unit.';
+  if (inv.length < INV_SIZE) { carryItem(k, false); return 'Hold the keys and press Q to call it.'; }
+  stored.push(k); return 'Bag full: the keys are in your storage unit.';
 }
 // putting a stolen car in your name: pulled up at an AUTO REPAIR's door in a street car you took, with no stars on you.
 // It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
@@ -52,34 +52,34 @@ const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.p
   && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
 function registerCar(c) { // -> [done, what to say]
   if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
-  if (wanted.stars) return [false, '"Not while the police are looking for it." Lose the heat first (a respray will).'];
+  if (wanted.stars) return [false, 'Lose the heat first (a respray works).'];
   const fee = registerFee(c), m = carModelOf(c);
-  if (!pay(fee)) return [false, `"Papers are ${fmt$(fee)}." You can't cover it.`];
+  if (!pay(fee)) return [false, `You can't afford the papers (${fmt$(fee)}).`];
   c.owned = true; c.model = m; owned.cars.push(c);
-  return [true, `New plates and a registration in your name, no questions asked (${fmt$(fee)}). The ${ITEMS[m].name}'s yours (C on your map). ${giveCarKeys(m)}`];
+  return [true, `The ${ITEMS[m].name} is yours (${fmt$(fee)}). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
 }
 function summonCar(model) {
   const name = ITEMS[model].name, all = owned.cars.filter(c => c.model === model && !c.player), mine = all.filter(c => !c.impound), dist = c => Math.hypot(rel(c.x - px), rel(c.y - py));
-  if (!mine.length && all.length) return [`You press the fob. Nothing comes. Your ${name}'s clamped in the police impound, outside the station: pay the release fee there.`, 'click']; // (impound.js)
-  if (!mine.length) return [`You press the fob. Nothing. Wherever your ${name} is, it isn't listening.`, 'click'];
-  if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try it out on the street.' : 'Not from up here. Try it down on the street.', null];
+  if (!mine.length && all.length) return [`Your ${name} is in the police impound. Pay the fee at the station.`, 'click']; // (impound.js)
+  if (!mine.length) return [`No answer from your ${name}.`, 'click'];
+  if (mode !== 'walk') return [mode === 'room' ? 'No signal in here. Try the street.' : 'Not from up here. Try the street.', null];
   const here = mine.find(c => dist(c) < 2 && !c.wrecked && c.fireT == null); // (a wreck, even right here, goes to the garage)
-  if (here) { here.fobBlinkAt = T; return [`Your ${name}'s right here. Its lights blink at you.`, 'click']; }
+  if (here) { here.fobBlinkAt = T; return [`Your ${name} is right here.`, 'click']; }
   const c = mine.reduce((b, c) => dist(c) < dist(b) ? c : b), l = laneNear(px, py);
   if(worldReady&&!ROAD[idx(Math.floor(l.x),Math.floor(l.y))])return ['No road nearby. Try the fob from a street.','click'];
   let towed = '';
   if (c.wrecked || c.fireT != null) { // a burnt-out shell: the garage tows it in and puts it right, for a price
-    if (!pay(TOW_FEE)) return [`Your ${name}'s a wreck. The garage wants ${fmt$(TOW_FEE)} to tow it in and fix it, and you're short.`, 'click'];
-    repairCar(c); towed = ` The garage towed what was left of it and put it right (${fmt$(TOW_FEE)}).`;
+    if (!pay(TOW_FEE)) return [`You can't afford to tow and fix your ${name} (${fmt$(TOW_FEE)}).`, 'click'];
+    repairCar(c); towed = ` Towed and fixed (${fmt$(TOW_FEE)}).`;
   }
   for (const s of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4]) { // along the kerb to a gap between parked cars
     c.x = worldCoord(l.x + l.hx * s); c.y = worldCoord(l.y + l.hy * s); c.hx = l.hx; c.hy = l.hy; c.v = 0; parkCar(c);
     if (!cars.some(o => o !== c && Math.hypot(rel(o.ex - c.x), rel(o.ey - c.y)) < 0.5)) break;
   }
-  return [`You press the fob. A minute later your ${name} rolls up at the curb, lights blinking.${towed}`, 'click'];
+  return [`Your ${name} rolls up at the curb.${towed}`, 'click'];
 }
 // the nearest apartment building to (x, y) that isn't yours already, within a few blocks: its cell index
 const homeRoomKind = kind => kind === 'home_island' ? 'islandhome' : kind === 'home_belle' ? 'bellehome' : kind === 'home_loft' ? 'loft' : 'home';
@@ -142,7 +142,7 @@ function buyProperty(id, x, y) {
   if (it.kind === 'car') {
     if (!pay(it.price)) return [false, `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
     const l = laneNear(x, y); spawnOwnedCar(id, l.x, l.y, l.hx, l.hy);
-    return [true, `You buy ${aOrSome(it.name)}. It's parked out front (C on your map). ${giveCarKeys(id)}`];
+    return [true, `You buy ${aOrSome(it.name)}. It's out front. ${giveCarKeys(id)}`];
   }
   const cell = id === 'home_island' ? cityPlaceCell('fern-house') : freeHomeNear(x, y, id === 'home_belle' ? 'belle' : null);
   if (id === 'home_island' && (cell < 0 || homeAt(SHOP[cell]))) return [false, 'Fern House is already owned.'];

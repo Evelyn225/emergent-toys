@@ -57,8 +57,8 @@ const ITEMS = {
   home_studio: { name: 'studio apartment', price: 1200, kind: 'home' }, home_loft: { name: 'loft', price: 4200, kind: 'home' },
   home_belle: { name: 'Belle Époque residence', price: 11000, kind: 'home' },
   // a change of look (nothing to carry: it's on you), which makes you harder to place (notoriety.js)
-  haircut: { name: 'haircut', price: 15, kind: 'look', look: 'haircut', line: 'Twenty minutes in the chair, a mirror held up behind you. You look like somebody else. Somebody tidier.' },
-  coat: { name: 'secondhand coat', price: 25, kind: 'look', look: 'coat', line: 'You leave in a coat that used to be somebody else\'s. It fits well enough. The old one goes in the donation bin.' },
+  haircut: { name: 'haircut', price: 15, kind: 'look', look: 'haircut', line: 'Fresh haircut. You look like somebody else.' },
+  coat: { name: 'secondhand coat', price: 25, kind: 'look', look: 'coat', line: 'New old coat. Fits well enough.' },
   // tattoos (the tattoo parlour): not carried, they're on you for good. hours: how long you sit for it; where: on you
   tattoo_swallow: { name: 'swallow', price: 60, kind: 'tattoo', hours: 1, where: 'on the back of your hand' },
   tattoo_anchor: { name: 'anchor', price: 80, kind: 'tattoo', hours: 1, where: 'on your forearm' },
@@ -250,11 +250,11 @@ function buy(id) { // false + why, if you can't
   if (it.kind === 'tattoo') return getTattoo(id);
   if (it.kind === 'look') return pay(it.price) ? [true, `${it.line}${changeLook(it.look)} (${fmt$(it.price)})`] : [false, `A ${it.name} is ${fmt$(it.price)}. You can't afford it.`];
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
-  if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police out looking for you. Come back when it\'s quiet."'];
+  if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police after you."'];
   if (!pay(it.price)) return [false, it.kind === 'gun' ? `"${fmt$(it.price)}. Cash. I don't do layaway."` : `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
   carryItem({ id, uses: it.uses || 0 });
-  if (it.kind === 'gun') return [true, `${GUN_SOLD} (${fmt$(it.price)})${ammoLeft() ? '' : ' It isn\'t loaded. You\'ll want a box of rounds.'}`];
-  if (it.kind === 'ammo') return [true, `A box of ${it.uses} rounds goes across the counter in a paper bag. (${fmt$(it.price)})`];
+  if (it.kind === 'gun') return [true, `${GUN_SOLD} (${fmt$(it.price)})${ammoLeft() ? '' : ' Not loaded: buy rounds.'}`];
+  if (it.kind === 'ammo') return [true, `${it.uses} rounds in a paper bag. (${fmt$(it.price)})`];
   return [true, `You buy ${aOrSome(it.name)}. (${fmt$(it.price)})${it.rod ? ' Hold Q to wind up and let go to cast; when the bobber goes under, Q to strike.' : ''}`];
 }
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -265,8 +265,8 @@ const STORE_SIZE = 30, HOME_STORE_SIZE = 120, stored = [], closet = []; // the l
 const tattoos = [];
 function getTattoo(id) {
   const it = ITEMS[id];
-  if (tattoos.includes(id)) return [false, `You've already got the ${it.name}. Pick something new off the wall.`];
-  if (!pay(it.price)) return [false, `The ${it.name} is ${fmt$(it.price)}. Come back when you've saved up.`];
+  if (tattoos.includes(id)) return [false, `You already have the ${it.name}.`];
+  if (!pay(it.price)) return [false, `You can't afford the ${it.name} (${fmt$(it.price)}).`];
   tattoos.push(id);
   for (tod += it.hours; tod >= 24; tod -= 24) dayNum++;
   return [true, `${it.hours > 1 ? it.hours + ' hours' : 'An hour'} in the chair. The ${it.name}, ${it.where}. It stings, and it's perfect.${changeLook('tattoo')} (${fmt$(it.price)})`];
@@ -296,7 +296,7 @@ const binnable = (it, rate) => rate === 'catch' && ITEMS[it.id].kind === 'junk';
 function sellSlot(k, rate) {
   if (!inv[k]) return [false, 'Nothing there.'];
   const p = sellPrice(inv[k], rate), name = ITEMS[inv[k].id].name;
-  if (!p && binnable(inv[k], rate)) { takeSlot(k); return [true, `They take the ${name} off your hands and drop it in the bin.`]; }
+  if (!p && binnable(inv[k], rate)) { takeSlot(k); return [true, `They bin the ${name} for you.`]; }
   if (!p && rate === 'sushi' && ITEMS[inv[k].id].kind === 'fish') return [false, `"Fish from the sea only. Not ${name}."`];
   if (!p) return [false, `"We don't take ${name}."`];
   const it = takeSlot(k); earn(p);
@@ -355,12 +355,12 @@ function useHeld(near) {
     return [`You light a cigarette.${it.uses > 0 ? ` (${it.uses} left)` : ' Last one.'}`, 'light'];
   }
   if (d.kind === 'keys') return summonCar(d.car);
-  if (d.kind === 'ammo') return [`${it.uses} rounds in a cardboard box. With the revolver in your hand, R loads them.`, null];
+  if (d.kind === 'ammo') return [`${it.uses} rounds. Hold the revolver and press R to load.`, null];
   if (d.kind === 'gun') return ['', null]; // (Q fires it: gun-ui.js)
   if (d.rod) return rodUse(near); // (fishing.js)
-  if (d.kind === 'fish') return [pick([`The ${d.name} looks at you. You look at the ${d.name}.`, `A ${catchName(it)}. The hut by the Sunset Pier will take it off you.`, `You hold the ${d.name} up. It is, unmistakably, a fish.`]), null];
-  if (d.kind === 'ingredient') return [pick([`You'll want to cook the ${d.name} first. The stove at home, or a grill down by the water.`, `Raw ${d.name}. It needs a pan.`]), null];
-  if (d.kind === 'junk') return [pick([`It's still ${aOrSome(d.name)}.`, 'You turn it over. No, still junk. The bait hut will bin it for you.']), null];
+  if (d.kind === 'fish') return [pick([`The ${d.name} looks at you. You look at the ${d.name}.`, `A ${catchName(it)}. The Sunset Pier hut buys fish.`, `You hold the ${d.name} up. It is, unmistakably, a fish.`]), null];
+  if (d.kind === 'ingredient') return [pick([`Cook the ${d.name} first: a stove, or a waterfront grill.`, `Raw ${d.name}. It needs a pan.`]), null];
+  if (d.kind === 'junk') return [pick([`It's still ${aOrSome(d.name)}.`, 'Still junk. The bait hut will bin it.']), null];
   switch (it.id) {
     case 'goldkoi': return koiWish();
     case 'bottlemsg': return readBottle();
@@ -369,7 +369,7 @@ function useHeld(near) {
     case 'pearl': return ['You roll the pearl in your palm. It is the only perfectly round thing you own.', null];
     case 'compass': return ['The needle swings round and settles. North is where it always was.', null];
     case 'divewatch': return [`The watch says ${String(Math.floor(tod)).padStart(2, '0')}:${String(Math.floor(fract(tod) * 60)).padStart(2, '0')}. It has never been wrong.`, 'click'];
-    case 'pocketknife': return ['A good knife. The gardeners\' crest on the handle. You could hand it in at the gardens. You could.', null];
+    case 'pocketknife': return ['The gardeners\' crest. You could hand it in at the gardens.', null];
     case 'vape': // hold Q to pull, let go to blow it out (stepGoods)
       if (fx.vape > 0) return ['', null];
       fx.vape = 0.001; return ['', 'drag'];
@@ -377,7 +377,7 @@ function useHeld(near) {
       if (mode !== 'walk' || near.indoors) return ['Put your skates on outside, beside the ice.', null];
       fx.iceSkating = !fx.iceSkating;
       if (fx.iceSkating) { fx.skating = false; if(typeof skateDismount==='function')skateDismount(); }
-      return [fx.iceSkating ? 'You lace up your ice skates. On ice: WASD to push and carve, Shift to sprint, C to brake. You can walk on land.' : 'You unlace your skates and put your shoes back on.', 'click'];
+      return [fx.iceSkating ? 'Skates on. WASD: push and carve   Shift: sprint   C: brake' : 'Skates off.', 'click'];
     case 'skateboard':
       if (near.indoors || mode !== 'walk' && mode !== 'roof') return [near.indoors ? 'Not in here.' : 'Not up here.', null];
       fx.iceSkating = false; if(typeof skateDismount==='function')skateDismount(); fx.skating = !fx.skating; return [fx.skating ? 'You drop the board and kick off.' : 'You flip the board up into your hand.', 'board'];
@@ -391,50 +391,50 @@ function useHeld(near) {
     case 'umbrella': return [near.rain > 0.3 ? 'You hold the umbrella up against the rain.' : 'You twirl the umbrella. It isn\'t raining.', null];
     case 'book': return [pick(BOOK_LINES), 'page'];
     case 'newspaper': return [`Headline: ${pick(near.headlines)}`, 'page'];
-    case 'vinyl': return ['A record in a paper sleeve. Put it on a record player at home.', null];
-    case 'jadebangle': return [pick(['You turn the bangle round your wrist. Cool and smooth. Lucky, they say.', 'The jade catches the light. You feel a tiny bit luckier.']), null];
+    case 'vinyl': return ['Play it on a record player at home.', null];
+    case 'jadebangle': return [pick(['Cool and smooth. Lucky, they say.', 'The jade catches the light. You feel a tiny bit luckier.']), null];
     case 'jadedragon': return [pick(['You rub the dragon\'s head for luck.', 'The little jade dragon stares back, very sure of itself.', 'You give the dragon a pat. Good fortune, apparently, follows.']), null];
-    case 'plushcat': return [pick(['The lucky cat waves its paw. Fortune incoming, surely.', 'You pat the lucky cat on the head. You feel a tiny bit luckier.', 'The lucky cat beckons good fortune your way. A little bit of it, anyway.']), null];
-    case 'petcat': return ['The cat mews from its carrier. It will be glad to have a home.', null];
-    case 'petdog': return ['The dog gives a little whine from its carrier. It will be glad to have a home.', null];
+    case 'plushcat': return [pick(['The lucky cat waves its paw. Fortune incoming, surely.', 'You pat the lucky cat on the head. You feel a tiny bit luckier.', 'A little luck, beckoned your way.']), null];
+    case 'petcat': return ['The cat mews. Take it home.', null];
+    case 'petdog': return ['The dog whines. Take it home.', null];
     case 'plushbear': return [pick(['You give the bear a hug. Nobody saw.', 'The bear has one ear slightly bigger than the other. You love it.']), null];
     case 'sharkplush': return [pick(['You make the plush shark do the Jaws music. Dun dun. Dun dun.', 'You give the plush shark a squeeze. It squeaks.', 'The plush shark stares back with its little felt eyes.', 'You check the tag. It says made in Sweden.']), 'squeak'];
     case 'snowglobe': return [pick(['You shake the snow globe. Glitter swirls round a tiny clownfish.', 'Snow, underwater. It makes no sense and you love it.']), null];
-    case 'movinglamp': return ['You straighten the amber shade. There is a little chip in the base, and a handwritten label: "Still works. New place has no room."',null];
+    case 'movinglamp': return ['The label says: "Still works. New place has no room."',null];
     case 'yoyo': yoyo.out = !yoyo.out; if (yoyo.out) yoyo.aimX = yoyo.aimY = 0; fx.yoyo = 1; return [yoyo.out ? 'You let the yo-yo drop. Move the mouse to steer and reel it in or out.' : 'You reel it back in.', 'whirr'];
     case 'scarf': return useScarf(it);
     case 'programme': return readProgramme(it);
     case 'harmonica':
       if (near.person) { // a little busking: they stop to listen, and might drop you something
         near.person.talk = 4;
-        if (Math.random() < 0.5) { const c = Math.round((0.25 + Math.random() * 1.5) * 4) / 4; earn(c); return [`You play the blues. They listen, and drop you ${fmt$(c)}.`, 'harmonica']; }
-        return ['You play the blues. They listen, nod, and move on.', 'harmonica'];
+        if (Math.random() < 0.5) { const c = Math.round((0.25 + Math.random() * 1.5) * 4) / 4; earn(c); return [`You play the blues. +${fmt$(c)}.`, 'harmonica']; }
+        return ['You play the blues. They nod and move on.', 'harmonica'];
       }
       return ['You play a few bars of the blues.', 'harmonica'];
-    case 'duck': return [near.water ? 'You float the duck on the water a while, then fish it back out.' : 'Squeak.', 'squeak'];
+    case 'duck': return [near.water ? 'The duck floats. You fish it back out.' : 'Squeak.', 'squeak'];
     case 'sparklers':
       if (fx.spark > 0) return ['It\'s still fizzing.', null];
       if (it.uses <= 0) { removeHeld(); return ['The sparkler is spent.', null]; }
       it.uses--; fx.spark = 25;
       return [`You light a sparkler.${it.uses > 0 ? ` (${it.uses} left)` : ' The last one.'}`, 'light'];
-    case 'pocketwatch': return [pick(['The second hand runs fast. Hold Q to hurry the hours and the weather.', 'It ticks a little too loud. The engraving inside the lid has been scratched out.', 'You open the lid. For a moment the street goes quiet, as if waiting.']), 'click'];
+    case 'pocketwatch': return [pick(['The second hand runs fast. Hold Q to hurry the hours and the weather.', 'The engraving has been scratched out.', 'For a moment the street goes quiet.']), 'click'];
     case 'cityglobe': return shakeGlobe();
     case 'orrery': return turnOrrery();
     case 'postcard': return [pick(['A postcard of the T. rex. On the back: "Wish you were here. Actually don\'t, it\'s ten dollars."', 'A postcard of the museum dome under snow.']), null];
     case 'dinotoy': return ['RAWR. The little T. rex\'s arms flap uselessly.', 'squeak'];
     case 'replicastar': return ['Glass, and not very good glass. Still sparkles, though.', null];
-    case 'diamond': return [pick(['The ASCII City Star throws little rainbows all over your hands.', 'Forty carats. The pawn shop would ask very few questions, for a price.', 'You hold it up to the light. Somewhere, an insurance company weeps.']), null];
-    case 'hotelmasterpiece': return ['You study The Duke of Brie. He looks far too pleased with himself for someone being smuggled out of a hotel.', null];
-    case 'hotelharbour': return ['You tilt Harbor at First Light towards the light. The little boats seem to float above the brushstrokes.', null];
-    case 'hotelstilllife': return ['You admire Midnight Supper: wine, pears, and a dinner nobody is ever going to finish. Best keep the frame intact.', null];
-    case 'redstring': return [pick(['You tug the red string round your wrist. A little luck at the tables and the games, the stallholder said.', 'A thread of red. Keeps the bad stuff off, and tips the odds a hair your way at the games.']), null];
+    case 'diamond': return [pick(['The ASCII City Star throws little rainbows all over your hands.', 'Forty carats. The pawn shop won\'t ask questions.', 'You hold it up to the light. Somewhere, an insurance company weeps.']), null];
+    case 'hotelmasterpiece': return ['The Duke of Brie. He looks far too pleased with himself.', null];
+    case 'hotelharbour': return ['Harbor at First Light. The little boats almost float.', null];
+    case 'hotelstilllife': return ['Midnight Supper. A dinner nobody will ever finish.', null];
+    case 'redstring': return [pick(['The red string. A little luck at the games.', 'Tips the odds a hair your way at the games.']), null];
     case 'luckycoin': return [`You flip the lucky coin: ${Math.random() < 0.5 ? 'heads' : 'tails'}. (On you, it nudges the odds at the games.)`, 'click'];
     case 'tigerbalm':
-      if (needs.health >= maxHealth() - 1) return ['You smell the tiger balm. Camphor. You don\'t need it right now.', null];
+      if (needs.health >= maxHealth() - 1) return ['You don\'t need the tiger balm right now.', null];
       it.uses--; needs.health = Math.min(maxHealth(), needs.health + 30);
       if (it.uses <= 0) removeHeld();
       return [`You rub the tiger balm in. It burns, then it doesn't, and everything aches less.${it.uses > 0 ? ` (${it.uses} left)` : ' The tin\'s empty.'}`, null];
-    case 'lantern': return [night > 0.3 ? 'You hold the lantern up. Its warm light spills round you.' : 'A red paper lantern. It\'ll come into its own after dark.', null];
+    case 'lantern': return [night > 0.3 ? 'Its warm light spills round you.' : 'Better after dark.', null];
     case 'firecrackers': {
       if (near.indoors) return ['Not in here!', null];
       it.uses--; if (it.uses <= 0) removeHeld();
@@ -442,13 +442,13 @@ function useHeld(near) {
       if (wanted.stars > 0 && !wanted.busted) { // the cops wheel round toward the noise, and lose you for a moment
         const an = Math.random() * Math.PI * 2;
         wanted.seen = false; wanted.lastX = worldCoord(px + Math.cos(an) * 2.5); wanted.lastY = worldCoord(py + Math.sin(an) * 2.5); wanted.hideT += 6;
-        return ['BANG BANG BANG BANG! You toss the firecrackers and slip away while every cop on the street turns toward the racket.', 'kick'];
+        return ['BANG BANG BANG BANG! The cops all look the other way.', 'kick'];
       }
       for (const p of people) if (!p.hidden && Math.hypot(rel(p.x - px), rel(p.y - py)) < 0.8) p.talk = 3;
-      return [pick(['BANG BANG BANG! Everyone nearby jumps out of their skin.', 'A string of firecrackers goes off at your feet. Somewhere a car alarm joins in.']) + (it.uses > 0 ? ` (${it.uses} left)` : ''), 'kick'];
+      return [pick(['BANG BANG BANG! Everyone jumps.', 'BANG BANG BANG! A car alarm joins in.']) + (it.uses > 0 ? ` (${it.uses} left)` : ''), 'kick'];
     }
     case 'telescope': fx.telescope=!fx.telescope;return [fx.telescope?'You raise the telescope. Q lowers it.':'You lower the telescope.',null];
-    case 'goldfish': return [pick(['You hold the bag up to the light. The goldfish looks at you, then at the city, unimpressed.', 'The goldfish does a lap of its bag. Then another.', 'You name the goldfish. It doesn\'t react, but you know.']), null];
+    case 'goldfish': return [pick(['The goldfish looks unimpressed.', 'The goldfish does a lap of its bag. Then another.', 'You name the goldfish. It doesn\'t react, but you know.']), null];
     case 'mysterybox': { // open it: something from the pile, nobody said what
       removeHeld();
       const id = pickWeighted(MYSTERY_BOX);
@@ -486,8 +486,8 @@ function shakeGlobe() {
 // (winter brings snow, spring melts it). The gears need a little while before they'll turn again
 const ORRERY_REST = 12;
 let orreryT = -99;
-const ORRERY_LINE = { spring: 'The sun swings low and climbs again. Green comes back to the trees.', summer: 'The little brass sun burns brighter. It\'s summer.',
-  autumn: 'The planets tick round. Leaves turn, all over the city at once.', winter: 'The gears grind round to the shortest day. The air goes cold. Winter.' };
+const ORRERY_LINE = { spring: 'The trees turn green. It\'s spring.', summer: 'The little brass sun burns brighter. It\'s summer.',
+  autumn: 'The leaves turn. It\'s autumn.', winter: 'The air goes cold. It\'s winter.' };
 function turnOrrery() {
   if (T - orreryT < ORRERY_REST) return ['The gears are still settling.', null];
   orreryT = T; seasonShift++; wTimer = 0; // (and the sky catches up)

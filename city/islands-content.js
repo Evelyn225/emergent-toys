@@ -62,7 +62,7 @@ const atLookoutScope = () => mode==='walk'&&!fx.lookout&&near(px,py,...FERN_LOOK
 function useLookoutScope() {
   if(fx.lookout){fx.lookout=false;return say('You straighten up from the eyepiece.',2);}
   fx.telescope=false;body.crouch=0;body.seat=null;[px,py]=FERN_LOOKOUT.eye;a=FERN_LOOKOUT.dir;pitch=0;fx.lookout=true;
-  say(`You bend to the eyepiece. Across the water: ${FERN_LOOKOUT.target}, its sea stacks crowned with nests and cormorants wheeling over them. Walk or E to step back.`,6);
+  say(`${FERN_LOOKOUT.target}, cormorants circling the stacks. E: step back.`,6);
 }
 // (stepped away, or off somewhere else entirely: the telescope's left behind)
 function stepLookoutScope(){if(fx.lookout&&(mode!=='walk'||near(px,py,...FERN_LOOKOUT.eye)>.05||K.KeyW||K.KeyA||K.KeyS||K.KeyD))fx.lookout=false;}
@@ -98,10 +98,10 @@ function islandBuildingUse() {
       // Remember the actual island door even if the player saves immediately after entering.
       streetSpot={x:cabin.door[0],y:cabin.door[1],a:-Math.PI/2};
       enterRoom(cabin.room,{word:cabin.name.toUpperCase(),ret:[...cabin.door,-Math.PI/2],line:''},ROOM_DEFS[cabin.room].entry);
-      say('The door is unlocked. Dry benches, old fishing gear and a visitors\' log. Leave it as you found it.',4);
+      say('Unlocked. Benches, fishing gear and a visitors\' log.',4);
     } else if(T-islandKnockT>=1.2) {
       islandKnockT=T;if(actx)sfxKnock();
-      say('You knock on the door. No answer. Just the wind in the trees.',3);
+      say('You knock. No answer.',3);
     }
     return true;
   }
@@ -112,7 +112,7 @@ function islandBuildingUse() {
   const cell=cityPlaceCell('fern-house'),home=homeAt(SHOP[cell]);
   if(!home) { openShop('Fern House · sea-view retreat',['home_island']);return true; }
   enterRoom('islandhome',{word:'FERN HOUSE',cell:[cell%N,Math.floor(cell/N)],ret:[...FERN_HOUSE.door,Math.PI]},ROOM_DEFS.islandhome.entry);
-  say('Fern House. The sea below the windows, the workshop down the hall.',3);
+  say('Fern House. The workshop is down the hall.',3);
   return true;
 }
 

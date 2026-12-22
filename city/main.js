@@ -303,7 +303,7 @@ function drive(dt) {
     if (fatal) { // too fast to survive: thrown down the road and still, as a shooting's victim (gun.js)
       knockDown(hitPerson, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); killFigure(hitPerson, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, cop);
       panicAt(hitPerson.x, hitPerson.y);
-      say(pick(cop ? ['*CRUNCH* The officer goes over the hood and doesn\'t get up.', 'You hit the cop at full speed. They don\'t move.'] : ['*CRUNCH* They go over the hood and lie still.', 'At that speed, nobody gets up.', '*CRUNCH* Somebody screams. The body in the road doesn\'t move.']), 3);
+      say(pick(cop ? ['*CRUNCH* You ran over an officer.', 'You ran over an officer.'] : ['*CRUNCH* Over the hood.', 'At that speed, nobody gets up.', '*CRUNCH* Somebody screams.']), 3);
     } else {
       knockDown(hitPerson, Math.cos(c.travelA) * sg, Math.sin(c.travelA) * sg, sp); hitPerson.talk = 0;
       const saw = gawkAt(hitPerson); // (the people about: staring, and one running over to them)
@@ -401,7 +401,7 @@ function loop(t,fromTimer=false,draw=true) {
   updateMapNavigation();
   env(dt);
   stepWinterOcean();
-  if (stepCourier(dt)) say('Down on the street: the speed bonus is gone. The parcel still pays.', 4);
+  if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
   stepCourierEncore();
   if (!game && FS !== worldFontSize()) { FS = worldFontSize(); resize(); } // a game shrank the text to fit, or auto resolution changed it (dynamic-resolution.js)
   if (game) { skateFixedReset(); // a cabinet or a shift has the screen; the world carries on behind it
@@ -485,12 +485,12 @@ function loop(t,fromTimer=false,draw=true) {
   stepNewsUI(dt); // (being known, and the news: notoriety.js, news-ui.js)
   if (law === 'busted') openBusted();
   else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
-  else if (law === 'pullover') say('"PULL OVER!" booms from the cruiser on your tail.', 3);
-  else if (law === 'pit') { say('The cruiser clips your back corner and you spin out.', 3); if (actx) playClip('crash', 0.6); }
+  else if (law === 'pullover') say('"PULL OVER!"', 3);
+  else if (law === 'pit') { say('The cruiser spins you out.', 3); if (actx) playClip('crash', 0.6); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
   else if (law === 'cab') { // your cabbie, pulled over for it: he's cuffed, you're out on the sidewalk
     const c = me; c.stopT = T + 25; leaveCar(); c.v = 0; // (the driver's cuffed: no fare)
-    say(pick(['A cruiser lights up behind you. "License and registration." They cuff your driver.', '"Out of the cab, sir." Your driver gets arrested. You walk from here.']), 5);
+    say(pick(['Police pull the cab over and cuff your driver.', 'Your driver is arrested. You walk from here.']), 5);
   }
   if (fract(T / 2) < dt / 2) tidyPolice();
   if (stepGoods(dt) === 'lost') say('Splash. The ball floats away.');

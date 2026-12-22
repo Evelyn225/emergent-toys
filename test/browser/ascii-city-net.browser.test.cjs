@@ -199,7 +199,7 @@ test('spray paint: a tag one player sprays is on everyone\'s wall, a late arriva
     assert.equal(await has(C, sprayed.tag), true, 'a late arrival sees it');
     // the spot's taken, whoever's tag it is
     const again = await A.evaluate(() => { clearInventory(); carryItem({ id: 'spraypaint', uses: 6 }); held = 0; sprayTag(); return { msg: msgText, mine: tags.length }; });
-    assert.deepEqual(again, { msg: 'There\'s a tag there already. Find a clean wall.', mine: 0 });
+    assert.deepEqual(again, { msg: 'Already tagged. Find a clean wall.', mine: 0 });
     // Bob leaves: his tag comes off the others' walls
     await B.evaluate(() => netLeave());
     for (let k = 0; k < 80 && (await has(A, sprayed.tag)); k++) await A.waitForTimeout(100);

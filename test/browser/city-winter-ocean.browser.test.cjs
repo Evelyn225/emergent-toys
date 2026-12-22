@@ -74,7 +74,7 @@ test('winter saves restore ice position, skates and rentals, and ferries stay do
     const restored=px===at[0]&&py===at[1]&&iceSkatesOn()&&b.hired;
     const ship=ferryShip(0,0),later=ferryShip(0,500),stationary=ship.stopped&&ship.x===later.x&&ship.y===later.y;
     const stop=FERRY_STOPS[0];[px,py]=stop.land;const cash=money;useFerry();
-    const closed=mode==='walk'&&money===cash&&/winter ice/.test(ferryPrompt());
+    const closed=mode==='walk'&&money===cash&&/closed until spring/.test(ferryPrompt());
     setSeason(0);const sailing=[0,50,100,200].some(t=>{const s=ferryShip(0,t);return !s.stopped;});
     return {saved:data.iceSkates&&data.inv.some(it=>it.id==='iceskates'),restored,stationary,closed,sailing};
   });

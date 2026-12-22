@@ -4,8 +4,8 @@
 let carSmokeT = 0;
 function stepCarDamage(dt) {
   for (const c of stepCarFires(dt)) carBang(c);
-  for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver bails out and runs. E: get out, now!', 4); } // (the driver, out and running; no fare after that)
-  if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Flames out of the hood. Get out, now!', 4); }
+  for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver ran for it. E: get out!', 4); } // (the driver, out and running; no fare after that)
+  if (me && burning(me) && !me.warnedFire) { me.warnedFire = true; say('Engine fire. Get out!', 4); }
   if (me && !burning(me)) me.warnedFire = false;
   stepCarWounds(dt); // (what's come off, and the sparks off a dragging bumper)
   stepCarSurfaces(dt); // (dust off gravel and sand, turf off the grass; the dash's ICE / OIL / AQUAPLANING)
@@ -64,15 +64,15 @@ function carBang(c) {
       tone(at, 40, 0.9, 0.12 * p.gain, 'sawtooth', p.pan);
     }
   }
-  if (c === me && (mode === 'drive' || mode === 'taxi')) { leaveCar(); hurt(45); return say('It goes up with you half out of the door. You hit the tarmac, singed.', 5); }
+  if (c === me && (mode === 'drive' || mode === 'taxi')) { leaveCar(); hurt(45); return say('Blown out onto the tarmac.', 5); }
   if (onFootMode() && mode !== 'room' && d < BLAST_HURT_R) {
     const dead = hurt(BLAST_HURT * (1 - d / BLAST_HURT_R));
-    if (!dead) say(d < 0.5 ? 'The blast throws you off your feet. Your ears are ringing.' : 'The blast knocks you flat.', 3);
+    if (!dead) say(d < 0.5 ? 'Thrown by the blast.' : 'Knocked down by the blast.', 3);
   } else if ((mode === 'drive' || mode === 'taxi') && me && c !== me && d < BLAST_CAR_R) {
     hurt(BLAST_CAR_HURT * (1 - d / BLAST_CAR_R));
-    say('The blast rocks the car. Glass everywhere.', 3);
+    say('The blast hits your car.', 3);
   }
-  if (c.owned) say(`Your ${ITEMS[c.model].name} is a burnt-out shell. The garage will tow it and fix it up (the key fob, ${fmt$(TOW_FEE)}).`, 6);
+  if (c.owned) say(`Your ${ITEMS[c.model].name} is burnt out. Use its key fob to tow and fix it (${fmt$(TOW_FEE)}).`, 6);
 }
 // how big the fireball is at age t (seconds), and how hot (1: white at the heart): the ball, then flames on the wreck
 function blastFire(t) {
@@ -233,33 +233,33 @@ function slickFloor(i, wx, wy, d) {
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
   const why = sprayRefusal(me);
-  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: the garage (respray, tuning, wheels, neon)'; // (garage-ui.js)
-  if (why === 'seen') return '"Not with the cops watching!" The shutter stays down.';
+  if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: garage'; // (garage-ui.js)
+  if (why === 'seen') return '"Not with the cops watching!"';
   if (why === 'wreck') return '';
-  return `AUTO REPAIR   E: respray and fix it up (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: put it in your name (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
+  return `AUTO REPAIR   E: respray and repair (${fmt$(SPRAY_FEE)})${registrable(me) ? `   X: register it (${fmt$(registerFee(me))})` : ''}`; // (property.js registerCar)
 }
 // X at the door, in a car you stole: papers in your name, and it's yours to keep
 function registerKey() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y) || !registrable(me)) return false;
-  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3), true;
+  if (sprayRefusal(me) === 'seen') return say('"Not with the cops watching!"', 3), true;
   const [ok, line] = registerCar(me);
   say(line, ok ? 6 : 3);
   return true;
 }
 function startRespray() {
   const why = sprayRefusal(me);
-  if (why === 'seen') return say('"Not with the cops watching!" The shutter stays down.', 3);
-  if (why === 'money') return say(`"A respray's ${fmt$(SPRAY_FEE)}." You can't cover it.`, 3);
+  if (why === 'seen') return say('"Not with the cops watching!"', 3);
+  if (why === 'money') return say(`You can't afford a respray (${fmt$(SPRAY_FEE)}).`, 3);
   if (why) return;
   pay(SPRAY_FEE); me.v = 0;
   sleep = { t: 0, spray: true };
-  say('The shutter rolls up and you drive in.', 2);
+  say('You drive in.', 2);
 }
 function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
   sleep.t += dt;
   fade = sleep.t < 1 ? sleep.t : sleep.t < 2 ? 1 : clamp(1 - (sleep.t - 2) / 1.2, 0, 1);
   if (sleep.t >= 1 && !sleep.done) { sleep.done = true; sleep.lost = applyRespray(me); if ((tod += 1 / 6) >= 24) { tod -= 24; dayNum++; } }
-  if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Ten minutes later the shutter rolls up: new paint, the dents knocked out.${sleep.lost ? ' Nobody\'s looking for this car now.' : ''}`, 5); }
+  if (sleep.t > 2 && !sleep.said) { sleep.said = true; say(`Resprayed and repaired.${sleep.lost ? ' Police lost track of it.' : ''}`, 5); }
   if (sleep.t > 3.2) { sleep = null; fade = 0; }
 }
 
@@ -269,12 +269,12 @@ function stepSpray(dt) { // (stepSleep hands it over: ten minutes in a fade)
 const CAR_BITS = []; // { kind: 'hubcap' | 'mirror' | 'bumper', x, y, z, vx, vy, vz, yaw, body, t, seed, down }
 const CAR_BITS_MAX = 24, CAR_BIT_LIFE = 120;
 const WOUND_SAY = {
-  radiator: () => 'Steam out of the grille: the radiator\'s holed. It\'s down on power.',
-  wheel: e => `Something bent at the wheel. It pulls to the ${e.side > 0 ? 'right' : 'left'} now.`,
-  mirror: () => '*CRACK* There goes the wing mirror.',
-  hang: () => 'The bumper\'s hanging off, dragging on the road.',
-  bumper: () => 'The bumper tears off.',
-  tyre: e => `*BANG* The ${TYRE_NAMES[tyreIndex(e.u > 0, e.v)]} tyre's gone. It's going down.`,
+  radiator: () => 'Radiator holed: less power.',
+  wheel: e => `Wheel bent: pulls ${e.side > 0 ? 'right' : 'left'}.`,
+  mirror: () => 'Mirror gone.',
+  hang: () => 'Bumper dragging.',
+  bumper: () => 'Bumper gone.',
+  tyre: e => `${cap(TYRE_NAMES[tyreIndex(e.u > 0, e.v)])} tyre blown.`,
 };
 let woundSparkT = 0, woundScrapeT = 0, rimSlapT = 0;
 function carBitOff(e) {
@@ -300,7 +300,7 @@ function stepCarWounds(dt) {
     if (e.what === 'land') { // down from a jump: the thump, and from the driving seat how long and how far
       if (actx) { const p = worldClip('crash', 0.3, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y), 20, 4); if (p.gain > 0.001) { tone(actx.currentTime + p.delay, 48, 0.25, Math.min(0.5, e.speed * 0.6) * p.gain, 'sine', p.pan); if (e.speed > AIR.hard) burst(actx.currentTime + p.delay, 0.2, [filt('lowpass', 900)], 0.3 * p.gain, p.pan); } }
       const air = T - (e.c.airT ?? T), far = Math.hypot(rel(e.c.x - (e.c.airX ?? e.c.x)), rel(e.c.y - (e.c.airY ?? e.c.y))) * 10;
-      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' *CRUNCH* That landing hurt it.' : ''}`);
+      if (e.c === me && (mode === 'drive' || mode === 'taxi') && air > 0.35 && !burning(me)) told.push(`Airborne ${air.toFixed(1)} s, ${Math.round(far)} m.${e.speed > AIR.hard ? ' Hard landing.' : ''}`);
     }
     if (e.what === 'tyre' && actx) { // the bang of it going (heard from wherever it is)
       const p = worldClip('crash', 0.4, e.c.x, e.c.y, terrainHeight(e.c.x, e.c.y) + 0.03, 20, 4);

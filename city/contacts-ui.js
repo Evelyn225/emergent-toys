@@ -90,7 +90,7 @@ function settleDrugOrder(it,count,price) {
   endDrugBuyerVisit();saveGame();
 }
 function callWorkshopSupplier(home=workshopHome()||nearestWorkshopHome()) {
-  if(!home){say('Mara delivers to your apartment. Find a realty office on the map to get set up.',5);return false;}
+  if(!home){say('Mara delivers to homes. Buy one at a realty office (see map).',5);return false;}
   const door=buyerDoor(home);if(!door)return say('Mara cannot find a clear place outside.',3);
   let point=null;
   const offsets=[.35,.6,1,1.5].flatMap(r=>[[r,0],[-r,0],[0,r],[0,-r],[r,r],[-r,r],[r,-r],[-r,-r]]);
@@ -98,11 +98,11 @@ function callWorkshopSupplier(home=workshopHome()||nearestWorkshopHome()) {
     const x=worldCoord(door[0]+ox),y=worldCoord(door[1]+oy);
     if(!map[idx(Math.floor(x),Math.floor(y))]&&!isWater(x,y)&&!architectureBlocked(x,y)&&!landmarkBlocked(x,y)&&!lampAt(x,y,.05)) {point=[x,y];break;}
   }
-  if(!point){say('Mara cannot find a clear place by this building.',4);return false;}
+  if(!point){say('Mara can\'t find a spot by this building.',4);return false;}
   supplierVisit={home:home.cell,x:point[0],y:point[1],until:Infinity,look:streetContactLook(SUPPLIER)};
   hidePanel(workshopEl);
   setMapWaypoint({id:'supplier',name:'Mara · workshop supplier',x:point[0],y:point[1]});
-  say('Mara: "I\'m outside. Yellow cap." Waypoint set; M opens the map. She will wait for you.',6);
+  say('Mara: "I\'m outside. Yellow cap." Waypoint set.',6);
   return true;
 }
 function nearWorkshopSupplier() {

@@ -131,7 +131,7 @@ test('the hut buys your catch: fish by weight, junk binned for nothing, treasure
   assert.strictEqual(ev(`sellPrice(inv[3], ${rate})`), ev(`sellPrice(inv[3], SELL_RATE.PAWN)`));
   assert.strictEqual(ev(`sellPrice(inv[0], SELL_RATE.PAWN)`), 0, 'the pawn shop doesn\'t want your fish');
   assert.match(ev(`sellSlot(1, ${rate})[1]`), /^You sell the 6.5kg cod for \$/);
-  assert.deepStrictEqual(j(ev, `sellSlot(1, ${rate})`), [true, 'They take the old boot off your hands and drop it in the bin.']);
+  assert.deepStrictEqual(j(ev, `sellSlot(1, ${rate})`), [true, 'They bin the old boot for you.']);
   assert.deepStrictEqual(j(ev, `sellSlot(2, ${rate})`), [false, '"We don\'t take skateboard."']);
   assert.ok(ev('money') > 10);
 });
@@ -183,7 +183,7 @@ test('from a boat: sit still and Q puts you in your seat with the rod; it casts 
   ev('sea.v = 0.5');
   assert.match(ev('useHeld({ indoors: false })[0]'), /moving/);
   ev('sea.v = 0');
-  assert.match(ev('useHeld({ indoors: false })[0]'), /settle in/);
+  assert.match(ev('useHeld({ indoors: false })[0]'), /Rod out/);
   assert.strictEqual(ev('third'), false, 'the view from your seat');
   ev('useHeld({ indoors: false }); K.KeyQ = 1; steps(0.6); K.KeyQ = 0; steps(0.05, 1); steps(fishing.dur + 0.05)');
   assert.strictEqual(ev('fishing.st'), 'wait');

@@ -57,7 +57,7 @@ test('tyres: spiked through the drive loop, shot out with the gun, the strip and
     const s = r.spiked;
     assert.ok(s.leak && s.leak.every(l => l > 0), `all four punctured over the strip: ${JSON.stringify(s)}`);
     assert.ok(s.flat.every(f => f === 1), `and down within three seconds: ${JSON.stringify(s.flat)}`);
-    assert.match(s.said, /tyre's gone/);
+    assert.match(s.said, /tyre blown/);
     assert.ok(s.sparks > 5, `the rims throw sparks: ${s.sparks}`);
     assert.ok(s.v < s.top * 0.7, `slower on the rims: ${s.v} (top ${s.top})`);
     assert.match(r.dash, /FLAT TYRE/);

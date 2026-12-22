@@ -187,8 +187,8 @@ function stepMuseum(dt) {
   room.spot = clamp((room.spot || 0) + (seen ? dt * 1.6 : -dt), 0, 1);
   if (seen && room.spot > 0.2 && !room.warned && !room.alarm) { room.warned = true; say('A torch beam swings across you. "...Hello?"', 2); if (actx) playClip('guard-hello', 0.55); }
   if (!seen && room.spot === 0) room.warned = false;
-  if (room.spot >= 1 && !room.alarm) museumAlarm('"HEY! STOP RIGHT THERE!" The guard hits the alarm. Every cop in town is coming: RUN.');
-  if (room.silent && T > room.silent && !room.alarm) museumAlarm('The silent alarm\'s done its job: sirens outside, getting closer. Get out, NOW.');
+  if (room.spot >= 1 && !room.alarm) museumAlarm('"HEY! STOP RIGHT THERE!" Alarm! RUN.');
+  if (room.silent && T > room.silent && !room.alarm) museumAlarm('Silent alarm: police are close. Get out!');
 }
 function museumAlarm(line) {
   room.alarm = true;
@@ -229,11 +229,11 @@ function museumUse() {
   if (inv.length >= INV_SIZE) return say('Your bag is full.'), true;
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
-    if (!ok) return museumAlarm('The pick slips, the glass cracks, and every alarm in the building goes off. RUN.');
+    if (!ok) return museumAlarm('The glass cracks. Alarm! RUN.');
     museumStolen[c.id] = true; carryItem({ id: c.id, uses: 0 });
     room.props = room.props.filter(p => p.exhibit !== c.id);
     if (!room.silent && !room.alarm) room.silent = T + 30;
-    say(`The case clicks open. ${c.id === 'diamond' ? 'The ASCII City Star' : 'The Equinox Orrery'} is yours. A tiny red light starts blinking: you have half a minute.`, 5);
+    say(`${c.id === 'diamond' ? 'The ASCII City Star' : 'The Equinox Orrery'} is yours. Silent alarm: 30 s to get out.`, 5);
   });
   return true;
 }

@@ -75,7 +75,7 @@ test('net race: challenge and accept at a meet, both on the grid, places count t
     });
     assert.match(r.prompt, /E: challenge Robin to the sprint · \$100\.00 in, \$500\.00 to win/);
     assert.deepEqual(r.ask, [['raceAsk', true, 'them']]);
-    assert.match(r.askSaid, /flash your lights at Robin/);
+    assert.match(r.askSaid, /Race offered to Robin/);
     assert.equal(r.racing, false, 'no race till they take you on');
     assert.deepEqual(r.started, { vs: 'them', rivals: 3, ai: 2, human: 1, money: 900, slot: true });
     assert.ok(r.theirS > 11 && r.theirS < 13 && r.ahead, `placed by their car: ${r.theirS}`);
@@ -84,7 +84,7 @@ test('net race: challenge and accept at a meet, both on the grid, places count t
     assert.deepEqual(r.result.vs, { name: 'Robin', beat: false });
     assert.deepEqual(r.toldThem, [[true, 32, 'them']]);
     assert.match(r.invited[0], /E: take on Robin \(and two others\)/);
-    assert.match(r.invited[1], /Robin flashes their lights at you/);
+    assert.match(r.invited[1], /Robin wants to race/);
     assert.deepEqual(r.accepted, { vs: 'them', slot: true });
     assert.deepEqual(r.go, ['them']);
     assert.deepEqual(r.leftTold, ['raceOut']);
@@ -277,14 +277,14 @@ test('net race with money on it: the stake set with X goes with the ask, both pa
       return out;
     });
     assert.match(r.before, /X: put money on it/);
-    assert.equal(r.set[0], 250); assert.match(r.set[1], /\$250\.00 a side, if they'll have it/); assert.match(r.set[2], /X: \$250\.00 a side/);
+    assert.equal(r.set[0], 250); assert.match(r.set[1], /\$250\.00 a side\. +E: ask them/); assert.match(r.set[2], /X: \$250\.00 a side/);
     assert.deepEqual(r.ask, [250]); assert.match(r.askSaid, /Robin: \$250\.00 a side/);
     assert.equal(r.paid, 1000 - 100 - 250);
     assert.deepEqual(r.bet, { stake: 250, vs: true, pays: 500 });
     assert.equal(r.won[0], true); assert.equal(r.won[2], true);
     assert.ok(r.won[1] >= 650 + 500, `the pot (and any prize): ${r.won[1]}`);
     assert.deepEqual(r.line, ['You take the $500.00 pot', '#4f4']);
-    assert.match(r.invited[0], /E: take on Robin.*\$500\.00 a side/); assert.match(r.invited[1], /a race, \$500\.00 a side\?/);
+    assert.match(r.invited[0], /E: take on Robin.*\$500\.00 a side/); assert.match(r.invited[1], /wants to race, \$500\.00 a side\./);
     assert.match(r.xSaid, /Robin named the stake: \$500\.00 a side/);
     assert.deepEqual(r.short.slice(0, 1), [false]); assert.match(r.short[1], /can't cover \$500\.00 a side and the \$100\.00/);
     assert.deepEqual(r.short.slice(2), [300, 0, true]);
@@ -345,7 +345,7 @@ test('net ghosts: starting a sprint asks the others for their best; theirs, quic
     assert.equal(r.wrongSig, 0);
     assert.equal(r.asked.length, 1, `asked once: ${JSON.stringify(r.asked)}`);
     assert.equal(r.asked[0][0], 'ghostAsk'); assert.equal(r.asked[0][2], null, 'everyone here');
-    assert.match(r.said, /Robin's best is on the line with you/);
+    assert.match(r.said, /Robin's ghost joins you/);
     assert.equal(r.shown, 'Robin');
     assert.match(r.gap[0], /^ROBIN'S GHOST \+/, `behind theirs: ${r.gap[0]}`);
     assert.equal(r.flood, 4);

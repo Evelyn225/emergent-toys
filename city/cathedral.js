@@ -21,10 +21,10 @@ function churchDoor() {
   return Math.abs(lx - 5) < 0.4 && ly > 3.4 && ly < 4 ? { bx: mod(bx, NB), by: mod(by, NB) } : null;
 }
 function enterCathedral(cd) {
-  if (!cathOpen()) return say('The great doors are locked for the night. Open again at 7.', 3);
+  if (!cathOpen()) return say('Locked for the night. Opens at 7.', 3);
   enterRoom('cathedral', { word: 'CATHEDRAL', neon: YEL, ret: [px, py, a], tower: [cd.bx * 8 + 3.5, cd.by * 8 + 3.5], candles: 3 + (Math.random() * 6 | 0),
     line: pick(['Peace be with you.', 'All are welcome here.', 'Mind the step by the font.', 'Evensong is at six, if you\'d like to stay.']) }, [11, CATH_D - 1.6, -Math.PI / 2]);
-  say(pick(['The doors close behind you and the city goes quiet.', 'Cool air, old stone, a hush. Your footsteps echo.']), 3);
+  say(pick(['The city goes quiet behind you.', 'Your footsteps echo.']), 3);
 }
 // inside: what's in reach
 const nearCandles = () => room.kind === 'cathedral' && Math.hypot(px - 19, py - 34.6) < 1.3;
@@ -36,7 +36,7 @@ function cathedralPrompt() {
 }
 function useCathedral() { // true if E did something
   if (nearCandles()) {
-    if (!pay(1)) return say('A coin in the box for a candle. You have nothing.'), true;
+    if (!pay(1)) return say('You need a coin for a candle.'), true;
     room.candles = Math.min(24, room.candles + 1);
     say(pick(['You light a candle and watch it catch.', 'A small flame, for someone.', 'You light a candle. It flickers, then holds.']), 3);
     if (actx) [262, 330, 392, 523].forEach((f, k) => tone(actx.currentTime + k * 0.25, f, 1.6, 0.025)); // somewhere, the organ
@@ -46,7 +46,7 @@ function useCathedral() { // true if E did something
     mode = 'roof'; roofH = map[idx(Math.floor(room.tower[0]), Math.floor(room.tower[1]))]; px = room.tower[0]; py = room.tower[1]; a = -Math.PI / 2; pitch = -0.1;
     roofLot = roofCells(Math.floor(px),Math.floor(py));
     notePoliceRoofEntry(px, py, room.ret);
-    say('Three hundred and twelve steps. The bell hangs over you and the whole city spreads out below.', 5);
+    say('312 steps up. The whole city below.', 5);
     return true;
   }
   return false;

@@ -19,14 +19,14 @@ function useLaundry() { // true if E did something here
   if (myLaundromat() && wash.n === n) {
     if (T < wash.done) return say(`Still spinning. ${Math.ceil(wash.done - T)}s.`, 2), true;
     wash = null; fx.fresh = 300;
-    if (wanted.stars && !wanted.seen) { clearWanted(); say("You change into clean clothes in the back. Whoever they're looking for, they're not dressed like you.", 5); }
-    else say('Warm, clean, smells like a meadow. You change into them.', 3);
+    if (wanted.stars && !wanted.seen) { clearWanted(); say("You change clothes. You no longer match the description.", 5); }
+    else say('You change into clean clothes.', 3);
     return true;
   }
-  if (wash) return say(myLaundromat() ? 'Your load is in a machine along from this one.' : "You've got a load going somewhere else. One at a time.", 3), true;
+  if (wash) return say(myLaundromat() ? 'Your load is in another machine.' : "You already have a load going elsewhere.", 3), true;
   if (!pay(WASH_FEE)) return say(`It takes quarters. ${fmt$(WASH_FEE)} of them.`), true;
   wash = { cell: room.cell.slice(), n, done: T + WASH_T, told: false };
-  say('Clothes in, quarters in. The drum starts turning.', 3);
+  say('The wash is on.', 3);
   return true;
 }
 function stepLaundry() {

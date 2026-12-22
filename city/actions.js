@@ -10,7 +10,7 @@ function tipDriver() {
   if (!me.dest) return say('"Where to first?"');
   if (!pay(TIP)) return say(`You don't have ${fmt$(TIP)} to spare.`);
   me.rush = true;
-  say(pick(['"Hold on to something."', '"You got it, boss." The meter ticks faster than ever.', '"Lights? What lights?"']), 3);
+  say(pick(['"Hold on to something."', '"You got it, boss."', '"Lights? What lights?"']), 3);
 }
 // the driver of a car you've just taken: out onto the sidewalk beside it, shouting, and anyone riding with them (someone
 // from far off stands in for each, dressed as they were in the seat: vehicle-parts.js carSeats)
@@ -72,13 +72,13 @@ function leaveCar() {
     a = Math.atan2(rel(py - c.y), rel(px - c.x));
   }
   else if (cabUnmanned(c)) { // nobody up front to pay: you just get out
-    say(c.wrecked || c.fireT != null ? 'You scramble out of the cab. Nobody\'s asking for the fare.' : 'You climb out. The driver\'s gone, and the meter with them.', 3);
+    say(c.wrecked || c.fireT != null ? 'You scramble out of the cab.' : 'You climb out. No fare to pay.', 3);
     c.rider = c.dest = c.arrived = c.rush = false;
   }
   else { // settle up: all of it if you can, everything you've got if you can't
     const fare = Math.round(taxiFare(c.fare) * 100) / 100;
     if (pay(fare)) say(`Fare: ${fmt$(fare)}. Thanks!`);
-    else { const all = money; pay(all); say(`Fare's ${fmt$(fare)}. You've only got ${fmt$(all)}. The driver takes it, muttering.`, 4); }
+    else { const all = money; pay(all); say(`Fare ${fmt$(fare)}. You pay the ${fmt$(all)} you have.`, 4); }
     c.rider = c.dest = c.arrived = c.rush = false; plan(c);
   }
   me = null; mode = 'walk'; look = 0;
@@ -198,7 +198,7 @@ function interact() {
       if (hs === 'closet') return openStorage(closet, 'your closet', 'Your closet', '120 spaces. Shared between your apartments; equipment and batches fit too.', null, HOME_STORE_SIZE);
       if (hs === 'workshop') return openWorkshop();
       if (hs === 'terrace') { room.ret = [...FERN_HOUSE.terrace, 0];return leaveRoom(); }
-      if(hs==='shelf')return say('Look at the shelf board where you want to put an item.',3);
+      if(hs==='shelf')return say('Look at a shelf to place an item.',3);
       if (hs === 'stove') { home.fridge ||= []; return openCooking('stove', room.guestHome ? null : home.fridge); }
       if (hs === 'fridge') { home.fridge ||= []; return openStorage(home.fridge, 'the fridge', 'Fridge', 'Food and drinks stay here. Click one to take it out.', isFridgeItem); }
       if (hs === 'pet') {
@@ -206,20 +206,20 @@ function interact() {
         if (heldItem() && ['petcat', 'petdog'].includes(heldItem().id) && !home.pets.includes(heldItem().id)) {
           const pet = heldItem().id; takeSlot(held); home.pets.push(pet); saveGame();
           if (actx) sfxUse(pet === 'petcat' ? 'meow' : 'bark');
-          return say(pet === 'petcat' ? 'The cat steps out of its carrier and settles in at home.' : 'The dog bounds out of its carrier and settles in at home.', 3);
+          return say(pet === 'petcat' ? 'Your cat settles in.' : 'Your dog settles in.', 3);
         }
         if (home.pets.length) {
           if (actx) sfxUse(pick(home.pets) === 'petcat' ? 'meow' : 'bark');
           return say('Your pets are happy to see you.', 2);
         }
-        return say('Adopt a pet at the pet shop and bring it home.', 2);
+        return say('Adopt a pet at the pet shop first.', 2);
       }
       if (hs === 'tv' && netHomeTVToggle()) return;
       if (hs === 'tv') { room.tv = !room.tv; const news = room.tv ? tellyNews() : ''; return say(room.tv ? 'The TV flickers on.' + news : 'You switch the TV off.', news ? 6 : 2); }
     }
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) { // up the spiral
       enterRoom('lamproom', { word: 'LAMP ROOM', below: { word: room.word, ret: room.ret, line: room.line } }, [1.6, 4.4, -Math.PI / 4]);
-      return say('Round and round and up and up. The lamp room.', 3);
+      return say('The lamp room.', 3);
     }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? enterRoom('lighthouse', room.below, [4, 5.6, -Math.PI / 2]) : say('The hatch down is in the corner.', 2);
     if (room.kind === 'jail' && nearCabbie()) return talkToCabbie();
@@ -230,10 +230,10 @@ function interact() {
       return startCrime('jailbreak', ok => {
         if (ok === 'abort') return say('You lose your nerve. No second chances.', 3);
         const got = game && game.g.hasItems;
-        if (!ok) { room.until += 30; return say(got ? '"Nice try. And put those back." Thirty more seconds for that.' : '"Nice try." Thirty more seconds for that.', 4); }
+        if (!ok) { room.until += 30; return say('"Nice try." 30 more seconds.', 4); }
         room.until = T; leaveRoom();
-        if (got && seized.length) { for (const it of seized.splice(0, INV_SIZE - inv.length)) carryItem(it, false); held = inv.length ? 0 : -1; seized.length = 0; return say('You slip out past the front desk with your things stuffed in your jacket. Nobody saw a thing.', 4); }
-        say('You slip out past the front desk. Nobody saw a thing.', 4);
+        if (got && seized.length) { for (const it of seized.splice(0, INV_SIZE - inv.length)) carryItem(it, false); held = inv.length ? 0 : -1; seized.length = 0; return say('You slip out with your things.', 4); }
+        say('You slip out unseen.', 4);
       });
     }
     if (room.kind === 'museum' && museumUse()) return;
@@ -243,12 +243,12 @@ function interact() {
     if (nearTouchPool()) return say(pick(TOUCH_LINES), 3);
     if (room.kind === 'cathedral' && useCathedral()) return;
     if (atBroker()) return startGame('market', 'market');
-    if (nearVip()) { if (!pay(LAPDANCE)) return say(`"Private dances are ${fmt$(LAPDANCE)}, sweetie."`, 3); startGame('lapdance', 'show'); return say('The host pulls the curtain back. You sit. Hands on your knees.', 3); }
+    if (nearVip()) { if (!pay(LAPDANCE)) return say(`"Private dances are ${fmt$(LAPDANCE)}, sweetie."`, 3); startGame('lapdance', 'show'); return say('You take a seat behind the curtain.', 3); }
     if (nearStage()) return tipDancer();
     if (nearClubCigs()) return openShop(VENDING.CIGARETTES.title, VENDING.CIGARETTES.stock);
     const cs = casinoSpot(); // a seat at a table, or a slot machine
     if (cs) return startGame(cs, 'casino');
-    if (aviaryKeeper()) { if (T - seedT < 12) return say('You\'ve still got seed. Hold still.', 2); if (!pay(1)) return say('"A dollar a cup."'); seedT = T; return say('You hold out a cup of seed. A dozen birds land on your arms at once.', 4); }
+    if (aviaryKeeper()) { if (T - seedT < 12) return say('You\'ve still got seed. Hold still.', 2); if (!pay(1)) return say('"A dollar a cup."'); seedT = T; return say('Birds land all over your arms.', 4); }
     if (useShotengai()) return;
     if (nearElevator()) { // up to the roof, standing in the middle of the building you walked into (not the next one's)
       const [mx, my] = room.cell, [cx, cy] = buildingMiddle(mx, my);
@@ -276,8 +276,8 @@ function interact() {
     if (room.def.rent && nearKeeper()) return bookRoom();
     if (room.kind === 'hospital' && nearKeeper()) {
       if (needs.health >= maxHealth() - 5) return say(`"${pick(NURSE_LINES)}"`, 3);
-      if (!pay(NURSE_FEE)) return say(`"Treatment's ${fmt$(NURSE_FEE)}, I'm afraid." You can't cover it.`, 3);
-      needs.health = maxHealth(); return say('The nurse cleans you up, checks your eyes with a little light and sends you off with a lollipop. Good as new.', 4);
+      if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
+      needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
@@ -286,17 +286,17 @@ function interact() {
   if (mode === 'roof' && droppedHere()) return say(pickUpDropped(droppedHere())[1]);
   if (homeBalconyActive()) {
     if (atHomeBalconyDoor()) { leaveHomeBalcony(); return say('Back through the French doors.',2); }
-    return say('The French doors are behind you. The city carries on below.',2);
+    return say('Your balcony.',2);
   }
   if (mode === 'roof' && room && room.kind === 'cathedral') { mode = 'room'; [px, py] = CATH_TOWER; a = -Math.PI / 2; roofLot = null; roofH = 0; return say('Down and down and round and round.', 2); }
-  if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Find a station platform to board a train or take the stairs down.',3);
-  if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('You clang down the fire escape and drop the last bit to the sidewalk.', 3) : say('No way down from here. Jump, or find another roof.', 3);
+  if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Trains and stairs are at the stations.',3);
+  if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('Down the fire escape.', 3) : say('No way down here. Jump, or try another roof.', 3);
   if (mode === 'roof') { mode = 'room'; px = room.def.ex; py = 1.7; a = Math.PI / 2; roofLot = null; return; }
   if (mode === 'el') return elGetOff();
   if (mode === 'ferry') return useFerry();
   if (mode === 'boat') return useGardens();
   if (mode === 'sea') return useMarina();
-  if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'The bar stays down till you\'re back at the bottom.' : 'Not while it\'s going round.', 2);
+  if (mode === 'fair') return say(fairRide.kind === 'wheel' ? 'Wait until you\'re at the bottom.' : 'Not while it\'s going round.', 2);
   if (mode === 'elplat') return elBoard() || elDown();
   if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
   if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
@@ -321,8 +321,8 @@ function interact() {
   if (c && c.v < 0.6) {
     me = c;
     if (c.body === TAXI) {
-      if (cabUnmanned(c)) { me = null; return say(c.wrecked || c.fireT != null ? 'It\'s a wreck. Nobody\'s driving that anywhere.' : 'The cab\'s empty. No driver, no ride.', 3); }
-      if (money < 3) { me = null; return say(`"Cash first, pal." You can't cover the flag fall.`); }
+      if (cabUnmanned(c)) { me = null; return say(c.wrecked || c.fireT != null ? 'It\'s wrecked.' : 'The cab\'s empty. No driver, no ride.', 3); }
+      if (money < 3) { me = null; return say(`"Cash first, pal."`); }
       mode = 'taxi'; c.rider = true; c.hail = false; c.fare = 0; c.dest = null; look = 0;
       a = camYaw = carYaw(c);
     }
@@ -333,28 +333,28 @@ function interact() {
       if (pump && !c.owned && !c.mine) {
         c.mine = true; ejectDriver(c);
         const w = crime('steal', c.x, c.y);
-        say(w === 'cop' ? 'A cop saw that.' : 'The driver\'s round the back with the nozzle. You slide in and pull away; the hose drops out of the tank and they\'re left shouting at the pump.', 3);
+        say(w === 'cop' ? 'A cop saw that.' : 'You take the car while they\'re at the pump.', 3);
       } else if (c.owned) { c.parked = false; say(`You get into your ${ITEMS[c.model].name}.`, 2); } // yours, bought and paid for
       else if (c.mine) { c.parked = false; } // your own (stolen) car, where you left it
       else {
         c.mine = true; ejectDriver(c);
         const w = crime('steal', c.x, c.y);
-        say(c.kind==='police'?'The officer scrambles out, radios it in and comes straight after you.':w === 'cop' ? 'A cop saw that.' : 'You drag the driver out. They run off shouting...', 3);
+        say(c.kind==='police'?'The officer calls it in and comes after you.':w === 'cop' ? 'A cop saw that.' : 'You drag the driver out.', 3);
       }
     }
     px = c.ex; py = c.ey;
     return;
   }
   if (pickUpBall()) return say('You pick up the ball.');
-  if (nearWalkedDog()) { const p = nearWalkedDog(); p.talk = 3; return say(pick(['The dog leans into your hand. Its owner smiles: "She likes you."', 'A wet nose, a wag, a happy little snort.', '"He\'s friendly!" He is. Very.', 'The dog rolls straight over for a belly rub. Its owner sighs and waits.']), 3); }
+  if (nearWalkedDog()) { const p = nearWalkedDog(); p.talk = 3; return say(pick(['The dog leans into your hand.', 'A wet nose, a wag, a happy little snort.', '"He\'s friendly!" He is. Very.', 'The dog rolls over for a belly rub.']), 3); }
   if (nearAngler()) return say(pick(ANGLER_TIPS), 4);
   const who = nearPerson();
   if (who) return talkTo(who);
-  if (nearDog()) { task.dog.follow = true; return say('The dog wags its whole body and trots after you.'); }
+  if (nearDog()) { task.dog.follow = true; return say('The dog wags and trots after you.'); }
   const el = nearElStairs();
   if (el && elPass && elPass.st === el.s.stairs[el.tr]) return say('The turnstile\'s open. Up you go.', 2);
-  if (el && !pay(SUBWAY_FARE)) return say(`The turnstile wants ${fmt$(SUBWAY_FARE)}. You don't have it.`);
-  if (el) { elPass = { st: el.s.stairs[el.tr] }; if (actx) sfxUse('click'); return say(`Swipe: -${fmt$(SUBWAY_FARE)}. The turnstile clicks round. Up the stairs to the ${el.s.name} el, ${el.tr ? 'south' : 'north'} platform.`, 3); }
+  if (el && !pay(SUBWAY_FARE)) return say(`You can't afford the fare (${fmt$(SUBWAY_FARE)}).`);
+  if (el) { elPass = { st: el.s.stairs[el.tr] }; if (actx) sfxUse('click'); return say(`Paid ${fmt$(SUBWAY_FARE)}. ${el.s.name}, ${el.tr ? 'south' : 'north'}bound platform.`, 3); }
   const fsp = fairSpot();
   if (fsp) return useFair(fsp);
   const mk = marketSpot();
@@ -366,10 +366,10 @@ function interact() {
   const ven = nearVendor();
   if (ven) return openShop(ven.type.name, VENDOR_STOCK[ven.type.name], ven);
   const st = nearStation();
-  if (st && !pay(SUBWAY_FARE)) return say(`The turnstile wants ${fmt$(SUBWAY_FARE)}. You don't have it.`);
+  if (st && !pay(SUBWAY_FARE)) return say(`You can't afford the fare (${fmt$(SUBWAY_FARE)}).`);
   if (st) say(`Swipe: -${fmt$(SUBWAY_FARE)}`);
   if (st) return enterRoom('station', { st: stations.indexOf(st), word: st.name, t0: T - 30, ret: [px, py, a] }, [11.5, 7.6, Math.PI / 2]); // at the foot of the stairs, facing the platform
-  if (nearLighthouse()) return enterRoom('lighthouse', { word: 'LIGHTHOUSE', ret: [px, py, a], line: 'Mind the stairs. Two hundred and twelve of them.' }, [4, 6.2, -Math.PI / 2]);
+  if (nearLighthouse()) return enterRoom('lighthouse', { word: 'LIGHTHOUSE', ret: [px, py, a], line: 'Mind the stairs.' }, [4, 6.2, -Math.PI / 2]);
   const cd = churchDoor();
   if (cd) return enterCathedral(cd);
   const td = terminalDoor(px, py);
@@ -379,18 +379,18 @@ function interact() {
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return say('The door is around the front.',2);
     if (sh.stadium) return openStadiumTickets(); // (the Yards ground's turnstiles: stadium.js)
-    if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'The desk sergeant shakes their head. Not for you.', 'Nobody here needs you right now. Good.']));
+    if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'Staff only.', 'Nobody here needs you right now. Good.']));
     if (!openAt(sh, tod)) return say(`Closed. Opens at ${sh.hours[0]}:00.`);
     const home = homeAt(sh), guest = netInviteAt(sh); // (a friend's place you've been invited to: net.js)
     if (guest && (!home || mapWaypoint?.id === 'invite:' + guest.from)) return netEnterAsGuest(guest);
     if (home) {
       const kind = homeRoomKind(home.kind), def = ROOM_DEFS[kind];
       enterRoom(kind, { word: 'HOME', ret: [px, py, a], cell: [home.cell % N, Math.floor(home.cell / N)] }, def.entry);
-      return say('Home. Workshop cupboard by the entrance; 120 spaces in your closet.', 5);
+      return say('Home. The workshop cupboard is by the door.', 5);
     }
-    if (sh.club && !CLUB_BOUNCER.dead && !CLUB_BOUNCER.hidden && wanted.stars) return say('The bouncer folds his arms. "Not with the cops on your tail, pal."', 3);
+    if (sh.club && !CLUB_BOUNCER.dead && !CLUB_BOUNCER.hidden && wanted.stars) return say('"Not with the cops on your tail, pal."', 3);
     if (sh.fee && !(sh.club && (CLUB_BOUNCER.dead || CLUB_BOUNCER.hidden)) && !pay(sh.fee)) return say(`Admission's ${fmt$(sh.fee)}. You're short.`);
-    if (sh.fee && !(sh.club && (CLUB_BOUNCER.dead || CLUB_BOUNCER.hidden))) say(sh.club ? `${fmt$(sh.fee)} cover. The bouncer unhooks the rope. "Look, don't touch."` : `Admission: ${fmt$(sh.fee)}. "${sh.aqua ? 'Enjoy the fishes!' : sh.museum ? 'Enjoy the collection. No flash photography.' : 'Mind the butterflies.'}"`, 3);
+    if (sh.fee && !(sh.club && (CLUB_BOUNCER.dead || CLUB_BOUNCER.hidden))) say(sh.club ? `${fmt$(sh.fee)} cover. "Look, don't touch."` : `Admission: ${fmt$(sh.fee)}. "${sh.aqua ? 'Enjoy the fishes!' : sh.museum ? 'No flash photography.' : 'Mind the butterflies.'}"`, 3);
     const kind = sh.kind === SHOP_APTS ? lobbyKind(lookHit.mx, lookHit.my) : ROOM_FOR[sh.word] || 'store'; // (an apartment building: the way up suits the building, lobbies.js)
     const r = { ...sh, cell: [lookHit.mx, lookHit.my], district: districtAt(lookHit.mx + 0.5, lookHit.my + 0.5), ret: [px, py, a], line: pick(LINES).replace('{}', sh.word) };
     enterRoom(kind, r, [0, 0, -Math.PI / 2]);
@@ -411,7 +411,7 @@ function passOut(why) {
   clearWanted(); // (they lost you in the ambulance)
   enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
   wakeT = 3; fade = 1;
-  say(`You come to in a hospital bed. "${why}" A nurse hands you the bill: ${fmt$(bill)}.`, 8);
+  say(`Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
 }
 function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT -= dt; fade = clamp(wakeT / 2, 0, 1); } }
 // the hotel: a night's sleep, from 6pm. Fade out, wake at 7:00 in a room upstairs to a clear morning,
@@ -421,7 +421,7 @@ const NURSE_LINES = ['Take a seat, someone will call your name.', 'Fill this in 
 function bookRoom() {
   const rate = ROOM_RATE(room.word);
   if (!checkInOpen(tod)) return say('"Sorry, check-in begins at 6pm."', 4);
-  if (!pay(rate)) return say(`"A room's ${fmt$(rate)} a night." You can't afford it.`, 4);
+  if (!pay(rate)) return say(`You can't afford a room (${fmt$(rate)}).`, 4);
   say(`"Room ${400 + (Math.random() * 60 | 0)}. Sleep well."`, 3);
   sleep = { t: 0, lobby: { word: room.word, neon: room.neon, ret: room.ret, cell: room.cell, line: room.line } };
 }
@@ -444,7 +444,7 @@ function stepSleep(dt) {
       enterRoom('hotelroom',{lobby,suite:!!lobby.suite},def.entry);
     } // (at home you wake where you are)
   }
-  if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You nap a while and wake rested. The city kept going without you.' : '7:00. You slept well, and the sky has cleared.', 4); }
+  if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You wake up rested.' : '7:00. Rested, and the sky has cleared.', 4); }
   if (sleep.t > 5) { sleep = null; fade = 0; }
 }
 function leaveRoom() {

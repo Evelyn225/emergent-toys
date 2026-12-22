@@ -184,7 +184,7 @@ function setMapWaypoint(p) {
   mapWaypoint={id:p.id,name:p.name,x:p.x,y:p.y};MAP_NAV.path=null;MAP_NAV.routeFrom=null;MAP_NAV.next=0;
   updateMapNavigation(true);showMap=true;saveGame();
   if(bigMapOpen()){mapDirectoryUI();bigMapDraw();}
-  say(`${wildIslandAt(p.x,p.y,12)?'Boat / aircraft destination':'Walking waypoint'}: ${p.name}. M opens the map.`,4);
+  say(`${wildIslandAt(p.x,p.y,12)?'Boat or aircraft only':'Waypoint'}: ${p.name}`,4);
 }
 function clearMapWaypoint() {
   mapWaypoint=null;MAP_NAV.path=null;MAP_NAV.routeFrom=null;MAP_NAV.next=0;

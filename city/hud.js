@@ -203,7 +203,7 @@ function promptText() {
     if (room.kind === 'stadium' && nearKiosk() && !stadiumTV) return 'E: the kiosk (pies & pints)';
     if (room.kind === 'stadium') return (stadiumTV ? 'V: back to your seat   ' : (body.seat ? '' : 'C: sit down   ') + 'V: TV view   ') + 'E: leave the ground';
     const hotelPrompt=hotelAmenityPrompt();if(hotelPrompt)return hotelPrompt;
-    if (room.kind === 'jail' && nearCabbie()) return 'E: talk to your cab driver   (he does not want to talk to you)';
+    if (room.kind === 'jail' && nearCabbie()) return 'E: talk to your cab driver';
     if (room.kind === 'jail') return T < room.until ? `In the cell: ${Math.ceil(room.until - T)}s to go${room.tried ? '' : '   E: try to break out (one chance)'}` : 'E: the guard lets you out';
     if (room.kind === 'train') return room.dest == null
       ? 'Next stop?   ' + room.opts.map((s, n) => `${n + 1}: ${stations[s].name}`).join('   ')
@@ -229,10 +229,10 @@ function promptText() {
     if (nearVip()) return `E: a private dance (${fmt$(LAPDANCE)})`;
     if (nearStage()) return 'E: tip the dancer ($5)';
     if (nearClubCigs()) return 'E: cigarette machine';
-    if (atBroker()) return `"Buying or selling?"   E: trade (${marketOpen() ? 'market open' : 'market closed'})`;
+    if (atBroker()) return `E: trade (${marketOpen() ? 'market open' : 'market closed'})`;
     const cs = casinoSpot();
     if (cs) return `E: play ${CASINO_NAMES[cs]} ($5 to $100 a go)`;
-    if (aviaryKeeper()) return T - seedT < 12 ? 'The birds are all over you.' : `"Seed for the birds? Hold it out flat."   E: a cup of seed (${fmt$(1)})`;
+    if (aviaryKeeper()) return T - seedT < 12 ? 'The birds are all over you.' : `E: a cup of seed (${fmt$(1)})`;
     { const sp = shotengaiPrompt(); if (sp) return sp; }
     { const gp = gymPrompt(); if (gp) return gp; }
     if (roomPerson()) return 'E: talk';
@@ -247,9 +247,9 @@ function promptText() {
   if (mode === 'roof') {
     const dr = droppedHere(), drop = edgeDrop(), edge = drop ? `edge: ${drop}m drop` : '';
     if (dr) return `E: pick up the ${ITEMS[dr.id].name}`;
-    if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony. The city below.';
-    if (room && room.kind === 'cathedral') return 'The bell tower, 80m up.   E: back down the stairs';
-    if(roofH===EL_TOP&&underEl(py))return 'Elevated tracks: watch for trains. Stairs down at the stations.';
+    if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
+    if (room && room.kind === 'cathedral') return 'E: back down the stairs';
+    if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
     return [onRoofLot() ? 'E: take the stairs down' : 'E: fire escape down', edge].filter(Boolean).join('   ');
   }
   if (mode === 'fair') return fairRidePrompt();
@@ -274,7 +274,7 @@ function promptText() {
   if (fishing) return fishPrompt(); // (the line's out: fishing.js)
   if (dr) return `E: pick up the ${ITEMS[dr.id].name}`;
   { const nd = netDropPrompt(); if (nd) return nd; } // (another player's: net.js)
-  if (heldItem() && heldItem().id === 'spraypaint') { const it = heldItem(); return sprayAim() ? `Q (hold): spray | R: color (${SPRAY_NAMES[sprayColourOf(it)]}) | Shift: fat cap   (if the police see, it's vandalism)` : `R: color (${SPRAY_NAMES[sprayColourOf(it)]})   get close to a wall to spray`; }
+  if (heldItem() && heldItem().id === 'spraypaint') { const it = heldItem(); return sprayAim() ? `Q (hold): spray | R: color (${SPRAY_NAMES[sprayColourOf(it)]}) | Shift: fat cap` : `R: color (${SPRAY_NAMES[sprayColourOf(it)]})   get closer to a wall`; }
   const vm = nearMachine();
   if (vm) return `E: ${VENDING[vm.kind].title.toLowerCase()}`;
   const iceLine = winterIcePrompt();
@@ -308,14 +308,14 @@ function promptText() {
   const ven = nearVendor();
   if (ven) return `E: buy from the ${ven.type.name.toLowerCase()} cart`;
   if (nearLighthouse()) return 'E: go into the lighthouse';
-  if (churchDoor()) return cathOpen() ? 'E: go into the cathedral' : 'The cathedral: locked for the night (opens at 7)';
+  if (churchDoor()) return cathOpen() ? 'E: go into the cathedral' : 'Cathedral: closed, opens at 7:00';
   { const td = terminalDoor(px, py); if (td >= 0) return td ? 'E: in to the gates' : 'E: into the terminal'; }
   { const tp = towDoorPrompt(); if (tp) return tp; } // (tow-job.js)
   if (lookHit && lookHit.d < 0.35 && SHOP[idx(lookHit.mx, lookHit.my)] && SHOP[idx(lookHit.mx, lookHit.my)].kind !== SHOP_SHUT && !seamWall(lookHit)) { // (a shop shut for good is just a shuttered wall)
     const sh = SHOP[idx(lookHit.mx, lookHit.my)];
     if (sh.islandCabin) return '';
     if (sh.stadium) { const f = stadiumNextFixture(); return f.open ? `E: tickets for ${f.short}${f.live ? ' (on now)' : ', ' + f.when}` : `${f.short}, ${f.when}`; }
-    if(sh.base==='fire')return 'E: enter fire station · firefighter dispatch inside';
+    if(sh.base==='fire')return 'E: enter fire station';
     if (sh.base === 'amb') return 'E: go into the hospital';
     if (sh.base) return `${BASE_KINDS[sh.base].title}: staff only`;
     if (!openAt(sh, tod)) return `${sh.word}: closed, opens at ${sh.hours[0]}:00`;

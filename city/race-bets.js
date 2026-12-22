@@ -35,13 +35,13 @@ function raceBetKey() {
   const vs = typeof netRacePeersAt === 'function' && net.on && netRaceKind(s) && (netRacePeersAt(s).length || netRaceInviteLive(s));
   if (!raceBetKind(s) && !vs) return false;
   if (vs && netRaceInviteLive(s)) return say(`${net.raceInvite.name} named the stake: ${net.raceInvite.bet ? fmt$(net.raceInvite.bet) + ' a side' : 'nothing on it'}.`, 3), true;
-  if (vs && netRaceAskLive() && net.raceAsk.spot === s.id) return say('You\'ve asked them already. E to race on your own.', 3), true;
+  if (vs && netRaceAskLive() && net.raceAsk.spot === s.id) return say('Already asked. E: race alone', 3), true;
   const entry = s.kind === 'sprint' ? RACE.sprint.entry : s.kind === 'drag' ? RACE.drag.entry : 0, top = raceBetMax(entry);
-  if (top < RACE_BET.steps[1]) { raceStake = 0; return say(`You can't cover a bet on top of the ${fmt$(entry)}.`, 3), true; }
+  if (top < RACE_BET.steps[1]) { raceStake = 0; return say(`You can't cover a bet and the ${fmt$(entry)} entry.`, 3), true; }
   const next = RACE_BET.steps[RACE_BET.steps.indexOf(raceStake) + 1];
   raceStake = next != null && next <= top ? next : 0;
-  say(!raceStake ? 'No bet.' : vs ? `${fmt$(raceStake)} a side, if they'll have it. E to ask them.`
-    : `${RACE_BET.bookie} will take ${fmt$(raceStake)} on you at ${raceOddsText(raceOdds(s.kind))}: ${fmt$(raceBetPays(raceStake, raceOdds(s.kind)))} back if you win. E to race.`, 4);
+  say(!raceStake ? 'No bet.' : vs ? `${fmt$(raceStake)} a side.   E: ask them`
+    : `${RACE_BET.bookie} will take ${fmt$(raceStake)} on you at ${raceOddsText(raceOdds(s.kind))}: ${fmt$(raceBetPays(raceStake, raceOdds(s.kind)))} back if you win.   E: race`, 4);
   return true;
 }
 // the meet's prompt: what X does there

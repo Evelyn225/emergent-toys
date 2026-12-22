@@ -39,7 +39,7 @@ function towStart(d) {
   const truck = addCar({ type: 'pickup', x: s.x, y: s.y, hx: s.hx, hy: s.hy, body: YEL, towTruck: true, mine: true, parked: false });
   me = truck; truck.player = true; mode = 'drive'; truck.v = 0; a = Math.atan2(s.hy, s.hx); truck.travelA = a; px = truck.x; py = truck.y;
   tow = { truck, yard: [s.x, s.y], calls: 0, earned: 0, call: null, hooked: null, next: 2, last: null };
-  say('You take the tow truck out. Calls will come over the radio.', 4);
+  say('On shift. Calls come over the radio.', 4);
   return true;
 }
 // out of the truck: the shift's over. Whatever's on the hook stays where it is.
@@ -76,8 +76,8 @@ function towNewCall() {
   }
   car.towCall = true;
   tow.call = { car, kind, x: car.x, y: car.y, street: streetName(car.x, car.y) || 'a side street' };
-  say(kind === 'yours' ? 'Radio: "Your own car\'s a wreck out there. Bring it in, we\'ll fix it for nothing."'
-    : kind === 'wreck' ? `Radio: "Burnt-out car on ${tow.call.street}. Get it off the street."` : `Radio: "Breakdown on ${tow.call.street}. Bring it in."`, 5);
+  say(kind === 'yours' ? 'Radio: "Bring your own wreck in. We\'ll fix it free."'
+    : kind === 'wreck' ? `Radio: "Burnt-out car on ${tow.call.street}."` : `Radio: "Breakdown on ${tow.call.street}."`, 5);
   return tow.call;
 }
 
@@ -95,7 +95,7 @@ function towHook() {
   c.towed = tow.truck; c.parked = true; c.loose = false; c.v = 0; c.player = false;
   tow.hooked = { car: c, end, from: [c.x, c.y], axle: [c.x - c.hx * end * (TOW.lead - l), c.y - c.hy * end * (TOW.lead - l)] };
   towFollow(); // (onto the hitch)
-  say('Hooked. The boom whines and it lifts. Back to the yard.', 3);
+  say('Hooked. Back to the yard.', 3);
   return true;
 }
 function towUnhook() {
@@ -162,7 +162,7 @@ function towDeliver() {
   else { const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
   money += pay_; tow.earned += pay_; tow.calls++; tow.call = null;
   tow.next = TOW.every[0] + Math.random() * (TOW.every[1] - TOW.every[0]);
-  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}, and they'll have your car fixed up by the time you're back.` : `Dropped off. +${fmt$(pay_)}.`, 4);
+  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}. Your car's being fixed.` : `Dropped off. +${fmt$(pay_)}.`, 4);
   return { pay: pay_, dist };
 }
 // E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
