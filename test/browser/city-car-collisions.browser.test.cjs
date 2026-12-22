@@ -246,8 +246,12 @@ test('into a wall at an angle: a corner catches and the car is swung round along
       settings.driveAssist = 1; // (the wall's kick with the aids on, as tuned; off, hands off the wheel, the swing carries on round)
       // an east-west lane with a wall 0.8-2.5 units to its +y side, clear along it
       const wallAt = l => { for (let d = 0.2; d < 2.5; d += 0.05) if (!carBodyClear(l.x, l.y + d, 1, 0)) return d; return 0; };
-      let l, n = 0;
+      // the same lane every run (a seeded draw): picked at random, now and then it was one where the wall has a corner
+      // or a doorway the car bounced straight back off, and the test failed on main too
+      let l, n = 0, seed = 12345;
+      const rnd = Math.random; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
       do l = randomLane(); while (n++ < 5000 && !(l && l.hy === 0 && carBodyClear(l.x, l.y, 1, 0) && wallAt(l) > 0.8 && [1, 2, 3].every(s => carBodyClear(l.x + s, l.y, 1, 0) && wallAt({ x: l.x + s, y: l.y }) > 0.8)));
+      Math.random = rnd;
       const run = (deg, v) => {
         cars.length = 0;
         const t = deg * Math.PI / 180, c = spawnOwnedCar('car_sedan', l.x, l.y, Math.cos(t), Math.sin(t), true);
