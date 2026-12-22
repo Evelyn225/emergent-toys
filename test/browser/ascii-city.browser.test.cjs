@@ -2565,6 +2565,8 @@ test('the Velvet Rope: $20 at the door (not with the cops after you), tip the da
   assert.deepStrictEqual([r.money, r.game], [135, 'lapdance']);
   await page.keyboard.press('Space'); await page.waitForTimeout(150);
   assert.ok(await page.evaluate(() => money === 134 && game.g.tips === 1), 'a dollar tip');
+  await page.keyboard.press('KeyE'); // you paid for this: it asks first
+  assert.match(await page.evaluate(() => game && game.card === 'pause' ? gameLeaveCost() : ''), /no refund/);
   await page.keyboard.press('KeyE');
   assert.strictEqual(await page.evaluate(() => game), null);
 }));
@@ -2749,7 +2751,9 @@ test('the gym: an hour with the trainer raises your max health once a day; in th
   await page.evaluate(() => { needs.health = 90; });
   await page.keyboard.press('KeyE');
   await page.evaluate(() => { game.g.hp = 61; });
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); // stops the fight, and says what leaving means
+  assert.match(await page.evaluate(() => game && game.card === 'pause' ? gameLeaveCost() : ''), /towel/);
+  await page.keyboard.press('KeyE');
   assert.deepStrictEqual(await page.evaluate(() => [game, money, Math.round(needs.health), boxRank, msgText]), [null, 120, 61, 1, 'You throw in the towel. No purse.']);
   // kept in the save
   await page.evaluate(() => { leaveRoom(); saveGame(); });
