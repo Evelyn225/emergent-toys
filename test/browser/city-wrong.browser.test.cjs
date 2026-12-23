@@ -23,6 +23,11 @@ run('the figure stands behind you, watching, draws, and has gone after you have 
   face(); tick(0.5); render(0); const shown = BG.slice(); wrongFigure = null; render(0); wrongFigure = f; out.drawn = BG.some((v, i) => v !== shown[i]); out.spent = wrongForce === null; const to = Math.atan2(rel(py - f.y), rel(px - f.x)); out.watching = Math.abs(Math.atan2(f.facing[1], f.facing[0]) - to) < 0.01;
   out.looks = 1; while (wrongFigure && out.looks < 9) { a = home; tick(0.3); if (wrongFigure) { face(); tick(0.4); out.looks++; } } out.stays = (tick(5), wrongFigure === null); return out;
 }, r => assert.deepEqual(r, { behind: true, unspent: true, spent: true, drawn: true, watching: true, looks: 3, stays: true }));
+run('the figure is never put behind the corner of a building, where you could not see it', () => {
+  street(); let spots = 0, hidden = 0;
+  for (let k = 0; k < 600; k++) { const at = wrongFigureSpot(); if (!at) continue; spots++; const ex = rel(at[0] - px), ey = rel(at[1] - py); for (let s = 0; s < 1; s += 0.002) if (map[idx(Math.floor(px + ex * s), Math.floor(py + ey * s))] > 0.15) { hidden++; break; } }
+  return [spots > 300, hidden];
+}, r => assert.deepEqual(r, [true, 0]));
 run('stand still and everyone near faces you; move and they carry on', () => {
   street(); people.slice(0, 5).forEach((p, k) => Object.assign(p, { x: worldCoord(px + (a ? 0 : 0.6 + k * 0.4)), y: worldCoord(py + (a ? 0.6 + k * 0.4 : 0)), hidden: false, dead: false, down: null, flee: null, help: null, follow: false, hooked: null, talk: 0, facing: [0, 1] }));
   wrongForce = 'stare'; tick(1); const early = !!wrongStare; tick(2); const p = people[0], on = !!wrongStare, d = near(px, py, p.x, p.y), faces = (p.facing[0] * rel(px - p.x) + p.facing[1] * rel(py - p.y)) / d, held = p.talk > 0; render(0);
