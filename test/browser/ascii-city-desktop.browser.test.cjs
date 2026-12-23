@@ -119,6 +119,7 @@ test('browser screenshot downloads a real PNG with F12 and the pause menu button
 
 test('desktop folder button sits beside screenshot and opens the fixed native folder while remaining paused', () => withDesktop(async page => {
   await page.evaluate(() => openPause());
+  await page.evaluate(() => document.fonts.ready); // (the menu's own font arriving moves everything in it, so not between the two measurements)
   const screenshot = await page.locator('[data-act="screenshot"]').boundingBox();
   const folder = await page.locator('[data-act="screenshot-folder"]').boundingBox();
   assert.ok(folder.x > screenshot.x + screenshot.width - 1);
