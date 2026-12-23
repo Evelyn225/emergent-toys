@@ -1099,7 +1099,7 @@ function carRide(projY) {
 const CAR_MASS = { car: 1, taxi: 1, hatch: .8, suv: 1.35, pickup: 1.5, van: 1.3, sports: .9, police: 1.15, amb: 1.8, fire: 3.5 };
 const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] || 1;
 function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
-const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
+const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35, block: 0.4 }; // how much of the closing speed comes back; friction between the
 // panels; a knock gentler than `nudge` doesn't shift a car that's standing still
 // a wall hit (main.js): the spin the knock puts on the car, from where on it the wall took it. (nx, ny): into the
 // wall, a unit; v: the speed going into it; bounce: how much comes back. Square on (both front corners at once) it's
@@ -1146,7 +1146,9 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
   if (closing <= 0) return 0;
   if (closing < CRASH.nudge && !A.shoving && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge; it does for one driven into it under power, a shove)
-  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
+  // (a roadblock's there to be broken through: its cruisers, standing across the street, give more than their weight, hit fast)
+  const give = B.roadblock && B.parked && closing > CRASH_V ? CRASH.block : 1;
+  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / (carMass(B) * give), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / (carInertia(B) * give);
   const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
   const j = (1 + (A.shoving ? 0 : CRASH.bounce)) * closing / kick(nx, ny); // (a shove: no bounce, they go on together)
   // friction along the panels, no more than the push allows, and only up to stopping them sliding
@@ -25442,6 +25444,16 @@ const fillSeats = (p, odds) => { for (const s of p.slice()) if (s.seat && s.fx !
 // foot: [half length, half width, height] of what blocks you, as furniture boxes do (none: you walk over or through it).
 // far: a plain shade for that box, for when it's seen from outside at the city's scale (a balcony's plant from the street)
 const ROOM_MODEL = (x, y, draw, foot, far) => ({ x, y, draw, ...(foot && { box: { x, y, c: 1, s: 0, hl: foot[0], hw: foot[1], z0: 0, z1: foot[2] } }), ...(far && { far }) });
+// a prop that draws itself, if any of it is in view. How far it reaches is measured the first time it's drawn (or its
+// radius, if that's more): counted too small, a wide one would vanish as its middle left the screen
+function drawRoomProp(s) {
+  const vx = s.x - px, vy = s.y - py;
+  if (s.reach != null) { if (inView(vx, vy, s.reach)) s.draw(vx, vy, s); return; }
+  const real = drawBox; let reach = s.radius ?? 1;
+  drawBox = (b, ...o) => { const d = Math.hypot(b.x - vx, b.y - vy) + Math.max(b.hl || 0, b.hw || 0); if (d < 12) reach = Math.max(reach, d + .1); return real(b, ...o); };
+  try { s.draw(vx, vy, s); } finally { drawBox = real; }
+  s.reach = reach;
+}
 const drum = (vx, vy, r, z0, z1, shade) => drawBox(boxAt(vx, vy, 1, 0, r, r, z0, z1), shade, rayCopperDrum);
 const drumLit = r => 0.55 + 0.45 * Math.max(0, (-HIT.u * 0.55 + HIT.v * 0.35) / r); // (lit from over your left shoulder, as everything is)
 const CHROME = (i, t, L) => { BG[i] = C(GRAY, 3 + L * 0.5); return set(i, ' ', 0), true; };
@@ -26720,7 +26732,7 @@ function roomSprites() {
     if(s.videoCustomer&&s.dead)continue;
     if (s.tick && !s.dead) s.tick(s); // (someone walking about)
     if (moving != null && s.furnishingKey === moving) continue;
-    if (s.draw) { if (inView(s.x - px, s.y - py, s.radius??1)) s.draw(s.x - px, s.y - py, s); continue; } // a piece of furniture that draws itself (room models; its box, if any, only blocks)
+    if (s.draw) { drawRoomProp(s); continue; } // a piece of furniture that draws itself (room models; its box, if any, only blocks)
     if (s.box) { drawBox({ ...s.box, x: s.box.x - px, y: s.box.y - py }, s.shade); continue; }
     if (s.bench) { drawBench(s.x - px, s.y - py, s.fx, s.fy, 0.1); continue; }
     if (s.vm) { drawVending(s.vm, s.x - px, s.y - py, 10); continue; } // a vending machine, life size
@@ -52654,8 +52666,10 @@ function drawShowroomCar(vx, vy, ang, col, z0 = 0) {
   }
 }
 // a showroom car as a room prop: solid to walk into, and when on the turntable, turning slowly with it
-const SHOWROOM_CAR_PROP = (x, y, ang, col, spin = 0, z0 = 0) => ({ x, y, radius: 2.6, showroomCar: true, draw: (vx, vy) => drawShowroomCar(vx, vy, ang + spin * T, col, z0),
-  box: boxAt(x, y, spin ? 1 : Math.cos(ang), spin ? 0 : Math.sin(ang), spin ? 2.2 : SHOWROOM_CAR.hl, spin ? 2.2 : SHOWROOM_CAR.hw, 0, z0 + SHOWROOM_CAR.roof) });
+const SHOWROOM_CAR_PROP = (x, y, ang, col, spin = 0, z0 = 0) => ({ x, y, radius: 2.6, turns: !!spin, showroomCar: true, draw: (vx, vy) => drawShowroomCar(vx, vy, ang + spin * T, col, z0),
+  ...(!spin && { box: boxAt(x, y, Math.cos(ang), Math.sin(ang), SHOWROOM_CAR.hl, SHOWROOM_CAR.hw, 0, z0 + SHOWROOM_CAR.roof) }) }); // (the turning one's in the way as a circle: showroomTurning)
+// the floor the turning car sweeps, and a step round it: a circle, so you can walk close by whichever way it's facing
+const SHOWROOM_MIDDLE = [9, 6.6], showroomTurning = (x, y) => Math.hypot(x - SHOWROOM_MIDDLE[0], y - SHOWROOM_MIDDLE[1]) < Math.hypot(SHOWROOM_CAR.hl, SHOWROOM_CAR.hw) + .2;
 // the turntable: a low steel drum, ribbed, edged with a strip of light
 const SHOWROOM_TURNTABLE = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => drum(vx, vy, 2.7, 0, .1, (i, t, L) => {
   const r = Math.hypot(HIT.u, HIT.v), ang = Math.atan2(HIT.v, HIT.u) - T * .12;
@@ -52701,17 +52715,18 @@ function showroomWall(i, u, uStep, z, d, mx, my, L) {
   if (mx === room.W - 1 && z > 2.75 && z < 3.15 && wallText(i, u, uStep, z, d, 'SALE  0% FINANCE', room.H / 2, 2.95, .3, .35, C(WHITE, 15), C(RED, 7))) return true;
   BG[i] = Math.abs(z - 1.1) < .06 ? C(RED, 6 + L * .2) : C(WHITE, (z < 1.05 ? 3.6 : 4.6) + L * .3); return true;
 }
-ROOM_DEFS.showroom = { grid: boxRoom(18, 13), light: 1.05, floor: 'marble', ceil: 'strip', sign: false, keeper: [14.5, 2.4], wall: showroomWall, height: 4.2,
+ROOM_DEFS.showroom = { grid: boxRoom(18, 13), light: 1.05, floor: 'marble', ceil: 'strip', sign: false, keeper: [14.5, 2.4], wall: showroomWall, height: 4.2, block: showroomTurning,
   props: r => [
-    SHOWROOM_TURNTABLE(9, 6.2), SHOWROOM_CAR_PROP(9, 6.2, .5, RED, .12, .1), SHOWROOM_PRICE(11.9, 8.2, -.6, 32900),
-    SHOWROOM_CAR_PROP(3.8, 9.6, -.9, BLUE), SHOWROOM_PRICE(5.9, 11.2, .3, 18450),
-    SHOWROOM_CAR_PROP(14.4, 9.8, .9, WHITE), SHOWROOM_PRICE(12.1, 11.4, -.3, 24990),
+    // (the other two along the side walls, noses in: a wide way round the middle one on both sides, straight in from the door)
+    SHOWROOM_TURNTABLE(...SHOWROOM_MIDDLE), SHOWROOM_CAR_PROP(...SHOWROOM_MIDDLE, .5, RED, .12, .1), SHOWROOM_PRICE(7.1, 8.75, .7, 32900),
+    SHOWROOM_CAR_PROP(2.7, 8.9, -1.4, BLUE), SHOWROOM_PRICE(4.2, 11.4, -.3, 18450),
+    SHOWROOM_CAR_PROP(15.3, 8.9, -1.74, WHITE), SHOWROOM_PRICE(13.8, 11.4, .3, 24990),
     SMALL_DESK(14.5, 1.6, 1.1, .4, .78, 0, -1, WHITE), { ...standing(14.5, 2.4, BLUE), face: [0, 1] }, ...homeChair(14.1, 3.3, 0, -1), ...homeChair(14.9, 3.3, 0, -1),
     SMALL_DESK(10.6, 1.6, .9, .4, .78, 0, -1, WHITE), ...homeChair(10.6, 2.9, 0, -1),
     ...couch(2.0, 3.2, 1.2, 1, 0, GRAY), ...tableBox(3.6, 3.2, .45, .45), POT_PLANT(1.3, 1.3, 1.6, 81), POT_PLANT(16.7, 11.7, 1.8, 82), POT_PLANT(7.2, 1.3, 1.4, 83),
     ...counterBox(5.2, 1.4, .7, .95), // the coffee counter (its machine: the register)
     SHOWROOM_BUNTING(.5, 4.5, 17.5, 4.5, 4), SHOWROOM_BUNTING(.5, 8.5, 17.5, 8.5, 4),
-    { ...standing(6.4, 7.6, GREEN), face: [.6, -.6] }, { ...standing(12.6, 8.0, MAG), face: [.4, 1] }, // customers looking the cars over
+    { ...standing(4.3, 7.6, GREEN), face: [-1, .5] }, { ...standing(13.7, 7.6, MAG), face: [1, .5] }, // customers looking the cars over
   ] };
 // The office's original plan/collision and services stay intact. Fitted window,
 // door and wall builders are reused through local props and layout proxies.
@@ -67763,13 +67778,18 @@ function drive(dt) {
     const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
     // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
     c.shoving = f * Math.sign(c.v || f) > 0.3;
-    const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
-    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    const [wasX, wasY] = carVelocity(c), impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T;
+      if (hitCar.roadblock && impact > CRASH_V) { // (slammed: skidding off, and spun round off your nose, the way it was turning or whichever side of you it's on)
+        hitCar.shovedT = T + 0.6; const side = -touch.ny * rel(hitCar.x - kx) + touch.nx * rel(hitCar.y - ky), spin = hitCar.yawV || 0;
+        hitCar.yawV = (Math.abs(spin) > 0.5 ? Math.sign(spin) : Math.sign(side) || 1) * Math.max(Math.abs(spin), 2 + impact * 1.5);
+      } }
     if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
+    if (typeof carEjectNote === 'function') { const [isX, isY] = carVelocity(c); carEjectNote(c, (wasX - isX) * touch.nx + (wasY - isY) * touch.ny, touch.nx, touch.ny); } // (by the speed you lost, not how hard you met: a car that's knocked out of your way leaves you in your seat)
+    // (nose first, hard enough: through the windscreen, car-eject.js)
     if (typeof carCrashSound === 'function') carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp);

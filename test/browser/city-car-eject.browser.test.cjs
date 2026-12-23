@@ -27,7 +27,8 @@ test('through the windscreen: a hard head-on crash throws you out; slower, or a 
       const { l, d } = start;
       const crash = (v, props = {}) => {
         for (const o of cars) o.player = false;
-        for (const o of cars) if (o !== me && Math.hypot(rel(o.x - l.x), rel(o.y - l.y)) < d + 1.5) { o.x = o.ex = mod(o.x + 60, N); }
+        for (const o of cars) if (Math.hypot(rel(o.x - l.x), rel(o.y - l.y)) < d + 1.5) { // (the last run's car too, or this one would hit that and not the wall)
+          o.x = o.ex = mod(o.x + 60, N); }
         body.down = null; room = null; mode = 'walk'; me = null;
         const c = addCar({ type: 'car', x: worldCoord(l.x + l.hx * (d - 2)), y: worldCoord(l.y + l.hy * (d - 2)), hx: l.hx, hy: l.hy, body: RED, ...props });
         c.player = true; c.v = v; c.travelA = Math.atan2(l.hy, l.hx); me = c; mode = 'drive'; px = c.x; py = c.y; a = c.travelA;

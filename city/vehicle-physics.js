@@ -315,7 +315,7 @@ function carRide(projY) {
 const CAR_MASS = { car: 1, taxi: 1, hatch: .8, suv: 1.35, pickup: 1.5, van: 1.3, sports: .9, police: 1.15, amb: 1.8, fire: 3.5 };
 const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] || 1;
 function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
-const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
+const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35, block: 0.4 }; // how much of the closing speed comes back; friction between the
 // panels; a knock gentler than `nudge` doesn't shift a car that's standing still
 // a wall hit (main.js): the spin the knock puts on the car, from where on it the wall took it. (nx, ny): into the
 // wall, a unit; v: the speed going into it; bounce: how much comes back. Square on (both front corners at once) it's
@@ -362,7 +362,9 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
   if (closing <= 0) return 0;
   if (closing < CRASH.nudge && !A.shoving && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge; it does for one driven into it under power, a shove)
-  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
+  // (a roadblock's there to be broken through: its cruisers, standing across the street, give more than their weight, hit fast)
+  const give = B.roadblock && B.parked && closing > CRASH_V ? CRASH.block : 1;
+  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / (carMass(B) * give), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / (carInertia(B) * give);
   const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
   const j = (1 + (A.shoving ? 0 : CRASH.bounce)) * closing / kick(nx, ny); // (a shove: no bounce, they go on together)
   // friction along the panels, no more than the push allows, and only up to stopping them sliding

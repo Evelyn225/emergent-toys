@@ -321,13 +321,18 @@ function drive(dt) {
     const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
     // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
     c.shoving = f * Math.sign(c.v || f) > 0.3;
-    const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
-    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    const [wasX, wasY] = carVelocity(c), impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T;
+      if (hitCar.roadblock && impact > CRASH_V) { // (slammed: skidding off, and spun round off your nose, the way it was turning or whichever side of you it's on)
+        hitCar.shovedT = T + 0.6; const side = -touch.ny * rel(hitCar.x - kx) + touch.nx * rel(hitCar.y - ky), spin = hitCar.yawV || 0;
+        hitCar.yawV = (Math.abs(spin) > 0.5 ? Math.sign(spin) : Math.sign(side) || 1) * Math.max(Math.abs(spin), 2 + impact * 1.5);
+      } }
     if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
+    if (typeof carEjectNote === 'function') { const [isX, isY] = carVelocity(c); carEjectNote(c, (wasX - isX) * touch.nx + (wasY - isY) * touch.ny, touch.nx, touch.ny); } // (by the speed you lost, not how hard you met: a car that's knocked out of your way leaves you in your seat)
+    // (nose first, hard enough: through the windscreen, car-eject.js)
     if (typeof carCrashSound === 'function') carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp);
