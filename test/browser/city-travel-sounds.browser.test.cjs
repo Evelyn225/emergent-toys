@@ -93,6 +93,17 @@ test('aeroplanes: a propeller or a jet at the throttle, airliners on the move, n
   assert.deepEqual(r.parked, []); assert.deepEqual(r.roll, ['jet_engine', 'jet_engine']); assert.deepEqual(r.far, []);
 }));
 
+test('boxing: a different punch each time a glove lands, duller off the guard; the count and the bell stay blips', () => play(false, async page => {
+  const r = await page.evaluate(async () => {
+    const clips = [], real = playClip; playClip = (n, g, w, s) => clips.push([n, g, s?.cutoff]); game = { kind: 'bout', g: GAMES.boxing(() => .5, '', { foe: 0 }) }; const out = {};
+    for (const e of ['bump', 'miss', 'wall']) { sfxGame(e); out[e] = clips.splice(0); } for (let i = 0; i < 30; i++) sfxGame('bump'); const run = clips.splice(0).map(c => c[0]); out.repeats = run.filter((n, i) => n === run[i - 1]).length; out.kinds = new Set(run).size;
+    take(); sfxGame('brick'); out.count = [clips.length, take()]; game = { kind: 'arcade', g: { id: 'snake' } }; sfxGame('miss'); out.arcade = clips.length; game = null; playClip = real;
+    out.loaded = (await Promise.all(PUNCHES.map(clipBuffer))).filter(b => b && b.duration > .3).length; return out;
+  });
+  for (const e of ['bump', 'miss', 'wall']) assert.match(r[e][0][0], /^punch-[1-5]$/); assert.ok(r.miss[0][1] > r.bump[0][1] && r.bump[0][1] > r.wall[0][1]); assert.equal(r.wall[0][2], 500);
+  assert.equal(r.repeats, 0); assert.ok(r.kinds >= 3); assert.deepEqual(r.count, [0, ['tone']]); assert.equal(r.arcade, 0); assert.equal(r.loaded, 5);
+}));
+
 const small = () => { const out = {}; for (const cue of ['beep', 'go', 'gate']) { race = { cues: [cue] }; take(); raceSounds(); out[cue] = [...new Set(take())]; } race = null; for (const p of ['tyres', 'engine', 'stripe']) { shopSound(p); out[p] = [...new Set(take())]; } return out; };
 test('the race countdown, and the auto shop: a wrench, the bonnet for the engine, a spray', () => play(true, async page => {
   assert.deepEqual(await page.evaluate(small), { beep: ['countdown_beep'], go: ['countdown_go'], gate: ['tone'], tyres: ['impact_wrench'], engine: ['hood_open', 'impact_wrench', 'hood_close'], stripe: ['burst'] });
