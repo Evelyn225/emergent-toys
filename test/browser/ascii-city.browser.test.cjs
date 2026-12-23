@@ -966,7 +966,12 @@ test('the taxi job: J drives a taxi; a fare hails, gets in, and pays at their st
   await page.evaluate(() => { const p = people.find(p => !p.hidden); p.x = me.x; p.y = me.y; job.hail = p; p.hailing = true; p.talk = 5; me.v = 0; });
   await page.waitForTimeout(200);
   assert.ok(await page.evaluate(() => job.ride && job.ride.p.hidden), 'picked up');
-  await page.evaluate(() => { me.x = job.ride.dest[0]; me.y = job.ride.dest[1]; me.v = 0; job.ride.odo = 20; job.ride.took = 30; });
+  await page.evaluate(() => {
+    // (the stop is picked at random: not one at a race meet or a garage, where E is for those and not for getting out)
+    const taken = () => { [me.x, me.y] = job.ride.dest; me.v = 0; return raceSpotNear() || sprayPrompt(); };
+    for (let k = 0; k < 50 && taken(); k++) job.ride.dest = tripDest(me);
+    [me.x, me.y] = job.ride.dest; me.v = 0; job.ride.odo = 20; job.ride.took = 30;
+  });
   await page.waitForTimeout(200);
   assert.deepStrictEqual(await page.evaluate(() => [job.trips, job.ride, money > 100]), [1, null, true]);
   await page.keyboard.press('KeyE'); // stopped: end the shift
