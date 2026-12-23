@@ -97,6 +97,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   Recorded crashes, doors, engine starts and horns: owns `city/car-shots.js` (after car-samples.js). A crash is heard through
   `carCrashSound(c, impact, 'car' | 'wall' | 'body', nx, ny)` (main.js, traffic.js, net.js); getting in and out is noticed each frame
   by `tickCarShots` (audio.js), so new ways into a car need no hook.
+  Recorded road, wind, turbo, trains, aeroplanes, race countdown and auto shop: owns `city/travel-sounds.js` (after car-shots.js).
+  A sound that goes on is `soundLoop(key, name, gain, now, opts)`, said every tick; it returns false until its recording is in, and
+  one nobody spoke for fades out by itself (`tickSoundLoops`, the end of audioTick).
   Recorded engines and tyres: owns `city/car-samples.js` (before car-audio.js), used by car-audio.js and traffic-audio.js; the
   files are bought, so they live in file storage and must never be committed (`audio/ascii-city/vehicles/README.txt`).
   Traffic heard: owns `city/traffic-audio.js`. Hook: audio.js's `audioTick` calls `tickTrafficAudio` after `tickCarAudio`.
