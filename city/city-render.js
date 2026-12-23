@@ -5,7 +5,7 @@ const sk0 = seed => seed * 1e4 | 0;
 const FACADE_BG = [GRAY, BLUE, BRICK, GRAY, GRAY, GRAY, GRAY, WARM, GRAY, BRICK, RED, GRAY, BRICK, WHITE, WARM, GRAY, WHITE, GRAY];
 const ARCADE_SIGN = new Set(['ARCADE']);
 // a 3x5 pixel font for signs seen up close: 15 bits a glyph, top row first, left to right
-const GLYPH5 = { 'A': 11245, 'B': 27566, 'C': 14627, 'D': 27502, 'E': 31143, 'F': 31140, 'G': 14699, 'H': 23533, 'I': 29847, 'J': 4714, 'K': 23469, 'L': 18727, 'M': 24557, 'N': 27501, 'O': 11114, 'P': 27556, 'Q': 11123, 'R': 27565, 'S': 14478, 'T': 29842, 'U': 23407, 'V': 23402, 'W': 23549, 'X': 23213, 'Y': 23186, 'Z': 29351, '0': 31599, '1': 11415, '2': 25255, '3': 25230, '4': 23497, '5': 31118, '6': 14831, '7': 29330, '8': 31727, '9': 31694, '/': 4772, '.': 2, '-': 448, '$': 15518, ':': 1040, '&': 10923, '!': 9346, "'": 9216 };
+const GLYPH5 = { 'A': 11245, 'B': 27566, 'C': 14627, 'D': 27502, 'E': 31143, 'F': 31140, 'G': 14699, 'H': 23533, 'I': 29847, 'J': 4714, 'K': 23469, 'L': 18727, 'M': 24557, 'N': 27501, 'O': 11114, 'P': 27556, 'Q': 11123, 'R': 27565, 'S': 14478, 'T': 29842, 'U': 23407, 'V': 23402, 'W': 23549, 'X': 23213, 'Y': 23186, 'Z': 29351, '0': 31599, '1': 11415, '2': 25255, '3': 25230, '4': 23497, '5': 31118, '6': 14831, '7': 29330, '8': 31727, '9': 31694, '/': 4772, '.': 2, '-': 448, '$': 15518, ':': 1040, '&': 10923, '!': 9346, "'": 9216, '*': 2728, '+': 1488, '%': 21157 };
 const glyphOn = (ch, gx, gy) => gx >= 0 && gx < 3 && gy >= 0 && gy < 5 && (GLYPH5[ch] >> (14 - gy * 3 - gx) & 1) === 1;
 // Block lettering shows four font pixels in each screen cell: index 1 top left, 2 top right, 4 bottom left, 8 bottom
 // right. A letter stays whole down to 2 cells by 2.5 rows (4 columns with its gap, 5 rows), and only then goes small.
@@ -30,6 +30,14 @@ function signGlyph(word, lq, hz, t, letterW, bandH, tFar) {
   if (signIsBig(letterW, bandH, tFar)) return blockGlyph(word, lq, hz, t / projX / letterW, t / projY / bandH);
   const cellU = t / projX / letterW, cellV = t / projY / bandH;
   return Math.abs(hz - 0.5) < Math.max(cellV, 1e-4) / 2 && (cellU > 0.6 || Math.abs(fract(lq) - 0.5) < cellU / 2) ? word[k] : ' ';
+}
+// a scrolling ticker's letters: the same blocks as a sign's wherever they fit (judged letter by letter, a ticker being
+// as long as the wall), one character each where they don't. q: how far along the text, in letters; z0: the middle of
+// the line; letterW, tall: a letter's width and height
+function tickerGlyph(text, q, z, z0, letterW, tall, uStep, d) {
+  const at = mod(q, text.length), cellU = uStep / letterW, cellV = d / projY / tall;
+  if (cellU * LETTER_MIN_COLS <= 1 && cellV * LETTER_MIN_ROWS <= 1) return blockGlyph(text, at, (z0 + tall / 2 - z) / tall, cellU, cellV);
+  return (cellU >= 1 || oneCell(fract(q) - 0.5, cellU)) && oneCell(z - z0, d / projY) ? text[Math.floor(at)] : ' ';
 }
 const farDepth = (vx, vy, half) => Math.max(0.05, dx * vx + dy * vy + half); // (a box sign's far end, near enough)
 // is a shop sign close enough for its letters to be drawn big? Decided for the whole sign at once (from its far end,
@@ -452,10 +460,9 @@ function landmarkFacade(i, u, uStep, z, h, d, side, sty, fog, wc, mx, my) {
   const L = fog * amb * (side ? 10 : 15);
   if (sty === 5) { // tower wrapped in giant video screens, with a scrolling news ticker
     if (z < 0.5 || z > h - 0.3) { BG[i] = C(GRAY, 1.4 + L * .3 - (fract(z * 6) < .1 ? .6 : 0)); return set(i, ' ', 0); } // the plinth and the crown, in steel panels
-    if (z > 1.1 && z < 1.5) { // ticker: one cell per letter, scrolling left
-      const TK = TICKER + liveTicker(), q = (u + T * 1.2) / 0.3, p = mod(Math.floor(q), TK.length); // (the news, and the market)
+    if (z > 1.1 && z < 1.5) { // ticker, scrolling left
       BG[i] = C(GRAY, 1);
-      return set(i, (uStep >= 0.3 || oneCell((fract(q) - 0.5) * 0.3, uStep)) && oneCell(z - 1.3, d / projY) ? TK[p] : ' ', C(YEL, 15));
+      return set(i, tickerGlyph(TICKER + liveTicker(), (u + T * 1.2) / 0.3, z, 1.3, 0.3, 0.32, uStep, d), C(YEL, 15)); // (the news, and the market)
     }
     const k = (Math.floor(T / 7) + (side ? 1 : 0)) & 3, v = noise(u * 0.5 + T * 0.4, z * 0.7 - T * 0.25, 111 + k);
     BG[i] = v > 0.7 ? C(WHITE, 14) : C(NEON[(k + (v * 3 | 0)) & 3], 3 + v * 9); // screens glow regardless of daylight, their highlights white
@@ -662,11 +669,8 @@ function washCell(i, r, x, wx, wy) {
 }
 // Shared ordered light falloff: retain material variation as the source tint
 // becomes sparser towards a pool's edge.
-// wash: a coloured lamp (a car's tail lights, its neon): the cells between the dither's lit ones take the light's colour
-// too, dimmer, rather than the road's own brightened (its grey brightened reads as a white ground under red or cyan)
-function lightPoolColour(base,level,intensity,row,column,tint=WARM,wash=false){
+function lightPoolColour(base,level,intensity,row,column,tint=WARM){
   const threshold=BAYER[(row&3)*4+(column&3)],lit=threshold<intensity*1.15-.08;
-  if(wash&&!lit)return C(tint,Math.min(15,level*.6+intensity*3));
   return C(lit?tint:base,Math.min(15,level*(lit?.8:1)+intensity*(lit?6:3.5)));
 }
 function floorBaseCell(i, r, x, rx, ry) {
@@ -817,12 +821,8 @@ function floorBaseCell(i, r, x, rx, ry) {
   }
   {const fg=FIRES.length?fireGlow(wx,wy):0;if(fg>.01){BG[i]=campfireLightColour(BG[i],fg);col=campfireLightColour(col,fg);}}
   if (gunLit()) { const mf = muzzleGlow(wx, wy); if (mf > 0.02) { col = C(mf > 0.4 ? WHITE : YEL, Math.max(L * k, 5 + mf * 10)); BG[i] = C(ORANGE, 1 + mf * 6); if (ch === ' ') ch = '.'; } } // a shot's flash (gun-ui.js)
-  if (siren) { // an emergency vehicle's lights wash over the street round it
-    const s = 1 - Math.hypot(rel(wx - siren.ex), rel(wy - siren.ey)) / 1.2;
-    const on = strobe();
-    if (s > 0 && on >= 0) BG[i] = C(on, 1 + s * 3.5);
-  }
-  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1], g[1] !== WHITE) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && g[2] && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? carGlowColour(surf[0], surf[1], g, r, x) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (sirenGlow.length) { const g = sirenAt(wx, wy); if (g) { if (g[2] && FL[i] === 2) FL[i] = 1; BG[i] = carGlowColour(BG[i] >> 4, BG[i] & 15, g, r, x); } } // emergency lights, over whatever else lights it (vehicle-parts.js)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);
   return islandTexture?.water===true;

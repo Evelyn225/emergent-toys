@@ -7775,6 +7775,16 @@ function chasePostBack(cx, cy, bx, by, reach) {
 const carViewOn = () => !!me && (mode === 'drive' || mode === 'taxi') && !freecam;
 const bumperCamOn = () => !!me && mode === 'drive' && !third && bumper && !freecam;
 const carView = () => third ? 'chase' : bumperCamOn() ? 'bumper' : 'cabin';
+// looking about at the wheel. From behind the car the camera goes right round it, as far as you like; in the driver's
+// seat and on the bumper it's your neck. A moment after you stop, it swings back to the road the short way round;
+// stopped, behind the car, it stays where you put it until you pull away
+const DRIVE_LOOK = { neck: 1.8, hold: 1.2, back: 2.5, still: .08 };
+const driveLook = v => third ? mod(v + Math.PI, Math.PI * 2) - Math.PI : clamp(v, -DRIVE_LOOK.neck, DRIVE_LOOK.neck);
+function stepDriveLook(dt) {
+  look = driveLook(look); // (V from behind the car to the seat, looking back)
+  if (third && me && Math.abs(me.v || 0) < DRIVE_LOOK.still && !K.KeyW && !K.KeyS && !K.ArrowUp && !K.ArrowDown) return;
+  if (T - lookT > DRIVE_LOOK.hold) look *= 1 - Math.min(1, dt * DRIVE_LOOK.back);
+}
 // V at the wheel: behind it, the driver's seat, the bumper, round again
 function cycleCarView() {
   if (mode !== 'drive') { third = !third; return; }
@@ -13932,6 +13942,17 @@ function applyRespray(c) {
 
 const policeNear = (x, y) => cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < DISPATCH_R) || footCops.some(c => near(c.x, c.y, x, y) < DISPATCH_R);
 
+// ---- pulled out of the car: how far they've got with it (0..1; at 1 you're out). An officer at your door has you out in
+// half a second, even with the car creeping; boxed in by a cruiser alone it takes longer, and you have to be stopped.
+// Rocking to and fro only holds them up: they lose ground while you're moving, but don't start again from nothing
+const CAR_ARREST = { near: 1.6, exit: .9, door: .5, creep: .7, pull: .5, stopped: .3, box: 1.2, shake: 1.2 }; // (cells and cells/s; pull, box, shake: seconds)
+function carArrest(k, dt) {
+  const v = Math.abs(me.v), by = (c, r) => near(c.x, c.y, me.x, me.y) < r;
+  if (v < CAR_ARREST.creep && footCops.some(c => c.chase && !c.down && by(c, CAR_ARREST.door))) return k + dt / CAR_ARREST.pull;
+  if (v < CAR_ARREST.stopped && cars.some(c => c.pursuit && c !== me && by(c, CAR_ARREST.near))) return k + dt / CAR_ARREST.box;
+  return Math.max(0, k - dt / CAR_ARREST.shake);
+}
+
 // ---- every frame
 function stepCrime(dt) {
   for (const c of footCops) stepDown(c, dt); // (an officer a car's knocked down: up again in a few seconds)
@@ -13972,7 +13993,7 @@ function stepCrime(dt) {
     if (c.chase) chaseStep(c, wanted.searchX, wanted.searchY, dt);
   }
   // pulls up, an officer jumps out and sprints for you; outrun him and the car comes round again for another go
-  if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<.55) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < 1.4) {
+  if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<CAR_ARREST.exit) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < CAR_ARREST.near) {
     const exit=cruiserOfficerExit(c);if(!exit)continue;
     c.dropped = true; c.dropT = T; c.drops = (c.drops || 0) + 1;
     footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c) }); // (the officer you saw in it: vehicle-parts.js carSeats)
@@ -13991,9 +14012,8 @@ function stepCrime(dt) {
   const grabbed = onFoot && footCops.some(c => c.chase && !c.down && near(c.x, c.y, px, py) < 0.22)
     || inside && roomCops.some(c => !c.dead && c.sees && Math.hypot(c.x-roomTarget[0],c.y-roomTarget[1])<.32 && (!body.seat || Math.hypot(px-roomTarget[0],py-roomTarget[1])<1.5&&roomWalkLine(c.x,c.y,...roomTarget)))
     || onRoof && body.z < 1 && roofCops.some(c => !c.dead && c.sees && near(c.x, c.y, px, py) < 0.22);
-  const boxed = me && Math.abs(me.v) < 0.3 && (cars.some(c => c.pursuit && c !== me && near(c.x, c.y, me.x, me.y) < 1.4) || footCops.some(c => c.chase && !c.down && near(c.x, c.y, me.x, me.y) < 0.5));
-  wanted.bustT = boxed ? wanted.bustT + dt : 0;
-  if (grabbed || wanted.bustT > 1.6) { if (wanted.stars >= 2) newsEvent('arrest', px, py, { crime: wanted.crime }); wanted.busted = true; return 'busted'; }
+  wanted.bustT = me ? carArrest(wanted.bustT, dt) : 0;
+  if (grabbed || wanted.bustT >= 1) { if (wanted.stars >= 2) newsEvent('arrest', px, py, { crime: wanted.crime }); wanted.busted = true; return 'busted'; }
   return told ? 'pullover' : wanted.seen ? 'seen' : 'hiding';
 }
 // after the chase, extra units go home (out of sight) and officers who jumped out of cars walk off
@@ -18771,7 +18791,7 @@ const sk0 = seed => seed * 1e4 | 0;
 const FACADE_BG = [GRAY, BLUE, BRICK, GRAY, GRAY, GRAY, GRAY, WARM, GRAY, BRICK, RED, GRAY, BRICK, WHITE, WARM, GRAY, WHITE, GRAY];
 const ARCADE_SIGN = new Set(['ARCADE']);
 // a 3x5 pixel font for signs seen up close: 15 bits a glyph, top row first, left to right
-const GLYPH5 = { 'A': 11245, 'B': 27566, 'C': 14627, 'D': 27502, 'E': 31143, 'F': 31140, 'G': 14699, 'H': 23533, 'I': 29847, 'J': 4714, 'K': 23469, 'L': 18727, 'M': 24557, 'N': 27501, 'O': 11114, 'P': 27556, 'Q': 11123, 'R': 27565, 'S': 14478, 'T': 29842, 'U': 23407, 'V': 23402, 'W': 23549, 'X': 23213, 'Y': 23186, 'Z': 29351, '0': 31599, '1': 11415, '2': 25255, '3': 25230, '4': 23497, '5': 31118, '6': 14831, '7': 29330, '8': 31727, '9': 31694, '/': 4772, '.': 2, '-': 448, '$': 15518, ':': 1040, '&': 10923, '!': 9346, "'": 9216 };
+const GLYPH5 = { 'A': 11245, 'B': 27566, 'C': 14627, 'D': 27502, 'E': 31143, 'F': 31140, 'G': 14699, 'H': 23533, 'I': 29847, 'J': 4714, 'K': 23469, 'L': 18727, 'M': 24557, 'N': 27501, 'O': 11114, 'P': 27556, 'Q': 11123, 'R': 27565, 'S': 14478, 'T': 29842, 'U': 23407, 'V': 23402, 'W': 23549, 'X': 23213, 'Y': 23186, 'Z': 29351, '0': 31599, '1': 11415, '2': 25255, '3': 25230, '4': 23497, '5': 31118, '6': 14831, '7': 29330, '8': 31727, '9': 31694, '/': 4772, '.': 2, '-': 448, '$': 15518, ':': 1040, '&': 10923, '!': 9346, "'": 9216, '*': 2728, '+': 1488, '%': 21157 };
 const glyphOn = (ch, gx, gy) => gx >= 0 && gx < 3 && gy >= 0 && gy < 5 && (GLYPH5[ch] >> (14 - gy * 3 - gx) & 1) === 1;
 // Block lettering shows four font pixels in each screen cell: index 1 top left, 2 top right, 4 bottom left, 8 bottom
 // right. A letter stays whole down to 2 cells by 2.5 rows (4 columns with its gap, 5 rows), and only then goes small.
@@ -18796,6 +18816,14 @@ function signGlyph(word, lq, hz, t, letterW, bandH, tFar) {
   if (signIsBig(letterW, bandH, tFar)) return blockGlyph(word, lq, hz, t / projX / letterW, t / projY / bandH);
   const cellU = t / projX / letterW, cellV = t / projY / bandH;
   return Math.abs(hz - 0.5) < Math.max(cellV, 1e-4) / 2 && (cellU > 0.6 || Math.abs(fract(lq) - 0.5) < cellU / 2) ? word[k] : ' ';
+}
+// a scrolling ticker's letters: the same blocks as a sign's wherever they fit (judged letter by letter, a ticker being
+// as long as the wall), one character each where they don't. q: how far along the text, in letters; z0: the middle of
+// the line; letterW, tall: a letter's width and height
+function tickerGlyph(text, q, z, z0, letterW, tall, uStep, d) {
+  const at = mod(q, text.length), cellU = uStep / letterW, cellV = d / projY / tall;
+  if (cellU * LETTER_MIN_COLS <= 1 && cellV * LETTER_MIN_ROWS <= 1) return blockGlyph(text, at, (z0 + tall / 2 - z) / tall, cellU, cellV);
+  return (cellU >= 1 || oneCell(fract(q) - 0.5, cellU)) && oneCell(z - z0, d / projY) ? text[Math.floor(at)] : ' ';
 }
 const farDepth = (vx, vy, half) => Math.max(0.05, dx * vx + dy * vy + half); // (a box sign's far end, near enough)
 // is a shop sign close enough for its letters to be drawn big? Decided for the whole sign at once (from its far end,
@@ -19218,10 +19246,9 @@ function landmarkFacade(i, u, uStep, z, h, d, side, sty, fog, wc, mx, my) {
   const L = fog * amb * (side ? 10 : 15);
   if (sty === 5) { // tower wrapped in giant video screens, with a scrolling news ticker
     if (z < 0.5 || z > h - 0.3) { BG[i] = C(GRAY, 1.4 + L * .3 - (fract(z * 6) < .1 ? .6 : 0)); return set(i, ' ', 0); } // the plinth and the crown, in steel panels
-    if (z > 1.1 && z < 1.5) { // ticker: one cell per letter, scrolling left
-      const TK = TICKER + liveTicker(), q = (u + T * 1.2) / 0.3, p = mod(Math.floor(q), TK.length); // (the news, and the market)
+    if (z > 1.1 && z < 1.5) { // ticker, scrolling left
       BG[i] = C(GRAY, 1);
-      return set(i, (uStep >= 0.3 || oneCell((fract(q) - 0.5) * 0.3, uStep)) && oneCell(z - 1.3, d / projY) ? TK[p] : ' ', C(YEL, 15));
+      return set(i, tickerGlyph(TICKER + liveTicker(), (u + T * 1.2) / 0.3, z, 1.3, 0.3, 0.32, uStep, d), C(YEL, 15)); // (the news, and the market)
     }
     const k = (Math.floor(T / 7) + (side ? 1 : 0)) & 3, v = noise(u * 0.5 + T * 0.4, z * 0.7 - T * 0.25, 111 + k);
     BG[i] = v > 0.7 ? C(WHITE, 14) : C(NEON[(k + (v * 3 | 0)) & 3], 3 + v * 9); // screens glow regardless of daylight, their highlights white
@@ -19428,11 +19455,8 @@ function washCell(i, r, x, wx, wy) {
 }
 // Shared ordered light falloff: retain material variation as the source tint
 // becomes sparser towards a pool's edge.
-// wash: a coloured lamp (a car's tail lights, its neon): the cells between the dither's lit ones take the light's colour
-// too, dimmer, rather than the road's own brightened (its grey brightened reads as a white ground under red or cyan)
-function lightPoolColour(base,level,intensity,row,column,tint=WARM,wash=false){
+function lightPoolColour(base,level,intensity,row,column,tint=WARM){
   const threshold=BAYER[(row&3)*4+(column&3)],lit=threshold<intensity*1.15-.08;
-  if(wash&&!lit)return C(tint,Math.min(15,level*.6+intensity*3));
   return C(lit?tint:base,Math.min(15,level*(lit?.8:1)+intensity*(lit?6:3.5)));
 }
 function floorBaseCell(i, r, x, rx, ry) {
@@ -19583,12 +19607,8 @@ function floorBaseCell(i, r, x, rx, ry) {
   }
   {const fg=FIRES.length?fireGlow(wx,wy):0;if(fg>.01){BG[i]=campfireLightColour(BG[i],fg);col=campfireLightColour(col,fg);}}
   if (gunLit()) { const mf = muzzleGlow(wx, wy); if (mf > 0.02) { col = C(mf > 0.4 ? WHITE : YEL, Math.max(L * k, 5 + mf * 10)); BG[i] = C(ORANGE, 1 + mf * 6); if (ch === ' ') ch = '.'; } } // a shot's flash (gun-ui.js)
-  if (siren) { // an emergency vehicle's lights wash over the street round it
-    const s = 1 - Math.hypot(rel(wx - siren.ex), rel(wy - siren.ey)) / 1.2;
-    const on = strobe();
-    if (s > 0 && on >= 0) BG[i] = C(on, 1 + s * 3.5);
-  }
-  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? lightPoolColour(surf[0], surf[1], g[0], r, x, g[1], g[1] !== WHITE) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && g[2] && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? carGlowColour(surf[0], surf[1], g, r, x) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (sirenGlow.length) { const g = sirenAt(wx, wy); if (g) { if (g[2] && FL[i] === 2) FL[i] = 1; BG[i] = carGlowColour(BG[i] >> 4, BG[i] & 15, g, r, x); } } // emergency lights, over whatever else lights it (vehicle-parts.js)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);
   return islandTexture?.water===true;
@@ -22493,7 +22513,6 @@ const R = (x, y) => [rel(x - px), rel(y - py)];
 const inView = (vx, vy, r) => { const d = dx * vx + dy * vy; return d > -r && d < vis + r && Math.abs(-dy * vx + dx * vy) - r <= (Math.max(d, 0) + r) * tf; };
 // how much a world direction (ax, ay) lies across our view of a point at (vx, vy): +1 = pointing right on screen
 const across = (ax, ay, vx, vy) => { const n = Math.hypot(vx, vy) || 1; return (ax * -vy + ay * vx) / n; };
-let siren = null; // the emergency vehicle in sight, if any: floorCell washes its lights over the street
 // the light bar's strobe: a double flash of red, a double flash of blue, dark in between. RED, BLUE or -1 (dark)
 function strobe() { if (calmFx()) return fract(T * 0.6) < 0.5 ? RED : BLUE; const p = Math.floor(fract(T * 1.4) * 10); return p === 0 || p === 2 ? RED : p === 5 || p === 7 ? BLUE : -1; }
 
@@ -22710,11 +22729,11 @@ function citySpritesDraw() {
     const [vx, vy] = R(k.x, k.y);
     if (Math.abs(vx) > vis + 5 || Math.abs(vy) > vis + 5) continue;
     const th = k.slew + T * 0.03; // the jib slews slowly
-    // where the hook hangs: under the trolley, always clear of whatever's built below it
+    // where the hook hangs: under the trolley, always clear of whatever's built below it and well up over the street
     const f = 0.45 + 0.35 * Math.sin(T * 0.08 + k.slew), tx = k.x + Math.cos(th) * JIB * f, ty = k.y + Math.sin(th) * JIB * f;
     let below = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) below = Math.max(below, map[idx(Math.floor(tx) + i, Math.floor(ty) + j)]);
-    k.tro = f; k.hz = Math.min(k.H - 0.6, below + 0.5 + 0.8 * (0.5 + 0.5 * Math.sin(T * 0.05 + k.slew * 3)));
+    k.tro = f; k.hz = Math.min(k.H - 0.6, Math.max(below + 0.5, k.H * CRANE_LOW) + 0.8 * (0.5 + 0.5 * Math.sin(T * 0.05 + k.slew * 3)));
     if (inView(vx, vy, JIB + 0.6)) drawCrane(k, vx, vy, th); // (the hook's height is kept up either way)
   }
   industrialRoofs(); // sawtooth north lights, refrigeration plant, ventilators (industrial-facades.js)
@@ -22750,14 +22769,14 @@ function citySpritesDraw() {
   bridgeSprites();
   elSprites();
   emergencySprites();
-  siren = null; carGlowReset();
+  carGlowReset(); sirenReset();
   for (const m of cars) {
     if ((m.player || m.rider) && !chaseOn) continue; // first person: you're inside it
     if (m.patrol && !playerCar(m) && netCopCarNear(m)) continue; // (another player's chase is right here: theirs is drawn, not yours too, net.js)
     const [vx, vy] = R(m.ex, m.ey), steering = m.kind === 'taxi' && !playerCar(m) && !m.parked && m.laneYaw != null;
     const hx = steering ? Math.cos(m.laneYaw) : m.hx, hy = steering ? Math.sin(m.laneYaw) : m.hy;
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
-    if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) siren = m;
+    if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) sirenAdd(m, vx, vy, hx, hy);
     carGlowAdd(m, vx, vy, hx, hy);
     if (inView(vx, vy, 0.6)) drawVehicle(m, vx, vy, hx, hy); // (its siren lights the street even when it's out of sight)
   }
@@ -23489,6 +23508,7 @@ function drawFishSign(o, vx, vy) {
 // ---- a tower crane, like the one on the courier route: a latticed mast (rayLattice, courier-ui.js), a truss jib and
 // counter-jib slewing round on top, a cab, counterweights, the apex with its ties out to both, and the trolley's
 // cable, hook and a slung load of beams. th: which way the jib points now. (k.tro, k.hz: set in citySprites)
+const CRANE_LOW = 0.45; // the hook never comes lower than this much of the crane's height
 function craneTruss(b, col, solid) { // solid: too far off for its lattice to read, a beam (as the old crane drew it)
   if (solid) return drawBox(b, (i, t, L) => { BG[i] = C(col, (0.9 + L * 0.2) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }); // far off: a beam of the crane's yellow
   drawBox(b, (i, t, L) => { BG[i] = C(col, (1.1 + L * 0.28) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }, rayLattice); // up close: the lattice's members, each lit by its face (the sky between them)
@@ -23640,7 +23660,7 @@ function drawVehicle(m, vx, vy, hx, hy) {
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
 // a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
-// right; -1: its left; 0: going straight on or parked; yours follow your steering). From 25 m out (traffic.js plan: nh, the way it'll go)
+// right; -1: its left; 0: going straight on or parked, or yours: you don't signal). From 25 m out (traffic.js plan: nh, the way it'll go)
 const SIGNAL_FROM = 2.5; // (and for SIGNAL_HOLD after it turns: traffic.js)
 // ---- the sports car (property.js car_sports): its own shape on the car's footprint. Lower, the cabin smaller and set
 // back; headlamps that fold flat into the bonnet by day and swing up when the lights come on (or the fob flashes
@@ -23733,8 +23753,7 @@ function drawPushBar(vx, vy, hx, hy, hl, hw, wreck) {
   const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th * 1.4, P.post * hw * 1.15, P.z1 - 0.012, P.z1), (i, t, L) => (BG[i] = C(BLACK, 0), set(i, ' ', 0), true)); // the rubber pad on top
 }
 function turnSignal(m) {
-  if (m.wrecked || m.parked || m.pursuit || m.remote) return 0;
-  if (playerCar(m)) return m.indicate || 0; // (yours: from your steering, main.js drive)
+  if (m.wrecked || m.parked || m.pursuit || m.remote || playerCar(m)) return 0; // (not the one you're driving)
   if (m.sigUntil > T) return m.sigSide; // (just turned: still going round the corner)
   if (!m.nh || !(m.left < SIGNAL_FROM)) return 0;
   return Math.sign(-m.nh[0] * m.hy + m.nh[1] * m.hx);
@@ -23743,8 +23762,8 @@ function turnSignal(m) {
 // each car out of step with the next
 // the hazard lights, both sides at once: a cab stopped for its fare, or a damaged car that's come to a stop
 function hazardsOn(m) {
-  if (m.wrecked || Math.abs(m.v || 0) > 0.02) return false;
-  if (m.kind === 'taxi' && !playerCar(m) && (m.arrived || m.stopT > T)) return true;
+  if (m.wrecked || playerCar(m) || Math.abs(m.v || 0) > 0.02) return false;
+  if (m.kind === 'taxi' && (m.arrived || m.stopT > T)) return true;
   return (!m.parked || m.towCall) && (m.dmg || 0) >= DMG_SMOKE; // (or broken down, waiting for the tow truck: tow-job.js)
 }
 function indicatorLit(m, sd) { const sig = hazardsOn(m) ? sd : turnSignal(m); return !!sig && sig === sd && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; }
@@ -24786,46 +24805,91 @@ function bodyWeather(m, d2) {
 // is there snow on the top at (u, v)? Thick in the middle, ragged toward the edges
 const snowLies = (u, v, hl, hw) => Math.min(hl - Math.abs(u), hw - Math.abs(v)) > 0.004 + noise(u * 90, v * 90, 33) * 0.01 * (1.2 - snowCover);
 
-// ---- its lamps on the road after dark: the tail lights' red under the back (brighter braking), the indicators' amber
-// blinking at the corners, the headlights' pool ahead, white behind when it backs up. On a wet road each one is
-// drawn out into a streak toward you, as a reflection is. The nearest few cars only; gathered as they're drawn
+// ---- its lamps on the road after dark: the headlights' beam spreading out ahead, the tail lights' red close behind
+// (longer and brighter braking), white behind when it backs up, the indicators' amber at the corners, its neon. On a wet
+// road each lamp that faces you is also reflected, a thin streak running toward you; from the side there's none, the
+// lamps being pointed elsewhere. The nearest few cars only, fading in as they come; gathered as they're drawn
 // (city-sprites.js) and used by the street under them (city-render.js floorBaseCell) the next frame
-const CAR_GLOW = { near: 2.5, cars: 8, night: 0.35 };
+const CAR_GLOW = { near: 4, fade: 1, cars: 8, night: 0.35,
+  head: { len: 1.7, spread: .3, k: .8 }, tail: { len: .15, spread: .3, k: .6 }, brake: { len: .28, spread: .35, k: 1 }, back: { len: .4, spread: .4, k: .6 },
+  streak: { len: .7, w: .03, facing: .1 } };
 let carGlow = [], carGlowN = 0, carGlowBox = null;
 function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
 function carGlowAdd(m, vx, vy, hx, hy) {
-  if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || vx * vx + vy * vy > CAR_GLOW.near * CAR_GLOW.near) return;
+  const dist = Math.hypot(vx, vy), fade = clamp((CAR_GLOW.near - dist) / CAR_GLOW.fade, 0, 1);
+  if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || !fade) return;
   const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
   if (!live && !litL && !litR && m.look?.glow == null) return; // (neon stays lit parked: car-tuning.js)
-  const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy;
-  const add = (u, v, r, k, tint) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, r, k, tint });
-    const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - r * 3); b[1] = Math.min(b[1], y - r * 3); b[2] = Math.max(b[2], x + r * 3); b[3] = Math.max(b[3], y + r * 3); };
+  const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy, G = CAR_GLOW, wetK = clamp(wet * 2, 0, 1);
+  const put = (u, v, reach, s) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, ...s });
+    const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - reach); b[1] = Math.min(b[1], y - reach); b[2] = Math.max(b[2], x + reach); b[3] = Math.max(b[3], y + reach); };
+  const disc = (u, v, r, k, tint) => put(u, v, r, { r, k: k * fade, tint });
+  // a pair of lamps at one end (e: 1 the front, -1 the back): the light they throw on the road, and in the wet their reflections
+  const lamps = (e, { len, spread, k }, across, tint) => {
+    put(e * hl, 0, len + hw, { dx: hx * e, dy: hy * e, len, w: hw * .9, spread, k: k * fade, tint });
+    if (wetK > 0) for (const sd of [-1, 1]) {
+      const u = e * hl, v = sd * hw * across, ex = -(vx + hx * u - hy * v), ey = -(vy + hy * u + hx * v), el = Math.hypot(ex, ey) || 1, facing = (ex * hx + ey * hy) * e / el;
+      if (facing > G.streak.facing) put(u, v, G.streak.len, { dx: ex / el, dy: ey / el, streak: Math.min(G.streak.len, el * .6), k: Math.min(1, k * 1.1) * fade * wetK * Math.min(1, facing * 1.4), tint });
+    }
+  };
   carGlowN++;
-  for (const sd of [-1, 1]) {
-    if (live) add(-hl - 0.03, sd * hw * 0.7, braking ? 0.12 : 0.07, braking ? 0.95 : 0.5, RED);
-    if (sd > 0 ? litL : litR) { add(hl + 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); add(-hl - 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); }
-  }
-  if (live) add(hl + 0.2, 0, 0.2, 0.7, WHITE);
-  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) add(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
-  if (live && (m.v || 0) < -0.01) add(-hl - 0.07, 0, 0.09, 0.8, WHITE);
+  if (live) { lamps(1, G.head, .75, WHITE); lamps(-1, braking ? G.brake : G.tail, .7, RED); }
+  if (live && (m.v || 0) < -0.01) lamps(-1, G.back, .45, WHITE);
+  for (const sd of [-1, 1]) if (sd > 0 ? litL : litR) for (const e of [1, -1]) disc(e * (hl + 0.03), sd * hw * 0.9, 0.09, 0.9, ORANGE);
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
 }
-// the strongest of them at (wx, wy): [intensity 0..1, its colour] or null
+// the strongest of them at (wx, wy): [intensity 0..1, its colour, whether it lies on the water in a puddle (a
+// reflection does; light thrown on the road doesn't show there)] or null
 function carGlowAt(wx, wy) {
   const b = carGlowBox; if (!b || wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) return null;
-  const wetK = clamp(wet * 2, 0, 1), boost = 1 + wetK * 0.3;
-  let best = 0, tint = 0;
+  let best = 0, tint = 0, over = false;
   for (const s of carGlow) {
-    let dx = wx - s.x, dy = wy - s.y;
-    if (Math.abs(dx) > s.r * 3 || Math.abs(dy) > s.r * 3) continue;
-    if (wetK > 0) { // (drawn out toward you)
-      const ex = px - s.x, ey = py - s.y, el = Math.hypot(ex, ey) || 1, along = (dx * ex + dy * ey) / el;
-      const ux = ex / el, uy = ey / el, perp = -dx * uy + dy * ux, sq = along > 0 ? along / (1 + wetK * 3) : along, wide = perp * (1 + wetK * 1.5); // (long toward you, narrow across)
-      dx = ux * sq - uy * wide; dy = uy * sq + ux * wide;
+    const x = wx - s.x, y = wy - s.y; let g;
+    if (s.r) g = 1 - Math.hypot(x, y) / s.r;
+    else {
+      const u = x * s.dx + y * s.dy, v = y * s.dx - x * s.dy;
+      if (u < 0) continue;
+      if (s.streak) g = (1 - u / s.streak) * (1 - Math.abs(v) / CAR_GLOW.streak.w);
+      else { const w = s.w + u * s.spread; g = u < s.len && Math.abs(v) < w ? (1 - u / s.len) * (1 - (v / w) ** 2) : 0; }
+      if (s.streak && u > s.streak || g < 0) continue;
     }
-    const g = (1 - Math.hypot(dx, dy) / s.r) * s.k * boost;
-    if (g > best) { best = g; tint = s.tint; }
+    g *= s.k; if (g > best) { best = g; tint = s.tint; over = !s.len; }
   }
-  return best > 0.02 ? [Math.min(1, best), tint] : null;
+  return best > 0.02 ? [Math.min(1, best), tint, over] : null;
+}
+// the road (base, level) under it: white light brightens the road's own colour; a coloured lamp's comes in through the
+// ordered dither, thinning out to nothing at its edge rather than stopping, and shows less where it's bright already
+function carGlowColour(base, level, [k, tint], row, column) {
+  const th = BAYER[(row & 3) * 4 + (column & 3)];
+  if (tint === WHITE) return C(base, Math.min(15, level + k * 6 + (th - .5) * Math.min(1, k * 6)));
+  return th < k * 5 - Math.max(0, level - 3) * .12 ? C(tint, Math.min(15, level * .7 + k * 5)) : C(base, level);
+}
+
+// ---- an emergency vehicle's lights on the road, flash by flash with the light bar (strobe, city-sprites.js): the red
+// lamp lights the ground on its own side and the blue on the other, both round the front and back a little, dying away
+// with distance. After dark, mostly: by day there's next to nothing to see. In the wet, a streak toward you under each
+const SIREN_GLOW = { cars: 4, r: 1.15, k: .8, day: .12, behind: .15, streak: .9, w: .04 };
+let sirenGlow = [];
+function sirenReset() { sirenGlow = []; }
+function sirenAdd(m, vx, vy, hx, hy) {
+  const G = SIREN_GLOW, dist = Math.hypot(vx, vy), k = G.k * (G.day + (1 - G.day) * clamp(night * 1.5, 0, 1)) * clamp((vis - dist) / 2, 0, 1), wetK = clamp(wet * 2, 0, 1);
+  if (k < .02) return;
+  const s = { x: px + vx, y: py + vy, hx, hy, k, dist, off: vehicleDims(m)[1] * .6, ux: -vx / (dist || 1), uy: -vy / (dist || 1), streak: wetK * Math.min(G.streak, dist * .6), wetK };
+  sirenGlow.push(s); sirenGlow.sort((p, q) => p.dist - q.dist); if (sirenGlow.length > G.cars) sirenGlow.length = G.cars; // (the nearest few)
+}
+function sirenAt(wx, wy) { // [how bright, its colour, a reflection] or null, like carGlowAt
+  const on = strobe(); if (on < 0) return null;
+  const G = SIREN_GLOW, sd = on === RED ? 1 : -1; let best = 0, over = false;
+  for (const s of sirenGlow) {
+    const x = wx - s.x, y = wy - s.y; if (Math.abs(x) > G.r || Math.abs(y) > G.r) continue;
+    const d = Math.hypot(x, y) || 1e-6, side = (y * s.hx - x * s.hy) * sd / d; // (1: straight out on that lamp's side)
+    if (d < G.r) { const e = (side + 1) / 2, g = s.k * (1 - d / G.r) ** 2 * (G.behind + (1 - G.behind) * e * e * (3 - 2 * e)); if (g > best) { best = g; over = false; } }
+    if (s.streak > 0) {
+      const lx = x + s.hy * sd * s.off, ly = y - s.hx * sd * s.off, u = lx * s.ux + ly * s.uy, v = ly * s.ux - lx * s.uy;
+      if (u > 0 && u < s.streak && Math.abs(v) < G.w) { const g = s.k * s.wetK * (1 - u / s.streak) * (1 - Math.abs(v) / G.w); if (g > best) { best = g; over = true; } }
+    }
+  }
+  return best > .02 ? [Math.min(1, best), on, over] : null;
 }
 
 // ---- the people in it, seen through the glass: a head and shoulders for each seat that's taken, painted on the glass
@@ -32971,10 +33035,10 @@ function exchangeFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   const front = side && Math.abs(rel((my + (rel(py - my) < 0 ? 0 : 1)) - y0)) < 0.01;
   BG[i] = bgAt(GRAY, day * 3 * (0.45 + 0.55 * fog) * (side ? 0.7 : 1), d);
   if (front && z > 1.3 && z < 1.45) { // the price ticker, running across the front
-    const tk = liveTicker(), q = (u + T * 0.9) / 0.06, p = mod(Math.floor(q), tk.length), ch = tk[p];
+    const tk = liveTicker(), q = (u + T * 0.9) / 0.06, p = mod(Math.floor(q), tk.length);
     BG[i] = C(GRAY, 0.6);
     const col = /[+]/.test(tk.slice(Math.max(0, p - 7), p + 1)) ? GREEN : /-/.test(tk.slice(Math.max(0, p - 7), p + 1)) ? RED : YEL;
-    return set(i, (uStep >= 0.06 || oneCell((fract(q) - 0.5) * 0.06, uStep)) && oneCell(z - 1.375, d / projY) ? ch : ' ', C(col, 15));
+    return set(i, tickerGlyph(tk, q, z, 1.375, 0.06, 0.1, uStep, d), C(col, 15));
   }
   if (front && z > 0.88 && z < 1.25) { // the pediment: a stone triangle, EXCHANGE on its frieze
     const peak = 1.25 - Math.abs(along - len / 2) / (len / 2) * 0.3;
@@ -33001,9 +33065,9 @@ const EXCH_W = 20, EXCH_H = 14;
 function exchangeWall(i, su, uStep, z, d, mx, my, L) {
   const u = Math.abs(su);
   if (z > 2.55 && z < 2.75) { // a ticker running all the way round the room
-    const tk = liveTicker(), q = (u * (my === 0 || my === EXCH_H - 1 ? 1 : -1) + T * 1.4) / 0.25, p = mod(Math.floor(q), tk.length);
+    const tk = liveTicker(), q = (u * (my === 0 || my === EXCH_H - 1 ? 1 : -1) + T * 1.4) / 0.25;
     BG[i] = C(GRAY, 0.5);
-    return set(i, (uStep >= 0.25 || oneCell((fract(q) - 0.5) * 0.25, uStep)) && oneCell(z - 2.65, d / projY) ? tk[p] : ' ', C(YEL, 14)), true;
+    return set(i, tickerGlyph(tk, q, z, 2.65, 0.25, 0.18, uStep, d), C(YEL, 14)), true;
   }
   if (my === 0 && z > 1.1 && z < 2.45 && u > 2 && u < EXCH_W - 2) { // the big board: a row a company, price and change
     BG[i] = C(GRAY, 0.4);
@@ -70069,7 +70133,7 @@ function turnBy(mx, my) {
   }
   if (game) return;
   if (fx.yoyo && yoyo.out && onFootMode()) return yoyoSwing(mx * s, my * s); // the yo-yo's out: the mouse swings it, the view holds still
-  if (mode === 'drive') { look = clamp(look + mx * 0.003 * s, -1.8, 1.8); lookT = T; } // driving: turn your head (the car keeps going where it's pointed)
+  if (mode === 'drive') { look = driveLook(look + mx * 0.003 * s); lookT = T; } // driving: turn your head (the car keeps going where it's pointed)
   else if (mode === 'taxi' || mode === 'ride') look += mx * 0.003 * s; // (ride: in another player's car, net.js)
   else if (mode === 'sea' || mode === 'boat') look=clamp(look+mx*.003*s,-Math.PI,Math.PI);
   else if (skatingNow()) { SK.look += mx * 0.003 * s; SK.lookT = T; } // on the board: look round (the camera swings back behind you)
@@ -70217,11 +70281,6 @@ function drive(dt) {
   // A wreck disables controls but need not have the PIT manoeuvre's spin timer.
   const c = me, spun = c.spunT > T, disabled = spun || c.wrecked;
   const f = disabled ? 0 : controllerAxis((K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),'throttle'), s = disabled ? 0 : controllerAxis((K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0),'steer');
-  // the indicator: steer one way for a moment going forward and it comes on that side; off 0.6 s after you straighten up
-  const steerSide = !disabled && c.v > 0.02 && Math.abs(s) > 0.3 ? Math.sign(s) : 0;
-  c.steerHeld = steerSide && steerSide === c.steerSide ? (c.steerHeld || 0) + dt : 0; c.steerSide = steerSide;
-  if (c.steerHeld > 0.25) { c.indicate = steerSide; c.indicateUntil = T + 0.6; }
-  else if (!(c.indicateUntil > T)) c.indicate = 0;
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
   const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel * woundPower(c);
   const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
@@ -70416,7 +70475,7 @@ function loop(t,fromTimer=false,draw=true) {
       else move(dt > 0 ? body.mx * dt : ix, dt > 0 ? body.my * dt : iy); // (air keeps its horizontal momentum; see moves.js)
     }
   } else if(mode==='ladder')stepCourierLadder(dt);
-  else if (mode === 'drive') { if (!sleep) drive(dt); if (T - lookT > 1.2) look *= 1 - Math.min(1, dt * 2.5); } // (not while the respray's under way) // (eyes back on the road a moment after you stop looking about)
+  else if (mode === 'drive') { if (!sleep) drive(dt); stepDriveLook(dt); } // (not while the respray's under way) // (eyes back on the road a moment after you stop looking about)
   else if (mode === 'fair') stepFair(dt);
   else if (mode === 'boat') stepBoat(dt);
   else if (mode === 'sea') stepSea(dt);

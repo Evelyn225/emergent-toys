@@ -38,6 +38,16 @@ function chasePostBack(cx, cy, bx, by, reach) {
 const carViewOn = () => !!me && (mode === 'drive' || mode === 'taxi') && !freecam;
 const bumperCamOn = () => !!me && mode === 'drive' && !third && bumper && !freecam;
 const carView = () => third ? 'chase' : bumperCamOn() ? 'bumper' : 'cabin';
+// looking about at the wheel. From behind the car the camera goes right round it, as far as you like; in the driver's
+// seat and on the bumper it's your neck. A moment after you stop, it swings back to the road the short way round;
+// stopped, behind the car, it stays where you put it until you pull away
+const DRIVE_LOOK = { neck: 1.8, hold: 1.2, back: 2.5, still: .08 };
+const driveLook = v => third ? mod(v + Math.PI, Math.PI * 2) - Math.PI : clamp(v, -DRIVE_LOOK.neck, DRIVE_LOOK.neck);
+function stepDriveLook(dt) {
+  look = driveLook(look); // (V from behind the car to the seat, looking back)
+  if (third && me && Math.abs(me.v || 0) < DRIVE_LOOK.still && !K.KeyW && !K.KeyS && !K.ArrowUp && !K.ArrowDown) return;
+  if (T - lookT > DRIVE_LOOK.hold) look *= 1 - Math.min(1, dt * DRIVE_LOOK.back);
+}
 // V at the wheel: behind it, the driver's seat, the bumper, round again
 function cycleCarView() {
   if (mode !== 'drive') { third = !third; return; }

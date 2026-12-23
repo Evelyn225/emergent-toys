@@ -247,46 +247,91 @@ function bodyWeather(m, d2) {
 // is there snow on the top at (u, v)? Thick in the middle, ragged toward the edges
 const snowLies = (u, v, hl, hw) => Math.min(hl - Math.abs(u), hw - Math.abs(v)) > 0.004 + noise(u * 90, v * 90, 33) * 0.01 * (1.2 - snowCover);
 
-// ---- its lamps on the road after dark: the tail lights' red under the back (brighter braking), the indicators' amber
-// blinking at the corners, the headlights' pool ahead, white behind when it backs up. On a wet road each one is
-// drawn out into a streak toward you, as a reflection is. The nearest few cars only; gathered as they're drawn
+// ---- its lamps on the road after dark: the headlights' beam spreading out ahead, the tail lights' red close behind
+// (longer and brighter braking), white behind when it backs up, the indicators' amber at the corners, its neon. On a wet
+// road each lamp that faces you is also reflected, a thin streak running toward you; from the side there's none, the
+// lamps being pointed elsewhere. The nearest few cars only, fading in as they come; gathered as they're drawn
 // (city-sprites.js) and used by the street under them (city-render.js floorBaseCell) the next frame
-const CAR_GLOW = { near: 2.5, cars: 8, night: 0.35 };
+const CAR_GLOW = { near: 4, fade: 1, cars: 8, night: 0.35,
+  head: { len: 1.7, spread: .3, k: .8 }, tail: { len: .15, spread: .3, k: .6 }, brake: { len: .28, spread: .35, k: 1 }, back: { len: .4, spread: .4, k: .6 },
+  streak: { len: .7, w: .03, facing: .1 } };
 let carGlow = [], carGlowN = 0, carGlowBox = null;
 function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
 function carGlowAdd(m, vx, vy, hx, hy) {
-  if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || vx * vx + vy * vy > CAR_GLOW.near * CAR_GLOW.near) return;
+  const dist = Math.hypot(vx, vy), fade = clamp((CAR_GLOW.near - dist) / CAR_GLOW.fade, 0, 1);
+  if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || !fade) return;
   const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
   if (!live && !litL && !litR && m.look?.glow == null) return; // (neon stays lit parked: car-tuning.js)
-  const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy;
-  const add = (u, v, r, k, tint) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, r, k, tint });
-    const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - r * 3); b[1] = Math.min(b[1], y - r * 3); b[2] = Math.max(b[2], x + r * 3); b[3] = Math.max(b[3], y + r * 3); };
+  const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy, G = CAR_GLOW, wetK = clamp(wet * 2, 0, 1);
+  const put = (u, v, reach, s) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, ...s });
+    const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - reach); b[1] = Math.min(b[1], y - reach); b[2] = Math.max(b[2], x + reach); b[3] = Math.max(b[3], y + reach); };
+  const disc = (u, v, r, k, tint) => put(u, v, r, { r, k: k * fade, tint });
+  // a pair of lamps at one end (e: 1 the front, -1 the back): the light they throw on the road, and in the wet their reflections
+  const lamps = (e, { len, spread, k }, across, tint) => {
+    put(e * hl, 0, len + hw, { dx: hx * e, dy: hy * e, len, w: hw * .9, spread, k: k * fade, tint });
+    if (wetK > 0) for (const sd of [-1, 1]) {
+      const u = e * hl, v = sd * hw * across, ex = -(vx + hx * u - hy * v), ey = -(vy + hy * u + hx * v), el = Math.hypot(ex, ey) || 1, facing = (ex * hx + ey * hy) * e / el;
+      if (facing > G.streak.facing) put(u, v, G.streak.len, { dx: ex / el, dy: ey / el, streak: Math.min(G.streak.len, el * .6), k: Math.min(1, k * 1.1) * fade * wetK * Math.min(1, facing * 1.4), tint });
+    }
+  };
   carGlowN++;
-  for (const sd of [-1, 1]) {
-    if (live) add(-hl - 0.03, sd * hw * 0.7, braking ? 0.12 : 0.07, braking ? 0.95 : 0.5, RED);
-    if (sd > 0 ? litL : litR) { add(hl + 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); add(-hl - 0.03, sd * hw * 0.9, 0.09, 0.9, ORANGE); }
-  }
-  if (live) add(hl + 0.2, 0, 0.2, 0.7, WHITE);
-  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) add(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
-  if (live && (m.v || 0) < -0.01) add(-hl - 0.07, 0, 0.09, 0.8, WHITE);
+  if (live) { lamps(1, G.head, .75, WHITE); lamps(-1, braking ? G.brake : G.tail, .7, RED); }
+  if (live && (m.v || 0) < -0.01) lamps(-1, G.back, .45, WHITE);
+  for (const sd of [-1, 1]) if (sd > 0 ? litL : litR) for (const e of [1, -1]) disc(e * (hl + 0.03), sd * hw * 0.9, 0.09, 0.9, ORANGE);
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
 }
-// the strongest of them at (wx, wy): [intensity 0..1, its colour] or null
+// the strongest of them at (wx, wy): [intensity 0..1, its colour, whether it lies on the water in a puddle (a
+// reflection does; light thrown on the road doesn't show there)] or null
 function carGlowAt(wx, wy) {
   const b = carGlowBox; if (!b || wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) return null;
-  const wetK = clamp(wet * 2, 0, 1), boost = 1 + wetK * 0.3;
-  let best = 0, tint = 0;
+  let best = 0, tint = 0, over = false;
   for (const s of carGlow) {
-    let dx = wx - s.x, dy = wy - s.y;
-    if (Math.abs(dx) > s.r * 3 || Math.abs(dy) > s.r * 3) continue;
-    if (wetK > 0) { // (drawn out toward you)
-      const ex = px - s.x, ey = py - s.y, el = Math.hypot(ex, ey) || 1, along = (dx * ex + dy * ey) / el;
-      const ux = ex / el, uy = ey / el, perp = -dx * uy + dy * ux, sq = along > 0 ? along / (1 + wetK * 3) : along, wide = perp * (1 + wetK * 1.5); // (long toward you, narrow across)
-      dx = ux * sq - uy * wide; dy = uy * sq + ux * wide;
+    const x = wx - s.x, y = wy - s.y; let g;
+    if (s.r) g = 1 - Math.hypot(x, y) / s.r;
+    else {
+      const u = x * s.dx + y * s.dy, v = y * s.dx - x * s.dy;
+      if (u < 0) continue;
+      if (s.streak) g = (1 - u / s.streak) * (1 - Math.abs(v) / CAR_GLOW.streak.w);
+      else { const w = s.w + u * s.spread; g = u < s.len && Math.abs(v) < w ? (1 - u / s.len) * (1 - (v / w) ** 2) : 0; }
+      if (s.streak && u > s.streak || g < 0) continue;
     }
-    const g = (1 - Math.hypot(dx, dy) / s.r) * s.k * boost;
-    if (g > best) { best = g; tint = s.tint; }
+    g *= s.k; if (g > best) { best = g; tint = s.tint; over = !s.len; }
   }
-  return best > 0.02 ? [Math.min(1, best), tint] : null;
+  return best > 0.02 ? [Math.min(1, best), tint, over] : null;
+}
+// the road (base, level) under it: white light brightens the road's own colour; a coloured lamp's comes in through the
+// ordered dither, thinning out to nothing at its edge rather than stopping, and shows less where it's bright already
+function carGlowColour(base, level, [k, tint], row, column) {
+  const th = BAYER[(row & 3) * 4 + (column & 3)];
+  if (tint === WHITE) return C(base, Math.min(15, level + k * 6 + (th - .5) * Math.min(1, k * 6)));
+  return th < k * 5 - Math.max(0, level - 3) * .12 ? C(tint, Math.min(15, level * .7 + k * 5)) : C(base, level);
+}
+
+// ---- an emergency vehicle's lights on the road, flash by flash with the light bar (strobe, city-sprites.js): the red
+// lamp lights the ground on its own side and the blue on the other, both round the front and back a little, dying away
+// with distance. After dark, mostly: by day there's next to nothing to see. In the wet, a streak toward you under each
+const SIREN_GLOW = { cars: 4, r: 1.15, k: .8, day: .12, behind: .15, streak: .9, w: .04 };
+let sirenGlow = [];
+function sirenReset() { sirenGlow = []; }
+function sirenAdd(m, vx, vy, hx, hy) {
+  const G = SIREN_GLOW, dist = Math.hypot(vx, vy), k = G.k * (G.day + (1 - G.day) * clamp(night * 1.5, 0, 1)) * clamp((vis - dist) / 2, 0, 1), wetK = clamp(wet * 2, 0, 1);
+  if (k < .02) return;
+  const s = { x: px + vx, y: py + vy, hx, hy, k, dist, off: vehicleDims(m)[1] * .6, ux: -vx / (dist || 1), uy: -vy / (dist || 1), streak: wetK * Math.min(G.streak, dist * .6), wetK };
+  sirenGlow.push(s); sirenGlow.sort((p, q) => p.dist - q.dist); if (sirenGlow.length > G.cars) sirenGlow.length = G.cars; // (the nearest few)
+}
+function sirenAt(wx, wy) { // [how bright, its colour, a reflection] or null, like carGlowAt
+  const on = strobe(); if (on < 0) return null;
+  const G = SIREN_GLOW, sd = on === RED ? 1 : -1; let best = 0, over = false;
+  for (const s of sirenGlow) {
+    const x = wx - s.x, y = wy - s.y; if (Math.abs(x) > G.r || Math.abs(y) > G.r) continue;
+    const d = Math.hypot(x, y) || 1e-6, side = (y * s.hx - x * s.hy) * sd / d; // (1: straight out on that lamp's side)
+    if (d < G.r) { const e = (side + 1) / 2, g = s.k * (1 - d / G.r) ** 2 * (G.behind + (1 - G.behind) * e * e * (3 - 2 * e)); if (g > best) { best = g; over = false; } }
+    if (s.streak > 0) {
+      const lx = x + s.hy * sd * s.off, ly = y - s.hx * sd * s.off, u = lx * s.ux + ly * s.uy, v = ly * s.ux - lx * s.uy;
+      if (u > 0 && u < s.streak && Math.abs(v) < G.w) { const g = s.k * s.wetK * (1 - u / s.streak) * (1 - Math.abs(v) / G.w); if (g > best) { best = g; over = true; } }
+    }
+  }
+  return best > .02 ? [Math.min(1, best), on, over] : null;
 }
 
 // ---- the people in it, seen through the glass: a head and shoulders for each seat that's taken, painted on the glass

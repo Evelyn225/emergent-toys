@@ -692,6 +692,17 @@ function applyRespray(c) {
 
 const policeNear = (x, y) => cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < DISPATCH_R) || footCops.some(c => near(c.x, c.y, x, y) < DISPATCH_R);
 
+// ---- pulled out of the car: how far they've got with it (0..1; at 1 you're out). An officer at your door has you out in
+// half a second, even with the car creeping; boxed in by a cruiser alone it takes longer, and you have to be stopped.
+// Rocking to and fro only holds them up: they lose ground while you're moving, but don't start again from nothing
+const CAR_ARREST = { near: 1.6, exit: .9, door: .5, creep: .7, pull: .5, stopped: .3, box: 1.2, shake: 1.2 }; // (cells and cells/s; pull, box, shake: seconds)
+function carArrest(k, dt) {
+  const v = Math.abs(me.v), by = (c, r) => near(c.x, c.y, me.x, me.y) < r;
+  if (v < CAR_ARREST.creep && footCops.some(c => c.chase && !c.down && by(c, CAR_ARREST.door))) return k + dt / CAR_ARREST.pull;
+  if (v < CAR_ARREST.stopped && cars.some(c => c.pursuit && c !== me && by(c, CAR_ARREST.near))) return k + dt / CAR_ARREST.box;
+  return Math.max(0, k - dt / CAR_ARREST.shake);
+}
+
 // ---- every frame
 function stepCrime(dt) {
   for (const c of footCops) stepDown(c, dt); // (an officer a car's knocked down: up again in a few seconds)
@@ -732,7 +743,7 @@ function stepCrime(dt) {
     if (c.chase) chaseStep(c, wanted.searchX, wanted.searchY, dt);
   }
   // pulls up, an officer jumps out and sprints for you; outrun him and the car comes round again for another go
-  if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<.55) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < 1.4) {
+  if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<CAR_ARREST.exit) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < CAR_ARREST.near) {
     const exit=cruiserOfficerExit(c);if(!exit)continue;
     c.dropped = true; c.dropT = T; c.drops = (c.drops || 0) + 1;
     footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c) }); // (the officer you saw in it: vehicle-parts.js carSeats)
@@ -751,9 +762,8 @@ function stepCrime(dt) {
   const grabbed = onFoot && footCops.some(c => c.chase && !c.down && near(c.x, c.y, px, py) < 0.22)
     || inside && roomCops.some(c => !c.dead && c.sees && Math.hypot(c.x-roomTarget[0],c.y-roomTarget[1])<.32 && (!body.seat || Math.hypot(px-roomTarget[0],py-roomTarget[1])<1.5&&roomWalkLine(c.x,c.y,...roomTarget)))
     || onRoof && body.z < 1 && roofCops.some(c => !c.dead && c.sees && near(c.x, c.y, px, py) < 0.22);
-  const boxed = me && Math.abs(me.v) < 0.3 && (cars.some(c => c.pursuit && c !== me && near(c.x, c.y, me.x, me.y) < 1.4) || footCops.some(c => c.chase && !c.down && near(c.x, c.y, me.x, me.y) < 0.5));
-  wanted.bustT = boxed ? wanted.bustT + dt : 0;
-  if (grabbed || wanted.bustT > 1.6) { if (wanted.stars >= 2) newsEvent('arrest', px, py, { crime: wanted.crime }); wanted.busted = true; return 'busted'; }
+  wanted.bustT = me ? carArrest(wanted.bustT, dt) : 0;
+  if (grabbed || wanted.bustT >= 1) { if (wanted.stars >= 2) newsEvent('arrest', px, py, { crime: wanted.crime }); wanted.busted = true; return 'busted'; }
   return told ? 'pullover' : wanted.seen ? 'seen' : 'hiding';
 }
 // after the chase, extra units go home (out of sight) and officers who jumped out of cars walk off
