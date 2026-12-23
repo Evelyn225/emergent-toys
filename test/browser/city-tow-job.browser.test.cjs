@@ -20,6 +20,7 @@ test('tow truck: take it out at a garage, hook a breakdown, tow it as a trailer,
       paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13; money = 100;
       const dt = 1 / 30, step = (n, keys = {}) => { for (const k in K) K[k] = 0; Object.assign(K, keys); for (let i = 0; i < n; i++) { T += dt; drive(dt); stepTraffic(dt, T, true); stepTowJob(dt); px = me.x; py = me.y; } for (const k in K) K[k] = 0; };
       const d = doors.find(d => d.sh && d.sh.word === 'AUTO REPAIR');
+      for (let k = cars.length; k--;) if (Math.hypot(rel(cars[k].x - d.x), rel(cars[k].y - d.y)) < 3) cars.splice(k, 1); // (a car passing the door would be what E takes)
       mode = 'walk'; px = d.x; py = d.y; lookHit = null; // (not facing the door: that's E to go in)
       // your car parked at the door: E gets you into it, not the tow truck
       const own = spawnOwnedCar('car_sedan', d.x - d.nx * 0.3, d.y - d.ny * 0.3, 1, 0, true);

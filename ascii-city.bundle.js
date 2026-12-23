@@ -71794,6 +71794,7 @@ function gridGather(sent) {
   m.match = !!stadiumMatch; m.netShared = netShared(); m.lod = settings.lod; m.calmFx = settings.calmFx;
   const changed = (key, now, value) => { if (sent[key] !== now) { sent[key] = now; m[key] = value(); } };
   changed('buf', gridShared, () => gridShared);
+  changed('bell', gridBell ||= new Int32Array(new SharedArrayBuffer(4)), () => gridBell);
   changed('ticker', liveTicker(), () => tickerCache);
   changed('tags', tagIndex, () => tagIndex);
   if (sent.paint !== paintIndex) { sent.paint = paintIndex; sent.dots = 0; m.paintAll = true; }
@@ -71878,6 +71879,7 @@ function gridTake(f, count) {
 }
 const gridHasMiddle = k => Math.floor((cols >> 1) / gridWide()) === k; // (the batch that says what you're looking at: lookHit)
 function gridWorkerFrame(m) {
+  if (m.bell) gridBell = m.bell;
   gridApply(m);
   gridAsking = true;
   if (m.warm) { // its first: all of it, for practice, into a grid of its own. (Several times slower than the rest: nothing compiled or worked out yet)
@@ -71895,7 +71897,13 @@ function gridWorkerFrame(m) {
     if (gridHasMiddle(k)) { look[0] = lookHit ? 1 : 0; if (lookHit) { look[1] = lookHit.d; look[2] = lookHit.mx; look[3] = lookHit.my; } }
     Atomics.store(ctl, 1 + k, m.f);
   }
+  Atomics.wait(gridBell, 0, m.f, GRID_STAY);
 }
+// a worker with nothing to do goes back to the browser, and Firefox has a timer on that: every five seconds it stopped all of
+// them at once for a complete clean-up of the city each one holds, a tenth of a second with the frame waiting on it. So
+// they wait for the next frame here instead, until the bell (the last frame sent) is rung for it. A page that's paused lets them go
+const GRID_STAY = 1000; // ms
+let gridBell = null;
 const GRID_CHARS = Array.from({ length: 256 }, (_, k) => String.fromCharCode(k)); // (made once, not once a cell)
 const gridChar = v => v < 256 ? GRID_CHARS[v] : GRID_CHARS[v] ??= String.fromCharCode(v);
 // the city's columns: shared out if there are workers, else all here
@@ -71926,6 +71934,7 @@ function gridSend(f) {
   const m = gridGather(s.sent); m.f = f;
   Atomics.store(gridShared.ctl, 0, f << 10);
   for (const w of s.list) if (w.ready) { m.warm = !w.told; w.told = true; w.postMessage(m); }
+  Atomics.store(gridBell, 0, f); Atomics.notify(gridBell, 0);
   return m;
 }
 // this thread paints what nobody's taken yet, waits for what somebody has, and reads in the characters. True if a worker never finished
