@@ -214,7 +214,14 @@ function gridStart(count = gridWanted()) {
   one();
 }
 function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.list.length = 0; s.live = 0; s.n = 0; s.ms = 0; s.sent = null; }
-function gridBuild() { return typeof CITY_BUILD === 'string' ? CITY_BUILD + '/' + N : ''; } // (CITY_BUILD: tools/build-city.cjs)
+// a fingerprint of the city and of the code that paints it. (The bundle's fetched again for each worker, and there could be a new version by then)
+function gridBuild() {
+  let h = 2166136261; const add = v => { h = Math.imul(h ^ v, 16777619); };
+  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
+  add(GRID_VARS.length); add(trees.length);
+  for (let k = 0; k < N * N; k += 5) { add(map[k] * 4096); add(STY[k]); add(ROAD[k]); }
+  return 'city ' + (h >>> 0).toString(36);
+}
 
 // ---- the worker's end. No page there: anything the bundle asks of one as it loads gets a stand-in that takes whatever
 // is done to it. (Sent as text and run before the bundle, so it can't use anything outside itself.)
