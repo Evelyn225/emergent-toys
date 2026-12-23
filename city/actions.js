@@ -429,7 +429,8 @@ function passOut(why) {
   wakeT = 3; fade = 1;
   say(cover ? `${home || 'Hospital.'} ${why} You're covered.${cover.skip ? ` It's ${weekday()}.` : ''}` : `Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
 }
-function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT -= dt; fade = clamp(wakeT / 2, 0, 1); } }
+// (to nothing exactly: while there is any of it left, other players can't hurt you)
+function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT = Math.max(0, wakeT - dt); fade = clamp(wakeT / 2, 0, 1); } }
 // the hotel: a night's sleep, from 6pm. Fade out, wake at 7:00 in a room upstairs to a clear morning,
 // with everyone outside already where their morning routine puts them
 const NURSE_LINES = ['Take a seat, someone will call your name.', 'Fill this in and bring it back up.', 'Are you hurt? No? Then you\'re in luck.',
