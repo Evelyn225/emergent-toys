@@ -124,8 +124,8 @@ function jobArrow(t=jobTarget(),courier=null) {
     g.save(); g.translate(x, y); g.rotate(ang); g.drawImage(img, -img.width / 2, -img.height / 2); g.restore();
   }
   const label = courier?`${courier.label}  ${Math.round(d*10)}m`:d < DROP_R ? (job.ride ? 'let them out' : 'pick them up') : `${job.ride ? 'DROP OFF' : 'PICK UP'}  ${Math.round(d) * 10}m`;
-  g.font = FS + 'px monospace';
+  g.font = readFS() + 'px monospace';
   const lw = g.measureText(label).width;
-  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - lw / 2 - 6, y + s * 3.1, lw + 12, FS + 6);
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - lw / 2 - 6, y + s * 3.1, lw + 12, readFS() + 6);
   g.fillStyle = col; g.fillText(label, x - lw / 2, y + s * 3.1 + 3);
 }

@@ -81,17 +81,18 @@ function fairRidePrompt() {
 function fairFrame() {
   if (fairRide.kind === 'wheel') {
     const col = [RED, YEL, CYAN, MAG, GREEN, ORANGE][fairRide.k % 6];
+    const k = hudCells(), t = Math.round(2 * k), b = rows - Math.round(4 * k);
     for (let r = 0; r < rows; r++) for (let x = 0; x < cols; x++) {
-      const i = r * cols + x, top = r < 2, bot = r >= rows - 4, post = x < 2 || x >= cols - 2;
+      const i = r * cols + x, top = r < t, bot = r >= b, post = x < t || x >= cols - t;
       if (!top && !bot && !post) continue;
       FOGS[i] = FOGB[i] = 0; BG[i] = C(col, top || bot ? 2 : 3);
-      set(i, top ? (r === 1 ? '_' : ' ') : bot ? (r === rows - 4 ? '=' : r === rows - 3 ? '-' : ' ') : '|', C(col, 8));
+      set(i, top ? (r === t - 1 ? '_' : ' ') : bot ? (r === b ? '=' : r === b + 1 ? '-' : ' ') : '|', C(col, 8));
     }
     return;
   }
-  const mid = cols >> 1;
-  for (let r = 0; r < rows - 3; r++) { const i = r * cols + mid; FOGS[i] = FOGB[i] = 0; set(i, (r + Math.floor(T * 6)) % 4 ? '|' : '/', C(YEL, 14)); BG[i] = C(YEL, 3); }
-  ['   ,/\\_/\\,', '  (  o    >', "  /`---.__/", " /  ~~~~ \\"].forEach((l, k) => putText(rows - 4 + k, mid - 6, l, C(WHITE, 13)));
+  const mid = cols >> 1, k = hudCells(), pole = Math.floor(mid / k);
+  for (let r = 0; r < rows - Math.round(3 * k); r++) { const i = r * cols + mid; FOGS[i] = FOGB[i] = 0; set(i, (r + Math.floor(T * 6)) % 4 ? '|' : '/', C(YEL, 14)); BG[i] = C(YEL, 3); }
+  ['   ,/\\_/\\,', '  (  o    >', "  /`---.__/", " /  ~~~~ \\"].forEach((l, k) => gridText(4 - k, pole - 6, l, C(WHITE, 13)));
 }
 
 // the fair's crowd wanders the boardwalk: pick a clear spot in a straight clear line, stroll over, stand a while

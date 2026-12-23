@@ -179,7 +179,7 @@ function gameFrameColor(g){return game.kind==='arcade'?NEON[ARCADE_GAMES.indexOf
 const gameBezel = () => TOUCH ? 1 : 3; // characters of frame down each side (a phone hasn't the width to spare)
 function gameFS(g,layout=minigamePresentation(g)) {
   const ratio=cw/FS;
-  return clamp(Math.floor(Math.min(TOUCH?40:DETAIL[settings.detail],layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
+  return clamp(Math.floor(Math.min(TOUCH?40:Math.max(HUD_MIN_FS,DETAIL[settings.detail]),layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
 }
 // what the screen says to press: on a phone, the buttons' names
 // (on a phone: what the buttons are called. UP is the Mahjong! button only at the mahjong table; lockpicking's HOLD UP
