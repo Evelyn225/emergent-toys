@@ -94,6 +94,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `stepSpeedCams`; render.js calls `drawAirShadows` after `drawPuddles`; city-sprites.js calls `drawStuntRamps`;
   hud.js calls `drawStuntSlow`; `settings.stuntSlow` with a pause-menu toggle; save.js keeps `stunts`.
   Street races also add `racing` to crime.js's `CRIMES` and `CALL_RESPONSE`, and its line to notoriety.js's `NEWS`.
+  Recorded crashes, doors, engine starts and horns: owns `city/car-shots.js` (after car-samples.js). A crash is heard through
+  `carCrashSound(c, impact, 'car' | 'wall' | 'body', nx, ny)` (main.js, traffic.js, net.js); getting in and out is noticed each frame
+  by `tickCarShots` (audio.js), so new ways into a car need no hook.
   Recorded engines and tyres: owns `city/car-samples.js` (before car-audio.js), used by car-audio.js and traffic-audio.js; the
   files are bought, so they live in file storage and must never be committed (`audio/ascii-city/vehicles/README.txt`).
   Traffic heard: owns `city/traffic-audio.js`. Hook: audio.js's `audioTick` calls `tickTrafficAudio` after `tickCarAudio`.

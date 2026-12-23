@@ -30,14 +30,14 @@ function carEjectNow(c) {
   c.v = 0; c.yawV = 0;
   leaveCar(); // (out of it as from E: the car stays, a race or a shift ends: actions.js)
   if (mode !== 'walk') return false;
-  // from the windscreen, over the bonnet: out in front of the nose if there's room, else at the nose
-  const nose = [worldCoord(c.x + hx * hl * 0.9), worldCoord(c.y + hy * hl * 0.9)], past = [worldCoord(c.x + hx * (hl + 0.08)), worldCoord(c.y + hy * (hl + 0.08))];
-  [px, py] = free(...past) ? past : nose;
+  // from the windscreen, over the bonnet: as far out past the nose as there's room for, feeling forward from your seat
+  // (never through a wall or the trim on it; no room at all, and it's where you'd have stepped out)
+  for (let d = 0; d <= hl + 0.08; d += 0.02) { const x = worldCoord(c.x + hx * d), y = worldCoord(c.y + hy * d); if (!free(x, y)) break; px = x; py = y; }
   a = Math.atan2(hy, hx); pitch = -0.35;
   body.z = 0.9; body.vz = EJECT.up; body.peak = body.z; body.seat = null; body.crouch = 0;
   body.mx = hx * fly; body.my = hy * fly; body.hop = 1;
   body.down = { t: 0, ground: 0, hurt: Math.min(EJECT.hurt[2], EJECT.hurt[0] + EJECT.hurt[1] * (e.impact - EJECT.v)) };
-  if (typeof actx !== 'undefined' && actx) { playClip('crash', 0.8); tone(actx.currentTime + 0.05, 340, 0.08, 0.06, 'square'); } // (and the glass)
+  if (typeof actx !== 'undefined' && actx) { if (!carShotPlay('glass', 1, { when: 0.04 })) { playClip('crash', 0.8); tone(actx.currentTime + 0.05, 340, 0.08, 0.06, 'square'); } } // (and the glass)
   say(pick(['Through the windscreen.', 'You go out through the glass.', 'No seatbelt. Out over the bonnet you go.']), 3);
   return true;
 }
@@ -55,7 +55,10 @@ function carEjectStep(dt) {
     const k = Math.exp(-EJECT.skid * dt); body.mx *= k; body.my *= k;
     if (Math.hypot(body.mx, body.my) < 0.05) { body.mx = body.my = 0; d.ground += dt; }
   }
-  move(body.mx * dt, body.my * dt);
+  // (what's clear with you up in the air may not be as you come down: back the way you came till it is. And move() lets
+  // you walk out of a wall you're in, which would fly you on through it: not from there)
+  const way = d.way ??= []; while (!free(px, py) && way.length) { [px, py] = way.pop(); body.mx = body.my = 0; }
+  if (free(px, py)) { if (body.mx || body.my) { way.push([px, py]); move(body.mx * dt, body.my * dt); } } else body.mx = body.my = 0;
   d.t += dt;
   if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You get up off the road.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
   return true;

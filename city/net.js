@@ -534,7 +534,7 @@ function netCarMessage(type, data, from, p, now) {
       const dx = netNum(data.dx) ? clamp(data.dx, -1, 1) : 0, dy = netNum(data.dy) ? clamp(data.dy, -1, 1) : 0, nx = worldCoord(c.x + dx * 0.04), ny = worldCoord(c.y + dy * 0.04);
       if (free(nx, ny)) { c.x = nx; c.y = ny; c.ex = nx; c.ey = ny; px = nx; py = ny; }
       c.v *= 0.4;
-      if (data.crash) { say('*CRUNCH*', 1); if (actx) playClip('crash', 0.5); }
+      if (data.crash) { say('*CRUNCH*', 1); carCrashSound(c, 1.5, 'car'); }
     }
     return true;
   }
@@ -1350,7 +1350,7 @@ function netCrimeMessage(type, data, from, p, now) {
     fx.skating = false; body.seat = null;
     needs.health = Math.max(0, needs.health - clamp(10 + sp * 22, 10, 60));
     gun.hurtT = T;
-    if (actx) playClip('crash', 0.4);
+    if (actx && !carShotPlay('body', 0.5)) playClip('crash', 0.4);
     if (needs.health <= 0) { netShotDown(p, 'car'); return true; }
     net.knocked = { t: 0, dur: 1.2 + Math.min(1.5, sp * 0.6), x: px, y: py };
     say(pick([`*THUMP* ${p.name}'s car knocks you flat.`, `${p.name} runs you down.`]), 3);

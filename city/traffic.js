@@ -188,6 +188,7 @@ function resolveCruiserContact(c, o, hit) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
       o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
+    carCrashSound(movingPlayer ? o : c, knock, 'car', nx, ny); // (car-shots.js)
     if (closing > 0.5) { damageCar(o, (closing - 0.5) * 10 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 6 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
     if (knock > 0.15 && !playerCar(o)) knockLoose(o);
@@ -338,6 +339,7 @@ function stepLooseCar(c, dt) {
   for (let k = 1; k <= n; k++) {
     const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
     if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
+      carCrashSound(c, Math.abs(c.v), 'wall');
       if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
       if (Math.abs(c.v) > 0.3) carWoundToward(c, Math.cos(c.travelA) * Math.sign(c.v), Math.sin(c.travelA) * Math.sign(c.v), crashDamage(Math.abs(c.v)) * 0.5, Math.abs(c.v), hx, hy);
       c.v = 0; c.yawV = 0; break;
@@ -345,6 +347,7 @@ function stepLooseCar(c, dt) {
     const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));
     if (other) { // (into another car: it takes the knock and comes loose too; this one stops where it was)
       const hit = carContact(c, other, x, y, hx, hy), closing = carImpulse(c, other, x, y, hx, hy, hit.nx, hit.ny, !!other.remote || playerCar(other));
+      carCrashSound(playerCar(other) && other === me ? other : c, closing, 'car', hit.nx, hit.ny);
       if (closing > CRASH_V) { damageCar(c, crashDamage(closing) * 0.6); damageCar(other, crashDamage(closing) * 0.6); }
       if (closing > 0.15) knockLoose(other);
       break;
