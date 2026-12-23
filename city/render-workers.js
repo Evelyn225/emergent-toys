@@ -25,7 +25,8 @@ const gridVars = new Function(`return [${GRID_VARS}]`), gridSetVars = new Functi
 // a list of things as one run of numbers, which is much quicker to send than the things
 function gridPack(list, keys) { const out = new Float64Array(list.length * keys.length); let k = 0; for (const o of list) for (const key of keys) out[k++] = o[key]; return out; }
 function gridUnpack(v, keys, into = []) { into.length = 0; for (let k = 0; k < v.length;) { const o = {}; for (const key of keys) o[key] = v[k++]; into.push(o); } return into; }
-const GRID_GLOW = ['x', 'y', 'r', 'k', 'tint'], GRID_OIL = ['x', 'y', 'r', 't', 'life'], GRID_WASH = ['x', 'y', 's', 'R', 'lam'], GRID_WAKE = ['x', 'y', 't', 'v', 'hw', 's'];
+// (a glow has the fields of its shape, vehicle-parts.js: the ones it hasn't got arrive as NaN, which is as good as none)
+const GRID_GLOW = ['x', 'y', 'r', 'k', 'tint', 'dx', 'dy', 'len', 'w', 'spread', 'streak'], GRID_SIREN = ['x', 'y', 'hx', 'hy', 'k', 'off', 'ux', 'uy', 'streak', 'wetK'], GRID_OIL = ['x', 'y', 'r', 't', 'life'], GRID_WASH = ['x', 'y', 's', 'R', 'lam'], GRID_WAKE = ['x', 'y', 't', 'v', 'hw', 's'];
 // marks that are only ever added at the end and dropped from the front: what's new since the last one sent
 function gridNewMarks(list, last) {
   let k = list.length; while (k > 0 && list[k - 1] !== last) k--;
@@ -42,7 +43,7 @@ function gridGather(sent) {
   m.lantern = heldItem()?.id === 'lantern';
   m.fire = cookCtx ? FIRES.findIndex(o => fireRoar(o) === 1) : -1;
   m.glow = carGlow.length ? gridPack(carGlow, GRID_GLOW) : null; m.glowBox = carGlowBox;
-  m.siren = siren ? [siren.ex, siren.ey] : null;
+  m.siren = sirenGlow.length ? gridPack(sirenGlow, GRID_SIREN) : null;
   m.shots = [...gun.shots.filter(s => !s.indoors && T - s.t <= 0.08).map(s => [s.x0, s.y0, s.t, 1]), ...gun.copShots.filter(s => !s.room && T - s.t <= 0.08).map(s => [s.x, s.y, s.t, 0])];
   m.oil = OIL.length ? gridPack(OIL, GRID_OIL) : null;
   m.wash = washers.length ? gridPack(washers, GRID_WASH) : null;
@@ -72,7 +73,7 @@ function gridApply(m) {
   inv.length = 0; held = -1; if (m.lantern) { inv.push({ id: 'lantern', uses: 0 }); held = 0; }
   if (m.fire < 0) cookCtx = game = null; else if (cookCtx?.spot !== FIRES[m.fire]) { cookCtx = { on: 'fire', spot: FIRES[m.fire] }; game = { g: { id: 'cook' } }; }
   carGlow = m.glow ? gridUnpack(m.glow, GRID_GLOW) : []; carGlowBox = m.glowBox;
-  siren = m.siren && { ex: m.siren[0], ey: m.siren[1] };
+  sirenGlow = m.siren ? gridUnpack(m.siren, GRID_SIREN) : [];
   gun.shots.length = gun.copShots.length = 0; gun.lastShotT = -9;
   for (const [x, y, t, mine] of m.shots) if (mine) { gun.shots.push({ x0: x, y0: y, t }); gun.lastShotT = t; } else gun.copShots.push({ x, y, t });
   gridUnpack(m.oil || [], GRID_OIL, OIL); gridUnpack(m.wash || [], GRID_WASH, washers);
