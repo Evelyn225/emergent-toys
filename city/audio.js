@@ -370,6 +370,7 @@ function tickCarAlarms() {
 function hushSirens() {
   hushGameplayAudio();
   if (!actx) return;
+  hushSoundLoops();
   for (const v of [...sirens.values(), ...carAlarms.values(), workshopHumVoice].filter(Boolean)) v.g.gain.setTargetAtTime(0, actx.currentTime, 0.04);
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hushSirens(); });
@@ -435,6 +436,8 @@ function audioTick(dt) {
   if(oceanFrozen())mix.waves=0;
   mix.board *= ({concrete:.8,grass:.6,wood:.9,stone:1.15})[boardSurface] || 1;
   const carLevel = me ? mix.engine : 0; if (me) mix.engine = 0; // (the car you're in is heard on its own: car-audio.js)
+  const trainHeard = tickTrainSounds(now, trains); if (trainHeard) mix.rumble *= .5; // (recorded trains and aeroplanes, over what's built: travel-sounds.js)
+  if (tickPlaneSounds(dt, now, mix.engine * LEVEL.engine * CAL.engine)) mix.engine = 0;
   for (const k in CAL) synth[k].gain.setTargetAtTime(mix[k] * LEVEL[k] * CAL[k], now, k === 'board' ? 0.04 : GLIDE); // (the wheels cut out the instant you pop, and back on landing)
   if (pilot && PLANE_TYPES[pilot.type].heli && gameplayBuffers.rotor) synth.engine.gain.setTargetAtTime(0, now, .08);
   if (fx.skating) synth.board.src?.playbackRate.setTargetAtTime((0.75 + 0.3 * Math.min(1.3, SK.v / SK_TOP)) * (({concrete:1.08,grass:.75,wood:.85,stone:.92})[boardSurface] || 1), now, 0.1); // (the wheels' whirr rising with speed)
@@ -461,11 +464,11 @@ function audioTick(dt) {
     if (T_.heli && !gameplayBuffers.rotor && th > 0.1 && (rotorT -= dt * (4 + th * 14)) < 0) { rotorT = 1; burst(now, 0.07, [filt('lowpass', 220)], 0.12 * th, 0); }
   }
   // riding the el: wheels clatter over the rail joints, faster with speed
-  if (mode === 'el') {
+  if (mode === 'el' && !trainHeard) {
     const t = elRiding(), speed = !t || t.stopped ? 0 : t.left < 3 || t.left > HOP_T - 3 ? 1 : 3; // slow pulling in and out
     if (speed && (clackT -= dt * speed) < 0) { clackT = 1; const at = now; burst(at, 0.05, [filt('bandpass', 1300, 2)], 0.1, -0.3); burst(at + 0.11, 0.05, [filt('bandpass', 1200, 2)], 0.08, 0.3); }
   }
-  tickSirens(indoors); tickCarAlarms(); tickFireSounds(dt);
+  tickSirens(indoors); tickCarAlarms(); tickFireSounds(dt); tickSoundLoops(now);
   if (bolt && bolt !== heardBolt) { heardBolt = bolt; sfxThunder(bolt.d, indoors); }
   // footsteps: one every step-length of ground covered on foot
   const onFoot = mode === 'walk' || mode === 'room' || mode === 'roof' || mode === 'elplat'||mode==='ferry';
