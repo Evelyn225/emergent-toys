@@ -35583,7 +35583,21 @@ function stepFirstSteps() {
 }
 // a readout over the view: its letters stay out of the fog (the street behind them doesn't)
 let hudReadouts=[];
-const dashText = (r, c, s, col) => { if(uiScale()!==1){hudReadouts.push({r,c,s,col,fs:FS,width:cw,rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
+// Text you have to read is never smaller than this (px), however small the world's characters (Detail: Ultra, Extreme)
+const HUD_MIN_FS = 10;
+const readFS = () => Math.max(HUD_MIN_FS, FS);
+// how many of the world's cells make one readable one: 1 from High down. Dashboards, instruments and the like, which
+// are painted in the grid by the row, are this many times as many rows deep, so they stay the size they were
+const hudCells = () => readFS() / FS;
+const dashRows = () => Math.round(DASH_ROWS * hudCells());
+// text in the grid, by readable cells: `up` rows up from the foot of the screen, c columns from the left. In the grid
+// itself while its characters can be read, over the frame (hud()) when they're too small
+function gridText(up, c, s, col) {
+  const k = hudCells();
+  if (k === 1) return putText(rows - up, c, s, col);
+  if (s.trim()) hudReadouts.push({ s, col, px: c * cw * k, py: (rows - up * k) * FS, fs: FS * k });
+}
+const dashText = (r, c, s, col) => { if(uiScale()!==1||hudCells()!==1){hudReadouts.push({r,c,s,col,fs:readFS(),width:cw*hudCells(),rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
 // rows at the foot of the screen the bonnet and dashboard take from the driver's seat (the prompt and a fire on the bonnet sit above them)
 const DASH_ROWS = 8;
 // ---- rain on the windscreen, from the front seat: drops landing on the glass (more of them the faster you go, and
@@ -35594,7 +35608,7 @@ const wiper = { a: 0, t: 0, lastT: 0, wet: 0 }; // a: 0 parked .. 1 up at the fa
 const WIPE_ARC = 2.4; // radians a blade swings through
 function windscreenRain(c) {
   const dt = clamp(T - wiper.lastT, 0, 0.1); wiper.lastT = T;
-  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - DASH_ROWS;
+  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - dashRows();
   wiper.wet = fall > 0.04 ? 1 : Math.max(0, wiper.wet - dt / 20); // (keep wiping a little after it stops)
   let n = fall * (75 + Math.abs(c.v) * 35) * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
   for (let k = 0; k < n; k++) { if (SCREEN_DROPS.length >= SCREEN_DROPS_MAX) SCREEN_DROPS.shift(); SCREEN_DROPS.push({ x: Math.random() * cols, y: Math.random() * top, size: Math.random(), snow: snow > rain }); }
@@ -35635,18 +35649,18 @@ function dash() {
   carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
   if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
     windscreenRain(c);
-    const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
-    const wr = Math.max(10, cols * .14), wy = rows - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
+    const k = hudCells(), top = rows - dashRows(), cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
+    const wr = Math.max(10, cols * .14), wy = DASH_ROWS - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
     for (let r = top; r < rows; r++) for (let x = 0; x < cols; x++) {
-      const i = r * cols + x, dx = (x - cx) / cols;
+      const i = r * cols + x, dx = (x - cx) / cols, q = (r - top + .5) / k - .5, band = Math.floor((r - top) / k); // (q, band: how far down it, in readable rows)
       let bg = NONE;
-      if (r === top) { if (Math.abs(dx) < .34) bg = C(c.body, 3.5 + lit * 4 - Math.abs(dx) * 6 + (Math.abs(dx) < .012 ? 1.2 : 0)); } // the bonnet's crown, the sky along its crease
-      else if (r === top + 1) bg = C(c.body, 2.6 + lit * 3.2 - Math.abs(dx) * 5 + (Math.abs(Math.abs(dx) - .34) < .008 ? 1.2 : 0)); // its shoulders, falling away to the wings
-      else if (r === top + 2) bg = C(GRAY, 2.2 + lit * .6); // the dashboard's top, catching the light
-      else bg = C(GRAY, .9 - (r - top) * .06); // the dashboard, darker toward you
-      if (mode === 'drive' && r > top + 1) {
-        const ex = (x - cx) / wr, ey = (r - wy) / wh, d = Math.hypot(ex, ey);
-        for (const sx of [-.4, .4]) { const dd = Math.hypot(((x - cx) / wr - sx) / .2, (r - (top + 3.6)) / 1.25); if (dd < 1) bg = dd > .7 ? C(GRAY, 3.5 + lit * .5) : C(glow > .3 ? CYAN : GRAY, glow > .3 ? 4 + glow * 3 : 2); } // two dials behind the wheel: a bright bezel, the face lit after dark
+      if (band === 0) { if (Math.abs(dx) < .34) bg = C(c.body, 3.5 + lit * 4 - Math.abs(dx) * 6 + (Math.abs(dx) < .012 ? 1.2 : 0)); } // the bonnet's crown, the sky along its crease
+      else if (band === 1) bg = C(c.body, 2.6 + lit * 3.2 - Math.abs(dx) * 5 + (Math.abs(Math.abs(dx) - .34) < .008 ? 1.2 : 0)); // its shoulders, falling away to the wings
+      else if (band === 2) bg = C(GRAY, 2.2 + lit * .6); // the dashboard's top, catching the light
+      else bg = C(GRAY, .9 - q * .06); // the dashboard, darker toward you
+      if (mode === 'drive' && band > 1) {
+        const ex = (x - cx) / wr, ey = (q - wy) / wh, d = Math.hypot(ex, ey);
+        for (const sx of [-.4, .4]) { const dd = Math.hypot(((x - cx) / wr - sx) / .2, (q - 3.6) / 1.25); if (dd < 1) bg = dd > .7 ? C(GRAY, 3.5 + lit * .5) : C(glow > .3 ? CYAN : GRAY, glow > .3 ? 4 + glow * 3 : 2); } // two dials behind the wheel: a bright bezel, the face lit after dark
         if (Math.abs(d - 1) < .1) bg = C(GRAY, ey < -.8 ? 4.5 + lit : 2.6); // the rim, lit along its top
         else if (d < .24) bg = C(GRAY, d < .1 ? 5 + lit : 3); // the hub and its boss
         else if (d < 1 && Math.abs(ey + .12) < .09) bg = C(GRAY, 2.4); // the spokes out to each side
@@ -36035,13 +36049,14 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   drawCenterDot();
-  const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
+  const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.max(HUD_MIN_FS,Math.min(worldFS,DETAIL[settings.detail]))*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
   try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
+    if(q.px!==undefined){g.font=q.fs+'px monospace';g.fillStyle=PAL[q.col];g.fillText(q.s,q.px,q.py);continue;} // (gridText: placed already)
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
-    const x=q.c>q.cols/2?cv.width-width-3*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;
+    const x=q.c>q.cols/2?cv.width-width-(q.cols-q.c-q.s.length)*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;
     g.fillStyle=PAL[q.col];g.fillText(q.s,Math.max(4,x),y);
   }
   g.font=font;
@@ -36104,7 +36119,7 @@ function drawHudInformation(worldFS){
   }
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
-  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
+  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
@@ -36146,8 +36161,8 @@ const MIRROR_VIEW = { buf: null, passes: 0, rect: null, key: '', frame: 0 };
 const mirrorOn = () => settings.mirror !== false && !!me && mode === 'drive' && !third && !freecam && !cleanShot && rows > 20 && cols > 40;
 // where it goes on screen: [x0, y0, width, height] in cells
 function mirrorRect() {
-  const w = Math.max(12, Math.round(cols * MIRROR.w)) & ~1, h = MIRROR.rows;
-  return [(cols - w) >> 1, MIRROR.top, w, h];
+  const w = Math.max(12, Math.round(cols * MIRROR.w)) & ~1, h = Math.round(MIRROR.rows * hudCells());
+  return [(cols - w) >> 1, Math.round(MIRROR.top * hudCells()), w, h];
 }
 function mirrorBuffers() {
   const n = cols * rows, b = MIRROR_VIEW.buf;
@@ -37097,9 +37112,9 @@ function jobArrow(t=jobTarget(),courier=null) {
     g.save(); g.translate(x, y); g.rotate(ang); g.drawImage(img, -img.width / 2, -img.height / 2); g.restore();
   }
   const label = courier?`${courier.label}  ${Math.round(d*10)}m`:d < DROP_R ? (job.ride ? 'let them out' : 'pick them up') : `${job.ride ? 'DROP OFF' : 'PICK UP'}  ${Math.round(d) * 10}m`;
-  g.font = FS + 'px monospace';
+  g.font = readFS() + 'px monospace';
   const lw = g.measureText(label).width;
-  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - lw / 2 - 6, y + s * 3.1, lw + 12, FS + 6);
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - lw / 2 - 6, y + s * 3.1, lw + 12, readFS() + 6);
   g.fillStyle = col; g.fillText(label, x - lw / 2, y + s * 3.1 + 3);
 }
 // Paid emergency shifts start at an interior dispatch terminal. Unlike a taxi
@@ -37330,17 +37345,18 @@ function fairRidePrompt() {
 function fairFrame() {
   if (fairRide.kind === 'wheel') {
     const col = [RED, YEL, CYAN, MAG, GREEN, ORANGE][fairRide.k % 6];
+    const k = hudCells(), t = Math.round(2 * k), b = rows - Math.round(4 * k);
     for (let r = 0; r < rows; r++) for (let x = 0; x < cols; x++) {
-      const i = r * cols + x, top = r < 2, bot = r >= rows - 4, post = x < 2 || x >= cols - 2;
+      const i = r * cols + x, top = r < t, bot = r >= b, post = x < t || x >= cols - t;
       if (!top && !bot && !post) continue;
       FOGS[i] = FOGB[i] = 0; BG[i] = C(col, top || bot ? 2 : 3);
-      set(i, top ? (r === 1 ? '_' : ' ') : bot ? (r === rows - 4 ? '=' : r === rows - 3 ? '-' : ' ') : '|', C(col, 8));
+      set(i, top ? (r === t - 1 ? '_' : ' ') : bot ? (r === b ? '=' : r === b + 1 ? '-' : ' ') : '|', C(col, 8));
     }
     return;
   }
-  const mid = cols >> 1;
-  for (let r = 0; r < rows - 3; r++) { const i = r * cols + mid; FOGS[i] = FOGB[i] = 0; set(i, (r + Math.floor(T * 6)) % 4 ? '|' : '/', C(YEL, 14)); BG[i] = C(YEL, 3); }
-  ['   ,/\\_/\\,', '  (  o    >', "  /`---.__/", " /  ~~~~ \\"].forEach((l, k) => putText(rows - 4 + k, mid - 6, l, C(WHITE, 13)));
+  const mid = cols >> 1, k = hudCells(), pole = Math.floor(mid / k);
+  for (let r = 0; r < rows - Math.round(3 * k); r++) { const i = r * cols + mid; FOGS[i] = FOGB[i] = 0; set(i, (r + Math.floor(T * 6)) % 4 ? '|' : '/', C(YEL, 14)); BG[i] = C(YEL, 3); }
+  ['   ,/\\_/\\,', '  (  o    >', "  /`---.__/", " /  ~~~~ \\"].forEach((l, k) => gridText(4 - k, pole - 6, l, C(WHITE, 13)));
 }
 
 // the fair's crowd wanders the boardwalk: pick a clear spot in a straight clear line, stroll over, stand a while
@@ -37688,7 +37704,7 @@ function damageDash() {
   if (fire && !chaseOn) for (let x = 0; x < cols; x++) { // flames over the hood, flickering
     const h = Math.floor((0.5 + 0.5 * Math.sin(x * 0.7 + T * 11)) * (1 + Math.sin(x * 0.23 - T * 3)) * 2), mid = Math.abs(x - cols / 2) < cols * 0.3;
     if (!mid) continue;
-    const b0 = rows - DASH_ROWS - 1; // (just above the bonnet)
+    const b0 = rows - dashRows() - 1; // (just above the bonnet)
     for (let r = b0; r > b0 - h; r--) { const i = r * cols + x; BG[i]=C(r===b0?ORANGE:YEL,r===b0?9+h:13);set(i,' ',0); FOGS[i] = FOGB[i] = 0; }
   }
 }
@@ -37741,11 +37757,20 @@ function tyreSmoke(c, sp) {
 // the rev counter: ten cells lit from the left with the revs, green, then yellow, red near the redline (flashing on
 // the limiter)
 function tachoBar(r, c0, car) {
+  if (hudCells() !== 1) return tachoBarOver(r, c0, car);
   const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
   if (r < 0 || r >= rows) return;
   for (let k = 0; k < n && c0 + k < cols; k++) {
     const i = r * cols + c0 + k, f = (k + 1) / n, on = f <= x + 0.05;
     set(i, ' ', 0); BG[i] = on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2); FOGB[i] = FOGS[i] = 0;
+  }
+}
+// the same when the grid's cells are too small to go by (Detail: Ultra, Extreme): blocks over the frame, beside dashText's
+function tachoBarOver(r, c0, car) {
+  const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
+  for (let k = 0; k < n; k++) {
+    const f = (k + 1) / n, on = f <= x + 0.05;
+    hudReadouts.push({ r, c: c0 + k, s: '\u2588', col: on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2), fs: readFS(), width: cw * hudCells(), rows, cols });
   }
 }
 // the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
@@ -38750,38 +38775,38 @@ function wreckView(c, T_, dt) {
 // ---- the instruments, along the bottom: speed, height, throttle, climb, heading, and a little horizon that banks
 function airDash() {
   if (wreckCam) return; // (going in: no instruments, just the view)
-  const c = pilot, T_ = PLANE_TYPES[c.type], r0 = rows - 3;
+  const c = pilot, T_ = PLANE_TYPES[c.type], hk = hudCells(), r0 = rows - Math.round(3 * hk);
   if (!third) { // in the cockpit: the window posts either side, and (a plane) the nose out ahead
     const col = C(T_.heli ? GRAY : WHITE, 4);
     for (let r = 0; r < r0 - 1; r++) for (const s of [-1, 1]) {
       const x = Math.round(cols / 2 + s * (cols * 0.36 + (r0 - r) * 0.18));
-      for (let k = 0; k < 3; k++) { const xx = x + s * k; if (xx >= 0 && xx < cols) { const i = r * cols + xx; set(i, k ? ' ' : s < 0 ? '\\' : '/', col); BG[i] = C(GRAY, 2); FOGS[i] = FOGB[i] = 0; } }
+      for (let k = 0; k < Math.round(3 * hk); k++) { const xx = x + s * k; if (xx >= 0 && xx < cols) { const i = r * cols + xx; set(i, k ? ' ' : s < 0 ? '\\' : '/', col); BG[i] = C(GRAY, 2); FOGS[i] = FOGB[i] = 0; } }
     }
-    if (!T_.heli) for (let r = r0 - 4; r < r0 - 1; r++) { const w = Math.round(cols * (0.06 + (r - r0 + 4) * 0.035)); for (let x = (cols >> 1) - w; x <= (cols >> 1) + w; x++) { const i = r * cols + x; set(i, r === r0 - 4 ? '_' : ' ', col); BG[i] = C(c.type === 'jet' ? GRAY : RED, 3); FOGS[i] = FOGB[i] = 0; } }
+    const nose = r0 - Math.round(4 * hk); if (!T_.heli) for (let r = nose; r < r0 - Math.round(hk); r++) { const w = Math.round(cols * (0.06 + (r - nose) / hk * 0.035)); for (let x = (cols >> 1) - w; x <= (cols >> 1) + w; x++) { const i = r * cols + x; set(i, r === nose ? '_' : ' ', col); BG[i] = C(c.type === 'jet' ? GRAY : RED, 3); FOGS[i] = FOGB[i] = 0; } }
   }
   for (let r = r0; r < rows; r++) for (let x = 0; x < cols; x++) { const i = r * cols + x; FOGS[i] = FOGB[i] = 0; set(i, ' ', 0); BG[i] = C(GRAY, 1); } // (the panel: out of the fog; the view above it isn't)
   const alt = Math.round(c.z * 10), sp = Math.round(c.v * 36), climb = Math.round((c.vz || 0) * 10), hdg = Math.round(mod(c.yaw * 180 / Math.PI + 90, 360)); // (north up: 0 is north)
   const thr = Math.round((T_.heli ? c.rotor || 0 : c.throttle || 0) * 10), bar = '#'.repeat(thr) + '-'.repeat(10 - thr);
-  putText(r0, 2, `${sp} km/h`, C(CYAN, 15)); putText(r0 + 1, 2, `ALT ${alt} m`, C(CYAN, 14)); putText(r0 + 2, 2, `${climb >= 0 ? '+' : ''}${climb} m/s`, C(climb < -8 ? RED : CYAN, 13));
-  putText(r0, 18, `${T_.heli ? 'ROTOR' : 'THR'} [${bar}]`, C(YEL, 14)); putText(r0 + 1, 18, `HDG ${String(hdg).padStart(3, '0')}`, C(WHITE, 13));
-  putText(r0 + 2, 18, c.ground ? (T_.heli ? 'ON THE GROUND' : 'ON THE WHEELS') : 'AIRBORNE', C(GRAY, 11));
+  gridText(3, 2, `${sp} km/h`, C(CYAN, 15)); gridText(2, 2, `ALT ${alt} m`, C(CYAN, 14)); gridText(1, 2, `${climb >= 0 ? '+' : ''}${climb} m/s`, C(climb < -8 ? RED : CYAN, 13));
+  gridText(3, 18, `${T_.heli ? 'ROTOR' : 'THR'} [${bar}]`, C(YEL, 14)); gridText(2, 18, `HDG ${String(hdg).padStart(3, '0')}`, C(WHITE, 13));
+  gridText(1, 18, c.ground ? (T_.heli ? 'ON THE GROUND' : 'ON THE WHEELS') : 'AIRBORNE', C(GRAY, 11));
   // the horizon: a line tilted by the bank, up and down with the nose
-  const hc = cols >> 1, hw = 8;
-  for (let k = -hw; k <= hw; k++) { const y = Math.round(r0 + 1 + k * Math.tan(-c.roll) * 0.5 + Math.sin(c.pitch) * 2); if (y >= r0 && y < rows) set(y * cols + hc + k, k ? '-' : '+', C(k ? WHITE : YEL, 15)); }
-  set((r0 + 1) * cols + hc - hw - 2, '[', C(GRAY, 10)); set((r0 + 1) * cols + hc + hw + 2, ']', C(GRAY, 10));
+  const wide = Math.floor(cols / hk), hc = wide >> 1, hw = 8; // (from here on in readable cells, as gridText counts them)
+  for (let k = -hw; k <= hw; k++) { const y = Math.round(1 + k * Math.tan(-c.roll) * 0.5 + Math.sin(c.pitch) * 2); if (y >= 0 && y < 3) gridText(3 - y, hc + k, k ? '-' : '+', C(k ? WHITE : YEL, 15)); }
+  gridText(2, hc - hw - 2, '[', C(GRAY, 10)); gridText(2, hc + hw + 2, ']', C(GRAY, 10));
   // the stick: where the mouse has it, in a box that springs back to the middle as the mouse lets go
   const sx = hc + hw + 18, sw = 4, held = Math.hypot(airInput(0), airInput(1)) > 0.08;
-  if (sx + sw + 2 < cols - 12) {
-    putText(r0 + 1, sx - sw - 8, TOUCH ? 'STICK' : 'MOUSE', C(held ? YEL : GRAY, held ? 14 : 10));
-    for (let r = r0; r < rows; r++) { set(r * cols + sx - sw - 1, '|', C(GRAY, 8)); set(r * cols + sx + sw + 1, '|', C(GRAY, 8)); }
-    set((r0 + 1) * cols + sx, '+', C(GRAY, 7));
-    const kx = sx + Math.round(airInput(0) * sw), ky = r0 + 1 + Math.round(airInput(1));
-    set(ky * cols + kx, 'O', C(held ? YEL : WHITE, 15));
+  if (sx + sw + 2 < wide - 12) {
+    gridText(2, sx - sw - 8, TOUCH ? 'STICK' : 'MOUSE', C(held ? YEL : GRAY, held ? 14 : 10));
+    for (let r = 1; r <= 3; r++) { gridText(r, sx - sw - 1, '|', C(GRAY, 8)); gridText(r, sx + sw + 1, '|', C(GRAY, 8)); }
+    gridText(2, sx, '+', C(GRAY, 7));
+    const kx = sx + Math.round(airInput(0) * sw), ky = 2 - Math.round(airInput(1));
+    gridText(ky, kx, 'O', C(held ? YEL : WHITE, 15));
   }
   const sixes = fighters.filter(f => f.sixed && !fighters.leaving).length;
   const blink = fract(T * 2) < 0.5, warn = burning(c) ? (c.ground ? 'FIRE' : 'FIRE  E: BAIL OUT') : sixes ? 'BANDIT 6 O\'CLOCK' : c.stalled ? 'STALL' : T_.ceil && c.z > T_.ceil - 0.5 ? 'CEILING' : !c.ground && c.vz < -1 && c.z - builtHeight(c.x, c.y, c.z) < 1.5 ? 'PULL UP' : c.dmg >= DMG_SMOKE ? 'DAMAGE' : '';
-  if (warn) putText(r0 + 1, cols - warn.length - 3, warn, C(RED, blink ? 15 : 7));
-  if (fighters.length && !fighters.leaving) { const s = `FIGHTERS ${fighters.length}`; putText(r0 + 2, cols - s.length - 3, s, C(YEL, 13)); }
+  if (warn) gridText(2, wide - warn.length - 3, warn, C(RED, blink ? 15 : 7));
+  if (fighters.length && !fighters.leaving) { const s = `FIGHTERS ${fighters.length}`; gridText(1, wide - s.length - 3, s, C(YEL, 13)); }
 }
 // the interceptors (fighters.js): what you hear about them, on the radio and otherwise
 function fighterNews(ev) {
@@ -38891,7 +38916,7 @@ function chuteFrame() {
   if (!chute.open) { // the wind
     const s = Math.round(clamp(-body.vz / 55, 0, 1) * 30);
     for (let k = 0; k < s; k++) { const x = hash(k, Math.floor(T * 12), 3) * cols | 0, y = hash(k, Math.floor(T * 12), 5) * rows | 0; set(y * cols + x, '|', C(WHITE, 6)); }
-    putText(rows - 2, 2, `ALT ${Math.round(chuteAlt())} m   ${Math.round(-body.vz * 3.6)} km/h`, C(CYAN, 14));
+    gridText(2, 2, `ALT ${Math.round(chuteAlt())} m   ${Math.round(-body.vz * 3.6)} km/h`, C(CYAN, 14));
     return;
   }
   const open = clamp((T - chute.openT) / 0.6, 0, 1), depth = Math.round(rows * 0.16 * open), hc = cols / 2;
@@ -38903,7 +38928,7 @@ function chuteFrame() {
     const x0 = hc + s * hc * 0.95, y0 = depth * (1 - 0.55 * s * s), x1 = hc + s * cols * 0.08, y1 = rows;
     for (let r = Math.ceil(y0); r < y1; r++) { const x = Math.round(x0 + (x1 - x0) * (r - y0) / (y1 - y0)); if (x >= 0 && x < cols) { const i = r * cols + x; set(i, s < 0 ? '\\' : '/', C(WHITE, 13)); FOGS[i] = FOGB[i] = 0; } }
   }
-  putText(rows - 2, 2, `ALT ${Math.round(chuteAlt())} m   down ${Math.max(0, -body.vz).toFixed(1)} m/s`, C(CYAN, 14));
+  gridText(2, 2, `ALT ${Math.round(chuteAlt())} m   down ${Math.max(0, -body.vz).toFixed(1)} m/s`, C(CYAN, 14));
 }
 // ===== the calendar: which day of the week it is, and what's on. Days tick over at midnight (and when you sleep
 // through one). Starting simple: every Saturday night, fireworks over the bay off the Sunset Pier.
@@ -40604,34 +40629,40 @@ document.addEventListener('keydown', e => {
 }, true);
 // ===== dynamic resolution (the pause menu's Dynamic resolution toggle, off by default: settings.autoRes). The renderer shades every character cell on the CPU, so a frame costs about as much as there
 // are cells. When frames run over budget the characters grow a pixel at a time (fewer, bigger cells), and shrink back
-// once there's room again. The Detail setting is the smallest size it goes to; it never grows past half as big again.
+// once there's room again. The Detail setting is the smallest size it goes to; it never grows past half as big again
+// (or past Medium's 12px, from Ultra and Extreme, which start so small that half as big again would still be slow).
 // Cost goes with 1/size^2 (a cell is wider and taller), which is how it guesses whether a size smaller would still fit.
-const DYN_RES = { step: 0, ms: 0, n: 0, over: 0, under: 0, hold: 1 };
+const DYN_RES = { step: 0, ms: 0, n: 0, over: 0, under: 0, slow: 0, hold: 1 };
 const DYN_RES_HIGH = 14.5; // ms of main-thread work a frame before it grows the cells (60 fps leaves room for the GPU and the browser)
 const DYN_RES_FIT = 11.5; // and what a size smaller must be expected to come in under before it shrinks them back
 // (off under automated tests: they expect the grid to stay the size they set)
 const dynResOn = () => settings.autoRes === true && !navigator.webdriver; // (off unless turned on)
-const dynResMax = () => Math.ceil(DETAIL[settings.detail] * 0.5);
+const dynResMax = () => Math.max(Math.ceil(DETAIL[settings.detail] * 0.5), DETAIL.medium - DETAIL[settings.detail]);
 // the world's character size: the Detail setting's, plus whatever auto resolution has added
 function worldFontSize() { return DETAIL[settings.detail] + (dynResOn() ? Math.min(DYN_RES.step, dynResMax()) : 0); }
-function dynResSettle(hold) { const s = DYN_RES; s.ms = 0; s.n = 0; s.over = s.under = 0; s.hold = hold; }
+function dynResSettle(hold) { const s = DYN_RES; s.ms = 0; s.n = 0; s.over = s.under = s.slow = 0; s.hold = hold; }
 // one frame of the world: ms of work it took, dt seconds since the last. The loop applies a new size next frame.
 function dynResSample(ms, dt) {
   const s = DYN_RES;
   if (!dynResOn()) { if (s.step) { s.step = 0; dynResSettle(1); } return; }
   if (s.hold > 0) { s.hold -= dt; return; } // (just changed size, or just started: the first frames after are slow)
-  if (!(dt > 0) || dt >= 0.05 || ms > 250) return; // (a hitch: a tab switch, a save, a garbage collection; not the steady cost)
+  if (!(dt > 0)) return;
+  s.slow = dt >= 0.05 && ms > 40 ? s.slow + 1 : 0;
+  if ((dt >= 0.05 || ms > 250) && s.slow < 5) return; // (a hitch: a tab switch, a save, a garbage collection; not the steady cost, unless it's frame after frame)
   s.ms = s.n ? s.ms + (ms - s.ms) * 0.08 : ms; s.n++;
   if (s.n < 15) return;
   const fs = worldFontSize(), smaller = (s.ms * fs * fs) / ((fs - 1) * (fs - 1));
   s.over = s.ms > DYN_RES_HIGH ? s.over + dt : 0;
   s.under = s.step > 0 && smaller < DYN_RES_FIT ? s.under + dt : 0;
-  if (s.over > 0.6 && s.step < dynResMax()) { s.step++; dynResSettle(1); } // too slow for most of a second: bigger cells
+  if (s.over > 0.6 && s.step < dynResMax()) { // too slow for most of a second: bigger cells
+    let n = 1; while (fs + n < DETAIL.high && s.ms * fs * fs / ((fs + n) * (fs + n)) > DYN_RES_HIGH) n++; // (from Ultra and Extreme, straight to a size that should fit, High at most)
+    s.step = Math.min(dynResMax(), s.step + n); dynResSettle(1);
+  }
   else if (s.under > 4) { s.step--; dynResSettle(1.5); } // comfortably fast for a while: back toward the Detail setting
 }
 // ===== pause menu: Esc (or the mouse lock being released). Freezes the game, fades the sound, and holds the
 // settings, which apply as you change them and are kept in localStorage.
-const DETAIL = { high: 10, medium: 12, low: 15 }; // character size in px: bigger characters, fewer of them, faster
+const DETAIL = { extreme: 5, ultra: 7, high: 10, medium: 12, low: 15 }; // character size in px: bigger characters, fewer of them, faster
 let pauseEl = null;
 const ASCII_CITY_DESKTOP_APP = Boolean(window.__ASCII_CITY_DESKTOP__);
 let desktopFullscreen = false, desktopFullscreenBusy = false;
@@ -40723,7 +40754,7 @@ function buildPause() {
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
-      <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
+      <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
       </section>
@@ -43371,10 +43402,11 @@ function drawCigarette() {
   const dt=clamp(T-(drawCigarette.t??T),0,.05);drawCigarette.t=T;
   if(Math.random()<dt*(1.5+cigTip*25))smokePuffs.push([tx,ty,1]);
   smokePuffs=smokePuffs.filter(p=>(p[2]-=dt*.35)>0);
+  const ph=readFS(),pw=cw*hudCells(); // (a puff's the same size however fine the world's characters)
   g.save();try{for(const p of smokePuffs){
-    p[1]-=dt*4*FS;p[0]+=Math.sin(T*3+p[1]/FS)*dt*3*cw;
-    g.globalAlpha=p[2]*.38;activityPixelEllipse(p[0],p[1],cw*.8,FS*.45,C(GRAY,12));
-    g.globalAlpha=p[2]*.18;activityPixelEllipse(p[0]+cw*.6,p[1]-FS*.3,cw*.8,FS*.35,C(WHITE,14));
+    p[1]-=dt*4*ph;p[0]+=Math.sin(T*3+p[1]/ph)*dt*3*pw;
+    g.globalAlpha=p[2]*.38;activityPixelEllipse(p[0],p[1],pw*.8,ph*.45,C(GRAY,12));
+    g.globalAlpha=p[2]*.18;activityPixelEllipse(p[0]+pw*.6,p[1]-ph*.3,pw*.8,ph*.35,C(WHITE,14));
   }}finally{g.restore();}
 }
 // the vape: a message while you hold it in, then on letting go a fat mango cloud, every wisp in its own coloured
@@ -43382,12 +43414,13 @@ function drawCigarette() {
 let cloudPuffs = [];
 function drawVapeCloud() {
   const dt = Math.min(0.05, T - (drawVapeCloud.t ?? T)); drawVapeCloud.t = T;
+  const ph = readFS(), pw = cw * hudCells();
   if (fx.vape > 0) msgText = 'Holding it in... ' + '#'.repeat(Math.ceil(fx.vape * 4)), msgT = 0.3;
   if (fx.cloud > 0) { // just let it out
     const n = Math.round(20 + fx.cloud * 70), big = fx.cloud;
     for (let k = 0; k < n; k++) {
       const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, sp = (6 + Math.random() * 16) * (0.5 + big * 0.5);
-      cloudPuffs.push([cv.width / 2 + (Math.random() - 0.5) * cw * 6, cv.height - FS * 2, Math.cos(ang) * sp * cw, Math.sin(ang) * sp * FS * 0.8, 1 + big * 0.5]);
+      cloudPuffs.push([cv.width / 2 + (Math.random() - 0.5) * pw * 6, cv.height - ph * 2, Math.cos(ang) * sp * pw, Math.sin(ang) * sp * ph * 0.8, 1 + big * 0.5]);
     }
     say(fx.cloud > 2.5 ? 'You blow out an enormous cloud of mango.' : fx.cloud > 1.2 ? 'A fat cloud of mango vapour rolls out.' : 'A little puff of mango.', 2.5);
     hazeExhale(fx.cloud, 'vape'); // (and it hangs in the air)
@@ -43398,11 +43431,11 @@ function drawVapeCloud() {
   g.font = FS + 'px monospace';
   cloudPuffs = cloudPuffs.filter(p => (p[4] -= dt * 0.75) > 0); // (gone in a couple of seconds: then it's the cloud out in the world you see)
   for (const p of cloudPuffs) {
-    p[0] += p[2] * dt; p[1] += p[3] * dt; p[2] *= 1 - dt * 0.8; p[3] = p[3] * (1 - dt * 0.8) - FS * dt * 0.6; // slowing, drifting up
+    p[0] += p[2] * dt; p[1] += p[3] * dt; p[2] *= 1 - dt * 0.8; p[3] = p[3] * (1 - dt * 0.8) - ph * dt * 0.6; // slowing, drifting up
     const x = Math.round(p[0] / cw) * cw, y = Math.round(p[1] / FS) * FS, f = Math.min(1, p[4]);
     g.save();g.globalAlpha=f*.28;
-    activityPixelEllipse(x+cw*.5,y+FS*.5,cw*1.2,FS*.7,C(WARM,12));
-    g.globalAlpha=f*.16;activityPixelEllipse(x+cw*.6,y+FS*.4,cw*.65,FS*.4,C(YEL,14));g.restore();
+    activityPixelEllipse(x+pw*.5,y+ph*.5,pw*1.2,ph*.7,C(WARM,12));
+    g.globalAlpha=f*.16;activityPixelEllipse(x+pw*.6,y+ph*.4,pw*.65,ph*.4,C(YEL,14));g.restore();
   }
 }
 // the yo-yo out on its string (see yoyo in goods.js), at the world's own character size: hanging from your hand,
@@ -46348,19 +46381,19 @@ function drawRevolver(it) {
 function drawGunHud() {
   const it = heldGun();
   if (it && handheldMode() && !game) {
-    const x = cols / 2 * cw, y = (rows >> 1) * FS, moving = K.KeyW || K.KeyS || K.KeyA || K.KeyD;
-    const spread = cw * (1.2 - gunAim() * 0.45 + gun.kick * 2.5 + (moving ? 0.6 : 0));
+    const x = cols / 2 * cw, y = (rows >> 1) * FS, fs = readFS(), w = cw * hudCells(), moving = K.KeyW || K.KeyS || K.KeyA || K.KeyD;
+    const spread = w * (1.2 - gunAim() * 0.45 + gun.kick * 2.5 + (moving ? 0.6 : 0));
     const on = mode !== 'room' && aimingAt(); // (red when somebody's in it)
-    g.font = FS + 'px monospace'; g.lineJoin = 'round'; g.lineWidth = Math.max(2, FS * 0.16); g.strokeStyle = 'rgba(0,0,0,0.85)';
+    g.font = fs + 'px monospace'; g.lineJoin = 'round'; g.lineWidth = Math.max(2, fs * 0.16); g.strokeStyle = 'rgba(0,0,0,0.85)';
     g.fillStyle = on ? '#f44' : 'rgba(255,255,255,0.92)';
-    for (const [ch, ox, oy] of [['-', -spread - cw * 0.5, -FS * 0.5], ['-', spread - cw * 0.5, -FS * 0.5], ['|', -cw * 0.5, -FS * 0.5 - spread * 0.8], ['|', -cw * 0.5, -FS * 0.5 + spread * 0.8], ['.', -cw * 0.5, -FS * 0.75]]) {
+    for (const [ch, ox, oy] of [['-', -spread - w * 0.5, -fs * 0.5], ['-', spread - w * 0.5, -fs * 0.5], ['|', -w * 0.5, -fs * 0.5 - spread * 0.8], ['|', -w * 0.5, -fs * 0.5 + spread * 0.8], ['.', -w * 0.5, -fs * 0.75]]) {
       g.strokeText(ch, x + ox, y + oy); g.fillText(ch, x + ox, y + oy);
     }
     // the cylinder: a round for each, under the crosshair to the right, and what's left in the boxes
     const loaded = 'o'.repeat(it.uses) + '.'.repeat(CYLINDER - it.uses);
     const txt = gun.reload > 0 ? 'reloading' : `${loaded}  ${ammoLeft()}`;
     g.fillStyle = it.uses ? 'rgba(255,220,120,0.9)' : '#f66';
-    g.strokeText(txt, x + cw * 3, y + FS * 1.6); g.fillText(txt, x + cw * 3, y + FS * 1.6);
+    g.strokeText(txt, x + w * 3, y + fs * 1.6); g.fillText(txt, x + w * 3, y + fs * 1.6);
   }
   const flash = Math.max(0, 1 - (T - gun.lastShotT) / 0.07);
   if (flash > 0) { // the street lit up for an instant
@@ -47456,7 +47489,7 @@ function gameFrameColor(g){return game.kind==='arcade'?NEON[ARCADE_GAMES.indexOf
 const gameBezel = () => TOUCH ? 1 : 3; // characters of frame down each side (a phone hasn't the width to spare)
 function gameFS(g,layout=minigamePresentation(g)) {
   const ratio=cw/FS;
-  return clamp(Math.floor(Math.min(TOUCH?40:DETAIL[settings.detail],layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
+  return clamp(Math.floor(Math.min(TOUCH?40:Math.max(HUD_MIN_FS,DETAIL[settings.detail]),layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
 }
 // what the screen says to press: on a phone, the buttons' names
 // (on a phone: what the buttons are called. UP is the Mahjong! button only at the mahjong table; lockpicking's HOLD UP
@@ -68318,21 +68351,22 @@ function netSeen(vx, vy, z0, h, depth, radius) { // is anything nearer than thei
   return false;
 }
 function netBubbleAt(x, y, lines, alpha) {
-  g.font = FS + 'px monospace';
-  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 12, h = lines.length * FS + 8, left = clamp(x - w / 2, 2, cv.width - w - 2), top = y - h - 6;
+  const fs = readFS();
+  g.font = fs + 'px monospace';
+  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 12, h = lines.length * fs + 8, left = clamp(x - w / 2, 2, cv.width - w - 2), top = y - h - 6;
   g.globalAlpha = alpha;
   g.fillStyle = 'rgba(8,10,12,0.88)'; g.fillRect(left, top, w, h);
   g.strokeStyle = '#cdd'; g.lineWidth = 1; g.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
   g.fillStyle = '#cdd'; g.fillText('v', clamp(x, left + 4, left + w - 12) - g.measureText('v').width / 2, top + h - 4);
-  g.fillStyle = '#fff'; lines.forEach((l, k) => g.fillText(l, left + 6, top + 4 + k * FS));
+  g.fillStyle = '#fff'; lines.forEach((l, k) => g.fillText(l, left + 6, top + 4 + k * fs));
   g.globalAlpha = 1;
   return top;
 }
 function netOverlay() {
   if (!net.on && !net.chat.length) return;
-  const now = netNow(), inRoom = mode === 'room';
+  const now = netNow(), inRoom = mode === 'room', fs = readFS();
   if (net.on) {
-    g.font = FS + 'px monospace';
+    g.font = fs + 'px monospace';
     for (const p of net.peers.values()) {
       const s = p.view;
       if (!p.hello || p.mismatch || !p.drawn || !s) continue;
@@ -68348,13 +68382,13 @@ function netOverlay() {
       const tag = p.tagName + (s.peaceful ? ' ~' : '') + (s.away ? ' (paused)' : '') + (s.stars ? ' ' + '*'.repeat(s.stars) : '');
       if (fade > 0.05) { // the name: small, over their head
         const w = g.measureText(tag).width;
-        g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - FS - 2, w + 6, FS + 2);
-        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - FS);
+        g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - fs - 2, w + 6, fs + 2);
+        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - fs);
         let tx = x - w / 2 + g.measureText(p.tagName).width;
-        if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - FS); tx += g.measureText(' ~').width; } // (peaceful)
-        if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - FS); tx += g.measureText(' (paused)').width; }
-        if (s.stars) { g.fillStyle = '#f55'; g.fillText(' ' + '*'.repeat(s.stars), tx, y - FS); }
-        g.globalAlpha = 1; tagTop = y - FS - 2;
+        if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - fs); tx += g.measureText(' ~').width; } // (peaceful)
+        if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - fs); tx += g.measureText(' (paused)').width; }
+        if (s.stars) { g.fillStyle = '#f55'; g.fillText(' ' + '*'.repeat(s.stars), tx, y - fs); }
+        g.globalAlpha = 1; tagTop = y - fs - 2;
       }
       if (p.bubble && p.bubble.until > now && (inRoom || head.depth < 20)) netBubbleAt(x, tagTop, p.bubble.lines, clamp((p.bubble.until - now) * 2, 0, 1) * Math.max(0.35, fade));
     }
@@ -68368,7 +68402,7 @@ function netOverlay() {
   // the log, bottom left: the last few lines for a while after they come in; everything recent while you're typing
   const typing = netTyping(), keep = typing ? 14 : 6, recent = net.chat.filter(m => typing || now - m.t < 12).slice(-keep);
   if (!recent.length) return;
-  g.font = FS + 'px monospace';
+  g.font = fs + 'px monospace';
   const maxW = Math.min(560, cv.width - 24), bottom = cv.height - (typing ? 48 : Math.max(96, cv.height * 0.18));
   const rowsOut = [];
   for (const m of recent) {
@@ -68377,9 +68411,9 @@ function netOverlay() {
   }
   rowsOut.splice(0, Math.max(0, rowsOut.length - keep - 2));
   rowsOut.forEach((row, k) => {
-    const y = bottom - (rowsOut.length - k) * (FS + 2), age = now - row.m.t, alpha = typing ? 1 : clamp((12 - age) / 2, 0, 1);
+    const y = bottom - (rowsOut.length - k) * (fs + 2), age = now - row.m.t, alpha = typing ? 1 : clamp((12 - age) / 2, 0, 1);
     g.globalAlpha = alpha;
-    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(4, y - 1, g.measureText(row.l).width + 8, FS + 2);
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(4, y - 1, g.measureText(row.l).width + 8, fs + 2);
     if (row.first && row.m.who) {
       const name = row.m.who + ': ';
       g.fillStyle = row.m.col; g.fillText(name, 8, y);

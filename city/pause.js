@@ -1,6 +1,6 @@
 // ===== pause menu: Esc (or the mouse lock being released). Freezes the game, fades the sound, and holds the
 // settings, which apply as you change them and are kept in localStorage.
-const DETAIL = { high: 10, medium: 12, low: 15 }; // character size in px: bigger characters, fewer of them, faster
+const DETAIL = { extreme: 5, ultra: 7, high: 10, medium: 12, low: 15 }; // character size in px: bigger characters, fewer of them, faster
 let pauseEl = null;
 const ASCII_CITY_DESKTOP_APP = Boolean(window.__ASCII_CITY_DESKTOP__);
 let desktopFullscreen = false, desktopFullscreenBusy = false;
@@ -92,7 +92,7 @@ function buildPause() {
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
-      <div class="row"><span>Detail</span><div class="opts">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
+      <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('help', 'Help line')}
       </section>

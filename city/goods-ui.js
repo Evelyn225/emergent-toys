@@ -400,10 +400,11 @@ function drawCigarette() {
   const dt=clamp(T-(drawCigarette.t??T),0,.05);drawCigarette.t=T;
   if(Math.random()<dt*(1.5+cigTip*25))smokePuffs.push([tx,ty,1]);
   smokePuffs=smokePuffs.filter(p=>(p[2]-=dt*.35)>0);
+  const ph=readFS(),pw=cw*hudCells(); // (a puff's the same size however fine the world's characters)
   g.save();try{for(const p of smokePuffs){
-    p[1]-=dt*4*FS;p[0]+=Math.sin(T*3+p[1]/FS)*dt*3*cw;
-    g.globalAlpha=p[2]*.38;activityPixelEllipse(p[0],p[1],cw*.8,FS*.45,C(GRAY,12));
-    g.globalAlpha=p[2]*.18;activityPixelEllipse(p[0]+cw*.6,p[1]-FS*.3,cw*.8,FS*.35,C(WHITE,14));
+    p[1]-=dt*4*ph;p[0]+=Math.sin(T*3+p[1]/ph)*dt*3*pw;
+    g.globalAlpha=p[2]*.38;activityPixelEllipse(p[0],p[1],pw*.8,ph*.45,C(GRAY,12));
+    g.globalAlpha=p[2]*.18;activityPixelEllipse(p[0]+pw*.6,p[1]-ph*.3,pw*.8,ph*.35,C(WHITE,14));
   }}finally{g.restore();}
 }
 // the vape: a message while you hold it in, then on letting go a fat mango cloud, every wisp in its own coloured
@@ -411,12 +412,13 @@ function drawCigarette() {
 let cloudPuffs = [];
 function drawVapeCloud() {
   const dt = Math.min(0.05, T - (drawVapeCloud.t ?? T)); drawVapeCloud.t = T;
+  const ph = readFS(), pw = cw * hudCells();
   if (fx.vape > 0) msgText = 'Holding it in... ' + '#'.repeat(Math.ceil(fx.vape * 4)), msgT = 0.3;
   if (fx.cloud > 0) { // just let it out
     const n = Math.round(20 + fx.cloud * 70), big = fx.cloud;
     for (let k = 0; k < n; k++) {
       const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.6, sp = (6 + Math.random() * 16) * (0.5 + big * 0.5);
-      cloudPuffs.push([cv.width / 2 + (Math.random() - 0.5) * cw * 6, cv.height - FS * 2, Math.cos(ang) * sp * cw, Math.sin(ang) * sp * FS * 0.8, 1 + big * 0.5]);
+      cloudPuffs.push([cv.width / 2 + (Math.random() - 0.5) * pw * 6, cv.height - ph * 2, Math.cos(ang) * sp * pw, Math.sin(ang) * sp * ph * 0.8, 1 + big * 0.5]);
     }
     say(fx.cloud > 2.5 ? 'You blow out an enormous cloud of mango.' : fx.cloud > 1.2 ? 'A fat cloud of mango vapour rolls out.' : 'A little puff of mango.', 2.5);
     hazeExhale(fx.cloud, 'vape'); // (and it hangs in the air)
@@ -427,11 +429,11 @@ function drawVapeCloud() {
   g.font = FS + 'px monospace';
   cloudPuffs = cloudPuffs.filter(p => (p[4] -= dt * 0.75) > 0); // (gone in a couple of seconds: then it's the cloud out in the world you see)
   for (const p of cloudPuffs) {
-    p[0] += p[2] * dt; p[1] += p[3] * dt; p[2] *= 1 - dt * 0.8; p[3] = p[3] * (1 - dt * 0.8) - FS * dt * 0.6; // slowing, drifting up
+    p[0] += p[2] * dt; p[1] += p[3] * dt; p[2] *= 1 - dt * 0.8; p[3] = p[3] * (1 - dt * 0.8) - ph * dt * 0.6; // slowing, drifting up
     const x = Math.round(p[0] / cw) * cw, y = Math.round(p[1] / FS) * FS, f = Math.min(1, p[4]);
     g.save();g.globalAlpha=f*.28;
-    activityPixelEllipse(x+cw*.5,y+FS*.5,cw*1.2,FS*.7,C(WARM,12));
-    g.globalAlpha=f*.16;activityPixelEllipse(x+cw*.6,y+FS*.4,cw*.65,FS*.4,C(YEL,14));g.restore();
+    activityPixelEllipse(x+pw*.5,y+ph*.5,pw*1.2,ph*.7,C(WARM,12));
+    g.globalAlpha=f*.16;activityPixelEllipse(x+pw*.6,y+ph*.4,pw*.65,ph*.4,C(YEL,14));g.restore();
   }
 }
 // the yo-yo out on its string (see yoyo in goods.js), at the world's own character size: hanging from your hand,

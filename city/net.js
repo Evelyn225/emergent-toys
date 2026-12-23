@@ -1552,21 +1552,22 @@ function netSeen(vx, vy, z0, h, depth, radius) { // is anything nearer than thei
   return false;
 }
 function netBubbleAt(x, y, lines, alpha) {
-  g.font = FS + 'px monospace';
-  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 12, h = lines.length * FS + 8, left = clamp(x - w / 2, 2, cv.width - w - 2), top = y - h - 6;
+  const fs = readFS();
+  g.font = fs + 'px monospace';
+  const w = Math.max(...lines.map(l => g.measureText(l).width)) + 12, h = lines.length * fs + 8, left = clamp(x - w / 2, 2, cv.width - w - 2), top = y - h - 6;
   g.globalAlpha = alpha;
   g.fillStyle = 'rgba(8,10,12,0.88)'; g.fillRect(left, top, w, h);
   g.strokeStyle = '#cdd'; g.lineWidth = 1; g.strokeRect(left + 0.5, top + 0.5, w - 1, h - 1);
   g.fillStyle = '#cdd'; g.fillText('v', clamp(x, left + 4, left + w - 12) - g.measureText('v').width / 2, top + h - 4);
-  g.fillStyle = '#fff'; lines.forEach((l, k) => g.fillText(l, left + 6, top + 4 + k * FS));
+  g.fillStyle = '#fff'; lines.forEach((l, k) => g.fillText(l, left + 6, top + 4 + k * fs));
   g.globalAlpha = 1;
   return top;
 }
 function netOverlay() {
   if (!net.on && !net.chat.length) return;
-  const now = netNow(), inRoom = mode === 'room';
+  const now = netNow(), inRoom = mode === 'room', fs = readFS();
   if (net.on) {
-    g.font = FS + 'px monospace';
+    g.font = fs + 'px monospace';
     for (const p of net.peers.values()) {
       const s = p.view;
       if (!p.hello || p.mismatch || !p.drawn || !s) continue;
@@ -1582,13 +1583,13 @@ function netOverlay() {
       const tag = p.tagName + (s.peaceful ? ' ~' : '') + (s.away ? ' (paused)' : '') + (s.stars ? ' ' + '*'.repeat(s.stars) : '');
       if (fade > 0.05) { // the name: small, over their head
         const w = g.measureText(tag).width;
-        g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - FS - 2, w + 6, FS + 2);
-        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - FS);
+        g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - fs - 2, w + 6, fs + 2);
+        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - fs);
         let tx = x - w / 2 + g.measureText(p.tagName).width;
-        if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - FS); tx += g.measureText(' ~').width; } // (peaceful)
-        if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - FS); tx += g.measureText(' (paused)').width; }
-        if (s.stars) { g.fillStyle = '#f55'; g.fillText(' ' + '*'.repeat(s.stars), tx, y - FS); }
-        g.globalAlpha = 1; tagTop = y - FS - 2;
+        if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - fs); tx += g.measureText(' ~').width; } // (peaceful)
+        if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - fs); tx += g.measureText(' (paused)').width; }
+        if (s.stars) { g.fillStyle = '#f55'; g.fillText(' ' + '*'.repeat(s.stars), tx, y - fs); }
+        g.globalAlpha = 1; tagTop = y - fs - 2;
       }
       if (p.bubble && p.bubble.until > now && (inRoom || head.depth < 20)) netBubbleAt(x, tagTop, p.bubble.lines, clamp((p.bubble.until - now) * 2, 0, 1) * Math.max(0.35, fade));
     }
@@ -1602,7 +1603,7 @@ function netOverlay() {
   // the log, bottom left: the last few lines for a while after they come in; everything recent while you're typing
   const typing = netTyping(), keep = typing ? 14 : 6, recent = net.chat.filter(m => typing || now - m.t < 12).slice(-keep);
   if (!recent.length) return;
-  g.font = FS + 'px monospace';
+  g.font = fs + 'px monospace';
   const maxW = Math.min(560, cv.width - 24), bottom = cv.height - (typing ? 48 : Math.max(96, cv.height * 0.18));
   const rowsOut = [];
   for (const m of recent) {
@@ -1611,9 +1612,9 @@ function netOverlay() {
   }
   rowsOut.splice(0, Math.max(0, rowsOut.length - keep - 2));
   rowsOut.forEach((row, k) => {
-    const y = bottom - (rowsOut.length - k) * (FS + 2), age = now - row.m.t, alpha = typing ? 1 : clamp((12 - age) / 2, 0, 1);
+    const y = bottom - (rowsOut.length - k) * (fs + 2), age = now - row.m.t, alpha = typing ? 1 : clamp((12 - age) / 2, 0, 1);
     g.globalAlpha = alpha;
-    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(4, y - 1, g.measureText(row.l).width + 8, FS + 2);
+    g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(4, y - 1, g.measureText(row.l).width + 8, fs + 2);
     if (row.first && row.m.who) {
       const name = row.m.who + ': ';
       g.fillStyle = row.m.col; g.fillText(name, 8, y);

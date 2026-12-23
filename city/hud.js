@@ -1,6 +1,20 @@
 // a readout over the view: its letters stay out of the fog (the street behind them doesn't)
 let hudReadouts=[];
-const dashText = (r, c, s, col) => { if(uiScale()!==1){hudReadouts.push({r,c,s,col,fs:FS,width:cw,rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
+// Text you have to read is never smaller than this (px), however small the world's characters (Detail: Ultra, Extreme)
+const HUD_MIN_FS = 10;
+const readFS = () => Math.max(HUD_MIN_FS, FS);
+// how many of the world's cells make one readable one: 1 from High down. Dashboards, instruments and the like, which
+// are painted in the grid by the row, are this many times as many rows deep, so they stay the size they were
+const hudCells = () => readFS() / FS;
+const dashRows = () => Math.round(DASH_ROWS * hudCells());
+// text in the grid, by readable cells: `up` rows up from the foot of the screen, c columns from the left. In the grid
+// itself while its characters can be read, over the frame (hud()) when they're too small
+function gridText(up, c, s, col) {
+  const k = hudCells();
+  if (k === 1) return putText(rows - up, c, s, col);
+  if (s.trim()) hudReadouts.push({ s, col, px: c * cw * k, py: (rows - up * k) * FS, fs: FS * k });
+}
+const dashText = (r, c, s, col) => { if(uiScale()!==1||hudCells()!==1){hudReadouts.push({r,c,s,col,fs:readFS(),width:cw*hudCells(),rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
 // rows at the foot of the screen the bonnet and dashboard take from the driver's seat (the prompt and a fire on the bonnet sit above them)
 const DASH_ROWS = 8;
 // ---- rain on the windscreen, from the front seat: drops landing on the glass (more of them the faster you go, and
@@ -11,7 +25,7 @@ const wiper = { a: 0, t: 0, lastT: 0, wet: 0 }; // a: 0 parked .. 1 up at the fa
 const WIPE_ARC = 2.4; // radians a blade swings through
 function windscreenRain(c) {
   const dt = clamp(T - wiper.lastT, 0, 0.1); wiper.lastT = T;
-  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - DASH_ROWS;
+  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - dashRows();
   wiper.wet = fall > 0.04 ? 1 : Math.max(0, wiper.wet - dt / 20); // (keep wiping a little after it stops)
   let n = fall * (75 + Math.abs(c.v) * 35) * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
   for (let k = 0; k < n; k++) { if (SCREEN_DROPS.length >= SCREEN_DROPS_MAX) SCREEN_DROPS.shift(); SCREEN_DROPS.push({ x: Math.random() * cols, y: Math.random() * top, size: Math.random(), snow: snow > rain }); }
@@ -52,18 +66,18 @@ function dash() {
   carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
   if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
     windscreenRain(c);
-    const top = rows - DASH_ROWS, cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
-    const wr = Math.max(10, cols * .14), wy = rows - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
+    const k = hudCells(), top = rows - dashRows(), cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
+    const wr = Math.max(10, cols * .14), wy = DASH_ROWS - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
     for (let r = top; r < rows; r++) for (let x = 0; x < cols; x++) {
-      const i = r * cols + x, dx = (x - cx) / cols;
+      const i = r * cols + x, dx = (x - cx) / cols, q = (r - top + .5) / k - .5, band = Math.floor((r - top) / k); // (q, band: how far down it, in readable rows)
       let bg = NONE;
-      if (r === top) { if (Math.abs(dx) < .34) bg = C(c.body, 3.5 + lit * 4 - Math.abs(dx) * 6 + (Math.abs(dx) < .012 ? 1.2 : 0)); } // the bonnet's crown, the sky along its crease
-      else if (r === top + 1) bg = C(c.body, 2.6 + lit * 3.2 - Math.abs(dx) * 5 + (Math.abs(Math.abs(dx) - .34) < .008 ? 1.2 : 0)); // its shoulders, falling away to the wings
-      else if (r === top + 2) bg = C(GRAY, 2.2 + lit * .6); // the dashboard's top, catching the light
-      else bg = C(GRAY, .9 - (r - top) * .06); // the dashboard, darker toward you
-      if (mode === 'drive' && r > top + 1) {
-        const ex = (x - cx) / wr, ey = (r - wy) / wh, d = Math.hypot(ex, ey);
-        for (const sx of [-.4, .4]) { const dd = Math.hypot(((x - cx) / wr - sx) / .2, (r - (top + 3.6)) / 1.25); if (dd < 1) bg = dd > .7 ? C(GRAY, 3.5 + lit * .5) : C(glow > .3 ? CYAN : GRAY, glow > .3 ? 4 + glow * 3 : 2); } // two dials behind the wheel: a bright bezel, the face lit after dark
+      if (band === 0) { if (Math.abs(dx) < .34) bg = C(c.body, 3.5 + lit * 4 - Math.abs(dx) * 6 + (Math.abs(dx) < .012 ? 1.2 : 0)); } // the bonnet's crown, the sky along its crease
+      else if (band === 1) bg = C(c.body, 2.6 + lit * 3.2 - Math.abs(dx) * 5 + (Math.abs(Math.abs(dx) - .34) < .008 ? 1.2 : 0)); // its shoulders, falling away to the wings
+      else if (band === 2) bg = C(GRAY, 2.2 + lit * .6); // the dashboard's top, catching the light
+      else bg = C(GRAY, .9 - q * .06); // the dashboard, darker toward you
+      if (mode === 'drive' && band > 1) {
+        const ex = (x - cx) / wr, ey = (q - wy) / wh, d = Math.hypot(ex, ey);
+        for (const sx of [-.4, .4]) { const dd = Math.hypot(((x - cx) / wr - sx) / .2, (q - 3.6) / 1.25); if (dd < 1) bg = dd > .7 ? C(GRAY, 3.5 + lit * .5) : C(glow > .3 ? CYAN : GRAY, glow > .3 ? 4 + glow * 3 : 2); } // two dials behind the wheel: a bright bezel, the face lit after dark
         if (Math.abs(d - 1) < .1) bg = C(GRAY, ey < -.8 ? 4.5 + lit : 2.6); // the rim, lit along its top
         else if (d < .24) bg = C(GRAY, d < .1 ? 5 + lit : 3); // the hub and its boss
         else if (d < 1 && Math.abs(ey + .12) < .09) bg = C(GRAY, 2.4); // the spokes out to each side
@@ -452,13 +466,14 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   drawCenterDot();
-  const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.min(worldFS,DETAIL[settings.detail])*uiScale());g.font=FS+'px monospace';
+  const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.max(HUD_MIN_FS,Math.min(worldFS,DETAIL[settings.detail]))*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
   try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
+    if(q.px!==undefined){g.font=q.fs+'px monospace';g.fillStyle=PAL[q.col];g.fillText(q.s,q.px,q.py);continue;} // (gridText: placed already)
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
-    const x=q.c>q.cols/2?cv.width-width-3*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;
+    const x=q.c>q.cols/2?cv.width-width-(q.cols-q.c-q.s.length)*q.width*uiScale():q.c*q.width*uiScale(),y=q.r>q.rows/2?cv.height-(q.rows-q.r)*size:q.r*size;
     g.fillStyle=PAL[q.col];g.fillText(q.s,Math.max(4,x),y);
   }
   g.font=font;
@@ -521,7 +536,7 @@ function drawHudInformation(worldFS){
   }
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
-  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? rows - 5 : rows - DASH_ROWS - 1) : mode === 'air' ? rows - 5 : rows - 2) * worldFS, hotbarTop - 8);
+  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);

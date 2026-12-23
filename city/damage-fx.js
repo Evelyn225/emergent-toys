@@ -146,7 +146,7 @@ function damageDash() {
   if (fire && !chaseOn) for (let x = 0; x < cols; x++) { // flames over the hood, flickering
     const h = Math.floor((0.5 + 0.5 * Math.sin(x * 0.7 + T * 11)) * (1 + Math.sin(x * 0.23 - T * 3)) * 2), mid = Math.abs(x - cols / 2) < cols * 0.3;
     if (!mid) continue;
-    const b0 = rows - DASH_ROWS - 1; // (just above the bonnet)
+    const b0 = rows - dashRows() - 1; // (just above the bonnet)
     for (let r = b0; r > b0 - h; r--) { const i = r * cols + x; BG[i]=C(r===b0?ORANGE:YEL,r===b0?9+h:13);set(i,' ',0); FOGS[i] = FOGB[i] = 0; }
   }
 }
@@ -199,11 +199,20 @@ function tyreSmoke(c, sp) {
 // the rev counter: ten cells lit from the left with the revs, green, then yellow, red near the redline (flashing on
 // the limiter)
 function tachoBar(r, c0, car) {
+  if (hudCells() !== 1) return tachoBarOver(r, c0, car);
   const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
   if (r < 0 || r >= rows) return;
   for (let k = 0; k < n && c0 + k < cols; k++) {
     const i = r * cols + c0 + k, f = (k + 1) / n, on = f <= x + 0.05;
     set(i, ' ', 0); BG[i] = on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2); FOGB[i] = FOGS[i] = 0;
+  }
+}
+// the same when the grid's cells are too small to go by (Detail: Ultra, Extreme): blocks over the frame, beside dashText's
+function tachoBarOver(r, c0, car) {
+  const E = carEngine(car), n = 10, x = clamp((car.rpm || E.idle) / E.red, 0, 1), cut = car.cutT > T && fract(T * 8) < 0.5;
+  for (let k = 0; k < n; k++) {
+    const f = (k + 1) / n, on = f <= x + 0.05;
+    hudReadouts.push({ r, c: c0 + k, s: '\u2588', col: on ? C(f > 0.9 ? RED : f > 0.7 ? YEL : GREEN, cut ? 6 : 12) : C(GRAY, 2), fs: readFS(), width: cw * hudCells(), rows, cols });
   }
 }
 // the dash: what's under you, a moment after you're off it (from damageDash, a row above its own)
