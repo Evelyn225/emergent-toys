@@ -305,7 +305,7 @@ function drawHeldBig() {
   const onFoot = handheldMode();
   if (onFoot && fx.smoke > 0) drawCigarette();
   drawVapeCloud();
-  const it = heldItem();
+  const it = houseDoorHeld() ? null : heldItem(); // (on the wall, not in your hand: house-door.js)
   const rodAfloat = it && ITEMS[it.id].rod && afloat() && !third; // (fishing from a boat: the rod, nothing else)
   if (!it || !(onFoot || rodAfloat) || it.id === 'iceskates' && iceSkatesOn() || fx.skating && (it.id === 'skateboard' || skateCamOn())) return;
   if (ITEMS[it.id].kind === 'gun') {
@@ -562,7 +562,7 @@ const ITEM_SIZE = {
   lemon:.10,rawchicken:.26,mince:.20,bacon:.24,tofu:.14,
   fishstick:.30,fishsandwich:.18,grilledcheese:.16,toast:.14,homeburger:.14,skewers:.30,roastchicken:.32,
   ball:.22,umbrella:.85,newspaper:.40,flowers:.45,telescope:.27,camera:.12,harmonica:.10,scarf:.6,programme:.3,
-  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,
+  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,housedoor:.5,spareyou:1.5,
   jadebangle:.075,jadedragon:.18,sharkplush:.55,plushcat:.30,plushbear:.35,snowglobe:.12,
   sparklers:.28,pipe:.15,ammo:.13,knife:.22,joint:.10,
 
@@ -651,7 +651,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -674,7 +674,7 @@ function shopBuy(id) {
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
   if (ok && id === 'kidneysell') { closeShop(); say(line, 8); wakeT = 3; fade = 1; saveGame(); return; } // (you come round: actions.js stepWake)
   if (ok) backshopSold(id); // (backroom-shop-ui.js)
-  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, ok && id === 'kidney' ? shopCtx.stock.filter(i => i !== id) : shopCtx.stock, shopCtx.vendor); // refresh (money changed; and there was only the one kidney)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, ok && (id === 'kidney' || id === 'spareyou') ? shopCtx.stock.filter(i => i !== id) : shopCtx.stock, shopCtx.vendor); // refresh (money changed; and there was only the one kidney, or you)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);
@@ -740,6 +740,7 @@ function panelKey(e) {
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
+  if (houseDoorPanelKey(e)) return true; // (which home: house-door.js)
   if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;

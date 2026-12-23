@@ -1,7 +1,7 @@
 // ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
 // hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
 // What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
-// lift, and next Tuesday.
+// lift, a door that opens into your home (house-door.js), a spare of you (spare-you.js), and next Tuesday.
 // A few things off the night market too, different ones every day, at the market's prices, and your kidney if you've sold
 // it (kidney.js). And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
 // extra-floor.js.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
@@ -10,9 +10,11 @@ Object.assign(ITEMS, {
   plaintin: { name: 'unlabeled tin', label: 'tin, no label', price: 2, kind: 'food', uses: 1, fill: 100 },
   quietjar: { name: 'jar of quiet', label: 'quiet, 1 jar', price: 15, kind: 'toy', uses: 1 },
   liftbutton: { name: 'lift button', label: 'lift button', price: 60, kind: 'toy', uses: 1 }, // (extra-floor.js)
+  housedoor: { name: 'folded door', label: 'door, folded', price: 120, kind: 'gear' },
+  spareyou: { name: 'spare you', label: 'you, spare', price: 300, kind: 'gear' },
   tuesday: { name: 'Tuesday', price: 200, kind: 'day' }, // (nothing to carry: it's Tuesday)
 });
-const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tuesday'];
+const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tuesday', 'housedoor', 'spareyou'];
 const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
 // 9 to 5, Monday to Friday
 const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
@@ -21,7 +23,8 @@ const BACKSHOP_MARKET_N = 3;
 const backshopMarket = (day = dayNum) => ['STREET FOOD', 'CHARMS', 'CURIOS'].flatMap(w => STOCK_WORD[w]).map((id, k) => [hash(day, k, 611), id]).sort((p, q) => p[0] - q[0]).slice(0, BACKSHOP_MARKET_N).map(e => e[1]);
 // (a day can't be sold when the clock is everybody's)
 const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) =>
-  [...BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared), ...backshopMarket(), ...(kidneyForSale() ? ['kidney'] : [])];
+  [...BACKSHOP_STOCK.filter(id => (id !== 'tuesday' || !shared) && (id !== 'spareyou' || !inv.some(it => it.id === id))), // (one spare each)
+    ...backshopMarket(), ...(kidneyForSale() ? ['kidney'] : [])];
 
 // ---- Tuesday: the next one, 9:00, and never today's
 function backshopTuesday() {
@@ -45,6 +48,8 @@ function backshopUse(it, near) {
   }
   if (it.id === 'quietjar') { quietUntil = T + QUIET_T; removeHeld(); return ['You open the jar.', null]; }
   if (it.id === 'liftbutton') return extraPress();
+  if (it.id === 'housedoor') return houseDoorPress();
+  if (it.id === 'spareyou') return ['It\'s asleep. It looks well.', null];
   return null;
 }
 

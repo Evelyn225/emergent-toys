@@ -11033,7 +11033,7 @@ function useHeld(near) {
     case 'ball':
       if (near.indoors) return ['Not in here.', null];
       kickBall(near.x, near.y, near.a); removeHeld(); return ['You punt the ball down the street.', 'kick'];
-    case 'ownumbrella': case 'quietjar': case 'liftbutton': return backshopUse(it, near); // (backroom-shop.js)
+    case 'ownumbrella': case 'quietjar': case 'liftbutton': case 'housedoor': case 'spareyou': return backshopUse(it, near); // (backroom-shop.js)
     case 'umbrella': return [near.rain > 0.3 ? 'You hold the umbrella up against the rain.' : 'You twirl the umbrella. It isn\'t raining.', null];
     case 'book': return [pick(BOOK_LINES), 'page'];
     case 'newspaper': return [`Headline: ${pick(near.headlines)}`, 'page'];
@@ -14192,7 +14192,7 @@ function newsGossip() {
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8, kidney: 6 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js. kidney: kidney.js)
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8, kidney: 6, spare: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js. kidney: kidney.js. spare: spare-you.js)
 const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
@@ -14568,7 +14568,7 @@ function kidneyLoad(d) { kidney.sold = Number.isInteger(d?.sold) ? d.sold : null
 // ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
 // hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
 // What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
-// lift, and next Tuesday.
+// lift, a door that opens into your home (house-door.js), a spare of you (spare-you.js), and next Tuesday.
 // A few things off the night market too, different ones every day, at the market's prices, and your kidney if you've sold
 // it (kidney.js). And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
 // extra-floor.js.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
@@ -14577,9 +14577,11 @@ Object.assign(ITEMS, {
   plaintin: { name: 'unlabeled tin', label: 'tin, no label', price: 2, kind: 'food', uses: 1, fill: 100 },
   quietjar: { name: 'jar of quiet', label: 'quiet, 1 jar', price: 15, kind: 'toy', uses: 1 },
   liftbutton: { name: 'lift button', label: 'lift button', price: 60, kind: 'toy', uses: 1 }, // (extra-floor.js)
+  housedoor: { name: 'folded door', label: 'door, folded', price: 120, kind: 'gear' },
+  spareyou: { name: 'spare you', label: 'you, spare', price: 300, kind: 'gear' },
   tuesday: { name: 'Tuesday', price: 200, kind: 'day' }, // (nothing to carry: it's Tuesday)
 });
-const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tuesday'];
+const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tuesday', 'housedoor', 'spareyou'];
 const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
 // 9 to 5, Monday to Friday
 const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
@@ -14588,7 +14590,8 @@ const BACKSHOP_MARKET_N = 3;
 const backshopMarket = (day = dayNum) => ['STREET FOOD', 'CHARMS', 'CURIOS'].flatMap(w => STOCK_WORD[w]).map((id, k) => [hash(day, k, 611), id]).sort((p, q) => p[0] - q[0]).slice(0, BACKSHOP_MARKET_N).map(e => e[1]);
 // (a day can't be sold when the clock is everybody's)
 const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) =>
-  [...BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared), ...backshopMarket(), ...(kidneyForSale() ? ['kidney'] : [])];
+  [...BACKSHOP_STOCK.filter(id => (id !== 'tuesday' || !shared) && (id !== 'spareyou' || !inv.some(it => it.id === id))), // (one spare each)
+    ...backshopMarket(), ...(kidneyForSale() ? ['kidney'] : [])];
 
 // ---- Tuesday: the next one, 9:00, and never today's
 function backshopTuesday() {
@@ -14612,6 +14615,8 @@ function backshopUse(it, near) {
   }
   if (it.id === 'quietjar') { quietUntil = T + QUIET_T; removeHeld(); return ['You open the jar.', null]; }
   if (it.id === 'liftbutton') return extraPress();
+  if (it.id === 'housedoor') return houseDoorPress();
+  if (it.id === 'spareyou') return ['It\'s asleep. It looks well.', null];
   return null;
 }
 
@@ -22869,7 +22874,7 @@ function citySpritesDraw() {
     const [vx, vy] = R(m.x, m.y);
     if (Math.abs(vx) < vis && Math.abs(vy) < vis) { figMotion(m); drawFigure(vx, vy, 0, 0.175, m._fx || 0, m._fy || 0, streetLook(m), m.dead?'dead':walkPose(m)); }
   }
-  drawWrong(R); drawDream(R);
+  drawWrong(R); drawDream(R); drawSpares(R);
   for (const m of people) if (!m.hidden) { // facing the way they last walked: from behind, their back (and their pockets)
     if (m.dead && sheeted(m)) drawSheet(m, ...R(m.x, m.y)); // (shot, and the paramedics are here: gun-ui.js)
     else if (m.down) drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, -m.down.fx, -m.down.fy, streetLook(m), downPose(m.down)); // (knocked down: flat on their back)
@@ -34852,6 +34857,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if (city) farBlocks();
   try { W.sprites(); } finally { FAR.on = null; }
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
+  drawHouseDoor(); // (house-door.js)
   drawPeers(); // other players, in a multiplayer room (net.js)
   if (city) drawGhosts(); // your best run, run again (ghost-ui.js)
   drawPeeMarks(); // stains on walls and solid static objects
@@ -35974,6 +35980,8 @@ function promptText() {
   if (mode === 'room' && room.extra) return extraPrompt(); // (extra-floor-ui.js)
   if (chute) return chute.open ? '' : 'SPACE: pull the cord';
   if(furnishingPlacement){const p=furnishingCandidate();return p.ok?'E: place · Q: rotate · Esc: cancel':p.reason+' · Q: rotate · Esc: cancel';}
+  if (houseDoorBusy()) return '';
+  const homeDoor = houseDoorPrompt(); if (homeDoor) return homeDoor; // (house-door.js)
   const emergency=emergencyPrompt();if(emergency)return emergency;
   const focused=focusedInteractionPrompt();if(focused)return focused;
   const islandPrompt=islandBuildingPrompt();if(islandPrompt)return islandPrompt;
@@ -36865,6 +36873,7 @@ function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
   if (dream) return dreamUse(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
+  if (houseDoorUse()) return; // (house-door.js)
   if(emergencyUse())return;
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
@@ -37093,6 +37102,7 @@ function interact() {
 let wakeT = 0;
 function passOut(why) {
   if (dream) return dreamWake(); // (bad-sleep-ui.js: no bill)
+  if (spareUse()) return; // (spare-you.js: you get up where you are)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
   climbing=null;
@@ -43822,7 +43832,7 @@ function drawHeldBig() {
   const onFoot = handheldMode();
   if (onFoot && fx.smoke > 0) drawCigarette();
   drawVapeCloud();
-  const it = heldItem();
+  const it = houseDoorHeld() ? null : heldItem(); // (on the wall, not in your hand: house-door.js)
   const rodAfloat = it && ITEMS[it.id].rod && afloat() && !third; // (fishing from a boat: the rod, nothing else)
   if (!it || !(onFoot || rodAfloat) || it.id === 'iceskates' && iceSkatesOn() || fx.skating && (it.id === 'skateboard' || skateCamOn())) return;
   if (ITEMS[it.id].kind === 'gun') {
@@ -44079,7 +44089,7 @@ const ITEM_SIZE = {
   lemon:.10,rawchicken:.26,mince:.20,bacon:.24,tofu:.14,
   fishstick:.30,fishsandwich:.18,grilledcheese:.16,toast:.14,homeburger:.14,skewers:.30,roastchicken:.32,
   ball:.22,umbrella:.85,newspaper:.40,flowers:.45,telescope:.27,camera:.12,harmonica:.10,scarf:.6,programme:.3,
-  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,
+  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,housedoor:.5,spareyou:1.5,
   jadebangle:.075,jadedragon:.18,sharkplush:.55,plushcat:.30,plushbear:.35,snowglobe:.12,
   sparklers:.28,pipe:.15,ammo:.13,knife:.22,joint:.10,
 
@@ -44168,7 +44178,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -44191,7 +44201,7 @@ function shopBuy(id) {
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
   if (ok && id === 'kidneysell') { closeShop(); say(line, 8); wakeT = 3; fade = 1; saveGame(); return; } // (you come round: actions.js stepWake)
   if (ok) backshopSold(id); // (backroom-shop-ui.js)
-  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, ok && id === 'kidney' ? shopCtx.stock.filter(i => i !== id) : shopCtx.stock, shopCtx.vendor); // refresh (money changed; and there was only the one kidney)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, ok && (id === 'kidney' || id === 'spareyou') ? shopCtx.stock.filter(i => i !== id) : shopCtx.stock, shopCtx.vendor); // refresh (money changed; and there was only the one kidney, or you)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);
@@ -44257,6 +44267,7 @@ function panelKey(e) {
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
+  if (houseDoorPanelKey(e)) return true; // (which home: house-door.js)
   if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
@@ -46852,7 +46863,7 @@ function reloadKey() {
 }
 // shot by the police till you dropped: the hospital, and they've kept the gun
 function shotDown() {
-  confiscateGun();
+  if (!spareReady()) confiscateGun(); // (with a spare you it's still in your hand: spare-you.js)
   passOut('Gunshot wounds. The police took your revolver.');
 }
 
@@ -48373,6 +48384,7 @@ function pickTarget() {
 const LIFTS = ['cigarettes', 'candy', 'newspaper', 'apple', 'yoyo', 'chips'];
 function pickpocket(p) {
   if(p.dead){
+    if(p.spare)return say('They\'re your pockets. You\'ve already got what was in them.',3); // (spare-you.js)
     if(p.looted)return say('Their pockets are empty.',2);
     p.looted=true;const cash=Math.round((2+Math.random()*20)*4)/4;earn(cash);
     return say(`You find ${fmt$(cash)} in their pockets.`,3);
@@ -54820,13 +54832,23 @@ function policyLookChanged() {
   if (net.on) { net.look = { ...(playerLook() || netLookFor(net.name)) }; net.tx.send('hello', { name: net.name, ver: netBuildId(), look: net.look }); }
 }
 
+// your homes, nearest first, each with the bit of street outside it; and into one, just inside the door (house-door.js too)
+const homeStreet = h => h.door || h.kind === 'home_island' && FERN_HOUSE.door || homeKerb(h.cell % N, Math.floor(h.cell / N));
+function homesNearest() {
+  const from = crimePos(), far = p => near(p[0], p[1], from[0], from[1]);
+  return owned.homes.map(h => ({ h, at: homeStreet(h) })).sort((p, q) => far(p.at) - far(q.at));
+}
+function enterOwnHome(h) {
+  const at = homeStreet(h), cell = [h.cell % N, Math.floor(h.cell / N)], kind = homeRoomKind(h.kind), def = ROOM_DEFS[kind];
+  enterRoom(kind, { word: 'HOME', ret: [at[0], at[1], Math.atan2(rel(cell[1] + 0.5 - at[1]), rel(cell[0] + 0.5 - at[0]))], cell }, def.entry);
+  return def;
+}
 // ---- Premium: your own bed (the nearest, if there's a choice), or a hotel's
 function wakeAtHome() {
   const from = crimePos(), far = p => near(p[0], p[1], from[0], from[1]);
-  const homes = owned.homes.map(h => ({ h, at: h.door || h.kind === 'home_island' && FERN_HOUSE.door || homeKerb(h.cell % N, Math.floor(h.cell / N)) })).sort((p, q) => far(p.at) - far(q.at));
+  const homes = homesNearest();
   if (homes.length) {
-    const { h, at } = homes[0], cell = [h.cell % N, Math.floor(h.cell / N)], kind = homeRoomKind(h.kind), def = ROOM_DEFS[kind];
-    enterRoom(kind, { word: 'HOME', ret: [at[0], at[1], Math.atan2(rel(cell[1] + 0.5 - at[1]), rel(cell[0] + 0.5 - at[0]))], cell }, def.entry);
+    const def = enterOwnHome(homes[0].h);
     const bed = def.bedBounds || def.spots?.bed && [...def.spots.bed, 0.6, 0.6]; // beside it, looking into the room
     if (bed) for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const x = bed[0] + sx * (bed[2] + 0.4), y = bed[1] + sy * (bed[3] + 0.4);
@@ -54978,6 +55000,246 @@ DENSE.kidney = DENSE.kidneysell = () => sculptSurface(28, 17, (x, y) => { // on 
   if (Math.abs(x) > 8.4 || Math.abs(y) > 7.2) return null;
   if (y < -6.2) return ['=', C(CYAN, 11)];
   return Math.abs(x) > 7.8 || y > 6.7 ? ['|', C(WHITE, 9)] : hash(Math.floor(x), Math.floor(y), 5) < .25 ? ['*', C(WHITE, 12)] : [':', C(CYAN, 5)];
+});
+// ===== the folded door, from the shop in the backrooms (backroom-shop.js). Hold it up to any wall and press Q: which of your
+// homes, if you've more than one, and then it goes on the wall in a square no bigger than a tray, and unfolds: up, up
+// again, and across. It opens by itself, and behind it's your hall. E goes in, and that's the door used.
+// Till then it's yours: Q takes it down again, and it's back in your bag if you wander off. Only you see it.
+const HOUSE_DOOR = { w: 1.04, h: 2.06, leaf: 0.44, top: 1.98, reach: 2.6, near: 2.9, gone: 30, // (metres, all of it; leaf: half the width of the part that opens)
+  fly: 0.35, fold: 0.34, wait: 0.3, swing: 0.75 }; // (seconds: out of your hands, each of three folds, a pause, opening)
+const HOUSE_DOOR_T = HOUSE_DOOR.fly + HOUSE_DOOR.fold * 3 + HOUSE_DOOR.wait + HOUSE_DOOR.swing;
+const HOUSE_DOOR_NOT = new Set(['train', 'lift', 'jail', 'stadium', 'grandhotelheist']);
+let houseDoor = null, houseDoorEl = null; // { home, room, at: [x, y] at the foot of it, f: [x, y] out of the wall, z, k: world units to a metre, t, back }
+const houseDoorColour = home => ({ home_loft: GREEN, home_belle: BLUE, home_island: CYAN })[home.kind] ?? RED;
+
+// ---- where it'd go: the wall in front of you, slid along a little if there's something in the way. Null: nowhere
+function houseDoorSpot() {
+  const inside = mode === 'room', k = inside ? 1 : 0.1;
+  if (!inside && mode !== 'walk' || !lookHit || lookHit.d > HOUSE_DOOR.reach * k) return null;
+  const { mx, my, d } = lookHit, hx = px + Math.cos(a) * d, hy = py + Math.sin(a) * d, ex = Math.abs(rel(hx - Math.round(hx))), ey = Math.abs(rel(hy - Math.round(hy)));
+  const flat = ey < ex, f = flat ? [0, rel(py - my - 0.5) < 0 ? -1 : 1] : [rel(px - mx - 0.5) < 0 ? -1 : 1, 0];
+  const ground = inside ? 0 : walkGround(worldCoord(hx + f[0] * 0.03), worldCoord(hy + f[1] * 0.03));
+  const wall = (x, y) => { const cx = Math.floor(x), cy = Math.floor(y); if (inside) return ROOMW.cell(cx, cy) >= HOUSE_DOOR.h; const c = idx(worldCoord(cx), worldCoord(cy)); return map[c] > ground + HOUSE_DOOR.h * k && !(STY[c] >= 3 && STY[c] <= 6); }; // (not the landmarks)
+  const clear = (x, y) => inside ? roomOpen(x, y) : map[idx(worldCoord(Math.floor(x)), worldCoord(Math.floor(y)))] <= ground + 0.02;
+  const along = [-f[1], f[0]], face = flat ? Math.round(hy) : Math.round(hx);
+  for (const s of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45, 0.6, -0.6]) {
+    const x = (flat ? hx : face) + along[0] * s * k, y = (flat ? face : hy) + along[1] * s * k;
+    if ([-0.5, 0, 0.5].every(u => { const qx = x + along[0] * u * k, qy = y + along[1] * u * k; return wall(qx - f[0] * 0.05 * k, qy - f[1] * 0.05 * k) && clear(qx + f[0] * 0.35 * k, qy + f[1] * 0.35 * k); }))
+      return { at: inside ? [x, y] : [worldCoord(x), worldCoord(y)], f, z: ground, k };
+  }
+  return null;
+}
+// the ones it could be: not the one you're stood in, the nearest first
+function houseDoorHomes() {
+  const here = mode === 'room' && !room.guestHome ? homeRecord(room) : null;
+  return homesNearest().filter(o => o.h !== here).map(o => o.h);
+}
+// Q, holding it (backroom-shop.js backshopUse)
+function houseDoorPress() {
+  if (houseDoor) { houseDoor.back = true; houseDoor.t = Math.min(houseDoor.t, HOUSE_DOOR_T); return ['You take the door down.', null]; }
+  if (!owned.homes.length) return ['It says to buy a home first.', null];
+  const homes = houseDoorHomes(); if (!homes.length) return ['You\'re home.', null];
+  if (mode === 'room' && (HOUSE_DOOR_NOT.has(room.kind) || room.extra) || sleep || wanted.busted) return ['Not in here.', null];
+  const spot = houseDoorSpot(); if (!spot) return ['It needs a bit of bare wall.', null];
+  if (homes.length === 1) { houseDoorPut(homes[0], spot); return ['', null]; }
+  houseDoorMenu(homes, spot); return ['', null];
+}
+function houseDoorPut(home, spot) { houseDoor = { home, room, ...spot, t: 0, back: false, said: 0 }; }
+
+// ---- which home
+const houseDoorPlace = h => { const [x, y] = h.door || [h.cell % N + 0.5, Math.floor(h.cell / N) + 0.5]; return h.kind === 'home_island' ? 'Fern Island' : placeTitle(x, y); };
+function houseDoorMenu(homes, spot) {
+  houseDoorEl ||= panel('housedoor'); houseDoorEl.homes = homes; houseDoorEl.spot = spot;
+  showPanel(houseDoorEl, `<h1>Which home?</h1><p class="sub">The door opens once.</p>
+    ${homes.map((h, k) => `<button class="item" data-home="${k}"><span class="k">${k < 9 ? k + 1 : ''}</span><span>${ITEMS[h.kind].name}</span><span class="lead"></span><span class="v">${houseDoorPlace(h)}</span></button>`).join('')}
+    <p class="hint">${homes.length > 1 ? `1-${Math.min(9, homes.length)}` : '1'} choose &middot; E / Esc cancel</p>`);
+  houseDoorEl.onclick = e => { const b = e.target.closest('[data-home]'); if (b) houseDoorChoose(+b.dataset.home); };
+}
+function houseDoorChoose(k) {
+  const { homes, spot } = houseDoorEl; if (!homes[k]) return;
+  hidePanel(houseDoorEl); houseDoorPut(homes[k], spot);
+}
+function houseDoorPanelKey(e) { // (goods-ui.js panelKey asks); true if handled
+  if (houseDoorEl?.style.display !== 'flex') return false;
+  const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') hidePanel(houseDoorEl); else if (n) houseDoorChoose(n[1] - 1);
+  return true;
+}
+
+// ---- going in
+const houseDoorHeld = () => !!houseDoor && heldItem()?.id === 'housedoor'; // (it's on the wall, so it isn't in your hand)
+const houseDoorOpen = () => !!houseDoor && !houseDoor.back && houseDoor.t >= HOUSE_DOOR_T;
+const houseDoorBusy = () => !!houseDoor && !houseDoorOpen(); // (on its way up or down: E's not for the shop behind it)
+function houseDoorNear() {
+  const D = houseDoor; if (!houseDoorOpen() || D.room !== room || mode !== (room ? 'room' : 'walk')) return false;
+  const x = rel(D.at[0] - px) / D.k, y = rel(D.at[1] - py) / D.k, d = Math.hypot(x, y);
+  return d < HOUSE_DOOR.near && (x * Math.cos(a) + y * Math.sin(a)) / (d || 1) > 0.5;
+}
+const houseDoorPrompt = () => houseDoorNear() ? 'E: go home' : '';
+function houseDoorUse() {
+  if (houseDoorBusy()) return true;
+  if (!houseDoorNear()) return false;
+  const home = houseDoor.home, slot = inv.findIndex(it => it.id === 'housedoor'); houseDoor = null;
+  if (slot < 0) return false;
+  removeInventoryAt(slot);
+  hotelAlarm = null; enterOwnHome(home); // (policy-ui.js)
+  wakeT = 1; fade = 0.5; saveGame(); say('Home.', 3);
+  return true;
+}
+function stepHouseDoor(dt) {
+  const D = houseDoor; if (!D) return;
+  if (D.room !== room || mode !== (room ? 'room' : 'walk') || !inv.some(it => it.id === 'housedoor') || !owned.homes.includes(D.home)) { houseDoor = null; return; }
+  if (Math.hypot(rel(D.at[0] - px), rel(D.at[1] - py)) > HOUSE_DOOR.gone * D.k) { houseDoor = null; return say('The door\'s back in your bag.', 3); }
+  D.t = D.back ? D.t - dt * 1.8 : D.t + dt;
+  if (D.t <= 0) { houseDoor = null; return; }
+  const { fly, fold, wait } = HOUSE_DOOR, beats = [fly, fly + fold, fly + fold * 2, fly + fold * 3, fly + fold * 3 + wait], n = beats.filter(b => D.t >= b).length; // (each time a panel lands: a bigger one, a deeper knock)
+  if (n !== D.said && actx) {
+    const at = actx.currentTime, k = Math.min(n, 4);
+    if (n > 4 && !D.back) { tone(at, 1450, 0.03, 0.06, 'square'); burst(at + 0.05, 0.5, [filt('bandpass', 420, 5)], 0.09); } // (the latch, and the hinge)
+    else { burst(at, 0.05 + k * 0.02, [filt('lowpass', 1500 - k * 260)], 0.14 + k * 0.04); tone(at, 150 - k * 18, 0.1 + k * 0.02, 0.12 + k * 0.02); }
+  }
+  D.said = n;
+}
+
+// ---- drawing it. All of it in the door's own metres: u to your right as you face the wall, n out of the wall, z up
+// a flat panel: from p, along A and along B; paint(s, t, front) is its colour at that much of each, or -1 for a hole
+function houseDoorPanel(cam, p, A, B, paint) {
+  const n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]];
+  let c0 = 0, c1 = cols, r0 = 0, r1 = rows; const xs = [], ys = [];
+  for (const [s, t] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const q = [0, 1, 2].map(k => p[k] + A[k] * s + B[k] * t - cam.o[k]), depth = q[0] * cam.f[0] + q[1] * cam.f[1]; if (depth < 0.05) { xs.length = 0; break; }
+    xs.push(cols / 2 + (q[0] * cam.r[0] + q[1] * cam.r[1]) / depth * projX); ys.push(hor - q[2] / depth * projY);
+  }
+  if (xs.length === 4) { c0 = Math.max(0, Math.floor(Math.min(...xs))); c1 = Math.min(cols, Math.ceil(Math.max(...xs))); r0 = Math.max(0, Math.floor(Math.min(...ys))); r1 = Math.min(rows, Math.ceil(Math.max(...ys))); }
+  const w = [0, 1, 2].map(k => p[k] - cam.o[k]), top = n[0] * w[0] + n[1] * w[1] + n[2] * w[2], AA = A[0] ** 2 + A[1] ** 2 + A[2] ** 2, BB = B[0] ** 2 + B[1] ** 2 + B[2] ** 2;
+  for (let c = c0; c < c1; c++) {
+    const q = (2 * (c + 0.5) / cols - 1) * tf, u = cam.f[0] + cam.r[0] * q, v = cam.f[1] + cam.r[1] * q;
+    for (let r = r0; r < r1; r++) {
+      const z = (hor - r - 0.5) / projY, down = n[0] * u + n[1] * v + n[2] * z; if (Math.abs(down) < 1e-6) continue;
+      const t = top / down, i = r * cols + c; if (t < 0.05 || t * cam.k >= ZB[i]) continue;
+      const x = u * t - w[0], y = v * t - w[1], h = z * t - w[2], S = (x * A[0] + y * A[1] + h * A[2]) / AA, V = (x * B[0] + y * B[1] + h * B[2]) / BB;
+      if (S < 0 || S >= 1 || V < 0 || V >= 1) continue;
+      const col = paint(S, V, down < 0, [u, v, z], t); if (col < 0) continue;
+      BG[i] = col; set(i, ' ', 0); ZB[i] = t * cam.k; FL[i] = 0; NOGLOW[i] = 0;
+    }
+  }
+}
+// the outside of it at (u, z): a white frame, four panels, a brass knob, and the creases where it folds
+function houseDoorFace(u, z, base, lit, fp, creased) {
+  const e = Math.abs(u), H = HOUSE_DOOR, near = (v, w) => Math.abs(v) < Math.max(w, fp * 0.5);
+  if (e > H.leaf || z > H.top) return C(WHITE, (e < H.leaf + 0.02 && z < H.top + 0.02 ? 6 : 10) * lit);
+  if (Math.hypot(u - 0.34, z - 1.02) < Math.max(0.035, fp * 0.6)) return C(YEL, 13 * lit);
+  if (creased && (near(u, 0.006) || near(z - H.h / 4, 0.006) || near(z - H.h / 2, 0.006))) return C(base, 3 * lit);
+  const pu = Math.abs(e - 0.2), low = z < 0.98, pz = Math.abs(z - (low ? 0.54 : 1.5)), hz = low ? 0.32 : 0.36;
+  if (pu < 0.13 && pz < hz) return C(base, (pu > 0.105 || pz > hz - 0.025 ? 4 : 7.5) * lit);
+  return C(base, 6.3 * lit);
+}
+// through it: your hall, lamp on. The ray carries on past the wall into a room that isn't there
+function houseDoorHall(o, d, open, base, fp) {
+  const H = HOUSE_DOOR; let best = Infinity, col = C(BLACK, 0);
+  const hit = (t, fn) => { if (t > 1e-4 && t < best) { const u = o[0] + d[0] * t, n = -(o[1] + d[1] * t), z = o[2] + d[2] * t, c = fn(u, n, z); if (c !== null) { best = t; col = c; } } };
+  const W = 0.8, deep = 2.6, high = 2.4, glow = (u, n, z) => 0.55 + 0.6 * Math.max(0, 1 - Math.hypot(u - 0.45, n - 2.2, z - 1.25) / 2.6);
+  const wall = (u, n, z) => Math.abs(u) > W + 0.01 || n > deep + 0.01 || n < 0 || z < 0 || z > high ? null : z < 0.12 ? C(WHITE, 8 * glow(u, n, z)) : C(WARM, 7 * glow(u, n, z));
+  if (d[0]) { hit((W - o[0]) / d[0], wall); hit((-W - o[0]) / d[0], wall); }
+  if (d[1]) hit((-deep - o[1]) / d[1], (u, n, z) => { // the far end: a picture, a table, a lamp
+    if (Math.abs(u) > W) return null;
+    if (Math.hypot(u - 0.45, (z - 1.22) * 1.2) < 0.17) return C(WARM, 15);
+    if (Math.abs(u - 0.45) < 0.025 && z > 0.8 && z < 1.1) return C(YEL, 8);
+    if (Math.abs(u - 0.45) < 0.32 && z < 0.8) return z > 0.75 || Math.abs(Math.abs(u - 0.45) - 0.28) < 0.03 ? C(BRICK, 6) : C(WARM, 5);
+    if (Math.abs(u + 0.32) < 0.26 && Math.abs(z - 1.45) < 0.2) return Math.abs(u + 0.32) > 0.22 || Math.abs(z - 1.45) > 0.16 ? C(BRICK, 5) : z < 1.42 + Math.sin(u * 14) * 0.03 ? C(GREEN, 7) : C(CYAN, 9);
+    return wall(u, deep, z);
+  });
+  if (d[2]) {
+    hit(-o[2] / d[2], (u, n, z) => Math.abs(u) > W || n < 0 || n > deep ? null : Math.abs(u) < 0.42 && n > 0.35 && n < 2.2 ? C(base, (Math.abs(u) > 0.36 || n < 0.43 || n > 2.12 ? 9 : 5) * glow(u, n, 0)) : C(BRICK, (fract(u * 7) < 0.08 + fp * 3 ? 4 : 5.6) * glow(u, n, 0)));
+    hit((high - o[2]) / d[2], (u, n) => Math.abs(u) > W || n < 0 || n > deep ? null : C(WHITE, 7 * glow(u, n, high)));
+  }
+  const c = Math.cos(open), s = Math.sin(open), under = d[0] * s + d[1] * c; // the door itself, swung in on its left-hand hinges
+  if (Math.abs(under) > 1e-6) hit(-((o[0] + H.leaf) * s + o[1] * c) / under, (u, n, z) => {
+    const w = (u + H.leaf) * c + n * s; if (w < 0 || w > H.leaf * 2 || z < 0 || z > H.top) return null;
+    return houseDoorFace(w - H.leaf, z, base, 0.75, fp, false);
+  });
+  return col;
+}
+function drawHouseDoor() {
+  const D = houseDoor; if (!D || D.room !== room || (mode === 'room') !== !!D.room) return;
+  const H = HOUSE_DOOR, { f, k } = D, right = [-f[1], f[0]].map(v => -v), x = rel(px - D.at[0]) / k, y = rel(py - D.at[1]) / k;
+  const own = (vx, vy) => [vx * right[0] + vy * right[1], vx * f[0] + vy * f[1]];
+  const cam = { o: [...own(x, y), (eye - D.z) / k], f: own(dx, dy), r: own(-dy, dx), k };
+  const base = houseDoorColour(D.home), lit = D.room ? 0.95 : 0.4 + 0.6 * clamp(amb, 0, 1), dist = Math.hypot(x, y), fp = dist / projY, off = 0.02, half = H.w / 2, q = H.h / 4;
+  const face = (u, z) => houseDoorFace(u, z, base, lit, fp, D.t < H.fly + H.fold * 3 + H.wait), back = (s, t) => C(BRICK, (Math.min(s, 1 - s) < 0.05 || Math.min(t, 1 - t) < 0.04 ? 3 : 5) * lit);
+  const go = b => { const v = clamp((D.t - b) / H.fold, 0, 1); return v * v * Math.PI; }; // (each fold slow off the wall, then slaps down)
+  if (D.t < H.fly) { // out of your hands, square, turning flat to the wall
+    const v = clamp(D.t / H.fly, 0, 1), e = v * v * (3 - 2 * v), from = [cam.o[0] + cam.f[0] * 0.6, cam.o[1] + cam.f[1] * 0.6, cam.o[2] - 0.3], to = [-half / 2, off, q / 2], size = 0.55 + 0.45 * e;
+    const mid = from.map((p, n) => p + (to[n] - p) * e);
+    return houseDoorPanel(cam, [mid[0] - half / 2 * size, mid[1], mid[2] - q / 2 * size], [half * size, 0, 0], [0, 0, q * size], (s, t) => back(s, t));
+  }
+  const one = go(H.fly), two = go(H.fly + H.fold), three = go(H.fly + H.fold * 2), up = one < Math.PI ? 1 : two < Math.PI ? 2 : 4; // (quarters of it that are up)
+  const flap = (z, tall, an) => houseDoorPanel(cam, [-half, off + 0.004, z], [half, 0, 0], [0, Math.sin(an) * tall, -Math.cos(an) * tall], (s, t, away) => an > Math.PI / 2 ? face(-half + s * half, z + t * tall) : back(s, t));
+  if (three < Math.PI) {
+    houseDoorPanel(cam, [-half, off, 0], [half, 0, 0], [0, 0, q * up], (s, t) => face(-half + s * half, t * q * up));
+    if (up === 1) flap(q, q, one); else if (up === 2) flap(q * 2, q * 2, two);
+    else houseDoorPanel(cam, [0, off + 0.004, 0], [-Math.cos(three) * half, Math.sin(three) * half, 0], [0, 0, H.h], (s, t) => three > Math.PI / 2 ? face(s * half, t * H.h) : back(s, t));
+    return;
+  }
+  const v = clamp((D.t - H.fly - H.fold * 3 - H.wait) / H.swing, 0, 1), open = v * v * (3 - 2 * v) * 1.75;
+  houseDoorPanel(cam, [-half, off, 0], [H.w, 0, 0], [0, 0, H.h], (s, t, _, d, along) => {
+    const u = -half + s * H.w, z = t * H.h; if (!open || Math.abs(u) > H.leaf || z > H.top) return face(u, z);
+    return houseDoorHall([cam.o[0] + d[0] * along, 0, cam.o[2] + d[2] * along], d, open, base, fp);
+  });
+}
+DENSE.housedoor = () => sculptSurface(30, 18, (x, y) => { // folded up, the knob on the outside, string round it
+  if (Math.abs(x) > 6.2 || Math.abs(y) > 6.8) return null;
+  if (Math.abs(x) < .35 || Math.abs(y) < .35) return ['+', C(WARM, 11)];
+  if (Math.hypot(x - 3.6, y - 3) < 1.1) return ['o', C(YEL, 13)];
+  if (Math.abs(x) > 5.4 || Math.abs(y) > 6) return ['#', C(WHITE, 11)];
+  return ['#', C(RED, Math.abs(Math.abs(x) - 3) < 1.6 && Math.abs(Math.abs(y) - 3.2) < 1.8 ? 8 : 6)];
+});
+// ===== the spare you, from the shop in the backrooms (backroom-shop.js). It comes on a hanger. While it's in your bag, the
+// next time you'd have come round in the hospital you get up where you are instead: no bill, nothing taken off you, and
+// the police have the one they were after. The other one stays where it fell till an ambulance comes for it.
+const spareSlot = () => inv.findIndex(it => it.id === 'spareyou');
+const spareReady = () => !dream && spareSlot() >= 0;
+const spareDown = () => ({ t: 0.2, dur: Infinity, fx: Math.cos(a), fy: Math.sin(a) });
+const spares = []; // the ones out in the street: figures of nobody (gun.js bodies has them too, for the ambulance)
+// passing out (actions.js passOut): true if there was one to use
+function spareUse() {
+  if (!spareReady()) return false;
+  removeInventoryAt(spareSlot());
+  const look = skaterLook(), step = [0.5, -0.5, 0.9, -0.9]; // (to one side of it, not on top of it)
+  if (me) outOfCar();
+  chute = climbing = plat = ride = null; if (pilot) { pilot.state = 'parked'; pilot.throttle = 0; pilot = null; } if (sea) { sea.v = 0; sea = null; }
+  body.seat = null; body.down = null; body.z = body.vz = body.peak = 0; fx.skating = false; if (game) game = null;
+  clearWanted();
+  if (mode === 'room') {
+    const it = figProp(px, py, look); Object.assign(it, { dead: true, down: spareDown(), spare: true, looted: true, h: 1.8 }); room.props.push(it);
+    for (const s of step) { const x = px - Math.sin(a) * s, y = py + Math.cos(a) * s; if (roomOpen(x, y)) { px = x; py = y; break; } }
+  } else {
+    if (mode !== 'roof') { mode = 'walk'; roofH = 0; roofLot = null; [px, py] = overWater(px, py) ? nearestShore(px, py) : spotNear(px, py); }
+    const up = mode === 'roof', it = { x: px, y: py, z: up ? roofH : walkGround(px, py), look, dead: true, down: spareDown(), spare: true, looted: true };
+    spares.push(it); if (spares.length > 6) spares.shift();
+    if (!up) bodies.push({ who: it, cop: false, x: it.x, y: it.y, t: T, amb: null, atT: 0 });
+    for (const s of step) { const x = worldCoord(px - Math.sin(a) * s / 10), y = worldCoord(py + Math.cos(a) * s / 10); if (up ? roofLot?.has(idx(Math.floor(x), Math.floor(y))) : free(x, y) && !overWater(x, y)) { px = x; py = y; break; } }
+  }
+  needs.health = maxHealth(); needs.warned = ''; wrongAdd('spare');
+  wakeT = 3; fade = 1; saveGame(); say('You get up. The other one doesn\'t.', 6);
+  return true;
+}
+function drawSpares(R) { // (city-sprites.js, with the people)
+  for (let k = spares.length - 1; k >= 0; k--) {
+    const s = spares[k]; if (s.hidden || !bodies.some(b => b.who === s) && near(s.x, s.y, px, py) > 8) { spares.splice(k, 1); continue; }
+    if (near(s.x, s.y, px, py) > vis) continue;
+    if (sheeted(s)) drawSheet(s, ...R(s.x, s.y)); else drawFigure(...R(s.x, s.y), s.z, 0.175, -s.down.fx, -s.down.fy, s.look, 'dead');
+  }
+}
+DENSE.spareyou = () => sculptSurface(34, 26, (x, y) => { // you, in the plastic, from the dry cleaner's
+  if (y < -8) return Math.abs(Math.hypot(x, y + 9.6) - 1.3) < .45 && !(x < 0 && y > -9.6) || Math.abs(x) < .4 && y > -8.6 ? ['?', C(GRAY, 12)] : null;
+  const wide = Math.min(5.6, 1 + (y + 8) * 1.7); if (Math.abs(x) > wide || y > 10.5) return null;
+  if (Math.abs(x) > wide - .5 || y > 10) return ['|', C(WHITE, 10)];
+  const tone = (k, l) => { const v = skaterLook().col?.[k]; return v ? C(v[0], v[1]) : l; };
+  if (Math.hypot(x / 1.7, (y + 4) / 2.1) < 1) return y < -4.9 ? ['#', tone('hair', C(BRICK, 5))] : Math.abs(Math.abs(x) - .7) < .4 && Math.abs(y + 3.9) < .3 ? ['-', C(GRAY, 2)] : ['#', tone('skin', C(SKIN, 11))]; // (eyes shut)
+  if (y > -2 && y < 4 && Math.abs(x) < 3.4) return ['#', tone('top', C(GREEN, 7))];
+  if (y >= 4 && y < 9 && Math.abs(x) < 2.6 && Math.abs(x) > .3) return ['#', tone('bot', C(BLUE, 5))];
+  return fract((x + y) * .16) < .16 ? ['/', C(WHITE, 9)] : [':', C(CYAN, 3)];
 });
 // ===== the street in the backrooms. Once things have gone far enough (wrong.js), there's a gap in the south wall that wasn't
 // there, and through it the street outside your home: the shops on your side and the shops across from it, in the right
@@ -70762,6 +71024,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
+  stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);

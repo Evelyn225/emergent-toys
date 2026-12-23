@@ -22,7 +22,7 @@ test('sold after nine you black out and come round poorer in health; the market 
     assert.match(r.sell, /your kidney.*\+\$2,?000/); assert.ok(r.preview, 'a picture of it');
     assert.deepEqual(r.after, [2100, 75, 30, 1, false, { sold: 7 }]); assert.equal(r.round, 0); assert.match(r.said, /camp bed/);
     assert.match(r.market, /kidney \(yours\).*\$2,?600/); assert.match(r.back, /kidney \(yours\).*\$2,?600/);
-    assert.ok(r.heads.includes('from the market'), String(r.heads)); assert.equal(r.stock, 9);
+    assert.ok(r.heads.includes('from the market'), String(r.heads)); assert.equal(r.stock, 11);
     assert.deepEqual(r.bought, [2400, 100, null, null]); assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

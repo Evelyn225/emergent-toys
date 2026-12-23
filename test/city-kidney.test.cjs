@@ -37,5 +37,4 @@ test('the backrooms shop has three things in from the night market, the same all
   assert.deepEqual(days, js('Array.from({ length: 40 }, (_, d) => backshopMarket(d))'));
   for (const d of days) { assert.equal(new Set(d).size, 3); for (const id of d) assert.ok(market.includes(id), id); }
   assert.equal(new Set(days.flat()).size, market.length, 'everything turns up in the end');
-  assert.ok(js('backshopStock(false).length') <= 9, 'a number key each');
 });

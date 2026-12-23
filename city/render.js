@@ -344,6 +344,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if (city) farBlocks();
   try { W.sprites(); } finally { FAR.on = null; }
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
+  drawHouseDoor(); // (house-door.js)
   drawPeers(); // other players, in a multiplayer room (net.js)
   if (city) drawGhosts(); // your best run, run again (ghost-ui.js)
   drawPeeMarks(); // stains on walls and solid static objects

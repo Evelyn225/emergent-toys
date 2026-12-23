@@ -34,7 +34,7 @@ test('E opens it; keys buy; it counts once a visit; lost property carries on dow
   await page.keyboard.press('KeyE'); const text = await page.locator('#shop').innerText().catch(() => page.evaluate(() => shopEl.innerText));
   for (const s of ['your umbrella', 'tin, no label', 'quiet, 1 jar', 'Tuesday', 'lost property', 'boombox']) assert.ok(text.toLowerCase().includes(s.toLowerCase()), s);
   const before = await page.evaluate(() => wrong.level);
-  await page.keyboard.press('Digit2'); await page.keyboard.press('Digit1'); await page.keyboard.press('Digit9'); // (after what's in from the market)
+  await page.keyboard.press('Digit2'); await page.keyboard.press('Digit1'); await page.evaluate(() => shopEl.querySelector('[data-lost="0"]').click()); // (past the ninth thing down: a click)
   assert.deepEqual(await page.evaluate(() => [inv.map(i => i.id), money, wrong.level, seized.length]), [['plaintin', 'ownumbrella', 'boombox'], 971.5, before + 5, 0]);
   await page.keyboard.press('KeyE'); assert.equal(await page.evaluate(() => panelOpen() || paused), false); assert.deepEqual(errors, []);
 });

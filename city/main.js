@@ -522,6 +522,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
+  stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);

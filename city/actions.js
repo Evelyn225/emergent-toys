@@ -187,6 +187,7 @@ function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
   if (dream) return dreamUse(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
+  if (houseDoorUse()) return; // (house-door.js)
   if(emergencyUse())return;
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
@@ -415,6 +416,7 @@ function interact() {
 let wakeT = 0;
 function passOut(why) {
   if (dream) return dreamWake(); // (bad-sleep-ui.js: no bill)
+  if (spareUse()) return; // (spare-you.js: you get up where you are)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
   climbing=null;
