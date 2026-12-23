@@ -25,6 +25,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   authorised by the user. Another Claude session is working on skate parks, grinding and then ocean waves: check
   open PRs before touching `city/skate*.js`, `city/skatepark*.js` or the sea.
 - **Multiplayer (Claude):** branch `multiplayer`, see `MULTIPLAYER_PLAN.md`. Owns `city/net-core.js`, `city/net.js`, `vendor/`; small hooks in `main.js`, `render.js`, `pause.js`, `state.js` (env) and `actions.js` (sleep). Phases 0-3 merged in #509; phases 4-6 (guns, rod hooks, police) on the branch, PR #510.
+- Boxing punches: `sfxBoxing` in `city/gym.js`, called first by `sfxGame` (minigame-ui.js) for the boxing game only.
+  Files are `audio/ascii-city/punch-1..5.mp3`, from Kenney's Impact Sounds (kenney.nl, CC0), so they can stay in the repo.
 - **Driving physics (Claude):** branch `claude/relaxed-fermat-iwh8e1`, plan in `city/DRIVING_PLAN.md`. Owns
   `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
   Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;
