@@ -20,10 +20,10 @@ function dreamBegin() { // the night's passed and you're in your room, the scree
     sign: room.lobby ? room.lobby.word : homeRecord(room) ? 'HOME' : room.word, from: null, words: new Map(), rooms: new Map(), names: [...new Set(signs.map(d => d.sh.word))], folk: [], away: dreamHide(), held, pose: [px, py, a] };
   held = -1; fx.skating = false;
   const pickOne = list => list[Math.floor(Math.random() * list.length)];
-  dream.way = pickOne(signs.filter(d => street(d) > DREAM_WAY.near && street(d) < DREAM_WAY.far && dreamSigned(d))); // (within a walk of your own front door)
+  dream.way = pickOne(signs.filter(d => d.sh.word !== dream.sign && street(d) > DREAM_WAY.near && street(d) < DREAM_WAY.far && dreamSigned(d))); // (within a walk of your own front door, and never one that says it already)
   if (!dream.way) { // (an island, say: nothing for miles. You come out somewhere that has a street)
     const d = pickOne(signs.filter(d => d.dist === 'midtown')); dream.door = [d.x, d.y, Math.atan2(d.ny, d.nx)];
-    dream.way = pickOne(signs.filter(e => { const far = near(e.x, e.y, d.x, d.y); return far > DREAM_WAY.near && far < DREAM_WAY.far && dreamSigned(e); }));
+    dream.way = pickOne(signs.filter(e => { const far = near(e.x, e.y, d.x, d.y); return e.sh.word !== dream.sign && far > DREAM_WAY.near && far < DREAM_WAY.far && dreamSigned(e); }));
   }
 }
 // waking up: you close your eyes (or you've died, or it's been five minutes), and it's the real one

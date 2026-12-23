@@ -428,6 +428,7 @@ function audioTick(dt) {
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   if (dream) dreamMix(mix); // (bad-sleep-ui.js)
+  mix.fluorescent *= 1 - 0.9 * peekHushed; // (backrooms-places.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
     backshop.gain ? { bossa: backshop.pan } :

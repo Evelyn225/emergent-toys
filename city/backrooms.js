@@ -82,6 +82,7 @@ const BACKROOMS = (() => {
 // the wallpaper: mono-yellow, a faint stripe in it, water stains, a brown skirting board; the seam from this side
 function backroomsWall(i, u, uStep, z, d, mx, my, L) {
   if (paintedStreetWall(i, u, uStep, z, d, mx, my, L)) return true; // (backrooms-street.js)
+  if (placesWall(i, u, uStep, z, d, mx, my)) return true; // (backrooms-places.js)
   if (roomAt(mx, my) === 'D') { // the way back: the same doorframe, cut in the wallpaper
     const e = Math.abs(fract(-u) - 0.5), dz = d / projY;
     if (Math.abs(e - 0.45) < Math.max(uStep * 0.55, 0.01) && z < 2.1 || Math.abs(z - 2.1) < Math.max(dz * 0.55, 0.01) && e < 0.45) { BG[i] = C(YEL, 1.6 + L * 0.1); return set(i, Math.abs(z - 2.1) < dz * 0.55 ? '-' : '|', C(BRICK, L * 0.5)), true; }
@@ -99,7 +100,7 @@ ROOM_FLOORS.backrooms = (i, f, wx, wy, r, x, L) => {
 ROOM_CEILS.backrooms = (i, r, x, wx, wy) => {
   const lx = Math.floor(wx / 2.4), ly = Math.floor(wy / 2.4), fx_ = fract(wx / 2.4), fy_ = fract(wy / 2.4), k = hash(lx, ly, 159);
   if (fx_ > 0.25 && fx_ < 0.75 && fy_ > 0.38 && fy_ < 0.62) { // the light
-    const on = k > 0.12 && (k > 0.2 || hash(lx, Math.floor(T * 9), ly) > 0.35);
+    const on = !(room.peek?.dark > 0) && k > 0.12 && (k > 0.2 || hash(lx, Math.floor(T * 9), ly) > 0.35);
     BG[i] = on ? C(WHITE, 12) : C(GRAY, 2); return set(i, on ? (fract(wx * 4) < 0.15 ? '=' : ' ') : '-', C(WHITE, on ? 15 : 4));
   }
   BG[i] = C(YEL, 6.6 + hash(Math.floor(wx / 0.6), Math.floor(wy / 0.6), 160) * 0.6); return set(i, fract(wx / 0.6) < 0.05 || fract(wy / 0.6) < 0.05 ? '+' : ' ', C(BRICK, 5)); // (off-white, yellowed)

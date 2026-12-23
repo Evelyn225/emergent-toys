@@ -290,6 +290,7 @@ function interact() {
     }
     if (room.street && paintedUse()) return; // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
+    if (placeUse()) return; // (backrooms-places.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
     return say('The way out is over by the door.', 2);

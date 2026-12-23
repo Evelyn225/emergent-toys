@@ -14570,6 +14570,84 @@ function lostBuy(k) {
   seized.splice(k, 1); carryItem(it);
   return [true, `You buy back ${/^the /.test(name) ? name : `your ${name}`}. (${fmt$(p)})`];
 }
+// ===== what's in the backrooms with you. A long way off, somebody very tall is looking at you round the end of a wall.
+// It never appears: it's always already behind something when it starts, and leans out till its head and a shoulder
+// are past the edge and the rest of it isn't. Walk about and it shifts to keep it that way; come closer and it goes back in, and there's nobody
+// there when you get to the corner. And you have to keep looking at it. Look away, at anything, and it's gone.
+// Every time you've seen it, the next is a bit nearer (never near). It doesn't do anything else.
+// Pure: a grid of '#' and not, where you are, and whether a point's on your screen. backrooms-places.js draws it.
+const PEEK = {
+  first: [14, 30], again: [25, 65], soon: [3, 8], // seconds before the first; after you've seen it; after it's gone unseen
+  far: 19, near: [12, 10, 8], shy: 0.6, // how far off it can be; how close, the first time, the second, and from then on; it goes back in at this much of that
+  lean: 0.55, back: 1.3, // metres a second: out; and in, or tucking itself back as you move
+  head: 0.32, headZ: 2.12, // its head: this far to the side of its feet, this high
+  glimpse: 0.12, blink: 0.1, bored: 14, dark: 0.4, // seconds: to count as seen; off your screen before it's gone; out and never looked at; the lights off, if it can't get back behind anything
+};
+const peekWall = (grid, x, y) => (grid[Math.floor(y)]?.[Math.floor(x)] ?? '#') !== '.';
+// is there nothing but air between two points? (cell by cell along the line)
+function peekClear(grid, x0, y0, x1, y1) {
+  const rx = x1 - x0, ry = y1 - y0, sx = rx < 0 ? -1 : 1, sy = ry < 0 ? -1 : 1, ddx = Math.abs(1 / rx), ddy = Math.abs(1 / ry);
+  let x = Math.floor(x0), y = Math.floor(y0), tx = (rx < 0 ? x0 - x : x + 1 - x0) * ddx, ty = (ry < 0 ? y0 - y : y + 1 - y0) * ddy;
+  if (Number.isNaN(tx)) tx = Infinity; if (Number.isNaN(ty)) ty = Infinity;
+  for (;;) {
+    if (peekWall(grid, x, y)) return false;
+    if (Math.min(tx, ty) >= 1) return true;
+    if (tx < ty) { tx += ddx; x += sx; } else { ty += ddy; y += sy; }
+  }
+}
+// which way is sideways for something at (x, y), as you see it (side: 1 or -1)
+function peekAcross(you, x, y, side) { const X = x - you.x, Y = y - you.y, d = Math.hypot(X, Y) || 1; return [-Y / d * side, X / d * side]; }
+// what shows of it: head, how much of its head (0..1); any, whether the middle of it does; tail, the side of it that ought to be hidden
+function peekShows(grid, you, x, y, side) {
+  const [ax, ay] = peekAcross(you, x, y, side), see = u => peekClear(grid, you.x, you.y, x + ax * u, y + ay * u);
+  return { head: [-0.16, 0, 0.16].filter(e => see(PEEK.head + e)).length / 3, tail: see(-0.12), any: see(0.05) };
+}
+const peekHidden = s => !s.head && !s.tail && !s.any;
+// somewhere for it: { x, y, side }, out of sight and with a way out to where only its head would be; null if this try has none.
+// stand(x, y): can something stand there?
+function peekSpot(grid, you, heading, near, stand, rnd = Math.random) {
+  const an = heading + (rnd() - 0.5) * (rnd() < 0.7 ? 1.6 : Math.PI * 2), d = near + rnd() * (PEEK.far - near), x = you.x + Math.cos(an) * d, y = you.y + Math.sin(an) * d;
+  if (!stand(x, y)) return null;
+  for (const side of rnd() < 0.5 ? [1, -1] : [-1, 1]) {
+    if (!peekHidden(peekShows(grid, you, x, y, side))) continue;
+    const [ax, ay] = peekAcross(you, x, y, side);
+    for (let s = 0.1; s < 1.7; s += 0.1) {
+      const u = x + ax * s, v = y + ay * s; if (!stand(u, v)) break;
+      const shows = peekShows(grid, you, u, v, side);
+      if (shows.tail) break;
+      if (shows.head === 1 && shows.any) return { x, y, side };
+    }
+  }
+  return null;
+}
+const peekWait = ([lo, hi], rnd) => lo + rnd() * (hi - lo);
+const peekNew = (rnd = Math.random) => ({ at: null, wait: peekWait(PEEK.first, rnd), seen: 0, dark: 0 });
+const peekNear = P => PEEK.near[Math.min(P.seen, PEEK.near.length - 1)];
+function peekGone(P, rnd) { const seen = P.at.looked >= PEEK.glimpse; P.at = null; P.wait = peekWait(seen ? PEEK.again : PEEK.soon, rnd); return seen ? 'gone' : ''; }
+// a step. w: { grid, you: { x, y }, heading, stand, onScreen(x, y, z) }. Returns 'seen', the first moment you've seen it; 'gone'; 'dark'; or ''
+function peekStep(P, dt, w, rnd = Math.random) {
+  if (P.dark > 0) { P.dark -= dt; if (P.dark <= 0) { P.dark = 0; return P.at ? peekGone(P, rnd) : ''; } return ''; }
+  if (!P.at) {
+    if ((P.wait -= dt) > 0) return '';
+    for (let k = 0; k < 24 && !P.at; k++) { const s = peekSpot(w.grid, w.you, w.heading, peekNear(P), w.stand, rnd); if (s) P.at = { ...s, from: Math.hypot(s.x - w.you.x, s.y - w.you.y), looked: 0, away: 0, idle: 0, stuck: 0, going: false }; }
+    return '';
+  }
+  const f = P.at, d = Math.hypot(f.x - w.you.x, f.y - w.you.y); let shows = peekShows(w.grid, w.you, f.x, f.y, f.side);
+  if (d < peekNear({ seen: P.seen - (f.counted ? 1 : 0) }) * PEEK.shy) f.going = true;
+  const way = f.going ? -PEEK.back : shows.head < 1 || !shows.any ? PEEK.lean : shows.tail ? -PEEK.back : 0;
+  if (way) {
+    const [ax, ay] = peekAcross(w.you, f.x, f.y, f.side), x = f.x + ax * way * dt, y = f.y + ay * way * dt;
+    if (w.stand(x, y)) { f.x = x; f.y = y; f.stuck = 0; } else f.stuck += dt;
+    shows = peekShows(w.grid, w.you, f.x, f.y, f.side);
+  }
+  if (f.going && peekHidden(shows)) return peekGone(P, rnd);
+  const [ax, ay] = peekAcross(w.you, f.x, f.y, f.side);
+  const see = (shows.head > 0 || shows.any) && w.onScreen(f.x + ax * PEEK.head, f.y + ay * PEEK.head, PEEK.headZ);
+  if (see && f.going && f.stuck > 0.3) { P.dark = PEEK.dark; return 'dark'; } // (nowhere to go back to, and you're nearly on it)
+  if (see) { f.away = 0; f.looked += dt; if (!f.counted && f.looked >= PEEK.glimpse) { f.counted = true; P.seen++; return 'seen'; } return ''; }
+  if (f.looked > 0) return (f.away += dt) >= PEEK.blink ? peekGone(P, rnd) : '';
+  return (f.idle += dt) > PEEK.bored ? peekGone(P, rnd) : '';
+}
 let courierJob = null;
 // best: fastest delivery per route id. A completed route unlocks any route that names it.
 let courierRecords = { trips:0, earned:0, best:{}, failed:0 };
@@ -31798,6 +31876,7 @@ const BACKROOMS = (() => {
 // the wallpaper: mono-yellow, a faint stripe in it, water stains, a brown skirting board; the seam from this side
 function backroomsWall(i, u, uStep, z, d, mx, my, L) {
   if (paintedStreetWall(i, u, uStep, z, d, mx, my, L)) return true; // (backrooms-street.js)
+  if (placesWall(i, u, uStep, z, d, mx, my)) return true; // (backrooms-places.js)
   if (roomAt(mx, my) === 'D') { // the way back: the same doorframe, cut in the wallpaper
     const e = Math.abs(fract(-u) - 0.5), dz = d / projY;
     if (Math.abs(e - 0.45) < Math.max(uStep * 0.55, 0.01) && z < 2.1 || Math.abs(z - 2.1) < Math.max(dz * 0.55, 0.01) && e < 0.45) { BG[i] = C(YEL, 1.6 + L * 0.1); return set(i, Math.abs(z - 2.1) < dz * 0.55 ? '-' : '|', C(BRICK, L * 0.5)), true; }
@@ -31815,7 +31894,7 @@ ROOM_FLOORS.backrooms = (i, f, wx, wy, r, x, L) => {
 ROOM_CEILS.backrooms = (i, r, x, wx, wy) => {
   const lx = Math.floor(wx / 2.4), ly = Math.floor(wy / 2.4), fx_ = fract(wx / 2.4), fy_ = fract(wy / 2.4), k = hash(lx, ly, 159);
   if (fx_ > 0.25 && fx_ < 0.75 && fy_ > 0.38 && fy_ < 0.62) { // the light
-    const on = k > 0.12 && (k > 0.2 || hash(lx, Math.floor(T * 9), ly) > 0.35);
+    const on = !(room.peek?.dark > 0) && k > 0.12 && (k > 0.2 || hash(lx, Math.floor(T * 9), ly) > 0.35);
     BG[i] = on ? C(WHITE, 12) : C(GRAY, 2); return set(i, on ? (fract(wx * 4) < 0.15 ? '=' : ' ') : '-', C(WHITE, on ? 15 : 4));
   }
   BG[i] = C(YEL, 6.6 + hash(Math.floor(wx / 0.6), Math.floor(wy / 0.6), 160) * 0.6); return set(i, fract(wx / 0.6) < 0.05 || fract(wy / 0.6) < 0.05 ? '+' : ' ', C(BRICK, 5)); // (off-white, yellowed)
@@ -35828,6 +35907,7 @@ function promptText() {
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
     if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
+    { const pp = placePrompt(); if (pp) return pp; } // (backrooms-places.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
@@ -36622,6 +36702,7 @@ function interact() {
     }
     if (room.street && paintedUse()) return; // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
+    if (placeUse()) return; // (backrooms-places.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
     return say('The way out is over by the door.', 2);
@@ -39470,6 +39551,7 @@ function audioTick(dt) {
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   if (dream) dreamMix(mix); // (bad-sleep-ui.js)
+  mix.fluorescent *= 1 - 0.9 * peekHushed; // (backrooms-places.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
     backshop.gain ? { bossa: backshop.pan } :
@@ -41269,7 +41351,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${placesDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -54519,6 +54601,126 @@ const paintedDev = act => `<div class="grp">the street in the backrooms</div><p 
   if (!paintedHome()) return say('Buy a home first.', 3);
   closeDev(); devFree(); const S = BACKROOMS_SEAM; px = S.x - 0.3; py = S.y; a = 0; paintedForce = true; enterBackrooms(); px = PAINTED.door; py = room.street.y0 - 2; a = Math.PI / 2;
 })}</div>`;
+// ===== places in the backrooms, and the one looking at you (backrooms-peek.js has when, where and how).
+// A furniture showroom, where the further in you go the further into the carpet everything's sunk. A hall of shop dummies,
+// going the same way, who only ever turn to face you while you aren't looking. And a stack of chairs, up to the ceiling.
+// All of it's fixed: the maze is the same every time, so they can be found again.
+const PLACES = { showroom: [57.8, 34.2], dummies: [22.5, 46.5], chairs: [62, 13.6] }; // (where dev tools put you)
+
+// ---- things built out of plain boxes: { x, y (from the thing's middle), z0, z1, hl, hw, an (turned), col, l }
+function placeModel(x, y, parts, sink = 0, solid = null) {
+  const boxes = parts.map(p => ({ ...boxAt(p.x, p.y, Math.cos(p.an || 0), Math.sin(p.an || 0), p.hl, p.hw, p.z0 - sink, p.z1 - sink), col: p.col, l: p.l, glow: p.glow })).filter(b => b.z1 > 0.01);
+  for (const b of boxes) b.z0 = Math.max(0, b.z0); // (the rest of it's under the carpet)
+  const top = Math.max(0, ...boxes.map(b => b.z1)), reach = Math.max(...boxes.map(b => Math.hypot(b.x, b.y) + Math.hypot(b.hl, b.hw))) + 0.1;
+  return { x, y, reach, place: true, ...(solid && top > 0.15 && { box: boxAt(x, y, 1, 0, ...solid, 0, top) }),
+    draw: (vx, vy) => { for (const b of boxes) drawBox({ ...b, x: vx + b.x, y: vy + b.y }, (i, t, L) => { BG[i] = b.glow ? C(b.col, b.l) : C(b.col, (b.l + L * 0.22) * shadeFace(HIT.face)); set(i, ' ', 0); return true; }); } };
+}
+const box_ = (x, y, z0, z1, hl, hw, col, l, more) => ({ x, y, z0, z1, hl, hw, col, l, ...more });
+// a sofa w wide, facing south; an armchair's a narrow one
+const loungeParts = (w, col) => [box_(0, 0.05, 0.08, 0.42, w / 2 - 0.16, 0.36, col, 3.4), box_(0, -0.34, 0.08, 0.86, w / 2, 0.12, col, 2.6), box_(-w / 2 + 0.09, 0.03, 0.08, 0.62, 0.09, 0.42, col, 2.9), box_(w / 2 - 0.09, 0.03, 0.08, 0.62, 0.09, 0.42, col, 2.9),
+  box_(0, 0.43, 0.52, 0.64, 0.05, 0.005, WHITE, 9)]; // (and its tag)
+const lampParts = () => [box_(0, 0, 0, 0.04, 0.16, 0.16, GRAY, 2), box_(0, 0, 0.04, 1.35, 0.018, 0.018, GRAY, 3), box_(0, 0, 1.3, 1.62, 0.2, 0.2, WARM, 11, { glow: true })];
+const tableParts = () => [box_(0, 0, 0.36, 0.42, 0.55, 0.32, BRICK, 3.4), ...[-0.48, 0.48].flatMap(u => [-0.25, 0.25].map(v => box_(u, v, 0, 0.36, 0.03, 0.03, BRICK, 2)))];
+// what's in the showroom, from the way in; sink: metres into the carpet; tag: what it says
+const SHOWROOM = [
+  { x: 60.2, y: 33.2, w: 2, col: GREEN, sink: 0, tag: '"Seats three." It\'s warm.' }, { x: 58.2, y: 30.2, lamp: true, sink: 0 }, { x: 60.3, y: 34.6, table: true, sink: 0.05 },
+  { x: 62.9, y: 30.4, w: 0.95, col: BRICK, sink: 0.14, tag: '"Was $80. Was $80. Was $80."' }, { x: 64.2, y: 34.1, w: 2, col: BLUE, sink: 0.32, tag: '"As seen in your home."' }, { x: 62.6, y: 37.2, w: 0.95, col: GREEN, sink: 0.3, tag: '"Reserved." It has your name on it.' },
+  { x: 66.2, y: 31.3, lamp: true, sink: 0.55 }, { x: 67.2, y: 36.4, w: 2, col: RED, sink: 0.5, tag: '"Do not lift."' }, { x: 68.4, y: 32.8, w: 0.95, col: BRICK, sink: 0.6, tag: 'The tag goes on down into the carpet.' },
+  { x: 70.2, y: 30.3, w: 2, col: BLUE, sink: 0.76, tag: 'Only the top of it. There\'s a whole sofa under there.' }, { x: 70.3, y: 35.2, lamp: true, sink: 1.36 },
+];
+const showroomProps = () => SHOWROOM.map(s => ({ ...placeModel(s.x, s.y, s.lamp ? lampParts() : s.table ? tableParts() : loungeParts(s.w, s.col), s.sink, s.lamp ? [0.12, 0.12] : s.table ? [0.55, 0.32] : [s.w / 2, 0.42]), tag: s.tag }));
+// the sign on its south wall
+const SHOWROOM_SIGN = { x: 67, y: 40, text: 'EVERYTHING MUST STAY' };
+function placesWall(i, u, uStep, z, d, mx, my) { // (after the wallpaper: backrooms.js)
+  const S = SHOWROOM_SIGN; if (my !== S.y || mx < S.x - 3 || mx > S.x + 2 || py > S.y || z < 1.55 || z > 2.15) return false;
+  const e = Math.abs(u) - S.x; if (Math.abs(e) > 2.9) return false;
+  const bg = C(RED, 4.5); BG[i] = bg; set(i, ' ', 0);
+  wallText(i, u, uStep, z, d, S.text, S.x * (Math.sign(u) || 1), 1.85, 0.26, 0.32, C(WHITE, 13), bg); return true;
+}
+
+// ---- the dummies: a whole one by the way in, and each one past it further gone
+const DUMMIES = [[25.6, 46.4, 0], [28.2, 45.7, 0.12], [30.4, 47, 0.3], [27.2, 50.2, 0.42], [33.7, 46.1, 0.55], [30.6, 50.6, 0.72], [34.6, 50.3, 0.9], [37.6, 46.8, 1.08], [38.3, 51, 1.24], [34.4, 54, 1.38], [30.3, 54.2, 1.52]];
+const dummyLook = () => figLook({ hair: 'bald', top: 'tee', bot: 'pants', col: Object.fromEntries(['hair', 'skin', 'top', 'inner', 'bot', 'belt', 'shoe'].map((k, j) => [k, [STONE, k === 'skin' || k === 'hair' ? 8.5 : 7 - j * 0.3]])) });
+const dummyProps = () => { const look = dummyLook(); for (const k of ['BUCKLE', 'POCKET', 'BELT']) { look.base[FR[k]] = STONE; look.lvl[FR[k]] = 5.5; } return DUMMIES.flatMap(([x, y, sink], k) => [figProp(x, y, look, { z: -sink, h: 1.8, face: [Math.cos(k * 2.4), Math.sin(k * 2.4)], chat: false, still: true, dummy: true, light: 7 }), ...(sink < 1.5 ? [{ x, y, reach: 0.1, draw: () => {}, box: boxAt(x, y, 1, 0, 0.16, 0.16, 0, 1.8 - sink) }] : [])]); }; // (in your way, up to where they stop)
+const placesSeen = (x, y, z) => placeOnScreen(x, y, z) && peekClear(room.grid, px, py, x, y);
+function stepDummies() {
+  for (const s of room.props) if (s.dummy) {
+    const X = px - s.x, Y = py - s.y, d = Math.hypot(X, Y); if (d > 16 || d < 0.3) continue;
+    const top = Math.max(0.1, 1.7 + s.z); if (placesSeen(s.x, s.y, top) || placesSeen(s.x, s.y, 0.1)) continue; // (you'd see it turn)
+    s.face = [X / d, Y / d];
+  }
+}
+
+// ---- the chairs
+const CHAIR_HEAP = [62.5, 16.5];
+function chairParts(x, y, z, an, over) { // (over: upside down)
+  const c = Math.cos(an), s = Math.sin(an), at = (u, v) => [x + u * c - v * s, y + u * s + v * c], h = ([lo, hi]) => over ? [z + 0.85 - hi, z + 0.85 - lo] : [z + lo, z + hi];
+  const p = (u, v, zz, hl, hw, l) => box_(...at(u, v), ...h(zz), hl, hw, BRICK, l, { an });
+  return [p(0, 0, [0.42, 0.47], 0.21, 0.21, 4), p(0, -0.19, [0.55, 0.85], 0.21, 0.02, 3.4), ...[-0.18, 0.18].flatMap(u => [-0.18, 0.18].map(v => p(u, v, [0, 0.42], 0.018, 0.018, 2.6)))];
+}
+function chairHeapProps() {
+  const parts = []; let n = 0;
+  for (const [count, r, z] of [[7, 0.85, 0], [5, 0.62, 0.45], [4, 0.42, 0.88], [2, 0.24, 1.3], [1, 0.05, 1.74]]) for (let k = 0; k < count; k++, n++) { const t = k / count * Math.PI * 2 + n; parts.push(...chairParts(Math.cos(t) * r, Math.sin(t) * r, z + hash(n, 1, 821) * 0.08, hash(n, 2, 821) * 6.3, hash(n, 3, 821) < 0.45)); }
+  return [{ ...placeModel(...CHAIR_HEAP, parts, 0, [0.95, 0.95]), chairs: true }];
+}
+
+// ---- E, by one of them
+const PLACE_CHAIRS = ['You pull one. The ceiling moves.', 'You leave the chairs where they are.'];
+function placeNear() {
+  if (!inBackrooms()) return null;
+  let best = null, at = 1.7;
+  for (const s of room.props) if (s.tag || s.dummy || s.chairs) { const X = s.x - px, Y = s.y - py, d = Math.hypot(X, Y) - (s.chairs ? 0.8 : s.box?.hl > 0.8 ? 0.4 : 0); if (d < at && X * Math.cos(a) + Y * Math.sin(a) > 0) { at = d; best = s; } }
+  return best;
+}
+const placePrompt = () => { const s = placeNear(); return !s ? '' : s.tag ? 'E: read the tag' : s.chairs ? 'E: take a chair' : 'E: look at it'; };
+function placeUse() {
+  const s = placeNear(); if (!s) return false;
+  if (s.tag) say(s.tag, 4);
+  else if (s.chairs) { say(PLACE_CHAIRS[Math.min(room.chairPulled || 0, 1)], 3); if (!room.chairPulled && actx) burst(actx.currentTime, 0.5, [filt('lowpass', 160)], 0.3); room.chairPulled = 1; }
+  else say(s.z < -1 ? 'It\'s still going down.' : s.z ? 'It isn\'t standing in the floor. It stops there.' : 'Nobody. A shop dummy.', 3);
+  return true;
+}
+
+// ---- the one looking at you. It's a prop with nowhere to be, till it's somewhere
+const placeOnScreen = (x, y, z) => { const X = x - px, Y = y - py, d = X * Math.cos(a) + Y * Math.sin(a); if (d < 0.05 || Math.abs(-X * Math.sin(a) + Y * Math.cos(a)) > d * tf) return false; const r = hor - (z - eye) * projY / d; return r >= 0 && r < rows; };
+const peekStand = (x, y) => [[-0.27, -0.27], [0.27, -0.27], [-0.27, 0.27], [0.27, 0.27]].every(([u, v]) => !peekWall(room.grid, x + u, y + v)) && !paintedAt(x, y) && Math.hypot(x - BACKSHOP.x, y - BACKSHOP.y) > 7 &&
+  !room.props.some(p => p.box && inBox(p.box, x, y, 0.35));
+let peekHushed = 0; // (0..1: how far the lights have stopped humming, which they do while you look at it: audio.js)
+function stepPlaces(dt) {
+  const on = inBackrooms();
+  peekHushed += ((on && room.peek?.at?.looked > 0 && !room.peek.at.away ? 1 : 0) - peekHushed) * Math.min(1, dt * 5);
+  if (!on || freecam) return;
+  stepDummies();
+  const P = room.peek ||= peekNew(), what = peekStep(P, dt, { grid: room.grid, you: { x: px, y: py }, heading: a, stand: peekStand, onScreen: placeOnScreen });
+  const s = room.props.find(p => p.peeker), f = P.at; s.hidden = !f || P.dark > 0;
+  if (f) { s.x = f.x; s.y = f.y; }
+  if (what === 'dark') room.light = 0.16; else if (!P.dark && room.light != null) delete room.light;
+}
+// tall enough to stoop, bent sideways at the waist to see round, its arms down to its knees; and a face with nothing much on it but where it's looking
+function drawPeeker(vx, vy) {
+  const f = room.peek?.at; if (!f) return;
+  const [ax, ay] = peekAcross({ x: px, y: py }, f.x, f.y, f.side), way = Math.sign(-dy * ax + dx * ay) || 1;
+  const put = (i, col, l) => { BG[i] = C(col, l); set(i, ' ', 0); return true; };
+  drawNoGlow = 1;
+  try { drawShape(vx, vy, 0, 0.6, 2.42, (i, u_, z, du, dz) => {
+    const u = u_ * way, bend = PEEK.head * clamp((z - 1) / (PEEK.headZ - 1), 0, 1) ** 1.6, wide = (half, at = 0) => Math.abs(u - at) < Math.max(half, du * 0.5), hx = PEEK.head, hz = PEEK.headZ, e = Math.hypot((u - hx) / Math.max(0.16, du * 0.6), (z - hz) / Math.max(0.24, dz * 0.6));
+    if (e < 1) {
+      if (du < 0.09 && Math.abs(z - hz - 0.03) < 0.05 && Math.abs(Math.abs(u - hx) - 0.065) < Math.max(0.03, du * 0.5)) return put(i, GRAY, 0); // eyes
+      if (du < 0.035 && Math.abs(z - hz + 0.09) < Math.max(0.008, dz * 0.5) && Math.abs(u - hx) < 0.055) return put(i, BRICK, 1.5); // and a mouth, shut
+      return put(i, WHITE, 9.5 - e * 2.5);
+    }
+    if (z > 1.84) return z < hz && wide(0.075, bend) ? put(i, WHITE, 5.5) : false; // the neck
+    if (z > 0.95 && z <= 1.84) return wide(0.25 - Math.max(0, z - 1.66) * 0.6, bend) ? put(i, GRAY, 1) : z < 1.72 && (wide(0.06, bend + 0.31) || wide(0.06, bend - 0.31)) ? put(i, GRAY, 0.6) : false;
+    if (z > 0.45 && (wide(0.05, 0.33) || wide(0.05, -0.33))) return put(i, z < 0.72 ? WHITE : GRAY, z < 0.72 ? 6 : 0.6); // hands
+    return z <= 0.95 && (wide(0.07, 0.1) || wide(0.07, -0.1)) ? put(i, GRAY, 0.8) : false;
+  }); } finally { drawNoGlow = 0; }
+}
+{ const shop = ROOM_DEFS.backrooms.props;
+  ROOM_DEFS.backrooms.props = r => [...shop(r), ...showroomProps(), ...dummyProps(), ...chairHeapProps(), { x: 0, y: 0, reach: 1.5, hidden: true, peeker: true, draw: drawPeeker }];
+}
+// dev tools (dev.js, Other)
+const placesDev = act => { const go = (x, y, an) => () => { closeDev(); devFree(); const S = BACKROOMS_SEAM; px = S.x - 0.3; py = S.y; a = 0; enterBackrooms(); [px, py, a] = [x, y, an]; };
+  return `<div class="grp">in the backrooms</div><div class="bar">${act('Showroom', go(...PLACES.showroom, 0))}${act('Dummies', go(...PLACES.dummies, 0))}${act('Chairs', go(...PLACES.chairs, Math.PI / 2))}${act('Something looks at you', () => { if (!inBackrooms()) go(8, 42.5, 0)(); else closeDev(); (room.peek ||= peekNew()).wait = 0; })}</div>`; };
 // ===== the extra floor, walked about in (extra-floor.js has when it turns up and what's said). The flat is a deep copy
 // of your nearest home, drawn the way a friend's is when you visit (room.guestHome), so nothing done in there can reach
 // yours. room.extra marks it: E does nothing but talk to whoever lives there, look in the fridge, work the bathroom
@@ -54686,10 +54888,10 @@ function dreamBegin() { // the night's passed and you're in your room, the scree
     sign: room.lobby ? room.lobby.word : homeRecord(room) ? 'HOME' : room.word, from: null, words: new Map(), rooms: new Map(), names: [...new Set(signs.map(d => d.sh.word))], folk: [], away: dreamHide(), held, pose: [px, py, a] };
   held = -1; fx.skating = false;
   const pickOne = list => list[Math.floor(Math.random() * list.length)];
-  dream.way = pickOne(signs.filter(d => street(d) > DREAM_WAY.near && street(d) < DREAM_WAY.far && dreamSigned(d))); // (within a walk of your own front door)
+  dream.way = pickOne(signs.filter(d => d.sh.word !== dream.sign && street(d) > DREAM_WAY.near && street(d) < DREAM_WAY.far && dreamSigned(d))); // (within a walk of your own front door, and never one that says it already)
   if (!dream.way) { // (an island, say: nothing for miles. You come out somewhere that has a street)
     const d = pickOne(signs.filter(d => d.dist === 'midtown')); dream.door = [d.x, d.y, Math.atan2(d.ny, d.nx)];
-    dream.way = pickOne(signs.filter(e => { const far = near(e.x, e.y, d.x, d.y); return far > DREAM_WAY.near && far < DREAM_WAY.far && dreamSigned(e); }));
+    dream.way = pickOne(signs.filter(e => { const far = near(e.x, e.y, d.x, d.y); return e.sh.word !== dream.sign && far > DREAM_WAY.near && far < DREAM_WAY.far && dreamSigned(e); }));
   }
 }
 // waking up: you close your eyes (or you've died, or it's been five minutes), and it's the real one
@@ -70073,6 +70275,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
+  stepPlaces(dt); // (backrooms-places.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}

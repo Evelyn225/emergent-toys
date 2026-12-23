@@ -257,3 +257,19 @@ the floor. The ceiling's the same height as everywhere else in there, with the s
 2. **It fades but never completely.** It settles at `base`. No cure is sold anywhere.
 3. **Basic's new face clears your notoriety.** All of it. If people start dying on purpose to use it, raise the price
    before weakening it.
+
+## 9. Something in the backrooms, and places to find
+
+Built (`city/backrooms-peek.js`, `city/backrooms-places.js`). The places take their cue from the 2026 film's sinking furniture and
+melting dummies. The one looking at you is our own.
+
+- **It looks at you.** From 8 to 19m off, round the end of a wall: its head, a shoulder, half its chest. It always starts completely
+  hidden and leans out, so it never pops up. It shifts as you move to keep half of itself behind the wall.
+- **Look away and it's gone.** Off your screen for a tenth of a second is enough, the ceiling included. Look at it as long as you like
+  and it stays. Come close and it goes back in, and there's nobody round the corner. If it can't, the lights go out for a moment.
+- The first is 14 to 30 seconds in, then 25 to 65 seconds after each one you see. Each is nearer, down to 8m. It never touches you.
+- The lights stop humming while you're looking at it.
+- **The showroom:** the further in, the further into the carpet the furniture's sunk. The tags can be read.
+- **The dummies:** eleven, sinking the same way. They turn to face you, but only the ones you can't see.
+- **The chairs:** a stack up to the ceiling. Best left.
+- Multiplayer: everyone sees their own, and the places are the same for all.
