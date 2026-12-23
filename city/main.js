@@ -312,7 +312,7 @@ function drive(dt) {
         + (saw ? ' ' + pick(cop ? ['"Officer down!"', '"You just hit a COP!"'] : ['"Oh my God!"', '"Somebody call an ambulance!"', '"Did you SEE that?"', '"Hey! HEY! Stop!"']) : ''), 3);
     }
     crime(fatal ? cop ? 'copkill' : 'roadkill' : cop ? 'hitcop' : 'hit', c.x, c.y);
-    carCrashSound(c, sp, 'body'); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, sp, 'body'); // (car-shots.js)
     if (sp > CRASH_V) damageCar(c, crashDamage(sp) * 0.2);
     c.v *= 0.6; hitPerson = null;
   }
@@ -328,7 +328,7 @@ function drive(dt) {
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
     if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
-    carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp);
     hitCar = null;
@@ -356,7 +356,7 @@ function drive(dt) {
     carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
-    carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); }
     else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp); // metal on the wall
     const nsp = Math.hypot(vx, vy);

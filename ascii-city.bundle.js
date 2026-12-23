@@ -6567,7 +6567,7 @@ function resolveCruiserContact(c, o, hit) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
       o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
-    carCrashSound(movingPlayer ? o : c, knock, 'car', nx, ny); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(movingPlayer ? o : c, knock, 'car', nx, ny); // (car-shots.js)
     if (closing > 0.5) { damageCar(o, (closing - 0.5) * 10 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 6 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
     if (knock > 0.15 && !playerCar(o)) knockLoose(o);
@@ -6718,7 +6718,7 @@ function stepLooseCar(c, dt) {
   for (let k = 1; k <= n; k++) {
     const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
     if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
-      carCrashSound(c, Math.abs(c.v), 'wall');
+      if (typeof carCrashSound === 'function') carCrashSound(c, Math.abs(c.v), 'wall');
       if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
       if (Math.abs(c.v) > 0.3) carWoundToward(c, Math.cos(c.travelA) * Math.sign(c.v), Math.sin(c.travelA) * Math.sign(c.v), crashDamage(Math.abs(c.v)) * 0.5, Math.abs(c.v), hx, hy);
       c.v = 0; c.yawV = 0; break;
@@ -6726,7 +6726,7 @@ function stepLooseCar(c, dt) {
     const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));
     if (other) { // (into another car: it takes the knock and comes loose too; this one stops where it was)
       const hit = carContact(c, other, x, y, hx, hy), closing = carImpulse(c, other, x, y, hx, hy, hit.nx, hit.ny, !!other.remote || playerCar(other));
-      carCrashSound(playerCar(other) && other === me ? other : c, closing, 'car', hit.nx, hit.ny);
+      if (typeof carCrashSound === 'function') carCrashSound(playerCar(other) && other === me ? other : c, closing, 'car', hit.nx, hit.ny);
       if (closing > CRASH_V) { damageCar(c, crashDamage(closing) * 0.6); damageCar(other, crashDamage(closing) * 0.6); }
       if (closing > 0.15) knockLoose(other);
       break;
@@ -67754,7 +67754,7 @@ function drive(dt) {
         + (saw ? ' ' + pick(cop ? ['"Officer down!"', '"You just hit a COP!"'] : ['"Oh my God!"', '"Somebody call an ambulance!"', '"Did you SEE that?"', '"Hey! HEY! Stop!"']) : ''), 3);
     }
     crime(fatal ? cop ? 'copkill' : 'roadkill' : cop ? 'hitcop' : 'hit', c.x, c.y);
-    carCrashSound(c, sp, 'body'); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, sp, 'body'); // (car-shots.js)
     if (sp > CRASH_V) damageCar(c, crashDamage(sp) * 0.2);
     c.v *= 0.6; hitPerson = null;
   }
@@ -67770,7 +67770,7 @@ function drive(dt) {
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
     if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
-    carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
     else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp);
     hitCar = null;
@@ -67798,7 +67798,7 @@ function drive(dt) {
     carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
-    carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
     if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); }
     else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp); // metal on the wall
     const nsp = Math.hypot(vx, vy);
