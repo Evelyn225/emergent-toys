@@ -271,12 +271,13 @@ const streetTagCache = new Map();
 const PAINT_FACE = { N: 0, S: 1, E: 2, W: 3 };
 function streetTags(k, mx, my, face) {
   if (!paintable(k)) return null;
-  const fx_ = face === 'E' ? 1 : face === 'W' ? -1 : 0, fy = face === 'S' ? 1 : face === 'N' ? -1 : 0, th = themeAt(mx, my), out = [];
+  const fx_ = face === 'E' ? 1 : face === 'W' ? -1 : 0, fy = face === 'S' ? 1 : face === 'N' ? -1 : 0;
   if (map[idx(mx + fx_, my + fy)]) return null;
   const key = k * 4 + PAINT_FACE[face];
   if (streetTagCache.has(key)) return streetTagCache.get(key);
   const mask = paintMask(k, mx, my, face); // (where the wall's bare: graffiti-placement.js)
   if (!mask) return null; // (not worked out yet: next frame)
+  const th = themeAt(mx, my), out = [];
   const flip = face === 'N' || face === 'E' ? -1 : 1; // (as graffitiCell reads along the face)
   const abandoned=SHOP[k]?.kind===SHOP_SHUT&&!SHOP[k]?.wilderness;
   const chance=abandoned?Math.max(th.tags,.72):th.tags;

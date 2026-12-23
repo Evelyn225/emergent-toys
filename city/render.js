@@ -87,6 +87,23 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
   }
 }
 
+// How far you can see in each 8 by 8 block of the screen, from the city's own walls and ground. Most things about you are
+// behind a building, and this says so without looking at all their cells. Good while the sprites are drawn: that only
+// brings cells nearer (but for drawArt, which can put one 3% further off where it meets the ground).
+const FAR = { at: new Float32Array(0), wide: 0, on: null };
+function farBlocks() {
+  FAR.wide = cols + 7 >> 3; const n = FAR.wide * (rows + 7 >> 3), at = FAR.at.length === n ? FAR.at.fill(0) : FAR.at = new Float32Array(n);
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0, row = (r >> 3) * FAR.wide; c < cols; c++, i++) if (ZB[i] > at[row + (c >> 3)]) at[row + (c >> 3)] = ZB[i];
+  FAR.on = ZB;
+}
+// is everything at `depth` or further hidden, in columns c0 up to c1 and rows r0 up to r1?
+function farHidden(depth, c0, c1, r0, r1) {
+  if (FAR.on !== ZB) return false;
+  depth /= 1.04;
+  for (let r = r0 >> 3; r <= r1 - 1 >> 3; r++) for (let c = c0 >> 3; c <= c1 - 1 >> 3; c++) if (FAR.at[r * FAR.wide + c] > depth) return false;
+  return true;
+}
+
 // A real 3D box: every screen cell its outline could cover casts its ray at it (rayBox), so it looks right from any
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
@@ -119,6 +136,7 @@ function drawBox(b, shade, intersect = rayBox) {
   }
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
+  if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
   const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
   // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
   // as rayBox would) and each row has only the top and bottom to do
@@ -136,6 +154,7 @@ function drawBox(b, shade, intersect = rayBox) {
         if (t1 > sideMin) { sideMin = t1; sideFace = f1; } if (t2 < sideMax) sideMax = t2;
       }
       if (!(sideMin <= sideMax)) continue;
+      if (sideMin > columnNear) columnNear = sideMin;
     }
     if (clipColumn) {
       // Clip the vertical silhouette at this column's actual horizontal entry
@@ -146,7 +165,7 @@ function drawBox(b, shade, intersect = rayBox) {
       if (t1 < t0) continue;
       low = Math.max(low, Math.floor(Math.min(hor - (b.z1 - eye) * projY / t0, hor - (b.z1 - eye) * projY / t1)));
       high = Math.min(high, Math.ceil(Math.max(hor - (b.z0 - eye) * projY / t0, hor - (b.z0 - eye) * projY / t1)) + 1);
-      columnNear = Math.max(near, span.tmin);
+      columnNear = Math.max(columnNear, span.tmin);
     }
     for (let r = low; r < high; r++) {
       const i = r * cols + c;
@@ -206,6 +225,7 @@ function drawDeck(x, rx, ry, t0, t1) {
 // The world's grid, columns x0 to x1: the walls, roofs, ground, sky and el deck. Nothing in one column depends on another, and
 // none of it on what's drawn later, so they can be done in any order and on any thread (render-workers.js).
 function gridColumns(W, city, x0, x1, mask) {
+  if (city && FIRES.length) fireGlowPrepare();
   WH.live = true;
   for (let x = x0; x < x1; x++) {
     if(mask&&!mask.columns[x])continue;
@@ -321,7 +341,8 @@ function render(dt,sceneOnly=false,mask=null) {
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
   drawAirShadows(); // (under a car in the air: stunt-ui.js)
-  W.sprites();
+  if (city) farBlocks();
+  try { W.sprites(); } finally { FAR.on = null; }
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
   if (city) drawGhosts(); // your best run, run again (ghost-ui.js)

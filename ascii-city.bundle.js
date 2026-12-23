@@ -4054,9 +4054,11 @@ function lampAt(x, y, pad) {
 function glow(wx, wy) {
   let d = Infinity;
   const heads=lampGlowCells[idx(Math.floor(wx), Math.floor(wy))];
-  if(heads)for (const l of heads)
-    d = Math.min(d, Math.hypot(rel(wx - l.gx), rel(wy - l.gy)));
-  const own = typeof heldItem === 'function' && heldItem() && heldItem().id === 'lantern' && mode === 'walk' ? Math.max(0, 1 - Math.hypot(rel(wx - px), rel(wy - py)) / 0.45) * 0.85 : 0; // a paper lantern in your hand
+  if(heads)for (const l of heads) {
+    const ex = rel(wx - l.gx), ey = rel(wy - l.gy);
+    if (ex * ex + ey * ey < 0.31) d = Math.min(d, Math.hypot(ex, ey)); // (none of its light gets past 0.55)
+  }
+  const own = typeof heldItem === 'function' && mode === 'walk' && heldItem()?.id === 'lantern' ? Math.max(0, 1 - Math.hypot(rel(wx - px), rel(wy - py)) / 0.45) * 0.85 : 0; // a paper lantern in your hand
   return Math.max(0, 1 - d / 0.55, own);
 }
 
@@ -18404,6 +18406,19 @@ function puddleAt(x, y) {
 const puddleRings = [];
 function puddleDisturb(x, y, r) { puddleRings.push({ x, y, t: T, r }); if (puddleRings.length > 24) puddleRings.shift(); }
 const RAIN_RIPPLE = { grid: 0.045, period: 0.8, life: 0.55, reach: 0.02 }; // a drop's spot, how often one comes, how long its ring lasts, how far it gets
+// the drop falling in one spot just now: where, how far its ring has got (r, or -1 for no drop) and how far through it is
+// (f). A puddle's cells ask for the same few over and over, so each is worked out once a frame.
+const RAIN_DROPS = { bits: 7, key: null, x: null, y: null, r: null, f: null, frame: null, now: 0, T: NaN, rain: NaN };
+function rainDrop(gx, gy) {
+  const D = RAIN_DROPS, k = (gx & (1 << D.bits) - 1) << D.bits | gy & (1 << D.bits) - 1, key = gx * 1048576 + gy;
+  if (D.frame[k] === D.now && D.key[k] === key) return k;
+  D.frame[k] = D.now; D.key[k] = key; D.r[k] = -1;
+  const ph = hash(gx, gy, 711), n = Math.floor(T / RAIN_RIPPLE.period + ph), age = (T / RAIN_RIPPLE.period + ph - n) * RAIN_RIPPLE.period;
+  if (age > RAIN_RIPPLE.life || hash(gx + n * 7, gy, 712) > rain * 0.9) return k; // (fewer drops in a drizzle)
+  D.x[k] = (gx + hash(gx, gy + n * 3, 713)) * RAIN_RIPPLE.grid; D.y[k] = (gy + hash(gx + n * 5, gy, 714)) * RAIN_RIPPLE.grid;
+  D.f[k] = age / RAIN_RIPPLE.life; D.r[k] = RAIN_RIPPLE.reach * (0.25 + 0.75 * Math.sqrt(D.f[k]));
+  return k;
+}
 // how much ripple there is on a puddle at (x, y), 0..1: the rain's rings and any you made
 function puddleRipple(x, y, foot) {
   let rip = 0;
@@ -18411,12 +18426,14 @@ function puddleRipple(x, y, foot) {
   // the cell can't miss it, and dimmed by how little of the cell it really covers)
   const w = Math.max(0.003, foot * 0.75), thin = clamp(0.004 / w, 0.45, 1);
   if (rain > 0.05) {
-    const G = RAIN_RIPPLE.grid, gx0 = Math.floor(x / G), gy0 = Math.floor(y / G);
-    for (let gx = gx0 - 1; gx <= gx0 + 1; gx++) for (let gy = gy0 - 1; gy <= gy0 + 1; gy++) {
-      const ph = hash(gx, gy, 711), n = Math.floor(T / RAIN_RIPPLE.period + ph), age = (T / RAIN_RIPPLE.period + ph - n) * RAIN_RIPPLE.period;
-      if (age > RAIN_RIPPLE.life || hash(gx + n * 7, gy, 712) > rain * 0.9) continue; // (fewer drops in a drizzle)
-      const cx = (gx + hash(gx, gy + n * 3, 713)) * G, cy = (gy + hash(gx + n * 5, gy, 714)) * G;
-      const f = age / RAIN_RIPPLE.life, R_ = RAIN_RIPPLE.reach * (0.25 + 0.75 * Math.sqrt(f)), d = Math.hypot(x - cx, y - cy);
+    const G = RAIN_RIPPLE.grid, gx0 = Math.floor(x / G), gy0 = Math.floor(y / G), D = RAIN_DROPS, m = RAIN_RIPPLE.reach + w + 1e-6; // (m: no ring reaches further)
+    if (!D.key) { const n = 1 << 2 * D.bits; for (const k of ['key', 'x', 'y', 'r', 'f', 'frame']) D[k] = new Float64Array(n); }
+    if (D.T !== T || D.rain !== rain) { D.T = T; D.rain = rain; D.now++; }
+    const gx1 = Math.min(gx0 + 1, Math.floor((x + m) / G)), gya = Math.max(gy0 - 1, Math.floor((y - m) / G)), gy1 = Math.min(gy0 + 1, Math.floor((y + m) / G));
+    for (let gx = Math.max(gx0 - 1, Math.floor((x - m) / G)); gx <= gx1; gx++) for (let gy = gya; gy <= gy1; gy++) {
+      const k = rainDrop(gx, gy), R_ = D.r[k];
+      if (R_ < 0) continue;
+      const ex = x - D.x[k], ey = y - D.y[k], f = D.f[k], d = Math.sqrt(ex * ex + ey * ey);
       if (d > R_ + w) continue;
       const ring = clamp(1 - Math.abs(d - R_) / w, 0, 1), inner = f > 0.3 ? clamp(1 - Math.abs(d - R_ * 0.55) / w, 0, 1) * 0.5 : 0;
       rip = Math.max(rip, Math.max(ring, inner) * (1 - f) * thin);
@@ -18692,12 +18709,12 @@ function fogSteps() {
     }
     return clamp(Math.floor(Math.max(haze,mist)*FOG_LEVELS+.5),0,FOG_LEVELS);
   };
-  const clear=amount<=.01?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it)
+  const dry=amount<=.01,clear=dry?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it, nor has the sky)
   for(let x=0;x<cols;x++){
     const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
     for(let r=0;r<rows;r++){
       const i=r*cols+x,z=ZB[i],zb=ZBG[i];
-      if(z<clear&&zb<clear){FOGS[i]=FOGB[i]=0;continue;}
+      if((z<clear||dry&&z===Infinity)&&(zb<clear||dry&&zb===Infinity)){FOGS[i]=FOGB[i]=0;continue;}
       FOGS[i]=level(z,r,rx,ry);FOGB[i]=zb===z?FOGS[i]:level(zb,r,rx,ry);
     }
   }
@@ -19816,13 +19833,12 @@ function reflect() {
       const lamp = f === 2 ? LAMPL[i] : 0; // a puddle under a streetlamp holds its light as well as the reflection
       const source=s>=0&&s<rows&&FL[j]===0,depth=ZB[i];
       if(f===2){
-        const under=wetGround(BG[i],lamp*.4,i);
         // Modern facades and figures use solid background cells. Reflect those
         // colours too; text-only reflections made fresh hose puddles look matte.
         const reflectsBackground=source&&BG[j]!==NONE&&ZBG[j]>=depth;
         const reflectsGlyph=source&&CH[j]&&CH[j]!==' '&&ZB[j]>=depth;
         const slope=Math.max(0,(r-hor+.5)/projY),grazing=1-slope/Math.sqrt(1+slope*slope);
-        BG[i]=reflectsBackground?hazeTint(under,BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
+        BG[i]=reflectsBackground?hazeTint(wetGround(BG[i],lamp*.4,i),BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
         if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
           const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
           if(rip>.2)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,5+day*5+lamp*.3)),.15+.3*rip); // (the sky caught faintly on the crest: see-through, the reflection still there under it)
@@ -21367,12 +21383,13 @@ const streetTagCache = new Map();
 const PAINT_FACE = { N: 0, S: 1, E: 2, W: 3 };
 function streetTags(k, mx, my, face) {
   if (!paintable(k)) return null;
-  const fx_ = face === 'E' ? 1 : face === 'W' ? -1 : 0, fy = face === 'S' ? 1 : face === 'N' ? -1 : 0, th = themeAt(mx, my), out = [];
+  const fx_ = face === 'E' ? 1 : face === 'W' ? -1 : 0, fy = face === 'S' ? 1 : face === 'N' ? -1 : 0;
   if (map[idx(mx + fx_, my + fy)]) return null;
   const key = k * 4 + PAINT_FACE[face];
   if (streetTagCache.has(key)) return streetTagCache.get(key);
   const mask = paintMask(k, mx, my, face); // (where the wall's bare: graffiti-placement.js)
   if (!mask) return null; // (not worked out yet: next frame)
+  const th = themeAt(mx, my), out = [];
   const flip = face === 'N' || face === 'E' ? -1 : 1; // (as graffitiCell reads along the face)
   const abandoned=SHOP[k]?.kind===SHOP_SHUT&&!SHOP[k]?.wilderness;
   const chance=abandoned?Math.max(th.tags,.72):th.tags;
@@ -34540,6 +34557,23 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
   }
 }
 
+// How far you can see in each 8 by 8 block of the screen, from the city's own walls and ground. Most things about you are
+// behind a building, and this says so without looking at all their cells. Good while the sprites are drawn: that only
+// brings cells nearer (but for drawArt, which can put one 3% further off where it meets the ground).
+const FAR = { at: new Float32Array(0), wide: 0, on: null };
+function farBlocks() {
+  FAR.wide = cols + 7 >> 3; const n = FAR.wide * (rows + 7 >> 3), at = FAR.at.length === n ? FAR.at.fill(0) : FAR.at = new Float32Array(n);
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0, row = (r >> 3) * FAR.wide; c < cols; c++, i++) if (ZB[i] > at[row + (c >> 3)]) at[row + (c >> 3)] = ZB[i];
+  FAR.on = ZB;
+}
+// is everything at `depth` or further hidden, in columns c0 up to c1 and rows r0 up to r1?
+function farHidden(depth, c0, c1, r0, r1) {
+  if (FAR.on !== ZB) return false;
+  depth /= 1.04;
+  for (let r = r0 >> 3; r <= r1 - 1 >> 3; r++) for (let c = c0 >> 3; c <= c1 - 1 >> 3; c++) if (FAR.at[r * FAR.wide + c] > depth) return false;
+  return true;
+}
+
 // A real 3D box: every screen cell its outline could cover casts its ray at it (rayBox), so it looks right from any
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
@@ -34572,6 +34606,7 @@ function drawBox(b, shade, intersect = rayBox) {
   }
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
+  if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
   const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
   // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
   // as rayBox would) and each row has only the top and bottom to do
@@ -34589,6 +34624,7 @@ function drawBox(b, shade, intersect = rayBox) {
         if (t1 > sideMin) { sideMin = t1; sideFace = f1; } if (t2 < sideMax) sideMax = t2;
       }
       if (!(sideMin <= sideMax)) continue;
+      if (sideMin > columnNear) columnNear = sideMin;
     }
     if (clipColumn) {
       // Clip the vertical silhouette at this column's actual horizontal entry
@@ -34599,7 +34635,7 @@ function drawBox(b, shade, intersect = rayBox) {
       if (t1 < t0) continue;
       low = Math.max(low, Math.floor(Math.min(hor - (b.z1 - eye) * projY / t0, hor - (b.z1 - eye) * projY / t1)));
       high = Math.min(high, Math.ceil(Math.max(hor - (b.z0 - eye) * projY / t0, hor - (b.z0 - eye) * projY / t1)) + 1);
-      columnNear = Math.max(near, span.tmin);
+      columnNear = Math.max(columnNear, span.tmin);
     }
     for (let r = low; r < high; r++) {
       const i = r * cols + c;
@@ -34659,6 +34695,7 @@ function drawDeck(x, rx, ry, t0, t1) {
 // The world's grid, columns x0 to x1: the walls, roofs, ground, sky and el deck. Nothing in one column depends on another, and
 // none of it on what's drawn later, so they can be done in any order and on any thread (render-workers.js).
 function gridColumns(W, city, x0, x1, mask) {
+  if (city && FIRES.length) fireGlowPrepare();
   WH.live = true;
   for (let x = x0; x < x1; x++) {
     if(mask&&!mask.columns[x])continue;
@@ -34774,7 +34811,8 @@ function render(dt,sceneOnly=false,mask=null) {
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
   drawAirShadows(); // (under a car in the air: stunt-ui.js)
-  W.sprites();
+  if (city) farBlocks();
+  try { W.sprites(); } finally { FAR.on = null; }
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawPeers(); // other players, in a multiplayer room (net.js)
   if (city) drawGhosts(); // your best run, run again (ghost-ui.js)
@@ -46507,7 +46545,7 @@ function fireGlowPrepare(){
   return s;
 }
 function fireGlow(wx, wy) {
-  const s=fireGlowPrepare();
+  const s=WH.live?fireGlowState:fireGlowPrepare(); // (render's gridColumns has it ready, not to check for every cell)
   if(!s.list.length)return 0; // (by day you'd never see it)
   let k = 0;
   for (const f of s.list) {
@@ -47640,6 +47678,7 @@ function manholeAt(wx, wy) {
 }
 // the cover, drawn into the road: an iron disc with a grid cast in it and a rim (0.06 cells, 60cm, across)
 function manholeCell(wx, wy, L) {
+  if (Math.abs(fract(wx) - 0.5) > 0.031 && Math.abs(fract(wy) - 0.5) > 0.031) return null; // (always in the middle of a cell along the street, and 0.03 across)
   const m = manholeAt(wx, wy);
   if (!m) return null;
   const dx = rel(wx - m[0]), dy = rel(wy - m[1]), r = Math.hypot(dx, dy);

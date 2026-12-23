@@ -81,7 +81,7 @@ test('every landing: the lift stops there, its doors can be knocked on, it draws
 }));
 test('police follow you to a landing, and only when they were after you in the lobby', () => city(async p => {
   assert.deepEqual(await p.evaluate(() => [true, false].map(chased => {
-    lobby('tower'); clearWanted(); searchedRoom = null; roomCops.length = 0; wanted.stars = 2; wanted.seen = false; wanted.lastX = wanted.lastY = -99; people.length = 0; if (chased) roomCops.push({ x: 7, y: 6 });
+    lobby('tower'); clearWanted(); searchedRoom = null; roomCops.length = 0; wanted.stars = 2; wanted.seen = false; wanted.lastX = wanted.lastY = -99; people.length = cars.length = footCops.length = 0; if (chased) roomCops.push({ x: 7, y: 6 }); // (nobody outside to see which door: a patrol car starts within sight of it one time in forty)
     py = 1.9; interact(); steps(5.5); interact(); steps(1.5); steps(0.3); liftGo(3); steps(12); window.out(); wanted.responseAt = 0;
     for (let t = 0; t < 8 && !roomCops.length; t += 0.05) { T += 0.05; roomSearchLead(0.05); } const came = roomCops.length > 0; clearWanted(); roomCops.length = 0; return [room.kind, came];
   })), [['landing_tower', true], ['landing_tower', false]]);

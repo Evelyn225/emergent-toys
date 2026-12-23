@@ -1010,13 +1010,12 @@ function reflect() {
       const lamp = f === 2 ? LAMPL[i] : 0; // a puddle under a streetlamp holds its light as well as the reflection
       const source=s>=0&&s<rows&&FL[j]===0,depth=ZB[i];
       if(f===2){
-        const under=wetGround(BG[i],lamp*.4,i);
         // Modern facades and figures use solid background cells. Reflect those
         // colours too; text-only reflections made fresh hose puddles look matte.
         const reflectsBackground=source&&BG[j]!==NONE&&ZBG[j]>=depth;
         const reflectsGlyph=source&&CH[j]&&CH[j]!==' '&&ZB[j]>=depth;
         const slope=Math.max(0,(r-hor+.5)/projY),grazing=1-slope/Math.sqrt(1+slope*slope);
-        BG[i]=reflectsBackground?hazeTint(under,BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
+        BG[i]=reflectsBackground?hazeTint(wetGround(BG[i],lamp*.4,i),BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
         if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
           const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
           if(rip>.2)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,5+day*5+lamp*.3)),.15+.3*rip); // (the sky caught faintly on the crest: see-through, the reflection still there under it)

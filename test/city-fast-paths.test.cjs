@@ -21,7 +21,7 @@ test('mod and rel: always in range, and exactly the remainder', () => {
 test('a plain box drawn a column at a time matches casting a ray at every cell: depth, face and place on it', () => {
   const ctx = vm.createContext({});
   vm.runInContext(file('core.js'), ctx);
-  const src = file('render.js'), box = src.slice(src.indexOf('function drawBox('), src.indexOf('// a box at world position (x, y)'));
+  const src = file('render.js'), box = src.slice(src.indexOf('const FAR = '), src.indexOf('// a box at world position (x, y)')); // (with the map of what's hidden, which it asks)
   vm.runInContext(`let mode='walk',room=null,cols=64,rows=48,dx=1,dy=0,tf=.7,projX=cols/2/tf,projY=26,hor=24,eye=.5,vis=40,amb=1,lodDither=false,drawNoGlow=0;
     const ZB=new Float64Array(cols*rows),ZBG=new Float64Array(cols*rows),BG=new Uint8Array(cols*rows),FL=new Uint8Array(cols*rows),NOGLOW=new Uint8Array(cols*rows);\n${box}`, ctx);
   const r = JSON.parse(vm.runInContext(`(() => {

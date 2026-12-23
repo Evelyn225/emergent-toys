@@ -44,7 +44,7 @@ function fireGlowPrepare(){
   return s;
 }
 function fireGlow(wx, wy) {
-  const s=fireGlowPrepare();
+  const s=WH.live?fireGlowState:fireGlowPrepare(); // (render's gridColumns has it ready, not to check for every cell)
   if(!s.list.length)return 0; // (by day you'd never see it)
   let k = 0;
   for (const f of s.list) {
