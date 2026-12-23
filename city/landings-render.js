@@ -153,7 +153,7 @@ function openLiftButtons() {
   }
   const cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, floors = Array.from({ length: c.n - 1 }, (_, k) => k + 1), rows = []; // (as they are in a lift: the roof at the top, the lobby at the bottom, each row left to right)
   for (let k = 0; k < floors.length; k += cols) rows.unshift(floors.slice(k, k + cols));
-  const blank = row => c.extra != null && !extraAt(c) && liftExtraRow(c, cols) === row ? `<button data-floor="${c.extra}" class="blank" style="grid-column:1/-1" aria-label="No label"></button>` : ''; // (the one between two floors)
+  const blank = row => liftBlank(c) && liftExtraRow(c, cols) === row ? `<button data-floor="${c.extra}" class="blank" style="grid-column:1/-1" aria-label="No label"></button>` : ''; // (the one between two floors)
   const button = (k, wide) => `<button data-floor="${k}"${k === c.pos ? ' aria-current="true"' : ''}${liftTyped === String(k + 1) ? ' data-typed' : ''}${wide ? ' style="grid-column:1/-1"' : ''} aria-label="${k === 0 ? 'Lobby' : k === c.n ? 'Roof' : `Floor ${k + 1}`}">${liftLabel(k, c.n)}</button>`;
   showPanel(liftEl, `<h1>Floor${liftTyped ? ' ' + liftTyped : ''}</h1><div class="lifts" style="grid-template-columns:repeat(${cols},auto)">${button(c.n, true)}${rows.map((r, at) => blank(rows.length - at) + r.map((k, j) => button(k).replace('<button', j ? '<button' : '<button style="grid-column:1"')).join('')).join('')}${blank(0)}${button(0, true)}</div><p class="hint">type a number &middot; L lobby &middot; R roof &middot; E / Esc close</p>`);
 }
@@ -164,7 +164,7 @@ function liftGo(k) {
   room.heldT = 0;
   if (extraAt(room.car)) k = 0; // (from up there it only goes to the lobby)
   if (k === room.car.pos) say('You\'re on it.', 2);
-  liftSend(room.car, k); if (actx) sfxLift('press');
+  liftPress(room.car, k); if (actx) sfxLift('press');
 }
 // keys while they're up (goods-ui.js panelKey asks); true if handled
 function liftPanelKey(e) {

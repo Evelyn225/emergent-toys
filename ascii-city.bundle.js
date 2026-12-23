@@ -17917,7 +17917,7 @@ function loadFerryJourney(journey) {
 
 // a car's type (VEHICLES, traffic.js) as another player sent it: one we know, or none (an ordinary car)
 const netCarType = t => typeof t === 'string' && Object.hasOwn(VEHICLE_STATS, t) && Object.hasOwn(VEHICLES, t) ? t : undefined;
-const NET_PROTOCOL = 13; // shared homes/transit plus returning police and visible held/smoking props
+const NET_PROTOCOL = 14; // shared homes/transit plus returning police and visible held/smoking props; shared lifts
 // (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides)
 const NET_MAX_PEERS = 7; // others in the room (eight players in all: everyone connects to everyone)
 const NET_TICK_HZ = 12, NET_DELAY = 0.15; // updates a second; how far behind their latest update others are drawn (s)
@@ -17959,7 +17959,7 @@ function netRoomKey(m = mode, r = room) {
   if (m !== 'room' || !r) return 'out';
   if (r.extra || r.floorNo % 1) return 'extra:' + (net.selfId || '') + (r.extra ? ':in' : ''); // (extra-floor-ui.js: nobody else's)
   if (r.cell && ['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
-  if (r.kind === 'lift') return 'lift:' + (net.selfId || ''); // (everyone's in a car of their own: lift-render.js)
+  if (r.kind === 'lift') return 'lift:' + (r.car?.key || net.selfId || ''); // (the building's car, or one that's only yours: net-lift.js)
   if (r.kind === 'station') return 'station:' + r.st;
   if (r.kind === 'train') return 'train:' + r.st + ':' + (r.netBoard ??= Math.floor((dayNum * 24 + tod) * 20 / 45)); // (a carriage has no street door: the station it left and the shared 45-second arrival cycle)
   if (r.kind === 'stadium' || r.kind === 'terminal' || r.kind === 'lighthouse' || r.kind === 'lamproom') return r.kind + ':shared';
@@ -53548,7 +53548,7 @@ ROOM_DEFS.apts.floor=ROOM_DEFS.apts.ceil='apartmentLobby';
 // and walk out: onto the roof, a landing (landings-render.js), or back into the lobby. Coming down from the roof, the car's there waiting.
 // The car's a room of its own that keeps the lobby it belongs to (room.lobby), and you're in it while it goes.
 // Three of them: steel (the apartments, the towers, the hotel), the freight lift's cage, the Belle Époque's brass one;
-// from the cages you see the shaft go by. In multiplayer the car's your own: nobody else is in it (net-core.js).
+// from the cages you see the shaft go by. In multiplayer it's everybody's (net-lift.js).
 // x: half the doors' width; top: their height; show: how high the floor shows once it's called
 const LIFT_KINDS = {
   apts: { style: 'steel', half: 0.86, top: 2.18, show: 2.82, wall: [WHITE, 3.6], floor: [GRAY, 2.4], name: 'elevator' },
@@ -53564,28 +53564,39 @@ const LIFT_W = 1, LIFT_D = 2, LIFT_H = 2.5, LIFT_MID = 2; // the car inside: hal
 
 // ---- the lobby's car, made the first time it's wanted, somewhere up the building
 function lobbyLift(r = room) {
-  if (r.liftCar) return r.liftCar;
-  const n = r.cell ? liftFloors(map[idx(...buildingMiddle(...r.cell))]) : 6;
-  return (r.liftCar = liftNew(n, Math.floor(Math.random() * (n + 1))));
+  if (r.floorNo) return (r.liftCar = lobbyLift(r.lobby));
+  const key = netLiftKey(r), c = r.liftCar, make = () => { // (in multiplayer it starts wherever everyone will agree it does)
+    const n = r.cell ? liftFloors(map[idx(...buildingMiddle(...r.cell))]) : 6;
+    return liftNew(n, Math.floor((key ? hash(+key.split(':')[2], 5, 331) : Math.random()) * (n + 1)));
+  };
+  if (!key || c?.private && c.st !== 'idle') return c || (r.liftCar = make());
+  return (r.liftCar = netLiftOf(r, key, make)); // (net-lift.js)
 }
 // which doors: a tower has three, and it's the ones you're standing at
 const liftDoorX = (r, x = px) => r.kind === 'tower' ? TOWER_LIFTS.reduce((b, c) => Math.abs(c - x) < Math.abs(b - x) ? c : b) : r.def.ex;
-const liftAt = r => r.liftX ?? liftDoorX(r);
+const liftAt = r => (r.floorNo ? null : r.liftCar?.door) ?? liftDoorX(r); // (door: the one it was called to)
 const byLiftDoors = () => Math.abs(px - liftAt(room)) < room.def.lift.half + 0.3 && py < 2.4;
 
+// how it stands with a car, from outside it at floor `here`: 'open' there, 'coming', or yours to 'call'
+function liftWaits(c, here) {
+  if (!c) return 'call';
+  if (c.pos === here && (c.st === 'open' || c.st === 'opening')) return 'open';
+  return c.want || c.st !== 'idle' && c.dest === here && c.pos !== here ? 'coming' : 'call';
+}
+const liftPress = (c, k, calling = false) => c.key && net.on ? netLiftPress(c, k, calling) : liftSend(c, k, calling); // (shared: net-lift.js)
 function liftPrompt() {
-  const L = room.def.lift, c = room.liftCar;
-  if (!c || c.st === 'idle' || c.st === 'closing' && c.dest === c.pos) return `E: call the ${L.name}`;
-  if (c.st === 'open' || c.st === 'opening') return byLiftDoors() ? `E: get in` : '';
-  return `The ${L.name} is on its way.`;
+  const L = room.def.lift, at = liftWaits(room.liftCar, liftHere(room));
+  return at === 'call' ? `E: call the ${L.name}` : at === 'open' ? byLiftDoors() ? 'E: get in' : '' : `The ${L.name} is on its way.`;
 }
 function callLift() {
-  const c = lobbyLift();
-  if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return;
-  if (c.open > 0.5 && c.pos === liftHere(room) && byLiftDoors()) return liftStrollIn();
-  if (c.open > 0) { if (byLiftDoors()) liftSend(c, liftHere(room), true); return; }
-  room.liftX = liftDoorX(room);
-  liftSend(c, liftHere(room), true);
+  const c = lobbyLift(), here = liftHere(room);
+  if (liftWaits(c, here) === 'coming') return;
+  if (c.pos === here && c.open > 0 && c.dest === here) {
+    if (byLiftDoors()) { if (c.open > 0.5) liftStrollIn(); else liftPress(c, here, true); }
+    return;
+  }
+  if (!here && (c.pos || !c.open)) c.door = liftDoorX(room);
+  liftPress(c, here, true);
   if (actx) sfxLift('press');
 }
 // E in the car: the buttons (landings-render.js)
@@ -53604,17 +53615,19 @@ function liftCarPrompt() {
 // the give in the cable: a small dip as it starts and stops (the view's pitch; not with calm effects on)
 const liftSway = c => c.st !== 'moving' ? 0 : liftDir(c) * 0.018 * (Math.exp(-c.t * 5) * Math.sin(c.t * 14) - Math.exp(-(c.len - c.t) * 5) * Math.sin((c.len - c.t) * 14));
 function stepLift(dt) {
-  stepLiftStroll(dt);
-  if (liftHut && room?.car !== liftHut.car && room?.liftCar !== liftHut.car || mode === 'roof' && liftHut) { const w = liftStep(liftHut.car, dt, byLiftHut(2.5)); if (w && actx && byLiftHut(9)) sfxLift(w); } // (the one on the roof, whether or not you're by it)
+  stepLiftStroll(dt); netLiftFrame(dt);
+  const tick = (c, held) => c.key && net.on ? netLiftTick(c, dt, held) : liftStep(c, dt, held);
+  if (liftHut && room?.car !== liftHut.car && room?.liftCar !== liftHut.car || mode === 'roof' && liftHut) { const w = tick(liftHut.car, byLiftHut(2.5)); if (w && actx && byLiftHut(9)) sfxLift(w); } // (the one on the roof, whether or not you're by it)
   if (mode !== 'room' || !room) return;
   const inside = room.kind === 'lift', c = inside ? room.car : room.liftCar;
+  if (net.on && !inside && !c?.key && (!c || c.st === 'idle') && netLiftKey(room.floorNo ? room.lobby : room)) return void lobbyLift(); // (just come in, or the car was yours alone and it's done with: the building's from here on)
   if (!c) return;
-  const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === liftHere(room) && byLiftDoors());
+  const before = liftSway(c), what = tick(c, inside || c.pos === liftHere(room) && byLiftDoors());
   if (inside && !calmFx()) pitch += liftSway(c) - before;
   if (what && actx) sfxLift(what);
   if (inside && c.open < 0.7 && py > 2.75) py = Math.max(2.75, py - dt * 2); // (mind the doors)
-  if (what === 'leave') { extraLeft(c); c.landing = null; }
-  if (what === 'open' && inside) extraRoll(c);
+  if (what === 'leave') { if (c.extra != null && c.dest === c.extra) netLiftDetach(c); extraLeft(c); c.landing = null; }
+  if (what === 'open' && inside && !netLiftCompany(c)) extraRoll(c);
   if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
   // sitting in there with the police outside: they press the button too
   if (room.chased && wanted.stars && c.st !== 'moving') {
@@ -53682,7 +53695,8 @@ function liftOpening(i, u, z, d, L) {
   const c = room.liftCar; if (!c || c.open <= 0) return false;
   const S = room.def.lift, x = u - liftAt(room);
   if (Math.abs(x) > c.open * S.half || z > S.top) return false;
-  liftInside(i, S.style, c, x, z, WH.sl, (z - eye) / WH.dn, d, d / WH.dn); liftInCells.push([i, BG[i], d]); return true; // (lift-view.js)
+  const far = liftInside(i, S.style, c, x, z, WH.sl, (z - eye) / WH.dn, d, d / WH.dn);
+  liftInCells.push([i, BG[i], far]); return far; // (as deep as it looks, for whoever's in there: lift-view.js)
 }
 // the wall the doors are in, from inside
 function liftFront(i, u, uStep, z, d, L) {
@@ -53692,15 +53706,16 @@ function liftFront(i, u, uStep, z, d, L) {
     if (S.style === 'steel') return liftSurface(i, 'steel', 'back', x, z, L, fp, c);
     set(i, ' ', 0); BG[i] = ax < half + 0.03 ? C(S.style === 'brass' ? YEL : GRAY, 3.4 + L * 0.3) : C(S.style === 'brass' ? BRICK : GRAY, 1.7 + L * 0.2); return true; // the doorposts
   }
-  if (ax < c.open * half) return liftOutside(i);
+  if (ax < c.open * half) return liftOutside(i, d);
   // the leaves, slid back by c.open
   set(i, ' ', 0);
   if (S.style === 'steel') { BG[i] = C(GRAY, 3 + L * 0.3 - (ax - c.open * half < Math.max(0.012, fp * 0.5) ? 2 : 0)); return true; }
   const s = ax - c.open * half, metal = S.style === 'brass' ? C(YEL, 3.6 + L * 0.35) : C(GRAY, 2.6 + L * 0.35);
   const gap = S.style === 'brass' ? 0.16 : 0.22, wide = Math.max(0.014, fp * 0.5);
   if (s < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(s / gap / (1 - c.open * 0.7)) - 0.5) * gap < wide) { BG[i] = metal; return true; }
-  return c.st === 'moving' ? liftShaft(i, x, z, c) : liftOutside(i);
+  return c.st === 'moving' ? liftShaft(i, x, z, c) : liftOutside(i, d);
 }
+const liftBlank = c => c.extra != null && !extraAt(c) && !netLiftCompany(c); // (there's another button, if nobody's there to see you see it)
 const liftExtraRow = (c, cols) => c.extra < 1 ? 0 : Math.floor((Math.floor(c.extra) - 1) / cols) + 1; // (the row it's over: 0 the lobby's)
 // the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
 function liftButtons(i, y, z, L, c = room.car) {
@@ -53712,7 +53727,7 @@ function liftButtons(i, y, z, L, c = room.car) {
   if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
     BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
   }
-  if (c.extra != null && !extraAt(c) && Math.abs(e) < 0.045 && Math.abs(z - top + up * (rows - 1 - liftExtraRow(c, cols))) < up * 0.13) { BG[i] = C(GRAY, 1.2); return true; } // the one between two of them, that isn't lit
+  if (liftBlank(c) && Math.abs(e) < 0.045 && Math.abs(z - top + up * (rows - 1 - liftExtraRow(c, cols))) < up * 0.13) { BG[i] = C(GRAY, 1.2); return true; } // the one between two of them, that isn't lit
   BG[i] = C(GRAY, 3 + L * 0.2); return true;
 }
 ROOM_FLOORS.lift = (i, f, wx, wy, r, x, L) => liftSurface(i, liftStyle(), 'floor', wx - LIFT_MID, 3 - wy, L, eye * projY / (r - hor + 0.5) / projX, room.car);
@@ -53733,7 +53748,7 @@ function liftDoorway(kind) {
   def.liftWall = (i, u, uStep, z, d, mx, my, L) => {
     const c = room.liftCar;
     if (c) {
-      if (c.pos === liftHere(room) && liftOpening(i, u, z, d, L)) return true;
+      if (c.pos === liftHere(room)) { const far = liftOpening(i, u, z, d, L); if (far) return far; }
       const x = liftAt(room), tower = kind === 'tower';
       const at = tower ? 2.47 : S.show, band = tower ? 0.2 : 0.24;
       if (Math.abs(u - x) < (tower ? 0.6 : 0.4) && Math.abs(z - at) < band / 2 + 0.03 && (c.st !== 'idle' || tower)) {
@@ -53909,7 +53924,7 @@ function openLiftButtons() {
   }
   const cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, floors = Array.from({ length: c.n - 1 }, (_, k) => k + 1), rows = []; // (as they are in a lift: the roof at the top, the lobby at the bottom, each row left to right)
   for (let k = 0; k < floors.length; k += cols) rows.unshift(floors.slice(k, k + cols));
-  const blank = row => c.extra != null && !extraAt(c) && liftExtraRow(c, cols) === row ? `<button data-floor="${c.extra}" class="blank" style="grid-column:1/-1" aria-label="No label"></button>` : ''; // (the one between two floors)
+  const blank = row => liftBlank(c) && liftExtraRow(c, cols) === row ? `<button data-floor="${c.extra}" class="blank" style="grid-column:1/-1" aria-label="No label"></button>` : ''; // (the one between two floors)
   const button = (k, wide) => `<button data-floor="${k}"${k === c.pos ? ' aria-current="true"' : ''}${liftTyped === String(k + 1) ? ' data-typed' : ''}${wide ? ' style="grid-column:1/-1"' : ''} aria-label="${k === 0 ? 'Lobby' : k === c.n ? 'Roof' : `Floor ${k + 1}`}">${liftLabel(k, c.n)}</button>`;
   showPanel(liftEl, `<h1>Floor${liftTyped ? ' ' + liftTyped : ''}</h1><div class="lifts" style="grid-template-columns:repeat(${cols},auto)">${button(c.n, true)}${rows.map((r, at) => blank(rows.length - at) + r.map((k, j) => button(k).replace('<button', j ? '<button' : '<button style="grid-column:1"')).join('')).join('')}${blank(0)}${button(0, true)}</div><p class="hint">type a number &middot; L lobby &middot; R roof &middot; E / Esc close</p>`);
 }
@@ -53920,7 +53935,7 @@ function liftGo(k) {
   room.heldT = 0;
   if (extraAt(room.car)) k = 0; // (from up there it only goes to the lobby)
   if (k === room.car.pos) say('You\'re on it.', 2);
-  liftSend(room.car, k); if (actx) sfxLift('press');
+  liftPress(room.car, k); if (actx) sfxLift('press');
 }
 // keys while they're up (goods-ui.js panelKey asks); true if handled
 function liftPanelKey(e) {
@@ -53949,7 +53964,7 @@ function liftPlace(r = room) {
     const h = liftHutOf(lobby), t = Math.atan2(h.s, h.c) - Math.PI / 2;
     return { mode: 'roof', room: lobby, turn: t, scale: 0.1, at: (x, y) => { const u = (x - LIFT_MID) / 10, v = (y - LIFT_SILL) / 10; return [h.x + u * h.s + v * h.c, h.y - u * h.c + v * h.s]; } };
   }
-  const out = c.pos ? liftLanding(lobby, c) : lobby, X = (out.liftX ??= liftDoorX(out, out.def.ex)) - LIFT_MID; // (a tower has three: the one you called)
+  const out = c.pos ? liftLanding(lobby, c) : lobby, X = (c.pos ? out.def.ex : (c.door ??= out.def.ex)) - LIFT_MID; // (a tower has three: the one you called)
   return { mode: 'room', room: out, turn: 0, scale: 1, at: (x, y) => [x + X, y - LIFT_SILL + 1] };
 }
 // the landing at the floor it's on: the same one from the car, from outside it, and when you come back to it, till the lift goes
@@ -53984,11 +53999,11 @@ const byLiftHut = (d = 5) => { if (mode !== 'roof' || !liftHut || Math.abs(roofH
 // ---- over the sill (never exactly on it: from there the wall it's in has no thickness to look through)
 function liftIn(lobby, car, x, y, heading) {
   const chased = mode === 'room' && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
-  if (mode === 'roof') { roofLot = null; roofH = 0; } else room.liftX ??= liftAt(room);
+  if (mode === 'roof') { roofLot = null; roofH = 0; } else if (!room.floorNo) car.door ??= liftAt(room);
   fx.skating = false; body.seat = null; mode = 'room';
   room = makeRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car, chased });
   px = x; py = Math.min(y, LIFT_SILL - 0.003); a = mod(heading, Math.PI * 2);
-  transitSync(); extraRoll(car); // (extra-floor.js: once in a long while there's another button)
+  transitSync(); if (!netLiftCompany(car)) extraRoll(car); // (extra-floor.js: once in a long while there's another button)
 }
 function liftOut(x = px, y = Math.max(py, LIFT_SILL + 0.02)) {
   const P = liftPlace(); if (!P) { if (!room.lobby?.def) { room = null; mode = 'walk'; } return; } // (a car on its own: only ever a test's)
@@ -54043,22 +54058,22 @@ function stepLiftStroll(dt) {
 function liftRoofPrompt() {
   const lobby = room?.def?.lift ? room : null; if (lobby) liftHutOf(lobby);
   if (!byLiftHut()) return null;
-  const c = liftHut.car, L = liftHut.lobby.def.lift;
-  if (c.pos === c.n && (c.st === 'open' || c.st === 'opening')) return `E: take the ${L.name} down`;
-  return c.st === 'idle' || c.st === 'closing' && c.dest === c.pos ? `E: call the ${L.name}` : `The ${L.name} is on its way.`;
+  const c = liftHut.car, L = liftHut.lobby.def.lift, at = liftWaits(c, c.n);
+  return at === 'open' ? `E: take the ${L.name} down` : at === 'call' ? `E: call the ${L.name}` : `The ${L.name} is on its way.`;
 }
 function liftRoofUse() {
   if (!byLiftHut()) return false;
   const c = liftHut.car;
-  if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return true;
-  if (c.pos === c.n && c.open > 0.5) liftStrollIn();
-  else { liftSend(c, c.n, true); if (actx) sfxLift('press'); }
+  if (liftWaits(c, c.n) === 'coming') return true;
+  if (c.pos === c.n && c.open > 0.5 && c.dest === c.n) liftStrollIn();
+  else { liftPress(c, c.n, true); if (actx) sfxLift('press'); }
   return true;
 }
 function drawLiftHut() {
   const h = liftHut; if (!h || homeBalconyActive()) return;
   const X = rel(h.x - h.c * liftBox.y / 2 - px), Y = rel(h.y - h.s * liftBox.y / 2 - py);
   if (Math.hypot(X, Y) > vis || !inView(X, Y, 0.3)) return;
+  const deep = [];
   const S = h.lobby.def.lift, c = h.car, top = S.top, here = c.pos === c.n;
   const [nx, ny] = liftFromRoof(h, px, py);
   if (here && ny >= LIFT_SILL && ny < LIFT_SILL + 0.15 && Math.abs(nx - LIFT_MID) < S.half) return liftHutClose(h, S, c, nx - LIFT_MID, ny - LIFT_SILL);
@@ -54070,7 +54085,7 @@ function drawLiftHut() {
       if (ax < S.half && z < top) {
         if (here && ax < c.open * S.half) {
           const cx = 2 * (i % cols + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx, dn = Math.max(1e-4, -(rx * h.c + ry * h.s));
-          return liftInside(i, S.style, c, x, z, (rx * h.s - ry * h.c) / dn, (hor - (i / cols | 0) - 0.5) / projY / dn, t * 10, 1 / dn);
+          deep.push([i, liftInside(i, S.style, c, x, z, (rx * h.s - ry * h.c) / dn, (hor - (i / cols | 0) - 0.5) / projY / dn, t * 10, 1 / dn) / 10, t]); return true;
         }
         BG[i] = C(S.style === 'brass' ? YEL : GRAY, 1 + L * 0.28 - (Math.abs(ax - (here ? c.open : 0) * S.half) < Math.max(0.012, t * 5 / projX) ? 0.8 : 0)); return true;
       }
@@ -54079,6 +54094,7 @@ function drawLiftHut() {
     const lip = z > liftBox.z * 10 - 0.14; // the edge of its roof
     BG[i] = C(lip ? GRAY : STONE, (0.7 + L * (lip ? 0.32 : 0.24)) * shadeFace(HIT.face) * (z < 0.15 ? 0.7 : 1)); return true;
   });
+  for (const [i, far, t] of deep) if (Math.abs(ZB[i] - t) < 1e-4) ZB[i] = far; // (whoever's in there is behind the doorway, not behind a wall)
 }
 
 // the same, stood in its doorway: nearer than drawBox draws anything
@@ -54090,50 +54106,52 @@ function liftHutClose(h, S, c, x0, off) {
     for (let r = 0; r < rows; r++) {
       const i = r * cols + q, rz = (hor - r - 0.5) / projY, z = from + rz * t; if (z < 0 || z > liftBox.z * 10 || ZB[i] <= t / 10) continue;
       set(i, ' ', 0); ZB[i] = ZBG[i] = Math.max(0.001, t / 10); FL[i] = 0;
-      if (ax < c.open * S.half && z < S.top) liftInside(i, S.style, c, x, z, sl, rz / dn, t, 1 / dn); else BG[i] = C(GRAY, 1.6 + 5 * amb);
+      if (ax < c.open * S.half && z < S.top) ZB[i] = liftInside(i, S.style, c, x, z, sl, rz / dn, t, 1 / dn) / 10; else BG[i] = C(GRAY, 1.6 + 5 * amb);
     }
   }
 }
 
 // ---- in, from outside: what the ray through the doorway at x, z (metres; sl, sz: across and up for each metre in) meets.
-// d: how far off the doorway is; per: how much further for each metre in. Lit as it is when you're in it
+// d: how far off the doorway is; per: how much further for each metre in. Lit as it is when you're in it. Returns how far off that is
 function liftInside(i, style, c, x, z, sl, sz, d, per) {
   const q = liftLook(x, z, sl, sz, LIFT_W, LIFT_D, LIFT_H), far = d + q.t * per;
-  if (q.face === 'floor') return liftSurface(i, style, 'floor', q.u, q.t, Math.max(0, 1 - far / 30) * 7, far / projX, c);
-  if (q.face === 'ceil') return liftSurface(i, style, 'ceil', q.u, q.t, 7, 0.02, c);
+  if (q.face === 'floor') { liftSurface(i, style, 'floor', q.u, q.t, Math.max(0, 1 - far / 30) * 7, far / projX, c); return far; }
+  if (q.face === 'ceil') { liftSurface(i, style, 'ceil', q.u, q.t, 7, 0.02, c); return far; }
   const L = Math.max(0, 1 - far / 40) * (q.face === 'back' ? 10 : 14);
   const fp = Math.max(far * per / projX / (q.face === 'back' ? 1 : Math.max(1e-4, Math.abs(sl))), far / projY); // (how much wall one column covers, as render has it: the cages' bars are as wide as that)
-  if (q.face === 'left' && liftButtons(i, LIFT_SILL - q.t, q.z, L, c)) return true;
-  return liftSurface(i, style, q.face, q.face === 'back' ? q.u : q.t, q.z, L, fp, c);
+  if (!(q.face === 'left' && liftButtons(i, LIFT_SILL - q.t, q.z, L, c))) liftSurface(i, style, q.face, q.face === 'back' ? q.u : q.t, q.z, L, fp, c);
+  return far;
 }
 
 // ---- out, from inside. The car's front wall (liftFront) leaves the cells the doorway's in to this; once the car's drawn,
 // what's outside is drawn over again from where you'd be in it, into buffers of its own, and those cells are taken from it
 const liftOutCells = [], liftInCells = []; // (and the cells of the car seen from outside, which has its own light and not the lobby's: put back as they were once that's been round)
 let liftBuf = null;
-function liftOutside(i) { liftOutCells.push([i]); BG[i] = C(GRAY, 0.4); set(i, ' ', 0); return true; }
+function liftOutside(i, d) { liftOutCells.push([i, d]); BG[i] = C(GRAY, 0.4); set(i, ' ', 0); return true; }
 function liftViewBegin() { liftOutCells.length = liftInCells.length = 0; }
 function liftLitBack() { for (const [i, bg, d] of liftInCells) if (Math.abs(ZB[i] - d) < 1e-4) BG[i] = bg; liftInCells.length = 0; }
 function liftViewDone() {
-  if (!liftOutCells.length) return;
+  const cells = liftOutCells.filter(([i, d]) => Math.abs(ZB[i] - d) < 1e-3); // (not where somebody in here with you is stood in the way)
+  if (!cells.length) return;
   const P = liftPlace(); if (!P) return;
   if (liftBuf?.CH.length !== cols * rows) liftBuf = coveViewBuffers();
   const B = liftBuf, was = { CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL };
   const kept = [mode, room, px, py, a, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN], wh = { ...WH }, hit = { ...HIT }, cell = ROOMW.cell;
   try {
     ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = B);
-    const mask = coveWindowMask(liftOutCells);
+    const mask = coveWindowMask(cells);
     ZB.fill(0); FL.fill(0); FOGS.fill(0); FOGB.fill(0);
     if (P.mode === 'room') { ROOMW.cell = (x, y) => y < 1 ? 0 : cell(x, y); liftLeaves(P.room, room.car.pos ? 0 : room.car.open); } // (you're in its wall, where the lift is)
     [px, py] = P.at(px, py); a += P.turn; mode = P.mode; room = P.room; if (mode === 'roof') roofH = liftHut.z;
-    viewLight(); render(0, true, mask);
+    liftPassing = true; viewLight(); render(0, true, mask);
   } finally {
+    liftPassing = false;
     ROOMW.cell = cell;
     [mode, room, px, py, a, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN] = kept;
     ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = was);
     Object.assign(WH, wh); Object.assign(HIT, hit);
   }
-  for (const [i] of liftOutCells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] / P.scale; }
+  for (const [i] of cells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] / P.scale; }
 }
 // ===== wrongness in the street (wrong.js has the value and whose turn it is): a figure in a long coat, a little way behind
 // you, who isn't there once you've lost sight of them; and everyone near you stopped and facing you, till you move.
@@ -66803,7 +66821,7 @@ function drawFerries() {
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -66874,7 +66892,7 @@ async function netJoin(codeIn, nameIn) {
   Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerLook() || netLookFor(name), peers: new Map(), clockOwner: true,
     cars: new Map(), mine: new Set(), carN: 0, parkedT: 0, taken: new Map(), claiming: null, riders: new Map(), riderCar: '', ride: null, asking: null, hitT: new Map(), paintOut: [], paintKeys: null, shots: [], hooking: '', hooked: null, peaceful: !!netLoadPrefs().peaceful, knocked: null, picking: null, picked: null, pickCool: new Map(), runT: new Map(), balls: new Map(), ballGone: new Map(), myBallT: 0, myBall: null, gifts: new Map(), invites: new Map(), dropTaken: new Map(), dropsT: 0,
     joinedT: performance.now() / 1000, aloneSaid: false, sendT: 0, clockT: 0, lastBolt: bolt, lastWeather: weather, bubble: null, chatBucket: {} });
-  netHomeReset(); netTeleportReset();
+  netHomeReset(); netTeleportReset(); netLiftReset();
   tx.onJoin = netPeerJoined; tx.onLeave = netPeerLeft; tx.onMessage = netReceive;
   tx.onError = text => { netLog('A connection failed (' + text + '). Their network may need a relay server.', null, '#f96'); netMenuShow(); };
   netLog(`You're in room "${code}".`);
@@ -66884,7 +66902,7 @@ function netLeave() {
   net.joining = false;
   if (!net.on) return;
   try { net.tx.leave(); } catch (e) { /* gone */ }
-  netHomeLeave();
+  netHomeLeave(); netLiftReset();
   const was = net.clockOwner,emergencySelfBefore=net.selfId;
   if (mode === 'ride') netEject('You get out.');
   netDropCars();
@@ -66958,6 +66976,7 @@ function netReceive(type, data, from) {
   if (netCarMessage(type, data, from, p, now)) return;
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
+  if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
@@ -67958,9 +67977,11 @@ function drawPeers() {
       if (inRoom || Math.hypot(fx, fy) < vis) drawFigure(fx, fy, f.z, inRoom ? 1.8 : 0.175, -Math.cos(f.a), -Math.sin(f.a), netFigLook(p), 'dead', { light: inRoom ? 9 : 6 });
     }
     if (!p.hello || p.mismatch || p.stale) { p.drawn = false; continue; }
-    const s = p.view = netSample(p, now);
+    let s = p.view = netSample(p, now);
     if (s && s.cops) netDrawCops(p, s, inRoom);
-    if (!netVisible(p, s)) { p.drawn = false; continue; }
+    const over = inRoom && room.kind === 'lift' ? null : liftAcross(s); // (in the lift, and you're outside its open doors: net-lift.js)
+    if (!over && !netVisible(p, s)) { p.drawn = liftPassing && p.drawn; continue; }
+    if (over) s = { ...s, ...over };
     const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), fx = Math.cos(s.a), fy = Math.sin(s.a);
     if (p.lastX !== undefined && p.lastRk === s.rk) p.ph += Math.hypot(rel(s.x - p.lastX), rel(s.y - p.lastY)) * (inRoom ? 3 : 30);
     p.lastX = s.x; p.lastY = s.y; p.lastRk = s.rk; p.drawn = true;
@@ -68368,7 +68389,7 @@ function netOverlay() {
   if (net.on) {
     g.font = fs + 'px monospace';
     for (const p of net.peers.values()) {
-      const s = p.view;
+      const s = p.view && { ...p.view, ...liftAcross(p.view) };
       if (!p.hello || p.mismatch || !p.drawn || !s) continue;
       const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh ? 0.12 : 0.175;
       const head = netProject(vx, vy, s.z + h);
@@ -68853,6 +68874,127 @@ function netTeleportMessage(type,d,from,p,now){
     netTeleports.delete(d.id);netTeleportApply(d.place,from);
   }
   netPlayersShow();return true;
+}
+// ---- shared lifts: in multiplayer a building has one car, and whoever's in it rides together (lift.js has the machine,
+// lift-render.js the car, lift-view.js its doorway). Everybody runs the same machine. Press something and it happens for
+// you at once, and the others are sent the car as it is now ('lift'), numbered: the highest number is the car, and of two
+// the same, the lower player's. Between presses there's nothing to say, except that one of those by it (the lead: the lowest
+// id heard lately) says how it stands once a second, which puts right anyone who's drifted, and is the one who shuts the
+// doors when nobody's in them. The extra floor (extra-floor.js) is yours alone: going there, your car stops being the building's.
+const netLifts = new Map(); // by its lobby's room key
+const LIFT_STATES = ['idle', 'closing', 'moving', 'opening', 'open'];
+const netLiftKey = lobby => net.on && lobby?.def?.lift && !lobby.floorNo && lobby.cell ? netRoomKey('room', lobby) : '';
+function netLiftReset() { for (const c of netLifts.values()) { c.key = null; c.want = null; } netLifts.clear(); }
+// the building's car for this lobby: the one you've heard of, or the one it has, from now on everybody's
+function netLiftOf(lobby, key, make) {
+  let c = netLifts.get(key);
+  if (!c) { c = lobby.liftCar && !lobby.liftCar.private ? lobby.liftCar : make(); netLiftShare(c, key); }
+  return c;
+}
+function netLiftShare(c, key) { Object.assign(c, { key, seq: 0, by: '', heard: new Map(), toldT: -9, want: null }); netLifts.set(key, c); return c; }
+
+// ---- who's by it
+const netLiftHere = c => mode === 'room' && (room.car === c || room.liftCar === c) || liftHut?.car === c && byLiftHut();
+const netLiftLead = c => netLiftHere(c) && ![...c.heard].some(([id, t]) => id < net.selfId && netNow() - t < 2.5 && net.peers.has(id));
+const netLiftViews = () => [...net.peers.values()].filter(p => p.hello && !p.mismatch && !p.stale).map(netViewOf).filter(Boolean);
+const netLiftCompany = c => !!c.key && net.on && netLiftViews().some(s => s.rk === 'lift:' + c.key); // (somebody else is in it)
+// somebody else is in it, or stood at its doors
+function netLiftHeld(c) {
+  const at = c.pos ? 'landing_' + c.key.replace(':', ':' + c.pos + ':') : c.key;
+  return netLiftViews().some(s => {
+    if (s.rk === 'lift:' + c.key) return true;
+    if (s.rk === at) return s.y < 2.4 && Math.abs(s.x - (c.pos ? LANDING_W / 2 : c.door ?? s.x)) < 1.2;
+    if (s.mode !== 'roof' || liftHut?.car !== c || c.pos !== c.n) return false;
+    const [x, y] = liftFromRoof(liftHut, s.x, s.y); return Math.hypot(x - LIFT_MID, y - LIFT_SILL) < 2.5;
+  });
+}
+
+// ---- pressing things. Calling it when it's busy: you're next (want), once it's shut or it's stood open a few seconds
+const netLiftBusy = c => c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos;
+function netLiftPress(c, k, calling) {
+  if (calling && c.dest !== k && (netLiftBusy(c) || c.open > 0 && netLiftCompany(c))) { c.want = { k, t: 0 }; return true; }
+  if (!liftSend(c, k, calling)) return false;
+  netLiftTell(c, true); return true;
+}
+function netLiftWanted(c, dt) {
+  const w = c.want; if (!w) return;
+  const here = mode === 'roof' ? c.n : room?.liftCar === c ? liftHere(room) : null;
+  if (here !== w.k || !netLiftHere(c) || c.pos === w.k && c.st !== 'moving') { c.want = null; return; } // (you've gone, or it's come)
+  if (netLiftBusy(c) || c.st === 'opening') { w.t = 0; return; }
+  if (c.st === 'open' && (w.t += dt) < 4) return;
+  c.want = null; if (liftSend(c, w.k, !netLiftCompany(c))) netLiftTell(c, true); // (with people in it, no faster than it goes for them)
+}
+
+const netLiftFirm = c => c.st === 'closing' && !!c.firm; // (shutting, and not for anybody in the way: somebody's off to a floor you can't see)
+// ---- each frame: a step of a shared car. mine: you're in it, or in its doorway
+function netLiftTick(c, dt, mine) {
+  const here = netLiftHere(c), lead = netLiftLead(c), was = c.st;
+  netLiftWanted(c, dt);
+  const what = liftStep(c, dt, !netLiftFirm(c) && (mine || (here && !lead && c.st === 'open') || netLiftHeld(c))); // (the lead shuts the doors)
+  if (was === 'closing' && c.st === 'opening' && (mine || lead) || lead && was === 'open' && c.st === 'closing') netLiftTell(c, true);
+  else if (lead && netNow() - c.toldT > 1) netLiftTell(c);
+  return what;
+}
+function netLiftFrame(dt) { // (the ones you're nowhere near carry on)
+  if (net.on) for (const c of netLifts.values()) if (!(mode === 'room' && (room?.car === c || room?.liftCar === c)) && liftHut?.car !== c) liftStep(c, dt, !netLiftFirm(c) && netLiftHeld(c));
+}
+function netLiftTell(c, pressed = false) {
+  if (!net.on || !c.key) return;
+  if (pressed) { c.seq++; c.by = net.selfId; }
+  c.toldT = netNow();
+  const mine = c.extra != null && c.dest === c.extra; // (where you're off to is your business: to them the doors are just shutting)
+  net.tx.send('lift', { k: c.key, q: c.seq, b: c.by, n: c.n, st: c.st, pos: c.pos, dest: mine ? c.pos : c.dest, from: c.from, open: c.open, t: c.t, len: c.len, calling: !!c.calling, firm: mine, door: c.door ?? null });
+}
+function netCheckLift(d) {
+  if (!d || typeof d.k !== 'string' || d.k.length > 60 || !/^[a-z]+:site:\d+$/.test(d.k) || !Object.hasOwn(LIFT_KINDS, d.k.split(':')[0])) return null;
+  if (!Number.isInteger(d.q) || d.q < 0 || d.q > 1e9 || typeof d.b !== 'string' || d.b.length > 60 || !Number.isInteger(d.n) || d.n < 2 || d.n > 200 || !LIFT_STATES.includes(d.st)) return null;
+  if (!['pos', 'dest', 'from', 'open', 't', 'len'].every(k => netNum(d[k])) || !Number.isInteger(d.dest) || d.st !== 'moving' && !Number.isInteger(d.pos)) return null;
+  if (d.st === 'moving' && !(d.len > 0) || d.st === 'open' && d.open !== 1) return null;
+  const f = v => clamp(v, 0, d.n);
+  return { key: d.k, seq: d.q, by: d.b, n: d.n, door: netNum(d.door) ? clamp(d.door, 1, 40) : null, car: { st: d.st, pos: f(d.pos), dest: f(d.dest), from: f(d.from), open: clamp(d.open, 0, 1), t: clamp(d.t, 0, 60), len: clamp(d.len, 0, 60), calling: d.calling === true, firm: d.firm === true } };
+}
+function netLiftMessage(type, data, from, p, now) {
+  if (type !== 'lift') return false;
+  if (!netAllow(p.liftBucket ||= {}, now, 0.05, 20)) return true;
+  const d = netCheckLift(data); if (!d) return true;
+  let c = netLifts.get(d.key);
+  if (!c) { if (netLifts.size >= 64) return true; c = netLiftShare(liftNew(d.n), d.key); c.seq = -1; }
+  c.heard.set(from, now);
+  const same = d.seq === c.seq && d.by === c.by, newer = d.seq > c.seq || d.seq === c.seq && (!c.by || d.by && d.by < c.by);
+  if (newer && !same || same && from < net.selfId && (d.car.st !== c.st && !(d.car.st === 'open' && c.st === 'opening') || Math.abs(d.car.pos - c.pos) > 0.3)) netLiftTake(c, d);
+  else if (!newer && !same && netLiftHere(c) && now - c.toldT > 0.3) netLiftTell(c); // (they're behind)
+  return true;
+}
+function netLiftTake(c, d) { // it's as they say. Anything of your own about it (the extra button, the landing) stays yours
+  const left = c.st !== 'moving' && d.car.st === 'moving', sway = liftSway(c), n = c.n;
+  Object.assign(c, d.car, { seq: d.seq, by: d.by, n }); if (d.door != null) c.door = d.door;
+  c.pos = Math.min(c.pos, n); c.dest = Math.min(c.dest, n);
+  if (left) { extraLeft(c); c.landing = null; }
+  if (mode === 'room' && room.car === c && !calmFx()) pitch += liftSway(c) - sway;
+}
+// off to the extra floor: the building keeps a car, shut, where you got in, and the one you're in is nobody else's
+function netLiftDetach(c) {
+  if (!net.on || !c.key) return;
+  const stays = netLiftShare(liftNew(c.n, c.from), c.key); Object.assign(stays, { seq: c.seq, door: c.door });
+  c.key = null; c.private = true; c.want = null; netLiftTell(stays, true);
+}
+
+// ---- seeing each other over the sill: where somebody on the other side of the open doors is, in the place you're in;
+// null if they aren't. (From the car, what's outside is drawn from out there, them included, so this is only for names)
+let liftPassing = false; // (drawing that)
+function liftAcross(s) {
+  if (!s || liftPassing || !net.on || mode !== 'room' && mode !== 'roof') return null;
+  if (mode === 'room' && room.kind === 'lift') {
+    const c = room.car, P = c.key && c.open > 0 ? liftPlace() : null; if (!P) return null;
+    if (P.mode === 'room') { if (s.rk !== netRoomKey('room', P.room)) return null; const [ox, oy] = P.at(0, 0); return { x: s.x - ox, y: s.y - oy }; }
+    if (s.rk !== 'out' || s.mode !== 'roof' || Math.abs(s.z - liftHut.z) > 0.3 || near(s.x, s.y, liftHut.x, liftHut.y) > 4) return null;
+    const [x, y] = liftFromRoof(liftHut, s.x, s.y); return { x, y, z: (s.z - liftHut.z) * 10, a: s.a - P.turn };
+  }
+  const roof = mode === 'roof', c = roof ? liftHut?.car : room.liftCar;
+  if (!c?.key || c.open <= 0 || c.pos !== (roof ? c.n : liftHere(room)) || s.rk !== 'lift:' + c.key) return null;
+  if (!roof) return { x: s.x - LIFT_MID + liftAt(room), y: s.y - LIFT_SILL + 1 };
+  const h = liftHut, u = (s.x - LIFT_MID) / 10, v = (s.y - LIFT_SILL) / 10;
+  return { x: worldCoord(h.x + u * h.s + v * h.c), y: worldCoord(h.y - u * h.c + v * h.s), z: h.z + s.z / 10, a: s.a + Math.atan2(h.s, h.c) - Math.PI / 2 };
 }
 // Appearance belongs to the player, across saved games and multiplayer names.
 const PLAYER_APPEARANCE_KEY='asciiCity.appearance.v1';

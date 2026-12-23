@@ -411,6 +411,7 @@
     "city/net-race.js",
     "city/net-homes.js",
     "city/net-teleport.js",
+    "city/net-lift.js",
     "city/player-appearance.js",
     "city/emergency-net.js",
     "city/car-radio.js",

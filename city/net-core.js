@@ -5,7 +5,7 @@
 
 // a car's type (VEHICLES, traffic.js) as another player sent it: one we know, or none (an ordinary car)
 const netCarType = t => typeof t === 'string' && Object.hasOwn(VEHICLE_STATS, t) && Object.hasOwn(VEHICLES, t) ? t : undefined;
-const NET_PROTOCOL = 13; // shared homes/transit plus returning police and visible held/smoking props
+const NET_PROTOCOL = 14; // shared homes/transit plus returning police and visible held/smoking props; shared lifts
 // (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides)
 const NET_MAX_PEERS = 7; // others in the room (eight players in all: everyone connects to everyone)
 const NET_TICK_HZ = 12, NET_DELAY = 0.15; // updates a second; how far behind their latest update others are drawn (s)
@@ -47,7 +47,7 @@ function netRoomKey(m = mode, r = room) {
   if (m !== 'room' || !r) return 'out';
   if (r.extra || r.floorNo % 1) return 'extra:' + (net.selfId || '') + (r.extra ? ':in' : ''); // (extra-floor-ui.js: nobody else's)
   if (r.cell && ['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
-  if (r.kind === 'lift') return 'lift:' + (net.selfId || ''); // (everyone's in a car of their own: lift-render.js)
+  if (r.kind === 'lift') return 'lift:' + (r.car?.key || net.selfId || ''); // (the building's car, or one that's only yours: net-lift.js)
   if (r.kind === 'station') return 'station:' + r.st;
   if (r.kind === 'train') return 'train:' + r.st + ':' + (r.netBoard ??= Math.floor((dayNum * 24 + tod) * 20 / 45)); // (a carriage has no street door: the station it left and the shared 45-second arrival cycle)
   if (r.kind === 'stadium' || r.kind === 'terminal' || r.kind === 'lighthouse' || r.kind === 'lamproom') return r.kind + ':shared';
