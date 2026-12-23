@@ -2,7 +2,8 @@
 // hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
 // What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
 // lift, and next Tuesday.
-// And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
+// A few things off the night market too, different ones every day, at the market's prices, and your kidney if you've sold
+// it (kidney.js). And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
 // extra-floor.js.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
 Object.assign(ITEMS, {
   ownumbrella: { name: 'umbrella (yours)', label: 'your umbrella', price: 4, kind: 'gear' },
@@ -15,8 +16,12 @@ const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tu
 const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
 // 9 to 5, Monday to Friday
 const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
+// what it has in from the market (STOCK_WORD: the food, the charms, the curios), the same all day
+const BACKSHOP_MARKET_N = 3;
+const backshopMarket = (day = dayNum) => ['STREET FOOD', 'CHARMS', 'CURIOS'].flatMap(w => STOCK_WORD[w]).map((id, k) => [hash(day, k, 611), id]).sort((p, q) => p[0] - q[0]).slice(0, BACKSHOP_MARKET_N).map(e => e[1]);
 // (a day can't be sold when the clock is everybody's)
-const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) => BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared);
+const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) =>
+  [...BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared), ...backshopMarket(), ...(kidneyForSale() ? ['kidney'] : [])];
 
 // ---- Tuesday: the next one, 9:00, and never today's
 function backshopTuesday() {

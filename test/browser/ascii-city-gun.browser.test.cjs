@@ -28,7 +28,7 @@ test('the pawnbroker after nine, the gun in your hand, Q and R, the fortune tell
       return { noon, rows, inv: inv.map(it => it.id), line: msgText };
     });
     assert.equal(shop.noon, false);
-    assert.deepEqual(shop.rows.slice(-2), ['revolver', 'ammo']);
+    assert.deepEqual(shop.rows.slice(-3), ['revolver', 'ammo', 'kidneysell']);
     assert.deepEqual(shop.inv, ['revolver', 'ammo']);
     // out on the sidewalk outside a shop, the gun in hand: R loads it (and doesn't tip your head back), Q fires
     const out = await page.evaluate(() => {

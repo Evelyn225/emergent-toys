@@ -42,7 +42,7 @@ test('arrest closes dev tools and blocks trigger, reload and item use even if an
 }));
 test('the dev catalogue covers live inventory items and spawns a loaded gun, weighed fish and cooked meals',()=>fixture(async p=>{
  const r=await p.evaluate(()=>{
-  const entries=devItems(),missing=Object.values(ITEMS).filter(it=>!['car','home','tattoo','look','day'].includes(it.kind)&&!entries.some(e=>e[1]===it.name)).map(it=>it.name);
+  const entries=devItems(),missing=Object.values(ITEMS).filter(it=>!['car','home','tattoo','look','day','organ'].includes(it.kind)&&!entries.some(e=>e[1]===it.name)).map(it=>it.name);
   devGive('revolver');devGive('cod');devGive('panfish');return {missing,inv:inv.map(it=>({...it}))};
  });
  assert.deepEqual(r.missing,[]);assert.equal(r.inv[0].uses,6);assert.ok(r.inv[1].kg>0);assert.equal(r.inv[2].q,'fine');

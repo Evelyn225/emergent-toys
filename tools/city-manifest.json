@@ -64,6 +64,7 @@
     "city/policy.js",
     "city/extra-floor.js",
     "city/bad-sleep.js",
+    "city/kidney.js",
     "city/backroom-shop.js",
     "city/backrooms-peek.js",
     "city/courier.js",
