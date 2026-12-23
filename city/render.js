@@ -203,39 +203,11 @@ function drawDeck(x, rx, ry, t0, t1) {
   }
 }
 
-// set for the one render a screenshot takes (screenshots.js): just the world, no HUD and nothing in your hand
-let cleanShot = false;
-function render(dt,sceneOnly=false,mask=null) {
-  if(!sceneOnly)hudReadouts.length=0;
-  videoBackroomTick();
-  if(!sceneOnly&&mode==='room'&&['islandshelter','islandhome'].includes(room.kind))coveWindowBegin();
-  if (!sceneOnly) liftViewBegin();
-  // Freecam renders while simulation time is frozen, but still gets a new sprite-generation allowance each frame.
-  figFineT = T; figFineN = 0;
-  const W = mode === 'room' ? ROOMW : CITY, city = W === CITY;
-  eye = mode === 'room' ? 1.7 + stairRise(px, py) : mode === 'roof' ? roofH + 0.17 : mode === 'el' ? EL_TOP+(ride?.seat ? .135 : .19) : mode === 'elplat' ? EL_TOP + 0.17 : mode === 'fair' ? fairEye
-      : mode === 'walk' ? 0.17 : mode === 'boat' ? (chaseOn ? 0.2 : 0.11) : mode === 'sea' ? seaEye() : chaseOn ? 0.28 : bumperOn ? CARCAM.bumperEye : 0.12; // (the bumper cam: car-camera.js)
-  if (freecam) eye = freecam.z;
-  else if(mode==='ferry')eye=ferryGround()+(ferryRide?.seat!=null ? .115 : .17);
-  else if (mode === 'air') eye = airEye;
-  else if (mode === 'ride' && netRideEye() !== null) eye = netRideEye(); // (in another player's boat or aircraft: net.js)
-  else if (skateView) eye = skateView.eye; // (behind you on the board: skate.js)
-  else if (stadiumView) eye = stadiumView.eye; // (the football on TV: stadium.js)
-  else if(mode==='ladder'&&climbing)eye=climbing.z+.17;
-  else {
-    eye += eyeLift() * (mode === 'room' ? 1 : 0.1); // jumping, crouching, sitting (metres; a cell outdoors is 10)
-    if (mode === 'walk') eye += walkGround(px, py);
-    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += carEyeZ(mode !== 'ride' && me, Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0)); // (in the air, its height: vehicle-physics.js)
-  }
-  tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
-  const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
-  const horRow = (rows >> 1) + pitch * rows + bob[1];
-  if (!sceneOnly) smoothAim(horRow); // (the scene's drawn whole cells round and up; the shader slides it the rest: smooth-view.js)
-  hor = (horRow | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
-  dx = Math.cos(a); dy = Math.sin(a);
-  if(city)prepareSkyStars();
-  lookHit = null;
-  for (let x = 0; x < cols; x++) {
+// The world's grid, columns x0 to x1: the walls, roofs, ground, sky and el deck. Nothing in one column depends on another, and
+// none of it on what's drawn later, so they can be done in any order and on any thread (render-workers.js).
+function gridColumns(W, city, x0, x1, mask) {
+  WH.live = true;
+  for (let x = x0; x < x1; x++) {
     if(mask&&!mask.columns[x])continue;
     const cx = 2 * (x + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
     const cx2 = cx + 2 / cols, rx2 = dx - dy * tf * cx2, ry2 = dy + dx * tf * cx2; // next column's ray
@@ -293,7 +265,7 @@ function render(dt,sceneOnly=false,mask=null) {
       // turn, instead of a window one frame and the brick beside it the next (the far end of a street crawled with it)
       const snapQ = uStep > WALL_SNAP_FROM ? 2 ** Math.ceil(Math.log2(uStep)) : 0, uS = snapQ ? (Math.floor(u / snapQ) + 0.5) * snapQ : u;
       const wcS = (side ? px + rx * d : py + ry * d) + (uS - u) * (side ? (ry > 0 ? -1 : 1) : (rx > 0 ? 1 : -1));
-      WH.wc = side ? px + rx * d : py + ry * d; WH.dn = Math.abs(side ? ry * d : rx * d) || 1e-4; WH.sl = (side ? rx * d : ry * d) / WH.dn; // (for things seen through glass)
+      WH.wc = side ? px + rx * d : py + ry * d; WH.dn = Math.abs(side ? ry * d : rx * d) || 1e-4; WH.sl = (side ? rx * d : ry * d) / WH.dn; WH.off = uS - u; WH.col = x; WH.uw = side ? (ry > 0 ? -1 : 1) : rx > 0 ? 1 : -1; // (for things seen through glass, and signs: screen.js)
       for (let r = top; r < bot; r++) {
         const i = r * cols + x;
         if (holes && ZB[i] >= 0) continue;
@@ -307,6 +279,42 @@ function render(dt,sceneOnly=false,mask=null) {
     // sky / floor only where no wall or roof landed: shading them first and painting over was most of the cell work
     for (let r = 0; r < rows; r++) { const i = r * cols + x; if (ZB[i] < 0) (r < hor ? W.sky : W.floor)(i, r, x, rx, ry); }
   }
+  WH.live = false;
+}
+
+// set for the one render a screenshot takes (screenshots.js): just the world, no HUD and nothing in your hand
+let cleanShot = false;
+function render(dt,sceneOnly=false,mask=null) {
+  if(!sceneOnly)hudReadouts.length=0;
+  videoBackroomTick();
+  if(!sceneOnly&&mode==='room'&&['islandshelter','islandhome'].includes(room.kind))coveWindowBegin();
+  if (!sceneOnly) liftViewBegin();
+  // Freecam renders while simulation time is frozen, but still gets a new sprite-generation allowance each frame.
+  figFineT = T; figFineN = 0;
+  const W = mode === 'room' ? ROOMW : CITY, city = W === CITY;
+  eye = mode === 'room' ? 1.7 + stairRise(px, py) : mode === 'roof' ? roofH + 0.17 : mode === 'el' ? EL_TOP+(ride?.seat ? .135 : .19) : mode === 'elplat' ? EL_TOP + 0.17 : mode === 'fair' ? fairEye
+      : mode === 'walk' ? 0.17 : mode === 'boat' ? (chaseOn ? 0.2 : 0.11) : mode === 'sea' ? seaEye() : chaseOn ? 0.28 : bumperOn ? CARCAM.bumperEye : 0.12; // (the bumper cam: car-camera.js)
+  if (freecam) eye = freecam.z;
+  else if(mode==='ferry')eye=ferryGround()+(ferryRide?.seat!=null ? .115 : .17);
+  else if (mode === 'air') eye = airEye;
+  else if (mode === 'ride' && netRideEye() !== null) eye = netRideEye(); // (in another player's boat or aircraft: net.js)
+  else if (skateView) eye = skateView.eye; // (behind you on the board: skate.js)
+  else if (stadiumView) eye = stadiumView.eye; // (the football on TV: stadium.js)
+  else if(mode==='ladder'&&climbing)eye=climbing.z+.17;
+  else {
+    eye += eyeLift() * (mode === 'room' ? 1 : 0.1); // jumping, crouching, sitting (metres; a cell outdoors is 10)
+    if (mode === 'walk') eye += walkGround(px, py);
+    if (mode === 'drive' || mode === 'taxi' || mode === 'ride') eye += carEyeZ(mode !== 'ride' && me, Math.max(roadGroundHeight(px, py), me ? roadGroundHeight(me.x, me.y) : 0)); // (in the air, its height: vehicle-physics.js)
+  }
+  tf = Math.tan((telescopeActive()?FOV/6:FOV) / 2) * (1 - gunAim() * 0.12); projX = cols / 2 / tf; projY = projX * cw / FS;
+  const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
+  const horRow = (rows >> 1) + pitch * rows + bob[1];
+  if (!sceneOnly) smoothAim(horRow); // (the scene's drawn whole cells round and up; the shader slides it the rest: smooth-view.js)
+  hor = (horRow | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  dx = Math.cos(a); dy = Math.sin(a);
+  if(city)prepareSkyStars();
+  lookHit = null;
+  if (city && !mask && !sceneOnly) gridCity(); else gridColumns(W, city, 0, cols, mask); // (shared out between CPU cores if it can be: render-workers.js)
   if (city) { sunMoon(); lightning(); }
   ZBG.set(ZB); // sprites draw characters over whatever background was there, so backgrounds keep this depth for fog
   if (city) drawTireMarks();

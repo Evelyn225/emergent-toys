@@ -162,3 +162,18 @@ test('ASCII City is installable: its manifest, icons and service worker deploy',
   for (const f of /const SHELL = (\[[^\]]+\])/.exec(fs.readFileSync(path.join(ROOT, sw), 'utf8'))[1].match(/'[^']+'/g).map(q => q.slice(1, -1)))
     assert.ok(fs.existsSync(path.join(ROOT, f)) && isDeployed(f), `the worker precaches ${f}, which must exist and deploy`);
 });
+
+// ASCII City's render workers (city/render-workers.js) need shared memory, which a browser only gives a page served with
+// both of these. Without them nothing breaks; the game just quietly goes back to one thread.
+test('ASCII City is served cross-origin isolated, at both its addresses', () => {
+  const at = vercel.routes.findIndex(r => r.headers?.['Cross-Origin-Opener-Policy']), route = vercel.routes[at];
+  assert.ok(route, 'a route sets the headers');
+  assert.deepStrictEqual(route.headers, { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' });
+  assert.strictEqual(route.continue, true, 'and leaves the page to the routes after it');
+  const re = new RegExp(route.src);
+  for (const url of ['/ascii-city', '/ascii-city.html']) {
+    assert.ok(re.test(url), url);
+    assert.ok(vercel.routes.findIndex(r => r.dest && new RegExp('^(?:' + r.src + ')$').test(url)) > at, `${url}: before the route that serves it`);
+  }
+  for (const url of ['/', '/index.html', '/ascii-city.bundle.js', '/courier']) assert.ok(!re.test(url), url);
+});

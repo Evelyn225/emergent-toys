@@ -29,6 +29,7 @@
   "routes": [
     { "src": "^/vornoi(\\.html)?$", "status": 301, "headers": { "Location": "/voronoi" } },
     { "src": "/api/(.*)", "dest": "/api/$1" },
+    { "src": "^/ascii-city(\\.html)?$", "headers": { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "credentialless" }, "continue": true },
     { "src": "^/([a-zA-Z0-9_\\-]+)$", "dest": "/$1.html" },
     { "src": "/(.*)", "dest": "/$1" }
   ]

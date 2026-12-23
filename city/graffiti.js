@@ -68,8 +68,23 @@ function paintGlyphs(text) {
   if (!paintGlyphCache.has(text)) paintGlyphCache.set(text, Array.from(paintSegmenter.segment(text),part => part.segment));
   return paintGlyphCache.get(text);
 }
-const paintGlyphMasks = new Map();
+const paintGlyphMasks = new Map(), PAINT_NO_GLYPH = new Uint8Array(32 * 48);
 let paintGlyphCanvas = null;
+function paintGlyphMask(ch) {
+  if (gridAsking) return gridAsk({ glyph: ch }) || PAINT_NO_GLYPH; // (threads sharing the picture all get it at once: render-workers.js)
+  if (!paintGlyphCanvas) {
+    paintGlyphCanvas = document.createElement('canvas');
+    paintGlyphCanvas.width = 32; paintGlyphCanvas.height = 48;
+  }
+  const ctx = paintGlyphCanvas.getContext('2d',{ willReadFrequently: true });
+  ctx.clearRect(0,0,32,48); ctx.font = '40px monospace'; ctx.textBaseline = 'top';
+  ctx.fillStyle = '#fff';
+  ctx.save(); ctx.scale(32 / Math.max(1,ctx.measureText(ch).width),1); ctx.fillText(ch,0,0); ctx.restore();
+  const pixels = ctx.getImageData(0,0,32,48).data, mask = new Uint8Array(32 * 48);
+  for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4 + 3] > 80;
+  paintGlyphMasks.set(ch,mask);
+  return mask;
+}
 function paintGlyphOn(ch, u, v) {
   if (ch === '█') return true;
   if (ch === '▀') return v < .5;
@@ -77,21 +92,7 @@ function paintGlyphOn(ch, u, v) {
   if (ch === '─') return Math.abs(v - .5) < .045;
   if (ch === '═') return Math.abs(v - .38) < .035 || Math.abs(v - .62) < .035;
   if (GLYPH5[ch] !== undefined) return glyphOn(ch,Math.floor(u * 4),Math.floor(v * 5));
-  let mask = paintGlyphMasks.get(ch);
-  if (!mask) {
-    if (!paintGlyphCanvas) {
-      paintGlyphCanvas = document.createElement('canvas');
-      paintGlyphCanvas.width = 32; paintGlyphCanvas.height = 48;
-    }
-    const ctx = paintGlyphCanvas.getContext('2d',{ willReadFrequently: true });
-    ctx.clearRect(0,0,32,48); ctx.font = '40px monospace'; ctx.textBaseline = 'top';
-    ctx.fillStyle = '#fff';
-    ctx.save(); ctx.scale(32 / Math.max(1,ctx.measureText(ch).width),1); ctx.fillText(ch,0,0); ctx.restore();
-    const pixels = ctx.getImageData(0,0,32,48).data;
-    mask = new Uint8Array(32 * 48);
-    for (let i = 0; i < mask.length; i++) mask[i] = pixels[i * 4 + 3] > 80;
-    paintGlyphMasks.set(ch,mask);
-  }
+  const mask = paintGlyphMasks.get(ch) || paintGlyphMask(ch);
   return !!mask[clamp(Math.floor(v * 48),0,47) * 32 + clamp(Math.floor(u * 32),0,31)];
 }
 const MURAL_IMAGES = Object.fromEntries(Object.entries(MURAL_ART).map(([name,art]) => {

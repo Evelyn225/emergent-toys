@@ -6,10 +6,20 @@ const wrongFigureLook = () => figLook({ hair: 'short', top: 'coat', bot: 'pants'
   col: { hair: [GRAY, 1], skin: FIG_SKINS[1], top: [GRAY, 2], inner: [GRAY, 4], bot: [GRAY, 1], belt: [GRAY, 1], shoe: [GRAY, 1] } });
 const wrongInView = (x, y, d) => d < 0.01 || (rel(x - px) * Math.cos(a) + rel(y - py) * Math.sin(a)) / d > 0.62;
 const wrongClear = (x, y) => !isWater(x, y) && free(x, y);
+// no wall in any cell on the way: lineOfSight looks every third of a cell, and can step over the corner of a building that hides it
+function wrongOpen(x, y) {
+  const ex = rel(x - px), ey = rel(y - py), sx = Math.sign(ex), sy = Math.sign(ey);
+  let cx = Math.floor(px), cy = Math.floor(py), tx = ex ? (cx + (sx > 0) - px) / ex : Infinity, ty = ey ? (cy + (sy > 0) - py) / ey : Infinity;
+  while (Math.min(tx, ty) < 1) {
+    if (tx < ty) { cx += sx; tx += 1 / Math.abs(ex); } else { cy += sy; ty += 1 / Math.abs(ey); }
+    if (map[idx(cx, cy)] > 0.15) return false;
+  }
+  return true;
+}
 function wrongFigureSpot() {
   for (let k = 0; k < 24; k++) {
     const an = a + Math.PI + (Math.random() - 0.5) * 1.6, d = WRONG_FIG.near + Math.random() * (WRONG_FIG.far - WRONG_FIG.near), x = px + Math.cos(an) * d, y = py + Math.sin(an) * d;
-    if (wrongClear(x, y) && (!ROAD[idx(Math.floor(x), Math.floor(y))] || pedOnPavement({ x, y })) && lineOfSight(px, py, x, y)) return [worldCoord(x), worldCoord(y)];
+    if (wrongClear(x, y) && (!ROAD[idx(Math.floor(x), Math.floor(y))] || pedOnPavement({ x, y })) && wrongOpen(x, y)) return [worldCoord(x), worldCoord(y)];
   }
   return null;
 }

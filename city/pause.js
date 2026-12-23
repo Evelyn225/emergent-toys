@@ -94,6 +94,7 @@ function buildPause() {
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
       <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
+      ${toggle('cores', 'Use more CPU cores')}
       ${toggle('help', 'Help line')}
       </section>
       <section data-pause-section="input" hidden>
