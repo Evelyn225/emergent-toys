@@ -13,7 +13,7 @@ function liftPlace(r = room) {
     const h = liftHutOf(lobby), t = Math.atan2(h.s, h.c) - Math.PI / 2;
     return { mode: 'roof', room: lobby, turn: t, scale: 0.1, at: (x, y) => { const u = (x - LIFT_MID) / 10, v = (y - LIFT_SILL) / 10; return [h.x + u * h.s + v * h.c, h.y - u * h.c + v * h.s]; } };
   }
-  const out = c.pos ? liftLanding(lobby, c) : lobby, X = (out.liftX ??= liftDoorX(out, out.def.ex)) - LIFT_MID; // (a tower has three: the one you called)
+  const out = c.pos ? liftLanding(lobby, c) : lobby, X = (c.pos ? out.def.ex : (c.door ??= out.def.ex)) - LIFT_MID; // (a tower has three: the one you called)
   return { mode: 'room', room: out, turn: 0, scale: 1, at: (x, y) => [x + X, y - LIFT_SILL + 1] };
 }
 // the landing at the floor it's on: the same one from the car, from outside it, and when you come back to it, till the lift goes
@@ -48,11 +48,11 @@ const byLiftHut = (d = 5) => { if (mode !== 'roof' || !liftHut || Math.abs(roofH
 // ---- over the sill (never exactly on it: from there the wall it's in has no thickness to look through)
 function liftIn(lobby, car, x, y, heading) {
   const chased = mode === 'room' && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
-  if (mode === 'roof') { roofLot = null; roofH = 0; } else room.liftX ??= liftAt(room);
+  if (mode === 'roof') { roofLot = null; roofH = 0; } else if (!room.floorNo) car.door ??= liftAt(room);
   fx.skating = false; body.seat = null; mode = 'room';
   room = makeRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car, chased });
   px = x; py = Math.min(y, LIFT_SILL - 0.003); a = mod(heading, Math.PI * 2);
-  transitSync(); extraRoll(car); // (extra-floor.js: once in a long while there's another button)
+  transitSync(); if (!netLiftCompany(car)) extraRoll(car); // (extra-floor.js: once in a long while there's another button)
 }
 function liftOut(x = px, y = Math.max(py, LIFT_SILL + 0.02)) {
   const P = liftPlace(); if (!P) { if (!room.lobby?.def) { room = null; mode = 'walk'; } return; } // (a car on its own: only ever a test's)
@@ -107,22 +107,22 @@ function stepLiftStroll(dt) {
 function liftRoofPrompt() {
   const lobby = room?.def?.lift ? room : null; if (lobby) liftHutOf(lobby);
   if (!byLiftHut()) return null;
-  const c = liftHut.car, L = liftHut.lobby.def.lift;
-  if (c.pos === c.n && (c.st === 'open' || c.st === 'opening')) return `E: take the ${L.name} down`;
-  return c.st === 'idle' || c.st === 'closing' && c.dest === c.pos ? `E: call the ${L.name}` : `The ${L.name} is on its way.`;
+  const c = liftHut.car, L = liftHut.lobby.def.lift, at = liftWaits(c, c.n);
+  return at === 'open' ? `E: take the ${L.name} down` : at === 'call' ? `E: call the ${L.name}` : `The ${L.name} is on its way.`;
 }
 function liftRoofUse() {
   if (!byLiftHut()) return false;
   const c = liftHut.car;
-  if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return true;
-  if (c.pos === c.n && c.open > 0.5) liftStrollIn();
-  else { liftSend(c, c.n, true); if (actx) sfxLift('press'); }
+  if (liftWaits(c, c.n) === 'coming') return true;
+  if (c.pos === c.n && c.open > 0.5 && c.dest === c.n) liftStrollIn();
+  else { liftPress(c, c.n, true); if (actx) sfxLift('press'); }
   return true;
 }
 function drawLiftHut() {
   const h = liftHut; if (!h || homeBalconyActive()) return;
   const X = rel(h.x - h.c * liftBox.y / 2 - px), Y = rel(h.y - h.s * liftBox.y / 2 - py);
   if (Math.hypot(X, Y) > vis || !inView(X, Y, 0.3)) return;
+  const deep = [];
   const S = h.lobby.def.lift, c = h.car, top = S.top, here = c.pos === c.n;
   const [nx, ny] = liftFromRoof(h, px, py);
   if (here && ny >= LIFT_SILL && ny < LIFT_SILL + 0.15 && Math.abs(nx - LIFT_MID) < S.half) return liftHutClose(h, S, c, nx - LIFT_MID, ny - LIFT_SILL);
@@ -134,7 +134,7 @@ function drawLiftHut() {
       if (ax < S.half && z < top) {
         if (here && ax < c.open * S.half) {
           const cx = 2 * (i % cols + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx, dn = Math.max(1e-4, -(rx * h.c + ry * h.s));
-          return liftInside(i, S.style, c, x, z, (rx * h.s - ry * h.c) / dn, (hor - (i / cols | 0) - 0.5) / projY / dn, t * 10, 1 / dn);
+          deep.push([i, liftInside(i, S.style, c, x, z, (rx * h.s - ry * h.c) / dn, (hor - (i / cols | 0) - 0.5) / projY / dn, t * 10, 1 / dn) / 10, t]); return true;
         }
         BG[i] = C(S.style === 'brass' ? YEL : GRAY, 1 + L * 0.28 - (Math.abs(ax - (here ? c.open : 0) * S.half) < Math.max(0.012, t * 5 / projX) ? 0.8 : 0)); return true;
       }
@@ -143,6 +143,7 @@ function drawLiftHut() {
     const lip = z > liftBox.z * 10 - 0.14; // the edge of its roof
     BG[i] = C(lip ? GRAY : STONE, (0.7 + L * (lip ? 0.32 : 0.24)) * shadeFace(HIT.face) * (z < 0.15 ? 0.7 : 1)); return true;
   });
+  for (const [i, far, t] of deep) if (Math.abs(ZB[i] - t) < 1e-4) ZB[i] = far; // (whoever's in there is behind the doorway, not behind a wall)
 }
 
 // the same, stood in its doorway: nearer than drawBox draws anything
@@ -154,48 +155,50 @@ function liftHutClose(h, S, c, x0, off) {
     for (let r = 0; r < rows; r++) {
       const i = r * cols + q, rz = (hor - r - 0.5) / projY, z = from + rz * t; if (z < 0 || z > liftBox.z * 10 || ZB[i] <= t / 10) continue;
       set(i, ' ', 0); ZB[i] = ZBG[i] = Math.max(0.001, t / 10); FL[i] = 0;
-      if (ax < c.open * S.half && z < S.top) liftInside(i, S.style, c, x, z, sl, rz / dn, t, 1 / dn); else BG[i] = C(GRAY, 1.6 + 5 * amb);
+      if (ax < c.open * S.half && z < S.top) ZB[i] = liftInside(i, S.style, c, x, z, sl, rz / dn, t, 1 / dn) / 10; else BG[i] = C(GRAY, 1.6 + 5 * amb);
     }
   }
 }
 
 // ---- in, from outside: what the ray through the doorway at x, z (metres; sl, sz: across and up for each metre in) meets.
-// d: how far off the doorway is; per: how much further for each metre in. Lit as it is when you're in it
+// d: how far off the doorway is; per: how much further for each metre in. Lit as it is when you're in it. Returns how far off that is
 function liftInside(i, style, c, x, z, sl, sz, d, per) {
   const q = liftLook(x, z, sl, sz, LIFT_W, LIFT_D, LIFT_H), far = d + q.t * per;
-  if (q.face === 'floor') return liftSurface(i, style, 'floor', q.u, q.t, Math.max(0, 1 - far / 30) * 7, far / projX, c);
-  if (q.face === 'ceil') return liftSurface(i, style, 'ceil', q.u, q.t, 7, 0.02, c);
+  if (q.face === 'floor') { liftSurface(i, style, 'floor', q.u, q.t, Math.max(0, 1 - far / 30) * 7, far / projX, c); return far; }
+  if (q.face === 'ceil') { liftSurface(i, style, 'ceil', q.u, q.t, 7, 0.02, c); return far; }
   const L = Math.max(0, 1 - far / 40) * (q.face === 'back' ? 10 : 14);
   const fp = Math.max(far * per / projX / (q.face === 'back' ? 1 : Math.max(1e-4, Math.abs(sl))), far / projY); // (how much wall one column covers, as render has it: the cages' bars are as wide as that)
-  if (q.face === 'left' && liftButtons(i, LIFT_SILL - q.t, q.z, L, c)) return true;
-  return liftSurface(i, style, q.face, q.face === 'back' ? q.u : q.t, q.z, L, fp, c);
+  if (!(q.face === 'left' && liftButtons(i, LIFT_SILL - q.t, q.z, L, c))) liftSurface(i, style, q.face, q.face === 'back' ? q.u : q.t, q.z, L, fp, c);
+  return far;
 }
 
 // ---- out, from inside. The car's front wall (liftFront) leaves the cells the doorway's in to this; once the car's drawn,
 // what's outside is drawn over again from where you'd be in it, into buffers of its own, and those cells are taken from it
 const liftOutCells = [], liftInCells = []; // (and the cells of the car seen from outside, which has its own light and not the lobby's: put back as they were once that's been round)
 let liftBuf = null;
-function liftOutside(i) { liftOutCells.push([i]); BG[i] = C(GRAY, 0.4); set(i, ' ', 0); return true; }
+function liftOutside(i, d) { liftOutCells.push([i, d]); BG[i] = C(GRAY, 0.4); set(i, ' ', 0); return true; }
 function liftViewBegin() { liftOutCells.length = liftInCells.length = 0; }
 function liftLitBack() { for (const [i, bg, d] of liftInCells) if (Math.abs(ZB[i] - d) < 1e-4) BG[i] = bg; liftInCells.length = 0; }
 function liftViewDone() {
-  if (!liftOutCells.length) return;
+  const cells = liftOutCells.filter(([i, d]) => Math.abs(ZB[i] - d) < 1e-3); // (not where somebody in here with you is stood in the way)
+  if (!cells.length) return;
   const P = liftPlace(); if (!P) return;
   if (liftBuf?.CH.length !== cols * rows) liftBuf = coveViewBuffers();
   const B = liftBuf, was = { CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL };
   const kept = [mode, room, px, py, a, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN], wh = { ...WH }, hit = { ...HIT }, cell = ROOMW.cell;
   try {
     ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = B);
-    const mask = coveWindowMask(liftOutCells);
+    const mask = coveWindowMask(cells);
     ZB.fill(0); FL.fill(0); FOGS.fill(0); FOGB.fill(0);
     if (P.mode === 'room') { ROOMW.cell = (x, y) => y < 1 ? 0 : cell(x, y); liftLeaves(P.room, room.car.pos ? 0 : room.car.open); } // (you're in its wall, where the lift is)
     [px, py] = P.at(px, py); a += P.turn; mode = P.mode; room = P.room; if (mode === 'roof') roofH = liftHut.z;
-    viewLight(); render(0, true, mask);
+    liftPassing = true; viewLight(); render(0, true, mask);
   } finally {
+    liftPassing = false;
     ROOMW.cell = cell;
     [mode, room, px, py, a, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN] = kept;
     ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = was);
     Object.assign(WH, wh); Object.assign(HIT, hit);
   }
-  for (const [i] of liftOutCells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] / P.scale; }
+  for (const [i] of cells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] / P.scale; }
 }

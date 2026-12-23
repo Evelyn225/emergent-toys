@@ -61,7 +61,7 @@ test('police in the lobby with you follow you up, and you cannot sit them out in
   });
   assert.deepEqual(r, { followed: ['roof', true], clean: ['roof', false], inside: 'lift', out: 'tower' });
 }));
-test('the car is private in multiplayer, and dropped things and crimes keep their place', () => city(async p => {
+test('on your own the car has a key of its own (shared: city-net-lift), and dropped things and crimes keep their place', () => city(async p => {
   assert.deepEqual(await p.evaluate(() => {
     lobby('apts'); const at = placeKey(), key = netRoomKey(); py = 1.9; interact(); steps(5.5); interact(); steps(1.5);
     return [netRoomKey() !== key && netRoomKey().startsWith('lift:'), placeKey() !== at, netTeleportRoomData(room), String(crimePos()) === String(room.lobby.ret.slice(0, 2))];

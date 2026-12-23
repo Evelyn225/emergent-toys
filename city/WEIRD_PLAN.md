@@ -40,7 +40,8 @@ One PR each. 1 to 3 can ship without the rest.
   `room` on the roof and on the way down.
 - **Police.** If they were in the lobby with you they follow you to the roof or a landing, and after five seconds
   sitting in the car with the doors open you're put out to them.
-- **Multiplayer.** Everyone rides in a car of their own. Sharing one needs its position synced. Later.
+- **Multiplayer.** Built: one car a building, shared (`city/net-lift.js`). You ride together and see each other over the sill.
+  A ride to the extra floor is still yours alone, and its button doesn't show while somebody's in there with you.
 - **Dev tools.** Places > Lifts: the nearest lobby with each kind.
 
 ## 2. Landings (built)
