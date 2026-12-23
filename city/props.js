@@ -34,9 +34,11 @@ function lampAt(x, y, pad) {
 function glow(wx, wy) {
   let d = Infinity;
   const heads=lampGlowCells[idx(Math.floor(wx), Math.floor(wy))];
-  if(heads)for (const l of heads)
-    d = Math.min(d, Math.hypot(rel(wx - l.gx), rel(wy - l.gy)));
-  const own = typeof heldItem === 'function' && heldItem() && heldItem().id === 'lantern' && mode === 'walk' ? Math.max(0, 1 - Math.hypot(rel(wx - px), rel(wy - py)) / 0.45) * 0.85 : 0; // a paper lantern in your hand
+  if(heads)for (const l of heads) {
+    const ex = rel(wx - l.gx), ey = rel(wy - l.gy);
+    if (ex * ex + ey * ey < 0.31) d = Math.min(d, Math.hypot(ex, ey)); // (none of its light gets past 0.55)
+  }
+  const own = typeof heldItem === 'function' && mode === 'walk' && heldItem()?.id === 'lantern' ? Math.max(0, 1 - Math.hypot(rel(wx - px), rel(wy - py)) / 0.45) * 0.85 : 0; // a paper lantern in your hand
   return Math.max(0, 1 - d / 0.55, own);
 }
 

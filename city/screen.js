@@ -181,12 +181,12 @@ function fogSteps() {
     }
     return clamp(Math.floor(Math.max(haze,mist)*FOG_LEVELS+.5),0,FOG_LEVELS);
   };
-  const clear=amount<=.01?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it)
+  const dry=amount<=.01,clear=dry?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it, nor has the sky)
   for(let x=0;x<cols;x++){
     const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
     for(let r=0;r<rows;r++){
       const i=r*cols+x,z=ZB[i],zb=ZBG[i];
-      if(z<clear&&zb<clear){FOGS[i]=FOGB[i]=0;continue;}
+      if((z<clear||dry&&z===Infinity)&&(zb<clear||dry&&zb===Infinity)){FOGS[i]=FOGB[i]=0;continue;}
       FOGS[i]=level(z,r,rx,ry);FOGB[i]=zb===z?FOGS[i]:level(zb,r,rx,ry);
     }
   }

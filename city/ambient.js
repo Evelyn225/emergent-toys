@@ -17,6 +17,7 @@ function manholeAt(wx, wy) {
 }
 // the cover, drawn into the road: an iron disc with a grid cast in it and a rim (0.06 cells, 60cm, across)
 function manholeCell(wx, wy, L) {
+  if (Math.abs(fract(wx) - 0.5) > 0.031 && Math.abs(fract(wy) - 0.5) > 0.031) return null; // (always in the middle of a cell along the street, and 0.03 across)
   const m = manholeAt(wx, wy);
   if (!m) return null;
   const dx = rel(wx - m[0]), dy = rel(wy - m[1]), r = Math.hypot(dx, dy);
