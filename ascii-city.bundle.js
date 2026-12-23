@@ -37596,11 +37596,11 @@ function carBang(c) {
   }
   const d = Math.hypot(rel(c.x - px), rel(c.y - py));
   if (actx) {
-    const p = worldClip('crash', 1, c.x, c.y, g0 + 0.05, 60, 12);
+    const { p, recorded } = blastSound(c.x, c.y, g0 + 0.05, 60, 12), k = recorded ? 0.3 : 1; // (the recording's own crack and roar, or these: car-shots.js)
     if (p.gain > 0.001) {
       const at = actx.currentTime + p.delay, lp = Math.min(p.cutoff || 8000, 9000);
-      burst(at, 0.35, [filt('lowpass', lp)], 0.55 * p.gain, p.pan); // the crack
-      burst(at, 2.6, [filt('lowpass', Math.min(lp, 380))], 0.9 * p.gain, p.pan); // the roar rolling off
+      burst(at, 0.35, [filt('lowpass', lp)], 0.55 * k * p.gain, p.pan); // the crack
+      burst(at, 2.6, [filt('lowpass', Math.min(lp, 380))], 0.9 * k * p.gain, p.pan); // the roar rolling off
       tone(at, 46, 1.6, 0.35 * p.gain, 'sine', p.pan); // the thump in your chest
       tone(at, 40, 0.9, 0.12 * p.gain, 'sawtooth', p.pan);
     }
@@ -38698,7 +38698,7 @@ function stepAirWrecks(dt) {
   stepCraftFalls(dt);
   for (const c of stepAircraftFires(dt)) {
     const d = Math.hypot(rel(c.x - px), rel(c.y - py));
-    if (actx) { const p = worldClip('crash', 1, c.x, c.y, c.z, 80, 14); if (p.gain > 0.001) tone(actx.currentTime + p.delay, 35, 1.1, 0.14 * p.gain, 'sawtooth', p.pan); }
+    if (actx) { const { p } = blastSound(c.x, c.y, c.z, 80, 14); if (p.gain > 0.001) tone(actx.currentTime + p.delay, 35, 1.1, 0.14 * p.gain, 'sawtooth', p.pan); }
     if (c === pilot) { if (!c.ground) { c.blown = true; c.crashSpeed = 6; if (c.stolen) newsEvent('blownup', c.x, c.y); } if (!wreckCam) startWreck(c, 'crash'); continue; } // (still up there in it: as bad as it gets)
     if (onFootMode() && d < 0.9) { hurt(30 * (1 - d / 0.9)); say('The blast knocks you flat.', 3); }
     for (let k = 0; k < 14; k++) haze.push({ at: '', kind: 'soot', s: 0.1, x: c.x + (Math.random() - 0.5) * 0.5, y: c.y + (Math.random() - 0.5) * 0.5, z: c.z + 0.1, r: 0.12, rMax: 0.45, vx: 0, vy: 0, vz: 0.3, life: 1, fade: 1 / 6, seed: Math.random() * 100 });
@@ -39349,17 +39349,21 @@ const SIREN_R = 28; // heard out to here (280m), fading to nothing at the edge
 function tickSirens(indoors) {
   const now = actx.currentTime, right = [-Math.sin(a), Math.cos(a)];
   const [lx,ly,lz]=worldSoundListener();
-  for (const c of cars) if (code(c) && !wanted.busted && !sirens.has(c) && Math.hypot(rel(c.x-lx),rel(c.y-ly),roadGroundHeight(c.x,c.y)+.10-lz)<SIREN_R) {
-    const recorded = c.kind === 'police';
-    if (recorded && !policeSirenBuffer) continue; // try next frame after the shared clip finishes loading
+  for (const c of cars) {
+    const far = code(c) && !wanted.busted ? Math.hypot(rel(c.x-lx),rel(c.y-ly),roadGroundHeight(c.x,c.y)+.10-lz) : Infinity;
+    if (far >= SIREN_R) continue;
+    const rec = sirenRecording(c, far), had = sirens.get(c); // (the bought recordings, once they're in: car-shots.js)
+    if (had) { if (!rec || had.name === rec.name) continue; had.g.gain.setTargetAtTime(0, now, 0.05); had.o.stop(now + 0.4); sirens.delete(c); } // (over to another one)
+    const recorded = !!rec || c.kind === 'police';
+    if (recorded && !rec && !policeSirenBuffer) continue; // try next frame after the shared clip finishes loading
     const o = recorded ? actx.createBufferSource() : actx.createOscillator();
     const lp = filt('lowpass', 2600), g = actx.createGain(), p = actx.createStereoPanner();
-    if (recorded) { o.buffer = policeSirenBuffer; o.loop = true; }
+    if (recorded) { o.buffer = rec ? rec.buffer : policeSirenBuffer; o.loop = true; }
     else o.type = SIREN[c.kind].type;
     g.gain.value = 0; shot(o, lp, g, p, sfxBus);
-    if (recorded) o.start(now, Math.random() * policeSirenBuffer.duration);
+    if (recorded) o.start(now, Math.random() * o.buffer.duration);
     else o.start();
-    sirens.set(c, { o, lp, g, p, recorded, t0: Math.random() * 5 });
+    sirens.set(c, { o, lp, g, p, recorded, name: rec?.name, level: rec?.level, t0: Math.random() * 5 });
   }
   for (const [c, v] of sirens) {
     const sx=Number.isFinite(c.ex)?c.ex:c.x,sy=Number.isFinite(c.ey)?c.ey:c.y,sz=roadGroundHeight(sx,sy)+.10;
@@ -39370,7 +39374,7 @@ function tickSirens(indoors) {
     if (v.recorded) v.o.playbackRate.setTargetAtTime(doppler, now, 0.02);
     else v.o.frequency.setTargetAtTime(SIREN[c.kind].f(T + v.t0) * doppler, now, 0.02);
     // Recorded audio is normalized to -20 LUFS; oscillators have much higher RMS at gain 1.
-    const level=v.recorded ? .8 : .16,blocked=worldSoundBlocked(lx,ly,lz,sx,sy,sz);
+    const level=v.level ?? (v.recorded ? .8 : .16),blocked=worldSoundBlocked(lx,ly,lz,sx,sy,sz);
     v.g.gain.setTargetAtTime(level * clamp(1 - d / SIREN_R, 0, 1) ** 2 / (1 + (d / 6) ** 1.2) * (indoors ? 0.12 : 1)*(blocked?.35:1), now, 0.1);
     v.lp.frequency.setTargetAtTime(Math.min(indoors?700:2600/(1+d/30),blocked?900:Infinity),now,.2);
     v.p.pan.setTargetAtTime(clamp((rx * right[0] + ry * right[1]) / d, -1, 1) * 0.8, now, 0.1);
@@ -39381,17 +39385,20 @@ function tickSirens(indoors) {
 const carAlarms = new Map(); // car -> voice
 function tickCarAlarms() {
   const now = actx.currentTime;
-  for (const c of cars) if (carAlarming(c) && !carAlarms.has(c)) {
-    const o = actx.createOscillator(), lp = filt('lowpass', 4000), g = actx.createGain(), p = actx.createStereoPanner();
-    o.type = 'square'; g.gain.value = 0; shot(o, lp, g, p, sfxBus); o.start();
-    carAlarms.set(c, { o, lp, g, p });
+  for (const c of cars) if (carAlarming(c)) {
+    const buf = carFile('car_alarm_loop'), had = carAlarms.get(c); // (the recording, once it's in: car-shots.js)
+    if (had) { if (!buf || had.recorded) continue; had.g.gain.setTargetAtTime(0, now, 0.02); had.o.stop(now + 0.2); }
+    const o = buf ? actx.createBufferSource() : actx.createOscillator(), lp = filt('lowpass', 4000), g = actx.createGain(), p = actx.createStereoPanner();
+    if (buf) { o.buffer = buf; o.loop = true; o.playbackRate.value = 0.93 + Math.random() * 0.14; } else o.type = 'square'; // (no two cars' quite alike)
+    g.gain.value = 0; shot(o, lp, g, p, sfxBus); o.start();
+    carAlarms.set(c, { o, lp, g, p, recorded: !!buf });
   }
   for (const [c, v] of carAlarms) {
     if (!cars.includes(c) || !carAlarming(c)) { v.g.gain.setTargetAtTime(0, now, 0.05); v.o.stop(now + 0.3); carAlarms.delete(c); continue; }
     const t = T - c.alarmT, phase = Math.floor(t / 2.5) % 3, prof = worldSoundProfile(c.x, c.y, terrainHeight(c.x, c.y) + 0.08, 60, 4);
     const f = phase === 0 ? (Math.floor(t * 10) % 2 ? 950 : 1250) : phase === 1 ? 500 + 1200 * fract(t / 0.6) : 1400;
-    v.o.frequency.setTargetAtTime(f, now, 0.005);
-    v.g.gain.setTargetAtTime(0.1 * prof.gain * (phase === 2 && fract(t * 3) >= 0.5 ? 0 : 1), now, 0.01);
+    if (!v.recorded) v.o.frequency.setTargetAtTime(f, now, 0.005);
+    v.g.gain.setTargetAtTime(prof.gain * (v.recorded ? 0.8 : phase === 2 && fract(t * 3) >= 0.5 ? 0 : 0.1), now, 0.01);
     v.lp.frequency.setTargetAtTime(Math.min(4000, prof.cutoff), now, 0.05);
     v.p.pan.setTargetAtTime(prof.pan, now, 0.05);
   }
@@ -39601,6 +39608,7 @@ const CAR_SHOTS = { // what's played: [its recordings, how loud]
   heavy: [['crash_heavy_01', 'crash_heavy_02'], .9], bump: [['fender_bender_01', 'fender_bender_02', 'fender_bender_03'], .9], swipe: [['side_swipe_01', 'side_swipe_02'], .7],
   body: [['body_hit_01', 'body_hit_02', 'body_hit_03', 'body_hit_04'], 1], glass: [['windscreen_shatter_01', 'windscreen_shatter_02'], .8],
   open: [['door_open_01', 'door_open_02', 'door_open_03'], .5], shut: [['door_close_01', 'door_close_02', 'door_close_03'], .55], truckOpen: [['truck_door_open'], .5], truckShut: [['truck_door_close'], .5],
+  blast: [['car_explosion_01', 'car_explosion_02'], 1],
 };
 const CAR_CRASH = { bump: .2, heavy: 2, again: .25, range: [9, 1] }; // units/s: a bump from here, a heavy one from here; seconds before the same car sounds again (unless it's harder); heard from afar
 const CAR_START = { door: .4, crank: .3, lead: .5, rise: .4, level: 1.6, caught: { car: .8, sports_car: .8, muscle_car: .7, van: .9, truck: .9 } }; // seconds: the door shut, the starter, how much of it before it catches (at caught, in the recording), the engine coming in; how loud, against its idle
@@ -39636,6 +39644,21 @@ function carCrashSound(c, impact, into, nx, ny) {
   else if (impact > CRASH_V) playClip('crash', clamp(.3 + (impact - CRASH_V) * .35, .3, .8));
   else tone(actx.currentTime, 70, .12, .08 * impact);
   return kind;
+}
+// something blowing up at (x, y, z), heard out to range: { p: where it's heard from, recorded: whether the recording is in }
+// (if not, the old crash plays, and the caller's own thump and roar carry it)
+function blastSound(x, y, z, range, reference) {
+  const p = worldSoundProfile(x, y, z, range, reference), recorded = p.gain > .001 && !!carShotPlay('blast', p.gain, { spatial: p });
+  if (!recorded && p.gain > .001) playClip('crash', p.gain, actx.currentTime + p.delay, p);
+  return { p, recorded };
+}
+// ---- sirens (audio.js tickSirens): which recording an emergency vehicle's is, d units from you, and how loud. A cruiser
+// wails, and switches to the quick yelp once it's close behind you in a chase (and back when you've pulled well clear)
+const CAR_SIRENS = { police: ['police_wail_loop', .8], yelp: ['police_yelp_loop', .8], amb: ['ambulance_loop', .95], fire: ['fire_truck_loop', .95] }, SIREN_YELP = [5, 8];
+function sirenRecording(c, d) {
+  if (c.kind === 'police') c.yelping = !!c.pursuit && c !== me && d < SIREN_YELP[c.yelping ? 1 : 0];
+  const [name, level] = CAR_SIRENS[c.kind === 'police' && c.yelping ? 'yelp' : c.kind] || CAR_SIRENS.police, buffer = carFile(name);
+  return buffer && { name, level, buffer };
 }
 // your car dragging along something, this step
 function carScrapeSound(sp) {
@@ -39676,7 +39699,7 @@ function tickCarShots(now, level) {
       for (const [names] of Object.values(CAR_SHOTS)) names.forEach(carFile);
       for (const p in CAR_PACKS) { carFile(p + '_start'); carFile(p + '_stop'); }
       for (const [name] of Object.values(CAR_HORNS)) carFile(name);
-      carFile('guardrail_scrape_loop');
+      carFile('guardrail_scrape_loop'); carFile('car_alarm_loop');
     }
   }
   carDoorsStep(now, level);

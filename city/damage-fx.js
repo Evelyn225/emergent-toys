@@ -55,11 +55,11 @@ function carBang(c) {
   }
   const d = Math.hypot(rel(c.x - px), rel(c.y - py));
   if (actx) {
-    const p = worldClip('crash', 1, c.x, c.y, g0 + 0.05, 60, 12);
+    const { p, recorded } = blastSound(c.x, c.y, g0 + 0.05, 60, 12), k = recorded ? 0.3 : 1; // (the recording's own crack and roar, or these: car-shots.js)
     if (p.gain > 0.001) {
       const at = actx.currentTime + p.delay, lp = Math.min(p.cutoff || 8000, 9000);
-      burst(at, 0.35, [filt('lowpass', lp)], 0.55 * p.gain, p.pan); // the crack
-      burst(at, 2.6, [filt('lowpass', Math.min(lp, 380))], 0.9 * p.gain, p.pan); // the roar rolling off
+      burst(at, 0.35, [filt('lowpass', lp)], 0.55 * k * p.gain, p.pan); // the crack
+      burst(at, 2.6, [filt('lowpass', Math.min(lp, 380))], 0.9 * k * p.gain, p.pan); // the roar rolling off
       tone(at, 46, 1.6, 0.35 * p.gain, 'sine', p.pan); // the thump in your chest
       tone(at, 40, 0.9, 0.12 * p.gain, 'sawtooth', p.pan);
     }

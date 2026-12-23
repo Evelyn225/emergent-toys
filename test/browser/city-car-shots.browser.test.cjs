@@ -27,7 +27,7 @@ async function play(recorded, run) {
       window.tick = () => { T += 1 / 60; tickCarShots(actx.currentTime, .06); tickHorns(1 / 60, actx.currentTime); };
       window.take = () => heard.splice(0); window.c = car({ parked: true }); });
     await page.waitForFunction(() => actx.state === 'running', null, { polling: 25 });
-    if (recorded) await page.waitForFunction(() => { tick(); return [...Object.values(CAR_SHOTS).flatMap(s => s[0]), 'car_start', 'car_stop', 'car_horn_long', 'truck_horn_long', 'guardrail_scrape_loop'].every(n => carClips[n]); }, null, { polling: 25, timeout: 15000 });
+    if (recorded) await page.waitForFunction(() => { tick(); return [...Object.values(CAR_SHOTS).flatMap(s => s[0]), 'car_start', 'car_stop', 'car_horn_long', 'truck_horn_long', 'guardrail_scrape_loop', 'car_alarm_loop'].every(n => carClips[n]); }, null, { polling: 25, timeout: 15000 });
     await run(page); assert.deepEqual(errors, []);
   } finally { await page.close(); }
 }
@@ -71,4 +71,24 @@ test('the horn: recorded, at the car\'s own note, for as long as it\'s held; a f
 test('without the recordings: the old crash and the built horn, and no silence at the wheel', () => play(false, async page => {
   const r = await page.evaluate(() => { tick(); take(); me = c; mode = 'drive'; c.parked = false; tick(); const out = { doors: take(), share: carStartShare(c, actx.currentTime) }; carCrashSound(c, 1.5, 'wall', 1, 0); out.crash = take(); c.horn = true; tick(); out.horn = hornVoices.find(q => q.at?.mine).at; return out; });
   assert.deepEqual(r.doors, []); assert.equal(r.share, 1); assert.deepEqual(r.crash, ['old crash']); assert.equal(r.horn.recorded, false); assert.ok(r.horn.gain > .02);
+}));
+
+test('sirens, the alarm and a car blowing up: each its own recording, a cruiser close behind you yelping; swapped in once they load', () => play(true, async page => {
+  const r = await page.evaluate(async () => {
+    const out = {}, wait = async ok => { for (let i = 0; i < 400 && !ok(); i++) { T += .02; tickSirens(false); await new Promise(f => setTimeout(f, 20)); } }, name = q => sirens.get(q)?.name;
+    cars.length = 0; const at = (d, o) => { const q = car({ x: worldCoord(px + d), ...o }); q.ex = q.x; q.ey = q.y; return q; };
+    const amb = at(3, { kind: 'amb', type: 'amb', ev: true, state: 'out' }), fire = at(4, { kind: 'fire', type: 'fire', ev: true, state: 'out' }), cop = at(12, { kind: 'police', patrol: true, pursuit: true });
+    tickSirens(false); out.first = !!sirens.get(amb) && !sirens.get(amb).recorded; // (the built one meanwhile)
+    await wait(() => name(amb) && name(fire) && name(cop)); out.names = [amb, fire, cop].map(name);
+    cop.x = cop.ex = worldCoord(px + 3); await wait(() => name(cop) === 'police_yelp_loop'); out.close = name(cop); cop.x = cop.ex = worldCoord(px + 6.5); tickSirens(false); out.edge = name(cop); cop.x = cop.ex = worldCoord(px + 12); tickSirens(false); out.away = name(cop);
+    amb.state = 'back'; tickSirens(false); out.off = sirens.has(amb); out.count = sirens.size;
+    const parked = at(1, { parked: true, alarmT: T }); tickCarAlarms(); out.alarm = carAlarms.get(parked)?.recorded; delete parked.alarmT; tickCarAlarms(); out.quiet = carAlarms.size;
+    take(); carBang(parked); out.blast = take().includes('car_explosion'); return out;
+  });
+  assert.deepEqual(r, { first: true, names: ['ambulance_loop', 'fire_truck_loop', 'police_wail_loop'], close: 'police_yelp_loop', edge: 'police_yelp_loop', away: 'police_wail_loop', off: false, count: 2, alarm: true, quiet: 0, blast: true });
+}));
+
+test('without the recordings: the built sirens, alarm and blast', () => play(false, async page => {
+  const r = await page.evaluate(() => { cars.length = 0; const amb = car({ x: worldCoord(px + 3), kind: 'amb', type: 'amb', ev: true, state: 'out' }), c = car({ parked: true, alarmT: T }); amb.ex = amb.x; tickSirens(false); tickCarAlarms(); const out = { siren: sirens.get(amb)?.recorded, alarm: carAlarms.get(c)?.recorded }; take(); carBang(c); out.blast = take().includes('old crash'); return out; });
+  assert.deepEqual(r, { siren: false, alarm: false, blast: true });
 }));

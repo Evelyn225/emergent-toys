@@ -6,6 +6,7 @@ const CAR_SHOTS = { // what's played: [its recordings, how loud]
   heavy: [['crash_heavy_01', 'crash_heavy_02'], .9], bump: [['fender_bender_01', 'fender_bender_02', 'fender_bender_03'], .9], swipe: [['side_swipe_01', 'side_swipe_02'], .7],
   body: [['body_hit_01', 'body_hit_02', 'body_hit_03', 'body_hit_04'], 1], glass: [['windscreen_shatter_01', 'windscreen_shatter_02'], .8],
   open: [['door_open_01', 'door_open_02', 'door_open_03'], .5], shut: [['door_close_01', 'door_close_02', 'door_close_03'], .55], truckOpen: [['truck_door_open'], .5], truckShut: [['truck_door_close'], .5],
+  blast: [['car_explosion_01', 'car_explosion_02'], 1],
 };
 const CAR_CRASH = { bump: .2, heavy: 2, again: .25, range: [9, 1] }; // units/s: a bump from here, a heavy one from here; seconds before the same car sounds again (unless it's harder); heard from afar
 const CAR_START = { door: .4, crank: .3, lead: .5, rise: .4, level: 1.6, caught: { car: .8, sports_car: .8, muscle_car: .7, van: .9, truck: .9 } }; // seconds: the door shut, the starter, how much of it before it catches (at caught, in the recording), the engine coming in; how loud, against its idle
@@ -41,6 +42,21 @@ function carCrashSound(c, impact, into, nx, ny) {
   else if (impact > CRASH_V) playClip('crash', clamp(.3 + (impact - CRASH_V) * .35, .3, .8));
   else tone(actx.currentTime, 70, .12, .08 * impact);
   return kind;
+}
+// something blowing up at (x, y, z), heard out to range: { p: where it's heard from, recorded: whether the recording is in }
+// (if not, the old crash plays, and the caller's own thump and roar carry it)
+function blastSound(x, y, z, range, reference) {
+  const p = worldSoundProfile(x, y, z, range, reference), recorded = p.gain > .001 && !!carShotPlay('blast', p.gain, { spatial: p });
+  if (!recorded && p.gain > .001) playClip('crash', p.gain, actx.currentTime + p.delay, p);
+  return { p, recorded };
+}
+// ---- sirens (audio.js tickSirens): which recording an emergency vehicle's is, d units from you, and how loud. A cruiser
+// wails, and switches to the quick yelp once it's close behind you in a chase (and back when you've pulled well clear)
+const CAR_SIRENS = { police: ['police_wail_loop', .8], yelp: ['police_yelp_loop', .8], amb: ['ambulance_loop', .95], fire: ['fire_truck_loop', .95] }, SIREN_YELP = [5, 8];
+function sirenRecording(c, d) {
+  if (c.kind === 'police') c.yelping = !!c.pursuit && c !== me && d < SIREN_YELP[c.yelping ? 1 : 0];
+  const [name, level] = CAR_SIRENS[c.kind === 'police' && c.yelping ? 'yelp' : c.kind] || CAR_SIRENS.police, buffer = carFile(name);
+  return buffer && { name, level, buffer };
 }
 // your car dragging along something, this step
 function carScrapeSound(sp) {
@@ -81,7 +97,7 @@ function tickCarShots(now, level) {
       for (const [names] of Object.values(CAR_SHOTS)) names.forEach(carFile);
       for (const p in CAR_PACKS) { carFile(p + '_start'); carFile(p + '_stop'); }
       for (const [name] of Object.values(CAR_HORNS)) carFile(name);
-      carFile('guardrail_scrape_loop');
+      carFile('guardrail_scrape_loop'); carFile('car_alarm_loop');
     }
   }
   carDoorsStep(now, level);
