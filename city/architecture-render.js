@@ -63,7 +63,7 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) {
     const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
     const mid = walkUp ? f.start + f.spacing * 0.76 : f.start + (f.end - f.start) / 2, cwid = walkUp ? Math.min(g.cwid, f.spacing * 0.6 / sh.word.length) : g.cwid;
-    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * mid, g.zc,
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * mid, g.zc,
       cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
   }
   if (corner < 0.07 || Math.abs(Math.abs(local) - f.spacing / 2) < 0.025) { // quoins and the party piers: blocks a course apart, their joints filtered
@@ -118,7 +118,7 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   BG[i] = C(stone ? base : b.sty === 1 ? BLUE : GRAY, stone ? 2 + L * 0.3 : 0.6 + day * 0.7);
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) { // (before the band course: the lettering's top runs up into it)
     const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 14) : L * 0.5;
-    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
       g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
   }
   if (f.height - z < 0.065 || Math.abs(z - 0.42) < 0.025 || onPodium && podium - z < 0.06) { BG[i] = C(b.sty === 14 ? STONE : GRAY, 2 + L * 0.32); return set(i, ' ', 0); } // the parapet and band courses
@@ -168,8 +168,8 @@ const FASCIA_BOARDS = [GREEN, BLUE, GRAY, BLACK];
 function architectureFasciaShade(o, i, t, L) {
   if ((o.band + o.edge * 2) * projY / t < 1) return false; // (too small to draw: its lettering is painted on the wall behind)
   const sh = SHOP[o.ownerCell];
-  if (sh.word !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA): refit its name to the board
-    o.word = sh.word; o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
+  if (signWord(sh) !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA), or in a bad dream: refit its name to the board
+    o.word = signWord(sh); o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
   }
   const open = shopLit(sh), front = HIT.face === (o.outSign > 0 ? 3 : 4);
   const board = o.style === 'painted' ? FASCIA_BOARDS[Math.floor(fract(o.seed * 13) * 4)] : o.style === 'box' ? GRAY : sh.neon;

@@ -182,6 +182,7 @@ const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:j
 const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
 // which stream should be on now, or null: [who, tag, key, level, and where it is]
 function radioWanted() {
+  if (dream) return null;
   const inCar = inRadioCar();
   if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
   if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }

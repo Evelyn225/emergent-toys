@@ -172,7 +172,7 @@ function enterRoom(kind, extra, spawn) {
   extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
   if (room.line == null) room.line = pick(room.word ? LINES : LINES.slice(1)).replace('{}', room.word); // (whoever's behind the counter always has something to say)
-  if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
+  if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !dream && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
   transitSync();
 }
 // out onto the roof of the building whose lobby `room` is. chased: the police were in there after you
@@ -184,6 +184,7 @@ function roofFromLobby(chased = false) {
 }
 function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
+  if (dream) return dreamUse(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if(emergencyUse())return;
   if(useFocusedInteraction())return;
@@ -286,6 +287,7 @@ function interact() {
       if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
       needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
+    if (room.street && paintedUse()) return; // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
@@ -409,6 +411,7 @@ function interact() {
 // out cold (a bad fall, a shot): you come to in a bed at the nearest hospital, and they've billed you
 let wakeT = 0;
 function passOut(why) {
+  if (dream) return dreamWake(); // (bad-sleep-ui.js: no bill)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
   climbing=null;
@@ -442,8 +445,10 @@ function stepSleep(dt) {
   if (sleep.spray) return stepSpray(dt); // (a respray: damage-fx.js)
   sleep.t += dt;
   fade = sleep.t < 1.5 ? sleep.t / 1.5 : sleep.t < 3 ? 1 : clamp(1 - (sleep.t - 3) / 2, 0, 1);
+  if (sleep.t >= 1.5 && !sleep.done && sleep.waking) { sleep.done = true; dreamOver(); } // (out of a bad dream: bad-sleep-ui.js)
   if (sleep.t >= 1.5 && !sleep.done) {
     sleep.done = true;
+    const bad = sleep.bad || badSleepRoll(); // (bad-sleep.js)
     clearDrugEffects();
     if(fx.smokeKind==='joint')fx.smoke=0;
     if (!netClockShared()) { // (in multiplayer the clock is everyone's: you sleep, but the night doesn't skip: net.js)
@@ -455,11 +460,13 @@ function stepSleep(dt) {
       const lobby=sleep.lobby,def=lobby.suite?ROOM_DEFS.hotelSuite:lobby.word==='MOTEL'?ROOM_DEFS.motelRoom:ROOM_DEFS.hotelroom;
       enterRoom('hotelroom',{lobby,suite:!!lobby.suite},def.entry);
     } // (at home you wake where you are)
+    if (bad) dreamBegin();
   }
   if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You wake up rested.' : '7:00. Rested, and the sky has cleared.', 4); }
   if (sleep.t > 5) { sleep = null; fade = 0; }
 }
 function leaveRoom() {
+  if (dream) return dreamLeave();
   if (room.kind === 'lift') return exitLift();
   if (room.extra) { body.seat = null; return leaveExtra(); }
   if (room.kind === 'islandhome') room.ret = [...FERN_HOUSE.door,Math.PI];

@@ -175,8 +175,9 @@ function removeInventoryAt(k) {
   for (let s = 0; s < QUICK_SLOTS; s++) quickSlots[s] = quickSlots[s] === k ? -1 : quickSlots[s] > k ? quickSlots[s] - 1 : quickSlots[s];
   held = held < 0 ? -1 : held > k ? held - 1 : held === k ? clamp(k, 0, Math.max(0, inv.length - 1)) : held;
 }
-function holdQuickSlot(slot) { const k = quickSlots[slot]; if (k >= 0 && inv[k]) holdSlot(k); }
+function holdQuickSlot(slot) { if (dream) return; const k = quickSlots[slot]; if (k >= 0 && inv[k]) holdSlot(k); }
 function cycleQuickSlot(direction) {
+  if (dream) return; // (your hands are empty in there: bad-sleep-ui.js)
   const choices = [-1, ...quickSlots.filter(k => k >= 0 && inv[k])], at = choices.indexOf(held);
   held = choices[mod((at < 0 ? 0 : at) + direction, choices.length)];
 }

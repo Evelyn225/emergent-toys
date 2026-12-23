@@ -1,12 +1,12 @@
 # Lifts and wrongness plan
 
-Five ideas and the thing one of them needs: real lifts, a hidden wrongness value, a shop in the backrooms, a floor
-that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
+Six ideas and the thing one of them needs: real lifts, a hidden wrongness value, a shop in the backrooms, a floor
+that shouldn't be there, a revival policy sold at the hospital, bad sleep, and a street indoors.
 
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: 1 to 6 are built. Bad sleep isn't.
+Status: all built.
 
 ## Build order
 
@@ -21,6 +21,7 @@ One PR each. 1 to 3 can ship without the rest.
 | 5 | Backrooms shop | 3 | medium |
 | 6 | The extra floor | 1, 2, 3 | medium |
 | 7 | Bad sleep | 3 | large |
+| 8 | The street in the backrooms | 3 | small |
 
 ## 1. The lift car (built)
 
@@ -178,7 +179,9 @@ walked in, then go back to what they were doing.
   and after a visit.
 - The resident uses your look from `playerAppearance`, not the face Basic gave you. That's the joke if you have both.
 
-## 7. Bad sleep
+## 7. Bad sleep (built)
+
+`city/bad-sleep.js` has the odds, the signs, the doors and the save. `city/bad-sleep-ui.js` is the dream itself.
 
 Every night's sleep, at home, in a hotel or in a capsule, has a small chance of going wrong. You close your eyes, the
 screen fades, and you wake at 7:00 in the same bed. It takes a minute to notice this isn't the real morning.
@@ -204,7 +207,8 @@ game. It uses up the day's oddity. Bad sleep raises wrongness and wrongness rais
 
 **Getting out.** Go to sleep again in the bed you started in. The doors have moved, so finding it again is the game. It
 shouldn't take more than a few minutes: after three, any bed works, and after five you wake up anyway. Dying in there
-also wakes you, with no bill.
+also wakes you, with no bill. The door back is 100 to 300m from where you came out, and the sign over it is the name of
+wherever you went to bed (HOME, HOTEL). Your own bed won't have you until you've been outside once.
 
 You then wake properly at 7:00, rested, with the usual line. Now and then there's one thing in your bag you picked up
 in there. That's the only thing that comes back with you.
@@ -220,10 +224,28 @@ in there. That's the only thing that comes back with you.
 - The wrong signs are a lookup when a sign is drawn, not a change to `SHOP`. Saves and homes find buildings by it.
 - Multiplayer: off in the first version. The clock and street are shared, so your empty city would have friends in it.
 
+- As built, `stepSleep` passes the ordinary night first and the dream starts after it, so waking only has to put you back
+  in the room. While `dream` is set, main.js skips the world's own steps, and the cars and people are taken out of their
+  lists and put back at the end.
 - Dev tools, under Other: "Bad dream now", from anywhere, at any level, ignoring the week's gap, and "Wake up".
 
 Tests: the odds at each level (seeded), the week's gap, the save byte for byte the same after quitting mid-dream, and
 every way out.
+
+## 8. The street in the backrooms (built)
+
+`city/backrooms-street.js`. From wrongness 60, if you own a home on a street, there's a gap in the backrooms' south wall
+that isn't there otherwise. Through it is one room, 24m by 8m: the street outside your home, painted on the walls and
+the floor. The ceiling's the same height as everywhere else in there, with the same strip lights, so the buildings stop at
+2.6m.
+
+- The shops on both sides are the real ones, in order, with their names. Yours is opposite the gap. The road goes on at each
+  end, in paint.
+- Your front door says "E: enter your apartment". "It's painted on."
+- The maze doesn't change: it's ten more rows on the bottom, for that visit (`room.street`). It's there every visit while
+  the level holds. It doesn't raise wrongness, and there's nothing else in it.
+- With several homes, it's the one nearest the seam. Fern House has no street, so it has no room.
+- Dev tools, under Other: "Take me there", at any level.
 
 ## Decided
 

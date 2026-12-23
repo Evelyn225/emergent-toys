@@ -596,6 +596,7 @@ const FIG_MARK = []; FIG_MARK[FR.EYE] = 'o'; FIG_MARK[FR.MOUTH] = '-'; // (drawn
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
+  if (dream && mode !== 'room' && !dreamDrawing) return; // (nobody about: bad-sleep-ui.js)
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
   let spr, head = null;
   const sprite = dz => {

@@ -2536,6 +2536,7 @@ const FIG_MARK = []; FIG_MARK[FR.EYE] = 'o'; FIG_MARK[FR.MOUTH] = '-'; // (drawn
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
+  if (dream && mode !== 'room' && !dreamDrawing) return; // (nobody about: bad-sleep-ui.js)
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
   let spr, head = null;
   const sprite = dz => {
@@ -9962,7 +9963,7 @@ function elTrain(tr, k, t) {
            next: (from + (tr ? 1 : EL_STATIONS.length - 1)) % EL_STATIONS.length };
 }
 const elTrainKeys = () => worldReady ? [0] : [0,1];
-const elTrains = t => [0, 1].flatMap(tr => elTrainKeys().map(k => ({ tr, k, ...elTrain(tr, k, t) })));
+const elTrains = t => dream ? [] : [0, 1].flatMap(tr => elTrainKeys().map(k => ({ tr, k, ...elTrain(tr, k, t) })));
 // Sweep the player's body against each moving car, including crossings between frames and across the world seam.
 function elTrainImpact(from,to,t0,t1,height=.17) {
   const bottom=EL_TOP+.02,top=bottom+EL_H,radius=.025;
@@ -10783,8 +10784,9 @@ function removeInventoryAt(k) {
   for (let s = 0; s < QUICK_SLOTS; s++) quickSlots[s] = quickSlots[s] === k ? -1 : quickSlots[s] > k ? quickSlots[s] - 1 : quickSlots[s];
   held = held < 0 ? -1 : held > k ? held - 1 : held === k ? clamp(k, 0, Math.max(0, inv.length - 1)) : held;
 }
-function holdQuickSlot(slot) { const k = quickSlots[slot]; if (k >= 0 && inv[k]) holdSlot(k); }
+function holdQuickSlot(slot) { if (dream) return; const k = quickSlots[slot]; if (k >= 0 && inv[k]) holdSlot(k); }
 function cycleQuickSlot(direction) {
+  if (dream) return; // (your hands are empty in there: bad-sleep-ui.js)
   const choices = [-1, ...quickSlots.filter(k => k >= 0 && inv[k])], at = choices.indexOf(held);
   held = choices[mod((at < 0 ? 0 : at) + direction, choices.length)];
 }
@@ -14139,16 +14141,16 @@ function newsGossip() {
   return out;
 }
 // ===== wrongness: how far things have gone wrong round you, 0 to 100. Nobody in the city will ever admit to it, and
-// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, or being
-// revived on a policy: WEIRD_PLAN.md has the rest), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
+// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, being
+// revived on a policy, or a bad night), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
 // quarter as fast: so it fades, and never quite goes.
 // What it does is small and rare. A day has one oddity in it, or none (two, past 50): wrongPlan says which, the same
 // all day, and each thing that could go odd asks wrongMay first and says wrongSpend once it has. Pure: wrong-ui.js has
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. Bad sleep brings its own)
-const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium']);
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js)
+const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
 let wrongForce = null, wrongEchoed = null, wrongHours = 0; // (wrongForce: dev tools asked for this one, now, whatever the level)
@@ -14423,6 +14425,73 @@ function extraLoad(d) {
   extraFloor.day = Number.isInteger(d.day) ? d.day : null; extraFloor.due = d.due === true; extraFloor.hotel = extraOdd(d.hotel);
   if (d.owed && EXTRA_THINGS.includes(d.owed.thing) && (d.owed.cell === null || Number.isInteger(d.owed.cell))) extraFloor.owed = { cell: d.owed.cell, thing: d.owed.thing };
 }
+// ===== bad sleep: now and then a night goes wrong. You wake at 7:00 in the bed you lay down in, and it takes a minute to
+// notice it isn't the morning. Nobody's about, the signs are nearly right, and the doors go to the wrong places. The way
+// out is to go back to sleep in the same bed, and its door has moved: it's behind whichever shop has your bed's name
+// over it. After three minutes any bed will do, and after five you wake up anyway.
+// A night is 1% at first, and that plus a fifth of your wrongness once that's awake (wrong.js); never twice in a week,
+// and never on your first three nights. Nothing done in there is kept: the game doesn't save while you're under
+// (save.js), and the ordinary night has already passed before it starts, so waking is only a matter of putting you back
+// in bed. Pure: this has the odds, the signs, where doors go and the save; bad-sleep-ui.js is the city with nobody in it.
+const BAD_SLEEP = { gap: 7, first: 7, anyBed: 180, wake: 300, find: 0.25 }; // (first: day 4's your first, so three nights in it's day 7)
+const badSleep = { night: null }; // the last one
+let dream = null; // while you're in one: see dreamBegin
+
+const badSleepChance = () => 0.01 + (wrong.woke ? wrong.level / 500 : 0);
+const sleepNight = (d = dayNum, t = tod) => t < 7 ? d - 1 : d; // (gone to bed after midnight: it's still last night)
+const badSleepRested = night => night >= BAD_SLEEP.first && (badSleep.night == null || night - badSleep.night >= BAD_SLEEP.gap);
+// as you drop off (before the clock moves): is it tonight?
+function badSleepRoll(r = Math.random()) {
+  if (typeof net !== 'undefined' && net.on || wrongBusy()) return false; // (everybody's street, or you've something on)
+  wrongSettle();
+  return badSleepRested(sleepNight()) && r < badSleepChance();
+}
+// you've woken from it: it counts, and that's today's oddity
+function badSleepOver(night) {
+  badSleep.night = night;
+  wrongAdd('sleep'); wrong.spent = { day: dayNum, kinds: Object.keys(WRONG_ODD) };
+}
+
+// ---- the signs. Worked out once each as you see them; the shops themselves don't change
+const dreamHash = (sh, n) => { let h = 7; for (const c of sh.word) h = h * 31 + c.charCodeAt(0) & 0xffffff; return hash(h, dream.seed, n); };
+// two letters in the middle changed round (ones that differ, or there's nothing to see)
+function dreamSwap(word, r) {
+  const at = []; for (let k = 1; k < word.length - 2; k++) if (word[k] !== word[k + 1] && word[k] !== ' ' && word[k + 1] !== ' ') at.push(k);
+  if (!at.length) return word;
+  const k = at[Math.floor(r * at.length)]; return word.slice(0, k) + word[k + 1] + word[k] + word.slice(k + 2);
+}
+function dreamWord(sh) {
+  let w = dream.words.get(sh); if (w != null) return w;
+  const r = dreamHash(sh, 411), other = dream.names.filter(n => n !== sh.word && n.length <= sh.word.length + 1);
+  w = sh === dream.way?.sh ? dream.sign : sh.kind === SHOP_SHUT ? sh.word
+    : r < 0.4 && sh.kind !== SHOP_APTS && other.length ? other[Math.floor(dreamHash(sh, 412) * other.length)] : r < 0.85 ? dreamSwap(sh.word, dreamHash(sh, 413)) : sh.word;
+  dream.words.set(sh, w); return w;
+}
+const signWord = sh => dream ? dreamWord(sh) : sh.word; // (what's drawn: city-render.js, architecture-render.js)
+
+// ---- the doors (ROOM_FOR, which room a shop has, is rooms.js's). Never the room it ought to be; one in five or so has a bed in it
+const DREAM_ROOMS = ['aquarium', 'laundry', 'bank', 'barber', 'petshop', 'florist', 'cinema', 'gym', 'books', 'arcade', 'apts', 'walkup', 'bellelobby', 'tailor', 'antiques', 'pharmacy', 'bodega', 'karaoke', 'storage'];
+const DREAM_BEDS = ['hotelroom', 'hospital'];
+function dreamRoom(sh) {
+  let k = dream.rooms.get(sh); if (k) return k;
+  if (sh === dream.way?.sh) return 'bed';
+  const list = (dreamHash(sh, 414) < 0.22 ? DREAM_BEDS : DREAM_ROOMS).filter(n => n !== ROOM_FOR[sh.word]);
+  k = list[Math.floor(dreamHash(sh, 415) * list.length)];
+  dream.rooms.set(sh, k); return k;
+}
+// going back to sleep: true, or why not
+const dreamSleepy = own => own ? dream.out || 'You\'ve only just got up.' : dream.t >= BAD_SLEEP.anyBed || 'Not your bed.';
+
+// ---- one thing in your bag, now and then
+const DREAM_FINDS = ['duck', 'candy', 'fortunecookie', 'luckycoin', 'redstring', 'postcard', 'plaintin'];
+function dreamFind(r = Math.random(), which = Math.random()) {
+  if (r >= BAD_SLEEP.find || inv.length >= INV_SIZE) return null;
+  const id = DREAM_FINDS[Math.floor(which * DREAM_FINDS.length)]; carryItem({ id, uses: ITEMS[id].uses }); return id;
+}
+
+// ---- the save: nothing till you've had one
+const badSleepSave = () => badSleep.night == null ? undefined : { night: badSleep.night };
+function badSleepLoad(d) { dream = null; badSleep.night = Number.isInteger(d?.night) ? d.night : null; }
 // ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
 // hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
 // What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
@@ -18667,13 +18736,13 @@ function belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL) {
   const fpB = Math.max(uStep, d / projY);
   if (homeBalconyDoorFacade(i,z,side,mx,my,wc,L,SHOP[k])) return;
   if (f.sign) {
-    const { center, letterW, bandH } = f.sign, half = (SHOP[k].word.length / 2 + 1) * letterW;
+    const { center, letterW, bandH } = f.sign, half = (signWord(SHOP[k]).length / 2 + 1) * letterW;
     if (Math.abs(wallAlong - center) < half && Math.abs(z - 0.36) < bandH / 2 + 0.007) {
       BG[i] = C(GRAY, 1);
       const gold = C(YEL, Math.max(L, night * 12));
       if (Math.abs(wallAlong - center) > half - 0.006 || Math.abs(z - 0.36) > bandH / 2 + 0.002) { BG[i] = C(YEL, 3 + Math.max(L * .2, night * 3)); return set(i, ' ', 0); } // its gilt border
       const textCenter = (Math.sign(u * wc) || 1) * (wc + rel(center - wc));
-      if (wallText(i, u, uStep, z, d, SHOP[k].word, textCenter, 0.36, letterW, bandH, gold, C(GRAY, 1))) return;
+      if (wallText(i, u, uStep, z, d, signWord(SHOP[k]), textCenter, 0.36, letterW, bandH, gold, C(GRAY, 1))) return;
       return set(i, ' ', 0);
     }
   }
@@ -18786,12 +18855,12 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     // a shop with fascia boards (shopfronts.js): its name once on each street face, on the board up close and painted
     // there further off (where a row can be taller than the band, so wallText decides which row carries it)
     const sf = z > 0.28 ? shopfrontFace(side, mx, my, h) : null, g = sf?.fascia;
-    if (g && archFasciaPainted(g, d) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (sf.start + g.width / 2), g.zc, g.cwid, g.band,
+    if (g && archFasciaPainted(g, d) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * (sf.start + g.width / 2), g.zc, g.cwid, g.band,
       C(sh.neon, open ? Math.max(L, night * 15 * Math.max(fog, 0.5)) : L * 0.5), C(GRAY, 1))) return;
     const fpG = Math.max(uStep, d / projY); // (a cell's footprint on the wall, for filtering the ground floor's detail)
     if (z > 0.32 && (sf || sh.kind === SHOP_SHUT)) { set(i, ' ', 0); shopWall(i, u, z, sty, L, fpG, sk); return; } // the wall beside the board (or where a shut-down shop's sign came down)
     if (z > 0.32) {
-      const w = sh.word, m = w.length + 3, p = mod(Math.floor(u * 10), m);
+      const w = signWord(sh), m = w.length + 3, p = mod(Math.floor(u * 10), m);
       // up close a letter spans many cells: draw it once, in the middle cell of its span
       const centered = (uStep >= 0.1 || oneCell((fract(u * 10) - 0.5) * 0.1, uStep)) && oneCell(z - 0.36, d / projY);
       const lvl = !open ? L * 0.5 : sh.kind === SHOP_APTS ? L : Math.max(L, night * 15 * Math.max(fog, 0.5)); // closed: sign off
@@ -18895,7 +18964,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     return brickFace(i, u, zz, BRICK, L, fpU, sk);
   }
   if (sty === 10) { // chinatown shophouse: balconies, red lanterns under the eaves, a tall vertical sign
-    const fu = fract(u * 1.25), w = sh.word, vs = Math.abs(fu - 0.5) < 0.06 && zz < 1.2 && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT;
+    const fu = fract(u * 1.25), w = signWord(sh), vs = Math.abs(fu - 0.5) < 0.06 && zz < 1.2 && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT;
     if (vs) { // vertical sign: the shop's name top to bottom, one cell per letter
       BG[i] = C(sh.neon, open ? 2 : 1);
       const q = (1.15 - zz) / 0.11, p = Math.floor(q);
@@ -21556,7 +21625,7 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) {
     const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
     const mid = walkUp ? f.start + f.spacing * 0.76 : f.start + (f.end - f.start) / 2, cwid = walkUp ? Math.min(g.cwid, f.spacing * 0.6 / sh.word.length) : g.cwid;
-    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * mid, g.zc,
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * mid, g.zc,
       cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
   }
   if (corner < 0.07 || Math.abs(Math.abs(local) - f.spacing / 2) < 0.025) { // quoins and the party piers: blocks a course apart, their joints filtered
@@ -21611,7 +21680,7 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   BG[i] = C(stone ? base : b.sty === 1 ? BLUE : GRAY, stone ? 2 + L * 0.3 : 0.6 + day * 0.7);
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) { // (before the band course: the lettering's top runs up into it)
     const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 14) : L * 0.5;
-    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
       g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
   }
   if (f.height - z < 0.065 || Math.abs(z - 0.42) < 0.025 || onPodium && podium - z < 0.06) { BG[i] = C(b.sty === 14 ? STONE : GRAY, 2 + L * 0.32); return set(i, ' ', 0); } // the parapet and band courses
@@ -21661,8 +21730,8 @@ const FASCIA_BOARDS = [GREEN, BLUE, GRAY, BLACK];
 function architectureFasciaShade(o, i, t, L) {
   if ((o.band + o.edge * 2) * projY / t < 1) return false; // (too small to draw: its lettering is painted on the wall behind)
   const sh = SHOP[o.ownerCell];
-  if (sh.word !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA): refit its name to the board
-    o.word = sh.word; o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
+  if (signWord(sh) !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA), or in a bad dream: refit its name to the board
+    o.word = signWord(sh); o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
   }
   const open = shopLit(sh), front = HIT.face === (o.outSign > 0 ? 3 : 4);
   const board = o.style === 'painted' ? FASCIA_BOARDS[Math.floor(fract(o.seed * 13) * 4)] : o.style === 'box' ? GRAY : sh.neon;
@@ -22605,7 +22674,7 @@ function citySpritesDraw() {
     const [vx, vy] = R(m.x, m.y);
     if (Math.abs(vx) < vis && Math.abs(vy) < vis) { figMotion(m); drawFigure(vx, vy, 0, 0.175, m._fx || 0, m._fy || 0, streetLook(m), m.dead?'dead':walkPose(m)); }
   }
-  drawWrong(R);
+  drawWrong(R); drawDream(R);
   for (const m of people) if (!m.hidden) { // facing the way they last walked: from behind, their back (and their pockets)
     if (m.dead && sheeted(m)) drawSheet(m, ...R(m.x, m.y)); // (shot, and the paramedics are here: gun-ui.js)
     else if (m.down) drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, -m.down.fx, -m.down.fy, streetLook(m), downPose(m.down)); // (knocked down: flat on their back)
@@ -23466,6 +23535,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
   });
 }
 function drawVehicle(m, vx, vy, hx, hy) {
+  if (dream) return; // (bad-sleep-ui.js)
   const savedEye=eye,savedFrame=vehicleDrawFrame;
   const frame=carAirFrame(m,vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy,m.towed?towLiftSample(m):undefined)); // (in the air: at its height, nose along its path: vehicle-physics.js; on a tow truck's hook, that end up: tow-ui.js)
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
@@ -29998,6 +30068,7 @@ function leaveHomeBalcony() {
   return true;
 }
 function stepHomeBalcony(moveX = 0) {
+  if (dream) return; // (the balcony's locked)
   if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= 19.6 && py >= 3 && py < 17) enterHomeBalcony();
   else if (moveX < 0 && atHomeBalconyDoor() && px < room.balconyWorld.x0 + .08) leaveHomeBalcony();
 }
@@ -31654,6 +31725,7 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  paintedOpen(); // (backrooms-street.js)
   lostSort(); // (what the shop in here has of yours: backroom-shop.js)
   wrongBackrooms(); // (wrong.js)
 }
@@ -31698,6 +31770,7 @@ const BACKROOMS = (() => {
 
 // the wallpaper: mono-yellow, a faint stripe in it, water stains, a brown skirting board; the seam from this side
 function backroomsWall(i, u, uStep, z, d, mx, my, L) {
+  if (paintedStreetWall(i, u, uStep, z, d, mx, my, L)) return true; // (backrooms-street.js)
   if (roomAt(mx, my) === 'D') { // the way back: the same doorframe, cut in the wallpaper
     const e = Math.abs(fract(-u) - 0.5), dz = d / projY;
     if (Math.abs(e - 0.45) < Math.max(uStep * 0.55, 0.01) && z < 2.1 || Math.abs(z - 2.1) < Math.max(dz * 0.55, 0.01) && e < 0.45) { BG[i] = C(YEL, 1.6 + L * 0.1); return set(i, Math.abs(z - 2.1) < dz * 0.55 ? '-' : '|', C(BRICK, L * 0.5)), true; }
@@ -33776,7 +33849,7 @@ function drawBoat3D(b, vx, vy, hx, hy, moving = 0) {
 }
 // the boats going round the bay: heading from where they'll be a moment from now
 function bayBoats() {
-  if(oceanFrozen())return; // laid up for winter
+  if(oceanFrozen()||dream)return; // laid up for winter
   for (const b of boats) {
     const p = boatAt(b, T), [vx, vy] = R(p.x, p.y);
     if (Math.abs(vx) > vis + 1 || Math.abs(vy) > vis + 1) continue;
@@ -35665,6 +35738,7 @@ const homeSpot = () => {
 const nearKeeper = () => { if(room.keeperDead||room.evacuating)return false;const k = room.def.keeper; return k && Math.hypot(px - k[0], py - k[1]) < 2&&interactionClear(k[0],k[1],1.5); };
 function promptText() {
   if (mode === 'ride') return netRidePrompt(); // (in another player's car: net.js)
+  if (dream) return sleep ? '' : dreamPrompt(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraPrompt(); // (extra-floor-ui.js)
   if (chute) return chute.open ? '' : 'SPACE: pull the cord';
   if(furnishingPlacement){const p=furnishingCandidate();return p.ok?'E: place · Q: rotate · Esc: cancel':p.reason+' · Q: rotate · Esc: cancel';}
@@ -35722,6 +35796,7 @@ function promptText() {
     if (room.kind === 'storage' && nearKeeper()) return `E: your storage unit (${stored.length} stored)`;
     if (room.kind === 'hospital' && nearKeeper() && needs.health < maxHealth() - 5) return `E: get patched up (${fmt$(NURSE_FEE)})`;
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
+    if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
@@ -35840,9 +35915,9 @@ function minimapGeom() {
   return { fs, cw_, n, W, H, x0, y0 };
 }
 // the minimap's panel as [left, top] px, or null when it isn't up (map-directory.js keeps the waypoint tracker clear of it)
-const minimapCorner = () => !showMap || mode === 'room' ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
+const minimapCorner = () => !showMap || mode === 'room' || dream ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
 function minimap() {
-  if (!showMap || mode === 'room') return;
+  if (!showMap || mode === 'room' || dream) return;
   const { fs, cw_, n, W, H, x0, y0 } = minimapGeom(); g.font = fs + 'px monospace';
   g.fillStyle = 'rgba(0,0,0,0.82)'; g.fillRect(x0 - cw_ * 1.5, y0 - fs * 1.2, W + cw_ * 3, H + fs * 2.4);
   const ox = Math.floor(px), oy = Math.floor(py), tw = 2 * cw_;
@@ -35956,7 +36031,7 @@ function drawHudInformation(worldFS){
     : settings.help && mode === 'air' ? (PLANE_TYPES[pilot.type].heli ? 'R/F up & down | V: camera | E: get out (landed)' : 'MOUSE: fly | W/S throttle | V: camera | E: get out (stopped)')
     : settings.help && heldGun() ? 'hold right click: aim | R reload | Esc: pause, all controls'
     : settings.help && (mode === 'drive' || mode === 'taxi') ? 'Esc: pause, all controls' // (the car's own controls are in the prompt under it)
-    : settings.help ? firstStepsOn() ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
+    : settings.help ? firstStepsOn() || dream ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
   const help=CONTROLLER.active ? (settings.help?CONTROLLER.hint:'') : keyboardHelp;
   // on a phone the buttons take the top right: the text stays left of them, or, if that leaves it too little room (a
   // phone held upright), goes underneath them
@@ -36398,7 +36473,7 @@ function enterRoom(kind, extra, spawn) {
   extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
   if (room.line == null) room.line = pick(room.word ? LINES : LINES.slice(1)).replace('{}', room.word); // (whoever's behind the counter always has something to say)
-  if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
+  if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !dream && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
   transitSync();
 }
 // out onto the roof of the building whose lobby `room` is. chased: the police were in there after you
@@ -36410,6 +36485,7 @@ function roofFromLobby(chased = false) {
 }
 function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
+  if (dream) return dreamUse(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if(emergencyUse())return;
   if(useFocusedInteraction())return;
@@ -36512,6 +36588,7 @@ function interact() {
       if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
       needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
+    if (room.street && paintedUse()) return; // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
@@ -36635,6 +36712,7 @@ function interact() {
 // out cold (a bad fall, a shot): you come to in a bed at the nearest hospital, and they've billed you
 let wakeT = 0;
 function passOut(why) {
+  if (dream) return dreamWake(); // (bad-sleep-ui.js: no bill)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
   climbing=null;
@@ -36668,8 +36746,10 @@ function stepSleep(dt) {
   if (sleep.spray) return stepSpray(dt); // (a respray: damage-fx.js)
   sleep.t += dt;
   fade = sleep.t < 1.5 ? sleep.t / 1.5 : sleep.t < 3 ? 1 : clamp(1 - (sleep.t - 3) / 2, 0, 1);
+  if (sleep.t >= 1.5 && !sleep.done && sleep.waking) { sleep.done = true; dreamOver(); } // (out of a bad dream: bad-sleep-ui.js)
   if (sleep.t >= 1.5 && !sleep.done) {
     sleep.done = true;
+    const bad = sleep.bad || badSleepRoll(); // (bad-sleep.js)
     clearDrugEffects();
     if(fx.smokeKind==='joint')fx.smoke=0;
     if (!netClockShared()) { // (in multiplayer the clock is everyone's: you sleep, but the night doesn't skip: net.js)
@@ -36681,11 +36761,13 @@ function stepSleep(dt) {
       const lobby=sleep.lobby,def=lobby.suite?ROOM_DEFS.hotelSuite:lobby.word==='MOTEL'?ROOM_DEFS.motelRoom:ROOM_DEFS.hotelroom;
       enterRoom('hotelroom',{lobby,suite:!!lobby.suite},def.entry);
     } // (at home you wake where you are)
+    if (bad) dreamBegin();
   }
   if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You wake up rested.' : '7:00. Rested, and the sky has cleared.', 4); }
   if (sleep.t > 5) { sleep = null; fade = 0; }
 }
 function leaveRoom() {
+  if (dream) return dreamLeave();
   if (room.kind === 'lift') return exitLift();
   if (room.extra) { body.seat = null; return leaveExtra(); }
   if (room.kind === 'islandhome') room.ret = [...FERN_HOUSE.door,Math.PI];
@@ -38261,6 +38343,7 @@ function drawTube(a_, b_, ra, rb, shade) {
 }
 const craftLight = (p, col, r = 0.03) => dot(p[0], p[1], p[2], r, (i, t, L) => { BG[i] = C(col, 14); return set(i, ' ', 0), true; });
 function drawAircraft() {
+  if (dream) return;
   for (const a of aircraft) {
     if (a === pilot && mode === 'air' && !chaseOn || a.sinkT != null && T - a.sinkT > 4) continue; // (you're in it, looking out; or it's under)
     const vx = rel(a.x - px), vy = rel(a.y - py), T_ = PLANE_TYPES[a.type];
@@ -39339,6 +39422,7 @@ function audioTick(dt) {
     seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
+  if (dream) dreamMix(mix); // (bad-sleep-ui.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
     backshop.gain ? { bossa: backshop.pan } :
@@ -40781,6 +40865,7 @@ function freecamHud() {
 
 // put you on your feet, out of whatever you're in (a car, a room, a ride, a boat, the el), ready to be moved
 function devFree() {
+  if (dream) { dreamOver(); sleep = null; fade = 0; }
   climbing=null;
   freecam = null;
   if (game) game = null;
@@ -40917,7 +41002,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `${wrongDev(act)}${extraDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -42501,7 +42586,7 @@ function bigMapPick(X,Y) {
 }
 
 function openBigMap() {
-  if(bigMapOpen())return;
+  if(bigMapOpen()||dream)return;
   BIGMAP.returnPaused=paused;
   if (!bigMapEl) {
     const st = document.createElement('style'); st.textContent = BIGMAP_CSS; document.head.appendChild(st);
@@ -43309,6 +43394,7 @@ function startShift(ctx = shopCtx) { // (ctx null: straight from the counter, wi
   room.worked = true; if (shopEl) closeShop(); startGame(id, 'shift', room.word);
 }
 function openInventory() {
+  if (dream) return;
   invEl = invEl || panel('inventory');
   if (!invStyle) { const style = document.createElement('style'); style.textContent = `#inventory .carry-row { display:flex; align-items:center; gap:10px; } #inventory .carry-row > .item { flex:1; width:auto; min-width:0; } #inventory .quick-slot { display:flex; align-items:center; gap:4px; white-space:nowrap; color:rgba(255,255,255,0.3); } #inventory .quick-slot select { width:4.5em; padding:2px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.75); background:#08080a; font:inherit; } #inventory .quick-slot option { color:#fff; background:#08080a; } #inventory .drop { padding:2px 8px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.6); background:transparent; font:inherit; cursor:pointer; } #inventory .drop:hover, #inventory .drop:focus-visible { color:#fff; background:rgba(255,255,255,0.12); } @media (max-width:520px), (pointer:coarse) { #inventory .carry-row { display:grid; grid-template-columns:1fr auto; gap:4px 10px; margin:8px 0; } #inventory .carry-row > .item { grid-column:1 / -1; width:100%; } #inventory .quick-slot select { min-height:44px; } #inventory .drop { min-height:44px; min-width:64px; } }`; document.head.appendChild(style); invStyle = true; }
   const canDrop = placeKey() !== null;
@@ -43386,6 +43472,7 @@ const HEADLINES = () => newsLines().length ? newsLines() : [...MARKET.news.slice
   'Local cat elected to community board', `Rents soar in ${pick(['Chinatown', 'the Brownstones', 'Midtown'])}`, 'Ambulance response times improve',
   'Record crowds at the waterfront', 'Fog to roll in this week, say forecasters', ...EVENTS.map(e => e[4])];
 function useHeldItem() {
+  if (dream) return;
   if(wanted.busted)return;
   if(emergencyHoseReady())return;
   if(furnishingPlacement){furnishingPlacement.a=mod(furnishingPlacement.a+Math.PI/2,TAU);return;}
@@ -46907,6 +46994,7 @@ function stepPigeons(dt) {
   }
 }
 function drawPigeons() {
+  if (dream) return;
   for (const f of flocks) for (const b of f.birds) {
     const vx = rel(f.x + b.dx - px), vy = rel(f.y + b.dy - py);
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
@@ -53894,6 +53982,117 @@ DENSE.tuesday = () => sculptSurface(26, 17, (x, y) => { // a page off a calendar
   const word = dText(x, y, 0, 1.4, 'TUE');
   return word ? [word, C(WHITE, 15), true] : ['#', C(WHITE, 13)];
 });
+// ===== the street in the backrooms. Once things have gone far enough (wrong.js), there's a gap in the south wall that wasn't
+// there, and through it the street outside your home: the shops on your side and the shops across from it, in the right
+// order, with the right names. All of it is paint, straight onto the walls and the floor, 2.6m high because that's
+// where the ceiling is, under the same strip lights. Your front door's there. It's painted on.
+// The maze itself doesn't change: the street is ten more rows on the bottom of it, for this visit only (room.street).
+const PAINTED = { level: 60, door: 26, cell: 4, deep: 8, kerb: 1.6 }; // (door: where the gap is, opposite your own front door; cell: metres of wall to a shop)
+let paintedForce = false; // (dev tools: next time, at any level)
+
+// the block outside a home: six cells along your side and the six across from them, left to right as you'd see yours
+function paintedStreet(home) {
+  const cx = home.cell % N, cy = Math.floor(home.cell / N), [kx, ky] = homeKerb(cx, cy), ex = rel(kx - cx - 0.5), ey = rel(ky - cy - 0.5), alongX = Math.abs(ey) > Math.abs(ex);
+  const nx = alongX ? 0 : -Math.sign(ex), ny = alongX ? -Math.sign(ey) : 0, rx = -ny, ry = nx; // (n: into your building from the street; r: to your right as you face it)
+  const bx = cx >> 3, by = cy >> 3, own = [], over = [];
+  for (let k = 2; k < 8; k++) {
+    const at = depth => { const s = 1 + depth; return alongX ? [bx * 8 + k, Math.floor(ky + ny * s)] : [Math.floor(kx + nx * s), by * 8 + k]; };
+    const paint = ([x, y]) => { const i = idx(worldCoord(x), worldCoord(y)), sh = map[i] ? SHOP[i] : null; return { x, y, i, sh, home: false }; };
+    own.push(paint(at(0.5))); over.push(paint(at(-2.5)));
+  }
+  const right = (p, q) => (p.x - q.x) * rx + (p.y - q.y) * ry; own.sort(right); over.sort(right);
+  const mine = own.findIndex(c => (alongX ? c.x === cx : c.y === cy)); own[mine] = { ...own[mine], i: home.cell, sh: SHOP[home.cell], home: true };
+  for (const side of [own, over]) for (let k = 0; k < 6;) { // a building's one building, however wide: one sign across it, and one door (yours, if it's yours)
+    let e = k + 1; while (e < 6 && side[k].sh && side[e].sh === side[k].sh) e++;
+    const run = side.slice(k, e), yours = run.findIndex(c => c.home), flats = run[0].sh?.kind === SHOP_APTS || yours >= 0, door = yours >= 0 ? yours : flats ? run.length >> 1 : run.length - 1;
+    run.forEach((c, j) => Object.assign(c, { door: j === door, flats, mid: flats ? k + door + 0.5 : (k + e) / 2, wide: e - k })); k = e;
+  }
+  return { own, over, mine, x1: PAINTED.door + PAINTED.cell * mine + PAINTED.cell / 2 };
+}
+// whose street: the nearest home that has one (Fern House is on an island)
+function paintedHome() {
+  const S = BACKROOMS_SEAM, homes = owned.homes.filter(h => h.kind !== 'home_island' && SHOP[h.cell]);
+  return homes.sort((p, q) => near(p.cell % N, Math.floor(p.cell / N), S.x, S.cy) - near(q.cell % N, Math.floor(q.cell / N), S.x, S.cy))[0] || null;
+}
+function paintedOpen() { // on your way in (backrooms.js)
+  if (wrong.woke) wrongSettle();
+  const home = paintedHome(); if (!home || !paintedForce && !(wrong.woke && wrong.level >= PAINTED.level)) return;
+  paintedForce = false;
+  const st = room.street = paintedStreet(home), W = room.W, y0 = room.H; // (its floor starts one row past the maze's south wall)
+  st.x0 = st.x1 - PAINTED.cell * 6; st.y0 = y0; st.y1 = y0 + PAINTED.deep;
+  const cut = (row, x0, x1) => row.slice(0, x0) + '.'.repeat(x1 - x0) + row.slice(x1), solid = '#'.repeat(W);
+  room.grid = [...room.grid.slice(0, -1), cut(room.grid[y0 - 1], PAINTED.door - 1, PAINTED.door + 1), ...Array.from({ length: PAINTED.deep }, () => cut(solid, st.x0, st.x1)), solid];
+  room.H = room.grid.length;
+}
+const paintedAt = (x, y) => !!room?.street && y >= room.street.y0 && y < room.street.y1 && x >= room.street.x0 && x < room.street.x1;
+
+// ---- the paint. t: metres in from the left of a shop's four, z: up from the floor
+function paintedShop(i, c, t, tu, uStep, z, d, L) {
+  const lit = 0.55 + L * 0.03, dz = d / projY, edge = (v, at, w = 0.02) => Math.abs(v - at) < Math.max(w, (v === z ? dz : uStep) * 0.5), flat = (col, l, ch = ' ', ink = 0) => { BG[i] = C(col, l * lit); return set(i, ch, ink), true; };
+  const brush = (noise(tu * 1.5, z * 9, 731) - 0.5) * 0.8; // (one coat, with a wide brush)
+  if (!c.sh) { // nothing built: a hedge, and the sky
+    if (z < 0.95 + noise(tu * 2, 1, 733) * 0.35) return flat(GREEN, 4 + brush * 2);
+    return flat(CYAN, 7 + brush);
+  }
+  const sh = c.sh, shut = sh.kind === SHOP_SHUT, { flats, door } = c;
+  if (z > 2.3) { const w = fract(t / 1.33); return w > 0.25 && w < 0.75 ? flat(BLUE, 3.5 + brush) : paintedWall(i, c, tu, uStep, z, dz, L); } // (the bottoms of the windows upstairs, and then the ceiling)
+  if (flats) {
+    if (door && z < 2.06 && Math.abs(t - 2) < 0.52) { // the front door
+      const e = Math.abs(t - 2);
+      if (e > 0.44 || z > 1.98) return flat(WHITE, 8 + brush);
+      if (Math.abs(t - 2.32) < Math.max(0.035, uStep * 0.5) && edge(z, 1.02, 0.035)) return flat(YEL, 12);
+      const panel = e < 0.32 && e > 0.05 && (z > 0.2 && z < 0.85 || z > 1.15 && z < 1.8);
+      return flat(c.home ? RED : GREEN, (panel ? 5 : 6.5) + brush);
+    }
+    if (z > 0.85 && z < 1.8 && (Math.abs(t - 0.75) < 0.42 || Math.abs(t - 3.25) < 0.42)) { const m = t < 2 ? 0.75 : 3.25; return Math.abs(t - m) > 0.36 || z < 0.91 || z > 1.74 || edge(t, m) ? flat(WHITE, 8 + brush) : flat(BLUE, 3.5 + (fract((t + z) * 0.9) < 0.2 ? 2.5 : 0) + brush); }
+  } else {
+    if (z > 1.94 && z < 2.24) return flat(sh.neon, 3.4 + brush);
+    if (shut) { if (z < 1.9 && t > 0.15 && t < 3.85) return flat(GRAY, fract(z * 7) < 0.25 ? 3 : 4.5); }
+    else if (door && z < 1.88 && Math.abs(t - 3.15) < 0.44) return Math.abs(t - 3.15) > 0.37 || z > 1.8 || z < 0.3 ? flat(sh.neon, 5 + brush) : Math.abs(t - 2.88) < Math.max(0.03, uStep * 0.5) && z > 0.9 && z < 1.2 ? flat(GRAY, 9) : flat(BLUE, 4 + brush);
+    else if (z > 0.5 && z < 1.82 && t > 0.3 && t < (door ? 2.45 : 3.7)) return t < 0.36 || t > (door ? 2.39 : 3.64) || z < 0.56 || z > 1.76 ? flat(WHITE, 7 + brush) : flat(CYAN, 3.5 + (fract((t + z) * 0.6) < 0.18 ? 3 : 0) + brush); // (the light on the glass is painted on as well)
+  }
+  return paintedWall(i, c, tu, uStep, z, dz, L);
+}
+function paintedWall(i, c, tu, uStep, z, dz, L) { set(i, ' ', 0); shopWall(i, tu / 10, z / 10, STY[c.i], L, Math.max(uStep, dz) / 10, sk0(SEED[c.i])); return true; }
+// true if it's one of the street's walls (backrooms.js backroomsWall)
+function paintedStreetWall(i, u, uStep, z, d, mx, my, L) {
+  const st = room.street; if (!st || my < st.y0 - 1 || my < st.y0 && py < st.y0) return false; // (the far side of that wall's only wallpaper)
+  if (z < 0.07) { BG[i] = C(BRICK, 1.5 + L * 0.12); return set(i, ' ', 0), true; } // (they didn't take the skirting board off)
+  const x = Math.abs(u), P = PAINTED.cell;
+  if (my >= st.y0 && my < st.y1) { // the ends: the road going on, and the sky, up to where the ceiling cuts it off
+    const v = x - (st.y0 + st.y1) / 2, hz = 1.25, drop = hz - z, brush = (noise(x * 1.5, z * 9, 731) - 0.5) * 0.8, lit = 0.55 + L * 0.03;
+    const put = (col, l) => { BG[i] = C(col, l * lit); return set(i, ' ', 0), true; };
+    if (drop > 0) { const w = drop / hz * 4; return Math.abs(v) < w * 0.6 ? put(Math.abs(v) < w * 0.02 + uStep * 0.4 && fract(3 / (drop + 0.1)) < 0.6 ? YEL : GRAY, Math.abs(v) < w * 0.02 + uStep * 0.4 ? 9 : 2.2 + brush) : Math.abs(v) < w ? put(STONE, 4.5 + brush) : put(BRICK, 3.5 + brush); }
+    return Math.abs(v) > -drop / 1.35 * 4 + 0.12 ? put(Math.floor(-drop * 3 + 0.4) & 1 ? BRICK : STONE, 3.5 + brush) : put(CYAN, 8 + brush);
+  }
+  const south = my >= st.y1, s = south ? st.x1 - x : x - st.x0, k = Math.floor(s / P), t = s - k * P; if (k < 0 || k > 5) return false;
+  // (left to right as you face it: the far side's are in your side's order, so they run the other way)
+  const c = south ? st.own[k] : st.over[5 - k]; paintedShop(i, c, t, s, uStep, z, d, L);
+  const label = !c.sh || c.sh.kind === SHOP_SHUT ? '' : c.sh.word; if (!label) return true;
+  const mid = st.x1 - c.mid * P, w = Math.min(0.24, (P * (c.flats ? 1 : c.wide) - 0.6) / label.length);
+  wallText(i, u, uStep, z, d, label, mid * (Math.sign(u) || 1), c.flats ? 2.18 : 2.09, w, c.flats ? 0.15 : 0.2, C(c.flats || c.sh.neon !== WHITE ? WHITE : GRAY, c.flats ? 11 : 13), BG[i]);
+  return true;
+}
+{ const maze = ROOM_FLOORS.backrooms; // and the ground: asphalt, a pavement each side with its kerb, and a line down the middle, in gloss
+  ROOM_FLOORS.backrooms = (i, f, wx, wy, r, x, L) => {
+    if (!paintedAt(wx, wy)) return maze(i, f, wx, wy, r, x, L);
+    const v = wy - room.street.y0, e = Math.min(v, PAINTED.deep - v), l = 0.5 + f * 0.9, blur = r / projY * 2;
+    if (e < PAINTED.kerb) { BG[i] = C(STONE, ((fract(wx / 1.2) < 0.03 + blur * 0.2 ? 3.3 : 4.2) + noise(wx, wy, 737) * 0.4) * l); return set(i, ' ', 0); }
+    if (e < PAINTED.kerb + 0.12) { BG[i] = C(WHITE, 5.5 * l); return set(i, ' ', 0); }
+    if (Math.abs(v - PAINTED.deep / 2) < 0.08 && fract(wx / 3) < 0.55) { BG[i] = C(YEL, 8 * l); return set(i, ' ', 0); }
+    BG[i] = C(GRAY, (2 + noise(wx * 0.8, wy * 0.8, 739) * 0.6) * l); return set(i, ' ', 0);
+  };
+}
+
+// ---- your front door
+const paintedDoorNear = () => { const st = mode === 'room' && room.street; return !!st && Math.abs(px - PAINTED.door) < 0.9 && st.y1 - py < 1.5 && Math.sin(a) > 0.5; };
+const paintedPrompt = () => paintedDoorNear() ? 'E: enter your apartment' : '';
+function paintedUse() { if (!paintedDoorNear()) return false; say('It\'s painted on.', 3); return true; }
+// dev tools (dev.js, Other)
+const paintedDev = act => `<div class="grp">the street in the backrooms</div><p class="note">${paintedHome() ? `from wrongness ${PAINTED.level}, every visit` : 'only if you own a home on a street'}</p><div class="bar">${act('Take me there', () => {
+  if (!paintedHome()) return say('Buy a home first.', 3);
+  closeDev(); devFree(); const S = BACKROOMS_SEAM; px = S.x - 0.3; py = S.y; a = 0; paintedForce = true; enterBackrooms(); px = PAINTED.door; py = room.street.y0 - 2; a = Math.PI / 2;
+})}</div>`;
 // ===== the extra floor, walked about in (extra-floor.js has when it turns up and what's said). The flat is a deep copy
 // of your nearest home, drawn the way a friend's is when you visit (room.guestHome), so nothing done in there can reach
 // yours. room.extra marks it: E does nothing but talk to whoever lives there, look in the fridge, work the bathroom
@@ -53953,6 +54152,7 @@ function extraProps(r) {
 }
 // actions.js enterRoom and home-furnishing-ui.js, once a room has everything else in it
 function extraDress() {
+  if (dream) return;
   if (room.extra) { room.props.push(...extraProps(room)); return; }
   const home = room.guestHome ? undefined : homeRecord(room) || (room.kind === 'hotelroom' ? null : undefined);
   if (home !== undefined && extraSettle(home)) saveGame();
@@ -54037,6 +54237,147 @@ function extraDev(act) {
   const rested = extraFloor.day == null || dayNum - extraFloor.day >= EXTRA_GAP, owed = extraFloor.owed;
   return `<div class="grp">extra floor</div><p class="note">${extraFloor.due ? 'on your next ride' : rested ? `${(extraChance(wrong.woke ? wrong.level : 0) * 100).toFixed(1)}% a ride` : `not till day ${extraFloor.day + EXTRA_GAP} (today is ${dayNum})`}${owed ? `; waiting for you at home: ${owed.thing}` : ''}</p>
     <div class="bar">${act('On your next ride', () => { extraFloor.due = true; })}${act('Forget it all', () => { extraReset(); for (const h of owned.homes) delete h.odd; })}</div>`;
+}
+// ===== the bad dream itself (bad-sleep.js has the odds, the signs and the doors). The city you wake into is the real one,
+// stopped: the world's own steps don't run (main.js), the clock and the sky hold at 7:00, and the traffic and the crowd are put
+// by till you wake (dreamHide). All you can do is walk, look, go through doors and lie down, so there's nothing to undo.
+//
+// dream: { t: how long you've been up, seed, out: been out of the bedroom yet, bed: the room you started in, at: where you
+// lay, door: the street outside it, way: the door that goes back to it now, sign: what's over that, from: where you came
+// into this room, words/rooms: what each shop's called and has in it, names: every shop's name, folk, away: what's hidden }
+const DREAM_WAY = { near: 10, far: 30 }; // (how far off the way back is, in tens of metres)
+const DREAM_FOLK = { n: 6, near: 0.75, far: 2.6, lost: 4.5, wait: 2.5 };
+let dreamDrawing = false; // (drawing one of them: nobody else is drawn, figures.js)
+
+// shops with their name up over the door you'd go in by: the way back has to be one you can read from the street
+const dreamSigned = d => ARCH_DETAILS.some(o => o.kind === 'fascia' && SHOP[o.ownerCell] === d.sh && o.nx * d.nx + o.ny * d.ny < 0);
+const dreamHide = () => [cars, people, footCops].map(list => [list, list.splice(0)]);
+function dreamBegin() { // the night's passed and you're in your room, the screen black (actions.js stepSleep)
+  const lobby = room.lobby || room, hs = homeSpot(), bed = room.props.filter(p => p.furniture === 'bed').sort((p, q) => Math.hypot(p.x - px, p.y - py) - Math.hypot(q.x - px, q.y - py))[0];
+  const ret = lobby.ret || nearestDoor(px, py, () => true, 99) && [px, py, 0], street = d => near(d.x, d.y, ret[0], ret[1]);
+  const signs = doors.filter(d => d.sh.kind !== SHOP_APTS && d.sh.kind !== SHOP_SHUT && !d.sh.islandCabin && !d.sh.stadium && !d.sh.base && d.sh !== SHOP[idx(...(lobby.cell || [0, 0]))]);
+  dream = { t: 0, seed: 1 + Math.floor(Math.random() * 1e6), out: false, bed: room, at: [px, py], bedAt: hs === 'bed' || !bed ? [px, py] : [bed.x, bed.y], door: ret.slice(),
+    sign: room.lobby ? room.lobby.word : homeRecord(room) ? 'HOME' : room.word, from: null, words: new Map(), rooms: new Map(), names: [...new Set(signs.map(d => d.sh.word))], folk: [], away: dreamHide(), held, pose: [px, py, a] };
+  held = -1; fx.skating = false;
+  const pickOne = list => list[Math.floor(Math.random() * list.length)];
+  dream.way = pickOne(signs.filter(d => street(d) > DREAM_WAY.near && street(d) < DREAM_WAY.far && dreamSigned(d))); // (within a walk of your own front door)
+  if (!dream.way) { // (an island, say: nothing for miles. You come out somewhere that has a street)
+    const d = pickOne(signs.filter(d => d.dist === 'midtown')); dream.door = [d.x, d.y, Math.atan2(d.ny, d.nx)];
+    dream.way = pickOne(signs.filter(e => { const far = near(e.x, e.y, d.x, d.y); return far > DREAM_WAY.near && far < DREAM_WAY.far && dreamSigned(e); }));
+  }
+}
+// waking up: you close your eyes (or you've died, or it's been five minutes), and it's the real one
+function dreamWake() { if (dream && !sleep?.waking) { body.seat = null; sleep = { t: 0, waking: true }; } }
+function dreamOver() { // ...at the black: everything back where it was
+  const d = dream; if (!d) return;
+  dream = null;
+  for (const [list, was] of d.away) list.unshift(...was);
+  room = d.bed; mode = 'room'; [px, py, a] = d.pose; pitch = 0; roofLot = null; body.z = body.vz = body.mx = body.my = 0; body.seat = null;
+  transitSync(); badSleepOver(dayNum - 1); dreamFind(); held = d.held; saveGame(); // (in your bag, not your hand)
+}
+
+// ---- every frame, in place of the world (main.js)
+function stepDream(dt) {
+  if (sleep) return;
+  dream.t += dt; stepParticles(dt); stepSteam(dt);
+  if (dream.t >= BAD_SLEEP.wake) return dreamWake();
+  if (mode !== 'walk') { dream.folk.length = 0; return; }
+  const F = DREAM_FOLK, facing = f => { const ex = rel(px - f.x), ey = rel(py - f.y), d = Math.hypot(ex, ey) || 1; f.facing = [ex / d, ey / d]; return d; };
+  const seen = (x, y) => lineOfSight(px, py, x, y) && wrongInView(x, y, near(x, y, px, py));
+  const spot = (lo, hi, unseen) => { for (let k = 0; k < 12; k++) { // up a kerb, not on top of another
+    const an = Math.random() * Math.PI * 2, d = lo + Math.random() * (hi - lo), x = px + Math.cos(an) * d, y = py + Math.sin(an) * d;
+    if (wrongClear(x, y) && pedOnPavement({ x, y }) && !dream.folk.some(f => near(f.x, f.y, x, y) < 0.4) && !(unseen && seen(x, y))) return [worldCoord(x), worldCoord(y)];
+  } return null; };
+  if (dream.folk.length < F.n) { const at = spot(F.near, F.far, dream.streetT > 0.5); if (at) dream.folk.push({ x: at[0], y: at[1], away: 0, look: figStreetLook(Math.random() * 1e9 | 0, GRAY, GRAY) }); }
+  dream.streetT += dt;
+  dream.folk = dream.folk.filter(f => {
+    const d = facing(f), look = seen(f.x, f.y);
+    if (look) { f.away = 0; return true; }
+    if (d > F.lost) return false;
+    if ((f.away += dt) > F.wait && d > F.near * 1.5) { // nearer, while your back's turned
+      f.away = 0; const k = 0.65, x = px - f.facing[0] * d * k, y = py - f.facing[1] * d * k;
+      if (wrongClear(x, y) && pedOnPavement({ x, y }) && !seen(x, y)) { f.x = worldCoord(x); f.y = worldCoord(y); }
+    }
+    return true;
+  });
+}
+function drawDream(R) { // (city-sprites.js, with the people)
+  if (!dream) return;
+  dreamDrawing = true;
+  try { for (const f of dream.folk) drawFigure(...R(f.x, f.y), walkGround(f.x, f.y), 0.175, f.facing?.[0] || 0, f.facing?.[1] || 1, f.look, 'stand'); } finally { dreamDrawing = false; }
+}
+// nothing but your footsteps and the lights (audio.js)
+const dreamMix = mix => { for (const k in mix) mix[k] = k === 'fluorescent' ? (mode === 'room' ? 0.5 : 0.12) : 0; };
+
+// ---- E, and what it'll do
+function dreamReach() {
+  if (mode === 'walk') {
+    const f = dream.folk.find(f => { const d = near(f.x, f.y, px, py); return d < 0.4 && wrongInView(f.x, f.y, d); }); if (f) return { kind: 'talk' };
+    const sh = lookHit && lookHit.d < 0.35 && !seamWall(lookHit) && SHOP[idx(lookHit.mx, lookHit.my)];
+    return sh && sh.kind !== SHOP_SHUT && !sh.islandCabin && !sh.stadium && !sh.base ? { kind: 'in', sh } : null;
+  }
+  if (mode !== 'room') return null;
+  if (nearExit()) return { kind: 'out' };
+  const own = room === dream.bed && (homeSpot() === 'bed' || Math.hypot(px - dream.bedAt[0], py - dream.bedAt[1]) < 1.7);
+  if (own || room.props.some(p => (p.furniture === 'bed' || p.hospitalBed) && Math.hypot(px - p.x, py - p.y) < 1.7)) return { kind: 'bed', own };
+  const t = interactionFocus(); return t?.kind === 'bathroom-door' ? t : null;
+}
+function dreamPrompt() {
+  const t = dreamReach();
+  return !t ? '' : t.kind === 'in' ? `E: enter ${dreamWord(t.sh)}` : t.kind === 'bathroom-door' ? focusedInteractionPrompt(t) : { talk: 'E: talk', out: 'E: leave', bed: 'E: sleep' }[t.kind];
+}
+function dreamUse() {
+  const t = dreamReach(); if (!t) return;
+  if (t.kind === 'talk') return say('"Morning."', 2);
+  if (t.kind === 'out') return leaveRoom();
+  if (t.kind === 'bathroom-door') return bathroomDoorUse(t.who);
+  if (t.kind === 'in') return dreamEnter(t.sh);
+  const ok = dreamSleepy(t.own); if (ok !== true) return say(ok, 3);
+  dreamWake();
+}
+function dreamEnter(sh) {
+  const kind = dreamRoom(sh), from = [px, py, a], cell = [lookHit.mx, lookHit.my];
+  if (kind === 'bed') { room = dream.bed; mode = 'room'; body.seat = null; [px, py, a] = room.def.entry || dream.pose; if (!room.def.entry) [px, py] = room.def.spawn || [room.W / 2, room.H - 1.6]; pitch = 0; transitSync(); }
+  else {
+    const lobby = { word: 'HOTEL', neon: sh.neon, ret: from.slice(), cell };
+    enterRoom(kind, kind === 'hotelroom' ? { lobby, suite: false } : { word: dreamWord(sh), neon: sh.neon, cell, district: districtAt(px, py), ret: from.slice(), line: '' }, ROOM_DEFS[kind].entry || [0, 0, -Math.PI / 2]);
+    if (!ROOM_DEFS[kind].entry) [px, py] = room.def.spawn || [room.W / 2, room.H - 1.6];
+    room.props = room.props.filter(p => !p.fig); // (nobody in)
+  }
+  dream.from = from;
+}
+function dreamLeave() { // straight out onto the street, whatever's meant to be downstairs
+  const [x, y, an] = dream.out && dream.from || dream.door;
+  dream.out = true; dream.streetT = 0; body.seat = null; [px, py] = [x, y]; a = an + Math.PI; pitch = 0; room = null; mode = 'walk'; transitSync();
+}
+// the keys that work in there (main.js): walking's its own thing
+function dreamKey(e) {
+  if (e.code === 'Escape' || paused) return false;
+  K[e.code] = 1; if (e.repeat) return true;
+  audioStart();
+  if (e.code === 'KeyN') toggleSound();
+  if (sleep) return true;
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'Space') jump();
+  if (e.code === 'KeyM') say('You can\'t find your map.', 2);
+  return true;
+}
+
+// ---- dev tools (dev.js, Other): from wherever you are, by way of the nearest hotel if you're not at home
+function dreamDevBegin() {
+  if (dream || sleep) return;
+  if (net.on) return say('Not in multiplayer.', 3);
+  closeDev(); clearWanted();
+  if (mode === 'room' && homeRecord(room) && !room.extra) { sleep = { t: 0, home: true, bad: true }; return; }
+  const from = mode === 'room' ? room.ret || room.lobby?.ret || [px, py] : [px, py], d = doors.filter(d => d.sh.word === 'HOTEL').sort((p, q) => near(p.x, p.y, ...from) - near(q.x, q.y, ...from))[0];
+  devFree(); [px, py] = [d.x, d.y];
+  sleep = { t: 0, bad: true, lobby: { word: 'HOTEL', neon: d.sh.neon, ret: [d.x, d.y, Math.atan2(d.ny, d.nx)], cell: [worldCoord(Math.floor(d.x + d.nx * 5)), worldCoord(Math.floor(d.y + d.ny * 5))], line: '' } };
+}
+function dreamDev(act) {
+  const night = sleepNight(), left = dream && Math.max(0, BAD_SLEEP.wake - dream.t);
+  const note = dream ? `in one: ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} left; your bed's behind the door marked ${dream.sign} at ${Math.round(dream.way.x)}, ${Math.round(dream.way.y)}`
+    : badSleepRested(night) ? `${(badSleepChance() * 100).toFixed(1)}% tonight` : `not till day ${badSleep.night == null ? BAD_SLEEP.first : badSleep.night + BAD_SLEEP.gap} (today is ${dayNum})`;
+  return `<div class="grp">bad sleep</div><p class="note">${note}</p><div class="bar">${dream ? act('Wake up', () => { closeDev(); dreamWake(); }) + act('Take me to the door', () => { const w = dream.way; dreamLeave(); px = w.x; py = w.y; a = Math.atan2(w.ny, w.nx); }) : act('Bad dream now', dreamDevBegin)}</div>`;
 }
 // Prepared wheeled beds replace the painted mattress/base pairs. Their seated
 // edge is on the clear long side, away from the raised head-side safety rails.
@@ -65670,7 +66011,7 @@ function saveGame() {
   if (citySaveBackupPending != null && keepCitySaveBackup(citySaveBackupPending)) {
     citySaveBackupPending = null; citySaveBlocked = false;
   }
-  if (citySaveBlocked || startingOver) return false;
+  if (citySaveBlocked || startingOver || dream) return false; // (dream: nothing in there's kept, bad-sleep.js)
   noteStreet();
   const items = list => list.map(it => ({ id: it.id, uses: it.uses, ...furnishingItemState(it), ...(it.kg ? { kg: it.kg } : {}), ...(it.q ? { q: it.q } : {}), ...(it.of ? { of: it.of } : {}) })); // (a catch's weight; a dish's quality, and the fish in it)
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
@@ -65678,6 +66019,7 @@ function saveGame() {
     policy: policySave(), // (policy.js: only once you've had one)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
+    badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
     wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
@@ -65730,7 +66072,7 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
-  wrongLoad(d.wrong); extraLoad(d.extraFloor);
+  wrongLoad(d.wrong); extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
   policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
@@ -66017,7 +66359,7 @@ function drawFerryTerminal(stop) {
 function drawFerries() {
   if(!FERRY.cycle)return;
   for(const stop of FERRY_STOPS)drawFerryTerminal(stop);
-  for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
+  if(!dream)for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
 }
 // ---- multiplayer: the connection, other players drawn in the city, chat, the shared clock and the join menu
 // (MULTIPLAYER_PLAN.md; the rules and checks are in net-core.js). Players connect straight to each other over WebRTC
@@ -66083,6 +66425,7 @@ function netSavePrefs(p) { try { localStorage.setItem(NET_STORE, JSON.stringify(
 function netStatus(s) { net.status = s; netMenuShow(); }
 function netLog(text, who = null, col = '#9ab') { net.chat.push({ who, text, col, t: netNow() }); if (net.chat.length > 60) net.chat.shift(); }
 async function netJoin(codeIn, nameIn) {
+  if (dream) { dreamOver(); sleep = null; fade = 0; } // (awake for this)
   if (net.on || net.joining) netLeave();
   const code = netCode(codeIn), name = netClean(nameIn, NET_NAME_MAX) || 'player';
   if (!code) return netStatus('Pick a room code first: letters, numbers and dashes.');
@@ -68479,6 +68822,7 @@ const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:j
 const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
 // which stream should be on now, or null: [who, tag, key, level, and where it is]
 function radioWanted() {
+  if (dream) return null;
   const inCar = inRadioCar();
   if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
   if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
@@ -68657,6 +69001,7 @@ onkeydown = e => {
     if (!e.repeat) { audioStart(); if (e.code === 'KeyN') toggleSound(); }
     return;
   }
+  if (dream && dreamKey(e)) { e.preventDefault?.(); return; } // (bad-sleep-ui.js: walking, looking and E)
   if (bigMapKey(e, true)) return; // the big map (from the pause menu) has the keys while it's up
   if (gameKey(e)) { if (!game) relock(e); return; } // at a cabinet or on a shift
   if (!e.repeat && prizeKey(e)) return relock(e);
@@ -68772,7 +69117,7 @@ if (NATIVE_MOUSE_APP && window.__TAURI__.event?.listen) {
   addEventListener('blur', lostCapture);
 }
 addEventListener('mousedown', e => {
-  if (wanted.busted || !mouseCaptured() || paused || freecam || sleep || game || panelOpen() || devOpen()) return;
+  if (wanted.busted || !mouseCaptured() || paused || freecam || sleep || dream || game || panelOpen() || devOpen()) return;
   if (e.button === 0 && (handheldMode() || (mode === 'sea' || mode === 'boat') && heldRod())) {
     K.MouseUse = 1; audioStart(); useHeldItem();
   }
@@ -68833,8 +69178,8 @@ function move(fx, fy) {
   const n = Math.hypot(fx, fy);
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
   if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D') return room.kind === 'lift' ? liftWalkOut() : leaveRoom();
-  if (mode === 'room' && n > 0 && liftWalkIn(fx / n, fy / n)) return enterLift(); // (lift-render.js)
-  if (mode === 'walk' && n > 0 && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
+  if (mode === 'room' && n > 0 && !dream && liftWalkIn(fx / n, fy / n)) return enterLift(); // (lift-render.js)
+  if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
   const x0 = px, y0 = py;
   if (stuck || free(px + fx + Math.sign(fx) * m, py)) px += fx;
@@ -69034,11 +69379,12 @@ function loop(t,fromTimer=false,draw=true) {
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
-  stepWorkshop(dt); stepDrugEffects(dt);
-  const fishingCompetitionLine=stepFishingCompetition(dt);
+  const worldDt = dream ? 0 : dt; // (a bad dream: the clock, the sky and everything else you've got going hold still, bad-sleep-ui.js)
+  stepWorkshop(worldDt); stepDrugEffects(worldDt);
+  const fishingCompetitionLine=stepFishingCompetition(worldDt);
   if(fishingCompetitionLine){say(fishingCompetitionLine,8);saveGame();}
   updateMapNavigation(); comfortTip();
-  env(dt);
+  env(worldDt);
   stepWinterOcean();
   if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
   stepCourierEncore();
@@ -69089,6 +69435,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'el') stepElRide(dt);
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
+  if (dream) { stepDream(dt); if (draw) renderView(dt); if (!fromTimer) { audioTick(dt); requestAnimationFrame(loop); } return; }
   stepTraffic(dt, T);
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)

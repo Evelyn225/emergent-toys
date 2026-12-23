@@ -686,6 +686,7 @@ function startShift(ctx = shopCtx) { // (ctx null: straight from the counter, wi
   room.worked = true; if (shopEl) closeShop(); startGame(id, 'shift', room.word);
 }
 function openInventory() {
+  if (dream) return;
   invEl = invEl || panel('inventory');
   if (!invStyle) { const style = document.createElement('style'); style.textContent = `#inventory .carry-row { display:flex; align-items:center; gap:10px; } #inventory .carry-row > .item { flex:1; width:auto; min-width:0; } #inventory .quick-slot { display:flex; align-items:center; gap:4px; white-space:nowrap; color:rgba(255,255,255,0.3); } #inventory .quick-slot select { width:4.5em; padding:2px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.75); background:#08080a; font:inherit; } #inventory .quick-slot option { color:#fff; background:#08080a; } #inventory .drop { padding:2px 8px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.6); background:transparent; font:inherit; cursor:pointer; } #inventory .drop:hover, #inventory .drop:focus-visible { color:#fff; background:rgba(255,255,255,0.12); } @media (max-width:520px), (pointer:coarse) { #inventory .carry-row { display:grid; grid-template-columns:1fr auto; gap:4px 10px; margin:8px 0; } #inventory .carry-row > .item { grid-column:1 / -1; width:100%; } #inventory .quick-slot select { min-height:44px; } #inventory .drop { min-height:44px; min-width:64px; } }`; document.head.appendChild(style); invStyle = true; }
   const canDrop = placeKey() !== null;
@@ -763,6 +764,7 @@ const HEADLINES = () => newsLines().length ? newsLines() : [...MARKET.news.slice
   'Local cat elected to community board', `Rents soar in ${pick(['Chinatown', 'the Brownstones', 'Midtown'])}`, 'Ambulance response times improve',
   'Record crowds at the waterfront', 'Fog to roll in this week, say forecasters', ...EVENTS.map(e => e[4])];
 function useHeldItem() {
+  if (dream) return;
   if(wanted.busted)return;
   if(emergencyHoseReady())return;
   if(furnishingPlacement){furnishingPlacement.a=mod(furnishingPlacement.a+Math.PI/2,TAU);return;}

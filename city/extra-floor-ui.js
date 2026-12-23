@@ -57,6 +57,7 @@ function extraProps(r) {
 }
 // actions.js enterRoom and home-furnishing-ui.js, once a room has everything else in it
 function extraDress() {
+  if (dream) return;
   if (room.extra) { room.props.push(...extraProps(room)); return; }
   const home = room.guestHome ? undefined : homeRecord(room) || (room.kind === 'hotelroom' ? null : undefined);
   if (home !== undefined && extraSettle(home)) saveGame();

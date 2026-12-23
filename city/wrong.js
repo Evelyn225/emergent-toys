@@ -1,14 +1,14 @@
 // ===== wrongness: how far things have gone wrong round you, 0 to 100. Nobody in the city will ever admit to it, and
-// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, or being
-// revived on a policy: WEIRD_PLAN.md has the rest), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
+// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, being
+// revived on a policy, or a bad night), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
 // quarter as fast: so it fades, and never quite goes.
 // What it does is small and rare. A day has one oddity in it, or none (two, past 50): wrongPlan says which, the same
 // all day, and each thing that could go odd asks wrongMay first and says wrongSpend once it has. Pure: wrong-ui.js has
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. Bad sleep brings its own)
-const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium']);
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js)
+const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
 let wrongForce = null, wrongEchoed = null, wrongHours = 0; // (wrongForce: dev tools asked for this one, now, whatever the level)

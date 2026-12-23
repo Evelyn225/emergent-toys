@@ -21,6 +21,7 @@ onkeydown = e => {
     if (!e.repeat) { audioStart(); if (e.code === 'KeyN') toggleSound(); }
     return;
   }
+  if (dream && dreamKey(e)) { e.preventDefault?.(); return; } // (bad-sleep-ui.js: walking, looking and E)
   if (bigMapKey(e, true)) return; // the big map (from the pause menu) has the keys while it's up
   if (gameKey(e)) { if (!game) relock(e); return; } // at a cabinet or on a shift
   if (!e.repeat && prizeKey(e)) return relock(e);
@@ -136,7 +137,7 @@ if (NATIVE_MOUSE_APP && window.__TAURI__.event?.listen) {
   addEventListener('blur', lostCapture);
 }
 addEventListener('mousedown', e => {
-  if (wanted.busted || !mouseCaptured() || paused || freecam || sleep || game || panelOpen() || devOpen()) return;
+  if (wanted.busted || !mouseCaptured() || paused || freecam || sleep || dream || game || panelOpen() || devOpen()) return;
   if (e.button === 0 && (handheldMode() || (mode === 'sea' || mode === 'boat') && heldRod())) {
     K.MouseUse = 1; audioStart(); useHeldItem();
   }
@@ -197,8 +198,8 @@ function move(fx, fy) {
   const n = Math.hypot(fx, fy);
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
   if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D') return room.kind === 'lift' ? liftWalkOut() : leaveRoom();
-  if (mode === 'room' && n > 0 && liftWalkIn(fx / n, fy / n)) return enterLift(); // (lift-render.js)
-  if (mode === 'walk' && n > 0 && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
+  if (mode === 'room' && n > 0 && !dream && liftWalkIn(fx / n, fy / n)) return enterLift(); // (lift-render.js)
+  if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
   const x0 = px, y0 = py;
   if (stuck || free(px + fx + Math.sign(fx) * m, py)) px += fx;
@@ -398,11 +399,12 @@ function loop(t,fromTimer=false,draw=true) {
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
-  stepWorkshop(dt); stepDrugEffects(dt);
-  const fishingCompetitionLine=stepFishingCompetition(dt);
+  const worldDt = dream ? 0 : dt; // (a bad dream: the clock, the sky and everything else you've got going hold still, bad-sleep-ui.js)
+  stepWorkshop(worldDt); stepDrugEffects(worldDt);
+  const fishingCompetitionLine=stepFishingCompetition(worldDt);
   if(fishingCompetitionLine){say(fishingCompetitionLine,8);saveGame();}
   updateMapNavigation(); comfortTip();
-  env(dt);
+  env(worldDt);
   stepWinterOcean();
   if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
   stepCourierEncore();
@@ -453,6 +455,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'el') stepElRide(dt);
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
+  if (dream) { stepDream(dt); if (draw) renderView(dt); if (!fromTimer) { audioTick(dt); requestAnimationFrame(loop); } return; }
   stepTraffic(dt, T);
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)

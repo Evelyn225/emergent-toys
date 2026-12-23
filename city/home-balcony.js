@@ -30,6 +30,7 @@ function leaveHomeBalcony() {
   return true;
 }
 function stepHomeBalcony(moveX = 0) {
+  if (dream) return; // (the balcony's locked)
   if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= 19.6 && py >= 3 && py < 17) enterHomeBalcony();
   else if (moveX < 0 && atHomeBalconyDoor() && px < room.balconyWorld.x0 + .08) leaveHomeBalcony();
 }

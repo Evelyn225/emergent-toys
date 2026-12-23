@@ -62,6 +62,7 @@ function netSavePrefs(p) { try { localStorage.setItem(NET_STORE, JSON.stringify(
 function netStatus(s) { net.status = s; netMenuShow(); }
 function netLog(text, who = null, col = '#9ab') { net.chat.push({ who, text, col, t: netNow() }); if (net.chat.length > 60) net.chat.shift(); }
 async function netJoin(codeIn, nameIn) {
+  if (dream) { dreamOver(); sleep = null; fade = 0; } // (awake for this)
   if (net.on || net.joining) netLeave();
   const code = netCode(codeIn), name = netClean(nameIn, NET_NAME_MAX) || 'player';
   if (!code) return netStatus('Pick a room code first: letters, numbers and dashes.');

@@ -126,6 +126,13 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `isUmbrella(it)`. An item's `label` is what a shop's list calls it. Hooks: goods.js's `buy` (kind `day`) and `useHeld`,
   goods-ui.js's `openShop` / `shopBuy` / `panelKey`, `enterBackrooms` (`lostSort`), audio.js and car-radio.js (`quietNow`),
   audio-mix.js (`backshop`), pee.js, save.js's `seized`, main.js's loop (`stepBackshop`), dev.js's Places.
+- **Bad sleep (Claude):** owns `city/bad-sleep.js` (pure list) and `city/bad-sleep-ui.js` (dom list). `dream` is set while
+  you're in one: `saveGame` refuses, main.js runs `stepDream` instead of the world's steps, and `interact`, `promptText`,
+  `leaveRoom` and `passOut` go to it first. A new way to act on the world with a key belongs behind `dreamKey`, and a new
+  thing that moves in the street should draw nothing while `dream` is set. Shop signs are drawn with `signWord(sh)`, not
+  `sh.word`. Hooks: `stepSleep`, figures.js, `drawVehicle`, `elTrains`, audio.js (`dreamMix`), save.js's `badSleep`, dev.js.
+- **The street in the backrooms (Claude):** owns `city/backrooms-street.js` (dom list). `room.street` is set for a visit that
+  has it, with `room.grid` ten rows longer than `BACKROOMS`. Hooks: `enterBackrooms`, `backroomsWall`, `interact`, dev.js.
 - **The extra floor (Claude):** owns `city/extra-floor.js` (pure list, after policy.js) and `city/extra-floor-ui.js` (dom
   list). `car.extra` is the half floor a lift can stop at; `room.extra` marks the flat, which is a copy in
   `room.guestHome` (or a hotel room). E in there goes to `extraUse` before anything else in `interact`: something new
