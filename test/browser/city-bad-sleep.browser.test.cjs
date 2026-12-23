@@ -47,6 +47,14 @@ for (const [id, dist] of [['home_studio', 'midtown'], ['home_belle', 'belle'], [
   assert.deepEqual([r.back, r.sleepy], [[true, true], 'E: sleep']); assert.deepEqual(r.awake, [null, null, 'room', true, 7, 31, '7:00. Rested, and the sky has cleared.', 30, 8, 0]);
   assert.deepEqual([r.crowd, r.word], [true, true]);
 });
+test('the door back is never a place that already has that sign', async () => {
+  const r = await city(() => { // (sixty picks spread evenly over every shop it could be)
+    bed(null, false); dreamDevBegin(); frames(5.2); const rnd = Math.random, first = dream, words = [];
+    try { for (let k = 0; k < 60; k++) { Math.random = () => (k + .5) / 60; dreamBegin(); words.push(dream.way.sh.word); } } finally { Math.random = rnd; dream = first; }
+    const sign = dream.sign; dreamWake(); frames(5.2); return [sign, new Set(words).size > 10, words.filter(w => w === sign).length];
+  });
+  assert.deepEqual(r, ['HOTEL', true, 0]);
+});
 test('closing the tab in the middle leaves the save just as it was before you lay down', async () => {
   const r = await city(() => {
     bed('home_studio', false); saveGame(); const was = localStorage.getItem(SAVE_KEY); dreamDevBegin(); frames(1.45); const lying = localStorage.getItem(SAVE_KEY); frames(4); leaveRoom(); frames(2);

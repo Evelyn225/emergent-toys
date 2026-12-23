@@ -140,11 +140,14 @@ function raceMapMarks(mark) {
 }
 // the race's cues, as sounds
 function raceSounds() {
-  const r = race; if (!r || !r.cues.length) return;
+  const r = race; if (!r) return;
+  if (typeof actx !== 'undefined' && actx) raceShotsReady(); // (travel-sounds.js)
+  if (!r.cues.length) return;
   const cues = r.cues.splice(0);
   if (typeof actx === 'undefined' || !actx) return;
   const at = actx.currentTime;
   for (const k of cues) {
+    if (raceShot(k)) continue;
     if (k === 'beep') tone(at, 660, 0.18, 0.09, 'square');
     else if (k === 'go') tone(at, 1320, 0.45, 0.1, 'square');
     else if (k === 'gate') { tone(at, 990, 0.12, 0.07); tone(at + 0.08, 1320, 0.16, 0.06); }

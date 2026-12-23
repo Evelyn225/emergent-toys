@@ -181,6 +181,7 @@
     "city/audio.js",
     "city/car-samples.js",
     "city/car-shots.js",
+    "city/travel-sounds.js",
     "city/car-audio.js",
     "city/traffic-audio.js",
     "city/car-horn.js",

@@ -27,9 +27,12 @@
   <link rel="manifest" href="/site.webmanifest">
   <title>Eve Net</title>
   <script>
-    /* Set the theme before first paint, defaulting to dark. */
-    document.documentElement.dataset.theme =
-      localStorage.getItem('evenet-theme') === 'light' ? 'light' : 'dark';
+    /* Set the theme before first paint, defaulting to dark. Reading
+       localStorage throws when the browser blocks site data. */
+    document.documentElement.dataset.theme = 'dark';
+    try {
+      if (localStorage.getItem('evenet-theme') === 'light') document.documentElement.dataset.theme = 'light';
+    } catch (e) {}
   </script>
   <link rel="preload" href="PlantHUD.woff2" as="font" type="font/woff2" crossorigin>
   <style id="fonts">
@@ -465,13 +468,14 @@
     document.getElementById('theme-toggle').textContent = dark ? '[ light ]' : '[ dark ]';
   }
 
-  // Init: localStorage → dark default (mirrors the pre-paint script in <head>)
-  applyTheme(localStorage.getItem('evenet-theme') !== 'light');
+  // Init: the pre-paint script in <head> already picked the theme
+  applyTheme(isDark());
 
   document.getElementById('theme-toggle').addEventListener('click', () => {
     const dark = !isDark();
     applyTheme(dark);
-    localStorage.setItem('evenet-theme', dark ? 'dark' : 'light');
+    // Storage can be blocked; the toggle still works, it just isn't remembered
+    try { localStorage.setItem('evenet-theme', dark ? 'dark' : 'light'); } catch (e) {}
   });
 
   // ── Title typewriter ──────────────────────────────────────────

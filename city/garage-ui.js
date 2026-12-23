@@ -55,7 +55,7 @@ function garageRespray(c, col) {
 function openGarage(page = null) {
   const c = garageCar(); if (!c) return closeGarage();
   if (!garageEl) { garageEl = panel('garage'); garageStyle(); }
-  garagePage = page;
+  garagePage = page; shopReady();
   // a row a choice: its name with what it does under it, what it'd change on the rolling road to the right, the price
   const name = ITEMS[c.model]?.name || 'car', list = (rows, k0 = 1) => rows.map((r, k) => (r.group && r.group !== rows[k - 1]?.group && new Set(rows.map(o => o.group)).size > 1 ? `<div class="ggroup">${r.group}<small>one of these</small></div>` : '') + `<button class="item" data-g="${k}" ${r.dis ? 'disabled' : ''}><span class="k">${(k + k0) % 10}</span><span class="gname">${r.name}${r.on ? ' &middot; fitted' : ''}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span>${r.dyno ? `<span class="gdyno">${r.dyno}</span>` : ''}<span class="v">${r.v}</span></button>`).join('');
   let body;
@@ -106,8 +106,9 @@ function garageChoose(k) {
   if (o.on) return say('That\'s what it has.', 2);
   if (sprayRefusal(c) === 'seen') return say('"Not with the cops watching!"', 3);
   if (o.price > money) return say(`You can't afford that (${fmt$(o.price)}).`, 3);
-  if (P.id === 'paint') { P.pick(c, o); return; } // (paid for in startRespray)
+  if (P.id === 'paint') { if (P.pick(c, o)) shopSound('paint'); return; } // (paid for in startRespray)
   if (!P.pick(c, o)) return;
+  shopSound(o.slot || o.k || P.id); // (travel-sounds.js)
   if (o.price) pay(o.price);
   say(o.price ? `Fitted: ${o.name.toLowerCase()} (${fmt$(o.price)}).` : `Back to how it came: ${o.name.toLowerCase()}.`, 3);
   openGarage(garagePage);

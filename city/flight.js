@@ -276,7 +276,7 @@ function gunBurst() { // brrrt, from wherever the nearest one is
 // the jets' roar, louder as one comes past
 let fighterRoarT = 0;
 function stepFighterSound(dt) {
-  if (!actx || paused || !fighters.length || (fighterRoarT -= dt) > 0) return;
+  if (!actx || paused || carClips.jet_engine_loop || !fighters.length || (fighterRoarT -= dt) > 0) return;
   fighterRoarT = 0.12;
   for (const f of fighters) {
     const d = Math.hypot(rel(f.x - px), rel(f.y - py), f.z - eye), loud = clamp(1 - d / 25, 0, 1);
