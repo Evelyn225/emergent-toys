@@ -51,6 +51,7 @@ ROOM_DEFS.backrooms.props = r => {
   const { x, y, clerk, shelf } = BACKSHOP, top = 1.05;
   return [FURNITURE_COUNTER(x, y, 1.49, top), GAS_TILL(x + .85, y + .02, top, 0, 1), BACKSHOP_CARD(x + .25, y - .12, top),
     ...[-1.25, -1.1, -.95].map(u => BACKSHOP_THING(x + u, y, { id: 'plaintin', uses: 1 }, top)), BACKSHOP_THING(x - .6, y, { id: 'quietjar', uses: 1 }, top),
+    ...[-.32, -.06].map((u, k) => BACKSHOP_THING(x + u, y, () => ({ id: backshopMarket()[k], uses: ITEMS[backshopMarket()[k]].uses || 0 }), top)), // (two of what's in from the market)
     { ...standing(...clerk, YEL), backshopClerk: true }, BACKSHOP_SHELF(...shelf),
     ...[-.5, 0, .5].map((v, k) => BACKSHOP_THING(shelf[0], shelf[1] + v, () => seized[k], .935))];
 };
@@ -61,9 +62,11 @@ function backshopUseCounter() {
   if (!backshopOpen()) return say('"We\'re closed."', 3);
   openShop('SHOP', backshopStock());
 }
+// the line over a part of the list: what's in from the market
+const backshopHeading = id => inBackrooms() && id === backshopMarket()[0] ? '<h2>from the market</h2>' : '';
 // the lost property, under the stock on the shop's own screen (goods-ui.js openShop); the keys carry on from it
 const backshopRows = stock => !inBackrooms() || !seized.length ? '' : `<h2>lost property</h2>${seized.map((it, k) =>
-  `<button class="item" data-lost="${k}" ${money < lostPrice(it) ? 'disabled' : ''}><span class="k">${stock.length + k + 1}</span><span data-preview-id="${it.id}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${fmt$(lostPrice(it))}</span></button>`).join('')}`;
+  `<button class="item" data-lost="${k}" ${money < lostPrice(it) ? 'disabled' : ''}><span class="k">${stock.length + k < 9 ? stock.length + k + 1 : ''}</span><span data-preview-id="${it.id}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${fmt$(lostPrice(it))}</span></button>`).join('')}`;
 function backshopLost(k) {
   const [ok, line] = lostBuy(k); say(line, 3);
   if (ok) backshopSold();
@@ -121,4 +124,11 @@ DENSE.tuesday = () => sculptSurface(26, 17, (x, y) => { // a page off a calendar
   if (y < -3.6) return ['#', C(RED, 9)];
   const word = dText(x, y, 0, 1.4, 'TUE');
   return word ? [word, C(WHITE, 15), true] : ['#', C(WHITE, 13)];
+});
+DENSE.kidney = DENSE.kidneysell = () => sculptSurface(28, 17, (x, y) => { // on ice, in a sandwich bag
+  const d = Math.hypot(x / 5.4, y / 5.8), dent = Math.hypot((x - 4.6) / 2.6, y / 2.2);
+  if (d < 1 && dent > 1) return ['#', C(BRICK, 6 + (1 - d) * 7 - Math.max(0, x) * .4)];
+  if (Math.abs(x) > 8.4 || Math.abs(y) > 7.2) return null;
+  if (y < -6.2) return ['=', C(CYAN, 11)];
+  return Math.abs(x) > 7.8 || y > 6.7 ? ['|', C(WHITE, 9)] : hash(Math.floor(x), Math.floor(y), 5) < .25 ? ['*', C(WHITE, 12)] : [':', C(CYAN, 5)];
 });

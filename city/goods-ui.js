@@ -656,7 +656,7 @@ const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefi
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
   shopCtx = { title, stock, vendor };
-  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
+  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : backshopHeading(id)}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${it.pays ? `+${fmt$(it.pays)}` : fmt$(it.price)}</span></button>`; }).join('');
   const rate = SELL_RATE[title], sells = rate ? inv.map((it, k) => { const p = sellPrice(it, rate), bin = binnable(it, rate);
     return `<button class="item" data-sell="${k}" ${p || bin ? '' : 'disabled'}><span class="k">${k < 9 ? '^' + (k + 1) : ''}</span><span data-preview-slot="${k}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${p ? fmt$(p) : bin ? 'bin it' : 'no'}</span></button>`; }).join('') || '<p class="sub" style="padding-left:18px">Nothing to sell.</p>' : '';
   const work = shiftHere();
@@ -672,8 +672,9 @@ function shopBuy(id) {
   say(ok && id !== 'tuesday' && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
   if (ok && /MACHINE/.test(shopCtx.title) && actx) sfxUse('vending');
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
+  if (ok && id === 'kidneysell') { closeShop(); say(line, 8); wakeT = 3; fade = 1; saveGame(); return; } // (you come round: actions.js stepWake)
   if (ok) backshopSold(id); // (backroom-shop-ui.js)
-  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, ok && id === 'kidney' ? shopCtx.stock.filter(i => i !== id) : shopCtx.stock, shopCtx.vendor); // refresh (money changed; and there was only the one kidney)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);

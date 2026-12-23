@@ -136,7 +136,9 @@ const STOCK_WORD = {
 const STOCK_ROOM = { bar: ['beer', 'whiskey', 'cocktail'], karaoke: ['beer', 'cocktail'], diner: ['burger', 'coffee', 'soda'],
                      hotel: ['water', 'soda', 'chips'], arcade: ['soda', 'chips'], gym: ['water', 'energy'], cinema: ['soda', 'chips'] };
 // (and the pawnbroker, after nine, has something under the counter: gun.js)
-const stockFor = (kind, word) => word === 'PAWN' && underCounter(tod) ? [...STOCK_WORD.PAWN, ...UNDER_COUNTER] : STOCK_WORD[word] || STOCK_ROOM[kind] || [];
+// (and your kidney, from the day after you sold it, is at the night market: kidney.js)
+const stockFor = (kind, word) => word === 'PAWN' && underCounter(tod) ? [...STOCK_WORD.PAWN, ...UNDER_COUNTER, ...(kidneyGone() ? [] : ['kidneysell'])] :
+  word === 'CURIOS' && kidneyForSale() ? [...STOCK_WORD.CURIOS, 'kidney'] : STOCK_WORD[word] || STOCK_ROOM[kind] || [];
 // the market hall's other stalls (storefronts.js), each its own trade: [sign, stock], by stall kind (market-hall.js)
 const MARKET_STALL_STOCK = {
   fish: ['FISHMONGER', ['mackerel', 'herring', 'seabass', 'flounder', 'cod', 'squid', 'crab', 'lemon']],
@@ -250,6 +252,7 @@ function buy(id) { // false + why, if you can't
   if (it.kind === 'car' || it.kind === 'home') { const [x, y] = room && room.ret ? room.ret : [px, py]; return buyProperty(id, x, y); }
   if (it.kind === 'tattoo') return getTattoo(id);
   if (it.kind === 'day') return backshopTuesday(); // (backroom-shop.js)
+  if (it.kind === 'organ') return it.pays ? kidneySell() : kidneyBuy(); // (kidney.js)
   if (it.kind === 'look') return pay(it.price) ? [true, `${it.line}${changeLook(it.look)} (${fmt$(it.price)})`] : [false, `A ${it.name} is ${fmt$(it.price)}. You can't afford it.`];
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
   if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police after you."'];
@@ -274,8 +277,8 @@ function getTattoo(id) {
   return [true, `${it.hours > 1 ? it.hours + ' hours' : 'An hour'} in the chair. The ${it.name}, ${it.where}. It stings, and it's perfect.${changeLook('tattoo')} (${fmt$(it.price)})`];
 }
 // what you could walk off with (not a car, a flat or somebody's needlework)
-const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo', 'day'].includes(ITEMS[id].kind)); // (nor what's under the counter)
-const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet','day'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
+const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo', 'day', 'organ'].includes(ITEMS[id].kind)); // (nor what's under the counter)
+const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet','day','organ'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
 const isFridgeItem = it => !!it && ITEMS[it.id] && ['food', 'drink', 'fish', 'ingredient'].includes(ITEMS[it.id].kind);
 function takeSlot(k) { // carried slot k out of your hands, still holding whatever you were holding
   const was = held, it = inv[k];

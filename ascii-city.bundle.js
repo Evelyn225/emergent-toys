@@ -1674,7 +1674,7 @@ const needs = { food: 85, drink: 85, health: 100, warned: '', bladder: 20, fit: 
 // the gym: an hour with the trainer builds you up a little, FIT_HP more health at most for each day you put in, up to
 // FIT_MAX days of it. fit = days trained; trained = the last day you did (dayNum): a second session that day is no use
 const GYM_FEE = 20, FIT_HP = 2, FIT_MAX = 15;
-const maxHealth = () => 100 + clamp(needs.fit | 0, 0, FIT_MAX) * FIT_HP;
+const maxHealth = () => 100 + clamp(needs.fit | 0, 0, FIT_MAX) * FIT_HP - (kidneyGone() ? KIDNEY_HP : 0); // (kidney.js)
 const trainedOut = () => (needs.fit | 0) >= FIT_MAX;
 // the session itself: it takes it out of you (hungry, thirsty); true if it built you up
 function workout() {
@@ -10775,7 +10775,9 @@ const STOCK_WORD = {
 const STOCK_ROOM = { bar: ['beer', 'whiskey', 'cocktail'], karaoke: ['beer', 'cocktail'], diner: ['burger', 'coffee', 'soda'],
                      hotel: ['water', 'soda', 'chips'], arcade: ['soda', 'chips'], gym: ['water', 'energy'], cinema: ['soda', 'chips'] };
 // (and the pawnbroker, after nine, has something under the counter: gun.js)
-const stockFor = (kind, word) => word === 'PAWN' && underCounter(tod) ? [...STOCK_WORD.PAWN, ...UNDER_COUNTER] : STOCK_WORD[word] || STOCK_ROOM[kind] || [];
+// (and your kidney, from the day after you sold it, is at the night market: kidney.js)
+const stockFor = (kind, word) => word === 'PAWN' && underCounter(tod) ? [...STOCK_WORD.PAWN, ...UNDER_COUNTER, ...(kidneyGone() ? [] : ['kidneysell'])] :
+  word === 'CURIOS' && kidneyForSale() ? [...STOCK_WORD.CURIOS, 'kidney'] : STOCK_WORD[word] || STOCK_ROOM[kind] || [];
 // the market hall's other stalls (storefronts.js), each its own trade: [sign, stock], by stall kind (market-hall.js)
 const MARKET_STALL_STOCK = {
   fish: ['FISHMONGER', ['mackerel', 'herring', 'seabass', 'flounder', 'cod', 'squid', 'crab', 'lemon']],
@@ -10889,6 +10891,7 @@ function buy(id) { // false + why, if you can't
   if (it.kind === 'car' || it.kind === 'home') { const [x, y] = room && room.ret ? room.ret : [px, py]; return buyProperty(id, x, y); }
   if (it.kind === 'tattoo') return getTattoo(id);
   if (it.kind === 'day') return backshopTuesday(); // (backroom-shop.js)
+  if (it.kind === 'organ') return it.pays ? kidneySell() : kidneyBuy(); // (kidney.js)
   if (it.kind === 'look') return pay(it.price) ? [true, `${it.line}${changeLook(it.look)} (${fmt$(it.price)})`] : [false, `A ${it.name} is ${fmt$(it.price)}. You can't afford it.`];
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
   if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police after you."'];
@@ -10913,8 +10916,8 @@ function getTattoo(id) {
   return [true, `${it.hours > 1 ? it.hours + ' hours' : 'An hour'} in the chair. The ${it.name}, ${it.where}. It stings, and it's perfect.${changeLook('tattoo')} (${fmt$(it.price)})`];
 }
 // what you could walk off with (not a car, a flat or somebody's needlework)
-const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo', 'day'].includes(ITEMS[id].kind)); // (nor what's under the counter)
-const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet','day'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
+const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo', 'day', 'organ'].includes(ITEMS[id].kind)); // (nor what's under the counter)
+const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet','day','organ'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
 const isFridgeItem = it => !!it && ITEMS[it.id] && ['food', 'drink', 'fish', 'ingredient'].includes(ITEMS[it.id].kind);
 function takeSlot(k) { // carried slot k out of your hands, still holding whatever you were holding
   const was = held, it = inv[k];
@@ -14189,7 +14192,7 @@ function newsGossip() {
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js)
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8, kidney: 6 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js. kidney: kidney.js)
 const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
@@ -14532,11 +14535,42 @@ function dreamFind(r = Math.random(), which = Math.random()) {
 // ---- the save: nothing till you've had one
 const badSleepSave = () => badSleep.night == null ? undefined : { night: badSleep.night };
 function badSleepLoad(d) { dream = null; badSleep.night = Number.isInteger(d?.night) ? d.night : null; }
+// ===== your kidney. After nine the pawnbroker will take one off your hands: $2,000, cash, and you've a quarter less
+// health to your name from then on. By the next day it's come up for sale: at the night market's curios stall, and in the
+// backrooms, where it's marked as yours. Either puts it back. There's only the one, so once you've bought it from one
+// of them the other hasn't got it (and you can sell it again).
+// Selling it is wrongness (wrong.js), if yours is awake. Pure: goods.js buy() is what asks.
+const KIDNEY_HP = 25, KIDNEY_PAYS = 2000;
+Object.assign(ITEMS, {
+  kidneysell: { name: 'your kidney', label: 'your kidney (they buy)', price: 0, pays: KIDNEY_PAYS, kind: 'organ' },
+  kidney: { name: 'kidney (yours)', price: 2600, kind: 'organ' }, // (never in your bag: it goes back where it was)
+});
+const kidney = { sold: null }; // the day you sold it, or null: you've got it
+const kidneyGone = () => kidney.sold !== null;
+const kidneyForSale = () => kidneyGone() && dayNum !== kidney.sold;
+function kidneySell() {
+  if (kidneyGone()) return [false, '"One each. I\'ve standards."'];
+  if (wanted.stars > 0) return [false, '"Not with the police after you."'];
+  kidney.sold = dayNum; earn(KIDNEY_PAYS); wrongAdd('kidney');
+  needs.health = Math.min(needs.health, maxHealth() * .4); // (sore)
+  return [true, `You wake up on a camp bed with ${fmt$(KIDNEY_PAYS)} in your shoe. "Drink plenty of water."`];
+}
+function kidneyBuy() {
+  if (!kidneyForSale()) return [false, '"It\'s gone."'];
+  const p = ITEMS.kidney.price, back = mode === 'room' && room?.kind === 'backrooms';
+  if (!pay(p)) return [false, back ? `"It's ${fmt$(p)}. We can hold it."` : `"${fmt$(p)}. It's fresh. You'd know."`];
+  kidney.sold = null;
+  return [true, `${back ? '"Do you need a bag?" It\'s back in before you can answer.' : 'He knows a man round the back. Twenty minutes, and it\'s in.'} (${fmt$(p)})`];
+}
+// ---- the save: nothing while you've got it
+const kidneySave = () => kidneyGone() ? { sold: kidney.sold } : undefined;
+function kidneyLoad(d) { kidney.sold = Number.isInteger(d?.sold) ? d.sold : null; }
 // ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
 // hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
 // What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
 // lift, and next Tuesday.
-// And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
+// A few things off the night market too, different ones every day, at the market's prices, and your kidney if you've sold
+// it (kidney.js). And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
 // extra-floor.js.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
 Object.assign(ITEMS, {
   ownumbrella: { name: 'umbrella (yours)', label: 'your umbrella', price: 4, kind: 'gear' },
@@ -14549,8 +14583,12 @@ const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tu
 const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
 // 9 to 5, Monday to Friday
 const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
+// what it has in from the market (STOCK_WORD: the food, the charms, the curios), the same all day
+const BACKSHOP_MARKET_N = 3;
+const backshopMarket = (day = dayNum) => ['STREET FOOD', 'CHARMS', 'CURIOS'].flatMap(w => STOCK_WORD[w]).map((id, k) => [hash(day, k, 611), id]).sort((p, q) => p[0] - q[0]).slice(0, BACKSHOP_MARKET_N).map(e => e[1]);
 // (a day can't be sold when the clock is everybody's)
-const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) => BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared);
+const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) =>
+  [...BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared), ...backshopMarket(), ...(kidneyForSale() ? ['kidney'] : [])];
 
 // ---- Tuesday: the next one, 9:00, and never today's
 function backshopTuesday() {
@@ -36924,7 +36962,7 @@ function interact() {
     if (room.kind === 'storage' && nearKeeper()) return openStorage(stored, 'your unit', 'Storage unit', 'The same unit at every storage place in town');
     if (room.def.rent && nearKeeper()) return bookRoom();
     if (room.kind === 'hospital' && nearKeeper()) {
-      if (needs.health >= maxHealth() - 5) return say(`"${pick(NURSE_LINES)}"`, 3);
+      if (needs.health >= maxHealth() - 5) return say(`"${pick(kidneyGone() ? [...NURSE_LINES, 'You know you\'re one short?'] : NURSE_LINES)}"`, 3);
       if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
       needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
@@ -41731,7 +41769,7 @@ function devPlaces() {
 }
 function devItems() {
   const out = [], KIND = { food: 'Food & meals', drink: 'Drinks', ingredient: 'Ingredients', fish: 'Fish', smoke: 'Smokes', drug: 'Drugs', gun: 'Guns', ammo: 'Ammunition', gear: 'Gear', toy: 'Toys', keys: 'Keys', junk: 'Fishing finds', wish: 'Fishing finds', cash: 'Fishing finds' };
-  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look','day'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
+  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look','day','organ'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
   const order = Object.values(KIND);
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }
@@ -44135,7 +44173,7 @@ const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefi
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
   shopCtx = { title, stock, vendor };
-  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
+  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : backshopHeading(id)}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${it.pays ? `+${fmt$(it.pays)}` : fmt$(it.price)}</span></button>`; }).join('');
   const rate = SELL_RATE[title], sells = rate ? inv.map((it, k) => { const p = sellPrice(it, rate), bin = binnable(it, rate);
     return `<button class="item" data-sell="${k}" ${p || bin ? '' : 'disabled'}><span class="k">${k < 9 ? '^' + (k + 1) : ''}</span><span data-preview-slot="${k}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${p ? fmt$(p) : bin ? 'bin it' : 'no'}</span></button>`; }).join('') || '<p class="sub" style="padding-left:18px">Nothing to sell.</p>' : '';
   const work = shiftHere();
@@ -44151,8 +44189,9 @@ function shopBuy(id) {
   say(ok && id !== 'tuesday' && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
   if (ok && /MACHINE/.test(shopCtx.title) && actx) sfxUse('vending');
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
+  if (ok && id === 'kidneysell') { closeShop(); say(line, 8); wakeT = 3; fade = 1; saveGame(); return; } // (you come round: actions.js stepWake)
   if (ok) backshopSold(id); // (backroom-shop-ui.js)
-  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, ok && id === 'kidney' ? shopCtx.stock.filter(i => i !== id) : shopCtx.stock, shopCtx.vendor); // refresh (money changed; and there was only the one kidney)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);
@@ -54859,6 +54898,7 @@ ROOM_DEFS.backrooms.props = r => {
   const { x, y, clerk, shelf } = BACKSHOP, top = 1.05;
   return [FURNITURE_COUNTER(x, y, 1.49, top), GAS_TILL(x + .85, y + .02, top, 0, 1), BACKSHOP_CARD(x + .25, y - .12, top),
     ...[-1.25, -1.1, -.95].map(u => BACKSHOP_THING(x + u, y, { id: 'plaintin', uses: 1 }, top)), BACKSHOP_THING(x - .6, y, { id: 'quietjar', uses: 1 }, top),
+    ...[-.32, -.06].map((u, k) => BACKSHOP_THING(x + u, y, () => ({ id: backshopMarket()[k], uses: ITEMS[backshopMarket()[k]].uses || 0 }), top)), // (two of what's in from the market)
     { ...standing(...clerk, YEL), backshopClerk: true }, BACKSHOP_SHELF(...shelf),
     ...[-.5, 0, .5].map((v, k) => BACKSHOP_THING(shelf[0], shelf[1] + v, () => seized[k], .935))];
 };
@@ -54869,9 +54909,11 @@ function backshopUseCounter() {
   if (!backshopOpen()) return say('"We\'re closed."', 3);
   openShop('SHOP', backshopStock());
 }
+// the line over a part of the list: what's in from the market
+const backshopHeading = id => inBackrooms() && id === backshopMarket()[0] ? '<h2>from the market</h2>' : '';
 // the lost property, under the stock on the shop's own screen (goods-ui.js openShop); the keys carry on from it
 const backshopRows = stock => !inBackrooms() || !seized.length ? '' : `<h2>lost property</h2>${seized.map((it, k) =>
-  `<button class="item" data-lost="${k}" ${money < lostPrice(it) ? 'disabled' : ''}><span class="k">${stock.length + k + 1}</span><span data-preview-id="${it.id}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${fmt$(lostPrice(it))}</span></button>`).join('')}`;
+  `<button class="item" data-lost="${k}" ${money < lostPrice(it) ? 'disabled' : ''}><span class="k">${stock.length + k < 9 ? stock.length + k + 1 : ''}</span><span data-preview-id="${it.id}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${fmt$(lostPrice(it))}</span></button>`).join('')}`;
 function backshopLost(k) {
   const [ok, line] = lostBuy(k); say(line, 3);
   if (ok) backshopSold();
@@ -54929,6 +54971,13 @@ DENSE.tuesday = () => sculptSurface(26, 17, (x, y) => { // a page off a calendar
   if (y < -3.6) return ['#', C(RED, 9)];
   const word = dText(x, y, 0, 1.4, 'TUE');
   return word ? [word, C(WHITE, 15), true] : ['#', C(WHITE, 13)];
+});
+DENSE.kidney = DENSE.kidneysell = () => sculptSurface(28, 17, (x, y) => { // on ice, in a sandwich bag
+  const d = Math.hypot(x / 5.4, y / 5.8), dent = Math.hypot((x - 4.6) / 2.6, y / 2.2);
+  if (d < 1 && dent > 1) return ['#', C(BRICK, 6 + (1 - d) * 7 - Math.max(0, x) * .4)];
+  if (Math.abs(x) > 8.4 || Math.abs(y) > 7.2) return null;
+  if (y < -6.2) return ['=', C(CYAN, 11)];
+  return Math.abs(x) > 7.8 || y > 6.7 ? ['|', C(WHITE, 9)] : hash(Math.floor(x), Math.floor(y), 5) < .25 ? ['*', C(WHITE, 12)] : [':', C(CYAN, 5)];
 });
 // ===== the street in the backrooms. Once things have gone far enough (wrong.js), there's a gap in the south wall that wasn't
 // there, and through it the street outside your home: the shops on your side and the shops across from it, in the right
@@ -67089,6 +67138,7 @@ function saveGame() {
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
+    kidney: kidneySave(), // (kidney.js: only while somebody else has it)
     wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
@@ -67141,7 +67191,7 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
-  wrongLoad(d.wrong); extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
+  kidneyLoad(d.kidney); wrongLoad(d.wrong); extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
   policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {

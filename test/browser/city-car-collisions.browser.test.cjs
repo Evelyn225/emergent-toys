@@ -80,7 +80,8 @@ test('bail out of a moving car and it rolls on empty, past you, till it stops, h
       for (let y = ry - 4; y < ry + 5; y++) map[idx(rx + 3, y)] = 1;
       const wall = bail(2.3);
       for (let y = ry - 4; y < ry + 5; y++) map[idx(rx + 3, y)] = 0;
-      people.push(Object.assign(structuredClone(walker), { x: rx + 2, y: ry, down: null, hidden: false }));
+      people.push(Object.assign(structuredClone({ ...walker, path: [] }), { // (no path: one that crosses a road has the lights in it, a function, and can't be cloned)
+        x: rx + 2, y: ry, down: null, hidden: false }));
       const knock = bail(1.5, c => { T += .05; stepLooseCar(c, .05); }), down = !!people[0].down;
       // a slow roll: you can jump back in, and it's yours to drive again
       const back = bail(0.5, () => {}); mode = 'walk'; px = back.c.x; py = back.c.y + .25; interact();

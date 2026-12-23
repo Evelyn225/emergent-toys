@@ -17,7 +17,7 @@ const needs = { food: 85, drink: 85, health: 100, warned: '', bladder: 20, fit: 
 // the gym: an hour with the trainer builds you up a little, FIT_HP more health at most for each day you put in, up to
 // FIT_MAX days of it. fit = days trained; trained = the last day you did (dayNum): a second session that day is no use
 const GYM_FEE = 20, FIT_HP = 2, FIT_MAX = 15;
-const maxHealth = () => 100 + clamp(needs.fit | 0, 0, FIT_MAX) * FIT_HP;
+const maxHealth = () => 100 + clamp(needs.fit | 0, 0, FIT_MAX) * FIT_HP - (kidneyGone() ? KIDNEY_HP : 0); // (kidney.js)
 const trainedOut = () => (needs.fit | 0) >= FIT_MAX;
 // the session itself: it takes it out of you (hungry, thirsty); true if it built you up
 function workout() {

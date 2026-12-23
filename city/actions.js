@@ -284,7 +284,7 @@ function interact() {
     if (room.kind === 'storage' && nearKeeper()) return openStorage(stored, 'your unit', 'Storage unit', 'The same unit at every storage place in town');
     if (room.def.rent && nearKeeper()) return bookRoom();
     if (room.kind === 'hospital' && nearKeeper()) {
-      if (needs.health >= maxHealth() - 5) return say(`"${pick(NURSE_LINES)}"`, 3);
+      if (needs.health >= maxHealth() - 5) return say(`"${pick(kidneyGone() ? [...NURSE_LINES, 'You know you\'re one short?'] : NURSE_LINES)}"`, 3);
       if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
       needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
