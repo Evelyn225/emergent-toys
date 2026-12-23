@@ -366,7 +366,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -34857,6 +34857,7 @@ function render(dt,sceneOnly=false,mask=null) {
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }
+  gridLagDone(); // (back from where this picture's city was painted from: render-workers.js)
 }
 // paint the character grid (CH / COL / BG, with fog): the world's frame, or a minigame's. With WebGL the whole grid goes
 // in one shader pass (glPresent) onto a canvas of its own, just under the game's canvas, which is then left clear for
@@ -41231,6 +41232,7 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('cores', 'Use more CPU cores')}
+      ${toggle('overlap', 'Overlap frames (experimental)')}
       ${toggle('help', 'Help line')}
       </section>
       <section data-pause-section="input" hidden>
@@ -71436,7 +71438,7 @@ stuntJumps(); hatchesNear(0, 0); treePitsNear(0, 0); abandonedGroundList(); race
 // file, or in a browser that hasn't got it, there are no workers and nothing here does anything.
 // A painter that starts reading something new that changes as you play must have it added to gridGather and gridApply:
 // city-render-workers.browser.test.cjs draws the city both ways and compares them.
-const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
+const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
 const GRID_BATCHES = 40, GRID_WORTH = 4; // batches of columns a frame; ms the pass takes on one thread before workers are worth having
 const GRID_SRC = typeof document === 'object' && document.currentScript?.src || '';
 const gridCan = () => settings.cores !== false && !GRID.off && !!gridShared && !!GRID_SRC && typeof Worker === 'function';
@@ -71586,19 +71588,36 @@ const gridChar = v => v < 256 ? GRID_CHARS[v] : GRID_CHARS[v] ??= String.fromCha
 // the city's columns: shared out if there are workers, else all here
 function gridCity() {
   const s = GRID, start = performance.now();
-  s.split = false;
+  s.split = s.lagging = false;
+  if (s.own && BG === s.own.BG) gridUse(s.own.of); // (overlapping, the last picture was put together in a grid of its own)
+  const lag = gridLagCan();
+  if (s.job) { if (lag && gridLagFits(s.job)) { if (gridLagged(s.job)) return; } else gridDrop(); }
   if (!s.live || !gridCan() || dream || BG !== gridShared.BG || ZB !== gridShared.ZB) {
     if (s.live && !gridCan()) { gridStop(); s.tries = 0; } // (turned off in the menu)
     gridColumns(CITY, true, 0, cols, null);
     if (!s.live) gridSample(performance.now() - start);
     return;
   }
-  const f = s.frame = s.frame % GRID_FRAMES + 1, count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared, mine = new Uint8Array(count);
+  const f = gridNext(), count = gridCount(), mine = new Uint8Array(count);
+  gridSend(f);
+  if (gridFinish(f, mine)) { gridStop(); gridMove(); }
+  else if (lag) { gridLagOwn(); gridLagSend(); } // (this one's shown again next frame, and from then on they're a frame ahead)
+  s.split = true;
+}
+const gridNext = () => GRID.frame = GRID.frame % GRID_FRAMES + 1;
+// the workers set going on what's in front of you now
+function gridSend(f) {
+  const s = GRID;
   if (s.list.some(w => w.ready && !w.told)) s.sent = {}; // (a new one: everything again)
   s.faces = []; gridAnswer();
   const m = gridGather(s.sent); m.f = f;
-  Atomics.store(ctl, 0, f << 10);
+  Atomics.store(gridShared.ctl, 0, f << 10);
   for (const w of s.list) if (w.ready) { m.warm = !w.told; w.told = true; w.postMessage(m); }
+  return m;
+}
+// this thread paints what nobody's taken yet, waits for what somebody has, and reads in the characters. True if a worker never finished
+function gridFinish(f, mine) {
+  const s = GRID, count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared;
   let k;
   gridAsking = true;
   try { while ((k = gridTake(f, count)) >= 0) { mine[k] = 1; gridColumns(CITY, true, k * wide, Math.min(cols, (k + 1) * wide), null); } } finally { gridAsking = false; }
@@ -71612,8 +71631,61 @@ function gridCity() {
     for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) CH[i] = gridChar(chars[i]);
     if (gridHasMiddle(k)) lookHit = look[0] ? { d: look[1], mx: look[2], my: look[3] } : null;
   }
-  s.wait = performance.now() - waited; s.split = true;
-  if (late) { gridStop(); gridMove(); }
+  s.wait = performance.now() - waited;
+  return late;
+}
+
+// ---- a frame ahead (settings.overlap, off by default: an experiment). Sharing the city out still leaves this thread
+// everything else in the frame to do, with the workers idle meanwhile. Overlapped, they paint what's in front of you now
+// while this thread puts together and shows the picture before it, whose city they've just finished. More frames, each
+// shown one frame later.
+// All of a picture has to be seen from the place its city was painted from. So render() is taken back there (gridLagged)
+// from the moment the city's done until the frame's out (gridLagDone), and so is the car you're driving, or it would
+// shake against the road. Everybody else is where they are now, which is a frame further on: nobody can tell.
+const GRID_LAG_MODES = new Set(['walk', 'roof', 'elplat', 'drive', 'taxi']); // (not riding in, sailing or flying anything else that's drawn around you)
+const GRID_LAG_JUMP = 1.5, GRID_LAG_OLD = 250; // units you can move and ms that can pass before the city painted ahead is no use
+const gridLagCan = () => settings.overlap === true && GRID.live > 0 && gridCan() && !dream && !freecam && !cleanShot && !skateView && !chute && GRID_LAG_MODES.has(mode) && BG === gridShared.BG && ZB === gridShared.ZB;
+const gridLagFits = j => j.buf === gridShared && j.mode === mode && j.chase === chaseOn && j.bumper === bumperOn && j.me === me && Math.hypot(rel(px - j.cam[0]), rel(py - j.cam[1])) < GRID_LAG_JUMP && Math.abs(eye - j.cam[6]) < GRID_LAG_JUMP && performance.now() - j.at < GRID_LAG_OLD;
+const gridCam = () => [px, py, a, pitch, dx, dy, eye, tf, hor, projX, projY];
+// where the numbers about your car (where it is, which way it's facing, how it's leaning) differ from the ones in `was`: put those in, and hand back what they were
+function gridCarTo(car, was) { const now = {}; for (const k in was) if (typeof was[k] === 'number' && car[k] !== was[k]) { now[k] = car[k]; car[k] = was[k]; } return now; }
+// a grid for the picture being put together, so the workers can have the shared one meanwhile
+function gridLagOwn() {
+  const s = GRID;
+  if (s.own?.of !== gridShared) { s.own = { of: gridShared }; for (const k of GRID_ARRAYS) s.own[k] = new gridShared[k].constructor(gridShared[k].length); }
+  for (const k of GRID_ARRAYS) s.own[k].set(gridShared[k]);
+  gridUse(s.own);
+}
+function gridLagSend() {
+  const { live, yaw, fy, exact } = SMOOTH, f = gridNext(), m = gridSend(f);
+  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
+}
+// the city painted ahead, `j`, finished off and made this frame's; and the next one begun. False if a worker let it down
+function gridLagged(j) {
+  const s = GRID, now = gridVars(), lights = [carGlow, carGlowBox, sirenGlow]; s.job = null;
+  gridSetVars(j.v); [carGlow, carGlowBox, sirenGlow] = j.lights; prepareSkyStars(); // (the lights of the cars too, which have moved since: what this thread paints has to join up with what the others did)
+  let late; try { late = gridFinish(j.f, new Uint8Array(gridCount())); } finally { gridSetVars(now); [carGlow, carGlowBox, sirenGlow] = lights; prepareSkyStars(); }
+  if (late) { gridStop(); gridMove(); return false; }
+  gridLagOwn();
+  s.back = { cam: gridCam(), exact: SMOOTH.exact };
+  gridLagSend();
+  [px, py, a, pitch, dx, dy, eye, tf, hor, projX, projY] = j.cam; Object.assign(SMOOTH, j.smooth);
+  if (me && j.car) { s.back.car = me; s.back.was = gridCarTo(me, j.car); }
+  return s.split = s.lagging = true;
+}
+// the frame's out: back to where you really are. (The horizon and so on stay the shown picture's: that's what you're aiming at)
+function gridLagDone() {
+  const b = GRID.back; if (!b) return;
+  GRID.back = null;
+  [px, py, , pitch, , , eye] = b.cam; a = b.exact; dx = Math.cos(a); dy = Math.sin(a);
+  if (b.car) Object.assign(b.car, b.was);
+}
+// what's been painted ahead isn't wanted. No more of it's begun, and what has been is waited for, or it would turn up in the next
+function gridDrop() {
+  const s = GRID, j = s.job; s.job = null;
+  if (!j || j.buf !== gridShared || !s.live) return;
+  const ctl = gridShared.ctl, taken = Math.min(gridCount(), Atomics.exchange(ctl, 0, j.f << 10 | 1023) & 1023), start = performance.now();
+  for (let k = 0; k < taken; k++) while (Atomics.load(ctl, 1 + k) !== j.f) if (performance.now() - start > s.late) { gridStop(); return gridMove(); }
 }
 
 // ---- starting them: once the pass has been slow for a while, a little after the city's up
@@ -71640,7 +71712,7 @@ function gridStart(count = gridWanted()) {
   };
   one();
 }
-function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.list.length = 0; s.live = 0; s.n = 0; s.ms = 0; s.sent = null; }
+function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.list.length = 0; s.live = 0; s.n = 0; s.ms = 0; s.sent = s.job = null; }
 // a fingerprint of the city and of the code that paints it. (The bundle's fetched again for each worker, and there could be a new version by then)
 function gridBuild() {
   let h = 2166136261; const add = v => { h = Math.imul(h ^ v, 16777619); };

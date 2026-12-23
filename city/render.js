@@ -387,6 +387,7 @@ function render(dt,sceneOnly=false,mask=null) {
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }
+  gridLagDone(); // (back from where this picture's city was painted from: render-workers.js)
 }
 // paint the character grid (CH / COL / BG, with fog): the world's frame, or a minigame's. With WebGL the whole grid goes
 // in one shader pass (glPresent) onto a canvas of its own, just under the game's canvas, which is then left clear for

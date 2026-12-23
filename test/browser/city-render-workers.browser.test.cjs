@@ -129,3 +129,66 @@ test('no workers from a file, with the setting off, or with another version of t
   assert.deepEqual(r,{off:[0,0,false],version:[true,0,0,false]});assert.deepEqual(errors,[]);
  }finally{await q.close();}
 });
+
+test('overlapped, each picture is the one before, whole, and you are where you were',async()=>{
+ const{p,errors}=await open();try{
+  const out=await p.evaluate(async()=>{
+   const keys=['CH','COL','BG','ZB','FL','LAMPL','NOGLOW'],now=()=>({CH,COL,BG,ZB,FL,LAMPL,NOGLOW}),roads=[];for(let k=0;k<N*N;k++)if(!map[k]&&ROAD[k])roads.push(k);
+   const out=[],real=gridCity;
+   for(const[w,hour,k]of[['clear',13,900],['rain',22,4000],['snow',9,9000],['clear',1,15000]]){
+    mode='walk';px=roads[k]%N+.5;py=Math.floor(roads[k]/N)+.5;a=.4;pitch=0;sky(w,hour);settings.overlap=false;for(let i=0;i<60&&(i<4||GRID_ASKED.size);i++){render(0);await wait(15);}
+    let prev=null,one;settings.overlap=true;
+    // what one thread makes of it, from where you are now; then what's shown
+    gridCity=()=>{
+     gridColumns(CITY,true,0,cols,null);one={cam:[px,py,a,pitch,eye,hor].join(),look:JSON.stringify(lookHit),base:BASE.join()};for(const key of keys)one[key]=now()[key].slice();
+     real();
+     const want=GRID.lagging?prev:one,many=now(),r={what:w+' '+hour,lagging:GRID.lagging,split:GRID.split,n:0,cam:want.cam===[px,py,a,pitch,eye,hor].join(),look:want.look===JSON.stringify(lookHit),base:want.base===BASE.join(),moved:!prev||prev.cam!==one.cam};
+     for(let i=0;i<cols*rows;i++)for(const key of keys)if(want[key][i]!==many[key][i]&&!(key==='COL'&&CH[i]===' ')&&!(key==='LAMPL'&&FL[i]!==2))r.n++; // (the light in a puddle is only looked at where there's a puddle)
+     out.push(r);prev=one;
+    };
+    try{for(let i=0;i<6;i++){a+=.03;px+=.02;pitch+=.01;T+=.016;const at=[px,py,a,pitch].join();render(0);out.at(-1).back=[px,py,a,pitch].join()===at&&GRID.back===null;await wait(5);}}finally{gridCity=real;gridDrop();}
+   }return out;});
+  assert.equal(out.length,24);assert.equal(out.filter(r=>r.lagging).length,20,'all but the first of each');
+  for(const r of out)assert.ok(r.split&&r.n===0&&r.cam&&r.look&&r.base&&r.back&&r.moved,JSON.stringify(r));
+  assert.deepEqual(errors,[]);
+ }finally{await p.close();}
+});
+
+test('overlapped, what was painted ahead is dropped when it no longer fits',async()=>{
+ const{p,errors}=await open();try{
+  const r=await p.evaluate(async()=>{
+   sky('clear',13);settings.overlap=true;const real=gridCity,seen=[];
+   // still the picture one thread would make, whichever way it was come by
+   const frame=()=>{let r;gridCity=()=>{gridColumns(CITY,true,0,cols,null);const bg=BG.slice(),ch=CH.slice();real();let n=0;for(let i=0;i<bg.length;i++)if(bg[i]!==BG[i]||ch[i]!==CH[i])n++;r=[GRID.lagging,n];};try{render(0);}finally{gridCity=real;}return r;};
+   const go=async(what,f)=>{settings.overlap=true;for(let i=0;i<4;i++){render(0);await wait(20);}const was=GRID.lagging;await f();const r=frame();seen.push({what,was,lagging:r[0],n:r[1]});};
+   const road=[px,py];
+   await go('a jump',()=>{px=rel(px+40);});[px,py]=road;
+   await go('up on a roof',()=>{mode='roof';roofH=2;});mode='walk';
+   await go('a hitch',()=>wait(300));
+   await go('another size',()=>{FS+=2;resize();});
+   await go('a screenshot',()=>{cleanShot=true;a+=.1;});cleanShot=false;
+   await go('turned off',()=>{settings.overlap=false;a+=.1;});
+   await go('one core',()=>{settings.cores=false;a+=.1;});settings.cores=true;
+   return{seen,live:GRID.live,job:!!GRID.job,back:!!GRID.back};});
+  for(const s of r.seen)assert.deepEqual([s.was,s.lagging,s.n],[true,false,0],s.what);
+  assert.deepEqual([r.live,r.job,r.back],[0,false,false]);assert.deepEqual(errors,[]);
+ }finally{await p.close();}
+});
+
+test('overlapped, your own car keeps its place in the picture, and a worker that stops is got over',async()=>{
+ const{p,errors}=await open(1);try{
+  const r=await p.evaluate(async()=>{
+   sky('clear',13);settings.overlap=true;GRID.late=400;
+   me=cars.find(c=>c.kind==='car'&&!c.parked);me.player=true;mode='drive';third=chaseOn=true;
+   const sprites=CITY.sprites,at=[];CITY.sprites=()=>{at.push([rel(me.x-px),GRID.lagging]);sprites();};
+   px=me.x-1;py=me.y;a=0;const places=[];
+   try{for(let i=0;i<6;i++){const by=.02+.01*(i%3);me.x+=by;px+=by;const x=me.x;render(0);places.push(me.x===x);await wait(10);}}finally{CITY.sprites=sprites;}
+   const steady=at.map(([d,l])=>[Math.abs(d-1)<1e-6,l]);
+   mode='walk';me=null;chaseOn=false;for(let i=0;i<3;i++){render(0);await wait(20);}
+   const was=GRID.lagging,take=gridTake;let robbed=false;gridTake=(f,n)=>{if(!robbed)robbed=take(f,n)>=0;return take(f,n);};GRID.list[0].terminate();
+   for(let i=0;i<3;i++)render(0);gridTake=take;const holes=ZB.reduce((n,z)=>n+(z<0),0);render(0);
+   return{steady,places,was,live:GRID.live,holes,job:!!GRID.job,back:!!GRID.back};});
+  assert.deepEqual(r.steady,[[true,false],...Array(5).fill([true,true])]);assert.ok(r.places.every(Boolean),'put back after');
+  assert.deepEqual([r.was,r.live,r.holes,r.job,r.back],[true,0,0,false,false]);assert.deepEqual(errors,[]);
+ }finally{await p.close();}
+});
