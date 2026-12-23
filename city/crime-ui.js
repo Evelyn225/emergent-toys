@@ -139,6 +139,7 @@ function pickTarget() {
 const LIFTS = ['cigarettes', 'candy', 'newspaper', 'apple', 'yoyo', 'chips'];
 function pickpocket(p) {
   if(p.dead){
+    if(p.spare)return say('They\'re your pockets. You\'ve already got what was in them.',3); // (spare-you.js)
     if(p.looted)return say('Their pockets are empty.',2);
     p.looted=true;const cash=Math.round((2+Math.random()*20)*4)/4;earn(cash);
     return say(`You find ${fmt$(cash)} in their pockets.`,3);

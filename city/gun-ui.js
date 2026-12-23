@@ -109,7 +109,7 @@ function reloadKey() {
 }
 // shot by the police till you dropped: the hospital, and they've kept the gun
 function shotDown() {
-  confiscateGun();
+  if (!spareReady()) confiscateGun(); // (with a spare you it's still in your hand: spare-you.js)
   passOut('Gunshot wounds. The police took your revolver.');
 }
 

@@ -65,13 +65,23 @@ function policyLookChanged() {
   if (net.on) { net.look = { ...(playerLook() || netLookFor(net.name)) }; net.tx.send('hello', { name: net.name, ver: netBuildId(), look: net.look }); }
 }
 
+// your homes, nearest first, each with the bit of street outside it; and into one, just inside the door (house-door.js too)
+const homeStreet = h => h.door || h.kind === 'home_island' && FERN_HOUSE.door || homeKerb(h.cell % N, Math.floor(h.cell / N));
+function homesNearest() {
+  const from = crimePos(), far = p => near(p[0], p[1], from[0], from[1]);
+  return owned.homes.map(h => ({ h, at: homeStreet(h) })).sort((p, q) => far(p.at) - far(q.at));
+}
+function enterOwnHome(h) {
+  const at = homeStreet(h), cell = [h.cell % N, Math.floor(h.cell / N)], kind = homeRoomKind(h.kind), def = ROOM_DEFS[kind];
+  enterRoom(kind, { word: 'HOME', ret: [at[0], at[1], Math.atan2(rel(cell[1] + 0.5 - at[1]), rel(cell[0] + 0.5 - at[0]))], cell }, def.entry);
+  return def;
+}
 // ---- Premium: your own bed (the nearest, if there's a choice), or a hotel's
 function wakeAtHome() {
   const from = crimePos(), far = p => near(p[0], p[1], from[0], from[1]);
-  const homes = owned.homes.map(h => ({ h, at: h.door || h.kind === 'home_island' && FERN_HOUSE.door || homeKerb(h.cell % N, Math.floor(h.cell / N)) })).sort((p, q) => far(p.at) - far(q.at));
+  const homes = homesNearest();
   if (homes.length) {
-    const { h, at } = homes[0], cell = [h.cell % N, Math.floor(h.cell / N)], kind = homeRoomKind(h.kind), def = ROOM_DEFS[kind];
-    enterRoom(kind, { word: 'HOME', ret: [at[0], at[1], Math.atan2(rel(cell[1] + 0.5 - at[1]), rel(cell[0] + 0.5 - at[0]))], cell }, def.entry);
+    const def = enterOwnHome(homes[0].h);
     const bed = def.bedBounds || def.spots?.bed && [...def.spots.bed, 0.6, 0.6]; // beside it, looking into the room
     if (bed) for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const x = bed[0] + sx * (bed[2] + 0.4), y = bed[1] + sy * (bed[3] + 0.4);
