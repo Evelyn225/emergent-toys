@@ -1,13 +1,13 @@
 'use strict';
 // The recorded engines and tyres heard in the game (car-samples.js): your car's and the traffic's, and the built sound without them.
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { chromium } = require('playwright');
-const root = path.resolve(__dirname, '../..'); let server, browser, origin;
+const root = path.resolve(__dirname, '../..'); let server, browser, origin, refuse = null;
 // (the real ones are bought and not in the repository: a second of a plain hum stands in for each)
 const hum = Buffer.alloc(44 + 48000); hum.write('RIFF', 0); hum.writeUInt32LE(48036, 4); hum.write('WAVEfmt ', 8); hum.writeUInt32LE(16, 16); hum.writeUInt16LE(1, 20); hum.writeUInt16LE(1, 22);
 hum.writeUInt32LE(24000, 24); hum.writeUInt32LE(48000, 28); hum.writeUInt16LE(2, 32); hum.writeUInt16LE(16, 34); hum.write('data', 36); hum.writeUInt32LE(48000, 40);
 for (let i = 0; i < 24000; i++) hum.writeInt16LE(Math.round(8000 * Math.sin(i * Math.PI / 60)), 44 + i * 2);
 test.before(async () => {
-  server = http.createServer((q, r) => { const f = path.resolve(root, '.' + decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (/\/vehicles\/\w+\.ogg$/.test(q.url)) { r.writeHead(200, { 'Content-Type': 'audio/wav' }); return r.end(hum); }
+  server = http.createServer((q, r) => { const f = path.resolve(root, '.' + decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (/\/vehicles\/\w+\.ogg$/.test(q.url)) { if (refuse?.(path.basename(q.url, '.ogg').replace('_loop', ''))) { r.writeHead(503); return r.end(); } r.writeHead(200, { 'Content-Type': 'audio/wav' }); return r.end(hum); }
     if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'application/javascript' }[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok)); origin = `http://127.0.0.1:${server.address().port}`;
@@ -53,7 +53,7 @@ test('without the recordings the built engine and squeal carry on', () => drive(
 test('a recording that fails is asked for again, and one that never comes is given up on', () => { const asked = {}; return drive(async page => {
   await page.evaluate(() => { CAR_SOUND_RETRY.failed = .1; window.c = car(); });
   await until(page, () => hear(c, { rpm: 3000, load: 1 }).recorded);
-  await page.evaluate(() => { window.s = car({ type: 'sports' }); }); for (let i = 0; i < 12; i++) { await page.evaluate(() => hear(s)); await page.waitForTimeout(80); }
+  await page.evaluate(() => { window.s = car({ type: 'sports' }); }); const end = Date.now() + 15000; while ((asked.sports_car_idle || 0) < 3 && Date.now() < end) { await page.evaluate(() => hear(s)); await page.waitForTimeout(40); }
+  for (let i = 0; i < 8; i++) { await page.evaluate(() => hear(s)); await page.waitForTimeout(40); }
   assert.equal(asked.car_mid, 2); assert.equal(asked.car_low, 1); assert.equal(asked.sports_car_idle, 3); assert.equal(await page.evaluate(() => hear(s).recorded), false);
-}, page => page.route('**/vehicles/*.ogg', r => { const n = r.request().url().split('/').pop().replace('_loop.ogg', ''); asked[n] = (asked[n] || 0) + 1;
-  return n === 'car_mid' && asked[n] === 1 || n === 'sports_car_idle' ? r.fulfill({ status: 503 }) : r.continue(); })); });
+}, () => { refuse = n => { asked[n] = (asked[n] || 0) + 1; return n === 'car_mid' && asked[n] === 1 || n === 'sports_car_idle'; }; }).finally(() => { refuse = null; }); });

@@ -20,12 +20,13 @@ const CAR_SOUND_STORE = 'https://j64memuhhb0qp7sf.public.blob.vercel-storage.com
 const carSoundDir = () => navigator.webdriver ? AUDIO_DIR + 'vehicles/' : CAR_SOUND_STORE;
 const CAR_SOUND_RETRY = { failed: 5, stalled: 20, tries: 3 }; // seconds till a file's asked for again, and how many times in all
 const carClips = {}, carAsked = {}; // name -> its buffer once it's in, null till then; and when it was last asked for, and how often
-function carClip(name) {
+const carClip = name => carFile(name + '_loop');
+function carFile(name) {
   if (carClips[name]) return carClips[name];
   const R = CAR_SOUND_RETRY, ask = carAsked[name] ??= { at: -Infinity, wait: 0, tries: 0 }, now = performance.now() / 1000;
   if (now - ask.at > ask.wait && ask.tries < R.tries) {
     const turn = ++ask.tries; ask.at = now; ask.wait = R.stalled; carClips[name] = null;
-    fetch(carSoundDir() + name + '_loop.ogg').then(r => { if (!r.ok) throw new Error('no recording'); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b))
+    fetch(carSoundDir() + name + '.ogg').then(r => { if (!r.ok) { r.body?.cancel(); throw new Error('no recording'); } return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b))
       .then(b => { carClips[name] = b; }).catch(() => { if (ask.tries === turn) ask.wait = R.failed; });
   }
   return null;

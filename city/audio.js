@@ -436,6 +436,7 @@ function audioTick(dt) {
   if (indoors && room.kind === 'conservatory') {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
+  tickCarShots(now, (carLevel || .6) * LEVEL.engine * CAL.engine); // (doors, the starter, a scrape: car-shots.js)
   tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
   tickTrafficAudio(dt, now); // (the cars round you, heard: traffic-audio.js)
   tickHorns(dt, now); // (horns: yours, theirs, the traffic's: car-horn.js)

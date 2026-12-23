@@ -314,7 +314,7 @@ function drive(dt) {
         + (saw ? ' ' + pick(cop ? ['"Officer down!"', '"You just hit a COP!"'] : ['"Oh my God!"', '"Somebody call an ambulance!"', '"Did you SEE that?"', '"Hey! HEY! Stop!"']) : ''), 3);
     }
     crime(fatal ? cop ? 'copkill' : 'roadkill' : cop ? 'hitcop' : 'hit', c.x, c.y);
-    if (actx) { tone(actx.currentTime, 60, 0.18, 0.12 * Math.min(1, sp / 3)); playClip('crash', 0.2); }
+    if (typeof carCrashSound === 'function') carCrashSound(c, sp, 'body'); // (car-shots.js)
     if (sp > CRASH_V) damageCar(c, crashDamage(sp) * 0.2);
     c.v *= 0.6; hitPerson = null;
   }
@@ -323,16 +323,21 @@ function drive(dt) {
     const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
     // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
     c.shoving = f * Math.sign(c.v || f) > 0.3;
-    const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
-    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    const [wasX, wasY] = carVelocity(c), impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T;
+      if (hitCar.roadblock && impact > CRASH_V) { // (slammed: skidding off, and spun round off your nose, the way it was turning or whichever side of you it's on)
+        hitCar.shovedT = T + 0.6; const side = -touch.ny * rel(hitCar.x - kx) + touch.nx * rel(hitCar.y - ky), spin = hitCar.yawV || 0;
+        hitCar.yawV = (Math.abs(spin) > 0.5 ? Math.sign(spin) : Math.sign(side) || 1) * Math.max(Math.abs(spin), 2 + impact * 1.5);
+      } }
     if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
-    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
-    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth');
+    if (typeof carEjectNote === 'function') { const [isX, isY] = carVelocity(c); carEjectNote(c, (wasX - isX) * touch.nx + (wasY - isY) * touch.ny, touch.nx, touch.ny); } // (by the speed you lost, not how hard you met: a car that's knocked out of your way leaves you in your seat)
+    // (nose first, hard enough: through the windscreen, car-eject.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp);
     hitCar = null;
   }
   const hit = bodyHit || !free(fx, fy) || hitPerson;
@@ -358,9 +363,9 @@ function drive(dt) {
     carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
-    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
-    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); }
+    else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp); // metal on the wall
     const nsp = Math.hypot(vx, vy);
     if (nsp < 1e-3) { c.v = 0; c.travelA = a; }
     else {
@@ -493,7 +498,7 @@ function loop(t,fromTimer=false,draw=true) {
   if (law === 'busted') openBusted();
   else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
   else if (law === 'pullover') say('"PULL OVER!"', 3);
-  else if (law === 'pit') { say('The cruiser spins you out.', 3); if (actx) playClip('crash', 0.6); }
+  else if (law === 'pit') { say('The cruiser spins you out.', 3); carCrashSound(me, 1.4, 'car', me.hy, -me.hx); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
   else if (law === 'cab') { // your cabbie, pulled over for it: he's cuffed, you're out on the sidewalk
     const c = me; c.stopT = T + 25; leaveCar(); c.v = 0; // (the driver's cuffed: no fare)

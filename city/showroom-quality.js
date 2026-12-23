@@ -66,8 +66,10 @@ function drawShowroomCar(vx, vy, ang, col, z0 = 0) {
   }
 }
 // a showroom car as a room prop: solid to walk into, and when on the turntable, turning slowly with it
-const SHOWROOM_CAR_PROP = (x, y, ang, col, spin = 0, z0 = 0) => ({ x, y, radius: 2.6, showroomCar: true, draw: (vx, vy) => drawShowroomCar(vx, vy, ang + spin * T, col, z0),
-  box: boxAt(x, y, spin ? 1 : Math.cos(ang), spin ? 0 : Math.sin(ang), spin ? 2.2 : SHOWROOM_CAR.hl, spin ? 2.2 : SHOWROOM_CAR.hw, 0, z0 + SHOWROOM_CAR.roof) });
+const SHOWROOM_CAR_PROP = (x, y, ang, col, spin = 0, z0 = 0) => ({ x, y, radius: 2.6, turns: !!spin, showroomCar: true, draw: (vx, vy) => drawShowroomCar(vx, vy, ang + spin * T, col, z0),
+  ...(!spin && { box: boxAt(x, y, Math.cos(ang), Math.sin(ang), SHOWROOM_CAR.hl, SHOWROOM_CAR.hw, 0, z0 + SHOWROOM_CAR.roof) }) }); // (the turning one's in the way as a circle: showroomTurning)
+// the floor the turning car sweeps, and a step round it: a circle, so you can walk close by whichever way it's facing
+const SHOWROOM_MIDDLE = [9, 6.6], showroomTurning = (x, y) => Math.hypot(x - SHOWROOM_MIDDLE[0], y - SHOWROOM_MIDDLE[1]) < Math.hypot(SHOWROOM_CAR.hl, SHOWROOM_CAR.hw) + .2;
 // the turntable: a low steel drum, ribbed, edged with a strip of light
 const SHOWROOM_TURNTABLE = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => drum(vx, vy, 2.7, 0, .1, (i, t, L) => {
   const r = Math.hypot(HIT.u, HIT.v), ang = Math.atan2(HIT.v, HIT.u) - T * .12;
@@ -113,15 +115,16 @@ function showroomWall(i, u, uStep, z, d, mx, my, L) {
   if (mx === room.W - 1 && z > 2.75 && z < 3.15 && wallText(i, u, uStep, z, d, 'SALE  0% FINANCE', room.H / 2, 2.95, .3, .35, C(WHITE, 15), C(RED, 7))) return true;
   BG[i] = Math.abs(z - 1.1) < .06 ? C(RED, 6 + L * .2) : C(WHITE, (z < 1.05 ? 3.6 : 4.6) + L * .3); return true;
 }
-ROOM_DEFS.showroom = { grid: boxRoom(18, 13), light: 1.05, floor: 'marble', ceil: 'strip', sign: false, keeper: [14.5, 2.4], wall: showroomWall, height: 4.2,
+ROOM_DEFS.showroom = { grid: boxRoom(18, 13), light: 1.05, floor: 'marble', ceil: 'strip', sign: false, keeper: [14.5, 2.4], wall: showroomWall, height: 4.2, block: showroomTurning,
   props: r => [
-    SHOWROOM_TURNTABLE(9, 6.2), SHOWROOM_CAR_PROP(9, 6.2, .5, RED, .12, .1), SHOWROOM_PRICE(11.9, 8.2, -.6, 32900),
-    SHOWROOM_CAR_PROP(3.8, 9.6, -.9, BLUE), SHOWROOM_PRICE(5.9, 11.2, .3, 18450),
-    SHOWROOM_CAR_PROP(14.4, 9.8, .9, WHITE), SHOWROOM_PRICE(12.1, 11.4, -.3, 24990),
+    // (the other two along the side walls, noses in: a wide way round the middle one on both sides, straight in from the door)
+    SHOWROOM_TURNTABLE(...SHOWROOM_MIDDLE), SHOWROOM_CAR_PROP(...SHOWROOM_MIDDLE, .5, RED, .12, .1), SHOWROOM_PRICE(7.1, 8.75, .7, 32900),
+    SHOWROOM_CAR_PROP(2.7, 8.9, -1.4, BLUE), SHOWROOM_PRICE(4.2, 11.4, -.3, 18450),
+    SHOWROOM_CAR_PROP(15.3, 8.9, -1.74, WHITE), SHOWROOM_PRICE(13.8, 11.4, .3, 24990),
     SMALL_DESK(14.5, 1.6, 1.1, .4, .78, 0, -1, WHITE), { ...standing(14.5, 2.4, BLUE), face: [0, 1] }, ...homeChair(14.1, 3.3, 0, -1), ...homeChair(14.9, 3.3, 0, -1),
     SMALL_DESK(10.6, 1.6, .9, .4, .78, 0, -1, WHITE), ...homeChair(10.6, 2.9, 0, -1),
     ...couch(2.0, 3.2, 1.2, 1, 0, GRAY), ...tableBox(3.6, 3.2, .45, .45), POT_PLANT(1.3, 1.3, 1.6, 81), POT_PLANT(16.7, 11.7, 1.8, 82), POT_PLANT(7.2, 1.3, 1.4, 83),
     ...counterBox(5.2, 1.4, .7, .95), // the coffee counter (its machine: the register)
     SHOWROOM_BUNTING(.5, 4.5, 17.5, 4.5, 4), SHOWROOM_BUNTING(.5, 8.5, 17.5, 8.5, 4),
-    { ...standing(6.4, 7.6, GREEN), face: [.6, -.6] }, { ...standing(12.6, 8.0, MAG), face: [.4, 1] }, // customers looking the cars over
+    { ...standing(4.3, 7.6, GREEN), face: [-1, .5] }, { ...standing(13.7, 7.6, MAG), face: [1, .5] }, // customers looking the cars over
   ] };

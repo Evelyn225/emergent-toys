@@ -1102,7 +1102,7 @@ function carRide(projY) {
 const CAR_MASS = { car: 1, taxi: 1, hatch: .8, suv: 1.35, pickup: 1.5, van: 1.3, sports: .9, police: 1.15, amb: 1.8, fire: 3.5 };
 const carMass = c => c.kind === 'car' && CAR_MASS[c.type] || CAR_MASS[c.kind] || 1;
 function carInertia(c) { const [hl, hw] = carFootprint(c); return carMass(c) * ((2 * hl) ** 2 + (2 * hw) ** 2) / 12; }
-const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35 }; // how much of the closing speed comes back; friction between the
+const CRASH = { bounce: 0.2, rub: 0.35, nudge: 0.35, block: 0.4 }; // how much of the closing speed comes back; friction between the
 // panels; a knock gentler than `nudge` doesn't shift a car that's standing still
 // a wall hit (main.js): the spin the knock puts on the car, from where on it the wall took it. (nx, ny): into the
 // wall, a unit; v: the speed going into it; bounce: how much comes back. Square on (both front corners at once) it's
@@ -1149,7 +1149,9 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   const relx = pbx - pax, rely = pby - pay, closing = -(relx * nx + rely * ny);
   if (closing <= 0) return 0;
   if (closing < CRASH.nudge && !A.shoving && !B.loose && Math.abs(B.v || 0) < 0.05 && !(B.yawV)) fixedB = true; // (a car standing on its brakes doesn't budge for a nudge; it does for one driven into it under power, a shove)
-  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / carMass(B), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / carInertia(B);
+  // (a roadblock's there to be broken through: its cruisers, standing across the street, give more than their weight, hit fast)
+  const give = B.roadblock && B.parked && closing > CRASH_V ? CRASH.block : 1;
+  const ima = 1 / carMass(A), imb = fixedB ? 0 : 1 / (carMass(B) * give), iia = 1 / carInertia(A), iib = fixedB ? 0 : 1 / (carInertia(B) * give);
   const kick = (tx, ty) => { const ra = rax * ty - ray * tx, rb = rbx * ty - rby * tx; return ima + imb + ra * ra * iia + rb * rb * iib; };
   const j = (1 + (A.shoving ? 0 : CRASH.bounce)) * closing / kick(nx, ny); // (a shove: no bounce, they go on together)
   // friction along the panels, no more than the push allows, and only up to stopping them sliding
@@ -6691,6 +6693,7 @@ function resolveCruiserContact(c, o, hit) {
       o.spunT = T + 2.5; wanted.pitPending = true; damageCar(o, 8);
       o.yawV = (o.yawV || 0) + (Math.sign((o.yawV || 0) - spinBefore) || 1) * 2.5; // (the tail swings out the way the knock sent it, and on round)
     }
+    if (typeof carCrashSound === 'function') carCrashSound(movingPlayer ? o : c, knock, 'car', nx, ny); // (car-shots.js)
     if (closing > 0.5) { damageCar(o, (closing - 0.5) * 10 * vehicleStats(c).strength); damageCar(c, (closing - 0.5) * 6 * vehicleStats(o).strength); } // (a proper knock: both of them, the heavier hitting the harder)
     if (!c.pursuit) c.v *= .3; // (a cruiser not chasing anyone just stops; one in pursuit keeps after you)
     if (knock > 0.15 && !playerCar(o)) knockLoose(o);
@@ -6841,6 +6844,7 @@ function stepLooseCar(c, dt) {
   for (let k = 1; k <= n; k++) {
     const ha = oldAngle + (angle - oldAngle) * k / n, hx = Math.cos(ha), hy = Math.sin(ha), x = worldCoord(c.x + sx), y = worldCoord(c.y + sy);
     if (!carBodyClear(x, y, hx, hy, ...carFootprint(c)) || isWater(x, y)) { // (into a wall: it stops dead, a crunch if it was quick)
+      if (typeof carCrashSound === 'function') carCrashSound(c, Math.abs(c.v), 'wall');
       if (Math.abs(c.v) > CRASH_V) damageCar(c, crashDamage(Math.abs(c.v)) * 0.5);
       if (Math.abs(c.v) > 0.3) carWoundToward(c, Math.cos(c.travelA) * Math.sign(c.v), Math.sin(c.travelA) * Math.sign(c.v), crashDamage(Math.abs(c.v)) * 0.5, Math.abs(c.v), hx, hy);
       c.v = 0; c.yawV = 0; break;
@@ -6848,6 +6852,7 @@ function stepLooseCar(c, dt) {
     const other = cars.find(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy));
     if (other) { // (into another car: it takes the knock and comes loose too; this one stops where it was)
       const hit = carContact(c, other, x, y, hx, hy), closing = carImpulse(c, other, x, y, hx, hy, hit.nx, hit.ny, !!other.remote || playerCar(other));
+      if (typeof carCrashSound === 'function') carCrashSound(playerCar(other) && other === me ? other : c, closing, 'car', hit.nx, hit.ny);
       if (closing > CRASH_V) { damageCar(c, crashDamage(closing) * 0.6); damageCar(other, crashDamage(closing) * 0.6); }
       if (closing > 0.15) knockLoose(other);
       break;
@@ -25989,6 +25994,16 @@ const fillSeats = (p, odds) => { for (const s of p.slice()) if (s.seat && s.fx !
 // foot: [half length, half width, height] of what blocks you, as furniture boxes do (none: you walk over or through it).
 // far: a plain shade for that box, for when it's seen from outside at the city's scale (a balcony's plant from the street)
 const ROOM_MODEL = (x, y, draw, foot, far) => ({ x, y, draw, ...(foot && { box: { x, y, c: 1, s: 0, hl: foot[0], hw: foot[1], z0: 0, z1: foot[2] } }), ...(far && { far }) });
+// a prop that draws itself, if any of it is in view. How far it reaches is measured the first time it's drawn (or its
+// radius, if that's more): counted too small, a wide one would vanish as its middle left the screen
+function drawRoomProp(s) {
+  const vx = s.x - px, vy = s.y - py;
+  if (s.reach != null) { if (inView(vx, vy, s.reach)) s.draw(vx, vy, s); return; }
+  const real = drawBox; let reach = s.radius ?? 1;
+  drawBox = (b, ...o) => { const d = Math.hypot(b.x - vx, b.y - vy) + Math.max(b.hl || 0, b.hw || 0); if (d < 12) reach = Math.max(reach, d + .1); return real(b, ...o); };
+  try { s.draw(vx, vy, s); } finally { drawBox = real; }
+  s.reach = reach;
+}
 const drum = (vx, vy, r, z0, z1, shade) => drawBox(boxAt(vx, vy, 1, 0, r, r, z0, z1), shade, rayCopperDrum);
 const drumLit = r => 0.55 + 0.45 * Math.max(0, (-HIT.u * 0.55 + HIT.v * 0.35) / r); // (lit from over your left shoulder, as everything is)
 const CHROME = (i, t, L) => { BG[i] = C(GRAY, 3 + L * 0.5); return set(i, ' ', 0), true; };
@@ -27267,7 +27282,7 @@ function roomSprites() {
     if(s.videoCustomer&&s.dead)continue;
     if (s.tick && !s.dead) s.tick(s); // (someone walking about)
     if (moving != null && s.furnishingKey === moving) continue;
-    if (s.draw) { if (inView(s.x - px, s.y - py, s.radius??1)) s.draw(s.x - px, s.y - py, s); continue; } // a piece of furniture that draws itself (room models; its box, if any, only blocks)
+    if (s.draw) { drawRoomProp(s); continue; } // a piece of furniture that draws itself (room models; its box, if any, only blocks)
     if (s.box) { drawBox({ ...s.box, x: s.box.x - px, y: s.box.y - py }, s.shade); continue; }
     if (s.bench) { drawBench(s.x - px, s.y - py, s.fx, s.fy, 0.1); continue; }
     if (s.vm) { drawVending(s.vm, s.x - px, s.y - py, 10); continue; } // a vending machine, life size
@@ -36850,14 +36865,14 @@ function carEjectNow(c) {
   c.v = 0; c.yawV = 0;
   leaveCar(); // (out of it as from E: the car stays, a race or a shift ends: actions.js)
   if (mode !== 'walk') return false;
-  // from the windscreen, over the bonnet: out in front of the nose if there's room, else at the nose
-  const nose = [worldCoord(c.x + hx * hl * 0.9), worldCoord(c.y + hy * hl * 0.9)], past = [worldCoord(c.x + hx * (hl + 0.08)), worldCoord(c.y + hy * (hl + 0.08))];
-  [px, py] = free(...past) ? past : nose;
+  // from the windscreen, over the bonnet: as far out past the nose as there's room for, feeling forward from your seat
+  // (never through a wall or the trim on it; no room at all, and it's where you'd have stepped out)
+  for (let d = 0; d <= hl + 0.08; d += 0.02) { const x = worldCoord(c.x + hx * d), y = worldCoord(c.y + hy * d); if (!free(x, y)) break; px = x; py = y; }
   a = Math.atan2(hy, hx); pitch = -0.35;
   body.z = 0.9; body.vz = EJECT.up; body.peak = body.z; body.seat = null; body.crouch = 0;
   body.mx = hx * fly; body.my = hy * fly; body.hop = 1;
   body.down = { t: 0, ground: 0, hurt: Math.min(EJECT.hurt[2], EJECT.hurt[0] + EJECT.hurt[1] * (e.impact - EJECT.v)) };
-  if (typeof actx !== 'undefined' && actx) { playClip('crash', 0.8); tone(actx.currentTime + 0.05, 340, 0.08, 0.06, 'square'); } // (and the glass)
+  if (typeof actx !== 'undefined' && actx) { if (!carShotPlay('glass', 1, { when: 0.04 })) { playClip('crash', 0.8); tone(actx.currentTime + 0.05, 340, 0.08, 0.06, 'square'); } } // (and the glass)
   say(pick(['Through the windscreen.', 'You go out through the glass.', 'No seatbelt. Out over the bonnet you go.']), 3);
   return true;
 }
@@ -36875,7 +36890,10 @@ function carEjectStep(dt) {
     const k = Math.exp(-EJECT.skid * dt); body.mx *= k; body.my *= k;
     if (Math.hypot(body.mx, body.my) < 0.05) { body.mx = body.my = 0; d.ground += dt; }
   }
-  move(body.mx * dt, body.my * dt);
+  // (what's clear with you up in the air may not be as you come down: back the way you came till it is. And move() lets
+  // you walk out of a wall you're in, which would fly you on through it: not from there)
+  const way = d.way ??= []; while (!free(px, py) && way.length) { [px, py] = way.pop(); body.mx = body.my = 0; }
+  if (free(px, py)) { if (body.mx || body.my) { way.push([px, py]); move(body.mx * dt, body.my * dt); } } else body.mx = body.my = 0;
   d.t += dt;
   if (d.ground >= EJECT.lie) { body.down = null; say(pick(['You get up off the road.', 'Up, slowly. Nothing\'s broken. Probably.']), 3); }
   return true;
@@ -39458,6 +39476,7 @@ function audioTick(dt) {
   if (indoors && room.kind === 'conservatory') {
     if ((dripT -= dt) <= 0) { dripT = 2.5 + Math.random() * 4; playClip('water-drip', 0.18); }
   } else dripT = 0;
+  tickCarShots(now, (carLevel || .6) * LEVEL.engine * CAL.engine); // (doors, the starter, a scrape: car-shots.js)
   tickCarAudio(me, dt, now, carLevel * LEVEL.engine * CAL.engine);
   tickTrafficAudio(dt, now); // (the cars round you, heard: traffic-audio.js)
   tickHorns(dt, now); // (horns: yours, theirs, the traffic's: car-horn.js)
@@ -39522,12 +39541,13 @@ const CAR_SOUND_STORE = 'https://j64memuhhb0qp7sf.public.blob.vercel-storage.com
 const carSoundDir = () => navigator.webdriver ? AUDIO_DIR + 'vehicles/' : CAR_SOUND_STORE;
 const CAR_SOUND_RETRY = { failed: 5, stalled: 20, tries: 3 }; // seconds till a file's asked for again, and how many times in all
 const carClips = {}, carAsked = {}; // name -> its buffer once it's in, null till then; and when it was last asked for, and how often
-function carClip(name) {
+const carClip = name => carFile(name + '_loop');
+function carFile(name) {
   if (carClips[name]) return carClips[name];
   const R = CAR_SOUND_RETRY, ask = carAsked[name] ??= { at: -Infinity, wait: 0, tries: 0 }, now = performance.now() / 1000;
   if (now - ask.at > ask.wait && ask.tries < R.tries) {
     const turn = ++ask.tries; ask.at = now; ask.wait = R.stalled; carClips[name] = null;
-    fetch(carSoundDir() + name + '_loop.ogg').then(r => { if (!r.ok) throw new Error('no recording'); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b))
+    fetch(carSoundDir() + name + '.ogg').then(r => { if (!r.ok) { r.body?.cancel(); throw new Error('no recording'); } return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b))
       .then(b => { carClips[name] = b; }).catch(() => { if (ask.tries === turn) ask.wait = R.failed; });
   }
   return null;
@@ -39572,6 +39592,125 @@ function tyreVoice(t, k, speed, now, pitch = 1, level = 1) {
   t.loops.forEach((l, i) => { l.g.gain.setTargetAtTime(m[i] * level, now, .06); l.s.playbackRate.setTargetAtTime((.9 + .12 * k + .02 * Math.min(4, speed)) * pitch, now, .1); });
   if (k <= 0 && now - t.last > 1) engineVoiceOff(t, now); // (nothing left running between slides)
   return true;
+}
+// ===== the recorded one-offs of a car: crashes, doors, the engine starting and stopping, the horns (bought, and kept
+// in the file store with the engines: car-samples.js). They're fetched when there's a car within reach, and until one
+// is in, or if it never comes, what was there before plays instead: carShot says so by returning null.
+const CAR_SHOTS = { // what's played: [its recordings, how loud]
+  car: [['crash_car_01', 'crash_car_02', 'crash_car_03'], 1], side: [['crash_side_01', 'crash_side_02'], .9], wall: [['crash_wall_01', 'crash_wall_02', 'crash_wall_03'], .95],
+  heavy: [['crash_heavy_01', 'crash_heavy_02'], .9], bump: [['fender_bender_01', 'fender_bender_02', 'fender_bender_03'], .9], swipe: [['side_swipe_01', 'side_swipe_02'], .7],
+  body: [['body_hit_01', 'body_hit_02', 'body_hit_03', 'body_hit_04'], 1], glass: [['windscreen_shatter_01', 'windscreen_shatter_02'], .8],
+  open: [['door_open_01', 'door_open_02', 'door_open_03'], .5], shut: [['door_close_01', 'door_close_02', 'door_close_03'], .55], truckOpen: [['truck_door_open'], .5], truckShut: [['truck_door_close'], .5],
+};
+const CAR_CRASH = { bump: .2, heavy: 2, again: .25, range: [9, 1] }; // units/s: a bump from here, a heavy one from here; seconds before the same car sounds again (unless it's harder); heard from afar
+const CAR_START = { door: .4, crank: .3, lead: .5, rise: .4, level: 1.6, caught: { car: .8, sports_car: .8, muscle_car: .7, van: .9, truck: .9 } }; // seconds: the door shut, the starter, how much of it before it catches (at caught, in the recording), the engine coming in; how loud, against its idle
+const CAR_SCRAPE_SND = .16;
+const CAR_HORNS = { car: ['car_horn_long', 414], truck: ['truck_horn_long', 220] }; // [the recording, its lower note]
+let carShotsAsked = 0, carDoorWas = null, carStarting = null, carGrind = null; const carEngineOff = new WeakSet(), carCrashed = new WeakMap(), hornLoops = {};
+// one of them, through dest: { s, g }, or null if it isn't in. spatial: from worldSoundProfile
+function carShot(names, gain, { when = 0, spatial = null, rate = .95 + Math.random() * .1, offset = 0, dest = sfxBus } = {}) {
+  const buf = actx && carFile(pick(names)); if (!buf) return null;
+  const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = buf; s.playbackRate.value = rate; g.gain.value = gain;
+  if (spatial) { const pan = actx.createStereoPanner(); pan.pan.value = spatial.pan; shot(s, filt('lowpass', spatial.cutoff), g, pan, dest); } else shot(s, g, dest);
+  s.start(actx.currentTime + when + (spatial?.delay || 0), offset); return { s, g };
+}
+const carShotPlay = (kind, gain, o) => carShot(CAR_SHOTS[kind][0], gain * CAR_SHOTS[kind][1], o);
+// what a crash sounds like: into 'car', 'wall' or 'body', this hard (units/s lost), along (nx, ny)
+function carCrashKind(c, impact, into, nx, ny) {
+  if (into === 'body') return 'body';
+  if (impact < CRASH_V) return 'bump';
+  if (impact >= CAR_CRASH.heavy) return 'heavy';
+  const nose = nx == null ? 1 : Math.abs(nx * c.hx + ny * c.hy), along = Math.abs(c.v || 0);
+  return nose > .5 ? into : along > impact * 1.5 ? 'swipe' : 'side';
+}
+// a crash, heard: c's, yours or anybody's. Yours with no recording in: the old crash for a real one, a soft thud below it
+function carCrashSound(c, impact, into, nx, ny) {
+  if (!actx || !(impact >= CAR_CRASH.bump)) return;
+  const was = carCrashed.get(c); if (was && T >= was.t && T - was.t < CAR_CRASH.again && impact < was.impact * 1.3) return;
+  carCrashed.set(c, { t: T, impact });
+  const mine = c === me, kind = carCrashKind(c, impact, into, nx, ny), p = mine ? null : worldSoundProfile(c.x, c.y, roadGroundHeight(c.x, c.y) + .05, ...CAR_CRASH.range);
+  if (p && p.gain < .01) return;
+  const level = into === 'body' ? clamp(.25 + impact * .12, .25, .6) : impact < CRASH_V ? .15 + .35 * impact : clamp(.45 + (impact - CRASH_V) * .3, .45, .85);
+  if (carShotPlay(kind, level * (p ? p.gain * (me && mode === 'drive' ? .75 : 1) : 1), { spatial: p }) || !mine) return kind;
+  if (into === 'body') { tone(actx.currentTime, 60, .18, .12 * Math.min(1, impact / 3)); playClip('crash', .2); }
+  else if (impact > CRASH_V) playClip('crash', clamp(.3 + (impact - CRASH_V) * .35, .3, .8));
+  else tone(actx.currentTime, 70, .12, .08 * impact);
+  return kind;
+}
+// your car dragging along something, this step
+function carScrapeSound(sp) {
+  if (!actx) return;
+  if (carFile('guardrail_scrape_loop')) carGrind = { ...carGrind, t: T, k: Math.min(1, sp / 2) };
+  else tone(actx.currentTime, 140 + Math.random() * 60, .05, .02 * Math.min(1, sp / 2), 'sawtooth');
+}
+// the engine's share of its own sound while the starter turns: nothing, then in as it catches
+const carStartShare = (c, now) => !carStarting || carStarting.c !== c ? 1 : clamp((now - carStarting.caught) / CAR_START.rise, 0, 1);
+const carTruck = c => /^(truck|van)$/.test(carPackOf(c, carEngine(c).sound)[0]);
+// getting in and out, told from one frame to the next, however it came about: a door open and shut, and at the wheel of
+// a car that was standing with its engine off, the engine started (and stopped when you leave it)
+function carDoorsStep(now, level) {
+  const at = me && (mode === 'drive' || mode === 'taxi') ? { c: me, mode } : null, was = carDoorWas; carDoorWas = at || { c: null };
+  if (!was || was.c === (at?.c ?? null)) return;
+  if (at && !was.c) {
+    const c = at.c, big = carTruck(c); carShotPlay(big ? 'truckOpen' : 'open', 1); carShotPlay(big ? 'truckShut' : 'shut', 1, { when: CAR_START.door });
+    if (at.mode === 'drive' && carEngineOff.has(c) && !c.wrecked) {
+      const [pack, rate] = carPackOf(c, carEngine(c).sound), lead = CAR_START.caught[pack] - CAR_START.lead;
+      const v = carShot([pack + '_start'], level * .45 * CAR_START.level * CAR_PACKS[pack].gain, { when: CAR_START.crank, offset: lead, rate, dest: ambBus });
+      carStarting = v && { c, v, caught: now + CAR_START.crank + CAR_START.lead / rate };
+    }
+  } else if (!at) {
+    const c = was.c; if (carStarting) { carStarting.v.g.gain.setTargetAtTime(0, now, .05); carStarting = null; }
+    if (mode !== 'walk' || c.wrecked || body.down || Math.hypot(rel(c.x - px), rel(c.y - py)) > 1) return;
+    const big = carTruck(c), rolling = Math.abs(c.v || 0) > .05; carShotPlay(big ? 'truckOpen' : 'open', 1);
+    if (rolling) return; // (bailing out: nobody shuts it)
+    carShotPlay(big ? 'truckShut' : 'shut', 1, { when: .55 });
+    if (was.mode === 'drive' && !c.wrecked) { const [pack, rate] = carPackOf(c, carEngine(c).sound); carShot([pack + '_stop'], level * .45 * CAR_START.level * CAR_PACKS[pack].gain, { rate, dest: ambBus }); }
+  }
+}
+// each frame (audio.js), before the car's own sound; level the engine's
+function tickCarShots(now, level) {
+  if (!actx) return;
+  if (now - carShotsAsked > .5 || now < carShotsAsked) { // the recordings asked for, once there's a car within reach
+    carShotsAsked = now;
+    if (me || mode === 'walk' && cars.some(c => Math.abs(rel(c.x - px)) < 1.5 && Math.abs(rel(c.y - py)) < 1.5)) {
+      for (const [names] of Object.values(CAR_SHOTS)) names.forEach(carFile);
+      for (const p in CAR_PACKS) { carFile(p + '_start'); carFile(p + '_stop'); }
+      for (const [name] of Object.values(CAR_HORNS)) carFile(name);
+      carFile('guardrail_scrape_loop');
+    }
+  }
+  carDoorsStep(now, level);
+  for (const c of cars) if (c !== me) { if (c.parked && Math.abs(c.v || 0) < .02) carEngineOff.add(c); else carEngineOff.delete(c); }
+  if (carStarting) { // (the recording runs on into an idle: out of the way once you put your foot down)
+    if ((me?.load || 0) > .1 && now > carStarting.caught && !carStarting.out) { carStarting.out = true; carStarting.v.g.gain.setTargetAtTime(0, now, .12); }
+    if (now > carStarting.caught + 2) carStarting = null;
+  }
+  if (carGrind) {
+    const on = me && mode === 'drive' && T >= carGrind.t && T - carGrind.t < .12; carGrind.loop ??= carLoopStart(carFile('guardrail_scrape_loop'), sfxBus);
+    carGrind.loop.g.gain.setTargetAtTime(on ? CAR_SCRAPE_SND * carGrind.k : 0, now, on ? .03 : .06); carGrind.loop.s.playbackRate.setTargetAtTime(.85 + .3 * carGrind.k, now, .1);
+    if (on) carGrind.last = now; else if (now - (carGrind.last ?? now - 9) > .5) { carLoopsStop([carGrind.loop], now); carGrind = null; }
+  }
+}
+// ---- the horns: a blast has to last as long as it's held, so the steady middle of the recording goes round, cut where
+// the wave meets itself best and faded across the join
+function hornLoop(name) {
+  if (hornLoops[name]) return hornLoops[name];
+  const src = carFile(name); if (!src) return null;
+  const r = src.sampleRate, d = src.getChannelData(0), from = Math.round(.25 * r), fade = Math.round(.03 * r), most = Math.min(d.length - from - fade - Math.round(.3 * r), Math.round(1.1 * r)), least = Math.round(most * .9);
+  if (most < fade * 4) return null;
+  let L = most, best = -Infinity;
+  for (let n = least; n <= most; n++) { let s = 0; for (let i = 0; i < fade; i += 4) s += d[from + i] * d[from + n + i]; if (s > best) { best = s; L = n; } }
+  const out = actx.createBuffer(1, L, r), o = out.getChannelData(0);
+  for (let i = 0; i < L; i++) { const k = i < fade ? i / fade : 1; o[i] = d[from + i] * k + (k < 1 ? d[from + L + i] * (1 - k) : 0); }
+  return hornLoops[name] = out;
+}
+// a horn voice's recording: c's, at the note f, on while it sounds. True once it's the one heard
+function hornRecorded(v, c, f, now) {
+  const [name, note] = CAR_HORNS[c?.kind === 'fire' ? 'truck' : 'car'], buf = c && hornLoop(name);
+  if (v.rec && v.rec.name !== name || !c) { if (v.rec) carLoopsStop([v.rec], now); v.rec = null; }
+  if (!buf) return false;
+  if (!v.rec) { v.rec = { ...carLoopStart(buf, v.lp), name }; v.rec.g.gain.setValueAtTime(HORN.rec, now); }
+  v.rec.s.playbackRate.setTargetAtTime(f / note, now, .005); return true;
 }
 // The car you're in, heard (DRIVING_PLAN.md #10). The engine is built from its revs (c.rpm, vehicle-physics.js
 // stepDrivetrain): a sawtooth at the firing rate (rpm / 60 x cylinders / 2), one at half of it under it and one at
@@ -39665,7 +39804,7 @@ function tickCarAudio(c, dt, now, level) {
   n.amLfo.frequency.setTargetAtTime(rpm / 60 / 2, now, k); n.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
   n.clatLfo.frequency.setTargetAtTime(fire, now, k); n.clatG.gain.setTargetAtTime(S.clatter * (1 - 0.5 * x) * (0.6 + 0.4 * load), now, .1);
   const recorded = engineVoice(n.engine, c, E.sound, (rpm - E.idle) / (E.red - E.idle), load, now); n.built.gain.setTargetAtTime(recorded ? 0 : 1, now, .05);
-  n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x), now, 0.05);
+  n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x) * carStartShare(c, now), now, 0.05); // (the starter turning: car-shots.js)
   // the turbo: spooling up with the throttle and the revs, blowing off when you lift
   if (S.turbo) {
     const want = load * clamp((x - 0.3) / 0.5, 0, 1);
@@ -39804,6 +39943,7 @@ const HORN = {
   voices: 3,             // traffic horns heard at once
   range: 6, ref: 0.8,    // heard: out to 60 m, half level at 8 m
   level: 0.09,
+  rec: 3.2,                // the recorded one's level against the built one's (car-shots.js)
 };
 const HORN_NOTES = { car: 410, taxi: 430, hatch: 450, sports: 500, suv: 370, pickup: 350, van: 330, police: 390, amb: 360, fire: 190 };
 const hornNote = c => HORN_NOTES[c.kind === 'police' || c.kind === 'amb' || c.kind === 'fire' ? c.kind : c.type] || HORN_NOTES.car;
@@ -39883,7 +40023,7 @@ function hornVoice() {
   const g = v => { const n = actx.createGain(); n.gain.value = v; return n; };
   const v = { c: null, out: g(0), pan: actx.createStereoPanner(), bp: filt('bandpass', 1100, 0.9), lp: filt('lowpass', 4000, 0.7) };
   v.a = actx.createOscillator(); v.a.type = 'square'; v.b = actx.createOscillator(); v.b.type = 'square';
-  v.a.connect(v.bp); v.b.connect(v.bp); v.bp.connect(v.lp).connect(v.out).connect(v.pan).connect(sfxBus);
+  v.built = g(1); v.a.connect(v.bp); v.b.connect(v.bp); v.bp.connect(v.built).connect(v.lp).connect(v.out).connect(v.pan).connect(sfxBus);
   v.a.start(); v.b.start();
   return v;
 }
@@ -39900,14 +40040,15 @@ function tickHorns(dt, now) {
   }
   for (let k = 0; k < hornVoices.length; k++) {
     const v = hornVoices[k], s = sounding[k];
-    if (!s) { v.out.gain.setTargetAtTime(0, now, 0.02); v.c = null; v.at = null; continue; }
+    if (!s) { v.out.gain.setTargetAtTime(0, now, 0.02); hornRecorded(v, null, 0, now); v.c = null; v.at = null; continue; }
     const f = s.e?.f || hornNote(s.c), p = s.mine ? { gain: 1, pan: 0, cutoff: 2600, distance: 0 } : worldSoundProfile(s.c.x, s.c.y, roadGroundHeight(s.c.x, s.c.y) + 0.08, HORN.range * 1.5, HORN.ref);
     const shell = me && mode === 'drive' && !s.mine ? 0.6 : 1;
     v.a.frequency.setTargetAtTime(f, now, 0.005); v.b.frequency.setTargetAtTime(f * 1.26, now, 0.005); // (a major third)
     v.lp.frequency.setTargetAtTime(Math.min(p.cutoff, 4000), now, 0.02); v.pan.pan.setTargetAtTime(p.pan, now, 0.02);
+    const recorded = hornRecorded(v, s.c, f, now); v.built.gain.setTargetAtTime(recorded ? 0 : 1, now, 0.005);
     const gain = HORN.level * p.gain * shell * (s.mine ? 0.55 : 1);
     v.out.gain.setTargetAtTime(gain, now, 0.012);
-    v.c = s.c; v.at = { f, gain, pan: p.pan, mine: !!s.mine, id: s.c.id }; // (for the tests)
+    v.c = s.c; v.at = { f, gain, pan: p.pan, mine: !!s.mine, id: s.c.id, recorded }; // (for the tests)
   }
 }
 // Event one-shots never wait for the network: warm the cache at unlock and retain
@@ -53142,8 +53283,10 @@ function drawShowroomCar(vx, vy, ang, col, z0 = 0) {
   }
 }
 // a showroom car as a room prop: solid to walk into, and when on the turntable, turning slowly with it
-const SHOWROOM_CAR_PROP = (x, y, ang, col, spin = 0, z0 = 0) => ({ x, y, radius: 2.6, showroomCar: true, draw: (vx, vy) => drawShowroomCar(vx, vy, ang + spin * T, col, z0),
-  box: boxAt(x, y, spin ? 1 : Math.cos(ang), spin ? 0 : Math.sin(ang), spin ? 2.2 : SHOWROOM_CAR.hl, spin ? 2.2 : SHOWROOM_CAR.hw, 0, z0 + SHOWROOM_CAR.roof) });
+const SHOWROOM_CAR_PROP = (x, y, ang, col, spin = 0, z0 = 0) => ({ x, y, radius: 2.6, turns: !!spin, showroomCar: true, draw: (vx, vy) => drawShowroomCar(vx, vy, ang + spin * T, col, z0),
+  ...(!spin && { box: boxAt(x, y, Math.cos(ang), Math.sin(ang), SHOWROOM_CAR.hl, SHOWROOM_CAR.hw, 0, z0 + SHOWROOM_CAR.roof) }) }); // (the turning one's in the way as a circle: showroomTurning)
+// the floor the turning car sweeps, and a step round it: a circle, so you can walk close by whichever way it's facing
+const SHOWROOM_MIDDLE = [9, 6.6], showroomTurning = (x, y) => Math.hypot(x - SHOWROOM_MIDDLE[0], y - SHOWROOM_MIDDLE[1]) < Math.hypot(SHOWROOM_CAR.hl, SHOWROOM_CAR.hw) + .2;
 // the turntable: a low steel drum, ribbed, edged with a strip of light
 const SHOWROOM_TURNTABLE = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => drum(vx, vy, 2.7, 0, .1, (i, t, L) => {
   const r = Math.hypot(HIT.u, HIT.v), ang = Math.atan2(HIT.v, HIT.u) - T * .12;
@@ -53189,17 +53332,18 @@ function showroomWall(i, u, uStep, z, d, mx, my, L) {
   if (mx === room.W - 1 && z > 2.75 && z < 3.15 && wallText(i, u, uStep, z, d, 'SALE  0% FINANCE', room.H / 2, 2.95, .3, .35, C(WHITE, 15), C(RED, 7))) return true;
   BG[i] = Math.abs(z - 1.1) < .06 ? C(RED, 6 + L * .2) : C(WHITE, (z < 1.05 ? 3.6 : 4.6) + L * .3); return true;
 }
-ROOM_DEFS.showroom = { grid: boxRoom(18, 13), light: 1.05, floor: 'marble', ceil: 'strip', sign: false, keeper: [14.5, 2.4], wall: showroomWall, height: 4.2,
+ROOM_DEFS.showroom = { grid: boxRoom(18, 13), light: 1.05, floor: 'marble', ceil: 'strip', sign: false, keeper: [14.5, 2.4], wall: showroomWall, height: 4.2, block: showroomTurning,
   props: r => [
-    SHOWROOM_TURNTABLE(9, 6.2), SHOWROOM_CAR_PROP(9, 6.2, .5, RED, .12, .1), SHOWROOM_PRICE(11.9, 8.2, -.6, 32900),
-    SHOWROOM_CAR_PROP(3.8, 9.6, -.9, BLUE), SHOWROOM_PRICE(5.9, 11.2, .3, 18450),
-    SHOWROOM_CAR_PROP(14.4, 9.8, .9, WHITE), SHOWROOM_PRICE(12.1, 11.4, -.3, 24990),
+    // (the other two along the side walls, noses in: a wide way round the middle one on both sides, straight in from the door)
+    SHOWROOM_TURNTABLE(...SHOWROOM_MIDDLE), SHOWROOM_CAR_PROP(...SHOWROOM_MIDDLE, .5, RED, .12, .1), SHOWROOM_PRICE(7.1, 8.75, .7, 32900),
+    SHOWROOM_CAR_PROP(2.7, 8.9, -1.4, BLUE), SHOWROOM_PRICE(4.2, 11.4, -.3, 18450),
+    SHOWROOM_CAR_PROP(15.3, 8.9, -1.74, WHITE), SHOWROOM_PRICE(13.8, 11.4, .3, 24990),
     SMALL_DESK(14.5, 1.6, 1.1, .4, .78, 0, -1, WHITE), { ...standing(14.5, 2.4, BLUE), face: [0, 1] }, ...homeChair(14.1, 3.3, 0, -1), ...homeChair(14.9, 3.3, 0, -1),
     SMALL_DESK(10.6, 1.6, .9, .4, .78, 0, -1, WHITE), ...homeChair(10.6, 2.9, 0, -1),
     ...couch(2.0, 3.2, 1.2, 1, 0, GRAY), ...tableBox(3.6, 3.2, .45, .45), POT_PLANT(1.3, 1.3, 1.6, 81), POT_PLANT(16.7, 11.7, 1.8, 82), POT_PLANT(7.2, 1.3, 1.4, 83),
     ...counterBox(5.2, 1.4, .7, .95), // the coffee counter (its machine: the register)
     SHOWROOM_BUNTING(.5, 4.5, 17.5, 4.5, 4), SHOWROOM_BUNTING(.5, 8.5, 17.5, 8.5, 4),
-    { ...standing(6.4, 7.6, GREEN), face: [.6, -.6] }, { ...standing(12.6, 8.0, MAG), face: [.4, 1] }, // customers looking the cars over
+    { ...standing(4.3, 7.6, GREEN), face: [-1, .5] }, { ...standing(13.7, 7.6, MAG), face: [1, .5] }, // customers looking the cars over
   ] };
 // The office's original plan/collision and services stay intact. Fitted window,
 // door and wall builders are reused through local props and layout proxies.
@@ -67133,7 +67277,7 @@ function netCarMessage(type, data, from, p, now) {
       const dx = netNum(data.dx) ? clamp(data.dx, -1, 1) : 0, dy = netNum(data.dy) ? clamp(data.dy, -1, 1) : 0, nx = worldCoord(c.x + dx * 0.04), ny = worldCoord(c.y + dy * 0.04);
       if (free(nx, ny)) { c.x = nx; c.y = ny; c.ex = nx; c.ey = ny; px = nx; py = ny; }
       c.v *= 0.4;
-      if (data.crash) { say('*CRUNCH*', 1); if (actx) playClip('crash', 0.5); }
+      if (data.crash) { say('*CRUNCH*', 1); carCrashSound(c, 1.5, 'car'); }
     }
     return true;
   }
@@ -67949,7 +68093,7 @@ function netCrimeMessage(type, data, from, p, now) {
     fx.skating = false; body.seat = null;
     needs.health = Math.max(0, needs.health - clamp(10 + sp * 22, 10, 60));
     gun.hurtT = T;
-    if (actx) playClip('crash', 0.4);
+    if (actx && !carShotPlay('body', 0.5)) playClip('crash', 0.4);
     if (needs.health <= 0) { netShotDown(p, 'car'); return true; }
     net.knocked = { t: 0, dur: 1.2 + Math.min(1.5, sp * 0.6), x: px, y: py };
     say(pick([`*THUMP* ${p.name}'s car knocks you flat.`, `${p.name} runs you down.`]), 3);
@@ -69529,7 +69673,7 @@ function drive(dt) {
         + (saw ? ' ' + pick(cop ? ['"Officer down!"', '"You just hit a COP!"'] : ['"Oh my God!"', '"Somebody call an ambulance!"', '"Did you SEE that?"', '"Hey! HEY! Stop!"']) : ''), 3);
     }
     crime(fatal ? cop ? 'copkill' : 'roadkill' : cop ? 'hitcop' : 'hit', c.x, c.y);
-    if (actx) { tone(actx.currentTime, 60, 0.18, 0.12 * Math.min(1, sp / 3)); playClip('crash', 0.2); }
+    if (typeof carCrashSound === 'function') carCrashSound(c, sp, 'body'); // (car-shots.js)
     if (sp > CRASH_V) damageCar(c, crashDamage(sp) * 0.2);
     c.v *= 0.6; hitPerson = null;
   }
@@ -69538,16 +69682,21 @@ function drive(dt) {
     const touch = carContact(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak)), sp = Math.abs(c.v);
     // on the throttle into it (or reversing into it), it's shoved along on its brakes: a roadblock's cruiser pushed out of the way
     c.shoving = f * Math.sign(c.v || f) > 0.3;
-    const impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
-    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T; }
+    const [wasX, wasY] = carVelocity(c), impact = carImpulse(c, hitCar, kx, ky, Math.cos(ak), Math.sin(ak), touch.nx, touch.ny, !!hitCar.remote);
+    if (impact > 0.15 || c.shoving && impact > 0.005) { knockLoose(hitCar); if (c.shoving) hitCar.shovedT = T;
+      if (hitCar.roadblock && impact > CRASH_V) { // (slammed: skidding off, and spun round off your nose, the way it was turning or whichever side of you it's on)
+        hitCar.shovedT = T + 0.6; const side = -touch.ny * rel(hitCar.x - kx) + touch.nx * rel(hitCar.y - ky), spin = hitCar.yawV || 0;
+        hitCar.yawV = (Math.abs(spin) > 0.5 ? Math.sign(spin) : Math.sign(side) || 1) * Math.max(Math.abs(spin), 2 + impact * 1.5);
+      } }
     if (impact > 0.06 && typeof hornBumped === 'function') hornBumped(hitCar, impact); // (they lean on the horn at you: car-horn.js)
     c.shoving = false;
     const back = (hitK - 1) / samples; c.x = worldCoord(oldX + (nx - oldX) * back); c.y = worldCoord(oldY + (ny - oldY) * back); a = oldA + (a - oldA) * back; // (as far as it got)
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    if (typeof carEjectNote === 'function') carEjectNote(c, impact, touch.nx, touch.ny); // (nose first, hard enough: through the windscreen, car-eject.js)
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
-    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
-    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth');
+    if (typeof carEjectNote === 'function') { const [isX, isY] = carVelocity(c); carEjectNote(c, (wasX - isX) * touch.nx + (wasY - isY) * touch.ny, touch.nx, touch.ny); } // (by the speed you lost, not how hard you met: a car that's knocked out of your way leaves you in your seat)
+    // (nose first, hard enough: through the windscreen, car-eject.js)
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, 'car', touch.nx, touch.ny); // (car-shots.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact) * vehicleStats(hitCar).strength); damageCar(hitCar, crashDamage(impact) * 0.8 * vehicleStats(c).strength); say('*CRUNCH*', 1); taxiCrash(); if (!hitCar.player) { if (hitCar.patrol) crime('ram', c.x, c.y); else crashCrime(c.x, c.y, impact); } }
+    else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp);
     hitCar = null;
   }
   const hit = bodyHit || !free(fx, fy) || hitPerson;
@@ -69573,9 +69722,9 @@ function drive(dt) {
     carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
-    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); if (actx) playClip('crash', clamp(0.3 + (impact - CRASH_V) * 0.35, 0.3, 0.8)); }
-    else if (impact > 0.2 && actx) tone(actx.currentTime, 70, 0.12, 0.08 * impact); // a soft thud
-    else if (sp > 0.6 && actx) tone(actx.currentTime, 140 + Math.random() * 60, 0.05, 0.02 * Math.min(1, sp / 2), 'sawtooth'); // metal on the wall
+    if (typeof carCrashSound === 'function') carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
+    if (impact > CRASH_V) { damageCar(c, crashDamage(impact)); say('*CRUNCH*', 1); taxiCrash(); }
+    else if (impact <= 0.2 && sp > 0.6) carScrapeSound(sp); // metal on the wall
     const nsp = Math.hypot(vx, vy);
     if (nsp < 1e-3) { c.v = 0; c.travelA = a; }
     else {
@@ -69708,7 +69857,7 @@ function loop(t,fromTimer=false,draw=true) {
   if (law === 'busted') openBusted();
   else if (law === 'lost') { const pound = impoundLost(); say('You lost them.' + pound, pound ? 6 : 3); } // (and a car of yours they found: impound.js)
   else if (law === 'pullover') say('"PULL OVER!"', 3);
-  else if (law === 'pit') { say('The cruiser spins you out.', 3); if (actx) playClip('crash', 0.6); }
+  else if (law === 'pit') { say('The cruiser spins you out.', 3); carCrashSound(me, 1.4, 'car', me.hy, -me.hx); }
   else if (law === 'cab' && wanted.stars > 0) jailWithCabbie(); // and you were wanted already: you both go down
   else if (law === 'cab') { // your cabbie, pulled over for it: he's cuffed, you're out on the sidewalk
     const c = me; c.stopT = T + 25; leaveCar(); c.v = 0; // (the driver's cuffed: no fare)

@@ -179,6 +179,7 @@
     "city/laundry.js",
     "city/audio.js",
     "city/car-samples.js",
+    "city/car-shots.js",
     "city/car-audio.js",
     "city/traffic-audio.js",
     "city/car-horn.js",

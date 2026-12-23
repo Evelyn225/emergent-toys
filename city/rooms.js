@@ -151,6 +151,16 @@ const fillSeats = (p, odds) => { for (const s of p.slice()) if (s.seat && s.fx !
 // foot: [half length, half width, height] of what blocks you, as furniture boxes do (none: you walk over or through it).
 // far: a plain shade for that box, for when it's seen from outside at the city's scale (a balcony's plant from the street)
 const ROOM_MODEL = (x, y, draw, foot, far) => ({ x, y, draw, ...(foot && { box: { x, y, c: 1, s: 0, hl: foot[0], hw: foot[1], z0: 0, z1: foot[2] } }), ...(far && { far }) });
+// a prop that draws itself, if any of it is in view. How far it reaches is measured the first time it's drawn (or its
+// radius, if that's more): counted too small, a wide one would vanish as its middle left the screen
+function drawRoomProp(s) {
+  const vx = s.x - px, vy = s.y - py;
+  if (s.reach != null) { if (inView(vx, vy, s.reach)) s.draw(vx, vy, s); return; }
+  const real = drawBox; let reach = s.radius ?? 1;
+  drawBox = (b, ...o) => { const d = Math.hypot(b.x - vx, b.y - vy) + Math.max(b.hl || 0, b.hw || 0); if (d < 12) reach = Math.max(reach, d + .1); return real(b, ...o); };
+  try { s.draw(vx, vy, s); } finally { drawBox = real; }
+  s.reach = reach;
+}
 const drum = (vx, vy, r, z0, z1, shade) => drawBox(boxAt(vx, vy, 1, 0, r, r, z0, z1), shade, rayCopperDrum);
 const drumLit = r => 0.55 + 0.45 * Math.max(0, (-HIT.u * 0.55 + HIT.v * 0.35) / r); // (lit from over your left shoulder, as everything is)
 const CHROME = (i, t, L) => { BG[i] = C(GRAY, 3 + L * 0.5); return set(i, ' ', 0), true; };
@@ -1429,7 +1439,7 @@ function roomSprites() {
     if(s.videoCustomer&&s.dead)continue;
     if (s.tick && !s.dead) s.tick(s); // (someone walking about)
     if (moving != null && s.furnishingKey === moving) continue;
-    if (s.draw) { if (inView(s.x - px, s.y - py, s.radius??1)) s.draw(s.x - px, s.y - py, s); continue; } // a piece of furniture that draws itself (room models; its box, if any, only blocks)
+    if (s.draw) { drawRoomProp(s); continue; } // a piece of furniture that draws itself (room models; its box, if any, only blocks)
     if (s.box) { drawBox({ ...s.box, x: s.box.x - px, y: s.box.y - py }, s.shade); continue; }
     if (s.bench) { drawBench(s.x - px, s.y - py, s.fx, s.fy, 0.1); continue; }
     if (s.vm) { drawVending(s.vm, s.x - px, s.y - py, 10); continue; } // a vending machine, life size

@@ -27,7 +27,8 @@ test('through the windscreen: a hard head-on crash throws you out; slower, or a 
       const { l, d } = start;
       const crash = (v, props = {}) => {
         for (const o of cars) o.player = false;
-        for (const o of cars) if (o !== me && Math.hypot(rel(o.x - l.x), rel(o.y - l.y)) < d + 1.5) { o.x = o.ex = mod(o.x + 60, N); }
+        for (const o of cars) if (Math.hypot(rel(o.x - l.x), rel(o.y - l.y)) < d + 1.5) { // (the last run's car too, or this one would hit that and not the wall)
+          o.x = o.ex = mod(o.x + 60, N); }
         body.down = null; room = null; mode = 'walk'; me = null;
         const c = addCar({ type: 'car', x: worldCoord(l.x + l.hx * (d - 2)), y: worldCoord(l.y + l.hy * (d - 2)), hx: l.hx, hy: l.hy, body: RED, ...props });
         c.player = true; c.v = v; c.travelA = Math.atan2(l.hy, l.hx); me = c; mode = 'drive'; px = c.x; py = c.y; a = c.travelA;
@@ -56,5 +57,28 @@ test('through the windscreen: a hard head-on crash throws you out; slower, or a 
     assert.equal(r.cop.mode, 'drive', 'belted in on duty');
     assert.equal(r.worst.room, 'hospital', 'with little left in you: the hospital');
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test('through the windscreen against a wall, from any angle: you never end up inside the building', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(); await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13; let n = 0, inside = 0; const spots = [];
+      for (let k = 0; k < 4000 && n < 60; k++) {
+        cars.length = 0; const l = randomLane(0), t = k * 2.4, hx = Math.cos(t), hy = Math.sin(t); let d = 0;
+        while (d < 4 && carBodyClear(worldCoord(l.x + hx * d), worldCoord(l.y + hy * d), hx, hy)) d += .01;
+        if (d < .05 || d >= 4) continue;
+        const x = worldCoord(l.x + hx * (d - .01)), y = worldCoord(l.y + hy * (d - .01)); body.down = null; room = null; needs.health = 100;
+        const c = addCar({ type: 'car', x, y, hx, hy, body: RED }); c.player = true; c.v = 0; me = c; mode = 'drive'; px = x; py = y; a = t;
+        ejectPending = { impact: 2.4, nx: hx, ny: hy, t: T }; if (!carEjectNow(c)) continue; n++;
+        for (let j = 0; j < 250 && body.down && mode === 'walk'; j++) { T += 1 / 50; stepBody(1 / 50); carEjectStep(1 / 50); }
+        if (map[idx(Math.floor(px), Math.floor(py))]) { inside++; spots.push([x, y, t]); }
+      }
+      return { n, inside, spots: spots.slice(0, 3) };
+    });
+    assert.ok(r.n >= 30, `enough crashes to go by: ${r.n}`); assert.equal(r.inside, 0, JSON.stringify(r));
   } finally { await browser.close(); }
 });

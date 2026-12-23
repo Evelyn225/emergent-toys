@@ -90,7 +90,7 @@ function tickCarAudio(c, dt, now, level) {
   n.amLfo.frequency.setTargetAtTime(rpm / 60 / 2, now, k); n.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
   n.clatLfo.frequency.setTargetAtTime(fire, now, k); n.clatG.gain.setTargetAtTime(S.clatter * (1 - 0.5 * x) * (0.6 + 0.4 * load), now, .1);
   const recorded = engineVoice(n.engine, c, E.sound, (rpm - E.idle) / (E.red - E.idle), load, now); n.built.gain.setTargetAtTime(recorded ? 0 : 1, now, .05);
-  n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x), now, 0.05);
+  n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x) * carStartShare(c, now), now, 0.05); // (the starter turning: car-shots.js)
   // the turbo: spooling up with the throttle and the revs, blowing off when you lift
   if (S.turbo) {
     const want = load * clamp((x - 0.3) / 0.5, 0, 1);

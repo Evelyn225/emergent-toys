@@ -20,6 +20,7 @@ const HORN = {
   voices: 3,             // traffic horns heard at once
   range: 6, ref: 0.8,    // heard: out to 60 m, half level at 8 m
   level: 0.09,
+  rec: 3.2,                // the recorded one's level against the built one's (car-shots.js)
 };
 const HORN_NOTES = { car: 410, taxi: 430, hatch: 450, sports: 500, suv: 370, pickup: 350, van: 330, police: 390, amb: 360, fire: 190 };
 const hornNote = c => HORN_NOTES[c.kind === 'police' || c.kind === 'amb' || c.kind === 'fire' ? c.kind : c.type] || HORN_NOTES.car;
@@ -99,7 +100,7 @@ function hornVoice() {
   const g = v => { const n = actx.createGain(); n.gain.value = v; return n; };
   const v = { c: null, out: g(0), pan: actx.createStereoPanner(), bp: filt('bandpass', 1100, 0.9), lp: filt('lowpass', 4000, 0.7) };
   v.a = actx.createOscillator(); v.a.type = 'square'; v.b = actx.createOscillator(); v.b.type = 'square';
-  v.a.connect(v.bp); v.b.connect(v.bp); v.bp.connect(v.lp).connect(v.out).connect(v.pan).connect(sfxBus);
+  v.built = g(1); v.a.connect(v.bp); v.b.connect(v.bp); v.bp.connect(v.built).connect(v.lp).connect(v.out).connect(v.pan).connect(sfxBus);
   v.a.start(); v.b.start();
   return v;
 }
@@ -116,13 +117,14 @@ function tickHorns(dt, now) {
   }
   for (let k = 0; k < hornVoices.length; k++) {
     const v = hornVoices[k], s = sounding[k];
-    if (!s) { v.out.gain.setTargetAtTime(0, now, 0.02); v.c = null; v.at = null; continue; }
+    if (!s) { v.out.gain.setTargetAtTime(0, now, 0.02); hornRecorded(v, null, 0, now); v.c = null; v.at = null; continue; }
     const f = s.e?.f || hornNote(s.c), p = s.mine ? { gain: 1, pan: 0, cutoff: 2600, distance: 0 } : worldSoundProfile(s.c.x, s.c.y, roadGroundHeight(s.c.x, s.c.y) + 0.08, HORN.range * 1.5, HORN.ref);
     const shell = me && mode === 'drive' && !s.mine ? 0.6 : 1;
     v.a.frequency.setTargetAtTime(f, now, 0.005); v.b.frequency.setTargetAtTime(f * 1.26, now, 0.005); // (a major third)
     v.lp.frequency.setTargetAtTime(Math.min(p.cutoff, 4000), now, 0.02); v.pan.pan.setTargetAtTime(p.pan, now, 0.02);
+    const recorded = hornRecorded(v, s.c, f, now); v.built.gain.setTargetAtTime(recorded ? 0 : 1, now, 0.005);
     const gain = HORN.level * p.gain * shell * (s.mine ? 0.55 : 1);
     v.out.gain.setTargetAtTime(gain, now, 0.012);
-    v.c = s.c; v.at = { f, gain, pan: p.pan, mine: !!s.mine, id: s.c.id }; // (for the tests)
+    v.c = s.c; v.at = { f, gain, pan: p.pan, mine: !!s.mine, id: s.c.id, recorded }; // (for the tests)
   }
 }

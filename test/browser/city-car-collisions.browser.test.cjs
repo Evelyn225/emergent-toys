@@ -279,3 +279,31 @@ test('into a wall at an angle: a corner catches and the car is swung round along
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+test('a roadblock: at speed you slam through it, in your seat, and its cruiser spins off your nose; a head-on with an oncoming car still throws you out', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(pathToFileURL(path.join(__dirname, '../../ascii-city.html')).href);
+    await page.waitForFunction(() => typeof drive === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      paused = true; clearWanted(); const dt = 1 / 60;
+      let l; do l = randomLane(); while (!l || l.hy !== 0 || ![...Array(60)].every((_, k) => carBodyClear(worldCoord(l.x + l.hx * k * .25), l.y, l.hx, 0)));
+      const mid = Math.floor(l.y / 8) * 8 + 1, bx = worldCoord(l.x + l.hx * 3);
+      const run = (v, type, others) => {
+        cars.length = people.length = footCops.length = 0; clearWanted(); body.down = null; room = null; needs.health = 100;
+        const c = addCar({ type, x: l.x, y: mid, hx: l.hx, hy: 0, body: GREEN }); c.player = c.mine = true; me = c; mode = 'drive'; px = c.x; py = c.y; a = Math.atan2(0, l.hx); c.travelA = a; c.v = v;
+        const o = others(); let low = v, past = null, hit = false;
+        for (let t = 0; t < 4 && mode === 'drive'; t += dt) { T += dt; for (const q in K) K[q] = 0; K.KeyW = 1; drive(dt); stepTraffic(dt, T, true); hit ||= o.some(q => q.loose); if (hit) low = Math.min(low, c.v); if (past == null && rel(c.x - bx) * l.hx > .7) past = t; }
+        return { mode, down: !!body.down, low, past, off: near(c.x, c.y, o.at(-1).x, o.at(-1).y) };
+      };
+      const block = () => [-1, 1, 0].map(k => Object.assign(addCar({ kind: 'police', type: 'car', x: bx, y: mid + k * ROADBLOCK_SPACING, hx: 0, hy: 1, body: BLUE }), { patrol: true, extra: true, parked: true, roadblock: true, v: 0 }));
+      const oncoming = () => [Object.assign(addCar({ type: 'car', x: worldCoord(l.x + l.hx * .8), y: mid, hx: -l.hx, hy: 0, body: RED }), { v: 2.3, loose: true, travelA: Math.atan2(0, -l.hx) })];
+      return { slam: ['car', 'hatch', 'van'].map(type => run(2.3, type, block)), headOn: run(2.3, 'car', oncoming) };
+    });
+    for (const s of r.slam) { assert.equal(s.mode, 'drive', JSON.stringify(r)); assert.ok(s.past != null && s.past < 3, `through it: ${JSON.stringify(s)}`); assert.ok(s.low > .8, `never stopped: ${JSON.stringify(s)}`); assert.ok(s.off > 1, `not stuck on the nose: ${JSON.stringify(s)}`); }
+    assert.deepEqual([r.headOn.mode, r.headOn.down], ['walk', true], JSON.stringify(r.headOn));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
