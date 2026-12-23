@@ -309,17 +309,21 @@ const SIREN_R = 28; // heard out to here (280m), fading to nothing at the edge
 function tickSirens(indoors) {
   const now = actx.currentTime, right = [-Math.sin(a), Math.cos(a)];
   const [lx,ly,lz]=worldSoundListener();
-  for (const c of cars) if (code(c) && !wanted.busted && !sirens.has(c) && Math.hypot(rel(c.x-lx),rel(c.y-ly),roadGroundHeight(c.x,c.y)+.10-lz)<SIREN_R) {
-    const recorded = c.kind === 'police';
-    if (recorded && !policeSirenBuffer) continue; // try next frame after the shared clip finishes loading
+  for (const c of cars) {
+    const far = code(c) && !wanted.busted ? Math.hypot(rel(c.x-lx),rel(c.y-ly),roadGroundHeight(c.x,c.y)+.10-lz) : Infinity;
+    if (far >= SIREN_R) continue;
+    const rec = sirenRecording(c, far), had = sirens.get(c); // (the bought recordings, once they're in: car-shots.js)
+    if (had) { if (!rec || had.name === rec.name) continue; had.g.gain.setTargetAtTime(0, now, 0.05); had.o.stop(now + 0.4); sirens.delete(c); } // (over to another one)
+    const recorded = !!rec || c.kind === 'police';
+    if (recorded && !rec && !policeSirenBuffer) continue; // try next frame after the shared clip finishes loading
     const o = recorded ? actx.createBufferSource() : actx.createOscillator();
     const lp = filt('lowpass', 2600), g = actx.createGain(), p = actx.createStereoPanner();
-    if (recorded) { o.buffer = policeSirenBuffer; o.loop = true; }
+    if (recorded) { o.buffer = rec ? rec.buffer : policeSirenBuffer; o.loop = true; }
     else o.type = SIREN[c.kind].type;
     g.gain.value = 0; shot(o, lp, g, p, sfxBus);
-    if (recorded) o.start(now, Math.random() * policeSirenBuffer.duration);
+    if (recorded) o.start(now, Math.random() * o.buffer.duration);
     else o.start();
-    sirens.set(c, { o, lp, g, p, recorded, t0: Math.random() * 5 });
+    sirens.set(c, { o, lp, g, p, recorded, name: rec?.name, level: rec?.level, t0: Math.random() * 5 });
   }
   for (const [c, v] of sirens) {
     const sx=Number.isFinite(c.ex)?c.ex:c.x,sy=Number.isFinite(c.ey)?c.ey:c.y,sz=roadGroundHeight(sx,sy)+.10;
@@ -330,7 +334,7 @@ function tickSirens(indoors) {
     if (v.recorded) v.o.playbackRate.setTargetAtTime(doppler, now, 0.02);
     else v.o.frequency.setTargetAtTime(SIREN[c.kind].f(T + v.t0) * doppler, now, 0.02);
     // Recorded audio is normalized to -20 LUFS; oscillators have much higher RMS at gain 1.
-    const level=v.recorded ? .8 : .16,blocked=worldSoundBlocked(lx,ly,lz,sx,sy,sz);
+    const level=v.level ?? (v.recorded ? .8 : .16),blocked=worldSoundBlocked(lx,ly,lz,sx,sy,sz);
     v.g.gain.setTargetAtTime(level * clamp(1 - d / SIREN_R, 0, 1) ** 2 / (1 + (d / 6) ** 1.2) * (indoors ? 0.12 : 1)*(blocked?.35:1), now, 0.1);
     v.lp.frequency.setTargetAtTime(Math.min(indoors?700:2600/(1+d/30),blocked?900:Infinity),now,.2);
     v.p.pan.setTargetAtTime(clamp((rx * right[0] + ry * right[1]) / d, -1, 1) * 0.8, now, 0.1);
@@ -341,17 +345,20 @@ function tickSirens(indoors) {
 const carAlarms = new Map(); // car -> voice
 function tickCarAlarms() {
   const now = actx.currentTime;
-  for (const c of cars) if (carAlarming(c) && !carAlarms.has(c)) {
-    const o = actx.createOscillator(), lp = filt('lowpass', 4000), g = actx.createGain(), p = actx.createStereoPanner();
-    o.type = 'square'; g.gain.value = 0; shot(o, lp, g, p, sfxBus); o.start();
-    carAlarms.set(c, { o, lp, g, p });
+  for (const c of cars) if (carAlarming(c)) {
+    const buf = carFile('car_alarm_loop'), had = carAlarms.get(c); // (the recording, once it's in: car-shots.js)
+    if (had) { if (!buf || had.recorded) continue; had.g.gain.setTargetAtTime(0, now, 0.02); had.o.stop(now + 0.2); }
+    const o = buf ? actx.createBufferSource() : actx.createOscillator(), lp = filt('lowpass', 4000), g = actx.createGain(), p = actx.createStereoPanner();
+    if (buf) { o.buffer = buf; o.loop = true; o.playbackRate.value = 0.93 + Math.random() * 0.14; } else o.type = 'square'; // (no two cars' quite alike)
+    g.gain.value = 0; shot(o, lp, g, p, sfxBus); o.start();
+    carAlarms.set(c, { o, lp, g, p, recorded: !!buf });
   }
   for (const [c, v] of carAlarms) {
     if (!cars.includes(c) || !carAlarming(c)) { v.g.gain.setTargetAtTime(0, now, 0.05); v.o.stop(now + 0.3); carAlarms.delete(c); continue; }
     const t = T - c.alarmT, phase = Math.floor(t / 2.5) % 3, prof = worldSoundProfile(c.x, c.y, terrainHeight(c.x, c.y) + 0.08, 60, 4);
     const f = phase === 0 ? (Math.floor(t * 10) % 2 ? 950 : 1250) : phase === 1 ? 500 + 1200 * fract(t / 0.6) : 1400;
-    v.o.frequency.setTargetAtTime(f, now, 0.005);
-    v.g.gain.setTargetAtTime(0.1 * prof.gain * (phase === 2 && fract(t * 3) >= 0.5 ? 0 : 1), now, 0.01);
+    if (!v.recorded) v.o.frequency.setTargetAtTime(f, now, 0.005);
+    v.g.gain.setTargetAtTime(prof.gain * (v.recorded ? 0.8 : phase === 2 && fract(t * 3) >= 0.5 ? 0 : 0.1), now, 0.01);
     v.lp.frequency.setTargetAtTime(Math.min(4000, prof.cutoff), now, 0.05);
     v.p.pan.setTargetAtTime(prof.pan, now, 0.05);
   }
