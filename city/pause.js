@@ -95,6 +95,7 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('cores', 'Use more CPU cores')}
+      ${toggle('overlap', 'Overlap frames (experimental)')}
       ${toggle('help', 'Help line')}
       </section>
       <section data-pause-section="input" hidden>
