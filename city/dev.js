@@ -111,6 +111,7 @@ function freecamHud() {
 
 // put you on your feet, out of whatever you're in (a car, a room, a ride, a boat, the el), ready to be moved
 function devFree() {
+  if (dream) { dreamOver(); sleep = null; fade = 0; }
   climbing=null;
   freecam = null;
   if (game) game = null;
@@ -160,6 +161,7 @@ function devPlaces() {
   land.push(['Stadium (the gates)', () => { const b = stadiumBounds(); devAt((b.x0 + b.x1) / 2, b.y1 + .6, -Math.PI / 2); }], ['Stadium (inside, in the main stand)', () => { devFree(); enterStadium('main'); }]);
   if (SKATEPARK) land.push(['Skatepark', () => { const S = SKATEPARK, x = S.bx * 8 + (S.x0 + S.x1) / 2; devAt(x, S.by * 8 + S.y0 + 0.15, Math.PI / 2); }]); // (at the park's edge, looking across it)
   if (BACKROOMS_SEAM) land.push(['Backrooms entrance', () => devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0)]); // (in the lane, facing the seam: walk forward to go through)
+  if (BACKROOMS_SEAM) land.push(['Backrooms shop (9 to 5, Mon to Fri)', () => { devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0); enterBackrooms(); [px, py] = BACKSHOP.from; a = Math.PI / 2; }]);
   if(FERRY_STOPS.length) {
     land.push(['Island ferry terminal',()=>devAt(...FERRY_STOPS[0].land,Math.PI/2)]);
     land.push(['Island ferry (aboard)',()=>{
@@ -182,6 +184,17 @@ function devPlaces() {
     const s = SERVICES.filter(b => b.kind === kind).sort((p, q) => Math.hypot(rel(p.x - px), rel(p.y - py)) - Math.hypot(rel(q.x - px), rel(q.y - py)))[0];
     if (s) out.push(['Landmarks', label, () => devAt(s.x, s.y + 0.15, -Math.PI / 2)]);
   }
+  const upstairs = doors.filter(d => d.sh && (d.sh.word === 'HOTEL' || d.sh.kind === SHOP_APTS && !homeAt(d.sh))).map(d => [near(px, py, d.x, d.y), d]).sort((p, q) => p[0] - q[0]);
+  for (const kind in LIFT_KINDS) { // (the lobby of the nearest building with each kind of lift, at its doors)
+    const cellOf = d => [Math.floor(worldCoord(d.x + Math.sign(d.nx) * 0.5)), Math.floor(worldCoord(d.y + Math.sign(d.ny) * 0.5))];
+    const hit = upstairs.find(([, d]) => { const c = cellOf(d); return SHOP[idx(...c)] === d.sh && (d.sh.word === 'HOTEL' ? 'hotel' : lobbyKind(...c)) === kind; });
+    if (!hit) continue;
+    const d = hit[1], cell = cellOf(d);
+    out.push(['Lifts', { apts: 'Apartments', hotel: 'Hotel', tower: 'Tower', freightlobby: 'Freight lift', bellelobby: 'Belle Époque lift' }[kind], () => {
+      devFree(); enterRoom(kind, { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, [ROOM_DEFS[kind].ex, 3.2, -Math.PI / 2]); }]);
+    const into = out.at(-1);
+    out.push(['Lifts', into[1] + ', a landing', () => { into[2](); const c = lobbyLift(); c.pos = c.dest = Math.max(1, c.n >> 1); c.open = 1; c.st = 'open'; enterLanding(room, c); }]);
+  }
   for (const d in DISTRICT_TITLE) { const sp = districtSpot(d); if (sp) out.push(['Districts', DISTRICT_TITLE[d].replace(/^the /, 'The '), () => devAt(...sp)]); }
   stations.forEach(s => out.push(['Subway stations', s.name, () => devAt(s.x - 0.25, s.y, 0)]));
   EL_STATIONS.forEach(s => out.push(['El stations', s.name, () => devAt(s.x, EL_Y + 0.12, Math.PI / 2)]));
@@ -193,7 +206,7 @@ function devPlaces() {
 }
 function devItems() {
   const out = [], KIND = { food: 'Food & meals', drink: 'Drinks', ingredient: 'Ingredients', fish: 'Fish', smoke: 'Smokes', drug: 'Drugs', gun: 'Guns', ammo: 'Ammunition', gear: 'Gear', toy: 'Toys', keys: 'Keys', junk: 'Fishing finds', wish: 'Fishing finds', cash: 'Fishing finds' };
-  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
+  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look','day'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
   const order = Object.values(KIND);
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }
@@ -235,7 +248,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -269,6 +282,7 @@ function openDev() {
       if (e.target.classList.contains('search')) { devFilter = e.target.value; devEl.querySelector('.body').innerHTML = devBody(); return; }
       const k = e.target.dataset.set, v = +e.target.value;
       if (k === 'money' && v >= 0) money = Math.round(v * 100) / 100;
+      if (k === 'wrong') { wrongWake(); wrong.level = v; wrong.base = Math.min(wrong.base, v); wrong.day = dayNum; e.target.nextElementSibling.textContent = v; }
       if (k === 'tod' && v >= 0 && v < 24) tod = v;
     });
     devEl.addEventListener('keydown', e => {

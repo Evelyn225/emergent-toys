@@ -196,7 +196,7 @@ function drawBoat3D(b, vx, vy, hx, hy, moving = 0) {
 }
 // the boats going round the bay: heading from where they'll be a moment from now
 function bayBoats() {
-  if(oceanFrozen())return; // laid up for winter
+  if(oceanFrozen()||dream)return; // laid up for winter
   for (const b of boats) {
     const p = boatAt(b, T), [vx, vy] = R(p.x, p.y);
     if (Math.abs(vx) > vis + 1 || Math.abs(vy) > vis + 1) continue;

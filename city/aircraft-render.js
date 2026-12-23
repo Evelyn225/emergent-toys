@@ -81,6 +81,7 @@ function drawTube(a_, b_, ra, rb, shade) {
 }
 const craftLight = (p, col, r = 0.03) => dot(p[0], p[1], p[2], r, (i, t, L) => { BG[i] = C(col, 14); return set(i, ' ', 0), true; });
 function drawAircraft() {
+  if (dream) return;
   for (const a of aircraft) {
     if (a === pilot && mode === 'air' && !chaseOn || a.sinkT != null && T - a.sinkT > 4) continue; // (you're in it, looking out; or it's under)
     const vx = rel(a.x - px), vy = rel(a.y - py), T_ = PLANE_TYPES[a.type];

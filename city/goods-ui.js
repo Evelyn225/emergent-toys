@@ -314,7 +314,7 @@ function drawHeldBig() {
   if (heldIsRod(it)) {
     const G = rodGeom(); drawBehindHand(G.cx, G.hy, G.hsz, () => drawFishingRod(it));
   } else {
-    const canopy = it.id === 'umbrella' && rain > .2 && mode !== 'room';
+    const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
     if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
     else {
@@ -502,9 +502,9 @@ function drawSparks(x,y,size){
 
 // ---- putting things down and picking them up: where you are decides where it lies
 // the place key for dropped things: '' outdoors (the street or a roof, told apart by height), the room's own key
-// indoors, null where you can't (a moving train, the el)
-const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train'
-  ? 'room:' + (room.cell ? room.cell.join(',') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
+// indoors, null where you can't (a moving train, the el, the extra floor)
+const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train' && !room.extra && !(room.floorNo % 1)
+  ? 'room:' + (room.cell ? room.cell.join(',') + (room.floorNo ? ',' + room.floorNo : '') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
 function dropHere() {
   const at = placeKey();
   if (!heldItem()) return;
@@ -560,6 +560,7 @@ const ITEM_SIZE = {
   lemon:.10,rawchicken:.26,mince:.20,bacon:.24,tofu:.14,
   fishstick:.30,fishsandwich:.18,grilledcheese:.16,toast:.14,homeburger:.14,skewers:.30,roastchicken:.32,
   ball:.22,umbrella:.85,newspaper:.40,flowers:.45,telescope:.27,camera:.12,harmonica:.10,scarf:.6,programme:.3,
+  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,
   jadebangle:.075,jadedragon:.18,sharkplush:.55,plushcat:.30,plushbear:.35,snowglobe:.12,
   sparklers:.28,pipe:.15,ammo:.13,knife:.22,joint:.10,
 
@@ -648,28 +649,29 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
   shopCtx = { title, stock, vendor };
-  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
+  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
   const rate = SELL_RATE[title], sells = rate ? inv.map((it, k) => { const p = sellPrice(it, rate), bin = binnable(it, rate);
     return `<button class="item" data-sell="${k}" ${p || bin ? '' : 'disabled'}><span class="k">${k < 9 ? '^' + (k + 1) : ''}</span><span data-preview-slot="${k}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${p ? fmt$(p) : bin ? 'bin it' : 'no'}</span></button>`; }).join('') || '<p class="sub" style="padding-left:18px">Nothing to sell.</p>' : '';
   const work = shiftHere();
   const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">about ${shiftEarns(work)}</span></button>` : '';
   showPanel(shopEl, `<h1>${title[0] + title.slice(1).toLowerCase()}</h1><p class="sub">${fmt$(money)} on you &middot; carrying ${inv.length}/${INV_SIZE}</p>
-    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
+    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
-  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-work]')) startShift(); };
+  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
   if(title==='BAIT & TACKLE')addFishingCompetitionShop();
 }
 function shopBuy(id) {
   const [ok, line] = buy(id);
-  say(line, 3);
+  say(ok && id !== 'tuesday' && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
   if (ok && /MACHINE/.test(shopCtx.title) && actx) sfxUse('vending');
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
-  openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
+  if (ok) backshopSold(id); // (backroom-shop-ui.js)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);
@@ -684,6 +686,7 @@ function startShift(ctx = shopCtx) { // (ctx null: straight from the counter, wi
   room.worked = true; if (shopEl) closeShop(); startGame(id, 'shift', room.word);
 }
 function openInventory() {
+  if (dream) return;
   invEl = invEl || panel('inventory');
   if (!invStyle) { const style = document.createElement('style'); style.textContent = `#inventory .carry-row { display:flex; align-items:center; gap:10px; } #inventory .carry-row > .item { flex:1; width:auto; min-width:0; } #inventory .quick-slot { display:flex; align-items:center; gap:4px; white-space:nowrap; color:rgba(255,255,255,0.3); } #inventory .quick-slot select { width:4.5em; padding:2px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.75); background:#08080a; font:inherit; } #inventory .quick-slot option { color:#fff; background:#08080a; } #inventory .drop { padding:2px 8px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.6); background:transparent; font:inherit; cursor:pointer; } #inventory .drop:hover, #inventory .drop:focus-visible { color:#fff; background:rgba(255,255,255,0.12); } @media (max-width:520px), (pointer:coarse) { #inventory .carry-row { display:grid; grid-template-columns:1fr auto; gap:4px 10px; margin:8px 0; } #inventory .carry-row > .item { grid-column:1 / -1; width:100%; } #inventory .quick-slot select { min-height:44px; } #inventory .drop { min-height:44px; min-width:64px; } }`; document.head.appendChild(style); invStyle = true; }
   const canDrop = placeKey() !== null;
@@ -734,6 +737,8 @@ function panelKey(e) {
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
+  if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
+  if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
     const n = /^Digit([1-9])$/.exec(e.code);
@@ -747,6 +752,7 @@ function panelKey(e) {
   if (shop && e.code === 'KeyJ' && shiftHere()) { startShift(); return true; }
   if (shop && n && e.shiftKey && SELL_RATE[shopCtx.title]) { shopSell(n[1] - 1); return true; }
   if (shop && n && shopCtx.stock[n[1] - 1]) { shopBuy(shopCtx.stock[n[1] - 1]); return true; }
+  if (shop && n && inBackrooms() && seized[n[1] - 1 - shopCtx.stock.length]) { backshopLost(n[1] - 1 - shopCtx.stock.length); return true; } // (lost property)
   if (!shop && n) { holdQuickSlot(n[1] - 1); openInventory(); return true; }
   if (!shop && e.code === 'KeyQ') { closeInventory(); useHeldItem(); return true; }
   if (!shop && e.code === 'KeyX') { dropHere(); openInventory(); return true; }
@@ -758,6 +764,7 @@ const HEADLINES = () => newsLines().length ? newsLines() : [...MARKET.news.slice
   'Local cat elected to community board', `Rents soar in ${pick(['Chinatown', 'the Brownstones', 'Midtown'])}`, 'Ambulance response times improve',
   'Record crowds at the waterfront', 'Fog to roll in this week, say forecasters', ...EVENTS.map(e => e[4])];
 function useHeldItem() {
+  if (dream) return;
   if(wanted.busted)return;
   if(emergencyHoseReady())return;
   if(furnishingPlacement){furnishingPlacement.a=mod(furnishingPlacement.a+Math.PI/2,TAU);return;}
@@ -774,7 +781,7 @@ function useHeldItem() {
   }
   const used=heldItem();
   const indoors=mode==='room'||mode==='el'||mode==='ferry'&&ferryRide&&ferryRide.u>FERRY_CABIN.aft&&ferryRide.u<FERRY_CABIN.front&&Math.abs(ferryRide.v)<FERRY_CABIN.side;
-  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: HEADLINES(),
+  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: used?.id === 'newspaper' ? (n => n ? [n] : HEADLINES())(policyPaper() || wrongPaper()) : HEADLINES(),
     water: mode==='ferry'&&!indoors || mode === 'walk' && (seaDist(px, py) < 1.2 || blockKind(Math.floor(px / 8), Math.floor(py / 8)) === 'park' && inPond(mod(px, 8), mod(py, 8), Math.floor(px / 8) & (NB - 1), Math.floor(py / 8) & (NB - 1), 0.4)) });
   if ((ITEMS[used?.id]?.kind==='drug' || used?.id==='joint') && sound) {updateDrugBuyer();saveGame();}
   if (line) say(line, Math.max(3, line.length / 20)); // (long enough to read)

@@ -223,7 +223,7 @@ function peeWitness() {
     if (kind === 'jail') { if (!pee.caught) { pee.caught = true; say('The guard bangs on the bars. "Use the toilet, animal."', 3); } return; }
     if (kind === 'aviary') return; // the keeper lets it go when you pee on the aviary floor
     if (inWc(px, py)) return; // in the bathroom: nobody's watching, and it's the right room at least
-    if (!k || room.burgled || homeRecord(room) || kind === 'hotelroom') return; // (your own place, or nobody here: your own business)
+    if (!k || room.burgled || homeRecord(room) || kind === 'hotelroom' || kind === 'backrooms' && Math.hypot(px - k[0], py - k[1]) > 8) return; // (your own place, or nobody here: your own business)
     const there = loos().length ? ' The toilet\'s RIGHT THERE.' : '';
     pee = null; leaveRoom();
     return say(`"Hey! HEY! Not in here!"${there} You're thrown out onto the street.`, 4);

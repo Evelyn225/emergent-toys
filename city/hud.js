@@ -169,7 +169,7 @@ const nearExit = () => {
 const nearLighthouse = () => mode === 'walk' && Math.hypot(rel(LIGHTHOUSE.x - px), rel(LIGHTHOUSE.y - py)) < LIGHTHOUSE.r + 0.12;
 // in your own place: which thing you're by (bed, closet, tv)
 const homeSpot = () => {
-  const s=room.def.spots;if(!s)return null;let best=null,bd=1.3;
+  const s=room.def.spots;if(!s||room.extra)return null;let best=null,bd=1.3;
   for(const k in s) {
     if(room.guestHome&&!['tv','terrace','stove','workshop'].includes(k))continue; // (a friend's place: their bed, closet and kitchen aren't yours to use, net.js)
     let d=Math.hypot(px-s[k][0],py-s[k][1]);
@@ -185,6 +185,8 @@ const homeSpot = () => {
 const nearKeeper = () => { if(room.keeperDead||room.evacuating)return false;const k = room.def.keeper; return k && Math.hypot(px - k[0], py - k[1]) < 2&&interactionClear(k[0],k[1],1.5); };
 function promptText() {
   if (mode === 'ride') return netRidePrompt(); // (in another player's car: net.js)
+  if (dream) return sleep ? '' : dreamPrompt(); // (bad-sleep-ui.js)
+  if (mode === 'room' && room.extra) return extraPrompt(); // (extra-floor-ui.js)
   if (chute) return chute.open ? '' : 'SPACE: pull the cord';
   if(furnishingPlacement){const p=furnishingCandidate();return p.ok?'E: place · Q: rotate · Esc: cancel':p.reason+' · Q: rotate · Esc: cancel';}
   const emergency=emergencyPrompt();if(emergency)return emergency;
@@ -208,6 +210,8 @@ function promptText() {
     if (room.kind === 'train') return room.dest == null
       ? 'Next stop?   ' + room.opts.map((s, n) => `${n + 1}: ${stations[s].name}`).join('   ')
       : room.rideT > 0 ? `Next stop: ${stations[room.dest].name}` : '';
+    if (room.kind === 'lift') return liftCarPrompt();
+    if (room.floorNo && !nearElevator()) return landingPrompt();
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) return 'E: up the stairs to the lamp room';
     if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? 'E: back down the stairs' : '';
@@ -216,7 +220,7 @@ function promptText() {
     if (room.kind === 'museum' && !room.burgled) { const m = museumPrompt(); if (m) return m; }
     const drIn = droppedHere();
     if (drIn) return `E: pick up the ${ITEMS[drIn.id].name}`;
-    if (nearElevator()) return room.kind==='courier'?'E: stairs to the courier roof':room.def.upPrompt||'E: elevator to the roof';
+    if (nearElevator()) return room.def.lift?liftPrompt():room.kind==='courier'?'E: stairs to the courier roof':room.def.upPrompt||'E: elevator to the roof';
     if (canBoard()) return 'E: board the train';
     if (room.kind === 'arcade') {
       const cab = nearCabinet();
@@ -239,6 +243,8 @@ function promptText() {
     if (room.kind === 'storage' && nearKeeper()) return `E: your storage unit (${stored.length} stored)`;
     if (room.kind === 'hospital' && nearKeeper() && needs.health < maxHealth() - 5) return `E: get patched up (${fmt$(NURSE_FEE)})`;
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
+    if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
+    if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
@@ -250,7 +256,8 @@ function promptText() {
     if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
     if (room && room.kind === 'cathedral') return 'E: back down the stairs';
     if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
-    return [onRoofLot() ? 'E: take the stairs down' : 'E: fire escape down', edge].filter(Boolean).join('   ');
+    const lift = liftRoofPrompt(); // (lift-view.js)
+    return [lift ?? (onRoofLot() ? room?.def.lift ? '' : 'E: take the stairs down' : 'E: fire escape down'), edge].filter(Boolean).join('   ');
   }
   if (mode === 'fair') return fairRidePrompt();
   if(mode==='ferry'||nearFerryTerminal())return ferryPrompt();
@@ -356,9 +363,9 @@ function minimapGeom() {
   return { fs, cw_, n, W, H, x0, y0 };
 }
 // the minimap's panel as [left, top] px, or null when it isn't up (map-directory.js keeps the waypoint tracker clear of it)
-const minimapCorner = () => !showMap || mode === 'room' ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
+const minimapCorner = () => !showMap || mode === 'room' || dream ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
 function minimap() {
-  if (!showMap || mode === 'room') return;
+  if (!showMap || mode === 'room' || dream) return;
   const { fs, cw_, n, W, H, x0, y0 } = minimapGeom(); g.font = fs + 'px monospace';
   g.fillStyle = 'rgba(0,0,0,0.82)'; g.fillRect(x0 - cw_ * 1.5, y0 - fs * 1.2, W + cw_ * 3, H + fs * 2.4);
   const ox = Math.floor(px), oy = Math.floor(py), tw = 2 * cw_;
@@ -472,7 +479,7 @@ function drawHudInformation(worldFS){
     : settings.help && mode === 'air' ? (PLANE_TYPES[pilot.type].heli ? 'R/F up & down | V: camera | E: get out (landed)' : 'MOUSE: fly | W/S throttle | V: camera | E: get out (stopped)')
     : settings.help && heldGun() ? 'hold right click: aim | R reload | Esc: pause, all controls'
     : settings.help && (mode === 'drive' || mode === 'taxi') ? 'Esc: pause, all controls' // (the car's own controls are in the prompt under it)
-    : settings.help ? firstStepsOn() ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
+    : settings.help ? firstStepsOn() || dream ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
   const help=CONTROLLER.active ? (settings.help?CONTROLLER.hint:'') : keyboardHelp;
   // on a phone the buttons take the top right: the text stays left of them, or, if that leaves it too little room (a
   // phone held upright), goes underneath them

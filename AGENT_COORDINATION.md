@@ -107,6 +107,46 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   Through the windscreen: owns `city/car-eject.js` (dom list, after actions.js). Hooks: main.js's `drive` calls
   `carEjectNote` in the car-hit and wall branches and `carEjectNow` at its end; the walk branch runs `carEjectStep`
   while `body.down`; moves.js's `eyeLift` takes off `carEjectEyeDrop()` and `stepBody` clears `body.down`.
+- **Lifts (Claude):** plan in `city/WEIRD_PLAN.md`. Owns `city/lift.js` (pure list) and `city/lift-render.js` (dom list, after
+  the lobbies' own files: it wraps each `liftWall`). Hooks: actions.js's `interact` calls `callLift`, `liftUse` and
+  `enterLift`, `leaveRoom` hands the car to `exitLift`, and `roofFromLobby` is the way onto any roof; main.js's `move`
+  calls `liftWalkIn` / `liftWalkOut` and the loop `stepLift`; hud.js's prompts; crime.js's `notePoliceRoofEntry` takes
+  `chased`; net-core.js's `netRoomKey`. A new lobby gets a lift by going in `LIFT_KINDS`. In tests, ride one with
+  `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof. The floors between: owns `city/landings.js`
+  (pure list) and `city/landings-render.js` (rooms `landing_<lobby>`, and the lift's buttons). A landing has
+  `room.floorNo`, which `placeKey` and `netRoomKey` add to the building's; goods-ui.js's `panelOpen` / `panelKey` know `liftEl`.
+- **Wrongness (Claude):** plan in `city/WEIRD_PLAN.md`. Owns `city/wrong.js` (pure list, after notoriety.js) and
+  `city/wrong-ui.js` (dom list). Anything odd asks `wrongMay(kind)` first and calls `wrongSpend(kind)` once it's happened.
+  Hooks: talk.js's `talkLine` / `roomTalkLine`, `enterBackrooms`, goods-ui.js's `shopBuy` and the newspaper, save.js's
+  `wrong`, main.js's loop (`stepWrong`), city-sprites.js (`drawWrong`), dev.js's Other tab (`wrongDev`).
+- **Continuance, the revival policy (Claude):** owns `city/policy.js` (pure list, after wrong.js) and `city/policy-ui.js` (dom
+  list, after the hospital's files: it wraps `ROOM_DEFS.hospital.props`). Your look at the moment is `playerLook()`, not
+  `playerAppearance`: read the first, write only the second. Hooks: `passOut`, `hospitalised(charge)`, `eyeLift`, talk.js,
+  the newspaper, `panelOpen` / `panelKey`, interactions.js (`policy-kiosk`), `sfxStep(.., late)`, save.js's `policy`, dev.js.
+- **The backrooms shop (Claude):** owns `city/backroom-shop.js` (pure list, after policy.js; adds its own `ITEMS`) and
+  `city/backroom-shop-ui.js` (dom list; sets `ROOM_DEFS.backrooms.keeper` and `.props`). Test for either umbrella with
+  `isUmbrella(it)`. An item's `label` is what a shop's list calls it. Hooks: goods.js's `buy` (kind `day`) and `useHeld`,
+  goods-ui.js's `openShop` / `shopBuy` / `panelKey`, `enterBackrooms` (`lostSort`), audio.js and car-radio.js (`quietNow`),
+  audio-mix.js (`backshop`), pee.js, save.js's `seized`, main.js's loop (`stepBackshop`), dev.js's Places.
+- **The lifts' doorway (Claude):** owns `city/lift-view.js` (dom list, after landings-render.js). The car's room is the lobby's
+  (or the landing's) metre for metre, shifted, so walking over the sill (`liftThrough`, first thing in `move`) changes nothing
+  on the screen; `a` and `pitch` are yours throughout. What's outside the open doors is the real place, drawn again into
+  buffers of its own (`liftViewDone`), so whatever you add to a lobby or a roof shows from the car without doing anything. On the
+  roof the lift is `liftHut`, by the middle of the building: solid (`roofFree`), and the only way back down in it. Light
+  and view distance for a place are `viewLight()` in state.js, split out of `env`.
+- **Bad sleep (Claude):** owns `city/bad-sleep.js` (pure list) and `city/bad-sleep-ui.js` (dom list). `dream` is set while
+  you're in one: `saveGame` refuses, main.js runs `stepDream` instead of the world's steps, and `interact`, `promptText`,
+  `leaveRoom` and `passOut` go to it first. A new way to act on the world with a key belongs behind `dreamKey`, and a new
+  thing that moves in the street should draw nothing while `dream` is set. Shop signs are drawn with `signWord(sh)`, not
+  `sh.word`. Hooks: `stepSleep`, figures.js, `drawVehicle`, `elTrains`, audio.js (`dreamMix`), save.js's `badSleep`, dev.js.
+- **The street in the backrooms (Claude):** owns `city/backrooms-street.js` (dom list). `room.street` is set for a visit that
+  has it, with `room.grid` ten rows longer than `BACKROOMS`. Hooks: `enterBackrooms`, `backroomsWall`, `interact`, dev.js.
+- **The extra floor (Claude):** owns `city/extra-floor.js` (pure list, after policy.js) and `city/extra-floor-ui.js` (dom
+  list). `car.extra` is the half floor a lift can stop at; `room.extra` marks the flat, which is a copy in
+  `room.guestHome` (or a hotel room). E in there goes to `extraUse` before anything else in `interact`: something new
+  that's used some other way has to check `room.extra` itself. `home.odd` (saved) lists what's turned up at home since;
+  `extraProps` draws it, never solid. Hooks: lift.js, lift-render.js, landings-render.js, `enterRoom`, `leaveRoom`,
+  `refreshFurnishedRoom`, `homeSpot`, `placeKey`, `netRoomKey`, `netHomeCell`, `netTeleportRoomData`, save.js, dev.js.
 - Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
   view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
   it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a

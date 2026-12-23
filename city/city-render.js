@@ -64,13 +64,13 @@ function belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL) {
   const fpB = Math.max(uStep, d / projY);
   if (homeBalconyDoorFacade(i,z,side,mx,my,wc,L,SHOP[k])) return;
   if (f.sign) {
-    const { center, letterW, bandH } = f.sign, half = (SHOP[k].word.length / 2 + 1) * letterW;
+    const { center, letterW, bandH } = f.sign, half = (signWord(SHOP[k]).length / 2 + 1) * letterW;
     if (Math.abs(wallAlong - center) < half && Math.abs(z - 0.36) < bandH / 2 + 0.007) {
       BG[i] = C(GRAY, 1);
       const gold = C(YEL, Math.max(L, night * 12));
       if (Math.abs(wallAlong - center) > half - 0.006 || Math.abs(z - 0.36) > bandH / 2 + 0.002) { BG[i] = C(YEL, 3 + Math.max(L * .2, night * 3)); return set(i, ' ', 0); } // its gilt border
       const textCenter = (Math.sign(u * wc) || 1) * (wc + rel(center - wc));
-      if (wallText(i, u, uStep, z, d, SHOP[k].word, textCenter, 0.36, letterW, bandH, gold, C(GRAY, 1))) return;
+      if (wallText(i, u, uStep, z, d, signWord(SHOP[k]), textCenter, 0.36, letterW, bandH, gold, C(GRAY, 1))) return;
       return set(i, ' ', 0);
     }
   }
@@ -183,12 +183,12 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     // a shop with fascia boards (shopfronts.js): its name once on each street face, on the board up close and painted
     // there further off (where a row can be taller than the band, so wallText decides which row carries it)
     const sf = z > 0.28 ? shopfrontFace(side, mx, my, h) : null, g = sf?.fascia;
-    if (g && archFasciaPainted(g, d) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (sf.start + g.width / 2), g.zc, g.cwid, g.band,
+    if (g && archFasciaPainted(g, d) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * (sf.start + g.width / 2), g.zc, g.cwid, g.band,
       C(sh.neon, open ? Math.max(L, night * 15 * Math.max(fog, 0.5)) : L * 0.5), C(GRAY, 1))) return;
     const fpG = Math.max(uStep, d / projY); // (a cell's footprint on the wall, for filtering the ground floor's detail)
     if (z > 0.32 && (sf || sh.kind === SHOP_SHUT)) { set(i, ' ', 0); shopWall(i, u, z, sty, L, fpG, sk); return; } // the wall beside the board (or where a shut-down shop's sign came down)
     if (z > 0.32) {
-      const w = sh.word, m = w.length + 3, p = mod(Math.floor(u * 10), m);
+      const w = signWord(sh), m = w.length + 3, p = mod(Math.floor(u * 10), m);
       // up close a letter spans many cells: draw it once, in the middle cell of its span
       const centered = (uStep >= 0.1 || oneCell((fract(u * 10) - 0.5) * 0.1, uStep)) && oneCell(z - 0.36, d / projY);
       const lvl = !open ? L * 0.5 : sh.kind === SHOP_APTS ? L : Math.max(L, night * 15 * Math.max(fog, 0.5)); // closed: sign off
@@ -292,7 +292,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     return brickFace(i, u, zz, BRICK, L, fpU, sk);
   }
   if (sty === 10) { // chinatown shophouse: balconies, red lanterns under the eaves, a tall vertical sign
-    const fu = fract(u * 1.25), w = sh.word, vs = Math.abs(fu - 0.5) < 0.06 && zz < 1.2 && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT;
+    const fu = fract(u * 1.25), w = signWord(sh), vs = Math.abs(fu - 0.5) < 0.06 && zz < 1.2 && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT;
     if (vs) { // vertical sign: the shop's name top to bottom, one cell per letter
       BG[i] = C(sh.neon, open ? 2 : 1);
       const q = (1.15 - zz) / 0.11, p = Math.floor(q);
@@ -1034,7 +1034,7 @@ function reflect() {
 
 const drops = Array.from({ length: 700 }, () => [Math.random(), Math.random(), 0.7 + Math.random() * 0.6]);
 function rainFx(dt) {
-  const under = heldItem() && heldItem().id === 'umbrella'; // the umbrella keeps most of it off
+  const under = isUmbrella(heldItem()); // the umbrella keeps most of it off
   const cabin=!freecam&&!chaseOn&&!bumperOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
   const roofed = quietPlaceCover(px,py,eye) || cabin || mode==='ferry'&&ferryRide&&ferryRide.u>-.98&&ferryRide.u<1.63&&Math.abs(ferryRide.v)<.46 || eye < ARCADE_Z && arcadeAt(px, py) || airportIndoors(px, py, eye) || mode === 'walk' && (shelterRoofAt(px, py, eye)||waterWeatherCoverAt(px,py,eye)); // covered ferry lounge, Shotengai, airport or a street shelter (kerb-fixtures.js)
   const n = roofed ? 0 : drops.length * rain * (under ? 0.3 : 1) | 0;

@@ -33,7 +33,7 @@ function talkLine(p) {
   if (Math.abs(rel(p.y - (EL_ROW * 8 + 1))) < 12) lines.push('That el train shakes my whole apartment.', 'You get used to the trains. Mostly.');
   if (cars.some(c => code(c) && Math.hypot(rel(c.x - p.x), rel(c.y - p.y)) < 25)) lines.push("Another siren. Hope everyone's okay.", 'Something going on round the corner?');
   lines.push('Hey.', 'Can I help you?', 'Nice evening for it.'.replace('evening', h < 12 ? 'morning' : h < 18 ? 'day' : 'evening'), ...newsGossip());
-  return pick(lines);
+  return wrongTalk(policyTalk(pick(lines)), p); // (wrong.js: nearly always what they were going to say)
 }
 
 // one favour at a time: show someone the way (escort), fetch them something from a street cart (fetch), find a dog (dog)
@@ -240,7 +240,7 @@ function roomTalkLine(kind, h = tod) {
   if (kind !== 'jail') lines.push(...newsGossip()); // (what's in the papers, and whether you look like it)
   let line = pick(lines);
   for (let k = 0; k < 4 && line === lastRoomLine; k++) line = pick(lines); // (not the same one twice running)
-  return (lastRoomLine = line);
+  return (lastRoomLine = kind === 'jail' ? line : wrongTalk(policyTalk(line)));
 }
 // who you'd be talking to: someone sitting or standing within reach, roughly in front, nearer than the counter
 function roomPerson() {

@@ -182,6 +182,7 @@ const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:j
 const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
 // which stream should be on now, or null: [who, tag, key, level, and where it is]
 function radioWanted() {
+  if (dream) return null;
   const inCar = inRadioCar();
   if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
   if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
@@ -283,7 +284,7 @@ function radioApply(force = false) {
     // a shop's ceiling speakers: no bass, no air, a honk in the middle, the room ringing a little
     g.lp.frequency.setTargetAtTime(Math.min(heard.cutoff, shop ? 5500 : 18000), now, 0.15);
     g.hp.frequency.setTargetAtTime(shop ? 280 : 20, now, 0.15); g.pk.gain.setTargetAtTime(shop ? 5 : 0, now, 0.15); g.wet.gain.setTargetAtTime(shop ? 0.2 : 0, now, 0.15);
-  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6, 0, 1);
+  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6 * (quietNow() ? 0 : 1), 0, 1);
   const on = radioAudible();
   if (on && (el.paused || force)) { const p = el.play(); if (p && p.catch) p.catch(() => {}); } // (refused before any click: the next frame after one)
   else if (!on && !el.paused) el.pause();

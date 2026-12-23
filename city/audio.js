@@ -169,8 +169,9 @@ const STEP = { ice: ['bandpass', 1500, .6, .1, .35, 100], stone: ['lowpass', 100
                tile: ['bandpass', 1300, 1, 0.05, 0.5, 95], carpet: ['lowpass', 380, 0.5, 0.06, 0.35, 0],
                snow: ['lowpass', 800, 0.6, 0.12, 0.5, 0], puddle: ['bandpass', 1700, 0.7, 0.16, 0.55, 70] };
 let stepSide = 1, iceBladeAudioT = -9;
-function sfxStep(surface, run) {
-  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + Math.random() * 0.01;
+let lastStepAt = -9;
+function sfxStep(surface, run, late = 0) {
+  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + late + Math.random() * 0.01;
   const g = lvl * (run ? 0.11 : 0.075) * (0.8 + Math.random() * 0.4);
   stepSide = -stepSide;
   burst(at, tail, [filt(type, f * (0.85 + Math.random() * 0.3), q), filt('lowpass', 2500)], g * 0.6, stepSide * 0.12);
@@ -400,7 +401,7 @@ function audioTick(dt) {
   if (!actx || actx.state !== 'running') return;
   tickWorkshopHum(); tickSmokeAlarm();
   const now = actx.currentTime, indoors = mode === 'room';
-  master.gain.setTargetAtTime(soundOn ? MASTER * settings.master ** 2 * 1.5 * (1 - fade) : 0, now, 0.3); // the world goes quiet as you fall asleep
+  master.gain.setTargetAtTime(soundOn && !quietNow() ? MASTER * settings.master ** 2 * 1.5 * (1 - fade) : 0, now, 0.3); // the world goes quiet as you fall asleep (or open a jar of it: backroom-shop.js)
   // the el: how close a moving train is, if you're by the el
   const elDist = Math.abs(rel(py - (EL_Y + 1))), trains = elTrains(T);
   const elNear = mode === 'room' ? 0 : clamp(1 - elDist / 7, 0, 1) *
@@ -410,13 +411,16 @@ function audioTick(dt) {
   if(mode==='room'&&room.kind==='conservatory')waterfall=clamp(1-Math.hypot(px-CONS_POOL.x,py-.8)/6.5,0,1);
   else if(worldReady&&mode!=='room')waterfall=clamp(1-near(px,py,627,190)/8,0,1);
   const record = homeRecordAudio(), serenade = courierSerenade();
-  const mix = audioMix({ stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
+  const backshop = backshopHeard();
+  const mix = audioMix({ backshop: backshop.gain, stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
     wilderness:worldReady&&!!wildIslandAt(...audioWorldPosition(mode,room,px,py)),ferryInside:mode==='ferry'&&ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46,ferryMoving:mode==='ferry'&&!ferryShip(ferryRide.id).stopped,
     seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
+  if (dream) dreamMix(mix); // (bad-sleep-ui.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
+    backshop.gain ? { bossa: backshop.pan } :
     serenade ? { bossa: soundDistanceProfile(rel(COURIER_NICO.x - px), rel(COURIER_NICO.y - py), 0, a).pan } : {};
   for (const k in beds) { tickBed(beds[k], mix[k] * LEVEL[k], dt); beds[k].pan.pan.setTargetAtTime(musicPan[k] || 0, now, 0.1); }
   beds.rain.lp.frequency.setTargetAtTime(indoors ? 450 : 18000, now, 0.3);
@@ -470,7 +474,7 @@ function audioTick(dt) {
         burst(now,.22,[filt('bandpass',brake?2300:1300,.6),filt('lowpass',4000)],(.006+speed*.022)*(brake?1.5:1),stepSide*.1);
       }
     } else if (moved < 1) stepAcc += moved / (mode === 'room' ? (run ? 1.0 : 0.75) : run ? 0.14 : 0.1);
-    if (stepAcc >= 1) { stepAcc = 0; sfxStep(surfaceAt(mode, room, px, py), run); }
+    if (stepAcc >= 1) { stepAcc = 0; const gap = clamp(T - lastStepAt, 0.2, 1); lastStepAt = T; sfxStep(surfaceAt(mode, room, px, py), run, policyLateSteps() ? gap / 2 : 0); } // (half a beat late: policy.js)
   }
   lastPos = footPos;
 }

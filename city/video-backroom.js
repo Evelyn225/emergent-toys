@@ -77,6 +77,7 @@ function videoRentalUse(t){
 }
 function videoTapeNearby(){
  if(mode!=='room'||!room)return false;
+ if(room.extra)return false;
  if(homeRecord(room))return homeSpot()==='tv';
  const tv=room.def.hotelAmenities?.tv;
  return room.kind==='hotelroom'&&!!tv&&near(px,py,...tv)<1.65;

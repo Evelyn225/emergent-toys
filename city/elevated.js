@@ -144,7 +144,7 @@ function elTrain(tr, k, t) {
            next: (from + (tr ? 1 : EL_STATIONS.length - 1)) % EL_STATIONS.length };
 }
 const elTrainKeys = () => worldReady ? [0] : [0,1];
-const elTrains = t => [0, 1].flatMap(tr => elTrainKeys().map(k => ({ tr, k, ...elTrain(tr, k, t) })));
+const elTrains = t => dream ? [] : [0, 1].flatMap(tr => elTrainKeys().map(k => ({ tr, k, ...elTrain(tr, k, t) })));
 // Sweep the player's body against each moving car, including crossings between frames and across the world seam.
 function elTrainImpact(from,to,t0,t1,height=.17) {
   const bottom=EL_TOP+.02,top=bottom+EL_H,radius=.025;

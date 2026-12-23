@@ -27,11 +27,16 @@ function saveGame() {
   if (citySaveBackupPending != null && keepCitySaveBackup(citySaveBackupPending)) {
     citySaveBackupPending = null; citySaveBlocked = false;
   }
-  if (citySaveBlocked || startingOver) return false;
+  if (citySaveBlocked || startingOver || dream) return false; // (dream: nothing in there's kept, bad-sleep.js)
   noteStreet();
   const items = list => list.map(it => ({ id: it.id, uses: it.uses, ...furnishingItemState(it), ...(it.kg ? { kg: it.kg } : {}), ...(it.q ? { q: it.q } : {}), ...(it.of ? { of: it.of } : {}) })); // (a catch's weight; a dish's quality, and the fish in it)
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
+    policy: policySave(), // (policy.js: only once you've had one)
+    seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
+    extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
+    badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
+    wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
@@ -74,7 +79,7 @@ function loadGame() {
   tags.length = 0; for (const t of d.tags || []) tags.push(t); reindexTags();
   paintLoad(d.paint); // (freehand spray paint: spray-paint.js)
   fishLog.caught = d.fish?.caught | 0; fishLog.best = d.fish?.best && ITEMS[d.fish.best.id] && Number.isFinite(d.fish.best.kg) ? { id: d.fish.best.id, kg: d.fish.best.kg } : null;
-  items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet);
+  items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet); items(d.seized, seized, INV_SIZE);
   fx.iceSkating = d.iceSkates === true && inv.some(it=>it.id==='iceskates');
   iceShore = null;
   tattoos.length = 0; for (const id of d.tattoos || []) if (ITEMS[id] && ITEMS[id].kind === 'tattoo' && !tattoos.includes(id)) tattoos.push(id);
@@ -83,6 +88,8 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
+  wrongLoad(d.wrong); extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
+  policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -94,7 +101,8 @@ function loadGame() {
   owned.homes.length = 0; for (const h of d.homes || []) {
     const cell = restoreHomeCell(h.cell, h.placeId);
     if (cell < 0 || ITEMS[h.kind]?.kind !== 'home') continue;
-    owned.homes.push({ ...h, cell,
+    const { odd, ...rest } = h;
+    owned.homes.push({ ...rest, cell, ...(extraOdd(odd).length ? { odd: extraOdd(odd) } : {}),
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
     workshop: restoreWorkshop(h.workshop,h.kind),

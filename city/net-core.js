@@ -45,7 +45,9 @@ const netCode = s => netClean(s, NET_CODE_MAX).toLowerCase().replace(/[^a-z0-9-]
 // its own, so two players are only in the same one if they came in by the same door.
 function netRoomKey(m = mode, r = room) {
   if (m !== 'room' || !r) return 'out';
+  if (r.extra || r.floorNo % 1) return 'extra:' + (net.selfId || '') + (r.extra ? ':in' : ''); // (extra-floor-ui.js: nobody else's)
   if (r.cell && ['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
+  if (r.kind === 'lift') return 'lift:' + (net.selfId || ''); // (everyone's in a car of their own: lift-render.js)
   if (r.kind === 'station') return 'station:' + r.st;
   if (r.kind === 'train') return 'train:' + r.st + ':' + (r.netBoard ??= Math.floor((dayNum * 24 + tod) * 20 / 45)); // (a carriage has no street door: the station it left and the shared 45-second arrival cycle)
   if (r.kind === 'stadium' || r.kind === 'terminal' || r.kind === 'lighthouse' || r.kind === 'lamproom') return r.kind + ':shared';
@@ -53,7 +55,7 @@ function netRoomKey(m = mode, r = room) {
   if (r.cell) {
     const cell = idx(Math.floor(r.cell[0]), Math.floor(r.cell[1])), sh = SHOP[cell];
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
-    return r.kind + ':site:' + site;
+    return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
   if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
   if(r.netDoorSite)return r.netDoorSite;

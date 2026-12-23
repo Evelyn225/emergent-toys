@@ -219,6 +219,7 @@ function citySpritesDraw() {
     else drawArt(...R(o.x, o.y), o.z, o.w, o.h, o.art, o.col);
   });
   drawGrandHotelDome();
+  drawLiftHut(); // (lift-view.js)
   for (const v of vendors) {
     if (!inView(rel(v.x - px), rel(v.y - py), 0.5)) continue;
     drawCart(v);
@@ -294,6 +295,7 @@ function citySpritesDraw() {
     const [vx, vy] = R(m.x, m.y);
     if (Math.abs(vx) < vis && Math.abs(vy) < vis) { figMotion(m); drawFigure(vx, vy, 0, 0.175, m._fx || 0, m._fy || 0, streetLook(m), m.dead?'dead':walkPose(m)); }
   }
+  drawWrong(R); drawDream(R);
   for (const m of people) if (!m.hidden) { // facing the way they last walked: from behind, their back (and their pockets)
     if (m.dead && sheeted(m)) drawSheet(m, ...R(m.x, m.y)); // (shot, and the paramedics are here: gun-ui.js)
     else if (m.down) drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, -m.down.fx, -m.down.fy, streetLook(m), downPose(m.down)); // (knocked down: flat on their back)
@@ -1154,6 +1156,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
   });
 }
 function drawVehicle(m, vx, vy, hx, hy) {
+  if (dream) return; // (bad-sleep-ui.js)
   const savedEye=eye,savedFrame=vehicleDrawFrame;
   const frame=carAirFrame(m,vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy,m.towed?towLiftSample(m):undefined)); // (in the air: at its height, nose along its path: vehicle-physics.js; on a tow truck's hook, that end up: tow-ui.js)
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)

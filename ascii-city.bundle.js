@@ -480,10 +480,13 @@ function env(dt) {
   const sunEl = Math.sin((tod - 6) / 12 * Math.PI);
   day = clamp(sunEl * 2.5 + 0.25, 0, 1); night = 1 - day; dusk = clamp(1 - Math.abs(sunEl) * 4, 0, 1);
   overcast = Math.max(rain, fogAmt, snow * 0.8);
-  amb = 0.35 + 0.65 * day * (1 - 0.35 * overcast) * (1 - 0.3 * storm) + flash() * 0.9;
-  vis = MAXD * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow) * (typeof telescopeActive === 'function' && telescopeActive() ? TELESCOPE_REACH : 1); // (through a telescope you see further: held-curios.js)
+  viewLight();
   lampsOn = clamp((night - 0.2) * 2 + fogAmt * 0.6 * day, 0, 1);
   litT = 0.62 + 0.33 * day; // fewer lit windows by day
+}
+function viewLight() { // how bright it is and how far you see, where you are
+  amb = 0.35 + 0.65 * day * (1 - 0.35 * overcast) * (1 - 0.3 * storm) + flash() * 0.9;
+  vis = MAXD * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow) * (typeof telescopeActive === 'function' && telescopeActive() ? TELESCOPE_REACH : 1); // (through a telescope you see further: held-curios.js)
   if (mode === 'room') { amb = (room.light ?? room.def.light) + flash() * 0.1; vis = room.def.vis ?? 40; } // (a shop broken into at night is dark) // a flicker through the windows
 }
 // Small authored street stories. Coordinates are chosen on the finished city;
@@ -1745,12 +1748,131 @@ function stepNeeds(dt, canFaint) {
 const fallHurt = m => m < 4 ? 0 : (m - 4) * 4.5;
 function hurt(n) { needs.health = Math.max(0, needs.health - n); return needs.health <= 0; }
 // after passing out: the hospital's done its bit
-function hospitalised() {
-  const bill = Math.min(MEDICAL_BILL, Math.max(0, money));
+function hospitalised(charge = MEDICAL_BILL) { // (charge: nothing, on a policy)
+  const bill = Math.min(charge, Math.max(0, money));
   money -= bill; needs.health = maxHealth(); needs.bladder = 10; needs.food = Math.max(needs.food, 50); needs.drink = Math.max(needs.drink, 50); needs.warned = '';
   return bill;
 }
 const refillNeeds = () => { needs.food = needs.drink = 100; needs.health = maxHealth(); needs.warned = ''; };
+// ===== lifts: the car, as a machine. It's at a floor (0 the lobby, n the roof) or between two, its doors open by 0..1.
+// Call it and it comes; press a floor and the doors shut, it goes, they open. lift-render.js has the car you ride in.
+// Pure: no room, no player, no drawing.
+const LIFT = {
+  storey: 3.3,          // metres a floor
+  doors: 0.8,           // seconds to open or shut
+  start: 2.5, floor: 0.25, max: 9, // a ride: this long, and this much more a floor, up to this
+  callMax: 3.5,         // the longest you wait for it to come
+  hold: 6,              // seconds the doors stay open with nobody by them
+};
+const liftFloors = height => Math.max(2, Math.round(height * 10 / LIFT.storey)); // (height in cells, as the map has it: the roof's number, counting up from 0)
+const liftLabel = (k, n) => k <= 0 ? 'L' : k >= n ? 'R' : String(k + 1);
+const liftNew = (n, at = 0) => ({ n, pos: clamp(at, 0, n), dest: clamp(at, 0, n), open: 0, st: 'idle', t: 0, len: 0, from: 0, calling: false });
+const liftRide = floors => Math.min(LIFT.max, LIFT.start + LIFT.floor * floors);
+// send it to floor k. calling: from outside, so it doesn't keep you waiting
+function liftSend(c, k, calling = false) {
+  if (c.st === 'moving') return false;
+  c.dest = k === c.extra ? k : clamp(Math.round(k), 0, c.n); c.calling = calling;
+  if (c.dest === c.pos) { if (c.st !== 'open') c.st = 'opening'; else c.t = 0; } else c.st = 'closing';
+  return true;
+}
+// a step. held: somebody's in the doorway. Returns 'shut', 'leave', 'arrive' or 'open' as each happens
+function liftStep(c, dt, held = false) {
+  if (c.st === 'closing') {
+    if (held && c.dest === c.pos) { c.st = 'opening'; return ''; } // (shutting on their own, and somebody's come)
+    c.open = Math.max(0, c.open - dt / LIFT.doors);
+    if (c.open > 0) return '';
+    if (c.dest === c.pos) { c.st = 'idle'; return 'shut'; }
+    const d = Math.abs(c.dest - c.pos);
+    c.st = 'moving'; c.t = 0; c.from = c.pos; c.len = c.calling ? Math.min(LIFT.callMax, 0.8 + LIFT.floor * d) : liftRide(d);
+    return 'leave';
+  }
+  if (c.st === 'moving') {
+    c.t += dt;
+    const k = clamp(c.t / c.len, 0, 1);
+    c.pos = c.from + (c.dest - c.from) * k * k * (3 - 2 * k);
+    if (k < 1) return '';
+    c.pos = c.dest; c.st = 'opening'; return 'arrive';
+  }
+  if (c.st === 'opening') {
+    c.open = Math.min(1, c.open + dt / LIFT.doors);
+    if (c.open < 1) return '';
+    c.st = 'open'; c.t = 0; return 'open';
+  }
+  if (c.st === 'open') { c.t = held ? 0 : c.t + dt; if (c.t > LIFT.hold) c.st = 'closing'; }
+  return '';
+}
+const liftDir = c => c.st === 'moving' ? Math.sign(c.dest - c.from) : 0;
+const liftReads = c => c.extra != null && (c.dest === c.extra || c.pos === c.extra) ? ' ' : liftLabel(Math.round(c.pos), c.n); // (c.extra: extra-floor.js. That one hasn't a name)
+// looking through an opening into a box of a room: from (u, z) in the opening (u across, from the box's middle), with
+// the ray going (su, sz) for each metre in. What it meets: 'back', 'left', 'right', 'floor' or 'ceil', how far in, and
+// where across and up
+function liftLook(u, z, su, sz, half, depth, h, mid = 0) {
+  let t = depth, face = 'back';
+  if (su < 0 && (-half + mid - u) / su < t) { t = (-half + mid - u) / su; face = 'left'; }
+  if (su > 0 && (half + mid - u) / su < t) { t = (half + mid - u) / su; face = 'right'; }
+  if (sz < 0 && -z / sz < t) { t = -z / sz; face = 'floor'; }
+  if (sz > 0 && (h - z) / sz < t) { t = (h - z) / sz; face = 'ceil'; }
+  return { face, t, u: u + su * t, z: z + sz * t };
+}
+// the lift's little house on the roof (lift-view.js), once you've been up in it: { x, y: the middle of its sill; c, s: the way
+// its doors face; z: the roof; lobby, car }. And whether (x, y) is in it, with your feet at that height
+let liftHut = null;
+function liftHutBlocks(x, y, feet) {
+  const h = liftHut; if (!h || feet < h.z - 0.05 || feet >= h.z + 0.27) return false;
+  const X = rel(x - h.x), Y = rel(y - h.y), along = X * h.c + Y * h.s, across = -X * h.s + Y * h.c;
+  return along < 0 && along > -0.215 && Math.abs(across) < 0.115;
+}
+// ===== landings: the floors between the lobby and the roof (lift.js goes to them, landings-render.js draws them).
+// A corridor with the lift at one end and a window at the other, and numbered doors down both sides. What's behind each
+// door, and what's been left outside it, comes from the building and the floor, so a landing's the same every time.
+// Pure: no room, no player, no drawing.
+// len: the corridor, in metres; at: how far along the doors are, on each side; w: how wide a door is
+const LANDINGS = {
+  apts: { len: 11, at: [3.4, 6.2, 9], w: 0.92 },
+  hotel: { len: 13, at: [3.2, 5.7, 8.2, 10.7], w: 0.92 },
+  tower: { len: 12, at: [4, 8.6], w: 1 },
+  freightlobby: { len: 12, at: [4.2, 8.6], w: 1.7 },
+  bellelobby: { len: 11, at: [3.8, 8], w: 1.3 },
+};
+const LANDING_W = 5; // cells across, walls and all
+// the doors of a floor. floor: as the lift counts, 0 the ground; site: a number for the building
+function landingDoors(kind, site, floor) {
+  const P = LANDINGS[kind], out = [];
+  P.at.forEach((y, k) => [-1, 1].forEach((side, s) => {
+    const n = k * 2 + s, r = hash(site, floor * 31 + n, 301);
+    out.push({ side, y, w: P.w, n, name: kind === 'hotel' ? `${floor + 1}${String(n + 1).padStart(2, '0')}` : `${floor + 1}${'ABCDEFGH'[n]}`,
+      mat: kind !== 'freightlobby' && hash(site, floor * 31 + n, 302) < (kind === 'hotel' ? 0 : 0.7), // (what's left outside, beside the door)
+      left: r < 0.12 ? 'parcel' : r < 0.22 ? (kind === 'hotel' ? 'tray' : 'shoes') : r < 0.32 && kind !== 'hotel' ? 'plant' : r < 0.4 ? 'papers' : '' });
+  }));
+  return out;
+}
+const landingLampOut = (site, floor) => hash(site, floor, 303) < 0.3 ? Math.floor(hash(site, floor, 304) * 3) : -1; // (which lamp's gone, or none)
+const LANDING_SAYS = {
+  any: ['"Wrong door."', '"Not today, thank you."', '"Who?"', '"Just leave it on the mat."', '"No, that\'s next door."', '"He moved out in June."', '"I\'m not dressed."', '"We\'re fine, thanks."', '"Is it about the water?"'],
+  night: ['"Do you know what time it is?"', '"Go to bed."', '"I\'m calling downstairs."'],
+  hotel: ['"We have towels."', '"I asked for no housekeeping."', '"The ice machine is on three."', '"Late checkout. I arranged it."'],
+  tower: ['"Deliveries go to the desk."', '"Did the desk send you up?"', '"I\'m on a call."'],
+  freightlobby: ['"Mind the paint, it\'s wet."', '"Use the loading side!"', '"It\'s open studio on Saturday. This isn\'t Saturday."'],
+  bellelobby: ['"Madame is resting."', '"We are not at home."', '"The piano lesson is at four."'],
+};
+const landingLate = hour => hour >= 23 || hour < 6;
+// anybody in, behind a door, at this hour
+const landingIn = (site, floor, n, day, hour) => hash(site + n * 7, floor * 131 + day * 9 + Math.floor(hour / 3), 305) < (landingLate(hour) ? 0.75 : hour >= 18 ? 0.65 : 0.35);
+// what you get for knocking. tries: how many times you've knocked on it already
+function landingAnswer(kind, site, floor, n, day, hour, tries = 0) {
+  if (!landingIn(site, floor, n, day, hour)) return tries === 1 ? 'Still nobody.' : 'No answer.';
+  const r = hash(site + n * 7, floor * 131 + day, 306);
+  if (tries === 0 && r < 0.4) return 'Somebody\'s in. They\'re not coming to the door.';
+  if (tries >= 2) return tries === 2 ? '"I can see you, you know."' : 'They\'ve turned the telly up.';
+  const says = landingLate(hour) ? LANDING_SAYS.night : [...LANDING_SAYS.any, ...(LANDING_SAYS[kind] || []), ...(LANDING_SAYS[kind] || [])]; // (its own lines come up twice as often)
+  return says[Math.floor(hash(site + n * 7, floor * 131 + day, 307 + tries) * says.length)];
+}
+// the lift's buttons: typing a floor's number. Returns [typed so far, the floor to go to or null]: it goes as soon as no
+// longer number could be a floor
+function liftType(typed, digit, n) {
+  let s = typed + digit; if (+s > n || +s < 1) s = +digit >= 1 && +digit <= n ? String(digit) : '';
+  return s && +s * 10 > n ? ['', +s - 1] : [s, null];
+}
 // ---- ascii sprites
 const pad = a => { const w = Math.max(...a.map(l => l.length)); return a.map(l => l.padEnd(w)); };
 const MIR = { '/': '\\', '\\': '/', '(': ')', ')': '(', '[': ']', ']': '[' };
@@ -1921,6 +2043,7 @@ const FIG_POSES = {
   // flat on their back (knocked down by a car: people.js), arms flung out, one knee up
   down: () => ({ seat: -1.2, legs: [[1.55, 0.2, 1.55, 0.15], [1.1, 0.35, 2.0, 0.25]], arms: [[-1.5, 0.9, -1.4, 0.8], [-1.4, 0.75, -1.5, 0.9]], lean: -1.5 }),
   // shot (gun.js): flat out and still, one arm flung wide, the other across them, legs crooked
+  asleep: () => ({ ...FIG_POSES.stand(), prone: true }), // (flat on their back, head the way they're not facing)
   dead: () => ({ ...FIG_POSES.stand(), prone: true, legs: [[.04,.08,.05,.08],[.06,-.08,.05,-.08]], arms: [[.18,.4,.15,.4],[.2,.65,.2,.65]] }),
 };
 // a pose key: 'stand', 'walk3', 'sit7' (seat height in pixels), 'dance2'
@@ -2424,6 +2547,7 @@ const FIG_MARK = []; FIG_MARK[FR.EYE] = 'o'; FIG_MARK[FR.MOUTH] = '-'; // (drawn
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
+  if (dream && mode !== 'room' && !dreamDrawing) return; // (nobody about: bad-sleep-ui.js)
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
   let spr, head = null;
   const sprite = dz => {
@@ -9490,7 +9614,7 @@ function talkLine(p) {
   if (Math.abs(rel(p.y - (EL_ROW * 8 + 1))) < 12) lines.push('That el train shakes my whole apartment.', 'You get used to the trains. Mostly.');
   if (cars.some(c => code(c) && Math.hypot(rel(c.x - p.x), rel(c.y - p.y)) < 25)) lines.push("Another siren. Hope everyone's okay.", 'Something going on round the corner?');
   lines.push('Hey.', 'Can I help you?', 'Nice evening for it.'.replace('evening', h < 12 ? 'morning' : h < 18 ? 'day' : 'evening'), ...newsGossip());
-  return pick(lines);
+  return wrongTalk(policyTalk(pick(lines)), p); // (wrong.js: nearly always what they were going to say)
 }
 
 // one favour at a time: show someone the way (escort), fetch them something from a street cart (fetch), find a dog (dog)
@@ -9697,7 +9821,7 @@ function roomTalkLine(kind, h = tod) {
   if (kind !== 'jail') lines.push(...newsGossip()); // (what's in the papers, and whether you look like it)
   let line = pick(lines);
   for (let k = 0; k < 4 && line === lastRoomLine; k++) line = pick(lines); // (not the same one twice running)
-  return (lastRoomLine = line);
+  return (lastRoomLine = kind === 'jail' ? line : wrongTalk(policyTalk(line)));
 }
 // who you'd be talking to: someone sitting or standing within reach, roughly in front, nearer than the counter
 function roomPerson() {
@@ -9850,7 +9974,7 @@ function elTrain(tr, k, t) {
            next: (from + (tr ? 1 : EL_STATIONS.length - 1)) % EL_STATIONS.length };
 }
 const elTrainKeys = () => worldReady ? [0] : [0,1];
-const elTrains = t => [0, 1].flatMap(tr => elTrainKeys().map(k => ({ tr, k, ...elTrain(tr, k, t) })));
+const elTrains = t => dream ? [] : [0, 1].flatMap(tr => elTrainKeys().map(k => ({ tr, k, ...elTrain(tr, k, t) })));
 // Sweep the player's body against each moving car, including crossings between frames and across the world seam.
 function elTrainImpact(from,to,t0,t1,height=.17) {
   const bottom=EL_TOP+.02,top=bottom+EL_H,radius=.025;
@@ -10329,13 +10453,16 @@ function audioMix(s) {
     if (k === 'pachinko') out.pachinko = 0.75;
     if (k === 'laundry') { out.fluorescent = 0.28; out.washers = 0.7; } // open all night, and somebody's always got a load in
     if (k === 'jail') out.fluorescent = 0.55;
-    if (k === 'backrooms') out.fluorescent = 1; // (nothing else in there but the lights)
+    if (k === 'backrooms') out.fluorescent = 1; // (nothing in there but the lights, and somewhere a shop: backroom-shop-ui.js)
+    if (k === 'backrooms') out.bossa = 0.55 * (s.backshop || 0);
     if (k === 'aviary') out.birds = 0.8;
     if (k === 'conservatory') out.birds = 0.16;
     if (k === 'conservatory') out.waterfall = s.waterfall || 0;
     if (k === 'aquarium') { out.aquarium = 0.9; out.waterSoft = 0.7; }
     if (k === 'lighthouse' || k === 'lamproom') { out.waves = 0.55; out.wind = k === 'lamproom' ? 0.5 : 0.15; out.city = 0; } // the sea all round
     if (k === 'train') out.rumble = 0.9;
+    if (s.room.floorNo) { out.city = 0.05; out.fluorescent = 0.3; }
+    if (k === 'lift') { out.city = 0.02; out.rumble = s.room.car?.st === 'moving' ? 0.3 : 0; out.fluorescent = 0.2; }
     if (k === 'cathedral') out.city = 0.015; // thick walls
     if (k === 'pachinko') out.arcade = 0; // the pachinko recording replaces the generic arcade bed
     if (k === 'cranes') out.arcade = 0.75;
@@ -10668,8 +10795,9 @@ function removeInventoryAt(k) {
   for (let s = 0; s < QUICK_SLOTS; s++) quickSlots[s] = quickSlots[s] === k ? -1 : quickSlots[s] > k ? quickSlots[s] - 1 : quickSlots[s];
   held = held < 0 ? -1 : held > k ? held - 1 : held === k ? clamp(k, 0, Math.max(0, inv.length - 1)) : held;
 }
-function holdQuickSlot(slot) { const k = quickSlots[slot]; if (k >= 0 && inv[k]) holdSlot(k); }
+function holdQuickSlot(slot) { if (dream) return; const k = quickSlots[slot]; if (k >= 0 && inv[k]) holdSlot(k); }
 function cycleQuickSlot(direction) {
+  if (dream) return; // (your hands are empty in there: bad-sleep-ui.js)
   const choices = [-1, ...quickSlots.filter(k => k >= 0 && inv[k])], at = choices.indexOf(held);
   held = choices[mod((at < 0 ? 0 : at) + direction, choices.length)];
 }
@@ -10741,6 +10869,7 @@ function buy(id) { // false + why, if you can't
   const it = ITEMS[id];
   if (it.kind === 'car' || it.kind === 'home') { const [x, y] = room && room.ret ? room.ret : [px, py]; return buyProperty(id, x, y); }
   if (it.kind === 'tattoo') return getTattoo(id);
+  if (it.kind === 'day') return backshopTuesday(); // (backroom-shop.js)
   if (it.kind === 'look') return pay(it.price) ? [true, `${it.line}${changeLook(it.look)} (${fmt$(it.price)})`] : [false, `A ${it.name} is ${fmt$(it.price)}. You can't afford it.`];
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
   if ((it.kind === 'gun' || it.kind === 'ammo') && wanted.stars > 0) return [false, '"Not with the police after you."'];
@@ -10765,8 +10894,8 @@ function getTattoo(id) {
   return [true, `${it.hours > 1 ? it.hours + ' hours' : 'An hour'} in the chair. The ${it.name}, ${it.where}. It stings, and it's perfect.${changeLook('tattoo')} (${fmt$(it.price)})`];
 }
 // what you could walk off with (not a car, a flat or somebody's needlework)
-const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo'].includes(ITEMS[id].kind)); // (nor what's under the counter)
-const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
+const stealable = stock => stock.filter(id => !['car', 'home', 'tattoo', 'look', 'gun', 'ammo', 'day'].includes(ITEMS[id].kind)); // (nor what's under the counter)
+const isHomeDecor = it => !!it && typeof ITEMS[it.id]?.kind==='string' && !['car','home','tattoo','look','pet','day'].includes(ITEMS[it.id].kind) && it.id!=='goldfish';
 const isFridgeItem = it => !!it && ITEMS[it.id] && ['food', 'drink', 'fish', 'ingredient'].includes(ITEMS[it.id].kind);
 function takeSlot(k) { // carried slot k out of your hands, still holding whatever you were holding
   const was = held, it = inv[k];
@@ -10833,6 +10962,7 @@ function useHeld(near) {
     const done = it.uses <= 0;
     if (done) removeHeld();
     if (d.clearsDrugEffects) return [(done ? 'You finish the milk.' : 'You sip the milk.') + ' Your vision clears.' + feel, 'sip'];
+    if (it.id === 'plaintin') return ['You eat all of it. You don\'t find out what it was.', 'bite'];
     if (it.id === 'fortunecookie') return [`You crack it open. The fortune reads: "${fortune()}"`, 'bite'];
     if (d.cooked) { const nm = dishName(it), q = it.q; return [(done ? `You finish the ${nm}.` : q === 'burnt' ? pick([`The ${nm} is burnt. You eat it anyway.`, `Crunchy. Black. ${cap(nm)}, technically.`]) : q === 'perfect' ? pick([`The ${nm} is exactly right.`, `You made this ${nm}, and it's good.`]) : `You take a bite of the ${nm}.`) + feel, 'bite']; }
     return [(done ? `You finish the ${d.name}.` : d.kind === 'food' ? `You take a bite of the ${d.name}.` : `You sip the ${d.name}.`) + feel,
@@ -10881,6 +11011,7 @@ function useHeld(near) {
     case 'ball':
       if (near.indoors) return ['Not in here.', null];
       kickBall(near.x, near.y, near.a); removeHeld(); return ['You punt the ball down the street.', 'kick'];
+    case 'ownumbrella': case 'quietjar': case 'liftbutton': return backshopUse(it, near); // (backroom-shop.js)
     case 'umbrella': return [near.rain > 0.3 ? 'You hold the umbrella up against the rain.' : 'You twirl the umbrella. It isn\'t raining.', null];
     case 'book': return [pick(BOOK_LINES), 'page'];
     case 'newspaper': return [`Headline: ${pick(near.headlines)}`, 'page'];
@@ -13156,7 +13287,7 @@ function lineOfSight(ax, ay, bx, by) {
 }
 const near = (ax, ay, bx, by) => Math.hypot(rel(ax - bx), rel(ay - by));
 // where the police think you are: out on the street, or (indoors) the door you went in by
-const crimePos = () => mode === 'room' && room && room.ret ? [room.ret[0], room.ret[1]] : [px, py];
+const crimePos = () => { const ret = mode === 'room' && room && (room.ret || room.lobby?.ret); return ret ? [ret[0], ret[1]] : [px, py]; }; // (a lift or a hotel room: the building's door)
 
 // ---- the police on foot: three on the beat round each police station, corner to corner along the sidewalks. A
 // corner is an intersection (ix, iy) and which of its four corners (qx, qy).
@@ -13355,9 +13486,9 @@ function roomSearchLead(dt) {
   return anySees;
 }
 const policeRoofHeight = (x, y) => typeof roofHeightAt === 'function' ? roofHeightAt(x, y) : Math.max(map[idx(Math.floor(x), Math.floor(y))], elDeckHeight(x,y), courierRoofHeight(x,y), belleRoofHeight(x, y), architectureRoofHeight(x, y), landmarkRoofHeight(x, y), pavilionRoofHeight(x, y), homeBalconyHeight(x, y));
-function notePoliceRoofEntry(x, y, ret = null) {
-  if (!wanted.stars || !(wanted.seen || roomCops.length || ret && near(wanted.lastX, wanted.lastY, ret[0], ret[1]) < 1)) return;
-  roofLead = { x, y, ret, targetX: x, targetY: y, arriveAt: T + (roomCops.length ? 1.2 : 3), count: Math.min(2, Math.max(1, wanted.stars)), arrived: false };
+function notePoliceRoofEntry(x, y, ret = null, chased = false) { // (chased: they were in the lobby with you when you got in the lift)
+  if (!wanted.stars || !(wanted.seen || chased || roomCops.length || ret && near(wanted.lastX, wanted.lastY, ret[0], ret[1]) < 1)) return;
+  roofLead = { x, y, ret, targetX: x, targetY: y, arriveAt: T + (chased || roomCops.length ? 1.2 : 3), count: Math.min(2, Math.max(1, wanted.stars)), arrived: false };
 }
 function roofPoliceSees(c) {
   const vx = rel(px - c.x), vy = rel(py - c.y), d = Math.hypot(vx, vy);
@@ -14020,6 +14151,420 @@ function newsGossip() {
   if (noto.level >= NOTO_INFAMOUS) out.push('You look a lot like that description in the paper. So does my cousin, to be fair.');
   return out;
 }
+// ===== wrongness: how far things have gone wrong round you, 0 to 100. Nobody in the city will ever admit to it, and
+// nothing in the game says it's there (dev tools aside). It's dormant till something wakes it (the backrooms, being
+// revived on a policy, or a bad night), goes up with what you do, and falls 4 a day, but never below `base`, which climbs a
+// quarter as fast: so it fades, and never quite goes.
+// What it does is small and rare. A day has one oddity in it, or none (two, past 50): wrongPlan says which, the same
+// all day, and each thing that could go odd asks wrongMay first and says wrongSpend once it has. Pure: wrong-ui.js has
+// the two you see in the street.
+const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
+const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js)
+const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep']);
+// each oddity, and the level it starts at
+const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
+let wrongForce = null, wrongEchoed = null, wrongHours = 0; // (wrongForce: dev tools asked for this one, now, whatever the level)
+
+function wrongSettle() { // the days since it was last looked at
+  const days = dayNum - wrong.day; wrong.day = dayNum;
+  if (days > 0) wrong.level = Math.max(wrong.base, wrong.level - WRONG_FADE * days);
+}
+function wrongAdd(kind) {
+  const up = WRONG_UP[kind]; if (!up || !wrong.woke && !WRONG_WAKES.has(kind)) return false;
+  wrongWake(); wrongSettle();
+  wrong.level = Math.min(100, wrong.level + up); wrong.base = Math.min(WRONG_BASE_MAX, wrong.base + up / 4);
+  return true;
+}
+function wrongWake() { if (!wrong.woke) { wrong.woke = true; wrong.day = dayNum; wrong.seed = 1 + Math.floor(Math.random() * 1e6); } }
+function wrongReset() { Object.assign(wrong, { level: 0, base: 0, woke: false, day: dayNum, visit: null, spent: { day: -1, kinds: [] }, paper: null }); wrongForce = wrongEchoed = null; wrongHours = 0; }
+// into the backrooms: the first time, and once a day after that
+function wrongBackrooms() {
+  if (wrong.visit === dayNum) return;
+  wrongAdd(wrong.visit == null ? 'backrooms' : 'backroomsAgain'); wrong.visit = dayNum;
+}
+// leaning on the cursed watch (hours: what it's just skipped)
+function wrongWatch(hours) {
+  if (!wrong.woke) return;
+  for (wrongHours += hours; wrongHours >= WRONG_WATCH_HOURS; wrongHours -= WRONG_WATCH_HOURS) wrongAdd('watch');
+}
+// what today has in it: up to two kinds, or (most days, while it's low) nothing
+function wrongPlan(day = dayNum) {
+  if (!wrong.woke) return [];
+  const at = wrong.level, s = wrong.seed;
+  if (hash(day, s, 401) > 0.25 + at / 125) return [];
+  const kinds = Object.keys(WRONG_ODD).filter(k => at >= WRONG_ODD[k] && k !== 'stare').map((k, i) => [hash(day * 13 + i, s, 403), k]).sort((p, q) => p[0] - q[0]).map(e => e[1]);
+  if (at >= WRONG_ODD.stare && hash(day, s, 402) < 0.2) kinds.unshift('stare'); // (a day in five)
+  return kinds.slice(0, at > 50 ? 2 : 1);
+}
+const wrongSpentToday = () => wrong.spent.day === dayNum ? wrong.spent.kinds : [];
+// not while you've something on: a chase, a race, a delivery, a game
+const wrongBusy = () => !!(wanted.stars || courierJob || typeof race !== 'undefined' && race || typeof game !== 'undefined' && game);
+function wrongMay(kind) {
+  if (wrongForce === kind) return true;
+  if (!wrong.woke || wrongBusy()) return false;
+  wrongSettle();
+  return !wrongSpentToday().includes(kind) && wrongPlan().includes(kind);
+}
+function wrongSpend(kind) {
+  if (wrongForce === kind) { wrongForce = null; return; } // (dev tools' don't count)
+  wrong.spent = { day: dayNum, kinds: [...wrongSpentToday(), kind] };
+}
+
+// ---- what people say. who: the one saying it; line: what they were going to say
+const WRONG_TALK = [
+  'You were taller on Tuesday.', 'Did you get the letter? No. Not yet, then.', 'You left your door open. I closed it.',
+  'You said that yesterday. Sorry. Go on.', 'That\'s not the coat you had on this morning.', 'We don\'t have to do this every day, you know.',
+  'My mother says hello. She\'s met you.', 'I was told you\'d be shorter.', 'Oh good, you\'re back. How was it?',
+  'They finished your building, then. The other one.', 'You\'re early. It\'s fine. Sit down.', 'I thought it was your turn to say something.',
+];
+function wrongTalk(line, who = null) {
+  if (wrongMay('talk') && (wrongForce === 'talk' || Math.random() < 0.35)) { wrongSpend('talk'); return WRONG_TALK[Math.floor(Math.random() * WRONG_TALK.length)]; }
+  if (who && wrongMay('echo')) { // the next person you talk to says just what this one did
+    if (wrongEchoed && wrongEchoed.who !== who && T - wrongEchoed.at < 180) { const said = wrongEchoed.line; wrongEchoed = null; wrongSpend('echo'); return said; }
+    wrongEchoed = { line, who, at: T };
+  }
+  return line;
+}
+// the small notices: one that's about you, and true. The same paper all day; null: nothing in it
+function wrongNotices() {
+  const out = [`A person with ${fmt$(money)} on them is asked to carry on as normal.`, `Correction: it was ${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][mod(dayNum - 1, 7)]} for everybody yesterday, including you.`];
+  if (inv.length) out.push(`Found: one ${ITEMS[inv[inv.length - 1].id].name}. The owner has it.`);
+  if (inv.length > 2) out.push(`Anyone carrying exactly ${inv.length} things need not come forward.`);
+  if (owned.homes.length) out.push('To the owner of the flat with the light on: it is off now.');
+  if (needs.food < 45) out.push('Somebody reading this has not eaten. It has been noticed.');
+  if (needs.health < 60) out.push(`Health of local person put at ${Math.round(needs.health)}. No further details.`);
+  if (wrong.visit != null) out.push('The wall has been repainted. Please stop using it.');
+  if (noto.level < 5) out.push('Nothing was reported about you yesterday. We did ask.');
+  return out;
+}
+function wrongPaper() {
+  if (wrong.paper?.day === dayNum && wrongForce !== 'paper') return Math.random() < 0.5 ? wrong.paper.line : null; // (you find it again, or you don't)
+  if (!wrongMay('paper')) return null;
+  const list = wrongNotices(); wrong.paper = { day: dayNum, line: list[Math.floor(Math.random() * list.length)] }; wrongSpend('paper');
+  return wrong.paper.line;
+}
+// over the counter, as you pay
+const WRONG_ORDER = ['"I put it aside for you this morning."', '"Same as tomorrow, then."', '"I\'d already rung it up."', '"You usually get two."'];
+function wrongOrder() {
+  if (!wrongMay('order')) return null;
+  wrongSpend('order'); return WRONG_ORDER[Math.floor(Math.random() * WRONG_ORDER.length)];
+}
+
+// ---- the save: nothing at all while it's dormant
+const wrongSave = () => wrong.woke ? { level: wrong.level, base: wrong.base, day: wrong.day, seed: wrong.seed, visit: wrong.visit, spent: wrong.spent, paper: wrong.paper } : undefined;
+function wrongLoad(d) {
+  wrongReset();
+  if (!d || typeof d !== 'object') return;
+  const num = (v, lo, hi, or) => Number.isFinite(v) ? clamp(v, lo, hi) : or;
+  wrong.woke = true; wrong.base = num(d.base, 0, WRONG_BASE_MAX, 0); wrong.level = num(d.level, wrong.base, 100, wrong.base);
+  wrong.day = Number.isInteger(d.day) ? d.day : dayNum; wrong.seed = num(d.seed, 1, 1e7, 1); wrong.visit = Number.isInteger(d.visit) ? d.visit : null;
+  if (Number.isInteger(d.spent?.day) && Array.isArray(d.spent.kinds)) wrong.spent = { day: d.spent.day, kinds: d.spent.kinds.filter(k => k in WRONG_ODD) };
+  if (Number.isInteger(d.paper?.day) && typeof d.paper.line === 'string') wrong.paper = { day: d.paper.day, line: d.paper.line.slice(0, 160) };
+}
+// ===== Continuance: cover for when you die. A kiosk in every hospital sells it by the week, and passOut (actions.js) is
+// the only thing that asks. With no plan it's the $80 bill and a hospital bed, as ever. With one there's no bill, and:
+// - Basic: you come to the next day as whoever was available. Another face (a layer over your own look, which is never
+//   written to: player-appearance.js), 12cm up or down, nobody's looking for you, and for a day people know you as them.
+// - Plus: as yourself, but for one thing: they get your name a letter wrong, or your footsteps come half a beat late.
+// - Premium: in your own bed, as yourself. Tomorrow's paper has a notice for somebody else, at the minute you woke.
+// What it left you with lasts till the next time. Each one is also wrongness (wrong.js). Pure: policy-ui.js has the
+// kiosk, waking up at home, and what's said.
+const POLICY_PLANS = { basic: { name: 'Basic', price: 5, wrong: 'revivedBasic' }, plus: { name: 'Plus', price: 40, wrong: 'revivedPlus' }, premium: { name: 'Premium', price: 150, wrong: 'revivedPremium' } };
+const POLICY_WEEK = 7, POLICY_HEIGHT = 0.12;
+// due: the day it's next charged; face: { look, tall, name } while you're somebody else; known: the day they take you for
+// them; off: Plus's one thing, 'name' or 'steps'; notice: { day, line } for the paper; letter: from the company, unread
+const policy = { plan: null, due: 0, face: null, known: -1, off: null, seed: 0, notice: null, letter: null };
+const policyReset = () => Object.assign(policy, { plan: null, due: 0, face: null, known: -1, off: null, seed: 0, notice: null, letter: null });
+const policyPick = (list, rnd = Math.random) => list[Math.floor(rnd() * list.length)];
+
+function policySign(plan) { // a week up front, whatever you had before
+  const p = POLICY_PLANS[plan];
+  if (!p || policy.plan === plan) return [false, 'You already have that one.'];
+  if (!pay(p.price)) return [false, `You can't afford ${p.name} (${fmt$(p.price)}).`];
+  policy.plan = plan; policy.due = dayNum + POLICY_WEEK;
+  return [true, `Continuance ${p.name}. You're covered.`];
+}
+function policyCancel() {
+  if (!policy.plan) return false;
+  policy.plan = null; return true;
+}
+function policySettle() { // the weekly charge; can't pay, it lapses
+  while (policy.plan && dayNum >= policy.due) {
+    const p = POLICY_PLANS[policy.plan];
+    if (!pay(p.price)) { policy.plan = null; policy.letter = 'A letter from Continuance: your plan has lapsed. They say take all the time you have.'; return; }
+    policy.due += POLICY_WEEK; policy.letter = `Continuance: ${fmt$(p.price)} for another week of ${p.name}.`;
+  }
+}
+
+// ---- dying. name: what people call you, if anybody knows it; shared: the clock's everybody's, so no day can go by.
+// Whatever last time left wears off. Returns { plan, skip } or, uncovered, null
+const POLICY_FIRST = ['Martin', 'Denise', 'Colin', 'Yolanda', 'Graham', 'Beatriz', 'Leonard', 'Priya', 'Stefan', 'Maureen', 'Tomas', 'Ingrid'];
+const POLICY_LAST = ['Halloran', 'Pruitt', 'Okafor', 'Lindqvist', 'Marsh', 'Delgado', 'Weller', 'Tanaka', 'Boyle', 'Szabo', 'Crane', 'Iqbal'];
+function policyRevive({ name = '', shared = false, rnd = Math.random } = {}) {
+  policySettle();
+  Object.assign(policy, { face: null, known: -1, off: null });
+  const plan = policy.plan; if (!plan) return null;
+  wrongAdd(POLICY_PLANS[plan].wrong);
+  if (plan === 'basic') {
+    policy.face = { look: policyFace(rnd), tall: rnd() < 0.5 ? -POLICY_HEIGHT : POLICY_HEIGHT, name: policyPick(POLICY_FIRST, rnd) };
+    policy.known = dayNum + (shared ? 0 : 1);
+    noto.level = 0; noto.lookDay = policy.known;
+  } else if (plan === 'plus') { policy.seed = Math.floor(rnd() * 1e6); policy.off = policyMisname(name) && rnd() < 0.5 ? 'name' : 'steps'; }
+  else policy.notice = { day: dayNum + 1, line: policyNotice(rnd) };
+  return { plan, skip: plan === 'basic' && !shared };
+}
+// somebody else entirely: never your own skin and hair both
+function policyFace(rnd) {
+  const n = k => Math.floor(rnd() * k), look = { custom: 1, hat: n(NET_COLOURS.length), top: n(NET_COLOURS.length), bot: n(3) };
+  for (const k in PLAYER_STYLE_CHOICES) look[k] = n(PLAYER_STYLE_CHOICES[k].length);
+  const own = typeof playerAppearance !== 'undefined' && playerAppearance || { skin: 2 };
+  if (look.skin === own.skin) look.skin = (look.skin + 1 + n(PLAYER_STYLE_CHOICES.skin.length - 1)) % PLAYER_STYLE_CHOICES.skin.length;
+  return netCheckLook(look);
+}
+function policyNotice(rnd) {
+  const m = Math.floor(tod * 60), h = Math.floor(m / 60) % 24, at = `${h % 12 || 12}:${String(m % 60).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
+  return `${policyPick(POLICY_LAST, rnd).toUpperCase()}, ${policyPick(POLICY_FIRST, rnd)}, ${24 + Math.floor(rnd() * 60)}. Suddenly, at ${at} yesterday. ${policyPick(['Had been well.', 'No flowers.', 'The family would like to know why.', 'Was only on the way to the shops.'], rnd)}`;
+}
+// a name with one letter gone to the next of its kind (Evelyn: Evilyn); '' if there's no name to get wrong
+function policyMisname(name, seed = policy.seed) {
+  const at = [...name].map((c, k) => k && /[a-z]/i.test(c) ? k : -1).filter(k => k > 0); if (at.length < 2) return '';
+  const k = at[seed % at.length], c = name[k].toLowerCase(), set = 'aeiou'.includes(c) ? 'aeiou' : 'bcdfghjklmnpqrstvwxyz', to = set[(set.indexOf(c) + 1) % set.length];
+  return name.slice(0, k) + (name[k] === c ? to : to.toUpperCase()) + name.slice(k + 1);
+}
+
+// ---- what it's left you with
+const policyLook = () => policy.face?.look || null;
+const policyTall = () => policy.face?.tall || 0;
+const policyLateSteps = () => policy.off === 'steps';
+const POLICY_KNOWN = [n => `${n}! You said you'd moved.`, n => `${n}? You look well. Better than well.`, n => `Morning, ${n}. How's the leg?`, n => `${n}, I still have your ladder.`,
+  n => `Hello, ${n}. Does your sister know you're out?`, n => `${n}! We were just talking about you. It was nothing.`];
+const POLICY_CALLED = [n => `Morning, ${n}.`, n => `It's ${n}, isn't it?`, n => `Take care, ${n}.`, n => `All right, ${n}?`];
+function policyTalk(line, name = null) { // (talk.js: what somebody was going to say)
+  if (policy.face && policy.known === dayNum && Math.random() < 0.6) return policyPick(POLICY_KNOWN)(policy.face.name);
+  if (policy.off === 'name' && Math.random() < 0.4) { const n = policyMisname(name ?? (typeof policyYourName === 'function' ? policyYourName() : '')); if (n) return policyPick(POLICY_CALLED)(n); }
+  return line;
+}
+// the notice, in the paper you're reading: the first time you open it, and now and then after that
+function policyPaper() {
+  const n = policy.notice; if (!n || n.day !== dayNum || n.read && Math.random() < 0.6) return null;
+  n.read = true; return n.line;
+}
+
+// ---- the save: nothing at all if you've never dealt with them
+const policySave = () => policy.plan || policy.face || policy.off || policy.notice ? { plan: policy.plan, due: policy.due, face: policy.face, known: policy.known, off: policy.off, seed: policy.seed, notice: policy.notice } : undefined;
+function policyLoad(d) {
+  policyReset(); if (!d || typeof d !== 'object') return;
+  if (Object.hasOwn(POLICY_PLANS, d.plan)) { policy.plan = d.plan; policy.due = Number.isInteger(d.due) ? Math.min(d.due, dayNum + POLICY_WEEK) : dayNum + POLICY_WEEK; }
+  if (d.face && typeof d.face === 'object') policy.face = { look: netCheckLook(d.face.look), tall: d.face.tall < 0 ? -POLICY_HEIGHT : POLICY_HEIGHT, name: POLICY_FIRST.includes(d.face.name) ? d.face.name : POLICY_FIRST[0] };
+  if (Number.isInteger(d.known)) policy.known = d.known;
+  if (d.off === 'name' || d.off === 'steps') policy.off = d.off;
+  if (Number.isInteger(d.seed) && d.seed >= 0) policy.seed = d.seed;
+  if (Number.isInteger(d.notice?.day) && typeof d.notice.line === 'string') policy.notice = { day: d.notice.day, line: d.notice.line.slice(0, 200), read: !!d.notice.read };
+}
+// ===== the extra floor: a button in the lift that isn't usually there, blank and unlit, between two real ones. It goes
+// to a landing with one door, ajar, and behind that is your flat, with you in it. You don't mind being walked in on.
+// This has when the button turns up, the one thing in there that isn't in your own flat (and is, from the next time
+// you go home), what the one who lives there is doing and what they say, and the save. Nothing here ever takes, moves or
+// uses anything of yours: the thing that's different is only ever added. Pure: extra-floor-ui.js has the flat.
+const EXTRA_FROM = 20, EXTRA_TO = 80, EXTRA_LOW = 0.04, EXTRA_HIGH = 0.15, EXTRA_GAP = 7; // (levels of wrongness; the chance a ride at each; days between)
+// day: when it last turned up; due: the lift button's been pressed, the next ride has it; owed: what's to change at home
+// the next time you're there; hotel: what's changed in your hotel room (you've no home to change)
+const extraFloor = { day: null, due: false, owed: null, hotel: [] };
+const extraChance = level => level < EXTRA_FROM ? 0 : EXTRA_LOW + (EXTRA_HIGH - EXTRA_LOW) * clamp((level - EXTRA_FROM) / (EXTRA_TO - EXTRA_FROM), 0, 1);
+// which floor it's between: a half, above the landing (or the lobby) under it
+const extraBetween = (n, r = Math.random()) => n < 3 ? 0.5 : 1.5 + Math.floor(r * (n - 2));
+const extraAt = c => c.extra != null && c.pos === c.extra;
+// once a ride, as you get in: does this one have it?
+function extraRoll(c, r = Math.random()) {
+  if (c.extra != null || c.rolled || c.n < 2 || wrongBusy()) return false;
+  c.rolled = true; wrongSettle();
+  const rested = extraFloor.day == null || dayNum - extraFloor.day >= EXTRA_GAP || dayNum < extraFloor.day;
+  if (!extraFloor.due && !(wrong.woke && rested && r < extraChance(wrong.level))) return false;
+  c.extra = extraBetween(c.n); c.visit = null; extraFloor.day = dayNum; extraFloor.due = false; return true;
+}
+// the car's off: to it, or that was your chance
+function extraLeft(c) { c.rolled = false; if (c.extra != null && c.dest !== c.extra) c.extra = null; }
+// a landing up there has one door, where one of the building's would be, and no number on it
+function extraDoors(kind, site, floor) {
+  const all = landingDoors(kind, site, Math.floor(floor)), D = all[Math.floor(hash(site, floor * 2, 311) * all.length)];
+  return [{ ...D, name: '', left: '', mat: false, ajar: true }];
+}
+
+// ---- the one thing that's different
+const EXTRA_THINGS = ['photo', 'plant', 'cat', 'chair'];
+const extraOdd = list => (Array.isArray(list) ? list : []).filter((k, i, all) => EXTRA_THINGS.includes(k) && all.indexOf(k) === i);
+// one you haven't got; null once you've had them all
+function extraThing(odd, pets = [], r = Math.random()) {
+  const left = EXTRA_THINGS.filter(k => !odd.includes(k) && !(k === 'cat' && pets.includes('petcat')));
+  return left.length ? left[Math.floor(r * left.length)] : null;
+}
+// you're home (home: your own record; null, a hotel room): it's changed here too
+function extraSettle(home) {
+  const owed = extraFloor.owed; if (!owed || owed.cell !== (home ? home.cell : null)) return false;
+  extraFloor.owed = null;
+  if (home) home.odd = extraOdd([...(home.odd || []), owed.thing]); else extraFloor.hotel = extraOdd([...extraFloor.hotel, owed.thing]);
+  return true;
+}
+
+// ---- the one who lives there
+const extraDoing = (hour, r = Math.random()) => hour >= 23 || hour < 7 ? 'asleep' : r < 0.1 ? 'asleep' : r < 0.55 ? 'washing' : 'telly';
+const EXTRA_SAYS = {
+  washing: ['"Oh, hello. Mind the floor, it\'s wet."', '"I\'ll be out of your way in a minute."', '"Your post came. I put it with mine."', '"Did you want the big pan? I\'m nearly done with it."'],
+  telly: ['"Hi. It\'s only just started."', '"Sit down if you like. Not there."', '"It\'s a repeat. You\'ll like the end."', '"Is it raining where you are?"'],
+  asleep: ['They\'re asleep. You sleep on that side too.', '"Mm. Leave the light."', 'They\'ve gone back to sleep.'],
+};
+const extraSays = (doing, k) => EXTRA_SAYS[doing][k % EXTRA_SAYS[doing].length];
+function extraFridge(list) {
+  if (!list?.length) return 'Nothing in it. Same as yours.';
+  const names = [...new Set(list.map(it => itemName(it)))], more = names.length - 2;
+  const said = more > 0 ? `${names[0]}, ${names[1]} and ${more} more` : names.join(' and ');
+  return `${said[0].toUpperCase()}${said.slice(1)}. Same as yours.`;
+}
+
+// ---- the lift button, from the shop in the backrooms (goods.js useHeld, by way of backshopUse)
+function extraPress() {
+  if (extraFloor.due) return ['It\'s already been pressed.', null];
+  extraFloor.due = true; removeHeld(); return ['You press it. It stays in.', 'click'];
+}
+
+// ---- the save: nothing till it's happened, or been bought
+const extraReset = () => Object.assign(extraFloor, { day: null, due: false, owed: null, hotel: [] });
+const extraSave = () => extraFloor.day != null || extraFloor.due ? { ...extraFloor, owed: extraFloor.owed && { ...extraFloor.owed }, hotel: extraFloor.hotel.slice() } : undefined;
+function extraLoad(d) {
+  extraReset(); if (!d || typeof d !== 'object') return;
+  extraFloor.day = Number.isInteger(d.day) ? d.day : null; extraFloor.due = d.due === true; extraFloor.hotel = extraOdd(d.hotel);
+  if (d.owed && EXTRA_THINGS.includes(d.owed.thing) && (d.owed.cell === null || Number.isInteger(d.owed.cell))) extraFloor.owed = { cell: d.owed.cell, thing: d.owed.thing };
+}
+// ===== bad sleep: now and then a night goes wrong. You wake at 7:00 in the bed you lay down in, and it takes a minute to
+// notice it isn't the morning. Nobody's about, the signs are nearly right, and the doors go to the wrong places. The way
+// out is to go back to sleep in the same bed, and its door has moved: it's behind whichever shop has your bed's name
+// over it. After three minutes any bed will do, and after five you wake up anyway.
+// A night is 1% at first, and that plus a fifth of your wrongness once that's awake (wrong.js); never twice in a week,
+// and never on your first three nights. Nothing done in there is kept: the game doesn't save while you're under
+// (save.js), and the ordinary night has already passed before it starts, so waking is only a matter of putting you back
+// in bed. Pure: this has the odds, the signs, where doors go and the save; bad-sleep-ui.js is the city with nobody in it.
+const BAD_SLEEP = { gap: 7, first: 7, anyBed: 180, wake: 300, find: 0.25 }; // (first: day 4's your first, so three nights in it's day 7)
+const badSleep = { night: null }; // the last one
+let dream = null; // while you're in one: see dreamBegin
+
+const badSleepChance = () => 0.01 + (wrong.woke ? wrong.level / 500 : 0);
+const sleepNight = (d = dayNum, t = tod) => t < 7 ? d - 1 : d; // (gone to bed after midnight: it's still last night)
+const badSleepRested = night => night >= BAD_SLEEP.first && (badSleep.night == null || night - badSleep.night >= BAD_SLEEP.gap);
+// as you drop off (before the clock moves): is it tonight?
+function badSleepRoll(r = Math.random()) {
+  if (typeof net !== 'undefined' && net.on || wrongBusy()) return false; // (everybody's street, or you've something on)
+  wrongSettle();
+  return badSleepRested(sleepNight()) && r < badSleepChance();
+}
+// you've woken from it: it counts, and that's today's oddity
+function badSleepOver(night) {
+  badSleep.night = night;
+  wrongAdd('sleep'); wrong.spent = { day: dayNum, kinds: Object.keys(WRONG_ODD) };
+}
+
+// ---- the signs. Worked out once each as you see them; the shops themselves don't change
+const dreamHash = (sh, n) => { let h = 7; for (const c of sh.word) h = h * 31 + c.charCodeAt(0) & 0xffffff; return hash(h, dream.seed, n); };
+// two letters in the middle changed round (ones that differ, or there's nothing to see)
+function dreamSwap(word, r) {
+  const at = []; for (let k = 1; k < word.length - 2; k++) if (word[k] !== word[k + 1] && word[k] !== ' ' && word[k + 1] !== ' ') at.push(k);
+  if (!at.length) return word;
+  const k = at[Math.floor(r * at.length)]; return word.slice(0, k) + word[k + 1] + word[k] + word.slice(k + 2);
+}
+function dreamWord(sh) {
+  let w = dream.words.get(sh); if (w != null) return w;
+  const r = dreamHash(sh, 411), other = dream.names.filter(n => n !== sh.word && n.length <= sh.word.length + 1);
+  w = sh === dream.way?.sh ? dream.sign : sh.kind === SHOP_SHUT ? sh.word
+    : r < 0.4 && sh.kind !== SHOP_APTS && other.length ? other[Math.floor(dreamHash(sh, 412) * other.length)] : r < 0.85 ? dreamSwap(sh.word, dreamHash(sh, 413)) : sh.word;
+  dream.words.set(sh, w); return w;
+}
+const signWord = sh => dream ? dreamWord(sh) : sh.word; // (what's drawn: city-render.js, architecture-render.js)
+
+// ---- the doors (ROOM_FOR, which room a shop has, is rooms.js's). Never the room it ought to be; one in five or so has a bed in it
+const DREAM_ROOMS = ['aquarium', 'laundry', 'bank', 'barber', 'petshop', 'florist', 'cinema', 'gym', 'books', 'arcade', 'apts', 'walkup', 'bellelobby', 'tailor', 'antiques', 'pharmacy', 'bodega', 'karaoke', 'storage'];
+const DREAM_BEDS = ['hotelroom', 'hospital'];
+function dreamRoom(sh) {
+  let k = dream.rooms.get(sh); if (k) return k;
+  if (sh === dream.way?.sh) return 'bed';
+  const list = (dreamHash(sh, 414) < 0.22 ? DREAM_BEDS : DREAM_ROOMS).filter(n => n !== ROOM_FOR[sh.word]);
+  k = list[Math.floor(dreamHash(sh, 415) * list.length)];
+  dream.rooms.set(sh, k); return k;
+}
+// going back to sleep: true, or why not
+const dreamSleepy = own => own ? dream.out || 'You\'ve only just got up.' : dream.t >= BAD_SLEEP.anyBed || 'Not your bed.';
+
+// ---- one thing in your bag, now and then
+const DREAM_FINDS = ['duck', 'candy', 'fortunecookie', 'luckycoin', 'redstring', 'postcard', 'plaintin'];
+function dreamFind(r = Math.random(), which = Math.random()) {
+  if (r >= BAD_SLEEP.find || inv.length >= INV_SIZE) return null;
+  const id = DREAM_FINDS[Math.floor(which * DREAM_FINDS.length)]; carryItem({ id, uses: ITEMS[id].uses }); return id;
+}
+
+// ---- the save: nothing till you've had one
+const badSleepSave = () => badSleep.night == null ? undefined : { night: badSleep.night };
+function badSleepLoad(d) { dream = null; badSleep.night = Number.isInteger(d?.night) ? d.night : null; }
+// ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
+// hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
+// What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
+// lift, and next Tuesday.
+// And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
+// extra-floor.js.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
+Object.assign(ITEMS, {
+  ownumbrella: { name: 'umbrella (yours)', label: 'your umbrella', price: 4, kind: 'gear' },
+  plaintin: { name: 'unlabeled tin', label: 'tin, no label', price: 2, kind: 'food', uses: 1, fill: 100 },
+  quietjar: { name: 'jar of quiet', label: 'quiet, 1 jar', price: 15, kind: 'toy', uses: 1 },
+  liftbutton: { name: 'lift button', label: 'lift button', price: 60, kind: 'toy', uses: 1 }, // (extra-floor.js)
+  tuesday: { name: 'Tuesday', price: 200, kind: 'day' }, // (nothing to carry: it's Tuesday)
+});
+const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tuesday'];
+const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
+// 9 to 5, Monday to Friday
+const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
+// (a day can't be sold when the clock is everybody's)
+const backshopStock = (shared = typeof netClockShared === 'function' && netClockShared()) => BACKSHOP_STOCK.filter(id => id !== 'tuesday' || !shared);
+
+// ---- Tuesday: the next one, 9:00, and never today's
+function backshopTuesday() {
+  if (typeof netClockShared === 'function' && netClockShared()) return [false, '"We don\'t have one in."'];
+  if (wrongBusy()) return [false, '"Finish what you\'re doing first."'];
+  if (!pay(ITEMS.tuesday.price)) return [false, `Tuesday is ${fmt$(ITEMS.tuesday.price)}. You can't afford it.`];
+  dayNum += mod(1 - mod(dayNum, 7), 7) || 7; tod = 9;
+  return [true, 'It\'s Tuesday.'];
+}
+
+// ---- the jar: a minute with no sound in it at all (audio.js and car-radio.js ask)
+const QUIET_T = 60;
+let quietUntil = -1;
+const quietNow = () => T < quietUntil && quietUntil - T <= QUIET_T;
+// using what you bought (goods.js useHeld)
+function backshopUse(it, near) {
+  if (it.id === 'ownumbrella') {
+    if (near.rain > 0.3) return ['You hold your umbrella up against the rain.', null];
+    const name = typeof policyYourName === 'function' ? policyYourName() : '';
+    return [name ? `The tag says ${name}, in your handwriting.` : 'The tag has your name on it, in your handwriting.', null];
+  }
+  if (it.id === 'quietjar') { quietUntil = T + QUIET_T; removeHeld(); return ['You open the jar.', null]; }
+  if (it.id === 'liftbutton') return extraPress();
+  return null;
+}
+
+// ---- lost property: the best three things from the last time they emptied your pockets (crime.js: seized). They keep
+// no more than that, so it's gone through as you come in
+const LOST_MAX = 3;
+const lostWorth = it => ITEMS[it.id].price || 0;
+const lostPrice = it => Math.max(0.25, Math.round(lostWorth(it) * 2) / 4);
+function lostSort() {
+  const keep = seized.filter(it => ITEMS[it.id] && lostWorth(it) > 0).sort((p, q) => lostWorth(q) - lostWorth(p)).slice(0, LOST_MAX);
+  seized.length = 0; seized.push(...keep);
+}
+function lostBuy(k) {
+  const it = seized[k]; if (!it) return [false, 'Nothing there.'];
+  const p = lostPrice(it), name = itemName(it);
+  if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
+  if (!pay(p)) return [false, `They want ${fmt$(p)} for it. You can't afford that.`];
+  seized.splice(k, 1); carryItem(it);
+  return [true, `You buy back ${/^the /.test(name) ? name : `your ${name}`}. (${fmt$(p)})`];
+}
 let courierJob = null;
 // best: fastest delivery per route id. A completed route unlocks any route that names it.
 let courierRecords = { trips:0, earned:0, best:{}, failed:0 };
@@ -14391,7 +14936,7 @@ const camHasHome = () => typeof owned !== 'undefined' && owned.homes.length > 0;
 
 // each frame (main.js): you through a camera too fast; and the post at home
 function stepSpeedCams() {
-  const home = mode === 'room' && typeof homeRecord === 'function' && !!homeRecord(room);
+  const home = mode === 'room' && typeof homeRecord === 'function' && !room.extra && !!homeRecord(room);
   if (home && !camHome && camFines.owed.length) camOpenPost(); // (once each time you come in)
   camHome = home;
   if (mode !== 'drive' || !me || me.wrecked) { avgRun = null; return null; }
@@ -17407,7 +17952,9 @@ const netCode = s => netClean(s, NET_CODE_MAX).toLowerCase().replace(/[^a-z0-9-]
 // its own, so two players are only in the same one if they came in by the same door.
 function netRoomKey(m = mode, r = room) {
   if (m !== 'room' || !r) return 'out';
+  if (r.extra || r.floorNo % 1) return 'extra:' + (net.selfId || '') + (r.extra ? ':in' : ''); // (extra-floor-ui.js: nobody else's)
   if (r.cell && ['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
+  if (r.kind === 'lift') return 'lift:' + (net.selfId || ''); // (everyone's in a car of their own: lift-render.js)
   if (r.kind === 'station') return 'station:' + r.st;
   if (r.kind === 'train') return 'train:' + r.st + ':' + (r.netBoard ??= Math.floor((dayNum * 24 + tod) * 20 / 45)); // (a carriage has no street door: the station it left and the shared 45-second arrival cycle)
   if (r.kind === 'stadium' || r.kind === 'terminal' || r.kind === 'lighthouse' || r.kind === 'lamproom') return r.kind + ':shared';
@@ -17415,7 +17962,7 @@ function netRoomKey(m = mode, r = room) {
   if (r.cell) {
     const cell = idx(Math.floor(r.cell[0]), Math.floor(r.cell[1])), sh = SHOP[cell];
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
-    return r.kind + ':site:' + site;
+    return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
   if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
   if(r.netDoorSite)return r.netDoorSite;
@@ -18200,13 +18747,13 @@ function belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL) {
   const fpB = Math.max(uStep, d / projY);
   if (homeBalconyDoorFacade(i,z,side,mx,my,wc,L,SHOP[k])) return;
   if (f.sign) {
-    const { center, letterW, bandH } = f.sign, half = (SHOP[k].word.length / 2 + 1) * letterW;
+    const { center, letterW, bandH } = f.sign, half = (signWord(SHOP[k]).length / 2 + 1) * letterW;
     if (Math.abs(wallAlong - center) < half && Math.abs(z - 0.36) < bandH / 2 + 0.007) {
       BG[i] = C(GRAY, 1);
       const gold = C(YEL, Math.max(L, night * 12));
       if (Math.abs(wallAlong - center) > half - 0.006 || Math.abs(z - 0.36) > bandH / 2 + 0.002) { BG[i] = C(YEL, 3 + Math.max(L * .2, night * 3)); return set(i, ' ', 0); } // its gilt border
       const textCenter = (Math.sign(u * wc) || 1) * (wc + rel(center - wc));
-      if (wallText(i, u, uStep, z, d, SHOP[k].word, textCenter, 0.36, letterW, bandH, gold, C(GRAY, 1))) return;
+      if (wallText(i, u, uStep, z, d, signWord(SHOP[k]), textCenter, 0.36, letterW, bandH, gold, C(GRAY, 1))) return;
       return set(i, ' ', 0);
     }
   }
@@ -18319,12 +18866,12 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     // a shop with fascia boards (shopfronts.js): its name once on each street face, on the board up close and painted
     // there further off (where a row can be taller than the band, so wallText decides which row carries it)
     const sf = z > 0.28 ? shopfrontFace(side, mx, my, h) : null, g = sf?.fascia;
-    if (g && archFasciaPainted(g, d) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (sf.start + g.width / 2), g.zc, g.cwid, g.band,
+    if (g && archFasciaPainted(g, d) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * (sf.start + g.width / 2), g.zc, g.cwid, g.band,
       C(sh.neon, open ? Math.max(L, night * 15 * Math.max(fog, 0.5)) : L * 0.5), C(GRAY, 1))) return;
     const fpG = Math.max(uStep, d / projY); // (a cell's footprint on the wall, for filtering the ground floor's detail)
     if (z > 0.32 && (sf || sh.kind === SHOP_SHUT)) { set(i, ' ', 0); shopWall(i, u, z, sty, L, fpG, sk); return; } // the wall beside the board (or where a shut-down shop's sign came down)
     if (z > 0.32) {
-      const w = sh.word, m = w.length + 3, p = mod(Math.floor(u * 10), m);
+      const w = signWord(sh), m = w.length + 3, p = mod(Math.floor(u * 10), m);
       // up close a letter spans many cells: draw it once, in the middle cell of its span
       const centered = (uStep >= 0.1 || oneCell((fract(u * 10) - 0.5) * 0.1, uStep)) && oneCell(z - 0.36, d / projY);
       const lvl = !open ? L * 0.5 : sh.kind === SHOP_APTS ? L : Math.max(L, night * 15 * Math.max(fog, 0.5)); // closed: sign off
@@ -18428,7 +18975,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
     return brickFace(i, u, zz, BRICK, L, fpU, sk);
   }
   if (sty === 10) { // chinatown shophouse: balconies, red lanterns under the eaves, a tall vertical sign
-    const fu = fract(u * 1.25), w = sh.word, vs = Math.abs(fu - 0.5) < 0.06 && zz < 1.2 && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT;
+    const fu = fract(u * 1.25), w = signWord(sh), vs = Math.abs(fu - 0.5) < 0.06 && zz < 1.2 && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT;
     if (vs) { // vertical sign: the shop's name top to bottom, one cell per letter
       BG[i] = C(sh.neon, open ? 2 : 1);
       const q = (1.15 - zz) / 0.11, p = Math.floor(q);
@@ -19170,7 +19717,7 @@ function reflect() {
 
 const drops = Array.from({ length: 700 }, () => [Math.random(), Math.random(), 0.7 + Math.random() * 0.6]);
 function rainFx(dt) {
-  const under = heldItem() && heldItem().id === 'umbrella'; // the umbrella keeps most of it off
+  const under = isUmbrella(heldItem()); // the umbrella keeps most of it off
   const cabin=!freecam&&!chaseOn&&!bumperOn&&((me&&(mode==='drive'||mode==='taxi'))||(pilot&&mode==='air'));
   const roofed = quietPlaceCover(px,py,eye) || cabin || mode==='ferry'&&ferryRide&&ferryRide.u>-.98&&ferryRide.u<1.63&&Math.abs(ferryRide.v)<.46 || eye < ARCADE_Z && arcadeAt(px, py) || airportIndoors(px, py, eye) || mode === 'walk' && (shelterRoofAt(px, py, eye)||waterWeatherCoverAt(px,py,eye)); // covered ferry lounge, Shotengai, airport or a street shelter (kerb-fixtures.js)
   const n = roofed ? 0 : drops.length * rain * (under ? 0.3 : 1) | 0;
@@ -21089,7 +21636,7 @@ function brownstoneFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) {
     const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 10) : L * 0.5, walkUp = f.front && sh.kind === SHOP_APTS;
     const mid = walkUp ? f.start + f.spacing * 0.76 : f.start + (f.end - f.start) / 2, cwid = walkUp ? Math.min(g.cwid, f.spacing * 0.6 / sh.word.length) : g.cwid;
-    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * mid, g.zc,
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * mid, g.zc,
       cwid, g.band, C(STONE, signLight), C(base, 2))) return; // (up close, the fascia board carries it)
   }
   if (corner < 0.07 || Math.abs(Math.abs(local) - f.spacing / 2) < 0.025) { // quoins and the party piers: blocks a course apart, their joints filtered
@@ -21144,7 +21691,7 @@ function downtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
   BG[i] = C(stone ? base : b.sty === 1 ? BLUE : GRAY, stone ? 2 + L * 0.3 : 0.6 + day * 0.7);
   if (z > .28 && z < .5 && architectureSignedFace(f, sh) && !canopyNumberShown(f)) { // (before the band course: the lettering's top runs up into it)
     const g = architectureSignSpec(b, f, sh), signLight = shopLit(sh) ? Math.max(L, night * 14) : L * 0.5;
-    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, sh.word, (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
+    if ((!f.fascia || archFasciaPainted(g, d)) && wallText(i, u, uStep, z, d, signWord(sh), (Math.sign(u * wc) || 1) * (f.start + width / 2), g.zc,
       g.cwid, g.band, C(sh.neon, signLight), C(GRAY, 1))) return;
   }
   if (f.height - z < 0.065 || Math.abs(z - 0.42) < 0.025 || onPodium && podium - z < 0.06) { BG[i] = C(b.sty === 14 ? STONE : GRAY, 2 + L * 0.32); return set(i, ' ', 0); } // the parapet and band courses
@@ -21194,8 +21741,8 @@ const FASCIA_BOARDS = [GREEN, BLUE, GRAY, BLACK];
 function architectureFasciaShade(o, i, t, L) {
   if ((o.band + o.edge * 2) * projY / t < 1) return false; // (too small to draw: its lettering is painted on the wall behind)
   const sh = SHOP[o.ownerCell];
-  if (sh.word !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA): refit its name to the board
-    o.word = sh.word; o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
+  if (signWord(sh) !== o.word) { // a shop renamed after it was built (the hardware store that became IDEA), or in a bad dream: refit its name to the board
+    o.word = signWord(sh); o.cwid = Math.min(o.cmax, (o.width - o.margin) / o.word.length, (o.hl - o.edge * 2.5) * 2 / o.word.length);
   }
   const open = shopLit(sh), front = HIT.face === (o.outSign > 0 ? 3 : 4);
   const board = o.style === 'painted' ? FASCIA_BOARDS[Math.floor(fract(o.seed * 13) * 4)] : o.style === 'box' ? GRAY : sh.neon;
@@ -22063,6 +22610,7 @@ function citySpritesDraw() {
     else drawArt(...R(o.x, o.y), o.z, o.w, o.h, o.art, o.col);
   });
   drawGrandHotelDome();
+  drawLiftHut(); // (lift-view.js)
   for (const v of vendors) {
     if (!inView(rel(v.x - px), rel(v.y - py), 0.5)) continue;
     drawCart(v);
@@ -22138,6 +22686,7 @@ function citySpritesDraw() {
     const [vx, vy] = R(m.x, m.y);
     if (Math.abs(vx) < vis && Math.abs(vy) < vis) { figMotion(m); drawFigure(vx, vy, 0, 0.175, m._fx || 0, m._fy || 0, streetLook(m), m.dead?'dead':walkPose(m)); }
   }
+  drawWrong(R); drawDream(R);
   for (const m of people) if (!m.hidden) { // facing the way they last walked: from behind, their back (and their pockets)
     if (m.dead && sheeted(m)) drawSheet(m, ...R(m.x, m.y)); // (shot, and the paramedics are here: gun-ui.js)
     else if (m.down) drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, -m.down.fx, -m.down.fy, streetLook(m), downPose(m.down)); // (knocked down: flat on their back)
@@ -22998,6 +23547,7 @@ function vehicleDrawBox(b,shade,intersect=rayBox) {
   });
 }
 function drawVehicle(m, vx, vy, hx, hy) {
+  if (dream) return; // (bad-sleep-ui.js)
   const savedEye=eye,savedFrame=vehicleDrawFrame;
   const frame=carAirFrame(m,vehicleGroundFrame(vehicleDims(m),px+vx,py+vy,hx,hy,m.towed?towLiftSample(m):undefined)); // (in the air: at its height, nose along its path: vehicle-physics.js; on a tow truck's hook, that end up: tow-ui.js)
   eye-=frame.z+(carSprung(m)?.[2]||0);vehicleDrawFrame={...frame,vx,vy}; // (bobbing on its springs: vehicle-physics.js)
@@ -24217,7 +24767,7 @@ function carSeats(m) {
 const YOU_SEAT = { row: 0, side: -1, you: true };
 let youSeatLook = null, youSeatFor;
 function seatLook(s) {
-  if (s.you) { if (youSeatFor !== playerAppearance || !youSeatLook) { youSeatFor = playerAppearance; youSeatLook = figLook(netAppearanceOptions(playerAppearance || appearanceDefault())); } return youSeatLook; }
+  if (s.you) { if (youSeatFor !== playerLook() || !youSeatLook) { youSeatFor = playerLook(); youSeatLook = figLook(netAppearanceOptions(playerLook() || appearanceDefault())); } return youSeatLook; }
   return s.cop ? copLook(s) : streetLook(s);
 }
 // a seat's colours as they show through the glass: [base, level] of the hair (a hat, if there's one), the skin, the top
@@ -28444,7 +28994,7 @@ STOCK_ROOM.terminal = ['coffee', 'latte', 'croissant', 'sandwich', 'water'];
 // - a freight lobby (the Docks, the Yards): bare brick, a concrete floor, a freight lift behind its gate
 // - the Belle Époque Quarter: carpet, panelling, a gilt mirror, and a brass cage lift
 // - anywhere else: the plain lobby (apts, rooms.js)
-// Each has ex (the way up, along the back wall) and, where it isn't a lift, upPrompt; liftWall draws the way up (the
+// Each has ex (the way up, along the back wall) and, where it isn't a lift (lift-render.js), upPrompt; liftWall draws the way up (the
 // 'E' cells on the back wall: u runs along x there).
 const LOBBY_KINDS = new Set(['apts', 'walkup', 'tower', 'freightlobby', 'bellelobby']);
 function lobbyKind(mx, my) {
@@ -28558,7 +29108,6 @@ function towerWall(i, u, z, L) { // big stone panels with a bronze reveal betwee
 
 // ---- the freight lobby: an old warehouse's way in: brick, concrete, pipes, and the freight lift behind its gate
 ROOM_DEFS.freightlobby = { grid: boxRoom(10, 9, { '3,0': 'E', '4,0': 'E', '5,0': 'E', '6,0': 'E' }), light: 0.8, floor: 'concrete', ceil: 'strip', height: 3.8, ex: 5, exReach: 1.6,
-  upPrompt: 'E: freight lift to the roof', upSay: 'The gate rattles shut and the old lift grinds its way up.',
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     const du = u - 5;
     if (z > 2.65 && z < 3.0 && wallText(i, u, uStep, z, d, 'FREIGHT  ROOF ^', 5, 2.82, 0.13, 0.22, C(YEL, 15), C(GRAY, 0.5))) return;
@@ -29531,6 +30080,7 @@ function leaveHomeBalcony() {
   return true;
 }
 function stepHomeBalcony(moveX = 0) {
+  if (dream) return; // (the balcony's locked)
   if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= 19.6 && py >= 3 && py < 17) enterHomeBalcony();
   else if (moveX < 0 && atHomeBalconyDoor() && px < room.balconyWorld.x0 + .08) leaveHomeBalcony();
 }
@@ -31187,6 +31737,9 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  paintedOpen(); // (backrooms-street.js)
+  lostSort(); // (what the shop in here has of yours: backroom-shop.js)
+  wrongBackrooms(); // (wrong.js)
 }
 
 // ---- the place: a maze on a 4m grid (3m rooms, 1m walls), every room reachable from every other (a random spanning
@@ -31229,6 +31782,7 @@ const BACKROOMS = (() => {
 
 // the wallpaper: mono-yellow, a faint stripe in it, water stains, a brown skirting board; the seam from this side
 function backroomsWall(i, u, uStep, z, d, mx, my, L) {
+  if (paintedStreetWall(i, u, uStep, z, d, mx, my, L)) return true; // (backrooms-street.js)
   if (roomAt(mx, my) === 'D') { // the way back: the same doorframe, cut in the wallpaper
     const e = Math.abs(fract(-u) - 0.5), dz = d / projY;
     if (Math.abs(e - 0.45) < Math.max(uStep * 0.55, 0.01) && z < 2.1 || Math.abs(z - 2.1) < Math.max(dz * 0.55, 0.01) && e < 0.45) { BG[i] = C(YEL, 1.6 + L * 0.1); return set(i, Math.abs(z - 2.1) < dz * 0.55 ? '-' : '|', C(BRICK, L * 0.5)), true; }
@@ -33307,7 +33861,7 @@ function drawBoat3D(b, vx, vy, hx, hy, moving = 0) {
 }
 // the boats going round the bay: heading from where they'll be a moment from now
 function bayBoats() {
-  if(oceanFrozen())return; // laid up for winter
+  if(oceanFrozen()||dream)return; // laid up for winter
   for (const b of boats) {
     const p = boatAt(b, T), [vx, vy] = R(p.x, p.y);
     if (Math.abs(vx) > vis + 1 || Math.abs(vy) > vis + 1) continue;
@@ -33924,6 +34478,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if(!sceneOnly)hudReadouts.length=0;
   videoBackroomTick();
   if(!sceneOnly&&mode==='room'&&['islandshelter','islandhome'].includes(room.kind))coveWindowBegin();
+  if (!sceneOnly) liftViewBegin();
   // Freecam renders while simulation time is frozen, but still gets a new sprite-generation allowance each frame.
   figFineT = T; figFineN = 0;
   const W = mode === 'room' ? ROOMW : CITY, city = W === CITY;
@@ -34036,11 +34591,13 @@ function render(dt,sceneOnly=false,mask=null) {
   if (!city && room.def.fx) room.def.fx(); // a room's own lighting over the top (the museum's torches)
   drawStream();
   if (!city) { roomPools(); tvGlow(); } // pools of light under a room's lamps, dim between; a TV's glow (room-light.js)
+  if (!city && liftInCells.length) liftLitBack(); // (lift-view.js)
   // (particles.js: after the puddles' reflections, before the fog)
   if (city) { reflect(); drawParticles(dt); fogSteps(); } else { FOGS.fill(0); FOGB.fill(0); }
   drawHaze(); // Composite the cloud after atmospheric attenuation, keeping both depth layers.
   if(city){drawFireworks();rainFx(dt);}
   if(!sceneOnly&&!city&&['islandshelter','islandhome'].includes(room.kind))coveWindowComposite();
+  if (!sceneOnly && !city && room.kind === 'lift') liftViewDone(); // (what's really outside its doors: lift-view.js)
   if (city) { drawAnglerLines(); netDrawLines(); } // (the regulars' lines too; and other players', net.js)
   if (!sceneOnly) smoothSceneDone(); // (what's drawn from here on stays put on the screen)
   if(!sceneOnly)drawFishing(); // the player's line and rod view belong to the main camera; window passes retain ambient anglers above
@@ -35180,7 +35737,7 @@ const nearExit = () => {
 const nearLighthouse = () => mode === 'walk' && Math.hypot(rel(LIGHTHOUSE.x - px), rel(LIGHTHOUSE.y - py)) < LIGHTHOUSE.r + 0.12;
 // in your own place: which thing you're by (bed, closet, tv)
 const homeSpot = () => {
-  const s=room.def.spots;if(!s)return null;let best=null,bd=1.3;
+  const s=room.def.spots;if(!s||room.extra)return null;let best=null,bd=1.3;
   for(const k in s) {
     if(room.guestHome&&!['tv','terrace','stove','workshop'].includes(k))continue; // (a friend's place: their bed, closet and kitchen aren't yours to use, net.js)
     let d=Math.hypot(px-s[k][0],py-s[k][1]);
@@ -35196,6 +35753,8 @@ const homeSpot = () => {
 const nearKeeper = () => { if(room.keeperDead||room.evacuating)return false;const k = room.def.keeper; return k && Math.hypot(px - k[0], py - k[1]) < 2&&interactionClear(k[0],k[1],1.5); };
 function promptText() {
   if (mode === 'ride') return netRidePrompt(); // (in another player's car: net.js)
+  if (dream) return sleep ? '' : dreamPrompt(); // (bad-sleep-ui.js)
+  if (mode === 'room' && room.extra) return extraPrompt(); // (extra-floor-ui.js)
   if (chute) return chute.open ? '' : 'SPACE: pull the cord';
   if(furnishingPlacement){const p=furnishingCandidate();return p.ok?'E: place · Q: rotate · Esc: cancel':p.reason+' · Q: rotate · Esc: cancel';}
   const emergency=emergencyPrompt();if(emergency)return emergency;
@@ -35219,6 +35778,8 @@ function promptText() {
     if (room.kind === 'train') return room.dest == null
       ? 'Next stop?   ' + room.opts.map((s, n) => `${n + 1}: ${stations[s].name}`).join('   ')
       : room.rideT > 0 ? `Next stop: ${stations[room.dest].name}` : '';
+    if (room.kind === 'lift') return liftCarPrompt();
+    if (room.floorNo && !nearElevator()) return landingPrompt();
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) return 'E: up the stairs to the lamp room';
     if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? 'E: back down the stairs' : '';
@@ -35227,7 +35788,7 @@ function promptText() {
     if (room.kind === 'museum' && !room.burgled) { const m = museumPrompt(); if (m) return m; }
     const drIn = droppedHere();
     if (drIn) return `E: pick up the ${ITEMS[drIn.id].name}`;
-    if (nearElevator()) return room.kind==='courier'?'E: stairs to the courier roof':room.def.upPrompt||'E: elevator to the roof';
+    if (nearElevator()) return room.def.lift?liftPrompt():room.kind==='courier'?'E: stairs to the courier roof':room.def.upPrompt||'E: elevator to the roof';
     if (canBoard()) return 'E: board the train';
     if (room.kind === 'arcade') {
       const cab = nearCabinet();
@@ -35250,6 +35811,8 @@ function promptText() {
     if (room.kind === 'storage' && nearKeeper()) return `E: your storage unit (${stored.length} stored)`;
     if (room.kind === 'hospital' && nearKeeper() && needs.health < maxHealth() - 5) return `E: get patched up (${fmt$(NURSE_FEE)})`;
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
+    if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
+    if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
@@ -35261,7 +35824,8 @@ function promptText() {
     if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
     if (room && room.kind === 'cathedral') return 'E: back down the stairs';
     if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
-    return [onRoofLot() ? 'E: take the stairs down' : 'E: fire escape down', edge].filter(Boolean).join('   ');
+    const lift = liftRoofPrompt(); // (lift-view.js)
+    return [lift ?? (onRoofLot() ? room?.def.lift ? '' : 'E: take the stairs down' : 'E: fire escape down'), edge].filter(Boolean).join('   ');
   }
   if (mode === 'fair') return fairRidePrompt();
   if(mode==='ferry'||nearFerryTerminal())return ferryPrompt();
@@ -35367,9 +35931,9 @@ function minimapGeom() {
   return { fs, cw_, n, W, H, x0, y0 };
 }
 // the minimap's panel as [left, top] px, or null when it isn't up (map-directory.js keeps the waypoint tracker clear of it)
-const minimapCorner = () => !showMap || mode === 'room' ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
+const minimapCorner = () => !showMap || mode === 'room' || dream ? null : (m => [m.x0 - m.cw_ * 1.5, m.y0 - m.fs * 1.2])(minimapGeom());
 function minimap() {
-  if (!showMap || mode === 'room') return;
+  if (!showMap || mode === 'room' || dream) return;
   const { fs, cw_, n, W, H, x0, y0 } = minimapGeom(); g.font = fs + 'px monospace';
   g.fillStyle = 'rgba(0,0,0,0.82)'; g.fillRect(x0 - cw_ * 1.5, y0 - fs * 1.2, W + cw_ * 3, H + fs * 2.4);
   const ox = Math.floor(px), oy = Math.floor(py), tw = 2 * cw_;
@@ -35483,7 +36047,7 @@ function drawHudInformation(worldFS){
     : settings.help && mode === 'air' ? (PLANE_TYPES[pilot.type].heli ? 'R/F up & down | V: camera | E: get out (landed)' : 'MOUSE: fly | W/S throttle | V: camera | E: get out (stopped)')
     : settings.help && heldGun() ? 'hold right click: aim | R reload | Esc: pause, all controls'
     : settings.help && (mode === 'drive' || mode === 'taxi') ? 'Esc: pause, all controls' // (the car's own controls are in the prompt under it)
-    : settings.help ? firstStepsOn() ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
+    : settings.help ? firstStepsOn() || dream ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
   const help=CONTROLLER.active ? (settings.help?CONTROLLER.hint:'') : keyboardHelp;
   // on a phone the buttons take the top right: the text stays left of them, or, if that leaves it too little room (a
   // phone held upright), goes underneath them
@@ -35706,6 +36270,7 @@ function interactionFocus() {
     for(const t of homeFixtureTargets())offer('home-fixture',t,t.x,t.y,t.z0,t.z1,t.radius,t.reach,t.part,true);
     for(const t of roomFixtureTargets())offer('room-fixture',t,t.x,t.y,t.z0,t.z1,t.radius,t.reach,t.part||null,t.kind==='lamp'); // (taps, switches: room-fixtures.js)
     for(const p of room.props)if(p.emergencyDispatch)offer('emergency-dispatch',p,p.x,p.y,.85,1.65,.55,2.1,p);
+    for(const p of room.props)if(p.policyKiosk)offer('policy-kiosk',p,p.x,p.y,.85,1.65,.35,2.1,p);
     const keeper=room.def.keeper;
     for(const p of room.props)if(isRoomPerson(p)&&!p.roomFlee&&!(keeper&&Math.hypot(p.x-keeper[0],p.y-keeper[1])<.12)) {
       const seated=typeof p.pose==='string'&&p.pose.startsWith('sit');
@@ -35723,6 +36288,7 @@ function interactionFocus() {
 }
 function focusedInteractionPrompt(target=interactionFocus()) {
   if(target?.kind==='emergency-dispatch')return emergencyJob?'E: finish emergency shift':`E: start ${target.who.emergencyDispatch==='amb'?'paramedic':'firefighter'} shift`;
+  if(target?.kind==='policy-kiosk')return 'E: Continuance';
   if(target?.kind==='quiet-place')return `E: ${target.who.label}`;
   if(target?.kind==='bathroom-door')return target.who.bathroomDoor.target===1?'E: close bathroom door':'E: open bathroom door';
   if(target?.kind==='home-display')return `E: take ${itemName(target.who.it)}`;
@@ -35736,6 +36302,7 @@ function focusedInteractionPrompt(target=interactionFocus()) {
 }
 function useFocusedInteraction(target=interactionFocus()) {
   if(target?.kind==='emergency-dispatch'){if(emergencyJob)endEmergencyShift();else startEmergencyShift(target.who.emergencyDispatch);return true;}
+  if(target?.kind==='policy-kiosk'){openPolicy();return true;} // (policy-ui.js)
   if(target?.kind==='quiet-place'){quietPlaceUse(target.who);return true;}
   if(target?.kind==='bathroom-door'){bathroomDoorUse(target.who);return true;}
   if(target?.kind==='home-display'){homeShelfTake(target.who);return true;}
@@ -35919,13 +36486,23 @@ function enterRoom(kind, extra, spawn) {
   const residence = homeRecord(room);
   if(net.on&&residence)netHomeEntered(residence);
   if(residence)updateHomeLights();
+  extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
   if (room.line == null) room.line = pick(room.word ? LINES : LINES.slice(1)).replace('{}', room.word); // (whoever's behind the counter always has something to say)
-  if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
+  if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !dream && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
   transitSync();
+}
+// out onto the roof of the building whose lobby `room` is. chased: the police were in there after you
+function roofFromLobby(chased = false) {
+  const [mx, my] = room.cell, [cx, cy] = buildingMiddle(mx, my);
+  roofH = map[idx(cx, cy)]; mode = 'roof'; px = cx + 0.5; py = cy + 0.5; pitch = 0; roofLot = roofCells(cx, cy);
+  notePoliceRoofEntry(px, py, room.ret, chased);
+  say(`${room.def.upSay ? room.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, room.def.upSay ? 3 : 2);
 }
 function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
+  if (dream) return dreamUse(); // (bad-sleep-ui.js)
+  if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if(emergencyUse())return;
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
@@ -35939,6 +36516,7 @@ function interact() {
     if (room.kind === 'stadium') { body.seat = null; say('You head for the exit.', 2); return leaveRoom(); } // (out early, whenever you like)
     if(hotelAmenityUse())return;
     if (room.kind === 'train') return;
+    if (liftUse() || landingUse()) return;
     if (grandHotelUse()) return;
     if (homeRecord(room)) { // your place: sleep whenever you like, your closet, the telly
       const hs = homeSpot();
@@ -36001,10 +36579,7 @@ function interact() {
     if (aviaryKeeper()) { if (T - seedT < 12) return say('You\'ve still got seed. Hold still.', 2); if (!pay(1)) return say('"A dollar a cup."'); seedT = T; return say('Birds land all over your arms.', 4); }
     if (useShotengai()) return;
     if (nearElevator()) { // up to the roof, standing in the middle of the building you walked into (not the next one's)
-      const [mx, my] = room.cell, [cx, cy] = buildingMiddle(mx, my);
-      roofH = map[idx(cx, cy)]; mode = 'roof'; px = cx + 0.5; py = cy + 0.5; pitch = 0; roofLot = roofCells(cx, cy);
-      notePoliceRoofEntry(px, py, room.ret);
-      return say(`${room.def.upSay ? room.def.upSay + ' ' : ''}Roof, ${roofH * 10}m up.`, room.def.upSay ? 3 : 2);
+      return room.def.lift ? callLift() : roofFromLobby(); // (a lift, or the stairs: lift-render.js)
     }
     if (canBoard()) {
       const from = room.st;
@@ -36029,6 +36604,8 @@ function interact() {
       if (!pay(NURSE_FEE)) return say(`You can't afford treatment (${fmt$(NURSE_FEE)}).`, 3);
       needs.health = maxHealth(); return say('Patched up. Full health, and a lollipop.', 4);
     }
+    if (room.street && paintedUse()) return; // (backrooms-street.js)
+    if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
     return say('The way out is over by the door.', 2);
@@ -36040,7 +36617,9 @@ function interact() {
   }
   if (mode === 'roof' && room && room.kind === 'cathedral') { mode = 'room'; [px, py] = CATH_TOWER; a = -Math.PI / 2; roofLot = null; roofH = 0; return say('Down and down and round and round.', 2); }
   if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Trains and stairs are at the stations.',3);
+  if (mode === 'roof' && liftRoofUse()) return; // (lift-view.js)
   if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('Down the fire escape.', 3) : say('No way down here. Jump, or try another roof.', 3);
+  if (mode === 'roof' && room.def.lift) return say(`The ${room.def.lift.name} is over there.`, 2);
   if (mode === 'roof') { mode = 'room'; px = room.def.ex; py = 1.7; a = Math.PI / 2; roofLot = null; return; }
   if (mode === 'el') return elGetOff();
   if (mode === 'ferry') return useFerry();
@@ -36150,6 +36729,7 @@ function interact() {
 // out cold (a bad fall, a shot): you come to in a bed at the nearest hospital, and they've billed you
 let wakeT = 0;
 function passOut(why) {
+  if (dream) return dreamWake(); // (bad-sleep-ui.js: no bill)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
   climbing=null;
@@ -36157,11 +36737,14 @@ function passOut(why) {
   if (me) outOfCar(); else if (mode === 'sea') { sea.v = 0; sea = null; } else if (pilot) { pilot.state = 'parked'; pilot.throttle = 0; pilot = null; }
   body.seat = null; body.z = body.vz = 0; fx.skating = false; if (game) game = null;
   const s = SERVICES.filter(b => b.kind === 'amb').map(b => [b, Math.hypot(rel(b.x - px), rel(b.y - py))]).reduce((m, b) => b[1] < m[1] ? b : m, [null, Infinity])[0];
-  const bill = hospitalised();
+  const cover = policyRevive({ name: policyYourName(), shared: netClockShared() }), bill = hospitalised(cover ? 0 : MEDICAL_BILL); // (Continuance, if you've a plan: policy.js)
+  policyLookChanged();
   clearWanted(); // (they lost you in the ambulance)
-  enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
+  if (cover?.skip) { dayNum++; tod = 9; for (const p of people) if (!p.follow) settle(p); }
+  const home = cover?.plan === 'premium' && wakeAtHome();
+  if (!home) enterRoom('hospital', { word: 'HOSPITAL', ret: [...s.door, Math.PI / 2] }, [10.5, 3.3, Math.PI]);
   wakeT = 3; fade = 1;
-  say(`Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
+  say(cover ? `${home || 'Hospital.'} ${why} You're covered.${cover.skip ? ` It's ${weekday()}.` : ''}` : `Hospital. ${why} Bill: ${fmt$(bill)}.`, 8);
 }
 function stepWake(dt) { if (wakeT > 0 && !sleep) { wakeT -= dt; fade = clamp(wakeT / 2, 0, 1); } }
 // the hotel: a night's sleep, from 6pm. Fade out, wake at 7:00 in a room upstairs to a clear morning,
@@ -36180,8 +36763,10 @@ function stepSleep(dt) {
   if (sleep.spray) return stepSpray(dt); // (a respray: damage-fx.js)
   sleep.t += dt;
   fade = sleep.t < 1.5 ? sleep.t / 1.5 : sleep.t < 3 ? 1 : clamp(1 - (sleep.t - 3) / 2, 0, 1);
+  if (sleep.t >= 1.5 && !sleep.done && sleep.waking) { sleep.done = true; dreamOver(); } // (out of a bad dream: bad-sleep-ui.js)
   if (sleep.t >= 1.5 && !sleep.done) {
     sleep.done = true;
+    const bad = sleep.bad || badSleepRoll(); // (bad-sleep.js)
     clearDrugEffects();
     if(fx.smokeKind==='joint')fx.smoke=0;
     if (!netClockShared()) { // (in multiplayer the clock is everyone's: you sleep, but the night doesn't skip: net.js)
@@ -36193,11 +36778,15 @@ function stepSleep(dt) {
       const lobby=sleep.lobby,def=lobby.suite?ROOM_DEFS.hotelSuite:lobby.word==='MOTEL'?ROOM_DEFS.motelRoom:ROOM_DEFS.hotelroom;
       enterRoom('hotelroom',{lobby,suite:!!lobby.suite},def.entry);
     } // (at home you wake where you are)
+    if (bad) dreamBegin();
   }
   if (sleep.t > 3.2 && !sleep.said) { sleep.said = true; say(netClockShared() ? 'You wake up rested.' : '7:00. Rested, and the sky has cleared.', 4); }
   if (sleep.t > 5) { sleep = null; fade = 0; }
 }
 function leaveRoom() {
+  if (dream) return dreamLeave();
+  if (room.kind === 'lift') return liftOut(); // (lift-view.js)
+  if (room.extra) { body.seat = null; return leaveExtra(); }
   if (room.kind === 'islandhome') room.ret = [...FERN_HOUSE.door,Math.PI];
   body.seat = null;
   if (hotelAlarm) stepGrandHotel(); // A late exit still triggers the alarm while you're inside.
@@ -37771,6 +38360,7 @@ function drawTube(a_, b_, ra, rb, shade) {
 }
 const craftLight = (p, col, r = 0.03) => dot(p[0], p[1], p[2], r, (i, t, L) => { BG[i] = C(col, 14); return set(i, ' ', 0), true; });
 function drawAircraft() {
+  if (dream) return;
   for (const a of aircraft) {
     if (a === pilot && mode === 'air' && !chaseOn || a.sinkT != null && T - a.sinkT > 4) continue; // (you're in it, looking out; or it's under)
     const vx = rel(a.x - px), vy = rel(a.y - py), T_ = PLANE_TYPES[a.type];
@@ -38601,8 +39191,9 @@ const STEP = { ice: ['bandpass', 1500, .6, .1, .35, 100], stone: ['lowpass', 100
                tile: ['bandpass', 1300, 1, 0.05, 0.5, 95], carpet: ['lowpass', 380, 0.5, 0.06, 0.35, 0],
                snow: ['lowpass', 800, 0.6, 0.12, 0.5, 0], puddle: ['bandpass', 1700, 0.7, 0.16, 0.55, 70] };
 let stepSide = 1, iceBladeAudioT = -9;
-function sfxStep(surface, run) {
-  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + Math.random() * 0.01;
+let lastStepAt = -9;
+function sfxStep(surface, run, late = 0) {
+  const [type, f, q, tail, lvl, thump] = STEP[surface] || STEP.stone, at = actx.currentTime + late + Math.random() * 0.01;
   const g = lvl * (run ? 0.11 : 0.075) * (0.8 + Math.random() * 0.4);
   stepSide = -stepSide;
   burst(at, tail, [filt(type, f * (0.85 + Math.random() * 0.3), q), filt('lowpass', 2500)], g * 0.6, stepSide * 0.12);
@@ -38832,7 +39423,7 @@ function audioTick(dt) {
   if (!actx || actx.state !== 'running') return;
   tickWorkshopHum(); tickSmokeAlarm();
   const now = actx.currentTime, indoors = mode === 'room';
-  master.gain.setTargetAtTime(soundOn ? MASTER * settings.master ** 2 * 1.5 * (1 - fade) : 0, now, 0.3); // the world goes quiet as you fall asleep
+  master.gain.setTargetAtTime(soundOn && !quietNow() ? MASTER * settings.master ** 2 * 1.5 * (1 - fade) : 0, now, 0.3); // the world goes quiet as you fall asleep (or open a jar of it: backroom-shop.js)
   // the el: how close a moving train is, if you're by the el
   const elDist = Math.abs(rel(py - (EL_Y + 1))), trains = elTrains(T);
   const elNear = mode === 'room' ? 0 : clamp(1 - elDist / 7, 0, 1) *
@@ -38842,13 +39433,16 @@ function audioTick(dt) {
   if(mode==='room'&&room.kind==='conservatory')waterfall=clamp(1-Math.hypot(px-CONS_POOL.x,py-.8)/6.5,0,1);
   else if(worldReady&&mode!=='room')waterfall=clamp(1-near(px,py,627,190)/8,0,1);
   const record = homeRecordAudio(), serenade = courierSerenade();
-  const mix = audioMix({ stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
+  const backshop = backshopHeard();
+  const mix = audioMix({ backshop: backshop.gain, stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
     wilderness:worldReady&&!!wildIslandAt(...audioWorldPosition(mode,room,px,py)),ferryInside:mode==='ferry'&&ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46,ferryMoving:mode==='ferry'&&!ferryShip(ferryRide.id).stopped,
     seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
+  if (dream) dreamMix(mix); // (bad-sleep-ui.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
+    backshop.gain ? { bossa: backshop.pan } :
     serenade ? { bossa: soundDistanceProfile(rel(COURIER_NICO.x - px), rel(COURIER_NICO.y - py), 0, a).pan } : {};
   for (const k in beds) { tickBed(beds[k], mix[k] * LEVEL[k], dt); beds[k].pan.pan.setTargetAtTime(musicPan[k] || 0, now, 0.1); }
   beds.rain.lp.frequency.setTargetAtTime(indoors ? 450 : 18000, now, 0.3);
@@ -38902,7 +39496,7 @@ function audioTick(dt) {
         burst(now,.22,[filt('bandpass',brake?2300:1300,.6),filt('lowpass',4000)],(.006+speed*.022)*(brake?1.5:1),stepSide*.1);
       }
     } else if (moved < 1) stepAcc += moved / (mode === 'room' ? (run ? 1.0 : 0.75) : run ? 0.14 : 0.1);
-    if (stepAcc >= 1) { stepAcc = 0; sfxStep(surfaceAt(mode, room, px, py), run); }
+    if (stepAcc >= 1) { stepAcc = 0; const gap = clamp(T - lastStepAt, 0.2, 1); lastStepAt = T; sfxStep(surfaceAt(mode, room, px, py), run, policyLateSteps() ? gap / 2 : 0); } // (half a beat late: policy.js)
   }
   lastPos = footPos;
 }
@@ -40369,6 +40963,7 @@ function freecamHud() {
 
 // put you on your feet, out of whatever you're in (a car, a room, a ride, a boat, the el), ready to be moved
 function devFree() {
+  if (dream) { dreamOver(); sleep = null; fade = 0; }
   climbing=null;
   freecam = null;
   if (game) game = null;
@@ -40418,6 +41013,7 @@ function devPlaces() {
   land.push(['Stadium (the gates)', () => { const b = stadiumBounds(); devAt((b.x0 + b.x1) / 2, b.y1 + .6, -Math.PI / 2); }], ['Stadium (inside, in the main stand)', () => { devFree(); enterStadium('main'); }]);
   if (SKATEPARK) land.push(['Skatepark', () => { const S = SKATEPARK, x = S.bx * 8 + (S.x0 + S.x1) / 2; devAt(x, S.by * 8 + S.y0 + 0.15, Math.PI / 2); }]); // (at the park's edge, looking across it)
   if (BACKROOMS_SEAM) land.push(['Backrooms entrance', () => devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0)]); // (in the lane, facing the seam: walk forward to go through)
+  if (BACKROOMS_SEAM) land.push(['Backrooms shop (9 to 5, Mon to Fri)', () => { devAt(BACKROOMS_SEAM.x - 0.4, BACKROOMS_SEAM.y, 0); enterBackrooms(); [px, py] = BACKSHOP.from; a = Math.PI / 2; }]);
   if(FERRY_STOPS.length) {
     land.push(['Island ferry terminal',()=>devAt(...FERRY_STOPS[0].land,Math.PI/2)]);
     land.push(['Island ferry (aboard)',()=>{
@@ -40440,6 +41036,17 @@ function devPlaces() {
     const s = SERVICES.filter(b => b.kind === kind).sort((p, q) => Math.hypot(rel(p.x - px), rel(p.y - py)) - Math.hypot(rel(q.x - px), rel(q.y - py)))[0];
     if (s) out.push(['Landmarks', label, () => devAt(s.x, s.y + 0.15, -Math.PI / 2)]);
   }
+  const upstairs = doors.filter(d => d.sh && (d.sh.word === 'HOTEL' || d.sh.kind === SHOP_APTS && !homeAt(d.sh))).map(d => [near(px, py, d.x, d.y), d]).sort((p, q) => p[0] - q[0]);
+  for (const kind in LIFT_KINDS) { // (the lobby of the nearest building with each kind of lift, at its doors)
+    const cellOf = d => [Math.floor(worldCoord(d.x + Math.sign(d.nx) * 0.5)), Math.floor(worldCoord(d.y + Math.sign(d.ny) * 0.5))];
+    const hit = upstairs.find(([, d]) => { const c = cellOf(d); return SHOP[idx(...c)] === d.sh && (d.sh.word === 'HOTEL' ? 'hotel' : lobbyKind(...c)) === kind; });
+    if (!hit) continue;
+    const d = hit[1], cell = cellOf(d);
+    out.push(['Lifts', { apts: 'Apartments', hotel: 'Hotel', tower: 'Tower', freightlobby: 'Freight lift', bellelobby: 'Belle Époque lift' }[kind], () => {
+      devFree(); enterRoom(kind, { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, [ROOM_DEFS[kind].ex, 3.2, -Math.PI / 2]); }]);
+    const into = out.at(-1);
+    out.push(['Lifts', into[1] + ', a landing', () => { into[2](); const c = lobbyLift(); c.pos = c.dest = Math.max(1, c.n >> 1); c.open = 1; c.st = 'open'; enterLanding(room, c); }]);
+  }
   for (const d in DISTRICT_TITLE) { const sp = districtSpot(d); if (sp) out.push(['Districts', DISTRICT_TITLE[d].replace(/^the /, 'The '), () => devAt(...sp)]); }
   stations.forEach(s => out.push(['Subway stations', s.name, () => devAt(s.x - 0.25, s.y, 0)]));
   EL_STATIONS.forEach(s => out.push(['El stations', s.name, () => devAt(s.x, EL_Y + 0.12, Math.PI / 2)]));
@@ -40451,7 +41058,7 @@ function devPlaces() {
 }
 function devItems() {
   const out = [], KIND = { food: 'Food & meals', drink: 'Drinks', ingredient: 'Ingredients', fish: 'Fish', smoke: 'Smokes', drug: 'Drugs', gun: 'Guns', ammo: 'Ammunition', gear: 'Gear', toy: 'Toys', keys: 'Keys', junk: 'Fishing finds', wish: 'Fishing finds', cash: 'Fishing finds' };
-  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
+  for (const id in ITEMS) { const it = ITEMS[id]; if (!['car','home','tattoo','look','day'].includes(it.kind)) out.push([KIND[it.kind]||'Other items', it.name, () => devGive(id)]); }
   const order = Object.values(KIND);
   return out.sort((p, q) => order.indexOf(p[0]) - order.indexOf(q[0]) || (p[1].toLowerCase() < q[1].toLowerCase() ? -1 : 1));
 }
@@ -40493,7 +41100,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -40527,6 +41134,7 @@ function openDev() {
       if (e.target.classList.contains('search')) { devFilter = e.target.value; devEl.querySelector('.body').innerHTML = devBody(); return; }
       const k = e.target.dataset.set, v = +e.target.value;
       if (k === 'money' && v >= 0) money = Math.round(v * 100) / 100;
+      if (k === 'wrong') { wrongWake(); wrong.level = v; wrong.base = Math.min(wrong.base, v); wrong.day = dayNum; e.target.nextElementSibling.textContent = v; }
       if (k === 'tod' && v >= 0 && v < 24) tod = v;
     });
     devEl.addEventListener('keydown', e => {
@@ -42076,7 +42684,7 @@ function bigMapPick(X,Y) {
 }
 
 function openBigMap() {
-  if(bigMapOpen())return;
+  if(bigMapOpen()||dream)return;
   BIGMAP.returnPaused=paused;
   if (!bigMapEl) {
     const st = document.createElement('style'); st.textContent = BIGMAP_CSS; document.head.appendChild(st);
@@ -42512,7 +43120,7 @@ function drawHeldBig() {
   if (heldIsRod(it)) {
     const G = rodGeom(); drawBehindHand(G.cx, G.hy, G.hsz, () => drawFishingRod(it));
   } else {
-    const canopy = it.id === 'umbrella' && rain > .2 && mode !== 'room';
+    const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
     if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
     else {
@@ -42700,9 +43308,9 @@ function drawSparks(x,y,size){
 
 // ---- putting things down and picking them up: where you are decides where it lies
 // the place key for dropped things: '' outdoors (the street or a roof, told apart by height), the room's own key
-// indoors, null where you can't (a moving train, the el)
-const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train'
-  ? 'room:' + (room.cell ? room.cell.join(',') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
+// indoors, null where you can't (a moving train, the el, the extra floor)
+const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train' && !room.extra && !(room.floorNo % 1)
+  ? 'room:' + (room.cell ? room.cell.join(',') + (room.floorNo ? ',' + room.floorNo : '') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
 function dropHere() {
   const at = placeKey();
   if (!heldItem()) return;
@@ -42758,6 +43366,7 @@ const ITEM_SIZE = {
   lemon:.10,rawchicken:.26,mince:.20,bacon:.24,tofu:.14,
   fishstick:.30,fishsandwich:.18,grilledcheese:.16,toast:.14,homeburger:.14,skewers:.30,roastchicken:.32,
   ball:.22,umbrella:.85,newspaper:.40,flowers:.45,telescope:.27,camera:.12,harmonica:.10,scarf:.6,programme:.3,
+  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,
   jadebangle:.075,jadedragon:.18,sharkplush:.55,plushcat:.30,plushbear:.35,snowglobe:.12,
   sparklers:.28,pipe:.15,ammo:.13,knife:.22,joint:.10,
 
@@ -42846,28 +43455,29 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
   shopCtx = { title, stock, vendor };
-  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
+  const rows_ = stock.map((id, k) => { const it = ITEMS[id]; return `${id === UNDER_COUNTER[0] ? '<h2>under the counter</h2>' : ''}<button class="item" data-buy="${id}" ${money < it.price ? 'disabled' : ''}><span class="k">${k < 9 ? k + 1 : ''}</span><span data-preview-id="${id}"></span><span>${it.label || it.name}</span><span class="lead"></span><span class="v">${fmt$(it.price)}</span></button>`; }).join('');
   const rate = SELL_RATE[title], sells = rate ? inv.map((it, k) => { const p = sellPrice(it, rate), bin = binnable(it, rate);
     return `<button class="item" data-sell="${k}" ${p || bin ? '' : 'disabled'}><span class="k">${k < 9 ? '^' + (k + 1) : ''}</span><span data-preview-slot="${k}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${p ? fmt$(p) : bin ? 'bin it' : 'no'}</span></button>`; }).join('') || '<p class="sub" style="padding-left:18px">Nothing to sell.</p>' : '';
   const work = shiftHere();
   const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">about ${shiftEarns(work)}</span></button>` : '';
   showPanel(shopEl, `<h1>${title[0] + title.slice(1).toLowerCase()}</h1><p class="sub">${fmt$(money)} on you &middot; carrying ${inv.length}/${INV_SIZE}</p>
-    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
+    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
-  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-work]')) startShift(); };
+  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
   if(title==='BAIT & TACKLE')addFishingCompetitionShop();
 }
 function shopBuy(id) {
   const [ok, line] = buy(id);
-  say(line, 3);
+  say(ok && id !== 'tuesday' && !/MACHINE/.test(shopCtx.title) && wrongOrder() || line, 3);
   if (ok && /MACHINE/.test(shopCtx.title) && actx) sfxUse('vending');
   if (ok && shopCtx.vendor && taskBuy(shopCtx.vendor, id)) say(`${line} That's the one they wanted.`, 4);
-  openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
+  if (ok) backshopSold(id); // (backroom-shop-ui.js)
+  if (id !== 'tuesday' || !ok) openShop(shopCtx.title, shopCtx.stock, shopCtx.vendor); // refresh (money changed)
 }
 function shopSell(k) {
   say(sellSlot(k, SELL_RATE[shopCtx.title])[1], 3);
@@ -42882,6 +43492,7 @@ function startShift(ctx = shopCtx) { // (ctx null: straight from the counter, wi
   room.worked = true; if (shopEl) closeShop(); startGame(id, 'shift', room.word);
 }
 function openInventory() {
+  if (dream) return;
   invEl = invEl || panel('inventory');
   if (!invStyle) { const style = document.createElement('style'); style.textContent = `#inventory .carry-row { display:flex; align-items:center; gap:10px; } #inventory .carry-row > .item { flex:1; width:auto; min-width:0; } #inventory .quick-slot { display:flex; align-items:center; gap:4px; white-space:nowrap; color:rgba(255,255,255,0.3); } #inventory .quick-slot select { width:4.5em; padding:2px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.75); background:#08080a; font:inherit; } #inventory .quick-slot option { color:#fff; background:#08080a; } #inventory .drop { padding:2px 8px; border:1px solid rgba(255,255,255,0.18); color:rgba(255,255,255,0.6); background:transparent; font:inherit; cursor:pointer; } #inventory .drop:hover, #inventory .drop:focus-visible { color:#fff; background:rgba(255,255,255,0.12); } @media (max-width:520px), (pointer:coarse) { #inventory .carry-row { display:grid; grid-template-columns:1fr auto; gap:4px 10px; margin:8px 0; } #inventory .carry-row > .item { grid-column:1 / -1; width:100%; } #inventory .quick-slot select { min-height:44px; } #inventory .drop { min-height:44px; min-width:64px; } }`; document.head.appendChild(style); invStyle = true; }
   const canDrop = placeKey() !== null;
@@ -42932,6 +43543,8 @@ function panelKey(e) {
   if (fishingCompetitionPanelKey(e)) return true;
   if (workshopPanelKey(e)) return true;
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
+  if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
+  if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
     const n = /^Digit([1-9])$/.exec(e.code);
@@ -42945,6 +43558,7 @@ function panelKey(e) {
   if (shop && e.code === 'KeyJ' && shiftHere()) { startShift(); return true; }
   if (shop && n && e.shiftKey && SELL_RATE[shopCtx.title]) { shopSell(n[1] - 1); return true; }
   if (shop && n && shopCtx.stock[n[1] - 1]) { shopBuy(shopCtx.stock[n[1] - 1]); return true; }
+  if (shop && n && inBackrooms() && seized[n[1] - 1 - shopCtx.stock.length]) { backshopLost(n[1] - 1 - shopCtx.stock.length); return true; } // (lost property)
   if (!shop && n) { holdQuickSlot(n[1] - 1); openInventory(); return true; }
   if (!shop && e.code === 'KeyQ') { closeInventory(); useHeldItem(); return true; }
   if (!shop && e.code === 'KeyX') { dropHere(); openInventory(); return true; }
@@ -42956,6 +43570,7 @@ const HEADLINES = () => newsLines().length ? newsLines() : [...MARKET.news.slice
   'Local cat elected to community board', `Rents soar in ${pick(['Chinatown', 'the Brownstones', 'Midtown'])}`, 'Ambulance response times improve',
   'Record crowds at the waterfront', 'Fog to roll in this week, say forecasters', ...EVENTS.map(e => e[4])];
 function useHeldItem() {
+  if (dream) return;
   if(wanted.busted)return;
   if(emergencyHoseReady())return;
   if(furnishingPlacement){furnishingPlacement.a=mod(furnishingPlacement.a+Math.PI/2,TAU);return;}
@@ -42972,7 +43587,7 @@ function useHeldItem() {
   }
   const used=heldItem();
   const indoors=mode==='room'||mode==='el'||mode==='ferry'&&ferryRide&&ferryRide.u>FERRY_CABIN.aft&&ferryRide.u<FERRY_CABIN.front&&Math.abs(ferryRide.v)<FERRY_CABIN.side;
-  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: HEADLINES(),
+  const [line, sound] = useHeld({ indoors, x: px, y: py, a, rain, person: nearPerson(), headlines: used?.id === 'newspaper' ? (n => n ? [n] : HEADLINES())(policyPaper() || wrongPaper()) : HEADLINES(),
     water: mode==='ferry'&&!indoors || mode === 'walk' && (seaDist(px, py) < 1.2 || blockKind(Math.floor(px / 8), Math.floor(py / 8)) === 'park' && inPond(mod(px, 8), mod(py, 8), Math.floor(px / 8) & (NB - 1), Math.floor(py / 8) & (NB - 1), 0.4)) });
   if ((ITEMS[used?.id]?.kind==='drug' || used?.id==='joint') && sound) {updateDrugBuyer();saveGame();}
   if (line) say(line, Math.max(3, line.length / 20)); // (long enough to read)
@@ -46196,7 +46811,7 @@ function peeWitness() {
     if (kind === 'jail') { if (!pee.caught) { pee.caught = true; say('The guard bangs on the bars. "Use the toilet, animal."', 3); } return; }
     if (kind === 'aviary') return; // the keeper lets it go when you pee on the aviary floor
     if (inWc(px, py)) return; // in the bathroom: nobody's watching, and it's the right room at least
-    if (!k || room.burgled || homeRecord(room) || kind === 'hotelroom') return; // (your own place, or nobody here: your own business)
+    if (!k || room.burgled || homeRecord(room) || kind === 'hotelroom' || kind === 'backrooms' && Math.hypot(px - k[0], py - k[1]) > 8) return; // (your own place, or nobody here: your own business)
     const there = loos().length ? ' The toilet\'s RIGHT THERE.' : '';
     pee = null; leaveRoom();
     return say(`"Hey! HEY! Not in here!"${there} You're thrown out onto the street.`, 4);
@@ -46477,6 +47092,7 @@ function stepPigeons(dt) {
   }
 }
 function drawPigeons() {
+  if (dream) return;
   for (const f of flocks) for (const b of f.birds) {
     const vx = rel(f.x + b.dx - px), vy = rel(f.y + b.dy - py);
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
@@ -48281,6 +48897,7 @@ function roofFree(x, y, base=roofH) { // can you be at (x, y) on the roofs? Anyw
   if (homeBalconyActive()) return homeBalconyFree(x,y);
   if(quietPlaceBlocked(x,y,.03,base+body.z/10))return false;
   const h = roofHeightAt(x, y), feet = base + body.z / 10;
+  if (liftHutBlocks(x, y, feet)) return false;
   if(elPlatformRailAt(x,y,feet)||elTrainBodyAt(x,y,feet))return false;
   if(courierRoofBlocked(x,y,feet)||h>feet&&courierRoofBlocked(x,y,h))return false; // (nor step up through a railing)
   if (roofFixed()) return h === roofH && !landmarkTowerBlocked(x,y,roofH);
@@ -48372,7 +48989,7 @@ function edgeDrop() {
   return h < roofH - ROOF_STEP ? Math.round((roofH - h) * 10) : 0;
 }
 // how far your eyes are off standing height (metres): up in a jump, down crouching or sitting, up a little on the board
-const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) : 0; // (sat on something higher, a stool, you're higher)
+const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) + policyTall() : 0; // (policyTall: somebody else's height, policy.js; sat on something higher, a stool, you're higher)
 const footSlow = () => body.crouch > 0.5 ? 0.45 : 1;
 
 // ---- the board under your feet, in camera space: x right, y down, z ahead (metres), drawn into the character grid
@@ -50270,11 +50887,11 @@ const TATTOO_INK = { tattoo_swallow: [BLUE, 6], tattoo_anchor: [BLUE, 5], tattoo
 // whoever you are: a beanie, short hair under it, a long-sleeved tee, jeans and white sneakers. Got some ink? Then
 // a short-sleeved tee, to show it off: the more hours you've sat for, the more of your arms it covers
 function skaterLook() {
-  const key = tattoos.join(',')+'|'+JSON.stringify(playerAppearance);
+  const key = tattoos.join(',')+'|'+JSON.stringify(playerLook());
   if (skaterLookMemo && key === skaterLookKey) return skaterLookMemo;
   const hours = tattoos.reduce((s, id) => s + ITEMS[id].hours, 0);
   skaterLookKey = key;
-  if(playerAppearance){const options=netAppearanceOptions(playerAppearance);options.ink=hours?Math.round(clamp(hours/10,.2,1)*10)/10:0;options.col.ink=hours?TATTOO_INK[tattoos[tattoos.length-1]]:undefined;return skaterLookMemo=figLook(options);}
+  if(playerLook()){const options=netAppearanceOptions(playerLook());options.ink=hours?Math.round(clamp(hours/10,.2,1)*10)/10:0;options.col.ink=hours?TATTOO_INK[tattoos[tattoos.length-1]]:undefined;return skaterLookMemo=figLook(options);}
   return skaterLookMemo = figLook({ hair: 'short', hat: 'beanie', top: hours ? 'tee' : 'long', bot: 'pants', bw: 1, ink: hours ? Math.round(clamp(hours / 10, 0.2, 1) * 10) / 10 : 0,
     col: { hair: [BRICK, 4], skin: [SKIN, 11], hat: [ORANGE, 11], hatD: [ORANGE, 7], top: [GREEN, 7], bot: [BLUE, 5], shoe: [WHITE, 13], belt: [GRAY, 2],
            ink: hours ? TATTOO_INK[tattoos[tattoos.length - 1]] : undefined } });
@@ -52725,6 +53342,1278 @@ ROOM_DEFS.apts.props=r=>{
 };
 ROOM_DEFS.apts.footstepFloor=ROOM_DEFS.apts.floor;
 ROOM_DEFS.apts.floor=ROOM_DEFS.apts.ceil='apartmentLobby';
+// ===== lifts, the car and the riding of it (lift.js has the machine). In a lobby with a lift, E calls it: the floor
+// it's at shows over the doors, a bell goes, they open on the lit car. Walk in (or E), E again for the buttons,
+// and walk out: onto the roof, a landing (landings-render.js), or back into the lobby. Coming down from the roof, the car's there waiting.
+// The car's a room of its own that keeps the lobby it belongs to (room.lobby), and you're in it while it goes.
+// Three of them: steel (the apartments, the towers, the hotel), the freight lift's cage, the Belle Époque's brass one;
+// from the cages you see the shaft go by. In multiplayer the car's your own: nobody else is in it (net-core.js).
+// x: half the doors' width; top: their height; show: how high the floor shows once it's called
+const LIFT_KINDS = {
+  apts: { style: 'steel', half: 0.86, top: 2.18, show: 2.82, wall: [WHITE, 3.6], floor: [GRAY, 2.4], name: 'elevator' },
+  hotel: { style: 'steel', half: 0.86, top: 2.18, show: 2.82, wall: [STONE, 3], floor: [BRICK, 2], name: 'elevator' },
+  tower: { style: 'steel', half: 0.6, top: 2.2, wall: [STONE, 3], floor: [WHITE, 3], name: 'elevator' },
+  freightlobby: { style: 'cage', half: 0.95, top: 2.4, show: 3.2, wall: [BRICK, 2.2], floor: [GRAY, 1.6], name: 'freight lift' },
+  bellelobby: { style: 'brass', half: 0.75, top: 2.4, show: 3.05, wall: [YEL, 3.4], floor: [BRICK, 1.6], name: 'lift' },
+};
+const liftHere = r => r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
+for (const k in LIFT_KINDS) ROOM_DEFS[k].lift = LIFT_KINDS[k];
+LOBBY_KINDS.add('lift'); // (no shop bell on the way in)
+const LIFT_W = 1, LIFT_D = 2, LIFT_H = 2.5, LIFT_MID = 2; // the car inside: half its width, how deep, how high; its middle, in its own room
+
+// ---- the lobby's car, made the first time it's wanted, somewhere up the building
+function lobbyLift(r = room) {
+  if (r.liftCar) return r.liftCar;
+  const n = r.cell ? liftFloors(map[idx(...buildingMiddle(...r.cell))]) : 6;
+  return (r.liftCar = liftNew(n, Math.floor(Math.random() * (n + 1))));
+}
+// which doors: a tower has three, and it's the ones you're standing at
+const liftDoorX = (r, x = px) => r.kind === 'tower' ? TOWER_LIFTS.reduce((b, c) => Math.abs(c - x) < Math.abs(b - x) ? c : b) : r.def.ex;
+const liftAt = r => r.liftX ?? liftDoorX(r);
+const byLiftDoors = () => Math.abs(px - liftAt(room)) < room.def.lift.half + 0.3 && py < 2.4;
+
+function liftPrompt() {
+  const L = room.def.lift, c = room.liftCar;
+  if (!c || c.st === 'idle' || c.st === 'closing' && c.dest === c.pos) return `E: call the ${L.name}`;
+  if (c.st === 'open' || c.st === 'opening') return byLiftDoors() ? `E: get in` : '';
+  return `The ${L.name} is on its way.`;
+}
+function callLift() {
+  const c = lobbyLift();
+  if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return;
+  if (c.open > 0.5 && c.pos === liftHere(room) && byLiftDoors()) return liftStrollIn();
+  if (c.open > 0) { if (byLiftDoors()) liftSend(c, liftHere(room), true); return; }
+  room.liftX = liftDoorX(room);
+  liftSend(c, liftHere(room), true);
+  if (actx) sfxLift('press');
+}
+// E in the car: the buttons (landings-render.js)
+function liftUse() {
+  if (mode !== 'room' || room.kind !== 'lift') return false;
+  const c = room.car;
+  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
+  return true;
+}
+function liftCarPrompt() {
+  const c = room.car;
+  if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}${liftReads(c) === ' ' ? '' : ': ' + liftReads(c)}`;
+  if (c.st === 'closing') return '';
+  return 'E: choose a floor';
+}
+// the give in the cable: a small dip as it starts and stops (the view's pitch; not with calm effects on)
+const liftSway = c => c.st !== 'moving' ? 0 : liftDir(c) * 0.018 * (Math.exp(-c.t * 5) * Math.sin(c.t * 14) - Math.exp(-(c.len - c.t) * 5) * Math.sin((c.len - c.t) * 14));
+function stepLift(dt) {
+  stepLiftStroll(dt);
+  if (liftHut && room?.car !== liftHut.car && room?.liftCar !== liftHut.car || mode === 'roof' && liftHut) { const w = liftStep(liftHut.car, dt, byLiftHut(2.5)); if (w && actx && byLiftHut(9)) sfxLift(w); } // (the one on the roof, whether or not you're by it)
+  if (mode !== 'room' || !room) return;
+  const inside = room.kind === 'lift', c = inside ? room.car : room.liftCar;
+  if (!c) return;
+  const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === liftHere(room) && byLiftDoors());
+  if (inside && !calmFx()) pitch += liftSway(c) - before;
+  if (what && actx) sfxLift(what);
+  if (inside && c.open < 0.7 && py > 2.75) py = Math.max(2.75, py - dt * 2); // (mind the doors)
+  if (what === 'leave') { extraLeft(c); c.landing = null; }
+  if (what === 'open' && inside) extraRoll(c);
+  if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
+  // sitting in there with the police outside: they press the button too
+  if (room.chased && wanted.stars && c.st !== 'moving') {
+    if ((room.heldT = (room.heldT || 0) + dt) > 5) { liftOut(); say('Somebody out here pressed the button.', 3); }
+  }
+}
+function sfxLift(what) {
+  const at = actx.currentTime;
+  if (what === 'arrive') { tone(at, 880, 0.9, 0.06); tone(at + 0.02, 1760, 0.5, 0.02); }
+  else if (what === 'press') tone(at, 620, 0.06, 0.03, 'triangle');
+  else if (what === 'leave' || what === 'shut') burst(at, 0.12, [filt('lowpass', 240)], 0.16);
+  else if (what === 'open') burst(at, 0.07, [filt('lowpass', 420)], 0.06);
+}
+
+// ---- how it looks. A surface of the car: face 'back', 'left', 'right', 'floor' or 'ceil'; u: across (the back, the
+// floor) or in from the doors (the sides); v: up, or in from the doors (floor and ceiling); px_: how much one screen
+// cell covers there; c: the machine, for the shaft going by
+const LIFT_LAMP = [WARM, 13];
+function liftShaft(i, u, z, c, k = 1) { // brick, and at each floor the edge of its slab and a crack of light under the doors
+  const h = z + c.pos * LIFT.storey, f = mod(h, LIFT.storey);
+  BG[i] = f < 0.25 ? C(GRAY, 2.2 * k) : f < 0.31 ? C(WARM, 6 * k) : C(BRICK, (0.9 + 0.5 * hash(Math.floor(u * 4 + (Math.floor(h / 0.12) & 1) * 0.5), Math.floor(h / 0.12), 211)) * k);
+  set(i, ' ', 0); return true;
+}
+function liftSurface(i, style, face, u, v, L, fp, c) {
+  set(i, ' ', 0);
+  if (face === 'ceil') {
+    const lamp = Math.abs(u) < 0.45 && Math.abs(v - LIFT_D / 2) < 0.45;
+    BG[i] = lamp ? C(...LIFT_LAMP) : C(style === 'brass' ? BRICK : GRAY, style === 'steel' ? 3 : 1.4); return true;
+  }
+  if (face === 'floor') {
+    const edge = Math.max(LIFT_W - 0.08 < Math.abs(u) ? 1 : 0, v > LIFT_D - 0.08 ? 1 : 0);
+    if (style === 'brass') BG[i] = edge ? C(YEL, 3) : C(RED, 1.8 + L * 0.12);
+    else if (style === 'cage') BG[i] = C(GRAY, 1.5 + L * 0.12 - coveGroove(u, 0.2, 0.012, fp) * 0.8); // planks of steel
+    else BG[i] = C(GRAY, edge ? 0.8 : 1.3 + L * 0.1);
+    return true;
+  }
+  // the walls
+  if (style === 'steel') {
+    if (v < 0.12) { BG[i] = C(GRAY, 1); return true; }
+    if (v > 0.9 && v < 0.96) { BG[i] = C(WHITE, 4 + L * 0.3); return true; } // the handrail
+    if (v > 0.84 && v <= 0.9) { BG[i] = C(GRAY, 1.5 + L * 0.1); return true; } // its shadow
+    BG[i] = C(GRAY, 2.7 + L * 0.28 + v * 0.35 - coveGroove(u, 0.66, 0.012, fp) * 1.1); return true;
+  }
+  const metal = style === 'brass' ? [YEL, 3.6 + L * 0.35] : [GRAY, 2.6 + L * 0.35];
+  if (style === 'brass' && v < 0.95) { // panelled below
+    const p = Math.max(coveGroove(u, 0.5, 0.02, fp), v > 0.88 ? 1 : 0, v < 0.1 ? 1 : 0);
+    BG[i] = v > 0.89 ? C(...metal) : C(BRICK, 1.7 + L * 0.2 - p * 0.7); return true;
+  }
+  if (style === 'cage' && v < 0.3 || v > LIFT_H - 0.12 || v > 1.18 && v < 1.24) { BG[i] = C(...metal); return true; } // kick plate, top and middle rails
+  const wide = Math.max(0.014, fp * 0.5);
+  const bar = style === 'brass' ? Math.min(Math.abs(fract((u + v) * 3) - 0.5), Math.abs(fract((u - v) * 3) - 0.5)) / 3 * 0.7 < wide : Math.abs(fract(u * 5) - 0.5) / 5 < wide;
+  if (bar) { BG[i] = C(...metal); return true; }
+  return liftShaft(i, u, v, c);
+}
+// the floor it's at, lit up over the doors, and an arrow by it as it goes. x: from the middle; u, u0: along the wall
+function liftShow(i, u, uStep, z, d, c, u0, x, at, h) {
+  set(i, ' ', 0);
+  const way = liftDir(c), k = (z - at) / (h * 0.7) + 0.5, ax = Math.abs(Math.abs(x) - 0.26); // (one each side, so it reads the same from in and out)
+  if (way && k > 0 && k < 1 && ax < 0.07 * (way > 0 ? 1 - k : k)) { BG[i] = C(ORANGE, 12); return true; }
+  BG[i] = C(GRAY, 0.6);
+  return wallText(i, u, uStep, z, d, liftReads(c), u0, at, 0.13, h, C(ORANGE, 15), C(GRAY, 0.6)) || true;
+}
+// through the open doors from the lobby: the car
+function liftOpening(i, u, z, d, L) {
+  const c = room.liftCar; if (!c || c.open <= 0) return false;
+  const S = room.def.lift, x = u - liftAt(room);
+  if (Math.abs(x) > c.open * S.half || z > S.top) return false;
+  liftInside(i, S.style, c, x, z, WH.sl, (z - eye) / WH.dn, d, d / WH.dn); liftInCells.push([i, BG[i], d]); return true; // (lift-view.js)
+}
+// the wall the doors are in, from inside
+function liftFront(i, u, uStep, z, d, L) {
+  const c = room.car, S = room.lobby?.def?.lift || LIFT_KINDS.apts, top = Math.min(S.top, 2.18), x = Math.abs(u) - LIFT_MID, half = S.half, ax = Math.abs(x), fp = Math.max(uStep, d / projY);
+  if (z > top) return liftShow(i, u, uStep, z, d, c, Math.sign(u) * LIFT_MID, x, (LIFT_H + top) / 2, 0.22);
+  if (ax > half) {
+    if (S.style === 'steel') return liftSurface(i, 'steel', 'back', x, z, L, fp, c);
+    set(i, ' ', 0); BG[i] = ax < half + 0.03 ? C(S.style === 'brass' ? YEL : GRAY, 3.4 + L * 0.3) : C(S.style === 'brass' ? BRICK : GRAY, 1.7 + L * 0.2); return true; // the doorposts
+  }
+  if (ax < c.open * half) return liftOutside(i);
+  // the leaves, slid back by c.open
+  set(i, ' ', 0);
+  if (S.style === 'steel') { BG[i] = C(GRAY, 3 + L * 0.3 - (ax - c.open * half < Math.max(0.012, fp * 0.5) ? 2 : 0)); return true; }
+  const s = ax - c.open * half, metal = S.style === 'brass' ? C(YEL, 3.6 + L * 0.35) : C(GRAY, 2.6 + L * 0.35);
+  const gap = S.style === 'brass' ? 0.16 : 0.22, wide = Math.max(0.014, fp * 0.5);
+  if (s < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(s / gap / (1 - c.open * 0.7)) - 0.5) * gap < wide) { BG[i] = metal; return true; }
+  return c.st === 'moving' ? liftShaft(i, x, z, c) : liftOutside(i);
+}
+const liftExtraRow = (c, cols) => c.extra < 1 ? 0 : Math.floor((Math.floor(c.extra) - 1) / cols) + 1; // (the row it's over: 0 the lobby's)
+// the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
+function liftButtons(i, y, z, L, c = room.car) {
+  const e = y - 2.55, cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, rows = Math.ceil((c.n - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
+  if (Math.abs(e) > hw + 0.03 || Math.abs(z - 1.24) > rows * up / 2 + 0.03) return false;
+  set(i, ' ', 0);
+  const row = rows - 1 - Math.floor((top - z) / up), q = (e / hw + 1) / 2 * cols, col = Math.floor(q), end = row === 0 || row === rows - 1;
+  const k = row === 0 ? 0 : row === rows - 1 ? c.n : (row - 1) * cols + col + 1;
+  if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
+    BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
+  }
+  if (c.extra != null && !extraAt(c) && Math.abs(e) < 0.045 && Math.abs(z - top + up * (rows - 1 - liftExtraRow(c, cols))) < up * 0.13) { BG[i] = C(GRAY, 1.2); return true; } // the one between two of them, that isn't lit
+  BG[i] = C(GRAY, 3 + L * 0.2); return true;
+}
+ROOM_FLOORS.lift = (i, f, wx, wy, r, x, L) => liftSurface(i, liftStyle(), 'floor', wx - LIFT_MID, 3 - wy, L, eye * projY / (r - hor + 0.5) / projX, room.car);
+ROOM_CEILS.lift = (i, r, x, wx, wy) => liftSurface(i, liftStyle(), 'ceil', wx - LIFT_MID, 3 - wy, 7, 0.02, room.car);
+const liftStyle = () => room.lobby?.def?.lift?.style || 'steel';
+ROOM_DEFS.lift = { grid: ['####', '#..#', '#..#', '#DD#'], light: 1, height: LIFT_H, floor: 'lift', ceil: 'lift', sign: false, doorWall: true,
+  wall: (i, u, uStep, z, d, mx, my, L) => {
+    if (my === 3) return liftFront(i, u, uStep, z, d, L);
+    const w = Math.abs(u), fp = Math.max(uStep, d / projY);
+    if (mx === 0 && liftButtons(i, w, z, L)) return true;
+    return liftSurface(i, liftStyle(), my === 0 ? 'back' : 'left', my === 0 ? w - LIFT_MID : 3 - w, z, L, fp, room.car);
+  },
+  props: r => { r.car ??= liftNew(6); return []; } };
+
+// ---- the lobbies' doors: whatever each paints there, with the opening cut into it and the floor over the top
+function liftDoorway(kind) {
+  const def = ROOM_DEFS[kind], S = def.lift, shut = def.liftWall;
+  def.liftWall = (i, u, uStep, z, d, mx, my, L) => {
+    const c = room.liftCar;
+    if (c) {
+      if (c.pos === liftHere(room) && liftOpening(i, u, z, d, L)) return true;
+      const x = liftAt(room), tower = kind === 'tower';
+      const at = tower ? 2.47 : S.show, band = tower ? 0.2 : 0.24;
+      if (Math.abs(u - x) < (tower ? 0.6 : 0.4) && Math.abs(z - at) < band / 2 + 0.03 && (c.st !== 'idle' || tower)) {
+        return liftShow(i, u, uStep, z, d, c, x, u - x, at, band);
+      }
+    }
+    return shut(i, u, uStep, z, d, mx, my, L);
+  };
+}
+for (const kind in LIFT_KINDS) liftDoorway(kind);
+// the apartments' and the hotel's doors are built, not painted (hotel-roof-lift.js): their leaves draw back into the
+// wall, and the dark behind them goes while they're open
+function liftLeaves(r, open) {
+  const o = r.liftModel ??= r.props.find(p => p.hotelLift || p.apartmentLift) || false; if (!o) return;
+  const parts = (o.hotelLift || o.apartmentLift).parts;
+  if (o.openTo === open) return; o.openTo = open;
+  const dark = o.dark ??= parts.find(p => p.role === 'reveal'), at = parts.indexOf(dark);
+  if (open > 0 && at >= 0) parts.splice(at, 1); else if (open <= 0 && at < 0) parts.unshift(dark);
+  for (const p of parts) if (p.role === 'leaf') { const e = Math.sign(p.box.x), hl = Math.max(0.02, 0.427 * (1 - open)); p.view.hl = hl; p.box.x = open > 0 ? e * (0.857 - hl) : e * 0.43; }
+}
+// ===== landings, drawn and walked about on (landings.js has what's on each). Five kinds, one to each lobby with a lift,
+// in that lobby's own materials. The doors are locked; E knocks. The lift's buttons are here too: E in the car opens
+// them, then click a floor, or type its number (Enter if it could be the start of a longer one), L or R.
+const LANDING_LOOK = { // wall and what's below the rail; the floor; the doors; the letters
+  apts: { wall: [WHITE, 3.1], low: [WHITE, 2.4], rail: 0.95, floor: [GRAY, 1.9], door: [BLUE, 1.7], ink: C(WHITE, 14), light: 0.8 },
+  hotel: { wall: [STONE, 3], low: [BRICK, 2.2], rail: 0.95, floor: [RED, 1.6], door: [BRICK, 1.5], ink: C(YEL, 13), light: 0.75, runner: YEL },
+  tower: { wall: [STONE, 2.6], low: [STONE, 2.6], rail: 0, floor: [GRAY, 2.3], door: [BRICK, 1.8], ink: C(ORANGE, 14), light: 1 },
+  freightlobby: { wall: [BRICK, 2], low: [BRICK, 2], rail: 0, floor: [GRAY, 1.3], door: [GRAY, 2.4], ink: C(YEL, 14), light: 0.75 },
+  bellelobby: { wall: [YEL, 2.8], low: [BRICK, 1.5], rail: 1.05, floor: [BRICK, 1.4], door: [WHITE, 3.4], ink: C(YEL, 14), light: 0.75, runner: RED },
+};
+const LANDING_H = 3, landingKind = r => r.lobby?.kind || r.kind.replace(/^landing_/, '');
+// the building, as a number: the same for every landing in it
+const landingSite = r => { const c = r.cell || r.lobby?.cell; return c ? idx(Math.floor(c[0]), Math.floor(c[1])) : 7; };
+const landingPlanOf = (kind, site, floor) => floor % 1 ? { kind, site, floor, doors: extraDoors(kind, site, floor), out: -1, home: [] } : ({ kind, // (between two floors: extra-floor.js)
+  site, floor, doors: landingDoors(kind, site, floor), out: landingLampOut(site, floor), home: landingDoors(kind, site, floor).map(d => landingIn(site, floor, d.n, dayNum, tod)) });
+const landingLamps = kind => [0.2, 0.52, 0.84].map(k => 1 + k * LANDINGS[kind].len);
+
+// a side wall. y: along it from the lift's wall; side: -1 the left as you leave the lift, seen from above; ut: u as the
+// text wants it (null: no lettering, for the look through the lift's doors)
+function landingSide(i, y, ut, uStep, z, d, side, L, P) {
+  const K = LANDING_LOOK[P.kind], fp = Math.max(uStep, d / projY);
+  set(i, ' ', 0);
+  // (each lamp's pool of light on the wall)
+  let lit = 0; landingLamps(P.kind).forEach((ly, k) => { if (k !== P.out) lit += Math.max(0, 1 - Math.abs(y - ly) / 2.6) * 0.5; });
+  for (const D of P.doors) {
+    if (D.side !== side) continue;
+    const x = y - D.y, ax = Math.abs(x), hw = D.w / 2;
+    if (ax > Math.max(hw + 0.1, 0.5) || z > 2.6) continue;
+    if (ut !== null && z > 2.2 && wallText(i, ut, uStep, z, d, D.name, Math.sign(ut) * D.y, 2.38, 0.15, 0.24, K.ink)) return true;
+    if (ax > hw + 0.09 || z > 2.14) continue;
+    if (ax > hw || z > 2.05) { BG[i] = P.kind === 'freightlobby' ? C(GRAY, 1.2 + lit) : P.kind === 'bellelobby' ? C(YEL, 3.4 + lit) : C(WHITE, 2.2 + L * 0.1 + lit); return true; } // the frame
+    if (z < Math.max(0.025, fp * 0.6) && P.home[D.n] && (tod >= 18 || tod < 7)) { BG[i] = C(WARM, 9); return true; } // a light on in there
+    if (D.ajar && z < 2.05 && x * side > hw - 0.3) { BG[i] = C(WARM, x * side > hw - 0.06 ? 4 : 10 - z * 1.2); return true; } // left open a hand's width, with the lights on inside
+    let v = K.door[1] + L * 0.12 + lit * 0.7;
+    const two = P.kind === 'bellelobby', leaf = two ? Math.abs(ax - hw / 2) : ax, half = two ? hw / 2 : hw;
+    if (ax > hw - 0.035 || z > 2.02) v *= 0.45; // (set back in it)
+    else if (P.kind === 'freightlobby') { v -= coveGroove(x, 0.28, 0.016, fp) * 1.1; if (Math.abs(z - 1.02) < 0.05 || Math.abs(z - 1.9) < 0.05) v += 0.8; } // sheet steel, on a rail
+    else {
+      if (two && ax < Math.max(0.01, fp * 0.5)) v *= 0.4;
+      const px_ = Math.abs(leaf - half * 0.62), pz = Math.min(...[0.2, 0.92, 1.12, 1.88].map(e => Math.abs(z - e)));
+      if ((px_ < 0.012 + fp * 0.3 && z > 0.2 && z < 1.88 && !(z > 0.92 && z < 1.12)) || (pz < 0.012 + fp * 0.3 && leaf < half * 0.62)) v *= 0.72; // two panels
+    }
+    if (Math.abs(x - side * (hw - 0.12)) < 0.035 + fp * 0.3 && Math.abs(z - 1.02) < 0.035 + fp * 0.3) { BG[i] = C(YEL, 9); return true; } // the handle
+    if (P.kind !== 'freightlobby' && !two && Math.hypot(x, z - 1.52) < 0.022 + fp * 0.25) { BG[i] = C(WHITE, P.home[D.n] ? 7 : 3); return true; } // the spyhole
+    BG[i] = C(K.door[0], v); return true;
+  }
+  const low = z < K.rail;
+  let v = (low ? K.low : K.wall)[1] + L * 0.14 + lit;
+  if (z < 0.12) v *= 0.55;
+  if (K.rail && Math.abs(z - K.rail) < 0.03) { BG[i] = C(P.kind === 'bellelobby' ? YEL : WHITE, 3 + lit); return true; }
+  if (P.kind === 'freightlobby') { const row = Math.floor(z / 0.15); v += hash(Math.floor(y / 0.3 + (row & 1) * 0.5), row, 61) * 0.6 - 0.3; if (z > 2.72 && z < 2.84) { BG[i] = C(GRAY, 1.5 + lit); return true; } } // brick, and a pipe
+  else if (P.kind === 'tower') v -= coveGroove(y, 1.5, 0.016, fp) * 0.9;
+  else if (P.kind === 'bellelobby') { if (low) v -= coveGroove(y, 0.6, 0.016, fp) * 0.6; else if (fp < 0.15) v += fract(y / 0.36) < 0.5 ? 0.35 : -0.15; } // panelling, and stripes above it
+  else if (P.kind === 'hotel' && low) v -= coveGroove(y, 0.8, 0.016, fp) * 0.6;
+  BG[i] = C((low ? K.low : K.wall)[0], v); return true;
+}
+// the far end: a window, and which floor this is over it
+function landingEnd(i, x, ut, uStep, z, d, L, P) {
+  const K = LANDING_LOOK[P.kind], ax = Math.abs(x);
+  set(i, ' ', 0);
+  if (ut !== null && z > 2.3 && !(P.floor % 1) && wallText(i, ut, uStep, z, d, `FLOOR ${P.floor + 1}`, Math.sign(ut) * LANDING_W / 2, 2.56, 0.17, 0.26, K.ink)) return true;
+  if (ax < 0.62 && z > 0.85 && z < 2.27) {
+    if (ax > 0.55 || z < 0.92 || z > 2.2 || ax < 0.025 || Math.abs(z - 1.6) < 0.025) { BG[i] = C(WHITE, 2.6 + L * 0.1); return true; }
+    BG[i] = day > 0.15 ? C(rain > 0.3 || overcast > 0.6 ? GRAY : BLUE, 1.5 + day * 5 + (z - 1.6)) : C(BLUE, 0.8); // the sky
+    if (day <= 0.5 && z < 1.35 && hash(Math.floor(x * 9), Math.floor(z * 11), P.site + P.floor) < 0.22) BG[i] = C(WARM, 7); // (and other people's lights)
+    return true;
+  }
+  const low = z < K.rail; BG[i] = C((low ? K.low : K.wall)[0], ((low ? K.low : K.wall)[1] + L * 0.14) * (z < 0.12 ? 0.55 : 1)); return true;
+}
+function landingFloor(i, x, y, L, fp, P) {
+  const K = LANDING_LOOK[P.kind]; let v = K.floor[1] + L * 0.16;
+  set(i, ' ', 0);
+  landingLamps(P.kind).forEach((ly, k) => { if (k !== P.out) v += Math.max(0, 1 - Math.hypot(x, y - ly) / 2.2) * 0.7; });
+  if (K.runner !== undefined) { // a runner down the middle, or a border round the carpet
+    const e = Math.abs(Math.abs(x) - 1.05) < 0.05; if (e) { BG[i] = C(YEL, 2.4 + L * 0.2); return true; }
+    if (P.kind === 'bellelobby' && Math.abs(x) < 1) { BG[i] = C(RED, v + 0.3); return true; }
+  }
+  if (P.kind === 'apts' || P.kind === 'tower') v -= Math.max(coveGroove(x, P.kind === 'tower' ? 1 : 0.5, 0.008, fp), coveGroove(y, P.kind === 'tower' ? 1 : 0.5, 0.008, fp)) * 1.2;
+  BG[i] = C(K.floor[0], v); return true;
+}
+function landingCeil(i, x, y, L, P) {
+  const k = landingLamps(P.kind).findIndex(ly => Math.abs(y - ly) < (P.kind === 'tower' ? 0.7 : 0.28) && Math.abs(x) < (P.kind === 'tower' ? 0.12 : 0.28));
+  set(i, ' ', 0);
+  BG[i] = k >= 0 ? (k === P.out ? C(GRAY, 2.5) : C(P.kind === 'tower' || P.kind === 'apts' ? WHITE : WARM, 14)) : C(P.kind === 'freightlobby' ? GRAY : WHITE, (P.kind === 'freightlobby' ? 1.3 : 2.6) + L * 0.12);
+  return true;
+}
+// the lift's doors out here, shut
+function landingLiftShut(i, u, uStep, z, d, L) {
+  const S = room.def.lift, x = u - LANDING_W / 2, ax = Math.abs(x), fp = Math.max(uStep, d / projY);
+  set(i, ' ', 0);
+  if (ax < S.half + 0.1 && z < S.top + 0.1) {
+    const metal = S.style === 'brass' ? C(YEL, 3.6 + L * 0.3) : C(GRAY, 3 + L * 0.25);
+    if (ax > S.half || z > S.top) { if (S.style === 'cage') { const s = Math.floor((u + z) * 5) & 1; BG[i] = C(s ? YEL : GRAY, s ? 6 : 0.6); } else BG[i] = metal; return true; } // the frame
+    if (S.style === 'steel') { BG[i] = C(GRAY, 2.2 + L * 0.25 - (ax < Math.max(0.012, fp * 0.5) ? 1.4 : 0)); return true; }
+    if (ax < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(ax / 0.2) - 0.5) * 0.2 < Math.max(0.014, fp * 0.5)) { BG[i] = metal; return true; }
+    BG[i] = C(BRICK, 0.7); return true; // the shaft, dark
+  }
+  if (Math.abs(ax - S.half - 0.28) < 0.05 && x > 0 && Math.abs(z - 1.15) < 0.08) { BG[i] = room.liftCar?.st === 'moving' ? C(ORANGE, 12) : C(WHITE, 5); return true; } // the button
+  return landingEnd(i, 9, null, uStep, z, d, L, room.plan);
+}
+const landingLeft = (r, D) => { // what's outside a door, at the wall beside it
+  const wall = D.side < 0 ? 1 : LANDING_W - 1, x = wall - D.side * 0.22, y = D.y + D.w / 2 + 0.32, out = [];
+  if (D.mat) out.push({ ...BX(wall - D.side * 0.3, D.y, 0.22, 0.38, 0, 0.018, solid([BRICK, GREEN, GRAY][D.n % 3])), walk: true });
+  if (D.left === 'parcel') out.push(BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }));
+  if (D.left === 'shoes') for (const e of [-0.09, 0.09]) out.push({ ...BX(x, y + e, 0.14, 0.05, 0, 0.09, solid(D.n & 1 ? BRICK : BLUE)), walk: true });
+  if (D.left === 'papers') for (const e of [0, 1, 2]) out.push({ ...BX(x, y + e * 0.02, 0.13, 0.17, e * 0.025, e * 0.025 + 0.022, solid(WHITE)), walk: true });
+  if (D.left === 'tray') out.push({ ...BX(x, y, 0.17, 0.24, 0, 0.03, solid(GRAY, { bright: 1.5 })), walk: true }, { ...BX(x, y - 0.06, 0.08, 0.08, 0.03, 0.12, solid(WHITE, { bright: 1.5 })), walk: true });
+  if (D.left === 'plant') out.push(POT_PLANT(x, y, 0.9, r.floorNo * 7 + D.n));
+  return out;
+};
+ROOM_FLOORS.landing = (i, f, wx, wy, r, x, L) => landingFloor(i, wx - LANDING_W / 2, wy, L, eye * projY / (r - hor + 0.5) / projX, room.plan);
+ROOM_CEILS.landing = (i, r, x, wx, wy) => landingCeil(i, wx - LANDING_W / 2, wy, 7, room.plan);
+for (const kind in LIFT_KINDS) {
+  const H = LANDINGS[kind].len + 2, name = 'landing_' + kind;
+  ROOM_DEFS[name] = { grid: boxRoom(LANDING_W, H, { '1,0': 'E', '2,0': 'E', '3,0': 'E' }, false), light: LANDING_LOOK[kind].light, height: LANDING_H, floor: 'landing', ceil: 'landing', sign: false,
+    footstepFloor: { hotel: 'carpet', bellelobby: 'carpet' }[kind] || 'tile', ex: LANDING_W / 2, exReach: 1.2, entry: [LANDING_W / 2, 1.6, Math.PI / 2], lift: { ...LIFT_KINDS[kind], show: 2.7 },
+    liftWall: (i, u, uStep, z, d, mx, my, L) => landingLiftShut(i, Math.abs(u), uStep, z, d, L),
+    wall: (i, u, uStep, z, d, mx, my, L) => {
+      const w = Math.abs(u);
+      if (my === H - 1) return landingEnd(i, w - LANDING_W / 2, u, uStep, z, d, L, room.plan);
+      return landingSide(i, w, u, uStep, z, d, mx === 0 ? -1 : 1, L, room.plan);
+    },
+    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
+  LOBBY_KINDS.add(name);
+  liftDoorway(name);
+}
+
+// onto the landing the car's at, other than by walking out of it (the extra floor's flat, the dev tools)
+function enterLanding(lobby, car) { fx.skating = false; body.seat = null; room = liftLanding(lobby, car); mode = 'room'; [px, py, a] = room.def.entry; pitch = 0; transitSync(); }
+const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
+const landingPrompt = () => { const D = landingDoorNear(); return D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : ''; };
+function landingUse() {
+  if (mode !== 'room' || !room.plan) return false;
+  const D = landingDoorNear(); if (!D || room.answer) return !!D;
+  if (D.ajar) { enterExtra(); return true; } // (extra-floor-ui.js)
+  const tries = room.knocks[D.n] || 0; room.knocks[D.n] = tries + 1;
+  room.answer = { at: T + 1.1, says: landingAnswer(room.plan.kind, room.plan.site, room.floorNo, D.n, dayNum, tod, tries) };
+  if (actx) for (const k of [0, 0.17, 0.34]) burst(actx.currentTime + k, 0.07, [filt('lowpass', 380)], 0.22);
+  return true;
+}
+function stepLanding() { if (room.answer && T >= room.answer.at) { say(room.answer.says, 3); room.answer = null; } }
+
+// ---- the buttons in the car
+let liftEl = null, liftTyped = '';
+function openLiftButtons() {
+  const c = room.car;
+  if (!liftEl) {
+    liftEl = panel('liftbuttons');
+    const css = document.createElement('style');
+    css.textContent = '#liftbuttons .lifts button.blank{min-height:26px;opacity:.45}#liftbuttons .panel{width:auto;min-width:0;max-width:92vw}#liftbuttons .lifts{display:grid;gap:8px;justify-content:center}#liftbuttons .lifts button{font:inherit;min-width:52px;min-height:44px;padding:6px;cursor:pointer;color:inherit;background:#2a2a2e;border:1px solid #666}#liftbuttons .lifts button:hover,#liftbuttons .lifts button:focus-visible{border-color:#ff9a3c}#liftbuttons .lifts button[aria-current]{color:#ff9a3c;border-color:#ff9a3c}#liftbuttons .lifts button[data-typed]{background:#5a3a12}';
+    document.head.append(css);
+    liftEl.addEventListener('click', e => { const b = e.target.closest('[data-floor]'); if (b) liftGo(+b.dataset.floor); });
+  }
+  const cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, floors = Array.from({ length: c.n - 1 }, (_, k) => k + 1), rows = []; // (as they are in a lift: the roof at the top, the lobby at the bottom, each row left to right)
+  for (let k = 0; k < floors.length; k += cols) rows.unshift(floors.slice(k, k + cols));
+  const blank = row => c.extra != null && !extraAt(c) && liftExtraRow(c, cols) === row ? `<button data-floor="${c.extra}" class="blank" style="grid-column:1/-1" aria-label="No label"></button>` : ''; // (the one between two floors)
+  const button = (k, wide) => `<button data-floor="${k}"${k === c.pos ? ' aria-current="true"' : ''}${liftTyped === String(k + 1) ? ' data-typed' : ''}${wide ? ' style="grid-column:1/-1"' : ''} aria-label="${k === 0 ? 'Lobby' : k === c.n ? 'Roof' : `Floor ${k + 1}`}">${liftLabel(k, c.n)}</button>`;
+  showPanel(liftEl, `<h1>Floor${liftTyped ? ' ' + liftTyped : ''}</h1><div class="lifts" style="grid-template-columns:repeat(${cols},auto)">${button(c.n, true)}${rows.map((r, at) => blank(rows.length - at) + r.map((k, j) => button(k).replace('<button', j ? '<button' : '<button style="grid-column:1"')).join('')).join('')}${blank(0)}${button(0, true)}</div><p class="hint">type a number &middot; L lobby &middot; R roof &middot; E / Esc close</p>`);
+}
+const closeLiftButtons = () => { liftTyped = ''; hidePanel(liftEl); };
+function liftGo(k) {
+  closeLiftButtons();
+  if (mode !== 'room' || room.kind !== 'lift' || room.car.st === 'moving') return;
+  room.heldT = 0;
+  if (extraAt(room.car)) k = 0; // (from up there it only goes to the lobby)
+  if (k === room.car.pos) say('You\'re on it.', 2);
+  liftSend(room.car, k); if (actx) sfxLift('press');
+}
+// keys while they're up (goods-ui.js panelKey asks); true if handled
+function liftPanelKey(e) {
+  if (liftEl?.style.display !== 'flex') return false;
+  const c = room.car, n = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') closeLiftButtons();
+  else if (e.code === 'KeyL') liftGo(0);
+  else if (e.code === 'KeyR') liftGo(c.n);
+  else if (e.code === 'Backspace') { liftTyped = liftTyped.slice(0, -1); openLiftButtons(); }
+  else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && liftTyped) liftGo(+liftTyped - 1);
+  else if (n) { const [typed, go] = liftType(liftTyped, n[1], c.n); liftTyped = typed; if (go !== null) liftGo(go); else openLiftButtons(); }
+  return true;
+}
+// ===== the lift's doorway: seeing through it, and walking through it. The car (lift-render.js) is a room of its own, but
+// its doorway is exactly the lobby's (or the landing's, or the one on the roof): the car's metre square for metre square
+// with what's outside it, only shifted, and on the roof turned as well. So what you see out of the doors is the real place,
+// drawn from where you'd be standing in it, and when you step over the sill you're put exactly there. Nothing on the screen moves.
+const LIFT_SILL = 3; // how far up the car's own room the doors are (its y)
+const liftBox = { x: 0.115, y: 0.215, z: 0.27 }; // the lift's little house on the roof, in cells: half its width, how deep, how high
+
+// ---- what's outside the car, where it's stopped: { mode, room, turn, at(x, y) } turns the car's x, y into its own; null between floors
+function liftPlace(r = room) {
+  const { lobby, car: c } = r;
+  if (!lobby?.def || c.st === 'moving') return null;
+  if (c.pos === c.n) {
+    const h = liftHutOf(lobby), t = Math.atan2(h.s, h.c) - Math.PI / 2;
+    return { mode: 'roof', room: lobby, turn: t, scale: 0.1, at: (x, y) => { const u = (x - LIFT_MID) / 10, v = (y - LIFT_SILL) / 10; return [h.x + u * h.s + v * h.c, h.y - u * h.c + v * h.s]; } };
+  }
+  const out = c.pos ? liftLanding(lobby, c) : lobby, X = (out.liftX ??= liftDoorX(out, out.def.ex)) - LIFT_MID; // (a tower has three: the one you called)
+  return { mode: 'room', room: out, turn: 0, scale: 1, at: (x, y) => [x + X, y - LIFT_SILL + 1] };
+}
+// the landing at the floor it's on: the same one from the car, from outside it, and when you come back to it, till the lift goes
+function liftLanding(lobby, c) {
+  if (c.landing?.floorNo !== c.pos) c.landing = makeRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: c, floorNo: c.pos });
+  return c.landing;
+}
+// the lift's house on the roof: by the middle of the building, clear of whatever else is up there, its doors to the street you
+// came in from if they can be. It's still there if you leave by the edge
+function liftHutOf(lobby) {
+  if (liftHut?.lobby === lobby) return liftHut;
+  const [bx, by] = buildingMiddle(...lobby.cell), z = map[idx(bx, by)], lot = roofCells(bx, by), out = lobby.ret ? lobby.ret[2] + Math.PI : 0;
+  const things = roofs.filter(o => near(o.x, o.y, bx + 0.5, by + 0.5) < 6);
+  const good = (x, y, c, s) => {
+    for (const along of [-0.25, -0.1, 0.05, 0.25, 0.4]) for (const u of [-0.15, 0, 0.15]) { const X = x + along * c - u * s, Y = y + along * s + u * c; if (!lot.has(idx(Math.floor(X), Math.floor(Y))) || roofHeightAt(X, Y) !== z || things.some(o => near(o.x, o.y, X, Y) < 0.22)) return false; }
+    return true;
+  };
+  const was = liftHut; liftHut = null;
+  let best = null;
+  for (let ring = 0; ring < 5 && !best; ring++) for (let k = 0; k < (ring ? 8 : 1) && !best; k++) for (const turn of [0, 1, 3, 2]) {
+    const x = bx + 0.5 + Math.cos(k * Math.PI / 4) * ring * 0.25, y = by + 0.5 + Math.sin(k * Math.PI / 4) * ring * 0.25, t = out + turn * Math.PI / 2, c = Math.round(Math.cos(t)), s = Math.round(Math.sin(t));
+    if (good(x, y, c, s)) { best = { x, y, c, s }; break; }
+  }
+  if (!best) best = { x: bx + 0.5, y: by + 0.5, c: Math.round(Math.cos(out)), s: Math.round(Math.sin(out)) };
+  if (was && was.lobby !== lobby && was.car.pos === was.car.n) was.car.open = 0;
+  return (liftHut = { ...best, z, lobby, car: lobbyLift(lobby) });
+}
+// where you are in the car's own x, y, from the roof
+const liftFromRoof = (h, x, y) => { const X = rel(x - h.x) * 10, Y = rel(y - h.y) * 10; return [X * h.s - Y * h.c + LIFT_MID, X * h.c + Y * h.s + LIFT_SILL]; };
+const byLiftHut = (d = 5) => { if (mode !== 'roof' || !liftHut || Math.abs(roofH - liftHut.z) > 0.01) return false; const [x, y] = liftFromRoof(liftHut, px, py); return y > LIFT_SILL - 0.3 && Math.hypot(x - LIFT_MID, y - LIFT_SILL) < d; };
+
+// ---- over the sill (never exactly on it: from there the wall it's in has no thickness to look through)
+function liftIn(lobby, car, x, y, heading) {
+  const chased = mode === 'room' && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
+  if (mode === 'roof') { roofLot = null; roofH = 0; } else room.liftX ??= liftAt(room);
+  fx.skating = false; body.seat = null; mode = 'room';
+  room = makeRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car, chased });
+  px = x; py = Math.min(y, LIFT_SILL - 0.003); a = mod(heading, Math.PI * 2);
+  transitSync(); extraRoll(car); // (extra-floor.js: once in a long while there's another button)
+}
+function liftOut(x = px, y = Math.max(py, LIFT_SILL + 0.02)) {
+  const P = liftPlace(); if (!P) { if (!room.lobby?.def) { room = null; mode = 'walk'; } return; } // (a car on its own: only ever a test's)
+  const { lobby, car, chased } = room;
+  room = P.room; mode = P.mode; [px, py] = P.at(x, y); a = mod(a + P.turn, Math.PI * 2); car.t = 0;
+  if (P.mode === 'roof') {
+    roofH = liftHut.z; roofLot = roofCells(Math.floor(px), Math.floor(py)); notePoliceRoofEntry(px, py, lobby.ret, chased);
+    say(`${lobby.def.upSay ? lobby.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, lobby.def.upSay ? 3 : 2);
+  } else if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they were in here with you, or they come up after you)
+  transitSync();
+}
+// main.js's move, first: a step (fx_, fy_) at the open doors, either way, is taken here. True if it was
+function liftThrough(fx_, fy_) {
+  if (dream || !fx_ && !fy_) return false;
+  let c, x, y, u = fx_, v = fy_, half, wall, h = null;
+  if (mode === 'roof') {
+    h = liftHut; if (!h || Math.abs(roofH - h.z) > 0.01) return false;
+    c = h.car; if (c.pos !== c.n) return false;
+    [x, y] = liftFromRoof(h, px, py); u = (fx_ * h.s - fy_ * h.c) * 10; v = (fx_ * h.c + fy_ * h.s) * 10; half = h.lobby.def.lift.half; wall = 0.5;
+  } else if (mode !== 'room') return false;
+  else if (room.kind === 'lift') { c = room.car; if (!room.lobby?.def) return false; x = px; y = py; half = room.lobby.def.lift.half; wall = 0.25; }
+  else { c = room.liftCar; if (!c || c.pos !== liftHere(room)) return false; x = px - liftAt(room) + LIFT_MID; y = py - 1 + LIFT_SILL; half = room.def.lift.half; wall = 0.25; }
+  if (c.open <= 0.7 || c.st === 'moving') return false;
+  const inside = mode === 'room' && room.kind === 'lift', side = inside ? -1 : 1, off = (y - LIFT_SILL) * side, next = (y + v - LIFT_SILL) * side;
+  if (off >= wall && next >= wall || off < -0.3) return false; // (nowhere near it)
+  const e = x - LIFT_MID, room_ = half - 0.12;
+  if (off >= wall && Math.abs(e) > room_) { // walking into the doorpost: round it, if it's only just
+    if (Math.abs(e) > half + 0.2 || Math.abs(v) < Math.abs(u)) return false;
+    x -= Math.sign(e) * Math.min(Math.abs(e) - room_ + 1e-3, Math.abs(v));
+  } else { x = LIFT_MID + clamp(e + u, -room_, room_); y += v; }
+  if (inside) { if (y > LIFT_SILL - 0.002) liftOut(x, Math.max(y, LIFT_SILL + 0.003)); else { px = x; py = y; } }
+  else if (y <= LIFT_SILL + 0.002) liftIn(h ? h.lobby : room.floorNo ? room.lobby : room, c, x, y, h ? a - (Math.atan2(h.s, h.c) - Math.PI / 2) : a);
+  else if (h) { px = worldCoord(h.x + ((x - LIFT_MID) * h.s + (y - LIFT_SILL) * h.c) / 10); py = worldCoord(h.y + (-(x - LIFT_MID) * h.c + (y - LIFT_SILL) * h.s) / 10); }
+  else { px = x - LIFT_MID + liftAt(room); py = y - LIFT_SILL + 1; }
+  return true;
+}
+// E at the open doors: you walk in, rather than being in. Any key of your own stops it
+let liftStroll = null;
+const liftStrollIn = () => { liftStroll = { t: 0 }; };
+function stepLiftStroll(dt) {
+  if (!liftStroll) return;
+  const inside = mode === 'room' && room?.kind === 'lift', roof = mode === 'roof' && liftHut;
+  if ((liftStroll.t += dt) > 3 || dream || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some(k => K[k]) || !inside && !roof && !(mode === 'room' && room?.liftCar)) { liftStroll = null; return; }
+  const [x, y] = inside ? [px, py] : roof ? liftFromRoof(liftHut, px, py) : [px - liftAt(room) + LIFT_MID, py - 1 + LIFT_SILL];
+  const X = LIFT_MID - x, Y = (Math.abs(X) > 0.3 && y > LIFT_SILL + 0.5 ? LIFT_SILL + 0.4 : 1.9) - y, d = Math.hypot(X, Y); // (in front of them first)
+  if (inside && d < 0.08) { liftStroll = null; return; }
+  const n = Math.min(d, dt * 2.4), u = X / d * n, v = Y / d * n;
+  if (roof) move((u * liftHut.s + v * liftHut.c) / 10, (-u * liftHut.c + v * liftHut.s) / 10); else move(u, v);
+}
+
+// ---- up on the roof
+function liftRoofPrompt() {
+  const lobby = room?.def?.lift ? room : null; if (lobby) liftHutOf(lobby);
+  if (!byLiftHut()) return null;
+  const c = liftHut.car, L = liftHut.lobby.def.lift;
+  if (c.pos === c.n && (c.st === 'open' || c.st === 'opening')) return `E: take the ${L.name} down`;
+  return c.st === 'idle' || c.st === 'closing' && c.dest === c.pos ? `E: call the ${L.name}` : `The ${L.name} is on its way.`;
+}
+function liftRoofUse() {
+  if (!byLiftHut()) return false;
+  const c = liftHut.car;
+  if (c.st === 'moving' || c.st === 'closing' && c.dest !== c.pos) return true;
+  if (c.pos === c.n && c.open > 0.5) liftStrollIn();
+  else { liftSend(c, c.n, true); if (actx) sfxLift('press'); }
+  return true;
+}
+function drawLiftHut() {
+  const h = liftHut; if (!h || homeBalconyActive()) return;
+  const X = rel(h.x - h.c * liftBox.y / 2 - px), Y = rel(h.y - h.s * liftBox.y / 2 - py);
+  if (Math.hypot(X, Y) > vis || !inView(X, Y, 0.3)) return;
+  const S = h.lobby.def.lift, c = h.car, top = S.top, here = c.pos === c.n;
+  const [nx, ny] = liftFromRoof(h, px, py);
+  if (here && ny >= LIFT_SILL && ny < LIFT_SILL + 0.15 && Math.abs(nx - LIFT_MID) < S.half) return liftHutClose(h, S, c, nx - LIFT_MID, ny - LIFT_SILL);
+  drawBox(boxAt(X, Y, h.c, h.s, liftBox.y / 2, liftBox.x, h.z, h.z + liftBox.z), (i, t, L) => {
+    const z = (HIT.w - h.z) * 10, x = -HIT.v * 10, ax = Math.abs(x);
+    set(i, ' ', 0);
+    if (HIT.face === 5 || HIT.face === 6) { BG[i] = snowCover > 0.3 ? C(WHITE, 1 + L * 0.5) : C(GRAY, 0.6 + L * 0.16); return true; }
+    if (HIT.face === 1) { // the doors' side
+      if (ax < S.half && z < top) {
+        if (here && ax < c.open * S.half) {
+          const cx = 2 * (i % cols + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx, dn = Math.max(1e-4, -(rx * h.c + ry * h.s));
+          return liftInside(i, S.style, c, x, z, (rx * h.s - ry * h.c) / dn, (hor - (i / cols | 0) - 0.5) / projY / dn, t * 10, 1 / dn);
+        }
+        BG[i] = C(S.style === 'brass' ? YEL : GRAY, 1 + L * 0.28 - (Math.abs(ax - (here ? c.open : 0) * S.half) < Math.max(0.012, t * 5 / projX) ? 0.8 : 0)); return true;
+      }
+      if (ax < S.half + 0.08 && z < top + 0.08) { BG[i] = C(GRAY, 1.6 + L * 0.35); return true; } // the frame
+    }
+    const lip = z > liftBox.z * 10 - 0.14; // the edge of its roof
+    BG[i] = C(lip ? GRAY : STONE, (0.7 + L * (lip ? 0.32 : 0.24)) * shadeFace(HIT.face) * (z < 0.15 ? 0.7 : 1)); return true;
+  });
+}
+
+// the same, stood in its doorway: nearer than drawBox draws anything
+function liftHutClose(h, S, c, x0, off) {
+  const from = (eye - h.z) * 10;
+  for (let q = 0; q < cols; q++) {
+    const cx = 2 * (q + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx, dn = -(rx * h.c + ry * h.s); if (dn < 1e-4) continue;
+    const t = off / dn, sl = (rx * h.s - ry * h.c) / dn, x = x0 + sl * off, ax = Math.abs(x); if (ax > liftBox.x * 10) continue;
+    for (let r = 0; r < rows; r++) {
+      const i = r * cols + q, rz = (hor - r - 0.5) / projY, z = from + rz * t; if (z < 0 || z > liftBox.z * 10 || ZB[i] <= t / 10) continue;
+      set(i, ' ', 0); ZB[i] = ZBG[i] = Math.max(0.001, t / 10); FL[i] = 0;
+      if (ax < c.open * S.half && z < S.top) liftInside(i, S.style, c, x, z, sl, rz / dn, t, 1 / dn); else BG[i] = C(GRAY, 1.6 + 5 * amb);
+    }
+  }
+}
+
+// ---- in, from outside: what the ray through the doorway at x, z (metres; sl, sz: across and up for each metre in) meets.
+// d: how far off the doorway is; per: how much further for each metre in. Lit as it is when you're in it
+function liftInside(i, style, c, x, z, sl, sz, d, per) {
+  const q = liftLook(x, z, sl, sz, LIFT_W, LIFT_D, LIFT_H), far = d + q.t * per;
+  if (q.face === 'floor') return liftSurface(i, style, 'floor', q.u, q.t, Math.max(0, 1 - far / 30) * 7, far / projX, c);
+  if (q.face === 'ceil') return liftSurface(i, style, 'ceil', q.u, q.t, 7, 0.02, c);
+  const L = Math.max(0, 1 - far / 40) * (q.face === 'back' ? 10 : 14);
+  const fp = Math.max(far * per / projX / (q.face === 'back' ? 1 : Math.max(1e-4, Math.abs(sl))), far / projY); // (how much wall one column covers, as render has it: the cages' bars are as wide as that)
+  if (q.face === 'left' && liftButtons(i, LIFT_SILL - q.t, q.z, L, c)) return true;
+  return liftSurface(i, style, q.face, q.face === 'back' ? q.u : q.t, q.z, L, fp, c);
+}
+
+// ---- out, from inside. The car's front wall (liftFront) leaves the cells the doorway's in to this; once the car's drawn,
+// what's outside is drawn over again from where you'd be in it, into buffers of its own, and those cells are taken from it
+const liftOutCells = [], liftInCells = []; // (and the cells of the car seen from outside, which has its own light and not the lobby's: put back as they were once that's been round)
+let liftBuf = null;
+function liftOutside(i) { liftOutCells.push([i]); BG[i] = C(GRAY, 0.4); set(i, ' ', 0); return true; }
+function liftViewBegin() { liftOutCells.length = liftInCells.length = 0; }
+function liftLitBack() { for (const [i, bg, d] of liftInCells) if (Math.abs(ZB[i] - d) < 1e-4) BG[i] = bg; liftInCells.length = 0; }
+function liftViewDone() {
+  if (!liftOutCells.length) return;
+  const P = liftPlace(); if (!P) return;
+  if (liftBuf?.CH.length !== cols * rows) liftBuf = coveViewBuffers();
+  const B = liftBuf, was = { CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL };
+  const kept = [mode, room, px, py, a, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN], wh = { ...WH }, hit = { ...HIT }, cell = ROOMW.cell;
+  try {
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = B);
+    const mask = coveWindowMask(liftOutCells);
+    ZB.fill(0); FL.fill(0); FOGS.fill(0); FOGB.fill(0);
+    if (P.mode === 'room') { ROOMW.cell = (x, y) => y < 1 ? 0 : cell(x, y); liftLeaves(P.room, room.car.pos ? 0 : room.car.open); } // (you're in its wall, where the lift is)
+    [px, py] = P.at(px, py); a += P.turn; mode = P.mode; room = P.room; if (mode === 'roof') roofH = liftHut.z;
+    viewLight(); render(0, true, mask);
+  } finally {
+    ROOMW.cell = cell;
+    [mode, room, px, py, a, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN] = kept;
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = was);
+    Object.assign(WH, wh); Object.assign(HIT, hit);
+  }
+  for (const [i] of liftOutCells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] / P.scale; }
+}
+// ===== wrongness in the street (wrong.js has the value and whose turn it is): a figure in a long coat, a little way behind
+// you, who isn't there once you've lost sight of them; and everyone near you stopped and facing you, till you move.
+let wrongFigure = null, wrongFigureTry = 0, wrongStare = null, wrongStill = 0, wrongLast = null;
+const WRONG_FIG = { near: 0.8, far: 1.3, shy: 0.6, lost: 4, looks: 3 }; // (in tens of metres: how far back it keeps, any further and it's too small to see; how close it lets you; how far off you lose it; how many looks you get)
+const wrongFigureLook = () => figLook({ hair: 'short', top: 'coat', bot: 'pants',
+  col: { hair: [GRAY, 1], skin: FIG_SKINS[1], top: [GRAY, 2], inner: [GRAY, 4], bot: [GRAY, 1], belt: [GRAY, 1], shoe: [GRAY, 1] } });
+const wrongInView = (x, y, d) => d < 0.01 || (rel(x - px) * Math.cos(a) + rel(y - py) * Math.sin(a)) / d > 0.62;
+const wrongClear = (x, y) => !isWater(x, y) && free(x, y);
+function wrongFigureSpot() {
+  for (let k = 0; k < 24; k++) {
+    const an = a + Math.PI + (Math.random() - 0.5) * 1.6, d = WRONG_FIG.near + Math.random() * (WRONG_FIG.far - WRONG_FIG.near), x = px + Math.cos(an) * d, y = py + Math.sin(an) * d;
+    if (wrongClear(x, y) && (!ROAD[idx(Math.floor(x), Math.floor(y))] || pedOnPavement({ x, y })) && lineOfSight(px, py, x, y)) return [worldCoord(x), worldCoord(y)];
+  }
+  return null;
+}
+function stepWrongFigure(dt) {
+  if (mode !== 'walk' || freecam || wrongBusy() && wrongForce !== 'figure') { wrongFigure = null; return; }
+  const f = wrongFigure;
+  if (!f) {
+    if (T < wrongFigureTry || !wrongMay('figure')) return;
+    wrongFigureTry = T + 1;
+    if (wrongForce !== 'figure' && Math.random() > 0.02) return; // (some time in the day, not first thing)
+    const at = wrongFigureSpot(); if (at) wrongFigure = { x: at[0], y: at[1], ph: 0, looks: 0, seen: 0, inView: false, look: wrongFigureLook() };
+    return;
+  }
+  const ex = rel(px - f.x), ey = rel(py - f.y), d = Math.hypot(ex, ey), see = lineOfSight(px, py, f.x, f.y), inView = see && wrongInView(f.x, f.y, d);
+  if (inView) { if ((f.seen += dt) > 0.25 && !f.spent) { f.spent = true; wrongSpend('figure'); } }
+  else if (f.inView && f.seen > 0.25) f.looks++;
+  f.inView = inView;
+  if (!see || d > WRONG_FIG.lost || d < 0.35 || f.looks >= WRONG_FIG.looks) { wrongFigure = null; return; } // (round a corner from you, and that's that)
+  f.facing = [ex / d, ey / d];
+  const go = !inView && d > WRONG_FIG.far ? 0.8 : inView && d < WRONG_FIG.shy ? -0.95 : 0; // (it only comes on while you're not looking)
+  if (go) { const x = f.x + ex / d * go * dt, y = f.y + ey / d * go * dt; if (wrongClear(x, y)) { f.x = worldCoord(x); f.y = worldCoord(y); f.ph += dt * 5; if (go < 0) f.facing = [-ex / d, -ey / d]; } }
+}
+function stepWrongStare(dt) {
+  const moved = !wrongLast || Math.hypot(rel(px - wrongLast[0]), rel(py - wrongLast[1])) > 0.002; wrongLast = [px, py];
+  wrongStill = moved || mode !== 'walk' ? 0 : wrongStill + dt;
+  if (wrongStare) {
+    if (moved || mode !== 'walk' || (wrongStare.t += dt) > 25) { wrongStare = null; return; } // (and they carry on: their stop runs out)
+    for (const p of wrongStare.who) if (!p.dead && !p.down && !p.flee) { const ex = rel(px - p.x), ey = rel(py - p.y), d = Math.hypot(ex, ey) || 1; p.talk = Math.max(p.talk || 0, 0.3); p.facing = [ex / d, ey / d]; }
+    return;
+  }
+  if (wrongStill < 2 || net.on || !wrongMay('stare')) return; // (in multiplayer the crowd's everybody's)
+  const who = people.filter(p => !p.hidden && !p.dead && !p.down && !p.flee && !p.follow && !p.hooked && !p.help && near(p.x, p.y, px, py) < 4 && lineOfSight(px, py, p.x, p.y));
+  if (who.length < (wrongForce ? 1 : 3)) return;
+  wrongStare = { who, t: 0 }; wrongSpend('stare');
+}
+let wrongTod = null;
+function stepWrong(dt) {
+  if (hurrying() && wrongTod != null) { const h = mod(tod - wrongTod, 24); if (h < 12) wrongWatch(h); }
+  wrongTod = tod;
+  stepWrongFigure(dt); stepWrongStare(dt);
+}
+function drawWrong(R) { // (city-sprites.js, with the people)
+  const f = wrongFigure; if (!f) return;
+  drawFigure(...R(f.x, f.y), walkGround(f.x, f.y), 0.175, f.facing?.[0] || 0, f.facing?.[1] || 1, f.look, walkPose(f), { hold: f });
+}
+// dev tools (dev.js, Other)
+const WRONG_NAMES = { talk: 'Odd line (talk to someone)', paper: 'Notice (read a newspaper)', figure: 'Figure behind you', echo: 'Same line twice (talk to two people)', order: 'Shop knows your order (buy something)', stare: 'Everyone stares (stand still near people)' };
+function wrongDev(act) {
+  wrongSettle();
+  const plan = wrongPlan();
+  return `<div class="grp">wrongness</div><p class="note">${wrong.woke ? `awake, never below ${wrong.base.toFixed(1)}; today: ${plan.join(', ') || 'nothing'}${wrongSpentToday().length ? `; done: ${wrongSpentToday().join(', ')}` : ''}` : 'dormant'}${wrongForce ? `; waiting for: ${wrongForce}` : ''}</p>
+    <label class="note">level <input type="range" min="0" max="100" step="1" value="${Math.round(wrong.level)}" data-set="wrong" aria-label="Wrongness level"> <output>${Math.round(wrong.level)}</output></label>
+    <div class="bar">${act('Wake it', () => { wrongWake(); wrong.level = Math.max(wrong.level, 10); })}${act('Back to dormant', wrongReset)}${act('New day (falls 4)', () => { dayNum++; })}</div>
+    <p class="note">make one happen, at any level, not counting against today</p><div class="bar">${Object.keys(WRONG_ODD).map(k => act(WRONG_NAMES[k], () => { wrongForce = k; wrongFigure = wrongEchoed = wrongStare = null; closeDev(); })).join('')}</div>`;
+}
+// ===== Continuance on screen (policy.js has the plans and what each does to you): the kiosk by the desk in every
+// hospital, its panel, the letters, and coming round at home.
+function POLICY_KIOSK(x, y) { // a white post with a screen on it, back to the wall
+  const parts = [], body = (i, t, L) => { BG[i] = C(WHITE, 3 + L * .5 * coveLight(HIT.nx, HIT.ny, HIT.nz)); set(i, ' ', 0); return true; };
+  const box = (role, u, v, hl, hw, z0, z1, r, shade) => { const p = hotelLobbyRound(parts, role, hl, hw, z0, z1, r, shade); p.box.x = u; p.box.y = v; return p; };
+  box('foot', 0, 0, .3, .2, 0, .06, .02, body);
+  box('post', 0, -.04, .16, .09, .06, 1.02, .03, body);
+  box('head', 0, -.04, .56, .06, 1, 1.66, .03, body);
+  const half = .515;
+  box('screen', 0, .024, half, .004, 1.05, 1.61, .005, (i, t, L) => {
+    const bg = C(GREEN, 2.4); BG[i] = bg;
+    if (HIT.face === 3) for (const [text, z, size] of [['STAY', 1.44, .12], ['COVERED', 1.21, .12]]) {
+      const w = Math.min(size, (half - .03) * 2 / text.length);
+      if (hotelFittingText(i, HIT.u, HIT.w, t, text, 0, z, w, w * 1.3, C(WHITE, 14), bg)) return true;
+    }
+    set(i, ' ', 0); return true;
+  });
+  return { ...ROOM_MODEL(x, y, hotelLobbyDraw(parts)), box: boxAt(x, y, 1, 0, .56, .2, 0, 1.66), radius: .5, policyKiosk: true };
+}
+const POLICY_HOSPITAL_PROPS = ROOM_DEFS.hospital.props;
+ROOM_DEFS.hospital.props = r => [...POLICY_HOSPITAL_PROPS(r), POLICY_KIOSK(8.65, 1.3)];
+
+// ---- the panel
+let policyEl = null;
+const policyTerms = () => ({
+  basic: netClockShared() ? 'No bill. You come back as whoever was available.' : 'No bill. You come back the next day, as whoever was available.',
+  plus: 'No bill. You come back as yourself, nearly.',
+  premium: 'No bill. You wake at home, as yourself. Terms apply to others.' });
+function openPolicy(note = '') {
+  if (!policyEl) {
+    policyEl = panel('continuance');
+    policyEl.addEventListener('click', e => { const b = e.target.closest('[data-plan]'); if (b && !b.disabled) policyChoose(b.dataset.plan); });
+  }
+  const terms = policyTerms(), rows = Object.entries(POLICY_PLANS).map(([id, p], k) => {
+    const mine = policy.plan === id;
+    return `<button class="item" data-plan="${id}" ${mine || money < p.price ? 'disabled' : ''}${mine ? ' aria-current="true"' : ''}><span class="k">${k + 1}</span><span>${p.name}</span><span class="lead"></span><span class="v">${mine ? 'yours' : fmt$(p.price) + ' a week'}</span></button><p class="hint" style="margin:0 0 10px;text-align:left">${terms[id]}</p>`; }).join('');
+  const have = policy.plan ? `Covered. ${fmt$(POLICY_PLANS[policy.plan].price)} is due on ${WEEKDAYS[mod(policy.due, 7)]}.` : `Not covered. A stay is ${fmt$(MEDICAL_BILL)}.`;
+  showPanel(policyEl, `<h1>Continuance</h1><p class="hint" role="status">${note || have}</p>${rows}${policy.plan ? '<button class="item" data-plan="cancel"><span class="k">4</span><span>Cancel the plan</span><span class="lead"></span><span class="v">no refund</span></button>' : ''}`);
+}
+function policyChoose(id) {
+  if (id === 'cancel') { if (policyCancel()) { saveGame(); openPolicy('Cancelled. They understand.'); } return; }
+  const [ok, line] = policySign(id);
+  if (ok) { saveGame(); if (actx) sfxUse('chime'); }
+  openPolicy(line);
+}
+// keys while it's up (goods-ui.js panelKey asks); true if handled
+function policyPanelKey(e) {
+  if (policyEl?.style.display !== 'flex') return false;
+  const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') hidePanel(policyEl);
+  else if (n) policyChoose([...Object.keys(POLICY_PLANS), 'cancel'][n[1] - 1]);
+  return true;
+}
+
+// ---- the weekly charge, and the post: read out once there's nothing else going on
+function stepPolicy() {
+  policySettle();
+  if (policy.letter && !sleep && !(wakeT > 0) && !wanted.stars && !(msgT > 0)) { say(policy.letter, 5); policy.letter = null; }
+}
+// what people call you, if you've ever told anybody (the multiplayer name)
+const policyYourName = () => net.on ? net.name : netLoadPrefs().name || '';
+// your look's changed under you, or changed back: the skateboard's rider, and the other players
+function policyLookChanged() {
+  skaterLookMemo = null;
+  if (net.on) { net.look = { ...(playerLook() || netLookFor(net.name)) }; net.tx.send('hello', { name: net.name, ver: netBuildId(), look: net.look }); }
+}
+
+// ---- Premium: your own bed (the nearest, if there's a choice), or a hotel's
+function wakeAtHome() {
+  const from = crimePos(), far = p => near(p[0], p[1], from[0], from[1]);
+  const homes = owned.homes.map(h => ({ h, at: h.door || h.kind === 'home_island' && FERN_HOUSE.door || homeKerb(h.cell % N, Math.floor(h.cell / N)) })).sort((p, q) => far(p.at) - far(q.at));
+  if (homes.length) {
+    const { h, at } = homes[0], cell = [h.cell % N, Math.floor(h.cell / N)], kind = homeRoomKind(h.kind), def = ROOM_DEFS[kind];
+    enterRoom(kind, { word: 'HOME', ret: [at[0], at[1], Math.atan2(rel(cell[1] + 0.5 - at[1]), rel(cell[0] + 0.5 - at[0]))], cell }, def.entry);
+    const bed = def.bedBounds || def.spots?.bed && [...def.spots.bed, 0.6, 0.6]; // beside it, looking into the room
+    if (bed) for (const [sx, sy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const x = bed[0] + sx * (bed[2] + 0.4), y = bed[1] + sy * (bed[3] + 0.4);
+      if (roomOpen(x, y)) { px = x; py = y; a = Math.atan2(def.entry[1] - y, def.entry[0] - x); break; }
+    }
+    return 'Home.';
+  }
+  const d = doors.filter(d => d.sh?.word === 'HOTEL' && !d.sh.grandHotel).sort((p, q) => far([p.x, p.y]) - far([q.x, q.y]))[0]; if (!d) return '';
+  const cell = [Math.floor(worldCoord(d.x + Math.sign(d.nx) * 0.5)), Math.floor(worldCoord(d.y + Math.sign(d.ny) * 0.5))];
+  enterRoom('hotelroom', { lobby: { ...d.sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret: [d.x, d.y, Math.atan2(rel(cell[1] + 0.5 - d.y), rel(cell[0] + 0.5 - d.x))] }, suite: false }, ROOM_DEFS.hotelroom.entry);
+  return 'A hotel room.';
+}
+// dev tools (dev.js, Other)
+function policyDev(act) {
+  const left = [policy.face && `somebody else (${policy.face.name}, ${policy.face.tall > 0 ? 'taller' : 'shorter'})`, policy.off && { name: 'name a letter out', steps: 'late footsteps' }[policy.off], policy.notice && `notice on day ${policy.notice.day}`].filter(Boolean);
+  return `<div class="grp">revival policy</div><p class="note">${policy.plan ? `${POLICY_PLANS[policy.plan].name}, due day ${policy.due} (today is ${dayNum})` : 'no plan'}${left.length ? `; ${left.join(', ')}` : ''}</p>
+    <div class="bar">${act('No plan', () => { policy.plan = null; })}${Object.entries(POLICY_PLANS).map(([id, p]) => act(p.name, () => { policy.plan = id; policy.due = dayNum + POLICY_WEEK; })).join('')}${act('Die now', () => { closeDev(); passOut('Dev tools.'); })}${act('A week passes', () => { dayNum += 7; })}</div>`;
+}
+// ===== the shop in the backrooms, in the place itself (backroom-shop.js has what it sells). It's at the bottom of a
+// blind corridor on the west side, 53m of walking from the seam: the counter right across it, a clerk behind, and a
+// shelf of lost property on the wall. You find it by ear: the till, and the sort of music shops have.
+const BACKSHOP = { x: 2.5, y: 41.6, clerk: [2.5, 42.6], shelf: [1.17, 39.3], from: [2.5, 38.4] }; // (from: where dev tools put you)
+const BACKSHOP_HEARD = 58; // metres of walking: just about nothing at the seam, and a room or two in, something
+// how far it is on foot from each cell of the maze to the counter (steps; -1: nowhere you can stand)
+const BACKSHOP_WALK = (() => {
+  const W = BACKROOMS[0].length, H = BACKROOMS.length, d = new Int16Array(W * H).fill(-1), start = Math.floor(BACKSHOP.y - 1) * W + Math.floor(BACKSHOP.x), queue = [start];
+  d[start] = 0;
+  for (let q = 0; q < queue.length; q++) for (const step of [1, -1, W, -W]) {
+    const c = queue[q] + step, y = Math.floor(c / W);
+    if (d[c] < 0 && BACKROOMS[y]?.[c - y * W] === '.') { d[c] = d[queue[q]] + 1; queue.push(c); }
+  }
+  return d;
+})();
+const inBackrooms = () => mode === 'room' && room.kind === 'backrooms';
+const backshopWalk = (x = px, y = py) => { const d = BACKSHOP_WALK[Math.floor(y) * BACKROOMS[0].length + Math.floor(x)]; return d >= 0 ? d : Infinity; };
+
+// ---- the counter and what's on it
+// words on a face that looks east (hotelFittingText is for the ones that look north or south)
+function backshopSideText(i, u, z, t, text, u0, z0, w, h, col, bg) {
+  const q = (2 * (i % cols + .5) / cols - 1) * tf, rx = dx - dy * q, ry = dy + dx * q, { dn, sl, wc } = WH;
+  WH.dn = Math.max(1e-6, Math.abs(rx * t)); WH.sl = -ry / (Math.abs(rx) || 1e-6); WH.wc = u;
+  try { return wallText(i, u, t / (projX * Math.max(1e-6, Math.abs(rx - dy / projX))), z, t, text, u0, z0, w, h, col, bg); }
+  finally { WH.dn = dn; WH.sl = sl; WH.wc = wc; }
+}
+function BACKSHOP_CARD(x, y, z) { // a card stood on the counter: OPEN, or CLOSED
+  const parts = [];
+  hotelLobbyRound(parts, 'card', .2, .012, z, z + .15, .004, (i, t, L) => {
+    const bg = C(WHITE, 4 + L * .5), text = backshopOpen() ? 'OPEN' : 'CLOSED'; BG[i] = bg;
+    if (HIT.face === 4 && hotelFittingText(i, -HIT.u, HIT.w, t, text, 0, z + .072, .052, .085, C(GRAY, 1), bg)) return true;
+    set(i, ' ', 0); return true;
+  });
+  return ROOM_MODEL(x, y, hotelLobbyDraw(parts));
+}
+const BACKSHOP_THING = (x, y, it, z) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { const d = typeof it === 'function' ? it() : it; if (d) drawDropped({ ...d, z }, vx, vy, 1); }), backshopThing: true });
+function BACKSHOP_SHELF(x, y) { // two boards on the wall, and a box under them nobody's been through
+  const parts = [], wood = (i, t, L) => { BG[i] = C(BRICK, 2 + L * .3 * coveLight(HIT.nx, HIT.ny, HIT.nz)); set(i, ' ', 0); return true; };
+  hotelLobbyRound(parts, 'board', .15, .8, .9, .935, .006, wood);
+  hotelLobbyRound(parts, 'rail', .02, .8, 1.32, 1.5, .006, (i, t, L) => {
+    const bg = C(STONE, 4 + L * .3); BG[i] = bg;
+    if (HIT.face === 1 && backshopSideText(i, -HIT.v, HIT.w, t, 'LOST PROPERTY', 0, 1.41, .1, .12, C(GRAY, 1), bg)) return true;
+    set(i, ' ', 0); return true;
+  });
+  for (const part of parts) if (part.role === 'rail') part.box.x = -.15;
+  for (const v of [-.7, .7]) { const p = hotelLobbyRound(parts, 'bracket', .12, .015, .74, .9, .005, wood); p.box.x = -.03; p.box.y = v; }
+  return { ...ROOM_MODEL(x, y, hotelLobbyDraw(parts)), box: boxAt(x, y, 1, 0, .15, .8, 0, 1.5), radius: .8, backshopShelf: true };
+}
+ROOM_DEFS.backrooms.keeper = BACKSHOP.clerk;
+ROOM_DEFS.backrooms.props = r => {
+  const { x, y, clerk, shelf } = BACKSHOP, top = 1.05;
+  return [FURNITURE_COUNTER(x, y, 1.49, top), GAS_TILL(x + .85, y + .02, top, 0, 1), BACKSHOP_CARD(x + .25, y - .12, top),
+    ...[-1.25, -1.1, -.95].map(u => BACKSHOP_THING(x + u, y, { id: 'plaintin', uses: 1 }, top)), BACKSHOP_THING(x - .6, y, { id: 'quietjar', uses: 1 }, top),
+    { ...standing(...clerk, YEL), backshopClerk: true }, BACKSHOP_SHELF(...shelf),
+    ...[-.5, 0, .5].map((v, k) => BACKSHOP_THING(shelf[0], shelf[1] + v, () => seized[k], .935))];
+};
+
+// ---- at the counter
+const backshopPrompt = () => backshopOpen() ? 'E: shop' : '"We\'re closed."';
+function backshopUseCounter() {
+  if (!backshopOpen()) return say('"We\'re closed."', 3);
+  openShop('SHOP', backshopStock());
+}
+// the lost property, under the stock on the shop's own screen (goods-ui.js openShop); the keys carry on from it
+const backshopRows = stock => !inBackrooms() || !seized.length ? '' : `<h2>lost property</h2>${seized.map((it, k) =>
+  `<button class="item" data-lost="${k}" ${money < lostPrice(it) ? 'disabled' : ''}><span class="k">${stock.length + k + 1}</span><span data-preview-id="${it.id}"></span><span>${itemName(it)}</span><span class="lead"></span><span class="v">${fmt$(lostPrice(it))}</span></button>`).join('')}`;
+function backshopLost(k) {
+  const [ok, line] = lostBuy(k); say(line, 3);
+  if (ok) backshopSold();
+  openShop(shopCtx.title, shopCtx.stock);
+}
+// anything sold. It counts (wrong.js) once a visit; and if it was Tuesday, it's Tuesday
+function backshopSold(id = null) {
+  if (!inBackrooms()) return;
+  if (!room.backshopBought) { room.backshopBought = true; wrongAdd('shop'); }
+  if (id === 'tuesday') { closeShop(); for (const p of people) if (!p.follow) settle(p); }
+  if (actx) sfxTill();
+  saveGame();
+}
+
+// ---- every frame: which way the clerk's facing (closed: the wall), and the till, now and then, from wherever it is
+let backshopTillT = 4;
+function stepBackshop(dt) {
+  if (!inBackrooms()) return;
+  const open = backshopOpen(), clerk = room.props.find(p => p.backshopClerk);
+  if (clerk) clerk.face = open ? null : [0, 1];
+  if (!open || (backshopTillT -= dt) > 0) return;
+  backshopTillT = 9 + Math.random() * 14;
+  const { gain, pan } = backshopHeard();
+  if (gain > 0.01 && actx && actx.state === 'running') { const at = actx.currentTime; tone(at, 2093, 0.7, 0.12 * gain, 'sine', pan); tone(at, 2637, 0.7, 0.1 * gain, 'sine', pan); tone(at + 0.03, 3136, 0.5, 0.06 * gain, 'sine', pan); }
+}
+// how loud it is from here, by how far you'd have to walk, and which side it's on (audio.js)
+function backshopHeard() {
+  if (!inBackrooms() || !backshopOpen()) return { gain: 0, pan: 0 };
+  const near = clamp(1 - backshopWalk() / BACKSHOP_HEARD, 0, 1), x = BACKSHOP.x - px, y = BACKSHOP.y - py;
+  return { gain: near ** 1.6, pan: clamp((-Math.sin(a) * x + Math.cos(a) * y) / Math.max(1, Math.hypot(x, y)), -0.9, 0.9) };
+}
+
+// ---- in your hand
+DENSE.ownumbrella = DENSE.umbrella;
+DENSE.plaintin = () => sculptSurface(32, 19, (x, y) => { // a tin. That's all there is to go on
+  if (Math.abs(x) > 5.4 - Math.max(0, 1 - Math.abs(y)) || Math.abs(y) > 6.7) return null;
+  if (Math.abs(y) > 5.8) return ['=', C(GRAY, 13)];
+  return ['#', C(GRAY, (Math.abs(fract(y * .55) - .5) < .14 ? 5 : 7) + dCyl(x, 5.4) * 5)];
+});
+DENSE.quietjar = () => sculptSurface(28, 19, (x, y) => { // a jam jar, empty, the lid on tight
+  if (y > -7.2 && y < -4.8) return Math.abs(x) < 4 ? ['=', C(BRICK, 8 + dCyl(x, 4) * 5)] : null;
+  if (y < -4.8 || y > 7.4 || Math.abs(x) > (y < -3.6 ? 3.6 : 4.8)) return null;
+  if (y > 0 && y < 3.6 && Math.abs(x) < 3.4) { const word = dText(x, y, 0, 1.8, 'QUIET'); return word ? [word, C(WHITE, 14), true] : ['#', C(WHITE, 12)]; }
+  return Math.abs(x) > 4.1 || y > 6.7 || Math.abs(x + 2.8) < .35 ? ['|', C(WHITE, 11)] : [':', C(CYAN, 3)];
+});
+DENSE.liftbutton = () => sculptSurface(26, 17, (x, y) => { // a round steel button with nothing on it, and its two wires
+  const d = Math.hypot(x, y + 1.5);
+  if (d < 3.4) return ['#', C(WHITE, 8 + (3.4 - d) * 1.2)];
+  if (d < 5) return ['=', C(GRAY, 7 - y * .5)];
+  if (y > 3 && y < 8 && Math.min(Math.abs(x - 1.2 - Math.sin(y) * .5), Math.abs(x + 1.2 + Math.sin(y * 1.2) * .5)) < .4) return ['|', x > 0 ? C(RED, 11) : C(BLUE, 11)];
+  return null;
+});
+DENSE.tuesday = () => sculptSurface(26, 17, (x, y) => { // a page off a calendar
+  if (Math.abs(x) > 5.6 || Math.abs(y) > 6.6) return null;
+  if (y < -3.6) return ['#', C(RED, 9)];
+  const word = dText(x, y, 0, 1.4, 'TUE');
+  return word ? [word, C(WHITE, 15), true] : ['#', C(WHITE, 13)];
+});
+// ===== the street in the backrooms. Once things have gone far enough (wrong.js), there's a gap in the south wall that wasn't
+// there, and through it the street outside your home: the shops on your side and the shops across from it, in the right
+// order, with the right names. All of it is paint, straight onto the walls and the floor, 2.6m high because that's
+// where the ceiling is, under the same strip lights. Your front door's there. It's painted on.
+// The maze itself doesn't change: the street is ten more rows on the bottom of it, for this visit only (room.street).
+const PAINTED = { level: 60, door: 26, cell: 4, deep: 8, kerb: 1.6 }; // (door: where the gap is, opposite your own front door; cell: metres of wall to a shop)
+let paintedForce = false; // (dev tools: next time, at any level)
+
+// the block outside a home: six cells along your side and the six across from them, left to right as you'd see yours
+function paintedStreet(home) {
+  const cx = home.cell % N, cy = Math.floor(home.cell / N), [kx, ky] = homeKerb(cx, cy), ex = rel(kx - cx - 0.5), ey = rel(ky - cy - 0.5), alongX = Math.abs(ey) > Math.abs(ex);
+  const nx = alongX ? 0 : -Math.sign(ex), ny = alongX ? -Math.sign(ey) : 0, rx = -ny, ry = nx; // (n: into your building from the street; r: to your right as you face it)
+  const bx = cx >> 3, by = cy >> 3, own = [], over = [];
+  for (let k = 2; k < 8; k++) {
+    const at = depth => { const s = 1 + depth; return alongX ? [bx * 8 + k, Math.floor(ky + ny * s)] : [Math.floor(kx + nx * s), by * 8 + k]; };
+    const paint = ([x, y]) => { const i = idx(worldCoord(x), worldCoord(y)), sh = map[i] ? SHOP[i] : null; return { x, y, i, sh, home: false }; };
+    own.push(paint(at(0.5))); over.push(paint(at(-2.5)));
+  }
+  const right = (p, q) => (p.x - q.x) * rx + (p.y - q.y) * ry; own.sort(right); over.sort(right);
+  const mine = own.findIndex(c => (alongX ? c.x === cx : c.y === cy)); own[mine] = { ...own[mine], i: home.cell, sh: SHOP[home.cell], home: true };
+  for (const side of [own, over]) for (let k = 0; k < 6;) { // a building's one building, however wide: one sign across it, and one door (yours, if it's yours)
+    let e = k + 1; while (e < 6 && side[k].sh && side[e].sh === side[k].sh) e++;
+    const run = side.slice(k, e), yours = run.findIndex(c => c.home), flats = run[0].sh?.kind === SHOP_APTS || yours >= 0, door = yours >= 0 ? yours : flats ? run.length >> 1 : run.length - 1;
+    run.forEach((c, j) => Object.assign(c, { door: j === door, flats, mid: flats ? k + door + 0.5 : (k + e) / 2, wide: e - k })); k = e;
+  }
+  return { own, over, mine, x1: PAINTED.door + PAINTED.cell * mine + PAINTED.cell / 2 };
+}
+// whose street: the nearest home that has one (Fern House is on an island)
+function paintedHome() {
+  const S = BACKROOMS_SEAM, homes = owned.homes.filter(h => h.kind !== 'home_island' && SHOP[h.cell]);
+  return homes.sort((p, q) => near(p.cell % N, Math.floor(p.cell / N), S.x, S.cy) - near(q.cell % N, Math.floor(q.cell / N), S.x, S.cy))[0] || null;
+}
+function paintedOpen() { // on your way in (backrooms.js)
+  if (wrong.woke) wrongSettle();
+  const home = paintedHome(); if (!home || !paintedForce && !(wrong.woke && wrong.level >= PAINTED.level)) return;
+  paintedForce = false;
+  const st = room.street = paintedStreet(home), W = room.W, y0 = room.H; // (its floor starts one row past the maze's south wall)
+  st.x0 = st.x1 - PAINTED.cell * 6; st.y0 = y0; st.y1 = y0 + PAINTED.deep;
+  const cut = (row, x0, x1) => row.slice(0, x0) + '.'.repeat(x1 - x0) + row.slice(x1), solid = '#'.repeat(W);
+  room.grid = [...room.grid.slice(0, -1), cut(room.grid[y0 - 1], PAINTED.door - 1, PAINTED.door + 1), ...Array.from({ length: PAINTED.deep }, () => cut(solid, st.x0, st.x1)), solid];
+  room.H = room.grid.length;
+}
+const paintedAt = (x, y) => !!room?.street && y >= room.street.y0 && y < room.street.y1 && x >= room.street.x0 && x < room.street.x1;
+
+// ---- the paint. t: metres in from the left of a shop's four, z: up from the floor
+function paintedShop(i, c, t, tu, uStep, z, d, L) {
+  const lit = 0.55 + L * 0.03, dz = d / projY, edge = (v, at, w = 0.02) => Math.abs(v - at) < Math.max(w, (v === z ? dz : uStep) * 0.5), flat = (col, l, ch = ' ', ink = 0) => { BG[i] = C(col, l * lit); return set(i, ch, ink), true; };
+  const brush = (noise(tu * 1.5, z * 9, 731) - 0.5) * 0.8; // (one coat, with a wide brush)
+  if (!c.sh) { // nothing built: a hedge, and the sky
+    if (z < 0.95 + noise(tu * 2, 1, 733) * 0.35) return flat(GREEN, 4 + brush * 2);
+    return flat(CYAN, 7 + brush);
+  }
+  const sh = c.sh, shut = sh.kind === SHOP_SHUT, { flats, door } = c;
+  if (z > 2.3) { const w = fract(t / 1.33); return w > 0.25 && w < 0.75 ? flat(BLUE, 3.5 + brush) : paintedWall(i, c, tu, uStep, z, dz, L); } // (the bottoms of the windows upstairs, and then the ceiling)
+  if (flats) {
+    if (door && z < 2.06 && Math.abs(t - 2) < 0.52) { // the front door
+      const e = Math.abs(t - 2);
+      if (e > 0.44 || z > 1.98) return flat(WHITE, 8 + brush);
+      if (Math.abs(t - 2.32) < Math.max(0.035, uStep * 0.5) && edge(z, 1.02, 0.035)) return flat(YEL, 12);
+      const panel = e < 0.32 && e > 0.05 && (z > 0.2 && z < 0.85 || z > 1.15 && z < 1.8);
+      return flat(c.home ? RED : GREEN, (panel ? 5 : 6.5) + brush);
+    }
+    if (z > 0.85 && z < 1.8 && (Math.abs(t - 0.75) < 0.42 || Math.abs(t - 3.25) < 0.42)) { const m = t < 2 ? 0.75 : 3.25; return Math.abs(t - m) > 0.36 || z < 0.91 || z > 1.74 || edge(t, m) ? flat(WHITE, 8 + brush) : flat(BLUE, 3.5 + (fract((t + z) * 0.9) < 0.2 ? 2.5 : 0) + brush); }
+  } else {
+    if (z > 1.94 && z < 2.24) return flat(sh.neon, 3.4 + brush);
+    if (shut) { if (z < 1.9 && t > 0.15 && t < 3.85) return flat(GRAY, fract(z * 7) < 0.25 ? 3 : 4.5); }
+    else if (door && z < 1.88 && Math.abs(t - 3.15) < 0.44) return Math.abs(t - 3.15) > 0.37 || z > 1.8 || z < 0.3 ? flat(sh.neon, 5 + brush) : Math.abs(t - 2.88) < Math.max(0.03, uStep * 0.5) && z > 0.9 && z < 1.2 ? flat(GRAY, 9) : flat(BLUE, 4 + brush);
+    else if (z > 0.5 && z < 1.82 && t > 0.3 && t < (door ? 2.45 : 3.7)) return t < 0.36 || t > (door ? 2.39 : 3.64) || z < 0.56 || z > 1.76 ? flat(WHITE, 7 + brush) : flat(CYAN, 3.5 + (fract((t + z) * 0.6) < 0.18 ? 3 : 0) + brush); // (the light on the glass is painted on as well)
+  }
+  return paintedWall(i, c, tu, uStep, z, dz, L);
+}
+function paintedWall(i, c, tu, uStep, z, dz, L) { set(i, ' ', 0); shopWall(i, tu / 10, z / 10, STY[c.i], L, Math.max(uStep, dz) / 10, sk0(SEED[c.i])); return true; }
+// true if it's one of the street's walls (backrooms.js backroomsWall)
+function paintedStreetWall(i, u, uStep, z, d, mx, my, L) {
+  const st = room.street; if (!st || my < st.y0 - 1 || my < st.y0 && py < st.y0) return false; // (the far side of that wall's only wallpaper)
+  if (z < 0.07) { BG[i] = C(BRICK, 1.5 + L * 0.12); return set(i, ' ', 0), true; } // (they didn't take the skirting board off)
+  const x = Math.abs(u), P = PAINTED.cell;
+  if (my >= st.y0 && my < st.y1) { // the ends: the road going on, and the sky, up to where the ceiling cuts it off
+    const v = x - (st.y0 + st.y1) / 2, hz = 1.25, drop = hz - z, brush = (noise(x * 1.5, z * 9, 731) - 0.5) * 0.8, lit = 0.55 + L * 0.03;
+    const put = (col, l) => { BG[i] = C(col, l * lit); return set(i, ' ', 0), true; };
+    if (drop > 0) { const w = drop / hz * 4; return Math.abs(v) < w * 0.6 ? put(Math.abs(v) < w * 0.02 + uStep * 0.4 && fract(3 / (drop + 0.1)) < 0.6 ? YEL : GRAY, Math.abs(v) < w * 0.02 + uStep * 0.4 ? 9 : 2.2 + brush) : Math.abs(v) < w ? put(STONE, 4.5 + brush) : put(BRICK, 3.5 + brush); }
+    return Math.abs(v) > -drop / 1.35 * 4 + 0.12 ? put(Math.floor(-drop * 3 + 0.4) & 1 ? BRICK : STONE, 3.5 + brush) : put(CYAN, 8 + brush);
+  }
+  const south = my >= st.y1, s = south ? st.x1 - x : x - st.x0, k = Math.floor(s / P), t = s - k * P; if (k < 0 || k > 5) return false;
+  // (left to right as you face it: the far side's are in your side's order, so they run the other way)
+  const c = south ? st.own[k] : st.over[5 - k]; paintedShop(i, c, t, s, uStep, z, d, L);
+  const label = !c.sh || c.sh.kind === SHOP_SHUT ? '' : c.sh.word; if (!label) return true;
+  const mid = st.x1 - c.mid * P, w = Math.min(0.24, (P * (c.flats ? 1 : c.wide) - 0.6) / label.length);
+  wallText(i, u, uStep, z, d, label, mid * (Math.sign(u) || 1), c.flats ? 2.18 : 2.09, w, c.flats ? 0.15 : 0.2, C(c.flats || c.sh.neon !== WHITE ? WHITE : GRAY, c.flats ? 11 : 13), BG[i]);
+  return true;
+}
+{ const maze = ROOM_FLOORS.backrooms; // and the ground: asphalt, a pavement each side with its kerb, and a line down the middle, in gloss
+  ROOM_FLOORS.backrooms = (i, f, wx, wy, r, x, L) => {
+    if (!paintedAt(wx, wy)) return maze(i, f, wx, wy, r, x, L);
+    const v = wy - room.street.y0, e = Math.min(v, PAINTED.deep - v), l = 0.5 + f * 0.9, blur = r / projY * 2;
+    if (e < PAINTED.kerb) { BG[i] = C(STONE, ((fract(wx / 1.2) < 0.03 + blur * 0.2 ? 3.3 : 4.2) + noise(wx, wy, 737) * 0.4) * l); return set(i, ' ', 0); }
+    if (e < PAINTED.kerb + 0.12) { BG[i] = C(WHITE, 5.5 * l); return set(i, ' ', 0); }
+    if (Math.abs(v - PAINTED.deep / 2) < 0.08 && fract(wx / 3) < 0.55) { BG[i] = C(YEL, 8 * l); return set(i, ' ', 0); }
+    BG[i] = C(GRAY, (2 + noise(wx * 0.8, wy * 0.8, 739) * 0.6) * l); return set(i, ' ', 0);
+  };
+}
+
+// ---- your front door
+const paintedDoorNear = () => { const st = mode === 'room' && room.street; return !!st && Math.abs(px - PAINTED.door) < 0.9 && st.y1 - py < 1.5 && Math.sin(a) > 0.5; };
+const paintedPrompt = () => paintedDoorNear() ? 'E: enter your apartment' : '';
+function paintedUse() { if (!paintedDoorNear()) return false; say('It\'s painted on.', 3); return true; }
+// dev tools (dev.js, Other)
+const paintedDev = act => `<div class="grp">the street in the backrooms</div><p class="note">${paintedHome() ? `from wrongness ${PAINTED.level}, every visit` : 'only if you own a home on a street'}</p><div class="bar">${act('Take me there', () => {
+  if (!paintedHome()) return say('Buy a home first.', 3);
+  closeDev(); devFree(); const S = BACKROOMS_SEAM; px = S.x - 0.3; py = S.y; a = 0; paintedForce = true; enterBackrooms(); px = PAINTED.door; py = room.street.y0 - 2; a = Math.PI / 2;
+})}</div>`;
+// ===== the extra floor, walked about in (extra-floor.js has when it turns up and what's said). The flat is a deep copy
+// of your nearest home, drawn the way a friend's is when you visit (room.guestHome), so nothing done in there can reach
+// yours. room.extra marks it: E does nothing but talk to whoever lives there, look in the fridge, work the bathroom
+// doors and leave; nothing can be put down (placeKey), and in multiplayer it's nobody's but yours (netRoomKey).
+// With no home, it's a hotel room. The lift you leave by goes to the lobby.
+
+// ---- the things that are different: drawn, never in the way, and nothing you can pick up, sell or trip over
+const EXTRA_PICTURE = (() => { // a photo of the two of you by the sea. (Both of them are you)
+  const w = 48, h = 28, chars = [], fg = [], bg = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let col = y < 12 ? C(CYAN, 9 - y * 0.2) : y < 17 ? C(BLUE, 6) : C(YEL, 8), ch = ' ', ink = C(WHITE, 12);
+    if (y > 12 && y < 17 && (x * 3 + y * 7) % 11 < 2) ch = '~';
+    for (const at of [17, 30]) {
+      const dx = Math.abs(x + 0.5 - at);
+      if (y >= 5 && y < 7 && dx < 3 || y >= 7 && y < 11 && dx < 3 && dx > 2.4) col = C(BRICK, 3);
+      else if (y >= 7 && y < 12 && dx < 2.6) { col = C(ORANGE, 11); if (y === 8 && dx > 0.6 && dx < 2) { ch = '.'; ink = C(GRAY, 1); } if (y === 10 && dx < 1.2) { ch = '_'; ink = C(BRICK, 3); } }
+      else if (y >= 12 && dx < (y < 14 ? 4 : 5)) col = C(RED, 7);
+    }
+    chars.push(ch); fg.push(ink); bg.push(col);
+  }
+  return { id: -1, w, h, chars: chars.join(''), fg, bg, title: 'By the sea' };
+})();
+// where one goes: the clear spot nearest to where you'd expect it, so it never lands on your own things. Worked out
+// each time the room's furnished: put something where the plant is, and the plant's somewhere else
+function extraSpot(r, thing) {
+  const def = r.def, H = def.home || {}, hotel = def.hotelAmenities || {}, spots = Object.values(def.spots || {}).filter(Array.isArray);
+  const by = thing === 'chair' ? H.dining || hotel.stove : thing === 'cat' ? H.sofa || hotel.sofa : H.tv || hotel.tv, wall = thing === 'photo';
+  const id = { photo: 'f_frame', plant: 'f_plant', chair: 'f_chair', cat: 'f_lamp' }[thing], d = HOME_FURNITURE[id], out = [];
+  const floor = (x, y) => r.grid[Math.floor(y)]?.[Math.floor(x)] === '.', solid = (x, y) => (wall ? '#' : '#W').includes(r.grid[y]?.[x] || ' '); // (not on the bathroom's wall: its sign's there)
+  for (let y = 1; y < r.H - 1; y++) for (let x = 1; x < r.W - 1; x++) {
+    if (!floor(x, y)) continue;
+    if (wall) for (const [nx, ny] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { // on a wall with room to stand and look at it
+      if (!solid(x - nx, y - ny)) continue;
+      const p = { id, key: -1, x: x + 0.5 - nx * (0.5 - d.hy), y: y + 0.5 - ny * (0.5 - d.hy), a: nx ? nx < 0 ? Math.PI / 2 : -Math.PI / 2 : ny < 0 ? Math.PI : 0, z: 1.6 };
+      if (![0.35, 0.75, 1.15].some(k => r.props.some(o => o.box && !o.walk && o.box.z1 > 0.9 && inBox(o.box, p.x + nx * k, p.y + ny * k, 0.25)))) out.push([Math.hypot(p.x - by[0], p.y - by[1]), p]);
+    } else for (const [ox, oy] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) {
+      const p = { id, key: -1, x: x + ox, y: y + oy, a: 0, z: 0 }, edge = Math.min(...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([nx, ny]) => solid(x + nx, y + ny) ? 0 : 1));
+      if (Math.hypot(p.x - def.entry[0], p.y - def.entry[1]) < 1.6 || spots.some(s => Math.hypot(p.x - s[0], p.y - s[1]) < 0.9)) continue;
+      if (thing === 'chair') p.a = Math.atan2(by[1] - p.y, by[0] - p.x) - Math.PI / 2;
+      out.push([Math.hypot(p.x - by[0], p.y - by[1]) + (thing === 'plant' ? edge * 3 : 0), p]);
+    }
+  }
+  return out.sort((p, q) => p[0] - q[0]).map(e => e[1]).find(p => !furnishingFit(p, r.grid, r.props) && (!wall || !homeWallFixtureFit(p, r))) || null;
+}
+function extraProps(r) {
+  const home = homeRecord(r), odd = extraOdd(home ? home.odd : r.kind === 'hotelroom' ? r.extra ? r.extra.odd : extraFloor.hotel : []);
+  if (!odd.length || !(r.def.home || r.def.hotelAmenities)) return [];
+  const placed = { ...r, props: r.props.slice() }, out = [];
+  for (const thing of odd) {
+    const p = extraSpot(placed, thing); if (!p) continue;
+    const prop = thing === 'cat' ? ROOM_MODEL(p.x, p.y, (vx, vy) => drawAnimal(vx, vy, 0, 0.7, -vx, -vy, KITTEN_LOOK, fract(T / 6.3) < 0.04 ? 1 : 0, { light: 6 }), [0.2, 0.2, 0.7])
+      : furnishingProp({ ...p, on: true, photo: 0, track: 0, ...(thing === 'photo' && { picture: EXTRA_PICTURE }) }, r);
+    delete prop.furnishingKey; placed.props = [...placed.props, { ...prop, walk: false }]; // (so the next one keeps clear of it)
+    out.push({ ...prop, walk: true, shotPermeable: true, extraThing: thing });
+  }
+  return out;
+}
+// actions.js enterRoom and home-furnishing-ui.js, once a room has everything else in it
+function extraDress() {
+  if (dream) return;
+  if (room.extra) { room.props.push(...extraProps(room)); return; }
+  const home = room.guestHome ? undefined : homeRecord(room) || (room.kind === 'hotelroom' ? null : undefined);
+  if (home !== undefined && extraSettle(home)) saveGame();
+  room.props.push(...extraProps(room));
+}
+
+// ---- through the door
+function enterExtra() {
+  const { lobby, liftCar: car } = room, door = room.plan.doors[0];
+  const from = lobby.ret || [px, py], home = [...owned.homes].sort((p, q) => { const far = h => { const d = h.door || homeKerb(h.cell % N, Math.floor(h.cell / N)); return near(d[0], d[1], from[0], from[1]); }; return far(p) - far(q); })[0];
+  const V = car.visit ??= { doing: extraDoing(tod), thing: extraThing(extraOdd(home ? home.odd : extraFloor.hotel), home?.pets || []), said: 0, new: true };
+  const extra = { car, lobby, door, doing: V.doing, thing: V.thing, visit: V }, ret = lobby.ret || [px, py, 0];
+  if (home) {
+    const copy = JSON.parse(JSON.stringify(home)), kind = homeRoomKind(home.kind);
+    copy.lights = {}; for (const p of copy.furnishings?.parts || []) if (p.id === 'f_lamp') p.on = true; // (they've the lights on)
+    copy.odd = extraOdd([...(copy.odd || []), V.thing]); copy.door = null;
+    enterRoom(kind, { word: 'HOME', ret: ret.slice(), cell: [home.cell % N, Math.floor(home.cell / N)], guestHome: copy, extra }, ROOM_DEFS[kind].entry);
+    if (kind === 'bellehome') { const was = room.def.block; room.def = { ...room.def, block: (x, y) => x > 19.05 || !!was?.(x, y) }; } // (the balcony's locked: it'd be over somebody else's street)
+  } else {
+    extra.odd = extraOdd([...extraFloor.hotel, V.thing]);
+    enterRoom('hotelroom', { lobby, suite: false, ret: ret.slice(), extra }, ROOM_DEFS.hotelroom.entry);
+  }
+  const them = extraResident(V.doing); if (them) { room.props.push(...them); room.extra.doing = them[0].resident; } // (no sink to stand at: they're watching the telly)
+  room.tv = room.extra.doing === 'telly';
+  if (V.new) { V.new = false; wrongAdd('extra'); if (V.thing) extraFloor.owed = { cell: home ? home.cell : null, thing: V.thing }; }
+}
+// and back out onto the landing, by the same door
+function leaveExtra() {
+  const { car, lobby, door } = room.extra;
+  enterLanding(lobby, car);
+  px = door.side < 0 ? 1.7 : LANDING_W - 1.7; py = door.y; a = door.side < 0 ? 0 : Math.PI;
+}
+
+// ---- them. Your look as you chose it, whatever face a policy's lent you
+function extraResident(doing) {
+  const look = figLook(netAppearanceOptions(playerAppearance || appearanceDefault())), H = room.def.home, hotel = room.def.hotelAmenities;
+  const them = (x, y, o) => figProp(x, y, look, { still: true, resident: doing, ...o }); // (still: nothing happens to them, whatever you do)
+  if (doing === 'washing') {
+    const tap = roomTaps().findLast(t => t.prop.kitchen); if (!tap) return extraResident('telly');
+    const nx = Math.round(-Math.sin(tap.prop.kitchen.angle)), ny = Math.round(Math.cos(tap.prop.kitchen.angle)); // (the way the kitchen faces)
+    let d = 0.4; while (d < 1.2 && !roomOpen(tap.x + nx * d, tap.y + ny * d)) d += 0.04;
+    if (!room.props.includes(tap.stream)) room.props.push(tap.stream);
+    tap.on = true;
+    return [them(tap.x + nx * d, tap.y + ny * d, { face: [-nx, -ny], tick: s => { s.face = T < (s.turned || 0) ? null : [-nx, -ny]; } })];
+  }
+  if (doing === 'telly') {
+    const sofa = H?.sofa || hotel.sofa, seat = room.props.filter(p => p.seat && p.fx != null).sort((p, q) => Math.hypot(p.x - sofa[0], p.y - sofa[1]) - Math.hypot(q.x - sofa[0], q.y - sofa[1]))[0]; if (!seat) return null;
+    room.props.splice(room.props.indexOf(seat), 1); // (taken)
+    return [them(seat.x, seat.y, { pose: 'sit', seatZ: seat.h, face: [seat.fx, seat.fy] })];
+  }
+  const bed = room.props.find(p => p.furniture === 'bed'), b = bed.box, c = b.c, s = b.s, at = (u, v) => [bed.x + c * u - s * v, bed.y + s * u + c * v]; // (v: toward the foot)
+  const side = b.hl > 0.7 ? -b.hl * 0.45 : 0, [x, y] = at(side, -b.hw * 0.05), [cx, cy] = at(side, b.hw * 0.3), top = room.def.home ? 0.55 : 0.58;
+  return [them(x, y, { pose: 'asleep', z: top - 0.04, face: [-s, c] }), // the covers over them
+    { ...ROOM_MODEL(cx, cy, (vx, vy) => coveRound(vx, vy, c, s, 0.4, b.hw * 0.62, top - 0.02, top + 0.36, 0.14, furnitureCloth(BLUE))), walk: true }];
+}
+
+// ---- E in there, and what it says it'll do
+function extraReach() {
+  if (nearExit()) return { kind: 'out' };
+  const t = interactionFocus();
+  if (t?.who?.resident) return { kind: 'talk', who: t.who };
+  if (t?.kind === 'bathroom-door') return t;
+  const bed = room.props.find(p => p.resident === 'asleep');
+  if (bed && Math.hypot(px - bed.x, py - bed.y) < 2 && Math.cos(a) * (bed.x - px) + Math.sin(a) * (bed.y - py) > 0.3) return { kind: 'talk', who: bed };
+  const f = room.def.spots?.fridge; if (f && Math.hypot(px - f[0], py - f[1]) < 1.1) return { kind: 'fridge' };
+  return null;
+}
+function extraPrompt() {
+  const t = extraReach();
+  return !t ? '' : t.kind === 'bathroom-door' ? focusedInteractionPrompt(t) : { out: 'E: leave', talk: 'E: talk', fridge: 'E: open fridge' }[t.kind];
+}
+function extraUse() {
+  const t = extraReach(); if (!t) return;
+  if (t.kind === 'out') return leaveRoom();
+  if (t.kind === 'bathroom-door') return bathroomDoorUse(t.who);
+  if (t.kind === 'fridge') return say(extraFridge(room.guestHome?.fridge), 4);
+  t.who.turned = T + 3; say(extraSays(room.extra.doing, room.extra.visit.said++), 4);
+}
+
+// ---- dev tools (dev.js, Other)
+function extraDev(act) {
+  const rested = extraFloor.day == null || dayNum - extraFloor.day >= EXTRA_GAP, owed = extraFloor.owed;
+  return `<div class="grp">extra floor</div><p class="note">${extraFloor.due ? 'on your next ride' : rested ? `${(extraChance(wrong.woke ? wrong.level : 0) * 100).toFixed(1)}% a ride` : `not till day ${extraFloor.day + EXTRA_GAP} (today is ${dayNum})`}${owed ? `; waiting for you at home: ${owed.thing}` : ''}</p>
+    <div class="bar">${act('On your next ride', () => { extraFloor.due = true; })}${act('Forget it all', () => { extraReset(); for (const h of owned.homes) delete h.odd; })}</div>`;
+}
+// ===== the bad dream itself (bad-sleep.js has the odds, the signs and the doors). The city you wake into is the real one,
+// stopped: the world's own steps don't run (main.js), the clock and the sky hold at 7:00, and the traffic and the crowd are put
+// by till you wake (dreamHide). All you can do is walk, look, go through doors and lie down, so there's nothing to undo.
+//
+// dream: { t: how long you've been up, seed, out: been out of the bedroom yet, bed: the room you started in, at: where you
+// lay, door: the street outside it, way: the door that goes back to it now, sign: what's over that, from: where you came
+// into this room, words/rooms: what each shop's called and has in it, names: every shop's name, folk, away: what's hidden }
+const DREAM_WAY = { near: 10, far: 30 }; // (how far off the way back is, in tens of metres)
+const DREAM_FOLK = { n: 6, near: 0.75, far: 2.6, lost: 4.5, wait: 2.5 };
+let dreamDrawing = false; // (drawing one of them: nobody else is drawn, figures.js)
+
+// shops with their name up over the door you'd go in by: the way back has to be one you can read from the street
+const dreamSigned = d => ARCH_DETAILS.some(o => o.kind === 'fascia' && SHOP[o.ownerCell] === d.sh && o.nx * d.nx + o.ny * d.ny < 0);
+const dreamHide = () => [cars, people, footCops].map(list => [list, list.splice(0)]);
+function dreamBegin() { // the night's passed and you're in your room, the screen black (actions.js stepSleep)
+  const lobby = room.lobby || room, hs = homeSpot(), bed = room.props.filter(p => p.furniture === 'bed').sort((p, q) => Math.hypot(p.x - px, p.y - py) - Math.hypot(q.x - px, q.y - py))[0];
+  const ret = lobby.ret || nearestDoor(px, py, () => true, 99) && [px, py, 0], street = d => near(d.x, d.y, ret[0], ret[1]);
+  const signs = doors.filter(d => d.sh.kind !== SHOP_APTS && d.sh.kind !== SHOP_SHUT && !d.sh.islandCabin && !d.sh.stadium && !d.sh.base && d.sh !== SHOP[idx(...(lobby.cell || [0, 0]))]);
+  dream = { t: 0, seed: 1 + Math.floor(Math.random() * 1e6), out: false, bed: room, at: [px, py], bedAt: hs === 'bed' || !bed ? [px, py] : [bed.x, bed.y], door: ret.slice(),
+    sign: room.lobby ? room.lobby.word : homeRecord(room) ? 'HOME' : room.word, from: null, words: new Map(), rooms: new Map(), names: [...new Set(signs.map(d => d.sh.word))], folk: [], away: dreamHide(), held, pose: [px, py, a] };
+  held = -1; fx.skating = false;
+  const pickOne = list => list[Math.floor(Math.random() * list.length)];
+  dream.way = pickOne(signs.filter(d => street(d) > DREAM_WAY.near && street(d) < DREAM_WAY.far && dreamSigned(d))); // (within a walk of your own front door)
+  if (!dream.way) { // (an island, say: nothing for miles. You come out somewhere that has a street)
+    const d = pickOne(signs.filter(d => d.dist === 'midtown')); dream.door = [d.x, d.y, Math.atan2(d.ny, d.nx)];
+    dream.way = pickOne(signs.filter(e => { const far = near(e.x, e.y, d.x, d.y); return far > DREAM_WAY.near && far < DREAM_WAY.far && dreamSigned(e); }));
+  }
+}
+// waking up: you close your eyes (or you've died, or it's been five minutes), and it's the real one
+function dreamWake() { if (dream && !sleep?.waking) { body.seat = null; sleep = { t: 0, waking: true }; } }
+function dreamOver() { // ...at the black: everything back where it was
+  const d = dream; if (!d) return;
+  dream = null;
+  for (const [list, was] of d.away) list.unshift(...was);
+  room = d.bed; mode = 'room'; [px, py, a] = d.pose; pitch = 0; roofLot = null; body.z = body.vz = body.mx = body.my = 0; body.seat = null;
+  transitSync(); badSleepOver(dayNum - 1); dreamFind(); held = d.held; saveGame(); // (in your bag, not your hand)
+}
+
+// ---- every frame, in place of the world (main.js)
+function stepDream(dt) {
+  if (sleep) return;
+  dream.t += dt; stepParticles(dt); stepSteam(dt);
+  if (dream.t >= BAD_SLEEP.wake) return dreamWake();
+  if (mode !== 'walk') { dream.folk.length = 0; return; }
+  const F = DREAM_FOLK, facing = f => { const ex = rel(px - f.x), ey = rel(py - f.y), d = Math.hypot(ex, ey) || 1; f.facing = [ex / d, ey / d]; return d; };
+  const seen = (x, y) => lineOfSight(px, py, x, y) && wrongInView(x, y, near(x, y, px, py));
+  const spot = (lo, hi, unseen) => { for (let k = 0; k < 12; k++) { // up a kerb, not on top of another
+    const an = Math.random() * Math.PI * 2, d = lo + Math.random() * (hi - lo), x = px + Math.cos(an) * d, y = py + Math.sin(an) * d;
+    if (wrongClear(x, y) && pedOnPavement({ x, y }) && !dream.folk.some(f => near(f.x, f.y, x, y) < 0.4) && !(unseen && seen(x, y))) return [worldCoord(x), worldCoord(y)];
+  } return null; };
+  if (dream.folk.length < F.n) { const at = spot(F.near, F.far, dream.streetT > 0.5); if (at) dream.folk.push({ x: at[0], y: at[1], away: 0, look: figStreetLook(Math.random() * 1e9 | 0, GRAY, GRAY) }); }
+  dream.streetT += dt;
+  dream.folk = dream.folk.filter(f => {
+    const d = facing(f), look = seen(f.x, f.y);
+    if (look) { f.away = 0; return true; }
+    if (d > F.lost) return false;
+    if ((f.away += dt) > F.wait && d > F.near * 1.5) { // nearer, while your back's turned
+      f.away = 0; const k = 0.65, x = px - f.facing[0] * d * k, y = py - f.facing[1] * d * k;
+      if (wrongClear(x, y) && pedOnPavement({ x, y }) && !seen(x, y)) { f.x = worldCoord(x); f.y = worldCoord(y); }
+    }
+    return true;
+  });
+}
+function drawDream(R) { // (city-sprites.js, with the people)
+  if (!dream) return;
+  dreamDrawing = true;
+  try { for (const f of dream.folk) drawFigure(...R(f.x, f.y), walkGround(f.x, f.y), 0.175, f.facing?.[0] || 0, f.facing?.[1] || 1, f.look, 'stand'); } finally { dreamDrawing = false; }
+}
+// nothing but your footsteps and the lights (audio.js)
+const dreamMix = mix => { for (const k in mix) mix[k] = k === 'fluorescent' ? (mode === 'room' ? 0.5 : 0.12) : 0; };
+
+// ---- E, and what it'll do
+function dreamReach() {
+  if (mode === 'walk') {
+    const f = dream.folk.find(f => { const d = near(f.x, f.y, px, py); return d < 0.4 && wrongInView(f.x, f.y, d); }); if (f) return { kind: 'talk' };
+    const sh = lookHit && lookHit.d < 0.35 && !seamWall(lookHit) && SHOP[idx(lookHit.mx, lookHit.my)];
+    return sh && sh.kind !== SHOP_SHUT && !sh.islandCabin && !sh.stadium && !sh.base ? { kind: 'in', sh } : null;
+  }
+  if (mode !== 'room') return null;
+  if (nearExit()) return { kind: 'out' };
+  const own = room === dream.bed && (homeSpot() === 'bed' || Math.hypot(px - dream.bedAt[0], py - dream.bedAt[1]) < 1.7);
+  if (own || room.props.some(p => (p.furniture === 'bed' || p.hospitalBed) && Math.hypot(px - p.x, py - p.y) < 1.7)) return { kind: 'bed', own };
+  const t = interactionFocus(); return t?.kind === 'bathroom-door' ? t : null;
+}
+function dreamPrompt() {
+  const t = dreamReach();
+  return !t ? '' : t.kind === 'in' ? `E: enter ${dreamWord(t.sh)}` : t.kind === 'bathroom-door' ? focusedInteractionPrompt(t) : { talk: 'E: talk', out: 'E: leave', bed: 'E: sleep' }[t.kind];
+}
+function dreamUse() {
+  const t = dreamReach(); if (!t) return;
+  if (t.kind === 'talk') return say('"Morning."', 2);
+  if (t.kind === 'out') return leaveRoom();
+  if (t.kind === 'bathroom-door') return bathroomDoorUse(t.who);
+  if (t.kind === 'in') return dreamEnter(t.sh);
+  const ok = dreamSleepy(t.own); if (ok !== true) return say(ok, 3);
+  dreamWake();
+}
+function dreamEnter(sh) {
+  const kind = dreamRoom(sh), from = [px, py, a], cell = [lookHit.mx, lookHit.my];
+  if (kind === 'bed') { room = dream.bed; mode = 'room'; body.seat = null; [px, py, a] = room.def.entry || dream.pose; if (!room.def.entry) [px, py] = room.def.spawn || [room.W / 2, room.H - 1.6]; pitch = 0; transitSync(); }
+  else {
+    const lobby = { word: 'HOTEL', neon: sh.neon, ret: from.slice(), cell };
+    enterRoom(kind, kind === 'hotelroom' ? { lobby, suite: false } : { word: dreamWord(sh), neon: sh.neon, cell, district: districtAt(px, py), ret: from.slice(), line: '' }, ROOM_DEFS[kind].entry || [0, 0, -Math.PI / 2]);
+    if (!ROOM_DEFS[kind].entry) [px, py] = room.def.spawn || [room.W / 2, room.H - 1.6];
+    room.props = room.props.filter(p => !p.fig); // (nobody in)
+  }
+  dream.from = from;
+}
+function dreamLeave() { // straight out onto the street, whatever's meant to be downstairs
+  const [x, y, an] = dream.out && dream.from || dream.door;
+  dream.out = true; dream.streetT = 0; body.seat = null; [px, py] = [x, y]; a = an + Math.PI; pitch = 0; room = null; mode = 'walk'; transitSync();
+}
+// the keys that work in there (main.js): walking's its own thing
+function dreamKey(e) {
+  if (e.code === 'Escape' || paused) return false;
+  K[e.code] = 1; if (e.repeat) return true;
+  audioStart();
+  if (e.code === 'KeyN') toggleSound();
+  if (sleep) return true;
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'Space') jump();
+  if (e.code === 'KeyM') say('You can\'t find your map.', 2);
+  return true;
+}
+
+// ---- dev tools (dev.js, Other): from wherever you are, by way of the nearest hotel if you're not at home
+function dreamDevBegin() {
+  if (dream || sleep) return;
+  if (net.on) return say('Not in multiplayer.', 3);
+  closeDev(); clearWanted();
+  if (mode === 'room' && homeRecord(room) && !room.extra) { sleep = { t: 0, home: true, bad: true }; return; }
+  const from = mode === 'room' ? room.ret || room.lobby?.ret || [px, py] : [px, py], d = doors.filter(d => d.sh.word === 'HOTEL').sort((p, q) => near(p.x, p.y, ...from) - near(q.x, q.y, ...from))[0];
+  devFree(); [px, py] = [d.x, d.y];
+  sleep = { t: 0, bad: true, lobby: { word: 'HOTEL', neon: d.sh.neon, ret: [d.x, d.y, Math.atan2(d.ny, d.nx)], cell: [worldCoord(Math.floor(d.x + d.nx * 5)), worldCoord(Math.floor(d.y + d.ny * 5))], line: '' } };
+}
+function dreamDev(act) {
+  const night = sleepNight(), left = dream && Math.max(0, BAD_SLEEP.wake - dream.t);
+  const note = dream ? `in one: ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} left; your bed's behind the door marked ${dream.sign} at ${Math.round(dream.way.x)}, ${Math.round(dream.way.y)}`
+    : badSleepRested(night) ? `${(badSleepChance() * 100).toFixed(1)}% tonight` : `not till day ${badSleep.night == null ? BAD_SLEEP.first : badSleep.night + BAD_SLEEP.gap} (today is ${dayNum})`;
+  return `<div class="grp">bad sleep</div><p class="note">${note}</p><div class="bar">${dream ? act('Wake up', () => { closeDev(); dreamWake(); }) + act('Take me to the door', () => { const w = dream.way; dreamLeave(); px = w.x; py = w.y; a = Math.atan2(w.ny, w.nx); }) : act('Bad dream now', dreamDevBegin)}</div>`;
+}
 // Prepared wheeled beds replace the painted mattress/base pairs. Their seated
 // edge is on the clear long side, away from the raised head-side safety rails.
 function HOSPITAL_BED(x,y) {
@@ -60154,7 +62043,7 @@ function HOME_PHOTO_FRAME(p) {
     if(glint<.6)return false;BG[i]=C(CYAN,2+L*.15);set(i,' ',0);return true;
   };
   return {...ROOM_MODEL(p.x,p.y,(vx,vy)=>{
-    photo=homePhotos.photos.find(q=>q.id===p.photo);
+    photo=p.picture||homePhotos.photos.find(q=>q.id===p.photo);
     if(photo&&!HOME_PHOTO_GLYPHS.has(photo))HOME_PHOTO_GLYPHS.set(photo,Array.from(photo.chars));
     chars=photo&&HOME_PHOTO_GLYPHS.get(photo);
     const at=(u,v)=>[vx+c*u-s*v,vy+s*u+c*v];
@@ -61236,7 +63125,7 @@ function refreshFurnishedRoom() {
   // Keep constructor-added doors/surrounds and their live privacy state. Raw
   // figures include bodies; rebuilding must not revive or remove residents.
   const figures=room.props.filter(p=>p.fig);
-  room.props=[...room.def.props(room).filter(p=>!p.fig),...(room.homeStructuralProps||[]),...figures,...workshopProps(room),...furnishingProps(room)];room.taps=null;updateHomeLights(); // (the taps find their sinks again: room-fixtures.js)
+  room.props=[...room.def.props(room).filter(p=>!p.fig),...(room.homeStructuralProps||[]),...figures,...workshopProps(room),...furnishingProps(room)];room.props.push(...extraProps(room));room.taps=null;updateHomeLights(); // (the taps find their sinks again: room-fixtures.js)
 }
 
 function updateHomeLights() {
@@ -62044,7 +63933,7 @@ function ceilLit() {
 const CEIL_OFF_LAMP = 0.7; // (an unlit tube or bulb: near black glass)
 function roomSwitch(r = room) {
   if (r.lightSwitch !== undefined) return r.lightSwitch;
-  const at = r.kind === 'train' || r.kind === 'backrooms' || homeRecord(r) && !(r.def.lamps || []).length ? null : roomSwitchSpot(r);
+  const at = r.kind === 'train' || r.kind === 'lift' || r.floorNo || r.kind === 'backrooms' || homeRecord(r) && !(r.def.lamps || []).length ? null : roomSwitchSpot(r);
   if (!at) return r.lightSwitch = null;
   const c = -at.ny, s = at.nx, plate = (i, t, L) => { BG[i] = C(WHITE, 3.4 + L * .25); set(i, ' ', 0); return true; };
   const rocker = (i, t, L) => { BG[i] = C(GRAY, 2 + L * .3); set(i, ' ', 0); return true; };
@@ -62188,6 +64077,7 @@ function videoRentalUse(t){
 }
 function videoTapeNearby(){
  if(mode!=='room'||!room)return false;
+ if(room.extra)return false;
  if(homeRecord(room))return homeSpot()==='tv';
  const tv=room.def.hotelAmenities?.tv;
  return room.kind==='hotelroom'&&!!tv&&near(px,py,...tv)<1.65;
@@ -64356,11 +66246,16 @@ function saveGame() {
   if (citySaveBackupPending != null && keepCitySaveBackup(citySaveBackupPending)) {
     citySaveBackupPending = null; citySaveBlocked = false;
   }
-  if (citySaveBlocked || startingOver) return false;
+  if (citySaveBlocked || startingOver || dream) return false; // (dream: nothing in there's kept, bad-sleep.js)
   noteStreet();
   const items = list => list.map(it => ({ id: it.id, uses: it.uses, ...furnishingItemState(it), ...(it.kg ? { kg: it.kg } : {}), ...(it.q ? { q: it.q } : {}), ...(it.of ? { of: it.of } : {}) })); // (a catch's weight; a dish's quality, and the fish in it)
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
+    policy: policySave(), // (policy.js: only once you've had one)
+    seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
+    extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
+    badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
+    wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
@@ -64403,7 +66298,7 @@ function loadGame() {
   tags.length = 0; for (const t of d.tags || []) tags.push(t); reindexTags();
   paintLoad(d.paint); // (freehand spray paint: spray-paint.js)
   fishLog.caught = d.fish?.caught | 0; fishLog.best = d.fish?.best && ITEMS[d.fish.best.id] && Number.isFinite(d.fish.best.kg) ? { id: d.fish.best.id, kg: d.fish.best.kg } : null;
-  items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet);
+  items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet); items(d.seized, seized, INV_SIZE);
   fx.iceSkating = d.iceSkates === true && inv.some(it=>it.id==='iceskates');
   iceShore = null;
   tattoos.length = 0; for (const id of d.tattoos || []) if (ITEMS[id] && ITEMS[id].kind === 'tattoo' && !tattoos.includes(id)) tattoos.push(id);
@@ -64412,6 +66307,8 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
+  wrongLoad(d.wrong); extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
+  policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -64423,7 +66320,8 @@ function loadGame() {
   owned.homes.length = 0; for (const h of d.homes || []) {
     const cell = restoreHomeCell(h.cell, h.placeId);
     if (cell < 0 || ITEMS[h.kind]?.kind !== 'home') continue;
-    owned.homes.push({ ...h, cell,
+    const { odd, ...rest } = h;
+    owned.homes.push({ ...rest, cell, ...(extraOdd(odd).length ? { odd: extraOdd(odd) } : {}),
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
     workshop: restoreWorkshop(h.workshop,h.kind),
@@ -64696,7 +66594,7 @@ function drawFerryTerminal(stop) {
 function drawFerries() {
   if(!FERRY.cycle)return;
   for(const stop of FERRY_STOPS)drawFerryTerminal(stop);
-  for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
+  if(!dream)for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
 }
 // ---- multiplayer: the connection, other players drawn in the city, chat, the shared clock and the join menu
 // (MULTIPLAYER_PLAN.md; the rules and checks are in net-core.js). Players connect straight to each other over WebRTC
@@ -64762,6 +66660,7 @@ function netSavePrefs(p) { try { localStorage.setItem(NET_STORE, JSON.stringify(
 function netStatus(s) { net.status = s; netMenuShow(); }
 function netLog(text, who = null, col = '#9ab') { net.chat.push({ who, text, col, t: netNow() }); if (net.chat.length > 60) net.chat.shift(); }
 async function netJoin(codeIn, nameIn) {
+  if (dream) { dreamOver(); sleep = null; fade = 0; } // (awake for this)
   if (net.on || net.joining) netLeave();
   const code = netCode(codeIn), name = netClean(nameIn, NET_NAME_MAX) || 'player';
   if (!code) return netStatus('Pick a room code first: letters, numbers and dashes.');
@@ -64771,7 +66670,7 @@ async function netJoin(codeIn, nameIn) {
   try { tx = NET_TRANSPORT === 'local' ? netLocalTransport(code) : await netTrysteroTransport(code); }
   catch (e) { net.joining = false; return netStatus('Could not start multiplayer: ' + (e && e.message || e)); }
   if (!net.joining) { tx.leave(); return; } // (left again while it was connecting)
-  Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerAppearance || netLookFor(name), peers: new Map(), clockOwner: true,
+  Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerLook() || netLookFor(name), peers: new Map(), clockOwner: true,
     cars: new Map(), mine: new Set(), carN: 0, parkedT: 0, taken: new Map(), claiming: null, riders: new Map(), riderCar: '', ride: null, asking: null, hitT: new Map(), paintOut: [], paintKeys: null, shots: [], hooking: '', hooked: null, peaceful: !!netLoadPrefs().peaceful, knocked: null, picking: null, picked: null, pickCool: new Map(), runT: new Map(), balls: new Map(), ballGone: new Map(), myBallT: 0, myBall: null, gifts: new Map(), invites: new Map(), dropTaken: new Map(), dropsT: 0,
     joinedT: performance.now() / 1000, aloneSaid: false, sendT: 0, clockT: 0, lastBolt: bolt, lastWeather: weather, bubble: null, chatBucket: {} });
   netHomeReset(); netTeleportReset();
@@ -65645,7 +67544,7 @@ function netGuestHome(d) { // (their home record, made safe the way save.js load
   return { cell: d.cell, kind: d.kind, door: null,
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
-    workshop: restoreWorkshop(h.workshop, d.kind), furnishings: restoreHomeFurnishings(h.furnishings, d.kind),
+    workshop: restoreWorkshop(h.workshop, d.kind), furnishings: restoreHomeFurnishings(h.furnishings, d.kind), ...(extraOdd(h.odd).length ? { odd: extraOdd(h.odd) } : {}),
     lights: Object.fromEntries(Object.entries(h.lights || {}).filter(([k, v]) => /^fixed[0-9]{1,2}$/.test(k) && typeof v === 'boolean')),
     ...(h.bathroomDoors !== undefined ? { bathroomDoors: Array.isArray(h.bathroomDoors) ? h.bathroomDoors.slice(0, 8).map(v => v !== false) : [] } : {}),
     pets: (Array.isArray(h.pets) ? h.pets : []).filter(p => p === 'petcat' || p === 'petdog').filter((p, i, all) => all.indexOf(p) === i) };
@@ -66534,7 +68433,7 @@ function netGhostMessage(type, data, from, p, now) {
 // Invited homes share their equipment and TV through the homeowner. Guests keep
 // their own bags; the owner's game reserves workshop supplies and awards output.
 let netHomeGuests, netHomeViews, netHomeJobs, netHomePending, netHomeActivity, netHomeTimer;
-const netHomeCell = () => mode === 'room' && room?.cell && homeRecord(room) ? idx(...room.cell.map(Math.floor)) : null;
+const netHomeCell = () => mode === 'room' && room?.cell && !room.extra && homeRecord(room) ? idx(...room.cell.map(Math.floor)) : null;
 const netHomeViewKey = (owner, cell) => owner + ':' + cell;
 function netHomeReset() {
   netHomeGuests = new Map(); netHomeViews = new Map(); netHomeJobs = new Map(); netHomePending = new Map(); netHomeActivity = new Map(); netHomeTimer = 0;
@@ -66580,7 +68479,7 @@ function netHomeApply(data,from) {
   if(room?.guestOf===from&&netHomeCell()===data.cell){room.tv=view.tv;if(changed)refreshWorkshopRoom();}
 }
 function netHomeRequest(op,extra={},done=null) {
-  if(!net.on||!room?.guestHome)return false;
+  if(!net.on||!room?.guestHome||room.extra)return false;
   const owner=room.guestOf;if(!net.peers.has(owner)){say('The homeowner is not connected.',3);return true;}
   const id=netRandomId(),cell=netHomeCell();netHomePending.set(id,{owner,cell,done,t:netNow()});
   net.tx.send('homeAction',{id,cell,op,...extra},owner);return true;
@@ -66673,9 +68572,9 @@ function netTeleportShow(el){
   }).join('');
   if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
 }
-const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome']);
+const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift',...Object.keys(LIFT_KINDS).map(k=>'landing_'+k)]);
 function netTeleportRoomData(r,depth=0){
-  if(!r||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
+  if(!r||r.extra||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
   const out={kind:r.kind};
   for(const k of ['word','base','district','suite','grandHotel','st','netBoard','track','dest','rideT','section'])if(['string','number','boolean'].includes(typeof r[k]))out[k]=r[k];
   for(const k of ['cell','ret','tower','opts'])if(Array.isArray(r[k]))out[k]=r[k].slice(0,8);
@@ -66757,17 +68656,19 @@ function netTeleportMessage(type,d,from,p,now){
 const PLAYER_APPEARANCE_KEY='asciiCity.appearance.v1';
 let playerAppearance=null;
 try{const saved=JSON.parse(localStorage.getItem(PLAYER_APPEARANCE_KEY));if(saved?.custom===1)playerAppearance=netCheckLook(saved);}catch(e){/* use the original outfit */}
+// how you look at the moment: your own look, unless you came back as somebody else (policy.js)
+const playerLook=()=>policyLook()||playerAppearance;
 let appearanceEl=null,appearanceView=0,appearanceReturn='pause';
 const appearanceOpen=()=>!!appearanceEl&&appearanceEl.style.display==='flex';
 function setPlayerAppearance(raw){
  playerAppearance=netCheckLook({...raw,custom:1});
  let saved=true;try{localStorage.setItem(PLAYER_APPEARANCE_KEY,JSON.stringify(playerAppearance));}catch(e){saved=false;}
  skaterLookMemo=null;
- if(net.on){net.look={...playerAppearance};net.tx.send('hello',{name:net.name,ver:netBuildId(),look:net.look});}
+ if(net.on){net.look={...playerLook()};net.tx.send('hello',{name:net.name,ver:netBuildId(),look:net.look});}
  return saved;
 }
 function appearanceDefault(){
- return netCheckLook({...((net.on&&net.look)||{hat:3,top:2,bot:0}),skin:2,hairStyle:0,hairColour:1,headwear:0,shirtStyle:0,shoes:0,custom:1});
+ return netCheckLook({...((net.on&&!policyLook()&&net.look)||{hat:3,top:2,bot:0}),skin:2,hairStyle:0,hairColour:1,headwear:0,shirtStyle:0,shoes:0,custom:1});
 }
 function appearancePreview(){
  const canvas=appearanceEl.querySelector('canvas'),ctx=canvas.getContext('2d'),look=figLook(netAppearanceOptions(playerAppearance||appearanceDefault()));
@@ -66810,7 +68711,7 @@ function buildAppearance(){
 }
 function appearanceApply(look){
  const saved=setPlayerAppearance(look);appearanceShow();
- appearanceEl.querySelector('[data-appearance-status]').textContent=saved?'Saved. Your new look is ready.':'Applied for this session.';
+ appearanceEl.querySelector('[data-appearance-status]').textContent=saved&&policyLook()?'Saved. It is not your face at the moment.':saved?'Saved. Your new look is ready.':'Applied for this session.';
 }
 function appearanceShow(){
  const look=playerAppearance||appearanceDefault();
@@ -66831,8 +68732,8 @@ function closeAppearance(){
 }
 
 function playerSkinColour(delta=0,fallback=13){
- if(!playerAppearance)return C(SKIN,fallback);
- const [base,level]=FIG_SKINS[playerAppearance.skin];return C(base,level+delta);
+ const look=playerLook();if(!look)return C(SKIN,fallback);
+ const [base,level]=FIG_SKINS[look.skin];return C(base,level+delta);
 }
 // One authority per incident. The creator owns its state; peers send bounded
 // treatment/water requests. Snapshots include resolved incidents for late packets
@@ -67156,6 +69057,7 @@ const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:j
 const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
 // which stream should be on now, or null: [who, tag, key, level, and where it is]
 function radioWanted() {
+  if (dream) return null;
   const inCar = inRadioCar();
   if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
   if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
@@ -67257,7 +69159,7 @@ function radioApply(force = false) {
     // a shop's ceiling speakers: no bass, no air, a honk in the middle, the room ringing a little
     g.lp.frequency.setTargetAtTime(Math.min(heard.cutoff, shop ? 5500 : 18000), now, 0.15);
     g.hp.frequency.setTargetAtTime(shop ? 280 : 20, now, 0.15); g.pk.gain.setTargetAtTime(shop ? 5 : 0, now, 0.15); g.wet.gain.setTargetAtTime(shop ? 0.2 : 0, now, 0.15);
-  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6, 0, 1);
+  } else el.volume = clamp(clamp(settings.master * settings.music, 0, 1) ** 1.5 * level * heard.gain * 1.6 * (quietNow() ? 0 : 1), 0, 1);
   const on = radioAudible();
   if (on && (el.paused || force)) { const p = el.play(); if (p && p.catch) p.catch(() => {}); } // (refused before any click: the next frame after one)
   else if (!on && !el.paused) el.pause();
@@ -67334,6 +69236,7 @@ onkeydown = e => {
     if (!e.repeat) { audioStart(); if (e.code === 'KeyN') toggleSound(); }
     return;
   }
+  if (dream && dreamKey(e)) { e.preventDefault?.(); return; } // (bad-sleep-ui.js: walking, looking and E)
   if (bigMapKey(e, true)) return; // the big map (from the pause menu) has the keys while it's up
   if (gameKey(e)) { if (!game) relock(e); return; } // at a cabinet or on a shift
   if (!e.repeat && prizeKey(e)) return relock(e);
@@ -67449,7 +69352,7 @@ if (NATIVE_MOUSE_APP && window.__TAURI__.event?.listen) {
   addEventListener('blur', lostCapture);
 }
 addEventListener('mousedown', e => {
-  if (wanted.busted || !mouseCaptured() || paused || freecam || sleep || game || panelOpen() || devOpen()) return;
+  if (wanted.busted || !mouseCaptured() || paused || freecam || sleep || dream || game || panelOpen() || devOpen()) return;
   if (e.button === 0 && (handheldMode() || (mode === 'sea' || mode === 'boat') && heldRod())) {
     K.MouseUse = 1; audioStart(); useHeldItem();
   }
@@ -67508,9 +69411,10 @@ function move(fx, fy) {
   const m = mode === 'room' ? 0.25 : skatingNow() ? .01 : 0.05;
   // walking into a way out (a shop's door, the top of the subway stairs) takes you through it
   const n = Math.hypot(fx, fy);
+  if (liftThrough(fx, fy)) return; // (over a lift's sill, either way: lift-view.js)
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
-  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D') return leaveRoom();
-  if (mode === 'walk' && n > 0 && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
+  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && room.kind !== 'lift') return leaveRoom();
+  if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
   const x0 = px, y0 = py;
   if (stuck || free(px + fx + Math.sign(fx) * m, py)) px += fx;
@@ -67710,11 +69614,12 @@ function loop(t,fromTimer=false,draw=true) {
   if (freecam) { skateFixedReset();transitSync(); env(0); stepFreecam(dt); renderFreecam(); audioTick(0); if(!fromTimer)requestAnimationFrame(loop); return; }
   transitSync(); // establish the current state before a first frame after pause/unlock can cross a departure
   T += dt;CONTROLLER.sampleT=T; msgT -= dt;
-  stepWorkshop(dt); stepDrugEffects(dt);
-  const fishingCompetitionLine=stepFishingCompetition(dt);
+  const worldDt = dream ? 0 : dt; // (a bad dream: the clock, the sky and everything else you've got going hold still, bad-sleep-ui.js)
+  stepWorkshop(worldDt); stepDrugEffects(worldDt);
+  const fishingCompetitionLine=stepFishingCompetition(worldDt);
   if(fishingCompetitionLine){say(fishingCompetitionLine,8);saveGame();}
   updateMapNavigation(); comfortTip();
-  env(dt);
+  env(worldDt);
   stepWinterOcean();
   if (stepCourier(dt)) say('On the street: speed bonus lost.', 4);
   stepCourierEncore();
@@ -67765,6 +69670,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'el') stepElRide(dt);
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
+  if (dream) { stepDream(dt); if (draw) renderView(dt); if (!fromTimer) { audioTick(dt); requestAnimationFrame(loop); } return; }
   stepTraffic(dt, T);
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
@@ -67827,6 +69733,10 @@ function loop(t,fromTimer=false,draw=true) {
     room.track += dt * 2.5 * clamp(room.rideT / 2, 0, 1) * clamp((9 - room.rideT) / 2, 0, 1);
     if (room.rideT <= 0) arriveAt(room.dest);
   }
+  stepLift(dt);
+  stepWrong(dt); // (wrong-ui.js)
+  stepPolicy(); // (policy-ui.js)
+  stepBackshop(dt); // (backroom-shop-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
@@ -68044,7 +69954,7 @@ function keyUp(code) { onkeyup({ code }); }
 const E_WORDS = [[/^friday fish-off/, 'Fish-off'], [/^press the window railway/, 'Run train'], [/^look at the chalk/, 'Look'], [/^take the free lamp/, 'Take lamp'], [/^knock/, 'Knock'], [/^read/, 'Read'], [/^talk/, 'Talk'], [/^hand it over/, 'Give'], [/^(get in|take this car|get back in|take the (ambulance|fire engine|police car))/, 'Get in'], [/^get out/, 'Get out'],
   [/^get off/, 'Get off'], [/^board/, 'Board'], [/^pick up/, 'Pick up'], [/^buy/, 'Buy'], [/^(shop|bait)/, 'Shop'], [/^cook/, 'Cook'], [/^play/, 'Play'],
   [/^(enter|go into|go in)/, 'Enter'], [/^go down|stairs down|take the stairs down|back down/, 'Go down'], [/^up/, 'Go up'],
-  [/^elevator/, 'Elevator'], [/^leave|the guard lets you out/, 'Exit'], [/^sleep/, 'Sleep'], [/^your closet/, 'Closet'],
+  [/^call the (elevator|lift|freight lift)/, 'Call'], [/^choose a floor/, 'Floors'], [/^take the .* down/, 'Go down'], [/^leave|the guard lets you out/, 'Exit'], [/^sleep/, 'Sleep'], [/^your closet/, 'Closet'],
   [/^telly/, 'TV'], [/^book/, 'Book room'], [/^try to break out/, 'Break out'], [/^prize counter/, 'Prizes'],
   [/^your storage/, 'Storage'], [/^call the dog/, 'Call dog'], [/^pet the dog/, 'Pet dog'], [/^the till/, 'Till'], [/machine$/, 'Buy'], [/^ride/, 'Ride'], [/^prize stall/, 'Prizes'], [/^run a wash/, 'Wash'], [/^take out/, 'Take out'], [/^touch the touch pool/, 'Touch'], [/^light a candle/, 'Candle'], [/^train for/, 'Train'], [/^release your/, 'Release'], [/^rooftop delivery/, 'Delivery'], [/^ask about/, 'Ask'], [/^climb/, 'Climb'], [/^crack the vault/, 'Vault'], [/^trade/, 'Trade'], [/^a private dance/, 'VIP dance'], [/^tip the dancer/, 'Tip'], [/^go into/, 'Enter'], [/^back down/, 'Go down'], [/^rent a swan/, 'Rent boat'], [/^rent the/, 'Rent'], [/^buy the/, 'Buy'], [/^take the/, 'Take out'], [/^tie up/, 'Tie up'], [/^back to the jetty/, 'Jetty'], [/^feed the ducks/, 'Feed ducks'], [/^work a shift/, 'Work'], [/^a cup of seed/, 'Buy seed'], [/^bail out/, 'Bail out'], [/^steal/, 'Steal']];
 function eLabel(p) {

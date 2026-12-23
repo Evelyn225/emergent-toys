@@ -47,7 +47,7 @@ function HOME_PHOTO_FRAME(p) {
     if(glint<.6)return false;BG[i]=C(CYAN,2+L*.15);set(i,' ',0);return true;
   };
   return {...ROOM_MODEL(p.x,p.y,(vx,vy)=>{
-    photo=homePhotos.photos.find(q=>q.id===p.photo);
+    photo=p.picture||homePhotos.photos.find(q=>q.id===p.photo);
     if(photo&&!HOME_PHOTO_GLYPHS.has(photo))HOME_PHOTO_GLYPHS.set(photo,Array.from(photo.chars));
     chars=photo&&HOME_PHOTO_GLYPHS.get(photo);
     const at=(u,v)=>[vx+c*u-s*v,vy+s*u+c*v];

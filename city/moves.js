@@ -154,6 +154,7 @@ function roofFree(x, y, base=roofH) { // can you be at (x, y) on the roofs? Anyw
   if (homeBalconyActive()) return homeBalconyFree(x,y);
   if(quietPlaceBlocked(x,y,.03,base+body.z/10))return false;
   const h = roofHeightAt(x, y), feet = base + body.z / 10;
+  if (liftHutBlocks(x, y, feet)) return false;
   if(elPlatformRailAt(x,y,feet)||elTrainBodyAt(x,y,feet))return false;
   if(courierRoofBlocked(x,y,feet)||h>feet&&courierRoofBlocked(x,y,h))return false; // (nor step up through a railing)
   if (roofFixed()) return h === roofH && !landmarkTowerBlocked(x,y,roofH);
@@ -245,7 +246,7 @@ function edgeDrop() {
   return h < roofH - ROOF_STEP ? Math.round((roofH - h) * 10) : 0;
 }
 // how far your eyes are off standing height (metres): up in a jump, down crouching or sitting, up a little on the board
-const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) : 0; // (sat on something higher, a stool, you're higher)
+const eyeLift = () => onFootMode() ? body.z + (skatingNow() ? BOARD_H : 0) - (body.seat ? SIT_H - ((body.seat.h ?? 0.45) - 0.45) : body.crouch * CROUCH_H) - (typeof carEjectEyeDrop === 'function' ? carEjectEyeDrop() : 0) + policyTall() : 0; // (policyTall: somebody else's height, policy.js; sat on something higher, a stool, you're higher)
 const footSlow = () => body.crouch > 0.5 ? 0.45 : 1;
 
 // ---- the board under your feet, in camera space: x right, y down, z ahead (metres), drawn into the character grid

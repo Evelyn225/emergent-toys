@@ -104,6 +104,7 @@ function stepPigeons(dt) {
   }
 }
 function drawPigeons() {
+  if (dream) return;
   for (const f of flocks) for (const b of f.birds) {
     const vx = rel(f.x + b.dx - px), vy = rel(f.y + b.dy - py);
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;

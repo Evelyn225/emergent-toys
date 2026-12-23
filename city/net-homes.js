@@ -1,7 +1,7 @@
 // Invited homes share their equipment and TV through the homeowner. Guests keep
 // their own bags; the owner's game reserves workshop supplies and awards output.
 let netHomeGuests, netHomeViews, netHomeJobs, netHomePending, netHomeActivity, netHomeTimer;
-const netHomeCell = () => mode === 'room' && room?.cell && homeRecord(room) ? idx(...room.cell.map(Math.floor)) : null;
+const netHomeCell = () => mode === 'room' && room?.cell && !room.extra && homeRecord(room) ? idx(...room.cell.map(Math.floor)) : null;
 const netHomeViewKey = (owner, cell) => owner + ':' + cell;
 function netHomeReset() {
   netHomeGuests = new Map(); netHomeViews = new Map(); netHomeJobs = new Map(); netHomePending = new Map(); netHomeActivity = new Map(); netHomeTimer = 0;
@@ -47,7 +47,7 @@ function netHomeApply(data,from) {
   if(room?.guestOf===from&&netHomeCell()===data.cell){room.tv=view.tv;if(changed)refreshWorkshopRoom();}
 }
 function netHomeRequest(op,extra={},done=null) {
-  if(!net.on||!room?.guestHome)return false;
+  if(!net.on||!room?.guestHome||room.extra)return false;
   const owner=room.guestOf;if(!net.peers.has(owner)){say('The homeowner is not connected.',3);return true;}
   const id=netRandomId(),cell=netHomeCell();netHomePending.set(id,{owner,cell,done,t:netNow()});
   net.tx.send('homeAction',{id,cell,op,...extra},owner);return true;

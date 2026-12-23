@@ -253,7 +253,7 @@ function bigMapPick(X,Y) {
 }
 
 function openBigMap() {
-  if(bigMapOpen())return;
+  if(bigMapOpen()||dream)return;
   BIGMAP.returnPaused=paused;
   if (!bigMapEl) {
     const st = document.createElement('style'); st.textContent = BIGMAP_CSS; document.head.appendChild(st);

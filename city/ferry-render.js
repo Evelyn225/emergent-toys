@@ -148,5 +148,5 @@ function drawFerryTerminal(stop) {
 function drawFerries() {
   if(!FERRY.cycle)return;
   for(const stop of FERRY_STOPS)drawFerryTerminal(stop);
-  for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
+  if(!dream)for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
 }

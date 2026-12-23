@@ -36,6 +36,9 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  paintedOpen(); // (backrooms-street.js)
+  lostSort(); // (what the shop in here has of yours: backroom-shop.js)
+  wrongBackrooms(); // (wrong.js)
 }
 
 // ---- the place: a maze on a 4m grid (3m rooms, 1m walls), every room reachable from every other (a random spanning
@@ -78,6 +81,7 @@ const BACKROOMS = (() => {
 
 // the wallpaper: mono-yellow, a faint stripe in it, water stains, a brown skirting board; the seam from this side
 function backroomsWall(i, u, uStep, z, d, mx, my, L) {
+  if (paintedStreetWall(i, u, uStep, z, d, mx, my, L)) return true; // (backrooms-street.js)
   if (roomAt(mx, my) === 'D') { // the way back: the same doorframe, cut in the wallpaper
     const e = Math.abs(fract(-u) - 0.5), dz = d / projY;
     if (Math.abs(e - 0.45) < Math.max(uStep * 0.55, 0.01) && z < 2.1 || Math.abs(z - 2.1) < Math.max(dz * 0.55, 0.01) && e < 0.45) { BG[i] = C(YEL, 1.6 + L * 0.1); return set(i, Math.abs(z - 2.1) < dz * 0.55 ? '-' : '|', C(BRICK, L * 0.5)), true; }

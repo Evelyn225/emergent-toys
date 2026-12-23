@@ -248,8 +248,8 @@ Further architectural and activity ideas:
   food when you're starving, a hospital when you're hurt, the gold duck); a mirror that shows a cop coming before
   they see you; a key that opens any one door, once. Each turns up somewhere different (a prize counter, a market
   stall, the bottom of the gardens' lake, the bank vault). Carry them all to the tower with no door and it opens.
-- **The watch's curse**: make it earn the word. Lean on it too long and odd things happen: a day slips by when you
-  only meant an hour, the street lamps flicker as you pass, a figure in a long coat is always a block behind.
+- **The watch's curse**: leaning on it raises wrongness (`WEIRD_PLAN.md`), and the figure in a long coat is in. Still to do:
+  a day slips by when you only meant an hour, the street lamps flicker as you pass.
 - **Collectibles**: fifty rubber ducks hidden round the city (on ledges, in fountains, on roofs), a tally in the
   bag, a prize for every ten.
 - **Seasons, further** (they're in: a week each, snow in winter, autumn leaves, spring blossom, frozen ponds, the
