@@ -155,6 +155,7 @@ function gameFx(ev, g, won, dt) {
 function sfxGame(e, combo = 0) {
   if (game && game.kind === 'cook' && sfxCook(e)) return; // (the pan's own noises: cooking-ui.js)
   if (game && game.kind === 'workshop' && sfxWorkshop(e)) return; // (the bench's: workshop-ui.js)
+  if (game && game.g.id === 'boxing' && sfxBoxing(e)) return; // (the gloves: gym.js)
   const at = actx.currentTime, sq = (f, len, gain = 0.05) => tone(at, f, len, gain, 'square');
   up = 2 ** (combo / 12);
   if (e === 'eat' || e === 'place' || e === 'serve') { sq(880 * up, 0.06); tone(at + 0.06, 1320 * up, 0.08, 0.05, 'square'); }

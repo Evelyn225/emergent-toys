@@ -37456,6 +37456,7 @@ function stepWorkout(dt) {
 }
 function startBout() {
   if (needs.health < RING_MIN_HEALTH) return say('"Not in that state. Eat something, rest up."', 3);
+  punchesReady();
   startGame('boxing', 'bout', '', { foe: Math.min(boxRank, BOXERS.length - 1), hp: needs.health, max: maxHealth() });
 }
 // the final bell (or the towel): what it cost you, and what it paid
@@ -37472,6 +37473,18 @@ function finishBout(g, quit) {
   }
   say({ towel: 'You throw in the towel. No purse.', KO: `${g.name} knocks you out. No purse.`, TKO: 'The ref waves it off. No purse.',
         decision: `The judges give it to ${g.name}. No purse.` }[res.how] || 'No purse.', 5);
+}
+// ---- the ring, heard: gloves landing, recorded (Kenney's Impact Sounds, kenney.nl, public domain). Yours on them, a
+// heavier one when it's you that's hit, and a dull pat off the gloves. False for anything else: the arcade's own blips
+const PUNCHES = ['punch-1', 'punch-2', 'punch-3', 'punch-4', 'punch-5'], PUNCH_LEVEL = { bump: .12, miss: .17, wall: .1 };
+const punchesReady = () => { if (actx) PUNCHES.forEach(clipBuffer); };
+let punchWas = null;
+function sfxBoxing(e) {
+  const level = PUNCH_LEVEL[e]; if (!level) return false;
+  punchWas = pick(PUNCHES.filter(p => p !== punchWas)); // (never the same one twice running)
+  playClip(punchWas, level, actx.currentTime, e === 'wall' ? { cutoff: 500, pan: 0 } : null);
+  if (e === 'miss') tone(actx.currentTime, 70, .18, .08);
+  return true;
 }
 // ===== the police helicopter on screen (crime.js flies it, at 5 stars): aircraft-render.js's helicopter, half as big
 // again as the Hornet, in police colours (white, a dark belly, yellow and blue squares down the side), its red and blue
@@ -47595,6 +47608,7 @@ function gameFx(ev, g, won, dt) {
 function sfxGame(e, combo = 0) {
   if (game && game.kind === 'cook' && sfxCook(e)) return; // (the pan's own noises: cooking-ui.js)
   if (game && game.kind === 'workshop' && sfxWorkshop(e)) return; // (the bench's: workshop-ui.js)
+  if (game && game.g.id === 'boxing' && sfxBoxing(e)) return; // (the gloves: gym.js)
   const at = actx.currentTime, sq = (f, len, gain = 0.05) => tone(at, f, len, gain, 'square');
   up = 2 ** (combo / 12);
   if (e === 'eat' || e === 'place' || e === 'serve') { sq(880 * up, 0.06); tone(at + 0.06, 1320 * up, 0.08, 0.05, 'square'); }
