@@ -414,7 +414,7 @@ function loop(t,fromTimer=false,draw=true) {
     if(!fromTimer)requestAnimationFrame(loop); return;
   }
   if (sleep) stepSleep(dt);
-  if (mode !== 'air') { pitch += ((K.KeyR && !(heldGun() && handheldMode()) ? 1 : 0) - (K.KeyF ? 1 : 0)) * dt; clampPitch(); } // (in the air R/F are the collective; with the revolver in your hand, R reloads)
+  if (mode !== 'air') { pitch += ((K.KeyR && !(heldGun() && handheldMode()) ? 1 : 0) - (K.KeyF ? 1 : 0)) * dt; clampPitch(); if (mode === 'drive' && (K.KeyR || K.KeyF)) lookT = T; } // (in the air R/F are the collective; with the revolver in your hand, R reloads)
   stepBathroomDoors(dt);
   const elStart=onFootMode()&&mode!=='room'?outdoorFeet():null;
   let skateStepped=false;if(!skatingNow()||sleep||chute)skateFixedReset();
@@ -544,11 +544,11 @@ function renderCameraView(dt) {
   const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
   bumperOn = bumperCamOn();
   try {
-    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.jit = sy;
+    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.tip = sp; carCam.jit = sy;
     if (bumperOn) [px, py] = bumperCamSpot(me, a);
     if (!third) a += sy; // (behind the car, chaseCam adds it)
     renderViewFrom(dt);
-  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = 0; bumperOn = false; }
+  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = carCam.tip = 0; bumperOn = false; }
 }
 function renderViewFrom(dt) {
   if (mode === 'air') { // from behind it, or from its cockpit; then put the real position back
@@ -575,7 +575,7 @@ function renderViewFrom(dt) {
     camYaw = a; const wob = Math.min(1.3, fx.booze), lk = mode === 'drive' ? look : skatingNow() ? SK.look : 0; // (and at the wheel, wherever you're looking)
     a += lk;
     const sway = wob * (calmFx() ? 0.25 : 1), sa = (Math.sin(T * 0.9) * 0.07 + Math.sin(T * 2.3) * 0.02) * sway, sp_ = (Math.sin(T * 1.3) * 0.04 + Math.sin(T * 3.1) * 0.01) * sway;
-    a += sa; pitch += sp_; render(dt); a -= sa + lk; pitch -= sp_;
+    a += sa; pitch += sp_; carCam.tip += sp_; render(dt); a -= sa + lk; pitch -= sp_; carCam.tip -= sp_;
     if (wob > 0.08) drunkVision(wob);
     };if(skatingNow())skateFixedRender(draw);else draw();
   }

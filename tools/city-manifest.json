@@ -161,6 +161,7 @@
     "city/first-steps.js",
     "city/hud.js",
     "city/car-mirror.js",
+    "city/car-cabin.js",
     "city/interactions.js",
     "city/actions.js",
     "city/car-eject.js",

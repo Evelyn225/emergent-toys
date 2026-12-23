@@ -2,7 +2,7 @@
 // of the screen shows what's behind: the city drawn a second time from the driver's head looking back, with a wider lens
 // (a mirror takes in more than a window's worth), every other column (the one beside it copied), only the cells the
 // strip needs, into buffers of its own; then turned left for right, as a mirror does, into its frame. Off in the pause
-// menu (Rear-view mirror). hud.js's dash() calls carMirror() over the frame, before it's painted.
+// menu (Rear-view mirror). car-cabin.js calls carMirror() over the frame, before it's painted.
 const MIRROR = {
   w: .3, rows: 6, top: 2, // a third of the screen wide, six rows deep, two rows down from the top (the stalk, the rim)
   lens: 1.3, maxFov: 150 * Math.PI / 180, // its view this much wider than yours (no more than 150 degrees)
@@ -37,25 +37,30 @@ function mirrorMask([x0, y0, w, h], horizon) {
   return mask;
 }
 // draw it: the scene behind you into its own buffers, then flipped into the strip
-function carMirror() {
+// (cab: the driver's seat, where it hangs from the roof ahead of you and stays there as you look about: car-cabin.js)
+function carMirror(cab) {
   MIRROR_VIEW.rect = null;
   if (!mirrorOn()) return;
   const rect = mirrorRect(), [x0, y0, w, h] = rect, view = mirrorBuffers();
   const key = [cols, rows, ...rect].join(), fresh = key !== MIRROR_VIEW.key || MIRROR_VIEW.frame++ % MIRROR.every === 0;
+  // where you see it: moved across and down from its place in the straight-ahead view. Looking well away from it, it's out of sight
+  const ox = !cab || cab.straight ? 0 : Math.round(-cab.s / cab.c * projX), oy = !cab || cab.straight ? 0 : Math.round(cab.mid + (y0 - cab.home) / cab.c) - y0;
+  if (cab && (cab.c < .2 || x0 + ox + w < 0 || x0 + ox > cols || y0 + oy + h < 0 || y0 + oy > rows)) return;
   if (fresh) mirrorScene(rect, view);
   MIRROR_VIEW.key = key;
+  const place = (x, r) => { x += ox; r += oy; return x < 0 || x >= cols || r < 0 || r >= rows ? -1 : r * cols + x; };
   // into the strip, turned round: the mirror's left is what's behind you on your left, the back view's right
   for (let r = y0; r < y0 + h; r++) for (let x = x0; x < x0 + w; x++) {
-    const sx = x0 + w - 1 - (x - x0), s = r * cols + (sx - (sx - x0) % MIRROR.step), i = r * cols + x;
+    const sx = x0 + w - 1 - (x - x0), s = r * cols + (sx - (sx - x0) % MIRROR.step), i = place(x, r); if (i < 0) continue;
     CH[i] = view.CH[s]; COL[i] = view.COL[s]; BG[i] = view.BG[s]; FOGS[i] = view.FOGS[s]; FOGB[i] = view.FOGB[s]; ZB[i] = 0; NOGLOW[i] = view.NOGLOW[s];
   }
   // its frame: a dark rim round it, and the stalk up to the roof
   const rim = C(GRAY, MIRROR.frame), stalk = x0 + (w >> 1);
-  const edge = i => { set(i, ' ', 0); BG[i] = rim; FOGS[i] = FOGB[i] = 0; ZB[i] = 0; NOGLOW[i] = 1; };
-  for (let x = x0 - 1; x <= x0 + w; x++) { if (y0 - 1 >= 0) edge((y0 - 1) * cols + x); edge((y0 + h) * cols + x); }
-  for (let r = y0; r < y0 + h; r++) { edge(r * cols + x0 - 1); edge(r * cols + x0 + w); }
-  for (let r = 0; r < y0 - 1; r++) edge(r * cols + stalk);
-  MIRROR_VIEW.rect = rect;
+  const edge = (x, r) => { const i = place(x, r); if (i < 0) return; set(i, ' ', 0); BG[i] = rim; FOGS[i] = FOGB[i] = 0; ZB[i] = 0; NOGLOW[i] = 1; };
+  for (let x = x0 - 1; x <= x0 + w; x++) { edge(x, y0 - 1); edge(x, y0 + h); }
+  for (let r = y0; r < y0 + h; r++) { edge(x0 - 1, r); edge(x0 + w, r); }
+  for (let r = Math.min(0, -oy); r < y0 - 1; r++) edge(stalk, r);
+  MIRROR_VIEW.rect = [x0 + ox, y0 + oy, w, h];
 }
 // the scene behind you, from the driver's head, into the mirror's own buffers
 function mirrorScene(rect, view) {

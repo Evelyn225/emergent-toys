@@ -16,14 +16,15 @@ test('behind your car the camera turns all the way round, stays there while you 
     let turned=0,was=look;for(let k=0;k<80;k++){look=driveLook(look+.1);turned+=angDiff_(look,was);was=look;}
     look=driveLook(Math.PI*.9);lookT=T-5;for(let k=0;k<60;k++)stepDriveLook(1/30);const parked=look;
     c.v=.6;let peak=0;for(let k=0;k<120;k++){stepDriveLook(1/30);peak=Math.max(peak,Math.abs(look));}const back=look;
-    look=driveLook(3);third=false;stepDriveLook(0);const seat=look;for(let k=0;k<80;k++)look=driveLook(look+.1);
-    return {turned,parked,peak,back,seat,neck:look};
+    look=driveLook(3);third=false;bumper=false;lookT=T;stepDriveLook(0);const seat=look;
+    pitch=-.25;lookT=T-5;c.v=0;for(let k=0;k<90;k++)stepDriveLook(1/30);const level=pitch;for(let k=0;k<80;k++)look=driveLook(look+.1);
+    return {turned,parked,peak,back,seat,neck:look,level};
     function angDiff_(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b));}
   });
   assert.ok(r.turned>Math.PI*2.4,`right round, more than once (${r.turned})`);
   assert.ok(Math.abs(r.parked-Math.PI*.9)<1e-6,'stopped, it stays put');
   assert.ok(r.peak<Math.PI&&Math.abs(r.back)<.05,`driving, it comes back (${r.back})`);
-  assert.equal(r.seat,1.8);assert.equal(r.neck,1.8);
+  assert.ok(Math.abs(r.level)<.01,`in the seat, back to level too (${r.level})`);assert.equal(r.seat,1.8);assert.equal(r.neck,1.8);
 }));
 
 test('police have you out of a stopped car fast, and rocking it to and fro only holds them up',()=>fixture(async p=>{
@@ -60,4 +61,27 @@ test('a crane never lets its load down near the street, whatever the hour',()=>f
     return {n:low.length,low:Math.min(...low)};
   });
   assert.ok(r.n>0);assert.ok(r.low>=.44,`the lowest hook, as a share of its crane (${r.low})`);
+}));
+
+test('in the driver\'s seat the dashboard, wheel and mirror belong to the car: look round and they stay behind, look back and they are where they were',()=>fixture(async p=>{
+  const r=await p.evaluate(()=>{
+    const c=cars.find(c=>c.kind==='car'&&!c.parked);cars.length=people.length=footCops.length=0;cars.push(c);c.body=RED;c.v=0;me=c;c.player=true;mode='drive';third=bumper=false;px=c.x;py=c.y;a=Math.atan2(c.hy,c.hx);
+    tod=13;rain=snow=wet=0;pitch=0;settings.calmFx=true;env(0);
+    const see=(l,up=0)=>{look=l;pitch=up;renderCameraView(0);
+      const V=cabinView();return {at:V.at(cols/2,rows-dashRows()+.5),mirror:MIRROR_VIEW.rect,paint:i=>i<0?-1:BG[i]>>4};};
+    const spot=(l,up)=>{const v=see(l,up);return {x:v.at<0?null:v.at%cols/cols,y:v.at<0?null:Math.floor(v.at/cols)/rows,red:v.paint(v.at)===RED,mirror:v.mirror&&v.mirror[0]/cols};};
+    const ahead=spot(0),right=spot(.4),left=spot(-.4),down=spot(0,-.2),up=spot(0,.1),side=spot(1.6),again=spot(0);
+    // side on: the door across the foot of the view, its window clear above
+    look=1.6;pitch=0;renderCameraView(0);const col=Math.floor(cols*.62);let door=0;for(let r=rows>>1;r<rows;r++)if(BG[r*cols+col]>>4===RED)door++;
+    // the car turning under you, or bumped about, doesn't move it
+    look=0;const pic=()=>{const o=[];for(let r=rows-dashRows();r<rows;r++)for(let x=0;x<cols;x++)if(dashColour(x+.5,r+.5,rows-dashRows(),hudCells(),1)!==NONE)o.push(BG[r*cols+x]);return o.join();};
+    renderCameraView(0);const still=pic();settings.calmFx=false;carCam.shake=1;T+=.013;renderCameraView(0);const shaken=pic();carCam.shake=0;
+    return {ahead,right,left,down,up,side,again,door,steady:still===shaken};
+  });
+  assert.ok(r.ahead.red&&Math.abs(r.ahead.x-.5)<.02,`the bonnet, dead ahead (${JSON.stringify(r.ahead)})`);
+  assert.ok(r.right.x<.35&&r.right.red&&r.left.x>.65&&r.left.red,`it goes the other way as you look round (${r.right.x}, ${r.left.x})`);
+  assert.ok(r.right.mirror<r.ahead.mirror-.1&&r.left.mirror>r.ahead.mirror+.1,'and the mirror with it');
+  assert.ok(r.down.y<r.ahead.y-.15&&r.up.y>r.ahead.y+.05,`and up and down (${r.down.y}, ${r.ahead.y}, ${r.up.y})`);
+  assert.equal(r.side.x,null);assert.equal(r.side.mirror,null);assert.ok(r.door>0,'side on, the door');
+  assert.deepEqual(r.again,r.ahead);assert.ok(r.steady,'a bump shakes the road, not the dashboard');
 }));

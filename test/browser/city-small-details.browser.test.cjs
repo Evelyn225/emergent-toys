@@ -6,7 +6,7 @@ let browser,page,errors=[];
 test.before(async()=>{browser=await chromium.launch();page=await browser.newPage({viewport:{width:1170,height:800}});page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{requestAnimationFrame=()=>0;});await page.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);});
 test.after(async()=>{assert.deepEqual(errors,[]);await browser?.close();});
-const reset=()=>page.evaluate(()=>{paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;chaseOn=false;rain=snow=0;storm=0;});
+const reset=()=>page.evaluate(()=>{paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;chaseOn=false;look=pitch=0;rain=snow=0;storm=0;});
 
 test('a car about to turn blinks the indicators on that side, front and back; going straight on, or yours, it does not',async()=>{
   await reset();

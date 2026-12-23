@@ -17,75 +17,9 @@ function gridText(up, c, s, col) {
 const dashText = (r, c, s, col) => { if(uiScale()!==1||hudCells()!==1){hudReadouts.push({r,c,s,col,fs:readFS(),width:cw*hudCells(),rows,cols});return;} putText(r, c, s, col); for (let k = 0; k < s.length; k++) if (s[k] !== ' ' && r >= 0 && r < rows && c + k >= 0 && c + k < cols) FOGS[r * cols + c + k] = 0; };
 // rows at the foot of the screen the bonnet and dashboard take from the driver's seat (the prompt and a fire on the bonnet sit above them)
 const DASH_ROWS = 8;
-// ---- rain on the windscreen, from the front seat: drops landing on the glass (more of them the faster you go, and
-// running up it at speed), and two wiper blades sweeping them off from their spindles at the foot of the glass:
-// steadily in a downpour, now and then in a drizzle. Screen-space: the glass is the whole view above the bonnet.
-const SCREEN_DROPS = [], SCREEN_DROPS_MAX = 260;
-const wiper = { a: 0, t: 0, lastT: 0, wet: 0 }; // a: 0 parked .. 1 up at the far end; t: where it is in its sweep
-const WIPE_ARC = 2.4; // radians a blade swings through
-function windscreenRain(c) {
-  const dt = clamp(T - wiper.lastT, 0, 0.1); wiper.lastT = T;
-  const fall = mode === 'room' || partSheltered(px, py, 0.1) ? 0 : Math.max(rain, snow * 0.6), top = rows - dashRows();
-  wiper.wet = fall > 0.04 ? 1 : Math.max(0, wiper.wet - dt / 20); // (keep wiping a little after it stops)
-  let n = fall * (75 + Math.abs(c.v) * 35) * dt; n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
-  for (let k = 0; k < n; k++) { if (SCREEN_DROPS.length >= SCREEN_DROPS_MAX) SCREEN_DROPS.shift(); SCREEN_DROPS.push({ x: Math.random() * cols, y: Math.random() * top, size: Math.random(), snow: snow > rain }); }
-  // the blades: a sweep every 1.1 s in a downpour, a pause between sweeps in light rain, parked when it's dry
-  const period = 1.1, pause = fall > 0.5 ? 0 : fall > 0.15 ? 1.2 : 3;
-  if (wiper.wet > 0 || wiper.t > 0) {
-    wiper.t += dt;
-    if (wiper.t > period + pause) wiper.t = wiper.wet > 0 ? wiper.t - period - pause : 0;
-  }
-  const prev = wiper.a, k = Math.min(1, wiper.t / period); wiper.a = k < 1 ? 0.5 - 0.5 * Math.cos(k * TAU) : 0; // (up and back)
-  const len = cols * cw * 0.36, piv = [[cols * 0.3, top], [cols * 0.68, top]], ang = q => Math.PI - 0.2 - q * WIPE_ARC; // (parked lying along the foot to the left, sweeping up and over to the right)
-  const lo = Math.min(prev, wiper.a), hi = Math.max(prev, wiper.a);
-  for (let j = SCREEN_DROPS.length - 1; j >= 0; j--) { // drops: running down, or up and out at speed; wiped where a blade went past
-    const d = SCREEN_DROPS[j];
-    if (!d.snow) d.y += (Math.abs(c.v) > 1.2 ? -(Math.abs(c.v) - 1.2) * 4 : 0.6 + d.size) * dt;
-    let gone = d.y < 0 || d.y >= top;
-    if (!gone && hi > lo) for (const [x0, y0] of piv) {
-      const ex = (d.x - x0) * cw, ey = (y0 - d.y) * FS, r = Math.hypot(ex, ey), q = (Math.PI - 0.2 - Math.atan2(ey, ex)) / WIPE_ARC;
-      if (r < len && q >= lo - 0.02 && q <= hi + 0.02) { gone = true; break; }
-    }
-    if (gone) { SCREEN_DROPS.splice(j, 1); continue; }
-    const i = Math.floor(d.y) * cols + Math.floor(d.x), big = d.size > 0.7;
-    if (d.snow) { set(i, big ? '*' : '.', C(WHITE, 13)); FOGS[i] = 0; continue; }
-    set(i, big ? 'o' : d.size > 0.35 ? ',' : '.', C(WHITE, big ? 12 : 10)); FOGS[i] = 0; // (catching the light; the street behind it as it was)
-  }
-  if (!(wiper.wet > 0 || wiper.t > 0)) return;
-  for (const [x0, y0] of piv) { // each blade: its arm out from the spindle, the rubber along it
-    const th = ang(wiper.a), ux = Math.cos(th), uy = Math.sin(th);
-    for (let s = 0; s <= len; s += Math.min(cw, FS) * 0.5) {
-      const x = Math.floor(x0 + ux * s / cw), y = Math.floor(y0 - uy * s / FS);
-      if (x < 0 || x >= cols || y < 0 || y >= top) continue;
-      const i = y * cols + x; BG[i] = C(BLACK, 0); set(i, ' ', 0); FOGS[i] = FOGB[i] = 0;
-    }
-  }
-}
 function dash() {
   const c = me;
-  carMirror(); // (the rear-view mirror, over the top of the picture: car-mirror.js)
-  if (!chaseOn && !bumperOn) { // the bonnet and dashboard, only from the driver's seat (and never in the fog), as colour (not on the bumper cam: car-camera.js)
-    windscreenRain(c);
-    const k = hudCells(), top = rows - dashRows(), cx = (cols - 1) / 2, lit = .6 + day * .8, glow = Math.max(night, overcast * .6);
-    const wr = Math.max(10, cols * .14), wy = DASH_ROWS - 1.2, wh = DASH_ROWS - 3.2; // (the wheel: its hub just above the screen's foot) 
-    for (let r = top; r < rows; r++) for (let x = 0; x < cols; x++) {
-      const i = r * cols + x, dx = (x - cx) / cols, q = (r - top + .5) / k - .5, band = Math.floor((r - top) / k); // (q, band: how far down it, in readable rows)
-      let bg = NONE;
-      if (band === 0) { if (Math.abs(dx) < .34) bg = C(c.body, 3.5 + lit * 4 - Math.abs(dx) * 6 + (Math.abs(dx) < .012 ? 1.2 : 0)); } // the bonnet's crown, the sky along its crease
-      else if (band === 1) bg = C(c.body, 2.6 + lit * 3.2 - Math.abs(dx) * 5 + (Math.abs(Math.abs(dx) - .34) < .008 ? 1.2 : 0)); // its shoulders, falling away to the wings
-      else if (band === 2) bg = C(GRAY, 2.2 + lit * .6); // the dashboard's top, catching the light
-      else bg = C(GRAY, .9 - q * .06); // the dashboard, darker toward you
-      if (mode === 'drive' && band > 1) {
-        const ex = (x - cx) / wr, ey = (q - wy) / wh, d = Math.hypot(ex, ey);
-        for (const sx of [-.4, .4]) { const dd = Math.hypot(((x - cx) / wr - sx) / .2, (q - 3.6) / 1.25); if (dd < 1) bg = dd > .7 ? C(GRAY, 3.5 + lit * .5) : C(glow > .3 ? CYAN : GRAY, glow > .3 ? 4 + glow * 3 : 2); } // two dials behind the wheel: a bright bezel, the face lit after dark
-        if (Math.abs(d - 1) < .1) bg = C(GRAY, ey < -.8 ? 4.5 + lit : 2.6); // the rim, lit along its top
-        else if (d < .24) bg = C(GRAY, d < .1 ? 5 + lit : 3); // the hub and its boss
-        else if (d < 1 && Math.abs(ey + .12) < .09) bg = C(GRAY, 2.4); // the spokes out to each side
-      }
-      if (bg === NONE) continue; // (beside the bonnet: the road)
-      set(i, ' ', 0); BG[i] = bg; FOGS[i] = FOGB[i] = 0;
-    }
-  }
+  carCabin(); // (the car round you: the bonnet and dashboard, the doors, the mirror: car-cabin.js)
   if (mode === 'drive' && job) { // on a taxi shift
     dashText(rows - 3, 3, `TAXI SHIFT   trips ${job.trips}   earned ${fmt$(job.earned)}${job.ride ? `   meter ${fmt$(taxiFare(job.ride.odo))}` : ''}`, C(TAXI, 15));
     dashText(rows - 2, 3, `${Math.abs(c.v * 36) | 0} km/h   ${jobLine()}`, C(WHITE, 13));
