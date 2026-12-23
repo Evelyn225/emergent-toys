@@ -358,8 +358,22 @@ test('guns: Ann\'s shot hits Bob (his game takes the damage), enough put him in 
     await until(A, () => net.chat.some(m => m.text === 'Bob went down, shot by you.'), null, 'Ann told');
     assert.equal(await A.evaluate(() => { const f = [...net.peers.values()][0].fallen; return !!f && f.until > netNow(); }), true, 'lying where he fell, for her');
 
+    // coming round he's spared, and once he has he can be hurt again: shot, run over, hooked (the wake-up used to end a
+    // shade under nothing, which counted as still waking, for good)
+    const stand = s => { mode = 'walk'; room = null; px = mod(s.x + Math.cos(s.a) * 0.6, N); py = mod(s.y + Math.sin(s.a) * 0.6, N); a = s.a + Math.PI; needs.health = 100; gun.copShots.length = 0; };
+    await B.evaluate(() => { wakeT = 3; }); await B.evaluate(stand, spot);
+    const hurts = () => B.evaluate(() => {
+      const p = [...net.peers.values()][0], now = netNow(), out = [], keep = [px, py];
+      netGunMessage('shot', { target: net.selfId, rk: netRoomKey(), x0: px, y0: py, z0: 0.1, x: px, y: py, z: 0.1 }, p.id, Object.assign(p, { shotBucket: null }), now); out.push(needs.health < 100); needs.health = 100;
+      netCrimeMessage('runover', { sp: 1, dx: 1, dy: 0 }, p.id, p, now); out.push(!!net.knocked); net.knocked = null; needs.health = 100;
+      netHookMessage('hook', {}, p.id, p, now); out.push(!!net.hooked); net.hooked = null; [px, py] = keep; return out;
+    });
+    assert.deepEqual(await hurts(), [false, false, false], 'spared while he comes round');
+    await B.evaluate(() => { for (let k = 0; k < 80; k++) stepWake(0.047); });
+    assert.deepEqual(await hurts(), [true, true, true], 'and not after');
+
     // peaceful, on either side: the round goes past, and he's unhurt
-    await B.evaluate(() => { leaveRoom(); net.peaceful = true; }); await B.evaluate(facing, spot);
+    await B.evaluate(() => { net.peaceful = true; }); await B.evaluate(facing, spot);
     await inFront();
     await until(A, () => netViewOf([...net.peers.values()][0])?.peaceful, null, 'Bob peaceful');
     assert.equal(await fire(), 'air', 'Bob peaceful: it goes past');
