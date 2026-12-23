@@ -151,6 +151,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `leaveRoom` and `passOut` go to it first. A new way to act on the world with a key belongs behind `dreamKey`, and a new
   thing that moves in the street should draw nothing while `dream` is set. Shop signs are drawn with `signWord(sh)`, not
   `sh.word`. Hooks: `stepSleep`, figures.js, `drawVehicle`, `elTrains`, audio.js (`dreamMix`), save.js's `badSleep`, dev.js.
+- **What's in the backrooms (Claude):** owns `city/backrooms-peek.js` (pure list: when and where the one looking at you is, and
+  when it's gone; `room.peek` is its state for this visit) and `city/backrooms-places.js` (dom list, after the shop and the
+  street, whose `ROOM_DEFS.backrooms.props` it wraps: the showroom, the dummies, the chairs, and drawing all of it). Hooks:
+  main.js's loop (`stepPlaces`), `backroomsWall` (`placesWall`) and its ceiling, hud.js and `interact` (`placePrompt` / `placeUse`),
+  audio.js (`peekHushed`), dev.js. Anything new you put in the maze mustn't block a way through: its browser test walks it all.
 - **The street in the backrooms (Claude):** owns `city/backrooms-street.js` (dom list). `room.street` is set for a visit that
   has it, with `room.grid` ten rows longer than `BACKROOMS`. Hooks: `enterBackrooms`, `backroomsWall`, `interact`, dev.js.
 - **The extra floor (Claude):** owns `city/extra-floor.js` (pure list, after policy.js) and `city/extra-floor-ui.js` (dom

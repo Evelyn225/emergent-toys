@@ -995,7 +995,7 @@ test('vending machines sell from arm\'s reach, at an angle, even with a car at t
   assert.deepStrictEqual(night.slice(1), [true, true]);
 }));
 
-test('busted: no fine money means a cell; a minute later the guard lets you out by the police station', () => withPage(async page => {
+test('busted: no fine money means a cell; 30 seconds later the guard lets you out by the police station', () => withPage(async page => {
   await page.evaluate(() => { money = 20; buy('coffee'); const c = footCops[0]; px = c.x + 0.1; py = c.y; mode = 'walk'; addWanted('hit', px, py, true); c.chase = true; });
   await page.waitForTimeout(400);
   assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('busted')).display), 'flex', 'busted');
@@ -1003,6 +1003,7 @@ test('busted: no fine money means a cell; a minute later the guard lets you out 
   assert.strictEqual(await page.evaluate(() => mode), 'walk');
   await page.keyboard.press('Digit2');
   assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind, inv.length, money, wanted.stars]), ['room', 'jail', 0, 17, 0]);
+  assert.ok(await page.evaluate(() => room.until - T > 25 && room.until - T <= 30), 'a 30 second sentence');
   await page.keyboard.press('KeyE'); // the one try at breaking out: back off from it
   assert.strictEqual(await page.evaluate(() => game && game.g.id), 'jailbreak');
   await page.keyboard.press('Escape');

@@ -223,7 +223,7 @@ test('the backrooms: a doorframe seam down an industrial back lane; walk into it
         if (roomAt(x / S, y / S + 0.45) === 'D') door = true;
         q.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
       }
-      for (let y = 0; y < room.H; y++) for (let x = 0; x < room.W; x++) if (roomAt(x, y) === '.') { open++; if (x < 4 && y >= 41 && y < 44 || x === 1 && y >= 38 && y < 41) continue; /* the shop's counter, behind it, and its shelf: city-backroom-shop */ if (!seen[(y * S + 5) * W + x * S + 5] || seen[(y * S + 5) * W + x * S + 5] !== 2) out.cut = (out.cut || 0) + 1; }
+      for (let y = 0; y < room.H; y++) for (let x = 0; x < room.W; x++) if (roomAt(x, y) === '.') { open++; if (x < 4 && y >= 41 && y < 44 || x === 1 && y >= 38 && y < 41) continue; /* the shop's counter, behind it, and its shelf: city-backroom-shop */ let shut = false; for (let j = 0; j < S && !shut; j++) for (let i = 0; i < S && !shut; i++) shut = seen[(y * S + j) * W + x * S + i] !== 2 && free(x + i / S, y + j / S); if (shut) out.cut = (out.cut || 0) + 1; } // (somewhere you could stand and can't get to: furniture on the spot isn't that)
       out.flood = { door, open, cut: out.cut || 0 };
       const t0 = performance.now(); for (let k = 0; k < 8; k++) { a = k * Math.PI / 4; render(0); } out.ms = (performance.now() - t0) / 8;
       [px, py, a] = [2.5, room.H - 1.6, Math.PI / 2]; for (let k = 0; k < 40 && mode === 'room'; k++) move(0, 0.03);
