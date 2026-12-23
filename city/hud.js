@@ -259,6 +259,7 @@ function promptText() {
     if (room.def.rent && nearKeeper()) return checkInOpen(tod) ? `E: book a room for the night (${fmt$(ROOM_RATE(room.word))})` : '"Check-in is from 6pm."';
     if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
+    { const pp = placePrompt(); if (pp) return pp; } // (backrooms-places.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';

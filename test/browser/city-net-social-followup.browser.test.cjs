@@ -127,6 +127,21 @@ test('teleports in either direction require acceptance, support homes, decline a
  await B.evaluate(()=>{netTeleportRequest([...net.peers.values()][0],'to');netTeleportFrame(netNow()+31);});assert.equal(await B.evaluate(()=>netTeleports.size),0);
 }));
 
+test('teleporting to a friend on a landing puts you on that floor with them, in the same building with the same lift; not the extra floor, and not a floor that is not there',()=>pair(async(A,B)=>{
+ for(const kind of ['apts','tower','bellelobby']){
+  await A.evaluate(kind=>{mode='walk';room=null;devPlaces().filter(d=>d[0]==='Lifts').find(d=>{d[2]();return room.kind===kind;});const c=lobbyLift(),k=Math.max(1,c.n>>1);room=landingAt(room,c,k);[px,py,a]=[2.5,3,Math.PI/2];netSendTick(netNow());},kind);
+  await B.evaluate(()=>{net.peers.values().next().value.teleportBucket={};netTeleportRequest([...net.peers.values()][0],'to');});
+  await until(A,()=>[...netTeleports.values()].some(r=>r.incoming));await A.evaluate(()=>{net.peers.values().next().value.teleportBucket={};netTeleportAnswer([...netTeleports.keys()][0],true);});
+  await until(B,()=>mode==='room'&&!!room.floorNo&&netTeleports.size===0);
+  const where=()=>[room.kind,room.floorNo,netRoomKey(),placeKey(),room.plan.doors.map(d=>d.name),room.lobby.kind,room.liftCar.key,room.liftCar.n,JSON.stringify(mapPlayerLocation())];
+  assert.deepEqual(await B.evaluate(where),await A.evaluate(where),kind);assert.deepEqual(await B.evaluate(()=>[px,py]),[2.5,3]);
+  assert.ok(await B.evaluate(()=>{render(0);const l=room.lobby,c=room.liftCar;room=makeRoom('lift',{lobby:l,car:c,word:l.word,line:''});c.pos=c.dest=0;c.st='open';c.open=1;liftOut();const down=room===l&&!!l.line;leaveRoom();return down&&mode==='walk'&&Math.hypot(rel(px-l.ret[0]),rel(py-l.ret[1]))<.5;}),kind+': the lift takes you down to the lobby, and the lobby to the street');
+ }
+ const r=await A.evaluate(()=>{const p=[...net.peers.values()][0],good=netTeleportPlace(p),f=o=>netTeleportLanding({...good.landing,...o},good.spawn)===null;
+  const out=[netTeleportLanding(good.landing,good.spawn)!==null,f({floor:0}),f({floor:1.5}),f({floor:999}),f({lobby:{...good.landing.lobby,kind:'bar'}}),f({lobby:{...good.landing.lobby,cell:null}}),f({lobby:null}),netTeleportLanding(good.landing,[1,2])===null];
+  room.floorNo=1.5;out.push(!netTeleportPlace(p)?.landing);return out;});
+ assert.deepEqual(r,r.map(()=>true));
+}));
  test('multiplayer pause and background frames keep gravity running without accepting movement input',()=>pair(async(A,B)=>{
  const result=await A.evaluate(()=>{
   paused=true;mode='walk';room=me=null;fx.skating=false;clearWanted();cars.length=0;people.length=0;[px,py]=citySourcePoint(41,73);body.z=1.2;body.vz=body.mx=body.my=0;K.KeyW=1;const start=[px,py],time=T;

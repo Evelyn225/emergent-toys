@@ -12,8 +12,11 @@ const BED_FILES = { city: 'city-day.mp3', night: 'night.mp3', crowd: 'crowd.mp3'
 // overall level of each layer at full mix
 const LEVEL = { city: 0.5, crowd: 0.35, night: 0.5, restaurant: 0.45, bossa: 0.3, coffee: 0.3, karaoke: 0.35, arcade: 0.35,
                 rain: 0.28, birds: 0.35, cathedral: 0.5, pachinko: 0.45, waterfall: 0.4, aquarium: 0.3, waterSoft: 0.16,
-                fluorescent: 0.2, watch: 0.2, washers: 0.3,
+                fluorescent: 0.11, watch: 0.2, washers: 0.3,
                 board: 0.5, waves: 0.5, wind: 0.3, rumble: 0.7, tunnel: 0.3, engine: 0.4 };
+// everything that's only the place around you, a bit quieter than that. Not the music, and not what you're riding or driving
+const AMBIENT = 0.8;
+for (const k of ['city', 'crowd', 'night', 'restaurant', 'arcade', 'rain', 'birds', 'cathedral', 'pachinko', 'waterfall', 'aquarium', 'waterSoft', 'fluorescent', 'washers', 'waves', 'wind', 'rumble', 'tunnel']) LEVEL[k] *= AMBIENT;
 // measured RMS of each synthesised layer at gain 1, scaled to match a recorded bed (~0.07 at -20 LUFS) at gain 1
 const CAL = { board: 0.8, waves: 0.57, wind: 0.82, rumble: 0.33, tunnel: 0.64, engine: 0.16, washers: 1 };
 const XF = 4, GLIDE = 0.45, MASTER = 0.55; // loop crossfade seconds; time constant of every level change; overall volume
@@ -426,6 +429,7 @@ function audioTick(dt) {
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   if (dream) dreamMix(mix); // (bad-sleep-ui.js)
+  mix.fluorescent *= 1 - 0.9 * peekHushed; // (backrooms-places.js)
   // music from a place, not your own boombox: the record player across the room, Nico up on the bar roof
   const musicPan = fx.boombox ? {} : record ? { [record.song]: record.pan } :
     backshop.gain ? { bossa: backshop.pan } :
