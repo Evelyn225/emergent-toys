@@ -780,7 +780,7 @@ function payFine() {
 }
 // jail: everything you're carrying is taken (not your money) and locked in evidence, and you do your time. Break out
 // via the evidence locker and you get it back (see the jailbreak game); serve your time and it's gone
-const JAIL_T = 60;
+const JAIL_T = 30; // seconds
 const seized = [];
 function goToJail() {
   seized.length = 0; seized.push(...inv);
