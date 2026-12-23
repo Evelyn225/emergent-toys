@@ -196,9 +196,9 @@ function move(fx, fy) {
   const m = mode === 'room' ? 0.25 : skatingNow() ? .01 : 0.05;
   // walking into a way out (a shop's door, the top of the subway stairs) takes you through it
   const n = Math.hypot(fx, fy);
+  if (liftThrough(fx, fy)) return; // (over a lift's sill, either way: lift-view.js)
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
-  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D') return room.kind === 'lift' ? liftWalkOut() : leaveRoom();
-  if (mode === 'room' && n > 0 && !dream && liftWalkIn(fx / n, fy / n)) return enterLift(); // (lift-render.js)
+  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && room.kind !== 'lift') return leaveRoom();
   if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
   const x0 = px, y0 = py;

@@ -154,6 +154,7 @@ function roofFree(x, y, base=roofH) { // can you be at (x, y) on the roofs? Anyw
   if (homeBalconyActive()) return homeBalconyFree(x,y);
   if(quietPlaceBlocked(x,y,.03,base+body.z/10))return false;
   const h = roofHeightAt(x, y), feet = base + body.z / 10;
+  if (liftHutBlocks(x, y, feet)) return false;
   if(elPlatformRailAt(x,y,feet)||elTrainBodyAt(x,y,feet))return false;
   if(courierRoofBlocked(x,y,feet)||h>feet&&courierRoofBlocked(x,y,h))return false; // (nor step up through a railing)
   if (roofFixed()) return h === roofH && !landmarkTowerBlocked(x,y,roofH);

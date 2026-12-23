@@ -17,11 +17,11 @@ test.before(async () => {
       devFree(); clearWanted(); wrongReset(); extraReset(); clearInventory(); closet.length = 0; owned.homes.length = 0; money = 1e6; tod = 14; dayNum = 30;
       if (home) { const d = doors.find(d => d.dist === 'midtown'); mode = 'walk'; px = d.x; py = d.y; if (!buy(home)[0]) throw Error('no home'); }
       lifts.find(d => { d[2](); return room.kind === kind; }); window.lobbyRoom = room;
-      const c = lobbyLift(); c.pos = c.dest = 0; c.open = 1; c.st = 'open'; extraFloor.due = true; px = liftAt(room); py = 1.6; interact();
+      const c = lobbyLift(); c.pos = c.dest = 0; c.open = 1; c.st = 'open'; extraFloor.due = true; px = liftAt(room); py = 1.6; interact(); for (let k = 0; k < 40; k++) stepLift(0.05);
       if (doing) c.visit = { doing, thing: 'plant', said: 0, new: true }; return c;
     };
     window.rideTo = k => { liftGo(k); const c = room.car; for (let n = 0; n < 500 && (n < 5 || c.st !== 'open'); n++) { T += 0.05; stepLift(0.05); } };
-    window.goIn = () => { rideTo(room.car.extra); exitLift(); const D = room.plan.doors[0]; px = D.side < 0 ? 1.6 : LANDING_W - 1.6; py = D.y; a = D.side < 0 ? Math.PI : 0; const said = promptText(); interact(); return said; };
+    window.goIn = () => { rideTo(room.car.extra); liftOut(); const D = room.plan.doors[0]; px = D.side < 0 ? 1.6 : LANDING_W - 1.6; py = D.y; a = D.side < 0 ? Math.PI : 0; const said = promptText(); interact(); return said; };
     window.beside = (t, far = 1.4) => { for (let k = 0; k < 64; k++) { const x = t.x + Math.cos(k * Math.PI / 32) * far, y = t.y + Math.sin(k * Math.PI / 32) * far; if (!roomOpen(x, y)) continue; px = x; py = y; a = Math.atan2(t.y - y, t.x - x); pitch = 0; if (promptText() === 'E: talk') return true; } return false; };
   });
 });
@@ -40,9 +40,9 @@ test('the button: blank, between two floors, there on the wall and in the panel,
 }));
 for (const kind of ['apts', 'hotel', 'tower', 'freightlobby', 'bellelobby']) test(`${kind}: a landing with one door, ajar, and the lift only goes to the lobby from it`, () => city(async p => {
   const r = await p.evaluate(kind => {
-    const c = start('home_studio', kind), out = {}; liftGo(c.extra); liftSteps(2.5); out.going = [c.st, liftReads(c), promptText()]; liftSteps(12); render(0); exitLift(); render(0);
+    const c = start('home_studio', kind), out = {}; liftGo(c.extra); liftSteps(2.5); out.going = [c.st, liftReads(c), promptText()]; liftSteps(12); render(0); liftOut(); render(0);
     out.doors = room.plan.doors.length; out.half = room.floorNo % 1; out.key = placeKey();
-    py = 1.6; px = liftAt(room); a = -Math.PI / 2; liftSend(c, room.floorNo, true); liftSteps(1); interact(); out.car = room.kind; rideTo(c.n); out.at = c.pos; exitLift(); out.back = room === lobbyRoom; return out;
+    py = 1.6; px = liftAt(room); a = -Math.PI / 2; liftSend(c, room.floorNo, true); liftSteps(1); interact(); liftSteps(2); out.car = room.kind; rideTo(c.n); out.at = c.pos; liftOut(); out.back = room === lobbyRoom; return out;
   }, kind);
   assert.deepEqual([r.going[0], r.going[1], /^Going up$/.test(r.going[2])], ['moving', ' ', true]);
   assert.deepEqual([r.doors, r.half, r.key, r.car, r.at, r.back], [1, 0.5, null, 'lift', 0, true]);

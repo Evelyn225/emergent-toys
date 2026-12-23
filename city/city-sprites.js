@@ -219,6 +219,7 @@ function citySpritesDraw() {
     else drawArt(...R(o.x, o.y), o.z, o.w, o.h, o.art, o.col);
   });
   drawGrandHotelDome();
+  drawLiftHut(); // (lift-view.js)
   for (const v of vendors) {
     if (!inView(rel(v.x - px), rel(v.y - py), 0.5)) continue;
     drawCart(v);

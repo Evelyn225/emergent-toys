@@ -87,7 +87,7 @@ function enterExtra() {
 // and back out onto the landing, by the same door
 function leaveExtra() {
   const { car, lobby, door } = room.extra;
-  enterLanding(lobby, car, false);
+  enterLanding(lobby, car);
   px = door.side < 0 ? 1.7 : LANDING_W - 1.7; py = door.y; a = door.side < 0 ? 0 : Math.PI;
 }
 

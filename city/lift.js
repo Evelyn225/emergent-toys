@@ -58,3 +58,11 @@ function liftLook(u, z, su, sz, half, depth, h, mid = 0) {
   if (sz > 0 && (h - z) / sz < t) { t = (h - z) / sz; face = 'ceil'; }
   return { face, t, u: u + su * t, z: z + sz * t };
 }
+// the lift's little house on the roof (lift-view.js), once you've been up in it: { x, y: the middle of its sill; c, s: the way
+// its doors face; z: the roof; lobby, car }. And whether (x, y) is in it, with your feet at that height
+let liftHut = null;
+function liftHutBlocks(x, y, feet) {
+  const h = liftHut; if (!h || feet < h.z - 0.05 || feet >= h.z + 0.27) return false;
+  const X = rel(x - h.x), Y = rel(y - h.y), along = X * h.c + Y * h.s, across = -X * h.s + Y * h.c;
+  return along < 0 && along > -0.215 && Math.abs(across) < 0.115;
+}

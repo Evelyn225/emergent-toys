@@ -84,15 +84,6 @@ function landingCeil(i, x, y, L, P) {
   BG[i] = k >= 0 ? (k === P.out ? C(GRAY, 2.5) : C(P.kind === 'tower' || P.kind === 'apts' ? WHITE : WARM, 14)) : C(P.kind === 'freightlobby' ? GRAY : WHITE, (P.kind === 'freightlobby' ? 1.3 : 2.6) + L * 0.12);
   return true;
 }
-// from the car, through its open doors
-function landingFromCar(i, x, z, su, sz, c) {
-  const kind = room.lobby?.kind in LANDINGS ? room.lobby.kind : 'apts', P = (room.outside?.floor === c.pos ? room.outside : room.outside = landingPlanOf(kind, landingSite(room), c.pos));
-  const q = liftLook(x, z, su, sz, LANDING_W / 2 - 1, LANDINGS[kind].len, LANDING_H), fp = (q.t + 0.6) / projX, L = Math.max(0, 1 - q.t / 30) * 9 * LANDING_LOOK[kind].light;
-  if (q.face === 'floor') return landingFloor(i, q.u, 1 + q.t, L, fp, P);
-  if (q.face === 'ceil') return landingCeil(i, q.u, 1 + q.t, L, P);
-  if (q.face === 'back') return landingEnd(i, q.u, null, fp, q.z, q.t, L, P);
-  return landingSide(i, 1 + q.t, null, fp, q.z, q.t, q.face === 'left' ? 1 : -1, L, P); // (facing out of the car, right's the left wall)
-}
 // the lift's doors out here, shut
 function landingLiftShut(i, u, uStep, z, d, L) {
   const S = room.def.lift, x = u - LANDING_W / 2, ax = Math.abs(x), fp = Math.max(uStep, d / projY);
@@ -134,11 +125,8 @@ for (const kind in LIFT_KINDS) {
   liftDoorway(name);
 }
 
-// out of the car onto its floor
-function enterLanding(lobby, car, chased, across = 0) {
-  if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they come up after you)
-  enterRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: car, floorNo: car.pos }, [LANDING_W / 2 + clamp(across, -0.6, 0.6), 1.6, Math.PI / 2]);
-}
+// onto the landing the car's at, other than by walking out of it (the extra floor's flat, the dev tools)
+function enterLanding(lobby, car) { fx.skating = false; body.seat = null; room = liftLanding(lobby, car); mode = 'room'; [px, py, a] = room.def.entry; pitch = 0; transitSync(); }
 const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
 const landingPrompt = () => { const D = landingDoorNear(); return D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : ''; };
 function landingUse() {

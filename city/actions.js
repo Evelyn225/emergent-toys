@@ -300,8 +300,9 @@ function interact() {
   }
   if (mode === 'roof' && room && room.kind === 'cathedral') { mode = 'room'; [px, py] = CATH_TOWER; a = -Math.PI / 2; roofLot = null; roofH = 0; return say('Down and down and round and round.', 2); }
   if(mode==='roof'&&roofH===EL_TOP&&underEl(py))return say('Trains and stairs are at the stations.',3);
+  if (mode === 'roof' && liftRoofUse()) return; // (lift-view.js)
   if (mode === 'roof' && !onRoofLot()) return fireEscape() ? say('Down the fire escape.', 3) : say('No way down here. Jump, or try another roof.', 3);
-  if (mode === 'roof' && room.def.lift) return enterLift(true);
+  if (mode === 'roof' && room.def.lift) return say(`The ${room.def.lift.name} is over there.`, 2);
   if (mode === 'roof') { mode = 'room'; px = room.def.ex; py = 1.7; a = Math.PI / 2; roofLot = null; return; }
   if (mode === 'el') return elGetOff();
   if (mode === 'ferry') return useFerry();
@@ -467,7 +468,7 @@ function stepSleep(dt) {
 }
 function leaveRoom() {
   if (dream) return dreamLeave();
-  if (room.kind === 'lift') return exitLift();
+  if (room.kind === 'lift') return liftOut(); // (lift-view.js)
   if (room.extra) { body.seat = null; return leaveExtra(); }
   if (room.kind === 'islandhome') room.ret = [...FERN_HOUSE.door,Math.PI];
   body.seat = null;

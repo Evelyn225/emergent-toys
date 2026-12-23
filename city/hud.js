@@ -256,7 +256,8 @@ function promptText() {
     if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
     if (room && room.kind === 'cathedral') return 'E: back down the stairs';
     if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
-    return [onRoofLot() ? room?.def.lift ? `E: take the ${room.def.lift.name} down` : 'E: take the stairs down' : 'E: fire escape down', edge].filter(Boolean).join('   ');
+    const lift = liftRoofPrompt(); // (lift-view.js)
+    return [lift ?? (onRoofLot() ? room?.def.lift ? '' : 'E: take the stairs down' : 'E: fire escape down'), edge].filter(Boolean).join('   ');
   }
   if (mode === 'fair') return fairRidePrompt();
   if(mode==='ferry'||nearFerryTerminal())return ferryPrompt();

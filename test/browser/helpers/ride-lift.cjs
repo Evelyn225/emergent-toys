@@ -6,7 +6,7 @@ module.exports = () => {
   window.rideLift = (step = () => { T += 0.05; stepLift(0.05); }) => {
     const said = [promptText()], until = (what, ok) => { let n = 0; while (!ok()) { if (n++ > 400) throw Error('the lift never ' + what); step(); } };
     if (mode === 'room') { interact(); until('came', () => room.liftCar.st === 'open'); }
-    interact(); if (room?.kind !== 'lift') throw Error('not in the lift');
+    interact(); until('let you in', () => room?.kind === 'lift' && mode === 'room' && !liftStroll); // (E walks you in)
     said.push(promptText()); liftGo(room.car.pos ? 0 : room.car.n); // (E opens the buttons; this presses the other end's)
     until('went', () => room.car.st === 'moving'); until('arrived', () => room.car.st === 'open');
     for (let n = 0; n < 60 && room?.kind === 'lift' && mode === 'room'; n++) { step(); if (room?.kind === 'lift') move(0, 0.08); }

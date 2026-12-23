@@ -30,7 +30,10 @@ One PR each. 1 to 3 can ship without the rest.
 - **Which.** `apts`, `tower`, `freightlobby`, `bellelobby` and `hotel`, listed in `LIFT_KINDS`, which gives the room def
   its `lift`. The `walkup`, the motel and the courier depot are stairs and work as before.
 - **The ride.** E calls it, the floor shows over the doors, a bell, they open. Walk in (or E). E opens the buttons:
-  click a floor, or type it. Walk out. From the roof, E puts you in the car, which is waiting there.
+  click a floor, or type it. Walk out. On the roof the lift has a little house of its own, and you go down the same way.
+- **The doorway** (`city/lift-view.js`). You walk over the sill and nothing on the screen moves: the car's laid out metre for metre
+  with what's outside it, you keep facing the way you were, and what you see through the open doors is the real lobby,
+  landing or roof.
 - **Time.** 2.5s plus 0.25s a floor, capped at 9s. Called, it comes in 3.5s at most, and the doors take 0.8s.
 - **The cars.** Steel (apts, tower, hotel), the freight cage, the Belle's brass cage. The shaft goes by through the bars.
 - **The cut.** The car is a room of its own, `room.lobby` is the lobby object it belongs to, and that one comes back as

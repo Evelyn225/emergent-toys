@@ -126,6 +126,12 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `isUmbrella(it)`. An item's `label` is what a shop's list calls it. Hooks: goods.js's `buy` (kind `day`) and `useHeld`,
   goods-ui.js's `openShop` / `shopBuy` / `panelKey`, `enterBackrooms` (`lostSort`), audio.js and car-radio.js (`quietNow`),
   audio-mix.js (`backshop`), pee.js, save.js's `seized`, main.js's loop (`stepBackshop`), dev.js's Places.
+- **The lifts' doorway (Claude):** owns `city/lift-view.js` (dom list, after landings-render.js). The car's room is the lobby's
+  (or the landing's) metre for metre, shifted, so walking over the sill (`liftThrough`, first thing in `move`) changes nothing
+  on the screen; `a` and `pitch` are yours throughout. What's outside the open doors is the real place, drawn again into
+  buffers of its own (`liftViewDone`), so whatever you add to a lobby or a roof shows from the car without doing anything. On the
+  roof the lift is `liftHut`, by the middle of the building: solid (`roofFree`), and the only way back down in it. Light
+  and view distance for a place are `viewLight()` in state.js, split out of `env`.
 - **Bad sleep (Claude):** owns `city/bad-sleep.js` (pure list) and `city/bad-sleep-ui.js` (dom list). `dream` is set while
   you're in one: `saveGame` refuses, main.js runs `stepDream` instead of the world's steps, and `interact`, `promptText`,
   `leaveRoom` and `passOut` go to it first. A new way to act on the world with a key belongs behind `dreamKey`, and a new
