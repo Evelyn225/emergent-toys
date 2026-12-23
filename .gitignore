@@ -70,3 +70,7 @@ grid_test.html
 # Substructure source recordings (the game loads the prepared files in audio/corridor/)
 audio/corridor crawler/
 island-runs/
+
+# ASCII City's recorded engines and tyres: bought, not to be redistributed (audio/ascii-city/vehicles/README.txt)
+/audio/ascii-city/vehicles/*
+!/audio/ascii-city/vehicles/README.txt

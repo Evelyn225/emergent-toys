@@ -38906,6 +38906,79 @@ function audioTick(dt) {
   }
   lastPos = footPos;
 }
+// Recorded engines and tyres (bought, so they're kept in file storage and never in the repository: audio/ascii-city/vehicles/README.txt).
+// Each engine is five loops held at steady revs, from idle to the redline, and one off the throttle. Two neighbours are
+// heard at a time, faded across by the revs and played faster or slower to sit exactly on them. The tyres are two loops:
+// a squeal as they start to let go, and the roar of a full slide. car-audio.js (your car) and traffic-audio.js (the
+// others) each make voices of them and say every frame how they should sound. Until a car's recordings are in, or if
+// they never come, the built sound plays instead: a voice says so by returning false.
+const CAR_PACKS = { // [the revs each loop was recorded at: idle to redline], the one off the throttle's, how loud, and how much lower to play it
+  car: { at: [840, 1980, 3390, 4800, 6210], off: 3960, idle: 850, red: 6500, gain: 5.4 },
+  sports_car: { at: [960, 2460, 4350, 6240, 8130], off: 5100, idle: 950, red: 8500, gain: 5.4 },
+  muscle_car: { at: [690, 1770, 3090, 4410, 5730], off: 3630, idle: 700, red: 6000, gain: 7.5 },
+  van: { at: [810, 1530, 2460, 3390, 4320], off: 2820, idle: 800, red: 4500, gain: 5.4 },
+  truck: { at: [600, 960, 1410, 1860, 2310], off: 1590, idle: 600, red: 2400, gain: 5.4 },
+};
+const CAR_LOOPS = ['idle', 'low', 'mid', 'high', 'redline', 'decel'];
+const CAR_PACK_OF = { four: ['car', 1], v6: ['car', .88], v8: ['muscle_car', 1], diesel: ['van', 1], sport: ['sports_car', 1] }; // [the engine, its pitch: the V6 is the four, deeper]
+const carPackOf = (c, sound) => sound === 'diesel' && (c.type === 'amb' || c.type === 'fire' || c.kind === 'amb' || c.kind === 'fire') ? ['truck', 1] : CAR_PACK_OF[sound] || CAR_PACK_OF.four;
+const TYRE_SMP = { gain: .2, roar: [.35, .85] }; // how loud, and the squeal's level that the roar comes in over
+// where the files are. A browser under test looks beside the game instead, and leaves the store's monthly allowance alone
+const CAR_SOUND_STORE = 'https://j64memuhhb0qp7sf.public.blob.vercel-storage.com/';
+const carSoundDir = () => navigator.webdriver ? AUDIO_DIR + 'vehicles/' : CAR_SOUND_STORE;
+const CAR_SOUND_RETRY = { failed: 5, stalled: 20, tries: 3 }; // seconds till a file's asked for again, and how many times in all
+const carClips = {}, carAsked = {}; // name -> its buffer once it's in, null till then; and when it was last asked for, and how often
+function carClip(name) {
+  if (carClips[name]) return carClips[name];
+  const R = CAR_SOUND_RETRY, ask = carAsked[name] ??= { at: -Infinity, wait: 0, tries: 0 }, now = performance.now() / 1000;
+  if (now - ask.at > ask.wait && ask.tries < R.tries) {
+    const turn = ++ask.tries; ask.at = now; ask.wait = R.stalled; carClips[name] = null;
+    fetch(carSoundDir() + name + '_loop.ogg').then(r => { if (!r.ok) throw new Error('no recording'); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b))
+      .then(b => { carClips[name] = b; }).catch(() => { if (ask.tries === turn) ask.wait = R.failed; });
+  }
+  return null;
+}
+// how loud each of a pack's six loops is and how fast it plays, x of the way from idle to the redline (0 to 1) with the
+// throttle at load. Equal power across each fade, so the middle of one isn't a dip. Idling it's on the throttle whatever the pedal
+function carLoopMix(P, x, load) {
+  const at = P.at, rpm = P.idle + clamp(x, 0, 1.05) * (P.red - P.idle), gains = [0, 0, 0, 0, 0, 0]; let i = 0;
+  while (i < at.length - 2 && rpm > at[i + 1]) i++;
+  const f = clamp((rpm - at[i]) / (at[i + 1] - at[i]), 0, 1), on = Math.max(clamp(load, 0, 1), clamp(1 - (rpm - at[0]) / (at[1] - at[0]), 0, 1));
+  gains[i] = Math.cos(f * Math.PI / 2) * Math.sqrt(on); gains[i + 1] = Math.sin(f * Math.PI / 2) * Math.sqrt(on); gains[5] = Math.sqrt(1 - on);
+  gains[0] *= 1.5; // (recorded quieter than the rest)
+  return { gains, rates: [...at, P.off].map(r => rpm / r) };
+}
+// how loud the squeal and the roar are, for tyres squealing this hard (0 to 1)
+function tyreLoopMix(k) {
+  const [a, b] = TYRE_SMP.roar, h = clamp((k - a) / (b - a), 0, 1), v = TYRE_SMP.gain * Math.sqrt(clamp(k, 0, 1));
+  return [v * Math.cos(h * Math.PI / 2), v * Math.sin(h * Math.PI / 2)];
+}
+function carLoopStart(buffer, dest) {
+  const s = actx.createBufferSource(), g = actx.createGain(); s.buffer = buffer; s.loop = true; g.gain.value = 0;
+  s.connect(g); g.connect(dest); s.start(0, Math.random() * buffer.duration); return { s, g };
+}
+function carLoopsStop(loops, now) { for (const { s, g } of loops) { g.gain.setTargetAtTime(0, now, .04); s.onended = () => { s.disconnect(); g.disconnect(); }; s.stop(now + .3); } }
+// a voice for one engine, into dest: { pack, loops }. engineVoice(v, ...) each frame; true once it's playing
+const newEngineVoice = dest => ({ dest, pack: null, loops: [] });
+function engineVoice(v, c, sound, x, load, now, pitch = 1) {
+  const [pack, lower] = carPackOf(c, sound), P = CAR_PACKS[pack];
+  const clips = CAR_LOOPS.map(k => carClip(pack + '_' + k));
+  if (v.pack !== pack) { carLoopsStop(v.loops, now); v.loops = []; v.pack = pack; }
+  if (!v.loops.length) { if (!clips.every(Boolean)) return false; v.loops = clips.map(b => carLoopStart(b, v.dest)); }
+  const m = carLoopMix(P, x, load);
+  v.loops.forEach((l, k) => { l.g.gain.setTargetAtTime(m.gains[k] * P.gain, now, .04); l.s.playbackRate.setTargetAtTime(m.rates[k] * lower * pitch, now, .04); });
+  return true;
+}
+function engineVoiceOff(v, now) { if (v.loops.length) { carLoopsStop(v.loops, now); v.loops = []; } }
+// and one for its tyres: k how hard they squeal, v the car's speed, level on top of that
+function tyreVoice(t, k, speed, now, pitch = 1, level = 1) {
+  const clips = [carClip('tyre_squeal'), carClip('drift')];
+  if (!t.loops.length) { if (!clips.every(Boolean)) return false; if (k <= 0) return true; t.loops = clips.map(b => carLoopStart(b, t.dest)); }
+  const m = tyreLoopMix(k); if (k > 0) t.last = now;
+  t.loops.forEach((l, i) => { l.g.gain.setTargetAtTime(m[i] * level, now, .06); l.s.playbackRate.setTargetAtTime((.9 + .12 * k + .02 * Math.min(4, speed)) * pitch, now, .1); });
+  if (k <= 0 && now - t.last > 1) engineVoiceOff(t, now); // (nothing left running between slides)
+  return true;
+}
 // The car you're in, heard (DRIVING_PLAN.md #10). The engine is built from its revs (c.rpm, vehicle-physics.js
 // stepDrivetrain): a sawtooth at the firing rate (rpm / 60 x cylinders / 2), one at half of it under it and one at
 // twice it over it, through a lowpass that opens with the throttle and the revs, and a breath of intake noise. Each
@@ -38918,7 +38991,8 @@ function audioTick(dt) {
 // Under it all, the tyres rolling, by what each wheel's on (CAR_ROLL): a low hum on the road, a buzz over a bridge's
 // steel deck, a drum on boards, a crunch of gravel (crackling, and louder as they scrabble for grip), the swish of
 // grass, the hiss of sand; and on a wet road a hiss of spray, a rush through a puddle.
-// All synthesised (audio.js's noise and oscillators): a recorded loop per engine would sound better.
+// The engine and the squeal are recordings (car-samples.js); what's built here, from audio.js's noise and oscillators,
+// stands in for them until they've loaded. The turbo, the pops, the rolling and the wind are always built.
 const CAR_SOUND = { // [the sub's share, the upper's, intake noise, the lowpass from / with the throttle (Hz), burble, clatter]
   four: { sub: .3, up: .35, breath: .25, lp: 700, open: 2600, burble: 0, clatter: 0 },
   v6: { sub: .45, up: .2, breath: .2, lp: 600, open: 2000, burble: .12, clatter: 0 },
@@ -38939,20 +39013,21 @@ function carSoundNodes() {
   if (carSnd) return carSnd;
   const n = {}, osc = (type, f) => { const o = actx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; }, gain = v => { const g = actx.createGain(); g.gain.value = v; return g; };
   n.out = gain(0); n.out.connect(ambBus);
+  n.built = gain(1); n.built.connect(n.out); n.engine = newEngineVoice(n.out); // (the built engine, faded out for the recorded one)
   n.lp = filt('lowpass', 600, 1.2);
-  n.am = gain(1); n.lp.connect(n.am).connect(n.out); // (the burble's throb)
+  n.am = gain(1); n.lp.connect(n.am).connect(n.built); // (the burble's throb)
   n.amLfo = osc('sine', 10); n.amDepth = gain(0); n.amLfo.connect(n.amDepth).connect(n.am.gain);
   n.main = osc('sawtooth', 30); n.main.connect(n.lp);
   n.sub = osc('square', 15); n.subG = gain(.3); n.sub.connect(n.subG).connect(n.lp);
   n.up = osc('sawtooth', 60); n.upG = gain(.3); n.up.connect(n.upG).connect(n.lp);
-  n.breathF = filt('bandpass', 300, 1); n.breathG = gain(0); chain(noiseSrc(), n.breathF, n.breathG, n.out);
+  n.breathF = filt('bandpass', 300, 1); n.breathG = gain(0); chain(noiseSrc(), n.breathF, n.breathG, n.built);
   // the diesel's clatter: bright noise, gated by a square wave at the firing rate
-  n.clatF = filt('bandpass', 2600, 2); n.clatAm = gain(1); n.clatG = gain(0); chain(noiseSrc(1.3), n.clatF, n.clatAm, n.clatG, n.out);
+  n.clatF = filt('bandpass', 2600, 2); n.clatAm = gain(1); n.clatG = gain(0); chain(noiseSrc(1.3), n.clatF, n.clatAm, n.clatG, n.built);
   n.clatLfo = osc('square', 20); n.clatLfo.connect(n.clatAm.gain);
   // the turbo's whistle
   n.whistle = osc('sine', 2500); n.whistleG = gain(0); n.whistle.connect(n.whistleG).connect(n.out);
   // the tyres: a resonant band of noise and a tone wavering over it, on the effects bus
-  n.sq = gain(0); n.sq.connect(sfxBus);
+  n.sq = gain(0); n.sq.connect(sfxBus); n.tyres = newEngineVoice(sfxBus);
   n.sqF = filt('bandpass', 1100, 7); chain(noiseSrc(), n.sqF, n.sq);
   n.sqTone = osc('triangle', 1150); n.sqToneG = gain(.35); n.sqTone.connect(n.sqToneG).connect(n.sq);
   n.sqWob = osc('sine', 7); n.sqWobG = gain(25); n.sqWob.connect(n.sqWobG).connect(n.sqTone.frequency);
@@ -38985,7 +39060,7 @@ function carRollMix(c, sp, slip = 0) {
 function tickCarAudio(c, dt, now, level) {
   if (!actx) return;
   const n = carSoundNodes(), off = t => { for (const g of [n.out, n.sq, n.wind, n.roll, n.hiss]) g.gain.setTargetAtTime(0, now, t); };
-  if (!c || c.wrecked || mode === 'room') { off(0.15); carBoost = 0; n.at = null; return; }
+  if (!c || c.wrecked || mode === 'room') { off(0.15); engineVoiceOff(n.engine, now); engineVoiceOff(n.tyres, now); carBoost = 0; n.at = null; return; }
   drivetrainFromSpeed(c, dt); // (a car not on the tyre model this frame, the cab you're in: its revs from its speed)
   const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
   const fire = rpm / 60 * E.cyl / 2, k = 0.04; // (the firing rate, Hz)
@@ -38995,6 +39070,7 @@ function tickCarAudio(c, dt, now, level) {
   n.breathF.frequency.setTargetAtTime(fire * 3, now, k); n.breathG.gain.setTargetAtTime(S.breath * (0.3 + 0.7 * load) * x, now, .08);
   n.amLfo.frequency.setTargetAtTime(rpm / 60 / 2, now, k); n.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
   n.clatLfo.frequency.setTargetAtTime(fire, now, k); n.clatG.gain.setTargetAtTime(S.clatter * (1 - 0.5 * x) * (0.6 + 0.4 * load), now, .1);
+  const recorded = engineVoice(n.engine, c, E.sound, (rpm - E.idle) / (E.red - E.idle), load, now); n.built.gain.setTargetAtTime(recorded ? 0 : 1, now, .05);
   n.out.gain.setTargetAtTime(level * (0.45 + 0.35 * load + 0.2 * x), now, 0.05);
   // the turbo: spooling up with the throttle and the revs, blowing off when you lift
   if (S.turbo) {
@@ -39013,14 +39089,14 @@ function tickCarAudio(c, dt, now, level) {
   // the tyres
   const sp = Math.abs(c.v || 0), slip = c.burn ? 2 : Math.max(c.slipF || 0, c.slipR || 0);
   const squeal = clamp((slip - 1.05) / 0.8, 0, 1) * clamp((sp + (c.burn ? 1 : 0)) / 0.4, 0, 1) * carHardShare(c) * (c.flying ? 0 : 1);
-  n.sq.gain.setTargetAtTime(CAR_AUDIO.squeal * squeal, now, 0.05);
+  n.sq.gain.setTargetAtTime(tyreVoice(n.tyres, squeal, sp, now) ? 0 : CAR_AUDIO.squeal * squeal, now, 0.05);
   n.sqF.frequency.setTargetAtTime(950 + 300 * squeal + (Math.random() - 0.5) * 60, now, 0.05); n.sqTone.frequency.setTargetAtTime(1000 + 250 * squeal, now, 0.08);
   const roll = carRollMix(c, sp, slip);
   n.roll.gain.setTargetAtTime(roll.gain, now, 0.04); n.rollF.frequency.setTargetAtTime(roll.f, now, 0.08); n.rollF.Q.setTargetAtTime(roll.q, now, 0.08);
   n.hiss.gain.setTargetAtTime(roll.hiss, now, 0.15);
   // the wind
   n.wind.gain.setTargetAtTime(CAR_AUDIO.wind * Math.min(1.5, (sp / 3) ** 2), now, 0.2); n.windF.frequency.setTargetAtTime(500 + sp * 250, now, 0.2);
-  n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops, roll }; // (what it's heading for this frame: the tests read it)
+  n.at = { fire, rpm, sound: E.sound, squeal, wind: Math.min(1.5, (sp / 3) ** 2), boost: carBoost, pops: carPops, roll, recorded }; // (what it's heading for this frame: the tests read it)
 }
 // ===== other cars heard (DRIVING_PLAN.md #10): the nearest few with their engines running, each its own engine (the
 // four's buzz, the V8's burble, the diesel's clatter: car-audio.js's CAR_SOUND, a lighter build of the same voice) at
@@ -39049,7 +39125,10 @@ function trafficVoice() {
   const v = { car: null, lastD: null };
   v.pan = actx.createStereoPanner(); v.pan.connect(ambBus);
   v.out = gain(0); v.out.connect(v.pan);
-  v.lp = filt('lowpass', 600, 1); v.am = gain(1); v.lp.connect(v.am).connect(v.out);
+  v.built = gain(1); v.built.connect(v.out); // (the built engine, faded out for the recorded one: car-samples.js)
+  v.far = filt('lowpass', 18000, .5); v.far.connect(v.out); v.engine = newEngineVoice(v.far);
+  v.tyreFar = filt('lowpass', 18000, .5); v.tyreFar.connect(v.pan); v.tyres = newEngineVoice(v.tyreFar);
+  v.lp = filt('lowpass', 600, 1); v.am = gain(1); v.lp.connect(v.am).connect(v.built);
   v.amLfo = osc('sine', 10); v.amDepth = gain(0); v.amLfo.connect(v.amDepth).connect(v.am.gain); // (the burble's throb)
   v.main = osc('sawtooth', 30); v.main.connect(v.lp);
   v.sub = osc('square', 15); v.subG = gain(.3); v.sub.connect(v.subG).connect(v.lp);
@@ -39085,7 +39164,7 @@ function tickTrafficAudio(dt, now) {
   const inside = !!me && mode === 'drive', [shellK, shellF] = inside ? TRAFFIC_SND.shell : [1, 18000];
   for (const v of trafficVoices) {
     const c = v.car;
-    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.sq.gain.setTargetAtTime(0, now, 0.1); v.at = null; continue; }
+    if (!c) { v.out.gain.setTargetAtTime(0, now, 0.15); v.roll.gain.setTargetAtTime(0, now, 0.15); v.sq.gain.setTargetAtTime(0, now, 0.1); engineVoiceOff(v.engine, now); engineVoiceOff(v.tyres, now); v.at = null; continue; }
     drivetrainFromSpeed(c, dt); // (its revs, from its speed and how it's changing: vehicle-physics.js)
     const E = carEngine(c), S = CAR_SOUND[E.sound] || CAR_SOUND.four, rpm = c.rpm || E.idle, x = clamp(rpm / E.red, 0, 1.05), load = clamp(c.load ?? 0, 0, 1);
     const p = worldSoundProfile(c.x, c.y, roadGroundHeight(c.x, c.y) + 0.05, TRAFFIC_SND.range * 1.5, TRAFFIC_SND.ref);
@@ -39097,14 +39176,16 @@ function tickTrafficAudio(dt, now) {
     v.amLfo.frequency.setTargetAtTime(rpm / 60 / 2 * dop, now, k); v.amDepth.gain.setTargetAtTime(S.burble * (1 - 0.75 * x), now, .1);
     const cut = Math.min(p.cutoff, shellF, S.lp + S.open * load * (0.3 + 0.7 * x) + fire * 1.5);
     v.lp.frequency.setTargetAtTime(cut, now, 0.08);
+    const far = Math.min(p.cutoff, shellF); v.far.frequency.setTargetAtTime(far, now, 0.08); v.tyreFar.frequency.setTargetAtTime(far, now, 0.08);
+    const recorded = engineVoice(v.engine, c, E.sound, (rpm - E.idle) / (E.red - E.idle), load, now, dop); v.built.gain.setTargetAtTime(recorded ? 0 : 1, now, .05);
     const sp = Math.abs(c.v || 0), gain = TRAFFIC_SND.level * p.gain * shellK * (0.35 + 0.4 * load + 0.25 * x) * (c.ev || c.patrol ? 1.2 : 1);
     v.out.gain.setTargetAtTime(gain, now, 0.06);
     const roll = TRAFFIC_SND.roll * p.gain * shellK * clamp(sp / 2, 0, 1.2);
     v.roll.gain.setTargetAtTime(roll, now, 0.06); v.rollF.frequency.setTargetAtTime(170 * dop, now, 0.08);
     const squeal = TRAFFIC_SND.squeal * p.gain * shellK * trafficSqueal(c) * (typeof carHardShare === 'function' ? carHardShare(c) : 1);
-    v.sq.gain.setTargetAtTime(squeal, now, 0.05); v.sqF.frequency.setTargetAtTime((950 + 200 * trafficSqueal(c)) * dop + (Math.random() - 0.5) * 50, now, 0.05);
+    v.sq.gain.setTargetAtTime(tyreVoice(v.tyres, squeal > 0 ? trafficSqueal(c) : 0, sp, now, dop, squeal / Math.max(.001, trafficSqueal(c)) / CAR_AUDIO.squeal) ? 0 : squeal, now, 0.05); v.sqF.frequency.setTargetAtTime((950 + 200 * trafficSqueal(c)) * dop + (Math.random() - 0.5) * 50, now, 0.05);
     v.pan.pan.setTargetAtTime(p.pan, now, 0.06);
-    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, squeal, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance }; // (what it's heading for: the tests read it)
+    v.at = { id: c.id, sound: E.sound, fire, dop, gain, roll, squeal, pan: p.pan, cut, occluded: !!p.occluded, d: p.distance, recorded }; // (what it's heading for: the tests read it)
   }
 }
 // ===== horns. Yours on H at the wheel (an emergency vehicle's H is still its lights and siren), held as long as you
