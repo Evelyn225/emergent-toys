@@ -7,7 +7,8 @@ const hum = Buffer.alloc(44 + 48000); hum.write('RIFF', 0); hum.writeUInt32LE(48
 hum.writeUInt32LE(24000, 24); hum.writeUInt32LE(48000, 28); hum.writeUInt16LE(2, 32); hum.writeUInt16LE(16, 34); hum.write('data', 36); hum.writeUInt32LE(48000, 40);
 for (let i = 0; i < 24000; i++) hum.writeInt16LE(Math.round(8000 * Math.sin(i * Math.PI / 60)), 44 + i * 2);
 test.before(async () => {
-  server = http.createServer((q, r) => { const f = path.resolve(root, '.' + decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); return r.end(); }
+  server = http.createServer((q, r) => { const f = path.resolve(root, '.' + decodeURIComponent(new URL(q.url, 'http://x').pathname)); if (/\/vehicles\/\w+\.ogg$/.test(q.url)) { r.writeHead(200, { 'Content-Type': 'audio/wav' }); return r.end(hum); }
+    if (!f.startsWith(root + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': { '.html': 'text/html', '.js': 'application/javascript' }[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok)); origin = `http://127.0.0.1:${server.address().port}`;
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -16,8 +17,7 @@ test.after(async () => { await browser?.close(); server?.closeAllConnections(); 
 async function drive(run, setup) {
   const page = await browser.newPage(), errors = []; page.on('pageerror', e => errors.push(e.message));
   try {
-    await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.route('https://**', r => r.abort());
-    await page.route('**/vehicles/*.ogg', r => r.fulfill({ body: hum, contentType: 'audio/wav' })); if (setup) await setup(page);
+    await page.addInitScript(() => { window.requestAnimationFrame = () => 0; }); await page.route('https://**', r => r.abort()); if (setup) await setup(page);
     await page.goto(origin + '/ascii-city.html');
     await page.evaluate(() => { paused = false; room = null; cars.length = people.length = 0; env(0); audioStart();
       window.car = o => ({ kind: 'car', type: 'car', x: px, y: py, hx: 1, hy: 0, v: 0, slipF: 0, slipR: 0, ...o });
@@ -50,3 +50,10 @@ test('without the recordings the built engine and squeal carry on', () => drive(
   const r = await page.evaluate(async () => { const c = car(); let h; for (let i = 0; i < 20; i++) { h = hear(c, { rpm: 4000, load: 1, v: 2, slipR: 2.2 }); await new Promise(ok => setTimeout(ok, 40)); } return { h, built: carSnd.built.gain.value, squeal: carSnd.sq.gain.value }; });
   assert.equal(r.h.recorded, false); assert.ok(r.built > .99); assert.ok(r.squeal > .05);
 }, page => page.route('**/vehicles/**', r => r.fulfill({ status: 404 }))));
+test('a recording that fails is asked for again, and one that never comes is given up on', () => { const asked = {}; return drive(async page => {
+  await page.evaluate(() => { CAR_SOUND_RETRY.failed = .1; window.c = car(); });
+  await until(page, () => hear(c, { rpm: 3000, load: 1 }).recorded);
+  await page.evaluate(() => { window.s = car({ type: 'sports' }); }); for (let i = 0; i < 12; i++) { await page.evaluate(() => hear(s)); await page.waitForTimeout(80); }
+  assert.equal(asked.car_mid, 2); assert.equal(asked.car_low, 1); assert.equal(asked.sports_car_idle, 3); assert.equal(await page.evaluate(() => hear(s).recorded), false);
+}, page => page.route('**/vehicles/*.ogg', r => { const n = r.request().url().split('/').pop().replace('_loop.ogg', ''); asked[n] = (asked[n] || 0) + 1;
+  return n === 'car_mid' && asked[n] === 1 || n === 'sports_car_idle' ? r.fulfill({ status: 503 }) : r.continue(); })); });

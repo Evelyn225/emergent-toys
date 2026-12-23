@@ -38906,7 +38906,7 @@ function audioTick(dt) {
   }
   lastPos = footPos;
 }
-// Recorded engines and tyres (audio/ascii-city/vehicles: bought, so they're kept in file storage and never in the repository; its README.txt).
+// Recorded engines and tyres (bought, so they're kept in file storage and never in the repository: audio/ascii-city/vehicles/README.txt).
 // Each engine is five loops held at steady revs, from idle to the redline, and one off the throttle. Two neighbours are
 // heard at a time, faded across by the revs and played faster or slower to sit exactly on them. The tyres are two loops:
 // a squeal as they start to let go, and the roar of a full slide. car-audio.js (your car) and traffic-audio.js (the
@@ -38923,10 +38923,20 @@ const CAR_LOOPS = ['idle', 'low', 'mid', 'high', 'redline', 'decel'];
 const CAR_PACK_OF = { four: ['car', 1], v6: ['car', .88], v8: ['muscle_car', 1], diesel: ['van', 1], sport: ['sports_car', 1] }; // [the engine, its pitch: the V6 is the four, deeper]
 const carPackOf = (c, sound) => sound === 'diesel' && (c.type === 'amb' || c.type === 'fire' || c.kind === 'amb' || c.kind === 'fire') ? ['truck', 1] : CAR_PACK_OF[sound] || CAR_PACK_OF.four;
 const TYRE_SMP = { gain: .2, roar: [.35, .85] }; // how loud, and the squeal's level that the roar comes in over
-const carClips = {}; // name -> its buffer once it's in, null while it's coming or if it can't be had
+// where the files are. A browser under test looks beside the game instead, and leaves the store's monthly allowance alone
+const CAR_SOUND_STORE = 'https://j64memuhhb0qp7sf.public.blob.vercel-storage.com/';
+const carSoundDir = () => navigator.webdriver ? AUDIO_DIR + 'vehicles/' : CAR_SOUND_STORE;
+const CAR_SOUND_RETRY = { failed: 5, stalled: 20, tries: 3 }; // seconds till a file's asked for again, and how many times in all
+const carClips = {}, carAsked = {}; // name -> its buffer once it's in, null till then; and when it was last asked for, and how often
 function carClip(name) {
-  if (!(name in carClips)) { carClips[name] = null; clipBuffer('vehicles/' + name + '_loop.ogg').then(b => { carClips[name] = b; }); }
-  return carClips[name];
+  if (carClips[name]) return carClips[name];
+  const R = CAR_SOUND_RETRY, ask = carAsked[name] ??= { at: -Infinity, wait: 0, tries: 0 }, now = performance.now() / 1000;
+  if (now - ask.at > ask.wait && ask.tries < R.tries) {
+    const turn = ++ask.tries; ask.at = now; ask.wait = R.stalled; carClips[name] = null;
+    fetch(carSoundDir() + name + '_loop.ogg').then(r => { if (!r.ok) throw new Error('no recording'); return r.arrayBuffer(); }).then(b => actx.decodeAudioData(b))
+      .then(b => { carClips[name] = b; }).catch(() => { if (ask.tries === turn) ask.wait = R.failed; });
+  }
+  return null;
 }
 // how loud each of a pack's six loops is and how fast it plays, x of the way from idle to the redline (0 to 1) with the
 // throttle at load. Equal power across each fade, so the middle of one isn't a dip. Idling it's on the throttle whatever the pedal
