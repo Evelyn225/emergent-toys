@@ -36495,6 +36495,7 @@ function elGetOff() {
   say(`${s.name}`);
   transitSync();
 }
+const roomLine = r => { r.line ??= pick(r.word ? LINES : LINES.slice(1)).replace('{}', r.word); }; // (whoever's behind the counter always has something to say)
 function enterRoom(kind, extra, spawn) {
   fx.skating = false; body.seat = null; // the board comes up under your arm at the door (and you're on your feet)
   room = makeRoom(kind, extra); mode = 'room'; [px, py, a] = spawn; pitch = 0;
@@ -36503,7 +36504,7 @@ function enterRoom(kind, extra, spawn) {
   if(residence)updateHomeLights();
   extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
-  if (room.line == null) room.line = pick(room.word ? LINES : LINES.slice(1)).replace('{}', room.word); // (whoever's behind the counter always has something to say)
+  roomLine(room);
   if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !dream && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
   transitSync();
 }
@@ -53936,9 +53937,10 @@ function liftPlace(r = room) {
 }
 // the landing at the floor it's on: the same one from the car, from outside it, and when you come back to it, till the lift goes
 function liftLanding(lobby, c) {
-  if (c.landing?.floorNo !== c.pos) c.landing = makeRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: c, floorNo: c.pos });
+  if (c.landing?.floorNo !== c.pos) c.landing = landingAt(lobby, c, c.pos);
   return c.landing;
 }
+const landingAt = (lobby, c, floorNo) => makeRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: c, floorNo });
 // the lift's house on the roof: by the middle of the building, clear of whatever else is up there, its doors to the street you
 // came in from if they can be. It's still there if you leave by the edge
 function liftHutOf(lobby) {
@@ -68787,12 +68789,25 @@ function netTeleportCheckRoom(d,depth=0){
   if(d.kind==='jail')out.until=T;
   out.t0=T-trainPhase({t0:T});return out;
 }
+// a landing up a building: its lobby (which is where the lift takes you from there) and the floor. The extra floor isn't one
+function netTeleportLandingData(r){
+  const lobby=r?.lobby&&!r.extra&&Number.isInteger(r.floorNo)&&r.floorNo>0?netTeleportRoomData(r.lobby):null;
+  return lobby?{lobby,floor:r.floorNo}:null;
+}
+// made here from that; null if there's no such floor in this city
+function netTeleportLanding(d,spawn){
+  if(!d||typeof d!=='object'||!Array.isArray(spawn)||spawn.length!==3||!spawn.every(netNum))return null;
+  const o=netTeleportCheckRoom(d.lobby);if(!o||!Object.hasOwn(LIFT_KINDS,o.kind)||!o.cell||!o.ret||!map[idx(...o.cell)])return null;
+  const {kind,...extra}=o,lobby=makeRoom(kind,extra),c=lobbyLift(lobby);
+  if(!Number.isInteger(d.floor)||d.floor<1||d.floor>=c.n)return null;
+  roomLine(lobby);return c.pos===d.floor&&c.st!=='moving'?liftLanding(lobby,c):landingAt(lobby,c,d.floor);
+}
 function netTeleportPlace(peer){
   const h=netHomeCell()!==null&&!room.guestHome?homeRecord():null;
   if(h){netHomeInvite(peer,h);return {home:{cell:h.cell,kind:h.kind,door:h.door||room.ret?.slice(0,2),rec:JSON.parse(JSON.stringify(h)),name:net.name}};}
   if(mode==='room'&&!room.guestHome){const interior=netTeleportRoomData(room);if(interior)return {interior,spawn:[px,py,a]};}
-  const loc=mapPlayerLocation(),land=netLandNear(loc.x,loc.y,3);
-  return land?{x:land[0],y:land[1],a,entrance:mode==='room'}:null;
+  const loc=mapPlayerLocation(),land=netLandNear(loc.x,loc.y,3),street=land?{x:land[0],y:land[1],a,entrance:mode==='room'}:null,landing=mode==='room'?netTeleportLandingData(room):null;
+  return landing?{...street,landing,spawn:[px,py,a]}:street; // (with the street door too, for a version of the game that doesn't know landings)
 }
 function netTeleportAnswer(id,ok){
   const r=netTeleports.get(id),p=r&&net.peers.get(r.peer);if(!p||!r.incoming||r.until<netNow())return;
@@ -68807,7 +68822,9 @@ function netTeleportApply(place,from){
   if(!netTeleportCanMove())return say('Teleport cancelled: leave your vehicle or activity first.',3);
   if(!place||typeof place!=='object')return;
   let v=null,land=null,interior=null;
-  if(place.interior){
+  const landing=place.landing?netTeleportLanding(place.landing,place.spawn):null;
+  if(landing){/* up there with them */}
+  else if(place.interior){
     interior=netTeleportCheckRoom(place.interior);if(!interior||!Array.isArray(place.spawn)||place.spawn.length!==3||!place.spawn.every(netNum))return;
   }else if(place.home){
     const d=place.home;if(!Number.isInteger(d.cell)||!SHOP[d.cell]||ITEMS[d.kind]?.kind!=='home')return;
@@ -68819,9 +68836,10 @@ function netTeleportApply(place,from){
   if(mode==='room')leaveRoom();
   fx.skating=false;body.seat=null;body.z=body.vz=body.mx=body.my=body.peak=0;body.buf=-Infinity;body.hop=1;roofH=0;roofLot=null;climbing=null;chute=null;freecam=null;
   for(const k in K)K[k]=0;
-  if(interior){const {kind,...extra}=interior;enterRoom(kind,extra,place.spawn);if(!roomOpen(px,py))[px,py]=room.def.spawn||[room.W/2,room.H-1.6];}
+  if(landing){mode='room';room=landing;me=null;[px,py,a]=place.spawn;pitch=0;if(!roomOpen(px,py))[px,py]=room.def.entry;transitSync();}
+  else if(interior){const {kind,...extra}=interior;enterRoom(kind,extra,place.spawn);if(!roomOpen(px,py))[px,py]=room.def.spawn||[room.W/2,room.H-1.6];}
   else if(v){net.invites.set(from,v);[px,py]=v.door||[v.cell%N+.5,Math.floor(v.cell/N)+.5];netEnterAsGuest(v);}else{room=null;me=null;mode='walk';[px,py]=land;a=netNum(place.a)?place.a:0;pitch=0;}
-  closeNetPlayers();say(place.entrance?'Teleported to their building.':'Teleported to your friend.',3);net.sendT=0;
+  closeNetPlayers();say(place.entrance&&!landing?'Teleported to their building.':'Teleported to your friend.',3);net.sendT=0;
 }
 function netTeleportMessage(type,d,from,p,now){
   if(type!=='teleport')return false;

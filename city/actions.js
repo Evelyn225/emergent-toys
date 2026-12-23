@@ -163,6 +163,7 @@ function elGetOff() {
   say(`${s.name}`);
   transitSync();
 }
+const roomLine = r => { r.line ??= pick(r.word ? LINES : LINES.slice(1)).replace('{}', r.word); }; // (whoever's behind the counter always has something to say)
 function enterRoom(kind, extra, spawn) {
   fx.skating = false; body.seat = null; // the board comes up under your arm at the door (and you're on your feet)
   room = makeRoom(kind, extra); mode = 'room'; [px, py, a] = spawn; pitch = 0;
@@ -171,7 +172,7 @@ function enterRoom(kind, extra, spawn) {
   if(residence)updateHomeLights();
   extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
-  if (room.line == null) room.line = pick(room.word ? LINES : LINES.slice(1)).replace('{}', room.word); // (whoever's behind the counter always has something to say)
+  roomLine(room);
   if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !dream && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
   transitSync();
 }

@@ -18,9 +18,10 @@ function liftPlace(r = room) {
 }
 // the landing at the floor it's on: the same one from the car, from outside it, and when you come back to it, till the lift goes
 function liftLanding(lobby, c) {
-  if (c.landing?.floorNo !== c.pos) c.landing = makeRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: c, floorNo: c.pos });
+  if (c.landing?.floorNo !== c.pos) c.landing = landingAt(lobby, c, c.pos);
   return c.landing;
 }
+const landingAt = (lobby, c, floorNo) => makeRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: c, floorNo });
 // the lift's house on the roof: by the middle of the building, clear of whatever else is up there, its doors to the street you
 // came in from if they can be. It's still there if you leave by the edge
 function liftHutOf(lobby) {

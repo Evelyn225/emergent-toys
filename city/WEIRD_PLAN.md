@@ -54,7 +54,7 @@ One PR each. 1 to 3 can ship without the rest.
 - Doors are locked. E knocks: often nothing, sometimes a line through the door. That's all they do.
 - The buttons list every floor. A number goes as soon as it can't be the start of a longer one; Enter if it could.
 - Flats you own still open straight off the street. Making you ride a lift home every time would be worse.
-- Multiplayer: players on the same floor see each other. Nobody can teleport to one yet.
+- Multiplayer: players on the same floor see each other. You can teleport to a friend on one.
 
 ## 3. The wrongness value (built)
 
