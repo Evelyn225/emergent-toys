@@ -502,8 +502,8 @@ function drawSparks(x,y,size){
 
 // ---- putting things down and picking them up: where you are decides where it lies
 // the place key for dropped things: '' outdoors (the street or a roof, told apart by height), the room's own key
-// indoors, null where you can't (a moving train, the el)
-const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train'
+// indoors, null where you can't (a moving train, the el, the extra floor)
+const placeKey = () => mode === 'walk' || mode === 'roof' ? '' : mode === 'room' && room.kind !== 'train' && !room.extra && !(room.floorNo % 1)
   ? 'room:' + (room.cell ? room.cell.join(',') + (room.floorNo ? ',' + room.floorNo : '') : room.kind + ':' + (room.st ?? room.word ?? '')) : null;
 function dropHere() {
   const at = placeKey();
@@ -560,7 +560,7 @@ const ITEM_SIZE = {
   lemon:.10,rawchicken:.26,mince:.20,bacon:.24,tofu:.14,
   fishstick:.30,fishsandwich:.18,grilledcheese:.16,toast:.14,homeburger:.14,skewers:.30,roastchicken:.32,
   ball:.22,umbrella:.85,newspaper:.40,flowers:.45,telescope:.27,camera:.12,harmonica:.10,scarf:.6,programme:.3,
-  ownumbrella:.85,plaintin:.11,quietjar:.13,
+  ownumbrella:.85,plaintin:.11,quietjar:.13,liftbutton:.05,
   jadebangle:.075,jadedragon:.18,sharkplush:.55,plushcat:.30,plushbear:.35,snowglobe:.12,
   sparklers:.28,pipe:.15,ammo:.13,knife:.22,joint:.10,
 

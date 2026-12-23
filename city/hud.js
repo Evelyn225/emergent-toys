@@ -169,7 +169,7 @@ const nearExit = () => {
 const nearLighthouse = () => mode === 'walk' && Math.hypot(rel(LIGHTHOUSE.x - px), rel(LIGHTHOUSE.y - py)) < LIGHTHOUSE.r + 0.12;
 // in your own place: which thing you're by (bed, closet, tv)
 const homeSpot = () => {
-  const s=room.def.spots;if(!s)return null;let best=null,bd=1.3;
+  const s=room.def.spots;if(!s||room.extra)return null;let best=null,bd=1.3;
   for(const k in s) {
     if(room.guestHome&&!['tv','terrace','stove','workshop'].includes(k))continue; // (a friend's place: their bed, closet and kitchen aren't yours to use, net.js)
     let d=Math.hypot(px-s[k][0],py-s[k][1]);
@@ -185,6 +185,7 @@ const homeSpot = () => {
 const nearKeeper = () => { if(room.keeperDead||room.evacuating)return false;const k = room.def.keeper; return k && Math.hypot(px - k[0], py - k[1]) < 2&&interactionClear(k[0],k[1],1.5); };
 function promptText() {
   if (mode === 'ride') return netRidePrompt(); // (in another player's car: net.js)
+  if (mode === 'room' && room.extra) return extraPrompt(); // (extra-floor-ui.js)
   if (chute) return chute.open ? '' : 'SPACE: pull the cord';
   if(furnishingPlacement){const p=furnishingCandidate();return p.ok?'E: place · Q: rotate · Esc: cancel':p.reason+' · Q: rotate · Esc: cancel';}
   const emergency=emergencyPrompt();if(emergency)return emergency;

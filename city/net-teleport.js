@@ -21,7 +21,7 @@ function netTeleportShow(el){
 }
 const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift',...Object.keys(LIFT_KINDS).map(k=>'landing_'+k)]);
 function netTeleportRoomData(r,depth=0){
-  if(!r||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
+  if(!r||r.extra||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
   const out={kind:r.kind};
   for(const k of ['word','base','district','suite','grandHotel','st','netBoard','track','dest','rideT','section'])if(['string','number','boolean'].includes(typeof r[k]))out[k]=r[k];
   for(const k of ['cell','ret','tower','opts'])if(Array.isArray(r[k]))out[k]=r[k].slice(0,8);

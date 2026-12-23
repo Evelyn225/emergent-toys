@@ -109,6 +109,13 @@ DENSE.quietjar = () => sculptSurface(28, 19, (x, y) => { // a jam jar, empty, th
   if (y > 0 && y < 3.6 && Math.abs(x) < 3.4) { const word = dText(x, y, 0, 1.8, 'QUIET'); return word ? [word, C(WHITE, 14), true] : ['#', C(WHITE, 12)]; }
   return Math.abs(x) > 4.1 || y > 6.7 || Math.abs(x + 2.8) < .35 ? ['|', C(WHITE, 11)] : [':', C(CYAN, 3)];
 });
+DENSE.liftbutton = () => sculptSurface(26, 17, (x, y) => { // a round steel button with nothing on it, and its two wires
+  const d = Math.hypot(x, y + 1.5);
+  if (d < 3.4) return ['#', C(WHITE, 8 + (3.4 - d) * 1.2)];
+  if (d < 5) return ['=', C(GRAY, 7 - y * .5)];
+  if (y > 3 && y < 8 && Math.min(Math.abs(x - 1.2 - Math.sin(y) * .5), Math.abs(x + 1.2 + Math.sin(y * 1.2) * .5)) < .4) return ['|', x > 0 ? C(RED, 11) : C(BLUE, 11)];
+  return null;
+});
 DENSE.tuesday = () => sculptSurface(26, 17, (x, y) => { // a page off a calendar
   if (Math.abs(x) > 5.6 || Math.abs(y) > 6.6) return null;
   if (y < -3.6) return ['#', C(RED, 9)];

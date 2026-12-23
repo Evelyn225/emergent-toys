@@ -390,7 +390,7 @@ function useHeld(near) {
     case 'ball':
       if (near.indoors) return ['Not in here.', null];
       kickBall(near.x, near.y, near.a); removeHeld(); return ['You punt the ball down the street.', 'kick'];
-    case 'ownumbrella': case 'quietjar': return backshopUse(it, near); // (backroom-shop.js)
+    case 'ownumbrella': case 'quietjar': case 'liftbutton': return backshopUse(it, near); // (backroom-shop.js)
     case 'umbrella': return [near.rain > 0.3 ? 'You hold the umbrella up against the rain.' : 'You twirl the umbrella. It isn\'t raining.', null];
     case 'book': return [pick(BOOK_LINES), 'page'];
     case 'newspaper': return [`Headline: ${pick(near.headlines)}`, 'page'];

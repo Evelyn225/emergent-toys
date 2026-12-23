@@ -11,7 +11,8 @@ const LANDING_LOOK = { // wall and what's below the rail; the floor; the doors; 
 const LANDING_H = 3, landingKind = r => r.lobby?.kind || r.kind.replace(/^landing_/, '');
 // the building, as a number: the same for every landing in it
 const landingSite = r => { const c = r.cell || r.lobby?.cell; return c ? idx(Math.floor(c[0]), Math.floor(c[1])) : 7; };
-const landingPlanOf = (kind, site, floor) => ({ kind, site, floor, doors: landingDoors(kind, site, floor), out: landingLampOut(site, floor), home: landingDoors(kind, site, floor).map(d => landingIn(site, floor, d.n, dayNum, tod)) });
+const landingPlanOf = (kind, site, floor) => floor % 1 ? { kind, site, floor, doors: extraDoors(kind, site, floor), out: -1, home: [] } : ({ kind, // (between two floors: extra-floor.js)
+  site, floor, doors: landingDoors(kind, site, floor), out: landingLampOut(site, floor), home: landingDoors(kind, site, floor).map(d => landingIn(site, floor, d.n, dayNum, tod)) });
 const landingLamps = kind => [0.2, 0.52, 0.84].map(k => 1 + k * LANDINGS[kind].len);
 
 // a side wall. y: along it from the lift's wall; side: -1 the left as you leave the lift, seen from above; ut: u as the
@@ -29,6 +30,7 @@ function landingSide(i, y, ut, uStep, z, d, side, L, P) {
     if (ax > hw + 0.09 || z > 2.14) continue;
     if (ax > hw || z > 2.05) { BG[i] = P.kind === 'freightlobby' ? C(GRAY, 1.2 + lit) : P.kind === 'bellelobby' ? C(YEL, 3.4 + lit) : C(WHITE, 2.2 + L * 0.1 + lit); return true; } // the frame
     if (z < Math.max(0.025, fp * 0.6) && P.home[D.n] && (tod >= 18 || tod < 7)) { BG[i] = C(WARM, 9); return true; } // a light on in there
+    if (D.ajar && z < 2.05 && x * side > hw - 0.3) { BG[i] = C(WARM, x * side > hw - 0.06 ? 4 : 10 - z * 1.2); return true; } // left open a hand's width, with the lights on inside
     let v = K.door[1] + L * 0.12 + lit * 0.7;
     const two = P.kind === 'bellelobby', leaf = two ? Math.abs(ax - hw / 2) : ax, half = two ? hw / 2 : hw;
     if (ax > hw - 0.035 || z > 2.02) v *= 0.45; // (set back in it)
@@ -56,7 +58,7 @@ function landingSide(i, y, ut, uStep, z, d, side, L, P) {
 function landingEnd(i, x, ut, uStep, z, d, L, P) {
   const K = LANDING_LOOK[P.kind], ax = Math.abs(x);
   set(i, ' ', 0);
-  if (ut !== null && z > 2.3 && wallText(i, ut, uStep, z, d, `FLOOR ${P.floor + 1}`, Math.sign(ut) * LANDING_W / 2, 2.56, 0.17, 0.26, K.ink)) return true;
+  if (ut !== null && z > 2.3 && !(P.floor % 1) && wallText(i, ut, uStep, z, d, `FLOOR ${P.floor + 1}`, Math.sign(ut) * LANDING_W / 2, 2.56, 0.17, 0.26, K.ink)) return true;
   if (ax < 0.62 && z > 0.85 && z < 2.27) {
     if (ax > 0.55 || z < 0.92 || z > 2.2 || ax < 0.025 || Math.abs(z - 1.6) < 0.025) { BG[i] = C(WHITE, 2.6 + L * 0.1); return true; }
     BG[i] = day > 0.15 ? C(rain > 0.3 || overcast > 0.6 ? GRAY : BLUE, 1.5 + day * 5 + (z - 1.6)) : C(BLUE, 0.8); // the sky
@@ -138,10 +140,11 @@ function enterLanding(lobby, car, chased, across = 0) {
   enterRoom('landing_' + lobby.kind, { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, cell: lobby.cell, ret: lobby.ret, lobby, liftCar: car, floorNo: car.pos }, [LANDING_W / 2 + clamp(across, -0.6, 0.6), 1.6, Math.PI / 2]);
 }
 const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
-const landingPrompt = () => { const D = landingDoorNear(); return D ? `E: knock on ${D.name}` : ''; };
+const landingPrompt = () => { const D = landingDoorNear(); return D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : ''; };
 function landingUse() {
   if (mode !== 'room' || !room.plan) return false;
   const D = landingDoorNear(); if (!D || room.answer) return !!D;
+  if (D.ajar) { enterExtra(); return true; } // (extra-floor-ui.js)
   const tries = room.knocks[D.n] || 0; room.knocks[D.n] = tries + 1;
   room.answer = { at: T + 1.1, says: landingAnswer(room.plan.kind, room.plan.site, room.floorNo, D.n, dayNum, tod, tries) };
   if (actx) for (const k of [0, 0.17, 0.34]) burst(actx.currentTime + k, 0.07, [filt('lowpass', 380)], 0.22);
@@ -156,20 +159,22 @@ function openLiftButtons() {
   if (!liftEl) {
     liftEl = panel('liftbuttons');
     const css = document.createElement('style');
-    css.textContent = '#liftbuttons .panel{width:auto;min-width:0;max-width:92vw}#liftbuttons .lifts{display:grid;gap:8px;justify-content:center}#liftbuttons .lifts button{font:inherit;min-width:52px;min-height:44px;padding:6px;cursor:pointer;color:inherit;background:#2a2a2e;border:1px solid #666}#liftbuttons .lifts button:hover,#liftbuttons .lifts button:focus-visible{border-color:#ff9a3c}#liftbuttons .lifts button[aria-current]{color:#ff9a3c;border-color:#ff9a3c}#liftbuttons .lifts button[data-typed]{background:#5a3a12}';
+    css.textContent = '#liftbuttons .lifts button.blank{min-height:26px;opacity:.45}#liftbuttons .panel{width:auto;min-width:0;max-width:92vw}#liftbuttons .lifts{display:grid;gap:8px;justify-content:center}#liftbuttons .lifts button{font:inherit;min-width:52px;min-height:44px;padding:6px;cursor:pointer;color:inherit;background:#2a2a2e;border:1px solid #666}#liftbuttons .lifts button:hover,#liftbuttons .lifts button:focus-visible{border-color:#ff9a3c}#liftbuttons .lifts button[aria-current]{color:#ff9a3c;border-color:#ff9a3c}#liftbuttons .lifts button[data-typed]{background:#5a3a12}';
     document.head.append(css);
     liftEl.addEventListener('click', e => { const b = e.target.closest('[data-floor]'); if (b) liftGo(+b.dataset.floor); });
   }
   const cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, floors = Array.from({ length: c.n - 1 }, (_, k) => k + 1), rows = []; // (as they are in a lift: the roof at the top, the lobby at the bottom, each row left to right)
   for (let k = 0; k < floors.length; k += cols) rows.unshift(floors.slice(k, k + cols));
+  const blank = row => c.extra != null && !extraAt(c) && liftExtraRow(c, cols) === row ? `<button data-floor="${c.extra}" class="blank" style="grid-column:1/-1" aria-label="No label"></button>` : ''; // (the one between two floors)
   const button = (k, wide) => `<button data-floor="${k}"${k === c.pos ? ' aria-current="true"' : ''}${liftTyped === String(k + 1) ? ' data-typed' : ''}${wide ? ' style="grid-column:1/-1"' : ''} aria-label="${k === 0 ? 'Lobby' : k === c.n ? 'Roof' : `Floor ${k + 1}`}">${liftLabel(k, c.n)}</button>`;
-  showPanel(liftEl, `<h1>Floor${liftTyped ? ' ' + liftTyped : ''}</h1><div class="lifts" style="grid-template-columns:repeat(${cols},auto)">${button(c.n, true)}${rows.map(r => r.map((k, j) => button(k).replace('<button', j ? '<button' : '<button style="grid-column:1"')).join('')).join('')}${button(0, true)}</div><p class="hint">type a number &middot; L lobby &middot; R roof &middot; E / Esc close</p>`);
+  showPanel(liftEl, `<h1>Floor${liftTyped ? ' ' + liftTyped : ''}</h1><div class="lifts" style="grid-template-columns:repeat(${cols},auto)">${button(c.n, true)}${rows.map((r, at) => blank(rows.length - at) + r.map((k, j) => button(k).replace('<button', j ? '<button' : '<button style="grid-column:1"')).join('')).join('')}${blank(0)}${button(0, true)}</div><p class="hint">type a number &middot; L lobby &middot; R roof &middot; E / Esc close</p>`);
 }
 const closeLiftButtons = () => { liftTyped = ''; hidePanel(liftEl); };
 function liftGo(k) {
   closeLiftButtons();
   if (mode !== 'room' || room.kind !== 'lift' || room.car.st === 'moving') return;
   room.heldT = 0;
+  if (extraAt(room.car)) k = 0; // (from up there it only goes to the lobby)
   if (k === room.car.pos) say('You\'re on it.', 2);
   liftSend(room.car, k); if (actx) sfxLift('press');
 }

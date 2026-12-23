@@ -169,6 +169,7 @@ function enterRoom(kind, extra, spawn) {
   const residence = homeRecord(room);
   if(net.on&&residence)netHomeEntered(residence);
   if(residence)updateHomeLights();
+  extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
   if (room.line == null) room.line = pick(room.word ? LINES : LINES.slice(1)).replace('{}', room.word); // (whoever's behind the counter always has something to say)
   if (actx && kind !== 'station' && kind !== 'train' && kind !== 'backrooms' && !LOBBY_KINDS.has(kind)) sfxDoor(); // the bell over the shop door
@@ -183,6 +184,7 @@ function roofFromLobby(chased = false) {
 }
 function interact() {
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
+  if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if(emergencyUse())return;
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
@@ -459,6 +461,7 @@ function stepSleep(dt) {
 }
 function leaveRoom() {
   if (room.kind === 'lift') return exitLift();
+  if (room.extra) { body.seat = null; return leaveExtra(); }
   if (room.kind === 'islandhome') room.ret = [...FERN_HOUSE.door,Math.PI];
   body.seat = null;
   if (hotelAlarm) stepGrandHotel(); // A late exit still triggers the alarm while you're inside.

@@ -945,7 +945,7 @@ function netGuestHome(d) { // (their home record, made safe the way save.js load
   return { cell: d.cell, kind: d.kind, door: null,
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
-    workshop: restoreWorkshop(h.workshop, d.kind), furnishings: restoreHomeFurnishings(h.furnishings, d.kind),
+    workshop: restoreWorkshop(h.workshop, d.kind), furnishings: restoreHomeFurnishings(h.furnishings, d.kind), ...(extraOdd(h.odd).length ? { odd: extraOdd(h.odd) } : {}),
     lights: Object.fromEntries(Object.entries(h.lights || {}).filter(([k, v]) => /^fixed[0-9]{1,2}$/.test(k) && typeof v === 'boolean')),
     ...(h.bathroomDoors !== undefined ? { bathroomDoors: Array.isArray(h.bathroomDoors) ? h.bathroomDoors.slice(0, 8).map(v => v !== false) : [] } : {}),
     pets: (Array.isArray(h.pets) ? h.pets : []).filter(p => p === 'petcat' || p === 'petdog').filter((p, i, all) => all.indexOf(p) === i) };

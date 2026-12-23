@@ -34,6 +34,7 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
+    extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     wrong: wrongSave(), // (wrong.js: only once it's woken)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
@@ -86,7 +87,7 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
-  wrongLoad(d.wrong);
+  wrongLoad(d.wrong); extraLoad(d.extraFloor);
   policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
@@ -99,7 +100,8 @@ function loadGame() {
   owned.homes.length = 0; for (const h of d.homes || []) {
     const cell = restoreHomeCell(h.cell, h.placeId);
     if (cell < 0 || ITEMS[h.kind]?.kind !== 'home') continue;
-    owned.homes.push({ ...h, cell,
+    const { odd, ...rest } = h;
+    owned.homes.push({ ...rest, cell, ...(extraOdd(odd).length ? { odd: extraOdd(odd) } : {}),
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
     workshop: restoreWorkshop(h.workshop,h.kind),

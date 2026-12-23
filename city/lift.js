@@ -15,7 +15,7 @@ const liftRide = floors => Math.min(LIFT.max, LIFT.start + LIFT.floor * floors);
 // send it to floor k. calling: from outside, so it doesn't keep you waiting
 function liftSend(c, k, calling = false) {
   if (c.st === 'moving') return false;
-  c.dest = clamp(Math.round(k), 0, c.n); c.calling = calling;
+  c.dest = k === c.extra ? k : clamp(Math.round(k), 0, c.n); c.calling = calling;
   if (c.dest === c.pos) { if (c.st !== 'open') c.st = 'opening'; else c.t = 0; } else c.st = 'closing';
   return true;
 }
@@ -46,7 +46,7 @@ function liftStep(c, dt, held = false) {
   return '';
 }
 const liftDir = c => c.st === 'moving' ? Math.sign(c.dest - c.from) : 0;
-const liftReads = c => liftLabel(Math.round(c.pos), c.n);
+const liftReads = c => c.extra != null && (c.dest === c.extra || c.pos === c.extra) ? ' ' : liftLabel(Math.round(c.pos), c.n); // (c.extra: extra-floor.js. That one hasn't a name)
 // looking through an opening into a box of a room: from (u, z) in the opening (u across, from the box's middle), with
 // the ray going (su, sz) for each metre in. What it meets: 'back', 'left', 'right', 'floor' or 'ceil', how far in, and
 // where across and up

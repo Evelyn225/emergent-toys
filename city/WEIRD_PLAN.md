@@ -6,7 +6,7 @@ that shouldn't be there, a revival policy sold at the hospital, and bad sleep.
 The rule for all of it: the city never admits anything is odd. No glitch filters, jumpscares, gore or explanations.
 Every line is written the way the papers and shopkeepers already talk. Most days, nothing happens.
 
-Status: 1 to 5 are built. The rest isn't.
+Status: 1 to 6 are built. Bad sleep isn't.
 
 ## Build order
 
@@ -141,7 +141,7 @@ not behind a door: you come round a corner and there's a shop, lit like everywhe
 | Your umbrella | $4 | An umbrella. The tag has your name on it |
 | Tin, no label | $2 | Fills food completely. You don't find out what it was |
 | Quiet, 1 jar | $15 | Open it: every sound stops for a minute |
-| Lift button (with step 6: it'd do nothing yet) | $60 | One use. Your next ride has the extra floor |
+| Lift button | $60 | One use. Your next ride has the extra floor |
 | Tuesday | $200 | Skips to next Tuesday, 9:00. Not sold in multiplayer |
 
 There's also a lost property shelf: the three dearest things the police took off you when you were last jailed, at half
@@ -150,7 +150,9 @@ price (`seized` in `crime.js`, now in the save).
 It uses `def.keeper`, `nearKeeper` and the shop screen as they are. It isn't in `STOCK_ROOM`, so there's no shoplifting
 or working a shift there.
 
-## 6. The extra floor
+## 6. The extra floor (built)
+
+`city/extra-floor.js` is when it turns up, what differs, what they say and the save. `city/extra-floor-ui.js` is the flat.
 
 Above level 20, a ride can have one more button: blank, unlit, between two real floors. The chance is 4% a ride at 20,
 rising to 15% at 80, never twice in a week. The Lift button from the shop guarantees it. If you don't press it, it's

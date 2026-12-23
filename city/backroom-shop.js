@@ -1,15 +1,17 @@
 // ===== the shop in the backrooms: what it sells, when it's open, and what the things do. It's a shop. It keeps office
 // hours, the prices are fair, and the clerk would rather be somewhere else. Nobody there has any idea it's strange.
-// What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, and next Tuesday.
-// And what the police took off you, at half price. (The plan's lift button waits for the floor it goes to: WEIRD_PLAN.md
-// step 6.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
+// What it has: your umbrella (you hadn't lost one), a tin with no label, a minute's quiet in a jar, a button for a
+// lift, and next Tuesday.
+// And what the police took off you, at half price. (The button's for a floor that isn't there otherwise:
+// extra-floor.js.) Pure: backroom-shop-ui.js has the counter, the clerk and the sound of it.
 Object.assign(ITEMS, {
   ownumbrella: { name: 'umbrella (yours)', label: 'your umbrella', price: 4, kind: 'gear' },
   plaintin: { name: 'unlabeled tin', label: 'tin, no label', price: 2, kind: 'food', uses: 1, fill: 100 },
   quietjar: { name: 'jar of quiet', label: 'quiet, 1 jar', price: 15, kind: 'toy', uses: 1 },
+  liftbutton: { name: 'lift button', label: 'lift button', price: 60, kind: 'toy', uses: 1 }, // (extra-floor.js)
   tuesday: { name: 'Tuesday', price: 200, kind: 'day' }, // (nothing to carry: it's Tuesday)
 });
-const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'tuesday'];
+const BACKSHOP_STOCK = ['ownumbrella', 'plaintin', 'quietjar', 'liftbutton', 'tuesday'];
 const isUmbrella = it => !!it && (it.id === 'umbrella' || it.id === 'ownumbrella');
 // 9 to 5, Monday to Friday
 const backshopOpen = (day = dayNum, t = tod) => mod(day, 7) < 5 && t >= 9 && t < 17;
@@ -37,6 +39,7 @@ function backshopUse(it, near) {
     return [name ? `The tag says ${name}, in your handwriting.` : 'The tag has your name on it, in your handwriting.', null];
   }
   if (it.id === 'quietjar') { quietUntil = T + QUIET_T; removeHeld(); return ['You open the jar.', null]; }
+  if (it.id === 'liftbutton') return extraPress();
   return null;
 }
 

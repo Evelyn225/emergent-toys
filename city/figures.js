@@ -92,6 +92,7 @@ const FIG_POSES = {
   // flat on their back (knocked down by a car: people.js), arms flung out, one knee up
   down: () => ({ seat: -1.2, legs: [[1.55, 0.2, 1.55, 0.15], [1.1, 0.35, 2.0, 0.25]], arms: [[-1.5, 0.9, -1.4, 0.8], [-1.4, 0.75, -1.5, 0.9]], lean: -1.5 }),
   // shot (gun.js): flat out and still, one arm flung wide, the other across them, legs crooked
+  asleep: () => ({ ...FIG_POSES.stand(), prone: true }), // (flat on their back, head the way they're not facing)
   dead: () => ({ ...FIG_POSES.stand(), prone: true, legs: [[.04,.08,.05,.08],[.06,-.08,.05,-.08]], arms: [[.18,.4,.15,.4],[.2,.65,.2,.65]] }),
 };
 // a pose key: 'stand', 'walk3', 'sit7' (seat height in pixels), 'dance2'

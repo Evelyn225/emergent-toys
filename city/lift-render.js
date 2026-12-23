@@ -52,6 +52,7 @@ function enterLift(fromRoof = false) {
   const chased = !fromRoof && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
   if (fromRoof) { c.pos = c.dest = c.n; c.open = 1; c.st = 'open'; c.t = 0; roofLot = null; roofH = 0; body.z = body.vz = body.peak = 0; }
   enterRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car: c, chased, walked: T }, [LIFT_MID, 1.9, Math.PI / 2]);
+  extraRoll(c); // (extra-floor.js: once in a long while there's another button)
 }
 // out of it, wherever it is: the roof, a landing or the lobby
 function exitLift() {
@@ -75,7 +76,7 @@ function liftUse() {
 }
 function liftCarPrompt() {
   const c = room.car;
-  if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}: ${liftLabel(Math.round(c.pos), c.n)}`;
+  if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}${liftReads(c) === ' ' ? '' : ': ' + liftReads(c)}`;
   if (c.st === 'closing') return '';
   return 'E: choose a floor';
 }
@@ -97,6 +98,8 @@ function stepLift(dt) {
   const before = liftSway(c), what = liftStep(c, dt, inside || c.pos === liftHere(room) && byLiftDoors());
   if (inside && !calmFx()) pitch += liftSway(c) - before;
   if (what && actx) sfxLift(what);
+  if (what === 'leave') extraLeft(c);
+  if (what === 'open' && inside) extraRoll(c);
   if (what === 'arrive' && inside) room.walked = null;
   if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
   // sitting in there with the police outside: they press the button too
@@ -206,6 +209,7 @@ function liftFront(i, u, uStep, z, d, L) {
   if (s < 0.03 || z < 0.1 || Math.abs(z - 1.2) < 0.03 || Math.abs(fract(s / gap / (1 - c.open * 0.7)) - 0.5) * gap < wide) { BG[i] = metal; return true; }
   return c.st === 'moving' ? liftShaft(i, x, z, c) : liftOutside(i, x, z, c);
 }
+const liftExtraRow = (c, cols) => c.extra < 1 ? 0 : Math.floor((Math.floor(c.extra) - 1) / cols) + 1; // (the row it's over: 0 the lobby's)
 // the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
 function liftButtons(i, y, z, L) {
   const c = room.car, e = y - 2.55, cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, rows = Math.ceil((c.n - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
@@ -216,6 +220,7 @@ function liftButtons(i, y, z, L) {
   if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
     BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
   }
+  if (c.extra != null && !extraAt(c) && Math.abs(e) < 0.045 && Math.abs(z - top + up * (rows - 1 - liftExtraRow(c, cols))) < up * 0.13) { BG[i] = C(GRAY, 1.2); return true; } // the one between two of them, that isn't lit
   BG[i] = C(GRAY, 3 + L * 0.2); return true;
 }
 ROOM_FLOORS.lift = (i, f, wx, wy, r, x, L) => liftSurface(i, liftStyle(), 'floor', wx - LIFT_MID, 3 - wy, L, eye * projY / (r - hor + 0.5) / projX, room.car);

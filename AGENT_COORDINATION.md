@@ -126,6 +126,12 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `isUmbrella(it)`. An item's `label` is what a shop's list calls it. Hooks: goods.js's `buy` (kind `day`) and `useHeld`,
   goods-ui.js's `openShop` / `shopBuy` / `panelKey`, `enterBackrooms` (`lostSort`), audio.js and car-radio.js (`quietNow`),
   audio-mix.js (`backshop`), pee.js, save.js's `seized`, main.js's loop (`stepBackshop`), dev.js's Places.
+- **The extra floor (Claude):** owns `city/extra-floor.js` (pure list, after policy.js) and `city/extra-floor-ui.js` (dom
+  list). `car.extra` is the half floor a lift can stop at; `room.extra` marks the flat, which is a copy in
+  `room.guestHome` (or a hotel room). E in there goes to `extraUse` before anything else in `interact`: something new
+  that's used some other way has to check `room.extra` itself. `home.odd` (saved) lists what's turned up at home since;
+  `extraProps` draws it, never solid. Hooks: lift.js, lift-render.js, landings-render.js, `enterRoom`, `leaveRoom`,
+  `refreshFurnishedRoom`, `homeSpot`, `placeKey`, `netRoomKey`, `netHomeCell`, `netTeleportRoomData`, save.js, dev.js.
 - Drawing costs: owns `city/warm-up.js` (last in the manifest: town lists that were built the first time they came into
   view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
   it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a

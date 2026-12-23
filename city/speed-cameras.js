@@ -131,7 +131,7 @@ const camHasHome = () => typeof owned !== 'undefined' && owned.homes.length > 0;
 
 // each frame (main.js): you through a camera too fast; and the post at home
 function stepSpeedCams() {
-  const home = mode === 'room' && typeof homeRecord === 'function' && !!homeRecord(room);
+  const home = mode === 'room' && typeof homeRecord === 'function' && !room.extra && !!homeRecord(room);
   if (home && !camHome && camFines.owed.length) camOpenPost(); // (once each time you come in)
   camHome = home;
   if (mode !== 'drive' || !me || me.wrecked) { avgRun = null; return null; }
