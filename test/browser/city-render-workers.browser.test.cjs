@@ -192,3 +192,13 @@ test('overlapped, your own car keeps its place in the picture, and a worker that
   assert.deepEqual([r.was,r.live,r.holes,r.job,r.back],[true,0,0,false,false]);assert.deepEqual(errors,[]);
  }finally{await p.close();}
 });
+
+test('workers wait for the next frame where they are, and let go when none comes',async()=>{
+ const{p,errors}=await open();try{
+  const r=await p.evaluate(async()=>{
+   sky('clear',13);render(0);await wait(300);
+   const staying=Atomics.notify(gridBell,0);render(0);await wait(GRID_STAY+500);const paused=Atomics.notify(gridBell,0);
+   const back=await bothWays();return{staying,paused,rung:Atomics.load(gridBell,0)===GRID.frame,split:back.split,n:back.n};});
+  assert.deepEqual(r,{staying:2,paused:0,rung:true,split:true,n:0});assert.deepEqual(errors,[]);
+ }finally{await p.close();}
+});
