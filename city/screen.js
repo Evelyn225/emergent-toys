@@ -2,15 +2,18 @@ const cv = document.getElementById('c'), g = cv.getContext('2d');
 // ---- screen
 let cols, rows, cw, CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL, NOGLOW; // ZBG / FOGB: depth and fog of the background colour; LAMPL: streetlamp light on a puddle
 // NOGLOW: the cell shows a person or an animal, which however brightly lit isn't a light: the bloom leaves it out (post-fx.js)
+let gridAsking = false, gridShared = null; // gridAsking: this thread is sharing the picture with others right now; gridShared: the grid the render workers share, if there can be any (render-workers.js)
 function resize() {
   cv.width = innerWidth; cv.height = innerHeight;
   g.font = FS + 'px monospace'; g.textBaseline = 'top';
   cw = g.measureText('M').width;
   cols = Math.floor(innerWidth / cw); rows = Math.floor(innerHeight / FS);
-  const n = cols * rows;
-  CH = new Array(n); COL = new Uint8Array(n); BG = new Uint8Array(n); ZB = new Float32Array(n); ZBG = new Float32Array(n); FL = new Uint8Array(n);
-  FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); LAMPL = new Uint8Array(n); NOGLOW = new Uint8Array(n);
-  BASE = new Int32Array(cols);
+  const n = cols * rows, shared = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated && typeof SharedArrayBuffer === 'function';
+  const grid = (Type, n) => shared ? new Type(new SharedArrayBuffer(n * Type.BYTES_PER_ELEMENT)) : new Type(n); // (memory the render workers can paint into too: render-workers.js)
+  CH = new Array(n); COL = grid(Uint8Array, n); BG = grid(Uint8Array, n); ZB = grid(Float32Array, n); ZBG = new Float32Array(n); FL = grid(Uint8Array, n);
+  FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); LAMPL = grid(Uint8Array, n); NOGLOW = grid(Uint8Array, n);
+  BASE = grid(Int32Array, cols);
+  gridShared = shared ? { COL, BG, ZB, FL, LAMPL, NOGLOW, BASE, chars: grid(Uint16Array, n), look: grid(Float64Array, 4), ctl: grid(Int32Array, 1024) } : null;
 }
 addEventListener('resize', resize); resize();
 
@@ -46,6 +49,7 @@ function wallText(i, u, uStep, z, d, text, u0, z0, cwid, bandH, col, bgc = NONE)
 // columns, so that however the wall is angled each letter gets exactly one column and none is skipped or repeated.
 function wallTextLetter(column, u, uStep, text, u0) {
   const m = wallTextSizes.get(text);
+  if (WH.live) { const at = m.centre ??= wallColumn(wallAlong(u, u0)); return Math.floor(text.length / 2 + column + 0.5 - at + 0.0137); }
   if (m.column === undefined) { m.column = column; m.u = u; m.letter = text.length / 2 - columnsToCentre(u, uStep, u0) + 0.0137; m.dir = 0; }
   if (column === m.column) return Math.floor(m.letter);
   if (!m.dir) m.dir = Math.sign(u - m.u) * Math.sign(column - m.column) || 1;
@@ -57,6 +61,13 @@ function columnsToCentre(u, uStep, u0) {
   const D = WH.dn, s0 = WH.sl * D, sgn = Math.sign(u * WH.wc) || 1;
   return (D * D + s0 * s0) / (uStep * D) * sgn * (Math.atan((s0 + sgn * (u0 - u)) / D) - Math.atan(s0 / D));
 }
+// While the world's grid is being drawn (WH.live) the ray's column is known, and that places every point of the wall on the
+// screen exactly. So a sign's size and its letters' columns come out the same whichever of its cells is asked about first,
+// and columns drawn on different threads agree (render-workers.js).
+// u is how far along the wall (left to right on screen) and wallAlong how far that is from the point nearest the eye
+const wallAlong = (u, at) => WH.uw * WH.sl * WH.dn + at - (u - WH.off);
+const wallTurn = s => Math.atan((WH.col + 0.5 - cols / 2) / projX) + Math.atan(s / WH.dn) - Math.atan(WH.uw * WH.sl); // the angle off the middle of the view
+const wallColumn = s => cols / 2 + projX * Math.tan(clamp(wallTurn(s), -1.5, 1.5));
 // (Decided once per view for each sign: judged column by column, an oblique sign could go half large, half small.)
 const wallTextSizes = new Map();
 function wallTextIsBig(u, uStep, d, text, u0, z0, cwid, bandH) {
@@ -67,6 +78,13 @@ function wallTextIsBig(u, uStep, d, text, u0, z0, cwid, bandH) {
   return m.big;
 }
 function wallTextBig(u, uStep, d, u0, cwid, bandH, len) {
+  if (WH.live) { // how big its two end letters come out, wherever along it this cell is
+    for (const e of [-1, 1]) {
+      const s = wallAlong(u, u0 + e * (len / 2 - 0.5) * cwid), near = Math.cos(wallTurn(s)), r2 = WH.dn * WH.dn + s * s;
+      if (cwid * projX * WH.dn / (r2 * near * near) < LETTER_MIN_COLS || bandH * projY / (Math.sqrt(r2) * Math.abs(near)) < LETTER_MIN_ROWS) return false;
+    }
+    return true;
+  }
   if (cwid / uStep < LETTER_MIN_COLS * 0.75) return false;
   const D = WH.dn, s0 = WH.sl * D, sgn = Math.sign(u * WH.wc) || 1, r0 = D * D + s0 * s0;
   for (const e of [-1, 1]) {
@@ -80,7 +98,7 @@ function wallTextBig(u, uStep, d, u0, cwid, bandH, len) {
 // from the wall's plane; sl, how far the ray goes along the wall (world units) for each unit it goes in; wc, the
 // hit's world coordinate along the wall. Carry the ray on past the glass and whatever is behind it moves as it would
 // if it were really there: rooms behind lit windows, plants deep in a glasshouse, the skyline out of a window.
-const WH = { dn: 1, sl: 0, wc: 0 };
+const WH = { dn: 1, sl: 0, wc: 0, uw: 1, off: 0, col: 0, live: false }; // (uw: 1 if u runs the same way as wc, -1 if the other; off: how far u was moved to a fixed sample; col: the column)
 const glassSlopes = (u, z) => [(Math.sign(u * WH.wc) || 1) * WH.sl, (z - eye) / WH.dn]; // per unit of depth: along u, up
 // a box behind the glass: u0..u1 across (in the wall's u), floor z0, ceiling z1, back wall `dep` in. Which face the
 // ray meets first, how deep (q), and where on it (u, z)

@@ -1,0 +1,237 @@
+// ===== more than one CPU core on the picture. Shading the city's walls, ground, roofs and sky is most of a frame, and
+// every screen column is worked out on its own, so with a few web workers the columns are shared out between them. A worker
+// loads this same bundle (with the page stubbed out), which builds the same city; every frame it's told what has changed
+// (gridGather: where you're looking, the time, the weather, footprints in the snow...) and paints straight into the grid,
+// which is shared memory.
+// Columns go in small batches that whoever is free takes next, this thread included. So a worker that's late takes fewer,
+// one that isn't there takes none, and all a frame can wait for is a batch already begun.
+// Sprites, rooms, the mirror and everything drawn over the world stay on this thread.
+// Shared memory needs the page "cross-origin isolated" (the headers in vercel.json and server.cjs). Without that, from a
+// file, or in a browser that hasn't got it, there are no workers and nothing here does anything.
+// A painter that starts reading something new that changes as you play must have it added to gridGather and gridApply:
+// city-render-workers.browser.test.cjs draws the city both ways and compares them.
+const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
+const GRID_BATCHES = 40, GRID_WORTH = 4; // batches of columns a frame; ms the pass takes on one thread before workers are worth having
+const GRID_SRC = typeof document === 'object' && document.currentScript?.src || '';
+const gridCan = () => settings.cores !== false && !GRID.off && !!gridShared && !!GRID_SRC && typeof Worker === 'function';
+// how many: leave a core or so for the browser, and no more than three, or one where memory's short (each holds a city of
+// its own, some 235 MB)
+const gridWanted = () => clamp(Math.floor((navigator.hardwareConcurrency || 2) * 0.75) - 1, 0, navigator.deviceMemory < 8 ? 1 : 3);
+
+// ---- what the painters read that changes while you play. Numbers and strings, by name:
+const GRID_VARS = ('px,py,a,dx,dy,tf,eye,hor,projX,projY,vis,rows,cols,FS,cw,mode,groundFootprintNear,T,tod,dayNum,seasonShift,cloudT,day,night,dusk,amb,' +
+  'overcast,lampsOn,litT,fogAmt,rain,wet,storm,snow,snowCover,snowFallen').split(',');
+const gridVars = new Function(`return [${GRID_VARS}]`), gridSetVars = new Function('v', `[${GRID_VARS}] = v`);
+// a list of things as one run of numbers, which is much quicker to send than the things
+function gridPack(list, keys) { const out = new Float64Array(list.length * keys.length); let k = 0; for (const o of list) for (const key of keys) out[k++] = o[key]; return out; }
+function gridUnpack(v, keys, into = []) { into.length = 0; for (let k = 0; k < v.length;) { const o = {}; for (const key of keys) o[key] = v[k++]; into.push(o); } return into; }
+const GRID_GLOW = ['x', 'y', 'r', 'k', 'tint'], GRID_OIL = ['x', 'y', 'r', 't', 'life'], GRID_WASH = ['x', 'y', 's', 'R', 'lam'], GRID_WAKE = ['x', 'y', 't', 'v', 'hw', 's'];
+// marks that are only ever added at the end and dropped from the front: what's new since the last one sent
+function gridNewMarks(list, last) {
+  let k = list.length; while (k > 0 && list[k - 1] !== last) k--;
+  return { fresh: !k, add: list.slice(k), n: list.length };
+}
+function gridAddMarks(m, list, cells) {
+  if (m.fresh) { list.length = 0; cells.clear(); }
+  for (const o of m.add) { list.push(o); for (const key of o.cells) { const at = cells.get(key); if (at) at.push(o); else cells.set(key, [o]); } }
+  while (list.length > m.n) { const old = list.shift(); for (const key of old.cells) { const at = cells.get(key); at.splice(at.indexOf(old), 1); if (!at.length) cells.delete(key); } }
+}
+// everything for this frame; the bulky things only when they've changed since `sent`
+function gridGather(sent) {
+  const far = vis * Math.hypot(1, tf) + 1, m = { v: gridVars() };
+  m.lantern = heldItem()?.id === 'lantern';
+  m.fire = cookCtx ? FIRES.findIndex(o => fireRoar(o) === 1) : -1;
+  m.glow = carGlow.length ? gridPack(carGlow, GRID_GLOW) : null; m.glowBox = carGlowBox;
+  m.siren = siren ? [siren.ex, siren.ey] : null;
+  m.shots = [...gun.shots.filter(s => !s.indoors && T - s.t <= 0.08).map(s => [s.x0, s.y0, s.t, 1]), ...gun.copShots.filter(s => !s.room && T - s.t <= 0.08).map(s => [s.x, s.y, s.t, 0])];
+  m.oil = OIL.length ? gridPack(OIL, GRID_OIL) : null;
+  m.wash = washers.length ? gridPack(washers, GRID_WASH) : null;
+  m.wakes = wakes.filter(w => { const [x0, y0, x1, y1] = w.bb, x = x0 + rel(px - x0), y = y0 + rel(py - y0); return x > x0 - far && x < x1 + far && y > y0 - far && y < y1 + far; }).map(w => [w.bb, gridPack(w.pts, GRID_WAKE)]);
+  const { chalkDay, wash, lampWeek, demoUntil } = streetSceneState; m.scene = { chalkDay, wash, lampWeek, demoUntil };
+  m.seat = body.seat?.grass ? { grass: true, x: body.seat.x, y: body.seat.y, fx: body.seat.fx, fy: body.seat.fy } : null;
+  m.match = !!stadiumMatch; m.netShared = netShared(); m.lod = settings.lod; m.calmFx = settings.calmFx;
+  const changed = (key, now, value) => { if (sent[key] !== now) { sent[key] = now; m[key] = value(); } };
+  changed('buf', gridShared, () => gridShared);
+  changed('ticker', liveTicker(), () => tickerCache);
+  changed('tags', tagIndex, () => tagIndex);
+  if (sent.paint !== paintIndex) { sent.paint = paintIndex; sent.dots = 0; m.paintAll = true; }
+  if (sent.dots !== sprayDots.length) { m.paint = sprayDots.slice(sent.dots); sent.dots = sprayDots.length; }
+  const homes = owned.homes.map(h => ({ cell: h.cell, kind: h.kind })), cup = { season: league.season, played: league.played, cup: league.cup };
+  m.faces = sent.faces ? GRID.faces : [...paintMasks]; sent.faces = true;
+  changed('glyphs', paintGlyphMasks.size, () => paintGlyphMasks);
+  changed('homes', JSON.stringify(homes), () => homes);
+  changed('league', JSON.stringify(cup), () => cup);
+  for (const [key, list] of [['snowMarks', snowMarks], ['iceTracks', iceTracks]]) {
+    const last = list[list.length - 1] || null;
+    if (sent[key] !== last || sent[key + 'N'] !== list.length) { m[key] = gridNewMarks(list, sent[key]); sent[key] = last; sent[key + 'N'] = list.length; }
+  }
+  return m;
+}
+function gridApply(m) {
+  gridSetVars(m.v);
+  inv.length = 0; held = -1; if (m.lantern) { inv.push({ id: 'lantern', uses: 0 }); held = 0; }
+  if (m.fire < 0) cookCtx = game = null; else if (cookCtx?.spot !== FIRES[m.fire]) { cookCtx = { on: 'fire', spot: FIRES[m.fire] }; game = { g: { id: 'cook' } }; }
+  carGlow = m.glow ? gridUnpack(m.glow, GRID_GLOW) : []; carGlowBox = m.glowBox;
+  siren = m.siren && { ex: m.siren[0], ey: m.siren[1] };
+  gun.shots.length = gun.copShots.length = 0; gun.lastShotT = -9;
+  for (const [x, y, t, mine] of m.shots) if (mine) { gun.shots.push({ x0: x, y0: y, t }); gun.lastShotT = t; } else gun.copShots.push({ x, y, t });
+  gridUnpack(m.oil || [], GRID_OIL, OIL); gridUnpack(m.wash || [], GRID_WASH, washers);
+  wakes.length = 0; for (const [bb, pts] of m.wakes) wakes.push({ bb, pts: gridUnpack(pts, GRID_WAKE) });
+  Object.assign(streetSceneState, m.scene); body.seat = m.seat;
+  stadiumMatch = m.match ? stadiumMatch || {} : null;
+  net.on = m.netShared; if (m.netShared) net.peers.set('', {}); else net.peers.clear();
+  settings.lod = m.lod; settings.calmFx = m.calmFx;
+  if (m.ticker !== undefined) { tickerCache = m.ticker; tickerT = Infinity; }
+  if (m.tags) tagIndex = m.tags;
+  if (m.paintAll) { sprayDots.length = 0; reindexPaint(); }
+  if (m.paint) for (const d of m.paint) { sprayDots.push(d); paintIndexDot(d); }
+  if (m.glyphs) for (const [ch, mask] of m.glyphs) { paintGlyphMasks.set(ch, mask); GRID_ASKED.delete(ch); }
+  for (const [key, mask] of m.faces) { if (paintMasks.size > 4000) paintMasks.delete(paintMasks.keys().next().value); paintMasks.set(key, mask); GRID_ASKED.delete(key); }
+  if (m.homes) owned.homes = m.homes;
+  if (m.league) Object.assign(league, m.league);
+  if (m.snowMarks) gridAddMarks(m.snowMarks, snowMarks, snowMarkCells);
+  if (m.iceTracks) gridAddMarks(m.iceTracks, iceTracks, iceTrackCells);
+  if (m.buf) { gridShared = m.buf; gridUse(m.buf); const n = BG.length; CH = new Array(n).fill(' '); ZBG = new Float32Array(n); FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); }
+}
+const GRID_ARRAYS = ['COL', 'BG', 'ZB', 'FL', 'LAMPL', 'NOGLOW', 'BASE'];
+function gridUse(from) { ({ COL, BG, ZB, FL, LAMPL, NOGLOW, BASE } = from); }
+// the same grid in new memory, for when a worker that was given up on might still be writing in the old
+function gridMove() {
+  const to = {};
+  for (const k in gridShared) { const A = gridShared[k]; to[k] = new A.constructor(new SharedArrayBuffer(A.byteLength)); if (k !== 'ctl') to[k].set(A); }
+  gridShared = to; gridUse(to);
+}
+
+// ---- things worked out once and kept that have to turn up on every thread in the same frame, or they'd flicker as the
+// batches change hands: which parts of a wall are bare (graffiti-placement.js), a couple a frame, and the shapes of the
+// letters painted on it (graffiti.js). Those come from drawing them on a canvas, which in a worker needs this thread for the font,
+// and this thread may be waiting for that very worker: so a worker must never draw one itself. While the columns are being
+// shared, whoever finds one missing asks for it and does without; it goes out to everyone with the next frame.
+const GRID_ASKED = new Map();
+function gridAsk(what) {
+  const key = what.glyph || paintFaceKey(what.face);
+  if (!GRID_ASKED.has(key)) { GRID_ASKED.set(key, what); if (typeof gridWorker !== 'undefined') postMessage(what); }
+  return null;
+}
+function gridAnswer() {
+  let faces = 0;
+  for (const [key, { glyph, face }] of GRID_ASKED) {
+    if (glyph) { if (!paintGlyphMasks.has(glyph)) paintGlyphMask(glyph); }
+    else if (faces++ < PAINT_MASKS_A_FRAME) { paintMaskBudget = Math.max(1, paintMaskBudget); paintMaskT = T; GRID.faces.push([key, paintMask(...face)]); }
+    else continue;
+    GRID_ASKED.delete(key);
+  }
+}
+
+// ---- the batches. ctl[0] is the frame and the next batch to take in one number, so a worker still on an old frame can't
+// take one of this frame's; ctl[1 + batch] is the last frame that batch was finished for
+const GRID_FRAMES = 0x1fffff, gridWide = () => Math.max(4, Math.ceil(cols / GRID_BATCHES)), gridCount = () => Math.ceil(cols / gridWide());
+function gridTake(f, count) {
+  const ctl = gridShared.ctl;
+  for (;;) {
+    const v = Atomics.load(ctl, 0), k = v & 1023;
+    if (v >>> 10 !== f || k >= count) return -1;
+    if (Atomics.compareExchange(ctl, 0, v, v + 1) === v) return k;
+  }
+}
+const gridHasMiddle = k => Math.floor((cols >> 1) / gridWide()) === k; // (the batch that says what you're looking at: lookHit)
+function gridWorkerFrame(m) {
+  gridApply(m);
+  gridAsking = true;
+  if (m.warm) { // its first: all of it, for practice, into a grid of its own. (Several times slower than the rest: nothing compiled or worked out yet)
+    const own = {}; for (const k of GRID_ARRAYS) own[k] = gridShared[k].slice();
+    gridUse(own); prepareSkyStars(); gridColumns(CITY, true, 0, cols, null); gridUse(gridShared);
+  }
+  const count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared;
+  let k, begun = false;
+  while ((k = gridTake(m.f, count)) >= 0) {
+    if (!begun) { begun = true; prepareSkyStars(); }
+    const x0 = k * wide, x1 = Math.min(cols, x0 + wide);
+    lookHit = null;
+    gridColumns(CITY, true, x0, x1, null);
+    for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) chars[i] = CH[i].charCodeAt(0);
+    if (gridHasMiddle(k)) { look[0] = lookHit ? 1 : 0; if (lookHit) { look[1] = lookHit.d; look[2] = lookHit.mx; look[3] = lookHit.my; } }
+    Atomics.store(ctl, 1 + k, m.f);
+  }
+}
+const GRID_CHARS = Array.from({ length: 256 }, (_, k) => String.fromCharCode(k)); // (made once, not once a cell)
+const gridChar = v => v < 256 ? GRID_CHARS[v] : GRID_CHARS[v] ??= String.fromCharCode(v);
+// the city's columns: shared out if there are workers, else all here
+function gridCity() {
+  const s = GRID, start = performance.now();
+  s.split = false;
+  if (!s.live || !gridCan() || dream || BG !== gridShared.BG || ZB !== gridShared.ZB) {
+    if (s.live && !gridCan()) { gridStop(); s.tries = 0; } // (turned off in the menu)
+    gridColumns(CITY, true, 0, cols, null);
+    if (!s.live) gridSample(performance.now() - start);
+    return;
+  }
+  const f = s.frame = s.frame % GRID_FRAMES + 1, count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared, mine = new Uint8Array(count);
+  if (s.list.some(w => w.ready && !w.told)) s.sent = {}; // (a new one: everything again)
+  s.faces = []; gridAnswer();
+  const m = gridGather(s.sent); m.f = f;
+  Atomics.store(ctl, 0, f << 10);
+  for (const w of s.list) if (w.ready) { m.warm = !w.told; w.told = true; w.postMessage(m); }
+  let k;
+  gridAsking = true;
+  try { while ((k = gridTake(f, count)) >= 0) { mine[k] = 1; gridColumns(CITY, true, k * wide, Math.min(cols, (k + 1) * wide), null); } } finally { gridAsking = false; }
+  const waited = performance.now();
+  let late = false;
+  for (k = 0; k < count; k++) {
+    if (mine[k]) continue;
+    while (!late && Atomics.load(ctl, 1 + k) !== f) if (performance.now() - waited > s.late) late = true;
+    const x0 = k * wide, x1 = Math.min(cols, x0 + wide);
+    if (Atomics.load(ctl, 1 + k) !== f) { gridColumns(CITY, true, x0, x1, null); continue; } // (whoever took it has gone: done here instead)
+    for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) CH[i] = gridChar(chars[i]);
+    if (gridHasMiddle(k)) lookHit = look[0] ? { d: look[1], mx: look[2], my: look[3] } : null;
+  }
+  s.wait = performance.now() - waited; s.split = true;
+  if (late) { gridStop(); gridMove(); }
+}
+
+// ---- starting them: once the pass has been slow for a while, a little after the city's up
+function gridSample(ms) {
+  const s = GRID;
+  s.ms = s.n ? s.ms + (ms - s.ms) * 0.05 : ms; s.n++;
+  if (s.n > 60 && s.ms > GRID_WORTH && !s.list.length && s.tries < 3 && !document.hidden && gridCan() && gridWanted()) gridStart();
+}
+function gridStart(count = gridWanted()) {
+  const s = GRID; s.tries++;
+  const src = URL.createObjectURL(new Blob([`self.gridWorker = true; (${gridWorkerPage})(); importScripts(${JSON.stringify(GRID_SRC)});`], { type: 'text/javascript' }));
+  const one = () => { // (one after another: building a city is a second or two of work, and the first is some use alone)
+    if (s.list.length >= count) return URL.revokeObjectURL(src);
+    let w; try { w = new Worker(src); } catch (e) { s.off = true; return; }
+    s.list.push(w); w.ready = w.told = false;
+    w.onerror = e => { e.preventDefault?.(); s.off = true; gridStop(); };
+    w.onmessage = e => {
+      if (!s.list.includes(w)) return;
+      if (e.data.glyph || e.data.face) return void gridAsk(e.data);
+      if (e.data !== gridBuild()) { s.off = true; return gridStop(); } // (a newer version of the game than this page's: not the same city)
+      w.ready = true; s.live++;
+      one();
+    };
+  };
+  one();
+}
+function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.list.length = 0; s.live = 0; s.n = 0; s.ms = 0; s.sent = null; }
+function gridBuild() { return typeof CITY_BUILD === 'string' ? CITY_BUILD + '/' + N : ''; } // (CITY_BUILD: tools/build-city.cjs)
+
+// ---- the worker's end. No page there: anything the bundle asks of one as it loads gets a stand-in that takes whatever
+// is done to it. (Sent as text and run before the bundle, so it can't use anything outside itself.)
+function gridWorkerPage() {
+  const nothing = () => anything, own = new Map();
+  // (a width of 8: a letter has a width, or there would be no end of columns)
+  const anything = new Proxy(function () {}, {
+    get: (t, k) => k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? function* () {} : k === 'length' ? 0 : k === 'width' ? 8 : k === 'then' ? undefined : k === 'prototype' ? t.prototype : anything,
+    set: () => true, has: () => true, apply: nothing, construct: nothing,
+  });
+  const store = { getItem: () => null, setItem() {}, removeItem() {}, clear() {}, key: () => null, length: 0 };
+  const page = new Proxy({}, { get: (t, k) => k === 'currentScript' ? null : k === 'hidden' ? true : own.has(k) ? own.get(k) : anything, set: (t, k, v) => (own.set(k, v), true) });
+  const Nobody = class { observe() {} unobserve() {} disconnect() {} };
+  const put = { window: self, document: page, localStorage: store, sessionStorage: store, innerWidth: 640, innerHeight: 360, devicePixelRatio: 1, screen: anything, history: anything,
+    matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }), requestAnimationFrame: () => 0, cancelAnimationFrame() {}, setTimeout: () => 0, setInterval: () => 0,
+    Audio: function () { return anything; }, Image: function () { return anything; }, HTMLElement: Nobody, Element: Nobody, MutationObserver: Nobody, ResizeObserver: Nobody, IntersectionObserver: Nobody,
+    fetch: () => new Promise(() => {}), WebSocket: undefined, indexedDB: undefined, addEventListener() {}, removeEventListener() {} };
+  for (const k in put) Object.defineProperty(self, k, { value: put[k], writable: true, configurable: true });
+}
+if (typeof gridWorker !== 'undefined') { onmessage = e => gridWorkerFrame(e.data); postMessage(gridBuild()); }

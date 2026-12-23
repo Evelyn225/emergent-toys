@@ -17,9 +17,11 @@ const PAINT_MASKS_A_FRAME = 2; // (each is a millisecond or two: a wall seen for
 function samplePaintFace(k, mx, my, face) {
   const h = map[k], [fx, fy] = PAINT_FACE_DIR[face], side = face === 'N' || face === 'S', d = 0.8;
   const gz = Math.ceil(Math.min(h, PAINT_TOP) / PAINT_DZ), bases = new Uint16Array(PAINT_GX * gz);
-  const keep = [px, py, WH.wc, WH.dn, WH.sl, BG[0], CH[0], COL[0], FL[0], ZBG[0], LAMPL[0], NOGLOW[0], day, night, dusk, amb, lampsOn, litT, tod];
+  const grid = [CH, COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW]; // (painted into a cell of its own: another thread may be on the picture's first one)
+  CH = [' ']; COL = new Uint8Array(1); BG = new Uint8Array(1); ZB = new Float32Array(1); ZBG = new Float32Array(1); FL = new Uint8Array(1); LAMPL = new Uint8Array(1); NOGLOW = new Uint8Array(1);
+  const keep = [px, py, WH.wc, WH.dn, WH.sl, WH.live, day, night, dusk, amb, lampsOn, litT, tod];
   tod = 12; day = 1; night = 0; dusk = 0; amb = 1; lampsOn = 0; litT = 2; // (noon, every window dark, every shop's shutters up)
-  px = mx + 0.5 + fx * d; py = my + 0.5 + fy * d; WH.dn = d; WH.sl = 0;
+  WH.live = false; px = mx + 0.5 + fx * d; py = my + 0.5 + fy * d; WH.dn = d; WH.sl = 0;
   const shutter = shopShutter; let shut = false; // (a rolled-down shutter is fair game, whatever its colours: a sample it drew is wall)
   shopShutter = (...a) => (shut = shutter(...a));
   try {
@@ -30,7 +32,8 @@ function samplePaintFace(k, mx, my, face) {
     }
   } finally {
     shopShutter = shutter;
-    [px, py, WH.wc, WH.dn, WH.sl, BG[0], CH[0], COL[0], FL[0], ZBG[0], LAMPL[0], NOGLOW[0], day, night, dusk, amb, lampsOn, litT, tod] = keep;
+    [CH, COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW] = grid;
+    [px, py, WH.wc, WH.dn, WH.sl, WH.live, day, night, dusk, amb, lampsOn, litT, tod] = keep;
   }
   return { gz, bases };
 }
@@ -80,10 +83,12 @@ function paintClearRect(open, gz, g0, g1) {
   return best;
 }
 // a face's mask, worked out the first time it's needed (null if this frame's budget is spent: try again next frame)
+const paintFaceKey = ([k, , , face]) => k * 4 + PAINT_FACE[face];
 function paintMask(k, mx, my, face) {
   const key = k * 4 + PAINT_FACE[face];
   let m = paintMasks.get(key);
   if (m) return m;
+  if (gridAsking) return gridAsk({ face: [k, mx, my, face] }); // (columns shared between threads: they all get it at once, from the next frame. render-workers.js)
   if (T !== paintMaskT) { paintMaskT = T; paintMaskBudget = PAINT_MASKS_A_FRAME; }
   if (paintMaskBudget <= 0) return null;
   paintMaskBudget--;

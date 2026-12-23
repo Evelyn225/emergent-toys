@@ -421,6 +421,7 @@
     "city/touch.js",
     "city/controller-ui.js",
     "city/controller.js",
-    "city/warm-up.js"
+    "city/warm-up.js",
+    "city/render-workers.js"
   ]
 }
