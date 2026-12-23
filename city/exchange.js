@@ -10,10 +10,10 @@ function exchangeFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   const front = side && Math.abs(rel((my + (rel(py - my) < 0 ? 0 : 1)) - y0)) < 0.01;
   BG[i] = bgAt(GRAY, day * 3 * (0.45 + 0.55 * fog) * (side ? 0.7 : 1), d);
   if (front && z > 1.3 && z < 1.45) { // the price ticker, running across the front
-    const tk = liveTicker(), q = (u + T * 0.9) / 0.06, p = mod(Math.floor(q), tk.length), ch = tk[p];
+    const tk = liveTicker(), q = (u + T * 0.9) / 0.06, p = mod(Math.floor(q), tk.length);
     BG[i] = C(GRAY, 0.6);
     const col = /[+]/.test(tk.slice(Math.max(0, p - 7), p + 1)) ? GREEN : /-/.test(tk.slice(Math.max(0, p - 7), p + 1)) ? RED : YEL;
-    return set(i, (uStep >= 0.06 || oneCell((fract(q) - 0.5) * 0.06, uStep)) && oneCell(z - 1.375, d / projY) ? ch : ' ', C(col, 15));
+    return set(i, tickerGlyph(tk, q, z, 1.375, 0.06, 0.1, uStep, d), C(col, 15));
   }
   if (front && z > 0.88 && z < 1.25) { // the pediment: a stone triangle, EXCHANGE on its frieze
     const peak = 1.25 - Math.abs(along - len / 2) / (len / 2) * 0.3;
@@ -40,9 +40,9 @@ const EXCH_W = 20, EXCH_H = 14;
 function exchangeWall(i, su, uStep, z, d, mx, my, L) {
   const u = Math.abs(su);
   if (z > 2.55 && z < 2.75) { // a ticker running all the way round the room
-    const tk = liveTicker(), q = (u * (my === 0 || my === EXCH_H - 1 ? 1 : -1) + T * 1.4) / 0.25, p = mod(Math.floor(q), tk.length);
+    const tk = liveTicker(), q = (u * (my === 0 || my === EXCH_H - 1 ? 1 : -1) + T * 1.4) / 0.25;
     BG[i] = C(GRAY, 0.5);
-    return set(i, (uStep >= 0.25 || oneCell((fract(q) - 0.5) * 0.25, uStep)) && oneCell(z - 2.65, d / projY) ? tk[p] : ' ', C(YEL, 14)), true;
+    return set(i, tickerGlyph(tk, q, z, 2.65, 0.25, 0.18, uStep, d), C(YEL, 14)), true;
   }
   if (my === 0 && z > 1.1 && z < 2.45 && u > 2 && u < EXCH_W - 2) { // the big board: a row a company, price and change
     BG[i] = C(GRAY, 0.4);

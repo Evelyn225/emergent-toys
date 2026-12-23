@@ -19,7 +19,6 @@ const R = (x, y) => [rel(x - px), rel(y - py)];
 const inView = (vx, vy, r) => { const d = dx * vx + dy * vy; return d > -r && d < vis + r && Math.abs(-dy * vx + dx * vy) - r <= (Math.max(d, 0) + r) * tf; };
 // how much a world direction (ax, ay) lies across our view of a point at (vx, vy): +1 = pointing right on screen
 const across = (ax, ay, vx, vy) => { const n = Math.hypot(vx, vy) || 1; return (ax * -vy + ay * vx) / n; };
-let siren = null; // the emergency vehicle in sight, if any: floorCell washes its lights over the street
 // the light bar's strobe: a double flash of red, a double flash of blue, dark in between. RED, BLUE or -1 (dark)
 function strobe() { if (calmFx()) return fract(T * 0.6) < 0.5 ? RED : BLUE; const p = Math.floor(fract(T * 1.4) * 10); return p === 0 || p === 2 ? RED : p === 5 || p === 7 ? BLUE : -1; }
 
@@ -236,11 +235,11 @@ function citySpritesDraw() {
     const [vx, vy] = R(k.x, k.y);
     if (Math.abs(vx) > vis + 5 || Math.abs(vy) > vis + 5) continue;
     const th = k.slew + T * 0.03; // the jib slews slowly
-    // where the hook hangs: under the trolley, always clear of whatever's built below it
+    // where the hook hangs: under the trolley, always clear of whatever's built below it and well up over the street
     const f = 0.45 + 0.35 * Math.sin(T * 0.08 + k.slew), tx = k.x + Math.cos(th) * JIB * f, ty = k.y + Math.sin(th) * JIB * f;
     let below = 0;
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) below = Math.max(below, map[idx(Math.floor(tx) + i, Math.floor(ty) + j)]);
-    k.tro = f; k.hz = Math.min(k.H - 0.6, below + 0.5 + 0.8 * (0.5 + 0.5 * Math.sin(T * 0.05 + k.slew * 3)));
+    k.tro = f; k.hz = Math.min(k.H - 0.6, Math.max(below + 0.5, k.H * CRANE_LOW) + 0.8 * (0.5 + 0.5 * Math.sin(T * 0.05 + k.slew * 3)));
     if (inView(vx, vy, JIB + 0.6)) drawCrane(k, vx, vy, th); // (the hook's height is kept up either way)
   }
   industrialRoofs(); // sawtooth north lights, refrigeration plant, ventilators (industrial-facades.js)
@@ -276,14 +275,14 @@ function citySpritesDraw() {
   bridgeSprites();
   elSprites();
   emergencySprites();
-  siren = null; carGlowReset();
+  carGlowReset(); sirenReset();
   for (const m of cars) {
     if ((m.player || m.rider) && !chaseOn) continue; // first person: you're inside it
     if (m.patrol && !playerCar(m) && netCopCarNear(m)) continue; // (another player's chase is right here: theirs is drawn, not yours too, net.js)
     const [vx, vy] = R(m.ex, m.ey), steering = m.kind === 'taxi' && !playerCar(m) && !m.parked && m.laneYaw != null;
     const hx = steering ? Math.cos(m.laneYaw) : m.hx, hy = steering ? Math.sin(m.laneYaw) : m.hy;
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
-    if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) siren = m;
+    if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) sirenAdd(m, vx, vy, hx, hy);
     carGlowAdd(m, vx, vy, hx, hy);
     if (inView(vx, vy, 0.6)) drawVehicle(m, vx, vy, hx, hy); // (its siren lights the street even when it's out of sight)
   }
@@ -1015,6 +1014,7 @@ function drawFishSign(o, vx, vy) {
 // ---- a tower crane, like the one on the courier route: a latticed mast (rayLattice, courier-ui.js), a truss jib and
 // counter-jib slewing round on top, a cab, counterweights, the apex with its ties out to both, and the trolley's
 // cable, hook and a slung load of beams. th: which way the jib points now. (k.tro, k.hz: set in citySprites)
+const CRANE_LOW = 0.45; // the hook never comes lower than this much of the crane's height
 function craneTruss(b, col, solid) { // solid: too far off for its lattice to read, a beam (as the old crane drew it)
   if (solid) return drawBox(b, (i, t, L) => { BG[i] = C(col, (0.9 + L * 0.2) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }); // far off: a beam of the crane's yellow
   drawBox(b, (i, t, L) => { BG[i] = C(col, (1.1 + L * 0.28) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }, rayLattice); // up close: the lattice's members, each lit by its face (the sky between them)
@@ -1166,7 +1166,7 @@ function drawVehicle(m, vx, vy, hx, hy) {
   finally { eye=savedEye;vehicleDrawFrame=savedFrame; }
 }
 // a car in the traffic about to turn at the next junction: which side its indicators blink (1: its HIT.v > 0 side, its
-// right; -1: its left; 0: going straight on or parked; yours follow your steering). From 25 m out (traffic.js plan: nh, the way it'll go)
+// right; -1: its left; 0: going straight on or parked, or yours: you don't signal). From 25 m out (traffic.js plan: nh, the way it'll go)
 const SIGNAL_FROM = 2.5; // (and for SIGNAL_HOLD after it turns: traffic.js)
 // ---- the sports car (property.js car_sports): its own shape on the car's footprint. Lower, the cabin smaller and set
 // back; headlamps that fold flat into the bonnet by day and swing up when the lights come on (or the fob flashes
@@ -1259,8 +1259,7 @@ function drawPushBar(vx, vy, hx, hy, hl, hw, wreck) {
   const [x, y] = at(u, 0); vehicleDrawBox(boxAt(x, y, hx, hy, P.th * 1.4, P.post * hw * 1.15, P.z1 - 0.012, P.z1), (i, t, L) => (BG[i] = C(BLACK, 0), set(i, ' ', 0), true)); // the rubber pad on top
 }
 function turnSignal(m) {
-  if (m.wrecked || m.parked || m.pursuit || m.remote) return 0;
-  if (playerCar(m)) return m.indicate || 0; // (yours: from your steering, main.js drive)
+  if (m.wrecked || m.parked || m.pursuit || m.remote || playerCar(m)) return 0; // (not the one you're driving)
   if (m.sigUntil > T) return m.sigSide; // (just turned: still going round the corner)
   if (!m.nh || !(m.left < SIGNAL_FROM)) return 0;
   return Math.sign(-m.nh[0] * m.hy + m.nh[1] * m.hx);
@@ -1269,8 +1268,8 @@ function turnSignal(m) {
 // each car out of step with the next
 // the hazard lights, both sides at once: a cab stopped for its fare, or a damaged car that's come to a stop
 function hazardsOn(m) {
-  if (m.wrecked || Math.abs(m.v || 0) > 0.02) return false;
-  if (m.kind === 'taxi' && !playerCar(m) && (m.arrived || m.stopT > T)) return true;
+  if (m.wrecked || playerCar(m) || Math.abs(m.v || 0) > 0.02) return false;
+  if (m.kind === 'taxi' && (m.arrived || m.stopT > T)) return true;
   return (!m.parked || m.towCall) && (m.dmg || 0) >= DMG_SMOKE; // (or broken down, waiting for the tow truck: tow-job.js)
 }
 function indicatorLit(m, sd) { const sig = hazardsOn(m) ? sd : turnSignal(m); return !!sig && sig === sd && fract(T * 1.4 + (m.id % 7) * 0.13) < 0.5; }

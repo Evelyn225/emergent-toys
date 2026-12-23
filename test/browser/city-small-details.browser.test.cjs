@@ -6,12 +6,12 @@ let browser,page,errors=[];
 test.before(async()=>{browser=await chromium.launch();page=await browser.newPage({viewport:{width:1170,height:800}});page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{requestAnimationFrame=()=>0;});await page.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);});
 test.after(async()=>{assert.deepEqual(errors,[]);await browser?.close();});
-const reset=()=>page.evaluate(()=>{paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;chaseOn=false;rain=snow=0;storm=0;});
+const reset=()=>page.evaluate(()=>{paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;chaseOn=false;look=pitch=0;rain=snow=0;storm=0;});
 
 test('a car about to turn blinks the indicators on that side, front and back; going straight on, or yours, it does not',async()=>{
   await reset();
   const r=await page.evaluate(()=>{
-    const base=cars[0],car=(nh,left=1,extra={})=>({...base,kind:'car',body:BLUE,id:7,v:.5,parked:false,player:false,pursuit:false,wrecked:false,hx:1,hy:0,nh,left,sigUntil:0,indicate:0,...extra});
+    const base=cars[0],car=(nh,left=1,extra={})=>({...base,kind:'car',body:BLUE,id:7,v:.5,parked:false,player:false,pursuit:false,wrecked:false,hx:1,hy:0,nh,left,sigUntil:0,...extra});
     const sig={toPlusY:turnSignal(car([0,1])),toMinusY:turnSignal(car([0,-1])),straight:turnSignal(car([1,0])),far:turnSignal(car([0,1],5)),yours:turnSignal(car([0,1],1,{player:true}))};
     // from behind (looking along +x, +y is to the right on screen): lit amber on the right only, and it blinks
     tod=21;env(0);px=base.x;py=base.y;a=0;pitch=-.1;
@@ -24,7 +24,7 @@ test('a car about to turn blinks the indicators on that side, front and back; go
   assert.deepEqual(r.off,[0,0],'and off half the time');assert.deepEqual(r.straight,[0,0]);
 });
 
-test('a car keeps indicating round the corner and then cancels; yours indicates the way you steer',async()=>{
+test('a car keeps indicating round the corner and then cancels; yours never does, however you steer',async()=>{
   await reset();
   const r=await page.evaluate(()=>{
     const c=cars.find(c=>!c.patrol&&!c.ev&&!c.parked&&c.kind==='car'),h=[c.hx,c.hy];
@@ -32,19 +32,17 @@ test('a car keeps indicating round the corner and then cancels; yours indicates 
     c.nh=[-c.hy,c.hx];c.left=1e-4;c.v=.3;c.sigUntil=0;const ahead=turnSignal(c);let turned=false;
     for(let k=0;k<90&&!turned;k++){T+=1/30;stepTraffic(1/30,T,true);turned=c.hx!==h[0]||c.hy!==h[1];}const during=turnSignal(c);c.nh=[c.hx,c.hy];c.left=5;
     T+=SIGNAL_HOLD+.05;const after=turnSignal(c);
-    // yours: hold right a moment and it comes on that side; let go and it cancels a little after
-    me=c;c.player=true;mode='drive';a=Math.atan2(c.hy,c.hx);c.v=.5;c.indicate=0;
-    const steer=(key,n)=>{K[key]=true;for(let k=0;k<n;k++){T+=1/30;drive(1/30);}K[key]=false;};
-    steer('KeyD',3);const tap=turnSignal(c);steer('KeyD',15);const right=turnSignal(c);
-    for(let k=0;k<6;k++){T+=1/30;drive(1/30);}const held=turnSignal(c);for(let k=0;k<20;k++){T+=1/30;drive(1/30);}const cancelled=turnSignal(c);
-    steer('KeyA',15);const left=turnSignal(c);
+    // yours: steer hard either way, or stop with it wrecked half through, and not a lamp blinks
+    me=c;c.player=true;mode='drive';a=Math.atan2(c.hy,c.hx);c.v=.5;
+    let lamps=0;const lit=()=>{for(const sd of [1,-1])if(turnSignal(c)||indicatorLit(c,sd))lamps++;};
+    for(const key of ['KeyD','KeyA']){K[key]=true;for(let k=0;k<30;k++){T+=1/30;drive(1/30);lit();}K[key]=false;}
+    c.v=0;c.dmg=70;for(let k=0;k<30;k++){T+=1/30;lit();}c.dmg=0;
     c.player=false;me=null;mode='walk';K.KeyA=K.KeyD=false;
-    return {ahead,turned,during,after,tap,right,held,cancelled,left};
+    return {ahead,turned,during,after,lamps};
   });
   assert.ok(r.turned,'it turned the corner');
   assert.equal(r.ahead,1);assert.equal(r.during,1,'still blinking just after the turn');assert.equal(r.after,0,'and cancelled after');
-  assert.equal(r.tap,0,'a quick correction does not set it off');
-  assert.deepEqual([r.right,r.held,r.cancelled,r.left],[1,1,0,-1]);
+  assert.equal(r.lamps,0,'yours never blinks');
 });
 
 test('driving in the rain: drops gather on the glass and the wipers sweep them off; dry, the wipers stay parked',async()=>{

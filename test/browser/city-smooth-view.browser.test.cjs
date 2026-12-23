@@ -52,7 +52,8 @@ test('the dash stays put, the road slides behind it, and a tilt is smooth across
     const d = doors[5], l = laneNear(d.x, d.y), c = spawnOwnedCar('car_sedan', l.x, l.y, l.hx, l.hy, true);
     me = c; c.player = true; mode = 'drive'; third = chaseOn = false; px = c.x; py = c.y; a = Math.atan2(c.hy, c.hx); settings.mirror = false;
     const lean = r => { c.susp = { h: 0, hv: 0, p: 0, pv: 0, r, rv: 0, zh: 0, t: T }; };
-    lean(0); pitch = 0.001; const A = grabGL(), F = SMOOTH.fixed.slice(); pitch = 0.001 + 6 / (rows * FS); const B = grabGL(), G = SMOOTH.fixed;
+    lean(0); pitch = 0.001; const A = grabGL(), F = SMOOTH.fixed.slice(); pitch = 0.001 + (carCam.tip = 6 / (rows * FS)); const B = grabGL(), G = SMOOTH.fixed; carCam.tip = 0; // (a bump, not you looking up: that moves the dash too)
+   
     let dash = 0, n = 0; for (let i = (rows - 6) * cols; i < rows * cols; i++) if (F[i] && G[i]) { n++; const x = Math.floor((i % cols + 0.5) * cw), y = Math.floor((Math.floor(i / cols) + 0.5) * FS); if (A[y * cv.width + x] !== B[y * cv.width + x]) dash++; }
     // a lean too small for the whole-cell tilt to move anything: the sides still move, opposite ways
     pitch = 0.001; lean(0.004); const K = grabGL(), roll = viewRoll();

@@ -68,7 +68,8 @@ test('what changes as you play reaches the workers',async()=>{
    // each: set the place, then the change. The picture has to differ with it and without, or it shows nothing
    const cases={
     'brake lights on the road':[()=>{at(road);sky('rain',23);},()=>{still=()=>{carGlow=[{x:px+.8,y:py,r:.3,k:1,tint:RED}];carGlowBox=[px-1,py-1,px+2,py+1];};}],
-    'a siren':[()=>{at(road);sky('clear',23);still=()=>{siren=null;};},()=>{still=()=>{siren={ex:px+.6,ey:py};};}],
+    'a siren':[()=>{at(road);sky('rain',23);still=()=>{sirenGlow=[];};},()=>{still=()=>{for(let k=0;strobe()!==RED&&k<500;k++)T+=.01;sirenReset();sirenAdd(cars.find(c=>c.kind==='car'),.6,0,1,0);};}],
+    'headlights and their reflections':[()=>{at(road);sky('rain',23);still=()=>{carGlowReset();};},()=>{still=()=>{carGlowReset();carGlowAdd({...cars.find(c=>c.kind==='car'),parked:false,wrecked:false,v:.5},.9,.1,-.8,.6);};}],
     'a gunshot':[()=>{still=null;at(road);sky('clear',23);},()=>{gun.shots.push({x0:px+.4,y0:py,t:T});gun.lastShotT=T;}],
     'oil':[()=>{at(road);sky('clear',13);},()=>{OIL.push({x:px+.7,y:py,r:.3,t:50,life:60});}],
     'footprints':[()=>{at(road);sky('snow',13);},()=>{for(let i=0;i<9;i++)addSnowMark({kind:'print',x:px+.4+i*.06,y:py+(i%2?.07:.11),c:1,s:0},px+.2,py-.2,px+1.2,py+.2);}],

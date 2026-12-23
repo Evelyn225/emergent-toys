@@ -105,7 +105,7 @@ function turnBy(mx, my) {
   }
   if (game) return;
   if (fx.yoyo && yoyo.out && onFootMode()) return yoyoSwing(mx * s, my * s); // the yo-yo's out: the mouse swings it, the view holds still
-  if (mode === 'drive') { look = clamp(look + mx * 0.003 * s, -1.8, 1.8); lookT = T; } // driving: turn your head (the car keeps going where it's pointed)
+  if (mode === 'drive') { look = driveLook(look + mx * 0.003 * s); lookT = T; } // driving: turn your head (the car keeps going where it's pointed)
   else if (mode === 'taxi' || mode === 'ride') look += mx * 0.003 * s; // (ride: in another player's car, net.js)
   else if (mode === 'sea' || mode === 'boat') look=clamp(look+mx*.003*s,-Math.PI,Math.PI);
   else if (skatingNow()) { SK.look += mx * 0.003 * s; SK.lookT = T; } // on the board: look round (the camera swings back behind you)
@@ -253,11 +253,6 @@ function drive(dt) {
   // A wreck disables controls but need not have the PIT manoeuvre's spin timer.
   const c = me, spun = c.spunT > T, disabled = spun || c.wrecked;
   const f = disabled ? 0 : controllerAxis((K.KeyW || K.ArrowUp ? 1 : 0) - (K.KeyS || K.ArrowDown ? 1 : 0),'throttle'), s = disabled ? 0 : controllerAxis((K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0),'steer');
-  // the indicator: steer one way for a moment going forward and it comes on that side; off 0.6 s after you straighten up
-  const steerSide = !disabled && c.v > 0.02 && Math.abs(s) > 0.3 ? Math.sign(s) : 0;
-  c.steerHeld = steerSide && steerSide === c.steerSide ? (c.steerHeld || 0) + dt : 0; c.steerSide = steerSide;
-  if (c.steerHeld > 0.25) { c.indicate = steerSide; c.indicateUntil = T + 0.6; }
-  else if (!(c.indicateUntil > T)) c.indicate = 0;
   const H = c.handling || vehicleStats(c); // (each kind of car drives like what it is: VEHICLE_STATS, traffic.js)
   const traction = roadTraction(c.x, c.y), braking = (0.55 + traction * 0.45) * H.brake, acceleration = (0.75 + traction * 0.25) * H.accel * woundPower(c);
   const handbrake = !!K.Space && !spun, top = (K.ShiftLeft || K.ShiftRight ? c.boost || H.boost : c.top || H.top) * carPower(c); // (as fast as its kind goes; a smoking one doesn't)
@@ -419,7 +414,7 @@ function loop(t,fromTimer=false,draw=true) {
     if(!fromTimer)requestAnimationFrame(loop); return;
   }
   if (sleep) stepSleep(dt);
-  if (mode !== 'air') { pitch += ((K.KeyR && !(heldGun() && handheldMode()) ? 1 : 0) - (K.KeyF ? 1 : 0)) * dt; clampPitch(); } // (in the air R/F are the collective; with the revolver in your hand, R reloads)
+  if (mode !== 'air') { pitch += ((K.KeyR && !(heldGun() && handheldMode()) ? 1 : 0) - (K.KeyF ? 1 : 0)) * dt; clampPitch(); if (mode === 'drive' && (K.KeyR || K.KeyF)) lookT = T; } // (in the air R/F are the collective; with the revolver in your hand, R reloads)
   stepBathroomDoors(dt);
   const elStart=onFootMode()&&mode!=='room'?outdoorFeet():null;
   let skateStepped=false;if(!skatingNow()||sleep||chute)skateFixedReset();
@@ -452,7 +447,7 @@ function loop(t,fromTimer=false,draw=true) {
       else move(dt > 0 ? body.mx * dt : ix, dt > 0 ? body.my * dt : iy); // (air keeps its horizontal momentum; see moves.js)
     }
   } else if(mode==='ladder')stepCourierLadder(dt);
-  else if (mode === 'drive') { if (!sleep) drive(dt); if (T - lookT > 1.2) look *= 1 - Math.min(1, dt * 2.5); } // (not while the respray's under way) // (eyes back on the road a moment after you stop looking about)
+  else if (mode === 'drive') { if (!sleep) drive(dt); stepDriveLook(dt); } // (not while the respray's under way) // (eyes back on the road a moment after you stop looking about)
   else if (mode === 'fair') stepFair(dt);
   else if (mode === 'boat') stepBoat(dt);
   else if (mode === 'sea') stepSea(dt);
@@ -549,11 +544,11 @@ function renderCameraView(dt) {
   const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
   bumperOn = bumperCamOn();
   try {
-    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.jit = sy;
+    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.tip = sp; carCam.jit = sy;
     if (bumperOn) [px, py] = bumperCamSpot(me, a);
     if (!third) a += sy; // (behind the car, chaseCam adds it)
     renderViewFrom(dt);
-  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = 0; bumperOn = false; }
+  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = carCam.tip = 0; bumperOn = false; }
 }
 function renderViewFrom(dt) {
   if (mode === 'air') { // from behind it, or from its cockpit; then put the real position back
@@ -580,7 +575,7 @@ function renderViewFrom(dt) {
     camYaw = a; const wob = Math.min(1.3, fx.booze), lk = mode === 'drive' ? look : skatingNow() ? SK.look : 0; // (and at the wheel, wherever you're looking)
     a += lk;
     const sway = wob * (calmFx() ? 0.25 : 1), sa = (Math.sin(T * 0.9) * 0.07 + Math.sin(T * 2.3) * 0.02) * sway, sp_ = (Math.sin(T * 1.3) * 0.04 + Math.sin(T * 3.1) * 0.01) * sway;
-    a += sa; pitch += sp_; render(dt); a -= sa + lk; pitch -= sp_;
+    a += sa; pitch += sp_; carCam.tip += sp_; render(dt); a -= sa + lk; pitch -= sp_; carCam.tip -= sp_;
     if (wob > 0.08) drunkVision(wob);
     };if(skatingNow())skateFixedRender(draw);else draw();
   }

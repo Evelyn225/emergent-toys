@@ -6,8 +6,8 @@ test('the towers, the cathedral, the screen tower, the construction site and the
  try{
   await p.addInitScript(()=>{requestAnimationFrame=()=>0;});
   await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
-  const r=await p.evaluate(()=>{
-   const bad=[],share=()=>{let n=0,g=0;for(let i=0;i<cols*rows;i++){n++;if(CH[i]!==' '&&CH[i]!==''&&!/[A-Z0-9.%+$-]/.test(CH[i]))g++;}return g/n;};
+  const r=await p.evaluate(()=>{ // (letters are fine, and so are the blocks the ticker's big ones are built of)
+   const bad=[],share=()=>{let n=0,g=0;for(let i=0;i<cols*rows;i++){n++;if(CH[i]!==' '&&CH[i]!==''&&!/[A-Z0-9.%+$-]/.test(CH[i])&&!(COL[i]===C(YEL,15)&&BLOCK_CELLS.includes(CH[i])))g++;}return g/n;};
    for(const td of [14,22]){
     for(const [sty,name] of [[3,'stone tower'],[4,'cathedral'],[5,'screen tower'],[6,'construction']]){
      paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;T=26;tod=td;env(0);render(0);

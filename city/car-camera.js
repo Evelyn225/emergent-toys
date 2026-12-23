@@ -12,7 +12,7 @@ const CARCAM = {
   pitch: .03, yaw: .012, // a full shake: this much of the screen's height up and down, this many radians side to side
   bumperEye: .05, bumperAt: .96, // the bumper cam: half a metre up, at the very front
 };
-const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, hv: null, jit: 0, pin: 0 };
+const carCam = { fov: 0, lag: 0, swing: 0, shake: 0, tip: 0, hv: null, jit: 0, pin: 0 };
 // the chase cam's way past what stands behind the car: a wall pulls it in (main.js chaseCam), and so do the lamp
 // posts, traffic lights, tree trunks and the el's pillars (each [radius, cells]), so it never sits inside one or has
 // one filling the picture. It comes in quickly and goes back out slowly (carCam.pin: how far it's pulled in), never
@@ -38,6 +38,18 @@ function chasePostBack(cx, cy, bx, by, reach) {
 const carViewOn = () => !!me && (mode === 'drive' || mode === 'taxi') && !freecam;
 const bumperCamOn = () => !!me && mode === 'drive' && !third && bumper && !freecam;
 const carView = () => third ? 'chase' : bumperCamOn() ? 'bumper' : 'cabin';
+// looking about at the wheel. From behind the car the camera goes right round it, as far as you like; in the driver's
+// seat and on the bumper it's your neck. A moment after you stop, it swings back to the road the short way round;
+// stopped, behind the car, it stays where you put it until you pull away
+const DRIVE_LOOK = { neck: 1.8, hold: 1.2, back: 2.5, still: .08 };
+const driveLook = v => third ? mod(v + Math.PI, Math.PI * 2) - Math.PI : clamp(v, -DRIVE_LOOK.neck, DRIVE_LOOK.neck);
+function stepDriveLook(dt) {
+  look = driveLook(look); // (V from behind the car to the seat, looking back)
+  if (third && me && Math.abs(me.v || 0) < DRIVE_LOOK.still && !K.KeyW && !K.KeyS && !K.ArrowUp && !K.ArrowDown) return;
+  if (T - lookT <= DRIVE_LOOK.hold) return;
+  const k = 1 - Math.min(1, dt * DRIVE_LOOK.back); look *= k;
+  if (!third && !bumper) pitch *= k; // (in the seat, up and down too: the dashboard moves with your head, car-cabin.js)
+}
 // V at the wheel: behind it, the driver's seat, the bumper, round again
 function cycleCarView() {
   if (mode !== 'drive') { third = !third; return; }
