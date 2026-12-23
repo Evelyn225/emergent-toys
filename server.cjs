@@ -123,6 +123,12 @@ app.all(['/api/bug-chat', '/api/bug-chat.js'], async (req, res) => {
   }
 });
 
+// ASCII City paints with several threads, which share memory, which a browser only allows a page served with these
+// (city/render-workers.js; the live site's are in vercel.json).
+app.get(['/ascii-city', '/ascii-city.html'], (req, res) => {
+  res.set({ 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' }).sendFile(path.resolve('ascii-city.html'));
+});
+
 // Static files go last so /api/*.js hits the handlers above instead of
 // being served as source.
 app.use(express.static('.'));
