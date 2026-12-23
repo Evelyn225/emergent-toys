@@ -154,19 +154,19 @@ function drawRevolver(it) {
 function drawGunHud() {
   const it = heldGun();
   if (it && handheldMode() && !game) {
-    const x = cols / 2 * cw, y = (rows >> 1) * FS, moving = K.KeyW || K.KeyS || K.KeyA || K.KeyD;
-    const spread = cw * (1.2 - gunAim() * 0.45 + gun.kick * 2.5 + (moving ? 0.6 : 0));
+    const x = cols / 2 * cw, y = (rows >> 1) * FS, fs = readFS(), w = cw * hudCells(), moving = K.KeyW || K.KeyS || K.KeyA || K.KeyD;
+    const spread = w * (1.2 - gunAim() * 0.45 + gun.kick * 2.5 + (moving ? 0.6 : 0));
     const on = mode !== 'room' && aimingAt(); // (red when somebody's in it)
-    g.font = FS + 'px monospace'; g.lineJoin = 'round'; g.lineWidth = Math.max(2, FS * 0.16); g.strokeStyle = 'rgba(0,0,0,0.85)';
+    g.font = fs + 'px monospace'; g.lineJoin = 'round'; g.lineWidth = Math.max(2, fs * 0.16); g.strokeStyle = 'rgba(0,0,0,0.85)';
     g.fillStyle = on ? '#f44' : 'rgba(255,255,255,0.92)';
-    for (const [ch, ox, oy] of [['-', -spread - cw * 0.5, -FS * 0.5], ['-', spread - cw * 0.5, -FS * 0.5], ['|', -cw * 0.5, -FS * 0.5 - spread * 0.8], ['|', -cw * 0.5, -FS * 0.5 + spread * 0.8], ['.', -cw * 0.5, -FS * 0.75]]) {
+    for (const [ch, ox, oy] of [['-', -spread - w * 0.5, -fs * 0.5], ['-', spread - w * 0.5, -fs * 0.5], ['|', -w * 0.5, -fs * 0.5 - spread * 0.8], ['|', -w * 0.5, -fs * 0.5 + spread * 0.8], ['.', -w * 0.5, -fs * 0.75]]) {
       g.strokeText(ch, x + ox, y + oy); g.fillText(ch, x + ox, y + oy);
     }
     // the cylinder: a round for each, under the crosshair to the right, and what's left in the boxes
     const loaded = 'o'.repeat(it.uses) + '.'.repeat(CYLINDER - it.uses);
     const txt = gun.reload > 0 ? 'reloading' : `${loaded}  ${ammoLeft()}`;
     g.fillStyle = it.uses ? 'rgba(255,220,120,0.9)' : '#f66';
-    g.strokeText(txt, x + cw * 3, y + FS * 1.6); g.fillText(txt, x + cw * 3, y + FS * 1.6);
+    g.strokeText(txt, x + w * 3, y + fs * 1.6); g.fillText(txt, x + w * 3, y + fs * 1.6);
   }
   const flash = Math.max(0, 1 - (T - gun.lastShotT) / 0.07);
   if (flash > 0) { // the street lit up for an instant

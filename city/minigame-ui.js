@@ -155,6 +155,7 @@ function gameFx(ev, g, won, dt) {
 function sfxGame(e, combo = 0) {
   if (game && game.kind === 'cook' && sfxCook(e)) return; // (the pan's own noises: cooking-ui.js)
   if (game && game.kind === 'workshop' && sfxWorkshop(e)) return; // (the bench's: workshop-ui.js)
+  if (game && game.g.id === 'boxing' && sfxBoxing(e)) return; // (the gloves: gym.js)
   const at = actx.currentTime, sq = (f, len, gain = 0.05) => tone(at, f, len, gain, 'square');
   up = 2 ** (combo / 12);
   if (e === 'eat' || e === 'place' || e === 'serve') { sq(880 * up, 0.06); tone(at + 0.06, 1320 * up, 0.08, 0.05, 'square'); }
@@ -179,7 +180,7 @@ function gameFrameColor(g){return game.kind==='arcade'?NEON[ARCADE_GAMES.indexOf
 const gameBezel = () => TOUCH ? 1 : 3; // characters of frame down each side (a phone hasn't the width to spare)
 function gameFS(g,layout=minigamePresentation(g)) {
   const ratio=cw/FS;
-  return clamp(Math.floor(Math.min(TOUCH?40:DETAIL[settings.detail],layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
+  return clamp(Math.floor(Math.min(TOUCH?40:Math.max(HUD_MIN_FS,DETAIL[settings.detail]),layout.width/((2*g.W+2*gameBezel())*ratio),(innerHeight-layout.bottom-layout.top-layout.foot)/(g.H+4))),5,40);
 }
 // what the screen says to press: on a phone, the buttons' names
 // (on a phone: what the buttons are called. UP is the Mahjong! button only at the mahjong table; lockpicking's HOLD UP

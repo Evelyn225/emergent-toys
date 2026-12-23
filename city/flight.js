@@ -222,38 +222,38 @@ function wreckView(c, T_, dt) {
 // ---- the instruments, along the bottom: speed, height, throttle, climb, heading, and a little horizon that banks
 function airDash() {
   if (wreckCam) return; // (going in: no instruments, just the view)
-  const c = pilot, T_ = PLANE_TYPES[c.type], r0 = rows - 3;
+  const c = pilot, T_ = PLANE_TYPES[c.type], hk = hudCells(), r0 = rows - Math.round(3 * hk);
   if (!third) { // in the cockpit: the window posts either side, and (a plane) the nose out ahead
     const col = C(T_.heli ? GRAY : WHITE, 4);
     for (let r = 0; r < r0 - 1; r++) for (const s of [-1, 1]) {
       const x = Math.round(cols / 2 + s * (cols * 0.36 + (r0 - r) * 0.18));
-      for (let k = 0; k < 3; k++) { const xx = x + s * k; if (xx >= 0 && xx < cols) { const i = r * cols + xx; set(i, k ? ' ' : s < 0 ? '\\' : '/', col); BG[i] = C(GRAY, 2); FOGS[i] = FOGB[i] = 0; } }
+      for (let k = 0; k < Math.round(3 * hk); k++) { const xx = x + s * k; if (xx >= 0 && xx < cols) { const i = r * cols + xx; set(i, k ? ' ' : s < 0 ? '\\' : '/', col); BG[i] = C(GRAY, 2); FOGS[i] = FOGB[i] = 0; } }
     }
-    if (!T_.heli) for (let r = r0 - 4; r < r0 - 1; r++) { const w = Math.round(cols * (0.06 + (r - r0 + 4) * 0.035)); for (let x = (cols >> 1) - w; x <= (cols >> 1) + w; x++) { const i = r * cols + x; set(i, r === r0 - 4 ? '_' : ' ', col); BG[i] = C(c.type === 'jet' ? GRAY : RED, 3); FOGS[i] = FOGB[i] = 0; } }
+    const nose = r0 - Math.round(4 * hk); if (!T_.heli) for (let r = nose; r < r0 - Math.round(hk); r++) { const w = Math.round(cols * (0.06 + (r - nose) / hk * 0.035)); for (let x = (cols >> 1) - w; x <= (cols >> 1) + w; x++) { const i = r * cols + x; set(i, r === nose ? '_' : ' ', col); BG[i] = C(c.type === 'jet' ? GRAY : RED, 3); FOGS[i] = FOGB[i] = 0; } }
   }
   for (let r = r0; r < rows; r++) for (let x = 0; x < cols; x++) { const i = r * cols + x; FOGS[i] = FOGB[i] = 0; set(i, ' ', 0); BG[i] = C(GRAY, 1); } // (the panel: out of the fog; the view above it isn't)
   const alt = Math.round(c.z * 10), sp = Math.round(c.v * 36), climb = Math.round((c.vz || 0) * 10), hdg = Math.round(mod(c.yaw * 180 / Math.PI + 90, 360)); // (north up: 0 is north)
   const thr = Math.round((T_.heli ? c.rotor || 0 : c.throttle || 0) * 10), bar = '#'.repeat(thr) + '-'.repeat(10 - thr);
-  putText(r0, 2, `${sp} km/h`, C(CYAN, 15)); putText(r0 + 1, 2, `ALT ${alt} m`, C(CYAN, 14)); putText(r0 + 2, 2, `${climb >= 0 ? '+' : ''}${climb} m/s`, C(climb < -8 ? RED : CYAN, 13));
-  putText(r0, 18, `${T_.heli ? 'ROTOR' : 'THR'} [${bar}]`, C(YEL, 14)); putText(r0 + 1, 18, `HDG ${String(hdg).padStart(3, '0')}`, C(WHITE, 13));
-  putText(r0 + 2, 18, c.ground ? (T_.heli ? 'ON THE GROUND' : 'ON THE WHEELS') : 'AIRBORNE', C(GRAY, 11));
+  gridText(3, 2, `${sp} km/h`, C(CYAN, 15)); gridText(2, 2, `ALT ${alt} m`, C(CYAN, 14)); gridText(1, 2, `${climb >= 0 ? '+' : ''}${climb} m/s`, C(climb < -8 ? RED : CYAN, 13));
+  gridText(3, 18, `${T_.heli ? 'ROTOR' : 'THR'} [${bar}]`, C(YEL, 14)); gridText(2, 18, `HDG ${String(hdg).padStart(3, '0')}`, C(WHITE, 13));
+  gridText(1, 18, c.ground ? (T_.heli ? 'ON THE GROUND' : 'ON THE WHEELS') : 'AIRBORNE', C(GRAY, 11));
   // the horizon: a line tilted by the bank, up and down with the nose
-  const hc = cols >> 1, hw = 8;
-  for (let k = -hw; k <= hw; k++) { const y = Math.round(r0 + 1 + k * Math.tan(-c.roll) * 0.5 + Math.sin(c.pitch) * 2); if (y >= r0 && y < rows) set(y * cols + hc + k, k ? '-' : '+', C(k ? WHITE : YEL, 15)); }
-  set((r0 + 1) * cols + hc - hw - 2, '[', C(GRAY, 10)); set((r0 + 1) * cols + hc + hw + 2, ']', C(GRAY, 10));
+  const wide = Math.floor(cols / hk), hc = wide >> 1, hw = 8; // (from here on in readable cells, as gridText counts them)
+  for (let k = -hw; k <= hw; k++) { const y = Math.round(1 + k * Math.tan(-c.roll) * 0.5 + Math.sin(c.pitch) * 2); if (y >= 0 && y < 3) gridText(3 - y, hc + k, k ? '-' : '+', C(k ? WHITE : YEL, 15)); }
+  gridText(2, hc - hw - 2, '[', C(GRAY, 10)); gridText(2, hc + hw + 2, ']', C(GRAY, 10));
   // the stick: where the mouse has it, in a box that springs back to the middle as the mouse lets go
   const sx = hc + hw + 18, sw = 4, held = Math.hypot(airInput(0), airInput(1)) > 0.08;
-  if (sx + sw + 2 < cols - 12) {
-    putText(r0 + 1, sx - sw - 8, TOUCH ? 'STICK' : 'MOUSE', C(held ? YEL : GRAY, held ? 14 : 10));
-    for (let r = r0; r < rows; r++) { set(r * cols + sx - sw - 1, '|', C(GRAY, 8)); set(r * cols + sx + sw + 1, '|', C(GRAY, 8)); }
-    set((r0 + 1) * cols + sx, '+', C(GRAY, 7));
-    const kx = sx + Math.round(airInput(0) * sw), ky = r0 + 1 + Math.round(airInput(1));
-    set(ky * cols + kx, 'O', C(held ? YEL : WHITE, 15));
+  if (sx + sw + 2 < wide - 12) {
+    gridText(2, sx - sw - 8, TOUCH ? 'STICK' : 'MOUSE', C(held ? YEL : GRAY, held ? 14 : 10));
+    for (let r = 1; r <= 3; r++) { gridText(r, sx - sw - 1, '|', C(GRAY, 8)); gridText(r, sx + sw + 1, '|', C(GRAY, 8)); }
+    gridText(2, sx, '+', C(GRAY, 7));
+    const kx = sx + Math.round(airInput(0) * sw), ky = 2 - Math.round(airInput(1));
+    gridText(ky, kx, 'O', C(held ? YEL : WHITE, 15));
   }
   const sixes = fighters.filter(f => f.sixed && !fighters.leaving).length;
   const blink = fract(T * 2) < 0.5, warn = burning(c) ? (c.ground ? 'FIRE' : 'FIRE  E: BAIL OUT') : sixes ? 'BANDIT 6 O\'CLOCK' : c.stalled ? 'STALL' : T_.ceil && c.z > T_.ceil - 0.5 ? 'CEILING' : !c.ground && c.vz < -1 && c.z - builtHeight(c.x, c.y, c.z) < 1.5 ? 'PULL UP' : c.dmg >= DMG_SMOKE ? 'DAMAGE' : '';
-  if (warn) putText(r0 + 1, cols - warn.length - 3, warn, C(RED, blink ? 15 : 7));
-  if (fighters.length && !fighters.leaving) { const s = `FIGHTERS ${fighters.length}`; putText(r0 + 2, cols - s.length - 3, s, C(YEL, 13)); }
+  if (warn) gridText(2, wide - warn.length - 3, warn, C(RED, blink ? 15 : 7));
+  if (fighters.length && !fighters.leaving) { const s = `FIGHTERS ${fighters.length}`; gridText(1, wide - s.length - 3, s, C(YEL, 13)); }
 }
 // the interceptors (fighters.js): what you hear about them, on the radio and otherwise
 function fighterNews(ev) {
@@ -363,7 +363,7 @@ function chuteFrame() {
   if (!chute.open) { // the wind
     const s = Math.round(clamp(-body.vz / 55, 0, 1) * 30);
     for (let k = 0; k < s; k++) { const x = hash(k, Math.floor(T * 12), 3) * cols | 0, y = hash(k, Math.floor(T * 12), 5) * rows | 0; set(y * cols + x, '|', C(WHITE, 6)); }
-    putText(rows - 2, 2, `ALT ${Math.round(chuteAlt())} m   ${Math.round(-body.vz * 3.6)} km/h`, C(CYAN, 14));
+    gridText(2, 2, `ALT ${Math.round(chuteAlt())} m   ${Math.round(-body.vz * 3.6)} km/h`, C(CYAN, 14));
     return;
   }
   const open = clamp((T - chute.openT) / 0.6, 0, 1), depth = Math.round(rows * 0.16 * open), hc = cols / 2;
@@ -375,5 +375,5 @@ function chuteFrame() {
     const x0 = hc + s * hc * 0.95, y0 = depth * (1 - 0.55 * s * s), x1 = hc + s * cols * 0.08, y1 = rows;
     for (let r = Math.ceil(y0); r < y1; r++) { const x = Math.round(x0 + (x1 - x0) * (r - y0) / (y1 - y0)); if (x >= 0 && x < cols) { const i = r * cols + x; set(i, s < 0 ? '\\' : '/', C(WHITE, 13)); FOGS[i] = FOGB[i] = 0; } }
   }
-  putText(rows - 2, 2, `ALT ${Math.round(chuteAlt())} m   down ${Math.max(0, -body.vz).toFixed(1)} m/s`, C(CYAN, 14));
+  gridText(2, 2, `ALT ${Math.round(chuteAlt())} m   down ${Math.max(0, -body.vz).toFixed(1)} m/s`, C(CYAN, 14));
 }

@@ -15,8 +15,8 @@ const MIRROR_VIEW = { buf: null, passes: 0, rect: null, key: '', frame: 0 };
 const mirrorOn = () => settings.mirror !== false && !!me && mode === 'drive' && !third && !freecam && !cleanShot && rows > 20 && cols > 40;
 // where it goes on screen: [x0, y0, width, height] in cells
 function mirrorRect() {
-  const w = Math.max(12, Math.round(cols * MIRROR.w)) & ~1, h = MIRROR.rows;
-  return [(cols - w) >> 1, MIRROR.top, w, h];
+  const w = Math.max(12, Math.round(cols * MIRROR.w)) & ~1, h = Math.round(MIRROR.rows * hudCells());
+  return [(cols - w) >> 1, Math.round(MIRROR.top * hudCells()), w, h];
 }
 function mirrorBuffers() {
   const n = cols * rows, b = MIRROR_VIEW.buf;
