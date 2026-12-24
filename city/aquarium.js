@@ -340,24 +340,36 @@ const AQUA_FACADE_FISH = Array.from({ length: 30 }, (_, k) => ({
   sp: ['fish', 'tiny', 'tang', 'clown', 'fish', 'tiny', 'shark', 'ray', 'turtle', 'fish', 'angel', 'tiny', 'tang', 'jelly', 'fish'][k % 15], k,
   speed: 0.03 + hash(k, 1, 410) * 0.04, ph: hash(k, 2, 410), zf: hash(k, 3, 410), wob: hash(k, 4, 410) * 6.28 }));
 const FACADE_SCALE = 0.3; // a metre of fish, in cells: three times life size (it's a big tank, and a fish in the window wants to read from the street)
+// where each of them has got to, worked out once a moment, and which are in the column of glass being painted: not all
+// thirty over again for every cell of it
+const AQUA_NOW = { t: NaN, u: NaN, fish: [], here: [], open: false };
+function aquaFacadeFish(u) {
+  const N = AQUA_NOW, u0 = AQUARIUM.x0, span = AQUARIUM.x1 - AQUARIUM.x0 - 0.2;
+  if (N.t !== T) {
+    N.t = T; N.u = NaN; N.open = openAt(AQUARIUM.sh, tod);
+    N.fish = AQUA_FACADE_FISH.map(s => {
+      const f = FISH[s.sp], len = f.len * FACADE_SCALE, h = f.h * FACADE_SCALE, p = mod(T * s.speed + s.ph * 2 * span, 2 * span), there = p < span;
+      return { s, f, len, h, there, u: u0 + 0.1 + (there ? p : 2 * span - p), z: 0.04 + h / 2 + (0.24 - h) * s.zf + 0.008 * Math.sin(T * 0.7 + s.wob) };
+    });
+  }
+  if (N.u !== u) { N.u = u; N.here = N.fish.filter(o => Math.abs(u - o.u) <= o.len / 2); }
+  return N.here;
+}
 function aquaFront(i, u, uStep, z, d, side, L) {
   if (!side) return aquaUpper(i, u, uStep, z, d, L); // the ends of the building: tiles
-  const glow = 10 + 5 * Math.max(night, overcast * 0.5), open = openAt(AQUARIUM.sh, tod);
+  const glow = 10 + 5 * Math.max(night, overcast * 0.5), fish = aquaFacadeFish(u), open = AQUA_NOW.open;
   if (z < 0.025) return set(i, '=', C(GRAY, L));
   if (fract(u) < 0.02 || fract(u) > 0.98 || z > 0.3) { BG[i] = C(GRAY, 1 + L * 0.1); return set(i, z > 0.3 ? '=' : '|', C(GRAY, L)); } // mullions
   if (Math.abs(u - AQUARIUM.doorU) < 0.14 && z < 0.24) { // the doors
     if (Math.abs(u - AQUARIUM.doorU) < 0.005 || Math.abs(u - AQUARIUM.doorU) > 0.13) return set(i, '|', C(GRAY, L));
     BG[i] = C(open ? WARM : GRAY, open ? 3 : 1); return set(i, z > 0.2 ? '-' : ' ', C(GRAY, L));
   }
-  const u0 = AQUARIUM.x0, span = AQUARIUM.x1 - AQUARIUM.x0 - 0.2, c = noise(u * 6 + T * 0.2, z * 20 - T * 0.15, 33);
+  const c = noise(u * 6 + T * 0.2, z * 20 - T * 0.15, 33);
   BG[i] = C(BLUE, (1.5 + c * 2.5) * (open ? 1 : 0.6));
-  for (const s of AQUA_FACADE_FISH) {
-    const f = FISH[s.sp], len = f.len * FACADE_SCALE, h = f.h * FACADE_SCALE;
-    const p = mod(T * s.speed + s.ph * 2 * span, 2 * span), there = p < span, fu = u0 + 0.1 + (there ? p : 2 * span - p);
-    const fz = 0.04 + h / 2 + (0.24 - h) * s.zf + 0.008 * Math.sin(T * 0.7 + s.wob);
-    const q = (u - fu) / len + 0.5, y = (z - fz) / h;
+  for (const o of fish) {
+    const s = o.s, q = (u - o.u) / o.len + 0.5, y = (z - o.z) / o.h;
     if (q < 0 || q >= 1 || y < -0.5 || y >= 0.5) continue;
-    const hit = f.shape(there ? q : 1 - q, y, T + s.ph * 9, s.k);
+    const hit = o.f.shape(o.there ? q : 1 - q, y, T + s.ph * 9, s.k);
     if (hit) { BG[i] = C(hit[0], clamp((open ? glow : glow * 0.6) * hit[1] * 0.75, 1, 15)); return set(i, ' ', 0); }
   }
   if (z < 0.05) return set(i, (Math.floor(u * 80) & 3) ? '.' : '*', C(YEL, 8)); // the sandy bottom
