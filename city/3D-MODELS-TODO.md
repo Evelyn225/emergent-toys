@@ -109,7 +109,8 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
       other players hold stay flat on purpose: they suit the old-pixel-game look. Don't convert them.
 - [x] **Green hanging lamps** (`interior-ceiling-lamps.js`): one lamp in 23 shops and restaurants. Done: eight styles
   (`SHOP_LAMPS`), picked by room in `SHOP_LAMP_ROOMS`; the thrift shop and antiques have a mix.
-- [ ] **Fish**: about 18 kinds share one body. Flounder should be flat, catfish needs whiskers; tuna, carp, monkfish differ.
+- [x] **Fish** (`fish-forms.js`): 29 kinds shared one body. Done: a form each (`FISH_FORMS`: outline, fins, tail, markings), and
+  seven builds for the one on the end of the line.
 - [ ] **Cooked meals**: about 14 share one bowl.
 - [ ] **Small items**: pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys are identical.
 - [ ] **Bare rooms**: barber, lighthouse ground floor, tower lobby.
