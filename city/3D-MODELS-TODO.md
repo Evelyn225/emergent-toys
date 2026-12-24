@@ -79,3 +79,35 @@ Left out on purpose: UI markers (`!` over cops and hailers, the `\ /` target arr
       poles, the lighthouse's coil of rope, the Grand Hotel's service bell.
 - [ ] Still ASCII: the Gardens greenhouses (aviary trees, birds, cacti, the lizard, butterflies), the Grand Hotel's
       two little signs, the club's candle flames and VIP sign.
+
+## Detail audit, December 2026
+
+Every room, vehicle, landmark, held item and animal was photographed and looked at. "Old style" means surfaces made of
+typed characters (`====`, `////`) where the rest of the city is solid cells. Worst first.
+
+- [x] **Island ferry and its stops** (`ferry-render.js`): dark blue hull lost against the sea, typed rails and portholes. Done:
+      orange and white, a curved bow, bridge windows, funnel, boats, whole rails, a proper board at each stop.
+- [x] **Auto repair garage** (`rooms.js` `garageWall`, `workshop-dressing.js`): near-black walls of dashes, a box for a car. Done: painted
+      blockwork, tool boards, a roller door, a real car on a two-post lift, a bench, tyres.
+- [x] **Game machines**: pachinko and crane games (`shotengai.js`), arcade screens (`leisure-fittings.js`).
+      Done: built machines; crane cases you can see through; each arcade screen plays its own game.
+- [x] **Shop doors from inside** (`rooms.js` / `shared-walls.js` `sharedGlassDoor`): the same flat teal slab in about 80 rooms.
+      Done in `shop-doors.js`: framed glass doors with the street outside through them.
+- [ ] **Bait hut** (`FISH_HUT`): lures, crab pots, window and awning are typed characters.
+- [ ] **Rooms still in the old style**: courier depot, jade shop, lamp room (the lens is a yellow box), capsule hotel,
+      freight lobby, airport terminal, skate shop graffiti, portable toilet, the Grand Hotel's heist gallery, the Belle
+      lobby's lift gate, the stock exchange's marble.
+- [ ] **Aircraft** (`aircraft-render.js`): helicopter canopy has no frame or cockpit; plain rectangular tail fins; the
+      propeller plane has no visible blades.
+- [ ] **Van** (`car_van`): blank sides and back; no rear doors, windows or handles.
+- [ ] **El stairs** (`drawElStairs`): handrails are rows of `////`. Check PR #548 first, it changes how thin parts draw.
+- [ ] **Flat pictures that turn to face you**: race posts and banner (`race-ui.js`), speed cameras (`speed-camera-ui.js`),
+      dropped items (`goods-ui.js` `drawDropped`), items other players hold (`net.js`).
+- [ ] **Green hanging lamps** (`restaurant-lamps.js`): one lamp in most shops and restaurants; needs a few variants.
+- [ ] **Fish**: about 18 kinds share one body. Flounder should be flat, catfish needs whiskers; tuna, carp, monkfish differ.
+- [ ] **Cooked meals**: about 14 share one bowl.
+- [ ] **Small items**: pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys are identical.
+- [ ] **Bare rooms**: barber, lighthouse ground floor, tower lobby.
+- [ ] **Too dark to see their own detail** (lighting, not models): izakaya, sushi bar, jade shop, casino, yakitori, karaoke.
+
+Not looked at: the subway train's inside, the el train, the police helicopter, people close up.

@@ -26622,13 +26622,42 @@ function noodleWall(i, u, uStep, z, d, mx, my, L) { // a steel backsplash behind
   }
   set(i, ' ', 0); BG[i] = C(RED, 1 + L * 0.08); return true;
 }
-function garageWall(i, u, uStep, z, d, mx, my, L) { // pegboard of tools, roll-up door at the back
-  if (my === 0 && z < 2.7 && Math.abs(u - room.W / 2) < 3) { set(i, fract(z * 16) < 0.5 ? '=' : '-', C(GRAY, L * 0.7)); return true; }
-  if (z > 0.9 && z < 2.1) {
-    const k = hash(Math.floor(u * 3), Math.floor(z * 3), 77);
-    set(i, k > 0.7 ? 'T7/F'[k * 40 & 3] : (Math.floor(u * 8) + Math.floor(z * 8)) & 1 ? '.' : ' ', C(k > 0.7 ? RED : BRICK, L)); BG[i] = C(BRICK, 1); return true;
+const GARAGE_DOOR = { half: 3, top: 2.24 };
+function garageWall(i, u, uStep, z, d, mx, my, L) { // painted blockwork, boards of tools, the roller door at the back
+  const fp = Math.max(uStep, d / projY), at = Math.abs(u) - room.W / 2, light = L * .2;
+  set(i, ' ', 0);
+  if (my === 0 && Math.abs(at) < GARAGE_DOOR.half + .12 && z < GARAGE_DOOR.top + .36) {
+    const edge = Math.abs(at) > GARAGE_DOOR.half;
+    if (z > GARAGE_DOOR.top) BG[i] = C(GRAY, 1.5 + light + Math.sin((z - GARAGE_DOOR.top) / .36 * Math.PI) * 1.1); // the drum it rolls up on, in its housing
+    else if (edge) BG[i] = fract((z + Math.abs(at)) / .3) < .5 ? C(YEL, 3 + light) : C(GRAY, .5); // striped guides
+    else if (z < .07) BG[i] = C(GRAY, .4); // the rubber along its foot
+    else if (z > 1.35 && z < 1.65 && Math.abs(fract(at + .5) - .5) < .34) BG[i] = C(day > .3 ? CYAN : BLUE, 1.5 + day * 5); // a row of lights
+    else BG[i] = C(GRAY, 3 + light - coveGroove(z, .11, .022, fp) * 1.5);
+    return true;
   }
-  set(i, (Math.floor(u * 4) + Math.floor(z * 4)) % 5 ? ' ' : '.', C(GRAY, L * 0.5)); return true;
+  const back = my === 0, along = Math.abs(u), board = z > 1.02 && z < 2.12 && (back || fract(along / 3.2) > .22) && along > 1.15;
+  if (board) {
+    const w = .42, cell = Math.floor(along / w), a = (fract(along / w) - .5) * w, zz = z - 1.57, k = hash(cell, mx + my * 3, 77);
+    if (z < 1.06 || z > 2.08) { BG[i] = C(BRICK, 2.2 + light); return true; } // the board's battens
+    const tool = garageTool(a, zz, Math.floor(k * 6.4));
+    BG[i] = tool ? C(tool, tool === GRAY ? 5 + light : 3.4 + light) : C(ORANGE, 1.5 + light * .7 - coveDetail(d, .05) * coveGroove(along, .05, .012, fp) * coveGroove(z, .05, .012, fp) * .9);
+    return true;
+  }
+  const row = Math.floor(z / .2), mortar = Math.max(coveGroove(z, .2, .012, fp), coveGroove(along + (row & 1) * .2, .4, .012, fp));
+  if (Math.abs(z - .95) < .03) BG[i] = C(YEL, 3.4 + light);
+  else BG[i] = z < .95 ? C(BLUE, 1.7 + light - mortar * .5) : C(WHITE, 2.5 + light - mortar * .6);
+  return true;
+}
+// what hangs at (a, z) from the middle of its place on the board: 0 for bare board, or the colour of that bit of tool
+function garageTool(a, z, kind) {
+  const x = Math.abs(a);
+  if (kind === 0) return Math.abs(Math.hypot(a, z - .2) - .05) < .022 && z < .235 || x < .022 && z < .15 && z > -.2 || Math.hypot(a, z + .22) < .045 ? GRAY : 0; // a spanner
+  if (kind === 1) return x < .11 && Math.abs(z - .2) < .04 ? GRAY : x < .02 && z < .16 && z > -.26 ? BRICK : 0; // a hammer
+  if (kind === 2) return x < .035 && z > .03 && z < .24 ? RED : x < .012 && z <= .03 && z > -.22 ? GRAY : 0; // a screwdriver
+  if (kind === 3) return z > .12 && z < .26 && x < .07 ? RED : z <= .12 && z > -.27 && a > -.07 && a < .07 - (.12 - z) * .2 ? GRAY : 0; // a saw
+  if (kind === 4) return Math.abs(Math.hypot(a, z) - .13) < .03 ? BLUE : 0; // a coil of air line
+  if (kind === 5) return x < .13 - Math.abs(z) * .1 && Math.abs(z) < .13 ? (Math.abs(z) < .1 && x < .09 ? YEL : GRAY) : 0; // a box of bits
+  return 0;
 }
 function teaWall(i, u, uStep, z, d, mx, my, L) { // red and gold, with long hanging scrolls
   if (z > 0.8 && z < 2.4 && Math.abs(fract(u / 2.5) - 0.5) < 0.12) {
@@ -26830,13 +26859,9 @@ const ROOM_DEFS = {
       return p;
     } },
   garage: { grid: boxRoom(14, 10), light: 0.85, floor: 'concrete', ceil: 'strip', sign: true, wall: garageWall, keeper: [6.5, 6.4],
-    props: r => [
-      BX(4.3, 4, 0.15, 0.15, 0, 1.25, solid(YEL)), BX(8.7, 4, 0.15, 0.15, 0, 1.25, solid(YEL)), // the lift's posts
-      BX(6.5, 4, 2.1, 0.9, 1.25, 1.9, solid(r.neon === RED ? BLUE : RED, { panel: 1.4 })), // a car up on it
-      BX(6.3, 4, 1.1, 0.8, 1.9, 2.4, (i, t, L) => { BG[i] = HIT.face === 5 ? C(GRAY, 3) : C(CYAN, 1 + L * 0.1); return set(i, ' ', 0), true; }),
-      BX(11.8, 2.2, 0.35, 0.35, 0, 1.2, (i, t, L) => { BG[i] = C(GRAY, 1); return set(i, 'O', C(GRAY, L * 0.8)), true; }), // stacked tyres
-      BX(2.2, 8.2, 1.2, 0.35, 0, 0.9, solid(GRAY, { top: '=', panel: 0.6 })), // the workbench
-      standing(6.5, 6.4, BLUE)] },
+    props: r => [ // (the lift, the car up on it, the bench and the tyres: workshop-dressing.js)
+      GARAGE_LIFT_POST(4.3, 4, 1), GARAGE_LIFT_POST(8.7, 4, -1), GARAGE_LIFTED_CAR(6.5, 4, r.neon === RED ? BLUE : RED),
+      GARAGE_TYRES(11.8, 2.2), GARAGE_BENCH(2.2, 8.2), standing(6.5, 6.4, BLUE)] },
   // the tea house: mahjong at four tables, tea from the counter, the toilet in the back corner
   tea: { grid: ['##############', '#.........W..#', '#.........W..#', '#.........WW.#', '#............#', '#............#', '#............#', '#............#', '######DD######'],
     wc: { x0: 11, y0: 1, x1: 13, y1: 3, sign: [11, 3, 11.5] }, light: 0.7, floor: 'wood', ceil: 'lantern', sign: true, signAt: 6, wall: teaWall, keeper: [6, BACK_COUNTER_STAFF_Y],
@@ -26922,7 +26947,7 @@ function makeRoom(kind, extra = {}) {
     r.bathroomDoors=frames.map((frame,index)=>BATHROOM_POCKET_DOOR(r,frame.bathroomOpening,index));
     r.props.push(...r.bathroomDoors);
   }
-  r.props.push(...bathroomAccessories(r));
+  r.props.push(...bathroomAccessories(r), ...shopDoorProps(r)); // (the way out, glazed: shop-doors.js)
   if(kind==='hotelroom')r.props.push(...hotelRoomTrim(r));
   if(kind==='hotel')r.props.push(...hotelLobbyPanelling(r));
   if(def.ceil==='lantern')r.props.push(...restaurantCeilingLanterns(r));
@@ -27456,8 +27481,9 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
       if (z > STATION_EXIT_Z - STATION_EXIT_H / 2 - 0.04) return wallText(i, u, uStep, z, d, 'EXIT', 11.5, STATION_EXIT_Z, 0.25, STATION_EXIT_H, C(GREEN, 15)) || set(i, '=', C(GRAY, L));
       set(i, ' ', 0); BG[i] = C(day > 0.3 ? WHITE : WARM, 3 + day * 7); return; // daylight (or streetlight) from the top
     }
-    return sharedGlassDoor(i, u, z, L);
-  }
+    if (!R.shopDoors?.length) return sharedGlassDoor(i, u, z, L);
+    if (z < SHOP_DOOR.head && R.kind !== 'terminal') return shopDoorGlass(i, u, z, mx, my) || sharedGlassDoor(i, u, z, L); // (its frame and handles are built: shop-doors.js. The airport's walls are glass already)
+  } // (over the door's head the wall carries on)
   if (c === 'E') { // elevator (or whatever this building has instead: lobbies.js)
     if (D.liftWall) return D.liftWall(i, u, uStep, z, d, mx, my, L);
     if (z > 2.25) return wallText(i, u, uStep, z, d, 'ROOF ^', D.ex, 2.5, 0.18, 0.3, C(GREEN, 15)) || set(i, '=', C(GRAY, L));
@@ -31265,33 +31291,80 @@ function arcadeSky(i, rx, ry, up) {
   return true;
 }
 // ---- inside: the pachinko parlour, the crane game shop, the capsule hotel
-// a pachinko machine: chrome and lights, the glass full of pins with silver balls raining down, a tray of balls
-const pachinkoMachine = (x, y, k, fy) => ({ ...BX(x, y, 0.3, 0.25, 0, 1.9, (i, t, L) => {
-  const f = HIT.face, w = HIT.w, v = HIT.v;
-  BG[i] = C(GRAY, (2 + L * 0.3) * shadeFace(f));
-  if (f !== 1) return set(i, f === 5 ? ' ' : fract(w * 5) < 0.1 ? '-' : ' ', C(GRAY, L)), true;
-  if (w > 1.7) { BG[i] = C(NEON[k & 3], 4); return set(i, fract(v * 8 + T * 3) < 0.5 ? '*' : ' ', C(YEL, 15)), true; } // the lit crown
-  if (w > 0.95 && Math.abs(v) < 0.24) { // the glass: pins, balls falling, the reels in the middle
-    BG[i] = C(BLUE, 1);
-    if (Math.abs(w - 1.3) < 0.07 && Math.abs(v) < 0.1) return set(i, '7', C(RED, 15)), true;
-    if (hash(Math.floor(v * 30), Math.floor(w * 25 + T * 6), k) > 0.93) return set(i, 'o', C(WHITE, 15)), true;
-    return set(i, (Math.floor(v * 30) + Math.floor(w * 25)) & 1 ? ' ' : '.', C(YEL, 9)), true;
+// a pachinko machine, facing fy along y: a chrome cabinet, the board behind its glass (pins, balls coming down, the reels
+// turning in the middle, the red pocket), a lit crown, the tray of balls and the handle. Built like the arcade's cabinets.
+function pachinkoBoard(a, w, k, t) { // the colour of the board at a across it and w up it (metres, from its middle)
+  const theme = [MAG, BLUE, RED, GREEN][k & 3], r = Math.hypot(a / .2, w / .3), fine = coveDetail(t, .12);
+  if (r > 1.02) return C(theme, 4.5 + 1.5 * Math.sin(T * 2 + k + w * 9)); // the lit surround
+  if (r > .94) return C(YEL, 8); // the rail the balls run round
+  if (Math.abs(a) < .1 && Math.abs(w - .04) < .075) { // the screen: three reels, still for a while and then turning
+    if (Math.abs(a) > .092 || Math.abs(w - .04) > .067) return C(YEL, 10);
+    const n = Math.floor((a + .092) / .0614), x = fract((a + .092) / .0614) - .5, spin = fract(T * .13 + k * .37) > .6 - n * .08;
+    const face = Math.floor(hash(spin ? Math.floor(T * 9) : Math.floor(T * .13 + k * .37), n, k) * 4);
+    return Math.hypot(x * 1.1, (w - .04) / .075) < .62 ? C([RED, YEL, CYAN, WHITE][face], 12) : C(BLUE, 1.5);
   }
-  if (w > 0.75 && w < 0.92) return set(i, 'o', C(WHITE, 13)), true; // the tray of balls
-  return set(i, Math.abs(v) < 0.04 && w > 0.5 && w < 0.7 ? '@' : ' ', C(GRAY, L)), true; // the handle
-}, 0, fy), pachi: true, cx: x, cy: y, fy });
-const crane = (x, y, k) => ({ ...BX(x, y, 0.45, 0.45, 0, 1.95, (i, t, L) => { // a crane cabinet: a glass case of plush, the claw above
-  const f = HIT.face, w = HIT.w;
-  if (f === 5 || w > 1.75) { BG[i] = C([MAG, CYAN, YEL, GREEN][k & 3], 4); return set(i, f === 5 ? ' ' : fract(HIT.u * 6 + T * 2) < 0.5 ? '*' : '=', C(WHITE, 15)), true; }
-  if (w < 0.7) { BG[i] = C([MAG, CYAN, YEL, GREEN][k & 3], 2 + L * 0.2); return set(i, w > 0.6 ? '=' : w > 0.35 && w < 0.45 && (f === 1 || f === 2) ? 'o' : ' ', C(WHITE, L)), true; }
-  BG[i] = C(CYAN, 1); // the glass
-  const a = f <= 2 ? HIT.v : HIT.u;
-  if (w < 1.05) return set(i, '@', C(ITEM_COL[hash(Math.floor(a * 10), Math.floor(w * 10), k) * 8 | 0], 13)), true; // the pile of prizes
-  const cx = 0.25 * Math.sin(T * 0.7 + k);
-  if (Math.abs(a - cx) < 0.04 && w > 1.35) return set(i, '|', C(GRAY, 12)), true;
-  if (Math.abs(w - 1.32) < 0.04 && Math.abs(a - cx) < 0.1) return set(i, Math.abs(a - cx) > 0.05 ? (a < cx ? '/' : '\\') : 'V', C(WHITE, 14)), true;
-  return set(i, ' ', 0), true;
-}), crane: true, cx: x, cy: y });
+  if (Math.abs(a) < .035 && w > -.2 && w < -.165) return C(RED, 11); // the pocket that starts them
+  for (const e of [-1, 1]) if (Math.hypot(a - e * .11, w + .1) < .022) return C(YEL, 10); // the tulips
+  for (let j = 0; j < 5; j++) { // the balls, each down a wandering line of its own
+    const q = fract(T * .45 + hash(j, k, 5)), bz = .27 - q * .53, bx = (hash(j, k, 6) - .5) * .24 + Math.sin(q * 21 + j * 2) * .02;
+    if (Math.hypot(a - bx, w - bz) < .011 + (1 - fine) * .006) return C(WHITE, 14);
+  }
+  const row = Math.floor(w / .036), pin = Math.hypot((fract(a / .042 + (row & 1) * .5) - .5) * .042, (fract(w / .036) - .5) * .036);
+  return pin < .006 && fine > .35 ? C(YEL, 9) : C(theme, 1.3 + (w + .3) * 1.4);
+}
+const pachinkoMachine = (x, y, k, fy) => {
+  const chrome = (i, t, L) => coveMetal(i, L, HIT.nx, HIT.ny, HIT.nz), trim = NEON[k & 3];
+  const face = (i, t, L) => { BG[i] = pachinkoBoard(HIT.u, HIT.w - 1.3, k, t); return set(i, ' ', 0), true; };
+  const crown = (i, t, L) => { const on = fract(HIT.u * 5 + T * 1.2 + k * .3) < .5; BG[i] = HIT.face === 3 ? C(on ? YEL : trim, on ? 9 : 5) : C(trim, 3); return set(i, ' ', 0), true; };
+  const balls = (i, t, L) => { const n = Math.hypot(fract(HIT.u / .03) - .5, fract(HIT.v / .03) - .5); BG[i] = C(GRAY, 4 + L * .3 + (n < .3 ? 3 : -1) * coveDetail(t, .1)); return set(i, ' ', 0), true; };
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    const part = leisurePart(vx, vy, fy, 0);
+    part(0, -.06, .25, .24, 0, 1.9, chrome); // the cabinet (it stops short of the front, which the panels fill)
+    part(0, .19, .22, .01, .98, 1.62, face);
+    part(0, .2, .25, .06, 1.66, 1.88, crown);
+    if (Math.hypot(vx, vy) > 7) return;
+    for (const e of [-1, 1]) part(e * .235, .2, .015, .035, .98, 1.66, chrome, .008); // the door's frame
+    part(0, .2, .25, .035, .94, .98, chrome, .008);
+    part(0, .22, .24, .08, .74, .8, chrome, .02); part(0, .22, .2, .06, .8, .806, balls); // the tray, heaped
+    part(0, .19, .25, .015, .1, .72, leisurePaint([RED, BLUE, GREEN, MAG][k & 3], 1.4, .25)); // the panel below
+    coveTube(vx + fy * .17, vy + fy * .2, .62, vx + fy * .17, vy + fy * .27, .62, .035, GRAY); // the handle
+  }), box: boxAt(x, y, 0, fy, .3, .25, 0, 1.9), radius: .5, pachi: true, cx: x, cy: y, fy };
+};
+// a crane game: a lit base with its coin door and chute, a glass case you can see through, a heap of plush in it, and the
+// claw on its cable, wandering
+const CRANE_TOYS = [[-.24, -.24], [0, -.26], [.25, -.22], [-.27, 0], [-.05, -.03], [.2, .02], [-.12, .22], [.1, .24], [.28, .25], [.04, .1], [-.16, -.12]];
+const crane = (x, y, k) => {
+  const col = [MAG, CYAN, YEL, GREEN][k & 3], body = leisurePaint(col, 2, .3), chrome = (i, t, L) => coveMetal(i, L, HIT.nx, HIT.ny, HIT.nz);
+  const crown = (i, t, L) => { const a = HIT.face <= 2 ? HIT.v : HIT.u, bulb = Math.hypot(fract(a / .12) - .5, (HIT.w - 1.85) / .12) < .3, on = Math.floor(a / .12) + Math.floor(T * 3) & 1;
+    BG[i] = bulb && HIT.face < 5 ? C(WHITE, on ? 14 : 6) : C(col, HIT.face === 5 ? 3 : 4.5); return set(i, ' ', 0), true; };
+  const front = (i, t, L) => { const u = HIT.u, w = HIT.w; // the coin plate, and the flap your prize drops behind
+    BG[i] = Math.abs(u - .22) < .15 && w > .14 && w < .42 ? C(GRAY, w > .39 || Math.abs(u - .22) > .13 ? 4 : .5) : Math.abs(u + .2) < .07 && w > .26 && w < .44 ? C(GRAY, Math.abs(u + .2) < .012 && w > .34 ? .3 : 4) : C(col, 2.4 + L * .3); return set(i, ' ', 0), true; };
+  const toys = CRANE_TOYS.map(([u, v], j) => { const h = hash(j, k, 31), c = [RED, YEL, WHITE, ORANGE, MAG, CYAN, BRICK, GREEN][h * 8 | 0], r = .095 + hash(j, k, 32) * .035;
+    return { u, v, r, z: .74 + r * .8 + (j > 8 ? .09 : 0), ear: h > .4, turn: h * 40, shade: (i, t, L) => { BG[i] = C(c, 3 + L * .5 * coveLight(HIT.nx ?? 0, HIT.ny ?? 0, HIT.nz ?? 1) + (HIT.w - .8) * 6); return set(i, ' ', 0), true; } }; });
+  const eye1 = (i, t, L) => { BG[i] = C(GRAY, .3); return set(i, ' ', 0), true; };
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    const near = Math.hypot(vx, vy) < 5, cx = vx + .24 * Math.sin(T * .7 + k), cy = vy + .16 * Math.sin(T * .43 + k * 2);
+    drawBox(boxAt(vx, vy, 1, 0, .45, .44, 0, .7), body); drawBox(boxAt(vx, vy + .445, 1, 0, .45, .005, 0, .7), front);
+    drawBox(boxAt(vx, vy, 1, 0, .45, .45, .7, .74), chrome); // the sill
+    drawBox(boxAt(vx, vy, 1, 0, .45, .45, 1.75, 1.95), crown);
+    for (const e of [-1, 1]) for (const g of [-1, 1]) drawBox(boxAt(vx + e * .435, vy + g * .435, 1, 0, .015, .015, .74, 1.75), chrome); // the case's corners; its glass is clear
+    for (const o of toys) {
+      dot(vx + o.u, vy + o.v, o.z, o.r, o.shade);
+      if (!near) continue;
+      dot(vx + o.u, vy + o.v + .03, o.z + o.r * 1.15, o.r * .68, o.shade); // its head, its ears, its eyes to the front
+      if (o.ear) for (const e of [-1, 1]) dot(vx + o.u + e * o.r * .5, vy + o.v + .03, o.z + o.r * 1.75, o.r * .26, o.shade);
+      for (const e of [-1, 1]) dot(vx + o.u + e * o.r * .26, vy + o.v + .03 + o.r * .62, o.z + o.r * 1.25, o.r * .11, eye1);
+    }
+    cord(vx - .43, cy, 1.71, vx + .43, cy, 1.71, .014, GRAY, 2); // the gantry, the cable, the claw
+    cord(cx, cy, 1.71, cx, cy, 1.4, .007, GRAY, 2);
+    drum(cx, cy, .045, 1.34, 1.42, chrome);
+    for (let j = 0; j < 3; j++) { const q = j * TAU / 3 + .5, ux = Math.cos(q), uy = Math.sin(q);
+      cord(cx + ux * .03, cy + uy * .03, 1.35, cx + ux * .1, cy + uy * .1, 1.27, .009, GRAY, 2.4);
+      cord(cx + ux * .1, cy + uy * .1, 1.27, cx + ux * .05, cy + uy * .05, 1.18, .009, GRAY, 2.4); }
+    if (near) { drawBox(boxAt(vx - .05, vy + .47, 1, 0, .2, .05, .7, .75), body); cord(vx - .12, vy + .48, .75, vx - .12, vy + .48, .83, .008, GRAY, 2); // the shelf with the stick and the button
+      dot(vx - .12, vy + .48, .85, .022, leisurePaint(RED, 4)); drum(vx + .05, vy + .48, .022, .75, .765, leisurePaint(YEL, 6)); }
+  }), box: boxAt(x, y, 1, 0, .45, .45, 0, 1.95), radius: .8, crane: true, cx: x, cy: y };
+};
 const nearPachinko = () => mode === 'room' && room.props.find(s => s.pachi && Math.abs(px - s.cx) < 0.4 && Math.abs(py - (s.cy + s.fy * 0.75)) < 0.4) || null;
 const nearCrane = () => mode === 'room' && room.props.find(s => s.crane && Math.abs(px - s.cx) < 0.6 && py > s.cy + 0.4 && py < s.cy + 1.4) || null;
 const nearMahjong = () => mode === 'room' && room.props.find(s => s.mj && Math.hypot(px - s.cx, py - s.cy) < 1.3) || null;
@@ -31322,10 +31395,13 @@ function useShotengai() { // true if E did something (and the mahjong tables in 
   return false;
 }
 function pachinkoWall(i, u, uStep, z, d, mx, my, L) { // mirrored panels, a neon band, the prize list over the counter
-  if (Math.abs(z - 2.5) < 0.06) return set(i, '=', C(NEON[Math.floor(Math.abs(u) * 2 + T * 4) & 3], 15)), true;
+  const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+  set(i, ' ', 0);
+  if (wallLine(Math.abs(z - 2.5), .1, fp, true) > .4) return BG[i] = C(NEON[Math.floor(au / 2 + T * .5) & 3], 10), true;
   if (mx === room.W - 1 && z > 1.6 && z < 2.3 && wallText(i, u, uStep, z, d, 'PRIZES', 8.5 * Math.sign(u), 1.95, 0.2, 0.3, C(YEL, 15), C(RED, 3))) return true;
-  BG[i] = C(MAG, 1 + L * 0.05);
-  return set(i, (Math.floor(Math.abs(u) * 4) + Math.floor(z * 4)) % 5 ? ' ' : '*', C(YEL, 8)), true;
+  if (z < 1) { BG[i] = C(BRICK, 1.5 + L * .1 - coveGroove(au, .5, .02, fp) * .6 + (z > .94 ? 1 : 0)); return true; } // a timber dado
+  const seam = Math.max(coveGroove(au, 1, .03, fp), coveGroove(z - 1, 1.4, .03, fp)), sheen = Math.abs(fract(au * .5 + z * .4) - .5) < .07;
+  BG[i] = C(MAG, 1.3 + L * .08 + (sheen ? 1 : 0) - seam * .7); return true; // mirrored panels, brass between them
 }
 function capsuleWall(i, u, uStep, z, d, mx, my, L) { // the side walls are pods, two high: round-cornered holes, blinds, a glow
   if (mx !== 0 && mx !== room.W - 1 || z > 2.4) { BG[i] = C(WHITE, 2 + L * 0.1); return set(i, z > 2.4 && fract(Math.abs(u) * 2) < 0.1 ? '|' : ' ', C(GRAY, L)), true; }
@@ -62566,14 +62642,45 @@ function CINEMA_ROW(x,y,hl,col=RED) {
       if(!end)coveRound(vx+u,vy+.04,1,0,.03,.23,.6,.64,.012,frame);} // its armrest
   }),box:boxAt(x,y+.05,1,0,hl,.31,0,1.0),radius:hl+.3,cinemaRow:{n,pitch}};
 }
+// What each cabinet shows while nobody's looking closely: its own game (ARCADE_GAMES, in order), playing itself on a
+// coarse grid of its own. x, y: 0 to 1 across and down the glass.
+const ARCADE_PX=[20,16];
+function arcadeScreen(k,x,y){
+  const [W,H]=ARCADE_PX,cx=Math.floor(x*W),cy=Math.floor(y*H),bounce=v=>1-Math.abs(fract(v)*2-1);
+  if(k===0){ // snake: up and down the board, an apple ahead of it
+    if(cy===0)return C(GREEN,4);
+    const n=W*(H-2),head=Math.floor(T*9)%n,row=cy-1,at=row*W+(row&1?W-1-cx:cx),back=mod(head-at,n);
+    if(row<H-2&&back<9)return C(back?GREEN:YEL,back?11-back*.5:13);
+    const apple=Math.floor(T*9/n*6)+1,ap=Math.floor(apple*n/6)%n;
+    return at===ap?C(RED,13):C(GREEN,(cx+cy)&1?1:1.5);
+  }
+  if(k===1){ // breakout: rows of bricks with gaps, the bat under the ball
+    const bx=bounce(T*.31),by=.3+.6*bounce(T*.53);
+    if(cy>=2&&cy<6)return cx%4===3||hash(cx>>2,cy,Math.floor(T/9))<.22?C(BLUE,1):C([RED,ORANGE,YEL,GREEN][cy-2],10);
+    if(Math.abs(x-bx)<.03&&Math.abs(y-by)<.04)return C(WHITE,14);
+    return cy===H-1&&Math.abs(x-bx)<.13?C(CYAN,12):C(BLUE,1);
+  }
+  if(k===2){ // the street crosser: lanes of traffic, grass at both kerbs, somebody going over
+    const step=Math.floor(T*1.5)%(H+2),lane=cy>>1;
+    if(Math.abs(cx-10)<1&&cy===H-1-step)return C(YEL,14);
+    if(lane===0||lane===(H>>1)-1)return C(GREEN,5);
+    const run=mod(cx+(lane&1?1:-1)*T*(2+lane*.7)+lane*5,9);
+    return run<3?C([RED,CYAN,ORANGE,WHITE][lane&3],11):cy%2&&cx%4===0?C(WHITE,4):C(GRAY,1.4);
+  }
+  const bx=.06+.88*bounce(T*.4),by=.05+.9*bounce(T*.27); // pong
+  if(Math.abs(x-bx)<.028&&Math.abs(y-by)<.035)return C(WHITE,15);
+  if(cx===0&&Math.abs(y-by)<.14||cx===W-1&&Math.abs(y-(by*.8+.1))<.14)return C(WHITE,12);
+  return cx===W>>1&&cy%2?C(GRAY,4):C(BLUE,.8);
+}
 // An arcade cabinet facing (fx,fy): side panels, the coin door, the control
 // deck with its stick and buttons, the screen in its bezel playing, the lit marquee.
 function ARCADE_CABINET(x,y,fx,fy,k,body) {
   const c=fy,s=-fx,side=leisurePaint(body,1.2,.3),black=leisurePaint(GRAY,.5,.1);
-  const screen=(i,t,L)=>{if(HIT.face!==3)return black(i,t,L);BG[i]=C(NEON[k],2);
-    return set(i,'*@#+o~%'[hash(Math.floor(HIT.u*24),Math.floor(HIT.w*20),(T*6|0)+k)*7|0],C(NEON[(k+1)&3],15)),true;};
+  const screen=(i,t,L)=>{if(HIT.face!==3)return black(i,t,L);
+    const x=(HIT.u+.31)/.62,y=(1.55-HIT.w)/.55,edge=Math.min(x,1-x,y,1-y)<.035;
+    BG[i]=edge?C(GRAY,.5):arcadeScreen(k,(x-.035)/.93,(y-.035)/.93);set(i,' ',0);return true;};
   const marquee=(i,t,L)=>{BG[i]=C(NEON[(k+2)&3],5+Math.sin(T*3+k)*.8);set(i,' ',0);return true;};
-  const coin=(i,t,L)=>{BG[i]=C(GRAY,.8);return set(i,HIT.face===3&&Math.abs(HIT.w-.55)<.02&&Math.abs(HIT.u)<.04?'=':' ',C(RED,12)),true;};
+  const coin=(i,t,L)=>{const slot=HIT.face===3&&Math.abs(HIT.w-.55)<.03&&Math.abs(Math.abs(HIT.u)-.05)<.025;BG[i]=slot?C(RED,10):C(GRAY,HIT.face===3&&(Math.abs(HIT.u)>.2||HIT.w<.12||HIT.w>.68)?.6:1.2);set(i,' ',0);return true;};
   return {...ROOM_MODEL(x,y,(vx,vy)=>{const part=leisurePart(vx,vy,c,s);
     for(const e of [-1,1])part(e*.33,-.02,.02,.38,0,1.8,side,.01); // the side panels
     part(0,-.38,.31,.02,0,1.8,side); // the back
@@ -64901,21 +65008,48 @@ const SPARSE_JACK = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
   drawBox(boxAt(vx + .32, vy, 1, 0, .06, .08, .17, .26), SPARSE_FILL(GRAY, 1)); // the saddle
   rod(vx - .35, vy, .14, vx - 1.05, vy, .62, .016, GRAY, 1.3); // the handle
 }, [.38, .16, .3]);
-// the lifted car's running gear: four wheels hanging off it, the lift's arms under the sills, lamps at each end
-const SPARSE_LIFT_GEAR = (x, y, body) => ({ x, y, radius: 2.6, draw: (vx, vy) => {
-  for (const e of [-1, 1]) for (const g of [-1, 1]) sparseTyre(vx + e * 1.35, vy + g * .78, 1.22, .3, 0, 1, .11);
-  for (const e of [-1, 1]) for (const g of [-1, 1]) rod(vx - e * 2.2, vy + g * .55, 1.2, vx + e * .9, vy + g * .82, 1.2, .045, YEL, 1.4); // the lift's arms, swung in
-  for (const g of [-1, 1]) {
-    drawBox(boxAt(vx + 2.11, vy + g * .6, 1, 0, .02, .17, 1.6, 1.74), (i, t, L) => { BG[i] = C(WHITE, 9); return set(i, ' ', 0), true; });
-    drawBox(boxAt(vx - 2.11, vy + g * .62, 1, 0, .02, .15, 1.62, 1.74), (i, t, L) => { BG[i] = C(RED, 8); return set(i, ' ', 0), true; });
+// the car up on the lift, on the arms swung in under its sills (the showroom's cars, this one with its exhaust to look up at)
+const GARAGE_LIFTED_CAR = (x, y, body) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  drawShowroomCar(vx, vy, 0, body, 1.05);
+  drawBox(boxAt(vx, vy, 1, 0, 1.7, .55, 1.17, 1.26), SPARSE_FILL(GRAY, .3)); // the floor pan
+  cord(vx + 1.1, vy + .25, 1.14, vx - 1.2, vy + .25, 1.14, .035, GRAY, 1.5); // the exhaust, its silencer and tailpipe
+  drawBox(boxAt(vx - 1.35, vy + .25, 1, 0, .28, .12, 1.05, 1.17), SPARSE_FILL(GRAY, 1.1));
+  cord(vx - 1.6, vy + .25, 1.12, vx - 2.3, vy + .25, 1.12, .03, GRAY, 1.8);
+  for (const e of [-1, 1]) for (const g of [-1, 1]) { // the arms, out from each post
+    cord(vx + e * 2.1, vy + g * .12, 1.12, vx + e * .8, vy + g * .72, 1.12, .045, YEL, 2);
+    drum(vx + e * .8, vy + g * .72, .08, 1.13, 1.25, SPARSE_FILL(GRAY, .4));
   }
-  drawBox(boxAt(vx + 2.11, vy, 1, 0, .03, .32, 1.32, 1.45), SPARSE_FILL(GRAY, 1.3)); // the front bumper
-  drawBox(boxAt(vx - 2.11, vy, 1, 0, .03, .5, 1.3, 1.4), (i, t, L) => { BG[i] = C(YEL, 8); return set(i, ' ', 0), true; }); // the number plate
-  rod(vx - 1.6, vy + .3, 1.18, vx - 2.3, vy + .3, 1.12, .035, GRAY, 1.2); // the exhaust
-} });
+}), box: boxAt(x, y, 1, 0, 2.1, .9, 1.25, 1.9), radius: 2.7, liftedCar: true });
+// a post of the two-post lift; side: which way its carriage faces
+const GARAGE_LIFT_POST = (x, y, side) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  drawBox(boxAt(vx, vy, 1, 0, .24, .3, 0, .03), SPARSE_FILL(GRAY, .8)); // its foot, bolted down
+  drawBox(boxAt(vx - side * .05, vy, 1, 0, .1, .15, .03, 2.7), (i, t, L) => {
+    const slot = HIT.face === (side > 0 ? 1 : 2) && Math.abs(HIT.v) < .06, warn = HIT.w < .5 && fract((HIT.w + HIT.u + HIT.v) / .16) < .5;
+    BG[i] = slot ? C(GRAY, .6) : warn ? C(GRAY, .7) : C(YEL, (2.4 + L * .3) * shadeFace(HIT.face)); return set(i, ' ', 0), true; });
+  drawBox(boxAt(vx + side * .08, vy, 1, 0, .07, .18, .98, 1.3), SPARSE_FILL(GRAY, 1.4)); // the carriage
+}), box: boxAt(x, y, 1, 0, .15, .15, 0, 1.25), radius: .5, liftPost: true });
+// four tyres in a pile: tread, a bulge to each wall, the hole down the middle
+const GARAGE_TYRES = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  for (let k = 0; k < 5; k++) coveLathe(vx + Math.sin(k * 5) * .015, vy + Math.cos(k * 3) * .015, k * .23,
+    [[.05, .19], [0, .24], [.02, .32], [.06, .35], [.17, .35], [.21, .32], [.23, .24], [.18, .19]], (i, t, L) => {
+      const ang = Math.atan2(HIT.v, HIT.u) * .35, z = HIT.w - k * .23, tread = z > .06 && z < .17;
+      BG[i] = C(GRAY, .7 + L * .12 * coveLight(HIT.nx, HIT.ny, HIT.nz) + (tread ? .5 - coveGroove(ang, .06, .02, t / projX) * .6 : 0)); return set(i, ' ', 0), true; });
+}), box: boxAt(x, y, 1, 0, .35, .35, 0, 1.2), radius: .5, tyrePile: true });
+// the workbench: a thick timber top on steel legs, a shelf of tins under it, the vice, a job in bits on a rag
+const GARAGE_BENCH = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  for (const e of [-1, 1]) for (const g of [-1, 1]) drawBox(boxAt(vx + e * 1.12, vy + g * .28, 1, 0, .035, .035, 0, .82), SPARSE_FILL(GRAY, .9));
+  coveRound(vx, vy, 1, 0, 1.2, .35, .82, .9, .015);
+  coveRound(vx, vy, 1, 0, 1.12, .28, .2, .24, .008);
+  for (const [u, r, h, col] of [[-.85, .09, .2, RED], [-.6, .08, .16, YEL], [-.38, .1, .24, BLUE], [.1, .09, .18, GREEN], [.75, .12, .22, GRAY]]) drum(vx + u, vy, r, .24, .24 + h, SPARSE_FILL(col, 1));
+  drawBox(boxAt(vx + .8, vy - .12, 1, 0, .1, .07, .9, .97), SPARSE_FILL(BLUE, 1)); // the vice: its base, both jaws, the screw
+  for (const v of [-.24, -.1]) drawBox(boxAt(vx + .8, vy + v, 1, 0, .1, .025, .97, 1.06), SPARSE_FILL(GRAY, 1.6));
+  cord(vx + .8, vy - .26, .99, vx + .8, vy - .4, .99, .014, GRAY, 2);
+  drawBox(boxAt(vx - .35, vy - .05, 1, 0, .3, .2, .9, .905), SPARSE_FILL(WHITE, 1)); // the rag
+  drum(vx - .45, vy - .08, .08, .905, 1.0, SPARSE_FILL(GRAY, 1.6)); drum(vx - .22, vy, .05, .905, .96, SPARSE_FILL(YEL, 1.2));
+}), box: boxAt(x, y, 1, 0, 1.2, .35, 0, .9), radius: 1.4, workbench: true });
 const SPARSE_GARAGE_PROPS = ROOM_DEFS.garage.props;
 ROOM_DEFS.garage.props = r => [...SPARSE_GARAGE_PROPS(r), ...sparseExtra([
-  SPARSE_LIFT_GEAR(6.5, 4), SPARSE_FLAT(6.7, 4.2, .9, .55, (i, t, L) => { BG[i] = C(GRAY, .55 + hash(Math.floor(HIT.u * 6), Math.floor(HIT.v * 6), 512) * .25); return set(i, ' ', 0), true; }), // oil under the lift
+  SPARSE_FLAT(6.7, 4.2, .9, .55, (i, t, L) => { BG[i] = C(GRAY, .55 + hash(Math.floor(HIT.u * 6), Math.floor(HIT.v * 6), 512) * .25); return set(i, ' ', 0), true; }), // oil under the lift
   SPARSE_TOOL_CHEST(11.9, 8.5, 0, -1), SPARSE_TOOL_CHEST(1.6, 4.6, 1, 0, BLUE),
   SPARSE_DRUM(12.4, 5.2, BLUE), SPARSE_DRUM(12.4, 5.85, RED), SPARSE_DRUM(11.75, 5.5, BLUE),
   SPARSE_JACK(9.9, 6.1), ROOM_MODEL(11.1, 2.3, (vx, vy) => { for (let k = 0; k < 3; k++) sparseTyre(vx, vy - .25 + k * .25, .32, .3, 0, 1, .1); }, [.32, .4, .62]), // tyres waiting, stood on edge
@@ -65197,6 +65331,87 @@ const SPARSE_ICE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
 }, [.32, .3, 1.3]);
 const SPARSE_MOTEL_PROPS = ROOM_DEFS.motel.props;
 ROOM_DEFS.motel.props = r => [...SPARSE_MOTEL_PROPS(r), ...sparseExtra([SPARSE_RUG(2.3, 6, 1.2, .8, BRICK, ORANGE)])];
+// The way out of a shop: two glazed leaves in a frame, with the real street through the glass (homeCityView, as the
+// hotel's front entrance has). Every room with an ordinary pair of 'D' cells in its front or back wall gets one, in
+// makeRoom; the ones with an entrance of their own (doorWall) don't. Nothing here is solid: the 'D' cells already are the exit.
+const SHOP_DOOR = { top: 2.2, head: 2.32 };
+const SHOP_DOOR_OWN = new Set(['lift', 'train', 'station', 'cathedral', 'potty', 'stadium', 'backrooms']);
+// what the frame's made of: painted timber (a deeper kick panel, a rail across the middle), brass, or plain aluminium
+const SHOP_DOOR_LOOK = {};
+for (const [col, timber, kinds] of [
+  [BRICK, 1, 'bar books tea kissaten cafe bakery tobacco herbs tailor izakaya realty barber thrift roastery antiques pawn records icecream'],
+  [GREEN, 1, 'florist grocer bagelshop juicebar fruitshop delicatessen deli taqueria markethall'],
+  [RED, 1, 'diner pizzeria burgerjoint dumplings dimsum noodle noodlehouse jade chickenshop takoyaki yakitori sushibar'],
+  [BLUE, 1, 'bento kebabshop thai pho toys petshop'],
+  [YEL, 0, 'casino cinema jeweler exchange bellelobby stripclub tower grandhotelheist'],
+]) for (const kind of kinds.split(' ')) SHOP_DOOR_LOOK[kind] = { col, timber: !!timber };
+
+function shopDoorRuns(r) { // each pair of door cells: its middle, and which wall (1: the front, the last row; -1: the back)
+  const out = [];
+  if (r.def.doorWall || SHOP_DOOR_OWN.has(r.kind) || r.def.liftWall && r.def.home) return out;
+  for (const [y, out1] of [[r.H - 1, 1], [0, -1]]) for (const m of String(r.grid[y]).matchAll(/D+/g)) if (m[0].length === 2) out.push({ x: m.index + 1, y: out1 > 0 ? y : 1, wall: out1 });
+  return out;
+}
+function SHOP_DOORS(r, run) {
+  const { col, timber } = SHOP_DOOR_LOOK[r.kind] || { col: GRAY, timber: false }, parts = [], w = run.wall;
+  const metal = (i, t, L) => coveMetal(i, L, HIT.nx, HIT.ny, HIT.nz, timber ? YEL : col);
+  const frame = timber ? (i, t, L) => { BG[i] = C(col, 2.1 + L * .3 * coveLight(HIT.nx, HIT.ny, HIT.nz)); set(i, ' ', 0); return true; } : metal;
+  const dark = (i, t, L) => { BG[i] = C(GRAY, .4 + L * .05); set(i, ' ', 0); return true; };
+  const card = (i, t, L) => { // the opening hours, seen from behind: a white card with the lines showing through
+    BG[i] = C(WHITE, 5 + L * .25 - coveGroove(HIT.w, .045, .014, t / projY) * 2.2); set(i, ' ', 0); return true; };
+  const box = (role, u, v, a, b, z0, z1, round, shade) => { const p = hotelLobbyRound(parts, role, a, b, z0, z1, round, shade); p.box.x = u; p.box.y = -v * w; };
+  const kick = timber ? .5 : .14, stile = timber ? .05 : .034;
+  box('threshold', 0, .055, 1, .055, 0, .025, .006, metal);
+  for (const e of [-1, 1]) box('jamb', e * .93, .055, .07, .055, .025, SHOP_DOOR.top, .008, frame);
+  box('head', 0, .055, 1, .055, SHOP_DOOR.top, SHOP_DOOR.head, .008, frame);
+  box('gasket', 0, .026, .006, .012, .025, SHOP_DOOR.top, 0, dark);
+  for (const e of [-1, 1]) {
+    box('kick', e * .4305, .042, .4245, .018, .025, kick, .004, frame);
+    box('rail', e * .4305, .042, .4245, .018, 2.1, SHOP_DOOR.top, .004, frame);
+    if (timber) box('panel', e * .4305, .064, .29, .006, .12, kick - .08, .003, frame); // (a raised panel on the kick board)
+    for (const u of [e * (stile + .008), e * (.854 - stile)]) box('stile', u, .042, stile, .018, kick, 2.1, .004, frame);
+    for (const u of [.1, .78]) hotelLobbyTube(parts, 'bar-post', e * u, -.060 * w, 1.05, e * u, -.125 * w, 1.05, .009, metal);
+    hotelLobbyTube(parts, 'push-bar', e * .1, -.125 * w, 1.05, e * .78, -.125 * w, 1.05, .014, metal);
+  }
+  box('card', -.62, .03, .1, .004, 1.42, 1.72, 0, card);
+  return { ...ROOM_MODEL(run.x, run.y, hotelLobbyDraw(parts)), walk: true, radius: 1.16, shopDoor: { parts, wall: w } };
+}
+function shopDoorMat(r, run) { // a coir mat inside the front door
+  return { ...ROOM_MODEL(run.x, run.y - run.wall * .62, (vx, vy) => drawBox(boxAt(vx, vy, 1, 0, .78, .4, 0, .012), (i, t, L) => {
+    const edge = Math.abs(HIT.u) > .72 || Math.abs(HIT.v) > .34;
+    BG[i] = C(edge ? GRAY : BRICK, edge ? .7 : 1.1 + L * .1); set(i, ' ', 0); return true; })), walk: true, radius: .9, shopMat: true };
+}
+const shopDoorProps = r => { r.shopDoors = shopDoorRuns(r); return r.shopDoors.flatMap(run => run.wall > 0 ? [SHOP_DOORS(r, run), shopDoorMat(r, run)] : [SHOP_DOORS(r, run)]); };
+
+// Where that door is in the city: just outside the building at `ret`, looking away from it. The back wall's is found by
+// going through the building to its far side. null: there's nothing open out there to see.
+function shopDoorOutside(r, wall) {
+  const seen = r.shopDoorOutside ||= {};
+  if (wall in seen) return seen[wall];
+  const e = homeExterior(r), ret = r.ret || [e.x0 - .1, (e.y0 + e.y1) / 2], open = (x, y) => !map[idx(Math.floor(x), Math.floor(y))];
+  const at = [[e.x0 - .01, clamp(ret[1], e.y0, e.y1 - .001), -1, 0], [e.x1 + .01, clamp(ret[1], e.y0, e.y1 - .001), 1, 0], [clamp(ret[0], e.x0, e.x1 - .001), e.y0 - .01, 0, -1], [clamp(ret[0], e.x0, e.x1 - .001), e.y1 + .01, 0, 1]]
+    .map(([x, y, nx, ny]) => ({ x, y, nx, ny, d: Math.hypot(x - ret[0], y - ret[1]) + (open(x, y) ? 0 : 100) })).sort((p, q) => p.d - q.d)[0];
+  let v = at.d < 100 ? at : null;
+  if (v && wall < 0) { let k = 1; while (k < 16 && !open(v.x - v.nx * k, v.y - v.ny * k)) k++; v = k < 16 ? { ...v, x: v.x - v.nx * k, y: v.y - v.ny * k } : null; }
+  if (v) v.up = outdoorGroundHeight(v.x, v.y);
+  return seen[wall] = v;
+}
+// the street through the glass at u along the wall, z up it. False where there's no glass
+function shopDoorGlass(i, u, z, mx, my) {
+  if (z <= .025 || z >= SHOP_DOOR.top) return false;
+  const wall = my === 0 ? -1 : 1, v = shopDoorOutside(room, wall);
+  if (!v) return false;
+  // room +x is (ny,-nx) out there and room +y is (nx,ny): the room turned to face its street, a tenth the size
+  const along = Math.abs(u), off = (along - room.W / 2) / 10, lean = (along - px) / WH.dn, vz = (z - eye) / WH.dn, up = z / 10;
+  const wx = v.nx * wall + v.ny * lean, wy = v.ny * wall - v.nx * lean;
+  homeCityView(i, v.x + v.ny * off, v.y - v.nx * off, v.up + up, wx, wy, vz);
+  if (BG[i] >> 4 === GREEN && vz < 0) { // the ground beside the road is paving, unless it's a park's
+    const t = (v.up + up) / -vz, gx = v.x + v.ny * off + wx * t, gy = v.y - v.nx * off + wy * t;
+    if (!blockKind(Math.floor(gx / 8), Math.floor(gy / 8))) BG[i] = C(GRAY, 1.6 + day * 4.6 - coveGroove(gx, .15, .008, t / projX) * .6);
+  }
+  set(i, ' ', 0); // (no typed windows or road marks this close to the glass)
+  return true;
+}
 // ---- the fixtures anybody can use, in any room: the tap on every sink (bathroom basins, fitted kitchens) and a
 // light switch on the wall beside the way out. Aim and E. Taps run till you turn them off (or leave); the switch
 // takes the room down to a glow, and the ceiling lamps in shops go with it (render.js dims by homeBaseLight).
@@ -67800,32 +68015,56 @@ function drawFerry(ship) {
   const z=FERRY.deck;
   const part=(u,v,hl,hw,z0,z1,shade)=>drawBox(boxAt(vx+ship.c*u-ship.s*v,vy+ship.s*u+ship.c*v,ship.c,ship.s,hl,hw,z0,z1),shade);
   const paint=(i,ch,base,level,background=base,bgLevel=level*.35)=>{set(i,ch,C(base,level));BG[i]=C(background,bgLevel);return true;};
-  const flat=(base,level=1,ch=' ')=>(i,t,L)=>paint(i,ch,base,Math.max(3,L*level));
+  const flatFill=(base,level=1,least=0)=>(i,t,L)=>paint(i,' ',base,0,base,Math.max(least,(1+L*.4)*level*(HIT.face===5?1.15:HIT.face<3?.9:.8)));
+  const flat=(base,level=1)=>flatFill(base,level);
   const text=(i,t,word,u,cu,cv,au,av,height,half,band=.035)=>{
     const [x,y]=ferryPoint(ship,cu,cv),width=Math.min(.027,half*1.8/(word.length+1));
     return worldText(word,u,HIT.w,t,i,x-px,y-py,z+height,ship.c*au-ship.s*av,ship.s*au+ship.c*av,width,band);
   };
+  // (cord keeps a rail whole at any distance: solid cells, never typed dashes)
   const line=(u0,v0,z0,u1,v1,z1,r,base=WHITE,light=1)=> {
     const [x0,y0]=ferryPoint(ship,u0,v0),[x1,y1]=ferryPoint(ship,u1,v1);
-    rod(x0-px,y0-py,z0,x1-px,y1-py,z1,r,base,light);
+    // In short lengths close to: one that runs past you is dropped whole, and this way that's only the piece at your elbow.
+    const n=close?Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/.3)):1,mix=(a,b,f)=>a+(b-a)*f;
+    for(let k=0;k<n;k++)cord(mix(x0,x1,k/n)-px,mix(y0,y1,k/n)-py,mix(z0,z1,k/n),mix(x0,x1,(k+1)/n)-px,mix(y0,y1,(k+1)/n)-py,mix(z0,z1,(k+1)/n),r,base,light);
+  };
+  const distance=Math.hypot(vx,vy),near=distance<9*lodScale(),close=distance<1.5*lodScale();
+  // From the water the windows are dark glass with a sheen; they clear, cell by cell, as you come alongside.
+  const glassy=smooth(clamp((distance-2.3)/.7,0,1));
+  const glazed=(i,L,u,h)=>{
+    if(glassy<=0||glassy<1&&BAYER[(Math.floor(i/cols)&3)*4+(i%cols&3)]>=glassy)return false;
+    const lit=night>.45;
+    return paint(i,' ',WHITE,0,lit?WARM:CYAN,lit?5:1.3+L*.16+(Math.abs(fract(u*1.6+h*4)-.5)<.07?1.8:0));
+  };
+  // Orange topsides over a dark boot stripe, so she stands out from the water; portholes along them.
+  const side=(i,t,L,h,u)=> {
+    const port=near&&h>.045&&h<.09&&Math.hypot((fract(u/.32)-.5)*.32,h-.0675);
+    if(port!==false&&port<.0165)return paint(i,' ',WHITE,0,port<.0105?day>.3?BLUE:WARM:WHITE,port<.0105?day>.3?1.5:9:7);
+    if(h<.026)return paint(i,' ',WHITE,0,GRAY,.7);
+    if(h>.104)return paint(i,' ',WHITE,0,WHITE,3+L*.5);
+    return paint(i,' ',WHITE,0,ORANGE,1.6+L*.42-coveGroove(u,.36,.004,t/projX)*.6);
   };
   const hull=(i,t,L)=> {
-    const h=HIT.w;
     if(HIT.face===6)return false;
     if(HIT.face===5) {
-      const u=HIT.u-.12,v=HIT.v,cabin=FERRY_CABIN;
+      const u=HIT.u-.12,v=HIT.v,cabin=FERRY_CABIN,fp=t/projX;
       // One deck surface: carpet and paint are materials, not overlapping slabs.
-      if(u>cabin.aft+cabin.wall&&u<cabin.front&&Math.abs(v)<cabin.side-cabin.wall)
-        return paint(i,hash(Math.floor(u*90),Math.floor(v*90),9141)>.965?'.':' ',BLUE,Math.max(10,L),BLUE,7+day*2);
-      if(Math.abs(u+.98)<.16&&Math.abs(v+.51)<.025)return paint(i,'=',YEL,Math.max(8,L),STONE,2+day*3);
-      return paint(i,fract(v*32)<.055?'|':' ',BRICK,L*.7,STONE,2+day*3);
+      if(u>cabin.aft+cabin.wall&&u<cabin.front&&Math.abs(v)<cabin.side-cabin.wall) {
+        const edge=fp<.012&&Math.abs(v)>.13&&Math.abs(v)<.142;
+        return paint(i,' ',BLUE,0,edge?YEL:BLUE,edge?3:1.8+L*.18+(hash(Math.floor(u*60),Math.floor(v*60),9141)>.8?.3:0)*coveDetail(t,.1));
+      }
+      if(Math.abs(u+.98)<.16&&Math.abs(v+.51)<.025)return paint(i,' ',YEL,0,fract((u+v)*24)<.5?YEL:GRAY,5);
+      return paint(i,' ',BRICK,0,BRICK,2+L*.34-coveGroove(v,.031,.004,fp)*1.1);
     }
-    const stripe=h>.075&&h<.106;
-    if(HIT.face<=4&&h>.035&&h<.065&&Math.abs(fract(HIT.u*2)-.5)<.09)return paint(i,'O',GRAY,L,GRAY,2);
-    return paint(i,h<.02?'_':stripe?'=':' ',stripe?WHITE:BLUE,L, stripe?WHITE:BLUE,1+L*.3);
+    return side(i,t,L,HIT.w,HIT.u+(HIT.face<=2?HIT.v:0));
   };
   part(-.12,0,2.13,FERRY.hw,.005,z,hull);
-  for(let n=0;n<4;n++)part(2.01+n*.055,0,.03,FERRY.hw*(1-n*.13),.01,z+.015,hull);
+  // The bow draws in along a curve, its bulwark a little above the deck.
+  for(let n=0;n<9;n++) {
+    const f=(n+1)/9,u=2.01+n*.027;
+    part(u+.0135,0,.0135,FERRY.hw*(1-.62*f**1.8),.01+f*.02,z+.016+f*.012,(i,t,L)=>HIT.face===6?false:HIT.face===5?paint(i,' ',WHITE,0,WHITE,3+L*.5):side(i,t,L,HIT.w-f*.012,.07));
+  }
+  if(close)for(const e of [-1,1])part(-.12,e*(FERRY.hw+.006),2.13,.006,.094,.104,flatFill(GRAY,.8)); // the rubbing strake
   // Cabin walls: broad uninterrupted window bays with slim mullions. Both
   // inside and outside look through to the real world and the opposite windows.
   const cabin=FERRY_CABIN,innerAft=cabin.aft+cabin.wall,cabinHalf=(cabin.front-innerAft)/2,cabinCenter=(cabin.front+innerAft)/2;
@@ -67834,58 +68073,80 @@ function drawFerry(ship) {
     part(cabinCenter,wallV,cabinHalf,cabin.wall/2,z,z+cabin.height,(i,t,L)=> {
       const u=HIT.u+cabinCenter,h=HIT.w-z;
       const mullion=Math.abs(fract((u+1.03)/.6)-.5)>.48;
-      if(h>.105&&h<.278&&!mullion)return false;
+      if(h>.105&&h<.278&&!mullion)return glazed(i,L,u,h);
       if(HIT.face===(side>0?3:4)&&h>.025&&h<.065)
         return paint(i,text(i,t,'ISLAND BELLE',HIT.u*side,cabinCenter,side*cabin.side,side,0,.045,cabinHalf,.026),WHITE,Math.max(7,L),BLUE,3);
-      const trim=Math.abs(h-.1)<.007||Math.abs(h-.282)<.007;
-      return paint(i,trim?'=':mullion?'|':' ',trim?BRICK:WHITE,Math.max(6,L*.85),h<.095?BLUE:WHITE,h<.095?3:3+day*2);
+      const trim=Math.abs(h-.1)<.007||Math.abs(h-.282)<.007,inside=HIT.face===(side>0?4:3);
+      return paint(i,' ',WHITE,0,trim?BRICK:h<.095?inside?BRICK:BLUE:WHITE,trim?3+L*.2:h<.095?(inside?1.6:2)+L*.2-coveGroove(u,.1,.005,t/projX)*.5:3+L*.42);
     });
   }
   part(cabin.aft+cabin.wall/2,0,cabin.wall/2,cabin.side,z,z+cabin.height,(i,t,L)=> {
     const v=HIT.v,h=HIT.w-z;
     if(Math.abs(v)<cabin.door&&h<.285)return false;
-    if(Math.abs(v)>.17&&Math.abs(v)<.415&&h>.11&&h<.275)return false;
-    return paint(i,Math.abs(Math.abs(v)-.125)<.012?'|':' ',WHITE,Math.max(6,L),WHITE,3+day*2);
+    if(Math.abs(v)>.17&&Math.abs(v)<.415&&h>.11&&h<.275)return glazed(i,L,v,h);
+    const frame=Math.abs(Math.abs(v)-.128)<.008||Math.abs(h-.289)<.005||h<.02;
+    return paint(i,' ',WHITE,0,frame?BRICK:WHITE,frame?2.4+L*.2:3+L*.42);
   });
   // Cream ceiling, recessed lamps, a blue cap and a little raised wheelhouse.
   part(.32,0,1.32,.49,z+.32,z+.34,(i,t,L)=> {
     const lamp=Math.abs(HIT.v)<.025&&Math.abs(fract((HIT.u+.32)*2)-.5)<.15;
-    return paint(i,lamp?'=':fract(HIT.u*20)<.025?'|':' ',lamp?WARM:WHITE,lamp?15:Math.max(7,L*.8),lamp?WARM:WHITE,lamp?10:4);
+    return paint(i,' ',WHITE,0,lamp?WARM:WHITE,lamp?12:3.4+L*.1-coveGroove(HIT.u,.12,.004,t/projX)*.8);
   });
-  part(.32,0,1.34,.505,z+.34,z+.355,flat(BLUE,.8));
-  part(1.88,0,.26,.44,z,z+.37,(i,t,L)=> {
-    if(HIT.w-z>.14&&HIT.w-z<.31&&Math.abs(HIT.v)<.39)return paint(i,' ',CYAN,6,BLUE,2);
-    return paint(i,' ',WHITE,Math.max(6,L),WHITE,4);
-  });
-  part(1.88,0,.28,.46,z+.37,z+.39,flat(WHITE));
-  part(.85,0,.12,.095,z+.355,z+.49,flat(BLUE,.9));
-  part(.85,0,.135,.11,z+.49,z+.51,flat(WHITE));
+  part(.32,0,1.34,.505,z+.34,z+.355,(i,t,L)=>paint(i,' ',WHITE,0,HIT.face===5?GRAY:WHITE,HIT.face===5?2+L*.25:3+L*.5));
+  // The bridge, forward: raked windows all round between white posts, its own little roof.
+  const bridgeWindows=(z0,z1,posts)=>(i,t,L)=> {
+    const across=HIT.face<=2?HIT.v:HIT.u,glass=HIT.face<5&&HIT.w>z0&&HIT.w<z1&&Math.abs(fract(across/posts+.5)-.5)*posts>.006;
+    const sheen=Math.abs(fract(across*2+HIT.w*5)-.5)<.08;
+    return paint(i,' ',WHITE,0,glass?night>.5?WARM:CYAN:WHITE,glass?night>.5?3:1.4+L*.14+(sheen?1.5:0):3+L*.45);
+  };
+  part(1.88,0,.26,.44,z,z+.37,bridgeWindows(z+.15,z+.31,.145));
+  part(1.88,0,.29,.47,z+.37,z+.39,flatFill(ORANGE,1));
+  // On the roof: the upper wheelhouse, the funnel with its band, a boat in chocks along each side, the radar mast.
+  const roof=z+.355;
+  part(1.36,0,.2,.26,roof,roof+.15,bridgeWindows(roof+.055,roof+.125,.13));
+  part(1.36,0,.23,.29,roof+.15,roof+.165,flatFill(ORANGE,1));
+  part(.75,0,.14,.085,roof,roof+.2,(i,t,L)=>{const h=HIT.w-roof;return paint(i,' ',WHITE,0,h>.165?GRAY:h>.075&&h<.135?WHITE:ORANGE,h>.165?.6:h>.075&&h<.135?3+L*.45:1.6+L*.4);});
+  for(const e of [-1,1])part(.75+e*.06,0,.025,.03,roof+.2,roof+.225,flatFill(GRAY,.5));
+  if(near) {
+    for(const e of [-1,1]) {
+      const [ax,ay]=ferryPoint(ship,-.55,e*.36),[bx,by]=ferryPoint(ship,.05,e*.36);
+      drawRod(ax-px,ay-py,roof+.06,bx-px,by-py,roof+.06,.045,(i,t,L)=>paint(i,' ',WHITE,0,HIT.w>roof+.066?WHITE:ORANGE,HIT.w>roof+.066?3+L*.45:2+L*.42));
+      for(const u of [-.5,0]) {
+        part(u,e*.36,.012,.05,roof,roof+.03,flatFill(GRAY,.8));
+        line(u,e*.43,roof,u,e*.43,roof+.13,.005,WHITE,2);line(u,e*.43,roof+.13,u,e*.36,roof+.14,.005,WHITE,2); // davits
+      }
+    }
+    for(const u of [-.75,.35])part(u,0,.07,.07,roof,roof+.035,flatFill(GRAY,1.2)); // vents
+  }
+  line(1.3,0,roof+.165,1.3,0,roof+.36,.007,WHITE,2);
+  { const turn=T*1.7,c=Math.cos(turn)*.09,q=Math.sin(turn)*.09;line(1.3-c,-q,roof+.29,1.3+c,q,roof+.29,.008,WHITE,2.4); }
+  if(night>.3){const [lx,ly]=ferryPoint(ship,1.3,0);dot(lx-px,ly-py,roof+.37,.014,(i)=>paint(i,' ',WHITE,0,WHITE,15));}
   // Railings around the entire open deck and both side promenades. The port
   // gate has its own bar and a gangway only while securely alongside a terminal.
   for(const side of [-1,1]) {
     for(const [u0,u1] of side<0?[[FERRY_DECK.aft,-1.17],[-.79,FERRY_DECK.bow]]:[[FERRY_DECK.aft,FERRY_DECK.bow]]) {
-      for(const h of [.055,.115])line(u0,side*FERRY_DECK.side,z+h,u1,side*FERRY_DECK.side,z+h,.0035);
+      for(const h of close?[.04,.0775,.115]:[.115])line(u0,side*FERRY_DECK.side,z+h,u1,side*FERRY_DECK.side,z+h,h>.1?.0045:.003,WHITE,2);
     }
-    for(let u=FERRY_DECK.aft;u<FERRY_DECK.bow;u+=.36)if(!(side<0&&Math.abs(u+.98)<.2))line(u,side*FERRY_DECK.side,z,u,side*FERRY_DECK.side,z+.115,.0045);
-    line(FERRY_DECK.bow,side*FERRY_DECK.side,z,FERRY_DECK.bow,side*FERRY_DECK.side,z+.115,.0045);
+    if(near)for(let u=FERRY_DECK.aft;u<FERRY_DECK.bow;u+=.36)if(!(side<0&&Math.abs(u+.98)<.2))line(u,side*FERRY_DECK.side,z,u,side*FERRY_DECK.side,z+.115,.0045,WHITE,2);
+    line(FERRY_DECK.bow,side*FERRY_DECK.side,z,FERRY_DECK.bow,side*FERRY_DECK.side,z+.115,.0045,WHITE,2);
   }
-  for(const u of [FERRY_DECK.aft,FERRY_DECK.bow])for(const h of [.055,.115])line(u,-FERRY_DECK.side,z+h,u,FERRY_DECK.side,z+h,.0035);
+  for(const u of [FERRY_DECK.aft,FERRY_DECK.bow])for(const h of [.055,.115])line(u,-FERRY_DECK.side,z+h,u,FERRY_DECK.side,z+h,.0035,WHITE,2);
   if(!ship.stopped)line(-1.17,-.59,z+.11,-.79,-.59,z+.11,.004,YEL,1.2);
   if(ship.stopped) {
     const ramp=ferryGangway(ship);
     const box=boxAt(ramp.x-px,ramp.y-py,ramp.c,ramp.s,ramp.hl,ramp.hw,Math.min(ramp.h0,ramp.h1)-ramp.thickness,Math.max(ramp.h0,ramp.h1));
     box.planes=courierSurfacePlanes(ramp);
-    drawBox(box,(i,t,L)=>paint(i,fract(HIT.u*24)<.07?'=':' ',GRAY,L*.9,GRAY,2+day*2),rayBeveledBay);
+    drawBox(box,(i,t,L)=>paint(i,' ',GRAY,0,GRAY,2+L*.3-coveGroove(HIT.u,.042,.006,t/projX)*1.2),rayBeveledBay);
     for(const side of [-1,1]) {
       const ox=-ramp.s*side*ramp.hw,oy=ramp.c*side*ramp.hw;
-      for(const up of [.055,.11])rod(ramp.a[0]+ox-px,ramp.a[1]+oy-py,ramp.h0+up,ramp.b[0]+ox-px,ramp.b[1]+oy-py,ramp.h1+up,.0035,WHITE,1);
-      for(const [point,h] of [[ramp.a,ramp.h0],[ramp.b,ramp.h1]])rod(point[0]+ox-px,point[1]+oy-py,h,point[0]+ox-px,point[1]+oy-py,h+.11,.004,GRAY,1);
+      for(const up of [.055,.11])cord(ramp.a[0]+ox-px,ramp.a[1]+oy-py,ramp.h0+up,ramp.b[0]+ox-px,ramp.b[1]+oy-py,ramp.h1+up,.0035,WHITE,2);
+      for(const [point,h] of [[ramp.a,ramp.h0],[ramp.b,ramp.h1]])cord(point[0]+ox-px,point[1]+oy-py,h,point[0]+ox-px,point[1]+oy-py,h+.11,.004,WHITE,2);
     }
   }
   // Window seats and the aft deck benches share the same collision records.
   for(let k=0;k<FERRY_SEATS.length;k++) {
     const seat=FERRY_SEATS[k],side=Math.sign(seat.v),base=seat.inside?BLUE:BRICK,b=FERRY_BENCH;
-    part(seat.u,seat.v,b.hl,b.hw,z+b.bottom,z+b.top,flat(base,1.15,'_'));
+    part(seat.u,seat.v,b.hl,b.hw,z+b.bottom,z+b.top,flat(base,1.15));
     part(seat.u,seat.v+side*(b.hw-.004),b.hl,.006,z+b.top,z+b.back,flat(base,1));
     for(const end of [-1,1])part(seat.u+end*(b.hl-.005),seat.v,.005,b.hw,z+b.top,z+.072,flat(GRAY));
     for(const end of [-1,1])for(const across of [-1,1])part(seat.u+end*.055,seat.v+across*.019,.004,.004,z,z+b.bottom,flat(GRAY,.6));
@@ -67896,17 +68157,17 @@ function drawFerry(ship) {
   }
   // Café island: timber facing, brass foot rail, pastry cabinet, espresso
   // machine, cups, menu and a stable barista figure behind the serving edge.
-  part(.68,0,.57,.09,z,z+.099,(i,t,L)=>paint(i,fract(HIT.u*24)<.08?'|':' ',BRICK,Math.max(5,L*.9),BRICK,3));
+  part(.68,0,.57,.09,z,z+.099,(i,t,L)=>paint(i,' ',BRICK,0,BRICK,2+L*.22-coveGroove(HIT.u,.042,.005,t/projX)*.8));
   part(.68,0,.59,.105,z+.099,z+.108,flat(STONE,1.1));
   for(const side of [-1,1])line(.16,side*.13,z+.025,1.2,side*.13,z+.025,.003,YEL,1.2);
   part(.98,0,.12,.065,z+.108,z+.185,flat(GRAY,.95));
-  part(.98,-.067,.09,.005,z+.135,z+.174,(i,t,L)=>paint(i,Math.abs(HIT.u)<.04?'o':'|',WHITE,12,GRAY,3));
+  part(.98,-.067,.09,.005,z+.135,z+.174,(i,t,L)=>paint(i,' ',WHITE,0,GRAY,Math.hypot(Math.abs(HIT.u)-.045,HIT.w-z-.155)<.011?.4:4.5));
   for(const u of [.91,1.02])part(u,-.09,.018,.017,z+.109,z+.13,flat(WHITE,1.15));
   part(.32,0,.15,.08,z+.108,z+.17,(i,t,L)=> {
     if(HIT.face!==5&&HIT.w>z+.119&&HIT.w<z+.16)return false;
-    return paint(i,'-',WHITE,Math.max(6,L),GRAY,3);
+    return paint(i,' ',WHITE,0,GRAY,3+L*.25);
   });
-  for(const u of [.23,.32,.41])part(u,0,.025,.04,z+.11,z+.127,flat(YEL,.9,'o'));
+  for(const u of [.23,.32,.41])part(u,0,.025,.04,z+.11,z+.127,flat(YEL,.9));
   part(.65,0,.1,.015,z+.12,z+.2,(i,t,L)=> {
     const side=HIT.face===3?1:-1;
     return paint(i,HIT.face===3||HIT.face===4?text(i,t,'CAFE',HIT.u*side,.65,side*.015,side,0,.17,.1):' ',WARM,13,BLUE,3);
@@ -67916,12 +68177,14 @@ function drawFerry(ship) {
   // Destination display faces into the lounge above the serving counter.
   part(1.62,0,.012,.3,z+.235,z+.297,(i,t,L)=> {
     const text=ship.stopped?'AT '+FERRY_STOPS[ship.stop].name:'NEXT '+FERRY_STOPS[ship.next].name;
-    const side=HIT.face===2?1:-1,[x,y]=ferryPoint(ship,1.62-side*.012,0),word=text.toUpperCase(),width=Math.min(.027,.54/(word.length+1));
+    const side=HIT.face===2?1:-1,[x,y]=ferryPoint(ship,1.62-side*.012,0),word=text.toUpperCase(),width=Math.min(.04,.57/(word.length+1));
     return paint(i,HIT.face<=2?worldText(word,HIT.v*side,HIT.w,t,i,x-px,y-py,z+.266,-ship.s*side,ship.c*side,width,.038):' ',YEL,13,BLACK,1);
   });
   // A lifebuoy and flag make the open deck recognisable from the water.
-  part(-1.65,.595,.075,.006,z+.03,z+.11,(i,t,L)=>paint(i,Math.abs(HIT.u)<.045&&HIT.w>z+.045&&HIT.w<z+.09?' ':'O',ORANGE,Math.max(7,L),WHITE,3));
-  line(-2.02,0,z,-2.02,0,z+.38,.0045,GRAY,1.1);
+  part(-1.65,.595,.075,.006,z+.03,z+.11,(i,t,L)=>{
+    const dw=HIT.w-(z+.07),r=Math.hypot(HIT.u,dw);if(r>.04||r<.02)return false; // (a ring, quartered white)
+    const white=Math.abs(fract(Math.atan2(dw,HIT.u)/TAU*4+.5)-.5)<.14;return paint(i,' ',WHITE,0,white?WHITE:RED,3.5+L*.4);});
+  line(-2.02,0,z,-2.02,0,z+.38,.0045,WHITE,2);
   { // the flag: streaming aft under way, with the wind at the pier (cloth.js)
     const [wx,wy]=clothWindDir(),fx=ship.stopped?wx:-ship.c,fy=ship.stopped?wy:-ship.s;
     drawFlag(vx+ship.c*-2.02,vy+ship.s*-2.02,z+.29,z+.37,fx,fy,.15,ship.c*3,(i,t,L,along)=>{
@@ -67932,13 +68195,23 @@ function drawFerryTerminal(stop) {
   const position=ferrySignPosition(stop),[x,y]=R(...position);if(Math.hypot(x,y)>vis)return;
   const ship=nextFerry(stop),wait=ship.wait<.1?'BOARDING':`IN ${Math.ceil(ship.wait)}S`;
   const base=outdoorGroundHeight(...position);
-  drawBox(boxAt(x,y,1,0,.03,.03,base,base+.008),(i,t,L)=>{BG[i]=C(GRAY,2+L*.2);set(i,' ',C(GRAY,L));return true;});
-  rod(x,y,base+.006,x,y,base+.26,.007,GRAY,1.1);
+  const steel=(i,t,L)=>{BG[i]=C(GRAY,1.5+L*.3);set(i,' ',0);return true;};
+  drawBox(boxAt(x-.24,y,1,0,.03,.03,base,base+.008),steel);
   drawBox(boxAt(x,y,1,0,.3,.025,base+.16,base+.26),(i,t,L)=>{
     const upper=HIT.w>base+.212,text=upper?'ISLAND FERRY':wait;
-    const side=HIT.face===3?1:-1;
-    BG[i]=C(BLUE,3);set(i,HIT.face===3||HIT.face===4?worldText(text,HIT.u*side,HIT.w,t,i,x,y+side*.025,base+(upper ? .235 : .185),side,0,Math.min(.027,.54/(text.length+1)),.035):' ',C(upper?WHITE:YEL,13));return true;
+    const side=HIT.face===3?1:-1,frame=Math.abs(HIT.u)>.292||HIT.w<base+.166||HIT.w>base+.254;
+    BG[i]=frame?C(WHITE,3+L*.4):Math.abs(HIT.w-base-.212)<.002?C(ORANGE,6):C(BLUE,upper?3:1.4);
+    set(i,HIT.face===3||HIT.face===4?worldText(text,HIT.u*side,HIT.w,t,i,x,y+side*.025,base+(upper ? .233 : .189),side,0,Math.min(.04,.57/(text.length+.5)),.041):' ',C(upper?WHITE:YEL,13));return true;
   });
+  // Two posts, a cap that lights the board from above, and on the lower bar a lifebuoy beside the timetable.
+  for(const e of [-1,1])cord(x+e*.24,y,base+.006,x+e*.24,y,base+.275,.008,GRAY,2);
+  drawBox(boxAt(x+.24,y,1,0,.03,.03,base,base+.008),steel);
+  drawBox(boxAt(x,y,1,0,.325,.05,base+.275,base+.285),(i,t,L)=>{BG[i]=HIT.face===6&&night>.3?C(WARM,11):C(ORANGE,1.6+L*.42);set(i,' ',0);return true;});
+  cord(x-.24,y,base+.13,x+.24,y,base+.13,.004,GRAY,2);
+  drawBox(boxAt(x-.1,y,1,0,.05,.006,base+.055,base+.15),(i,t,L)=>{const d=HIT.w-base,line=d<.125&&coveGroove(d,.014,.005,t/projY)>.5&&Math.abs(HIT.u)<.04;
+    BG[i]=Math.abs(HIT.u)>.045||d>.144||d<.06?C(GRAY,2):d>.128?C(BLUE,4):C(WHITE,line?3:6+L*.2);set(i,' ',0);return true;});
+  drawBox(boxAt(x+.12,y,1,0,.04,.008,base+.06,base+.14),(i,t,L)=>{const w=HIT.w-base-.1,r=Math.hypot(HIT.u,w);if(r>.04||r<.021)return false;
+    BG[i]=C(Math.abs(fract(Math.atan2(w,HIT.u)/TAU*4+.5)-.5)<.14?WHITE:RED,3.5+L*.4);set(i,' ',0);return true;});
 }
 function drawFerries() {
   if(!FERRY.cycle)return;

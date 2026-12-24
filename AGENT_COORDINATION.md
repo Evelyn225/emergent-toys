@@ -168,6 +168,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   view are built at load; add yours there). core.js's `mod` skips the `%` round whole numbers and must stay the same as
   it to the last bit (steering and crash ties hang on it); `drawBox` works out a plain box's sides once a column, so a
   change to `rayBox` goes in both. `test/city-fast-paths.test.cjs` holds both to the plain versions.
+- **Shop doors (Claude):** owns `city/shop-doors.js`. `makeRoom` gives any room with a pair of 'D' cells in its front or back
+  wall glazed doors (`r.shopDoors`), and `roomWall` shows the street through them (`shopDoorGlass`). A room with an entrance
+  of its own sets `def.doorWall`, or goes in `SHOP_DOOR_OWN`; the frame's colour is in `SHOP_DOOR_LOOK`. The models still
+  needing work are listed at the end of `city/3D-MODELS-TODO.md`: tick one there when you take it.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
