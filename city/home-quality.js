@@ -75,6 +75,7 @@ function homeRayWorktop(ox,oy,oz,rx,ry,rz,b) {
   const t=rayBeveledBay(ox,oy,oz,rx,ry,rz,b);if(t<0)return t;
   const n=b.normals[HIT.face];HIT.nx=b.c*n[0]-b.s*n[1];HIT.ny=b.s*n[0]+b.c*n[1];HIT.nz=n[2];return t;
 }
+homeRayWorktop.inBox = true;
 function FERN_KITCHEN(r) {
   const planes=[[1,0,0,1.77,1],[-1,0,0,1.77,2],[0,1,0,.42,3],[0,-1,0,.42,4],[0,0,1,.95,5],[0,0,-1,-.88,6],
     [1,0,1,2.695,7],[-1,0,1,2.695,8],[0,1,1,1.345,9],[0,-1,1,1.345,10]];

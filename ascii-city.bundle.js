@@ -5768,11 +5768,11 @@ function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
   const u = qx * b.c + qy * b.s, v = -qx * b.s + qy * b.c;
   const du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
   let enter = 0, leave = Infinity, face = 0;
-  for (const [nx, ny, nz, limit, f] of b.planes) {
-    const dist = limit - nx * u - ny * v - nz * oz, speed = nx * du + ny * dv + nz * rz;
+  for (let k = 0; k < b.planes.length; k++) {
+    const p = b.planes[k], nx = p[0], ny = p[1], nz = p[2], dist = p[3] - nx * u - ny * v - nz * oz, speed = nx * du + ny * dv + nz * rz;
     if (Math.abs(speed) < 1e-10) { if (dist < 0) return -1; continue; }
     const t = dist / speed;
-    if (speed < 0 && t > enter) { enter = t; face = f; } else if (speed > 0) leave = Math.min(leave, t);
+    if (speed < 0 && t > enter) { enter = t; face = p[4]; } else if (speed > 0) leave = Math.min(leave, t);
     if (enter > leave) return -1;
   }
   if (enter < 0.01 || leave < 0) return -1;
@@ -22794,6 +22794,7 @@ function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
   }
   return -1;
 }
+rayFoliage.inBox = true;
 // how light the leaf just hit is, of 1: by which way it faces, how deep in it lies and a little of its own
 const foliageLight = () => (.72 + .34 * HIT.nz + (HIT.leaf - .5) * .5) * (1 - .62 * HIT.deep);
 const FOLIAGE_FALL = [YEL, ORANGE, ORANGE, RED];
@@ -23256,6 +23257,7 @@ function rayCopperDrum(ox, oy, oz, rx, ry, rz, b) {
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
   return entry;
 }
+rayCopperDrum.inBox = true;
 // Low copper crowns on dressed drums, with quiet patina panels and narrow standing seams.
 // drawBox bounds the actual vertical silhouette, avoiding full-screen ray tests for roofs high above the camera.
 function drawCopperDome(vx, vy, base, radius, height, supportBase = base) {
@@ -27474,15 +27476,41 @@ function homeOutdoorRay(i, rx, ry) {
   const at = px < b.x0 - 1 && rx > 0 ? (b.x0 - 1 - px) / rx : 0;
   return homeCityView(i, e.x1 + (px + rx * at - b.x0 + 1) / 10, (e.y0 + e.y1) / 2 + (py + ry * at - room.H / 2) / 10, e.up + (eye + vz * at) / 10, rx, ry, vz);
 }
-function homeCityView(i, x, y, z, vx, vy, vz) {
+// The buildings along one such ray, nearest first: [how far it goes in, how far it comes out, cell, through a north or south
+// side]. Everything in a column of the screen looks out along the same one, so it's only followed the once.
+const CITY_RAY = { key: [], hits: [], n: 0, end: 0 };
+function cityRay(x, y, vx, vy) {
+  const R = CITY_RAY, k = R.key;
+  if (k[0] === x && k[1] === y && k[2] === vx && k[3] === vy && k[4] === T) return R;
+  k[0] = x; k[1] = y; k[2] = vx; k[3] = vy; k[4] = T; R.n = 0;
   let mx = Math.floor(x), my = Math.floor(y), t = 0, side = false;
   const sx = vx < 0 ? -1 : 1, sy = vy < 0 ? -1 : 1, stepx = Math.abs(1 / vx), stepy = Math.abs(1 / vy);
   let tx = (vx < 0 ? x - mx : mx + 1 - x) * stepx, ty = (vy < 0 ? y - my : my + 1 - y) * stepy;
-  const ground = vz < -1e-6 ? -z / vz : Infinity;
-  for (let k = 0; k < 80 && t < 32; k++) {
-    const next = Math.min(tx, ty), cell = idx(mx, my), height = map[cell], hz = z + vz * t;
-    const roof = height && vz < 0 ? (height - z) / vz : Infinity;
-    if (height && (hz > 0 && hz < height || roof >= t && roof < next)) {
+  for (let j = 0; j < 80 && t < 32; j++) {
+    const next = Math.min(tx, ty), cell = idx(mx, my);
+    if (map[cell]) { const h = R.hits[R.n] ||= [0, 0, 0, false]; h[0] = t; h[1] = next; h[2] = cell; h[3] = side; R.n++; }
+    R.end = next;
+    if (tx < ty) { t = tx; tx += stepx; mx += sx; side = false; } else { t = ty; ty += stepy; my += sy; side = true; }
+  }
+  return R;
+}
+function homeCityView(i, x, y, z, vx, vy, vz) {
+  const ray = cityRay(x, y, vx, vy), ground = vz < -1e-6 ? -z / vz : Infinity;
+  for (let k = 0; k <= ray.n; k++) {
+    const last = k === ray.n, t = last ? ray.end : ray.hits[k][0];
+    if (ground < t) {
+      const wx = x + vx * ground, wy = y + vy * ground, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
+      if(seaAt(wx,wy)&&!onPier(wx,wy)) {
+        BG[i]=C(BLUE,1+day*6);
+        return set(i,noise(wx*2+T*.2,wy*2,91)>.6?'~':' ',C(CYAN,3+day*6));
+      }
+      BG[i] = C(road ? GRAY : GREEN, 1 + day * 4);
+      return set(i, road && Math.abs(fract(road === 1 ? wx : wy) - 0.5) < 0.04 ? '-' : ' ', C(YEL, day * 8));
+    }
+    if (last) break;
+    const next = ray.hits[k][1], cell = ray.hits[k][2], side = ray.hits[k][3], height = map[cell], hz = z + vz * t;
+    const roof = vz < 0 ? (height - z) / vz : Infinity;
+    if (hz > 0 && hz < height || roof >= t && roof < next) {
       const top = hz >= height, depth = top ? roof : t, wx = x + vx * depth, wy = y + vy * depth;
       const stone = STY[cell] === 24 || STY[cell] === 25, base = stone ? STONE : FACADE_BG[STY[cell]] ?? BRICK;
       const light = (0.25 + day * 0.75) * (side ? 0.8 : 1) * Math.max(0.35, 1 - depth / 40), along = side ? wx : wy;
@@ -27495,16 +27523,6 @@ function homeCityView(i, x, y, z, vx, vy, vz) {
       }
       return set(i, top ? fract(wx * 6 + wy * 4) < 0.08 ? '/' : ' ' : floor < 0.1 ? '=' : ' ', C(stone ? WHITE : base, light * 9));
     }
-    if (ground < next) {
-      const wx = x + vx * ground, wy = y + vy * ground, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
-      if(seaAt(wx,wy)&&!onPier(wx,wy)) {
-        BG[i]=C(BLUE,1+day*6);
-        return set(i,noise(wx*2+T*.2,wy*2,91)>.6?'~':' ',C(CYAN,3+day*6));
-      }
-      BG[i] = C(road ? GRAY : GREEN, 1 + day * 4);
-      return set(i, road && Math.abs(fract(road === 1 ? wx : wy) - 0.5) < 0.04 ? '-' : ' ', C(YEL, day * 8));
-    }
-    if (tx < ty) { t = tx; tx += stepx; mx += sx; side = false; } else { t = ty; ty += stepy; my += sy; side = true; }
   }
   // the sky, as outdoors (city-render.js skyCell): cyan to blue by day, grey in rain or fog, gold low down at dusk, navy
   // at night with the city's glow along the horizon
@@ -35011,6 +35029,7 @@ const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + 
 // A real 3D box: every screen cell its outline could cover casts its ray at it (rayBox), so it looks right from any
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
+// (intersect: another shape inside the box. With .inBox set it never pokes out, so rays that miss the box can be left out)
 function drawBox(b, shade, intersect = rayBox) {
   const homeLight=mode==='room'&&room?.homeBaseLight?room.def.light/room.homeBaseLight:1;
   // A box crossing the camera's near plane otherwise tests every screen cell, even when entirely off to one side.
@@ -35041,10 +35060,12 @@ function drawBox(b, shade, intersect = rayBox) {
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
-  const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
+  const clipColumn = intersect.inBox ? r1 - r0 >= 3 : (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
+  const clip = intersect.inBox ? { ...b, hl: b.hl + 1e-6, hw: b.hw + 1e-6 } : b; // (a hair wider: a ray that just grazes a round one still counts)
   // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
   // as rayBox would) and each row has only the top and bottom to do
   const plain = intersect === rayBox, lu = plain ? (0 - b.x) * b.c + (0 - b.y) * b.s : 0, lv = plain ? -(0 - b.x) * b.s + (0 - b.y) * b.c : 0;
+  const Z = ZB, B = BG, wide = cols, mid = hor, high0 = eye, down = projY, seen = vis; // (held here, as in gridColumns)
   for (let c = c0; c < c1; c++) {
     const cx = 2 * (c + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
     let low = r0, high = r1, columnNear = near, du = 0, dv = 0, sideMin = -Infinity, sideMax = Infinity, sideFace = 0;
@@ -35063,7 +35084,7 @@ function drawBox(b, shade, intersect = rayBox) {
     if (clipColumn) {
       // Clip the vertical silhouette at this column's actual horizontal entry
       // and exit, rather than casting through the whole projected rectangle.
-      const span = rayBoxColumn(rx, ry, b);
+      const span = rayBoxColumn(rx, ry, clip);
       if (!span) continue;
       const t0 = Math.max(.01, span.tmin), t1 = Math.min(vis, span.tmax);
       if (t1 < t0) continue;
@@ -35072,27 +35093,27 @@ function drawBox(b, shade, intersect = rayBox) {
       columnNear = Math.max(columnNear, span.tmin);
     }
     for (let r = low; r < high; r++) {
-      const i = r * cols + c;
+      const i = r * wide + c;
       if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
-      if (ZB[i] <= columnNear) continue;
+      if (Z[i] <= columnNear) continue;
       let t;
       if (plain) {
-        const rz = (hor - r - 0.5) / projY; let tmax = sideMax, face = sideFace; t = sideMin;
-        if (Math.abs(rz) < 1e-12) { if (!(eye >= b.z0 && eye <= b.z1)) continue; }
+        const rz = (mid - r - 0.5) / down; let tmax = sideMax, face = sideFace; t = sideMin;
+        if (Math.abs(rz) < 1e-12) { if (!(high0 >= b.z0 && high0 <= b.z1)) continue; }
         else {
-          let t1 = (b.z0 - eye) / rz, t2 = (b.z1 - eye) / rz, f1 = 6; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 5; }
+          let t1 = (b.z0 - high0) / rz, t2 = (b.z1 - high0) / rz, f1 = 6; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 5; }
           if (t1 > t) { t = t1; face = f1; } if (t2 < tmax) tmax = t2;
           if (!(t <= tmax)) continue;
         }
-        if (t < 0.01 || t >= ZB[i] || t > vis) continue;
-        HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = eye + rz * t;
-      } else t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
-      if (t < 0 || t >= ZB[i] || t > vis) continue;
-      const bg = BG[i]; BG[i] = BG_UNSET;
-      const drew = shade(i, t, (1 - t / vis) * 15 * amb * homeLight);
-      if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
-      if (drew) { ZB[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
+        if (t < 0.01 || t >= Z[i] || t > seen) continue;
+        HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
+      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b);
+      if (t < 0 || t >= Z[i] || t > seen) continue;
+      const bg = B[i]; B[i] = BG_UNSET;
+      const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);
+      if (B[i] === BG_UNSET) B[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
+      if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
   }
 }
@@ -35131,11 +35152,13 @@ function drawDeck(x, rx, ry, t0, t1) {
 function gridColumns(W, city, x0, x1, mask) {
   if (city && FIRES.length) fireGlowPrepare();
   WH.live = true;
+  const Z = ZB, B = BG, flat = FL, wide = cols, tall = rows, mid = hor, whole = !mask && x0 === 0 && x1 === cols; // (held here: they're read for every cell, and globals are slower)
+  if (whole) { B.fill(NONE); NOGLOW.fill(0); Z.fill(-1); }
   for (let x = x0; x < x1; x++) {
     if(mask&&!mask.columns[x])continue;
     const cx = 2 * (x + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
     const cx2 = cx + 2 / cols, rx2 = dx - dy * tf * cx2, ry2 = dy + dx * tf * cx2; // next column's ray
-    for (let r = 0; r < rows; r++) { const i = r * cols + x; BG[i] = NONE; NOGLOW[i] = 0; ZB[i] = mask&&!mask.cells[i]?0:-1; } // masked pixels are already occluded at the camera
+    if (!whole) for (let r = 0; r < tall; r++) { const i = r * wide + x; B[i] = NONE; NOGLOW[i] = 0; Z[i] = mask&&!mask.cells[i]?0:-1; } // masked pixels are already occluded at the camera
     // DDA through the grid, front to back; `clip` = lowest row not yet covered
     // Grid surfaces and later 3D props share the same cell-centre rays and row bounds.
     // The el deck is a box over the middle of its street (y in EL_Y0..EL_Y1, z in EL_BOT..EL_TOP), narrower than a cell
@@ -35191,17 +35214,17 @@ function gridColumns(W, city, x0, x1, mask) {
       const wcS = (side ? px + rx * d : py + ry * d) + (uS - u) * (side ? (ry > 0 ? -1 : 1) : (rx > 0 ? 1 : -1));
       WH.wc = side ? px + rx * d : py + ry * d; WH.dn = Math.abs(side ? ry * d : rx * d) || 1e-4; WH.sl = (side ? rx * d : ry * d) / WH.dn; WH.off = uS - u; WH.col = x; WH.uw = side ? (ry > 0 ? -1 : 1) : rx > 0 ? 1 : -1; // (for things seen through glass, and signs: screen.js)
       for (let r = top; r < bot; r++) {
-        const i = r * cols + x;
-        if (holes && ZB[i] >= 0) continue;
-        const surfaceDepth = W.wall(i, uS, uStep, eye + (hor - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, wcS);
+        const i = r * wide + x;
+        if (holes && Z[i] >= 0) continue;
+        const surfaceDepth = W.wall(i, uS, uStep, eye + (mid - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, wcS);
         // A canopy can replace a farther wall sample: keep the surface's forward ray depth.
-        ZB[i] = typeof surfaceDepth === 'number' && surfaceDepth > 0 ? surfaceDepth : d; FL[i] = 0;
+        Z[i] = typeof surfaceDepth === 'number' && surfaceDepth > 0 ? surfaceDepth : d; flat[i] = 0;
       }
       clip = Math.min(clip, top);
     }
     if (deckDue) { drawDeck(x, rx, ry, te, Math.min(tx, vis)); holes = true; } // nothing at all was in front of it
     // sky / floor only where no wall or roof landed: shading them first and painting over was most of the cell work
-    for (let r = 0; r < rows; r++) { const i = r * cols + x; if (ZB[i] < 0) (r < hor ? W.sky : W.floor)(i, r, x, rx, ry); }
+    for (let r = 0, i = x; r < tall; r++, i += wide) if (Z[i] < 0) (r < mid ? W.sky : W.floor)(i, r, x, rx, ry);
   }
   WH.live = false;
 }
@@ -35245,7 +35268,7 @@ function render(dt,sceneOnly=false,mask=null) {
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
   drawAirShadows(); // (under a car in the air: stunt-ui.js)
-  if (city) farBlocks();
+  farBlocks();
   try { W.sprites(); } finally { FAR.on = null; }
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawHouseDoor(); // (house-door.js)
@@ -36099,21 +36122,64 @@ function roomPools() {
   if (!settings.roomPools || !room || homeRecord(room)) return;
   const S = roomLightSources();
   if (!S.length) return;
-  const lit = S.filter(s => s.on()), base = 0.38, reach2 = 1.35 * 1.35; // (how dim far from any lamp; a pool's size, metres)
-  for (let i = 0, n = cols * rows; i < n; i++) {
-    const t = ZB[i];
-    if (!(t > 0 && t < 40)) continue;
-    const c = i % cols, r = i / cols | 0, cx = 2 * (c + 0.5) / cols - 1;
-    const x = px + (dx - dy * tf * cx) * t, y = py + (dy + dx * tf * cx) * t, z = eye + (hor - r - 0.5) * t / projY;
-    let e = base;
-    for (const s of lit) { const ex = x - s.x, ey = y - s.y, ez = (z - s.z) * 0.8, q = 1 + (ex * ex + ey * ey + ez * ez) / reach2; e += s.i * 0.75 / (q * q); } // (falls off fast: a pool, not a wash)
-    const k = Math.min(1.3, e);
-    if (Math.abs(k - 1) < 0.04) continue;
-    const bg = BG[i];
-    if (bg !== NONE && !roomPoolLamp(bg)) BG[i] = roomPoolShade(bg, k);
-    const col = COL[i];
-    if (CH[i] && CH[i] !== ' ' && !roomPoolLamp(col)) COL[i] = roomPoolShade(col, k);
+  const lit = S.filter(s => s.on()), reach2 = 1.35 * 1.35; // (a pool's size, metres)
+  const n = lit.length, at = new Float64Array(n * 4), { rx, ry } = roomRays(), scale = projY, W = room.W, H = room.H;
+  const Z = ZB, B = BG, G = CH, K = COL, wide = cols, ox = px, oy = py, oz = eye, mid = hor; // (held here: it's all read for every cell)
+  lit.forEach((s, j) => { at[j * 4] = s.x; at[j * 4 + 1] = s.y; at[j * 4 + 2] = s.z; at[j * 4 + 3] = s.i * 0.75 * reach2 * reach2; });
+  const all = { js: lit.map((_, j) => j * 4), rest: 0 }, map = n > POOL_NEAR.few ? poolNear(at, n, reach2) : null;
+  // how lit it is t away in column c, row r. (It falls off fast: a pool, not a wash)
+  const light = (c, r, t) => {
+    const x = ox + rx[c] * t, y = oy + ry[c] * t, z = oz + (mid - r - 0.5) * t / scale;
+    const { js, rest } = map && x >= 0 && y >= 0 && x < W && y < H ? map[(y | 0) * W + (x | 0)] : all;
+    let e = 0.38 + rest; // (how dim far from any lamp)
+    for (let k = 0; k < js.length; k++) { const j = js[k], ex = x - at[j], ey = y - at[j + 1], ez = (z - at[j + 2]) * 0.8, q = reach2 + ex * ex + ey * ey + ez * ez; e += at[j + 3] / (q * q); }
+    return e;
+  };
+  // It changes slowly along a wall or a floor, so it's worked out every fourth column and blended between, wherever what's
+  // there is all one surface
+  const every = 4;
+  for (let r = 0; r < rows; r++) {
+    const row = r * wide; let c0 = 0, t0 = Z[row], e0 = t0 > 0 && t0 < 40 ? light(0, r, t0) : 0;
+    while (c0 < wide) {
+      const c1 = Math.min(c0 + every, wide - 1), t1 = Z[row + c1], e1 = c1 > c0 && t1 > 0 && t1 < 40 ? light(c1, r, t1) : 0, end = c1 > c0 ? c1 : wide;
+      for (let c = c0; c < end; c++) {
+        const i = row + c, t = Z[i];
+        if (!(t > 0 && t < 40)) continue;
+        const f = c1 > c0 ? (c - c0) / (c1 - c0) : 0, e = !f ? e0 : e0 && e1 && Math.abs(t0 + (t1 - t0) * f - t) < t * 0.01 ? e0 + (e1 - e0) * f : light(c, r, t);
+        const k = Math.min(1.3, e);
+        if (Math.abs(k - 1) < 0.04) continue;
+        const bg = B[i];
+        if (bg !== NONE && !roomPoolLamp(bg)) B[i] = roomPoolShade(bg, k);
+        const ch = G[i];
+        if (!ch || ch === ' ') continue;
+        const col = K[i];
+        if (!roomPoolLamp(col)) K[i] = roomPoolShade(col, k);
+      }
+      c0 = end; t0 = t1; e0 = e1;
+    }
   }
+}
+// With a lot of lamps, the ones near each square metre of floor (`js`, where they are in `at`), and what the rest add up to
+// in the middle of it. From 8 m off a lamp adds under a thousandth, so that's near enough for all of the square
+const POOL_NEAR = { few: 8, far: 8 };
+function poolNear(at, n, reach2) {
+  const map = [];
+  for (let y = 0; y < room.H; y++) for (let x = 0; x < room.W; x++) {
+    const js = []; let rest = 0;
+    for (let j = 0; j < n * 4; j += 4) {
+      const ex = x + .5 - at[j], ey = y + .5 - at[j + 1], ez = (at[j + 2] - 1.2) * .8, q = reach2 + ex * ex + ey * ey + ez * ez;
+      if (Math.max(Math.abs(ex) - .5, 0) ** 2 + Math.max(Math.abs(ey) - .5, 0) ** 2 < POOL_NEAR.far ** 2) js.push(j); else rest += at[j + 3] / (q * q);
+    }
+    map.push({ js, rest });
+  }
+  return map;
+}
+// which way each column of the screen looks
+const ROOM_RAYS = { rx: new Float64Array(0), ry: new Float64Array(0) };
+function roomRays() {
+  if (ROOM_RAYS.rx.length !== cols) { ROOM_RAYS.rx = new Float64Array(cols); ROOM_RAYS.ry = new Float64Array(cols); }
+  for (let c = 0; c < cols; c++) { const cx = 2 * (c + 0.5) / cols - 1; ROOM_RAYS.rx[c] = dx - dy * tf * cx; ROOM_RAYS.ry[c] = dy + dx * tf * cx; }
+  return ROOM_RAYS;
 }
 // a colour k times as bright, in its own base (WET's top shade would be NONE: it stops one short)
 const roomPoolShade = (c, k) => (c & 0xf0) | Math.max(0, Math.min(c >> 4 === WET ? 14 : 15, Math.round((c & 15) * k)));
@@ -36142,11 +36208,11 @@ function tvGlow() {
   // the picture's brightness and colour wander, with a cut now and then
   const cut = Math.floor(T * 0.45), pulse = 0.62 + 0.25 * Math.sin(T * 2.3 + cut) + 0.13 * Math.sin(T * 7.1);
   const tint = hash(cut, 7, 3411) < 0.35 ? CYAN : BLUE, R2 = 3.2 * 3.2;
-  for (let i = 0, n = cols * rows; i < n; i++) {
+  const { rx, ry } = roomRays();
+  for (let row = 0, i = 0; row < rows; row++) for (let c = 0; c < cols; c++, i++) {
     const t = ZB[i];
     if (!(t > 0 && t < 30)) continue;
-    const c = i % cols, row = i / cols | 0, cx = 2 * (c + 0.5) / cols - 1;
-    const x = px + (dx - dy * tf * cx) * t, y = py + (dy + dx * tf * cx) * t, z = eye + (hor - row - 0.5) * t / projY;
+    const x = px + rx[c] * t, y = py + ry[c] * t, z = eye + (hor - row - 0.5) * t / projY;
     if (x < -0.05 || y < -0.05 || x > room.W + 0.05 || y > room.H + 0.05) continue; // (only in the room: not the view out of its window)
     let g = 0;
     for (const s of S) {
@@ -57741,16 +57807,17 @@ function coveRayRounded(ox,oy,oz,rx,ry,rz,b) {
   const qx=ox-b.x,qy=oy-b.y,u0=qx*b.c+qy*b.s,v0=-qx*b.s+qy*b.c;
   const du=rx*b.c+ry*b.s,dv=-rx*b.s+ry*b.c,zc=(b.z0+b.z1)/2,hh=(b.z1-b.z0)/2;
   let enter=.01,leave=Infinity;
-  for(const [o,d,h]of [[u0,du,b.hl],[v0,dv,b.hw],[oz-zc,rz,hh]]) {
+  for(let k=0;k<3;k++) {
+    const o=k===0?u0:k===1?v0:oz-zc,d=k===0?du:k===1?dv:rz,h=k===0?b.hl:k===1?b.hw:hh;
     if(Math.abs(d)<1e-10){if(Math.abs(o)>h)return -1;continue;}
     const a=(-h-o)/d,z=(h-o)/d;enter=Math.max(enter,Math.min(a,z));leave=Math.min(leave,Math.max(a,z));
   }
   if(enter>leave)return -1;
-  const radius=b.round,speed=Math.hypot(rx,ry,rz);
+  const radius=b.round,speed=Math.sqrt(rx*rx+ry*ry+rz*rz); // (Math.hypot is several times slower, and this is run for every cell)
   for(let t=enter,n=0;n<32&&t<=leave+.00001;n++) {
     const u=u0+du*t,v=v0+dv*t,w=oz+rz*t;
     const x=Math.abs(u)-b.hl+radius,y=Math.abs(v)-b.hw+radius,z=Math.abs(w-zc)-hh+radius;
-    const ax=Math.max(x,0),ay=Math.max(y,0),az=Math.max(z,0),len=Math.hypot(ax,ay,az);
+    const ax=Math.max(x,0),ay=Math.max(y,0),az=Math.max(z,0),len=Math.sqrt(ax*ax+ay*ay+az*az);
     const dist=len+Math.min(Math.max(x,y,z),0)-radius;
     if(dist<Math.max(.00015,b.round*.015,t/projX*.12)) {
       let nx=0,ny=0,nz=0;
@@ -57764,6 +57831,7 @@ function coveRayRounded(ox,oy,oz,rx,ry,rz,b) {
   }
   return -1;
 }
+coveRayRounded.inBox=true; // (drawBox: it never pokes out of its box)
 function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
   const b={...boxAt(x,y,c,s,hl,hw,z0,z1),round:Math.min(r,hl*.98,hw*.98,(z1-z0)*.49)};
   drawBox(b,(i,t,L)=>typeof material==='function'?material(i,t,L):material==='wood'?coveTimber(i,HIT.u,HIT.v+HIT.w,L,t,HIT.nx,HIT.ny,HIT.nz,seed):coveMetal(i,L,HIT.nx,HIT.ny,HIT.nz,material),coveRayRounded);
@@ -57773,10 +57841,10 @@ function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
 function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
   const x=ox-b.x,y=oy-b.y;let best=Infinity,segment=-1,hitNx=0,hitNy=0,hitNz=0;
   for(let k=1;k<b.profile.length;k++) {
-    const [za,ra]=b.profile[k-1],[zb,rb]=b.profile[k],dz=zb-za;
+    const p=b.profile[k-1],q0=b.profile[k],za=p[0],ra=p[1],zb=q0[0],rb=q0[1],dz=zb-za;
     if(Math.abs(dz)<1e-9) {
       if(Math.abs(rz)<1e-10)continue;
-      const t=(za-oz)/rz,r=Math.hypot(x+rx*t,y+ry*t);
+      const t=(za-oz)/rz,r=Math.sqrt((x+rx*t)**2+(y+ry*t)**2);
       if(t>.01&&t<best&&r>=Math.min(ra,rb)-1e-8&&r<=Math.max(ra,rb)+1e-8){best=t;segment=k;hitNx=hitNy=0;hitNz=ra>rb?1:-1;}
       continue;
     }
@@ -57788,11 +57856,11 @@ function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
     const error=8*Number.EPSILON*(Math.abs(q*q)+Math.abs(4*a*cc));
     if(disc < -error)continue;
     const root=Math.sqrt(Math.abs(disc)<=error?0:disc),stable=-.5*(q+(q<0?-root:root));
-    const roots=Math.abs(a)<1e-10?(Math.abs(q)>1e-10?[-cc/q]:[]):stable?[stable/a,cc/stable]:[-q/(2*a)];
-    for(const t of roots) {
-      const z=oz+rz*t;
+    const flat=Math.abs(a)<1e-10,roots=flat?(Math.abs(q)>1e-10?1:0):stable?2:1;
+    for(let j=0;j<roots;j++) {
+      const t=flat?-cc/q:stable?(j?cc/stable:stable/a):-q/(2*a),z=oz+rz*t;
       if(t<=.01||t>=best||z<Math.min(za,zb)-1e-8||z>Math.max(za,zb)+1e-8)continue;
-      const u=x+rx*t,v=y+ry*t,r=Math.hypot(u,v),n=Math.hypot(1,slope),sign=Math.sign(dz);
+      const u=x+rx*t,v=y+ry*t,r=Math.sqrt(u*u+v*v),n=Math.sqrt(1+slope*slope),sign=Math.sign(dz);
       best=t;segment=k;
       if(r<1e-10){hitNx=hitNy=0;hitNz=Math.sign(-slope*sign);}
       else {hitNx=u/r/n*sign;hitNy=v/r/n*sign;hitNz=-slope/n*sign;}
@@ -57803,6 +57871,7 @@ function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
   HIT.nx=hitNx;HIT.ny=hitNy;HIT.nz=hitNz;HIT.face=hitNz>.9?5:hitNz<-.9?6:0;
   return best;
 }
+coveRayLathe.inBox=true;
 function coveLathe(x,y,z,profile,shade) {
   const points=profile.map(([h,r])=>[h+z,r]),r=Math.max(...points.map(p=>p[1]));
   drawBox({...boxAt(x,y,1,0,r,r,Math.min(...points.map(p=>p[0])),Math.max(...points.map(p=>p[0]))),profile:points},shade,coveRayLathe);
@@ -57823,6 +57892,7 @@ function coveRayCapsule(ox,oy,oz,rx,ry,rz,b) {
   HIT.nx=(x+rx*t-bx*along)/b.r;HIT.ny=(y+ry*t-by*along)/b.r;HIT.nz=(z+rz*t-bz*along)/b.r;HIT.face=0;
   return t;
 }
+coveRayCapsule.inBox=true;
 function coveTube(ax,ay,az,bx,by,bz,r,base=GRAY) {
   const depth=Math.max(.02,dx*(ax+bx)/2+dy*(ay+by)/2);
   if(r*2*projX/depth<1.5){rod(ax,ay,az,bx,by,bz,r,base,1.1);return;}
@@ -58961,6 +59031,7 @@ function homeRayWorktop(ox,oy,oz,rx,ry,rz,b) {
   const t=rayBeveledBay(ox,oy,oz,rx,ry,rz,b);if(t<0)return t;
   const n=b.normals[HIT.face];HIT.nx=b.c*n[0]-b.s*n[1];HIT.ny=b.s*n[0]+b.c*n[1];HIT.nz=n[2];return t;
 }
+homeRayWorktop.inBox = true;
 function FERN_KITCHEN(r) {
   const planes=[[1,0,0,1.77,1],[-1,0,0,1.77,2],[0,1,0,.42,3],[0,-1,0,.42,4],[0,0,1,.95,5],[0,0,-1,-.88,6],
     [1,0,1,2.695,7],[-1,0,1,2.695,8],[0,1,1,1.345,9],[0,-1,1,1.345,10]];
@@ -59434,6 +59505,7 @@ function foodRayEllipsoid(ox,oy,oz,rx,ry,rz,b) {
   const nu=(u+du*t)/b.hl,nv=(v+dv*t)/b.hw,nz=(w+dw*t)/hz,n=Math.hypot(nu,nv,nz);
   HIT.nx=(b.c*nu-b.s*nv)/n;HIT.ny=(b.s*nu+b.c*nv)/n;HIT.nz=nz/n;HIT.face=0;return t;
 }
+foodRayEllipsoid.inBox = true;
 function foodOval(x,y,z,hl,hw,height,shade,c=1,s=0) {
   drawBox(boxAt(x,y,c,s,hl,hw,z,z+height),shade,foodRayEllipsoid);
 }
@@ -59457,6 +59529,7 @@ function foodRayTray(ox,oy,oz,rx,ry,rz,b) {
   HIT.u=u+rx*best;HIT.v=v+ry*best;HIT.w=oz+rz*best;
   HIT.nx=nx;HIT.ny=ny;HIT.nz=nz;HIT.face=nz?5:0;return best;
 }
+foodRayTray.inBox = true;
 const foodTrayProfiles=new Map();
 function foodTray(x,y,z,hl,hw,depth=.045,shade=kitchenSteel) {
   // One closed shell owns the rim, four inner walls and recessed floor, rather
@@ -64488,6 +64561,7 @@ function homePanellingRay(ox,oy,oz,rx,ry,rz,b) {
   }
   HIT.nx=b.c*nu-b.s*nv;HIT.ny=b.s*nu+b.c*nv;HIT.nz=nz;return t;
 }
+homePanellingRay.inBox = true;
 function homePanelling(r) {
   if(!r.def.builtPanelling)return [];
   const bottom=r.props.find(p=>p.homeSkirting)?.homeSkirting.profile.at(-1)[1]??.155;

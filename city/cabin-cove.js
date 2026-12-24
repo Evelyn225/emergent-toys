@@ -36,16 +36,17 @@ function coveRayRounded(ox,oy,oz,rx,ry,rz,b) {
   const qx=ox-b.x,qy=oy-b.y,u0=qx*b.c+qy*b.s,v0=-qx*b.s+qy*b.c;
   const du=rx*b.c+ry*b.s,dv=-rx*b.s+ry*b.c,zc=(b.z0+b.z1)/2,hh=(b.z1-b.z0)/2;
   let enter=.01,leave=Infinity;
-  for(const [o,d,h]of [[u0,du,b.hl],[v0,dv,b.hw],[oz-zc,rz,hh]]) {
+  for(let k=0;k<3;k++) {
+    const o=k===0?u0:k===1?v0:oz-zc,d=k===0?du:k===1?dv:rz,h=k===0?b.hl:k===1?b.hw:hh;
     if(Math.abs(d)<1e-10){if(Math.abs(o)>h)return -1;continue;}
     const a=(-h-o)/d,z=(h-o)/d;enter=Math.max(enter,Math.min(a,z));leave=Math.min(leave,Math.max(a,z));
   }
   if(enter>leave)return -1;
-  const radius=b.round,speed=Math.hypot(rx,ry,rz);
+  const radius=b.round,speed=Math.sqrt(rx*rx+ry*ry+rz*rz); // (Math.hypot is several times slower, and this is run for every cell)
   for(let t=enter,n=0;n<32&&t<=leave+.00001;n++) {
     const u=u0+du*t,v=v0+dv*t,w=oz+rz*t;
     const x=Math.abs(u)-b.hl+radius,y=Math.abs(v)-b.hw+radius,z=Math.abs(w-zc)-hh+radius;
-    const ax=Math.max(x,0),ay=Math.max(y,0),az=Math.max(z,0),len=Math.hypot(ax,ay,az);
+    const ax=Math.max(x,0),ay=Math.max(y,0),az=Math.max(z,0),len=Math.sqrt(ax*ax+ay*ay+az*az);
     const dist=len+Math.min(Math.max(x,y,z),0)-radius;
     if(dist<Math.max(.00015,b.round*.015,t/projX*.12)) {
       let nx=0,ny=0,nz=0;
@@ -59,6 +60,7 @@ function coveRayRounded(ox,oy,oz,rx,ry,rz,b) {
   }
   return -1;
 }
+coveRayRounded.inBox=true; // (drawBox: it never pokes out of its box)
 function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
   const b={...boxAt(x,y,c,s,hl,hw,z0,z1),round:Math.min(r,hl*.98,hw*.98,(z1-z0)*.49)};
   drawBox(b,(i,t,L)=>typeof material==='function'?material(i,t,L):material==='wood'?coveTimber(i,HIT.u,HIT.v+HIT.w,L,t,HIT.nx,HIT.ny,HIT.nz,seed):coveMetal(i,L,HIT.nx,HIT.ny,HIT.nz,material),coveRayRounded);
@@ -68,10 +70,10 @@ function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
 function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
   const x=ox-b.x,y=oy-b.y;let best=Infinity,segment=-1,hitNx=0,hitNy=0,hitNz=0;
   for(let k=1;k<b.profile.length;k++) {
-    const [za,ra]=b.profile[k-1],[zb,rb]=b.profile[k],dz=zb-za;
+    const p=b.profile[k-1],q0=b.profile[k],za=p[0],ra=p[1],zb=q0[0],rb=q0[1],dz=zb-za;
     if(Math.abs(dz)<1e-9) {
       if(Math.abs(rz)<1e-10)continue;
-      const t=(za-oz)/rz,r=Math.hypot(x+rx*t,y+ry*t);
+      const t=(za-oz)/rz,r=Math.sqrt((x+rx*t)**2+(y+ry*t)**2);
       if(t>.01&&t<best&&r>=Math.min(ra,rb)-1e-8&&r<=Math.max(ra,rb)+1e-8){best=t;segment=k;hitNx=hitNy=0;hitNz=ra>rb?1:-1;}
       continue;
     }
@@ -83,11 +85,11 @@ function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
     const error=8*Number.EPSILON*(Math.abs(q*q)+Math.abs(4*a*cc));
     if(disc < -error)continue;
     const root=Math.sqrt(Math.abs(disc)<=error?0:disc),stable=-.5*(q+(q<0?-root:root));
-    const roots=Math.abs(a)<1e-10?(Math.abs(q)>1e-10?[-cc/q]:[]):stable?[stable/a,cc/stable]:[-q/(2*a)];
-    for(const t of roots) {
-      const z=oz+rz*t;
+    const flat=Math.abs(a)<1e-10,roots=flat?(Math.abs(q)>1e-10?1:0):stable?2:1;
+    for(let j=0;j<roots;j++) {
+      const t=flat?-cc/q:stable?(j?cc/stable:stable/a):-q/(2*a),z=oz+rz*t;
       if(t<=.01||t>=best||z<Math.min(za,zb)-1e-8||z>Math.max(za,zb)+1e-8)continue;
-      const u=x+rx*t,v=y+ry*t,r=Math.hypot(u,v),n=Math.hypot(1,slope),sign=Math.sign(dz);
+      const u=x+rx*t,v=y+ry*t,r=Math.sqrt(u*u+v*v),n=Math.sqrt(1+slope*slope),sign=Math.sign(dz);
       best=t;segment=k;
       if(r<1e-10){hitNx=hitNy=0;hitNz=Math.sign(-slope*sign);}
       else {hitNx=u/r/n*sign;hitNy=v/r/n*sign;hitNz=-slope/n*sign;}
@@ -98,6 +100,7 @@ function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
   HIT.nx=hitNx;HIT.ny=hitNy;HIT.nz=hitNz;HIT.face=hitNz>.9?5:hitNz<-.9?6:0;
   return best;
 }
+coveRayLathe.inBox=true;
 function coveLathe(x,y,z,profile,shade) {
   const points=profile.map(([h,r])=>[h+z,r]),r=Math.max(...points.map(p=>p[1]));
   drawBox({...boxAt(x,y,1,0,r,r,Math.min(...points.map(p=>p[0])),Math.max(...points.map(p=>p[0]))),profile:points},shade,coveRayLathe);
@@ -118,6 +121,7 @@ function coveRayCapsule(ox,oy,oz,rx,ry,rz,b) {
   HIT.nx=(x+rx*t-bx*along)/b.r;HIT.ny=(y+ry*t-by*along)/b.r;HIT.nz=(z+rz*t-bz*along)/b.r;HIT.face=0;
   return t;
 }
+coveRayCapsule.inBox=true;
 function coveTube(ax,ay,az,bx,by,bz,r,base=GRAY) {
   const depth=Math.max(.02,dx*(ax+bx)/2+dy*(ay+by)/2);
   if(r*2*projX/depth<1.5){rod(ax,ay,az,bx,by,bz,r,base,1.1);return;}

@@ -131,6 +131,7 @@ const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + 
 // A real 3D box: every screen cell its outline could cover casts its ray at it (rayBox), so it looks right from any
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
+// (intersect: another shape inside the box. With .inBox set it never pokes out, so rays that miss the box can be left out)
 function drawBox(b, shade, intersect = rayBox) {
   const homeLight=mode==='room'&&room?.homeBaseLight?room.def.light/room.homeBaseLight:1;
   // A box crossing the camera's near plane otherwise tests every screen cell, even when entirely off to one side.
@@ -161,10 +162,12 @@ function drawBox(b, shade, intersect = rayBox) {
   c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
-  const clipColumn = (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
+  const clipColumn = intersect.inBox ? r1 - r0 >= 3 : (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
+  const clip = intersect.inBox ? { ...b, hl: b.hl + 1e-6, hw: b.hw + 1e-6 } : b; // (a hair wider: a ray that just grazes a round one still counts)
   // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
   // as rayBox would) and each row has only the top and bottom to do
   const plain = intersect === rayBox, lu = plain ? (0 - b.x) * b.c + (0 - b.y) * b.s : 0, lv = plain ? -(0 - b.x) * b.s + (0 - b.y) * b.c : 0;
+  const Z = ZB, B = BG, wide = cols, mid = hor, high0 = eye, down = projY, seen = vis; // (held here, as in gridColumns)
   for (let c = c0; c < c1; c++) {
     const cx = 2 * (c + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
     let low = r0, high = r1, columnNear = near, du = 0, dv = 0, sideMin = -Infinity, sideMax = Infinity, sideFace = 0;
@@ -183,7 +186,7 @@ function drawBox(b, shade, intersect = rayBox) {
     if (clipColumn) {
       // Clip the vertical silhouette at this column's actual horizontal entry
       // and exit, rather than casting through the whole projected rectangle.
-      const span = rayBoxColumn(rx, ry, b);
+      const span = rayBoxColumn(rx, ry, clip);
       if (!span) continue;
       const t0 = Math.max(.01, span.tmin), t1 = Math.min(vis, span.tmax);
       if (t1 < t0) continue;
@@ -192,27 +195,27 @@ function drawBox(b, shade, intersect = rayBox) {
       columnNear = Math.max(columnNear, span.tmin);
     }
     for (let r = low; r < high; r++) {
-      const i = r * cols + c;
+      const i = r * wide + c;
       if (lodDither && lodSkip(c, r)) continue;
       // Even the nearest corner is behind this cell: skip the expensive shape intersection.
-      if (ZB[i] <= columnNear) continue;
+      if (Z[i] <= columnNear) continue;
       let t;
       if (plain) {
-        const rz = (hor - r - 0.5) / projY; let tmax = sideMax, face = sideFace; t = sideMin;
-        if (Math.abs(rz) < 1e-12) { if (!(eye >= b.z0 && eye <= b.z1)) continue; }
+        const rz = (mid - r - 0.5) / down; let tmax = sideMax, face = sideFace; t = sideMin;
+        if (Math.abs(rz) < 1e-12) { if (!(high0 >= b.z0 && high0 <= b.z1)) continue; }
         else {
-          let t1 = (b.z0 - eye) / rz, t2 = (b.z1 - eye) / rz, f1 = 6; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 5; }
+          let t1 = (b.z0 - high0) / rz, t2 = (b.z1 - high0) / rz, f1 = 6; if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; f1 = 5; }
           if (t1 > t) { t = t1; face = f1; } if (t2 < tmax) tmax = t2;
           if (!(t <= tmax)) continue;
         }
-        if (t < 0.01 || t >= ZB[i] || t > vis) continue;
-        HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = eye + rz * t;
-      } else t = intersect(0, 0, eye, rx, ry, (hor - r - 0.5) / projY, b);
-      if (t < 0 || t >= ZB[i] || t > vis) continue;
-      const bg = BG[i]; BG[i] = BG_UNSET;
-      const drew = shade(i, t, (1 - t / vis) * 15 * amb * homeLight);
-      if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
-      if (drew) { ZB[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
+        if (t < 0.01 || t >= Z[i] || t > seen) continue;
+        HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
+      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b);
+      if (t < 0 || t >= Z[i] || t > seen) continue;
+      const bg = B[i]; B[i] = BG_UNSET;
+      const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);
+      if (B[i] === BG_UNSET) B[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
+      if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
   }
 }
@@ -251,11 +254,13 @@ function drawDeck(x, rx, ry, t0, t1) {
 function gridColumns(W, city, x0, x1, mask) {
   if (city && FIRES.length) fireGlowPrepare();
   WH.live = true;
+  const Z = ZB, B = BG, flat = FL, wide = cols, tall = rows, mid = hor, whole = !mask && x0 === 0 && x1 === cols; // (held here: they're read for every cell, and globals are slower)
+  if (whole) { B.fill(NONE); NOGLOW.fill(0); Z.fill(-1); }
   for (let x = x0; x < x1; x++) {
     if(mask&&!mask.columns[x])continue;
     const cx = 2 * (x + 0.5) / cols - 1, rx = dx - dy * tf * cx, ry = dy + dx * tf * cx;
     const cx2 = cx + 2 / cols, rx2 = dx - dy * tf * cx2, ry2 = dy + dx * tf * cx2; // next column's ray
-    for (let r = 0; r < rows; r++) { const i = r * cols + x; BG[i] = NONE; NOGLOW[i] = 0; ZB[i] = mask&&!mask.cells[i]?0:-1; } // masked pixels are already occluded at the camera
+    if (!whole) for (let r = 0; r < tall; r++) { const i = r * wide + x; B[i] = NONE; NOGLOW[i] = 0; Z[i] = mask&&!mask.cells[i]?0:-1; } // masked pixels are already occluded at the camera
     // DDA through the grid, front to back; `clip` = lowest row not yet covered
     // Grid surfaces and later 3D props share the same cell-centre rays and row bounds.
     // The el deck is a box over the middle of its street (y in EL_Y0..EL_Y1, z in EL_BOT..EL_TOP), narrower than a cell
@@ -311,17 +316,17 @@ function gridColumns(W, city, x0, x1, mask) {
       const wcS = (side ? px + rx * d : py + ry * d) + (uS - u) * (side ? (ry > 0 ? -1 : 1) : (rx > 0 ? 1 : -1));
       WH.wc = side ? px + rx * d : py + ry * d; WH.dn = Math.abs(side ? ry * d : rx * d) || 1e-4; WH.sl = (side ? rx * d : ry * d) / WH.dn; WH.off = uS - u; WH.col = x; WH.uw = side ? (ry > 0 ? -1 : 1) : rx > 0 ? 1 : -1; // (for things seen through glass, and signs: screen.js)
       for (let r = top; r < bot; r++) {
-        const i = r * cols + x;
-        if (holes && ZB[i] >= 0) continue;
-        const surfaceDepth = W.wall(i, uS, uStep, eye + (hor - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, wcS);
+        const i = r * wide + x;
+        if (holes && Z[i] >= 0) continue;
+        const surfaceDepth = W.wall(i, uS, uStep, eye + (mid - r - 0.5) * d / projY, h, d, side, mx, my, 1 - d / vis, wcS);
         // A canopy can replace a farther wall sample: keep the surface's forward ray depth.
-        ZB[i] = typeof surfaceDepth === 'number' && surfaceDepth > 0 ? surfaceDepth : d; FL[i] = 0;
+        Z[i] = typeof surfaceDepth === 'number' && surfaceDepth > 0 ? surfaceDepth : d; flat[i] = 0;
       }
       clip = Math.min(clip, top);
     }
     if (deckDue) { drawDeck(x, rx, ry, te, Math.min(tx, vis)); holes = true; } // nothing at all was in front of it
     // sky / floor only where no wall or roof landed: shading them first and painting over was most of the cell work
-    for (let r = 0; r < rows; r++) { const i = r * cols + x; if (ZB[i] < 0) (r < hor ? W.sky : W.floor)(i, r, x, rx, ry); }
+    for (let r = 0, i = x; r < tall; r++, i += wide) if (Z[i] < 0) (r < mid ? W.sky : W.floor)(i, r, x, rx, ry);
   }
   WH.live = false;
 }
@@ -365,7 +370,7 @@ function render(dt,sceneOnly=false,mask=null) {
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
   drawAirShadows(); // (under a car in the air: stunt-ui.js)
-  if (city) farBlocks();
+  farBlocks();
   try { W.sprites(); } finally { FAR.on = null; }
   drawHoseWetness(); // Water stays attached to the actual wall or ground surface.
   drawHouseDoor(); // (house-door.js)

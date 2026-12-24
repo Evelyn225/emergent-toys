@@ -38,6 +38,7 @@ function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
   }
   return -1;
 }
+rayFoliage.inBox = true;
 // how light the leaf just hit is, of 1: by which way it faces, how deep in it lies and a little of its own
 const foliageLight = () => (.72 + .34 * HIT.nz + (HIT.leaf - .5) * .5) * (1 - .62 * HIT.deep);
 const FOLIAGE_FALL = [YEL, ORANGE, ORANGE, RED];
