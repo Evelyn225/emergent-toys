@@ -127,6 +127,7 @@
     "city/street-lamps.js",
     "city/street-signals.js",
     "city/jail.js",
+    "city/window-view.js",
     "city/rooms.js",
     "city/shops.js",
     "city/gas-render.js",

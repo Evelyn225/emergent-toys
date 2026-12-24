@@ -986,9 +986,7 @@ function lampRoomWall(i, u, uStep, z, d, mx, my, L) {
     return solidCell(i, GRAY, 2.2 + L * .25 - coveGroove(u, .83, .03, fp) * 1.2 - (Math.abs(z - .12) < .03 ? 1 : 0));
   }
   if (fract(u * 1.2) < 0.05) return solidCell(i, GRAY, 2.4 + L * .2); // the mullions
-  if (z < 1.45) { return solidCell(i, BLUE, 1 + day * 3 + (hash(Math.floor(u * 6 + T * 0.5), Math.floor(z * 20), 3) > 0.8 ? 1 : 0)); } // the sea, far below
-  BG[i] = C(day > 0.5 ? CYAN : BLUE, day > 0.5 ? 3 + day * 3 : 1);
-  return set(i, night > 0.5 && hash(Math.floor(u * 9), Math.floor(z * 15), 4) > 0.93 ? '.' : ' ', C(WHITE, 12)), true; // the sky, stars at night
+  return solidCell(i, GRAY, 3.4 + L * .3); // the frames the glass sits in, top and bottom
 }
 // a car on display: body, glass, wheels (metres)
 function showCar(x, y, col) {
@@ -1154,15 +1152,16 @@ function homeOutdoorRay(i, rx, ry) {
 }
 // The buildings along one such ray, nearest first: [how far it goes in, how far it comes out, cell, through a north or south
 // side]. Everything in a column of the screen looks out along the same one, so it's only followed the once.
-const CITY_RAY = { key: [], hits: [], n: 0, end: 0 };
+const CITY_RAY = { key: [], hits: [], n: 0, end: 0, topZ: NaN, top: 0 }; // (top: the slope that clears every roof along it, from topZ up)
 function cityRay(x, y, vx, vy) {
   const R = CITY_RAY, k = R.key;
   if (k[0] === x && k[1] === y && k[2] === vx && k[3] === vy && k[4] === T) return R;
-  k[0] = x; k[1] = y; k[2] = vx; k[3] = vy; k[4] = T; R.n = 0;
+  k[0] = x; k[1] = y; k[2] = vx; k[3] = vy; k[4] = T; R.n = 0; R.topZ = NaN;
   let mx = Math.floor(x), my = Math.floor(y), t = 0, side = false;
   const sx = vx < 0 ? -1 : 1, sy = vy < 0 ? -1 : 1, stepx = Math.abs(1 / vx), stepy = Math.abs(1 / vy);
   let tx = (vx < 0 ? x - mx : mx + 1 - x) * stepx, ty = (vy < 0 ? y - my : my + 1 - y) * stepy;
-  for (let j = 0; j < 80 && t < 32; j++) {
+  const far = room?.kind === 'lamproom' ? 110 : 32; // (from the top of the lighthouse the city's across the water)
+  for (let j = 0; j < far * 2.5 && t < far; j++) {
     const next = Math.min(tx, ty), cell = idx(mx, my);
     if (map[cell]) { const h = R.hits[R.n] ||= [0, 0, 0, false]; h[0] = t; h[1] = next; h[2] = cell; h[3] = side; R.n++; }
     R.end = next;
@@ -1172,16 +1171,12 @@ function cityRay(x, y, vx, vy) {
 }
 function homeCityView(i, x, y, z, vx, vy, vz) {
   const ray = cityRay(x, y, vx, vy), ground = vz < -1e-6 ? -z / vz : Infinity;
+  if (ray.topZ !== z) { ray.topZ = z; ray.top = 0; for (let k = 0; k < ray.n; k++) ray.top = Math.max(ray.top, (map[ray.hits[k][2]] - z) / Math.max(ray.hits[k][0], 1e-6)); }
+  if (vz >= ray.top) return viewSky(i, vx, vy, vz); // over all the roofs
   for (let k = 0; k <= ray.n; k++) {
     const last = k === ray.n, t = last ? ray.end : ray.hits[k][0];
     if (ground < t) {
-      const wx = x + vx * ground, wy = y + vy * ground, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
-      if(seaAt(wx,wy)&&!onPier(wx,wy)) {
-        BG[i]=C(BLUE,1+day*6);
-        return set(i,noise(wx*2+T*.2,wy*2,91)>.6?'~':' ',C(CYAN,3+day*6));
-      }
-      BG[i] = C(road ? GRAY : GREEN, 1 + day * 4);
-      return set(i, road && Math.abs(fract(road === 1 ? wx : wy) - 0.5) < 0.04 ? '-' : ' ', C(YEL, day * 8));
+      return viewGround(i, x + vx * ground, y + vy * ground, vx, vy, ground);
     }
     if (last) break;
     const next = ray.hits[k][1], cell = ray.hits[k][2], side = ray.hits[k][3], height = map[cell], hz = z + vz * t;
@@ -1195,18 +1190,13 @@ function homeCityView(i, x, y, z, vx, vy, vz) {
       if (!top && bay > 0.27 && bay < 0.73 && floor > 0.22 && floor < 0.8) {
         const lit = hash(Math.floor(along * 2), Math.floor((z + vz * depth) * 2.5), sk0(SEED[cell])) > 0.4 + day * 0.5;
         BG[i] = lit ? C(WARM, 3 + night * 4) : C(CYAN, 1 + day * 2);
-        return set(i, lit ? ' ' : ':', C(CYAN, light * 7));
-      }
-      return set(i, top ? fract(wx * 6 + wy * 4) < 0.08 ? '/' : ' ' : floor < 0.1 ? '=' : ' ', C(stone ? WHITE : base, light * 9));
+      } else if (!top && floor < 0.1) BG[i] = C(base, 1.4 + light * 7.5); // a pale course at each floor
+      return set(i, ' ', 0);
     }
   }
-  // the sky, as outdoors (city-render.js skyCell): cyan to blue by day, grey in rain or fog, gold low down at dusk, navy
-  // at night with the city's glow along the horizon
-  BG[i] = rain > 0.5 ? C(GRAY, 1 + day * 6) : fogAmt > 0.5 ? bgAt(GRAY, day * 4)
-        : dusk > 0.35 && vz < 0.25 && day < 0.7 ? C(vz < 0.1 ? ORANGE : MAG, 2 + dusk * 5)
-        : day > 0.15 ? bgAt(vz < 0.08 ? CYAN : BLUE, day * (9 - Math.min(4, Math.max(0, vz) * 8)), 0)
-        : vz < 0.05 ? C(ORANGE, 1) : C(BLUE, vz < 0.35 ? 1 : 0);
-  return set(i, day < 0.2 && hash(Math.floor(Math.atan2(vy, vx) * 100), Math.floor(vz * 100), 889) > 0.985 ? '.' : ' ', C(WHITE, 12));
+  // below the horizon but past the last building looked for: the far shore and the sea, out to the haze
+  if (ground < VIEW_FAR) return viewGround(i, x + vx * ground, y + vy * ground, vx, vy, ground);
+  return viewSky(i, vx, vy, vz);
 }
 function homeWall(i, u, uStep, z, d, mx, my, L) {
   const def = room.def, face = mx === 0 ? 'west' : my === 0 ? 'north' : mx === room.W - 1 ? 'east' : my===room.H-1?'south':null, along = Math.abs(u);

@@ -1978,15 +1978,54 @@ for (const k of ['HAIR', 'SKIN', 'TOP', 'BOT', 'HAT', 'PACK', 'CARRY', 'BAG', 'S
 
 // up close (figSprite's fine sprites, FIG_FINE while one's being cast) a face has brows, a nose and a mouth round its
 // eyes; further off a face is a pixel an eye and that's all there's room for
-let FIG_FINE = false;
+let FIG_FINE = 0; // (pixels to a sprite pixel)
+// Expressions, for the fine sprites: everyone has one of their own that stays with them (figMood, from their looks), and
+// what they're up to can put another on them. FIG_MOOD is the one being cast.
+//   mouth: how many pixels each column of it is lifted, by how far out it is (0 the middle, 1 a corner) and which side
+//   brow:  the same for a brow, by whether it's the inner half, and which side
+const FIG_MOODS = {
+  neutral: {},
+  smile: { mouth: e => e },
+  grin: { mouth: e => e, teeth: true, wide: 0.31 },
+  smirk: { mouth: (e, sg) => sg > 0 ? e : 0, brow: (inner, sg) => sg > 0 ? 1 : 0 }, // (one corner, and the brow over it)
+  frown: { mouth: e => -e },
+  stern: { brow: inner => inner ? -1 : 0, wide: 0.22 }, // brows down to the nose
+  worried: { mouth: e => -e, brow: inner => inner ? 0 : -1, wide: 0.22 }, // and down at the ends
+  shocked: { brow: () => 1, open: 0.13 },
+  singing: { brow: inner => inner ? 1 : 0, open: 0.17 },
+  asleep: { shut: true },
+};
+const FIG_OWN_MOODS = ['neutral', 'neutral', 'neutral', 'smile', 'smile', 'smile', 'smile', 'grin', 'grin', 'smirk', 'smirk', 'frown', 'frown', 'stern', 'stern', 'worried'];
+let FIG_MOOD = FIG_MOODS.neutral;
+function figMood(look, key) {
+  if (look.build || look.form) return 'neutral';
+  if (key === 'dead' || key === 'asleep') return 'asleep';
+  if (key === 'gasp') return 'shocked';
+  if (key === 'sing') return 'singing';
+  if (key === 'cheer') return 'grin';
+  if (key === 'dejected') return 'frown';
+  if (key === 'aim') return 'stern';
+  if (look.hat === 'copcap' || look.holster) return 'stern';
+  if (key.startsWith('run')) return 'worried';
+  if (!look.mood) { let n = 7; for (const c of look.shape + JSON.stringify(look.col)) n = (n * 31 + c.charCodeAt(0)) >>> 0; look.mood = FIG_OWN_MOODS[((n ^ n >>> 13) >>> 0) % FIG_OWN_MOODS.length]; }
+  return look.mood;
+}
 // where on the front of a head (its unit-sphere point l: x their right, y ahead, z up) the features are, or 0
 function figFace(l) {
+  if (Math.abs(l[1] + 0.02) < 0.13 && Math.abs(l[2] + 0.04) < 0.19 && Math.abs(l[0]) > 0.9) return FR.SKIN_D; // an ear, seen from the side
   if (l[1] < 0.45) return 0;
-  for (const sg of [1, -1]) {
-    if (Math.abs(l[2] - 0.28) < 0.04 && Math.abs(l[0] - sg * 0.33) < 0.17 - Math.abs(l[0] - sg * 0.33) * 0.3) return FR.HAIR; // a brow
+  // everything's in whole pixels of the size it's cast at, or a line would come and go; at the coarsest there's no room for the brows to move or a frown
+  const M = FIG_MOOD, px = 1 / (3 * FIG_FINE), room = FIG_FINE > 2, x = l[0], w = Math.abs(x), sg = x > 0 ? 1 : -1;
+  const on = z => l[2] - z >= -px / 2 && l[2] - z < px / 2;
+  if (w > 0.2 && w < 0.46 && on(0.28 + (room && M.brow ? M.brow(w < 0.33, sg) * px : 0))) return FR.HAIR; // a brow
+  if (x > -0.02 && x < 0.08 && l[2] > -0.24 && l[2] < 0.04) return FR.SKIN_D; // the side of the nose, in shadow
+  if (M.open) return Math.hypot(x / M.open, (l[2] + 0.5) / (M.open * 1.1)) < 1 ? FR.MOUTH : 0;
+  const wide = M.wide || 0.27;
+  if (w < wide) {
+    const corner = w > wide - px ? 1 : 0, up = M.mouth ? M.mouth(corner, sg) : 0, lift = (room ? up : Math.max(0, up)) * px;
+    if (on(-0.47 + lift)) return FR.MOUTH;
+    if (M.teeth && !corner && on(-0.47 + px)) return FR.SCLERA; // teeth, over the lower lip
   }
-  if (l[0] > -0.02 && l[0] < 0.08 && l[2] > -0.24 && l[2] < 0.04) return FR.SKIN_D; // the side of the nose, in shadow
-  if (Math.abs(l[0]) < 0.2 && Math.abs(l[2] + 0.42 - l[0] * l[0] * 0.8) < 0.09) return FR.MOUTH;
   return 0;
 }
 const fAdd = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], fMul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
@@ -2300,7 +2339,7 @@ function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const W = FIG_W * S, H = FIG_H * S;
   // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled
   let base = null, baseOwner = null, baseNear = null;
-  if (S > 1 && body.face) { baseOwner = new Int16Array(FIG_W * FIG_H); baseNear = near && new Float32Array(FIG_W * FIG_H); base = figRasterAt(body, th, baseNear, 1, baseOwner); }
+  if (S > 1 && body.face) { baseOwner = new Int16Array(FIG_W * FIG_H); baseNear = new Float32Array(FIG_W * FIG_H); base = figRasterAt(body, th, baseNear, 1, baseOwner); }
   const [f0, f1] = body.face || [0, 0], headMask = base && new Uint8Array(FIG_W * FIG_H); // (the head's pixels, and a pixel round them)
   if (base) for (let r = 0; r < FIG_H; r++) for (let c = 0; c < FIG_W; c++) {
     const o = baseOwner[r * FIG_W + c];
@@ -2309,7 +2348,7 @@ function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const V = [Math.sin(th), Math.cos(th), 0], Rv = [-V[1], V[0], 0], d = fMul(V, -1);
   const light = fNorm(fAdd(V, fAdd([0, 0, 0.7], fMul(Rv, -0.6)))); // from over your left shoulder
   const spr = new Uint8Array(W * H), owner = new Int16Array(W * H).fill(-1);
-  FIG_FINE = S > 1;
+  FIG_FINE = S > 1 ? S : 0;
   // each part's extent on the view plane (a bounding sphere's), so a pixel only tries the parts that could cover it
   const box = body.parts.map(P => {
     const [a, b, r] = P.k === 2 ? [P.a, P.b, P.r] : [P.c, P.c, P.k === 0 ? Math.max(...P.r) : Math.hypot(...P.h)];
@@ -2339,7 +2378,9 @@ function figRasterAt(body, th, near, S = 1, ownerOut = null) {
       }
       best = t; role = ro; who = k;
     }
-    if (base && who < 0 && baseOwner[bi_] >= 0 && (baseOwner[bi_] < f0 || baseOwner[bi_] >= f1)) { role = base[bi_]; who = baseOwner[bi_]; }
+    // (the rest of the body, where it's nearer than the head: the neck in front of the hair down their back)
+    if (base && baseOwner[bi_] >= 0 && (baseOwner[bi_] < f0 || baseOwner[bi_] >= f1) && (who < 0 || baseNear[bi_] > 60 - best)) {
+      best = Infinity; role = base[bi_]; who = baseOwner[bi_]; }
     spr[r * W + c] = role; owner[r * W + c] = who;
     if (near) near[r * W + c] = base && who === baseOwner[bi_] && !Number.isFinite(best) ? baseNear[bi_] : 60 - best;
   };
@@ -2352,13 +2393,14 @@ function figRasterAt(body, th, near, S = 1, ownerOut = null) {
     for (let j = 0; j < S; j++) { const row = (br * S + j) * W + bc * S; spr.fill(v, row, row + S); owner.fill(ow, row, row + S); if (near) near.fill(baseNear[bi_], row, row + S); }
   }
   if (ownerOut) ownerOut.set(owner);
-  FIG_FINE = false;
+  FIG_FINE = 0;
   for (const dc of body.decals) { // one pixel each (in a fine sprite, a dab), only where its part is what you see and it's turned toward you
     if (fDot(dc.n, V) < 0.25) continue;
-    // (close up, an eye's pupil is still the one pixel, in its white)
+    // (close up an eye is a pixel wide still, two tall right up close, and clear of the brow)
     const c0 = (fDot(dc.p, Rv) + FIG_W / 2) * S, k = S > 1 && dc.role !== FR.EYE ? S * 0.4 : 0, r0 = S > 1 ? (FIG_H - dc.p[2]) * S : FIG_H - 1 - Math.floor(dc.p[2]);
-    for (let r = Math.floor(r0 - k); r <= Math.floor(r0 + k); r++) for (let c = Math.floor(c0 - k); c <= Math.floor(c0 + k); c++)
-      if (c >= 0 && c < W && r >= 0 && r < H && owner[r * W + c] === dc.part) spr[r * W + c] = dc.role;
+    const eye = dc.role === FR.EYE && S > 1, shut = eye && FIG_MOOD.shut, down = eye && (S < 4 || shut) ? 1 : 0, tall = eye && S > 3 && !shut ? 1 : 0, side = shut ? 1 : 0;
+    for (let r = Math.floor(r0 - k) + down; r <= Math.floor(r0 + k) + down + tall; r++) for (let c = Math.floor(c0 - k) - side; c <= Math.floor(c0 + k) + side; c++)
+      if (c >= 0 && c < W && r >= 0 && r < H && owner[r * W + c] === dc.part) spr[r * W + c] = shut ? FR.SKIN_D : dc.role; // (shut: a line)
   }
   spr.S = S; // (set last: a property on a typed array slows every write to it after)
   return spr;
@@ -2368,7 +2410,7 @@ const figCache = new Map(), figFineCache = new Map(); // (fine sprites are big: 
 const FIG_FINE_PER_FRAME = 2;
 let figFineT = -1, figFineN = 0;
 function figSprite(look, view, key, S = 1) {
-  const id = look.shape + '|' + key + '|' + view + (S > 1 ? '|' + S : ''), cache = S > 1 ? figFineCache : figCache;
+  const mood = S > 1 ? figMood(look, key) : '', id = look.shape + '|' + key + '|' + view + (S > 1 ? '|' + mood + '|' + S : ''), cache = S > 1 ? figFineCache : figCache;
   let s = cache.get(id);
   if (s) { cache.delete(id); cache.set(id, s); return s; } // (most recently used last)
   if (S > 1) {
@@ -2377,7 +2419,7 @@ function figSprite(look, view, key, S = 1) {
       // dropping to the coarse sprite (which can look like somebody else: they flickered between the two as they walked)
       for (let k = 1; k < FIG_FINE_MAX; k++) for (const T2 of [S - k, S + k]) {
         if (T2 < 2 || T2 > FIG_FINE_MAX) continue;
-        const near = figFineCache.get(look.shape + '|' + key + '|' + view + '|' + T2);
+        const near = figFineCache.get(look.shape + '|' + key + '|' + view + '|' + mood + '|' + T2);
         if (near) return near;
       }
       return figSprite(look, view, key, 1);
@@ -2389,6 +2431,7 @@ function figSprite(look, view, key, S = 1) {
   // Seated limbs project in front of their chair. Keep their actual surface depth,
   // rather than clipping the whole person at the billboard through their hips.
   const near = /^sit/.test(key) ? new Float32Array(FIG_W * FIG_H * S * S) : null;
+  FIG_MOOD = FIG_MOODS[mood] || FIG_MOODS.neutral;
   cache.set(id, s = near ? figRasterAt(body, view / FIG_VIEWS * Math.PI * 2, near, S) : figRaster(body, view, S));
   if (near) s.near = near;
   if (figCache.size > 8000) for (const old of [...figCache.keys()].slice(0, 1000)) figCache.delete(old); // the least recently used go
@@ -2411,14 +2454,14 @@ function figLook(o) {
   look.shape = ['hair', 'hat', 'top', 'bot', 'pack', 'shades', 'holster', 'badge', 'mic', 'tights', 'kid', 'bw', 'form', 'ink', 'carry', 'carryL', 'scarf', 'hood', 'apron'].map(k => look[k] ?? '').join(',');
   // per role: palette base and brightness (shadow roles darker)
   const B = new Uint8Array(FIG_ROLES), Lv = new Float32Array(FIG_ROLES), put = (role, [b, l], k = 1) => { B[FR[role]] = b; Lv[FR[role]] = l * k; };
-  put('HAIR', col.hair); put('HAIR_D', col.hair, 0.65); put('SKIN', col.skin); put('SKIN_D', col.skin, 0.72); put('EYE', [GRAY, 1]);
+  put('HAIR', col.hair); put('HAIR_D', col.hair, 0.65); put('SKIN', col.skin); put('SKIN_D', col.skin, 0.72); put('EYE', [GRAY, 2]);
   put('TOP', col.top); put('TOP_D', col.top, 0.68); put('INNER', col.inner); put('BOT', col.bot); put('BOT_D', col.bot, 0.68);
   put('POCKET', col.bot, 0.45); put('BELT', col.belt); put('BUCKLE', [YEL, 12]); put('SHOE', col.shoe); put('HAT', col.hat); put('HAT_D', col.hatD);
   put('BADGE', [YEL, 15]); put('CAPBADGE', [YEL, 15]); put('PACK', col.pack); put('PACK_D', col.pack, 0.65); put('STRAP', col.pack, 0.65);
   put('SHADES', [GRAY, 0]); put('TIE', col.tie); put('MIC', [GRAY, 5]); put('TIGHTS', col.tights); put('INK', col.ink || [GREEN, 5]);
   put('CARRY', col.carry); put('CARRY_D', col.carry, 0.6); put('BAG', col.bag); put('BAG_D', col.bag, 0.6); put('SCARF', col.scarf); put('SCARF_D', col.scarf, 0.65);
   put('APRON', col.apron); put('APRON_D', col.apron, 0.62); put('BRELLY', col.brelly); put('BRELLY_D', col.brelly, 0.55);
-  put('SCLERA', [WHITE, 13]); put('MOUTH', [BRICK, Math.max(3, col.skin[1] * 0.55)]); // (close up: the whites of the eyes, the lips)
+  put('SCLERA', [WHITE, 13]); put('MOUTH', [BRICK, col.skin[0] === BRICK ? Math.max(2.4, col.skin[1] * 0.55) : col.skin[1] * 0.72]); // (close up: teeth, the lips)
   look.base = B; look.lvl = Lv;
   return look;
 }
@@ -2553,7 +2596,6 @@ function figSample(spr, pu, pz, su, sz, head = null) {
 }
 // a sprite pixel this many screen cells across or more: cast it finer, about a pixel to a cell (in steps, so a few
 // sprites serve whoever's coming toward you)
-const FIG_MARK = []; FIG_MARK[FR.EYE] = 'o'; FIG_MARK[FR.MOUTH] = '-'; // (drawn as characters on the skin: see drawFigure)
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
@@ -2562,11 +2604,11 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
   let spr, head = null;
   const sprite = dz => {
     if (!spr) {
-      const rowsPer = unit / dz, hold = opts?.hold;
-      let S = !look.build && rowsPer >= FIG_FINE_AT ? Math.min(FIG_FINE_MAX, Math.floor(rowsPer)) : 1;
+      const rowsPer = unit / dz, hold = opts?.hold, plain = look.build && !look.fine; // (look.fine: an animal or a plant cast finer up close too)
+      let S = !plain && rowsPer >= FIG_FINE_AT ? Math.min(FIG_FINE_MAX, Math.floor(rowsPer)) : 1;
       // Hysteresis keeps tiny camera steps from swapping the head's detail tier.
       const prev=hold?.figRequestedS;
-      if(!look.build&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
+      if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
       if(hold)hold.figRequestedS=S;
       const view=figView(rx,ry,fx,fy,hold);
       spr = figSprite(look, view, pose, S);
@@ -2596,13 +2638,10 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
     const role = figSample(spr, u / unit + FIG_W / 2, z / unit, du / unit, dz / unit, head);
     if (!role) return false;
     const lit = Math.max(floor, L), k = clamp(0.32 + lit / 15 * 0.78, 0.32, 1);
-    // an eye or a mouth is a mark on the face, not a block of its own colour: the skin, with the feature drawn on it
-    const mark = FIG_MARK[role];
-    if (mark && !look.build) {
-      BG[i] = C(look.base[FR.SKIN], look.lvl[FR.SKIN] * k);
-      const S = spr.S || 1, cu = fract((u / unit + FIG_W / 2) * S), cz = fract(z / unit * S), hu = du / unit * S / 2, hz = dz / unit * S / 2;
-      const centre = Math.abs(cu - 0.5) <= Math.max(0.5, hu) && Math.abs(cz - 0.5) <= Math.max(0.5, hz) && (hu >= 0.5 || Math.abs(cu - 0.5) < hu + 1e-6) && (hz >= 0.5 || Math.abs(cz - 0.5) < hz + 1e-6);
-      return set(i, role === FR.MOUTH || centre ? mark : ' ', C(look.base[role], Math.max(1, look.lvl[role] * k))), true; // (an eye: one mark, in the cell at its middle)
+    // an eye is a small dark mark; in the ordinary sprite, where a pixel is a good part of the face, only a shade of the skin
+    if (role === FR.EYE && !look.build && (spr.S || 1) === 1) { // (one cell of it, at its middle, or the two would run into a band)
+      const off = (v, half) => Math.abs(fract(v) - 0.5) < half + 1e-6, small = off(u / unit + FIG_W / 2, du / unit / 2) && off(z / unit, dz / unit / 2);
+      BG[i] = C(look.base[FR.SKIN], look.lvl[FR.SKIN] * (small ? .36 : 1) * k); return set(i, ' ', 0), true;
     }
     BG[i] = sparkle && role === FR.TOP && hash(i, Math.floor(T * 7), 9074) > 0.8 ? C(WHITE, 15) : C(look.base[role], look.lvl[role] * k);
     return set(i, ' ', 0), true;
@@ -19978,10 +20017,9 @@ function prepareSkyStars(){
     if(x>=0&&x<cols&&y>=0&&y<rows)skyStarIndex[y*cols+x]=id;
   }
 }
-function skyCell(i, r, x, rx, ry) {
-  ZB[i] = Infinity; FL[i] = 0;
-  const up = (hor - r - 0.5) / projY, az = Math.atan2(ry, rx); // up = tan(elevation)
-  if (arcadeSky(i, rx, ry, up)) return; // the Shotengai's roof overhead
+// The sky's own colour toward (rx, ry), up = tan(elevation), and the clouds over it. True where there's a cloud (no star
+// shows through). A window looks out on the same one (viewSky, window-view.js)
+function skyFill(i, r, x, rx, ry, up, az, thin = 1) {
   const dk = clamp((dusk - 0.1) / 0.6, 0, 1) * (1 - overcast), glow = dk > 0 ? duskSky(up, az, BAYER[(r & 3) * 4 + (x & 3)], dk * dk * (3 - 2 * dk)) : -1; // (the sunset rising out of the horizon over the hour, and sinking back)
   BG[i] = rain > 0.5 ? C(GRAY, 1 + day * 6) : fogAmt > 0.5 ? bgAt(GRAY, day * 4)
         : glow >= 0 ? glow
@@ -19990,8 +20028,8 @@ function skyCell(i, r, x, rx, ry) {
   // clouds: a flat layer CLOUD_H up, so they flatten into the horizon in perspective (and look the same from a roof).
   // Soft background fills, lit white by day, faintly grey by moonlight; thinning out with distance.
   // Far off they lose fine detail (which would only alias into speckle) and thin out just above the horizon.
-  const cd = CLOUD_H / Math.max(up, 1e-4), fade = clamp(1.3 - cd / 1800, 0, 1);
-  if (up > 0) {
+  const cd = CLOUD_H / Math.max(up, 1e-4), fade = clamp(1.3 - cd / 1800, 0, 1) * thin;
+  if (up > 0 && thin > 0) {
     const wx = rx * cd / 30 + cloudT * 0.02, wy = ry * cd / 30, fine = fade * fade;
     const n = noise(wx, wy, 31) * (1 - 0.3 * fine) + noise(wx * 2.6, wy * 2.6, 32) * 0.3 * fine, cover = 0.62 - overcast * 0.3;
     if (n > cover) {
@@ -20000,10 +20038,17 @@ function skyCell(i, r, x, rx, ry) {
         const glow = dusk * (1 - overcast), to = towardSun(az); // low sun: lit from underneath, gold toward it, pink away
         BG[i] = glow > 0.35 ? (to > 0.55 ? C(k > 0.55 && to > 0.8 ? YEL : ORANGE, 4 + (k * 4 + to * 6) * glow) : C(to > 0.3 ? RED : MAG, 3 + (k * 3 + to * 4) * glow))
               : day > 0.3 ? C(WHITE, (6 + k * 8) * day) : C(GRAY, 1 + k * 2);
-        return set(i, ' ', 0);
+        return set(i, ' ', 0), true;
       }
     }
   }
+  return false;
+}
+function skyCell(i, r, x, rx, ry) {
+  ZB[i] = Infinity; FL[i] = 0;
+  const up = (hor - r - 0.5) / projY, az = Math.atan2(ry, rx); // up = tan(elevation)
+  if (arcadeSky(i, rx, ry, up)) return; // the Shotengai's roof overhead
+  if (skyFill(i, r, x, rx, ry, up, az)) return;
   const starId=skyStarIndex[i];
   if(night>.5&&overcast<.4&&starId>=0){
     const s=SKY_STARS[starId].seed,tw=.6+.4*Math.sin(T*3+s*1e4);
@@ -26520,6 +26565,40 @@ function jailWall(i, su, uStep, z, d, mx, my, L) {
   const row = Math.floor(z * 5), joint = fract(z * 5) < 0.14 || fract(u * 2.5 + (row & 1) * 0.5) < 0.05;
   return set(i, joint ? (fract(z * 5) < 0.14 ? '_' : '|') : ' ', C(GRAY, L * 0.7)), true;
 }
+// What's outside a window (homeCityView, rooms.js): the ground, the sea and the sky along one ray from indoors, in the
+// same solid colours as the streets have them. Homes, hotel rooms, shop doors and the lighthouse's lamp room share it.
+const VIEW_FAR = 220; // cells: how far off the ground is still told apart (past that, and past the buildings cityRay finds, it's all haze)
+// The ground at (wx, wy), d cells off along (vx, vy)
+function viewGround(i, wx, wy, vx, vy, d) {
+  d *= Math.hypot(vx, vy);
+  const x = i % cols, r = (i - x) / cols, haze = clamp((d - 12) / 60, 0, 1);
+  if (seaAt(wx, wy) && !onPier(wx, wy)) {
+    if (oceanFrozen()) { iceOceanCell(i, wx, wy, d, .55); return true; }
+    seaCell(i, r, x, vx, vy, wx, wy, d, 1);
+    const shore = d < 14 ? seaShoreBand(wx, wy) : null, foam = shore ? shoreWaveFoam(wx, wy, shore.edge, shore.limit) : 0;
+    if (foam > .15) BG[i] = C(foam > .55 ? WHITE : CYAN, day * (5 + foam * 5) + (1 - day) * (2 + foam * 3));
+    return set(i, ' ', 0), true;
+  }
+  const cell = idx(Math.floor(wx), Math.floor(wy)), road = ROAD[cell], fp = d / projY, fine = clamp(1 - fp / .12, 0, 1);
+  if (road) {
+    const line = coveGroove(road === 1 ? wx + .5 : wy + .5, 1, .05, fp);
+    BG[i] = line > .4 ? C(YEL, 1 + day * 6 * line) : C(GRAY, 1 + day * 3.4);
+    return set(i, ' ', 0), true;
+  }
+  if (onPier(wx, wy)) { BG[i] = C(BRICK, 1 + day * 4 - coveGroove(wy * 6, 1, .12, fp * 6)); return set(i, ' ', 0), true; }
+  const shore = seaShoreBand(wx, wy); // sand, rocks, then grass
+  const s = shore && shore.edge < 5 ? islandShoreSurface(wx, wy, shore.edge, shore.beach) : null, grass = !s || s.background === GREEN;
+  const mottle = (noise(wx * 2.2, wy * 2.2, 1911) - .5) * 1.4 * fine + (noise(wx * .5, wy * .5, 1912) - .5) * .9;
+  BG[i] = C(s && !s.water ? s.background : s ? BLUE : GREEN, Math.max(.6, 1 + day * (grass ? 3.4 : s.background === WARM ? 2 : 4.6) * (s ? s.tone : 1) + mottle * (.4 + day * .6) + haze * day));
+  return set(i, ' ', 0), true;
+}
+// The sky along (vx, vy), up = its slope: the outdoor sky's own colours, sunset, clouds and stars. (Clouds thin
+// out above the horizon sooner than outdoors: through a window they'd only be specks)
+function viewSky(i, vx, vy, up) {
+  const x = i % cols, r = (i - x) / cols, az = Math.atan2(vy, vx);
+  if (skyFill(i, r, x, vx, vy, Math.max(up, 0), az, smooth(clamp((up - .05) / .15, 0, 1)))) return true;
+  return set(i, night > .5 && overcast < .4 && hash(Math.floor(az * 100), Math.floor(up * 100), 889) > .985 ? '.' : ' ', C(WHITE, 12)), true;
+}
 // ===== interiors (1 unit = 1m) =====
 // Grid: '#' wall 3m, 'S' shelf island 2.2m, 'D' way out, 'E' elevator to the roof, '.' floor.
 // Every room type reuses the same renderer; a type supplies its grid, lighting, floor/ceiling style, wall art and props.
@@ -27508,9 +27587,7 @@ function lampRoomWall(i, u, uStep, z, d, mx, my, L) {
     return solidCell(i, GRAY, 2.2 + L * .25 - coveGroove(u, .83, .03, fp) * 1.2 - (Math.abs(z - .12) < .03 ? 1 : 0));
   }
   if (fract(u * 1.2) < 0.05) return solidCell(i, GRAY, 2.4 + L * .2); // the mullions
-  if (z < 1.45) { return solidCell(i, BLUE, 1 + day * 3 + (hash(Math.floor(u * 6 + T * 0.5), Math.floor(z * 20), 3) > 0.8 ? 1 : 0)); } // the sea, far below
-  BG[i] = C(day > 0.5 ? CYAN : BLUE, day > 0.5 ? 3 + day * 3 : 1);
-  return set(i, night > 0.5 && hash(Math.floor(u * 9), Math.floor(z * 15), 4) > 0.93 ? '.' : ' ', C(WHITE, 12)), true; // the sky, stars at night
+  return solidCell(i, GRAY, 3.4 + L * .3); // the frames the glass sits in, top and bottom
 }
 // a car on display: body, glass, wheels (metres)
 function showCar(x, y, col) {
@@ -27676,15 +27753,16 @@ function homeOutdoorRay(i, rx, ry) {
 }
 // The buildings along one such ray, nearest first: [how far it goes in, how far it comes out, cell, through a north or south
 // side]. Everything in a column of the screen looks out along the same one, so it's only followed the once.
-const CITY_RAY = { key: [], hits: [], n: 0, end: 0 };
+const CITY_RAY = { key: [], hits: [], n: 0, end: 0, topZ: NaN, top: 0 }; // (top: the slope that clears every roof along it, from topZ up)
 function cityRay(x, y, vx, vy) {
   const R = CITY_RAY, k = R.key;
   if (k[0] === x && k[1] === y && k[2] === vx && k[3] === vy && k[4] === T) return R;
-  k[0] = x; k[1] = y; k[2] = vx; k[3] = vy; k[4] = T; R.n = 0;
+  k[0] = x; k[1] = y; k[2] = vx; k[3] = vy; k[4] = T; R.n = 0; R.topZ = NaN;
   let mx = Math.floor(x), my = Math.floor(y), t = 0, side = false;
   const sx = vx < 0 ? -1 : 1, sy = vy < 0 ? -1 : 1, stepx = Math.abs(1 / vx), stepy = Math.abs(1 / vy);
   let tx = (vx < 0 ? x - mx : mx + 1 - x) * stepx, ty = (vy < 0 ? y - my : my + 1 - y) * stepy;
-  for (let j = 0; j < 80 && t < 32; j++) {
+  const far = room?.kind === 'lamproom' ? 110 : 32; // (from the top of the lighthouse the city's across the water)
+  for (let j = 0; j < far * 2.5 && t < far; j++) {
     const next = Math.min(tx, ty), cell = idx(mx, my);
     if (map[cell]) { const h = R.hits[R.n] ||= [0, 0, 0, false]; h[0] = t; h[1] = next; h[2] = cell; h[3] = side; R.n++; }
     R.end = next;
@@ -27694,16 +27772,12 @@ function cityRay(x, y, vx, vy) {
 }
 function homeCityView(i, x, y, z, vx, vy, vz) {
   const ray = cityRay(x, y, vx, vy), ground = vz < -1e-6 ? -z / vz : Infinity;
+  if (ray.topZ !== z) { ray.topZ = z; ray.top = 0; for (let k = 0; k < ray.n; k++) ray.top = Math.max(ray.top, (map[ray.hits[k][2]] - z) / Math.max(ray.hits[k][0], 1e-6)); }
+  if (vz >= ray.top) return viewSky(i, vx, vy, vz); // over all the roofs
   for (let k = 0; k <= ray.n; k++) {
     const last = k === ray.n, t = last ? ray.end : ray.hits[k][0];
     if (ground < t) {
-      const wx = x + vx * ground, wy = y + vy * ground, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
-      if(seaAt(wx,wy)&&!onPier(wx,wy)) {
-        BG[i]=C(BLUE,1+day*6);
-        return set(i,noise(wx*2+T*.2,wy*2,91)>.6?'~':' ',C(CYAN,3+day*6));
-      }
-      BG[i] = C(road ? GRAY : GREEN, 1 + day * 4);
-      return set(i, road && Math.abs(fract(road === 1 ? wx : wy) - 0.5) < 0.04 ? '-' : ' ', C(YEL, day * 8));
+      return viewGround(i, x + vx * ground, y + vy * ground, vx, vy, ground);
     }
     if (last) break;
     const next = ray.hits[k][1], cell = ray.hits[k][2], side = ray.hits[k][3], height = map[cell], hz = z + vz * t;
@@ -27717,18 +27791,13 @@ function homeCityView(i, x, y, z, vx, vy, vz) {
       if (!top && bay > 0.27 && bay < 0.73 && floor > 0.22 && floor < 0.8) {
         const lit = hash(Math.floor(along * 2), Math.floor((z + vz * depth) * 2.5), sk0(SEED[cell])) > 0.4 + day * 0.5;
         BG[i] = lit ? C(WARM, 3 + night * 4) : C(CYAN, 1 + day * 2);
-        return set(i, lit ? ' ' : ':', C(CYAN, light * 7));
-      }
-      return set(i, top ? fract(wx * 6 + wy * 4) < 0.08 ? '/' : ' ' : floor < 0.1 ? '=' : ' ', C(stone ? WHITE : base, light * 9));
+      } else if (!top && floor < 0.1) BG[i] = C(base, 1.4 + light * 7.5); // a pale course at each floor
+      return set(i, ' ', 0);
     }
   }
-  // the sky, as outdoors (city-render.js skyCell): cyan to blue by day, grey in rain or fog, gold low down at dusk, navy
-  // at night with the city's glow along the horizon
-  BG[i] = rain > 0.5 ? C(GRAY, 1 + day * 6) : fogAmt > 0.5 ? bgAt(GRAY, day * 4)
-        : dusk > 0.35 && vz < 0.25 && day < 0.7 ? C(vz < 0.1 ? ORANGE : MAG, 2 + dusk * 5)
-        : day > 0.15 ? bgAt(vz < 0.08 ? CYAN : BLUE, day * (9 - Math.min(4, Math.max(0, vz) * 8)), 0)
-        : vz < 0.05 ? C(ORANGE, 1) : C(BLUE, vz < 0.35 ? 1 : 0);
-  return set(i, day < 0.2 && hash(Math.floor(Math.atan2(vy, vx) * 100), Math.floor(vz * 100), 889) > 0.985 ? '.' : ' ', C(WHITE, 12));
+  // below the horizon but past the last building looked for: the far shore and the sea, out to the haze
+  if (ground < VIEW_FAR) return viewGround(i, x + vx * ground, y + vy * ground, vx, vy, ground);
+  return viewSky(i, vx, vy, vz);
 }
 function homeWall(i, u, uStep, z, d, mx, my, L) {
   const def = room.def, face = mx === 0 ? 'west' : my === 0 ? 'north' : mx === room.W - 1 ? 'east' : my===room.H-1?'south':null, along = Math.abs(u);
@@ -33512,6 +33581,7 @@ const PARROT_LOOKS = [[RED, BLUE, YEL], [GREEN, BLUE, RED], [BLUE, YEL, CYAN], [
 const FINCH_LOOKS = BIRD_COL.map(col => animalLook('finch', { body: [col, 11], head: [col, 9], wing: [col, 7], mark: [GRAY, 4], beak: [YEL, 12] }));
 const BUTTERFLY_LOOKS = [YEL, ORANGE, BLUE, MAG, WHITE].map(col => animalLook('butterfly', { body: [GRAY, 2], wing: [col, 13], mark: [GRAY, 2] }));
 const LIZARD_LOOK = animalLook('lizard', { body: [GREEN, 9], head: [GREEN, 10], pale: [YEL, 10], leg: [GREEN, 7] });
+for (const look of [...PARROT_LOOKS, ...FINCH_LOOKS, ...BUTTERFLY_LOOKS, LIZARD_LOOK]) look.fine = true; // (cast finer up close: figures.js)
 // a prop that draws a shaped animal facing the way it last moved (rooms: one unit a metre). size: as drawAnimal's h
 const animalProp = (x, y, z, size, look, frame, tick) => {
   const s = { x, y, z, hx: 1, hy: 0, radius: 0.6, tick: o => {
@@ -33614,14 +33684,15 @@ const PLANT_BODIES = {
     return { parts, decals: [] };
   },
   saguaro: f => { // a ribbed column with two arms that turn up, and a flower on top
-    const R = AR, s = f === 1 ? -1 : 1, parts = [figCap([0, 0, 0], [0, 0, 27.5], 2.4, () => R.BODY)];
-    parts.push(figCap([2 * s, 0, 11], [5.2 * s, 0, 11.5], 1.5, () => R.BODY), figCap([5.2 * s, 0, 11.5], [5.4 * s, 0, 19], 1.5, () => R.BODY));
-    parts.push(figCap([-2 * s, 0, 15.5], [-4.4 * s, 0, 16], 1.3, () => R.BODY), figCap([-4.4 * s, 0, 16], [-4.6 * s, 0, 21.5], 1.3, () => R.BODY));
+    const R = AR, s = f === 1 ? -1 : 1, rib = n => h => FIG_FINE && Math.abs(h.n[2]) < .8 && fract(Math.atan2(h.n[1], h.n[0]) / TAU * n) < .3 ? FR.TOP_D : R.BODY;
+    const parts = [figCap([0, 0, 0], [0, 0, 27.5], 2.4, rib(14))];
+    parts.push(figCap([2 * s, 0, 11], [5.2 * s, 0, 11.5], 1.5, () => R.BODY), figCap([5.2 * s, 0, 11.5], [5.4 * s, 0, 19], 1.5, rib(10)));
+    parts.push(figCap([-2 * s, 0, 15.5], [-4.4 * s, 0, 16], 1.3, () => R.BODY), figCap([-4.4 * s, 0, 16], [-4.6 * s, 0, 21.5], 1.3, rib(9)));
     parts.push(figEll([0, 0, 29.5], AN_I, [1.1, 1.1, .7], () => R.MARK));
     return { parts, decals: [] };
   },
   barrel: () => { // a squat ribbed globe crowned with magenta flowers
-    const R = AR, parts = [figEll([0, 0, 8.5], AN_I, [9, 9, 8.5], () => R.BODY)];
+    const R = AR, parts = [figEll([0, 0, 8.5], AN_I, [9, 9, 8.5], h => FIG_FINE && fract(Math.atan2(h.l[1], h.l[0]) / TAU * 18) < .3 ? FR.TOP_D : R.BODY)];
     for (let k = 0; k < 5; k++) { const ang = k / 5 * Math.PI * 2; parts.push(figEll([Math.cos(ang) * 2.2, Math.sin(ang) * 2.2, 17], AN_I, [1.4, 1.4, 1.1], () => R.MARK)); }
     return { parts, decals: [] };
   },
@@ -33648,6 +33719,7 @@ const PLANT_LOOKS = {
   agave: animalLook('plant_agave', { wing: [CYAN, 8] }),
   rock: animalLook('plant_rock', { leg: [BRICK, 6] }),
 };
+for (const look of Object.values(PLANT_LOOKS)) look.fine = true;
 // A plant at (x, y), heightM tall, turned by its seed; trunks and boulders block, leafy plants don't.
 function CONS_PLANT(kind, x, y, heightM, seed, foot) {
   const ang = hash(seed, 3, 886) * Math.PI * 2, fx = Math.cos(ang), fy = Math.sin(ang), frame = seed & 1;

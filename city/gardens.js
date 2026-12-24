@@ -619,6 +619,7 @@ const PARROT_LOOKS = [[RED, BLUE, YEL], [GREEN, BLUE, RED], [BLUE, YEL, CYAN], [
 const FINCH_LOOKS = BIRD_COL.map(col => animalLook('finch', { body: [col, 11], head: [col, 9], wing: [col, 7], mark: [GRAY, 4], beak: [YEL, 12] }));
 const BUTTERFLY_LOOKS = [YEL, ORANGE, BLUE, MAG, WHITE].map(col => animalLook('butterfly', { body: [GRAY, 2], wing: [col, 13], mark: [GRAY, 2] }));
 const LIZARD_LOOK = animalLook('lizard', { body: [GREEN, 9], head: [GREEN, 10], pale: [YEL, 10], leg: [GREEN, 7] });
+for (const look of [...PARROT_LOOKS, ...FINCH_LOOKS, ...BUTTERFLY_LOOKS, LIZARD_LOOK]) look.fine = true; // (cast finer up close: figures.js)
 // a prop that draws a shaped animal facing the way it last moved (rooms: one unit a metre). size: as drawAnimal's h
 const animalProp = (x, y, z, size, look, frame, tick) => {
   const s = { x, y, z, hx: 1, hy: 0, radius: 0.6, tick: o => {

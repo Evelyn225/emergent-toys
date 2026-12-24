@@ -42,14 +42,15 @@ const PLANT_BODIES = {
     return { parts, decals: [] };
   },
   saguaro: f => { // a ribbed column with two arms that turn up, and a flower on top
-    const R = AR, s = f === 1 ? -1 : 1, parts = [figCap([0, 0, 0], [0, 0, 27.5], 2.4, () => R.BODY)];
-    parts.push(figCap([2 * s, 0, 11], [5.2 * s, 0, 11.5], 1.5, () => R.BODY), figCap([5.2 * s, 0, 11.5], [5.4 * s, 0, 19], 1.5, () => R.BODY));
-    parts.push(figCap([-2 * s, 0, 15.5], [-4.4 * s, 0, 16], 1.3, () => R.BODY), figCap([-4.4 * s, 0, 16], [-4.6 * s, 0, 21.5], 1.3, () => R.BODY));
+    const R = AR, s = f === 1 ? -1 : 1, rib = n => h => FIG_FINE && Math.abs(h.n[2]) < .8 && fract(Math.atan2(h.n[1], h.n[0]) / TAU * n) < .3 ? FR.TOP_D : R.BODY;
+    const parts = [figCap([0, 0, 0], [0, 0, 27.5], 2.4, rib(14))];
+    parts.push(figCap([2 * s, 0, 11], [5.2 * s, 0, 11.5], 1.5, () => R.BODY), figCap([5.2 * s, 0, 11.5], [5.4 * s, 0, 19], 1.5, rib(10)));
+    parts.push(figCap([-2 * s, 0, 15.5], [-4.4 * s, 0, 16], 1.3, () => R.BODY), figCap([-4.4 * s, 0, 16], [-4.6 * s, 0, 21.5], 1.3, rib(9)));
     parts.push(figEll([0, 0, 29.5], AN_I, [1.1, 1.1, .7], () => R.MARK));
     return { parts, decals: [] };
   },
   barrel: () => { // a squat ribbed globe crowned with magenta flowers
-    const R = AR, parts = [figEll([0, 0, 8.5], AN_I, [9, 9, 8.5], () => R.BODY)];
+    const R = AR, parts = [figEll([0, 0, 8.5], AN_I, [9, 9, 8.5], h => FIG_FINE && fract(Math.atan2(h.l[1], h.l[0]) / TAU * 18) < .3 ? FR.TOP_D : R.BODY)];
     for (let k = 0; k < 5; k++) { const ang = k / 5 * Math.PI * 2; parts.push(figEll([Math.cos(ang) * 2.2, Math.sin(ang) * 2.2, 17], AN_I, [1.4, 1.4, 1.1], () => R.MARK)); }
     return { parts, decals: [] };
   },
@@ -76,6 +77,7 @@ const PLANT_LOOKS = {
   agave: animalLook('plant_agave', { wing: [CYAN, 8] }),
   rock: animalLook('plant_rock', { leg: [BRICK, 6] }),
 };
+for (const look of Object.values(PLANT_LOOKS)) look.fine = true;
 // A plant at (x, y), heightM tall, turned by its seed; trunks and boulders block, leafy plants don't.
 function CONS_PLANT(kind, x, y, heightM, seed, foot) {
   const ang = hash(seed, 3, 886) * Math.PI * 2, fx = Math.cos(ang), fy = Math.sin(ang), frame = seed & 1;

@@ -902,10 +902,9 @@ function prepareSkyStars(){
     if(x>=0&&x<cols&&y>=0&&y<rows)skyStarIndex[y*cols+x]=id;
   }
 }
-function skyCell(i, r, x, rx, ry) {
-  ZB[i] = Infinity; FL[i] = 0;
-  const up = (hor - r - 0.5) / projY, az = Math.atan2(ry, rx); // up = tan(elevation)
-  if (arcadeSky(i, rx, ry, up)) return; // the Shotengai's roof overhead
+// The sky's own colour toward (rx, ry), up = tan(elevation), and the clouds over it. True where there's a cloud (no star
+// shows through). A window looks out on the same one (viewSky, window-view.js)
+function skyFill(i, r, x, rx, ry, up, az, thin = 1) {
   const dk = clamp((dusk - 0.1) / 0.6, 0, 1) * (1 - overcast), glow = dk > 0 ? duskSky(up, az, BAYER[(r & 3) * 4 + (x & 3)], dk * dk * (3 - 2 * dk)) : -1; // (the sunset rising out of the horizon over the hour, and sinking back)
   BG[i] = rain > 0.5 ? C(GRAY, 1 + day * 6) : fogAmt > 0.5 ? bgAt(GRAY, day * 4)
         : glow >= 0 ? glow
@@ -914,8 +913,8 @@ function skyCell(i, r, x, rx, ry) {
   // clouds: a flat layer CLOUD_H up, so they flatten into the horizon in perspective (and look the same from a roof).
   // Soft background fills, lit white by day, faintly grey by moonlight; thinning out with distance.
   // Far off they lose fine detail (which would only alias into speckle) and thin out just above the horizon.
-  const cd = CLOUD_H / Math.max(up, 1e-4), fade = clamp(1.3 - cd / 1800, 0, 1);
-  if (up > 0) {
+  const cd = CLOUD_H / Math.max(up, 1e-4), fade = clamp(1.3 - cd / 1800, 0, 1) * thin;
+  if (up > 0 && thin > 0) {
     const wx = rx * cd / 30 + cloudT * 0.02, wy = ry * cd / 30, fine = fade * fade;
     const n = noise(wx, wy, 31) * (1 - 0.3 * fine) + noise(wx * 2.6, wy * 2.6, 32) * 0.3 * fine, cover = 0.62 - overcast * 0.3;
     if (n > cover) {
@@ -924,10 +923,17 @@ function skyCell(i, r, x, rx, ry) {
         const glow = dusk * (1 - overcast), to = towardSun(az); // low sun: lit from underneath, gold toward it, pink away
         BG[i] = glow > 0.35 ? (to > 0.55 ? C(k > 0.55 && to > 0.8 ? YEL : ORANGE, 4 + (k * 4 + to * 6) * glow) : C(to > 0.3 ? RED : MAG, 3 + (k * 3 + to * 4) * glow))
               : day > 0.3 ? C(WHITE, (6 + k * 8) * day) : C(GRAY, 1 + k * 2);
-        return set(i, ' ', 0);
+        return set(i, ' ', 0), true;
       }
     }
   }
+  return false;
+}
+function skyCell(i, r, x, rx, ry) {
+  ZB[i] = Infinity; FL[i] = 0;
+  const up = (hor - r - 0.5) / projY, az = Math.atan2(ry, rx); // up = tan(elevation)
+  if (arcadeSky(i, rx, ry, up)) return; // the Shotengai's roof overhead
+  if (skyFill(i, r, x, rx, ry, up, az)) return;
   const starId=skyStarIndex[i];
   if(night>.5&&overcast<.4&&starId>=0){
     const s=SKY_STARS[starId].seed,tw=.6+.4*Math.sin(T*3+s*1e4);
