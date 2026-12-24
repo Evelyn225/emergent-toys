@@ -20,15 +20,17 @@ test.before(async()=>{
 test.after(async()=>browser?.close());
 test('shaped furniture clipped to its box is all still there',async()=>{
  const r=await p.evaluate(()=>{
-  const shapes=[coveRayRounded,coveRayLathe,coveRayCapsule,homeRayWorktop,homePanellingRay,foodRayEllipsoid,foodRayTray,rayCopperDrum,rayFoliage],bad=[];let n=0,flagged=shapes.filter(f=>f.inBox).length,v=0;
+  const shapes=[coveRayRounded,coveRayLathe,coveRayCapsule,homeRayWorktop,homePanellingRay,foodRayEllipsoid,foodRayTray,rayCopperDrum,rayFoliage],bad=[];let n=0,hit=0,flagged=shapes.filter(f=>f.inBox).length,v=0;
   const cast=new Map(shapes.map(f=>[f,0]));
   const real=drawBox;
   drawBox=(b,shade,shape,...o)=>{
    if(shape?.inBox)for(let k=0;k<6;k++){ // rays from your eye at points in and about the box
     const u=(hash(n,k,1)-.5)*2.3*b.hl,w=(hash(n,k,2)-.5)*2.3*b.hw,z=b.z0+(hash(n,k,3)*1.3-.15)*(b.z1-b.z0),x=b.x+u*b.c-w*b.s,y=b.y+u*b.s+w*b.c,d=dx*x+dy*y;if(d<.05)continue;
-    const t=shape(0,0,eye,x/d,y/d,(z-eye)/d,b);cast.set(shape,(cast.get(shape)||0)+1);if(!(t>0))continue;
-    const X=x/d*t-b.x,Y=y/d*t-b.y,Z=eye+(z-eye)/d*t,out=Math.max(Math.abs(X*b.c+Y*b.s)-b.hl,Math.abs(-X*b.s+Y*b.c)-b.hw,b.z0-Z,Z-b.z1);
-    if(out>1e-5&&bad.length<5)bad.push([room.kind,shape.name,out]);}
+    const t=shape(0,0,eye,x/d,y/d,(z-eye)/d,b);cast.set(shape,(cast.get(shape)||0)+1);if(!(t>0))continue;hit++;
+    // a ray that misses the box (let out by as much as drawBox does) must never find the shape
+    let on=0,off=Infinity;for(const[o,v,h]of[[-b.x*b.c-b.y*b.s,(x*b.c+y*b.s)/d,b.hl],[b.x*b.s-b.y*b.c,(y*b.c-x*b.s)/d,b.hw],[eye-(b.z0+b.z1)/2,(z-eye)/d,(b.z1-b.z0)/2]]){
+     const e=h+1e-6;if(Math.abs(v)<1e-12){if(Math.abs(o)>e)off=-1;continue;}const p=(-e-o)/v,q=(e-o)/v;on=Math.max(on,Math.min(p,q));off=Math.min(off,Math.max(p,q));}
+    if(on>off&&bad.length<5)bad.push([room.kind,shape.name,on-off]);}
    n++;return real(b,shade,shape,...o);};
   try{for(const kind of Object.keys(ROOM_DEFS))standIn(kind,v++);}finally{drawBox=real;}
   // and the picture's the same without the clipping (from the second frame: the first in a room sizes its things up)
@@ -37,8 +39,8 @@ test('shaped furniture clipped to its box is all still there',async()=>{
    standIn(kind,v++);render(0);const one=[CH.slice(),COL.slice(),BG.slice(),ZB.slice()];
    for(const f of shapes)f.inBox=false;render(0);for(const f of shapes)f.inBox=true;
    const now=[CH,COL,BG,ZB];let c=0;one.forEach((g,j)=>g.forEach((x,i)=>{if(x!==now[j][i])c++;}));if(c)differ.push([kind,c]);}
-  return{flagged,all:shapes.length,bad,n,cast:[...cast.values()].filter(x=>x>50).length,differ};});
- assert.equal(r.flagged,r.all);assert.ok(r.n>5000&&r.cast>=7,JSON.stringify(r));assert.deepEqual(r.bad,[]);assert.deepEqual(r.differ,[]);assert.deepEqual(errors,[]);
+  return{flagged,all:shapes.length,bad,n,hit,cast:[...cast.values()].filter(x=>x>50).length,differ};});
+ assert.equal(r.flagged,r.all);assert.ok(r.n>5000&&r.hit>5000&&r.cast>=7,JSON.stringify(r));assert.deepEqual(r.bad,[]);assert.deepEqual(r.differ,[]);assert.deepEqual(errors,[]);
 });
 test('the street through a window, followed once a column, is the one you get cell by cell',async()=>{
  const r=await p.evaluate(()=>{
@@ -54,18 +56,29 @@ test('the street through a window, followed once a column, is the one you get ce
  assert.deepEqual(r.bad,[]);for(const k of['building','roof','ground','sky'])assert.ok(r.seen[k]>=100,JSON.stringify(r.seen));
 });
 test('pools of light, blended between every fourth column, are as bright as working out every lamp for every cell',async()=>{
- const r=await p.evaluate(()=>{
+ const got=await p.evaluate(()=>{
   const plain=()=>{const lit=roomLightSources().filter(s=>s.on()),R2=1.35*1.35;
    for(let i=0;i<cols*rows;i++){const t=ZB[i];if(!(t>0&&t<40))continue;const c=i%cols,r=i/cols|0,cx=2*(c+.5)/cols-1,x=px+(dx-dy*tf*cx)*t,y=py+(dy+dx*tf*cx)*t,z=eye+(hor-r-.5)*t/projY;
     let e=.38;for(const s of lit){const q=1+((x-s.x)**2+(y-s.y)**2+((z-s.z)*.8)**2)/R2;e+=s.i*.75/(q*q);}const k=Math.min(1.3,e);if(Math.abs(k-1)<.04)continue;
     if(BG[i]!==NONE&&!roomPoolLamp(BG[i]))BG[i]=roomPoolShade(BG[i],k);if(CH[i]&&CH[i]!==' '&&!roomPoolLamp(COL[i]))COL[i]=roomPoolShade(COL[i],k);}};
   const fast=roomPools,out=[];let v=0;
-  for(const kind of['kissaten','antiques','station','pizzeria','bakery','izakaya','tattoo','deli'].filter(k=>ROOM_DEFS[k])){
+  // things at different distances that happen to be in line, which a real room hardly ever has: they're not one surface
+  let lined=0,torn=0;
+  for(const kind of['herbs','kissaten','antiques','station'])for(let q=0;q<4;q++){
+   standIn(kind,q);const ends=(r,g)=>.8+hash(r*400+g,q,75)*5;
+   for(let i=0;i<cols*rows;i++){const c=i%cols,r=i/cols|0,g=c>>2,A=ends(r,g),B=ends(r,g+1);ZB[i]=A+(B-A)*(c%4)/4;BG[i]=C(GRAY,9);CH[i]=' ';}
+   const b=BG.slice(),col=COL.slice();plain();const one=BG.slice();BG.set(b);COL.set(col);fast();one.forEach((x,i)=>{lined++;if(Math.abs(x-BG[i])>1)torn++;});}
+  for(const kind of Object.keys(ROOM_DEFS))for(let q=0;q<4;q++){
    let one,two;roomPools=()=>{const b=BG.slice(),c=COL.slice();plain();one=[BG.slice(),COL.slice()];BG.set(b);COL.set(c);fast();two=[BG.slice(),COL.slice()];out.at(-1).changed=two[0].filter((x,i)=>x!==b[i]).length;};
    out.push({kind});try{standIn(kind,v++);}finally{roomPools=fast;}
+   if(!one||!roomLightSources().length||homeRecord(room)){out.pop();continue;}
    const o=out.at(-1);o.lamps=roomLightSources().length;o.differ=o.worst=0;one.forEach((g,j)=>g.forEach((x,i)=>{const y=two[j][i];if(x===y)return;o.differ++;o.worst=Math.max(o.worst,x>>4===y>>4?Math.abs(x-y):99);}));o.share=o.differ/(cols*rows);}
-  return out;});
- assert.ok(r.length>=5&&r.some(o=>o.lamps>40)&&r.filter(o=>o.changed>1000).length>=5,JSON.stringify(r));
- for(const o of r){assert.ok(o.worst<=1,`${o.kind}: never more than a step out (${o.worst})`);assert.ok(o.share<.004,`${o.kind}: and hardly anywhere (${o.differ})`);}
+  return{out,lined,torn};});
+ const{out:r,lined,torn}=got;assert.ok(lined>1e5);assert.equal(torn,0,'things in line but apart are lit each on their own');
+ assert.ok(r.length>=100&&r.some(o=>o.lamps>40)&&r.filter(o=>o.changed>1000).length>=50,JSON.stringify(r.map(o=>[o.kind,o.lamps,o.changed])));
+ // (all the worst ones at once, so one room doesn't hide another)
+ assert.deepEqual(r.filter(o=>o.worst>1).map(o=>[o.kind,o.worst]),[],'never more than a step out');
+ assert.deepEqual(r.filter(o=>o.share>.01).map(o=>[o.kind,o.differ]),[],'and hardly anywhere');
+ const all=r.reduce((n,o)=>n+o.share,0)/r.length;assert.ok(all<.002,`over all of them, two cells in a thousand (${all})`);
  assert.deepEqual(errors,[]);
 });

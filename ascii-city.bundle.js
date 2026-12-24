@@ -36287,16 +36287,17 @@ function roomPools() {
     return e;
   };
   // It changes slowly along a wall or a floor, so it's worked out every fourth column and blended between, wherever what's
-  // there is all one surface
+  // there is all one surface: in a line from one to the other, and the two not far apart (three things at different
+  // distances can happen to be in line)
   const every = 4;
   for (let r = 0; r < rows; r++) {
     const row = r * wide; let c0 = 0, t0 = Z[row], e0 = t0 > 0 && t0 < 40 ? light(0, r, t0) : 0;
     while (c0 < wide) {
-      const c1 = Math.min(c0 + every, wide - 1), t1 = Z[row + c1], e1 = c1 > c0 && t1 > 0 && t1 < 40 ? light(c1, r, t1) : 0, end = c1 > c0 ? c1 : wide;
+      const c1 = Math.min(c0 + every, wide - 1), t1 = Z[row + c1], e1 = c1 > c0 && t1 > 0 && t1 < 40 ? light(c1, r, t1) : 0, end = c1 > c0 ? c1 : wide, one = e0 && e1 && Math.abs(t1 - t0) < 0.3;
       for (let c = c0; c < end; c++) {
         const i = row + c, t = Z[i];
         if (!(t > 0 && t < 40)) continue;
-        const f = c1 > c0 ? (c - c0) / (c1 - c0) : 0, e = !f ? e0 : e0 && e1 && Math.abs(t0 + (t1 - t0) * f - t) < t * 0.01 ? e0 + (e1 - e0) * f : light(c, r, t);
+        const f = c1 > c0 ? (c - c0) / (c1 - c0) : 0, e = !f ? e0 : one && Math.abs(t0 + (t1 - t0) * f - t) < t * 0.01 ? e0 + (e1 - e0) * f : light(c, r, t);
         const k = Math.min(1.3, e);
         if (Math.abs(k - 1) < 0.04) continue;
         const bg = B[i];
