@@ -97,7 +97,7 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
 - [x] **Rooms still in the old style**: courier depot, jade shop, lamp room (the lens is a yellow box), capsule hotel,
       freight lobby, airport terminal, skate shop graffiti, portable toilet, the Grand Hotel's heist gallery, the Belle
       lobby's lift gate, the stock exchange's marble. Done, and the tower lobby's walls. New painted walls: use `solidCell`
-      and `brickCell` (`rooms.js`). Still typed: the lighthouse ground floor, the walk-up, the sea outside the lamp room.
+      and `brickCell` (`rooms.js`). Still typed: the walk-up, the sea outside the lamp room.
 - [x] **Aircraft** (`aircraft-render.js`): helicopter canopy has no frame or cockpit; plain rectangular tail fins; the
       propeller plane has no visible blades. Done: framed canopy with seats, panel and pilot; swept, tapered wings and
       fins (`craftPlate`); real blades on the propeller and rotors (`bladeShade`).
@@ -115,7 +115,7 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
   the fish that went in.
 - [x] **Small items** (`held-small-items.js`): pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys
   were identical. Done: new pictures, still flat; each car's keys show that car on the fob.
-- [ ] **Bare rooms**: barber, lighthouse ground floor, tower lobby.
+- [x] **Bare rooms** (`bare-rooms.js`): barber, lighthouse ground floor, tower lobby. Done: each has its own fittings and walls.
 - [ ] **Too dark to see their own detail** (lighting, not models): izakaya, sushi bar, jade shop, casino, yakitori, karaoke.
 
 Not looked at: the subway train's inside, the el train, the police helicopter, people close up.

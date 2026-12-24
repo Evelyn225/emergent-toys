@@ -185,6 +185,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **Car keys:** a new car model needs an entry in `CAR_KEYS` (`city/held-small-items.js`): fob, colours, the car's outline.
 - **B in a car:** `radio-wheel.js`. A tap acts when the key comes up (`radioWheelRelease`), a hold opens the station wheel, and
   while it's open `turnBy`, the scroll wheel and LB/RB belong to it.
+- **Barber, lighthouse ground floor, tower lobby:** fittings and walls are in `bare-rooms.js`, added on top of their `ROOM_DEFS`.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
