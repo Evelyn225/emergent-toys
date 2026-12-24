@@ -63832,9 +63832,12 @@ function SHOP_PENDANT(x,y,ceiling,on,style,col) {
     },
   };
   return {...ROOM_MODEL(x,y,(vx,vy)=>{
-    lit=on();const near=vx*vx+vy*vy<25;
+    lit=on();const near=Math.hypot(vx,vy)*.55<.011*projX; // (near enough for the cage's wires to be thinner than its bulb)
     for(const p of parts)if(near||p.role!=='ring')drawBox({...p.box,x:vx,y:vy},paint[p.role],coveRayLathe);
-    if(near)for(const [ax,ay,az,bx,by,bz]of wires)coveTube(vx+ax,vy+ay,az,vx+bx,vy+by,bz,.0035,GRAY);
+    if(near&&wires.length){ // the cage: solid, never thinner than a cell
+      const r=Math.max(.0035,.4*Math.hypot(vx,vy)/projX);
+      for(const [ax,ay,az,bx,by,bz]of wires)drawBox({...boxAt(vx+(ax+bx)/2,vy+(ay+by)/2,1,0,Math.abs(bx-ax)/2+r,Math.abs(by-ay)/2+r,Math.min(az,bz)-r,Math.max(az,bz)+r),ax:vx+ax,ay:vy+ay,az,bx:vx+bx,by:vy+by,bz,r},paint.ring,coveRayCapsule);
+    }
   }),radius:.27,box:boxAt(x,y,1,0,.25,.25,z0-(S.wires?.15:0),ceiling),lightFitting:{kind:'pendant',style,col,parts,spokes:[]},walk:true};
 }
 function prepareInteriorHanging() {
