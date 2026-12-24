@@ -92,7 +92,7 @@ test('cast at dry land and nothing bites; at a frozen pond it skitters across th
 test('every water has its own fish; night fish only at night; the golden koi lives only in the gardens\' lake; a better rod finds more treasure', () => {
   const { ev } = loadCity();
   const waters = j(ev, 'Object.keys(WATERS)');
-  assert.deepStrictEqual([...waters].sort(), ['deep', 'lake', 'marina', 'pond', 'sea']);
+  assert.deepStrictEqual([...waters].sort(), ['deep', 'falls', 'lake', 'marina', 'pond', 'sea']);
   for (const w of waters) for (const cat of ['fish', 'junk', 'treasure']) assert.ok(ev(`WATERS.${w}.${cat}.every(([id]) => ITEMS[id])`), `${w} ${cat}`);
   assert.deepStrictEqual(j(ev, "Object.keys(WATERS).filter(w => WATERS[w].fish.some(e => e[0] === 'goldkoi'))"), ['lake']);
   assert.notDeepStrictEqual(ev("WATERS.pond.fish.map(e => e[0]).sort().join()"), ev("WATERS.sea.fish.map(e => e[0]).sort().join()"));

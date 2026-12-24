@@ -14198,8 +14198,8 @@ function newsGossip() {
 // the two you see in the street.
 const wrong = { level: 0, base: 0, woke: false, day: 0, seed: 1, visit: null, spent: { day: -1, kinds: [] }, paper: null };
 const WRONG_FADE = 4, WRONG_BASE_MAX = 30, WRONG_WATCH_HOURS = 6;
-const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8, kidney: 6, spare: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js. kidney: kidney.js. spare: spare-you.js)
-const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep']);
+const WRONG_UP = { backrooms: 10, backroomsAgain: 3, watch: 2, revivedBasic: 12, revivedPlus: 6, revivedPremium: 9, shop: 5, extra: 10, sleep: 8, kidney: 6, spare: 8, tenant: 8 }; // (revived: policy.js; shop: backroom-shop-ui.js. extra: extra-floor-ui.js. sleep: bad-sleep.js. kidney: kidney.js. spare: spare-you.js)
+const WRONG_WAKES = new Set(['backrooms', 'revivedBasic', 'revivedPlus', 'revivedPremium', 'sleep', 'tenant']);
 // each oddity, and the level it starts at
 const WRONG_ODD = { talk: 10, paper: 20, figure: 35, echo: 50, order: 50, stare: 70 };
 let wrongForce = null, wrongEchoed = null, wrongHours = 0; // (wrongForce: dev tools asked for this one, now, whatever the level)
@@ -16121,7 +16121,7 @@ const FISH_DEEP = 9; // this far off the shore (cells) the bay counts as open wa
 const HUT_HOURS = [5, 20]; // (anglers get up early)
 const hutOpen = (t = tod) => t >= HUT_HOURS[0] && t < HUT_HOURS[1];
 let fishing = null; // the line, while it's out (see stepFishing)
-const fishLog = { caught: 0, best: null }; // how many you've landed, and your heaviest fish { id, kg }
+const fishLog = { caught: 0, best: null, seen: {}, knocked: false }; // how many you've landed, your heaviest fish { id, kg }, and every kind so far (seen, and knocked: island-fish.js)
 const fishSfx = []; // sounds for fishing-render.js to play: 'whoosh' | 'plop' | 'splash' | 'skitter' | 'ground' | 'reel' | 'land'
 const fishFx = []; // spray off the water { x, y, z, vx, vy, vz, life }
 // where you can fish from: on foot, or sat still in a boat (yours, a rental, a swan), looking from your seat (picking
@@ -16130,10 +16130,13 @@ const afloat = () => mode === 'sea' || mode === 'boat';
 const fishingFrom = () => mode === 'walk' || afloat() && !third;
 const boatSpeed = () => mode === 'sea' && sea ? Math.abs(sea.v) : mode === 'boat' && boat ? Math.abs(boat.v) : 0;
 const heldRod = () => { const it = heldItem(); return it && ITEMS[it.id].rod ? it : null; };
-// what water is at (x, y), if any: 'sea' | 'deep' | 'marina' | 'pond' | 'lake', 'ice' (a frozen pond), or null (dry land)
+// the pool under Fern Island's waterfall
+const inFallsPool = (x, y) => worldReady && Math.hypot((x - FERN_FALLS.x) / .72, (y - FERN_FALLS.poolY) / 1.12) < .95;
+// what water is at (x, y), if any: 'sea' | 'deep' | 'marina' | 'pond' | 'lake' | 'falls', 'ice' (a frozen pond), or null (dry land)
 function waterKind(x, y) {
   if (onPier(x, y) || ROAD[idx(Math.floor(x), Math.floor(y))]&&!roadBridgeAt(x,y)) return null;
   if (gardenLake(x, y)) return 'lake';
+  if (inFallsPool(x, y)) return 'falls';
   const bx = Math.floor(x / 8) & (NB - 1), by = Math.floor(y / 8) & (NB - 1);
   if (blockKind(bx, by) === 'park') return pondSD(mod(x, 8), mod(y, 8), bx, by) < -0.02 ? (seasonIdx() === 3 ? 'ice' : 'pond') : null;
   if (!seaAt(x, y)) return null;
@@ -16142,11 +16145,12 @@ function waterKind(x, y) {
   return off >= FISH_DEEP ? 'deep' : 'sea';
 }
 // what's on the hook: fish mostly, some junk, now and then treasure (a better rod, and luck, tip it)
-function rollCatch(water, rod, rnd = Math.random) {
+function rollCatch(water, rod, rnd = Math.random, isle = null) { // (isle: off one of the islands, whose own fish are about: island-fish.js)
   const W = WATERS[water], R = ITEMS[rod].rod, night_ = tod < 6 || tod >= 20;
   const pJunk = (water === 'marina' ? 0.2 : 0.1) * R.junk, pTreasure = (0.05 + luck() * 0.3) * R.treasure;
   const r = rnd(), cat = r < pTreasure ? 'treasure' : r < pTreasure + pJunk ? 'junk' : 'fish';
-  const list = W[cat].filter(([, , when]) => !when || (when === 'night') === night_);
+  const own = isle && cat === 'fish' ? rollIslandFish(isle, water, rnd) : null;
+  const list = own ? [[own, 1]] : W[cat].filter(([, , when]) => !when || (when === 'night') === night_);
   let s = rnd() * list.reduce((t, e) => t + e[1], 0), id = list[0][0];
   for (const [k, w] of list) if ((s -= w) < 0) { id = k; break; }
   const kg = ITEMS[id].kg;
@@ -16177,7 +16181,7 @@ function rodUse(near) {
   const f = fishing;
   if (!f) { fishing = { st: 'wind', t: 0, power: 0, rod: it.id }; return ['', null]; }
   if (f.st === 'bite') { // got it
-    f.catch = rollCatch(f.water, f.rod); reelIn();
+    f.catch = rollCatch(f.water, f.rod, Math.random, f.water === 'falls' ? 'fern' : ['sea', 'deep'].includes(f.water) ? islandWaters(f.x, f.y) : null); reelIn();
     return [pick(['Fish on!', 'Got it!', 'Something\'s on!']), 'reel'];
   }
   if (f.st === 'lure') { reelIn(); return ['Too soon. Whatever it was bolts.', 'reel']; }
@@ -16294,6 +16298,7 @@ function landCatch(f) {
   Object.assign(f, { st: 'landed', t: 0 });
   fishSfx.push('land');
   const competitionBest=recordFishingCompetitionCatch(f);
+  const first = CATCH_IDS.has(c.id) && logCatch(c);
   if (d.kind === 'cash') { const amt = Math.round((0.5 + Math.random() * 3.5) * 4) / 4; earn(amt); return say(`${d.line} ${fmt$(amt)} in all.`, 4); }
   if (inv.length >= INV_SIZE) return say(`${d.kind === 'fish' ? `A ${catchName(c)}` : cap(d.name)}. Bag full, so back it goes.${competitionBest}`, 3);
   carryItem(c.kg ? { id: c.id, uses: 0, kg: c.kg } : { id: c.id, uses: 0 }, false);
@@ -16302,7 +16307,8 @@ function landCatch(f) {
     const best = !fishLog.best || c.kg > fishLog.best.kg;
     if (best) fishLog.best = { id: c.id, kg: c.kg };
     if (c.kg >= 10) newsEvent('bigfish', px, py, { fish: d.name, kg: c.kg });
-    return say(`A ${catchName(c)}.${best && fishLog.caught > 1 ? ' Your biggest yet.' : ''}${competitionBest}`, 3);
+    if (c.id === 'tenant') { wrongAdd('tenant'); return say(`A ${catchName(c)}. It seems to have been expecting you.`, 4); }
+    return say(`A ${catchName(c)}.${best && fishLog.caught > 1 ? ' Your biggest yet.' : first ? ' That\'s a new one.' : ''}${competitionBest}`, 3);
   }
   if (d.kind === 'wish') return say(`A golden koi, ${c.kg}kg. (Q: make a wish)`, 5);
   return say(d.line, Math.max(3, d.line.length / 20));
@@ -16370,6 +16376,92 @@ function anglerPhase(o, t = T) {
   const P = 50 + hash(o.seed, 3, 1621) * 60, q = fract((t + hash(o.seed, 4, 1621) * 300) / P), land = 4 / P;
   return q < 1 - land ? { st: 'wait' } : { st: 'catch', k: (q - (1 - land)) / land };
 }
+// ===== the islands' own fish: three round each of the five out in the bay and the lighthouse's. One's common, one's
+// worth the trip, and one's rare and only comes at the right moment. The bay's fish (fishing.js) are there as well: about
+// half of what bites off an island is its own. Everything you've ever landed goes in the catch log at the bait hut.
+Object.assign(ITEMS, {
+  // Fern Island
+  seatrout: { name: 'sea trout', price: 13, kind: 'fish', kg: [0.6, 5], col: CYAN, spots: true },
+  salmon: { name: 'salmon', price: 26, kind: 'fish', kg: [2, 12], col: ORANGE, spots: true },
+  mosssturgeon: { name: 'moss sturgeon', price: 120, kind: 'fish', kg: [15, 60], col: GREEN },
+  // Cabin Cove
+  pollock: { name: 'pollock', price: 9, kind: 'fish', kg: [0.6, 5], col: BRICK },
+  johndory: { name: 'John Dory', price: 28, kind: 'fish', kg: [0.5, 3], col: YEL, flat: true, spot: true },
+  lanternfish: { name: 'lantern fish', price: 60, kind: 'fish', kg: [0.2, 0.9], col: BLUE },
+  // Cormorant Rock
+  wrasse: { name: 'wrasse', price: 8, kind: 'fish', kg: [0.3, 2.5], col: GREEN, spots: true },
+  lobster: { name: 'lobster', price: 32, kind: 'fish', kg: [0.5, 3], col: BLUE },
+  wolffish: { name: 'wolffish', price: 85, kind: 'fish', kg: [3, 18], col: GRAY },
+  // Crescent Sands
+  garfish: { name: 'garfish', price: 6, kind: 'fish', kg: [0.2, 1.2], col: GREEN, long: true },
+  stingray: { name: 'stingray', price: 22, kind: 'fish', kg: [3, 20], col: BRICK },
+  glassflounder: { name: 'glass flounder', price: 75, kind: 'fish', kg: [0.4, 2], col: WHITE },
+  // Juniper Isle
+  gurnard: { name: 'gurnard', price: 9, kind: 'fish', kg: [0.3, 2], col: RED, whiskers: true },
+  redmullet: { name: 'red mullet', price: 24, kind: 'fish', kg: [0.3, 1.8], col: RED, stripes: true },
+  tenant: { name: 'tenant', price: 90, kind: 'fish', kg: [2, 6], col: WARM, inedible: true },
+  // the lighthouse
+  whiting: { name: 'whiting', price: 6, kind: 'fish', kg: [0.2, 1.5], col: WHITE },
+  octopus: { name: 'octopus', price: 20, kind: 'fish', kg: [0.8, 6], col: RED },
+  moonfish: { name: 'moonfish', price: 100, kind: 'fish', kg: [4, 30], col: WHITE },
+});
+const ISLAND_RARE = 1 / 30, ISLAND_SHARE = .5, ISLAND_WATER = 14; // how often the rare one comes (when it's about at all); how much of what bites is the island's; how far out its water goes (cells)
+const fishNight = () => tod < 6 || tod >= 20;
+// own: [common, better]; rare, and when it bites
+const ISLAND_FISH = {
+  fern: { name: 'Fern Island', own: ['seatrout', 'salmon'], rare: 'mosssturgeon', when: () => rain > .3 },
+  cabin: { name: 'Cabin Cove', own: ['pollock', 'johndory'], rare: 'lanternfish', when: fishNight },
+  rock: { name: 'Cormorant Rock', own: ['wrasse', 'lobster'], rare: 'wolffish', when: () => storm > .3 },
+  sand: { name: 'Crescent Sands', own: ['garfish', 'stingray'], rare: 'glassflounder', when: () => tod >= 11 && tod < 14 },
+  wood: { name: 'Juniper Isle', own: ['gurnard', 'redmullet'], rare: 'tenant', when: () => fishLog.knocked === true }, // (once you've knocked at the house: islands-content.js)
+  light: { name: 'The lighthouse', own: ['whiting', 'octopus'], rare: 'moonfish', when: () => fishNight() && weather === 'clear' && rain < .1 },
+};
+for (const k in ISLAND_FISH) for (const id of [...ISLAND_FISH[k].own, ISLAND_FISH[k].rare]) if (!ITEMS[id].inedible) ITEMS[id].salt = true; // (the sushi bars take them)
+// the pool under Fern's waterfall: fresh water, and where its salmon are
+WATERS.falls = { name: 'the waterfall pool', fish: [['trout', 45], ['perch', 20], ['seatrout', 35]], junk: [['oldboot', 2], ['soggybook', 2]], treasure: [['wishcoins', 5], ['compass', 1]] };
+// which island's water (x, y) is, if any
+function islandWaters(x, y) {
+  if (!worldReady) return null;
+  if (x >= 465) {
+    for (const o of WILD_ISLANDS) if ((Math.hypot((x - o.x) / o.rx, (y - o.y) / o.ry) - 1) * Math.min(o.rx, o.ry) < ISLAND_WATER) return o.id;
+    return null;
+  }
+  const out = isleEdge(x, y);
+  return out > -4 && !CITY_ISLANDS.some(o => cityIslandEdge(x, y, o) > out) ? 'light' : null; // (never nearer the city than the lighthouse)
+}
+// one of the island's own for the hook, or null: one of the bay's, then
+function rollIslandFish(isle, water, rnd = Math.random) {
+  const F = ISLAND_FISH[isle]; if (!F) return null;
+  const r = rnd();
+  if (r < ISLAND_RARE && F.when()) return F.rare;
+  if (r > ISLAND_SHARE) return null;
+  if (isle === 'fern') return water === 'falls' ? 'salmon' : 'seatrout'; // (the salmon have all gone up to the falls)
+  return F.own[rnd() < .7 ? 0 : 1];
+}
+
+// ---- the catch log. fishLog.seen: { id: { n: how many, kg: the biggest } }
+function logCatch(c) { // true: the first of its kind
+  const was = fishLog.seen[c.id];
+  fishLog.seen[c.id] = { n: (was?.n || 0) + 1, kg: Math.max(was?.kg || 0, c.kg || 0) };
+  return !was;
+}
+function loadFishLog(d) {
+  fishLog.seen = {}; fishLog.knocked = d?.knocked === true;
+  for (const [id, e] of Object.entries(d?.seen && typeof d.seen === 'object' ? d.seen : {})) if (CATCH_IDS.has(id) && e?.n > 0 && Number.isFinite(e.kg)) fishLog.seen[id] = { n: e.n | 0, kg: e.kg };
+  const b = fishLog.best; if (b && !fishLog.seen[b.id] && CATCH_IDS.has(b.id)) fishLog.seen[b.id] = { n: 1, kg: b.kg }; // (a save from before there was a log: your best is in it, at least)
+}
+// where each is found, for the log's pages: every fish once, on the first page it belongs to
+const CATCH_PAGES = (() => {
+  const seen = new Set(), page = (name, ids, rare = null) => ({ name, rare, ids: ids.filter(id => !seen.has(id) && seen.add(id)) });
+  const own = Object.values(ISLAND_FISH).map(F => page(F.name, [...F.own, F.rare], F.rare)), of = (...ws) => ws.flatMap(w => WATERS[w].fish.map(e => e[0]));
+  return [page('The bay', of('sea', 'marina')), page('Open water', of('deep')), page('Park ponds', of('pond')), page('The Gardens\' lake', of('lake')), ...own];
+})();
+const CATCH_IDS = new Set(CATCH_PAGES.flatMap(p => p.ids));
+const catchCount = () => [...CATCH_IDS].filter(id => fishLog.seen[id]).length;
+
+ANGLER_TIPS.push('"Every one of those islands has its own fish. Nobody goes. It\'s the boat."', '"Fern Island, up at the waterfall. Salmon. Bring a big bag."',
+  '"Lobster off Cormorant Rock. In a storm, something else. I don\'t go in a storm."', '"There\'s a flounder at Crescent Sands you can read a paper through. Middle of the day."',
+  '"Clear night, off the lighthouse. Big round thing. I thought it was the reflection."', '"Juniper Isle\'s fine. Don\'t knock."');
 // Friday entry is a calendar window; each angler gets a full five minutes of play.
 const FISH_OFF_SECONDS = 300, FISH_OFF_PRIZES = [250,125,60];
 const fishCompetition = {enteredDay:-1,round:null,wins:0,best:null};
@@ -16515,11 +16607,11 @@ const HOW = {
 const STATION_NAME = { stove: 'the stove', grill: 'the grill', fire: 'the campfire' };
 const DISH_EAT = { perfect: 1.25, fine: 1, burnt: 0.6 }; // (how much more, or less, it fills you)
 const WELL_FED = 600; // seconds of getting hungry and thirsty at half the rate, after something perfect
-const isIngredient = it => !!it && ITEMS[it.id] && (ITEMS[it.id].kind === 'ingredient' || ITEMS[it.id].kind === 'fish');
+const isIngredient = it => !!it && ITEMS[it.id] && (ITEMS[it.id].kind === 'ingredient' || ITEMS[it.id].kind === 'fish' && !ITEMS[it.id].inedible);
 // the name a cooked thing goes by: the fish in it, if there is one ("pan-fried mackerel")
 const dishName = it => it.of && RECIPE[it.id] && RECIPE[it.id].of ? RECIPE[it.id].of.replace('{}', ITEMS[it.of].name) : ITEMS[it.id].name;
 // does this carried thing count for that ingredient? (any fish for 'fish'; the golden koi is not dinner)
-const fits = (it, need) => need === 'fish' ? ITEMS[it.id].kind === 'fish' : it.id === need;
+const fits = (it, need) => need === 'fish' ? ITEMS[it.id].kind === 'fish' && !ITEMS[it.id].inedible : it.id === need;
 // what's needed and what's there: for each ingredient, where it'd come from (your bag, or the fridge at home), or null
 function makings(r, pantry = []) {
   const usedInv = new Set(), usedP = new Set();
@@ -44375,7 +44467,7 @@ function openShop(title, stock, vendor = null) {
     ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
   shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
-  if(title==='BAIT & TACKLE')addFishingCompetitionShop();
+  if(title==='BAIT & TACKLE'){addFishingCompetitionShop();addCatchLogRow();}
 }
 function shopBuy(id) {
   const [ok, line] = buy(id);
@@ -46560,6 +46652,7 @@ function denseFish(it) {
     if (koi && fract(x * 0.35 - T * 0.9 + y * 0.25) < 0.08) return ['*', C(WHITE, 15)]; // the shimmer, running along it
     if (d.stripes && ny < 0.1 && fract(x * 0.55 + Math.sin(y * 1.8) * 0.4) < 0.28) return ['~', C(col === BLUE ? GRAY : BRICK, 6 + b * 4)];
     if (d.spots && hash(Math.floor(x * 2), Math.floor(y * 2), 1611) > 0.8) return ['.', C(BRICK, 5)];
+    if (d.spot && Math.hypot(x - cx0 - 0.6, y) < 1.1) return ['@', C(GRAY, 3)]; // a John Dory's thumbprint
     if (ny > 0.35 && !d.ugly && !koi) return [dFill(b), C(WHITE, 5 + b * 9)]; // the belly, paler
     return [b > 0.9 ? '@' : dFill(b), C(koi ? (fract(x * 0.3 + y * 0.1) < 0.5 ? YEL : ORANGE) : col, 5 + b * 10)];
   };
@@ -46727,12 +46820,155 @@ function fishingCompetitionPanelKey(e) {
     return true;
   }
   if(shopEl?.style.display==='flex'&&shopCtx?.title==='BAIT & TACKLE'&&e.code==='KeyF'){openFishingCompetition();return true;}
+  if(shopEl?.style.display==='flex'&&shopCtx?.title==='BAIT & TACKLE'&&e.code==='KeyL'){openCatchLog();return true;}
   return false;
 }
 function addFishingCompetitionShop() {
   const row=document.createElement('button');row.className='item';row.dataset.fishCompetition='';
   row.innerHTML='<span class="k">F</span><span>Friday Fish-off · entry / standings / results</span>';
   row.onclick=openFishingCompetition;shopEl.querySelector('.panel').append(row);
+}
+// ===== the islands' fish (island-fish.js) in your hand and off the hook, and the catch log at the bait hut
+// the ones that aren't just a fish of another colour. Head to the left, as denseFish does it; each gives what's at (x, y)
+const ISLAND_FISH_ART = {
+  // plated and long, moss down its back, whiskers under its nose
+  mosssturgeon: { W: 38, H: 11, nose: 10.6, cell(x, y, tail) {
+    if (x > 7) { const s = x - 7; return s < 3.4 && y < 1.2 + s * .25 && y > -.6 - s * 1.1 && !(s > 2 && y > -.6) ? dLit(.6, GREEN, 6) : null; } // (the top of its tail's much the longer)
+    if (y > .9 && y < 2.4 && x < -6.6 && x > -8.6 && Math.abs(fract(x) - .5) < .22) return [':', C(WARM, 11)];
+    const wide = x < -6 ? 1.9 * Math.max(0, (x + 10.6) / 4.6) ** .7 : 1.9 * (1 - Math.max(0, x) / 11), up = y + wide;
+    if (up > -.9 && up < .35 && x > -6.6 && hash(Math.floor(x * 1.7), 3, 1977) > .3) return dLit(.6 + hash(Math.floor(x * 1.7), 4, 1977) * .4, GREEN, 12); // the moss
+    if (Math.abs(y) > wide) return null;
+    if (Math.hypot((x + 7.7) / .5, (y + .5) / .5) < 1) return ['o', C(WHITE, 15)];
+    if (Math.abs(y) < .5 && x > -5.5 && fract(x * .62) < .5) return dLit(.9, STONE, 11); // the plates along its side
+    return y > wide * .4 ? dLit(.7, WARM, 9) : dLit(.75 - y * .12, GREEN, 5);
+  } },
+  // small and dark, a row of lights along it and one hung out in front
+  lanternfish: { W: 28, H: 13, nose: 7.2, cell(x, y, tail) {
+    const pulse = .75 + .25 * Math.sin(T * 2.2), lamp = Math.hypot(x + 6.6, y + 3.2);
+    if (lamp < 1.05) return ['@', C(lamp < .6 ? WHITE : YEL, 9 + pulse * 6)];
+    if (Math.abs(y + 3.9 - (x + 4.6) ** 2 * .17) < .4 && x < -3.4 && x > -6.4) return ['-', C(BLUE, 8)];
+    if (x > 4.4) return Math.abs(y) < Math.min(2.6, (x - 4.4) * 1.2 + .4) && x < 7 ? dLit(.6, BLUE, 6) : null;
+    if (dEll(x, y, -.4, 0, 5.2, 2.9) > 1) return null;
+    if (Math.hypot((x + 3.5) / .8, (y + .7) / .8) < 1) return ['o', C(CYAN, 15)];
+    if (Math.abs(y - 1.2) < .5 && fract(x * .55) < .5) return ['o', C(CYAN, 7 + 8 * pulse * (.5 + .5 * Math.sin(T * 3 - x)))];
+    return dLit(dBall(x, y, -.4, 0, 5.2, 2.9), BLUE, 4);
+  } },
+  // two claws out in front, a jointed tail behind
+  lobster: { W: 38, H: 15, nose: 10.6, stiff: true, cell(x, y) {
+    const snap = Math.sin(T * 2.6) * .35;
+    for (const s of [-1, 1]) {
+      const cy = s * (3.7 + snap * s), big = s < 0 ? 1.15 : 1;
+      if (dEll(x, y, -7.4, cy, 2.9 * big, 1.6 * big) < 1 && !(x < -7.6 && Math.abs(y - cy) < .4)) return dLit(dBall(x, y, -7.4, cy, 2.9 * big, 1.6 * big), BLUE, 8);
+      if (x > -5 && x < -2.4 && Math.abs(y - s * (3.4 - (x + 5) * .75)) < .55) return dLit(.5, BLUE, 7); // the arm
+      if (x > -2.6 && x < 2.4 && fract(x * .7) < .34 && y * s > 1.5 && y * s < 3.6) return dLit(.45, BLUE, 6); // legs
+      if (x < -3.6 && x > -10.4 && Math.abs(y - s * (.5 + (x + 3.6) ** 2 * .012)) < .3) return ['-', C(RED, 12)]; // feelers
+      if (Math.hypot((x + 3.7) / .5, (y - s * .75) / .5) < 1) return ['o', C(WHITE, 14)];
+    }
+    if (x > 8) return x < 10.8 && Math.abs(y) < (x - 7) * .85 && Math.abs(fract(y * .8) - .5) > .1 ? dLit(.8, BLUE, 8) : null; // the fan
+    if (x < 2.2) return dEll(x, y, -.7, 0, 3.5, 2.1) < 1 ? dLit(dBall(x, y, -.7, 0, 3.5, 2.1), BLUE, 7) : null;
+    return Math.abs(y) < 1.75 - (x - 2) * .1 ? dLit(fract(x * .75) < .25 ? .25 : .8 - Math.abs(y) * .15, BLUE, 8) : null;
+  } },
+  // a great blunt head, more teeth than it needs, and a long ribbon of a body
+  wolffish: { W: 38, H: 13, nose: 10.4, cell(x, y) {
+    const wide = x < -5 ? 3.6 * Math.sqrt(Math.max(0, 1 - ((x + 5) / 5.4) ** 2)) : 3.6 * (1 - (x + 5) / 17) ** 1.1;
+    if (x < -10.2 || x > 10.8 || Math.abs(y) > wide + (x > -4 && fract(x * 1.3) < .6 ? .8 : 0)) return null;
+    if (Math.abs(y) > wide) return dLit(.45, GRAY, 6); // a fin all the way along, above and below
+    if (Math.hypot((x + 7.2) / .7, (y + 1.5) / .6) < 1) return ['o', C(YEL, 15)];
+    if (x < -5.6 && y > -.1 && y < 1.7) return fract(x * 1.1) < .55 && (y < .55 || y > 1.1) ? ['v', C(WHITE, 15)] : ['#', C(RED, 4)]; // the mouth
+    if (x > -3.6 && fract(x * .32 + .1) < .3) return dLit(.35, GRAY, 3); // bars
+    return dLit(.85 - (y + wide) / wide * .25, GRAY, 7);
+  } },
+  // a diamond seen from above, the wings lifting, and a whip of a tail
+  stingray: { W: 40, H: 17, nose: 9.4, cell(x, y) {
+    const flap = Math.sin(T * 3) * .12, u = (x + 3.4) / 6, v = Math.abs(y) / 7.2;
+    if (Math.abs(u) + v * (1 + flap) < 1) {
+      if (Math.hypot((x + 6.4) / .6, (Math.abs(y) - 1.1) / .55) < 1) return ['o', C(WHITE, 15)];
+      if (Math.abs(u) + v * (1 + flap) > .86) return dLit(.9, WARM, 9); // the pale edge
+      return hash(Math.floor(x * 1.4), Math.floor(y * 1.1), 1978) > .84 ? dLit(1, CYAN, 9) : dLit(.9 - v * .5, BRICK, 7);
+    }
+    return x > 1 && x < 11.4 && Math.abs(y - Math.sin(x * .5 + T * 2.4) * .5) < .75 - x * .045 ? dLit(.5, BRICK, x > 5 && x < 6 ? 12 : 6) : null; // (the barb, partway along)
+  } },
+  // flat and next to nothing: an edge, its bones, two eyes on the one side
+  glassflounder: { W: 30, H: 14, nose: 7.6, cell(x, y) {
+    const e = dEll(x, y, -1, 0, 6.4, 4), shine = .5 + .5 * Math.sin(x * .5 + y * .3 - T * 1.4);
+    if (x > 5) return Math.abs(y) < (x - 4.4) * .9 && x < 7.6 && fract(y * .7) < .5 ? ['-', C(CYAN, 7)] : null;
+    if (e > 1) return null;
+    for (const [ex, ey] of [[-5, -1], [-4, .5]]) if (Math.hypot((x - ex) / .55, (y - ey) / .5) < 1) return ['o', C(GRAY, 13)];
+    if (e > .86) return ['/', C(CYAN, 9 + shine * 5)];
+    if (Math.abs(y) < .4 && x > -4) return ['-', C(WHITE, 12)]; // the spine
+    if (x > -3.4 && fract((x + Math.abs(y) * .5) * .5) < .24) return ['/', C(WHITE, 7 + shine * 3)]; // the ribs
+    return Math.abs(shine - .97) < .03 ? ['.', C(WHITE, 10)] : null; // (and through the rest of it, whatever's behind)
+  } },
+  // a fish. It looks at you, and it can wait
+  tenant: { W: 32, H: 14, nose: 8.4, stiff: true, cell(x, y) {
+    if (x > 5.2) return Math.abs(y) < .7 + (x - 5.2) * .8 && x < 8.4 ? dLit(.55, WARM, 6) : null;
+    if (y < -3.2 && y > -4.6 && x > -2 && x < 3) return dLit(.5, WARM, 6);
+    if (dEll(x, y, -1.4, 0, 7, 3.7) > 1) return null;
+    const blink = fract(T / 7) < .02;
+    for (const ex of [-6, -3.6]) { // both of them on this side
+      if (Math.hypot((x - ex) / .95, (y + .9) / (blink ? .2 : .75)) < 1) return Math.hypot((x - ex) / .45, (y + .9) / .45) < 1 ? ['@', C(GRAY, 1)] : ['o', C(WHITE, 15)];
+      if (Math.abs(x - ex) < 1 && Math.abs(y + 2.1) < .3) return ['-', C(BRICK, 6)]; // brows
+    }
+    if (Math.abs(x + 4.8) < 1.5 && Math.abs(y - 1.2) < .35) return ['-', C(BRICK, 5)]; // a mouth, quite level
+    if (Math.abs(x + 4.8) < .35 && y > -.3 && y < .6) return dLit(.35, WARM, 7); // is that a nose
+    return dLit(dBall(x, y, -1.4, 0, 7, 3.7), WARM, x < -1.8 ? 9 : 7);
+  } },
+  octopus: { W: 34, H: 19, nose: 8, stiff: true, upright: true, cell(x, y) {
+    if (dEll(x, y, 0, -4, 4.2, 4.6) < 1) {
+      if (Math.hypot((Math.abs(x) - 1.7) / .7, (y + 1.8) / .7) < 1) return Math.abs(Math.abs(x) - 1.7) < .5 && Math.abs(y + 1.8) < .3 ? ['-', C(GRAY, 2)] : ['o', C(YEL, 15)];
+      return dLit(dBall(x, y, 0, -4, 4.2, 4.6), RED, hash(Math.floor(x * 1.5), Math.floor(y), 1979) > .8 ? 10 : 7);
+    }
+    if (y > -1.4) for (let k = 0; k < 6; k++) {
+      const s = (k - 2.5) / 2.5, d = (y + 1.4) / 9, cx = s * (2.6 + d * 5.4) + Math.sin(d * 5 + T * 2 + k * 1.7) * d * 1.5;
+      if (Math.abs(x - cx) < .85 - d * .5 && d < .96) return Math.abs(x - cx) < .25 && fract(y * .8) < .4 ? ['o', C(WARM, 13)] : dLit(.75 - Math.abs(s) * .2, RED, 7);
+    }
+    return null;
+  } },
+  // round and pale, craters and all
+  moonfish: { W: 32, H: 18, nose: 7.6, cell(x, y) {
+    if (x > 5.4) return Math.abs(y) < 1 + (x - 5.4) * 1.3 && x < 7.8 && !(x > 6.6 && Math.abs(y) < .9) ? dLit(.8, RED, 9) : null;
+    if (x > 0 && x < 3.4 && Math.abs(y) > 5.6 && Math.abs(y) < 8.2 - x * .5) return dLit(.7, RED, 9);
+    if (dEll(x, y, -.8, 0, 6.6, 6.6) > 1) return null;
+    if (Math.hypot((x + 4.7) / .8, (y + 1.2) / .8) < 1) return ['o', C(GRAY, 2)];
+    if (x < -6.4 && Math.abs(y - .7) < .5) return ['<', C(RED, 11)];
+    for (const [cx, cy, r] of [[1.8, -2.6, 1.4], [-1.2, 2.8, 1.7], [3, 1.8, 1], [-1, -4.3, .9]]) if (Math.hypot(x - cx, y - cy) < r) return dLit(.55, STONE, 10);
+    return dLit(.55 + dBall(x, y, -.8, 0, 6.6, 6.6) * .45, WHITE, 11);
+  } },
+};
+function denseIslandFish(it) {
+  const p = ISLAND_FISH_ART[it.id], swing = FLAPPING(it) ? Math.sin(T * 14) : Math.sin(T * 1.3) * .2;
+  const cell = (x, y) => p.cell(x, p.stiff ? y : y - swing * Math.max(0, x) / 9 * 1.3); // (the tail end swings)
+  if (!it.hang || p.upright) return sculptSurface(p.W, p.H, cell);
+  return sculptSurface(Math.round(p.H / D_ASPECT), Math.round(p.W * D_ASPECT), (x, y) => { // hooked by the mouth: head up
+    const c = cell(y + p.W * D_ASPECT / 2 - p.nose - .5, x); return c && [HANG_CH[c[0]] ?? c[0], c[1]];
+  });
+}
+for (const id in ISLAND_FISH_ART) DENSE[id] = denseIslandFish;
+Object.assign(DROPPED_ART, {
+  lobster: () => [['(\\/)        ', ' \\\\ ___ ____', '  >(o__|_|_|}', ' // ', '(/\\)'], c => c === 'o' ? C(WHITE, 15) : C(BLUE, 13)],
+  stingray: () => [['    /\\', '  /    \\', '<  o o  >~~~', '  \\    /', '    \\/'], c => c === 'o' ? C(WHITE, 15) : C(BRICK, 13)],
+  octopus: () => [['   .--.', '  ( oo )', '  /||||\\', ' ( )()( )'], c => c === 'o' ? C(YEL, 15) : C(RED, 13)],
+  lanternfish: () => [['o_', '  <o)))><'], (c, r) => r === 0 && c === 'o' ? C(YEL, 15) : C(c === ')' ? CYAN : BLUE, 13)],
+  tenant: () => [['  <oo)  )><'], c => c === 'o' ? C(WHITE, 15) : C(WARM, 13)],
+});
+
+// ---- the log: L at the hut's counter
+const catchLogRow = (id, rare) => {
+  const e = fishLog.seen[id], d = ITEMS[id];
+  return `<tr data-catch="${id}"${e ? '' : ' style="opacity:.45"'}><td style="padding:2px 5px">${e ? d.name : rare ? '?' : d.name}</td><td style="padding:2px 5px;text-align:right">${e ? `${e.n} &middot; best ${e.kg}kg` : 'not yet'}</td></tr>`;
+};
+function openCatchLog() {
+  if (shopEl?.style.display === 'flex') hidePanel(shopEl);
+  fishingCompetitionEl ||= panel('fishing-competition'); // (the hut's other notice: the same board, and E and Esc already shut it)
+  showPanel(fishingCompetitionEl, `<h1>Catch log</h1><p class="sub">${catchCount()} of ${CATCH_IDS.size} kinds landed</p>
+    ${CATCH_PAGES.map(p => `<h2>${p.name}</h2><table style="width:100%;font:inherit">${p.ids.map(id => catchLogRow(id, id === p.rare)).join('')}</table>`).join('')}
+    <button class="item" data-log-back>Back to the counter</button><p class="hint">E / Esc: close</p>`);
+  fishingCompetitionEl.onclick = e => { if (e.target.closest('[data-log-back]')) { hidePanel(fishingCompetitionEl); useHut(); } };
+}
+function addCatchLogRow() {
+  const row = document.createElement('button'); row.className = 'item'; row.dataset.catchLog = '';
+  row.innerHTML = `<span class="k">L</span><span>Catch log &middot; ${catchCount()} of ${CATCH_IDS.size} kinds</span>`;
+  row.onclick = openCatchLog; shopEl.querySelector('.panel').append(row);
 }
 // ===== cooking, on screen (cooking.js has the rules): the public grills and the campfire out of doors, the panel of
 // what you can make where you are, the pan itself (a minigame: minigame-ui.js shows it), and the pictures of the
@@ -52126,6 +52362,7 @@ function islandBuildingUse() {
       say('Unlocked. Benches, fishing gear and a visitors\' log.',4);
     } else if(T-islandKnockT>=1.2) {
       islandKnockT=T;if(actx)sfxKnock();
+      if(cabin.id==='juniper-house')fishLog.knocked=true; // (island-fish.js)
       say('You knock. No answer.',3);
     }
     return true;
@@ -52145,6 +52382,10 @@ const ISLAND_LOG_ENTRIES=[
   'VISITORS\' LOG: "Shelter is open to anyone caught in the weather. Please shut the door and take your trash home."',
   'A penciled note: "Good fishing off the western jetty. Leave your boat alongside; the benches are for everyone."',
   'The last page: "Went over to Fern. The waterfall trail was worth the crossing. Left before sunset. -- M."',
+  '"Night on the jetty. Something came up with its own light on. Put it back, felt rude."',
+  '"Raining on Fern again. Something as long as the boat went under the boat. Green."',
+  '"Cormorant Rock in a gale. Lost the rod, the hat and an argument with a fish with teeth."',
+  '"Knocked at the house on Juniper. No answer. Fished off the shore after. Caught the answer."',
 ];
 ROOM_DEFS.islandshelter={
   grid:boxRoom(12,10),entry:[6,8.3,-Math.PI/2],height:2.7,light:.75,floor:'islandwood',ceil:'islandwood',wall:islandShelterWall,doorWall:true,
@@ -67646,7 +67887,7 @@ function loadGame() {
   leagueLoad(d.league);
   tags.length = 0; for (const t of d.tags || []) tags.push(t); reindexTags();
   paintLoad(d.paint); // (freehand spray paint: spray-paint.js)
-  fishLog.caught = d.fish?.caught | 0; fishLog.best = d.fish?.best && ITEMS[d.fish.best.id] && Number.isFinite(d.fish.best.kg) ? { id: d.fish.best.id, kg: d.fish.best.kg } : null;
+  fishLog.caught = d.fish?.caught | 0; fishLog.best = d.fish?.best && ITEMS[d.fish.best.id] && Number.isFinite(d.fish.best.kg) ? { id: d.fish.best.id, kg: d.fish.best.kg } : null; loadFishLog(d.fish);
   items(d.inv, inv, INV_SIZE); items(d.stored, stored); items(d.closet, closet); items(d.seized, seized, INV_SIZE);
   fx.iceSkating = d.iceSkates === true && inv.some(it=>it.id==='iceskates');
   iceShore = null;

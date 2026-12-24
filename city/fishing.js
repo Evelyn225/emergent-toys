@@ -78,7 +78,7 @@ const FISH_DEEP = 9; // this far off the shore (cells) the bay counts as open wa
 const HUT_HOURS = [5, 20]; // (anglers get up early)
 const hutOpen = (t = tod) => t >= HUT_HOURS[0] && t < HUT_HOURS[1];
 let fishing = null; // the line, while it's out (see stepFishing)
-const fishLog = { caught: 0, best: null }; // how many you've landed, and your heaviest fish { id, kg }
+const fishLog = { caught: 0, best: null, seen: {}, knocked: false }; // how many you've landed, your heaviest fish { id, kg }, and every kind so far (seen, and knocked: island-fish.js)
 const fishSfx = []; // sounds for fishing-render.js to play: 'whoosh' | 'plop' | 'splash' | 'skitter' | 'ground' | 'reel' | 'land'
 const fishFx = []; // spray off the water { x, y, z, vx, vy, vz, life }
 // where you can fish from: on foot, or sat still in a boat (yours, a rental, a swan), looking from your seat (picking
@@ -87,10 +87,13 @@ const afloat = () => mode === 'sea' || mode === 'boat';
 const fishingFrom = () => mode === 'walk' || afloat() && !third;
 const boatSpeed = () => mode === 'sea' && sea ? Math.abs(sea.v) : mode === 'boat' && boat ? Math.abs(boat.v) : 0;
 const heldRod = () => { const it = heldItem(); return it && ITEMS[it.id].rod ? it : null; };
-// what water is at (x, y), if any: 'sea' | 'deep' | 'marina' | 'pond' | 'lake', 'ice' (a frozen pond), or null (dry land)
+// the pool under Fern Island's waterfall
+const inFallsPool = (x, y) => worldReady && Math.hypot((x - FERN_FALLS.x) / .72, (y - FERN_FALLS.poolY) / 1.12) < .95;
+// what water is at (x, y), if any: 'sea' | 'deep' | 'marina' | 'pond' | 'lake' | 'falls', 'ice' (a frozen pond), or null (dry land)
 function waterKind(x, y) {
   if (onPier(x, y) || ROAD[idx(Math.floor(x), Math.floor(y))]&&!roadBridgeAt(x,y)) return null;
   if (gardenLake(x, y)) return 'lake';
+  if (inFallsPool(x, y)) return 'falls';
   const bx = Math.floor(x / 8) & (NB - 1), by = Math.floor(y / 8) & (NB - 1);
   if (blockKind(bx, by) === 'park') return pondSD(mod(x, 8), mod(y, 8), bx, by) < -0.02 ? (seasonIdx() === 3 ? 'ice' : 'pond') : null;
   if (!seaAt(x, y)) return null;
@@ -99,11 +102,12 @@ function waterKind(x, y) {
   return off >= FISH_DEEP ? 'deep' : 'sea';
 }
 // what's on the hook: fish mostly, some junk, now and then treasure (a better rod, and luck, tip it)
-function rollCatch(water, rod, rnd = Math.random) {
+function rollCatch(water, rod, rnd = Math.random, isle = null) { // (isle: off one of the islands, whose own fish are about: island-fish.js)
   const W = WATERS[water], R = ITEMS[rod].rod, night_ = tod < 6 || tod >= 20;
   const pJunk = (water === 'marina' ? 0.2 : 0.1) * R.junk, pTreasure = (0.05 + luck() * 0.3) * R.treasure;
   const r = rnd(), cat = r < pTreasure ? 'treasure' : r < pTreasure + pJunk ? 'junk' : 'fish';
-  const list = W[cat].filter(([, , when]) => !when || (when === 'night') === night_);
+  const own = isle && cat === 'fish' ? rollIslandFish(isle, water, rnd) : null;
+  const list = own ? [[own, 1]] : W[cat].filter(([, , when]) => !when || (when === 'night') === night_);
   let s = rnd() * list.reduce((t, e) => t + e[1], 0), id = list[0][0];
   for (const [k, w] of list) if ((s -= w) < 0) { id = k; break; }
   const kg = ITEMS[id].kg;
@@ -134,7 +138,7 @@ function rodUse(near) {
   const f = fishing;
   if (!f) { fishing = { st: 'wind', t: 0, power: 0, rod: it.id }; return ['', null]; }
   if (f.st === 'bite') { // got it
-    f.catch = rollCatch(f.water, f.rod); reelIn();
+    f.catch = rollCatch(f.water, f.rod, Math.random, f.water === 'falls' ? 'fern' : ['sea', 'deep'].includes(f.water) ? islandWaters(f.x, f.y) : null); reelIn();
     return [pick(['Fish on!', 'Got it!', 'Something\'s on!']), 'reel'];
   }
   if (f.st === 'lure') { reelIn(); return ['Too soon. Whatever it was bolts.', 'reel']; }
@@ -251,6 +255,7 @@ function landCatch(f) {
   Object.assign(f, { st: 'landed', t: 0 });
   fishSfx.push('land');
   const competitionBest=recordFishingCompetitionCatch(f);
+  const first = CATCH_IDS.has(c.id) && logCatch(c);
   if (d.kind === 'cash') { const amt = Math.round((0.5 + Math.random() * 3.5) * 4) / 4; earn(amt); return say(`${d.line} ${fmt$(amt)} in all.`, 4); }
   if (inv.length >= INV_SIZE) return say(`${d.kind === 'fish' ? `A ${catchName(c)}` : cap(d.name)}. Bag full, so back it goes.${competitionBest}`, 3);
   carryItem(c.kg ? { id: c.id, uses: 0, kg: c.kg } : { id: c.id, uses: 0 }, false);
@@ -259,7 +264,8 @@ function landCatch(f) {
     const best = !fishLog.best || c.kg > fishLog.best.kg;
     if (best) fishLog.best = { id: c.id, kg: c.kg };
     if (c.kg >= 10) newsEvent('bigfish', px, py, { fish: d.name, kg: c.kg });
-    return say(`A ${catchName(c)}.${best && fishLog.caught > 1 ? ' Your biggest yet.' : ''}${competitionBest}`, 3);
+    if (c.id === 'tenant') { wrongAdd('tenant'); return say(`A ${catchName(c)}. It seems to have been expecting you.`, 4); }
+    return say(`A ${catchName(c)}.${best && fishLog.caught > 1 ? ' Your biggest yet.' : first ? ' That\'s a new one.' : ''}${competitionBest}`, 3);
   }
   if (d.kind === 'wish') return say(`A golden koi, ${c.kg}kg. (Q: make a wish)`, 5);
   return say(d.line, Math.max(3, d.line.length / 20));

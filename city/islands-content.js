@@ -101,6 +101,7 @@ function islandBuildingUse() {
       say('Unlocked. Benches, fishing gear and a visitors\' log.',4);
     } else if(T-islandKnockT>=1.2) {
       islandKnockT=T;if(actx)sfxKnock();
+      if(cabin.id==='juniper-house')fishLog.knocked=true; // (island-fish.js)
       say('You knock. No answer.',3);
     }
     return true;
@@ -120,6 +121,10 @@ const ISLAND_LOG_ENTRIES=[
   'VISITORS\' LOG: "Shelter is open to anyone caught in the weather. Please shut the door and take your trash home."',
   'A penciled note: "Good fishing off the western jetty. Leave your boat alongside; the benches are for everyone."',
   'The last page: "Went over to Fern. The waterfall trail was worth the crossing. Left before sunset. -- M."',
+  '"Night on the jetty. Something came up with its own light on. Put it back, felt rude."',
+  '"Raining on Fern again. Something as long as the boat went under the boat. Green."',
+  '"Cormorant Rock in a gale. Lost the rod, the hat and an argument with a fish with teeth."',
+  '"Knocked at the house on Juniper. No answer. Fished off the shore after. Caught the answer."',
 ];
 ROOM_DEFS.islandshelter={
   grid:boxRoom(12,10),entry:[6,8.3,-Math.PI/2],height:2.7,light:.75,floor:'islandwood',ceil:'islandwood',wall:islandShelterWall,doorWall:true,
