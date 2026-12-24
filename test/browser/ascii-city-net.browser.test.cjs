@@ -258,7 +258,8 @@ test('shared cars: Bob\'s car in Ann\'s traffic, a lift (carried along, out by E
     assert.equal(await B.evaluate(() => [...net.mine][0].alarmT !== undefined), true, 'and its alarm goes');
     // (aimed at her own copy of the stand-in, from close enough that the traffic going round it can't pass between:
     // from half a cell off, a passing car could take the round, and Bob's car never got the bump)
-    const shot = await A.evaluate(() => { const c = [...net.cars.values()][0]; clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; gun.reload = 0; mode = 'walk'; px = mod(c.x - c.hy * 0.2, N); py = mod(c.y + c.hx * 0.2, N); a = Math.atan2(rel(c.y - py), rel(c.x - px)); const s = fireGun(px, py, walkGround(px, py) + 0.12, a, -0.12); return s && [s.what, s.who === c]; });
+    // (Bob's car was jumped two cells on, above, and can land on one of her own cars: clear the spot, or that takes the round)
+    const shot = await A.evaluate(() => { const c = [...net.cars.values()][0]; for (let k = cars.length; k--;) if (cars[k] !== c && Math.hypot(rel(cars[k].x - c.x), rel(cars[k].y - c.y)) < 1) cars.splice(k, 1); clearInventory(); carryItem({ id: 'revolver', uses: 6 }); held = 0; gun.cool = 0; gun.reload = 0; mode = 'walk'; px = mod(c.x - c.hy * 0.2, N); py = mod(c.y + c.hx * 0.2, N); a = Math.atan2(rel(c.y - py), rel(c.x - px)); const s = fireGun(px, py, walkGround(px, py) + 0.12, a, -0.12); return s && [s.what, s.who === c]; });
     assert.deepEqual(shot, ['car', true], 'Ann\'s bullet hits the stand-in');
     await until(B, () => ([...net.mine][0]?.dmg || 0) >= 16 + 12 / CAR_TOUGH - 1e-6, null, 'and Bob\'s car takes it'); // (the bullet's 12, less for a tougher car: damage.js)
 

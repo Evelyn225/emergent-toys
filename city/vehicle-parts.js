@@ -405,6 +405,39 @@ function occupantShade(i, L, m, f, u, v, w, chl, gw, top, cab, glass) {
   BG[i] = hazeTint(C(c, Math.max(0.4, k * dim * 10)), glass, 0.4); return set(i, ' ', 0), true;
 }
 
+// ---- the van's panels, on the lower body and the load space above it alike (u, v, w from the middle of the van, on the
+// road). At the back, two doors: a window each in a rubber seal, hinges down the outside, a handle by the split. Down
+// each side, pressed panels with a lip that catches the light; on the right a sliding door, its rail behind it.
+const VAN = { doors: [-0.115, 0.0225], rail: 0.112, win: [0.012, 0.06, 0.122, 0.168], hinges: [0.07, 0.113, 0.165], press: [[-0.208, -0.124], [-0.106, 0.012]], pressW: [0.074, 0.166] };
+function vanShade(i, L, m, f, u, v, w, fp, lvB, paint) {
+  const put = c => (BG[i] = c, set(i, ' ', 0), true), line = (d, wd = .003) => roadLine(Math.abs(d), wd, fp) * .4;
+  if (f === 2) {
+    const [v0, v1, w0, w1] = VAN.win, av = Math.abs(v), e = Math.min(av - v0, v1 - av, w - w0, w1 - w);
+    if (e > 0) { // a window
+      if (e < Math.max(.003, fp * .5)) return put(C(GRAY, .6 + L * .06));
+      const sky = (w - w0) / (w1 - w0);
+      return put(m.look?.tint ? C(GRAY, .5 + L * .05 + sky * (.4 + day * .5)) : C(CYAN, 1 + L * .12 + sky * (.6 + day * .8)));
+    }
+    if (v > .005 && v < .026 && Math.abs(w - .098) < .004) return put(C(GRAY, 2.6 + L * .3)); // the handle
+    if (v > .005 && v < .026 && w > .088 && w <= .094) return paint(lvB * .6); // (its recess)
+    if (av > .068 && VAN.hinges.some(h => Math.abs(w - h) < .0045)) return put(C(GRAY, 1 + L * .12)); // the hinges
+    return paint(lvB * (1 - Math.max(line(v, .004), line(av - .067), w > .176 ? .25 : 0)));
+  }
+  if (f !== 3 && f !== 4) return false;
+  const [d0, d1] = VAN.doors, [p0, p1] = VAN.pressW;
+  let k = 1 - Math.max(line(u - d1), w > .07 && w < .1 ? line(u - .136) : 0); // (the driver's door)
+  if (f === 4) { // the sliding door
+    k = Math.min(k, 1 - line(u - d0));
+    if (u < d0 && u > -.205 && Math.abs(w - VAN.rail) < .0035) return put(C(GRAY, .7 + L * .06)); // its rail
+    if (u > .003 && u < .018 && Math.abs(w - .058) < .0035) return put(C(GRAY, 2.6 + L * .3)); // its handle
+  }
+  if (u < d1) for (const [a, b] of VAN.press) if (u > a && u < b && w > p0 && w < p1) {
+    const lip = Math.max(.0035, fp * .6);
+    k *= w < p0 + lip ? 1.18 : w > p1 - lip || u < a + lip || u > b - lip ? .68 : .92; // (sunk in: its top edge in shadow, the bottom one lit)
+  }
+  return paint(lvB * k * (w > .178 ? .8 : 1)); // (the gutter)
+}
+
 // ---- the fire engine: a tall crew cab up front, red with a white roof and a white stripe; behind it the body,
 // roller-shutter lockers down both sides, a hose reel in the back one; the ladder along the top on its turntable;
 // chrome bumper and grille, a light bar, big mirrors on arms; three axles. hl .37, hw .1 (traffic.js VEHICLES.fire)

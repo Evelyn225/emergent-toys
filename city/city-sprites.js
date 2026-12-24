@@ -624,13 +624,22 @@ function drawElStairs(st) {
   const [mx, my] = at(0, 0.3), d = Math.hypot(mx, my);
   if (d > vis + 2) return;
   const vm = (ELS.v0 + ELS.v1) / 2, hw = (ELS.v1 - ELS.v0) / 2, far = d > 12 * lodScale();
+  // a handrail from (u, v) at height z to another: the rail, a second one at knee height, and n uprights between them, all
+  // whole lines at any distance (cord), in short lengths so the near end stays put as you climb past it
+  const rail = (ua, va, za, ub, vb, zb, n) => {
+    const p = k => { const f = k / n, [x, y] = at(ua + (ub - ua) * f, va + (vb - va) * f); return [x, y, za + (zb - za) * f]; };
+    for (let k = 0; k <= n; k++) {
+      const [x, y, z] = p(k); cord(x, y, z, x, y, z + 0.1, 0.003, GRAY, 1.3);
+      if (k < n) { const [x2, y2, z2] = p(k + 1); cord(x, y, z + 0.1, x2, y2, z2 + 0.1, 0.0045, GRAY, 2.2); cord(x, y, z + 0.052, x2, y2, z2 + 0.052, 0.0025, GRAY, 1.3); }
+    }
+  };
   for (const [ua, ub, za, zb] of [[ELS.u0, ELS.u1, 0, H / 2], [ELS.u2, ELS.u3, H / 2, H]]) { // the two flights
     const run = (ub - ua) / 2, mid = (za + zb) / 2, slope = (zb - za) / (ub - ua), [x, y] = at((ua + ub) / 2, vm);
     if (far) { const [ax, ay] = at(ua, vm), [bx, by] = at(ub, vm); elSteelRod(ax, ay, za, bx, by, zb, 0.03); continue; }
     drawBox({ x, y, c, s, hl: run, hw, z0: za - 0.015, z1: zb + 0.015,
       planes: [[1, 0, 0, run, 1], [-1, 0, 0, run, 2], [0, 1, 0, hw, 3], [0, -1, 0, hw, 4], [-slope, 0, 1, mid, 7], [slope, 0, -1, -mid + 0.02, 8]] },
       elStairShade, rayBeveledBay);
-    for (const e of [-1, 1]) { const [ax, ay] = at(ua, vm + e * hw), [bx, by] = at(ub, vm + e * hw); rod(ax, ay, za + 0.1, bx, by, zb + 0.1, 0.004); } // the rails
+    for (const e of [-1, 1]) rail(ua, vm + e * hw, za, ub, vm + e * hw, zb, 4); // the rails
   }
   const landing = (ua, ub, va, vb, z) => { const [x, y] = at((ua + ub) / 2, (va + vb) / 2); drawBox(boxAt(x, y, c, s, (ub - ua) / 2, (vb - va) / 2, z - 0.015, z), STEEL.cap); };
   landing(ELS.u1, ELS.u2, ELS.v0, ELS.v1, H / 2);
@@ -640,14 +649,18 @@ function drawElStairs(st) {
     for (const v of [ELS.v0 + 0.01, ELS.v1 - 0.01]) { const [x, y] = at(u, v); elSteelRod(x, y, 0, x, y, z - 0.015, 0.008); }
   if (far) return;
   // rails round the landings (open where the stairs come in, and onto the deck)
-  for (const [ua, ub, z] of [[ELS.u1, ELS.u2, H / 2]]) for (const v of [ELS.v0, ELS.v1]) { const [ax, ay] = at(ua, v), [bx, by] = at(ub, v); rod(ax, ay, z + 0.1, bx, by, z + 0.1, 0.004); }
-  { const [ax, ay] = at(ELS.u4, ELS.v0), [bx, by] = at(ELS.u4, ELS.top); rod(ax, ay, H + 0.1, bx, by, H + 0.1, 0.004); } // the far end of the top
-  { const [ax, ay] = at(ELS.u3, ELS.v0), [bx, by] = at(ELS.u4, ELS.v0); rod(ax, ay, H + 0.1, bx, by, H + 0.1, 0.004); } // the building side of the top
-  { const [ax, ay] = at(ELS.u3, ELS.v1), [bx, by] = at(ELS.u3, ELS.top); rod(ax, ay, H + 0.1, bx, by, H + 0.1, 0.004); } // the near side, past the stairs' head
-  // the turnstile at the foot: a post, its arm across the way (swung round once you've swiped)
-  { const pu = ELS.u0 - 0.02, pv = ELS.v1 - 0.015, [x, y] = at(pu, pv), open = elPass && elPass.st === st;
-    drawBox(boxAt(x, y, c, s, 0.012, 0.012, 0, 0.09), STEEL.cap);
-    const [bx, by] = open ? at(pu + 0.11, pv - 0.01) : at(pu, ELS.v0 + 0.01); rod(x, y, 0.075, bx, by, 0.075, 0.004, open ? GREEN : RED, 1.5); }
+  for (const v of [ELS.v0, ELS.v1]) rail(ELS.u1, v, H / 2, ELS.u2, v, H / 2, 1);
+  rail(ELS.u4, ELS.v0, H, ELS.u4, ELS.top, H, 1); // the far end of the top
+  rail(ELS.u3, ELS.v0, H, ELS.u4, ELS.v0, H, 2); // the building side of the top
+  // the turnstile at the foot: a steel cabinet with a lit reader on top, its arm across the way (swung round once you've
+  // swiped)
+  { const pu = ELS.u0 - 0.02, pv = ELS.v1 - 0.015, open = elPass && elPass.st === st, [x, y] = at(pu, pv), col = open ? GREEN : RED;
+    drawBox(boxAt(x, y, c, s, 0.03, 0.012, 0, 0.09), (i, t, L) => {
+      const f = HIT.face, w = HIT.w, reader = f === 5 ? Math.abs(HIT.u) < .013 : f < 3 && w > .068 && w < .082 && Math.abs(HIT.v) < .008;
+      BG[i] = reader ? C(col, 12) : C(GRAY, (1.5 + L * .32) * shadeFace(f) * (w < .012 ? .5 : 1)); return set(i, ' ', 0), true;
+    });
+    const [bx, by] = open ? at(pu + 0.11, pv - 0.014) : at(pu, ELS.v0 + 0.01), [ax, ay] = at(pu, pv - 0.012);
+    cord(ax, ay, 0.07, bx, by, 0.07, 0.005, GRAY, 3); dot(ax, ay, 0.071, 0.009, (i, t, L) => { BG[i] = C(GRAY, 2 + L * .3); return set(i, ' ', 0), true; }); }
   // the sign at the top, facing the street
   const [sx, sy] = at((ELS.u3 + ELS.u4) / 2, ELS.v0 + 0.005), sfar = farDepth(sx, sy, 0.07);
   drawBox(boxAt(sx, sy, c, s, 0.07, 0.008, H + 0.1, H + 0.16), (i, t, L) => {
@@ -1350,6 +1363,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
       if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
+      if (type === 'van' && vanShade(i, L, m, f, u, v, w, fp, lvB, paint)) return true; // (its back doors: vehicle-parts.js)
       return paint(lvB - roadLine(Math.abs(w - .062), .004, fp) * .6);
     }
     if (f === 6) return set(i, ' ', 0), true;
@@ -1375,17 +1389,23 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
       if (Math.abs(w - 0.08) < 0.008) { BG[i] = C(RED, 9 + L * .2); return set(i, ' ', 0), true; }
       if (Math.abs(u) < 0.03 && w > 0.095 && w < .125 && (Math.abs(u) < .01 || Math.abs(w - .11) < .01)) { BG[i] = C(RED, 10 + L * .2); return set(i, ' ', 0), true; }
     }
+    if (type === 'van' && vanShade(i, L, m, f, u, v, w, fp, lvB, paint)) return true;
     const belt = Math.abs(w - beltZ), seam = cab ? Math.min(Math.abs(u - (cof + chl)), Math.abs(u - cof), Math.abs(u - (cof - chl))) : 1;
     return paint(lvB + (w > beltZ && belt < .004 ? .7 : 0) - (w < beltZ && belt < .005 ? .6 : 0) - roadLine(seam, .003, fp) * .7 - (w < .035 ? .3 : 0));
   });
   // cabin: glass all round with the sky in it, pillars at the corners, a roof
-  if (cab) vehicleDrawBox(boxAt(vx + hx * cof, vy + hy * cof, hx, hy, chl, hw * (sport ? .84 : 0.9), top, cab), (i, t, L) => {
-    const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w;
+  // (a van's load space runs right to the back, and nearly out to its sides: u stays measured from the usual middle)
+  const cabBack = type === 'van' ? (hl - 0.004 + cof - chl) / 2 : 0;
+  if (cab) vehicleDrawBox(boxAt(vx + hx * (cof - cabBack), vy + hy * (cof - cabBack), hx, hy, chl + cabBack, hw * (sport ? .84 : type === 'van' ? .97 : 0.9), top, cab), (i, t, L) => {
+    const f = HIT.face, u = HIT.u - cabBack, v = HIT.v, w = HIT.w;
     if (f === 5 && stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 8 + L * .3); return set(i, ' ', 0), true; }
     if (f === 5 && snowy && snowLies(u, v, chl, hw * .9)) { BG[i] = C(WHITE, 8 + L * .4); return set(i, ' ', 0), true; }
     if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
-    if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { BG[i] = C(body, Math.max(.6, (1.5 + L * 0.45) * shadeFace(f) * burnt - (f > 2 && Math.abs(u - chl * 0.3) < .003 ? .6 : 0))); return set(i, ' ', 0), true; } // a van: panel sides and back doors, glass only up front
-    const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
+    if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { // a van: panel sides and back doors, glass only up front
+      const lv = (1.5 + L * 0.45) * shadeFace(f) * burnt, paint = l => (BG[i] = C(body, Math.max(.6, l)), set(i, ' ', 0), true);
+      return !wreck && f > 1 && vanShade(i, L, m, f, u + cof, v, w, t / projY, lv, paint) || paint(lv);
+    }
+    const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : type === 'van' ? u > chl * .92 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
     if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
