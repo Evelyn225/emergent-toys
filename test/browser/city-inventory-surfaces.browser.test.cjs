@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');let browser;test.before(async()=>browser=await chromium.launch());test.after(async()=>browser?.close());
 async function fixture(run){const p=await browser.newPage({viewport:{width:1170,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message));try{await p.addInitScript(()=>{requestAnimationFrame=()=>0;HTMLCanvasElement.prototype.requestPointerLock=()=>Promise.resolve();});await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);await p.evaluate(()=>{tod=14.25;env(0);render(0);paused=false;T=10;for(const k in fx)fx[k]=0;heldUse=null;});await run(p);assert.deepEqual(errors,[]);}finally{await p.close();}}
 test('all carryable pictures use coloured surfaces, with only actual printing and identified wires left as characters',()=>fixture(async p=>{
- const r=await p.evaluate(()=>{const bad=[],wires={redstring:'~\\',yoyo:'|',lantern:'|',sparklers:'|',firecrackers:'~'};let count=0,solid=0;
+ const r=await p.evaluate(()=>{const bad=[],wires={yoyo:'|',lantern:'|',sparklers:'|'};let count=0,solid=0;
   for(const[id,I]of Object.entries(ITEMS)){if(['car','home','look','tattoo'].includes(I.kind))continue;count++;const[art,col]=(DENSE[id]||droppedArt)({id,uses:I.uses||1,kg:1.5,q:'fine'},1);let cells=0;for(const l of art)for(const ch of l){if(ch==='\u0001'){solid++;cells++;}else if(ch!==' '&&!/[A-Z0-9.?:]/.test(ch)&&!wires[id]?.includes(ch))bad.push([id,ch]);}if(!cells)bad.push(['no solid surface',id]);}
   const[globe,gcol]=DENSE.cityglobe({id:'cityglobe'},1);for(let r=0;r<globe.length;r++)for(let c=0;c<globe[r].length;c++)if(globe[r][c]!==' '&&gcol(globe[r][c],r,c)===0)bad.push('clear glass painted opaque');
   return{bad:bad.slice(0,10),count,solid};});assert.deepEqual(r.bad,[],JSON.stringify(r));assert.ok(r.count>=187&&r.solid>10000);
@@ -14,7 +14,7 @@ test('keepsake, package, newspaper and tape lettering stays complete; the vertic
 }));
 test('transparent holes stay open and page turning still changes colour without moving the hand',()=>fixture(async p=>{
  const r=await p.evaluate(()=>{const bad=[],signature=p=>JSON.stringify(p.art.map((l,r)=>[...l].map((ch,c)=>[ch,p.col(ch,r,c)])));
- for(const id of ['jadebangle','goldring','replicastar']){const[art]=DENSE[id]({id},1);if(!art[Math.floor(art.length/2)][Math.floor(art[0].length/2)].includes(' '))bad.push(['filled hollow item',id]);}
+ for(const id of ['jadebangle','goldring','redstring']){const[art]=DENSE[id]({id},1);if(!art[Math.floor(art.length/2)][Math.floor(art[0].length/2)].includes(' '))bad.push(['filled hollow item',id]);}
  for(const id of ['book','newspaper']){inv.splice(0,inv.length,{id,uses:0});held=0;heldUse=null;const a=heldPicture(inv[0]),G=heldFrame(inv[0],a),before=signature(a);animateHeldUse(inv[0]);T+=.2;const pic=heldPicture(inv[0]),H=heldFrame(inv[0],pic);if(before===signature(pic))bad.push(['page did not turn',id]);for(const line of pic.art)for(const ch of line)if(ch!==' '&&ch!=='\u0001'&&!/[A-Z]/.test(ch))bad.push(['page surface glyph',id,ch]);if(G.cx!==H.cx||G.hy!==H.hy)bad.push('book hand moved');T+=1;}
  return bad;});assert.deepEqual(r,[]);
 }));

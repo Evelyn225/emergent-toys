@@ -113,7 +113,8 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
   seven builds for the one on the end of the line.
 - [x] **Cooked meals** (`held-meals.js`): about 14 shared one bowl. Done: a picture each in its own dish (`MEALS`); fish dishes show
   the fish that went in.
-- [ ] **Small items**: pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys are identical.
+- [x] **Small items** (`held-small-items.js`): pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys
+  were identical. Done: new pictures, still flat; each car's keys show that car on the fob.
 - [ ] **Bare rooms**: barber, lighthouse ground floor, tower lobby.
 - [ ] **Too dark to see their own detail** (lighting, not models): izakaya, sushi bar, jade shop, casino, yakitori, karaoke.
 

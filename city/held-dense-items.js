@@ -62,20 +62,6 @@ const dCan = (col, word, stripe, deco) => (it, f) => sculptSurface(26, 15, (x, y
 });
 // n pieces in a row along a tray (sushi, dumplings, takoyaki): which piece (x, y) is in, and where in it
 const dPieces = (x, n, x0, step) => { const k = Math.floor((x - x0) / step); return k >= 0 && k < n ? [k, x - x0 - (k + 0.5) * step] : null; };
-const dCarKeys = () => sculptSurface(22, 16, (x, y) => {
-  const body = dEll(x, y, 0.8, -2.1, 2.25, 3.8);
-  if (body < 1) {
-    if (body > 0.82) return ['#', C(GRAY, 13)];
-    for (const [by, col] of [[-4.3, RED], [-2.7, CYAN], [-1.1, YEL]])
-      if (dEll(x, y, 0.8, by, 0.58, 0.48) < 1) return ['o', C(col, 15)];
-    return [':', C(GRAY, 6)];
-  }
-  if (Math.abs(x - 0.8) < 0.45 && y > 1.1 && y < 5.8) return ['|', C(GRAY, 13)]; // metal blade
-  if (y > 2.2 && y < 3.1 && x > 0.8 && x < 1.8 || y > 4.1 && y < 5 && x > 0.8 && x < 1.8) return ['=', C(GRAY, 12)]; // key teeth
-  if (y > 5.3 && y < 6.1 && Math.abs(x - 0.8) < 0.7) return ['=', C(GRAY, 12)];
-  return null;
-});
-
 function heldHotelPainting(it) {
   const p = HOTEL_PAINTINGS.find(p => p.id === it.id);
   return sculptSurface(32, 20, (x, y) => {
@@ -106,20 +92,6 @@ Object.assign(DENSE, {
     if (Math.abs(rx * 0.7 - ry - 1.2) < 0.25 && rx > -1 && rx < 3.6) return ['/', C(CYAN, 10)]; // the crack across the glass
     return ['.', C(WARM, 6 + dBall(x, y, cx, cy, R * 0.84) * 3)]; // the face, old and yellowed
   }),
-  cityglobe: () => sculptSurface(26, 16, (x, y) => { // the city in glass: its towers lit, the sky outside's weather inside, snow swirling after a shake
-    if (y > 4.2 && y < 7.4 && Math.abs(x) < 4.8) { const t_ = dText(x, y, 0, 5.8, 'ASCII CITY'); return t_ ? [t_, C(YEL, 14),true] : dLit(0.55 - (y - 4.2) * 0.08, BRICK, 7); }
-    const d = dEll(x, y, 0, -1.2, 5.4, 5.4);
-    if (d > 1 || y > 4.2) return null;
-    if (d > 0.92) return ['|', C(WHITE, 12)];
-    const shaken = T - globeT < GLOBE_SETTLE, k = Math.floor(x / D_ASPECT + 20), towerH = 1 + hash(k >> 1, 3, 987) * 4.5;
-    if (y > 4.2 - towerH && y > -0.5 - (k & 1)) return hash(k, Math.floor(y * 1.6), 988) > 0.55 ? ['#', C(night > 0.3 || weather !== 'clear' ? YEL : WHITE, 13)] : ['|', C(GRAY, 4)]; // the towers
-    const snow = hash(Math.floor(x * 1.8), Math.floor(y + T * (shaken ? 4 : 0.6)), 986) > (shaken ? 0.7 : 0.94);
-    if (snow) return ['*', C(WHITE, 15)];
-    if (weather === 'rain' || weather === 'storm') { if (fract(x * 0.9 + y * 0.5 - T * 3) < 0.12) return ['/', C(CYAN, 11)]; if (weather === 'storm' && fract(T * 0.7) < 0.05) return [' ', 0, C(WHITE, 8)]; }
-    if (weather === 'fog' && hash(Math.floor(x * 2), Math.floor(y * 2 - T), 989) > 0.6) return [':', C(GRAY, 10)];
-    if (weather === 'clear' && hash(Math.floor(x * 3), Math.floor(y * 3), 990) > 0.96) return ['.', C(WHITE, 12)];
-    return [' ', 0];
-  }),
   bubbletea: (it, f) => sculptSurface(24, 17, (x, y) => { // milk tea, tapioca pearls in the bottom, a fat straw
     const s = dStraw(x, y, 0.8, -1, 2, -8.5, C(MAG, 13)); if (s) return s;
     const g = dGlass(x, y, -4, 8, yy => 3.9 - (yy + 4) * 0.06, f, [WARM, null]);
@@ -146,13 +118,6 @@ Object.assign(DENSE, {
     if (Math.abs(x) < 0.25 && y > top) return ['|', C(BRICK, 12)];
     for (let k = 0; k < n; k++) { const cy = 3.8 - k * 2.6; if (Math.abs(x) < 1.9 && Math.abs(y - cy) < 1.05) return dLit(0.4 + (1.9 - Math.abs(x + 0.5)) * 0.25, ORANGE, 8); }
     if (y < top && y > top - 4) for (const s of [-1.4, 0.4, 1.8]) { const ph = y * 1.2 + T * 2 + s; if (Math.abs(x - s - Math.sin(ph) * 0.6) < 0.25) return ['~', C(GREEN, 7 + (y - top + 4) * 1.5)]; } // the stink
-    return null;
-  }),
-  redstring: () => sculptSurface(24, 10, (x, y) => { // a loop of red thread, a knot and a gold bead
-    if (dEll(x, y, 2.2, 3.2, 0.7, 0.6) < 1) return dLit(0.85, YEL, 10);
-    const d = dEll(x, y, 0, 0, 5.6, 3.4);
-    if (Math.abs(d - 1) < 0.1) return ['~',C(RED,12+Math.sin(x*2)*2),true];
-    if (Math.abs(x - 3.4) < 0.3 && y > 3 && y < 4.6) return ['\\',C(RED,12),true];
     return null;
   }),
   luckycoin: () => sculptSurface(22, 12, (x, y) => { // a gold coin with a square hole, characters round it
@@ -207,16 +172,6 @@ Object.assign(DENSE, {
     const lit = (1 - d) * (night > 0.3 ? 1 : 0.6) + 0.25 * (0.5 + 0.5 * Math.sin(T * 7 + x));
     if (Math.abs(fract(x / (5 * Math.sqrt(Math.max(0.05, 1 - (y / 4.8) ** 2))) * 3 + 0.5) - 0.5) < 0.07) return ['|', C(RED, 6 + lit * 4)]; // the ribs
     return [dFill(clamp(lit, 0, 1)), C(lit > 0.7 ? YEL : lit > 0.45 ? ORANGE : RED, 8 + lit * 7)];
-  }),
-  firecrackers: it => sculptSurface(20, 17, (x, y) => { // a string of red crackers on a fuse, one pair fewer each time
-    const n = Math.max(1, it.uses), top = 6.6 - n * 3.6;
-    if (y < top - 0.4 && y > top - 3.4 && Math.abs(x - Math.sin(y * 2) * 0.4) < 0.3) return ['~',C(GRAY,11),true]; // the fuse
-    if (y < top - 3.4 && y > top - 4.6 && Math.abs(x) < 1) return ['*', C(T % 0.4 < 0.2 ? YEL : WHITE, 15)];
-    if (y < top || y > 7) return null;
-    if (Math.abs(x) < 0.25) return ['|', C(GRAY, 9)];
-    const k = Math.floor((y - top) / 1.8), side = (k & 1 ? 1 : -1), cx = side * 1.6;
-    if (Math.abs(x - cx) < 1.4 && fract((y - top) / 1.8) < 0.7) return Math.abs(x - cx) > 1.1 ? ['|', C(YEL, 12)] : dLit(0.5 - (x - cx) * 0.15, RED, 8, 14);
-    return null;
   }),
   mysterybox: () => sculptSurface(24, 13, (x, y) => { // a cardboard box, a red ribbon, a question mark, rattling
     const jig = Math.sin(T * 13) > 0.92 ? 0.3 : 0;
@@ -715,15 +670,6 @@ Object.assign(DENSE, {
     }
     return null;
   }),
-  snowglobe: () => sculptSurface(24, 15, (x, y) => { // a glass globe: snow drifting down round a little fish, a wooden base
-    if (y > 4.4 && y < 7 && Math.abs(x) < 4.6 - (y - 4.4) * -0.3) return dLit(0.6 - (y - 4.4) * 0.1, BRICK, 7);
-    const d = dEll(x, y, 0, -1.2, 5.4, 5.4);
-    if (d > 1 || y > 4.4) return null;
-    if (d > 0.92) return ['|', C(WHITE, 12)];
-    if (dEll(x, y, 0, 0.6, 1.6, 0.8) < 1) return [x < -1 ? '<' : x > 1.2 ? '>' : 'o', C(ORANGE, 15)];
-    const fl = hash(Math.floor(x * 1.8), Math.floor(y + T * 1.5), 986) > 0.88;
-    return fl ? ['*', C(WHITE, 15)] : Math.abs(x + 2.6) < 0.3 && y < -3 ? [':', C(WHITE, 9)] : [' ', 0];
-  }),
   spraypaint: it => sculptSurface(20, 16, (x, y) => { // a spray can, its colour the one in it, the nozzle on top
     const col = [MAG, CYAN, GREEN, ORANGE][it.uses & 3], hw = 3;
     if (y < -6 && Math.abs(x) < 0.9) return y < -7 ? ['o', C(WHITE, 14)] : ['#', C(GRAY, 13)];
@@ -860,16 +806,6 @@ Object.assign(DENSE, {
     if (Math.abs(x - 1.5) < 0.45 && y > 1.4 && y < 4 || Math.abs(x - 3.5) < 0.45 && y > 1.4 && y < 4) return ['|', C(GREEN, 11)];
     return null;
   }),
-  replicastar: () => sculptSurface(22, 15, (x, y) => {
-    const r = Math.hypot(x, y), a = Math.atan2(y, x), edge = 5.6 + 1.1 * Math.cos(a * 5);
-    return r <= edge && r >= edge - 1.3 ? dLit(0.55 + 0.35 * Math.cos(a * 5), CYAN, 8, 14) : null;
-  }),
-  key_car_hatch: dCarKeys,
-  key_car_sedan: dCarKeys,
-  key_car_sports: dCarKeys,
-  key_car_suv: dCarKeys,
-  key_car_pickup: dCarKeys,
-  key_car_van: dCarKeys,
   // the wire, its top two thirds coated silver; lit, it burns down from the tip, leaving grey ash (#) above the fizz
   sparklers: () => { const front = sparkBurn() * 9 - 7; return sculptSurface(10, 15, (x, y) => Math.abs(x) >= 0.2 ? null : y < front ? ['#', C(GRAY, 6)] : y < 2 ? ['=', C(WHITE, 13)] : ['|',C(GRAY,12),true]); },
   umbrella: () => sculptSurface(16, 19, (x, y) => { // furled, a strap round it, the hooked handle
