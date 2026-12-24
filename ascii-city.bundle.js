@@ -32157,7 +32157,7 @@ const pachinkoMachine = (x, y, k, fy) => {
     const part = leisurePart(vx, vy, fy, 0);
     part(0, -.06, .25, .24, 0, 1.9, chrome); // the cabinet (it stops short of the front, which the panels fill)
     part(0, .19, .22, .01, .98, 1.62, face);
-    part(0, .2, .25, .06, 1.66, 1.88, crown);
+    part(0, .2, .254, .06, 1.66, 1.88, crown); // (a hair wider than the cabinet, or their sides flicker)
     if (Math.hypot(vx, vy) > 7) return;
     for (const e of [-1, 1]) part(e * .235, .2, .015, .035, .98, 1.66, chrome, .008); // the door's frame
     part(0, .2, .25, .035, .94, .98, chrome, .008);
@@ -32268,7 +32268,8 @@ const SHOTENGAI_ROOMS = {
     props: r => {
       const p = [];
       for (let x = 2; x <= 12; x += 0.85) p.push({ ...pachinkoMachine(x, 1.5, Math.round(x * 3), 1), busy: chance(0.55) });
-      for (let x = 2.4; x <= 10.4; x += 0.85) { p.push({ ...pachinkoMachine(x, 4.9, Math.round(x * 5), -1), busy: chance(0.5) }, { ...pachinkoMachine(x, 5.45, Math.round(x * 7), 1), busy: chance(0.5) }); }
+      for (let x = 2.4; x <= 10.4; x += 0.85) { // (back to back: each is .6 deep, so .6 apart, or their sides flicker)
+        p.push({ ...pachinkoMachine(x, 4.9, Math.round(x * 5), -1), busy: chance(0.5) }, { ...pachinkoMachine(x, 5.5, Math.round(x * 7), 1), busy: chance(0.5) }); }
       for (const s of p.slice()) { // a stool at every machine (you walk past them; sit, and you're at the machine), somebody on some
         p.push({ ...STOOL(s.cx, s.cy + s.fy * 0.6, RED, 0.45), walk: true, fx: 0, fy: -s.fy });
         if (s.busy) p.push({ ...sitting(s.cx, s.cy + s.fy * 0.6, shirt(), 0.45), face: [0, -s.fy] });
@@ -35837,6 +35838,7 @@ function drawBox(b, shade, intersect = rayBox) {
   c0 = Math.max(CLIP0, Math.floor(c0)); c1 = Math.min(CLIP1, cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
+  if (Math.min(b.hl, b.hw) * 2 * Math.min(projX, projY) < far) drawThinAxis(b, shade, far, homeLight, intersect);
   const clipColumn = intersect.inBox ? r1 - r0 >= 3 : (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
   const clip = intersect.inBox ? { ...b, hl: b.hl + 1e-6, hw: b.hw + 1e-6 } : b; // (a hair wider: a ray that just grazes a round one still counts)
   // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
@@ -35893,6 +35895,42 @@ function drawBox(b, shade, intersect = rayBox) {
       if (B[i] === BG_UNSET) { B[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
       if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
+  }
+}
+// Thin parts. A ray finds a part only if it crosses the cell's one ray, so a cord, pole, rail or leg thinner than a cell
+// comes out dashed or not at all. For a long thin box (its two short sides under a third of its long one) that's thinner
+// than a cell at its far end, drawBox first draws a line of cells one wide down its middle, painted by its own shade; the
+// box itself then covers that wherever it's wide enough to be hit. Not for rods (rayRod: already never thinner than a
+// cell), shapes given by planes, or capsules carrying their own ends. (noAxisLine on a box: leave it be)
+function drawThinAxis(b, shade, far, homeLight, intersect) {
+  if (b.planes || b.ax != null || b.noAxisLine || typeof rayRod === 'function' && intersect === rayRod) return;
+  const hz = (b.z1 - b.z0) / 2, L = Math.max(b.hl, b.hw, hz), thick = b.hl + b.hw + hz - L - Math.min(b.hl, b.hw, hz), up = L === hz;
+  if (!(thick > 0) || thick > L * 0.34 || thick * 2 * (up ? projX : Math.min(projX, projY)) >= far) return;
+  const ux = L === b.hl ? b.c : -b.s, uy = L === b.hl ? b.s : b.c, k = up ? 0 : L, zc = (b.z0 + b.z1) / 2, near = 0.03;
+  let x0 = b.x - ux * k, y0 = b.y - uy * k, z0 = up ? b.z0 : zc, x1 = b.x + ux * k, y1 = b.y + uy * k, z1 = up ? b.z1 : zc;
+  let d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const dc = cols / 2 + (-dy * x1 + dx * y1) * projX / d1 - c0, dr = hor - (z1 - eye) * projY / d1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  // the side of it facing you, as rayBox would say it
+  const vu = -(dx * b.c + dy * b.s), vv = dx * b.s - dy * b.c, onU = up ? Math.abs(vu) > Math.abs(vv) : L !== b.hl;
+  const nu = onU ? Math.sign(vu) || 1 : 0, nv = onU ? 0 : Math.sign(vv) || 1, face = nu > 0 ? 1 : nu < 0 ? 2 : nv > 0 ? 3 : 4;
+  for (let n = 0; n <= steps; n++) {
+    const f = steps ? n / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (1/depth runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < CLIP0 || c >= CLIP1 || c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c; if (d >= ZB[i]) continue;
+    const g = d1 === d0 ? f : (d - d0) / (d1 - d0), X = x0 + (x1 - x0) * g - b.x, Y = y0 + (y1 - y0) * g - b.y;
+    HIT.face = face; HIT.u = X * b.c + Y * b.s + nu * b.hl; HIT.v = -X * b.s + Y * b.c + nv * b.hw; HIT.w = z0 + (z1 - z0) * g;
+    HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = 0;
+    const bg = BG[i]; BG[i] = BG_UNSET;
+    const drew = shade(i, d, (1 - d / vis) * 15 * amb * homeLight);
+    if (BG[i] === BG_UNSET) { BG[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = d;
+    if (drew) { ZB[i] = d; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
   }
 }
 // a box at world position (x, y) heading angle a (or cos/sin), for drawBox
