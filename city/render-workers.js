@@ -5,13 +5,13 @@
 // which is shared memory.
 // Columns go in small batches that whoever is free takes next, this thread included. So a worker that's late takes fewer,
 // one that isn't there takes none, and all a frame can wait for is a batch already begun.
-// The walls, floor and ceiling of a room are shared out the same way (gridRoom, below). Sprites, a room's furniture, the
-// mirror and everything drawn over the world stay on this thread.
+// The walls, floor and ceiling of a room are shared out the same way (gridRoom, below), with most of its furniture
+// (render-furniture.js). Sprites, the mirror and everything drawn over the world stay on this thread.
 // Shared memory needs the page "cross-origin isolated" (the headers in vercel.json and server.cjs). Without that, from a
 // file, or in a browser that hasn't got it, there are no workers and nothing here does anything.
 // A painter that starts reading something new that changes as you play must have it added to gridGather and gridApply:
 // city-render-workers.browser.test.cjs draws the city both ways and compares them.
-const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, room: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
+const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, room: null, drawn: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
 const GRID_BATCHES = 40, GRID_WORTH = 4; // batches of columns a frame; ms the pass takes on one thread before workers are worth having
 const GRID_SRC = typeof document === 'object' && document.currentScript?.src || '';
 const gridCan = () => settings.cores !== false && !GRID.off && !!gridShared && !!GRID_SRC && typeof Worker === 'function';
@@ -69,22 +69,23 @@ function gridRoomPlain(R) { const out = {}; for (const k in R) if (!GRID_ROOM_NO
 // (a lift car: where it is and what it's doing. It can have the landing it's at with it too, and who's been heard from in multiplayer)
 const gridLift = c => c && Object.fromEntries(Object.entries(c).filter(([, v]) => typeof v !== 'object'));
 function gridRoom(m, sent) {
-  const R = room;
+  const R = room, fresh = sent.room !== R;
   m.lit = ceilLit();
-  if (sent.room !== R) { // a different one: what doesn't change too
+  if (fresh) { // a different one: what doesn't change too
     sent.room = R; sent.roomText = sent.roomGrid = null;
     m.roomNew = { sets: Object.fromEntries(Object.entries(R).filter(([, v]) => v instanceof Set)), masks: R.ceilMasks || null, battens: !!R.interiorBattens, hanging: !!R.interiorHanging,
-      tall: R.props.filter(p => p.box && !p.walk).map(p => ({ box: { ...p.box } })) }; // (the ceiling's lights keep clear of these)
+      tall: R.props.filter(p => p.box && !p.walk).map(p => ({ box: { ...p.box } })), ...gridRoomMake(R) }; // (the ceiling's lights keep clear of these)
   }
   if (sent.roomGrid !== R.grid) { sent.roomGrid = R.grid; m.roomGrid = R.grid === R.def.grid ? null : R.grid; } // (some shops' shelves change the plan)
   if (sent.roomText !== GRID.room) m.room = sent.roomText = GRID.room;
   if (R.def.wall === gasWall) m.outside = gasOutside(R.H); else if (R.def.wall === terminalWall) m.outside = terminalOutside();
   if (R.def.wall === exchangeWall) m.prices = STOCKS.map(({ price, open }) => ({ price, open }));
+  gridPiecesGather(m, sent, fresh);
 }
 let gridRoomIn = null; // (a worker's own copy of the last room, kept while you're outside)
 function gridRoomApply(m) {
   room = gridRoomIn;
-  if (m.roomNew) { const { sets, masks, battens, hanging, tall } = m.roomNew; room = { ...sets, props: tall, ...(masks && { ceilMasks: masks }), interiorBattens: battens, interiorHanging: hanging }; gridRoomIn = room; }
+  if (m.roomNew) { const { sets, masks, battens, hanging, tall } = m.roomNew; room = Object.assign(gridRoomMade(m), { ...sets, props: tall, ...(masks && { ceilMasks: masks }), interiorBattens: battens, interiorHanging: hanging }); gridRoomIn = room; }
   if (m.room) {
     const [{ name, over }, plain] = JSON.parse(m.room), D = ROOM_DEFS[name];
     for (const k in room) if (!GRID_ROOM_NOT.has(k) && !(k in plain) && !(room[k] instanceof Set)) delete room[k];
@@ -154,10 +155,10 @@ function gridApply(m) {
   if (m.snowMarks) gridAddMarks(m.snowMarks, snowMarks, snowMarkCells);
   if (m.iceTracks) gridAddMarks(m.iceTracks, iceTracks, iceTrackCells);
   if (mode === 'room') gridRoomApply(m); else room = null;
-  if (m.buf) { gridShared = m.buf; gridUse(m.buf); const n = BG.length; CH = new Array(n).fill(' '); ZBG = new Float32Array(n); FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); }
+  if (m.buf) { gridShared = m.buf; gridUse(m.buf); const n = BG.length; CH = new Array(n).fill(' '); FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); }
 }
-const GRID_ARRAYS = ['COL', 'BG', 'ZB', 'FL', 'LAMPL', 'NOGLOW', 'BASE'];
-function gridUse(from) { ({ COL, BG, ZB, FL, LAMPL, NOGLOW, BASE } = from); }
+const GRID_ARRAYS = ['COL', 'BG', 'ZB', 'ZBG', 'FL', 'LAMPL', 'NOGLOW', 'BASE'];
+function gridUse(from) { ({ COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW, BASE } = from); }
 // the same grid in new memory, for when a worker that was given up on might still be writing in the old
 function gridMove() {
   const to = {};
@@ -187,7 +188,10 @@ function gridAnswer() {
 }
 
 // columns x0 to x1 of whatever you're in
-const gridPaint = (x0, x1) => mode === 'room' ? gridColumns(ROOMW, false, x0, x1, null) : gridColumns(CITY, true, x0, x1, null);
+function gridPaint(x0, x1) {
+  if (mode !== 'room') return gridColumns(CITY, true, x0, x1, null);
+  gridColumns(ROOMW, false, x0, x1, null); if (GRID_PIECES.paint) gridPiecesPaint(x0, x1);
+}
 // ---- the batches. ctl[0] is the frame and the next batch to take in one number, so a worker still on an old frame can't
 // take one of this frame's; ctl[1 + batch] is the last frame that batch was finished for
 const GRID_FRAMES = 0x1fffff, gridWide = () => Math.max(4, Math.ceil(cols / GRID_BATCHES)), gridCount = () => Math.ceil(cols / gridWide());
@@ -215,6 +219,8 @@ function gridWorkerFrame(m) {
     gridUse(gridShared);
   }
   const count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared;
+  if (m.pieces !== undefined) GRID_PIECES.now = m.pieces;
+  gridPiecesReady(mode === 'room' ? GRID_PIECES.now : null);
   let k, begun = false;
   while ((k = gridTake(m.f, count)) >= 0) {
     if (!begun) { begun = true; if (mode !== 'room') prepareSkyStars(); }
@@ -225,6 +231,7 @@ function gridWorkerFrame(m) {
     if (gridHasMiddle(k)) { look[0] = lookHit ? 1 : 0; if (lookHit) { look[1] = lookHit.d; look[2] = lookHit.mx; look[3] = lookHit.my; } }
     Atomics.store(ctl, 1 + k, m.f);
   }
+  GRID_PIECES.paint = null; if (mode === 'room') gridPiecesGlass(); if (m.prints) gridPiecesCheck(m.prints);
   Atomics.wait(gridBell, 0, m.f, GRID_STAY);
 }
 // a worker with nothing to do goes back to the browser, and Firefox has a timer on that: every five seconds it stopped all of
@@ -239,7 +246,7 @@ function gridCity() {
   const s = GRID, start = performance.now(), here = mode === 'room';
   if (here) { prepareInteriorBattens(); prepareInteriorHanging(); } // (a room's ceiling lights, built the first time)
   s.room = here && s.live && !dream ? gridRoomText() : null;
-  s.split = s.lagging = false;
+  s.split = s.lagging = false; s.drawn = GRID_PIECES.paint = null;
   if (s.own && BG === s.own.BG) gridUse(s.own.of); // (overlapping, the last picture was put together in a grid of its own)
   const lag = gridLagCan();
   if (s.job) { if (lag && gridLagFits(s.job)) { if (gridLagged(s.job)) return; } else gridDrop(); }
@@ -250,7 +257,7 @@ function gridCity() {
     return;
   }
   const f = gridNext(), count = gridCount(), mine = new Uint8Array(count);
-  gridSend(f);
+  gridSend(f); gridPiecesReady(here ? GRID_PIECES.now : null);
   if (gridFinish(f, mine)) { gridStop(); gridMove(); }
   else if (lag) { gridLagOwn(); gridLagSend(); } // (this one's shown again next frame, and from then on they're a frame ahead)
   s.split = true;
@@ -283,7 +290,7 @@ function gridFinish(f, mine) {
     for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) CH[i] = gridChar(chars[i]);
     if (gridHasMiddle(k)) lookHit = look[0] ? { d: look[1], mx: look[2], my: look[3] } : null;
   }
-  s.wait = performance.now() - waited;
+  s.wait = performance.now() - waited; s.drawn = gridPiecesDrawn(); GRID_PIECES.paint = null;
   return late;
 }
 
@@ -306,19 +313,20 @@ function gridCarTo(car, was) { const now = {}; for (const k in was) if (typeof w
 function gridLagOwn() {
   const s = GRID;
   if (s.own?.of !== gridShared) { s.own = { of: gridShared }; for (const k of GRID_ARRAYS) s.own[k] = new gridShared[k].constructor(gridShared[k].length); }
-  for (const k of GRID_ARRAYS) s.own[k].set(gridShared[k]);
+  for (const k of GRID_ARRAYS) if (k !== 'ZBG' || s.drawn) s.own[k].set(gridShared[k]);
   gridUse(s.own);
 }
 function gridLagSend() {
   const { live, yaw, fy, exact } = SMOOTH, f = gridNext(), m = gridSend(f);
-  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
+  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, pieces: mode === 'room' ? GRID_PIECES.now : null, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
 }
 // the city painted ahead, `j`, finished off and made this frame's; and the next one begun. False if a worker let it down
 function gridLagged(j) {
   const s = GRID, now = gridVars(), lights = [carGlow, carGlowBox, sirenGlow]; s.job = null;
   gridSetVars(j.v); [carGlow, carGlowBox, sirenGlow] = j.lights; prepareSkyStars(); // (the lights of the cars too, which have moved since: what this thread paints has to join up with what the others did)
+  gridPiecesReady(j.pieces);
   let late; try { late = gridFinish(j.f, new Uint8Array(gridCount())); } finally { gridSetVars(now); [carGlow, carGlowBox, sirenGlow] = lights; prepareSkyStars(); }
-  if (late) { gridStop(); gridMove(); return false; }
+  if (late) { gridStop(); gridMove(); s.drawn = null; return false; }
   gridLagOwn();
   s.back = { cam: gridCam(), exact: SMOOTH.exact };
   gridLagSend();
@@ -358,6 +366,7 @@ function gridStart(count = gridWanted()) {
     w.onmessage = e => {
       if (!s.list.includes(w)) return;
       if (e.data.glyph || e.data.face) return void gridAsk(e.data);
+      if (e.data.pieces) return gridPiecesAnswer(w, e.data);
       if (e.data !== gridBuild()) { s.off = true; return gridStop(); } // (a newer version of the game than this page's: not the same city)
       w.ready = true; s.live++;
       one();
@@ -369,7 +378,7 @@ function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.l
 // a fingerprint of the city and of the code that paints it. (The bundle's fetched again for each worker, and there could be a new version by then)
 function gridBuild() {
   let h = 2166136261; const add = v => { h = Math.imul(h ^ v, 16777619); };
-  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn, gridRoomApply, roomWall, roomFloor, roomCeil]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
+  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn, gridRoomApply, roomWall, roomFloor, roomCeil, gridRoomMade, gridPieceList, gridPiecePrint, gridPiecesPaint, buildRoom, drawBox, drawShape, drawArt]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
   add(GRID_VARS.length); add(trees.length);
   for (const name in ROOM_DEFS) for (const line of ROOM_DEFS[name].grid) for (let i = 0; i < line.length; i++) add(line.charCodeAt(i));
   for (let k = 0; k < N * N; k += 5) { add(map[k] * 4096); add(STY[k]); add(ROAD[k]); }
@@ -394,4 +403,3 @@ function gridWorkerPage() {
     fetch: () => new Promise(() => {}), WebSocket: undefined, indexedDB: undefined, addEventListener() {}, removeEventListener() {} };
   for (const k in put) Object.defineProperty(self, k, { value: put[k], writable: true, configurable: true });
 }
-if (typeof gridWorker !== 'undefined') { onmessage = e => gridWorkerFrame(e.data); postMessage(gridBuild()); }

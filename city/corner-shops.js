@@ -54,7 +54,7 @@ function PUMP_CONSOLE(x,y,z,fx,fy,station) {
     part(0,.02,.22,.14,z,z+.05,GRAY,.01); // its foot
     part(0,0,.2,.012,z+.05,z+.24,face); // the button panel
     part(0,-.04,.2,.03,z+.05,z+.24,GRAY,.01); // the case behind it
-  }),box:boxAt(x,y,c,s,.22,.16,z,z+.24),radius:.3};
+  }),box:boxAt(x,y,c,s,.22,.16,z,z+.24),radius:.3,here:true}; // (here: its lights go by the cars outside, render-furniture.js)
 }
 // A glass jar on the counter, its lid on, strips of jerky stood up inside.
 function JERKY_JAR(x,y,z) {

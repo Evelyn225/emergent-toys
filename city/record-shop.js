@@ -42,7 +42,8 @@ function RECORD_FACEOUT_WALL(x0,x1,rows=[.4,1.12,1.84]) {
     const cx=(HIT.u)/B.sleeve,cz=(HIT.w-q.z)/B.sleeve-.5,ring=Math.hypot(cx,cz);
     if(q.h<.4){if(ring<.3&&ring>.12)BG[i]=C(GRAY,1+L*.1);}
     else if(q.h<.7){if(fract(cz*5)<.3)BG[i]=C(WHITE,4.2+L*.2);}
-    else if(wallText(i,HIT.u,t/projX,HIT.w,t,'ABCDEFGHJKLMNPRSTW'[Math.floor(q.h*17)],0,q.z+B.sleeve/2,.12,.16,C(WHITE,4.2+L*.2),BG[i]))return true;
+    // (as big as its own sleeve's distance makes it, not whichever with the same letter is drawn first)
+    else if(wallText(i,HIT.u+q.x,Math.max(.05,dx*(q.x-px)+dy*(1.008-py))/projX,HIT.w,t,'ABCDEFGHJKLMNPRSTW'[Math.floor(q.h*17)],q.x,q.z+B.sleeve/2,.12,.16,C(WHITE,4.2+L*.2),BG[i]))return true;
     set(i,' ',0);return true;};
   const shades=sleeves.map(design),wood=(i,t,L)=>coveTimber(i,HIT.u,HIT.v+HIT.w,L,t,0,HIT.face===3?1:0,HIT.face===5?1:0,73);
   const cx=(x0+x1)/2,cy=1+ledge/2,len=x1-x0;

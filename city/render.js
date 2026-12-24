@@ -18,6 +18,9 @@ function lodDrawRest(keep, fn) { // the complement of lodDraw(keep, ...): the ce
 }
 // how much of the near model shows at distance d, for a switch at D: all of it short of the band, none past it
 const lodNear = (d, D, band = 0.18) => clamp((D * (1 + band / 2) - d) / (D * band), 0, 1);
+let drawnThrough = false; // set when something's drawn that leaves the background behind it showing: glass, or lettering on it
+let drawnWords = false; // set when something that isn't a wall of the world has lettering put on it (wallText)
+let CLIP0 = 0, CLIP1 = Infinity; // the columns things may be drawn in just now: all of them, but for a room's furniture shared out in strips (render-furniture.js)
 function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
@@ -25,7 +28,7 @@ function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const left = cx - w * sc / 2, right = cx + w * sc / 2;
   const top = hor - (z + h - eye) * projY / depth, bot = hor - (z - eye) * projY / depth;
   if (solid && bot - top < 0.5 && right - left < 1) return;
-  const c0 = Math.max(0, Math.floor(left)), c1 = Math.min(cols, Math.ceil(right));
+  const c0 = Math.max(CLIP0, Math.floor(left)), c1 = Math.min(CLIP1, cols, Math.ceil(right));
   const r0 = Math.max(0, Math.floor(top)), r1 = Math.min(rows, Math.ceil(bot));
   const L = (1 - depth / vis) * 15 * amb, AR = art.length, AC = art[0].length;
   const cellW = (right - left) / AC, cellH = (bot - top) / AR, stretched = cellW > 1 || cellH > 1;
@@ -63,7 +66,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
   const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, du = 1 / sc, dz = depth / projY;
-  const c0 = Math.max(0, Math.floor(cx - hw * sc)), c1 = Math.min(cols, Math.ceil(cx + hw * sc));
+  const c0 = Math.max(CLIP0, Math.floor(cx - hw * sc)), c1 = Math.min(CLIP1, cols, Math.ceil(cx + hw * sc));
   const r0 = Math.max(0, Math.floor(hor - (z0 + h - eye) / dz)), r1 = Math.min(rows, Math.ceil(hor - (z0 - eye) / dz));
   const L = (1 - depth / vis) * 15 * amb;
   for (let r = r0; r < r1; r++) {
@@ -80,7 +83,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
       const foreground = behind ? CH[i] : null, foregroundCol = behind ? COL[i] : 0;
       const bg = BG[i]; BG[i] = BG_UNSET;
       const drew = fn(i, u, z, du, dz, L);
-      if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = surfaceDepth; // (a background it paints is its own, for the fog)
+      if (BG[i] === BG_UNSET) { BG[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = surfaceDepth; // (a background it paints is its own, for the fog)
       if (behind) { CH[i] = foreground; COL[i] = foregroundCol; }
       else if (drew) { ZB[i] = surfaceDepth; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
@@ -94,6 +97,15 @@ const FAR = { at: new Float32Array(0), wide: 0, on: null };
 function farBlocks() {
   FAR.wide = cols + 7 >> 3; const n = FAR.wide * (rows + 7 >> 3), at = FAR.at.length === n ? FAR.at.fill(0) : FAR.at = new Float32Array(n);
   for (let r = 0, i = 0; r < rows; r++) for (let c = 0, row = (r >> 3) * FAR.wide; c < cols; c++, i++) if (ZB[i] > at[row + (c >> 3)]) at[row + (c >> 3)] = ZB[i];
+  FAR.on = ZB;
+}
+// the same from columns x0 to x1 alone, for drawing in just those (CLIP0, CLIP1)
+function farColumns(x0, x1) {
+  FAR.wide = cols + 7 >> 3; const n = FAR.wide * (rows + 7 >> 3), at = FAR.at.length === n ? FAR.at : FAR.at = new Float32Array(n);
+  for (let r = 0; r < rows; r++) {
+    const row = (r >> 3) * FAR.wide; if (!(r & 7)) for (let q = x0 >> 3; q <= x1 - 1 >> 3; q++) at[row + q] = 0;
+    for (let c = x0, i = r * cols + x0; c < x1; c++, i++) if (ZB[i] > at[row + (c >> 3)]) at[row + (c >> 3)] = ZB[i];
+  }
   FAR.on = ZB;
 }
 // is everything at `depth` or further hidden, in columns c0 up to c1 and rows r0 up to r1?
@@ -112,7 +124,7 @@ function mayShow(vx, vy, hx, hy, z0, z1) {
   if (far < .02 || Math.abs(l) - wide > far * tf || near > vis) return false;
   if (near < .05) return true;
   const up = z1 - eye, down = z0 - eye; // (its outline, and a cell all round for what's drawn at least a cell wide)
-  const c0 = Math.max(0, Math.floor(cols / 2 + lo * projX / (lo < 0 ? near : far)) - 1), c1 = Math.min(cols, Math.ceil(cols / 2 + hi * projX / (hi > 0 ? near : far)) + 2);
+  const c0 = Math.max(CLIP0, Math.floor(cols / 2 + lo * projX / (lo < 0 ? near : far)) - 1), c1 = Math.min(CLIP1, cols, Math.ceil(cols / 2 + hi * projX / (hi > 0 ? near : far)) + 2);
   const r0 = Math.max(0, Math.floor(hor - up * projY / (up > 0 ? near : far)) - 1), r1 = Math.min(rows, Math.ceil(hor - down * projY / (down > 0 ? far : near)) + 2);
   return c0 < c1 && r0 < r1 && !farHidden(near, c0, c1, r0, r1);
 }
@@ -159,7 +171,7 @@ function drawBox(b, shade, intersect = rayBox) {
     r0 = below ? Math.max(0, top - 1) : 0;
     r1 = above ? Math.min(rows, bottom + 1) : rows;
   }
-  c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
+  c0 = Math.max(CLIP0, Math.floor(c0)); c1 = Math.min(CLIP1, cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
   const clipColumn = intersect.inBox ? r1 - r0 >= 3 : (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
@@ -210,11 +222,12 @@ function drawBox(b, shade, intersect = rayBox) {
         }
         if (t < 0.01 || t >= Z[i] || t > seen) continue;
         HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
+        const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
       } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b);
       if (t < 0 || t >= Z[i] || t > seen) continue;
       const bg = B[i]; B[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);
-      if (B[i] === BG_UNSET) B[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
+      if (B[i] === BG_UNSET) { B[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
       if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
   }
@@ -363,9 +376,10 @@ function render(dt,sceneOnly=false,mask=null) {
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
+  GRID.drawn = null;
   if (!mask && !sceneOnly) gridCity(); else gridColumns(W, city, 0, cols, mask); // (shared out between CPU cores if it can be: render-workers.js)
   if (city) { sunMoon(); lightning(); }
-  ZBG.set(ZB); // sprites draw characters over whatever background was there, so backgrounds keep this depth for fog
+  if (!GRID.drawn) ZBG.set(ZB); // (with some of a room's furniture in already, that's been done: render-furniture.js) sprites draw characters over whatever background was there, so backgrounds keep this depth for fog
   if (city) drawTireMarks();
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)

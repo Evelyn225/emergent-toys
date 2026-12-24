@@ -60,7 +60,7 @@ const NEON = [MAG, CYAN, RED, GREEN], ITEM_COL = [RED, YEL, GREEN, BLUE, MAG, OR
 // Box: centre (x, y), heading cos c / sin s, half length hl (along the heading), half width hw, from z0 up to z1.
 // Ray from (ox, oy, oz) along (rx, ry, rz) per unit t. Returns the entry t (or -1), with the hit left in HIT:
 // face 1 front (+heading), 2 back, 3 left side (+across), 4 right side, 5 top, 6 bottom; u along, v across, w height.
-const HIT = { face: 0, u: 0, v: 0, w: 0, leaf: .5, deep: 0, rib: 0 }; // (the last three: which leaf of a bush, foliage.js)
+const HIT = { face: 0, u: 0, v: 0, w: 0, nx: 0, ny: 0, nz: 1, leaf: .5, deep: 0, rib: 0 }; // (the last three: which leaf of a bush, foliage.js)
 function rayBox(ox, oy, oz, rx, ry, rz, b) {
   const qx = ox - b.x, qy = oy - b.y;
   const lu = qx * b.c + qy * b.s, lv = -qx * b.s + qy * b.c, du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
@@ -77,6 +77,8 @@ function rayBox(ox, oy, oz, rx, ry, rz, b) {
   if (!slab(lu, du, -b.hl, b.hl, 2, 1) || !slab(lv, dv, -b.hw, b.hw, 4, 3) || !slab(oz, rz, b.z0, b.z1, 6, 5)) return -1;
   if (tmin < 0.01) return -1; // behind us, or we're inside it
   HIT.face = face; HIT.u = lu + du * tmin; HIT.v = lv + dv * tmin; HIT.w = oz + rz * tmin;
+  const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; // (which way the face looks, for whatever's lit by that: not the way of the last thing drawn)
+  HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
   return tmin;
 }
 

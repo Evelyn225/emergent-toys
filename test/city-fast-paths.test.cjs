@@ -18,18 +18,18 @@ test('mod and rel: always in range, and exactly the remainder', () => {
   assert.deepEqual(r, { out: 0, off: 0, far: 0, nan: true });
 });
 
-test('a plain box drawn a column at a time matches casting a ray at every cell: depth, face and place on it', () => {
+test('a plain box drawn a column at a time matches casting a ray at every cell: depth, face, place on it and which way it looks', () => {
   const ctx = vm.createContext({});
   vm.runInContext(file('core.js'), ctx);
   const src = file('render.js'), box = src.slice(src.indexOf('const FAR = '), src.indexOf('// a box at world position (x, y)')); // (with the map of what's hidden, which it asks)
-  vm.runInContext(`let mode='walk',room=null,cols=64,rows=48,dx=1,dy=0,tf=.7,projX=cols/2/tf,projY=26,hor=24,eye=.5,vis=40,amb=1,lodDither=false,drawNoGlow=0;
+  vm.runInContext(`let mode='walk',room=null,cols=64,rows=48,dx=1,dy=0,tf=.7,projX=cols/2/tf,projY=26,hor=24,eye=.5,vis=40,amb=1,lodDither=false,drawNoGlow=0,CLIP0=0,CLIP1=Infinity,drawnThrough=false;
     const ZB=new Float64Array(cols*rows),ZBG=new Float64Array(cols*rows),BG=new Uint8Array(cols*rows),FL=new Uint8Array(cols*rows),NOGLOW=new Uint8Array(cols*rows);\n${box}`, ctx);
   const r = JSON.parse(vm.runInContext(`(() => {
     let seed = 17, bad = 0, painted = 0; const rnd = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
     for (let n = 0; n < 500; n++) {
       const yaw = n % 5 ? rnd() * 7 : [0, Math.PI / 2, Math.PI, 0][n % 4], ang = n % 3 ? rnd() * 7 : 0; dx = Math.cos(yaw); dy = Math.sin(yaw); eye = rnd() * 3;
       const z0 = rnd() * 2 - 1, b = { x: rnd() * 12 - 6, y: rnd() * 12 - 6, c: Math.cos(ang), s: Math.sin(ang), hl: .05 + rnd() * 2, hw: .05 + rnd() * 2, z0, z1: z0 + rnd() * 3 };
-      const run = by => { const hits = new Map(); ZB.fill(30); drawBox(b, (i, t) => { hits.set(i, [t, HIT.face, HIT.u, HIT.v, HIT.w].join()); return true; }, by); return hits; };
+      const run = by => { const hits = new Map(); ZB.fill(30); drawBox(b, (i, t) => { hits.set(i, [t, HIT.face, HIT.u, HIT.v, HIT.w, HIT.nx, HIT.ny, HIT.nz].join()); return true; }, by); return hits; };
       const fast = run(rayBox), slow = run((...q) => rayBox(...q)); painted += slow.size;
       if (fast.size !== slow.size) bad++; else for (const [i, h] of slow) if (fast.get(i) !== h) { bad++; break; }
     }
