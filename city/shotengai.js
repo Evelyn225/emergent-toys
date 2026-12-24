@@ -106,33 +106,80 @@ function arcadeSky(i, rx, ry, up) {
   return true;
 }
 // ---- inside: the pachinko parlour, the crane game shop, the capsule hotel
-// a pachinko machine: chrome and lights, the glass full of pins with silver balls raining down, a tray of balls
-const pachinkoMachine = (x, y, k, fy) => ({ ...BX(x, y, 0.3, 0.25, 0, 1.9, (i, t, L) => {
-  const f = HIT.face, w = HIT.w, v = HIT.v;
-  BG[i] = C(GRAY, (2 + L * 0.3) * shadeFace(f));
-  if (f !== 1) return set(i, f === 5 ? ' ' : fract(w * 5) < 0.1 ? '-' : ' ', C(GRAY, L)), true;
-  if (w > 1.7) { BG[i] = C(NEON[k & 3], 4); return set(i, fract(v * 8 + T * 3) < 0.5 ? '*' : ' ', C(YEL, 15)), true; } // the lit crown
-  if (w > 0.95 && Math.abs(v) < 0.24) { // the glass: pins, balls falling, the reels in the middle
-    BG[i] = C(BLUE, 1);
-    if (Math.abs(w - 1.3) < 0.07 && Math.abs(v) < 0.1) return set(i, '7', C(RED, 15)), true;
-    if (hash(Math.floor(v * 30), Math.floor(w * 25 + T * 6), k) > 0.93) return set(i, 'o', C(WHITE, 15)), true;
-    return set(i, (Math.floor(v * 30) + Math.floor(w * 25)) & 1 ? ' ' : '.', C(YEL, 9)), true;
+// a pachinko machine, facing fy along y: a chrome cabinet, the board behind its glass (pins, balls coming down, the reels
+// turning in the middle, the red pocket), a lit crown, the tray of balls and the handle. Built like the arcade's cabinets.
+function pachinkoBoard(a, w, k, t) { // the colour of the board at a across it and w up it (metres, from its middle)
+  const theme = [MAG, BLUE, RED, GREEN][k & 3], r = Math.hypot(a / .2, w / .3), fine = coveDetail(t, .12);
+  if (r > 1.02) return C(theme, 4.5 + 1.5 * Math.sin(T * 2 + k + w * 9)); // the lit surround
+  if (r > .94) return C(YEL, 8); // the rail the balls run round
+  if (Math.abs(a) < .1 && Math.abs(w - .04) < .075) { // the screen: three reels, still for a while and then turning
+    if (Math.abs(a) > .092 || Math.abs(w - .04) > .067) return C(YEL, 10);
+    const n = Math.floor((a + .092) / .0614), x = fract((a + .092) / .0614) - .5, spin = fract(T * .13 + k * .37) > .6 - n * .08;
+    const face = Math.floor(hash(spin ? Math.floor(T * 9) : Math.floor(T * .13 + k * .37), n, k) * 4);
+    return Math.hypot(x * 1.1, (w - .04) / .075) < .62 ? C([RED, YEL, CYAN, WHITE][face], 12) : C(BLUE, 1.5);
   }
-  if (w > 0.75 && w < 0.92) return set(i, 'o', C(WHITE, 13)), true; // the tray of balls
-  return set(i, Math.abs(v) < 0.04 && w > 0.5 && w < 0.7 ? '@' : ' ', C(GRAY, L)), true; // the handle
-}, 0, fy), pachi: true, cx: x, cy: y, fy });
-const crane = (x, y, k) => ({ ...BX(x, y, 0.45, 0.45, 0, 1.95, (i, t, L) => { // a crane cabinet: a glass case of plush, the claw above
-  const f = HIT.face, w = HIT.w;
-  if (f === 5 || w > 1.75) { BG[i] = C([MAG, CYAN, YEL, GREEN][k & 3], 4); return set(i, f === 5 ? ' ' : fract(HIT.u * 6 + T * 2) < 0.5 ? '*' : '=', C(WHITE, 15)), true; }
-  if (w < 0.7) { BG[i] = C([MAG, CYAN, YEL, GREEN][k & 3], 2 + L * 0.2); return set(i, w > 0.6 ? '=' : w > 0.35 && w < 0.45 && (f === 1 || f === 2) ? 'o' : ' ', C(WHITE, L)), true; }
-  BG[i] = C(CYAN, 1); // the glass
-  const a = f <= 2 ? HIT.v : HIT.u;
-  if (w < 1.05) return set(i, '@', C(ITEM_COL[hash(Math.floor(a * 10), Math.floor(w * 10), k) * 8 | 0], 13)), true; // the pile of prizes
-  const cx = 0.25 * Math.sin(T * 0.7 + k);
-  if (Math.abs(a - cx) < 0.04 && w > 1.35) return set(i, '|', C(GRAY, 12)), true;
-  if (Math.abs(w - 1.32) < 0.04 && Math.abs(a - cx) < 0.1) return set(i, Math.abs(a - cx) > 0.05 ? (a < cx ? '/' : '\\') : 'V', C(WHITE, 14)), true;
-  return set(i, ' ', 0), true;
-}), crane: true, cx: x, cy: y });
+  if (Math.abs(a) < .035 && w > -.2 && w < -.165) return C(RED, 11); // the pocket that starts them
+  for (const e of [-1, 1]) if (Math.hypot(a - e * .11, w + .1) < .022) return C(YEL, 10); // the tulips
+  for (let j = 0; j < 5; j++) { // the balls, each down a wandering line of its own
+    const q = fract(T * .45 + hash(j, k, 5)), bz = .27 - q * .53, bx = (hash(j, k, 6) - .5) * .24 + Math.sin(q * 21 + j * 2) * .02;
+    if (Math.hypot(a - bx, w - bz) < .011 + (1 - fine) * .006) return C(WHITE, 14);
+  }
+  const row = Math.floor(w / .036), pin = Math.hypot((fract(a / .042 + (row & 1) * .5) - .5) * .042, (fract(w / .036) - .5) * .036);
+  return pin < .006 && fine > .35 ? C(YEL, 9) : C(theme, 1.3 + (w + .3) * 1.4);
+}
+const pachinkoMachine = (x, y, k, fy) => {
+  const chrome = (i, t, L) => coveMetal(i, L, HIT.nx, HIT.ny, HIT.nz), trim = NEON[k & 3];
+  const face = (i, t, L) => { BG[i] = pachinkoBoard(HIT.u, HIT.w - 1.3, k, t); return set(i, ' ', 0), true; };
+  const crown = (i, t, L) => { const on = fract(HIT.u * 5 + T * 1.2 + k * .3) < .5; BG[i] = HIT.face === 3 ? C(on ? YEL : trim, on ? 9 : 5) : C(trim, 3); return set(i, ' ', 0), true; };
+  const balls = (i, t, L) => { const n = Math.hypot(fract(HIT.u / .03) - .5, fract(HIT.v / .03) - .5); BG[i] = C(GRAY, 4 + L * .3 + (n < .3 ? 3 : -1) * coveDetail(t, .1)); return set(i, ' ', 0), true; };
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    const part = leisurePart(vx, vy, fy, 0);
+    part(0, -.06, .25, .24, 0, 1.9, chrome); // the cabinet (it stops short of the front, which the panels fill)
+    part(0, .19, .22, .01, .98, 1.62, face);
+    part(0, .2, .25, .06, 1.66, 1.88, crown);
+    if (Math.hypot(vx, vy) > 7) return;
+    for (const e of [-1, 1]) part(e * .235, .2, .015, .035, .98, 1.66, chrome, .008); // the door's frame
+    part(0, .2, .25, .035, .94, .98, chrome, .008);
+    part(0, .22, .24, .08, .74, .8, chrome, .02); part(0, .22, .2, .06, .8, .806, balls); // the tray, heaped
+    part(0, .19, .25, .015, .1, .72, leisurePaint([RED, BLUE, GREEN, MAG][k & 3], 1.4, .25)); // the panel below
+    coveTube(vx + fy * .17, vy + fy * .2, .62, vx + fy * .17, vy + fy * .27, .62, .035, GRAY); // the handle
+  }), box: boxAt(x, y, 0, fy, .3, .25, 0, 1.9), radius: .5, pachi: true, cx: x, cy: y, fy };
+};
+// a crane game: a lit base with its coin door and chute, a glass case you can see through, a heap of plush in it, and the
+// claw on its cable, wandering
+const CRANE_TOYS = [[-.24, -.24], [0, -.26], [.25, -.22], [-.27, 0], [-.05, -.03], [.2, .02], [-.12, .22], [.1, .24], [.28, .25], [.04, .1], [-.16, -.12]];
+const crane = (x, y, k) => {
+  const col = [MAG, CYAN, YEL, GREEN][k & 3], body = leisurePaint(col, 2, .3), chrome = (i, t, L) => coveMetal(i, L, HIT.nx, HIT.ny, HIT.nz);
+  const crown = (i, t, L) => { const a = HIT.face <= 2 ? HIT.v : HIT.u, bulb = Math.hypot(fract(a / .12) - .5, (HIT.w - 1.85) / .12) < .3, on = Math.floor(a / .12) + Math.floor(T * 3) & 1;
+    BG[i] = bulb && HIT.face < 5 ? C(WHITE, on ? 14 : 6) : C(col, HIT.face === 5 ? 3 : 4.5); return set(i, ' ', 0), true; };
+  const front = (i, t, L) => { const u = HIT.u, w = HIT.w; // the coin plate, and the flap your prize drops behind
+    BG[i] = Math.abs(u - .22) < .15 && w > .14 && w < .42 ? C(GRAY, w > .39 || Math.abs(u - .22) > .13 ? 4 : .5) : Math.abs(u + .2) < .07 && w > .26 && w < .44 ? C(GRAY, Math.abs(u + .2) < .012 && w > .34 ? .3 : 4) : C(col, 2.4 + L * .3); return set(i, ' ', 0), true; };
+  const toys = CRANE_TOYS.map(([u, v], j) => { const h = hash(j, k, 31), c = [RED, YEL, WHITE, ORANGE, MAG, CYAN, BRICK, GREEN][h * 8 | 0], r = .095 + hash(j, k, 32) * .035;
+    return { u, v, r, z: .74 + r * .8 + (j > 8 ? .09 : 0), ear: h > .4, turn: h * 40, shade: (i, t, L) => { BG[i] = C(c, 3 + L * .5 * coveLight(HIT.nx ?? 0, HIT.ny ?? 0, HIT.nz ?? 1) + (HIT.w - .8) * 6); return set(i, ' ', 0), true; } }; });
+  const eye1 = (i, t, L) => { BG[i] = C(GRAY, .3); return set(i, ' ', 0), true; };
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    const near = Math.hypot(vx, vy) < 5, cx = vx + .24 * Math.sin(T * .7 + k), cy = vy + .16 * Math.sin(T * .43 + k * 2);
+    drawBox(boxAt(vx, vy, 1, 0, .45, .44, 0, .7), body); drawBox(boxAt(vx, vy + .445, 1, 0, .45, .005, 0, .7), front);
+    drawBox(boxAt(vx, vy, 1, 0, .45, .45, .7, .74), chrome); // the sill
+    drawBox(boxAt(vx, vy, 1, 0, .45, .45, 1.75, 1.95), crown);
+    for (const e of [-1, 1]) for (const g of [-1, 1]) drawBox(boxAt(vx + e * .435, vy + g * .435, 1, 0, .015, .015, .74, 1.75), chrome); // the case's corners; its glass is clear
+    for (const o of toys) {
+      dot(vx + o.u, vy + o.v, o.z, o.r, o.shade);
+      if (!near) continue;
+      dot(vx + o.u, vy + o.v + .03, o.z + o.r * 1.15, o.r * .68, o.shade); // its head, its ears, its eyes to the front
+      if (o.ear) for (const e of [-1, 1]) dot(vx + o.u + e * o.r * .5, vy + o.v + .03, o.z + o.r * 1.75, o.r * .26, o.shade);
+      for (const e of [-1, 1]) dot(vx + o.u + e * o.r * .26, vy + o.v + .03 + o.r * .62, o.z + o.r * 1.25, o.r * .11, eye1);
+    }
+    cord(vx - .43, cy, 1.71, vx + .43, cy, 1.71, .014, GRAY, 2); // the gantry, the cable, the claw
+    cord(cx, cy, 1.71, cx, cy, 1.4, .007, GRAY, 2);
+    drum(cx, cy, .045, 1.34, 1.42, chrome);
+    for (let j = 0; j < 3; j++) { const q = j * TAU / 3 + .5, ux = Math.cos(q), uy = Math.sin(q);
+      cord(cx + ux * .03, cy + uy * .03, 1.35, cx + ux * .1, cy + uy * .1, 1.27, .009, GRAY, 2.4);
+      cord(cx + ux * .1, cy + uy * .1, 1.27, cx + ux * .05, cy + uy * .05, 1.18, .009, GRAY, 2.4); }
+    if (near) { drawBox(boxAt(vx - .05, vy + .47, 1, 0, .2, .05, .7, .75), body); cord(vx - .12, vy + .48, .75, vx - .12, vy + .48, .83, .008, GRAY, 2); // the shelf with the stick and the button
+      dot(vx - .12, vy + .48, .85, .022, leisurePaint(RED, 4)); drum(vx + .05, vy + .48, .022, .75, .765, leisurePaint(YEL, 6)); }
+  }), box: boxAt(x, y, 1, 0, .45, .45, 0, 1.95), radius: .8, crane: true, cx: x, cy: y };
+};
 const nearPachinko = () => mode === 'room' && room.props.find(s => s.pachi && Math.abs(px - s.cx) < 0.4 && Math.abs(py - (s.cy + s.fy * 0.75)) < 0.4) || null;
 const nearCrane = () => mode === 'room' && room.props.find(s => s.crane && Math.abs(px - s.cx) < 0.6 && py > s.cy + 0.4 && py < s.cy + 1.4) || null;
 const nearMahjong = () => mode === 'room' && room.props.find(s => s.mj && Math.hypot(px - s.cx, py - s.cy) < 1.3) || null;
@@ -163,10 +210,13 @@ function useShotengai() { // true if E did something (and the mahjong tables in 
   return false;
 }
 function pachinkoWall(i, u, uStep, z, d, mx, my, L) { // mirrored panels, a neon band, the prize list over the counter
-  if (Math.abs(z - 2.5) < 0.06) return set(i, '=', C(NEON[Math.floor(Math.abs(u) * 2 + T * 4) & 3], 15)), true;
+  const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+  set(i, ' ', 0);
+  if (wallLine(Math.abs(z - 2.5), .1, fp, true) > .4) return BG[i] = C(NEON[Math.floor(au / 2 + T * .5) & 3], 10), true;
   if (mx === room.W - 1 && z > 1.6 && z < 2.3 && wallText(i, u, uStep, z, d, 'PRIZES', 8.5 * Math.sign(u), 1.95, 0.2, 0.3, C(YEL, 15), C(RED, 3))) return true;
-  BG[i] = C(MAG, 1 + L * 0.05);
-  return set(i, (Math.floor(Math.abs(u) * 4) + Math.floor(z * 4)) % 5 ? ' ' : '*', C(YEL, 8)), true;
+  if (z < 1) { BG[i] = C(BRICK, 1.5 + L * .1 - coveGroove(au, .5, .02, fp) * .6 + (z > .94 ? 1 : 0)); return true; } // a timber dado
+  const seam = Math.max(coveGroove(au, 1, .03, fp), coveGroove(z - 1, 1.4, .03, fp)), sheen = Math.abs(fract(au * .5 + z * .4) - .5) < .07;
+  BG[i] = C(MAG, 1.3 + L * .08 + (sheen ? 1 : 0) - seam * .7); return true; // mirrored panels, brass between them
 }
 function capsuleWall(i, u, uStep, z, d, mx, my, L) { // the side walls are pods, two high: round-cornered holes, blinds, a glow
   if (mx !== 0 && mx !== room.W - 1 || z > 2.4) { BG[i] = C(WHITE, 2 + L * 0.1); return set(i, z > 2.4 && fract(Math.abs(u) * 2) < 0.1 ? '|' : ' ', C(GRAY, L)), true; }

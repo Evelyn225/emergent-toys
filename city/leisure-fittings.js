@@ -20,14 +20,45 @@ function CINEMA_ROW(x,y,hl,col=RED) {
       if(!end)coveRound(vx+u,vy+.04,1,0,.03,.23,.6,.64,.012,frame);} // its armrest
   }),box:boxAt(x,y+.05,1,0,hl,.31,0,1.0),radius:hl+.3,cinemaRow:{n,pitch}};
 }
+// What each cabinet shows while nobody's looking closely: its own game (ARCADE_GAMES, in order), playing itself on a
+// coarse grid of its own. x, y: 0 to 1 across and down the glass.
+const ARCADE_PX=[20,16];
+function arcadeScreen(k,x,y){
+  const [W,H]=ARCADE_PX,cx=Math.floor(x*W),cy=Math.floor(y*H),bounce=v=>1-Math.abs(fract(v)*2-1);
+  if(k===0){ // snake: up and down the board, an apple ahead of it
+    if(cy===0)return C(GREEN,4);
+    const n=W*(H-2),head=Math.floor(T*9)%n,row=cy-1,at=row*W+(row&1?W-1-cx:cx),back=mod(head-at,n);
+    if(row<H-2&&back<9)return C(back?GREEN:YEL,back?11-back*.5:13);
+    const apple=Math.floor(T*9/n*6)+1,ap=Math.floor(apple*n/6)%n;
+    return at===ap?C(RED,13):C(GREEN,(cx+cy)&1?1:1.5);
+  }
+  if(k===1){ // breakout: rows of bricks with gaps, the bat under the ball
+    const bx=bounce(T*.31),by=.3+.6*bounce(T*.53);
+    if(cy>=2&&cy<6)return cx%4===3||hash(cx>>2,cy,Math.floor(T/9))<.22?C(BLUE,1):C([RED,ORANGE,YEL,GREEN][cy-2],10);
+    if(Math.abs(x-bx)<.03&&Math.abs(y-by)<.04)return C(WHITE,14);
+    return cy===H-1&&Math.abs(x-bx)<.13?C(CYAN,12):C(BLUE,1);
+  }
+  if(k===2){ // the street crosser: lanes of traffic, grass at both kerbs, somebody going over
+    const step=Math.floor(T*1.5)%(H+2),lane=cy>>1;
+    if(Math.abs(cx-10)<1&&cy===H-1-step)return C(YEL,14);
+    if(lane===0||lane===(H>>1)-1)return C(GREEN,5);
+    const run=mod(cx+(lane&1?1:-1)*T*(2+lane*.7)+lane*5,9);
+    return run<3?C([RED,CYAN,ORANGE,WHITE][lane&3],11):cy%2&&cx%4===0?C(WHITE,4):C(GRAY,1.4);
+  }
+  const bx=.06+.88*bounce(T*.4),by=.05+.9*bounce(T*.27); // pong
+  if(Math.abs(x-bx)<.028&&Math.abs(y-by)<.035)return C(WHITE,15);
+  if(cx===0&&Math.abs(y-by)<.14||cx===W-1&&Math.abs(y-(by*.8+.1))<.14)return C(WHITE,12);
+  return cx===W>>1&&cy%2?C(GRAY,4):C(BLUE,.8);
+}
 // An arcade cabinet facing (fx,fy): side panels, the coin door, the control
 // deck with its stick and buttons, the screen in its bezel playing, the lit marquee.
 function ARCADE_CABINET(x,y,fx,fy,k,body) {
   const c=fy,s=-fx,side=leisurePaint(body,1.2,.3),black=leisurePaint(GRAY,.5,.1);
-  const screen=(i,t,L)=>{if(HIT.face!==3)return black(i,t,L);BG[i]=C(NEON[k],2);
-    return set(i,'*@#+o~%'[hash(Math.floor(HIT.u*24),Math.floor(HIT.w*20),(T*6|0)+k)*7|0],C(NEON[(k+1)&3],15)),true;};
+  const screen=(i,t,L)=>{if(HIT.face!==3)return black(i,t,L);
+    const x=(HIT.u+.31)/.62,y=(1.55-HIT.w)/.55,edge=Math.min(x,1-x,y,1-y)<.035;
+    BG[i]=edge?C(GRAY,.5):arcadeScreen(k,(x-.035)/.93,(y-.035)/.93);set(i,' ',0);return true;};
   const marquee=(i,t,L)=>{BG[i]=C(NEON[(k+2)&3],5+Math.sin(T*3+k)*.8);set(i,' ',0);return true;};
-  const coin=(i,t,L)=>{BG[i]=C(GRAY,.8);return set(i,HIT.face===3&&Math.abs(HIT.w-.55)<.02&&Math.abs(HIT.u)<.04?'=':' ',C(RED,12)),true;};
+  const coin=(i,t,L)=>{const slot=HIT.face===3&&Math.abs(HIT.w-.55)<.03&&Math.abs(Math.abs(HIT.u)-.05)<.025;BG[i]=slot?C(RED,10):C(GRAY,HIT.face===3&&(Math.abs(HIT.u)>.2||HIT.w<.12||HIT.w>.68)?.6:1.2);set(i,' ',0);return true;};
   return {...ROOM_MODEL(x,y,(vx,vy)=>{const part=leisurePart(vx,vy,c,s);
     for(const e of [-1,1])part(e*.33,-.02,.02,.38,0,1.8,side,.01); // the side panels
     part(0,-.38,.31,.02,0,1.8,side); // the back

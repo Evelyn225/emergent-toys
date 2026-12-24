@@ -406,13 +406,42 @@ function noodleWall(i, u, uStep, z, d, mx, my, L) { // a steel backsplash behind
   }
   set(i, ' ', 0); BG[i] = C(RED, 1 + L * 0.08); return true;
 }
-function garageWall(i, u, uStep, z, d, mx, my, L) { // pegboard of tools, roll-up door at the back
-  if (my === 0 && z < 2.7 && Math.abs(u - room.W / 2) < 3) { set(i, fract(z * 16) < 0.5 ? '=' : '-', C(GRAY, L * 0.7)); return true; }
-  if (z > 0.9 && z < 2.1) {
-    const k = hash(Math.floor(u * 3), Math.floor(z * 3), 77);
-    set(i, k > 0.7 ? 'T7/F'[k * 40 & 3] : (Math.floor(u * 8) + Math.floor(z * 8)) & 1 ? '.' : ' ', C(k > 0.7 ? RED : BRICK, L)); BG[i] = C(BRICK, 1); return true;
+const GARAGE_DOOR = { half: 3, top: 2.24 };
+function garageWall(i, u, uStep, z, d, mx, my, L) { // painted blockwork, boards of tools, the roller door at the back
+  const fp = Math.max(uStep, d / projY), at = Math.abs(u) - room.W / 2, light = L * .2;
+  set(i, ' ', 0);
+  if (my === 0 && Math.abs(at) < GARAGE_DOOR.half + .12 && z < GARAGE_DOOR.top + .36) {
+    const edge = Math.abs(at) > GARAGE_DOOR.half;
+    if (z > GARAGE_DOOR.top) BG[i] = C(GRAY, 1.5 + light + Math.sin((z - GARAGE_DOOR.top) / .36 * Math.PI) * 1.1); // the drum it rolls up on, in its housing
+    else if (edge) BG[i] = fract((z + Math.abs(at)) / .3) < .5 ? C(YEL, 3 + light) : C(GRAY, .5); // striped guides
+    else if (z < .07) BG[i] = C(GRAY, .4); // the rubber along its foot
+    else if (z > 1.35 && z < 1.65 && Math.abs(fract(at + .5) - .5) < .34) BG[i] = C(day > .3 ? CYAN : BLUE, 1.5 + day * 5); // a row of lights
+    else BG[i] = C(GRAY, 3 + light - coveGroove(z, .11, .022, fp) * 1.5);
+    return true;
   }
-  set(i, (Math.floor(u * 4) + Math.floor(z * 4)) % 5 ? ' ' : '.', C(GRAY, L * 0.5)); return true;
+  const back = my === 0, along = Math.abs(u), board = z > 1.02 && z < 2.12 && (back || fract(along / 3.2) > .22) && along > 1.15;
+  if (board) {
+    const w = .42, cell = Math.floor(along / w), a = (fract(along / w) - .5) * w, zz = z - 1.57, k = hash(cell, mx + my * 3, 77);
+    if (z < 1.06 || z > 2.08) { BG[i] = C(BRICK, 2.2 + light); return true; } // the board's battens
+    const tool = garageTool(a, zz, Math.floor(k * 6.4));
+    BG[i] = tool ? C(tool, tool === GRAY ? 5 + light : 3.4 + light) : C(ORANGE, 1.5 + light * .7 - coveDetail(d, .05) * coveGroove(along, .05, .012, fp) * coveGroove(z, .05, .012, fp) * .9);
+    return true;
+  }
+  const row = Math.floor(z / .2), mortar = Math.max(coveGroove(z, .2, .012, fp), coveGroove(along + (row & 1) * .2, .4, .012, fp));
+  if (Math.abs(z - .95) < .03) BG[i] = C(YEL, 3.4 + light);
+  else BG[i] = z < .95 ? C(BLUE, 1.7 + light - mortar * .5) : C(WHITE, 2.5 + light - mortar * .6);
+  return true;
+}
+// what hangs at (a, z) from the middle of its place on the board: 0 for bare board, or the colour of that bit of tool
+function garageTool(a, z, kind) {
+  const x = Math.abs(a);
+  if (kind === 0) return Math.abs(Math.hypot(a, z - .2) - .05) < .022 && z < .235 || x < .022 && z < .15 && z > -.2 || Math.hypot(a, z + .22) < .045 ? GRAY : 0; // a spanner
+  if (kind === 1) return x < .11 && Math.abs(z - .2) < .04 ? GRAY : x < .02 && z < .16 && z > -.26 ? BRICK : 0; // a hammer
+  if (kind === 2) return x < .035 && z > .03 && z < .24 ? RED : x < .012 && z <= .03 && z > -.22 ? GRAY : 0; // a screwdriver
+  if (kind === 3) return z > .12 && z < .26 && x < .07 ? RED : z <= .12 && z > -.27 && a > -.07 && a < .07 - (.12 - z) * .2 ? GRAY : 0; // a saw
+  if (kind === 4) return Math.abs(Math.hypot(a, z) - .13) < .03 ? BLUE : 0; // a coil of air line
+  if (kind === 5) return x < .13 - Math.abs(z) * .1 && Math.abs(z) < .13 ? (Math.abs(z) < .1 && x < .09 ? YEL : GRAY) : 0; // a box of bits
+  return 0;
 }
 function teaWall(i, u, uStep, z, d, mx, my, L) { // red and gold, with long hanging scrolls
   if (z > 0.8 && z < 2.4 && Math.abs(fract(u / 2.5) - 0.5) < 0.12) {
@@ -614,13 +643,9 @@ const ROOM_DEFS = {
       return p;
     } },
   garage: { grid: boxRoom(14, 10), light: 0.85, floor: 'concrete', ceil: 'strip', sign: true, wall: garageWall, keeper: [6.5, 6.4],
-    props: r => [
-      BX(4.3, 4, 0.15, 0.15, 0, 1.25, solid(YEL)), BX(8.7, 4, 0.15, 0.15, 0, 1.25, solid(YEL)), // the lift's posts
-      BX(6.5, 4, 2.1, 0.9, 1.25, 1.9, solid(r.neon === RED ? BLUE : RED, { panel: 1.4 })), // a car up on it
-      BX(6.3, 4, 1.1, 0.8, 1.9, 2.4, (i, t, L) => { BG[i] = HIT.face === 5 ? C(GRAY, 3) : C(CYAN, 1 + L * 0.1); return set(i, ' ', 0), true; }),
-      BX(11.8, 2.2, 0.35, 0.35, 0, 1.2, (i, t, L) => { BG[i] = C(GRAY, 1); return set(i, 'O', C(GRAY, L * 0.8)), true; }), // stacked tyres
-      BX(2.2, 8.2, 1.2, 0.35, 0, 0.9, solid(GRAY, { top: '=', panel: 0.6 })), // the workbench
-      standing(6.5, 6.4, BLUE)] },
+    props: r => [ // (the lift, the car up on it, the bench and the tyres: workshop-dressing.js)
+      GARAGE_LIFT_POST(4.3, 4, 1), GARAGE_LIFT_POST(8.7, 4, -1), GARAGE_LIFTED_CAR(6.5, 4, r.neon === RED ? BLUE : RED),
+      GARAGE_TYRES(11.8, 2.2), GARAGE_BENCH(2.2, 8.2), standing(6.5, 6.4, BLUE)] },
   // the tea house: mahjong at four tables, tea from the counter, the toilet in the back corner
   tea: { grid: ['##############', '#.........W..#', '#.........W..#', '#.........WW.#', '#............#', '#............#', '#............#', '#............#', '######DD######'],
     wc: { x0: 11, y0: 1, x1: 13, y1: 3, sign: [11, 3, 11.5] }, light: 0.7, floor: 'wood', ceil: 'lantern', sign: true, signAt: 6, wall: teaWall, keeper: [6, BACK_COUNTER_STAFF_Y],
@@ -706,7 +731,7 @@ function makeRoom(kind, extra = {}) {
     r.bathroomDoors=frames.map((frame,index)=>BATHROOM_POCKET_DOOR(r,frame.bathroomOpening,index));
     r.props.push(...r.bathroomDoors);
   }
-  r.props.push(...bathroomAccessories(r));
+  r.props.push(...bathroomAccessories(r), ...shopDoorProps(r)); // (the way out, glazed: shop-doors.js)
   if(kind==='hotelroom')r.props.push(...hotelRoomTrim(r));
   if(kind==='hotel')r.props.push(...hotelLobbyPanelling(r));
   if(def.ceil==='lantern')r.props.push(...restaurantCeilingLanterns(r));
@@ -1240,8 +1265,9 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
       if (z > STATION_EXIT_Z - STATION_EXIT_H / 2 - 0.04) return wallText(i, u, uStep, z, d, 'EXIT', 11.5, STATION_EXIT_Z, 0.25, STATION_EXIT_H, C(GREEN, 15)) || set(i, '=', C(GRAY, L));
       set(i, ' ', 0); BG[i] = C(day > 0.3 ? WHITE : WARM, 3 + day * 7); return; // daylight (or streetlight) from the top
     }
-    return sharedGlassDoor(i, u, z, L);
-  }
+    if (!R.shopDoors?.length) return sharedGlassDoor(i, u, z, L);
+    if (z < SHOP_DOOR.head && R.kind !== 'terminal') return shopDoorGlass(i, u, z, mx, my) || sharedGlassDoor(i, u, z, L); // (its frame and handles are built: shop-doors.js. The airport's walls are glass already)
+  } // (over the door's head the wall carries on)
   if (c === 'E') { // elevator (or whatever this building has instead: lobbies.js)
     if (D.liftWall) return D.liftWall(i, u, uStep, z, d, mx, my, L);
     if (z > 2.25) return wallText(i, u, uStep, z, d, 'ROOF ^', D.ex, 2.5, 0.18, 0.3, C(GREEN, 15)) || set(i, '=', C(GRAY, L));

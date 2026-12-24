@@ -44,21 +44,48 @@ const SPARSE_JACK = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
   drawBox(boxAt(vx + .32, vy, 1, 0, .06, .08, .17, .26), SPARSE_FILL(GRAY, 1)); // the saddle
   rod(vx - .35, vy, .14, vx - 1.05, vy, .62, .016, GRAY, 1.3); // the handle
 }, [.38, .16, .3]);
-// the lifted car's running gear: four wheels hanging off it, the lift's arms under the sills, lamps at each end
-const SPARSE_LIFT_GEAR = (x, y, body) => ({ x, y, radius: 2.6, draw: (vx, vy) => {
-  for (const e of [-1, 1]) for (const g of [-1, 1]) sparseTyre(vx + e * 1.35, vy + g * .78, 1.22, .3, 0, 1, .11);
-  for (const e of [-1, 1]) for (const g of [-1, 1]) rod(vx - e * 2.2, vy + g * .55, 1.2, vx + e * .9, vy + g * .82, 1.2, .045, YEL, 1.4); // the lift's arms, swung in
-  for (const g of [-1, 1]) {
-    drawBox(boxAt(vx + 2.11, vy + g * .6, 1, 0, .02, .17, 1.6, 1.74), (i, t, L) => { BG[i] = C(WHITE, 9); return set(i, ' ', 0), true; });
-    drawBox(boxAt(vx - 2.11, vy + g * .62, 1, 0, .02, .15, 1.62, 1.74), (i, t, L) => { BG[i] = C(RED, 8); return set(i, ' ', 0), true; });
+// the car up on the lift, on the arms swung in under its sills (the showroom's cars, this one with its exhaust to look up at)
+const GARAGE_LIFTED_CAR = (x, y, body) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  drawShowroomCar(vx, vy, 0, body, 1.05);
+  drawBox(boxAt(vx, vy, 1, 0, 1.7, .55, 1.17, 1.26), SPARSE_FILL(GRAY, .3)); // the floor pan
+  cord(vx + 1.1, vy + .25, 1.14, vx - 1.2, vy + .25, 1.14, .035, GRAY, 1.5); // the exhaust, its silencer and tailpipe
+  drawBox(boxAt(vx - 1.35, vy + .25, 1, 0, .28, .12, 1.05, 1.17), SPARSE_FILL(GRAY, 1.1));
+  cord(vx - 1.6, vy + .25, 1.12, vx - 2.3, vy + .25, 1.12, .03, GRAY, 1.8);
+  for (const e of [-1, 1]) for (const g of [-1, 1]) { // the arms, out from each post
+    cord(vx + e * 2.1, vy + g * .12, 1.12, vx + e * .8, vy + g * .72, 1.12, .045, YEL, 2);
+    drum(vx + e * .8, vy + g * .72, .08, 1.13, 1.25, SPARSE_FILL(GRAY, .4));
   }
-  drawBox(boxAt(vx + 2.11, vy, 1, 0, .03, .32, 1.32, 1.45), SPARSE_FILL(GRAY, 1.3)); // the front bumper
-  drawBox(boxAt(vx - 2.11, vy, 1, 0, .03, .5, 1.3, 1.4), (i, t, L) => { BG[i] = C(YEL, 8); return set(i, ' ', 0), true; }); // the number plate
-  rod(vx - 1.6, vy + .3, 1.18, vx - 2.3, vy + .3, 1.12, .035, GRAY, 1.2); // the exhaust
-} });
+}), box: boxAt(x, y, 1, 0, 2.1, .9, 1.25, 1.9), radius: 2.7, liftedCar: true });
+// a post of the two-post lift; side: which way its carriage faces
+const GARAGE_LIFT_POST = (x, y, side) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  drawBox(boxAt(vx, vy, 1, 0, .24, .3, 0, .03), SPARSE_FILL(GRAY, .8)); // its foot, bolted down
+  drawBox(boxAt(vx - side * .05, vy, 1, 0, .1, .15, .03, 2.7), (i, t, L) => {
+    const slot = HIT.face === (side > 0 ? 1 : 2) && Math.abs(HIT.v) < .06, warn = HIT.w < .5 && fract((HIT.w + HIT.u + HIT.v) / .16) < .5;
+    BG[i] = slot ? C(GRAY, .6) : warn ? C(GRAY, .7) : C(YEL, (2.4 + L * .3) * shadeFace(HIT.face)); return set(i, ' ', 0), true; });
+  drawBox(boxAt(vx + side * .08, vy, 1, 0, .07, .18, .98, 1.3), SPARSE_FILL(GRAY, 1.4)); // the carriage
+}), box: boxAt(x, y, 1, 0, .15, .15, 0, 1.25), radius: .5, liftPost: true });
+// four tyres in a pile: tread, a bulge to each wall, the hole down the middle
+const GARAGE_TYRES = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  for (let k = 0; k < 5; k++) coveLathe(vx + Math.sin(k * 5) * .015, vy + Math.cos(k * 3) * .015, k * .23,
+    [[.05, .19], [0, .24], [.02, .32], [.06, .35], [.17, .35], [.21, .32], [.23, .24], [.18, .19]], (i, t, L) => {
+      const ang = Math.atan2(HIT.v, HIT.u) * .35, z = HIT.w - k * .23, tread = z > .06 && z < .17;
+      BG[i] = C(GRAY, .7 + L * .12 * coveLight(HIT.nx, HIT.ny, HIT.nz) + (tread ? .5 - coveGroove(ang, .06, .02, t / projX) * .6 : 0)); return set(i, ' ', 0), true; });
+}), box: boxAt(x, y, 1, 0, .35, .35, 0, 1.2), radius: .5, tyrePile: true });
+// the workbench: a thick timber top on steel legs, a shelf of tins under it, the vice, a job in bits on a rag
+const GARAGE_BENCH = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
+  for (const e of [-1, 1]) for (const g of [-1, 1]) drawBox(boxAt(vx + e * 1.12, vy + g * .28, 1, 0, .035, .035, 0, .82), SPARSE_FILL(GRAY, .9));
+  coveRound(vx, vy, 1, 0, 1.2, .35, .82, .9, .015);
+  coveRound(vx, vy, 1, 0, 1.12, .28, .2, .24, .008);
+  for (const [u, r, h, col] of [[-.85, .09, .2, RED], [-.6, .08, .16, YEL], [-.38, .1, .24, BLUE], [.1, .09, .18, GREEN], [.75, .12, .22, GRAY]]) drum(vx + u, vy, r, .24, .24 + h, SPARSE_FILL(col, 1));
+  drawBox(boxAt(vx + .8, vy - .12, 1, 0, .1, .07, .9, .97), SPARSE_FILL(BLUE, 1)); // the vice: its base, both jaws, the screw
+  for (const v of [-.24, -.1]) drawBox(boxAt(vx + .8, vy + v, 1, 0, .1, .025, .97, 1.06), SPARSE_FILL(GRAY, 1.6));
+  cord(vx + .8, vy - .26, .99, vx + .8, vy - .4, .99, .014, GRAY, 2);
+  drawBox(boxAt(vx - .35, vy - .05, 1, 0, .3, .2, .9, .905), SPARSE_FILL(WHITE, 1)); // the rag
+  drum(vx - .45, vy - .08, .08, .905, 1.0, SPARSE_FILL(GRAY, 1.6)); drum(vx - .22, vy, .05, .905, .96, SPARSE_FILL(YEL, 1.2));
+}), box: boxAt(x, y, 1, 0, 1.2, .35, 0, .9), radius: 1.4, workbench: true });
 const SPARSE_GARAGE_PROPS = ROOM_DEFS.garage.props;
 ROOM_DEFS.garage.props = r => [...SPARSE_GARAGE_PROPS(r), ...sparseExtra([
-  SPARSE_LIFT_GEAR(6.5, 4), SPARSE_FLAT(6.7, 4.2, .9, .55, (i, t, L) => { BG[i] = C(GRAY, .55 + hash(Math.floor(HIT.u * 6), Math.floor(HIT.v * 6), 512) * .25); return set(i, ' ', 0), true; }), // oil under the lift
+  SPARSE_FLAT(6.7, 4.2, .9, .55, (i, t, L) => { BG[i] = C(GRAY, .55 + hash(Math.floor(HIT.u * 6), Math.floor(HIT.v * 6), 512) * .25); return set(i, ' ', 0), true; }), // oil under the lift
   SPARSE_TOOL_CHEST(11.9, 8.5, 0, -1), SPARSE_TOOL_CHEST(1.6, 4.6, 1, 0, BLUE),
   SPARSE_DRUM(12.4, 5.2, BLUE), SPARSE_DRUM(12.4, 5.85, RED), SPARSE_DRUM(11.75, 5.5, BLUE),
   SPARSE_JACK(9.9, 6.1), ROOM_MODEL(11.1, 2.3, (vx, vy) => { for (let k = 0; k < 3; k++) sparseTyre(vx, vy - .25 + k * .25, .32, .3, 0, 1, .1); }, [.32, .4, .62]), // tyres waiting, stood on edge

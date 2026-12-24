@@ -399,6 +399,7 @@
     "city/idea-bank-quality.js",
     "city/workshop-dressing.js",
     "city/shop-lobby-dressing.js",
+    "city/shop-doors.js",
     "city/room-fixtures.js",
     "city/video-backroom.js",
     "city/emergency-stations.js",

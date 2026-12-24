@@ -162,8 +162,8 @@ test('gangways meet the deck and pier exactly, and terminal supports reach the p
    const planes=courierSurfacePlanes(r),top=planes.find(p=>p[4]===5),height=x=>(top[3]-top[0]*x)/top[2];
    const pier=PIERS.find(p=>stop.land[0]>=p[0]&&stop.land[0]<=p[2]&&stop.land[1]>=p[1]&&stop.land[1]<=p[3]);
    const edge=Math.min(Math.abs(r.b[0]-pier[0]),Math.abs(r.b[0]-pier[2]),Math.abs(r.b[1]-pier[1]),Math.abs(r.b[1]-pier[3]));
-   const boxes=[],posts=[],box=drawBox,line=rod;px=stop.land[0];py=stop.land[1];
-   try{drawBox=b=>boxes.push(b);rod=(...args)=>posts.push(args);drawFerryTerminal(stop);}finally{drawBox=box;rod=line;}
+   const boxes=[],posts=[],box=drawBox,line=cord;px=stop.land[0];py=stop.land[1];
+   try{drawBox=b=>boxes.push(b);cord=(...args)=>posts.push(args);drawFerryTerminal(stop);}finally{drawBox=box;cord=line;}
    const [sx,sy]=ferrySignPosition(stop),base=outdoorGroundHeight(sx,sy),panel=boxes[1];
    const supported=[-.3,.3].every(dx=>[-.03,.03].every(dy=>onPier(sx+dx,sy+dy)));
    const clear=stop.id==='city'?sx-panel.hl>stop.land[0]+.6:sy-panel.hw>stop.land[1]+.3;
@@ -178,8 +178,8 @@ test('gangways meet the deck and pier exactly, and terminal supports reach the p
 test('bow rail stops walking before the taper, and seated passengers face the aisle with their hips on the bench',()=>fixture(async page=>{
  const result=await page.evaluate(()=>{
   [px,py]=FERRY_STOPS[0].land;useFerry();ferryRide.u=1.4;ferryRide.v=-.52;ferryRide.seat=null;ferrySync();a=ferryRide.yaw;K.KeyW=1;stepFerryRide(10);K.KeyW=0;
-  const stopped=ferryRide.u,ship=ferryShip(ferryRide.id),figures=[],lines=[],boxes=[],box=drawBox,line=rod,figure=drawFigure;
-  try{drawBox=b=>boxes.push(b);rod=(...args)=>lines.push(args);drawFigure=(...args)=>figures.push(args);drawFerry(ship);}finally{drawBox=box;rod=line;drawFigure=figure;}
+  const stopped=ferryRide.u,ship=ferryShip(ferryRide.id),figures=[],lines=[],boxes=[],box=drawBox,line=cord,figure=drawFigure;
+  try{drawBox=b=>boxes.push(b);cord=(...args)=>lines.push(args);drawFigure=(...args)=>figures.push(args);drawFerry(ship);}finally{drawBox=box;cord=line;drawFigure=figure;}
   const seated=figures.filter(f=>f[7]==='sit7').map(f=>{
    const [u,v]=ferryLocal(ship,f[0]+px,f[1]+py),seat=FERRY_SEATS.find(s=>Math.hypot(s.u-u,s.v-v)<1e-8);
    return {seat:!!seat,inward:f[4]*(ship.s*Math.sign(v))+f[5]*(-ship.c*Math.sign(v)),hipError:Math.abs(f[2]+7*f[3]/FIG_TALL-(FERRY.deck+FERRY_BENCH.top))};
@@ -220,4 +220,14 @@ test('boarding instructions are absent during a voyage, the closed gate blocks w
   return{blocked,prompt,resumed,height,mid:(ramp.h0+ramp.h1)/2,ashore:mode==='walk'&&dryLand(px,py)};
  });
  assert.ok(r.blocked&&r.resumed&&r.ashore,JSON.stringify(r));assert.doesNotMatch(r.prompt,/Boarding gate|E: step ashore/);assert.ok(Math.abs(r.height-r.mid)<1e-8,JSON.stringify(r));
+}));
+
+test('the ferry is painted in solid cells, stands out from the sea, and her windows clear as you come alongside',()=>fixture(async page=>{
+ const r=await page.evaluate(()=>{
+  const ship=ferryShip(0),look=(d,ang,only)=>{const x=ship.x+Math.cos(ship.yaw+ang)*d,y=ship.y+Math.sin(ship.yaw+ang)*d;freecam=null;px=x;py=y;a=Math.atan2(ship.y-y,ship.x-x);pitch=0;env(0);render(0);
+   ZB.fill(Infinity);CH.fill(' ');BG.fill(NONE);drawFerry(ship);const n={};let typed=0,cells=0;for(let i=0;i<cols*rows;i++){if(!Number.isFinite(ZB[i]))continue;cells++;const b=BG[i]>>4;n[b]=(n[b]||0)+1;if('=|_O-/\\~'.includes(CH[i]))typed++;}return{cells,typed,orange:n[ORANGE]||0,glass:(n[CYAN]||0)};};
+  tod=13;return{far:look(4,1.4),near:look(1.5,1.4)};
+ });
+ assert.ok(r.far.cells>300,JSON.stringify(r));assert.equal(r.far.typed,0);assert.equal(r.near.typed,0);
+ assert.ok(r.far.orange>r.far.cells*.08,JSON.stringify(r));assert.ok(r.far.glass/r.far.cells>r.near.glass/r.near.cells,JSON.stringify(r));
 }));
