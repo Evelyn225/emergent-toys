@@ -62,11 +62,11 @@ const HOW = {
 const STATION_NAME = { stove: 'the stove', grill: 'the grill', fire: 'the campfire' };
 const DISH_EAT = { perfect: 1.25, fine: 1, burnt: 0.6 }; // (how much more, or less, it fills you)
 const WELL_FED = 600; // seconds of getting hungry and thirsty at half the rate, after something perfect
-const isIngredient = it => !!it && ITEMS[it.id] && (ITEMS[it.id].kind === 'ingredient' || ITEMS[it.id].kind === 'fish');
+const isIngredient = it => !!it && ITEMS[it.id] && (ITEMS[it.id].kind === 'ingredient' || ITEMS[it.id].kind === 'fish' && !ITEMS[it.id].inedible);
 // the name a cooked thing goes by: the fish in it, if there is one ("pan-fried mackerel")
 const dishName = it => it.of && RECIPE[it.id] && RECIPE[it.id].of ? RECIPE[it.id].of.replace('{}', ITEMS[it.of].name) : ITEMS[it.id].name;
 // does this carried thing count for that ingredient? (any fish for 'fish'; the golden koi is not dinner)
-const fits = (it, need) => need === 'fish' ? ITEMS[it.id].kind === 'fish' : it.id === need;
+const fits = (it, need) => need === 'fish' ? ITEMS[it.id].kind === 'fish' && !ITEMS[it.id].inedible : it.id === need;
 // what's needed and what's there: for each ingredient, where it'd come from (your bag, or the fridge at home), or null
 function makings(r, pantry = []) {
   const usedInv = new Set(), usedP = new Set();

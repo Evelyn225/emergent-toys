@@ -389,6 +389,7 @@ function denseFish(it) {
     if (koi && fract(x * 0.35 - T * 0.9 + y * 0.25) < 0.08) return ['*', C(WHITE, 15)]; // the shimmer, running along it
     if (d.stripes && ny < 0.1 && fract(x * 0.55 + Math.sin(y * 1.8) * 0.4) < 0.28) return ['~', C(col === BLUE ? GRAY : BRICK, 6 + b * 4)];
     if (d.spots && hash(Math.floor(x * 2), Math.floor(y * 2), 1611) > 0.8) return ['.', C(BRICK, 5)];
+    if (d.spot && Math.hypot(x - cx0 - 0.6, y) < 1.1) return ['@', C(GRAY, 3)]; // a John Dory's thumbprint
     if (ny > 0.35 && !d.ugly && !koi) return [dFill(b), C(WHITE, 5 + b * 9)]; // the belly, paler
     return [b > 0.9 ? '@' : dFill(b), C(koi ? (fract(x * 0.3 + y * 0.1) < 0.5 ? YEL : ORANGE) : col, 5 + b * 10)];
   };

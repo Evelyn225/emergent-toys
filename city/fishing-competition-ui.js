@@ -39,6 +39,7 @@ function fishingCompetitionPanelKey(e) {
     return true;
   }
   if(shopEl?.style.display==='flex'&&shopCtx?.title==='BAIT & TACKLE'&&e.code==='KeyF'){openFishingCompetition();return true;}
+  if(shopEl?.style.display==='flex'&&shopCtx?.title==='BAIT & TACKLE'&&e.code==='KeyL'){openCatchLog();return true;}
   return false;
 }
 function addFishingCompetitionShop() {

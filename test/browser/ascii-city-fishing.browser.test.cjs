@@ -74,11 +74,11 @@ test('buy a rod at the hut, cast with Q, strike on the bite, land it, sell it ba
     assert.ok(after.money >= sold.money);
     await page.keyboard.press('Escape');
     // kept: a fish's weight, and your best
-    await page.evaluate(() => { clearInventory(); carryItem({ id: 'rod', uses: 0 }); carryItem({ id: 'carp', uses: 0, kg: 4.2 }, false); fishLog.caught = 3; fishLog.best = { id: 'carp', kg: 4.2 }; saveGame(); });
+    await page.evaluate(() => { clearInventory(); carryItem({ id: 'rod', uses: 0 }); carryItem({ id: 'carp', uses: 0, kg: 4.2 }, false); fishLog.seen = {}; fishLog.caught = 3; fishLog.best = { id: 'carp', kg: 4.2 }; saveGame(); });
     await page.reload();
     await page.waitForFunction(() => typeof fishLog !== 'undefined' && Number.isFinite(eye));
     const back = await page.evaluate(() => ({ carp: inv.find(it => it.id === 'carp'), log: fishLog }));
-    assert.deepEqual(back, { carp: { id: 'carp', uses: 0, kg: 4.2 }, log: { caught: 3, best: { id: 'carp', kg: 4.2 } } });
+    assert.deepEqual(back, { carp: { id: 'carp', uses: 0, kg: 4.2 }, log: { caught: 3, best: { id: 'carp', kg: 4.2 }, seen: { carp: { n: 1, kg: 4.2 } }, knocked: false } }); // (your best is in the log, even from a save that had none)
     await page.evaluate(() => localStorage.clear());
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
