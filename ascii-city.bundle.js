@@ -53609,7 +53609,6 @@ function islandCabinFacade(i,u,uStep,z,h,d,side,mx,my,fog,wc) {
 function drawFernCascade() {
   if(near(px,py,FERN_FALLS.x,191)>vis+12)return;
   for(const sheet of FERN_CASCADE)drawWaterCascadeSheet(sheet);
-  drawFernCrag(); // (and over the edge: falls-cave.js)
 }
 function drawWildScenery() {
   if(!worldReady||!islandDetailsB)return;
@@ -53654,6 +53653,7 @@ function drawWildScenery() {
     }
   }
   drawFernCascade();
+  drawFernCrag(); // (and over the edge: falls-cave.js)
   drawBeachWrack(); // (island-gifts-ui.js)
   drawIslandLife();
 }
