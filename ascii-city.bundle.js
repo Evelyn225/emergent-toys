@@ -35465,7 +35465,7 @@ function render(dt,sceneOnly=false,mask=null) {
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
-  if (city && !mask && !sceneOnly) gridCity(); else gridColumns(W, city, 0, cols, mask); // (shared out between CPU cores if it can be: render-workers.js)
+  if (!mask && !sceneOnly) gridCity(); else gridColumns(W, city, 0, cols, mask); // (shared out between CPU cores if it can be: render-workers.js)
   if (city) { sunMoon(); lightning(); }
   ZBG.set(ZB); // sprites draw characters over whatever background was there, so backgrounds keep this depth for fog
   if (city) drawTireMarks();
@@ -73164,12 +73164,13 @@ stuntJumps(); hatchesNear(0, 0); treePitsNear(0, 0); abandonedGroundList(); race
 // which is shared memory.
 // Columns go in small batches that whoever is free takes next, this thread included. So a worker that's late takes fewer,
 // one that isn't there takes none, and all a frame can wait for is a batch already begun.
-// Sprites, rooms, the mirror and everything drawn over the world stay on this thread.
+// The walls, floor and ceiling of a room are shared out the same way (gridRoom, below). Sprites, a room's furniture, the
+// mirror and everything drawn over the world stay on this thread.
 // Shared memory needs the page "cross-origin isolated" (the headers in vercel.json and server.cjs). Without that, from a
 // file, or in a browser that hasn't got it, there are no workers and nothing here does anything.
 // A painter that starts reading something new that changes as you play must have it added to gridGather and gridApply:
 // city-render-workers.browser.test.cjs draws the city both ways and compares them.
-const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
+const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, room: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
 const GRID_BATCHES = 40, GRID_WORTH = 4; // batches of columns a frame; ms the pass takes on one thread before workers are worth having
 const GRID_SRC = typeof document === 'object' && document.currentScript?.src || '';
 const gridCan = () => settings.cores !== false && !GRID.off && !!gridShared && !!GRID_SRC && typeof Worker === 'function';
@@ -73195,6 +73196,64 @@ function gridAddMarks(m, list, cells) {
   if (m.fresh) { list.length = 0; cells.clear(); }
   for (const o of m.add) { list.push(o); for (const key of o.cells) { const at = cells.get(key); if (at) at.push(o); else cells.set(key, [o]); } }
   while (list.length > m.n) { const old = list.shift(); for (const key of old.cells) { const at = cells.get(key); at.splice(at.indexOf(old), 1); if (!at.length) cells.delete(key); } }
+}
+
+// ---- a room you're in. Its walls are painted by functions, which can't be sent, but a worker has every kind of room
+// already (ROOM_DEFS). So what goes is which kind it is and whatever this one has that's plain data: all of it, bar what
+// only its furniture has, so a painter can read something new without it having to be added here.
+const GRID_ROOM_NOT = new Set(['props', 'def', 'grid', 'ceilMasks', 'interiorBattens', 'interiorHanging', 'lightSources', 'lightSwitch', 'taps', 'bathroomDoors', 'homeStructuralProps', 'videoRentals', 'videoCustomer', 'runs', 'lobby', 'below', 'liftModel', 'extra']);
+// (the lift car, and the island houses: what's outside is put in afterwards, from a list this thread makes as it paints them)
+const GRID_ROOM_HERE = new Set(['lift', 'islandhome', 'islandshelter']);
+const gridDefs = new WeakMap(); // a room's def: which of ROOM_DEFS it is, and what's different (a home's light, by its lamps)
+function gridDef(def) {
+  if (gridDefs.has(def)) return gridDefs.get(def);
+  let out = null;
+  for (const name in ROOM_DEFS) {
+    const D = ROOM_DEFS[name]; if (D !== def && (D.grid !== def.grid || D.props !== def.props)) continue;
+    const over = {}, odd = Object.keys(def).filter(k => def[k] !== D[k] && k !== 'block'); // (block: where you can't walk)
+    if (odd.some(k => !['number', 'string', 'boolean'].includes(typeof def[k]))) continue;
+    for (const k of odd) over[k] = def[k];
+    out = { name, over }; break;
+  }
+  gridDefs.set(def, out); return out;
+}
+// the room as text (to tell if it's changed) or null if it's one for this thread alone
+function gridRoomText() {
+  const R = room, def = R && !GRID_ROOM_HERE.has(R.kind) && !(R.liftCar?.open > 0) && gridDef(R.def); // (nor with a lift standing open: who's in it is lit from that list too)
+  if (!def) return null;
+  try { return JSON.stringify([def, gridRoomPlain(R)], gridRoomSend); } catch (e) { return null; } // (something in it can't go: a function, a map, or a circle)
+}
+const gridRoomSend = (key, v) => { if (typeof v === 'function' || v instanceof Map || v instanceof Set) throw new TypeError(key); return v; };
+function gridRoomPlain(R) { const out = {}; for (const k in R) if (!GRID_ROOM_NOT.has(k) && !(R[k] instanceof Set)) out[k] = k === 'liftCar' ? gridLift(R[k]) : R[k]; return out; }
+// (a lift car: where it is and what it's doing. It can have the landing it's at with it too, and who's been heard from in multiplayer)
+const gridLift = c => c && Object.fromEntries(Object.entries(c).filter(([, v]) => typeof v !== 'object'));
+function gridRoom(m, sent) {
+  const R = room;
+  m.lit = ceilLit();
+  if (sent.room !== R) { // a different one: what doesn't change too
+    sent.room = R; sent.roomText = sent.roomGrid = null;
+    m.roomNew = { sets: Object.fromEntries(Object.entries(R).filter(([, v]) => v instanceof Set)), masks: R.ceilMasks || null, battens: !!R.interiorBattens, hanging: !!R.interiorHanging,
+      tall: R.props.filter(p => p.box && !p.walk).map(p => ({ box: { ...p.box } })) }; // (the ceiling's lights keep clear of these)
+  }
+  if (sent.roomGrid !== R.grid) { sent.roomGrid = R.grid; m.roomGrid = R.grid === R.def.grid ? null : R.grid; } // (some shops' shelves change the plan)
+  if (sent.roomText !== GRID.room) m.room = sent.roomText = GRID.room;
+  if (R.def.wall === gasWall) m.outside = gasOutside(R.H); else if (R.def.wall === terminalWall) m.outside = terminalOutside();
+  if (R.def.wall === exchangeWall) m.prices = STOCKS.map(({ price, open }) => ({ price, open }));
+}
+let gridRoomIn = null; // (a worker's own copy of the last room, kept while you're outside)
+function gridRoomApply(m) {
+  room = gridRoomIn;
+  if (m.roomNew) { const { sets, masks, battens, hanging, tall } = m.roomNew; room = { ...sets, props: tall, ...(masks && { ceilMasks: masks }), interiorBattens: battens, interiorHanging: hanging }; gridRoomIn = room; }
+  if (m.room) {
+    const [{ name, over }, plain] = JSON.parse(m.room), D = ROOM_DEFS[name];
+    for (const k in room) if (!GRID_ROOM_NOT.has(k) && !(k in plain) && !(room[k] instanceof Set)) delete room[k];
+    Object.assign(room, plain);
+    if (!room.def || Object.keys(over).length || room.def !== D) room.def = { ...D, ...over };
+  }
+  if (m.roomGrid !== undefined) room.grid = m.roomGrid || room.def.grid;
+  if (m.prices) m.prices.forEach((v, k) => Object.assign(STOCKS[k], v));
+  CEIL_LIT = m.lit; CEIL_LIT_T = T; CEIL_LIT_R = room;
+  if (m.outside) Object.assign(room.def.wall === gasWall ? gasWindow : terminalView, { frame: T, out: m.outside });
 }
 // everything for this frame; the bulky things only when they've changed since `sent`
 function gridGather(sent) {
@@ -73226,6 +73285,7 @@ function gridGather(sent) {
     const last = list[list.length - 1] || null;
     if (sent[key] !== last || sent[key + 'N'] !== list.length) { m[key] = gridNewMarks(list, sent[key]); sent[key] = last; sent[key + 'N'] = list.length; }
   }
+  if (GRID.room) gridRoom(m, sent);
   return m;
 }
 function gridApply(m) {
@@ -73252,6 +73312,7 @@ function gridApply(m) {
   if (m.league) Object.assign(league, m.league);
   if (m.snowMarks) gridAddMarks(m.snowMarks, snowMarks, snowMarkCells);
   if (m.iceTracks) gridAddMarks(m.iceTracks, iceTracks, iceTrackCells);
+  if (mode === 'room') gridRoomApply(m); else room = null;
   if (m.buf) { gridShared = m.buf; gridUse(m.buf); const n = BG.length; CH = new Array(n).fill(' '); ZBG = new Float32Array(n); FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); }
 }
 const GRID_ARRAYS = ['COL', 'BG', 'ZB', 'FL', 'LAMPL', 'NOGLOW', 'BASE'];
@@ -73284,6 +73345,8 @@ function gridAnswer() {
   }
 }
 
+// columns x0 to x1 of whatever you're in
+const gridPaint = (x0, x1) => mode === 'room' ? gridColumns(ROOMW, false, x0, x1, null) : gridColumns(CITY, true, x0, x1, null);
 // ---- the batches. ctl[0] is the frame and the next batch to take in one number, so a worker still on an old frame can't
 // take one of this frame's; ctl[1 + batch] is the last frame that batch was finished for
 const GRID_FRAMES = 0x1fffff, gridWide = () => Math.max(4, Math.ceil(cols / GRID_BATCHES)), gridCount = () => Math.ceil(cols / gridWide());
@@ -73302,15 +73365,21 @@ function gridWorkerFrame(m) {
   gridAsking = true;
   if (m.warm) { // its first: all of it, for practice, into a grid of its own. (Several times slower than the rest: nothing compiled or worked out yet)
     const own = {}; for (const k of GRID_ARRAYS) own[k] = gridShared[k].slice();
-    gridUse(own); prepareSkyStars(); gridColumns(CITY, true, 0, cols, null); gridUse(gridShared);
+    gridUse(own);
+    if (mode === 'room') { // (and then the street outside, for when you go out)
+      gridPaint(0, cols);
+      const kept = [mode, room, px, py, eye]; mode = 'walk'; [px, py] = room.ret || [N / 2, N / 2]; room = null; eye = 0.17;
+      prepareSkyStars(); gridPaint(0, cols); [mode, room, px, py, eye] = kept;
+    } else { prepareSkyStars(); gridPaint(0, cols); }
+    gridUse(gridShared);
   }
   const count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared;
   let k, begun = false;
   while ((k = gridTake(m.f, count)) >= 0) {
-    if (!begun) { begun = true; prepareSkyStars(); }
+    if (!begun) { begun = true; if (mode !== 'room') prepareSkyStars(); }
     const x0 = k * wide, x1 = Math.min(cols, x0 + wide);
     lookHit = null;
-    gridColumns(CITY, true, x0, x1, null);
+    gridPaint(x0, x1);
     for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) chars[i] = CH[i].charCodeAt(0);
     if (gridHasMiddle(k)) { look[0] = lookHit ? 1 : 0; if (lookHit) { look[1] = lookHit.d; look[2] = lookHit.mx; look[3] = lookHit.my; } }
     Atomics.store(ctl, 1 + k, m.f);
@@ -73324,16 +73393,18 @@ const GRID_STAY = 1000; // ms
 let gridBell = null;
 const GRID_CHARS = Array.from({ length: 256 }, (_, k) => String.fromCharCode(k)); // (made once, not once a cell)
 const gridChar = v => v < 256 ? GRID_CHARS[v] : GRID_CHARS[v] ??= String.fromCharCode(v);
-// the city's columns: shared out if there are workers, else all here
+// the columns of the city, or the room you're in: shared out if there are workers, else all here
 function gridCity() {
-  const s = GRID, start = performance.now();
+  const s = GRID, start = performance.now(), here = mode === 'room';
+  if (here) { prepareInteriorBattens(); prepareInteriorHanging(); } // (a room's ceiling lights, built the first time)
+  s.room = here && s.live && !dream ? gridRoomText() : null;
   s.split = s.lagging = false;
   if (s.own && BG === s.own.BG) gridUse(s.own.of); // (overlapping, the last picture was put together in a grid of its own)
   const lag = gridLagCan();
   if (s.job) { if (lag && gridLagFits(s.job)) { if (gridLagged(s.job)) return; } else gridDrop(); }
-  if (!s.live || !gridCan() || dream || BG !== gridShared.BG || ZB !== gridShared.ZB) {
+  if (!s.live || !gridCan() || dream || here && !s.room || BG !== gridShared.BG || ZB !== gridShared.ZB) {
     if (s.live && !gridCan()) { gridStop(); s.tries = 0; } // (turned off in the menu)
-    gridColumns(CITY, true, 0, cols, null);
+    gridPaint(0, cols);
     if (!s.live) gridSample(performance.now() - start);
     return;
   }
@@ -73360,14 +73431,14 @@ function gridFinish(f, mine) {
   const s = GRID, count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared;
   let k;
   gridAsking = true;
-  try { while ((k = gridTake(f, count)) >= 0) { mine[k] = 1; gridColumns(CITY, true, k * wide, Math.min(cols, (k + 1) * wide), null); } } finally { gridAsking = false; }
+  try { while ((k = gridTake(f, count)) >= 0) { mine[k] = 1; gridPaint(k * wide, Math.min(cols, (k + 1) * wide)); } } finally { gridAsking = false; }
   const waited = performance.now();
   let late = false;
   for (k = 0; k < count; k++) {
     if (mine[k]) continue;
     while (!late && Atomics.load(ctl, 1 + k) !== f) if (performance.now() - waited > s.late) late = true;
     const x0 = k * wide, x1 = Math.min(cols, x0 + wide);
-    if (Atomics.load(ctl, 1 + k) !== f) { gridColumns(CITY, true, x0, x1, null); continue; } // (whoever took it has gone: done here instead)
+    if (Atomics.load(ctl, 1 + k) !== f) { gridPaint(x0, x1); continue; } // (whoever took it has gone: done here instead)
     for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) CH[i] = gridChar(chars[i]);
     if (gridHasMiddle(k)) lookHit = look[0] ? { d: look[1], mx: look[2], my: look[3] } : null;
   }
@@ -73382,10 +73453,11 @@ function gridFinish(f, mine) {
 // All of a picture has to be seen from the place its city was painted from. So render() is taken back there (gridLagged)
 // from the moment the city's done until the frame's out (gridLagDone), and so is the car you're driving, or it would
 // shake against the road. Everybody else is where they are now, which is a frame further on: nobody can tell.
-const GRID_LAG_MODES = new Set(['walk', 'roof', 'elplat', 'drive', 'taxi']); // (not riding in, sailing or flying anything else that's drawn around you)
+const GRID_LAG_MODES = new Set(['walk', 'roof', 'elplat', 'drive', 'taxi', 'room']); // (not riding in, sailing or flying anything else that's drawn around you)
 const GRID_LAG_JUMP = 1.5, GRID_LAG_OLD = 250; // units you can move and ms that can pass before the city painted ahead is no use
-const gridLagCan = () => settings.overlap === true && GRID.live > 0 && gridCan() && !dream && !freecam && !cleanShot && !skateView && !chute && GRID_LAG_MODES.has(mode) && BG === gridShared.BG && ZB === gridShared.ZB;
-const gridLagFits = j => j.buf === gridShared && j.mode === mode && j.chase === chaseOn && j.bumper === bumperOn && j.me === me && Math.hypot(rel(px - j.cam[0]), rel(py - j.cam[1])) < GRID_LAG_JUMP && Math.abs(eye - j.cam[6]) < GRID_LAG_JUMP && performance.now() - j.at < GRID_LAG_OLD;
+const gridLagCan = () => settings.overlap === true && GRID.live > 0 && gridCan() && !dream && !freecam && !cleanShot && !skateView && !chute && GRID_LAG_MODES.has(mode) && (mode !== 'room' || !!GRID.room) && BG === gridShared.BG && ZB === gridShared.ZB;
+// (a room's def is a new one when its lights go on or off)
+const gridLagFits = j => j.buf === gridShared && j.mode === mode && (mode !== 'room' || j.room === room && j.def === room.def) && j.chase === chaseOn && j.bumper === bumperOn && j.me === me && Math.hypot(rel(px - j.cam[0]), rel(py - j.cam[1])) < GRID_LAG_JUMP && Math.abs(eye - j.cam[6]) < GRID_LAG_JUMP && performance.now() - j.at < GRID_LAG_OLD;
 const gridCam = () => [px, py, a, pitch, dx, dy, eye, tf, hor, projX, projY];
 // where the numbers about your car (where it is, which way it's facing, how it's leaning) differ from the ones in `was`: put those in, and hand back what they were
 function gridCarTo(car, was) { const now = {}; for (const k in was) if (typeof was[k] === 'number' && car[k] !== was[k]) { now[k] = car[k]; car[k] = was[k]; } return now; }
@@ -73398,7 +73470,7 @@ function gridLagOwn() {
 }
 function gridLagSend() {
   const { live, yaw, fy, exact } = SMOOTH, f = gridNext(), m = gridSend(f);
-  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
+  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
 }
 // the city painted ahead, `j`, finished off and made this frame's; and the next one begun. False if a worker let it down
 function gridLagged(j) {
@@ -73456,8 +73528,9 @@ function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.l
 // a fingerprint of the city and of the code that paints it. (The bundle's fetched again for each worker, and there could be a new version by then)
 function gridBuild() {
   let h = 2166136261; const add = v => { h = Math.imul(h ^ v, 16777619); };
-  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
+  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn, gridRoomApply, roomWall, roomFloor, roomCeil]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
   add(GRID_VARS.length); add(trees.length);
+  for (const name in ROOM_DEFS) for (const line of ROOM_DEFS[name].grid) for (let i = 0; i < line.length; i++) add(line.charCodeAt(i));
   for (let k = 0; k < N * N; k += 5) { add(map[k] * 4096); add(STY[k]); add(ROAD[k]); }
   return 'city ' + (h >>> 0).toString(36);
 }
