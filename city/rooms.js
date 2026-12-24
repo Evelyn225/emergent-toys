@@ -164,16 +164,18 @@ function drawRoomProp(s) {
 const drum = (vx, vy, r, z0, z1, shade) => drawBox(boxAt(vx, vy, 1, 0, r, r, z0, z1), shade, rayCopperDrum);
 const drumLit = r => 0.55 + 0.45 * Math.max(0, (-HIT.u * 0.55 + HIT.v * 0.35) / r); // (lit from over your left shoulder, as everything is)
 const CHROME = (i, t, L) => { BG[i] = C(GRAY, 3 + L * 0.5); return set(i, ' ', 0), true; };
-// a potted plant: a terracotta pot with a rim, and a bush of leaves round a stem (h: how tall, seed: its shape)
-const POT_PLANT = (x, y, h = 1.3, seed = x * 7 + y, solid = true) => ROOM_MODEL(x, y, (vx, vy) => {
-  drum(vx, vy, 0.16, 0, 0.3, (i, t, L) => { set(i, ' ', 0); BG[i] = HIT.face === 5 ? C(BRICK, 0.8) : C(ORANGE, (1.6 + L * 0.3) * drumLit(0.16)); return true; });
-  drum(vx, vy, 0.185, 0.27, 0.33, (i, t, L) => { if (HIT.face === 5) return false; BG[i] = C(ORANGE, (2.1 + L * 0.35) * drumLit(0.185)); return set(i, ' ', 0), true; });
-  rod(vx, vy, 0.3, vx, vy, h * 0.7, 0.012, BRICK, 0.8);
-  for (let k = 0; k < 7; k++) {
-    const a = hash(seed, k, 4401) * Math.PI * 2, rr = 0.13 + hash(seed, k, 4403) * 0.07, r = Math.min(rr * 0.8, 0.05 + hash(seed, k, 4402) * 0.1), z = 0.5 + (h - 0.65) * (k + 0.5) / 7, tone = 0.75 + hash(seed, k, 4404) * 0.5; // (each clump touching the stem, the bush within 0.3m of it)
-    dot(vx + Math.cos(a) * r, vy + Math.sin(a) * r, z, rr, (i, t, L) => { BG[i] = C(GREEN, (1.4 + L * 0.3) * tone); return set(i, ' ', 0), true; });
-  }
-}, solid && [0.19, 0.19, h], (i, t, L) => { BG[i] = HIT.w < 0.3 ? C(ORANGE, 2 + L * 0.3) : C(GREEN, 1.5 + L * 0.3); return set(i, ' ', 0), true; });
+// a potted plant: a terracotta pot with a rim, and a palm or a rubber plant in it (h: how tall, seed: which, and its shape; foliage.js)
+const POT_PLANT = (x, y, h = 1.3, seed = x * 7 + y, solid = true) => {
+  const { blades, stems, palm } = potPlantLeaves(h, seed);
+  const shades = blades.map(b => (i, t, L) => { BG[i] = C(GREEN, (1.25 + L * .32) * (.45 + .45 * Math.abs(HIT.nz) + b.tone * .7 + (HIT.w - .3) / h * .25) * (HIT.rib && !palm ? 1.3 : 1)); return set(i, ' ', 0), true; });
+  const stem = k => (i, t, L) => { BG[i] = C(palm ? GREEN : BRICK, (1 + L * .22) * (palm ? .55 + .75 * hash(seed, k >> 1, 4412) : 1)); return set(i, ' ', 0), true; }, bark = stems.map((_, k) => stem(k)); // (a palm's canes each a different green, or they'd run together into a trunk)
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    drum(vx, vy, 0.16, 0, 0.3, (i, t, L) => { set(i, ' ', 0); BG[i] = HIT.face === 5 ? C(BRICK, 0.8) : C(ORANGE, (1.6 + L * 0.3) * drumLit(0.16)); return true; });
+    drum(vx, vy, 0.185, 0.27, 0.33, (i, t, L) => { if (HIT.face === 5) return false; BG[i] = C(ORANGE, (2.1 + L * 0.35) * drumLit(0.185)); return set(i, ' ', 0), true; });
+    stems.forEach(([a, b], k) => drawRod(vx + a[0], vy + a[1], a[2], vx + b[0], vy + b[1], b[2], palm ? .007 : .01, bark[k]));
+    blades.forEach((b, k) => drawBlade(b, vx, vy, 0, shades[k]));
+  }, solid && [0.19, 0.19, h], (i, t, L) => { BG[i] = HIT.w < 0.3 ? C(ORANGE, 2 + L * 0.3) : C(GREEN, 1.5 + L * 0.3); return set(i, ' ', 0), true; }), potPlant: { h, palm } };
+};
 // a bar stool: a padded seat on a chrome post, a ring for your feet, a round base. seatZ: the top of the cushion
 const STOOL = (x,y,col=RED,seatZ=.62) => FURNITURE_STOOL(x,y,col,seatZ);
 // the jukebox, facing (fx, fy): a rounded top in slices, neon tubes up its front cycling colour, the record turning in

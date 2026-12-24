@@ -112,6 +112,7 @@
     "city/landmark-render.js",
     "city/pavilion-render.js",
     "city/cloth.js",
+    "city/foliage.js",
     "city/city-sprites.js",
     "city/vehicle-parts.js",
     "city/car-kits.js",
