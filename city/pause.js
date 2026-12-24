@@ -78,6 +78,7 @@ function buildPause() {
       </section>
       <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
+      ${slider('radioVolume', 'Car radio', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
       </section>
       <section data-pause-section="view" hidden>
@@ -219,7 +220,7 @@ function openControls() {
           <b>C</b><span>Hold to crouch, or sit when there’s a seat.</span>
           <b>H</b><span>Hail a taxi.</span>
           <b>V</b><span>Change the car camera.</span>
-          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off. Holding a boombox that's on: the next tape, then the radio.</span>
+          <b>B</b><span>In a car or a cab: the next radio station, then off. Hold it for the station wheel: point with the mouse, scroll for the radio's volume, let go to tune in. The stations are real, streamed from the internet. Holding a boombox that's on: the next tape, then the radio.</span>
           <b>M</b><span>Open the city map.</span>
           <b>Shift + M</b><span>Toggle the minimap.</span>
           <b>1–8</b><span>Equip a quick-slot item. Press the same key again to put it away. In a taxi or train, pick a stop.</span>
@@ -247,7 +248,7 @@ function openControls() {
           <b>Start</b><span>Pause.</span>
           <b>View</b><span>Open the city map.</span>
           <b>LT / RT</b><span>LT aims; RT uses your held item. In a vehicle, LT brakes and RT adds power.</span>
-          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions, or in a car or a cab changes the radio station.</span>
+          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions, or in a car or a cab changes the radio station: hold it for the station wheel, point with the right stick, LB / RB for its volume.</span>
           <b>D-pad left / right</b><span>Switch quick slots. During activities, choose a direction.</span>
           <b>Menu navigation</b><span>Use the D-pad or left stick to select. Left and right adjust sliders or slots. Scroll with the right stick.</span>
           <b>Text fields</b><span>Select a text field and press A to open the on-screen keyboard.</span>

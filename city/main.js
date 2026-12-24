@@ -73,7 +73,7 @@ onkeydown = e => {
     if (e.code === 'KeyP') startPee();
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
-  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && registerKey()) return; // (a stolen car into your name, at a garage: damage-fx.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
@@ -90,13 +90,13 @@ onkeydown = e => {
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
   if (n && mode === 'room' && room.kind === 'train' && room.dest == null && +n[1] <= room.opts.length) { room.dest = room.opts[n[1] - 1]; room.rideT = 9; transitSubwayDeparted(); }
 };
-onkeyup = e => { K[e.code] = 0; netPlayersKeyUp(e); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
+onkeyup = e => { K[e.code] = 0; netPlayersKeyUp(e); if (e.code === 'KeyB') radioWheelRelease(); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
 cv.onclick = () => { audioStart(); if (!paused) lockMouse(); };
 // how far you can look down / up; behind the wheel (or in the back of a cab) only a little down, not at your feet
 const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);
 // turn your head by (mx, my) mouse pixels' worth (the mouse, or a drag on a touch screen)
 function turnBy(mx, my) {
-  if (paused) return;
+  if (paused || radioWheelMove(mx, my)) return;
   const s = settings.sensitivity;
   if (freecam) {
     freecam.yaw += mx * 0.003 * s;
@@ -116,6 +116,7 @@ function turnBy(mx, my) {
 let flick = null;
 onmousemove = e => {
   if (document.pointerLockElement || NATIVE_MOUSE_APP && desktopMouseFallback) moveMouseBy(e.movementX, e.movementY);
+  else if (radioWheelOpen()) radioWheelPoint((e.clientX - innerWidth / 2) / 90, (e.clientY - innerHeight * RADIO_WHEEL_Y) / 90); // (the mouse is free: point straight at it)
 };
 function moveMouseBy(mx, my) {
   if (paused) return;
@@ -643,4 +644,4 @@ function gotoShop(word) {
 requestAnimationFrame(loop);
 
 // the mouse wheel cycles what's in your hand
-addEventListener('wheel', e => { if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them
+addEventListener('wheel', e => { if (radioWheelScroll(-Math.sign(e.deltaY))) return; if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them

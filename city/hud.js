@@ -223,8 +223,8 @@ function promptText() {
     const next = elTrains(T).filter(t => t.tr === plat.tr && EL_STATIONS[t.next] === plat.s && !t.stopped).map(t => t.left);
     return `E: stairs down${next.length ? `   (next train in ${Math.ceil(Math.min(...next))}s)` : ''}`;
   }
-  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | B: radio | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
-  if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | B: radio | E: get out';
+  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | B: radio (hold: stations) | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
+  if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | B: radio (hold: stations) | E: get out';
   if (mode === 'air') return airPrompt();
   { const ac = nearAircraft(); if (ac) return aircraftPrompt(ac); }
   const c = nearestCar(0.5);
@@ -414,7 +414,7 @@ function hud() {
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.max(HUD_MIN_FS,Math.min(worldFS,DETAIL[settings.detail]))*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
-  try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
+  try{drawHudInformation(worldFS);drawRaceHud();drawRadioWheel();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
     if(q.px!==undefined){g.font=q.fs+'px monospace';g.fillStyle=PAL[q.col];g.fillText(q.s,q.px,q.py);continue;} // (gridText: placed already)
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;

@@ -429,6 +429,7 @@
     "city/player-appearance.js",
     "city/emergency-net.js",
     "city/car-radio.js",
+    "city/radio-wheel.js",
     "city/main.js",
     "city/spawn-points.js",
     "city/touch.js",

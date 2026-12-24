@@ -88,7 +88,8 @@ function controllerTick(dt){
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
   // D-pad down: in a car or cab Y already opens actions, so down is the radio there
-  if(edge(13)){if(inRadioCar()){controllerTap('KeyB');}else{controllerReleaseKeys();controllerActions();return;}}
+  if(inRadioCar())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  const radioUp=held(13)&&radioWheelOpen();if(radioUp){if(Math.hypot(...right)>.35)radioWheelPoint(right[0],right[1]);radioWheelScroll((edge(5)?1:0)-(edge(4)?1:0));}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');
   const vehicle=['drive','sea','boat','air'].includes(mode),skate=skatingNow()&&!freecam;
@@ -99,8 +100,8 @@ function controllerTick(dt){
     if(edge(5))controllerTap('KeyE');
     controllerHint('L3 step off · A / stick forward push · X mongo · B brake · hold stick back: pivot/reverse · right stick tricks · hold RT at takeoff: air out · LB + right stick look · RB interact · Y actions');
   }else{
-    if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
-    if(edge(5))cycleQuickSlot(1);
+    if(radioUp);else if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
+    if(edge(5)&&!radioUp)cycleQuickSlot(1);
     hold('Space',held(0));hold(vehicle?'KeyS':'KeyC',held(1));hold('KeyE',held(2));
     const moving=Math.hypot(...left)>.05;
     if(!moving||vehicle||freecam)CONTROLLER.sprint=false;
@@ -116,10 +117,10 @@ function controllerTick(dt){
     }else{
       hold('KeyW',left[1]<-.2);hold('KeyS',left[1]>.2);hold('KeyD',left[0]>.2);hold('KeyA',left[0]<-.2);hold('KeyQ',held(7));
     }
-    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action${mode==='drive'?(me?.ev?' · LB siren':' · LB horn'):''} · Y actions${inRadioCar()?' · D-pad down radio':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio':''}`);
+    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action${mode==='drive'?(me?.ev?' · LB siren':' · LB horn'):''} · Y actions${inRadioCar()?' · D-pad down radio (hold: stations)':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio (hold: stations)':''}`);
   }
   controllerKeys(wanted);
-  if(!skate||cameraLook){
+  if((!skate||cameraLook)&&!radioUp){
     const lookSpeed=2.5*clamp(Number(settings.controllerLook)||1,.25,3),s=settings.sensitivity||1;
     turnBy(right[0]*lookSpeed*dt/(.003*s),right[1]*lookSpeed*.7*dt/(.002*s)*(settings.controllerInvertY?-1:1)*(settings.invertY?-1:1));
   }

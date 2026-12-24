@@ -366,7 +366,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: true, radio: -1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: true, radio: -1, radioVolume: 1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 // how much further out than first built the detailed models carry on. (It was a slider, but past 4x next to nothing
 // changes, and less is no faster)
@@ -36731,8 +36731,8 @@ function promptText() {
     const next = elTrains(T).filter(t => t.tr === plat.tr && EL_STATIONS[t.next] === plat.s && !t.stopped).map(t => t.left);
     return `E: stairs down${next.length ? `   (next train in ${Math.ceil(Math.min(...next))}s)` : ''}`;
   }
-  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | B: radio | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
-  if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | B: radio | E: get out';
+  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | B: radio (hold: stations) | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
+  if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | B: radio (hold: stations) | E: get out';
   if (mode === 'air') return airPrompt();
   { const ac = nearAircraft(); if (ac) return aircraftPrompt(ac); }
   const c = nearestCar(0.5);
@@ -36922,7 +36922,7 @@ function hud() {
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.max(HUD_MIN_FS,Math.min(worldFS,DETAIL[settings.detail]))*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
-  try{drawHudInformation(worldFS);drawRaceHud();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
+  try{drawHudInformation(worldFS);drawRaceHud();drawRadioWheel();}finally{FS=worldFS;g.restore();g.font=font;} // (a street race's countdown, place and clock: race-ui.js)
   for(const q of hudReadouts){
     if(q.px!==undefined){g.font=q.fs+'px monospace';g.fillStyle=PAL[q.col];g.fillText(q.s,q.px,q.py);continue;} // (gridText: placed already)
     const size=Math.round(q.fs*uiScale());g.font=size+'px monospace';const width=g.measureText(q.s).width;
@@ -42029,6 +42029,7 @@ function buildPause() {
       </section>
       <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
+      ${slider('radioVolume', 'Car radio', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
       </section>
       <section data-pause-section="view" hidden>
@@ -42170,7 +42171,7 @@ function openControls() {
           <b>C</b><span>Hold to crouch, or sit when there’s a seat.</span>
           <b>H</b><span>Hail a taxi.</span>
           <b>V</b><span>Change the car camera.</span>
-          <b>B</b><span>In a car or a cab: the radio. Real stations streamed from the internet, a genre at a time, then off. Holding a boombox that's on: the next tape, then the radio.</span>
+          <b>B</b><span>In a car or a cab: the next radio station, then off. Hold it for the station wheel: point with the mouse, scroll for the radio's volume, let go to tune in. The stations are real, streamed from the internet. Holding a boombox that's on: the next tape, then the radio.</span>
           <b>M</b><span>Open the city map.</span>
           <b>Shift + M</b><span>Toggle the minimap.</span>
           <b>1–8</b><span>Equip a quick-slot item. Press the same key again to put it away. In a taxi or train, pick a stop.</span>
@@ -42198,7 +42199,7 @@ function openControls() {
           <b>Start</b><span>Pause.</span>
           <b>View</b><span>Open the city map.</span>
           <b>LT / RT</b><span>LT aims; RT uses your held item. In a vehicle, LT brakes and RT adds power.</span>
-          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions, or in a car or a cab changes the radio station.</span>
+          <b>D-pad up / down</b><span>Up opens your inventory. Down opens actions, or in a car or a cab changes the radio station: hold it for the station wheel, point with the right stick, LB / RB for its volume.</span>
           <b>D-pad left / right</b><span>Switch quick slots. During activities, choose a direction.</span>
           <b>Menu navigation</b><span>Use the D-pad or left stick to select. Left and right adjust sliders or slots. Scroll with the right stick.</span>
           <b>Text fields</b><span>Select a text field and press A to open the on-screen keyboard.</span>
@@ -71762,7 +71763,7 @@ function netEmergencyMessage(type,data,from,p){
   emergencyNetT=0;return true;
 }
 // ===== the radio: real internet radio stations, by genre, from three places. A car's radio (at the wheel, or in the back
-// of a cab: B steps through the genres and then off), a boombox tuned to the radio (goods.js), and the shops and cafes
+// of a cab: B steps through the genres and then off, held it's a wheel of them all: radio-wheel.js), a boombox tuned to the radio (goods.js), and the shops and cafes
 // that play music (a station to suit each one, in place of the recorded beds: audio-mix.js). The stations come from
 // Radio Browser (radio-browser.info), a free, community-run directory of public station streams: the most-played
 // working ones in each genre, over HTTPS (an http stream won't play on an https page), in a codec a browser plays (not an
@@ -72040,7 +72041,7 @@ const radioAudible = () => { const w = radioWanted(); return radio.want && !!rad
 function radioApply(force = false) {
   const el = radio.el;
   if (!el || !radio.playing) return;
-  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : 1) * radioFade();
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' ? radioVolume() ** 1.5 : 1) * radioFade();
   if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
     const now = actx.currentTime, g = radio.graph, shop = radio.cur?.who === 'venue';
     g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.08); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
@@ -72067,7 +72068,7 @@ const radioCanStatic = () => !radio.noStatic && typeof actx !== 'undefined' && !
 function radioStaticTick() {
   const cur = radio.cur, w = cur ? radioWanted() : null;
   const on = !!cur && cur.who !== 'venue' && !radio.live && w?.key === cur.key && soundOn && !paused && !document.hidden && radioCanStatic();
-  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * radioHeard(w).gain : 0;
+  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
   if (gain > 0.001 && !radio.static && !radio.staticLoading) {
     radio.staticLoading = true;
     clipBuffer('radio-tuning').then(buf => {
@@ -72100,6 +72101,92 @@ function radioTick() {
   else if (!w && radio.cur && radio.cur.who !== 'car') radioStop(); // (a shop out of earshot, a boombox off: let the stream go. A car's waits)
   radioApply();
   radioStaticTick();
+}
+// ===== the radio wheel: hold B in a car (or a cab) for every station at once. The mouse points, letting go tunes, and
+// scrolling turns the car radio up and down (settings.radioVolume; the pause menu's Sound page has it too). A quick tap of
+// B still goes to the next one. On a controller: hold D-pad down, right stick points, LB/RB for the volume.
+const RADIO_WHEEL_HOLD = 220; // ms: longer than this and it's a hold
+const RADIO_WHEEL_Y = .4; // how far down the screen its middle is (clear of the prompt under it)
+const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0 }; // (x, y): where you're pointing, 1 at the ring
+const RADIO_WHEEL_SLOTS = [-1, ...RADIO_GENRES.map((_, k) => k)]; // clockwise from the top: off, then each genre
+const radioVolume = () => clamp(Number(settings.radioVolume ?? 1), 0, 1);
+
+function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0 }); }
+function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
+// is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
+function radioWheelOpen() {
+  const R = RADIO_WHEEL;
+  if (!R.down) return false;
+  if (!inRadioCar() || paused || sleep || freecam || game) { radioWheelClose(); return false; }
+  return R.open ||= performance.now() - R.t0 >= RADIO_WHEEL_HOLD;
+}
+function radioWheelRelease() {
+  if (!RADIO_WHEEL.down) return;
+  const open = radioWheelOpen(), still = RADIO_WHEEL.down, pick = radioWheelPick();
+  radioWheelClose();
+  if (!still) return;
+  if (!open) radioNext();
+  else if (pick !== null && pick !== radio.genre) radioTune(pick);
+}
+// the station you're pointing at (null: none yet, the middle)
+function radioWheelPick() {
+  if (Math.hypot(RADIO_WHEEL.x, RADIO_WHEEL.y) < .35) return null;
+  const n = RADIO_WHEEL_SLOTS.length, turn = Math.atan2(RADIO_WHEEL.x, -RADIO_WHEEL.y) / TAU;
+  return RADIO_WHEEL_SLOTS[(Math.round(turn * n) + n) % n];
+}
+function radioWheelPoint(x, y) { const d = Math.max(1, Math.hypot(x, y)); RADIO_WHEEL.x = x / d; RADIO_WHEEL.y = y / d; }
+// the mouse moved by so many pixels: true if the wheel took it (so your head stays still)
+function radioWheelMove(mx, my) {
+  if (!radioWheelOpen()) return false;
+  radioWheelPoint(RADIO_WHEEL.x + mx / 90, RADIO_WHEEL.y + my / 90);
+  return true;
+}
+// scrolled, one notch up (1) or down (-1): true if it was the radio's. Scrolling with B down opens the wheel at once
+function radioWheelScroll(dir) {
+  if (!RADIO_WHEEL.down || !dir) return false;
+  if (!radioWheelOpen()) { if (!RADIO_WHEEL.down) return false; RADIO_WHEEL.open = true; }
+  settings.radioVolume = Math.round(clamp(radioVolume() + dir * .05, 0, 1) * 100) / 100;
+  saveSettings();
+  return true;
+}
+addEventListener('blur', radioWheelClose);
+
+// what's under the genre in the middle: the station that's on, or the one it would start with
+function radioWheelStation(genre) {
+  if (genre < 0) return '';
+  if (genre === radio.genre && radio.cur?.who === 'car' && radio.playing) return radio.playing.name;
+  const tag = RADIO_GENRES[genre][1];
+  return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
+}
+function drawRadioWheel() {
+  if (!radioWheelOpen()) return;
+  const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, n = RADIO_WHEEL_SLOTS.length;
+  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(10, Math.round(R * .078));
+  const text = (s, tx, ty, px_, col, bold = false) => {
+    g.font = `${bold ? 'bold ' : ''}${px_}px monospace`;
+    const wide = g.measureText(s).width, room_ = r * 1.75; if (tx === x && ty < y + r && wide > room_) g.font = `${bold ? 'bold ' : ''}${Math.floor(px_ * room_ / wide)}px monospace`;
+    g.fillStyle = col; g.fillText(s, tx, ty);
+  };
+  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = 'rgba(6,9,14,0.62)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
+  RADIO_WHEEL_SLOTS.forEach((genre, k) => {
+    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick;
+    g.beginPath(); g.arc(x, y, at ? R * 1.05 : R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
+    g.fillStyle = at ? 'rgba(255,210,77,0.94)' : 'rgba(6,9,14,0.8)'; g.fill();
+    if (on) { g.strokeStyle = PAL[C(CYAN, 15)]; g.lineWidth = Math.max(2, R * .014); g.stroke(); } // (what's on now)
+    const m = (R + r) / 2;
+    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, size, at ? '#111' : on ? PAL[C(CYAN, 15)] : '#e8edf2', at || on);
+  });
+  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - size * .8, Math.round(size * 1.5), '#fff', true);
+  const under = radioWheelStation(shown); if (under) text(under, x, y + size * .9, size, '#aeb9c4');
+  // the volume, under it
+  const v = radioVolume(), bw = R * 1.3, bh = Math.max(6, R * .05), bx = x - bw / 2, by = y + R * 1.05 + size * 2.6;
+  g.fillStyle = 'rgba(6,9,14,0.8)'; g.fillRect(bx - size, by - size * 2, bw + size * 2, bh + size * 3);
+  text(`Radio volume ${Math.round(v * 100)}%`, x, by - size, size, '#e8edf2');
+  g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(bx, by, bw, bh);
+  g.fillStyle = PAL[C(CYAN, 14)]; g.fillRect(bx, by, bw * v, bh);
+  g.fillStyle = '#fff'; g.fillRect(bx + bw * v - 2, by - 3, 4, bh + 6);
+  g.restore();
 }
 // Closing a menu recaptures the desktop mouse, including Esc. In a browser, Esc needs a click or another key.
 function relock(e) {
@@ -72176,7 +72263,7 @@ onkeydown = e => {
     if (e.code === 'KeyP') startPee();
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
-  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioNext(); return; } // (the car radio: car-radio.js)
+  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && registerKey()) return; // (a stolen car into your name, at a garage: damage-fx.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
@@ -72193,13 +72280,13 @@ onkeydown = e => {
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
   if (n && mode === 'room' && room.kind === 'train' && room.dest == null && +n[1] <= room.opts.length) { room.dest = room.opts[n[1] - 1]; room.rideT = 9; transitSubwayDeparted(); }
 };
-onkeyup = e => { K[e.code] = 0; netPlayersKeyUp(e); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
+onkeyup = e => { K[e.code] = 0; netPlayersKeyUp(e); if (e.code === 'KeyB') radioWheelRelease(); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
 cv.onclick = () => { audioStart(); if (!paused) lockMouse(); };
 // how far you can look down / up; behind the wheel (or in the back of a cab) only a little down, not at your feet
 const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);
 // turn your head by (mx, my) mouse pixels' worth (the mouse, or a drag on a touch screen)
 function turnBy(mx, my) {
-  if (paused) return;
+  if (paused || radioWheelMove(mx, my)) return;
   const s = settings.sensitivity;
   if (freecam) {
     freecam.yaw += mx * 0.003 * s;
@@ -72219,6 +72306,7 @@ function turnBy(mx, my) {
 let flick = null;
 onmousemove = e => {
   if (document.pointerLockElement || NATIVE_MOUSE_APP && desktopMouseFallback) moveMouseBy(e.movementX, e.movementY);
+  else if (radioWheelOpen()) radioWheelPoint((e.clientX - innerWidth / 2) / 90, (e.clientY - innerHeight * RADIO_WHEEL_Y) / 90); // (the mouse is free: point straight at it)
 };
 function moveMouseBy(mx, my) {
   if (paused) return;
@@ -72746,7 +72834,7 @@ function gotoShop(word) {
 requestAnimationFrame(loop);
 
 // the mouse wheel cycles what's in your hand
-addEventListener('wheel', e => { if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them
+addEventListener('wheel', e => { if (radioWheelScroll(-Math.sign(e.deltaY))) return; if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them
 'use strict';
 // ---- where a new game starts. Instead of the same corner every time, one of a handful of places, picked at random,
 // each with a line to set the scene. Only for a fresh start (no save): a loaded game puts you back where you were.
@@ -73293,7 +73381,8 @@ function controllerTick(dt){
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
   // D-pad down: in a car or cab Y already opens actions, so down is the radio there
-  if(edge(13)){if(inRadioCar()){controllerTap('KeyB');}else{controllerReleaseKeys();controllerActions();return;}}
+  if(inRadioCar())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  const radioUp=held(13)&&radioWheelOpen();if(radioUp){if(Math.hypot(...right)>.35)radioWheelPoint(right[0],right[1]);radioWheelScroll((edge(5)?1:0)-(edge(4)?1:0));}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');
   const vehicle=['drive','sea','boat','air'].includes(mode),skate=skatingNow()&&!freecam;
@@ -73304,8 +73393,8 @@ function controllerTick(dt){
     if(edge(5))controllerTap('KeyE');
     controllerHint('L3 step off · A / stick forward push · X mongo · B brake · hold stick back: pivot/reverse · right stick tricks · hold RT at takeoff: air out · LB + right stick look · RB interact · Y actions');
   }else{
-    if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
-    if(edge(5))cycleQuickSlot(1);
+    if(radioUp);else if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
+    if(edge(5)&&!radioUp)cycleQuickSlot(1);
     hold('Space',held(0));hold(vehicle?'KeyS':'KeyC',held(1));hold('KeyE',held(2));
     const moving=Math.hypot(...left)>.05;
     if(!moving||vehicle||freecam)CONTROLLER.sprint=false;
@@ -73321,10 +73410,10 @@ function controllerTick(dt){
     }else{
       hold('KeyW',left[1]<-.2);hold('KeyS',left[1]>.2);hold('KeyD',left[0]>.2);hold('KeyA',left[0]<-.2);hold('KeyQ',held(7));
     }
-    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action${mode==='drive'?(me?.ev?' · LB siren':' · LB horn'):''} · Y actions${inRadioCar()?' · D-pad down radio':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio':''}`);
+    controllerHint(vehicle?`Left stick steer / fly · RT power · LT brake / reverse · X enter / exit · A action${mode==='drive'?(me?.ev?' · LB siren':' · LB horn'):''} · Y actions${inRadioCar()?' · D-pad down radio (hold: stations)':''}`:`Left stick move · L3 sprint (click / hold) · right stick look · A jump · X interact · B crouch / sit · RT use · LT aim · Y actions${inRadioCar()?' · D-pad down radio (hold: stations)':''}`);
   }
   controllerKeys(wanted);
-  if(!skate||cameraLook){
+  if((!skate||cameraLook)&&!radioUp){
     const lookSpeed=2.5*clamp(Number(settings.controllerLook)||1,.25,3),s=settings.sensitivity||1;
     turnBy(right[0]*lookSpeed*dt/(.003*s),right[1]*lookSpeed*.7*dt/(.002*s)*(settings.controllerInvertY?-1:1)*(settings.invertY?-1:1));
   }
