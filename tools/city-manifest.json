@@ -196,6 +196,7 @@
     "city/menu.js",
     "city/screenshots.js",
     "city/dynamic-resolution.js",
+    "city/auto-detail.js",
     "city/pause.js",
     "city/desktop-updates.js",
     "city/dev.js",

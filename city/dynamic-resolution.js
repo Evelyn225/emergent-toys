@@ -7,7 +7,7 @@ const DYN_RES = { step: 0, ms: 0, n: 0, over: 0, under: 0, slow: 0, hold: 1 };
 const DYN_RES_HIGH = 14.5; // ms of main-thread work a frame before it grows the cells (60 fps leaves room for the GPU and the browser)
 const DYN_RES_FIT = 11.5; // and what a size smaller must be expected to come in under before it shrinks them back
 // (off under automated tests: they expect the grid to stay the size they set)
-const dynResOn = () => settings.autoRes === true && !navigator.webdriver; // (off unless turned on)
+const dynResOn = () => settings.autoRes === true && !navigator.webdriver && !autoDetailOn(); // (off unless turned on, and while auto-detail.js is timing things)
 const dynResMax = () => Math.max(Math.ceil(DETAIL[settings.detail] * 0.5), DETAIL.medium - DETAIL[settings.detail]);
 // the world's character size: the Detail setting's, plus whatever auto resolution has added
 function worldFontSize() { return DETAIL[settings.detail] + (dynResOn() ? Math.min(DYN_RES.step, dynResMax()) : 0); }

@@ -368,7 +368,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: true, radio: -1, radioVolume: 1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', detailAuto: false, autoRes: false, cores: true, overlap: true, radio: -1, radioVolume: 1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 // how much further out than first built the detailed models carry on. (It was a slider, but past 4x next to nothing
 // changes, and less is no faster)
@@ -383,6 +383,7 @@ const goneAt = d => d * viewFar() / MAXD;
 const sightNow = () => (MAXD + (viewFar() - MAXD) * (1 - fogAmt)) * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow);
 function loadSettings() {
   try {
+    if (localStorage.getItem(SETTINGS_KEY) == null && localStorage.getItem('ascii-city-save') == null) settings.detailAuto = true; // (never played here: auto-detail.js picks one)
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
     if (!saved.v && saved.fov === 63) delete saved.fov; // the old default: move up to the new one
     delete saved.lod; // (the old Detail distance slider)
@@ -42260,7 +42261,7 @@ const DYN_RES = { step: 0, ms: 0, n: 0, over: 0, under: 0, slow: 0, hold: 1 };
 const DYN_RES_HIGH = 14.5; // ms of main-thread work a frame before it grows the cells (60 fps leaves room for the GPU and the browser)
 const DYN_RES_FIT = 11.5; // and what a size smaller must be expected to come in under before it shrinks them back
 // (off under automated tests: they expect the grid to stay the size they set)
-const dynResOn = () => settings.autoRes === true && !navigator.webdriver; // (off unless turned on)
+const dynResOn = () => settings.autoRes === true && !navigator.webdriver && !autoDetailOn(); // (off unless turned on, and while auto-detail.js is timing things)
 const dynResMax = () => Math.max(Math.ceil(DETAIL[settings.detail] * 0.5), DETAIL.medium - DETAIL[settings.detail]);
 // the world's character size: the Detail setting's, plus whatever auto resolution has added
 function worldFontSize() { return DETAIL[settings.detail] + (dynResOn() ? Math.min(DYN_RES.step, dynResMax()) : 0); }
@@ -42283,6 +42284,61 @@ function dynResSample(ms, dt) {
     s.step = Math.min(dynResMax(), s.step + n); dynResSettle(1);
   }
   else if (s.under > 4) { s.step--; dynResSettle(1.5); } // comfortably fast for a while: back toward the Detail setting
+}
+// ===== picking the Detail setting for you, once: the first time anybody plays on this browser (state.js loadSettings), or
+// whenever the pause menu's Auto is pressed. It lets things settle, times a few seconds of you being out in the city,
+// and goes to the sharpest that should fit in a frame at 60 fps, Ultra at most (Extreme's only ever your own choice).
+// Then it times that too, since a guess is a guess, and comes back a size at a time if it was wrong. After that it's
+// left alone. A machine that can't manage Low gets dynamic resolution (dynamic-resolution.js) turned on as well.
+// settings.detailAuto: still to be done. Pick a size yourself and it's off.
+const AUTO_DETAIL = { ms: [], gaps: [], secs: 0, wait: 4, loading: 0, trying: false, gap: 0, from: null, asked: false, line: '', test: false }; // (test: do it under automated tests too)
+const AUTO_SIZES = ['ultra', 'high', 'medium', 'low'];
+const AUTO_FIT = 11.5, AUTO_FIT_ULTRA = 10; // ms of work a frame it has to be expected to come in under (a busier street than this one costs more)
+const AUTO_KEEP = 14.5, AUTO_LATE = 20; // once tried, the ms it has to; and ms between frames that say something else is holding them up
+const autoDetailOn = () => settings.detailAuto === true && (AUTO_DETAIL.test || !navigator.webdriver);
+// which to go to, when a frame of characters fs px high takes ms, and there are gap ms from one to the next
+function autoDetailPick(ms, fs, gap = 16) {
+  for (const d of AUTO_SIZES) {
+    if (DETAIL[d] < fs && gap > AUTO_LATE) continue; // (frames are late already, whatever this thread's doing: no sharper)
+    if (ms * (fs / DETAIL[d]) ** 2 <= (d === 'ultra' ? AUTO_FIT_ULTRA : AUTO_FIT)) return { detail: d, slow: false };
+  }
+  return { detail: 'low', slow: true };
+}
+const autoMost = list => list.slice().sort((p, q) => p - q)[Math.floor(list.length * 0.8)]; // (four frames in five are quicker: a hitch doesn't count, a busy corner does)
+function autoDetailWait(secs) { Object.assign(AUTO_DETAIL, { ms: [], gaps: [], secs: 0, wait: secs }); }
+function autoDetailAgain() { // the pause menu's Auto
+  settings.detailAuto = true; DYN_RES.step = 0; dynResSettle(1);
+  Object.assign(AUTO_DETAIL, { trying: false, loading: 0, from: null, asked: true, line: '' }); autoDetailWait(1.5);
+}
+function autoDetailDone(slow) {
+  const s = AUTO_DETAIL, name = settings.detail[0].toUpperCase() + settings.detail.slice(1);
+  if (slow) settings.autoRes = true;
+  settings.detailAuto = false; saveSettings();
+  if (s.asked || slow || settings.detail !== s.from) s.line = `Detail set to ${name}. You can change it in the pause menu.`;
+}
+// one frame, as dynResSample has it
+function stepAutoDetail(ms, dt) {
+  const s = AUTO_DETAIL;
+  if (s.line && msgT <= 0) { say(s.line, 5); s.line = ''; }
+  if (!autoDetailOn() || !(dt > 0) || document.hidden || mode === 'room' || dream || sleep) return; // (indoors is less to draw)
+  s.from ??= settings.detail;
+  if (GRID.list.some(w => !w.ready) && (s.loading += dt) < 20) return autoDetailWait(1.5); // (the other cores are still being got ready: render-workers.js)
+  if (s.wait > 0) { s.wait -= dt; return; }
+  if (s.fs !== FS || s.cells !== cols * rows) { s.fs = FS; s.cells = cols * rows; return autoDetailWait(1.5); } // (the window's changed size)
+  s.ms.push(ms); s.gaps.push(dt * 1000); s.secs += dt;
+  if (s.secs < (s.trying && settings.detail === 'ultra' ? 10 : 5) || s.ms.length < 60) return;
+  const cost = autoMost(s.ms), gap = s.gaps.sort((p, q) => p - q)[s.gaps.length >> 1];
+  if (s.trying) {
+    if (cost <= AUTO_KEEP && !(gap > AUTO_LATE && s.gap <= AUTO_LATE)) return autoDetailDone(false);
+    if (settings.detail === 'low') return autoDetailDone(true);
+    settings.detail = AUTO_SIZES[AUTO_SIZES.indexOf(settings.detail) + 1];
+  } else {
+    const { detail, slow } = autoDetailPick(cost, FS, gap);
+    s.gap = gap; s.trying = true;
+    if (slow || detail === settings.detail) { settings.detail = detail; return autoDetailDone(slow); }
+    settings.detail = detail;
+  }
+  autoDetailWait(1.5); // (main.js changes to the new size next frame)
 }
 // ===== pause menu: Esc (or the mouse lock being released). Freezes the game, fades the sound, and holds the
 // settings, which apply as you change them and are kept in localStorage.
@@ -42380,7 +42436,7 @@ function buildPause() {
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
-      <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
+      <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${['auto', ...Object.keys(DETAIL)].map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('cores', 'Use more CPU cores')}
       ${toggle('overlap', 'Overlap frames')}
@@ -42433,7 +42489,7 @@ function buildPause() {
       b.innerHTML = asciiBar((settings[b.dataset.bar] - lo) / (hi - lo));
     }
     for (const b of el.querySelectorAll('[data-toggle]')) b.textContent = settings[b.dataset.toggle] ? '[x] on' : '[ ] off';
-    for (const b of el.querySelectorAll('[data-detail]')) b.classList.toggle('on', b.dataset.detail === settings.detail);
+    for (const b of el.querySelectorAll('[data-detail]')) b.classList.toggle('on', b.dataset.detail === (settings.detailAuto ? 'auto' : settings.detail));
   };
   el.addEventListener('input', e => {
     const k = e.target.dataset.set;
@@ -42462,7 +42518,8 @@ function buildPause() {
     if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('Fare cancelled. Your light\'s back on.', 4); closePause(true); }
     if (b.dataset.act === 'newgame') { if (b.dataset.sure) newGame(); else { b.dataset.sure = 1; b.textContent = 'Start over: lose your money, things, home and car? Click again'; } }
     if (b.dataset.toggle) settings[b.dataset.toggle] = !settings[b.dataset.toggle];
-    if (b.dataset.detail) { settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
+    if (b.dataset.detail === 'auto') autoDetailAgain(); // (times it once you're playing again, then picks: auto-detail.js)
+    else if (b.dataset.detail) { settings.detailAuto = false; settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
     if (b.dataset.toggle || b.dataset.detail) { saveSettings(); applySettings(); show(); }
   });
   el.show = show;
@@ -73296,7 +73353,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,realDt); // (how long the world took: auto resolution)
+  if(!fromTimer&&draw){const ms=performance.now()-workStart;dynResSample(ms,realDt);stepAutoDetail(ms,realDt);} // (how long the world took: dynamic-resolution.js, auto-detail.js)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your

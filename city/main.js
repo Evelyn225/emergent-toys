@@ -530,7 +530,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw)dynResSample(performance.now()-workStart,realDt); // (how long the world took: auto resolution)
+  if(!fromTimer&&draw){const ms=performance.now()-workStart;dynResSample(ms,realDt);stepAutoDetail(ms,realDt);} // (how long the world took: dynamic-resolution.js, auto-detail.js)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your

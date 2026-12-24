@@ -94,7 +94,7 @@ function buildPause() {
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
-      <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
+      <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${['auto', ...Object.keys(DETAIL)].map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('cores', 'Use more CPU cores')}
       ${toggle('overlap', 'Overlap frames')}
@@ -147,7 +147,7 @@ function buildPause() {
       b.innerHTML = asciiBar((settings[b.dataset.bar] - lo) / (hi - lo));
     }
     for (const b of el.querySelectorAll('[data-toggle]')) b.textContent = settings[b.dataset.toggle] ? '[x] on' : '[ ] off';
-    for (const b of el.querySelectorAll('[data-detail]')) b.classList.toggle('on', b.dataset.detail === settings.detail);
+    for (const b of el.querySelectorAll('[data-detail]')) b.classList.toggle('on', b.dataset.detail === (settings.detailAuto ? 'auto' : settings.detail));
   };
   el.addEventListener('input', e => {
     const k = e.target.dataset.set;
@@ -176,7 +176,8 @@ function buildPause() {
     if (b.dataset.act === 'cancel-fare' && cancelFare()) { say('Fare cancelled. Your light\'s back on.', 4); closePause(true); }
     if (b.dataset.act === 'newgame') { if (b.dataset.sure) newGame(); else { b.dataset.sure = 1; b.textContent = 'Start over: lose your money, things, home and car? Click again'; } }
     if (b.dataset.toggle) settings[b.dataset.toggle] = !settings[b.dataset.toggle];
-    if (b.dataset.detail) { settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
+    if (b.dataset.detail === 'auto') autoDetailAgain(); // (times it once you're playing again, then picks: auto-detail.js)
+    else if (b.dataset.detail) { settings.detailAuto = false; settings.detail = b.dataset.detail; DYN_RES.step = 0; dynResSettle(1); } // (auto resolution starts again from the new size)
     if (b.dataset.toggle || b.dataset.detail) { saveSettings(); applySettings(); show(); }
   });
   el.show = show;
