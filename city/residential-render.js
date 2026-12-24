@@ -140,12 +140,7 @@ function residentialDetailShade(o, i, t, L) {
     return true;
   }
   if (o.kind === 'leaves') {
-    const sn = seasonIdx(), h = (z - o.z0) / (o.z1 - o.z0), u = HIT.u / o.hl;
-    const base = sn === 2 ? ORANGE : GREEN;
-    const fine = clamp(1 - t / projY / .015, 0, 1);
-    const clump = leafClump(u * 2 + o.seed * 7, h * 3) * fine;
-    BG[i] = C(base, (1.2 + L * .23) * (.7 + h * .65 - u * .12 + clump) * (sn === 3 ? .7 : 1));
-    set(i, ' ', 0);
+    foliagePaint(i, L, .75 + (z - o.z0) / (o.z1 - o.z0) * .4, true, [null, RED, MAG, WHITE][Math.floor(hash(o.x * 10, o.y * 10, 1967) * 4)]);
     if (HIT.nz > .5) paintSettledSnow(i, o.x + HIT.u * o.c - HIT.v * o.s, o.y + HIT.u * o.s + HIT.v * o.c, L * .7, HIT.nz, 0, z);
     return true;
   }

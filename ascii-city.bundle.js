@@ -61,7 +61,7 @@ const NEON = [MAG, CYAN, RED, GREEN], ITEM_COL = [RED, YEL, GREEN, BLUE, MAG, OR
 // Box: centre (x, y), heading cos c / sin s, half length hl (along the heading), half width hw, from z0 up to z1.
 // Ray from (ox, oy, oz) along (rx, ry, rz) per unit t. Returns the entry t (or -1), with the hit left in HIT:
 // face 1 front (+heading), 2 back, 3 left side (+across), 4 right side, 5 top, 6 bottom; u along, v across, w height.
-const HIT = { face: 0, u: 0, v: 0, w: 0 };
+const HIT = { face: 0, u: 0, v: 0, w: 0, leaf: .5, deep: 0, rib: 0 }; // (the last three: which leaf of a bush, foliage.js)
 function rayBox(ox, oy, oz, rx, ry, rz, b) {
   const qx = ox - b.x, qy = oy - b.y;
   const lu = qx * b.c + qy * b.s, lv = -qx * b.s + qy * b.c, du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
@@ -22151,7 +22151,7 @@ function drawArchitectureDetail(o) {
   if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
     o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
   if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
-  lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
+  lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy, leaf: .018 }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? rayFoliage : o.planes ? rayBeveledBay : rayBox));
 }
 // is the face's number on its entrance canopy drawn (any of it)? Then the number painted on the wall is left off. Measured
 // as the canopy itself is culled (from its centre, through its dithered fade), not cell by cell: looking along the
@@ -22295,12 +22295,7 @@ function residentialDetailShade(o, i, t, L) {
     return true;
   }
   if (o.kind === 'leaves') {
-    const sn = seasonIdx(), h = (z - o.z0) / (o.z1 - o.z0), u = HIT.u / o.hl;
-    const base = sn === 2 ? ORANGE : GREEN;
-    const fine = clamp(1 - t / projY / .015, 0, 1);
-    const clump = leafClump(u * 2 + o.seed * 7, h * 3) * fine;
-    BG[i] = C(base, (1.2 + L * .23) * (.7 + h * .65 - u * .12 + clump) * (sn === 3 ? .7 : 1));
-    set(i, ' ', 0);
+    foliagePaint(i, L, .75 + (z - o.z0) / (o.z1 - o.z0) * .4, true, [null, RED, MAG, WHITE][Math.floor(hash(o.x * 10, o.y * 10, 1967) * 4)]);
     if (HIT.nz > .5) paintSettledSnow(i, o.x + HIT.u * o.c - HIT.v * o.s, o.y + HIT.u * o.s + HIT.v * o.c, L * .7, HIT.nz, 0, z);
     return true;
   }
@@ -22668,6 +22663,111 @@ function drawRoofFlag(o, vx, vy) {
     const col = o.design === 0 ? (h > 0.66 ? a : h > 0.33 ? b : c) : o.design === 1 ? (h > 0.5 ? a : b) : o.design === 2 ? (along < 0.4 ? a : b) : (Math.abs(h - 0.5) < 0.14 ? b : a);
     BG[i] = C(col, Math.max(2.5, 3 + L * 0.5)); return set(i, ' ', 0), true;
   });
+}
+// Leaves, for anything that grows: street planters, park and island bushes, window boxes, potted plants. They used to be
+// plain balls and looked it.
+// A bush (rayFoliage) is still an ellipsoid to aim at, but what you see are leaves lying on it: a few skins, one inside
+// another, each with leaf shapes and holes between them, round a dark middle. So the edge is ragged, and there's depth
+// between the leaves. A blade (foliageBlade) is one leaf, or a length of palm frond, flat, wherever you want it.
+const FOLIAGE_SKINS = [1, .87, .74], FOLIAGE_CORE = .62;
+const FOLIAGE_ROWS = [3, 4, 5, 7, 10, 14]; // rows of leaves from the bottom of a bush to the top: fewer (so bigger) further off, or they'd only flicker
+// b: a box (boxAt), and seed, leaf (how long a leaf is) and sink (how much of the ellipsoid is under the bottom of the
+// box and cut off, 0 to .5: a bush sits on the ground, a ball only touches it)
+function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
+  const sink = b.sink || 0, h = (b.z1 - b.z0) / 2 / (1 - sink), cz = b.z1 - h, x = ox - b.x, y = oy - b.y, r = Math.max(b.hl, b.hw);
+  const u = (x * b.c + y * b.s) / b.hl, v = (-x * b.s + y * b.c) / b.hw, w = (oz - cz) / h, du = (rx * b.c + ry * b.s) / b.hl, dv = (-rx * b.s + ry * b.c) / b.hw, dw = rz / h;
+  const A = du * du + dv * dv + dw * dw, q = u * du + v * dv + w * dw, m = u * u + v * v + w * w;
+  if (q * q - A * (m - 1) < 0) return -1;
+  const most = Math.PI * r / Math.max(b.leaf, 2.2 * Math.hypot(x, y) / projY); let rows = 3;
+  for (const n of FOLIAGE_ROWS) if (n <= most) rows = n;
+  for (let k = 0; k <= FOLIAGE_SKINS.length; k++) {
+    const core = k === FOLIAGE_SKINS.length, s = core ? FOLIAGE_CORE : FOLIAGE_SKINS[k], disc = q * q - A * (m - s * s);
+    if (disc < 0) return -1; // (missed this skin, so every one inside it)
+    const t = (-q - Math.sqrt(disc)) / A; if (t < .01) continue;
+    const W = oz + rz * t; if (W < b.z0) continue;
+    const nu = (u + du * t) / s, nv = (v + dv * t) / s, nw = (w + dw * t) / s;
+    let tone = .5, rib = 0;
+    if (!core) {
+      const lat = (Math.asin(clamp(nw, -1, 1)) / Math.PI + .5) * rows, row = Math.min(rows - 1, Math.floor(lat));
+      const round = Math.max(3, Math.round(2 * rows * Math.cos(((row + .5) / rows - .5) * Math.PI)));
+      const lon = mod((Math.atan2(nv, nu) / (Math.PI * 2) + hash(row, k * 7 + 1, b.seed)) * round, round), at = Math.floor(lon) % round;
+      const id = row * 64 + at, turn = hash(id, k * 7 + 2, b.seed) * Math.PI, e = lon - at - .5, f = lat - row - .5;
+      const along = (e * Math.cos(turn) + f * Math.sin(turn)) / .62, across = Math.abs(f * Math.cos(turn) - e * Math.sin(turn));
+      if (across > .4 * (1 - along * along)) continue; // between the leaves: on to the next skin in
+      tone = hash(id, k * 7 + 3, b.seed); rib = across < .07 ? 1 : 0;
+    }
+    HIT.u = nu * s * b.hl; HIT.v = nv * s * b.hw; HIT.w = W;
+    const gx = nu / b.hl, gy = nv / b.hw, gz = nw / h, g = Math.hypot(gx, gy, gz);
+    HIT.nx = (gx * b.c - gy * b.s) / g; HIT.ny = (gx * b.s + gy * b.c) / g; HIT.nz = gz / g; HIT.face = 0;
+    HIT.leaf = tone; HIT.deep = k / FOLIAGE_SKINS.length; HIT.rib = rib;
+    return t;
+  }
+  return -1;
+}
+// how light the leaf just hit is, of 1: by which way it faces, how deep in it lies and a little of its own
+const foliageLight = () => (.72 + .34 * HIT.nz + (HIT.leaf - .5) * .5) * (1 - .62 * HIT.deep);
+const FOLIAGE_FALL = [YEL, ORANGE, ORANGE, RED];
+// paint it. turns: goes yellow and red in autumn, a leaf at a time; bloom: a colour, for a bush in flower
+function foliagePaint(i, L, level = 1, turns = false, bloom = null) {
+  const sn = seasonIdx(), out = HIT.deep === 0, flower = bloom !== null && out && sn !== 3 && HIT.leaf > .83;
+  const base = flower ? bloom : turns && sn === 2 ? FOLIAGE_FALL[Math.floor(HIT.leaf * 3.99)] : GREEN;
+  BG[i] = C(base, Math.max(.35, (1.5 + L * .34) * level * foliageLight() * (flower ? 1.7 : sn === 3 ? .8 : 1)));
+  set(i, ' ', 0); return true;
+}
+// ---- blades. from, to: its two ends; width: across the middle; roll: how far it's turned about its own length;
+// ends: how wide it is at each end, of 1 (a leaf comes to a point at both, a piece of a frond goes on into the next);
+// comb: cut into this many leaflets a side, as a palm's is
+function foliageBlade(from, to, width, roll = 0, ends = [0, 0], comb = 0) {
+  const d = to.map((v, k) => v - from[k]), len = Math.hypot(...d), ax = d.map(v => v / len), flat = Math.hypot(ax[0], ax[1]);
+  const side = flat > .001 ? [-ax[1] / flat, ax[0] / flat, 0] : [1, 0, 0];
+  const up = [ax[1] * side[2] - ax[2] * side[1], ax[2] * side[0] - ax[0] * side[2], ax[0] * side[1] - ax[1] * side[0]];
+  const cr = Math.cos(roll), sr = Math.sin(roll), over = side.map((v, k) => v * cr + up[k] * sr), normal = up.map((v, k) => v * cr - side[k] * sr);
+  const reach = k => Math.abs(d[k]) / 2 + width / 2 * Math.abs(over[k]) + .0005, mid = k => (from[k] + to[k]) / 2;
+  return { x: mid(0), y: mid(1), c: 1, s: 0, hl: reach(0), hw: reach(1), z0: mid(2) - reach(2), z1: mid(2) + reach(2), from, ax, over, normal, len, width, ends, comb };
+}
+function rayBlade(ox, oy, oz, rx, ry, rz, b) {
+  const n = b.normal, down = rx * n[0] + ry * n[1] + rz * n[2]; if (Math.abs(down) < 1e-6) return -1;
+  const x = ox - b.fx, y = oy - b.fy, z = oz - b.fz, t = -(x * n[0] + y * n[1] + z * n[2]) / down; if (t < .01) return -1;
+  const X = x + rx * t, Y = y + ry * t, Z = z + rz * t, p = (X * b.ax[0] + Y * b.ax[1] + Z * b.ax[2]) / b.len; if (p < 0 || p > 1) return -1;
+  const across = (X * b.over[0] + Y * b.over[1] + Z * b.over[2]) / (b.width / 2), wide = Math.abs(across), belly = Math.sin(Math.PI * p) ** .75;
+  if (wide > Math.max(belly * (b.ends[0] || b.ends[1] ? 0 : 1), b.ends[0] + (b.ends[1] - b.ends[0]) * p)) return -1;
+  // leaflets, swept forward: the gaps between them close up when they'd be finer than a cell
+  if (b.comb && wide > .14 && b.len / b.comb > t / projY && mod((p - wide * .5 * b.width / b.len) * b.comb, 1) > .62) return -1;
+  const f = down > 0 ? -1 : 1; HIT.nx = n[0] * f; HIT.ny = n[1] * f; HIT.nz = n[2] * f;
+  HIT.u = X; HIT.v = Y; HIT.w = oz + rz * t; HIT.face = 0; HIT.rib = wide < .16 ? 1 : 0; HIT.along = p; return t;
+}
+function drawBlade(b, vx, vy, z, shade) {
+  drawBox({ ...b, x: vx + b.x, y: vy + b.y, z0: z + b.z0, z1: z + b.z1, fx: vx + b.from[0], fy: vy + b.from[1], fz: z + b.from[2] }, shade, rayBlade);
+}
+// ---- potted plants: a palm (fronds going up out of the pot and over) or a rubber plant (broad leaves up a few stems)
+const POT_PALM_FROM = 1.75; // metres: anything this tall is a palm, and some shorter
+function potPlantLeaves(h, seed) {
+  const blades = [], stems = [], palm = h >= POT_PALM_FROM || hash(seed, 1, 4411) < .3, spread = clamp(h * .23, .24, .6);
+  if (palm) {
+    const n = h > 1.5 ? 10 : 7;
+    for (let k = 0; k < n; k++) {
+      // the first few stand nearly upright and only nod at the tip; the rest are shorter and arch further over, all round the pot
+      const low = k / (n - 1), turn = k * 2.4 + hash(seed, k, 4413) * .7, top = (h - .34) * (1 - .52 * low), out = spread * (.45 + .55 * Math.min(1, low * 2.2)) * (.8 + .2 * hash(seed, k, 4414)), nod = top * (.14 + .2 * low);
+      const at = s => { const r = .03 + out * (.25 * s + .75 * s * s), over = Math.max(0, s - .62) / .38; return [Math.cos(turn) * r, Math.sin(turn) * r, .3 + top * Math.sin(Math.min(1, s / .72) * Math.PI / 2) - nod * over * over]; };
+      stems.push([at(0), at(.2)], [at(.2), at(.4)]);
+      const joints = [.36, .52, .68, .84, 1], wide = [.3, .9, 1, .75, .06], width = .16 + h * .045;
+      for (let j = 0; j < 4; j++) { const p = at(joints[j]), q = at(joints[j + 1]); blades.push({ ...foliageBlade(p, q, width, (hash(seed, k, 4415) - .5) * .5, [wide[j], wide[j + 1]], Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) / .08))), tone: hash(seed, k, 4416) }); }
+    }
+  } else {
+    const n = 3;
+    for (let k = 0; k < n; k++) {
+      const turn = k * 2.1 + hash(seed, k, 4417) * 1.2, tall = h * [.9, .72, .56][k] - .3, lean = .05 + .05 * k;
+      const at = s => [Math.cos(turn) * (.03 + lean * s), Math.sin(turn) * (.03 + lean * s), .3 + tall * s], count = Math.max(4, Math.round(tall / .07));
+      stems.push([at(0), at(.5)], [at(.5), at(1)]);
+      for (let j = 0; j < count; j++) {
+        // up the stem by turns, held out flat low down and nearly upright at the tip
+        const s = .1 + .9 * (j + .5) / count, a = turn + j * 2.4, lift = .1 + 1.1 * s ** 3, len = (.27 - .09 * s) * clamp(spread / .26, .9, 1.15), root = at(s);
+        const tip = [root[0] + Math.cos(a) * Math.cos(lift) * len, root[1] + Math.sin(a) * Math.cos(lift) * len, root[2] + Math.sin(lift) * len];
+        blades.push({ ...foliageBlade(root, tip, len * .52, (hash(seed, k * 20 + j, 4418) - .5) * .8), tone: hash(seed, k * 20 + j, 4419) });
+      }
+    }
+  }
+  return { palm, blades, stems };
 }
 // ===== city sprites: everything drawn over the raycast scene, nearest-first order doesn't matter (drawArt depth-tests)
 // visit the props in the blocks within draw distance
@@ -26334,16 +26434,18 @@ function drawRoomProp(s) {
 const drum = (vx, vy, r, z0, z1, shade) => drawBox(boxAt(vx, vy, 1, 0, r, r, z0, z1), shade, rayCopperDrum);
 const drumLit = r => 0.55 + 0.45 * Math.max(0, (-HIT.u * 0.55 + HIT.v * 0.35) / r); // (lit from over your left shoulder, as everything is)
 const CHROME = (i, t, L) => { BG[i] = C(GRAY, 3 + L * 0.5); return set(i, ' ', 0), true; };
-// a potted plant: a terracotta pot with a rim, and a bush of leaves round a stem (h: how tall, seed: its shape)
-const POT_PLANT = (x, y, h = 1.3, seed = x * 7 + y, solid = true) => ROOM_MODEL(x, y, (vx, vy) => {
-  drum(vx, vy, 0.16, 0, 0.3, (i, t, L) => { set(i, ' ', 0); BG[i] = HIT.face === 5 ? C(BRICK, 0.8) : C(ORANGE, (1.6 + L * 0.3) * drumLit(0.16)); return true; });
-  drum(vx, vy, 0.185, 0.27, 0.33, (i, t, L) => { if (HIT.face === 5) return false; BG[i] = C(ORANGE, (2.1 + L * 0.35) * drumLit(0.185)); return set(i, ' ', 0), true; });
-  rod(vx, vy, 0.3, vx, vy, h * 0.7, 0.012, BRICK, 0.8);
-  for (let k = 0; k < 7; k++) {
-    const a = hash(seed, k, 4401) * Math.PI * 2, rr = 0.13 + hash(seed, k, 4403) * 0.07, r = Math.min(rr * 0.8, 0.05 + hash(seed, k, 4402) * 0.1), z = 0.5 + (h - 0.65) * (k + 0.5) / 7, tone = 0.75 + hash(seed, k, 4404) * 0.5; // (each clump touching the stem, the bush within 0.3m of it)
-    dot(vx + Math.cos(a) * r, vy + Math.sin(a) * r, z, rr, (i, t, L) => { BG[i] = C(GREEN, (1.4 + L * 0.3) * tone); return set(i, ' ', 0), true; });
-  }
-}, solid && [0.19, 0.19, h], (i, t, L) => { BG[i] = HIT.w < 0.3 ? C(ORANGE, 2 + L * 0.3) : C(GREEN, 1.5 + L * 0.3); return set(i, ' ', 0), true; });
+// a potted plant: a terracotta pot with a rim, and a palm or a rubber plant in it (h: how tall, seed: which, and its shape; foliage.js)
+const POT_PLANT = (x, y, h = 1.3, seed = x * 7 + y, solid = true) => {
+  const { blades, stems, palm } = potPlantLeaves(h, seed);
+  const shades = blades.map(b => (i, t, L) => { BG[i] = C(GREEN, (1.25 + L * .32) * (.45 + .45 * Math.abs(HIT.nz) + b.tone * .7 + (HIT.w - .3) / h * .25) * (HIT.rib && !palm ? 1.3 : 1)); return set(i, ' ', 0), true; });
+  const stem = k => (i, t, L) => { BG[i] = C(palm ? GREEN : BRICK, (1 + L * .22) * (palm ? .55 + .75 * hash(seed, k >> 1, 4412) : 1)); return set(i, ' ', 0), true; }, bark = stems.map((_, k) => stem(k)); // (a palm's canes each a different green, or they'd run together into a trunk)
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    drum(vx, vy, 0.16, 0, 0.3, (i, t, L) => { set(i, ' ', 0); BG[i] = HIT.face === 5 ? C(BRICK, 0.8) : C(ORANGE, (1.6 + L * 0.3) * drumLit(0.16)); return true; });
+    drum(vx, vy, 0.185, 0.27, 0.33, (i, t, L) => { if (HIT.face === 5) return false; BG[i] = C(ORANGE, (2.1 + L * 0.35) * drumLit(0.185)); return set(i, ' ', 0), true; });
+    stems.forEach(([a, b], k) => drawRod(vx + a[0], vy + a[1], a[2], vx + b[0], vy + b[1], b[2], palm ? .007 : .01, bark[k]));
+    blades.forEach((b, k) => drawBlade(b, vx, vy, 0, shades[k]));
+  }, solid && [0.19, 0.19, h], (i, t, L) => { BG[i] = HIT.w < 0.3 ? C(ORANGE, 2 + L * 0.3) : C(GREEN, 1.5 + L * 0.3); return set(i, ' ', 0), true; }), potPlant: { h, palm } };
+};
 // a bar stool: a padded seat on a chrome post, a ring for your feet, a round base. seatZ: the top of the cushion
 const STOOL = (x,y,col=RED,seatZ=.62) => FURNITURE_STOOL(x,y,col,seatZ);
 // the jukebox, facing (fx, fy): a rounded top in slices, neon tubes up its front cycling colour, the record turning in
@@ -53070,7 +53172,8 @@ function drawIslandPlantModel(m,x,y){
  if(!parts){
   const h=m.z1-m.z0;parts=[[-.32,0,.42,.67],[.28,.08,.56,.82],[0,-.18,.67,1]].map(([u,v,z,top])=>{
    const r=top===1?.64:.58,b=boxAt(u*m.hl,v*m.hw,1,0,m.hl*r,m.hw*r,m.z0+Math.max(0,z-.34)*h,m.z0+top*h);
-   return{role:'foliage',box:b,view:{...b},ray:homeRayEllipsoid,shade:(i,t,L)=>{const height=(HIT.w-m.z0)/h,detail=coveDetail(t,.08)*(Math.sin(HIT.u*65+HIT.w*71)*.15);BG[i]=C(seasonIdx()===2?WARM:GREEN,(1.2+L*.27*coveLight(HIT.nx,HIT.ny,HIT.nz))*(seasonIdx()===3?.75:1)+height*.7+detail);set(i,' ',0);if(HIT.nz>.4)paintSettledSnow(i,m.x+b.x+HIT.u,m.y+b.y+HIT.v,L,HIT.nz,0,HIT.w);return true;}};
+   b.seed=(m.seed||0)*97+top*13;b.leaf=.035;
+   return{role:'foliage',box:b,view:{...b},ray:rayFoliage,shade:(i,t,L)=>{foliagePaint(i,L,.75+(HIT.w-m.z0)/h*.4,true);if(HIT.nz>.4)paintSettledSnow(i,m.x+b.x+HIT.u,m.y+b.y+HIT.v,L,HIT.nz,0,HIT.w);return true;}};
   });
   const trunk=boxAt(0,0,1,0,m.hl*.055,m.hw*.055,m.z0-.003,m.z0+h*.5);
   parts.unshift({role:'stem',box:trunk,view:{...trunk},ray:rayBox,shade:(i,t,L)=>{BG[i]=C(BRICK,1+L*.25);set(i,' ',0);return true;}});
@@ -66688,10 +66791,10 @@ function railwayColumnCast(i,x,z,du,dz,limit,normal,d) {
 // park shrubs stay off paths, ponds, trees, benches and the skate areas.
 const PLANTER = { hl:.09, hw:.035, top:.065, wall:.008, soil:.052 };
 const SHRUB_CLUMPS = [
-  {u:-.065,v:0,z:.075,r:.07,h:.07},
-  {u:0,v:0,z:.10,r:.08,h:.085},
-  {u:.065,v:0,z:.078,r:.07,h:.073}
-];
+  {u:-.065,v:0,z:.05,r:.07,h:.095},
+  {u:0,v:0,z:.06,r:.08,h:.125},
+  {u:.065,v:0,z:.052,r:.07,h:.099}
+]; // (the middles are low, and what'd be under the ground is cut off: a bush is widest near the bottom)
 const PLANTER_PARTS = [
   {u:0,v:0,hl:PLANTER.hl,hw:PLANTER.hw,z0:0,z1:.01,role:'base'},
   ...[-1,1].flatMap(side=>[
@@ -66707,17 +66810,27 @@ function plantingFootprint(o,u,v,pad,lo,hi) {
     return dz<=1&&Math.hypot(u-q.u,v-q.v)<=q.r*Math.sqrt(1-dz*dz)+pad;
   });
 }
-const PLANTER_CLUMPS=[-.055,0,.055].map((u,k)=>({u,v:0,z:PLANTER.soil+.035+(k===1?.008:0),r:.034,h:.045}));
+// what's in a street planter: three or four bushes, no two the same size, a bit off the middle, and some shoots sticking up
+function planterClumps(seed){
+  const n=3+(hash(seed,1,1965)>.5?1:0);
+  return Array.from({length:n},(_,k)=>{
+    const big=hash(seed,k,1966),r=.025+big*.009,h=.03+big*.024+hash(seed,k,1967)*.012,off=PLANTER.hl-r; // (all of it kept inside the planter's own box)
+    return {u:clamp(((k+.5)/n-.5)*.15+(hash(seed,k,1968)-.5)*.012,-off,off),v:(hash(seed,k,1969)-.5)*2*(PLANTER.hw-r),z:PLANTER.soil+h*.35,r,h};});
+}
+function planterShoots(seed,clumps){
+  return clumps.flatMap((q,k)=>Array.from({length:3},(_,j)=>{const a=hash(seed,k*3+j,1970)*Math.PI*2,top=q.z+q.h*(.9+hash(seed,k*3+j,1971)*.3),out=q.r*(.35+.4*hash(seed,k*3+j,1972));
+    return foliageBlade([q.u,q.v,q.z+q.h*.4],[q.u+Math.cos(a)*out,q.v+Math.sin(a)*out*.7,top],.009,0);}));
+}
+const PLANTER_BLOOMS=[null,null,MAG,YEL,WHITE,RED];
 function buildPlantingModel(o,near) {
-  const view={z:0},parts=[];
+  const view={z:0},parts=[],potted=o.kind==='planter',seed=o.seed??hash(o.x,o.y,1964),clumps=potted?planterClumps(seed*1000):SHRUB_CLUMPS;
+  const low=potted?PLANTER.soil:0,tall=potted?.09:.19,bloom=potted?PLANTER_BLOOMS[Math.floor(hash(o.x,o.y,1973)*6)]:null;
   const add=(p,leaf=false)=>{
-    const box=boxAt(o.c*p.u-o.s*p.v,o.s*p.u+o.c*p.v,o.c,o.s,leaf?p.r:p.hl,leaf?p.r:p.hw,leaf?p.z-p.h:p.z0,leaf?p.z+p.h:p.z1);
+    const box=boxAt(o.c*p.u-o.s*p.v,o.s*p.u+o.c*p.v,o.c,o.s,leaf?p.r:p.hl,leaf?p.r:p.hw,leaf?Math.max(low,p.z-p.h):p.z0,leaf?p.z+p.h:p.z1);
+    if(leaf){box.sink=1-(box.z1-box.z0)/2/p.h;box.seed=hash(o.x*8,o.y*8,p.u*1000|0)*1000;box.leaf=potted?.014:.02;}
     const shade=(i,t,L)=>{
       if(leaf){
-        const height=(HIT.w-view.z-box.z0)/(box.z1-box.z0),fine=near?clamp(1-t/projY/.015,0,1):0;
-        const detail=leafClump(HIT.u/p.r*2+o.seed*7,height*3)*fine;
-        const sn=seasonIdx(),autumn=o.kind==='planter'&&sn===2;
-        BG[i]=C(autumn?ORANGE:GREEN,(1.1+L*.25)*(.65+height*.65+detail)*(sn===3?.8:1));
+        foliagePaint(i,L,.75+(HIT.w-view.z-low)/tall*.4,potted,bloom);
       }else{
         const top=HIT.face===5,soil=p.role==='soil';
         BG[i]=C(soil?BRICK:o.col,soil?.6+L*.075:(1.6+L*.3)*shadeFace(HIT.face)+(top?.8:0));
@@ -66727,16 +66840,20 @@ function buildPlantingModel(o,near) {
       if(exposure>.5){paintSettledSnow(i,o.x+o.c*(p.u+HIT.u)-o.s*(p.v+HIT.v),o.y+o.s*(p.u+HIT.u)+o.c*(p.v+HIT.v),L*.7,exposure,0,HIT.w);set(i,' ',0);}
       return true;
     };
-    const ray=leaf?homeRayEllipsoid:rayBox,local={...box};
+    const ray=leaf?rayFoliage:rayBox,local={...box};
     const shiftedRay=(ox,oy,oz,rx,ry,rz,B)=>{
       const height=B.z0-box.z0;local.x=B.x;local.y=B.y;
       const t=ray(ox,oy,oz-height,rx,ry,rz,local);if(t>=0)HIT.w+=height;return t;
     };
     parts.push({role:leaf?'leaves':p.role,box,shade,ray,shiftedRay});
   };
-  if(o.kind==='planter')for(const p of PLANTER_PARTS)add(p);
-  for(const p of o.kind==='planter'?PLANTER_CLUMPS:SHRUB_CLUMPS)add(p,true);
-  return {parts,draw(x,y,z){view.z=z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:z+p.box.z0,z1:z+p.box.z1},p.shade,p.shiftedRay);}};
+  if(potted)for(const p of PLANTER_PARTS)add(p);
+  for(const p of clumps)add(p,true);
+  // the shoots turned to lie along the planter. Only near: they're finer than a cell further off
+  const turned=([u,v,z])=>[o.c*u-o.s*v,o.s*u+o.c*v,z];
+  const shoots=potted&&near?planterShoots(seed*1000,clumps).map((b,k)=>{const to=b.from.map((v,q)=>v+b.ax[q]*b.len);return foliageBlade(turned(b.from),turned(to),b.width,0);}):[];
+  const shootShade=(i,t,L)=>{HIT.leaf=.6;HIT.deep=0;return foliagePaint(i,L,1.15,potted);};
+  return {parts,draw(x,y,z){view.z=z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:z+p.box.z0,z1:z+p.box.z1},p.shade,p.shiftedRay);for(const b of shoots)drawBlade(b,x,y,z,shootShade);}};
 }
 const drawStreetPlanter=(o,x,y,z,near)=>kerbModel(o,near).draw(x,y,z);
 const drawParkShrub=drawStreetPlanter;

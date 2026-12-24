@@ -19,7 +19,8 @@ function drawIslandPlantModel(m,x,y){
  if(!parts){
   const h=m.z1-m.z0;parts=[[-.32,0,.42,.67],[.28,.08,.56,.82],[0,-.18,.67,1]].map(([u,v,z,top])=>{
    const r=top===1?.64:.58,b=boxAt(u*m.hl,v*m.hw,1,0,m.hl*r,m.hw*r,m.z0+Math.max(0,z-.34)*h,m.z0+top*h);
-   return{role:'foliage',box:b,view:{...b},ray:homeRayEllipsoid,shade:(i,t,L)=>{const height=(HIT.w-m.z0)/h,detail=coveDetail(t,.08)*(Math.sin(HIT.u*65+HIT.w*71)*.15);BG[i]=C(seasonIdx()===2?WARM:GREEN,(1.2+L*.27*coveLight(HIT.nx,HIT.ny,HIT.nz))*(seasonIdx()===3?.75:1)+height*.7+detail);set(i,' ',0);if(HIT.nz>.4)paintSettledSnow(i,m.x+b.x+HIT.u,m.y+b.y+HIT.v,L,HIT.nz,0,HIT.w);return true;}};
+   b.seed=(m.seed||0)*97+top*13;b.leaf=.035;
+   return{role:'foliage',box:b,view:{...b},ray:rayFoliage,shade:(i,t,L)=>{foliagePaint(i,L,.75+(HIT.w-m.z0)/h*.4,true);if(HIT.nz>.4)paintSettledSnow(i,m.x+b.x+HIT.u,m.y+b.y+HIT.v,L,HIT.nz,0,HIT.w);return true;}};
   });
   const trunk=boxAt(0,0,1,0,m.hl*.055,m.hw*.055,m.z0-.003,m.z0+h*.5);
   parts.unshift({role:'stem',box:trunk,view:{...trunk},ray:rayBox,shade:(i,t,L)=>{BG[i]=C(BRICK,1+L*.25);set(i,' ',0);return true;}});

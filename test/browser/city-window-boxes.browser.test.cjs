@@ -11,7 +11,7 @@ test('residential planting: mounted window boxes, soil and rims, rounded seasona
    const bad=[],pots=ARCH_DETAILS.filter(o=>o.kind==='planter'),boxes=pots.filter(o=>o.windowBox);
    if(!boxes.length)bad.push('no window boxes');
    if(!pots.some(o=>!o.windowBox))bad.push('no balcony pots');
-   const sample=(o,u,v,z,face)=>{HIT.u=u;HIT.v=v;HIT.w=z;HIT.face=face;CH[0]='?';residentialDetailShade(o,0,.5,10);if(CH[0]!==' ')bad.push('surface character');return BG[0];};
+   const sample=(o,u,v,z,face)=>{HIT.u=u;HIT.v=v;HIT.w=z;HIT.face=face;HIT.nz=0;HIT.leaf=.5;HIT.deep=0;CH[0]='?';residentialDetailShade(o,0,.5,10);if(CH[0]!==' ')bad.push('surface character');return BG[0];};
    for(const o of pots.slice(0,40).concat(boxes.slice(0,40))){
     const soil=sample(o,0,0,o.z1,5),rim=sample(o,o.hl-.002,0,o.z1,5),side=sample(o,0,0,o.z1-.005,3);
     if((soil&15)>=(rim&15)||soil===side)bad.push('missing recessed soil/rim');
@@ -33,7 +33,7 @@ test('residential planting: mounted window boxes, soil and rims, rounded seasona
    // The actual renderer must use curved clumps, with empty corners and a visible centre.
    tod=14;env(0);setSeason(1);paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;
    let curved=0,flat=0,shown=0;const original=drawBox;
-   try{drawBox=function(o,shade,ray){if(o.kind==='leaves'){if(ray===homeRayEllipsoid)curved++;else flat++;return original(o,(...q)=>{const drew=shade(...q);if(drew)shown++;return drew;},ray);}return original(o,shade,ray);};
+   try{drawBox=function(o,shade,ray){if(o.kind==='leaves'){if(ray===rayFoliage)curved++;else flat++;return original(o,(...q)=>{const drew=shade(...q);if(drew)shown++;return drew;},ray);}return original(o,shade,ray);};
     px=leaf.x+leaf.nx*.65;py=leaf.y+leaf.ny*.65;a=Math.atan2(-leaf.ny,-leaf.nx);pitch=0;
     mode='roof';roofH=(leaf.z0+leaf.z1)/2-.17;render(0); // (level with them: from the street below they're out of view)
    }finally{drawBox=original;}
