@@ -96,8 +96,13 @@ function streetSignalModel(vert,away){
   const key=Number(vert)+','+away;let model=STREET_SIGNAL_MODELS.get(key);
   if(!model){model=buildStreetSignalModel(vert,away);STREET_SIGNAL_MODELS.set(key,model);}return model;
 }
+const signalAway=s=>Math.sign(s.vert?s.y-(s.by+1):s.x-(s.bx+1))||1;
+function signalShows(s) {
+  const model=streetSignalModel(s.vert,signalAway(s));
+  return mayShowAt(model.bounds||=boundsOf(model.parts.map(p=>p.box)),...R(s.x,s.y));
+}
 function drawSignal(s) {
   const [vx,vy]=R(s.x,s.y),d=Math.hypot(vx,vy);if(d>vis+1)return;
-  const away=Math.sign(s.vert?s.y-(s.by+1):s.x-(s.bx+1))||1,near=d<6,ped=near?pedestrianSignal(s,T):'stop';
+  const away=signalAway(s),near=d<6,ped=near?pedestrianSignal(s,T):'stop';
   streetSignalModel(s.vert,away).draw(vx,vy,near,light(s.bx,s.by,s.vert,T),ped,ped!=='flash'||fract(T)<.5);
 }

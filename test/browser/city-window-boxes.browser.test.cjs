@@ -32,11 +32,12 @@ test('residential planting: mounted window boxes, soil and rims, rounded seasona
    snowCover=oldSnow;HIT.nz=0;
    // The actual renderer must use curved clumps, with empty corners and a visible centre.
    tod=14;env(0);setSeason(1);paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=body.crouch=0;
-   let curved=0,flat=0;const original=drawBox;
-   try{drawBox=function(o,shade,ray){if(o.kind==='leaves'){if(ray===homeRayEllipsoid)curved++;else flat++;}return original(o,shade,ray);};
-    px=leaf.x+leaf.nx*.65;py=leaf.y+leaf.ny*.65;a=Math.atan2(-leaf.ny,-leaf.nx);pitch=.15;render(0);
+   let curved=0,flat=0,shown=0;const original=drawBox;
+   try{drawBox=function(o,shade,ray){if(o.kind==='leaves'){if(ray===homeRayEllipsoid)curved++;else flat++;return original(o,(...q)=>{const drew=shade(...q);if(drew)shown++;return drew;},ray);}return original(o,shade,ray);};
+    px=leaf.x+leaf.nx*.65;py=leaf.y+leaf.ny*.65;a=Math.atan2(-leaf.ny,-leaf.nx);pitch=0;
+    mode='roof';roofH=(leaf.z0+leaf.z1)/2-.17;render(0); // (level with them: from the street below they're out of view)
    }finally{drawBox=original;}
-   if(!curved||flat)bad.push(['foliage renderer',curved,flat]);
+   if(!curved||flat||!shown)bad.push(['foliage renderer',curved,flat,shown]);
    return {bad,pots:pots.length,boxes:boxes.length};
   });
   assert.deepEqual(result.bad,[]);assert.deepEqual(errors,[]);

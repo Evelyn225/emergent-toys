@@ -18741,23 +18741,30 @@ function fogSteps() {
     const clear=[v*.7*(1-w)+190*w,v*.85*(1-w)+105*w,Math.min(255,v*1.15)*(1-w)+95*w],mist=[v*.92,v*.97,v+4];
     fogRGB=clear.map((c,i)=>c+(mist[i]-c)*amount);
   }
+  // noise(x, y, 51), with the four corners it blends kept from the last cell: the next is nearly always between the same ones
+  let ci=NaN,cj=NaN,c00=0,c10=0,c01=0,c11=0;
+  const wisps=(x,y)=>{
+    const xi=Math.floor(x),yi=Math.floor(y),u=x-xi,v=y-yi,su=u*u*(3-2*u),sv=v*v*(3-2*v);
+    if(xi!==ci||yi!==cj){ci=xi;cj=yi;c00=hash(xi,yi,51);c10=hash(xi+1,yi,51);c01=hash(xi,yi+1,51);c11=hash(xi+1,yi+1,51);}
+    return (c00*(1-su)+c10*su)*(1-sv)+(c01*(1-su)+c11*su)*sv;
+  };
   const level=(z,row,rx,ry)=>{
     if(z===Infinity){const horizon=clamp(1-Math.abs(row-hor)/rows*1.5,.25,1);return clamp(Math.floor(amount*(.75+.25*horizon)*FOG_LEVELS+.5),0,FOG_LEVELS);}
     const edge=clamp((z/vis-.6)/.4,0,1),haze=edge*edge*(3-2*edge);
     let mist=0;
     if(amount>.01){
       const wx=px+rx*z,wy=py+ry*z,height=eye+(hor-row-.5)*z/projY;
-      const wisp=.94+.12*noise(wx*.075+T*.012,wy*.075,51),density=clamp(1.08-height*.12,.65,1.05);
+      const wisp=.94+.12*wisps(wx*.075+T*.012,wy*.075),density=clamp(1.08-height*.12,.65,1.05);
       mist=1-Math.exp(-Math.max(0,z-.18)*amount*1.9/vis*wisp*density);
     }
     return clamp(Math.floor(Math.max(haze,mist)*FOG_LEVELS+.5),0,FOG_LEVELS);
   };
   const dry=amount<=.01,clear=dry?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it, nor has the sky)
-  for(let x=0;x<cols;x++){
-    const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
-    for(let r=0;r<rows;r++){
-      const i=r*cols+x,z=ZB[i],zb=ZBG[i];
+  for(let r=0,i=0;r<rows;r++){ // (a row at a time, the way they're kept: down the columns takes several times as long)
+    for(let x=0;x<cols;x++,i++){
+      const z=ZB[i],zb=ZBG[i];
       if((z<clear||dry&&z===Infinity)&&(zb<clear||dry&&zb===Infinity)){FOGS[i]=FOGB[i]=0;continue;}
+      const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
       FOGS[i]=level(z,r,rx,ry);FOGB[i]=zb===z?FOGS[i]:level(zb,r,rx,ry);
     }
   }
@@ -22045,22 +22052,46 @@ function drawArchitecture() {
       return true;
     }, rayMansard);
   });
-  forNear(architectureDetailsB, o => {
-    if (map[o.ownerCell] !== o.ownerHeight) return;
-    // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
-    const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
-    const reach = (o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9)) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
-    if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
-    // Reject boxes outside the view before projecting their corners or copying their shape data.
-    const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
-    const far = dx * vx + dy * vy + Math.abs(along) * o.hl + Math.abs(across) * o.hw;
-    const edge = Math.abs(-dy * vx + dx * vy) - Math.abs(across) * o.hl - Math.abs(along) * o.hw;
-    if (far < 0.02 || edge > far * tf) return;
-    if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
-      o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
-    if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
-    lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
+  const far = lodScale() * 1.09;
+  forNear(architectureDetailGroups(), g => { // (a building's front at a time: most are too far off, or behind another building)
+    const vx = rel(g.x - px), vy = rel(g.y - py), away = Math.hypot(Math.max(0, Math.abs(vx) - g.hx), Math.max(0, Math.abs(vy) - g.hy));
+    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) g.list.forEach(drawArchitectureDetail);
   });
+}
+// The trim in each block of the map, gathered into what's on the same front of the same building, in the order it's in,
+// and the box round it (with room for an awning's edge to blow about)
+let architectureGroups = null, architectureGroupsFor = null;
+const architectureReach = o => o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9);
+function architectureDetailGroups() {
+  if (architectureGroupsFor === architectureDetailsB[0]) return architectureGroups; // (world-bootstrap.js puts new lists in when it moves the city)
+  architectureGroupsFor = architectureDetailsB[0];
+  return architectureGroups = architectureDetailsB.map(list => {
+    const groups = [];
+    for (let i = 0; i < list.length;) {
+      const from = i, a = list[i];
+      while (i < list.length && list[i].ownerCell === a.ownerCell && list[i].nx === a.nx && list[i].ny === a.ny) i++;
+      const mine = list.slice(from, i);
+      const b = boundsOf(mine);
+      groups.push({ x: b.x, y: b.y, hx: b.hx + .03, hy: b.hy + .03, z0: b.z0 - .03, z1: b.z1 + .03, reach: Math.max(...mine.map(architectureReach)), list: mine });
+    }
+    return groups;
+  });
+}
+function drawArchitectureDetail(o) {
+  if (map[o.ownerCell] !== o.ownerHeight) return;
+  // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
+  const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
+  const reach = architectureReach(o) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
+  if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
+  // Reject boxes outside the view before projecting their corners or copying their shape data.
+  const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
+  const far = dx * vx + dy * vy + Math.abs(along) * o.hl + Math.abs(across) * o.hw;
+  const edge = Math.abs(-dy * vx + dx * vy) - Math.abs(across) * o.hl - Math.abs(along) * o.hw;
+  if (far < 0.02 || edge > far * tf) return;
+  if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
+    o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
+  if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
+  lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
 }
 // is the face's number on its entrance canopy drawn (any of it)? Then the number painted on the wall is left off. Measured
 // as the canopy itself is culled (from its centre, through its dithered fade), not cell by cell: looking along the
@@ -22776,7 +22807,7 @@ function citySpritesDraw() {
   drawHomeBalconies();
   drawSkater(); // you, on the board, seen from behind (skate.js)
   forNear(treesB, t => { const [vx, vy] = R(t.x, t.y); if (Math.abs(vx) < vis && Math.abs(vy) < vis) drawTree(t, vx, vy); });
-  forNear(benchesB, b => { const [vx, vy] = R(b.x, b.y); drawBench(vx,vy,b.fx,b.fy,.01,terrainHeight(b.x,b.y)); });
+  forNear(benchesB, b => { const [vx, vy] = R(b.x, b.y), z = terrainHeight(b.x,b.y); if (mayShow(vx, vy, .09, .09, z, z + .09)) drawBench(vx,vy,b.fx,b.fy,.01,z); });
   gardenSprites();
   clubSprites();
   drawPigeons();
@@ -22834,7 +22865,7 @@ function citySpritesDraw() {
     const lampRadius=REACH+.08;
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
-    if(!inView(vx,vy,lampRadius))return;
+    if(!inView(vx,vy,lampRadius)||!mayShow(vx,vy,lampRadius+.02,lampRadius+.02,0,top+NECK+.05))return;
     const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
     lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
     lodDrawRest(near, () => {
@@ -22851,7 +22882,7 @@ function citySpritesDraw() {
   drawParkShrubs();
   forNear(machinesB, m => { const [vx, vy] = R(m.x, m.y); if (Math.hypot(vx, vy) < vis) drawVending(m, vx, vy); });
   forNear(lanternsB, l => { const [vx, vy] = R(l.x, l.y); if (Math.hypot(vx, vy) < 30) drawLanternString(vx, vy, l.ax, l.ay); });
-  forNear(lightsB, s => { if (inView(rel(s.x - px), rel(s.y - py), 0.3)) drawSignal(s); });
+  forNear(lightsB, s => { if (inView(rel(s.x - px), rel(s.y - py), 0.3) && signalShows(s)) drawSignal(s); });
   bridgeSprites();
   elSprites();
   emergencySprites();
@@ -25643,7 +25674,7 @@ function polePartsModel(parts,z){
     const mz=B.z0-p.box.z0,t=p.ray(ox-(B.x-p.box.x),oy-(B.y-p.box.y),oz-mz,rx,ry,rz,p.box);
     if(t>=0){HIT.w+=mz;if(p.ray===rayRod||p.ray===coveRayCapsule){HIT.u+=B.x-p.box.x;HIT.v+=B.y-p.box.y;}}return t;
   };
-  return {parts,draw(x,y,zz){const mz=zz-z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:p.box.z0+mz,z1:p.box.z1+mz},p.shade,p.moved);}};
+  return {parts,base:z,draw(x,y,zz){const mz=zz-z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:p.box.z0+mz,z1:p.box.z1+mz},p.shade,p.moved);}};
 }
 const drawKerbPole=(o,x,y,z,near)=>kerbModel(o,near).draw(x,y,o.kind==='guy'?o.gz:z);
 const POLE_SPAN_MODELS=new WeakMap();
@@ -25696,7 +25727,10 @@ function drawPoleSpans() {
   });
 }
 const KERB_DRAW={hydrant:drawKerbHydrant,bin:drawKerbBin,mailbox:drawKerbMailbox,bollard:drawKerbBollard,cabinet:drawKerbCabinet,shelter:drawKerbShelter,pole:drawKerbPole,guy:drawKerbPole};
-function drawKerbFixtures() {forNear(kerbsB,o=>{const[vx,vy]=R(o.x,o.y),d=Math.hypot(vx,vy);if(d>vis||o.h*projY/d<.6||!inView(vx,vy,o.kind==='pole'?Math.max(.22,o.drop?POLE.drop+.012:0):o.kind==='guy'?POLE.guy+.02:Math.max(.05,Math.hypot(o.hl,o.hw))))return;KERB_DRAW[o.kind](o,vx,vy,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale());});drawPoleSpans();}
+function drawKerbFixtures() {forNear(kerbsB,o=>{const[vx,vy]=R(o.x,o.y),d=Math.hypot(vx,vy);if(d>vis||o.h*projY/d<.6||!inView(vx,vy,o.kind==='pole'?Math.max(.22,o.drop?POLE.drop+.012:0):o.kind==='guy'?POLE.guy+.02:Math.max(.05,Math.hypot(o.hl,o.hw))))return;
+  const near=d<KERB_NEAR*lodScale(),z=terrainHeight(o.x,o.y),model=kerbModel(o,near);
+  if(!mayShowAt(model.bounds||=boundsOf(model.parts.map(p=>p.box)),vx,vy,(o.kind==='guy'?o.gz:z)-(model.base||0)))return;
+  KERB_DRAW[o.kind](o,vx,vy,z,near);});drawPoleSpans();}
 // The vending machine, built: a steel cabinet with rounded edges on a recessed
 // plinth, its door framing a lit header, a glass window onto four shelves of
 // stock, the control column (display, keypad, coin and note slots, the coin
@@ -25989,9 +26023,14 @@ function streetSignalModel(vert,away){
   const key=Number(vert)+','+away;let model=STREET_SIGNAL_MODELS.get(key);
   if(!model){model=buildStreetSignalModel(vert,away);STREET_SIGNAL_MODELS.set(key,model);}return model;
 }
+const signalAway=s=>Math.sign(s.vert?s.y-(s.by+1):s.x-(s.bx+1))||1;
+function signalShows(s) {
+  const model=streetSignalModel(s.vert,signalAway(s));
+  return mayShowAt(model.bounds||=boundsOf(model.parts.map(p=>p.box)),...R(s.x,s.y));
+}
 function drawSignal(s) {
   const [vx,vy]=R(s.x,s.y),d=Math.hypot(vx,vy);if(d>vis+1)return;
-  const away=Math.sign(s.vert?s.y-(s.by+1):s.x-(s.bx+1))||1,near=d<6,ped=near?pedestrianSignal(s,T):'stop';
+  const away=signalAway(s),near=d<6,ped=near?pedestrianSignal(s,T):'stop';
   streetSignalModel(s.vert,away).draw(vx,vy,near,light(s.bx,s.by,s.vert,T),ped,ped!=='flash'||fract(T)<.5);
 }
 // ===== the cell block: where you end up if you can't pay the fine. Your cell is the middle one of a row of three;
@@ -34616,6 +34655,30 @@ function farHidden(depth, c0, c1, r0, r1) {
   for (let r = r0 >> 3; r <= r1 - 1 >> 3; r++) for (let c = c0 >> 3; c <= c1 - 1 >> 3; c++) if (FAR.at[r * FAR.wide + c] > depth) return false;
   return true;
 }
+// Could any of a thing be seen? It's somewhere in an upright box: (vx, vy) its middle, camera-relative, hx, hy half its size
+// along x and y, z0 to z1. No if that's off the screen or all behind the city's walls. Asked before a thing made of a lot of
+// parts is drawn, as each part would ask the same (drawBox). Only for things drawn in the city's sprites.
+function mayShow(vx, vy, hx, hy, z0, z1) {
+  const f = dx * vx + dy * vy, l = -dy * vx + dx * vy, deep = Math.abs(dx) * hx + Math.abs(dy) * hy, wide = Math.abs(dy) * hx + Math.abs(dx) * hy;
+  const near = f - deep, far = f + deep, lo = l - wide, hi = l + wide;
+  if (far < .02 || Math.abs(l) - wide > far * tf || near > vis) return false;
+  if (near < .05) return true;
+  const up = z1 - eye, down = z0 - eye; // (its outline, and a cell all round for what's drawn at least a cell wide)
+  const c0 = Math.max(0, Math.floor(cols / 2 + lo * projX / (lo < 0 ? near : far)) - 1), c1 = Math.min(cols, Math.ceil(cols / 2 + hi * projX / (hi > 0 ? near : far)) + 2);
+  const r0 = Math.max(0, Math.floor(hor - up * projY / (up > 0 ? near : far)) - 1), r1 = Math.min(rows, Math.ceil(hor - down * projY / (down > 0 ? far : near)) + 2);
+  return c0 < c1 && r0 < r1 && !farHidden(near, c0, c1, r0, r1);
+}
+// the upright box round a list of boxes: {x, y, hx, hy, z0, z1}
+function boundsOf(boxes) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const [bx, by] = [boxes[0].x, boxes[0].y]; // (everything from the first of them: the world wraps round)
+  for (const b of boxes) {
+    const x = rel(b.x - bx), y = rel(b.y - by), ex = Math.abs(b.c) * b.hl + Math.abs(b.s) * b.hw, ey = Math.abs(b.s) * b.hl + Math.abs(b.c) * b.hw;
+    x0 = Math.min(x0, x - ex); x1 = Math.max(x1, x + ex); y0 = Math.min(y0, y - ey); y1 = Math.max(y1, y + ey); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1);
+  }
+  return { x: bx + (x0 + x1) / 2, y: by + (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, z0, z1 };
+}
+const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + b.z0, z + b.z1); // (a model's own, with the model stood at x, y, z)
 
 // A real 3D box: every screen cell its outline could cover casts its ray at it (rayBox), so it looks right from any
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
@@ -35012,7 +35075,7 @@ function glPresentSize(st) {
   for (let k = 1; k < 95; k++) x.fillText(String.fromCharCode(32 + k), k * slotW, 0); // ('!'..'~'; 0 is the space)
   for (let b = 1; b < 16; b++) drawBlockCell(x, b, (95 + b) * slotW, 0); // (exact rectangles: no font to depend on)
   gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, at);
-  st.data = new Uint8Array(cols * rows * 4);
+  st.data = new Uint8Array(cols * rows * 4); st.words = new Uint32Array(st.data.buffer); // (the same bytes, a cell at a time)
   gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, st.data);
   st.glc.width = cv.width; st.glc.height = cv.height; gl.viewport(0, 0, cv.width, cv.height);
   for (const [p, u] of [[st.prog, U], [st.pf.prog, st.pf.U]]) {
@@ -35029,13 +35092,16 @@ function glPresent(world = true) {
   if (!GLP) { try { GLP = glPresentInit(); } catch (e) { GLP = null; } if (!GLP) { GLP_OFF = true; return false; } }
   const st = GLP, { gl, U } = st;
   if (st.key !== [cols, rows, cw, FS, cv.width, cv.height].join()) glPresentSize(st);
-  const D = st.data, odd = [], fixed = world && SMOOTH.live ? SMOOTH.fixed : null; // (cells whose character isn't plain ASCII: drawn over the top after)
+  const D = st.data, W = st.words, odd = [], fixed = world && SMOOTH.live ? SMOOTH.fixed : null; // (cells whose character isn't plain ASCII: drawn over the top after)
   for (let i = 0, n = cols * rows; i < n; i++) {
-    const ch = CH[i], code = typeof ch === 'string' && ch.length === 1 ? ch.charCodeAt(0) : 0, j = i * 4, block = code >= 0x2580 ? BLOCK_CELLS.indexOf(ch) : -1;
-    D[j] = FOGS[i] >= FOG_LEVELS ? 127 : code > 32 && code < 127 ? code - 32 : block > 0 ? 95 + block : 127;
-    if (D[j] === 127 && ch && ch !== ' ' && FOGS[i] < FOG_LEVELS && !(code > 32 && code < 127)) odd.push(i);
-    if (fixed && fixed[i]) D[j] += 128;
-    D[j + 1] = COL[i]; D[j + 2] = BG[i]; D[j + 3] = FOGS[i] * 16 + FOGB[i];
+    const ch = CH[i], fog = FOGS[i];
+    let glyph = 127;
+    if (ch !== ' ' && ch && fog < FOG_LEVELS) { // (most cells are a colour and no character)
+      const code = ch.length === 1 ? ch.charCodeAt(0) : 0, block = code >= 0x2580 ? BLOCK_CELLS.indexOf(ch) : -1;
+      if (code > 32 && code < 127) glyph = code - 32; else if (block > 0) glyph = 95 + block; else odd.push(i);
+    }
+    if (fixed && fixed[i]) glyph += 128;
+    W[i] = glyph | COL[i] << 8 | BG[i] << 16 | (fog << 4 | FOGB[i]) << 24; // (lowest byte first, as every machine with WebGL has it)
   }
   gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, D);
   const grid = postFxGrid(st, world) ? st.pf : st; // (exposure, grade, vignette, grain: in this same pass, post-fx.js)
@@ -36208,7 +36274,15 @@ function minimap() {
 }
 
 // a line of HUD text broken to fit maxW px: at the wide gaps between its parts first, then between words
+// (kept: it's nearly always the same few lines as the frame before, and measuring them all again is slow)
+const wrapped = new Map();
 function wrapText(s, maxW) {
+  const key = g.font + '|' + maxW + '|' + s;
+  let lines = wrapped.get(key);
+  if (!lines) { if (wrapped.size > 200) wrapped.clear(); wrapped.set(key, lines = wrapTextNow(s, maxW)); }
+  return lines.slice();
+}
+function wrapTextNow(s, maxW) {
   const out = [];
   for (const part of s.split(/(?<=\S)(?=\s{3})/)) { // each part keeps its leading gap
     const prev = out.length ? out[out.length - 1] : null;
@@ -66080,8 +66154,13 @@ function buildFacadePipeModel(p){
 }
 function facadePipeModel(p){let model=FACADE_PIPE_MODELS.get(p);if(!model){model=buildFacadePipeModel(p);FACADE_PIPE_MODELS.set(p,model);}return model;}
 function drawFacadePipe(p,vx,vy){facadePipeModel(p).draw(vx,vy,Math.hypot(vx,vy)<3);}
+function facadePipeShows(p,vx,vy){
+  const model=facadePipeModel(p);
+  model.bounds||=boundsOf(model.parts.flatMap(q=>q.box?q.lineBox?[q.box,q.lineBox]:[q.box]:[boxAt(q.x,q.y,1,0,.013,.013,0,.013)])); // (the last its splash, once it rains)
+  return mayShowAt(model.bounds,vx,vy);
+}
 function drawFacadeUtilities() {
-  forNear(facadePipesB, p => { const [vx, vy] = R(p.x, p.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, .05)) drawFacadePipe(p, vx, vy); });
+  forNear(facadePipesB, p => { const [vx, vy] = R(p.x, p.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, .05) && facadePipeShows(p, vx, vy)) drawFacadePipe(p, vx, vy); });
 }
 // Kerb fixtures: fire hydrants, litter bins, mailboxes and bollards on the
 // sidewalk's kerb line, where the lamps stand (CURB), clear of the walking line
