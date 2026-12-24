@@ -524,7 +524,7 @@ function stepReturningPolice(dt) {
     if (c.waitingCrew && !crew) {
       c.waitingCrew = false; c.merging = policeReturnLane(c); c.pursuitDrive = false; c.routeT = 0;
     }
-    if (!c.waitingCrew && (c.arrived || c.home || near(c.x, c.y, wx, wy) > SIM_R * 0.9&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c)))) {
+    if (!c.waitingCrew && (c.arrived || c.home || near(c.x, c.y, wx, wy) > simR() * 0.9&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c)))) {
       c.returning = false;
       if (c.base) c.base.out = false;
       endCall(c);
@@ -608,7 +608,7 @@ function stepRoadblocks(dt = 0) {
       const head = me.travelA ?? Math.atan2(me.hy, me.hx);
       if (rel(b.x - me.x) * Math.cos(head) + rel(b.y - me.y) * Math.sin(head) < -6) b.stale = true;
     }
-    if (b.stale && d > 25 && !b.cars.includes(me)) removeRoadblock(b);
+    if (b.stale && d > goneAt(25) && !b.cars.includes(me)) removeRoadblock(b);
   }
   if (hot && mode === 'drive' && !roadblocks.some(b => !b.stale) && T - roadblockT > ROADBLOCK_EVERY) placeRoadblock();
   stepSpikes(dt);
@@ -618,7 +618,7 @@ function stepRoadblocks(dt = 0) {
 // streets round there. Caught in the light, you're seen: from up there the buildings don't hide you, only a roof over
 // your head does (indoors, under the el's deck, under the Shotengai's glass). The light swings slower than the
 // helicopter flies, so a fast car can get out from under it. Once the heat's off it flies away.
-const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 70;
+const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 70, heliGone = () => HELI_GONE + viewFar() - MAXD; // (with a longer view, that much further off)
 // called off: light out, straight away from you, climbing over the skyline so you can watch it go (chopper.js draws
 // its lights as a point once it's too small to make out)
 const HELI_LEAVE_Z = 10, HELI_LEAVE_SPEED = 3.4;
@@ -666,7 +666,7 @@ function stepHeli(dt) {
   if (sd > 0.001) { const step = Math.min(sd, SPOT_SPEED * dt); heli.sx = worldCoord(heli.sx + sx / sd * step); heli.sy = worldCoord(heli.sy + sy / sd * step); }
   sx = rel(heli.sx - heli.x); sy = rel(heli.sy - heli.y); sd = Math.hypot(sx, sy);
   if (sd > SPOT_REACH) { heli.sx = worldCoord(heli.x + sx / sd * SPOT_REACH); heli.sy = worldCoord(heli.y + sy / sd * SPOT_REACH); } // (as far as the beam can lean)
-  if (heli.leaving && near(heli.x, heli.y, wx, wy) > HELI_GONE) heli = null;
+  if (heli.leaving && near(heli.x, heli.y, wx, wy) > heliGone()) heli = null;
   return !!heli&&!heli.leaving&&(visual||lit);
 }
 
@@ -769,8 +769,8 @@ function stepCrime(dt) {
 // after the chase, extra units go home (out of sight) and officers who jumped out of cars walk off
 function tidyPolice() {
   const [wx, wy] = crimePos();
-  for (let k = cars.length - 1; k >= 0; k--) { const c = cars[k]; if (c.extra && !c.pursuit && !c.returning && near(c.x, c.y, wx, wy) > 30&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) cars.splice(k, 1); }
-  for (let k = footCops.length - 1; k >= 0; k--) { const c = footCops[k]; if (c.extra && !c.chase && !c.returnCar && near(c.x, c.y, wx, wy) > 25&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) footCops.splice(k, 1); }
+  for (let k = cars.length - 1; k >= 0; k--) { const c = cars[k]; if (c.extra && !c.pursuit && !c.returning && near(c.x, c.y, wx, wy) > goneAt(30)&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) cars.splice(k, 1); }
+  for (let k = footCops.length - 1; k >= 0; k--) { const c = footCops[k]; if (c.extra && !c.chase && !c.returnCar && near(c.x, c.y, wx, wy) > goneAt(25)&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) footCops.splice(k, 1); }
 }
 // what being caught costs. Paying it settles everything, and the car goes back
 const HEIST_LOOT=new Set(['diamond','orrery','hotelmasterpiece','hotelharbour','hotelstilllife']);

@@ -242,7 +242,7 @@ function settle(p) {
 // A block takes a minute to walk but a game hour lasts 20 seconds, so a routine walked out in full would run hours
 // behind the clock. Only people you can see walk: out of sight they settle instantly, and anyone coming back into
 // the simulated area after a while frozen catches up the same way.
-const SEEN_R = 28, VIS_R = MAXD + 4; // beyond SEEN_R, anyone a building hides from you; beyond VIS_R, anyone at all
+const SEEN_R = 28, visR = () => viewFar() + 4; // beyond SEEN_R, anyone a building hides from you; beyond visR, anyone at all
 // knocked flat by a car going (dx, dy) at speed: thrown a little way along it (unless there's a wall there), down for a
 // few seconds, then up again. Pedestrians and police on foot alike (crime.js holds the officers still while they're down)
 function knockDown(p, dx_, dy_, speed) {
@@ -297,7 +297,7 @@ function stepFlee(p, dt) {
 }
 function backToSidewalk(p) {
   const d = Math.hypot(rel(p.x - px), rel(p.y - py));
-  if (d > VIS_R || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) return settle(p);
+  if (d > visR() || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) return settle(p);
   // the nearest sidewalk line (0.12 / 1.88 into a street, either way), then on from there to its corner
   const line = v => { const b = Math.floor(v / 8) * 8; return [b - 6.12, b + 0.12, b + 1.88, b + 8.12].reduce((m, c) => Math.abs(c - v) < Math.abs(m - v) ? c : m); };
   const lx = line(p.x), ly = line(p.y), at = Math.abs(lx - p.x) < Math.abs(ly - p.y) ? { x: worldCoord(lx), y: p.y } : { x: p.x, y: worldCoord(ly) };
@@ -320,7 +320,7 @@ function stepPeople(dt, t, everywhere = false) {
     if (!everywhere && !p.follow && !simulated(p.x, p.y)) continue;
     if (!everywhere && !p.follow && !(p.talk > 0)) {
       if (p.simT !== undefined && T - p.simT > 2) settle(p);
-      else if (p.goal && !p.hidden) { const d = Math.hypot(rel(p.x - px), rel(p.y - py)); if (d > VIS_R || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) settle(p); } // (never vanishing in plain view)
+      else if (p.goal && !p.hidden) { const d = Math.hypot(rel(p.x - px), rel(p.y - py)); if (d > visR() || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) settle(p); } // (never vanishing in plain view)
       p.simT = T;
     }
     if (p.hooked) continue; // (on the end of your fishing line: fishing.js moves them)

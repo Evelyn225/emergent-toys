@@ -14,7 +14,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -22,6 +22,12 @@ const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
 // the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
 // than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
 const lodTexScale = () => Math.min(1, lodScale());
+// how far you see on a clear day (the View distance slider, in metres: 400 as built), in units
+const viewFar = () => clamp((+settings.viewDist || 400) / 10, MAXD, 120);
+// something that may only go, or be swapped, once it's d away: that much further with a longer view, so not in plain sight
+const goneAt = d => d * viewFar() / MAXD;
+// and with the weather in the way. (Fog's as thick whatever the slider says: only clearer air shows you more)
+const sightNow = () => (MAXD + (viewFar() - MAXD) * (1 - fogAmt)) * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow);
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
@@ -134,6 +140,6 @@ function env(dt) {
 }
 function viewLight() { // how bright it is and how far you see, where you are
   amb = 0.35 + 0.65 * day * (1 - 0.35 * overcast) * (1 - 0.3 * storm) + flash() * 0.9;
-  vis = MAXD * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow) * (typeof telescopeActive === 'function' && telescopeActive() ? TELESCOPE_REACH : 1); // (through a telescope you see further: held-curios.js)
+  vis = typeof telescopeActive === 'function' && telescopeActive() ? MAXD * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow) * TELESCOPE_REACH : sightNow(); // (through a telescope you see further: held-curios.js)
   if (mode === 'room') { amb = (room.light ?? room.def.light) + flash() * 0.1; vis = room.def.vis ?? 40; } // (a shop broken into at night is dark) // a flicker through the windows
 }
