@@ -88,8 +88,13 @@ function patrolStep(c, dt) { // walk to the next corner; there, carry on or turn
   else { c.x = worldCoord(c.x + dx / d * s); c.y = worldCoord(c.y + dy / d * s); c.ph += dt * 4; }
 }
 function copFootClear(c,x,y) {
-  return !map[idx(Math.floor(x),Math.floor(y))]&&!isWater(x,y)&&!cars.some(o=>Math.abs(rel((o.ex??o.x)-x))<.6&&Math.abs(rel((o.ey??o.y)-y))<.6&&carPersonOverlap(o,{x,y})>0);
+  if(map[idx(Math.floor(x),Math.floor(y))])return false;
+  // (what you can't walk through, they can't either; an officer already in among something may walk out of it. c: the officer, or the cruiser they're getting out of)
+  const open=(x,y)=>streetOpen(x,y)&&!machineAt(x,y,.02)&&!(typeof kerbAt==='function'&&kerbAt(x,y,.02))&&!benchAt(x,y,.02);
+  return !isWater(x,y)&&(open(x,y)||c.hx===undefined&&!open(c.x,c.y))&&!cars.some(o=>Math.abs(rel((o.ex??o.x)-x))<.6&&Math.abs(rel((o.ey??o.y)-y))<.6&&carPersonOverlap(o,{x,y})>0);
 }
+// from somebody on foot to the side of a car
+function hullGap(c,p){const rx=rel(p.x-c.x),ry=rel(p.y-c.y),[hl,hw]=carFootprint(c);return Math.hypot(Math.max(0,Math.abs(rx*c.hx+ry*c.hy)-hl),Math.max(0,Math.abs(-rx*c.hy+ry*c.hx)-hw));}
 function cruiserOfficerExit(c){
   for(const side of [1,-1])for(const along of [0,-.18,.18]){
     const x=worldCoord(c.x-c.hy*side*.23+c.hx*along),y=worldCoord(c.y+c.hx*side*.23+c.hy*along);
@@ -106,12 +111,23 @@ function chaseStep(c, tx, ty, dt) { // Approach the suspect while avoiding walls
   }
   const dx=rel(tx-c.x),dy=rel(ty-c.y),d=Math.hypot(dx,dy),step=Math.min(d,(c.burst>T?COP_FOOT_BURST:COP_FOOT_SPEED)*dt);
   if(d<.015)return;
-  const heading=Math.atan2(dy,dx),angles=[0,...[.65,1.25,1.8].flatMap(v=>[v*(c.detourSide||1),-v*(c.detourSide||1)])];
+  footStep(c,tx,ty,step);
+  c.ph += dt * 7;
+}
+// a step towards (tx, ty) on foot, feeling a way round whatever's there; getting nowhere for a second, along the streets
+// instead (pursuitRoute) until that's got them round it
+function footStep(c,tx,ty,step) {
+  const far=near(c.x,c.y,tx,ty),W=c.walkRound||(c.walkRound={best:Infinity,t:T,path:null});
+  if(far<W.best-.05||far>W.best+2){W.best=far;W.t=T;}
+  if(W.path&&(!W.path.length||T>W.until)){W.path=null;W.best=far;W.t=T;}
+  if(!W.path&&T-W.t>1&&far>.3){W.path=pursuitRoute(c,tx,ty);W.until=T+6;}
+  if(W.path?.length){if(near(c.x,c.y,...W.path[0])<.15)W.path.shift();if(W.path.length)[tx,ty]=W.path[0];}
+  const heading=Math.atan2(rel(ty-c.y),rel(tx-c.x)),angles=[0,...[.65,1.25,1.8].flatMap(v=>[v*(c.detourSide||1),-v*(c.detourSide||1)])];
   for(const offset of angles){
     const nx=c.x+Math.cos(heading+offset)*step,ny=c.y+Math.sin(heading+offset)*step;
-    if(copFootClear(c,nx,ny)){c.x=worldCoord(nx);c.y=worldCoord(ny);if(offset)c.detourSide=Math.sign(offset);break;}
+    if(copFootClear(c,nx,ny)){c.x=worldCoord(nx);c.y=worldCoord(ny);if(offset)c.detourSide=Math.sign(offset);return true;}
   }
-  c.ph += dt * 7;
+  return false;
 }
 const roomOpen = (x, y) => x >= 0 && y >= 0 && x < room.W && y < room.H && ROOMW.cell(Math.floor(x), Math.floor(y)) === 0 && !(room.def.block && room.def.block(x, y)) &&
   !room.props.some(p => p.box && !p.walk && p.box.z0 < 1.2 && p.box.z1 > 0.05 && inBox(p.box, x, y, 0.2) || p.bench && Math.hypot(x - p.x, y - p.y) < 0.5);
@@ -456,7 +472,7 @@ function clearWanted() {
     c.merging = null; c.route = null; c.routeT = 0; c.travelA = null; c.pursuitDrive = false;c.backout=c.stuckT=c.contactRecoveryT=0;c.detourGoal=null;
     c.base ||= SERVICES.filter(b => b.kind === 'police').reduce((best, b) => !best || near(b.x, b.y, c.x, c.y) < near(best.x, best.y, c.x, c.y) ? b : best, null);
     c.dest = c.base ? [c.base.x, c.base.lane] : null; c.dropped = false; c.drops = 0;
-    if (c.base) c.base.out = true;
+    if (c.base) { if (bayReady(c.base)) bayTake(c.base); c.base.out = true; }
   }
   for (const c of footCops) if (c.chase) {
     if (c.car && cars.includes(c.car)) { c.chase = false; c.returnCar = c.car; c.returnPathT = 0; }
@@ -509,14 +525,11 @@ function stepReturningPolice(dt) {
     const c = footCops[k], car = c.returnCar;
     if (!car || c.down) continue;
     if (!cars.includes(car)) { c.returnCar = null; backToBeat(c); continue; }
-    if (near(c.x, c.y, car.x, car.y) < 0.2) { footCops.splice(k, 1); continue; }
+    if (near(c.x, c.y, car.x, car.y) < 0.2 || hullGap(car, c) < 0.07) { footCops.splice(k, 1); continue; }
     if ((c.returnPathT -= dt) <= 0) { c.returnPathT = 0.7; c.returnPath = pursuitRoute(c, car.x, car.y); }
-    const goal = c.returnPath?.[0] || [car.x, car.y], d = near(c.x, c.y, ...goal), vx = rel(goal[0] - c.x), vy = rel(goal[1] - c.y), step = Math.min(d, 0.5 * dt);
-    if (d > 1e-5) {
-      const nx = worldCoord(c.x + vx / d * step), ny = worldCoord(c.y + vy / d * step);
-      if (!map[idx(Math.floor(nx), Math.floor(ny))]) { c.x = nx; c.y = ny; c.ph += dt * 4; }
-    }
-    if (d <= step && c.returnPath?.length) c.returnPath.shift();
+    const goal = c.returnPath?.[0] || [car.x, car.y], d = near(c.x, c.y, ...goal), step = Math.min(d, 0.5 * dt);
+    if (d > 1e-5 && footStep(c, ...goal, step)) c.ph += dt * 4;
+    if (near(c.x, c.y, ...goal) < 0.05 && c.returnPath?.length) c.returnPath.shift();
   }
   const [wx, wy] = crimePos();
   for (const c of cars.slice()) if (c.returning && !c.pursuit) {

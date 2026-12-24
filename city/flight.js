@@ -211,7 +211,7 @@ function airCam(dt) {
 // going in: from outside, shaken hard at first, swinging round it and pulling back (a crash), or sinking down to the
 // water's surface beside it as it goes under (a ditching)
 function wreckView(c, T_, dt) {
-  const w = wreckCam, k = w.t / WRECK_T[w.kind], size = T_.heli ? 1 : T_.len, shake = calmFx() ? 0 : Math.max(0, 1 - w.t / 1.2) * 0.05 * size;
+  const w = wreckCam, k = w.t / WRECK_T[w.kind], size = T_.heli ? 1 : T_.len, shake = calmFx() || w.kind !== 'crash' ? 0 : Math.max(0, 1 - w.t / 1.2) * 0.05 * size;
   airCamYaw += dt * (w.kind === 'crash' ? 0.7 : 0.25);
   const back = size * (w.kind === 'crash' ? 1 + k * 1.2 : 1.3), j = () => (Math.random() - 0.5) * shake;
   const cx = worldCoord(c.x - Math.cos(airCamYaw) * back + j()), cy = worldCoord(c.y - Math.sin(airCamYaw) * back + j());

@@ -13,7 +13,7 @@ test('Reduce flashing and motion: police lights and chasing bulbs under 3 flashe
       // flashes a second: how often each colour of the light bar comes on, and how often a chasing sign's pattern steps
       let on=0,was=-1;for(let k=0;k<10000;k++){T=k/1000;const s=strobe();if(s!==-1&&s!==was)on++;was=s;}
       let lightningMax=0,lightningJumps=0,prev=0;bolt={t:0,az:0,d:10,seed:1};for(let k=0;k<2000;k++){T=k/1000;const f=flash();lightningMax=Math.max(lightningMax,f);if(Math.abs(f-prev)>.2)lightningJumps++;prev=f;}bolt=null;
-      mode='walk';room=null;BLASTS.length=0;BLASTS.push({x:px,y:py,z:.1,top:.2,t:100});let shake=0;for(let k=0;k<40;k++){T=100+k*.013;shake=Math.max(shake,Math.abs(blastShake()));}
+      mode='walk';room=null;BLASTS.length=0;BLASTS.push({x:px,y:py,z:.1,top:.2,t:100,inside:true});let shake=0;for(let k=0;k<40;k++){T=100+k*.013;shake=Math.max(shake,Math.abs(blastShake()));}
       let white=0;const real=g.fillRect,seen=[];g.fillRect=function(){seen.push(g.fillStyle);};for(let k=0;k<20;k++){T=100+k*.05;blastOverlay();}g.fillRect=real;BLASTS.length=0;
       for(const s of seen){const m=/rgba\([^)]*,\s*([\d.]+)\)/.exec(s);if(m)white=Math.max(white,+m[1]);}
       return {strobePerSec:on/10,lightningMax:+lightningMax.toFixed(2),lightningJumps,shake,white:+white.toFixed(2)};

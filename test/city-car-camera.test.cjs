@@ -1,6 +1,6 @@
 'use strict';
 // The camera at the wheel (city/car-camera.js, DRIVING_PLAN.md #11): the view widening with speed, the chase cam
-// hanging back and swinging out in turns, shake from kerbs and crashes, and V going round to the bumper cam.
+// hanging back and swinging out in turns, no shake from kerbs or crashes, and V going round to the bumper cam.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadCity } = require('./helpers/load-city.cjs');
@@ -48,29 +48,21 @@ test('behind the car: it hangs back pulling away, closes up braking, and swings 
   assert.ok(Math.abs(right) <= 0.12 + 1e-9, 'never more than its limit');
 });
 
-test('kerbs and crashes shake the view; it settles; none with calm effects on', () => {
+test('nothing on the road shakes the view: a kerb or a crash is only felt in the controller', () => {
   const { ev } = loadCity(); setup(ev);
-  ev("camRun('car', 1, () => ({}), 0.2)");
-  assert.ok(json(ev, 'carCam.shake') < 0.01, 'a smooth road: still');
-  // a kerb: the body's heave speed jumps
-  ev("me.susp = { h: 0, hv: 0, p: 0, pv: 0, r: 0, rv: 0, zh: 0, t: T }; stepCarCam(1 / 60); me.susp.hv = 0.3; me.susp.t = T; stepCarCam(1 / 60)");
-  const kerb = json(ev, 'carCam.shake');
-  assert.ok(kerb > 0.3, `a kerb shakes it: ${kerb}`);
-  const sh = json(ev, '[carCamShake(), (T += 0.013, carCamShake())]');
-  assert.ok(sh.some(s => Math.abs(s[0]) > 0.003) && sh.some(s => Math.abs(s[1]) > 0.001), `up and down, side to side: ${JSON.stringify(sh)}`);
-  ev("me.susp = null; for (let k = 0; k < 60; k++) { T += 1 / 60; stepCarCam(1 / 60); }");
-  assert.ok(json(ev, 'carCam.shake') < 0.01, 'a second later it has settled');
-  // a crash into another car (carImpulse), the harder the more
-  const crash = v => json(ev, `(carCam.shake = 0, Object.assign(me, { x: 0, y: 0, v: ${v}, travelA: 0, yawV: 0 }),
-    carImpulse(me, { kind: 'car', type: 'car', x: 0.5, y: 0, ex: 0.5, ey: 0, hx: 1, hy: 0, v: 0, travelA: 0, yawV: 0 }, 0, 0, 1, 0, 1, 0), carCam.shake)`);
-  const soft = crash(0.6), hard = crash(3);
-  assert.ok(soft > 0.1 && hard > soft, `crashes shake it: ${soft}, ${hard}`);
-  ev('settings.calmFx = true');
-  assert.deepEqual(json(ev, 'carCamShake()'), [0, 0], 'calm effects: no shake');
-  // someone else's crash doesn't shake your view
-  ev('settings.calmFx = false; carCam.shake = 0');
-  ev("carImpulse({ kind: 'car', type: 'car', x: 9, y: 9, v: 3, travelA: 0, yawV: 0 }, { kind: 'car', type: 'car', x: 9.5, y: 9, ex: 9.5, ey: 9, hx: 1, hy: 0, v: 0, travelA: 0, yawV: 0 }, 9, 9, 1, 0, 1, 0)");
-  assert.equal(json(ev, 'carCam.shake'), 0);
+  assert.equal(ev("typeof carCamShake"), 'undefined');
+  ev("var felt = []; carRumbleKick = h => felt.push(h); third = false; camRun('car', 1, () => ({}), 0.2)");
+  const before = json(ev, 'carCam');
+  ev(`Object.assign(me, { x: 0, y: 0, v: 3, travelA: 0, yawV: 0 });
+    carImpulse(me, { kind: 'car', type: 'car', x: 0.5, y: 0, ex: 0.5, ey: 0, hx: 1, hy: 0, v: 0, travelA: 0, yawV: 0 }, 0, 0, 1, 0, 1, 0)`);
+  assert.deepEqual(json(ev, 'carCam'), before);
+  assert.ok(json(ev, 'felt')[0] > 1, 'the controller still thumps');
+  // the driving seat: a kerb's jolt reaches the picture as a slow rise, not a jump
+  const rise = json(ev, `(() => { settings.calmFx = false; chaseOn = false; const s = me.susp = { h: 0, hv: 0, p: 0, pv: 0, r: 0, rv: 0, zh: 0, t: T }, at = () => { s.t = T; return carRide(100); };
+    at(); s.h = .02; s.p = .05; T += 1 / 60; const first = at(); for (let k = 0; k < 120; k++) { T += 1 / 60; at(); } const last = at(); chaseOn = true; return { first, last, chase: at() }; })()`);
+  assert.ok(Math.abs(rise.first[0]) < .002 && Math.abs(rise.first[1]) < .5, JSON.stringify(rise));
+  assert.ok(rise.last[0] > .015 && rise.last[1] < -4, 'and gets there: ' + JSON.stringify(rise));
+  assert.deepEqual(rise.chase, [0, 0], 'behind the car, not at all');
 });
 
 test('V at the wheel: behind it, the driver\'s seat, the bumper and round again; in a cab only the first two', () => {

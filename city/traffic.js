@@ -222,14 +222,14 @@ function pursuitRoute(c, tx, ty) {
   const first = idx(Math.floor(c.x), Math.floor(c.y)), last = idx(Math.floor(tx), Math.floor(ty)), prev = new Map([[first, first]]), queue = [first];
   const blocked = new Set(cars.filter(o => o !== c && o !== me && o.parked && near(c.x, c.y, o.ex, o.ey) < 24).map(o => idx(Math.floor(o.ex), Math.floor(o.ey))));
   if (me && me !== c && me.parked) blocked.add(idx(Math.floor(me.ex), Math.floor(me.ey)));
-  let best = first, bestDist = Infinity;
+  let best = first, bestDist = Infinity; waysLeft = WAYS_NEW;
   for (let k = 0; k < queue.length && k < 1800; k++) {
     const cell = queue[k], x = cell % N, y = Math.floor(cell / N), dist = Math.hypot(rel(x + 0.5 - tx), rel(y + 0.5 - ty));
     if (dist < bestDist) { bestDist = dist; best = cell; }
     if (cell === last) break;
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = idx(x + ox, y + oy), nx = next % N + 0.5, ny = Math.floor(next / N) + 0.5;
-      if (prev.has(next) || map[next] || blocked.has(next) || Math.hypot(rel(nx - c.x), rel(ny - c.y)) > 24 || isWater(nx, ny)) continue;
+      if (prev.has(next) || map[next] || blocked.has(next) || Math.hypot(rel(nx - c.x), rel(ny - c.y)) > 24 || isWater(nx, ny) || wayBlocked(cell, ox, oy)) continue;
       prev.set(next, cell); queue.push(next);
     }
   }
@@ -282,7 +282,7 @@ function steerCruiser(c, tx, ty, speed, dt, arrive = true, next = null) {
   const sx = Math.cos(c.travelA) * step / samples, sy = Math.sin(c.travelA) * step / samples;
   for (let k = 1; k <= samples; k++) {
     const ha = oldAngle + (angle - oldAngle) * k / samples, nhx = Math.cos(ha), nhy = Math.sin(ha), nx = worldCoord(c.x + sx), ny = worldCoord(c.y + sy);
-    if (!carBodyClear(nx, ny, nhx, nhy, ...carFootprint(c)) || isWater(nx, ny)) { c.v = 0; c.yawV = 0; c.travelA = oldAngle; c.routeT = 0; break; }
+    if (!cruiserSpotClear(c, nx, ny, nhx, nhy) || isWater(nx, ny)) { c.v = 0; c.yawV = 0; c.travelA = oldAngle; c.routeT = 0; break; }
     const other = (c.near || cars).find(o => o !== c && carContact(c, o, nx, ny, nhx, nhy));
     if (other) {
       const hit = carContact(c, other, nx, ny, nhx, nhy);
@@ -369,6 +369,31 @@ function stepLooseCar(c, dt) {
     else c.parked = true; // (a wreck, or a parked one knocked along: it stays where it stopped, not back into the traffic)
   }
 }
+// what stands in the street and stops your car (main.js free: walls and fences, planters, booths, barriers, monuments,
+// parked aircraft) as well as the buildings. The police chasing you used to look only at the buildings
+function streetOpen(x, y, pad = .03) {
+  const z = typeof walkGround === 'function' ? walkGround(x, y) : 0;
+  return !winterShopBlocked(x, y) && !roadBridgeRailAt(x, y, z) && !solidAt(x, y, pad) && !fairBlocked(x, y, pad) && !airportBlocked(x, y, pad) && !aircraftAt(x, y, pad)
+    && !architectureBlocked(x, y, pad) && !landmarkBlocked(x, y, pad) && !streetSceneBlocked(x, y, pad, z) && !islandSightBlocked(x, y, z) && Math.hypot(rel(x - LIGHTHOUSE.x), rel(y - LIGHTHOUSE.y)) > LIGHTHOUSE.r;
+}
+// a cruiser at (x, y): its body clear, and nothing standing where its leading bumper is (way -1: its back one). Already
+// in among something (put there, or knocked into it), it may move as it could before
+function cruiserSpotClear(c, x, y, hx, hy, way = 1) {
+  const [hl, hw] = carFootprint(c);
+  if (!carBodyClear(x, y, hx, hy, hl, hw)) return false;
+  const open = (x, y, hx, hy) => [-.75, 0, .75].every(k => streetOpen(x + hx * hl * way - hy * hw * k, y + hy * hl * way + hx * hw * k, .01));
+  return open(x, y, hx, hy) || !open(c.x, c.y, c.hx, c.hy);
+}
+// can a car not get from the middle of `cell` to the middle of the one next to it (ox, oy)? Remembered: nothing it looks at moves.
+// Only so many are looked at for one route (WAYS_NEW): the nearest, the rest taken as open till the next, half a second on
+const waysBlocked = new Map(), WAYS_NEW = 120;
+let waysLeft = 0;
+function wayBlocked(cell, ox, oy) {
+  const x = cell % N, y = Math.floor(cell / N), key = ox + oy > 0 ? cell * 2 + (oy ? 1 : 0) : idx(x + ox, y + oy) * 2 + (oy ? 1 : 0);
+  let b = waysBlocked.get(key);
+  if (b === undefined) { if (waysLeft-- <= 0) return false; b = false; for (let k = 0; k <= 4 && !b; k++) b = !streetOpen(worldCoord(x + .5 + ox * k / 4), worldCoord(y + .5 + oy * k / 4), .1); waysBlocked.set(key, b); }
+  return b;
+}
 function cruiserLineClear(c, tx, ty) {
   if (!lineOfSight(c.x, c.y, tx, ty)) return false;
   const vx = rel(tx - c.x), vy = rel(ty - c.y), distance = Math.hypot(vx, vy);
@@ -377,7 +402,7 @@ function cruiserLineClear(c, tx, ty) {
   const parked = cars.filter(o => o !== c && o.parked && near(c.x, c.y, o.ex, o.ey) < distance + 0.6);
   for (let k = 0; k <= steps; k++) {
     const x = c.x + vx * k / steps, y = c.y + vy * k / steps;
-    if (!carBodyClear(x, y, hx, hy) || isWater(x, y)) return false;
+    if (!carBodyClear(x, y, hx, hy) || isWater(x, y) || !streetOpen(x, y, .1)) return false;
     if (parked.some(o => carContact(c, o, x, y, hx, hy))) return false;
   }
   return true;
@@ -388,7 +413,7 @@ function stepPursuitCar(c, dt) {
   if(c.backout>0){
     c.backout=Math.max(0,c.backout-dt);
     const x=worldCoord(c.x-c.hx*.45*dt),y=worldCoord(c.y-c.hy*.45*dt);
-    if(carBodyClear(x,y,c.hx,c.hy,...carFootprint(c))&&!isWater(x,y)&&!cars.some(o=>o!==c&&carContact(c,o,x,y,c.hx,c.hy))){c.x=x;c.y=y;}
+    if(cruiserSpotClear(c,x,y,c.hx,c.hy,-1)&&!isWater(x,y)&&!cars.some(o=>o!==c&&carContact(c,o,x,y,c.hx,c.hy))){c.x=x;c.y=y;}
     c.ex=c.x;c.ey=c.y;c.v=0;c.routeT=0;return;
   }
   let [tx, ty] = c.dest, distance = Math.hypot(rel(tx - c.x), rel(ty - c.y));
@@ -419,7 +444,7 @@ function stepPursuitCar(c, dt) {
     c.stuckT=0;c.backout=.45;c.routeT=0;
     for(const side of [c.detourSide||1,-(c.detourSide||1)]){
       const x=worldCoord(c.x+c.hx*.8-c.hy*side*.55),y=worldCoord(c.y+c.hy*.8+c.hx*side*.55);
-      if(carBodyClear(x,y,c.hx,c.hy,...carFootprint(c))&&!isWater(x,y)){c.detourGoal=[x,y];c.detourUntil=T+2;c.detourSide=-side;break;}
+      if(cruiserSpotClear(c,x,y,c.hx,c.hy)&&!isWater(x,y)){c.detourGoal=[x,y];c.detourUntil=T+2;c.detourSide=-side;break;}
     }
   }
 }
@@ -548,7 +573,7 @@ const code = c => c.ev && c.mine ? !!(c.player && c.siren) : !c.returning && c.s
 const lightsOn_ = c => !c.returning && c.state !== 'back' && (code(c) || c.state === 'scene');
 const BASE_R = 50; // a station further away than this (500m) doesn't send the call; one comes in from off-screen
 let evTimer = 45;
-const nearestBase = (kind, free) => SERVICES.filter(b => b.kind === kind && (!free || !b.out))
+const nearestBase = (kind, free) => SERVICES.filter(b => b.kind === kind && (!free || !b.out || bayReady(b)))
   .reduce((best, b) => { const d = Math.hypot(rel(b.x - px), rel(b.y - py)); return d < best[1] ? [b, d] : best; }, [null, Infinity]);
 function spawnEmergency(kind = pick(['amb', 'amb', 'fire', 'police']), at = null, fireIncident = null) {
   let scene = at; // somewhere on a street a few blocks from you, so you'll see it go by or pull up (or where it's needed)
@@ -566,7 +591,7 @@ function spawnEmergency(kind = pick(['amb', 'amb', 'fire', 'police']), at = null
   }
   const [base, bd] = nearestBase(kind, true), props = { kind, body: EV_BODY[kind], ev: true, state: 'out', cruise: 2.1, dest: scene, born: T, fireIncident };
   if (base && bd < BASE_R) { // out of the station, westbound from the kerb
-    base.out = true;
+    bayTake(base);
     return addCar({ ...props, x: base.x, y: base.lane, hx: -1, hy: 0, base });
   }
   for (let tries = 0; tries < 200; tries++) { // no station near: it comes in from a few blocks away
@@ -590,7 +615,7 @@ function endCall(c) { // parked at its station again (or just gone, if it came f
 }
 function stepEmergency(dt) {
   for (const c of cars.slice()) {
-    if (!c.ev || c.remote || c.mine || c.pursuit || c.returning || c.waitingCrew) continue; // crime.js owns the crew and return trip during a pursuit; a stolen one is yours
+    if (!c.ev || c.remote || c.mine || c.bay || c.pursuit || c.returning || c.waitingCrew) continue; // crime.js owns the crew and return trip during a pursuit; a stolen one is yours
     if (c.home) { endCall(c); continue; }
     const far = Math.hypot(rel(c.x - px), rel(c.y - py));
     if (c.state === 'scene' && T > c.until && !fireActive(c.fireIncident)) { c.state = 'back'; c.cruise = 1.3; c.dest = c.base ? [c.base.x, c.base.lane] : null; c.born = T; }
@@ -598,20 +623,20 @@ function stepEmergency(dt) {
     if (far > simR() * 0.8 && (c.state === 'back' || T - c.born > 90)) endCall(c);
     else if (c.state === 'back' && !c.base && far > goneAt(30)) endCall(c);
   }
-  if ((typeof netEmergencyAuthority!=='function'||netEmergencyAuthority()) && !cars.some(c => c.ev && c.state === 'out') && cars.filter(c => c.ev && !c.mine).length < 3 && (evTimer -= dt) < 0) {
+  if ((typeof netEmergencyAuthority!=='function'||netEmergencyAuthority()) && !cars.some(c => c.ev && c.state === 'out') && cars.filter(c => c.ev && !c.mine && !c.bay).length < 3 && (evTimer -= dt) < 0) {
     spawnEmergency(); evTimer = 60 + Math.random() * 90;
   }
 }
 
-// on foot, a car left at the kerb (yours, or one somebody abandoned) and the emergency vehicles waiting outside their
-// stations are solid: walk round them. (Traffic that's moving, or only stopped at the lights, you dodge yourself)
+// on foot, every car is solid, and so are the emergency vehicles waiting outside their stations: walk round them. (One
+// that drives into you: car-hits-you.js. From inside one's outline any way out of it is open)
 function parkedCarAt(x, y, pad) {
-  const inCar = (cx, cy, hx, hy, kind) => {
-    const [hl, hw] = VEHICLES[kind] || VEHICLES.car, qx = rel(x - cx), qy = rel(y - cy);
-    return Math.abs(qx * hx + qy * hy) < hl + pad && Math.abs(-qx * hy + qy * hx) < hw + pad;
+  const inCar = (cx, cy, hx, hy, c) => {
+    const [hl, hw] = vehicleDims(c), at = (qx, qy) => Math.min(hl + pad - Math.abs(qx * hx + qy * hy), hw + pad - Math.abs(-qx * hy + qy * hx)), deep = at(rel(x - cx), rel(y - cy));
+    return deep > 0 && deep > Math.max(0, at(rel(px - cx), rel(py - cy))) - 1e-9;
   };
-  for (const c of cars) if ((c.parked || gasFilling(c)) && !c.player && Math.abs(rel(c.ex - x)) < 0.6 && Math.abs(rel(c.ey - y)) < 0.6 && inCar(c.ex, c.ey, c.hx, c.hy, c.kind)) return true;
-  for (const b of SERVICES) if (!b.out && Math.abs(rel(b.x - x)) < 0.6 && Math.abs(rel(b.y - y)) < 0.6 && inCar(b.x, b.y, -1, 0, b.kind)) return true;
+  for (const c of cars) if (!c.player && !c.remote && !c.hidden && !c.flying && Math.abs(rel(c.ex - x)) < 0.6 && Math.abs(rel(c.ey - y)) < 0.6 && inCar(c.ex, c.ey, c.hx, c.hy, c)) return true;
+  for (const b of SERVICES) if (!b.out && Math.abs(rel(b.x - x)) < 0.6 && Math.abs(rel(b.y - y)) < 0.6 && inCar(b.x, b.y, -1, 0, b)) return true;
   return false;
 }
 
@@ -622,7 +647,7 @@ function stepTraffic(dt, t, everywhere = false) {
   stepPeople(dt, t, everywhere);
   for (let k = cars.length - 1; k >= 0; k--) { // left behind: back into the traffic, mended; a wreck's towed away
     const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
-    if(c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
+    if(c.bay||c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
     if (c.ev && c.mine && !c.player && c.parked && d > goneAt(45)) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
       c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
@@ -632,6 +657,7 @@ function stepTraffic(dt, t, everywhere = false) {
     if ((c.wrecked || c.fireT != null) && d > goneAt(30)) cars.splice(k, 1);
     else if (d > goneAt(45) && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
   }
+  stepStationBays(); // (the vehicles parked outside the stations: station-bays.js)
   stepEmergency(dt);
   fillGrid(carGrid, cars, 'ex', 'ey'); fillGrid(pplGrid, people, 'x', 'y');
   // a car crossing our path sideways is long (0.45), one in line with us is narrow (0.2). Around an emergency vehicle
@@ -675,7 +701,10 @@ function stepTraffic(dt, t, everywhere = false) {
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
     if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4);
     for (const m of nearby(pplGrid, c.ex, c.ey, nearPeople)) if (!m.hidden) room_ = Math.min(room_, ahead(c, m.x, m.y, 0.12) - 0.35);
-    if (c.pursuit) room_ = Infinity; // dispatch and pursuit do not queue behind ordinary traffic or pedestrians
+    if (c.pursuit) { // dispatch and pursuit do not queue behind ordinary traffic or pedestrians: they drive round it, not through it
+      if (c.dest && room_ < 0.5) { c.pursuitDrive = true; continue; }
+      room_ = Infinity;
+    }
 
     const vert = c.hx === 0, along = vert ? c.y : c.x, dir = c.hx + c.hy;
     const line = worldCoord(((dir > 0 ? c.B : c.B + 2) - along) * dir);

@@ -218,9 +218,9 @@ Status:
   The view widens with speed from 22 km/h to all of it at 150 (14 degrees behind, 9 in the seat, 16 on the bumper),
   eased in. Behind the car the camera hangs back up to 0.16 of a cell pulling away and closes up to 0.12 braking,
   and in a turn it's thrown out up to 0.12 to the outside and aims back at a spot just ahead of the car, so the view
-  swings into the bend (less of it when a wall's pulled it in). Shake: from the body's heave speed jumping (kerbs,
-  potholes, landings: suspensionStep) and from a crash's closing speed (carImpulse, the walls in main.js), up and
-  down and a little side to side, gone in under a second; none with calm effects on. The chase cam doesn't roll (the
+  swings into the bend (less of it when a wall's pulled it in). Nothing shakes it (asked for in
+  play): kerbs and crashes are only felt in the controller, the driving seat rises and dips slowly, and the picture
+  jolts only when your own car or aircraft blows up with you in it. The chase cam doesn't roll (the
   lean is the swing and aim); the driving seat does (view-roll.js).
   Done since: the chase cam pulls in past lamp posts, traffic lights, tree trunks and the el's pillars behind the car
   as well as walls (`chasePostBack` in car-camera.js), quickly coming in, never inside one, and easing back out over

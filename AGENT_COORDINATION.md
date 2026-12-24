@@ -190,6 +190,13 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **Views through windows and faces up close:** `homeCityView` (`rooms.js`) finds the buildings; `viewGround` and `viewSky`
   (`window-view.js`) paint the rest. The sky's colour and clouds are `skyFill` (`city-render.js`), shared with outdoors. An
   animal or plant look with `fine = true` is cast finer up close, like people.
+- **Street hits (parked emergency vehicles, cars against you on foot, police and solid things):**
+  `city/station-bays.js` (pure, after traffic.js) puts the vehicle outside a station among `cars` (`c.bay`, `b.real`)
+  while something on wheels is near; test `!b.out || bayReady(b)` for "it's at home" and call `bayTake(b)` before
+  sending it anywhere. `city/car-hits-you.js` (dom) runs after `stepTraffic` in main.js. `parkedCarAt` now covers every
+  car. Police movement goes through `streetOpen` / `cruiserSpotClear` (traffic.js) and `footStep` (crime.js): add new
+  street obstacles to `streetOpen` as well as to main.js `free`. `carLightsGather` (vehicle-parts.js) runs in render.js
+  before `gridCity`, so car light pools are never a frame behind. No screen shake: `BLASTS[].inside` is the only cause.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

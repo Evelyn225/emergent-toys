@@ -372,11 +372,12 @@ function render(dt,sceneOnly=false,mask=null) {
   const bob = city && !freecam ? carRide(projY) : [0, 0]; eye += bob[0]; // (in a car, on its springs: vehicle-physics.js)
   const horRow = (rows >> 1) + pitch * rows + bob[1];
   if (!sceneOnly) smoothAim(horRow); // (the scene's drawn whole cells round and up; the shader slides it the rest: smooth-view.js)
-  hor = (horRow | 0) + (city ? blastShake() : 0); // (a car going up beside you: damage-fx.js)
+  hor = (horRow | 0) + (city ? blastShake() : 0); // (your car going up with you in it: damage-fx.js)
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
   GRID.drawn = null;
+  if (city) carLightsGather(); // (the cars' lights where they are now, before the road they fall on is painted: vehicle-parts.js)
   if (!mask && !sceneOnly) gridCity(); else gridColumns(W, city, 0, cols, mask); // (shared out between CPU cores if it can be: render-workers.js)
   if (city) { sunMoon(); lightning(); }
   if (!GRID.drawn) ZBG.set(ZB); // (with some of a room's furniture in already, that's been done: render-furniture.js) sprites draw characters over whatever background was there, so backgrounds keep this depth for fog

@@ -2,7 +2,7 @@
 // A car going up (damage-fx.js carBang): a fireball in the scene that burns down to flames on the wreck, burning bits
 // thrown out, a flash and a jolt close by, and real damage if you're beside it, none from across the street.
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url'),{chromium}=require('playwright');
-test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if you are beside it',async()=>{
+test('a car blast: a fireball, debris and a flash, the view jolting only if you were in it, and it hurts you if you are beside it',async()=>{
   const browser=await chromium.launch();
   try{
     const p=await browser.newPage({viewport:{width:1170,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
@@ -18,6 +18,7 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
       for(const o of [near,hit,apart])cars.splice(cars.indexOf(o),1); // (out of the picture: the one alight has flames of its own)
       c.wrecked=true;const close=100-needs.health;
       const shake=[];for(let k=0;k<8;k++){T+=.013;shake.push(blastShake());}
+      BLASTS.at(-1).inside=true;const inside=[];for(let k=0;k<8;k++){T+=.013;inside.push(blastShake());}BLASTS.at(-1).inside=false;
       T=BLASTS.at(-1).t+.1;render(0);const ball=fire();
       const debris=PARTS.filter(p=>p.kind==='debris').length;
       stepParticles(3);const landed=PARTS.filter(p=>p.kind==='debris'&&p.z<=p.ground).length;
@@ -25,13 +26,14 @@ test('a car blast: a fireball, debris, a flash and a jolt, and it hurts you if y
       T=BLASTS.at(-1).t+12;render(0);const out=fire(),left=BLASTS.length;
       // across the street (20 m): nothing
       const d=addCar({kind:'car',type:'car',body:RED,x:worldCoord(base.x+3),y:base.y,hx:1,hy:0,parked:true});needs.health=100;px=worldCoord(d.x-2);py=d.y;carBang(d);d.wrecked=true;
-      return {cars:cars_,before,close,shake:Math.max(...shake.map(Math.abs)),ball,debris,landed,flames,out,left,far:100-needs.health};
+      const far=100-needs.health,own=addCar({kind:'car',type:'car',body:RED,x:base.x,y:base.y,hx:1,hy:0,player:true});me=own;mode='drive';px=own.x;py=own.y;carBang(own);const mine=BLASTS.at(-1).inside&&mode==='walk'&&!BLASTS.at(-2)?.inside;
+      return {cars:cars_,before,close,shake:Math.max(...shake.map(Math.abs)),inside:Math.max(...inside.map(Math.abs)),mine,ball,debris,landed,flames,out,left,far};
     });
     assert.ok(r.cars.near>=25&&r.cars.near<60&&r.cars.alarm,`a car 4m off is dented and its alarm goes (${JSON.stringify(r.cars)})`);
     assert.equal(r.cars.hit,0,'a car already badly hit catches fire');
     assert.equal(r.cars.apart,0,'15m off: untouched');
     assert.ok(r.close>=30&&r.close<=60,`4 m off: hurt badly (${r.close})`);
-    assert.ok(r.shake>=1,`the view jolts (${r.shake} rows)`);
+    assert.equal(r.shake,0,'beside it, the view stays still');assert.ok(r.inside>=1,`in it, the view jolts (${r.inside} rows)`);assert.equal(r.mine,true,'your own car going up with you in it');
     assert.ok(r.ball>r.before+200,`a fireball fills the view (${r.before} -> ${r.ball} fire cells)`);
     assert.ok(r.debris>=50&&r.landed>=10,`bits thrown out and lying in the street (${r.debris}, ${r.landed} down)`);
     assert.ok(r.flames>r.before&&r.flames<r.ball,`flames on the wreck after the ball (${r.flames})`);
