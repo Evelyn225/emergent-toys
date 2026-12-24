@@ -27219,29 +27219,40 @@ function lighthouseWall(i, u, uStep, z, d, mx, my, L) {
   const row = Math.floor(z * 3), joint = fract(z * 3) < 0.08 || fract(u * 1.5 + (row & 1) * 0.5) < 0.04;
   return set(i, joint ? (fract(z * 3) < 0.08 ? '_' : '|') : ' ', C(GRAY, L * 0.6)), true;
 }
-// the lighthouse's lens: a beehive of glass prisms in a brass frame on its iron pedestal, blazing on the sides the beams leave by
-const LENS_SHAPE = [[.9, .34], [1.05, .43], [1.25, .49], [1.42, .5], [1.6, .47], [1.8, .37], [1.92, .24]];
+// the lighthouse's lens: a straight-sided drum of clear glass, stepped prisms above and below a plain band you can see the
+// lamp through, in an iron frame on an iron pedestal; it blazes on the sides the beams leave by
+const LENS = { r: .4, z0: .92, lo: 1.24, hi: 1.52, z1: 1.86, step: .085 };
+const lensTier = (z0, z1, up) => { // one stack of prisms: each juts out at its foot (up) or its head, the stack drawing in a little away from the band
+  const n = Math.round((z1 - z0) / LENS.step), h = (z1 - z0) / n, out = [];
+  for (let k = 0; k < n; k++) { const far = (up ? k + 1 : n - k) / n, r = LENS.r - far * .05, z = z0 + k * h; out.push([z, up ? r : r - .035], [z + h * .98, up ? r - .035 : r]); }
+  return out;
+};
+const LENS_TIERS = [lensTier(LENS.z0 + .03, LENS.lo, false), lensTier(LENS.hi, LENS.z1, true)];
+const lensIron = (i, t, L) => solidCell(i, GRAY, 1.3 + L * .55 * coveLight(HIT.nx ?? 0, HIT.ny ?? 0, HIT.nz ?? 1));
 const LIGHTHOUSE_LENS = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
-  coveLathe(vx, vy, 0, [[0, 0], [0, .42], [.08, .42], [.12, .26], [.62, .26], [.68, .4], [.84, .4], [.9, .34], [.9, 0]], (i, t, L) => {
-    const w = HIT.w, k = coveLight(HIT.nx, HIT.ny, HIT.nz);
-    return w > .66 ? solidCell(i, YEL, 3 + L * .8 * k) : solidCell(i, GREEN, 1.6 + L * .5 * k - (Math.abs(w - .37) < .015 ? .8 : 0)); // green ironwork, a brass collar
+  const lit = beamLit(), beam = () => lit * clamp(1 - beamOff(Math.atan2(HIT.ny, HIT.nx)) / .75, 0, 1);
+  coveLathe(vx, vy, 0, [[0, 0], [0, .4], [.07, .4], [.1, .2], [.74, .2], [.8, .42], [.92, .42], [.92, 0]], (i, t, L) => HIT.w > .77 ? lensIron(i, t, L) : solidCell(i, GREEN, 1.4 + L * .5 * coveLight(HIT.nx, HIT.ny, HIT.nz))); // the pedestal, painted green, and the iron table it turns on
+  coveLathe(vx, vy, 1.86, [[0, 0], [0, .33], [.05, .33], [.09, .12], [.16, .12], [.16, 0]], lensIron); // a flat cap, its vent
+  drum(vx, vy, .05, .92, 1.27, (i, t, L) => solidCell(i, GRAY, 2 + L * .4)); // the lamp inside, on its stand
+  dot(vx, vy, 1.38, .1, i => solidCell(i, WHITE, lit > .2 ? 15 : HIT.nz > .3 ? 9 : 6));
+  LENS_TIERS.forEach((tier, up) => coveLathe(vx, vy, 0, tier, (i, t, L) => { // each prism bright along the edge that juts out, dark in the step under it
+    const on = beam(), z0 = tier[0][0], h = tier[2][0] - z0, q = fract((HIT.w - z0) / h), out = up ? 1 - q : q, fine = clamp(h * projY / t / 3 - .6, 0, 1);
+    const side = .75 + .25 * coveLight(HIT.nx, HIT.ny, 0), step = (out > .72 ? 2.6 : out < .22 ? -2.2 : 0) * fine;
+    return solidCell(i, out < .22 && fine > .5 && on < .3 ? GRAY : WHITE, Math.min(15, (3.4 + L * .3) * side + step + lit * 1.5 + on * 9));
+  }));
+  coveLathe(vx, vy, 0, [[LENS.lo, LENS.r], [LENS.hi, LENS.r]], (i, t, L) => { // the plain band: clear, but for a streak of light down it
+    const on = beam(), g = fract(Math.atan2(HIT.ny, HIT.nx) / TAU * 6 + .35);
+    if (on > .12) return solidCell(i, WHITE, 5 + on * 10);
+    return g < .07 || g > .12 && g < .15 ? solidCell(i, WHITE, 5 + L * .5) : false;
   });
-  const lit = beamLit();
-  coveLathe(vx, vy, 0, LENS_SHAPE, (i, t, L) => {
-    const ang = Math.atan2(HIT.ny, HIT.nx), w = HIT.w, on = lit * clamp(1 - beamOff(ang) / .75, 0, 1), fp = t / projX;
-    const rib = Math.abs(fract(ang / TAU * 8) - .5) * TAU / 8 * .48;
-    if (rib < Math.max(.016, fp * .5) || w < .94 || w > 1.88 || Math.abs(w - 1.2) < .014 || Math.abs(w - 1.64) < .014) return solidCell(i, YEL, 3.5 + L * .7 * coveLight(HIT.nx, HIT.ny, HIT.nz) + on * 4); // the brass
-    const bull = Math.hypot(w - 1.42, (rib - .19) * .9), ring = fp < .03 ? fract((w > 1.2 && w < 1.64 ? bull : w) / .062) : .5; // a bull's eye in each middle panel, plain prisms above and below
-    const glass = 2.5 + L * .45 + (ring - .35) * 4;
-    return on > .25 ? solidCell(i, on > .6 ? WHITE : YEL, 7 + on * 7 + (ring - .5) * 2) : solidCell(i, bull < .05 ? WARM : ring > .72 ? WHITE : CYAN, glass + (bull < .05 ? 4 : 0));
-  });
-  coveLathe(vx, vy, 1.92, [[0, .27], [.03, .27], [.1, .15], [.13, .05], [.2, .05], [.22, 0]], (i, t, L) => solidCell(i, YEL, 3 + L * .8 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
+  for (const z of [LENS.lo, LENS.hi]) coveLathe(vx, vy, 0, [[z - .014, LENS.r + .012], [z + .014, LENS.r + .012]], lensIron);
+  for (let k = 0; k < 6; k++) { const c = Math.cos(k * TAU / 6 + .2) * (LENS.r + .012), e = Math.sin(k * TAU / 6 + .2) * (LENS.r + .012); coveTube(vx + c, vy + e, LENS.z0, vx + c, vy + e, LENS.z1, .014, GRAY); }
 }, [.5, .5, 1.9]);
 function lampRoomWall(i, u, uStep, z, d, mx, my, L) {
   if(room.exterior&&z>.95&&z<2.45&&fract(u*1.2)>.05){homeView(i,u,z,mx===0?'west':mx===room.W-1?'east':my===0?'north':'south');return true;}
   const fp = Math.max(uStep, d / projY);
-  if (z < 0.9 || z > 2.5) { // ironwork below and above the glass: riveted plates, a brass rail along the sill
-    if (z < 0.9 && z > 0.83) return solidCell(i, YEL, 4 + L * .5);
+  if (z < 0.9 || z > 2.5) { // ironwork below and above the glass: riveted plates, a plain rail along the sill
+    if (z < 0.9 && z > 0.83) return solidCell(i, GRAY, 4 + L * .4);
     return solidCell(i, GRAY, 2.2 + L * .25 - coveGroove(u, .83, .03, fp) * 1.2 - (Math.abs(z - .12) < .03 ? 1 : 0));
   }
   if (fract(u * 1.2) < 0.05) return solidCell(i, GRAY, 2.4 + L * .2); // the mullions
