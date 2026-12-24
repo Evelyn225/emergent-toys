@@ -11,8 +11,10 @@ function beachSpots() {
     return [x - hash(k, 1, 2001) * .25, y];
   }));
 }
+const giftsNear = () => px > 640; // (out by those two islands: nobody else needs them lying about)
+function giftsClear() { for (let k = dropped.length - 1; k >= 0; k--) if (dropped[k].gift) dropped.splice(k, 1); giftsLaid = false; }
 function giftsLay() { // put out whatever there is, afresh
-  for (let k = dropped.length - 1; k >= 0; k--) if (dropped[k].gift) dropped.splice(k, 1);
+  giftsClear();
   const lay = (e, x, y) => dropped.push({ ...JSON.parse(JSON.stringify(e.it)), x, y, at: '', z: outdoorGroundHeight(x, y), gift: e });
   for (const e of beach.here) lay(e, ...beachSpots()[e.spot]);
   roost.gifts.forEach((e, k) => lay(e, ROOST.sign[0] - .32 + (k % 3) * .16, ROOST.sign[1] + .22 + Math.floor(k / 3) * .16));
@@ -40,7 +42,7 @@ function stepIslandGifts(dt) {
     if (took.length) say(`The tide's had your ${ITEMS[took[0]].name}.`, 4);
   }
   if (roost.day !== day) { roostMorning(day); giftsLaid = false; }
-  if (!giftsLaid) giftsLay();
+  if (mode !== 'room') { if (!giftsNear()) { if (giftsLaid) giftsClear(); } else if (!giftsLaid) giftsLay(); }
   stepRoost();
 }
 function stepRoost() {

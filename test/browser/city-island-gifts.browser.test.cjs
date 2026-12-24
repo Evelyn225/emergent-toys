@@ -42,12 +42,12 @@ test('in by the seam, the lift\'s there to be called, and comes out on Fern; nob
 }));
 test('the beach: every find somewhere you can walk to and pick up; it\'s yours only, and it\'s kept', () => fixture(async p => {
   const r = await p.evaluate(() => {
-    beach.day = 4; beach.rough = 1; stepIslandGifts(.1); const bad = beachSpots().filter(([x, y]) => !free(x, y) || seaAt(x, y) || onPier(x, y)).length, n = beach.here.length, laid = dropped.filter(d => d.gift).length;
+    beach.day = 4; beach.rough = 1; stepIslandGifts(.1); const city = dropped.length; [px, py] = [716, 108]; stepIslandGifts(.1); const bad = beachSpots().filter(([x, y]) => !free(x, y) || seaAt(x, y) || onPier(x, y)).length, n = beach.here.length, laid = dropped.filter(d => d.gift).length;
     const d = dropped.find(d => d.gift); [px, py, a] = [d.x - .1, d.y, 0]; render(0); const prompt = promptText(); interact(); render(0);
-    const left = [beach.here.length, dropped.filter(d => d.gift).length, inv.length, inv[0].gift]; saveGame(); const was = JSON.stringify(beach.here); giftsLoad(); loadGame(); stepIslandGifts(.1);
-    const kept = JSON.stringify(beach.here) === was && dropped.filter(d => d.gift).length === n - 1; net.selfId = 'me'; return { bad, n, laid, prompt, left, kept, net: netMyDrops().length };
+    const left = [beach.here.length, dropped.filter(d => d.gift).length, inv.length, inv[0].gift]; saveGame(); const was = JSON.stringify(beach.here); giftsLoad(); loadGame(); [px, py] = [716, 108]; mode = 'walk'; stepIslandGifts(.1);
+    const kept = JSON.stringify(beach.here) === was && dropped.filter(d => d.gift).length === n - 1; net.selfId = 'me'; return { bad, n, laid, prompt, left, kept, net: netMyDrops().length, city };
   });
-  assert.deepEqual([r.bad, r.n, r.laid, r.left, r.kept, r.net], [0, 8, 8, [7, 7, 1, undefined], true, 0]); assert.match(r.prompt, /^E: pick up the /);
+  assert.equal(r.city, 0, 'nothing put out while you\'re in the city'); assert.deepEqual([r.bad, r.n, r.laid, r.left, r.kept, r.net], [0, 8, 8, [7, 7, 1, undefined], true, 0]); assert.match(r.prompt, /^E: pick up the /);
 }));
 test('left by the water, it goes out with the tide and comes in at Crescent Sands; left in the street it doesn\'t', () => fixture(async p => {
   const r = await p.evaluate(() => {
