@@ -366,14 +366,11 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
-// how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
-// (at 1 a shop window or a tag pops in a few steps off), up to 6x
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
-const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
-// the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
-// than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
-const lodTexScale = () => Math.min(1, lodScale());
+// how much further out than first built the detailed models carry on. (It was a slider, but past 4x next to nothing
+// changes, and less is no faster)
+const lodScale = () => 4;
 // how much further out brick, paving and grass keep their pattern (the Texture distance slider: 0 to 3 for 1x, as built, to 8x)
 const texReach = () => 1 << clamp(Math.round(+settings.texDist || 0), 0, 3);
 // how far you see on a clear day (the View distance slider, in metres: 400 as built), in units
@@ -386,7 +383,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
     if (!saved.v && saved.fov === 63) delete saved.fov; // the old default: move up to the new one
-    if ((saved.v || 0) < 3 && saved.lod === 1) delete saved.lod; // (the old Detail distance default, 1x: up to the new one)
+    delete saved.lod; // (the old Detail distance slider)
     if ((saved.v || 0) < 4 && saved.driveAssist === 1) delete saved.driveAssist; // (the old default, aids full on: to the new one, off)
     if ((saved.v || 0) < 5 && !saved.calmFx && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) saved.calmFx = true; // (once: the system asks for less motion)
     Object.assign(settings, saved, { v: 5 });settings.uiScale=uiScale();
@@ -22141,7 +22138,7 @@ function drawArchitectureDetail(o) {
   if (map[o.ownerCell] !== o.ownerHeight) return;
   // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
   const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
-  const reach = architectureReach(o) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
+  const reach = architectureReach(o) * lodScale(), keep = lodNear(distance, reach);
   if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
   // Reject boxes outside the view before projecting their corners or copying their shape data.
   const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
@@ -23026,7 +23023,7 @@ function citySpritesDraw() {
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
     if(!inView(vx,vy,lampRadius)||!mayShow(vx,vy,lampRadius+.02,lampRadius+.02,0,top+NECK+.05))return;
-    const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
+    const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (LAMP_3D, carried further by lodScale), further off the billboard; between, a dithered hand-over
     lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
     lodDrawRest(near, () => {
       const s = across(ax, ay, vx, vy); // arm across our view: +1 reaching right
@@ -41510,7 +41507,6 @@ function buildPause() {
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
       ${slider('viewDist', 'View distance', 400, 1200, 50)}
-      ${slider('lod', 'Detail distance', 0.5, 6, 0.1)}
       ${slider('texDist', 'Texture distance', 0, 3, 1)}
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
@@ -41561,7 +41557,7 @@ function buildPause() {
     for (const inp of el.querySelectorAll('[data-set]')) inp.value = settings[inp.dataset.set];
     for (const s of el.querySelectorAll('[data-show]')) {
       const k = s.dataset.show, v = settings[k];
-      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'lod' ? (+v).toFixed(1) + 'x' : k === 'viewDist' ? v + ' m' : k === 'texDist' ? 2 ** v + 'x' : Math.round(v * 100) + '%';
+      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'viewDist' ? v + ' m' : k === 'texDist' ? 2 ** v + 'x' : Math.round(v * 100) + '%';
     }
     for (const b of el.querySelectorAll('[data-bar]')) {
       const inp = el.querySelector(`[data-set="${b.dataset.bar}"]`), lo = +inp.min, hi = +inp.max;
@@ -42432,7 +42428,7 @@ const stadiumCheers = m => !m ? -1 : m.phase === 'goal' ? m.celebrate?.side ?? -
 // off the strip above stands in for them (it leaves out these seats, so nobody is drawn twice)
 const CROWD_NEAR = 6.5, CROWD_H = 1.6; // (a touch under full height: sat down, the heads in front sit below your eyes)
 const seatAt = (s, k, seat) => { const a = (s.a0 + s.a1) / 2 + (seat + .5) * SEAT_PITCH, b = s.front + s.out * (k + .5 + .15) * s.depth; return s.axis === 'y' ? [a, b] : [b, a]; };
-const crowdNearR = () => CROWD_NEAR * clamp(lodScale(), .6, 1.6); // (Detail distance: how far round you the crowd are people)
+const crowdNearR = () => CROWD_NEAR * 1.6; // (how far round you the crowd are people)
 const crowdNear = (s, k, seat) => { const [x, y] = seatAt(s, k, seat); return (x - px) ** 2 + (y - py) ** 2 < crowdNearR() ** 2; };
 const crowdLooks = new Map();
 function crowdLook(s, k, seat, kit, side) {
@@ -57401,7 +57397,6 @@ function coveDetail(t,size=1) {
   return 1-smooth(clamp((t/projX/size-.012)/.065,0,1));
 }
 function coveGroove(u,period,width,footprint) {
-  footprint/=lodTexScale(); // (a lower Detail distance blurs them sooner: lodTexScale)
   if(footprint>period*.5)return width/period;
   const f=fract(u/period),distance=Math.min(f,1-f)*period,filter=Math.max(width*.3,footprint);
   return (1-smooth(clamp((distance-width*.5)/filter+.5,0,1)))*Math.min(1,width/filter);
@@ -64436,7 +64431,7 @@ function homeBalconyPavingFootprint(t,height,unit=1){
   t=Math.max(t,groundFootprintNear);
   // Row-to-row floor spacing grows faster at grazing angles than distance
   // alone. Account for both screen axes before filtering the metre joints.
-  return Math.max(t/projX,t*t/(Math.max(.001/unit,Math.abs(height))*projY))*unit/lodTexScale(); // (a lower Detail distance filters sooner: lodTexScale)
+  return Math.max(t/projX,t*t/(Math.max(.001/unit,Math.abs(height))*projY))*unit;
 }
 const homeBalconyDeckModels=new WeakMap();
 function homeBalconyDeckModel(home,b){
@@ -66867,7 +66862,7 @@ function parkShrubAt(x,y,pad,z=null,height=Infinity){
     if(plantingFootprint(o,rel(x-o.x),rel(y-o.y),pad,lo,lo+height))return o;
   }return null;
 }
-function drawParkShrubs(){forNear(parkShrubsB,o=>{const[x,y]=R(o.x,o.y),d=Math.hypot(x,y),keep=lodNear(d,9*lodScale());if(d>vis||keep<=0||!inView(x,y,o.hl))return;lodDraw(keep,()=>drawParkShrub(o,x,y,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale()));});} // (thinning out by a dither at the Detail distance)
+function drawParkShrubs(){forNear(parkShrubsB,o=>{const[x,y]=R(o.x,o.y),d=Math.hypot(x,y),keep=lodNear(d,9*lodScale());if(d>vis||keep<=0||!inView(x,y,o.hl))return;lodDraw(keep,()=>drawParkShrub(o,x,y,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale()));});} // (thinning out by a dither over the last of it: lodNear)
 for(const edge of [CURB,2-CURB])alongStreets(4.5,edge,(x,y,ax,ay,bx,by)=>{
   const district=districtAt(x-ax*.5,y-ay*.5);
   if(!['midtown','brownstones','chinatown'].includes(district)||hash(bx,by,edge<1?1961:1962)>.32)return;
@@ -72049,7 +72044,7 @@ function gridGather(sent) {
   m.wakes = wakes.filter(w => { const [x0, y0, x1, y1] = w.bb, x = x0 + rel(px - x0), y = y0 + rel(py - y0); return x > x0 - far && x < x1 + far && y > y0 - far && y < y1 + far; }).map(w => [w.bb, gridPack(w.pts, GRID_WAKE)]);
   const { chalkDay, wash, lampWeek, demoUntil } = streetSceneState; m.scene = { chalkDay, wash, lampWeek, demoUntil };
   m.seat = body.seat?.grass ? { grass: true, x: body.seat.x, y: body.seat.y, fx: body.seat.fx, fy: body.seat.fy } : null;
-  m.match = !!stadiumMatch; m.netShared = netShared(); m.lod = settings.lod; m.texDist = settings.texDist; m.calmFx = settings.calmFx;
+  m.match = !!stadiumMatch; m.netShared = netShared(); m.texDist = settings.texDist; m.calmFx = settings.calmFx;
   const changed = (key, now, value) => { if (sent[key] !== now) { sent[key] = now; m[key] = value(); } };
   changed('buf', gridShared, () => gridShared);
   changed('bell', gridBell ||= new Int32Array(new SharedArrayBuffer(4)), () => gridBell);
@@ -72081,7 +72076,7 @@ function gridApply(m) {
   Object.assign(streetSceneState, m.scene); body.seat = m.seat;
   stadiumMatch = m.match ? stadiumMatch || {} : null;
   net.on = m.netShared; if (m.netShared) net.peers.set('', {}); else net.peers.clear();
-  settings.lod = m.lod; settings.texDist = m.texDist; settings.calmFx = m.calmFx;
+  settings.texDist = m.texDist; settings.calmFx = m.calmFx;
   if (m.ticker !== undefined) { tickerCache = m.ticker; tickerT = Infinity; }
   if (m.tags) tagIndex = m.tags;
   if (m.paintAll) { sprayDots.length = 0; reindexPaint(); }

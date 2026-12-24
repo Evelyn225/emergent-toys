@@ -89,7 +89,6 @@ function buildPause() {
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
       ${slider('viewDist', 'View distance', 400, 1200, 50)}
-      ${slider('lod', 'Detail distance', 0.5, 6, 0.1)}
       ${slider('texDist', 'Texture distance', 0, 3, 1)}
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
@@ -140,7 +139,7 @@ function buildPause() {
     for (const inp of el.querySelectorAll('[data-set]')) inp.value = settings[inp.dataset.set];
     for (const s of el.querySelectorAll('[data-show]')) {
       const k = s.dataset.show, v = settings[k];
-      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'lod' ? (+v).toFixed(1) + 'x' : k === 'viewDist' ? v + ' m' : k === 'texDist' ? 2 ** v + 'x' : Math.round(v * 100) + '%';
+      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'viewDist' ? v + ' m' : k === 'texDist' ? 2 ** v + 'x' : Math.round(v * 100) + '%';
     }
     for (const b of el.querySelectorAll('[data-bar]')) {
       const inp = el.querySelector(`[data-set="${b.dataset.bar}"]`), lo = +inp.min, hi = +inp.max;

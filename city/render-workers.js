@@ -50,7 +50,7 @@ function gridGather(sent) {
   m.wakes = wakes.filter(w => { const [x0, y0, x1, y1] = w.bb, x = x0 + rel(px - x0), y = y0 + rel(py - y0); return x > x0 - far && x < x1 + far && y > y0 - far && y < y1 + far; }).map(w => [w.bb, gridPack(w.pts, GRID_WAKE)]);
   const { chalkDay, wash, lampWeek, demoUntil } = streetSceneState; m.scene = { chalkDay, wash, lampWeek, demoUntil };
   m.seat = body.seat?.grass ? { grass: true, x: body.seat.x, y: body.seat.y, fx: body.seat.fx, fy: body.seat.fy } : null;
-  m.match = !!stadiumMatch; m.netShared = netShared(); m.lod = settings.lod; m.texDist = settings.texDist; m.calmFx = settings.calmFx;
+  m.match = !!stadiumMatch; m.netShared = netShared(); m.texDist = settings.texDist; m.calmFx = settings.calmFx;
   const changed = (key, now, value) => { if (sent[key] !== now) { sent[key] = now; m[key] = value(); } };
   changed('buf', gridShared, () => gridShared);
   changed('bell', gridBell ||= new Int32Array(new SharedArrayBuffer(4)), () => gridBell);
@@ -82,7 +82,7 @@ function gridApply(m) {
   Object.assign(streetSceneState, m.scene); body.seat = m.seat;
   stadiumMatch = m.match ? stadiumMatch || {} : null;
   net.on = m.netShared; if (m.netShared) net.peers.set('', {}); else net.peers.clear();
-  settings.lod = m.lod; settings.texDist = m.texDist; settings.calmFx = m.calmFx;
+  settings.texDist = m.texDist; settings.calmFx = m.calmFx;
   if (m.ticker !== undefined) { tickerCache = m.ticker; tickerT = Infinity; }
   if (m.tags) tagIndex = m.tags;
   if (m.paintAll) { sprayDots.length = 0; reindexPaint(); }

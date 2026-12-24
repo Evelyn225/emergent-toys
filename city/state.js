@@ -14,14 +14,11 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
-// how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
-// (at 1 a shop window or a tag pops in a few steps off), up to 6x
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
-const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
-// the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
-// than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
-const lodTexScale = () => Math.min(1, lodScale());
+// how much further out than first built the detailed models carry on. (It was a slider, but past 4x next to nothing
+// changes, and less is no faster)
+const lodScale = () => 4;
 // how much further out brick, paving and grass keep their pattern (the Texture distance slider: 0 to 3 for 1x, as built, to 8x)
 const texReach = () => 1 << clamp(Math.round(+settings.texDist || 0), 0, 3);
 // how far you see on a clear day (the View distance slider, in metres: 400 as built), in units
@@ -34,7 +31,7 @@ function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
     if (!saved.v && saved.fov === 63) delete saved.fov; // the old default: move up to the new one
-    if ((saved.v || 0) < 3 && saved.lod === 1) delete saved.lod; // (the old Detail distance default, 1x: up to the new one)
+    delete saved.lod; // (the old Detail distance slider)
     if ((saved.v || 0) < 4 && saved.driveAssist === 1) delete saved.driveAssist; // (the old default, aids full on: to the new one, off)
     if ((saved.v || 0) < 5 && !saved.calmFx && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) saved.calmFx = true; // (once: the system asks for less motion)
     Object.assign(settings, saved, { v: 5 });settings.uiScale=uiScale();

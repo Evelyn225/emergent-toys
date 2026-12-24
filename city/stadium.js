@@ -139,7 +139,7 @@ const stadiumCheers = m => !m ? -1 : m.phase === 'goal' ? m.celebrate?.side ?? -
 // off the strip above stands in for them (it leaves out these seats, so nobody is drawn twice)
 const CROWD_NEAR = 6.5, CROWD_H = 1.6; // (a touch under full height: sat down, the heads in front sit below your eyes)
 const seatAt = (s, k, seat) => { const a = (s.a0 + s.a1) / 2 + (seat + .5) * SEAT_PITCH, b = s.front + s.out * (k + .5 + .15) * s.depth; return s.axis === 'y' ? [a, b] : [b, a]; };
-const crowdNearR = () => CROWD_NEAR * clamp(lodScale(), .6, 1.6); // (Detail distance: how far round you the crowd are people)
+const crowdNearR = () => CROWD_NEAR * 1.6; // (how far round you the crowd are people)
 const crowdNear = (s, k, seat) => { const [x, y] = seatAt(s, k, seat); return (x - px) ** 2 + (y - py) ** 2 < crowdNearR() ** 2; };
 const crowdLooks = new Map();
 function crowdLook(s, k, seat, kit, side) {
