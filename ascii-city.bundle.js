@@ -14098,14 +14098,14 @@ function goToJail() {
 // left. So cars come in too, from the far side of town, onto streets round you that want them: more in midtown than by
 // the docks, most at eight and half past five, hardly any at four in the morning, fewer in a storm. One only ever turns
 // up, or goes, where you can't see it. There are no more cars in the city than there were, only they're where you are.
-const TRAFFIC = { r: 56, most: 130, every: 0.5, t: 0, at: null, want: 0, have: 0 }; // (r: how far round you, in cells; most: however busy it is)
+const TRAFFIC = { r: 56, most: 180, every: 0.5, t: 0, at: null, want: 0, have: 0 }; // (r: how far round you, in cells; most: however busy it is. At 250 the junctions clog)
 const TRAFFIC_HOURS = [[0, .3], [2, .16], [4.5, .12], [6, .4], [8, 1], [9.5, .8], [12, .85], [15, .8], [17.5, 1], [19, .8], [21, .6], [24, .3]]; // [hour, how busy]
-const TRAFFIC_PLACE = { midtown: 1, downtown: 1, chinatown: .9, belle: .75, brownstones: .65, waterfront: .65, industrial: .6 }; // cars to a block of street, at its busiest
+const TRAFFIC_PLACE = { midtown: 1.4, downtown: 1.4, chinatown: 1.25, belle: 1.05, brownstones: .9, waterfront: .9, industrial: .85 }; // cars to a block of street, at its busiest
 function trafficHour(t = tod) {
   let k = 1; while (k < TRAFFIC_HOURS.length - 1 && TRAFFIC_HOURS[k][0] < t) k++;
   const [a_, u] = TRAFFIC_HOURS[k - 1], [b, v] = TRAFFIC_HOURS[k]; return u + (v - u) * clamp((t - a_) / (b - a_), 0, 1);
 }
-const trafficPlace = (x, y) => TRAFFIC_PLACE[districtAt(x, y)] ?? .5;
+const trafficPlace = (x, y) => TRAFFIC_PLACE[districtAt(x, y)] ?? .7;
 // one that's just driving about, nothing to do with you, the police, a job or anybody else's game
 const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(c) && !(c.owned || c.mine || c.parked || c.ev || c.patrol || c.pursuit || c.returning || c.remote || c.netId || c.racer || c.extra || c.player
   || c.loose || c.merging || c.pit || c.gas || c.wrecked || c.fireT != null || c.bail || c.towCall || c.towed || c.stranded != null || c.dest || c.hail || c.rider || c.rush || c.returnCar || c.hidden || c.dmg > 0);
@@ -14140,7 +14140,7 @@ function stepTrafficFlow(dt) {
     let left = fresh ? want - F.have : Math.min(6, want - F.have);
     for (let tries = left * 12; tries > 0 && left > 0 && away.length; tries--) {
       const l = randomLane(F.r, px, py); if (!l) return;
-      if (Math.random() > trafficPlace(l.x, l.y) || near(l.x, l.y, px, py) < 3 || !fresh && trafficSeen(l.x, l.y) || !trafficRoom(l.x, l.y)) continue;
+      if (Math.random() * 1.4 > trafficPlace(l.x, l.y) || near(l.x, l.y, px, py) < 3 || !fresh && trafficSeen(l.x, l.y) || !trafficRoom(l.x, l.y)) continue;
       trafficMove(away.shift(), l); left--;
     }
   } else if (F.have > want * 1.25 + 3) { // (late, or somewhere quiet: they've gone home)
