@@ -1,23 +1,42 @@
-// ===== the street races on screen (street-races.js). Out in the street at night: flares and a banner where the racers
-// meet, the next checkpoint's flares (the one after it dimmer), the drag strip's start and finish, flares round the
+// ===== the street races on screen (street-races.js). Out in the street at night: lamp posts and a banner where the racers
+// meet, the next checkpoint's posts (the one after it dimmer), the drag strip's start and finish, posts round the
 // drift zone. On the HUD: the countdown, the drag tree, your place, the clock and the way to the next checkpoint; the
 // result (a timeslip for the drag); the drift score. The sounds are the start beeps and a chime per checkpoint.
-const RACE_POST = ['@', '|', '|', '|', '|', '|'];
+// a post: a rubber foot, a pole banded in its colour, a lamp on top (flashing, or dim for the checkpoint after next)
+const RACE_POST_H = 0.58;
 function drawRacePost(x, y, col, flash = false, dim = false) {
-  const [vx, vy] = R(x, y);
-  if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) return;
-  const on = !flash || fract(T * 2.5) < 0.6;
-  drawArt(vx, vy, 0, 0.035, 0.42, RACE_POST, (ch, ay, L) => ay === 0 ? C(col, dim ? 8 : on ? 15 : 10) : C(GRAY, Math.max(3, L * 0.6)));
+  const [vx, vy] = R(x, y), d = Math.hypot(vx, vy);
+  if (d > vis || !inView(vx, vy, 0.3)) return;
+  const on = !flash || fract(T * 2.5) < 0.6, lamp = C(col, dim ? 7 : on ? 15 : 6);
+  if (d < 8 * lodScale()) drawBox(boxAt(vx, vy, 1, 0, 0.035, 0.035, 0, 0.018), (i, t, L) => { BG[i] = C(GRAY, (.5 + L * .08) * shadeFace(HIT.face)); return set(i, ' ', 0), true; });
+  drawRod(vx, vy, 0, vx, vy, RACE_POST_H, 0.012, (i, t, L) => { BG[i] = fract(HIT.w / 0.13) < 0.5 ? C(WHITE, dim ? 3 : 7) : C(col, dim ? 3 : 9); // (reflective: they show up in the dark)
+    return set(i, ' ', 0), true; });
+  dot(vx, vy, RACE_POST_H + 0.02, 0.026, i => { BG[i] = lamp; return set(i, ' ', 0), true; });
 }
-function drawRaceBanner(x, y, text, colFn) {
-  const [vx, vy] = R(x, y);
+// the banner strung between a gate's posts, reading the right way round from either side; chequered ends on the finish.
+// (hx, hy): the way the road runs through it
+function drawRaceBanner(x, y, hx, hy, half, text, col) {
+  const [vx, vy] = R(x, y), hl = half - 0.01, z0 = 0.3, z1 = 0.56, zm = (z0 + z1) / 2;
   if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 1.2)) return;
-  drawArt(vx, vy, 0.34, Math.max(0.6, text.length * 0.11), 0.07, [text], colFn);
+  const c = -hy, s = hx, cw = Math.min(0.24, (text === 'FINISH' ? 1.25 : 1.75) * half / text.length), far = midDepth(vx, vy) + Math.abs(dx * c + dy * s) * cw * text.length / 2;
+  drawBox(boxAt(vx, vy, c, s, hl, 0.006, z0, z1), (i, t, L) => {
+    BG[i] = C(col, 1.2); // (lit from below, a touch of its colour in the cloth)
+    if (HIT.face !== 3 && HIT.face !== 4) return set(i, ' ', 0), true;
+    const u = HIT.face === 3 ? HIT.u : -HIT.u, w = HIT.w;
+    if (text === 'FINISH' && Math.abs(u) > half * 0.74) { BG[i] = C(WHITE, Math.floor((u + 2) / 0.05) + Math.floor((w - z0) / 0.05) & 1 ? 9 : 0); return set(i, ' ', 0), true; }
+    const n = text.length + 2, ch = signLine(text, u / cw + n / 2 - 1, (zm + 0.1 - w) / 0.2, i, zm, midDepth(vx, vy), t, cw, 0.2, far, ...faceDir(c, s));
+    if (ch !== null && ch !== ' ') return set(i, ch, C(col, 15)), true;
+    if (Math.min(w - z0, z1 - w) < 0.014 && t / projY < 0.04) BG[i] = C(col, 7); // (its hem)
+    return set(i, ' ', 0), true;
+  });
 }
-// a pair of flares across the road at (x, y), the road running (hx, hy)
+// how far out a gate's posts stand: the full width of a crossing, or at the kerbs where there are walls either side
+const raceGateHalf = (x, y, hx, hy) => [-1.05, 1.05].some(s => map[idx(Math.floor(worldCoord(x - hy * s)), Math.floor(worldCoord(y + hx * s)))] > 0) ? 0.82 : 1.05;
+// a gate: a post each side of the road at (x, y), the road running (hx, hy)
 function drawRaceGate(x, y, hx, hy, col, flash, dim, banner = '') {
-  for (const s of [-1.05, 1.05]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
-  if (banner) drawRaceBanner(x, y, banner, () => C(banner === 'FINISH' ? WHITE : col, 15));
+  const half = raceGateHalf(x, y, hx, hy);
+  for (const s of [-half, half]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
+  if (banner) drawRaceBanner(x, y, hx, hy, half, banner, banner === 'FINISH' ? WHITE : col);
 }
 const raceGateDir = (s, k) => raceAt(s.line, Math.max(0, s.gates[k].s - 0.5)).slice(2, 4); // (the way you come into checkpoint k)
 function drawRaceMarks() {
@@ -27,7 +46,7 @@ function drawRaceMarks() {
     if (!raceNight()) return;
     for (const s of raceSpots()) {
       if (Math.hypot(rel(s.x - px), rel(s.y - py)) > vis + 2) continue;
-      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceBanner(s.x, s.y, 'DRIFT', () => C(MAG, 15)); }
+      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceGate(s.x, s.y, s.hx, s.hy, MAG, true, false, 'DRIFT'); }
       else drawRaceGate(s.x, s.y, s.hx, s.hy, s.kind === 'drag' ? CYAN : YEL, true, false, s.kind === 'drag' ? 'DRAG' : 'RACE');
     }
     return;

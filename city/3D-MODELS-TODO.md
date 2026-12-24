@@ -104,8 +104,9 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
 - [x] **Van** (`car_van`): blank sides and back; no rear doors, windows or handles. Done (`vanShade`): two back doors
       with windows, a sliding door on the right, pressed side panels.
 - [x] **El stairs** (`drawElStairs`): handrails are rows of `////`. Done: solid rails with uprights, a turnstile cabinet.
-- [ ] **Flat pictures that turn to face you**: race posts and banner (`race-ui.js`), speed cameras (`speed-camera-ui.js`),
-      dropped items (`goods-ui.js` `drawDropped`), items other players hold (`net.js`).
+- [x] **Flat pictures that turn to face you**: race posts and banner (`race-ui.js`), speed cameras (`speed-camera-ui.js`).
+      Done: both are solid, fixed models, and stand in the street (most were inside building walls). Dropped items and items
+      other players hold stay flat on purpose: they suit the old-pixel-game look. Don't convert them.
 - [ ] **Green hanging lamps** (`restaurant-lamps.js`): one lamp in most shops and restaurants; needs a few variants.
 - [ ] **Fish**: about 18 kinds share one body. Flounder should be flat, catfish needs whiskers; tuna, carp, monkfish differ.
 - [ ] **Cooked meals**: about 14 share one bowl.

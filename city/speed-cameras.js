@@ -10,7 +10,7 @@ const SPEEDCAM = {
   grace: 10 / 36,   // flashed over 60 km/h
   gate: 0.35,       // half the length of road it watches, along the street
   half: 1.05,       // and across it (the whole road, both ways)
-  side: 1.2,        // the post, out from the middle of the street (on the sidewalk, past the kerb)
+  side: 0.75,       // the post, out from the middle of the street (at the kerb, in line with the lamps; the walls start at 1)
   fine: [40, 4],    // $40, and $4 a km/h over the limit
   cap: 400,
   rest: 4,          // seconds before the same camera flashes again

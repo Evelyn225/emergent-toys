@@ -14973,7 +14973,7 @@ const SPEEDCAM = {
   grace: 10 / 36,   // flashed over 60 km/h
   gate: 0.35,       // half the length of road it watches, along the street
   half: 1.05,       // and across it (the whole road, both ways)
-  side: 1.2,        // the post, out from the middle of the street (on the sidewalk, past the kerb)
+  side: 0.75,       // the post, out from the middle of the street (at the kerb, in line with the lamps; the walls start at 1)
   fine: [40, 4],    // $40, and $4 a km/h over the limit
   cap: 400,
   rest: 4,          // seconds before the same camera flashes again
@@ -49863,26 +49863,45 @@ function garagePanelKey(e) {
   else if (n) garageChoose((+n[1] + 9) % 10);
   return true;
 }
-// ===== the street races on screen (street-races.js). Out in the street at night: flares and a banner where the racers
-// meet, the next checkpoint's flares (the one after it dimmer), the drag strip's start and finish, flares round the
+// ===== the street races on screen (street-races.js). Out in the street at night: lamp posts and a banner where the racers
+// meet, the next checkpoint's posts (the one after it dimmer), the drag strip's start and finish, posts round the
 // drift zone. On the HUD: the countdown, the drag tree, your place, the clock and the way to the next checkpoint; the
 // result (a timeslip for the drag); the drift score. The sounds are the start beeps and a chime per checkpoint.
-const RACE_POST = ['@', '|', '|', '|', '|', '|'];
+// a post: a rubber foot, a pole banded in its colour, a lamp on top (flashing, or dim for the checkpoint after next)
+const RACE_POST_H = 0.58;
 function drawRacePost(x, y, col, flash = false, dim = false) {
-  const [vx, vy] = R(x, y);
-  if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) return;
-  const on = !flash || fract(T * 2.5) < 0.6;
-  drawArt(vx, vy, 0, 0.035, 0.42, RACE_POST, (ch, ay, L) => ay === 0 ? C(col, dim ? 8 : on ? 15 : 10) : C(GRAY, Math.max(3, L * 0.6)));
+  const [vx, vy] = R(x, y), d = Math.hypot(vx, vy);
+  if (d > vis || !inView(vx, vy, 0.3)) return;
+  const on = !flash || fract(T * 2.5) < 0.6, lamp = C(col, dim ? 7 : on ? 15 : 6);
+  if (d < 8 * lodScale()) drawBox(boxAt(vx, vy, 1, 0, 0.035, 0.035, 0, 0.018), (i, t, L) => { BG[i] = C(GRAY, (.5 + L * .08) * shadeFace(HIT.face)); return set(i, ' ', 0), true; });
+  drawRod(vx, vy, 0, vx, vy, RACE_POST_H, 0.012, (i, t, L) => { BG[i] = fract(HIT.w / 0.13) < 0.5 ? C(WHITE, dim ? 3 : 7) : C(col, dim ? 3 : 9); // (reflective: they show up in the dark)
+    return set(i, ' ', 0), true; });
+  dot(vx, vy, RACE_POST_H + 0.02, 0.026, i => { BG[i] = lamp; return set(i, ' ', 0), true; });
 }
-function drawRaceBanner(x, y, text, colFn) {
-  const [vx, vy] = R(x, y);
+// the banner strung between a gate's posts, reading the right way round from either side; chequered ends on the finish.
+// (hx, hy): the way the road runs through it
+function drawRaceBanner(x, y, hx, hy, half, text, col) {
+  const [vx, vy] = R(x, y), hl = half - 0.01, z0 = 0.3, z1 = 0.56, zm = (z0 + z1) / 2;
   if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 1.2)) return;
-  drawArt(vx, vy, 0.34, Math.max(0.6, text.length * 0.11), 0.07, [text], colFn);
+  const c = -hy, s = hx, cw = Math.min(0.24, (text === 'FINISH' ? 1.25 : 1.75) * half / text.length), far = midDepth(vx, vy) + Math.abs(dx * c + dy * s) * cw * text.length / 2;
+  drawBox(boxAt(vx, vy, c, s, hl, 0.006, z0, z1), (i, t, L) => {
+    BG[i] = C(col, 1.2); // (lit from below, a touch of its colour in the cloth)
+    if (HIT.face !== 3 && HIT.face !== 4) return set(i, ' ', 0), true;
+    const u = HIT.face === 3 ? HIT.u : -HIT.u, w = HIT.w;
+    if (text === 'FINISH' && Math.abs(u) > half * 0.74) { BG[i] = C(WHITE, Math.floor((u + 2) / 0.05) + Math.floor((w - z0) / 0.05) & 1 ? 9 : 0); return set(i, ' ', 0), true; }
+    const n = text.length + 2, ch = signLine(text, u / cw + n / 2 - 1, (zm + 0.1 - w) / 0.2, i, zm, midDepth(vx, vy), t, cw, 0.2, far, ...faceDir(c, s));
+    if (ch !== null && ch !== ' ') return set(i, ch, C(col, 15)), true;
+    if (Math.min(w - z0, z1 - w) < 0.014 && t / projY < 0.04) BG[i] = C(col, 7); // (its hem)
+    return set(i, ' ', 0), true;
+  });
 }
-// a pair of flares across the road at (x, y), the road running (hx, hy)
+// how far out a gate's posts stand: the full width of a crossing, or at the kerbs where there are walls either side
+const raceGateHalf = (x, y, hx, hy) => [-1.05, 1.05].some(s => map[idx(Math.floor(worldCoord(x - hy * s)), Math.floor(worldCoord(y + hx * s)))] > 0) ? 0.82 : 1.05;
+// a gate: a post each side of the road at (x, y), the road running (hx, hy)
 function drawRaceGate(x, y, hx, hy, col, flash, dim, banner = '') {
-  for (const s of [-1.05, 1.05]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
-  if (banner) drawRaceBanner(x, y, banner, () => C(banner === 'FINISH' ? WHITE : col, 15));
+  const half = raceGateHalf(x, y, hx, hy);
+  for (const s of [-half, half]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
+  if (banner) drawRaceBanner(x, y, hx, hy, half, banner, banner === 'FINISH' ? WHITE : col);
 }
 const raceGateDir = (s, k) => raceAt(s.line, Math.max(0, s.gates[k].s - 0.5)).slice(2, 4); // (the way you come into checkpoint k)
 function drawRaceMarks() {
@@ -49892,7 +49911,7 @@ function drawRaceMarks() {
     if (!raceNight()) return;
     for (const s of raceSpots()) {
       if (Math.hypot(rel(s.x - px), rel(s.y - py)) > vis + 2) continue;
-      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceBanner(s.x, s.y, 'DRIFT', () => C(MAG, 15)); }
+      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceGate(s.x, s.y, s.hx, s.hy, MAG, true, false, 'DRIFT'); }
       else drawRaceGate(s.x, s.y, s.hx, s.hy, s.kind === 'drag' ? CYAN : YEL, true, false, s.kind === 'drag' ? 'DRAG' : 'RACE');
     }
     return;
@@ -50072,22 +50091,30 @@ function ghostGapLine() {
   const who = ghostFor(ghostRun())?.name; // (another player's best: ghosts.js)
   return [`${who ? who.toUpperCase().slice(0, 12) + "'S " : ''}GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
 }
-// ===== the speed cameras on screen (speed-cameras.js): a yellow box with its lens on a grey pole at the kerb, the
-// lens going white when it fires; the flash over the whole view (soft with Reduce flashing on), and the shutter's click.
-const SPEEDCAM_ART = ['###', '#o#', ' | ', ' | ', ' | ', ' | ']; // (drawn solid: the box, its lens, the pole)
+// ===== the speed cameras on screen (speed-cameras.js): a yellow box on a grey pole at the kerb, fixed along the street
+// with a window at each end (it watches both ways): the lens, and the lamp beside it that goes white when it fires. Then
+// the flash over the whole view (soft with Reduce flashing on), and the shutter's click.
+const SPEEDCAM_BOX = { hl: 0.045, hw: 0.032, z0: 0.29, z1: 0.38 };
+function drawSpeedCam(x, y, ax, ay, lit) { // (ax, ay): the way the street runs
+  const [vx, vy] = R(x, y), d = Math.hypot(vx, vy), B = SPEEDCAM_BOX;
+  if (d > vis || !inView(vx, vy, 0.3)) return;
+  postRod(vx, vy, 0, vx, vy, B.z0, 0.009);
+  if (d > 7 * lodScale()) { drawRod(vx, vy, B.z0, vx, vy, B.z1, 0.035, (i, t, L) => { BG[i] = lit ? C(WHITE, 15) : C(YEL, 3 + L * .6); return set(i, ' ', 0), true; }); return; } // (far off: a yellow block)
+  drawBox(boxAt(vx, vy, ax, ay, 0.025, 0.025, 0, 0.012), (i, t, L) => { BG[i] = C(GRAY, (1 + L * .2) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }); // the plate it's bolted down by
+  drawBox(boxAt(vx, vy, ax, ay, B.hl, B.hw, B.z0, B.z1), (i, t, L) => {
+    const f = HIT.face, v = HIT.v, h = HIT.w - B.z0, put = c => (BG[i] = c, set(i, ' ', 0), true), body = (3 + L * .6) * shadeFace(f);
+    if (f > 2) return put(f < 5 && h > .012 && h < .03 ? C(GRAY, .6 + L * .06) : C(YEL, body)); // a black band down each side
+    if (Math.abs(v) > .025 || h < .018 || h > .078) return put(C(YEL, body));
+    if (Math.hypot(v + .009, h - .048) < .0125) return put(Math.hypot(v + .012, h - .052) < .004 ? C(CYAN, 7) : C(BLUE, 1.4)); // the lens, a glint in it
+    if (v > .008 && v < .021 && h > .03 && h < .066) return put(lit ? C(WHITE, 15) : C(WHITE, 2.4 + L * .25)); // the lamp
+    return put(C(GRAY, .5));
+  });
+}
 function drawSpeedCams() {
   if (mode === 'room' || !worldReady) return;
   const lit = camFlash && T - camFlash.t < 0.25 ? camFlash.cam : null;
-  for (const c of speedCams()) {
-    const [vx, vy] = R(c.post[0], c.post[1]);
-    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
-    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (c === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
-  }
-  for (const z of avgCams()) for (const gt of z.gates) for (const [x, y] of gt.posts) { // (an average-speed check: a camera each side of the road, each end)
-    const [vx, vy] = R(x, y);
-    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
-    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (gt === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
-  }
+  for (const c of speedCams()) drawSpeedCam(c.post[0], c.post[1], c.ax, c.ay, c === lit);
+  for (const z of avgCams()) for (const gt of z.gates) for (const [x, y] of gt.posts) drawSpeedCam(x, y, z.ax, z.ay, gt === lit); // (an average-speed check: a camera each side of the road, each end)
 }
 let camFlashSeen = -1;
 // over the frame, after it's painted (hud.js): the flash, and its click the frame it fires
