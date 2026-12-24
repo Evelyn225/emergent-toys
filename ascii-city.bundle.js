@@ -35838,7 +35838,6 @@ function drawBox(b, shade, intersect = rayBox) {
   c0 = Math.max(CLIP0, Math.floor(c0)); c1 = Math.min(CLIP1, cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
-  if (Math.min(b.hl, b.hw) * 2 * Math.min(projX, projY) < far) drawThinAxis(b, shade, far, homeLight, intersect);
   const clipColumn = intersect.inBox ? r1 - r0 >= 3 : (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
   const clip = intersect.inBox ? { ...b, hl: b.hl + 1e-6, hw: b.hw + 1e-6 } : b; // (a hair wider: a ray that just grazes a round one still counts)
   // a plain box: a column's ray meets its sides at the same place on every row, so that's worked out once here (exactly
@@ -35896,11 +35895,13 @@ function drawBox(b, shade, intersect = rayBox) {
       if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
   }
+  if (Math.min(b.hl, b.hw) * 2 * Math.min(projX, projY) < far) drawThinAxis(b, shade, far, homeLight, intersect);
 }
 // Thin parts. A ray finds a part only if it crosses the cell's one ray, so a cord, pole, rail or leg thinner than a cell
 // comes out dashed or not at all. For a long thin box (its two short sides under a third of its long one) that's thinner
-// than a cell at its far end, drawBox first draws a line of cells one wide down its middle, painted by its own shade; the
-// box itself then covers that wherever it's wide enough to be hit. Not for rods (rayRod: already never thinner than a
+// than a cell at its far end, drawBox then fills in the gaps along its middle, one cell wide, painted by its own shade.
+// Only where you'd see something well behind it: trim lying on a wall or a hull needn't be whole, and would come out
+// far too heavy. Not for rods (rayRod: already never thinner than a
 // cell), shapes given by planes, or capsules carrying their own ends. (noAxisLine on a box: leave it be)
 function drawThinAxis(b, shade, far, homeLight, intersect) {
   if (b.planes || b.ax != null || b.noAxisLine || typeof rayRod === 'function' && intersect === rayRod) return;
@@ -35923,7 +35924,7 @@ function drawThinAxis(b, shade, far, homeLight, intersect) {
     if (d > vis) continue;
     const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
     if (c < CLIP0 || c >= CLIP1 || c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
-    const i = r * cols + c; if (d >= ZB[i]) continue;
+    const i = r * cols + c; if (ZB[i] <= d + Math.max(thick * 3, d * 0.03)) continue;
     const g = d1 === d0 ? f : (d - d0) / (d1 - d0), X = x0 + (x1 - x0) * g - b.x, Y = y0 + (y1 - y0) * g - b.y;
     HIT.face = face; HIT.u = X * b.c + Y * b.s + nu * b.hl; HIT.v = -X * b.s + Y * b.c + nv * b.hw; HIT.w = z0 + (z1 - z0) * g;
     HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = 0;
