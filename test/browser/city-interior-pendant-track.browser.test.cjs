@@ -87,3 +87,25 @@ test('fitted ceilings omit painted lamp glyphs while homes, hotels and civic roo
   }return bad;
  });assert.deepEqual(r,[]);
 }));
+
+test('shops hang lamps of their own kind: several styles, each lit and unlit, within the space a lamp may take',()=>fixture(async p=>{
+ const r=await p.evaluate(()=>{
+  const bad=[],styles={},go=k=>{enterRoom(k,{word:k.toUpperCase(),ret:[100,100,0]},[5,5,0]);render(0);return room.props.filter(o=>o.ceilingPendant);};
+  for(const kind of Object.keys(SHOP_LAMP_ROOMS)){
+   const lamps=go(kind);if(!lamps.length){bad.push([kind,'no lamps']);continue;}
+   styles[kind]=[...new Set(lamps.map(o=>o.lightFitting.style+'/'+o.lightFitting.col))];
+   for(const o of lamps.slice(0,7)){
+    const P=o.box,h=P.z1;if(h-P.z0>.72+1e-9)bad.push([kind,'hangs too low']);
+    for(const q of o.lightFitting.parts)if(q.box.hl>P.hl+1e-9||q.box.z0<P.z0-1e-9||q.box.z1>h+1e-9)bad.push([kind,q.role,'outside its bounds']);
+    // looking up into it from below, the lamp is bright with the lights on and dull with them off
+    const bright=off=>{room.lightsOff=off;const draw=drawBox;let top=0;drawBox=(b,sh,ray)=>{if(!b.profile)return;for(const u of [0,.03,.06]){const t=ray(P.x+u,P.y,P.z0-.3,0,0,1,b);if(t<0)continue;CH[0]='?';if(sh(0,t,8)!==false){if(CH[0]!==' ')bad.push([kind,'glyphs']);top=Math.max(top,BG[0]&15);}}};
+     try{projX=10000;o.draw(P.x,P.y);}finally{drawBox=draw;room.lightsOff=false;}return top;};
+    const on=bright(false),off=bright(true);if(on<9||off>5)bad.push([kind,o.lightFitting.style,on,off]);
+   }
+  }
+  return {bad:bad.slice(0,12),styles};
+ });assert.deepEqual(r.bad,[]);
+ const all=new Set(Object.values(r.styles).flat().map(s=>s.split('/')[0]));assert.equal(all.size,8,[...all].join());
+ assert.ok(r.styles.thrift.length>=5,'the thrift shop is a jumble');assert.equal(r.styles.icecream.length,3);
+ assert.notDeepEqual(r.styles.cafe,r.styles.bar);assert.notDeepEqual(r.styles.records,r.styles.books);
+}));

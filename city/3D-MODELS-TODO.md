@@ -107,7 +107,8 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
 - [x] **Flat pictures that turn to face you**: race posts and banner (`race-ui.js`), speed cameras (`speed-camera-ui.js`).
       Done: both are solid, fixed models, and stand in the street (most were inside building walls). Dropped items and items
       other players hold stay flat on purpose: they suit the old-pixel-game look. Don't convert them.
-- [ ] **Green hanging lamps** (`restaurant-lamps.js`): one lamp in most shops and restaurants; needs a few variants.
+- [x] **Green hanging lamps** (`interior-ceiling-lamps.js`): one lamp in 23 shops and restaurants. Done: eight styles
+  (`SHOP_LAMPS`), picked by room in `SHOP_LAMP_ROOMS`; the thrift shop and antiques have a mix.
 - [ ] **Fish**: about 18 kinds share one body. Flounder should be flat, catfish needs whiskers; tuna, carp, monkfish differ.
 - [ ] **Cooked meals**: about 14 share one bowl.
 - [ ] **Small items**: pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys are identical.
