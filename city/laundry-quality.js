@@ -55,7 +55,7 @@ function LAUNDRY_WASHER_MODEL(n,wallY) {
   laundryPort(parts,0,hw,.62,0,1,.2,laundryDrumShade(state));
   add('cabinet',0,0,hl,hw,.06,1.02,.012,laundryEnamel);
   add('plinth',0,-.01,hl-.02,hw-.03,0,.06,.004,laundryPlinth);
-  return {...ROOM_MODEL(x,y,hotelLobbyDraw(parts),[hl,hw,top]),radius:Math.hypot(hl,hw)+.05,laundryWasher:{n,parts}};
+  return {...ROOM_MODEL(x,y,hotelLobbyDraw(parts),[hl,hw,top]),radius:Math.hypot(hl,hw)+.05,here:yours,laundryWasher:{n,parts}};
 }
 // Stacked dryers along the side walls. They run or they don't, and you can't use them.
 function LAUNDRY_DRYER_STACK(x,y,fx,seed) {

@@ -91,7 +91,7 @@ function BATHROOM_TOILET(x,y,back=-1,mat=steel) {
       const ripple=Math.sin(Math.atan2(HIT.v,HIT.u)*3-T*10)*Math.hypot(HIT.u,HIT.v);
       set(i,swirl&&ripple>.045?'~':' ',C(CYAN,L));return true;
     });
-  }),box:boxAt(x,by,1,0,.21,.26,.28,.42),loo:[x,by],bathroomToilet:{x,y,back,metal}};
+  }),box:boxAt(x,by,1,0,.21,.26,.28,.42),loo:[x,by],here:()=>T-flushT<3,bathroomToilet:{x,y,back,metal}};
   return [cistern,pedestal,bowl];
 }
 function BATHROOM_TUB(x,y) {

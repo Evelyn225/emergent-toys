@@ -85,6 +85,7 @@ function workshopProps(r, parts = null) { // (parts: draw these instead, as the 
       box(0, 0, .06, .22, 1.23, 1.5, solid(MAG, { top: '_' })));
     if(p.id==='fan')props.push(box(0,0,.15,.12,.93,1.06,solid(GRAY)),workshopFan(p,w,running));
   }
+  for(const p of props)p.here=true; // (it grows, spins and lights up by itself: render-furniture.js)
   return props;
 }
 function refreshWorkshopRoom() {

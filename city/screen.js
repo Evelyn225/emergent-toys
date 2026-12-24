@@ -10,10 +10,10 @@ function resize() {
   cols = Math.floor(innerWidth / cw); rows = Math.floor(innerHeight / FS);
   const n = cols * rows, shared = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated && typeof SharedArrayBuffer === 'function';
   const grid = (Type, n) => shared ? new Type(new SharedArrayBuffer(n * Type.BYTES_PER_ELEMENT)) : new Type(n); // (memory the render workers can paint into too: render-workers.js)
-  CH = new Array(n); COL = grid(Uint8Array, n); BG = grid(Uint8Array, n); ZB = grid(Float32Array, n); ZBG = new Float32Array(n); FL = grid(Uint8Array, n);
+  CH = new Array(n); COL = grid(Uint8Array, n); BG = grid(Uint8Array, n); ZB = grid(Float32Array, n); ZBG = grid(Float32Array, n); FL = grid(Uint8Array, n);
   FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); LAMPL = grid(Uint8Array, n); NOGLOW = grid(Uint8Array, n);
   BASE = grid(Int32Array, cols);
-  gridShared = shared ? { COL, BG, ZB, FL, LAMPL, NOGLOW, BASE, chars: grid(Uint16Array, n), look: grid(Float64Array, 4), ctl: grid(Int32Array, 1024) } : null;
+  gridShared = shared ? { COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW, BASE, chars: grid(Uint16Array, n), look: grid(Float64Array, 4), ctl: grid(Int32Array, 1024) } : null;
 }
 addEventListener('resize', resize); resize();
 
@@ -33,6 +33,7 @@ function wallText(i, u, uStep, z, d, text, u0, z0, cwid, bandH, col, bgc = NONE)
   if (Math.abs(z - z0) > bandH / 2 && !oneCell(z - z0, d / projY)) return false;
   const q = (u - u0) / cwid + text.length / 2, p = Math.floor(q);
   if (p < 0 || p >= text.length) return false;
+  if (!WH.live) drawnWords = true; // (its size and place go by the first of its cells drawn, so it can't be drawn in strips: render-furniture.js)
   BG[i] = bgc;
   if (wallTextIsBig(u, uStep, d, text, u0, z0, cwid, bandH)) { // every letter drawn large in blocks, for as long as it fits
     return set(i, blockGlyph(text, q, (z0 + bandH / 2 - z) / bandH, uStep / cwid, d / projY / bandH), col), true;

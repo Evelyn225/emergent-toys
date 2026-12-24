@@ -384,8 +384,10 @@ function rayRod(ox,oy,oz,rx,ry,rz,b) {
   if(t<.01)return -1;
   const qx=wx+rx*t-ex*s,qy=wy+ry*t-ey*s,qz=wz+rz*t-ez*s;
   const flat=Math.hypot(ex,ey)/Math.sqrt(Cc),reach=Math.max(b.r,t*(.5/projX+flat*(.5/projY-.5/projX)));
-  if(qx*qx+qy*qy+qz*qz>reach*reach)return -1;
-  HIT.face=0;HIT.u=b.ax+ex*s;HIT.v=b.ay+ey*s;HIT.w=b.az+ez*s;
+  const q2=qx*qx+qy*qy+qz*qz;if(q2>reach*reach)return -1;
+  // (which way its round side looks, there: out from the axis and back towards the eye)
+  const back=Math.sqrt(Math.max(0,b.r*b.r-q2)/A),nx=qx-rx*back,ny=qy-ry*back,nz=qz-rz*back,n=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
+  HIT.nx=nx/n;HIT.ny=ny/n;HIT.nz=nz/n;HIT.face=0;HIT.u=b.ax+ex*s;HIT.v=b.ay+ey*s;HIT.w=b.az+ez*s;
   return t;
 }
 // A truss's struts in its face coordinates: s across the face, w up it (mast), or along/up (jib).

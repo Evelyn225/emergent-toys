@@ -158,6 +158,7 @@ function kitchenCookware(x,y,z,c=1,s=0,{kind='pan',scale=1,wide=scale,filled=fal
     });
   }
 }
+const kitchenLit=()=>cookingOn()==='stove'; // (a stove in use is drawn on the main thread: render-furniture.js)
 function kitchenHobware(x,y,height,c,s,hob,compact=false) {
   const active=cookingOn()==='stove',how=active?RECIPE[cookCtx?.recipe]?.how:null;
   const u=hob+(compact?0:.135),v=.135,kind=how==='pot'?'pot':'pan';

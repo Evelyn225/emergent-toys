@@ -61,7 +61,7 @@ const NEON = [MAG, CYAN, RED, GREEN], ITEM_COL = [RED, YEL, GREEN, BLUE, MAG, OR
 // Box: centre (x, y), heading cos c / sin s, half length hl (along the heading), half width hw, from z0 up to z1.
 // Ray from (ox, oy, oz) along (rx, ry, rz) per unit t. Returns the entry t (or -1), with the hit left in HIT:
 // face 1 front (+heading), 2 back, 3 left side (+across), 4 right side, 5 top, 6 bottom; u along, v across, w height.
-const HIT = { face: 0, u: 0, v: 0, w: 0, leaf: .5, deep: 0, rib: 0 }; // (the last three: which leaf of a bush, foliage.js)
+const HIT = { face: 0, u: 0, v: 0, w: 0, nx: 0, ny: 0, nz: 1, leaf: .5, deep: 0, rib: 0 }; // (the last three: which leaf of a bush, foliage.js)
 function rayBox(ox, oy, oz, rx, ry, rz, b) {
   const qx = ox - b.x, qy = oy - b.y;
   const lu = qx * b.c + qy * b.s, lv = -qx * b.s + qy * b.c, du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
@@ -78,6 +78,8 @@ function rayBox(ox, oy, oz, rx, ry, rz, b) {
   if (!slab(lu, du, -b.hl, b.hl, 2, 1) || !slab(lv, dv, -b.hw, b.hw, 4, 3) || !slab(oz, rz, b.z0, b.z1, 6, 5)) return -1;
   if (tmin < 0.01) return -1; // behind us, or we're inside it
   HIT.face = face; HIT.u = lu + du * tmin; HIT.v = lv + dv * tmin; HIT.w = oz + rz * tmin;
+  const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; // (which way the face looks, for whatever's lit by that: not the way of the last thing drawn)
+  HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
   return tmin;
 }
 
@@ -18681,10 +18683,10 @@ function resize() {
   cols = Math.floor(innerWidth / cw); rows = Math.floor(innerHeight / FS);
   const n = cols * rows, shared = typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated && typeof SharedArrayBuffer === 'function';
   const grid = (Type, n) => shared ? new Type(new SharedArrayBuffer(n * Type.BYTES_PER_ELEMENT)) : new Type(n); // (memory the render workers can paint into too: render-workers.js)
-  CH = new Array(n); COL = grid(Uint8Array, n); BG = grid(Uint8Array, n); ZB = grid(Float32Array, n); ZBG = new Float32Array(n); FL = grid(Uint8Array, n);
+  CH = new Array(n); COL = grid(Uint8Array, n); BG = grid(Uint8Array, n); ZB = grid(Float32Array, n); ZBG = grid(Float32Array, n); FL = grid(Uint8Array, n);
   FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); LAMPL = grid(Uint8Array, n); NOGLOW = grid(Uint8Array, n);
   BASE = grid(Int32Array, cols);
-  gridShared = shared ? { COL, BG, ZB, FL, LAMPL, NOGLOW, BASE, chars: grid(Uint16Array, n), look: grid(Float64Array, 4), ctl: grid(Int32Array, 1024) } : null;
+  gridShared = shared ? { COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW, BASE, chars: grid(Uint16Array, n), look: grid(Float64Array, 4), ctl: grid(Int32Array, 1024) } : null;
 }
 addEventListener('resize', resize); resize();
 
@@ -18704,6 +18706,7 @@ function wallText(i, u, uStep, z, d, text, u0, z0, cwid, bandH, col, bgc = NONE)
   if (Math.abs(z - z0) > bandH / 2 && !oneCell(z - z0, d / projY)) return false;
   const q = (u - u0) / cwid + text.length / 2, p = Math.floor(q);
   if (p < 0 || p >= text.length) return false;
+  if (!WH.live) drawnWords = true; // (its size and place go by the first of its cells drawn, so it can't be drawn in strips: render-furniture.js)
   BG[i] = bgc;
   if (wallTextIsBig(u, uStep, d, text, u0, z0, cwid, bandH)) { // every letter drawn large in blocks, for as long as it fits
     return set(i, blockGlyph(text, q, (z0 + bandH / 2 - z) / bandH, uStep / cwid, d / projY / bandH), col), true;
@@ -23257,6 +23260,7 @@ function rayCopperDrum(ox, oy, oz, rx, ry, rz, b) {
   }
   if (entry < .01 || entry > exit) return -1;
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
+  const side = face === 3 ? 1 / (Math.hypot(HIT.u, HIT.v) || 1) : 0; HIT.nx = HIT.u * side; HIT.ny = HIT.v * side; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
   return entry;
 }
 rayCopperDrum.inBox = true;
@@ -26011,9 +26015,10 @@ function wireLine(x0, y0, z0, x1, y1, z1, k, col = GRAY) {
     const f = steps ? k2 / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
     if (d > vis) continue;
     const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
-    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    if (c < CLIP0 || c >= CLIP1 || c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
     const i = r * cols + c;
     if (d >= ZB[i]) continue;
+    if (mode === 'room') ZBG[i] = d; // (so it's the same whatever was drawn there first: render-furniture.js)
     BG[i] = C(col, 0.3 + (1 - d / vis) * 15 * amb * k * 0.1); set(i, ' ', 0); ZB[i] = d; FL[i] = 0; // (as wire()'s fill)
   }
 }
@@ -27140,7 +27145,13 @@ ROOM_MODEL(2.88, 1.6, (vx, vy) => { // the paper (one sad roll) on its holder
 };
 const plantCol = (c, row, L) => C(row === 3 ? BRICK : GREEN, L);
 
-function makeRoom(kind, extra = {}) {
+function makeRoom(kind, extra = {}, rolls = null) {
+  if (rolls === null && gridCan()) rolls = Math.floor(Math.random() * 2 ** 32);
+  if (rolls === null) return buildRoom(kind, extra);
+  const real = Math.random; Math.random = gridRolls(rolls); // (who's in and what's on the tables can be had again, by another thread: render-furniture.js)
+  try { const r = buildRoom(kind, extra); r.rolls = rolls; GRID_MADE.set(r, r.props.slice()); return r; } finally { Math.random = real; }
+}
+function buildRoom(kind, extra) {
   const def = kind==='hotelroom'?(extra.suite?ROOM_DEFS.hotelSuite:extra.lobby?.word==='MOTEL'?ROOM_DEFS.motelRoom:ROOM_DEFS.hotelroom):ROOM_DEFS[kind], r = { neon: MAG, word: '', ...extra, kind, def, grid: def.grid, W: def.grid[0].length, H: def.grid.length };
   r.menu = MENU_ITEMS[MENUS[r.word] ?? 5];
   r.props = def.props(r);
@@ -27932,11 +27943,21 @@ function roomCeil(i, r, x, rx, ry) {
   if (strip && !tubeLit(Math.round(wx / 2.5) * 97 + Math.floor(wy / 2.5))) { BG[i] = C(GRAY, CEIL_OFF_LAMP); return set(i, ' ', 0); } // (a tube switched off, or failing: room-light.js)
   set(i, strip ? '=' : (r + x) % 3 ? ' ' : '.', strip ? C(WHITE, 15) : C(GRAY, 3));
 }
+// (through: it's been seen to leave what's behind it showing)
+const roomSolid = s => !s.fig && !s.tick && !s.through && !!(s.draw || s.box);
 function roomSprites() {
   prepareInteriorBattens();prepareInteriorHanging();
   const moving = furnishingPlacement?.part?.key; // (the piece you're moving shows only as its preview: home-furnishing-ui.js)
+  const drawn = GRID.drawn; // (what the render workers have drawn already: render-furniture.js)
+  // the solid furniture first, then in their order the people, whatever moves and what you can see through, for the rest to show behind it
+  gridNoWall();
+  for (const s of room.props) if (roomSolid(s) && !(drawn && drawn.has(s)) && !s.hidden && !(moving != null && s.furnishingKey === moving)) {
+    drawnThrough = false;
+    if (s.draw) drawRoomProp(s); else drawBox({ ...s.box, x: s.box.x - px, y: s.box.y - py }, s.shade);
+    if (drawnThrough) s.through = true;
+  }
   for (const s of room.props) {
-    if(s.hidden)continue;
+    if(s.hidden||roomSolid(s))continue;
     if(s.videoCustomer&&s.dead)continue;
     if (s.tick && !s.dead) s.tick(s); // (someone walking about)
     if (moving != null && s.furnishingKey === moving) continue;
@@ -30509,8 +30530,10 @@ function rayRod(ox,oy,oz,rx,ry,rz,b) {
   if(t<.01)return -1;
   const qx=wx+rx*t-ex*s,qy=wy+ry*t-ey*s,qz=wz+rz*t-ez*s;
   const flat=Math.hypot(ex,ey)/Math.sqrt(Cc),reach=Math.max(b.r,t*(.5/projX+flat*(.5/projY-.5/projX)));
-  if(qx*qx+qy*qy+qz*qz>reach*reach)return -1;
-  HIT.face=0;HIT.u=b.ax+ex*s;HIT.v=b.ay+ey*s;HIT.w=b.az+ez*s;
+  const q2=qx*qx+qy*qy+qz*qz;if(q2>reach*reach)return -1;
+  // (which way its round side looks, there: out from the axis and back towards the eye)
+  const back=Math.sqrt(Math.max(0,b.r*b.r-q2)/A),nx=qx-rx*back,ny=qy-ry*back,nz=qz-rz*back,n=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
+  HIT.nx=nx/n;HIT.ny=ny/n;HIT.nz=nz/n;HIT.face=0;HIT.u=b.ax+ex*s;HIT.v=b.ay+ey*s;HIT.w=b.az+ez*s;
   return t;
 }
 // A truss's struts in its face coordinates: s across the face, w up it (mast), or along/up (jib).
@@ -35120,6 +35143,9 @@ function lodDrawRest(keep, fn) { // the complement of lodDraw(keep, ...): the ce
 }
 // how much of the near model shows at distance d, for a switch at D: all of it short of the band, none past it
 const lodNear = (d, D, band = 0.18) => clamp((D * (1 + band / 2) - d) / (D * band), 0, 1);
+let drawnThrough = false; // set when something's drawn that leaves the background behind it showing: glass, or lettering on it
+let drawnWords = false; // set when something that isn't a wall of the world has lettering put on it (wallText)
+let CLIP0 = 0, CLIP1 = Infinity; // the columns things may be drawn in just now: all of them, but for a room's furniture shared out in strips (render-furniture.js)
 function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
@@ -35127,7 +35153,7 @@ function drawArt(rx_, ry_, z, w, h, art, colFn, solid = false) {
   const left = cx - w * sc / 2, right = cx + w * sc / 2;
   const top = hor - (z + h - eye) * projY / depth, bot = hor - (z - eye) * projY / depth;
   if (solid && bot - top < 0.5 && right - left < 1) return;
-  const c0 = Math.max(0, Math.floor(left)), c1 = Math.min(cols, Math.ceil(right));
+  const c0 = Math.max(CLIP0, Math.floor(left)), c1 = Math.min(CLIP1, cols, Math.ceil(right));
   const r0 = Math.max(0, Math.floor(top)), r1 = Math.min(rows, Math.ceil(bot));
   const L = (1 - depth / vis) * 15 * amb, AR = art.length, AC = art[0].length;
   const cellW = (right - left) / AC, cellH = (bot - top) / AR, stretched = cellW > 1 || cellH > 1;
@@ -35165,7 +35191,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
   const depth = dx * rx_ + dy * ry_;
   if (depth < 0.05 || depth > vis) return;
   const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, du = 1 / sc, dz = depth / projY;
-  const c0 = Math.max(0, Math.floor(cx - hw * sc)), c1 = Math.min(cols, Math.ceil(cx + hw * sc));
+  const c0 = Math.max(CLIP0, Math.floor(cx - hw * sc)), c1 = Math.min(CLIP1, cols, Math.ceil(cx + hw * sc));
   const r0 = Math.max(0, Math.floor(hor - (z0 + h - eye) / dz)), r1 = Math.min(rows, Math.ceil(hor - (z0 - eye) / dz));
   const L = (1 - depth / vis) * 15 * amb;
   for (let r = r0; r < r1; r++) {
@@ -35182,7 +35208,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
       const foreground = behind ? CH[i] : null, foregroundCol = behind ? COL[i] : 0;
       const bg = BG[i]; BG[i] = BG_UNSET;
       const drew = fn(i, u, z, du, dz, L);
-      if (BG[i] === BG_UNSET) BG[i] = bg; else if (drew) ZBG[i] = surfaceDepth; // (a background it paints is its own, for the fog)
+      if (BG[i] === BG_UNSET) { BG[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = surfaceDepth; // (a background it paints is its own, for the fog)
       if (behind) { CH[i] = foreground; COL[i] = foregroundCol; }
       else if (drew) { ZB[i] = surfaceDepth; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
@@ -35196,6 +35222,15 @@ const FAR = { at: new Float32Array(0), wide: 0, on: null };
 function farBlocks() {
   FAR.wide = cols + 7 >> 3; const n = FAR.wide * (rows + 7 >> 3), at = FAR.at.length === n ? FAR.at.fill(0) : FAR.at = new Float32Array(n);
   for (let r = 0, i = 0; r < rows; r++) for (let c = 0, row = (r >> 3) * FAR.wide; c < cols; c++, i++) if (ZB[i] > at[row + (c >> 3)]) at[row + (c >> 3)] = ZB[i];
+  FAR.on = ZB;
+}
+// the same from columns x0 to x1 alone, for drawing in just those (CLIP0, CLIP1)
+function farColumns(x0, x1) {
+  FAR.wide = cols + 7 >> 3; const n = FAR.wide * (rows + 7 >> 3), at = FAR.at.length === n ? FAR.at : FAR.at = new Float32Array(n);
+  for (let r = 0; r < rows; r++) {
+    const row = (r >> 3) * FAR.wide; if (!(r & 7)) for (let q = x0 >> 3; q <= x1 - 1 >> 3; q++) at[row + q] = 0;
+    for (let c = x0, i = r * cols + x0; c < x1; c++, i++) if (ZB[i] > at[row + (c >> 3)]) at[row + (c >> 3)] = ZB[i];
+  }
   FAR.on = ZB;
 }
 // is everything at `depth` or further hidden, in columns c0 up to c1 and rows r0 up to r1?
@@ -35214,7 +35249,7 @@ function mayShow(vx, vy, hx, hy, z0, z1) {
   if (far < .02 || Math.abs(l) - wide > far * tf || near > vis) return false;
   if (near < .05) return true;
   const up = z1 - eye, down = z0 - eye; // (its outline, and a cell all round for what's drawn at least a cell wide)
-  const c0 = Math.max(0, Math.floor(cols / 2 + lo * projX / (lo < 0 ? near : far)) - 1), c1 = Math.min(cols, Math.ceil(cols / 2 + hi * projX / (hi > 0 ? near : far)) + 2);
+  const c0 = Math.max(CLIP0, Math.floor(cols / 2 + lo * projX / (lo < 0 ? near : far)) - 1), c1 = Math.min(CLIP1, cols, Math.ceil(cols / 2 + hi * projX / (hi > 0 ? near : far)) + 2);
   const r0 = Math.max(0, Math.floor(hor - up * projY / (up > 0 ? near : far)) - 1), r1 = Math.min(rows, Math.ceil(hor - down * projY / (down > 0 ? far : near)) + 2);
   return c0 < c1 && r0 < r1 && !farHidden(near, c0, c1, r0, r1);
 }
@@ -35261,7 +35296,7 @@ function drawBox(b, shade, intersect = rayBox) {
     r0 = below ? Math.max(0, top - 1) : 0;
     r1 = above ? Math.min(rows, bottom + 1) : rows;
   }
-  c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(cols, Math.ceil(c1) + 1);
+  c0 = Math.max(CLIP0, Math.floor(c0)); c1 = Math.min(CLIP1, cols, Math.ceil(c1) + 1);
   r0 = Math.max(0, Math.floor(r0)); r1 = Math.min(rows, Math.ceil(r1) + 1);
   if (c0 >= c1 || r0 >= r1 || farHidden(near, c0, c1, r0, r1)) return;
   const clipColumn = intersect.inBox ? r1 - r0 >= 3 : (intersect === rayBox || typeof rayBowlProfile === 'function' && intersect === rayBowlProfile) && r1 - r0 >= 6 && (near <= 0 || far > near * 1.25);
@@ -35312,11 +35347,12 @@ function drawBox(b, shade, intersect = rayBox) {
         }
         if (t < 0.01 || t >= Z[i] || t > seen) continue;
         HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
+        const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
       } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b);
       if (t < 0 || t >= Z[i] || t > seen) continue;
       const bg = B[i]; B[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);
-      if (B[i] === BG_UNSET) B[i] = bg; else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
+      if (B[i] === BG_UNSET) { B[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = t; // (as drawShape: only a background it paints is its own, for the fog)
       if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
   }
@@ -35465,9 +35501,10 @@ function render(dt,sceneOnly=false,mask=null) {
   dx = Math.cos(a); dy = Math.sin(a);
   if(city)prepareSkyStars();
   lookHit = null;
+  GRID.drawn = null;
   if (!mask && !sceneOnly) gridCity(); else gridColumns(W, city, 0, cols, mask); // (shared out between CPU cores if it can be: render-workers.js)
   if (city) { sunMoon(); lightning(); }
-  ZBG.set(ZB); // sprites draw characters over whatever background was there, so backgrounds keep this depth for fog
+  if (!GRID.drawn) ZBG.set(ZB); // (with some of a room's furniture in already, that's been done: render-furniture.js) sprites draw characters over whatever background was there, so backgrounds keep this depth for fog
   if (city) drawTireMarks();
   drawBlood(); // (and blood: gun-ui.js)
   drawPuddles(); // (under whoever's standing in one)
@@ -37543,6 +37580,7 @@ function roofFromLobby(chased = false) {
   say(`${room.def.upSay ? room.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, room.def.upSay ? 3 : 2);
 }
 function interact() {
+  gridPiecesAgain(); // (whatever it does, the furniture may look different after: render-furniture.js)
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
   if (dream) return dreamUse(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
@@ -49689,6 +49727,7 @@ function workshopProps(r, parts = null) { // (parts: draw these instead, as the 
       box(0, 0, .06, .22, 1.23, 1.5, solid(MAG, { top: '_' })));
     if(p.id==='fan')props.push(box(0,0,.15,.12,.93,1.06,solid(GRAY)),workshopFan(p,w,running));
   }
+  for(const p of props)p.here=true; // (it grows, spins and lights up by itself: render-furniture.js)
   return props;
 }
 function refreshWorkshopRoom() {
@@ -57775,7 +57814,7 @@ function LAUNDRY_WASHER_MODEL(n,wallY) {
   laundryPort(parts,0,hw,.62,0,1,.2,laundryDrumShade(state));
   add('cabinet',0,0,hl,hw,.06,1.02,.012,laundryEnamel);
   add('plinth',0,-.01,hl-.02,hw-.03,0,.06,.004,laundryPlinth);
-  return {...ROOM_MODEL(x,y,hotelLobbyDraw(parts),[hl,hw,top]),radius:Math.hypot(hl,hw)+.05,laundryWasher:{n,parts}};
+  return {...ROOM_MODEL(x,y,hotelLobbyDraw(parts),[hl,hw,top]),radius:Math.hypot(hl,hw)+.05,here:yours,laundryWasher:{n,parts}};
 }
 // Stacked dryers along the side walls. They run or they don't, and you can't use them.
 function LAUNDRY_DRYER_STACK(x,y,fx,seed) {
@@ -59223,7 +59262,7 @@ function BATHROOM_TOILET(x,y,back=-1,mat=steel) {
       const ripple=Math.sin(Math.atan2(HIT.v,HIT.u)*3-T*10)*Math.hypot(HIT.u,HIT.v);
       set(i,swirl&&ripple>.045?'~':' ',C(CYAN,L));return true;
     });
-  }),box:boxAt(x,by,1,0,.21,.26,.28,.42),loo:[x,by],bathroomToilet:{x,y,back,metal}};
+  }),box:boxAt(x,by,1,0,.21,.26,.28,.42),loo:[x,by],here:()=>T-flushT<3,bathroomToilet:{x,y,back,metal}};
   return [cistern,pedestal,bowl];
 }
 function BATHROOM_TUB(x,y) {
@@ -59785,7 +59824,7 @@ function FITTED_KITCHEN(x,y,hl,depth,angle=0,color=BRICK) {
     for(const u of compact?[-.055,.055]:[-.165,-.055,.055,.165])pipe(hob+u,depth+.033,.82,hob+u,depth+.065,.82,.023);
     kitchenHobware(vx,vy,height,c,s,hob,compact);
   });
-  return {...model,radius:hl+.6,box:boxAt(x-s*.0575,y+c*.0575,c,s,hl,depth+.0575,0,height+.02),
+  return {...model,here:kitchenLit,radius:hl+.6,box:boxAt(x-s*.0575,y+c*.0575,c,s,hl,depth+.0575,0,height+.02),
     kitchen:{hl,depth,angle,height,sink,radius,hob,compact}};
 }
 // Dining cabinets keep their existing footprint and serving height. All pulls
@@ -59978,6 +60017,7 @@ function kitchenCookware(x,y,z,c=1,s=0,{kind='pan',scale=1,wide=scale,filled=fal
     });
   }
 }
+const kitchenLit=()=>cookingOn()==='stove'; // (a stove in use is drawn on the main thread: render-furniture.js)
 function kitchenHobware(x,y,height,c,s,hob,compact=false) {
   const active=cookingOn()==='stove',how=active?RECIPE[cookCtx?.recipe]?.how:null;
   const u=hob+(compact?0:.135),v=.135,kind=how==='pot'?'pot':'pan';
@@ -62032,7 +62072,7 @@ function PUMP_CONSOLE(x,y,z,fx,fy,station) {
     part(0,.02,.22,.14,z,z+.05,GRAY,.01); // its foot
     part(0,0,.2,.012,z+.05,z+.24,face); // the button panel
     part(0,-.04,.2,.03,z+.05,z+.24,GRAY,.01); // the case behind it
-  }),box:boxAt(x,y,c,s,.22,.16,z,z+.24),radius:.3};
+  }),box:boxAt(x,y,c,s,.22,.16,z,z+.24),radius:.3,here:true}; // (here: its lights go by the cars outside, render-furniture.js)
 }
 // A glass jar on the counter, its lid on, strips of jerky stood up inside.
 function JERKY_JAR(x,y,z) {
@@ -62187,7 +62227,8 @@ function RECORD_FACEOUT_WALL(x0,x1,rows=[.4,1.12,1.84]) {
     const cx=(HIT.u)/B.sleeve,cz=(HIT.w-q.z)/B.sleeve-.5,ring=Math.hypot(cx,cz);
     if(q.h<.4){if(ring<.3&&ring>.12)BG[i]=C(GRAY,1+L*.1);}
     else if(q.h<.7){if(fract(cz*5)<.3)BG[i]=C(WHITE,4.2+L*.2);}
-    else if(wallText(i,HIT.u,t/projX,HIT.w,t,'ABCDEFGHJKLMNPRSTW'[Math.floor(q.h*17)],0,q.z+B.sleeve/2,.12,.16,C(WHITE,4.2+L*.2),BG[i]))return true;
+    // (as big as its own sleeve's distance makes it, not whichever with the same letter is drawn first)
+    else if(wallText(i,HIT.u+q.x,Math.max(.05,dx*(q.x-px)+dy*(1.008-py))/projX,HIT.w,t,'ABCDEFGHJKLMNPRSTW'[Math.floor(q.h*17)],q.x,q.z+B.sleeve/2,.12,.16,C(WHITE,4.2+L*.2),BG[i]))return true;
     set(i,' ',0);return true;};
   const shades=sleeves.map(design),wood=(i,t,L)=>coveTimber(i,HIT.u,HIT.v+HIT.w,L,t,0,HIT.face===3?1:0,HIT.face===5?1:0,73);
   const cx=(x0+x1)/2,cy=1+ledge/2,len=x1-x0;
@@ -73164,13 +73205,13 @@ stuntJumps(); hatchesNear(0, 0); treePitsNear(0, 0); abandonedGroundList(); race
 // which is shared memory.
 // Columns go in small batches that whoever is free takes next, this thread included. So a worker that's late takes fewer,
 // one that isn't there takes none, and all a frame can wait for is a batch already begun.
-// The walls, floor and ceiling of a room are shared out the same way (gridRoom, below). Sprites, a room's furniture, the
-// mirror and everything drawn over the world stay on this thread.
+// The walls, floor and ceiling of a room are shared out the same way (gridRoom, below), with most of its furniture
+// (render-furniture.js). Sprites, the mirror and everything drawn over the world stay on this thread.
 // Shared memory needs the page "cross-origin isolated" (the headers in vercel.json and server.cjs). Without that, from a
 // file, or in a browser that hasn't got it, there are no workers and nothing here does anything.
 // A painter that starts reading something new that changes as you play must have it added to gridGather and gridApply:
 // city-render-workers.browser.test.cjs draws the city both ways and compares them.
-const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, room: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
+const GRID = { list: [], live: 0, frame: 0, ms: 0, n: 0, tries: 0, sent: null, faces: [], off: false, wait: 0, job: null, room: null, drawn: null, own: null, back: null, lagging: false, late: 400, split: false }; // (late: ms a batch can be overdue before the workers are given up on)
 const GRID_BATCHES = 40, GRID_WORTH = 4; // batches of columns a frame; ms the pass takes on one thread before workers are worth having
 const GRID_SRC = typeof document === 'object' && document.currentScript?.src || '';
 const gridCan = () => settings.cores !== false && !GRID.off && !!gridShared && !!GRID_SRC && typeof Worker === 'function';
@@ -73228,22 +73269,23 @@ function gridRoomPlain(R) { const out = {}; for (const k in R) if (!GRID_ROOM_NO
 // (a lift car: where it is and what it's doing. It can have the landing it's at with it too, and who's been heard from in multiplayer)
 const gridLift = c => c && Object.fromEntries(Object.entries(c).filter(([, v]) => typeof v !== 'object'));
 function gridRoom(m, sent) {
-  const R = room;
+  const R = room, fresh = sent.room !== R;
   m.lit = ceilLit();
-  if (sent.room !== R) { // a different one: what doesn't change too
+  if (fresh) { // a different one: what doesn't change too
     sent.room = R; sent.roomText = sent.roomGrid = null;
     m.roomNew = { sets: Object.fromEntries(Object.entries(R).filter(([, v]) => v instanceof Set)), masks: R.ceilMasks || null, battens: !!R.interiorBattens, hanging: !!R.interiorHanging,
-      tall: R.props.filter(p => p.box && !p.walk).map(p => ({ box: { ...p.box } })) }; // (the ceiling's lights keep clear of these)
+      tall: R.props.filter(p => p.box && !p.walk).map(p => ({ box: { ...p.box } })), ...gridRoomMake(R) }; // (the ceiling's lights keep clear of these)
   }
   if (sent.roomGrid !== R.grid) { sent.roomGrid = R.grid; m.roomGrid = R.grid === R.def.grid ? null : R.grid; } // (some shops' shelves change the plan)
   if (sent.roomText !== GRID.room) m.room = sent.roomText = GRID.room;
   if (R.def.wall === gasWall) m.outside = gasOutside(R.H); else if (R.def.wall === terminalWall) m.outside = terminalOutside();
   if (R.def.wall === exchangeWall) m.prices = STOCKS.map(({ price, open }) => ({ price, open }));
+  gridPiecesGather(m, sent, fresh);
 }
 let gridRoomIn = null; // (a worker's own copy of the last room, kept while you're outside)
 function gridRoomApply(m) {
   room = gridRoomIn;
-  if (m.roomNew) { const { sets, masks, battens, hanging, tall } = m.roomNew; room = { ...sets, props: tall, ...(masks && { ceilMasks: masks }), interiorBattens: battens, interiorHanging: hanging }; gridRoomIn = room; }
+  if (m.roomNew) { const { sets, masks, battens, hanging, tall } = m.roomNew; room = Object.assign(gridRoomMade(m), { ...sets, props: tall, ...(masks && { ceilMasks: masks }), interiorBattens: battens, interiorHanging: hanging }); gridRoomIn = room; }
   if (m.room) {
     const [{ name, over }, plain] = JSON.parse(m.room), D = ROOM_DEFS[name];
     for (const k in room) if (!GRID_ROOM_NOT.has(k) && !(k in plain) && !(room[k] instanceof Set)) delete room[k];
@@ -73313,10 +73355,10 @@ function gridApply(m) {
   if (m.snowMarks) gridAddMarks(m.snowMarks, snowMarks, snowMarkCells);
   if (m.iceTracks) gridAddMarks(m.iceTracks, iceTracks, iceTrackCells);
   if (mode === 'room') gridRoomApply(m); else room = null;
-  if (m.buf) { gridShared = m.buf; gridUse(m.buf); const n = BG.length; CH = new Array(n).fill(' '); ZBG = new Float32Array(n); FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); }
+  if (m.buf) { gridShared = m.buf; gridUse(m.buf); const n = BG.length; CH = new Array(n).fill(' '); FOGS = new Uint8Array(n); FOGB = new Uint8Array(n); }
 }
-const GRID_ARRAYS = ['COL', 'BG', 'ZB', 'FL', 'LAMPL', 'NOGLOW', 'BASE'];
-function gridUse(from) { ({ COL, BG, ZB, FL, LAMPL, NOGLOW, BASE } = from); }
+const GRID_ARRAYS = ['COL', 'BG', 'ZB', 'ZBG', 'FL', 'LAMPL', 'NOGLOW', 'BASE'];
+function gridUse(from) { ({ COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW, BASE } = from); }
 // the same grid in new memory, for when a worker that was given up on might still be writing in the old
 function gridMove() {
   const to = {};
@@ -73346,7 +73388,10 @@ function gridAnswer() {
 }
 
 // columns x0 to x1 of whatever you're in
-const gridPaint = (x0, x1) => mode === 'room' ? gridColumns(ROOMW, false, x0, x1, null) : gridColumns(CITY, true, x0, x1, null);
+function gridPaint(x0, x1) {
+  if (mode !== 'room') return gridColumns(CITY, true, x0, x1, null);
+  gridColumns(ROOMW, false, x0, x1, null); if (GRID_PIECES.paint) gridPiecesPaint(x0, x1);
+}
 // ---- the batches. ctl[0] is the frame and the next batch to take in one number, so a worker still on an old frame can't
 // take one of this frame's; ctl[1 + batch] is the last frame that batch was finished for
 const GRID_FRAMES = 0x1fffff, gridWide = () => Math.max(4, Math.ceil(cols / GRID_BATCHES)), gridCount = () => Math.ceil(cols / gridWide());
@@ -73374,6 +73419,8 @@ function gridWorkerFrame(m) {
     gridUse(gridShared);
   }
   const count = gridCount(), wide = gridWide(), { ctl, chars, look } = gridShared;
+  if (m.pieces !== undefined) GRID_PIECES.now = m.pieces;
+  gridPiecesReady(mode === 'room' ? GRID_PIECES.now : null);
   let k, begun = false;
   while ((k = gridTake(m.f, count)) >= 0) {
     if (!begun) { begun = true; if (mode !== 'room') prepareSkyStars(); }
@@ -73384,6 +73431,7 @@ function gridWorkerFrame(m) {
     if (gridHasMiddle(k)) { look[0] = lookHit ? 1 : 0; if (lookHit) { look[1] = lookHit.d; look[2] = lookHit.mx; look[3] = lookHit.my; } }
     Atomics.store(ctl, 1 + k, m.f);
   }
+  GRID_PIECES.paint = null; if (mode === 'room') gridPiecesGlass(); if (m.prints) gridPiecesCheck(m.prints);
   Atomics.wait(gridBell, 0, m.f, GRID_STAY);
 }
 // a worker with nothing to do goes back to the browser, and Firefox has a timer on that: every five seconds it stopped all of
@@ -73398,7 +73446,7 @@ function gridCity() {
   const s = GRID, start = performance.now(), here = mode === 'room';
   if (here) { prepareInteriorBattens(); prepareInteriorHanging(); } // (a room's ceiling lights, built the first time)
   s.room = here && s.live && !dream ? gridRoomText() : null;
-  s.split = s.lagging = false;
+  s.split = s.lagging = false; s.drawn = GRID_PIECES.paint = null;
   if (s.own && BG === s.own.BG) gridUse(s.own.of); // (overlapping, the last picture was put together in a grid of its own)
   const lag = gridLagCan();
   if (s.job) { if (lag && gridLagFits(s.job)) { if (gridLagged(s.job)) return; } else gridDrop(); }
@@ -73409,7 +73457,7 @@ function gridCity() {
     return;
   }
   const f = gridNext(), count = gridCount(), mine = new Uint8Array(count);
-  gridSend(f);
+  gridSend(f); gridPiecesReady(here ? GRID_PIECES.now : null);
   if (gridFinish(f, mine)) { gridStop(); gridMove(); }
   else if (lag) { gridLagOwn(); gridLagSend(); } // (this one's shown again next frame, and from then on they're a frame ahead)
   s.split = true;
@@ -73442,7 +73490,7 @@ function gridFinish(f, mine) {
     for (let r = 0; r < rows; r++) for (let i = r * cols + x0, e = r * cols + x1; i < e; i++) CH[i] = gridChar(chars[i]);
     if (gridHasMiddle(k)) lookHit = look[0] ? { d: look[1], mx: look[2], my: look[3] } : null;
   }
-  s.wait = performance.now() - waited;
+  s.wait = performance.now() - waited; s.drawn = gridPiecesDrawn(); GRID_PIECES.paint = null;
   return late;
 }
 
@@ -73465,19 +73513,20 @@ function gridCarTo(car, was) { const now = {}; for (const k in was) if (typeof w
 function gridLagOwn() {
   const s = GRID;
   if (s.own?.of !== gridShared) { s.own = { of: gridShared }; for (const k of GRID_ARRAYS) s.own[k] = new gridShared[k].constructor(gridShared[k].length); }
-  for (const k of GRID_ARRAYS) s.own[k].set(gridShared[k]);
+  for (const k of GRID_ARRAYS) if (k !== 'ZBG' || s.drawn) s.own[k].set(gridShared[k]);
   gridUse(s.own);
 }
 function gridLagSend() {
   const { live, yaw, fy, exact } = SMOOTH, f = gridNext(), m = gridSend(f);
-  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
+  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, pieces: mode === 'room' ? GRID_PIECES.now : null, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
 }
 // the city painted ahead, `j`, finished off and made this frame's; and the next one begun. False if a worker let it down
 function gridLagged(j) {
   const s = GRID, now = gridVars(), lights = [carGlow, carGlowBox, sirenGlow]; s.job = null;
   gridSetVars(j.v); [carGlow, carGlowBox, sirenGlow] = j.lights; prepareSkyStars(); // (the lights of the cars too, which have moved since: what this thread paints has to join up with what the others did)
+  gridPiecesReady(j.pieces);
   let late; try { late = gridFinish(j.f, new Uint8Array(gridCount())); } finally { gridSetVars(now); [carGlow, carGlowBox, sirenGlow] = lights; prepareSkyStars(); }
-  if (late) { gridStop(); gridMove(); return false; }
+  if (late) { gridStop(); gridMove(); s.drawn = null; return false; }
   gridLagOwn();
   s.back = { cam: gridCam(), exact: SMOOTH.exact };
   gridLagSend();
@@ -73517,6 +73566,7 @@ function gridStart(count = gridWanted()) {
     w.onmessage = e => {
       if (!s.list.includes(w)) return;
       if (e.data.glyph || e.data.face) return void gridAsk(e.data);
+      if (e.data.pieces) return gridPiecesAnswer(w, e.data);
       if (e.data !== gridBuild()) { s.off = true; return gridStop(); } // (a newer version of the game than this page's: not the same city)
       w.ready = true; s.live++;
       one();
@@ -73528,7 +73578,7 @@ function gridStop() { const s = GRID; for (const w of s.list) w.terminate(); s.l
 // a fingerprint of the city and of the code that paints it. (The bundle's fetched again for each worker, and there could be a new version by then)
 function gridBuild() {
   let h = 2166136261; const add = v => { h = Math.imul(h ^ v, 16777619); };
-  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn, gridRoomApply, roomWall, roomFloor, roomCeil]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
+  for (const f of [gridGather, gridApply, gridWorkerFrame, gridColumns, facade, baseFacade, floorCell, floorBaseCell, skyCell, roofTop, drawTerrainColumn, gridRoomApply, roomWall, roomFloor, roomCeil, gridRoomMade, gridPieceList, gridPiecePrint, gridPiecesPaint, buildRoom, drawBox, drawShape, drawArt]) { const s = f.toString(); for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); }
   add(GRID_VARS.length); add(trees.length);
   for (const name in ROOM_DEFS) for (const line of ROOM_DEFS[name].grid) for (let i = 0; i < line.length; i++) add(line.charCodeAt(i));
   for (let k = 0; k < N * N; k += 5) { add(map[k] * 4096); add(STY[k]); add(ROAD[k]); }
@@ -73553,4 +73603,162 @@ function gridWorkerPage() {
     fetch: () => new Promise(() => {}), WebSocket: undefined, indexedDB: undefined, addEventListener() {}, removeEventListener() {} };
   for (const k in put) Object.defineProperty(self, k, { value: put[k], writable: true, configurable: true });
 }
+// A room's furniture, drawn by the render workers along with the walls behind it (render-workers.js). Each piece is a
+// function with things of its own shut inside, so it can't be sent. Instead a worker makes the room for itself, from what
+// it was made from here and the same rolls of the dice (makeRoom), and has the same pieces in the same order.
+// Whether they really are the same isn't taken on trust. Each side draws a piece small, from a couple of places, and adds up
+// what it drew (gridPiecePrint); only a piece that comes out the same on every worker is left to them. The rest is
+// drawn here as ever: people, whatever moves, whatever has changed since, and anything you can see through, which has to
+// be drawn after the people behind it. And the few with words on them, which are laid out from whichever cell comes first.
+// A piece that changes by itself, from something the workers aren't told of, has to be marked here: true, or a function that
+// says whether it's doing it now. (One that isn't is only found out in its turn, some seconds later.)
+const GRID_MADE = new WeakMap(); // a room: what it was furnished with when it was made
+// made: the pieces, in an order both sides have. ok: a bit for each worker that has it the same. at: where it stood. own: it stays with this thread.
+// now: the pieces the workers are told to draw. paint: the ones being painted at the moment. next: the next to be checked. gen: goes up when all have to be checked again
+const GRID_PIECES = { room: null, made: [], ok: [], own: [], at: [], props: null, count: 0, has: null, now: null, key: '', paint: null, spans: new Float64Array(0), next: 0, gen: 0, beat: 0, lights: '', glass: new Map() };
+const GRID_CHECK_MS = 1, GRID_CHECK_BEAT = 8; // ms a frame spent on checking when there's any to do; after that, one piece again every so many frames
+function gridRolls(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const gridPieceList = R => [...GRID_MADE.get(R) || [], ...R.interiorBattens?.fixtures || [], ...R.interiorHanging?.fixtures || []].filter(p => !p.fig && !p.tick && !!(p.draw || p.box));
+
+// ---- what a worker makes the room from
+const gridFlat = o => o && Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'object' && typeof v !== 'function' || Array.isArray(v) && v.every(x => typeof x !== 'object')));
+function gridRoomMake(R) {
+  if (R.rolls === undefined || R.kind === 'stadium') return null; // (the ground's all the match)
+  let home = null; try { home = !R.guestHome && homeRecord(R); home = home ? JSON.stringify(home) : null; } catch (e) {}
+  return { make: true, lobby: gridFlat(R.lobby), home };
+}
+function gridRoomMade(m) { // (in a worker)
+  const P = GRID_PIECES; P.made = []; P.now = null; P.glass.clear();
+  if (!m.roomNew.make || !m.room) return {};
+  const [{ name, over }, plain] = JSON.parse(m.room), { lobby, home } = m.roomNew;
+  try {
+    if (home) { const h = JSON.parse(home); owned.homes = [...owned.homes.filter(o => o.cell !== h.cell), h]; }
+    const r = makeRoom(plain.kind, { ...plain, ...(lobby && { lobby }) }, plain.rolls);
+    r.def = { ...ROOM_DEFS[name], ...over }; room = r; prepareInteriorBattens(); prepareInteriorHanging();
+    P.made = gridPieceList(r); return r;
+  } catch (e) { P.made = []; return {}; } // (then it's only the walls)
+}
+
+// ---- one piece, by itself
+const gridNoWall = () => { WH.dn = 1; WH.sl = 0; WH.wc = 1; WH.off = 0; }; // (lettering on furniture goes by the last wall painted unless it says otherwise, and that's a different one on each thread)
+const gridPieceDraw = p => p.draw ? p.draw(p.x - px, p.y - py, p) : drawBox({ ...p.box, x: p.box.x - px, y: p.box.y - py }, p.shade);
+const GRID_PRINT = { cols: 48, rows: 28, grid: null, far: 30 }, gridBits = new Float32Array(1), gridBitsInt = new Int32Array(gridBits.buffer);
+// what a piece says of itself: every number and word in it, bar what drawing it leaves there
+const GRID_PIECE_NOT = new Set(['view', 'reach', 'gridReach', 'through', 'whole', 'hidden']);
+function gridPieceSays(o, add, depth = 0) {
+  for (const k in o) {
+    const v = o[k]; if (GRID_PIECE_NOT.has(k)) continue;
+    if (typeof v === 'number') { gridBits[0] = v; add(gridBitsInt[0]); } else if (typeof v === 'string') { for (let i = 0; i < v.length; i++) add(v.charCodeAt(i)); } else if (typeof v === 'boolean') add(v ? 1 : 2);
+    else if (v && typeof v === 'object' && depth < 5 && !(v instanceof Map) && !(v instanceof Set)) gridPieceSays(v, add, depth + 1);
+  }
+}
+// what it looks like, as a number: from two sides, and small. null if you can see through it or it has words on it (whole), looked into the first time
+function gridPiecePrint(p, first) {
+  const G = GRID_PRINT, n = G.cols * G.rows, far = G.far;
+  G.grid ||= { CH: new Array(n), COL: new Uint8Array(n), BG: new Uint8Array(n), ZB: new Float32Array(n), ZBG: new Float32Array(n), FL: new Uint8Array(n), NOGLOW: new Uint8Array(n), LAMPL: new Uint8Array(n) };
+  const was = [cols, rows, CH, COL, BG, ZB, ZBG, FL, NOGLOW, LAMPL, px, py, a, dx, dy, eye, tf, hor, projX, projY, FAR.on, lodDither, CLIP0, CLIP1];
+  const here = [px, py, a], glass = first === 1; let h = 2166136261, seen = false, words = false; const add = v => { h = Math.imul(h ^ v, 16777619); };
+  const look = (x, y, away, an, back) => {
+    a = an; dx = Math.cos(a); dy = Math.sin(a); px = x - dx * away; py = y - dy * away;
+    CH.fill(back ? 'x' : 'o'); COL.fill(back ? 37 : 85); BG.fill(back ? 36 : 84); ZB.fill(far); ZBG.fill(far); FL.fill(1); NOGLOW.fill(0);
+    gridNoWall(); drawnThrough = drawnWords = false; gridPieceDraw(p); if (glass && drawnThrough) seen = true; if (glass && drawnWords) words = true;
+  };
+  try {
+    ({ CH, COL, BG, ZB, ZBG, FL, NOGLOW, LAMPL } = G.grid); cols = G.cols; rows = G.rows; FAR.on = null; lodDither = 0; CLIP0 = 0; CLIP1 = Infinity;
+    tf = 1; projX = cols / 2; projY = projX * 0.55; hor = rows / 2 - 3; eye = 1.6;
+    const x = p.draw ? p.x : p.box.x, y = p.draw ? p.y : p.box.y;
+    if (p.gridReach === undefined) { // how far it goes from its middle: measured the once, from the same place on every thread
+      if (!p.draw) p.gridReach = Math.hypot(p.box.hl, p.box.hw);
+      else {
+        const real = drawBox; let r = p.radius ?? 1; px = x - 3; py = y; a = 0; dx = 1; dy = 0; ZB.fill(far);
+        drawBox = (b, ...o) => { r = Math.max(r, Math.hypot(b.x - 3, b.y) + Math.hypot(b.hl || 0, b.hw || 0) + 0.1); return real(b, ...o); };
+        try { gridPieceDraw(p); } finally { drawBox = real; }
+        p.gridReach = r;
+      }
+    }
+    const away = clamp(p.gridReach, 0.6, 4) + 0.5, [hx, hy, ha] = here;
+    if (first) gridPieceSays(p, add);
+    // (something that goes all round the room is looked at from where you are as well)
+    for (const [vx, vy, back, an] of [[x, y, away, 0.7], [x, y, away, 3.9], ...(p.gridReach > 4 ? [[hx, hy, 0, ha], [hx, hy, 0, ha + 2.4]] : [])]) {
+      look(vx, vy, back, an, false);
+      if (seen) return null;
+      let sum = 0;
+      for (let i = 0; i < n; i++) {
+        if (ZB[i] !== far || ZBG[i] !== far || CH[i] !== 'o') { add(i); add(CH[i].charCodeAt(0)); add(COL[i]); add(BG[i]); gridBits[0] = ZB[i]; add(gridBitsInt[0]); gridBits[0] = ZBG[i]; add(gridBitsInt[0]); add(NOGLOW[i]); sum++; } else if (glass && (BG[i] !== 84 || COL[i] !== 85)) return null;
+      }
+      if (glass && sum) { // over something else, would it be any different?
+        const ch = CH.slice(), col = COL.slice(), bg = BG.slice(), z = ZB.slice();
+        look(vx, vy, back, an, true);
+        for (let i = 0; i < n; i++) if (z[i] !== ZB[i] || z[i] !== far && (ch[i] !== CH[i] || col[i] !== COL[i] || bg[i] !== BG[i])) return null;
+      }
+    }
+    if (words) { p.whole = true; return null; }
+    return h;
+  } finally { [cols, rows, CH, COL, BG, ZB, ZBG, FL, NOGLOW, LAMPL, px, py, a, dx, dy, eye, tf, hor, projX, projY, FAR.on, lodDither, CLIP0, CLIP1] = was; }
+}
+
+// ---- this thread: some to be checked with this frame, and which of them the workers are to draw
+const gridPiecesAgain = () => { const P = GRID_PIECES; P.gen++; P.next = 0; P.ok.fill(0); };
+function gridPiecesGather(m, sent, fresh) {
+  const P = GRID_PIECES, R = room;
+  if (fresh || P.room !== R) {
+    P.room = R; P.glass.clear(); P.made = m.roomNew?.make ? gridPieceList(R) : []; P.props = null; P.now = null; P.key = '';
+    P.ok = new Uint32Array(P.made.length); P.own = P.made.map(p => !!(p.here === true || p.bathroomDoor || p.hotelLift || p.apartmentLift)); P.at = P.made.map(p => [p.x, p.y]);
+    gridPiecesAgain();
+  }
+  if (P.props !== R.props || P.count !== R.props.length) { P.props = R.props; P.count = R.props.length; P.has = new Set(R.props); }
+  if (P.glass.size) { gridPiecesSeen(P.glass); P.glass.clear(); } // (found out while painting)
+  const home = homeRecord(R), lights = home ? JSON.stringify(home.lights) : ''; if (lights !== P.lights) { P.lights = lights; gridPiecesAgain(); } // (someone else can switch them)
+  const n = P.made.length; if (!n) { if (sent.pieces !== null) m.pieces = sent.pieces = null; return; }
+  const moving = furnishingPlacement?.part?.key, there = k => { const p = P.made[k], [x, y] = P.at[k]; return !P.own[k] && !p.through && !p.whole && !p.hidden && !(p.here && p.here()) && p.x === x && p.y === y && P.has.has(p) && !(moving != null && p.furnishingKey === moving); };
+  const check = [], one = k => {
+    if (!there(k)) return;
+    let h = null; try { h = gridPiecePrint(P.made[k], P.ok[k] ? 0 : 1); if (h === null && !P.made[k].whole) P.made[k].through = true; } catch (e) { P.own[k] = true; }
+    if (h === null) P.ok[k] = 0; else check.push([k, h, !P.ok[k]]);
+  };
+  if (P.next < n) { const start = performance.now(); while (P.next < n && performance.now() - start < GRID_CHECK_MS) one(P.next++); } else if (++P.beat % GRID_CHECK_BEAT === 0) one((P.beat / GRID_CHECK_BEAT) % n);
+  if (check.length) m.prints = { gen: P.gen, check };
+  // (blood and puddles go on the floor before the furniture does)
+  const all = (1 << GRID.list.length) - 1, wet = pools.length && pools.some(b => b.at === bloodRoomKey()) || puddles.length && puddles.some(q => q.at === placeKey()), now = [];
+  if (GRID.list.every(w => w.ready) && !wet) for (let k = 0; k < n; k++) if (P.ok[k] === all && there(k)) now.push(k);
+  const key = now.join(); if (key !== P.key || !P.now) { P.key = key; P.now = now; }
+  if (sent.pieces !== P.now) m.pieces = sent.pieces = P.now;
+}
+function gridPiecesSeen(list) { for (const [k, what] of list) { if (what & 1) GRID_PIECES.made[k].through = true; if (what & 2) GRID_PIECES.made[k].whole = true; } }
+function gridPiecesAnswer(w, { gen, pieces, glass }) {
+  if (glass) { if (glass.room === GRID_PIECES.room?.rolls) gridPiecesSeen(glass.list); return; }
+  const P = GRID_PIECES, bit = 1 << GRID.list.indexOf(w); if (gen !== P.gen) return;
+  for (const [k, same] of pieces) if (same) P.ok[k] |= bit; else P.ok[k] &= ~bit;
+}
+// ---- a worker: the same ones drawn here
+// (glass, or words, that didn't show in the check from where that looks)
+function gridPiecesGlass() { const P = GRID_PIECES; if (P.glass.size) { postMessage({ pieces: [], glass: { room: room.rolls, list: [...P.glass] } }); P.glass.clear(); } }
+function gridPiecesCheck({ gen, check }) {
+  const P = GRID_PIECES;
+  postMessage({ gen, pieces: check.map(([k, h, first]) => { let mine = null; try { if (P.made[k]) mine = gridPiecePrint(P.made[k], first ? 2 : 0); } catch (e) {} return [k, mine === h]; }) });
+}
+
+// ---- either: painting them, in columns x0 to x1 with the walls just done
+// first, for the frame: which columns each could be in
+function gridPiecesReady(list) {
+  const P = GRID_PIECES; P.paint = list?.length ? list : null; if (!P.paint) return;
+  if (P.spans.length < P.made.length * 2) P.spans = new Float64Array(P.made.length * 2);
+  for (const k of list) {
+    const p = P.made[k], x = (p.draw ? p.x : p.box.x) - px, y = (p.draw ? p.y : p.box.y) - py, r = p.gridReach, f = dx * x + dy * y, l = -dy * x + dx * y;
+    let c0 = 0, c1 = cols;
+    if (f + r < 0.02 || f - r > vis) c1 = -1;
+    else if (f - r > 0.05) { const lo = l - r, hi = l + r; c0 = Math.floor(cols / 2 + lo * projX / (lo < 0 ? f - r : f + r)) - 1; c1 = Math.ceil(cols / 2 + hi * projX / (hi > 0 ? f - r : f + r)) + 2; }
+    P.spans[k * 2] = c0; P.spans[k * 2 + 1] = c1;
+  }
+}
+function gridPiecesPaint(x0, x1) {
+  const P = GRID_PIECES;
+  for (let r = 0; r < rows; r++) ZBG.set(ZB.subarray(r * cols + x0, r * cols + x1), r * cols + x0); // (render: how far off the background is)
+  farColumns(x0, x1); CLIP0 = x0; CLIP1 = x1;
+  gridNoWall();
+  try { for (const k of P.paint) if (P.spans[k * 2] < x1 && P.spans[k * 2 + 1] > x0) { drawnThrough = drawnWords = false; gridPieceDraw(P.made[k]); if (drawnThrough || drawnWords) P.glass.set(k, P.glass.get(k) | (drawnThrough ? 1 : 0) | (drawnWords ? 2 : 0)); } } finally { CLIP0 = 0; CLIP1 = Infinity; FAR.on = null; }
+}
+const gridPiecesDrawn = () => { const P = GRID_PIECES; return P.paint ? new Set(P.paint.map(k => P.made[k])) : null; };
+
+// (a worker's ready once all of the bundle has run, and this is the end of it)
 if (typeof gridWorker !== 'undefined') { onmessage = e => gridWorkerFrame(e.data); postMessage(gridBuild()); }

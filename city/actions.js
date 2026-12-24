@@ -184,6 +184,7 @@ function roofFromLobby(chased = false) {
   say(`${room.def.upSay ? room.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, room.def.upSay ? 3 : 2);
 }
 function interact() {
+  gridPiecesAgain(); // (whatever it does, the furniture may look different after: render-furniture.js)
   if (mode === 'ride') return netGetOut(); // (in another player's car: net.js)
   if (dream) return dreamUse(); // (bad-sleep-ui.js)
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)

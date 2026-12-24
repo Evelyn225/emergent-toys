@@ -393,6 +393,7 @@ function rayCopperDrum(ox, oy, oz, rx, ry, rz, b) {
   }
   if (entry < .01 || entry > exit) return -1;
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
+  const side = face === 3 ? 1 / (Math.hypot(HIT.u, HIT.v) || 1) : 0; HIT.nx = HIT.u * side; HIT.ny = HIT.v * side; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
   return entry;
 }
 rayCopperDrum.inBox = true;

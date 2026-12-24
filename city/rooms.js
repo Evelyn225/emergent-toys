@@ -723,7 +723,13 @@ ROOM_MODEL(2.88, 1.6, (vx, vy) => { // the paper (one sad roll) on its holder
 };
 const plantCol = (c, row, L) => C(row === 3 ? BRICK : GREEN, L);
 
-function makeRoom(kind, extra = {}) {
+function makeRoom(kind, extra = {}, rolls = null) {
+  if (rolls === null && gridCan()) rolls = Math.floor(Math.random() * 2 ** 32);
+  if (rolls === null) return buildRoom(kind, extra);
+  const real = Math.random; Math.random = gridRolls(rolls); // (who's in and what's on the tables can be had again, by another thread: render-furniture.js)
+  try { const r = buildRoom(kind, extra); r.rolls = rolls; GRID_MADE.set(r, r.props.slice()); return r; } finally { Math.random = real; }
+}
+function buildRoom(kind, extra) {
   const def = kind==='hotelroom'?(extra.suite?ROOM_DEFS.hotelSuite:extra.lobby?.word==='MOTEL'?ROOM_DEFS.motelRoom:ROOM_DEFS.hotelroom):ROOM_DEFS[kind], r = { neon: MAG, word: '', ...extra, kind, def, grid: def.grid, W: def.grid[0].length, H: def.grid.length };
   r.menu = MENU_ITEMS[MENUS[r.word] ?? 5];
   r.props = def.props(r);
@@ -1515,11 +1521,21 @@ function roomCeil(i, r, x, rx, ry) {
   if (strip && !tubeLit(Math.round(wx / 2.5) * 97 + Math.floor(wy / 2.5))) { BG[i] = C(GRAY, CEIL_OFF_LAMP); return set(i, ' ', 0); } // (a tube switched off, or failing: room-light.js)
   set(i, strip ? '=' : (r + x) % 3 ? ' ' : '.', strip ? C(WHITE, 15) : C(GRAY, 3));
 }
+// (through: it's been seen to leave what's behind it showing)
+const roomSolid = s => !s.fig && !s.tick && !s.through && !!(s.draw || s.box);
 function roomSprites() {
   prepareInteriorBattens();prepareInteriorHanging();
   const moving = furnishingPlacement?.part?.key; // (the piece you're moving shows only as its preview: home-furnishing-ui.js)
+  const drawn = GRID.drawn; // (what the render workers have drawn already: render-furniture.js)
+  // the solid furniture first, then in their order the people, whatever moves and what you can see through, for the rest to show behind it
+  gridNoWall();
+  for (const s of room.props) if (roomSolid(s) && !(drawn && drawn.has(s)) && !s.hidden && !(moving != null && s.furnishingKey === moving)) {
+    drawnThrough = false;
+    if (s.draw) drawRoomProp(s); else drawBox({ ...s.box, x: s.box.x - px, y: s.box.y - py }, s.shade);
+    if (drawnThrough) s.through = true;
+  }
   for (const s of room.props) {
-    if(s.hidden)continue;
+    if(s.hidden||roomSolid(s))continue;
     if(s.videoCustomer&&s.dead)continue;
     if (s.tick && !s.dead) s.tick(s); // (someone walking about)
     if (moving != null && s.furnishingKey === moving) continue;

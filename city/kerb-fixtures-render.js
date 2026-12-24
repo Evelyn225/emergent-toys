@@ -193,9 +193,10 @@ function wireLine(x0, y0, z0, x1, y1, z1, k, col = GRAY) {
     const f = steps ? k2 / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (depth: 1/d runs straight across the screen)
     if (d > vis) continue;
     const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
-    if (c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    if (c < CLIP0 || c >= CLIP1 || c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
     const i = r * cols + c;
     if (d >= ZB[i]) continue;
+    if (mode === 'room') ZBG[i] = d; // (so it's the same whatever was drawn there first: render-furniture.js)
     BG[i] = C(col, 0.3 + (1 - d / vis) * 15 * amb * k * 0.1); set(i, ' ', 0); ZB[i] = d; FL[i] = 0; // (as wire()'s fill)
   }
 }
