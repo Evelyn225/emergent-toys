@@ -312,7 +312,7 @@ function drawArchitectureDetail(o) {
   if (map[o.ownerCell] !== o.ownerHeight) return;
   // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
   const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
-  const reach = architectureReach(o) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
+  const reach = architectureReach(o) * lodScale(), keep = lodNear(distance, reach);
   if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
   // Reject boxes outside the view before projecting their corners or copying their shape data.
   const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;

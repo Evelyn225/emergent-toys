@@ -1,6 +1,6 @@
 'use strict';
 // Boxes behind buildings are thrown out by a coarse map of how far you can see (render.js farBlocks): the picture has to be
-// the one you'd get by looking at every cell, and nearly all of the hidden ones have to go.
+// the one you'd get by looking at every cell, and most of the hidden ones have to go.
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
 const { pathToFileURL } = require('node:url'), { chromium } = require('playwright');
 let browser, page; const errors = [];
@@ -15,7 +15,9 @@ test('throwing out what is behind buildings changes nothing you see', async () =
   const r = await page.evaluate(() => {
     paused = false; settings.detail = 'high'; applySettings(); env(0); render(0);
     const roads = []; for (let k = 0; k < N * N; k++) if (ROAD[k] && !map[k]) roads.push(k);
-    const real = farHidden, bad = []; let asked = 0, out = 0, scenes = 0;
+    const real = farHidden, blocks = farBlocks, bad = []; let hidden = 0, out = 0, wrong = 0, scenes = 0, walls;
+    farBlocks = () => { blocks(); walls = ZB.slice(); }; // (how far each cell sees, before the boxes)
+    const behind = (d, c0, c1, r0, r1) => { for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) if (walls[r * cols + c] >= d) return false; return true; };
     const draw = fn => { farHidden = fn; render(0); return { CH: CH.slice(), COL: COL.slice(), BG: BG.slice(), ZB: ZB.slice(), FOGS: FOGS.slice(), FOGB: FOGB.slice() }; };
     try {
       for (let q = 0; q < 24; q++) {
@@ -23,16 +25,17 @@ test('throwing out what is behind buildings changes nothing you see', async () =
         mode = q % 4 === 3 ? 'roof' : 'walk'; roofH = 1.5; px = k % N + .5; py = Math.floor(k / N) + .5; a = hash(q, 6, 9001) * Math.PI * 2; pitch = (hash(q, 7, 9001) - .5) * .4;
         weather = q % 3 ? 'clear' : 'rain'; rain = wet = q % 3 ? 0 : 1; tod = hash(q, 8, 9001) * 24; T = 50 + q;
         for (let i = 0; i < 3; i++) { env(0); render(0); } // (whatever's worked out over a few frames)
-        const all = draw(() => false), some = draw((...v) => { asked++; const h = real(...v); if (h) out++; return h; }); scenes++;
+        const all = draw(() => false), some = draw((...v) => { const h = real(...v); if (behind(...v)) { hidden++; if (h) out++; } else if (h) wrong++; return h; }); scenes++;
         for (const key in all) { const at = all[key].findIndex((v, i) => v !== some[key][i]); if (at >= 0) bad.push([q, key, at % cols, Math.floor(at / cols)]); }
       }
-    } finally { farHidden = real; }
-    return { bad, scenes, share: out / asked };
+    } finally { farHidden = real; farBlocks = blocks; }
+    return { bad, scenes, wrong, hidden, share: out / hidden };
   });
   assert.deepEqual(errors, []);
   assert.equal(r.scenes, 24);
   assert.deepEqual(r.bad, []);
-  assert.ok(r.share > .5, `most boxes on the screen are behind something, and go (${r.share.toFixed(2)})`);
+  assert.equal(r.wrong, 0, 'nothing in sight is thrown out');
+  assert.ok(r.hidden > 10000 && r.share > .65, `most of the boxes behind something go (${r.share.toFixed(2)} of ${r.hidden})`);
 });
 
 test('rain rings a puddle just as working out every drop near each spot would', async () => {
