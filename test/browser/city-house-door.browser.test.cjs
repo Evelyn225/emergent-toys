@@ -13,7 +13,8 @@ test.before(async () => {
     // outside a shop, facing it, with so many homes and these things on you
     window.outside = (homes, ...ids) => {
       devFree(); houseDoor = null; paused = false; sleep = null; mode = 'walk'; room = null; pitch = 0; dayNum = 8; tod = 12; clearWanted(); clearInventory(); spares.length = bodies.length = 0; kidneyLoad(null); policyReset(); wrongReset();
-      for (const p of people) p.hidden = true; for (const c of footCops) c.x = mod(shop.x + 120, N);
+      cars.length = 0; for (const p of people) p.hidden = true; // (a car stopped by the shop would have the E)
+      for (const c of footCops) c.x = mod(shop.x + 120, N);
       money = 1e5; owned.homes.length = 0; if (homes) for (const [id, x, y] of [['home_belle', shop.x, shop.y], ['home_studio', shop.x, shop.y], ['home_loft', shop.x, shop.y]].slice(0, homes)) { const r = buyProperty(id, x, y); if (!r[0]) throw Error(r[1]); }
       money = 1000; needs.fit = 0; needs.health = 100; a = Math.atan2(shop.ny, shop.nx); px = shop.x - Math.cos(a) * .08; py = shop.y - Math.sin(a) * .08; if (!free(px, py)) throw Error('spot');
       for (const id of ids) carryItem({ id, uses: ITEMS[id].uses || 0 }); if (ids.length) held = 0; render(0);
