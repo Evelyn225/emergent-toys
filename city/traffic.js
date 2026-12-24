@@ -836,6 +836,11 @@ function stepTraffic(dt, t, everywhere = false) {
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
     else if (passing) offTarget = passOff;
+    // coming back in from out over the line (an overtake given up near a junction, say): not on top of whoever's beside you
+    if (!code(c) && c.off < -0.1 && offTarget > c.off && c.near.some(o => o !== c && !o.parked && o.hx === c.hx && o.hy === c.hy && o.off > -0.3 && (([qx, qy]) => {
+      const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy;
+      return Math.abs(rx * c.hy - ry * c.hx) < 0.3 && Math.abs(al) < 0.62;
+    })(queuePoint(o)))) offTarget = c.off;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
     const sway = c.rush ? 1.6 : yields ? 1.1 : 0.6; // (a rushing cab swings out and back smartly)
     if (taxi) {
