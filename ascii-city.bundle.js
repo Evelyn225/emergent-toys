@@ -20801,8 +20801,8 @@ const SHOP_SCENE_FOR = {
   'AUTO REPAIR': 'garage', TIRES: 'garage', WELDING: 'garage', CARS: 'garage', STORAGE: 'storage',
 };
 let sceneOverride = null; // (an open warehouse door with no shop room of its own: its racking, industrial-facades.js)
-const SHOP_SCENE_OF = new Map(Object.entries(SHOP_SCENE_FOR).map(([word, scene]) => [word, SHOP_SCENES[scene]])); // (asked for every cell of a shopfront)
-const shopSceneFor = sh => SHOP_SCENE_OF.get(sh.word) || sceneOverride;
+const SHOP_SCENE_NAMES = new Map(Object.entries(SHOP_SCENE_FOR)); // (asked for every cell of a shopfront, and a Map is quicker with a sign's word)
+const shopSceneFor = sh => SHOP_SCENES[SHOP_SCENE_NAMES.get(sh.word)] || sceneOverride;
 const SCENE = { dep: .34, tableQ: .09, table2Q: .19, counterQ: .24, spacing: .13 };
 const SHIRTS = [RED, BLUE, GREEN, WHITE, YEL, MAG, CYAN, GRAY, ORANGE];
 
@@ -22568,7 +22568,6 @@ function drawArchitectureDetail(o) {
   if (far < 0.02 || edge > far * tf) return;
   if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
     o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
-  if (o.kind !== 'awning' && !boxMayShow(o, vx, vy)) return; // (an awning blows about)
   if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
   lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy, leaf: .018 }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? rayFoliage : o.planes ? rayBeveledBay : rayBox));
 }
