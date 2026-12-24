@@ -72638,11 +72638,11 @@ function radioTick() {
 // B still goes to the next one. On a controller: hold D-pad down, right stick points, LB/RB for the volume.
 const RADIO_WHEEL_HOLD = 220; // ms: longer than this and it's a hold
 const RADIO_WHEEL_Y = .4; // how far down the screen its middle is (clear of the prompt under it)
-const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0 }; // (x, y): where you're pointing, 1 at the ring
+const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0, scrolled: -1e9, left: 0 }; // (x, y): where you're pointing, 1 at the ring. (scrolled, left): when you last scrolled, and what's over from it
 const RADIO_WHEEL_SLOTS = [-1, ...RADIO_GENRES.map((_, k) => k)]; // clockwise from the top: off, then each genre
 const radioVolume = () => clamp(Number(settings.radioVolume ?? 1), 0, 1);
 
-function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0 }); }
+function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
 function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
 // is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
 function radioWheelOpen() {
@@ -72672,13 +72672,22 @@ function radioWheelMove(mx, my) {
   radioWheelPoint(RADIO_WHEEL.x + mx / 90, RADIO_WHEEL.y + my / 90);
   return true;
 }
-// scrolled, one notch up (1) or down (-1): true if it was the radio's. Scrolling with B down opens the wheel at once
+// so many notches up (or down, below 0): true if it was the radio's. Scrolling with B down opens the wheel at once
 function radioWheelScroll(dir) {
   if (!RADIO_WHEEL.down || !dir) return false;
   if (!radioWheelOpen()) { if (!RADIO_WHEEL.down) return false; RADIO_WHEEL.open = true; }
   settings.radioVolume = Math.round(clamp(radioVolume() + dir * .05, 0, 1) * 100) / 100;
   saveSettings();
   return true;
+}
+// the mouse's wheel or a trackpad: by how far it went, 100 px a notch. (A browser runs quick notches together into one
+// event, and a trackpad sends dozens of tiny ones.) The first move of a scroll always counts as one
+function radioWheelScrolled(e, now = performance.now()) {
+  if (!RADIO_WHEEL.down || !e.deltaY) return false;
+  const R = RADIO_WHEEL, by = -e.deltaY * (e.deltaMode ? 100 / 3 : 1), fresh = now - R.scrolled > 250 || by * R.left < 0; // (in lines, three a notch, in some browsers)
+  R.left = fresh ? Math.sign(by) * Math.max(100, Math.abs(by)) : R.left + by; R.scrolled = now;
+  const notches = Math.trunc(R.left / 100); R.left -= notches * 100;
+  return notches ? radioWheelScroll(notches) : true;
 }
 addEventListener('blur', radioWheelClose);
 
@@ -73362,7 +73371,7 @@ function gotoShop(word) {
 requestAnimationFrame(loop);
 
 // the mouse wheel cycles what's in your hand
-addEventListener('wheel', e => { if (radioWheelScroll(-Math.sign(e.deltaY))) return; if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them
+addEventListener('wheel', e => { if (radioWheelScrolled(e)) return; if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them
 'use strict';
 // ---- where a new game starts. Instead of the same corner every time, one of a handful of places, picked at random,
 // each with a line to set the scene. Only for a fresh start (no save): a loaded game puts you back where you were.

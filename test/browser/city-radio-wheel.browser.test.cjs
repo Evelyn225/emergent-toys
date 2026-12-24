@@ -34,9 +34,12 @@ test('scrolling with B held turns the car radio alone up and down, and is kept; 
  const loud=await p.evaluate(()=>__radioEl.volume);
  await p.keyboard.down('KeyB');await p.mouse.move(300,300);
  for(let k=0;k<4;k++)await p.mouse.wheel(0,100);
- await p.waitForFunction(()=>settings.radioVolume<=.8);
+ await p.waitForFunction(()=>settings.radioVolume<=.8,null,{polling:25}); // (its usual check is by animation frame, which is off here)
  let r=await p.evaluate(()=>{radioTick();return {v:settings.radioVolume,held,master:settings.master,music:settings.music,open:radioWheelOpen(),vol:__radioEl.volume,saved:JSON.parse(localStorage.getItem(SETTINGS_KEY)).radioVolume};});
  assert.deepEqual([r.v,r.held,r.master,r.music,r.open,r.saved],[.8,-1,.8,.8,true,.8]);assert.ok(r.vol<loud,`quieter (${r.vol} < ${loud})`);
+ // by how far you scroll, however the browser cuts it up
+ const steps=await p.evaluate(()=>[[100],[400],[100,200,100],Array(50).fill(4),[-100],[3,3,3]].map(ds=>{settings.radioVolume=.5;RADIO_WHEEL.scrolled=-1e9;ds.forEach((deltaY,k)=>radioWheelScrolled({deltaY,deltaMode:Math.abs(deltaY)===3?1:0},1000+k*10));return Math.round((.5-settings.radioVolume)*20);}));
+ assert.deepEqual(steps,[1,4,4,2,-1,3],'notches, run together or in tiny pieces');
  r=await p.evaluate(()=>{for(let k=0;k<40;k++)radioWheelScroll(-1);radioTick();const off=__radioEl.volume;for(let k=0;k<40;k++)radioWheelScroll(1);return [off,settings.radioVolume];});assert.deepEqual(r,[0,1],'stops at silent and full');
  await p.keyboard.up('KeyB');assert.equal(await p.evaluate(()=>radio.genre),0,'only the volume changed');
  assert.equal(await p.evaluate(()=>radioWheelScroll(-1)),false);
