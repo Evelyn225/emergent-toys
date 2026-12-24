@@ -8,7 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-test('camera: V round the three views, the bumper cam, wider with speed, a crash doesn't shake it', async () => {
+test('camera: V round the three views, the bumper cam, wider with speed, a crash doesn\'t shake it', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1170, height: 800 } }), errors = [];
