@@ -59,7 +59,7 @@ test('pools of light, blended between every fourth column, are as bright as work
  const got=await p.evaluate(()=>{
   const plain=()=>{const lit=roomLightSources().filter(s=>s.on()),R2=1.35*1.35;
    for(let i=0;i<cols*rows;i++){const t=ZB[i];if(!(t>0&&t<40))continue;const c=i%cols,r=i/cols|0,cx=2*(c+.5)/cols-1,x=px+(dx-dy*tf*cx)*t,y=py+(dy+dx*tf*cx)*t,z=eye+(hor-r-.5)*t/projY;
-    let e=.38;for(const s of lit){const q=1+((x-s.x)**2+(y-s.y)**2+((z-s.z)*.8)**2)/R2;e+=s.i*.75/(q*q);}const k=Math.min(1.3,e);if(Math.abs(k-1)<.04)continue;
+    let e=ceilLit()?room.def.fill??.38:.38;for(const s of lit){const q=1+((x-s.x)**2+(y-s.y)**2+((z-s.z)*.8)**2)/R2;e+=s.i*.75/(q*q);}const k=Math.min(1.3,e);if(Math.abs(k-1)<.04)continue;
     if(BG[i]!==NONE&&!roomPoolLamp(BG[i]))BG[i]=roomPoolShade(BG[i],k);if(CH[i]&&CH[i]!==' '&&!roomPoolLamp(COL[i]))COL[i]=roomPoolShade(COL[i],k);}};
   const fast=roomPools,out=[];let v=0;
   // things at different distances that happen to be in line, which a real room hardly ever has: they're not one surface

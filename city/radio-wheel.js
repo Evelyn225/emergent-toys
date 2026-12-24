@@ -3,11 +3,11 @@
 // B still goes to the next one. On a controller: hold D-pad down, right stick points, LB/RB for the volume.
 const RADIO_WHEEL_HOLD = 220; // ms: longer than this and it's a hold
 const RADIO_WHEEL_Y = .4; // how far down the screen its middle is (clear of the prompt under it)
-const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0 }; // (x, y): where you're pointing, 1 at the ring
+const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0, scrolled: -1e9, left: 0 }; // (x, y): where you're pointing, 1 at the ring. (scrolled, left): when you last scrolled, and what's over from it
 const RADIO_WHEEL_SLOTS = [-1, ...RADIO_GENRES.map((_, k) => k)]; // clockwise from the top: off, then each genre
 const radioVolume = () => clamp(Number(settings.radioVolume ?? 1), 0, 1);
 
-function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0 }); }
+function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
 function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
 // is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
 function radioWheelOpen() {
@@ -37,13 +37,22 @@ function radioWheelMove(mx, my) {
   radioWheelPoint(RADIO_WHEEL.x + mx / 90, RADIO_WHEEL.y + my / 90);
   return true;
 }
-// scrolled, one notch up (1) or down (-1): true if it was the radio's. Scrolling with B down opens the wheel at once
+// so many notches up (or down, below 0): true if it was the radio's. Scrolling with B down opens the wheel at once
 function radioWheelScroll(dir) {
   if (!RADIO_WHEEL.down || !dir) return false;
   if (!radioWheelOpen()) { if (!RADIO_WHEEL.down) return false; RADIO_WHEEL.open = true; }
   settings.radioVolume = Math.round(clamp(radioVolume() + dir * .05, 0, 1) * 100) / 100;
   saveSettings();
   return true;
+}
+// the mouse's wheel or a trackpad: by how far it went, 100 px a notch. (A browser runs quick notches together into one
+// event, and a trackpad sends dozens of tiny ones.) The first move of a scroll always counts as one
+function radioWheelScrolled(e, now = performance.now()) {
+  if (!RADIO_WHEEL.down || !e.deltaY) return false;
+  const R = RADIO_WHEEL, by = -e.deltaY * (e.deltaMode ? 100 / 3 : 1), fresh = now - R.scrolled > 250 || by * R.left < 0; // (in lines, three a notch, in some browsers)
+  R.left = fresh ? Math.sign(by) * Math.max(100, Math.abs(by)) : R.left + by; R.scrolled = now;
+  const notches = Math.trunc(R.left / 100); R.left -= notches * 100;
+  return notches ? radioWheelScroll(notches) : true;
 }
 addEventListener('blur', radioWheelClose);
 
@@ -54,33 +63,28 @@ function radioWheelStation(genre) {
   const tag = RADIO_GENRES[genre][1];
   return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
 }
-function drawRadioWheel() {
+function drawRadioWheel() { // lettered like the rest of the HUD (hud.js): one size, its colours, bars typed out
   if (!radioWheelOpen()) return;
   const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, n = RADIO_WHEEL_SLOTS.length;
-  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(10, Math.round(R * .078));
-  const text = (s, tx, ty, px_, col, bold = false) => {
-    g.font = `${bold ? 'bold ' : ''}${px_}px monospace`;
-    const wide = g.measureText(s).width, room_ = r * 1.75; if (tx === x && ty < y + r && wide > room_) g.font = `${bold ? 'bold ' : ''}${Math.floor(px_ * room_ / wide)}px monospace`;
-    g.fillStyle = col; g.fillText(s, tx, ty);
-  };
-  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(6,9,14,0.62)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
+  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(HUD_MIN_FS, Math.min(FS, Math.floor(R * .08))); // (no bigger than its slots can hold)
+  const text = (s, tx, ty, col) => { g.fillStyle = col; g.fillText(s, tx, ty); };
+  g.save(); g.font = size + 'px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const letters = Math.floor(r * 1.75 / g.measureText('0').width), fit = s => s.length > letters ? s.slice(0, letters - 2) + '..' : s;
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
   RADIO_WHEEL_SLOTS.forEach((genre, k) => {
-    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick;
-    g.beginPath(); g.arc(x, y, at ? R * 1.05 : R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
-    g.fillStyle = at ? 'rgba(255,210,77,0.94)' : 'rgba(6,9,14,0.8)'; g.fill();
-    if (on) { g.strokeStyle = PAL[C(CYAN, 15)]; g.lineWidth = Math.max(2, R * .014); g.stroke(); } // (what's on now)
+    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick, col = at ? '#ff8' : on ? '#4ff' : '#bbb';
+    g.beginPath(); g.arc(x, y, R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
+    g.fillStyle = at ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.7)'; g.fill();
+    if (at || on) { g.strokeStyle = col; g.lineWidth = 2; g.stroke(); } // (yellow: what you're pointing at; blue: what's on)
     const m = (R + r) / 2;
-    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, size, at ? '#111' : on ? PAL[C(CYAN, 15)] : '#e8edf2', at || on);
+    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, col);
   });
-  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - size * .8, Math.round(size * 1.5), '#fff', true);
-  const under = radioWheelStation(shown); if (under) text(under, x, y + size * .9, size, '#aeb9c4');
-  // the volume, under it
-  const v = radioVolume(), bw = R * 1.3, bh = Math.max(6, R * .05), bx = x - bw / 2, by = y + R * 1.05 + size * 2.6;
-  g.fillStyle = 'rgba(6,9,14,0.8)'; g.fillRect(bx - size, by - size * 2, bw + size * 2, bh + size * 3);
-  text(`Radio volume ${Math.round(v * 100)}%`, x, by - size, size, '#e8edf2');
-  g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(bx, by, bw, bh);
-  g.fillStyle = PAL[C(CYAN, 14)]; g.fillRect(bx, by, bw * v, bh);
-  g.fillStyle = '#fff'; g.fillRect(bx + bw * v - 2, by - 3, 4, bh + 6);
+  const under = radioWheelStation(shown);
+  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - (under ? size * .6 : 0), pick === null ? '#4ff' : '#ff8');
+  if (under) text(fit(under), x, y + size * .6, '#bbb');
+  // the volume, under it, and what changes it
+  const v = Math.round(radioVolume() * 20), line = `radio volume [${'#'.repeat(v)}${'-'.repeat(20 - v)}] ${v * 5}% ${CONTROLLER.active ? '(LB/RB)' : '(scroll)'}`, wide = g.measureText(line).width, vy = y + R + size * 2;
+  g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x - wide / 2 - 6, vy - size / 2 - 3, wide + 12, size + 6);
+  text(line, x, vy, '#4ff');
   g.restore();
 }

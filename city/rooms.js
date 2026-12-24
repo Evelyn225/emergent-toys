@@ -581,7 +581,7 @@ const ROOM_DEFS = {
                  standing(3.5, 1.5, BLUE), standing(7, 1.5, BLUE), standing(10.5, 1.5, BLUE), standing(12.3, 6, GRAY)] },
   // karaoke: the stage and its screen, the crowd on the floor, the toilets in the back corner
   karaoke: { grid: ['##############', '#.........W..#', '#.........W..#', '#.........WW.#', '#............#', '#............#', '#............#', '#............#', '######DD######'],
-    wc: { x0: 11, y0: 1, x1: 13, y1: 3, sign: [11, 3, 11.5] }, light: 0.45, floor: 'carpet', ceil: 'disco', wall: karaokeWall,
+    wc: { x0: 11, y0: 1, x1: 13, y1: 3, sign: [11, 3, 11.5] }, light: 0.75, floor: 'carpet', ceil: 'disco', wall: karaokeWall,
     props: r => {
       const p = [KARAOKE_STAGE_PLATFORM(r.neon), KARAOKE_MONITOR(6, 2.66, KARAOKE.stage.top), KARAOKE_SCREEN(1), ...toilet(11.6, 1.4, -1, porcelain), washbasin(12.55, 1.3, 0, 1),
                  figProp(6, 2.25, figAnyone(r.neon, { mic: true, top: pick(['dress', 'tee', 'jacket']) }), { z: 0.3, face: [0, 1], pose: 'sing', chat: false, light: 14 }), // giving it everything, to the room
@@ -1244,7 +1244,7 @@ function bankWall(i, u, uStep, z, d, mx, my, L) {
   set(i, noise(u * 2, z * 2, 7) > 0.62 ? '~' : ' ', C(GRAY, L * 0.6)); BG[i] = C(WHITE, 3); return true; // marble
 }
 function karaokeWall(i, u, uStep, z, d, mx, my, L) { // the lyrics are on the mounted screen (karaoke-stage.js)
-  set(i, ' ', 0); BG[i] = C(MAG, 0.7 + L * 0.05); return true; // a dark plum, the screen and the disco ceiling do the rest
+  return solidCell(i, MAG, (z < .1 ? .8 : 1.7) + L * .1); // plum, and still dim: the screen and the disco ceiling do the rest
 }
 function petWall(i, u, uStep, z, d, mx, my, L) { // walls of fish tanks
   set(i, ' ', 0);

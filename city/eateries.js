@@ -208,8 +208,8 @@ function sushiWall(i, u, uStep, z, d, mx, my, L) {
     const fu = (u - 8.7) / 0.9, fz = (z - 1.95) / 0.3, body = fu * fu + fz * fz * 2.2 < 0.5, tail = fu < -0.6 && Math.abs(fz) < (-fu - 0.6) * 2;
     BG[i] = body || tail ? C(GRAY, 3 + L * 0.2) : C(BRICK, 2); return set(i, ' ', 0), true;
   }
-  if (z < 0.9) { BG[i] = C(BRICK, 1.6 + L * 0.2); return set(i, ' ', 0), true; } // dark wood below
-  BG[i] = C(STONE, 3.2 + L * 0.15); return set(i, ' ', 0), true; // pale panels, framed in wood
+  if (z < 0.9) { BG[i] = C(BRICK, 2.8 + L * 0.25); return set(i, ' ', 0), true; } // wood below
+  BG[i] = C(STONE, 4 + L * 0.2); return set(i, ' ', 0), true; // pale panels, framed in wood
 }
 // long boards, staggered: pale cypress (the sushi bar) or honey oak (the bakery)
 const planks = (col, lv) => (i, f, wx, wy, r, x, L) => {
@@ -223,7 +223,7 @@ ROOM_FLOORS.cotto = (i, f, wx, wy, r, x, L) => {
   const row = Math.floor(wy / 0.26), cx = wx / 0.3 + (row & 1) * 0.5, cu = fract(cx) - 0.5, cv = fract(wy / 0.26) - 0.5, edge = Math.abs(cu) > 0.44 || Math.abs(cv) > 0.42 && Math.abs(cu) > 0.1;
   BG[i] = edge ? C(STONE, 0.9 + f * 1.6) : C(BRICK, 1.3 + f * 2.6 + hash(Math.floor(cx), row, 102) * 0.6); return set(i, ' ', 0);
 };
-ROOM_DEFS.sushibar = { grid: backWc(14, 9), wc: wcAt(14), light: 0.9, floor: 'hinoki', ceil: 'lantern', sign: false, wall: sushiWall, keeper: [6.0, SUSHI_WORK.south],
+ROOM_DEFS.sushibar = { grid: backWc(14, 9), wc: wcAt(14), light: 1.1, fill: 0.95, floor: 'hinoki', ceil: 'lantern', sign: false, wall: sushiWall, keeper: [6.0, SUSHI_WORK.south],
   props: r => {
     const { x0, x1, y0, y1 } = SUSHI_LOOP,p = [
       ...SUSHI_ISLAND_PROPS(SUSHI_LOOP), // the island, built round its belt

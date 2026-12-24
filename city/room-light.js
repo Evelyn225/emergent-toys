@@ -51,12 +51,13 @@ function roomPools() {
   const n = lit.length, at = new Float64Array(n * 4), { rx, ry } = roomRays(), scale = projY, W = room.W, H = room.H;
   const Z = ZB, B = BG, G = CH, K = COL, wide = cols, ox = px, oy = py, oz = eye, mid = hor; // (held here: it's all read for every cell)
   lit.forEach((s, j) => { at[j * 4] = s.x; at[j * 4 + 1] = s.y; at[j * 4 + 2] = s.z; at[j * 4 + 3] = s.i * 0.75 * reach2 * reach2; });
+  const dim = ceilLit() ? room.def.fill ?? 0.38 : 0.38; // how bright it is far from any lamp (a room's `fill`, with its lights on)
   const all = { js: lit.map((_, j) => j * 4), rest: 0 }, map = n > POOL_NEAR.few ? poolNear(at, n, reach2) : null;
   // how lit it is t away in column c, row r. (It falls off fast: a pool, not a wash)
   const light = (c, r, t) => {
     const x = ox + rx[c] * t, y = oy + ry[c] * t, z = oz + (mid - r - 0.5) * t / scale;
     const { js, rest } = map && x >= 0 && y >= 0 && x < W && y < H ? map[(y | 0) * W + (x | 0)] : all;
-    let e = 0.38 + rest; // (how dim far from any lamp)
+    let e = dim + rest;
     for (let k = 0; k < js.length; k++) { const j = js[k], ex = x - at[j], ey = y - at[j + 1], ez = (z - at[j + 2]) * 0.8, q = reach2 + ex * ex + ey * ey + ez * ez; e += at[j + 3] / (q * q); }
     return e;
   };

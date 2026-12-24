@@ -116,6 +116,6 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
 - [x] **Small items** (`held-small-items.js`): pocketknife, telescope, firecrackers, replica star, red string, snow globes; the car keys
   were identical. Done: new pictures, still flat; each car's keys show that car on the fob.
 - [x] **Bare rooms** (`bare-rooms.js`): barber, lighthouse ground floor, tower lobby. Done: each has its own fittings and walls.
-- [ ] **Too dark to see their own detail** (lighting, not models): izakaya, sushi bar, jade shop, casino, yakitori, karaoke.
+- [x] **Too dark to see their own detail** (lighting, not models): izakaya, sushi bar, jade shop, casino, yakitori, karaoke. Done: lighter walls and lamps, and a room's `fill` sets how dim it gets away from them. Karaoke is still the dimmest, on purpose.
 
 Not looked at: the subway train's inside, the el train, the police helicopter, people close up.
