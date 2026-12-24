@@ -975,7 +975,7 @@ function netEnterAsGuest(v) {
 const NET_DROPS_MAX = 20;
 function netMyDrops() {
   const out = [];
-  for (const d of dropped) if (d.at === '' && out.length < NET_DROPS_MAX) {
+  for (const d of dropped) if (d.at === '' && !d.gift && out.length < NET_DROPS_MAX) {
     d.netId ||= net.selfId + ':' + (++net.carN);
     const { x, y, z, at, displayZ, displaySize, netId, ...it } = d;
     out.push({ id: netId, x, y, z: z || 0, it: JSON.parse(JSON.stringify(it)) });

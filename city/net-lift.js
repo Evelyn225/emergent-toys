@@ -6,7 +6,7 @@
 // doors when nobody's in them. The extra floor (extra-floor.js) is yours alone: going there, your car stops being the building's.
 const netLifts = new Map(); // by its lobby's room key
 const LIFT_STATES = ['idle', 'closing', 'moving', 'opening', 'open'];
-const netLiftKey = lobby => net.on && lobby?.def?.lift && !lobby.floorNo && lobby.cell ? netRoomKey('room', lobby) : '';
+const netLiftKey = lobby => net.on && lobby?.def?.lift && !lobby.def.lift.two && !lobby.floorNo && lobby.cell ? netRoomKey('room', lobby) : '';
 function netLiftReset() { for (const c of netLifts.values()) { c.key = null; c.want = null; } netLifts.clear(); }
 // the building's car for this lobby: the one you've heard of, or the one it has, from now on everybody's
 function netLiftOf(lobby, key, make) {

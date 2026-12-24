@@ -541,7 +541,7 @@ const droppedHere = () => {
 // put down or on display: the held picture (the small one if it has none), cropped to what's drawn and painted solid at
 // life size. ITEM_SIZE: its longer side in metres, by item, else by kind; fish go by their weight
 const ITEM_SIZE = {
-  revolver:.32, apple: 0.08, luckycoin: 0.025, oldcoin: 0.03, wishcoins: 0.04, goldring: 0.025, pearl: 0.015, diamond: 0.05, redstring: 0.07, tigerbalm: 0.05,
+  revolver:.32, apple: 0.08, luckycoin: 0.025, oldcoin: 0.03, wishcoins: 0.04, goldring: 0.025, pearl: 0.015, seashell: 0.09, seaglass: 0.05, goldtooth: 0.03, earring: 0.04, diamond: 0.05, redstring: 0.07, tigerbalm: 0.05,
   key_car_hatch: 0.08, key_car_sedan: 0.08, key_car_sports: 0.08, key_car_suv: 0.08, key_car_pickup: 0.08, key_car_van: 0.08, pocketwatch: 0.06, compass: 0.07, divewatch: 0.05, pocketknife: 0.1, fortunecookie: 0.07,
   cigarettes: 0.09, vape: 0.1, yoyo: 0.06, duck: 0.1, cityglobe: 0.12, replicastar: 0.1, trolleywheel: 0.12, tincan: 0.1,
   book: 0.18, soggybook: 0.18, vhs: 0.19, postcard: 0.15, vinyl: 0.31, spraypaint: 0.2, mysterybox: 0.2, dinotoy: 0.2, goldfish: 0.22,

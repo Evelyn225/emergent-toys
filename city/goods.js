@@ -372,6 +372,10 @@ function useHeld(near) {
     case 'bottlemsg': return readBottle();
     case 'oldcoin': return [`You turn the coin over. Heads: the king. Tails: a ship.`, 'click'];
     case 'goldring': return ['You try the ring on. It fits. "Again?" it says, on the inside.', null];
+    case 'seashell': return ['You hold it to your ear. It\'s engaged.', null];
+    case 'seaglass': return ['You look at the sun through it. Greener.', null];
+    case 'goldtooth': return ['You check. It isn\'t one of yours.', null];
+    case 'earring': return ['Just the one. Somebody has the other.', null];
     case 'pearl': return ['You roll the pearl in your palm. It is the only perfectly round thing you own.', null];
     case 'compass': return ['The needle swings round and settles. North is where it always was.', null];
     case 'divewatch': return [`The watch says ${String(Math.floor(tod)).padStart(2, '0')}:${String(Math.floor(fract(tod) * 60)).padStart(2, '0')}. It has never been wrong.`, 'click'];
@@ -527,9 +531,9 @@ function droppedNear(x, y, at, r, z = 0) {
 }
 function pickUpDropped(d) {
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
-  const { x, y, at, z, displayZ, ...it } = d;
+  const { x, y, at, z, displayZ, gift, ...it } = d;
   dropped.splice(dropped.indexOf(d), 1); carryItem(it);
-  return [true, `You pick up the ${itemName(it)}.`];
+  return [true, gift && giftTake(gift) || `You pick up the ${itemName(it)}.`]; // (gift: off the beach, or from the birds: island-gifts-ui.js)
 }
 function stepGoods(dt) {
   if (!fx.skating && typeof SK !== 'undefined' && (SK.transition || SK.grind || SK.manual)) skateDismount();

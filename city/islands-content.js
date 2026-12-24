@@ -62,7 +62,7 @@ const atLookoutScope = () => mode==='walk'&&!fx.lookout&&near(px,py,...FERN_LOOK
 function useLookoutScope() {
   if(fx.lookout){fx.lookout=false;return say('You straighten up from the eyepiece.',2);}
   fx.telescope=false;body.crouch=0;body.seat=null;[px,py]=FERN_LOOKOUT.eye;a=FERN_LOOKOUT.dir;pitch=0;fx.lookout=true;
-  say(`${FERN_LOOKOUT.target}, cormorants circling the stacks. E: step back.`,6);
+  say(`${FERN_LOOKOUT.target}, ${roostAway()?'nothing on':'cormorants circling'} the stacks. E: step back.`,6);
 }
 // (stepped away, or off somewhere else entirely: the telescope's left behind)
 function stepLookoutScope(){if(fx.lookout&&(mode!=='walk'||near(px,py,...FERN_LOOKOUT.eye)>.05||K.KeyW||K.KeyA||K.KeyS||K.KeyD))fx.lookout=false;}
@@ -91,7 +91,7 @@ function islandBuildingUse() {
   if(mode!=='walk')return false;
   if(fx.lookout||atLookoutScope()){useLookoutScope();return true;}
   const sight=ISLAND_SIGHTS.find(s=>near(px,py,s.x,s.y)<.55);
-  if(sight){say(sight.text,7);return true;}
+  if(sight){say(sight.id==='cormorant-roost'&&roostAway()?'Two weathered stacks. The ledges are empty.':sight.text,7);return true;}
   const cabin=islandCabinAtDoor();
   if(cabin) {
     if(cabin.room) {
@@ -121,6 +121,7 @@ const ISLAND_LOG_ENTRIES=[
   'VISITORS\' LOG: "Shelter is open to anyone caught in the weather. Please shut the door and take your trash home."',
   'A penciled note: "Good fishing off the western jetty. Leave your boat alongside; the benches are for everyone."',
   'The last page: "Went over to Fern. The waterfall trail was worth the crossing. Left before sunset. -- M."',
+  '"Sheltered under the falls on Fern. There\'s more room back there than you\'d think. Heard a bell."',
   '"Night on the jetty. Something came up with its own light on. Put it back, felt rude."',
   '"Raining on Fern again. Something as long as the boat went under the boat. Green."',
   '"Cormorant Rock in a gale. Lost the rod, the hat and an argument with a fish with teeth."',

@@ -9,6 +9,7 @@ const liftBox = { x: 0.115, y: 0.215, z: 0.27 }; // the lift's little house on t
 function liftPlace(r = room) {
   const { lobby, car: c } = r;
   if (!lobby?.def || c.st === 'moving') return null;
+  if (c.two) return fallsPlace(r); // (falls-cave.js)
   if (c.pos === c.n) {
     const h = liftHutOf(lobby), t = Math.atan2(h.s, h.c) - Math.PI / 2;
     return { mode: 'roof', room: lobby, turn: t, scale: 0.1, at: (x, y) => { const u = (x - LIFT_MID) / 10, v = (y - LIFT_SILL) / 10; return [h.x + u * h.s + v * h.c, h.y - u * h.c + v * h.s]; } };
@@ -49,7 +50,7 @@ const byLiftHut = (d = 5) => { if (mode !== 'roof' || !liftHut || Math.abs(roofH
 // ---- over the sill (never exactly on it: from there the wall it's in has no thickness to look through)
 function liftIn(lobby, car, x, y, heading) {
   const chased = mode === 'room' && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
-  if (mode === 'roof') { roofLot = null; roofH = 0; } else if (!room.floorNo) car.door ??= liftAt(room);
+  if (mode === 'roof') { roofLot = null; roofH = 0; } else if (car.two) { if (room.kind === 'backrooms') car.deep = room; } else if (!room.floorNo) car.door ??= liftAt(room);
   fx.skating = false; body.seat = null; mode = 'room';
   room = makeRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car, chased });
   px = x; py = Math.min(y, LIFT_SILL - 0.003); a = mod(heading, Math.PI * 2);
@@ -63,7 +64,7 @@ function liftOut(x = px, y = Math.max(py, LIFT_SILL + 0.02)) {
     roofH = liftHut.z; roofLot = roofCells(Math.floor(px), Math.floor(py)); notePoliceRoofEntry(px, py, lobby.ret, chased);
     say(`${lobby.def.upSay ? lobby.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, lobby.def.upSay ? 3 : 2);
   } else if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they were in here with you, or they come up after you)
-  transitSync();
+  transitSync(); fallsArrive();
 }
 // main.js's move, first: a step (fx_, fy_) at the open doors, either way, is taken here. True if it was
 function liftThrough(fx_, fy_) {
@@ -85,7 +86,7 @@ function liftThrough(fx_, fy_) {
     x -= Math.sign(e) * Math.min(Math.abs(e) - room_ + 1e-3, Math.abs(v));
   } else { x = LIFT_MID + clamp(e + u, -room_, room_); y += v; }
   if (inside) { if (y > LIFT_SILL - 0.002) liftOut(x, Math.max(y, LIFT_SILL + 0.003)); else { px = x; py = y; } }
-  else if (y <= LIFT_SILL + 0.002) liftIn(h ? h.lobby : room.floorNo ? room.lobby : room, c, x, y, h ? a - (Math.atan2(h.s, h.c) - Math.PI / 2) : a);
+  else if (y <= LIFT_SILL + 0.002) liftIn(h ? h.lobby : room.floorNo || c.two && room.lobby ? room.lobby : room, c, x, y, h ? a - (Math.atan2(h.s, h.c) - Math.PI / 2) : a);
   else if (h) { px = worldCoord(h.x + ((x - LIFT_MID) * h.s + (y - LIFT_SILL) * h.c) / 10); py = worldCoord(h.y + (-(x - LIFT_MID) * h.c + (y - LIFT_SILL) * h.s) / 10); }
   else { px = x - LIFT_MID + liftAt(room); py = y - LIFT_SILL + 1; }
   return true;

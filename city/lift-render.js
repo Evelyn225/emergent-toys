@@ -12,13 +12,14 @@ const LIFT_KINDS = {
   freightlobby: { style: 'cage', half: 0.95, top: 2.4, show: 3.2, wall: [BRICK, 2.2], floor: [GRAY, 1.6], name: 'freight lift' },
   bellelobby: { style: 'brass', half: 0.75, top: 2.4, show: 3.05, wall: [YEL, 3.4], floor: [BRICK, 1.6], name: 'lift' },
 };
-const liftHere = r => r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
+const liftHere = r => r.kind === 'fallscave' ? FALLS_STOREYS : r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
 for (const k in LIFT_KINDS) ROOM_DEFS[k].lift = LIFT_KINDS[k];
 LOBBY_KINDS.add('lift'); // (no shop bell on the way in)
 const LIFT_W = 1, LIFT_D = 2, LIFT_H = 2.5, LIFT_MID = 2; // the car inside: half its width, how deep, how high; its middle, in its own room
 
 // ---- the lobby's car, made the first time it's wanted, somewhere up the building
 function lobbyLift(r = room) {
+  if (r.def.lift?.two) return fallsCar(r); // (falls-cave.js)
   if (r.floorNo) return (r.liftCar = lobbyLift(r.lobby));
   const key = netLiftKey(r), c = r.liftCar, make = () => { // (in multiplayer it starts wherever everyone will agree it does)
     const n = r.cell ? liftFloors(map[idx(...buildingMiddle(...r.cell))]) : 6;
@@ -29,7 +30,7 @@ function lobbyLift(r = room) {
 }
 // which doors: a tower has three, and it's the ones you're standing at
 const liftDoorX = (r, x = px) => r.kind === 'tower' ? TOWER_LIFTS.reduce((b, c) => Math.abs(c - x) < Math.abs(b - x) ? c : b) : r.def.ex;
-const liftAt = r => (r.floorNo ? null : r.liftCar?.door) ?? liftDoorX(r); // (door: the one it was called to)
+const liftAt = r => (r.floorNo || r.def.lift?.two ? null : r.liftCar?.door) ?? liftDoorX(r); // (door: the one it was called to)
 const byLiftDoors = () => Math.abs(px - liftAt(room)) < room.def.lift.half + 0.3 && py < 2.4;
 
 // how it stands with a car, from outside it at floor `here`: 'open' there, 'coming', or yours to 'call'
@@ -58,14 +59,15 @@ function callLift() {
 function liftUse() {
   if (mode !== 'room' || room.kind !== 'lift') return false;
   const c = room.car;
-  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
+  if (c.two) fallsPress();
+  else if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
   return true;
 }
 function liftCarPrompt() {
   const c = room.car;
   if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}${liftReads(c) === ' ' ? '' : ': ' + liftReads(c)}`;
   if (c.st === 'closing') return '';
-  return 'E: choose a floor';
+  return c.two ? 'E: press the button' : 'E: choose a floor';
 }
 // the give in the cable: a small dip as it starts and stops (the view's pitch; not with calm effects on)
 const liftSway = c => c.st !== 'moving' ? 0 : liftDir(c) * 0.018 * (Math.exp(-c.t * 5) * Math.sin(c.t * 14) - Math.exp(-(c.len - c.t) * 5) * Math.sin((c.len - c.t) * 14));
@@ -81,7 +83,7 @@ function stepLift(dt) {
   if (inside && !calmFx()) pitch += liftSway(c) - before;
   if (what && actx) sfxLift(what);
   if (inside && c.open < 0.7 && py > 2.75) py = Math.max(2.75, py - dt * 2); // (mind the doors)
-  if (what === 'leave') { if (c.extra != null && c.dest === c.extra) netLiftDetach(c); extraLeft(c); c.landing = null; }
+  if (what === 'leave') { if (c.extra != null && c.dest === c.extra) netLiftDetach(c); extraLeft(c); c.landing = c.deep = null; }
   if (what === 'open' && inside && !netLiftCompany(c)) extraRoll(c);
   if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
   // sitting in there with the police outside: they press the button too
@@ -174,12 +176,12 @@ const liftBlank = c => c.extra != null && !extraAt(c) && !netLiftCompany(c); // 
 const liftExtraRow = (c, cols) => c.extra < 1 ? 0 : Math.floor((Math.floor(c.extra) - 1) / cols) + 1; // (the row it's over: 0 the lobby's)
 // the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
 function liftButtons(i, y, z, L, c = room.car) {
-  const e = y - 2.55, cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, rows = Math.ceil((c.n - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
+  const N = c.two ? 1 : c.n, e = y - 2.55, cols = N > 24 ? 5 : N > 8 ? 4 : N > 4 ? 3 : 1, rows = Math.ceil((N - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
   if (Math.abs(e) > hw + 0.03 || Math.abs(z - 1.24) > rows * up / 2 + 0.03) return false;
   set(i, ' ', 0);
   const row = rows - 1 - Math.floor((top - z) / up), q = (e / hw + 1) / 2 * cols, col = Math.floor(q), end = row === 0 || row === rows - 1;
   const k = row === 0 ? 0 : row === rows - 1 ? c.n : (row - 1) * cols + col + 1;
-  if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
+  if (row >= 0 && row < rows && (end || k < N && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
     BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
   }
   if (liftBlank(c) && Math.abs(e) < 0.045 && Math.abs(z - top + up * (rows - 1 - liftExtraRow(c, cols))) < up * 0.13) { BG[i] = C(GRAY, 1.2); return true; } // the one between two of them, that isn't lit

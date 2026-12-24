@@ -60,6 +60,7 @@ const lostWorth = it => ITEMS[it.id].price || 0;
 const lostPrice = it => Math.max(0.25, Math.round(lostWorth(it) * 2) / 4);
 function lostSort() {
   const keep = seized.filter(it => ITEMS[it.id] && lostWorth(it) > 0).sort((p, q) => lostWorth(q) - lostWorth(p)).slice(0, LOST_MAX);
+  for (const it of seized) if (!keep.includes(it)) beachLose(it); // (thrown out, and it turns up: island-gifts.js)
   seized.length = 0; seized.push(...keep);
 }
 function lostBuy(k) {
