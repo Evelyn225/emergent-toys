@@ -535,7 +535,7 @@ function nearby(grid, x, y, out) { // everything in the 3x3 buckets round (x, y)
 }
 const nearPeople = [];
 // only the neighbourhood round you is simulated; everything further away waits, unseen, where it is
-const SIM_R = 56, simulated = (x, y) => Math.abs(rel(x - px)) < SIM_R && Math.abs(rel(y - py)) < SIM_R;
+const simR = () => viewFar() + 16, simulated = (x, y, r = simR()) => Math.abs(rel(x - px)) < r && Math.abs(rel(y - py)) < r;
 
 // ---- emergency vehicles: now and then an ambulance, fire engine or police car is called out to somewhere in the
 // neighbourhood round you. It leaves from the nearest station or hospital of its kind (or, if there's none near,
@@ -595,8 +595,8 @@ function stepEmergency(dt) {
     const far = Math.hypot(rel(c.x - px), rel(c.y - py));
     if (c.state === 'scene' && T > c.until && !fireActive(c.fireIncident)) { c.state = 'back'; c.cruise = 1.3; c.dest = c.base ? [c.base.x, c.base.lane] : null; c.born = T; }
     // out of the neighbourhood that's simulated, it can't get anywhere (the traffic there is frozen): it's home
-    if (far > SIM_R * 0.8 && (c.state === 'back' || T - c.born > 90)) endCall(c);
-    else if (c.state === 'back' && !c.base && far > 30) endCall(c);
+    if (far > simR() * 0.8 && (c.state === 'back' || T - c.born > 90)) endCall(c);
+    else if (c.state === 'back' && !c.base && far > goneAt(30)) endCall(c);
   }
   if ((typeof netEmergencyAuthority!=='function'||netEmergencyAuthority()) && !cars.some(c => c.ev && c.state === 'out') && cars.filter(c => c.ev && !c.mine).length < 3 && (evTimer -= dt) < 0) {
     spawnEmergency(); evTimer = 60 + Math.random() * 90;
@@ -623,14 +623,14 @@ function stepTraffic(dt, t, everywhere = false) {
   for (let k = cars.length - 1; k >= 0; k--) { // left behind: back into the traffic, mended; a wreck's towed away
     const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
     if(c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
-    if (c.ev && c.mine && !c.player && c.parked && d > 45) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
+    if (c.ev && c.mine && !c.player && c.parked && d > goneAt(45)) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
       c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
     }
     if (c.towCall || c.towed) continue; // (a tow call, or on the hook: tow-job.js)
     if (c.owned || playerCar(c) || !c.parked) continue; // (another player's car is theirs to keep or lose: net.js)
-    if ((c.wrecked || c.fireT != null) && d > 30) cars.splice(k, 1);
-    else if (d > 45 && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
+    if ((c.wrecked || c.fireT != null) && d > goneAt(30)) cars.splice(k, 1);
+    else if (d > goneAt(45) && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
   }
   stepEmergency(dt);
   fillGrid(carGrid, cars, 'ex', 'ey'); fillGrid(pplGrid, people, 'x', 'y');

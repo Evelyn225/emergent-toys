@@ -22,7 +22,7 @@ function drawChopper() {
   if (!heli) return;
   const vx = rel(heli.x - px), vy = rel(heli.y - py), z = heli.z, hx = Math.cos(heli.h), hy = Math.sin(heli.h);
   const dist = Math.hypot(vx, vy);
-  if (dist > (heli.leaving ? Math.max(vis, HELI_GONE) : vis) + 4) return; // (flying off: its lights stay in sight past the haze)
+  if (dist > (heli.leaving ? Math.max(vis, heliGone()) : vis) + 4) return; // (flying off: its lights stay in sight past the haze)
   // far off, too small to draw: its red and blue lights blinking, a point against the sky
   if (dist > 14) {
     const depth = dx * vx + dy * vy;

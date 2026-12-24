@@ -150,7 +150,7 @@ function shutterKeeperFor(d) {
   for (const p of people) {
     if (!p.hidden || p.dead || p.follow || p.hooked || busy.has(p)) continue;
     if (p.work === d) return p;
-    if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > VIS_R) best = p;
+    if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > visR()) best = p;
   }
   return best;
 }

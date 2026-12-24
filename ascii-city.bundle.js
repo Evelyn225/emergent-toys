@@ -366,7 +366,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -374,6 +374,12 @@ const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
 // the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
 // than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
 const lodTexScale = () => Math.min(1, lodScale());
+// how far you see on a clear day (the View distance slider, in metres: 400 as built), in units
+const viewFar = () => clamp((+settings.viewDist || 400) / 10, MAXD, 120);
+// something that may only go, or be swapped, once it's d away: that much further with a longer view, so not in plain sight
+const goneAt = d => d * viewFar() / MAXD;
+// and with the weather in the way. (Fog's as thick whatever the slider says: only clearer air shows you more)
+const sightNow = () => (MAXD + (viewFar() - MAXD) * (1 - fogAmt)) * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow);
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
@@ -486,7 +492,7 @@ function env(dt) {
 }
 function viewLight() { // how bright it is and how far you see, where you are
   amb = 0.35 + 0.65 * day * (1 - 0.35 * overcast) * (1 - 0.3 * storm) + flash() * 0.9;
-  vis = MAXD * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow) * (typeof telescopeActive === 'function' && telescopeActive() ? TELESCOPE_REACH : 1); // (through a telescope you see further: held-curios.js)
+  vis = typeof telescopeActive === 'function' && telescopeActive() ? MAXD * (1 - 0.72 * fogAmt - 0.25 * rain - 0.3 * snow) * TELESCOPE_REACH : sightNow(); // (through a telescope you see further: held-curios.js)
   if (mode === 'room') { amb = (room.light ?? room.def.light) + flash() * 0.1; vis = room.def.vis ?? 40; } // (a shop broken into at night is dark) // a flicker through the windows
 }
 // Small authored street stories. Coordinates are chosen on the finished city;
@@ -7042,7 +7048,7 @@ function nearby(grid, x, y, out) { // everything in the 3x3 buckets round (x, y)
 }
 const nearPeople = [];
 // only the neighbourhood round you is simulated; everything further away waits, unseen, where it is
-const SIM_R = 56, simulated = (x, y) => Math.abs(rel(x - px)) < SIM_R && Math.abs(rel(y - py)) < SIM_R;
+const simR = () => viewFar() + 16, simulated = (x, y, r = simR()) => Math.abs(rel(x - px)) < r && Math.abs(rel(y - py)) < r;
 
 // ---- emergency vehicles: now and then an ambulance, fire engine or police car is called out to somewhere in the
 // neighbourhood round you. It leaves from the nearest station or hospital of its kind (or, if there's none near,
@@ -7102,8 +7108,8 @@ function stepEmergency(dt) {
     const far = Math.hypot(rel(c.x - px), rel(c.y - py));
     if (c.state === 'scene' && T > c.until && !fireActive(c.fireIncident)) { c.state = 'back'; c.cruise = 1.3; c.dest = c.base ? [c.base.x, c.base.lane] : null; c.born = T; }
     // out of the neighbourhood that's simulated, it can't get anywhere (the traffic there is frozen): it's home
-    if (far > SIM_R * 0.8 && (c.state === 'back' || T - c.born > 90)) endCall(c);
-    else if (c.state === 'back' && !c.base && far > 30) endCall(c);
+    if (far > simR() * 0.8 && (c.state === 'back' || T - c.born > 90)) endCall(c);
+    else if (c.state === 'back' && !c.base && far > goneAt(30)) endCall(c);
   }
   if ((typeof netEmergencyAuthority!=='function'||netEmergencyAuthority()) && !cars.some(c => c.ev && c.state === 'out') && cars.filter(c => c.ev && !c.mine).length < 3 && (evTimer -= dt) < 0) {
     spawnEmergency(); evTimer = 60 + Math.random() * 90;
@@ -7130,14 +7136,14 @@ function stepTraffic(dt, t, everywhere = false) {
   for (let k = cars.length - 1; k >= 0; k--) { // left behind: back into the traffic, mended; a wreck's towed away
     const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
     if(c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
-    if (c.ev && c.mine && !c.player && c.parked && d > 45) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
+    if (c.ev && c.mine && !c.player && c.parked && d > goneAt(45)) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
       c.stranded = null; c.parked = false; c.merging = rejoinLane(c); continue; // (knocked out of its lane: drives back into it)
     }
     if (c.towCall || c.towed) continue; // (a tow call, or on the hook: tow-job.js)
     if (c.owned || playerCar(c) || !c.parked) continue; // (another player's car is theirs to keep or lose: net.js)
-    if ((c.wrecked || c.fireT != null) && d > 30) cars.splice(k, 1);
-    else if (d > 45 && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
+    if ((c.wrecked || c.fireT != null) && d > goneAt(30)) cars.splice(k, 1);
+    else if (d > goneAt(45) && c.fireT == null) { c.parked = c.mine = false; c.v = 0; repairCar(c); toLane(c); }
   }
   stepEmergency(dt);
   fillGrid(carGrid, cars, 'ex', 'ey'); fillGrid(pplGrid, people, 'x', 'y');
@@ -9384,7 +9390,7 @@ function settle(p) {
 // A block takes a minute to walk but a game hour lasts 20 seconds, so a routine walked out in full would run hours
 // behind the clock. Only people you can see walk: out of sight they settle instantly, and anyone coming back into
 // the simulated area after a while frozen catches up the same way.
-const SEEN_R = 28, VIS_R = MAXD + 4; // beyond SEEN_R, anyone a building hides from you; beyond VIS_R, anyone at all
+const SEEN_R = 28, visR = () => viewFar() + 4; // beyond SEEN_R, anyone a building hides from you; beyond visR, anyone at all
 // knocked flat by a car going (dx, dy) at speed: thrown a little way along it (unless there's a wall there), down for a
 // few seconds, then up again. Pedestrians and police on foot alike (crime.js holds the officers still while they're down)
 function knockDown(p, dx_, dy_, speed) {
@@ -9439,7 +9445,7 @@ function stepFlee(p, dt) {
 }
 function backToSidewalk(p) {
   const d = Math.hypot(rel(p.x - px), rel(p.y - py));
-  if (d > VIS_R || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) return settle(p);
+  if (d > visR() || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) return settle(p);
   // the nearest sidewalk line (0.12 / 1.88 into a street, either way), then on from there to its corner
   const line = v => { const b = Math.floor(v / 8) * 8; return [b - 6.12, b + 0.12, b + 1.88, b + 8.12].reduce((m, c) => Math.abs(c - v) < Math.abs(m - v) ? c : m); };
   const lx = line(p.x), ly = line(p.y), at = Math.abs(lx - p.x) < Math.abs(ly - p.y) ? { x: worldCoord(lx), y: p.y } : { x: p.x, y: worldCoord(ly) };
@@ -9462,7 +9468,7 @@ function stepPeople(dt, t, everywhere = false) {
     if (!everywhere && !p.follow && !simulated(p.x, p.y)) continue;
     if (!everywhere && !p.follow && !(p.talk > 0)) {
       if (p.simT !== undefined && T - p.simT > 2) settle(p);
-      else if (p.goal && !p.hidden) { const d = Math.hypot(rel(p.x - px), rel(p.y - py)); if (d > VIS_R || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) settle(p); } // (never vanishing in plain view)
+      else if (p.goal && !p.hidden) { const d = Math.hypot(rel(p.x - px), rel(p.y - py)); if (d > visR() || d > SEEN_R && !lineOfSight(px, py, p.x, p.y)) settle(p); } // (never vanishing in plain view)
       p.simT = T;
     }
     if (p.hooked) continue; // (on the end of your fishing line: fishing.js moves them)
@@ -13781,7 +13787,7 @@ function stepReturningPolice(dt) {
     if (c.waitingCrew && !crew) {
       c.waitingCrew = false; c.merging = policeReturnLane(c); c.pursuitDrive = false; c.routeT = 0;
     }
-    if (!c.waitingCrew && (c.arrived || c.home || near(c.x, c.y, wx, wy) > SIM_R * 0.9&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c)))) {
+    if (!c.waitingCrew && (c.arrived || c.home || near(c.x, c.y, wx, wy) > simR() * 0.9&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c)))) {
       c.returning = false;
       if (c.base) c.base.out = false;
       endCall(c);
@@ -13865,7 +13871,7 @@ function stepRoadblocks(dt = 0) {
       const head = me.travelA ?? Math.atan2(me.hy, me.hx);
       if (rel(b.x - me.x) * Math.cos(head) + rel(b.y - me.y) * Math.sin(head) < -6) b.stale = true;
     }
-    if (b.stale && d > 25 && !b.cars.includes(me)) removeRoadblock(b);
+    if (b.stale && d > goneAt(25) && !b.cars.includes(me)) removeRoadblock(b);
   }
   if (hot && mode === 'drive' && !roadblocks.some(b => !b.stale) && T - roadblockT > ROADBLOCK_EVERY) placeRoadblock();
   stepSpikes(dt);
@@ -13875,7 +13881,7 @@ function stepRoadblocks(dt = 0) {
 // streets round there. Caught in the light, you're seen: from up there the buildings don't hide you, only a roof over
 // your head does (indoors, under the el's deck, under the Shotengai's glass). The light swings slower than the
 // helicopter flies, so a fast car can get out from under it. Once the heat's off it flies away.
-const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 70;
+const HELI_STARS = 5, HELI_Z = 4, HELI_ORBIT = 3, HELI_SPEED = 4.8, SPOT_SPEED = 5.5, SPOT_R = 0.7, SPOT_REACH = 4, HELI_GONE = 70, heliGone = () => HELI_GONE + viewFar() - MAXD; // (with a longer view, that much further off)
 // called off: light out, straight away from you, climbing over the skyline so you can watch it go (chopper.js draws
 // its lights as a point once it's too small to make out)
 const HELI_LEAVE_Z = 10, HELI_LEAVE_SPEED = 3.4;
@@ -13923,7 +13929,7 @@ function stepHeli(dt) {
   if (sd > 0.001) { const step = Math.min(sd, SPOT_SPEED * dt); heli.sx = worldCoord(heli.sx + sx / sd * step); heli.sy = worldCoord(heli.sy + sy / sd * step); }
   sx = rel(heli.sx - heli.x); sy = rel(heli.sy - heli.y); sd = Math.hypot(sx, sy);
   if (sd > SPOT_REACH) { heli.sx = worldCoord(heli.x + sx / sd * SPOT_REACH); heli.sy = worldCoord(heli.y + sy / sd * SPOT_REACH); } // (as far as the beam can lean)
-  if (heli.leaving && near(heli.x, heli.y, wx, wy) > HELI_GONE) heli = null;
+  if (heli.leaving && near(heli.x, heli.y, wx, wy) > heliGone()) heli = null;
   return !!heli&&!heli.leaving&&(visual||lit);
 }
 
@@ -14026,8 +14032,8 @@ function stepCrime(dt) {
 // after the chase, extra units go home (out of sight) and officers who jumped out of cars walk off
 function tidyPolice() {
   const [wx, wy] = crimePos();
-  for (let k = cars.length - 1; k >= 0; k--) { const c = cars[k]; if (c.extra && !c.pursuit && !c.returning && near(c.x, c.y, wx, wy) > 30&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) cars.splice(k, 1); }
-  for (let k = footCops.length - 1; k >= 0; k--) { const c = footCops[k]; if (c.extra && !c.chase && !c.returnCar && near(c.x, c.y, wx, wy) > 25&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) footCops.splice(k, 1); }
+  for (let k = cars.length - 1; k >= 0; k--) { const c = cars[k]; if (c.extra && !c.pursuit && !c.returning && near(c.x, c.y, wx, wy) > goneAt(30)&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) cars.splice(k, 1); }
+  for (let k = footCops.length - 1; k >= 0; k--) { const c = footCops[k]; if (c.extra && !c.chase && !c.returnCar && near(c.x, c.y, wx, wy) > goneAt(25)&&!(typeof netPoliceObserved==='function'&&netPoliceObserved(c))) footCops.splice(k, 1); }
 }
 // what being caught costs. Paying it settles everything, and the car goes back
 const HEIST_LOOT=new Set(['diamond','orrery','hotelmasterpiece','hotelharbour','hotelstilllife']);
@@ -20837,7 +20843,7 @@ function shutterKeeperFor(d) {
   for (const p of people) {
     if (!p.hidden || p.dead || p.follow || p.hooked || busy.has(p)) continue;
     if (p.work === d) return p;
-    if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > VIS_R) best = p;
+    if (!best && Math.hypot(rel(p.x - px), rel(p.y - py)) > visR()) best = p;
   }
   return best;
 }
@@ -37943,7 +37949,7 @@ function drawChopper() {
   if (!heli) return;
   const vx = rel(heli.x - px), vy = rel(heli.y - py), z = heli.z, hx = Math.cos(heli.h), hy = Math.sin(heli.h);
   const dist = Math.hypot(vx, vy);
-  if (dist > (heli.leaving ? Math.max(vis, HELI_GONE) : vis) + 4) return; // (flying off: its lights stay in sight past the haze)
+  if (dist > (heli.leaving ? Math.max(vis, heliGone()) : vis) + 4) return; // (flying off: its lights stay in sight past the haze)
   // far off, too small to draw: its red and blue lights blinking, a point against the sky
   if (dist > 14) {
     const depth = dx * vx + dy * vy;
@@ -41347,6 +41353,7 @@ function buildPause() {
       <h2>view</h2>
       ${slider('uiScale', 'UI scale', .75, 2, .05)}
       ${slider('fov', 'Field of view', 50, 120, 1)}
+      ${slider('viewDist', 'View distance', 400, 1200, 50)}
       ${slider('lod', 'Detail distance', 0.5, 6, 0.1)}
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
@@ -41397,7 +41404,7 @@ function buildPause() {
     for (const inp of el.querySelectorAll('[data-set]')) inp.value = settings[inp.dataset.set];
     for (const s of el.querySelectorAll('[data-show]')) {
       const k = s.dataset.show, v = settings[k];
-      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'lod' ? (+v).toFixed(1) + 'x' : Math.round(v * 100) + '%';
+      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'lod' ? (+v).toFixed(1) + 'x' : k === 'viewDist' ? v + ' m' : Math.round(v * 100) + '%';
     }
     for (const b of el.querySelectorAll('[data-bar]')) {
       const inp = el.querySelector(`[data-set="${b.dataset.bar}"]`), lo = +inp.min, hi = +inp.max;
@@ -57687,7 +57694,7 @@ function coveWindowScene(face,visible) {
     if(fern){const cx=(c.x0+c.x1)/2,cy=(c.y0+c.y1)/2,ex=px-cx,ey=py-cy;px=cx-ey;py=cy+ex;a+=Math.PI/2;}
     mode='walk';room=null;freecam={z};COVE_VIEW.active=true;COVE_VIEW.hiddenCabin=fern?c:null;
     amb=.35+.65*day*(1-.35*overcast)*(1-.3*storm)+flash()*.9;
-    vis=MAXD*(1-.72*fogAmt-.25*rain-.3*snow);
+    vis=sightNow();
     CITY.cell=(x,y)=>x>=c.x0&&x<c.x1&&y>=c.y0&&y<c.y1?0:cell(x,y);
     render(0,true,mask);COVE_VIEW.passes++;
   } finally {

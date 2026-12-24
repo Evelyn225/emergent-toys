@@ -464,7 +464,7 @@ function coveWindowScene(face,visible) {
     if(fern){const cx=(c.x0+c.x1)/2,cy=(c.y0+c.y1)/2,ex=px-cx,ey=py-cy;px=cx-ey;py=cy+ex;a+=Math.PI/2;}
     mode='walk';room=null;freecam={z};COVE_VIEW.active=true;COVE_VIEW.hiddenCabin=fern?c:null;
     amb=.35+.65*day*(1-.35*overcast)*(1-.3*storm)+flash()*.9;
-    vis=MAXD*(1-.72*fogAmt-.25*rain-.3*snow);
+    vis=sightNow();
     CITY.cell=(x,y)=>x>=c.x0&&x<c.x1&&y>=c.y0&&y<c.y1?0:cell(x,y);
     render(0,true,mask);COVE_VIEW.passes++;
   } finally {
