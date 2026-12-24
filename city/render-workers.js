@@ -216,7 +216,7 @@ function gridFinish(f, mine) {
   return late;
 }
 
-// ---- a frame ahead (settings.overlap, off by default: an experiment). Sharing the city out still leaves this thread
+// ---- a frame ahead (settings.overlap). Sharing the city out still leaves this thread
 // everything else in the frame to do, with the workers idle meanwhile. Overlapped, they paint what's in front of you now
 // while this thread puts together and shows the picture before it, whose city they've just finished. More frames, each
 // shown one frame later.

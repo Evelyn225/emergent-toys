@@ -366,7 +366,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: true, radio: -1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 // how much further out than first built the detailed models carry on. (It was a slider, but past 4x next to nothing
 // changes, and less is no faster)
@@ -386,7 +386,8 @@ function loadSettings() {
     delete saved.lod; // (the old Detail distance slider)
     if ((saved.v || 0) < 4 && saved.driveAssist === 1) delete saved.driveAssist; // (the old default, aids full on: to the new one, off)
     if ((saved.v || 0) < 5 && !saved.calmFx && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) saved.calmFx = true; // (once: the system asks for less motion)
-    Object.assign(settings, saved, { v: 5 });settings.uiScale=uiScale();
+    if ((saved.v || 0) < 6 && saved.overlap === false) delete saved.overlap; // (the old default, off while it was an experiment: to the new one, on)
+    Object.assign(settings, saved, { v: 6 });settings.uiScale=uiScale();
   } catch (e) { /* private window etc: defaults */ }
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* not saved, still applied */ } }
@@ -41682,7 +41683,7 @@ function buildPause() {
       <div class="row"><span>Detail</span><div class="opts" style="flex-wrap: wrap; gap: 4px 14px">${Object.keys(DETAIL).map(d => `<button class="opt" data-detail="${d}">${d}</button>`).join('')}</div><span></span></div>
       ${toggle('autoRes', 'Dynamic resolution')}
       ${toggle('cores', 'Use more CPU cores')}
-      ${toggle('overlap', 'Overlap frames (experimental)')}
+      ${toggle('overlap', 'Overlap frames')}
       ${toggle('help', 'Help line')}
       </section>
       <section data-pause-section="input" hidden>
@@ -72727,7 +72728,7 @@ function gridFinish(f, mine) {
   return late;
 }
 
-// ---- a frame ahead (settings.overlap, off by default: an experiment). Sharing the city out still leaves this thread
+// ---- a frame ahead (settings.overlap). Sharing the city out still leaves this thread
 // everything else in the frame to do, with the workers idle meanwhile. Overlapped, they paint what's in front of you now
 // while this thread puts together and shows the picture before it, whose city they've just finished. More frames, each
 // shown one frame later.

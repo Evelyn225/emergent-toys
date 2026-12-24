@@ -18,7 +18,7 @@ async function open(workers=2){
  const p=await browser.newPage({viewport:{width:960,height:540}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.addInitScript(()=>requestAnimationFrame=()=>0);await p.goto(url);
  await p.evaluate(async workers=>{
-  settings.detail='ultra';applySettings();paused=false;room=me=null;mode='walk';T=26;env(0);
+  settings.detail='ultra';settings.overlap=false;applySettings();paused=false;room=me=null;mode='walk';T=26;env(0);
   window.wait=ms=>new Promise(r=>setTimeout(r,ms));
   if(workers){GRID.late=20000;gridStart(workers);while(GRID.live<workers&&!GRID.off)await wait(50);for(let i=0;i<6;i++){T+=.02;env(0);render(0);await wait(150);}}
   window.still=null; // (for what the sprites work out afresh every frame, for the ground in the next)
@@ -201,5 +201,17 @@ test('workers wait for the next frame where they are, and let go when none comes
    const staying=Atomics.notify(gridBell,0);render(0);await wait(GRID_STAY+500);const paused=Atomics.notify(gridBell,0);
    const back=await bothWays();return{staying,paused,rung:Atomics.load(gridBell,0)===GRID.frame,split:back.split,n:back.n};});
   assert.deepEqual(r,{staying:2,paused:0,rung:true,split:true,n:0});assert.deepEqual(errors,[]);
+ }finally{await p.close();}
+});
+test('overlapping frames is on by default, an old save moves up to it once, and turning it off sticks',async()=>{
+ const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ try{
+  await p.addInitScript(()=>requestAnimationFrame=()=>0);await p.goto(url);
+  const load=async s=>{await p.evaluate(s=>localStorage.setItem(SETTINGS_KEY,JSON.stringify(s)),s);await p.reload();return p.evaluate(()=>[settings.overlap,settings.fov]);};
+  assert.equal(await p.evaluate(()=>settings.overlap),true);
+  assert.deepEqual(await load({v:5,overlap:false,fov:80}),[true,80],'the old default');
+  await p.evaluate(()=>{buildPause();document.querySelector('[data-toggle="overlap"]').click();});await p.reload();
+  assert.equal(await p.evaluate(()=>settings.overlap),false,'turned off since');
+  assert.deepEqual(errors,[]);
  }finally{await p.close();}
 });
