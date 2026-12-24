@@ -1,34 +1,38 @@
 ROOM_FOR.COURIER='courier';
 const COURIER_DISPATCH_LINES=['ROOFTOP COURIERS','PARCEL DISPATCH','GREEN ROOF $80','SITE RUSH $100','NIGHT RUN $120'];
 function courierWall(i,u,uStep,z,d,mx,my,L) {
-  if(my===0&&Math.abs(u-10.3)<2.4&&z>1.85&&z<2.85) {
+  const fp=Math.max(uStep,d/projY),board=Math.abs(u-10.3);
+  if(my===0&&board<2.5&&z>1.75&&z<2.95) {
+    if(board>2.4||z<1.85||z>2.85)return solidCell(i,WARM,3+L*.25); // the route board's wooden frame
     BG[i]=C(GREEN,2);
     for(const [row,text] of COURIER_DISPATCH_LINES.entries())
       if(wallText(i,u,uStep,z,d,text,10.3,(row<2?2.72:2.66)-row*.18,.15,.16,C(STONE,L),C(GREEN,2)))return true; // (the name, a gap, the routes)
     return set(i,' ',0),true;
   }
-  BG[i]=C(BRICK,1+L*.12);
-  return set(i,fract(u*4+(Math.floor(z*8)&1)*.5)<.12?'|':'_',C(BRICK,L*.7)),true;
+  // whitewashed brick over a green dado, a pale rail between them
+  if(z>.96&&z<1.04)return solidCell(i,WARM,4+L*.25);
+  if(z<.1)return solidCell(i,GRAY,1);
+  return brickCell(i,Math.abs(u),z,fp,z<1?1.8+L*.12:2.5+L*.2,z<1?GREEN:STONE);
 }
 function courierFacade(i,u,uStep,z,h,d,side,mx,my,fog,wc) {
   const L=fog*amb*(side?11:15),center=side?179.5:102.5,along=rel(wc-center);
   const readableCenter=(Math.sign(u*wc)||1)*center;
   BG[i]=C(BRICK,2+L*.2);
-  if(z>h-.06||Math.abs(z-.48)<.022)return set(i,'=',C(STONE,L));
+  if(z>h-.06||Math.abs(z-.48)<.022){BG[i]=C(STONE,1.6+L*.3);return set(i,' ',0);}
   if(z>.33&&z<.43) {
     BG[i]=C(GREEN,2);
     return wallText(i,u,uStep,z,d,'ROOFTOP COURIERS',readableCenter,.38,.09,.065,C(STONE,Math.max(L,night*12)),C(GREEN,2))||set(i,' ',0);
   }
   if(z<.33&&Math.abs(along)<.21) {
-    BG[i]=C(GREEN,1+L*.16);return set(i,Math.abs(along)<.01?'|':fract(z*15)<.1?'=':':',C(STONE,L)),true;
+    BG[i]=C(GREEN,1.4+L*.2-(Math.abs(along)<.008||fract(z*15)<.12?1:0));return set(i,' ',0),true;
   }
   const bay=along+.5-Math.floor(along+.5);
   if(z>.7&&z<1.2&&bay>.18&&bay<.82) {
-    if(z<.73||z>1.17||bay<.21||bay>.79)return set(i,z<.73||z>1.17?'=':'|',C(STONE,L));
-    BG[i]=C(CYAN,2+day);return set(i,Math.abs(bay-.5)<.012?'|':Math.abs(z-.95)<.012?'-':':',C(CYAN,L));
+    if(z<.73||z>1.17||bay<.21||bay>.79){BG[i]=C(STONE,1.4+L*.3);return set(i,' ',0);}
+    const bar=Math.abs(bay-.5)<.014||Math.abs(z-.95)<.014;BG[i]=bar?C(STONE,1.4+L*.3):C(CYAN,2+day+(fract((bay+z)*2.2)<.16?1:0));return set(i,' ',0);
   }
   const mortar=fract(z*24)<.12||fract(wc*8+(Math.floor(z*24)&1)*.5)<.055;
-  return set(i,mortar?'_':hash(Math.floor(wc*20),Math.floor(z*30),8)>.96?'.':' ',C(mortar?STONE:BRICK,L*.65));
+  BG[i]=C(BRICK,2+L*.2+(mortar&&d<4?-.8:hash(Math.floor(wc*8),Math.floor(z*24),8)*.7));return set(i,' ',0);
 }
 ROOM_DEFS.courier={grid:boxRoom(14,10,{'3,0':'E','4,0':'E'}),light:.9,floor:'wood',ceil:'strip',wall:courierWall,
   ex:4,keeper:[10.3,3.1],spawn:[7,8.3],props:()=>{

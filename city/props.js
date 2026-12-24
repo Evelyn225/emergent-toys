@@ -400,6 +400,8 @@ for (const fy of MARINA.fingers) for (const s of [-1, 1]) for (const ox of [-3.1
 const FISH_HUT = { x: FAIR.x0 - 1.05, y: SHORE_S * 8 + 3.6, hl: 0.42, hw: 0.27, h: 0.27, hatch: -0.08 };
 solidBox(FISH_HUT.x, FISH_HUT.y, true, FISH_HUT.hl, FISH_HUT.hw, 0, FISH_HUT.h, 'fishhut', 0);
 for (let k = 0; k < 5; k++) solidBox(FISH_HUT.x, FISH_HUT.y, true, FISH_HUT.hl + 0.05, (FISH_HUT.hw + 0.06) * (1 - k / 5) + 0.012, FISH_HUT.h + k * 0.018, FISH_HUT.h + (k + 1) * 0.018, 'hutroof', k);
+for (let k = 0; k < 3; k++) solidBox(FISH_HUT.x + FISH_HUT.hatch, FISH_HUT.y - FISH_HUT.hw - 0.0125 - k * 0.025, true, 0.12, 0.0125, 0.222 - k * 0.006, 0.23 - k * 0.006, 'hutawning', k); // (over your head as you stand at the hatch)
+solidBox(FISH_HUT.x + FISH_HUT.hatch, FISH_HUT.y - FISH_HUT.hw - 0.012, true, 0.11, 0.012, 0.088, 0.096, 'hutcounter', 0);
 solidBox(FISH_HUT.x, FISH_HUT.y, true, 0.34, 0.006, FISH_HUT.h + 0.09, FISH_HUT.h + 0.16, 'hutsign', 0);
 solidBox(FISH_HUT.x - 0.84, FISH_HUT.y + 0.02, true, 0.27, 0.006, 0, 0.25, 'netrack', 0);
 for (const [ox, oy, base] of [[0.5, -0.11, 0], [0.5, 0.11, 0], [0.5, -0.02, 0.068]]) { // three pots, one on the others: each a slatted half-barrel (in slices, narrowing to the top)
