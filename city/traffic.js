@@ -622,6 +622,13 @@ function trafficRing(c) {
   for (let k = 0; k < 8 && o; k++, o = o.blk) { if (o === c) return low === c.id; if (o.parked || playerCar(o) || !(o.v < 0.05)) return false; low = Math.min(low, o.id); }
   return false;
 }
+// somebody's sat just the other side of the junction at (nx, ny), where c is going: it waits at the line, not in the middle
+function junctionFull(c, nx, ny) {
+  const [hx, hy] = c.nh, x = nx + 1 + hx * 1.4 + hy * 0.4, y = ny + 1 + hy * 1.4 - hx * 0.4; // (its lane, on the way out)
+  for (const o of nearby(carGrid, x, y, junctionCars)) if (o !== c && o.v < 0.1 && Math.abs(rel(o.ex - x)) < 0.5 && Math.abs(rel(o.ey - y)) < 0.5) return true;
+  return false;
+}
+const junctionCars = [];
 // ---- you, coming up fast behind a car in its lane, or leaning on the horn, or on its side of the road and heading
 // straight at it: most drivers get over to the kerb and let you by (some haven't looked in the mirror)
 const YIELD = { fast: 0.5, back: 5, horn: 3, front: 6, band: 0.34, hold: 1.1, nerve: 0.85 }; // (fast: how much quicker than them, cells a second)
@@ -698,11 +705,12 @@ function stepTraffic(dt, t, everywhere = false) {
     const vert = c.hx === 0, along = vert ? c.y : c.x, dir = c.hx + c.hy;
     const line = worldCoord(((dir > 0 ? c.B : c.B + 2) - along) * dir);
     const nx = vert ? c.x - mod(c.x, 8) : c.B, ny = vert ? c.B : c.y - mod(c.y, 8); // the next intersection
-    if (line < 3 && !code(c) && !c.rush) {
+    if (line > 0.1 && line < 3 && !code(c) && !c.rush) { // (past the line already: on through, whatever the light does)
       const s = light(nx, ny, vert, t);
       // an emergency vehicle about to cross in front: hold back as if the light were red
       const siren = evs.some(e => e.nodeX === nx && e.nodeY === ny && (e.hx === 0) !== vert);
       if (s === 'R' || s === 'Y' && line > 0.5 || siren) room_ = Math.min(room_, line - 0.25);
+      else if (line < 0.8 && junctionFull(c, nx, ny)) room_ = Math.min(room_, line - 0.25);
     }
     if (c.gas) room_ = Math.min(room_, 0.28); // (slowing to turn in for gas)
     if (code(c)) { c.nodeX = nx; c.nodeY = ny; }
