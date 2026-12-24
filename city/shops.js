@@ -330,7 +330,7 @@ function deckWall(i, u, z, L, seed) {
   const e = Math.min(dz, 0.82 - dz); if (e < 0.1 && Math.hypot(du, 0.1 - e) > 0.105) return false; // (the rounded nose and tail)
   const k = hash(n, row, seed), base = ITEM_COL[k * 8 | 0], alt = ITEM_COL[(k * 8 + 3) & 7], kind = k * 41 % 4 | 0;
   const on = kind === 0 ? fract(dz * 5) < 0.5 : kind === 1 ? Math.hypot(du, dz - 0.41) < 0.08 : kind === 2 ? Math.abs(du - (dz - 0.41) * 0.4) < 0.03 : (Math.floor(du * 25) + Math.floor(dz * 12)) & 1;
-  BG[i] = C(on ? alt : base, on ? 5 : 3); return set(i, Math.abs(du) > 0.09 ? '|' : ' ', C(GRAY, 9)), true;
+  return Math.abs(du) > 0.095 ? solidCell(i, WARM, 4) : solidCell(i, on ? alt : base, on ? 5 : 3); // (the ply showing along its edge)
 }
 // sneakers on little shelves, side on: a white sole, the upper in its colour, a swoosh of another
 function shoeWall(i, u, z, L, seed) {
@@ -389,15 +389,33 @@ const bike = (x, y, col) => ROOM_MODEL(x, y, (vx, vy) => drawBicycle(vx, vy, col
 
 // ---- the skate shop (SKATE): a wall of decks behind the counter, sneakers down one side, tags down the other, a
 // quarter pipe in the corner for trying a board, a rack of hoodies, a couple of skaters hanging about
+// the pieces sprayed on the skate shop's wall: { t: the word, u, z: its middle, w, h: one letter's size, the fill, the outline, the cloud behind }
+const SKATE_PIECES = [
+  { t: 'SK8', u: 2.7, z: 1.5, w: .62, h: 1.15, fill: YEL, line: RED, cloud: MAG }, { t: 'EASY', u: 5.5, z: 1.62, w: .5, h: .85, fill: CYAN, line: WHITE, cloud: BLUE },
+  { t: 'OLLIE', u: 5.4, z: .62, w: .3, h: .46, fill: WHITE, line: GREEN, cloud: GREEN }, { t: 'ZAP', u: 7.35, z: .85, w: .3, h: .55, fill: ORANGE, line: RED, cloud: RED },
+];
+function skatePieceWall(i, u, z, L, fp) {
+  const S = Math.sign(u) || 1;
+  for (const p of SKATE_PIECES) {
+    const n = p.t.length, a = (u - S * p.u) / p.w + n / 2, b = .5 - (z - p.z - Math.sin(a * 2.1) * .04) / p.h, wide = n * p.w / 2 + .22;
+    const on = (x, y) => x >= 0 && x < n && glyphOn(p.t[Math.floor(x)], Math.floor(fract(x) * 3.5 - .15), Math.floor(y * 5));
+    if (Math.abs(a - n / 2) > n / 2 + .6 || b < -.5 || b > 1.5) continue;
+    if (on(a, b)) return solidCell(i, p.fill, (b < .45 ? 9 : 6) + L * .2 + (b < .12 ? 3 : 0)); // the letters, fading down
+    const o = .045, x = o / p.w, y = o / p.h;
+    if (on(a - x, b) || on(a + x, b) || on(a, b - y) || on(a, b + y)) return solidCell(i, p.line, 9);
+    if (on(a - S * 2.4 * x, b - 2.2 * y)) return solidCell(i, GRAY, .5); // the shadow it throws
+    if (((u - S * p.u) / wide) ** 2 + ((z - p.z) / (p.h * .72)) ** 2 < .8 + noise(u * 3, z * 3, 24) * .55) return solidCell(i, p.cloud, 3.4 + L * .15);
+  }
+  const drip = hash(Math.floor(Math.abs(u) * 9), 3, 25), tag = noise(u * 5, z * 6, 24);
+  if (drip > .86 && z < 1.1 && z > drip * .9 && fract(Math.abs(u) * 9) < .3) return solidCell(i, NEON[Math.floor(drip * 100) & 3], 6);
+  if (tag > .8) return solidCell(i, NEON[Math.floor(Math.abs(u)) & 3], 4); // old tags, half painted over
+  return brickCell(i, Math.abs(u), z, fp, 1.7 + L * .15, GRAY, .4, .2);
+}
 function skateWall(i, u, uStep, z, d, mx, my, L) {
   if (backWall(my) && z < 2.25 && deckWall(i, u, z, L, 21)) return true;
   if (leftWall(mx) && my > 0 && shoeWall(i, u, z, L, 22)) return true;
-  if (rightWall(mx) && z < 2.6) { // tags and throw-ups, sprayed over each other
-    const n = noise(u * 1.6, z * 2.2, 23), m = noise(u * 5, z * 6, 24), col = NEON[(Math.floor(u * 0.7) + Math.floor(z)) & 3];
-    if (n > 0.55) { BG[i] = C(col, 2 + (n - 0.55) * 8); return set(i, m > 0.6 ? '~' : m > 0.45 ? 'S' : ' ', C(WHITE, 13)), true; }
-    BG[i] = C(GRAY, 1.2); return set(i, m > 0.82 ? '*' : (Math.floor(u * 4) + Math.floor(z * 4)) % 5 ? ' ' : '.', C(NEON[(n * 40) & 3], 12)), true;
-  }
-  if (z < 0.9) { BG[i] = C(GRAY, 1); return set(i, fract(u * 2.5) < 0.06 ? '|' : ' ', C(GRAY, L * 0.5)), true; }
+  if (rightWall(mx) && z < 2.6) return skatePieceWall(i, u, z, L, Math.max(uStep, d / projY));
+  if (z < 0.9) return solidCell(i, GRAY, 1.5 + L * .1 - coveGroove(Math.abs(u), .4, .025, Math.max(uStep, d / projY)) * .8);
   return false;
 }
 // a quarter pipe along y, its deck at the +x end against the wall: one curved plywood transition (the solid is its box

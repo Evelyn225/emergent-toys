@@ -95,14 +95,13 @@ ROOM_DEFS.tower = { grid: boxRoom(14, 10, Object.fromEntries([3, 4, 5, 6, 7, 8, 
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     if (z > 2.78 && z < 3.12 && wallText(i, u, uStep, z, d, 'ALL FLOORS  ROOF ^', 7, 2.95, 0.17, 0.3, C(ORANGE, 14))) return;
     const k = TOWER_LIFTS.findIndex(c => Math.abs(u - c) < 0.75);
-    if (k < 0) return towerWall(i, u, z, L);
+    if (k < 0) return towerWall(i, u, z, L, Math.max(uStep, d / projY));
     const c = TOWER_LIFTS[k], du = u - c, floorNo = 3 + ((Math.floor(T / 2.5) + k * 5) % 30); // (each lift somewhere in the building)
     if (z > 2.35 && z < 2.6) return wallText(i, u, uStep, z, d, String(floorNo).padStart(2, ' ') + (k & 1 ? 'v' : '^'), c, 2.47, 0.12, 0.2, C(ORANGE, 15), C(GRAY, 0.6)) || (BG[i] = C(GRAY, 0.6), set(i, ' ', 0));
     if (Math.abs(du) > 0.6 || z > 2.2) { BG[i] = C(GRAY, 3.2 + L * 0.2); return set(i, ' ', 0); } // the steel frame
-    BG[i] = C(GRAY, 2.2 + L * 0.25 + (Math.abs(du) < 0.03 ? -1 : 0));
-    return set(i, Math.abs(du) < 0.03 ? '|' : fract(z * 2) < 0.05 ? '-' : ' ', C(WHITE, L * 0.4));
+    return solidCell(i, GRAY, 2.4 + L * 0.27 + (Math.abs(du) < Math.max(.016, uStep * .5) ? -1.6 : Math.abs(du) < .06 ? .8 : 0));
   },
-  wall: (i, u, uStep, z, d, mx, my, L) => towerWall(i, u, z, L),
+  wall: (i, u, uStep, z, d, mx, my, L) => towerWall(i, u, z, L, Math.max(uStep, d / projY)),
   props: r => {
     const guard = figProp(1.75, 5, figGuardLook(r.cell ? r.cell[0] * 7 + r.cell[1] : 3), { face: [1, 0] }); // (off to the side, watching the way in)
     return [BX(2.45, 5, 1.4, 0.4, 0, 1.1, solid(GRAY, { panel: 0.9, trim: 1.04, top: '=', bright: 1.3 }), 0, 1), // the desk, in polished stone
@@ -111,59 +110,68 @@ ROOM_DEFS.tower = { grid: boxRoom(14, 10, Object.fromEntries([3, 4, 5, 6, 7, 8, 
       SEAT(12.6, 4.6, -1, 0), SEAT(12.6, 5.4, -1, 0), BX(12.75, 5, 0.9, 0.25, 0, 0.45, solid(BRICK, { top: '=' }), 0, 1), // a bench along the far wall
       ...(chance(0.7) ? [{ ...standing(9.5, 2.6, shirt()), face: [0, -1] }] : []), ...(chance(0.5) ? [{ ...standing(4.4, 2.8, shirt()), face: [0, -1] }] : [])]; // waiting for a lift
   } };
-function towerWall(i, u, z, L) { // big stone panels with a bronze reveal between them
-  if (z < 0.12) { BG[i] = C(GRAY, 1 + L * 0.1); return set(i, '_', C(GRAY, L * 0.4)), true; }
-  BG[i] = C(STONE, 2 + L * 0.18);
-  return set(i, fract(u / 1.5) < 0.025 || fract(z / 1.2) < 0.03 ? '|' : ' ', C(ORANGE, L * 0.5)), true;
+function towerWall(i, u, z, L, fp) { // big stone panels with a bronze reveal between them
+  if (z < 0.12) return solidCell(i, GRAY, 1 + L * 0.1);
+  return Math.max(coveGroove(u, 1.5, .035, fp), coveGroove(z, 1.2, .035, fp)) > .5 ? solidCell(i, ORANGE, 2 + L * .25) : solidCell(i, STONE, 2.4 + L * .22);
 }
 
 // ---- the freight lobby: an old warehouse's way in: brick, concrete, pipes, and the freight lift behind its gate
 ROOM_DEFS.freightlobby = { grid: boxRoom(10, 9, { '3,0': 'E', '4,0': 'E', '5,0': 'E', '6,0': 'E' }), light: 0.8, floor: 'concrete', ceil: 'strip', height: 3.8, ex: 5, exReach: 1.6,
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     const du = u - 5;
-    if (z > 2.65 && z < 3.0 && wallText(i, u, uStep, z, d, 'FREIGHT  ROOF ^', 5, 2.82, 0.13, 0.22, C(YEL, 15), C(GRAY, 0.5))) return;
-    if (Math.abs(du) > 1.6 || z > 2.6) return loftWall(i, u, z, L) || set(i, ' ', 0);
+    if (z > 2.65 && z < 3.0 && wallText(i, u, uStep, z, d, 'FREIGHT  ROOF ^', 5, 2.82, 0.17, 0.3, C(YEL, 15), C(GRAY, 0.5))) return;
+    if (Math.abs(du) > 1.6 || z > 2.6) return loftWall(i, u, z, L, Math.max(uStep, d / projY));
     if (Math.abs(du) > 1.35 || z > 2.4) { const s = (Math.floor((u + z) * 5) & 1); BG[i] = C(s ? YEL : GRAY, s ? 6 : 0.6); return set(i, ' ', 0); } // hazard stripes round it
-    BG[i] = C(GRAY, 0.4); // the dark shaft, through the gate's slats
-    return set(i, fract(du * 4) < 0.18 ? '|' : fract(z * 2.5) < 0.1 ? '=' : ' ', C(GRAY, L * 1.1));
+    const fp = Math.max(uStep, d / projY), ax = Math.abs(du); // the folding gate, the dark shaft behind it
+    if (ax < .03 || ax > 1.29 || z < .09 || z > 2.32 || Math.abs(z - 1.2) < .035) return solidCell(i, GRAY, 3.4 + L * .3);
+    const bars = Math.max(coveGroove(du + z * .5, .3, .035, fp), coveGroove(du - z * .5, .3, .035, fp));
+    return solidCell(i, GRAY, .5 + bars * (2.8 + L * .3));
   },
-  wall: (i, u, uStep, z, d, mx, my, L) => loftWall(i, u, z, L),
+  wall: (i, u, uStep, z, d, mx, my, L) => loftWall(i, u, z, L, Math.max(uStep, d / projY)),
   props: r => [...cartons(8, 2.2, 3, 4), ...cartons(8.1, 3.3, 2, 5),
     BX(1.3, 6.5, 0.5, 0.4, 0, 0.14, solid(BRICK, { panel: 0.25, top: '=' })), // a pallet
     ROOM_MODEL(1.25, 4, (vx, vy) => { rod(vx, vy, 0, vx, vy, 0.55, 0.09, RED, 1.4); rod(vx, vy, 0.55, vx, vy + 0.06, 0.66, 0.02, GRAY, 1); }, [0.1, 0.1, 0.6]), // a fire extinguisher
     ...(chance(0.5) ? [{ ...standing(3.2, 3.5, shirt()), face: [1, 0] }] : [])] };
-function loftWall(i, u, z, L) {
-  if (z > 3.3 && z < 3.45) { BG[i] = C(GRAY, 1.2); return set(i, '=', C(GRAY, L)), true; } // a pipe along the top
-  const row = Math.floor(z / 0.075), brick = fract(u / 0.22 + (row & 1) * 0.5) < 0.1 || fract(z / 0.075) < 0.18;
-  BG[i] = C(BRICK, 1.6 + L * 0.2 + hash(Math.floor(u / 0.22), row, 61) * 0.6);
-  return set(i, brick ? '.' : ' ', C(GRAY, L * 0.4)), true;
+function loftWall(i, u, z, L, fp) {
+  const pipe = (z - 3.375) / .085;
+  if (Math.abs(pipe) < 1) return solidCell(i, GRAY, 2 + L * .25 + pipe * 1.4 + (Math.abs(fract(u / 2) - .5) < .03 ? 1.5 : 0)); // a pipe along the top, its collars
+  if (z < .12) return solidCell(i, GRAY, 1.6 + L * .1);
+  return brickCell(i, u, z, fp, 1.7 + L * .22);
 }
 
 // ---- the Belle Époque lobby: panelling, carpet, a gilt mirror, and the lift in its brass cage
 ROOM_DEFS.bellelobby = { grid: boxRoom(9, 9, { '3,0': 'E', '4,0': 'E', '5,0': 'E' }), light: 0.75, floor: 'royal', ceil: 'chandelier', height: 3.6, ex: 4.5, exReach: 1.3,
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     const du = u - 4.5;
-    if (z > 2.55 && z < 2.85 && wallText(i, u, uStep, z, d, 'ASCENSEUR', 4.5, 2.7, 0.13, 0.2, C(YEL, 15), C(BRICK, 1))) return;
-    if (Math.abs(du) > 0.85 || z > 2.5) return belleWall(i, u, z, L) || set(i, ' ', 0);
-    if (Math.abs(du) > 0.75 || z > 2.4) { BG[i] = C(YEL, 4 + L * 0.3); return set(i, '=', C(ORANGE, L)); } // the brass frame
-    BG[i] = C(BRICK, 0.6 + L * 0.1); // the cage: a brass lattice, the car dark behind it
-    const a1 = fract((du + z) * 3.2), a2 = fract((du - z) * 3.2);
-    return set(i, a1 < 0.1 && a2 < 0.1 ? '+' : a1 < 0.1 ? '/' : a2 < 0.1 ? '\\' : ' ', C(YEL, L * 1.2));
+    if (z > 2.55 && z < 2.85 && wallText(i, u, uStep, z, d, 'ASCENSEUR', 4.5, 2.7, 0.16, 0.27, C(YEL, 15), C(BRICK, 1))) return;
+    if (Math.abs(du) > 0.85 || z > 2.5) return belleWall(i, u, z, L, Math.max(uStep, d / projY));
+    const fp = Math.max(uStep, d / projY), ax = Math.abs(du), brass = 4 + L * .4;
+    if (ax > .75 || z > 2.4) return solidCell(i, YEL, brass + (ax > .82 || z > 2.47 ? -1.5 : ax < .78 && z < 2.43 ? 1.5 : 0)); // the brass frame, moulded
+    if (ax < .025 || z < .08 || Math.abs(z - .95) < .03 || Math.abs(z - 1.9) < .025) return solidCell(i, YEL, brass);
+    if (z < .92) return solidCell(i, BRICK, 2 + L * .2 - (Math.abs(Math.abs(ax - .38) - .28) < .03 || Math.abs(Math.abs(z - .5) - .32) < .03 ? 1 : 0)); // panelled below
+    const ring = Math.abs(Math.hypot(ax - .38, z - 1.42) - .22) < Math.max(.02, fp * .5); // the cage above: a brass lattice, a hoop in each leaf, the car dark behind it
+    return solidCell(i, YEL, ring ? brass + 1 : Math.max(coveGroove(du + z, .24, .025, fp), coveGroove(du - z, .24, .025, fp)) * brass) && (ring || BG[i] % 16 > 1 || (BG[i] = C(BRICK, 1)), true);
   },
   wall: (i, u, uStep, z, d, mx, my, L) => {
     if (mx === 0 && Math.abs(Math.abs(u) - 4.5) < 0.7 && z > 0.9 && z < 2.4) { // the gilt mirror
-      if (Math.abs(Math.abs(u) - 4.5) > 0.62 || z < 0.98 || z > 2.32) { BG[i] = C(YEL, 4 + L * 0.3); return set(i, '*', C(ORANGE, L)), true; }
-      BG[i] = C(CYAN, 1.4); return set(i, fract((u + z) * 2.5) < 0.05 ? '/' : ' ', C(WHITE, 10)), true;
+      const e = Math.min(.7 - Math.abs(Math.abs(u) - 4.5), z - .9, 2.4 - z), g = fract((Math.abs(u) + z) * .9);
+      if (e < .09) return solidCell(i, YEL, 4 + L * .4 + (e < .03 ? -1 : e > .06 ? 1.5 : 0) + (fract((Math.abs(u) + z) * 6) < .3 ? 1 : 0));
+      return solidCell(i, CYAN, 2.4 + L * .15 + (g < .07 || g > .12 && g < .15 ? 2.5 : 0) + (z - .9) * .8);
     }
-    return belleWall(i, u, z, L);
+    return belleWall(i, u, z, L, Math.max(uStep, d / projY));
   },
   props: r => [POT_PLANT(1.5, 1.5, 1.9), POT_PLANT(7.5, 1.5, 1.9),
     BX(7.3, 4.6, 0.6, 0.25, 0, 0.8, solid(BRICK, { panel: 0.4, top: '=' }), 0, 1), BOUQUET(7.3, 4.6, MAG), // a console table, flowers on it
     SEAT(1.4, 6.0, 1, 0), SEAT(1.4, 6.8, 1, 0), BX(1.3, 6.4, 0.75, 0.28, 0, 0.45, solid(RED, { top: '#' }), 0, 1), // a velvet banquette
     ...(chance(0.6) ? [{ ...standing(6.2, 3.2, shirt()), face: [-1, 0] }] : [])] };
-function belleWall(i, u, z, L) { // dark wood panelling below, cream and gold stripes above, a moulded cornice
-  if (z > 3.3) { BG[i] = C(WHITE, 2.8 + L * 0.15); return set(i, fract(u * 5) < 0.3 ? '^' : ' ', C(YEL, L * 0.6)), true; }
-  if (z < 1.05) { BG[i] = C(BRICK, 1 + L * 0.18); return set(i, z > 0.98 ? '=' : Math.abs(fract(u / 0.8) - 0.5) > 0.42 || Math.abs(z - 0.52) > 0.4 ? '|' : ' ', C(ORANGE, L * 0.6)), true; }
-  BG[i] = C(fract(u / 0.3) < 0.5 ? YEL : STONE, (fract(u / 0.3) < 0.5 ? 3.2 : 3) + L * 0.15); // (cream and gold)
-  return set(i, fract(u / 0.3) < 0.04 ? '|' : ' ', C(ORANGE, L * 0.5)), true;
+function belleWall(i, u, z, L, fp) { // dark wood panelling below, cream and gold stripes above, a moulded cornice
+  if (z > 3.2) return solidCell(i, WHITE, 3.4 + L * .3 + (z > 3.5 ? 1 : z > 3.42 ? -1.2 : z > 3.3 ? fp < .08 && fract(u / .16) < .4 ? -1.5 : 0 : .8)); // dentils between two mouldings
+  if (z < 1.05) {
+    if (z > .97) return solidCell(i, BRICK, 3.4 + L * .3);
+    if (z < .1) return solidCell(i, BRICK, 1.2 + L * .1);
+    const a = Math.abs(fract(u / .8) - .5) * .8, b = Math.abs(z - .53), e = Math.min(.32 - a, .34 - b); // a raised panel, lit along its top
+    return solidCell(i, BRICK, 1.9 + L * .25 + (e > 0 && e < .045 && fp < .06 ? (z > .53 ? 1.3 : -1) : e >= .045 ? .5 : 0));
+  }
+  const s = fract(u / .3);
+  return s < .06 && fp < .05 ? solidCell(i, YEL, 5 + L * .3) : solidCell(i, s < .5 ? YEL : STONE, (s < .5 ? 3.2 : 4) + L * .25);
 }

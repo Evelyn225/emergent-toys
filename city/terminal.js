@@ -58,40 +58,37 @@ function terminalView(i, x, z) {
   if (hit && best < tg) {
     const k = shadeFace(hf), L = Math.max(sun, flood) * k;
     if (hit.kind === 'bridge') { // ribbed steel, a strip of windows along it (lit inside after dark), pale on top, dark under
-      if (hf === 6) { BG[i] = C(GRAY, 0.5 + L * 0.08); return set(i, fract(hu * 1.2) < 0.08 ? '-' : ' ', C(GRAY, 3)); }
+      if (hf === 6) { BG[i] = C(GRAY, 0.5 + L * 0.08); return set(i, ' ', 0); }
       if (hf === 5) { BG[i] = C(WHITE, 1 + L * 0.2); return set(i, ' ', 0); }
       const along = hf <= 2 ? hv : hu, win = hw > 3.25 && hw < 3.75 && Math.abs(fract(along * 0.9) - 0.5) < 0.32;
-      if (win) { BG[i] = lit > 0.35 ? C(WARM, 2 + lit * 4) : C(CYAN, 1 + day * 2); return set(i, Math.abs(hw - 3.5) < 0.04 ? '-' : ' ', C(GRAY, 6)); }
-      BG[i] = C(WHITE, 0.9 + L * 0.22);
-      return set(i, Math.abs(hw - 3.2) < 0.05 || Math.abs(hw - 3.8) < 0.05 ? '=' : fract(along * 2.5) < 0.08 ? '|' : ' ', C(GRAY, 4 + L * 0.3));
+      if (win) { BG[i] = lit > 0.35 ? C(WARM, 2 + lit * 4) : C(CYAN, 1 + day * 2); return set(i, ' ', 0); }
+      return solidCell(i, WHITE, 0.9 + L * 0.22 - (Math.abs(hw - 3.2) < 0.05 || Math.abs(hw - 3.8) < 0.05 || best < 14 && fract(along * 2.5) < 0.12 ? .8 : 0));
     }
-    if (hit.kind === 'leg') { BG[i] = C(GRAY, 0.8 + L * 0.15); return set(i, hf <= 4 && fract(hw * 2) < 0.1 ? '-' : '|', C(GRAY, 4)); }
-    if (hit.kind === 'wheels') { BG[i] = C(GRAY, 0.4 + L * 0.06); return set(i, hf <= 4 && hw < 0.45 ? 'O' : '=', C(GRAY, 5)); }
+    if (hit.kind === 'leg') { return solidCell(i, GRAY, 0.8 + L * 0.15 + (fract(hw * 2) < 0.15 ? 1 : 0)); }
+    if (hit.kind === 'wheels') { return solidCell(i, GRAY, Math.hypot(fract(hu / .8) * .8 - .4, hw - .27) < .1 ? 3 : 0.4 + L * 0.06); }
     if (hit.kind === 'body') { // white, the airline's blue cheat line, a row of windows, the flight deck's windows on the nose
-      if (hf === 1 && hw > 2.8 && hw < 3.4 && Math.abs(hv) < 1) { BG[i] = C(GRAY, 0.6); return set(i, Math.abs(hv) < 0.06 ? '|' : ' ', C(GRAY, 4)); }
+      if (hf === 1 && hw > 2.8 && hw < 3.4 && Math.abs(hv) < 1) { return solidCell(i, GRAY, Math.abs(hv) < 0.06 ? 3 : 0.6); }
       if (Math.abs(hw - 2.3) < 0.2) { BG[i] = C(BLUE, 2 + L * 0.2); return set(i, ' ', 0); }
-      BG[i] = C(WHITE, 1.4 + L * 0.3);
-      return set(i, Math.abs(hw - 2.9) < 0.15 && fract(hu * 1.2) < 0.4 ? '.' : ' ', C(lit > 0.4 ? WARM : GRAY, lit > 0.4 ? 13 : 5));
+      return Math.abs(hw - 2.9) < 0.15 && fract(hu * 1.2) < 0.4 ? solidCell(i, lit > 0.4 ? WARM : GRAY, lit > 0.4 ? 11 : 2) : solidCell(i, WHITE, 1.4 + L * 0.3);
     }
     if (hit.kind === 'fin') { BG[i] = C(hw > 6 ? BLUE : WHITE, 1.4 + L * 0.3); return set(i, ' ', 0); }
-    if (hit.kind === 'engine') { BG[i] = C(GRAY, 1.2 + L * 0.25); return set(i, hf <= 2 ? 'O' : ' ', C(GRAY, 4)); }
-    BG[i] = C(WHITE, 1.2 + L * 0.25); return set(i, hf === 6 ? '=' : ' ', C(GRAY, 5)); // a wing, a tailplane
+    if (hit.kind === 'engine') { return solidCell(i, GRAY, hf <= 2 && Math.hypot(hv, hw - 1.35) < .42 ? .5 : 1.2 + L * 0.25); }
+    BG[i] = C(WHITE, 1.2 + L * 0.25); return set(i, ' ', 0); // a wing, a tailplane
   }
   if (tg < Infinity) { // the ground, out to wherever the ray comes down
     const gx = px + rx * tg, d = -(py + ry * tg); // (metres out from the glass)
     if (d > 130) { // the sea
-      BG[i] = C(BLUE, 0.6 + day * 3); return set(i, noise(gx * 0.05 + T * 0.1, d * 0.05, 93) > 0.6 ? '~' : ' ', C(CYAN, 4 + day * 6));
+      return solidCell(i, BLUE, 0.6 + day * 3 + (noise(gx * 0.05 + T * 0.1, d * 0.05, 93) > 0.6 ? 1 : 0));
     }
-    if (d > 80 && d < 95) { BG[i] = C(GRAY, 0.5 + day * 1.4); return set(i, Math.abs(d - 87.5) < 0.6 && fract(gx / 12) < 0.5 ? '=' : ' ', C(WHITE, 6 + day * 6)); } // the runway
-    if (d > 44 && d < 52) { BG[i] = C(GRAY, 0.6 + day * 1.6); return set(i, Math.abs(d - 48) < 0.3 ? '-' : ' ', C(YEL, 6 + day * 5)); } // the taxiway
-    if (d > 52) { BG[i] = C(GREEN, 0.5 + day * 2); return set(i, hash(Math.floor(gx), Math.floor(d), 94) > 0.8 ? ',' : ' ', C(GREEN, 4 + day * 5)); } // grass
+    if (d > 80 && d < 95) { return Math.abs(d - 87.5) < 0.9 && fract(gx / 12) < 0.5 ? solidCell(i, WHITE, 2 + day * 5) : solidCell(i, GRAY, 0.5 + day * 1.4); } // the runway
+    if (d > 44 && d < 52) { return Math.abs(d - 48) < 0.4 ? solidCell(i, YEL, 2 + day * 5) : solidCell(i, GRAY, 0.6 + day * 1.6); } // the taxiway
+    if (d > 52) { return solidCell(i, GREEN, 0.5 + day * 2 + (noise(gx * .3, d * .2, 94) > .55 ? .8 : 0)); } // grass
     const lead = TERMINAL_GATE_X.some(g => Math.abs(gx - g) < 0.12) && d < 30; // the apron: concrete, a yellow line in to each gate
-    BG[i] = C(GRAY, 1 + day * 2.6 + flood * 0.35);
-    return set(i, lead ? '|' : fract(gx / 7.5) < 0.02 || fract(d / 7.5) < 0.02 ? '+' : ' ', C(lead ? YEL : GRAY, lead ? 9 + day * 5 : 4 + day * 3));
+    if (lead) return solidCell(i, YEL, 3 + day * 5 + flood * .5);
+    return solidCell(i, GRAY, 1 + day * 2.6 + flood * 0.35 - Math.max(coveGroove(gx, 7.5, .15, tg / projX), coveGroove(d, 7.5, .15, tg / projX * Math.max(1, tg / 5))));
   }
   const el = rz / Math.hypot(rx, ry); // the sky: dusk low down, stars at night
-  BG[i] = C(BLUE, 0.4 + day * 6 - el * day * 2);
-  return set(i, night > 0.6 && hash(Math.floor(x * 9 + px), Math.floor(z * 9), 95) > 0.985 ? '.' : ' ', C(WHITE, 12));
+  return night > 0.6 && hash(Math.floor(Math.atan2(rx, -ry) * 90), Math.floor(el * 90), 95) > 0.985 ? solidCell(i, WHITE, 7) : solidCell(i, BLUE, 0.4 + day * 6 - el * day * 2);
 }
 // the landside: the road out front, the bay, the city across it, lit up after dark
 function terminalLandView(i, x, z) {
@@ -99,14 +96,14 @@ function terminalLandView(i, x, z) {
   if (ry <= 0.01) return set(i, ' ', 0);
   if (rz < 0) {
     const tg = -eye / rz, d = py + ry * tg - (H - 1), gx = px + rx * tg;
-    if (d < 4) { BG[i] = C(STONE, 1 + day * 3); return set(i, fract(gx / 1.5) < 0.05 ? '+' : ' ', C(GRAY, 5)); } // the pavement
-    if (d < 20) { BG[i] = C(GRAY, 0.5 + day * 1.6); return set(i, Math.abs(d - 12) < 0.15 && fract(gx / 4) < 0.5 ? '=' : ' ', C(YEL, 5 + day * 5)); } // the road
-    BG[i] = C(BLUE, 0.6 + day * 3); return set(i, noise(gx * 0.05, d * 0.05 + T * 0.05, 96) > 0.62 ? '~' : ' ', C(CYAN, 4 + day * 5)); // the bay
+    if (d < 4) { return solidCell(i, STONE, 1 + day * 3 - coveGroove(gx, 1.5, .05, tg / projX)); } // the pavement
+    if (d < 20) { return Math.abs(d - 12) < 0.2 && fract(gx / 4) < 0.5 ? solidCell(i, YEL, 2 + day * 5) : solidCell(i, GRAY, 0.5 + day * 1.6); } // the road
+    return solidCell(i, BLUE, 0.6 + day * 3 + (noise(gx * 0.05, d * 0.05 + T * 0.05, 96) > 0.62 ? 1 : 0)); // the bay
   }
   const el = rz / Math.hypot(rx, ry), az = Math.atan2(rx, ry), col = Math.floor(az * 60), sky = 0.015 + 0.06 * hash(col, 3, 97) ** 2;
   if (el < sky) { // the skyline across the water, its windows lit at night
     const on = night > 0.3 && hash(col, Math.floor(el * 400), 98) > 0.7;
-    BG[i] = C(GRAY, 0.5 + day * 1.8); return set(i, on ? '.' : ' ', C(WARM, 12));
+    return on ? solidCell(i, WARM, 7) : solidCell(i, GRAY, 0.5 + day * 1.8);
   }
   BG[i] = C(BLUE, 0.4 + day * 6); return set(i, ' ', 0);
 }
@@ -117,13 +114,13 @@ function terminalWall(i, u, uStep, z, d, mx, my, L) {
   const H = room.H, c = roomAt(mx, my);
   if (c === 'W') return mx === 28 && my === 12 && wallText(i, u, uStep, z, d, 'RESTROOMS', 12.5, 2.2, 0.12, 0.16, C(WHITE, 14), C(BLUE, 2.5));
   if (my === 0) { // the gates' glass
-    if (z > 4.4 || z < 0.3) { BG[i] = C(GRAY, 1.6); return set(i, '=', C(GRAY, L)), true; }
-    if (fract(u / 2) < 0.03 || Math.abs(z - 2.7) < 0.04) { BG[i] = C(GRAY, 2); return set(i, fract(u / 2) < 0.03 ? '|' : '-', C(GRAY, 8)), true; }
+    if (z > 4.4 || z < 0.3) return solidCell(i, GRAY, 1.8 + L * .15 + (Math.abs(z - .27) < .03 || Math.abs(z - 4.43) < .03 ? 1.5 : 0));
+    if (fract(u / 2) < 0.03 || Math.abs(z - 2.7) < 0.04) return solidCell(i, GRAY, fract(u / 2) < .012 ? 5 : 3); // (its lit edge)
     return terminalView(i, u, z), true;
   }
   if (my === H - 1) { // the landside: glass above the desks and the café, a wall below
-    if (z < 1.6 || z > 4) { BG[i] = C(STONE, 1.4 + L * 0.1); return set(i, z > 4 ? '=' : fract(Math.abs(u) / 1.5) < 0.04 ? '|' : ' ', C(GRAY, L * 0.6)), true; }
-    if (fract(Math.abs(u) / 2) < 0.03) { BG[i] = C(GRAY, 2); return set(i, '|', C(GRAY, 8)), true; }
+    if (z < 1.6 || z > 4) return solidCell(i, STONE, 2.6 + L * .25 - coveGroove(Math.abs(u), 1.5, .03, Math.max(uStep, d / projY)) + (z > 4 && z < 4.08 || z < 1.6 && z > 1.54 ? 1 : 0));
+    if (fract(Math.abs(u) / 2) < 0.03) return solidCell(i, GRAY, 3);
     return terminalLandView(i, Math.abs(u), z), true;
   }
   if ((mx === 0 || mx === room.W - 1) && z > 1.2 && z < 3.6) { // an advert lit up on each end
@@ -131,16 +128,16 @@ function terminalWall(i, u, uStep, z, d, mx, my, L) {
     BG[i] = C(end ? BLUE : MAG, 4);
     return wallText(i, u, uStep, z, d, word, mid, 2.4, 0.38, 0.6, C(WHITE, 15), C(end ? BLUE : MAG, 4)) || (set(i, ' ', 0), true);
   }
-  BG[i] = C(STONE, 1.6 + L * 0.1); return set(i, fract(z / 1.25) < 0.03 ? '-' : ' ', C(GRAY, L * 0.6)), true; // stone panels
+  { const fp = Math.max(uStep, d / projY); return solidCell(i, STONE, 2.6 + L * .25 - Math.max(coveGroove(z, 1.25, .03, fp), coveGroove(Math.abs(u), 1.5, .03, fp))); } // stone panels
 }
 // the floor: polished terrazzo, carpet at the gates, a mat inside each door
 ROOM_FLOORS.terrazzo = (i, f, wx, wy, r, x, L) => {
   const mat = TERMINAL_ROOM_DOOR_X.some((dx, k) => Math.abs(wx - dx) < 1.2 && (k ? wy < 2.2 : wy > room.H - 2.2));
   const carpet = wy < 6.6 && TERMINAL_GATE_X.some(g => Math.abs(wx - g) < 3.6);
-  if (mat) { BG[i] = C(BRICK, 1 + f * 1.5); return set(i, '=', C(BRICK, L)); }
-  if (carpet) { BG[i] = C(BLUE, 1 + f * 1.6); return set(i, (r + x) % 3 ? ' ' : '.', C(BLUE, L)); }
-  BG[i] = C(STONE, 1.6 + f * 3);
-  return set(i, fract(wx / 1.5) < 0.03 || fract(wy / 1.5) < 0.03 ? '+' : hash(Math.floor(wx * 30), Math.floor(wy * 30), 343) > 0.93 ? '.' : ' ', C(STONE, L * 0.8));
+  if (mat) return solidCell(i, BRICK, 1.2 + f * 1.8 + (fract(wy / .2) < .4 && f > .45 ? .7 : 0));
+  if (carpet) return solidCell(i, BLUE, 1.2 + f * 2 + (f > .5 && hash(Math.floor(wx * 9), Math.floor(wy * 9), 344) > .7 ? .8 : 0));
+  const fp = eye * projY / (r - hor + .5) / projX;
+  return solidCell(i, STONE, 2 + f * 3.5 - Math.max(coveGroove(wx, 1.5, .03, fp), coveGroove(wy, 1.5, .03, fp)) - (f > .6 && hash(Math.floor(wx * 30), Math.floor(wy * 30), 343) > .9 ? .8 : 0));
 };
 
 // ---- what's in it
@@ -169,15 +166,15 @@ const detector = x => ROOM_MODEL(x, 7.3, (vx, vy) => {
 });
 const glassScreen = (x0, x1) => BX((x0 + x1) / 2, 7.3, (x1 - x0) / 2, 0.05, 0, 1.1, (i, t, L) => { // the barrier along security: glass panels
   if (HIT.face === 5 || HIT.w > 1.06) { BG[i] = C(GRAY, 3); return set(i, ' ', 0), true; }
-  return fract(HIT.u / 1.2) < 0.03 ? (set(i, '|', C(GRAY, 9)), true) : HIT.face <= 2 ? (BG[i] = C(GRAY, 2), set(i, ' ', 0), true) : false; // (see-through)
+  return fract(HIT.u / 1.2) < 0.03 ? solidCell(i, GRAY, 4) : HIT.face <= 2 ? (BG[i] = C(GRAY, 2), set(i, ' ', 0), true) : false; // (see-through)
 });
 // a row of airport seats along x, facing the windows (-y): steel frame, blue seats, their backs on the +y side
 const seatRow = (x, y, hl) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
-  BXD(vx, vy, hl, 0.25, 0.4, 0.48, (i, t, L) => { BG[i] = C(BLUE, 2 + L * 0.2); return set(i, fract(HIT.u / 0.55 + 0.5) < 0.08 ? '|' : ' ', C(BLUE, 8)), true; });
-  BXD(vx, vy + 0.22, hl, 0.04, 0.48, 0.95, (i, t, L) => { BG[i] = C(BLUE, 1.7 + L * 0.2); return set(i, fract(HIT.u / 0.55 + 0.5) < 0.08 ? '|' : ' ', C(BLUE, 7)), true; });
-  BXD(vx, vy, hl * 0.9, 0.03, 0, 0.4, (i, t, L) => { BG[i] = C(GRAY, 1.3); return set(i, '|', C(GRAY, 6)), true; });
+  BXD(vx, vy, hl, 0.25, 0.4, 0.48, (i, t, L) => { return solidCell(i, BLUE, (3 + L * .35) * shadeFace(HIT.face) - coveGroove(HIT.u + .275, .55, .06, t / projX) * 2.2); });
+  BXD(vx, vy + 0.22, hl, 0.04, 0.48, 0.95, (i, t, L) => { return solidCell(i, BLUE, (2.7 + L * .35) * shadeFace(HIT.face) - coveGroove(HIT.u + .275, .55, .06, t / projX) * 2 + (HIT.w > .9 ? 1 : 0)); });
+  BXD(vx, vy, hl * .97, .03, .34, .4, solid(GRAY)); for (const e of [-1, 1]) { BXD(vx + e * hl * .8, vy, .03, .03, .04, .34, solid(GRAY)); BXD(vx + e * hl * .8, vy, .03, .24, 0, .04, solid(GRAY)); } // the beam, on two feet
 }, [hl, 0.27, 0.95]), seatRow: { x0: x - hl + 0.28, x1: x + hl - 0.28, y, fx: 0, fy: -1 } }); // (C: sit in one)
-const suitcase = (x, y, col) => BX(x, y, 0.2, 0.12, 0, 0.62, (i, t, L) => { BG[i] = C(col, (1.6 + L * 0.3) * shadeFace(HIT.face)); return set(i, HIT.face === 5 ? '=' : fract(HIT.w * 6) < 0.1 ? '-' : ' ', C(GRAY, 7)), true; });
+const suitcase = (x, y, col) => BX(x, y, 0.2, 0.12, 0, 0.62, (i, t, L) => { return solidCell(i, col, (2.2 + L * 0.35) * shadeFace(HIT.face) - (HIT.face < 5 && fract(HIT.w * 9) < 0.25 ? .8 : 0)); });
 
 ROOM_DEFS.terminal = { grid: TERMINAL_GRID, height: 5, light: 1.15, floor: 'terrazzo', ceil: 'strip', sign: false, wall: terminalWall, keeper: [23.5, 12.2],
   wc: { x0: 29, y0: 10, x1: 31, y1: 13, sign: [28, 10, 10.5] },
@@ -185,18 +182,18 @@ ROOM_DEFS.terminal = { grid: TERMINAL_GRID, height: 5, light: 1.15, floor: 'terr
     const desk = solid(BLUE, { panel: 0.5, trim: 1, top: '=' }), counter = solid(BRICK, { panel: 0.6, trim: 1, top: '=' });
     const p = [
       BX(8, 12.72, 6.6, 0.2, 0, 0.45, (i, t, L) => { // the baggage belt behind the desks, running
-        if (HIT.face === 5) { BG[i] = C(GRAY, 1.2); return set(i, fract(HIT.u * 2 - T * 0.6) < 0.1 ? '|' : ' ', C(GRAY, 7)), true; }
+        if (HIT.face === 5) return solidCell(i, GRAY, fract(HIT.u * 2 - T * 0.6) < 0.12 ? 2.6 : 1.2);
         BG[i] = C(GRAY, (1.8 + L * 0.3) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }),
       BX(23.5, 11.3, 2.2, 0.35, 0, 1.05, counter), { ...standing(23.5, 12.2, WHITE), face: [0, -1] }, // the café, and its barista
-      BX(22.4, 11.3, 0.3, 0.22, 1.05, 1.55, (i, t, L) => { BG[i] = C(GRAY, (2.2 + L * 0.3) * shadeFace(HIT.face)); return set(i, HIT.face === 4 && HIT.w > 1.35 ? 'o' : ' ', C(RED, 13)), true; }), // the espresso machine
+      BX(22.4, 11.3, 0.3, 0.22, 1.05, 1.55, (i, t, L) => { const f = HIT.face, w = HIT.w; return f === 4 && w > 1.42 && w < 1.48 && Math.abs(fract(HIT.u * 10) - .5) < .25 ? solidCell(i, RED, 9) : solidCell(i, GRAY, f === 4 && w > 1.12 && w < 1.36 && Math.abs(HIT.u) < .24 ? .7 : (3 + L * 0.45) * shadeFace(f)); }), // the espresso machine
       ...glassCase(24.8, 11.3, 0.6, 0.3, 1.5, caseGoods('pastry', [WARM, BRICK, YEL], false, 7), BRICK),
       aisleSign(23.5, 11.3, 'CAFE  GLYPH', C(WARM, 4), C(BRICK, 15), 0.75),
       departuresBoard(16, 9.4), aisleSign(16, 7.3, 'SECURITY', C(GRAY, 4), C(WHITE, 15), 0.6),
       glassScreen(1, 13.35), detector(14), detector(18), glassScreen(18.65, 31),
       BX(16, 7.3, 1.35, 0.35, 0, 0.9, (i, t, L) => { // the X-ray belt between the arches, the tunnel over it
-        if (HIT.face === 5) { BG[i] = C(GRAY, 1.2); return set(i, fract(HIT.u * 3 - T * 0.5) < 0.1 ? '|' : ' ', C(GRAY, 7)), true; }
+        if (HIT.face === 5) return solidCell(i, GRAY, fract(HIT.u * 3 - T * 0.5) < 0.12 ? 2.6 : 1.2);
         BG[i] = C(GRAY, (1.7 + L * 0.3) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }),
-      BX(16, 7.3, 0.6, 0.4, 0.9, 1.6, (i, t, L) => { BG[i] = C(GRAY, (2.3 + L * 0.3) * shadeFace(HIT.face)); return set(i, HIT.face <= 2 && HIT.w < 1.3 ? '#' : HIT.face === 4 && HIT.w > 1.4 ? '-' : ' ', C(BLACK, 6)), true; }),
+      BX(16, 7.3, 0.6, 0.4, 0.9, 1.6, (i, t, L) => { const f = HIT.face, w = HIT.w; return f <= 2 && w < 1.35 && Math.abs(HIT.v) < .32 ? solidCell(i, GRAY, fract(HIT.v * 12) < .2 ? .3 : 1) : f === 4 && Math.abs(w - 1.45) < .025 ? solidCell(i, BLUE, 5) : solidCell(i, GRAY, (3 + L * 0.35) * shadeFace(f)); }), // rubber flaps at each end
       { ...figProp(12.6, 7.9, figGuardLook(11), { chat: false }), face: [1, 0] }, { ...figProp(19.4, 7.9, figGuardLook(12), { chat: false }), face: [-1, 0] },
       ...toilet(30.2, 12.45, 1, porcelain), washbasin(29.4, 10.3, 0, 1), // the restrooms
     ];

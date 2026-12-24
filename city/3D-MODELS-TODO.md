@@ -93,10 +93,11 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
       Done: built machines; crane cases you can see through; each arcade screen plays its own game.
 - [x] **Shop doors from inside** (`rooms.js` / `shared-walls.js` `sharedGlassDoor`): the same flat teal slab in about 80 rooms.
       Done in `shop-doors.js`: framed glass doors with the street outside through them.
-- [ ] **Bait hut** (`FISH_HUT`): lures, crab pots, window and awning are typed characters.
-- [ ] **Rooms still in the old style**: courier depot, jade shop, lamp room (the lens is a yellow box), capsule hotel,
+- [x] **Bait hut** (`FISH_HUT`): lures, crab pots, window and awning are typed characters. Done: all solid, a real awning and counter.
+- [x] **Rooms still in the old style**: courier depot, jade shop, lamp room (the lens is a yellow box), capsule hotel,
       freight lobby, airport terminal, skate shop graffiti, portable toilet, the Grand Hotel's heist gallery, the Belle
-      lobby's lift gate, the stock exchange's marble.
+      lobby's lift gate, the stock exchange's marble. Done, and the tower lobby's walls. New painted walls: use `solidCell`
+      and `brickCell` (`rooms.js`). Still typed: the lighthouse ground floor, the walk-up, the sea outside the lamp room.
 - [ ] **Aircraft** (`aircraft-render.js`): helicopter canopy has no frame or cockpit; plain rectangular tail fins; the
       propeller plane has no visible blades.
 - [ ] **Van** (`car_van`): blank sides and back; no rear doors, windows or handles.

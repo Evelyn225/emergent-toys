@@ -4426,6 +4426,8 @@ for (const fy of MARINA.fingers) for (const s of [-1, 1]) for (const ox of [-3.1
 const FISH_HUT = { x: FAIR.x0 - 1.05, y: SHORE_S * 8 + 3.6, hl: 0.42, hw: 0.27, h: 0.27, hatch: -0.08 };
 solidBox(FISH_HUT.x, FISH_HUT.y, true, FISH_HUT.hl, FISH_HUT.hw, 0, FISH_HUT.h, 'fishhut', 0);
 for (let k = 0; k < 5; k++) solidBox(FISH_HUT.x, FISH_HUT.y, true, FISH_HUT.hl + 0.05, (FISH_HUT.hw + 0.06) * (1 - k / 5) + 0.012, FISH_HUT.h + k * 0.018, FISH_HUT.h + (k + 1) * 0.018, 'hutroof', k);
+for (let k = 0; k < 3; k++) solidBox(FISH_HUT.x + FISH_HUT.hatch, FISH_HUT.y - FISH_HUT.hw - 0.0125 - k * 0.025, true, 0.12, 0.0125, 0.222 - k * 0.006, 0.23 - k * 0.006, 'hutawning', k); // (over your head as you stand at the hatch)
+solidBox(FISH_HUT.x + FISH_HUT.hatch, FISH_HUT.y - FISH_HUT.hw - 0.012, true, 0.11, 0.012, 0.088, 0.096, 'hutcounter', 0);
 solidBox(FISH_HUT.x, FISH_HUT.y, true, 0.34, 0.006, FISH_HUT.h + 0.09, FISH_HUT.h + 0.16, 'hutsign', 0);
 solidBox(FISH_HUT.x - 0.84, FISH_HUT.y + 0.02, true, 0.27, 0.006, 0, 0.25, 'netrack', 0);
 for (const [ox, oy, base] of [[0.5, -0.11, 0], [0.5, 0.11, 0], [0.5, -0.02, 0.068]]) { // three pots, one on the others: each a slatted half-barrel (in slices, narrowing to the top)
@@ -26767,6 +26769,14 @@ function noodleWall(i, u, uStep, z, d, mx, my, L) { // a steel backsplash behind
   set(i, ' ', 0); BG[i] = C(RED, 1 + L * 0.08); return true;
 }
 const GARAGE_DOOR = { half: 3, top: 2.24 };
+// one cell of a painted surface: a solid block of colour
+const solidCell = (i, base, k) => { BG[i] = C(base, k); set(i, ' ', 0); return true; };
+// brickwork, its mortar fading into the brick with distance: k the brick's own level
+function brickCell(i, u, z, fp, k, base = BRICK, w = .34, h = .13) {
+  const row = Math.floor(z / h), at = u + (row & 1) * w / 2, near = fp < h * .7;
+  const mortar = Math.max(coveGroove(z, h, .02, fp), coveGroove(at, w, .02, fp));
+  return solidCell(i, base, k + (near ? hash(Math.floor(at / w), row, 61) * .9 : .45) - mortar * 1.3);
+}
 function garageWall(i, u, uStep, z, d, mx, my, L) { // painted blockwork, boards of tools, the roller door at the back
   const fp = Math.max(uStep, d / projY), at = Math.abs(u) - room.W / 2, light = L * .2;
   set(i, ' ', 0);
@@ -27046,16 +27056,12 @@ const ROOM_DEFS = {
   // inside a portapotty on a building site: blue plastic, a vent of daylight, a steel bowl, somebody's number
   potty: { grid: boxRoom(4, 4), light: 0.55, floor: 'rubber', ceil: 'dark', wall: pottyWall, height: 2.3,
     props: r => [...toilet(2, 1.45, -1),
-      BX(2.85, 1.6, 0.07, 0.07, 0.75, 0.9, (i, t, L) => { BG[i] = C(WHITE, 3 + L * 0.3); return set(i, HIT.face === 5 ? '@' : ')', C(GRAY, L)), true; })] }, // the paper (one sad roll)
+ROOM_MODEL(2.88, 1.6, (vx, vy) => { // the paper (one sad roll) on its holder
+        BXD(vx + .09, vy, .02, .1, .72, .92, solid(GRAY)); coveTube(vx, vy - .06, .82, vx, vy + .06, .82, .055, WHITE); BXD(vx - .05, vy, .004, .05, .66, .82, solid(WHITE));
+      })] },
   lamproom: { grid: boxRoom(6, 6, {}, false), light: 0.45, floor: 'concrete', ceil: 'dark', wall: lampRoomWall,
     props: r => [
-      BX(3, 3, 0.35, 0.35, 0, 0.9, solid(GRAY, { panel: 0.4, top: '=' })), // the pedestal
-      BX(3, 3, 0.5, 0.5, 0.9, 1.9, (i, t, L) => { // the lens: rings of glass, blazing on the side the beam's on
-        const f = HIT.face, side = f === 1 ? 0 : f === 2 ? Math.PI : f === 3 ? -Math.PI / 2 : Math.PI / 2;
-        const on = beamLit() ? Math.max(0, Math.cos(beamAng() - side)) ** 3 : 0;
-        BG[i] = C(YEL, 3 + on * 12);
-        return set(i, f >= 5 ? '@' : Math.abs(fract(HIT.w * 6) - 0.5) < 0.15 ? '=' : '(', C(on > 0.5 ? WHITE : YEL, 8 + on * 7)), true;
-      }),
+      LIGHTHOUSE_LENS(3, 3),
     ] },
   // a car lot's showroom: polished floor, three cars on display, the salesman at his desk
   showroom: { grid: boxRoom(12, 9), light: 1, floor: 'marble', ceil: 'strip', sign: true, signAt: 2.6, keeper: [9.6, 2.2],
@@ -27306,11 +27312,44 @@ function lighthouseWall(i, u, uStep, z, d, mx, my, L) {
   const row = Math.floor(z * 3), joint = fract(z * 3) < 0.08 || fract(u * 1.5 + (row & 1) * 0.5) < 0.04;
   return set(i, joint ? (fract(z * 3) < 0.08 ? '_' : '|') : ' ', C(GRAY, L * 0.6)), true;
 }
+// the lighthouse's lens: a straight-sided drum of clear glass, stepped prisms above and below a plain band you can see the
+// lamp through, in an iron frame on an iron pedestal; it blazes on the sides the beams leave by
+const LENS = { r: .4, z0: .92, lo: 1.24, hi: 1.52, z1: 1.86, step: .085 };
+const lensTier = (z0, z1, up) => { // one stack of prisms: each juts out at its foot (up) or its head, the stack drawing in a little away from the band
+  const n = Math.round((z1 - z0) / LENS.step), h = (z1 - z0) / n, out = [];
+  for (let k = 0; k < n; k++) { const far = (up ? k + 1 : n - k) / n, r = LENS.r - far * .05, z = z0 + k * h; out.push([z, up ? r : r - .035], [z + h * .98, up ? r - .035 : r]); }
+  return out;
+};
+const LENS_TIERS = [lensTier(LENS.z0 + .03, LENS.lo, false), lensTier(LENS.hi, LENS.z1, true)];
+const lensIron = (i, t, L) => solidCell(i, GRAY, 1.3 + L * .55 * coveLight(HIT.nx ?? 0, HIT.ny ?? 0, HIT.nz ?? 1));
+const LIGHTHOUSE_LENS = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
+  const lit = beamLit(), beam = () => lit * clamp(1 - beamOff(Math.atan2(HIT.ny, HIT.nx)) / .75, 0, 1);
+  coveLathe(vx, vy, 0, [[0, 0], [0, .4], [.07, .4], [.1, .2], [.74, .2], [.8, .42], [.92, .42], [.92, 0]], (i, t, L) => HIT.w > .77 ? lensIron(i, t, L) : solidCell(i, GREEN, 1.4 + L * .5 * coveLight(HIT.nx, HIT.ny, HIT.nz))); // the pedestal, painted green, and the iron table it turns on
+  coveLathe(vx, vy, 1.86, [[0, 0], [0, .33], [.05, .33], [.09, .12], [.16, .12], [.16, 0]], lensIron); // a flat cap, its vent
+  drum(vx, vy, .05, .92, 1.27, (i, t, L) => solidCell(i, GRAY, 2 + L * .4)); // the lamp inside, on its stand
+  dot(vx, vy, 1.38, .1, i => solidCell(i, WHITE, lit > .2 ? 15 : HIT.nz > .3 ? 9 : 6));
+  LENS_TIERS.forEach((tier, up) => coveLathe(vx, vy, 0, tier, (i, t, L) => { // each prism bright along the edge that juts out, dark in the step under it
+    const on = beam(), z0 = tier[0][0], h = tier[2][0] - z0, q = fract((HIT.w - z0) / h), out = up ? 1 - q : q, fine = clamp(h * projY / t / 3 - .6, 0, 1);
+    const side = .75 + .25 * coveLight(HIT.nx, HIT.ny, 0), step = (out > .72 ? 2.6 : out < .22 ? -2.2 : 0) * fine;
+    return solidCell(i, out < .22 && fine > .5 && on < .3 ? GRAY : WHITE, Math.min(15, (3.4 + L * .3) * side + step + lit * 1.5 + on * 9));
+  }));
+  coveLathe(vx, vy, 0, [[LENS.lo, LENS.r], [LENS.hi, LENS.r]], (i, t, L) => { // the plain band: clear, but for a streak of light down it
+    const on = beam(), g = fract(Math.atan2(HIT.ny, HIT.nx) / TAU * 6 + .35);
+    if (on > .12) return solidCell(i, WHITE, 5 + on * 10);
+    return g < .07 || g > .12 && g < .15 ? solidCell(i, WHITE, 5 + L * .5) : false;
+  });
+  for (const z of [LENS.lo, LENS.hi]) coveLathe(vx, vy, 0, [[z - .014, LENS.r + .012], [z + .014, LENS.r + .012]], lensIron);
+  for (let k = 0; k < 6; k++) { const c = Math.cos(k * TAU / 6 + .2) * (LENS.r + .012), e = Math.sin(k * TAU / 6 + .2) * (LENS.r + .012); coveTube(vx + c, vy + e, LENS.z0, vx + c, vy + e, LENS.z1, .014, GRAY); }
+}, [.5, .5, 1.9]);
 function lampRoomWall(i, u, uStep, z, d, mx, my, L) {
   if(room.exterior&&z>.95&&z<2.45&&fract(u*1.2)>.05){homeView(i,u,z,mx===0?'west':mx===room.W-1?'east':my===0?'north':'south');return true;}
-  if (z < 0.9 || z > 2.5) { BG[i] = C(GRAY, 2 + L * 0.15); return set(i, z < 0.9 && fract(z * 4) < 0.15 ? '=' : ' ', C(GRAY, L)), true; } // ironwork below and above the glass
-  if (fract(u * 1.2) < 0.05) { BG[i] = C(GRAY, 2); return set(i, '|', C(GRAY, L)), true; } // the mullions
-  if (z < 1.45) { BG[i] = C(BLUE, 1 + day * 3); return set(i, hash(Math.floor(u * 6 + T * 0.5), Math.floor(z * 20), 3) > 0.8 ? '~' : ' ', C(CYAN, 5 + day * 6)), true; } // the sea, far below
+  const fp = Math.max(uStep, d / projY);
+  if (z < 0.9 || z > 2.5) { // ironwork below and above the glass: riveted plates, a plain rail along the sill
+    if (z < 0.9 && z > 0.83) return solidCell(i, GRAY, 4 + L * .4);
+    return solidCell(i, GRAY, 2.2 + L * .25 - coveGroove(u, .83, .03, fp) * 1.2 - (Math.abs(z - .12) < .03 ? 1 : 0));
+  }
+  if (fract(u * 1.2) < 0.05) return solidCell(i, GRAY, 2.4 + L * .2); // the mullions
+  if (z < 1.45) { return solidCell(i, BLUE, 1 + day * 3 + (hash(Math.floor(u * 6 + T * 0.5), Math.floor(z * 20), 3) > 0.8 ? 1 : 0)); } // the sea, far below
   BG[i] = C(day > 0.5 ? CYAN : BLUE, day > 0.5 ? 3 + day * 3 : 1);
   return set(i, night > 0.5 && hash(Math.floor(u * 9), Math.floor(z * 15), 4) > 0.93 ? '.' : ' ', C(WHITE, 12)), true; // the sky, stars at night
 }
@@ -27436,14 +27475,16 @@ function homeDef(w, h, tier) {
 }
 const POTTY_SCRAWL = ['FOR A GOOD', 'TIME CALL', '555-0142', '', 'DAVE WAS', 'HERE'];
 function pottyWall(i, u, uStep, z, d, mx, my, L) {
-  BG[i] = C(BLUE, 1.6 + L * 0.3);
-  if (z > 2.05) return set(i, fract(u * 10) < 0.5 ? '=' : ' ', C(WHITE, 10)), true; // the vent: daylight through the slats
+  const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+  if (z > 2.05) return fract((z - 2.05) / .085) < .45 && Math.abs(fract(au) - .5) < .44 ? solidCell(i, WHITE, 3 + day * 9) : solidCell(i, BLUE, 1.4 + L * .2); // the vent: daylight through the slats
   if (mx === 0 && z > 0.95 && z < 1.75) { // the scrawl on the left wall, in marker (the sign font, small)
-    const LH = 0.13, CWID = 0.08, dz = (1.75 - z) / LH, row = Math.floor(dz), pos = (2.75 - Math.abs(u)) / CWID, ci = Math.floor(pos);
+    const LH = 0.13, CWID = 0.08, dz = (1.75 - z) / LH, row = Math.floor(dz), pos = (2.75 - au) / CWID, ci = Math.floor(pos);
     const ch = (POTTY_SCRAWL[row] || '')[ci];
-    if (ch && ch !== ' ' && glyphOn(ch, Math.floor((pos - ci) * 4), Math.floor((dz - row) * 6))) return set(i, '#', C(GRAY, 4 + L * 0.6)), true;
+    if (ch && ch !== ' ' && glyphOn(ch, Math.floor((pos - ci) * 4), Math.floor((dz - row) * 6))) return solidCell(i, WHITE, 6 + L * .4);
   }
-  return set(i, fract(u * 6) < 0.12 ? '|' : ' ', C(BLUE, L * 0.8)), true; // ribs
+  if (z < .14 || Math.abs(z - 2.02) < .03) return solidCell(i, GRAY, 2 + L * .3); // the skirting, the rail under the vent
+  const rib = fract(au / .17); // moulded plastic: each rib catches the light on one side
+  return solidCell(i, BLUE, 2.6 + L * .4 + (fp < .06 ? rib < .18 ? 1.3 : rib > .82 ? -1.1 : 0 : 0));
 }
 function homeExterior(r) {
   const [cx, cy] = r.cell || r.ret || [px, py], sh = SHOP[idx(Math.floor(cx), Math.floor(cy))];
@@ -27630,9 +27671,9 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   } // (over the door's head the wall carries on)
   if (c === 'E') { // elevator (or whatever this building has instead: lobbies.js)
     if (D.liftWall) return D.liftWall(i, u, uStep, z, d, mx, my, L);
-    if (z > 2.25) return wallText(i, u, uStep, z, d, 'ROOF ^', D.ex, 2.5, 0.18, 0.3, C(GREEN, 15)) || set(i, '=', C(GRAY, L));
-    BG[i] = C(GRAY, 2);
-    return set(i, Math.abs(u - D.ex) < 0.04 ? '|' : ':', C(GRAY, L * 1.2));
+    if (z > 2.25) return z < 2.72 && wallText(i, u, uStep, z, d, 'ROOF ^', D.ex, 2.5, 0.2, 0.34, C(GREEN, 15), C(GRAY, 1)) || solidCell(i, GRAY, z < 2.31 ? 4 + L * .2 : z < 2.72 ? 1 : 2.6 + L * .15);
+    const e = Math.abs(u - D.ex); // two brushed steel leaves, meeting in the middle
+    return solidCell(i, GRAY, e < Math.max(.018, uStep * .5) ? .8 : z < .12 ? 1.6 + L * .1 : 2.8 + L * .22 + (e < .06 ? 1 : 0) - (Math.abs(z - 1.1) < .02 ? 1 : 0));
   }
   if (TANKS[c]) return tankCell(i, u, uStep, z, d, side, mx, my, L, c, wc);
   if (wcFaceInside(mx, my, side)) return wcWall(i, u, z, L, uStep, d); // in the bathroom
@@ -27676,13 +27717,14 @@ function roomFloor(i, r, x, rx, ry) {
       return homeFloorFinish(i,wx,wy,L,homeBalconyPavingFootprint(d,eye));
     }
     case 'royal': {
-      const border = Math.abs(wx - 4.5) > 3 || Math.abs(wy - 3.5) > 2;
-      const motif = Math.abs(fract(wx / 0.7) - 0.5) + Math.abs(fract(wy / 0.7) - 0.5) < 0.13;
-      BG[i] = C(BRICK, 1 + f);
-      return set(i, border ? '=' : motif ? '+' : ' ', C(YEL, L * (border ? 1.3 : 0.7)));
+      const ex = Math.min(wx - 1, room.W - 1 - wx), ey = Math.min(wy - 1, room.H - 1 - wy), edge = Math.min(ex, ey), fp = homeBalconyPavingFootprint(d, eye);
+      if (edge < .3) return solidCell(i, BRICK, 1.5 + f * 2 - coveGroove(wx + wy, .4, .03, fp)); // boards round the carpet
+      if (edge > .4 && edge < .5) return solidCell(i, YEL, 2.4 + f * 3.5); // its gold border
+      const motif = Math.abs(fract(wx / .7) - .5) + Math.abs(fract(wy / .7) - .5);
+      return motif < .13 && fp < .12 ? solidCell(i, YEL, 2 + f * 3) : solidCell(i, RED, 1.7 + f * 2.6 - (motif > .32 && motif < .4 && fp < .1 ? .8 : 0));
     }
     case 'train': return subwayCabinFloor(i,wx,wy,L,homeBalconyPavingFootprint(d,eye));
-    case 'rubber': return set(i, (r * 7 + x * 3) % 11 ? ' ' : '.', C(GRAY, L));
+    case 'rubber': return solidCell(i, GRAY, 1.1 + f * 1.6 + (d < 5 && hash(Math.floor(wx * 14), Math.floor(wy * 14), 71) > .86 ? 1 : 0)); // black rubber, flecked
     case 'aqua': return aquaFloor(i, f, wx, wy);
     case 'cathedral': return cathedralFloor(i, f, wx, wy);
     case 'conservatory': return conservatoryFloor(i, f, wx, wy);
@@ -28190,7 +28232,7 @@ function deckWall(i, u, z, L, seed) {
   const e = Math.min(dz, 0.82 - dz); if (e < 0.1 && Math.hypot(du, 0.1 - e) > 0.105) return false; // (the rounded nose and tail)
   const k = hash(n, row, seed), base = ITEM_COL[k * 8 | 0], alt = ITEM_COL[(k * 8 + 3) & 7], kind = k * 41 % 4 | 0;
   const on = kind === 0 ? fract(dz * 5) < 0.5 : kind === 1 ? Math.hypot(du, dz - 0.41) < 0.08 : kind === 2 ? Math.abs(du - (dz - 0.41) * 0.4) < 0.03 : (Math.floor(du * 25) + Math.floor(dz * 12)) & 1;
-  BG[i] = C(on ? alt : base, on ? 5 : 3); return set(i, Math.abs(du) > 0.09 ? '|' : ' ', C(GRAY, 9)), true;
+  return Math.abs(du) > 0.095 ? solidCell(i, WARM, 4) : solidCell(i, on ? alt : base, on ? 5 : 3); // (the ply showing along its edge)
 }
 // sneakers on little shelves, side on: a white sole, the upper in its colour, a swoosh of another
 function shoeWall(i, u, z, L, seed) {
@@ -28249,15 +28291,33 @@ const bike = (x, y, col) => ROOM_MODEL(x, y, (vx, vy) => drawBicycle(vx, vy, col
 
 // ---- the skate shop (SKATE): a wall of decks behind the counter, sneakers down one side, tags down the other, a
 // quarter pipe in the corner for trying a board, a rack of hoodies, a couple of skaters hanging about
+// the pieces sprayed on the skate shop's wall: { t: the word, u, z: its middle, w, h: one letter's size, the fill, the outline, the cloud behind }
+const SKATE_PIECES = [
+  { t: 'SK8', u: 2.7, z: 1.5, w: .62, h: 1.15, fill: YEL, line: RED, cloud: MAG }, { t: 'EASY', u: 5.5, z: 1.62, w: .5, h: .85, fill: CYAN, line: WHITE, cloud: BLUE },
+  { t: 'OLLIE', u: 5.4, z: .62, w: .3, h: .46, fill: WHITE, line: GREEN, cloud: GREEN }, { t: 'ZAP', u: 7.35, z: .85, w: .3, h: .55, fill: ORANGE, line: RED, cloud: RED },
+];
+function skatePieceWall(i, u, z, L, fp) {
+  const S = Math.sign(u) || 1;
+  for (const p of SKATE_PIECES) {
+    const n = p.t.length, a = (u - S * p.u) / p.w + n / 2, b = .5 - (z - p.z - Math.sin(a * 2.1) * .04) / p.h, wide = n * p.w / 2 + .22;
+    const on = (x, y) => x >= 0 && x < n && glyphOn(p.t[Math.floor(x)], Math.floor(fract(x) * 3.5 - .15), Math.floor(y * 5));
+    if (Math.abs(a - n / 2) > n / 2 + .6 || b < -.5 || b > 1.5) continue;
+    if (on(a, b)) return solidCell(i, p.fill, (b < .45 ? 9 : 6) + L * .2 + (b < .12 ? 3 : 0)); // the letters, fading down
+    const o = .045, x = o / p.w, y = o / p.h;
+    if (on(a - x, b) || on(a + x, b) || on(a, b - y) || on(a, b + y)) return solidCell(i, p.line, 9);
+    if (on(a - S * 2.4 * x, b - 2.2 * y)) return solidCell(i, GRAY, .5); // the shadow it throws
+    if (((u - S * p.u) / wide) ** 2 + ((z - p.z) / (p.h * .72)) ** 2 < .8 + noise(u * 3, z * 3, 24) * .55) return solidCell(i, p.cloud, 3.4 + L * .15);
+  }
+  const drip = hash(Math.floor(Math.abs(u) * 9), 3, 25), tag = noise(u * 5, z * 6, 24);
+  if (drip > .86 && z < 1.1 && z > drip * .9 && fract(Math.abs(u) * 9) < .3) return solidCell(i, NEON[Math.floor(drip * 100) & 3], 6);
+  if (tag > .8) return solidCell(i, NEON[Math.floor(Math.abs(u)) & 3], 4); // old tags, half painted over
+  return brickCell(i, Math.abs(u), z, fp, 1.7 + L * .15, GRAY, .4, .2);
+}
 function skateWall(i, u, uStep, z, d, mx, my, L) {
   if (backWall(my) && z < 2.25 && deckWall(i, u, z, L, 21)) return true;
   if (leftWall(mx) && my > 0 && shoeWall(i, u, z, L, 22)) return true;
-  if (rightWall(mx) && z < 2.6) { // tags and throw-ups, sprayed over each other
-    const n = noise(u * 1.6, z * 2.2, 23), m = noise(u * 5, z * 6, 24), col = NEON[(Math.floor(u * 0.7) + Math.floor(z)) & 3];
-    if (n > 0.55) { BG[i] = C(col, 2 + (n - 0.55) * 8); return set(i, m > 0.6 ? '~' : m > 0.45 ? 'S' : ' ', C(WHITE, 13)), true; }
-    BG[i] = C(GRAY, 1.2); return set(i, m > 0.82 ? '*' : (Math.floor(u * 4) + Math.floor(z * 4)) % 5 ? ' ' : '.', C(NEON[(n * 40) & 3], 12)), true;
-  }
-  if (z < 0.9) { BG[i] = C(GRAY, 1); return set(i, fract(u * 2.5) < 0.06 ? '|' : ' ', C(GRAY, L * 0.5)), true; }
+  if (rightWall(mx) && z < 2.6) return skatePieceWall(i, u, z, L, Math.max(uStep, d / projY));
+  if (z < 0.9) return solidCell(i, GRAY, 1.5 + L * .1 - coveGroove(Math.abs(u), .4, .025, Math.max(uStep, d / projY)) * .8);
   return false;
 }
 // a quarter pipe along y, its deck at the +x end against the wall: one curved plywood transition (the solid is its box
@@ -29388,40 +29448,37 @@ function terminalView(i, x, z) {
   if (hit && best < tg) {
     const k = shadeFace(hf), L = Math.max(sun, flood) * k;
     if (hit.kind === 'bridge') { // ribbed steel, a strip of windows along it (lit inside after dark), pale on top, dark under
-      if (hf === 6) { BG[i] = C(GRAY, 0.5 + L * 0.08); return set(i, fract(hu * 1.2) < 0.08 ? '-' : ' ', C(GRAY, 3)); }
+      if (hf === 6) { BG[i] = C(GRAY, 0.5 + L * 0.08); return set(i, ' ', 0); }
       if (hf === 5) { BG[i] = C(WHITE, 1 + L * 0.2); return set(i, ' ', 0); }
       const along = hf <= 2 ? hv : hu, win = hw > 3.25 && hw < 3.75 && Math.abs(fract(along * 0.9) - 0.5) < 0.32;
-      if (win) { BG[i] = lit > 0.35 ? C(WARM, 2 + lit * 4) : C(CYAN, 1 + day * 2); return set(i, Math.abs(hw - 3.5) < 0.04 ? '-' : ' ', C(GRAY, 6)); }
-      BG[i] = C(WHITE, 0.9 + L * 0.22);
-      return set(i, Math.abs(hw - 3.2) < 0.05 || Math.abs(hw - 3.8) < 0.05 ? '=' : fract(along * 2.5) < 0.08 ? '|' : ' ', C(GRAY, 4 + L * 0.3));
+      if (win) { BG[i] = lit > 0.35 ? C(WARM, 2 + lit * 4) : C(CYAN, 1 + day * 2); return set(i, ' ', 0); }
+      return solidCell(i, WHITE, 0.9 + L * 0.22 - (Math.abs(hw - 3.2) < 0.05 || Math.abs(hw - 3.8) < 0.05 || best < 14 && fract(along * 2.5) < 0.12 ? .8 : 0));
     }
-    if (hit.kind === 'leg') { BG[i] = C(GRAY, 0.8 + L * 0.15); return set(i, hf <= 4 && fract(hw * 2) < 0.1 ? '-' : '|', C(GRAY, 4)); }
-    if (hit.kind === 'wheels') { BG[i] = C(GRAY, 0.4 + L * 0.06); return set(i, hf <= 4 && hw < 0.45 ? 'O' : '=', C(GRAY, 5)); }
+    if (hit.kind === 'leg') { return solidCell(i, GRAY, 0.8 + L * 0.15 + (fract(hw * 2) < 0.15 ? 1 : 0)); }
+    if (hit.kind === 'wheels') { return solidCell(i, GRAY, Math.hypot(fract(hu / .8) * .8 - .4, hw - .27) < .1 ? 3 : 0.4 + L * 0.06); }
     if (hit.kind === 'body') { // white, the airline's blue cheat line, a row of windows, the flight deck's windows on the nose
-      if (hf === 1 && hw > 2.8 && hw < 3.4 && Math.abs(hv) < 1) { BG[i] = C(GRAY, 0.6); return set(i, Math.abs(hv) < 0.06 ? '|' : ' ', C(GRAY, 4)); }
+      if (hf === 1 && hw > 2.8 && hw < 3.4 && Math.abs(hv) < 1) { return solidCell(i, GRAY, Math.abs(hv) < 0.06 ? 3 : 0.6); }
       if (Math.abs(hw - 2.3) < 0.2) { BG[i] = C(BLUE, 2 + L * 0.2); return set(i, ' ', 0); }
-      BG[i] = C(WHITE, 1.4 + L * 0.3);
-      return set(i, Math.abs(hw - 2.9) < 0.15 && fract(hu * 1.2) < 0.4 ? '.' : ' ', C(lit > 0.4 ? WARM : GRAY, lit > 0.4 ? 13 : 5));
+      return Math.abs(hw - 2.9) < 0.15 && fract(hu * 1.2) < 0.4 ? solidCell(i, lit > 0.4 ? WARM : GRAY, lit > 0.4 ? 11 : 2) : solidCell(i, WHITE, 1.4 + L * 0.3);
     }
     if (hit.kind === 'fin') { BG[i] = C(hw > 6 ? BLUE : WHITE, 1.4 + L * 0.3); return set(i, ' ', 0); }
-    if (hit.kind === 'engine') { BG[i] = C(GRAY, 1.2 + L * 0.25); return set(i, hf <= 2 ? 'O' : ' ', C(GRAY, 4)); }
-    BG[i] = C(WHITE, 1.2 + L * 0.25); return set(i, hf === 6 ? '=' : ' ', C(GRAY, 5)); // a wing, a tailplane
+    if (hit.kind === 'engine') { return solidCell(i, GRAY, hf <= 2 && Math.hypot(hv, hw - 1.35) < .42 ? .5 : 1.2 + L * 0.25); }
+    BG[i] = C(WHITE, 1.2 + L * 0.25); return set(i, ' ', 0); // a wing, a tailplane
   }
   if (tg < Infinity) { // the ground, out to wherever the ray comes down
     const gx = px + rx * tg, d = -(py + ry * tg); // (metres out from the glass)
     if (d > 130) { // the sea
-      BG[i] = C(BLUE, 0.6 + day * 3); return set(i, noise(gx * 0.05 + T * 0.1, d * 0.05, 93) > 0.6 ? '~' : ' ', C(CYAN, 4 + day * 6));
+      return solidCell(i, BLUE, 0.6 + day * 3 + (noise(gx * 0.05 + T * 0.1, d * 0.05, 93) > 0.6 ? 1 : 0));
     }
-    if (d > 80 && d < 95) { BG[i] = C(GRAY, 0.5 + day * 1.4); return set(i, Math.abs(d - 87.5) < 0.6 && fract(gx / 12) < 0.5 ? '=' : ' ', C(WHITE, 6 + day * 6)); } // the runway
-    if (d > 44 && d < 52) { BG[i] = C(GRAY, 0.6 + day * 1.6); return set(i, Math.abs(d - 48) < 0.3 ? '-' : ' ', C(YEL, 6 + day * 5)); } // the taxiway
-    if (d > 52) { BG[i] = C(GREEN, 0.5 + day * 2); return set(i, hash(Math.floor(gx), Math.floor(d), 94) > 0.8 ? ',' : ' ', C(GREEN, 4 + day * 5)); } // grass
+    if (d > 80 && d < 95) { return Math.abs(d - 87.5) < 0.9 && fract(gx / 12) < 0.5 ? solidCell(i, WHITE, 2 + day * 5) : solidCell(i, GRAY, 0.5 + day * 1.4); } // the runway
+    if (d > 44 && d < 52) { return Math.abs(d - 48) < 0.4 ? solidCell(i, YEL, 2 + day * 5) : solidCell(i, GRAY, 0.6 + day * 1.6); } // the taxiway
+    if (d > 52) { return solidCell(i, GREEN, 0.5 + day * 2 + (noise(gx * .3, d * .2, 94) > .55 ? .8 : 0)); } // grass
     const lead = TERMINAL_GATE_X.some(g => Math.abs(gx - g) < 0.12) && d < 30; // the apron: concrete, a yellow line in to each gate
-    BG[i] = C(GRAY, 1 + day * 2.6 + flood * 0.35);
-    return set(i, lead ? '|' : fract(gx / 7.5) < 0.02 || fract(d / 7.5) < 0.02 ? '+' : ' ', C(lead ? YEL : GRAY, lead ? 9 + day * 5 : 4 + day * 3));
+    if (lead) return solidCell(i, YEL, 3 + day * 5 + flood * .5);
+    return solidCell(i, GRAY, 1 + day * 2.6 + flood * 0.35 - Math.max(coveGroove(gx, 7.5, .15, tg / projX), coveGroove(d, 7.5, .15, tg / projX * Math.max(1, tg / 5))));
   }
   const el = rz / Math.hypot(rx, ry); // the sky: dusk low down, stars at night
-  BG[i] = C(BLUE, 0.4 + day * 6 - el * day * 2);
-  return set(i, night > 0.6 && hash(Math.floor(x * 9 + px), Math.floor(z * 9), 95) > 0.985 ? '.' : ' ', C(WHITE, 12));
+  return night > 0.6 && hash(Math.floor(Math.atan2(rx, -ry) * 90), Math.floor(el * 90), 95) > 0.985 ? solidCell(i, WHITE, 7) : solidCell(i, BLUE, 0.4 + day * 6 - el * day * 2);
 }
 // the landside: the road out front, the bay, the city across it, lit up after dark
 function terminalLandView(i, x, z) {
@@ -29429,14 +29486,14 @@ function terminalLandView(i, x, z) {
   if (ry <= 0.01) return set(i, ' ', 0);
   if (rz < 0) {
     const tg = -eye / rz, d = py + ry * tg - (H - 1), gx = px + rx * tg;
-    if (d < 4) { BG[i] = C(STONE, 1 + day * 3); return set(i, fract(gx / 1.5) < 0.05 ? '+' : ' ', C(GRAY, 5)); } // the pavement
-    if (d < 20) { BG[i] = C(GRAY, 0.5 + day * 1.6); return set(i, Math.abs(d - 12) < 0.15 && fract(gx / 4) < 0.5 ? '=' : ' ', C(YEL, 5 + day * 5)); } // the road
-    BG[i] = C(BLUE, 0.6 + day * 3); return set(i, noise(gx * 0.05, d * 0.05 + T * 0.05, 96) > 0.62 ? '~' : ' ', C(CYAN, 4 + day * 5)); // the bay
+    if (d < 4) { return solidCell(i, STONE, 1 + day * 3 - coveGroove(gx, 1.5, .05, tg / projX)); } // the pavement
+    if (d < 20) { return Math.abs(d - 12) < 0.2 && fract(gx / 4) < 0.5 ? solidCell(i, YEL, 2 + day * 5) : solidCell(i, GRAY, 0.5 + day * 1.6); } // the road
+    return solidCell(i, BLUE, 0.6 + day * 3 + (noise(gx * 0.05, d * 0.05 + T * 0.05, 96) > 0.62 ? 1 : 0)); // the bay
   }
   const el = rz / Math.hypot(rx, ry), az = Math.atan2(rx, ry), col = Math.floor(az * 60), sky = 0.015 + 0.06 * hash(col, 3, 97) ** 2;
   if (el < sky) { // the skyline across the water, its windows lit at night
     const on = night > 0.3 && hash(col, Math.floor(el * 400), 98) > 0.7;
-    BG[i] = C(GRAY, 0.5 + day * 1.8); return set(i, on ? '.' : ' ', C(WARM, 12));
+    return on ? solidCell(i, WARM, 7) : solidCell(i, GRAY, 0.5 + day * 1.8);
   }
   BG[i] = C(BLUE, 0.4 + day * 6); return set(i, ' ', 0);
 }
@@ -29447,13 +29504,13 @@ function terminalWall(i, u, uStep, z, d, mx, my, L) {
   const H = room.H, c = roomAt(mx, my);
   if (c === 'W') return mx === 28 && my === 12 && wallText(i, u, uStep, z, d, 'RESTROOMS', 12.5, 2.2, 0.12, 0.16, C(WHITE, 14), C(BLUE, 2.5));
   if (my === 0) { // the gates' glass
-    if (z > 4.4 || z < 0.3) { BG[i] = C(GRAY, 1.6); return set(i, '=', C(GRAY, L)), true; }
-    if (fract(u / 2) < 0.03 || Math.abs(z - 2.7) < 0.04) { BG[i] = C(GRAY, 2); return set(i, fract(u / 2) < 0.03 ? '|' : '-', C(GRAY, 8)), true; }
+    if (z > 4.4 || z < 0.3) return solidCell(i, GRAY, 1.8 + L * .15 + (Math.abs(z - .27) < .03 || Math.abs(z - 4.43) < .03 ? 1.5 : 0));
+    if (fract(u / 2) < 0.03 || Math.abs(z - 2.7) < 0.04) return solidCell(i, GRAY, fract(u / 2) < .012 ? 5 : 3); // (its lit edge)
     return terminalView(i, u, z), true;
   }
   if (my === H - 1) { // the landside: glass above the desks and the café, a wall below
-    if (z < 1.6 || z > 4) { BG[i] = C(STONE, 1.4 + L * 0.1); return set(i, z > 4 ? '=' : fract(Math.abs(u) / 1.5) < 0.04 ? '|' : ' ', C(GRAY, L * 0.6)), true; }
-    if (fract(Math.abs(u) / 2) < 0.03) { BG[i] = C(GRAY, 2); return set(i, '|', C(GRAY, 8)), true; }
+    if (z < 1.6 || z > 4) return solidCell(i, STONE, 2.6 + L * .25 - coveGroove(Math.abs(u), 1.5, .03, Math.max(uStep, d / projY)) + (z > 4 && z < 4.08 || z < 1.6 && z > 1.54 ? 1 : 0));
+    if (fract(Math.abs(u) / 2) < 0.03) return solidCell(i, GRAY, 3);
     return terminalLandView(i, Math.abs(u), z), true;
   }
   if ((mx === 0 || mx === room.W - 1) && z > 1.2 && z < 3.6) { // an advert lit up on each end
@@ -29461,16 +29518,16 @@ function terminalWall(i, u, uStep, z, d, mx, my, L) {
     BG[i] = C(end ? BLUE : MAG, 4);
     return wallText(i, u, uStep, z, d, word, mid, 2.4, 0.38, 0.6, C(WHITE, 15), C(end ? BLUE : MAG, 4)) || (set(i, ' ', 0), true);
   }
-  BG[i] = C(STONE, 1.6 + L * 0.1); return set(i, fract(z / 1.25) < 0.03 ? '-' : ' ', C(GRAY, L * 0.6)), true; // stone panels
+  { const fp = Math.max(uStep, d / projY); return solidCell(i, STONE, 2.6 + L * .25 - Math.max(coveGroove(z, 1.25, .03, fp), coveGroove(Math.abs(u), 1.5, .03, fp))); } // stone panels
 }
 // the floor: polished terrazzo, carpet at the gates, a mat inside each door
 ROOM_FLOORS.terrazzo = (i, f, wx, wy, r, x, L) => {
   const mat = TERMINAL_ROOM_DOOR_X.some((dx, k) => Math.abs(wx - dx) < 1.2 && (k ? wy < 2.2 : wy > room.H - 2.2));
   const carpet = wy < 6.6 && TERMINAL_GATE_X.some(g => Math.abs(wx - g) < 3.6);
-  if (mat) { BG[i] = C(BRICK, 1 + f * 1.5); return set(i, '=', C(BRICK, L)); }
-  if (carpet) { BG[i] = C(BLUE, 1 + f * 1.6); return set(i, (r + x) % 3 ? ' ' : '.', C(BLUE, L)); }
-  BG[i] = C(STONE, 1.6 + f * 3);
-  return set(i, fract(wx / 1.5) < 0.03 || fract(wy / 1.5) < 0.03 ? '+' : hash(Math.floor(wx * 30), Math.floor(wy * 30), 343) > 0.93 ? '.' : ' ', C(STONE, L * 0.8));
+  if (mat) return solidCell(i, BRICK, 1.2 + f * 1.8 + (fract(wy / .2) < .4 && f > .45 ? .7 : 0));
+  if (carpet) return solidCell(i, BLUE, 1.2 + f * 2 + (f > .5 && hash(Math.floor(wx * 9), Math.floor(wy * 9), 344) > .7 ? .8 : 0));
+  const fp = eye * projY / (r - hor + .5) / projX;
+  return solidCell(i, STONE, 2 + f * 3.5 - Math.max(coveGroove(wx, 1.5, .03, fp), coveGroove(wy, 1.5, .03, fp)) - (f > .6 && hash(Math.floor(wx * 30), Math.floor(wy * 30), 343) > .9 ? .8 : 0));
 };
 
 // ---- what's in it
@@ -29499,15 +29556,15 @@ const detector = x => ROOM_MODEL(x, 7.3, (vx, vy) => {
 });
 const glassScreen = (x0, x1) => BX((x0 + x1) / 2, 7.3, (x1 - x0) / 2, 0.05, 0, 1.1, (i, t, L) => { // the barrier along security: glass panels
   if (HIT.face === 5 || HIT.w > 1.06) { BG[i] = C(GRAY, 3); return set(i, ' ', 0), true; }
-  return fract(HIT.u / 1.2) < 0.03 ? (set(i, '|', C(GRAY, 9)), true) : HIT.face <= 2 ? (BG[i] = C(GRAY, 2), set(i, ' ', 0), true) : false; // (see-through)
+  return fract(HIT.u / 1.2) < 0.03 ? solidCell(i, GRAY, 4) : HIT.face <= 2 ? (BG[i] = C(GRAY, 2), set(i, ' ', 0), true) : false; // (see-through)
 });
 // a row of airport seats along x, facing the windows (-y): steel frame, blue seats, their backs on the +y side
 const seatRow = (x, y, hl) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
-  BXD(vx, vy, hl, 0.25, 0.4, 0.48, (i, t, L) => { BG[i] = C(BLUE, 2 + L * 0.2); return set(i, fract(HIT.u / 0.55 + 0.5) < 0.08 ? '|' : ' ', C(BLUE, 8)), true; });
-  BXD(vx, vy + 0.22, hl, 0.04, 0.48, 0.95, (i, t, L) => { BG[i] = C(BLUE, 1.7 + L * 0.2); return set(i, fract(HIT.u / 0.55 + 0.5) < 0.08 ? '|' : ' ', C(BLUE, 7)), true; });
-  BXD(vx, vy, hl * 0.9, 0.03, 0, 0.4, (i, t, L) => { BG[i] = C(GRAY, 1.3); return set(i, '|', C(GRAY, 6)), true; });
+  BXD(vx, vy, hl, 0.25, 0.4, 0.48, (i, t, L) => { return solidCell(i, BLUE, (3 + L * .35) * shadeFace(HIT.face) - coveGroove(HIT.u + .275, .55, .06, t / projX) * 2.2); });
+  BXD(vx, vy + 0.22, hl, 0.04, 0.48, 0.95, (i, t, L) => { return solidCell(i, BLUE, (2.7 + L * .35) * shadeFace(HIT.face) - coveGroove(HIT.u + .275, .55, .06, t / projX) * 2 + (HIT.w > .9 ? 1 : 0)); });
+  BXD(vx, vy, hl * .97, .03, .34, .4, solid(GRAY)); for (const e of [-1, 1]) { BXD(vx + e * hl * .8, vy, .03, .03, .04, .34, solid(GRAY)); BXD(vx + e * hl * .8, vy, .03, .24, 0, .04, solid(GRAY)); } // the beam, on two feet
 }, [hl, 0.27, 0.95]), seatRow: { x0: x - hl + 0.28, x1: x + hl - 0.28, y, fx: 0, fy: -1 } }); // (C: sit in one)
-const suitcase = (x, y, col) => BX(x, y, 0.2, 0.12, 0, 0.62, (i, t, L) => { BG[i] = C(col, (1.6 + L * 0.3) * shadeFace(HIT.face)); return set(i, HIT.face === 5 ? '=' : fract(HIT.w * 6) < 0.1 ? '-' : ' ', C(GRAY, 7)), true; });
+const suitcase = (x, y, col) => BX(x, y, 0.2, 0.12, 0, 0.62, (i, t, L) => { return solidCell(i, col, (2.2 + L * 0.35) * shadeFace(HIT.face) - (HIT.face < 5 && fract(HIT.w * 9) < 0.25 ? .8 : 0)); });
 
 ROOM_DEFS.terminal = { grid: TERMINAL_GRID, height: 5, light: 1.15, floor: 'terrazzo', ceil: 'strip', sign: false, wall: terminalWall, keeper: [23.5, 12.2],
   wc: { x0: 29, y0: 10, x1: 31, y1: 13, sign: [28, 10, 10.5] },
@@ -29515,18 +29572,18 @@ ROOM_DEFS.terminal = { grid: TERMINAL_GRID, height: 5, light: 1.15, floor: 'terr
     const desk = solid(BLUE, { panel: 0.5, trim: 1, top: '=' }), counter = solid(BRICK, { panel: 0.6, trim: 1, top: '=' });
     const p = [
       BX(8, 12.72, 6.6, 0.2, 0, 0.45, (i, t, L) => { // the baggage belt behind the desks, running
-        if (HIT.face === 5) { BG[i] = C(GRAY, 1.2); return set(i, fract(HIT.u * 2 - T * 0.6) < 0.1 ? '|' : ' ', C(GRAY, 7)), true; }
+        if (HIT.face === 5) return solidCell(i, GRAY, fract(HIT.u * 2 - T * 0.6) < 0.12 ? 2.6 : 1.2);
         BG[i] = C(GRAY, (1.8 + L * 0.3) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }),
       BX(23.5, 11.3, 2.2, 0.35, 0, 1.05, counter), { ...standing(23.5, 12.2, WHITE), face: [0, -1] }, // the café, and its barista
-      BX(22.4, 11.3, 0.3, 0.22, 1.05, 1.55, (i, t, L) => { BG[i] = C(GRAY, (2.2 + L * 0.3) * shadeFace(HIT.face)); return set(i, HIT.face === 4 && HIT.w > 1.35 ? 'o' : ' ', C(RED, 13)), true; }), // the espresso machine
+      BX(22.4, 11.3, 0.3, 0.22, 1.05, 1.55, (i, t, L) => { const f = HIT.face, w = HIT.w; return f === 4 && w > 1.42 && w < 1.48 && Math.abs(fract(HIT.u * 10) - .5) < .25 ? solidCell(i, RED, 9) : solidCell(i, GRAY, f === 4 && w > 1.12 && w < 1.36 && Math.abs(HIT.u) < .24 ? .7 : (3 + L * 0.45) * shadeFace(f)); }), // the espresso machine
       ...glassCase(24.8, 11.3, 0.6, 0.3, 1.5, caseGoods('pastry', [WARM, BRICK, YEL], false, 7), BRICK),
       aisleSign(23.5, 11.3, 'CAFE  GLYPH', C(WARM, 4), C(BRICK, 15), 0.75),
       departuresBoard(16, 9.4), aisleSign(16, 7.3, 'SECURITY', C(GRAY, 4), C(WHITE, 15), 0.6),
       glassScreen(1, 13.35), detector(14), detector(18), glassScreen(18.65, 31),
       BX(16, 7.3, 1.35, 0.35, 0, 0.9, (i, t, L) => { // the X-ray belt between the arches, the tunnel over it
-        if (HIT.face === 5) { BG[i] = C(GRAY, 1.2); return set(i, fract(HIT.u * 3 - T * 0.5) < 0.1 ? '|' : ' ', C(GRAY, 7)), true; }
+        if (HIT.face === 5) return solidCell(i, GRAY, fract(HIT.u * 3 - T * 0.5) < 0.12 ? 2.6 : 1.2);
         BG[i] = C(GRAY, (1.7 + L * 0.3) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }),
-      BX(16, 7.3, 0.6, 0.4, 0.9, 1.6, (i, t, L) => { BG[i] = C(GRAY, (2.3 + L * 0.3) * shadeFace(HIT.face)); return set(i, HIT.face <= 2 && HIT.w < 1.3 ? '#' : HIT.face === 4 && HIT.w > 1.4 ? '-' : ' ', C(BLACK, 6)), true; }),
+      BX(16, 7.3, 0.6, 0.4, 0.9, 1.6, (i, t, L) => { const f = HIT.face, w = HIT.w; return f <= 2 && w < 1.35 && Math.abs(HIT.v) < .32 ? solidCell(i, GRAY, fract(HIT.v * 12) < .2 ? .3 : 1) : f === 4 && Math.abs(w - 1.45) < .025 ? solidCell(i, BLUE, 5) : solidCell(i, GRAY, (3 + L * 0.35) * shadeFace(f)); }), // rubber flaps at each end
       { ...figProp(12.6, 7.9, figGuardLook(11), { chat: false }), face: [1, 0] }, { ...figProp(19.4, 7.9, figGuardLook(12), { chat: false }), face: [-1, 0] },
       ...toilet(30.2, 12.45, 1, porcelain), washbasin(29.4, 10.3, 0, 1), // the restrooms
     ];
@@ -29644,14 +29701,13 @@ ROOM_DEFS.tower = { grid: boxRoom(14, 10, Object.fromEntries([3, 4, 5, 6, 7, 8, 
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     if (z > 2.78 && z < 3.12 && wallText(i, u, uStep, z, d, 'ALL FLOORS  ROOF ^', 7, 2.95, 0.17, 0.3, C(ORANGE, 14))) return;
     const k = TOWER_LIFTS.findIndex(c => Math.abs(u - c) < 0.75);
-    if (k < 0) return towerWall(i, u, z, L);
+    if (k < 0) return towerWall(i, u, z, L, Math.max(uStep, d / projY));
     const c = TOWER_LIFTS[k], du = u - c, floorNo = 3 + ((Math.floor(T / 2.5) + k * 5) % 30); // (each lift somewhere in the building)
     if (z > 2.35 && z < 2.6) return wallText(i, u, uStep, z, d, String(floorNo).padStart(2, ' ') + (k & 1 ? 'v' : '^'), c, 2.47, 0.12, 0.2, C(ORANGE, 15), C(GRAY, 0.6)) || (BG[i] = C(GRAY, 0.6), set(i, ' ', 0));
     if (Math.abs(du) > 0.6 || z > 2.2) { BG[i] = C(GRAY, 3.2 + L * 0.2); return set(i, ' ', 0); } // the steel frame
-    BG[i] = C(GRAY, 2.2 + L * 0.25 + (Math.abs(du) < 0.03 ? -1 : 0));
-    return set(i, Math.abs(du) < 0.03 ? '|' : fract(z * 2) < 0.05 ? '-' : ' ', C(WHITE, L * 0.4));
+    return solidCell(i, GRAY, 2.4 + L * 0.27 + (Math.abs(du) < Math.max(.016, uStep * .5) ? -1.6 : Math.abs(du) < .06 ? .8 : 0));
   },
-  wall: (i, u, uStep, z, d, mx, my, L) => towerWall(i, u, z, L),
+  wall: (i, u, uStep, z, d, mx, my, L) => towerWall(i, u, z, L, Math.max(uStep, d / projY)),
   props: r => {
     const guard = figProp(1.75, 5, figGuardLook(r.cell ? r.cell[0] * 7 + r.cell[1] : 3), { face: [1, 0] }); // (off to the side, watching the way in)
     return [BX(2.45, 5, 1.4, 0.4, 0, 1.1, solid(GRAY, { panel: 0.9, trim: 1.04, top: '=', bright: 1.3 }), 0, 1), // the desk, in polished stone
@@ -29660,61 +29716,70 @@ ROOM_DEFS.tower = { grid: boxRoom(14, 10, Object.fromEntries([3, 4, 5, 6, 7, 8, 
       SEAT(12.6, 4.6, -1, 0), SEAT(12.6, 5.4, -1, 0), BX(12.75, 5, 0.9, 0.25, 0, 0.45, solid(BRICK, { top: '=' }), 0, 1), // a bench along the far wall
       ...(chance(0.7) ? [{ ...standing(9.5, 2.6, shirt()), face: [0, -1] }] : []), ...(chance(0.5) ? [{ ...standing(4.4, 2.8, shirt()), face: [0, -1] }] : [])]; // waiting for a lift
   } };
-function towerWall(i, u, z, L) { // big stone panels with a bronze reveal between them
-  if (z < 0.12) { BG[i] = C(GRAY, 1 + L * 0.1); return set(i, '_', C(GRAY, L * 0.4)), true; }
-  BG[i] = C(STONE, 2 + L * 0.18);
-  return set(i, fract(u / 1.5) < 0.025 || fract(z / 1.2) < 0.03 ? '|' : ' ', C(ORANGE, L * 0.5)), true;
+function towerWall(i, u, z, L, fp) { // big stone panels with a bronze reveal between them
+  if (z < 0.12) return solidCell(i, GRAY, 1 + L * 0.1);
+  return Math.max(coveGroove(u, 1.5, .035, fp), coveGroove(z, 1.2, .035, fp)) > .5 ? solidCell(i, ORANGE, 2 + L * .25) : solidCell(i, STONE, 2.4 + L * .22);
 }
 
 // ---- the freight lobby: an old warehouse's way in: brick, concrete, pipes, and the freight lift behind its gate
 ROOM_DEFS.freightlobby = { grid: boxRoom(10, 9, { '3,0': 'E', '4,0': 'E', '5,0': 'E', '6,0': 'E' }), light: 0.8, floor: 'concrete', ceil: 'strip', height: 3.8, ex: 5, exReach: 1.6,
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     const du = u - 5;
-    if (z > 2.65 && z < 3.0 && wallText(i, u, uStep, z, d, 'FREIGHT  ROOF ^', 5, 2.82, 0.13, 0.22, C(YEL, 15), C(GRAY, 0.5))) return;
-    if (Math.abs(du) > 1.6 || z > 2.6) return loftWall(i, u, z, L) || set(i, ' ', 0);
+    if (z > 2.65 && z < 3.0 && wallText(i, u, uStep, z, d, 'FREIGHT  ROOF ^', 5, 2.82, 0.17, 0.3, C(YEL, 15), C(GRAY, 0.5))) return;
+    if (Math.abs(du) > 1.6 || z > 2.6) return loftWall(i, u, z, L, Math.max(uStep, d / projY));
     if (Math.abs(du) > 1.35 || z > 2.4) { const s = (Math.floor((u + z) * 5) & 1); BG[i] = C(s ? YEL : GRAY, s ? 6 : 0.6); return set(i, ' ', 0); } // hazard stripes round it
-    BG[i] = C(GRAY, 0.4); // the dark shaft, through the gate's slats
-    return set(i, fract(du * 4) < 0.18 ? '|' : fract(z * 2.5) < 0.1 ? '=' : ' ', C(GRAY, L * 1.1));
+    const fp = Math.max(uStep, d / projY), ax = Math.abs(du); // the folding gate, the dark shaft behind it
+    if (ax < .03 || ax > 1.29 || z < .09 || z > 2.32 || Math.abs(z - 1.2) < .035) return solidCell(i, GRAY, 3.4 + L * .3);
+    const bars = Math.max(coveGroove(du + z * .5, .3, .035, fp), coveGroove(du - z * .5, .3, .035, fp));
+    return solidCell(i, GRAY, .5 + bars * (2.8 + L * .3));
   },
-  wall: (i, u, uStep, z, d, mx, my, L) => loftWall(i, u, z, L),
+  wall: (i, u, uStep, z, d, mx, my, L) => loftWall(i, u, z, L, Math.max(uStep, d / projY)),
   props: r => [...cartons(8, 2.2, 3, 4), ...cartons(8.1, 3.3, 2, 5),
     BX(1.3, 6.5, 0.5, 0.4, 0, 0.14, solid(BRICK, { panel: 0.25, top: '=' })), // a pallet
     ROOM_MODEL(1.25, 4, (vx, vy) => { rod(vx, vy, 0, vx, vy, 0.55, 0.09, RED, 1.4); rod(vx, vy, 0.55, vx, vy + 0.06, 0.66, 0.02, GRAY, 1); }, [0.1, 0.1, 0.6]), // a fire extinguisher
     ...(chance(0.5) ? [{ ...standing(3.2, 3.5, shirt()), face: [1, 0] }] : [])] };
-function loftWall(i, u, z, L) {
-  if (z > 3.3 && z < 3.45) { BG[i] = C(GRAY, 1.2); return set(i, '=', C(GRAY, L)), true; } // a pipe along the top
-  const row = Math.floor(z / 0.075), brick = fract(u / 0.22 + (row & 1) * 0.5) < 0.1 || fract(z / 0.075) < 0.18;
-  BG[i] = C(BRICK, 1.6 + L * 0.2 + hash(Math.floor(u / 0.22), row, 61) * 0.6);
-  return set(i, brick ? '.' : ' ', C(GRAY, L * 0.4)), true;
+function loftWall(i, u, z, L, fp) {
+  const pipe = (z - 3.375) / .085;
+  if (Math.abs(pipe) < 1) return solidCell(i, GRAY, 2 + L * .25 + pipe * 1.4 + (Math.abs(fract(u / 2) - .5) < .03 ? 1.5 : 0)); // a pipe along the top, its collars
+  if (z < .12) return solidCell(i, GRAY, 1.6 + L * .1);
+  return brickCell(i, u, z, fp, 1.7 + L * .22);
 }
 
 // ---- the Belle Époque lobby: panelling, carpet, a gilt mirror, and the lift in its brass cage
 ROOM_DEFS.bellelobby = { grid: boxRoom(9, 9, { '3,0': 'E', '4,0': 'E', '5,0': 'E' }), light: 0.75, floor: 'royal', ceil: 'chandelier', height: 3.6, ex: 4.5, exReach: 1.3,
   liftWall: (i, u, uStep, z, d, mx, my, L) => {
     const du = u - 4.5;
-    if (z > 2.55 && z < 2.85 && wallText(i, u, uStep, z, d, 'ASCENSEUR', 4.5, 2.7, 0.13, 0.2, C(YEL, 15), C(BRICK, 1))) return;
-    if (Math.abs(du) > 0.85 || z > 2.5) return belleWall(i, u, z, L) || set(i, ' ', 0);
-    if (Math.abs(du) > 0.75 || z > 2.4) { BG[i] = C(YEL, 4 + L * 0.3); return set(i, '=', C(ORANGE, L)); } // the brass frame
-    BG[i] = C(BRICK, 0.6 + L * 0.1); // the cage: a brass lattice, the car dark behind it
-    const a1 = fract((du + z) * 3.2), a2 = fract((du - z) * 3.2);
-    return set(i, a1 < 0.1 && a2 < 0.1 ? '+' : a1 < 0.1 ? '/' : a2 < 0.1 ? '\\' : ' ', C(YEL, L * 1.2));
+    if (z > 2.55 && z < 2.85 && wallText(i, u, uStep, z, d, 'ASCENSEUR', 4.5, 2.7, 0.16, 0.27, C(YEL, 15), C(BRICK, 1))) return;
+    if (Math.abs(du) > 0.85 || z > 2.5) return belleWall(i, u, z, L, Math.max(uStep, d / projY));
+    const fp = Math.max(uStep, d / projY), ax = Math.abs(du), brass = 4 + L * .4;
+    if (ax > .75 || z > 2.4) return solidCell(i, YEL, brass + (ax > .82 || z > 2.47 ? -1.5 : ax < .78 && z < 2.43 ? 1.5 : 0)); // the brass frame, moulded
+    if (ax < .025 || z < .08 || Math.abs(z - .95) < .03 || Math.abs(z - 1.9) < .025) return solidCell(i, YEL, brass);
+    if (z < .92) return solidCell(i, BRICK, 2 + L * .2 - (Math.abs(Math.abs(ax - .38) - .28) < .03 || Math.abs(Math.abs(z - .5) - .32) < .03 ? 1 : 0)); // panelled below
+    const ring = Math.abs(Math.hypot(ax - .38, z - 1.42) - .22) < Math.max(.02, fp * .5); // the cage above: a brass lattice, a hoop in each leaf, the car dark behind it
+    return solidCell(i, YEL, ring ? brass + 1 : Math.max(coveGroove(du + z, .24, .025, fp), coveGroove(du - z, .24, .025, fp)) * brass) && (ring || BG[i] % 16 > 1 || (BG[i] = C(BRICK, 1)), true);
   },
   wall: (i, u, uStep, z, d, mx, my, L) => {
     if (mx === 0 && Math.abs(Math.abs(u) - 4.5) < 0.7 && z > 0.9 && z < 2.4) { // the gilt mirror
-      if (Math.abs(Math.abs(u) - 4.5) > 0.62 || z < 0.98 || z > 2.32) { BG[i] = C(YEL, 4 + L * 0.3); return set(i, '*', C(ORANGE, L)), true; }
-      BG[i] = C(CYAN, 1.4); return set(i, fract((u + z) * 2.5) < 0.05 ? '/' : ' ', C(WHITE, 10)), true;
+      const e = Math.min(.7 - Math.abs(Math.abs(u) - 4.5), z - .9, 2.4 - z), g = fract((Math.abs(u) + z) * .9);
+      if (e < .09) return solidCell(i, YEL, 4 + L * .4 + (e < .03 ? -1 : e > .06 ? 1.5 : 0) + (fract((Math.abs(u) + z) * 6) < .3 ? 1 : 0));
+      return solidCell(i, CYAN, 2.4 + L * .15 + (g < .07 || g > .12 && g < .15 ? 2.5 : 0) + (z - .9) * .8);
     }
-    return belleWall(i, u, z, L);
+    return belleWall(i, u, z, L, Math.max(uStep, d / projY));
   },
   props: r => [POT_PLANT(1.5, 1.5, 1.9), POT_PLANT(7.5, 1.5, 1.9),
     BX(7.3, 4.6, 0.6, 0.25, 0, 0.8, solid(BRICK, { panel: 0.4, top: '=' }), 0, 1), BOUQUET(7.3, 4.6, MAG), // a console table, flowers on it
     SEAT(1.4, 6.0, 1, 0), SEAT(1.4, 6.8, 1, 0), BX(1.3, 6.4, 0.75, 0.28, 0, 0.45, solid(RED, { top: '#' }), 0, 1), // a velvet banquette
     ...(chance(0.6) ? [{ ...standing(6.2, 3.2, shirt()), face: [-1, 0] }] : [])] };
-function belleWall(i, u, z, L) { // dark wood panelling below, cream and gold stripes above, a moulded cornice
-  if (z > 3.3) { BG[i] = C(WHITE, 2.8 + L * 0.15); return set(i, fract(u * 5) < 0.3 ? '^' : ' ', C(YEL, L * 0.6)), true; }
-  if (z < 1.05) { BG[i] = C(BRICK, 1 + L * 0.18); return set(i, z > 0.98 ? '=' : Math.abs(fract(u / 0.8) - 0.5) > 0.42 || Math.abs(z - 0.52) > 0.4 ? '|' : ' ', C(ORANGE, L * 0.6)), true; }
-  BG[i] = C(fract(u / 0.3) < 0.5 ? YEL : STONE, (fract(u / 0.3) < 0.5 ? 3.2 : 3) + L * 0.15); // (cream and gold)
-  return set(i, fract(u / 0.3) < 0.04 ? '|' : ' ', C(ORANGE, L * 0.5)), true;
+function belleWall(i, u, z, L, fp) { // dark wood panelling below, cream and gold stripes above, a moulded cornice
+  if (z > 3.2) return solidCell(i, WHITE, 3.4 + L * .3 + (z > 3.5 ? 1 : z > 3.42 ? -1.2 : z > 3.3 ? fp < .08 && fract(u / .16) < .4 ? -1.5 : 0 : .8)); // dentils between two mouldings
+  if (z < 1.05) {
+    if (z > .97) return solidCell(i, BRICK, 3.4 + L * .3);
+    if (z < .1) return solidCell(i, BRICK, 1.2 + L * .1);
+    const a = Math.abs(fract(u / .8) - .5) * .8, b = Math.abs(z - .53), e = Math.min(.32 - a, .34 - b); // a raised panel, lit along its top
+    return solidCell(i, BRICK, 1.9 + L * .25 + (e > 0 && e < .045 && fp < .06 ? (z > .53 ? 1.3 : -1) : e >= .045 ? .5 : 0));
+  }
+  const s = fract(u / .3);
+  return s < .06 && fp < .05 ? solidCell(i, YEL, 5 + L * .3) : solidCell(i, s < .5 ? YEL : STONE, (s < .5 ? 3.2 : 4) + L * .25);
 }
 // ===== places to eat, each a room of its own (ROOM_FOR, by the sign over the door), built from a kit: tables with
 // chairs round them, booths, counters with stools (everything you could sit on, you can: C), menu boards. Each
@@ -29990,34 +30055,38 @@ Object.assign(ROOM_FOR, { PIZZA: 'pizzeria', BURGERS: 'burgerjoint', TACOS: 'taq
 ROOM_FOR.COURIER='courier';
 const COURIER_DISPATCH_LINES=['ROOFTOP COURIERS','PARCEL DISPATCH','GREEN ROOF $80','SITE RUSH $100','NIGHT RUN $120'];
 function courierWall(i,u,uStep,z,d,mx,my,L) {
-  if(my===0&&Math.abs(u-10.3)<2.4&&z>1.85&&z<2.85) {
+  const fp=Math.max(uStep,d/projY),board=Math.abs(u-10.3);
+  if(my===0&&board<2.5&&z>1.75&&z<2.95) {
+    if(board>2.4||z<1.85||z>2.85)return solidCell(i,WARM,3+L*.25); // the route board's wooden frame
     BG[i]=C(GREEN,2);
     for(const [row,text] of COURIER_DISPATCH_LINES.entries())
       if(wallText(i,u,uStep,z,d,text,10.3,(row<2?2.72:2.66)-row*.18,.15,.16,C(STONE,L),C(GREEN,2)))return true; // (the name, a gap, the routes)
     return set(i,' ',0),true;
   }
-  BG[i]=C(BRICK,1+L*.12);
-  return set(i,fract(u*4+(Math.floor(z*8)&1)*.5)<.12?'|':'_',C(BRICK,L*.7)),true;
+  // whitewashed brick over a green dado, a pale rail between them
+  if(z>.96&&z<1.04)return solidCell(i,WARM,4+L*.25);
+  if(z<.1)return solidCell(i,GRAY,1);
+  return brickCell(i,Math.abs(u),z,fp,z<1?1.8+L*.12:2.5+L*.2,z<1?GREEN:STONE);
 }
 function courierFacade(i,u,uStep,z,h,d,side,mx,my,fog,wc) {
   const L=fog*amb*(side?11:15),center=side?179.5:102.5,along=rel(wc-center);
   const readableCenter=(Math.sign(u*wc)||1)*center;
   BG[i]=C(BRICK,2+L*.2);
-  if(z>h-.06||Math.abs(z-.48)<.022)return set(i,'=',C(STONE,L));
+  if(z>h-.06||Math.abs(z-.48)<.022){BG[i]=C(STONE,1.6+L*.3);return set(i,' ',0);}
   if(z>.33&&z<.43) {
     BG[i]=C(GREEN,2);
     return wallText(i,u,uStep,z,d,'ROOFTOP COURIERS',readableCenter,.38,.09,.065,C(STONE,Math.max(L,night*12)),C(GREEN,2))||set(i,' ',0);
   }
   if(z<.33&&Math.abs(along)<.21) {
-    BG[i]=C(GREEN,1+L*.16);return set(i,Math.abs(along)<.01?'|':fract(z*15)<.1?'=':':',C(STONE,L)),true;
+    BG[i]=C(GREEN,1.4+L*.2-(Math.abs(along)<.008||fract(z*15)<.12?1:0));return set(i,' ',0),true;
   }
   const bay=along+.5-Math.floor(along+.5);
   if(z>.7&&z<1.2&&bay>.18&&bay<.82) {
-    if(z<.73||z>1.17||bay<.21||bay>.79)return set(i,z<.73||z>1.17?'=':'|',C(STONE,L));
-    BG[i]=C(CYAN,2+day);return set(i,Math.abs(bay-.5)<.012?'|':Math.abs(z-.95)<.012?'-':':',C(CYAN,L));
+    if(z<.73||z>1.17||bay<.21||bay>.79){BG[i]=C(STONE,1.4+L*.3);return set(i,' ',0);}
+    const bar=Math.abs(bay-.5)<.014||Math.abs(z-.95)<.014;BG[i]=bar?C(STONE,1.4+L*.3):C(CYAN,2+day+(fract((bay+z)*2.2)<.16?1:0));return set(i,' ',0);
   }
   const mortar=fract(z*24)<.12||fract(wc*8+(Math.floor(z*24)&1)*.5)<.055;
-  return set(i,mortar?'_':hash(Math.floor(wc*20),Math.floor(z*30),8)>.96?'.':' ',C(mortar?STONE:BRICK,L*.65));
+  BG[i]=C(BRICK,2+L*.2+(mortar&&d<4?-.8:hash(Math.floor(wc*8),Math.floor(z*24),8)*.7));return set(i,' ',0);
 }
 ROOM_DEFS.courier={grid:boxRoom(14,10,{'3,0':'E','4,0':'E'}),light:.9,floor:'wood',ceil:'strip',wall:courierWall,
   ex:4,keeper:[10.3,3.1],spawn:[7,8.3],props:()=>{
@@ -31547,13 +31616,29 @@ function pachinkoWall(i, u, uStep, z, d, mx, my, L) { // mirrored panels, a neon
   const seam = Math.max(coveGroove(au, 1, .03, fp), coveGroove(z - 1, 1.4, .03, fp)), sheen = Math.abs(fract(au * .5 + z * .4) - .5) < .07;
   BG[i] = C(MAG, 1.3 + L * .08 + (sheen ? 1 : 0) - seam * .7); return true; // mirrored panels, brass between them
 }
-function capsuleWall(i, u, uStep, z, d, mx, my, L) { // the side walls are pods, two high: round-cornered holes, blinds, a glow
-  if (mx !== 0 && mx !== room.W - 1 || z > 2.4) { BG[i] = C(WHITE, 2 + L * 0.1); return set(i, z > 2.4 && fract(Math.abs(u) * 2) < 0.1 ? '|' : ' ', C(GRAY, L)), true; }
-  const au = Math.abs(u), pu = fract(au / 1.1), pz = z < 1.2 ? z / 1.2 : (z - 1.2) / 1.2, pod = Math.floor(au / 1.1) * 2 + (z < 1.2 ? 0 : 1);
-  BG[i] = C(WHITE, 3 + L * 0.1);
-  if (pu < 0.1 || pu > 0.9 || pz < 0.12 || pz > 0.88) return set(i, pz > 0.95 || pz < 0.04 ? '_' : ' ', C(GRAY, L)), true;
-  if (hash(pod, mx, 7) > 0.55) { BG[i] = C(GRAY, 2); return set(i, fract(pz * 10) < 0.5 ? '=' : '-', C(GRAY, L * 0.8)), true; } // blind down: somebody's in
-  BG[i] = C(WARM, 2 + L * 0.15); return set(i, pz < 0.3 ? '~' : ' ', C(BLUE, 12)), true; // an empty pod: the futon, the little lamp
+const POD = { w: 1.1, h: 1.2, deep: 1.5 };
+function capsuleWall(i, u, uStep, z, d, mx, my, L) { // the side walls are pods, two high: round-cornered holes you can see into
+  const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+  if (mx !== 0 && mx !== room.W - 1) return solidCell(i, z < .12 ? GRAY : WHITE, z < .12 ? 2 : 3 + L * .3 - Math.max(coveGroove(au, 1, .02, fp), coveGroove(z, 1.2, .02, fp)) * .9);
+  if (z > 2.4) return solidCell(i, WHITE, 3 + L * .25 - coveGroove(au, POD.w, .03, fp));
+  const up = z >= POD.h, n = Math.floor(au / POD.w), a = (au / POD.w - n - .5) * POD.w, b = z - (up ? POD.h : 0) - POD.h / 2, no = n * 2 + (up ? 1 : 0);
+  const hw = .41, hh = .43, r = .13, qx = Math.max(0, Math.abs(a) - hw + r), qz = Math.max(0, Math.abs(b) - hh + r), out = Math.hypot(qx, qz) - r;
+  if (out > 0) {
+    if (out < .035) return solidCell(i, GRAY, 3.2 + L * .3 + (b > 0 ? .8 : -.8)); // the moulded lip
+    if (Math.abs(Math.abs(a) - .5) < .05 && !up && Math.abs(fract(z / .3) - .5) < .14) return solidCell(i, GRAY, 2); // the rungs up to the top one
+    if (Math.abs(a) < .07 && b > .48 && b < .56) return solidCell(i, YEL, 9); // its number, lit
+    return solidCell(i, WHITE, 3.6 + L * .35 - (Math.abs(b) > .585 ? 1.4 : 0));
+  }
+  if (hash(no, mx, 7) > .55) return solidCell(i, WARM, 4 + L * .3 - coveGroove(b, .075, .02, fp) * 2 - (b < -.38 ? 1 : 0)); // blind down: somebody's in
+  // an open one: follow the line of sight in through the hole, to its floor, a side, the ceiling or the far end
+  const wx = mx ? room.W - 1 : 1, vx = Math.max(1e-3, Math.abs(wx - px)), vy = (au - py) / vx, vz = (z - eye) / vx;
+  const side = vy ? ((vy > 0 ? hw : -hw) - a) / vy : 99, lid = vz ? ((vz > 0 ? hh : -hh) - b) / vz : 99, t = Math.min(POD.deep, side, lid);
+  const pa = a + vy * t, pb = b + vz * t, dim = 1 - t / POD.deep * .35;
+  if (t === lid && vz < 0) return t > 1.08 ? solidCell(i, WHITE, 8 * dim) : solidCell(i, BLUE, (3.4 + (Math.abs(pa) > .34 ? 1.4 : 0) + (t > .98 ? 2.5 : 0)) * dim); // the futon: a pillow, the quilt with its sheet turned back
+  if (t === lid) return solidCell(i, Math.abs(pa) < .12 && t > .7 && t < 1.2 ? YEL : WARM, Math.abs(pa) < .12 && t > .7 && t < 1.2 ? 14 : 5 * dim); // the lamp
+  if (pb < -hh + .16) return solidCell(i, BLUE, 3 * dim);
+  if (t === side) return solidCell(i, WARM, 5.2 * dim - (Math.abs(pb) < .015 ? 1.5 : 0));
+  return Math.abs(pa) < .2 && pb > .02 && pb < .27 ? solidCell(i, CYAN, 5 + hash(Math.floor(T * 1.5 + no), no, 9) * 4) : solidCell(i, WARM, 4.5 * dim); // the little television on the end wall
 }
 const SHOTENGAI_ROOMS = {
   pachinko: { grid: boxRoom(14, 11), light: 1, floor: 'carpet', ceil: 'disco', wall: pachinkoWall, keeper: [12.3, 8.6],
@@ -33320,53 +33405,102 @@ ROOM_FLOORS.aviaryGrass = (i, f, wx, wy, r) => aviaryGround(i, wx, wy, f, homeBa
 // it sells are lucky (see luck() in goods.js).
 const JADE_W = 12, JADE_H = 9;
 function jadeWall(i, su, uStep, z, d, mx, my, L) {
-  const u = Math.abs(su);
-  if (z < 0.85) { BG[i] = C(BRICK, 1 + L * 0.1); return set(i, fract(z / 0.28) < 0.12 ? '=' : fract(u * 1.5) < 0.06 ? '|' : ' ', C(BRICK, L * 0.8)), true; } // dark wood panelling
-  if (Math.abs(z - 0.88) < 0.04 || Math.abs(z - 2.62) < 0.04) return set(i, '=', C(YEL, Math.max(L, 10))), true; // gold trim
-  if (my === 0 && z > 0.95 && z < 2.55) { // the back wall: a jade dragon in relief, coiling through gold clouds
-    const body = 1.72 + 0.42 * Math.sin(u * 1.25 - 0.8), dz = Math.abs(z - body);
-    if (dz < 0.13 && u > 1.5 && u < JADE_W - 2.2) { BG[i] = C(GREEN, 2 + L * 0.1); return set(i, dz < 0.05 ? '=' : (Math.floor(u * 6) + Math.floor(z * 8)) & 1 ? '%' : '#', C(GREEN, Math.max(L * 1.2, 9))), true; }
-    if (u > JADE_W - 2.4 && u < JADE_W - 1.3 && Math.abs(z - (1.72 + 0.42 * Math.sin((JADE_W - 2.2) * 1.25 - 0.8))) < 0.32) { // its head, an eye, whiskers
-      BG[i] = C(GREEN, 2.5); return set(i, Math.abs(u - (JADE_W - 1.8)) < 0.12 && Math.abs(z - 1.86) < 0.08 ? '@' : '%', C(Math.abs(u - (JADE_W - 1.8)) < 0.12 ? RED : GREEN, 13)), true; }
-    if (dz > 0.18 && noise(u * 1.4, z * 2.2, 1301) > 0.68) { BG[i] = C(YEL, 2); return set(i, '@', C(YEL, Math.max(L, 9))), true; } // the clouds
-    BG[i] = C(RED, 1.5 + L * 0.12); return set(i, ' ', 0), true;
+  const u = Math.abs(su), fp = Math.max(uStep, d / projY), red = 2.4 + L * .2, gold = 5 + L * .35;
+  if (z < .85) return solidCell(i, BRICK, 2 + L * .2 - (z < .1 ? 1 : Math.max(coveGroove(u, .7, .04, fp), coveGroove(z - .1, .62, .03, fp)) * 1.2)); // dark wood panelling
+  if (Math.abs(z - .88) < .035 || Math.abs(z - 2.62) < .035) return solidCell(i, YEL, gold); // gold trim
+  if (z > 2.62) return solidCell(i, RED, 1.8 + L * .15);
+  if (my === 0) { // the back wall: a jade dragon in relief, coiling through gold clouds
+    const W = JADE_W - 3.3, mid = x => 1.72 + .42 * Math.sin(x * 1.25 - .8), dz = z - mid(u), hx = u - W - .3, hz = z - mid(W);
+    if (hx > -.6 && hx < .62) { // the head: horns swept back, the jaw open, a red eye
+      const skull = (hx / .36) ** 2 + (hz / .2) ** 2 < 1, snout = hx > .1 && hx < .58 && hz > -.02 && hz < .12 || hx > .1 && hx < .5 && hz > -.17 && hz < -.09;
+      if (Math.hypot(hx - .06, hz - .06) < .05) return solidCell(i, RED, 11);
+      if (skull || snout) return solidCell(i, GREEN, 4.5 + L * .35 + hz * 5);
+      if (hx < .05 && Math.abs(hz - .2 + hx * .35) < .04 || hx > .35 && hx < .6 && Math.abs(hz - .19 - (hx - .35) * .5) < .025) return solidCell(i, YEL, gold + 2); // a horn, a whisker
+    }
+    if (u > 1.4 && u < W) {
+      const w = .17 * Math.min(1, (u - 1.4) / 1.2 + .15); // (thin at the tail)
+      if (Math.abs(dz) < w) return dz < -w * .45 ? solidCell(i, YEL, gold) : solidCell(i, GREEN, 4 + L * .35 + dz / w * 1.8 - (fract(u * 5 + Math.abs(dz) * 5) < .22 && fp < .06 ? 1.4 : 0)); // the belly; the scales
+      if (dz > 0 && dz < w + .09 * (1 - Math.abs(fract(u * 4) - .5) * 2)) return solidCell(i, ORANGE, 5 + L * .2); // the crest
+      const leg = [3.1, 6.6].some(c => Math.abs(u - c + (z - mid(c)) * .5) < .06 && z < mid(c) && z > mid(c) - .5); if (leg) return solidCell(i, GREEN, 4 + L * .3);
+    }
+    const cloud = noise(u * 1.4, z * 2.2, 1301);
+    if (cloud > .68) return solidCell(i, YEL, cloud > .74 ? 3.2 + L * .2 : 5 + L * .25); // the clouds, their edges bright
+    return solidCell(i, RED, red);
   }
-  if (z > 2.62) { BG[i] = C(RED, 1 + L * 0.08); return set(i, ' ', 0), true; }
-  const scroll = Math.abs(fract(u / 2.6) - 0.5) < 0.12 && z > 1.05 && z < 2.45; // hanging scrolls between the lattice
-  if (scroll) { BG[i] = C(WHITE, 3 + L * 0.1); return set(i, hash(Math.floor(u * 4), Math.floor(z * 5), 1302) > 0.45 ? '#' : ' ', C(GRAY, 3)), true; }
-  BG[i] = C(RED, 1.5 + L * 0.12); // red lacquer with a gold lattice worked over it
-  return set(i, fract(u * 2 + z * 2) < 0.07 || fract(u * 2 - z * 2) < 0.07 ? '+' : ' ', C(YEL, L * 0.55)), true;
+  const bay = (fract(u / 2.6) - .5) * 2.6, ax = Math.abs(bay); // hanging scrolls between the lattice
+  if (ax < .36 && Math.abs(Math.abs(z - 1.75) - .7) < .035) return solidCell(i, BRICK, 4 + L * .2); // the rods it hangs between
+  if (ax < .31 && Math.abs(z - 1.75) < .7) return jadeScroll(i, bay, z - 1.05, Math.floor(u / 2.6) + mx, L);
+  const lattice = Math.max(coveGroove(u + z, .5, .035, fp), coveGroove(u - z, .5, .035, fp)); // red lacquer with a gold lattice worked over it
+  return lattice > .5 ? solidCell(i, YEL, 3 + L * .25) : solidCell(i, RED, red);
+}
+// an ink landscape on silk: a red sun, hills one behind another, water, a seal in the corner. a: from its middle; b: up from its foot
+function jadeScroll(i, a, b, seed, L) {
+  if (Math.abs(a) > .27 || b < .06 || b > 1.34) return solidCell(i, CYAN, 1.6 + L * .1); // the mount
+  if (a > .15 && a < .23 && b > .12 && b < .22) return solidCell(i, RED, 6);
+  const sun = seed & 1 ? .11 : -.1; if (Math.hypot(a - sun, b - 1.05) < .065) return solidCell(i, RED, 7);
+  for (const [base, tall, k] of [[.35, .22, 1.5], [.55, .32, 3.5], [.78, .3, 5]]) if (b > .28 && b < base + tall * noise(a * 7 + seed * 3 + base * 9, base * 5, 1306)) return solidCell(i, GRAY, k); // the nearest hills the darkest
+  return solidCell(i, STONE, b < .28 && fract(b * 16) < .3 ? 5 : 7 + L * .2);
 }
 function jadeFloor(i, f, wx, wy) { // dark red tiles, a patterned runner up the middle
-  if (Math.abs(wx - JADE_W / 2) < 1) { BG[i] = C(RED, 1 + f * 1.5); return set(i, Math.abs(wx - JADE_W / 2) > 0.85 ? '|' : (Math.floor(wy * 2) & 1) ? '+' : 'o', C(YEL, 3 + f * 6)); }
-  BG[i] = (Math.floor(wx) + Math.floor(wy)) & 1 ? C(BRICK, 1 + f * 1.4) : C(RED, 0.8 + f);
-  return set(i, ' ', 0);
+  const x = Math.abs(wx - JADE_W / 2);
+  if (x < 1) { const m = Math.abs(fract(wy / .8) - .5) * .8 + x; return x > .82 && x < .92 || m > .3 && m < .38 ? solidCell(i, YEL, 2 + f * 4) : solidCell(i, RED, 1.6 + f * 3); }
+  return solidCell(i, (Math.floor(wx) + Math.floor(wy)) & 1 ? BRICK : RED, 1.2 + f * 2);
 }
-// a glass display case on a red base: jade laid out on red velvet inside, seen through the glass top and sides
-const jadeCase = (x, y, hl, hw, items) => BX(x, y, hl, hw, 0, 1, (i, t, L) => {
-  const f = HIT.face, w = HIT.w, u = HIT.u + 9, v = (HIT.v ?? 0) + 9;
-  const piece = (a, b) => { const k = hash(Math.floor(a * 3), Math.floor(b * 3), x * 7 + y); return k > 0.5 && Math.abs(fract(a * 3) - 0.5) < 0.3 && Math.abs(fract(b * 3) - 0.5) < 0.3 ? items[k * 97 % items.length | 0] : null; };
-  if (f === 5) { // looking down through the glass top
-    if (Math.abs(HIT.u) > hl - 0.06 || Math.abs(HIT.v ?? 0) > hw - 0.06) return set(i, '=', C(YEL, Math.max(L, 9))), true; // the gold frame
-    const pc = piece(u, v);
-    BG[i] = C(RED, 1 + L * 0.08);
-    return set(i, pc || (hash(Math.floor(u * 9), Math.floor(v * 9), 1303) > 0.96 ? '/' : ' '), pc ? C(GREEN, Math.max(L * 1.2, 11)) : C(WHITE, 8)), true; // (a glint on the glass)
-  }
-  if (w < 0.45) { BG[i] = C(RED, (1 + L * 0.15) * shadeFace(f)); return set(i, w > 0.41 ? '=' : ' ', C(YEL, L)), true; } // the base
-  if (w > 0.95) return set(i, '=', C(YEL, Math.max(L, 9))), true; // the frame along the top
-  const pc = w > 0.5 && w < 0.88 ? piece(u, w * 2) : null; // through the side: the pieces on their stands
-  BG[i] = pc ? C(RED, 1) : C(CYAN, 0.8);
-  return set(i, pc || (Math.abs(fract(u * 2) - 0.5) < 0.03 ? '|' : ' '), pc ? C(GREEN, Math.max(L * 1.2, 11)) : C(WHITE, L * 0.5)), true;
+// carved jade on a little wooden stand, at the height z
+const JADE_PIECES = [
+  [[0, 0], [0, .05], [.03, .075], [.08, .085], [.13, .06], [.16, .035], [.2, .05]], // a vase
+  [[0, 0], [0, .045], [.03, .07], [.07, .08], [.11, .07], [.145, .035], [.15, 0]], // a globe
+  [[0, 0], [0, .1], [.03, .1], [.05, .04], [.09, .03], [.13, .055], [.17, .045], [.2, 0]], // a seated figure
+  [[0, 0], [0, .04], [.03, .05], [.07, .12], [.075, .115], [.035, .03], [.03, 0]], // a bowl
+];
+const jadeStone = (i, t, L) => { const k = coveLight(HIT.nx, HIT.ny, HIT.nz); return solidCell(i, GREEN, 3.5 + L * .5 * k + Math.pow(Math.max(0, HIT.nx * .2 + HIT.ny * .6 + HIT.nz * .75), 10) * 5); };
+function drawJadePiece(vx, vy, z, kind) {
+  drawBox(boxAt(vx, vy, 1, 0, .1, .1, z, z + .04), (i, t, L) => solidCell(i, BRICK, 1.5 + L * .2));
+  if (kind === 4) { sparseRing(vx, vy, z + .17, .1, 1, 0, .028, GREEN, 1.5, 10); return; } // a bangle, on edge
+  coveLathe(vx, vy, z + .04, JADE_PIECES[kind], jadeStone);
+}
+// a glass display case on a red lacquer base: the jade stands on velvet inside it, under a gold frame
+const jadeCase = (x, y, hl, hw) => ROOM_MODEL(x, y, (vx, vy) => {
+  BXD(vx, vy, hl, hw, 0, .5, (i, t, L) => { // the base, panelled, velvet on top
+    const f = HIT.face, w = HIT.w, along = f <= 2 ? HIT.v : HIT.u;
+    if (f === 5) return solidCell(i, RED, 2.6 + L * .25);
+    if (w > .44) return solidCell(i, YEL, (4 + L * .35) * shadeFace(f));
+    return solidCell(i, w < .06 ? BRICK : RED, (2 + L * .22) * shadeFace(f) - coveGroove(along + .225, .45, .03, t / projX));
+  });
+  for (let k = 0; k < 8; k++) drawJadePiece(vx - hl + .22 + (k % 4) * (2 * hl - .44) / 3, vy + (k < 4 ? -.17 : .17), .5, Math.floor(hash(k, x * 7 + y, 1307) * 5));
+  for (const a of [-1, 1]) for (const b of [-1, 1]) BXD(vx + a * (hl - .02), vy + b * (hw - .02), .02, .02, .5, 1, jadeGold);
+  for (const e of [-1, 1]) { BXD(vx, vy + e * (hw - .02), hl, .02, .97, 1, jadeGold); BXD(vx + e * (hl - .02), vy, .02, hw, .97, 1, jadeGold); }
+}, [hl, hw, 1]);
+const jadeGold = (i, t, L) => solidCell(i, YEL, (4.5 + L * .4) * shadeFace(HIT.face));
+// the big vase in the corner, on its stand: carved in bands
+const JADE_VASE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
+  drum(vx, vy, .25, 0, .16, (i, t, L) => solidCell(i, BRICK, 1.6 + L * .25));
+  coveLathe(vx, vy, .16, [[0, 0], [0, .17], [.12, .22], [.4, .33], [.62, .34], [.82, .24], [.94, .12], [1.12, .11], [1.24, .19], [1.25, .16], [1.1, .08]], (i, t, L) => {
+    const w = HIT.w - .16, a = Math.atan2(HIT.ny, HIT.nx) / TAU;
+    if (Math.abs(w - .82) < .02 || Math.abs(w - .16) < .02) return solidCell(i, YEL, 5 + L * .3);
+    jadeStone(i, t, L); if (w > .3 && w < .7 && Math.abs(fract(a * 7) - .5) + Math.abs(w - .5) * 1.6 < .36) BG[i] = C(GREEN, 2.4 + L * .2); return true;
+  });
 });
-const JADE_VASE = pad(['  ___  ', ' (___) ', '  ) (  ', ' /%%%\\ ', '(%%@%%)', '(%%%%%)', ' \\%%%/ ', '  ===  ']);
-const JADE_CAT = pad([' /\\_/\\ ', '( ^.^ )/', ' (=Y=) ', ' (___) ']);
-ROOM_DEFS.jade = { grid: boxRoom(JADE_W, JADE_H), light: 0.75, floor: 'jade', ceil: 'lantern', sign: true, signAt: 3, wall: jadeWall, keeper: [6, 1.6],
+// the lucky cat by the till, waving
+const JADE_CAT = (x, y, z) => ROOM_MODEL(x, y, (vx, vy) => {
+  const white = (i, t, L) => solidCell(i, WHITE, 3 + L * .6 * coveLight(HIT.nx ?? 0, HIT.ny ?? 0, HIT.nz ?? 1)), up = .33 + Math.sin(T * 4) * .05;
+  coveLathe(vx, vy, z, [[0, 0], [0, .12], [.1, .14], [.2, .1], [.24, .06]], (i, t, L) => HIT.w - z > .17 ? solidCell(i, RED, 5 + L * .3) : white(i, t, L)); // the body, its red collar
+  dot(vx, vy, z + .31, .095, (i, t, L) => solidCell(i, WHITE, 4 + L * .5));
+  for (const e of [-1, 1]) { BXD(vx + e * .055, vy, .025, .02, z + .37, z + .43, (i, t, L) => solidCell(i, WHITE, 4 + L * .4)); BXD(vx + e * .035, vy + .092, .012, .006, z + .31, z + .335, (i) => solidCell(i, GRAY, .5)); }
+  BXD(vx, vy + .098, .012, .006, z + .275, z + .295, i => solidCell(i, RED, 9)); BXD(vx, vy + .13, .035, .012, z + .06, z + .14, (i, t, L) => solidCell(i, YEL, 8)); // the nose; its gold coin
+  coveTube(vx + .11, vy + .03, z + .18, vx + .15, vy + .06, z + up, .03, WHITE);
+});
+const JADE_INCENSE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
+  BXD(vx, vy, .2, .2, 0, .42, solid(BRICK, { panel: .2 }));
+  coveLathe(vx, vy, .42, [[0, 0], [0, .06], [.05, .11], [.11, .1], [.11, .08], [.07, 0]], (i, t, L) => solidCell(i, YEL, 3 + L * .4 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
+  for (const e of [-1, 0, 1]) { rod(vx + e * .03, vy, .5, vx + e * .05, vy, .73, .006, RED, 1.2); dot(vx + e * .05, vy, .74, .013, i => solidCell(i, ORANGE, 14)); }
+});
+ROOM_DEFS.jade = { grid: boxRoom(JADE_W, JADE_H), light: 1.15, floor: 'jade', ceil: 'lantern', sign: true, signAt: 3, wall: jadeWall, keeper: [6, 1.6],
   props: r => {
     const p = [...counterBox(6, 2.2, 1.6), standing(6, 1.6, GREEN)];
-    p.push({ ...SP(7.1, 2.2, 0.45, 0.5, JADE_CAT, (c, row, L) => c === '^' || c === 'Y' ? C(RED, 14) : C(WHITE, Math.max(L, 10)), 1.05), tick: s => { s.art = fract(T * 1.3) < 0.5 ? JADE_CAT : JADE_CAT.map((l, k) => k === 1 ? l.replace(')/', ')-') : l); } }); // waving
-    for (const [x, y] of [[2.2, 4.2], [9.8, 4.2], [2.2, 6.6], [9.8, 6.6]]) p.push(jadeCase(x, y, 0.9, 0.45, ['o', 'O', '&', '@', '8']));
-    p.push(SP(10.9, 1.4, 0.7, 1.5, JADE_VASE, (c, row, L) => c === '%' || c === '@' ? C(GREEN, Math.max(L * 1.2, 9)) : C(YEL, Math.max(L, 8))));
-    p.push(SP(1.2, 1.4, 0.35, 0.6, pad([' | ', ' | ', '[_]']), (c, row, L) => row < 2 ? C(RED, 14) : C(YEL, 12))); // the incense
+    p.push(JADE_CAT(7.1, 2.2, 1.05));
+    for (const [x, y] of [[2.2, 4.2], [9.8, 4.2], [2.2, 6.6], [9.8, 6.6]]) p.push(jadeCase(x, y, 0.9, 0.45));
+    p.push(JADE_VASE(10.9, 1.4), JADE_INCENSE(1.2, 1.4));
     if (chance(0.5)) p.push(standing(4.2, 5.4, shirt()));
     return p;
   } };
@@ -33522,24 +33656,38 @@ function exchangeWall(i, su, uStep, z, d, mx, my, L) {
     BG[i] = C(GRAY, 0.5);
     return set(i, tickerGlyph(tk, q, z, 2.65, 0.25, 0.18, uStep, d), C(YEL, 14)), true;
   }
-  if (my === 0 && z > 1.1 && z < 2.45 && u > 2 && u < EXCH_W - 2) { // the big board: a row a company, price and change
+  const fp = Math.max(uStep, d / projY);
+  if (my === 0 && z > 1.05 && z < 2.5 && u > 1.95 && u < EXCH_W - 1.95) { // the big board: two columns, a company to a row, price and change
+    if (z < 1.1 || z > 2.45 || u < 2 || u > EXCH_W - 2) return solidCell(i, YEL, 3 + L * .3);
     BG[i] = C(GRAY, 0.4);
-    const k = Math.floor((2.45 - z) / (1.35 / STOCKS.length)), s = STOCKS[k], zr = 2.45 - (k + 0.5) * 1.35 / STOCKS.length;
+    const rows = Math.ceil(STOCKS.length / 2), H = 1.35 / rows, right = u > EXCH_W / 2 ? 1 : 0, k = Math.floor((2.45 - z) / H), s = STOCKS[k + right * rows], zr = 2.45 - (k + 0.5) * H;
     if (!s) return set(i, ' ', 0), true;
-    const ch = pctChange(s), up = ch >= 0, row = `${s.sym}  ${s.price.toFixed(2).padStart(7)}  ${up ? '+' : ''}${ch.toFixed(1)}%  ${up ? '^' : 'v'}`;
-    if (wallText(i, su, uStep, z, d, row, EXCH_W / 2 * Math.sign(su), zr, 0.32, 1.35 / STOCKS.length * 0.8, C(up ? GREEN : RED, 15), C(GRAY, 0.4))) return true;
+    const ch = pctChange(s), up = ch >= 0, row = `${s.sym} ${s.price.toFixed(2).padStart(6)} ${up ? '+' : ''}${ch.toFixed(1)}%`;
+    if (wallText(i, su, uStep, z, d, row, (right ? 14 : 6) * (Math.sign(su) || 1), zr, .38, H * .78, C(up ? GREEN : RED, 15), C(GRAY, 0.4))) return true;
     return set(i, ' ', 0), true;
   }
-  if (z < 1) { BG[i] = C(BRICK, 1 + L * 0.1); return set(i, fract(u * 1.5) < 0.05 ? '|' : ' ', C(BRICK, L * 0.7)), true; } // wood panelling
-  BG[i] = C(WHITE, 1.5 + L * 0.1); // marble, veined
-  return set(i, noise(u * 2, z * 3, 1502) > 0.7 ? '~' : ' ', C(GRAY, L * 0.5)), true;
+  if (z < 1) return solidCell(i, BRICK, z > .93 ? 3 + L * .3 : 1.8 + L * .22 - Math.max(coveGroove(u, .67, .03, fp), z < .1 ? 1 : 0)); // wood panelling
+  // marble slabs, a grey vein wandering through each
+  const slab = Math.floor(u / 2), vein = Math.abs(noise(u * 1.3 + slab * 9, z * 1.7, 1502) - .5), pilaster = Math.abs(fract(u / 4) - .5) > .44;
+  return solidCell(i, pilaster ? STONE : WHITE, (pilaster ? 4 : 3.2) + L * .3 - (fp < .1 && !pilaster && vein < .022 ? 1.6 : vein < .05 && !pilaster ? .7 : 0) - coveGroove(u, 2, .025, fp) - (z > 2.75 && z < 2.82 ? 1 : 0));
 }
+// a trading desk's two screens, back to back with another two: a price chart ticking along on each
+const exchangeScreens = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
+  for (const e of [-1, 1]) {
+    BXD(vx + e * .38, vy, .05, .05, .75, .9, solid(GRAY));
+    BXD(vx + e * .38, vy, .33, .04, .86, 1.28, (i, t, L) => {
+      const f = HIT.face, q = HIT.u / .3, w = (HIT.w - 1.07) / .18; if (f !== 3 && f !== 4 || Math.abs(q) > 1 || Math.abs(w) > 1) return solidCell(i, GRAY, 1.6 + L * .2);
+      const col = Math.floor((q * (f === 3 ? -1 : 1) + 1) * 6), at = col + Math.floor(T * .8) + e * 40 + Math.floor(x * 9), a = hash(at, 1, 1504) * 1.2 - .6, b = hash(at + 1, 1, 1504) * 1.2 - .6;
+      return w > Math.min(a, b) - .1 && w < Math.max(a, b) + .1 ? solidCell(i, b > a ? GREEN : RED, 11) : solidCell(i, BLUE, 1); // up a green bar, down a red one
+    });
+  }
+});
 ROOM_DEFS.exchange = { grid: boxRoom(EXCH_W, EXCH_H), light: 0.9, height: 3.2, floor: 'marble', ceil: 'strip', wall: exchangeWall, keeper: [10, 4.4],
   props: r => {
     const p = [...counterBox(10, 5, 1.8, 1.05), standing(10, 4.4, BLUE)];
     for (const [x, y] of [[4, 8], [16, 8], [6, 11], [14, 11]]) { // trading desks: screens glowing green and red
       p.push(BX(x, y, 0.9, 0.4, 0, 0.75, solid(BRICK, { top: '=' })));
-      p.push({ ...SP(x, y, 1.2, 0.35, ['[^^][vv]'], (c, row, L) => C(c === '^' ? GREEN : c === 'v' ? RED : GRAY, 14), 0.75), tick: s => { s.art = [fract(T * 0.7 + x) < 0.5 ? '[^v][v^]' : '[^^][vv]']; } });
+      p.push(exchangeScreens(x, y));
     }
     for (let k = 0; k < 8; k++) { // traders, pacing about, phones to their ears
       const x0 = 3 + (k * 2.1) % 14, y0 = 7 + (k % 3) * 2, sp = 0.2 + (k % 3) * 0.1;
@@ -33932,11 +34080,14 @@ ROOM_DEFS.hotelSuite = { grid: boxRoom(9, 7), light: 1, floor: 'royal', ceil: 'p
 
 ROOM_DEFS.grandhotelheist = { grid: hotelGalleryGrid(), light: 0.22, height: 3.8, floor: 'concrete', ceil: 'dark', fx: museumTorchFx,
   wall: (i, u, uStep, z, d, mx, my, L) => {
-    if (z > 3.55) return set(i, '=', C(YEL, L)), true;
-    if (z < 0.65) { BG[i] = C(BRICK, 0.6); return set(i, z < 0.12 ? '=' : '#', C(GRAY, L * 0.5)), true; }
-    const bay = fract(u / 3.2), fz = fract(z / 2.6);
-    if (bay > 0.18 && bay < 0.82 && fz > 0.18 && fz < 0.82) { BG[i] = C(GRAY, 1); return set(i, ':', C(GRAY, L * 0.4)), true; }
-    return false;
+    const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+    if (z > 3.45) return solidCell(i, YEL, 2.2 + L * .5 + (z > 3.7 ? .8 : z > 3.6 ? -1 : fp < .08 && fract(au / .2) < .5 ? .8 : 0)); // the gilt cornice
+    if (z < .65) return solidCell(i, BRICK, z > .58 ? 2 + L * .4 : 1 + L * .25 - Math.max(coveGroove(au, .8, .04, fp), z < .1 ? .8 : 0) * .8); // the dado
+    // tall silk panels in a raised frame, damask on them close to
+    const a = Math.abs(fract(au / 3.2) - .5) * 3.2, b = Math.abs(z - 2.05), e = Math.min(1.25 - a, 1.2 - b);
+    if (e > 0 && e < .07) return solidCell(i, YEL, 1.4 + L * .45 + (z > 2.05 ? .6 : 0));
+    if (e >= .07) return solidCell(i, GREEN, .8 + L * .25 + (fp < .05 && Math.abs(fract(au / .4) - .5) + Math.abs(fract(z / .5) - .5) < .2 ? .8 : 0));
+    return solidCell(i, STONE, 1 + L * .3);
   },
   props: r => {
     const p = [
@@ -46395,68 +46546,94 @@ DENSE.iceskates=()=>iceSkatePicture||(iceSkatePicture=sculptSurface(44,28,(x,y)=
 // and whatever you've caught swinging off the end of the line.
 
 // ---- the hut and its clutter (solids: props.js)
-const hutWall = (i, f, L, k = 1) => { BG[i] = C(CYAN, (1 + L * 0.24) * shadeFace(f) * k); };
+const hutCell = (i, base, k) => solidCell(i, base, k);
+const hutLamp = () => Math.max(night, overcast * 0.6);
+// weathered clapboard: each board a little paler or darker than the next, a shadow under its lap
+function hutBoards(i, f, along, w, t, L) {
+  const fp = t / projX, n = Math.floor(w * 30), k = hash(n, Math.floor(along * 5 + f * 7), 1601);
+  return hutCell(i, CYAN, (1.6 + L * .26) * shadeFace(f) * (k > .85 ? 1.25 : .88 + k * .18) - coveGroove(w, 1 / 30, .006, fp) * 1.5);
+}
+const hutBuoy = (i, a, b, r, L) => hutCell(i, Math.abs(b) < r * .3 ? WHITE : RED, (2.6 + L * .45) * (1 - .35 * (a / r + .4 - b / r) * .6)); // a round float, banded
+// what hangs from the rail in the hatch, and what stands on the shelf: 0 where there's nothing
+function hutTackle(u, w) {
+  const n = Math.floor(u / .026), a = (fract(u / .026) - .5) * .026, k = hash(n, 5, 1608), col = [YEL, RED, GREEN, ORANGE][k * 4 | 0], b = w - .176 + k * .008;
+  if (Math.abs(w - .2) < .0022) return [GRAY, 7]; // the rail
+  if ((a / .0075) ** 2 + (b / .013) ** 2 < 1) return b > .004 ? [WHITE, 9] : [col, 9]; // a lure, its pale head up
+  if (Math.abs(a) < .0018 && w > .176 && w < .2) return [GRAY, 4];
+  if (w > .108 && w < .134 && Math.abs(a) < .0095) return w > .129 ? [GRAY, 7] : [k > .5 ? RED : BLUE, 5]; // tins of bait
+  return 0;
+}
 SOLID_SHADE.fishhut = o => (i, t, L) => {
-  const f = HIT.face, w = HIT.w, u = HIT.u, v = HIT.v, glow = Math.max(night, overcast * 0.6), open = hutOpen();
-  if (f === 5 || f === 6) { BG[i] = C(BRICK, 1); return set(i, ' ', 0), true; }
-  const along = f >= 3 ? u : v, half = f >= 3 ? o.hl : o.hw;
-  const board = hash(Math.floor(w * 30), Math.floor(along * 5 + f * 7), 1601), worn = board > 0.85; // board by board, some weathered paler
-  hutWall(i, f, L, worn ? 1.25 : 0.88 + board * 0.18);
-  if (half - Math.abs(along) < 0.014) { BG[i] = C(WHITE, (1.4 + L * 0.4) * shadeFace(f)); return set(i, '|', C(GRAY, L * 0.6)), true; } // corner boards
-  const clap = () => set(i, fract(w * 30) < 0.2 ? '_' : ' ', C(worn ? WHITE : BLUE, L * 0.75));
+  const f = HIT.face, w = HIT.w, u = HIT.u, v = HIT.v, glow = hutLamp(), open = hutOpen(), fp = t / projX;
+  if (f === 5 || f === 6) return hutCell(i, BRICK, 1);
+  const along = f >= 3 ? u : v, half = f >= 3 ? o.hl : o.hw, white = (2.2 + L * .4) * shadeFace(f);
+  if (half - Math.abs(along) < 0.014) return hutCell(i, WHITE, white); // corner boards
   if(f===4&&w>.232&&w<.264&&Math.abs(u)<.39)return drawHutSign(o,i,t,L,'FRIDAY FISH-OFF',.232,.264,.39,o.y-o.hw);
-  if (f === 4) { // the front, on the promenade: the hatch with him behind it, its flap propped up over it, the door, a life ring
+  if (w < .018) return hutCell(i, GRAY, 1.2 + L * .1); // the footing
+  if (f === 4) { // the front, on the promenade: the hatch with him behind it, the door, a life ring, floats on a string
     const hu = u - FISH_HUT.hatch;
-    if (Math.abs(hu) < 0.11 && w > 0.205 && w < 0.228 && open) { BG[i] = C(fract(u * 18) < 0.5 ? RED : WHITE, 1.4 + L * 0.4); return set(i, '=', C(GRAY, L * 0.5)), true; } // the flap
-    if (Math.abs(hu) < 0.1 && w > 0.095 && w < 0.205) {
-      if (!open) { BG[i] = C(BRICK, 1.2 + L * 0.28); return set(i, Math.abs(hu) < 0.008 && Math.abs(w - 0.15) < 0.01 ? 'o' : fract(u * 30) < 0.15 ? '|' : ' ', C(Math.abs(hu) < 0.008 ? YEL : BRICK, L * 0.8)), true; } // shuttered
-      if (w < 0.108) { BG[i] = C(BRICK, 1.4 + L * 0.3); return set(i, '=', C(WARM, L * 0.9)), true; } // the counter
+    if (Math.abs(hu) < 0.112 && w > 0.086 && w < 0.215) {
+      if (Math.abs(hu) > .1 || w > .205 || w < .095) return hutCell(i, WHITE, white); // its frame
+      if (!open) return Math.hypot(hu, w - .15) < .008 ? hutCell(i, YEL, 7) : hutCell(i, BRICK, 2 + L * .28 - Math.max(coveGroove(u, .033, .004, fp), Math.abs(hu) < .003 ? 1 : 0) * 1.4); // shuttered
       if (ZB[i] >= 0 && ZB[i] < t + 2 * o.hw) { BG[i] = BG_UNSET; return false; } // him, inside
-      BG[i] = C(GRAY, 0.5 + glow * 1.5); // in the dark behind him: lures hanging off a rail, tins of bait on a shelf
-      const lure = w > 0.17 && fract(u * 28) < 0.3;
-      return set(i, lure ? 'jJ?'[Math.floor(u * 28) & 1 ? 1 : 0] : w < 0.13 && fract(u * 16) < 0.5 ? 'o' : ' ', C(lure ? [YEL, RED, GREEN][Math.abs(Math.floor(u * 28)) % 3] : WARM, Math.max(5, L * 0.6 + glow * 6))), true;
+      const thing = hutTackle(u, w); // behind him: lures hanging off a rail, tins of bait on a shelf
+      return thing ? hutCell(i, thing[0], thing[1] * (.55 + L * .03 + glow * .35)) : hutCell(i, glow > .3 ? WARM : BRICK, .9 + glow * 1.6);
     }
-    if (u > 0.17 && u < 0.3 && w < 0.21) { // the door: tarred planks, a porthole window, the latch
-      BG[i] = C(BRICK, 1.1 + L * 0.25);
-      if (u < 0.182 || u > 0.288 || w > 0.198) return set(i, '|', C(WHITE, L * 0.7)), true;
-      if (Math.hypot((u - 0.235) * 1.6, w - 0.16) < 0.026) { BG[i] = glow > 0.3 && open ? C(WARM, 2 + glow * 4) : C(CYAN, 0.8 + L * 0.12); return set(i, ' ', 0), true; }
-      if (Math.abs(u - 0.195) < 0.008 && Math.abs(w - 0.1) < 0.01) return set(i, 'o', C(YEL, Math.max(L, 9))), true;
-      return set(i, fract(u * 60) < 0.18 ? '|' : ' ', C(BRICK, L * 0.6)), true;
+    if (u > 0.17 && u < 0.3 && w < 0.21) { // the door: tarred planks on two ledges, a porthole, the latch
+      if (u < 0.18 || u > 0.29 || w > 0.2) return hutCell(i, WHITE, white);
+      const r = Math.hypot(u - .235, w - .16);
+      if (r < .022) return glow > 0.3 && open ? hutCell(i, WARM, 4 + glow * 6) : hutCell(i, CYAN, 2 + L * .2 + (u - w > .078 ? 1.5 : 0));
+      if (r < .03) return hutCell(i, YEL, 3 + L * .4);
+      if (Math.hypot(u - .192, w - .1) < .007) return hutCell(i, YEL, 5 + L * .4);
+      return hutCell(i, BRICK, 1.8 + L * .28 + (Math.abs(w - .05) < .008 || Math.abs(w - .125) < .006 ? .9 : -coveGroove(u, .0165, .0025, fp) * 1.1));
     }
-    const rd = Math.hypot((u + 0.3) * 1.15, w - 0.15); // the life ring, red and white quarters
-    if (Math.abs(rd - 0.03) < 0.012) { const q = Math.floor((Math.atan2(w - 0.15, u + 0.3) + TAU) / (TAU / 8)) & 1; BG[i] = C(q ? RED : WHITE, 1.5 + L * 0.4); return set(i, 'O', C(q ? WHITE : RED, L)), true; }
-    if (Math.abs(u - 0.37) < 0.016 && Math.abs(w - 0.19) < 0.013 || Math.abs(u - 0.36) < 0.016 && Math.abs(w - 0.15) < 0.013) { BG[i] = C(w > 0.17 ? ORANGE : RED, 1.5 + L * 0.4); return set(i, '@', C(WHITE, L * 0.9)), true; } // floats on a string
-    if (Math.abs(u - 0.365) < 0.004 && w > 0.13 && w < 0.24) return set(i, '|', C(WARM, L * 0.7)), true;
-    return clap(), true;
+    const a = u + .3, b = w - .15, rd = Math.hypot(a, b); // the life ring, red and white quarters
+    if (Math.abs(rd - 0.032) < 0.012) return hutCell(i, Math.floor((Math.atan2(b, a) / TAU + 1.0625) * 8) & 1 ? RED : WHITE, 3 + L * .45 + (rd > .034 ? 0 : .8));
+    for (const [cu, cw, r, col] of [[.36, .195, .017, ORANGE], [.367, .158, .015, RED], [.358, .124, .014, YEL]]) { const q = Math.hypot(u - cu, w - cw); if (q < r) return hutCell(i, col, 3.6 + L * .4 - (u - cu + cw - w) / r * .9); }
+    if (Math.abs(u - .362) < Math.max(.0025, fp * .4) && w > .11 && w < .228) return hutCell(i, WARM, 3 + L * .3);
+    return hutBoards(i, f, u, w, t, L);
   }
   if (f === 3) { // the back, to the sea: a net hung over it in a swag, cork floats along its rope, two big buoys
-    const top = 0.24, bottom = 0.075 + 0.1 * (1 - (u / 0.38) ** 2), r = Math.hypot(Math.abs(u) - 0.25, (w - 0.08) * 1.1);
-    if (r < 0.03) { BG[i] = C(fract(w * 55) < 0.5 ? RED : WHITE, 1.5 + L * 0.4); return set(i, '@', C(GRAY, L * 0.5)), true; }
-    if (Math.abs(u) < 0.38 && Math.abs(w - top) < 0.008) return set(i, fract(u * 16) < 0.3 ? 'o' : '-', C(fract(u * 16) < 0.3 ? ORANGE : WARM, Math.max(L, 8))), true;
-    if (Math.abs(u) < 0.38 && w < top && w > bottom) {
-      const m1 = fract((u + w) * 42), m2 = fract((u - w) * 42);
-      if (m1 < 0.2 || m2 < 0.2) return set(i, m1 < 0.2 && m2 < 0.2 ? 'x' : m1 < 0.2 ? '/' : '\\', C(GREEN, Math.max(L * 0.9, 6))), true;
+    const top = 0.24, bottom = 0.075 + 0.1 * (1 - (u / 0.38) ** 2), a = Math.abs(u) - .25, b = w - .08;
+    if (Math.hypot(a, b) < .03) return hutBuoy(i, a, b, .03, L);
+    if (Math.abs(u) < .38) {
+      const cork = Math.hypot((fract(u * 14) - .5) / 14, w - top) < .011; if (cork) return hutCell(i, ORANGE, 4 + L * .4);
+      if (Math.abs(w - top) < Math.max(.003, fp * .5)) return hutCell(i, WARM, 4 + L * .3);
+      if (w < top && w > bottom && hutMesh(u, w, fp) > .5) return hutCell(i, GREEN, 3 + L * .3);
+      if (w < top && w > bottom && fp > .012) return hutCell(i, GREEN, (1 + L * .22) * shadeFace(f)); // (too far off for its strands: a green haze over the boards)
     }
-    return clap(), true;
+    return hutBoards(i, f, u, w, t, L);
   }
   // the ends: a window each (lit at night when he's in), oars racked on the west end, rods leaning on the east
-  if (Math.abs(v) < 0.08 && Math.abs(w - 0.15) < 0.045) {
-    if (Math.abs(v) > 0.07 || Math.abs(w - 0.15) > 0.037 || Math.abs(v) < 0.005) return set(i, '+', C(WHITE, L * 0.9)), true;
-    BG[i] = glow > 0.3 && open ? C(WARM, 2 + glow * 5) : C(CYAN, 0.8 + L * 0.12);
-    return set(i, glow > 0.3 ? ' ' : hash(Math.floor(v * 50), Math.floor(w * 60), 1603) > 0.9 ? '/' : ' ', C(WHITE, 12)), true;
+  if (Math.abs(v) < 0.088 && Math.abs(w - 0.15) < 0.053) {
+    const a = Math.abs(v), b = Math.abs(w - .15);
+    if (a > .076 || b > .042 || a < .004 || b < .003) return hutCell(i, WHITE, white);
+    return glow > 0.3 && open ? hutCell(i, WARM, 4 + glow * 6) : hutCell(i, CYAN, 2 + L * .16 + (Math.abs(fract((v + w) * 9) - .5) < .12 ? 1.6 : 0));
   }
-  if (f === 2 && w > 0.215 && w < 0.24 && Math.abs(v) < 0.24) return set(i, Math.abs(v) > 0.2 ? '#' : '=', C(BRICK, Math.max(L, 7))), true; // an oar on two hooks
-  if (f === 1) for (const [v0, lean, col] of [[0.14, 0.32, YEL], [0.19, 0.22, BLUE]]) if (Math.abs(v - v0 + w * lean) < 0.006 && w < 0.27) return set(i, '/', C(col, Math.max(L, 8))), true;
-  return clap(), true;
+  if (Math.abs(v) < .1 && w > .085 && w < .097) return hutCell(i, WHITE, white * .8); // the sill
+  if (f === 2) for (const cw of [.222, .24]) { // two oars on hooks
+    const blade = v * (cw > .23 ? 1 : -1) > .15; if (Math.abs(w - cw) < (blade ? .008 : .003) && Math.abs(v) < .24) return hutCell(i, blade ? RED : WARM, 3.6 + L * .4);
+    if (Math.abs(Math.abs(v) - .1) < .004 && Math.abs(w - cw + .005) < .006) return hutCell(i, GRAY, 1);
+  }
+  if (f === 1) for (const [v0, lean, col] of [[0.14, 0.12, YEL], [0.19, 0.08, BLUE]]) {
+    const a = v - v0 + w * lean; if (Math.abs(a) < Math.max(.0035, fp * .5) && w < 0.26) return hutCell(i, w < .07 ? BRICK : col, 4 + L * .4);
+    if (Math.hypot(a - .011, w - .075) < .011) return hutCell(i, GRAY, 3 + L * .4); // its reel
+  }
+  return hutBoards(i, f, v, w, t, L);
 };
+// a net's diamond mesh: 1 on a strand
+const hutMesh = (u, w, fp) => Math.max(coveGroove(u + w, .034, .004, fp), coveGroove(u - w, .034, .004, fp));
 // the roof: corrugated tin, gone rusty in places; the gables boarded
 SOLID_SHADE.hutroof = o => (i, t, L) => {
-  const f = HIT.face, u = HIT.u, rust = noise(u * 7, o.k * 1.7 + HIT.v * 3, 1605) > 0.6;
-  if (f === 1 || f === 2) { hutWall(i, f, L); return set(i, o.k === 4 ? '^' : '-', C(WHITE, L * 0.6)), true; }
-  BG[i] = C(rust ? BRICK : RED, (f === 5 ? 1.3 : 1) + L * 0.26);
-  if (f === 6) return set(i, ' ', 0), true;
-  return set(i, f === 5 ? (o.k === 4 ? '=' : '_') : fract(u * 40) < 0.35 ? '|' : ' ', C(rust ? ORANGE : RED, L * 0.75)), true;
+  const f = HIT.face, u = HIT.u, fp = t / projX, rust = noise(u * 7, o.k * 1.7 + HIT.v * 3, 1605);
+  if (f === 1 || f === 2) return hutBoards(i, f, HIT.v, HIT.w, t, L);
+  if (f === 6) return hutCell(i, BRICK, .8);
+  const rib = fp < .012 ? Math.sin(u * TAU / .032) * .7 : 0; // the corrugations, crest and trough
+  return hutCell(i, rust > .62 ? ORANGE : RED, ((f === 5 ? 2.3 : 1.8) + L * .3 + rib) * (rust > .62 ? .75 : 1) - (o.k === 0 && f !== 5 && HIT.w < o.z0 + .005 ? 1 : 0) + (o.k === 4 && f === 5 ? 1 : 0));
 };
+// the hatch's awning, striped, propped out over the counter (three slices, each lower and further out), and the counter
+SOLID_SHADE.hutawning = o => (i, t, L) => hutCell(i, HIT.face === 6 ? GRAY : fract((HIT.u + .12) / .04) < .5 ? RED : WHITE, HIT.face === 6 ? 1 : (2.8 + L * .42) * shadeFace(HIT.face));
+SOLID_SHADE.hutcounter = o => (i, t, L) => hutCell(i, WARM, (2.6 + L * .36) * shadeFace(HIT.face));
 // the sign along the ridge, readable from the road and the sea: BAIT & TACKLE between two painted fish
 const HUT_WORD = 'BAIT & TACKLE';
 function drawHutSign(o,i,t,L,word=HUT_WORD,z0=o.z0,z1=o.z1,hl=o.hl,signY=o.y) {
@@ -46479,49 +46656,48 @@ function drawHutSign(o,i,t,L,word=HUT_WORD,z0=o.z0,z1=o.z1,hl=o.hl,signY=o.y) {
 SOLID_SHADE.hutsign = o => (i,t,L) => drawHutSign(o,i,t,L);
 // a net hung out to dry between two posts: see-through mesh, sagging in scallops from its rope, cork floats along the top
 SOLID_SHADE.netrack = o => (i, t, L) => {
-  const f = HIT.face, u = HIT.u, w = HIT.w;
-  if (Math.abs(u) > o.hl - 0.012 || f === 1 || f === 2) { BG[i] = C(BRICK, 1.1 + L * 0.25); return set(i, '|', C(WARM, L * 0.8)), true; } // the posts
-  if (w > 0.232 || f === 5) return set(i, fract(u * 14) < 0.28 ? 'o' : '-', C(fract(u * 14) < 0.28 ? ORANGE : WARM, Math.max(L, 8))), true;
+  const f = HIT.face, u = HIT.u, w = HIT.w, fp = t / projX;
+  if (Math.abs(u) > o.hl - 0.012 || f === 1 || f === 2) return hutCell(i, BRICK, 2 + L * .3); // the posts
+  if (Math.hypot((fract(u * 14) - .5) / 14, w - .238) < .011) return hutCell(i, ORANGE, 4 + L * .4);
+  if (Math.abs(w - .238) < Math.max(.003, fp * .5) || f === 5) return hutCell(i, WARM, 4 + L * .3); // the rope
   const s = fract((u + o.hl) / (2 * o.hl) * 3), bottom = 0.03 + 0.07 * (1 - 4 * s * (1 - s)); // (lower in the middle of each span)
-  if (w < bottom) return false;
-  const m1 = fract((u + w) * 40), m2 = fract((u - w) * 40);
-  if (m1 < 0.2 || m2 < 0.2) return set(i, m1 < 0.2 && m2 < 0.2 ? 'x' : m1 < 0.2 ? '/' : '\\', C(GREEN, Math.max(L * 0.9, 6))), true;
-  return hash(Math.floor(u * 70), Math.floor(w * 70), 1607) > 0.985 ? (set(i, '~', C(GREEN, L)), true) : false; // (a strand of weed caught in it)
+  if (w < bottom || w > .238) return false;
+  if (hash(Math.floor(u * 40), Math.floor(w * 40), 1607) > 0.985) return hutCell(i, GREEN, 2); // (a strand of weed caught in it)
+  return hutMesh(u, w, Math.min(fp, .004)) > .5 ? hutCell(i, GREEN, 4 + L * .35) : false;
 };
 // lobster pots: wooden slats over a dark netted inside, rope mesh across the ends, a round entrance in the middle of each
 SOLID_SHADE.lobsterpot = o => (i, t, L) => {
-  const f = HIT.face, u = HIT.u, w = HIT.w - o.base;
+  const f = HIT.face, u = HIT.u, w = HIT.w - o.base, fp = t / projX;
+  if (f === 6) return hutCell(i, GRAY, .6);
   if (f === 1 || f === 2) {
-    BG[i] = C(GRAY, 0.6);
-    if (o.k === 1 && Math.hypot(HIT.v / 0.03, (w - 0.045) / 0.012) < 1) return set(i, 'O', C(WARM, L)), true; // the way in
-    return set(i, fract((HIT.v + w) * 60) < 0.25 || fract((HIT.v - w) * 60) < 0.25 ? 'x' : ' ', C(GREEN, L * 0.8)), true;
+    const r = Math.hypot(HIT.v, w - .034);
+    if (r < .012) return hutCell(i, GRAY, .3); if (r < .018) return hutCell(i, WARM, 4 + L * .35); // the way in, its hoop
+    return hutMesh(HIT.v, w, fp) > .4 ? hutCell(i, GREEN, 2.6 + L * .25) : hutCell(i, GRAY, .7);
   }
-  if (f === 6) return set(i, ' ', 0), true;
-  if (fract(u * 22) < 0.4) { BG[i] = C(GRAY, 0.6); return set(i, ' ', 0), true; } // between the slats, the dark inside
-  BG[i] = C(WARM, (f === 5 ? 1.5 : 1.15) * (1 + L * 0.2) * shadeFace(f));
-  return set(i, o.k === 0 && w < 0.008 ? '=' : f === 5 ? '=' : '|', C(BRICK, L * 0.8)), true;
+  if (o.k === 0 && w < 0.007 || Math.abs(Math.abs(u) - .092) < .008) return hutCell(i, BRICK, (2.4 + L * .3) * shadeFace(f)); // the base, a hoop at each end
+  if (fract(u * 22) < 0.4) return hutCell(i, GRAY, .7); // between the slats, the dark inside
+  return hutCell(i, WARM, (f === 5 ? 2.4 : 1.9) + L * .3 * shadeFace(f));
 };
-SOLID_SHADE.potbuoy = () => (i, t, L) => { BG[i] = C(fract(HIT.w * 90) < 0.5 ? RED : WHITE, 1.4 + L * 0.35); return set(i, HIT.face === 5 ? '|' : 'o', C(GRAY, L * 0.6)), true; };
+SOLID_SHADE.potbuoy = () => (i, t, L) => hutCell(i, fract(HIT.w * 60) < 0.5 ? RED : WHITE, (2.6 + L * .4) * shadeFace(HIT.face));
 // a barrel at the corner: staves and three iron hoops, rainwater in the top
 SOLID_SHADE.barrel = o => (i, t, L) => {
-  const f = HIT.face, w = HIT.w, hoop = [0.015, 0.058, 0.1].some(z => Math.abs(w - z) < 0.006);
-  if (f === 5) { BG[i] = C(BLUE, 1 + L * 0.2); return set(i, fract(T * 0.5 + HIT.u * 9) < 0.3 ? '~' : ' ', C(CYAN, L * 0.6)), true; }
-  BG[i] = C(BRICK, (1.15 + L * 0.3) * shadeFace(f) * (1 - Math.abs((f >= 3 ? HIT.u : HIT.v) / 0.048) * 0.25)); // (darker round the sides: it's round)
-  return set(i, hoop ? '=' : fract((f >= 3 ? HIT.u : HIT.v) * 60) < 0.2 ? '|' : ' ', C(hoop ? GRAY : BRICK, L * (hoop ? 1 : 0.8))), true;
+  const f = HIT.face, w = HIT.w, a = f >= 3 ? HIT.u : HIT.v;
+  if (f === 5) return Math.hypot(HIT.u, HIT.v) > .042 ? hutCell(i, BRICK, 2.6 + L * .3) : hutCell(i, BLUE, 2 + L * .2 + (fract(T * .4 + Math.hypot(HIT.u, HIT.v) * 40) < .25 ? 1 : 0));
+  const round = 1 - Math.abs(a / 0.048) * .35; // (darker round the sides: it's round)
+  if ([0.015, 0.058, 0.1].some(z => Math.abs(w - z) < 0.006)) return hutCell(i, GRAY, (2.4 + L * .35) * shadeFace(f) * round);
+  return hutCell(i, BRICK, (2.2 + L * .32) * shadeFace(f) * round - coveGroove(a, .016, .002, t / projX));
 };
 // a crate of fish on ice: slatted sides, and in the top the fish laid head to tail
 SOLID_SHADE.fishcrate = o => (i, t, L) => {
   const f = HIT.face, u = HIT.u, v = HIT.v;
   if (f === 5) {
-    BG[i] = C(WHITE, 1.6 + L * 0.3); // ice
+    if (o.hl - Math.abs(u) < .004 || o.hw - Math.abs(v) < .004) return hutCell(i, WARM, 3 + L * .3);
     // three rows of half-metre fish, 11 cm deep, each row the other way round (in cells: 0.05 is half a metre)
     const across = (v + o.hw) / (2 * o.hw) * 3, row = Math.floor(across), along = fract((u + o.hl) * 20 + row * 0.37);
     const fish = standardFish(row & 1 ? 1 - along : along, (fract(across) - 0.5) * 2.4, 0, row === 1 ? GRAY : BLUE, WHITE);
-    if (fish) BG[i] = C(fish[0], clamp(Math.max(L, 9) * fish[1] * 0.8, 1, 15));
-    return set(i, ' ', 0), true;
+    return fish ? hutCell(i, fish[0], clamp(Math.max(L, 9) * fish[1] * 0.8, 1, 15)) : hutCell(i, WHITE, 3 + L * .35); // ice
   }
-  BG[i] = C(WARM, (1.1 + L * 0.28) * shadeFace(f));
-  return set(i, fract(HIT.w * 60) < 0.25 ? '-' : ' ', C(BRICK, L * 0.8)), true;
+  return fract(HIT.w * 60) < 0.25 ? hutCell(i, GRAY, .7) : hutCell(i, WARM, (2 + L * .32) * shadeFace(f));
 };
 
 // ---- the rod in your hand: where it points (radians off upright, toward the middle of the screen) and how much it
@@ -65457,7 +65633,8 @@ const SPARSE_PARCEL_SHELF = (x, y, hl, c, s) => ({ ...ROOM_MODEL(x, y, (vx, vy) 
   }
 }), box: boxAt(x, y, c, s, hl, .3, 0, 1.9), radius: hl + .3, parcelShelf: true });
 const SPARSE_CAGE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
-  drawBox(boxAt(vx, vy, 1, 0, .45, .35, .1, 1.5), (i, t, L) => { const f = HIT.face, a = f <= 2 ? HIT.v : HIT.u; if (f !== 6 && f !== 5 && Math.abs(fract(a * 4) - .5) < .45 && Math.abs(fract(HIT.w * 4) - .5) < .45) return false; BG[i] = C(GRAY, 2.4 + L * .3); return set(i, ' ', 0), true; });
+  for (const z of [.14, .8, 1.48]) { for (const e of [-1, 1]) { cord(vx - .45, vy + e * .35, z, vx + .45, vy + e * .35, z, .014, GRAY, 1.6); cord(vx + e * .45, vy - .35, z, vx + e * .45, vy + .35, z, .014, GRAY, 1.6); } } // the hoops
+  for (let k = -2; k <= 2; k++) for (const e of [-1, 1]) { cord(vx + k * .225, vy + e * .35, .1, vx + k * .225, vy + e * .35, 1.5, .01, GRAY, 1.3); if (Math.abs(k) < 2) cord(vx + e * .45, vy + k * .175, .1, vx + e * .45, vy + k * .175, 1.5, .01, GRAY, 1.3); } // the bars
   for (const [u, v, h] of [[-.2, -.15, .45], [.18, -.1, .3], [-.15, .15, .35], [.2, .17, .5]]) drawBox(boxAt(vx + u, vy + v, 1, 0, .16, .14, .12, .12 + h), SPARSE_FILL(BRICK, 1.2));
   for (const e of [-1, 1]) for (const g of [-1, 1]) drum(vx + e * .38, vy + g * .28, .045, 0, .1, SPARSE_FILL(GRAY, .4));
 }, [.47, .37, 1.5]);

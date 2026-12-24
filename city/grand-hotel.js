@@ -101,11 +101,14 @@ ROOM_DEFS.hotelSuite = { grid: boxRoom(9, 7), light: 1, floor: 'royal', ceil: 'p
 
 ROOM_DEFS.grandhotelheist = { grid: hotelGalleryGrid(), light: 0.22, height: 3.8, floor: 'concrete', ceil: 'dark', fx: museumTorchFx,
   wall: (i, u, uStep, z, d, mx, my, L) => {
-    if (z > 3.55) return set(i, '=', C(YEL, L)), true;
-    if (z < 0.65) { BG[i] = C(BRICK, 0.6); return set(i, z < 0.12 ? '=' : '#', C(GRAY, L * 0.5)), true; }
-    const bay = fract(u / 3.2), fz = fract(z / 2.6);
-    if (bay > 0.18 && bay < 0.82 && fz > 0.18 && fz < 0.82) { BG[i] = C(GRAY, 1); return set(i, ':', C(GRAY, L * 0.4)), true; }
-    return false;
+    const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+    if (z > 3.45) return solidCell(i, YEL, 2.2 + L * .5 + (z > 3.7 ? .8 : z > 3.6 ? -1 : fp < .08 && fract(au / .2) < .5 ? .8 : 0)); // the gilt cornice
+    if (z < .65) return solidCell(i, BRICK, z > .58 ? 2 + L * .4 : 1 + L * .25 - Math.max(coveGroove(au, .8, .04, fp), z < .1 ? .8 : 0) * .8); // the dado
+    // tall silk panels in a raised frame, damask on them close to
+    const a = Math.abs(fract(au / 3.2) - .5) * 3.2, b = Math.abs(z - 2.05), e = Math.min(1.25 - a, 1.2 - b);
+    if (e > 0 && e < .07) return solidCell(i, YEL, 1.4 + L * .45 + (z > 2.05 ? .6 : 0));
+    if (e >= .07) return solidCell(i, GREEN, .8 + L * .25 + (fp < .05 && Math.abs(fract(au / .4) - .5) + Math.abs(fract(z / .5) - .5) < .2 ? .8 : 0));
+    return solidCell(i, STONE, 1 + L * .3);
   },
   props: r => {
     const p = [

@@ -198,7 +198,8 @@ const SPARSE_PARCEL_SHELF = (x, y, hl, c, s) => ({ ...ROOM_MODEL(x, y, (vx, vy) 
   }
 }), box: boxAt(x, y, c, s, hl, .3, 0, 1.9), radius: hl + .3, parcelShelf: true });
 const SPARSE_CAGE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
-  drawBox(boxAt(vx, vy, 1, 0, .45, .35, .1, 1.5), (i, t, L) => { const f = HIT.face, a = f <= 2 ? HIT.v : HIT.u; if (f !== 6 && f !== 5 && Math.abs(fract(a * 4) - .5) < .45 && Math.abs(fract(HIT.w * 4) - .5) < .45) return false; BG[i] = C(GRAY, 2.4 + L * .3); return set(i, ' ', 0), true; });
+  for (const z of [.14, .8, 1.48]) { for (const e of [-1, 1]) { cord(vx - .45, vy + e * .35, z, vx + .45, vy + e * .35, z, .014, GRAY, 1.6); cord(vx + e * .45, vy - .35, z, vx + e * .45, vy + .35, z, .014, GRAY, 1.6); } } // the hoops
+  for (let k = -2; k <= 2; k++) for (const e of [-1, 1]) { cord(vx + k * .225, vy + e * .35, .1, vx + k * .225, vy + e * .35, 1.5, .01, GRAY, 1.3); if (Math.abs(k) < 2) cord(vx + e * .45, vy + k * .175, .1, vx + e * .45, vy + k * .175, 1.5, .01, GRAY, 1.3); } // the bars
   for (const [u, v, h] of [[-.2, -.15, .45], [.18, -.1, .3], [-.15, .15, .35], [.2, .17, .5]]) drawBox(boxAt(vx + u, vy + v, 1, 0, .16, .14, .12, .12 + h), SPARSE_FILL(BRICK, 1.2));
   for (const e of [-1, 1]) for (const g of [-1, 1]) drum(vx + e * .38, vy + g * .28, .045, 0, .1, SPARSE_FILL(GRAY, .4));
 }, [.47, .37, 1.5]);

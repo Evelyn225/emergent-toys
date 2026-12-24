@@ -172,6 +172,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   wall glazed doors (`r.shopDoors`), and `roomWall` shows the street through them (`shopDoorGlass`). A room with an entrance
   of its own sets `def.doorWall`, or goes in `SHOP_DOOR_OWN`; the frame's colour is in `SHOP_DOOR_LOOK`. The models still
   needing work are listed at the end of `city/3D-MODELS-TODO.md`: tick one there when you take it.
+- **Painted room walls (Claude):** `solidCell(i, base, level)` and `brickCell(...)` in `city/rooms.js` paint one solid cell and
+  brickwork. Use them, with `coveGroove` for joints, in place of typed characters; `test/browser/city-solid-rooms.browser.test.cjs`
+  holds the reworked rooms to 3% typed cells.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
