@@ -175,6 +175,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **Painted room walls (Claude):** `solidCell(i, base, level)` and `brickCell(...)` in `city/rooms.js` paint one solid cell and
   brickwork. Use them, with `coveGroove` for joints, in place of typed characters; `test/browser/city-solid-rooms.browser.test.cjs`
   holds the reworked rooms to 3% typed cells.
+- **Aircraft, van, el stairs:** wings and fins are `craftPlate` (`aircraft-render.js`), anything with turning blades uses `bladeShade`, and what's behind a helicopter's glass is `HELI_INSIDE` / `HELI_PILOT`. A van's panels and doors are `vanShade` (`vehicle-parts.js`), painted on its body and its load space alike.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

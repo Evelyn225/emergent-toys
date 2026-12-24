@@ -98,10 +98,12 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
       freight lobby, airport terminal, skate shop graffiti, portable toilet, the Grand Hotel's heist gallery, the Belle
       lobby's lift gate, the stock exchange's marble. Done, and the tower lobby's walls. New painted walls: use `solidCell`
       and `brickCell` (`rooms.js`). Still typed: the lighthouse ground floor, the walk-up, the sea outside the lamp room.
-- [ ] **Aircraft** (`aircraft-render.js`): helicopter canopy has no frame or cockpit; plain rectangular tail fins; the
-      propeller plane has no visible blades.
-- [ ] **Van** (`car_van`): blank sides and back; no rear doors, windows or handles.
-- [ ] **El stairs** (`drawElStairs`): handrails are rows of `////`. Check PR #548 first, it changes how thin parts draw.
+- [x] **Aircraft** (`aircraft-render.js`): helicopter canopy has no frame or cockpit; plain rectangular tail fins; the
+      propeller plane has no visible blades. Done: framed canopy with seats, panel and pilot; swept, tapered wings and
+      fins (`craftPlate`); real blades on the propeller and rotors (`bladeShade`).
+- [x] **Van** (`car_van`): blank sides and back; no rear doors, windows or handles. Done (`vanShade`): two back doors
+      with windows, a sliding door on the right, pressed side panels.
+- [x] **El stairs** (`drawElStairs`): handrails are rows of `////`. Done: solid rails with uprights, a turnstile cabinet.
 - [ ] **Flat pictures that turn to face you**: race posts and banner (`race-ui.js`), speed cameras (`speed-camera-ui.js`),
       dropped items (`goods-ui.js` `drawDropped`), items other players hold (`net.js`).
 - [ ] **Green hanging lamps** (`restaurant-lamps.js`): one lamp in most shops and restaurants; needs a few variants.
