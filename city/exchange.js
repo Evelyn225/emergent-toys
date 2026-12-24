@@ -44,24 +44,38 @@ function exchangeWall(i, su, uStep, z, d, mx, my, L) {
     BG[i] = C(GRAY, 0.5);
     return set(i, tickerGlyph(tk, q, z, 2.65, 0.25, 0.18, uStep, d), C(YEL, 14)), true;
   }
-  if (my === 0 && z > 1.1 && z < 2.45 && u > 2 && u < EXCH_W - 2) { // the big board: a row a company, price and change
+  const fp = Math.max(uStep, d / projY);
+  if (my === 0 && z > 1.05 && z < 2.5 && u > 1.95 && u < EXCH_W - 1.95) { // the big board: two columns, a company to a row, price and change
+    if (z < 1.1 || z > 2.45 || u < 2 || u > EXCH_W - 2) return solidCell(i, YEL, 3 + L * .3);
     BG[i] = C(GRAY, 0.4);
-    const k = Math.floor((2.45 - z) / (1.35 / STOCKS.length)), s = STOCKS[k], zr = 2.45 - (k + 0.5) * 1.35 / STOCKS.length;
+    const rows = Math.ceil(STOCKS.length / 2), H = 1.35 / rows, right = u > EXCH_W / 2 ? 1 : 0, k = Math.floor((2.45 - z) / H), s = STOCKS[k + right * rows], zr = 2.45 - (k + 0.5) * H;
     if (!s) return set(i, ' ', 0), true;
-    const ch = pctChange(s), up = ch >= 0, row = `${s.sym}  ${s.price.toFixed(2).padStart(7)}  ${up ? '+' : ''}${ch.toFixed(1)}%  ${up ? '^' : 'v'}`;
-    if (wallText(i, su, uStep, z, d, row, EXCH_W / 2 * Math.sign(su), zr, 0.32, 1.35 / STOCKS.length * 0.8, C(up ? GREEN : RED, 15), C(GRAY, 0.4))) return true;
+    const ch = pctChange(s), up = ch >= 0, row = `${s.sym} ${s.price.toFixed(2).padStart(6)} ${up ? '+' : ''}${ch.toFixed(1)}%`;
+    if (wallText(i, su, uStep, z, d, row, (right ? 14 : 6) * (Math.sign(su) || 1), zr, .38, H * .78, C(up ? GREEN : RED, 15), C(GRAY, 0.4))) return true;
     return set(i, ' ', 0), true;
   }
-  if (z < 1) { BG[i] = C(BRICK, 1 + L * 0.1); return set(i, fract(u * 1.5) < 0.05 ? '|' : ' ', C(BRICK, L * 0.7)), true; } // wood panelling
-  BG[i] = C(WHITE, 1.5 + L * 0.1); // marble, veined
-  return set(i, noise(u * 2, z * 3, 1502) > 0.7 ? '~' : ' ', C(GRAY, L * 0.5)), true;
+  if (z < 1) return solidCell(i, BRICK, z > .93 ? 3 + L * .3 : 1.8 + L * .22 - Math.max(coveGroove(u, .67, .03, fp), z < .1 ? 1 : 0)); // wood panelling
+  // marble slabs, a grey vein wandering through each
+  const slab = Math.floor(u / 2), vein = Math.abs(noise(u * 1.3 + slab * 9, z * 1.7, 1502) - .5), pilaster = Math.abs(fract(u / 4) - .5) > .44;
+  return solidCell(i, pilaster ? STONE : WHITE, (pilaster ? 4 : 3.2) + L * .3 - (fp < .1 && !pilaster && vein < .022 ? 1.6 : vein < .05 && !pilaster ? .7 : 0) - coveGroove(u, 2, .025, fp) - (z > 2.75 && z < 2.82 ? 1 : 0));
 }
+// a trading desk's two screens, back to back with another two: a price chart ticking along on each
+const exchangeScreens = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
+  for (const e of [-1, 1]) {
+    BXD(vx + e * .38, vy, .05, .05, .75, .9, solid(GRAY));
+    BXD(vx + e * .38, vy, .33, .04, .86, 1.28, (i, t, L) => {
+      const f = HIT.face, q = HIT.u / .3, w = (HIT.w - 1.07) / .18; if (f !== 3 && f !== 4 || Math.abs(q) > 1 || Math.abs(w) > 1) return solidCell(i, GRAY, 1.6 + L * .2);
+      const col = Math.floor((q * (f === 3 ? -1 : 1) + 1) * 6), at = col + Math.floor(T * .8) + e * 40 + Math.floor(x * 9), a = hash(at, 1, 1504) * 1.2 - .6, b = hash(at + 1, 1, 1504) * 1.2 - .6;
+      return w > Math.min(a, b) - .1 && w < Math.max(a, b) + .1 ? solidCell(i, b > a ? GREEN : RED, 11) : solidCell(i, BLUE, 1); // up a green bar, down a red one
+    });
+  }
+});
 ROOM_DEFS.exchange = { grid: boxRoom(EXCH_W, EXCH_H), light: 0.9, height: 3.2, floor: 'marble', ceil: 'strip', wall: exchangeWall, keeper: [10, 4.4],
   props: r => {
     const p = [...counterBox(10, 5, 1.8, 1.05), standing(10, 4.4, BLUE)];
     for (const [x, y] of [[4, 8], [16, 8], [6, 11], [14, 11]]) { // trading desks: screens glowing green and red
       p.push(BX(x, y, 0.9, 0.4, 0, 0.75, solid(BRICK, { top: '=' })));
-      p.push({ ...SP(x, y, 1.2, 0.35, ['[^^][vv]'], (c, row, L) => C(c === '^' ? GREEN : c === 'v' ? RED : GRAY, 14), 0.75), tick: s => { s.art = [fract(T * 0.7 + x) < 0.5 ? '[^v][v^]' : '[^^][vv]']; } });
+      p.push(exchangeScreens(x, y));
     }
     for (let k = 0; k < 8; k++) { // traders, pacing about, phones to their ears
       const x0 = 3 + (k * 2.1) % 14, y0 = 7 + (k % 3) * 2, sp = 0.2 + (k % 3) * 0.1;

@@ -4,68 +4,94 @@
 // and whatever you've caught swinging off the end of the line.
 
 // ---- the hut and its clutter (solids: props.js)
-const hutWall = (i, f, L, k = 1) => { BG[i] = C(CYAN, (1 + L * 0.24) * shadeFace(f) * k); };
+const hutCell = (i, base, k) => solidCell(i, base, k);
+const hutLamp = () => Math.max(night, overcast * 0.6);
+// weathered clapboard: each board a little paler or darker than the next, a shadow under its lap
+function hutBoards(i, f, along, w, t, L) {
+  const fp = t / projX, n = Math.floor(w * 30), k = hash(n, Math.floor(along * 5 + f * 7), 1601);
+  return hutCell(i, CYAN, (1.6 + L * .26) * shadeFace(f) * (k > .85 ? 1.25 : .88 + k * .18) - coveGroove(w, 1 / 30, .006, fp) * 1.5);
+}
+const hutBuoy = (i, a, b, r, L) => hutCell(i, Math.abs(b) < r * .3 ? WHITE : RED, (2.6 + L * .45) * (1 - .35 * (a / r + .4 - b / r) * .6)); // a round float, banded
+// what hangs from the rail in the hatch, and what stands on the shelf: 0 where there's nothing
+function hutTackle(u, w) {
+  const n = Math.floor(u / .026), a = (fract(u / .026) - .5) * .026, k = hash(n, 5, 1608), col = [YEL, RED, GREEN, ORANGE][k * 4 | 0], b = w - .176 + k * .008;
+  if (Math.abs(w - .2) < .0022) return [GRAY, 7]; // the rail
+  if ((a / .0075) ** 2 + (b / .013) ** 2 < 1) return b > .004 ? [WHITE, 9] : [col, 9]; // a lure, its pale head up
+  if (Math.abs(a) < .0018 && w > .176 && w < .2) return [GRAY, 4];
+  if (w > .108 && w < .134 && Math.abs(a) < .0095) return w > .129 ? [GRAY, 7] : [k > .5 ? RED : BLUE, 5]; // tins of bait
+  return 0;
+}
 SOLID_SHADE.fishhut = o => (i, t, L) => {
-  const f = HIT.face, w = HIT.w, u = HIT.u, v = HIT.v, glow = Math.max(night, overcast * 0.6), open = hutOpen();
-  if (f === 5 || f === 6) { BG[i] = C(BRICK, 1); return set(i, ' ', 0), true; }
-  const along = f >= 3 ? u : v, half = f >= 3 ? o.hl : o.hw;
-  const board = hash(Math.floor(w * 30), Math.floor(along * 5 + f * 7), 1601), worn = board > 0.85; // board by board, some weathered paler
-  hutWall(i, f, L, worn ? 1.25 : 0.88 + board * 0.18);
-  if (half - Math.abs(along) < 0.014) { BG[i] = C(WHITE, (1.4 + L * 0.4) * shadeFace(f)); return set(i, '|', C(GRAY, L * 0.6)), true; } // corner boards
-  const clap = () => set(i, fract(w * 30) < 0.2 ? '_' : ' ', C(worn ? WHITE : BLUE, L * 0.75));
+  const f = HIT.face, w = HIT.w, u = HIT.u, v = HIT.v, glow = hutLamp(), open = hutOpen(), fp = t / projX;
+  if (f === 5 || f === 6) return hutCell(i, BRICK, 1);
+  const along = f >= 3 ? u : v, half = f >= 3 ? o.hl : o.hw, white = (2.2 + L * .4) * shadeFace(f);
+  if (half - Math.abs(along) < 0.014) return hutCell(i, WHITE, white); // corner boards
   if(f===4&&w>.232&&w<.264&&Math.abs(u)<.39)return drawHutSign(o,i,t,L,'FRIDAY FISH-OFF',.232,.264,.39,o.y-o.hw);
-  if (f === 4) { // the front, on the promenade: the hatch with him behind it, its flap propped up over it, the door, a life ring
+  if (w < .018) return hutCell(i, GRAY, 1.2 + L * .1); // the footing
+  if (f === 4) { // the front, on the promenade: the hatch with him behind it, the door, a life ring, floats on a string
     const hu = u - FISH_HUT.hatch;
-    if (Math.abs(hu) < 0.11 && w > 0.205 && w < 0.228 && open) { BG[i] = C(fract(u * 18) < 0.5 ? RED : WHITE, 1.4 + L * 0.4); return set(i, '=', C(GRAY, L * 0.5)), true; } // the flap
-    if (Math.abs(hu) < 0.1 && w > 0.095 && w < 0.205) {
-      if (!open) { BG[i] = C(BRICK, 1.2 + L * 0.28); return set(i, Math.abs(hu) < 0.008 && Math.abs(w - 0.15) < 0.01 ? 'o' : fract(u * 30) < 0.15 ? '|' : ' ', C(Math.abs(hu) < 0.008 ? YEL : BRICK, L * 0.8)), true; } // shuttered
-      if (w < 0.108) { BG[i] = C(BRICK, 1.4 + L * 0.3); return set(i, '=', C(WARM, L * 0.9)), true; } // the counter
+    if (Math.abs(hu) < 0.112 && w > 0.086 && w < 0.215) {
+      if (Math.abs(hu) > .1 || w > .205 || w < .095) return hutCell(i, WHITE, white); // its frame
+      if (!open) return Math.hypot(hu, w - .15) < .008 ? hutCell(i, YEL, 7) : hutCell(i, BRICK, 2 + L * .28 - Math.max(coveGroove(u, .033, .004, fp), Math.abs(hu) < .003 ? 1 : 0) * 1.4); // shuttered
       if (ZB[i] >= 0 && ZB[i] < t + 2 * o.hw) { BG[i] = BG_UNSET; return false; } // him, inside
-      BG[i] = C(GRAY, 0.5 + glow * 1.5); // in the dark behind him: lures hanging off a rail, tins of bait on a shelf
-      const lure = w > 0.17 && fract(u * 28) < 0.3;
-      return set(i, lure ? 'jJ?'[Math.floor(u * 28) & 1 ? 1 : 0] : w < 0.13 && fract(u * 16) < 0.5 ? 'o' : ' ', C(lure ? [YEL, RED, GREEN][Math.abs(Math.floor(u * 28)) % 3] : WARM, Math.max(5, L * 0.6 + glow * 6))), true;
+      const thing = hutTackle(u, w); // behind him: lures hanging off a rail, tins of bait on a shelf
+      return thing ? hutCell(i, thing[0], thing[1] * (.55 + L * .03 + glow * .35)) : hutCell(i, glow > .3 ? WARM : BRICK, .9 + glow * 1.6);
     }
-    if (u > 0.17 && u < 0.3 && w < 0.21) { // the door: tarred planks, a porthole window, the latch
-      BG[i] = C(BRICK, 1.1 + L * 0.25);
-      if (u < 0.182 || u > 0.288 || w > 0.198) return set(i, '|', C(WHITE, L * 0.7)), true;
-      if (Math.hypot((u - 0.235) * 1.6, w - 0.16) < 0.026) { BG[i] = glow > 0.3 && open ? C(WARM, 2 + glow * 4) : C(CYAN, 0.8 + L * 0.12); return set(i, ' ', 0), true; }
-      if (Math.abs(u - 0.195) < 0.008 && Math.abs(w - 0.1) < 0.01) return set(i, 'o', C(YEL, Math.max(L, 9))), true;
-      return set(i, fract(u * 60) < 0.18 ? '|' : ' ', C(BRICK, L * 0.6)), true;
+    if (u > 0.17 && u < 0.3 && w < 0.21) { // the door: tarred planks on two ledges, a porthole, the latch
+      if (u < 0.18 || u > 0.29 || w > 0.2) return hutCell(i, WHITE, white);
+      const r = Math.hypot(u - .235, w - .16);
+      if (r < .022) return glow > 0.3 && open ? hutCell(i, WARM, 4 + glow * 6) : hutCell(i, CYAN, 2 + L * .2 + (u - w > .078 ? 1.5 : 0));
+      if (r < .03) return hutCell(i, YEL, 3 + L * .4);
+      if (Math.hypot(u - .192, w - .1) < .007) return hutCell(i, YEL, 5 + L * .4);
+      return hutCell(i, BRICK, 1.8 + L * .28 + (Math.abs(w - .05) < .008 || Math.abs(w - .125) < .006 ? .9 : -coveGroove(u, .0165, .0025, fp) * 1.1));
     }
-    const rd = Math.hypot((u + 0.3) * 1.15, w - 0.15); // the life ring, red and white quarters
-    if (Math.abs(rd - 0.03) < 0.012) { const q = Math.floor((Math.atan2(w - 0.15, u + 0.3) + TAU) / (TAU / 8)) & 1; BG[i] = C(q ? RED : WHITE, 1.5 + L * 0.4); return set(i, 'O', C(q ? WHITE : RED, L)), true; }
-    if (Math.abs(u - 0.37) < 0.016 && Math.abs(w - 0.19) < 0.013 || Math.abs(u - 0.36) < 0.016 && Math.abs(w - 0.15) < 0.013) { BG[i] = C(w > 0.17 ? ORANGE : RED, 1.5 + L * 0.4); return set(i, '@', C(WHITE, L * 0.9)), true; } // floats on a string
-    if (Math.abs(u - 0.365) < 0.004 && w > 0.13 && w < 0.24) return set(i, '|', C(WARM, L * 0.7)), true;
-    return clap(), true;
+    const a = u + .3, b = w - .15, rd = Math.hypot(a, b); // the life ring, red and white quarters
+    if (Math.abs(rd - 0.032) < 0.012) return hutCell(i, Math.floor((Math.atan2(b, a) / TAU + 1.0625) * 8) & 1 ? RED : WHITE, 3 + L * .45 + (rd > .034 ? 0 : .8));
+    for (const [cu, cw, r, col] of [[.36, .195, .017, ORANGE], [.367, .158, .015, RED], [.358, .124, .014, YEL]]) { const q = Math.hypot(u - cu, w - cw); if (q < r) return hutCell(i, col, 3.6 + L * .4 - (u - cu + cw - w) / r * .9); }
+    if (Math.abs(u - .362) < Math.max(.0025, fp * .4) && w > .11 && w < .228) return hutCell(i, WARM, 3 + L * .3);
+    return hutBoards(i, f, u, w, t, L);
   }
   if (f === 3) { // the back, to the sea: a net hung over it in a swag, cork floats along its rope, two big buoys
-    const top = 0.24, bottom = 0.075 + 0.1 * (1 - (u / 0.38) ** 2), r = Math.hypot(Math.abs(u) - 0.25, (w - 0.08) * 1.1);
-    if (r < 0.03) { BG[i] = C(fract(w * 55) < 0.5 ? RED : WHITE, 1.5 + L * 0.4); return set(i, '@', C(GRAY, L * 0.5)), true; }
-    if (Math.abs(u) < 0.38 && Math.abs(w - top) < 0.008) return set(i, fract(u * 16) < 0.3 ? 'o' : '-', C(fract(u * 16) < 0.3 ? ORANGE : WARM, Math.max(L, 8))), true;
-    if (Math.abs(u) < 0.38 && w < top && w > bottom) {
-      const m1 = fract((u + w) * 42), m2 = fract((u - w) * 42);
-      if (m1 < 0.2 || m2 < 0.2) return set(i, m1 < 0.2 && m2 < 0.2 ? 'x' : m1 < 0.2 ? '/' : '\\', C(GREEN, Math.max(L * 0.9, 6))), true;
+    const top = 0.24, bottom = 0.075 + 0.1 * (1 - (u / 0.38) ** 2), a = Math.abs(u) - .25, b = w - .08;
+    if (Math.hypot(a, b) < .03) return hutBuoy(i, a, b, .03, L);
+    if (Math.abs(u) < .38) {
+      const cork = Math.hypot((fract(u * 14) - .5) / 14, w - top) < .011; if (cork) return hutCell(i, ORANGE, 4 + L * .4);
+      if (Math.abs(w - top) < Math.max(.003, fp * .5)) return hutCell(i, WARM, 4 + L * .3);
+      if (w < top && w > bottom && hutMesh(u, w, fp) > .5) return hutCell(i, GREEN, 3 + L * .3);
+      if (w < top && w > bottom && fp > .012) return hutCell(i, GREEN, (1 + L * .22) * shadeFace(f)); // (too far off for its strands: a green haze over the boards)
     }
-    return clap(), true;
+    return hutBoards(i, f, u, w, t, L);
   }
   // the ends: a window each (lit at night when he's in), oars racked on the west end, rods leaning on the east
-  if (Math.abs(v) < 0.08 && Math.abs(w - 0.15) < 0.045) {
-    if (Math.abs(v) > 0.07 || Math.abs(w - 0.15) > 0.037 || Math.abs(v) < 0.005) return set(i, '+', C(WHITE, L * 0.9)), true;
-    BG[i] = glow > 0.3 && open ? C(WARM, 2 + glow * 5) : C(CYAN, 0.8 + L * 0.12);
-    return set(i, glow > 0.3 ? ' ' : hash(Math.floor(v * 50), Math.floor(w * 60), 1603) > 0.9 ? '/' : ' ', C(WHITE, 12)), true;
+  if (Math.abs(v) < 0.088 && Math.abs(w - 0.15) < 0.053) {
+    const a = Math.abs(v), b = Math.abs(w - .15);
+    if (a > .076 || b > .042 || a < .004 || b < .003) return hutCell(i, WHITE, white);
+    return glow > 0.3 && open ? hutCell(i, WARM, 4 + glow * 6) : hutCell(i, CYAN, 2 + L * .16 + (Math.abs(fract((v + w) * 9) - .5) < .12 ? 1.6 : 0));
   }
-  if (f === 2 && w > 0.215 && w < 0.24 && Math.abs(v) < 0.24) return set(i, Math.abs(v) > 0.2 ? '#' : '=', C(BRICK, Math.max(L, 7))), true; // an oar on two hooks
-  if (f === 1) for (const [v0, lean, col] of [[0.14, 0.32, YEL], [0.19, 0.22, BLUE]]) if (Math.abs(v - v0 + w * lean) < 0.006 && w < 0.27) return set(i, '/', C(col, Math.max(L, 8))), true;
-  return clap(), true;
+  if (Math.abs(v) < .1 && w > .085 && w < .097) return hutCell(i, WHITE, white * .8); // the sill
+  if (f === 2) for (const cw of [.222, .24]) { // two oars on hooks
+    const blade = v * (cw > .23 ? 1 : -1) > .15; if (Math.abs(w - cw) < (blade ? .008 : .003) && Math.abs(v) < .24) return hutCell(i, blade ? RED : WARM, 3.6 + L * .4);
+    if (Math.abs(Math.abs(v) - .1) < .004 && Math.abs(w - cw + .005) < .006) return hutCell(i, GRAY, 1);
+  }
+  if (f === 1) for (const [v0, lean, col] of [[0.14, 0.12, YEL], [0.19, 0.08, BLUE]]) {
+    const a = v - v0 + w * lean; if (Math.abs(a) < Math.max(.0035, fp * .5) && w < 0.26) return hutCell(i, w < .07 ? BRICK : col, 4 + L * .4);
+    if (Math.hypot(a - .011, w - .075) < .011) return hutCell(i, GRAY, 3 + L * .4); // its reel
+  }
+  return hutBoards(i, f, v, w, t, L);
 };
+// a net's diamond mesh: 1 on a strand
+const hutMesh = (u, w, fp) => Math.max(coveGroove(u + w, .034, .004, fp), coveGroove(u - w, .034, .004, fp));
 // the roof: corrugated tin, gone rusty in places; the gables boarded
 SOLID_SHADE.hutroof = o => (i, t, L) => {
-  const f = HIT.face, u = HIT.u, rust = noise(u * 7, o.k * 1.7 + HIT.v * 3, 1605) > 0.6;
-  if (f === 1 || f === 2) { hutWall(i, f, L); return set(i, o.k === 4 ? '^' : '-', C(WHITE, L * 0.6)), true; }
-  BG[i] = C(rust ? BRICK : RED, (f === 5 ? 1.3 : 1) + L * 0.26);
-  if (f === 6) return set(i, ' ', 0), true;
-  return set(i, f === 5 ? (o.k === 4 ? '=' : '_') : fract(u * 40) < 0.35 ? '|' : ' ', C(rust ? ORANGE : RED, L * 0.75)), true;
+  const f = HIT.face, u = HIT.u, fp = t / projX, rust = noise(u * 7, o.k * 1.7 + HIT.v * 3, 1605);
+  if (f === 1 || f === 2) return hutBoards(i, f, HIT.v, HIT.w, t, L);
+  if (f === 6) return hutCell(i, BRICK, .8);
+  const rib = fp < .012 ? Math.sin(u * TAU / .032) * .7 : 0; // the corrugations, crest and trough
+  return hutCell(i, rust > .62 ? ORANGE : RED, ((f === 5 ? 2.3 : 1.8) + L * .3 + rib) * (rust > .62 ? .75 : 1) - (o.k === 0 && f !== 5 && HIT.w < o.z0 + .005 ? 1 : 0) + (o.k === 4 && f === 5 ? 1 : 0));
 };
+// the hatch's awning, striped, propped out over the counter (three slices, each lower and further out), and the counter
+SOLID_SHADE.hutawning = o => (i, t, L) => hutCell(i, HIT.face === 6 ? GRAY : fract((HIT.u + .12) / .04) < .5 ? RED : WHITE, HIT.face === 6 ? 1 : (2.8 + L * .42) * shadeFace(HIT.face));
+SOLID_SHADE.hutcounter = o => (i, t, L) => hutCell(i, WARM, (2.6 + L * .36) * shadeFace(HIT.face));
 // the sign along the ridge, readable from the road and the sea: BAIT & TACKLE between two painted fish
 const HUT_WORD = 'BAIT & TACKLE';
 function drawHutSign(o,i,t,L,word=HUT_WORD,z0=o.z0,z1=o.z1,hl=o.hl,signY=o.y) {
@@ -88,49 +114,48 @@ function drawHutSign(o,i,t,L,word=HUT_WORD,z0=o.z0,z1=o.z1,hl=o.hl,signY=o.y) {
 SOLID_SHADE.hutsign = o => (i,t,L) => drawHutSign(o,i,t,L);
 // a net hung out to dry between two posts: see-through mesh, sagging in scallops from its rope, cork floats along the top
 SOLID_SHADE.netrack = o => (i, t, L) => {
-  const f = HIT.face, u = HIT.u, w = HIT.w;
-  if (Math.abs(u) > o.hl - 0.012 || f === 1 || f === 2) { BG[i] = C(BRICK, 1.1 + L * 0.25); return set(i, '|', C(WARM, L * 0.8)), true; } // the posts
-  if (w > 0.232 || f === 5) return set(i, fract(u * 14) < 0.28 ? 'o' : '-', C(fract(u * 14) < 0.28 ? ORANGE : WARM, Math.max(L, 8))), true;
+  const f = HIT.face, u = HIT.u, w = HIT.w, fp = t / projX;
+  if (Math.abs(u) > o.hl - 0.012 || f === 1 || f === 2) return hutCell(i, BRICK, 2 + L * .3); // the posts
+  if (Math.hypot((fract(u * 14) - .5) / 14, w - .238) < .011) return hutCell(i, ORANGE, 4 + L * .4);
+  if (Math.abs(w - .238) < Math.max(.003, fp * .5) || f === 5) return hutCell(i, WARM, 4 + L * .3); // the rope
   const s = fract((u + o.hl) / (2 * o.hl) * 3), bottom = 0.03 + 0.07 * (1 - 4 * s * (1 - s)); // (lower in the middle of each span)
-  if (w < bottom) return false;
-  const m1 = fract((u + w) * 40), m2 = fract((u - w) * 40);
-  if (m1 < 0.2 || m2 < 0.2) return set(i, m1 < 0.2 && m2 < 0.2 ? 'x' : m1 < 0.2 ? '/' : '\\', C(GREEN, Math.max(L * 0.9, 6))), true;
-  return hash(Math.floor(u * 70), Math.floor(w * 70), 1607) > 0.985 ? (set(i, '~', C(GREEN, L)), true) : false; // (a strand of weed caught in it)
+  if (w < bottom || w > .238) return false;
+  if (hash(Math.floor(u * 40), Math.floor(w * 40), 1607) > 0.985) return hutCell(i, GREEN, 2); // (a strand of weed caught in it)
+  return hutMesh(u, w, Math.min(fp, .004)) > .5 ? hutCell(i, GREEN, 4 + L * .35) : false;
 };
 // lobster pots: wooden slats over a dark netted inside, rope mesh across the ends, a round entrance in the middle of each
 SOLID_SHADE.lobsterpot = o => (i, t, L) => {
-  const f = HIT.face, u = HIT.u, w = HIT.w - o.base;
+  const f = HIT.face, u = HIT.u, w = HIT.w - o.base, fp = t / projX;
+  if (f === 6) return hutCell(i, GRAY, .6);
   if (f === 1 || f === 2) {
-    BG[i] = C(GRAY, 0.6);
-    if (o.k === 1 && Math.hypot(HIT.v / 0.03, (w - 0.045) / 0.012) < 1) return set(i, 'O', C(WARM, L)), true; // the way in
-    return set(i, fract((HIT.v + w) * 60) < 0.25 || fract((HIT.v - w) * 60) < 0.25 ? 'x' : ' ', C(GREEN, L * 0.8)), true;
+    const r = Math.hypot(HIT.v, w - .034);
+    if (r < .012) return hutCell(i, GRAY, .3); if (r < .018) return hutCell(i, WARM, 4 + L * .35); // the way in, its hoop
+    return hutMesh(HIT.v, w, fp) > .4 ? hutCell(i, GREEN, 2.6 + L * .25) : hutCell(i, GRAY, .7);
   }
-  if (f === 6) return set(i, ' ', 0), true;
-  if (fract(u * 22) < 0.4) { BG[i] = C(GRAY, 0.6); return set(i, ' ', 0), true; } // between the slats, the dark inside
-  BG[i] = C(WARM, (f === 5 ? 1.5 : 1.15) * (1 + L * 0.2) * shadeFace(f));
-  return set(i, o.k === 0 && w < 0.008 ? '=' : f === 5 ? '=' : '|', C(BRICK, L * 0.8)), true;
+  if (o.k === 0 && w < 0.007 || Math.abs(Math.abs(u) - .092) < .008) return hutCell(i, BRICK, (2.4 + L * .3) * shadeFace(f)); // the base, a hoop at each end
+  if (fract(u * 22) < 0.4) return hutCell(i, GRAY, .7); // between the slats, the dark inside
+  return hutCell(i, WARM, (f === 5 ? 2.4 : 1.9) + L * .3 * shadeFace(f));
 };
-SOLID_SHADE.potbuoy = () => (i, t, L) => { BG[i] = C(fract(HIT.w * 90) < 0.5 ? RED : WHITE, 1.4 + L * 0.35); return set(i, HIT.face === 5 ? '|' : 'o', C(GRAY, L * 0.6)), true; };
+SOLID_SHADE.potbuoy = () => (i, t, L) => hutCell(i, fract(HIT.w * 60) < 0.5 ? RED : WHITE, (2.6 + L * .4) * shadeFace(HIT.face));
 // a barrel at the corner: staves and three iron hoops, rainwater in the top
 SOLID_SHADE.barrel = o => (i, t, L) => {
-  const f = HIT.face, w = HIT.w, hoop = [0.015, 0.058, 0.1].some(z => Math.abs(w - z) < 0.006);
-  if (f === 5) { BG[i] = C(BLUE, 1 + L * 0.2); return set(i, fract(T * 0.5 + HIT.u * 9) < 0.3 ? '~' : ' ', C(CYAN, L * 0.6)), true; }
-  BG[i] = C(BRICK, (1.15 + L * 0.3) * shadeFace(f) * (1 - Math.abs((f >= 3 ? HIT.u : HIT.v) / 0.048) * 0.25)); // (darker round the sides: it's round)
-  return set(i, hoop ? '=' : fract((f >= 3 ? HIT.u : HIT.v) * 60) < 0.2 ? '|' : ' ', C(hoop ? GRAY : BRICK, L * (hoop ? 1 : 0.8))), true;
+  const f = HIT.face, w = HIT.w, a = f >= 3 ? HIT.u : HIT.v;
+  if (f === 5) return Math.hypot(HIT.u, HIT.v) > .042 ? hutCell(i, BRICK, 2.6 + L * .3) : hutCell(i, BLUE, 2 + L * .2 + (fract(T * .4 + Math.hypot(HIT.u, HIT.v) * 40) < .25 ? 1 : 0));
+  const round = 1 - Math.abs(a / 0.048) * .35; // (darker round the sides: it's round)
+  if ([0.015, 0.058, 0.1].some(z => Math.abs(w - z) < 0.006)) return hutCell(i, GRAY, (2.4 + L * .35) * shadeFace(f) * round);
+  return hutCell(i, BRICK, (2.2 + L * .32) * shadeFace(f) * round - coveGroove(a, .016, .002, t / projX));
 };
 // a crate of fish on ice: slatted sides, and in the top the fish laid head to tail
 SOLID_SHADE.fishcrate = o => (i, t, L) => {
   const f = HIT.face, u = HIT.u, v = HIT.v;
   if (f === 5) {
-    BG[i] = C(WHITE, 1.6 + L * 0.3); // ice
+    if (o.hl - Math.abs(u) < .004 || o.hw - Math.abs(v) < .004) return hutCell(i, WARM, 3 + L * .3);
     // three rows of half-metre fish, 11 cm deep, each row the other way round (in cells: 0.05 is half a metre)
     const across = (v + o.hw) / (2 * o.hw) * 3, row = Math.floor(across), along = fract((u + o.hl) * 20 + row * 0.37);
     const fish = standardFish(row & 1 ? 1 - along : along, (fract(across) - 0.5) * 2.4, 0, row === 1 ? GRAY : BLUE, WHITE);
-    if (fish) BG[i] = C(fish[0], clamp(Math.max(L, 9) * fish[1] * 0.8, 1, 15));
-    return set(i, ' ', 0), true;
+    return fish ? hutCell(i, fish[0], clamp(Math.max(L, 9) * fish[1] * 0.8, 1, 15)) : hutCell(i, WHITE, 3 + L * .35); // ice
   }
-  BG[i] = C(WARM, (1.1 + L * 0.28) * shadeFace(f));
-  return set(i, fract(HIT.w * 60) < 0.25 ? '-' : ' ', C(BRICK, L * 0.8)), true;
+  return fract(HIT.w * 60) < 0.25 ? hutCell(i, GRAY, .7) : hutCell(i, WARM, (2 + L * .32) * shadeFace(f));
 };
 
 // ---- the rod in your hand: where it points (radians off upright, toward the middle of the screen) and how much it

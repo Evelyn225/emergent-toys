@@ -218,13 +218,29 @@ function pachinkoWall(i, u, uStep, z, d, mx, my, L) { // mirrored panels, a neon
   const seam = Math.max(coveGroove(au, 1, .03, fp), coveGroove(z - 1, 1.4, .03, fp)), sheen = Math.abs(fract(au * .5 + z * .4) - .5) < .07;
   BG[i] = C(MAG, 1.3 + L * .08 + (sheen ? 1 : 0) - seam * .7); return true; // mirrored panels, brass between them
 }
-function capsuleWall(i, u, uStep, z, d, mx, my, L) { // the side walls are pods, two high: round-cornered holes, blinds, a glow
-  if (mx !== 0 && mx !== room.W - 1 || z > 2.4) { BG[i] = C(WHITE, 2 + L * 0.1); return set(i, z > 2.4 && fract(Math.abs(u) * 2) < 0.1 ? '|' : ' ', C(GRAY, L)), true; }
-  const au = Math.abs(u), pu = fract(au / 1.1), pz = z < 1.2 ? z / 1.2 : (z - 1.2) / 1.2, pod = Math.floor(au / 1.1) * 2 + (z < 1.2 ? 0 : 1);
-  BG[i] = C(WHITE, 3 + L * 0.1);
-  if (pu < 0.1 || pu > 0.9 || pz < 0.12 || pz > 0.88) return set(i, pz > 0.95 || pz < 0.04 ? '_' : ' ', C(GRAY, L)), true;
-  if (hash(pod, mx, 7) > 0.55) { BG[i] = C(GRAY, 2); return set(i, fract(pz * 10) < 0.5 ? '=' : '-', C(GRAY, L * 0.8)), true; } // blind down: somebody's in
-  BG[i] = C(WARM, 2 + L * 0.15); return set(i, pz < 0.3 ? '~' : ' ', C(BLUE, 12)), true; // an empty pod: the futon, the little lamp
+const POD = { w: 1.1, h: 1.2, deep: 1.5 };
+function capsuleWall(i, u, uStep, z, d, mx, my, L) { // the side walls are pods, two high: round-cornered holes you can see into
+  const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+  if (mx !== 0 && mx !== room.W - 1) return solidCell(i, z < .12 ? GRAY : WHITE, z < .12 ? 2 : 3 + L * .3 - Math.max(coveGroove(au, 1, .02, fp), coveGroove(z, 1.2, .02, fp)) * .9);
+  if (z > 2.4) return solidCell(i, WHITE, 3 + L * .25 - coveGroove(au, POD.w, .03, fp));
+  const up = z >= POD.h, n = Math.floor(au / POD.w), a = (au / POD.w - n - .5) * POD.w, b = z - (up ? POD.h : 0) - POD.h / 2, no = n * 2 + (up ? 1 : 0);
+  const hw = .41, hh = .43, r = .13, qx = Math.max(0, Math.abs(a) - hw + r), qz = Math.max(0, Math.abs(b) - hh + r), out = Math.hypot(qx, qz) - r;
+  if (out > 0) {
+    if (out < .035) return solidCell(i, GRAY, 3.2 + L * .3 + (b > 0 ? .8 : -.8)); // the moulded lip
+    if (Math.abs(Math.abs(a) - .5) < .05 && !up && Math.abs(fract(z / .3) - .5) < .14) return solidCell(i, GRAY, 2); // the rungs up to the top one
+    if (Math.abs(a) < .07 && b > .48 && b < .56) return solidCell(i, YEL, 9); // its number, lit
+    return solidCell(i, WHITE, 3.6 + L * .35 - (Math.abs(b) > .585 ? 1.4 : 0));
+  }
+  if (hash(no, mx, 7) > .55) return solidCell(i, WARM, 4 + L * .3 - coveGroove(b, .075, .02, fp) * 2 - (b < -.38 ? 1 : 0)); // blind down: somebody's in
+  // an open one: follow the line of sight in through the hole, to its floor, a side, the ceiling or the far end
+  const wx = mx ? room.W - 1 : 1, vx = Math.max(1e-3, Math.abs(wx - px)), vy = (au - py) / vx, vz = (z - eye) / vx;
+  const side = vy ? ((vy > 0 ? hw : -hw) - a) / vy : 99, lid = vz ? ((vz > 0 ? hh : -hh) - b) / vz : 99, t = Math.min(POD.deep, side, lid);
+  const pa = a + vy * t, pb = b + vz * t, dim = 1 - t / POD.deep * .35;
+  if (t === lid && vz < 0) return t > 1.08 ? solidCell(i, WHITE, 8 * dim) : solidCell(i, BLUE, (3.4 + (Math.abs(pa) > .34 ? 1.4 : 0) + (t > .98 ? 2.5 : 0)) * dim); // the futon: a pillow, the quilt with its sheet turned back
+  if (t === lid) return solidCell(i, Math.abs(pa) < .12 && t > .7 && t < 1.2 ? YEL : WARM, Math.abs(pa) < .12 && t > .7 && t < 1.2 ? 14 : 5 * dim); // the lamp
+  if (pb < -hh + .16) return solidCell(i, BLUE, 3 * dim);
+  if (t === side) return solidCell(i, WARM, 5.2 * dim - (Math.abs(pb) < .015 ? 1.5 : 0));
+  return Math.abs(pa) < .2 && pb > .02 && pb < .27 ? solidCell(i, CYAN, 5 + hash(Math.floor(T * 1.5 + no), no, 9) * 4) : solidCell(i, WARM, 4.5 * dim); // the little television on the end wall
 }
 const SHOTENGAI_ROOMS = {
   pachinko: { grid: boxRoom(14, 11), light: 1, floor: 'carpet', ceil: 'disco', wall: pachinkoWall, keeper: [12.3, 8.6],

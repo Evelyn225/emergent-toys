@@ -407,6 +407,14 @@ function noodleWall(i, u, uStep, z, d, mx, my, L) { // a steel backsplash behind
   set(i, ' ', 0); BG[i] = C(RED, 1 + L * 0.08); return true;
 }
 const GARAGE_DOOR = { half: 3, top: 2.24 };
+// one cell of a painted surface: a solid block of colour
+const solidCell = (i, base, k) => { BG[i] = C(base, k); set(i, ' ', 0); return true; };
+// brickwork, its mortar fading into the brick with distance: k the brick's own level
+function brickCell(i, u, z, fp, k, base = BRICK, w = .34, h = .13) {
+  const row = Math.floor(z / h), at = u + (row & 1) * w / 2, near = fp < h * .7;
+  const mortar = Math.max(coveGroove(z, h, .02, fp), coveGroove(at, w, .02, fp));
+  return solidCell(i, base, k + (near ? hash(Math.floor(at / w), row, 61) * .9 : .45) - mortar * 1.3);
+}
 function garageWall(i, u, uStep, z, d, mx, my, L) { // painted blockwork, boards of tools, the roller door at the back
   const fp = Math.max(uStep, d / projY), at = Math.abs(u) - room.W / 2, light = L * .2;
   set(i, ' ', 0);
@@ -686,16 +694,12 @@ const ROOM_DEFS = {
   // inside a portapotty on a building site: blue plastic, a vent of daylight, a steel bowl, somebody's number
   potty: { grid: boxRoom(4, 4), light: 0.55, floor: 'rubber', ceil: 'dark', wall: pottyWall, height: 2.3,
     props: r => [...toilet(2, 1.45, -1),
-      BX(2.85, 1.6, 0.07, 0.07, 0.75, 0.9, (i, t, L) => { BG[i] = C(WHITE, 3 + L * 0.3); return set(i, HIT.face === 5 ? '@' : ')', C(GRAY, L)), true; })] }, // the paper (one sad roll)
+ROOM_MODEL(2.88, 1.6, (vx, vy) => { // the paper (one sad roll) on its holder
+        BXD(vx + .09, vy, .02, .1, .72, .92, solid(GRAY)); coveTube(vx, vy - .06, .82, vx, vy + .06, .82, .055, WHITE); BXD(vx - .05, vy, .004, .05, .66, .82, solid(WHITE));
+      })] },
   lamproom: { grid: boxRoom(6, 6, {}, false), light: 0.45, floor: 'concrete', ceil: 'dark', wall: lampRoomWall,
     props: r => [
-      BX(3, 3, 0.35, 0.35, 0, 0.9, solid(GRAY, { panel: 0.4, top: '=' })), // the pedestal
-      BX(3, 3, 0.5, 0.5, 0.9, 1.9, (i, t, L) => { // the lens: rings of glass, blazing on the side the beam's on
-        const f = HIT.face, side = f === 1 ? 0 : f === 2 ? Math.PI : f === 3 ? -Math.PI / 2 : Math.PI / 2;
-        const on = beamLit() ? Math.max(0, Math.cos(beamAng() - side)) ** 3 : 0;
-        BG[i] = C(YEL, 3 + on * 12);
-        return set(i, f >= 5 ? '@' : Math.abs(fract(HIT.w * 6) - 0.5) < 0.15 ? '=' : '(', C(on > 0.5 ? WHITE : YEL, 8 + on * 7)), true;
-      }),
+      LIGHTHOUSE_LENS(3, 3),
     ] },
   // a car lot's showroom: polished floor, three cars on display, the salesman at his desk
   showroom: { grid: boxRoom(12, 9), light: 1, floor: 'marble', ceil: 'strip', sign: true, signAt: 2.6, keeper: [9.6, 2.2],
@@ -946,11 +950,33 @@ function lighthouseWall(i, u, uStep, z, d, mx, my, L) {
   const row = Math.floor(z * 3), joint = fract(z * 3) < 0.08 || fract(u * 1.5 + (row & 1) * 0.5) < 0.04;
   return set(i, joint ? (fract(z * 3) < 0.08 ? '_' : '|') : ' ', C(GRAY, L * 0.6)), true;
 }
+// the lighthouse's lens: a beehive of glass prisms in a brass frame on its iron pedestal, blazing on the sides the beams leave by
+const LENS_SHAPE = [[.9, .34], [1.05, .43], [1.25, .49], [1.42, .5], [1.6, .47], [1.8, .37], [1.92, .24]];
+const LIGHTHOUSE_LENS = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
+  coveLathe(vx, vy, 0, [[0, 0], [0, .42], [.08, .42], [.12, .26], [.62, .26], [.68, .4], [.84, .4], [.9, .34], [.9, 0]], (i, t, L) => {
+    const w = HIT.w, k = coveLight(HIT.nx, HIT.ny, HIT.nz);
+    return w > .66 ? solidCell(i, YEL, 3 + L * .8 * k) : solidCell(i, GREEN, 1.6 + L * .5 * k - (Math.abs(w - .37) < .015 ? .8 : 0)); // green ironwork, a brass collar
+  });
+  const lit = beamLit();
+  coveLathe(vx, vy, 0, LENS_SHAPE, (i, t, L) => {
+    const ang = Math.atan2(HIT.ny, HIT.nx), w = HIT.w, on = lit * clamp(1 - beamOff(ang) / .75, 0, 1), fp = t / projX;
+    const rib = Math.abs(fract(ang / TAU * 8) - .5) * TAU / 8 * .48;
+    if (rib < Math.max(.016, fp * .5) || w < .94 || w > 1.88 || Math.abs(w - 1.2) < .014 || Math.abs(w - 1.64) < .014) return solidCell(i, YEL, 3.5 + L * .7 * coveLight(HIT.nx, HIT.ny, HIT.nz) + on * 4); // the brass
+    const bull = Math.hypot(w - 1.42, (rib - .19) * .9), ring = fp < .03 ? fract((w > 1.2 && w < 1.64 ? bull : w) / .062) : .5; // a bull's eye in each middle panel, plain prisms above and below
+    const glass = 2.5 + L * .45 + (ring - .35) * 4;
+    return on > .25 ? solidCell(i, on > .6 ? WHITE : YEL, 7 + on * 7 + (ring - .5) * 2) : solidCell(i, bull < .05 ? WARM : ring > .72 ? WHITE : CYAN, glass + (bull < .05 ? 4 : 0));
+  });
+  coveLathe(vx, vy, 1.92, [[0, .27], [.03, .27], [.1, .15], [.13, .05], [.2, .05], [.22, 0]], (i, t, L) => solidCell(i, YEL, 3 + L * .8 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
+}, [.5, .5, 1.9]);
 function lampRoomWall(i, u, uStep, z, d, mx, my, L) {
   if(room.exterior&&z>.95&&z<2.45&&fract(u*1.2)>.05){homeView(i,u,z,mx===0?'west':mx===room.W-1?'east':my===0?'north':'south');return true;}
-  if (z < 0.9 || z > 2.5) { BG[i] = C(GRAY, 2 + L * 0.15); return set(i, z < 0.9 && fract(z * 4) < 0.15 ? '=' : ' ', C(GRAY, L)), true; } // ironwork below and above the glass
-  if (fract(u * 1.2) < 0.05) { BG[i] = C(GRAY, 2); return set(i, '|', C(GRAY, L)), true; } // the mullions
-  if (z < 1.45) { BG[i] = C(BLUE, 1 + day * 3); return set(i, hash(Math.floor(u * 6 + T * 0.5), Math.floor(z * 20), 3) > 0.8 ? '~' : ' ', C(CYAN, 5 + day * 6)), true; } // the sea, far below
+  const fp = Math.max(uStep, d / projY);
+  if (z < 0.9 || z > 2.5) { // ironwork below and above the glass: riveted plates, a brass rail along the sill
+    if (z < 0.9 && z > 0.83) return solidCell(i, YEL, 4 + L * .5);
+    return solidCell(i, GRAY, 2.2 + L * .25 - coveGroove(u, .83, .03, fp) * 1.2 - (Math.abs(z - .12) < .03 ? 1 : 0));
+  }
+  if (fract(u * 1.2) < 0.05) return solidCell(i, GRAY, 2.4 + L * .2); // the mullions
+  if (z < 1.45) { return solidCell(i, BLUE, 1 + day * 3 + (hash(Math.floor(u * 6 + T * 0.5), Math.floor(z * 20), 3) > 0.8 ? 1 : 0)); } // the sea, far below
   BG[i] = C(day > 0.5 ? CYAN : BLUE, day > 0.5 ? 3 + day * 3 : 1);
   return set(i, night > 0.5 && hash(Math.floor(u * 9), Math.floor(z * 15), 4) > 0.93 ? '.' : ' ', C(WHITE, 12)), true; // the sky, stars at night
 }
@@ -1076,14 +1102,16 @@ function homeDef(w, h, tier) {
 }
 const POTTY_SCRAWL = ['FOR A GOOD', 'TIME CALL', '555-0142', '', 'DAVE WAS', 'HERE'];
 function pottyWall(i, u, uStep, z, d, mx, my, L) {
-  BG[i] = C(BLUE, 1.6 + L * 0.3);
-  if (z > 2.05) return set(i, fract(u * 10) < 0.5 ? '=' : ' ', C(WHITE, 10)), true; // the vent: daylight through the slats
+  const fp = Math.max(uStep, d / projY), au = Math.abs(u);
+  if (z > 2.05) return fract((z - 2.05) / .085) < .45 && Math.abs(fract(au) - .5) < .44 ? solidCell(i, WHITE, 3 + day * 9) : solidCell(i, BLUE, 1.4 + L * .2); // the vent: daylight through the slats
   if (mx === 0 && z > 0.95 && z < 1.75) { // the scrawl on the left wall, in marker (the sign font, small)
-    const LH = 0.13, CWID = 0.08, dz = (1.75 - z) / LH, row = Math.floor(dz), pos = (2.75 - Math.abs(u)) / CWID, ci = Math.floor(pos);
+    const LH = 0.13, CWID = 0.08, dz = (1.75 - z) / LH, row = Math.floor(dz), pos = (2.75 - au) / CWID, ci = Math.floor(pos);
     const ch = (POTTY_SCRAWL[row] || '')[ci];
-    if (ch && ch !== ' ' && glyphOn(ch, Math.floor((pos - ci) * 4), Math.floor((dz - row) * 6))) return set(i, '#', C(GRAY, 4 + L * 0.6)), true;
+    if (ch && ch !== ' ' && glyphOn(ch, Math.floor((pos - ci) * 4), Math.floor((dz - row) * 6))) return solidCell(i, WHITE, 6 + L * .4);
   }
-  return set(i, fract(u * 6) < 0.12 ? '|' : ' ', C(BLUE, L * 0.8)), true; // ribs
+  if (z < .14 || Math.abs(z - 2.02) < .03) return solidCell(i, GRAY, 2 + L * .3); // the skirting, the rail under the vent
+  const rib = fract(au / .17); // moulded plastic: each rib catches the light on one side
+  return solidCell(i, BLUE, 2.6 + L * .4 + (fp < .06 ? rib < .18 ? 1.3 : rib > .82 ? -1.1 : 0 : 0));
 }
 function homeExterior(r) {
   const [cx, cy] = r.cell || r.ret || [px, py], sh = SHOP[idx(Math.floor(cx), Math.floor(cy))];
@@ -1270,9 +1298,9 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   } // (over the door's head the wall carries on)
   if (c === 'E') { // elevator (or whatever this building has instead: lobbies.js)
     if (D.liftWall) return D.liftWall(i, u, uStep, z, d, mx, my, L);
-    if (z > 2.25) return wallText(i, u, uStep, z, d, 'ROOF ^', D.ex, 2.5, 0.18, 0.3, C(GREEN, 15)) || set(i, '=', C(GRAY, L));
-    BG[i] = C(GRAY, 2);
-    return set(i, Math.abs(u - D.ex) < 0.04 ? '|' : ':', C(GRAY, L * 1.2));
+    if (z > 2.25) return z < 2.72 && wallText(i, u, uStep, z, d, 'ROOF ^', D.ex, 2.5, 0.2, 0.34, C(GREEN, 15), C(GRAY, 1)) || solidCell(i, GRAY, z < 2.31 ? 4 + L * .2 : z < 2.72 ? 1 : 2.6 + L * .15);
+    const e = Math.abs(u - D.ex); // two brushed steel leaves, meeting in the middle
+    return solidCell(i, GRAY, e < Math.max(.018, uStep * .5) ? .8 : z < .12 ? 1.6 + L * .1 : 2.8 + L * .22 + (e < .06 ? 1 : 0) - (Math.abs(z - 1.1) < .02 ? 1 : 0));
   }
   if (TANKS[c]) return tankCell(i, u, uStep, z, d, side, mx, my, L, c, wc);
   if (wcFaceInside(mx, my, side)) return wcWall(i, u, z, L, uStep, d); // in the bathroom
@@ -1316,13 +1344,14 @@ function roomFloor(i, r, x, rx, ry) {
       return homeFloorFinish(i,wx,wy,L,homeBalconyPavingFootprint(d,eye));
     }
     case 'royal': {
-      const border = Math.abs(wx - 4.5) > 3 || Math.abs(wy - 3.5) > 2;
-      const motif = Math.abs(fract(wx / 0.7) - 0.5) + Math.abs(fract(wy / 0.7) - 0.5) < 0.13;
-      BG[i] = C(BRICK, 1 + f);
-      return set(i, border ? '=' : motif ? '+' : ' ', C(YEL, L * (border ? 1.3 : 0.7)));
+      const ex = Math.min(wx - 1, room.W - 1 - wx), ey = Math.min(wy - 1, room.H - 1 - wy), edge = Math.min(ex, ey), fp = homeBalconyPavingFootprint(d, eye);
+      if (edge < .3) return solidCell(i, BRICK, 1.5 + f * 2 - coveGroove(wx + wy, .4, .03, fp)); // boards round the carpet
+      if (edge > .4 && edge < .5) return solidCell(i, YEL, 2.4 + f * 3.5); // its gold border
+      const motif = Math.abs(fract(wx / .7) - .5) + Math.abs(fract(wy / .7) - .5);
+      return motif < .13 && fp < .12 ? solidCell(i, YEL, 2 + f * 3) : solidCell(i, RED, 1.7 + f * 2.6 - (motif > .32 && motif < .4 && fp < .1 ? .8 : 0));
     }
     case 'train': return subwayCabinFloor(i,wx,wy,L,homeBalconyPavingFootprint(d,eye));
-    case 'rubber': return set(i, (r * 7 + x * 3) % 11 ? ' ' : '.', C(GRAY, L));
+    case 'rubber': return solidCell(i, GRAY, 1.1 + f * 1.6 + (d < 5 && hash(Math.floor(wx * 14), Math.floor(wy * 14), 71) > .86 ? 1 : 0)); // black rubber, flecked
     case 'aqua': return aquaFloor(i, f, wx, wy);
     case 'cathedral': return cathedralFloor(i, f, wx, wy);
     case 'conservatory': return conservatoryFloor(i, f, wx, wy);
