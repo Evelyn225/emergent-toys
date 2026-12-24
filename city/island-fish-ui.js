@@ -88,9 +88,12 @@ const ISLAND_FISH_ART = {
       if (Math.hypot((Math.abs(x) - 1.7) / .7, (y + 1.8) / .7) < 1) return Math.abs(Math.abs(x) - 1.7) < .5 && Math.abs(y + 1.8) < .3 ? ['-', C(GRAY, 2)] : ['o', C(YEL, 15)];
       return dLit(dBall(x, y, 0, -4, 4.2, 4.6), RED, hash(Math.floor(x * 1.5), Math.floor(y), 1979) > .8 ? 10 : 7);
     }
-    if (y > -1.4) for (let k = 0; k < 6; k++) {
-      const s = (k - 2.5) / 2.5, d = (y + 1.4) / 9, cx = s * (2.6 + d * 5.4) + Math.sin(d * 5 + T * 2 + k * 1.7) * d * 1.5;
-      if (Math.abs(x - cx) < .85 - d * .5 && d < .96) return Math.abs(x - cx) < .25 && fract(y * .8) < .4 ? ['o', C(WARM, 13)] : dLit(.75 - Math.abs(s) * .2, RED, 7);
+    if (y > -.6) for (let k = 0; k < 6; k++) { // three arms a side, each bowing out, back in, and curling up at its tip; none hangs straight down the middle
+      const sg = k % 2 ? 1 : -1, n = k >> 1, long = [7.6, 7, 4.4][n], d = (y + .6) / long, sway = Math.sin(T * 1.8 + k * 1.9) * d * .6;
+      const at = e => sg * ([1.1, 2.3, 3.2][n] + (n ? [0, 3.2, 5][n] * Math.sin(e * 2.3) : .9 * Math.sin(e * 6.4) + e * 1.4)), cx = at(Math.min(1, d)) + sway, w = .85 - d * .35;
+      if (d < 1 && Math.abs(x - cx) < w) return n && (x - cx) * sg < -.2 && fract(y * .5 + n * .3) < .45 ? ['o', C(WARM, 13)] : dLit(.85 - n * .15 - d * .2, RED, 7);
+      const tx = at(1) + Math.sin(T * 1.8 + k * 1.9) * .6 + sg * 1.1, r = Math.hypot(x - tx, (y + .6 - long) / .9); // the curl
+      if (r > .55 && r < 1.4 && !(y + .6 < long && (x - tx) * sg < .2)) return dLit(.7 - n * .15, RED, 7);
     }
     return null;
   } },
