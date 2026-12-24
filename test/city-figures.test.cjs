@@ -113,9 +113,23 @@ test('up close a face is cast finer: an eye each, brows, a mouth; far off, as be
     return {near:count(figSprite(look,0,'stand',4)),far:count(figSprite(look,0,'stand')),back:count(figSprite(look,8,'stand',4)),S:figSprite(look,0,'stand',4).S,len:figSprite(look,0,'stand',4).length};
   })())`));
   assert.equal(r.S,4); assert.equal(r.len,ev('FIG_W*FIG_H*16'));
-  assert.equal(r.near.EYE,2,'an eye each'); assert.ok(r.near.MOUTH>0,'a mouth');
+  assert.equal(r.near.EYE,4,'an eye each, a pixel wide and two tall'); assert.ok(r.near.MOUTH>0,'a mouth');
   assert.equal(r.far.MOUTH,undefined,'far off, no room for it'); assert.equal(r.far.EYE,2);
   assert.equal(r.back.MOUTH,undefined,'and none of it from behind');
+});
+
+test('people have expressions of their own, all of them told apart up close, and what they are doing can change it',()=>{
+  const {ev}=loadCity();
+  const r=JSON.parse(ev(`JSON.stringify((()=>{
+    const n={};for(let k=0;k<600;k++){const l=figStreetLook(k*7919,RED,BLUE,k%4),m=figMood(l,'stand');n[m]=(n[m]||0)+1;if(m!==figMood(l,'walk3')||m!==figMood(figStreetLook(k*7919,RED,BLUE,k%4),'stand'))n.changed=1;}
+    const faces=new Set();for(const m of new Set(FIG_OWN_MOODS)){const l=figLook({hair:'bald'});l.mood=m;figFineT=-1;faces.add(figSprite(l,0,'stand',4).join(''));}
+    const l=figLook({}),cop=figLook({hat:'copcap',holster:true});
+    return {n,own:new Set(FIG_OWN_MOODS).size,faces:faces.size,gasp:figMood(l,'gasp'),dead:figMood(l,'dead'),cop:figMood(cop,'stand'),known:[...FIG_OWN_MOODS].every(m=>FIG_MOODS[m])};
+  })())`));
+  assert.equal(r.n.changed,undefined,'the same person keeps theirs'); assert.equal(r.known,true);
+  assert.equal(Object.keys(r.n).length,r.own); for(const m in r.n)assert.ok(r.n[m]>15,m+' '+r.n[m]);
+  assert.equal(r.faces,r.own,'each a face of its own');
+  assert.deepEqual([r.gasp,r.dead,r.cop],['shocked','asleep','stern']);
 });
 
 test('the police shooting back stand with both arms out on a pistol; somebody shot lies flat and stays there',()=>{
