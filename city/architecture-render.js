@@ -283,20 +283,44 @@ function drawArchitecture() {
       return true;
     }, rayMansard);
   });
-  forNear(architectureDetailsB, o => {
-    if (map[o.ownerCell] !== o.ownerHeight) return;
-    // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
-    const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
-    const reach = (o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9)) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
-    if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
-    // Reject boxes outside the view before projecting their corners or copying their shape data.
-    const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
-    const far = dx * vx + dy * vy + Math.abs(along) * o.hl + Math.abs(across) * o.hw;
-    const edge = Math.abs(-dy * vx + dx * vy) - Math.abs(across) * o.hl - Math.abs(along) * o.hw;
-    if (far < 0.02 || edge > far * tf) return;
-    if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
-      o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
-    if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
-    lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
+  const far = lodScale() * 1.09;
+  forNear(architectureDetailGroups(), g => { // (a building's front at a time: most are too far off, or behind another building)
+    const vx = rel(g.x - px), vy = rel(g.y - py), away = Math.hypot(Math.max(0, Math.abs(vx) - g.hx), Math.max(0, Math.abs(vy) - g.hy));
+    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) g.list.forEach(drawArchitectureDetail);
   });
+}
+// The trim in each block of the map, gathered into what's on the same front of the same building, in the order it's in,
+// and the box round it (with room for an awning's edge to blow about)
+let architectureGroups = null, architectureGroupsFor = null;
+const architectureReach = o => o.detailDistance || (o.kind === 'bay' || o.kind === 'cornice' ? 18 : 9);
+function architectureDetailGroups() {
+  if (architectureGroupsFor === architectureDetailsB[0]) return architectureGroups; // (world-bootstrap.js puts new lists in when it moves the city)
+  architectureGroupsFor = architectureDetailsB[0];
+  return architectureGroups = architectureDetailsB.map(list => {
+    const groups = [];
+    for (let i = 0; i < list.length;) {
+      const from = i, a = list[i];
+      while (i < list.length && list[i].ownerCell === a.ownerCell && list[i].nx === a.nx && list[i].ny === a.ny) i++;
+      const mine = list.slice(from, i);
+      const b = boundsOf(mine);
+      groups.push({ x: b.x, y: b.y, hx: b.hx + .03, hy: b.hy + .03, z0: b.z0 - .03, z1: b.z1 + .03, reach: Math.max(...mine.map(architectureReach)), list: mine });
+    }
+    return groups;
+  });
+}
+function drawArchitectureDetail(o) {
+  if (map[o.ownerCell] !== o.ownerHeight) return;
+  // Massing stays in the height map; small trim is culled before it becomes an unreadable speck.
+  const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx, vy);
+  const reach = architectureReach(o) * lodScale(), keep = lodNear(distance, reach); // (the Detail distance setting carries them further)
+  if (distance > vis + 1 || keep <= 0) return; // (thinning out by a dither as they reach it, rather than popping out)
+  // Reject boxes outside the view before projecting their corners or copying their shape data.
+  const along = dx * o.c + dy * o.s, across = -dx * o.s + dy * o.c;
+  const far = dx * vx + dy * vy + Math.abs(along) * o.hl + Math.abs(across) * o.hw;
+  const edge = Math.abs(-dy * vx + dx * vy) - Math.abs(across) * o.hl - Math.abs(along) * o.hw;
+  if (far < 0.02 || edge > far * tf) return;
+  if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
+    o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
+  if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
+  lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
 }

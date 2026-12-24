@@ -196,7 +196,7 @@ function citySpritesDraw() {
   drawHomeBalconies();
   drawSkater(); // you, on the board, seen from behind (skate.js)
   forNear(treesB, t => { const [vx, vy] = R(t.x, t.y); if (Math.abs(vx) < vis && Math.abs(vy) < vis) drawTree(t, vx, vy); });
-  forNear(benchesB, b => { const [vx, vy] = R(b.x, b.y); drawBench(vx,vy,b.fx,b.fy,.01,terrainHeight(b.x,b.y)); });
+  forNear(benchesB, b => { const [vx, vy] = R(b.x, b.y), z = terrainHeight(b.x,b.y); if (mayShow(vx, vy, .09, .09, z, z + .09)) drawBench(vx,vy,b.fx,b.fy,.01,z); });
   gardenSprites();
   clubSprites();
   drawPigeons();
@@ -254,7 +254,7 @@ function citySpritesDraw() {
     const lampRadius=REACH+.08;
     if (depth < -lampRadius || depth > vis+lampRadius) return;
     if (districtAt(x, y) === 'belle') {if(depth<.05||depth>vis)return;return drawBelleLamp(vx, vy, ax, ay);}
-    if(!inView(vx,vy,lampRadius))return;
+    if(!inView(vx,vy,lampRadius)||!mayShow(vx,vy,lampRadius+.02,lampRadius+.02,0,top+NECK+.05))return;
     const near = lodNear(Math.hypot(vx, vy), LAMP_3D * lodScale()); // up close a real one (out to 50m, with the Detail distance setting), further off the billboard; between, a dithered hand-over
     lodDraw(near, () => drawLamp3D(vx, vy, ax, ay, top));
     lodDrawRest(near, () => {
@@ -271,7 +271,7 @@ function citySpritesDraw() {
   drawParkShrubs();
   forNear(machinesB, m => { const [vx, vy] = R(m.x, m.y); if (Math.hypot(vx, vy) < vis) drawVending(m, vx, vy); });
   forNear(lanternsB, l => { const [vx, vy] = R(l.x, l.y); if (Math.hypot(vx, vy) < 30) drawLanternString(vx, vy, l.ax, l.ay); });
-  forNear(lightsB, s => { if (inView(rel(s.x - px), rel(s.y - py), 0.3)) drawSignal(s); });
+  forNear(lightsB, s => { if (inView(rel(s.x - px), rel(s.y - py), 0.3) && signalShows(s)) drawSignal(s); });
   bridgeSprites();
   elSprites();
   emergencySprites();

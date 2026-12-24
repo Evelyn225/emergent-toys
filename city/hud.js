@@ -365,7 +365,15 @@ function minimap() {
 }
 
 // a line of HUD text broken to fit maxW px: at the wide gaps between its parts first, then between words
+// (kept: it's nearly always the same few lines as the frame before, and measuring them all again is slow)
+const wrapped = new Map();
 function wrapText(s, maxW) {
+  const key = g.font + '|' + maxW + '|' + s;
+  let lines = wrapped.get(key);
+  if (!lines) { if (wrapped.size > 200) wrapped.clear(); wrapped.set(key, lines = wrapTextNow(s, maxW)); }
+  return lines.slice();
+}
+function wrapTextNow(s, maxW) {
   const out = [];
   for (const part of s.split(/(?<=\S)(?=\s{3})/)) { // each part keeps its leading gap
     const prev = out.length ? out[out.length - 1] : null;
