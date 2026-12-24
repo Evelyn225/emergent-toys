@@ -395,6 +395,7 @@ function rayCopperDrum(ox, oy, oz, rx, ry, rz, b) {
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
   return entry;
 }
+rayCopperDrum.inBox = true;
 // Low copper crowns on dressed drums, with quiet patina panels and narrow standing seams.
 // drawBox bounds the actual vertical silhouette, avoiding full-screen ray tests for roofs high above the camera.
 function drawCopperDome(vx, vy, base, radius, height, supportBase = base) {

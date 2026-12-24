@@ -241,11 +241,11 @@ function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
   const u = qx * b.c + qy * b.s, v = -qx * b.s + qy * b.c;
   const du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
   let enter = 0, leave = Infinity, face = 0;
-  for (const [nx, ny, nz, limit, f] of b.planes) {
-    const dist = limit - nx * u - ny * v - nz * oz, speed = nx * du + ny * dv + nz * rz;
+  for (let k = 0; k < b.planes.length; k++) {
+    const p = b.planes[k], nx = p[0], ny = p[1], nz = p[2], dist = p[3] - nx * u - ny * v - nz * oz, speed = nx * du + ny * dv + nz * rz;
     if (Math.abs(speed) < 1e-10) { if (dist < 0) return -1; continue; }
     const t = dist / speed;
-    if (speed < 0 && t > enter) { enter = t; face = f; } else if (speed > 0) leave = Math.min(leave, t);
+    if (speed < 0 && t > enter) { enter = t; face = p[4]; } else if (speed > 0) leave = Math.min(leave, t);
     if (enter > leave) return -1;
   }
   if (enter < 0.01 || leave < 0) return -1;

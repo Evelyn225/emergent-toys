@@ -1153,15 +1153,41 @@ function homeOutdoorRay(i, rx, ry) {
   const at = px < b.x0 - 1 && rx > 0 ? (b.x0 - 1 - px) / rx : 0;
   return homeCityView(i, e.x1 + (px + rx * at - b.x0 + 1) / 10, (e.y0 + e.y1) / 2 + (py + ry * at - room.H / 2) / 10, e.up + (eye + vz * at) / 10, rx, ry, vz);
 }
-function homeCityView(i, x, y, z, vx, vy, vz) {
+// The buildings along one such ray, nearest first: [how far it goes in, how far it comes out, cell, through a north or south
+// side]. Everything in a column of the screen looks out along the same one, so it's only followed the once.
+const CITY_RAY = { key: [], hits: [], n: 0, end: 0 };
+function cityRay(x, y, vx, vy) {
+  const R = CITY_RAY, k = R.key;
+  if (k[0] === x && k[1] === y && k[2] === vx && k[3] === vy && k[4] === T) return R;
+  k[0] = x; k[1] = y; k[2] = vx; k[3] = vy; k[4] = T; R.n = 0;
   let mx = Math.floor(x), my = Math.floor(y), t = 0, side = false;
   const sx = vx < 0 ? -1 : 1, sy = vy < 0 ? -1 : 1, stepx = Math.abs(1 / vx), stepy = Math.abs(1 / vy);
   let tx = (vx < 0 ? x - mx : mx + 1 - x) * stepx, ty = (vy < 0 ? y - my : my + 1 - y) * stepy;
-  const ground = vz < -1e-6 ? -z / vz : Infinity;
-  for (let k = 0; k < 80 && t < 32; k++) {
-    const next = Math.min(tx, ty), cell = idx(mx, my), height = map[cell], hz = z + vz * t;
-    const roof = height && vz < 0 ? (height - z) / vz : Infinity;
-    if (height && (hz > 0 && hz < height || roof >= t && roof < next)) {
+  for (let j = 0; j < 80 && t < 32; j++) {
+    const next = Math.min(tx, ty), cell = idx(mx, my);
+    if (map[cell]) { const h = R.hits[R.n] ||= [0, 0, 0, false]; h[0] = t; h[1] = next; h[2] = cell; h[3] = side; R.n++; }
+    R.end = next;
+    if (tx < ty) { t = tx; tx += stepx; mx += sx; side = false; } else { t = ty; ty += stepy; my += sy; side = true; }
+  }
+  return R;
+}
+function homeCityView(i, x, y, z, vx, vy, vz) {
+  const ray = cityRay(x, y, vx, vy), ground = vz < -1e-6 ? -z / vz : Infinity;
+  for (let k = 0; k <= ray.n; k++) {
+    const last = k === ray.n, t = last ? ray.end : ray.hits[k][0];
+    if (ground < t) {
+      const wx = x + vx * ground, wy = y + vy * ground, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
+      if(seaAt(wx,wy)&&!onPier(wx,wy)) {
+        BG[i]=C(BLUE,1+day*6);
+        return set(i,noise(wx*2+T*.2,wy*2,91)>.6?'~':' ',C(CYAN,3+day*6));
+      }
+      BG[i] = C(road ? GRAY : GREEN, 1 + day * 4);
+      return set(i, road && Math.abs(fract(road === 1 ? wx : wy) - 0.5) < 0.04 ? '-' : ' ', C(YEL, day * 8));
+    }
+    if (last) break;
+    const next = ray.hits[k][1], cell = ray.hits[k][2], side = ray.hits[k][3], height = map[cell], hz = z + vz * t;
+    const roof = vz < 0 ? (height - z) / vz : Infinity;
+    if (hz > 0 && hz < height || roof >= t && roof < next) {
       const top = hz >= height, depth = top ? roof : t, wx = x + vx * depth, wy = y + vy * depth;
       const stone = STY[cell] === 24 || STY[cell] === 25, base = stone ? STONE : FACADE_BG[STY[cell]] ?? BRICK;
       const light = (0.25 + day * 0.75) * (side ? 0.8 : 1) * Math.max(0.35, 1 - depth / 40), along = side ? wx : wy;
@@ -1174,16 +1200,6 @@ function homeCityView(i, x, y, z, vx, vy, vz) {
       }
       return set(i, top ? fract(wx * 6 + wy * 4) < 0.08 ? '/' : ' ' : floor < 0.1 ? '=' : ' ', C(stone ? WHITE : base, light * 9));
     }
-    if (ground < next) {
-      const wx = x + vx * ground, wy = y + vy * ground, road = ROAD[idx(Math.floor(wx), Math.floor(wy))];
-      if(seaAt(wx,wy)&&!onPier(wx,wy)) {
-        BG[i]=C(BLUE,1+day*6);
-        return set(i,noise(wx*2+T*.2,wy*2,91)>.6?'~':' ',C(CYAN,3+day*6));
-      }
-      BG[i] = C(road ? GRAY : GREEN, 1 + day * 4);
-      return set(i, road && Math.abs(fract(road === 1 ? wx : wy) - 0.5) < 0.04 ? '-' : ' ', C(YEL, day * 8));
-    }
-    if (tx < ty) { t = tx; tx += stepx; mx += sx; side = false; } else { t = ty; ty += stepy; my += sy; side = true; }
   }
   // the sky, as outdoors (city-render.js skyCell): cyan to blue by day, grey in rain or fog, gold low down at dusk, navy
   // at night with the city's glow along the horizon

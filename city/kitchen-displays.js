@@ -10,6 +10,7 @@ function foodRayEllipsoid(ox,oy,oz,rx,ry,rz,b) {
   const nu=(u+du*t)/b.hl,nv=(v+dv*t)/b.hw,nz=(w+dw*t)/hz,n=Math.hypot(nu,nv,nz);
   HIT.nx=(b.c*nu-b.s*nv)/n;HIT.ny=(b.s*nu+b.c*nv)/n;HIT.nz=nz/n;HIT.face=0;return t;
 }
+foodRayEllipsoid.inBox = true;
 function foodOval(x,y,z,hl,hw,height,shade,c=1,s=0) {
   drawBox(boxAt(x,y,c,s,hl,hw,z,z+height),shade,foodRayEllipsoid);
 }
@@ -33,6 +34,7 @@ function foodRayTray(ox,oy,oz,rx,ry,rz,b) {
   HIT.u=u+rx*best;HIT.v=v+ry*best;HIT.w=oz+rz*best;
   HIT.nx=nx;HIT.ny=ny;HIT.nz=nz;HIT.face=nz?5:0;return best;
 }
+foodRayTray.inBox = true;
 const foodTrayProfiles=new Map();
 function foodTray(x,y,z,hl,hw,depth=.045,shade=kitchenSteel) {
   // One closed shell owns the rim, four inner walls and recessed floor, rather

@@ -17,6 +17,7 @@ function homePanellingRay(ox,oy,oz,rx,ry,rz,b) {
   }
   HIT.nx=b.c*nu-b.s*nv;HIT.ny=b.s*nu+b.c*nv;HIT.nz=nz;return t;
 }
+homePanellingRay.inBox = true;
 function homePanelling(r) {
   if(!r.def.builtPanelling)return [];
   const bottom=r.props.find(p=>p.homeSkirting)?.homeSkirting.profile.at(-1)[1]??.155;
