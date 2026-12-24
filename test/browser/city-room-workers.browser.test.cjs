@@ -37,7 +37,7 @@ async function open(inside=''){
    try{gridTake=()=>-1;m1=shot();m2=shot();split=GRID.split;drawn=GRID.drawn?[...GRID.drawn]:[];gridTake=take;gridCity=()=>{GRID.split=false;GRID.drawn=null;gridColumns(ROOMW,false,0,cols,null);};o1=shot();o2=shot();}finally{present=show;gridTake=take;gridCity=city;}
    let n=0,own=0;const bad=[];
    for(let i=0;i<cols*rows;i++){if(keys.some(k=>m1[k][i]!==m2[k][i]||o1[k][i]!==o2[k][i])){own++;continue;}let d=false;for(const k of keys)if(m2[k][i]!==o2[k][i]&&!(k==='COL'&&o2.CH[i]===' '&&m2.CH[i]===' ')){d=true;if(bad.length<4)bad.push([k,i%cols,i/cols|0,o2[k][i],m2[k][i]]);}if(d)n++;}
-   return{split,n,own,bad,drawn,picture:o2};
+   return{split,n,own,bad,drawn,cells:cols*rows,picture:o2};
   };
   if(inside)goIn(inside);
   GRID.late=20000;gridStart(1);while(!GRID.live&&!GRID.off)await wait(50);
@@ -154,7 +154,8 @@ for(const part of[0,1,2])test(`the furniture looks the same drawn by workers, in
     const kind=kinds[k];T=1000+k*50;tod=[13,22,18.5,3][k%4];goIn(kind);const settled=await settle();
     for(let v=0;v<3;v++){lookFrom(k*3+v);T+=.05;env(0);const r=wholePicture();delete r.picture;r.drawn=r.drawn.length;out.push({kind,settled,made:GRID_PIECES.made.length,...r});await wait(0);}
    }return out;},part);
-  for(const r of out)assert.ok(r.settled&&r.split&&r.n===0&&r.own<400,`${r.kind}: ${r.n} cells differ, ${JSON.stringify(r.bad)}, ${r.own} by themselves${r.settled?'':', never all compared'}`);
+  // (someone walking right past you changes several hundred cells between one shot and the next)
+  for(const r of out)assert.ok(r.settled&&r.split&&r.n===0&&r.own<r.cells/4,`${r.kind}: ${r.n} cells differ, ${JSON.stringify(r.bad)}, ${r.own} by themselves${r.settled?'':', never all compared'}`);
   const sum=k=>out.reduce((s,r)=>s+r[k],0);assert.ok(sum('drawn')>.8*sum('made'),`most of it's theirs to draw: ${sum('drawn')} of ${sum('made')}`);
   assert.deepEqual(errors,[]);
  }finally{await p.close();}
