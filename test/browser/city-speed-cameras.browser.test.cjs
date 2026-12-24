@@ -18,7 +18,7 @@ test('speed cameras: on named streets, spread out; driven through flat out it fl
     const r = await page.evaluate(() => {
       paused = true; clearWanted(); people.length = footCops.length = 0; tod = 13; money = 1000;
       const cams = speedCams();
-      const placed = cams.map(c => ({ street: streetName(c.x, c.y), water: isWater(c.x, c.y), post: Math.hypot(rel(c.post[0] - c.x), rel(c.post[1] - c.y)) }));
+      const placed = cams.map(c => ({ street: streetName(c.x, c.y), water: isWater(c.x, c.y), wall: map[idx(Math.floor(c.post[0]), Math.floor(c.post[1]))] > 0, post: Math.hypot(rel(c.post[0] - c.x), rel(c.post[1] - c.y)) }));
       let closest = Infinity;
       for (const p of cams) for (const q of cams) if (p !== q) closest = Math.min(closest, Math.abs(p.bx - q.bx) + Math.abs(p.by - q.by));
       // a home to post to
@@ -40,7 +40,7 @@ test('speed cameras: on named streets, spread out; driven through flat out it fl
       return { n: cams.length, placed, closest, flashed, owed: camFines.owed.map(f => f.amt), saved, money, lit };
     });
     assert.ok(r.n >= 12, `${r.n} cameras`);
-    for (const p of r.placed) { assert.ok(p.street, 'on a named street'); assert.equal(p.water, false); assert.ok(Math.abs(p.post - 1.2) < 0.01, 'the post at the kerb'); }
+    for (const p of r.placed) { assert.ok(p.street, 'on a named street'); assert.equal(p.water, false); assert.equal(p.wall, false, 'out in the street, not inside a building'); assert.ok(Math.abs(p.post - 0.75) < 0.01, 'the post at the kerb'); }
     assert.ok(r.closest >= 3, 'spread out');
     assert.ok(r.flashed && r.flashed.why === 'posted' && r.flashed.kmh > 60, JSON.stringify(r.flashed));
     assert.ok(r.lit);

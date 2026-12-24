@@ -14973,7 +14973,7 @@ const SPEEDCAM = {
   grace: 10 / 36,   // flashed over 60 km/h
   gate: 0.35,       // half the length of road it watches, along the street
   half: 1.05,       // and across it (the whole road, both ways)
-  side: 1.2,        // the post, out from the middle of the street (on the sidewalk, past the kerb)
+  side: 0.75,       // the post, out from the middle of the street (at the kerb, in line with the lamps; the walls start at 1)
   fine: [40, 4],    // $40, and $4 a km/h over the limit
   cap: 400,
   rest: 4,          // seconds before the same camera flashes again
@@ -49930,26 +49930,45 @@ function garagePanelKey(e) {
   else if (n) garageChoose((+n[1] + 9) % 10);
   return true;
 }
-// ===== the street races on screen (street-races.js). Out in the street at night: flares and a banner where the racers
-// meet, the next checkpoint's flares (the one after it dimmer), the drag strip's start and finish, flares round the
+// ===== the street races on screen (street-races.js). Out in the street at night: lamp posts and a banner where the racers
+// meet, the next checkpoint's posts (the one after it dimmer), the drag strip's start and finish, posts round the
 // drift zone. On the HUD: the countdown, the drag tree, your place, the clock and the way to the next checkpoint; the
 // result (a timeslip for the drag); the drift score. The sounds are the start beeps and a chime per checkpoint.
-const RACE_POST = ['@', '|', '|', '|', '|', '|'];
+// a post: a rubber foot, a pole banded in its colour, a lamp on top (flashing, or dim for the checkpoint after next)
+const RACE_POST_H = 0.58;
 function drawRacePost(x, y, col, flash = false, dim = false) {
-  const [vx, vy] = R(x, y);
-  if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) return;
-  const on = !flash || fract(T * 2.5) < 0.6;
-  drawArt(vx, vy, 0, 0.035, 0.42, RACE_POST, (ch, ay, L) => ay === 0 ? C(col, dim ? 8 : on ? 15 : 10) : C(GRAY, Math.max(3, L * 0.6)));
+  const [vx, vy] = R(x, y), d = Math.hypot(vx, vy);
+  if (d > vis || !inView(vx, vy, 0.3)) return;
+  const on = !flash || fract(T * 2.5) < 0.6, lamp = C(col, dim ? 7 : on ? 15 : 6);
+  if (d < 8 * lodScale()) drawBox(boxAt(vx, vy, 1, 0, 0.035, 0.035, 0, 0.018), (i, t, L) => { BG[i] = C(GRAY, (.5 + L * .08) * shadeFace(HIT.face)); return set(i, ' ', 0), true; });
+  drawRod(vx, vy, 0, vx, vy, RACE_POST_H, 0.012, (i, t, L) => { BG[i] = fract(HIT.w / 0.13) < 0.5 ? C(WHITE, dim ? 3 : 7) : C(col, dim ? 3 : 9); // (reflective: they show up in the dark)
+    return set(i, ' ', 0), true; });
+  dot(vx, vy, RACE_POST_H + 0.02, 0.026, i => { BG[i] = lamp; return set(i, ' ', 0), true; });
 }
-function drawRaceBanner(x, y, text, colFn) {
-  const [vx, vy] = R(x, y);
+// the banner strung between a gate's posts, reading the right way round from either side; chequered ends on the finish.
+// (hx, hy): the way the road runs through it
+function drawRaceBanner(x, y, hx, hy, half, text, col) {
+  const [vx, vy] = R(x, y), hl = half - 0.01, z0 = 0.3, z1 = 0.56, zm = (z0 + z1) / 2;
   if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 1.2)) return;
-  drawArt(vx, vy, 0.34, Math.max(0.6, text.length * 0.11), 0.07, [text], colFn);
+  const c = -hy, s = hx, cw = Math.min(0.24, (text === 'FINISH' ? 1.25 : 1.75) * half / text.length), far = midDepth(vx, vy) + Math.abs(dx * c + dy * s) * cw * text.length / 2;
+  drawBox(boxAt(vx, vy, c, s, hl, 0.006, z0, z1), (i, t, L) => {
+    BG[i] = C(col, 1.2); // (lit from below, a touch of its colour in the cloth)
+    if (HIT.face !== 3 && HIT.face !== 4) return set(i, ' ', 0), true;
+    const u = HIT.face === 3 ? HIT.u : -HIT.u, w = HIT.w;
+    if (text === 'FINISH' && Math.abs(u) > half * 0.74) { BG[i] = C(WHITE, Math.floor((u + 2) / 0.05) + Math.floor((w - z0) / 0.05) & 1 ? 9 : 0); return set(i, ' ', 0), true; }
+    const n = text.length + 2, ch = signLine(text, u / cw + n / 2 - 1, (zm + 0.1 - w) / 0.2, i, zm, midDepth(vx, vy), t, cw, 0.2, far, ...faceDir(c, s));
+    if (ch !== null && ch !== ' ') return set(i, ch, C(col, 15)), true;
+    if (Math.min(w - z0, z1 - w) < 0.014 && t / projY < 0.04) BG[i] = C(col, 7); // (its hem)
+    return set(i, ' ', 0), true;
+  });
 }
-// a pair of flares across the road at (x, y), the road running (hx, hy)
+// how far out a gate's posts stand: the full width of a crossing, or at the kerbs where there are walls either side
+const raceGateHalf = (x, y, hx, hy) => [-1.05, 1.05].some(s => map[idx(Math.floor(worldCoord(x - hy * s)), Math.floor(worldCoord(y + hx * s)))] > 0) ? 0.82 : 1.05;
+// a gate: a post each side of the road at (x, y), the road running (hx, hy)
 function drawRaceGate(x, y, hx, hy, col, flash, dim, banner = '') {
-  for (const s of [-1.05, 1.05]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
-  if (banner) drawRaceBanner(x, y, banner, () => C(banner === 'FINISH' ? WHITE : col, 15));
+  const half = raceGateHalf(x, y, hx, hy);
+  for (const s of [-half, half]) drawRacePost(x - hy * s, y + hx * s, col, flash, dim);
+  if (banner) drawRaceBanner(x, y, hx, hy, half, banner, banner === 'FINISH' ? WHITE : col);
 }
 const raceGateDir = (s, k) => raceAt(s.line, Math.max(0, s.gates[k].s - 0.5)).slice(2, 4); // (the way you come into checkpoint k)
 function drawRaceMarks() {
@@ -49959,7 +49978,7 @@ function drawRaceMarks() {
     if (!raceNight()) return;
     for (const s of raceSpots()) {
       if (Math.hypot(rel(s.x - px), rel(s.y - py)) > vis + 2) continue;
-      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceBanner(s.x, s.y, 'DRIFT', () => C(MAG, 15)); }
+      if (s.kind === 'drift') { const [x0, y0, x1, y1] = s.zone; for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) drawRacePost(x, y, MAG, true); drawRaceGate(s.x, s.y, s.hx, s.hy, MAG, true, false, 'DRIFT'); }
       else drawRaceGate(s.x, s.y, s.hx, s.hy, s.kind === 'drag' ? CYAN : YEL, true, false, s.kind === 'drag' ? 'DRAG' : 'RACE');
     }
     return;
@@ -50139,22 +50158,30 @@ function ghostGapLine() {
   const who = ghostFor(ghostRun())?.name; // (another player's best: ghosts.js)
   return [`${who ? who.toUpperCase().slice(0, 12) + "'S " : ''}GHOST ${gap > 0 ? '+' : '-'}${Math.abs(gap).toFixed(2)}`, gap > 0 ? '#f86' : '#4f4'];
 }
-// ===== the speed cameras on screen (speed-cameras.js): a yellow box with its lens on a grey pole at the kerb, the
-// lens going white when it fires; the flash over the whole view (soft with Reduce flashing on), and the shutter's click.
-const SPEEDCAM_ART = ['###', '#o#', ' | ', ' | ', ' | ', ' | ']; // (drawn solid: the box, its lens, the pole)
+// ===== the speed cameras on screen (speed-cameras.js): a yellow box on a grey pole at the kerb, fixed along the street
+// with a window at each end (it watches both ways): the lens, and the lamp beside it that goes white when it fires. Then
+// the flash over the whole view (soft with Reduce flashing on), and the shutter's click.
+const SPEEDCAM_BOX = { hl: 0.045, hw: 0.032, z0: 0.29, z1: 0.38 };
+function drawSpeedCam(x, y, ax, ay, lit) { // (ax, ay): the way the street runs
+  const [vx, vy] = R(x, y), d = Math.hypot(vx, vy), B = SPEEDCAM_BOX;
+  if (d > vis || !inView(vx, vy, 0.3)) return;
+  postRod(vx, vy, 0, vx, vy, B.z0, 0.009);
+  if (d > 7 * lodScale()) { drawRod(vx, vy, B.z0, vx, vy, B.z1, 0.035, (i, t, L) => { BG[i] = lit ? C(WHITE, 15) : C(YEL, 3 + L * .6); return set(i, ' ', 0), true; }); return; } // (far off: a yellow block)
+  drawBox(boxAt(vx, vy, ax, ay, 0.025, 0.025, 0, 0.012), (i, t, L) => { BG[i] = C(GRAY, (1 + L * .2) * shadeFace(HIT.face)); return set(i, ' ', 0), true; }); // the plate it's bolted down by
+  drawBox(boxAt(vx, vy, ax, ay, B.hl, B.hw, B.z0, B.z1), (i, t, L) => {
+    const f = HIT.face, v = HIT.v, h = HIT.w - B.z0, put = c => (BG[i] = c, set(i, ' ', 0), true), body = (3 + L * .6) * shadeFace(f);
+    if (f > 2) return put(f < 5 && h > .012 && h < .03 ? C(GRAY, .6 + L * .06) : C(YEL, body)); // a black band down each side
+    if (Math.abs(v) > .025 || h < .018 || h > .078) return put(C(YEL, body));
+    if (Math.hypot(v + .009, h - .048) < .0125) return put(Math.hypot(v + .012, h - .052) < .004 ? C(CYAN, 7) : C(BLUE, 1.4)); // the lens, a glint in it
+    if (v > .008 && v < .021 && h > .03 && h < .066) return put(lit ? C(WHITE, 15) : C(WHITE, 2.4 + L * .25)); // the lamp
+    return put(C(GRAY, .5));
+  });
+}
 function drawSpeedCams() {
   if (mode === 'room' || !worldReady) return;
   const lit = camFlash && T - camFlash.t < 0.25 ? camFlash.cam : null;
-  for (const c of speedCams()) {
-    const [vx, vy] = R(c.post[0], c.post[1]);
-    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
-    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (c === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
-  }
-  for (const z of avgCams()) for (const gt of z.gates) for (const [x, y] of gt.posts) { // (an average-speed check: a camera each side of the road, each end)
-    const [vx, vy] = R(x, y);
-    if (Math.hypot(vx, vy) > vis || !inView(vx, vy, 0.3)) continue;
-    drawArt(vx, vy, 0, 0.07, 0.38, SPEEDCAM_ART, ch => ch === '|' ? C(GRAY, 6) : ch === 'o' ? (gt === lit ? C(WHITE, 15) : C(GRAY, 1)) : C(YEL, 10), true);
-  }
+  for (const c of speedCams()) drawSpeedCam(c.post[0], c.post[1], c.ax, c.ay, c === lit);
+  for (const z of avgCams()) for (const gt of z.gates) for (const [x, y] of gt.posts) drawSpeedCam(x, y, z.ax, z.ay, gt === lit); // (an average-speed check: a camera each side of the road, each end)
 }
 let camFlashSeen = -1;
 // over the frame, after it's painted (hud.js): the flash, and its click the frame it fires
@@ -63789,8 +63816,8 @@ function prepareInteriorBattens() {
   const fixtures=runs.map(q=>CEILING_BATTEN(q.x,q.y,q.length,ceiling));
   R.interiorBattens={mask,fixtures};R.props.push(...fixtures);return true;
 }
-// Shop/restaurant ceiling fixtures. Existing home and feature-lamp builders
-// are reused unchanged; their authored positions remain clear of new shades.
+// Shop/restaurant ceiling fixtures. Homes keep their own lamps (home-lighting-quality.js) and
+// feature lamps are left alone; their authored positions remain clear of new shades.
 const INTERIOR_HANGING_ROOMS=new Set([...INTERIOR_BATTEN_ROOMS,'skate']);
 function CEILING_TRACK(x,y,length,ceiling,spots) {
   const parts=[],half=length/2;
@@ -63805,6 +63832,87 @@ function CEILING_TRACK(x,y,length,ceiling,spots) {
   }
   return {...ROOM_MODEL(x,y,(vx,vy)=>{for(const p of parts)drawBox({...p.box,x:vx+p.box.x,y:vy},p.shade,p.ray);}),
     box:boxAt(x,y,1,0,half,.075,ceiling-.241,ceiling),walk:true,overhead:true,radius:Math.hypot(half,.075),ceilingTrack:{ceiling,length,spots:spots.slice(),parts}};
+}
+// ---- the hanging lamps, by what kind of place it is. Each style: how its shade is made (profile: [height from its
+// bottom edge, radius], open below unless it's closed glass) and how it's painted. All hang as homeLampModel's do: a
+// rose on the ceiling, a cord, a socket, the bulb, the shade, and none hangs lower than .72 or is wider than .25.
+const lampShell=(o,th=.01)=>[[o[0][0],o[0][1]-th],...o,...o.slice().reverse().map(([h,r])=>[h,Math.max(.004,r-th)])];
+const SHOP_LAMPS={
+  enamel:{h:.21,outer:[[0,.25],[.012,.25],[.19,.065],[.21,.055]]},                                       // a plain tin shade
+  dome:{h:.19,outer:[[0,.25],[.03,.246],[.085,.212],[.13,.15],[.16,.08],[.19,.035]],metal:true},          // spun copper or brass
+  cone:{h:.27,outer:[[0,.145],[.012,.148],[.23,.045],[.27,.03]]},                                         // tall and narrow, painted
+  globe:{h:.27,closed:Array.from({length:13},(_,k)=>{const f=k/12;return [.27*f,.135*Math.sqrt(Math.max(0,1-(2*f-1)**2))];})}, // a ball of white glass
+  school:{h:.22,closed:[[0,0],[.004,.06],[.02,.11],[.055,.15],[.09,.148],[.13,.105],[.17,.065],[.22,.058],[.22,0]]}, // a schoolhouse shade: a squat glass bell, a painted line round it
+  paper:{h:.28,closed:[[0,0],[0,.14],[.28,.14],[.28,0]]},                                                 // a paper drum on hoops
+  basket:{h:.23,outer:[[0,.19],[.05,.226],[.11,.214],[.17,.15],[.21,.07],[.23,.035]]},                   // woven cane, the bulb showing through it
+  cage:{h:.05,outer:[[0,.05],[.03,.045],[.05,.025]],wires:true},                                          // a big clear bulb in a wire cage
+};
+const lampsOf=(kind,...cols)=>k=>[kind,cols[k%cols.length]];
+const SHOP_LAMP_ROOMS={ // room: the k-th lamp in it -> [style, colour]
+  deli:lampsOf('enamel',RED),delicatessen:lampsOf('enamel',BLUE),bagelshop:lampsOf('enamel',WHITE),books:lampsOf('enamel',GREEN),records:lampsOf('enamel',BLACK),
+  pizzeria:lampsOf('dome',ORANGE),bakery:lampsOf('dome',YEL),cafe:lampsOf('globe',WHITE),realty:lampsOf('paper',WHITE),dimsum:lampsOf('paper',RED),
+  bar:lampsOf('cone',ORANGE),icecream:lampsOf('cone',MAG,CYAN,YEL),donutshop:lampsOf('cone',MAG),juicebar:lampsOf('cone',GREEN,ORANGE,YEL),
+  tobacco:lampsOf('school',BRICK),tailor:lampsOf('school',GREEN),kissaten:lampsOf('school',BRICK),thai:lampsOf('basket',WARM),fruitshop:lampsOf('basket',WARM),
+  roastery:lampsOf('cage',GRAY),tattoo:lampsOf('cage',GRAY),
+  // second-hand: nothing matches
+  thrift:k=>[['enamel',GREEN],['globe',WHITE],['cone',ORANGE],['basket',WARM],['dome',YEL],['school',RED],['enamel',BLUE]][k*3%7],
+  antiques:k=>[['school',GREEN],['dome',YEL],['globe',WHITE]][k%3],
+};
+const LAMP_CAGE_RING=[[0,.066],[0,.074],[.006,.074],[.006,.066],[0,.066]];
+const LAMP_EDISON=[[0,0],[.008,.025],[.03,.046],[.06,.05],[.1,.034],[.13,.02],[.13,0]];
+function SHOP_PENDANT(x,y,ceiling,on,style,col) {
+  const S=SHOP_LAMPS[style],z0=ceiling-.72+(S.wires?.15:0),top=z0+S.h,glass=!!S.closed,parts=[],wires=[];
+  const profile=S.closed||lampShell(S.outer),inner=S.outer?S.outer.length+1:Infinity; // (faces from `inner` on are its lining)
+  const mount=homeLampPart('mount',ceiling-.055,[[0,0],[0,.04],[.015,.078],[.045,.078],[.055,.065],[.055,0]]);
+  const cord=homeLampCylinder('cord',glass?top+.05:top,ceiling-.055,.008),
+    socket=glass?homeLampCylinder('socket',top,top+.05,.062):homeLampPart('socket',top-.05,[[0,0],[0,.026],[.036,.026],[.036,S.outer.at(-1)[1]],[.05,.03],[.05,0]]); // (the shade sits on its collar)
+  const shade=homeLampPart('shade',z0,profile);
+  parts.push(socket,cord,mount,shade);
+  if(S.wires){
+    const bz=top-.05-.13;parts.push(homeLampPart('bulb',bz,LAMP_EDISON));
+    for(const h of [-.02,.05])parts.push(homeLampPart('ring',bz+h,LAMP_CAGE_RING));
+    for(let k=0;k<4;k++){const u=Math.cos(k*Math.PI/2+.4)*.07,v=Math.sin(k*Math.PI/2+.4)*.07;wires.push([u*.6,v*.6,z0+.01,u,v,bz+.05],[u,v,bz+.05,u,v,bz-.016]);}
+  }else if(!glass){
+    parts.push(homeLampPart('bulb',top-.153,HOME_LAMP_BULB.map(([h,r])=>[.103-h,r]).reverse()));
+  }
+  const brass=glass||style==='dome'||style==='cage',fit=brass?YEL:GRAY,put=c=>(BG[iAt]=c,set(iAt,' ',0),true);let iAt=0,lit=true;
+  const lamb=()=>coveLight(HIT.nx,HIT.ny,HIT.nz),view=()=>{const r=Math.hypot(HIT.u,HIT.v);return r>1e-6?Math.abs((HIT.u*dx+HIT.v*dy)/r):1;};
+  const paint={
+    socket:(i,t,L)=>coveMetal(i,L,HIT.nx,HIT.ny,HIT.nz,fit),mount:(i,t,L)=>coveMetal(i,L,HIT.nx,HIT.ny,HIT.nz,fit),
+    ring:(i,t,L)=>{iAt=i;return put(C(GRAY,.8+L*.1));},cord:(i,t,L)=>{iAt=i;return put(C(GRAY,.7+L*.12*lamb()));},
+    bulb:(i,t,L)=>{iAt=i;if(!lit)return put(C(STONE,1.5+L*.18*lamb()));if(!S.wires)return put(C(STONE,12+3*lamb()));
+      return put(Math.hypot(HIT.u*dy-HIT.v*dx,(HIT.w-z0+.07)*.45)<.016?C(YEL,15):C(ORANGE,9+3*view()));}, // (the filament, glowing in amber glass)
+    shade:(i,t,L)=>{
+      iAt=i;const h=HIT.w-z0,inside=HIT.part>=inner||!glass&&HIT.part===0,f=t/projX;
+      if(style==='basket'){ // cane both ways, holes between
+        const a=Math.atan2(HIT.v,HIT.u)*14/Math.PI,b=h/.023,hole=Math.abs(fract(a)-.5)<.24&&Math.abs(fract(b)-.5)<.24;
+        if(hole&&f<.012)return lit&&!inside?put(C(YEL,10)):false;
+        return put(C(col,(inside&&lit?6.5:2.6)+L*.24*lamb()-((Math.floor(a)+Math.floor(b))&1?.9:0)*coveDetail(t,.4)));
+      }
+      if(glass){
+        if(style==='paper'){
+          if(Math.abs(HIT.nz)>.7)return put(C(col,lit?(col===RED?9:12):2.2)); // the paper underneath
+          if(h<.014||h>S.h-.014)return put(C(BLACK,1.2)); // its hoops
+          const rib=coveGroove(h,.04,.004,f)*coveDetail(t,.4);
+          return put(C(col,(lit?(col===RED?6:8)+3*view():2.4+L*.14*lamb())-rib*1.8));
+        }
+        if(style==='school'&&h>.1&&h<.118)return put(C(col,lit?5:2.2)); // the painted line
+        return put(C(style==='globe'?WHITE:STONE,lit?12.5-2.5*HIT.nz:2.6+L*.2*lamb()));
+      }
+      if(inside)return put(C(S.metal?WARM:STONE,lit?7.5+L*.28*lamb():2+L*.2*lamb()));
+      if(S.metal)return coveMetal(i,L,HIT.nx,HIT.ny,HIT.nz,col);
+      if(col===BLACK)return put(C(GRAY,.6+L*.12*lamb()));
+      return put(C(col,2.5+L*.28*lamb()));
+    },
+  };
+  return {...ROOM_MODEL(x,y,(vx,vy)=>{
+    lit=on();const near=Math.hypot(vx,vy)*.55<.011*projX; // (near enough for the cage's wires to be thinner than its bulb)
+    for(const p of parts)if(near||p.role!=='ring')drawBox({...p.box,x:vx,y:vy},paint[p.role],coveRayLathe);
+    if(near&&wires.length){ // the cage: solid, never thinner than a cell
+      const r=Math.max(.0035,.4*Math.hypot(vx,vy)/projX);
+      for(const [ax,ay,az,bx,by,bz]of wires)drawBox({...boxAt(vx+(ax+bx)/2,vy+(ay+by)/2,1,0,Math.abs(bx-ax)/2+r,Math.abs(by-ay)/2+r,Math.min(az,bz)-r,Math.max(az,bz)+r),ax:vx+ax,ay:vy+ay,az,bx:vx+bx,by:vy+by,bz,r},paint.ring,coveRayCapsule);
+    }
+  }),radius:.27,box:boxAt(x,y,1,0,.25,.25,z0-(S.wires?.15:0),ceiling),lightFitting:{kind:'pendant',style,col,parts,spokes:[]},walk:true};
 }
 function prepareInteriorHanging() {
   const R=room,style=R?.def.ceil;
@@ -63822,7 +63930,8 @@ function prepareInteriorHanging() {
     const tall=R.props.filter(p=>p.box&&p.box.z1>ceiling-.72&&p.box.z0<ceiling);
     for(const q of spots){
       if(feature.some(p=>Math.hypot(p.x-q.x,p.y-q.y)<.7)||tall.some(p=>inBox(p.box,q.x,q.y,.28)))continue;
-      fixtures.push({...homeLampModel(q.x,q.y,'pendant',ceiling,()=>!R.lightsOff),overhead:true,ceilingPendant:{ceiling}});
+      const [style,col]=(SHOP_LAMP_ROOMS[R.kind]||lampsOf('enamel',GREEN))(fixtures.length);
+      fixtures.push({...SHOP_PENDANT(q.x,q.y,ceiling,()=>!R.lightsOff,style,col),overhead:true,ceilingPendant:{ceiling}});
     }
   }
   R.interiorHanging={mask,fixtures};R.props.push(...fixtures);return true;

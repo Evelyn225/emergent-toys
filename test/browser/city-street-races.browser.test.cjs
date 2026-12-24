@@ -128,7 +128,7 @@ test('the drag tree and the drift run on the HUD; the meets marked on the street
         cars.length = 0;
         const c = spawnOwnedCar('car_sports', s.x - 1.2, s.y, 1, 0, true);
         me = c; c.player = true; mode = 'drive'; px = c.x; py = c.y; a = 0; c.travelA = 0;
-        const art = drawArt, drawn = []; drawArt = function (...args) { drawn.push(args[5].join('/')); return art.apply(this, args); }; try { render(0); } finally { drawArt = art; } out.banner = drawn.join('|');
+        const hang = drawRaceBanner, drawn = []; drawRaceBanner = function (...args) { hang.apply(this, args); let lit = 0; for (let i = 0; i < cols * rows; i++) if (CH[i] !== ' ' && COL[i] === C(args[6], 15)) lit++; drawn.push([args[5], lit]); }; try { render(0); } finally { drawRaceBanner = hang; } out.banner = drawn; // (its word, and how many cells of lettering are up)
         out.join = raceJoin();
         const dt = 1 / 30, step = () => { T += dt; drive(dt); stepRace(dt); px = me.x; py = me.y; };
         for (const k in K) K[k] = 0;
@@ -150,7 +150,7 @@ test('the drag tree and the drift run on the HUD; the meets marked on the street
         return out;
       } finally { g.fillText = fill; }
     });
-    assert.match(r.banner, /(^|\|)DRAG(\||$)/, 'the banner over the strip');
+    assert.ok(r.banner.some(([word, lit]) => word === 'DRAG' && lit >= 4), 'the banner over the strip ' + JSON.stringify(r.banner));
     assert.equal(r.join, true);
     assert.match(r.tree, /hold it on the brakes: throttle on green/);
     assert.equal(r.foul, true, 'throttle on the ambers: a jump start');
