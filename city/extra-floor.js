@@ -13,7 +13,7 @@ const extraBetween = (n, r = Math.random()) => n < 3 ? 0.5 : 1.5 + Math.floor(r 
 const extraAt = c => c.extra != null && c.pos === c.extra;
 // once a ride, as you get in: does this one have it?
 function extraRoll(c, r = Math.random()) {
-  if (c.extra != null || c.rolled || c.n < 2 || wrongBusy()) return false;
+  if (c.extra != null || c.rolled || c.n < 2 || c.two || wrongBusy()) return false;
   c.rolled = true; wrongSettle();
   const rested = extraFloor.day == null || dayNum - extraFloor.day >= EXTRA_GAP || dayNum < extraFloor.day;
   if (!extraFloor.due && !(wrong.woke && rested && r < extraChance(wrong.level))) return false;

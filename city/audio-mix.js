@@ -65,7 +65,8 @@ function audioMix(s) {
     if (k === 'backrooms') out.bossa = 0.55 * (s.backshop || 0);
     if (k === 'aviary') out.birds = 0.8;
     if (k === 'conservatory') out.birds = 0.16;
-    if (k === 'conservatory') out.waterfall = s.waterfall || 0;
+    if (k === 'conservatory' || k === 'fallscave') out.waterfall = s.waterfall || 0;
+    if (k === 'fallscave') out.city = 0;
     if (k === 'aquarium') { out.aquarium = 0.9; out.waterSoft = 0.7; }
     if (k === 'lighthouse' || k === 'lamproom') { out.waves = 0.55; out.wind = k === 'lamproom' ? 0.5 : 0.15; out.city = 0; } // the sea all round
     if (k === 'train') out.rumble = 0.9;

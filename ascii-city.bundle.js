@@ -1810,7 +1810,7 @@ function liftStep(c, dt, held = false) {
   return '';
 }
 const liftDir = c => c.st === 'moving' ? Math.sign(c.dest - c.from) : 0;
-const liftReads = c => c.extra != null && (c.dest === c.extra || c.pos === c.extra) ? ' ' : liftLabel(Math.round(c.pos), c.n); // (c.extra: extra-floor.js. That one hasn't a name)
+const liftReads = c => c.two ? ' ' : c.extra != null && (c.dest === c.extra || c.pos === c.extra) ? ' ' : liftLabel(Math.round(c.pos), c.n); // (c.extra: extra-floor.js. That one hasn't a name)
 // looking through an opening into a box of a room: from (u, z) in the opening (u across, from the box's middle), with
 // the ray going (su, sz) for each metre in. What it meets: 'back', 'left', 'right', 'floor' or 'ceil', how far in, and
 // where across and up
@@ -3549,6 +3549,7 @@ function fernChimneyTop() {
 }
 const ISLAND_ROOFS=[];
 const FERN_FALLS={x:627,y0:186,y1:200,poolY:196.5};
+const FERN_CRAG={x:626.85,y0:192.2,y1:194.2,hl:.62,z1:.665,gap:626.96}; // the rock face the water comes over, looking south; gap: the way in behind it (falls-cave.js)
 const TIDE_POOL_SITES=[{x:720,y:115.4,r:.4},{x:720.85,y:115.7,r:.25},{x:720.3,y:114.65,r:.23}];
 const FERN_TRAILS = [
   [[521.5,235.5],[536,238],[536,245.5],[...FERN_HOUSE.door]],
@@ -3579,7 +3580,7 @@ const ISLAND_SIGHTS = [
   {id:'fern-camp',island:'fern',name:'Fern woodland camp',x:527.8,y:237.5,text:'A little canvas camp above the landing. The board asks visitors to use the existing fire ring and leave no trace.'},
   {id:'fern-lookout',island:'fern',name:'Fern Ridge Lookout',x:FERN_LOOKOUT.sign[0],y:FERN_LOOKOUT.sign[1],text:'FERN RIDGE LOOKOUT. An old survey cairn marks the top of the ridge. The brass telescope is trained south-east across the water on the sea stacks of Cormorant Rock. Someone has left a smooth white stone on the cairn.'},
   {id:'cabin-nets',island:'cabin',name:'Cabin Cove drying racks',x:489,y:394.8,text:'Hand-mended fishing nets dry in the sea breeze. A note on the rack: "Shelter unlocked. Logbook inside. Good luck out there."'},
-  {id:'cormorant-roost',island:'rock',name:'Cormorant roost',x:698,y:353.5,text:'Two weathered stacks rise above the tide. Cormorants spread their wings to dry; pale streaks mark the ledges. Keep a respectful distance from the roost.'},
+  {id:'cormorant-roost',island:'rock',name:'Cormorant roost',x:698,y:353.5,text:'Two weathered stacks rise above the tide. Cormorants spread their wings to dry; pale streaks mark the ledges. Keep a respectful distance from the roost. Added in pencil: "They like fish. They pay you back."'},
   {id:'crescent-pools',island:'sand',name:'Crescent tide pools',x:719,y:115,text:'Small tide pools gleam between the sand and the inlet. Shells, ribbons of seaweed and tiny shore birds gather at their edges.'},
   {id:'juniper-garden',island:'wood',name:'Juniper sea garden',x:787,y:243.5,text:'A sheltered garden of flowers and wind-bent juniper. The washing moves on its line. The house is private; the shoreline path is open to visitors.'},
 ];
@@ -10484,7 +10485,8 @@ function audioMix(s) {
     if (k === 'backrooms') out.bossa = 0.55 * (s.backshop || 0);
     if (k === 'aviary') out.birds = 0.8;
     if (k === 'conservatory') out.birds = 0.16;
-    if (k === 'conservatory') out.waterfall = s.waterfall || 0;
+    if (k === 'conservatory' || k === 'fallscave') out.waterfall = s.waterfall || 0;
+    if (k === 'fallscave') out.city = 0;
     if (k === 'aquarium') { out.aquarium = 0.9; out.waterSoft = 0.7; }
     if (k === 'lighthouse' || k === 'lamproom') { out.waves = 0.55; out.wind = k === 'lamproom' ? 0.5 : 0.15; out.city = 0; } // the sea all round
     if (k === 'train') out.rumble = 0.9;
@@ -11019,6 +11021,10 @@ function useHeld(near) {
     case 'bottlemsg': return readBottle();
     case 'oldcoin': return [`You turn the coin over. Heads: the king. Tails: a ship.`, 'click'];
     case 'goldring': return ['You try the ring on. It fits. "Again?" it says, on the inside.', null];
+    case 'seashell': return ['You hold it to your ear. It\'s engaged.', null];
+    case 'seaglass': return ['You look at the sun through it. Greener.', null];
+    case 'goldtooth': return ['You check. It isn\'t one of yours.', null];
+    case 'earring': return ['Just the one. Somebody has the other.', null];
     case 'pearl': return ['You roll the pearl in your palm. It is the only perfectly round thing you own.', null];
     case 'compass': return ['The needle swings round and settles. North is where it always was.', null];
     case 'divewatch': return [`The watch says ${String(Math.floor(tod)).padStart(2, '0')}:${String(Math.floor(fract(tod) * 60)).padStart(2, '0')}. It has never been wrong.`, 'click'];
@@ -11174,9 +11180,9 @@ function droppedNear(x, y, at, r, z = 0) {
 }
 function pickUpDropped(d) {
   if (inv.length >= INV_SIZE) return [false, 'Your bag is full.'];
-  const { x, y, at, z, displayZ, ...it } = d;
+  const { x, y, at, z, displayZ, gift, ...it } = d;
   dropped.splice(dropped.indexOf(d), 1); carryItem(it);
-  return [true, `You pick up the ${itemName(it)}.`];
+  return [true, gift && giftTake(gift) || `You pick up the ${itemName(it)}.`]; // (gift: off the beach, or from the birds: island-gifts-ui.js)
 }
 function stepGoods(dt) {
   if (!fx.skating && typeof SK !== 'undefined' && (SK.transition || SK.grind || SK.manual)) skateDismount();
@@ -14058,6 +14064,7 @@ function payFine() {
 const JAIL_T = 30; // seconds
 const seized = [];
 function goToJail() {
+  for (const it of seized) beachLose(it); // (whatever they still had from last time: island-gifts.js)
   seized.length = 0; seized.push(...inv);
   clearInventory(); fx.skating = false; fx.boombox = false;
   clearWanted();
@@ -14417,7 +14424,7 @@ const extraBetween = (n, r = Math.random()) => n < 3 ? 0.5 : 1.5 + Math.floor(r 
 const extraAt = c => c.extra != null && c.pos === c.extra;
 // once a ride, as you get in: does this one have it?
 function extraRoll(c, r = Math.random()) {
-  if (c.extra != null || c.rolled || c.n < 2 || wrongBusy()) return false;
+  if (c.extra != null || c.rolled || c.n < 2 || c.two || wrongBusy()) return false;
   c.rolled = true; wrongSettle();
   const rested = extraFloor.day == null || dayNum - extraFloor.day >= EXTRA_GAP || dayNum < extraFloor.day;
   if (!extraFloor.due && !(wrong.woke && rested && r < extraChance(wrong.level))) return false;
@@ -14635,6 +14642,7 @@ const lostWorth = it => ITEMS[it.id].price || 0;
 const lostPrice = it => Math.max(0.25, Math.round(lostWorth(it) * 2) / 4);
 function lostSort() {
   const keep = seized.filter(it => ITEMS[it.id] && lostWorth(it) > 0).sort((p, q) => lostWorth(q) - lostWorth(p)).slice(0, LOST_MAX);
+  for (const it of seized) if (!keep.includes(it)) beachLose(it); // (thrown out, and it turns up: island-gifts.js)
   seized.length = 0; seized.push(...keep);
 }
 function lostBuy(k) {
@@ -16464,6 +16472,98 @@ const catchCount = () => [...CATCH_IDS].filter(id => fishLog.seen[id]).length;
 ANGLER_TIPS.push('"Every one of those islands has its own fish. Nobody goes. It\'s the boat."', '"Fern Island, up at the waterfall. Salmon. Bring a big bag."',
   '"Lobster off Cormorant Rock. In a storm, something else. I don\'t go in a storm."', '"There\'s a flounder at Crescent Sands you can read a paper through. Middle of the day."',
   '"Clear night, off the lighthouse. Big round thing. I thought it was the reflection."', '"Juniper Isle\'s fine. Don\'t knock."');
+// ===== what the islands give you. Crescent Sands: every morning at six the tide leaves a few things along the cove. Most
+// of it's junk, some of it's worth having, and some of it's yours: whatever the police or the backrooms never gave back,
+// and anything you left too near the water. With enough wrongness (wrong.js), something you haven't lost yet.
+// Cormorant Rock: the birds like fish. Put one down near the roost and it's taken, and the next morning there's something
+// by the sign for it, better for a better fish. Leave them a tenant and they all go, for a week.
+// Pure: island-gifts-ui.js puts the things on the ground, and has the birds.
+Object.assign(ITEMS, {
+  seashell: { name: 'seashell', price: 3, kind: 'gear', fished: true },
+  seaglass: { name: 'piece of sea glass', price: 8, kind: 'gear', fished: true },
+  goldtooth: { name: 'gold tooth', price: 220, kind: 'gear' },
+  earring: { name: 'diamond earring', price: 350, kind: 'gear' }, // (one)
+});
+const TIDE_HOUR = 6, BEACH_SPOTS = 13, BEACH_LOST_MAX = 12, BEACH_SAME = 35; // (BEACH_SAME: the wrongness it takes)
+const tideDay = () => tod >= TIDE_HOUR ? dayNum : dayNum - 1; // (which morning's things are out)
+// day: whose morning this is; here: what's on the sand, [{ it, spot, why: 'find' | 'lost' | 'same' }]; lost: what's still out
+// there; owed: what you picked up before you'd lost it; rough: the worst of the weather since the last tide
+const beach = { day: null, here: [], lost: [], owed: [], rough: 0 };
+// [id, weight, how much likelier after a storm]
+const BEACH_FINDS = [['seaweed', 10, 1], ['seashell', 16, 1], ['seaglass', 10, 1.5], ['flipflop', 7, 1], ['plasticbag', 5, 1], ['tincan', 5, 1], ['oldboot', 4, 1], ['soggybook', 4, 1], ['trafficcone', 2, 2], ['tyre', 2, 1],
+  ['bottlemsg', 5, 2], ['duck', 2, 1], ['luckycoin', 3, 2], ['pocketknife', 2, 2], ['compass', 1.5, 3], ['oldcoin', 1.5, 3], ['divewatch', .8, 3], ['pearl', .6, 3], ['goldring', .4, 3]];
+const beachKeeps = it => { const d = it && ITEMS[it.id]; return !!d && d.price > 0 && !['car', 'home', 'tattoo', 'look', 'day', 'organ', 'cash', 'pet'].includes(d.kind); };
+function beachLose(it) { // gone from everywhere else: it's in the sea
+  if (!beachKeeps(it)) return false;
+  beach.lost.push(JSON.parse(JSON.stringify(it))); if (beach.lost.length > BEACH_LOST_MAX) beach.lost.shift();
+  return true;
+}
+const beachPick = (list, r) => { let k = r * list.reduce((t, e) => t + e[1], 0); for (const e of list) if ((k -= e[1]) < 0) return e[0]; return list[0][0]; };
+// something in your bag that could turn up out here as well (nothing dear, nothing there's only ever one of)
+const beachTwin = (rnd = Math.random) => { const list = inv.filter(it => ['gear', 'toy', 'junk', 'food', 'drink'].includes(ITEMS[it.id].kind) && ITEMS[it.id].price <= 160 && !BACKSHOP_STOCK.includes(it.id)); return list[Math.floor(rnd() * list.length)] || null; };
+// the tide's been. Returns what it's taken back out of your bag (ids)
+function beachTide(day = tideDay(), rnd = Math.random) {
+  const took = [];
+  for (const id of beach.owed.splice(0)) { const k = inv.findLastIndex(it => it.id === id); if (k >= 0) { removeInventoryAt(k); took.push(id); } }
+  for (const e of beach.here) if (e.why === 'lost') beachLose(e.it); // (you didn't come for it)
+  const wild = beach.rough > .5, spots = Array.from({ length: BEACH_SPOTS }, (_, k) => k), here = [], out = (it, why) => { if (spots.length) here.push({ it, spot: spots.splice(Math.floor(rnd() * spots.length), 1)[0], why }); };
+  const finds = BEACH_FINDS.map(([id, w, s]) => [id, wild ? w * s : w]);
+  for (let n = wild ? 8 : 5; n > 0; n--) { const id = beachPick(finds, rnd()); out({ id, uses: ITEMS[id].uses || 0 }, 'find'); }
+  for (let n = 0; n < 2 && beach.lost.length; n++) out(beach.lost.splice(Math.floor(rnd() * beach.lost.length), 1)[0], 'lost');
+  if (wrong.woke && wrong.level >= BEACH_SAME && rnd() < .5) { const twin = beachTwin(rnd); if (twin) out(JSON.parse(JSON.stringify(twin)), 'same'); }
+  Object.assign(beach, { day, here, rough: 0 });
+  return took;
+}
+// you've picked one up: what's said about it, or null for the usual
+function beachTake(e) {
+  const at = beach.here.indexOf(e); if (at < 0) return null;
+  beach.here.splice(at, 1);
+  const name = itemName(e.it);
+  if (e.why === 'same') { beach.owed.push(e.it.id); return `Your ${name}. It's in your bag as well.`; }
+  return e.why === 'lost' ? `Your ${name}. It's wet.` : null;
+}
+
+// ---- the birds. offered: what the fish since this morning were worth; gifts: what's by the sign, [{ it }]; gone: the day they're back
+const ROOST = { x: 698.7, y: 353.2, r: 8, sign: [698, 353.9], week: 7, most: 120 }; // (most: what they'll notice in a day)
+const roost = { day: null, offered: 0, gifts: [], gone: null, leftT: null };
+const ROOST_GIFTS = ['seashell', 'seaglass', 'redstring', 'luckycoin', 'pocketknife', 'compass', 'oldcoin', 'divewatch', 'pearl', 'goldring', 'goldtooth', 'earring']; // (cheapest first)
+const roostNear = (x, y) => near(x, y, ROOST.x, ROOST.y) < ROOST.r;
+const roostAway = () => roost.gone != null;
+// a fish you've put down there. 'taken', 'gone' (that's the last of them), or null: they're not here to take it
+function roostOffer(it) {
+  if (roostAway() || ITEMS[it.id]?.kind !== 'fish') return null;
+  if (it.id === 'tenant') { roost.gone = tideDay() + ROOST.week; roost.offered = 0; return 'gone'; }
+  roost.offered = Math.min(ROOST.most, roost.offered + catchPrice(it)); return 'taken';
+}
+// what they'd bring for that much fish: a bit more than it was worth, at what a pawn shop gives you
+function roostPay(worth, rnd = Math.random) {
+  let left = worth * 1.25; const out = [], sells = id => ITEMS[id].price * .4;
+  while (out.length < 3) {
+    const can = ROOST_GIFTS.filter(id => sells(id) <= left && !out.includes(id)).slice(-3); if (!can.length) break;
+    const id = can[Math.floor(rnd() * can.length)]; out.push(id); left -= sells(id);
+  }
+  return out.length ? out : ['seashell'];
+}
+function roostMorning(day = tideDay(), rnd = Math.random) {
+  if (roost.gone != null && day >= roost.gone) { roost.gone = null; roost.leftT = null; }
+  if (roost.offered > 0 && !roostAway()) for (const id of roostPay(roost.offered, rnd)) if (roost.gifts.length < 6) roost.gifts.push({ it: { id, uses: 0 } });
+  roost.offered = 0; roost.day = day;
+}
+function roostTake(e) { const at = roost.gifts.indexOf(e); if (at >= 0) roost.gifts.splice(at, 1); return null; }
+
+// ---- the save
+const giftsSave = () => ({ day: beach.day, here: beach.here, lost: beach.lost, owed: beach.owed, rough: beach.rough, roost: { day: roost.day, offered: roost.offered, gifts: roost.gifts, gone: roost.gone } });
+function giftsLoad(d) {
+  const day = v => Number.isInteger(v) ? v : null, list = v => Array.isArray(v) ? v : [], num = (v, hi) => Number.isFinite(v) ? clamp(v, 0, hi) : 0;
+  const item = it => it && typeof it === 'object' && Object.hasOwn(ITEMS, it.id) ? { id: it.id, uses: num(it.uses, 1e4), ...(Number.isFinite(it.kg) ? { kg: it.kg } : {}), ...(typeof it.q === 'string' ? { q: it.q } : {}), ...(typeof it.of === 'string' ? { of: it.of } : {}) } : null;
+  const used = new Set();
+  Object.assign(beach, { day: day(d?.day), rough: num(d?.rough, 1), lost: list(d?.lost).map(item).filter(beachKeeps).slice(-BEACH_LOST_MAX), owed: list(d?.owed).filter(id => Object.hasOwn(ITEMS, id)).slice(0, 8),
+    here: list(d?.here).map(e => ({ it: item(e?.it), spot: e?.spot, why: e?.why })).filter(e => e.it && Number.isInteger(e.spot) && e.spot >= 0 && e.spot < BEACH_SPOTS && !used.has(e.spot) && used.add(e.spot) && ['find', 'lost', 'same'].includes(e.why)) });
+  const r = d?.roost;
+  Object.assign(roost, { day: day(r?.day), offered: num(r?.offered, ROOST.most), gifts: list(r?.gifts).map(e => ({ it: item(e?.it) })).filter(e => e.it).slice(0, 6), gone: day(r?.gone), leftT: null });
+}
+
+ANGLER_TIPS.push('"Crescent Sands, first thing. You\'d be surprised what comes in. I found my own hat."', '"Cormorants pay. Leave them a good fish and go back in the morning."');
 // Friday entry is a calendar window; each angler gets a full five minutes of play.
 const FISH_OFF_SECONDS = 300, FISH_OFF_PRIZES = [250,125,60];
 const fishCompetition = {enteredDay:-1,round:null,wins:0,best:null};
@@ -32468,7 +32568,7 @@ Object.assign(ROOM_FOR, { BODEGA: 'bodega', MARKET: 'markethall', FRUIT: 'fruits
 // ===== the backrooms. Down one of the industrial district's back lanes, low on a blank stretch of wall, there's a seam
 // in the shape of a doorframe. Nothing says so; walk into it and you're through: mono-yellow wallpaper, damp carpet,
 // strip lights humming in a dropped ceiling, room after empty room, corridor after corridor, 73m each way and winding.
-// The only way out is the seam you came in by.
+// The way out is the seam you came in by, unless you find the lift (falls-cave.js).
 
 // the seam: on the west face of a building cell (x, cy) that backs onto a lane, its middle at y; null if no lane fits
 const BACKROOMS_SEAM = (() => {
@@ -32503,6 +32603,9 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  backroomsIn();
+}
+function backroomsIn() { // by the seam, or the lift (falls-cave.js)
   paintedOpen(); // (backrooms-street.js)
   lostSort(); // (what the shop in here has of yours: backroom-shop.js)
   wrongBackrooms(); // (wrong.js)
@@ -40608,6 +40711,7 @@ function audioTick(dt) {
   const bx = Math.floor(px / 8), by = Math.floor(py / 8);
   let waterfall=0;
   if(mode==='room'&&room.kind==='conservatory')waterfall=clamp(1-Math.hypot(px-CONS_POOL.x,py-.8)/6.5,0,1);
+  else if(mode==='room'&&room.kind==='fallscave')waterfall=.3+.6*clamp((py-1)/9,0,1); // (you're behind it)
   else if(worldReady&&mode!=='room')waterfall=clamp(1-near(px,py,627,190)/8,0,1);
   const record = homeRecordAudio(), serenade = courierSerenade();
   const backshop = backshopHeard();
@@ -42588,7 +42692,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${placesDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${placesDev(act)}${giftsDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -44835,7 +44939,7 @@ const droppedHere = () => {
 // put down or on display: the held picture (the small one if it has none), cropped to what's drawn and painted solid at
 // life size. ITEM_SIZE: its longer side in metres, by item, else by kind; fish go by their weight
 const ITEM_SIZE = {
-  revolver:.32, apple: 0.08, luckycoin: 0.025, oldcoin: 0.03, wishcoins: 0.04, goldring: 0.025, pearl: 0.015, diamond: 0.05, redstring: 0.07, tigerbalm: 0.05,
+  revolver:.32, apple: 0.08, luckycoin: 0.025, oldcoin: 0.03, wishcoins: 0.04, goldring: 0.025, pearl: 0.015, seashell: 0.09, seaglass: 0.05, goldtooth: 0.03, earring: 0.04, diamond: 0.05, redstring: 0.07, tigerbalm: 0.05,
   key_car_hatch: 0.08, key_car_sedan: 0.08, key_car_sports: 0.08, key_car_suv: 0.08, key_car_pickup: 0.08, key_car_van: 0.08, pocketwatch: 0.06, compass: 0.07, divewatch: 0.05, pocketknife: 0.1, fortunecookie: 0.07,
   cigarettes: 0.09, vape: 0.1, yoyo: 0.06, duck: 0.1, cityglobe: 0.12, replicastar: 0.1, trolleywheel: 0.12, tincan: 0.1,
   book: 0.18, soggybook: 0.18, vhs: 0.19, postcard: 0.15, vinyl: 0.31, spraypaint: 0.2, mysterybox: 0.2, dinotoy: 0.2, goldfish: 0.22,
@@ -47489,6 +47593,135 @@ function addCatchLogRow() {
   const row = document.createElement('button'); row.className = 'item'; row.dataset.catchLog = '';
   row.innerHTML = `<span class="k">L</span><span>Catch log &middot; ${catchCount()} of ${CATCH_IDS.size} kinds</span>`;
   row.onclick = openCatchLog; shopEl.querySelector('.panel').append(row);
+}
+// ===== Crescent Sands' finds and Cormorant Rock's presents (island-gifts.js) out on the ground, and the birds coming for a
+// fish or all leaving at once. The things themselves are ordinary dropped things (goods.js) with d.gift set: yours to pick
+// up like any other, but not shown to other players, who've a beach of their own.
+let giftsLaid = false, giftSpots = null, roostThief = null; // roostThief: the one on its way to a fish, { t: when it set off, d, from }
+// along the cove at the east end, by the tide pools: just above the water, every 9m
+function beachSpots() {
+  if (giftSpots) return giftSpots;
+  const I = WILD_ISLANDS.find(o => o.id === 'sand');
+  return (giftSpots = Array.from({ length: BEACH_SPOTS }, (_, k) => {
+    const y = 105.6 + k * .9; let x = 712; while (x < 730 && wildIslandEdge(x, y, I) > .45) x += .05;
+    return [x - hash(k, 1, 2001) * .25, y];
+  }));
+}
+function giftsLay() { // put out whatever there is, afresh
+  for (let k = dropped.length - 1; k >= 0; k--) if (dropped[k].gift) dropped.splice(k, 1);
+  const lay = (e, x, y) => dropped.push({ ...JSON.parse(JSON.stringify(e.it)), x, y, at: '', z: outdoorGroundHeight(x, y), gift: e });
+  for (const e of beach.here) lay(e, ...beachSpots()[e.spot]);
+  roost.gifts.forEach((e, k) => lay(e, ROOST.sign[0] - .32 + (k % 3) * .16, ROOST.sign[1] + .22 + Math.floor(k / 3) * .16));
+  giftsLaid = true;
+}
+const giftTake = e => e.why ? beachTake(e) : roostTake(e); // (goods.js pickUpDropped)
+// what you left lying too near the water goes out with the tide
+function tideTakes() {
+  let any = false;
+  for (let k = dropped.length - 1; k >= 0; k--) {
+    const d = dropped[k];
+    if (d.at !== '' || d.gift || (d.z || 0) > .3 || near(d.x, d.y, px, py) < 3 || roostNear(d.x, d.y) || ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => seaAt(d.x + u * .8, d.y + v * .8) && !onPier(d.x + u * .8, d.y + v * .8))) continue;
+    const { x, y, at, z, displayZ, displaySize, netId, ...it } = d; if (beachLose(it)) { dropped.splice(k, 1); any = true; }
+  }
+  if (any && net.on) netSendDrops();
+}
+function stepIslandGifts(dt) {
+  if (!worldReady || dream) return;
+  beach.rough = Math.max(beach.rough, storm);
+  const day = tideDay();
+  if (beach.day !== day) {
+    if (beach.day != null) tideTakes();
+    if (!(mode === 'room' && room.kind === 'jail')) lostSort(); // (what they weren't going to keep for you: backroom-shop.js)
+    const took = beachTide(day); giftsLaid = false;
+    if (took.length) say(`The tide's had your ${ITEMS[took[0]].name}.`, 4);
+  }
+  if (roost.day !== day) { roostMorning(day); giftsLaid = false; }
+  if (!giftsLaid) giftsLay();
+  stepRoost();
+}
+function stepRoost() {
+  if (roostThief) {
+    const { d, t } = roostThief, s = T - t;
+    if (s > ROOST_FLY && !roostThief.got) {
+      roostThief.got = true; const k = dropped.indexOf(d);
+      if (k < 0) roostThief.missed = true; // (you picked it up again)
+      else {
+        const what = roostOffer(d);
+        if (what === 'gone') { roost.leftT = T; roostThief = null; if (near(px, py, ROOST.x, ROOST.y) < 14) say('They look at it. Then they go.', 4); return; }
+        if (what) { dropped.splice(k, 1); if (net.on) netSendDrops(); } else roostThief.missed = true;
+      }
+    }
+    if (s > ROOST_FLY * 2) roostThief = null;
+    return;
+  }
+  if (roostAway() || mode === 'walk' && !roostNear(px, py) || tod < 5 || tod > 21) return; // (asleep)
+  const d = dropped.find(d => d.at === '' && !d.gift && ITEMS[d.id].kind === 'fish' && roostNear(d.x, d.y) && !(d.z > outdoorGroundHeight(d.x, d.y) + .3)); if (!d) return;
+  const sp = CORMORANT_SPIRES[0]; roostThief = { t: T + 1.5, d, from: [sp.x, sp.y, terrainHeight(sp.x, sp.y) + sp.h + .1] };
+}
+const ROOST_FLY = 3.2; // seconds down from the stack, and back up
+// drawn with the rest of the birds (island-sights.js drawIslandLife)
+function drawRoostThief() {
+  const R = roostThief; if (!R || T < R.t) return;
+  const s = Math.min(2, (T - R.t) / ROOST_FLY), k = s < 1 ? s : 2 - s, e = k * k * (3 - 2 * k), { from: [fx_, fy_, fz], d } = R, back = s > 1 ? -1 : 1;
+  const x = fx_ + (d.x - fx_) * e, y = fy_ + (d.y - fy_) * e, z = fz + ((d.z || 0) + .03 - fz) * e + Math.sin(e * Math.PI) * .12;
+  drawAnimal(x - px, y - py, z, ISLAND_BIRD_SIZE.cormorant, (d.x - fx_) * back, (d.y - fy_) * back, ISLAND_CORMORANT_LOOK, k > .5 && k < .8 && back > 0 ? 5 : 1 + (Math.floor(T * 7) & 1));
+}
+// how far off they've got since they all left: 0 at home, or seconds; Infinity once there's nothing to see
+const roostLeft = () => !roostAway() ? 0 : roost.leftT == null || T - roost.leftT > 14 ? Infinity : Math.max(1e-3, T - roost.leftT);
+const onRoost = b => b.kind === 'cormorant' && near(b.x ?? b.cx, b.y ?? b.cy, ROOST.x, ROOST.y) < 14;
+function roostLeaving(seed, x, y, z, s) { // one of them, s seconds after: up, and away to the east
+  const t = Math.max(0, s - hash(seed, 1, 2002) * 2.5), an = -.5 + hash(seed, 2, 2002);
+  return { x: x + Math.cos(an) * t * t * .12, y: y + Math.sin(an) * t * t * .12, z: z + t * .11, dx: Math.cos(an), dy: Math.sin(an), frame: t ? 1 + (Math.floor(T * 6 + seed) & 1) : 0 };
+}
+// a heap of weed at each find, so there's something to walk over to
+function drawBeachWrack() {
+  if (near(px, py, 717, 111) > 30) return;
+  for (const e of beach.here) {
+    const [x, y] = beachSpots()[e.spot], vx = x - px + .13, vy = y - py - .03; if (!inView(vx, vy, .15)) continue;
+    const z = terrainHeight(x, y), turn = hash(e.spot, 3, 2001) * 3;
+    for (let k = 0; k < 4; k++) { // four rounded clumps, knee high at the most
+      const u = (k - 1.5) * .06, v = hash(e.spot, k, 2003) * .07, r = .05 + hash(e.spot, k, 2004) * .025, h = .022 + hash(e.spot, k, 2005) * .022, c = Math.cos(turn + k), n = Math.sin(turn + k);
+      drawBox({ ...boxAt(vx + u, vy + v, c, n, r, r * .7, z - .01, z + h), planes: landmarkPlanes(r, r * .7, z - .01, z + h, 'hip') }, (i, t, L) => { const f = coveDetail(t, .03); BG[i] = C(hash(Math.floor(HIT.u * 220 + HIT.w * 300), Math.floor(HIT.v * 90), k) > .7 ? BRICK : GREEN, (1 + L * .16) * (.7 + .5 * hash(Math.floor(HIT.u * 300), Math.floor(HIT.w * 200), 7) * f)); set(i, ' ', 0); return true; }, rayMansard);
+    }
+  }
+}
+
+// ---- the four new things, in your hand and on the ground
+const heldBeachFind = it => sculptSurface(28, 19, (x, y) => {
+  const glint = Math.sin(T * 2.3) > .9;
+  if (it.id === 'seashell') { // a scallop: ribs out of the hinge
+    const X = x, Y = y - 5, r = Math.hypot(X / 1.05, Y), an = Math.atan2(X, -Y);
+    if (Math.abs(X) < 2.6 && y > 4.4 && y < 6.6) return dLit(.6, WARM, 8);
+    if (Math.abs(an) > 1.15 || r > 11 + Math.cos(an * 11) * .6) return null;
+    return dLit((Math.cos(an * 11) > -.2 ? .85 : .35) - Math.abs(an) * .15, r > 8.5 && r < 9.6 ? ORANGE : WARM, 11);
+  }
+  if (it.id === 'seaglass') {
+    const e = Math.hypot(x / 6.4, y / 4.6) + Math.sin(Math.atan2(y, x) * 3 + 1) * .12; if (e > 1) return null;
+    return dLit(.9 - e * .45 - (x + y) * .02, GREEN, e > .85 ? 13 : 9);
+  }
+  if (it.id === 'goldtooth') { // a molar: the crown, two roots
+    if (y < 1.6) return Math.abs(x) < 4.6 - Math.max(0, -y - 4) * .5 && y > -6 + (Math.abs(x) < 1.2 ? 1 : 0) ? glint && x < -2 && y < -2 ? ['*', C(WHITE, 15)] : dLit(.85 - x * .06, YEL, 10) : null;
+    return y < 8 && Math.abs(Math.abs(x) - 2.6) < 1.7 - (y - 1.6) * .2 ? dLit(.7 - x * .05, WARM, 10) : null;
+  }
+  if (Math.abs(Math.hypot(x, (y + 4.6)) - 2.6) < .55 && !(x > .8 && y > -4.6)) return dLit(.8, YEL, 12); // the hook
+  if (Math.abs(x) < .6 && y > -2.4 && y < -.6) return dLit(.7, YEL, 11);
+  const w = y < 1.4 ? 2.4 + (y + .6) * 1.1 : 4.6 * (1 - (y - 1.4) / 6.2);
+  return y >= -.6 && y < 7.6 && Math.abs(x) < w ? glint && y < 2 ? ['*', C(WHITE, 15)] : dLit(.9 - Math.abs(fract((x + y) * .28) - .5), CYAN, 13) : null;
+});
+for (const id of ['seashell', 'seaglass', 'goldtooth', 'earring']) DENSE[id] = heldBeachFind;
+Object.assign(DROPPED_ART, {
+  seashell: () => [[' .-.-. ', '(|||||)', ' \\|||/ ', "  '-'"], () => C(WARM, 14)],
+  seaglass: () => [[' .--. ', '(    )', " `--'"], () => C(GREEN, 13)],
+  goldtooth: () => [['.-^-.', '|   |', '|/ \\|'], () => C(YEL, 14)],
+  earring: () => [[' (', ' |', '/#\\', '\\#/'], c => c === '#' ? C(CYAN, 15) : C(YEL, 14)],
+});
+
+// ---- dev tools (dev.js, Other)
+function giftsDev(act) {
+  const go = (x, y, an) => { closeDev(); devFree(); devAt(x, y, an); };
+  return `<div class="grp">island gifts</div><p class="note">on the sand: ${beach.here.length}; still out there: ${beach.lost.length}; cormorants: ${roostAway() ? `back on day ${roost.gone} (today is ${dayNum})` : `at home, ${fmt$(roost.offered)} of fish today`}</p><div class="bar">
+    ${act('New tide', () => { beach.day = roost.day = -99; go(716, 108, 0); })}${act('Storm tide', () => { beach.day = roost.day = -99; beach.rough = 1; go(716, 108, 0); })}${act('Something you haven\'t lost yet', () => { const w = beachTwin(); if (w && beach.here.length) { Object.assign(beach.here[0], { it: { ...w }, why: 'same' }); giftsLaid = false; } go(716, 108, 0); })}
+    ${act('To the roost', () => go(697.6, 354.2, -.4))}${act('Birds back', () => { roost.gone = roost.leftT = null; })}${act('Behind the waterfall', () => go(FERN_CRAG.gap, 194.9, -Math.PI / 2))}</div>`;
 }
 // ===== cooking, on screen (cooking.js has the rules): the public grills and the campfire out of doors, the panel of
 // what you can make where you are, the pan itself (a minigame: minigame-ui.js shows it), and the pictures of the
@@ -52870,7 +53103,7 @@ const atLookoutScope = () => mode==='walk'&&!fx.lookout&&near(px,py,...FERN_LOOK
 function useLookoutScope() {
   if(fx.lookout){fx.lookout=false;return say('You straighten up from the eyepiece.',2);}
   fx.telescope=false;body.crouch=0;body.seat=null;[px,py]=FERN_LOOKOUT.eye;a=FERN_LOOKOUT.dir;pitch=0;fx.lookout=true;
-  say(`${FERN_LOOKOUT.target}, cormorants circling the stacks. E: step back.`,6);
+  say(`${FERN_LOOKOUT.target}, ${roostAway()?'nothing on':'cormorants circling'} the stacks. E: step back.`,6);
 }
 // (stepped away, or off somewhere else entirely: the telescope's left behind)
 function stepLookoutScope(){if(fx.lookout&&(mode!=='walk'||near(px,py,...FERN_LOOKOUT.eye)>.05||K.KeyW||K.KeyA||K.KeyS||K.KeyD))fx.lookout=false;}
@@ -52899,7 +53132,7 @@ function islandBuildingUse() {
   if(mode!=='walk')return false;
   if(fx.lookout||atLookoutScope()){useLookoutScope();return true;}
   const sight=ISLAND_SIGHTS.find(s=>near(px,py,s.x,s.y)<.55);
-  if(sight){say(sight.text,7);return true;}
+  if(sight){say(sight.id==='cormorant-roost'&&roostAway()?'Two weathered stacks. The ledges are empty.':sight.text,7);return true;}
   const cabin=islandCabinAtDoor();
   if(cabin) {
     if(cabin.room) {
@@ -52929,6 +53162,7 @@ const ISLAND_LOG_ENTRIES=[
   'VISITORS\' LOG: "Shelter is open to anyone caught in the weather. Please shut the door and take your trash home."',
   'A penciled note: "Good fishing off the western jetty. Leave your boat alongside; the benches are for everyone."',
   'The last page: "Went over to Fern. The waterfall trail was worth the crossing. Left before sunset. -- M."',
+  '"Sheltered under the falls on Fern. There\'s more room back there than you\'d think. Heard a bell."',
   '"Night on the jetty. Something came up with its own light on. Put it back, felt rude."',
   '"Raining on Fern again. Something as long as the boat went under the boat. Green."',
   '"Cormorant Rock in a gale. Lost the rod, the hat and an argument with a fish with teeth."',
@@ -53109,6 +53343,7 @@ function buildIslandScenery() {
     if(Math.floor(y*2)%3===0)for(const side of [-1,1])islandStone(x+side*.34,y+.2,.18+hash(side,y,1913)*.12,hash(side,y,1914));
   }
   for(const [x,y]of [[626.15,196],[627.8,196.2],[627.6,197.7]])islandStone(x,y,.18,hash(x,y,1915));
+  buildFernCrag(); // (falls-cave.js)
   buildIslandSights();
   buildCoastLife();
   islandDetailsB=bucketed(ISLAND_DETAILS);
@@ -53232,11 +53467,7 @@ function islandCabinFacade(i,u,uStep,z,h,d,side,mx,my,fog,wc) {
 function drawFernCascade() {
   if(near(px,py,FERN_FALLS.x,191)>vis+12)return;
   for(const sheet of FERN_CASCADE)drawWaterCascadeSheet(sheet);
-  for(let k=0;k<9;k++) {
-    const p=fract(T*.65+k*.113),x=FERN_FALLS.x+(hash(k,2,1917)-.5)*.6;
-    const y=193.2+p*.25,z=terrainHeight(x,y)+.015+Math.sin(p*Math.PI)*.065;
-    drawArt(x-px,y-py,z,.025,.025,[p<.4?'.':'\''],()=>C(WHITE,8+day*3));
-  }
+  drawFernCrag(); // (and over the edge: falls-cave.js)
 }
 function drawWildScenery() {
   if(!worldReady||!islandDetailsB)return;
@@ -53281,6 +53512,7 @@ function drawWildScenery() {
     }
   }
   drawFernCascade();
+  drawBeachWrack(); // (island-gifts-ui.js)
   drawIslandLife();
 }
 // Native island sights: terrain-fitted models, a few residents, and small wildlife.
@@ -53591,18 +53823,21 @@ function drawIslandLife() {
   for(const bird of ISLAND_BIRDS) {
     if(near(px,py,bird.x,bird.y)>18)continue;
     if(!freecam&&!paused&&near(px,py,bird.x,bird.y)<.65&&T-bird.scaredAt>12)bird.scaredAt=T;
-    const p=islandBirdPose(bird),vx=p.x-px,vy=p.y-py;
+    const left=onRoost(bird)?roostLeft():0;if(left===Infinity)continue; // (all gone: island-gifts-ui.js)
+    const p=left?roostLeaving(bird.seed,bird.x,bird.y,bird.z,left):islandBirdPose(bird),vx=p.x-px,vy=p.y-py;
     if(!inView(vx,vy,.12))continue;
     if(drawBirdSpeck(vx,vy,p.z,bird.kind,p.frame===1||p.frame===2,p.frame))continue;
-    drawAnimal(vx,vy,p.z,ISLAND_BIRD_SIZE[bird.kind]??.15,Math.cos(bird.seed),Math.sin(bird.seed),bird.kind==='gull'?ISLAND_GULL_LOOK:ISLAND_CORMORANT_LOOK,p.frame);
+    drawAnimal(vx,vy,p.z,ISLAND_BIRD_SIZE[bird.kind]??.15,p.dx??Math.cos(bird.seed),p.dy??Math.sin(bird.seed),bird.kind==='gull'?ISLAND_GULL_LOOK:ISLAND_CORMORANT_LOOK,p.frame);
   }
   for(const c of ISLAND_CIRCLERS) { // wheeling round the stacks: flapping a while, then gliding
-    const th=c.ph+T*c.w,x=c.cx+Math.cos(th)*c.r,y=c.cy+Math.sin(th)*c.r*.8,z=c.z+Math.sin(T*.4+c.seed)*.15,vx=x-px,vy=y-py;
+    const left=onRoost(c)?roostLeft():0;if(left===Infinity)continue;
+    const th=c.ph+T*c.w,off=left?roostLeaving(c.seed,0,0,0,left):null,x=c.cx+Math.cos(th)*c.r+(off?.x||0),y=c.cy+Math.sin(th)*c.r*.8+(off?.y||0),z=c.z+Math.sin(T*.4+c.seed)*.15+(off?.z||0),vx=x-px,vy=y-py;
     if(Math.hypot(vx,vy)>vis||!inView(vx,vy,.12))continue;
     const glide=c.kind==='cormorant'&&fract(T*.12+c.seed*.37)>.55,frame=glide?5:1+(Math.floor(T*(c.kind==='gull'?3:5)+c.seed)&1);
     if(drawBirdSpeck(vx,vy,z,c.kind,true,frame))continue;
     drawAnimal(vx,vy,z,ISLAND_BIRD_SIZE[c.kind],-Math.sin(th)*Math.sign(c.w),Math.cos(th)*.8*Math.sign(c.w),c.kind==='gull'?ISLAND_GULL_LOOK:ISLAND_CORMORANT_LOOK,frame);
   }
+  drawRoostThief();
   if(rain>.2||season()==='winter')return;
   let drawn=0;
   for(const flower of ISLAND_FLOWERS) {
@@ -55063,13 +55298,14 @@ const LIFT_KINDS = {
   freightlobby: { style: 'cage', half: 0.95, top: 2.4, show: 3.2, wall: [BRICK, 2.2], floor: [GRAY, 1.6], name: 'freight lift' },
   bellelobby: { style: 'brass', half: 0.75, top: 2.4, show: 3.05, wall: [YEL, 3.4], floor: [BRICK, 1.6], name: 'lift' },
 };
-const liftHere = r => r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
+const liftHere = r => r.kind === 'fallscave' ? FALLS_STOREYS : r.floorNo || 0; // (the floor this room's doors are on: landings-render.js)
 for (const k in LIFT_KINDS) ROOM_DEFS[k].lift = LIFT_KINDS[k];
 LOBBY_KINDS.add('lift'); // (no shop bell on the way in)
 const LIFT_W = 1, LIFT_D = 2, LIFT_H = 2.5, LIFT_MID = 2; // the car inside: half its width, how deep, how high; its middle, in its own room
 
 // ---- the lobby's car, made the first time it's wanted, somewhere up the building
 function lobbyLift(r = room) {
+  if (r.def.lift?.two) return fallsCar(r); // (falls-cave.js)
   if (r.floorNo) return (r.liftCar = lobbyLift(r.lobby));
   const key = netLiftKey(r), c = r.liftCar, make = () => { // (in multiplayer it starts wherever everyone will agree it does)
     const n = r.cell ? liftFloors(map[idx(...buildingMiddle(...r.cell))]) : 6;
@@ -55080,7 +55316,7 @@ function lobbyLift(r = room) {
 }
 // which doors: a tower has three, and it's the ones you're standing at
 const liftDoorX = (r, x = px) => r.kind === 'tower' ? TOWER_LIFTS.reduce((b, c) => Math.abs(c - x) < Math.abs(b - x) ? c : b) : r.def.ex;
-const liftAt = r => (r.floorNo ? null : r.liftCar?.door) ?? liftDoorX(r); // (door: the one it was called to)
+const liftAt = r => (r.floorNo || r.def.lift?.two ? null : r.liftCar?.door) ?? liftDoorX(r); // (door: the one it was called to)
 const byLiftDoors = () => Math.abs(px - liftAt(room)) < room.def.lift.half + 0.3 && py < 2.4;
 
 // how it stands with a car, from outside it at floor `here`: 'open' there, 'coming', or yours to 'call'
@@ -55109,14 +55345,15 @@ function callLift() {
 function liftUse() {
   if (mode !== 'room' || room.kind !== 'lift') return false;
   const c = room.car;
-  if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
+  if (c.two) fallsPress();
+  else if (c.st === 'open' || c.st === 'opening' || c.st === 'idle') { liftTyped = ''; openLiftButtons(); }
   return true;
 }
 function liftCarPrompt() {
   const c = room.car;
   if (c.st === 'moving') return `${c.dest > c.from ? 'Going up' : 'Going down'}${liftReads(c) === ' ' ? '' : ': ' + liftReads(c)}`;
   if (c.st === 'closing') return '';
-  return 'E: choose a floor';
+  return c.two ? 'E: press the button' : 'E: choose a floor';
 }
 // the give in the cable: a small dip as it starts and stops (the view's pitch; not with calm effects on)
 const liftSway = c => c.st !== 'moving' ? 0 : liftDir(c) * 0.018 * (Math.exp(-c.t * 5) * Math.sin(c.t * 14) - Math.exp(-(c.len - c.t) * 5) * Math.sin((c.len - c.t) * 14));
@@ -55132,7 +55369,7 @@ function stepLift(dt) {
   if (inside && !calmFx()) pitch += liftSway(c) - before;
   if (what && actx) sfxLift(what);
   if (inside && c.open < 0.7 && py > 2.75) py = Math.max(2.75, py - dt * 2); // (mind the doors)
-  if (what === 'leave') { if (c.extra != null && c.dest === c.extra) netLiftDetach(c); extraLeft(c); c.landing = null; }
+  if (what === 'leave') { if (c.extra != null && c.dest === c.extra) netLiftDetach(c); extraLeft(c); c.landing = c.deep = null; }
   if (what === 'open' && inside && !netLiftCompany(c)) extraRoll(c);
   if (!inside) return room.floorNo ? stepLanding() : liftLeaves(room, c.pos ? 0 : c.open);
   // sitting in there with the police outside: they press the button too
@@ -55225,12 +55462,12 @@ const liftBlank = c => c.extra != null && !extraAt(c) && !netLiftCompany(c); // 
 const liftExtraRow = (c, cols) => c.extra < 1 ? 0 : Math.floor((Math.floor(c.extra) - 1) / cols) + 1; // (the row it's over: 0 the lobby's)
 // the buttons, on the wall to your right as you face the doors: one a floor, the roof at the top, as openLiftButtons has them
 function liftButtons(i, y, z, L, c = room.car) {
-  const e = y - 2.55, cols = c.n > 24 ? 5 : c.n > 8 ? 4 : c.n > 4 ? 3 : 1, rows = Math.ceil((c.n - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
+  const N = c.two ? 1 : c.n, e = y - 2.55, cols = N > 24 ? 5 : N > 8 ? 4 : N > 4 ? 3 : 1, rows = Math.ceil((N - 1) / cols) + 2, up = Math.min(0.11, 0.62 / rows), hw = Math.max(0.09, cols * 0.045), top = 1.24 + rows * up / 2;
   if (Math.abs(e) > hw + 0.03 || Math.abs(z - 1.24) > rows * up / 2 + 0.03) return false;
   set(i, ' ', 0);
   const row = rows - 1 - Math.floor((top - z) / up), q = (e / hw + 1) / 2 * cols, col = Math.floor(q), end = row === 0 || row === rows - 1;
   const k = row === 0 ? 0 : row === rows - 1 ? c.n : (row - 1) * cols + col + 1;
-  if (row >= 0 && row < rows && (end || k < c.n && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
+  if (row >= 0 && row < rows && (end || k < N && col >= 0 && col < cols) && Math.abs(fract((top - z) / up) - 0.5) < 0.36 && (end ? Math.abs(e) < 0.045 : Math.abs(q - col - 0.5) < 0.36)) {
     BG[i] = c.st !== 'open' && c.st !== 'idle' && c.dest === k ? C(ORANGE, 14) : C(WHITE, 5); return true;
   }
   if (liftBlank(c) && Math.abs(e) < 0.045 && Math.abs(z - top + up * (rows - 1 - liftExtraRow(c, cols))) < up * 0.13) { BG[i] = C(GRAY, 1.2); return true; } // the one between two of them, that isn't lit
@@ -55466,6 +55703,7 @@ const liftBox = { x: 0.115, y: 0.215, z: 0.27 }; // the lift's little house on t
 function liftPlace(r = room) {
   const { lobby, car: c } = r;
   if (!lobby?.def || c.st === 'moving') return null;
+  if (c.two) return fallsPlace(r); // (falls-cave.js)
   if (c.pos === c.n) {
     const h = liftHutOf(lobby), t = Math.atan2(h.s, h.c) - Math.PI / 2;
     return { mode: 'roof', room: lobby, turn: t, scale: 0.1, at: (x, y) => { const u = (x - LIFT_MID) / 10, v = (y - LIFT_SILL) / 10; return [h.x + u * h.s + v * h.c, h.y - u * h.c + v * h.s]; } };
@@ -55506,7 +55744,7 @@ const byLiftHut = (d = 5) => { if (mode !== 'roof' || !liftHut || Math.abs(roofH
 // ---- over the sill (never exactly on it: from there the wall it's in has no thickness to look through)
 function liftIn(lobby, car, x, y, heading) {
   const chased = mode === 'room' && (roomCops.some(p => !p.dead) || !!roomLead); // (or going into another room would lose them: every lift a way out)
-  if (mode === 'roof') { roofLot = null; roofH = 0; } else if (!room.floorNo) car.door ??= liftAt(room);
+  if (mode === 'roof') { roofLot = null; roofH = 0; } else if (car.two) { if (room.kind === 'backrooms') car.deep = room; } else if (!room.floorNo) car.door ??= liftAt(room);
   fx.skating = false; body.seat = null; mode = 'room';
   room = makeRoom('lift', { word: lobby.word, neon: lobby.neon, line: '', district: lobby.district, lobby, car, chased });
   px = x; py = Math.min(y, LIFT_SILL - 0.003); a = mod(heading, Math.PI * 2);
@@ -55520,7 +55758,7 @@ function liftOut(x = px, y = Math.max(py, LIFT_SILL + 0.02)) {
     roofH = liftHut.z; roofLot = roofCells(Math.floor(px), Math.floor(py)); notePoliceRoofEntry(px, py, lobby.ret, chased);
     say(`${lobby.def.upSay ? lobby.def.upSay + ' ' : ''}Roof, ${Math.round(roofH * 10)}m up.`, lobby.def.upSay ? 3 : 2);
   } else if (chased && wanted.stars && lobby.ret) { wanted.lastX = lobby.ret[0]; wanted.lastY = lobby.ret[1]; } // (they were in here with you, or they come up after you)
-  transitSync();
+  transitSync(); fallsArrive();
 }
 // main.js's move, first: a step (fx_, fy_) at the open doors, either way, is taken here. True if it was
 function liftThrough(fx_, fy_) {
@@ -55542,7 +55780,7 @@ function liftThrough(fx_, fy_) {
     x -= Math.sign(e) * Math.min(Math.abs(e) - room_ + 1e-3, Math.abs(v));
   } else { x = LIFT_MID + clamp(e + u, -room_, room_); y += v; }
   if (inside) { if (y > LIFT_SILL - 0.002) liftOut(x, Math.max(y, LIFT_SILL + 0.003)); else { px = x; py = y; } }
-  else if (y <= LIFT_SILL + 0.002) liftIn(h ? h.lobby : room.floorNo ? room.lobby : room, c, x, y, h ? a - (Math.atan2(h.s, h.c) - Math.PI / 2) : a);
+  else if (y <= LIFT_SILL + 0.002) liftIn(h ? h.lobby : room.floorNo || c.two && room.lobby ? room.lobby : room, c, x, y, h ? a - (Math.atan2(h.s, h.c) - Math.PI / 2) : a);
   else if (h) { px = worldCoord(h.x + ((x - LIFT_MID) * h.s + (y - LIFT_SILL) * h.c) / 10); py = worldCoord(h.y + (-(x - LIFT_MID) * h.c + (y - LIFT_SILL) * h.s) / 10); }
   else { px = x - LIFT_MID + liftAt(room); py = y - LIFT_SILL + 1; }
   return true;
@@ -56444,6 +56682,101 @@ function drawPeeker(vx, vy) {
 // dev tools (dev.js, Other)
 const placesDev = act => { const go = (x, y, an) => () => { closeDev(); devFree(); const S = BACKROOMS_SEAM; px = S.x - 0.3; py = S.y; a = 0; enterBackrooms(); [px, py, a] = [x, y, an]; };
   return `<div class="grp">in the backrooms</div><div class="bar">${act('Showroom', go(...PLACES.showroom, 0))}${act('Dummies', go(...PLACES.dummies, 0))}${act('Chairs', go(...PLACES.chairs, Math.PI / 2))}${act('Something looks at you', () => { if (!inBackrooms()) go(8, 42.5, 0)(); else closeDev(); (room.peek ||= peekNew()).wait = 0; })}</div>`; };
+// ===== behind the waterfall on Fern Island. The stream comes over a rock face (FERN_CRAG, islands.js), and there's a gap
+// in it behind the water. Walk in: a short wet cave, and at the end of it a lift. Nobody's said what it's for. It goes
+// one place, down, and the doors open on the far wall of the backrooms, 68m from the seam. It works from down there too,
+// so it's a way between the island and the city for anybody who doesn't mind the walk.
+// The lift's like any other (lift-render.js, lift-view.js) but for having two stops and one button: def.lift.two.
+const FALLS_LIFT = { style: 'cage', half: .8, top: 2.15, show: 2.38, wall: [GRAY, 2], floor: [GRAY, 1.4], name: 'lift', two: true };
+const FALLS_STOREYS = 12, FALLS_DOWN = 28; // (how deep it is, for the ride; where the doors are along the backrooms' north wall)
+
+// ---- the rock face, built with the rest of the island (islands-render.js buildIslandScenery)
+function buildFernCrag() {
+  const { x, y0, y1, hl, z1 } = FERN_CRAG, y = (y0 + y1) / 2, hw = (y1 - y0) / 2, z0 = terrainHeight(x, y1) - .12, k = .35, foot = hl + k * z0;
+  const crag = Object.assign(islandDetail(x, y, hl, hw, z0, z1, 'rock'), { seed: .3, crag: true, planes: [[0, 1, 0, hw], [0, -1, 0, hw], [1, 0, k, foot], [-1, 0, k, foot], [0, 0, 1, z1], [0, 0, -1, -z0]] });
+  ISLAND_OBSTACLES.push(crag);
+  for (const [u, v, size] of [[-.52, .12, .13], [.5, .1, .16], [-.36, .16, .07], [.36, .2, .06]]) islandStone(x + u, y1 + v, size, hash(u * 9, v * 9, 2010));
+  const top = z1 + .008; // the water across the top of it, which the cascade above runs into
+  FERN_CASCADE.push({ x, y, c: 1, s: 0, hl: .16, hw: hw + .012, z0: z1, z1: top, planes: [[1, 0, 0, .16], [-1, 0, 0, .16], [0, 1, 0, hw + .012], [0, -1, 0, hw + .012], [0, 0, 1, top], [0, 0, -1, -z1]] });
+}
+const fallsFoot = () => terrainHeight(FERN_CRAG.x, FERN_CRAG.y1 + .02);
+// the gap, and the water in front of it (you can see there's something: it's darker there, and it isn't all covered)
+function drawFernCrag() {
+  const { x, y1, z1, gap } = FERN_CRAG; if (py < y1 || near(px, py, x, y1) > vis) return;
+  const z0 = fallsFoot() - .01, h = z0 + .215;
+  drawBox(boxAt(gap - px, y1 + .002 - py, 1, 0, FALLS_GAP + .012, .002, z0, h), (i, t, L) => {
+    const e = Math.abs(HIT.u) / FALLS_GAP, up = (HIT.w - z0) / .215, ragged = 1 + (noise(HIT.w * 60, HIT.u > 0 ? 1 : 5, 2011) - .5) * .25;
+    if (e > ragged * Math.sqrt(Math.max(0, 1 - Math.max(0, up - .55) ** 2 / .21))) return false;
+    BG[i] = C(GRAY, .25 + Math.max(0, .25 - up) * L * .1); set(i, ' ', 0); return true;
+  });
+  drawBox(boxAt(x - px, y1 + .02 - py, 1, 0, .15, .004, z0, z1 + .008), (i, t, L) => {
+    const fall = HIT.w * 26 + T * 7, streak = noise((HIT.u + .15) * 70, fall * .5, 2012) * .6 + noise((HIT.u + .15) * 34 + 9, fall * .22, 2021) * .4, edge = Math.abs(HIT.u) > .13;
+    if (streak < (edge ? .5 : .3)) return false; // (gaps in it, thinner at the sides)
+    const foam = streak > .62 || HIT.w < z0 + .02;
+    BG[i] = C(foam ? WHITE : streak > .5 ? CYAN : BLUE, 1.6 + day * 2 + L * .16 + (foam ? 2 + day * 2.5 : 0)); set(i, ' ', 0); return true;
+  });
+  for (let k = 0; k < 10; k++) { // spray at the foot of it
+    const p = fract(T * .8 + k * .113), u = (hash(k, 2, 1917) - .5) * .4;
+    drawArt(x + u - px, y1 + .04 + p * .09 - py, z0 + .01 + Math.sin(p * Math.PI) * .05, .022, .022, [p < .4 ? '.' : '\''], () => C(WHITE, 8 + day * 3));
+  }
+}
+const FALLS_GAP = .058; // (half its width, in cells)
+const fallsGapAt = (x, y) => worldReady && Math.abs(x - FERN_CRAG.gap) < FALLS_GAP + .012 && y < FERN_CRAG.y1 + .03 && y > FERN_CRAG.y1 - .12 && py > FERN_CRAG.y1;
+const fallsOut = () => [FERN_CRAG.gap, FERN_CRAG.y1 + .2, -Math.PI / 2];
+function enterFallsCave() {
+  enterRoom('fallscave', { word: '', neon: CYAN, line: '', ret: fallsOut() }, [3.5, ROOM_DEFS.fallscave.grid.length - 1.7, -Math.PI / 2]);
+  say('You step through the water.', 3);
+}
+
+// ---- the cave
+const FALLS_CAVE = ['##EEE##', '#.....#', '#.....#', '##....#', '##...##', '#....##', '#...###', '##...##', '##...##', '##..###', '###D###'];
+function fallsRock(i, u, z, L, fp, mx, my) {
+  const fine = 1 - smooth(clamp(fp / .12, 0, 1)), bed = z * 2.2 + Math.sin(u * 1.7) * .4, seam = coveGroove(bed, 1, .06, fp * 2.2), lump = noise(u * 1.6, z * 1.9, 2013), wet = noise(u * 5, z * .4, 2014) > .72, run = wet && noise(u * 9, z * 1.5 + T * .5, 2020) > .7;
+  BG[i] = C(run ? CYAN : lump > .72 && z < .7 ? GREEN : GRAY, (1.1 + L * .17 + (lump - .5) * 1.5 * fine) * (1 - seam * .5) * (wet && !run ? .6 : 1)); set(i, ' ', 0); return true;
+}
+function fallsGate(i, u, z, d, uStep, L, back) { // the lift, shut: a folding gate over a dark shaft, in an iron frame
+  const S = FALLS_LIFT, ax = Math.abs(u), fp = Math.max(uStep, d / projY); set(i, ' ', 0);
+  if (ax > S.half + .09 || z > S.top + .09) return back();
+  if (ax > S.half || z > S.top) { BG[i] = C(BRICK, 2 + L * .2); return true; }
+  const bars = Math.max(coveGroove(u + z * .5, .3, .03, fp), coveGroove(u - z * .5, .3, .03, fp));
+  BG[i] = C(GRAY, .5 + (z < .08 || Math.abs(z - 1.15) < .03 ? 2.6 : bars * 2.6) + L * .1); return true;
+}
+ROOM_FLOORS.fallscave = (i, f, wx, wy, r, x, L) => { // wet stone, and the water running in as far as it can
+  const n = noise(wx * 1.7, wy * 1.7, 2015), pool = noise(wx * .8, wy * .6, 2016) + Math.max(0, wy - 7) * .09 > .72;
+  BG[i] = pool ? C(BLUE, .8 + f * 1.4 + (noise(wx * 5 + T * .7, wy * 5, 2017) > .72 ? 1.2 : 0)) : C(GRAY, (.6 + n * 1.1) * (.5 + f)); return set(i, ' ', 0);
+};
+ROOM_CEILS.fallscave = (i, r, x, wx, wy) => { BG[i] = C(GRAY, .5 + noise(wx * 1.5, wy * 1.5, 2018) * 1.1); return set(i, ' ', 0); };
+ROOM_DEFS.fallscave = { grid: FALLS_CAVE, light: .6, height: 2.6, floor: 'fallscave', ceil: 'fallscave', sign: false, doorWall: true, ex: 3.5, lift: FALLS_LIFT,
+  liftWall: (i, u, uStep, z, d, mx, my, L) => fallsGate(i, u - 3.5, z, d, uStep, L, () => fallsRock(i, u, z, L, Math.max(uStep, d / projY), mx, my)),
+  wall: (i, u, uStep, z, d, mx, my, L) => {
+    if (roomAt(mx, my) !== 'D') return fallsRock(i, u, z, L, Math.max(uStep, d / projY), mx, my);
+    const s = noise(Math.floor(u * 14), z * 1.6 + T * 3.2, 2019), light = .15 + .85 * day; // daylight, through the back of the water
+    if (z > 2.1 - Math.abs(fract(u) - .5) * .7) return fallsRock(i, u, z, L, Math.max(uStep, d / projY), mx, my);
+    BG[i] = C(s > .62 ? WHITE : CYAN, (3 + s * 8) * light + .6); set(i, ' ', 0); return true;
+  },
+  props: r => [ // one bulb over the lift, on a wire; somebody's left a crate
+    ROOM_MODEL(3.5, 1.5, (vx, vy) => { rod(vx, vy, 2.6, vx, vy, 2.42, .008, GRAY, 2); drawBox(boxAt(vx, vy, 1, 0, .05, .05, 2.3, 2.42), i => { BG[i] = C(YEL, 14); set(i, ' ', 0); return true; }); }),
+    BX(1.35, 1.5, .25, .2, 0, .32, solid(BRICK, { panel: .25, top: '=' }))] };
+LOBBY_KINDS.add('fallscave'); // (no bell on the way in)
+// and its doors down there, in the north wall
+BACKROOMS[0] = BACKROOMS[0].slice(0, FALLS_DOWN - 1) + 'EE' + BACKROOMS[0].slice(FALLS_DOWN + 1);
+Object.assign(ROOM_DEFS.backrooms, { ex: FALLS_DOWN, lift: FALLS_LIFT,
+  liftWall: (i, u, uStep, z, d, mx, my, L) => fallsGate(i, u - FALLS_DOWN, z, d, uStep, L, () => backroomsWall(i, u, uStep, z, d, mx, my, L)) });
+for (const kind of ['fallscave', 'backrooms']) liftDoorway(kind);
+
+// ---- the car: the cave's, however you came to it (lift-render.js lobbyLift)
+function fallsCar(r) {
+  const top = r.kind === 'fallscave' ? r : (r.lobby ??= makeRoom('fallscave', { word: '', neon: CYAN, line: '', ret: fallsOut() }));
+  top.liftCar ??= Object.assign(liftNew(FALLS_STOREYS, r === top ? FALLS_STOREYS : 0), { two: true });
+  return (r.liftCar = top.liftCar);
+}
+// what's outside its doors: the cave, or the backrooms (the ones you were just in, or it's your first look). lift-view.js liftPlace
+function fallsPlace({ lobby, car: c }) {
+  const out = c.pos ? lobby : c.deep ??= makeRoom('backrooms', { word: '', neon: YEL, line: '', lobby, liftCar: c, new: true, ret: BACKROOMS_SEAM ? [BACKROOMS_SEAM.x - .2, BACKROOMS_SEAM.y, 0] : fallsOut(), cell: BACKROOMS_SEAM ? [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] : undefined }), X = out.def.ex - LIFT_MID;
+  return { mode: 'room', room: out, turn: 0, scale: 1, at: (x, y) => [x + X, y - LIFT_SILL + 1] };
+}
+function fallsArrive() { if (room?.kind === 'backrooms' && room.new) { room.new = false; backroomsIn(); } } // (over the sill down there)
+function fallsPress() { const c = room.car; if (c.st !== 'open' && c.st !== 'opening' && c.st !== 'idle') return; liftPress(c, c.pos ? 0 : c.n); if (actx) sfxLift('press'); }
 // ===== the extra floor, walked about in (extra-floor.js has when it turns up and what's said). The flat is a deep copy
 // of your nearest home, drawn the way a friend's is when you visit (room.guestHome), so nothing done in there can reach
 // yours. room.extra marks it: E does nothing but talk to whoever lives there, look in the fridge, work the bathroom
@@ -68622,6 +68955,7 @@ function saveGame() {
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
     kidney: kidneySave(), // (kidney.js: only while somebody else has it)
     wrong: wrongSave(), // (wrong.js: only once it's woken)
+    gifts: giftsSave(), // (island-gifts.js: the beach, and the birds)
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
@@ -68673,7 +69007,7 @@ function loadGame() {
     noto.looked = d.noto.looked && typeof d.noto.looked === 'object' ? { ...d.noto.looked } : {};
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
-  kidneyLoad(d.kidney); wrongLoad(d.wrong); extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
+  kidneyLoad(d.kidney); wrongLoad(d.wrong); giftsLoad(d.gifts); giftsLaid = false; extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
   policyLoad(d.policy); skaterLookMemo = null;
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
@@ -69997,7 +70331,7 @@ function netEnterAsGuest(v) {
 const NET_DROPS_MAX = 20;
 function netMyDrops() {
   const out = [];
-  for (const d of dropped) if (d.at === '' && out.length < NET_DROPS_MAX) {
+  for (const d of dropped) if (d.at === '' && !d.gift && out.length < NET_DROPS_MAX) {
     d.netId ||= net.selfId + ':' + (++net.carN);
     const { x, y, z, at, displayZ, displaySize, netId, ...it } = d;
     out.push({ id: netId, x, y, z: z || 0, it: JSON.parse(JSON.stringify(it)) });
@@ -71104,7 +71438,7 @@ function netTeleportMessage(type,d,from,p,now){
 // doors when nobody's in them. The extra floor (extra-floor.js) is yours alone: going there, your car stops being the building's.
 const netLifts = new Map(); // by its lobby's room key
 const LIFT_STATES = ['idle', 'closing', 'moving', 'opening', 'open'];
-const netLiftKey = lobby => net.on && lobby?.def?.lift && !lobby.floorNo && lobby.cell ? netRoomKey('room', lobby) : '';
+const netLiftKey = lobby => net.on && lobby?.def?.lift && !lobby.def.lift.two && !lobby.floorNo && lobby.cell ? netRoomKey('room', lobby) : '';
 function netLiftReset() { for (const c of netLifts.values()) { c.key = null; c.want = null; } netLifts.clear(); }
 // the building's car for this lobby: the one you've heard of, or the one it has, from now on everybody's
 function netLiftOf(lobby, key, make) {
@@ -71980,6 +72314,7 @@ function move(fx, fy) {
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
   if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && room.kind !== 'lift') return leaveRoom();
   if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
+  if (mode === 'walk' && n > 0 && !dream && fallsGapAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterFallsCave(); // (falls-cave.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
   const x0 = px, y0 = py;
   if (stuck || free(px + fx + Math.sign(fx) * m, py)) px += fx;
@@ -72304,6 +72639,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)
+  stepIslandGifts(dt); // (island-gifts-ui.js)
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}

@@ -75,6 +75,7 @@ function buildIslandScenery() {
     if(Math.floor(y*2)%3===0)for(const side of [-1,1])islandStone(x+side*.34,y+.2,.18+hash(side,y,1913)*.12,hash(side,y,1914));
   }
   for(const [x,y]of [[626.15,196],[627.8,196.2],[627.6,197.7]])islandStone(x,y,.18,hash(x,y,1915));
+  buildFernCrag(); // (falls-cave.js)
   buildIslandSights();
   buildCoastLife();
   islandDetailsB=bucketed(ISLAND_DETAILS);
@@ -198,11 +199,7 @@ function islandCabinFacade(i,u,uStep,z,h,d,side,mx,my,fog,wc) {
 function drawFernCascade() {
   if(near(px,py,FERN_FALLS.x,191)>vis+12)return;
   for(const sheet of FERN_CASCADE)drawWaterCascadeSheet(sheet);
-  for(let k=0;k<9;k++) {
-    const p=fract(T*.65+k*.113),x=FERN_FALLS.x+(hash(k,2,1917)-.5)*.6;
-    const y=193.2+p*.25,z=terrainHeight(x,y)+.015+Math.sin(p*Math.PI)*.065;
-    drawArt(x-px,y-py,z,.025,.025,[p<.4?'.':'\''],()=>C(WHITE,8+day*3));
-  }
+  drawFernCrag(); // (and over the edge: falls-cave.js)
 }
 function drawWildScenery() {
   if(!worldReady||!islandDetailsB)return;
@@ -247,5 +244,6 @@ function drawWildScenery() {
     }
   }
   drawFernCascade();
+  drawBeachWrack(); // (island-gifts-ui.js)
   drawIslandLife();
 }

@@ -1,7 +1,7 @@
 // ===== the backrooms. Down one of the industrial district's back lanes, low on a blank stretch of wall, there's a seam
 // in the shape of a doorframe. Nothing says so; walk into it and you're through: mono-yellow wallpaper, damp carpet,
 // strip lights humming in a dropped ceiling, room after empty room, corridor after corridor, 73m each way and winding.
-// The only way out is the seam you came in by.
+// The way out is the seam you came in by, unless you find the lift (falls-cave.js).
 
 // the seam: on the west face of a building cell (x, cy) that backs onto a lane, its middle at y; null if no lane fits
 const BACKROOMS_SEAM = (() => {
@@ -36,6 +36,9 @@ const backroomsSeamAt = (x, y) => { const S = BACKROOMS_SEAM; return !!S && Math
 function enterBackrooms() {
   enterRoom('backrooms', { word: '', neon: YEL, ret: [px, py, a], line: '', cell: [BACKROOMS_SEAM.x, BACKROOMS_SEAM.cy] }, [BACKROOMS_ENTRY, BACKROOMS.length - 1.6, -Math.PI / 2]);
   say('You stumble through the wall.', 4);
+  backroomsIn();
+}
+function backroomsIn() { // by the seam, or the lift (falls-cave.js)
   paintedOpen(); // (backrooms-street.js)
   lostSort(); // (what the shop in here has of yours: backroom-shop.js)
   wrongBackrooms(); // (wrong.js)

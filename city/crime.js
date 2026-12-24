@@ -793,6 +793,7 @@ function payFine() {
 const JAIL_T = 30; // seconds
 const seized = [];
 function goToJail() {
+  for (const it of seized) beachLose(it); // (whatever they still had from last time: island-gifts.js)
   seized.length = 0; seized.push(...inv);
   clearInventory(); fx.skating = false; fx.boombox = false;
   clearWanted();

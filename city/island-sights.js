@@ -306,18 +306,21 @@ function drawIslandLife() {
   for(const bird of ISLAND_BIRDS) {
     if(near(px,py,bird.x,bird.y)>18)continue;
     if(!freecam&&!paused&&near(px,py,bird.x,bird.y)<.65&&T-bird.scaredAt>12)bird.scaredAt=T;
-    const p=islandBirdPose(bird),vx=p.x-px,vy=p.y-py;
+    const left=onRoost(bird)?roostLeft():0;if(left===Infinity)continue; // (all gone: island-gifts-ui.js)
+    const p=left?roostLeaving(bird.seed,bird.x,bird.y,bird.z,left):islandBirdPose(bird),vx=p.x-px,vy=p.y-py;
     if(!inView(vx,vy,.12))continue;
     if(drawBirdSpeck(vx,vy,p.z,bird.kind,p.frame===1||p.frame===2,p.frame))continue;
-    drawAnimal(vx,vy,p.z,ISLAND_BIRD_SIZE[bird.kind]??.15,Math.cos(bird.seed),Math.sin(bird.seed),bird.kind==='gull'?ISLAND_GULL_LOOK:ISLAND_CORMORANT_LOOK,p.frame);
+    drawAnimal(vx,vy,p.z,ISLAND_BIRD_SIZE[bird.kind]??.15,p.dx??Math.cos(bird.seed),p.dy??Math.sin(bird.seed),bird.kind==='gull'?ISLAND_GULL_LOOK:ISLAND_CORMORANT_LOOK,p.frame);
   }
   for(const c of ISLAND_CIRCLERS) { // wheeling round the stacks: flapping a while, then gliding
-    const th=c.ph+T*c.w,x=c.cx+Math.cos(th)*c.r,y=c.cy+Math.sin(th)*c.r*.8,z=c.z+Math.sin(T*.4+c.seed)*.15,vx=x-px,vy=y-py;
+    const left=onRoost(c)?roostLeft():0;if(left===Infinity)continue;
+    const th=c.ph+T*c.w,off=left?roostLeaving(c.seed,0,0,0,left):null,x=c.cx+Math.cos(th)*c.r+(off?.x||0),y=c.cy+Math.sin(th)*c.r*.8+(off?.y||0),z=c.z+Math.sin(T*.4+c.seed)*.15+(off?.z||0),vx=x-px,vy=y-py;
     if(Math.hypot(vx,vy)>vis||!inView(vx,vy,.12))continue;
     const glide=c.kind==='cormorant'&&fract(T*.12+c.seed*.37)>.55,frame=glide?5:1+(Math.floor(T*(c.kind==='gull'?3:5)+c.seed)&1);
     if(drawBirdSpeck(vx,vy,z,c.kind,true,frame))continue;
     drawAnimal(vx,vy,z,ISLAND_BIRD_SIZE[c.kind],-Math.sin(th)*Math.sign(c.w),Math.cos(th)*.8*Math.sign(c.w),c.kind==='gull'?ISLAND_GULL_LOOK:ISLAND_CORMORANT_LOOK,frame);
   }
+  drawRoostThief();
   if(rain>.2||season()==='winter')return;
   let drawn=0;
   for(const flower of ISLAND_FLOWERS) {
