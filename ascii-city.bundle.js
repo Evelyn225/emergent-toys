@@ -366,7 +366,7 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', autoRes: false, cores: true, overlap: false, radio: -1, venueRadio: true, lod: 2, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
 // how much further out the detailed models and textures carry on (the Detail distance slider): 1 as built, 2 by default
 // (at 1 a shop window or a tag pops in a few steps off), up to 6x
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
@@ -374,6 +374,8 @@ const lodScale = () => clamp(+settings.lod || 2, 0.5, 6);
 // the Detail distance for texture filtering: a lower one blurs fine lines sooner; a higher one can't make them finer
 // than a pixel (that only striped the floors and paving), so above 1x it carries the models further, not the textures
 const lodTexScale = () => Math.min(1, lodScale());
+// how much further out brick, paving and grass keep their pattern (the Texture distance slider: 0 to 3 for 1x, as built, to 8x)
+const texReach = () => 1 << clamp(Math.round(+settings.texDist || 0), 0, 3);
 // how far you see on a clear day (the View distance slider, in metres: 400 as built), in units
 const viewFar = () => clamp((+settings.viewDist || 400) / 10, MAXD, 120);
 // something that may only go, or be swapped, once it's d away: that much further with a longer view, so not in plain sight
@@ -19122,14 +19124,14 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
       if (fd > 0.29 && fd < 0.35 && z > 0.34 && z < 0.38) { BG[i] = C(WARM, 4 + Math.max(L * .2, night * 6)); return; } // the lamp over it
       if (fd >= 0.4 && fd < 0.66) { if (z < step) { BG[i] = C(GRAY, 1.8 + L * .25 - coveGroove(z, .02, .003, fpG)); return; } if (z < step + 0.06) { BG[i] = C(GRAY, 1.1 + L * .12); return; } } // the stoop's steps and its railing
       if (fd > 0.75 && fd < 0.95 && z > 0.14 && z < 0.3) { BG[i] = hash(Math.floor(u * 1.2), 9, sk) > 0.4 ? C(WARM, 1.5 + Math.max(L * .1, glowL * .25)) : C(CYAN, .8 + day); return; } // the parlour window
-      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(coveGroove(z, 1 / 24, .004, fpG), coveGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
+      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(farGroove(z, 1 / 24, .004, fpG), farGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
     }
     if (sh.kind === SHOP_APTS) { // brick front with a lit doorway every 5m
       const fd = fract(u * 2);
       set(i, ' ', 0);
       if (fd > 0.4 && fd < 0.6 && z < 0.26) { BG[i] = fd < 0.42 || fd > 0.58 ? C(GRAY, 1.8 + L * .25) : z > 0.2 ? C(WARM, 1.4 + Math.max(L * .1, night * 3)) : C(BRICK, 1 + L * .12); return; } // a doorway: its frame, fanlight and door
       if (fd > 0.47 && fd < 0.53 && z > 0.27 && z < 0.31) { BG[i] = C(WARM, 4 + Math.max(L * .2, night * 6)); return; } // the lamp over it
-      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(coveGroove(z, 1 / 24, .004, fpG), coveGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
+      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(farGroove(z, 1 / 24, .004, fpG), farGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
     }
     const fs = fract(u * 2);
     if (fs < 0.08) { set(i, ' ', 0); shopWall(i, u, z, sty, L, fpG, sk); return; } // the piers between the bays, in the building's own wall
@@ -19432,19 +19434,22 @@ function paintSettledSnow(i, wx, wy, L, exposure = 1, wear = 0, surfaceZ = 0) {
 // returns [base, level] for the cell's background; fineP (parkFine) fades the up-close detail out with distance
 const parkFine = d => clamp(1 - homeBalconyPavingFootprint(d, eye) / .015, 0, 1);
 const grassSeason = () => { const sn = seasonIdx(); return sn === 0 ? .04 : sn === 3 ? -.06 : 0; };
-// grass: mown in long stripes, a slow lift and fall across the lawn, blades only up close
+// grass: mown in long stripes, a slow lift and fall across the lawn, blades only up close (with the Texture distance
+// up, further off too, and enough to show whatever the season: at .06 most of them round to the same shade)
 function lawnSurface(wx, wy, fineP, LP, lift = 0) {
   const col = seasonIdx() === 2 && noise(wx * .6, wy * .6, 939) > .55 ? YEL : GREEN;
-  const stripe = Math.floor(wy / .35) & 1 ? .07 : -.05, swell = (noise(wx * .5, wy * .5, 941) - .5) * .2, blade = fineP > .2 ? (hash(Math.floor(wx * 120), Math.floor(wy * 40), 942) - .5) * .06 * fineP : 0;
+  const stripe = Math.floor(wy / .35) & 1 ? .07 : -.05, swell = (noise(wx * .5, wy * .5, 941) - .5) * .2, blade = texReach() > 1 ? (groundGrain(wx, wy, 120, 40, 942) - .5) * .12 * groundFine(wx, wy) : fineP > .2 ? (hash(Math.floor(wx * 120), Math.floor(wy * 40), 942) - .5) * .06 * fineP : 0;
   return [col, LP * (.44 + lift + grassSeason() + stripe + swell + blade)];
 }
 // a path: compacted gravel, worn darker down its middle, the grass giving way at its edges (e: 0 middle, 1 edge)
 function gravelSurface(wx, wy, e, fineP, LP) {
-  return e > .85 ? [GREEN, LP * (.36 + grassSeason())] : [STONE, LP * (.34 - (1 - e) * .05 + (hash(Math.floor(wx * 70), Math.floor(wy * 70), 940) - .5) * .05 * fineP)];
+  const far = texReach() > 1, stone = far ? groundGrain(wx, wy, 70, 70, 940) : hash(Math.floor(wx * 70), Math.floor(wy * 70), 940);
+  return e > .85 ? [GREEN, LP * (.36 + grassSeason())] : [STONE, LP * (.34 - (1 - e) * .05 + (stone - .5) * (far ? .1 * groundFine(wx, wy) : .05 * fineP))];
 }
 // reeds: tall blades lit and shaded, the odd cattail's brown head
 function reedSurface(wx, wy, fineP, LP) {
-  const h = hash(Math.floor(wx * 26), Math.floor(wy * 26), 935);
+  const far = texReach() > 1, h = far ? groundGrain(wx, wy, 26, 26, 935) : hash(Math.floor(wx * 26), Math.floor(wy * 26), 935);
+  if (far) fineP = groundFine(wx, wy);
   return h > .88 && fineP > .2 ? [BRICK, LP * .4] : [GREEN, LP * (.42 + grassSeason() + (h > .5 ? .06 : -.05) * fineP)];
 }
 // a park pond, sd in from its edge (below 0): shallow and green-brown at the margin, deepening to a dark middle, slow
@@ -19636,7 +19641,7 @@ function floorBaseCell(i, r, x, rx, ry) {
         const wave = toWater < 0.25; ch = wave ? '~' : ' '; base = wave ? WHITE : YEL; k = wave ? 1.2 : 0.8;
         if (!wave) surf = [YEL, LG * (.42 + (hash(Math.floor(wx * 80), Math.floor(wy * 80), 47) - .5) * .12 * fineG + Math.sin(wx * 9 + wy * 4) * .03 * fineG)]; // dry sand, rippled
       } else { // the promenade: big flagstones, each its own tone, joints filtered
-        const j = Math.max(coveGroove(wx, 1 / 1.5, .012, fpG), coveGroove(wy, 1 / 1.5, .012, fpG));
+        const j = pavingJoints(wx, wy, wx, wy, 1 / 1.5, .012, fpG);
         surf = [WARM, LG * (.36 + (hash(Math.floor(wx * 1.5), Math.floor(wy * 1.5), 48) - .5) * .06 - j * .1)];
       }
     } else if (kind === 'construction') { // churned-up dirt with tyre ruts
@@ -20165,6 +20170,44 @@ function roadBands(u, p, fill, fp) {
   return cov * (1 - far) + fill * far;
 }
 const roadDark = () => .4 + .6 * day;
+// ---- the Texture distance setting. A brick or a blade of grass is soon smaller than a cell, and drawn anyway it breaks
+// up into stripes that crawl as you walk. So past there the pattern grows: drawn at twice its size, then four times, so
+// it's never finer than the cells, and its joints never thinner than one
+// how many times its size a pattern `size` across is drawn to stay `cells` cells wide; 0 past `most`, its biggest size
+function texScale(size, fp, most, cells = 3) {
+  let s = 1;
+  while (size * s < fp * cells) if (size * (s *= 2) > most * 1.001) return 0;
+  return s;
+}
+// a groove kept a cell wide for as long as the pattern itself can be made out
+const farGroove = (u, period, width, fp) => coveGroove(u, period, texReach() > 1 && period >= fp * 3 ? Math.max(width, fp) : width, fp);
+// how much of the ground a cell takes in at (wx, wy), east-west and north-south. (Looking along it, a row covers far
+// more than a column does, so a line running away from you stays fine where one running across has long blurred)
+const FOOT = { x: 0, y: 0 };
+function groundFoot(wx, wy) {
+  const ex = Math.abs(rel(wx - px)), ey = Math.abs(rel(wy - py)), len = Math.max(Math.hypot(ex, ey), 1e-4), d = Math.max(len, groundFootprintNear);
+  const col = d / projX, row = Math.max(col, d * d / (Math.max(.001, Math.abs(eye)) * projY));
+  FOOT.x = Math.max(ex / len * row, col); FOOT.y = Math.max(ey / len * row, col);
+}
+// the joints of paving `period` square, as the greater of the two ways across it; far off, each a cell wide its own way
+function pavingJoints(wx, wy, u, v, period, width, fp) {
+  if (texReach() < 2) return Math.max(coveGroove(u, period, width, fp), coveGroove(v, period, width, fp));
+  groundFoot(wx, wy);
+  return Math.max(farGroove(u, period, width, FOOT.x), farGroove(v, period, width, FOOT.y));
+}
+// the fine grain of the ground, 0 to 1: flecks nx and ny to the unit, each way grown by itself to cover a cell or two
+const GRAIN = { near: .7, cells: 1.5 };
+function groundGrain(wx, wy, nx, ny, seed) {
+  groundFoot(wx, wy);
+  while (nx * FOOT.x * GRAIN.cells > 1) nx *= .5;
+  while (ny * FOOT.y * GRAIN.cells > 1) ny *= .5;
+  return hash(Math.floor(wx * nx), Math.floor(wy * ny), seed);
+}
+// how strongly it shows there: all of it, then away to nothing at the end of the setting's reach
+function groundFine(wx, wy) {
+  const far = GRAIN.near * texReach();
+  return clamp((far - Math.hypot(rel(wx - px), rel(wy - py))) / (far * .4), 0, 1);
+}
 function roadSurface(wx, wy, road, lx, ly, bx, by, d, L) {
   const S = ROAD_SURFACE, fp = homeBalconyPavingFootprint(d, eye);
   L *= roadDark(); // (darker at night, so the lamps' pools show)
@@ -20175,7 +20218,8 @@ function roadSurface(wx, wy, road, lx, ly, bx, by, d, L) {
   const trench = ph < .06 && Math.abs(fract(wx / .4 + wy / .4 * .02) - .5) < .025;
   const asphalt = (shade = 0) => [GRAY, L * (.3 + shade - (inPatch || trench ? .045 * (.4 + .6 * fineP) : 0))];
   const pavement = () => { // slabs in a running bond, joints filtered
-    const j = Math.max(coveGroove(wx, S.slab, S.joint, fp), coveGroove(wy + (Math.floor(wx / S.slab) & 1) * S.slab / 2, S.slab, S.joint, fp));
+    const s = texReach() > 1 ? texScale(S.slab, fp, S.slab * texReach()) || 1 : 1, slab = S.slab * s;
+    const j = pavingJoints(wx, wy, wx, wy + (Math.floor(wx / slab) & 1) * slab / 2, slab, S.joint * s, fp);
     return [GRAY, L * (.44 - j * .18)];
   };
   if (road === 3) { // intersection: crosswalks across the streets that come in, plain pavement at the corners where none does
@@ -20196,7 +20240,7 @@ function roadSurface(wx, wy, road, lx, ly, bx, by, d, L) {
 // plazas and the waterfront: 5 m flagged paving, its joints filtered
 function plazaSurface(wx, wy, lx, ly, d, L) {
   L *= roadDark();
-  const fp = homeBalconyPavingFootprint(d, eye), j = Math.max(coveGroove(lx, .5, .03, fp), coveGroove(ly, .5, .03, fp));
+  const fp = homeBalconyPavingFootprint(d, eye), j = pavingJoints(wx, wy, lx, ly, .5, .03, fp);
   return [GRAY, L * (.4 - j * .15)];
 }
 // Shop windows with depth: behind the glass, a display bay 70 cm deep with its floor raised as a plinth, the shop's
@@ -20985,7 +21029,17 @@ function stallriser(i, a, w, h, H, st, L, fp, fine) {
 // brick: each brick its own tone, mortar lighter in the joints; settles to the wall's colour far off
 function brickFace(i, a, z, base, L, fp, seed = 0, lift = 0) {
   // real brick: 7.5 cm courses, 23 cm long, 1 cm joints (city units are 10 m)
-  const course = .0075, len = .023, row = Math.floor(z / course), off = (row & 1) * len / 2, k = Math.floor((a + off) / len);
+  const course = .0075, len = .023;
+  if (fp > .002 && texReach() > 1) { // (its mortar's under a cell by here) further off, bigger bricks, their mortar a lighter shade of them
+    const s = texScale(course, fp, course * texReach());
+    if (s) {
+      const r = Math.floor(z / course / s), o = (r & 1) * len * s / 2, w = Math.max(.001 * s, fp);
+      BG[i] = coveGroove(z, course * s, w, fp) > .5 || coveGroove(a + o, len * s, w, fp) > .5 ? C(base, 2.9 + L * .26 + lift)
+        : C(base, 1.6 + L * .22 + lift + (hash(Math.floor((a + o) / len / s), r, 1700 + seed) - .5) * 1.4);
+      return;
+    }
+  }
+  const row = Math.floor(z / course), off = (row & 1) * len / 2, k = Math.floor((a + off) / len);
   const fine = clamp(1 - fp / .008, 0, 1), j = Math.max(coveGroove(z, course, .001, fp), coveGroove(a + off, len, .001, fp));
   const tone = (hash(k, row, 1700 + seed) - .5) * 2 * fine;
   BG[i] = j > .5 && fine > .2 ? C(STONE, 1.9 + L * .2 + lift) : C(base, 1.6 + L * .22 + lift + tone + j * .6); // (far off the light mortar lifts the brick's average a little)
@@ -21001,7 +21055,7 @@ function shopWall(i, a, z, sty, L, fp, seed) {
     BG[i] = C(STONE, 2.1 + L * .24 + (noise(a * 40, z * 40, 1701 + seed) - .5) * .5 * fine + (noise(a * 6, z * 6, 1702) - .5) * .3); return;
   }
   const bl = .06, bh = .03, row = Math.floor(z / bh), off = (row & 1) * bl / 2, k = Math.floor((a + off) / bl); // ashlar
-  const j = Math.max(coveGroove(z, bh, .003, fp), coveGroove(a + off, bl, .003, fp));
+  const j = Math.max(farGroove(z, bh, .003, fp), farGroove(a + off, bl, .003, fp));
   BG[i] = C(GRAY, 1.9 + L * .24 + (hash(k, row, 1703 + seed) - .5) * .7 * fine - j * .7);
 }
 // An upper-floor window, after the shopfronts: a bevelled frame round glass that reflects the sky (or glows when
@@ -22185,7 +22239,7 @@ function residentialFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
     hash(unit * 2 + window, fl, sk0(b.seed)) > litT - .1, L, p.trim)) return;
   if (Math.abs(z - floor0 - r.fh * .9) < .012 && Math.abs(local) < r.spacing * .4)
     { BG[i] = C(p.trim, 1.9 + L * .3); return set(i, ' ', 0); } // a sill course
-  if (p.brick || patch) BG[i] = C(wall, (BG[i] & 15) - Math.max(coveGroove(z, 1 / 26, .004, fpW), coveGroove(wc + (Math.floor(z * 26) & 1) / 28, 1 / 14, .004, fpW)) * 1.1); // brick, its joints filtered
+  if (p.brick || patch) BG[i] = C(wall, (BG[i] & 15) - Math.max(farGroove(z, 1 / 26, .004, fpW), farGroove(wc + (Math.floor(z * 26) & 1) / 28, 1 / 14, .004, fpW)) * 1.1); // brick, its joints filtered
   return set(i, ' ', 0);
 }
 function midtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
@@ -22205,7 +22259,7 @@ function midtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
     hash(bay, fl, sk0(b.seed)) > litT + (glass ? .05 : -.06), L, glass ? GRAY : STONE)) return;
   if (glass && Math.abs(du) > spacing * .44) { BG[i] = C(GRAY, 1.8 + L * .3); return set(i, ' ', 0); } // the curtain wall's mullions
   if (facadeLine(Math.abs(z - floor0), .032, fpW) > .5) { BG[i] = C(STONE, 1.6 + L * .25); return set(i, ' ', 0); } // floor bands
-  if (brick) BG[i] = C(base, (BG[i] & 15) - coveGroove(z, 1 / 24, .004, fpW) * 1.1); // brick courses
+  if (brick) BG[i] = C(base, (BG[i] & 15) - farGroove(z, 1 / 24, .004, fpW) * 1.1); // brick courses
   else if (facadeLine(spacing / 2 - Math.abs(du), spacing * .12, fpW) > .5) BG[i] = C(base, (BG[i] & 15) + .8); // the piers between bays
   return set(i, ' ', 0);
 }
@@ -41457,6 +41511,7 @@ function buildPause() {
       ${slider('fov', 'Field of view', 50, 120, 1)}
       ${slider('viewDist', 'View distance', 400, 1200, 50)}
       ${slider('lod', 'Detail distance', 0.5, 6, 0.1)}
+      ${slider('texDist', 'Texture distance', 0, 3, 1)}
       ${slider('bloom', 'Bloom', 0, 1, 0.05)}
       ${toggle('colorGrade', 'Color grading')}${toggle('rainStreaks', 'Rain streaks')}${toggle('vignette', 'Vignette')}${toggle('grain', 'Film grain')}${toggle('eyeAdapt', 'Eye adjustment')}${toggle('fogRays', 'Fog light rays')}${toggle('roomPools', 'Pools of light indoors')}
       ${slider('tripVisuals', 'Drug visuals', 0, 1, 0.05)}
@@ -41506,7 +41561,7 @@ function buildPause() {
     for (const inp of el.querySelectorAll('[data-set]')) inp.value = settings[inp.dataset.set];
     for (const s of el.querySelectorAll('[data-show]')) {
       const k = s.dataset.show, v = settings[k];
-      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'lod' ? (+v).toFixed(1) + 'x' : k === 'viewDist' ? v + ' m' : Math.round(v * 100) + '%';
+      s.textContent = k === 'uiScale' ? Math.round(v*100)+'%' : k === 'fov' ? v + '°' : k === 'sensitivity' ? v.toFixed(2) + 'x' : k === 'lod' ? (+v).toFixed(1) + 'x' : k === 'viewDist' ? v + ' m' : k === 'texDist' ? 2 ** v + 'x' : Math.round(v * 100) + '%';
     }
     for (const b of el.querySelectorAll('[data-bar]')) {
       const inp = el.querySelector(`[data-set="${b.dataset.bar}"]`), lo = +inp.min, hi = +inp.max;
@@ -71994,7 +72049,7 @@ function gridGather(sent) {
   m.wakes = wakes.filter(w => { const [x0, y0, x1, y1] = w.bb, x = x0 + rel(px - x0), y = y0 + rel(py - y0); return x > x0 - far && x < x1 + far && y > y0 - far && y < y1 + far; }).map(w => [w.bb, gridPack(w.pts, GRID_WAKE)]);
   const { chalkDay, wash, lampWeek, demoUntil } = streetSceneState; m.scene = { chalkDay, wash, lampWeek, demoUntil };
   m.seat = body.seat?.grass ? { grass: true, x: body.seat.x, y: body.seat.y, fx: body.seat.fx, fy: body.seat.fy } : null;
-  m.match = !!stadiumMatch; m.netShared = netShared(); m.lod = settings.lod; m.calmFx = settings.calmFx;
+  m.match = !!stadiumMatch; m.netShared = netShared(); m.lod = settings.lod; m.texDist = settings.texDist; m.calmFx = settings.calmFx;
   const changed = (key, now, value) => { if (sent[key] !== now) { sent[key] = now; m[key] = value(); } };
   changed('buf', gridShared, () => gridShared);
   changed('bell', gridBell ||= new Int32Array(new SharedArrayBuffer(4)), () => gridBell);
@@ -72026,7 +72081,7 @@ function gridApply(m) {
   Object.assign(streetSceneState, m.scene); body.seat = m.seat;
   stadiumMatch = m.match ? stadiumMatch || {} : null;
   net.on = m.netShared; if (m.netShared) net.peers.set('', {}); else net.peers.clear();
-  settings.lod = m.lod; settings.calmFx = m.calmFx;
+  settings.lod = m.lod; settings.texDist = m.texDist; settings.calmFx = m.calmFx;
   if (m.ticker !== undefined) { tickerCache = m.ticker; tickerT = Infinity; }
   if (m.tags) tagIndex = m.tags;
   if (m.paintAll) { sprayDots.length = 0; reindexPaint(); }

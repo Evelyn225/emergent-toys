@@ -97,7 +97,17 @@ function stallriser(i, a, w, h, H, st, L, fp, fine) {
 // brick: each brick its own tone, mortar lighter in the joints; settles to the wall's colour far off
 function brickFace(i, a, z, base, L, fp, seed = 0, lift = 0) {
   // real brick: 7.5 cm courses, 23 cm long, 1 cm joints (city units are 10 m)
-  const course = .0075, len = .023, row = Math.floor(z / course), off = (row & 1) * len / 2, k = Math.floor((a + off) / len);
+  const course = .0075, len = .023;
+  if (fp > .002 && texReach() > 1) { // (its mortar's under a cell by here) further off, bigger bricks, their mortar a lighter shade of them
+    const s = texScale(course, fp, course * texReach());
+    if (s) {
+      const r = Math.floor(z / course / s), o = (r & 1) * len * s / 2, w = Math.max(.001 * s, fp);
+      BG[i] = coveGroove(z, course * s, w, fp) > .5 || coveGroove(a + o, len * s, w, fp) > .5 ? C(base, 2.9 + L * .26 + lift)
+        : C(base, 1.6 + L * .22 + lift + (hash(Math.floor((a + o) / len / s), r, 1700 + seed) - .5) * 1.4);
+      return;
+    }
+  }
+  const row = Math.floor(z / course), off = (row & 1) * len / 2, k = Math.floor((a + off) / len);
   const fine = clamp(1 - fp / .008, 0, 1), j = Math.max(coveGroove(z, course, .001, fp), coveGroove(a + off, len, .001, fp));
   const tone = (hash(k, row, 1700 + seed) - .5) * 2 * fine;
   BG[i] = j > .5 && fine > .2 ? C(STONE, 1.9 + L * .2 + lift) : C(base, 1.6 + L * .22 + lift + tone + j * .6); // (far off the light mortar lifts the brick's average a little)
@@ -113,7 +123,7 @@ function shopWall(i, a, z, sty, L, fp, seed) {
     BG[i] = C(STONE, 2.1 + L * .24 + (noise(a * 40, z * 40, 1701 + seed) - .5) * .5 * fine + (noise(a * 6, z * 6, 1702) - .5) * .3); return;
   }
   const bl = .06, bh = .03, row = Math.floor(z / bh), off = (row & 1) * bl / 2, k = Math.floor((a + off) / bl); // ashlar
-  const j = Math.max(coveGroove(z, bh, .003, fp), coveGroove(a + off, bl, .003, fp));
+  const j = Math.max(farGroove(z, bh, .003, fp), farGroove(a + off, bl, .003, fp));
   BG[i] = C(GRAY, 1.9 + L * .24 + (hash(k, row, 1703 + seed) - .5) * .7 * fine - j * .7);
 }
 // An upper-floor window, after the shopfronts: a bevelled frame round glass that reflects the sky (or glows when
