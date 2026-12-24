@@ -458,7 +458,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
   if (dream) { stepDream(dt); if (draw) renderView(dt); if (!fromTimer) { audioTick(dt); requestAnimationFrame(loop); } return; }
-  stepTraffic(dt, T);
+  stepTraffic(dt, T); stepTrafficFlow(dt); // (traffic-flow.js)
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
   stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)

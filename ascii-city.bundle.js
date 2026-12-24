@@ -7134,7 +7134,25 @@ function parkedCarAt(x, y, pad) {
   return false;
 }
 
-// ponytail: pairwise deadlocks are broken by id; a 3+ car loop in one intersection could still lock (rare at this density)
+// a ring of cars all stopped, each waiting on the next (three or four turning across each other in a junction): the one
+// with the lowest id in it goes. (Two waiting on each other: stepTraffic's `stuck`)
+function trafficRing(c) {
+  let low = c.id, o = c.blk;
+  for (let k = 0; k < 8 && o; k++, o = o.blk) { if (o === c) return low === c.id; if (o.parked || playerCar(o) || !(o.v < 0.05)) return false; low = Math.min(low, o.id); }
+  return false;
+}
+// ---- you, coming up fast behind a car in its lane, or leaning on the horn, or on its side of the road and heading
+// straight at it: most drivers get over to the kerb and let you by (some haven't looked in the mirror)
+const YIELD = { fast: 0.5, back: 5, horn: 3, front: 6, band: 0.34, hold: 1.1, nerve: 0.85 }; // (fast: how much quicker than them, cells a second)
+function yieldsToYou(c) {
+  if (mode !== 'drive' || !me || c === me || c.patrol || c.ev || c.pursuit || c.rush || c.hail) return false;
+  const v = Math.abs(me.v || 0), an = me.travelA ?? Math.atan2(me.hy, me.hx), ux = Math.cos(an), uy = Math.sin(an);
+  const rx = rel(c.x - me.x), ry = rel(c.y - me.y), al = rx * ux + ry * uy, dot = ux * c.hx + uy * c.hy;
+  if (al < -0.5 || Math.abs(dot) < 0.92) return false;
+  if (Math.abs(rx * c.hy - ry * c.hx) > YIELD.band) return false; // (not in its lane)
+  if (dot < 0) return v > 0.6 && al < YIELD.front;
+  return v - c.v > YIELD.fast && v > 1.2 && al < YIELD.back && hash(c.id, 7, 2101) < YIELD.nerve || !!me.horn && al < YIELD.horn;
+}
 function stepTraffic(dt, t, everywhere = false) {
   if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
   if (typeof stepTrafficSlips === 'function') stepTrafficSlips(dt); // (a car on black ice or oil losing it: traffic-slips.js)
@@ -7190,7 +7208,7 @@ function stepTraffic(dt, t, everywhere = false) {
     }
     let room_ = Infinity;
     // both stopped, each waiting on the other: lower id goes
-    const stuck = o => o.blk === c && c.blk === o && c.v < 0.05 && o.v < 0.05 && c.id < o.id;
+    const ring = c.v < 0.05 && !!c.blk && trafficRing(c), stuck = o => c.blk === o && (ring || o.blk === c && c.v < 0.05 && o.v < 0.05 && c.id < o.id);
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
     if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4);
     for (const m of nearby(pplGrid, c.ex, c.ey, nearPeople)) if (!m.hidden) room_ = Math.min(room_, ahead(c, m.x, m.y, 0.12) - 0.35);
@@ -7225,6 +7243,8 @@ function stepTraffic(dt, t, everywhere = false) {
     const kerbTaken = c.off < 0.1 && c.near.some(o => o !== c && o.off > 0.1 && o.hx === c.hx && o.hy === c.hy &&
       Math.abs(rel(o.x - c.x) * c.hx + rel(o.y - c.y) * c.hy) < 0.55 && Math.abs(rel(o.x - c.x) * c.hy - rel(o.y - c.y) * c.hx) < 0.3);
     const pull = !code(c) && c.state !== 'scene' && c.left > 1 && line > 1 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3 && !kerbTaken && evs.some(behind);
+    if (!code(c) && c.state !== 'scene' && !kerbTaken && c.left > 0.6 && line > 0.5 && yieldsToYou(c)) c.yieldT = T + YIELD.hold;
+    const yields = !pull && c.yieldT > T && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3;
     const taxi = c.kind === 'taxi';
     // a parked car sitting in our lane (you leave yours wherever you get out; a wreck stops wherever it ends up, often
     // across the lane at an angle): swing out far enough to clear it as it sits, or in toward the kerb if that's
@@ -7266,15 +7286,15 @@ function stepTraffic(dt, t, everywhere = false) {
       });
       overtake = slow && !coming;
     }
-    if (taxi && pull) c.pass = null;
+    if (taxi && (pull || yields)) c.pass = null;
     let offTarget = 0;
     if (code(c)) offTarget = -0.2;
-    else if (pull || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
+    else if (pull || yields || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
     else if (passing) offTarget = passOff;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
-    const sway = c.rush ? 1.6 : 0.6; // (a rushing cab swings out and back smartly)
+    const sway = c.rush ? 1.6 : yields ? 1.1 : 0.6; // (a rushing cab swings out and back smartly)
     if (taxi) {
       const lateralSpeed = Math.min(0.4, c.v * 0.3 + 0.08), error = offTarget - c.off;
       const desired = clamp(error * 3, -lateralSpeed, lateralSpeed);
@@ -7283,7 +7303,8 @@ function stepTraffic(dt, t, everywhere = false) {
       if (shift * error >= 0 && Math.abs(shift) >= Math.abs(error)) { c.off = offTarget; c.offV = 0; }
       else c.off += shift;
     } else c.off += clamp(offTarget - c.off, -sway * dt, sway * dt);
-    if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
+    if (yields) room_ = Math.min(room_, 0.35); // (eases off, but doesn't stop dead in front of you)
+    else if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
     if (c.state === 'scene' || c.waitingCrew) room_ = 0;
     // taxi business: pull up for a hail, wait for a destination, stop on arrival
     if (c.hail) { const d = Math.hypot(rel(px - c.x), rel(py - c.y)); if (d < 1) room_ = 0; if (d > 6) c.hail = false; }
@@ -14071,6 +14092,65 @@ function goToJail() {
   seized.length = 0; seized.push(...inv);
   clearInventory(); fx.skating = false; fx.boombox = false;
   clearWanted();
+}
+// ===== how busy the streets are. Only the traffic round you moves (traffic.js simulated), and a car that drove out of
+// that stopped where it was, with nothing coming the other way: stand somewhere for ten minutes and there'd be nobody
+// left. So cars come in too, from the far side of town, onto streets round you that want them: more in midtown than by
+// the docks, most at eight and half past five, hardly any at four in the morning, fewer in a storm. One only ever turns
+// up, or goes, where you can't see it. There are no more cars in the city than there were, only they're where you are.
+const TRAFFIC = { r: 56, most: 130, every: 0.5, t: 0, at: null, want: 0, have: 0 }; // (r: how far round you, in cells; most: however busy it is)
+const TRAFFIC_HOURS = [[0, .3], [2, .16], [4.5, .12], [6, .4], [8, 1], [9.5, .8], [12, .85], [15, .8], [17.5, 1], [19, .8], [21, .6], [24, .3]]; // [hour, how busy]
+const TRAFFIC_PLACE = { midtown: 1, downtown: 1, chinatown: .9, belle: .75, brownstones: .65, waterfront: .65, industrial: .6 }; // cars to a block of street, at its busiest
+function trafficHour(t = tod) {
+  let k = 1; while (k < TRAFFIC_HOURS.length - 1 && TRAFFIC_HOURS[k][0] < t) k++;
+  const [a_, u] = TRAFFIC_HOURS[k - 1], [b, v] = TRAFFIC_HOURS[k]; return u + (v - u) * clamp((t - a_) / (b - a_), 0, 1);
+}
+const trafficPlace = (x, y) => TRAFFIC_PLACE[districtAt(x, y)] ?? .5;
+// one that's just driving about, nothing to do with you, the police, a job or anybody else's game
+const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(c) && !(c.owned || c.mine || c.parked || c.ev || c.patrol || c.pursuit || c.returning || c.remote || c.netId || c.racer || c.extra || c.player
+  || c.loose || c.merging || c.pit || c.gas || c.wrecked || c.fireT != null || c.bail || c.towCall || c.towed || c.stranded != null || c.dest || c.hail || c.rider || c.rush || c.returnCar || c.hidden || c.dmg > 0);
+// could you see a car there? (Up on a roof or in the air, anything that isn't lost in the haze)
+const trafficSeen = (x, y) => { const d = near(x, y, px, py); return d < 8 || d < viewFar() + 2 && (mode !== 'walk' && mode !== 'drive' && mode !== 'taxi' || lineOfSight(x, y, px, py)); };
+function trafficMove(c, l) { Object.assign(c, l, { ex: l.x, ey: l.y, v: c.cruise * .7, off: 0, offV: 0, brake: false, laneYaw: null, pass: null, travelA: null }); plan(c); }
+const trafficRoom = (x, y) => !cars.some(o => Math.abs(rel(o.ex - x)) < 1.2 && Math.abs(rel(o.ey - y)) < 1.2);
+function trafficFar(c) { // off to the other side of town
+  for (let k = 0; k < 12; k++) { const l = randomLane(); if (!simulated(l.x, l.y, simR() + 8) && trafficRoom(l.x, l.y)) { trafficMove(c, l); return true; } }
+  return false;
+}
+function stepTrafficFlow(dt) {
+  const F = TRAFFIC; if (!worldReady || mode === 'room' || dream || (F.t -= dt) > 0) return;
+  F.t = F.every;
+  const fresh = !F.at || mode !== 'air' && near(px, py, ...F.at) > 20; F.at = [px, py]; // (just got here: off a train, out of bed, or the game's only now started)
+  let want = 0; const bx = Math.floor(px / 8), by = Math.floor(py / 8), n = F.r / 8;
+  for (let y = Math.max(0, by - n); y <= Math.min(NB - 1, by + n); y++) for (let x = Math.max(0, bx - n); x <= Math.min(NB - 1, bx + n); x++)
+    want += (vseg(x, y) ? trafficPlace(x * 8 + 1, y * 8 + 5) : 0) + (hseg(x, y) ? trafficPlace(x * 8 + 5, y * 8 + 1) : 0);
+  want = F.want = Math.round(Math.min(F.most, want * trafficHour() * (1 - .25 * Math.max(storm, snow))));
+  const here = [], away = [], rim = [];
+  for (const c of cars) if (trafficPlain(c)) {
+    c.jamT = c.v < 0.05 && simulated(c.x, c.y) ? (c.jamT || 0) + F.every : 0;
+    if (!simulated(c.x, c.y)) (simulated(c.x, c.y, simR() + 3) ? rim : away).push(c);
+    else if (c.jamT > 40 && !trafficSeen(c.x, c.y)) rim.push(c); // (going nowhere, round a corner from you)
+    else if (simulated(c.x, c.y, F.r)) here.push(c);
+  }
+  // one that's just driven out of the part that moves has stopped in the road there, and would have a queue behind it
+  for (const c of rim) if (!trafficSeen(c.x, c.y)) trafficFar(c);
+  F.have = here.length;
+  if (F.have < want) {
+    away.sort((p, q) => near(q.x, q.y, px, py) - near(p.x, p.y, px, py)); // (the furthest off first)
+    let left = fresh ? want - F.have : Math.min(6, want - F.have);
+    for (let tries = left * 12; tries > 0 && left > 0 && away.length; tries--) {
+      const l = randomLane(F.r, px, py); if (!l) return;
+      if (Math.random() > trafficPlace(l.x, l.y) || near(l.x, l.y, px, py) < 3 || !fresh && trafficSeen(l.x, l.y) || !trafficRoom(l.x, l.y)) continue;
+      trafficMove(away.shift(), l); left--;
+    }
+  } else if (F.have > want * 1.25 + 3) { // (late, or somewhere quiet: they've gone home)
+    let left = fresh ? F.have - want : 3;
+    for (const c of here) {
+      if (left <= 0) break;
+      if (!fresh && trafficSeen(c.x, c.y)) continue;
+      if (trafficFar(c)) left--;
+    }
+  }
 }
 // ===== notoriety: the city remembers. A crime somebody saw (crime.js: addWanted, or a call that came in with no unit
 // to send) makes you known, and so does anything that brings out the air force. Known, people look twice at you in the
@@ -73281,7 +73361,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
   if (dream) { stepDream(dt); if (draw) renderView(dt); if (!fromTimer) { audioTick(dt); requestAnimationFrame(loop); } return; }
-  stepTraffic(dt, T);
+  stepTraffic(dt, T); stepTrafficFlow(dt); // (traffic-flow.js)
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
   stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
