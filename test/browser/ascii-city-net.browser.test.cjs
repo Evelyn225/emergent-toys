@@ -753,3 +753,22 @@ test('the players menu and visiting: Tab shows everyone, whisper, give money and
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
+
+// the guess at someone's clock creeps up a little with every update, so the touch you've already heard about can look
+// a hair newer than it did: touch the ball in that moment and it's still yours, till they really touch it again
+test('soccer balls: a ball you touch the moment it arrives stays yours', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto(URL_);
+    await page.waitForFunction(() => typeof netJoin === 'function' && Number.isFinite(eye));
+    const r = await page.evaluate(() => {
+      net.on = false; net.selfId = 'ann'; net.balls = new Map(); net.ballGone = new Map(); net.myBall = ball = null; mode = 'walk'; paused = false;
+      const bob = { id: 'bob', snaps: [] }, now = netNow(), kick = now - 10.03, sent = { id: 'bob:ball', x: px + .1, y: py, z: 0, vx: 0, vy: 0, vz: 0, tt: kick }, runner = () => net.balls.get('bob:ball').runner;
+      netPushSnap(bob, { t: kick }, now); netReceiveBalls(bob, [sent]); px = net.balls.get('bob:ball').x; netBallFrame(.001, now + .001); const touched = runner();
+      netPushSnap(bob, { t: kick + .08 }, now + .13); netReceiveBalls(bob, [sent]); const kept = runner();
+      netReceiveBalls(bob, [{ ...sent, tt: kick + .5 }]); return [touched, kept, runner()];
+    });
+    assert.deepEqual(r, ['ann', 'ann', 'bob']);
+  } finally { await browser.close(); }
+});

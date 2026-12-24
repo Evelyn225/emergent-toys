@@ -23,9 +23,9 @@ function startEmergencyShift(kind){
   if(wanted.stars)return say('Not while the police want you.',4);
   if(room?.evacuating)return say('Evacuating. Dispatch is closed.',3);
   const base=emergencyBase(kind);if(!base)return;
-  if(base.out)return say('Vehicle out on a call. Wait, or try another station.',4);
+  if(base.out&&!bayReady(base))return say('Vehicle out on a call. Wait, or try another station.',4);
   if(job||courierJob)return say('Finish your current job first.',4);
-  base.out=true;
+  bayTake(base);
   const c=addCar({kind,body:EV_BODY[kind],x:base.x,y:base.y,hx:-1,hy:0});makeEvYours(c,base);
   c.emergencyShift=true;c.siren=true;c.player=true;
   emergencyJob={kind,car:c,base,calls:0,earned:0,next:2,call:null,hose:false,care:0};

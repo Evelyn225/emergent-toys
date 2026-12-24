@@ -1417,13 +1417,16 @@ function netReceiveBalls(p, list) {
   const now = netNow();
   for (const d of list.slice(0, 8)) {
     if (!d || typeof d.id !== 'string' || !/^[A-Za-z0-9_-]{1,40}:ball$/.test(d.id) || !['x', 'y', 'z', 'vx', 'vy', 'vz', 'tt'].every(k => netNum(d[k]))) continue;
+    const had = d.id === netMyBallId() && ball || net.balls.get(d.id);
+    // (the touch we already knew of, from someone who's lost the ball since: the guess at their clock creeps up, so it can look newer than it is)
+    if (had && had.from === p.id && d.tt <= had.fromT && had.runner !== p.id) continue;
     const tt = d.tt + (p.off ?? 0); // (their clock, as ours)
     if (now < (net.ballGone.get(d.id) ?? 0)) continue; // (just picked up or lost: an update still on its way doesn't bring it back)
     if (d.id === netMyBallId()) { if (net.myBallT >= tt) continue; if (ball) { net.myBall = null; ball = null; } } // (yours: they've taken it on since you last touched it)
     const b = net.balls.get(d.id);
     if (b && b.tt > tt) continue; // (somebody touched it since)
     const o = b || { id: d.id, owner: netBallOwner(d.id), lx: d.x, ly: d.y };
-    Object.assign(o, { x: worldCoord(d.x), y: worldCoord(d.y), z: clamp(d.z, 0, 5), vx: clamp(d.vx, -20, 20), vy: clamp(d.vy, -20, 20), vz: clamp(d.vz, -20, 20), tt, runner: p.id });
+    Object.assign(o, { x: worldCoord(d.x), y: worldCoord(d.y), z: clamp(d.z, 0, 5), vx: clamp(d.vx, -20, 20), vy: clamp(d.vy, -20, 20), vz: clamp(d.vz, -20, 20), tt, runner: p.id, from: p.id, fromT: d.tt });
     net.balls.set(d.id, o);
   }
 }
@@ -1455,7 +1458,7 @@ function netBallGone(id) { // (gone for good: everyone drops it, and nobody's la
 function netReclaimBall() { // (goods.js's pickUpBall: your own ball, when someone else has been running it, is yours to pick up)
   const b = net.on && net.balls.get(netMyBallId());
   if (!b || ball || Math.hypot(rel(b.x - px), rel(b.y - py)) > 0.3) return false;
-  net.balls.delete(b.id); ball = b; net.myBall = b; net.myBallT = netNow();
+  net.balls.delete(b.id); b.runner = net.selfId; ball = b; net.myBall = b; net.myBallT = netNow();
   return true;
 }
 const netOwnBallNear = () => { const b = net.on && net.balls.get(netMyBallId()); return !!b && Math.hypot(rel(b.x - px), rel(b.y - py)) < 0.3; };

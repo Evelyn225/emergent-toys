@@ -75,7 +75,7 @@ test('in the driver\'s seat the dashboard, wheel and mirror belong to the car: l
     look=1.6;pitch=0;renderCameraView(0);const col=Math.floor(cols*.62);let door=0;for(let r=rows>>1;r<rows;r++)if(BG[r*cols+col]>>4===RED)door++;
     // the car turning under you, or bumped about, doesn't move it
     look=0;const pic=()=>{const o=[];for(let r=rows-dashRows();r<rows;r++)for(let x=0;x<cols;x++)if(dashColour(x+.5,r+.5,rows-dashRows(),hudCells(),1)!==NONE)o.push(BG[r*cols+x]);return o.join();};
-    renderCameraView(0);const still=pic();settings.calmFx=false;carCam.shake=1;T+=.013;renderCameraView(0);const shaken=pic();carCam.shake=0;
+    renderCameraView(0);const still=pic();settings.calmFx=false;pitch=carCam.tip=.02;T+=.013;const cam=carCam.tip;stepCarCam=()=>{carCam.tip=cam;};renderViewFrom(0);const shaken=pic();pitch=carCam.tip=0;
     return {ahead,right,left,down,up,side,again,door,steady:still===shaken};
   });
   assert.ok(r.ahead.red&&Math.abs(r.ahead.x-.5)<.02,`the bonnet, dead ahead (${JSON.stringify(r.ahead)})`);

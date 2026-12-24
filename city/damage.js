@@ -109,7 +109,7 @@ const woundPower = c => c?.wounds?.radiator ? WOUND.power : 1;
 // wheelSurface); it fades over a couple of minutes, faster in the rain. Only near you (further off nobody would
 // drive through it in time to matter). { x, y, r, t: seconds it has left, life }
 const OIL = [], OIL_MAX = 90, OIL_NEAR = 14;
-const LEAK = { gap: 0.12, still: 1.2, drop: 0.03, pool: 0.14, grow: 0.008, life: 140 }; // a drop every 1.2 m moving, every 1.2 s standing; a splash's radius (30 cm), the most a pool spreads to (1.4 m: out under the wheels), how much each drop adds; seconds one lasts
+const LEAK = { gap: 0.22, still: 2.2, drop: 0.03, pool: 0.14, grow: 0.008, life: 140 }; // a drop every 2.2 m moving, every 2.2 s standing; a splash's radius (30 cm), the most a pool spreads to (1.4 m: out under the wheels), how much each drop adds; seconds one lasts
 function oilAt(x, y) { // 0 none .. 1 a fresh pool's middle
   let best = 0;
   for (const o of OIL) {
