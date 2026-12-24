@@ -124,30 +124,8 @@ DENSE.soggybook = it => {
   return [art, (ch, r, c) => { const value = col(ch, r, c); return C(value >> 4 === BLUE ? BRICK : value >> 4, Math.min(11, value & 15)); }];
 };
 
-function heldPocketknife(it) {
-  const phase = heldUsePhase(it), open = phase >= 0 ? Math.sin(phase * Math.PI) : 0;
-  const angle = -Math.PI / 2 - (1 - open) * Math.PI, ca = Math.cos(angle), sa = Math.sin(angle);
-  return sculptSurface(46, 34, (x, y) => {
-    // Upright handle in the fist, hinge above it. The blade folds into the handle and opens upward.
-    if (Math.abs(x) < 1.6 && y > -2.5 && y < 10.8) {
-      if (y < -1) return [Math.abs(x) < .5 ? 'o' : '=', C(GRAY, 14)]; // steel bolster and hinge
-      if (Math.hypot(x, y - 8) < .5) return ['o', C(YEL, 14)];
-      return dLit(.8 - x * .15, RED, 8);
-    }
-    const dy = y + 2, along = x * ca + dy * sa, across = -x * sa + dy * ca;
-    // A broad drop-point blade: straight spine, rounded belly, bright cutting bevel and a nail nick.
-    const tip = clamp((along - 8.5) / 4, 0, 1), spine = -1.35 * (1 - tip * tip), edge = 1.55 * (1 - tip);
-    if (along > .5 && along < 12.5 && across > spine && across < edge) {
-      if (along > 3 && along < 7.5 && across > spine + .35 && across < spine + .8) return ['-', C(GRAY, 7)];
-      if (across > edge - .55) return ['/', C(GRAY, 15)];
-      return ['#', C(GRAY, across < spine + .4 ? 13 : 11)];
-    }
-    return null;
-  });
-}
 function heldTreasure(it) {
   const id = it.id, phase = heldUsePhase(it), glint = Math.sin(T * 2.3) > .94;
-  if (id === 'pocketknife') return heldPocketknife(it);
   return sculptSurface(28, 19, (x, y) => {
     if (id === 'bottlemsg') {
       const half = y < -4.4 ? 1.4 : y < -1.8 ? 1.4 + (y + 4.4) : 4.2;
@@ -199,7 +177,7 @@ function heldTreasure(it) {
     return stamp ? [stamp, C(WHITE, 14),true] : dLit(.7 - x * .035, GRAY, 8);
   });
 }
-for (const id of ['bottlemsg', 'oldcoin', 'goldring', 'pearl', 'compass', 'divewatch', 'pocketknife', 'wishcoins']) DENSE[id] = heldTreasure;
+for (const id of ['bottlemsg', 'oldcoin', 'goldring', 'pearl', 'compass', 'divewatch', 'wishcoins']) DENSE[id] = heldTreasure;
 
 // The moving-day lamp keeps its pleated amber shade and metal foot in your hand.
 DENSE.movinglamp = () => sculptSurface(30, 27, (x,y) => {
@@ -219,11 +197,6 @@ DENSE.movinglamp = () => sculptSurface(30, 27, (x,y) => {
 // (state.js stretches the view distance): far enough to make out the other islands across the water.
 const TELESCOPE_REACH=5;
 const telescopeActive=()=>(!!fx.telescope&&heldItem()?.id==='telescope'&&handheldMode()||!!fx.lookout&&mode==='walk')&&!freecam; // (yours, or the lookout's: islands-content.js)
-DENSE.telescope=()=>sculptSurface(36,18,(x,y)=>{
- if(x< -14||x>14||Math.abs(y)>(x>7?5.5:x> -5?4:3))return null;
- if(x>11)return [Math.abs(y)>4.3?'o':' ',C(Math.abs(y)>4.3?GRAY:CYAN,Math.abs(y)>4.3?10:3)];
- return [Math.abs(x+5)<.5||Math.abs(x-7)<.5?'|':'=',C(YEL,8+Math.max(0,5-Math.abs(y)))];
-});
 DROPPED_ART.telescope=()=>[[' ___============(O)'],ch=>C(ch==='O'?CYAN:YEL,12)];
 // The eyepiece uses solid colour cells: a brass inner lip and knurled middle,
 // a shaded outer edge, and a darkened view rim. Pixel distances keep it round
