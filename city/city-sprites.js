@@ -1438,29 +1438,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
 // fences and shipping containers (solids, see props.js): how each kind's faces look
 const CONTAINER_COL = [RED, BLUE, ORANGE, GREEN, GRAY, CYAN];
 const SOLID_SHADE = {
-  // a booth on the pier: candy-striped canvas, a lit sign over the counter, prizes hanging in the dark inside
-  booth: o => (i, t, L) => {
-    const f = HIT.face, w = HIT.w, glow = Math.max(night, overcast * 0.6), stripe = c => C(fract(HIT.u * 7) < 0.5 ? o.awning : WHITE, c);
-    if (f === 5) { BG[i] = stripe(3 + L * 0.3); return set(i, ' ', 0), true; }
-    const front = (f === 3 || f === 4) && Math.sign(HIT.v) === o.fs;
-    if (!front) { BG[i] = stripe((1.5 + L * 0.3) * shadeFace(f) + (w > 0.3 ? .4 : 0)); return set(i, ' ', 0), true; } // striped canvas, the valance's scallops lit
-    const q = (HIT.u * o.fs / o.hl + 1) / 2;
-    if (w > 0.25) { // the sign
-      BG[i] = C(o.awning, 3 + glow * 6);
-      const n = o.word.length + 2, ch = signLine(o.word, q * n - 1, (0.33 - w) / 0.07, i, 0.295, midDepth(rel(o.x - px), rel(o.y - py)), t, 2 * o.hl / n, 0.07, farDepth(rel(o.x - px), rel(o.y - py), o.hl), o.fs * o.c, o.fs * o.s);
-      if (ch !== null && (ch !== ' ' || Math.abs(w - 0.295) < 0.035)) return set(i, ch, C(WHITE, 15)), true;
-      if (glow > 0.3 && Math.abs(w - 0.295) > 0.035 && fract(q * 14 - T * 2) < 0.3) BG[i] = C(YEL, 15); // bulbs chasing round it
-      return set(i, ' ', 0), true;
-    }
-    if (w > 0.11) { // the opening: what's on offer, in the dark behind the counter
-      BG[i] = C(GRAY, 1 + glow * 2);
-      const row = Math.floor((w - 0.11) / 0.045), col = Math.floor(q * 9);
-      const ch = o.game === 'ringtoss' ? (row === 0 ? 'i' : ' ') : o.game === 'strength' ? (col === 4 ? '|' : ' ') : o.game === 'ducks' ? (row === 1 ? ' (o>'[mod(Math.floor(q * 28 - T * 3), 4)] : row === 0 ? '~' : ' ') : o.game === 'darts' ? (row >= 1 && row <= 2 ? (Math.floor(q * 18) + row) % 2 ? 'O' : ' ' : row === 0 ? (Math.floor(q * 18) % 2 ? '|' : ' ') : ' ') : o.stock ? (row === 0 ? 'o' : ' ') : row < 3 && (col + row) & 1 ? '@' : ' ';
-      { const cc = C(o.game === 'ringtoss' ? GREEN : o.game === 'ducks' ? (row === 0 ? CYAN : mod(Math.floor(q * 28 - T * 3), 4) === 3 ? ORANGE : YEL) : o.game === 'darts' ? (row === 0 ? GRAY : DART_COLS[(Math.floor(q * 18) + row * 3) % DART_COLS.length]) : o.stock ? ORANGE : ITEM_COL[(col + row * 3) & 7], Math.max(L, glow * 12)); if (ch !== ' ') BG[i] = C(cc >> 4, Math.max(6, cc & 15)); return set(i, ' ', 0), true; } // the prizes, the ducks, the darts' boards: their shapes in colour
-    }
-    BG[i] = C(o.awning, 1.5 + L * 0.25); // the counter
-    BG[i] = C(o.awning, 1.5 + L * 0.25 + (w > 0.095 ? .8 : fract(q * 10) < 0.5 ? -.4 : 0)); return set(i, ' ', 0), true; // the counter's top lit, its boards
-  },
+  // (the booths on the pier: fair-booths.js)
   // the night market's stalls (props.js): by day a blue tarp's roped down over everything
   stall: o => (i, t, L) => { // the counter: planks along the front, the goods laid out on top
     const f = HIT.face, w = HIT.w, fp = t / projY, fine = clamp(1 - fp / .02, 0, 1);

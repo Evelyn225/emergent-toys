@@ -12,15 +12,6 @@ function hutBoards(i, f, along, w, t, L) {
   return hutCell(i, CYAN, (1.6 + L * .26) * shadeFace(f) * (k > .85 ? 1.25 : .88 + k * .18) - coveGroove(w, 1 / 30, .006, fp) * 1.5);
 }
 const hutBuoy = (i, a, b, r, L) => hutCell(i, Math.abs(b) < r * .3 ? WHITE : RED, (2.6 + L * .45) * (1 - .35 * (a / r + .4 - b / r) * .6)); // a round float, banded
-// what hangs from the rail in the hatch, and what stands on the shelf: 0 where there's nothing
-function hutTackle(u, w) {
-  const n = Math.floor(u / .026), a = (fract(u / .026) - .5) * .026, k = hash(n, 5, 1608), col = [YEL, RED, GREEN, ORANGE][k * 4 | 0], b = w - .176 + k * .008;
-  if (Math.abs(w - .2) < .0022) return [GRAY, 7]; // the rail
-  if ((a / .0075) ** 2 + (b / .013) ** 2 < 1) return b > .004 ? [WHITE, 9] : [col, 9]; // a lure, its pale head up
-  if (Math.abs(a) < .0018 && w > .176 && w < .2) return [GRAY, 4];
-  if (w > .108 && w < .134 && Math.abs(a) < .0095) return w > .129 ? [GRAY, 7] : [k > .5 ? RED : BLUE, 5]; // tins of bait
-  return 0;
-}
 SOLID_SHADE.fishhut = o => (i, t, L) => {
   const f = HIT.face, w = HIT.w, u = HIT.u, v = HIT.v, glow = hutLamp(), open = hutOpen(), fp = t / projX;
   if (f === 5 || f === 6) return hutCell(i, BRICK, 1);
@@ -33,9 +24,7 @@ SOLID_SHADE.fishhut = o => (i, t, L) => {
     if (Math.abs(hu) < 0.112 && w > 0.086 && w < 0.215) {
       if (Math.abs(hu) > .1 || w > .205 || w < .095) return hutCell(i, WHITE, white); // its frame
       if (!open) return Math.hypot(hu, w - .15) < .008 ? hutCell(i, YEL, 7) : hutCell(i, BRICK, 2 + L * .28 - Math.max(coveGroove(u, .033, .004, fp), Math.abs(hu) < .003 ? 1 : 0) * 1.4); // shuttered
-      if (ZB[i] >= 0 && ZB[i] < t + 2 * o.hw) { BG[i] = BG_UNSET; return false; } // him, inside
-      const thing = hutTackle(u, w); // behind him: lures hanging off a rail, tins of bait on a shelf
-      return thing ? hutCell(i, thing[0], thing[1] * (.55 + L * .03 + glow * .35)) : hutCell(i, glow > .3 ? WARM : BRICK, .9 + glow * 1.6);
+      return drawHutHatch(o, i, t, L, glow); // him, and everything in there with him (fair-booths.js)
     }
     if (u > 0.17 && u < 0.3 && w < 0.21) { // the door: tarred planks on two ledges, a porthole, the latch
       if (u < 0.18 || u > 0.29 || w > 0.2) return hutCell(i, WHITE, white);

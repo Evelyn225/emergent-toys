@@ -662,8 +662,32 @@ function parkedCarAt(x, y, pad) {
   return false;
 }
 
-// pairwise deadlocks are broken by id; a ring of cars round one junction is kept from forming by not entering it
-// without room to leave it (see `boxed`)
+// a ring of cars all stopped, each waiting on the next (three or four turning across each other in a junction): the one
+// with the lowest id in it goes. (Two waiting on each other: stepTraffic's `stuck`)
+function trafficRing(c) {
+  let low = c.id, o = c.blk;
+  for (let k = 0; k < 8 && o; k++, o = o.blk) { if (o === c) return low === c.id; if (o.parked || playerCar(o) || !(o.v < 0.05)) return false; low = Math.min(low, o.id); }
+  return false;
+}
+// somebody's sat just the other side of the junction at (nx, ny), where c is going: it waits at the line, not in the middle
+function junctionFull(c, nx, ny) {
+  const [hx, hy] = c.nh, x = nx + 1 + hx * 1.4 + hy * 0.4, y = ny + 1 + hy * 1.4 - hx * 0.4; // (its lane, on the way out)
+  for (const o of nearby(carGrid, x, y, junctionCars)) if (o !== c && o.v < 0.1 && Math.abs(rel(o.ex - x)) < 0.5 && Math.abs(rel(o.ey - y)) < 0.5) return true;
+  return false;
+}
+const junctionCars = [];
+// ---- you, coming up fast behind a car in its lane, or leaning on the horn, or on its side of the road and heading
+// straight at it: most drivers get over to the kerb and let you by (some haven't looked in the mirror)
+const YIELD = { fast: 0.5, back: 5, horn: 3, front: 6, band: 0.34, hold: 1.1, nerve: 0.85 }; // (fast: how much quicker than them, cells a second)
+function yieldsToYou(c) {
+  if (mode !== 'drive' || !me || c === me || c.patrol || c.ev || c.pursuit || c.rush || c.hail) return false;
+  const v = Math.abs(me.v || 0), an = me.travelA ?? Math.atan2(me.hy, me.hx), ux = Math.cos(an), uy = Math.sin(an);
+  const rx = rel(c.x - me.x), ry = rel(c.y - me.y), al = rx * ux + ry * uy, dot = ux * c.hx + uy * c.hy;
+  if (al < -0.5 || Math.abs(dot) < 0.92) return false;
+  if (Math.abs(rx * c.hy - ry * c.hx) > YIELD.band) return false; // (not in its lane)
+  if (dot < 0) return v > 0.6 && al < YIELD.front;
+  return v - c.v > YIELD.fast && v > 1.2 && al < YIELD.back && hash(c.id, 7, 2101) < YIELD.nerve || !!me.horn && al < YIELD.horn;
+}
 function stepTraffic(dt, t, everywhere = false) {
   trafficStep++;
   if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
@@ -722,7 +746,7 @@ function stepTraffic(dt, t, everywhere = false) {
     }
     let room_ = Infinity;
     // both stopped, each waiting on the other: lower id goes
-    const stuck = o => o.blk === c && c.blk === o && c.v < 0.05 && o.v < 0.05 && c.id < o.id;
+    const ring = c.v < 0.05 && !!c.blk && trafficRing(c), stuck = o => c.blk === o && (ring || o.blk === c && c.v < 0.05 && o.v < 0.05 && c.id < o.id);
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
     if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4);
     for (const m of nearby(pplGrid, c.ex, c.ey, nearPeople)) if (!m.hidden) room_ = Math.min(room_, ahead(c, m.x, m.y, 0.12) - 0.35);
@@ -731,18 +755,12 @@ function stepTraffic(dt, t, everywhere = false) {
     const vert = c.hx === 0, along = vert ? c.y : c.x, dir = c.hx + c.hy;
     const line = worldCoord(((dir > 0 ? c.B : c.B + 2) - along) * dir);
     const nx = vert ? c.x - mod(c.x, 8) : c.B, ny = vert ? c.B : c.y - mod(c.y, 8); // the next intersection
-    if (line < 3 && !code(c) && !c.rush) {
+    if (line > 0.1 && line < 3 && !code(c) && !c.rush) { // (past the line already: on through, whatever the light does)
       const s = light(nx, ny, vert, t);
       // an emergency vehicle about to cross in front: hold back as if the light were red
       const siren = evs.some(e => e.nodeX === nx && e.nodeY === ny && (e.hx === 0) !== vert);
       if (s === 'R' || s === 'Y' && line > 0.5 || siren) room_ = Math.min(room_, line - 0.25);
-    }
-    // don't block the box: short of the junction, wait at the line unless there's room to come out the other side
-    if (!c.pursuit && !code(c) && line > 0 && line < 1 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3) {
-      const turning = c.nh[0] !== c.hx || c.nh[1] !== c.hy, cx = c.x + c.hx * (turning ? c.left : line), cy = c.y + c.hy * (turning ? c.left : line);
-      const ox = turning ? c.nh[0] : c.hx, oy = turning ? c.nh[1] : c.hy, L = ox ? cx : cy, base = L - mod(L, 8); // (the way out, and the junction's span that way)
-      const out = (turning ? (ox + oy > 0 ? base + 2 - L : L - base) : 2) + 0.45, qx = cx + ox * out, qy = cy + oy * out;
-      if (c.near.some(o => o !== c && !o.parked && o.v < 0.4 && o.hx === ox && o.hy === oy && (([px_, py_]) => Math.hypot(rel(px_ - qx), rel(py_ - qy)))(queuePoint(o)) < 0.4)) room_ = Math.min(room_, line - 0.25);
+      else if (line < 0.8 && junctionFull(c, nx, ny)) room_ = Math.min(room_, line - 0.25);
     }
     if (c.gas) room_ = Math.min(room_, 0.28); // (slowing to turn in for gas)
     if (code(c)) { c.nodeX = nx; c.nodeY = ny; }
@@ -768,6 +786,8 @@ function stepTraffic(dt, t, everywhere = false) {
     const kerbTaken = c.off < 0.1 && c.near.some(o => o !== c && o.off > 0.1 && o.hx === c.hx && o.hy === c.hy &&
       Math.abs(rel(o.x - c.x) * c.hx + rel(o.y - c.y) * c.hy) < 0.55 && Math.abs(rel(o.x - c.x) * c.hy - rel(o.y - c.y) * c.hx) < 0.3);
     const pull = !code(c) && c.state !== 'scene' && c.left > 1 && line > 1 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3 && !kerbTaken && evs.some(behind);
+    if (!code(c) && c.state !== 'scene' && !kerbTaken && c.left > 0.6 && line > 0.5 && yieldsToYou(c)) c.yieldT = T + YIELD.hold;
+    const yields = !pull && c.yieldT > T && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3;
     const taxi = c.kind === 'taxi';
     // a parked car sitting in our lane (you leave yours wherever you get out; a wreck stops wherever it ends up, often
     // across the lane at an angle): swing out far enough to clear it as it sits, or in toward the kerb if that's
@@ -809,15 +829,15 @@ function stepTraffic(dt, t, everywhere = false) {
       });
       overtake = slow && !coming;
     }
-    if (taxi && pull) c.pass = null;
+    if (taxi && (pull || yields)) c.pass = null;
     let offTarget = 0;
     if (code(c)) offTarget = -0.2;
-    else if (pull || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
+    else if (pull || yields || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
     else if (passing) offTarget = passOff;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
-    const sway = c.rush ? 1.6 : 0.6; // (a rushing cab swings out and back smartly)
+    const sway = c.rush ? 1.6 : yields ? 1.1 : 0.6; // (a rushing cab swings out and back smartly)
     if (taxi) {
       const lateralSpeed = Math.min(0.4, c.v * 0.3 + 0.08), error = offTarget - c.off;
       const desired = clamp(error * 3, -lateralSpeed, lateralSpeed);
@@ -826,7 +846,8 @@ function stepTraffic(dt, t, everywhere = false) {
       if (shift * error >= 0 && Math.abs(shift) >= Math.abs(error)) { c.off = offTarget; c.offV = 0; }
       else c.off += shift;
     } else c.off += clamp(offTarget - c.off, -sway * dt, sway * dt);
-    if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
+    if (yields) room_ = Math.min(room_, 0.35); // (eases off, but doesn't stop dead in front of you)
+    else if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
     if (c.state === 'scene' || c.waitingCrew) room_ = 0;
     // taxi business: pull up for a hail, wait for a destination, stop on arrival
     if (c.hail) { const d = Math.hypot(rel(px - c.x), rel(py - c.y)); if (d < 1) room_ = 0; if (d > 6) c.hail = false; }

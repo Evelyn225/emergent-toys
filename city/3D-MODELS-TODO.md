@@ -77,8 +77,9 @@ Left out on purpose: UI markers (`!` over cops and hailers, the `\ /` target arr
 - [x] Room furniture is a `ROOM_MODEL` prop that draws itself (rooms.js): potted plants, bar stools, the jukebox,
       treadmills, dumbbell racks, the barber's pole and chairs, karaoke speakers, florist bouquets, the train's grab
       poles, the lighthouse's coil of rope, the Grand Hotel's service bell.
-- [ ] Still ASCII: the Gardens greenhouses (aviary trees, birds, cacti, the lizard, butterflies), the Grand Hotel's
-      two little signs, the club's candle flames and VIP sign.
+- [x] The Gardens greenhouses: already built (`aviary-quality.js`, `conservatory-plants.js`). Their plants and animals
+      are now cast finer up close (`look.fine`), the cacti ribbed.
+- [ ] Still ASCII: the Grand Hotel's two little signs, the club's candle flames and VIP sign.
 
 ## Detail audit, December 2026
 
@@ -97,7 +98,7 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
 - [x] **Rooms still in the old style**: courier depot, jade shop, lamp room (the lens is a yellow box), capsule hotel,
       freight lobby, airport terminal, skate shop graffiti, portable toilet, the Grand Hotel's heist gallery, the Belle
       lobby's lift gate, the stock exchange's marble. Done, and the tower lobby's walls. New painted walls: use `solidCell`
-      and `brickCell` (`rooms.js`). Still typed: the walk-up, the sea outside the lamp room.
+      and `brickCell` (`rooms.js`). Still typed: the walk-up.
 - [x] **Aircraft** (`aircraft-render.js`): helicopter canopy has no frame or cockpit; plain rectangular tail fins; the
       propeller plane has no visible blades. Done: framed canopy with seats, panel and pilot; swept, tapered wings and
       fins (`craftPlate`); real blades on the propeller and rotors (`bladeShade`).
@@ -117,5 +118,10 @@ typed characters (`====`, `////`) where the rest of the city is solid cells. Wor
   were identical. Done: new pictures, still flat; each car's keys show that car on the fob.
 - [x] **Bare rooms** (`bare-rooms.js`): barber, lighthouse ground floor, tower lobby. Done: each has its own fittings and walls.
 - [x] **Too dark to see their own detail** (lighting, not models): izakaya, sushi bar, jade shop, casino, yakitori, karaoke. Done: lighter walls and lamps, and a room's `fill` sets how dim it gets away from them. Karaoke is still the dimmest, on purpose.
+- [x] **People up close** (`figures.js`): mouths were rows of typed dashes and eyes a typed "o". Done: solid, and
+  everyone has an expression (`FIG_MOODS`, picked by `figMood`; shocked, asleep, singing and so on override it). Also ears from the side, and long hair no longer shows through the front of the neck. No eye
+  whites, on purpose (an earlier decision).
+- [x] **Views through windows** (`window-view.js`): typed waves, windows and roofs. Done: the same sea, shore, clouds and sunset
+  as outdoors, for the lamp room, homes, hotel rooms and shop doors. The lamp room sees the city skyline.
 
-Not looked at: the subway train's inside, the el train, the police helicopter, people close up.
+Not looked at: the subway train's inside, the el train, the police helicopter.

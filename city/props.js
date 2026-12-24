@@ -336,9 +336,18 @@ if (NIGHT_MARKET) for (let x = NIGHT_MARKET.bx * 8 + 2.4; x < NIGHT_MARKET.bx * 
 const BOOTHS = [['RING TOSS', -1, 2.3, { game: 'ringtoss' }], ['HIGH STRIKER', -1, 3.6, { game: 'strength' }],
                 ['PRIZES', 1, 2.3, { prizes: true }], ['FAIR FOOD', 1, 3.6, { stock: true }], ['DUCK POND', -1, 4.9, { game: 'ducks' }], ['DARTS', 1, 4.9, { game: 'darts' }]].map(([word, side, dy, what], k) => {
   const x = side < 0 ? FAIR.x0 + 0.27 : FAIR.x1 - 0.27, y = FAIR.y0 + dy;
-  solidBox(x, y, false, 0.5, 0.22, 0, 0.34, 'booth', k);
-  const o = solids[solids.length - 1];
-  return Object.assign(o, { word, side, fs: side < 0 ? -1 : 1, at: [x - side * 0.42, y], awning: [RED, BLUE, MAG, GREEN, YEL, CYAN][k], ...what });
+  solidBox(x, y, false, 0.5, 0.22, 0, 0.30, 'booth', k);
+  const o = solids[solids.length - 1], fs = side < 0 ? -1 : 1, look = { fs, word, awning: [RED, BLUE, MAG, GREEN, YEL, CYAN][k] };
+  // the rest of it (fair-booths.js): a tent roof, the awning coming down over the counter to its scalloped edge, the sign, a flag on each corner
+  const out = x - side * 0.22, part = (d, u, hl, hw, z0, z1, kind, n = 0) => { solidBox(out - side * d, y + u * fs, false, hl, hw, z0, z1, kind, n); Object.assign(solids[solids.length - 1], look); };
+  for (let n = 0; n < 4; n++) part(-0.22, 0, 0.51, 0.23 - n * 0.055, 0.30 + n * 0.022, 0.322 + n * 0.022, 'boothroof', n);
+  for (let n = 0; n < 4; n++) part(0.0125 + n * 0.025, 0, 0.5, 0.0125, 0.291 - n * 0.011, 0.301 - n * 0.011, 'boothawning', n);
+  part(0.101, 0, 0.5, 0.0015, 0.222, 0.262, 'boothvalance'); part(0.014, 0, 0.5, 0.016, 0.104, 0.113, 'boothcounter'); part(-0.004, 0, 0.43, 0.008, 0.322, 0.41, 'boothsign');
+  for (const s of [-1, 1]) { part(-0.012, s * 0.485, 0.003, 0.003, 0.30, 0.47, 'boothpole'); part(-0.012, s * 0.485 + 0.036 * fs, 0.033, 0.0015, 0.435, 0.467, 'boothflag', k * 2 + s); }
+  if (what.game === 'strength') { part(-0.05, 0.585, 0.034, 0.012, 0, 0.62, 'boothtower'); part(0, 0.585, 0.034, 0.034, 0, 0.02, 'boothpad'); }
+  const u = what.game === 'ducks' || what.game === 'ringtoss' ? 0.41 : what.game === 'strength' ? 0.02 : what.game ? 0.36 : 0.05; // whoever's running it, behind the counter
+  extras.push({ x: out + side * 0.1, y: y + u * fs, z: 0.012, person: [RED, WHITE, BLUE, WHITE, CYAN, YEL][k], when: () => fairOpen() });
+  return Object.assign(o, look, { side, at: [x - side * 0.42, y], ...what });
 });
 for (let y = FAIR.y0 + 1; y < FAIR.y1 - 0.5; y += 1.5) for (const x of [FAIR.x0 + 0.06, FAIR.x1 - 0.06])
   extras.push({ x, y, z: 0, fairPost: true });
