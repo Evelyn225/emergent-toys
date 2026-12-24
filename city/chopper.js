@@ -32,7 +32,7 @@ function drawChopper() {
     }
     if (dist > 26) return;
   }
-  if (heli.leaving) { drawHeliModel([vx, vy, z], craftFrame(heli.h, -0.12, 0), CHOPPER_SIZE, { body: WHITE, belly: GRAY, checker: true, stripe: BLUE, bright: 1.5, rotor: 0.5, ang: T * 27, police: true, id: 7 }); return; } // (its light's out)
+  if (heli.leaving) { drawHeliModel([vx, vy, z], craftFrame(heli.h, -0.12, 0), CHOPPER_SIZE, { body: WHITE, belly: GRAY, checker: true, stripe: BLUE, bright: 1.5, rotor: 0.5, ang: T * 27, police: true, blades: 4, id: 7 }); return; } // (its light's out)
   const lx = rel(heli.sx - px), ly = rel(heli.sy - py), ground = Math.max(map[idx(Math.floor(heli.sx),Math.floor(heli.sy))]||0,roadGroundHeight(heli.sx,heli.sy));
   const strength = 0.35 + 0.65 * Math.max(night, overcast * 0.6); // (much plainer by night)
   drawChopperPool(lx,ly,ground,strength);
@@ -49,7 +49,7 @@ function drawChopper() {
     set(i,':',C(WHITE,3+strength*8));FOGS[i]=0;
   }
   // the machine itself: a big one, white with a dark belly and the yellow and blue squares down its side, lit up
-  drawHeliModel([vx, vy, z], craftFrame(heli.h, -0.12, 0), CHOPPER_SIZE, { body: WHITE, belly: GRAY, checker: true, stripe: BLUE, bright: 1.5, rotor: 0.5, ang: T * 27, police: true, id: 7 });
+  drawHeliModel([vx, vy, z], craftFrame(heli.h, -0.12, 0), CHOPPER_SIZE, { body: WHITE, belly: GRAY, checker: true, stripe: BLUE, bright: 1.5, rotor: 0.5, ang: T * 27, police: true, blades: 4, id: 7 });
 }
 const CHOPPER_SIZE = 2; // (against the Hornet's 1: a big twin-engined thing, and you need to see it from the street)
 
