@@ -7,17 +7,19 @@ const FALLS_LIFT = { style: 'cage', half: .8, top: 2.15, show: 2.38, wall: [GRAY
 const FALLS_STOREYS = 12, FALLS_DOWN = 28; // (how deep it is, for the ride; where the doors are along the backrooms' north wall)
 
 // ---- the rock face, built with the rest of the island (islands-render.js buildIslandScenery)
+let fernLip = null; // (the water over the top: it lies on the rock, where the rest of the cascade lies on the ground)
 function buildFernCrag() {
   const { x, y0, y1, hl, z1 } = FERN_CRAG, y = (y0 + y1) / 2, hw = (y1 - y0) / 2, z0 = terrainHeight(x, y1) - .12, k = .35, foot = hl + k * z0;
   const crag = Object.assign(islandDetail(x, y, hl, hw, z0, z1, 'rock'), { seed: .3, crag: true, planes: [[0, 1, 0, hw], [0, -1, 0, hw], [1, 0, k, foot], [-1, 0, k, foot], [0, 0, 1, z1], [0, 0, -1, -z0]] });
   ISLAND_OBSTACLES.push(crag);
   for (const [u, v, size] of [[-.52, .12, .13], [.5, .1, .16], [-.36, .16, .07], [.36, .2, .06]]) islandStone(x + u, y1 + v, size, hash(u * 9, v * 9, 2010));
   const top = z1 + .008; // the water across the top of it, which the cascade above runs into
-  FERN_CASCADE.push({ x, y, c: 1, s: 0, hl: .16, hw: hw + .012, z0: z1, z1: top, planes: [[1, 0, 0, .16], [-1, 0, 0, .16], [0, 1, 0, hw + .012], [0, -1, 0, hw + .012], [0, 0, 1, top], [0, 0, -1, -z1]] });
+  fernLip = { x, y, c: 1, s: 0, hl: .16, hw: hw + .012, z0: z1, z1: top, planes: [[1, 0, 0, .16], [-1, 0, 0, .16], [0, 1, 0, hw + .012], [0, -1, 0, hw + .012], [0, 0, 1, top], [0, 0, -1, -z1]] };
 }
 const fallsFoot = () => terrainHeight(FERN_CRAG.x, FERN_CRAG.y1 + .02);
 // the gap, and the water in front of it (you can see there's something: it's darker there, and it isn't all covered)
 function drawFernCrag() {
+  if (fernLip) drawWaterCascadeSheet(fernLip);
   const { x, y1, z1, gap } = FERN_CRAG; if (py < y1 || near(px, py, x, y1) > vis) return;
   const z0 = fallsFoot() - .01, h = z0 + .215;
   drawBox(boxAt(gap - px, y1 + .002 - py, 1, 0, FALLS_GAP + .012, .002, z0, h), (i, t, L) => {

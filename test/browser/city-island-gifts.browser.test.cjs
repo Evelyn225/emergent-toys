@@ -19,6 +19,10 @@ test('in through the water at the gap, not through the rock, and out again where
   });
   assert.deepEqual(r, { rock: ['walk', true], inside: ['room', 'fallscave'], out: ['walk', true, true, true], reach: true });
 }));
+test('the water goes over the top of the rock: on it all the way across, and level with the stream it comes from', () => fixture(async p => {
+  const r = await p.evaluate(() => { const crag = ISLAND_OBSTACLES.find(o => o.crag), top = crag.planes[4][3], from = terrainHeight(fernLip.x, FERN_CRAG.y0); return { on: Math.abs(fernLip.z0 - top), across: fernLip.hw - (FERN_CRAG.y1 - FERN_CRAG.y0) / 2, step: Math.abs(fernLip.z1 - from), foot: terrainHeight(fernLip.x, FERN_CRAG.y1) < top - .2 }; });
+  assert.ok(r.on < .001 && r.across > 0 && r.step < .05 && r.foot, JSON.stringify(r));
+}));
 test('the lift goes down to the backrooms and back up, and it counts as going in; the seam from there comes out in the city', () => fixture(async p => {
   const r = await p.evaluate(() => {
     wrongReset(); cave(); [px, py, a] = [3.5, 2, -Math.PI / 2]; const say_ = [promptText()]; interact(); lifts(1); render(0); say_.push(promptText());
