@@ -2,10 +2,10 @@
 // park shrubs stay off paths, ponds, trees, benches and the skate areas.
 const PLANTER = { hl:.09, hw:.035, top:.065, wall:.008, soil:.052 };
 const SHRUB_CLUMPS = [
-  {u:-.065,v:0,z:.075,r:.07,h:.07},
-  {u:0,v:0,z:.10,r:.08,h:.085},
-  {u:.065,v:0,z:.078,r:.07,h:.073}
-];
+  {u:-.065,v:0,z:.05,r:.07,h:.095},
+  {u:0,v:0,z:.06,r:.08,h:.125},
+  {u:.065,v:0,z:.052,r:.07,h:.099}
+]; // (the middles are low, and what'd be under the ground is cut off: a bush is widest near the bottom)
 const PLANTER_PARTS = [
   {u:0,v:0,hl:PLANTER.hl,hw:PLANTER.hw,z0:0,z1:.01,role:'base'},
   ...[-1,1].flatMap(side=>[
@@ -21,17 +21,27 @@ function plantingFootprint(o,u,v,pad,lo,hi) {
     return dz<=1&&Math.hypot(u-q.u,v-q.v)<=q.r*Math.sqrt(1-dz*dz)+pad;
   });
 }
-const PLANTER_CLUMPS=[-.055,0,.055].map((u,k)=>({u,v:0,z:PLANTER.soil+.035+(k===1?.008:0),r:.034,h:.045}));
+// what's in a street planter: three or four bushes, no two the same size, a bit off the middle, and some shoots sticking up
+function planterClumps(seed){
+  const n=3+(hash(seed,1,1965)>.5?1:0);
+  return Array.from({length:n},(_,k)=>{
+    const big=hash(seed,k,1966),r=.025+big*.009,h=.03+big*.024+hash(seed,k,1967)*.012,off=PLANTER.hl-r; // (all of it kept inside the planter's own box)
+    return {u:clamp(((k+.5)/n-.5)*.15+(hash(seed,k,1968)-.5)*.012,-off,off),v:(hash(seed,k,1969)-.5)*2*(PLANTER.hw-r),z:PLANTER.soil+h*.35,r,h};});
+}
+function planterShoots(seed,clumps){
+  return clumps.flatMap((q,k)=>Array.from({length:3},(_,j)=>{const a=hash(seed,k*3+j,1970)*Math.PI*2,top=q.z+q.h*(.9+hash(seed,k*3+j,1971)*.3),out=q.r*(.35+.4*hash(seed,k*3+j,1972));
+    return foliageBlade([q.u,q.v,q.z+q.h*.4],[q.u+Math.cos(a)*out,q.v+Math.sin(a)*out*.7,top],.009,0);}));
+}
+const PLANTER_BLOOMS=[null,null,MAG,YEL,WHITE,RED];
 function buildPlantingModel(o,near) {
-  const view={z:0},parts=[];
+  const view={z:0},parts=[],potted=o.kind==='planter',seed=o.seed??hash(o.x,o.y,1964),clumps=potted?planterClumps(seed*1000):SHRUB_CLUMPS;
+  const low=potted?PLANTER.soil:0,tall=potted?.09:.19,bloom=potted?PLANTER_BLOOMS[Math.floor(hash(o.x,o.y,1973)*6)]:null;
   const add=(p,leaf=false)=>{
-    const box=boxAt(o.c*p.u-o.s*p.v,o.s*p.u+o.c*p.v,o.c,o.s,leaf?p.r:p.hl,leaf?p.r:p.hw,leaf?p.z-p.h:p.z0,leaf?p.z+p.h:p.z1);
+    const box=boxAt(o.c*p.u-o.s*p.v,o.s*p.u+o.c*p.v,o.c,o.s,leaf?p.r:p.hl,leaf?p.r:p.hw,leaf?Math.max(low,p.z-p.h):p.z0,leaf?p.z+p.h:p.z1);
+    if(leaf){box.sink=1-(box.z1-box.z0)/2/p.h;box.seed=hash(o.x*8,o.y*8,p.u*1000|0)*1000;box.leaf=potted?.014:.02;}
     const shade=(i,t,L)=>{
       if(leaf){
-        const height=(HIT.w-view.z-box.z0)/(box.z1-box.z0),fine=near?clamp(1-t/projY/.015,0,1):0;
-        const detail=leafClump(HIT.u/p.r*2+o.seed*7,height*3)*fine;
-        const sn=seasonIdx(),autumn=o.kind==='planter'&&sn===2;
-        BG[i]=C(autumn?ORANGE:GREEN,(1.1+L*.25)*(.65+height*.65+detail)*(sn===3?.8:1));
+        foliagePaint(i,L,.75+(HIT.w-view.z-low)/tall*.4,potted,bloom);
       }else{
         const top=HIT.face===5,soil=p.role==='soil';
         BG[i]=C(soil?BRICK:o.col,soil?.6+L*.075:(1.6+L*.3)*shadeFace(HIT.face)+(top?.8:0));
@@ -41,16 +51,20 @@ function buildPlantingModel(o,near) {
       if(exposure>.5){paintSettledSnow(i,o.x+o.c*(p.u+HIT.u)-o.s*(p.v+HIT.v),o.y+o.s*(p.u+HIT.u)+o.c*(p.v+HIT.v),L*.7,exposure,0,HIT.w);set(i,' ',0);}
       return true;
     };
-    const ray=leaf?homeRayEllipsoid:rayBox,local={...box};
+    const ray=leaf?rayFoliage:rayBox,local={...box};
     const shiftedRay=(ox,oy,oz,rx,ry,rz,B)=>{
       const height=B.z0-box.z0;local.x=B.x;local.y=B.y;
       const t=ray(ox,oy,oz-height,rx,ry,rz,local);if(t>=0)HIT.w+=height;return t;
     };
     parts.push({role:leaf?'leaves':p.role,box,shade,ray,shiftedRay});
   };
-  if(o.kind==='planter')for(const p of PLANTER_PARTS)add(p);
-  for(const p of o.kind==='planter'?PLANTER_CLUMPS:SHRUB_CLUMPS)add(p,true);
-  return {parts,draw(x,y,z){view.z=z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:z+p.box.z0,z1:z+p.box.z1},p.shade,p.shiftedRay);}};
+  if(potted)for(const p of PLANTER_PARTS)add(p);
+  for(const p of clumps)add(p,true);
+  // the shoots turned to lie along the planter. Only near: they're finer than a cell further off
+  const turned=([u,v,z])=>[o.c*u-o.s*v,o.s*u+o.c*v,z];
+  const shoots=potted&&near?planterShoots(seed*1000,clumps).map((b,k)=>{const to=b.from.map((v,q)=>v+b.ax[q]*b.len);return foliageBlade(turned(b.from),turned(to),b.width,0);}):[];
+  const shootShade=(i,t,L)=>{HIT.leaf=.6;HIT.deep=0;return foliagePaint(i,L,1.15,potted);};
+  return {parts,draw(x,y,z){view.z=z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:z+p.box.z0,z1:z+p.box.z1},p.shade,p.shiftedRay);for(const b of shoots)drawBlade(b,x,y,z,shootShade);}};
 }
 const drawStreetPlanter=(o,x,y,z,near)=>kerbModel(o,near).draw(x,y,z);
 const drawParkShrub=drawStreetPlanter;

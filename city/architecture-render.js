@@ -322,5 +322,5 @@ function drawArchitectureDetail(o) {
   if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
     o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
   if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
-  lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? homeRayEllipsoid : o.planes ? rayBeveledBay : rayBox));
+  lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy, leaf: .018 }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? rayFoliage : o.planes ? rayBeveledBay : rayBox));
 }
