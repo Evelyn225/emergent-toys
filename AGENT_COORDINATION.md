@@ -181,6 +181,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   A new room with a hanging-lamp ceiling gets a line in `SHOP_LAMP_ROOMS`, or it hangs plain green ones. Homes keep `HOME_PENDANT`.
 - **Fish:** each kind's shape is a line in `FISH_FORMS` (`city/fish-forms.js`), or a picture in `ISLAND_FISH_ART` for the strange
   ones. A new fish needs one of the two, and a build in `LINE_FISH_BUILD` if it isn't fish-shaped.
+- **Cooked meals:** each recipe needs an entry in `MEALS` (`city/held-meals.js`): `food` and the `dish` it sits on.
+- **Car keys:** a new car model needs an entry in `CAR_KEYS` (`city/held-small-items.js`): fob, colours, the car's outline.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
