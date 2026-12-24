@@ -4,10 +4,10 @@
 // it sells are lucky (see luck() in goods.js).
 const JADE_W = 12, JADE_H = 9;
 function jadeWall(i, su, uStep, z, d, mx, my, L) {
-  const u = Math.abs(su), fp = Math.max(uStep, d / projY), red = 2.4 + L * .2, gold = 5 + L * .35;
-  if (z < .85) return solidCell(i, BRICK, 2 + L * .2 - (z < .1 ? 1 : Math.max(coveGroove(u, .7, .04, fp), coveGroove(z - .1, .62, .03, fp)) * 1.2)); // dark wood panelling
+  const u = Math.abs(su), fp = Math.max(uStep, d / projY), red = 3.4 + L * .2, gold = 5 + L * .35;
+  if (z < .85) return solidCell(i, BRICK, 2.9 + L * .2 - (z < .1 ? 1 : Math.max(coveGroove(u, .7, .04, fp), coveGroove(z - .1, .62, .03, fp)) * 1.2)); // dark wood panelling
   if (Math.abs(z - .88) < .035 || Math.abs(z - 2.62) < .035) return solidCell(i, YEL, gold); // gold trim
-  if (z > 2.62) return solidCell(i, RED, 1.8 + L * .15);
+  if (z > 2.62) return solidCell(i, RED, 2.6 + L * .15);
   if (my === 0) { // the back wall: a jade dragon in relief, coiling through gold clouds
     const W = JADE_W - 3.3, mid = x => 1.72 + .42 * Math.sin(x * 1.25 - .8), dz = z - mid(u), hx = u - W - .3, hz = z - mid(W);
     if (hx > -.6 && hx < .62) { // the head: horns swept back, the jaw open, a red eye
@@ -94,7 +94,7 @@ const JADE_INCENSE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
   coveLathe(vx, vy, .42, [[0, 0], [0, .06], [.05, .11], [.11, .1], [.11, .08], [.07, 0]], (i, t, L) => solidCell(i, YEL, 3 + L * .4 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
   for (const e of [-1, 0, 1]) { rod(vx + e * .03, vy, .5, vx + e * .05, vy, .73, .006, RED, 1.2); dot(vx + e * .05, vy, .74, .013, i => solidCell(i, ORANGE, 14)); }
 });
-ROOM_DEFS.jade = { grid: boxRoom(JADE_W, JADE_H), light: 1.15, floor: 'jade', ceil: 'lantern', sign: true, signAt: 3, wall: jadeWall, keeper: [6, 1.6],
+ROOM_DEFS.jade = { grid: boxRoom(JADE_W, JADE_H), light: 1.3, fill: 0.9, floor: 'jade', ceil: 'lantern', sign: true, signAt: 3, wall: jadeWall, keeper: [6, 1.6],
   props: r => {
     const p = [...counterBox(6, 2.2, 1.6), standing(6, 1.6, GREEN)];
     p.push(JADE_CAT(7.1, 2.2, 1.05));

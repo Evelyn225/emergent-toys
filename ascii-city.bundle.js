@@ -27098,7 +27098,7 @@ const ROOM_DEFS = {
                  standing(3.5, 1.5, BLUE), standing(7, 1.5, BLUE), standing(10.5, 1.5, BLUE), standing(12.3, 6, GRAY)] },
   // karaoke: the stage and its screen, the crowd on the floor, the toilets in the back corner
   karaoke: { grid: ['##############', '#.........W..#', '#.........W..#', '#.........WW.#', '#............#', '#............#', '#............#', '#............#', '######DD######'],
-    wc: { x0: 11, y0: 1, x1: 13, y1: 3, sign: [11, 3, 11.5] }, light: 0.45, floor: 'carpet', ceil: 'disco', wall: karaokeWall,
+    wc: { x0: 11, y0: 1, x1: 13, y1: 3, sign: [11, 3, 11.5] }, light: 0.75, floor: 'carpet', ceil: 'disco', wall: karaokeWall,
     props: r => {
       const p = [KARAOKE_STAGE_PLATFORM(r.neon), KARAOKE_MONITOR(6, 2.66, KARAOKE.stage.top), KARAOKE_SCREEN(1), ...toilet(11.6, 1.4, -1, porcelain), washbasin(12.55, 1.3, 0, 1),
                  figProp(6, 2.25, figAnyone(r.neon, { mic: true, top: pick(['dress', 'tee', 'jacket']) }), { z: 0.3, face: [0, 1], pose: 'sing', chat: false, light: 14 }), // giving it everything, to the room
@@ -27755,7 +27755,7 @@ function bankWall(i, u, uStep, z, d, mx, my, L) {
   set(i, noise(u * 2, z * 2, 7) > 0.62 ? '~' : ' ', C(GRAY, L * 0.6)); BG[i] = C(WHITE, 3); return true; // marble
 }
 function karaokeWall(i, u, uStep, z, d, mx, my, L) { // the lyrics are on the mounted screen (karaoke-stage.js)
-  set(i, ' ', 0); BG[i] = C(MAG, 0.7 + L * 0.05); return true; // a dark plum, the screen and the disco ceiling do the rest
+  return solidCell(i, MAG, (z < .1 ? .8 : 1.7) + L * .1); // plum, and still dim: the screen and the disco ceiling do the rest
 }
 function petWall(i, u, uStep, z, d, mx, my, L) { // walls of fish tanks
   set(i, ' ', 0);
@@ -30351,8 +30351,8 @@ function sushiWall(i, u, uStep, z, d, mx, my, L) {
     const fu = (u - 8.7) / 0.9, fz = (z - 1.95) / 0.3, body = fu * fu + fz * fz * 2.2 < 0.5, tail = fu < -0.6 && Math.abs(fz) < (-fu - 0.6) * 2;
     BG[i] = body || tail ? C(GRAY, 3 + L * 0.2) : C(BRICK, 2); return set(i, ' ', 0), true;
   }
-  if (z < 0.9) { BG[i] = C(BRICK, 1.6 + L * 0.2); return set(i, ' ', 0), true; } // dark wood below
-  BG[i] = C(STONE, 3.2 + L * 0.15); return set(i, ' ', 0), true; // pale panels, framed in wood
+  if (z < 0.9) { BG[i] = C(BRICK, 2.8 + L * 0.25); return set(i, ' ', 0), true; } // wood below
+  BG[i] = C(STONE, 4 + L * 0.2); return set(i, ' ', 0), true; // pale panels, framed in wood
 }
 // long boards, staggered: pale cypress (the sushi bar) or honey oak (the bakery)
 const planks = (col, lv) => (i, f, wx, wy, r, x, L) => {
@@ -30366,7 +30366,7 @@ ROOM_FLOORS.cotto = (i, f, wx, wy, r, x, L) => {
   const row = Math.floor(wy / 0.26), cx = wx / 0.3 + (row & 1) * 0.5, cu = fract(cx) - 0.5, cv = fract(wy / 0.26) - 0.5, edge = Math.abs(cu) > 0.44 || Math.abs(cv) > 0.42 && Math.abs(cu) > 0.1;
   BG[i] = edge ? C(STONE, 0.9 + f * 1.6) : C(BRICK, 1.3 + f * 2.6 + hash(Math.floor(cx), row, 102) * 0.6); return set(i, ' ', 0);
 };
-ROOM_DEFS.sushibar = { grid: backWc(14, 9), wc: wcAt(14), light: 0.9, floor: 'hinoki', ceil: 'lantern', sign: false, wall: sushiWall, keeper: [6.0, SUSHI_WORK.south],
+ROOM_DEFS.sushibar = { grid: backWc(14, 9), wc: wcAt(14), light: 1.1, fill: 0.95, floor: 'hinoki', ceil: 'lantern', sign: false, wall: sushiWall, keeper: [6.0, SUSHI_WORK.south],
   props: r => {
     const { x0, x1, y0, y1 } = SUSHI_LOOP,p = [
       ...SUSHI_ISLAND_PROPS(SUSHI_LOOP), // the island, built round its belt
@@ -32139,9 +32139,9 @@ function yakiWall(i, u, uStep, z, d, mx, my, L) {
     const pu = fract(Math.abs(u) / 3.1), glass = Math.abs(pu - 0.55) < 0.06 && z > 1.5 && z < 2.0;
     BG[i] = glass ? C(z > 1.9 ? WHITE : YEL, z > 1.9 ? 10 : 9) : C(RED, 4); return set(i, ' ', 0), true;
   }
-  BG[i] = C(BRICK, 1.5 + L * 0.15 - Math.max(0, z - 2) * 0.4); return set(i, ' ', 0), true; // dark wood, smoked darker up top
+  return solidCell(i, BRICK, 3.4 + L * 0.2 - Math.max(0, z - 2) * 1.3 - coveGroove(z, .3, .025, Math.max(uStep, d / projY)) * 1.3); // boards, smoked darker up top
 }
-ROOM_DEFS.yakitori = { grid: boxRoom(11, 7), light: 0.75, floor: 'oak', ceil: 'lantern', sign: false, wall: yakiWall, keeper: [5.5, 1.45],
+ROOM_DEFS.yakitori = { grid: boxRoom(11, 7), light: 1.05, fill: 0.9, floor: 'oak', ceil: 'lantern', sign: false, wall: yakiWall, keeper: [5.5, 1.45],
   props: r => [KITCHEN_SERVICE_COUNTER(5.5,2.75,3.6,.28,1,BRICK,BRICK), yakiGrill(5.5, 1.95, 1.6), // the counter, the grill behind it
     { ...standing(5.5, 1.45, WHITE), face: [0, 1] }, { ...standing(3.2, 1.4, WHITE), face: [1, 0] },
     ...stools(2.3, 8.7, 3.45, 0.9, BRICK, 0, -1, 0.45), akachochin(2.4, 4.5,r), akachochin(8.6, 4.5,r),
@@ -32351,14 +32351,17 @@ function izakayaWall(i, u, uStep, z, d, mx, my, L) {
   if (backWall(my) && z > 2.45 && wallText(i, u, uStep, z, d, room.word, 5.3, 2.68, 0.35, 0.4, C(WHITE, 13), C(BRICK, 2))) return true;
   if (!backWall(my) && z > 1.35 && z < 2.25 && Math.abs(u) % 3.4 > 1.2 && Math.abs(u) % 3.4 < 2.6) { // the menu tags
     const tu = fract(Math.abs(u) / 0.3), k = Math.floor(Math.abs(u) / 0.3);
-    if (tu < 0.18 || tu > 0.82 || z < 1.4 + hash(k, 1, 126) * 0.08) { BG[i] = C(BRICK, 1.4 + L * 0.15); return set(i, ' ', 0), true; }
+    if (tu < 0.18 || tu > 0.82 || z < 1.4 + hash(k, 1, 126) * 0.08) return solidCell(i, BRICK, 1.6 + L * .15); // (on a dark rail)
     BG[i] = C(YEL, 6); return set(i, ' ', 0), true;
   }
-  BG[i] = C(BRICK, 1.4 + L * 0.15 - Math.max(0, z - 2) * 0.3); return set(i, ' ', 0), true;
+  const fp = Math.max(uStep, d / projY); // warm plaster between timber posts, boards to waist height
+  if (Math.abs(fract(u / 1.7) - .5) * 1.7 < .06 || Math.abs(z - 1.08) < .04 || Math.abs(z - 2.36) < .035) return solidCell(i, BRICK, 1.8 + L * .15);
+  if (z < 1.08) return solidCell(i, BRICK, 2.8 + L * .2 - coveGroove(u, .28, .025, fp) * 1.3);
+  return solidCell(i, YEL, 3 + L * .2 - Math.max(0, z - 2.4) * .8);
 }
 const zabuton = (x,y,fx,fy) => ({...ROOM_MODEL(x,y,(vx,vy)=>coveRound(vx,vy,1,0,.24,.24,0,.1,.045,furnitureCloth(BLUE)),[.24,.24,.1]),
   walk:true,seat:true,x,y,fx,fy,h:.12});
-ROOM_DEFS.izakaya = { grid: backWc(13, 9), wc: wcAt(13), light: 0.7, floor: 'izakaya', ceil: 'lantern', sign: false, wall: izakayaWall, keeper: [5.3, 1.7],
+ROOM_DEFS.izakaya = { grid: backWc(13, 9), wc: wcAt(13), light: 1, fill: 0.85, floor: 'izakaya', ceil: 'lantern', sign: false, wall: izakayaWall, keeper: [5.3, 1.7],
   props: r => {
     const p = [KITCHEN_SERVICE_COUNTER(5.3,2.5,2.7,.3,1,BRICK,BRICK), { ...standing(5.3, 1.7, BLUE), face: [0, 1] },
       ...stools(2.9, 7.7, 3.15, 0.8, BRICK, 0, -1, 0.45), akachochin(2.0, 4.0,r), akachochin(8.8, 4.0,r),
@@ -33768,10 +33771,10 @@ ROOM_FLOORS.aviaryGrass = (i, f, wx, wy, r) => aviaryGround(i, wx, wy, f, homeBa
 // it sells are lucky (see luck() in goods.js).
 const JADE_W = 12, JADE_H = 9;
 function jadeWall(i, su, uStep, z, d, mx, my, L) {
-  const u = Math.abs(su), fp = Math.max(uStep, d / projY), red = 2.4 + L * .2, gold = 5 + L * .35;
-  if (z < .85) return solidCell(i, BRICK, 2 + L * .2 - (z < .1 ? 1 : Math.max(coveGroove(u, .7, .04, fp), coveGroove(z - .1, .62, .03, fp)) * 1.2)); // dark wood panelling
+  const u = Math.abs(su), fp = Math.max(uStep, d / projY), red = 3.4 + L * .2, gold = 5 + L * .35;
+  if (z < .85) return solidCell(i, BRICK, 2.9 + L * .2 - (z < .1 ? 1 : Math.max(coveGroove(u, .7, .04, fp), coveGroove(z - .1, .62, .03, fp)) * 1.2)); // dark wood panelling
   if (Math.abs(z - .88) < .035 || Math.abs(z - 2.62) < .035) return solidCell(i, YEL, gold); // gold trim
-  if (z > 2.62) return solidCell(i, RED, 1.8 + L * .15);
+  if (z > 2.62) return solidCell(i, RED, 2.6 + L * .15);
   if (my === 0) { // the back wall: a jade dragon in relief, coiling through gold clouds
     const W = JADE_W - 3.3, mid = x => 1.72 + .42 * Math.sin(x * 1.25 - .8), dz = z - mid(u), hx = u - W - .3, hz = z - mid(W);
     if (hx > -.6 && hx < .62) { // the head: horns swept back, the jaw open, a red eye
@@ -33858,7 +33861,7 @@ const JADE_INCENSE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => {
   coveLathe(vx, vy, .42, [[0, 0], [0, .06], [.05, .11], [.11, .1], [.11, .08], [.07, 0]], (i, t, L) => solidCell(i, YEL, 3 + L * .4 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
   for (const e of [-1, 0, 1]) { rod(vx + e * .03, vy, .5, vx + e * .05, vy, .73, .006, RED, 1.2); dot(vx + e * .05, vy, .74, .013, i => solidCell(i, ORANGE, 14)); }
 });
-ROOM_DEFS.jade = { grid: boxRoom(JADE_W, JADE_H), light: 1.15, floor: 'jade', ceil: 'lantern', sign: true, signAt: 3, wall: jadeWall, keeper: [6, 1.6],
+ROOM_DEFS.jade = { grid: boxRoom(JADE_W, JADE_H), light: 1.3, fill: 0.9, floor: 'jade', ceil: 'lantern', sign: true, signAt: 3, wall: jadeWall, keeper: [6, 1.6],
   props: r => {
     const p = [...counterBox(6, 2.2, 1.6), standing(6, 1.6, GREEN)];
     p.push(JADE_CAT(7.1, 2.2, 1.05));
@@ -33918,13 +33921,13 @@ function casinoWall(i, su, uStep, z, d, mx, my, L) {
   const u = Math.abs(su), fp = Math.max(uStep, d / projY), gold = C(YEL, 4 + L * .3);
   set(i, ' ', 0);
   if (casinoLine(Math.abs(fract(u / 2.5) - 0.5) * 2.5, .3, fp) > .5) { BG[i] = gold; return true; } // gold pilasters
-  if (z < 0.9) { BG[i] = coveGroove(z, .3, .03, fp) > .5 ? C(YEL, 2.4 + L * .15) : C(BRICK, 1 + L * 0.1); return true; } // the dado, gold beads in it
+  if (z < 0.9) { BG[i] = coveGroove(z, .3, .03, fp) > .5 ? C(YEL, 2.4 + L * .15) : C(BRICK, 2.2 + L * 0.15); return true; } // the dado, gold beads in it
   if (Math.abs(z - 0.95) < 0.05 || Math.abs(z - 3.1) < 0.05) { BG[i] = gold; return true; } // the rails
   if (z > 1.2 && z < 2.9) { // mirrors, the chandeliers' lights twinkling in them (up close)
     const cu = Math.floor(u * 5), cz = Math.floor(z * 5), tw = hash(cu, cz, 1402) > 0.94 ? casinoLine(Math.hypot(u * 5 - cu - .5, z * 5 - cz - .5) / 5, .05, fp) : 0;
-    BG[i] = tw > .5 ? C(YEL, 10) : C(GRAY, 1 + L * 0.06 + tw * 2); return true;
+    BG[i] = tw > .5 ? C(YEL, 10) : C(GRAY, 2.2 + L * 0.12 + tw * 2); return true;
   }
-  BG[i] = C(RED, 1 + L * 0.1); return true;
+  BG[i] = C(RED, 2.6 + L * 0.15); return true;
 }
 function casinoFloor(i, f, wx, wy, fp = 0) { // the carpet: red, a gold diamond pattern, busy enough to keep you awake; it settles far off
   const a = fract((wx + wy) * 0.8), b = fract((wx - wy) * 0.8), k = .8 * Math.SQRT2; // (the lattice's lines run diagonally, 1/k apart)
@@ -33932,20 +33935,20 @@ function casinoFloor(i, f, wx, wy, fp = 0) { // the carpet: red, a gold diamond 
   const dot = Math.abs(a - 0.5) < 0.12 && Math.abs(b - 0.5) < 0.12 && fp < .25;
   set(i, ' ', 0);
   // (lines narrower than a cell would only break into dashes: past that they warm the red instead)
-  BG[i] = fp < .07 && (edge > .5 || dot) ? C(YEL, 2 + f * 3) : C(RED, 1 + f * 1.4 + edge * (fp < .07 ? .6 : 1.4));
+  BG[i] = fp < .07 && (edge > .5 || dot) ? C(YEL, 2.6 + f * 3.4) : C(RED, 1.8 + f * 2 + edge * (fp < .07 ? .6 : 1.4));
 }
 ROOM_FLOORS.casinoCarpet = (i, f, wx, wy, r) => casinoFloor(i, f, wx, wy, homeBalconyPavingFootprint(eye * projY / Math.max(.5, r - hor + .5), eye));
 function casinoCeil(i, wx, wy) { // chandeliers: bright drops round a gilt rose, on a dark ceiling
   const d = Math.hypot(fract(wx / 4) - 0.5, fract(wy / 4) - 0.5) * 4;
   set(i, ' ', 0);
   if (!ceilLit()) { BG[i] = d < 0.15 ? C(GRAY, 1.3) : d < 0.32 ? C(YEL, 1.4) : C(GRAY, 0.9); return; } // (switched off: dull glass, a dull rose, no pool of light)
-  BG[i] = d < 0.15 ? C(WHITE, 13) : d < 0.32 ? C(YEL, 6) : d < 0.7 ? C(YEL, 1.6) : C(GRAY, 0.9);
+  BG[i] = d < 0.15 ? C(WHITE, 13) : d < 0.32 ? C(YEL, 6) : d < 0.7 ? C(YEL, 2.6) : C(GRAY, 1.7);
 }
 // cards lying on a blackjack table (u along it, v across: + toward the players): [u, v, pip, colour]
 const BJ_CARDS = [];
 for (const [u, v] of [[-0.85, 0.36], [0, 0.4], [0.85, 0.36], [-0.1, -0.3]]) for (const k of [0, 1]) BJ_CARDS.push([u + k * 0.09, v - k * 0.02, '♠♥♦♣'[(BJ_CARDS.length * 7) & 3], (BJ_CARDS.length * 7) & 3 && ((BJ_CARDS.length * 7) & 3) < 3 ? RED : GRAY]);
 // (the tables, the slots and the cage are built: leisure-fittings.js)
-ROOM_DEFS.casino = { grid: boxRoom(CASINO_W, CASINO_H), light: 0.7, height: 3.6, floor: 'casinoCarpet', footstepFloor: 'casino', ceil: 'chandelier', sign: true, signAt: CASINO_W / 2, wall: casinoWall, keeper: [11, 1.5],
+ROOM_DEFS.casino = { grid: boxRoom(CASINO_W, CASINO_H), light: 1, fill: 0.85, height: 3.6, floor: 'casinoCarpet', footstepFloor: 'casino', ceil: 'chandelier', sign: true, signAt: CASINO_W / 2, wall: casinoWall, keeper: [11, 1.5],
   props: r => {
     const p = [...counterBox(11, 2.2, 2.4, 1.1), standing(11, 1.5, GREEN)];
     p.push(CASHIER_CAGE_BARS([8.4, 9.6, 10.8, 12, 13.2], 2.5, 1.1, 2.4)); // the cage's bars
@@ -36622,12 +36625,13 @@ function roomPools() {
   const n = lit.length, at = new Float64Array(n * 4), { rx, ry } = roomRays(), scale = projY, W = room.W, H = room.H;
   const Z = ZB, B = BG, G = CH, K = COL, wide = cols, ox = px, oy = py, oz = eye, mid = hor; // (held here: it's all read for every cell)
   lit.forEach((s, j) => { at[j * 4] = s.x; at[j * 4 + 1] = s.y; at[j * 4 + 2] = s.z; at[j * 4 + 3] = s.i * 0.75 * reach2 * reach2; });
+  const dim = ceilLit() ? room.def.fill ?? 0.38 : 0.38; // how bright it is far from any lamp (a room's `fill`, with its lights on)
   const all = { js: lit.map((_, j) => j * 4), rest: 0 }, map = n > POOL_NEAR.few ? poolNear(at, n, reach2) : null;
   // how lit it is t away in column c, row r. (It falls off fast: a pool, not a wash)
   const light = (c, r, t) => {
     const x = ox + rx[c] * t, y = oy + ry[c] * t, z = oz + (mid - r - 0.5) * t / scale;
     const { js, rest } = map && x >= 0 && y >= 0 && x < W && y < H ? map[(y | 0) * W + (x | 0)] : all;
-    let e = 0.38 + rest; // (how dim far from any lamp)
+    let e = dim + rest;
     for (let k = 0; k < js.length; k++) { const j = js[k], ex = x - at[j], ey = y - at[j + 1], ez = (z - at[j + 2]) * 0.8, q = reach2 + ex * ex + ey * ey + ez * ez; e += at[j + 3] / (q * q); }
     return e;
   };

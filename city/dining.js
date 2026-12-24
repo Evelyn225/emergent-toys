@@ -143,14 +143,17 @@ function izakayaWall(i, u, uStep, z, d, mx, my, L) {
   if (backWall(my) && z > 2.45 && wallText(i, u, uStep, z, d, room.word, 5.3, 2.68, 0.35, 0.4, C(WHITE, 13), C(BRICK, 2))) return true;
   if (!backWall(my) && z > 1.35 && z < 2.25 && Math.abs(u) % 3.4 > 1.2 && Math.abs(u) % 3.4 < 2.6) { // the menu tags
     const tu = fract(Math.abs(u) / 0.3), k = Math.floor(Math.abs(u) / 0.3);
-    if (tu < 0.18 || tu > 0.82 || z < 1.4 + hash(k, 1, 126) * 0.08) { BG[i] = C(BRICK, 1.4 + L * 0.15); return set(i, ' ', 0), true; }
+    if (tu < 0.18 || tu > 0.82 || z < 1.4 + hash(k, 1, 126) * 0.08) return solidCell(i, BRICK, 1.6 + L * .15); // (on a dark rail)
     BG[i] = C(YEL, 6); return set(i, ' ', 0), true;
   }
-  BG[i] = C(BRICK, 1.4 + L * 0.15 - Math.max(0, z - 2) * 0.3); return set(i, ' ', 0), true;
+  const fp = Math.max(uStep, d / projY); // warm plaster between timber posts, boards to waist height
+  if (Math.abs(fract(u / 1.7) - .5) * 1.7 < .06 || Math.abs(z - 1.08) < .04 || Math.abs(z - 2.36) < .035) return solidCell(i, BRICK, 1.8 + L * .15);
+  if (z < 1.08) return solidCell(i, BRICK, 2.8 + L * .2 - coveGroove(u, .28, .025, fp) * 1.3);
+  return solidCell(i, YEL, 3 + L * .2 - Math.max(0, z - 2.4) * .8);
 }
 const zabuton = (x,y,fx,fy) => ({...ROOM_MODEL(x,y,(vx,vy)=>coveRound(vx,vy,1,0,.24,.24,0,.1,.045,furnitureCloth(BLUE)),[.24,.24,.1]),
   walk:true,seat:true,x,y,fx,fy,h:.12});
-ROOM_DEFS.izakaya = { grid: backWc(13, 9), wc: wcAt(13), light: 0.7, floor: 'izakaya', ceil: 'lantern', sign: false, wall: izakayaWall, keeper: [5.3, 1.7],
+ROOM_DEFS.izakaya = { grid: backWc(13, 9), wc: wcAt(13), light: 1, fill: 0.85, floor: 'izakaya', ceil: 'lantern', sign: false, wall: izakayaWall, keeper: [5.3, 1.7],
   props: r => {
     const p = [KITCHEN_SERVICE_COUNTER(5.3,2.5,2.7,.3,1,BRICK,BRICK), { ...standing(5.3, 1.7, BLUE), face: [0, 1] },
       ...stools(2.9, 7.7, 3.15, 0.8, BRICK, 0, -1, 0.45), akachochin(2.0, 4.0,r), akachochin(8.8, 4.0,r),

@@ -186,6 +186,7 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **B in a car:** `radio-wheel.js`. A tap acts when the key comes up (`radioWheelRelease`), a hold opens the station wheel, and
   while it's open `turnBy`, the scroll wheel and LB/RB belong to it.
 - **Barber, lighthouse ground floor, tower lobby:** fittings and walls are in `bare-rooms.js`, added on top of their `ROOM_DEFS`.
+- **Dim rooms:** `fill` on a `ROOM_DEFS` entry is how bright the room stays away from its lamps (`room-light.js`; 0.38 if it has none).
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

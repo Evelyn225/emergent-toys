@@ -110,9 +110,9 @@ function yakiWall(i, u, uStep, z, d, mx, my, L) {
     const pu = fract(Math.abs(u) / 3.1), glass = Math.abs(pu - 0.55) < 0.06 && z > 1.5 && z < 2.0;
     BG[i] = glass ? C(z > 1.9 ? WHITE : YEL, z > 1.9 ? 10 : 9) : C(RED, 4); return set(i, ' ', 0), true;
   }
-  BG[i] = C(BRICK, 1.5 + L * 0.15 - Math.max(0, z - 2) * 0.4); return set(i, ' ', 0), true; // dark wood, smoked darker up top
+  return solidCell(i, BRICK, 3.4 + L * 0.2 - Math.max(0, z - 2) * 1.3 - coveGroove(z, .3, .025, Math.max(uStep, d / projY)) * 1.3); // boards, smoked darker up top
 }
-ROOM_DEFS.yakitori = { grid: boxRoom(11, 7), light: 0.75, floor: 'oak', ceil: 'lantern', sign: false, wall: yakiWall, keeper: [5.5, 1.45],
+ROOM_DEFS.yakitori = { grid: boxRoom(11, 7), light: 1.05, fill: 0.9, floor: 'oak', ceil: 'lantern', sign: false, wall: yakiWall, keeper: [5.5, 1.45],
   props: r => [KITCHEN_SERVICE_COUNTER(5.5,2.75,3.6,.28,1,BRICK,BRICK), yakiGrill(5.5, 1.95, 1.6), // the counter, the grill behind it
     { ...standing(5.5, 1.45, WHITE), face: [0, 1] }, { ...standing(3.2, 1.4, WHITE), face: [1, 0] },
     ...stools(2.3, 8.7, 3.45, 0.9, BRICK, 0, -1, 0.45), akachochin(2.4, 4.5,r), akachochin(8.6, 4.5,r),
