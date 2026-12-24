@@ -163,7 +163,7 @@ function polePartsModel(parts,z){
     const mz=B.z0-p.box.z0,t=p.ray(ox-(B.x-p.box.x),oy-(B.y-p.box.y),oz-mz,rx,ry,rz,p.box);
     if(t>=0){HIT.w+=mz;if(p.ray===rayRod||p.ray===coveRayCapsule){HIT.u+=B.x-p.box.x;HIT.v+=B.y-p.box.y;}}return t;
   };
-  return {parts,draw(x,y,zz){const mz=zz-z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:p.box.z0+mz,z1:p.box.z1+mz},p.shade,p.moved);}};
+  return {parts,base:z,draw(x,y,zz){const mz=zz-z;for(const p of parts)drawBox({...p.box,x:x+p.box.x,y:y+p.box.y,z0:p.box.z0+mz,z1:p.box.z1+mz},p.shade,p.moved);}};
 }
 const drawKerbPole=(o,x,y,z,near)=>kerbModel(o,near).draw(x,y,o.kind==='guy'?o.gz:z);
 const POLE_SPAN_MODELS=new WeakMap();
@@ -216,4 +216,7 @@ function drawPoleSpans() {
   });
 }
 const KERB_DRAW={hydrant:drawKerbHydrant,bin:drawKerbBin,mailbox:drawKerbMailbox,bollard:drawKerbBollard,cabinet:drawKerbCabinet,shelter:drawKerbShelter,pole:drawKerbPole,guy:drawKerbPole};
-function drawKerbFixtures() {forNear(kerbsB,o=>{const[vx,vy]=R(o.x,o.y),d=Math.hypot(vx,vy);if(d>vis||o.h*projY/d<.6||!inView(vx,vy,o.kind==='pole'?Math.max(.22,o.drop?POLE.drop+.012:0):o.kind==='guy'?POLE.guy+.02:Math.max(.05,Math.hypot(o.hl,o.hw))))return;KERB_DRAW[o.kind](o,vx,vy,terrainHeight(o.x,o.y),d<KERB_NEAR*lodScale());});drawPoleSpans();}
+function drawKerbFixtures() {forNear(kerbsB,o=>{const[vx,vy]=R(o.x,o.y),d=Math.hypot(vx,vy);if(d>vis||o.h*projY/d<.6||!inView(vx,vy,o.kind==='pole'?Math.max(.22,o.drop?POLE.drop+.012:0):o.kind==='guy'?POLE.guy+.02:Math.max(.05,Math.hypot(o.hl,o.hw))))return;
+  const near=d<KERB_NEAR*lodScale(),z=terrainHeight(o.x,o.y),model=kerbModel(o,near);
+  if(!mayShowAt(model.bounds||=boundsOf(model.parts.map(p=>p.box)),vx,vy,(o.kind==='guy'?o.gz:z)-(model.base||0)))return;
+  KERB_DRAW[o.kind](o,vx,vy,z,near);});drawPoleSpans();}

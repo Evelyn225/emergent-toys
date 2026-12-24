@@ -60,7 +60,7 @@ const NEON = [MAG, CYAN, RED, GREEN], ITEM_COL = [RED, YEL, GREEN, BLUE, MAG, OR
 // Box: centre (x, y), heading cos c / sin s, half length hl (along the heading), half width hw, from z0 up to z1.
 // Ray from (ox, oy, oz) along (rx, ry, rz) per unit t. Returns the entry t (or -1), with the hit left in HIT:
 // face 1 front (+heading), 2 back, 3 left side (+across), 4 right side, 5 top, 6 bottom; u along, v across, w height.
-const HIT = { face: 0, u: 0, v: 0, w: 0 };
+const HIT = { face: 0, u: 0, v: 0, w: 0, leaf: .5, deep: 0, rib: 0 }; // (the last three: which leaf of a bush, foliage.js)
 function rayBox(ox, oy, oz, rx, ry, rz, b) {
   const qx = ox - b.x, qy = oy - b.y;
   const lu = qx * b.c + qy * b.s, lv = -qx * b.s + qy * b.c, du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;

@@ -103,6 +103,30 @@ function farHidden(depth, c0, c1, r0, r1) {
   for (let r = r0 >> 3; r <= r1 - 1 >> 3; r++) for (let c = c0 >> 3; c <= c1 - 1 >> 3; c++) if (FAR.at[r * FAR.wide + c] > depth) return false;
   return true;
 }
+// Could any of a thing be seen? It's somewhere in an upright box: (vx, vy) its middle, camera-relative, hx, hy half its size
+// along x and y, z0 to z1. No if that's off the screen or all behind the city's walls. Asked before a thing made of a lot of
+// parts is drawn, as each part would ask the same (drawBox). Only for things drawn in the city's sprites.
+function mayShow(vx, vy, hx, hy, z0, z1) {
+  const f = dx * vx + dy * vy, l = -dy * vx + dx * vy, deep = Math.abs(dx) * hx + Math.abs(dy) * hy, wide = Math.abs(dy) * hx + Math.abs(dx) * hy;
+  const near = f - deep, far = f + deep, lo = l - wide, hi = l + wide;
+  if (far < .02 || Math.abs(l) - wide > far * tf || near > vis) return false;
+  if (near < .05) return true;
+  const up = z1 - eye, down = z0 - eye; // (its outline, and a cell all round for what's drawn at least a cell wide)
+  const c0 = Math.max(0, Math.floor(cols / 2 + lo * projX / (lo < 0 ? near : far)) - 1), c1 = Math.min(cols, Math.ceil(cols / 2 + hi * projX / (hi > 0 ? near : far)) + 2);
+  const r0 = Math.max(0, Math.floor(hor - up * projY / (up > 0 ? near : far)) - 1), r1 = Math.min(rows, Math.ceil(hor - down * projY / (down > 0 ? far : near)) + 2);
+  return c0 < c1 && r0 < r1 && !farHidden(near, c0, c1, r0, r1);
+}
+// the upright box round a list of boxes: {x, y, hx, hy, z0, z1}
+function boundsOf(boxes) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const [bx, by] = [boxes[0].x, boxes[0].y]; // (everything from the first of them: the world wraps round)
+  for (const b of boxes) {
+    const x = rel(b.x - bx), y = rel(b.y - by), ex = Math.abs(b.c) * b.hl + Math.abs(b.s) * b.hw, ey = Math.abs(b.s) * b.hl + Math.abs(b.c) * b.hw;
+    x0 = Math.min(x0, x - ex); x1 = Math.max(x1, x + ex); y0 = Math.min(y0, y - ey); y1 = Math.max(y1, y + ey); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1);
+  }
+  return { x: bx + (x0 + x1) / 2, y: by + (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, z0, z1 };
+}
+const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + b.z0, z + b.z1); // (a model's own, with the model stood at x, y, z)
 
 // A real 3D box: every screen cell its outline could cover casts its ray at it (rayBox), so it looks right from any
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
@@ -499,7 +523,7 @@ function glPresentSize(st) {
   for (let k = 1; k < 95; k++) x.fillText(String.fromCharCode(32 + k), k * slotW, 0); // ('!'..'~'; 0 is the space)
   for (let b = 1; b < 16; b++) drawBlockCell(x, b, (95 + b) * slotW, 0); // (exact rectangles: no font to depend on)
   gl.activeTexture(gl.TEXTURE2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, at);
-  st.data = new Uint8Array(cols * rows * 4);
+  st.data = new Uint8Array(cols * rows * 4); st.words = new Uint32Array(st.data.buffer); // (the same bytes, a cell at a time)
   gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, st.data);
   st.glc.width = cv.width; st.glc.height = cv.height; gl.viewport(0, 0, cv.width, cv.height);
   for (const [p, u] of [[st.prog, U], [st.pf.prog, st.pf.U]]) {
@@ -516,13 +540,16 @@ function glPresent(world = true) {
   if (!GLP) { try { GLP = glPresentInit(); } catch (e) { GLP = null; } if (!GLP) { GLP_OFF = true; return false; } }
   const st = GLP, { gl, U } = st;
   if (st.key !== [cols, rows, cw, FS, cv.width, cv.height].join()) glPresentSize(st);
-  const D = st.data, odd = [], fixed = world && SMOOTH.live ? SMOOTH.fixed : null; // (cells whose character isn't plain ASCII: drawn over the top after)
+  const D = st.data, W = st.words, odd = [], fixed = world && SMOOTH.live ? SMOOTH.fixed : null; // (cells whose character isn't plain ASCII: drawn over the top after)
   for (let i = 0, n = cols * rows; i < n; i++) {
-    const ch = CH[i], code = typeof ch === 'string' && ch.length === 1 ? ch.charCodeAt(0) : 0, j = i * 4, block = code >= 0x2580 ? BLOCK_CELLS.indexOf(ch) : -1;
-    D[j] = FOGS[i] >= FOG_LEVELS ? 127 : code > 32 && code < 127 ? code - 32 : block > 0 ? 95 + block : 127;
-    if (D[j] === 127 && ch && ch !== ' ' && FOGS[i] < FOG_LEVELS && !(code > 32 && code < 127)) odd.push(i);
-    if (fixed && fixed[i]) D[j] += 128;
-    D[j + 1] = COL[i]; D[j + 2] = BG[i]; D[j + 3] = FOGS[i] * 16 + FOGB[i];
+    const ch = CH[i], fog = FOGS[i];
+    let glyph = 127;
+    if (ch !== ' ' && ch && fog < FOG_LEVELS) { // (most cells are a colour and no character)
+      const code = ch.length === 1 ? ch.charCodeAt(0) : 0, block = code >= 0x2580 ? BLOCK_CELLS.indexOf(ch) : -1;
+      if (code > 32 && code < 127) glyph = code - 32; else if (block > 0) glyph = 95 + block; else odd.push(i);
+    }
+    if (fixed && fixed[i]) glyph += 128;
+    W[i] = glyph | COL[i] << 8 | BG[i] << 16 | (fog << 4 | FOGB[i]) << 24; // (lowest byte first, as every machine with WebGL has it)
   }
   gl.activeTexture(gl.TEXTURE0); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, D);
   const grid = postFxGrid(st, world) ? st.pf : st; // (exposure, grade, vignette, grain: in this same pass, post-fx.js)

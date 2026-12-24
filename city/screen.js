@@ -170,23 +170,30 @@ function fogSteps() {
     const clear=[v*.7*(1-w)+190*w,v*.85*(1-w)+105*w,Math.min(255,v*1.15)*(1-w)+95*w],mist=[v*.92,v*.97,v+4];
     fogRGB=clear.map((c,i)=>c+(mist[i]-c)*amount);
   }
+  // noise(x, y, 51), with the four corners it blends kept from the last cell: the next is nearly always between the same ones
+  let ci=NaN,cj=NaN,c00=0,c10=0,c01=0,c11=0;
+  const wisps=(x,y)=>{
+    const xi=Math.floor(x),yi=Math.floor(y),u=x-xi,v=y-yi,su=u*u*(3-2*u),sv=v*v*(3-2*v);
+    if(xi!==ci||yi!==cj){ci=xi;cj=yi;c00=hash(xi,yi,51);c10=hash(xi+1,yi,51);c01=hash(xi,yi+1,51);c11=hash(xi+1,yi+1,51);}
+    return (c00*(1-su)+c10*su)*(1-sv)+(c01*(1-su)+c11*su)*sv;
+  };
   const level=(z,row,rx,ry)=>{
     if(z===Infinity){const horizon=clamp(1-Math.abs(row-hor)/rows*1.5,.25,1);return clamp(Math.floor(amount*(.75+.25*horizon)*FOG_LEVELS+.5),0,FOG_LEVELS);}
     const edge=clamp((z/vis-.6)/.4,0,1),haze=edge*edge*(3-2*edge);
     let mist=0;
     if(amount>.01){
       const wx=px+rx*z,wy=py+ry*z,height=eye+(hor-row-.5)*z/projY;
-      const wisp=.94+.12*noise(wx*.075+T*.012,wy*.075,51),density=clamp(1.08-height*.12,.65,1.05);
+      const wisp=.94+.12*wisps(wx*.075+T*.012,wy*.075),density=clamp(1.08-height*.12,.65,1.05);
       mist=1-Math.exp(-Math.max(0,z-.18)*amount*1.9/vis*wisp*density);
     }
     return clamp(Math.floor(Math.max(haze,mist)*FOG_LEVELS+.5),0,FOG_LEVELS);
   };
   const dry=amount<=.01,clear=dry?vis*.599:-1; // (no fog about: nothing nearer than this has any haze on it, nor has the sky)
-  for(let x=0;x<cols;x++){
-    const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
-    for(let r=0;r<rows;r++){
-      const i=r*cols+x,z=ZB[i],zb=ZBG[i];
+  for(let r=0,i=0;r<rows;r++){ // (a row at a time, the way they're kept: down the columns takes several times as long)
+    for(let x=0;x<cols;x++,i++){
+      const z=ZB[i],zb=ZBG[i];
       if((z<clear||dry&&z===Infinity)&&(zb<clear||dry&&zb===Infinity)){FOGS[i]=FOGB[i]=0;continue;}
+      const q=(2*(x+.5)/cols-1)*tf,rx=dx-dy*q,ry=dy+dx*q;
       FOGS[i]=level(z,r,rx,ry);FOGB[i]=zb===z?FOGS[i]:level(zb,r,rx,ry);
     }
   }

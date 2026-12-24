@@ -120,6 +120,11 @@ function buildFacadePipeModel(p){
 }
 function facadePipeModel(p){let model=FACADE_PIPE_MODELS.get(p);if(!model){model=buildFacadePipeModel(p);FACADE_PIPE_MODELS.set(p,model);}return model;}
 function drawFacadePipe(p,vx,vy){facadePipeModel(p).draw(vx,vy,Math.hypot(vx,vy)<3);}
+function facadePipeShows(p,vx,vy){
+  const model=facadePipeModel(p);
+  model.bounds||=boundsOf(model.parts.flatMap(q=>q.box?q.lineBox?[q.box,q.lineBox]:[q.box]:[boxAt(q.x,q.y,1,0,.013,.013,0,.013)])); // (the last its splash, once it rains)
+  return mayShowAt(model.bounds,vx,vy);
+}
 function drawFacadeUtilities() {
-  forNear(facadePipesB, p => { const [vx, vy] = R(p.x, p.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, .05)) drawFacadePipe(p, vx, vy); });
+  forNear(facadePipesB, p => { const [vx, vy] = R(p.x, p.y); if (Math.hypot(vx, vy) < vis && inView(vx, vy, .05) && facadePipeShows(p, vx, vy)) drawFacadePipe(p, vx, vy); });
 }
