@@ -12,7 +12,7 @@ test('Ultra and Extreme are in the pause menu, make the cells smaller and are re
  const{p,errors}=await open();try{
   await p.evaluate(()=>openPause());
   await p.evaluate(()=>document.querySelector('[data-pause-tab="view"]').click());
-  assert.deepEqual(await p.$$eval('[data-detail]',bs=>bs.map(b=>b.dataset.detail)),['extreme','ultra','high','medium','low']);
+  assert.deepEqual(await p.$$eval('[data-detail]',bs=>bs.map(b=>b.dataset.detail)),['auto','extreme','ultra','high','medium','low']);
   const inside=await p.evaluate(()=>{const q=document.querySelector('#pause .panel').getBoundingClientRect();return[...document.querySelectorAll('[data-detail]')].every(b=>{const r=b.getBoundingClientRect();return r.width>0&&r.right<=q.right;});});
   assert.ok(inside,'the buttons fit the panel');
   for(const[d,fs]of[['ultra',7],['extreme',5]]){await p.click(`[data-detail="${d}"]`);assert.equal(await p.evaluate(()=>FS),fs);}
@@ -47,7 +47,7 @@ test('text over the world is never under 10px, on foot, at the wheel or in the a
 test('dynamic resolution gets Extreme back past High on a machine too slow for it, but ignores a single hitch',async()=>{
  const{p,errors}=await open(true);try{
   const r=await p.evaluate(()=>{
-   settings.autoRes=true;
+   settings.autoRes=true;settings.detailAuto=false;
    const run=(d,cost,secs)=>{settings.detail=d;DYN_RES.step=0;dynResSettle(1);let t=0;while(t<secs){const ms=cost/(worldFontSize()**2);dynResSample(ms,clamp(ms/1000,1/60,.05));t+=Math.max(ms/1000,1/60);}return worldFontSize();};
    const out={slow:run('extreme',100*25,20),awful:run('extreme',400*25,30),fast:run('extreme',10*25,20),ultra:run('ultra',60*49,20),low:run('low',60*225,30)};
    settings.detail='extreme';DYN_RES.step=0;dynResSettle(0);for(let k=0;k<200;k++)dynResSample(k%50?8:180,k%50?1/60:.05);out.hitch=worldFontSize();return out;});
