@@ -3,7 +3,8 @@
 // the ramp and railings cannot cut across that junction or its house entrances.
 const ROAD_BRIDGES = [25,38].map((bx,i)=>({id:i?'harbor':'iron',x:bx*8+1,hw:1,y0:170,y1:216,ramp:12,h:1.65,thickness:.12}));
 function roadBridgeAt(x,y) {
-  return worldReady ? ROAD_BRIDGES.find(b=>Math.abs(x-b.x)<=b.hw&&y>=b.y0&&y<=b.y1) || null : null;
+  if (worldReady) for (let n = 0; n < ROAD_BRIDGES.length; n++) { const b = ROAD_BRIDGES[n]; if (Math.abs(x-b.x)<=b.hw&&y>=b.y0&&y<=b.y1) return b; }
+  return null;
 }
 function roadBridgeHeight(b,y) { return b.h * Math.min(1,(y-b.y0)/b.ramp,(b.y1-y)/b.ramp); }
 function roadGroundHeight(x,y) { const b=roadBridgeAt(x,y);return Math.max(terrainHeight(x,y),b?roadBridgeHeight(b,y):0,airportBridgeGround(x,y)); }

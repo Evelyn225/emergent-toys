@@ -18,6 +18,7 @@ function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
     const core = k === FOLIAGE_SKINS.length, s = core ? FOLIAGE_CORE : FOLIAGE_SKINS[k], disc = q * q - A * (m - s * s);
     if (disc < 0) return -1; // (missed this skin, so every one inside it)
     const t = (-q - Math.sqrt(disc)) / A; if (t < .01) continue;
+    if (t >= rayLimit) return -1; // (behind what's drawn there: every skin further in is too)
     const W = oz + rz * t; if (W < b.z0) continue;
     const nu = (u + du * t) / s, nv = (v + dv * t) / s, nw = (w + dw * t) / s;
     let tone = .5, rib = 0;

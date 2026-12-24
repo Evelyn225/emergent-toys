@@ -284,10 +284,13 @@ function drawArchitecture() {
     }, rayMansard);
   });
   const far = lodScale() * 1.09;
+  const shown = []; // (drawn nearest first, so what's behind them needn't be)
   forNear(architectureDetailGroups(), g => { // (a building's front at a time: most are too far off, or behind another building)
     const vx = rel(g.x - px), vy = rel(g.y - py), away = Math.hypot(Math.max(0, Math.abs(vx) - g.hx), Math.max(0, Math.abs(vy) - g.hy));
-    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) g.list.forEach(drawArchitectureDetail);
+    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) shown.push([away, g]);
   });
+  shown.sort((p, q) => p[0] - q[0]);
+  for (const [, g] of shown) g.list.forEach(drawArchitectureDetail);
 }
 // The trim in each block of the map, gathered into what's on the same front of the same building, in the order it's in,
 // and the box round it (with room for an awning's edge to blow about)
@@ -321,6 +324,7 @@ function drawArchitectureDetail(o) {
   if (far < 0.02 || edge > far * tf) return;
   if (o.z0 > eye && (o.z0 - eye) * projY > (hor + 1) * far ||
     o.z1 < eye && (eye - o.z1) * projY > (rows + 1 - hor) * far) return;
+  if (o.kind !== 'awning' && !boxMayShow(o, vx, vy)) return; // (an awning blows about)
   if (o.kind === 'awning' && o.part === 'valance') return lodDraw(keep, () => drawAwningValance(o, vx, vy));
   lodDraw(keep, () => drawBox({ ...o, x: vx, y: vy, leaf: .018 }, (i, t, L) => architectureDetailShade(o, i, t, L), o.kind === 'leaves' ? rayFoliage : o.planes ? rayBeveledBay : rayBox));
 }

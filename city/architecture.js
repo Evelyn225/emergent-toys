@@ -246,7 +246,7 @@ function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(speed) < 1e-10) { if (dist < 0) return -1; continue; }
     const t = dist / speed;
     if (speed < 0 && t > enter) { enter = t; face = p[4]; } else if (speed > 0) leave = Math.min(leave, t);
-    if (enter > leave) return -1;
+    if (enter > leave || enter >= rayLimit) return -1;
   }
   if (enter < 0.01 || leave < 0) return -1;
   HIT.u = u + du * enter; HIT.v = v + dv * enter; HIT.w = oz + rz * enter; HIT.face = face;
