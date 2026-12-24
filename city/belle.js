@@ -21,7 +21,7 @@ function belleDetailShade(o, i, t, L) {
   return set(i, ' ', 0), true;
 }
 // Clip the ray against the ten planes of a mansard: four walls, floor, ridge and four inclined faces.
-function rayMansard(ox, oy, oz, rx, ry, rz, b) {
+function rayMansard(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   let entry = 0, exit = Infinity, face = 5;
   const x = ox - b.x, y = oy - b.y, planes = b.planeData || roofPlaneData(b.planes);
   for (let j = 0; j < planes.length; j += 4) {
@@ -30,7 +30,7 @@ function rayMansard(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(vel) < 1e-8) { if (dist < 0) return -1; continue; }
     const t = dist / vel;
     if (vel < 0 && t > entry) { entry = t; face = j / 4; } else if (vel > 0) exit = Math.min(exit, t);
-    if (entry > exit || entry >= rayLimit) return -1; // (misses it, or what's in front of it is already drawn)
+    if (entry > exit || entry >= limit) return -1; // (misses it, or what's in front of it is already drawn)
   }
   if (entry < 0.02 || exit < 0) return -1;
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;

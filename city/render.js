@@ -147,7 +147,7 @@ const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + 
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
 // (intersect: another shape inside the box. With .inBox set it never pokes out, so rays that miss the box can be left out)
-let rayLimit = Infinity; // how far off what's in this cell already is: a shape that takes some working out can give up on a ray past it
+// (intersect is also told how far off what's in the cell already is: a shape that takes some working out can give up past it)
 function drawBox(b, shade, intersect = rayBox) {
   const homeLight=mode==='room'&&room?.homeBaseLight?room.def.light/room.homeBaseLight:1;
   // A box crossing the camera's near plane otherwise tests every screen cell, even when entirely off to one side.
@@ -227,7 +227,7 @@ function drawBox(b, shade, intersect = rayBox) {
         if (t < 0.01 || t >= Z[i] || t > seen) continue;
         HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
         const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
-      } else { rayLimit = Z[i]; t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b); rayLimit = Infinity; }
+      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b, Z[i]);
       if (t < 0 || t >= Z[i] || t > seen) continue;
       const bg = B[i]; B[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);

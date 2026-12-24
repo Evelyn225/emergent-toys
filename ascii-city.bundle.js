@@ -5822,7 +5822,7 @@ function architectureContains(o, x, y, pad = 0) {
   return Math.abs(qx * o.c + qy * o.s) < o.hl + pad && Math.abs(-qx * o.s + qy * o.c) < o.hw + pad;
 }
 // Clip convex profiles in the box's own coordinates: beveled bays and inclined fire-escape flights.
-function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
+function rayBeveledBay(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   const qx = ox - b.x, qy = oy - b.y;
   const u = qx * b.c + qy * b.s, v = -qx * b.s + qy * b.c;
   const du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
@@ -5832,7 +5832,7 @@ function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(speed) < 1e-10) { if (dist < 0) return -1; continue; }
     const t = dist / speed;
     if (speed < 0 && t > enter) { enter = t; face = p[4]; } else if (speed > 0) leave = Math.min(leave, t);
-    if (enter > leave || enter >= rayLimit) return -1;
+    if (enter > leave || enter >= limit) return -1;
   }
   if (enter < 0.01 || leave < 0) return -1;
   HIT.u = u + du * enter; HIT.v = v + dv * enter; HIT.w = oz + rz * enter; HIT.face = face;
@@ -22164,7 +22164,7 @@ function belleDetailShade(o, i, t, L) {
   return set(i, ' ', 0), true;
 }
 // Clip the ray against the ten planes of a mansard: four walls, floor, ridge and four inclined faces.
-function rayMansard(ox, oy, oz, rx, ry, rz, b) {
+function rayMansard(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   let entry = 0, exit = Infinity, face = 5;
   const x = ox - b.x, y = oy - b.y, planes = b.planeData || roofPlaneData(b.planes);
   for (let j = 0; j < planes.length; j += 4) {
@@ -22173,7 +22173,7 @@ function rayMansard(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(vel) < 1e-8) { if (dist < 0) return -1; continue; }
     const t = dist / vel;
     if (vel < 0 && t > entry) { entry = t; face = j / 4; } else if (vel > 0) exit = Math.min(exit, t);
-    if (entry > exit || entry >= rayLimit) return -1; // (misses it, or what's in front of it is already drawn)
+    if (entry > exit || entry >= limit) return -1; // (misses it, or what's in front of it is already drawn)
   }
   if (entry < 0.02 || exit < 0) return -1;
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
@@ -23093,7 +23093,7 @@ const FOLIAGE_SKINS = [1, .87, .74], FOLIAGE_CORE = .62;
 const FOLIAGE_ROWS = [3, 4, 5, 7, 10, 14]; // rows of leaves from the bottom of a bush to the top: fewer (so bigger) further off, or they'd only flicker
 // b: a box (boxAt), and seed, leaf (how long a leaf is) and sink (how much of the ellipsoid is under the bottom of the
 // box and cut off, 0 to .5: a bush sits on the ground, a ball only touches it)
-function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
+function rayFoliage(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   const sink = b.sink || 0, h = (b.z1 - b.z0) / 2 / (1 - sink), cz = b.z1 - h, x = ox - b.x, y = oy - b.y, r = Math.max(b.hl, b.hw);
   const u = (x * b.c + y * b.s) / b.hl, v = (-x * b.s + y * b.c) / b.hw, w = (oz - cz) / h, du = (rx * b.c + ry * b.s) / b.hl, dv = (-rx * b.s + ry * b.c) / b.hw, dw = rz / h;
   const A = du * du + dv * dv + dw * dw, q = u * du + v * dv + w * dw, m = u * u + v * v + w * w;
@@ -23104,7 +23104,7 @@ function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
     const core = k === FOLIAGE_SKINS.length, s = core ? FOLIAGE_CORE : FOLIAGE_SKINS[k], disc = q * q - A * (m - s * s);
     if (disc < 0) return -1; // (missed this skin, so every one inside it)
     const t = (-q - Math.sqrt(disc)) / A; if (t < .01) continue;
-    if (t >= rayLimit) return -1; // (behind what's drawn there: every skin further in is too)
+    if (t >= limit) return -1; // (behind what's drawn there: every skin further in is too)
     const W = oz + rz * t; if (W < b.z0) continue;
     const nu = (u + du * t) / s, nv = (v + dv * t) / s, nw = (w + dw * t) / s;
     let tone = .5, rib = 0;
@@ -35840,7 +35840,7 @@ const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + 
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
 // (intersect: another shape inside the box. With .inBox set it never pokes out, so rays that miss the box can be left out)
-let rayLimit = Infinity; // how far off what's in this cell already is: a shape that takes some working out can give up on a ray past it
+// (intersect is also told how far off what's in the cell already is: a shape that takes some working out can give up past it)
 function drawBox(b, shade, intersect = rayBox) {
   const homeLight=mode==='room'&&room?.homeBaseLight?room.def.light/room.homeBaseLight:1;
   // A box crossing the camera's near plane otherwise tests every screen cell, even when entirely off to one side.
@@ -35920,7 +35920,7 @@ function drawBox(b, shade, intersect = rayBox) {
         if (t < 0.01 || t >= Z[i] || t > seen) continue;
         HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
         const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
-      } else { rayLimit = Z[i]; t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b); rayLimit = Infinity; }
+      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b, Z[i]);
       if (t < 0 || t >= Z[i] || t > seen) continue;
       const bg = B[i]; B[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);
@@ -59838,8 +59838,8 @@ function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
 }
 // Analytic surfaces of revolution: the profile includes the lip and inside of
 // a vessel, so handles and rims enclose actual space rather than a painted top.
-function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
-  const x=ox-b.x,y=oy-b.y;let best=rayLimit,segment=-1,hitNx=0,hitNy=0,hitNz=0;
+function coveRayLathe(ox,oy,oz,rx,ry,rz,b,limit=Infinity) {
+  const x=ox-b.x,y=oy-b.y;let best=limit,segment=-1,hitNx=0,hitNy=0,hitNz=0;
   for(let k=1;k<b.profile.length;k++) {
     const p=b.profile[k-1],q0=b.profile[k],za=p[0],ra=p[1],zb=q0[0],rb=q0[1],dz=zb-za;
     if(Math.abs(dz)<1e-9) {
@@ -69455,9 +69455,9 @@ function buildPlantingModel(o,near) {
       return true;
     };
     const ray=leaf?rayFoliage:rayBox,local={...box};
-    const shiftedRay=(ox,oy,oz,rx,ry,rz,B)=>{
+    const shiftedRay=(ox,oy,oz,rx,ry,rz,B,limit)=>{
       const height=B.z0-box.z0;local.x=B.x;local.y=B.y;
-      const t=ray(ox,oy,oz-height,rx,ry,rz,local);if(t>=0)HIT.w+=height;return t;
+      const t=ray(ox,oy,oz-height,rx,ry,rz,local,limit);if(t>=0)HIT.w+=height;return t;
     };
     parts.push({role:leaf?'leaves':p.role,box,shade,ray,shiftedRay});
   };

@@ -236,7 +236,7 @@ function architectureContains(o, x, y, pad = 0) {
   return Math.abs(qx * o.c + qy * o.s) < o.hl + pad && Math.abs(-qx * o.s + qy * o.c) < o.hw + pad;
 }
 // Clip convex profiles in the box's own coordinates: beveled bays and inclined fire-escape flights.
-function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
+function rayBeveledBay(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   const qx = ox - b.x, qy = oy - b.y;
   const u = qx * b.c + qy * b.s, v = -qx * b.s + qy * b.c;
   const du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
@@ -246,7 +246,7 @@ function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(speed) < 1e-10) { if (dist < 0) return -1; continue; }
     const t = dist / speed;
     if (speed < 0 && t > enter) { enter = t; face = p[4]; } else if (speed > 0) leave = Math.min(leave, t);
-    if (enter > leave || enter >= rayLimit) return -1;
+    if (enter > leave || enter >= limit) return -1;
   }
   if (enter < 0.01 || leave < 0) return -1;
   HIT.u = u + du * enter; HIT.v = v + dv * enter; HIT.w = oz + rz * enter; HIT.face = face;

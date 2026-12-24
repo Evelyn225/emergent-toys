@@ -36,7 +36,7 @@ test('a shape gives up on a ray only when what is in front of it is already draw
     for(const [name,ray] of Object.entries({rayFoliage,coveRayLathe,rayMansard,rayBeveledBay})){
       let hits=0,wrong=0;
       for(let n=0;n<600;n++){
-        const cast=limit=>{rayLimit=limit;try{return ray(-3,0,.2,1,(hash(n,1,7)-.5)*.2,(hash(n,2,7)-.5)*.16,box);}finally{rayLimit=Infinity;}};
+        const cast=limit=>ray(-3,0,.2,1,(hash(n,1,7)-.5)*.2,(hash(n,2,7)-.5)*.16,box,limit);
         const t=cast(Infinity);if(t<0)continue;
         hits++;if(cast(t+.01)!==t||cast(t-.01)!==-1)wrong++;
       }

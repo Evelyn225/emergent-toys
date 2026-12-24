@@ -67,8 +67,8 @@ function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
 }
 // Analytic surfaces of revolution: the profile includes the lip and inside of
 // a vessel, so handles and rims enclose actual space rather than a painted top.
-function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
-  const x=ox-b.x,y=oy-b.y;let best=rayLimit,segment=-1,hitNx=0,hitNy=0,hitNz=0;
+function coveRayLathe(ox,oy,oz,rx,ry,rz,b,limit=Infinity) {
+  const x=ox-b.x,y=oy-b.y;let best=limit,segment=-1,hitNx=0,hitNy=0,hitNz=0;
   for(let k=1;k<b.profile.length;k++) {
     const p=b.profile[k-1],q0=b.profile[k],za=p[0],ra=p[1],zb=q0[0],rb=q0[1],dz=zb-za;
     if(Math.abs(dz)<1e-9) {
