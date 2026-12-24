@@ -87,7 +87,8 @@ test('what changes as you play reaches the workers',async()=>{
    cases['more spray paint']=[()=>{},()=>{paintDots([0,1,2].map(i=>[wall[2],PAINT_FACE.W,wall[1]-.1+i*.08,.28,.02,1,i]),false);}];
    cases['the paint gone again']=[()=>{},()=>{sprayDots.length=0;reindexPaint();}];
    cases['the texture distance']=[()=>{at(road,-.1);sky('clear',13);settings.lod=1;},()=>{settings.lod=5;}];
-   cases['the view distance']=[()=>{settings.lod=2;settings.viewDist=400;at([184.5,153.5],.02);a=Math.PI/2;mode='roof';roofH=2.5;sky('clear',13);},()=>{settings.viewDist=1200;sky('clear',13);}];
+   cases['how far brick and grass keep their pattern']=[()=>{settings.lod=2;settings.texDist=0;at([89.5,118.5],-.03);a=3.4;sky('clear',13);},()=>{settings.texDist=3;}];
+   cases['the view distance']=[()=>{settings.lod=2;settings.texDist=0;settings.viewDist=400;at([184.5,153.5],.02);a=Math.PI/2;mode='roof';roofH=2.5;sky('clear',13);},()=>{settings.viewDist=1200;sky('clear',13);}];
    cases['share prices']=[()=>{settings.lod=2;settings.viewDist=400;at([EXCHANGE.bx*8+5,EXCHANGE.by*8+.1],.45);a=Math.PI/2;tickerT=T;tickerCache='AAA 1.00 +1.0%   *   ';},()=>{tickerCache='ZZZ 9.99 -9.9%   *   ';}];
    cases['a match on at the stadium']=[()=>{const h=slotHour(3)+.4,B=stadiumBounds();dayNum=Math.floor(h/24);sky('clear',h%24);stadiumMatch=null;at([(B.x0+B.x1)/2,(B.y0+B.y1)/2],.1);},()=>{stadiumMatch=null;stadiumLiveMatch();}];
    cases['a home with a balcony']=[()=>{stadiumMatch=null;owned.homes.length=0;const k=freeHomeNear(256,256,'belle');window.flat=k;const b=homeBalconyBounds({kind:'home_belle',cell:k});sky('clear',13);at([b.x0+1.2,b.doorY],0);a=Math.PI;mode='roof';roofH=b.z;},()=>{owned.homes.push({cell:flat,kind:'home_belle'});}];

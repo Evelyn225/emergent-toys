@@ -15,6 +15,44 @@ function roadBands(u, p, fill, fp) {
   return cov * (1 - far) + fill * far;
 }
 const roadDark = () => .4 + .6 * day;
+// ---- the Texture distance setting. A brick or a blade of grass is soon smaller than a cell, and drawn anyway it breaks
+// up into stripes that crawl as you walk. So past there the pattern grows: drawn at twice its size, then four times, so
+// it's never finer than the cells, and its joints never thinner than one
+// how many times its size a pattern `size` across is drawn to stay `cells` cells wide; 0 past `most`, its biggest size
+function texScale(size, fp, most, cells = 3) {
+  let s = 1;
+  while (size * s < fp * cells) if (size * (s *= 2) > most * 1.001) return 0;
+  return s;
+}
+// a groove kept a cell wide for as long as the pattern itself can be made out
+const farGroove = (u, period, width, fp) => coveGroove(u, period, texReach() > 1 && period >= fp * 3 ? Math.max(width, fp) : width, fp);
+// how much of the ground a cell takes in at (wx, wy), east-west and north-south. (Looking along it, a row covers far
+// more than a column does, so a line running away from you stays fine where one running across has long blurred)
+const FOOT = { x: 0, y: 0 };
+function groundFoot(wx, wy) {
+  const ex = Math.abs(rel(wx - px)), ey = Math.abs(rel(wy - py)), len = Math.max(Math.hypot(ex, ey), 1e-4), d = Math.max(len, groundFootprintNear);
+  const col = d / projX, row = Math.max(col, d * d / (Math.max(.001, Math.abs(eye)) * projY));
+  FOOT.x = Math.max(ex / len * row, col); FOOT.y = Math.max(ey / len * row, col);
+}
+// the joints of paving `period` square, as the greater of the two ways across it; far off, each a cell wide its own way
+function pavingJoints(wx, wy, u, v, period, width, fp) {
+  if (texReach() < 2) return Math.max(coveGroove(u, period, width, fp), coveGroove(v, period, width, fp));
+  groundFoot(wx, wy);
+  return Math.max(farGroove(u, period, width, FOOT.x), farGroove(v, period, width, FOOT.y));
+}
+// the fine grain of the ground, 0 to 1: flecks nx and ny to the unit, each way grown by itself to cover a cell or two
+const GRAIN = { near: .7, cells: 1.5 };
+function groundGrain(wx, wy, nx, ny, seed) {
+  groundFoot(wx, wy);
+  while (nx * FOOT.x * GRAIN.cells > 1) nx *= .5;
+  while (ny * FOOT.y * GRAIN.cells > 1) ny *= .5;
+  return hash(Math.floor(wx * nx), Math.floor(wy * ny), seed);
+}
+// how strongly it shows there: all of it, then away to nothing at the end of the setting's reach
+function groundFine(wx, wy) {
+  const far = GRAIN.near * texReach();
+  return clamp((far - Math.hypot(rel(wx - px), rel(wy - py))) / (far * .4), 0, 1);
+}
 function roadSurface(wx, wy, road, lx, ly, bx, by, d, L) {
   const S = ROAD_SURFACE, fp = homeBalconyPavingFootprint(d, eye);
   L *= roadDark(); // (darker at night, so the lamps' pools show)
@@ -25,7 +63,8 @@ function roadSurface(wx, wy, road, lx, ly, bx, by, d, L) {
   const trench = ph < .06 && Math.abs(fract(wx / .4 + wy / .4 * .02) - .5) < .025;
   const asphalt = (shade = 0) => [GRAY, L * (.3 + shade - (inPatch || trench ? .045 * (.4 + .6 * fineP) : 0))];
   const pavement = () => { // slabs in a running bond, joints filtered
-    const j = Math.max(coveGroove(wx, S.slab, S.joint, fp), coveGroove(wy + (Math.floor(wx / S.slab) & 1) * S.slab / 2, S.slab, S.joint, fp));
+    const s = texReach() > 1 ? texScale(S.slab, fp, S.slab * texReach()) || 1 : 1, slab = S.slab * s;
+    const j = pavingJoints(wx, wy, wx, wy + (Math.floor(wx / slab) & 1) * slab / 2, slab, S.joint * s, fp);
     return [GRAY, L * (.44 - j * .18)];
   };
   if (road === 3) { // intersection: crosswalks across the streets that come in, plain pavement at the corners where none does
@@ -46,6 +85,6 @@ function roadSurface(wx, wy, road, lx, ly, bx, by, d, L) {
 // plazas and the waterfront: 5 m flagged paving, its joints filtered
 function plazaSurface(wx, wy, lx, ly, d, L) {
   L *= roadDark();
-  const fp = homeBalconyPavingFootprint(d, eye), j = Math.max(coveGroove(lx, .5, .03, fp), coveGroove(ly, .5, .03, fp));
+  const fp = homeBalconyPavingFootprint(d, eye), j = pavingJoints(wx, wy, lx, ly, .5, .03, fp);
   return [GRAY, L * (.4 - j * .15)];
 }

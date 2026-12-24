@@ -84,7 +84,7 @@ function residentialFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
     hash(unit * 2 + window, fl, sk0(b.seed)) > litT - .1, L, p.trim)) return;
   if (Math.abs(z - floor0 - r.fh * .9) < .012 && Math.abs(local) < r.spacing * .4)
     { BG[i] = C(p.trim, 1.9 + L * .3); return set(i, ' ', 0); } // a sill course
-  if (p.brick || patch) BG[i] = C(wall, (BG[i] & 15) - Math.max(coveGroove(z, 1 / 26, .004, fpW), coveGroove(wc + (Math.floor(z * 26) & 1) / 28, 1 / 14, .004, fpW)) * 1.1); // brick, its joints filtered
+  if (p.brick || patch) BG[i] = C(wall, (BG[i] & 15) - Math.max(farGroove(z, 1 / 26, .004, fpW), farGroove(wc + (Math.floor(z * 26) & 1) / 28, 1 / 14, .004, fpW)) * 1.1); // brick, its joints filtered
   return set(i, ' ', 0);
 }
 function midtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
@@ -104,7 +104,7 @@ function midtownFacade(i, u, uStep, z, d, wc, along, b, f, sh, L) {
     hash(bay, fl, sk0(b.seed)) > litT + (glass ? .05 : -.06), L, glass ? GRAY : STONE)) return;
   if (glass && Math.abs(du) > spacing * .44) { BG[i] = C(GRAY, 1.8 + L * .3); return set(i, ' ', 0); } // the curtain wall's mullions
   if (facadeLine(Math.abs(z - floor0), .032, fpW) > .5) { BG[i] = C(STONE, 1.6 + L * .25); return set(i, ' ', 0); } // floor bands
-  if (brick) BG[i] = C(base, (BG[i] & 15) - coveGroove(z, 1 / 24, .004, fpW) * 1.1); // brick courses
+  if (brick) BG[i] = C(base, (BG[i] & 15) - farGroove(z, 1 / 24, .004, fpW) * 1.1); // brick courses
   else if (facadeLine(spacing / 2 - Math.abs(du), spacing * .12, fpW) > .5) BG[i] = C(base, (BG[i] & 15) + .8); // the piers between bays
   return set(i, ' ', 0);
 }
