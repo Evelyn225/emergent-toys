@@ -243,14 +243,14 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
       if (fd > 0.29 && fd < 0.35 && z > 0.34 && z < 0.38) { BG[i] = C(WARM, 4 + Math.max(L * .2, night * 6)); return; } // the lamp over it
       if (fd >= 0.4 && fd < 0.66) { if (z < step) { BG[i] = C(GRAY, 1.8 + L * .25 - coveGroove(z, .02, .003, fpG)); return; } if (z < step + 0.06) { BG[i] = C(GRAY, 1.1 + L * .12); return; } } // the stoop's steps and its railing
       if (fd > 0.75 && fd < 0.95 && z > 0.14 && z < 0.3) { BG[i] = hash(Math.floor(u * 1.2), 9, sk) > 0.4 ? C(WARM, 1.5 + Math.max(L * .1, glowL * .25)) : C(CYAN, .8 + day); return; } // the parlour window
-      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(coveGroove(z, 1 / 24, .004, fpG), coveGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
+      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(farGroove(z, 1 / 24, .004, fpG), farGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
     }
     if (sh.kind === SHOP_APTS) { // brick front with a lit doorway every 5m
       const fd = fract(u * 2);
       set(i, ' ', 0);
       if (fd > 0.4 && fd < 0.6 && z < 0.26) { BG[i] = fd < 0.42 || fd > 0.58 ? C(GRAY, 1.8 + L * .25) : z > 0.2 ? C(WARM, 1.4 + Math.max(L * .1, night * 3)) : C(BRICK, 1 + L * .12); return; } // a doorway: its frame, fanlight and door
       if (fd > 0.47 && fd < 0.53 && z > 0.27 && z < 0.31) { BG[i] = C(WARM, 4 + Math.max(L * .2, night * 6)); return; } // the lamp over it
-      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(coveGroove(z, 1 / 24, .004, fpG), coveGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
+      BG[i] = C(BRICK, 1.4 + L * .14 - Math.max(farGroove(z, 1 / 24, .004, fpG), farGroove(u + (Math.floor(z * 24) & 1) / 24, 1 / 12, .004, fpG))); return; // brick
     }
     const fs = fract(u * 2);
     if (fs < 0.08) { set(i, ' ', 0); shopWall(i, u, z, sty, L, fpG, sk); return; } // the piers between the bays, in the building's own wall
@@ -553,19 +553,22 @@ function paintSettledSnow(i, wx, wy, L, exposure = 1, wear = 0, surfaceZ = 0) {
 // returns [base, level] for the cell's background; fineP (parkFine) fades the up-close detail out with distance
 const parkFine = d => clamp(1 - homeBalconyPavingFootprint(d, eye) / .015, 0, 1);
 const grassSeason = () => { const sn = seasonIdx(); return sn === 0 ? .04 : sn === 3 ? -.06 : 0; };
-// grass: mown in long stripes, a slow lift and fall across the lawn, blades only up close
+// grass: mown in long stripes, a slow lift and fall across the lawn, blades only up close (with the Texture distance
+// up, further off too, and enough to show whatever the season: at .06 most of them round to the same shade)
 function lawnSurface(wx, wy, fineP, LP, lift = 0) {
   const col = seasonIdx() === 2 && noise(wx * .6, wy * .6, 939) > .55 ? YEL : GREEN;
-  const stripe = Math.floor(wy / .35) & 1 ? .07 : -.05, swell = (noise(wx * .5, wy * .5, 941) - .5) * .2, blade = fineP > .2 ? (hash(Math.floor(wx * 120), Math.floor(wy * 40), 942) - .5) * .06 * fineP : 0;
+  const stripe = Math.floor(wy / .35) & 1 ? .07 : -.05, swell = (noise(wx * .5, wy * .5, 941) - .5) * .2, blade = texReach() > 1 ? (groundGrain(wx, wy, 120, 40, 942) - .5) * .12 * groundFine(wx, wy) : fineP > .2 ? (hash(Math.floor(wx * 120), Math.floor(wy * 40), 942) - .5) * .06 * fineP : 0;
   return [col, LP * (.44 + lift + grassSeason() + stripe + swell + blade)];
 }
 // a path: compacted gravel, worn darker down its middle, the grass giving way at its edges (e: 0 middle, 1 edge)
 function gravelSurface(wx, wy, e, fineP, LP) {
-  return e > .85 ? [GREEN, LP * (.36 + grassSeason())] : [STONE, LP * (.34 - (1 - e) * .05 + (hash(Math.floor(wx * 70), Math.floor(wy * 70), 940) - .5) * .05 * fineP)];
+  const far = texReach() > 1, stone = far ? groundGrain(wx, wy, 70, 70, 940) : hash(Math.floor(wx * 70), Math.floor(wy * 70), 940);
+  return e > .85 ? [GREEN, LP * (.36 + grassSeason())] : [STONE, LP * (.34 - (1 - e) * .05 + (stone - .5) * (far ? .1 * groundFine(wx, wy) : .05 * fineP))];
 }
 // reeds: tall blades lit and shaded, the odd cattail's brown head
 function reedSurface(wx, wy, fineP, LP) {
-  const h = hash(Math.floor(wx * 26), Math.floor(wy * 26), 935);
+  const far = texReach() > 1, h = far ? groundGrain(wx, wy, 26, 26, 935) : hash(Math.floor(wx * 26), Math.floor(wy * 26), 935);
+  if (far) fineP = groundFine(wx, wy);
   return h > .88 && fineP > .2 ? [BRICK, LP * .4] : [GREEN, LP * (.42 + grassSeason() + (h > .5 ? .06 : -.05) * fineP)];
 }
 // a park pond, sd in from its edge (below 0): shallow and green-brown at the margin, deepening to a dark middle, slow
@@ -757,7 +760,7 @@ function floorBaseCell(i, r, x, rx, ry) {
         const wave = toWater < 0.25; ch = wave ? '~' : ' '; base = wave ? WHITE : YEL; k = wave ? 1.2 : 0.8;
         if (!wave) surf = [YEL, LG * (.42 + (hash(Math.floor(wx * 80), Math.floor(wy * 80), 47) - .5) * .12 * fineG + Math.sin(wx * 9 + wy * 4) * .03 * fineG)]; // dry sand, rippled
       } else { // the promenade: big flagstones, each its own tone, joints filtered
-        const j = Math.max(coveGroove(wx, 1 / 1.5, .012, fpG), coveGroove(wy, 1 / 1.5, .012, fpG));
+        const j = pavingJoints(wx, wy, wx, wy, 1 / 1.5, .012, fpG);
         surf = [WARM, LG * (.36 + (hash(Math.floor(wx * 1.5), Math.floor(wy * 1.5), 48) - .5) * .06 - j * .1)];
       }
     } else if (kind === 'construction') { // churned-up dirt with tyre ruts
