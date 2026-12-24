@@ -231,6 +231,44 @@ function drawBox(b, shade, intersect = rayBox) {
       if (drew) { Z[i] = t; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
     }
   }
+  if (Math.min(b.hl, b.hw) * 2 * Math.min(projX, projY) < far) drawThinAxis(b, shade, far, homeLight, intersect);
+}
+// Thin parts. A ray finds a part only if it crosses the cell's one ray, so a cord, pole, rail or leg thinner than a cell
+// comes out dashed or not at all. For a long thin box (its two short sides under a third of its long one) that's thinner
+// than a cell at its far end, drawBox then fills in the gaps along its middle, one cell wide, painted by its own shade.
+// Only where you'd see something well behind it: trim lying on a wall or a hull needn't be whole, and would come out
+// far too heavy. Not for rods (rayRod: already never thinner than a
+// cell), shapes given by planes, or capsules carrying their own ends. (noAxisLine on a box: leave it be)
+function drawThinAxis(b, shade, far, homeLight, intersect) {
+  if (b.planes || b.ax != null || b.noAxisLine || typeof rayRod === 'function' && intersect === rayRod) return;
+  const hz = (b.z1 - b.z0) / 2, L = Math.max(b.hl, b.hw, hz), thick = b.hl + b.hw + hz - L - Math.min(b.hl, b.hw, hz), up = L === hz;
+  if (!(thick > 0) || thick > L * 0.34 || thick * 2 * (up ? projX : Math.min(projX, projY)) >= far) return;
+  const ux = L === b.hl ? b.c : -b.s, uy = L === b.hl ? b.s : b.c, k = up ? 0 : L, zc = (b.z0 + b.z1) / 2, near = 0.03;
+  let x0 = b.x - ux * k, y0 = b.y - uy * k, z0 = up ? b.z0 : zc, x1 = b.x + ux * k, y1 = b.y + uy * k, z1 = up ? b.z1 : zc;
+  let d0 = dx * x0 + dy * y0, d1 = dx * x1 + dy * y1;
+  if (d0 < near && d1 < near) return;
+  if (d0 < near) { const f = (near - d0) / (d1 - d0); x0 += (x1 - x0) * f; y0 += (y1 - y0) * f; z0 += (z1 - z0) * f; d0 = near; }
+  if (d1 < near) { const f = (near - d1) / (d0 - d1); x1 += (x0 - x1) * f; y1 += (y0 - y1) * f; z1 += (z0 - z1) * f; d1 = near; }
+  const c0 = cols / 2 + (-dy * x0 + dx * y0) * projX / d0, r0 = hor - (z0 - eye) * projY / d0;
+  const dc = cols / 2 + (-dy * x1 + dx * y1) * projX / d1 - c0, dr = hor - (z1 - eye) * projY / d1 - r0, steps = Math.ceil(Math.max(Math.abs(dc), Math.abs(dr)));
+  if (steps > 4 * (cols + rows)) return;
+  // the side of it facing you, as rayBox would say it
+  const vu = -(dx * b.c + dy * b.s), vv = dx * b.s - dy * b.c, onU = up ? Math.abs(vu) > Math.abs(vv) : L !== b.hl;
+  const nu = onU ? Math.sign(vu) || 1 : 0, nv = onU ? 0 : Math.sign(vv) || 1, face = nu > 0 ? 1 : nu < 0 ? 2 : nv > 0 ? 3 : 4;
+  for (let n = 0; n <= steps; n++) {
+    const f = steps ? n / steps : 0, d = 1 / ((1 - f) / d0 + f / d1); // (1/depth runs straight across the screen)
+    if (d > vis) continue;
+    const c = Math.floor(c0 + dc * f), r = Math.floor(r0 + dr * f);
+    if (c < CLIP0 || c >= CLIP1 || c < 0 || c >= cols || r < 0 || r >= rows || lodDither && lodSkip(c, r)) continue;
+    const i = r * cols + c; if (ZB[i] <= d + Math.max(thick * 3, d * 0.03)) continue;
+    const g = d1 === d0 ? f : (d - d0) / (d1 - d0), X = x0 + (x1 - x0) * g - b.x, Y = y0 + (y1 - y0) * g - b.y;
+    HIT.face = face; HIT.u = X * b.c + Y * b.s + nu * b.hl; HIT.v = -X * b.s + Y * b.c + nv * b.hw; HIT.w = z0 + (z1 - z0) * g;
+    HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = 0;
+    const bg = BG[i]; BG[i] = BG_UNSET;
+    const drew = shade(i, d, (1 - d / vis) * 15 * amb * homeLight);
+    if (BG[i] === BG_UNSET) { BG[i] = bg; if (drew) drawnThrough = true; } else if (drew) ZBG[i] = d;
+    if (drew) { ZB[i] = d; FL[i] = 0; NOGLOW[i] = drawNoGlow; }
+  }
 }
 // a box at world position (x, y) heading angle a (or cos/sin), for drawBox
 const boxAt = (x, y, ca, sa, hl, hw, z0, z1) => ({ x, y, c: ca, s: sa, hl, hw, z0, z1 });

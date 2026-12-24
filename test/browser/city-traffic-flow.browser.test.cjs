@@ -49,7 +49,8 @@ test('drivers get over for you when you come up fast, lean on the horn or come a
 test('a light changing on a car that\'s already in the junction doesn\'t stop it there, and hardly anyone gets stuck in one', () => fixture(async p => {
   const r = await p.evaluate(() => { [px, py] = spot('midtown'); go(1); const was = new Map(); let red = 0, sat = 0, all = 0;
     for (let k = 0; k < 90 * 12; k++) { T += 1 / 12; stepTraffic(1 / 12, T); stepTrafficFlow(1 / 12);
-      for (const c of cars) { if (!trafficPlain(c) || !simulated(c.x, c.y, 50)) continue; all++; const still = c.v < .05 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] === 3; if (still) { sat++; if (!was.get(c) && !c.blk) { const vert = c.hx === 0; if (light(vert ? c.x - mod(c.x, 8) : c.B, vert ? c.B : c.y - mod(c.y, 8), vert, T) === 'R') red++; } } was.set(c, still); } }
+      for (const c of cars) { if (!trafficPlain(c) || !simulated(c.x, c.y, 50)) continue; all++; const still = c.v < .05 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] === 3; if (still) { sat++; if (!was.get(c) && !c.blk && c.nh[0] === c.hx && c.nh[1] === c.hy && !people.some(m => !m.hidden && near(m.x, m.y, c.ex, c.ey) < 1)) { // (one waiting to turn, or for somebody crossing, is meant to wait there)
+          const vert = c.hx === 0; if (light(vert ? c.x - mod(c.x, 8) : c.B, vert ? c.B : c.y - mod(c.y, 8), vert, T) === 'R') red++; } } was.set(c, still); } }
     return { red, share: sat / all }; });
   assert.ok(r.red <= 3 && r.share < .06, JSON.stringify(r));
 }));
