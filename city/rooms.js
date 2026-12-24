@@ -215,7 +215,7 @@ const BARBER_POLE = (x, y) => ROOM_MODEL(x, y, (vx, vy) => { // (on the west wal
 }, [0.12, 0.12, 1.6]);
 // a barber's chair, facing (0, -1): chrome base and column, a red padded seat and back, a headrest, arms, a footrest
 const BARBER_CHAIR = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => {
-  const red = (i, t, L) => { BG[i] = C(RED, (2 + L * 0.35) * shadeFace(HIT.face)); return set(i, HIT.face === 5 ? ' ' : fract(HIT.w * 14) < 0.15 ? '-' : ' ', C(RED, L * 0.5)), true; };
+  const red = (i, t, L) => solidCell(i, RED, (2 + L * 0.35) * shadeFace(HIT.face) - (HIT.face !== 5 && fract(HIT.w * 7) < 0.14 ? 1 : 0)); // (its padding, in rolls)
   drum(vx, vy, 0.25, 0, 0.05, CHROME);
   drum(vx, vy, 0.07, 0.05, 0.3, CHROME);
   drawBox(boxAt(vx, vy, 1, 0, 0.26, 0.25, 0.3, 0.45), red);
@@ -542,7 +542,7 @@ const ROOM_DEFS = {
       }
       return p;
     } },
-  barber: { grid: boxRoom(10, 7), light: 1, floor: 'tile', ceil: 'strip', sign: true, wall: barberWall, keeper: [3.6, 1.9],
+  barber: { grid: boxRoom(10, 7), light: 1, floor: 'tile', ceil: 'strip', sign: true, keeper: [3.6, 1.9],
     props: r => {
       const p = [standing(3.6, 1.9, WHITE),
                  BARBER_POLE(1.3, 5.5)];
@@ -906,13 +906,6 @@ function gymWall(i, u, uStep, z, d, mx, my, L) {
   if (z > 0.3 && z < 2.2) { // mirrors down the side walls
     if (fract(u / 1.5) < 0.04) { set(i, '|', C(GRAY, L)); return true; }
     set(i, (Math.floor(u * 6) + Math.floor(z * 6)) % 5 ? ' ' : '/', C(CYAN, L * 0.5)); BG[i] = C(CYAN, 1); return true;
-  }
-  return false;
-}
-function barberWall(i, u, uStep, z, d, mx, my, L) {
-  if (my === 0 && z > 0.9 && z < 2.0) { // a mirror behind each chair
-    set(i, ' ', 0);
-    BG[i] = fract(u / 2.5) < 0.05 || z < 0.95 || z > 1.95 ? C(GRAY, 2.4 + L * 0.2) : C(CYAN, 1.6 + (z - 0.9) * 0.5); return true;
   }
   return false;
 }
