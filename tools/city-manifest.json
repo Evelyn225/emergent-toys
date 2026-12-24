@@ -213,6 +213,7 @@
     "city/held-motion.js",
     "city/winter-ocean-items.js",
     "city/fishing-render.js",
+    "city/fish-forms.js",
     "city/fishing-competition-ui.js",
     "city/island-fish-ui.js",
     "city/cooking-ui.js",

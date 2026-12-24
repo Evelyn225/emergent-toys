@@ -291,7 +291,7 @@ function drawFishing() {
     const d = ITEMS[f.catch.id], q = fishProj(bx, by, Math.max(0.001, f.z - 0.02));
     if (q) {
       fishSeg(p, q, lineCol);
-      if (d.kind === 'fish' || d.kind === 'wish') drawLineFish(bx, by, Math.max(0.001, f.z - 0.02), d.col ?? YEL, catchLength(f.catch.kg)); // (the fish itself, wriggling)
+      if ((d.kind === 'fish' || d.kind === 'wish') && !NOT_FISH_SHAPED.has(f.catch.id)) drawLineFish(bx, by, Math.max(0.001, f.z - 0.02), d.col ?? YEL, catchLength(f.catch.kg), f.catch.id); // (the fish itself, wriggling)
       else {
         const picture=droppedPicture(f.catch),m=itemSize(f.catch)*.1/Math.max(picture.w,picture.h);
         drawDropped({...f.catch,displayZ:Math.max(0,f.z-picture.h*m)},bx,by,.1);
@@ -299,22 +299,7 @@ function drawFishing() {
     }
   }
 }
-// ---- a fish on the end of a line, built like the other animals but nose-up, hanging: a deep, flat body, a dorsal
-// fin, a forked tail flicking (frames 0, 1), an eye each side. Twelve units snout to tail
-ANIMAL_BODIES.linefish = frame => {
-  const R = AR, flick = frame ? 0.9 : -0.9;
-  const parts = [figEll([0, 0, 6.8], AN_I, [1.1, 2.4, 4.6], h => h.l[1] < -0.45 ? R.PALE : R.BODY), // (a pale belly)
-    figCap([0, 2, 5.4], [0, 3.1, 8], 0.45, () => R.MARK), // the dorsal fin
-    figCap([0, 0, 2.6], [0, 1.9 + flick, -0.2], 0.45, () => R.MARK), figCap([0, 0, 2.6], [0, -1.9 + flick, -0.2], 0.45, () => R.MARK)]; // the tail, forked
-  return { parts, decals: animalEyes([0, 0.7, 10.2], 1.05, 0, 0.3, 0.1) };
-};
-const LINE_FISH_LOOKS = new Map();
-const lineFishLook = col => LINE_FISH_LOOKS.get(col) || LINE_FISH_LOOKS.set(col, animalLook('linefish', { body: [col, 11], mark: [col, 7], pale: [WHITE, 13] })).get(col);
-// (x, y) from you, its snout at height z on the line, side on to you, so long (metres) and hanging below it
-function drawLineFish(x, y, z, col, metres) {
-  const L = metres / 10;
-  drawAnimal(x, y, Math.max(0, z - L), L * FIG_TALL / 12, -dy, dx, lineFishLook(col), Math.sin(T * 16) > 0 ? 0 : 1);
-}
+const NOT_FISH_SHAPED = new Set(['crab', 'squid', 'lobster', 'octopus']);
 const catchLength = kg => clamp(0.3 * Math.cbrt((kg || 0.5) / 0.5), 0.12, 1.6); // (a half-kilo fish is about 30 cm; length goes as the cube root of weight)
 function fishRing(bx, by, R, k, lit) {
   const p = fishProj(bx, by, 0);
@@ -382,49 +367,13 @@ function drawCatchHanging(c, x, y) {
   artText(art, x - aw * w / 2, y, s, col);
 }
 
-// ---- what you catch, in your hand: fish sculpted side on (head left), the rest as little pictures
+// ---- what you catch, in your hand: fish sculpted side on (head left; their shapes are in fish-forms.js), the rest as
+// little pictures
 // One shape, two ways round: side on, head left, in your hand; and hanging nose-up off the line (fish's x down the
 // screen, its y across, the strokes turned to match), the tail swinging. (sculpt's x and y are both in row heights, so
 // swapping them keeps it the right shape.)
 const FLAPPING = it => it.hang || fishing && fishing.st === 'landed';
 const HANG_CH = { '<': '^', ')': '-', '|': '-', '^': '<', '=': '|', '~': '(', '-': '|' };
-function denseFish(it) {
-  const d = ITEMS[it.id], col = d.col, eel = d.eel || d.long, flap = FLAPPING(it) ? Math.sin(T * 14) : Math.sin(T * 1.3) * 0.2;
-  const W = eel ? 36 : 30, H = eel ? 8 : 12, rx = eel ? 9.4 : 6.2, ry = eel ? 1.9 : d.flat ? 3.9 : 3.3, cx0 = eel ? -1 : -1.3, koi = it.id === 'goldkoi';
-  const ex = cx0 - rx * 0.64, ey = -ry * 0.25, tol = it.hang ? [0.51, 0.31] : [0.31, 0.51]; // (the eye: one cell, whichever way round)
-  const cell = (x, y) => {
-    y -= flap * Math.max(0, x - cx0) / (rx + 3) * 1.3; // (the tail end swings)
-    const tailX = cx0 + rx * 0.84;
-    if (x > tailX) { // the tail, forked
-      const tx = x - tailX, spread = Math.min(tx * 1.1 + 0.5, eel ? 1.4 : 3.3), len = eel ? 1.8 : koi ? 4.2 : 3.4;
-      if (tx < len && Math.abs(y) < spread && !(!eel && tx > len * 0.5 && Math.abs(y) < (tx - len * 0.5) * 1.2)) return [koi ? '~' : Math.abs(y) > spread - 0.6 ? (y < 0 ? '/' : '\\') : '=', C(col, koi ? 12 + Math.sin(T * 3 + y) * 3 : 9)];
-    }
-    const e = dEll(x, y, cx0, 0, rx, ry);
-    if (e >= 1) {
-      const fx = x - cx0 - 0.4, fin = 1 - Math.abs(fx) / 2.6;
-      if (!eel && y < 0 && fin > 0 && y > -ry - (koi ? 2 : 1.4) * fin) return [y < -ry - 0.5 ? '^' : '|', C(col, koi ? 13 : 8)]; // the dorsal fin
-      if (d.whiskers && y > -0.2 && x < cx0 - rx + 1.2 && x > cx0 - rx - 2.6 && Math.abs(y - (cx0 - rx + 1.2 - x) * 0.7) < 0.45) return ['\\', C(GRAY, 12)];
-      if (d.ugly && y > -0.5 && y < ry * 0.6 && x < cx0 - rx + 0.6 && x > cx0 - rx - 0.9) return [fract(y * 2) < 0.5 ? 'v' : '^', C(WHITE, 14)]; // teeth
-      return null;
-    }
-    const nx = (x - cx0) / rx, ny = y / ry, b = dSphere(nx, ny, 1);
-    if (Math.abs(x - ex) < tol[0] && Math.abs(y - ey) < tol[1]) return ['o', C(WHITE, 15)]; // the eye
-    if (x < cx0 - rx * 0.86 && Math.abs(y - ry * 0.15) < 0.45) return ['<', C(GRAY, 11)]; // the mouth
-    if (Math.abs(x - (cx0 - rx * 0.42)) < 0.3 && Math.abs(ny) < 0.7) return [')', C(col, 6)]; // the gill
-    if (koi && fract(x * 0.35 - T * 0.9 + y * 0.25) < 0.08) return ['*', C(WHITE, 15)]; // the shimmer, running along it
-    if (d.stripes && ny < 0.1 && fract(x * 0.55 + Math.sin(y * 1.8) * 0.4) < 0.28) return ['~', C(col === BLUE ? GRAY : BRICK, 6 + b * 4)];
-    if (d.spots && hash(Math.floor(x * 2), Math.floor(y * 2), 1611) > 0.8) return ['.', C(BRICK, 5)];
-    if (d.spot && Math.hypot(x - cx0 - 0.6, y) < 1.1) return ['@', C(GRAY, 3)]; // a John Dory's thumbprint
-    if (ny > 0.35 && !d.ugly && !koi) return [dFill(b), C(WHITE, 5 + b * 9)]; // the belly, paler
-    return [b > 0.9 ? '@' : dFill(b), C(koi ? (fract(x * 0.3 + y * 0.1) < 0.5 ? YEL : ORANGE) : col, 5 + b * 10)];
-  };
-  if (!it.hang) return sculptSurface(W, H, cell);
-  return sculptSurface(Math.round(H / D_ASPECT), Math.round(W * D_ASPECT), (x, y) => { // hooked by the mouth: head up
-    const c = cell(y + (W * D_ASPECT) / 2 - (rx - cx0) - 0.5, x);
-    return c && [HANG_CH[c[0]] ?? c[0], c[1]];
-  });
-}
-for (const id in ITEMS) if ((ITEMS[id].kind === 'fish' || ITEMS[id].kind === 'wish') && !ITEMS[id].crab && !ITEMS[id].squid) DENSE[id] = denseFish;
 // on the ground (and in hand, for the ones without a sculpture)
 for (const id in ITEMS) if ((ITEMS[id].kind === 'fish' || ITEMS[id].kind === 'wish') && !DROPPED_ART[id]) {
   const col = ITEMS[id].col; DROPPED_ART[id] = () => [['  <o)))><'], c => c === 'o' ? C(WHITE, 15) : C(col, 13)];
