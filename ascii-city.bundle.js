@@ -72685,34 +72685,29 @@ function radioWheelStation(genre) {
   const tag = RADIO_GENRES[genre][1];
   return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
 }
-function drawRadioWheel() {
+function drawRadioWheel() { // lettered like the rest of the HUD (hud.js): one size, its colours, bars typed out
   if (!radioWheelOpen()) return;
   const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, n = RADIO_WHEEL_SLOTS.length;
-  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(10, Math.round(R * .078));
-  const text = (s, tx, ty, px_, col, bold = false) => {
-    g.font = `${bold ? 'bold ' : ''}${px_}px monospace`;
-    const wide = g.measureText(s).width, room_ = r * 1.75; if (tx === x && ty < y + r && wide > room_) g.font = `${bold ? 'bold ' : ''}${Math.floor(px_ * room_ / wide)}px monospace`;
-    g.fillStyle = col; g.fillText(s, tx, ty);
-  };
-  g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(6,9,14,0.62)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
+  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(HUD_MIN_FS, Math.min(FS, Math.floor(R * .08))); // (no bigger than its slots can hold)
+  const text = (s, tx, ty, col) => { g.fillStyle = col; g.fillText(s, tx, ty); };
+  g.save(); g.font = size + 'px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const letters = Math.floor(r * 1.75 / g.measureText('0').width), fit = s => s.length > letters ? s.slice(0, letters - 2) + '..' : s;
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
   RADIO_WHEEL_SLOTS.forEach((genre, k) => {
-    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick;
-    g.beginPath(); g.arc(x, y, at ? R * 1.05 : R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
-    g.fillStyle = at ? 'rgba(255,210,77,0.94)' : 'rgba(6,9,14,0.8)'; g.fill();
-    if (on) { g.strokeStyle = PAL[C(CYAN, 15)]; g.lineWidth = Math.max(2, R * .014); g.stroke(); } // (what's on now)
+    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick, col = at ? '#ff8' : on ? '#4ff' : '#bbb';
+    g.beginPath(); g.arc(x, y, R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
+    g.fillStyle = at ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.7)'; g.fill();
+    if (at || on) { g.strokeStyle = col; g.lineWidth = 2; g.stroke(); } // (yellow: what you're pointing at; blue: what's on)
     const m = (R + r) / 2;
-    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, size, at ? '#111' : on ? PAL[C(CYAN, 15)] : '#e8edf2', at || on);
+    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, col);
   });
-  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - size * .8, Math.round(size * 1.5), '#fff', true);
-  const under = radioWheelStation(shown); if (under) text(under, x, y + size * .9, size, '#aeb9c4');
-  // the volume, under it
-  const v = radioVolume(), bw = R * 1.3, bh = Math.max(6, R * .05), bx = x - bw / 2, by = y + R * 1.05 + size * 2.6;
-  g.fillStyle = 'rgba(6,9,14,0.8)'; g.fillRect(bx - size, by - size * 2, bw + size * 2, bh + size * 3);
-  text(`Radio volume ${Math.round(v * 100)}%`, x, by - size, size, '#e8edf2');
-  g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(bx, by, bw, bh);
-  g.fillStyle = PAL[C(CYAN, 14)]; g.fillRect(bx, by, bw * v, bh);
-  g.fillStyle = '#fff'; g.fillRect(bx + bw * v - 2, by - 3, 4, bh + 6);
+  const under = radioWheelStation(shown);
+  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - (under ? size * .6 : 0), pick === null ? '#4ff' : '#ff8');
+  if (under) text(fit(under), x, y + size * .6, '#bbb');
+  // the volume, under it, and what changes it
+  const v = Math.round(radioVolume() * 20), line = `radio volume [${'#'.repeat(v)}${'-'.repeat(20 - v)}] ${v * 5}% ${CONTROLLER.active ? '(LB/RB)' : '(scroll)'}`, wide = g.measureText(line).width, vy = y + R + size * 2;
+  g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x - wide / 2 - 6, vy - size / 2 - 3, wide + 12, size + 6);
+  text(line, x, vy, '#4ff');
   g.restore();
 }
 // Closing a menu recaptures the desktop mouse, including Esc. In a browser, Esc needs a click or another key.
