@@ -7648,9 +7648,11 @@ function selfTest(steps = 9000) {
   for (let k = 0; k < steps; k++) {
     const before = cars.map(c => c.hx + ',' + c.hy);
     stepTraffic(0.02, T += 0.02, true);
+    if (typeof stepCityFires === 'function') stepCityFires(0.02); // (or a fire somebody's called in never goes out, and its engine never leaves)
     cars.forEach((c, i) => {
       if (before[i] !== c.hx + ',' + c.hy) turns++;
-      const s = c.v < 0.01 ? (still.get(c) || 0) + 0.02 : 0; still.set(c, s); worst = Math.max(worst, s);
+      const s = c.v < 0.01 && c.state !== 'scene' ? (still.get(c) || 0) + 0.02 : 0; still.set(c, s); // (a crew at work isn't stuck)
+      worst = Math.max(worst, s);
     });
     fillGrid(carGrid, cars, 'ex', 'ey');
     for (const c of cars) for (const o of nearby(carGrid, c.ex, c.ey, nearPeople))

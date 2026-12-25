@@ -131,6 +131,9 @@ test('a car parked in the lane: it drifts round from well back without stopping,
     for (const people_ of people) people_.hidden = true;
     for (const c of all) {
       cars.length = 0; cars.push(c); c.off = 0; c.v = 1; c.offV = 0; laneSpot(c); mode = 'walk'; me = null; px = worldCoord(c.x + c.hy * 4); py = worldCoord(c.y - c.hx * 4);
+      // (the light ahead has just gone green: it's about the parked car, not a red it would stop for this side of the finish)
+      const jx = c.x + c.hx * c.left, jy = c.y + c.hy * c.left, green = () => light(worldCoord(jx - mod(jx, 8)), worldCoord(jy - mod(jy, 8)), c.hx === 0, T) === 'G';
+      for (let k = 0; k < 400 && green(); k++) T += 0.05; for (let k = 0; k < 400 && !green(); k++) T += 0.05;
       const { hx, hy } = c, w = addCar({ kind: 'car', body: RED, x: worldCoord(c.x + hx * 3.6), y: worldCoord(c.y + hy * 3.6), hx, hy, parked: true });
       let start = null, slow = 9, jolt = 0, off = 0, v = 0, touched = 0, al = 9;
       for (let k = 0; k < 500 && al > -0.8; k++) {
@@ -144,5 +147,5 @@ test('a car parked in the lane: it drifts round from well back without stopping,
     return out;
   }));
   assert.ok(r.length >= 4 && r.every(q => q.past && !q.touched && q.start > 2 && q.jolt < 2), JSON.stringify(r));
-  assert.ok(r.filter(q => q.slow > 0.8).length >= r.length * 0.6, 'most of them never drop below 30 km/h (the rest meet a light): ' + JSON.stringify(r.map(q => +q.slow.toFixed(2))));
+  assert.ok(r.filter(q => q.slow > 0.8).length >= r.length * 0.8, 'hardly any drop below 30 km/h: ' + JSON.stringify(r.map(q => +q.slow.toFixed(2))));
 });
