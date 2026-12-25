@@ -447,7 +447,7 @@ function callUnits() {
       if (!p) continue; // (no streets for miles: out over the bay)
       c = addCar({ ...p, kind: 'police', body: BLUE, patrol: true, extra: true });
     }
-    Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
+    Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, lineT:0, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
   }
 }
 function clearWanted() {

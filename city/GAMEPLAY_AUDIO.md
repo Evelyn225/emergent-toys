@@ -6,6 +6,7 @@
 - `revolver-reload.wav`: successful reload only, fitted to the existing 1.6-second action. Holstering/canceling a reload stops its recording.
 - `cooking-sizzle.wav`: one loop for the current cooking game, driven by its existing heat state above the existing sizzle threshold. Cooling, serving or aborting stops it; repeated sizzle events do not layer copies. Other cooking cues remain.
 - `helicopter-rotor.wav`: a shared buffer for the police helicopter and active player/abandoned helicopters. Actual rotor speed controls pitch/level; distance, listener height, pan and indoor muffling control nearby sound. Parked, destroyed, ditched or out-of-range craft do not drone indefinitely. Exiting the player helicopter stops its active loop; no flight mechanics or rotor physics were changed.
+- `car-fire.wav`: a burning car, one loop each (`tickFireSounds`, audio.js), from the moment it catches till it blows up or is put out. Made from scratch for the game, not a recording, so there is no licence on it; mono 24 kHz, 8 seconds, seamless. The built pops play until it has loaded.
 
 Processing targets −20 LUFS while preserving a −3 dBTP ceiling; the high-crest reload/rotor remain about 0.5–0.7 LU below target to retain peak headroom. The looping assets use a 120 ms equal-power tail/head join and PCM encoding, avoiding MP3 padding and a fade-to-silence at every wrap.
 
