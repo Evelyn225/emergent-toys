@@ -132,3 +132,35 @@ test('losing sight preserves the last travel direction and searches round a blin
   assert.equal(result.same,true,'unseen movement cannot change the predicted target');
   assert.ok(result.first[0]>43 && result.first[0]<44 && Math.abs(result.first[1]-73)>.5,JSON.stringify(result));
 });
+
+test('a cruiser wedged at an angle against a wall backs off it and comes after you', () => {
+  const ev=street();
+  const result=JSON.parse(ev(`JSON.stringify((()=>{
+    // you're behind it, round a wall; its corner's on the building in front, so it can't swing round where it is
+    for(let y=68;y<83;y++)for(let x=32;x<66;x++)map[idx(x,y)]=(x===41||y===72||y===75)&&!(x<41&&y===73)?3:0;
+    for(let x=36;x<41;x++)for(const y of [73,74])map[idx(x,y)]=0;
+    map[idx(36,72)]=0;map[idx(36,71)]=0;
+    me.x=me.ex=px=34;me.y=me.ey=py=70.5;
+    const h=Math.SQRT1_2;Object.assign(cop,{x:40.5,y:73.5,hx:h,hy:-h,v:0,travelA:-Math.PI/4,pursuitDrive:true});
+    while(cruiserSpotClear(cop,cop.x+.005,cop.y,h,-h))cop.x+=.005;
+    while(cruiserSpotClear(cop,cop.x,cop.y-.005,h,-h))cop.y-=.005;
+    const from=[cop.x,cop.y],clear=[];cop.ex=cop.x;cop.ey=cop.y;
+    for(let k=0;k<240;k++){cop.dest=[me.x,me.y];wanted.seen=false;stepTraffic(.05,T+=.05,true);clear.push(carBodyClear(cop.x,cop.y,cop.hx,cop.hy));}
+    return {from,to:[cop.x,cop.y],left:near(cop.x,cop.y,...from),clear:clear.every(Boolean)};
+  })())`));
+  assert.ok(result.left>2,JSON.stringify(result));
+  assert.equal(result.clear,true,'and never through the wall');
+});
+
+test('a pack of cruisers works out one new route a frame between them', () => {
+  const ev=street();
+  const most=ev(`(()=>{
+    for(let y=68;y<83;y++)map[idx(46,y)]=3;
+    me.x=me.ex=px=52;wanted.seen=false;
+    for(const [x,y] of [[34,70],[34,76],[38,79],[40,71]])addCar({x,y,hx:1,hy:0,kind:'police',patrol:true,pursuit:true,pursuitDrive:true,dest:[52,73],cruise:COP_CAR_SPEED});
+    let n=0,most=0;const route=pursuitRoute;pursuitRoute=(...o)=>{n++;return route(...o);};
+    for(let k=0;k<200;k++){n=0;for(const c of cars)if(c.pursuit)c.dest=[52,73];stepTraffic(1/60,T+=1/60,true);if(k>5)most=Math.max(most,n);}
+    return most;
+  })()`);
+  assert.equal(most,1);
+});

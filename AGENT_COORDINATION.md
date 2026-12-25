@@ -197,6 +197,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   car. Police movement goes through `streetOpen` / `cruiserSpotClear` (traffic.js) and `footStep` (crime.js): add new
   street obstacles to `streetOpen` as well as to main.js `free`. `carLightsGather` (vehicle-parts.js) runs in render.js
   before `gridCity`, so car light pools are never a frame behind. No screen shake: `BLASTS[].inside` is the only cause.
+- **Police chases:** `stepPursuitCar` (traffic.js) keeps its look down the line to you in `c.direct`, taken again ten times a
+  second when far off, and only one cruiser a frame works out a new route (`routedT`). One wedged against a wall (`wedged`) reverses.
+- **Car fires:** `tickFireSounds` (audio.js) plays `car-fire.wav`; `soundLoop` takes a `buf` for a recording in the repository.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

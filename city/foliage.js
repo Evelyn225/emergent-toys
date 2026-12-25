@@ -7,7 +7,7 @@ const FOLIAGE_SKINS = [1, .87, .74], FOLIAGE_CORE = .62;
 const FOLIAGE_ROWS = [3, 4, 5, 7, 10, 14]; // rows of leaves from the bottom of a bush to the top: fewer (so bigger) further off, or they'd only flicker
 // b: a box (boxAt), and seed, leaf (how long a leaf is) and sink (how much of the ellipsoid is under the bottom of the
 // box and cut off, 0 to .5: a bush sits on the ground, a ball only touches it)
-function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
+function rayFoliage(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   const sink = b.sink || 0, h = (b.z1 - b.z0) / 2 / (1 - sink), cz = b.z1 - h, x = ox - b.x, y = oy - b.y, r = Math.max(b.hl, b.hw);
   const u = (x * b.c + y * b.s) / b.hl, v = (-x * b.s + y * b.c) / b.hw, w = (oz - cz) / h, du = (rx * b.c + ry * b.s) / b.hl, dv = (-rx * b.s + ry * b.c) / b.hw, dw = rz / h;
   const A = du * du + dv * dv + dw * dw, q = u * du + v * dv + w * dw, m = u * u + v * v + w * w;
@@ -18,6 +18,7 @@ function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
     const core = k === FOLIAGE_SKINS.length, s = core ? FOLIAGE_CORE : FOLIAGE_SKINS[k], disc = q * q - A * (m - s * s);
     if (disc < 0) return -1; // (missed this skin, so every one inside it)
     const t = (-q - Math.sqrt(disc)) / A; if (t < .01) continue;
+    if (t >= limit) return -1; // (behind what's drawn there: every skin further in is too)
     const W = oz + rz * t; if (W < b.z0) continue;
     const nu = (u + du * t) / s, nv = (v + dv * t) / s, nw = (w + dw * t) / s;
     let tone = .5, rib = 0;

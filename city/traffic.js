@@ -387,7 +387,7 @@ function cruiserSpotClear(c, x, y, hx, hy, way = 1) {
 // can a car not get from the middle of `cell` to the middle of the one next to it (ox, oy)? Remembered: nothing it looks at moves.
 // Only so many are looked at for one route (WAYS_NEW): the nearest, the rest taken as open till the next, half a second on
 const waysBlocked = new Map(), WAYS_NEW = 120;
-let waysLeft = 0;
+let waysLeft = 0, routedT = -1;
 function wayBlocked(cell, ox, oy) {
   const x = cell % N, y = Math.floor(cell / N), key = ox + oy > 0 ? cell * 2 + (oy ? 1 : 0) : idx(x + ox, y + oy) * 2 + (oy ? 1 : 0);
   let b = waysBlocked.get(key);
@@ -421,14 +421,17 @@ function stepPursuitCar(c, dt) {
   if (wanted.seen && driving) { const lead = Math.min(0.6, distance / 6), heading = me.travelA ?? Math.atan2(me.hy, me.hx); tx += Math.cos(heading) * me.v * lead; ty += Math.sin(heading) * me.v * lead; }
   if(c.detourGoal&&T<c.detourUntil&&near(c.x,c.y,...c.detourGoal)>.15)[tx,ty]=c.detourGoal;
   else c.detourGoal=null;
-  const direct = cruiserLineClear(c, tx, ty);
-  if (!direct && (c.routeT = (c.routeT || 0) - dt) <= 0) { c.routeT = 0.6; c.route = pursuitRoute(c, tx, ty); }
+  // The look along the way to you is a long one from far off: ten times a second is plenty there, each car on its own frames.
+  // And one new route a frame between them, so a pack of cruisers doesn't hold a frame up (a car with none yet doesn't wait)
+  if (distance < 1.5 || c.detourGoal || !(c.lineT > T) || c.lineT > T + .2) { c.lineT = T + .08 + c.id % 5 * .01; c.direct = cruiserLineClear(c, tx, ty); }
+  const direct = c.direct;
+  if (!direct && (c.routeT = (c.routeT || 0) - dt) <= 0 && (routedT !== T || !c.route?.length)) { routedT = T; c.routeT = 0.6; c.route = pursuitRoute(c, tx, ty); }
   let goal = direct ? [tx, ty] : c.route?.[0];
   if (!goal) { c.v = 0; return; }
   if (!direct && c.route.length > 1 && Math.hypot(rel(goal[0] - c.x), rel(goal[1] - c.y)) < 0.18) { c.route.shift(); goal = c.route[0]; }
   const stopForOfficer = mode !== 'drive' && distance < 1.05;
   const stoppedDriver = driving && wanted.seen && Math.abs(me.v) < 0.1 && near(c.x, c.y, me.x, me.y) < 0.52;
-  const before=[c.x,c.y];
+  const before=[c.x,c.y,c.hx,c.hy];
   // pulling up on a driver who's stopped (or nearly): it boxes them in, it doesn't ram them (that's for a car on the run)
   const pullUp = driving && Math.abs(me.v) < 0.3 ? Math.max(0.15, Math.sqrt(2 * COP_CAR_BRAKE * 0.55 * Math.max(0, distance - 0.55))) : COP_CAR_SPEED;
   // once it's hit you, it sits on your bumper: no faster than you're getting away from it, and a touch slower, or it would shove you along
@@ -439,10 +442,12 @@ function stepPursuitCar(c, dt) {
   }
   steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : Math.min(COP_CAR_SPEED, pullUp, hold), dt, direct || c.route.length <= 1, !direct && c.route[1]);
   const facing=(rel(goal[0]-c.x)*c.hx+rel(goal[1]-c.y)*c.hy)/(near(c.x,c.y,...goal)||1);
-  c.stuckT=facing>.5&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,...before)<.05*dt?(c.stuckT||0)+dt:0;
+  // (or wedged at an angle against a wall, unable to swing round to a goal behind it)
+  const wedged=facing<=.5&&near(c.x,c.y,...goal)>.1&&c.hx*before[2]+c.hy*before[3]>1-1e-7;
+  c.stuckT=(facing>.5||wedged)&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,before[0],before[1])<.05*dt?(c.stuckT||0)+dt:0;
   if(c.stuckT>.45){
     c.stuckT=0;c.backout=.45;c.routeT=0;
-    for(const side of [c.detourSide||1,-(c.detourSide||1)]){
+    if(!wedged)for(const side of [c.detourSide||1,-(c.detourSide||1)]){
       const x=worldCoord(c.x+c.hx*.8-c.hy*side*.55),y=worldCoord(c.y+c.hy*.8+c.hx*side*.55);
       if(cruiserSpotClear(c,x,y,c.hx,c.hy)&&!isWater(x,y)){c.detourGoal=[x,y];c.detourUntil=T+2;c.detourSide=-side;break;}
     }
@@ -695,9 +700,10 @@ function trafficRing(c) {
   return false;
 }
 // somebody's sat just the other side of the junction at (nx, ny), where c is going: it waits at the line, not in the middle
+// (not a parked car or a wreck: that never moves off, and traffic goes round it)
 function junctionFull(c, nx, ny) {
   const [hx, hy] = c.nh, x = nx + 1 + hx * 1.4 + hy * 0.4, y = ny + 1 + hy * 1.4 - hx * 0.4; // (its lane, on the way out)
-  for (const o of nearby(carGrid, x, y, junctionCars)) if (o !== c && o.v < 0.1 && Math.abs(rel(o.ex - x)) < 0.5 && Math.abs(rel(o.ey - y)) < 0.5) return true;
+  for (const o of nearby(carGrid, x, y, junctionCars)) if (o !== c && !o.parked && o.v < 0.1 && Math.abs(rel(o.ex - x)) < 0.5 && Math.abs(rel(o.ey - y)) < 0.5) return true;
   return false;
 }
 const junctionCars = [];
@@ -811,11 +817,10 @@ function stepTraffic(dt, t, everywhere = false) {
     // lane it's waiting on. Once on the arc, it stops where it is)
     const turnR = (c.nh[0] !== c.hx || c.nh[1] !== c.hy) && Math.sign(c.hx * c.nh[1] - c.hy * c.nh[0]) > 0 ? TURN_R.right : TURN_R.left;
     const holdTurn = () => c.left < turnR ? 0 : c.left - turnR - 0.02;
-    // (and short of the junction, it waits at the line, not just over it; once round the arc it's committed, and only
-    // the queue in the new lane holds it)
-    if (!c.pursuit && c.left >= turnR && c.left < turnR + 0.6 && (c.nh[0] !== c.hx || c.nh[1] !== c.hy)) {
+    // (and short of the junction, it waits at the line, not just over it)
+    if (!c.pursuit && c.left < turnR + 0.6 && (c.nh[0] !== c.hx || c.nh[1] !== c.hy)) {
       const lx = c.x + c.hx * c.left + c.nh[0] * 0.3, ly = c.y + c.hy * c.left + c.nh[1] * 0.3;
-      if (c.near.some(o => o !== c && (([ox, oy]) => Math.hypot(rel(ox - lx), rel(oy - ly)))(queuePoint(o)) < 0.45)) room_ = Math.min(room_, line > 0.05 ? line - 0.25 : holdTurn());
+      if (c.near.some(o => o !== c && (([ox, oy]) => Math.hypot(rel(ox - lx), rel(oy - ly)))(queuePoint(o)) < 0.45)) room_ = Math.min(room_, line > 0.05 && line < c.left && !code(c) ? line - 0.25 : holdTurn());
     }
     // left turn: yield to oncoming traffic that's moving and near
     if (!c.pursuit && c.left < 2 && c.nh[0] === -c.hy && c.nh[1] === c.hx &&
