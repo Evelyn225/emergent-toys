@@ -18,25 +18,24 @@ async function menu(run) {
     await run(page); assert.deepEqual(errors,[]);
   } finally {await page.close();}
 }
-test('Tab previews close on release; mouse and keyboard interactions pin the menu and keep focus inside', () => menu(async p => {
-  await p.keyboard.down('Tab'); assert.equal(await p.evaluate(() => netPlayersOpen()),true);
-  await p.keyboard.down('Tab'); assert.equal(await p.evaluate(() => netPlayersPinned),false,'holding Tab does not accidentally pin the preview');
-  await p.keyboard.up('Tab'); assert.equal(await p.evaluate(() => netPlayersOpen()),false);
-  await p.keyboard.down('Tab'); await p.locator('[data-peer="peer1"] .np-player').click(); await p.keyboard.up('Tab');
-  assert.equal(await p.evaluate(() => netPlayersOpen()),true);
+test('Tab opens the menu and Tab closes it: letting go does nothing, a held key does not flicker it, the arrows reach every control', () => menu(async p => {
+  const open = () => p.evaluate(() => netPlayersOpen());
+  await p.keyboard.down('Tab'); assert.equal(await open(),true);
+  await p.keyboard.down('Tab'); assert.equal(await open(),true,'a repeat is not another press');
+  await p.keyboard.up('Tab'); assert.equal(await open(),true,'it stays when you let go');
+  await p.keyboard.press('Tab'); assert.equal(await open(),false);
+  await p.keyboard.press('Tab'); await p.locator('[data-peer="peer1"] .np-player').click();
   assert.equal(await p.locator('.np-player[aria-expanded="true"]').count(),1);
   await p.locator('[data-peer="peer1"] [data-np-act="whisper"]').click();
   await p.locator('[data-np="input"]').fill('Keep this draft');
   await p.evaluate(() => {net.peers.set('new',{id:'new',name:'New arrival',hello:{look:netCheckLook({})},snaps:[]});netPlayersShow();});
   assert.equal(await p.locator('[data-np="input"]').inputValue(),'Keep this draft');
   assert.equal(await p.locator('[data-np="input"]').evaluate(el => el===document.activeElement),true);
-  await p.locator('[data-np-act="done"]').focus(); await p.keyboard.press('Tab');
+  await p.locator('[data-np-act="done"]').focus(); await p.keyboard.press('ArrowDown');
   assert.equal(await p.locator('.np-player').first().evaluate(el => el===document.activeElement),true);
-  await p.keyboard.press('Shift+Tab'); assert.equal(await p.locator('[data-np-act="done"]').evaluate(el => el===document.activeElement),true);
-  await p.keyboard.press('Escape'); assert.equal(await p.evaluate(() => netPlayersOpen()),false);
-  await p.keyboard.press('Tab'); assert.equal(await p.evaluate(() => netPlayersOpen()),false);
-  await p.keyboard.down('Tab'); await p.keyboard.press('ArrowDown'); await p.keyboard.up('Tab');
-  assert.equal(await p.evaluate(() => netPlayersOpen() && netPlayersPinned),true,'keyboard navigation pins the preview');
+  await p.keyboard.press('ArrowUp'); assert.equal(await p.locator('[data-np-act="done"]').evaluate(el => el===document.activeElement),true);
+  await p.keyboard.press('Tab'); assert.equal(await open(),false,'from a button inside it too');
+  await p.keyboard.press('Tab'); await p.keyboard.press('Escape'); assert.equal(await open(),false);
 }));
 test('busy room controls fit phones, landscape and scaled desktop; live updates preserve scroll and selected controls', () => menu(async p => {
   await p.evaluate(() => openNetPlayers());

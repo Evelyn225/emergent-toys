@@ -671,14 +671,13 @@ test('the players menu and visiting: Tab shows everyone, whisper, give money and
     await A.evaluate(s => { mode = 'walk'; room = null; px = s.x; py = s.y; a = s.a; money = 100; clearInventory(); carryItem({ id: 'candy', uses: 1 }); }, spot);
     await B.evaluate(s => { mode = 'walk'; room = null; px = worldCoord(s.x + 0.5); py = s.y; money = 100; clearInventory(); }, spot);
 
-    // Tab: open while held, gone when let go; click something and it stays
-    await A.bringToFront(); await A.keyboard.down('Tab');
+    // Tab opens it, Tab closes it
+    await A.bringToFront(); await A.keyboard.press('Tab');
     assert.equal(await A.evaluate(() => netPlayersOpen()), true);
     assert.match(await A.evaluate(() => netPlayersEl.textContent), /Bob/);
-    await A.keyboard.up('Tab');
-    assert.equal(await A.evaluate(() => netPlayersOpen()), false, 'let go: gone');
-    await A.keyboard.down('Tab'); await A.click('[data-np-act="whisper"]'); await A.keyboard.up('Tab');
-    assert.equal(await A.evaluate(() => netPlayersOpen()), true, 'doing something: it stays');
+    await A.keyboard.press('Tab');
+    assert.equal(await A.evaluate(() => netPlayersOpen()), false, 'again: gone');
+    await A.keyboard.press('Tab'); await A.click('[data-np-act="whisper"]');
     await A.fill('[data-np="input"]', 'psst bob'); await A.click('[data-np-act="send"]');
     await until(B, () => net.chat.some(m => m.who === 'Ann (whispers)' && m.text === 'psst bob'), null, 'Bob gets the whisper');
     assert.equal(await B.evaluate(() => !!net.peers.values().next().value.bubble), false, 'a whisper: no speech bubble');

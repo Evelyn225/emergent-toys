@@ -40,7 +40,7 @@ function traceRoomShot(x,y,z,hx,hy,slope) {
   }
   let who=null;
   for(const p of [...room.props,...roomCops,...(typeof netRoomShotTargets==='function'?netRoomShotTargets():[])]){ // (and other players in here: net.js)
-    const cop=roomCops.includes(p);
+    const cop=roomCops.includes(p)||!!p.copOf;
     if((!cop&&(!p.fig||p.fig.build||p.still||p.cutout))||p.dead||p.hidden)continue;
     const h=p.h||1.8,ox=p.x-x,oy=p.y-y,d=ox*hx+oy*hy,across=Math.abs(oy*hx-ox*hy),zz=z+slope*d-(p.z||0);
     const seated=typeof p.pose==='string'&&p.pose.startsWith('sit'),height=seated?Math.min(h,(p.seatZ??.45)+1.15):h;
