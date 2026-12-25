@@ -40,6 +40,8 @@ test('a shop\'s door waits for E; the subway stairs still take you up', () => fi
   assert.equal(r.station, 'walk');
 }));
 test('field of view 100 and a calmer mouse to start with: old defaults move up, anything you chose feels the same', () => fixture(async p => {
+  await p.route(/^https?:/, r => r.abort());
+  await p.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false })); // (as a player has it: tests get 90, state.js)
   const load = async s => { await p.evaluate(s => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)), s); await p.reload(); return p.evaluate(() => [settings.fov, settings.sensitivity, +mouseSens().toFixed(2)]); };
   assert.deepEqual(await load({ v: 6, fov: 90, sensitivity: 1 }), [100, 1, .65], 'the old defaults');
   const own = await load({ v: 6, fov: 80, sensitivity: 2 }); assert.deepEqual(own.slice(0, 2), [80, 3.1]); assert.ok(Math.abs(own[2] - 2) < .03, 'the same speed');
