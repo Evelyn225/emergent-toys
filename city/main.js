@@ -357,7 +357,7 @@ function drive(dt) {
     const bounce = hitPerson ? 0 : CAR_BOUNCE; // (a car doesn't bounce off somebody: it just stops)
     vx = vx * keep - nX * bounce; vy = vy * keep - nY * bounce;
     // (the heavier car hits the harder: VEHICLE_STATS strength, traffic.js)
-    carCamKick(c, hitPerson ? impact * 0.4 : impact); // (the view shaken: car-camera.js)
+    carCamKick(c, hitPerson ? impact * 0.4 : impact); // (felt in the controller: car-camera.js)
     if (impact > 1e-3 && !hitPerson) carWoundToward(c, nX / impact, nY / impact, crashDamage(impact), sp, ahx, ahy); // (the part of it that hit: damage.js)
     if (bodyHit && impact > 1e-3 && typeof carEjectNote === 'function') carEjectNote(c, impact, nX / impact, nY / impact); // (into a wall nose first: car-eject.js)
     if (typeof carCrashSound === 'function') carCrashSound(c, impact, hitPerson ? 'body' : 'wall', nX / impact, nY / impact); // (car-shots.js)
@@ -458,7 +458,7 @@ function loop(t,fromTimer=false,draw=true) {
   else if (mode === 'ferry') stepFerryRide(dt);
   if(!skateStepped){stepBody(dt);stepRoof();}stepElImpact(elStart,T-dt,T);
   if (dream) { stepDream(dt); if (draw) renderView(dt); if (!fromTimer) { audioTick(dt); requestAnimationFrame(loop); } return; }
-  stepTraffic(dt, T); stepTrafficFlow(dt); // (traffic-flow.js)
+  stepTraffic(dt, T); stepCarHitsYou(dt); stepTrafficFlow(dt); // (car-hits-you.js, traffic-flow.js)
   stepRace(dt); // (a night street race under way, and its rivals: street-races.js)
   stepGhosts(); // (your best runs, recorded and played back: ghosts.js)
   stepStuntJumps(); // (off a stunt ramp, and down again: stunt-jumps.js)
@@ -530,7 +530,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepTransitAnnouncements();
   if(draw)renderView(dt);
   if(!fromTimer){audioTick(dt); stepChopperSound(dt); stepFighterSound(dt);}
-  if(!fromTimer&&draw){const ms=performance.now()-workStart;dynResSample(ms,realDt);stepAutoDetail(ms,realDt);} // (how long the world took: dynamic-resolution.js, auto-detail.js)
+  if(!fromTimer&&draw){const ms=performance.now()-workStart;dynResSample(ms,realDt);stepAutoDetail(ms,realDt);profileFrame(ms);} // (how long the world took: dynamic-resolution.js, auto-detail.js)
   if(!fromTimer)requestAnimationFrame(loop);
 }
 // the view from wherever the camera is this frame (behind the car, the plane, the board; the TV at the football; or your
@@ -541,18 +541,17 @@ function renderView(dt) {
   const previous=mapRenderPosition;mapRenderPosition=mapPlayerLocation();
   try{return renderCameraView(dt);}finally{mapRenderPosition=previous;}
 }
-// at the wheel (car-camera.js): the view widened with speed and shaken by kerbs and crashes; on the bumper, from there
+// at the wheel (car-camera.js): the view widened with speed; on the bumper, from there
 function renderCameraView(dt) {
   stepCarCam(dt); stepCarRumble(dt); // (and the controller's rumble: car-rumble.js)
   if (!carViewOn()) { bumperOn = false; return renderViewFrom(dt); }
-  const saved = [px, py, a, pitch], baseFOV = FOV, [sp, sy] = carCamShake();
+  const saved = [px, py, a, pitch], baseFOV = FOV;
   bumperOn = bumperCamOn();
   try {
-    FOV += calmFx() ? 0 : carCam.fov; pitch += sp; carCam.tip = sp; carCam.jit = sy;
+    FOV += calmFx() ? 0 : carCam.fov;
     if (bumperOn) [px, py] = bumperCamSpot(me, a);
-    if (!third) a += sy; // (behind the car, chaseCam adds it)
     renderViewFrom(dt);
-  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.jit = carCam.tip = 0; bumperOn = false; }
+  } finally { [px, py, a, pitch] = saved; FOV = baseFOV; carCam.tip = 0; bumperOn = false; }
 }
 function renderViewFrom(dt) {
   if (mode === 'air') { // from behind it, or from its cockpit; then put the real position back
@@ -609,7 +608,7 @@ function chaseCam(dt) {
   const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
   let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
   if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
-  return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim) + carCam.jit];
+  return [cx - bx * back - by * side, cy - by * back + bx * side, camYaw + Math.atan2(-side, back + CARCAM.aim)];
 }
 function stepTaxiCamera(dt) {
   px = me.ex; py = me.ey;

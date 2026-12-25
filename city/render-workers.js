@@ -299,8 +299,8 @@ function gridFinish(f, mine) {
 // while this thread puts together and shows the picture before it, whose city they've just finished. More frames, each
 // shown one frame later.
 // All of a picture has to be seen from the place its city was painted from. So render() is taken back there (gridLagged)
-// from the moment the city's done until the frame's out (gridLagDone), and so is the car you're driving, or it would
-// shake against the road. Everybody else is where they are now, which is a frame further on: nobody can tell.
+// from the moment the city's done until the frame's out (gridLagDone), and so are the cars near you, or they'd
+// slide about over the road and the light their lamps throw on it. Everybody else is where they are now, a frame further on: nobody can tell.
 const GRID_LAG_MODES = new Set(['walk', 'roof', 'elplat', 'drive', 'taxi', 'room']); // (not riding in, sailing or flying anything else that's drawn around you)
 const GRID_LAG_JUMP = 1.5, GRID_LAG_OLD = 250; // units you can move and ms that can pass before the city painted ahead is no use
 const gridLagCan = () => settings.overlap === true && GRID.live > 0 && gridCan() && !dream && !freecam && !cleanShot && !skateView && !chute && GRID_LAG_MODES.has(mode) && (mode !== 'room' || !!GRID.room) && BG === gridShared.BG && ZB === gridShared.ZB;
@@ -309,6 +309,9 @@ const gridLagFits = j => j.buf === gridShared && j.mode === mode && (mode !== 'r
 const gridCam = () => [px, py, a, pitch, dx, dy, eye, tf, hor, projX, projY];
 // where the numbers about your car (where it is, which way it's facing, how it's leaning) differ from the ones in `was`: put those in, and hand back what they were
 function gridCarTo(car, was) { const now = {}; for (const k in was) if (typeof was[k] === 'number' && car[k] !== was[k]) { now[k] = car[k]; car[k] = was[k]; } return now; }
+// the other cars close enough to see it on, and where each one is
+const GRID_CARS_NEAR = 6;
+const gridCarsNear = () => mode === 'room' ? [] : cars.filter(c => c !== me && Math.abs(rel(c.ex - px)) < GRID_CARS_NEAR && Math.abs(rel(c.ey - py)) < GRID_CARS_NEAR).map(c => [c, { x: c.x, y: c.y, ex: c.ex, ey: c.ey, hx: c.hx, hy: c.hy, laneYaw: c.laneYaw }]);
 // a grid for the picture being put together, so the workers can have the shared one meanwhile
 function gridLagOwn() {
   const s = GRID;
@@ -318,7 +321,7 @@ function gridLagOwn() {
 }
 function gridLagSend() {
   const { live, yaw, fy, exact } = SMOOTH, f = gridNext(), m = gridSend(f);
-  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, pieces: mode === 'room' ? GRID_PIECES.now : null, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, smooth: { live, yaw, fy, exact } };
+  GRID.job = { f, v: m.v, lights: [carGlow, carGlowBox, sirenGlow], buf: gridShared, at: performance.now(), mode, room, def: room?.def, pieces: mode === 'room' ? GRID_PIECES.now : null, me, chase: chaseOn, bumper: bumperOn, cam: gridCam(), car: me && { ...me }, near: gridCarsNear(), smooth: { live, yaw, fy, exact } };
 }
 // the city painted ahead, `j`, finished off and made this frame's; and the next one begun. False if a worker let it down
 function gridLagged(j) {
@@ -332,6 +335,7 @@ function gridLagged(j) {
   gridLagSend();
   [px, py, a, pitch, dx, dy, eye, tf, hor, projX, projY] = j.cam; Object.assign(SMOOTH, j.smooth);
   if (me && j.car) { s.back.car = me; s.back.was = gridCarTo(me, j.car); }
+  s.back.near = j.near.map(([c, was]) => [c, gridCarTo(c, was)]);
   return s.split = s.lagging = true;
 }
 // the frame's out: back to where you really are. (The horizon and so on stay the shown picture's: that's what you're aiming at)
@@ -340,6 +344,7 @@ function gridLagDone() {
   GRID.back = null;
   [px, py, , pitch, , , eye] = b.cam; a = b.exact; dx = Math.cos(a); dy = Math.sin(a);
   if (b.car) Object.assign(b.car, b.was);
+  for (const [c, was] of b.near) Object.assign(c, was);
 }
 // what's been painted ahead isn't wanted. No more of it's begun, and what has been is waited for, or it would turn up in the next
 function gridDrop() {

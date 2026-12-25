@@ -136,7 +136,7 @@ const pachinkoMachine = (x, y, k, fy) => {
     const part = leisurePart(vx, vy, fy, 0);
     part(0, -.06, .25, .24, 0, 1.9, chrome); // the cabinet (it stops short of the front, which the panels fill)
     part(0, .19, .22, .01, .98, 1.62, face);
-    part(0, .2, .25, .06, 1.66, 1.88, crown);
+    part(0, .2, .254, .06, 1.66, 1.88, crown); // (a hair wider than the cabinet, or their sides flicker)
     if (Math.hypot(vx, vy) > 7) return;
     for (const e of [-1, 1]) part(e * .235, .2, .015, .035, .98, 1.66, chrome, .008); // the door's frame
     part(0, .2, .25, .035, .94, .98, chrome, .008);
@@ -247,7 +247,8 @@ const SHOTENGAI_ROOMS = {
     props: r => {
       const p = [];
       for (let x = 2; x <= 12; x += 0.85) p.push({ ...pachinkoMachine(x, 1.5, Math.round(x * 3), 1), busy: chance(0.55) });
-      for (let x = 2.4; x <= 10.4; x += 0.85) { p.push({ ...pachinkoMachine(x, 4.9, Math.round(x * 5), -1), busy: chance(0.5) }, { ...pachinkoMachine(x, 5.45, Math.round(x * 7), 1), busy: chance(0.5) }); }
+      for (let x = 2.4; x <= 10.4; x += 0.85) { // (back to back: each is .6 deep, so .6 apart, or their sides flicker)
+        p.push({ ...pachinkoMachine(x, 4.9, Math.round(x * 5), -1), busy: chance(0.5) }, { ...pachinkoMachine(x, 5.5, Math.round(x * 7), 1), busy: chance(0.5) }); }
       for (const s of p.slice()) { // a stool at every machine (you walk past them; sit, and you're at the machine), somebody on some
         p.push({ ...STOOL(s.cx, s.cy + s.fy * 0.6, RED, 0.45), walk: true, fx: 0, fy: -s.fy });
         if (s.busy) p.push({ ...sitting(s.cx, s.cy + s.fy * 0.6, shirt(), 0.45), face: [0, -s.fy] });

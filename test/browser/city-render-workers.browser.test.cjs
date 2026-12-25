@@ -21,6 +21,7 @@ async function open(workers=2){
   settings.detail='ultra';settings.overlap=false;applySettings();paused=false;room=me=null;mode='walk';T=26;env(0);
   window.wait=ms=>new Promise(r=>setTimeout(r,ms));
   if(workers){GRID.late=20000;gridStart(workers);while(GRID.live<workers&&!GRID.off)await wait(50);for(let i=0;i<6;i++){T+=.02;env(0);render(0);await wait(150);}}
+  carLightsGather=()=>{}; // (each case sets the light pools itself)
   window.still=null; // (for what the sprites work out afresh every frame, for the ground in the next)
   // draws what's in front of you once on this thread and once wholly on the workers: how many cells differ, and the first few
   const split=gridCity,take=gridTake,keys=['CH','COL','BG','ZB','FL','LAMPL','NOGLOW'],now=()=>({CH,COL,BG,ZB,FL,LAMPL,NOGLOW});

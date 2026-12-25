@@ -232,6 +232,7 @@ function devBody() {
   }
   devEl.acts = [];
   const act = (label, fn, extra = '') => { devEl.acts.push(fn); return btn(devEl.acts.length - 1, label, extra); };
+  if (devTab === 'speed') return profileDev(act); // (profiler.js)
   if (devTab === 'camera') return `<div class="bar">${act('Freecam: ' + (freecam ? 'on' : 'off'), () => { toggleFreecam(); closeDev(); }, `role="switch" aria-checked="${!!freecam}"`)}</div>
     <p class="note">Fly through walls with the world frozen. Toggle off to continue from the camera’s location.</p>
     <p class="note">WASD move &middot; mouse/arrows look &middot; E/Q up/down &middot; Shift faster</p>`;
@@ -255,7 +256,7 @@ function devBody() {
     <div class="grp">spawn a car of yours (beside you)</div><div class="bar">${Object.keys(CAR_MODELS).map(m => act(ITEMS[m].name, () => { devFree(); const l = laneNear(px, py); spawnOwnedCar(m, l.x, l.y, l.hx, l.hy); say(`Your ${ITEMS[m].name} is parked beside you.`, 2); })).join('')}</div>`;
 }
 function renderDev(keepFocus) {
-  const tabs = [['places', 'Places'], ['items', 'Items'], ['money', 'Money'], ['time', 'Time & weather'], ['camera', 'Camera'], ['other', 'Other']];
+  const tabs = [['places', 'Places'], ['items', 'Items'], ['money', 'Money'], ['time', 'Time & weather'], ['camera', 'Camera'], ['speed', 'Speed'], ['other', 'Other']];
   devEl.querySelector('.panel').innerHTML = `<h1>Dev tools</h1><p class="sub">F2 or Esc to close &middot; type to search</p>
     <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${devTab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}<span style="flex:1"></span><button class="tab" data-close>close</button></div>
     ${devTab === 'places' || devTab === 'items' ? `<input class="search" type="search" placeholder="search ${devTab}..." value="${devFilter.replace(/"/g, '&quot;')}" autocomplete="off">` : ''}
@@ -265,6 +266,7 @@ function renderDev(keepFocus) {
 }
 function openDev() {
   if(wanted.busted)return;
+  if (PROFILER.on) { profileStop(); devTab = 'speed'; } // (recording: this is how you stop it)
   if (!devEl) {
     devEl = menuEl('dev', 1000, '<div class="panel" role="dialog" aria-label="Dev tools"></div>');
     const st = document.createElement('style'); st.textContent = DEV_CSS; document.head.appendChild(st);

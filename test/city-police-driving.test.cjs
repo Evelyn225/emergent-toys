@@ -17,7 +17,8 @@ function street() {
 test('cruisers accelerate progressively and cap both dispatch and close pursuit at 72km/h', () => {
   const ev=street();
   const result=JSON.parse(ev(`JSON.stringify((()=>{
-    cop.dest=[62,73];wanted.seen=false;let maxAccel=0,maxSpeed=0;
+    cop.dest=[62,73];wanted.seen=false;me.x=me.ex=px=45;me.y=me.ey=py=79; // (out of its way: it can't drive through you)
+    let maxAccel=0,maxSpeed=0;
     for(let k=0;k<130;k++){const old=cop.v;stepTraffic(.05,T+=.05,true);maxAccel=Math.max(maxAccel,(cop.v-old)/.05);maxSpeed=Math.max(maxSpeed,cop.v);}
     return {maxAccel,maxSpeed};
   })())`));

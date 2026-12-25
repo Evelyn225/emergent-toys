@@ -13,7 +13,7 @@ const EV_HANDLING = { amb: VEHICLE_STATS.amb, fire: VEHICLE_STATS.fire, police: 
 function nearStationVehicle(r = .5) {
   if (mode !== 'walk') return null;
   let best = null, bd = r;
-  for (const b of SERVICES) if (!b.out) { const d = Math.hypot(rel(b.x - px), rel(b.y - py)); if (d < bd) { bd = d; best = b; } }
+  for (const b of SERVICES) if (!b.out || b.real && !b.real.wrecked && b.real.fireT == null) { const at = b.real || b, d = Math.hypot(rel(at.x - px), rel(at.y - py)); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 // one stopped at a call that you could take, in reach
@@ -41,8 +41,9 @@ function driveOff(c, line) {
 function takeEmergencyVehicle() {
   const b = nearStationVehicle();
   if (b) {
+    const real = b.real, c = real || addCar({ kind: b.kind, body: EV_BODY[b.kind], x: b.x, y: b.y, hx: -1, hy: 0 });
+    if (real) { c.bay = b.real = b.parked = null; c.loose = false; c.yawV = 0; } // (one you've run into: as it stands, station-bays.js)
     b.out = true;
-    const c = addCar({ kind: b.kind, body: EV_BODY[b.kind], x: b.x, y: b.y, hx: -1, hy: 0 });
     makeEvYours(c, b); c.ex = c.x; c.ey = c.y;
     driveOff(c, b.kind === 'police' ? 'The keys are in it. Of course they are.' : b.kind === 'fire' ? 'You climb into the cab.' : 'You climb in. The keys are in it.');
     return true;

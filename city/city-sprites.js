@@ -275,20 +275,17 @@ function citySpritesDraw() {
   bridgeSprites();
   elSprites();
   emergencySprites();
-  carGlowReset(); sirenReset();
   for (const m of cars) {
     if ((m.player || m.rider) && !chaseOn) continue; // first person: you're inside it
     if (m.patrol && !playerCar(m) && netCopCarNear(m)) continue; // (another player's chase is right here: theirs is drawn, not yours too, net.js)
     const [vx, vy] = R(m.ex, m.ey), steering = !playerCar(m) && !m.parked && m.laneYaw != null;
     const hx = steering ? Math.cos(m.laneYaw) : m.hx, hy = steering ? Math.sin(m.laneYaw) : m.hy;
     if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
-    if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) sirenAdd(m, vx, vy, hx, hy);
-    carGlowAdd(m, vx, vy, hx, hy);
-    if (inView(vx, vy, 0.6)) drawVehicle(m, vx, vy, hx, hy); // (its siren lights the street even when it's out of sight)
+    if (inView(vx, vy, 0.6)) drawVehicle(m, vx, vy, hx, hy); // (what its lights throw on the road: vehicle-parts.js carLightsGather)
   }
   for (const b of SERVICES) if (!b.out) { // parked out front of its station, ready to go
     const [vx, vy] = R(b.x, b.y);
-    if (Math.hypot(vx, vy) < vis) drawVehicle(b.parked || (b.parked = { kind: b.kind, body: EV_BODY[b.kind], ev: true, state: 'home', v: 0 }), vx, vy, -1, 0);
+    if (Math.hypot(vx, vy) < vis) drawVehicle(bayCar(b), vx, vy, -1, 0); // (station-bays.js)
   }
   for (const m of fairFolk) if(!m.hidden) { // the crowd at the fair (fair.js)
     const [vx, vy] = R(m.x, m.y);
