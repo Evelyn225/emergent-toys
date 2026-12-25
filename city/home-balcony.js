@@ -1,5 +1,7 @@
 // French doors connect the room's metre coordinates to a balcony in the actual city, on its east facade.
 // Outdoors uses roof mode: the normal world renderer, weather, actors, sound and falling physics all apply.
+// only a home of your own has its balcony out there: a friend's, and the one on the floor that isn't there, stay in the room
+const homeBalconyOutside = () => !dream && room?.kind === 'bellehome' && owned.homes.includes(homeRecord());
 const homeBalconyActive = () => mode === 'roof' && room?.kind === 'bellehome' && !!room.balconyWorld;
 function enterHomeBalcony() {
   const home = homeRecord(), b = homeBalconyBounds(home);
@@ -33,7 +35,7 @@ function leaveHomeBalcony(walked) {
 }
 function stepHomeBalcony(moveX = 0) {
   if (dream) return; // (the balcony's locked)
-  if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= HOME_FRENCH_DOOR.wall && py >= 3 && py < 17) enterHomeBalcony();
+  if (mode === 'room' && homeBalconyOutside() && px >= HOME_FRENCH_DOOR.wall && py >= 3 && py < 17) enterHomeBalcony();
   else if (moveX < 0 && homeBalconyActive() && px < room.balconyWorld.x0 + 1e-4) leaveHomeBalcony(true);
 }
 function homeBalconyFree(x, y) {

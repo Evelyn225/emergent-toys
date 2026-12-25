@@ -26,7 +26,7 @@ function homeBalconyDoorCells(out, b) {
   return cells;
 }
 function homeBalconyViewThrough() {
-  if (dream || freecam || room?.kind !== 'bellehome') return;
+  if (freecam || !homeBalconyOutside()) return;
   const out = mode === 'room'; if (!out && !homeBalconyActive()) return;
   const b = out ? homeBalconyBounds(homeRecord()) : room.balconyWorld; if (!b || Math.abs(out ? px - 10 : rel(px - b.x0)) > 40) return;
   const cells = homeBalconyDoorCells(out, b); if (!cells.length) return;

@@ -60,3 +60,19 @@ test('the room shows through the doorway from outside, the real city from inside
   for (const k of ['inward', 'outward']) { assert.ok(r[k].changed > 200, `${k} ${JSON.stringify(r[k])}`); assert.ok(r[k].xs[0] > 0 && r[k].xs[1] < r[k].cols - 1, 'it stays within the doorway'); assert.ok(r[k].same, 'and leaves you as you were'); }
   assert.ok(r.inward.dark < r.inward.changed * .2, 'no black hole where the room is'); assert.equal(r.away.changed, 0); assert.ok(r.put);
 }));
+
+test("a friend's balcony holds you, and one that's locked stays shut: neither is out in your city", () => fixture(async p => {
+  const r = await p.evaluate(() => {
+    const h = owned.homes.at(-1), cell = [h.cell % N, Math.floor(h.cell / N)], cell0 = CITY.cell, out = [];
+    owned.homes.length = 0;
+    for (const extra of [{}, { extra: {} }]) {
+      enterRoom('bellehome', { guestHome: JSON.parse(JSON.stringify(h)), cell, ret: [100, 100, 0], ...extra }, ROOM_DEFS.bellehome.entry);
+      if (extra.extra) room.def = { ...room.def, block: x => x > 19.05 };
+      px = 17.5; py = 12.5; a = 0; pitch = 0; render(0); const calls = CITY.wall; let city = 0; CITY.wall = (...q) => { city++; return calls(...q); }; render(0); CITY.wall = calls;
+      for (let i = 0; i < 60; i++) { move(.06, 0); stepRoof(); }
+      out.push([mode, px > 20, city]);
+    }
+    return out;
+  });
+  assert.deepEqual(r, [['room', true, 0], ['room', false, 0]]);
+}));
