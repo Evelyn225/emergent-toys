@@ -201,13 +201,14 @@ function pickLock(sh) {
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
     if (!ok) { jammed.set(sh, T + 120); return say('The pick snaps in the lock. It\'s jammed now.', 3); }
-    if (crime('burglary') !== 'cop') { /* (somebody may have seen you go in: crime() queues their call) */ }
+    const camera = shopCameraOn(sh); breakInSeen(camera); // (store-cameras.js)
     const kind = sh.kind === SHOP_APTS ? lobbyKind(cell[0], cell[1]) : ROOM_FOR[sh.word] || 'store';
-    enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
+    enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, camera, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
     px = room.W / 2; py = room.H - 1.6;
     room.props = room.props.filter(p => !p.fig || p.guard !== undefined || p.still && !p.cutout); // nobody here (but the night guards, and the mannequins and the shop cat; the cardboard film star's put away for the night: in the dark he'd pass for a person)
-    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A red light starts blinking.', 4); }
-    else say('The lock gives. Inside, it\'s dark and quiet.', 3);
+    const silent = Math.random() < 0.35;
+    if (silent && camera) reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); else if (silent) ringStore(room, 12 + CALL_RESPONSE.burglary, 'burglary');
+    say((silent ? 'The lock gives. A light starts blinking on the alarm.' : 'The lock gives. Inside, it\'s dark and quiet.') + (camera ? ' There\'s a camera on you.' : ' No camera on you: be gone before anybody comes and nobody will know.'), 5);
   });
 }
 // in a shop you've broken into: E at the counter empties the till (a night's takings: a lot), G takes something off the
@@ -218,7 +219,8 @@ const nearVault = () => mode === 'room' && room.burgled && (room.kind === 'bank'
 function raiseAlarm(bank) {
   if (room.alarm) return;
   room.alarm = true;
-  addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
+  if (room.camera === false && !wanted.stars) ringStore(room, CALL_RESPONSE[bank ? 'bankjob' : 'alarm'], bank ? 'bankjob' : 'alarm'); // (all they know is that the alarm's going: store-cameras.js)
+  else addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
   if (actx) { const at = actx.currentTime; for (let k = 0; k < 24; k++) tone(at + k * 0.11, k & 1 ? 1800 : 2400, 0.09, 0.05, 'square'); } // the bell
 }
 function emptyTill() {
@@ -251,6 +253,7 @@ function grabStock() {
 // G and L
 function crimeKey(code) {
   if (code === 'KeyG') {
+    if (takeParcel()) return; // (packages.js)
     if (mode === 'room' && room.kind === 'grandhotelheist') {
       const painting = hotelHeistPaintingNear();
       return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
@@ -268,11 +271,11 @@ function crimeKey(code) {
 function crimePrompt() {
   if (mode === 'room' && room.kind === 'grandhotelheist') return grandHotelPrompt();
   if (mode === 'room' && room.burgled && room.kind === 'museum') return museumPrompt() + (nearExit() ? '   E: leave' : '');
-  if (mode === 'room' && room.burgled) return (room.alarm ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
+  if (mode === 'room' && room.burgled) return (room.alarm || storeCallFor(room) ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
   const vm = nearMachine(), use = vm ? `E: ${VENDING[vm.kind].title.toLowerCase()}   ` : ''; // (a machine right here still works: say so)
   const np=netPickTarget();if(np)return use+`G: pick ${np.name}'s pocket`; // (another player: net.js)
   const target=pickTarget();if(target)return use+(target.dead?'G: search pockets':'G: pick their pocket');
   const sh = lockTarget();
   if (!sh || !nightTime()) return '';
-  return use + ((jammed.get(sh) || 0) > T ? "The lock's jammed." : `${sh.word}: closed   L: pick the lock`);
+  return use + ((jammed.get(sh) || 0) > T ? "The lock's jammed." : `${sh.word} (${cameraNote(sh)}): closed   L: pick the lock${!vm && cameraTarget() ? `   E: ${fmt$(cameraPrice(sh))} to have the camera cut` : ''}`);
 }

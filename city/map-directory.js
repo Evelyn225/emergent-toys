@@ -238,8 +238,8 @@ function navigationBearing(t) {
 let navCompassBottom=0;
 function drawNavigationCompass(top,high=top,clearOf=Infinity) {
   navCompassBottom=0;
-  const targets=navigationTargets();if(!targets.length)return 0;
-  const indoor=mode==='room',height=indoor?FS+12:FS*3+20;
+  const targets=navigationTargets(),pips=netPipTargets();if(!targets.length&&!pips.length)return 0; // (pips: the other players, net-pips.js)
+  const indoor=mode==='room',row=pips.length?readFS()+6:0,lines=indoor?targets.length?FS+12:6:FS*(targets.length?3:2)+(targets.length?20:14),height=lines+row;
   const barAt=t=>{const bar=TOUCH?touchBarBox():null;return bar&&t<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;};
   const width_=r=>Math.min(420*uiScale(),r-16);
   // up top: centred, or nudged right of centre to clear the text, as long as it stays left of the minimap
@@ -249,9 +249,6 @@ function drawNavigationCompass(top,high=top,clearOf=Infinity) {
   const right=barAt(top),width=up?w:width_(right),left=up?upLeft:(right-width)/2,cx=left+width/2,y=top+4;
   const range=Math.PI/2,scale=(width/2-14)/range;
   const first=targets.find(t=>t.radius&&t.distance<t.radius*10)||targets[0];
-  const distance=first.routed?mapRouteDistance():first.distance;
-  const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
-  const suffix=` · ${mapMetres(distance)}`;let name=first.name;
   g.save();g.font=FS+'px monospace';g.textBaseline='top';
   g.fillStyle='rgba(0,0,0,.72)';g.fillRect(left,y,width,height);
   g.beginPath();g.rect(left+4,y,width-8,height);g.clip();
@@ -270,8 +267,21 @@ function drawNavigationCompass(top,high=top,clearOf=Infinity) {
       else {g.moveTo(x,y+FS+7);g.lineTo(x-4,y+FS+12);g.lineTo(x,y+FS+17);g.lineTo(x+4,y+FS+12);}
       g.closePath();g.fill();
     }
+    for(const pip of [...pips].reverse()) { // round, so they don't read as somewhere you've been told to go
+      const turn=navigationBearing(pip),x=cx+clamp(turn,-range,range)*scale,r=Math.max(3,FS*.24);
+      g.globalAlpha=pip.gone?.45:Math.abs(turn)>range?.7:1;
+      g.fillStyle='#000';g.beginPath();g.arc(x,y+FS+12,r+1.5,0,Math.PI*2);g.fill();
+      g.fillStyle=pip.color;g.beginPath();g.arc(x,y+FS+12,r,0,Math.PI*2);g.fill();
+    }
+    g.globalAlpha=1;
     g.fillStyle='#fff';g.fillRect(cx-1,y+FS+1,2,5);
   }
+  if(row)drawNetPipRow(pips,cx,y+lines,width-16);
+  if(!first){g.restore();navCompassBottom=y+height;return up?0:height+8;}
+  g.font=FS+'px monospace';
+  const distance=first.routed?mapRouteDistance():first.distance;
+  const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
+  const suffix=` · ${mapMetres(distance)}`;let name=first.name;
   while(name.length>1&&g.measureText(prefix+name+suffix).width>width-20)name=name.slice(0,-2).trimEnd()+'…';
   const label=prefix+name+suffix;
   g.fillStyle=first.color;g.fillText(label,cx-g.measureText(label).width/2,y+(indoor?6:FS*2+14));g.restore();

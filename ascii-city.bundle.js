@@ -2352,9 +2352,10 @@ function figHitPart(P, o, d, exit = false) {
 const figRaster = (body, view, S = 1) => figRasterAt(body, view / FIG_VIEWS * Math.PI * 2, null, S);
 function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const W = FIG_W * S, H = FIG_H * S;
-  // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled
+  // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled.
+  // Not of somebody sat down: they're in among furniture drawn to the screen's own cells, and looked blocky against it
   let base = null, baseOwner = null, baseNear = null;
-  if (S > 1 && body.face) { // (kept with the body: the same at every size, whatever the look on their face)
+  if (S > 1 && body.face && !body.sat) { // (kept with the body: the same at every size, whatever the look on their face)
     const kept = body.bases || (body.bases = new Map()); let b = kept.get(th);
     if (!b) { b = { owner: new Int16Array(FIG_W * FIG_H), near: new Float32Array(FIG_W * FIG_H) }; b.spr = figRasterAt(body, th, b.near, 1, b.owner); if (kept.size > 15) kept.clear(); kept.set(th, b); }
     base = b.spr; baseOwner = b.owner; baseNear = b.near;
@@ -2446,7 +2447,7 @@ function figSprite(look, view, key, S = 1) {
   }
   const bid = look.shape + '|' + key;
   let body = figCache.get(bid);
-  if (!body) figCache.set(bid, body = look.build ? look.build(key) : figBody(look, key)); // (an animal brings its own)
+  if (!body) figCache.set(bid, body = look.build ? look.build(key) : figBody(look, key)); body.sat ??= !look.build && /^sit/.test(key); // (an animal brings its own)
   // Seated limbs project in front of their chair. Keep their actual surface depth,
   // rather than clipping the whole person at the billboard through their hips.
   const near = /^sit/.test(key) ? new Float32Array(FIG_W * FIG_H * S * S) : null;
@@ -2624,9 +2625,13 @@ function figSample(spr, pu, pz, su, sz, head = null) {
 // sprites serve whoever's coming toward you)
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
+const FIG_STOOL_NEAR = 3.4; // sprite pixels: a stool's cushion reaches this far out from its middle
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
   if (dream && mode !== 'room' && !dreamDrawing) return; // (nobody about: bad-sleep-ui.js)
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
+  // on a stool their seat and thighs hide the cushion's near side, which would otherwise poke through them; their
+  // shins, below it, stay behind its post and foot ring
+  const seatPx = /^sit/.test(pose) && stoolUnder(px + rx, py + ry) ? +(/\d+$/.exec(pose)?.[0] || 0) : 0;
   let spr, head = null;
   const sprite = dz => {
     if (!spr) {
@@ -2634,7 +2639,10 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
       let S = !plain && rowsPer >= FIG_FINE_AT ? Math.min(FIG_FINE_MAX, Math.floor(rowsPer)) : 1;
       // Hysteresis keeps tiny camera steps from swapping the head's detail tier.
       const prev=hold?.figRequestedS;
-      if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
+      if (seatPx && !plain) { // on a stool: as fine as the stool they're on, whose edges are the screen's own cells
+        const want = clamp(Math.round(rowsPer - .1), 1, FIG_FINE_MAX);
+        S = prev && Math.abs(rowsPer - .1 - prev) < .65 ? prev : want;
+      } else if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
       if(hold)hold.figRequestedS=S;
       const view=figView(rx,ry,fx,fy,hold);
       spr = figSprite(look, view, pose, S);
@@ -2655,7 +2663,7 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
     const s = sprite(dz), S = s.S || 1, W = FIG_W * S, H = FIG_H * S;
     const c = Math.floor((u / unit + FIG_W / 2) * S), r = H - 1 - Math.floor(z / unit * S);
     if (c < 0 || c >= W || r < 0 || r >= H || !s[r * W + c] || !s.near) return 0;
-    return -s.near[r * W + c] * unit * (dx * rx + dy * ry) / Math.max(.001, Math.hypot(rx, ry));
+    return -(s.near[r * W + c] + (seatPx && z / unit >= seatPx - 1 ? FIG_STOOL_NEAR : 0)) * unit * (dx * rx + dy * ry) / Math.max(.001, Math.hypot(rx, ry));
   } : null;
   drawNoGlow = 1; // (a person or an animal: never a light, for the bloom)
   try { drawShape(rx, ry, z0, FIG_W / 2 * unit, FIG_H * unit, (i, u, z, du, dz, L) => {
@@ -6632,7 +6640,8 @@ function pickCarType(r = Math.random()) {
 // Intersections are addressed by their base cell (x, y multiples of 8).
 const CYCLE = 16, HALF = CYCLE / 2, GREEN_T = HALF - 2;
 const signalled = (x, y) => degree(x >> 3, y >> 3) >= 3;
-const phase = (x, y, t) => mod(t + hash(worldCoord(x), worldCoord(y), 9) * CYCLE, CYCLE);
+let lightShift = 0; // (s: in multiplayer everyone's lights change together: net.js)
+const phase = (x, y, t) => mod(t + lightShift + hash(worldCoord(x), worldCoord(y), 9) * CYCLE, CYCLE);
 const light = (x, y, vert, t) => {
   if (!signalled(x, y)) return 'G';
   const p = phase(x, y, t) - (vert ? 0 : HALF); return p >= 0 && p < GREEN_T ? 'G' : p >= GREEN_T && p < GREEN_T + 1 ? 'Y' : 'R';
@@ -7361,7 +7370,13 @@ function stepBacking(c, dt) {
 // extra room left behind you so there's space to pull out round you
 const BLOCKED = { wait: 1.5, junction: 1.2, centre: 0.5, gap: 0.25 };
 let walkStill = 0, walkAt = null;
+// how it goes round them: seen this far off, it drifts across over this stretch (cells from its bumper), as a driver
+// does, instead of driving up to it, braking and stepping sideways. (side: how fast across at a standstill and how much
+// more with speed, at most; push: how quickly that builds up; pace: how fast it goes by with little room to spare)
+const SWERVE = { look: 3.4, from: 2.5, to: 0.45, next: 1.5, side: [0.16, 0.34, 0.5], push: 1.3, pace: 1.05 };
+const swerveNear = [];
 function stepTraffic(dt, t, everywhere = false) {
+  const walkers = typeof sharedStreet === 'object' ? sharedStreet.walkers : []; // (the other players on foot: net-street.js)
   trafficStep++;
   // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
   walkStill = mode === 'walk' && walkAt && Math.hypot(rel(px - walkAt[0]), rel(py - walkAt[1])) < 0.02 ? walkStill + dt : 0;
@@ -7389,11 +7404,12 @@ function stepTraffic(dt, t, everywhere = false) {
   // (which runs off-centre) the band is wider: it waits for the car in front to get properly out of the way, and
   // cars coming up behind it see it even though it isn't square in their lane
   const cross = (c, o) => Math.abs(c.hx * o.hy - c.hy * o.hx);
-  const band = (c, o) => code(c) || code(o) ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
+  // (one that's partway out round something, or turning round, is in front across the whole lane: no creeping up beside it)
+  const band = (c, o) => code(c) || code(o) || o.uturn || o.goingRound && o.hx === c.hx && o.hy === c.hy ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
   // (cars queue on their lane points: a car partway round a junction's arc keeps its place in the lanes' logic, so the
   // arcs can't box a junction in; what's drawn, and what you and the people round it bump into, is on the arc)
-  const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (0.55 - 0.13 * cross(c, o));
-  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
+  const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (Math.max(0.55, carFootprint(c)[0] + carFootprint(o)[0] + 0.03) - 0.13 * cross(c, o)); // (a van or a pickup needs more than a car)
+  const evs = cars.filter(code), live = c => !(c.street && !c.street.mine) && !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
   for (const c of cars) {
     c.blk = null; let best = Infinity;
     if (!live(c)) continue;
@@ -7430,6 +7446,7 @@ function stepTraffic(dt, t, everywhere = false) {
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
     // (and stopping for you, in your car or on foot, room left to pull out round you)
     if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4 - BLOCKED.gap);
+    for (const w of walkers) room_ = Math.min(room_, ahead(c, w.x, w.y, 0.2) - 0.4 - BLOCKED.gap); // (and for the other players on foot: net-street.js)
     for (const o of c.near) if (playerCar(o) && o !== c) room_ = Math.min(room_, laneAhead(c, o.ex, o.ey, 0.2) - 0.55 - BLOCKED.gap);
     // somebody coming the other way out over the middle, getting round something on their side: wait for them
     for (const o of c.near) if (o !== c && o.roundBlock && o.off < -BLOCKED.centre && o.hx === -c.hx && o.hy === -c.hy) room_ = Math.min(room_, ahead(c, o.ex, o.ey, 0.3) - 0.6);
@@ -7487,20 +7504,27 @@ function stepTraffic(dt, t, everywhere = false) {
     if (!taxi && !code(c)) {
       const [chl, chw] = carFootprint(c);
       let nearest = Infinity, nearLen = 0;
-      const blockers = c.near.filter(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait))
-        .map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
+      const inTheWay = o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait);
+      const seen = c.near.filter(inTheWay), needs = [];
+      if (c.v > 0.3) for (const o of nearby(carGrid, c.ex + c.hx * 2.6, c.ey + c.hy * 2.6, swerveNear)) if (inTheWay(o) && !seen.includes(o)) seen.push(o);
+      const blockers = seen.map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
       if (mode === 'walk' && walkStill > BLOCKED.wait) blockers.push({ x: px, y: py, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
+      for (const w of walkers) if (w.still > BLOCKED.wait) blockers.push({ x: w.x, y: w.y, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
       for (const o of blockers) {
         const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
         const [ol, ow] = o.fp, cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
         const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + o.pad;
-        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
+        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > SWERVE.look + length) continue; // (not in the way)
         if (o.car && line < al + length + BLOCKED.junction && light(nx, ny, vert, t) !== 'G') continue; // (sat at the lights: a queue)
-        nearest = al; nearLen = length; gapAhead = al - length - chl;
         const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
-        passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
-        if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
-        else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
+        needs.push({ al, length, outOk, inOk, off: outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0 });
+      }
+      needs.sort((p, q) => p.al - q.al);
+      if (needs.length) {
+        const n = needs[0], gap = n.al - n.length - chl; nearest = n.al; nearLen = n.length; gapAhead = gap; passOff = n.off;
+        for (const q of needs) if (q.al < n.al + SWERVE.next && Math.sign(q.off) === Math.sign(passOff) && Math.abs(q.off) > Math.abs(passOff)) passOff = q.off; // (another just past it: round the pair of them in one go, not in and out)
+        if (!n.outOk && !n.inOk) passWait = gap - 0.06; // (no way round: queue behind it)
+        else if (Math.abs(c.off - passOff) > 0.03 && Math.abs(c.off) < Math.abs(passOff) && gap > -0.02) passWait = gap - 0.06; // (still pulling out)
       }
       // out over the middle of the road: only if nothing's coming the other way for as long as it takes to get by
       if (passOff < -BLOCKED.centre && c.off > -BLOCKED.centre) {
@@ -7511,13 +7535,14 @@ function stepTraffic(dt, t, everywhere = false) {
         })(queuePoint(o)))) { passOff = 0; passWait = Math.min(passWait, Math.max(0, nearest - nearLen - chl - 0.06)); }
       }
     }
-    const passing = passOff !== 0;
+    const passing = passOff !== 0, drift = passing ? clamp((SWERVE.from - gapAhead) / (SWERVE.from - SWERVE.to), 0, 1) : 0;
+    c.goingRound = passing;
     c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
     // sat behind it a few seconds and still no way by (something else in the way too, a lane blocked right across,
     // the other side never clear): turn round and go back the way it came, backing up first if it's too close to swing
     // round. Can't do either: it waits
     const atLight = line < 1.5 && light(nx, ny, vert, t) !== 'G';
-    c.stuckT = gapAhead < Infinity && c.v < 0.05 && !atLight ? (c.stuckT || 0) + dt : 0;
+    c.stuckT = gapAhead < Infinity && c.v < 0.05 ? (c.stuckT || 0) + (atLight ? 0 : dt) : 0; // (a red light only holds the count: started again each time, a short green would never be long enough)
     if (c.stuckT > UTURN.wait) {
       c.stuckT = 0;
       if (gapAhead >= UTURN.room) { if (uturnClear(c, line)) { c.uturn = uturnFrom(c); continue; } }
@@ -7552,7 +7577,7 @@ function stepTraffic(dt, t, everywhere = false) {
     else if (pull || yields || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
-    else if (passing) offTarget = passOff;
+    else if (passing) { offTarget = passOff * drift * drift * (3 - 2 * drift); if (Math.sign(c.off) === Math.sign(passOff) && Math.abs(c.off) > Math.abs(offTarget) && Math.abs(c.off) <= Math.abs(passOff)) offTarget = c.off; } // (out already, round the one before: it stays out)
     // coming back in from out over the line (an overtake given up near a junction, say): not on top of whoever's beside you
     if (!code(c) && c.off < -0.1 && offTarget > c.off && c.near.some(o => o !== c && !o.parked && o.hx === c.hx && o.hy === c.hy && o.off > -0.3 && (([qx, qy]) => {
       const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy;
@@ -7560,16 +7585,17 @@ function stepTraffic(dt, t, everywhere = false) {
     })(queuePoint(o)))) offTarget = c.off;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
     const sway = c.rush ? 1.6 : yields ? 1.1 : 0.6; // (a rushing cab swings out and back smartly)
-    if (taxi) {
-      const lateralSpeed = Math.min(0.4, c.v * 0.3 + 0.08), error = offTarget - c.off;
-      const desired = clamp(error * 3, -lateralSpeed, lateralSpeed);
-      c.offV = (c.offV || 0) + clamp(desired - (c.offV || 0), -0.6 * dt, 0.6 * dt);
+    if (taxi || !code(c) && !c.rush && !yields && !pull) { // (steered across, not slid: it builds up, and eases off as it gets there)
+      const lateralSpeed = taxi ? Math.min(0.4, c.v * 0.3 + 0.08) : Math.min(SWERVE.side[2], c.v * SWERVE.side[1] + SWERVE.side[0]), error = offTarget - c.off;
+      const desired = clamp(error * 3, -lateralSpeed, lateralSpeed), push = taxi ? 0.6 : SWERVE.push;
+      c.offV = (c.offV || 0) + clamp(desired - (c.offV || 0), -push * dt, push * dt);
       const shift = c.offV * dt;
       if (shift * error >= 0 && Math.abs(shift) >= Math.abs(error)) { c.off = offTarget; c.offV = 0; }
       else c.off += shift;
-    } else c.off += clamp(offTarget - c.off, -sway * dt, sway * dt);
+    } else { c.off += clamp(offTarget - c.off, -sway * dt, sway * dt); c.offV = 0; }
     if (yields) room_ = Math.min(room_, 0.35); // (eases off, but doesn't stop dead in front of you)
-    else if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
+    else if (pull) room_ = 0; // (stopped)
+    else if (!taxi && !code(c) && !c.rush && (passing && gapAhead < SWERVE.from || Math.abs(c.off - offTarget) > 0.05)) room_ = Math.min(room_, SWERVE.pace / 2.5); // (going round something, or coming back in: easing off, not stopping)
     if (c.state === 'scene' || c.waitingCrew) room_ = 0;
     // taxi business: pull up for a hail, wait for a destination, stop on arrival
     if (c.hail) { const d = Math.hypot(rel(px - c.x), rel(py - c.y)); if (d < 1) room_ = 0; if (d > 6) c.hail = false; }
@@ -7624,9 +7650,11 @@ function selfTest(steps = 9000) {
   for (let k = 0; k < steps; k++) {
     const before = cars.map(c => c.hx + ',' + c.hy);
     stepTraffic(0.02, T += 0.02, true);
+    if (typeof stepCityFires === 'function') stepCityFires(0.02); // (or a fire somebody's called in never goes out, and its engine never leaves)
     cars.forEach((c, i) => {
       if (before[i] !== c.hx + ',' + c.hy) turns++;
-      const s = c.v < 0.01 ? (still.get(c) || 0) + 0.02 : 0; still.set(c, s); worst = Math.max(worst, s);
+      const s = c.v < 0.01 && c.state !== 'scene' ? (still.get(c) || 0) + 0.02 : 0; still.set(c, s); // (a crew at work isn't stuck)
+      worst = Math.max(worst, s);
     });
     fillGrid(carGrid, cars, 'ex', 'ey');
     for (const c of cars) for (const o of nearby(carGrid, c.ex, c.ey, nearPeople))
@@ -7701,7 +7729,7 @@ function trafficSlickUnder(c) {
   if (typeof oilAt === 'function' && OIL.length && oilAt(c.x, c.y) > TRAFFIC_SLIP.oil) return 'oil';
   return '';
 }
-const trafficSlipper = c => !c.loose && !c.parked && !c.player && !c.remote && !c.racer && !c.pursuit && !c.merging && !c.wrecked && !c.hidden && !c.towed && !c.pit && !c.waitingCrew && !playerCar(c);
+const trafficSlipper = c => !c.street && !c.loose && !c.parked && !c.player && !c.remote && !c.racer && !c.pursuit && !c.merging && !c.wrecked && !c.hidden && !c.towed && !c.pit && !c.waitingCrew && !playerCar(c);
 // how slippery the road is at (x, y) for a wet slip: 0 (dry, or grippy enough) to 1 (the worst it gets)
 function trafficWetSlip(x, y) {
   if (typeof roadTraction !== 'function') return 0;
@@ -8074,6 +8102,40 @@ function loadWounds(o) {
   const num = (x, lo, hi) => clamp(Number(x) || 0, lo, hi), bits = (x, max) => (Number(x) | 0) & max;
   return { front: num(o.front, 0, 1e3), radiator: !!o.radiator, toe: num(o.toe, -WOUND.toeMax, WOUND.toeMax), mirrors: bits(o.mirrors, 3),
     hang: bits(o.hang, 3), bumpers: bits(o.bumpers, 3), hubs: bits(o.hubs, 15), drag: 0 };
+}
+// ===== the camera behind you, and a wall in its way (the car: main.js chaseCam; a board: skate.js; boats and swans).
+// It mustn't go through the wall, so how near it has to be is a hard limit. On its own that made it jump: a corner coming
+// between it and you puts the wall suddenly much closer. So it also feels to either side of itself, and starts coming in
+// before the corner gets there; and it goes back out slowly.
+const CAMWALL = { feel: [.06, .13, .22, .36, .55, .75], fade: .9, inRate: 14, outRate: 2.2 }; // (feel: radians to each side; fade: where a wall stops mattering)
+// how far back it can go, up to most: blocked(d) says if it would be in a wall d back. To the millimetre, not the step
+function camClear(blocked, most, step = .04) {
+  let clear = 0;
+  for (let d = Math.min(step, most); ; d = Math.min(d + step, most)) {
+    if (blocked(d)) {
+      let wall = d; for (let k = 0; k < 6; k++) { const mid = (clear + wall) / 2; if (blocked(mid)) wall = mid; else clear = mid; }
+      return clear;
+    }
+    clear = d; if (d >= most) return most;
+  }
+}
+// where it would like to be, with what's to either side in mind: clearAt(yaw) is camClear that way
+function camFeel(clearAt, yaw, most, hard) {
+  let soft = hard;
+  for (const off of CAMWALL.feel) for (const s of [-1, 1]) { const d = clearAt(yaw + off * s); soft = Math.min(soft, d + (most - d) * off / CAMWALL.fade); }
+  return soft;
+}
+// from where it is, one frame toward soft, never past hard (from: null to go straight there)
+function camEase(from, soft, hard, dt) {
+  if (from == null) return Math.min(soft, hard);
+  return Math.min(hard, from + (soft - from) * (1 - Math.exp(-(soft < from ? CAMWALL.inRate : CAMWALL.outRate) * dt)));
+}
+const camBoat = { back: null, t: -9 }; // (a boat's and a swan's camera)
+function camBoatBack(x, y, yaw, most, least, dt) {
+  const clearAt = way => camClear(d => map[idx(Math.floor(x - Math.cos(way) * d), Math.floor(y - Math.sin(way) * d))], most);
+  const hard = clearAt(yaw), soft = camFeel(clearAt, yaw, most, hard);
+  camBoat.back = camEase(T - camBoat.t > .5 ? null : camBoat.back, soft, hard, dt); camBoat.t = T;
+  return Math.max(least, camBoat.back);
 }
 // ===== the camera at the wheel (DRIVING_PLAN.md #11). Three views, V going round them at the wheel: behind the car
 // (the chase cam), the driver's seat, and down on the front bumper (in the back of a cab, V still only swaps the first
@@ -9782,6 +9844,8 @@ function respawnPerson(p) {
 }
 function stepPeople(dt, t, everywhere = false) {
   for (const p of people) {
+    if (typeof streetHeldBy === 'function' && (streetHeldBy(p) || streetClears(p))) continue; // (moved by another player's game, or making way for theirs: net-street.js)
+    if (p.streetOff) p.streetOff = false;
     if (p.dead) continue; // (lying where they fell: gun.js sees to them)
     if (!everywhere && !p.follow && !simulated(p.x, p.y)) continue;
     if (!everywhere && !p.follow && !(p.talk > 0)) {
@@ -10816,7 +10880,7 @@ function audioMix(s) {
     if (k === 'aquarium') { out.waves = 0.22; out.city = 0.02; } // the tanks' pumps and bubblers, like the sea far off
     if (k === 'islandhome'||k==='islandshelter'||s.wilderness) { out.waves=.3;out.city=out.night=out.crowd=0;out.birds=.12*s.day*(1-.65*s.rain);out.wind=.06; }
     if(s.record)out[s.record.song]=.7*s.record.gain;
-    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7; // (a tape; the radio's a stream: car-radio.js)
+    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7*(s.boomboxVolume??1); // (a tape; the radio's a stream: car-radio.js)
     return out;
   }
   const d = AUDIO_DISTRICT[s.district] || AUDIO_DISTRICT.midtown;
@@ -10843,7 +10907,7 @@ function audioMix(s) {
   // Use the botanical garden's nature recording, including after dark. Apply
   // this after event beds so a distant city fireworks show cannot restore crowds.
   if(s.wilderness){out.city=out.crowd=out.night=out.pachinko=out.arcade=0;out.birds=(.25+.75*s.day)*(1-.65*s.rain);}
-  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7; // your boombox, playing whichever tape's in (the radio: car-radio.js)
+  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7 * (s.boomboxVolume ?? 1); // your boombox, playing whichever tape's in (the radio: car-radio.js)
   out.board = s.skating ? 0.3 + 0.4 * clamp(s.skating, 0, 1.3) : 0; // wheels on asphalt, louder the faster they roll (skating: speed / cruising top)
   out.engine = s.mode === 'air' ? 0.35 + 0.55 * clamp(s.throttle || 0, 0, 1) : s.mode === 'drive' ? 0.35 + 0.65 * clamp(Math.abs(s.speed) / 2.5, 0, 1) : s.mode === 'taxi' ? 0.25 + 0.3 * clamp(s.speed / 2, 0, 1) : s.mode === 'sea' ? 0.25 + 0.5 * clamp(Math.abs(s.speed) / 1.5, 0, 1) : 0;
   if(s.mode==='ferry') {
@@ -11204,7 +11268,7 @@ const BOOMBOX_RADIO_GENRES = [['jazz', 'Jazz'], ['hiphop', 'Hip hop'], ['rock', 
 const BOOMBOX_SONGS = [...BOOMBOX_TAPES, ...BOOMBOX_RADIO_GENRES.map(([tag]) => 'radio:' + tag)];
 const SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music',
   ...Object.fromEntries(BOOMBOX_RADIO_GENRES.map(([tag, name]) => ['radio:' + tag, `Radio: ${name}`])) };
-// B with the boombox playing: on to the next tape, in order
+// on to the next tape or station, in order (B tapped, with the boombox in your hand: radio-wheel.js)
 function nextSong() { fx.song = BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(fx.song) + 1) % BOOMBOX_SONGS.length]; return SONG_NAMES[fx.song]; }
 let cigTip = 0; // how hot the cigarette tip is (a drag heats it)
 const heldItem = () => inv[held] || null;
@@ -13614,6 +13678,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
+                 parcel: { stars: 1, name: 'stealing a parcel' }, harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
                  accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
@@ -13793,7 +13858,7 @@ function roomPoliceSees(c) {
   return true;
 }
 // seconds until the police come in through the door after you (0: not coming, or already in)
-const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : 0;
+const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : !wanted.stars && mode === 'room' && storeCallFor(room) ? Math.max(0, storeCallFor(room).due - T) : 0; // (rung in, with nobody's name on it: store-cameras.js)
 function roomSearchLead(dt) {
   if (mode !== 'room') { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
   if (!wanted.stars) { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
@@ -14305,6 +14370,7 @@ function carArrest(k, dt) {
 
 // ---- every frame
 function stepCrime(dt) {
+  if (typeof stepStoreCalls === 'function') stepStoreCalls(); // (a break-in nobody's on camera for: store-cameras.js)
   for (const c of footCops) stepDown(c, dt); // (an officer a car's knocked down: up again in a few seconds)
   for (let k = reports.length - 1; k >= 0; k--) { // calls coming in
     const r = reports[k];
@@ -14424,7 +14490,7 @@ function trafficFar(c) { // off to the other side of town
 }
 function stepTrafficFlow(dt) {
   const F = TRAFFIC; if (!worldReady || mode === 'room' || dream || (F.t -= dt) > 0) return;
-  F.t = F.every;
+  F.t = F.every; if (streetClearCars()) return; // (on somebody else's street: net-street.js)
   const fresh = !F.at || mode !== 'air' && near(px, py, ...F.at) > 20; F.at = [px, py]; // (just got here: off a train, out of bed, or the game's only now started)
   let want = 0; const bx = Math.floor(px / 8), by = Math.floor(py / 8), n = F.r / 8;
   for (let y = Math.max(0, by - n); y <= Math.min(NB - 1, by + n); y++) for (let x = Math.max(0, bx - n); x <= Math.min(NB - 1, bx + n); x++)
@@ -14483,6 +14549,7 @@ function newsEvent(kind, x = px, y = py, extra = {}) {
   const where = placeTitle(x, y), same = noto.log.find(e => e.kind === kind && e.day === dayNum && e.where === where);
   if (same) same.n++; else noto.log.unshift({ kind, day: dayNum, where, n: 1, ...extra });
   if (noto.log.length > 40) noto.log.length = 40;
+  if (extra.anon) return; // (nobody knows it was you: store-cameras.js)
   noto.level = Math.min(100, noto.level + (NOTO_SLIP[kind] ?? NOTO_GUN[kind] ?? (CRIMES[kind] ? NOTO_BY_STARS[Math.min(3, CRIMES[kind].stars)] : NOTO_EVENT[kind] || 0)));
 }
 // a new look: knocks it down (each kind once a day: a second haircut doesn't fool anybody twice). What it did, for the
@@ -14550,6 +14617,8 @@ const NEWS = {
   murder: (w, n) => n > 1 ? `${inWords(n)} people shot dead in ${w} in one day. Police describe the suspect as armed, and the day as long.` : `A pedestrian was shot dead in ${w}. Police say the suspect is armed, and that this is the main thing to know about them.`,
   roadkill: (w, n) => n > 1 ? `${inWords(n)} pedestrians killed by the same car in ${w}. Police say the driver did not stop, any of the times.` : `A pedestrian was killed by a speeding car in ${w}. The driver did not stop. Police would like a word, and then several more.`,
   shotdown: (w, n) => n > 1 ? `${inWords(n)} people shot in ${w} in one day, all of them treated and released. Police call it a feud; the hospital calls it Tuesday.` : `A person was shot in ${w} and taken to hospital, where they are said to be furious. Police are looking for whoever did it.`, // (multiplayer: net.js)
+  parcel: (w, n) => n > 1 ? `Several parcels have gone missing from outside apartments in ${w}. The courier says they were delivered.` : `A parcel was taken from outside an apartment in ${w}. The courier says it was delivered.`,
+  harass: w => `Residents of ${w} report being kissed by a stranger. Police describe the reviews as mixed to poor.`,
   accomplice: w => `A passenger fled when police stopped a car in ${w}. Officers would like to know who they were, and why they ran.`, // (multiplayer: net.js)
   copkill: (w, n) => n > 1 ? `${inWords(n)} police officers killed in ${w}. Every officer in the city is now looking for the same person.` : `A police officer was killed in ${w}. The department has canceled all leave, and most of its patience.`,
   // the football (league.js): a match you were at, the cup final, the champions, a thrashing
@@ -18849,7 +18918,7 @@ const NET_POSES = /^(stand|walk|run|sit|crouch|ride|push|aim|wave|skateair|dance
 // them (riding, guns, hooks, police) get a flag each as they land, off until they've been tried. Everyone in a room
 // needs the same set, so the set is part of netBuildId(). (?netfeatures=a,b sets exactly that list, and
 // ?netfeatures=none switches them all off, for trying things out: net.js)
-const NET_FEATURES = { chat: true, clock: true, tags: true, cars: true, paint: true, guns: true, hooks: true, police: true, balls: true, gifts: true };
+const NET_FEATURES = { chat: true, clock: true, tags: true, cars: true, paint: true, guns: true, hooks: true, police: true, balls: true, gifts: true, street: true };
 const netFeatureKey = () => Object.keys(NET_FEATURES).filter(k => NET_FEATURES[k]).join(',');
 // everything multiplayer, while you're in a room (on: true) and not
 const net = { peaceful: false, shots: [], on: false, code: '', name: '', selfId: '', status: '', peers: new Map(), chat: [], clockOwner: true, sendT: 0, clockT: 0, lastBolt: null, ph: 0 };
@@ -18904,9 +18973,10 @@ function netCheckTick(d) {
   if (!NET_MODES.includes(d.mode) || typeof d.rk !== 'string' || d.rk.length > 80) return null;
   const pose = typeof d.pose === 'string' && NET_POSES.test(d.pose) ? d.pose : 'stand';
   const out = { t: d.t, x: d.x, y: d.y, z: clamp(d.z, -5, 200), a: d.a, mode: d.mode, rk: d.rk, pose, held: typeof d.held === 'string' ? d.held.slice(0, 24) : '', stars: clamp(d.stars | 0, 0, 5) };
+  if (d.street) out.street = netCheckStreet(d.street); // (whose street they're on: net-street.js)
   if (d.loc && netNum(d.loc.x) && netNum(d.loc.y)) out.loc = { x: worldCoord(d.loc.x), y: worldCoord(d.loc.y), inside: !!d.loc.inside };
   if (d.veh && typeof d.veh === 'object' && typeof d.veh.kind === 'string' && d.veh.kind.length < 16 && netNum(d.veh.body))
-    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, sk: d.veh.sk === 1 || d.veh.sk === 2 ? d.veh.sk : 0, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
+    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, sk: d.veh.sk === 1 || d.veh.sk === 2 ? d.veh.sk : 0, radio: Number.isInteger(d.veh.radio) && d.veh.radio >= 0 && d.veh.radio < RADIO_GENRES.length ? d.veh.radio : -1, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
   if(['cigarette','joint','pipe'].includes(d.smoking))out.smoking=d.smoking;
   if(netNum(d.heldUses))out.heldUses=clamp(d.heldUses,0,999);
   if (Array.isArray(d.cops)) out.cops = netCheckCops(d.cops);
@@ -18947,7 +19017,7 @@ function netCheckLook(l) {
 }
 function netCheckClock(d) {
   if (!d || !netNum(d.tod) || !netNum(d.dayNum) || typeof d.weather !== 'string' || !WEATHER_NEXT[d.weather]) return null;
-  return { tod: mod(d.tod, 24), dayNum: Math.max(0, d.dayNum | 0), weather: d.weather, seasonShift: mod(d.seasonShift | 0, 4) };
+  return { tod: mod(d.tod, 24), dayNum: Math.max(0, d.dayNum | 0), weather: d.weather, seasonShift: mod(d.seasonShift | 0, 4), ...(netNum(d.lights) ? { lights: mod(d.lights, 16) } : {}) };
 }
 
 // ---- police: the ones after a wanted player, as that player's game has them (car: a cruiser in pursuit; foot: an officer
@@ -20670,6 +20740,7 @@ function wetGround(g, lamp = 0, i = 0) {
   return C(WET, Math.min(14, lw + lamp * 0.35));
 }
 // puddles (FL 2) and open water (FL 3) mirror whatever is above them, about the base of the nearest wall in that column
+const REFLECT_FADE=.3; // of the screen's height
 function reflect() {
   for (let x = 0; x < cols; x++) {
     const b = BASE[x];
@@ -20679,22 +20750,28 @@ function reflect() {
       const s = 2 * b - r - 1 + (f >= 3 ? Math.round(Math.sin(r * 1.7 + T * 3) * 0.6) : 0), j = s * cols + x; // water ripples
       const lamp = f === 2 ? LAMPL[i] : 0; // a puddle under a streetlamp holds its light as well as the reflection
       const source=s>=0&&s<rows&&FL[j]===0,depth=ZB[i];
+      // what a puddle mirrors runs off the top of the picture as you look down at it or walk up to it: the reflection
+      // fades out over the last of it, rather than stopping at a line
+      const q=clamp((s+.5)/(rows*REFLECT_FADE),0,1),shown=q*q*(3-2*q);
       if(f===2){
         // Modern facades and figures use solid background cells. Reflect those
         // colours too; text-only reflections made fresh hose puddles look matte.
         const reflectsBackground=source&&BG[j]!==NONE&&ZBG[j]>=depth;
         const reflectsGlyph=source&&CH[j]&&CH[j]!==' '&&ZB[j]>=depth;
         const slope=Math.max(0,(r-hor+.5)/projY),grazing=1-slope/Math.sqrt(1+slope*slope);
-        BG[i]=reflectsBackground?hazeTint(wetGround(BG[i],lamp*.4,i),BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
+        if(reflectsBackground){
+          const wet_=wetGround(BG[i],lamp*.4+lamp*.6*(1-shown),i),strength=(.24+.32*grazing)*shown;
+          BG[i]=strength>.02?hazeTint(wet_,BG[j],strength):wet_;
+        }else BG[i]=wetGround(BG[i],lamp,i);
         if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
           const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
           if(rip>.2)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,5+day*5+lamp*.3)),.15+.3*rip); // (the sky caught faintly on the crest: see-through, the reflection still there under it)
         }
-        if(reflectsGlyph){
-          const lv=(COL[j]&15)*.55;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
+        if(reflectsGlyph&&shown>.12){
+          const lv=(COL[j]&15)*.55*shown;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
         }else set(i,' ',0);
-      }else if(source&&CH[j]!==' '&&ZB[j]>=ZB[i]){
-        const lv=(COL[j]&15)*.55;
+      }else if(source&&CH[j]!==' '&&ZB[j]>=ZB[i]&&shown>.12){
+        const lv=(COL[j]&15)*.55*shown;
         CH[i]=CH[j];COL[i]=f===4?C(CYAN,lv>4?6:3):C(COL[j]>>4,lv);
       }
     }
@@ -23772,6 +23849,7 @@ function citySpritesDraw() {
   drawCourier();
   drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
   drawSpeedCams(); // (speed-camera-ui.js)
+  drawStoreCameras(); // (store-cameras.js)
   drawStuntRamps(); // (stunt-ui.js)
   drawMuseumRoof();
   drawRoofPolice();
@@ -23898,7 +23976,7 @@ function citySpritesDraw() {
       drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, dx / d, dy / d, streetLook(m), m.help ? (d < 0.13 ? 'crouch' : walkPose(m, 'run')) : m.ph % 1 < 0.4 ? 'gasp' : 'stand');
     } else {
       const facing = m.follow ? m.last : m.facing || m.last;
-      drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, facing[0], facing[1], streetLook(m), m.hailing ? 'wave' : walkPose(m), { hold: m });
+      drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, facing[0], facing[1], streetLook(m), m.hailing ? 'wave' : m.streetPose === STREET_POSE.stare ? 'gasp' : walkPose(m, m.streetPose === STREET_POSE.run ? 'run' : 'walk'), { hold: m });
     }
     if (walkingDog(m)) { // the dog, and the lead from the walker's hand to its collar
       const d = dogOf(m), [vx, vy] = R(d.x, d.y), [hx, hy] = R(m.x, m.y), s = d.small ? 0.7 : 1;
@@ -29207,7 +29285,7 @@ ROOM_DEFS.skate = { grid: boxRoom(12, 9), light: 0.85, floor: 'concrete', ceil: 
   props: r => {
     const p = [...glassCase(3.3, 2.3, 1.4, 0.35, 1.05, caseGoods('skate', [YEL, RED, CYAN, WHITE, GREEN], false, 31), MAG), standing(3.3, 1.45, r.neon),
       quarterPipe(10.35, 3.2, 1.25), clothesRack(2.4, 6.6, 0.9, 32, [GRAY, RED, BLUE, GREEN, WHITE, ORANGE]), skateboard(7.8, 7.2), skateboard(9.6, 5.6, -0.9)];
-    const kid = (x, y, fx, fy) => figProp(x, y, figAnyone(shirt(), { hat: chance(0.5) ? 'cap' : 'beanie', top: pick(['tee', 'long', 'jacket']), bot: pick(['pants', 'shorts']) }), { face: [fx, fy] });
+    const kid = (x, y, fx, fy) => figProp(x, y, figAnyone(shirt(), { hat: chance(0.5) ? 'cap' : 'beanie', top: pick(['tee', 'long', 'jacket']), bot: pick(['pants', 'shorts']) }), { face: [fx, fy], noKiss: true });
     if (chance(0.7)) p.push(kid(8.6, 4.6, 1, -0.4)); // watching somebody's line
     if (chance(0.6)) p.push(kid(2.1, 4.6, -1, 0)); // trying on shoes
     if (chance(0.4)) p.push(kid(5, 3.2, 0, -1));
@@ -33986,8 +34064,7 @@ function stepBoat(dt) { // pedal and steer; the shore and the jetty stop you
 function swanCam(dt) {
   camYaw += (mod(a + look - camYaw + Math.PI, TAU) - Math.PI) * Math.min(1, dt * 3);
   const hx = Math.cos(camYaw), hy = Math.sin(camYaw);
-  let back = 0.38;
-  while (back > 0.15 && map[idx(Math.floor(px - hx * back), Math.floor(py - hy * back))]) back -= 0.03;
+  const back = camBoatBack(px, py, camYaw, .38, .15, dt);
   return [worldCoord(px - hx * back), worldCoord(py - hy * back), camYaw];
 }
 
@@ -35770,8 +35847,7 @@ function seaCam(dt, chase) {
   if (!chase) { const back = k.hl * (b.kind === 'sailboat' ? 0.8 : 0.45); camYaw = a+look; return [worldCoord(b.x - b.hx * back), worldCoord(b.y - b.hy * back), a+look]; }
   camYaw += (mod(a+look - camYaw + Math.PI, 2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
   const bx = Math.cos(camYaw), by = Math.sin(camYaw);
-  let back = 0.7 + k.hl * 1.6;
-  while (back > 0.3 && map[idx(Math.floor(b.x - bx * back), Math.floor(b.y - by * back))]) back -= 0.05;
+  const back = camBoatBack(b.x, b.y, camYaw, .7 + k.hl * 1.6, .3, dt);
   return [worldCoord(b.x - bx * back), worldCoord(b.y - by * back), camYaw];
 }
 const seaEye = () => { const k = BOAT_KINDS[sea.kind]; return chaseOn ? 0.22 + k.hl * 0.25 : k.fb + (sea.kind === 'cruiser' ? 0.25 : 0.16); }; // (the cruiser: up on the flybridge)
@@ -36565,6 +36641,7 @@ function render(dt,sceneOnly=false,mask=null) {
     blastOverlay(); // (a car going up: damage-fx.js)
     if (!cleanShot) {
       hud();
+      kissOverlay(); // (kiss.js)
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }
@@ -37806,7 +37883,8 @@ function promptText() {
   const shared = netCarPrompt() || netCraftPrompt(); // (another player's car, boat or aircraft: net.js)
   if (shared) return shared;
   if (c?.impound) return impoundPrompt(c); // (impound.js)
-  if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}`;
+  if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}${nearLooseEngine() === c ? `   J: ${looseHose === c ? 'stow' : 'take'} the hose` : ''}`;
+  if (looseHose && emergencyHoseReady()) return 'Hold Q / click: spray the hose';
   if (c && c.v < 0.6 && !c.ev) return c.body === TAXI ? 'E: get in the taxi   J: drive it (taxi shift)' : c.owned ? `E: get in your ${ITEMS[c.model].name}` : 'E: take this car';
   if (nearWalkedDog()) return 'E: pet the dog';
   if (nearAngler()) return 'E: talk to the angler';
@@ -38813,7 +38891,7 @@ function interact() {
     if (sh.islandCabin) return say('The door is around the front.',2);
     if (sh.stadium) return openStadiumTickets(); // (the Yards ground's turnstiles: stadium.js)
     if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'Staff only.', 'Nobody here needs you right now. Good.']));
-    if (!openAt(sh, tod)) return say(`Closed. Opens at ${sh.hours[0]}:00.`);
+    if (!openAt(sh, tod)) return cutCamera() || say(`Closed. Opens at ${sh.hours[0]}:00.`);
     const home = homeAt(sh), guest = netInviteAt(sh); // (a friend's place you've been invited to: net.js)
     if (guest && (!home || mapWaypoint?.id === 'invite:' + guest.from)) return netEnterAsGuest(guest);
     if (home) {
@@ -39363,9 +39441,25 @@ function emergencyUse(){
   }
   return false;
 }
-function emergencyHoseReady(){return !!(emergencyJob?.hose&&mode==='walk'&&!sleep&&!freecam&&!body.seat&&near(px,py,emergencyJob.car.x,emergencyJob.car.y)<3);}
+// The hose is off your shift's engine, or off one you've taken (looseHose: that engine). It's 30 m long either way.
+let looseHose=null;
+const hoseEngine=()=>emergencyJob?.hose?emergencyJob.car:looseHose;
+const hoseEngineOk=c=>!!c&&cars.includes(c)&&!c.wrecked&&!burning(c)&&!c.player&&Math.abs(c.v||0)<.3;
+function emergencyHoseReady(){const c=hoseEngine();return !!(c&&(c!==looseHose||hoseEngineOk(c))&&mode==='walk'&&!sleep&&!freecam&&!body.seat&&near(px,py,c.x,c.y)<3);}
+// a stolen fire engine you're stood beside
+function nearLooseEngine(){
+  if(mode!=='walk'||body.seat||emergencyJob?.kind==='fire')return null;
+  return cars.find(c=>c.kind==='fire'&&c.ev&&c.mine&&!c.remote&&c!==emergencyJob?.car&&hoseEngineOk(c)&&near(px,py,c.x,c.y)<.6)||null;
+}
+function looseHoseUse(){
+  const c=nearLooseEngine();if(!c)return false;
+  looseHose=looseHose===c?null:c;
+  say(looseHose?`Hose out. ${TOUCH?'Spray hose button':'Hold Q or click'} to spray.`:'Hose stowed.',4);return true;
+}
+function stepLooseHose(){if(looseHose&&!emergencyHoseReady()){const far=hoseEngineOk(looseHose)&&mode==='walk'&&near(px,py,looseHose.x,looseHose.y)>=3;looseHose=null;if(far)say('That\'s as far as the hose goes. It\'s back on the engine.',4);}}
 function stepEmergencyJob(dt){
   for(let k=medicalCalls.length-1;k>=0;k--)if(medicalCalls[k].out&&T-medicalCalls[k].outAt>30)medicalCalls.splice(k,1);
+  stepLooseHose();
   const j=emergencyJob;if(!j)return;
   if(wanted.busted||j.car.wrecked||burning(j.car)||needs.health<=0){endEmergencyShift('Shift interrupted');return;}
   if(j.call?.out){finishEmergencyCall();return;}
@@ -40199,9 +40293,9 @@ function drawHoseHeld(){
     if(u<1.2)return paint(edge>.68?YEL:GRAY,edge>.68?12:1);
     return paint(rib?GRAY:YEL,(rib?4:9)+(1-edge)*4-v*.3);
   });
-  const [art,col]=emergencyNozzlePicture,s=Math.max(9,Math.round(cv.height/90)),hsz=Math.max(12,Math.round(cv.height/65)),cx=cv.width*.72,hy=cv.height*.85;
+  const [art]=emergencyNozzlePicture,s=Math.max(9,Math.round(cv.height/90)),hsz=Math.max(12,Math.round(cv.height/65)),cx=cv.width*.72,hy=cv.height*.85;
   g.font=s+'px monospace';const w=g.measureText('M').width;
-  drawBehindHand(cx,hy,hsz,()=>artText(art,cx-art[0].length*w/2,hy-s*19,s,col));g.font=FS+'px monospace';
+  drawBehindHand(cx,hy,hsz,()=>drawSculpted(emergencyNozzlePicture,cx-art[0].length*w/2,hy-s*19,s));g.font=FS+'px monospace';
 }
 // ===== the airport on screen (where everything is: world.js). The ground: the runway with its edge and centre lines,
 // threshold stripes and numbers (09 at the west end, 27 at the east, the way a pilot coming in reads them), touchdown
@@ -41732,7 +41826,7 @@ function audioTick(dt) {
   const backshop = backshopHeard();
   const mix = audioMix({ backshop: backshop.gain, stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
     wilderness:worldReady&&!!wildIslandAt(...audioWorldPosition(mode,room,px,py)),ferryInside:mode==='ferry'&&ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46,ferryMoving:mode==='ferry'&&!ferryShip(ferryRide.id).stopped,
-    seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
+    seaDist: seaDist(px, py), boombox: fx.boombox, boomboxVolume: radioVolume() ** 1.5, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   if (dream) dreamMix(mix); // (bad-sleep-ui.js)
@@ -43202,7 +43296,7 @@ function buildPause() {
       </section>
       <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
-      ${slider('radioVolume', 'Car radio', 0, 1, 0.05)}
+      ${slider('radioVolume', 'Car radio and boombox', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
       </section>
       <section data-pause-section="view" hidden>
@@ -43353,12 +43447,13 @@ function openControls() {
           <b>I</b><span>Open your inventory and assign quick slots.</span>
           <b>Q / left mouse</b><span>Use what you’re holding.</span>
           <b>R</b><span>Reload the revolver.</span>
-          <b>B</b><span>Play the next boombox tape.</span>
-          <b>G</b><span>Pickpocket, shoplift or grab.</span>
-          <b>L</b><span>Pick a lock at night.</span>
+          <b>B</b><span>With the boombox: the next tape or station. Hold it for a wheel of them all.</span>
+          <b>G</b><span>Pickpocket, shoplift or grab. Also takes a parcel from outside a door.</span>
+          <b>L</b><span>Pick a lock at night. A shop with a camera knows it was you. You can pay to have it cut.</span>
           <b>Emergency shifts</b><span>Sign on at the hospital or fire station dispatch terminal. H: siren. E: get out to treat patients or take the hose. Hold Q / click: spray; J beside the engine: drive. Finish at dispatch or in the pause menu.</span>
           <b>J</b><span>Start taxi work or drive your assigned fire engine.</span>
           <b>N</b><span>Toggle sound.</span>
+          <b>K</b><span>Kiss whoever's in front of you. They may not like it.</span>
           <b>P</b><span>Pee.</span>
           <b>Esc</b><span>Pause. In this guide, go back to the pause menu.</span>
           <b>F12</b><span>Take a screenshot.</span>
@@ -45163,8 +45258,8 @@ function navigationBearing(t) {
 let navCompassBottom=0;
 function drawNavigationCompass(top,high=top,clearOf=Infinity) {
   navCompassBottom=0;
-  const targets=navigationTargets();if(!targets.length)return 0;
-  const indoor=mode==='room',height=indoor?FS+12:FS*3+20;
+  const targets=navigationTargets(),pips=netPipTargets();if(!targets.length&&!pips.length)return 0; // (pips: the other players, net-pips.js)
+  const indoor=mode==='room',row=pips.length?readFS()+6:0,lines=indoor?targets.length?FS+12:6:FS*(targets.length?3:2)+(targets.length?20:14),height=lines+row;
   const barAt=t=>{const bar=TOUCH?touchBarBox():null;return bar&&t<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;};
   const width_=r=>Math.min(420*uiScale(),r-16);
   // up top: centred, or nudged right of centre to clear the text, as long as it stays left of the minimap
@@ -45174,9 +45269,6 @@ function drawNavigationCompass(top,high=top,clearOf=Infinity) {
   const right=barAt(top),width=up?w:width_(right),left=up?upLeft:(right-width)/2,cx=left+width/2,y=top+4;
   const range=Math.PI/2,scale=(width/2-14)/range;
   const first=targets.find(t=>t.radius&&t.distance<t.radius*10)||targets[0];
-  const distance=first.routed?mapRouteDistance():first.distance;
-  const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
-  const suffix=` · ${mapMetres(distance)}`;let name=first.name;
   g.save();g.font=FS+'px monospace';g.textBaseline='top';
   g.fillStyle='rgba(0,0,0,.72)';g.fillRect(left,y,width,height);
   g.beginPath();g.rect(left+4,y,width-8,height);g.clip();
@@ -45195,8 +45287,21 @@ function drawNavigationCompass(top,high=top,clearOf=Infinity) {
       else {g.moveTo(x,y+FS+7);g.lineTo(x-4,y+FS+12);g.lineTo(x,y+FS+17);g.lineTo(x+4,y+FS+12);}
       g.closePath();g.fill();
     }
+    for(const pip of [...pips].reverse()) { // round, so they don't read as somewhere you've been told to go
+      const turn=navigationBearing(pip),x=cx+clamp(turn,-range,range)*scale,r=Math.max(3,FS*.24);
+      g.globalAlpha=pip.gone?.45:Math.abs(turn)>range?.7:1;
+      g.fillStyle='#000';g.beginPath();g.arc(x,y+FS+12,r+1.5,0,Math.PI*2);g.fill();
+      g.fillStyle=pip.color;g.beginPath();g.arc(x,y+FS+12,r,0,Math.PI*2);g.fill();
+    }
+    g.globalAlpha=1;
     g.fillStyle='#fff';g.fillRect(cx-1,y+FS+1,2,5);
   }
+  if(row)drawNetPipRow(pips,cx,y+lines,width-16);
+  if(!first){g.restore();navCompassBottom=y+height;return up?0:height+8;}
+  g.font=FS+'px monospace';
+  const distance=first.routed?mapRouteDistance():first.distance;
+  const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
+  const suffix=` · ${mapMetres(distance)}`;let name=first.name;
   while(name.length>1&&g.measureText(prefix+name+suffix).width>width-20)name=name.slice(0,-2).trimEnd()+'…';
   const label=prefix+name+suffix;
   g.fillStyle=first.color;g.fillText(label,cx-g.measureText(label).width/2,y+(indoor?6:FS*2+14));g.restore();
@@ -45792,15 +45897,22 @@ function artText(lines, x, y, size, colFn) {
   return w;
 }
 // the hand: a fist seen side-on, four fingers curled round the bottom of what it holds (a band each, knuckles to
-// the left), the arm running off to the right-hand edge of the screen. HAND_GRIP = the column under the item's middle.
-let HAND_ART = [
-  '  _________',
-  " (_________  '---",
-  '(__________',
-  '(__________',
-  ' (____________.---'];
-const HAND_GRIP = 6;
-const HAND_MASK_COLS = 18, handPixelCache = new Map();
+// the left), the back of it narrowing into the arm, which runs off to the right-hand edge of the screen. Solid, in
+// pixels the size of a held item's (held-raster.js): HAND_PX across a character, HAND_PY down one.
+// HAND_GRIP = the column under the item's middle; HAND_ROWS = how many of its characters' heights it takes.
+const HAND_GRIP = 6, HAND_ROWS = 5, HAND_PX = 2, HAND_PY = 4;
+const HAND_MASK_COLS = 18, HAND_FINGERS = [1.5, .5, 1, 2], handPixelCache = new Map();
+// how light the skin is (0: as it is; less: in shade) at column u, row v of the hand, or null off it
+function handShade(u, v) {
+  v += .5; // (up over the foot of what it's holding)
+  if (u >= 10) { // the back of the hand, then the arm
+    const t = Math.min(1, (u - 10) / 3), top = 1 + t * .5, f = (v - top) / (5 - t * .5 - top);
+    return f < 0 || f >= 1 ? null : f < .14 ? 0 : f < .68 ? u < 10.5 ? -2 : -1 : -3;
+  }
+  const k = Math.floor(v) - 1, f = v - 1 - k; if (k < 0 || k > 3) return null;
+  const tip = HAND_FINGERS[k] + (f < .25 || f >= .75 ? .5 : 0);
+  return u < tip ? null : f >= .75 ? k < 3 ? -6 : -4 : (f < .5 ? 0 : -1) - (u < tip + .5 ? 1 : 0); // (dark between two fingers)
+}
 function handGeometry(cx, size) {
   const font = g.font;
   g.font = size + 'px monospace';
@@ -45810,39 +45922,17 @@ function handGeometry(cx, size) {
   const reach = Math.max(HAND_MASK_COLS, Math.ceil((edgeX - x0) / w) + 1);
   return { w, x0, reach };
 }
-function handPixels(size, w) {
+function handPixels(size, w) { // its outline, for what's behind it: the top and bottom of it at each pixel across
   const key = size + '|' + w;
   if (handPixelCache.has(key)) return handPixelCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(HAND_MASK_COLS * w); canvas.height = Math.ceil((HAND_ART.length + 1) * size);
-  const ctx = canvas.getContext('2d');
-  ctx.font = size + 'px monospace'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
-  HAND_ART.forEach((line, r) => {
-    const text = line.endsWith('-') ? line.padEnd(HAND_MASK_COLS, '-') : line;
-    for (let c = 0; c < text.length; c++) if (text[c] !== ' ') ctx.fillText(text[c], c * w, r * size);
-  });
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const upper = new Float32Array(canvas.width).fill(NaN), lower = new Float32Array(canvas.width).fill(NaN);
-  let left = canvas.width, right = 0;
-  for (let x = 0; x < canvas.width; x++) for (let y = 0; y < canvas.height; y++) {
-    if (data[(y * canvas.width + x) * 4 + 3] < 64) continue;
-    if (!Number.isFinite(upper[x])) upper[x] = y;
-    lower[x] = y + 1; left = Math.min(left, x); right = Math.max(right, x);
+  const n = Math.ceil(HAND_MASK_COLS * w), upper = new Float32Array(n).fill(NaN), lower = new Float32Array(n).fill(NaN);
+  let left = n;
+  for (let x = 0; x < n; x++) for (let r = 0; r < HAND_ROWS * HAND_PY; r++) {
+    if (handShade((Math.floor(x / w * HAND_PX) + .01) / HAND_PX, (r + .01) / HAND_PY) === null) continue;
+    if (!Number.isFinite(upper[x])) upper[x] = r * size / HAND_PY;
+    lower[x] = (r + 1) * size / HAND_PY; left = Math.min(left, x);
   }
-  // Join character spacing along the arm so item pixels cannot leak between adjacent dashes.
-  for (let x = left; x <= right; x++) {
-    if (Number.isFinite(upper[x])) continue;
-    let next = x + 1;
-    while (next <= right && !Number.isFinite(upper[next])) next++;
-    const previous = x - 1;
-    for (let c = x; c < next; c++) {
-      const t = (c - previous) / (next - previous);
-      upper[c] = upper[previous] + (upper[next] - upper[previous]) * t;
-      lower[c] = lower[previous] + (lower[next] - lower[previous]) * t;
-    }
-    x = next - 1;
-  }
-  const pixels = { upper, lower, left, right };
+  const pixels = { upper, lower, left, right: n - 1, painted: '' };
   if (handPixelCache.size >= 6) handPixelCache.delete(handPixelCache.keys().next().value);
   handPixelCache.set(key, pixels);
   return pixels;
@@ -45867,10 +45957,20 @@ function drawBehindHand(cx, top, size, drawItem) {
   drawHand(cx, top, size);
 }
 function drawHand(cx, top, size) {
-  const { x0, reach } = handGeometry(cx, size);
-  g.font = size + 'px monospace';
-  const art = HAND_ART.map(line => line.endsWith('-') ? line.padEnd(reach, '-') : line);
-  artText(art, x0, top, size, c => c === '-' || c === "'" || c === '.' ? playerSkinColour(-2,11) : playerSkinColour(0,13));
+  const { w, x0, reach } = handGeometry(cx, size), hand = handPixels(size, w), skin = shade => PAL[playerSkinColour(shade, 11 + shade)];
+  const cell = (c, r) => handShade((c + .01) / HAND_PX, (r + .01) / HAND_PY), rows = HAND_ROWS * HAND_PY, wide = HAND_MASK_COLS * HAND_PX, pw = w / HAND_PX, ph = size / HAND_PY;
+  if (hand.painted !== skin(0) + skin(-3)) { // (painted once for each size and skin)
+    hand.painted = skin(0) + skin(-3); hand.canvas ??= document.createElement('canvas');
+    hand.canvas.width = Math.ceil(HAND_MASK_COLS * w); hand.canvas.height = Math.ceil(HAND_ROWS * size);
+    const c = hand.canvas.getContext('2d');
+    for (let k = 0; k < wide; k++) for (let r = 0; r < rows; r++) {
+      const shade = cell(k, r); if (shade === null) continue;
+      const x = Math.round(k * pw), y = Math.round(r * ph); c.fillStyle = skin(shade); c.fillRect(x, y, Math.round((k + 1) * pw) - x, Math.round((r + 1) * ph) - y);
+    }
+  }
+  g.drawImage(hand.canvas, x0, top);
+  const from = x0 + HAND_MASK_COLS * w - 1, to = x0 + reach * w; // (the rest of the arm, to the edge)
+  if (to > from) for (let r = 0; r < rows; r++) { const shade = cell(wide - 1, r); if (shade !== null) { g.fillStyle = skin(shade); g.fillRect(from, top + Math.round(r * ph), to - from, Math.round((r + 1) * ph) - Math.round(r * ph)); } }
 }
 // a run of characters along a straight line on screen (a string, a shaft), each one picked to follow its slope
 function charLine(x0, y0, x1, y1, w, size, col) {
@@ -45896,39 +45996,16 @@ function drawHeldBig() {
   } else {
     const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
-    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
+    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawOpenUmbrella(G.cx, G.hy + G.grip, G.u));
     else {
       g.save(); g.translate(G.cx, G.hy); g.rotate(G.angle); g.scale(G.sx, G.sy);
       drawBehindHand(0, 0, G.hsz, () => { if (picture) drawHeldDense(it, 0, 0, G.hsz, picture, G.s); });
       g.restore();
     }
-    if (it.id === 'yoyo') drawYoyo(G.cx - G.hsz * .2, G.hy + HAND_ART.length * G.hsz);
+    if (it.id === 'yoyo') drawYoyo(G.cx - G.hsz * .2, G.hy + HAND_ROWS * G.hsz);
   }
   handDrawn = { id: it.id, t: T };
   g.font = FS + 'px monospace';
-}
-// the umbrella open over you, seen from underneath: panels of fabric between ribs fanning out from the hub (just off
-// the top of the screen) to a scalloped rim that hangs lowest straight ahead, drips falling off the tips, and the
-// shaft running from your fist up to the hub. All characters.
-function drawCanopy(cx, grip, size, bob) {
-  const W = cv.width, H = cv.height, u = Math.max(14, H / 36), s = Math.round(u * 0.72); // (the world's own character size, like the items)
-  g.font = s + 'px monospace';
-  const w = g.measureText('M').width, ribs = 9, hubX = W * 0.56, off = bob * 0.4;
-  heldToolSegment({x:cx,y:grip},{x:hubX,y:-s},u*.12,u*.08,C(GRAY,13));
-  for (let c = 0; c * w < W + w; c++) {
-    const x = c * w, t = (x - W / 2) / (W * 0.62), seg = (t + 1) / 2 * ribs, k = Math.floor(seg), m = Math.abs(fract(seg) - 0.5);
-    const rim = H * (0.34 - t * t * 0.32) - (0.5 - m) * s * 1.4 + off; // scalloped: rises between the ribs
-    const rib = m > 0.45, ribCh = Math.abs(t) < 0.08 ? '|' : t < 0 ? '\\' : '/';
-    for (let y = 0; y < rim - s; y += s) {
-      if(rib){g.fillStyle=PAL[C(GRAY,8)];g.fillRect(x,y,w+.5,s+.5);continue;}
-      // each panel bellies down between its ribs: lighter in the middle and toward the rim (the light comes through)
-      const b = clamp((0.35 + 0.45 * Math.cos(m * Math.PI * 1.9)) * (0.55 + 0.45 * y / Math.max(rim, 1)) + (k & 1 ? 0.08 : 0), 0, 1);
-      g.fillStyle = PAL[C(k&1?BLUE:CYAN,4+b*7)]; g.fillRect(x, y, w + 0.5, s + 0.5); // the fabric itself: nothing shows through it
-
-    }
-    g.fillStyle = PAL[C(BLUE, 12)]; g.fillRect(x,rim-s,w+.5,s*.3); // the rim
-    if (rib && fract(T * 1.1 + c * 0.37) < 0.6) { g.fillStyle = PAL[C(CYAN, 12)]; g.fillRect(x+w*.4,rim+fract(T*1.1+c*.37)*H*.4,Math.max(1,w*.2),s*.5); } // drips gathering at the tips and falling
-  }
 }
 // a cigarette between your lips: filter, paper burning down as it's smoked (fx.smoke counts down), the ember glowing
 // brighter on a drag, smoke curling off it
@@ -46455,8 +46532,17 @@ function sculpt(W, H, fn) {
   return [cells.map(row => row.map(c => c ? c[0] : ' ').join('')), (ch, r, k) => cells[r][k] ? cells[r][k][1] : 0];
 }
 // Surface samples fill cells; only explicitly tagged printing stays as text.
+// The third thing it gives is the same picture sampled HELD_FINE times finer each way (held-raster.js draws that in your
+// hand; what's put down, and everything measured off the characters, uses the first two).
 function sculptSurface(W,H,sample){
-  return sculpt(W,H,(x,y)=>{const cell=sample(x,y);if(cell&&cell[0]===' '&&cell[1]===0)return null;if(cell&&!cell[2])cell[0]='\u0001';return cell;});
+  const solid=(x,y)=>{const cell=sample(x,y);if(cell&&cell[0]===' '&&cell[1]===0)return null;if(cell&&!cell[2])cell[0]='\u0001';return cell;};
+  const picture=sculpt(W,H,solid);
+  picture.push(k=>{
+    const cells=new Array(W*k*H*k);
+    for(let r=0,i=0;r<H*k;r++)for(let c=0;c<W*k;c++,i++)cells[i]=solid(((c+.5)/k-.5-(W>>1))*D_ASPECT,(r+.5)/k-H/2)||null;
+    return cells;
+  });
+  return picture;
 }
 // light on a surface with normal (nx, ny up-is-negative, nz toward you): from the top left, a little in front
 const dLight = (nx, ny, nz) => clamp(0.15 + 0.85 * Math.max(0, -0.45 * nx - 0.55 * ny + 0.7 * nz), 0, 1);
@@ -46523,12 +46609,12 @@ const sparkBurn = () => fx.spark > 0 ? clamp(1 - fx.spark / 25, 0, 1) : 0; // ho
 // the item; the hand is drawn as usual afterwards
 function drawHeldDense(it, cx, hy, hsz, picture = heldPicture(it), s = heldFrame(it, picture).s) {
   g.font = s + 'px monospace';
-  const w = g.measureText('M').width, { art, col, width: artW } = picture, top = hy + heldPictureTop(picture, s, hsz);
+  const w = g.measureText('M').width, { art, col, width: artW } = picture, top = hy + heldPictureTop(picture, s, hsz) + hsz * .3;
   if (it.id !== 'yoyo') { // (a yo-yo is drawn by drawYoyo, hanging from your fingers)
     g.save();
     const phase = heldUsePhase(it);
     if (HELD_FLIP.has(it.id) && phase >= 0) g.scale(.12 + .88 * Math.abs(Math.cos(phase * Math.PI * 2)), 1);
-    artText(art, cx - artW * w / 2, top, s, col); g.restore();
+    drawHeldRaster(picture, cx - artW * w / 2, top, s, w); g.restore();
   }
   if (it.id === 'sparklers' && fx.spark > 0) drawSparks(cx, top + (sparkBurn() * 9) * s, s * 2); // (at the burning point, working its way down)
   g.font = FS + 'px monospace';
@@ -47784,13 +47870,22 @@ function heldFishingJunk(it) {
       for (let k = 0; k < 5; k++) if (Math.abs(x - (k - 2) * 2.2 - Math.sin(y * .5 + T * .9 + k) * .8) < .45 && Math.abs(y) < 7.7 - Math.abs(k - 2)) return [k & 1 ? ')' : '(', C(GREEN, 10 + k)];
       return null;
     }
-    if (id === 'plasticbag') {
-      const d = dEll(x, y, 0, 1.4, 6.5, 6.4);
-      if (y < -4.4 && y > -8 && Math.abs(Math.abs(x) - 3) < .6) return ['|', C(WHITE, 12)];
-      if (d > 1) return null;
-      const word = dText(x, y, 0, 1, 'THANK YOU');
-      if (word) return [word, C(RED, 13),true];
-      return d > .85 ? ['|', C(WHITE, 11)] : Math.abs(x + 3.2) < .3 ? [':', C(WHITE, 8)] : null;
+    if (id === 'plasticbag') { // a thin carrier bag, empty, bunched up in your fist: two handles, a scooped neck, creases fanning up from the grip
+      const lean = (y - 8) * .045 + Math.sin(y * .45) * .18, u = x - lean, au = Math.abs(u); // (it flops a little to one side)
+      const wide = y < 3.5 ? 6 - .35 * Math.sin((y + 4) * .5) : 5.75 - Math.pow((y - 3.5) / 5, 1.5) * 3.1;
+      if (y < -8.7 || y > 9 || au > wide) return null;
+      const neck = -2.5 - Math.pow(u / 3.1, 2) * 1.6; // (the scoop between the handles)
+      if (au < 3.1 && y < neck) return null;
+      if (y < -6.4 && Math.hypot((au - 4.5) / 1.5, (y + 6.4) / 1.9) > 1) return null; // (the handles' rounded tops)
+      const print = [[0, 'THANK YOU'], [2, 'THANK YOU'], [4, 'THANK YOU']];
+      for (const [at, words] of print) { const word = dText(x, y, .2, at, words); if (word) return [word, C(RED, 12), true]; }
+      const fan = Math.atan2(u, 11 - y), up = clamp((9 - y) / 17, 0, 1); // creases: tight at the fist, loosening as they climb
+      let shade = 12.2 - u * .16 + Math.sin(fan * 26 + 1.1) * (1.7 - up) + Math.sin(fan * 11 - y * .22) * 1.1;
+      if (Math.abs(Math.sin(y * .75 + u * .5 + 1)) < .1 && au > 2.6) shade -= 1.6; // (a few going across, where it's been folded)
+      if (y < -3.4) shade -= Math.max(0, 1 - Math.abs(au - 4.4) * 1.1) * 2.6; // (each handle's folded down its middle)
+      if (y > 6.6) shade -= (y - 6.6) * 1.3; // (gathered in your hand)
+      if (au > wide - .35 || au < 3.4 && y < neck + .4) shade -= 2.2; // (its edges)
+      return ['\u0001', C(WHITE, clamp(Math.round(shade), 5, 15))];
     }
     if (id === 'tyre' || id === 'trolleywheel') {
       const d = dEll(x, y, 0, .2, 6.8, 7.4), hole = dEll(x, y, 0, .2, 3.6, 4.5);
@@ -48131,7 +48226,7 @@ function heldPageTurn(it, picture) {
   for (let r = 2; r < picture.height - 2; r++) for (let c = left; c < right; c++) {
     rows[r][c]='\u0001';
   }
-  return { ...picture, art: rows.map(row => row.join('')), col: (ch, r, c) =>
+  return { ...picture, turn: [left, right], art: rows.map(row => row.join('')), col: (ch, r, c) =>
     r >= 2 && r < picture.height - 2 && c >= left && c < right ? C(c===right-1?WHITE:r%3===0?GRAY:WARM,c===right-1?14:r%3===0?8:13) : picture.col(ch, r, c) };
 }
 function heldPicture(it) {
@@ -48140,7 +48235,7 @@ function heldPicture(it) {
     fx.boombox, Math.floor(fx.spark * 2), fx.vape > 0, hurrying(), Math.floor(heldUsePhase(it) * 15),
     Math.floor(a * 30), Math.floor(tod * 60)].join('|');
   if (heldPictureCache?.key === key) return heldPictureCache.picture;
-  const [rawArt, col] = (DENSE[it.id] || droppedArt)(it, usesLeft(it)), art = rawArt.slice();
+  const [rawArt, col, finer] = (DENSE[it.id] || droppedArt)(it, usesLeft(it)), art = rawArt.slice();
   // Empty padding is not part of the grip. Keep the last visible row tucked into the fingers.
   while (art.length > 1 && !art[art.length - 1].trim()) art.pop();
   const width = Math.max(...art.map(line => line.length)), middle = Math.floor(width / 2);
@@ -48148,7 +48243,7 @@ function heldPicture(it) {
   // A claw, tail or hanging corner can extend below the part actually resting in your fist.
   while (gripRow > 0 && !art[gripRow].slice(Math.max(0, middle - 2), middle + 3).trim()) gripRow--;
   if (!art[gripRow].slice(Math.max(0, middle - 2), middle + 3).trim()) gripRow = art.length - 1;
-  const picture = heldPageTurn(it, { art, col, width, height: art.length, gripRows: gripRow + 1 });
+  const picture = heldPageTurn(it, { art, col, width, height: art.length, gripRows: gripRow + 1, wide: rawArt[0]?.length || width, fine: finer ? finer(HELD_FINE) : null });
   heldPictureCache = { key, picture };
   return picture;
 }
@@ -48203,6 +48298,110 @@ function heldFrame(it, picture = null) {
     hy = Math.max(hy, 12 - Math.min(...corners.map(p => p.y)));
   }
   return { u, s, hsz, cx: it.id === 'yoyo' ? cx : Math.round(cx), hy: it.id === 'yoyo' ? hy : Math.round(hy), grip: 1.1 * hsz, ...pose };
+}
+// ===== what's in your hand, painted into one small picture and then drawn whole. Drawn a square at a time under the
+// swing of your arm, every square had its own soft edge and the background showed through as a grid of thin lines.
+// Each of an item's cells is HELD_FINE by HELD_FINE pixels here (held-dense.js samples its shape that finely).
+const HELD_FINE = 2;
+const heldRaster = { canvas: null, picture: null, s: 0, pw: 0, ph: 0 };
+function paintHeldRaster(picture, s, w) {
+  const R = heldRaster, k = picture.fine ? HELD_FINE : 1, W = picture.wide, H = picture.height;
+  R.picture = picture; R.s = s; R.pw = Math.max(1, Math.round(w / k)); R.ph = Math.max(1, Math.round(s / k));
+  R.canvas ||= document.createElement('canvas');
+  R.canvas.width = W * k * R.pw; R.canvas.height = H * k * R.ph; // (also clears it)
+  const c = R.canvas.getContext('2d'), { art, col, fine, turn } = picture, solid = '\u0001';
+  const turning = (r, x) => turn && r >= 2 && r < H - 2 && x >= turn[0] && x < turn[1]; // (a page going over: heldPageTurn)
+  for (let r = 0; r < H * k; r++) {
+    const row = r / k | 0;
+    let under = 0; // (what lettering is printed on: the colour just before it)
+    for (let x = 0; x < W * k; x++) {
+      const at = x / k | 0; let colour = 0;
+      if (fine && !turning(row, at)) {
+        const cell = fine[r * W * k + x];
+        if (cell?.[0] === solid) colour = under = cell[1]; else if (cell?.[2]) colour = under;
+      } else if (art[row][at] === solid) colour = col(solid, row, at);
+      if (colour) { c.fillStyle = PAL[colour]; c.fillRect(x * R.pw, r * R.ph, R.pw, R.ph); }
+    }
+  }
+  // lettering, wires and the like, over it at their own size
+  c.font = s + 'px monospace'; c.textBaseline = 'top'; c.lineJoin = 'round'; c.lineWidth = Math.max(2, s * .14); c.strokeStyle = 'rgba(0,0,0,0.55)';
+  const letters = [];
+  for (let r = 0; r < H; r++) for (let x = 0; x < art[r].length; x++) if (art[r][x] !== ' ' && art[r][x] !== solid) letters.push([art[r][x], x * k * R.pw, r * k * R.ph, PAL[col(art[r][x], r, x)]]);
+  for (const [ch, x, y] of letters) c.strokeText(ch, x, y);
+  for (const [ch, x, y, colour] of letters) { c.fillStyle = colour; c.fillText(ch, x, y); }
+}
+// (x, top): where its characters would have started; s, w: their size
+function drawHeldRaster(picture, x, top, s, w) {
+  const R = heldRaster;
+  if (R.picture !== picture || R.s !== s) paintHeldRaster(picture, s, w);
+  const k = picture.fine ? HELD_FINE : 1, grip = picture.gripRows; // (its middle stays over your fingers, and its base in them)
+  g.drawImage(R.canvas, Math.round(x + picture.width * w / 2 - picture.width * k * R.pw / 2), Math.round(top + grip * s - grip * k * R.ph));
+}
+// a picture straight from sculptSurface (the revolver, the fire hose): drawn from its top left
+const rawPictures = new WeakMap();
+function drawSculpted(sculpted, x, top, s) {
+  let p = rawPictures.get(sculpted);
+  if (!p) { const [art, col, finer] = sculpted; rawPictures.set(sculpted, p = { art, col, width: art[0].length, wide: art[0].length, height: art.length, gripRows: art.length, fine: finer ? finer(HELD_FINE) : null }); }
+  g.font = s + 'px monospace'; drawHeldRaster(p, x, top, s, g.measureText('M').width);
+}
+// ===== the umbrella, open over you: a real one, a shallow dome of eight panels on ribs, up its shaft from your fist. Each
+// cell of the screen looks for it along its own line of sight, so from under it you see the front of the rim across the
+// top of the picture, and all of the inside if you look up.
+// Metres from your eye, ahead, to the right and up: the shaft's ahead of you by at; the hub's up at hub; r: how far out
+// the ribs reach; drop: how far below the hub the rim hangs; scallop: how much shorter it is between two ribs.
+const UMBRELLA = { at: .36, hub: .7, r: .66, drop: .27, ribs: 8, scallop: .07, spreader: .5 };
+const umbrellaSway = () => calmFx() ? 0 : Math.sin(T * 1.7) * .012;
+function drawOpenUmbrella(handX, handY, u) {
+  const U = UMBRELLA, W = cv.width, H = cv.height, w = W / cols, h = H / rows, tilt = umbrellaSway();
+  const side = (handX / w - cols / 2) / projX * U.at, hub = [U.at, side + tilt]; // (the shaft goes straight up from your hand, wherever it's got to)
+  const light = 2.6 + day * 4.2, turn = .2; // (turn: a rib doesn't point straight ahead, but nearly)
+  const screen = (f, s, z) => [(cols / 2 + s / f * projX) * w, (hor - z / f * projY) * h];
+  // the fabric, in runs of one colour along each row
+  for (let r = 0; r < Math.min(rows, hor); r++) {
+    const up = (hor - r - .5) / projY; let run = 0, from = 0;
+    for (let c = 0; c <= cols; c++) {
+      let col = 0;
+      if (c < cols) {
+        const across = (c + .5 - cols / 2) / projX;
+        // along (1, across, up) * t: the dome's under side is z = hub - drop * (distance from the shaft / r)^2
+        const k = U.drop / (U.r * U.r), A = k * (1 + across * across), B = up - 2 * k * (hub[0] + across * hub[1]), D = k * (hub[0] ** 2 + hub[1] ** 2) - U.hub;
+        const q = B * B - 4 * A * D, t = q < 0 ? -1 : (-B + Math.sqrt(q)) / (2 * A);
+        if (t > 0) {
+          const f = t - hub[0], s = across * t - hub[1], d = Math.hypot(f, s) / U.r, slot = (Math.atan2(s, f) / TAU + 1) * U.ribs + turn;
+          const m = Math.abs(fract(slot) - .5) * 2, edge = 1 - U.scallop * (1 - m * m); // m: 1 at a rib, 0 midway
+          if (d <= edge) {
+            const cell = t / projX / U.r, rib = (1 - m) * Math.PI / U.ribs * d < Math.max(.011, cell * .6);
+            // light through the cloth: brighter out toward the rim and in the belly of a panel, and on the side the sky's open
+            col = rib ? C(GRAY, 3 + light * .75) : d > edge - Math.max(.035, cell * .8) ? C(BLUE, light + 4.5)
+              : C(BLUE, light * (.62 + .5 * d) + (1 - m) * 1.3 + (Math.floor(slot) & 1 ? .9 : 0));
+          }
+        }
+      }
+      if (col === run) continue;
+      if (run) { g.fillStyle = PAL[run]; g.fillRect(Math.floor(from * w), Math.floor(r * h), Math.ceil(c * w) - Math.floor(from * w), Math.ceil((r + 1) * h) - Math.floor(r * h)); }
+      run = col; from = c;
+    }
+  }
+  // the stretchers from the runner on the shaft to the ribs, then the shaft
+  const stick = (a, b, wide, col) => { // (between two points in space, whichever part of it is in front of you)
+    const near = .08; if (a[0] < near && b[0] < near) return;
+    const cut = (p, q) => p[0] >= near ? p : p.map((v, i) => v + (q[i] - v) * (near - p[0]) / (q[0] - p[0]));
+    const [x0, y0] = screen(...cut(a, b)), [x1, y1] = screen(...cut(b, a));
+    activityPixelSegment({ x: x0, y: y0 }, { x: x1, y: y1 }, wide, wide, col);
+  };
+  const runner = [hub[0], hub[1], U.hub - U.drop * 1.05], tips = [];
+  for (let k = 0; k < U.ribs; k++) {
+    const an = (k - turn) / U.ribs * TAU, at = d => [hub[0] + Math.cos(an) * d * U.r, hub[1] + Math.sin(an) * d * U.r, U.hub - U.drop * d * d];
+    stick(runner, at(U.spreader), h * .3, C(GRAY, 3 + light * .6)); tips.push(at(1));
+  }
+  const top = screen(hub[0], hub[1], U.hub);
+  activityPixelSegment({ x: handX, y: handY }, { x: top[0], y: Math.max(top[1], -u) }, u * .17, u * .15, C(GRAY, 6 + light));
+  // drips off the ends of the ribs
+  g.fillStyle = PAL[C(CYAN, 5 + light)];
+  tips.forEach((p, k) => {
+    const fall = fract(T * .9 + k * .37); if (p[0] < .1) return;
+    const [x, y] = screen(p[0], p[1], p[2] - fall * fall * .5); g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w * .25)), Math.max(2, Math.round(h * .5)));
+  });
 }
 // The inventory and the held pair use the same lit, solid leather and steel
 // treatment as the city's other tools, with recessed cuffs and crossed laces.
@@ -49844,7 +50043,7 @@ function drawRevolver(it) {
   g.save();
   g.translate(G.cx, G.hy + 0.2 * G.hsz); g.rotate(G.ang);
   drawBehindHand(0, -G.hsz * .2, G.hsz, () => {
-    const [art,col]=revolverPicture(open,rounds);artText(art,gx,gy,G.s,col);
+    drawSculpted(revolverPicture(open,rounds),gx,gy,G.s);
     if (open) { // the other hand steadies the swung-out cylinder as the rounds go in
       artText(['   __', ' _/ /', '( _/ ', ' \\__'], gx + w * 18, gy + G.s * 11, G.s,
         () => playerSkinColour(-1,12));
@@ -51401,13 +51600,14 @@ function pickLock(sh) {
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
     if (!ok) { jammed.set(sh, T + 120); return say('The pick snaps in the lock. It\'s jammed now.', 3); }
-    if (crime('burglary') !== 'cop') { /* (somebody may have seen you go in: crime() queues their call) */ }
+    const camera = shopCameraOn(sh); breakInSeen(camera); // (store-cameras.js)
     const kind = sh.kind === SHOP_APTS ? lobbyKind(cell[0], cell[1]) : ROOM_FOR[sh.word] || 'store';
-    enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
+    enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, camera, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
     px = room.W / 2; py = room.H - 1.6;
     room.props = room.props.filter(p => !p.fig || p.guard !== undefined || p.still && !p.cutout); // nobody here (but the night guards, and the mannequins and the shop cat; the cardboard film star's put away for the night: in the dark he'd pass for a person)
-    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A red light starts blinking.', 4); }
-    else say('The lock gives. Inside, it\'s dark and quiet.', 3);
+    const silent = Math.random() < 0.35;
+    if (silent && camera) reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); else if (silent) ringStore(room, 12 + CALL_RESPONSE.burglary, 'burglary');
+    say((silent ? 'The lock gives. A light starts blinking on the alarm.' : 'The lock gives. Inside, it\'s dark and quiet.') + (camera ? ' There\'s a camera on you.' : ' No camera on you: be gone before anybody comes and nobody will know.'), 5);
   });
 }
 // in a shop you've broken into: E at the counter empties the till (a night's takings: a lot), G takes something off the
@@ -51418,7 +51618,8 @@ const nearVault = () => mode === 'room' && room.burgled && (room.kind === 'bank'
 function raiseAlarm(bank) {
   if (room.alarm) return;
   room.alarm = true;
-  addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
+  if (room.camera === false && !wanted.stars) ringStore(room, CALL_RESPONSE[bank ? 'bankjob' : 'alarm'], bank ? 'bankjob' : 'alarm'); // (all they know is that the alarm's going: store-cameras.js)
+  else addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
   if (actx) { const at = actx.currentTime; for (let k = 0; k < 24; k++) tone(at + k * 0.11, k & 1 ? 1800 : 2400, 0.09, 0.05, 'square'); } // the bell
 }
 function emptyTill() {
@@ -51451,6 +51652,7 @@ function grabStock() {
 // G and L
 function crimeKey(code) {
   if (code === 'KeyG') {
+    if (takeParcel()) return; // (packages.js)
     if (mode === 'room' && room.kind === 'grandhotelheist') {
       const painting = hotelHeistPaintingNear();
       return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
@@ -51468,14 +51670,92 @@ function crimeKey(code) {
 function crimePrompt() {
   if (mode === 'room' && room.kind === 'grandhotelheist') return grandHotelPrompt();
   if (mode === 'room' && room.burgled && room.kind === 'museum') return museumPrompt() + (nearExit() ? '   E: leave' : '');
-  if (mode === 'room' && room.burgled) return (room.alarm ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
+  if (mode === 'room' && room.burgled) return (room.alarm || storeCallFor(room) ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
   const vm = nearMachine(), use = vm ? `E: ${VENDING[vm.kind].title.toLowerCase()}   ` : ''; // (a machine right here still works: say so)
   const np=netPickTarget();if(np)return use+`G: pick ${np.name}'s pocket`; // (another player: net.js)
   const target=pickTarget();if(target)return use+(target.dead?'G: search pockets':'G: pick their pocket');
   const sh = lockTarget();
   if (!sh || !nightTime()) return '';
-  return use + ((jammed.get(sh) || 0) > T ? "The lock's jammed." : `${sh.word}: closed   L: pick the lock`);
+  return use + ((jammed.get(sh) || 0) > T ? "The lock's jammed." : `${sh.word} (${cameraNote(sh)}): closed   L: pick the lock${!vm && cameraTarget() ? `   E: ${fmt$(cameraPrice(sh))} to have the camera cut` : ''}`);
 }
+// ===== store cameras. Most shops have one over the door (CAMERA_SHARE of them, always the same ones; anywhere with real
+// money in it always does). Break into one that has, and the police know it was you, as they always have. Break into one
+// that hasn't and all anybody knows is that it was broken into: they come to look, and if you're gone by then that's the
+// end of it. Unless a cop saw you, that is. A camera can be got rid of for the night: pay somebody who knows wiring.
+const CAMERA_SHARE = 0.8, CAMERA_CUT_TILL = 6; // (until six in the morning, when somebody comes in to open up)
+const CAMERA_ALWAYS = new Set(['bank', 'casino', 'museum', 'jeweler', 'jade', 'exchange', 'pawn']);
+const CAMERA_PRICE = { bank: 600, casino: 600, jeweler: 180, jade: 140, exchange: 180, pawn: 120 }, CAMERA_PRICE_ELSE = 60;
+const cameraCuts = new Map(); // a shop's number -> the hour of the game's life the camera's back on
+const storeCalls = []; // somebody's rung about a break-in: { room, x, y, due, kind }
+const shopIds = new WeakMap(), shopId = sh => { let id = shopIds.get(sh); if (id === undefined) shopIds.set(sh, id = SHOP.indexOf(sh)); return id; };
+const cityHours = () => dayNum * 24 + tod;
+const shopRoomKind = sh => ROOM_FOR[sh.word] || 'store';
+const shopHasCamera = sh => CAMERA_ALWAYS.has(shopRoomKind(sh)) || hash(shopId(sh), 77, 4409) < CAMERA_SHARE;
+const shopCameraCut = sh => (cameraCuts.get(shopId(sh)) || 0) > cityHours();
+const shopCameraOn = sh => shopHasCamera(sh) && !shopCameraCut(sh);
+const cameraPrice = sh => shopRoomKind(sh) === 'museum' ? 0 : CAMERA_PRICE[shopRoomKind(sh)] || CAMERA_PRICE_ELSE; // (0: nobody will touch it)
+const cameraNote = sh => shopHasCamera(sh) ? shopCameraCut(sh) ? 'camera cut' : 'camera' : 'no camera'; // (for the prompt: crime-ui.js)
+// at the door of a shop that's shut, after dark, with its camera on: E pays to have it cut
+const cameraTarget = () => { const sh = lockTarget(); return sh && nightTime() && shopCameraOn(sh) && cameraPrice(sh) ? sh : null; };
+function cutCamera() {
+  const sh = cameraTarget(); if (!sh) return false;
+  const cost = cameraPrice(sh);
+  if (!pay(cost)) return say(`You know somebody who'd cut that camera. They want ${fmt$(cost)}.`, 3), true;
+  cameraCuts.set(shopId(sh), Math.floor(cityHours() / 24 + (tod < CAMERA_CUT_TILL ? 0 : 1)) * 24 + CAMERA_CUT_TILL);
+  if (actx) { tone(actx.currentTime + .1, 220, .06, .12, 'square'); burst(actx.currentTime + .1, .08, [filt('highpass', 1800)], .1); }
+  say(`You text somebody who knows wiring. -${fmt$(cost)}. The little red light over the door goes out.`, 4); saveGame();
+  return true;
+}
+// you've just got a shop's door open (crime-ui.js pickLock). With its camera on it's a burglary with your face on it;
+// without, only a cop who saw you knows, and anyone else rings to say a shop's been broken into
+function breakInSeen(camera, x = px, y = py) {
+  if (camera) return crime('burglary');
+  if (copSees(x, y)) { addWanted('burglary', x, y, true); return 'cop'; }
+  return '';
+}
+function ringStore(room_, wait, kind) {
+  const [x, y] = room_.ret, due = T + wait, c = storeCalls.find(c => c.room === room_);
+  if (c) { if (due < c.due) c.due = due; if (kind === 'bankjob' || c.kind === 'burglary') c.kind = kind; } else storeCalls.push({ room: room_, x, y, due, kind });
+}
+const storeCallFor = room_ => storeCalls.find(c => c.room === room_) || null;
+// they've got there. Still inside, or hanging about outside the door, and it's you they find
+function stepStoreCalls() {
+  for (let k = storeCalls.length - 1; k >= 0; k--) {
+    const c = storeCalls[k]; if (T < c.due) continue;
+    storeCalls.splice(k, 1);
+    if (wanted.stars) continue; // (they're after you already)
+    const inside = mode === 'room' && room === c.room, outside = !inside && (mode === 'walk' || mode === 'drive') && near(px, py, c.x, c.y) < 1;
+    if (inside || outside) {
+      addWanted(c.kind, c.x, c.y, outside); if (inside) { wanted.responseAt = T; wanted.calledRoom = c.room; }
+      say(inside ? 'Torches at the door. Police!' : '"You! What are you doing by that door?"', 3); continue;
+    }
+    newsEvent(c.kind, c.x, c.y, { anon: true });
+    say('The police turn up and find the place empty. No camera, so nobody knows it was you.', 4);
+  }
+}
+const camerasSave = () => { const now = cityHours(), on = [...cameraCuts].filter(([, till]) => till > now); return on.length ? on : undefined; };
+function camerasLoad(d) { cameraCuts.clear(); storeCalls.length = 0; if (Array.isArray(d)) for (const c of d) if (Array.isArray(c) && Number.isInteger(c[0]) && Number.isFinite(c[1])) cameraCuts.set(c[0], c[1]); }
+
+// ---- the camera itself: a small white box on a bracket over the door, looking down at you, a red light on the front
+// of it that blinks while it's on
+function drawStoreCameras() {
+  if (mode === 'room' || !worldReady) return;
+  forNear(doorsB, d => {
+    if (d.sh.base || d.sh.kind === SHOP_APTS || !shopHasCamera(d.sh)) return;
+    const nx = Math.sign(d.nx), ny = Math.sign(d.ny), wx = d.x + nx * .055 - ny * .2, wy = d.y + ny * .055 + nx * .2, [vx, vy] = R(wx, wy), dist = Math.hypot(vx, vy); // (n: into the wall)
+    if (dist > 3.2 || !inView(vx, vy, .2)) return;
+    const on = !shopCameraCut(d.sh), z = CAMERA_Z, put = c => (i => (BG[i] = c, set(i, ' ', 0), true));
+    drawRod(vx, vy, z + .012, vx + nx * .06, vy + ny * .06, z + .02, .006, i => put(C(GRAY, 6))(i));
+    drawBox(boxAt(vx - nx * .012, vy - ny * .012, -nx, -ny, .032, .014, z - .013, z + .013), (i, t, L) => {
+      const f = HIT.face, shade = (6 + L * .8) * shadeFace(f);
+      if (f > 2) return put(C(WHITE, shade))(i);
+      const v = HIT.v, h = HIT.w - z; // the front: a dark glass, the light beside it
+      if (v > .001 && h > -.002) return put(on ? C(RED, fract(T * .8) < .6 ? 15 : 4) : C(GRAY, 2))(i);
+      return put(Math.abs(v + .003) < .008 && Math.abs(h) < .008 ? C(BLUE, 1.4) : C(GRAY, shade * .5))(i);
+    });
+  });
+}
+const CAMERA_Z = .262;
 // ===== being known, and the news (notoriety.js), out in the world: a passer-by who knows your face, and the TV that's
 // always on over the bar and in the motel office. The paper is goods-ui.js (HEADLINES), your own telly actions.js
 function stepNewsUI(dt) {
@@ -54553,20 +54833,16 @@ function skateBail(msg) {
 // Returns [x, y, yaw, eye]
 // (on a narrow screen, a phone held upright, it comes in closer: the view's as wide as ever, so you'd be a speck)
 const skateCamBack = () => SK_CAM_BACK * (1 + .6 * (SK.camTransition || 0)) * clamp(cv.width / cv.height / 1.6, 0.4, 1);
-function skateClear(yaw, ahead = 0) { // how far back from you the camera can go that way
+function skateClear(yaw, ahead = 0, fine = .02) { // how far back from you the camera can go that way
   const bx = Math.cos(yaw), by = Math.sin(yaw), most = skateCamBack();
   const clearanceZ=skateGround(px,py)+body.z/10+SK_CAM_UP-.025;
-  let back = 0;
-  for (let step = 0.02; step <= most + 1e-9; step += 0.02) {
+  return camClear(step => {
     const x = px + SKB.v[0] * ahead - bx * step, y = py + SKB.v[1] * ahead - by * step;
-    const blocked = mode === 'roof'
+    return mode === 'roof'
       ? roofHeightAt(x,y)>Math.max(roofH+ROOF_STEP,clearanceZ)
       : [-.03,.03].some(ox=>[-.03,.03].some(oy=>map[idx(Math.floor(x+ox),Math.floor(y+oy))]>Math.max(.28,clearanceZ)))
         || architectureBlocked(x,y,.03,clearanceZ) || landmarkBlocked(x,y,.03);
-    if(blocked)break;
-    back = step;
-  }
-  return back;
+  }, most, fine);
 }
 function skateCam(dt) {
   const fresh = SK.camYaw == null, air = skateAir(), ease = k => fresh ? 1 : 1 - Math.exp(-k * dt);
@@ -54590,8 +54866,8 @@ function skateCam(dt) {
   const target = base - SK.stance * SK_CAM_SIDE * SK.camSide * (air ? 0 : 1);
   if (fresh) SK.camYaw = target;
   SK.camYaw += (target-SK.camYaw)*ease(5.56);
-  const room_ = Math.min(skateClear(SK.camYaw), skateClear(SK.camYaw, .15)); // (in at once, back out gently)
-  SK.camBack = fresh || room_ < SK.camBack ? room_ : SK.camBack + (room_ - SK.camBack) * ease(2);
+  const room_ = Math.min(skateClear(SK.camYaw), skateClear(SK.camYaw, .15)); // (never through a wall; in before a corner, back out gently: camera-wall.js)
+  SK.camBack = camEase(fresh ? null : SK.camBack, camFeel(yaw => skateClear(yaw, 0, .05), SK.camYaw, skateCamBack(), room_), room_, dt);
   const riderZ=skateGround(px,py)+body.z/10;
   let want = riderZ + (SK.grind ? .09 : SK_CAM_UP) + (SK.camRampUp || 0) * SK.camTransition;
   // Keep the eye above the bowl surface along the complete camera boom.
@@ -57316,6 +57592,56 @@ function liftLeaves(r, open) {
   if (open > 0 && at >= 0) parts.splice(at, 1); else if (open <= 0 && at < 0) parts.unshift(dark);
   for (const p of parts) if (p.role === 'leaf') { const e = Math.sign(p.box.x), hl = Math.max(0.02, 0.427 * (1 - open)); p.view.hl = hl; p.box.x = open > 0 ? e * (0.857 - hl) : e * 0.43; }
 }
+// ===== parcels left outside apartment doors (landings.js puts some there for good; new ones turn up every day): G takes
+// one, and you get whatever was in it. Sometimes that's a flip-flop. Whoever ordered it might open the door, and somebody
+// across the hall might be looking: then it's a call to the police, for the building's front door.
+const PARCEL = { fresh: .1, days: 3, seenIn: .34, seenOut: .07, reach: 1.15 }; // (fresh: a door's chance of a new one on any day; days: before another's left where you took one)
+const PARCEL_POOL = {
+  dud: ['flipflop', 'tincan', 'plasticbag', 'oldboot', 'soggybook', 'postcard', 'newspaper', 'plaintin'],
+  usual: ['book', 'vhs', 'vinyl', 'scarf', 'umbrella', 'duck', 'yoyo', 'snowglobe', 'plushcat', 'plushbear', 'harmonica', 'lantern', 'sparklers', 'tigerbalm', 'f_frame', 'pasta', 'coffee', 'mysterybox', 'spraypaint', 'dinotoy', 'flowers', 'ball', 'pocketknife'],
+  nice: ['skateboard', 'boombox', 'f_lamp', 'f_clock', 'f_plant', 'vape', 'compass', 'jadedragon', 'telescope', 'iceskates'],
+  rare: ['camera', 'divewatch', 'goldring', 'earring', 'f_recordplayer', 'pearl'],
+};
+const parcelsTaken = new Map(); // which door: the day you took it
+const parcelKey = (P, D) => `${P.kind}:${P.site}:${P.floor}:${D.n}`;
+// is there one outside this door today
+function parcelAt(P, D, day = dayNum) {
+  if (P.floor % 1 || P.kind === 'hotel' || D.left && D.left !== 'parcel') return false;
+  const taken = parcelsTaken.get(parcelKey(P, D)); if (taken !== undefined && day - taken < PARCEL.days && day >= taken) return false;
+  return D.left === 'parcel' || hash(P.site + D.n * 13, P.floor * 131 + day, 311) < PARCEL.fresh;
+}
+const parcelSpot = D => [(D.side < 0 ? 1 : LANDING_W - 1) - D.side * .22, D.y + D.w / 2 + .32];
+function parcelNear() {
+  if (mode !== 'room' || !room?.plan?.doors || !room.parcels) return null;
+  let best = null, bd = PARCEL.reach;
+  for (const D of room.plan.doors) {
+    if (!room.parcels.has(D.n)) continue;
+    const [x, y] = parcelSpot(D), ex = x - px, ey = y - py, d = Math.hypot(ex, ey);
+    if (d < bd && (d < .45 || (ex * Math.cos(a) + ey * Math.sin(a)) / d > .35)) { bd = d; best = D; }
+  }
+  return best;
+}
+const parcelPrompt = () => parcelNear() ? 'G: take the parcel' : '';
+function parcelItem(roll = Math.random()) {
+  const kind = roll < .2 ? 'dud' : roll < .8 ? 'usual' : roll < .96 ? 'nice' : 'rare';
+  return pick(PARCEL_POOL[kind].filter(id => ITEMS[id]));
+}
+function takeParcel(roll = Math.random(), seen = Math.random()) {
+  const D = parcelNear(); if (!D) return false;
+  if (inv.length >= INV_SIZE) return say('Your bag is full.'), true;
+  const P = room.plan, id = parcelItem(roll), home = landingIn(P.site, P.floor, D.n, dayNum, tod);
+  parcelsTaken.set(parcelKey(P, D), dayNum); for (const [k, day] of parcelsTaken) if (dayNum - day >= PARCEL.days) parcelsTaken.delete(k);
+  room.parcels.delete(D.n); room.props = room.props.filter(p => p.parcel !== D.n);
+  carryItem({ id, uses: ITEMS[id].uses || 0 }); if (actx) sfxUse('page');
+  const what = `You tear it open. ${PARCEL_POOL.dud.includes(id) ? `It's ${aOrSome(ITEMS[id].name)}. Somebody paid for that.` : `It's ${aOrSome(ITEMS[id].name)}.`}`;
+  if (seen < (home ? PARCEL.seenIn : PARCEL.seenOut)) {
+    say(`${what} ${home ? pick(['The door opens. "HEY! That\'s MINE!"', '"I can see you through the peephole! I\'m calling the police!"']) : 'Across the hall, a door clicks shut. Somebody saw that.'}`, 5);
+    const [x, y] = crimePos(); reports.push({ t: T + reportDelay(), x, y, kind: 'parcel' });
+  } else say(what, 4);
+  saveGame(); return true;
+}
+const parcelsSave = () => parcelsTaken.size ? [...parcelsTaken] : undefined;
+function parcelsLoad(d) { parcelsTaken.clear(); if (Array.isArray(d)) for (const c of d) if (Array.isArray(c) && typeof c[0] === 'string' && Number.isFinite(c[1])) parcelsTaken.set(c[0].slice(0, 60), c[1]); }
 // ===== landings, drawn and walked about on (landings.js has what's on each). Five kinds, one to each lobby with a lift,
 // in that lobby's own materials. The doors are locked; E knocks. The lift's buttons are here too: E in the car opens
 // them, then click a floor, or type its number (Enter if it could be the start of a longer one), L or R.
@@ -57419,7 +57745,7 @@ function landingLiftShut(i, u, uStep, z, d, L) {
 const landingLeft = (r, D) => { // what's outside a door, at the wall beside it
   const wall = D.side < 0 ? 1 : LANDING_W - 1, x = wall - D.side * 0.22, y = D.y + D.w / 2 + 0.32, out = [];
   if (D.mat) out.push({ ...BX(wall - D.side * 0.3, D.y, 0.22, 0.38, 0, 0.018, solid([BRICK, GREEN, GRAY][D.n % 3])), walk: true });
-  if (D.left === 'parcel') out.push(BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }));
+  if (r.parcels.has(D.n)) out.push({ ...BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }), parcel: D.n }); // (packages.js)
   if (D.left === 'shoes') for (const e of [-0.09, 0.09]) out.push({ ...BX(x, y + e, 0.14, 0.05, 0, 0.09, solid(D.n & 1 ? BRICK : BLUE)), walk: true });
   if (D.left === 'papers') for (const e of [0, 1, 2]) out.push({ ...BX(x, y + e * 0.02, 0.13, 0.17, e * 0.025, e * 0.025 + 0.022, solid(WHITE)), walk: true });
   if (D.left === 'tray') out.push({ ...BX(x, y, 0.17, 0.24, 0, 0.03, solid(GRAY, { bright: 1.5 })), walk: true }, { ...BX(x, y - 0.06, 0.08, 0.08, 0.03, 0.12, solid(WHITE, { bright: 1.5 })), walk: true });
@@ -57438,7 +57764,7 @@ for (const kind in LIFT_KINDS) {
       if (my === H - 1) return landingEnd(i, w - LANDING_W / 2, u, uStep, z, d, L, room.plan);
       return landingSide(i, w, u, uStep, z, d, mx === 0 ? -1 : 1, L, room.plan);
     },
-    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
+    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; r.parcels = new Set(r.plan.doors.filter(D => parcelAt(r.plan, D)).map(D => D.n)); return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
   LOBBY_KINDS.add(name);
   liftDoorway(name);
 }
@@ -57446,7 +57772,7 @@ for (const kind in LIFT_KINDS) {
 // onto the landing the car's at, other than by walking out of it (the extra floor's flat, the dev tools)
 function enterLanding(lobby, car) { fx.skating = false; body.seat = null; room = liftLanding(lobby, car); mode = 'room'; [px, py, a] = room.def.entry; pitch = 0; transitSync(); }
 const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
-const landingPrompt = () => { const D = landingDoorNear(); return D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : ''; };
+const landingPrompt = () => { const D = landingDoorNear(); return [D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : '', parcelPrompt()].filter(Boolean).join('   '); };
 function landingUse() {
   if (mode !== 'room' || !room.plan) return false;
   const D = landingDoorNear(); if (!D || room.answer) return !!D;
@@ -61095,7 +61421,14 @@ function FURNITURE_STOOL(x,y,col=RED,seatZ=.62,low=false,fx=0,fy=1) {
       coveLathe(vx,vy,seatZ-.08,[[0,0],[0,.16],[.015,.185],[.045,.19],[.065,.18],[.08,.145],[.08,0]],cloth);
     }
   });
-  return {...model,seat:true,fx:low?fx:undefined,fy:low?fy:undefined,h:seatZ};
+  return {...model,seat:true,stool:true,fx:low?fx:undefined,fy:low?fy:undefined,h:seatZ};
+}
+// is there a stool under whoever's sat at (x, y)? (figures.js: they sit over its cushion, not down in it)
+let stoolSpots={props:null,n:0,at:[]};
+function stoolUnder(x,y) {
+  if(mode!=='room'||!room?.props)return false;
+  if(stoolSpots.props!==room.props||stoolSpots.n!==room.props.length)stoolSpots={props:room.props,n:room.props.length,at:room.props.filter(o=>o.stool)};
+  return stoolSpots.at.some(o=>Math.abs(o.x-x)<.12&&Math.abs(o.y-y)<.12);
 }
 function FURNITURE_COUNTER(x,y,half,height=1.05) {
   const model=furnitureModel(x,y,1,0,half,.3,height,(vx,vy)=>{
@@ -71414,6 +71747,8 @@ function saveGame() {
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
+    cameras: camerasSave(), // (store-cameras.js: the ones you've had cut tonight)
+    parcels: parcelsSave(), // (packages.js: whose you've had lately)
     speedCams: camFines, // (speed-cameras.js: the fines still in the post)
     stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
@@ -71501,7 +71836,7 @@ function loadGame() {
   loadPlanes(d.planes);
   loadCourier(d.courier);
   loadRaces(d.races);
-  loadSpeedCams(d.speedCams);
+  loadSpeedCams(d.speedCams); camerasLoad(d.cameras); parcelsLoad(d.parcels);
   loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
@@ -71810,13 +72145,53 @@ function drawFerries() {
   for(const stop of FERRY_STOPS)drawFerryTerminal(stop);
   if(!dream)for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
 }
+// ===== where the other players are, always on screen in multiplayer: a coloured pip each along the GPS strip
+// (map-directory.js), and a row under it of who's how far off. Everyone has a colour of their own in the room, the same
+// one on every player's screen, for their pip, their name and the maps: their shirt's, unless somebody has it already.
+const netColIds = () => [net.selfId, ...net.peers.keys()].filter(Boolean).sort();
+function netColours() {
+  const ids = netColIds(), shirt = id => id === net.selfId ? net.look?.top : net.peers.get(id)?.hello?.look.top, key = ids.map(id => id + shirt(id)).join();
+  if (net.colKey === key) return net.cols;
+  const out = new Map(), used = new Set();
+  for (const id of ids) { const c = NET_CSS[shirt(id)]; if (c && !used.has(c)) { used.add(c); out.set(id, c); } }
+  for (const id of ids) if (!out.has(id)) { const c = NET_CSS.find(c => !used.has(c)) || '#eee'; used.add(c); out.set(id, c); }
+  net.colKey = key; return net.cols = out;
+}
+const netColOf = id => netColours().get(id) || '#eee';
+// everyone for the strip, nearest first: { name, color, x, y, distance (m), here (in the same room), gone (not heard from) }
+function netPipTargets() {
+  if (!net.on || !net.peers.size) return [];
+  const p = mapPlayerLocation(), rk = netRoomKey();
+  return netMapPlayers().map(q => { const s = net.peers.get(q.id)?.view; return { ...q, color: q.col, here: rk !== 'out' && s?.rk === rk, distance: mapDistance(p, q) * 10 }; })
+    .sort((m, n) => (n.here - m.here) || m.distance - n.distance);
+}
+const netPipWhere = t => t.here ? 'here' : t.gone ? 'lost' : mapMetres(t.distance);
+// the row of names: as many as fit in w px, centred on cx
+function drawNetPipRow(pips, cx, y, w) {
+  const fs = readFS(), gap = fs * .9, r = fs * .28; g.font = fs + 'px monospace';
+  const cells = []; let used = 0;
+  for (const t of pips) { const label = `${t.name} ${netPipWhere(t)}`, cw_ = g.measureText(label).width + r * 2 + 5; if (used + cw_ + (cells.length ? gap : 0) > w) break; used += cw_ + (cells.length ? gap : 0); cells.push([t, label, cw_]); }
+  let x = cx - used / 2;
+  for (const [t, label, cw_] of cells) {
+    g.globalAlpha = t.gone ? .5 : 1; g.fillStyle = t.color; g.beginPath(); g.arc(x + r, y + fs * .5, r, 0, Math.PI * 2); g.fill();
+    g.fillText(label, x + r * 2 + 5, y); x += cw_ + gap;
+  }
+  g.globalAlpha = 1;
+}
+// a player in a car: they're where the car is drawn, not where they last said they were (a passenger's own word for it
+// comes by way of the driver, so it's late twice over, and their name trailed along behind the car)
+function netInCar(s) {
+  const id = s && (s.ride || s.veh?.id); if (!id) return s;
+  const c = net.cars.get(id) || (netMyVehicleId() === id ? me : null);
+  return c && Number.isFinite(c.x) ? { ...s, x: c.x, y: c.y, z: roadGroundHeight(c.x, c.y), rk: 'out' } : s;
+}
 // ---- multiplayer: the connection, other players drawn in the city, chat, the shared clock and the join menu
 // (MULTIPLAYER_PLAN.md; the rules and checks are in net-core.js). Players connect straight to each other over WebRTC
 // (Trystero, vendored in vendor/trystero.js), so there's no game server. ?net=local swaps in a BroadcastChannel
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -71972,8 +72347,9 @@ function netReceive(type, data, from) {
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
+  if (netStreetMessage(type, data, from, p, now)) return; // (the traffic and the people round you both: net-street.js)
   if (netGunMessage(type, data, from, p, now)) return;
-  if (netCrimeMessage(type, data, from, p, now)) return;
+  if (netCrimeMessage(type, data, from, p, now) || netKissMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
   if (netSocialMessage(type, data, from, p, now)) return;
   if (netHookMessage(type, data, from, p, now)) return;
@@ -71989,7 +72365,7 @@ function netReceive(type, data, from) {
     if (!NET_FEATURES.chat || !netAllow(p.chatBucket, now, 1, 3)) return;
     const text = netClean(data && data.text, NET_CHAT_MAX);
     if (!text) return;
-    netLog(text, p.name, NET_CSS[p.hello.look.top]);
+    netLog(text, p.name, netColOf(p.id));
     p.bubble = { lines: netWrap(text), until: now + netBubbleTime(text) };
     return;
   }
@@ -72002,6 +72378,7 @@ function netReceive(type, data, from) {
 function netApplyClock(c) {
   tod = c.tod; dayNum = c.dayNum; // (both run the same clock between these, so the step is a game minute or two at most)
   if (weather !== c.weather) weather = c.weather;
+  if (c.lights != null) { const d = mod(c.lights - T - lightShift + CYCLE / 2, CYCLE) - CYCLE / 2; if (Math.abs(d) > 0.15) lightShift = mod(lightShift + d, CYCLE); } // (the traffic lights in step: traffic.js)
   seasonShift = c.seasonShift; wTimer = 1e9; weatherDue = 0; // (theirs decides when it changes)
 }
 
@@ -72017,7 +72394,7 @@ function netFrame(t, fromTimer = false) {
   if (netClockShared() && net.clockOwner) {
     if ((net.clockT -= dt) <= 0 || weather !== net.lastWeather) {
       net.clockT = NET_CLOCK_EVERY; net.lastWeather = weather;
-      net.tx.send('clock', { tod, dayNum, weather, seasonShift });
+      net.tx.send('clock', { tod, dayNum, weather, seasonShift, lights: mod(T + lightShift, CYCLE) });
     }
     if (bolt && bolt !== net.lastBolt) net.tx.send('bolt', { az: bolt.az, d: bolt.d, seed: bolt.seed });
   }
@@ -72044,6 +72421,7 @@ function netFrame(t, fromTimer = false) {
     }
   }
   netSyncCars(now);
+  netStreetFrame(dt, now);
   netPeeFrame(dt);
   netKnockFrame(dt); netPickFrame(dt); netBallFrame(dt, now); netGiftFrame(now);
   if (NET_FEATURES.gifts && (net.dropsT -= dt) <= 0) { net.dropsT = 1; netSendDrops(); }
@@ -72092,7 +72470,7 @@ function netSendTick(now) {
   const speed = last && gap > 0 && last.rk === netRoomKey() ? Math.hypot(rel(x - last.x), rel(y - last.y)) / gap : 0;
   const it = heldItem();
   const loc = mapPlayerLocation();
-  const s = { loc: { ...loc, inside: mode === 'room' }, t: now, x, y, z: netSelfZ(), a: a_, mode, rk: netRoomKey(), pose: netSelfPose(speed), held: it ? it.id : '', stars: wanted.stars | 0 };
+  const s = { street: streetSelf(), loc: { ...loc, inside: mode === 'room' }, t: now, x, y, z: netSelfZ(), a: a_, mode, rk: netRoomKey(), pose: netSelfPose(speed), held: it ? it.id : '', stars: wanted.stars | 0 };
   if(game?.g.id==='cook'||game?.kind==='workshop')s.pose='reach';
   if (netAway()) s.away = true;
   if (net.peaceful) s.peaceful = true;
@@ -72115,7 +72493,7 @@ function netSendTick(now) {
   if (skatingNow() && !car && !SK.bailAt) s.sk = { yaw: SKB.yaw, nose: SKB.pitch, roll: SKB.roll, st: SK.stance };
   if(fx.smoke>0)s.smoking=fx.smokeKind==='joint'?'joint':fx.pipe?'pipe':'cigarette';
   if(it&&ITEMS[it.id])s.heldUses=Math.max(0,it.uses||0);
-  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
+  if (car) s.veh = { radio: mode === 'drive' ? radio.genre : -1, shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
   net.lastSent = s;
   net.tx.send('tick', s);
 }
@@ -72158,7 +72536,7 @@ function netSyncCars(now) {
     if (!c) { c = { id: ++carId, remote: true, netId: id, path: [], last: [0, 0], off: 0 }; net.cars.set(id, c); cars.push(c); }
     const ox = c.x, oy = c.y;
     Object.assign(c, { owner: w.owner, kind: w.kind, type: w.type, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
-      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
+      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, radio: w.radio ?? -1, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
      
       state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined, // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
       sk: w.sk || 0, burn: w.sk === 2 }); // (sliding, or a burnout: damage-fx.js's tyre smoke)
@@ -72705,7 +73083,7 @@ function netPlayersShow(all = false) {
       list.appendChild(row);
     }
     row.querySelector('.np-name').textContent = p.name;
-    row.querySelector('.np-swatch').style.backgroundColor = NET_CSS[p.hello.look.top];
+    row.querySelector('.np-swatch').style.backgroundColor = netColOf(p.id);
     const selected = p.id === netPlayersSelected && !netPlayersCollapsed, toggle = row.querySelector('.np-player'), actions = row.querySelector('.np-actions');
     toggle.setAttribute('aria-expanded', String(selected)); row.querySelector('.np-arrow').textContent = selected ? '−' : '+';
     actions.hidden = !selected;
@@ -72933,7 +73311,7 @@ function netSay(textIn) {
   if (!text || !net.on || !NET_FEATURES.chat) return false;
   if (!netAllow(net.chatBucket, netNow(), 1, 3)) { netLog('Slow down a little.', null, '#f96'); return false; }
   net.tx.send('chat', { text });
-  netLog(text, net.name, NET_CSS[net.look.top]);
+  netLog(text, net.name, netColOf(net.selfId));
   net.bubble = { lines: netWrap(text), until: netNow() + netBubbleTime(text) };
   return true;
 }
@@ -73040,10 +73418,17 @@ function netDrawAccessories(p,s,vx,vy,pose,inRoom){
   if(!s.held&&!s.smoking||/^(dead|down|tumble)/.test(pose))return;
   const look=netFigLook(p),body=figCache.get(look.shape+'|'+pose)||figBody(look,pose),h=inRoom?1.8:s.sk?SB.rider:.175,unit=h/FIG_TALL;
   const fx=Math.cos(s.a),fy=Math.sin(s.a),z=s.z+(s.sk?SB.up+SB.ht:0);
-  const at=v=>[vx+(-fy*v[0]+fx*v[1])*unit,vy+(fx*v[0]+fy*v[1])*unit,z+v[2]*unit];
+  // Where that hand is in the picture of them: they're drawn flat, facing you, as seen from the nearest of FIG_VIEWS
+  // directions, so a hand placed in the round came away from the drawn one between two of those, and up close. It's put
+  // on that same picture, then drawn a touch nearer you or further off along your line of sight, whichever side it's on
+  const th=(p.figView??figView(vx,vy,fx,fy,null))/FIG_VIEWS*TAU,vn=Math.sin(th),vc=Math.cos(th);
+  const at=v=>{
+    const u=(-vc*v[0]+vn*v[1])*unit,k=1-clamp((vn*v[0]+vc*v[1])*unit/Math.max(.05,Math.hypot(vx,vy)),-.2,.2)-.004;
+    return [(vx-dy*u)*k,(vy+dx*u)*k,eye+(z+v[2]*unit-eye)*k];
+  };
   if(s.held&&ITEMS[s.held]&&body.hands?.[0]&&!s.fish&&!(s.sk&&s.held==='skateboard')){
     const d={id:s.held,uses:s.heldUses??ITEMS[s.held].uses??0},picture=droppedPicture(d),m=itemSize(d)*(inRoom?1:.1)/Math.max(picture.w,picture.h),hand=at(body.hands[0]);
-    drawArt(hand[0]+fx*unit,hand[1]+fy*unit,hand[2]-picture.h*m*.4,picture.w*m,picture.h*m,picture.art,(ch,r,L,k)=>{const c=picture.col(ch,r,k);return C(c>>4,(c&15)*clamp(L/11,.4,1));},true);
+    drawArt(hand[0],hand[1],hand[2]-picture.h*m*.4,picture.w*m,picture.h*m,picture.art,(ch,r,L,k)=>{const c=picture.col(ch,r,k);return C(c>>4,(c&15)*clamp(L/11,.4,1));},true);
   }
   if(s.smoking&&body.mouth){
     const mouth=at(body.mouth),length=(s.smoking==='joint'?2.3:3)*unit,end=[mouth[0]+fx*length,mouth[1]+fy*length,mouth[2]];
@@ -73354,12 +73739,13 @@ function netMapPlayers() {
     if (!p.hello || p.mismatch) continue;
     const s = p.snaps[p.snaps.length - 1] || p.view;
     if (!s) continue;
-    let loc = s.loc;
+    const at = s.rk === 'out' && !p.stale && netInCar(netViewOf(p)); // (outdoors: as smoothly as they're drawn)
+    let loc = at ? { x: at.x, y: at.y, inside: false } : s.loc;
     if (!loc) {
       loc = { x: s.x, y: s.y, inside: s.mode === 'room' };
       if (loc.inside) { const m = /:(-?[\d.]+),(-?[\d.]+)$/.exec(s.rk); if (!m) continue; loc.x = +m[1]; loc.y = +m[2]; }
     }
-    out.push({ ...loc, id: p.id, name: p.name, col: NET_CSS[p.hello.look.top], status: p.stale ? 'Last seen' : loc.inside ? 'Inside · ' + s.rk.split(':')[0] : s.mode === 'ride' || s.mode === 'taxi' ? 'Riding' : s.veh ? 'Driving' : s.craft ? 'Travelling' : 'On foot' });
+    out.push({ ...loc, id: p.id, name: p.name, col: netColOf(p.id), gone: !!p.stale, status: p.stale ? 'Last seen' : loc.inside ? 'Inside · ' + s.rk.split(':')[0] : s.mode === 'ride' || s.mode === 'taxi' ? 'Riding' : s.veh ? 'Driving' : s.craft ? 'Travelling' : 'On foot' });
   }
   return out;
 }
@@ -73410,13 +73796,14 @@ function netOverlay() {
   if (net.on) {
     g.font = fs + 'px monospace';
     for (const p of net.peers.values()) {
-      const s = p.view && { ...p.view, ...liftAcross(p.view) };
+      const s = p.view && netInCar({ ...p.view, ...liftAcross(p.view) });
       if (!p.hello || p.mismatch || !p.drawn || !s) continue;
-      const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh ? 0.12 : 0.175;
+      if (s.ride && [...net.peers.values()].some(q => q !== p && q.drawn && q.view?.veh?.id === s.ride)) continue; // (they're on the driver's tag)
+      const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh || s.ride ? 0.12 : 0.175;
       const head = netProject(vx, vy, s.z + h);
       if (!head) continue;
       const far = inRoom ? 0 : head.depth, fade = clamp(1.4 - far / 22, 0, 1);
-      if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh ? 0.4 : 0.06)) continue;
+      if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh || s.ride ? 0.4 : 0.06)) continue;
       const x = head.c * cw, y = smoothRow(head.c, head.r) * FS - 4; // (just over the top of their head, or the car's roof)
       let tagTop = y;
       const riders = s.veh && s.veh.id ? [...net.peers.values()].filter(q => q.hello && q.view && q.view.ride === s.veh.id).map(q => q.name) : [];
@@ -73425,7 +73812,7 @@ function netOverlay() {
       if (fade > 0.05) { // the name: small, over their head
         const w = g.measureText(tag).width;
         g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - fs - 2, w + 6, fs + 2);
-        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - fs);
+        g.fillStyle = netColOf(p.id); g.fillText(p.tagName, x - w / 2, y - fs);
         let tx = x - w / 2 + g.measureText(p.tagName).width;
         if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - fs); tx += g.measureText(' ~').width; } // (peaceful)
         if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - fs); tx += g.measureText(' (paused)').width; }
@@ -73526,7 +73913,7 @@ function netMenuShow() {
   el.querySelector('[data-net-act="join"]').firstChild.textContent = net.on ? 'Join a different room' : 'Join room';
   const others = [...net.peers.values()].filter(p => p.hello);
   el.querySelector('[data-net="peers"]').innerHTML = net.on ? (others.length
-    ? others.map(p => `<div style="color:${NET_CSS[p.hello.look.top]}">${netEsc(p.name)}${p.mismatch ? ' <span style="color:#f96">(different version)</span>' : ''}</div>`).join('')
+    ? others.map(p => `<div style="color:${netColOf(p.id)}">${netEsc(p.name)}${p.mismatch ? ' <span style="color:#f96">(different version)</span>' : ''}</div>`).join('')
     : '<div style="color:#789">Nobody else here yet.</div>') : '';
 }
 function openNetMenu() {
@@ -73550,6 +73937,264 @@ if (netPendingCode) setTimeout(async () => {
   await netJoin(netPendingCode, netLoadPrefs().name);
   say(net.on ? `You're in room "${netPendingCode}". Your name and who's here: Esc, Multiplayer.` : `Couldn't join room "${netPendingCode}". Try again: Esc, Multiplayer.`, 10);
 }, 1500);
+// ===== one street for everybody: in multiplayer, players near each other see the same traffic and the same people.
+// There's no server, so one of them runs it (the keeper) and tells the rest where everything is, a few times a second;
+// the others' own cars and people make way for it. Whoever's keeping it stops being asked the moment they go indoors, or
+// away, or too far off, and the street carries on from where it was in each player's own game: a car or a person here is
+// always an ordinary one (it can be hailed, hit, robbed, talked to), only moved by what the keeper says. Touch one and
+// it's yours for as long as that lasts: you tell the keeper what became of it, and they show it. (The police, the
+// ambulances and the shifts are still each player's own: net.js and emergency-net.js share what's seen of them.)
+// Checks and the two decisions (who keeps it, what's sent) are here; the clock and the lights' phase go with 'clock'.
+const STREET = {
+  near: 20, far: 27, // cells: how close to start sharing, and how far apart before it stops
+  every: 0.2, slow: 4, // s between messages, and how many of them till the far things are sent again
+  close: 14, cars: 44, people: 30, // cells: sent every time within close; cars and people as far off as this
+  most: { c: 200, p: 220 }, settle: 5, // (settle: s back on the street before you'd keep it for somebody who's been out longer)
+  lost: 2.4, calm: 0.6,
+};
+const STREET_KINDS = ['car', 'taxi'], STREET_TYPES = Object.keys(VEHICLE_STATS);
+const STREET_POSE = { ok: 0, down: 1, dead: 2, run: 3, stare: 4 };
+const sharedStreet = { keeper: '', out: 0, t: 0, n: 0, linked: new Map(), gone: new Map(), taken: new Map(), walkers: [], personAt: 0 };
+const streetOn = () => NET_FEATURES.street && net.on && net.peers.size > 0;
+const streetPeer = id => { const p = net.peers.get(id); return p && p.hello && !p.mismatch && !p.stale ? p : null; };
+const streetSnap = p => p.snaps[p.snaps.length - 1];
+const streetUp = s => !!s && s.rk === 'out' && s.mode !== 'air' && !s.away; // (somebody whose streets are running)
+const streetMine = () => netRoomKey() === 'out' && mode !== 'air' && !netAway() && !dream;
+const streetFollowing = () => !!sharedStreet.keeper;
+
+// who should keep the street for `me`: '' if it's me. Each: { id, x, y, up, follows, kept (somebody follows them), fresh }
+function streetKeeperOf(me_, others, now = '') {
+  if (!me_.up) return '';
+  const dist = o => Math.hypot(rel(o.x - me_.x), rel(o.y - me_.y));
+  const cur = now && others.find(o => o.id === now);
+  if (cur && cur.up && dist(cur) < STREET.far && (!cur.follows || cur.follows === me_.id && cur.id < me_.id)) return now;
+  const beats = (p, q) => p.kept !== q.kept ? p.kept : p.fresh !== q.fresh ? !p.fresh : p.id < q.id;
+  let best = me_;
+  for (const o of others) if (o.up && !o.follows && dist(o) < STREET.near && beats(o, best)) best = o;
+  return best === me_ ? '' : best.id;
+}
+const streetSelf = () => ({ k: sharedStreet.keeper, n: [...net.peers.values()].some(p => streetSnap(p)?.street?.k === net.selfId && !p.stale), f: sharedStreet.out < STREET.settle });
+function netCheckStreet(d) { return d && typeof d === 'object' ? { k: typeof d.k === 'string' ? d.k.slice(0, 40) : '', n: !!d.n, f: !!d.f } : null; }
+
+// ---- what's sent: numbers in a row, positions in fiftieths of a metre's tenth (1/500 cell)
+const stQ = v => Math.round(v * 500), stU = v => v / 500;
+function streetCarPack(c) {
+  const yaw = carYaw(c), sig = turnSignal(c);
+  return [c.id, stQ(c.ex), stQ(c.ey), Math.round(yaw * 100), Math.round((c.v || 0) * 100), Math.round((c.off || 0) * 100),
+    (c.brake ? 1 : 0) | (c.wrecked ? 2 : 0) | (c.loose ? 4 : 0) | (c.parked ? 8 : 0) | (sig < 0 ? 16 : 0) | (sig > 0 ? 32 : 0) | (c.emptied || c.bail ? 64 : 0),
+    STREET_KINDS.indexOf(c.kind), STREET_TYPES.indexOf(c.type), c.body | 0, Math.round(c.dmg || 0), (c.hy ? 2 : 0) + (c.hx + c.hy < 0 ? 1 : 0)];
+}
+function streetPersonPose(p) { return p.dead ? STREET_POSE.dead : p.down ? STREET_POSE.down : p.flee ? STREET_POSE.run : p.streetPose ?? (p.help || p.gawk ? STREET_POSE.stare : STREET_POSE.ok); }
+function streetPersonPack(p, k) {
+  const pose = streetPersonPose(p), f = p.down ? [-p.down.fx, -p.down.fy] : p.flee ? [p.flee.x, p.flee.y] : p.help || p.gawk ? [rel((p.help || p.gawk).x - p.x), rel((p.help || p.gawk).y - p.y)] : p.follow ? p.last : p.facing || p.last;
+  return [k, stQ(p.x), stQ(p.y), Math.round(Math.atan2(f[1], f[0]) * 100), pose, p.seed ??= Math.random() * 1e9 | 0, p.shirt | 0, (p.pants ?? GRAY) | 0, p.role === 'dogwalker' ? Math.round((p.dogSeed ??= Math.random() * 9) * 1000) : -1];
+}
+const stInts = (r, n) => Array.isArray(r) && r.length === n && r.every(Number.isInteger);
+const stInWorld = v => v >= -OCEAN_SIZE * 500 && v <= OCEAN_SIZE * 1000;
+function streetCarCheck(r) {
+  if (!stInts(r, 12) || r[0] < 0 || !stInWorld(r[1]) || !stInWorld(r[2]) || !STREET_KINDS[r[7]] || r[8] < -1 || r[8] >= STREET_TYPES.length || r[9] < 0 || r[9] > 15 || r[11] < 0 || r[11] > 3) return null;
+  const F = r[6], s = r[11] & 1 ? -1 : 1;
+  return { id: r[0], x: worldCoord(stU(r[1])), y: worldCoord(stU(r[2])), yaw: mod(r[3] / 100, Math.PI * 2), v: clamp(r[4] / 100, -4, 8), off: clamp(r[5] / 100, -1, 1), brake: !!(F & 1), wrecked: !!(F & 2), loose: !!(F & 4), parked: !!(F & 8),
+    sig: F & 16 ? -1 : F & 32 ? 1 : 0, empty: !!(F & 64), kind: STREET_KINDS[r[7]], type: STREET_TYPES[r[8]], body: r[9], dmg: clamp(r[10], 0, 200), hx: r[11] & 2 ? 0 : s, hy: r[11] & 2 ? s : 0 };
+}
+function streetPersonCheck(r) {
+  if (!stInts(r, 9) || r[0] < 0 || !stInWorld(r[1]) || !stInWorld(r[2]) || r[4] < 0 || r[4] > 4 || r[6] < 0 || r[6] > 15 || r[7] < 0 || r[7] > 15) return null;
+  return { id: r[0], x: worldCoord(stU(r[1])), y: worldCoord(stU(r[2])), yaw: mod(r[3] / 100, Math.PI * 2), pose: r[4], seed: r[5], shirt: r[6], pants: r[7], dog: r[8] < 0 ? null : Math.min(9, r[8] / 1000) };
+}
+function netCheckStreetMessage(d) {
+  if (!d || typeof d !== 'object') return null;
+  const list = (l, n, f) => Array.isArray(l) ? l.slice(0, n).map(f).filter(Boolean) : [];
+  return { full: !!d.full, x: netNum(d.x) ? d.x : 0, y: netNum(d.y) ? d.y : 0, c: list(d.c, STREET.most.c, streetCarCheck), p: list(d.p, STREET.most.p, streetPersonCheck), gone: list(d.gone, 40, k => Number.isInteger(k) ? k : null).filter(Number.isInteger) };
+}
+// the traffic anybody can see: not a player's car, the police's or a job's
+const streetCarOk = c => STREET_KINDS.includes(c.kind) && !(playerCar(c) || c.remote || c.netId || c.ev || c.patrol || c.pursuit || c.returning || c.racer || c.extra || c.owned || c.mine || c.rider || c.hidden || c.returnCar || c.towed || c.towCall || c.incidentGhost || c.fireIncident || c.roadblock);
+const streetPersonOk = p => !p.hidden && !p.follow && !p.hooked;
+
+// ---- the keeper's side: what's round each of those following
+function streetSend(full) {
+  for (const p of net.peers.values()) {
+    const s = p.hello && !p.mismatch && !p.stale && streetSnap(p);
+    if (!s || s.street?.k !== net.selfId || !streetUp(s)) continue;
+    const r = full ? STREET.cars : STREET.close, rp = full ? STREET.people : STREET.close, c = [], q = [];
+    const inside = (o, x, y, d) => Math.abs(rel(x - s.x)) < d && Math.abs(rel(y - s.y)) < d;
+    for (const o of cars) if (c.length < STREET.most.c && o.street?.from !== p.id && !sharedStreet.taken.has(o.id) && inside(o, o.ex, o.ey, r) && streetCarOk(o)) c.push(streetCarPack(o));
+    people.forEach((o, k) => { if (q.length < STREET.most.p && o.street?.from !== p.id && streetPersonOk(o) && inside(o, o.x, o.y, rp)) q.push(streetPersonPack(o, k)); });
+    net.tx.send('street', { full, x: s.x, y: s.y, c, p: q }, p.id);
+  }
+}
+// ...and a follower's: what they've got hold of (hit, hailed, shot at), and what they've driven off in
+function streetReport() {
+  const c = [], p = [];
+  for (const o of sharedStreet.linked.values()) if (o.street.mine) (o.kind ? c : p).push(o.kind ? [o.street.id, ...streetCarPack(o).slice(1)] : streetPersonPack(o, o.street.id));
+  if (c.length || p.length || sharedStreet.gone.size) net.tx.send('street', { full: false, x: px, y: py, c, p, gone: [...sharedStreet.gone.keys()] }, sharedStreet.keeper);
+}
+
+// ---- one of ours, moved by somebody else's word
+const streetKey = (from, isCar, id) => (isCar ? 'c' : 'p') + id;
+function streetDisturbed(o) {
+  if (!o.kind) return !!(o.follow || o.hooked || o.flee || o.help || o.gawk || o.talk > 0 || o.hailing || o.dodge || o.down && !o.down.street || o.dead && !o.streetDead);
+  return !!(o.loose || o.hail || o.rider || o.player || o.mine || o.owned || o.rush || o.merging || o.towCall || o.towed || o.fireT != null || (o.dmg || 0) > (o.street.dmg || 0) + 0.5);
+}
+function streetLink(o, from, w) {
+  o.street = { from, id: w.id, mine: false, t: netNow(), x: w.x, y: w.y, vx: 0, vy: 0, yaw: w.yaw, v: w.v || 0, dmg: w.dmg || 0, calm: 0 };
+  streetPut(o, w, true);
+}
+function streetPut(o, w, first) { // a fresh word on it
+  const s = o.street, now = netNow(), dt = now - s.t;
+  if (!first && dt > 0.02) { const k = 1 / Math.min(dt, 1.2), dx = rel(w.x - s.x) * k, dy = rel(w.y - s.y) * k, on = Math.hypot(dx, dy) < 6; s.vx = on ? dx : 0; s.vy = on ? dy : 0; }
+  Object.assign(s, { t: now, x: w.x, y: w.y, yaw: w.yaw, v: w.v || 0, dmg: w.dmg || 0 });
+  if (o.kind) {
+    const free_ = w.loose || w.wrecked || w.parked;
+    Object.assign(o, { kind: w.kind, type: w.type, body: w.body, v: w.v, brake: w.brake, off: w.off, dmg: w.dmg, wrecked: w.wrecked, parked: w.parked, emptied: w.empty, hidden: false, pit: null, gas: null, pass: null, uturn: null, backing: 0, turned: null, turnCurv: 0,
+      hx: free_ ? Math.cos(w.yaw) : w.hx, hy: free_ ? Math.sin(w.yaw) : w.hy, sigSide: w.sig, sigUntil: w.sig ? T + 0.5 : 0, left: 4 });
+    s.free = free_; o.nh = [o.hx, o.hy];
+    if (first) { o.ex = w.x; o.ey = w.y; o.laneYaw = w.yaw; o.jamT = 0; o.look = undefined; }
+  } else {
+    if (o.seed !== w.seed || o.shirt !== w.shirt || o.pants !== w.pants) { o.seed = w.seed; o.shirt = w.shirt; o.pants = w.pants; o.look = null; }
+    o.role = w.dog == null ? o.role === 'dogwalker' ? 'errands' : o.role : 'dogwalker'; if (w.dog != null) o.dogSeed = w.dog;
+    if (first) { o.x = w.x; o.y = w.y; o.dog = null; }
+    const f = [Math.cos(w.yaw), Math.sin(w.yaw)]; o.hidden = false; o.facing = f; o.last = f;
+    if (w.pose === STREET_POSE.down || w.pose === STREET_POSE.dead) { const dead = w.pose === STREET_POSE.dead; o.down = Object.assign(o.down?.street && o.down || { t: 0.05, street: true }, { dur: dead ? Infinity : 1e6, fx: -f[0], fy: -f[1] }); if (dead) o.dead = o.streetDead = true; }
+    else if (o.down?.street) { delete o.down; if (o.streetDead) { delete o.dead; delete o.streetDead; } }
+    o.streetPose = w.pose === STREET_POSE.run || w.pose === STREET_POSE.stare ? w.pose : undefined;
+  }
+}
+// back in our own hands, from wherever it is
+function streetLane(c) {
+  if (c.wrecked || c.parked || c.loose || c.player || c.mine) return;
+  const vert = c.hx === 0, dir = Math.sign(c.hx + c.hy) || 1, ex = c.ex, ey = c.ey, off = c.off, lane = vert ? worldCoord(Math.round((ex - 1) / 8) * 8 + 1 + 0.4 * dir) : worldCoord(Math.round((ey - 1) / 8) * 8 + 1 - 0.4 * dir);
+  if (!vert && !c.hx || !vert && c.hy) toLane(c);
+  const side = vert ? rel(ex - lane) * dir : -rel(ey - lane) * dir; // (how far off its lane's line it is, on c.off's scale)
+  if (Math.abs(side) < 0.95 && ROAD[idx(Math.floor(vert ? lane : ex), Math.floor(vert ? ey : lane))]) { c.x = vert ? lane : ex; c.y = vert ? ey : lane; c.off = side; plan(c); laneSpot(c); }
+  else { c.x = ex; c.y = ey; c.off = 0; plan(c); c.merging = rejoinLane(c); if (!c.merging) toLane(c); }
+}
+function streetTake(o) { // you've got hold of it
+  if (o.street.mine) return;
+  o.street.mine = true; o.street.calm = 0;
+  if (o.kind) streetLane(o); else if (!o.path?.length) backStreet(o);
+}
+function backStreet(p) { if (!p.dead) { const [x, y] = [p.x, p.y]; backToSidewalk(p); if (p.hidden) { p.hidden = false; p.x = x; p.y = y; } } }
+function streetRelease(o, hide = false) {
+  const s = o.street; if (!s) return;
+  sharedStreet.linked.delete(streetKey(s.from, !!o.kind, s.id)); delete o.street;
+  if (o.kind) { if (!s.mine && !streetDisturbed({ ...o, street: s })) { if (hide && !trafficSeen(o.ex, o.ey) || o.wrecked) { if (o.wrecked) { o.wrecked = o.parked = false; o.dmg = 0; } trafficFar(o); } else { o.parked = false; streetLane(o); } } return; }
+  delete o.streetPose;
+  if (o.streetDead) { delete o.streetDead; delete o.dead; delete o.down; return respawnPerson(o); }
+  if (o.down?.street) delete o.down;
+  if (s.mine) return;
+  if (hide) { settle(o); o.hidden = true; o.wait = 5 + Math.random() * 15; } else backStreet(o);
+}
+function streetReset() { for (const o of [...sharedStreet.linked.values()]) streetRelease(o); sharedStreet.linked.clear(); sharedStreet.gone.clear(); }
+
+// ---- a spare one of ours to be it: a car from the far side of town, somebody indoors
+function streetSpareCar(w) {
+  let best = null, bd = 30;
+  for (const c of cars) if (!c.street && trafficPlain(c)) { const d = near(c.x, c.y, px, py); if (d > bd) { bd = d; best = c; } }
+  return best || addCar({ kind: w.kind, body: w.body, type: w.type, x: w.x, y: w.y, hx: w.hx, hy: w.hy });
+}
+function streetSparePerson() {
+  for (let k = 0; k < people.length; k++) {
+    const p = people[sharedStreet.personAt = (sharedStreet.personAt + 1) % people.length];
+    if (!p.street && !p.dead && !p.follow && !p.hooked && !p.down && !p.flee && !(p.talk > 0) && !p.hailing && (p.hidden || near(p.x, p.y, px, py) > 60)) return p;
+  }
+  return null;
+}
+// ---- messages
+function netStreetMessage(type, data, from, p, now) {
+  if (type !== 'street') return false;
+  if (!NET_FEATURES.street || !netAllow(p.streetBucket ||= {}, now, 0.12, 10)) return true;
+  const m = netCheckStreetMessage(data); if (!m) return true;
+  if (from === sharedStreet.keeper) streetHear(m, from);
+  else if (streetSnap(p)?.street?.k === net.selfId && !sharedStreet.keeper) streetHeld(m, from);
+  return true;
+}
+function streetHear(m, from) { // the keeper's street
+  const seen = new Set();
+  for (const [list, isCar] of [[m.c, true], [m.p, false]]) for (const w of list) {
+    const key = streetKey(from, isCar, w.id); seen.add(key);
+    if (isCar && sharedStreet.gone.has(w.id)) continue;
+    let o = sharedStreet.linked.get(key);
+    if (o) { if (!o.street.mine) streetPut(o, w); continue; }
+    o = isCar ? streetSpareCar(w) : streetSparePerson(); if (!o) continue;
+    if (!isCar) { o.inside = null; o.wait = 0; o.path = []; o.loiter = false; o.goal = null; }
+    streetLink(o, from, w); sharedStreet.linked.set(key, o);
+  }
+  // near enough that they'd have told us of it, and they didn't: gone indoors, or off in somebody's hands
+  for (const [key, o] of [...sharedStreet.linked]) if (!seen.has(key) && !o.street.mine) {
+    const r = m.full ? o.kind ? STREET.cars : STREET.people : STREET.close, x = rel(o.street.x - m.x), y = rel(o.street.y - m.y);
+    if (Math.max(Math.abs(x), Math.abs(y)) < r - 1.5) streetRelease(o, true);
+  }
+}
+function streetHeld(m, from) { // a follower's got hold of some of ours
+  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !sharedStreet.taken.has(id)) { sharedStreet.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
+  const put = (o, w) => {
+    if (!o || o.street && o.street.from !== from) return;
+    const at = netNow(); if (o.streetOwn > at) return;
+    if (!o.street) { if (streetDisturbed(Object.assign(o, { street: { dmg: Infinity } }))) { delete o.street; return; } streetLink(o, from, { ...w, x: o.kind ? o.ex : o.x, y: o.kind ? o.ey : o.y }); sharedStreet.linked.set(streetKey(from, !!o.kind, w.id), o); }
+    streetPut(o, w);
+  };
+  for (const w of m.c) { const c = cars.find(o => o.id === w.id); if (c && streetCarOk(c)) put(c, w); }
+  for (const w of m.p) if (people[w.id] && streetPersonOk(people[w.id])) put(people[w.id], w);
+}
+
+// ---- every frame, from netFrame, and what traffic.js and people.js ask of it
+function netStreetFrame(dt, now) {
+  sharedStreet.walkers = [];
+  if (!streetOn()) { if (sharedStreet.keeper || sharedStreet.linked.size) { streetReset(); sharedStreet.keeper = ''; } return; }
+  const up = streetMine(); sharedStreet.out = up ? sharedStreet.out + dt : 0;
+  const others = [];
+  for (const p of net.peers.values()) {
+    const s = p.hello && !p.mismatch && !p.stale && streetSnap(p); if (!s) continue;
+    others.push({ id: p.id, x: s.x, y: s.y, up: streetUp(s), follows: s.street?.k || '', kept: !!s.street?.n, fresh: !!s.street?.f });
+    const v = p.view || s; if (v.rk === 'out' && !v.veh && !v.ride && !v.craft && (v.mode === 'walk' || !v.mode)) { // (on foot in the street: the traffic stops for them too)
+      const w = p.walker ||= { x: v.x, y: v.y, still: 0 }; w.still = Math.hypot(rel(v.x - w.x), rel(v.y - w.y)) < 0.02 ? w.still + dt : 0; if (!w.still) { w.x = v.x; w.y = v.y; } sharedStreet.walkers.push(w);
+    }
+  }
+  const me_ = { id: net.selfId, x: px, y: py, up, follows: sharedStreet.keeper, kept: streetSelf().n, fresh: sharedStreet.out < STREET.settle };
+  const k = streetKeeperOf(me_, others, sharedStreet.keeper);
+  if (k !== sharedStreet.keeper) { streetReset(); sharedStreet.keeper = k; sharedStreet.hush = 1.2; TRAFFIC.at = k ? TRAFFIC.at : [px, py]; }
+  for (const M of [sharedStreet.gone, sharedStreet.taken]) for (const [id, t] of M) if (now > t) M.delete(id);
+  for (const [key, o] of [...sharedStreet.linked]) {
+    const s = o.street; if (!s || o.kind && !cars.includes(o)) { sharedStreet.linked.delete(key); delete o.street; continue; }
+    if (!streetPeer(s.from) || !k && streetSnap(net.peers.get(s.from)).street?.k !== net.selfId) { streetRelease(o); continue; }
+    if (o.kind && k && (o.player || o.mine || o.rider || o.owned)) { sharedStreet.gone.set(s.id, now + 3); sharedStreet.linked.delete(key); delete o.street; continue; } // (yours now)
+    if (streetDisturbed(o)) { if (k) { streetTake(o); s.calm = 0; continue; } s.mine = true; streetRelease(o); o.streetOwn = now + 2; continue; }
+    if (s.mine) { if ((s.calm += dt) > STREET.calm) { s.mine = false; s.t = now; s.x = o.kind ? o.ex : o.x; s.y = o.kind ? o.ey : o.y; s.vx = s.vy = 0; s.v = 0; } continue; }
+    if (now - s.t > (k ? STREET.lost : 0.9)) { if (k) streetRelease(o, true); else streetRelease(o); continue; }
+    streetMove(o, dt, now);
+  }
+  if (sharedStreet.hush > 0) sharedStreet.hush -= dt;
+  if ((sharedStreet.t -= dt) <= 0) { sharedStreet.t = STREET.every; sharedStreet.n++; if (k) streetReport(); else streetSend(sharedStreet.n % STREET.slow === 0); }
+}
+// on from where they said it was, the way it was going; and what's drawn eased onto that
+function streetMove(o, dt, now) {
+  const s = o.street, age = Math.min(now - s.t, 1.1), e = 1 - Math.exp(-9 * dt), isCar = !!o.kind;
+  const lead = isCar && !s.free ? [Math.cos(s.yaw) * s.v, Math.sin(s.yaw) * s.v] : [s.vx, s.vy], x = o[isCar ? 'ex' : 'x'], y = o[isCar ? 'ey' : 'y'];
+  let dx = rel(s.x + lead[0] * age - x), dy = rel(s.y + lead[1] * age - y); const far = Math.hypot(dx, dy) > 2.5;
+  // (carried along with it, and only the difference eased out: it doesn't trail behind)
+  const nx = far ? x + dx : x + lead[0] * dt * (age < 1.1 ? 1 : 0) + (dx - lead[0] * dt) * e, ny = far ? y + dy : y + lead[1] * dt * (age < 1.1 ? 1 : 0) + (dy - lead[1] * dt) * e;
+  if (isCar) {
+    o.ex = worldCoord(nx); o.ey = worldCoord(ny); o.x = s.free ? o.ex : worldCoord(nx - o.hy * o.off); o.y = s.free ? o.ey : worldCoord(ny + o.hx * o.off);
+    o.laneYaw ??= s.yaw; o.laneYaw += (mod(s.yaw - o.laneYaw + Math.PI, Math.PI * 2) - Math.PI) * (1 - Math.exp(-10 * dt));
+  } else {
+    const v = Math.hypot(rel(nx - o.x), rel(ny - o.y)) / Math.max(dt, 1e-3); o.x = worldCoord(nx); o.y = worldCoord(ny);
+    if (o.down?.street) o.down.t = Math.min(o.down.t + dt, 1); else if (v > 0.03) o.ph += dt * (o.streetPose === STREET_POSE.run ? 9 : 4);
+  }
+}
+// is it moved by somebody else's word? (traffic.js, people.js: leave it alone)
+const streetHeldBy = o => !!o.street && !o.street.mine;
+// following someone else's street, your own passers-by keep off it
+function streetClears(p) {
+  if (!sharedStreet.keeper || p.street || p.follow || p.hooked || p.dead || p.down || p.flee || p.help || p.gawk || p.talk > 0 || p.hailing) return false;
+  if (!p.streetOff) { if (!p.hidden) { if (!(sharedStreet.hush > 0) && near(p.x, p.y, px, py) < 12 && lineOfSight(px, py, p.x, p.y)) return false; settle(p); } p.streetOff = true; }
+  p.hidden = true; if (!(p.wait > 3)) p.wait = 4 + Math.random() * 15;
+  return true;
+}
+function streetClearCars() { // ...and your own traffic (from stepTrafficFlow, in its place)
+  if (!sharedStreet.keeper) return false;
+  for (const c of cars) if (!c.street && trafficPlain(c) && simulated(c.x, c.y) && (sharedStreet.hush > 0 || !trafficSeen(c.x, c.y))) trafficFar(c);
+  return true;
+}
 // ===== street races against another player (DRIVING_PLAN.md: races against other players). A night sprint, two of
 // you at the same meet: one presses E and flashes their lights (raceAsk), the other presses E to take them on
 // (raceGo), and both games start the same sprint at once, two AI racers and the two of you on the grid (the one who
@@ -74444,17 +75089,27 @@ function streetRadio() {
 }
 const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:jazz' (goods.js)
 const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
+const CAR_RADIO_OUT = { range: 4, ref: 0.8, muffle: 1100, shell: 0.4 }; // (a car stereo through shut doors, gone by 40m)
+const carRadioOf = c => ({ who: 'car', tag: RADIO_GENRES[c.radio][1], key: `car:${c.radio}`, level: 1 });
+// another player going by with theirs on: the nearest (net.js has what each of them's tuned to)
+function netCarRadio() {
+  if (!net.on || !net.cars) return null;
+  const [lx, ly] = audioWorldPosition(mode, room, px, py); let best = null, bd = CAR_RADIO_OUT.range;
+  for (const c of net.cars.values()) if (c.radio >= 0 && !c.wrecked) { const d = Math.hypot(rel(c.x - lx), rel(c.y - ly)); if (d < bd) { bd = d; best = c; } }
+  return best && { ...carRadioOf(best), at: [best.x, best.y], ...CAR_RADIO_OUT };
+}
 // which stream should be on now, or null: [who, tag, key, level, and where it is]
 function radioWanted() {
   if (dream) return null;
   const inCar = inRadioCar();
   if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
+  if (mode === 'ride' && me?.radio >= 0) return { ...carRadioOf(me), inside: true }; // (in another player's car: whatever they've got on)
   if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
   const v = venueRadio();
   if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
   // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
   const parked = !inCar && radio.genre >= 0 && radio.car && !radio.car.wrecked && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
-  if (!parked || radioHeard(parked).gain <= 0.002) { const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
+  if (!parked || radioHeard(parked).gain <= 0.002) { const theirs = netCarRadio(); if (theirs) return theirs; const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
   if (parked) return parked; // (cells are 10m: a car stereo through shut doors, gone by 40m)
   if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, ...RADIO_SHOP_OUT }; // (a shop's music out of its door: gone by 25m)
   return null;
@@ -74541,7 +75196,7 @@ const radioAudible = () => { const w = radioWanted(); return radio.want && !!rad
 function radioApply(force = false) {
   const el = radio.el;
   if (!el || !radio.playing) return;
-  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' ? radioVolume() ** 1.5 : 1) * radioFade();
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' || w?.who === 'box' ? radioVolume() ** 1.5 : 1) * radioFade();
   if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
     const now = actx.currentTime, g = radio.graph, shop = radio.cur?.who === 'venue';
     g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.08); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
@@ -74568,7 +75223,7 @@ const radioCanStatic = () => !radio.noStatic && typeof actx !== 'undefined' && !
 function radioStaticTick() {
   const cur = radio.cur, w = cur ? radioWanted() : null;
   const on = !!cur && cur.who !== 'venue' && !radio.live && w?.key === cur.key && soundOn && !paused && !document.hidden && radioCanStatic();
-  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
+  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' || cur.who === 'box' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
   if (gain > 0.001 && !radio.static && !radio.staticLoading) {
     radio.staticLoading = true;
     clipBuffer('radio-tuning').then(buf => {
@@ -74605,19 +75260,32 @@ function radioTick() {
 // ===== the radio wheel: hold B in a car (or a cab) for every station at once. The mouse points, letting go tunes, and
 // scrolling turns the car radio up and down (settings.radioVolume; the pause menu's Sound page has it too). A quick tap of
 // B still goes to the next one. On a controller: hold D-pad down, right stick points, LB/RB for the volume.
+// With the boombox in your hand it's the same wheel, with its tapes on it as well as the radio.
 const RADIO_WHEEL_HOLD = 220; // ms: longer than this and it's a hold
 const RADIO_WHEEL_Y = .4; // how far down the screen its middle is (clear of the prompt under it)
-const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0, scrolled: -1e9, left: 0 }; // (x, y): where you're pointing, 1 at the ring. (scrolled, left): when you last scrolled, and what's over from it
+const RADIO_WHEEL = { owner: null, down: false, open: false, t0: 0, x: 0, y: 0, scrolled: -1e9, left: 0 }; // (x, y): where you're pointing, 1 at the ring. (scrolled, left): when you last scrolled, and what's over from it
 const RADIO_WHEEL_SLOTS = [-1, ...RADIO_GENRES.map((_, k) => k)]; // clockwise from the top: off, then each genre
 const radioVolume = () => clamp(Number(settings.radioVolume ?? 1), 0, 1);
 
-function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
+// whose wheel it is just now: the car's radio, your boombox's, or neither
+const radioWheelOwner = () => inRadioCar() ? 'car' : handheldMode() && !sleep && heldItem()?.id === 'boombox' ? 'box' : null;
+const BOOMBOX_WHEEL_SLOTS = [-1, ...BOOMBOX_RADIO_GENRES.map(([tag]) => BOOMBOX_RADIO + tag), ...BOOMBOX_TAPES.slice().reverse()]; // (the radio down the right, the tapes up the left)
+const TAPE_LABEL = { bossa: 'Bossa', coffee: 'Cafe', karaoke: 'Karaoke', arcade: 'Arcade', aquarium: 'Aquarium' };
+const radioWheelSlots = () => RADIO_WHEEL.owner === 'box' ? BOOMBOX_WHEEL_SLOTS : RADIO_WHEEL_SLOTS;
+const radioWheelOn = () => RADIO_WHEEL.owner === 'box' ? fx.boombox ? fx.song : -1 : radio.genre; // the slot that's playing
+const radioWheelLabel = slot => slot === -1 ? 'Off' : typeof slot === 'number' ? RADIO_GENRES[slot][0] : TAPE_LABEL[slot] || BOOMBOX_RADIO_GENRES.find(([tag]) => BOOMBOX_RADIO + tag === slot)[1];
+function boomboxTune(slot, quiet = false) {
+  fx.boombox = slot !== -1; if (fx.boombox) fx.song = slot;
+  if (actx) sfxUse(fx.boombox ? 'tape' : 'click');
+  if (!quiet) say(fx.boombox ? `${SONG_NAMES[slot]}.` : 'You stop the boombox.', 2);
+}
+function radioWheelPress() { Object.assign(RADIO_WHEEL, { owner: radioWheelOwner(), down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
 function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
 // is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
 function radioWheelOpen() {
   const R = RADIO_WHEEL;
   if (!R.down) return false;
-  if (!inRadioCar() || paused || sleep || freecam || game) { radioWheelClose(); return false; }
+  if (!R.owner || radioWheelOwner() !== R.owner || paused || sleep || freecam || game) { radioWheelClose(); return false; }
   return R.open ||= performance.now() - R.t0 >= RADIO_WHEEL_HOLD;
 }
 function radioWheelRelease() {
@@ -74625,14 +75293,17 @@ function radioWheelRelease() {
   const open = radioWheelOpen(), still = RADIO_WHEEL.down, pick = radioWheelPick();
   radioWheelClose();
   if (!still) return;
-  if (!open) radioNext();
+  if (RADIO_WHEEL.owner === 'box') {
+    if (!open) { if (fx.boombox) nextSong(); boomboxTune(fx.song || BOOMBOX_TAPES[0]); }
+    else if (pick !== null && pick !== radioWheelOn()) boomboxTune(pick);
+  } else if (!open) radioNext();
   else if (pick !== null && pick !== radio.genre) radioTune(pick);
 }
 // the station you're pointing at (null: none yet, the middle)
 function radioWheelPick() {
   if (Math.hypot(RADIO_WHEEL.x, RADIO_WHEEL.y) < .35) return null;
-  const n = RADIO_WHEEL_SLOTS.length, turn = Math.atan2(RADIO_WHEEL.x, -RADIO_WHEEL.y) / TAU;
-  return RADIO_WHEEL_SLOTS[(Math.round(turn * n) + n) % n];
+  const slots = radioWheelSlots(), n = slots.length, turn = Math.atan2(RADIO_WHEEL.x, -RADIO_WHEEL.y) / TAU;
+  return slots[(Math.round(turn * n) + n) % n];
 }
 function radioWheelPoint(x, y) { const d = Math.max(1, Math.hypot(x, y)); RADIO_WHEEL.x = x / d; RADIO_WHEEL.y = y / d; }
 // the mouse moved by so many pixels: true if the wheel took it (so your head stays still)
@@ -74662,34 +75333,137 @@ addEventListener('blur', radioWheelClose);
 
 // what's under the genre in the middle: the station that's on, or the one it would start with
 function radioWheelStation(genre) {
-  if (genre < 0) return '';
+  if (genre === -1) return '';
+  if (typeof genre === 'string') {
+    if (!radioSong(genre)) return SONG_NAMES[genre] === TAPE_LABEL[genre] ? 'Tape' : SONG_NAMES[genre];
+    if (genre === radioWheelOn() && radio.cur?.who === 'box' && radio.playing) return radio.playing.name;
+    const tag = genre.slice(BOOMBOX_RADIO.length); return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
+  }
   if (genre === radio.genre && radio.cur?.who === 'car' && radio.playing) return radio.playing.name;
   const tag = RADIO_GENRES[genre][1];
   return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
 }
 function drawRadioWheel() { // lettered like the rest of the HUD (hud.js): one size, its colours, bars typed out
   if (!radioWheelOpen()) return;
-  const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, n = RADIO_WHEEL_SLOTS.length;
-  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(HUD_MIN_FS, Math.min(FS, Math.floor(R * .08))); // (no bigger than its slots can hold)
+  const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, slots = radioWheelSlots(), n = slots.length, playing = radioWheelOn(), box = RADIO_WHEEL.owner === 'box';
+  const pick = radioWheelPick(), shown = pick ?? playing, size = Math.max(HUD_MIN_FS, Math.min(FS, Math.floor(R * (box ? .07 : .08)))); // (no bigger than its slots can hold)
   const text = (s, tx, ty, col) => { g.fillStyle = col; g.fillText(s, tx, ty); };
   g.save(); g.font = size + 'px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const letters = Math.floor(r * 1.75 / g.measureText('0').width), fit = s => s.length > letters ? s.slice(0, letters - 2) + '..' : s;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
-  RADIO_WHEEL_SLOTS.forEach((genre, k) => {
-    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick, col = at ? '#ff8' : on ? '#4ff' : '#bbb';
+  slots.forEach((genre, k) => {
+    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === playing, at = genre === pick, col = at ? '#ff8' : on ? '#4ff' : TAPE_LABEL[genre] ? '#fb8' : '#bbb'; // (the tapes in orange)
     g.beginPath(); g.arc(x, y, R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
     g.fillStyle = at ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.7)'; g.fill();
     if (at || on) { g.strokeStyle = col; g.lineWidth = 2; g.stroke(); } // (yellow: what you're pointing at; blue: what's on)
     const m = (R + r) / 2;
-    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, col);
+    text(radioWheelLabel(genre), x + Math.cos(mid) * m, y + Math.sin(mid) * m, col);
   });
   const under = radioWheelStation(shown);
-  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - (under ? size * .6 : 0), pick === null ? '#4ff' : '#ff8');
+  text(shown === -1 ? box ? 'Boombox off' : 'Radio off' : TAPE_LABEL[shown] ? 'Tape' : radioWheelLabel(shown), x, y - (under ? size * .6 : 0), pick === null ? '#4ff' : '#ff8');
   if (under) text(fit(under), x, y + size * .6, '#bbb');
   // the volume, under it, and what changes it
-  const v = Math.round(radioVolume() * 20), line = `radio volume [${'#'.repeat(v)}${'-'.repeat(20 - v)}] ${v * 5}% ${CONTROLLER.active ? '(LB/RB)' : '(scroll)'}`, wide = g.measureText(line).width, vy = y + R + size * 2;
+  const v = Math.round(radioVolume() * 20), line = `${box ? 'boombox' : 'radio'} volume [${'#'.repeat(v)}${'-'.repeat(20 - v)}] ${v * 5}% ${CONTROLLER.active ? '(LB/RB)' : '(scroll)'}`, wide = g.measureText(line).width, vy = y + R + size * 2;
   g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x - wide / 2 - 6, vy - size / 2 - 3, wide + 12, size + 6);
   text(line, x, vy, '#4ff');
+  g.restore();
+}
+// ===== K: a kiss. Whoever's in front of you has an opinion about it, and it isn't usually a good one: most step back or
+// tell you off, some slap you, a few run. Now and then somebody's charmed. Make a habit of it and the police get a call.
+// Never a child. In multiplayer it's for another player: they're told, and K gives it back.
+const KISS = { again: 1.2, hearts: 1.6, habit: 3, habitT: 60, back: 10 }; // seconds: between two; how long the hearts last; (habit: this many unwanted ones in habitT); how long they have to kiss you back
+const kisses = []; // hearts going up: { x, y, z, rk, t, warm (or it went badly) }
+const kissLog = []; let kissT = -9;
+const kissAdult = p => !p.noKiss && !p.fig?.kid && !p.look?.kid && (p.h ?? 1.75) >= 1.5; // (a room's people are in metres)
+function kissFront(x, y, reach) { const ex = rel(x - px), ey = rel(y - py), d = Math.hypot(ex, ey); return d <= reach && (d < .01 || (ex * Math.cos(a) + ey * Math.sin(a)) / d > .6) ? d : Infinity; }
+function kissTarget() {
+  const inside = mode === 'room', reach = inside ? 1.5 : .3; let best = null, bd = Infinity;
+  const offer = (kind, who, x, y) => { const d = kissFront(x, y, reach); if (d < bd) { bd = d; best = { kind, who, x, y }; } };
+  if (net.on) for (const p of net.peers.values()) { const s = netViewOf(p); if (p.hello && !p.mismatch && !p.stale && s && s.rk === netRoomKey() && !s.veh && !s.craft) offer('player', p, s.x, s.y); }
+  if (best) return best; // (a friend before a stranger)
+  if (inside) { for (const p of room.props) if (isRoomPerson(p) && !p.roomFlee && kissAdult(p)) offer('room', p, p.x, p.y); }
+  else if (mode === 'walk') {
+    const dog = nearWalkedDog(); if (dog) return { kind: 'dog', who: dog, x: dog.x, y: dog.y };
+    for (const p of people) if (!p.hidden && !p.dead && !p.down && !p.flee && kissAdult(p)) offer('person', p, p.x, p.y);
+    for (const c of footCops) if (!c.dead && !c.chase) offer('cop', c, c.x, c.y);
+    const b = !SCENE_ACTORS.bernie.dead && owned.homes.length && bernieOut() && bernieSpot(); if (b) offer('bernie', SCENE_ACTORS.bernie, b.x, b.y);
+  }
+  return best;
+}
+function kissHearts(x, y, z, warm) { kisses.push({ x, y, z, rk: netRoomKey(), t: T, warm }); if (kisses.length > 12) kisses.shift(); }
+function sfxKiss() { if (!actx) return; const at = actx.currentTime; burst(at, .035, [filt('highpass', 2200)], .07); tone(at + .03, 900, .05, .05); }
+const KISS_LINES = {
+  no: ['"Whoa. No. Absolutely not."', '"Do I KNOW you?"', '"Personal space! It\'s a whole thing!"', '"I\'m married." They aren\'t wearing a ring.', '"Ew. Your breath smells like a food cart."',
+    'They lean so far back they nearly fall over.', '"Try hello first. Hello is free."', 'They hold up a hand and you kiss that instead. Nobody\'s happy.'],
+  slap: ['*SLAP* "Not even slightly."', '*SLAP* You had that coming.', 'They hit you with their bag. Twice.'],
+  run: ['They say nothing and leave. Quickly.', '"HELP. No. Bye."', 'They\'ve remembered they need to be anywhere else.'],
+  again: ['"AGAIN?"', '"I said no the first time!"', '"You\'re that kissing person. Everybody\'s talking about you."'],
+  yes: ['They go bright red. "Well. Hello."', '"Ha! That\'s made my week, that has."', 'They laugh and kiss you on the cheek.', '"...Do you come here often?"'],
+  seated: ['They keep looking at their drink. "No."', '"I\'m eating."', '"Can I just have one evening?"'],
+};
+function kiss(roll = Math.random()) {
+  if (T - kissT < KISS.again) return;
+  kissT = T;
+  const t = kissTarget(), inside = mode === 'room', up = inside ? 1.75 : .175;
+  if (!t) return say(pick(['You blow a kiss at nobody in particular.', 'You pucker up. The city looks away.']), 2);
+  sfxKiss();
+  const floor = inside ? 0 : walkGround(t.x, t.y), hearts = warm => kissHearts(t.x, t.y, floor + up, warm);
+  if (t.kind === 'player') return kissPlayer(t.who, hearts);
+  if (t.kind === 'dog') { t.who.talk = 3; hearts(true); return say('You kiss the dog on the head. Best decision you\'ve made all day.', 3); }
+  if (t.kind === 'bernie') { hearts(true); return say(bernie.met ? 'Bernie pats your cheek. "Careful. At my age that\'s a proposal."' : 'The woman on the chair raises an eyebrow. "Buy me a coffee first."', 4); }
+  if (t.kind === 'cop') { hearts(false); say('"Sir. Ma\'am. Whatever this is. You\'re under arrest."', 4); return addWanted('harass', px, py, true); }
+  const p = t.who, before = p.kissed || 0; p.kissed = before + 1;
+  if (!before && roll < .14) { hearts(true); p.talk = Math.max(p.talk || 0, 3); return say(pick(KISS_LINES.yes), 3); }
+  hearts(false);
+  while (kissLog.length && kissLog[0] < T - KISS.habitT) kissLog.shift();
+  kissLog.push(T);
+  const slap = roll > (before ? .5 : .74), runs = t.kind === 'person' && (before || !slap && roll > .5);
+  if (slap) { needs.health = Math.max(1, needs.health - 2); gun.hurtT = T; if (actx) burst(actx.currentTime + .1, .05, [filt('bandpass', 1500, 1)], .3); }
+  if (t.kind === 'person') {
+    const ex = rel(p.x - px), ey = rel(p.y - py), d = Math.hypot(ex, ey) || 1;
+    if (runs) { p.talk = 0; p.flee = { x: ex / d, y: ey / d, t: 2.5 + Math.random() * 1.5 }; } else p.talk = Math.max(p.talk || 0, 2);
+  }
+  say(pick(before && !slap ? KISS_LINES.again : slap ? KISS_LINES.slap : runs ? KISS_LINES.run : t.kind === 'room' && /^sit/.test(p.pose) ? KISS_LINES.seated : KISS_LINES.no), 3);
+  if (kissLog.length >= KISS.habit) { kissLog.length = 0; crime('harass', ...crimePos()); }
+}
+// another player: everybody hears of it, so whoever's watching sees the hearts too
+function kissPlayer(p, hearts) {
+  const back = net.kissFrom && net.kissFrom.id === p.id && netNow() < net.kissFrom.until; net.kissFrom = null;
+  net.tx.send('kiss', { to: p.id, back: !!back }); hearts(true);
+  say(back ? `You kiss ${p.name} back.` : `You kiss ${p.name}.`, 3);
+}
+function netKissMessage(type, data, from, p, now) {
+  if (type !== 'kiss') return false;
+  if (!data || typeof data.to !== 'string' || !netAllow(p.kissBucket ||= {}, now, 1, 3)) return true;
+  const mine = data.to === net.selfId, to = mine ? null : net.peers.get(data.to), s = to && netViewOf(to), by = netViewOf(p);
+  if (mine) {
+    if (!by || by.rk !== netRoomKey() || near(by.x, by.y, px, py) > (mode === 'room' ? 4 : 1)) return true; // (not from across town)
+    sfxKiss(); kissHearts(by.x, by.y, (by.z || 0) + (mode === 'room' ? 1.75 : .175), true);
+    if (!data.back) net.kissFrom = { id: from, until: now + KISS.back };
+    say(data.back ? `${p.name} kisses you back.` : `${p.name} kisses you. K: kiss them back`, 4);
+  } else if (s && s.rk === netRoomKey()) kissHearts(s.x, s.y, (s.z || 0) + (mode === 'room' ? 1.75 : .175), true);
+  return true;
+}
+// a few small hearts going up off them; one broken one if it wasn't welcome. (Written over the picture, like the names)
+function kissOverlay() {
+  if (!kisses.length) return;
+  const unit = mode === 'room' ? 1 : .1, rk = netRoomKey();
+  g.save(); g.textBaseline = 'top';
+  for (let k = kisses.length - 1; k >= 0; k--) {
+    const h = kisses[k], q = (T - h.t) / KISS.hearts;
+    if (q > 1 || q < 0) { kisses.splice(k, 1); continue; }
+    if (h.rk !== rk) continue;
+    const vx = mode === 'room' ? h.x - px : rel(h.x - px), vy = mode === 'room' ? h.y - py : rel(h.y - py), at = netProject(vx, vy, h.z);
+    if (!at) continue;
+    const big = clamp(projY * .14 * unit / at.depth * FS, 9, 64), x = at.c * cw, y = smoothRow(at.c, at.r) * FS;
+    for (let n = 0; n < (h.warm ? 3 : 1); n++) {
+      const f = q * 1.5 - n * .22; if (f < 0 || f > 1) continue;
+      const fs = Math.round(big * (h.warm ? 1 - n * .16 : 1) * Math.min(1, .3 + f * 5)), word = h.warm ? '<3' : '</3';
+      g.font = `bold ${fs}px monospace`; g.globalAlpha = 1 - f * f;
+      const w = g.measureText(word).width, left = x - w / 2 + (h.warm ? ((n + 1) % 3 - 1) * big * .9 + Math.sin(f * 7 + n * 2) * big * .2 : 0), top = y - big * (h.warm ? 1.2 + f * 2.6 : 1.2 + f * .8);
+      g.fillStyle = '#000'; g.fillText(word, left + Math.max(1, fs / 14), top + Math.max(1, fs / 14)); g.fillStyle = h.warm ? n & 1 ? '#f8a' : '#f45' : '#aab'; g.fillText(word, left, top);
+    }
+  }
   g.restore();
 }
 // Closing a menu recaptures the desktop mouse, including Esc. In a browser, Esc needs a click or another key.
@@ -74757,7 +75531,7 @@ onkeydown = e => {
     const slot = /^Digit([1-8])$/.exec(e.code);
     if (slot && !(mode === 'room' && room.kind === 'train')) holdQuickSlot(slot[1] - 1);
     if (e.code === 'Digit0' || e.code === 'Backquote') held = -1;
-    if (e.code === 'KeyB' && heldItem()?.id === 'boombox' && fx.boombox) { say(`Next tape: ${nextSong()}.`, 2); if (actx) sfxUse('click'); }
+    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
   }
   if (onFoot && !sleep) {
     if (e.code === 'Space') { if (skatingNow()) { if (!e.repeat) skateSpace(true); } else jump(); } // (on the board: it pops when you let go, skate.js)
@@ -74765,6 +75539,7 @@ onkeydown = e => {
     if (e.code === 'KeyC' && !skatingNow()) { if (body.seat) standUp(); else sitDown(); } // (held without a seat near: crouch)
     if (e.code === 'KeyX') dropHere();
     if (e.code === 'KeyP') startPee();
+    if (e.code === 'KeyK' && !e.repeat && !body.seat) kiss(); // (kiss.js)
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
@@ -74775,7 +75550,7 @@ onkeydown = e => {
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
   if (e.code === 'KeyJ' && mode === 'room' && nearKeeper() && !sleep && /\bJ: work/.test(promptText())) { startShift(null); return; } // (from the counter: the shop needn't be open)
-  if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
+  if (e.code === 'KeyJ' && mode === 'walk' && (enterShiftVehicle() || looseHoseUse())) return; // (or the hose off a fire engine you've taken: emergency-jobs.js)
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
   else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)
@@ -75293,14 +76068,12 @@ function chaseCam(dt) {
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
   const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
   const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-  let wall = 0;
-  for (let step = 0.04; step <= reach; step += 0.04) {
-    if (blocked(cx - bx * step, cy - by * step)) break;
-    wall = step;
-  }
-  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
-  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
-  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  // a wall stops it, and one just round a corner draws it in beforehand (camera-wall.js); a lamp post or a tree pulls it in
+  // fast; out again it eases back (car-camera.js chasePostBack)
+  const clearAt = yaw => { const ux = Math.cos(yaw), uy = Math.sin(yaw); return camClear(d => blocked(cx - ux * d, cy - uy * d), reach); };
+  const wall = clearAt(camYaw), feel = camFeel(clearAt, camYaw, reach, wall), [soft, hard] = chasePostBack(cx, cy, bx, by, reach);
+  const wantPost = reach - soft, wantWall = reach - feel, want = Math.max(wantPost, wantWall);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want <= carCam.pin ? CAMPOST.outRate : wantPost >= wantWall ? CAMPOST.inRate : CAMWALL.inRate) * dt));
   const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
   let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
   if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;
@@ -75415,7 +76188,7 @@ const ITEM_VERB = { drink: 'Drink', food: 'Eat', smoke: 'Smoke', toy: 'Play', ge
 function touchHeldActions(out) {
   if(emergencyHoseReady()){out.push(['Spray hose','KeyQ','pop']);return;}
   const it = heldItem();
-  if (it) { out.push([it.id === 'spraypaint' ? 'Spray' : ITEMS[it.id].rod ? (fishing && fishing.st === 'bite' ? 'Strike!' : fishing && fishing.st !== 'wind' ? 'Reel in' : 'Cast') : it.id === 'goldkoi' ? 'Wish' : ITEM_VERB[ITEMS[it.id].kind] || 'Use', 'KeyQ', 'pop']); if (it.id === 'boombox' && fx.boombox) out.push(['Next tape', 'KeyB', 'pop']); if (it.id === 'spraypaint') out.push(['Color', 'KeyR', 'pop']); if (ITEMS[it.id].kind === 'gun') out.push(['Reload', 'KeyR', 'pop']); }
+  if (it) { out.push([it.id === 'spraypaint' ? 'Spray' : ITEMS[it.id].rod ? (fishing && fishing.st === 'bite' ? 'Strike!' : fishing && fishing.st !== 'wind' ? 'Reel in' : 'Cast') : it.id === 'goldkoi' ? 'Wish' : ITEM_VERB[ITEMS[it.id].kind] || 'Use', 'KeyQ', 'pop']); if (it.id === 'boombox') out.push(['Tapes', 'KeyB', 'pop']); if (it.id === 'spraypaint') out.push(['Color', 'KeyR', 'pop']); if (ITEMS[it.id].kind === 'gun') out.push(['Reload', 'KeyR', 'pop']); }
   else if(fx.smoke>0)out.push(['Drag','KeyQ','pop']);
 }
 // [label, key, kind] for what's worth a button right now. kind: main (the big one) | jump | pop (pops up beside it)
@@ -75466,7 +76239,7 @@ function touchActions() {
   if (mode === 'room' && room.kind === 'train' && room.dest == null) room.opts.forEach((s, k) => out.push([stations[s].name, 'Digit' + (k + 1), 'pop']));
   if (onFootMode()) {
     if(mode==='room'&&homeRecord(room)&&!room.guestHome)out.push(['Furnish','KeyF','pop']);
-    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
+    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':/ the hose/.test(p)?(looseHose?'Stow hose':'Take hose'):'Drive taxi', 'KeyJ', 'pop']);
     if (/\bH: /.test(p)) out.push(['Hail taxi', 'KeyH', 'pop']);
     if (/\bG: pick/.test(p)) out.push(['Pick pocket', 'KeyG', 'pop']);
     if (/\bG: take/.test(p)) out.push(['Grab', 'KeyG', 'pop']);
@@ -75481,9 +76254,9 @@ function touchActions() {
 // the More sheet: [label, key, when]. Held buttons (Crouch) work while held, the rest close the sheet
 const SHEET = [
   ['Crouch', 'KeyC', () => onFootMode() && !body.seat, true], ['Drop item', 'KeyX', () => onFootMode() && !!heldItem()],
-  ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()],
+  ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()], ['Take parcel', 'KeyG', () => !!parcelNear()],
   ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Horn', 'KeyH', () => mode === 'drive' && !me?.ev, true], ['Sound on/off', 'KeyN'],
-  ['Pee', 'KeyP', () => onFootMode()],
+  ['Pee', 'KeyP', () => onFootMode()], ['Kiss', 'KeyK', () => onFootMode() && !body.seat && !!kissTarget()],
   ['Chat', 'KeyT', () => net.on && NET_FEATURES.chat], // (in a multiplayer room: net.js; a controller gets it in its Actions too)
   ['Players', 'Tab', () => net.on], // (the players menu: whisper, give, invite)
 ];
@@ -75955,8 +76728,8 @@ function controllerTick(dt){
     controllerKeys(wanted);controllerHint(!game?'':game.card||game.g.over?'A continue · B leave · Start pause menu':'A action / hold · D-pad move · X up · B leave · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
-  // D-pad down: in a car or cab Y already opens actions, so down is the radio there
-  if(inRadioCar())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  // D-pad down: in a car or cab, or with the boombox in your hand, Y already opens actions, so down is the radio there
+  if(radioWheelOwner())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
   const radioUp=held(13)&&radioWheelOpen();if(radioUp){if(Math.hypot(...right)>.35)radioWheelPoint(right[0],right[1]);radioWheelScroll((edge(5)?1:0)-(edge(4)?1:0));}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');

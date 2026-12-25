@@ -19,7 +19,7 @@ function heldPageTurn(it, picture) {
   for (let r = 2; r < picture.height - 2; r++) for (let c = left; c < right; c++) {
     rows[r][c]='\u0001';
   }
-  return { ...picture, art: rows.map(row => row.join('')), col: (ch, r, c) =>
+  return { ...picture, turn: [left, right], art: rows.map(row => row.join('')), col: (ch, r, c) =>
     r >= 2 && r < picture.height - 2 && c >= left && c < right ? C(c===right-1?WHITE:r%3===0?GRAY:WARM,c===right-1?14:r%3===0?8:13) : picture.col(ch, r, c) };
 }
 function heldPicture(it) {
@@ -28,7 +28,7 @@ function heldPicture(it) {
     fx.boombox, Math.floor(fx.spark * 2), fx.vape > 0, hurrying(), Math.floor(heldUsePhase(it) * 15),
     Math.floor(a * 30), Math.floor(tod * 60)].join('|');
   if (heldPictureCache?.key === key) return heldPictureCache.picture;
-  const [rawArt, col] = (DENSE[it.id] || droppedArt)(it, usesLeft(it)), art = rawArt.slice();
+  const [rawArt, col, finer] = (DENSE[it.id] || droppedArt)(it, usesLeft(it)), art = rawArt.slice();
   // Empty padding is not part of the grip. Keep the last visible row tucked into the fingers.
   while (art.length > 1 && !art[art.length - 1].trim()) art.pop();
   const width = Math.max(...art.map(line => line.length)), middle = Math.floor(width / 2);
@@ -36,7 +36,7 @@ function heldPicture(it) {
   // A claw, tail or hanging corner can extend below the part actually resting in your fist.
   while (gripRow > 0 && !art[gripRow].slice(Math.max(0, middle - 2), middle + 3).trim()) gripRow--;
   if (!art[gripRow].slice(Math.max(0, middle - 2), middle + 3).trim()) gripRow = art.length - 1;
-  const picture = heldPageTurn(it, { art, col, width, height: art.length, gripRows: gripRow + 1 });
+  const picture = heldPageTurn(it, { art, col, width, height: art.length, gripRows: gripRow + 1, wide: rawArt[0]?.length || width, fine: finer ? finer(HELD_FINE) : null });
   heldPictureCache = { key, picture };
   return picture;
 }

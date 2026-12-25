@@ -198,6 +198,7 @@ function citySpritesDraw() {
   drawCourier();
   drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
   drawSpeedCams(); // (speed-camera-ui.js)
+  drawStoreCameras(); // (store-cameras.js)
   drawStuntRamps(); // (stunt-ui.js)
   drawMuseumRoof();
   drawRoofPolice();
@@ -324,7 +325,7 @@ function citySpritesDraw() {
       drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, dx / d, dy / d, streetLook(m), m.help ? (d < 0.13 ? 'crouch' : walkPose(m, 'run')) : m.ph % 1 < 0.4 ? 'gasp' : 'stand');
     } else {
       const facing = m.follow ? m.last : m.facing || m.last;
-      drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, facing[0], facing[1], streetLook(m), m.hailing ? 'wave' : walkPose(m), { hold: m });
+      drawFigure(...R(m.x, m.y), walkGround(m.x, m.y), 0.175, facing[0], facing[1], streetLook(m), m.hailing ? 'wave' : m.streetPose === STREET_POSE.stare ? 'gasp' : walkPose(m, m.streetPose === STREET_POSE.run ? 'run' : 'walk'), { hold: m });
     }
     if (walkingDog(m)) { // the dog, and the lead from the walker's hand to its collar
       const d = dogOf(m), [vx, vy] = R(d.x, d.y), [hx, hy] = R(m.x, m.y), s = d.small ? 0.7 : 1;

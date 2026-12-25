@@ -40,7 +40,8 @@ function pickCarType(r = Math.random()) {
 // Intersections are addressed by their base cell (x, y multiples of 8).
 const CYCLE = 16, HALF = CYCLE / 2, GREEN_T = HALF - 2;
 const signalled = (x, y) => degree(x >> 3, y >> 3) >= 3;
-const phase = (x, y, t) => mod(t + hash(worldCoord(x), worldCoord(y), 9) * CYCLE, CYCLE);
+let lightShift = 0; // (s: in multiplayer everyone's lights change together: net.js)
+const phase = (x, y, t) => mod(t + lightShift + hash(worldCoord(x), worldCoord(y), 9) * CYCLE, CYCLE);
 const light = (x, y, vert, t) => {
   if (!signalled(x, y)) return 'G';
   const p = phase(x, y, t) - (vert ? 0 : HALF); return p >= 0 && p < GREEN_T ? 'G' : p >= GREEN_T && p < GREEN_T + 1 ? 'Y' : 'R';
@@ -769,7 +770,13 @@ function stepBacking(c, dt) {
 // extra room left behind you so there's space to pull out round you
 const BLOCKED = { wait: 1.5, junction: 1.2, centre: 0.5, gap: 0.25 };
 let walkStill = 0, walkAt = null;
+// how it goes round them: seen this far off, it drifts across over this stretch (cells from its bumper), as a driver
+// does, instead of driving up to it, braking and stepping sideways. (side: how fast across at a standstill and how much
+// more with speed, at most; push: how quickly that builds up; pace: how fast it goes by with little room to spare)
+const SWERVE = { look: 3.4, from: 2.5, to: 0.45, next: 1.5, side: [0.16, 0.34, 0.5], push: 1.3, pace: 1.05 };
+const swerveNear = [];
 function stepTraffic(dt, t, everywhere = false) {
+  const walkers = typeof sharedStreet === 'object' ? sharedStreet.walkers : []; // (the other players on foot: net-street.js)
   trafficStep++;
   // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
   walkStill = mode === 'walk' && walkAt && Math.hypot(rel(px - walkAt[0]), rel(py - walkAt[1])) < 0.02 ? walkStill + dt : 0;
@@ -797,11 +804,12 @@ function stepTraffic(dt, t, everywhere = false) {
   // (which runs off-centre) the band is wider: it waits for the car in front to get properly out of the way, and
   // cars coming up behind it see it even though it isn't square in their lane
   const cross = (c, o) => Math.abs(c.hx * o.hy - c.hy * o.hx);
-  const band = (c, o) => code(c) || code(o) ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
+  // (one that's partway out round something, or turning round, is in front across the whole lane: no creeping up beside it)
+  const band = (c, o) => code(c) || code(o) || o.uturn || o.goingRound && o.hx === c.hx && o.hy === c.hy ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
   // (cars queue on their lane points: a car partway round a junction's arc keeps its place in the lanes' logic, so the
   // arcs can't box a junction in; what's drawn, and what you and the people round it bump into, is on the arc)
-  const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (0.55 - 0.13 * cross(c, o));
-  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
+  const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (Math.max(0.55, carFootprint(c)[0] + carFootprint(o)[0] + 0.03) - 0.13 * cross(c, o)); // (a van or a pickup needs more than a car)
+  const evs = cars.filter(code), live = c => !(c.street && !c.street.mine) && !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
   for (const c of cars) {
     c.blk = null; let best = Infinity;
     if (!live(c)) continue;
@@ -838,6 +846,7 @@ function stepTraffic(dt, t, everywhere = false) {
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
     // (and stopping for you, in your car or on foot, room left to pull out round you)
     if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4 - BLOCKED.gap);
+    for (const w of walkers) room_ = Math.min(room_, ahead(c, w.x, w.y, 0.2) - 0.4 - BLOCKED.gap); // (and for the other players on foot: net-street.js)
     for (const o of c.near) if (playerCar(o) && o !== c) room_ = Math.min(room_, laneAhead(c, o.ex, o.ey, 0.2) - 0.55 - BLOCKED.gap);
     // somebody coming the other way out over the middle, getting round something on their side: wait for them
     for (const o of c.near) if (o !== c && o.roundBlock && o.off < -BLOCKED.centre && o.hx === -c.hx && o.hy === -c.hy) room_ = Math.min(room_, ahead(c, o.ex, o.ey, 0.3) - 0.6);
@@ -895,20 +904,27 @@ function stepTraffic(dt, t, everywhere = false) {
     if (!taxi && !code(c)) {
       const [chl, chw] = carFootprint(c);
       let nearest = Infinity, nearLen = 0;
-      const blockers = c.near.filter(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait))
-        .map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
+      const inTheWay = o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait);
+      const seen = c.near.filter(inTheWay), needs = [];
+      if (c.v > 0.3) for (const o of nearby(carGrid, c.ex + c.hx * 2.6, c.ey + c.hy * 2.6, swerveNear)) if (inTheWay(o) && !seen.includes(o)) seen.push(o);
+      const blockers = seen.map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
       if (mode === 'walk' && walkStill > BLOCKED.wait) blockers.push({ x: px, y: py, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
+      for (const w of walkers) if (w.still > BLOCKED.wait) blockers.push({ x: w.x, y: w.y, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
       for (const o of blockers) {
         const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
         const [ol, ow] = o.fp, cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
         const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + o.pad;
-        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
+        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > SWERVE.look + length) continue; // (not in the way)
         if (o.car && line < al + length + BLOCKED.junction && light(nx, ny, vert, t) !== 'G') continue; // (sat at the lights: a queue)
-        nearest = al; nearLen = length; gapAhead = al - length - chl;
         const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
-        passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
-        if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
-        else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
+        needs.push({ al, length, outOk, inOk, off: outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0 });
+      }
+      needs.sort((p, q) => p.al - q.al);
+      if (needs.length) {
+        const n = needs[0], gap = n.al - n.length - chl; nearest = n.al; nearLen = n.length; gapAhead = gap; passOff = n.off;
+        for (const q of needs) if (q.al < n.al + SWERVE.next && Math.sign(q.off) === Math.sign(passOff) && Math.abs(q.off) > Math.abs(passOff)) passOff = q.off; // (another just past it: round the pair of them in one go, not in and out)
+        if (!n.outOk && !n.inOk) passWait = gap - 0.06; // (no way round: queue behind it)
+        else if (Math.abs(c.off - passOff) > 0.03 && Math.abs(c.off) < Math.abs(passOff) && gap > -0.02) passWait = gap - 0.06; // (still pulling out)
       }
       // out over the middle of the road: only if nothing's coming the other way for as long as it takes to get by
       if (passOff < -BLOCKED.centre && c.off > -BLOCKED.centre) {
@@ -919,13 +935,14 @@ function stepTraffic(dt, t, everywhere = false) {
         })(queuePoint(o)))) { passOff = 0; passWait = Math.min(passWait, Math.max(0, nearest - nearLen - chl - 0.06)); }
       }
     }
-    const passing = passOff !== 0;
+    const passing = passOff !== 0, drift = passing ? clamp((SWERVE.from - gapAhead) / (SWERVE.from - SWERVE.to), 0, 1) : 0;
+    c.goingRound = passing;
     c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
     // sat behind it a few seconds and still no way by (something else in the way too, a lane blocked right across,
     // the other side never clear): turn round and go back the way it came, backing up first if it's too close to swing
     // round. Can't do either: it waits
     const atLight = line < 1.5 && light(nx, ny, vert, t) !== 'G';
-    c.stuckT = gapAhead < Infinity && c.v < 0.05 && !atLight ? (c.stuckT || 0) + dt : 0;
+    c.stuckT = gapAhead < Infinity && c.v < 0.05 ? (c.stuckT || 0) + (atLight ? 0 : dt) : 0; // (a red light only holds the count: started again each time, a short green would never be long enough)
     if (c.stuckT > UTURN.wait) {
       c.stuckT = 0;
       if (gapAhead >= UTURN.room) { if (uturnClear(c, line)) { c.uturn = uturnFrom(c); continue; } }
@@ -960,7 +977,7 @@ function stepTraffic(dt, t, everywhere = false) {
     else if (pull || yields || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
-    else if (passing) offTarget = passOff;
+    else if (passing) { offTarget = passOff * drift * drift * (3 - 2 * drift); if (Math.sign(c.off) === Math.sign(passOff) && Math.abs(c.off) > Math.abs(offTarget) && Math.abs(c.off) <= Math.abs(passOff)) offTarget = c.off; } // (out already, round the one before: it stays out)
     // coming back in from out over the line (an overtake given up near a junction, say): not on top of whoever's beside you
     if (!code(c) && c.off < -0.1 && offTarget > c.off && c.near.some(o => o !== c && !o.parked && o.hx === c.hx && o.hy === c.hy && o.off > -0.3 && (([qx, qy]) => {
       const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy;
@@ -968,16 +985,17 @@ function stepTraffic(dt, t, everywhere = false) {
     })(queuePoint(o)))) offTarget = c.off;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
     const sway = c.rush ? 1.6 : yields ? 1.1 : 0.6; // (a rushing cab swings out and back smartly)
-    if (taxi) {
-      const lateralSpeed = Math.min(0.4, c.v * 0.3 + 0.08), error = offTarget - c.off;
-      const desired = clamp(error * 3, -lateralSpeed, lateralSpeed);
-      c.offV = (c.offV || 0) + clamp(desired - (c.offV || 0), -0.6 * dt, 0.6 * dt);
+    if (taxi || !code(c) && !c.rush && !yields && !pull) { // (steered across, not slid: it builds up, and eases off as it gets there)
+      const lateralSpeed = taxi ? Math.min(0.4, c.v * 0.3 + 0.08) : Math.min(SWERVE.side[2], c.v * SWERVE.side[1] + SWERVE.side[0]), error = offTarget - c.off;
+      const desired = clamp(error * 3, -lateralSpeed, lateralSpeed), push = taxi ? 0.6 : SWERVE.push;
+      c.offV = (c.offV || 0) + clamp(desired - (c.offV || 0), -push * dt, push * dt);
       const shift = c.offV * dt;
       if (shift * error >= 0 && Math.abs(shift) >= Math.abs(error)) { c.off = offTarget; c.offV = 0; }
       else c.off += shift;
-    } else c.off += clamp(offTarget - c.off, -sway * dt, sway * dt);
+    } else { c.off += clamp(offTarget - c.off, -sway * dt, sway * dt); c.offV = 0; }
     if (yields) room_ = Math.min(room_, 0.35); // (eases off, but doesn't stop dead in front of you)
-    else if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
+    else if (pull) room_ = 0; // (stopped)
+    else if (!taxi && !code(c) && !c.rush && (passing && gapAhead < SWERVE.from || Math.abs(c.off - offTarget) > 0.05)) room_ = Math.min(room_, SWERVE.pace / 2.5); // (going round something, or coming back in: easing off, not stopping)
     if (c.state === 'scene' || c.waitingCrew) room_ = 0;
     // taxi business: pull up for a hail, wait for a destination, stop on arrival
     if (c.hail) { const d = Math.hypot(rel(px - c.x), rel(py - c.y)); if (d < 1) room_ = 0; if (d > 6) c.hail = false; }
@@ -1032,9 +1050,11 @@ function selfTest(steps = 9000) {
   for (let k = 0; k < steps; k++) {
     const before = cars.map(c => c.hx + ',' + c.hy);
     stepTraffic(0.02, T += 0.02, true);
+    if (typeof stepCityFires === 'function') stepCityFires(0.02); // (or a fire somebody's called in never goes out, and its engine never leaves)
     cars.forEach((c, i) => {
       if (before[i] !== c.hx + ',' + c.hy) turns++;
-      const s = c.v < 0.01 ? (still.get(c) || 0) + 0.02 : 0; still.set(c, s); worst = Math.max(worst, s);
+      const s = c.v < 0.01 && c.state !== 'scene' ? (still.get(c) || 0) + 0.02 : 0; still.set(c, s); // (a crew at work isn't stuck)
+      worst = Math.max(worst, s);
     });
     fillGrid(carGrid, cars, 'ex', 'ey');
     for (const c of cars) for (const o of nearby(carGrid, c.ex, c.ey, nearPeople))

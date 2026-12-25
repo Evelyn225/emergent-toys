@@ -316,6 +316,8 @@ function respawnPerson(p) {
 }
 function stepPeople(dt, t, everywhere = false) {
   for (const p of people) {
+    if (typeof streetHeldBy === 'function' && (streetHeldBy(p) || streetClears(p))) continue; // (moved by another player's game, or making way for theirs: net-street.js)
+    if (p.streetOff) p.streetOff = false;
     if (p.dead) continue; // (lying where they fell: gun.js sees to them)
     if (!everywhere && !p.follow && !simulated(p.x, p.y)) continue;
     if (!everywhere && !p.follow && !(p.talk > 0)) {

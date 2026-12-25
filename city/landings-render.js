@@ -101,7 +101,7 @@ function landingLiftShut(i, u, uStep, z, d, L) {
 const landingLeft = (r, D) => { // what's outside a door, at the wall beside it
   const wall = D.side < 0 ? 1 : LANDING_W - 1, x = wall - D.side * 0.22, y = D.y + D.w / 2 + 0.32, out = [];
   if (D.mat) out.push({ ...BX(wall - D.side * 0.3, D.y, 0.22, 0.38, 0, 0.018, solid([BRICK, GREEN, GRAY][D.n % 3])), walk: true });
-  if (D.left === 'parcel') out.push(BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }));
+  if (r.parcels.has(D.n)) out.push({ ...BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }), parcel: D.n }); // (packages.js)
   if (D.left === 'shoes') for (const e of [-0.09, 0.09]) out.push({ ...BX(x, y + e, 0.14, 0.05, 0, 0.09, solid(D.n & 1 ? BRICK : BLUE)), walk: true });
   if (D.left === 'papers') for (const e of [0, 1, 2]) out.push({ ...BX(x, y + e * 0.02, 0.13, 0.17, e * 0.025, e * 0.025 + 0.022, solid(WHITE)), walk: true });
   if (D.left === 'tray') out.push({ ...BX(x, y, 0.17, 0.24, 0, 0.03, solid(GRAY, { bright: 1.5 })), walk: true }, { ...BX(x, y - 0.06, 0.08, 0.08, 0.03, 0.12, solid(WHITE, { bright: 1.5 })), walk: true });
@@ -120,7 +120,7 @@ for (const kind in LIFT_KINDS) {
       if (my === H - 1) return landingEnd(i, w - LANDING_W / 2, u, uStep, z, d, L, room.plan);
       return landingSide(i, w, u, uStep, z, d, mx === 0 ? -1 : 1, L, room.plan);
     },
-    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
+    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; r.parcels = new Set(r.plan.doors.filter(D => parcelAt(r.plan, D)).map(D => D.n)); return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
   LOBBY_KINDS.add(name);
   liftDoorway(name);
 }
@@ -128,7 +128,7 @@ for (const kind in LIFT_KINDS) {
 // onto the landing the car's at, other than by walking out of it (the extra floor's flat, the dev tools)
 function enterLanding(lobby, car) { fx.skating = false; body.seat = null; room = liftLanding(lobby, car); mode = 'room'; [px, py, a] = room.def.entry; pitch = 0; transitSync(); }
 const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
-const landingPrompt = () => { const D = landingDoorNear(); return D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : ''; };
+const landingPrompt = () => { const D = landingDoorNear(); return [D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : '', parcelPrompt()].filter(Boolean).join('   '); };
 function landingUse() {
   if (mode !== 'room' || !room.plan) return false;
   const D = landingDoorNear(); if (!D || room.answer) return !!D;

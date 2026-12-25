@@ -20,7 +20,7 @@ const NET_POSES = /^(stand|walk|run|sit|crouch|ride|push|aim|wave|skateair|dance
 // them (riding, guns, hooks, police) get a flag each as they land, off until they've been tried. Everyone in a room
 // needs the same set, so the set is part of netBuildId(). (?netfeatures=a,b sets exactly that list, and
 // ?netfeatures=none switches them all off, for trying things out: net.js)
-const NET_FEATURES = { chat: true, clock: true, tags: true, cars: true, paint: true, guns: true, hooks: true, police: true, balls: true, gifts: true };
+const NET_FEATURES = { chat: true, clock: true, tags: true, cars: true, paint: true, guns: true, hooks: true, police: true, balls: true, gifts: true, street: true };
 const netFeatureKey = () => Object.keys(NET_FEATURES).filter(k => NET_FEATURES[k]).join(',');
 // everything multiplayer, while you're in a room (on: true) and not
 const net = { peaceful: false, shots: [], on: false, code: '', name: '', selfId: '', status: '', peers: new Map(), chat: [], clockOwner: true, sendT: 0, clockT: 0, lastBolt: null, ph: 0 };
@@ -75,9 +75,10 @@ function netCheckTick(d) {
   if (!NET_MODES.includes(d.mode) || typeof d.rk !== 'string' || d.rk.length > 80) return null;
   const pose = typeof d.pose === 'string' && NET_POSES.test(d.pose) ? d.pose : 'stand';
   const out = { t: d.t, x: d.x, y: d.y, z: clamp(d.z, -5, 200), a: d.a, mode: d.mode, rk: d.rk, pose, held: typeof d.held === 'string' ? d.held.slice(0, 24) : '', stars: clamp(d.stars | 0, 0, 5) };
+  if (d.street) out.street = netCheckStreet(d.street); // (whose street they're on: net-street.js)
   if (d.loc && netNum(d.loc.x) && netNum(d.loc.y)) out.loc = { x: worldCoord(d.loc.x), y: worldCoord(d.loc.y), inside: !!d.loc.inside };
   if (d.veh && typeof d.veh === 'object' && typeof d.veh.kind === 'string' && d.veh.kind.length < 16 && netNum(d.veh.body))
-    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, sk: d.veh.sk === 1 || d.veh.sk === 2 ? d.veh.sk : 0, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
+    out.veh = { id: netCarId(d.veh.id), kind: d.veh.kind, type: netCarType(d.veh.type), body: d.veh.body | 0, v: netNum(d.veh.v) ? d.veh.v : 0, brake: !!d.veh.brake, dmg: netNum(d.veh.dmg) ? clamp(d.veh.dmg, 0, 200) : 0, patrol: !!d.veh.patrol, ev: !!d.veh.ev, siren:!!d.veh.siren, horn: !!d.veh.horn, sk: d.veh.sk === 1 || d.veh.sk === 2 ? d.veh.sk : 0, radio: Number.isInteger(d.veh.radio) && d.veh.radio >= 0 && d.veh.radio < RADIO_GENRES.length ? d.veh.radio : -1, shift: !!d.veh.shift, look: loadLook(d.veh.look), hurt: netCheckWounds(d.veh.hurt) }; // (look checked like a save's: car-tuning.js; hurt, what's broken on it: damage.js)
   if(['cigarette','joint','pipe'].includes(d.smoking))out.smoking=d.smoking;
   if(netNum(d.heldUses))out.heldUses=clamp(d.heldUses,0,999);
   if (Array.isArray(d.cops)) out.cops = netCheckCops(d.cops);
@@ -118,7 +119,7 @@ function netCheckLook(l) {
 }
 function netCheckClock(d) {
   if (!d || !netNum(d.tod) || !netNum(d.dayNum) || typeof d.weather !== 'string' || !WEATHER_NEXT[d.weather]) return null;
-  return { tod: mod(d.tod, 24), dayNum: Math.max(0, d.dayNum | 0), weather: d.weather, seasonShift: mod(d.seasonShift | 0, 4) };
+  return { tod: mod(d.tod, 24), dayNum: Math.max(0, d.dayNum | 0), weather: d.weather, seasonShift: mod(d.seasonShift | 0, 4), ...(netNum(d.lights) ? { lights: mod(d.lights, 16) } : {}) };
 }
 
 // ---- police: the ones after a wanted player, as that player's game has them (car: a cruiser in pursuit; foot: an officer

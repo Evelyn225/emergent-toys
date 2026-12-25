@@ -63,7 +63,7 @@ onkeydown = e => {
     const slot = /^Digit([1-8])$/.exec(e.code);
     if (slot && !(mode === 'room' && room.kind === 'train')) holdQuickSlot(slot[1] - 1);
     if (e.code === 'Digit0' || e.code === 'Backquote') held = -1;
-    if (e.code === 'KeyB' && heldItem()?.id === 'boombox' && fx.boombox) { say(`Next tape: ${nextSong()}.`, 2); if (actx) sfxUse('click'); }
+    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
   }
   if (onFoot && !sleep) {
     if (e.code === 'Space') { if (skatingNow()) { if (!e.repeat) skateSpace(true); } else jump(); } // (on the board: it pops when you let go, skate.js)
@@ -71,6 +71,7 @@ onkeydown = e => {
     if (e.code === 'KeyC' && !skatingNow()) { if (body.seat) standUp(); else sitDown(); } // (held without a seat near: crouch)
     if (e.code === 'KeyX') dropHere();
     if (e.code === 'KeyP') startPee();
+    if (e.code === 'KeyK' && !e.repeat && !body.seat) kiss(); // (kiss.js)
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
@@ -81,7 +82,7 @@ onkeydown = e => {
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
   if (e.code === 'KeyJ' && mode === 'room' && nearKeeper() && !sleep && /\bJ: work/.test(promptText())) { startShift(null); return; } // (from the counter: the shop needn't be open)
-  if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
+  if (e.code === 'KeyJ' && mode === 'walk' && (enterShiftVehicle() || looseHoseUse())) return; // (or the hose off a fire engine you've taken: emergency-jobs.js)
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
   else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)
@@ -599,14 +600,12 @@ function chaseCam(dt) {
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
   const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
   const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-  let wall = 0;
-  for (let step = 0.04; step <= reach; step += 0.04) {
-    if (blocked(cx - bx * step, cy - by * step)) break;
-    wall = step;
-  }
-  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
-  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
-  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  // a wall stops it, and one just round a corner draws it in beforehand (camera-wall.js); a lamp post or a tree pulls it in
+  // fast; out again it eases back (car-camera.js chasePostBack)
+  const clearAt = yaw => { const ux = Math.cos(yaw), uy = Math.sin(yaw); return camClear(d => blocked(cx - ux * d, cy - uy * d), reach); };
+  const wall = clearAt(camYaw), feel = camFeel(clearAt, camYaw, reach, wall), [soft, hard] = chasePostBack(cx, cy, bx, by, reach);
+  const wantPost = reach - soft, wantWall = reach - feel, want = Math.max(wantPost, wantWall);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want <= carCam.pin ? CAMPOST.outRate : wantPost >= wantWall ? CAMPOST.inRate : CAMWALL.inRate) * dt));
   const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
   let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
   if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;

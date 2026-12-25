@@ -4,7 +4,7 @@
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -160,8 +160,9 @@ function netReceive(type, data, from) {
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
+  if (netStreetMessage(type, data, from, p, now)) return; // (the traffic and the people round you both: net-street.js)
   if (netGunMessage(type, data, from, p, now)) return;
-  if (netCrimeMessage(type, data, from, p, now)) return;
+  if (netCrimeMessage(type, data, from, p, now) || netKissMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
   if (netSocialMessage(type, data, from, p, now)) return;
   if (netHookMessage(type, data, from, p, now)) return;
@@ -177,7 +178,7 @@ function netReceive(type, data, from) {
     if (!NET_FEATURES.chat || !netAllow(p.chatBucket, now, 1, 3)) return;
     const text = netClean(data && data.text, NET_CHAT_MAX);
     if (!text) return;
-    netLog(text, p.name, NET_CSS[p.hello.look.top]);
+    netLog(text, p.name, netColOf(p.id));
     p.bubble = { lines: netWrap(text), until: now + netBubbleTime(text) };
     return;
   }
@@ -190,6 +191,7 @@ function netReceive(type, data, from) {
 function netApplyClock(c) {
   tod = c.tod; dayNum = c.dayNum; // (both run the same clock between these, so the step is a game minute or two at most)
   if (weather !== c.weather) weather = c.weather;
+  if (c.lights != null) { const d = mod(c.lights - T - lightShift + CYCLE / 2, CYCLE) - CYCLE / 2; if (Math.abs(d) > 0.15) lightShift = mod(lightShift + d, CYCLE); } // (the traffic lights in step: traffic.js)
   seasonShift = c.seasonShift; wTimer = 1e9; weatherDue = 0; // (theirs decides when it changes)
 }
 
@@ -205,7 +207,7 @@ function netFrame(t, fromTimer = false) {
   if (netClockShared() && net.clockOwner) {
     if ((net.clockT -= dt) <= 0 || weather !== net.lastWeather) {
       net.clockT = NET_CLOCK_EVERY; net.lastWeather = weather;
-      net.tx.send('clock', { tod, dayNum, weather, seasonShift });
+      net.tx.send('clock', { tod, dayNum, weather, seasonShift, lights: mod(T + lightShift, CYCLE) });
     }
     if (bolt && bolt !== net.lastBolt) net.tx.send('bolt', { az: bolt.az, d: bolt.d, seed: bolt.seed });
   }
@@ -232,6 +234,7 @@ function netFrame(t, fromTimer = false) {
     }
   }
   netSyncCars(now);
+  netStreetFrame(dt, now);
   netPeeFrame(dt);
   netKnockFrame(dt); netPickFrame(dt); netBallFrame(dt, now); netGiftFrame(now);
   if (NET_FEATURES.gifts && (net.dropsT -= dt) <= 0) { net.dropsT = 1; netSendDrops(); }
@@ -280,7 +283,7 @@ function netSendTick(now) {
   const speed = last && gap > 0 && last.rk === netRoomKey() ? Math.hypot(rel(x - last.x), rel(y - last.y)) / gap : 0;
   const it = heldItem();
   const loc = mapPlayerLocation();
-  const s = { loc: { ...loc, inside: mode === 'room' }, t: now, x, y, z: netSelfZ(), a: a_, mode, rk: netRoomKey(), pose: netSelfPose(speed), held: it ? it.id : '', stars: wanted.stars | 0 };
+  const s = { street: streetSelf(), loc: { ...loc, inside: mode === 'room' }, t: now, x, y, z: netSelfZ(), a: a_, mode, rk: netRoomKey(), pose: netSelfPose(speed), held: it ? it.id : '', stars: wanted.stars | 0 };
   if(game?.g.id==='cook'||game?.kind==='workshop')s.pose='reach';
   if (netAway()) s.away = true;
   if (net.peaceful) s.peaceful = true;
@@ -303,7 +306,7 @@ function netSendTick(now) {
   if (skatingNow() && !car && !SK.bailAt) s.sk = { yaw: SKB.yaw, nose: SKB.pitch, roll: SKB.roll, st: SK.stance };
   if(fx.smoke>0)s.smoking=fx.smokeKind==='joint'?'joint':fx.pipe?'pipe':'cigarette';
   if(it&&ITEMS[it.id])s.heldUses=Math.max(0,it.uses||0);
-  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
+  if (car) s.veh = { radio: mode === 'drive' ? radio.genre : -1, shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
   net.lastSent = s;
   net.tx.send('tick', s);
 }
@@ -346,7 +349,7 @@ function netSyncCars(now) {
     if (!c) { c = { id: ++carId, remote: true, netId: id, path: [], last: [0, 0], off: 0 }; net.cars.set(id, c); cars.push(c); }
     const ox = c.x, oy = c.y;
     Object.assign(c, { owner: w.owner, kind: w.kind, type: w.type, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
-      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
+      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, radio: w.radio ?? -1, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
      
       state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined, // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
       sk: w.sk || 0, burn: w.sk === 2 }); // (sliding, or a burnout: damage-fx.js's tyre smoke)
@@ -893,7 +896,7 @@ function netPlayersShow(all = false) {
       list.appendChild(row);
     }
     row.querySelector('.np-name').textContent = p.name;
-    row.querySelector('.np-swatch').style.backgroundColor = NET_CSS[p.hello.look.top];
+    row.querySelector('.np-swatch').style.backgroundColor = netColOf(p.id);
     const selected = p.id === netPlayersSelected && !netPlayersCollapsed, toggle = row.querySelector('.np-player'), actions = row.querySelector('.np-actions');
     toggle.setAttribute('aria-expanded', String(selected)); row.querySelector('.np-arrow').textContent = selected ? '−' : '+';
     actions.hidden = !selected;
@@ -1121,7 +1124,7 @@ function netSay(textIn) {
   if (!text || !net.on || !NET_FEATURES.chat) return false;
   if (!netAllow(net.chatBucket, netNow(), 1, 3)) { netLog('Slow down a little.', null, '#f96'); return false; }
   net.tx.send('chat', { text });
-  netLog(text, net.name, NET_CSS[net.look.top]);
+  netLog(text, net.name, netColOf(net.selfId));
   net.bubble = { lines: netWrap(text), until: netNow() + netBubbleTime(text) };
   return true;
 }
@@ -1228,10 +1231,17 @@ function netDrawAccessories(p,s,vx,vy,pose,inRoom){
   if(!s.held&&!s.smoking||/^(dead|down|tumble)/.test(pose))return;
   const look=netFigLook(p),body=figCache.get(look.shape+'|'+pose)||figBody(look,pose),h=inRoom?1.8:s.sk?SB.rider:.175,unit=h/FIG_TALL;
   const fx=Math.cos(s.a),fy=Math.sin(s.a),z=s.z+(s.sk?SB.up+SB.ht:0);
-  const at=v=>[vx+(-fy*v[0]+fx*v[1])*unit,vy+(fx*v[0]+fy*v[1])*unit,z+v[2]*unit];
+  // Where that hand is in the picture of them: they're drawn flat, facing you, as seen from the nearest of FIG_VIEWS
+  // directions, so a hand placed in the round came away from the drawn one between two of those, and up close. It's put
+  // on that same picture, then drawn a touch nearer you or further off along your line of sight, whichever side it's on
+  const th=(p.figView??figView(vx,vy,fx,fy,null))/FIG_VIEWS*TAU,vn=Math.sin(th),vc=Math.cos(th);
+  const at=v=>{
+    const u=(-vc*v[0]+vn*v[1])*unit,k=1-clamp((vn*v[0]+vc*v[1])*unit/Math.max(.05,Math.hypot(vx,vy)),-.2,.2)-.004;
+    return [(vx-dy*u)*k,(vy+dx*u)*k,eye+(z+v[2]*unit-eye)*k];
+  };
   if(s.held&&ITEMS[s.held]&&body.hands?.[0]&&!s.fish&&!(s.sk&&s.held==='skateboard')){
     const d={id:s.held,uses:s.heldUses??ITEMS[s.held].uses??0},picture=droppedPicture(d),m=itemSize(d)*(inRoom?1:.1)/Math.max(picture.w,picture.h),hand=at(body.hands[0]);
-    drawArt(hand[0]+fx*unit,hand[1]+fy*unit,hand[2]-picture.h*m*.4,picture.w*m,picture.h*m,picture.art,(ch,r,L,k)=>{const c=picture.col(ch,r,k);return C(c>>4,(c&15)*clamp(L/11,.4,1));},true);
+    drawArt(hand[0],hand[1],hand[2]-picture.h*m*.4,picture.w*m,picture.h*m,picture.art,(ch,r,L,k)=>{const c=picture.col(ch,r,k);return C(c>>4,(c&15)*clamp(L/11,.4,1));},true);
   }
   if(s.smoking&&body.mouth){
     const mouth=at(body.mouth),length=(s.smoking==='joint'?2.3:3)*unit,end=[mouth[0]+fx*length,mouth[1]+fy*length,mouth[2]];
@@ -1542,12 +1552,13 @@ function netMapPlayers() {
     if (!p.hello || p.mismatch) continue;
     const s = p.snaps[p.snaps.length - 1] || p.view;
     if (!s) continue;
-    let loc = s.loc;
+    const at = s.rk === 'out' && !p.stale && netInCar(netViewOf(p)); // (outdoors: as smoothly as they're drawn)
+    let loc = at ? { x: at.x, y: at.y, inside: false } : s.loc;
     if (!loc) {
       loc = { x: s.x, y: s.y, inside: s.mode === 'room' };
       if (loc.inside) { const m = /:(-?[\d.]+),(-?[\d.]+)$/.exec(s.rk); if (!m) continue; loc.x = +m[1]; loc.y = +m[2]; }
     }
-    out.push({ ...loc, id: p.id, name: p.name, col: NET_CSS[p.hello.look.top], status: p.stale ? 'Last seen' : loc.inside ? 'Inside · ' + s.rk.split(':')[0] : s.mode === 'ride' || s.mode === 'taxi' ? 'Riding' : s.veh ? 'Driving' : s.craft ? 'Travelling' : 'On foot' });
+    out.push({ ...loc, id: p.id, name: p.name, col: netColOf(p.id), gone: !!p.stale, status: p.stale ? 'Last seen' : loc.inside ? 'Inside · ' + s.rk.split(':')[0] : s.mode === 'ride' || s.mode === 'taxi' ? 'Riding' : s.veh ? 'Driving' : s.craft ? 'Travelling' : 'On foot' });
   }
   return out;
 }
@@ -1598,13 +1609,14 @@ function netOverlay() {
   if (net.on) {
     g.font = fs + 'px monospace';
     for (const p of net.peers.values()) {
-      const s = p.view && { ...p.view, ...liftAcross(p.view) };
+      const s = p.view && netInCar({ ...p.view, ...liftAcross(p.view) });
       if (!p.hello || p.mismatch || !p.drawn || !s) continue;
-      const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh ? 0.12 : 0.175;
+      if (s.ride && [...net.peers.values()].some(q => q !== p && q.drawn && q.view?.veh?.id === s.ride)) continue; // (they're on the driver's tag)
+      const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh || s.ride ? 0.12 : 0.175;
       const head = netProject(vx, vy, s.z + h);
       if (!head) continue;
       const far = inRoom ? 0 : head.depth, fade = clamp(1.4 - far / 22, 0, 1);
-      if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh ? 0.4 : 0.06)) continue;
+      if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh || s.ride ? 0.4 : 0.06)) continue;
       const x = head.c * cw, y = smoothRow(head.c, head.r) * FS - 4; // (just over the top of their head, or the car's roof)
       let tagTop = y;
       const riders = s.veh && s.veh.id ? [...net.peers.values()].filter(q => q.hello && q.view && q.view.ride === s.veh.id).map(q => q.name) : [];
@@ -1613,7 +1625,7 @@ function netOverlay() {
       if (fade > 0.05) { // the name: small, over their head
         const w = g.measureText(tag).width;
         g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - fs - 2, w + 6, fs + 2);
-        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - fs);
+        g.fillStyle = netColOf(p.id); g.fillText(p.tagName, x - w / 2, y - fs);
         let tx = x - w / 2 + g.measureText(p.tagName).width;
         if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - fs); tx += g.measureText(' ~').width; } // (peaceful)
         if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - fs); tx += g.measureText(' (paused)').width; }
@@ -1714,7 +1726,7 @@ function netMenuShow() {
   el.querySelector('[data-net-act="join"]').firstChild.textContent = net.on ? 'Join a different room' : 'Join room';
   const others = [...net.peers.values()].filter(p => p.hello);
   el.querySelector('[data-net="peers"]').innerHTML = net.on ? (others.length
-    ? others.map(p => `<div style="color:${NET_CSS[p.hello.look.top]}">${netEsc(p.name)}${p.mismatch ? ' <span style="color:#f96">(different version)</span>' : ''}</div>`).join('')
+    ? others.map(p => `<div style="color:${netColOf(p.id)}">${netEsc(p.name)}${p.mismatch ? ' <span style="color:#f96">(different version)</span>' : ''}</div>`).join('')
     : '<div style="color:#789">Nobody else here yet.</div>') : '';
 }
 function openNetMenu() {

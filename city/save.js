@@ -43,6 +43,8 @@ function saveGame() {
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
+    cameras: camerasSave(), // (store-cameras.js: the ones you've had cut tonight)
+    parcels: parcelsSave(), // (packages.js: whose you've had lately)
     speedCams: camFines, // (speed-cameras.js: the fines still in the post)
     stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
@@ -130,7 +132,7 @@ function loadGame() {
   loadPlanes(d.planes);
   loadCourier(d.courier);
   loadRaces(d.races);
-  loadSpeedCams(d.speedCams);
+  loadSpeedCams(d.speedCams); camerasLoad(d.cameras); parcelsLoad(d.parcels);
   loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);

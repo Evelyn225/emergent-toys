@@ -91,13 +91,22 @@ function heldFishingJunk(it) {
       for (let k = 0; k < 5; k++) if (Math.abs(x - (k - 2) * 2.2 - Math.sin(y * .5 + T * .9 + k) * .8) < .45 && Math.abs(y) < 7.7 - Math.abs(k - 2)) return [k & 1 ? ')' : '(', C(GREEN, 10 + k)];
       return null;
     }
-    if (id === 'plasticbag') {
-      const d = dEll(x, y, 0, 1.4, 6.5, 6.4);
-      if (y < -4.4 && y > -8 && Math.abs(Math.abs(x) - 3) < .6) return ['|', C(WHITE, 12)];
-      if (d > 1) return null;
-      const word = dText(x, y, 0, 1, 'THANK YOU');
-      if (word) return [word, C(RED, 13),true];
-      return d > .85 ? ['|', C(WHITE, 11)] : Math.abs(x + 3.2) < .3 ? [':', C(WHITE, 8)] : null;
+    if (id === 'plasticbag') { // a thin carrier bag, empty, bunched up in your fist: two handles, a scooped neck, creases fanning up from the grip
+      const lean = (y - 8) * .045 + Math.sin(y * .45) * .18, u = x - lean, au = Math.abs(u); // (it flops a little to one side)
+      const wide = y < 3.5 ? 6 - .35 * Math.sin((y + 4) * .5) : 5.75 - Math.pow((y - 3.5) / 5, 1.5) * 3.1;
+      if (y < -8.7 || y > 9 || au > wide) return null;
+      const neck = -2.5 - Math.pow(u / 3.1, 2) * 1.6; // (the scoop between the handles)
+      if (au < 3.1 && y < neck) return null;
+      if (y < -6.4 && Math.hypot((au - 4.5) / 1.5, (y + 6.4) / 1.9) > 1) return null; // (the handles' rounded tops)
+      const print = [[0, 'THANK YOU'], [2, 'THANK YOU'], [4, 'THANK YOU']];
+      for (const [at, words] of print) { const word = dText(x, y, .2, at, words); if (word) return [word, C(RED, 12), true]; }
+      const fan = Math.atan2(u, 11 - y), up = clamp((9 - y) / 17, 0, 1); // creases: tight at the fist, loosening as they climb
+      let shade = 12.2 - u * .16 + Math.sin(fan * 26 + 1.1) * (1.7 - up) + Math.sin(fan * 11 - y * .22) * 1.1;
+      if (Math.abs(Math.sin(y * .75 + u * .5 + 1)) < .1 && au > 2.6) shade -= 1.6; // (a few going across, where it's been folded)
+      if (y < -3.4) shade -= Math.max(0, 1 - Math.abs(au - 4.4) * 1.1) * 2.6; // (each handle's folded down its middle)
+      if (y > 6.6) shade -= (y - 6.6) * 1.3; // (gathered in your hand)
+      if (au > wide - .35 || au < 3.4 && y < neck + .4) shade -= 2.2; // (its edges)
+      return ['\u0001', C(WHITE, clamp(Math.round(shade), 5, 15))];
     }
     if (id === 'tyre' || id === 'trolleywheel') {
       const d = dEll(x, y, 0, .2, 6.8, 7.4), hole = dEll(x, y, 0, .2, 3.6, 4.5);

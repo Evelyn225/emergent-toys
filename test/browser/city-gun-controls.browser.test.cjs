@@ -77,22 +77,22 @@ test('right click smoothly zooms the gun and world, releases cleanly, and never 
 
 test('the grip is culled against the hand pixels during recoil and reload', () => withGun(async page => {
   const stages = await page.evaluate(() => {
-    const clip = g.clip, text = g.fillText, rect=g.fillRect, hand = drawHand;
-    let clips = 0, glyphs = 0, surfaces=0, hands = 0;
+    const clip = g.clip, image = g.drawImage, hand = drawHand;
+    let clips = 0, surfaces=0, hands = 0;
+    const painted=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let k=3;k<d.length;k+=4)if(d[k]>200)n++;return n;};
     g.clip = function (...args) { clips++; return clip.apply(this, args); };
-    g.fillText = function (...args) { glyphs++; return text.apply(this, args); };
-    g.fillRect=function(...args){surfaces++;return rect.apply(this,args);};
+    g.drawImage=function(...args){if(!hands)surfaces+=painted(args[0]);return image.apply(this,args);}; // (the gun, before the hand)
     drawHand = function (...args) { hands++; return hand(...args); };
     try {
       return [0, .2, .8, 1.4].map(reload => {
         gun.reload = reload; gun.kick = reload ? 0 : .8;
-        clips = glyphs = surfaces = hands = 0; drawHeldBig();
-        return { clips, glyphs, surfaces, hands, drawn: handDrawn.id };
+        clips = surfaces = hands = 0; drawHeldBig();
+        return { clips, surfaces, hands, drawn: handDrawn.id };
       });
-    } finally { g.clip = clip; g.fillText = text; g.fillRect=rect; drawHand = hand; }
+    } finally { g.clip = clip; g.drawImage = image; drawHand = hand; }
   });
   for (const stage of stages) {
     assert.equal(stage.clips, 1); assert.equal(stage.hands, 1);
-    assert.ok(stage.glyphs>0&&stage.surfaces>100); assert.equal(stage.drawn, 'revolver');
+    assert.ok(stage.surfaces>2000,String(stage.surfaces)); assert.equal(stage.drawn, 'revolver');
   }
 }));

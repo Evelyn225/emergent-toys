@@ -212,15 +212,22 @@ function artText(lines, x, y, size, colFn) {
   return w;
 }
 // the hand: a fist seen side-on, four fingers curled round the bottom of what it holds (a band each, knuckles to
-// the left), the arm running off to the right-hand edge of the screen. HAND_GRIP = the column under the item's middle.
-let HAND_ART = [
-  '  _________',
-  " (_________  '---",
-  '(__________',
-  '(__________',
-  ' (____________.---'];
-const HAND_GRIP = 6;
-const HAND_MASK_COLS = 18, handPixelCache = new Map();
+// the left), the back of it narrowing into the arm, which runs off to the right-hand edge of the screen. Solid, in
+// pixels the size of a held item's (held-raster.js): HAND_PX across a character, HAND_PY down one.
+// HAND_GRIP = the column under the item's middle; HAND_ROWS = how many of its characters' heights it takes.
+const HAND_GRIP = 6, HAND_ROWS = 5, HAND_PX = 2, HAND_PY = 4;
+const HAND_MASK_COLS = 18, HAND_FINGERS = [1.5, .5, 1, 2], handPixelCache = new Map();
+// how light the skin is (0: as it is; less: in shade) at column u, row v of the hand, or null off it
+function handShade(u, v) {
+  v += .5; // (up over the foot of what it's holding)
+  if (u >= 10) { // the back of the hand, then the arm
+    const t = Math.min(1, (u - 10) / 3), top = 1 + t * .5, f = (v - top) / (5 - t * .5 - top);
+    return f < 0 || f >= 1 ? null : f < .14 ? 0 : f < .68 ? u < 10.5 ? -2 : -1 : -3;
+  }
+  const k = Math.floor(v) - 1, f = v - 1 - k; if (k < 0 || k > 3) return null;
+  const tip = HAND_FINGERS[k] + (f < .25 || f >= .75 ? .5 : 0);
+  return u < tip ? null : f >= .75 ? k < 3 ? -6 : -4 : (f < .5 ? 0 : -1) - (u < tip + .5 ? 1 : 0); // (dark between two fingers)
+}
 function handGeometry(cx, size) {
   const font = g.font;
   g.font = size + 'px monospace';
@@ -230,39 +237,17 @@ function handGeometry(cx, size) {
   const reach = Math.max(HAND_MASK_COLS, Math.ceil((edgeX - x0) / w) + 1);
   return { w, x0, reach };
 }
-function handPixels(size, w) {
+function handPixels(size, w) { // its outline, for what's behind it: the top and bottom of it at each pixel across
   const key = size + '|' + w;
   if (handPixelCache.has(key)) return handPixelCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(HAND_MASK_COLS * w); canvas.height = Math.ceil((HAND_ART.length + 1) * size);
-  const ctx = canvas.getContext('2d');
-  ctx.font = size + 'px monospace'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
-  HAND_ART.forEach((line, r) => {
-    const text = line.endsWith('-') ? line.padEnd(HAND_MASK_COLS, '-') : line;
-    for (let c = 0; c < text.length; c++) if (text[c] !== ' ') ctx.fillText(text[c], c * w, r * size);
-  });
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const upper = new Float32Array(canvas.width).fill(NaN), lower = new Float32Array(canvas.width).fill(NaN);
-  let left = canvas.width, right = 0;
-  for (let x = 0; x < canvas.width; x++) for (let y = 0; y < canvas.height; y++) {
-    if (data[(y * canvas.width + x) * 4 + 3] < 64) continue;
-    if (!Number.isFinite(upper[x])) upper[x] = y;
-    lower[x] = y + 1; left = Math.min(left, x); right = Math.max(right, x);
+  const n = Math.ceil(HAND_MASK_COLS * w), upper = new Float32Array(n).fill(NaN), lower = new Float32Array(n).fill(NaN);
+  let left = n;
+  for (let x = 0; x < n; x++) for (let r = 0; r < HAND_ROWS * HAND_PY; r++) {
+    if (handShade((Math.floor(x / w * HAND_PX) + .01) / HAND_PX, (r + .01) / HAND_PY) === null) continue;
+    if (!Number.isFinite(upper[x])) upper[x] = r * size / HAND_PY;
+    lower[x] = (r + 1) * size / HAND_PY; left = Math.min(left, x);
   }
-  // Join character spacing along the arm so item pixels cannot leak between adjacent dashes.
-  for (let x = left; x <= right; x++) {
-    if (Number.isFinite(upper[x])) continue;
-    let next = x + 1;
-    while (next <= right && !Number.isFinite(upper[next])) next++;
-    const previous = x - 1;
-    for (let c = x; c < next; c++) {
-      const t = (c - previous) / (next - previous);
-      upper[c] = upper[previous] + (upper[next] - upper[previous]) * t;
-      lower[c] = lower[previous] + (lower[next] - lower[previous]) * t;
-    }
-    x = next - 1;
-  }
-  const pixels = { upper, lower, left, right };
+  const pixels = { upper, lower, left, right: n - 1, painted: '' };
   if (handPixelCache.size >= 6) handPixelCache.delete(handPixelCache.keys().next().value);
   handPixelCache.set(key, pixels);
   return pixels;
@@ -287,10 +272,20 @@ function drawBehindHand(cx, top, size, drawItem) {
   drawHand(cx, top, size);
 }
 function drawHand(cx, top, size) {
-  const { x0, reach } = handGeometry(cx, size);
-  g.font = size + 'px monospace';
-  const art = HAND_ART.map(line => line.endsWith('-') ? line.padEnd(reach, '-') : line);
-  artText(art, x0, top, size, c => c === '-' || c === "'" || c === '.' ? playerSkinColour(-2,11) : playerSkinColour(0,13));
+  const { w, x0, reach } = handGeometry(cx, size), hand = handPixels(size, w), skin = shade => PAL[playerSkinColour(shade, 11 + shade)];
+  const cell = (c, r) => handShade((c + .01) / HAND_PX, (r + .01) / HAND_PY), rows = HAND_ROWS * HAND_PY, wide = HAND_MASK_COLS * HAND_PX, pw = w / HAND_PX, ph = size / HAND_PY;
+  if (hand.painted !== skin(0) + skin(-3)) { // (painted once for each size and skin)
+    hand.painted = skin(0) + skin(-3); hand.canvas ??= document.createElement('canvas');
+    hand.canvas.width = Math.ceil(HAND_MASK_COLS * w); hand.canvas.height = Math.ceil(HAND_ROWS * size);
+    const c = hand.canvas.getContext('2d');
+    for (let k = 0; k < wide; k++) for (let r = 0; r < rows; r++) {
+      const shade = cell(k, r); if (shade === null) continue;
+      const x = Math.round(k * pw), y = Math.round(r * ph); c.fillStyle = skin(shade); c.fillRect(x, y, Math.round((k + 1) * pw) - x, Math.round((r + 1) * ph) - y);
+    }
+  }
+  g.drawImage(hand.canvas, x0, top);
+  const from = x0 + HAND_MASK_COLS * w - 1, to = x0 + reach * w; // (the rest of the arm, to the edge)
+  if (to > from) for (let r = 0; r < rows; r++) { const shade = cell(wide - 1, r); if (shade !== null) { g.fillStyle = skin(shade); g.fillRect(from, top + Math.round(r * ph), to - from, Math.round((r + 1) * ph) - Math.round(r * ph)); } }
 }
 // a run of characters along a straight line on screen (a string, a shaft), each one picked to follow its slope
 function charLine(x0, y0, x1, y1, w, size, col) {
@@ -316,39 +311,16 @@ function drawHeldBig() {
   } else {
     const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
-    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
+    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawOpenUmbrella(G.cx, G.hy + G.grip, G.u));
     else {
       g.save(); g.translate(G.cx, G.hy); g.rotate(G.angle); g.scale(G.sx, G.sy);
       drawBehindHand(0, 0, G.hsz, () => { if (picture) drawHeldDense(it, 0, 0, G.hsz, picture, G.s); });
       g.restore();
     }
-    if (it.id === 'yoyo') drawYoyo(G.cx - G.hsz * .2, G.hy + HAND_ART.length * G.hsz);
+    if (it.id === 'yoyo') drawYoyo(G.cx - G.hsz * .2, G.hy + HAND_ROWS * G.hsz);
   }
   handDrawn = { id: it.id, t: T };
   g.font = FS + 'px monospace';
-}
-// the umbrella open over you, seen from underneath: panels of fabric between ribs fanning out from the hub (just off
-// the top of the screen) to a scalloped rim that hangs lowest straight ahead, drips falling off the tips, and the
-// shaft running from your fist up to the hub. All characters.
-function drawCanopy(cx, grip, size, bob) {
-  const W = cv.width, H = cv.height, u = Math.max(14, H / 36), s = Math.round(u * 0.72); // (the world's own character size, like the items)
-  g.font = s + 'px monospace';
-  const w = g.measureText('M').width, ribs = 9, hubX = W * 0.56, off = bob * 0.4;
-  heldToolSegment({x:cx,y:grip},{x:hubX,y:-s},u*.12,u*.08,C(GRAY,13));
-  for (let c = 0; c * w < W + w; c++) {
-    const x = c * w, t = (x - W / 2) / (W * 0.62), seg = (t + 1) / 2 * ribs, k = Math.floor(seg), m = Math.abs(fract(seg) - 0.5);
-    const rim = H * (0.34 - t * t * 0.32) - (0.5 - m) * s * 1.4 + off; // scalloped: rises between the ribs
-    const rib = m > 0.45, ribCh = Math.abs(t) < 0.08 ? '|' : t < 0 ? '\\' : '/';
-    for (let y = 0; y < rim - s; y += s) {
-      if(rib){g.fillStyle=PAL[C(GRAY,8)];g.fillRect(x,y,w+.5,s+.5);continue;}
-      // each panel bellies down between its ribs: lighter in the middle and toward the rim (the light comes through)
-      const b = clamp((0.35 + 0.45 * Math.cos(m * Math.PI * 1.9)) * (0.55 + 0.45 * y / Math.max(rim, 1)) + (k & 1 ? 0.08 : 0), 0, 1);
-      g.fillStyle = PAL[C(k&1?BLUE:CYAN,4+b*7)]; g.fillRect(x, y, w + 0.5, s + 0.5); // the fabric itself: nothing shows through it
-
-    }
-    g.fillStyle = PAL[C(BLUE, 12)]; g.fillRect(x,rim-s,w+.5,s*.3); // the rim
-    if (rib && fract(T * 1.1 + c * 0.37) < 0.6) { g.fillStyle = PAL[C(CYAN, 12)]; g.fillRect(x+w*.4,rim+fract(T*1.1+c*.37)*H*.4,Math.max(1,w*.2),s*.5); } // drips gathering at the tips and falling
-  }
 }
 // a cigarette between your lips: filter, paper burning down as it's smoked (fx.smoke counts down), the ember glowing
 // brighter on a drag, smoke curling off it

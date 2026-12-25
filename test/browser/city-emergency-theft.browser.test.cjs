@@ -40,3 +40,15 @@ test('stealing an occupied patrol car ejects a uniformed officer who immediately
   return result;
  });assert.equal(r.officers,1);assert.equal(r.civilianMoved,false);assert.ok(r.taken&&r.uniform&&r.immediate&&r.clear&&r.closesDistance&&r.noDuplicate,JSON.stringify(r));
 }));
+
+test('the hose comes off a stolen fire engine without starting a shift, sprays, and goes back when you walk off',()=>fixture(async p=>{
+ const r=await p.evaluate(()=>{
+  clearWanted();devFree();mode='walk';me=null;const b=SERVICES.find(s=>s.kind==='fire'&&!s.out);px=b.x+.35;py=b.y;a=Math.PI;interact();
+  const c=me,out={stolen:!!c?.mine&&c.kind==='fire'};c.v=0;leaveCar();clearWanted();
+  const key=()=>onkeydown({code:'KeyJ',preventDefault(){}});out.prompt=promptText();key();
+  out.ready=emergencyHoseReady();out.job=!!emergencyJob;out.beside=promptText();px=worldCoord(c.x+1.5);out.spray=promptText();render(0);px=worldCoord(c.x+.35);
+  key();out.stowed=!emergencyHoseReady();key();out.again=emergencyHoseReady();
+  px=worldCoord(c.x+3.5);stepEmergencyJob(1/60);out.far=!emergencyHoseReady()&&!looseHose;return out;});
+ assert.match(r.prompt,/J: take the hose/);assert.match(r.beside,/J: stow the hose/);assert.match(r.spray,/Hold Q \/ click: spray the hose/);
+ assert.deepEqual({...r,prompt:0,spray:0,beside:0},{stolen:true,prompt:0,spray:0,beside:0,ready:true,job:false,stowed:true,again:true,far:true});
+}));

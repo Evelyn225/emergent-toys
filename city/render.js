@@ -472,6 +472,7 @@ function render(dt,sceneOnly=false,mask=null) {
     blastOverlay(); // (a car going up: damage-fx.js)
     if (!cleanShot) {
       hud();
+      kissOverlay(); // (kiss.js)
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }

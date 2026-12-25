@@ -30,7 +30,7 @@ test('pavement contact is continuous and walk the dog still rolls fully sideways
   const r = await page.evaluate(() => {
     const x = 600, y = 500, len = .9, angle = Math.acos((cv.height * .95 - y) / (cv.height * .36 * len));
     const before = yoyoPos(x, y, angle - 1e-6, len), after = yoyoPos(x, y, angle + 1e-6, len);
-    const hand = heldFrame(heldItem()), hx = hand.cx - hand.hsz * .2, hy = hand.hy + HAND_ART.length * hand.hsz;
+    const hand = heldFrame(heldItem()), hx = hand.cx - hand.hsz * .2, hy = hand.hy + HAND_ROWS * hand.hsz;
     const left = yoyoPos(hx, hy, -.4, 1), right = yoyoPos(hx, hy, .4, 1);
     const fullRoll = yoyoPos(600, 600, .3, 1), expectedX = 600 + Math.sin(.3) * cv.height * .36 * 1.15;
     return { jump: Math.hypot(before.x - after.x, before.y - after.y), left, right, ground: cv.height * .95, fullRoll, expectedX };

@@ -1009,6 +1009,7 @@ function wetGround(g, lamp = 0, i = 0) {
   return C(WET, Math.min(14, lw + lamp * 0.35));
 }
 // puddles (FL 2) and open water (FL 3) mirror whatever is above them, about the base of the nearest wall in that column
+const REFLECT_FADE=.3; // of the screen's height
 function reflect() {
   for (let x = 0; x < cols; x++) {
     const b = BASE[x];
@@ -1018,22 +1019,28 @@ function reflect() {
       const s = 2 * b - r - 1 + (f >= 3 ? Math.round(Math.sin(r * 1.7 + T * 3) * 0.6) : 0), j = s * cols + x; // water ripples
       const lamp = f === 2 ? LAMPL[i] : 0; // a puddle under a streetlamp holds its light as well as the reflection
       const source=s>=0&&s<rows&&FL[j]===0,depth=ZB[i];
+      // what a puddle mirrors runs off the top of the picture as you look down at it or walk up to it: the reflection
+      // fades out over the last of it, rather than stopping at a line
+      const q=clamp((s+.5)/(rows*REFLECT_FADE),0,1),shown=q*q*(3-2*q);
       if(f===2){
         // Modern facades and figures use solid background cells. Reflect those
         // colours too; text-only reflections made fresh hose puddles look matte.
         const reflectsBackground=source&&BG[j]!==NONE&&ZBG[j]>=depth;
         const reflectsGlyph=source&&CH[j]&&CH[j]!==' '&&ZB[j]>=depth;
         const slope=Math.max(0,(r-hor+.5)/projY),grazing=1-slope/Math.sqrt(1+slope*slope);
-        BG[i]=reflectsBackground?hazeTint(wetGround(BG[i],lamp*.4,i),BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
+        if(reflectsBackground){
+          const wet_=wetGround(BG[i],lamp*.4+lamp*.6*(1-shown),i),strength=(.24+.32*grazing)*shown;
+          BG[i]=strength>.02?hazeTint(wet_,BG[j],strength):wet_;
+        }else BG[i]=wetGround(BG[i],lamp,i);
         if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
           const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
           if(rip>.2)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,5+day*5+lamp*.3)),.15+.3*rip); // (the sky caught faintly on the crest: see-through, the reflection still there under it)
         }
-        if(reflectsGlyph){
-          const lv=(COL[j]&15)*.55;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
+        if(reflectsGlyph&&shown>.12){
+          const lv=(COL[j]&15)*.55*shown;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
         }else set(i,' ',0);
-      }else if(source&&CH[j]!==' '&&ZB[j]>=ZB[i]){
-        const lv=(COL[j]&15)*.55;
+      }else if(source&&CH[j]!==' '&&ZB[j]>=ZB[i]&&shown>.12){
+        const lv=(COL[j]&15)*.55*shown;
         CH[i]=CH[j];COL[i]=f===4?C(CYAN,lv>4?6:3):C(COL[j]>>4,lv);
       }
     }

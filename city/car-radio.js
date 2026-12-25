@@ -180,17 +180,27 @@ function streetRadio() {
 }
 const BOOMBOX_RADIO = 'radio:'; // a boombox song that's a radio genre: 'radio:jazz' (goods.js)
 const radioSong = song => typeof song === 'string' && song.startsWith(BOOMBOX_RADIO);
+const CAR_RADIO_OUT = { range: 4, ref: 0.8, muffle: 1100, shell: 0.4 }; // (a car stereo through shut doors, gone by 40m)
+const carRadioOf = c => ({ who: 'car', tag: RADIO_GENRES[c.radio][1], key: `car:${c.radio}`, level: 1 });
+// another player going by with theirs on: the nearest (net.js has what each of them's tuned to)
+function netCarRadio() {
+  if (!net.on || !net.cars) return null;
+  const [lx, ly] = audioWorldPosition(mode, room, px, py); let best = null, bd = CAR_RADIO_OUT.range;
+  for (const c of net.cars.values()) if (c.radio >= 0 && !c.wrecked) { const d = Math.hypot(rel(c.x - lx), rel(c.y - ly)); if (d < bd) { bd = d; best = c; } }
+  return best && { ...carRadioOf(best), at: [best.x, best.y], ...CAR_RADIO_OUT };
+}
 // which stream should be on now, or null: [who, tag, key, level, and where it is]
 function radioWanted() {
   if (dream) return null;
   const inCar = inRadioCar();
   if (inCar && radio.genre >= 0) return { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, inside: true };
+  if (mode === 'ride' && me?.radio >= 0) return { ...carRadioOf(me), inside: true }; // (in another player's car: whatever they've got on)
   if (fx.boombox && radioSong(fx.song)) { const tag = fx.song.slice(BOOMBOX_RADIO.length); return { who: 'box', tag, key: `box:${tag}`, level: 0.8, inside: true }; }
   const v = venueRadio();
   if (v) { radio.door = { key: v.key, at: audioWorldPosition(mode, room, px, py), level: v.level }; return { ...v, inside: true }; }
   // out of earshot of these, the stream stops (or for a car, waits: you'll be back)
   const parked = !inCar && radio.genre >= 0 && radio.car && !radio.car.wrecked && cars.includes(radio.car) ? { who: 'car', tag: RADIO_GENRES[radio.genre][1], key: `car:${radio.genre}`, level: 1, at: [radio.car.x, radio.car.y], range: 4, ref: 0.8, muffle: 1100, shell: 0.4 } : null;
-  if (!parked || radioHeard(parked).gain <= 0.002) { const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
+  if (!parked || radioHeard(parked).gain <= 0.002) { const theirs = netCarRadio(); if (theirs) return theirs; const st = streetRadio(); if (st) return st; } // (your car's out of earshot: the shops you're passing)
   if (parked) return parked; // (cells are 10m: a car stereo through shut doors, gone by 40m)
   if (radio.door && radio.cur?.key === radio.door.key && mode !== 'room') return { who: 'venue', key: radio.door.key, level: radio.door.level, at: radio.door.at, ...RADIO_SHOP_OUT }; // (a shop's music out of its door: gone by 25m)
   return null;
@@ -277,7 +287,7 @@ const radioAudible = () => { const w = radioWanted(); return radio.want && !!rad
 function radioApply(force = false) {
   const el = radio.el;
   if (!el || !radio.playing) return;
-  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' ? radioVolume() ** 1.5 : 1) * radioFade();
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' || w?.who === 'box' ? radioVolume() ** 1.5 : 1) * radioFade();
   if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
     const now = actx.currentTime, g = radio.graph, shop = radio.cur?.who === 'venue';
     g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.08); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
@@ -304,7 +314,7 @@ const radioCanStatic = () => !radio.noStatic && typeof actx !== 'undefined' && !
 function radioStaticTick() {
   const cur = radio.cur, w = cur ? radioWanted() : null;
   const on = !!cur && cur.who !== 'venue' && !radio.live && w?.key === cur.key && soundOn && !paused && !document.hidden && radioCanStatic();
-  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
+  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' || cur.who === 'box' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
   if (gain > 0.001 && !radio.static && !radio.staticLoading) {
     radio.staticLoading = true;
     clipBuffer('radio-tuning').then(buf => {

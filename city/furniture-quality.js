@@ -161,7 +161,14 @@ function FURNITURE_STOOL(x,y,col=RED,seatZ=.62,low=false,fx=0,fy=1) {
       coveLathe(vx,vy,seatZ-.08,[[0,0],[0,.16],[.015,.185],[.045,.19],[.065,.18],[.08,.145],[.08,0]],cloth);
     }
   });
-  return {...model,seat:true,fx:low?fx:undefined,fy:low?fy:undefined,h:seatZ};
+  return {...model,seat:true,stool:true,fx:low?fx:undefined,fy:low?fy:undefined,h:seatZ};
+}
+// is there a stool under whoever's sat at (x, y)? (figures.js: they sit over its cushion, not down in it)
+let stoolSpots={props:null,n:0,at:[]};
+function stoolUnder(x,y) {
+  if(mode!=='room'||!room?.props)return false;
+  if(stoolSpots.props!==room.props||stoolSpots.n!==room.props.length)stoolSpots={props:room.props,n:room.props.length,at:room.props.filter(o=>o.stool)};
+  return stoolSpots.at.some(o=>Math.abs(o.x-x)<.12&&Math.abs(o.y-y)<.12);
 }
 function FURNITURE_COUNTER(x,y,half,height=1.05) {
   const model=furnitureModel(x,y,1,0,half,.3,height,(vx,vy)=>{

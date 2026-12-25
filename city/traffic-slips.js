@@ -24,7 +24,7 @@ function trafficSlickUnder(c) {
   if (typeof oilAt === 'function' && OIL.length && oilAt(c.x, c.y) > TRAFFIC_SLIP.oil) return 'oil';
   return '';
 }
-const trafficSlipper = c => !c.loose && !c.parked && !c.player && !c.remote && !c.racer && !c.pursuit && !c.merging && !c.wrecked && !c.hidden && !c.towed && !c.pit && !c.waitingCrew && !playerCar(c);
+const trafficSlipper = c => !c.street && !c.loose && !c.parked && !c.player && !c.remote && !c.racer && !c.pursuit && !c.merging && !c.wrecked && !c.hidden && !c.towed && !c.pit && !c.waitingCrew && !playerCar(c);
 // how slippery the road is at (x, y) for a wet slip: 0 (dry, or grippy enough) to 1 (the worst it gets)
 function trafficWetSlip(x, y) {
   if (typeof roadTraction !== 'function') return 0;

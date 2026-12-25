@@ -24,6 +24,7 @@ function newsEvent(kind, x = px, y = py, extra = {}) {
   const where = placeTitle(x, y), same = noto.log.find(e => e.kind === kind && e.day === dayNum && e.where === where);
   if (same) same.n++; else noto.log.unshift({ kind, day: dayNum, where, n: 1, ...extra });
   if (noto.log.length > 40) noto.log.length = 40;
+  if (extra.anon) return; // (nobody knows it was you: store-cameras.js)
   noto.level = Math.min(100, noto.level + (NOTO_SLIP[kind] ?? NOTO_GUN[kind] ?? (CRIMES[kind] ? NOTO_BY_STARS[Math.min(3, CRIMES[kind].stars)] : NOTO_EVENT[kind] || 0)));
 }
 // a new look: knocks it down (each kind once a day: a second haircut doesn't fool anybody twice). What it did, for the
@@ -91,6 +92,8 @@ const NEWS = {
   murder: (w, n) => n > 1 ? `${inWords(n)} people shot dead in ${w} in one day. Police describe the suspect as armed, and the day as long.` : `A pedestrian was shot dead in ${w}. Police say the suspect is armed, and that this is the main thing to know about them.`,
   roadkill: (w, n) => n > 1 ? `${inWords(n)} pedestrians killed by the same car in ${w}. Police say the driver did not stop, any of the times.` : `A pedestrian was killed by a speeding car in ${w}. The driver did not stop. Police would like a word, and then several more.`,
   shotdown: (w, n) => n > 1 ? `${inWords(n)} people shot in ${w} in one day, all of them treated and released. Police call it a feud; the hospital calls it Tuesday.` : `A person was shot in ${w} and taken to hospital, where they are said to be furious. Police are looking for whoever did it.`, // (multiplayer: net.js)
+  parcel: (w, n) => n > 1 ? `Several parcels have gone missing from outside apartments in ${w}. The courier says they were delivered.` : `A parcel was taken from outside an apartment in ${w}. The courier says it was delivered.`,
+  harass: w => `Residents of ${w} report being kissed by a stranger. Police describe the reviews as mixed to poor.`,
   accomplice: w => `A passenger fled when police stopped a car in ${w}. Officers would like to know who they were, and why they ran.`, // (multiplayer: net.js)
   copkill: (w, n) => n > 1 ? `${inWords(n)} police officers killed in ${w}. Every officer in the city is now looking for the same person.` : `A police officer was killed in ${w}. The department has canceled all leave, and most of its patience.`,
   // the football (league.js): a match you were at, the cup final, the champions, a thrashing

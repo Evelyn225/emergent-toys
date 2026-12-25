@@ -87,8 +87,8 @@ function controllerTick(dt){
     controllerKeys(wanted);controllerHint(!game?'':game.card||game.g.over?'A continue · B leave · Start pause menu':'A action / hold · D-pad move · X up · B leave · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
-  // D-pad down: in a car or cab Y already opens actions, so down is the radio there
-  if(inRadioCar())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  // D-pad down: in a car or cab, or with the boombox in your hand, Y already opens actions, so down is the radio there
+  if(radioWheelOwner())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
   const radioUp=held(13)&&radioWheelOpen();if(radioUp){if(Math.hypot(...right)>.35)radioWheelPoint(right[0],right[1]);radioWheelScroll((edge(5)?1:0)-(edge(4)?1:0));}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');
