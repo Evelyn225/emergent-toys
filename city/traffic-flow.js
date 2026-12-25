@@ -12,7 +12,7 @@ function trafficHour(t = tod) {
 }
 const trafficPlace = (x, y) => TRAFFIC_PLACE[districtAt(x, y)] ?? .7;
 // one that's just driving about, nothing to do with you, the police, a job or anybody else's game
-const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(c) && !(c.owned || c.mine || c.parked || c.ev || c.patrol || c.pursuit || c.returning || c.remote || c.netId || c.racer || c.extra || c.player
+const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(c) && !(c.rareDay != null || c.owned || c.mine || c.parked || c.ev || c.patrol || c.pursuit || c.returning || c.remote || c.netId || c.racer || c.extra || c.player
   || c.loose || c.merging || c.pit || c.gas || c.wrecked || c.fireT != null || c.bail || c.towCall || c.towed || c.stranded != null || c.dest || c.hail || c.rider || c.rush || c.returnCar || c.hidden || c.dmg > 0);
 // could you see a car there? (Up on a roof or in the air, anything that isn't lost in the haze)
 const trafficSeen = (x, y) => { const d = near(x, y, px, py); return d < 8 || d < viewFar() + 2 && (mode !== 'walk' && mode !== 'drive' && mode !== 'taxi' || lineOfSight(x, y, px, py)); };

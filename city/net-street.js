@@ -42,7 +42,7 @@ const stQ = v => Math.round(v * 500), stU = v => v / 500;
 function streetCarPack(c) {
   const yaw = carYaw(c), sig = turnSignal(c);
   return [c.id, stQ(c.ex), stQ(c.ey), Math.round(yaw * 100), Math.round((c.v || 0) * 100), Math.round((c.off || 0) * 100),
-    (c.brake ? 1 : 0) | (c.wrecked ? 2 : 0) | (c.loose ? 4 : 0) | (c.parked ? 8 : 0) | (sig < 0 ? 16 : 0) | (sig > 0 ? 32 : 0) | (c.emptied || c.bail ? 64 : 0),
+    (c.brake ? 1 : 0) | (c.wrecked ? 2 : 0) | (c.loose ? 4 : 0) | (c.parked ? 8 : 0) | (sig < 0 ? 16 : 0) | (sig > 0 ? 32 : 0) | (c.emptied || c.bail ? 64 : 0) | (rareCarOf(c) ? RARE_IDS.indexOf(c.look.rare) + 1 << 7 : 0), // (a one-off's number, above the flags: rare-car.js)
     STREET_KINDS.indexOf(c.kind), STREET_TYPES.indexOf(c.type), c.body | 0, Math.round(c.dmg || 0), (c.hy ? 2 : 0) + (c.hx + c.hy < 0 ? 1 : 0)];
 }
 function streetPersonPose(p) { return p.dead ? STREET_POSE.dead : p.down ? STREET_POSE.down : p.flee ? STREET_POSE.run : p.streetPose ?? (p.help || p.gawk ? STREET_POSE.stare : STREET_POSE.ok); }
@@ -56,7 +56,7 @@ function streetCarCheck(r) {
   if (!stInts(r, 12) || r[0] < 0 || !stInWorld(r[1]) || !stInWorld(r[2]) || !STREET_KINDS[r[7]] || r[8] < -1 || r[8] >= STREET_TYPES.length || r[9] < 0 || r[9] > 15 || r[11] < 0 || r[11] > 3) return null;
   const F = r[6], s = r[11] & 1 ? -1 : 1;
   return { id: r[0], x: worldCoord(stU(r[1])), y: worldCoord(stU(r[2])), yaw: mod(r[3] / 100, Math.PI * 2), v: clamp(r[4] / 100, -4, 8), off: clamp(r[5] / 100, -1, 1), brake: !!(F & 1), wrecked: !!(F & 2), loose: !!(F & 4), parked: !!(F & 8),
-    sig: F & 16 ? -1 : F & 32 ? 1 : 0, empty: !!(F & 64), kind: STREET_KINDS[r[7]], type: STREET_TYPES[r[8]], body: r[9], dmg: clamp(r[10], 0, 200), hx: r[11] & 2 ? 0 : s, hy: r[11] & 2 ? s : 0 };
+    sig: F & 16 ? -1 : F & 32 ? 1 : 0, empty: !!(F & 64), rare: RARE_IDS[(F >> 7 & 31) - 1], kind: STREET_KINDS[r[7]], type: STREET_TYPES[r[8]], body: r[9], dmg: clamp(r[10], 0, 200), hx: r[11] & 2 ? 0 : s, hy: r[11] & 2 ? s : 0 };
 }
 function streetPersonCheck(r) {
   if (!stInts(r, 9) || r[0] < 0 || !stInWorld(r[1]) || !stInWorld(r[2]) || r[4] < 0 || r[4] > 4 || r[6] < 0 || r[6] > 15 || r[7] < 0 || r[7] > 15) return null;
@@ -109,7 +109,7 @@ function streetPut(o, w, first) { // a fresh word on it
     Object.assign(o, { kind: w.kind, type: w.type, body: w.body, v: w.v, brake: w.brake, off: w.off, dmg: w.dmg, wrecked: w.wrecked, parked: w.parked, emptied: w.empty, hidden: false, pit: null, gas: null, pass: null, uturn: null, backing: 0, turned: null, turnCurv: 0,
       hx: free_ ? Math.cos(w.yaw) : w.hx, hy: free_ ? Math.sin(w.yaw) : w.hy, sigSide: w.sig, sigUntil: w.sig ? T + 0.5 : 0, left: 4 });
     s.free = free_; o.nh = [o.hx, o.hy];
-    if (first) { o.ex = w.x; o.ey = w.y; o.laneYaw = w.yaw; o.jamT = 0; o.look = undefined; }
+    if (first) { o.ex = w.x; o.ey = w.y; o.laneYaw = w.yaw; o.jamT = 0; o.look = w.rare ? { ...RARE[w.rare].look, rare: w.rare } : undefined; o.tune = w.rare ? { ...RARE[w.rare].tune } : undefined; o.tuneSpec = null; }
   } else {
     if (o.seed !== w.seed || o.shirt !== w.shirt || o.pants !== w.pants) { o.seed = w.seed; o.shirt = w.shirt; o.pants = w.pants; o.look = null; }
     o.role = w.dog == null ? o.role === 'dogwalker' ? 'errands' : o.role : 'dogwalker'; if (w.dog != null) o.dogSeed = w.dog;
@@ -187,7 +187,7 @@ function streetHear(m, from) { // the keeper's street
   }
 }
 function streetHeld(m, from) { // a follower's got hold of some of ours
-  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !sharedStreet.taken.has(id)) { sharedStreet.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
+  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !sharedStreet.taken.has(id)) { sharedStreet.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.rareDay != null && rareIdle(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
   const put = (o, w) => {
     if (!o || o.street && o.street.from !== from) return;
     const at = netNow(); if (o.streetOwn > at) return;

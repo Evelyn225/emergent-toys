@@ -358,7 +358,7 @@ function minimap() {
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
   raceMapMarks(mark); // (street races: race-ui.js)
-  regularMarks(mark); bizMarks(mark); // (regulars-ui.js, business-ui.js)
+  regularMarks(mark); bizMarks(mark); rareMarks(mark); // (regulars-ui.js, business-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');

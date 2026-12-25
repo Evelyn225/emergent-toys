@@ -227,6 +227,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **First looks:** anything worked out the first time it's seen needs a limit per frame. `paintMask(..., true)` stops after
   `PAINT_MASK_MS` and carries on next frame; `figWarmUp` (figures.js) runs the figure code before the first frame, as it's
   about ten times slower until the browser has compiled it.
+- **The one-off car:** `city/rare-car.js` (pure): one of twelve a real UTC day (`rareOf(rareNow())`), in the traffic as a car
+  with `c.look.rare` (what it is, saved and sent with any look) and `c.rareDay` (this day's, still to be had). `rareTaken`
+  when it's sold or registered. Paint is `RARE_COATS`, what's on the roof `drawRareParts` (`rare-car-draw.js`); `drawVehicleBody`
+  asks `rareCoat` for each cell in place of the body colour. Adding one: a line in `RARE`, a coat, its parts. Dev menu has them all.
+- **`c.dmg` runs 0 to `DMG_FIRE` (100)**, not 0 to 1.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

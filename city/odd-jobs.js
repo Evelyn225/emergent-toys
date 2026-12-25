@@ -56,7 +56,7 @@ const oddCondition = k => k > .95 ? 'perfect' : k > .7 ? 'a bit shaken' : k > .3
 function oddText() {
   if (!odd) return '';
   const q = odd.stops[odd.i], left = odd.limit ? Math.ceil(odd.limit - odd.t) : 0, to = odd.kind === 'move' && odd.car !== me ? 'get in: it\'s marked' : `to ${q.name}`;
-  return `ERRAND: ${odd.thing} ${to}${odd.stops.length > 1 ? ` (${odd.i + 1} of ${odd.stops.length})` : ''}${odd.limit ? left > 0 ? ` | ${left}s` : ' | late' : odd.kind === 'fragile' ? ` | ${oddCondition(odd.care)}` : odd.kind === 'move' ? ` | ${oddCondition(1 - (odd.car.dmg || 0))}` : ''}`;
+  return `ERRAND: ${odd.thing} ${to}${odd.stops.length > 1 ? ` (${odd.i + 1} of ${odd.stops.length})` : ''}${odd.limit ? left > 0 ? ` | ${left}s` : ' | late' : odd.kind === 'fragile' ? ` | ${oddCondition(odd.care)}` : odd.kind === 'move' ? ` | ${oddCondition(1 - (odd.car.dmg || 0) / DMG_FIRE)}` : ''}`;
 }
 function endOdd(line, paid = 0) {
   const o = odd; odd = null; if (o.car) { delete o.car.errand; o.car.mine = o.car === me; if (o.car !== me) o.car.parked = true; }
@@ -82,7 +82,7 @@ function stepOdd(dt) {
   const q = o.stops[o.i], d = near(px, py, q.x, q.y), there = o.kind === 'move' ? me === o.car && d < 1.6 && Math.abs(me.v) < STOP_V : mode === 'walk' && d < .3 && body.z < .1 || mode === 'drive' && d < .75 && Math.abs(me.v) < STOP_V;
   if (!there) return;
   if (o.i < o.stops.length - 1) { o.i++; oddPin(); if (actx) sfxUse('click'); return say(pick(['"Oh, lovely." One down.', 'The door opens, a hand takes it, the door shuts.', '"Is it still warm? It\'s still warm!"']), 3); }
-  const care = o.kind === 'move' ? 1 - (o.car.dmg || 0) : o.care, late = o.limit && o.t > o.limit, paid = Math.max(5, Math.round(o.pay * (o.kind === 'fragile' || o.kind === 'move' ? clamp(.25 + care * .75, .25, 1) : late ? .5 : 1)));
+  const care = o.kind === 'move' ? 1 - (o.car.dmg || 0) / DMG_FIRE : o.care, late = o.limit && o.t > o.limit, paid = Math.max(5, Math.round(o.pay * (o.kind === 'fragile' || o.kind === 'move' ? clamp(.25 + care * .75, .25, 1) : late ? .5 : 1)));
   if (o.kind === 'move') { const c = me; [px, py] = exitSpot(c); me = null; mode = 'walk'; c.player = false; c.v = 0; parkCar(c); }
   endOdd(late ? '"I\'d nearly given up on you."' : o.kind === 'fragile' ? care > .95 ? '"Not a scratch! How?"' : `They open it. It's ${oddCondition(care)}.` : o.kind === 'move' ? care > .95 ? 'You hand over the keys. Not a mark on it.' : `You hand over the keys. It's ${oddCondition(care)}.` : '"You\'re a lifesaver. Tell Priya she\'s one too."', paid);
 }

@@ -298,7 +298,7 @@ function carGlowAdd(m, vx, vy, hx, hy) {
   if (live) { lamps(1, G.head, .75, WHITE); if (brakeLit(m)) lamps(-1, G.brake, .7, RED); }
   if (live && (m.v || 0) < -0.01) lamps(-1, G.back, .45, WHITE);
   for (const sd of [-1, 1]) if (sd > 0 ? litL : litR) for (const e of [1, -1]) disc(e * (hl + 0.03), sd * hw * 0.9, 0.09, 0.9, ORANGE);
-  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, carNeon(m)); // (neon under it: car-tuning.js)
 }
 // the strongest of them at (wx, wy): [intensity 0..1, its colour, whether it lies on the water in a puddle (a
 // reflection does; light thrown on the road doesn't show there), how far it's dimmed on ground that isn't one (or

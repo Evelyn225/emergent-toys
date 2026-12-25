@@ -526,7 +526,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepLodgings(); // (lodgings-ui.js)
-  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepBiz(); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
+  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepBiz(); stepRare(dt); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)

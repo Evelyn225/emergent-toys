@@ -1553,16 +1553,16 @@ const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz
 const tuneOf = (c, slot) => TUNING[slot][c?.tune?.[slot]] ? c.tune[slot] : TUNE_STOCK[slot];
 // the car's tuning, worked out: multipliers on its grip and the rest (TUNE_PLAIN for a stock car)
 function carTune(c) {
-  const t = c?.tune, wg = WINGS[c?.look?.wing], kt = KITS[c?.look?.kit];
-  if (!t && !wg && !kt) return TUNE_PLAIN;
-  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '') + (kt ? ',kit:' + c.look.kit : '');
+  const t = c?.tune, wg = WINGS[c?.look?.wing], kt = KITS[c?.look?.kit], go = c?.look?.rare ? rareCarOf(c)?.go ?? 1 : 1; // (go: a one-off's own, on top of what's fitted: rare-car.js)
+  if (!t && !wg && !kt && go === 1) return TUNE_PLAIN;
+  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '') + (kt ? ',kit:' + c.look.kit : '') + (go > 1 ? ',go:' + go : '');
   if (c.tuneSpec?.key === key) return c.tuneSpec;
   const ty = TUNING.tyres[tuneOf(c, 'tyres')], sp = TUNING.springs[tuneOf(c, 'springs')], br = TUNING.brakes[tuneOf(c, 'brakes')];
   const df = TUNING.diff[tuneOf(c, 'diff')], tb = TUNING.turbo[tuneOf(c, 'turbo')], en = TUNING.engine[tuneOf(c, 'engine')], gb = TUNING.gears[tuneOf(c, 'gears')];
-  return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
+  return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1) * (1 + (go - 1) / 2), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
     hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, stop: br.stop ?? 1, cap: df.cap ?? 1, hold: df.hold ?? 0,
-    pull: tb.pull ?? 1, top: tb.top ?? 1, power: (tb.power ?? 1) * (en.power ?? 1) * (gb.power ?? 1), spool: tb.spool ?? 0, turbo: !!tb.spool,
-    accel: (en.accel ?? 1) * (gb.accel ?? 1), final: gb.final ?? 1, limit: gb.limit ?? 0, down: (wg?.down ?? 0) + (kt?.down ?? 0), front: kt?.front ?? 0, drag: (wg?.drag ?? 1) * (kt?.drag ?? 1) };
+    pull: tb.pull ?? 1, top: tb.top ?? 1, power: (tb.power ?? 1) * (en.power ?? 1) * (gb.power ?? 1) * go, spool: tb.spool ?? 0, turbo: !!tb.spool,
+    accel: (en.accel ?? 1) * (gb.accel ?? 1) * go, final: gb.final ?? 1, limit: gb.limit ?? 0, down: (wg?.down ?? 0) + (kt?.down ?? 0), front: kt?.front ?? 0, drag: (wg?.drag ?? 1) * (kt?.drag ?? 1) };
 }
 // the turbo's boost: spools up with the throttle down and the revs past 45% of the redline (lag: about 1/spool s),
 // drops quickly off it; the pull it adds (vehicleStep)
@@ -1601,6 +1601,7 @@ function loadLook(o) {
   if (LOOK_COLS.includes(o.glow)) l.glow = o.glow;
   if (typeof o.wing === 'string' && Object.hasOwn(WINGS, o.wing)) l.wing = o.wing;
   if (typeof o.kit === 'string' && Object.hasOwn(KITS, o.kit)) l.kit = o.kit;
+  if (typeof o.rare === 'string' && Object.hasOwn(RARE, o.rare)) l.rare = o.rare; // (rare-car.js: not for sale)
   return Object.keys(l).length ? l : undefined;
 }
 // ===== the rolling road at the AUTO REPAIR (DRIVING_PLAN.md tier 5: tuning, "a test drive or dyno readout"): what the
@@ -1635,7 +1636,7 @@ function dynoRun(c, v0, ctl, maxT) {
 }
 // the sheet: { t60, t100: s to 60 and 100 km/h, top: km/h, stop: m from 100, grip: g round the corner }
 function carDyno(c, tune = c.tune, look = c.look) {
-  const key = [c.kind, c.type, c.model, c.top, c.boost, JSON.stringify(tune || {}), look?.wing || '', look?.kit || ''].join('|');
+  const key = [c.kind, c.type, c.model, c.top, c.boost, JSON.stringify(tune || {}), look?.wing || '', look?.kit || '', look?.rare || ''].join('|');
   if (dynoCache.has(key)) return dynoCache.get(key);
   const T0 = T; // (the copy runs on the game clock, moved on and put back: the gearbox and the limiter time by it)
   try {
@@ -14479,7 +14480,7 @@ function trafficHour(t = tod) {
 }
 const trafficPlace = (x, y) => TRAFFIC_PLACE[districtAt(x, y)] ?? .7;
 // one that's just driving about, nothing to do with you, the police, a job or anybody else's game
-const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(c) && !(c.owned || c.mine || c.parked || c.ev || c.patrol || c.pursuit || c.returning || c.remote || c.netId || c.racer || c.extra || c.player
+const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(c) && !(c.rareDay != null || c.owned || c.mine || c.parked || c.ev || c.patrol || c.pursuit || c.returning || c.remote || c.netId || c.racer || c.extra || c.player
   || c.loose || c.merging || c.pit || c.gas || c.wrecked || c.fireT != null || c.bail || c.towCall || c.towed || c.stranded != null || c.dest || c.hail || c.rider || c.rush || c.returnCar || c.hidden || c.dmg > 0);
 // could you see a car there? (Up on a roof or in the air, anything that isn't lost in the haze)
 const trafficSeen = (x, y) => { const d = near(x, y, px, py); return d < 8 || d < viewFar() + 2 && (mode !== 'walk' && mode !== 'drive' && mode !== 'taxi' || lineOfSight(x, y, px, py)); };
@@ -16017,7 +16018,7 @@ function giveCarKeys(model) { // into your hands, or if they're full, your stora
 // It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
 const REG_SHARE = 0.4;
 const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === (c.type || 'car')) || null;
-const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
+const registerFee = c => { const m = carModelOf(c); return m && rareCarOf(c) ? rareFee(c) : m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
 // a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
 const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
   && !c.errand && !c.getaway && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
@@ -16026,8 +16027,8 @@ function registerCar(c) { // -> [done, what to say]
   if (wanted.stars) return [false, 'Lose the heat first (a respray works).'];
   const fee = registerFee(c), m = carModelOf(c);
   if (!pay(fee)) return [false, `You can't afford the papers (${fmt$(fee)}).`];
-  c.owned = true; c.model = m; owned.cars.push(c);
-  return [true, `The ${ITEMS[m].name} is yours (${fmt$(fee)}). ${giveCarKeys(m)}`];
+  c.owned = true; c.model = m; owned.cars.push(c); const one = rareCarOf(c); if (one) rareTaken(c); // (rare-car.js)
+  return [true, `${one ? one.name : `The ${ITEMS[m].name}`} is yours (${fmt$(fee)}). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);
@@ -18401,11 +18402,12 @@ function fenceOrders() {
   return out;
 }
 const carKindOf = c => c.type || 'car';
-const fenceOrderFor = c => fence.day === dayNum && fence.got.length === 3 ? -1 : fenceOrders().findIndex((o, k) => o.type === carKindOf(c) && o.body === c.body && !(fence.day === dayNum && fence.got.includes(k)));
+const fenceOrderFor = c => rarePays(c) ? -1 : fence.day === dayNum && fence.got.length === 3 ? -1 : fenceOrders().findIndex((o, k) => o.type === carKindOf(c) && o.body === c.body && !(fence.day === dayNum && fence.got.includes(k)));
 function fencePrice(c) {
   const m = carModelOf(c); if (!m) return 0;
+  if (rarePays(c)) return Math.round(rareCarOf(c).worth * (1 - .5 * clamp((c.dmg || 0) / DMG_FIRE, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) / 10) * 10; // (rare-car.js)
   const sold = fence.day === dayNum ? fence.sold[carKindOf(c)] || 0 : 0, order = fenceOrderFor(c) >= 0;
-  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp(c.dmg || 0, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
+  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp((c.dmg || 0) / DMG_FIRE, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
   return Math.max(FENCE_MIN, Math.round(p / 5) * 5);
 }
 const deeDoor = () => { const s = regularSpot('dee'); return s && mode === 'drive' && me && Math.abs(me.v) <= .3 && near(s.door.x, s.door.y, me.x, me.y) < .9 ? s : null; };
@@ -18427,13 +18429,14 @@ function stepFence(dt) {
 }
 function sellToDee(c) { // -> what she says
   fenceDay();
-  const price = fencePrice(c), order = fenceOrderFor(c), kind = carKindOf(c), s = regularSpot('dee');
+  const price = fencePrice(c), order = fenceOrderFor(c), kind = carKindOf(c), s = regularSpot('dee'), one = rarePays(c) ? rareCarOf(c) : null; if (one) rareTaken(c);
   if (me === c) { [px, py] = exitSpot(c); me = null; mode = 'walk'; a = Math.atan2(rel(s.y - py), rel(s.x - px)); }
   const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1);
   const p = randomLane(); if (p) addCar({ ...p, body: pick(BODIES), type: pick(FENCE_TYPES) }); // (somebody else is out driving, somewhere: the streets never run dry)
-  fence.sold[kind] = (fence.sold[kind] || 0) + 1; fence.total++; let paid = price, line = '';
+  if (!one) fence.sold[kind] = (fence.sold[kind] || 0) + 1; fence.total++; let paid = price, line = '';
   Object.assign(regulars.dee, { met: true, heard: true }); regularWarm('dee');
-  if (order >= 0) { fence.got.push(order); line = `"The ${garageCol(c.body)} ${FENCE_NAMES[kind]}! That's off the list." ${fmt$(price)}.`; if (fence.got.length === 3) { paid += FENCE_BONUS; line += ` All three, so there's another ${fmt$(FENCE_BONUS)} in the envelope.`; } }
+  if (one) line = `${pick([`Dee walks round it twice. "${one.name}. I've got a photo of this on my wall."`, `"${one.name}." Dee puts the wrench down very gently. "I'm keeping it for a week. Then I'm selling it. Then I'm crying."`])} ${fmt$(price)}.`;
+  else if (order >= 0) { fence.got.push(order); line = `"The ${garageCol(c.body)} ${FENCE_NAMES[kind]}! That's off the list." ${fmt$(price)}.`; if (fence.got.length === 3) { paid += FENCE_BONUS; line += ` All three, so there's another ${fmt$(FENCE_BONUS)} in the envelope.`; } }
   else line = `${pick(['"It never came here."', '"By midnight it\'s four other cars."', '"Nice. Leave the keys. Well. Leave the wires."'])} ${fmt$(price)}.`;
   earn(paid); fence.paid += paid;
   if (fence.total >= FENCE_KEEPER && !fence.kept && owned.cars.length < 12) { fence.kept = true; line += ' ' + deeKeeper(s); }
@@ -18516,7 +18519,7 @@ const oddCondition = k => k > .95 ? 'perfect' : k > .7 ? 'a bit shaken' : k > .3
 function oddText() {
   if (!odd) return '';
   const q = odd.stops[odd.i], left = odd.limit ? Math.ceil(odd.limit - odd.t) : 0, to = odd.kind === 'move' && odd.car !== me ? 'get in: it\'s marked' : `to ${q.name}`;
-  return `ERRAND: ${odd.thing} ${to}${odd.stops.length > 1 ? ` (${odd.i + 1} of ${odd.stops.length})` : ''}${odd.limit ? left > 0 ? ` | ${left}s` : ' | late' : odd.kind === 'fragile' ? ` | ${oddCondition(odd.care)}` : odd.kind === 'move' ? ` | ${oddCondition(1 - (odd.car.dmg || 0))}` : ''}`;
+  return `ERRAND: ${odd.thing} ${to}${odd.stops.length > 1 ? ` (${odd.i + 1} of ${odd.stops.length})` : ''}${odd.limit ? left > 0 ? ` | ${left}s` : ' | late' : odd.kind === 'fragile' ? ` | ${oddCondition(odd.care)}` : odd.kind === 'move' ? ` | ${oddCondition(1 - (odd.car.dmg || 0) / DMG_FIRE)}` : ''}`;
 }
 function endOdd(line, paid = 0) {
   const o = odd; odd = null; if (o.car) { delete o.car.errand; o.car.mine = o.car === me; if (o.car !== me) o.car.parked = true; }
@@ -18542,7 +18545,7 @@ function stepOdd(dt) {
   const q = o.stops[o.i], d = near(px, py, q.x, q.y), there = o.kind === 'move' ? me === o.car && d < 1.6 && Math.abs(me.v) < STOP_V : mode === 'walk' && d < .3 && body.z < .1 || mode === 'drive' && d < .75 && Math.abs(me.v) < STOP_V;
   if (!there) return;
   if (o.i < o.stops.length - 1) { o.i++; oddPin(); if (actx) sfxUse('click'); return say(pick(['"Oh, lovely." One down.', 'The door opens, a hand takes it, the door shuts.', '"Is it still warm? It\'s still warm!"']), 3); }
-  const care = o.kind === 'move' ? 1 - (o.car.dmg || 0) : o.care, late = o.limit && o.t > o.limit, paid = Math.max(5, Math.round(o.pay * (o.kind === 'fragile' || o.kind === 'move' ? clamp(.25 + care * .75, .25, 1) : late ? .5 : 1)));
+  const care = o.kind === 'move' ? 1 - (o.car.dmg || 0) / DMG_FIRE : o.care, late = o.limit && o.t > o.limit, paid = Math.max(5, Math.round(o.pay * (o.kind === 'fragile' || o.kind === 'move' ? clamp(.25 + care * .75, .25, 1) : late ? .5 : 1)));
   if (o.kind === 'move') { const c = me; [px, py] = exitSpot(c); me = null; mode = 'walk'; c.player = false; c.v = 0; parkCar(c); }
   endOdd(late ? '"I\'d nearly given up on you."' : o.kind === 'fragile' ? care > .95 ? '"Not a scratch! How?"' : `They open it. It's ${oddCondition(care)}.` : o.kind === 'move' ? care > .95 ? 'You hand over the keys. Not a mark on it.' : `You hand over the keys. It's ${oddCondition(care)}.` : '"You\'re a lifesaver. Tell Priya she\'s one too."', paid);
 }
@@ -19093,6 +19096,59 @@ function bizLoad(d) {
     if (t && (!t.if || t.if(b))) b.trouble = { k: r.trouble.k, day: savedInt(r.trouble.day, 0, dayNum, dayNum) };
   }
   bizSignsRead();
+}
+// ===== the one-off. Every day (a real one, the same for everybody) one car nobody sells is out in the traffic somewhere: its own
+// paint, something on its roof you can't have fitted, and quicker than the garage could make it. Take it to Dee and it's the
+// best thing she'll see all day; put it in your name and it's yours for good, at a price. One a day, and twelve of them.
+// Kept easy: it doesn't run away or run out. Lose it or wreck it and it's about again the next morning. Tomorrow's is another car.
+// look.rare is all another player's game needs to draw one (car-tuning.js loadLook; rare-car-draw.js).
+const RARE = {
+  koi: { name: 'The Koi', type: 'hatch', body: WHITE, coat: 'koi', parts: ['fins'], look: { rims: 'chrome', tint: 1, glow: ORANGE }, tune: { engine: 'race', tyres: 'sport', springs: 'lowered' }, go: 1.08, worth: 1700, tip: 'white and orange, with fins', inside: 'It smells faintly of pond.' },
+  melon: { name: 'The Watermelon', type: 'hatch', body: GREEN, coat: 'melon', parts: ['stalk'], look: { rims: 'alloy', glow: RED }, tune: { engine: 'remap', tyres: 'sport', diff: 'lsd' }, go: 1.1, worth: 1500, tip: 'striped green, and red where it opens', inside: 'There are seeds in the ashtray. There\'s an ashtray.' },
+  windup: { name: 'The Wind-Up', type: 'car', body: RED, coat: 'tin', parts: ['key'], look: { rims: 'steel', stripe: -1 }, tune: { engine: 'race', gears: 'short' }, go: 1.08, worth: 2000, tip: 'like a tin toy, with the key still turning', inside: 'Something under the seat goes tick, tick, tick.' },
+  mirror: { name: 'The Mirror', type: 'car', body: GRAY, coat: 'mirror', parts: [], look: { rims: 'chrome', tint: 1, kit: 'street' }, tune: { engine: 'race', turbo: 'kit', springs: 'sport' }, go: 1.1, worth: 2400, tip: 'chrome all over. You\'ll see yourself first', inside: 'Everybody you pass fixes their hair.' },
+  dentist: { name: 'The Dentist', type: 'sports', body: ORANGE, coat: 'gold', parts: [], look: { rims: 'chrome', stripe: WHITE, tint: 1 }, tune: { engine: 'race', turbo: 'kit', tyres: 'slick' }, go: 1.12, worth: 3000, tip: 'low, and gold. All of it, gold', inside: 'There\'s a toothbrush in the glovebox. It\'s gold too.' },
+  supper: { name: 'Hot Supper', type: 'pickup', body: GRAY, coat: 'flames', parts: ['blower', 'pipes'], look: { rims: 'chrome', glow: RED }, tune: { engine: 'race', turbo: 'kit', diff: 'lsd' }, go: 1.18, worth: 2300, tip: 'a black pickup, on fire on purpose', inside: 'The engine\'s outside, mostly. You can feel it thinking.' },
+  stars: { name: 'The Planetarium', type: 'van', body: BLUE, coat: 'stars', parts: ['dome'], look: { rims: 'dark', tint: 1, glow: BLUE }, tune: { engine: 'race', turbo: 'kit', springs: 'sport' }, go: 1.2, worth: 1900, tip: 'a van with the night painted on it', inside: 'There\'s a chair in the back that only looks up.' },
+  weekend: { name: 'The Long Weekend', type: 'suv', body: CYAN, coat: 'wood', parts: ['boards'], look: { rims: 'steel' }, tune: { engine: 'race', springs: 'soft', tyres: 'sport' }, go: 1.12, worth: 1800, tip: 'wooden sides, two surfboards, no hurry', inside: 'There\'s sand in everything. It\'s warm.' },
+  bath: { name: 'Bath Time', type: 'van', body: CYAN, coat: 'bubbles', parts: ['duck'], look: { rims: 'chrome', glow: CYAN }, tune: { engine: 'race', turbo: 'kit' }, go: 1.2, worth: 2100, tip: 'you\'ll know it by the duck', inside: 'It squeaks when you turn left.' },
+  dance: { name: 'The Last Dance', type: 'car', body: MAG, coat: 'sequins', parts: ['ball'], look: { rims: 'chrome', tint: 1, glow: MAG }, rainbow: true, tune: { engine: 'race', springs: 'lowered', tyres: 'sport' }, go: 1.1, worth: 2500, tip: 'sequins, and a mirror ball where the roof was plain', inside: 'The back seat\'s a dance floor. A small one.' },
+  gravel: { name: 'Gravel Annie', type: 'hatch', body: BLUE, coat: 'rally', parts: ['lamps', 'bigwing'], look: { rims: 'sport', kit: 'race' }, tune: { engine: 'race', turbo: 'kit', diff: 'lsd', tyres: 'sport', gears: 'short' }, go: 1.12, worth: 2600, tip: 'four lamps, a wing like a shelf, mud', inside: 'Somebody\'s written LEFT on the left and RIGHT on the right.' },
+  argument: { name: 'The Argument', type: 'suv', body: GRAY, coat: 'bull', parts: ['horns', 'stacks'], look: { rims: 'dark', tint: 1, glow: RED, kit: 'race' }, tune: { engine: 'race', turbo: 'kit', brakes: 'front' }, go: 1.18, worth: 2200, tip: 'black and red. It has horns, and it means them', inside: 'The horn isn\'t a horn. It\'s an opinion.' },
+};
+const RARE_IDS = Object.keys(RARE), RARE_PAPERS = 2.5, RARE_FAR = 60, RARE_SEE = 3.5, RARE_MAP = 45; // (PAPERS: times what Dee pays, to register it; FAR: how far off it turns up; SEE: near enough to say that's it; MAP: on the minimap from here)
+let rareNow = () => Math.floor(Date.now() / 864e5); // the real day's number, midnight to midnight UTC, so it's the same car everywhere
+// which one it is: all twelve in turn, shuffled afresh each time round, never the same two days running
+const rareTurn = n => { const l = [...RARE_IDS]; for (let k = l.length - 1; k > 0; k--) { const j = Math.floor(hash(n, k, 7717) * (k + 1)); [l[k], l[j]] = [l[j], l[k]]; } return l; };
+function rareOf(day) { const L = RARE_IDS.length, n = Math.floor(day / L), l = rareTurn(n); if (l[0] === rareTurn(n - 1)[L - 1]) [l[0], l[1]] = [l[1], l[0]]; return l[mod(day, L)]; }
+const rare = { last: -1, told: -1, seen: [], had: [] }; // last: the day you last had one off her hands or into your name; seen, had: which you've come across, and driven
+let rareLost = null, rareAt = null, rareT = 0; // (the game's day it was last lost on; where it was last seen)
+const rareCarOf = c => c?.look && Object.hasOwn(RARE, c.look.rare) ? RARE[c.look.rare] : null;
+const rareOut = () => cars.find(c => c.rareDay != null && !c.owned) || cars.find(c => c.street && rareCarOf(c)) || null;
+// is this one worth what they say? (the first today; a friend's second-hand one after that is only a car)
+const rarePays = c => !!rareCarOf(c) && rare.last !== (c.rareDay ?? rareNow());
+const rareFee = c => Math.round(rareCarOf(c).worth * RARE_PAPERS / 50) * 50;
+function rareTaken(c) { rareLost = null; rare.last = Math.max(rare.last, c.rareDay ?? rareNow()); delete c.rareDay; if (!rare.had.includes(c.look.rare)) rare.had.push(c.look.rare); if (!rare.seen.includes(c.look.rare)) rare.seen.push(c.look.rare); }
+// one, made: in the traffic at `at`, a lane
+function rareMake(id, at, day) { const R = RARE[id]; return addCar({ ...at, body: R.body, type: R.type, look: { ...R.look, rare: id }, tune: { ...R.tune }, rareDay: day, cruise: 1.1 }); }
+// is it anybody's business but the traffic's? (not in your hands, or in front of you)
+const rareIdle = c => !playerCar(c) && !c.mine && !c.netId && near(c.x, c.y, px, py) > 20;
+function rareCheck() { // every second or so
+  const today = rareNow(), id = rareOf(today);
+  for (let k = cars.length - 1; k >= 0; k--) { const c = cars[k]; // yesterday's goes home, once nobody's looking; and yours makes way for the one on a street you're sharing
+    if (c.rareDay == null || c.owned || !rareIdle(c)) continue;
+    if (c.rareDay !== today || rare.last === today || cars.some(o => o !== c && o.street && o.look?.rare === c.look.rare)) { if (c.street) continue; cars.splice(k, 1); rareLost = null; } } // (gone home isn't lost: the next can come at once)
+  for (const c of cars) if (c.look?.rare && c.rareDay == null && !c.street && !c.owned && !c.remote && !c.player && rareIdle(c)) { delete c.look; delete c.tune; c.tuneSpec = null; } // (one from a street you were sharing, back to being anybody's)
+  const c = rareOut(); if (c) { rareLost = -1; rareAt = [c.x, c.y]; return; }
+  if (rareLost === -1) { rareLost = dayNum; rareAt = null; }
+  if (rare.last === today || rareLost === dayNum) return;
+  for (let k = 0; k < 40; k++) { const at = randomLane(); if (near(at.x, at.y, px, py) < RARE_FAR || cars.some(o => near(o.x, o.y, at.x, at.y) < 1)) continue; const c = rareMake(id, at, today); rareLost = -1; rareAt = [c.x, c.y]; return; }
+}
+const rareCount = () => `${rare.had.length} of ${RARE_IDS.length} driven, ${rare.seen.length} seen`;
+const rareSave = () => rare.last >= 0 || rare.told >= 0 || rare.seen.length ? { last: rare.last, told: rare.told, seen: [...rare.seen], had: [...rare.had] } : undefined;
+function rareLoad(d) {
+  const day = v => Number.isInteger(v) && v >= 0 && v <= rareNow() ? v : -1, ids = l => Array.isArray(l) ? RARE_IDS.filter(id => l.includes(id)) : [];
+  Object.assign(rare, { last: day(d?.last), told: day(d?.told), seen: ids(d?.seen), had: ids(d?.had) }); rareLost = null; rareAt = null;
 }
 // Content identities are assigned before any layout relocation. Keep these IDs when moving a lot;
 // its current grid cell is an address into the runtime map, not its save identity.
@@ -25894,12 +25950,13 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const [weathered, snowy] = bodyWeather(m, vx * vx + vy * vy); // the rain on it, the dirt, snow if it's been parked out in it (vehicle-parts.js)
   const litL = indicatorLit(m, 1), litR = indicatorLit(m, -1); const reversing = !wreck && (m.v || 0) < -0.01;
   const amber = v => (v > 0 ? litL : litR) ? C(ORANGE, 15) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
+  const coat = m.look?.rare ? rareCoat(m, hl, hw, top) : null; // (a one-off's own paint: rare-car-draw.js)
   // body: wheels and a dark sill along the bottom, headlights and grille at the front, tail lights at the back
   vehicleDrawBox(boxAt(vx, vy, hx, hy, hl, hw, 0.012, top), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w, k = shadeFace(f);
     if ((f === 3 || f === 4) && wheelArch(u, w, axles, R) === 'hole') return false; // (the wheel in its arch: drawn as itself)
     BG[i] = C(body, (1.5 + L * 0.45) * k * burnt);
-    const fp = t / projY, paint = lv => (BG[i] = weathered(C(body, Math.max(.6, lv * burnt)), lv, f, u, v, w, L), set(i, ' ', 0), true), lvB = (1.5 + L * 0.45) * k;
+    const fp = t / projY, paint = lv => (BG[i] = coat ? coat(u, v, w, f, lv, L) : weathered(C(body, Math.max(.6, lv * burnt)), lv, f, u, v, w, L), set(i, ' ', 0), true), lvB = (1.5 + L * 0.45) * k;
     if (wreck) { const sc = hash(Math.floor(u * 30), Math.floor(w * 50), m.id); BG[i] = C(sc < .3 ? BLACK : GRAY, sc < .3 ? 0 : 1 + L * .12 + sc * .8); return set(i, ' ', 0), true; } // scorched, the paint blistered off in patches
     if (f > 2 && f < 5 && w > 0.025 && dented(u, w)) { const sh = hash(i, m.id, 3); BG[i] = sh < .5 ? C(body, (0.8 + L * 0.3) * k) : C(GRAY, 3 + L * .3); return set(i, ' ', 0), true; } // a dent in shadow, or a scrape to bare metal
     if (f === 5) { // the roof or bonnet: lit by the sky, a crease down each side
@@ -25984,13 +26041,14 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     const f = HIT.face, u = HIT.u - cabBack, v = HIT.v, w = HIT.w;
     if (f === 5 && stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 8 + L * .3); return set(i, ' ', 0), true; }
     if (f === 5 && snowy && snowLies(u, v, chl, hw * .9)) { BG[i] = C(WHITE, 8 + L * .4); return set(i, ' ', 0), true; }
+    if (coat && f === 5) { BG[i] = coat(u + cof, v, w, f, 2.1 + L * .45, L); return set(i, ' ', 0), true; }
     if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
     if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { // a van: panel sides and back doors, glass only up front
-      const lv = (1.5 + L * 0.45) * shadeFace(f) * burnt, paint = l => (BG[i] = C(body, Math.max(.6, l)), set(i, ' ', 0), true);
+      const lv = (1.5 + L * 0.45) * shadeFace(f) * burnt, paint = l => (BG[i] = coat ? coat(u + cof, v, w, f, l, L) : C(body, Math.max(.6, l)), set(i, ' ', 0), true);
       return !wreck && f > 1 && vanShade(i, L, m, f, u + cof, v, w, t / projY, lv, paint) || paint(lv);
     }
     const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : type === 'van' ? u > chl * .92 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
-    if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
+    if (edge || w > cab - 0.008) { BG[i] = coat ? coat(u + cof, v, w, f, (1.5 + L * .45) * .8, L) : C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
     if (m.look?.tint) { BG[i] = C(GRAY, .5 + L * .05 + sky * (.4 + day * .5)); return set(i, ' ', 0), true; } // (tinted: the sky dim in it, nobody seen through it: car-tuning.js)
@@ -26004,6 +26062,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
   if (m.look?.kit) drawCarKit(m, vx, vy, hx, hy, hl, hw, axles, R, body); // (a body kit from the garage: car-kits.js)
   if (m.look?.wing && !sport && !wreck && WINGS[m.look.wing]) drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body); // (a spoiler from the garage)
+  if (m.look?.rare) drawRareParts(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof); // (rare-car-draw.js)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
   if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof
@@ -26944,7 +27003,7 @@ function carGlowAdd(m, vx, vy, hx, hy) {
   if (live) { lamps(1, G.head, .75, WHITE); if (brakeLit(m)) lamps(-1, G.brake, .7, RED); }
   if (live && (m.v || 0) < -0.01) lamps(-1, G.back, .45, WHITE);
   for (const sd of [-1, 1]) if (sd > 0 ? litL : litR) for (const e of [1, -1]) disc(e * (hl + 0.03), sd * hw * 0.9, 0.09, 0.9, ORANGE);
-  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
+  if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, carNeon(m)); // (neon under it: car-tuning.js)
 }
 // the strongest of them at (wx, wy): [intensity 0..1, its colour, whether it lies on the water in a puddle (a
 // reflection does; light thrown on the road doesn't show there), how far it's dimmed on ground that isn't one (or
@@ -38909,7 +38968,7 @@ function minimap() {
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
   raceMapMarks(mark); // (street races: race-ui.js)
-  regularMarks(mark); bizMarks(mark); // (regulars-ui.js, business-ui.js)
+  regularMarks(mark); bizMarks(mark); rareMarks(mark); // (regulars-ui.js, business-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -45010,7 +45069,7 @@ function devBody() {
       <div class="grp">weather</div><div class="bar">${['clear', 'rain', 'storm', 'fog', 'snow'].map(w => act(w, () => { weather = w; wTimer = 600; })).join('')}${act('snow on the ground', () => { snowCover = 1; })}${act('clear the snow', () => { snowCover = 0; })}</div>
       <div class="grp">season (now ${season()})</div><div class="bar">${SEASONS.map((sn, k) => act(sn, () => { setSeason(k); })).join('')}${act('next season', () => { seasonShift++; })}</div>`;
   }
-  return `${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${placesDev(act)}${giftsDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
+  return `${rareDev(act)}${wrongDev(act)}${extraDev(act)}${dreamDev(act)}${paintedDev(act)}${placesDev(act)}${giftsDev(act)}${policyDev(act)}<div class="grp">football</div><div class="bar">${act('Watch a simulated match (top-down)', () => { closeDev(); openMatchDebug(); })}</div>
     <div class="grp">police</div><div class="bar">${act('Clear wanted level', () => { clearWanted(); reports.length = 0; say('Wanted level cleared.', 2); })}${act('+1 wanted star', () => addWanted('steal', px, py, true))}</div>
     <div class="grp">you</div><p class="note">food ${needs.food | 0}, drink ${needs.drink | 0}, health ${needs.health | 0}</p><div class="bar">${act('Fill food, drink and health', () => { refillNeeds(); say('Fed, watered and fighting fit.', 2); })}${act('Hungry and thirsty (empty)', () => { needs.food = needs.drink = 0; })}${act('Health to 10', () => { needs.health = 10; })}${act('Bladder full', () => { needs.bladder = 100; })}</div>
     <div class="bar">${act('Sober up / clear effects', () => { for (const k of ['caffeine', 'booze', 'smoke', 'vape', 'cloud', 'fresh', 'spark']) fx[k] = 0; say('Clear-headed.', 2); })}${act('Empty your pockets', () => { clearInventory(); say('Pockets emptied.', 2); })}</div>
@@ -46145,7 +46204,7 @@ function mapDirectory() {
   add({id:'supplier',name:'Mara · workshop supplier',x:supplierVisit?.x??meeting?.[0]??null,y:supplierVisit?.y??meeting?.[1]??null,
     category:'contacts',kind:'supplier',virtual:!supplierVisit,description:'Yellow cap, teal jacket. Equipment, seed pods, refills and upgrades. Call her to your apartment from here.',
     status:supplierVisit?'Waiting outside your apartment':home?'Available to call':'Buy an apartment to set up a workshop'});
-  regularPlaces(add); bizPlaces(add); // (regulars-ui.js, business-ui.js)
+  regularPlaces(add); bizPlaces(add); rarePlaces(add); // (regulars-ui.js, business-ui.js)
   if(drugBuyer) {
     const b=drugBuyerProfile(drugBuyer.visit.id);
     add({id:`buyer:${b.id}`,name:`${b.name} · buyer`,x:drugBuyer.x,y:drugBuyer.y,category:'contacts',kind:'buyer',description:b.description,status:'Waiting outside your apartment'});
@@ -72804,7 +72863,7 @@ function regularOffers(id) { // -> { sub, rows: [{ name, note, v, off, run }], f
   if (id === 'dee') {
     fenceDay(); fence.seen = true;
     const c = deeHere() ? me : null, no = c && fenceRefusal(c), rows = [];
-    if (c) rows.push({ name: no ? 'Sell it to Dee' : `Sell her the ${garageCol(c.body)} ${FENCE_NAMES[carKindOf(c)]}`, note: no || (fenceOrderFor(c) >= 0 ? 'on the list' : (c.dmg || 0) > .15 ? 'worth more without the dents' : (fence.sold[carKindOf(c)] || 0) ? 'she has had one of these today' : ''), v: no ? '' : fmt$(fencePrice(c)), off: !!no, run: () => { closeRegular(); const w = startFence(); if (w) say(w, 3); } },
+    if (c) rows.push({ name: no ? 'Sell it to Dee' : rareCarOf(c) ? `Sell her ${rareCarOf(c).name.replace('The ', 'the ')}` : `Sell her the ${garageCol(c.body)} ${FENCE_NAMES[carKindOf(c)]}`, note: no || (rarePays(c) ? (c.dmg || 0) > 15 ? 'worth more without the dents' : 'there\'s only one' : '') || (fenceOrderFor(c) >= 0 ? 'on the list' : (c.dmg || 0) > .15 ? 'worth more without the dents' : (fence.sold[carKindOf(c)] || 0) ? 'she has had one of these today' : ''), v: no ? '' : fmt$(fencePrice(c)), off: !!no, run: () => { closeRegular(); const w = startFence(); if (w) say(w, 3); } },
       { name: 'Respray and repair it instead', note: 'and nobody\'s looking for it', v: fmt$(SPRAY_FEE), off: !!sprayRefusal(c), run: () => { closeRegular(); startRespray(); } });
     return { rows, list: ['On today\'s list', fenceOrders().map((o, k) => [`${garageCol(o.body)} ${FENCE_NAMES[o.type]}`, fence.got.includes(k) ? 'got it' : `about ${fmt$(Math.round(ITEMS[Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === o.type)].price * FENCE_SHARE * FENCE_WANTED / 5) * 5).replace('.00', '')}`])],
       foot: `All three in a day is another ${fmt$(FENCE_BONUS).replace('.00', '')}. ${c ? '' : 'Pull up at the shutter in it. '}Cars on the list are the $ on your minimap.` };
@@ -72972,6 +73031,126 @@ function bizPlaces(add) { // (map-directory.js)
     add({ id: `business:${kind}`, name: b.name || `Your ${BIZ[kind].name}`, x: d.x, y: d.y, category: 'shops', kind: 'business', description: b.trouble ? bizTroubleText(kind) : `${bizHow(b.rep)}. ${b.staff.length ? `${b.staff.map(s => s.name).join(' and ')} on.` : bizDee(kind) ? 'Dee\'s on her own.' : 'Nobody behind the counter.'}`, status: `Yours · ${bizMoney(b.till)} in the safe` }); }
 }
 function bizMarks(mark) { for (const kind of BIZ_KINDS) { const d = bizDoor(kind); if (d) mark(d.x, d.y, biz[kind].trouble ? '!' : '#', '#8fe0b8'); } } // (hud.js, the minimap)
+// ===== what the one-off cars look like (rare-car.js has who's who): a coat of paint worked out cell by cell in place of the plain
+// body colour (city-sprites.js drawVehicleBody asks rareCoat for it), and what's fixed on top. u: along the car from its middle,
+// v: across, w: up, as everywhere a car's drawn. Sizes are chunky on purpose: anything finer is lost from across a street.
+// coat(p): p = { u, v, w, f, lv, L, hl, hw, top, m, x } -> a cell's colour. lv: what a plain body would be lit there; x: along whichever
+// face it is (across the nose and the tail, along the rest)
+const rareTop = f => f === 5, rareSide = f => f === 3 || f === 4;
+const RARE_COATS = {
+  koi: p => { // white, with orange patches wandering over it and a few black flecks in them
+    const a_ = p.x * 17, b_ = (rareTop(p.f) ? p.v : Math.sign(p.v) * (p.hw + p.top - p.w)) * 17, n = noise(a_ + 40, b_ + 40, 7703);
+    return n > .56 ? n > .72 ? C(GRAY, .8 + p.L * .1) : C(ORANGE, p.lv * 1.25 + .6) : C(WHITE, p.lv * 1.1 + .8);
+  },
+  melon: p => { // striped green outside; front and back it's been cut, and it's ripe
+    if (p.f === 1 || p.f === 2) { const e = Math.max(Math.abs(p.v) / p.hw, 1 - p.w / p.top * 2); return e > .86 ? C(GREEN, p.lv) : e > .72 ? C(WHITE, p.lv + 2) : hash(Math.floor(p.v * 60), Math.floor(p.w * 60), 7705) < .16 ? C(GRAY, .3) : C(RED, p.lv * 1.2 + .8); }
+    const across = rareTop(p.f) ? p.v : p.w * .9, s = fract((rareTop(p.f) ? across * 17 : p.w * 21) + Math.sin(p.u * 34) * .1 + .25); return C(GREEN, s < .4 ? Math.max(.7, p.lv * .42) : p.lv * 1.35 + .4);
+  },
+  tin: p => { // printed tin: red below, cream above, a gold line of rivets between them, blue scrollwork on the bonnet
+    const belt = .05; if (rareSide(p.f) && Math.abs(p.w - belt) < .006) return fract(p.u * 28) < .5 ? C(YEL, p.lv + 3) : C(YEL, p.lv * .7);
+    if (rareTop(p.f)) return Math.hypot(Math.abs(p.u) - p.hl * .66, p.v) < .034 ? Math.hypot(Math.abs(p.u) - p.hl * .66, p.v) < .017 ? C(YEL, p.lv + 2.5) : C(BLUE, p.lv) : C(STONE, p.lv * 1.2 + 2);
+    return p.w > belt ? C(STONE, p.lv * 1.2 + 2) : C(RED, p.lv * 1.2 + .5);
+  },
+  mirror: p => { // chrome: the sky in the top half of it, a dark horizon, the road below, all of it sliding as you go by
+    const slide = p.u * 14 + (px + py) * 2.2 + p.v * 9, n = noise(slide + 60, 3, 7707); if (rareTop(p.f)) return C(n > .42 ? WHITE : CYAN, 3 + p.L * .25 + n * 5 * (.4 + day * .6));
+    const q = p.w / Math.max(p.top, .13) + (n - .5) * .16; return q > .5 ? C(q > .58 ? WHITE : CYAN, 2.5 + p.L * .2 + q * 6 * (.35 + day * .65)) : q > .38 ? C(GRAY, .5) : C(STONE, 1.6 + p.L * .2 + n * 2.5);
+  },
+  gold: p => { const g_ = Math.sin(p.u * 24 + p.v * 14 + (px - py) * 3); return C(YEL, p.lv * 1.15 + (g_ > .82 ? 5 : g_ * .7) + (rareTop(p.f) ? 1 : 0)); },
+  flames: p => { // black, and alight from the front: yellow at the nose, licking back orange then red
+    const q = rareTop(p.f) ? p.v / p.hw : p.f < 3 ? p.v / p.hw : p.w / p.top * 1.6, tongue = Math.max(0, Math.sin(q * 11 + 1)), reach = p.hl * (.2 + tongue * (.7 + .25 * Math.sin(q * 5))), back = p.f === 1 ? p.w * 1.6 : p.hl - p.u;
+    if (back > reach) return C(GRAY, Math.max(.35, p.lv * .22)); const k = back / reach; return k > .78 ? C(RED, p.lv * 1.4 + 1.5) : k > .4 ? C(ORANGE, p.lv * 1.35 + 2.5) : C(YEL, p.lv * 1.2 + 3.5);
+  },
+  stars: p => { // the night, early on: stars that come and go, a moon on each side, a brighter streak along the middle of it
+    const b_ = rareTop(p.f) ? p.v : p.w + .3, s = hash(Math.floor(p.x * 58), Math.floor(b_ * 58), 7709);
+    if (rareSide(p.f)) { const d = Math.hypot(p.u + .1, p.w - .108); if (d < .036) return Math.hypot(p.u + .082, p.w - .118) < .03 ? C(BLUE, .9) : C(YEL, 9 + p.L * .3); }
+    if (s > .9) return C(s > .97 ? YEL : WHITE, 6 + 6 * (.5 + .5 * Math.sin(T * 2 + s * 900))); const m_ = noise(p.x * 11 + b_ * 9 + 30, b_ * 14 + 30, 7711); return C(m_ > .74 ? MAG : BLUE, 1.6 + p.L * .12 + m_ * 1.4);
+  },
+  wood: p => { // the sides: planks in a pale frame, all along between the wheels' tops and the windows. The rest, sea green
+    if ((rareSide(p.f) || p.f === 2) && p.w > .038 && p.w < p.top - .006) { const along = p.f === 2 ? p.v : p.u, post = Math.abs(fract(along * 9) - .5) > .43, rail = p.w < .046 || p.w > p.top - .014; return post || rail ? C(YEL, p.lv * .8 + 1.2) : C(BRICK, p.lv * 1.1 + .5 - (fract(p.w * 70) < .25 ? .9 : 0)); }
+    return C(CYAN, p.lv * 1.05);
+  },
+  bubbles: p => { // bathwater up to the windows, suds over the rest
+    const b_ = rareTop(p.f) ? p.v + .4 : p.w, cu = Math.floor(p.x * 26), cw = Math.floor(b_ * 26), r = .18 + hash(cu, cw, 7713) * .3, d = Math.hypot(fract(p.x * 26) - .5, fract(b_ * 26) - .5);
+    if (hash(cu, cw, 7715) < .4 && d < r) return C(WHITE, d < r * .55 ? p.lv + 3 : p.lv + 5.5); return p.w > .1 || rareTop(p.f) ? C(WHITE, p.lv * 1.1 + 1.2) : C(CYAN, p.lv * 1.1 + (Math.sin(p.u * 40 + T * 1.5) > .6 && p.w > .085 ? 2.5 : 0));
+  },
+  sequins: p => { const b_ = rareTop(p.f) ? p.v : p.w + .3, s = hash(Math.floor(p.x * 55), Math.floor(b_ * 55), 7717), t_ = fract(s * 7 + T * .35 + (px + py) * .6); return t_ > .9 ? C(WHITE, 11) : C(s < .3 ? BLUE : MAG, p.lv * (.7 + s * .7) + (t_ > .75 ? 2.5 : 0)); },
+  rally: p => { // blue, a white sash with a red edge, a checkered roof, mud up to the doors
+    if (p.w < .034 + noise(p.u * 22 + 50, 2, 7719) * .026 && p.f !== 5) return C(BRICK, p.lv * .7 + .3);
+    if (rareTop(p.f) && p.w > .1) return (Math.floor(p.u * 26 + 50) + Math.floor(p.v * 26 + 50)) & 1 ? C(WHITE, p.lv + 3) : C(GRAY, .6);
+    const d = p.u + (rareTop(p.f) ? 0 : p.w * 1.6); return Math.abs(d - .07) < .034 ? C(WHITE, p.lv + 2.5) : Math.abs(d - .07) < .05 ? C(RED, p.lv * 1.2 + .8) : C(BLUE, p.lv * 1.2);
+  },
+  bull: p => p.w < .04 && p.f !== 5 || rareTop(p.f) && Math.abs(p.v) < p.hw * .34 * (.35 + .65 * clamp((p.u + p.hl) / (2 * p.hl), 0, 1)) ? C(RED, p.lv * 1.25 + .8) : C(GRAY, Math.max(.35, p.lv * .24)),
+};
+function rareCoat(m, hl, hw, top) {
+  const R = m.wrecked ? null : rareCarOf(m), coat = R && RARE_COATS[R.coat]; if (!coat) return null;
+  const p = { m, hl, hw, top }; return (u, v, w, f, lv, L) => { p.u = u; p.x = f < 3 ? v + .7 : u; p.v = v; p.w = w; p.f = f; p.lv = Math.max(.6, lv); p.L = L; return coat(p); };
+}
+// neon that won't settle on a colour (vehicle-parts.js carGlowAdd)
+const carNeon = m => rareCarOf(m)?.rainbow ? [MAG, BLUE, CYAN, GREEN, YEL, ORANGE, RED][Math.floor(T * 1.2) % 7] : m.look?.glow;
+
+// something round, for drawBox: an ellipsoid filling the box b. HIT.face is whichever side it's mostly turned to
+function rayEgg(ox, oy, oz, rx, ry, rz, b) {
+  const h = (b.z1 - b.z0) / 2, qx = ox - b.x, qy = oy - b.y, au = (qx * b.c + qy * b.s) / b.hl, av = (-qx * b.s + qy * b.c) / b.hw, aw = (oz - (b.z0 + b.z1) / 2) / h;
+  const du = (rx * b.c + ry * b.s) / b.hl, dv = (-rx * b.s + ry * b.c) / b.hw, dw = rz / h, A = du * du + dv * dv + dw * dw, B = au * du + av * dv + aw * dw, D = B * B - A * (au * au + av * av + aw * aw - 1);
+  if (D < 0 || !A) return -1; const t = (-B - Math.sqrt(D)) / A; if (t < .01) return -1;
+  const nu = au + du * t, nv = av + dv * t, nw = aw + dw * t, m = Math.max(Math.abs(nu), Math.abs(nv), Math.abs(nw));
+  HIT.face = m === Math.abs(nw) ? nw > 0 ? 5 : 6 : m === Math.abs(nu) ? nu > 0 ? 1 : 2 : nv > 0 ? 3 : 4; HIT.u = nu * b.hl; HIT.v = nv * b.hw; HIT.w = (b.z0 + b.z1) / 2 + nw * h; HIT.slope = false; return t;
+}
+// ---- what's on top. at(u, v): a point on the car; box, egg: one piece of it, `col(f, L)` its colour (or null: not there)
+function drawRareParts(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof) {
+  const R = m.wrecked ? null : rareCarOf(m); if (!R || !R.parts.length || vx * vx + vy * vy > 900) return;
+  const roof = cab || top, at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v], dark = night > .4 || overcast > .5;
+  const lit = (c, k = 1) => (f, L) => C(c, Math.max(.5, (1.8 + L * .45) * shadeFace(f) * k + (f === 5 ? .7 : 0)));
+  const fill = col => (i, t, L) => { const c = col(HIT.face, L); if (c == null) return false; BG[i] = c; return set(i, ' ', 0), true; };
+  const box = (u, v, du, dv, z0, z1, col, ca = hx, sa = hy, isect) => { const [x, y] = at(u, v); vehicleDrawBox(boxAt(x, y, ca, sa, du, dv, z0, z1), fill(col), isect); };
+  const egg = (u, v, du, dv, z0, z1, col, ca, sa) => box(u, v, du, dv, z0, z1, col, ca, sa, rayEgg), P = {
+    fins: () => { for (const s of [-1, 1]) { const [x, y] = at(-hl + .05, s * hw * .72); vehicleDrawBox({ ...boxAt(x, y, -hx, -hy, .062, .007, roof - .004, roof + .06), back: .04 }, fill((f, L) => HIT.u > .05 && HIT.w > roof + .014 && HIT.w < roof + .038 ? C(RED, brakeLit(m) ? 15 : 7) : lit(ORANGE, 1.2)(f, L)), rayWedge); } },
+    stalk: () => { box(-.02, 0, .008, .008, roof, roof + .03, lit(BRICK)); box(-.034, 0, .02, .007, roof + .026, roof + .037, lit(GREEN, .8)); egg(.03, .02, .034, .018, roof + .001, roof + .012, lit(GREEN, 1.3)); },
+    key: () => { // on a post through the roof, round and round: faster the faster it's going, and it never quite stops
+      const turn_ = m.rareTurn = (m.rareTurn ?? 0) + clamp(T - (m.rareAt ?? T), 0, .1) * (.8 + Math.abs(m.v || 0) * 2.6); m.rareAt = T; const ca = Math.cos(turn_), sa = Math.sin(turn_), z = roof + .024, brass = lit(YEL, 1.3);
+      egg(-.02, 0, .022, .022, roof - .004, roof + .008, brass); box(-.02, 0, .007, .007, roof, z + .012, brass);
+      box(-.02, 0, .075, .008, z, z + .066, (f, L) => { const d = Math.hypot(Math.abs(HIT.u) - .041, (HIT.w - z - .033) * 1.02), neck = Math.abs(HIT.u) < .014 && HIT.w < z + .045; return d > .033 && !neck || d < .015 ? null : brass(f, L); }, ca, sa); },
+    blower: () => { const u = hl * .62; box(u, 0, .036, .03, top - .002, top + .018, lit(GRAY, 1.4)); box(u, 0, .03, .034, top + .018, top + .044, (f, L) => f === 1 ? fract(HIT.v * 45) < .3 ? C(GRAY, 3 + L * .3) : C(RED, 3 + (m.rpm ? 1.5 : 0) + Math.sin(T * 20)) : lit(WHITE, 1.1)(f, L)); for (const s of [-1, 1]) box(u - .03, s * .032, .01, .006, top + .006, top + .036, lit(GRAY, 1.6)); },
+    pipes: () => { for (const s of [-1, 1]) for (const z of [.02, .034]) box(-.03, s * (hw + .009), hl * .42, .006, z, z + .009, lit(WHITE, 1.05)); },
+    stacks: () => { for (const s of [-1, 1]) { box(cof - chl - .012, s * hw * .8, .011, .011, top - .01, roof + .06, lit(WHITE, .95)); box(cof - chl - .012, s * hw * .8, .008, .008, roof + .06, roof + .066, () => C(BLACK, 0)); } },
+    dome: () => { egg(-.07, 0, .072, .072, roof - .05, roof + .055, (f, L) => { const s = hash(Math.floor(HIT.u * 90), Math.floor(HIT.v * 90), 7721); return Math.abs(HIT.v) < .012 && HIT.u > 0 ? C(GRAY, .4) : s > .93 ? C(YEL, 7 + 4 * Math.sin(T * 2 + s * 99)) : lit(STONE, 1.05)(f, L); }); box(.005, 0, .035, .008, roof + .024, roof + .04, lit(GRAY, 1.2)); },
+    boards: () => { for (const u of [cof + chl * .55, cof - chl * .55]) box(u, 0, .006, hw * .8, roof, roof + .016, lit(GRAY, .7)); for (const [v, c, c2, z] of [[-.04, ORANGE, WHITE, .016], [.034, WHITE, RED, .04]]) box(cof + .02, v, .2, .042, roof + z, roof + z + .02, (f, L) => { const q = HIT.u / .2, w_ = .042 * Math.sqrt(Math.max(0, 1 - Math.abs(q) ** 2.4)); return f < 5 && Math.abs(q) > .8 && HIT.w < roof + z + (Math.abs(q) - .8) * .08 || Math.abs(HIT.v) > w_ + .002 && f > 4 ? null : lit(Math.abs(HIT.v) < .006 || Math.abs(q - .45) < .06 ? c2 : c, 1.15)(f, L); }); },
+    duck: () => { const y_ = (f, L) => C(YEL, (4 + L * .55) * (f === 6 ? .5 : shadeFace(f)) + (HIT.w > roof + .06 ? 1 : 0)), z = roof + .002; // facing the way it's going, which is more than can be said for most
+      egg(-.03, 0, .1, .072, z, z + .082, y_); egg(-.115, 0, .03, .03, z + .045, z + .085, y_); for (const s of [-1, 1]) egg(-.035, s * .066, .05, .018, z + .026, z + .066, (f, L) => C(YEL, 2.8 + L * .45));
+      egg(.035, 0, .05, .048, z + .062, z + .156, (f, L) => HIT.u > .012 && Math.abs(Math.abs(HIT.v) - .027) < .01 && HIT.w > z + .115 && HIT.w < z + .134 ? C(GRAY, 0) : y_(f, L)); egg(.09, 0, .026, .026, z + .092, z + .112, lit(ORANGE, 1.4)); },
+    ball: () => { const z = roof + .012, turn_ = T * .9; box(cof, 0, .006, .006, roof, z + .01, lit(GRAY)); egg(cof, 0, .056, .056, z, z + .112, (f, L) => { const ph = Math.atan2(HIT.v, HIT.u) + turn_, c = Math.floor(ph * 4.5), r = Math.floor(HIT.w * 65), s = hash(mod(c, 28), r, 7723), fl = fract(s * 5 + T * .8); return fl > .86 ? C(WHITE, 15) : C([GRAY, CYAN, MAG, WHITE][Math.floor(s * 4)], 2.5 + L * .3 + s * 4); }); },
+    lamps: () => { box(hl * .8, 0, .006, hw * .8, top, top + .01, lit(GRAY, .6)); for (const k of [-1.5, -.5, .5, 1.5]) egg(hl * .82, k * .04, .014, .018, top + .006, top + .042, (f, L) => HIT.u > .002 ? C(dark ? WHITE : YEL, dark ? 15 : 8 + L * .3) : C(GRAY, 1 + L * .1)); },
+    bigwing: () => { const u = -hl + .012; for (const s of [-1, 1]) box(u, s * hw * .8, .012, .005, top, roof + .05, lit(GRAY, .5)); for (const [z, d] of [[roof + .046, .034], [roof + .018, .024]]) box(u, 0, d, hw * 1.06, z, z + .008, (f, L) => f === 5 || f === 6 ? lit(RED, 1.3)(f, L) : lit(WHITE)(f, L)); for (const s of [-1, 1]) box(u, s * hw * 1.06, .036, .004, roof + .01, roof + .064, lit(RED, 1.2)); },
+    horns: () => { const u = cof + chl * .7, bone = lit(STONE, 1.7), tip = lit(GRAY, .8); egg(u, 0, .02, .04, roof - .006, roof + .034, lit(BRICK, 1.1)); for (const s of [-1, 1]) { egg(u, s * .072, .019, .052, roof + .006, roof + .044, bone); egg(u + .004, s * .122, .017, .02, roof + .016, roof + .085, bone); egg(u + .012, s * .124, .012, .013, roof + .066, roof + .124, tip); } },
+  };
+  for (const k of R.parts) P[k]?.();
+}
+// ===== the one-off, told: word of today's once, where it was last seen on the map, and what's said when you find it, get in it, or
+// hand it over (rare-car.js has the rules, rare-car-draw.js the looks)
+const RARE_WORD = 60; // (seconds into a visit before anybody mentions it: not at the door)
+let rareWordT = 0, rareSat = '';
+const rareWhere = () => rareAt ? streetBy(rareAt[0], rareAt[1]) : '';
+function stepRare(dt) {
+  if (dream || mode === 'room') return;
+  if ((rareT -= dt) < 0) { rareT = 1; rareCheck(); }
+  const mine = me && mode === 'drive' ? rareCarOf(me) : null; if (!mine) rareSat = '';
+  if (mine && !rare.had.includes(me.look.rare)) { rare.had.push(me.look.rare); if (!rare.seen.includes(me.look.rare)) rare.seen.push(me.look.rare); saveGame(); }
+  if (sleep || game || wanted.stars || msgT > 0 || panelOpen()) return;
+  if (mine && rareSat !== me.look.rare) { rareSat = me.look.rare; return say(`${mine.name}. ${mine.inside}`, 5); }
+  const c = rareOut(), id = c?.look.rare, today = rareNow(); rareWordT += dt;
+  if (c && !playerCar(c) && !rare.seen.includes(id) && near(c.x, c.y, px, py) < RARE_SEE) { rare.seen.push(id); rare.told = today; saveGame(); return say(`${RARE[id].name}. There's only the one.`, 5); }
+  if (c && c.rareDay === today && !c.mine && rare.told !== today && rareWordT > RARE_WORD) { rare.told = today; saveGame(); say(`Everybody's seen it but you: ${RARE[id].name}, ${RARE[id].tip}. Last on ${rareWhere()}. It's on your map, today only.`, 8); }
+}
+function rarePlaces(add) { // (map-directory.js)
+  const c = rareOut(); if (!c || playerCar(c) || rare.told !== rareNow() && !rare.seen.includes(c.look.rare) || !rareAt) return; const R = RARE[c.look.rare];
+  add({ id: 'rare-car', name: `${R.name} · today's one-off`, x: rareAt[0], y: rareAt[1], category: 'activities', kind: 'sight', description: `${R.tip[0].toUpperCase() + R.tip.slice(1)}. ${tieGone('dee') ? '' : `Dee would pay about ${bizMoney(R.worth)}. `}Another one tomorrow.`, status: `Last seen on ${rareWhere()} · ${rareCount()}` });
+}
+function rareMarks(mark) { // (hud.js, the minimap)
+  const c = rareOut(); if (!c || playerCar(c) || rare.told !== rareNow() && !rare.seen.includes(c.look.rare) || near(c.x, c.y, px, py) > RARE_MAP) return;
+  mark(c.x, c.y, '*', fract(T * 1.5) < .6 ? '#ff8ae0' : '#a04a88');
+}
+const rareDev = act => `<div class="grp">one-off cars (today's: ${RARE[rareOf(rareNow())].name})</div><div class="bar">${RARE_IDS.map(id => act(RARE[id].name, () => { // (dev.js)
+  const l = laneNear(px, py), c = rareMake(id, l, rareNow()); parkCar(c); c.mine = true; rare.last = -1; closeDev(); say(`${RARE[id].name}, parked at the curb.`, 3); })).join('')}${act('Send for today\'s again', () => { rare.last = rare.told = -1; rareLost = null; rareWordT = 99; say('It\'s out there somewhere.', 3); })}</div>`;
 // ===== your save: money, tickets, what you carry, your storage unit and closet, and what you own (homes, and where
 // your cars and boats are), how hungry, thirsty and hurt you are, the city time, and the last spot you stood on the
 // street, kept in localStorage every few seconds and when you leave. Not saved: the police (you start each visit clean).
@@ -73008,7 +73187,7 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
     bernie: bernieSave(), // (lodgings.js: only once you've met her)
-    regulars: regularsSave(), fence: fenceSave(), careers: careersSave(), errands: oddSave(), scores: scoresSave(), business: bizSave(), // (regulars.js and what each of them gets you into; how good you are at things: careers.js)
+    regulars: regularsSave(), fence: fenceSave(), careers: careersSave(), errands: oddSave(), scores: scoresSave(), business: bizSave(), rare: rareSave(), // (regulars.js and what each of them gets you into; how good you are at things: careers.js)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
@@ -73070,7 +73249,7 @@ function loadGame() {
   } else noto.day = dayNum;
   kidneyLoad(d.kidney); wrongLoad(d.wrong); giftsLoad(d.gifts); giftsLaid = false; extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
   policyLoad(d.policy); skaterLookMemo = null; bernieLoad(d.bernie);
-  regularsLoad(d.regulars); fenceLoad(d.fence); careersLoad(d.careers); oddLoad(d.errands); scoresLoad(d.scores); bizLoad(d.business);
+  regularsLoad(d.regulars); fenceLoad(d.fence); careersLoad(d.careers); oddLoad(d.errands); scoresLoad(d.scores); bizLoad(d.business); rareLoad(d.rare);
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -75255,7 +75434,7 @@ const stQ = v => Math.round(v * 500), stU = v => v / 500;
 function streetCarPack(c) {
   const yaw = carYaw(c), sig = turnSignal(c);
   return [c.id, stQ(c.ex), stQ(c.ey), Math.round(yaw * 100), Math.round((c.v || 0) * 100), Math.round((c.off || 0) * 100),
-    (c.brake ? 1 : 0) | (c.wrecked ? 2 : 0) | (c.loose ? 4 : 0) | (c.parked ? 8 : 0) | (sig < 0 ? 16 : 0) | (sig > 0 ? 32 : 0) | (c.emptied || c.bail ? 64 : 0),
+    (c.brake ? 1 : 0) | (c.wrecked ? 2 : 0) | (c.loose ? 4 : 0) | (c.parked ? 8 : 0) | (sig < 0 ? 16 : 0) | (sig > 0 ? 32 : 0) | (c.emptied || c.bail ? 64 : 0) | (rareCarOf(c) ? RARE_IDS.indexOf(c.look.rare) + 1 << 7 : 0), // (a one-off's number, above the flags: rare-car.js)
     STREET_KINDS.indexOf(c.kind), STREET_TYPES.indexOf(c.type), c.body | 0, Math.round(c.dmg || 0), (c.hy ? 2 : 0) + (c.hx + c.hy < 0 ? 1 : 0)];
 }
 function streetPersonPose(p) { return p.dead ? STREET_POSE.dead : p.down ? STREET_POSE.down : p.flee ? STREET_POSE.run : p.streetPose ?? (p.help || p.gawk ? STREET_POSE.stare : STREET_POSE.ok); }
@@ -75269,7 +75448,7 @@ function streetCarCheck(r) {
   if (!stInts(r, 12) || r[0] < 0 || !stInWorld(r[1]) || !stInWorld(r[2]) || !STREET_KINDS[r[7]] || r[8] < -1 || r[8] >= STREET_TYPES.length || r[9] < 0 || r[9] > 15 || r[11] < 0 || r[11] > 3) return null;
   const F = r[6], s = r[11] & 1 ? -1 : 1;
   return { id: r[0], x: worldCoord(stU(r[1])), y: worldCoord(stU(r[2])), yaw: mod(r[3] / 100, Math.PI * 2), v: clamp(r[4] / 100, -4, 8), off: clamp(r[5] / 100, -1, 1), brake: !!(F & 1), wrecked: !!(F & 2), loose: !!(F & 4), parked: !!(F & 8),
-    sig: F & 16 ? -1 : F & 32 ? 1 : 0, empty: !!(F & 64), kind: STREET_KINDS[r[7]], type: STREET_TYPES[r[8]], body: r[9], dmg: clamp(r[10], 0, 200), hx: r[11] & 2 ? 0 : s, hy: r[11] & 2 ? s : 0 };
+    sig: F & 16 ? -1 : F & 32 ? 1 : 0, empty: !!(F & 64), rare: RARE_IDS[(F >> 7 & 31) - 1], kind: STREET_KINDS[r[7]], type: STREET_TYPES[r[8]], body: r[9], dmg: clamp(r[10], 0, 200), hx: r[11] & 2 ? 0 : s, hy: r[11] & 2 ? s : 0 };
 }
 function streetPersonCheck(r) {
   if (!stInts(r, 9) || r[0] < 0 || !stInWorld(r[1]) || !stInWorld(r[2]) || r[4] < 0 || r[4] > 4 || r[6] < 0 || r[6] > 15 || r[7] < 0 || r[7] > 15) return null;
@@ -75322,7 +75501,7 @@ function streetPut(o, w, first) { // a fresh word on it
     Object.assign(o, { kind: w.kind, type: w.type, body: w.body, v: w.v, brake: w.brake, off: w.off, dmg: w.dmg, wrecked: w.wrecked, parked: w.parked, emptied: w.empty, hidden: false, pit: null, gas: null, pass: null, uturn: null, backing: 0, turned: null, turnCurv: 0,
       hx: free_ ? Math.cos(w.yaw) : w.hx, hy: free_ ? Math.sin(w.yaw) : w.hy, sigSide: w.sig, sigUntil: w.sig ? T + 0.5 : 0, left: 4 });
     s.free = free_; o.nh = [o.hx, o.hy];
-    if (first) { o.ex = w.x; o.ey = w.y; o.laneYaw = w.yaw; o.jamT = 0; o.look = undefined; }
+    if (first) { o.ex = w.x; o.ey = w.y; o.laneYaw = w.yaw; o.jamT = 0; o.look = w.rare ? { ...RARE[w.rare].look, rare: w.rare } : undefined; o.tune = w.rare ? { ...RARE[w.rare].tune } : undefined; o.tuneSpec = null; }
   } else {
     if (o.seed !== w.seed || o.shirt !== w.shirt || o.pants !== w.pants) { o.seed = w.seed; o.shirt = w.shirt; o.pants = w.pants; o.look = null; }
     o.role = w.dog == null ? o.role === 'dogwalker' ? 'errands' : o.role : 'dogwalker'; if (w.dog != null) o.dogSeed = w.dog;
@@ -75400,7 +75579,7 @@ function streetHear(m, from) { // the keeper's street
   }
 }
 function streetHeld(m, from) { // a follower's got hold of some of ours
-  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !sharedStreet.taken.has(id)) { sharedStreet.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
+  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !sharedStreet.taken.has(id)) { sharedStreet.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.rareDay != null && rareIdle(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
   const put = (o, w) => {
     if (!o || o.street && o.street.from !== from) return;
     const at = netNow(); if (o.streetOwn > at) return;
@@ -77576,7 +77755,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepLodgings(); // (lodgings-ui.js)
-  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepBiz(); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
+  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepBiz(); stepRare(dt); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)

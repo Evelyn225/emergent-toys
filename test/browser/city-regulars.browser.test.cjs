@@ -25,13 +25,13 @@ test('four people at four doors, each at their own hours, free to stand in front
 
 test('Dee buys a stolen car: the price goes by the model, its dents and how many she has had; the list pays more; not while wanted, not a cab, not your own',()=>city(async p=>{
  const r=await p.evaluate(()=>{tod=20;const o={},list=fenceOrders(),spare=FENCE_COLS.find(b=>!list.some(q=>q.body===b&&q.type==='car'));
-  const c=stolen('car',spare),n=cars.length;o.prompt=promptText();o.fresh=fencePrice(c);c.dmg=.5;o.dented=fencePrice(c);c.dmg=0;
+  const c=stolen('car',spare),n=cars.length;o.prompt=promptText();o.fresh=fencePrice(c);c.dmg=1;o.scratched=fencePrice(c);c.dmg=50;o.dented=fencePrice(c);c.dmg=0;
   wanted.stars=1;o.wanted=fenceRefusal(c);clearWanted();const was=c.body;c.body=TAXI;o.cab=fenceRefusal(c);c.body=was;c.owned=true;o.own=fenceRefusal(c);c.owned=false;
   o.got=sell();o.walk=mode==='walk'&&!me&&free(px,py)&&!cars.includes(c);o.count=cars.length-n;
   o.second=fencePrice(stolen('car',spare));me=null;
   o.orders=list.map(q=>{const c=stolen(q.type,q.body);return [fencePrice(c),fenceOrderFor(c)>=0,sell()];});o.total=fence.total;o.bonus=FENCE_BONUS;
   tod=12;stolen('car',spare);o.shut=promptText();return o;});
- assert.match(r.prompt,/^DEE'S GARAGE {3}E: sell it \(\$180\.00\) {3}X: register it/);assert.equal(r.fresh,180);assert.ok(r.dented<r.fresh*.75);assert.ok(r.second<r.fresh*.8);
+ assert.match(r.prompt,/^DEE'S GARAGE {3}E: sell it \(\$180\.00\) {3}X: register it/);assert.equal(r.fresh,180);assert.ok(r.dented<r.fresh*.75);assert.ok(r.scratched>r.fresh*.95,'a scratch is only a scratch');assert.ok(r.second<r.fresh*.8);
  assert.ok(r.wanted&&r.cab&&r.own);assert.equal(r.got,180);assert.equal(r.walk,true);assert.equal(r.count,0);
  assert.deepEqual(r.orders.map(o=>o[1]),[true,true,true]);assert.equal(r.orders[0][2],r.orders[0][0]);assert.equal(r.orders[2][2],r.orders[2][0]+r.bonus);assert.equal(r.total,4);assert.match(r.shut,/^AUTO REPAIR/);
 }));
@@ -58,7 +58,7 @@ test('Priya: three errands a day, the same three all day; handed over on foot, l
 test('moving a car: it is parked by Priya, it is not stolen and Dee will not have it, and it pays by the state it gets there in',()=>city(async p=>{
  const r=await p.evaluate(()=>{const o={};for(let d=10;;d++){dayNum=d;const q=oddOffers().find(q=>q.kind==='move');if(q){meet('priya',10);startOdd(q.k);break;}}
   const c=odd.car;o.near=near(c.x,c.y,px,py)<2.5;o.sell=!registrable(c);o.to=oddTarget().what;px=c.x;py=c.y;me=c;mode='drive';c.player=true;stepOdd(.05);o.then=oddTarget().what!==o.to;
-  const s=odd.stops[0],l=laneNear(s.x,s.y);c.x=px=l.x;c.y=py=l.y;c.v=0;c.dmg=.4;const m=money,pay=odd.pay;stepOdd(.05);o.paid=Math.round((money-m)/pay*100)/100;o.out=mode==='walk'&&!me&&!c.mine&&!odd;o.stars=wanted.stars;return o;});
+  const s=odd.stops[0],l=laneNear(s.x,s.y);c.x=px=l.x;c.y=py=l.y;c.v=0;c.dmg=40;const m=money,pay=odd.pay;stepOdd(.05);o.paid=Math.round((money-m)/pay*100)/100;o.out=mode==='walk'&&!me&&!c.mine&&!odd;o.stars=wanted.stars;return o;});
  assert.deepEqual(r,{near:true,sell:true,to:'The car to move',then:true,paid:.7,out:true,stars:0});
 }));
 
