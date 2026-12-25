@@ -29,11 +29,10 @@ const hushSoundLoops = () => { for (const v of soundLoops.values()) v.l.g.gain.s
 // ---- the tyres on the road, by what each wheel's on, and the wind past the car (car-audio.js)
 const ROAD_LOOPS = { // [the recording, how loud at 72 km/h]
   road: ['asphalt_roll_loop', .12], paint: ['asphalt_roll_loop', .12], oil: ['asphalt_roll_loop', .1], ice: ['asphalt_roll_loop', .06],
-  metal: ['metal_bridge_roll_loop', .16], gravel: ['gravel_roll_loop', .3], grass: ['grass_roll_loop', .2], sand: ['sand_roll_loop', .2], puddle: ['wet_road_roll_loop', .3],
-}; // (boards have none: those stay built)
-const ROAD_SND = { wet: .3, wind: .24, splash: .5, splashV: .8 };
-const PUDDLES = ['puddle_splash_01', 'puddle_splash_02', 'puddle_splash_03'], TURBO_BLOW = ['turbo_blow_off_01', 'turbo_blow_off_02'], EXHAUST_POPS = ['backfire_01', 'backfire_02', 'backfire_03', 'backfire_04'];
-let puddleWas = false, puddleT = -9;
+  metal: ['metal_bridge_roll_loop', .16], gravel: ['gravel_roll_loop', .3], grass: ['grass_roll_loop', .2], sand: ['sand_roll_loop', .2], puddle: ['wet_road_roll_loop', .22],
+}; // (boards have none: those stay built. A puddle is only a hiss under the tyres: a splash as you hit it sounded like a crash)
+const ROAD_SND = { wet: .3, wind: .24 };
+const TURBO_BLOW = ['turbo_blow_off_01', 'turbo_blow_off_02'], EXHAUST_POPS = ['backfire_01', 'backfire_02', 'backfire_03', 'backfire_04'];
 // roll: carRollMix's. Returns what's recorded, so the built sound leaves it out: { kinds, wet, wind }
 function roadSound(c, roll, sp, slip, now) {
   const up = c.flying ? 0 : clamp(sp / 2, 0, 1.2), scrabble = clamp((slip - .9) / .6, 0, 1), rate = clamp(.75 + .13 * sp, .75, 1.35), loud = {}, kinds = new Set();
@@ -41,9 +40,6 @@ function roadSound(c, roll, sp, slip, now) {
   const wetness = roll.hiss / CAR_HISS; if (wetness > 0) loud.wet_road_roll_loop = (loud.wet_road_roll_loop || 0) + ROAD_SND.wet * wetness;
   const inLoop = {}; for (const [name, gain] of Object.entries(loud)) inLoop[name] = soundLoop('road ' + name, name, gain, now, { rate });
   for (const k in roll.kinds) if (ROAD_LOOPS[k] && inLoop[ROAD_LOOPS[k][0]]) kinds.add(k);
-  const inPuddle = !!roll.kinds.puddle && !c.flying; if (roll.hiss > 0 || inPuddle) PUDDLES.forEach(carFile);
-  if (inPuddle && !puddleWas && sp > ROAD_SND.splashV && now - puddleT > .6) { puddleT = now; carShot(PUDDLES, ROAD_SND.splash * clamp(sp / 3, .3, 1)); }
-  puddleWas = inPuddle;
   const w = Math.min(1.5, (sp / 3) ** 2) * ROAD_SND.wind, fast = clamp((sp - 1.5) / 1.5, 0, 1), slow = !!carFile('wind_slow_loop') && !!carFile('wind_fast_loop');
   if (slow) { const o = { rate: clamp(.85 + .06 * sp, .85, 1.2), dest: ambBus }; soundLoop('wind slow', 'wind_slow_loop', w * Math.cos(fast * Math.PI / 2), now, o); soundLoop('wind fast', 'wind_fast_loop', w * Math.sin(fast * Math.PI / 2), now, o); }
   return { kinds, wet: !!inLoop.wet_road_roll_loop, wind: slow };

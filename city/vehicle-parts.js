@@ -203,8 +203,8 @@ function drawMirrors(vx, vy, hx, hy, u, hw, z, paint, big = false, gone = 0) { /
 }
 
 // ---- the exhaust: a tailpipe under the back bumper (two on the sports car), and on a cold day the breath of it, a
-// wisp that hangs about it idling and trails off behind on the move; a cough of it as it starts
-const EXHAUST = { near: 3, start: 2.5 };
+// wisp that hangs about it idling, thinning out to nothing as it pulls away; a cough of it as it starts
+const EXHAUST = { near: 3, start: 2.5, gone: .5 }; // (gone: the speed there's none left to see at, 18 km/h)
 const exhaustCold = () => season() === 'winter' || snow > 0 || season() !== 'summer' && (tod < 9 || tod > 20);
 function drawExhaust(m, vx, vy, hx, hy, hl, hw, twin = false) {
   if (m.wrecked || vx * vx + vy * vy > EXHAUST.near * EXHAUST.near) return;
@@ -217,13 +217,14 @@ function drawExhaust(m, vx, vy, hx, hy, hl, hw, twin = false) {
     });
   }
   const running = playerCar(m) || !m.parked, starting = m.startT !== undefined && T - m.startT < EXHAUST.start;
-  if (!running || !(starting || exhaustCold())) return;
-  const sp = Math.abs(m.v || 0), back = 0.04 + Math.min(sp, 2) * 0.05, k = starting ? 1 - (T - m.startT) / EXHAUST.start : 0;
+  const sp = Math.abs(m.v || 0), thin = 1 - sp / EXHAUST.gone;
+  if (!running || thin <= 0 || !(starting || exhaustCold())) return;
+  const back = 0.04, k = starting ? 1 - (T - m.startT) / EXHAUST.start : 0;
   const x = vx + hx * (u - back) - hy * pipes[0], y = vy + hy * (u - back) + hx * pipes[0], seed = (m.id ?? 0) * 3.7;
-  const hwide = 0.045 + back * 0.6 + k * 0.03, tall = 0.05 + k * 0.05 - Math.min(sp, 2) * 0.012;
+  const hwide = 0.045 + back * 0.6 + k * 0.03, tall = (0.05 + k * 0.05) * (0.4 + 0.6 * thin);
   drawShape(x, y, 0.004, hwide, tall, (i, uu, z) => {
     const r = z / tall, n = noise(uu * 90 + seed, z * 110 - T * 3, 91 + seed) * 0.6 + noise(uu * 40 - T * .5, z * 45 - T * 1.4, 17 + seed) * 0.4;
-    if (n < 0.52 + r * 0.22 + Math.abs(uu) / hwide * 0.25 - k * 0.12) return false;
+    if (n < 0.52 + r * 0.22 + Math.abs(uu) / hwide * 0.25 - k * 0.12 + (1 - thin) * 0.2) return false;
     BG[i] = C(WHITE, (1.6 + (n - .5) * 6 + k * 2.5) * (0.45 + 0.55 * amb) * (1 - r * 0.6)); return set(i, ' ', 0), true;
   });
 }
@@ -251,13 +252,26 @@ const snowLies = (u, v, hl, hw) => Math.min(hl - Math.abs(u), hw - Math.abs(v)) 
 // ---- its lamps on the road after dark: the headlights' beam spreading out ahead, the tail lights' red close behind
 // (longer and brighter braking), white behind when it backs up, the indicators' amber at the corners, its neon. On a wet
 // road each lamp that faces you is also reflected, a thin streak running toward you; from the side there's none, the
-// lamps being pointed elsewhere. The nearest few cars only, fading in as they come; gathered as they're drawn
-// (city-sprites.js) and used by the street under them (city-render.js floorBaseCell) the next frame
+// lamps being pointed elsewhere. The nearest few cars only, fading in as they come; gathered just
+// before the street under them is painted (carLightsGather, render.js), so they stay with the car however fast it's going
 const CAR_GLOW = { near: 4, fade: 1, cars: 8, night: 0.35,
   head: { len: 1.7, spread: .3, k: .8 }, tail: { len: .15, spread: .3, k: .6 }, brake: { len: .28, spread: .35, k: 1 }, back: { len: .4, spread: .4, k: .6 },
   streak: { len: .7, w: .03, facing: .1 } };
 let carGlow = [], carGlowN = 0, carGlowBox = null;
 function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
+// every car's lamps, and the emergency vehicles' flashing ones, where the cars are now
+function carLightsGather() {
+  carGlowReset(); sirenReset();
+  for (const m of cars) {
+    if ((m.player || m.rider) && !chaseOn) continue; // (first person: you're inside it)
+    if (m.patrol && !playerCar(m) && netCopCarNear(m)) continue; // (another player's chase: city-sprites.js)
+    const vx = rel(m.ex - px), vy = rel(m.ey - py);
+    if (Math.abs(vx) > vis || Math.abs(vy) > vis) continue;
+    const steering = m.kind === 'taxi' && !playerCar(m) && !m.parked && m.laneYaw != null, hx = steering ? Math.cos(m.laneYaw) : m.hx, hy = steering ? Math.sin(m.laneYaw) : m.hy;
+    if ((m.ev || m.patrol) && lightsOn_(m) && Math.hypot(vx, vy) < vis) sirenAdd(m, vx, vy, hx, hy);
+    carGlowAdd(m, vx, vy, hx, hy);
+  }
+}
 function carGlowAdd(m, vx, vy, hx, hy) {
   const dist = Math.hypot(vx, vy), fade = clamp((CAR_GLOW.near - dist) / CAR_GLOW.fade, 0, 1);
   if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || !fade) return;

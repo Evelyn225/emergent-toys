@@ -8,7 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
-test('camera: V round the three views, the bumper cam, wider with speed, a crash shakes it', async () => {
+test('camera: V round the three views, the bumper cam, wider with speed, a crash doesn\'t shake it', async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1170, height: 800 } }), errors = [];
@@ -41,7 +41,7 @@ test('camera: V round the three views, the bumper cam, wider with speed, a crash
       // flat out in the sports car, from behind: the view widens
       third = true; put('sports', 3.5); keys({ KeyW: true }); tick(45); keys({});
       out.fast = { fov: frame().fov, v: me.v };
-      // into a parked car at 60 km/h: the picture shakes
+      // into a parked car at 60 km/h: the picture stays still
       put('car', 1.7); addCar({ kind: 'car', type: 'van', x: road[0] + 1.2, y: road[1], hx: 1, hy: 0, v: 0, travelA: 0, body: BLUE, parked: true });
       const pitches = [];
       for (let i = 0; i < 30; i++) { T += 1 / 30; drive(1 / 30); seen.length = 0; renderCameraView(1 / 30); pitches.push(seen.at(-1).pitch); }
@@ -58,7 +58,7 @@ test('camera: V round the three views, the bumper cam, wider with speed, a crash
     assert.equal(r.after.fov, r.base, 'the FOV put back after the frame');
     assert.equal(r.after.pitch, 0, 'the pitch put back');
     assert.ok(r.fast.fov > r.base + 8 * Math.PI / 180, `flat out, wider: ${r.fast.fov} vs ${r.base} at ${r.fast.v}`);
-    assert.ok(r.crash.peak > 0.005, `the crash shook it: ${r.crash.peak}`);
+    assert.equal(r.crash.peak, 0, 'a crash doesn\'t shake it');
     assert.equal(r.crash.after, 0, 'pitch back after');
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

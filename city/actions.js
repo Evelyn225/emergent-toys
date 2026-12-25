@@ -68,7 +68,7 @@ function leaveCar() {
   if (mode === 'drive') { // stopped, the car stays just where you left it (traffic goes round it); moving, it rolls on
     // empty, nobody on the brakes, till it stops or hits something (stepLooseCar, traffic.js)
     c.player = false; c.off = 0; c.ex = c.x; c.ey = c.y; c.parked = true;
-    if (rolling) { c.loose = true; c.rolling = true; } else { c.v = 0; c.yawV = 0; }
+    c.bailedAt = T; if (rolling) { c.loose = true; c.rolling = true; } else { c.v = 0; c.yawV = 0; }
     a = Math.atan2(rel(py - c.y), rel(px - c.x));
   }
   else if (cabUnmanned(c)) { // nobody up front to pay: you just get out

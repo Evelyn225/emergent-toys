@@ -9,7 +9,7 @@ const GAME_KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 
 // same corner for it (spawn-points.js); ?cards shows them there too.
 const GAME_CARDS = !navigator.webdriver || new URLSearchParams(location.search).has('cards');
 const RESULT_HOLD = 700; // ms a result ignores SPACE for: you were probably still hammering it
-const newGameFx = () => ({ shake: 0, flash: 0, col: 0, pops: [], combo: 0, comboT: 0 });
+const newGameFx = () => ({ flash: 0, col: 0, pops: [], combo: 0, comboT: 0 });
 let gameMouse = false; // the mouse was let go for a game, to take back after
 // which card a game opens with: the full one the first time you play it; after that a short one for the games against
 // a clock, so nothing's started till you're ready. The tables and the rest get on with it
@@ -139,14 +139,14 @@ function stepGame(dt) {
   if (actx) for (const e of new Set(ev)) sfxGame(e, game.fx.combo);
   if (g.over) finishGame(false);
 }
-// what a score or a slip looks like: the bezel flashes, a slip knocks the cabinet, and a +N floats up from where it
+// what a score or a slip looks like: the bezel flashes and a +N floats up from where it
 // happened. Several quickly in a row climb in pitch (sfxGame). None of the moving about with calm effects on.
 function gameFx(ev, g, won, dt) {
   const fx = game.fx ||= newGameFx(), has = (...l) => l.some(e => ev.includes(e));
-  fx.shake = Math.max(0, fx.shake - dt); fx.flash = Math.max(0, fx.flash - dt); fx.comboT -= dt;
+  fx.flash = Math.max(0, fx.flash - dt); fx.comboT -= dt;
   for (const p of fx.pops) p.t -= dt;
   if (fx.pops.length) fx.pops = fx.pops.filter(p => p.t > 0);
-  if (has('miss', 'die', 'break', 'angry', 'wrong')) { fx.shake = 0.22; fx.flash = 0.25; fx.col = RED; fx.combo = 0; }
+  if (has('miss', 'die', 'break', 'angry', 'wrong')) { fx.flash = 0.25; fx.col = RED; fx.combo = 0; }
   else if (has('clear', 'score')) { fx.flash = 0.35; fx.col = YEL; }
   if (has('eat', 'brick', 'serve', 'place')) { fx.combo = fx.comboT > 0 ? Math.min(12, fx.combo + 1) : 0; fx.comboT = 1.4; }
   if (g.at) fx.pops.push({ x: g.at[0], y: g.at[1], s: g.pop || `+${won}`, t: 0.8 });
@@ -206,10 +206,10 @@ function drawGame() {
   const n = rows * cols;
   for (let i = 0; i < n; i++) { CH[i] = ' '; COL[i] = 0; BG[i] = C(GRAY, 0); }
   FOGS.fill(0); FOGB.fill(0);
-  const bz=gameBezel(),fx=game.fx||=newGameFx(),calm=calmFx(),jolt=fx.shake>0&&!calm?(Math.floor(fx.shake*30)&1?1:-1):0;
+  const bz=gameBezel(),fx=game.fx||=newGameFx(),calm=calmFx();
   const ac=Math.min(cols-Math.ceil(layout.right/cw),Math.floor(layout.width/cw)),ar=rows-Math.ceil(layout.bottom/FS),top=Math.ceil(layout.top/FS),availableRows=ar-top-Math.ceil(layout.foot/FS);
   const s=clamp(Math.floor(Math.min((availableRows-4)/g.H,(ac-2*bz)/(2*g.W))),1,3),bw=2*s,bh=s;
-  const gw=g.W*bw,gh=g.H*bh,x0=clamp(Math.round((layout.left+layout.width/2)/cw-gw/2),bz,Math.max(bz,cols-gw-bz))+jolt,y0=top+2+Math.max(0,(availableRows-gh-4)>>1),frame=fx.flash>0?fx.col:gameFrameColor(g),glow=fx.flash>0&&!calm?14:7;
+  const gw=g.W*bw,gh=g.H*bh,x0=clamp(Math.round((layout.left+layout.width/2)/cw-gw/2),bz,Math.max(bz,cols-gw-bz)),y0=top+2+Math.max(0,(availableRows-gh-4)>>1),frame=fx.flash>0?fx.col:gameFrameColor(g),glow=fx.flash>0&&!calm?14:7;
   for (let y = y0 - 2; y <= y0 + gh + 1; y++) for (let x = x0 - bz; x < x0 + gw + bz; x++) { // the bezel
     if (y < 0 || y >= rows || x < 0 || x >= cols) continue;
     const i = y * cols + x, edgeY = y === y0 - 2 || y === y0 + gh + 1, edgeX = x === x0 - bz || x === x0 + gw + bz - 1;

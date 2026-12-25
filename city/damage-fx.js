@@ -2,6 +2,9 @@
 // the bang when a burning car goes up (it hurts whoever's in it or near it, and throws you clear); the driver of a
 // burning car in the traffic getting out and away; the dashboard's warning lights; and the respray at an AUTO REPAIR.
 let carSmokeT = 0;
+// smoke comes away moving with the car, and the air slows it (smoke.js stepHaze): it streams back off it rather than
+// being left hanging in the road in separate puffs
+const SMOKE_CARRY = .75, smokeDrift = c => { const [vx, vy] = carVelocity(c); return { vx: vx * SMOKE_CARRY, vy: vy * SMOKE_CARRY }; };
 function stepCarDamage(dt) {
   for (const c of stepCarFires(dt)) carBang(c);
   for (const c of cars) if (c.bail && !c.ejected) { c.ejected = true; ejectDriver(c); if (c === me && mode === 'taxi') say('Your driver ran for it. E: get out!', 4); } // (the driver, out and running; no fare after that)
@@ -20,7 +23,7 @@ function stepCarDamage(dt) {
     if (Math.random() > 0.3 + 0.7 * sev) continue; // (fewer puffs while it's only a wisp)
     const [hl, , top] = vehicleDims(c), ax = Math.cos(carYaw(c)), ay = Math.sin(carYaw(c)), at = c.wrecked ? 0 : hl * 0.6, black = c.dmg >= DMG_BAD || c.wrecked || burning(c);
     haze.push({ at: '', kind: black ? 'soot' : 'engine', s: 0.1, x: c.x + ax * at + (Math.random() - 0.5) * 0.04, y: c.y + ay * at + (Math.random() - 0.5) * 0.04, z: top,
-      r: 0.035 + 0.015 * sev, rMax: 0.1 + 0.12 * sev, vx: 0, vy: 0, vz: black ? 0.16 : 0.12, life: 1, fade: 1 / 3, seed: Math.random() * 100,
+      r: 0.035 + 0.015 * sev, rMax: 0.1 + 0.12 * sev, ...smokeDrift(c), vz: black ? 0.16 : 0.12, life: 1, fade: 1 / 3, seed: Math.random() * 100,
       a: 0.4 + 0.6 * sev }); // (a: how dense it's drawn, smoke.js drawHaze)
   }
   while (haze.length > 140) haze.shift();
@@ -36,7 +39,7 @@ const BLAST_CAR_R = 0.7, BLAST_CAR_HURT = 25; // at the wheel of another car bes
 const BLAST_DENT_R = 0.8, BLAST_DENT = 80; // the cars round it: dented and smoking close by, and one already badly hit goes up in turn
 function carBang(c) {
   const g0 = terrainHeight(c.x, c.y), top = g0 + (vehicleDims(c)[2] || 0.15);
-  BLASTS.push({ x: c.x, y: c.y, z: g0 + 0.12, top, t: T });
+  BLASTS.push({ x: c.x, y: c.y, z: g0 + 0.12, top, t: T, inside: c === me && (mode === 'drive' || mode === 'taxi') });
   while (BLASTS.length > 6) BLASTS.shift();
   if (c === radio.car) { radio.car = null; if (radio.cur?.who === 'car') radioStop(); } // (its stereo's gone with it)
   for (let k = 0; k < 22; k++) { // a column of black smoke rolling up out of it
@@ -107,10 +110,10 @@ function drawBlasts() {
     }
   }
 }
-// near enough to feel it: how far the view jolts (rows), for render.js
+// your own car going up with you in it: how far the view jolts (rows), for render.js. No other blast moves the picture
 function blastShake() {
   let s = 0;
-  for (const b of BLASTS) {
+  for (const b of BLASTS) if (b.inside) {
     const t = T - b.t, d = Math.hypot(rel(b.x - px), rel(b.y - py));
     if (t < 0.8 && d < 5) s += (1 - t / 0.8) * (1 - d / 5);
   }
@@ -369,7 +372,7 @@ function radiatorSteam(c) {
   if (!still && Math.random() < 0.5) return;
   const g0 = terrainHeight(c.x, c.y);
   haze.push({ at: '', kind: 'steam', s: 0.1, x: c.x + ax * (hl + 0.01) + (Math.random() - 0.5) * 0.04, y: c.y + ay * (hl + 0.01) + (Math.random() - 0.5) * 0.04, z: g0 + Math.min(top * 0.6, 0.08),
-    r: 0.03, rMax: still ? 0.16 : 0.1, vx: 0, vy: 0, vz: 0.1, life: 1, fade: 1 / 2.2, seed: Math.random() * 100 });
+    r: 0.03, rMax: still ? 0.16 : 0.1, ...smokeDrift(c), vz: 0.1, life: 1, fade: 1 / 2.2, seed: Math.random() * 100 });
 }
 // into the scene with the particles (particles.js drawParticles): each bit a speck or a few
 function drawCarBits() {

@@ -299,13 +299,17 @@ const carBumpGrip = c => c.susp && T - c.susp.t < 0.2 ? [1 - (c.susp.bf || 0), 1
 // a car's body on its springs, if they're being worked out this frame: [pitch, roll, heave above where its wheels
 // put it]; else null (lane traffic, which doesn't run on the tyre model: vehicleLean estimates it)
 const carSprung = c => c.susp && T - c.susp.t < 0.2 ? [c.susp.p, c.susp.r, c.susp.h - c.susp.zh] : null;
-// the view from the driving seat on the springs: [eye lift, horizon shift in rows] (render.js). The camera behind the
-// car (chaseOn) isn't bolted to it: it only feels the jolts, a little.
+// the view from the driving seat: [eye lift, horizon shift in rows] (render.js). It dips and rises with the body as you
+// brake and pull away, eased (RIDE_EASE seconds) so a kerb or a pothole doesn't jolt the picture. None behind the car.
+const RIDE_EASE = .35, rideView = { car: null, t: 0, z: 0, p: 0 };
 function carRide(projY) {
   if (!(mode === 'drive' || mode === 'taxi') || !me || calmFx()) return [0, 0]; // (calm effects: no bouncing)
-  const b = carSprung(me);
-  if (!b) return [0, 0];
-  return chaseOn ? [b[2] * .4, 0] : [b[2], -b[0] * projY];
+  const b = carSprung(me), V = rideView;
+  if (!b || chaseOn) { V.car = null; return [0, 0]; }
+  if (V.car !== me || T < V.t || T - V.t > .5) Object.assign(V, { car: me, z: 0, p: 0 });
+  else { const k = 1 - Math.exp(-(T - V.t) / RIDE_EASE); V.z += (b[2] - V.z) * k; V.p += (b[0] - V.p) * k; }
+  V.t = T;
+  return [V.z, -V.p * projY];
 }
 
 // ===== cars hitting cars (DRIVING_PLAN.md #4). Each car is a rigid body: a mass, a moment of inertia from its
@@ -375,7 +379,7 @@ function carImpulse(A, B, x, y, hx, hy, nx, ny, fixedB = false) {
   // where each was hit (damage.js): the front, a wheel, a mirror, a bumper
   carWoundAt(A, cx, cy, crashDamage(closing) * vehicleStats(B).strength, closing, x, y, hx, hy);
   carWoundAt(B, cx, cy, crashDamage(closing) * vehicleStats(A).strength, closing, B.ex, B.ey, B.hx, B.hy);
-  carCamKick(A, closing); carCamKick(B, closing); // (the view shaken, if it was yours: car-camera.js)
+  carCamKick(A, closing); carCamKick(B, closing); // (felt in the controller, if it was yours: car-camera.js)
   return closing;
 }
 

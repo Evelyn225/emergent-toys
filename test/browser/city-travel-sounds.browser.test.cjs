@@ -29,17 +29,17 @@ async function play(recorded, run) {
       window.drv = o => { Object.assign(c, o); T += 1 / 60; c.rpmT = T; tickCarAudio(c, 1 / 60, actx.currentTime, .06); const out = { loops: on(), built: carSnd.at.roll.built.gain, rec: carSnd.at.roll.rec }; tickSoundLoops(actx.currentTime); return { ...out, kinds: [...out.rec.kinds], wet: out.rec.wet, wind: out.rec.wind }; };
       window.under = (...k) => ({ surf: k.length > 1 ? k : [k[0], k[0], k[0], k[0]] }); });
     await page.waitForFunction(() => actx.state === 'running', null, { polling: 25 });
-    if (recorded) await page.waitForFunction(() => [...Object.values(ROAD_LOOPS).map(l => l[0]), 'wind_slow_loop', 'wind_fast_loop', ...PUDDLES, ...TURBO_BLOW, ...EXHAUST_POPS, ...Object.values(TRAIN_FILES), 'train_clack_loop', 'metro_ride_loop', 'jet_engine_loop', 'propeller_plane_loop',
+    if (recorded) await page.waitForFunction(() => [...Object.values(ROAD_LOOPS).map(l => l[0]), 'wind_slow_loop', 'wind_fast_loop', ...TURBO_BLOW, ...EXHAUST_POPS, ...Object.values(TRAIN_FILES), 'train_clack_loop', 'metro_ride_loop', 'jet_engine_loop', 'propeller_plane_loop',
       'countdown_beep', 'countdown_go', ...WRENCH, 'hood_open', 'hood_close'].map(n => carFile(n)).every(Boolean), null, { polling: 30 });
     await run(page); assert.deepEqual(errors, []);
   } finally { await page.close(); }
 }
 
-test('the road: each ground its own recording, boards still built; a splash once a puddle; the wind; all gone when you get out', () => play(true, async page => {
+test('the road: each ground its own recording, boards still built; a puddle only hisses; the wind; all gone when you get out', () => play(true, async page => {
   const r = await page.evaluate(async () => {
     const out = {}; for (const k of ['road', 'gravel', 'grass', 'sand', 'metal', 'wood']) { drv(under(k)); drv(); out[k] = drv(); }
     out.half = drv(under('road', 'gravel', 'road', 'gravel')).loops; out.air = drv({ ...under('gravel'), flying: true }).loops; c.flying = false;
-    wet = 1; out.wet = drv(under('road')); wet = 0; take(); drv(under('puddle')); drv(); drv(); out.splash = take(); drv({ ...under('road'), v: .3 }); puddleT = -9; drv(under('puddle')); out.slow = take();
+    wet = 1; out.wet = drv(under('road')); wet = 0; take(); out.puddle = drv(under('puddle')).loops; drv(); out.splash = take(); drv(under('road'));
     out.still = drv({ ...under('road'), v: 0 }).loops;
     drv({ v: 3 }); const end = Date.now() + 8000; while (soundLoops.size && Date.now() < end) { tickCarAudio(null, 1 / 60, actx.currentTime, 0); tickSoundLoops(actx.currentTime); await new Promise(f => setTimeout(f, 50)); } out.left = soundLoops.size;
     return out;
@@ -48,7 +48,7 @@ test('the road: each ground its own recording, boards still built; a splash once
   for (const [k, name] of Object.entries(ground)) { assert.ok(r[k].loops.includes(name) && r[k].loops.filter(n => n.endsWith('_roll')).length === 1, `${k}: ${r[k].loops}`); assert.equal(r[k].built, 0, `${k}: nothing built under it`); assert.ok(r[k].wind); }
   assert.ok(r.wood.built > 0 && !r.wood.loops.some(n => n.endsWith('_roll')), 'boards: built');
   assert.ok(r.half.includes('asphalt_roll') && r.half.includes('gravel_roll')); assert.ok(!r.air.some(n => n.endsWith('_roll')), 'nothing rolls in the air');
-  assert.ok(r.wet.wet && r.wet.loops.includes('wet_road_roll')); assert.deepEqual(r.splash, ['puddle_splash']); assert.deepEqual(r.slow, [], 'no splash at a crawl');
+  assert.ok(r.wet.wet && r.wet.loops.includes('wet_road_roll')); assert.ok(r.puddle.includes('wet_road_roll')); assert.deepEqual(r.splash, [], 'no splash as you hit it: it sounded like a crash');
   assert.deepEqual(r.still, []); assert.equal(r.left, 0, 'let go once you are out');
 }));
 
