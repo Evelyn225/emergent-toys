@@ -191,11 +191,15 @@ function interact() {
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if (houseDoorUse()) return; // (house-door.js)
   if(emergencyUse())return;
+  if (scoreUse()) return; // (on one of Marlow's jobs: scores.js)
   if (bernieUse(BERNIE_FACING)) return; // (lodgings-ui.js)
+  if (regularUse(BERNIE_FACING)) return; // (regulars-ui.js)
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
   if (streetSceneUse()) return;
   if (bernieUse()) return; // (lodgings-ui.js)
+  if (regularUse()) return; // (regulars-ui.js)
+  if (startScore()) return; // (scores.js)
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
   if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
@@ -320,6 +324,7 @@ function interact() {
   if (mode === 'elplat') return elBoard() || elDown();
   if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
   if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
+  if (deeUse()) return; // (at Dee's, in a stolen car: fence.js)
   if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
   if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
@@ -424,6 +429,7 @@ function passOut(why) {
   if (spareUse()) return; // (spare-you.js: you get up where you are)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
+  if (failOdd()) why += ' Priya\'s errand didn\'t get there.'; if (failScore()) why += ' The bag\'s gone.'; // (odd-jobs.js, scores.js)
   climbing=null;
   chute = null;
   if (me) outOfCar(); else if (mode === 'sea') { sea.v = 0; sea = null; } else if (pilot) { pilot.state = 'parked'; pilot.throttle = 0; pilot = null; }
@@ -454,6 +460,7 @@ function bookRoom() {
 function stepSleep(dt) {
   if (sleep.workout) return stepWorkout(dt); // (an hour at the gym: gym.js)
   if (sleep.spray) return stepSpray(dt); // (a respray: damage-fx.js)
+  if (sleep.fence) return stepFence(dt); // (sold to Dee: fence.js)
   sleep.t += dt;
   fade = sleep.t < 1.5 ? sleep.t / 1.5 : sleep.t < 3 ? 1 : clamp(1 - (sleep.t - 3) / 2, 0, 1);
   if (sleep.t >= 1.5 && !sleep.done && sleep.waking) { sleep.done = true; dreamOver(); } // (out of a bad dream: bad-sleep-ui.js)

@@ -63,7 +63,7 @@ onkeydown = e => {
     const slot = /^Digit([1-8])$/.exec(e.code);
     if (slot && !(mode === 'room' && room.kind === 'train')) holdQuickSlot(slot[1] - 1);
     if (e.code === 'Digit0' || e.code === 'Backquote') held = -1;
-    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
+    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(e.timeStamp); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
   }
   if (onFoot && !sleep) {
     if (e.code === 'Space') { if (skatingNow()) { if (!e.repeat) skateSpace(true); } else jump(); } // (on the board: it pops when you let go, skate.js)
@@ -74,7 +74,7 @@ onkeydown = e => {
     if (e.code === 'KeyK' && !e.repeat && !body.seat) kiss(); // (kiss.js)
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
-  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
+  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(e.timeStamp); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && registerKey()) return; // (a stolen car into your name, at a garage: damage-fx.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
@@ -91,7 +91,7 @@ onkeydown = e => {
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
   if (n && mode === 'room' && room.kind === 'train' && room.dest == null && +n[1] <= room.opts.length) { room.dest = room.opts[n[1] - 1]; room.rideT = 9; transitSubwayDeparted(); }
 };
-onkeyup = e => { K[e.code] = 0; if (e.code === 'KeyB') radioWheelRelease(); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
+onkeyup = e => { K[e.code] = 0; if (e.code === 'KeyB') radioWheelRelease(e.timeStamp); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
 cv.onclick = () => { audioStart(); if (!paused) lockMouse(); };
 // how far you can look down / up; behind the wheel (or in the back of a cab) only a little down, not at your feet
 const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);
@@ -526,6 +526,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepLodgings(); // (lodgings-ui.js)
+  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)

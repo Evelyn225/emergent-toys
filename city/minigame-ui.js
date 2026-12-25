@@ -119,7 +119,7 @@ function payGame(quit) {
     else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`You won ${aOrSome(ITEMS[g.prize].name)}!`, 4); }
     else say(`You won ${aOrSome(ITEMS[g.prize].name)}, but your bag is full.`, 4);
   } else if (game.kind === 'arcade') { tickets += r; say(r ? `${r} tickets.` : g.id === 'crane' ? 'The claw comes up empty.' : 'No tickets this time.', 3); }
-  else { if (r > 0) earn(r); say(quit ? `Clocked off early. +${fmt$(r)}.` : `Shift's over. You earned ${fmt$(r)}.`, 4); }
+  else { if (r > 0) earn(r); const rank = careerPaid(g.id, r); game.rank = rank; say(quit ? `Clocked off early. +${fmt$(r)}${rank.note}.` : `Shift's over. You earned ${fmt$(r)}${rank.note}.`, 4); } // (careers.js)
 }
 function stepGame(dt) {
   const g = game.g;

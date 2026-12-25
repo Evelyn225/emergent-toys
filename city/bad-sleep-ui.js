@@ -56,7 +56,8 @@ function stepDream(dt) {
     if (look) { f.away = 0; return true; }
     if (d > F.lost) return false;
     if ((f.away += dt) > F.wait && d > F.near * 1.5) { // nearer, while your back's turned
-      f.away = 0; const k = 0.65, x = px - f.facing[0] * d * k, y = py - f.facing[1] * d * k;
+      f.away = 0; // (somewhere a little different each time: with only the one spot to try, a wall or the road there held them for good)
+      const r = Math.max(F.near, d * (0.55 + Math.random() * 0.25)), an = Math.atan2(-f.facing[1], -f.facing[0]) + (Math.random() - 0.5) * 0.5, x = px + Math.cos(an) * r, y = py + Math.sin(an) * r;
       if (wrongClear(x, y) && pedOnPavement({ x, y }) && !seen(x, y)) { f.x = worldCoord(x); f.y = worldCoord(y); }
     }
     return true;

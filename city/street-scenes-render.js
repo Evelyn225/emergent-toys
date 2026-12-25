@@ -236,6 +236,7 @@ function streetSceneTargets() {
   }
   if(c)add('artist',tod>=9&&tod<17&&rain<.2&&snow<.2&&snowCover<.15&&chalkWash()<.65,{x:c.x+.6,y:c.y+.55},.17,-.6,-.8,fract(T*.12)<.8?'crouch':'stand');
   bernieActor(add);
+  regularActors(add); // (regulars-ui.js)
   return out;
 }
 function drawStreetScenes() {

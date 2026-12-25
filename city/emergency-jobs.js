@@ -73,8 +73,9 @@ function finishEmergencyCall(){
   const ours=f.assigned===emergencySelf();
   if(ours&&!f.failed){
     const base=j.kind==='amb'?95:f.kind==='building'?140:100,bonus=Math.max(0,Math.round(35-(T-j.started)*.15-j.rough*.4)),paid=base+bonus;
-    earn(paid);j.calls++;j.earned+=paid;saveGame();
-    say(`${j.kind==='amb'?'Patient delivered':'Fire out'}. ${fmt$(base)} + ${fmt$(bonus)} bonus.`,6);
+    earn(paid);const rank=typeof careerPaid==='function'?careerPaid(j.kind,paid):{extra:0,note:''}; // (careers.js)
+    j.calls++;j.earned+=paid+rank.extra;saveGame();
+    say(`${j.kind==='amb'?'Patient delivered':'Fire out'}. ${fmt$(base)} + ${fmt$(bonus)} bonus${rank.note}.`,6);
   }else say(f.failed?'Vehicle lost. No pay for this call.':'Another crew took that call.',4);
   j.call=null;j.care=0;j.next=5;j.hose=false;
 }

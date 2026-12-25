@@ -49,7 +49,7 @@ const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m 
 const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
 // a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
 const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
-  && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
+  && !c.errand && !c.getaway && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
 function registerCar(c) { // -> [done, what to say]
   if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
   if (wanted.stars) return [false, 'Lose the heat first (a respray works).'];

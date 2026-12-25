@@ -51,7 +51,7 @@ function gameResult(g){
  if(game.kind==='cook')return{win:res==='perfect',title:{perfect:'PERFECT',fine:'NOT BAD',burnt:'BURNT'}[res]||'DONE',text:g.title.toLowerCase(),reward:res==='perfect'?'Fills you right up. Well fed: hungry slower a while':res==='burnt'?'Less in it than there should be':'A decent meal',extra:''};
  if(game.kind==='workshop')return{win:true,title:'BATCH SEALED',text:`${DRUG_QUALITY[res]} Neon`,reward:'A buyer waits outside with cash',extra:''};
  const best=!rec||!rec.best?'':rec.isNew?`<p class="game-best new">NEW BEST${game.kind==='shift'?' SHIFT':''}!</p>`:`<p class="game-best">Best: ${gameMarkText(g.id,game.kind,rec.best)}</p>`;
- if(game.kind==='shift')return{win:!out.title,title:out.title||'SHIFT OVER',text:out.text||'',reward:`Paid ${fmt$(r)}`,extra:best};
+ if(game.kind==='shift')return{win:!out.title,title:out.title||'SHIFT OVER',text:out.text||'',reward:`Paid ${fmt$(r)}${game.rank?.note||''}`,extra:best};
  if(g.prize&&g.id==='crane')return{win:true,title:'YOU WON ONE!',text:`${ITEMS[g.prize].name[0].toUpperCase()}${ITEMS[g.prize].name.slice(1)}.`,reward:game.bagFull?'Your bag is full, so it stays behind.':'It\'s in your bag.',extra:''};
  if(g.id==='crane')return{title:out.title,text:out.text,reward:'',extra:''};
  const next=nextPrize(),facts=g.status().split(/ {3,}/)[0];

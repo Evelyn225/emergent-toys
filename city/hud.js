@@ -142,10 +142,13 @@ function promptText() {
   const homeDoor = houseDoorPrompt(); if (homeDoor) return homeDoor; // (house-door.js)
   const emergency=emergencyPrompt();if(emergency)return emergency;
   if(bernieNear(BERNIE_FACING))return berniePrompt(); // (lodgings-ui.js)
+  {const r=regularNear(BERNIE_FACING);if(r)return regularPrompt(r);} // (regulars-ui.js)
   const focused=focusedInteractionPrompt();if(focused)return focused;
   const islandPrompt=islandBuildingPrompt();if(islandPrompt)return islandPrompt;
   const scenePrompt=streetScenePrompt();if(scenePrompt)return scenePrompt;
   if(bernieNear())return berniePrompt(); // (lodgings-ui.js)
+  {const r=regularNear();if(r)return regularPrompt(r);} // (regulars-ui.js)
+  {const s=scoreDoorPrompt();if(s)return s;} // (at the door of one of Marlow's jobs: scores.js)
   if (mode === 'walk' && elStairGround(px, py) > EL_TREAD) return ''; // (up the el stairs: nothing at street level is in reach)
   const deliveryPrompt=courierPrompt();if(deliveryPrompt)return deliveryPrompt;
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
@@ -353,6 +356,7 @@ function minimap() {
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
   raceMapMarks(mark); // (street races: race-ui.js)
+  regularMarks(mark); // (regulars-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -451,7 +455,7 @@ function drawHudInformation(worldFS){
   const top=baseTop,maxW=top?cv.width-12:beside;
   const lines = [...wrapText(`${weekday()} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}  ${season()}, ${weather}${hurrying() ? '  >> x40' : ''}   ${fmt$(money)}${where ? '   ' + where : ''}`, maxW),
                  ...(help ? wrapText(help, maxW) : [])];
-  const task_ = [...(firstStepsOn()?wrapText(firstStepText(),maxW):[]),...(fishingCompetitionStatus()?wrapText(fishingCompetitionStatus(),maxW):[]),...(task ? wrapText('TASK: ' + taskText(), maxW) : []),...(courierJob?wrapText(courierText(),maxW):[])];
+  const task_ = [...(firstStepsOn()?wrapText(firstStepText(),maxW):[]),...(fishingCompetitionStatus()?wrapText(fishingCompetitionStatus(),maxW):[]),...(task ? wrapText('TASK: ' + taskText(), maxW) : []),...(courierJob?wrapText(courierText(),maxW):[]),...(oddText()?wrapText(oddText(),maxW):[]),...(marlowText()?wrapText(marlowText(),maxW):[])]; // (errands: odd-jobs.js; Marlow's: scores.js)
   const meters = needMeters(),alert=needsAlert(),alertLines=alert?wrapText(alert.text,maxW):[];
   const alertHeight=alertLines.length?(FS+4)*alertLines.length+8:0;
   hudBottom = top + (lines.length + task_.length + 1) * FS + 14 + alertHeight;

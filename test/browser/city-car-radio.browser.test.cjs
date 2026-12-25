@@ -30,7 +30,7 @@ async function withPage(fn,{directory=true,realAudio=false,curated=false}={}){
 const settle=p=>p.waitForTimeout(50);
 test('B in a car tunes real stations by genre, skipping what a browser cannot play, then off; silent on foot',()=>withPage(async(p,asked)=>{
   await p.evaluate(()=>{const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;});
-  await p.keyboard.press('KeyB');await settle(p);
+  await tap(p);await settle(p);
   let r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,paused:__radioEl.paused,saved:settings.radio,msg:msgText}));
   assert.equal(r.genre,0);assert.equal(r.src,'https://example.test/jazz1.mp3','the first https mp3 in the list');assert.equal(r.paused,false);assert.equal(r.saved,0);
   assert.match(r.msg,/Jazz - Jazz One/);
@@ -54,10 +54,10 @@ test('B in a car tunes real stations by genre, skipping what a browser cannot pl
   await p.evaluate(()=>{soundOn=true;radioTick();});
   // every genre, then off
   const n=await p.evaluate(()=>RADIO_GENRES.length);
-  for(let k=1;k<n;k++){await p.keyboard.press('KeyB');await settle(p);}
+  for(let k=1;k<n;k++){await tap(p);await settle(p);}
   assert.equal(await p.evaluate(()=>radio.genre),n-1);
   assert.match(await p.evaluate(()=>__radioEl.src),/example\.test\/news\.mp3/);
-  await p.keyboard.press('KeyB');await settle(p);
+  await tap(p);await settle(p);
   r=await p.evaluate(()=>({genre:radio.genre,src:__radioEl.src,saved:settings.radio,msg:msgText}));
   assert.deepEqual([r.genre,r.src,r.saved],[-1,'',-1]);assert.match(r.msg,/Radio off/);
 }));
@@ -74,9 +74,11 @@ test('with the directory unreachable, the stand-in stations play',()=>withPage(a
   assert.match(await p.evaluate(()=>__radioEl.src),/^https:\/\/ice2\.somafm\.com\//);
 },{directory:false}));
 
+// (down and up sent together: press() waits for the page in between, which on a slow machine makes it a hold)
+const tap=p=>Promise.all([p.keyboard.down('KeyB'),p.keyboard.up('KeyB')]);
 test('a genre plays its curated ad-free stations first, then the directory\'s if none of those will',()=>withPage(async(p,asked)=>{
   await p.evaluate(()=>{const c=cars.find(c=>!c.patrol&&!c.ev);me=c;mode='drive';c.player=true;px=c.x;py=c.y;});
-  await p.keyboard.press('KeyB');await settle(p);
+  await tap(p);await settle(p);
   const r=await p.evaluate(async()=>{
     const first=__radioEl.src,names=[];
     for(let k=0;k<RADIO_CURATED.jazz.length;k++){names.push(radio.playing.name);__radioEl.onerror();}

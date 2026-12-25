@@ -160,9 +160,10 @@ function towDeliver() {
   towUnhook(); c.towCall = false;
   if (kind === 'yours') { repairCar(c); c.parked = true; } // (fixed up, left at the yard for you)
   else { const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
-  money += pay_; tow.earned += pay_; tow.calls++; tow.call = null;
+  const rank = typeof careerPaid === 'function' ? careerPaid('tow', pay_) : { extra: 0, note: '' }; // (careers.js)
+  money += pay_; tow.earned += pay_ + rank.extra; tow.calls++; tow.call = null;
   tow.next = TOW.every[0] + Math.random() * (TOW.every[1] - TOW.every[0]);
-  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}. Your car's being fixed.` : `Dropped off. +${fmt$(pay_)}.`, 4);
+  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}${rank.note}. Your car's being fixed.` : `Dropped off. +${fmt$(pay_)}${rank.note}.`, 4);
   return { pay: pay_, dist };
 }
 // E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.

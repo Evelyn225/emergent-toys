@@ -33,7 +33,7 @@ function streetSceneHeight(x, y) {
   return height;
 }
 function streetSceneBlocked(x,y,pad=.03,z=0) {
-  if(bernieBlocks(x,y,pad,z))return true; // (lodgings.js)
+  if(bernieBlocks(x,y,pad,z)||regularsBlock(x,y,pad,z))return true; // (lodgings.js, regulars.js)
   const site=STREET_SCENES.moving;
   if(!site||Math.abs(x-site.x)>2||Math.abs(y-site.y)>2)return false;
   return STREET_SCENES.boxes.some(o=>streetSceneBoxActive(o)&&z<o.z1&&z+.17>o.z0&&architectureContains(o,x,y,pad));

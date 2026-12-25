@@ -20,7 +20,8 @@ function boomboxTune(slot, quiet = false) {
   if (actx) sfxUse(fx.boombox ? 'tape' : 'click');
   if (!quiet) say(fx.boombox ? `${SONG_NAMES[slot]}.` : 'You stop the boombox.', 2);
 }
-function radioWheelPress() { Object.assign(RADIO_WHEEL, { owner: radioWheelOwner(), down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
+// (at: when the key itself went down or up, so a stutter between the two doesn't turn a tap into a hold)
+function radioWheelPress(at) { Object.assign(RADIO_WHEEL, { owner: radioWheelOwner(), down: true, open: false, t0: at || performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
 function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
 // is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
 function radioWheelOpen() {
@@ -29,9 +30,9 @@ function radioWheelOpen() {
   if (!R.owner || radioWheelOwner() !== R.owner || paused || sleep || freecam || game) { radioWheelClose(); return false; }
   return R.open ||= performance.now() - R.t0 >= RADIO_WHEEL_HOLD;
 }
-function radioWheelRelease() {
+function radioWheelRelease(at) {
   if (!RADIO_WHEEL.down) return;
-  const open = radioWheelOpen(), still = RADIO_WHEEL.down, pick = radioWheelPick();
+  const held = RADIO_WHEEL.open || (at || performance.now()) - RADIO_WHEEL.t0 >= RADIO_WHEEL_HOLD, open = radioWheelOpen() && held, still = RADIO_WHEEL.down, pick = radioWheelPick();
   radioWheelClose();
   if (!still) return;
   if (RADIO_WHEEL.owner === 'box') {

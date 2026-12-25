@@ -75,6 +75,7 @@ const NEWS = {
   burglary: w => `Break-in at a business in ${w}. The owner says nothing of value was taken, then checked again.`,
   alarm: w => `Burglar alarm at a business in ${w}. Police attended. The alarm was correct.`,
   bankjob: w => `Bank robbed in ${w}. The bank reminds customers that deposits are insured, and asks them not to think about it further.`,
+  getaway: w => `A robbery suspect left ${w} by taxi. Police would like to speak to the driver, who they describe as punctual.`,
   heist: () => 'An item is missing from the city museum. The museum says the gift shop remains open.',
   boattheft: () => 'Boat reported missing from the marina. It was last seen floating.',
   graffiti: (w, n) => `New graffiti in ${w}${n > 1 ? ', in several places' : ''}. The council has added it to a list.`,
