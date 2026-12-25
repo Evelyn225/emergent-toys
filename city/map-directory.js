@@ -69,7 +69,7 @@ function mapDirectory() {
   for(const h of owned.homes) {
     const point=h.door||buyerDoor(h)||[h.cell%N+.5,Math.floor(h.cell/N)+.5];
     add({id:cityHomeId(h),name:`Your ${ITEMS[h.kind].name}`,x:point[0],y:point[1],category:'homes',kind:'home',home:h,
-      description:h.kind==='home_island'?'Your island house: workshop, sea-view terrace, bed and shared 120-item closet.':'Your apartment: workshop, bed and a shared 120-item closet.',status:'Owned'});
+      description:h.kind==='home_island'?'Your island house: workshop, sea-view terrace, bed and shared 120-item closet.':h.kind==='home_room'?`Your room, ${fmt$(RENT)} a week: a bed, a cooker and a shared 120-item closet.`:'Your apartment: workshop, bed and a shared 120-item closet.',status:h.kind==='home_room'?'Rented':'Owned'});
   }
   const fernListing=out.find(p=>p.name==='Fern House');
   if(fernListing&&owned.homes.some(h=>h.kind==='home_island')) {

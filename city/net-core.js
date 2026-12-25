@@ -46,7 +46,7 @@ const netCode = s => netClean(s, NET_CODE_MAX).toLowerCase().replace(/[^a-z0-9-]
 function netRoomKey(m = mode, r = room) {
   if (m !== 'room' || !r) return 'out';
   if (r.extra || r.floorNo % 1) return 'extra:' + (net.selfId || '') + (r.extra ? ':in' : ''); // (extra-floor-ui.js: nobody else's)
-  if (r.cell && ['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
+  if (r.cell && HOME_ROOM_KINDS.has(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
   if (r.kind === 'lift') return 'lift:' + (r.car?.key || net.selfId || ''); // (the building's car, or one that's only yours: net-lift.js)
   if (r.kind === 'station') return 'station:' + r.st;
   if (r.kind === 'train') return 'train:' + r.st + ':' + (r.netBoard ??= Math.floor((dayNum * 24 + tod) * 20 / 45)); // (a carriage has no street door: the station it left and the shared 45-second arrival cycle)

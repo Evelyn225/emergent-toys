@@ -24,7 +24,7 @@ function refreshFurnishedRoom() {
 }
 
 function updateHomeLights() {
-  CEIL_LIT_T = NaN; // (the ceiling lamps follow the switches)
+  CEIL_LIT_T = RENTED_LIT.t = NaN; // (the ceiling lamps follow the switches, and the rented room's walls: rented-room.js)
   if(mode!=='room'||!homeRecord(room))return;
   const home=homeRecord(room),lights=(room.def.lamps||[]).map((p,k)=>home.lights?.['fixed'+k]!==false);
   for(const p of homeFurnishings(home).parts)if(p.id==='f_lamp')lights.push(p.on);

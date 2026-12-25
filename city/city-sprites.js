@@ -191,6 +191,7 @@ function citySpritesDraw() {
   drawLandmarks();
   drawPavilions();
   drawStreetScenes();
+  drawBernieChair(); // (lodgings-ui.js)
   drawQuietPlaces();
   drawCoastLife();
   drawHomeBalconies();

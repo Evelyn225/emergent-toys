@@ -1,5 +1,6 @@
 'use strict';
-// ---- where a new game starts. Instead of the same corner every time, one of a handful of places, picked at random,
+// ---- where a new game starts: in a rented room (moveIn, lodgings-ui.js), or, asked for in the address, somewhere out in
+// the city. Instead of the same corner every time, one of a handful of places, picked at random,
 // each with a line to set the scene. Only for a fresh start (no save): a loaded game puts you back where you were.
 // Each spot is [label, x, y, heading, line]; worked out when it's needed, since some places only exist once the world
 // is laid out.
@@ -18,11 +19,12 @@ function spawnPoints() {
   return out;
 }
 // put a new game somewhere: one of the spots, on clear ground, or (if none will do) where it always started
-// ?spawn=marina (or any spot's name) picks one; ?spawn=random forces the draw. Under test automation, without one of
+// ?spawn=marina (or any spot's name) picks one, ?spawn=room the room; ?spawn=random forces the draw. Under test automation, without one of
 // those, a new game starts where it always did, so tests that rely on that corner still find it.
 function freshSpawn() {
   if (!worldReady) return null;
   const q = new URLSearchParams(location.search), want = q.get('spawn');
+  if (want === 'room' || !want && !navigator.webdriver && !q.get('goto')) { const at = moveIn(); if (at) return at; } // (a rented room of your own: lodgings-ui.js. The places below are still there for ?spawn=)
   if (q.get('goto') || (!want && navigator.webdriver)) return null; // (?goto= has put you outside a shop already: main.js)
   let spots = spawnPoints();
   if (want && want !== 'random') spots = spots.filter(q => q[0] === want.toLowerCase().replace(/-/g, ' '));
@@ -37,5 +39,6 @@ function freshSpawn() {
   }
   return null;
 }
-// (loaded after main.js, so everything a spot needs is set up; save.js only notes that there was no game to load)
-if (freshStartPending) { freshStartPending = false; freshSpawn(); }
+// (loaded last, so everything a spot needs is set up, a room included; save.js only notes that there was no game to load)
+// (and not in a render worker, which runs all this too: it's told where you are, and has no business moving in anywhere)
+if (freshStartPending) { freshStartPending = false; if (typeof gridWorker === 'undefined') freshSpawn(); }

@@ -190,9 +190,11 @@ function interact() {
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if (houseDoorUse()) return; // (house-door.js)
   if(emergencyUse())return;
+  if (bernieUse(BERNIE_FACING)) return; // (lodgings-ui.js)
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
   if (streetSceneUse()) return;
+  if (bernieUse()) return; // (lodgings-ui.js)
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
   if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
@@ -211,6 +213,7 @@ function interact() {
       if (hs === 'bed') { sleep = { t: 0, home: true }; return say('You crawl into your own bed.', 3); }
       if (hs === 'closet') return openStorage(closet, 'your closet', 'Your closet', '120 spaces. Shared between your apartments; equipment and batches fit too.', null, HOME_STORE_SIZE);
       if (hs === 'workshop') return openWorkshop();
+      if (hs === 'rent') return openRentBook(); // (lodgings-ui.js)
       if (hs === 'terrace') { room.ret = [...FERN_HOUSE.terrace, 0];return leaveRoom(); }
       if(hs==='shelf')return say('Look at a shelf to place an item.',3);
       if (hs === 'stove') { home.fridge ||= []; return openCooking('stove', room.guestHome ? null : home.fridge); }
@@ -491,7 +494,7 @@ function leaveRoom() {
       near(...b.door, rx, ry) < near(...best.door, rx, ry) ? b : best);
     [px, py] = hospital.door; a = -Math.PI / 2;
   }
-  else { [px, py, a] = room.ret; a += Math.PI; }
+  else { [px, py, a] = room.ret; a += Math.PI; if (room.kind === 'rentroom' && !room.guestHome) bernieGlance(); } // (lodgings-ui.js)
   room = null; mode = 'walk';
   transitSync();
   hotelAlarm = null; // Leaving the building before the deadline cancels its untriggered alarm.

@@ -82,7 +82,8 @@ function summonCar(model) {
   return [`Your ${name} rolls up at the curb.${towed}`, 'click'];
 }
 // the nearest apartment building to (x, y) that isn't yours already, within a few blocks: its cell index
-const homeRoomKind = kind => kind === 'home_island' ? 'islandhome' : kind === 'home_belle' ? 'bellehome' : kind === 'home_loft' ? 'loft' : 'home';
+const HOME_ROOM_KINDS = new Set(['home', 'loft', 'bellehome', 'islandhome', 'rentroom']); // (the last: rented-room.js)
+const homeRoomKind = kind => kind === 'home_room' ? 'rentroom' : kind === 'home_island' ? 'islandhome' : kind === 'home_belle' ? 'bellehome' : kind === 'home_loft' ? 'loft' : 'home';
 // World collision/roof queries run without the DOM-backed room definitions.
 // Keep the shared doorway measurements in this earlier, pure property layer.
 const HOME_FRENCH_DOOR = {wall:19,thickness:1,start:11,end:14,top:2.9};
@@ -139,6 +140,7 @@ function freeHomeNear(x, y, district = null) {
 // buying a car or a home (from buy()): x, y = where you are (the shop's door)
 function buyProperty(id, x, y) {
   const it = ITEMS[id];
+  if (id === 'home_room') return rentRoom(x, y); // (by the week: lodgings.js)
   if (it.kind === 'car') {
     if (!pay(it.price)) return [false, `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
     const l = laneNear(x, y); spawnOwnedCar(id, l.x, l.y, l.hx, l.hy);

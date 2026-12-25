@@ -35,13 +35,13 @@ run('Basic: tomorrow, as somebody else, and your own look is untouched, saved an
 run('Plus: footsteps come late', () => { street('plus'); passOut('A fall.'); return [room.kind, money, policyLateSteps() || policy.off]; }, r => assert.deepEqual(r, ['hospital', 960, true]));
 run('Premium: beside your own bed in every kind of home, and out by its door; a hotel without one', () => {
   const out = [];
-  for (const id of [null, 'home_studio', 'home_loft', 'home_belle', 'home_island']) {
+  for (const id of [null, 'home_studio', 'home_room', 'home_loft', 'home_belle', 'home_island']) {
     street(); owned.homes.length = 0; money = 1e6; if (id && !buy(id)[0]) { out.push([id, 'not bought']); continue; } money = 1000; policySign('premium'); passOut('A fall.'); wakeT = 0; render(0);
     const row = [id, room.kind, money, !!homeRecord(), roomOpen(px, py), id ? homeSpot() : null, msgText]; leaveRoom(); if (!id) { row.push(room?.kind); if (room) leaveRoom(); } row.push(mode, !map[idx(Math.floor(px), Math.floor(py))]); out.push(row);
   }
   owned.homes.length = 0; return out;
 }, r => assert.deepEqual(r, [[null, 'hotelroom', 850, false, true, null, 'A hotel room. A fall. You\'re covered.', 'hotel', 'walk', true],
-  ...[['home_studio', 'home'], ['home_loft', 'loft'], ['home_belle', 'bellehome'], ['home_island', 'islandhome']].map(([id, k]) => [id, k, 850, true, true, 'bed', 'Home. A fall. You\'re covered.', 'walk', true])]));
+  ...[['home_studio', 'home'], ['home_room', 'rentroom'], ['home_loft', 'loft'], ['home_belle', 'bellehome'], ['home_island', 'islandhome']].map(([id, k]) => [id, k, 850, true, true, 'bed', 'Home. A fall. You\'re covered.', 'walk', true])]));
 run('the paper carries the notice, and the post says when it is charged', () => {
   street('premium'); passOut('A fall.'); dayNum++; inv.push({ id: 'newspaper', uses: 9 }); held = inv.length - 1; useHeldItem(); const read = msgText === 'Headline: ' + policy.notice.line; wakeT = 0; dayNum = policy.due; msgT = 0; stepPolicy(); return [read, msgText];
 }, r => assert.deepEqual(r, [true, 'Continuance: $150.00 for another week of Premium.']));

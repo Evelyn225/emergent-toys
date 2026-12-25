@@ -533,6 +533,7 @@ function streetSceneHeight(x, y) {
   return height;
 }
 function streetSceneBlocked(x,y,pad=.03,z=0) {
+  if(bernieBlocks(x,y,pad,z))return true; // (lodgings.js)
   const site=STREET_SCENES.moving;
   if(!site||Math.abs(x-site.x)>2||Math.abs(y-site.y)>2)return false;
   return STREET_SCENES.boxes.some(o=>streetSceneBoxActive(o)&&z<o.z1&&z+.17>o.z0&&architectureContains(o,x,y,pad));
@@ -15803,7 +15804,8 @@ function summonCar(model) {
   return [`Your ${name} rolls up at the curb.${towed}`, 'click'];
 }
 // the nearest apartment building to (x, y) that isn't yours already, within a few blocks: its cell index
-const homeRoomKind = kind => kind === 'home_island' ? 'islandhome' : kind === 'home_belle' ? 'bellehome' : kind === 'home_loft' ? 'loft' : 'home';
+const HOME_ROOM_KINDS = new Set(['home', 'loft', 'bellehome', 'islandhome', 'rentroom']); // (the last: rented-room.js)
+const homeRoomKind = kind => kind === 'home_room' ? 'rentroom' : kind === 'home_island' ? 'islandhome' : kind === 'home_belle' ? 'bellehome' : kind === 'home_loft' ? 'loft' : 'home';
 // World collision/roof queries run without the DOM-backed room definitions.
 // Keep the shared doorway measurements in this earlier, pure property layer.
 const HOME_FRENCH_DOOR = {wall:19,thickness:1,start:11,end:14,top:2.9};
@@ -15860,6 +15862,7 @@ function freeHomeNear(x, y, district = null) {
 // buying a car or a home (from buy()): x, y = where you are (the shop's door)
 function buyProperty(id, x, y) {
   const it = ITEMS[id];
+  if (id === 'home_room') return rentRoom(x, y); // (by the week: lodgings.js)
   if (it.kind === 'car') {
     if (!pay(it.price)) return [false, `${cap(it.name)} is ${fmt$(it.price)}. You can't afford it.`];
     const l = laneNear(x, y); spawnOwnedCar(id, l.x, l.y, l.hx, l.hy);
@@ -17750,6 +17753,186 @@ function orderWorkshopSupply(home,id) {
   if(result[0]) drugContacts.supplierOrders++;
   return result;
 }
+// ===== the rented room a new game starts in, and Bernie from 2B, who sits outside. The point of both is a reason to come
+// back, so neither may ever be a nuisance:
+// - Rent is taken by itself, once a week, and never your last few dollars. Short, it goes on the book. It stops at two
+//   weeks, nobody throws you out, and all that happens is the landlord has the telly until you've paid.
+// - Bernie never calls you over, stops you or gives you a deadline. She has something new to say once a day, she remembers
+//   what you've done, and now and then she leaves you something for the room.
+// Pure: lodgings-ui.js has the room, the rent book, her chair, and how a new game begins.
+const RENT = 40, RENT_WEEK = 7, RENT_KEEP = 15, RENT_MOST = 2, RENT_AHEAD = 4; // (RENT_KEEP: what's left in your pocket at the least; RENT_MOST: weeks you can owe; RENT_AHEAD: weeks you can be paid up)
+ITEMS.home_room = { name: 'rented room', price: RENT, kind: 'home' };
+STOCK_WORD.REALTY.unshift('home_room');
+const LANDLORD = 'Mr. Pell';
+
+const rentedRoom = () => owned.homes.find(h => h.kind === 'home_room') || null;
+const newRent = () => ({ due: dayNum + RENT_WEEK, owed: 0, telly: false });
+// telly: he has it. due: the day the next week's is taken
+function restoreRent(raw) {
+  const r = newRent(); if (!raw || typeof raw !== 'object') return r;
+  if (Number.isInteger(raw.due)) r.due = clamp(raw.due, dayNum - RENT_WEEK, dayNum + RENT_WEEK * (RENT_AHEAD + 1));
+  r.owed = clamp(Math.floor(+raw.owed || 0), 0, RENT * RENT_MOST); r.telly = raw.telly === true;
+  return r;
+}
+// what's to be read out, when there's a quiet moment ('' for nothing)
+let rentNote = '';
+const rentRow = (home, door) => ({ cell: home, kind: 'home_room', decor: [], fridge: [], pets: [], furnishings: { next: 1, parts: [] }, bathroomDoors: [false], door, rent: newRent() });
+// the street door of a building, by one of its cells: what a home's told its way in is, and where Bernie sits
+const lodgingDoor = cell => doors.find(d => d.sh === SHOP[cell]) || null;
+// taking the room (a REALTY office, or a new game): the first week's in the price
+function rentRoom(x, y, price = RENT) {
+  if (rentedRoom()) return [false, '"You\'ve got one of our rooms already."'];
+  const cell = freeHomeNear(x, y); if (cell < 0) return [false, '"Nothing to let round here right now."'];
+  if (!pay(price)) return [false, `The first week is ${fmt$(price)}. You can't afford it.`];
+  const d = lodgingDoor(cell), home = rentRow(cell, d && [d.x, d.y]); owned.homes.push(home);
+  return [true, `You take a room at ${SHOP[cell].word}. ${fmt$(RENT)} a week, and the first one's paid. (H on your map)`];
+}
+// here: you're stood in the room (he won't walk off with the telly, or bring it back, while you're looking)
+function settleRent(here = false) {
+  const home = rentedRoom(); if (!home) return;
+  const r = home.rent ||= newRent();
+  // (another player's clock can be weeks off your own: you're not charged for time you didn't live)
+  if (dayNum - r.due >= RENT_WEEK * RENT_MOST) r.due = dayNum;
+  if (r.due - dayNum > RENT_WEEK * (RENT_AHEAD + 1)) r.due = dayNum + RENT_WEEK;
+  while (dayNum >= r.due) {
+    r.due += RENT_WEEK;
+    const bill = r.owed + RENT;
+    if (money - bill >= RENT_KEEP && pay(bill)) { r.owed = 0; rentNote = `Rent: ${fmt$(bill)}, paid. That's you for another week.`; continue; }
+    if (bernie.warmth >= BERNIE_FRIEND && !bernie.covered) { bernie.covered = true; rentNote = `A note from ${LANDLORD}: "Bernie squared this week's rent. Don't make a habit of it."`; continue; }
+    r.owed = Math.min(bill, RENT * RENT_MOST);
+    if (r.owed < RENT * RENT_MOST) rentNote = `Rent's due, ${fmt$(r.owed)}. ${LANDLORD} has put it on the book. No rush.`;
+  }
+  if (here) return;
+  if (!r.telly && r.owed >= RENT * RENT_MOST) { r.telly = true; rentNote = `A note from ${LANDLORD}: "Two weeks. I have borrowed your telly. Pay at the rent book and it comes back."`; }
+  if (r.telly && !r.owed) r.telly = false;
+}
+function payRent() { // what you owe, or if that's nothing, a week ahead. -> [done, what to say]
+  const home = rentedRoom(); if (!home) return [false, 'You don\'t rent a room.'];
+  const r = home.rent ||= newRent();
+  if (r.owed) {
+    const some = Math.min(r.owed, Math.floor(money / RENT) * RENT); // (a week of it, if that's what you've got)
+    if (!some || !pay(some)) return [false, `You owe ${fmt$(r.owed)}. You haven't got a week's worth yet.`];
+    r.owed -= some; if (r.owed) return [true, `${fmt$(some)} off it. ${fmt$(r.owed)} to go.`];
+    return [true, r.telly ? 'All square. The telly will be back next time you come in.' : 'All square.'];
+  }
+  if (r.due - dayNum > RENT_WEEK * (RENT_AHEAD - 1)) return [false, 'That\'s as far ahead as he\'ll take.'];
+  if (!pay(RENT)) return [false, `A week is ${fmt$(RENT)}. You haven't got it yet.`];
+  r.due += RENT_WEEK; return [true, 'A week ahead. He almost smiled.'];
+}
+// moving out, once there's somewhere else to go. What you kept there goes to the closet, which all your homes share
+function leaveRentedRoom() {
+  const home = rentedRoom(), next = owned.homes.find(h => h !== home);
+  if (!home || !next) return [false, 'You\'ve nowhere else to sleep yet.'];
+  if (home.rent?.owed) return [false, `Settle the ${fmt$(home.rent.owed)} first.`];
+  const things = [...(home.decor || []), ...(home.fridge || [])].map(({ shelfPlacement, ...it }) => it);
+  for (const p of homeFurnishings(home).parts) things.push({ id: p.id, uses: 0, furnishing: { on: p.on, track: p.track, photo: p.photo } });
+  if (closet.length + things.length > HOME_STORE_SIZE) return [false, `Your closet needs room for ${things.length} more things first.`];
+  closet.push(...things);
+  next.pets ||= []; for (const p of home.pets || []) if (!next.pets.includes(p)) next.pets.push(p);
+  owned.homes.splice(owned.homes.indexOf(home), 1); rentNote = '';
+  return [true, things.length ? 'You hand back the key. Your things are in your closet at the new place.' : 'You hand back the key.'];
+}
+
+// ---- Bernie: she drove the el for thirty-one years, and now she sits
+// met: she knows you. day: the last day you talked. warmth: how well you're getting on. asked, coffee: the coffee she wanted, and the
+// last day you brought one. gifts: how many she's left you. told: what she's already brought up. covered: she's done your rent, the once
+const BERNIE_NEW = () => ({ met: false, day: -1, warmth: 0, asked: false, coffee: -1, gifts: 0, told: [], covered: false, since: dayNum, shot: null });
+const BERNIE_FRIEND = 8, BERNIE_FARE = 5;
+const bernie = BERNIE_NEW();
+const bernieReset = () => Object.assign(bernie, BERNIE_NEW());
+// where she sits: her back to the wall, a step along from the door, clear of whatever else is on the pavement. { x, y, nx, ny }: n is out into the street
+let bernieAt = { cell: -1, spot: null };
+function bernieSpotBy(d) {
+  const nx = -Math.sign(d.nx), ny = -Math.sign(d.ny), tx = -ny, ty = nx;
+  for (const o of [.18, -.18, .23, -.23, .3, -.3, .38, -.38]) {
+    const x = worldCoord(d.x + tx * o - nx * .062), y = worldCoord(d.y + ty * o - ny * .062), wall = u => map[idx(worldCoord(Math.floor(x - nx * .1 + tx * u)), worldCoord(Math.floor(y - ny * .1 + ty * u)))];
+    if (map[idx(Math.floor(x), Math.floor(y))] || !(wall(0) > .3 && wall(-.06) > .3 && wall(.06) > .3)) continue;
+    const by = (list, r) => (list[bi(Math.floor(x / 8), Math.floor(y / 8))] || []).some(q => Math.hypot(rel(q.x - x), rel(q.y - y)) < r);
+    if (by(doorsB, .12) || by(machinesB, .14) || by(benchesB, .14) || by(treesB, .08) || (solidsB[bi(Math.floor(x / 8), Math.floor(y / 8))] || []).some(q => Math.hypot(rel(q.x - x), rel(q.y - y)) < Math.hypot(q.hl, q.hw) + .06)) continue;
+    if (architectureBlocked(x, y) || landmarkBlocked(x, y)) continue;
+    const g = (u, v) => outdoorGroundHeight(worldCoord(x + tx * u + nx * v), worldCoord(y + ty * u + ny * v)), z = g(0, 0); // (level: not on somebody's front steps)
+    if ([[.05, 0], [-.05, 0], [.05, .04], [-.05, .04], [.05, -.03], [-.05, -.03]].some(([u, v]) => Math.abs(g(u, v) - z) > .002)) continue;
+    return { x, y, nx, ny };
+  }
+  return null;
+}
+function bernieSpot() {
+  const home = rentedRoom(); if (!home) return null;
+  if (bernieAt.cell !== home.cell) { const d = lodgingDoor(home.cell); bernieAt = { cell: home.cell, spot: d && bernieSpotBy(d) }; }
+  return bernieAt.spot;
+}
+const bernieBlocks = (x, y, pad = .03, z = 0) => { const s = owned.homes.length && z < .1 ? bernieSpot() : null; return !!s && Math.abs(x - s.x) < .028 + pad && Math.abs(y - s.y) < .028 + pad && bernieOut(); };
+// out in the morning and the early evening, and not in the wet
+const bernieOut = () => !!rentedRoom() && (tod >= 6.5 && tod < 12 || tod >= 16.5 && tod < 21) && rain < .3 && snow < .3 && !dream && !(bernie.shot != null && dayNum <= bernie.shot);
+// for the room, in the order she'd get round to it: how well she has to know you, what, where it goes, and how she puts it
+const BERNIE_GIFTS = [
+  { warmth: 2, id: 'f_plant', at: [4.7, 1.32, 0], line: '"I left you something in the corner by the telly. It only wants water. We should all be so easy."' },
+  { warmth: 5, id: 'f_clock', at: [3.05, 1.04, 0, 1.62], line: '"Hung a clock on that nail in your room. It was in my cab for eleven years. It runs a minute fast, so you won\'t."' },
+  { warmth: 9, id: 'f_lamp', at: [1.42, 5.47, 0], line: '"There\'s a lamp by your window now. I like to see a light on up there."' },
+];
+function bernieGift() { // -> what she says, or '' if there's nothing yet. A place that's taken (you've moved things about) and it's in your closet instead
+  const home = rentedRoom(), g = BERNIE_GIFTS[bernie.gifts]; if (!home || !g || bernie.warmth < g.warmth) return '';
+  const F = homeFurnishings(home), d = HOME_FURNITURE[g.id], [x, y, a, z = 0] = g.at;
+  const taken = F.parts.some(p => !HOME_FURNITURE[p.id].rug && !!HOME_FURNITURE[p.id].wall === !!d.wall && Math.hypot(p.x - x, p.y - y) < .7);
+  if (taken && closet.length >= HOME_STORE_SIZE) return '';
+  if (taken) closet.push({ id: g.id, uses: 0 }); else F.parts.push({ key: F.next++, id: g.id, x, y, a, z, on: true, track: 0, photo: 0 });
+  bernie.gifts++;
+  return taken ? `"I've put ${/^[aeiou]/.test(d.name) ? 'an' : 'a'} ${d.name} in your closet. Find a spot for it."` : g.line;
+}
+// something about you, once each: [key, is it so, what she says]
+const BERNIE_NOTICES = [
+  ['jail', () => bernie.met && noto.log.some(e => e.day >= bernie.since) && noto.level >= 25, '"I saw the paper. I\'m not asking. I\'m only saying I saw it."'],
+  ['owing', () => !!rentedRoom()?.rent?.telly, '"Saw Pell on the stairs with your telly. He\'ll bring it back. He can\'t work the remote."'],
+  ['moved', () => owned.homes.length > 1, '"So you bought a place. Good. Come and sit anyway, now and then."'],
+  ['car', () => owned.cars.length > 0, '"That your car? Thirty-one years I had a whole train. Never once found parking either."'],
+  ['pet', () => owned.homes.some(h => h.pets?.length), '"I heard paws up there. Pell says no pets. Pell says a lot of things."'],
+  ['courier', () => courierRecords.trips > 0, '"Somebody was running about on the roofs. Wouldn\'t know anything about that, would you."'],
+  ['fish', () => fishLog.caught > 0, '"You smell of the pier. That\'s not a complaint."'],
+  ['week', () => dayNum - bernie.since >= 7, '"A week you\'ve been here. The last one in 3C lasted four days."'],
+];
+const BERNIE_DAYS = {
+  Mon: '"Mondays I used to do the first train out. Six people and a dog. Always the same dog."', Tue: '"Nothing happens on a Tuesday. That\'s what they\'re for."',
+  Wed: '"If you go down the pier, go before noon. After that it\'s all elbows."', Thu: '"Sit in the front car, if you take the el. You see it all coming."',
+  Fri: '"The fish-off\'s on at the bait hut today. I came second once. We don\'t discuss it."', Sat: '"Fireworks tonight, nine o\'clock, off the pier. The roof here does fine, if your knees do."',
+  Sun: '"Sunday. The bells go at the cathedral and every dog on the street has an opinion."',
+};
+const bernieTomorrow = () => { const d = WEEKDAYS[mod(dayNum + 1, 7)], e = EVENTS.find(q => q[0] === d); return e?.[3] === 'fireworks' ? '"Fireworks tomorrow night, nine o\'clock, off the pier. First ones are free. So are the rest."' : e?.[3] === 'fishing-competition' ? '"Fish-off tomorrow at the bait hut. Bring a rod and low expectations."' : ''; };
+const BERNIE_AGAIN = ['She nods at the street, as if it had said something.', '"Go on. It won\'t explore itself."', '"Still here. So am I."', 'She tips the thermos at you.'];
+const bernieCoffee = () => inv.findIndex(it => (it.id === 'coffee' || it.id === 'latte') && it.uses > 0);
+// what E would say it does
+const berniePrompt = () => !bernie.met ? 'E: say hello' : bernieCoffee() >= 0 && bernie.coffee !== dayNum ? 'E: give Bernie the coffee' : 'E: talk to Bernie';
+// one press: { say, t, cafe } (cafe: show the way to one). where: the nearest one's name, if there is one
+function bernieTalk(random = Math.random) {
+  const out = (line, more = {}) => ({ say: line, t: clamp(line.length / 16, 3, 8), ...more });
+  const today = bernie.day === dayNum, cup = bernieCoffee(); bernie.day = dayNum;
+  if (bernie.shot != null) { bernie.shot = null; bernie.warmth = 1; return out('"Continuance. The premium plan, thirty-one years of union dues. Don\'t do that again."'); }
+  if (!bernie.met) { bernie.met = true; bernie.warmth = 1; bernie.since = dayNum; return out('"You\'ll be 3C. Bernie, 2B. I drove the el for thirty-one years. Now I sit."'); }
+  if (cup >= 0 && bernie.coffee !== dayNum) {
+    const first = bernie.coffee < 0; inv[cup].uses = 0; removeInventoryAt(cup); // (hers now, the cup and all)
+    bernie.coffee = dayNum; bernie.asked = true; bernie.warmth += 2;
+    return out(bernieGift() || (first ? '"Now that\'s a neighbour."' : '"You remembered. Sit, if you like. I don\'t talk much."'));
+  }
+  if (!bernie.asked) { bernie.asked = true; earn(BERNIE_FARE); return out(`"If you pass a cafe, bring me back a coffee? Here's ${fmt$(BERNIE_FARE)}. No hurry. I'm not going anywhere."`, { cafe: true }); }
+  if (today) { // you've had today's
+    const next = !bernie.told.includes('next' + dayNum) && bernieTomorrow();
+    if (next) { bernie.told = bernie.told.filter(k => !k.startsWith('next')); bernie.told.push('next' + dayNum); return out(next); }
+    if (bernie.coffee >= 0 && !bernie.told.includes('work')) { bernie.told.push('work'); return out('"Short of money? Any cafe or diner. Ask at the counter, they\'re always a pair of hands down."'); }
+    return out(BERNIE_AGAIN[Math.floor(random() * BERNIE_AGAIN.length)]);
+  }
+  bernie.warmth++;
+  const gift = bernieGift(); if (gift) return out(gift);
+  const n = BERNIE_NOTICES.find(([k, so]) => !bernie.told.includes(k) && so()); if (n) { bernie.told.push(n[0]); return out(n[2]); }
+  return out(BERNIE_DAYS[weekday()]);
+}
+
+// ---- the save: nothing at all if you've never met her
+const bernieSave = () => bernie.met ? { ...bernie, told: [...bernie.told] } : undefined;
+function bernieLoad(d) {
+  bernieReset(); rentNote = ''; if (!d || typeof d !== 'object' || d.met !== true) return;
+  const day = (v, or) => Number.isInteger(v) ? v : or;
+  Object.assign(bernie, { met: true, asked: d.asked === true, covered: d.covered === true, day: day(d.day, -1), coffee: day(d.coffee, -1), since: day(d.since, dayNum), shot: day(d.shot, null),
+    warmth: clamp(Math.floor(+d.warmth || 0), 0, 9999), gifts: clamp(Math.floor(+d.gifts || 0), 0, BERNIE_GIFTS.length), told: (Array.isArray(d.told) ? d.told : []).filter(k => typeof k === 'string' && k.length < 20).slice(0, 40) });
+}
 // Content identities are assigned before any layout relocation. Keep these IDs when moving a lot;
 // its current grid cell is an address into the runtime map, not its save identity.
 let CITY_LAYOUT_ID = 'coastal-v1';
@@ -18514,7 +18697,7 @@ const netCode = s => netClean(s, NET_CODE_MAX).toLowerCase().replace(/[^a-z0-9-]
 function netRoomKey(m = mode, r = room) {
   if (m !== 'room' || !r) return 'out';
   if (r.extra || r.floorNo % 1) return 'extra:' + (net.selfId || '') + (r.extra ? ':in' : ''); // (extra-floor-ui.js: nobody else's)
-  if (r.cell && ['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
+  if (r.cell && HOME_ROOM_KINDS.has(r.kind)) return r.kind + ':' + (net.on ? (r.guestOf || net.selfId) + ':' : '') + Math.floor(r.cell[0]) + ',' + Math.floor(r.cell[1]); // (a home: by its cell, so its owner and a guest in by the same door are in the same place)
   if (r.kind === 'lift') return 'lift:' + (r.car?.key || net.selfId || ''); // (the building's car, or one that's only yours: net-lift.js)
   if (r.kind === 'station') return 'station:' + r.st;
   if (r.kind === 'train') return 'train:' + r.st + ':' + (r.netBoard ??= Math.floor((dayNum * 24 + tod) * 20 / 45)); // (a carriage has no street door: the station it left and the shared 45-second arrival cycle)
@@ -23373,6 +23556,7 @@ function citySpritesDraw() {
   drawLandmarks();
   drawPavilions();
   drawStreetScenes();
+  drawBernieChair(); // (lodgings-ui.js)
   drawQuietPlaces();
   drawCoastLife();
   drawHomeBalconies();
@@ -27768,7 +27952,7 @@ function realtyWall(i, u, uStep, z, d, mx, my, L) {
 const HOME_SHELF_CAPACITY = 48;
 function homeRecord(r = room) {
   if (r && r.guestHome) return r.guestHome; // (a friend's place you're visiting: their copy, net.js)
-  if (!r || !r.cell || !['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return null;
+  if (!r || !r.cell || !HOME_ROOM_KINDS.has(r.kind)) return null;
   const cell = idx(Math.floor(r.cell[0]), Math.floor(r.cell[1]));
   return owned.homes.find(h => h.cell === cell || SHOP[cell] && SHOP[h.cell] === SHOP[cell]) || null;
 }
@@ -28083,7 +28267,7 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (c === 'W' && D.wc) { // the bathroom's wall seen from outside: the room's own walls (or a plain one), the WC sign by the doorway
     const [sx, sy, su] = D.wc.sign; // (u runs whichever way reads left to right, so it's negative from some sides)
     if (mx === sx && my === sy && wallText(i, u, uStep, z, d, 'WC', Math.sign(u) * su, 1.95, 0.22, 0.3, C(CYAN, 15), C(BLUE, 3))) return;
-    if (D.home) {
+    if (D.home && !D.ownWalls) {
       BG[i] = C(WHITE, 3 + L * 0.3);
       return set(i, wcFaceInside(mx, my, side) && (fract(u * 3) < 0.08 || fract(z * 3) < 0.08) ? '+' : !D.builtSkirting && z < 0.12 ? '=' : ' ', C(GRAY, L * 0.6));
     }
@@ -37104,22 +37288,23 @@ let firstSteps = null; // { at: which one, x, y, a: where you were when it came 
 const FIRST_STEPS = [
   { text: () => CONTROLLER.active ? 'Left stick to walk, right stick to look around.' : TOUCH ? 'Left thumb to walk, drag on the right to look around.' : 'W A S D to walk, move the mouse to look around. Click the city if the mouse does nothing.',
     done: s => mapDistance({ x: px, y: py }, s) > 2.5 },
-  { text: () => `Walk up to a door, a person or a parked car: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.`,
-    done: s => mode !== 'walk' || panelOpen() || s.used },
+  { text: s => s.home ? `This is your room, and the rent's paid for the week. The way out is the blue door: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.` : `Walk up to a door, a person or a parked car: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.`,
+    done: s => s.home ? mode === 'walk' : mode !== 'walk' || panelOpen() || s.used },
   { text: () => `Open the map (${CONTROLLER.active ? 'View' : TOUCH ? 'Map' : 'M'}) and pick somewhere under "Things to do". Set a waypoint and follow it.`,
     done: () => bigMapOpen() || !!mapWaypoint },
   { text: () => `Make some money or spend some: play an arcade cabinet, or work a shift at the counter of a diner, bar or shop${TOUCH ? '' : CONTROLLER.active ? ' (Y for actions)' : ' (J)'}.`,
     done: () => !!game },
 ];
 const firstStepsOn = () => !!firstSteps && settings.help && !freecam;
-const firstStepText = () => `FIRST STEPS ${firstSteps.at + 1}/${FIRST_STEPS.length}: ${FIRST_STEPS[firstSteps.at].text()}`;
-function firstStepsAgain() { firstSteps = { at: 0, x: px, y: py }; }
+const firstStepText = () => `FIRST STEPS ${firstSteps.at + 1}/${FIRST_STEPS.length}: ${FIRST_STEPS[firstSteps.at].text(firstSteps)}`;
+const firstStepAt = at => ({ at, x: px, y: py, home: mode === 'room' && room?.kind === 'rentroom' }); // (home: it came up in the room you start out in, rented-room.js)
+function firstStepsAgain() { firstSteps = firstStepAt(0); }
 const firstStepsSave = () => firstSteps ? firstSteps.at : -1;
-function firstStepsLoad(at) { firstSteps = Number.isInteger(at) && at >= 0 && at < FIRST_STEPS.length ? { at, x: px, y: py } : null; }
+function firstStepsLoad(at) { firstSteps = Number.isInteger(at) && at >= 0 && at < FIRST_STEPS.length ? firstStepAt(at) : null; }
 function stepFirstSteps() {
   if (!firstSteps || !FIRST_STEPS[firstSteps.at].done(firstSteps)) return;
   const at = firstSteps.at + 1;
-  if (at < FIRST_STEPS.length) { firstSteps = { at, x: px, y: py }; return; }
+  if (at < FIRST_STEPS.length) { firstSteps = firstStepAt(at); return; }
   firstSteps = null; say('That\'s the basics. Everything else is under Controls in the pause menu.', 5);
 }
 // a readout over the view: its letters stay out of the fog (the street behind them doesn't)
@@ -37244,6 +37429,7 @@ const homeSpot = () => {
   const s=room.def.spots;if(!s||room.extra)return null;let best=null,bd=1.3;
   for(const k in s) {
     if(room.guestHome&&!['tv','terrace','stove','workshop'].includes(k))continue; // (a friend's place: their bed, closet and kitchen aren't yours to use, net.js)
+    if(k==='tv'&&room.kind==='rentroom'&&!room.props.some(p=>p.telly))continue; // (the landlord has it: lodgings.js)
     let d=Math.hypot(px-s[k][0],py-s[k][1]);
     if(k==='bed' && room.def.bedBounds) {
       const [x,y,hx,hy]=room.def.bedBounds;
@@ -37264,9 +37450,11 @@ function promptText() {
   if (houseDoorBusy()) return '';
   const homeDoor = houseDoorPrompt(); if (homeDoor) return homeDoor; // (house-door.js)
   const emergency=emergencyPrompt();if(emergency)return emergency;
+  if(bernieNear(BERNIE_FACING))return berniePrompt(); // (lodgings-ui.js)
   const focused=focusedInteractionPrompt();if(focused)return focused;
   const islandPrompt=islandBuildingPrompt();if(islandPrompt)return islandPrompt;
   const scenePrompt=streetScenePrompt();if(scenePrompt)return scenePrompt;
+  if(bernieNear())return berniePrompt(); // (lodgings-ui.js)
   if (mode === 'walk' && elStairGround(px, py) > EL_TREAD) return ''; // (up the el stairs: nothing at street level is in reach)
   const deliveryPrompt=courierPrompt();if(deliveryPrompt)return deliveryPrompt;
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
@@ -37287,7 +37475,7 @@ function promptText() {
     if (room.kind === 'lift') return liftCarPrompt();
     if (room.floorNo && !nearElevator()) return landingPrompt();
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) return 'E: up the stairs to the lamp room';
-    if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
+    if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', rent: 'E: the rent book', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? 'E: back down the stairs' : '';
     if (!pee && looNear()) return 'P: use the toilet';
     if (room.kind === 'grandhotel') { const m = grandHotelPrompt(); if (m) return m; }
@@ -38165,9 +38353,11 @@ function interact() {
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if (houseDoorUse()) return; // (house-door.js)
   if(emergencyUse())return;
+  if (bernieUse(BERNIE_FACING)) return; // (lodgings-ui.js)
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
   if (streetSceneUse()) return;
+  if (bernieUse()) return; // (lodgings-ui.js)
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
   if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
@@ -38186,6 +38376,7 @@ function interact() {
       if (hs === 'bed') { sleep = { t: 0, home: true }; return say('You crawl into your own bed.', 3); }
       if (hs === 'closet') return openStorage(closet, 'your closet', 'Your closet', '120 spaces. Shared between your apartments; equipment and batches fit too.', null, HOME_STORE_SIZE);
       if (hs === 'workshop') return openWorkshop();
+      if (hs === 'rent') return openRentBook(); // (lodgings-ui.js)
       if (hs === 'terrace') { room.ret = [...FERN_HOUSE.terrace, 0];return leaveRoom(); }
       if(hs==='shelf')return say('Look at a shelf to place an item.',3);
       if (hs === 'stove') { home.fridge ||= []; return openCooking('stove', room.guestHome ? null : home.fridge); }
@@ -38466,7 +38657,7 @@ function leaveRoom() {
       near(...b.door, rx, ry) < near(...best.door, rx, ry) ? b : best);
     [px, py] = hospital.door; a = -Math.PI / 2;
   }
-  else { [px, py, a] = room.ret; a += Math.PI; }
+  else { [px, py, a] = room.ret; a += Math.PI; if (room.kind === 'rentroom' && !room.guestHome) bernieGlance(); } // (lodgings-ui.js)
   room = null; mode = 'walk';
   transitSync();
   hotelAlarm = null; // Leaving the building before the deadline cancels its untriggered alarm.
@@ -44532,7 +44723,7 @@ function mapDirectory() {
   for(const h of owned.homes) {
     const point=h.door||buyerDoor(h)||[h.cell%N+.5,Math.floor(h.cell/N)+.5];
     add({id:cityHomeId(h),name:`Your ${ITEMS[h.kind].name}`,x:point[0],y:point[1],category:'homes',kind:'home',home:h,
-      description:h.kind==='home_island'?'Your island house: workshop, sea-view terrace, bed and shared 120-item closet.':'Your apartment: workshop, bed and a shared 120-item closet.',status:'Owned'});
+      description:h.kind==='home_island'?'Your island house: workshop, sea-view terrace, bed and shared 120-item closet.':h.kind==='home_room'?`Your room, ${fmt$(RENT)} a week: a bed, a cooker and a shared 120-item closet.`:'Your apartment: workshop, bed and a shared 120-item closet.',status:h.kind==='home_room'?'Rented':'Owned'});
   }
   const fernListing=out.find(p=>p.name==='Fern House');
   if(fernListing&&owned.homes.some(h=>h.kind==='home_island')) {
@@ -45769,7 +45960,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl].some(el => el && el.style.display === 'flex');
+const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl].some(el => el && el.style.display === 'flex');
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -45860,6 +46051,7 @@ function panelKey(e) {
   if (garagePanelKey(e)) return true; // (the garage: garage-ui.js)
   if (houseDoorPanelKey(e)) return true; // (which home: house-door.js)
   if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
+  if (rentPanelKey(e)) return true; // (the rent book: lodgings-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
@@ -67023,7 +67215,7 @@ function refreshFurnishedRoom() {
 }
 
 function updateHomeLights() {
-  CEIL_LIT_T = NaN; // (the ceiling lamps follow the switches)
+  CEIL_LIT_T = RENTED_LIT.t = NaN; // (the ceiling lamps follow the switches, and the rented room's walls: rented-room.js)
   if(mode!=='room'||!homeRecord(room))return;
   const home=homeRecord(room),lights=(room.def.lamps||[]).map((p,k)=>home.lights?.['fixed'+k]!==false);
   for(const p of homeFurnishings(home).parts)if(p.id==='f_lamp')lights.push(p.on);
@@ -69728,7 +69920,7 @@ function movingShade(o,i,t,L) {
   if(top)paintSettledSnow(i,o.x+HIT.u*o.c-HIT.v*o.s,o.y+HIT.u*o.s+HIT.v*o.c,L,.75,0,z);
   return true;
 }
-const SCENE_ACTORS={mover:{},neighbor:{},artist:{}};
+const SCENE_ACTORS={mover:{},neighbor:{},artist:{},bernie:{}}; // (bernie: lodgings-ui.js)
 function streetSceneTargets() {
   const out=[],m=STREET_SCENES.moving,c=STREET_SCENES.chalk;
   const add=(key,active,p,h,hx,hy,pose)=>{
@@ -69742,6 +69934,7 @@ function streetSceneTargets() {
     add('neighbor',movingPhase()==='loading',scenePoint(m,-.35,.18),.17,m.nx,m.ny,'fold');
   }
   if(c)add('artist',tod>=9&&tod<17&&rain<.2&&snow<.2&&snowCover<.15&&chalkWash()<.65,{x:c.x+.6,y:c.y+.55},.17,-.6,-.8,fract(T*.12)<.8?'crouch':'stand');
+  bernieActor(add);
   return out;
 }
 function drawStreetScenes() {
@@ -70239,6 +70432,325 @@ function drawQuietPlaces(){
 }
 let quietGardenerLook=null;
 buildQuietPlaces();
+// ===== the room you start out renting (lodgings.js has the rent): one window, a bed under somebody else's string lights,
+// boxes you haven't opened, and a table with the rent book on it. Solid colour throughout, like the other fitted rooms.
+// Two moods, on one switch: the ceiling light, or with that off (or after dark) the small lamps, which do the walls more
+// good than the ceiling light ever did.
+const RENTED = { w: 9, h: 9, pendant: [4.1, 4.6], bedside: [1.36, 2.6], table: [1.72, 6.35], rug: [4.15, 5, 1.6, 1.15], stain: [6.6, 6.2], string: { x0: 1.08, x1: 4.92, z: 2.42, sag: .17, hooks: 4 } };
+const rentedPlan = () => {
+  const extra = {}, wc = { x0: 6, y0: 1, x1: 8, y1: 3, sign: [-9, -9, 0] };
+  for (let y = 1; y <= wc.y1; y++) extra[`5,${y}`] = 'W';
+  for (let x = 5; x <= 7; x++) extra[`${x},${wc.y1}`] = 'W';
+  extra[`${wc.x0},${wc.y1}`] = '.'; extra['4,8'] = extra['5,8'] = 'D';
+  const home = { bed: [2.2, 1.66], closet: [7.68, 4.65], sofa: [2.5, 6.37], tv: [4.6, 2.16], shelf: [1.2, 7.4], fridge: [7.62, 5.64], pet: [1.45, 3.35], dining: RENTED.table };
+  return { home, wc, balcony: null, frenchDoor: null, tier: 0, homePassages: [], shelfAxis: [0, 1], bedBounds: [home.bed[0], home.bed[1], 1.02, .56],
+    windows: [{ face: 'west', center: 4.35, half: 1.15, bottom: .95, top: 2.5 }], lamps: [RENTED.pendant],
+    grid: boxRoom(RENTED.w, RENTED.h, extra, false), entry: [5, 7.35, -Math.PI / 2] };
+};
+// ---- light: how much each lamp adds to a spot on a wall, the floor or the ceiling, in palette levels
+// what's switched on, looked up once a frame: the ceiling light, the small ones (the bedside lamp and the string lights: after
+// dark, or whenever the big one's off), and any floor lamps you've put in
+const RENTED_LIT = { t: NaN, room: null, day: 0, big: true, small: false, lamps: [] };
+function rentedLit() {
+  const lit = RENTED_LIT; if (lit.t === T && lit.room === room && lit.day === day) return lit;
+  const home = homeRecord(room); lit.t = T; lit.room = room; lit.day = day; lit.big = home?.lights?.fixed0 !== false; lit.small = day < .45 || !lit.big;
+  lit.lamps = home && lit.small ? homeFurnishings(home).parts.filter(p => p.id === 'f_lamp' && p.on) : [];
+  return lit;
+}
+const rentedSmallOn = () => rentedLit().small;
+function rentedGlow(x, y, z) {
+  const lit = rentedLit(); let k = 0;
+  if (lit.big) k += 3.4 / (1 + .26 * ((x - RENTED.pendant[0]) ** 2 + (y - RENTED.pendant[1]) ** 2 + (z - 2.2) ** 2));
+  if (lit.small) {
+    k += 5.5 / (1 + 1.5 * ((x - RENTED.bedside[0]) ** 2 + (y - RENTED.bedside[1]) ** 2 + (z - 1) ** 2));
+    if (y < 3.4) { const s = RENTED.string, ex = Math.max(0, s.x0 - x, x - s.x1); k += 3.2 / (1 + 1.6 * (ex * ex + (y - 1) ** 2 + (z - 2.35) ** 2)); }
+    for (const p of lit.lamps) k += 4.5 / (1 + 1.3 * ((x - p.x) ** 2 + (y - p.y) ** 2 + (z - 1.5) ** 2));
+  }
+  return k;
+}
+const rentedLift = (i, k) => { BG[i] = BG[i] & 240 | clamp((BG[i] & 15) + k | 0, 0, 15); };
+// the sun through the window, on the floor: a leaning patch of it, the glazing bars across it
+function rentedSun(x, y) {
+  if (day < .5 || rain > .2) return 0;
+  const lean = (tod - 13) * .09, u = x - 1.35, v = y - 4.35 - lean * u;
+  if (u < 0 || u > 2.3 || Math.abs(v) > 1.05) return 0;
+  return Math.abs(v) < .05 || Math.abs(u - 1.45) < .05 ? .4 : 2.4 * (day - .5) * 2 * (1 - u * .16);
+}
+
+// ---- walls: striped paper over dusty blue boards, paler where somebody's picture was
+const RENTED_POSTER = { x: 2.75, z: 1.72, w: .42, h: .56 };
+function rentedPoster(i, du, dz, L) { // the pier at sundown, taped up by its corners
+  const { w, h } = RENTED_POSTER, ex = w - Math.abs(du), ez = h - Math.abs(dz);
+  if (ex < .1 && ez < .1 && ex + ez < .13) return solidCell(i, STONE, 7 + L * .3); // tape
+  if (Math.min(ex, ez) < .035) return solidCell(i, STONE, 5 + L * .3);
+  const sea = -.14, r = Math.hypot(du - .08, dz - .02);
+  if (dz < sea) return Math.abs(du - .08) < .1 + (sea - dz) * .3 && fract(dz * 14) < .5 ? solidCell(i, YEL, 9) : solidCell(i, BLUE, 3.4 + (sea - dz) * 3);
+  if (dz < sea + .07 && du < -.02 && (dz > sea + .045 || fract(du * 11) < .35)) return solidCell(i, GRAY, 1); // the pier
+  if (Math.hypot(du + .2, dz - sea - .15) < .1 && Math.hypot(du + .2, dz - sea - .15) > .065) return solidCell(i, GRAY, 1); // its wheel
+  if (r < .17) return solidCell(i, YEL, 13);
+  return dz > .28 ? solidCell(i, MAG, 3.4) : dz > .1 ? solidCell(i, RED, 6) : solidCell(i, ORANGE, 9);
+}
+function rentedWall(i, u, uStep, z, d, mx, my, L) {
+  const def = room.def, au = Math.abs(u), face = mx === 0 ? 'west' : my === 0 ? 'north' : mx === room.W - 1 ? 'east' : my === room.H - 1 ? 'south' : null;
+  for (const win of def.windows) if (face === win.face && Math.abs(au - win.center) < win.half && z > win.bottom && z < win.top) return homeWall(i, u, uStep, z, d, mx, my, L);
+  const flat = face === 'north' || face === 'south' || !face && (py < my || py > my + 1) && !(px < mx || px > mx + 1), fp = Math.max(uStep, d / projY);
+  const x = flat ? au : px < mx + .5 ? mx : mx + 1, y = flat ? py < my + .5 ? my : my + 1 : au, glow = rentedGlow(x, y, z);
+  if (z > .94 && z < 1) return solidCell(i, STONE, 4.4 + L * .3 + glow * .6); // the rail
+  if (z <= .94) { // tongue and groove, painted blue about four tenants ago
+    return solidCell(i, WET, 2.6 + L * .3 + glow * .55 - coveGroove(au, .16, .014, fp) * 1.6);
+  }
+  if (face === 'south') { const du = au - RENTED_POSTER.x, dz = z - RENTED_POSTER.z; if (Math.abs(du) < RENTED_POSTER.w && Math.abs(dz) < RENTED_POSTER.h) return rentedPoster(i, du, dz, L); }
+  let k = 3.7 + L * .3 + glow;
+  if (fp < .22) k += fract(au / .44) < .5 ? .55 : -.35; // a broad stripe
+  if (face === 'north' && Math.abs(au - 3.05) < .36 && Math.abs(z - 1.62) < .27) { // where a picture hung for years
+    if (Math.hypot(au - 3.05, z - 1.8) < Math.max(.014, fp * .6)) return solidCell(i, GRAY, 2);
+    k += 1.7;
+  }
+  if (z > 2.62) k -= (z - 2.62) * 1.6; // grubbier towards the top
+  return solidCell(i, STONE, k);
+}
+// ---- floor: the boards, a braided rag rug, a doormat, the sun
+const RENTED_BRAID = [[BRICK, 4], [STONE, 4.6], [WET, 4], [RED, 3.2], [STONE, 4.2], [GREEN, 2.6], [WARM, 4.6], [BLUE, 3]];
+ROOM_FLOORS.rented = (i, f, wx, wy, r, x, L) => {
+  const fp = homeBalconyPavingFootprint(ZB[i], eye), [cx, cy, rx, ry] = RENTED.rug, e = Math.hypot((wx - cx) / rx, (wy - cy) / ry), glow = rentedGlow(wx, wy, 0) + rentedSun(wx, wy);
+  if (e < 1) {
+    const at = (1 - e) * 8.6, n = Math.floor(at), [col, k] = RENTED_BRAID[clamp(n, 0, 7)], fine = 1 - smooth(clamp((fp - .01) / .03, 0, 1));
+    const plait = fine ? Math.sin(Math.atan2((wy - cy) / ry, (wx - cx) / rx) * 58 * e + n * 2) * .5 * fine : 0;
+    return solidCell(i, col, k + L * .18 + plait + glow * .7 - coveGroove(at, 1, .12, fp * 6) * .8);
+  }
+  if (Math.abs(wx - 5) < .5 && wy > 7.25 && wy < 7.8) return solidCell(i, GREEN, 1.4 + L * .12 + (fp < .04 ? hash(Math.floor(wx * 30), Math.floor(wy * 30), 51) * 1.2 : .6));
+  homeFloorWood(i, wx, wy, L, fp, 0); rentedLift(i, 1 + glow * .8);
+  if (rentedSun(wx, wy) > 1) BG[i] = C(WARM, (BG[i] & 15) * .8); // (the sun warms the wood)
+  return true;
+};
+ROOM_CEILS.rented = (i, r, x, wx, wy) => { // a tide mark over the kitchen, from whoever is upstairs
+  const [sx, sy] = RENTED.stain, q = Math.atan2(wy - sy, wx - sx), e = Math.hypot(wx - sx, (wy - sy) * 1.2) / (.72 + .12 * Math.sin(q * 3 + 1) + .07 * Math.sin(q * 7));
+  let k = 2.4 + 2 * room.def.light + rentedGlow(wx, wy, 3) * .8;
+  if (e < 1) k -= e > .86 ? 1.6 : .55;
+  return solidCell(i, STONE, k);
+};
+
+// ---- what's in it
+const rentedCloth = (base, k) => (i, t, L) => solidCell(i, base, k + L * .32 * coveLight(HIT.nx, HIT.ny, HIT.nz));
+const RENTED_QUILT = [[RED, 4], [STONE, 5], [WET, 4.6], [WARM, 5], [GREEN, 3], [STONE, 4.4], [MAG, 2.8], [BLUE, 3.4]];
+// an iron bedstead, its head to the west wall, and a patchwork quilt that's been got out from under in a hurry
+function RENTED_BED(x, y) {
+  const model = ROOM_MODEL(x, y, (vx, vy) => {
+    const iron = bareRound(GRAY, 1.3), sheet = rentedCloth(STONE, 4.2);
+    for (const [u, top] of [[-1, 1.16], [1, .8]]) {
+      for (const v of [-.5, .5]) { bareRod(vx, vy, [u, v, 0], [u, v, top], .026, iron); bareTurned(vx, vy, u, v, top, [[0, 0], [0, .03], [.03, .045], [.06, .03], [.075, 0]], bareRound(YEL, 5)); }
+      for (const z of [top - .06, .34]) bareRod(vx, vy, [u, -.5, z], [u, .5, z], .018, iron);
+      for (const v of [-.3, -.1, .1, .3]) bareRod(vx, vy, [u, v, .34], [u, v, top - .06], .012, iron);
+    }
+    coveRound(vx, vy, 1, 0, .96, .46, .3, .52, .06, sheet);
+    coveRound(vx - .7, vy + .02, .996, .087, .2, .36, .5, .66, .07, sheet); // the pillow
+    coveRound(vx + .24, vy + .01, 1, 0, .75, .49, .3, .57, .05, (i, t, L) => { // the quilt, over the sides
+      const v = HIT.nz > .5 ? HIT.v : HIT.v + (HIT.v > 0 ? 1 : -1) * (.57 - HIT.w), a = Math.floor((HIT.u + 5) / .19), b = Math.floor((v + 5) / .19), [col, k] = RENTED_QUILT[Math.floor(hash(a, b, 912) * 8)], fp = t / projX;
+      return solidCell(i, col, k + L * .3 * coveLight(HIT.nx, HIT.ny, HIT.nz) - Math.max(coveGroove(HIT.u + 5, .19, .012, fp), coveGroove(v + 5, .19, .012, fp)) * 1.2);
+    });
+    coveRound(vx - .4, vy - .06, .985, .17, .15, .47, .54, .7, .075, (i, t, L) => solidCell(i, WET, 3.4 + L * .32 * coveLight(HIT.nx, HIT.ny, HIT.nz) + Math.sin(HIT.v * 21 + HIT.u * 9) * .4)); // thrown back: the lining
+  });
+  return { ...model, furniture: 'bed', radius: 1.2, box: boxAt(x, y, 0, -1, .53, 1.02, 0, .66) }; // (along the bed is v, as FURNITURE_BED has it)
+}
+const RENTED_NIGHTSTAND = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // a stool with a lamp, a book and a glass of water
+  for (const u of [-.13, .13]) for (const v of [-.13, .13]) bareBlock(vx, vy, u, v, .018, .018, 0, .5, bareBox(BRICK, 2));
+  coveRound(vx, vy, 1, 0, .2, .2, .5, .54, .015, 'wood', 5);
+  const on = rentedSmallOn(), z = .54;
+  bareTurned(vx, vy, -.05, -.04, z, [[0, 0], [0, .06], [.05, .075], [.13, .05], [.17, .02], [.2, .018], [.2, 0]], bareRound(WET, 4));
+  bareTurned(vx, vy, -.05, -.04, z + .16, [[0, .075], [0, .13], [.2, .085], [.2, .05], [0, .075]], (i, t, L) => solidCell(i, on ? WARM : STONE, on ? 13 - Math.abs(HIT.w - z - .24) * 14 : 4 + L * .35 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
+  coveRound(vx + .1, vy + .08, .92, .39, .055, .08, z, z + .025, .006, rentedCloth(RED, 3.4));
+}), box: boxAt(x, y, 1, 0, .2, .2, 0, .55) });
+function RENTED_STRING() { // two or three hooks, and little bulbs all the way along
+  const s = RENTED.string, mid = (s.x0 + s.x1) / 2, span = (s.x1 - s.x0) / s.hooks, n = 5, pts = [];
+  for (let k = 0; k <= s.hooks * n; k++) { const f = k / n % 1; pts.push([s.x0 + k * span / n - mid, .05, s.z - s.sag * 4 * f * (1 - f)]); }
+  return { ...ROOM_MODEL(mid, 1, (vx, vy) => {
+    const flex = bareRound(GREEN, 1.2), on = rentedSmallOn();
+    if (Math.hypot(vx, vy) < 3) for (let k = 1; k < pts.length; k++) bareRod(vx, vy, pts[k - 1], pts[k], .006, flex);
+    for (let k = 0; k < pts.length; k++) { const [u, v, z] = pts[k]; bareTurned(vx, vy, u, v, z - .06, [[0, 0], [.02, .034], [.05, .036], [.07, .014], [.075, 0]], (i, t, L) => solidCell(i, on ? k % 4 === 2 ? ORANGE : WARM : STONE, on ? 14.5 : 5)); }
+  }), radius: 2.6 };
+}
+function RENTED_WINDOW(win) { // curtains, a radiator that's always on, and a sill with a jar on it
+  return { ...ROOM_MODEL(1, win.center, (vx, vy) => {
+    const H = win.half;
+    for (const side of [-1, 1]) bareBlock(vx, vy, .13, side * (H + .02), .035, .23, .62, 2.62, (i, t, L) => solidCell(i, YEL, 3.6 + L * .22 + Math.sin(HIT.v * 52 + Math.sin(HIT.w * 3)) * .95 + (2.62 - HIT.w) * -.25));
+    bareRod(vx, vy, [.13, -H - .32, 2.64], [.13, H + .32, 2.64], .016, bareRound(BRICK, 3));
+    for (let k = 0; k < 11; k++) coveRound(vx + .1, vy - .5 + k * .1, 1, 0, .055, .044, .12, .74, .03, (i, t, L) => solidCell(i, STONE, HIT.nz > .6 ? 5 : 1.6 + L * .22 + 2.6 * (1 - Math.abs(HIT.v) / .044)));
+    bareRod(vx, vy, [.1, -.62, .2], [.1, -.62, 0], .014, bareRound(GRAY, 3)); bareRod(vx, vy, [.1, -.62, .2], [.1, -.5, .2], .014, bareRound(GRAY, 3));
+    bareTurned(vx, vy, .1, .62, .95, [[0, 0], [0, .05], [.1, .05], [.12, .035], [.12, 0]], bareRound(CYAN, 3)); // a jar, two stalks in it
+    for (const [u, v, col] of [[.02, .05, RED], [-.03, -.04, YEL]]) { bareRod(vx, vy, [.1, .62, 1], [.1 + u, .62 + v, 1.26], .006, bareRound(GREEN, 4)); bareTurned(vx, vy, .1 + u, .62 + v, 1.24, [[0, 0], [.02, .035], [.05, .03], [.06, 0]], bareRound(col, 6)); }
+  }), radius: 1.5, box: boxAt(1.09, win.center, 1, 0, .09, .58, 0, .75) };
+}
+const RENT_BOOK = { col: RED };
+const RENTED_TABLE = (x, y) => [{ ...ROOM_MODEL(x, y, (vx, vy) => {
+  drawFurnitureTable(vx, vy, .42, .52, .76);
+  coveRound(vx + .1, vy + .06, .97, -.24, .105, .15, .76, .785, .006, (i, t, L) => solidCell(i, HIT.nz > .5 && Math.abs(HIT.u) < .06 && Math.abs(HIT.v + .03) < .035 ? STONE : RENT_BOOK.col, 3.6 + L * .32)); // the rent book, its label
+  bareRod(vx, vy, [.03, .22, .79], [.13, .24, .79], .007, bareRound(YEL, 6)); // a pencil
+  bareTurned(vx, vy, -.18, -.24, .76, [[0, 0], [0, .042], [.095, .045], [.095, .036], [.03, .032], [.03, 0]], bareRound(WET, 5)); // yesterday's mug
+}), rentBook: true, box: boxAt(x, y, 1, 0, .42, .52, 0, .8) }, ...homeChair(x + .78, y + .02, -1, 0, BRICK)];
+const RENTED_CRATE = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // the telly's stand
+  bareBlock(vx, vy, 0, 0, .25, .5, .02, .5, (i, t, L) => {
+    const gap = HIT.face < 5 ? coveGroove(HIT.w, .16, .02, t / projX) : 0, hole = HIT.face === 2 && Math.abs(HIT.v) < .1 && Math.abs(HIT.w - .39) < .025;
+    return hole ? solidCell(i, GRAY, .6) : solidCell(i, SKIN, (3 + L * .3 + (HIT.face < 5 ? hash(Math.floor(HIT.w / .16), 3, 8) * .9 : 0)) * shadeFace(HIT.face) - gap * 1.6);
+  });
+}), box: boxAt(x, y, 1, 0, .25, .5, 0, .5) });
+const RENTED_BOXES = [[2.35, 7.6, .29, .23, 0, .42, .04, 'BOOKS'], [3.08, 7.5, .27, .25, 0, .36, -.1, 'MISC'], [2.4, 7.64, .22, .19, .42, .72, .12, '']]; // x, y, half width, half depth, bottom, top, turn, written on it
+const RENTED_BOX = ([x, y, hl, hw, z0, z1, turn, word]) => {
+  const c = Math.cos(turn), s = Math.sin(turn);
+  return { ...ROOM_MODEL(x, y, (vx, vy) => {
+    drawBox(boxAt(vx, vy, c, s, hl, hw, z0, z1), (i, t, L) => {
+      const k = (3.6 + L * .32) * shadeFace(HIT.face);
+      if (HIT.face === 4 && word && hotelFittingText(i, -HIT.u, HIT.w, t, word, 0, (z0 + z1) / 2, .085, .12, C(GRAY, 1), C(SKIN, k))) return true;
+      const tape = HIT.face === 5 ? Math.abs(HIT.v) < .028 : HIT.face < 3 && Math.abs(HIT.v) < .028 && HIT.w > z1 - .1;
+      return solidCell(i, tape ? STONE : SKIN, k + (tape ? 1 : 0));
+    });
+    if (word === 'MISC') { // the one you've started on: flaps up, a cup, a racket's handle
+      for (const e of [-1, 1]) drawBox(boxAt(vx - s * e * (hw + .05), vy + c * e * (hw + .05), c, s, hl, .06, z1 - .015, z1), (i, t, L) => solidCell(i, SKIN, 4.4 + L * .3));
+      bareRod(vx, vy, [-.08, .02, z1 - .1], [-.17, .06, z1 + .3], .018, bareRound(BRICK, 3)); bareTurned(vx, vy, .1, -.05, z1, [[0, 0], [0, .06], [.05, .085], [.09, .05], [.1, 0]], bareRound(GREEN, 4));
+    }
+  }), box: boxAt(x, y, c, s, hl, hw, z0, z1) };
+};
+const RENTED_HOOKS = x => ({ ...ROOM_MODEL(x, 8, (vx, vy) => { // by the door: a coat, a scarf, a spare hook
+  bareBlock(vx, vy, 0, -.02, .5, .018, 1.62, 1.74, bareBox(BRICK, 2.6));
+  for (const u of [-.32, 0, .32]) bareRod(vx, vy, [u, -.03, 1.67], [u, -.12, 1.7], .012, bareRound(YEL, 5));
+  coveRound(vx - .32, vy - .13, 1, 0, .17, .07, .82, 1.66, .06, (i, t, L) => solidCell(i, GREEN, 2.4 + L * .3 * coveLight(HIT.nx, HIT.ny, HIT.nz) + Math.sin(HIT.u * 34) * .4));
+  for (const e of [-1, 1]) coveRound(vx - .32 + e * .2, vy - .12, 1, 0, .05, .05, .98, 1.56, .04, rentedCloth(GREEN, 1.9));
+  for (const [u, z] of [[-.05, 1.02], [.05, 1.16]]) coveRound(vx + u, vy - .1, 1, 0, .045, .03, z, 1.7, .02, (i, t, L) => solidCell(i, fract(HIT.w * 6) < .5 ? RED : STONE, 4 + L * .25));
+}), radius: .7, box: boxAt(x - .16, 7.88, 1, 0, .36, .11, .8, 1.75) });
+const RENTED_KITCHEN = (x, y) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // over the counter: a shelf, mugs, jars; the pipes, up to the stain
+  bareBlock(vx, vy, .22, 0, .12, .5, 1.52, 1.55, bareBox(BRICK, 2.8));
+  for (const v of [-.4, .4]) bareBlock(vx, vy, .28, v, .06, .012, 1.4, 1.52, bareBox(GRAY, 2));
+  [[-.38, RED, .1], [-.24, STONE, .1], [-.06, WARM, .17], [.1, GREEN, .14], [.28, WET, .1], [.4, YEL, .1]].forEach(([v, col, h]) => bareTurned(vx, vy, .2, v, 1.55, [[0, 0], [0, .045], [h, .045], [h, .036], [h - .02, 0]], bareRound(col, 4.4)));
+  bareRod(vx, vy, [.32, .62, 0], [.32, .62, 3], .03, bareRound(STONE, 3.4)); bareRod(vx, vy, [.33, .72, .5], [.33, .72, 3], .018, bareRound(BRICK, 5));
+}), radius: 1 });
+
+HOME_ROOM_SIZE.home_room = [RENTED.w, RENTED.h];
+ROOM_DEFS.rentroom = { ...rentedPlan(), builtWindows: true, builtSkirting: true, builtCornices: true, doorWall: true, ownWalls: true, light: .9, height: 3, floor: 'rented', ceil: 'rented', wall: rentedWall,
+  spots: { bed: [2.2, 1.66], closet: [7, 4.65], tv: [4.3, 2.16], shelf: [1.7, 7.4], fridge: [6.8, 5.64], stove: [6.8, 6.85], pet: [1.45, 3.35], rent: [2.1, 6.35] },
+  props: r => {
+    const { bed, closet, shelf, fridge } = r.def.home, telly = !homeRecord(r)?.rent?.telly;
+    return [...homeWindowCasings(r), HOME_ENTRY_DOOR(r), RENTED_BED(...bed), RENTED_NIGHTSTAND(...RENTED.bedside), RENTED_STRING(), RENTED_WINDOW(r.def.windows[0]),
+      ...RENTED_TABLE(...RENTED.table), RENTED_CRATE(4.7, 2.16), ...(telly ? [{ ...TELEVISION(4.68, 2.16, r, .62, Math.PI / 2), telly: true }] : []),
+      FURNITURE_STORAGE(...closet, .62, .29, 2.02, Math.PI / 2), HOME_FRIDGE(...fridge, { angle: Math.PI / 2, height: 1.3, halfWidth: .34, halfDepth: .34 }),
+      FITTED_KITCHEN(7.64, 6.85, .55, .33, Math.PI / 2, WET), RENTED_KITCHEN(7.64, 6.85), FURNITURE_STORAGE(...shelf, .5, .18, 1.05, -Math.PI / 2, true),
+      ...RENTED_BOXES.map(RENTED_BOX), RENTED_HOOKS(6.45), ...toilet(7.45, 1.42, -1, porcelain), washbasin(6.4, 1.35, 0, 1), HOME_PENDANT(...RENTED.pendant, 3, r, 0)];
+  } };
+// ===== the rented room and Bernie, on screen (lodgings.js has the rules, rented-room.js the room): the rent book, her chair
+// by the door, and how a new game begins. Nothing here opens by itself, and nothing here stops you walking off.
+
+// ---- the rent book: on the table. What's due, paying it, handing back the key
+let rentEl = null, rentLeaving = false;
+function openRentBook(note = '') {
+  const home = homeRecord(room); if (!home || home !== rentedRoom()) return;
+  if (!rentEl) { rentEl = panel('rent-book'); rentEl.addEventListener('click', e => { const b = e.target.closest('[data-rent]'); if (b && !b.disabled) rentChoose(b.dataset.rent); }); }
+  const r = home.rent ||= newRent(), row = (id, k, name, v, off = false) => `<button class="item" data-rent="${id}" ${off ? 'disabled' : ''}><span class="k">${k}</span><span>${name}</span><span class="lead"></span><span class="v">${v}</span></button>`;
+  const part = r.owed && money < r.owed, days = r.due - dayNum;
+  const state = r.owed ? `You owe ${fmt$(r.owed)}.${r.telly ? ` ${LANDLORD} has the telly till it's paid.` : ' Pay when you can.'}` : `Paid for ${days === 1 ? 'today' : `another ${days} days`}. ${fmt$(RENT)} a week, taken by itself.`;
+  const elsewhere = owned.homes.length > 1;
+  showPanel(rentEl, `<h1>Rent book</h1><p class="hint" role="status">${note || state}</p>${row('pay', 1, r.owed ? part ? 'Pay a week off' : 'Settle up' : 'Pay a week ahead', fmt$(r.owed && !part ? r.owed : RENT), money < RENT)}${elsewhere ? row('leave', 2, rentLeaving ? 'Hand back the key: sure?' : 'Hand back the key', 'your things go to your closet', !!r.owed) : ''}`);
+}
+function rentChoose(id) {
+  if (id === 'leave') {
+    if (!rentLeaving) { rentLeaving = true; return openRentBook(); }
+    const [ok, line] = leaveRentedRoom(); rentLeaving = false; if (!ok) return openRentBook(line);
+    hidePanel(rentEl); leaveRoom(); saveGame(); return say(line, 5);
+  }
+  rentLeaving = false; const [ok, line] = payRent(); if (ok) { saveGame(); if (actx) sfxUse('click'); }
+  openRentBook(line);
+}
+function rentPanelKey(e) {
+  if (rentEl?.style.display !== 'flex') return false;
+  const n = /^(?:Digit|Numpad)([12])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') { rentLeaving = false; hidePanel(rentEl); } else if (n) rentEl.querySelectorAll('[data-rent]')[n[1] - 1]?.click();
+  return true;
+}
+// the week's charge, and the one line about it, once there's nothing else going on
+function stepLodgings() {
+  if (!owned.homes.length) return;
+  settleRent(mode === 'room' && room?.kind === 'rentroom' && !room.guestHome);
+  if (rentNote && !sleep && !dream && !(wakeT > 0) && !wanted.stars && !(msgT > 0)) { say(rentNote, 6); rentNote = ''; }
+  if (mapWaypoint?.id === 'bernie' && mapWaypoint.name !== 'Bernie, by your door' && bernieCoffee() >= 0 && bernieSpot()) berniePin('Bernie, by your door', bernieSpot());
+  const who = SCENE_ACTORS.bernie;
+  if (who.dead) { if (bernie.shot == null) { bernie.shot = dayNum; bernie.met = true; } else if (dayNum > bernie.shot && who.down) { for (const k in who) delete who[k]; } }
+}
+
+// ---- Bernie, on her chair. She's drawn, hit and mourned like the rest of the street's people (street-scenes-render.js)
+SCENE_LOOKS.bernie = figLook({ hair: 'bun', top: 'long', col: { hair: [WHITE, 11], skin: [SKIN, 10], top: [MAG, 6], inner: [STONE, 13], bot: [WET, 5], shoe: [BRICK, 4] } });
+const BERNIE_SEAT = .044, BERNIE_H = .165;
+function bernieActor(add) {
+  const s = owned.homes.length ? bernieSpot() : null; if (!s && !SCENE_ACTORS.bernie.dead) return;
+  const near_ = s && near(px, py, s.x, s.y) < .45, hello = near_ && T - bernieSeen < 1.6 && T >= bernieSeen;
+  add('bernie', !!s && bernieOut(), s || { x: 0, y: 0 }, BERNIE_H, s?.nx || 0, s?.ny || 0, (hello ? 'sitwave' : 'sit') + Math.round(BERNIE_SEAT / (BERNIE_H / FIG_TALL)));
+}
+FIG_POSES.sitwave = seat => ({ ...FIG_POSES.sit(seat), arms: [FIG_POSES.wave().arms[0], FIG_POSES.sit(seat).arms[1]] });
+let bernieSeen = -99; // (when she last put a hand up: once, as you come by)
+function drawBernieChair() {
+  const s = owned.homes.length ? bernieSpot() : null; if (!s || !bernieOut() || SCENE_ACTORS.bernie.dead || near(px, py, s.x, s.y) > Math.min(vis, 6)) return;
+  if (near(px, py, s.x, s.y) < .4 && T - bernieSeen > 60) bernieSeen = T;
+  const [vx, vy] = R(s.x, s.y), z = outdoorGroundHeight(s.x, s.y), tx = -s.ny, ty = s.nx, at = (u, v) => [vx + tx * u + s.nx * v, vy + ty * u + s.ny * v];
+  const rod_ = (u, v, a_, uu, vv, b_, r, sh) => { const [ax, ay] = at(u, v), [bx, by] = at(uu, vv); drawRod(ax, ay, z + a_, bx, by, z + b_, r, sh); };
+  const box = (u, v, hl, hw, z0, z1, sh) => { const [x, y] = at(u, v); drawBox(boxAt(x, y, tx, ty, hl, hw, z + z0, z + z1), sh); };
+  const steel = bareRound(GRAY, 3), web = (i, t, L) => solidCell(i, fract(HIT.u * 90) < .5 ? GREEN : STONE, (3 + L * .35) * shadeFace(HIT.face));
+  for (const e of [-1, 1]) { rod_(e * .024, -.02, 0, e * .024, .022, .043, .0022, steel); rod_(e * .024, .022, 0, e * .024, -.024, .088, .0022, steel); }
+  box(0, 0, .024, .022, .04, .0435, web); box(0, -.0235, .024, .0015, .058, .088, web);
+  const [fx_, fy_] = at(.047, .004), cup = (u, v, zz, prof, sh) => { const [x, y] = at(u, v); coveLathe(x, y, z + zz, prof, sh); };
+  drawBox(boxAt(fx_, fy_, tx, ty, .016, .016, z, z + .028), (i, t, L) => solidCell(i, SKIN, (3 + L * .3) * shadeFace(HIT.face) - coveGroove(HIT.w, .009, .0015, t / projX))); // a crate for a table
+  cup(.042, .002, .028, [[0, 0], [0, .0045], [.022, .0045], [.024, .003], [.03, .003], [.03, 0]], (i, t, L) => solidCell(i, HIT.w > z + .051 ? STONE : GREEN, 4 + L * .3 * coveLight(HIT.nx, HIT.ny, HIT.nz))); // the thermos
+  if (bernie.coffee === dayNum) cup(.053, .008, .028, [[0, 0], [0, .003], [.01, .004], [.01, 0]], bareRound(WHITE, 6)); // and what you brought her
+}
+const BERNIE_FACING = .88; // (looking right at her, she comes before whoever's passing: hud.js and actions.js ask twice)
+function bernieNear(facing = .5) {
+  if (mode !== 'walk' || body.z > .15 || freecam || !owned.homes.length || SCENE_ACTORS.bernie.dead || !bernieOut()) return false;
+  const s = bernieSpot(); if (!s) return false;
+  const vx = rel(s.x - px), vy = rel(s.y - py), d = Math.hypot(vx, vy);
+  return d < .24 && (Math.cos(a) * vx + Math.sin(a) * vy) / d > facing;
+}
+const BERNIE_CAFES = new Set(['CAFE', 'COFFEE', 'DONUTS']); // (wherever does a coffee to take away)
+// the pin on your map for her errand: the cafe, then (coffee in hand) back to her, then gone. Quietly: it's the map you've got, as you've got it
+function berniePin(name = '', at = null) {
+  mapWaypoint = at && { id: 'bernie', name, x: at.x, y: at.y }; MAP_NAV.path = null; MAP_NAV.routeFrom = null; MAP_NAV.next = 0;
+}
+function bernieUse(facing) {
+  if (!bernieNear(facing)) return false;
+  const talk = bernieTalk(), cafe = talk.cafe && !mapWaypoint && doors.filter(d => BERNIE_CAFES.has(d.sh?.word) && openAt(d.sh, tod)).sort((p, q) => near(p.x, p.y, px, py) - near(q.x, q.y, px, py))[0];
+  if (cafe) berniePin('Coffee for Bernie', cafe); else if (mapWaypoint?.id === 'bernie' && bernie.coffee === dayNum) berniePin();
+  saveGame(); say(talk.say, talk.t); return true;
+}
+
+// out of your own front door with her sat beside it, and you've never met: you come out looking her way, down the street (actions.js leaveRoom)
+function bernieGlance() {
+  if (bernie.met || !bernieOut() || SCENE_ACTORS.bernie.dead) return;
+  const s = bernieSpot(); if (!s || near(s.x, s.y, px, py) > .6) return;
+  const along = -s.ny * rel(s.x - px) + s.nx * rel(s.y - py) > 0 ? 1 : -1; a = Math.atan2(s.nx * along, -s.ny * along);
+}
+
+// ---- a new game: a week's rent paid, a bed you've just got up out of, and the city downstairs
+// Which building: a lived-in street, somewhere to get a coffee a minute's walk off, room for Bernie by the door, and
+// something to look at out of the window
+function lodgingView(sh) { // how far you can see, straight out of the window, in cells
+  const cell = SHOP.indexOf(sh), r = { cell: [cell % N, Math.floor(cell / N)], def: ROOM_DEFS.rentroom }, e = homeExterior(r), west = e.faces.west === 'west', y = Math.floor((e.y0 + e.y1) / 2);
+  let far = 0; while (far < 24 && !(map[idx(worldCoord(west ? e.x0 - 1 - far : e.x1 + far), y)] > e.up)) far++;
+  return far;
+}
+function lodgingPlaces() {
+  const cafes = doors.filter(d => BERNIE_CAFES.has(d.sh?.word)), out = [];
+  for (const d of doors) {
+    if (d.sh.kind !== SHOP_APTS || d.use !== 'home' || !['midtown', 'brownstones', 'chinatown', 'downtown'].includes(d.dist) || homeAt(d.sh) || d.sh.belle) continue;
+    const cafe = Math.min(...cafes.map(c => near(c.x, c.y, d.x, d.y))); if (cafe > 14 || cafe < 1.5) continue;
+    if (!bernieSpotBy(d) || !free(d.x, d.y)) continue;
+    const view = lodgingView(d.sh); if (view < 4) continue;
+    const life = doors.filter(o => o.use !== 'home' && near(o.x, o.y, d.x, d.y) < 8).length;
+    out.push({ d, view, cafe, life, score: (view > 20 ? 8 : Math.min(view, 14)) * .5 + Math.min(life, 12) * .6 - cafe * .25 });
+  }
+  return out.sort((p, q) => q.score - p.score);
+}
+function moveIn() {
+  const best = lodgingPlaces().slice(0, 8); if (!best.length) return null;
+  const { d } = best[Math.floor(Math.random() * best.length)], cell = SHOP.indexOf(d.sh);
+  owned.homes.push(rentRow(cell, [d.x, d.y])); const home = rentedRoom();
+  enterOwnHome(home); [px, py, a] = [4.5, 4.4, -2.72]; pitch = 0; // (up, and looking at the bed, the window and the morning)
+  say(`Your first morning at ${d.sh.word}. One room, one window, and the first week's rent is paid.`, 7); firstStepsAgain();
+  return 'room';
+}
 // ===== your save: money, tickets, what you carry, your storage unit and closet, and what you own (homes, and where
 // your cars and boats are), how hungry, thirsty and hurt you are, the city time, and the last spot you stood on the
 // street, kept in localStorage every few seconds and when you leave. Not saved: the police (you start each visit clean).
@@ -70274,6 +70786,7 @@ function saveGame() {
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
+    bernie: bernieSave(), // (lodgings.js: only once you've met her)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
@@ -70332,7 +70845,7 @@ function loadGame() {
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
   kidneyLoad(d.kidney); wrongLoad(d.wrong); giftsLoad(d.gifts); giftsLaid = false; extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
-  policyLoad(d.policy); skaterLookMemo = null;
+  policyLoad(d.policy); skaterLookMemo = null; bernieLoad(d.bernie);
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -70344,12 +70857,13 @@ function loadGame() {
   owned.homes.length = 0; for (const h of d.homes || []) {
     const cell = restoreHomeCell(h.cell, h.placeId);
     if (cell < 0 || ITEMS[h.kind]?.kind !== 'home') continue;
-    const { odd, ...rest } = h;
+    const { odd, rent, ...rest } = h;
     owned.homes.push({ ...rest, cell, ...(extraOdd(odd).length ? { odd: extraOdd(odd) } : {}),
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
     workshop: restoreWorkshop(h.workshop,h.kind),
     furnishings: restoreHomeFurnishings(h.furnishings,h.kind),
+    ...(h.kind === 'home_room' ? { rent: restoreRent(h.rent) } : {}),
     lights: Object.fromEntries(Object.entries(h.lights||{}).filter(([k,v])=>/^fixed[0-9]{1,2}$/.test(k)&&typeof v==='boolean')),
     door: h.kind==='home_island'?[...FERN_HOUSE.door]:Array.isArray(h.door) && h.door.length === 2 && h.door.every(Number.isFinite) ? h.door.map(v => worldCoord(v)) : null,
     ...(h.bathroomDoors!==undefined?{bathroomDoors:Array.isArray(h.bathroomDoors)?h.bathroomDoors.slice(0,8).map(v=>v!==false):[]}:{}),
@@ -72661,7 +73175,7 @@ function netTeleportShow(el){
   }).join('');
   if(list.dataset.html!==html){list.innerHTML=html;list.dataset.html=html;}
 }
-const NET_PRIVATE_ROOMS=new Set(['home','loft','bellehome','islandhome','lift',...Object.keys(LIFT_KINDS).map(k=>'landing_'+k)]);
+const NET_PRIVATE_ROOMS=new Set([...HOME_ROOM_KINDS,'lift',...Object.keys(LIFT_KINDS).map(k=>'landing_'+k)]);
 function netTeleportRoomData(r,depth=0){
   if(!r||r.extra||depth>2||NET_PRIVATE_ROOMS.has(r.kind))return null;
   const out={kind:r.kind};
@@ -74054,6 +74568,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepLift(dt);
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
+  stepLodgings(); // (lodgings-ui.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)
@@ -74177,47 +74692,6 @@ requestAnimationFrame(loop);
 
 // the mouse wheel cycles what's in your hand
 addEventListener('wheel', e => { if (radioWheelScrolled(e)) return; if (!paused && inv.length) cycleQuickSlot(Math.sign(e.deltaY)); }, { passive: true }); // quick slots, with empty hands between them
-'use strict';
-// ---- where a new game starts. Instead of the same corner every time, one of a handful of places, picked at random,
-// each with a line to set the scene. Only for a fresh start (no save): a loaded game puts you back where you were.
-// Each spot is [label, x, y, heading, line]; worked out when it's needed, since some places only exist once the world
-// is laid out.
-function spawnPoints() {
-  const out = [];
-  const add = (label, at, line) => { try { const p = at(); if (p && p.every(Number.isFinite)) out.push([label, ...p, line]); } catch (e) { /* (a place this city doesn't have) */ } };
-  add('marina', () => [MARINA.x, MARINA.y0 + .6, Math.PI / 2], 'Gulls, rigging slapping on masts, the smell of diesel and salt. You\'re on the boardwalk at the marina.');
-  add('pier', () => [FAIR.cx, FAIR.y0 - .5, Math.PI / 2], 'The pier boards creak underfoot. Up ahead, the Ferris wheel starts its first turn of the day.');
-  add('grand hotel', () => [GRAND_HOTEL.doorU, GRAND_HOTEL.by * 8 + 8.4, -Math.PI / 2], 'The doorman at the Grand Hotel gives you a long look. You don\'t look like you\'re staying here.');
-  add('night market', () => { const s = STALLS[1]; return [s.at[0], s.at[1] - .9, Math.PI / 2]; }, 'Chinatown. Steam off the stalls, lanterns strung over the street, someone already frying something wonderful.');
-  add('gardens', () => { const [gx, gy] = GARDEN_GATES[0]; return [GARDEN.x0 + gx, GARDEN.y0 + gy - .6, Math.PI / 2]; }, 'The gates of the Botanical Gardens. Birdsong, wet leaves, a gardener with a barrow who nods at you.');
-  add('lighthouse walk', () => [FOOTBRIDGE.x, FOOTBRIDGE.y0 + .5, Math.PI / 2], 'The start of the Lighthouse Walk. The wind off the water is cold and clean.');
-  add('belle', () => districtSpot('belle'), 'A Belle Époque street: ivy, iron balconies, a bakery opening its shutters.');
-  add('skatepark', () => { const S = SKATEPARK; return S && [S.bx * 8 + (S.x0 + S.x1) / 2, S.by * 8 + S.y0 + .15, Math.PI / 2]; }, 'The clack of wheels on concrete. A kid lands a kickflip and doesn\'t look round to see if you saw.');
-  add('downtown', () => districtSpot('downtown'), 'Downtown. Taxis, towers, everybody in a hurry but you.');
-  return out;
-}
-// put a new game somewhere: one of the spots, on clear ground, or (if none will do) where it always started
-// ?spawn=marina (or any spot's name) picks one; ?spawn=random forces the draw. Under test automation, without one of
-// those, a new game starts where it always did, so tests that rely on that corner still find it.
-function freshSpawn() {
-  if (!worldReady) return null;
-  const q = new URLSearchParams(location.search), want = q.get('spawn');
-  if (q.get('goto') || (!want && navigator.webdriver)) return null; // (?goto= has put you outside a shop already: main.js)
-  let spots = spawnPoints();
-  if (want && want !== 'random') spots = spots.filter(q => q[0] === want.toLowerCase().replace(/-/g, ' '));
-  while (spots.length) {
-    const [label, x, y, ang, line] = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
-    const sx = worldCoord(x), sy = worldCoord(y);
-    if (!free(sx, sy) || map[idx(Math.floor(sx), Math.floor(sy))] > 0) continue;
-    px = sx; py = sy; a = ang; pitch = 0;
-    if (typeof devStandBack === 'function') devStandBack(); // (not nose to a wall: dev.js)
-    say(line, 7); firstStepsAgain();
-    return label;
-  }
-  return null;
-}
-// (loaded after main.js, so everything a spot needs is set up; save.js only notes that there was no game to load)
-if (freshStartPending) { freshStartPending = false; freshSpawn(); }
 // ===== touch: on a phone or tablet. A floating stick under the left thumb walks (or drives: push it to the rim to
 // run), dragging anywhere on the right looks round. Buttons are words, not keys, and only the ones that do something
 // right here show: the big one is whatever E would do (Talk, Enter, Get in...), smaller ones pop up beside it when
@@ -75340,3 +75814,47 @@ const gridPiecesDrawn = () => { const P = GRID_PIECES; return P.paint ? new Set(
 
 // (a worker's ready once all of the bundle has run, and this is the end of it)
 if (typeof gridWorker !== 'undefined') { onmessage = e => gridWorkerFrame(e.data); postMessage(gridBuild()); }
+'use strict';
+// ---- where a new game starts: in a rented room (moveIn, lodgings-ui.js), or, asked for in the address, somewhere out in
+// the city. Instead of the same corner every time, one of a handful of places, picked at random,
+// each with a line to set the scene. Only for a fresh start (no save): a loaded game puts you back where you were.
+// Each spot is [label, x, y, heading, line]; worked out when it's needed, since some places only exist once the world
+// is laid out.
+function spawnPoints() {
+  const out = [];
+  const add = (label, at, line) => { try { const p = at(); if (p && p.every(Number.isFinite)) out.push([label, ...p, line]); } catch (e) { /* (a place this city doesn't have) */ } };
+  add('marina', () => [MARINA.x, MARINA.y0 + .6, Math.PI / 2], 'Gulls, rigging slapping on masts, the smell of diesel and salt. You\'re on the boardwalk at the marina.');
+  add('pier', () => [FAIR.cx, FAIR.y0 - .5, Math.PI / 2], 'The pier boards creak underfoot. Up ahead, the Ferris wheel starts its first turn of the day.');
+  add('grand hotel', () => [GRAND_HOTEL.doorU, GRAND_HOTEL.by * 8 + 8.4, -Math.PI / 2], 'The doorman at the Grand Hotel gives you a long look. You don\'t look like you\'re staying here.');
+  add('night market', () => { const s = STALLS[1]; return [s.at[0], s.at[1] - .9, Math.PI / 2]; }, 'Chinatown. Steam off the stalls, lanterns strung over the street, someone already frying something wonderful.');
+  add('gardens', () => { const [gx, gy] = GARDEN_GATES[0]; return [GARDEN.x0 + gx, GARDEN.y0 + gy - .6, Math.PI / 2]; }, 'The gates of the Botanical Gardens. Birdsong, wet leaves, a gardener with a barrow who nods at you.');
+  add('lighthouse walk', () => [FOOTBRIDGE.x, FOOTBRIDGE.y0 + .5, Math.PI / 2], 'The start of the Lighthouse Walk. The wind off the water is cold and clean.');
+  add('belle', () => districtSpot('belle'), 'A Belle Époque street: ivy, iron balconies, a bakery opening its shutters.');
+  add('skatepark', () => { const S = SKATEPARK; return S && [S.bx * 8 + (S.x0 + S.x1) / 2, S.by * 8 + S.y0 + .15, Math.PI / 2]; }, 'The clack of wheels on concrete. A kid lands a kickflip and doesn\'t look round to see if you saw.');
+  add('downtown', () => districtSpot('downtown'), 'Downtown. Taxis, towers, everybody in a hurry but you.');
+  return out;
+}
+// put a new game somewhere: one of the spots, on clear ground, or (if none will do) where it always started
+// ?spawn=marina (or any spot's name) picks one, ?spawn=room the room; ?spawn=random forces the draw. Under test automation, without one of
+// those, a new game starts where it always did, so tests that rely on that corner still find it.
+function freshSpawn() {
+  if (!worldReady) return null;
+  const q = new URLSearchParams(location.search), want = q.get('spawn');
+  if (want === 'room' || !want && !navigator.webdriver && !q.get('goto')) { const at = moveIn(); if (at) return at; } // (a rented room of your own: lodgings-ui.js. The places below are still there for ?spawn=)
+  if (q.get('goto') || (!want && navigator.webdriver)) return null; // (?goto= has put you outside a shop already: main.js)
+  let spots = spawnPoints();
+  if (want && want !== 'random') spots = spots.filter(q => q[0] === want.toLowerCase().replace(/-/g, ' '));
+  while (spots.length) {
+    const [label, x, y, ang, line] = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
+    const sx = worldCoord(x), sy = worldCoord(y);
+    if (!free(sx, sy) || map[idx(Math.floor(sx), Math.floor(sy))] > 0) continue;
+    px = sx; py = sy; a = ang; pitch = 0;
+    if (typeof devStandBack === 'function') devStandBack(); // (not nose to a wall: dev.js)
+    say(line, 7); firstStepsAgain();
+    return label;
+  }
+  return null;
+}
+// (loaded last, so everything a spot needs is set up, a room included; save.js only notes that there was no game to load)
+// (and not in a render worker, which runs all this too: it's told where you are, and has no business moving in anywhere)
+if (freshStartPending) { freshStartPending = false; if (typeof gridWorker === 'undefined') freshSpawn(); }

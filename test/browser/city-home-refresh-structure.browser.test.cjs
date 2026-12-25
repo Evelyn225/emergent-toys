@@ -3,12 +3,12 @@ const test=require('node:test'),assert=require('node:assert/strict'),path=requir
 let browser;test.before(async()=>browser=await chromium.launch());test.after(async()=>browser?.close());
 async function fixture(id,run){const p=await browser.newPage({viewport:{width:1280,height:800}}),errors=[];p.on('pageerror',e=>errors.push(e.message));try{
  await p.addInitScript(()=>{requestAnimationFrame=()=>0;HTMLCanvasElement.prototype.requestPointerLock=()=>Promise.resolve();});await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
- await p.evaluate(id=>{paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=0;T=26;tod=12;money=500000;env(0);render(0);const point=id==='home_island'?FERN_HOUSE.door:citySourcePoint(41,73),purchase=buyProperty(id,...point);if(!purchase[0])throw Error(purchase[1]);const h=owned.homes.at(-1),kind=homeRoomKind(id);enterRoom(kind,{cell:[h.cell%N,Math.floor(h.cell/N)],ret:[...point,0]},ROOM_DEFS[kind].entry);render(0);},id);
+ await p.evaluate(id=>{paused=false;mode='walk';room=me=freecam=null;body.z=body.vz=0;T=26;tod=12;money=500000;env(0);render(0);const point=id==='home_island'?FERN_HOUSE.door:citySourcePoint(41,73),purchase=buyProperty(id,...point);if(!purchase[0])throw Error(purchase[1]);const h=owned.homes.at(-1),kind=homeRoomKind(id);delete h.bathroomDoors;enterRoom(kind,{cell:[h.cell%N,Math.floor(h.cell/N)],ret:[...point,0]},ROOM_DEFS[kind].entry);render(0);},id);
  await run(p);assert.deepEqual(errors,[]);
 }finally{await p.close();}}
 
 test('furniture and workshop refresh retain native bathroom geometry, partial private door state and living/dead figures in all four owned homes',async()=>{
- for(const id of ['home_studio','home_loft','home_belle','home_island'])await fixture(id,async p=>{
+ for(const id of ['home_studio','home_room','home_loft','home_belle','home_island'])await fixture(id,async p=>{
   const r=await p.evaluate(()=>{
    const structural=room.props.filter(p=>p.bathroomOpening||p.bathroomDoor||p.bathroomAccessory),door=room.bathroomDoors[0],d=door.bathroomDoor,bad=[];
    if(structural.length<4||d.pub)bad.push('missing private native fixtures');

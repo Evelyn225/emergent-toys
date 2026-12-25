@@ -1008,7 +1008,7 @@ function realtyWall(i, u, uStep, z, d, mx, my, L) {
 const HOME_SHELF_CAPACITY = 48;
 function homeRecord(r = room) {
   if (r && r.guestHome) return r.guestHome; // (a friend's place you're visiting: their copy, net.js)
-  if (!r || !r.cell || !['home', 'loft', 'bellehome', 'islandhome'].includes(r.kind)) return null;
+  if (!r || !r.cell || !HOME_ROOM_KINDS.has(r.kind)) return null;
   const cell = idx(Math.floor(r.cell[0]), Math.floor(r.cell[1]));
   return owned.homes.find(h => h.cell === cell || SHOP[cell] && SHOP[h.cell] === SHOP[cell]) || null;
 }
@@ -1323,7 +1323,7 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (c === 'W' && D.wc) { // the bathroom's wall seen from outside: the room's own walls (or a plain one), the WC sign by the doorway
     const [sx, sy, su] = D.wc.sign; // (u runs whichever way reads left to right, so it's negative from some sides)
     if (mx === sx && my === sy && wallText(i, u, uStep, z, d, 'WC', Math.sign(u) * su, 1.95, 0.22, 0.3, C(CYAN, 15), C(BLUE, 3))) return;
-    if (D.home) {
+    if (D.home && !D.ownWalls) {
       BG[i] = C(WHITE, 3 + L * 0.3);
       return set(i, wcFaceInside(mx, my, side) && (fract(u * 3) < 0.08 || fract(z * 3) < 0.08) ? '+' : !D.builtSkirting && z < 0.12 ? '=' : ' ', C(GRAY, L * 0.6));
     }
