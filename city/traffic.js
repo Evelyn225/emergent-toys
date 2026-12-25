@@ -804,10 +804,11 @@ function stepTraffic(dt, t, everywhere = false) {
   // (which runs off-centre) the band is wider: it waits for the car in front to get properly out of the way, and
   // cars coming up behind it see it even though it isn't square in their lane
   const cross = (c, o) => Math.abs(c.hx * o.hy - c.hy * o.hx);
-  const band = (c, o) => code(c) || code(o) ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
+  // (one that's partway out round something, or turning round, is in front across the whole lane: no creeping up beside it)
+  const band = (c, o) => code(c) || code(o) || o.uturn || o.goingRound && o.hx === c.hx && o.hy === c.hy ? 0.3 : c.kind === 'taxi' && (c.pass || c.off < -0.01) ? 0.26 : 0.12;
   // (cars queue on their lane points: a car partway round a junction's arc keeps its place in the lanes' logic, so the
   // arcs can't box a junction in; what's drawn, and what you and the people round it bump into, is on the arc)
-  const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (0.55 - 0.13 * cross(c, o));
+  const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (Math.max(0.55, carFootprint(c)[0] + carFootprint(o)[0] + 0.03) - 0.13 * cross(c, o)); // (a van or a pickup needs more than a car)
   const evs = cars.filter(code), live = c => !(c.street && !c.street.mine) && !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
   for (const c of cars) {
     c.blk = null; let best = Infinity;
@@ -935,12 +936,13 @@ function stepTraffic(dt, t, everywhere = false) {
       }
     }
     const passing = passOff !== 0, drift = passing ? clamp((SWERVE.from - gapAhead) / (SWERVE.from - SWERVE.to), 0, 1) : 0;
+    c.goingRound = passing;
     c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
     // sat behind it a few seconds and still no way by (something else in the way too, a lane blocked right across,
     // the other side never clear): turn round and go back the way it came, backing up first if it's too close to swing
     // round. Can't do either: it waits
     const atLight = line < 1.5 && light(nx, ny, vert, t) !== 'G';
-    c.stuckT = gapAhead < Infinity && c.v < 0.05 && !atLight ? (c.stuckT || 0) + dt : 0;
+    c.stuckT = gapAhead < Infinity && c.v < 0.05 ? (c.stuckT || 0) + (atLight ? 0 : dt) : 0; // (a red light only holds the count: started again each time, a short green would never be long enough)
     if (c.stuckT > UTURN.wait) {
       c.stuckT = 0;
       if (gapAhead >= UTURN.room) { if (uturnClear(c, line)) { c.uturn = uturnFrom(c); continue; } }

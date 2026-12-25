@@ -28,9 +28,10 @@ async function withPage(fn) {
 }
 
 // an ordinary car mid-block on a straight with a clear road round it; the blocker `ahead` cells in front of it
+// (well back from the lights ahead, so a red one doesn't hold it up: what it does there has a test of its own)
 // (blocker: 'car' your car stopped there, 'walk' you standing there). `red`: the light it's coming up to stays red
 const SETUP = ({ blocker, ahead, red }) => {
-  const ok = c => !c.parked && !c.ev && !c.pursuit && !c.patrol && c.kind === 'car' && !c.rush && c.left > 4.5 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3;
+  const ok = c => !c.parked && !c.ev && !c.pursuit && !c.patrol && c.kind === 'car' && !c.rush && c.left > 5.3 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3;
   const nodeOf = c => [c.hx === 0 ? c.x - mod(c.x, 8) : c.B, c.hx === 0 ? c.B : c.y - mod(c.y, 8)];
   const c = cars.find(o => ok(o) && (!red || signalled(...nodeOf(o))));
   // nobody else within 6 cells, its lane or the oncoming one
@@ -77,6 +78,20 @@ test('waiting behind you at a red light, it waits: no pulling out round you', as
     const r = await page.evaluate(`(${RUN})(6)`);
     assert.equal(r.passed, false);
     assert.ok(r.out > -0.05, `stayed in its lane: ${r.out}`);
+  });
+});
+
+test('a pickup queuing behind a van leaves room for the length of them both', async () => {
+  await withPage(async page => {
+    await page.evaluate(`(${SETUP})({ blocker: 'car', red: true })`);
+    await page.evaluate(() => {
+      const { c } = __t, f = cars.find(o => o !== c && o !== me && !o.parked && !o.ev && !o.patrol && o.kind === 'car' && !o.rush); c.type = 'van'; f.type = 'pickup';
+      cars.length = 0; cars.push(c, me, f); // (the three of them)
+      Object.assign(f, { hx: c.hx, hy: c.hy, off: 0, offV: 0, v: 0.6, B: c.B, nh: c.nh, left: c.left + 1.4, x: worldCoord(c.x - c.hx * 1.4), y: worldCoord(c.y - c.hy * 1.4) }); laneSpot(f); __t.f = f;
+    });
+    await page.evaluate(`(${RUN})(6.5)`);
+    const r = await page.evaluate(() => { const { c, f } = __t; return { gap: Math.hypot(rel(c.ex - f.ex), rel(c.ey - f.ey)) - carFootprint(c)[0] - carFootprint(f)[0], v: f.v }; });
+    assert.ok(r.v < 0.1 && r.gap > 0.02 && r.gap < 0.2, JSON.stringify(r));
   });
 });
 
@@ -148,4 +163,25 @@ test('a car parked in the lane: it drifts round from well back without stopping,
   }));
   assert.ok(r.length >= 4 && r.every(q => q.past && !q.touched && q.start > 2 && q.jolt < 2), JSON.stringify(r));
   assert.ok(r.filter(q => q.slow > 0.8).length >= r.length * 0.8, 'hardly any drop below 30 km/h: ' + JSON.stringify(r.map(q => +q.slow.toFixed(2))));
+});
+
+test('nowhere to get by, close to the lights: a red one holds up its giving up, but it still turns round in the end', async () => {
+  const r = await withPage(page => page.evaluate(() => {
+    for (const q of people) q.hidden = true;
+    const all = cars.filter(c => !c.parked && !c.ev && !c.patrol && c.kind === 'car' && !c.rush && c.left > 4.6 && c.left < 5.1 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3).slice(0, 5), m = cars.find(o => !all.includes(o) && !o.parked && o.kind === 'car' && !o.ev && !o.patrol), keep = cars.slice(), out = [];
+    m.player = true; me = m; mode = 'drive';
+    for (const c of all) {
+      cars.length = 0; cars.push(c, m); c.off = 0; c.v = 0.6; c.stuckT = 0; laneSpot(c);
+      const h = [c.hx, c.hy], bx = worldCoord(c.x + c.hx * 2.2), by = worldCoord(c.y + c.hy * 2.2);
+      const w = addCar({ type: 'car', x: worldCoord(bx - c.hy * 0.36), y: worldCoord(by + c.hx * 0.36), hx: -c.hx, hy: -c.hy, body: RED, parked: true }); w.ex = w.x; w.ey = w.y;
+      let took = null;
+      for (let k = 0; k < 3500 && took === null; k++) {
+        m.x = m.ex = px = bx; m.y = m.ey = py = by; m.hx = h[0]; m.hy = h[1]; m.v = m.off = 0; stepTraffic(0.02, T += 0.02);
+        if (c.hx === -h[0] && c.hy === -h[1] && !c.uturn) took = k * 0.02;
+      }
+      out.push(took); cars.length = 0; cars.push(...keep);
+    }
+    return out;
+  }));
+  assert.ok(r.length >= 2 && r.every(q => q !== null), JSON.stringify(r));
 });
