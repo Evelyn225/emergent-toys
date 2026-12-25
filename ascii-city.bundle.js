@@ -73131,11 +73131,11 @@ const RARE_WORD = 60; // (seconds into a visit before anybody mentions it: not a
 let rareWordT = 0, rareSat = '';
 const rareWhere = () => rareAt ? streetBy(rareAt[0], rareAt[1]) : '';
 function stepRare(dt) {
-  if (dream || mode === 'room') return;
+  if (dream || sleep || mode === 'room') return; // (a night's sleep, or a bad one, leaves the traffic as it was)
   if ((rareT -= dt) < 0) { rareT = 1; rareCheck(); }
   const mine = me && mode === 'drive' ? rareCarOf(me) : null; if (!mine) rareSat = '';
   if (mine && !rare.had.includes(me.look.rare)) { rare.had.push(me.look.rare); if (!rare.seen.includes(me.look.rare)) rare.seen.push(me.look.rare); saveGame(); }
-  if (sleep || game || wanted.stars || msgT > 0 || panelOpen()) return;
+  if (game || wanted.stars || msgT > 0 || panelOpen()) return;
   if (mine && rareSat !== me.look.rare) { rareSat = me.look.rare; return say(`${mine.name}. ${mine.inside}`, 5); }
   const c = rareOut(), id = c?.look.rare, today = rareNow(); rareWordT += dt;
   if (c && !playerCar(c) && !rare.seen.includes(id) && near(c.x, c.y, px, py) < RARE_SEE) { rare.seen.push(id); rare.told = today; saveGame(); return say(`${RARE[id].name}. There's only the one.`, 5); }
