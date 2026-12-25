@@ -776,7 +776,7 @@ let walkStill = 0, walkAt = null;
 const SWERVE = { look: 3.4, from: 2.5, to: 0.45, next: 1.5, side: [0.16, 0.34, 0.5], push: 1.3, pace: 1.05 };
 const swerveNear = [];
 function stepTraffic(dt, t, everywhere = false) {
-  const walkers = typeof street === 'object' ? street.walkers : []; // (the other players on foot: net-street.js)
+  const walkers = typeof sharedStreet === 'object' ? sharedStreet.walkers : []; // (the other players on foot: net-street.js)
   trafficStep++;
   // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
   walkStill = mode === 'walk' && walkAt && Math.hypot(rel(px - walkAt[0]), rel(py - walkAt[1])) < 0.02 ? walkStill + dt : 0;

@@ -15,13 +15,13 @@ const STREET = {
 };
 const STREET_KINDS = ['car', 'taxi'], STREET_TYPES = Object.keys(VEHICLE_STATS);
 const STREET_POSE = { ok: 0, down: 1, dead: 2, run: 3, stare: 4 };
-const street = { keeper: '', out: 0, t: 0, n: 0, linked: new Map(), gone: new Map(), taken: new Map(), walkers: [], personAt: 0 };
+const sharedStreet = { keeper: '', out: 0, t: 0, n: 0, linked: new Map(), gone: new Map(), taken: new Map(), walkers: [], personAt: 0 };
 const streetOn = () => NET_FEATURES.street && net.on && net.peers.size > 0;
 const streetPeer = id => { const p = net.peers.get(id); return p && p.hello && !p.mismatch && !p.stale ? p : null; };
 const streetSnap = p => p.snaps[p.snaps.length - 1];
 const streetUp = s => !!s && s.rk === 'out' && s.mode !== 'air' && !s.away; // (somebody whose streets are running)
 const streetMine = () => netRoomKey() === 'out' && mode !== 'air' && !netAway() && !dream;
-const streetFollowing = () => !!street.keeper;
+const streetFollowing = () => !!sharedStreet.keeper;
 
 // who should keep the street for `me`: '' if it's me. Each: { id, x, y, up, follows, kept (somebody follows them), fresh }
 function streetKeeperOf(me_, others, now = '') {
@@ -34,7 +34,7 @@ function streetKeeperOf(me_, others, now = '') {
   for (const o of others) if (o.up && !o.follows && dist(o) < STREET.near && beats(o, best)) best = o;
   return best === me_ ? '' : best.id;
 }
-const streetSelf = () => ({ k: street.keeper, n: [...net.peers.values()].some(p => streetSnap(p)?.street?.k === net.selfId && !p.stale), f: street.out < STREET.settle });
+const streetSelf = () => ({ k: sharedStreet.keeper, n: [...net.peers.values()].some(p => streetSnap(p)?.street?.k === net.selfId && !p.stale), f: sharedStreet.out < STREET.settle });
 function netCheckStreet(d) { return d && typeof d === 'object' ? { k: typeof d.k === 'string' ? d.k.slice(0, 40) : '', n: !!d.n, f: !!d.f } : null; }
 
 // ---- what's sent: numbers in a row, positions in fiftieths of a metre's tenth (1/500 cell)
@@ -78,7 +78,7 @@ function streetSend(full) {
     if (!s || s.street?.k !== net.selfId || !streetUp(s)) continue;
     const r = full ? STREET.cars : STREET.close, rp = full ? STREET.people : STREET.close, c = [], q = [];
     const inside = (o, x, y, d) => Math.abs(rel(x - s.x)) < d && Math.abs(rel(y - s.y)) < d;
-    for (const o of cars) if (c.length < STREET.most.c && o.street?.from !== p.id && !street.taken.has(o.id) && inside(o, o.ex, o.ey, r) && streetCarOk(o)) c.push(streetCarPack(o));
+    for (const o of cars) if (c.length < STREET.most.c && o.street?.from !== p.id && !sharedStreet.taken.has(o.id) && inside(o, o.ex, o.ey, r) && streetCarOk(o)) c.push(streetCarPack(o));
     people.forEach((o, k) => { if (q.length < STREET.most.p && o.street?.from !== p.id && streetPersonOk(o) && inside(o, o.x, o.y, rp)) q.push(streetPersonPack(o, k)); });
     net.tx.send('street', { full, x: s.x, y: s.y, c, p: q }, p.id);
   }
@@ -86,8 +86,8 @@ function streetSend(full) {
 // ...and a follower's: what they've got hold of (hit, hailed, shot at), and what they've driven off in
 function streetReport() {
   const c = [], p = [];
-  for (const o of street.linked.values()) if (o.street.mine) (o.kind ? c : p).push(o.kind ? [o.street.id, ...streetCarPack(o).slice(1)] : streetPersonPack(o, o.street.id));
-  if (c.length || p.length || street.gone.size) net.tx.send('street', { full: false, x: px, y: py, c, p, gone: [...street.gone.keys()] }, street.keeper);
+  for (const o of sharedStreet.linked.values()) if (o.street.mine) (o.kind ? c : p).push(o.kind ? [o.street.id, ...streetCarPack(o).slice(1)] : streetPersonPack(o, o.street.id));
+  if (c.length || p.length || sharedStreet.gone.size) net.tx.send('street', { full: false, x: px, y: py, c, p, gone: [...sharedStreet.gone.keys()] }, sharedStreet.keeper);
 }
 
 // ---- one of ours, moved by somebody else's word
@@ -137,7 +137,7 @@ function streetTake(o) { // you've got hold of it
 function backStreet(p) { if (!p.dead) { const [x, y] = [p.x, p.y]; backToSidewalk(p); if (p.hidden) { p.hidden = false; p.x = x; p.y = y; } } }
 function streetRelease(o, hide = false) {
   const s = o.street; if (!s) return;
-  street.linked.delete(streetKey(s.from, !!o.kind, s.id)); delete o.street;
+  sharedStreet.linked.delete(streetKey(s.from, !!o.kind, s.id)); delete o.street;
   if (o.kind) { if (!s.mine && !streetDisturbed({ ...o, street: s })) { if (hide && !trafficSeen(o.ex, o.ey) || o.wrecked) { if (o.wrecked) { o.wrecked = o.parked = false; o.dmg = 0; } trafficFar(o); } else { o.parked = false; streetLane(o); } } return; }
   delete o.streetPose;
   if (o.streetDead) { delete o.streetDead; delete o.dead; delete o.down; return respawnPerson(o); }
@@ -145,7 +145,7 @@ function streetRelease(o, hide = false) {
   if (s.mine) return;
   if (hide) { settle(o); o.hidden = true; o.wait = 5 + Math.random() * 15; } else backStreet(o);
 }
-function streetReset() { for (const o of [...street.linked.values()]) streetRelease(o); street.linked.clear(); street.gone.clear(); }
+function streetReset() { for (const o of [...sharedStreet.linked.values()]) streetRelease(o); sharedStreet.linked.clear(); sharedStreet.gone.clear(); }
 
 // ---- a spare one of ours to be it: a car from the far side of town, somebody indoors
 function streetSpareCar(w) {
@@ -155,7 +155,7 @@ function streetSpareCar(w) {
 }
 function streetSparePerson() {
   for (let k = 0; k < people.length; k++) {
-    const p = people[street.personAt = (street.personAt + 1) % people.length];
+    const p = people[sharedStreet.personAt = (sharedStreet.personAt + 1) % people.length];
     if (!p.street && !p.dead && !p.follow && !p.hooked && !p.down && !p.flee && !(p.talk > 0) && !p.hailing && (p.hidden || near(p.x, p.y, px, py) > 60)) return p;
   }
   return null;
@@ -165,33 +165,33 @@ function netStreetMessage(type, data, from, p, now) {
   if (type !== 'street') return false;
   if (!NET_FEATURES.street || !netAllow(p.streetBucket ||= {}, now, 0.12, 10)) return true;
   const m = netCheckStreetMessage(data); if (!m) return true;
-  if (from === street.keeper) streetHear(m, from);
-  else if (streetSnap(p)?.street?.k === net.selfId && !street.keeper) streetHeld(m, from);
+  if (from === sharedStreet.keeper) streetHear(m, from);
+  else if (streetSnap(p)?.street?.k === net.selfId && !sharedStreet.keeper) streetHeld(m, from);
   return true;
 }
 function streetHear(m, from) { // the keeper's street
   const seen = new Set();
   for (const [list, isCar] of [[m.c, true], [m.p, false]]) for (const w of list) {
     const key = streetKey(from, isCar, w.id); seen.add(key);
-    if (isCar && street.gone.has(w.id)) continue;
-    let o = street.linked.get(key);
+    if (isCar && sharedStreet.gone.has(w.id)) continue;
+    let o = sharedStreet.linked.get(key);
     if (o) { if (!o.street.mine) streetPut(o, w); continue; }
     o = isCar ? streetSpareCar(w) : streetSparePerson(); if (!o) continue;
     if (!isCar) { o.inside = null; o.wait = 0; o.path = []; o.loiter = false; o.goal = null; }
-    streetLink(o, from, w); street.linked.set(key, o);
+    streetLink(o, from, w); sharedStreet.linked.set(key, o);
   }
   // near enough that they'd have told us of it, and they didn't: gone indoors, or off in somebody's hands
-  for (const [key, o] of [...street.linked]) if (!seen.has(key) && !o.street.mine) {
+  for (const [key, o] of [...sharedStreet.linked]) if (!seen.has(key) && !o.street.mine) {
     const r = m.full ? o.kind ? STREET.cars : STREET.people : STREET.close, x = rel(o.street.x - m.x), y = rel(o.street.y - m.y);
     if (Math.max(Math.abs(x), Math.abs(y)) < r - 1.5) streetRelease(o, true);
   }
 }
 function streetHeld(m, from) { // a follower's got hold of some of ours
-  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !street.taken.has(id)) { street.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
+  for (const id of m.gone) { const c = cars.find(o => o.id === id); if (c && !sharedStreet.taken.has(id)) { sharedStreet.taken.set(id, netNow() + 3); if (c.street) streetRelease(c); if (trafficPlain(c) || c.wrecked && !playerCar(c)) trafficFar(c); } }
   const put = (o, w) => {
     if (!o || o.street && o.street.from !== from) return;
     const at = netNow(); if (o.streetOwn > at) return;
-    if (!o.street) { if (streetDisturbed(Object.assign(o, { street: { dmg: Infinity } }))) { delete o.street; return; } streetLink(o, from, { ...w, x: o.kind ? o.ex : o.x, y: o.kind ? o.ey : o.y }); street.linked.set(streetKey(from, !!o.kind, w.id), o); }
+    if (!o.street) { if (streetDisturbed(Object.assign(o, { street: { dmg: Infinity } }))) { delete o.street; return; } streetLink(o, from, { ...w, x: o.kind ? o.ex : o.x, y: o.kind ? o.ey : o.y }); sharedStreet.linked.set(streetKey(from, !!o.kind, w.id), o); }
     streetPut(o, w);
   };
   for (const w of m.c) { const c = cars.find(o => o.id === w.id); if (c && streetCarOk(c)) put(c, w); }
@@ -200,32 +200,32 @@ function streetHeld(m, from) { // a follower's got hold of some of ours
 
 // ---- every frame, from netFrame, and what traffic.js and people.js ask of it
 function netStreetFrame(dt, now) {
-  street.walkers = [];
-  if (!streetOn()) { if (street.keeper || street.linked.size) { streetReset(); street.keeper = ''; } return; }
-  const up = streetMine(); street.out = up ? street.out + dt : 0;
+  sharedStreet.walkers = [];
+  if (!streetOn()) { if (sharedStreet.keeper || sharedStreet.linked.size) { streetReset(); sharedStreet.keeper = ''; } return; }
+  const up = streetMine(); sharedStreet.out = up ? sharedStreet.out + dt : 0;
   const others = [];
   for (const p of net.peers.values()) {
     const s = p.hello && !p.mismatch && !p.stale && streetSnap(p); if (!s) continue;
     others.push({ id: p.id, x: s.x, y: s.y, up: streetUp(s), follows: s.street?.k || '', kept: !!s.street?.n, fresh: !!s.street?.f });
     const v = p.view || s; if (v.rk === 'out' && !v.veh && !v.ride && !v.craft && (v.mode === 'walk' || !v.mode)) { // (on foot in the street: the traffic stops for them too)
-      const w = p.walker ||= { x: v.x, y: v.y, still: 0 }; w.still = Math.hypot(rel(v.x - w.x), rel(v.y - w.y)) < 0.02 ? w.still + dt : 0; if (!w.still) { w.x = v.x; w.y = v.y; } street.walkers.push(w);
+      const w = p.walker ||= { x: v.x, y: v.y, still: 0 }; w.still = Math.hypot(rel(v.x - w.x), rel(v.y - w.y)) < 0.02 ? w.still + dt : 0; if (!w.still) { w.x = v.x; w.y = v.y; } sharedStreet.walkers.push(w);
     }
   }
-  const me_ = { id: net.selfId, x: px, y: py, up, follows: street.keeper, kept: streetSelf().n, fresh: street.out < STREET.settle };
-  const k = streetKeeperOf(me_, others, street.keeper);
-  if (k !== street.keeper) { streetReset(); street.keeper = k; street.hush = 1.2; TRAFFIC.at = k ? TRAFFIC.at : [px, py]; }
-  for (const M of [street.gone, street.taken]) for (const [id, t] of M) if (now > t) M.delete(id);
-  for (const [key, o] of [...street.linked]) {
-    const s = o.street; if (!s || o.kind && !cars.includes(o)) { street.linked.delete(key); delete o.street; continue; }
+  const me_ = { id: net.selfId, x: px, y: py, up, follows: sharedStreet.keeper, kept: streetSelf().n, fresh: sharedStreet.out < STREET.settle };
+  const k = streetKeeperOf(me_, others, sharedStreet.keeper);
+  if (k !== sharedStreet.keeper) { streetReset(); sharedStreet.keeper = k; sharedStreet.hush = 1.2; TRAFFIC.at = k ? TRAFFIC.at : [px, py]; }
+  for (const M of [sharedStreet.gone, sharedStreet.taken]) for (const [id, t] of M) if (now > t) M.delete(id);
+  for (const [key, o] of [...sharedStreet.linked]) {
+    const s = o.street; if (!s || o.kind && !cars.includes(o)) { sharedStreet.linked.delete(key); delete o.street; continue; }
     if (!streetPeer(s.from) || !k && streetSnap(net.peers.get(s.from)).street?.k !== net.selfId) { streetRelease(o); continue; }
-    if (o.kind && k && (o.player || o.mine || o.rider || o.owned)) { street.gone.set(s.id, now + 3); street.linked.delete(key); delete o.street; continue; } // (yours now)
+    if (o.kind && k && (o.player || o.mine || o.rider || o.owned)) { sharedStreet.gone.set(s.id, now + 3); sharedStreet.linked.delete(key); delete o.street; continue; } // (yours now)
     if (streetDisturbed(o)) { if (k) { streetTake(o); s.calm = 0; continue; } s.mine = true; streetRelease(o); o.streetOwn = now + 2; continue; }
     if (s.mine) { if ((s.calm += dt) > STREET.calm) { s.mine = false; s.t = now; s.x = o.kind ? o.ex : o.x; s.y = o.kind ? o.ey : o.y; s.vx = s.vy = 0; s.v = 0; } continue; }
     if (now - s.t > (k ? STREET.lost : 0.9)) { if (k) streetRelease(o, true); else streetRelease(o); continue; }
     streetMove(o, dt, now);
   }
-  if (street.hush > 0) street.hush -= dt;
-  if ((street.t -= dt) <= 0) { street.t = STREET.every; street.n++; if (k) streetReport(); else streetSend(street.n % STREET.slow === 0); }
+  if (sharedStreet.hush > 0) sharedStreet.hush -= dt;
+  if ((sharedStreet.t -= dt) <= 0) { sharedStreet.t = STREET.every; sharedStreet.n++; if (k) streetReport(); else streetSend(sharedStreet.n % STREET.slow === 0); }
 }
 // on from where they said it was, the way it was going; and what's drawn eased onto that
 function streetMove(o, dt, now) {
@@ -246,13 +246,13 @@ function streetMove(o, dt, now) {
 const streetHeldBy = o => !!o.street && !o.street.mine;
 // following someone else's street, your own passers-by keep off it
 function streetClears(p) {
-  if (!street.keeper || p.street || p.follow || p.hooked || p.dead || p.down || p.flee || p.help || p.gawk || p.talk > 0 || p.hailing) return false;
-  if (!p.streetOff) { if (!p.hidden) { if (!(street.hush > 0) && near(p.x, p.y, px, py) < 12 && lineOfSight(px, py, p.x, p.y)) return false; settle(p); } p.streetOff = true; }
+  if (!sharedStreet.keeper || p.street || p.follow || p.hooked || p.dead || p.down || p.flee || p.help || p.gawk || p.talk > 0 || p.hailing) return false;
+  if (!p.streetOff) { if (!p.hidden) { if (!(sharedStreet.hush > 0) && near(p.x, p.y, px, py) < 12 && lineOfSight(px, py, p.x, p.y)) return false; settle(p); } p.streetOff = true; }
   p.hidden = true; if (!(p.wait > 3)) p.wait = 4 + Math.random() * 15;
   return true;
 }
 function streetClearCars() { // ...and your own traffic (from stepTrafficFlow, in its place)
-  if (!street.keeper) return false;
-  for (const c of cars) if (!c.street && trafficPlain(c) && simulated(c.x, c.y) && (street.hush > 0 || !trafficSeen(c.x, c.y))) trafficFar(c);
+  if (!sharedStreet.keeper) return false;
+  for (const c of cars) if (!c.street && trafficPlain(c) && simulated(c.x, c.y) && (sharedStreet.hush > 0 || !trafficSeen(c.x, c.y))) trafficFar(c);
   return true;
 }

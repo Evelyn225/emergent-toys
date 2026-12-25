@@ -15,12 +15,12 @@ test('two players on a street: the same traffic, the same people, the same light
   const at=await A.evaluate(()=>{tod=12;env(0);let l,b=-1;for(let k=0;k<200;k++){const q=randomLane();if(!['midtown','downtown','chinatown'].includes(districtAt(q.x,q.y)))continue;const n=people.filter(p=>near(p.x,p.y,q.x,q.y)<9).length;if(n>b){b=n;l=q;}}return [l.x+(l.hy?1:0),l.y+(l.hx?1:0)];});
   const room='street-'+Date.now().toString(36);
   for(const [p,n,d] of [[A,'Ann',0],[B,'Bob',.6]])await p.evaluate(([n,at,d,room])=>{T+=d*9;paused=false;tod=12;mode='walk';me=null;px=at[0]+d;py=at[1]+d;netJoin(room,n);},[n,at,d,room]);
-  const linked=()=>street.linked.size>20;
+  const linked=()=>sharedStreet.linked.size>20;
   await Promise.any([A,B].map(p=>p.waitForFunction(linked,null,{timeout:40000,polling:100})));
   const [K,F]=await B.evaluate(linked)?[A,B]:[B,A];
-  assert.equal(await K.evaluate(()=>street.keeper),'','only one of them follows');
+  assert.equal(await K.evaluate(()=>sharedStreet.keeper),'','only one of them follows');
   await F.waitForTimeout(3000);
-  const look=()=>{const o={};for(const c of cars)if(streetCarOk(c)&&near(c.ex,c.ey,px,py)<12&&(!street.keeper||c.street))o['c'+(c.street?.id??c.id)]=[c.ex,c.ey,c.body];people.forEach((q,k)=>{if(!q.hidden&&near(q.x,q.y,px,py)<11&&(!street.keeper||q.street))o['p'+(q.street?.id??k)]=[q.x,q.y,q.shirt];});return {o,light:mod(T+lightShift,CYCLE)};};
+  const look=()=>{const o={};for(const c of cars)if(streetCarOk(c)&&near(c.ex,c.ey,px,py)<12&&(!sharedStreet.keeper||c.street))o['c'+(c.street?.id??c.id)]=[c.ex,c.ey,c.body];people.forEach((q,k)=>{if(!q.hidden&&near(q.x,q.y,px,py)<11&&(!sharedStreet.keeper||q.street))o['p'+(q.street?.id??k)]=[q.x,q.y,q.shirt];});return {o,light:mod(T+lightShift,CYCLE)};};
   const [x,y]=await Promise.all([K.evaluate(look),F.evaluate(look)]),both=Object.keys(x.o).filter(k=>y.o[k]);
   assert.ok(both.length>=Object.keys(x.o).length*.75&&both.length>=4,`${both.length} of ${Object.keys(x.o).length} there for both`);
   const off=both.map(k=>Math.hypot(x.o[k][0]-y.o[k][0],x.o[k][1]-y.o[k][1])).sort((m,n)=>m-n);
@@ -33,9 +33,9 @@ test('two players on a street: the same traffic, the same people, the same light
   await K.waitForFunction(k=>!!people[k].down,who,{timeout:8000,polling:50});
   await K.waitForFunction(id=>{const c=cars.find(o=>o.id===id);return !c||near(c.ex,c.ey,px,py)>30;},car,{timeout:8000,polling:50});
   // the keeper goes: nothing jumps, and the street's the follower's to run
-  const jump=await F.evaluate(()=>{const before=cars.filter(c=>c.street&&!c.street.mine&&near(c.ex,c.ey,px,py)<20).map(c=>[c,c.ex,c.ey]);streetReset();street.keeper='';return Math.max(0,...before.map(([c,x,y])=>near(c.ex,c.ey,x,y)));});
+  const jump=await F.evaluate(()=>{const before=cars.filter(c=>c.street&&!c.street.mine&&near(c.ex,c.ey,px,py)<20).map(c=>[c,c.ex,c.ey]);streetReset();sharedStreet.keeper='';return Math.max(0,...before.map(([c,x,y])=>near(c.ex,c.ey,x,y)));});
   assert.ok(jump<.3,'let go, one moved '+jump);
-  await K.evaluate(()=>netLeave());await F.waitForFunction(()=>!net.peers.size&&!street.keeper&&!street.linked.size,null,{timeout:12000,polling:100});
+  await K.evaluate(()=>netLeave());await F.waitForFunction(()=>!net.peers.size&&!sharedStreet.keeper&&!sharedStreet.linked.size,null,{timeout:12000,polling:100});
   assert.deepEqual(errs,[]);
  }finally{await ctx.close();}
 });
