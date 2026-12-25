@@ -39174,7 +39174,9 @@ function folkSpot(f) {
   for (let n = 0; n < 12; n++) {
     const x = FAIR.x0 + 0.9 + Math.random() * (FAIR.x1 - FAIR.x0 - 1.8), y = FAIR.y0 + 0.8 + Math.random() * (WHEEL.y - FAIR.y0 - 1.6);
     let ok = !fairBlocked(x, y, 0.15);
-    for (let t = 0.1; ok && t < 1; t += 0.1) ok = !fairBlocked(f.x + (x - f.x) * t, f.y + (y - f.y) * t, 0.08);
+    // every metre of the way there: ten looks however far it is let a long walk clip the carousel or the wheel's feet
+    const looks = Math.ceil(Math.hypot(x - f.x, y - f.y) / 0.1);
+    for (let k = 1; ok && k < looks; k++) ok = !fairBlocked(f.x + (x - f.x) * k / looks, f.y + (y - f.y) * k / looks, 0.08);
     if (ok) return [x, y];
   }
   return [f.x, f.y];
