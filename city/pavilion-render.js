@@ -143,7 +143,7 @@ function pavilionDetailShade(o, i, t, L) {
 function drawPavilions() {
   forNear(pavilionSolidsB,o => {
     const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx,vy);
-    if (distance > (o.gh || o.walkRoof ? vis + 3 : 12)) return;
+    if (distance > (o.gh || o.walkRoof ? vis + 3 : 12) || !boxMayShow(o, vx, vy)) return;
     let intersect = rayBox;
     if (o.planes) intersect = rayMansard;
     drawBox({ ...o,x: vx,y: vy },(i,t,L) => pavilionDetailShade(o,i,t,L),intersect);

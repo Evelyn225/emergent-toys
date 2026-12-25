@@ -182,7 +182,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (sty >= 3 && sty <= 6) return landmarkFacade(i, u, uStep, z, h, d, side, sty, fog, wc, mx, my);
   if (architectureFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
   if (merchantFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
-  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, drop = shutterDrop(sh), open = shopLit(sh); // (lit behind a shutter on its way down or up)
+  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, drop = shutterDrop(sh), open = drop < 1 || openAt(sh, tod); // (lit behind a shutter on its way down or up)
   if (sty === 24) return belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL);
   if (sty === 8 && !(z < .4 && z > .28 && shopfrontFace(side, mx, my, h)?.fascia) && industrialFacade(i, u, uStep, z, h, d, side, mx, my, wc, sh, sk, L, glowL, open)) return; // the docks and yards: shed, mill, cold store or works (industrial-facades.js)
   BG[i] = bgAt(sty === 1 && day < 0.6 ? GRAY : (FACADE_BG[sty] ?? WHITE), day * 3 * (0.45 + 0.55 * fog) * (side ? 0.7 : 1), d); // (a glass tower's blue was the night sky's exact navy: it vanished)

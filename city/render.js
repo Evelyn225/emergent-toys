@@ -68,6 +68,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
   const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, du = 1 / sc, dz = depth / projY;
   const c0 = Math.max(CLIP0, Math.floor(cx - hw * sc)), c1 = Math.min(CLIP1, cols, Math.ceil(cx + hw * sc));
   const r0 = Math.max(0, Math.floor(hor - (z0 + h - eye) / dz)), r1 = Math.min(rows, Math.ceil(hor - (z0 - eye) / dz));
+  if (c0 >= c1 || r0 >= r1 || !behindGlyphs && farHidden(depth - (depthOffset ? hw * 2 : 0), c0, c1, r0, r1)) return; // (all of it behind a building)
   const L = (1 - depth / vis) * 15 * amb;
   for (let r = r0; r < r1; r++) {
     const z = eye + (hor - r - 0.5) * dz - z0;
@@ -128,6 +129,8 @@ function mayShow(vx, vy, hx, hy, z0, z1) {
   const r0 = Math.max(0, Math.floor(hor - up * projY / (up > 0 ? near : far)) - 1), r1 = Math.min(rows, Math.ceil(hor - down * projY / (down > 0 ? far : near)) + 2);
   return c0 < c1 && r0 < r1 && !farHidden(near, c0, c1, r0, r1);
 }
+// the same for one box, turned whichever way: for a list of them that's mostly out of sight, before copying each
+const boxMayShow = (o, vx, vy) => mayShow(vx, vy, Math.abs(o.c) * o.hl + Math.abs(o.s) * o.hw, Math.abs(o.s) * o.hl + Math.abs(o.c) * o.hw, o.z0, o.z1);
 // the upright box round a list of boxes: {x, y, hx, hy, z0, z1}
 function boundsOf(boxes) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -144,6 +147,7 @@ const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + 
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
 // (intersect: another shape inside the box. With .inBox set it never pokes out, so rays that miss the box can be left out)
+// (intersect is also told how far off what's in the cell already is: a shape that takes some working out can give up past it)
 function drawBox(b, shade, intersect = rayBox) {
   const homeLight=mode==='room'&&room?.homeBaseLight?room.def.light/room.homeBaseLight:1;
   // A box crossing the camera's near plane otherwise tests every screen cell, even when entirely off to one side.
@@ -223,7 +227,7 @@ function drawBox(b, shade, intersect = rayBox) {
         if (t < 0.01 || t >= Z[i] || t > seen) continue;
         HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
         const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
-      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b);
+      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b, Z[i]);
       if (t < 0 || t >= Z[i] || t > seen) continue;
       const bg = B[i]; B[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);

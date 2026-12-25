@@ -127,9 +127,11 @@ function industrialRoofs() {
   forNear(INDUSTRIAL_ROOFS_B, r => {
     const [vx, vy] = R(r.x, r.y), d = Math.hypot(vx, vy);
     if (d > vis || !inView(vx, vy, .8)) return;
+    if (r.saw && !mayShow(vx, vy, .5, .5, r.h, r.h + H)) return;
+    if (r.saw) r.planeData ||= roofPlaneData(sawtoothPlanes(r.h, P, H)); // (all the teeth are the same shape)
     if (r.saw) for (let t = 0; t < SAWTOOTH.teeth; t++) {
-      const cy = vy - .5 + (t + .5) * P, planes = sawtoothPlanes(r.h, P, H);
-      drawBox({ x: vx, y: cy, c: 1, s: 0, hl: .5, hw: P / 2, z0: r.h, z1: r.h + H, planeData: roofPlaneData(planes) }, (i, tt, L) => {
+      const cy = vy - .5 + (t + .5) * P;
+      drawBox({ x: vx, y: cy, c: 1, s: 0, hl: .5, hw: P / 2, z0: r.h, z1: r.h + H, planeData: r.planeData }, (i, tt, L) => {
         const f = HIT.face, fp = tt / projY;
         set(i, ' ', 0);
         if (f === 3) { // the north lights: glazing in steel bars, the sky in it, the works lit up behind it after dark
