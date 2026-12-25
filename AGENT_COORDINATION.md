@@ -27,9 +27,13 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **Multiplayer (Claude):** branch `multiplayer`, see `MULTIPLAYER_PLAN.md`. Owns `city/net-core.js`, `city/net.js`, `vendor/`; small hooks in `main.js`, `render.js`, `pause.js`, `state.js` (env) and `actions.js` (sleep). Phases 0-3 merged in #509; phases 4-6 (guns, rod hooks, police) on the branch, PR #510.
 - Boxing punches: `sfxBoxing` in `city/gym.js`, called first by `sfxGame` (minigame-ui.js) for the boxing game only.
   Files are `audio/ascii-city/punch-1..5.mp3`, from Kenney's Impact Sounds (kenney.nl, CC0), so they can stay in the repo.
-- **Rented room (Claude):** branch `claude/hopeful-mccarthy-3kwfys`. New games start in a room of your own (`city/rented-room.js`),
-  with rent by the week and a neighbour, Bernie (`city/lodgings.js`, `city/lodgings-ui.js`). Do not merge it: the user is testing it first.
+- **Rented room (Claude):** merged. New games start in a room of your own (`city/rented-room.js`), with rent by the week and a
+  neighbour, Bernie (`city/lodgings.js`, `city/lodgings-ui.js`).
   Under test automation a new game still starts on the old corner; `?spawn=room` asks for the room. `spawn-points.js` now loads last.
+- **Shared street (Claude):** in multiplayer, players within 20 cells of each other see the same traffic, people and lights
+  (`city/net-street.js`): one of them runs the street and the others' cars and people are moved to match. A traffic car with
+  `c.street` and not `c.street.mine` isn't driven locally.
+- **Regulars, careers, fencing cars, scores (Claude):** in progress on `claude/hopeful-mccarthy-3kwfys` after that.
 - **Driving physics (Claude):** branch `claude/relaxed-fermat-iwh8e1`, plan in `city/DRIVING_PLAN.md`. Owns
   `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
   Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;

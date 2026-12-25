@@ -7,7 +7,7 @@ let browser;test.before(async()=>browser=await chromium.launch());test.after(asy
 async function solo(run){const p=await browser.newPage({viewport:{width:1280,height:800}}),errs=[];p.on('pageerror',e=>errs.push(e.message));try{
  await p.addInitScript(()=>{requestAnimationFrame=()=>0;});await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
  await p.evaluate(()=>{paused=false;room=me=freecam=null;mode='walk';T=20;tod=14;env(0);clearMapWaypoint();for(const q of people)q.hidden=true;render(0);
-  net.on=true;net.selfId='m';net.look={top:0};net.peers=new Map();net.cars=new Map();net.riders=new Map();net.balls=new Map();net.dropTaken=new Map();net.shots=[];net.tx={send(){}};
+  net.on=true;net.frameT=Infinity;net.selfId='m';net.look={top:0};net.peers=new Map();net.cars=new Map();net.riders=new Map();net.balls=new Map();net.dropTaken=new Map();net.shots=[];net.tx={send(){}};
   window.peer=(id,name,ex,ey,more={},top=2)=>{const p={id,name,hello:{name,look:{...netLookFor(name),top}},snaps:[{at:-1e9,x:worldCoord(px+ex),y:worldCoord(py+ey),z:walkGround(px+ex,py+ey),a:0,rk:'out',mode:'walk',pose:'stand',...more}],ph:0,seenT:1e12};net.peers.set(id,p);return p;};
   window.words=()=>{const out=[],t=g.fillText;g.fillText=(s,...r)=>{out.push([s,g.fillStyle]);t.call(g,s,...r);};try{drawNavigationCompass(0);}finally{g.fillText=t;}return out;};});
  await run(p);assert.deepEqual(errs,[]);}finally{await p.close();}}
