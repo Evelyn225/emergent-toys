@@ -28,7 +28,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
-                 harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
+                 parcel: { stars: 1, name: 'stealing a parcel' }, harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
                  accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
@@ -208,7 +208,7 @@ function roomPoliceSees(c) {
   return true;
 }
 // seconds until the police come in through the door after you (0: not coming, or already in)
-const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : 0;
+const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : !wanted.stars && mode === 'room' && storeCallFor(room) ? Math.max(0, storeCallFor(room).due - T) : 0; // (rung in, with nobody's name on it: store-cameras.js)
 function roomSearchLead(dt) {
   if (mode !== 'room') { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
   if (!wanted.stars) { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
@@ -719,6 +719,7 @@ function carArrest(k, dt) {
 
 // ---- every frame
 function stepCrime(dt) {
+  stepStoreCalls(); // (a break-in nobody's on camera for: store-cameras.js)
   for (const c of footCops) stepDown(c, dt); // (an officer a car's knocked down: up again in a few seconds)
   for (let k = reports.length - 1; k >= 0; k--) { // calls coming in
     const r = reports[k];

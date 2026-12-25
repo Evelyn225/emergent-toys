@@ -198,6 +198,7 @@ function citySpritesDraw() {
   drawCourier();
   drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
   drawSpeedCams(); // (speed-camera-ui.js)
+  drawStoreCameras(); // (store-cameras.js)
   drawStuntRamps(); // (stunt-ui.js)
   drawMuseumRoof();
   drawRoofPolice();

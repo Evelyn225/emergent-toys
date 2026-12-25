@@ -13656,7 +13656,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
-                 harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
+                 parcel: { stars: 1, name: 'stealing a parcel' }, harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
                  accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
@@ -13836,7 +13836,7 @@ function roomPoliceSees(c) {
   return true;
 }
 // seconds until the police come in through the door after you (0: not coming, or already in)
-const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : 0;
+const policeDueIn = () => roomLead ? Math.max(0, roomLead.arriveAt - T) : wanted.stars && wanted.responseAt > T ? wanted.responseAt - T : !wanted.stars && mode === 'room' && storeCallFor(room) ? Math.max(0, storeCallFor(room).due - T) : 0; // (rung in, with nobody's name on it: store-cameras.js)
 function roomSearchLead(dt) {
   if (mode !== 'room') { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
   if (!wanted.stars) { roomCops.length = 0; searchedRoom = null; roomLead = null; return false; }
@@ -14347,6 +14347,7 @@ function carArrest(k, dt) {
 
 // ---- every frame
 function stepCrime(dt) {
+  stepStoreCalls(); // (a break-in nobody's on camera for: store-cameras.js)
   for (const c of footCops) stepDown(c, dt); // (an officer a car's knocked down: up again in a few seconds)
   for (let k = reports.length - 1; k >= 0; k--) { // calls coming in
     const r = reports[k];
@@ -14525,6 +14526,7 @@ function newsEvent(kind, x = px, y = py, extra = {}) {
   const where = placeTitle(x, y), same = noto.log.find(e => e.kind === kind && e.day === dayNum && e.where === where);
   if (same) same.n++; else noto.log.unshift({ kind, day: dayNum, where, n: 1, ...extra });
   if (noto.log.length > 40) noto.log.length = 40;
+  if (extra.anon) return; // (nobody knows it was you: store-cameras.js)
   noto.level = Math.min(100, noto.level + (NOTO_SLIP[kind] ?? NOTO_GUN[kind] ?? (CRIMES[kind] ? NOTO_BY_STARS[Math.min(3, CRIMES[kind].stars)] : NOTO_EVENT[kind] || 0)));
 }
 // a new look: knocks it down (each kind once a day: a second haircut doesn't fool anybody twice). What it did, for the
@@ -14592,6 +14594,8 @@ const NEWS = {
   murder: (w, n) => n > 1 ? `${inWords(n)} people shot dead in ${w} in one day. Police describe the suspect as armed, and the day as long.` : `A pedestrian was shot dead in ${w}. Police say the suspect is armed, and that this is the main thing to know about them.`,
   roadkill: (w, n) => n > 1 ? `${inWords(n)} pedestrians killed by the same car in ${w}. Police say the driver did not stop, any of the times.` : `A pedestrian was killed by a speeding car in ${w}. The driver did not stop. Police would like a word, and then several more.`,
   shotdown: (w, n) => n > 1 ? `${inWords(n)} people shot in ${w} in one day, all of them treated and released. Police call it a feud; the hospital calls it Tuesday.` : `A person was shot in ${w} and taken to hospital, where they are said to be furious. Police are looking for whoever did it.`, // (multiplayer: net.js)
+  parcel: (w, n) => n > 1 ? `Several parcels have gone missing from outside apartments in ${w}. The courier says they were delivered.` : `A parcel was taken from outside an apartment in ${w}. The courier says it was delivered.`,
+  harass: w => `Residents of ${w} report being kissed by a stranger. Police describe the reviews as mixed to poor.`,
   accomplice: w => `A passenger fled when police stopped a car in ${w}. Officers would like to know who they were, and why they ran.`, // (multiplayer: net.js)
   copkill: (w, n) => n > 1 ? `${inWords(n)} police officers killed in ${w}. Every officer in the city is now looking for the same person.` : `A police officer was killed in ${w}. The department has canceled all leave, and most of its patience.`,
   // the football (league.js): a match you were at, the cup final, the champions, a thrashing
@@ -23804,6 +23808,7 @@ function citySpritesDraw() {
   drawCourier();
   drawRaceMarks(); // (street races: the meets, the checkpoints, race-ui.js)
   drawSpeedCams(); // (speed-camera-ui.js)
+  drawStoreCameras(); // (store-cameras.js)
   drawStuntRamps(); // (stunt-ui.js)
   drawMuseumRoof();
   drawRoofPolice();
@@ -38845,7 +38850,7 @@ function interact() {
     if (sh.islandCabin) return say('The door is around the front.',2);
     if (sh.stadium) return openStadiumTickets(); // (the Yards ground's turnstiles: stadium.js)
     if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'Staff only.', 'Nobody here needs you right now. Good.']));
-    if (!openAt(sh, tod)) return say(`Closed. Opens at ${sh.hours[0]}:00.`);
+    if (!openAt(sh, tod)) return cutCamera() || say(`Closed. Opens at ${sh.hours[0]}:00.`);
     const home = homeAt(sh), guest = netInviteAt(sh); // (a friend's place you've been invited to: net.js)
     if (guest && (!home || mapWaypoint?.id === 'invite:' + guest.from)) return netEnterAsGuest(guest);
     if (home) {
@@ -43402,8 +43407,8 @@ function openControls() {
           <b>Q / left mouse</b><span>Use what you’re holding.</span>
           <b>R</b><span>Reload the revolver.</span>
           <b>B</b><span>With the boombox: the next tape or station. Hold it for a wheel of them all.</span>
-          <b>G</b><span>Pickpocket, shoplift or grab.</span>
-          <b>L</b><span>Pick a lock at night.</span>
+          <b>G</b><span>Pickpocket, shoplift or grab. Also takes a parcel from outside a door.</span>
+          <b>L</b><span>Pick a lock at night. A shop with a camera knows it was you. You can pay to have it cut.</span>
           <b>Emergency shifts</b><span>Sign on at the hospital or fire station dispatch terminal. H: siren. E: get out to treat patients or take the hose. Hold Q / click: spray; J beside the engine: drive. Finish at dispatch or in the pause menu.</span>
           <b>J</b><span>Start taxi work or drive your assigned fire engine.</span>
           <b>N</b><span>Toggle sound.</span>
@@ -51528,13 +51533,14 @@ function pickLock(sh) {
   startCrime('lockpick', ok => {
     if (ok === 'abort') return;
     if (!ok) { jammed.set(sh, T + 120); return say('The pick snaps in the lock. It\'s jammed now.', 3); }
-    if (crime('burglary') !== 'cop') { /* (somebody may have seen you go in: crime() queues their call) */ }
+    const camera = shopCameraOn(sh); breakInSeen(camera); // (store-cameras.js)
     const kind = sh.kind === SHOP_APTS ? lobbyKind(cell[0], cell[1]) : ROOM_FOR[sh.word] || 'store';
-    enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
+    enterRoom(kind, { ...sh, cell, district: districtAt(cell[0] + 0.5, cell[1] + 0.5), ret, line: '', burgled: true, camera, light: 0.28, loot: 0 }, [0, 0, -Math.PI / 2]);
     px = room.W / 2; py = room.H - 1.6;
     room.props = room.props.filter(p => !p.fig || p.guard !== undefined || p.still && !p.cutout); // nobody here (but the night guards, and the mannequins and the shop cat; the cardboard film star's put away for the night: in the dark he'd pass for a person)
-    if (Math.random() < 0.35) { reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); say('The lock gives. A red light starts blinking.', 4); }
-    else say('The lock gives. Inside, it\'s dark and quiet.', 3);
+    const silent = Math.random() < 0.35;
+    if (silent && camera) reports.push({ t: T + 12, x: ret[0], y: ret[1], kind: 'burglary' }); else if (silent) ringStore(room, 12 + CALL_RESPONSE.burglary, 'burglary');
+    say((silent ? 'The lock gives. A light starts blinking on the alarm.' : 'The lock gives. Inside, it\'s dark and quiet.') + (camera ? ' There\'s a camera on you.' : ' No camera on you: be gone before anybody comes and nobody will know.'), 5);
   });
 }
 // in a shop you've broken into: E at the counter empties the till (a night's takings: a lot), G takes something off the
@@ -51545,7 +51551,8 @@ const nearVault = () => mode === 'room' && room.burgled && (room.kind === 'bank'
 function raiseAlarm(bank) {
   if (room.alarm) return;
   room.alarm = true;
-  addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
+  if (room.camera === false && !wanted.stars) ringStore(room, CALL_RESPONSE[bank ? 'bankjob' : 'alarm'], bank ? 'bankjob' : 'alarm'); // (all they know is that the alarm's going: store-cameras.js)
+  else addWanted(bank ? 'bankjob' : 'alarm', room.ret[0], room.ret[1], false); // (called in, not seen: a car heads for the door you came in by, and they're in after you when it gets there)
   if (actx) { const at = actx.currentTime; for (let k = 0; k < 24; k++) tone(at + k * 0.11, k & 1 ? 1800 : 2400, 0.09, 0.05, 'square'); } // the bell
 }
 function emptyTill() {
@@ -51578,6 +51585,7 @@ function grabStock() {
 // G and L
 function crimeKey(code) {
   if (code === 'KeyG') {
+    if (takeParcel()) return; // (packages.js)
     if (mode === 'room' && room.kind === 'grandhotelheist') {
       const painting = hotelHeistPaintingNear();
       return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
@@ -51595,14 +51603,92 @@ function crimeKey(code) {
 function crimePrompt() {
   if (mode === 'room' && room.kind === 'grandhotelheist') return grandHotelPrompt();
   if (mode === 'room' && room.burgled && room.kind === 'museum') return museumPrompt() + (nearExit() ? '   E: leave' : '');
-  if (mode === 'room' && room.burgled) return (room.alarm ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
+  if (mode === 'room' && room.burgled) return (room.alarm || storeCallFor(room) ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
   const vm = nearMachine(), use = vm ? `E: ${VENDING[vm.kind].title.toLowerCase()}   ` : ''; // (a machine right here still works: say so)
   const np=netPickTarget();if(np)return use+`G: pick ${np.name}'s pocket`; // (another player: net.js)
   const target=pickTarget();if(target)return use+(target.dead?'G: search pockets':'G: pick their pocket');
   const sh = lockTarget();
   if (!sh || !nightTime()) return '';
-  return use + ((jammed.get(sh) || 0) > T ? "The lock's jammed." : `${sh.word}: closed   L: pick the lock`);
+  return use + ((jammed.get(sh) || 0) > T ? "The lock's jammed." : `${sh.word} (${cameraNote(sh)}): closed   L: pick the lock${!vm && cameraTarget() ? `   E: ${fmt$(cameraPrice(sh))} to have the camera cut` : ''}`);
 }
+// ===== store cameras. Most shops have one over the door (CAMERA_SHARE of them, always the same ones; anywhere with real
+// money in it always does). Break into one that has, and the police know it was you, as they always have. Break into one
+// that hasn't and all anybody knows is that it was broken into: they come to look, and if you're gone by then that's the
+// end of it. Unless a cop saw you, that is. A camera can be got rid of for the night: pay somebody who knows wiring.
+const CAMERA_SHARE = 0.8, CAMERA_CUT_TILL = 6; // (until six in the morning, when somebody comes in to open up)
+const CAMERA_ALWAYS = new Set(['bank', 'casino', 'museum', 'jeweler', 'jade', 'exchange', 'pawn']);
+const CAMERA_PRICE = { bank: 600, casino: 600, jeweler: 180, jade: 140, exchange: 180, pawn: 120 }, CAMERA_PRICE_ELSE = 60;
+const cameraCuts = new Map(); // a shop's number -> the hour of the game's life the camera's back on
+const storeCalls = []; // somebody's rung about a break-in: { room, x, y, due, kind }
+const shopIds = new WeakMap(), shopId = sh => { let id = shopIds.get(sh); if (id === undefined) shopIds.set(sh, id = SHOP.indexOf(sh)); return id; };
+const cityHours = () => dayNum * 24 + tod;
+const shopRoomKind = sh => ROOM_FOR[sh.word] || 'store';
+const shopHasCamera = sh => CAMERA_ALWAYS.has(shopRoomKind(sh)) || hash(shopId(sh), 77, 4409) < CAMERA_SHARE;
+const shopCameraCut = sh => (cameraCuts.get(shopId(sh)) || 0) > cityHours();
+const shopCameraOn = sh => shopHasCamera(sh) && !shopCameraCut(sh);
+const cameraPrice = sh => shopRoomKind(sh) === 'museum' ? 0 : CAMERA_PRICE[shopRoomKind(sh)] || CAMERA_PRICE_ELSE; // (0: nobody will touch it)
+const cameraNote = sh => shopHasCamera(sh) ? shopCameraCut(sh) ? 'camera cut' : 'camera' : 'no camera'; // (for the prompt: crime-ui.js)
+// at the door of a shop that's shut, after dark, with its camera on: E pays to have it cut
+const cameraTarget = () => { const sh = lockTarget(); return sh && nightTime() && shopCameraOn(sh) && cameraPrice(sh) ? sh : null; };
+function cutCamera() {
+  const sh = cameraTarget(); if (!sh) return false;
+  const cost = cameraPrice(sh);
+  if (!pay(cost)) return say(`You know somebody who'd cut that camera. They want ${fmt$(cost)}.`, 3), true;
+  cameraCuts.set(shopId(sh), Math.floor(cityHours() / 24 + (tod < CAMERA_CUT_TILL ? 0 : 1)) * 24 + CAMERA_CUT_TILL);
+  if (actx) { tone(actx.currentTime + .1, 220, .06, .12, 'square'); burst(actx.currentTime + .1, .08, [filt('highpass', 1800)], .1); }
+  say(`You text somebody who knows wiring. -${fmt$(cost)}. The little red light over the door goes out.`, 4); saveGame();
+  return true;
+}
+// you've just got a shop's door open (crime-ui.js pickLock). With its camera on it's a burglary with your face on it;
+// without, only a cop who saw you knows, and anyone else rings to say a shop's been broken into
+function breakInSeen(camera, x = px, y = py) {
+  if (camera) return crime('burglary');
+  if (copSees(x, y)) { addWanted('burglary', x, y, true); return 'cop'; }
+  return '';
+}
+function ringStore(room_, wait, kind) {
+  const [x, y] = room_.ret, due = T + wait, c = storeCalls.find(c => c.room === room_);
+  if (c) { if (due < c.due) c.due = due; if (kind === 'bankjob' || c.kind === 'burglary') c.kind = kind; } else storeCalls.push({ room: room_, x, y, due, kind });
+}
+const storeCallFor = room_ => storeCalls.find(c => c.room === room_) || null;
+// they've got there. Still inside, or hanging about outside the door, and it's you they find
+function stepStoreCalls() {
+  for (let k = storeCalls.length - 1; k >= 0; k--) {
+    const c = storeCalls[k]; if (T < c.due) continue;
+    storeCalls.splice(k, 1);
+    if (wanted.stars) continue; // (they're after you already)
+    const inside = mode === 'room' && room === c.room, outside = !inside && (mode === 'walk' || mode === 'drive') && near(px, py, c.x, c.y) < 1;
+    if (inside || outside) {
+      addWanted(c.kind, c.x, c.y, outside); if (inside) { wanted.responseAt = T; wanted.calledRoom = c.room; }
+      say(inside ? 'Torches at the door. Police!' : '"You! What are you doing by that door?"', 3); continue;
+    }
+    newsEvent(c.kind, c.x, c.y, { anon: true });
+    say('The police turn up and find the place empty. No camera, so nobody knows it was you.', 4);
+  }
+}
+const camerasSave = () => { const now = cityHours(), on = [...cameraCuts].filter(([, till]) => till > now); return on.length ? on : undefined; };
+function camerasLoad(d) { cameraCuts.clear(); storeCalls.length = 0; if (Array.isArray(d)) for (const c of d) if (Array.isArray(c) && Number.isInteger(c[0]) && Number.isFinite(c[1])) cameraCuts.set(c[0], c[1]); }
+
+// ---- the camera itself: a small white box on a bracket over the door, looking down at you, a red light on the front
+// of it that blinks while it's on
+function drawStoreCameras() {
+  if (mode === 'room' || !worldReady) return;
+  forNear(doorsB, d => {
+    if (d.sh.base || d.sh.kind === SHOP_APTS || !shopHasCamera(d.sh)) return;
+    const nx = Math.sign(d.nx), ny = Math.sign(d.ny), wx = d.x + nx * .055 - ny * .2, wy = d.y + ny * .055 + nx * .2, [vx, vy] = R(wx, wy), dist = Math.hypot(vx, vy); // (n: into the wall)
+    if (dist > 3.2 || !inView(vx, vy, .2)) return;
+    const on = !shopCameraCut(d.sh), z = CAMERA_Z, put = c => (i => (BG[i] = c, set(i, ' ', 0), true));
+    drawRod(vx, vy, z + .012, vx + nx * .06, vy + ny * .06, z + .02, .006, i => put(C(GRAY, 6))(i));
+    drawBox(boxAt(vx - nx * .012, vy - ny * .012, -nx, -ny, .032, .014, z - .013, z + .013), (i, t, L) => {
+      const f = HIT.face, shade = (6 + L * .8) * shadeFace(f);
+      if (f > 2) return put(C(WHITE, shade))(i);
+      const v = HIT.v, h = HIT.w - z; // the front: a dark glass, the light beside it
+      if (v > .001 && h > -.002) return put(on ? C(RED, fract(T * .8) < .6 ? 15 : 4) : C(GRAY, 2))(i);
+      return put(Math.abs(v + .003) < .008 && Math.abs(h) < .008 ? C(BLUE, 1.4) : C(GRAY, shade * .5))(i);
+    });
+  });
+}
+const CAMERA_Z = .262;
 // ===== being known, and the news (notoriety.js), out in the world: a passer-by who knows your face, and the TV that's
 // always on over the bar and in the motel office. The paper is goods-ui.js (HEADLINES), your own telly actions.js
 function stepNewsUI(dt) {
@@ -57433,6 +57519,56 @@ function liftLeaves(r, open) {
   if (open > 0 && at >= 0) parts.splice(at, 1); else if (open <= 0 && at < 0) parts.unshift(dark);
   for (const p of parts) if (p.role === 'leaf') { const e = Math.sign(p.box.x), hl = Math.max(0.02, 0.427 * (1 - open)); p.view.hl = hl; p.box.x = open > 0 ? e * (0.857 - hl) : e * 0.43; }
 }
+// ===== parcels left outside apartment doors (landings.js puts some there for good; new ones turn up every day): G takes
+// one, and you get whatever was in it. Sometimes that's a flip-flop. Whoever ordered it might open the door, and somebody
+// across the hall might be looking: then it's a call to the police, for the building's front door.
+const PARCEL = { fresh: .1, days: 3, seenIn: .34, seenOut: .07, reach: 1.15 }; // (fresh: a door's chance of a new one on any day; days: before another's left where you took one)
+const PARCEL_POOL = {
+  dud: ['flipflop', 'tincan', 'plasticbag', 'oldboot', 'soggybook', 'postcard', 'newspaper', 'plaintin'],
+  usual: ['book', 'vhs', 'vinyl', 'scarf', 'umbrella', 'duck', 'yoyo', 'snowglobe', 'plushcat', 'plushbear', 'harmonica', 'lantern', 'sparklers', 'tigerbalm', 'f_frame', 'pasta', 'coffee', 'mysterybox', 'spraypaint', 'dinotoy', 'flowers', 'ball', 'pocketknife'],
+  nice: ['skateboard', 'boombox', 'f_lamp', 'f_clock', 'f_plant', 'vape', 'compass', 'jadedragon', 'telescope', 'iceskates'],
+  rare: ['camera', 'divewatch', 'goldring', 'earring', 'f_recordplayer', 'pearl'],
+};
+const parcelsTaken = new Map(); // which door: the day you took it
+const parcelKey = (P, D) => `${P.kind}:${P.site}:${P.floor}:${D.n}`;
+// is there one outside this door today
+function parcelAt(P, D, day = dayNum) {
+  if (P.floor % 1 || P.kind === 'hotel' || D.left && D.left !== 'parcel') return false;
+  const taken = parcelsTaken.get(parcelKey(P, D)); if (taken !== undefined && day - taken < PARCEL.days && day >= taken) return false;
+  return D.left === 'parcel' || hash(P.site + D.n * 13, P.floor * 131 + day, 311) < PARCEL.fresh;
+}
+const parcelSpot = D => [(D.side < 0 ? 1 : LANDING_W - 1) - D.side * .22, D.y + D.w / 2 + .32];
+function parcelNear() {
+  if (mode !== 'room' || !room?.plan?.doors || !room.parcels) return null;
+  let best = null, bd = PARCEL.reach;
+  for (const D of room.plan.doors) {
+    if (!room.parcels.has(D.n)) continue;
+    const [x, y] = parcelSpot(D), ex = x - px, ey = y - py, d = Math.hypot(ex, ey);
+    if (d < bd && (d < .45 || (ex * Math.cos(a) + ey * Math.sin(a)) / d > .35)) { bd = d; best = D; }
+  }
+  return best;
+}
+const parcelPrompt = () => parcelNear() ? 'G: take the parcel' : '';
+function parcelItem(roll = Math.random()) {
+  const kind = roll < .2 ? 'dud' : roll < .8 ? 'usual' : roll < .96 ? 'nice' : 'rare';
+  return pick(PARCEL_POOL[kind].filter(id => ITEMS[id]));
+}
+function takeParcel(roll = Math.random(), seen = Math.random()) {
+  const D = parcelNear(); if (!D) return false;
+  if (inv.length >= INV_SIZE) return say('Your bag is full.'), true;
+  const P = room.plan, id = parcelItem(roll), home = landingIn(P.site, P.floor, D.n, dayNum, tod);
+  parcelsTaken.set(parcelKey(P, D), dayNum); for (const [k, day] of parcelsTaken) if (dayNum - day >= PARCEL.days) parcelsTaken.delete(k);
+  room.parcels.delete(D.n); room.props = room.props.filter(p => p.parcel !== D.n);
+  carryItem({ id, uses: ITEMS[id].uses || 0 }); if (actx) sfxUse('page');
+  const what = `You tear it open. ${PARCEL_POOL.dud.includes(id) ? `It's ${aOrSome(ITEMS[id].name)}. Somebody paid for that.` : `It's ${aOrSome(ITEMS[id].name)}.`}`;
+  if (seen < (home ? PARCEL.seenIn : PARCEL.seenOut)) {
+    say(`${what} ${home ? pick(['The door opens. "HEY! That\'s MINE!"', '"I can see you through the peephole! I\'m calling the police!"']) : 'Across the hall, a door clicks shut. Somebody saw that.'}`, 5);
+    const [x, y] = crimePos(); reports.push({ t: T + reportDelay(), x, y, kind: 'parcel' });
+  } else say(what, 4);
+  saveGame(); return true;
+}
+const parcelsSave = () => parcelsTaken.size ? [...parcelsTaken] : undefined;
+function parcelsLoad(d) { parcelsTaken.clear(); if (Array.isArray(d)) for (const c of d) if (Array.isArray(c) && typeof c[0] === 'string' && Number.isFinite(c[1])) parcelsTaken.set(c[0].slice(0, 60), c[1]); }
 // ===== landings, drawn and walked about on (landings.js has what's on each). Five kinds, one to each lobby with a lift,
 // in that lobby's own materials. The doors are locked; E knocks. The lift's buttons are here too: E in the car opens
 // them, then click a floor, or type its number (Enter if it could be the start of a longer one), L or R.
@@ -57536,7 +57672,7 @@ function landingLiftShut(i, u, uStep, z, d, L) {
 const landingLeft = (r, D) => { // what's outside a door, at the wall beside it
   const wall = D.side < 0 ? 1 : LANDING_W - 1, x = wall - D.side * 0.22, y = D.y + D.w / 2 + 0.32, out = [];
   if (D.mat) out.push({ ...BX(wall - D.side * 0.3, D.y, 0.22, 0.38, 0, 0.018, solid([BRICK, GREEN, GRAY][D.n % 3])), walk: true });
-  if (D.left === 'parcel') out.push(BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }));
+  if (r.parcels.has(D.n)) out.push({ ...BX(x, y, 0.16, 0.2, 0, 0.24, (i, t, L) => { BG[i] = C(WARM, (2.2 + L * 0.25) * shadeFace(HIT.face) * (Math.abs(HIT.v) < 0.03 ? 0.7 : 1)); set(i, ' ', 0); return true; }), parcel: D.n }); // (packages.js)
   if (D.left === 'shoes') for (const e of [-0.09, 0.09]) out.push({ ...BX(x, y + e, 0.14, 0.05, 0, 0.09, solid(D.n & 1 ? BRICK : BLUE)), walk: true });
   if (D.left === 'papers') for (const e of [0, 1, 2]) out.push({ ...BX(x, y + e * 0.02, 0.13, 0.17, e * 0.025, e * 0.025 + 0.022, solid(WHITE)), walk: true });
   if (D.left === 'tray') out.push({ ...BX(x, y, 0.17, 0.24, 0, 0.03, solid(GRAY, { bright: 1.5 })), walk: true }, { ...BX(x, y - 0.06, 0.08, 0.08, 0.03, 0.12, solid(WHITE, { bright: 1.5 })), walk: true });
@@ -57555,7 +57691,7 @@ for (const kind in LIFT_KINDS) {
       if (my === H - 1) return landingEnd(i, w - LANDING_W / 2, u, uStep, z, d, L, room.plan);
       return landingSide(i, w, u, uStep, z, d, mx === 0 ? -1 : 1, L, room.plan);
     },
-    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
+    props: r => { r.floorNo ??= 1; r.plan = landingPlanOf(kind, landingSite(r), r.floorNo); r.knocks = {}; r.parcels = new Set(r.plan.doors.filter(D => parcelAt(r.plan, D)).map(D => D.n)); return r.plan.doors.flatMap(D => landingLeft(r, D)); } };
   LOBBY_KINDS.add(name);
   liftDoorway(name);
 }
@@ -57563,7 +57699,7 @@ for (const kind in LIFT_KINDS) {
 // onto the landing the car's at, other than by walking out of it (the extra floor's flat, the dev tools)
 function enterLanding(lobby, car) { fx.skating = false; body.seat = null; room = liftLanding(lobby, car); mode = 'room'; [px, py, a] = room.def.entry; pitch = 0; transitSync(); }
 const landingDoorNear = () => room.plan?.doors.find(D => Math.abs(py - D.y) < D.w / 2 + 0.15 && (D.side < 0 ? px - 1 : LANDING_W - 1 - px) < 1 && Math.cos(a) * D.side > 0.3) || null;
-const landingPrompt = () => { const D = landingDoorNear(); return D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : ''; };
+const landingPrompt = () => { const D = landingDoorNear(); return [D ? D.ajar ? 'E: go in' : `E: knock on ${D.name}` : '', parcelPrompt()].filter(Boolean).join('   '); };
 function landingUse() {
   if (mode !== 'room' || !room.plan) return false;
   const D = landingDoorNear(); if (!D || room.answer) return !!D;
@@ -71538,6 +71674,8 @@ function saveGame() {
     shares, market: { prices: STOCKS.map(s => [s.sym, s.price, s.open, s.hist]), lastMin: MARKET.lastMin },
     courier: { job: courierJob, records: courierRecords },
     races: raceRecords, // (street-races.js: best times, wins, the drag and drift records)
+    cameras: camerasSave(), // (store-cameras.js: the ones you've had cut tonight)
+    parcels: parcelsSave(), // (packages.js: whose you've had lately)
     speedCams: camFines, // (speed-cameras.js: the fines still in the post)
     stunts: stuntData(), // (stunt-jumps.js: the ones done)
     drugContacts,
@@ -71625,7 +71763,7 @@ function loadGame() {
   loadPlanes(d.planes);
   loadCourier(d.courier);
   loadRaces(d.races);
-  loadSpeedCams(d.speedCams);
+  loadSpeedCams(d.speedCams); camerasLoad(d.cameras); parcelsLoad(d.parcels);
   loadStuntJumps(d.stunts);
   loadDrugContacts(d.drugContacts);
   loadMapWaypoint(d.waypoint);
@@ -75741,7 +75879,7 @@ function touchActions() {
 // the More sheet: [label, key, when]. Held buttons (Crouch) work while held, the rest close the sheet
 const SHEET = [
   ['Crouch', 'KeyC', () => onFootMode() && !body.seat, true], ['Drop item', 'KeyX', () => onFootMode() && !!heldItem()],
-  ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()],
+  ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()], ['Take parcel', 'KeyG', () => !!parcelNear()],
   ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Horn', 'KeyH', () => mode === 'drive' && !me?.ev, true], ['Sound on/off', 'KeyN'],
   ['Pee', 'KeyP', () => onFootMode()], ['Kiss', 'KeyK', () => onFootMode() && !body.seat && !!kissTarget()],
   ['Chat', 'KeyT', () => net.on && NET_FEATURES.chat], // (in a multiplayer room: net.js; a controller gets it in its Actions too)

@@ -136,7 +136,7 @@ function touchActions() {
 // the More sheet: [label, key, when]. Held buttons (Crouch) work while held, the rest close the sheet
 const SHEET = [
   ['Crouch', 'KeyC', () => onFootMode() && !body.seat, true], ['Drop item', 'KeyX', () => onFootMode() && !!heldItem()],
-  ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()],
+  ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()], ['Take parcel', 'KeyG', () => !!parcelNear()],
   ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Horn', 'KeyH', () => mode === 'drive' && !me?.ev, true], ['Sound on/off', 'KeyN'],
   ['Pee', 'KeyP', () => onFootMode()], ['Kiss', 'KeyK', () => onFootMode() && !body.seat && !!kissTarget()],
   ['Chat', 'KeyT', () => net.on && NET_FEATURES.chat], // (in a multiplayer room: net.js; a controller gets it in its Actions too)

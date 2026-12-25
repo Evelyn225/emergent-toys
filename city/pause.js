@@ -230,8 +230,8 @@ function openControls() {
           <b>Q / left mouse</b><span>Use what you’re holding.</span>
           <b>R</b><span>Reload the revolver.</span>
           <b>B</b><span>With the boombox: the next tape or station. Hold it for a wheel of them all.</span>
-          <b>G</b><span>Pickpocket, shoplift or grab.</span>
-          <b>L</b><span>Pick a lock at night.</span>
+          <b>G</b><span>Pickpocket, shoplift or grab. Also takes a parcel from outside a door.</span>
+          <b>L</b><span>Pick a lock at night. A shop with a camera knows it was you. You can pay to have it cut.</span>
           <b>Emergency shifts</b><span>Sign on at the hospital or fire station dispatch terminal. H: siren. E: get out to treat patients or take the hose. Hold Q / click: spray; J beside the engine: drive. Finish at dispatch or in the pause menu.</span>
           <b>J</b><span>Start taxi work or drive your assigned fire engine.</span>
           <b>N</b><span>Toggle sound.</span>
