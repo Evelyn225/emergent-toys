@@ -376,9 +376,10 @@ function figHitPart(P, o, d, exit = false) {
 const figRaster = (body, view, S = 1) => figRasterAt(body, view / FIG_VIEWS * Math.PI * 2, null, S);
 function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const W = FIG_W * S, H = FIG_H * S;
-  // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled
+  // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled.
+  // Not of somebody sat down: they're in among furniture drawn to the screen's own cells, and looked blocky against it
   let base = null, baseOwner = null, baseNear = null;
-  if (S > 1 && body.face) { // (kept with the body: the same at every size, whatever the look on their face)
+  if (S > 1 && body.face && !body.sat) { // (kept with the body: the same at every size, whatever the look on their face)
     const kept = body.bases || (body.bases = new Map()); let b = kept.get(th);
     if (!b) { b = { owner: new Int16Array(FIG_W * FIG_H), near: new Float32Array(FIG_W * FIG_H) }; b.spr = figRasterAt(body, th, b.near, 1, b.owner); if (kept.size > 15) kept.clear(); kept.set(th, b); }
     base = b.spr; baseOwner = b.owner; baseNear = b.near;
@@ -470,7 +471,7 @@ function figSprite(look, view, key, S = 1) {
   }
   const bid = look.shape + '|' + key;
   let body = figCache.get(bid);
-  if (!body) figCache.set(bid, body = look.build ? look.build(key) : figBody(look, key)); // (an animal brings its own)
+  if (!body) figCache.set(bid, body = look.build ? look.build(key) : figBody(look, key)); body.sat ??= !look.build && /^sit/.test(key); // (an animal brings its own)
   // Seated limbs project in front of their chair. Keep their actual surface depth,
   // rather than clipping the whole person at the billboard through their hips.
   const near = /^sit/.test(key) ? new Float32Array(FIG_W * FIG_H * S * S) : null;
@@ -648,9 +649,13 @@ function figSample(spr, pu, pz, su, sz, head = null) {
 // sprites serve whoever's coming toward you)
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
+const FIG_STOOL_NEAR = 3.4; // sprite pixels: a stool's cushion reaches this far out from its middle
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
   if (dream && mode !== 'room' && !dreamDrawing) return; // (nobody about: bad-sleep-ui.js)
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
+  // on a stool their seat and thighs hide the cushion's near side, which would otherwise poke through them; their
+  // shins, below it, stay behind its post and foot ring
+  const seatPx = /^sit/.test(pose) && stoolUnder(px + rx, py + ry) ? +(/\d+$/.exec(pose)?.[0] || 0) : 0;
   let spr, head = null;
   const sprite = dz => {
     if (!spr) {
@@ -658,7 +663,10 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
       let S = !plain && rowsPer >= FIG_FINE_AT ? Math.min(FIG_FINE_MAX, Math.floor(rowsPer)) : 1;
       // Hysteresis keeps tiny camera steps from swapping the head's detail tier.
       const prev=hold?.figRequestedS;
-      if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
+      if (seatPx && !plain) { // on a stool: as fine as the stool they're on, whose edges are the screen's own cells
+        const want = clamp(Math.round(rowsPer - .1), 1, FIG_FINE_MAX);
+        S = prev && Math.abs(rowsPer - .1 - prev) < .65 ? prev : want;
+      } else if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
       if(hold)hold.figRequestedS=S;
       const view=figView(rx,ry,fx,fy,hold);
       spr = figSprite(look, view, pose, S);
@@ -679,7 +687,7 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
     const s = sprite(dz), S = s.S || 1, W = FIG_W * S, H = FIG_H * S;
     const c = Math.floor((u / unit + FIG_W / 2) * S), r = H - 1 - Math.floor(z / unit * S);
     if (c < 0 || c >= W || r < 0 || r >= H || !s[r * W + c] || !s.near) return 0;
-    return -s.near[r * W + c] * unit * (dx * rx + dy * ry) / Math.max(.001, Math.hypot(rx, ry));
+    return -(s.near[r * W + c] + (seatPx && z / unit >= seatPx - 1 ? FIG_STOOL_NEAR : 0)) * unit * (dx * rx + dy * ry) / Math.max(.001, Math.hypot(rx, ry));
   } : null;
   drawNoGlow = 1; // (a person or an animal: never a light, for the bloom)
   try { drawShape(rx, ry, z0, FIG_W / 2 * unit, FIG_H * unit, (i, u, z, du, dz, L) => {

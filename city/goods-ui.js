@@ -316,7 +316,7 @@ function drawHeldBig() {
   } else {
     const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
-    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
+    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawOpenUmbrella(G.cx, G.hy + G.grip, G.u));
     else {
       g.save(); g.translate(G.cx, G.hy); g.rotate(G.angle); g.scale(G.sx, G.sy);
       drawBehindHand(0, 0, G.hsz, () => { if (picture) drawHeldDense(it, 0, 0, G.hsz, picture, G.s); });
@@ -326,29 +326,6 @@ function drawHeldBig() {
   }
   handDrawn = { id: it.id, t: T };
   g.font = FS + 'px monospace';
-}
-// the umbrella open over you, seen from underneath: panels of fabric between ribs fanning out from the hub (just off
-// the top of the screen) to a scalloped rim that hangs lowest straight ahead, drips falling off the tips, and the
-// shaft running from your fist up to the hub. All characters.
-function drawCanopy(cx, grip, size, bob) {
-  const W = cv.width, H = cv.height, u = Math.max(14, H / 36), s = Math.round(u * 0.72); // (the world's own character size, like the items)
-  g.font = s + 'px monospace';
-  const w = g.measureText('M').width, ribs = 9, hubX = W * 0.56, off = bob * 0.4;
-  heldToolSegment({x:cx,y:grip},{x:hubX,y:-s},u*.12,u*.08,C(GRAY,13));
-  for (let c = 0; c * w < W + w; c++) {
-    const x = c * w, t = (x - W / 2) / (W * 0.62), seg = (t + 1) / 2 * ribs, k = Math.floor(seg), m = Math.abs(fract(seg) - 0.5);
-    const rim = H * (0.34 - t * t * 0.32) - (0.5 - m) * s * 1.4 + off; // scalloped: rises between the ribs
-    const rib = m > 0.45, ribCh = Math.abs(t) < 0.08 ? '|' : t < 0 ? '\\' : '/';
-    for (let y = 0; y < rim - s; y += s) {
-      if(rib){g.fillStyle=PAL[C(GRAY,8)];g.fillRect(x,y,w+.5,s+.5);continue;}
-      // each panel bellies down between its ribs: lighter in the middle and toward the rim (the light comes through)
-      const b = clamp((0.35 + 0.45 * Math.cos(m * Math.PI * 1.9)) * (0.55 + 0.45 * y / Math.max(rim, 1)) + (k & 1 ? 0.08 : 0), 0, 1);
-      g.fillStyle = PAL[C(k&1?BLUE:CYAN,4+b*7)]; g.fillRect(x, y, w + 0.5, s + 0.5); // the fabric itself: nothing shows through it
-
-    }
-    g.fillStyle = PAL[C(BLUE, 12)]; g.fillRect(x,rim-s,w+.5,s*.3); // the rim
-    if (rib && fract(T * 1.1 + c * 0.37) < 0.6) { g.fillStyle = PAL[C(CYAN, 12)]; g.fillRect(x+w*.4,rim+fract(T*1.1+c*.37)*H*.4,Math.max(1,w*.2),s*.5); } // drips gathering at the tips and falling
-  }
 }
 // a cigarette between your lips: filter, paper burning down as it's smoked (fx.smoke counts down), the ember glowing
 // brighter on a drag, smoke curling off it

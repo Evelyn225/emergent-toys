@@ -2352,9 +2352,10 @@ function figHitPart(P, o, d, exit = false) {
 const figRaster = (body, view, S = 1) => figRasterAt(body, view / FIG_VIEWS * Math.PI * 2, null, S);
 function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const W = FIG_W * S, H = FIG_H * S;
-  // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled
+  // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled.
+  // Not of somebody sat down: they're in among furniture drawn to the screen's own cells, and looked blocky against it
   let base = null, baseOwner = null, baseNear = null;
-  if (S > 1 && body.face) { // (kept with the body: the same at every size, whatever the look on their face)
+  if (S > 1 && body.face && !body.sat) { // (kept with the body: the same at every size, whatever the look on their face)
     const kept = body.bases || (body.bases = new Map()); let b = kept.get(th);
     if (!b) { b = { owner: new Int16Array(FIG_W * FIG_H), near: new Float32Array(FIG_W * FIG_H) }; b.spr = figRasterAt(body, th, b.near, 1, b.owner); if (kept.size > 15) kept.clear(); kept.set(th, b); }
     base = b.spr; baseOwner = b.owner; baseNear = b.near;
@@ -2446,7 +2447,7 @@ function figSprite(look, view, key, S = 1) {
   }
   const bid = look.shape + '|' + key;
   let body = figCache.get(bid);
-  if (!body) figCache.set(bid, body = look.build ? look.build(key) : figBody(look, key)); // (an animal brings its own)
+  if (!body) figCache.set(bid, body = look.build ? look.build(key) : figBody(look, key)); body.sat ??= !look.build && /^sit/.test(key); // (an animal brings its own)
   // Seated limbs project in front of their chair. Keep their actual surface depth,
   // rather than clipping the whole person at the billboard through their hips.
   const near = /^sit/.test(key) ? new Float32Array(FIG_W * FIG_H * S * S) : null;
@@ -2624,9 +2625,13 @@ function figSample(spr, pu, pz, su, sz, head = null) {
 // sprites serve whoever's coming toward you)
 // (cells are taller than they're wide, so it's how many rows a pixel spans that counts)
 const FIG_FINE_AT = 2, FIG_FINE_MAX = 4;
+const FIG_STOOL_NEAR = 3.4; // sprite pixels: a stool's cushion reaches this far out from its middle
 function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
   if (dream && mode !== 'room' && !dreamDrawing) return; // (nobody about: bad-sleep-ui.js)
   const unit = h / FIG_TALL, floor = opts?.light || 0, sparkle = look.sparkle;
+  // on a stool their seat and thighs hide the cushion's near side, which would otherwise poke through them; their
+  // shins, below it, stay behind its post and foot ring
+  const seatPx = /^sit/.test(pose) && stoolUnder(px + rx, py + ry) ? +(/\d+$/.exec(pose)?.[0] || 0) : 0;
   let spr, head = null;
   const sprite = dz => {
     if (!spr) {
@@ -2634,7 +2639,10 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
       let S = !plain && rowsPer >= FIG_FINE_AT ? Math.min(FIG_FINE_MAX, Math.floor(rowsPer)) : 1;
       // Hysteresis keeps tiny camera steps from swapping the head's detail tier.
       const prev=hold?.figRequestedS;
-      if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
+      if (seatPx && !plain) { // on a stool: as fine as the stool they're on, whose edges are the screen's own cells
+        const want = clamp(Math.round(rowsPer - .1), 1, FIG_FINE_MAX);
+        S = prev && Math.abs(rowsPer - .1 - prev) < .65 ? prev : want;
+      } else if(!plain&&prev&&S!==prev&&rowsPer>prev-.2&&rowsPer<(prev===1?2:prev+1)+.2)S=prev;
       if(hold)hold.figRequestedS=S;
       const view=figView(rx,ry,fx,fy,hold);
       spr = figSprite(look, view, pose, S);
@@ -2655,7 +2663,7 @@ function drawFigure(rx, ry, z0, h, fx, fy, look, pose = 'stand', opts) {
     const s = sprite(dz), S = s.S || 1, W = FIG_W * S, H = FIG_H * S;
     const c = Math.floor((u / unit + FIG_W / 2) * S), r = H - 1 - Math.floor(z / unit * S);
     if (c < 0 || c >= W || r < 0 || r >= H || !s[r * W + c] || !s.near) return 0;
-    return -s.near[r * W + c] * unit * (dx * rx + dy * ry) / Math.max(.001, Math.hypot(rx, ry));
+    return -(s.near[r * W + c] + (seatPx && z / unit >= seatPx - 1 ? FIG_STOOL_NEAR : 0)) * unit * (dx * rx + dy * ry) / Math.max(.001, Math.hypot(rx, ry));
   } : null;
   drawNoGlow = 1; // (a person or an animal: never a light, for the bloom)
   try { drawShape(rx, ry, z0, FIG_W / 2 * unit, FIG_H * unit, (i, u, z, du, dz, L) => {
@@ -8074,6 +8082,40 @@ function loadWounds(o) {
   const num = (x, lo, hi) => clamp(Number(x) || 0, lo, hi), bits = (x, max) => (Number(x) | 0) & max;
   return { front: num(o.front, 0, 1e3), radiator: !!o.radiator, toe: num(o.toe, -WOUND.toeMax, WOUND.toeMax), mirrors: bits(o.mirrors, 3),
     hang: bits(o.hang, 3), bumpers: bits(o.bumpers, 3), hubs: bits(o.hubs, 15), drag: 0 };
+}
+// ===== the camera behind you, and a wall in its way (the car: main.js chaseCam; a board: skate.js; boats and swans).
+// It mustn't go through the wall, so how near it has to be is a hard limit. On its own that made it jump: a corner coming
+// between it and you puts the wall suddenly much closer. So it also feels to either side of itself, and starts coming in
+// before the corner gets there; and it goes back out slowly.
+const CAMWALL = { feel: [.06, .13, .22, .36, .55, .75], fade: .9, inRate: 14, outRate: 2.2 }; // (feel: radians to each side; fade: where a wall stops mattering)
+// how far back it can go, up to most: blocked(d) says if it would be in a wall d back. To the millimetre, not the step
+function camClear(blocked, most, step = .04) {
+  let clear = 0;
+  for (let d = Math.min(step, most); ; d = Math.min(d + step, most)) {
+    if (blocked(d)) {
+      let wall = d; for (let k = 0; k < 6; k++) { const mid = (clear + wall) / 2; if (blocked(mid)) wall = mid; else clear = mid; }
+      return clear;
+    }
+    clear = d; if (d >= most) return most;
+  }
+}
+// where it would like to be, with what's to either side in mind: clearAt(yaw) is camClear that way
+function camFeel(clearAt, yaw, most, hard) {
+  let soft = hard;
+  for (const off of CAMWALL.feel) for (const s of [-1, 1]) { const d = clearAt(yaw + off * s); soft = Math.min(soft, d + (most - d) * off / CAMWALL.fade); }
+  return soft;
+}
+// from where it is, one frame toward soft, never past hard (from: null to go straight there)
+function camEase(from, soft, hard, dt) {
+  if (from == null) return Math.min(soft, hard);
+  return Math.min(hard, from + (soft - from) * (1 - Math.exp(-(soft < from ? CAMWALL.inRate : CAMWALL.outRate) * dt)));
+}
+const camBoat = { back: null, t: -9 }; // (a boat's and a swan's camera)
+function camBoatBack(x, y, yaw, most, least, dt) {
+  const clearAt = way => camClear(d => map[idx(Math.floor(x - Math.cos(way) * d), Math.floor(y - Math.sin(way) * d))], most);
+  const hard = clearAt(yaw), soft = camFeel(clearAt, yaw, most, hard);
+  camBoat.back = camEase(T - camBoat.t > .5 ? null : camBoat.back, soft, hard, dt); camBoat.t = T;
+  return Math.max(least, camBoat.back);
 }
 // ===== the camera at the wheel (DRIVING_PLAN.md #11). Three views, V going round them at the wheel: behind the car
 // (the chase cam), the driver's seat, and down on the front bumper (in the back of a cab, V still only swaps the first
@@ -20652,6 +20694,7 @@ function wetGround(g, lamp = 0, i = 0) {
   return C(WET, Math.min(14, lw + lamp * 0.35));
 }
 // puddles (FL 2) and open water (FL 3) mirror whatever is above them, about the base of the nearest wall in that column
+const REFLECT_FADE=.3; // of the screen's height
 function reflect() {
   for (let x = 0; x < cols; x++) {
     const b = BASE[x];
@@ -20661,22 +20704,28 @@ function reflect() {
       const s = 2 * b - r - 1 + (f >= 3 ? Math.round(Math.sin(r * 1.7 + T * 3) * 0.6) : 0), j = s * cols + x; // water ripples
       const lamp = f === 2 ? LAMPL[i] : 0; // a puddle under a streetlamp holds its light as well as the reflection
       const source=s>=0&&s<rows&&FL[j]===0,depth=ZB[i];
+      // what a puddle mirrors runs off the top of the picture as you look down at it or walk up to it: the reflection
+      // fades out over the last of it, rather than stopping at a line
+      const q=clamp((s+.5)/(rows*REFLECT_FADE),0,1),shown=q*q*(3-2*q);
       if(f===2){
         // Modern facades and figures use solid background cells. Reflect those
         // colours too; text-only reflections made fresh hose puddles look matte.
         const reflectsBackground=source&&BG[j]!==NONE&&ZBG[j]>=depth;
         const reflectsGlyph=source&&CH[j]&&CH[j]!==' '&&ZB[j]>=depth;
         const slope=Math.max(0,(r-hor+.5)/projY),grazing=1-slope/Math.sqrt(1+slope*slope);
-        BG[i]=reflectsBackground?hazeTint(wetGround(BG[i],lamp*.4,i),BG[j],.24+.32*grazing):wetGround(BG[i],lamp,i);
+        if(reflectsBackground){
+          const wet_=wetGround(BG[i],lamp*.4+lamp*.6*(1-shown),i),strength=(.24+.32*grazing)*shown;
+          BG[i]=strength>.02?hazeTint(wet_,BG[j],strength):wet_;
+        }else BG[i]=wetGround(BG[i],lamp,i);
         if(depth<2.2&&(rain>.05||puddleRings.length)){ // rings spreading on it: the rain's, and from a foot or a wheel (ground-marks.js)
           const c=2*(x+.5)/cols-1,rip=puddleRipple(px+(dx-dy*tf*c)*depth,py+(dy+dx*tf*c)*depth,depth/projY);
           if(rip>.2)BG[i]=hazeTint(BG[i],C(WHITE,Math.min(15,5+day*5+lamp*.3)),.15+.3*rip); // (the sky caught faintly on the crest: see-through, the reflection still there under it)
         }
-        if(reflectsGlyph){
-          const lv=(COL[j]&15)*.55;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
+        if(reflectsGlyph&&shown>.12){
+          const lv=(COL[j]&15)*.55*shown;CH[i]=CH[j];COL[i]=lamp*.8>lv?C(WARM,lamp*.8):C(COL[j]>>4,lv);
         }else set(i,' ',0);
-      }else if(source&&CH[j]!==' '&&ZB[j]>=ZB[i]){
-        const lv=(COL[j]&15)*.55;
+      }else if(source&&CH[j]!==' '&&ZB[j]>=ZB[i]&&shown>.12){
+        const lv=(COL[j]&15)*.55*shown;
         CH[i]=CH[j];COL[i]=f===4?C(CYAN,lv>4?6:3):C(COL[j]>>4,lv);
       }
     }
@@ -33968,8 +34017,7 @@ function stepBoat(dt) { // pedal and steer; the shore and the jetty stop you
 function swanCam(dt) {
   camYaw += (mod(a + look - camYaw + Math.PI, TAU) - Math.PI) * Math.min(1, dt * 3);
   const hx = Math.cos(camYaw), hy = Math.sin(camYaw);
-  let back = 0.38;
-  while (back > 0.15 && map[idx(Math.floor(px - hx * back), Math.floor(py - hy * back))]) back -= 0.03;
+  const back = camBoatBack(px, py, camYaw, .38, .15, dt);
   return [worldCoord(px - hx * back), worldCoord(py - hy * back), camYaw];
 }
 
@@ -35752,8 +35800,7 @@ function seaCam(dt, chase) {
   if (!chase) { const back = k.hl * (b.kind === 'sailboat' ? 0.8 : 0.45); camYaw = a+look; return [worldCoord(b.x - b.hx * back), worldCoord(b.y - b.hy * back), a+look]; }
   camYaw += (mod(a+look - camYaw + Math.PI, 2 * Math.PI) - Math.PI) * Math.min(1, dt * 4);
   const bx = Math.cos(camYaw), by = Math.sin(camYaw);
-  let back = 0.7 + k.hl * 1.6;
-  while (back > 0.3 && map[idx(Math.floor(b.x - bx * back), Math.floor(b.y - by * back))]) back -= 0.05;
+  const back = camBoatBack(b.x, b.y, camYaw, .7 + k.hl * 1.6, .3, dt);
   return [worldCoord(b.x - bx * back), worldCoord(b.y - by * back), camYaw];
 }
 const seaEye = () => { const k = BOAT_KINDS[sea.kind]; return chaseOn ? 0.22 + k.hl * 0.25 : k.fb + (sea.kind === 'cruiser' ? 0.25 : 0.16); }; // (the cruiser: up on the flybridge)
@@ -45878,7 +45925,7 @@ function drawHeldBig() {
   } else {
     const canopy = isUmbrella(it) && rain > .2 && mode !== 'room';
     const picture = it.id === 'yoyo' || canopy ? null : heldPicture(it), G = heldFrame(it, picture);
-    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawCanopy(G.cx, G.hy + G.grip, Math.round(G.u * 1.5), 0));
+    if (canopy) drawBehindHand(G.cx, G.hy, G.hsz, () => drawOpenUmbrella(G.cx, G.hy + G.grip, G.u));
     else {
       g.save(); g.translate(G.cx, G.hy); g.rotate(G.angle); g.scale(G.sx, G.sy);
       drawBehindHand(0, 0, G.hsz, () => { if (picture) drawHeldDense(it, 0, 0, G.hsz, picture, G.s); });
@@ -45888,29 +45935,6 @@ function drawHeldBig() {
   }
   handDrawn = { id: it.id, t: T };
   g.font = FS + 'px monospace';
-}
-// the umbrella open over you, seen from underneath: panels of fabric between ribs fanning out from the hub (just off
-// the top of the screen) to a scalloped rim that hangs lowest straight ahead, drips falling off the tips, and the
-// shaft running from your fist up to the hub. All characters.
-function drawCanopy(cx, grip, size, bob) {
-  const W = cv.width, H = cv.height, u = Math.max(14, H / 36), s = Math.round(u * 0.72); // (the world's own character size, like the items)
-  g.font = s + 'px monospace';
-  const w = g.measureText('M').width, ribs = 9, hubX = W * 0.56, off = bob * 0.4;
-  heldToolSegment({x:cx,y:grip},{x:hubX,y:-s},u*.12,u*.08,C(GRAY,13));
-  for (let c = 0; c * w < W + w; c++) {
-    const x = c * w, t = (x - W / 2) / (W * 0.62), seg = (t + 1) / 2 * ribs, k = Math.floor(seg), m = Math.abs(fract(seg) - 0.5);
-    const rim = H * (0.34 - t * t * 0.32) - (0.5 - m) * s * 1.4 + off; // scalloped: rises between the ribs
-    const rib = m > 0.45, ribCh = Math.abs(t) < 0.08 ? '|' : t < 0 ? '\\' : '/';
-    for (let y = 0; y < rim - s; y += s) {
-      if(rib){g.fillStyle=PAL[C(GRAY,8)];g.fillRect(x,y,w+.5,s+.5);continue;}
-      // each panel bellies down between its ribs: lighter in the middle and toward the rim (the light comes through)
-      const b = clamp((0.35 + 0.45 * Math.cos(m * Math.PI * 1.9)) * (0.55 + 0.45 * y / Math.max(rim, 1)) + (k & 1 ? 0.08 : 0), 0, 1);
-      g.fillStyle = PAL[C(k&1?BLUE:CYAN,4+b*7)]; g.fillRect(x, y, w + 0.5, s + 0.5); // the fabric itself: nothing shows through it
-
-    }
-    g.fillStyle = PAL[C(BLUE, 12)]; g.fillRect(x,rim-s,w+.5,s*.3); // the rim
-    if (rib && fract(T * 1.1 + c * 0.37) < 0.6) { g.fillStyle = PAL[C(CYAN, 12)]; g.fillRect(x+w*.4,rim+fract(T*1.1+c*.37)*H*.4,Math.max(1,w*.2),s*.5); } // drips gathering at the tips and falling
-  }
 }
 // a cigarette between your lips: filter, paper burning down as it's smoked (fx.smoke counts down), the ember glowing
 // brighter on a drag, smoke curling off it
@@ -46436,8 +46460,17 @@ function sculpt(W, H, fn) {
   return [cells.map(row => row.map(c => c ? c[0] : ' ').join('')), (ch, r, k) => cells[r][k] ? cells[r][k][1] : 0];
 }
 // Surface samples fill cells; only explicitly tagged printing stays as text.
+// The third thing it gives is the same picture sampled HELD_FINE times finer each way (held-raster.js draws that in your
+// hand; what's put down, and everything measured off the characters, uses the first two).
 function sculptSurface(W,H,sample){
-  return sculpt(W,H,(x,y)=>{const cell=sample(x,y);if(cell&&cell[0]===' '&&cell[1]===0)return null;if(cell&&!cell[2])cell[0]='\u0001';return cell;});
+  const solid=(x,y)=>{const cell=sample(x,y);if(cell&&cell[0]===' '&&cell[1]===0)return null;if(cell&&!cell[2])cell[0]='\u0001';return cell;};
+  const picture=sculpt(W,H,solid);
+  picture.push(k=>{
+    const cells=new Array(W*k*H*k);
+    for(let r=0,i=0;r<H*k;r++)for(let c=0;c<W*k;c++,i++)cells[i]=solid(((c+.5)/k-.5-(W>>1))*D_ASPECT,(r+.5)/k-H/2)||null;
+    return cells;
+  });
+  return picture;
 }
 // light on a surface with normal (nx, ny up-is-negative, nz toward you): from the top left, a little in front
 const dLight = (nx, ny, nz) => clamp(0.15 + 0.85 * Math.max(0, -0.45 * nx - 0.55 * ny + 0.7 * nz), 0, 1);
@@ -46509,7 +46542,7 @@ function drawHeldDense(it, cx, hy, hsz, picture = heldPicture(it), s = heldFrame
     g.save();
     const phase = heldUsePhase(it);
     if (HELD_FLIP.has(it.id) && phase >= 0) g.scale(.12 + .88 * Math.abs(Math.cos(phase * Math.PI * 2)), 1);
-    artText(art, cx - artW * w / 2, top, s, col); g.restore();
+    drawHeldRaster(picture, cx - artW * w / 2, top, s, w); g.restore();
   }
   if (it.id === 'sparklers' && fx.spark > 0) drawSparks(cx, top + (sparkBurn() * 9) * s, s * 2); // (at the burning point, working its way down)
   g.font = FS + 'px monospace';
@@ -48112,7 +48145,7 @@ function heldPageTurn(it, picture) {
   for (let r = 2; r < picture.height - 2; r++) for (let c = left; c < right; c++) {
     rows[r][c]='\u0001';
   }
-  return { ...picture, art: rows.map(row => row.join('')), col: (ch, r, c) =>
+  return { ...picture, turn: [left, right], art: rows.map(row => row.join('')), col: (ch, r, c) =>
     r >= 2 && r < picture.height - 2 && c >= left && c < right ? C(c===right-1?WHITE:r%3===0?GRAY:WARM,c===right-1?14:r%3===0?8:13) : picture.col(ch, r, c) };
 }
 function heldPicture(it) {
@@ -48121,7 +48154,7 @@ function heldPicture(it) {
     fx.boombox, Math.floor(fx.spark * 2), fx.vape > 0, hurrying(), Math.floor(heldUsePhase(it) * 15),
     Math.floor(a * 30), Math.floor(tod * 60)].join('|');
   if (heldPictureCache?.key === key) return heldPictureCache.picture;
-  const [rawArt, col] = (DENSE[it.id] || droppedArt)(it, usesLeft(it)), art = rawArt.slice();
+  const [rawArt, col, finer] = (DENSE[it.id] || droppedArt)(it, usesLeft(it)), art = rawArt.slice();
   // Empty padding is not part of the grip. Keep the last visible row tucked into the fingers.
   while (art.length > 1 && !art[art.length - 1].trim()) art.pop();
   const width = Math.max(...art.map(line => line.length)), middle = Math.floor(width / 2);
@@ -48129,7 +48162,7 @@ function heldPicture(it) {
   // A claw, tail or hanging corner can extend below the part actually resting in your fist.
   while (gripRow > 0 && !art[gripRow].slice(Math.max(0, middle - 2), middle + 3).trim()) gripRow--;
   if (!art[gripRow].slice(Math.max(0, middle - 2), middle + 3).trim()) gripRow = art.length - 1;
-  const picture = heldPageTurn(it, { art, col, width, height: art.length, gripRows: gripRow + 1 });
+  const picture = heldPageTurn(it, { art, col, width, height: art.length, gripRows: gripRow + 1, wide: rawArt[0]?.length || width, fine: finer ? finer(HELD_FINE) : null });
   heldPictureCache = { key, picture };
   return picture;
 }
@@ -48184,6 +48217,103 @@ function heldFrame(it, picture = null) {
     hy = Math.max(hy, 12 - Math.min(...corners.map(p => p.y)));
   }
   return { u, s, hsz, cx: it.id === 'yoyo' ? cx : Math.round(cx), hy: it.id === 'yoyo' ? hy : Math.round(hy), grip: 1.1 * hsz, ...pose };
+}
+// ===== what's in your hand, painted into one small picture and then drawn whole. Drawn a square at a time under the
+// swing of your arm, every square had its own soft edge and the background showed through as a grid of thin lines.
+// Each of an item's cells is HELD_FINE by HELD_FINE pixels here (held-dense.js samples its shape that finely).
+const HELD_FINE = 2;
+const heldRaster = { canvas: null, picture: null, s: 0, pw: 0, ph: 0 };
+function paintHeldRaster(picture, s, w) {
+  const R = heldRaster, k = picture.fine ? HELD_FINE : 1, W = picture.wide, H = picture.height;
+  R.picture = picture; R.s = s; R.pw = Math.max(1, Math.round(w / k)); R.ph = Math.max(1, Math.round(s / k));
+  R.canvas ||= document.createElement('canvas');
+  R.canvas.width = W * k * R.pw; R.canvas.height = H * k * R.ph; // (also clears it)
+  const c = R.canvas.getContext('2d'), { art, col, fine, turn } = picture, solid = '\u0001';
+  const turning = (r, x) => turn && r >= 2 && r < H - 2 && x >= turn[0] && x < turn[1]; // (a page going over: heldPageTurn)
+  for (let r = 0; r < H * k; r++) {
+    const row = r / k | 0;
+    let under = 0; // (what lettering is printed on: the colour just before it)
+    for (let x = 0; x < W * k; x++) {
+      const at = x / k | 0; let colour = 0;
+      if (fine && !turning(row, at)) {
+        const cell = fine[r * W * k + x];
+        if (cell?.[0] === solid) colour = under = cell[1]; else if (cell?.[2]) colour = under;
+      } else if (art[row][at] === solid) colour = col(solid, row, at);
+      if (colour) { c.fillStyle = PAL[colour]; c.fillRect(x * R.pw, r * R.ph, R.pw, R.ph); }
+    }
+  }
+  // lettering, wires and the like, over it at their own size
+  c.font = s + 'px monospace'; c.textBaseline = 'top'; c.lineJoin = 'round'; c.lineWidth = Math.max(2, s * .14); c.strokeStyle = 'rgba(0,0,0,0.55)';
+  const letters = [];
+  for (let r = 0; r < H; r++) for (let x = 0; x < art[r].length; x++) if (art[r][x] !== ' ' && art[r][x] !== solid) letters.push([art[r][x], x * k * R.pw, r * k * R.ph, PAL[col(art[r][x], r, x)]]);
+  for (const [ch, x, y] of letters) c.strokeText(ch, x, y);
+  for (const [ch, x, y, colour] of letters) { c.fillStyle = colour; c.fillText(ch, x, y); }
+}
+// (x, top): where its characters would have started; s, w: their size
+function drawHeldRaster(picture, x, top, s, w) {
+  const R = heldRaster;
+  if (R.picture !== picture || R.s !== s) paintHeldRaster(picture, s, w);
+  const k = picture.fine ? HELD_FINE : 1, grip = picture.gripRows; // (its middle stays over your fingers, and its base in them)
+  g.drawImage(R.canvas, Math.round(x + picture.width * w / 2 - picture.width * k * R.pw / 2), Math.round(top + grip * s - grip * k * R.ph));
+}
+// ===== the umbrella, open over you: a real one, a shallow dome of eight panels on ribs, up its shaft from your fist. Each
+// cell of the screen looks for it along its own line of sight, so from under it you see the front of the rim across the
+// top of the picture, and all of the inside if you look up.
+// Metres from your eye, ahead, to the right and up: the shaft's ahead of you by at; the hub's up at hub; r: how far out
+// the ribs reach; drop: how far below the hub the rim hangs; scallop: how much shorter it is between two ribs.
+const UMBRELLA = { at: .36, hub: .7, r: .66, drop: .27, ribs: 8, scallop: .07, spreader: .5 };
+const umbrellaSway = () => calmFx() ? 0 : Math.sin(T * 1.7) * .012;
+function drawOpenUmbrella(handX, handY, u) {
+  const U = UMBRELLA, W = cv.width, H = cv.height, w = W / cols, h = H / rows, tilt = umbrellaSway();
+  const side = (handX / w - cols / 2) / projX * U.at, hub = [U.at, side + tilt]; // (the shaft goes straight up from your hand, wherever it's got to)
+  const light = 2.6 + day * 4.2, turn = .2; // (turn: a rib doesn't point straight ahead, but nearly)
+  const screen = (f, s, z) => [(cols / 2 + s / f * projX) * w, (hor - z / f * projY) * h];
+  // the fabric, in runs of one colour along each row
+  for (let r = 0; r < Math.min(rows, hor); r++) {
+    const up = (hor - r - .5) / projY; let run = 0, from = 0;
+    for (let c = 0; c <= cols; c++) {
+      let col = 0;
+      if (c < cols) {
+        const across = (c + .5 - cols / 2) / projX;
+        // along (1, across, up) * t: the dome's under side is z = hub - drop * (distance from the shaft / r)^2
+        const k = U.drop / (U.r * U.r), A = k * (1 + across * across), B = up - 2 * k * (hub[0] + across * hub[1]), D = k * (hub[0] ** 2 + hub[1] ** 2) - U.hub;
+        const q = B * B - 4 * A * D, t = q < 0 ? -1 : (-B + Math.sqrt(q)) / (2 * A);
+        if (t > 0) {
+          const f = t - hub[0], s = across * t - hub[1], d = Math.hypot(f, s) / U.r, slot = (Math.atan2(s, f) / TAU + 1) * U.ribs + turn;
+          const m = Math.abs(fract(slot) - .5) * 2, edge = 1 - U.scallop * (1 - m * m); // m: 1 at a rib, 0 midway
+          if (d <= edge) {
+            const cell = t / projX / U.r, rib = (1 - m) * Math.PI / U.ribs * d < Math.max(.011, cell * .6);
+            // light through the cloth: brighter out toward the rim and in the belly of a panel, and on the side the sky's open
+            col = rib ? C(GRAY, 3 + light * .75) : d > edge - Math.max(.035, cell * .8) ? C(BLUE, light + 4.5)
+              : C(BLUE, light * (.62 + .5 * d) + (1 - m) * 1.3 + (Math.floor(slot) & 1 ? .9 : 0));
+          }
+        }
+      }
+      if (col === run) continue;
+      if (run) { g.fillStyle = PAL[run]; g.fillRect(Math.floor(from * w), Math.floor(r * h), Math.ceil(c * w) - Math.floor(from * w), Math.ceil((r + 1) * h) - Math.floor(r * h)); }
+      run = col; from = c;
+    }
+  }
+  // the stretchers from the runner on the shaft to the ribs, then the shaft
+  const stick = (a, b, wide, col) => { // (between two points in space, whichever part of it is in front of you)
+    const near = .08; if (a[0] < near && b[0] < near) return;
+    const cut = (p, q) => p[0] >= near ? p : p.map((v, i) => v + (q[i] - v) * (near - p[0]) / (q[0] - p[0]));
+    const [x0, y0] = screen(...cut(a, b)), [x1, y1] = screen(...cut(b, a));
+    activityPixelSegment({ x: x0, y: y0 }, { x: x1, y: y1 }, wide, wide, col);
+  };
+  const runner = [hub[0], hub[1], U.hub - U.drop * 1.05], tips = [];
+  for (let k = 0; k < U.ribs; k++) {
+    const an = (k - turn) / U.ribs * TAU, at = d => [hub[0] + Math.cos(an) * d * U.r, hub[1] + Math.sin(an) * d * U.r, U.hub - U.drop * d * d];
+    stick(runner, at(U.spreader), h * .3, C(GRAY, 3 + light * .6)); tips.push(at(1));
+  }
+  const top = screen(hub[0], hub[1], U.hub);
+  activityPixelSegment({ x: handX, y: handY }, { x: top[0], y: Math.max(top[1], -u) }, u * .17, u * .15, C(GRAY, 6 + light));
+  // drips off the ends of the ribs
+  g.fillStyle = PAL[C(CYAN, 5 + light)];
+  tips.forEach((p, k) => {
+    const fall = fract(T * .9 + k * .37); if (p[0] < .1) return;
+    const [x, y] = screen(p[0], p[1], p[2] - fall * fall * .5); g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w * .25)), Math.max(2, Math.round(h * .5)));
+  });
 }
 // The inventory and the held pair use the same lit, solid leather and steel
 // treatment as the city's other tools, with recessed cuffs and crossed laces.
@@ -54511,20 +54641,16 @@ function skateBail(msg) {
 // Returns [x, y, yaw, eye]
 // (on a narrow screen, a phone held upright, it comes in closer: the view's as wide as ever, so you'd be a speck)
 const skateCamBack = () => SK_CAM_BACK * (1 + .6 * (SK.camTransition || 0)) * clamp(cv.width / cv.height / 1.6, 0.4, 1);
-function skateClear(yaw, ahead = 0) { // how far back from you the camera can go that way
+function skateClear(yaw, ahead = 0, fine = .02) { // how far back from you the camera can go that way
   const bx = Math.cos(yaw), by = Math.sin(yaw), most = skateCamBack();
   const clearanceZ=skateGround(px,py)+body.z/10+SK_CAM_UP-.025;
-  let back = 0;
-  for (let step = 0.02; step <= most + 1e-9; step += 0.02) {
+  return camClear(step => {
     const x = px + SKB.v[0] * ahead - bx * step, y = py + SKB.v[1] * ahead - by * step;
-    const blocked = mode === 'roof'
+    return mode === 'roof'
       ? roofHeightAt(x,y)>Math.max(roofH+ROOF_STEP,clearanceZ)
       : [-.03,.03].some(ox=>[-.03,.03].some(oy=>map[idx(Math.floor(x+ox),Math.floor(y+oy))]>Math.max(.28,clearanceZ)))
         || architectureBlocked(x,y,.03,clearanceZ) || landmarkBlocked(x,y,.03);
-    if(blocked)break;
-    back = step;
-  }
-  return back;
+  }, most, fine);
 }
 function skateCam(dt) {
   const fresh = SK.camYaw == null, air = skateAir(), ease = k => fresh ? 1 : 1 - Math.exp(-k * dt);
@@ -54548,8 +54674,8 @@ function skateCam(dt) {
   const target = base - SK.stance * SK_CAM_SIDE * SK.camSide * (air ? 0 : 1);
   if (fresh) SK.camYaw = target;
   SK.camYaw += (target-SK.camYaw)*ease(5.56);
-  const room_ = Math.min(skateClear(SK.camYaw), skateClear(SK.camYaw, .15)); // (in at once, back out gently)
-  SK.camBack = fresh || room_ < SK.camBack ? room_ : SK.camBack + (room_ - SK.camBack) * ease(2);
+  const room_ = Math.min(skateClear(SK.camYaw), skateClear(SK.camYaw, .15)); // (never through a wall; in before a corner, back out gently: camera-wall.js)
+  SK.camBack = camEase(fresh ? null : SK.camBack, camFeel(yaw => skateClear(yaw, 0, .05), SK.camYaw, skateCamBack(), room_), room_, dt);
   const riderZ=skateGround(px,py)+body.z/10;
   let want = riderZ + (SK.grind ? .09 : SK_CAM_UP) + (SK.camRampUp || 0) * SK.camTransition;
   // Keep the eye above the bowl surface along the complete camera boom.
@@ -61053,7 +61179,14 @@ function FURNITURE_STOOL(x,y,col=RED,seatZ=.62,low=false,fx=0,fy=1) {
       coveLathe(vx,vy,seatZ-.08,[[0,0],[0,.16],[.015,.185],[.045,.19],[.065,.18],[.08,.145],[.08,0]],cloth);
     }
   });
-  return {...model,seat:true,fx:low?fx:undefined,fy:low?fy:undefined,h:seatZ};
+  return {...model,seat:true,stool:true,fx:low?fx:undefined,fy:low?fy:undefined,h:seatZ};
+}
+// is there a stool under whoever's sat at (x, y)? (figures.js: they sit over its cushion, not down in it)
+let stoolSpots={props:null,n:0,at:[]};
+function stoolUnder(x,y) {
+  if(mode!=='room'||!room?.props)return false;
+  if(stoolSpots.props!==room.props||stoolSpots.n!==room.props.length)stoolSpots={props:room.props,n:room.props.length,at:room.props.filter(o=>o.stool)};
+  return stoolSpots.at.some(o=>Math.abs(o.x-x)<.12&&Math.abs(o.y-y)<.12);
 }
 function FURNITURE_COUNTER(x,y,half,height=1.05) {
   const model=furnitureModel(x,y,1,0,half,.3,height,(vx,vy)=>{
@@ -75220,14 +75353,12 @@ function chaseCam(dt) {
   const cx = taxi ? me.ex : me.x, cy = taxi ? me.ey : me.y;
   const bx = Math.cos(camYaw), by = Math.sin(camYaw), reach = 1.1 + carCam.lag;
   const blocked = (x, y) => [-0.07, 0.07].some(ox => [-0.07, 0.07].some(oy => map[idx(Math.floor(x + ox), Math.floor(y + oy))] > 0.28 || architectureBlocked(x + ox, y + oy) || landmarkBlocked(x + ox, y + oy)));
-  let wall = 0;
-  for (let step = 0.04; step <= reach; step += 0.04) {
-    if (blocked(cx - bx * step, cy - by * step)) break;
-    wall = step;
-  }
-  // a wall snaps it in, a lamp post or a tree pulls it in fast; out again it eases back (car-camera.js chasePostBack)
-  const [soft, hard] = chasePostBack(cx, cy, bx, by, reach), want = reach - Math.min(wall, soft);
-  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want > carCam.pin ? CAMPOST.inRate : CAMPOST.outRate) * dt));
+  // a wall stops it, and one just round a corner draws it in beforehand (camera-wall.js); a lamp post or a tree pulls it in
+  // fast; out again it eases back (car-camera.js chasePostBack)
+  const clearAt = yaw => { const ux = Math.cos(yaw), uy = Math.sin(yaw); return camClear(d => blocked(cx - ux * d, cy - uy * d), reach); };
+  const wall = clearAt(camYaw), feel = camFeel(clearAt, camYaw, reach, wall), [soft, hard] = chasePostBack(cx, cy, bx, by, reach);
+  const wantPost = reach - soft, wantWall = reach - feel, want = Math.max(wantPost, wantWall);
+  carCam.pin += (want - carCam.pin) * (1 - Math.exp(-(want <= carCam.pin ? CAMPOST.outRate : wantPost >= wantWall ? CAMPOST.inRate : CAMWALL.inRate) * dt));
   const back = Math.max(0, Math.min(reach - carCam.pin, wall, hard));
   let side = carCam.swing * back / reach; // (out to the side: less of it when a wall's pulled the camera in, none if that's in a wall)
   if (side && blocked(cx - bx * back - by * side, cy - by * back + bx * side)) side = 0;

@@ -12,8 +12,17 @@ function sculpt(W, H, fn) {
   return [cells.map(row => row.map(c => c ? c[0] : ' ').join('')), (ch, r, k) => cells[r][k] ? cells[r][k][1] : 0];
 }
 // Surface samples fill cells; only explicitly tagged printing stays as text.
+// The third thing it gives is the same picture sampled HELD_FINE times finer each way (held-raster.js draws that in your
+// hand; what's put down, and everything measured off the characters, uses the first two).
 function sculptSurface(W,H,sample){
-  return sculpt(W,H,(x,y)=>{const cell=sample(x,y);if(cell&&cell[0]===' '&&cell[1]===0)return null;if(cell&&!cell[2])cell[0]='\u0001';return cell;});
+  const solid=(x,y)=>{const cell=sample(x,y);if(cell&&cell[0]===' '&&cell[1]===0)return null;if(cell&&!cell[2])cell[0]='\u0001';return cell;};
+  const picture=sculpt(W,H,solid);
+  picture.push(k=>{
+    const cells=new Array(W*k*H*k);
+    for(let r=0,i=0;r<H*k;r++)for(let c=0;c<W*k;c++,i++)cells[i]=solid(((c+.5)/k-.5-(W>>1))*D_ASPECT,(r+.5)/k-H/2)||null;
+    return cells;
+  });
+  return picture;
 }
 // light on a surface with normal (nx, ny up-is-negative, nz toward you): from the top left, a little in front
 const dLight = (nx, ny, nz) => clamp(0.15 + 0.85 * Math.max(0, -0.45 * nx - 0.55 * ny + 0.7 * nz), 0, 1);
@@ -85,7 +94,7 @@ function drawHeldDense(it, cx, hy, hsz, picture = heldPicture(it), s = heldFrame
     g.save();
     const phase = heldUsePhase(it);
     if (HELD_FLIP.has(it.id) && phase >= 0) g.scale(.12 + .88 * Math.abs(Math.cos(phase * Math.PI * 2)), 1);
-    artText(art, cx - artW * w / 2, top, s, col); g.restore();
+    drawHeldRaster(picture, cx - artW * w / 2, top, s, w); g.restore();
   }
   if (it.id === 'sparklers' && fx.spark > 0) drawSparks(cx, top + (sparkBurn() * 9) * s, s * 2); // (at the burning point, working its way down)
   g.font = FS + 'px monospace';

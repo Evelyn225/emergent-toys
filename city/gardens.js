@@ -423,8 +423,7 @@ function stepBoat(dt) { // pedal and steer; the shore and the jetty stop you
 function swanCam(dt) {
   camYaw += (mod(a + look - camYaw + Math.PI, TAU) - Math.PI) * Math.min(1, dt * 3);
   const hx = Math.cos(camYaw), hy = Math.sin(camYaw);
-  let back = 0.38;
-  while (back > 0.15 && map[idx(Math.floor(px - hx * back), Math.floor(py - hy * back))]) back -= 0.03;
+  const back = camBoatBack(px, py, camYaw, .38, .15, dt);
   return [worldCoord(px - hx * back), worldCoord(py - hy * back), camYaw];
 }
 

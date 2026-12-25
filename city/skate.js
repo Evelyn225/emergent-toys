@@ -217,20 +217,16 @@ function skateBail(msg) {
 // Returns [x, y, yaw, eye]
 // (on a narrow screen, a phone held upright, it comes in closer: the view's as wide as ever, so you'd be a speck)
 const skateCamBack = () => SK_CAM_BACK * (1 + .6 * (SK.camTransition || 0)) * clamp(cv.width / cv.height / 1.6, 0.4, 1);
-function skateClear(yaw, ahead = 0) { // how far back from you the camera can go that way
+function skateClear(yaw, ahead = 0, fine = .02) { // how far back from you the camera can go that way
   const bx = Math.cos(yaw), by = Math.sin(yaw), most = skateCamBack();
   const clearanceZ=skateGround(px,py)+body.z/10+SK_CAM_UP-.025;
-  let back = 0;
-  for (let step = 0.02; step <= most + 1e-9; step += 0.02) {
+  return camClear(step => {
     const x = px + SKB.v[0] * ahead - bx * step, y = py + SKB.v[1] * ahead - by * step;
-    const blocked = mode === 'roof'
+    return mode === 'roof'
       ? roofHeightAt(x,y)>Math.max(roofH+ROOF_STEP,clearanceZ)
       : [-.03,.03].some(ox=>[-.03,.03].some(oy=>map[idx(Math.floor(x+ox),Math.floor(y+oy))]>Math.max(.28,clearanceZ)))
         || architectureBlocked(x,y,.03,clearanceZ) || landmarkBlocked(x,y,.03);
-    if(blocked)break;
-    back = step;
-  }
-  return back;
+  }, most, fine);
 }
 function skateCam(dt) {
   const fresh = SK.camYaw == null, air = skateAir(), ease = k => fresh ? 1 : 1 - Math.exp(-k * dt);
@@ -254,8 +250,8 @@ function skateCam(dt) {
   const target = base - SK.stance * SK_CAM_SIDE * SK.camSide * (air ? 0 : 1);
   if (fresh) SK.camYaw = target;
   SK.camYaw += (target-SK.camYaw)*ease(5.56);
-  const room_ = Math.min(skateClear(SK.camYaw), skateClear(SK.camYaw, .15)); // (in at once, back out gently)
-  SK.camBack = fresh || room_ < SK.camBack ? room_ : SK.camBack + (room_ - SK.camBack) * ease(2);
+  const room_ = Math.min(skateClear(SK.camYaw), skateClear(SK.camYaw, .15)); // (never through a wall; in before a corner, back out gently: camera-wall.js)
+  SK.camBack = camEase(fresh ? null : SK.camBack, camFeel(yaw => skateClear(yaw, 0, .05), SK.camYaw, skateCamBack(), room_), room_, dt);
   const riderZ=skateGround(px,py)+body.z/10;
   let want = riderZ + (SK.grind ? .09 : SK_CAM_UP) + (SK.camRampUp || 0) * SK.camTransition;
   // Keep the eye above the bowl surface along the complete camera boom.
