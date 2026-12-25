@@ -72453,7 +72453,7 @@ function netSuggestCode() { const w = ['harbour', 'neon', 'tram', 'lantern', 'pi
 function buildNetMenu() {
   const prefs = netLoadPrefs();
   const field = (k, label, max, value) => `<label style="display:flex;gap:12px;align-items:center;margin:10px 0"><span style="width:110px;color:#9ab">${label}</span>
-    <input data-net="${k}" maxlength="${max}" value="${netEsc(value)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;box-sizing:border-box;font:inherit;color:#eee;background:${f.act==='whisper'?'transparent':'#000'};border:${f.act==='whisper'?'0':'1px solid #567'};padding:6px 8px"></label>`;
+    <input data-net="${k}" maxlength="${max}" value="${netEsc(value)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;box-sizing:border-box;font:inherit;color:#eee;background:#000;border:1px solid #567;padding:6px 8px"></label>`;
   const el = menuEl('netmenu', 520, `
     <div class="panel" role="dialog" aria-label="Multiplayer" style="width:min(480px, calc(100vw - 32px))">
       <h1>Multiplayer</h1>
