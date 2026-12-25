@@ -135,7 +135,7 @@ fernHomeQuality();
 ROOM_FLOORS.fernwood=(i,f,x,y,row,column,L)=>{
   const depth=Math.max(.1,eye*projY/Math.max(1,row-hor)),footprint=depth/projX;
   const board=Math.floor(y/.3),seam=Math.max(coveGroove(y,.3,.008,footprint),coveGroove(x+(board&1)*1.3,2.6,.008,footprint));
-  BG[i]=C(BRICK,3.2+f*1.8-seam*.9);set(i,' ',0);
+  BG[i]=C(BRICK,3.2+f*1.8-seam*.9);set(i,' ',0);return homeLookFloor(i,x,y,L,footprint); // (home-looks.js)
 };
 ROOM_FLOORS.fernBath=(i,f,x,y,row,column,L)=>{
   const footprint=Math.max(.001,eye*projY/Math.max(1,row-hor)/projX);

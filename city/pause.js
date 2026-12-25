@@ -108,7 +108,7 @@ function buildPause() {
       ${toggle('ghosts', 'Ghost of your best run')}
       ${toggle('stuntSlow', 'Slow motion off a stunt jump')}
       <h2>mouse</h2>
-      ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
+      ${slider('sensitivity', 'Sensitivity', 0.25, 4.6, 0.05)}
       ${toggle('invertY', 'Invert Y')}
       <h2>controller</h2>
       ${slider('controllerDeadzone', 'Stick dead zone', .05, .35, .01)}
@@ -302,6 +302,7 @@ function openControls() {
     });
   }
   pauseEl.style.display = 'none';
+  padControlsPage(controlsEl);
   controlsEl.style.display = 'flex';
   controlsEl.querySelector('[data-controls-back]').focus();
 }

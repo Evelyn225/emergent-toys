@@ -97,7 +97,7 @@ const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);
 // turn your head by (mx, my) mouse pixels' worth (the mouse, or a drag on a touch screen)
 function turnBy(mx, my) {
   if (paused || radioWheelMove(mx, my)) return;
-  const s = settings.sensitivity;
+  const s = mouseSens();
   if (freecam) {
     freecam.yaw += mx * 0.003 * s;
     freecam.pitch = clamp(freecam.pitch - my * 0.002 * s * (settings.invertY ? -1 : 1), -1.2, 1.6);
@@ -120,7 +120,7 @@ onmousemove = e => {
 };
 function moveMouseBy(mx, my) {
   if (paused) return;
-  if (mode === 'air' && !freecam) { const s = settings.sensitivity; airMouse[0] = clamp(airMouse[0] + mx * 0.012 * s, -1, 1); airMouse[1] = clamp(airMouse[1] + my * 0.012 * s * (settings.invertY ? -1 : 1), -1, 1); return; } // (the stick)
+  if (mode === 'air' && !freecam) { const s = mouseSens(); airMouse[0] = clamp(airMouse[0] + mx * 0.012 * s, -1, 1); airMouse[1] = clamp(airMouse[1] + my * 0.012 * s * (settings.invertY ? -1 : 1), -1, 1); return; } // (the stick)
   if (flick && !freecam) { flick.x += mx; flick.y += my; skateMouseMove(mx, my); return; }
   turnBy(mx, my);
 }
@@ -159,6 +159,7 @@ addEventListener('blur', releaseHeldMouse);
 document.addEventListener('pointerlockchange', () => { if (!mouseCaptured()) releaseHeldMouse(); });
 addEventListener('contextmenu', e => { if (mouseCaptured() || skatingNow()) e.preventDefault(); });
 
+const OPEN_EXITS = new Set(['station', 'fallscave', 'backrooms']); // (ways out with no door in them. A lift's, and the French doors: lift-view.js, home-balcony.js)
 const free = (x, y) => {
   if (mode === 'room') return x >= 0 && y >= 0 && x < room.W && y < room.H && !ROOMW.cell(Math.floor(x), Math.floor(y)) && !(room.def.block && room.def.block(x, y)) &&
     !room.props.some(s => s.box && !s.walk && !(s.furnishingKey != null && s.furnishingKey === furnishingPlacement?.part?.key) && s.box.z0 < 1.2 && s.box.z1 > 0.05 && inBox(s.box, x, y, 0.2) || s.bench && Math.hypot(x - s.x, y - s.y) < 0.5); // furniture (not rugs and mats: you walk on those)
@@ -195,11 +196,11 @@ function slideAlong(fx, fy, n, m) {
 function move(fx, fy) {
   const oldStair=mode==='walk'?elStairAt(px,py):null;
   const m = mode === 'room' ? 0.25 : skatingNow() ? .01 : 0.05;
-  // walking into a way out (a shop's door, the top of the subway stairs) takes you through it
+  // walking into a way out that's open (the top of the subway stairs) takes you through it. A door you open: E
   const n = Math.hypot(fx, fy);
   if (liftThrough(fx, fy)) return; // (over a lift's sill, either way: lift-view.js)
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
-  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && room.kind !== 'lift') return leaveRoom();
+  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && OPEN_EXITS.has(room.kind)) return leaveRoom();
   if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
   if (mode === 'walk' && n > 0 && !dream && fallsGapAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterFallsCave(); // (falls-cave.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
@@ -523,6 +524,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepLift(dt);
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
+  stepLodgings(); // (lodgings-ui.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)

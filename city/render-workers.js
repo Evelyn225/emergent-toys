@@ -71,6 +71,7 @@ const gridLift = c => c && Object.fromEntries(Object.entries(c).filter(([, v]) =
 function gridRoom(m, sent) {
   const R = room, fresh = sent.room !== R;
   m.lit = ceilLit();
+  if (HOME_LOOKS[R.kind]) { const { room: r, ...lit } = homeLit(); m.homeLit = lit; } else if (R.kind === 'rentroom') { const { room: r, ...lit } = rentedLit(); m.rentedLit = lit; } // (which of a home's lamps are on: only this thread has the record of it)
   if (fresh) { // a different one: what doesn't change too
     sent.room = R; sent.roomText = sent.roomGrid = null;
     m.roomNew = { sets: Object.fromEntries(Object.entries(R).filter(([, v]) => v instanceof Set)), masks: R.ceilMasks || null, battens: !!R.interiorBattens, hanging: !!R.interiorHanging,
@@ -95,6 +96,7 @@ function gridRoomApply(m) {
   if (m.roomGrid !== undefined) room.grid = m.roomGrid || room.def.grid;
   if (m.prices) m.prices.forEach((v, k) => Object.assign(STOCKS[k], v));
   CEIL_LIT = m.lit; CEIL_LIT_T = T; CEIL_LIT_R = room;
+  if (m.homeLit) Object.assign(HOME_LIT, m.homeLit, { t: T, room, day }); else if (m.rentedLit) Object.assign(RENTED_LIT, m.rentedLit, { t: T, room, day });
   if (m.outside) Object.assign(room.def.wall === gasWall ? gasWindow : terminalView, { frame: T, out: m.outside });
 }
 // everything for this frame; the bulky things only when they've changed since `sent`

@@ -445,6 +445,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if(city){drawFireworks();rainFx(dt);}
   if(!sceneOnly&&!city&&['islandshelter','islandhome'].includes(room.kind))coveWindowComposite();
   if (!sceneOnly && !city && room.kind === 'lift') liftViewDone(); // (what's really outside its doors: lift-view.js)
+  if (!sceneOnly) homeBalconyViewThrough(); // (and the balcony, or indoors from it: home-balcony-view.js)
   if (city) { drawAnglerLines(); netDrawLines(); } // (the regulars' lines too; and other players', net.js)
   if (!sceneOnly) smoothSceneDone(); // (what's drawn from here on stays put on the screen)
   if(!sceneOnly)drawFishing(); // the player's line and rod view belong to the main camera; window passes retain ambient anglers above

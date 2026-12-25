@@ -34,14 +34,14 @@ function controllerHint(text){
   CONTROLLER.hint=text;
   let hint=document.getElementById('controller-hint');
   if(!hint){hint=document.createElement('div');hint.id='controller-hint';hint.style.cssText='position:fixed;bottom:8px;left:8px;right:8px;z-index:2100;pointer-events:none;color:#d2ecea;background:#080b10dd;padding:6px 10px;font:13px monospace;width:fit-content;max-width:calc(100vw - 36px)';document.body.appendChild(hint);}
-  if(hint.textContent!==text)hint.textContent=text;const display=CONTROLLER.active&&(CONTROLLER.menu||game)?'block':'none';if(hint.style.display!==display)hint.style.display=display;
+  padFill(hint,text);const display=CONTROLLER.active&&(CONTROLLER.menu||game)?'block':'none';if(hint.style.display!==display)hint.style.display=display;
 }
 function controllerTick(dt){
   dt=Math.max(0,Math.min(.05,dt));CONTROLLER.time+=dt;
   const pad=controllerReadPad(),id=pad?`${pad.index}:${pad.id}`:null,previous=CONTROLLER.buttons;
   CONTROLLER.pad=pad;CONTROLLER.sampleT=T;
   if(id!==CONTROLLER.id){
-    const lost=!!CONTROLLER.id;controllerReleaseKeys();skateInputReset();CONTROLLER.id=id;
+    const lost=!!CONTROLLER.id;controllerReleaseKeys();skateInputReset();CONTROLLER.id=id;CONTROLLER.brand=controllerBrand(pad?.id);
     CONTROLLER.context='';CONTROLLER.hadContext=false;CONTROLLER.active=!!pad;CONTROLLER.buttons=[];CONTROLLER.blocked=Array.from({length:17},(_,i)=>controllerButton(pad,i)>controllerThreshold(i));
     CONTROLLER.stickArmed=!pad||Math.hypot(pad.axes[2]||0,pad.axes[3]||0)<.25;
     if(lost&&!pad&&!paused)openPause();
@@ -102,6 +102,7 @@ function controllerTick(dt){
   }else{
     if(radioUp);else if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
     if(edge(5)&&!radioUp)cycleQuickSlot(1);
+    if(furnishingPlacement&&edge(1)){controllerReleaseKeys();controllerTap('Escape');return;} // (B: put it back)
     hold('Space',held(0));hold(vehicle?'KeyS':'KeyC',held(1));hold('KeyE',held(2));
     const moving=Math.hypot(...left)>.05;
     if(!moving||vehicle||freecam)CONTROLLER.sprint=false;
@@ -121,7 +122,7 @@ function controllerTick(dt){
   }
   controllerKeys(wanted);
   if((!skate||cameraLook)&&!radioUp){
-    const lookSpeed=2.5*clamp(Number(settings.controllerLook)||1,.25,3),s=settings.sensitivity||1;
+    const lookSpeed=2.5*clamp(Number(settings.controllerLook)||1,.25,3),s=mouseSens();
     turnBy(right[0]*lookSpeed*dt/(.003*s),right[1]*lookSpeed*.7*dt/(.002*s)*(settings.controllerInvertY?-1:1)*(settings.invertY?-1:1));
   }
 }

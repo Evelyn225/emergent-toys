@@ -27,7 +27,7 @@ test.before(async () => {
 });
 test.after(async () => browser?.close());
 async function city(run) { await run(page); assert.deepEqual(errors, []); }
-const HOMES = [['home_studio', 'home'], ['home_loft', 'loft'], ['home_belle', 'bellehome'], ['home_island', 'islandhome'], [null, 'hotelroom']];
+const HOMES = [['home_studio', 'home'], ['home_room', 'rentroom'], ['home_loft', 'loft'], ['home_belle', 'bellehome'], ['home_island', 'islandhome'], [null, 'hotelroom']];
 
 test('the button: blank, between two floors, there on the wall and in the panel, and gone if you press another', () => city(async p => {
   const r = await p.evaluate(() => {

@@ -24,7 +24,7 @@ function refreshFurnishedRoom() {
 }
 
 function updateHomeLights() {
-  CEIL_LIT_T = NaN; // (the ceiling lamps follow the switches)
+  CEIL_LIT_T = RENTED_LIT.t = HOME_LIT.t = NaN; // (the ceiling lamps follow the switches, and so does what they light: rented-room.js, home-looks.js)
   if(mode!=='room'||!homeRecord(room))return;
   const home=homeRecord(room),lights=(room.def.lamps||[]).map((p,k)=>home.lights?.['fixed'+k]!==false);
   for(const p of homeFurnishings(home).parts)if(p.id==='f_lamp')lights.push(p.on);
@@ -116,7 +116,7 @@ function homeWallFixtureFit(p,r) {
   let bounds=HOME_WALL_FIXTURE_BOUNDS.get(r.props);
   if(!bounds) {
     bounds=[];const draw=drawBox;drawBox=b=>bounds.push({...b});
-    try {for(const o of r.props)if(o.draw&&(o.windowCasing||o.homeEntry||o.homePassage||o.homeFrenchDoor||o.homeFrenchDoorSurround||o.bathroomOpening||o.homeCornice||o.homeChairRail||o.homePanelling))o.draw(o.x,o.y);}
+    try {for(const o of r.props)if(o.draw&&(o.windowCasing||o.homeEntry||o.homePassage||o.homeFrenchDoor||o.homeFrenchDoorSurround||o.bathroomOpening||o.homeCornice||o.homeChairRail||o.homePanelling||o.homeHung&&!o.hung))o.draw(o.x,o.y);}
     finally {drawBox=draw;}
     for(const w of r.def.windows||[]) {
       const vertical=w.face==='west'||w.face==='east',line=w.face==='west'||w.face==='north'?1:vertical?r.W-1:r.H-1;

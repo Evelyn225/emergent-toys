@@ -33,6 +33,7 @@ function saveGame() {
   const data = { v: CITY_SAVE_VERSION, world: { layout: CITY_LAYOUT_ID }, day: dayNum, tod, tags, paint: paintSave(), money, tickets, fish: fishLog, fishingCompetition:fishCompetition, league: leagueSave(), held, quickSlots: [...quickSlots], iceSkates: !!fx.iceSkating, inv: items(inv), stored: items(stored), closet: items(closet), tattoos: [...tattoos],
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
+    bernie: bernieSave(), // (lodgings.js: only once you've met her)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
@@ -91,7 +92,7 @@ function loadGame() {
     noto.log = (Array.isArray(d.noto.log) ? d.noto.log : []).filter(e => e && typeof e.kind === 'string' && Number.isInteger(e.day)).slice(0, 40);
   } else noto.day = dayNum;
   kidneyLoad(d.kidney); wrongLoad(d.wrong); giftsLoad(d.gifts); giftsLaid = false; extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
-  policyLoad(d.policy); skaterLookMemo = null;
+  policyLoad(d.policy); skaterLookMemo = null; bernieLoad(d.bernie);
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -103,12 +104,13 @@ function loadGame() {
   owned.homes.length = 0; for (const h of d.homes || []) {
     const cell = restoreHomeCell(h.cell, h.placeId);
     if (cell < 0 || ITEMS[h.kind]?.kind !== 'home') continue;
-    const { odd, ...rest } = h;
+    const { odd, rent, ...rest } = h;
     owned.homes.push({ ...rest, cell, ...(extraOdd(odd).length ? { odd: extraOdd(odd) } : {}),
     decor: (Array.isArray(h.decor) ? h.decor : []).filter(isHomeDecor).slice(0, HOME_SHELF_CAPACITY).map(restoreShelfItem),
     fridge: (Array.isArray(h.fridge) ? h.fridge : []).filter(isFridgeItem).slice(0, STORE_SIZE),
     workshop: restoreWorkshop(h.workshop,h.kind),
     furnishings: restoreHomeFurnishings(h.furnishings,h.kind),
+    ...(h.kind === 'home_room' ? { rent: restoreRent(h.rent) } : {}),
     lights: Object.fromEntries(Object.entries(h.lights||{}).filter(([k,v])=>/^fixed[0-9]{1,2}$/.test(k)&&typeof v==='boolean')),
     door: h.kind==='home_island'?[...FERN_HOUSE.door]:Array.isArray(h.door) && h.door.length === 2 && h.door.every(Number.isFinite) ? h.door.map(v => worldCoord(v)) : null,
     ...(h.bathroomDoors!==undefined?{bathroomDoors:Array.isArray(h.bathroomDoors)?h.bathroomDoors.slice(0,8).map(v=>v!==false):[]}:{}),

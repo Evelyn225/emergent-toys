@@ -88,6 +88,7 @@
     "city/home-furnishings.js",
     "city/drugs.js",
     "city/contacts.js",
+    "city/lodgings.js",
     "city/geography.js",
     "city/save-format.js",
     "city/navigation.js",
@@ -302,6 +303,7 @@
     "city/lift-render.js",
     "city/landings-render.js",
     "city/lift-view.js",
+    "city/home-balcony-view.js",
     "city/wrong-ui.js",
     "city/policy-ui.js",
     "city/backroom-shop-ui.js",
@@ -429,6 +431,9 @@
     "city/park-planting.js",
     "city/street-scenes-render.js",
     "city/quiet-places-render.js",
+    "city/rented-room.js",
+    "city/home-looks.js",
+    "city/lodgings-ui.js",
     "city/save.js",
     "city/el-life.js",
     "city/ferry-render.js",
@@ -442,12 +447,13 @@
     "city/car-radio.js",
     "city/radio-wheel.js",
     "city/main.js",
-    "city/spawn-points.js",
     "city/touch.js",
+    "city/controller-prompts.js",
     "city/controller-ui.js",
     "city/controller.js",
     "city/warm-up.js",
     "city/render-workers.js",
-    "city/render-furniture.js"
+    "city/render-furniture.js",
+    "city/spawn-points.js"
   ]
 }

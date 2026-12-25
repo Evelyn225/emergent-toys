@@ -209,6 +209,7 @@ function citySpritesDraw() {
   drawLandmarks();
   drawPavilions();
   drawStreetScenes();
+  drawBernieChair(); // (lodgings-ui.js)
   drawQuietPlaces();
   drawCoastLife();
   drawHomeBalconies();
@@ -1084,7 +1085,7 @@ const shadeFace = f => f === 5 ? 1 : f === 1 || f === 2 ? 0.85 : 0.7; // a littl
 // the roof, rear doors with chevrons and little windows, the light bar along the top front edge of the box
 function drawAmbulance(m, vx, vy, hx, hy) {
   const hl = 0.25, hw = 0.1, MH = 0.165, CH = 0.11, mhl = hl * 0.68, mo = -hl + mhl, chl = hl - mhl, co = hl - chl;
-  const lightsOn = night > 0.4 || overcast > 0.5, braking = m.brake || m.v < 0.05;
+  const lightsOn = night > 0.4 || overcast > 0.5, braking = brakeLit(m);
   const white = (f, L) => C(WHITE, (2.5 + L * 0.7) * shadeFace(f));
   const sill = (i, w, L) => { BG[i] = C(GRAY, 1 + (w > .017 ? .5 : 0)); return set(i, ' ', 0), true; };
   const axles = [mo - mhl * 0.55, co], R = WHEEL_R * 1.1; wheelRoll(m, R); // the wheels: their own (vehicle-parts.js drawWheels), in arches the body leaves open
@@ -1101,7 +1102,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
       if (Math.abs(v) < 0.006) { BG[i] = C(WHITE, (1.6 + L * .45) * shadeFace(f)); return set(i, ' ', 0), true; } // where the doors meet
       if (w > 0.11 && w < 0.145 && Math.abs(v) > 0.02 && Math.abs(v) < 0.075) { BG[i] = C(CYAN, 2 + L * 0.15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .024, .038, night > .4)) return true;
-      if (w < 0.072 && Math.abs(v) > hw * 0.78) { BG[i] = w > .063 ? C(WHITE, (m.v || 0) < -0.01 ? 15 : 3.5 + L * .2) : w < .045 ? C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 3.5) : C(RED, braking ? 15 : 6 + L * .15); return set(i, ' ', 0), true; } // the tail lights, the indicators under them
+      if (w < 0.072 && Math.abs(v) > hw * 0.78) { BG[i] = w > .063 ? (m.v || 0) < -0.01 ? C(WHITE, 15) : C(GRAY, 1.4 + L * .1) : w < .045 ? C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 3.5) : braking ? C(RED, 15) : lampOff(L); return set(i, ' ', 0), true; } // the tail lights, the indicators under them
       if (w < 0.06) { const c = fract((v * (v > 0 ? 1 : -1) + w) * 18) < 0.5; BG[i] = C(c ? RED : YEL, c ? 9 : 12); return set(i, ' ', 0), true; }
       return set(i, ' ', 0), true;
     }
@@ -1323,7 +1324,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const alarmFlash = carAlarming(m) && fract(T * 1.5) < 0.5; // (an alarm going: every light on it flashing)
   const fobBlinking = m.owned && m.fobBlinkAt !== undefined && T - m.fobBlinkAt < 2.4 || carAlarming(m);
   const fobHeadlight = !fobBlinking || (carAlarming(m) ? alarmFlash : Math.floor((T - m.fobBlinkAt) * 4) % 2 === 0);
-  const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
+  const braking = brakeLit(m), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
   const [weathered, snowy] = bodyWeather(m, vx * vx + vy * vy); // the rain on it, the dirt, snow if it's been parked out in it (vehicle-parts.js)
   const litL = indicatorLit(m, 1), litR = indicatorLit(m, -1); const reversing = !wreck && (m.v || 0) < -0.01;
   const amber = v => (v > 0 ? litL : litR) ? C(ORANGE, 15) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
@@ -1367,17 +1368,17 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     }
     if (f === 2 && sport) { // the tail: a strip of red right across, the indicators at its ends, a diffuser under it
       if (w > .034 && w < .048 && Math.abs(v) > hw * .8 && Math.abs(v) < hw * .97 && !alarmFlash) { BG[i] = amber(v); return set(i, ' ', 0), true; }
-      if (w > .034 && w < .048 && Math.abs(v) > hw * .42 && Math.abs(v) < hw * .5) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamps, set in the strip
-      if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = C(RED, braking || alarmFlash ? 15 : Math.abs(v) > hw * .5 ? 6 + L * .15 : 3 + L * .1); return set(i, ' ', 0), true; }
+      if (w > .034 && w < .048 && Math.abs(v) > hw * .42 && Math.abs(v) < hw * .5 && reversing) { BG[i] = C(WHITE, 15); return set(i, ' ', 0), true; } // the reversing lamps, set in the strip: not to be seen till they're lit
+      if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = braking || alarmFlash ? C(RED, 15) : lampOff(L); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .017, .031, lightsOn)) return true;
       if (w < .016) { BG[i] = C(GRAY, .8 + (fract(v * 60) < .3 ? .7 : 0)); return set(i, ' ', 0), true; }
       if (stripeCol(m, sport) != null && sportStripe(v) && w > .048) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(lvB);
     }
-    if (f === 2) { // the back: tail lights (bright when braking), the boot lid's shut line
+    if (f === 2) { // the back: brake lights, dark till they're on, the boot lid's shut line
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.78 && Math.abs(v) < hw * .95 && !alarmFlash) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, the outer end of the cluster
-      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
-      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
+      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64 && reversing) { BG[i] = C(WHITE, 15); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
+      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = braking || alarmFlash ? C(RED, 15) : lampOff(L); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
       if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
       if (type === 'van' && vanShade(i, L, m, f, u, v, w, fp, lvB, paint)) return true; // (its back doors: vehicle-parts.js)

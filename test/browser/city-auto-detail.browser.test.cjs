@@ -12,16 +12,16 @@ async function fixture(run, stored = {}) {
     await run(p); assert.deepEqual(errors, []); } finally { await p.close(); }
 }
 test('a first visit: as sharp as the machine can manage, Ultra at most; too slow for Low, and dynamic resolution goes on', () => fixture(async p => {
-  const r = await p.evaluate(() => [settings.detailAuto, ...[1, 5, 9, 15, 40].map(ms => { settings.detail = 'medium'; settings.autoRes = false; autoDetailAgain(); return play(ms); })]);
-  assert.deepEqual(r, [true, [['medium', 'ultra'], false, false], [['medium', 'high'], false, false], [['medium'], false, false], [['medium', 'low'], false, false], [['medium', 'low'], false, true]]);
+  const r = await p.evaluate(() => [settings.detailAuto, ...[1, 5, 9, 17, 40].map(ms => { settings.detail = 'medium'; settings.autoRes = false; autoDetailAgain(); return play(ms); })]);
+  assert.deepEqual(r, [true, [['medium', 'high', 'ultra'], false, false], [['medium', 'high', 'ultra', 'high'], false, false], [['medium', 'high'], false, false], [['medium', 'low'], false, false], [['medium', 'low'], false, true]]);
 }));
-test('it tries what it picked, and comes back if that was too much; frames that are late anyway don\'t get sharper', () => fixture(async p => {
-  const r = await p.evaluate(() => { const back = play(2, 60, { ultra: 19 }), pick = autoDetailPick(2, 12, 33); return { back, pick, saved: JSON.parse(localStorage.getItem(SETTINGS_KEY)).detail, line: (msgT = 0, stepAutoDetail(5, 1 / 60), msgText) }; });
-  assert.deepEqual(r, { back: [['medium', 'ultra', 'high'], false, false], pick: { detail: 'medium', slow: false }, saved: 'high', line: 'Detail set to High. You can change it in the pause menu.' });
+test('it tries a size before it settles on it, and comes back if that was too much; frames that are late anyway don\'t get sharper', () => fixture(async p => {
+  const r = await p.evaluate(() => { const back = play(2, 60, { ultra: 19 }), saved = JSON.parse(localStorage.getItem(SETTINGS_KEY)).detail, line = (msgT = 0, stepAutoDetail(5, 1 / 60), msgText); settings.detail = 'medium'; autoDetailAgain(); for (let t = 0; t < 60 && settings.detailAuto; t += 1 / 30) { FS = worldFontSize(); stepAutoDetail(2, 1 / 30); } return { back, late: settings.detail, saved, line }; });
+  assert.deepEqual(r, { back: [['medium', 'high', 'ultra', 'high'], false, false], late: 'medium', saved: 'high', line: 'Detail set to High. You can change it in the pause menu.' });
 }));
 test('only once, and not indoors; it waits for the other cores', () => fixture(async p => {
   const r = await p.evaluate(() => { mode = 'room'; const inside = play(1, 30); mode = 'walk'; GRID.list.push({ ready: false }); const early = play(1, 15); GRID.list.length = 0; const then = play(1); settings.detail = 'low'; return { inside, early, then, after: play(1) }; });
-  assert.deepEqual(r, { inside: [['medium'], true, false], early: [['medium'], true, false], then: [['medium', 'ultra'], false, false], after: [['low'], false, false] });
+  assert.deepEqual(r, { inside: [['medium'], true, false], early: [['medium'], true, false], then: [['medium', 'high', 'ultra'], false, false], after: [['low'], false, false] });
   await p.reload(); assert.equal(await p.evaluate(() => settings.detail + settings.detailAuto), 'ultrafalse');
 }));
 test('whoever\'s played before keeps what they had, with settings saved or only a game', async () => {
@@ -33,4 +33,10 @@ test('the pause menu: Auto is lit until it\'s done, and picking a size yourself 
     const out = [lit()]; press('extreme'); out.push(lit(), settings.detailAuto); press('auto'); out.push(lit(), settings.detail); play(1); pauseEl.show(); out.push(lit()); return out;
   });
   assert.deepEqual(r, ['auto', 'extreme', false, 'auto', 'extreme', 'ultra']);
+}));
+test('most of a frame costs the same at any size, as it really does: still sharp, and Low only where it helps; a slow start is timed again', () => fixture(async p => {
+  const r = await p.evaluate(() => { const at = (fixed, each) => Object.fromEntries(Object.entries(DETAIL).map(([d, fs]) => [d, fixed + each * (12 / fs) ** 2])), go = extra => { settings.detail = 'medium'; settings.autoRes = false; autoDetailAgain(); return play(0, 90, extra); };
+    const fast = go(at(8, 1.5)), some = go(at(11, 2)), none = go(at(20, 1)), warm = at(4, 2); settings.detail = 'medium'; autoDetailAgain(); let t = 0; for (; t < 90 && settings.detailAuto; t += 1 / 60) { FS = worldFontSize(); stepAutoDetail(warm[settings.detail] + (t < 6 ? 25 : 0), 1 / 60); }
+    return { fast, some, none, warm: settings.detail }; });
+  assert.deepEqual(r, { fast: [['medium', 'high', 'ultra'], false, false], some: [['medium', 'high'], false, false], none: [['medium', 'low', 'medium'], false, false], warm: 'ultra' });
 }));

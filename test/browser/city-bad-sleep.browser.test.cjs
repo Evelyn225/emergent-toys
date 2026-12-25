@@ -29,7 +29,7 @@ test.before(async () => {
 test.after(async () => browser?.close());
 async function city(run, arg) { const r = await page.evaluate(run, arg); assert.deepEqual(errors, []); return r; }
 
-for (const [id, dist] of [['home_studio', 'midtown'], ['home_belle', 'belle'], ['home_island', 'midtown'], [null, 'midtown']]) test(`${id || 'a hotel'}: 7:00 in bed, out into an empty city, the door that goes back, and awake`, async () => {
+for (const [id, dist] of [['home_studio', 'midtown'], ['home_room', 'midtown'], ['home_belle', 'belle'], ['home_island', 'midtown'], [null, 'midtown']]) test(`${id || 'a hotel'}: 7:00 in bed, out into an empty city, the door that goes back, and awake`, async () => {
   const r = await city(([id, dist]) => {
     const out = {}; bed(id, false, dist); const crowd = [cars.length, people.length, footCops.length], T0 = [...cars], at0 = id && [px, py]; dreamDevBegin(); frames(5.2); window.first = room;
     out.up = [!!dream, mode, tod, dayNum, sleep, msgText]; out.gone = cars.length + people.length + footCops.length; if (id) [px, py] = at0; else [px, py] = dream.bedAt.map((v, k) => k ? v + 1.2 : v);

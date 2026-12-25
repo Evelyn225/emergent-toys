@@ -405,7 +405,7 @@ test('Belle French doors lead into the real city, with solid railings and both w
     const back = mode === 'room' && room === exteriorRoom && free(px,py) && homeRecord() === owned.homes[0];
     px = 19.7; py = 12; body.mx = 6; body.my = -2; stepHomeBalcony();
     const scaled = [body.mx,body.my];
-    px = b.x0+.09; py = b.doorY; move(-.025,0);
+    px = b.x0+.09; py = b.doorY; for(let k=0;k<4;k++)if(mode==='roof')move(-.025,0); // (over the threshold, and no sooner)
     const walkedBack = mode === 'room' && free(px,py);
     return {position,height,momentum,rails,bounded,worldCalls,cityEye,floor,prompt,back,walkedBack,scaled,roomMomentum:[body.mx,body.my],before};
   });
@@ -1575,7 +1575,7 @@ test('nobody at the pier fair cuts through the carousel or the wheel, however lo
 
 test('hospital exits have a clear walking corridor after visits, recovery and old saves', () => withPage(async page => {
   const results = await page.evaluate(() => {
-    paused=true; clearWanted(); body.z=body.vz=0; body.seat=null;
+    paused=true; clearWanted(); body.z=body.vz=0; body.seat=null; cars.length=0; // (whoever's driving by isn't the building's fault)
     return SERVICES.filter(b=>b.kind==='amb').map(b=>{
       const checks=[];
       for (const recovery of [false,true]) {
@@ -1713,7 +1713,7 @@ test('a portapotty on a building site: E at its door, P in the bowl, E back out 
   await page.waitForTimeout(100);
   assert.deepStrictEqual(await page.evaluate(() => [blockKind(Math.floor(px / 8), Math.floor(py / 8)), promptText()]), ['construction', 'E: use the portapotty']);
   await page.keyboard.press('KeyE');
-  assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind, promptText()]), ['room', 'potty', 'P: use the toilet']);
+  assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind, promptText()]), ['room', 'potty', 'P: use the toilet   E: leave']);
   await page.keyboard.press('KeyP'); await page.waitForTimeout(500);
   assert.ok(await page.evaluate(() => !!(pee && pee.loo)));
   await page.keyboard.press('KeyP');
@@ -2022,6 +2022,8 @@ test('the cathedral: in through the great doors, a seat in a pew, a candle lit, 
   assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind]), ['room', 'cathedral'], 'back down');
   await page.evaluate(() => { px = 11; py = 38.3; a = Math.PI / 2; });
   await page.keyboard.down('KeyW'); await page.waitForTimeout(400); await page.keyboard.up('KeyW');
+  assert.strictEqual(await page.evaluate(() => mode), 'room', 'walking into the doors: they\'re shut');
+  await page.keyboard.press('KeyE');
   assert.strictEqual(await page.evaluate(() => mode), 'walk', 'out the doors');
   await page.evaluate(() => { tod = 23; for (const [k, v] of landmarkOf) if (v === 'cathedral') { px = (k % NB) * 8 + 5; py = Math.floor(k / NB) * 8 + 3.7; break; } });
   await page.keyboard.press('KeyE');

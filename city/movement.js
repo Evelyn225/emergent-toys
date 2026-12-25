@@ -29,8 +29,9 @@ const WALK_EASE = 0.1;
 function walkEase(wx, wy, dt) {
   const w = Math.hypot(wx, wy), fresh = body.walkMode !== mode || !(T - (body.walkT ?? -9) <= 0.15);
   if (fresh) body.mx = body.my = 0;
-  if (w) body.walkTop = w;
-  const vx = body.mx || 0, vy = body.my || 0, ex = wx - vx, ey = wy - vy, e = Math.hypot(ex, ey), most = Math.max(body.walkTop || 0, w) * dt / WALK_EASE;
+  const vx = body.mx || 0, vy = body.my || 0;
+  if (w && w >= Math.hypot(vx, vy) - 1e-9) body.walkTop = w; // (not on the way down: a stick let go passes through every slower speed, and the last of them, next to nothing, is no rate to stop at)
+  const ex = wx - vx, ey = wy - vy, e = Math.hypot(ex, ey), most = Math.max(body.walkTop || 0, w) * dt / WALK_EASE;
   if (e <= most || !e) { body.mx = wx; body.my = wy; } else { body.mx = vx + ex / e * most; body.my = vy + ey / e * most; }
 }
 // Hopping (body.hop > 1), your momentum also swings round toward where you're going, rate radians a second, at the

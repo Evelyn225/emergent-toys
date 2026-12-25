@@ -63,7 +63,7 @@ test('native home entries render the leaf and keep bathroom state, entry routes,
   },kind);
   assert.equal(r.missing,undefined);assert.ok(r.calls>0&&r.pixels>10,JSON.stringify({kind,r}));assert.equal(r.privateWall,true);assert.equal(r.grid,2);assert.equal(r.entry,true);assert.equal(r.extraCollision,false);assert.equal(r.bathroom,true);
   await page.keyboard.press('KeyE');assert.equal(await page.evaluate(()=>mode),'walk',kind+' E exit');
-  const walk=await page.evaluate(kind=>{enterRoom(kind,{ret:[50,73,0]},ROOM_DEFS[kind].entry);px=room.def.entry[0];py=room.H-1.3;move(0,.02);return mode;},kind);assert.equal(walk,'walk',kind+' walk exit');
+  const walk=await page.evaluate(kind=>{enterRoom(kind,{ret:[50,73,0]},ROOM_DEFS[kind].entry);px=room.def.entry[0];py=room.H-1.3;for(let k=0;k<30;k++)move(0,.02);return [mode,free(px,py),promptText()];},kind);assert.deepEqual(walk,['room',true,'E: leave'],kind+': the door stays shut till you open it');
  }
  const controls=await page.evaluate(()=>{
   const out=[];for(const kind of ['islandhome','islandshelter','cafe','hotelroom']){enterRoom(kind,{ret:[50,73,0],lobby:{word:'HOTEL',ret:[50,73,0]}},ROOM_DEFS[kind].entry||[4,4,0]);out.push({kind,duplicate:room.props.some(p=>p.homeEntry)});}return out;

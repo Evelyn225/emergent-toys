@@ -59,6 +59,7 @@ function controllerActions(){
   const list=sheet.querySelector('[data-actions]');list.replaceChildren();
   for(const [label,key] of unique){const b=document.createElement('button');b.className='item';b.textContent=label;
     b.onclick=()=>{controllerCloseSheet();controllerTap(key);};list.appendChild(b);}
+  padFill(sheet.querySelector('.sub'),'A choose · B back');
   paused=true;releaseMouse();sheet.style.display='flex';CONTROLLER.focus=0;
 }
 function controllerKeyboard(input){

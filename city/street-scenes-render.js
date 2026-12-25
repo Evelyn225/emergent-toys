@@ -221,7 +221,7 @@ function movingShade(o,i,t,L) {
   if(top)paintSettledSnow(i,o.x+HIT.u*o.c-HIT.v*o.s,o.y+HIT.u*o.s+HIT.v*o.c,L,.75,0,z);
   return true;
 }
-const SCENE_ACTORS={mover:{},neighbor:{},artist:{}};
+const SCENE_ACTORS={mover:{},neighbor:{},artist:{},bernie:{}}; // (bernie: lodgings-ui.js)
 function streetSceneTargets() {
   const out=[],m=STREET_SCENES.moving,c=STREET_SCENES.chalk;
   const add=(key,active,p,h,hx,hy,pose)=>{
@@ -235,6 +235,7 @@ function streetSceneTargets() {
     add('neighbor',movingPhase()==='loading',scenePoint(m,-.35,.18),.17,m.nx,m.ny,'fold');
   }
   if(c)add('artist',tod>=9&&tod<17&&rain<.2&&snow<.2&&snowCover<.15&&chalkWash()<.65,{x:c.x+.6,y:c.y+.55},.17,-.6,-.8,fract(T*.12)<.8?'crouch':'stand');
+  bernieActor(add);
   return out;
 }
 function drawStreetScenes() {

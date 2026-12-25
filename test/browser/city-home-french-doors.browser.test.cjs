@@ -53,8 +53,8 @@ test('native walking and E return cross the open French doorway while the actual
    if(roofFree(x,y))bad.push('city player walks through open leaf');
    body.z=3;if(!roofFree(x,y))bad.push('leaf remains solid above its actual top');body.z=0;
   }
-  px=b.x0+.14;py=b.doorY;for(let k=0;k<12&&mode==='roof';k++)move(-.01,0);
-  if(mode!=='room'||Math.abs(px-18.7)>1e-8||!free(px,py))bad.push('walking return is blocked');
+  px=b.x0+.14;py=b.doorY;for(let k=0;k<16&&mode==='roof';k++)move(-.01,0);
+  if(mode!=='room'||px>=19||px<18.85||!free(px,py))bad.push('walking return is blocked, or moves you on');
   px=19.7;py=12.5;stepHomeBalcony();px=room.balconyWorld.x0+.1;py=room.balconyWorld.doorY;
   if(!atHomeBalconyDoor())bad.push('E return is outside the visible opening');return bad;
  });assert.deepEqual(r,[]);

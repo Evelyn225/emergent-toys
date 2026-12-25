@@ -220,10 +220,10 @@ test('desktop freecam uses native mouse look and releases capture on Escape', ()
   const result = await page.evaluate(() => {
     const before = [px, py, a, pitch], camera = { ...freecam };
     window.nativeMouse({ payload: [120, -140] });
-    return { before, after: [px, py, a, pitch], yaw: freecam.yaw - camera.yaw, pitch: freecam.pitch - camera.pitch };
+    return { before, after: [px, py, a, pitch], yaw: freecam.yaw - camera.yaw, pitch: freecam.pitch - camera.pitch, speed: mouseSens() };
   });
   assert.deepEqual(result.before, result.after);
-  assert.ok(result.yaw > .3 && result.pitch > .2);
+  assert.ok(result.yaw > .3 * result.speed && result.pitch > .2 * result.speed);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => paused && !desktopMouseCaptured);
   assert.ok(await page.evaluate(() => !!freecam));

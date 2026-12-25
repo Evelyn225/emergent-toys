@@ -13,7 +13,7 @@ test('S stops and pivots with camera follow, orbit is unlimited, and lip grace p
   if(Math.abs(wrap(SK.camYaw-a))>.4)bad.push('camera did not follow pivot');
   K.KeyS=0;const speed=SK.v;clock+=1000/60;loop(clock);if(SK.v>=speed)bad.push('release did not coast');
   reset();SK.v=0;SKB.v=[0,0,0];SK.camYaw=SK.camBase=null;skateCam(0);let previous=SK.camYaw;
-  for(let i=0;i<240;i++){T+=1/60;turnBy(6*Math.PI/(.003*settings.sensitivity*240),0);skateCam(1/60);if(SK.camYaw<previous-1e-8)bad.push('orbit reversed at wrap');previous=SK.camYaw;}
+  for(let i=0;i<240;i++){T+=1/60;turnBy(6*Math.PI/(.003*mouseSens()*240),0);skateCam(1/60);if(SK.camYaw<previous-1e-8)bad.push('orbit reversed at wrap');previous=SK.camYaw;}
   if(SK.look<5.9*Math.PI||SK.camYaw<5*Math.PI)bad.push('mouse orbit bounded');
   for(let i=0;i<150;i++){T+=1/60;const prev=SK.camYaw;skateCam(1/60);if(Math.abs(wrap(SK.camYaw-prev))>.3)bad.push('orbit recenter jump');}
   if(Math.abs(wrap(SK.camYaw-a+SK.stance*SK_CAM_SIDE))>.2)bad.push('orbit did not recenter the short way');
