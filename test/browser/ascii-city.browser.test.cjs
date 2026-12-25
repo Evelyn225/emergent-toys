@@ -1194,6 +1194,7 @@ test('the board shows under you on a big desktop screen too; the wheels go quiet
 
 // the board driven frame by frame, the clock stopped: on a long street, rolling east
 const SKATE_SETUP = () => {
+  cars.length = 0; // (they're put anywhere: one stopped just up the street is a bail)
   paused = true; mode = 'walk'; room = null; me = null; [px,py] = citySourcePoint(41.5,73.5); a = 0; (inv.some(it => it.id === 'skateboard') || carryItem({ id: 'skateboard', uses: 0 }), held = inv.findIndex(it => it.id === 'skateboard'), fx.skating = true); third = true;
   Object.assign(body, { z: 0, vz: 0, peak: 0, mx: 0, my: 0, trick: null, seat: null, crouch: 0, buf: -9 }); SK.lastT = -9; msgText = '';
   window.skRide = (n, keys = {}) => { for (let k = 0; k < n; k++) { for (const c in K) K[c] = 0; Object.assign(K, keys); T += 1 / 30; stepSkate(1 / 30); stepBody(1 / 30); } };
@@ -1559,6 +1560,17 @@ test('the crowd at the pier fair wanders about, and you can talk to them', () =>
   assert.ok(r.moved && r.clear, `off for a wander, never through the stalls (${JSON.stringify(r)})`);
   assert.match(r.prompt, /E: talk/);
   assert.ok(r.said.startsWith('"') && r.stopped, `they answer and stop to chat (${r.said})`);
+}));
+
+test('nobody at the pier fair cuts through the carousel or the wheel, however long you watch', () => withPage(async page => {
+  const r = await page.evaluate(() => {
+    let s = 5; Math.random = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296);
+    px = FAIR.cx; py = FAIR.y0 + 0.5; let bad = 0, walked = 0;
+    for (let i = 0; i < 120000; i++) { stepFairFolk(1 / 30); if (i % 10 === 0) for (const q of fairFolk) if (!q.queue) { if (fairBlocked(q.x, q.y, 0.05)) bad++; if (q.x !== q.tx) walked++; } }
+    return { bad, walked };
+  });
+  assert.ok(r.walked > 10000, `they do walk about (${r.walked})`);
+  assert.equal(r.bad, 0);
 }));
 
 test('hospital exits have a clear walking corridor after visits, recovery and old saves', () => withPage(async page => {
