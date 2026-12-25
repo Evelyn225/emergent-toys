@@ -785,8 +785,9 @@ function stepTraffic(dt, t, everywhere = false) {
   if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
   if (typeof stepTrafficSlips === 'function') stepTrafficSlips(dt); // (a car on black ice or oil losing it: traffic-slips.js)
   stepPeople(dt, t, everywhere);
+  const street_ = mode !== 'room' ? [px, py] : room?.ret || room?.lobby?.ret; // (indoors px and py are the room's own: from the door, then, or a car left outside a shop is miles off)
   for (let k = cars.length - 1; k >= 0; k--) { // left behind: back into the traffic, mended; a wreck's towed away
-    const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
+    const c = cars[k], d = street_ ? Math.hypot(rel(c.x - street_[0]), rel(c.y - street_[1])) : 0;
     if(c.bay||c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
     if (c.ev && c.mine && !c.player && c.parked && d > goneAt(45)) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {

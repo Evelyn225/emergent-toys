@@ -5,8 +5,8 @@
 
 // a car's type (VEHICLES, traffic.js) as another player sent it: one we know, or none (an ordinary car)
 const netCarType = t => typeof t === 'string' && Object.hasOwn(VEHICLE_STATS, t) && Object.hasOwn(VEHICLES, t) ? t : undefined;
-const NET_PROTOCOL = 14; // shared homes/transit plus returning police and visible held/smoking props; shared lifts
-// (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides)
+const NET_PROTOCOL = 15; // shared homes/transit plus returning police and visible held/smoking props; shared lifts
+// (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides; 15: Marlow's jobs together)
 const NET_MAX_PEERS = 7; // others in the room (eight players in all: everyone connects to everyone)
 const NET_TICK_HZ = 12, NET_DELAY = 0.15; // updates a second; how far behind their latest update others are drawn (s)
 const NET_SNAP = 4; // cells: further than this between two updates is a teleport (a door, a taxi ride), not a walk

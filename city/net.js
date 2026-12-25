@@ -4,7 +4,7 @@
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['scoreAsk', 'scoreMe', 'scoreNow', 'scoreEv', 'street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -75,7 +75,7 @@ async function netJoin(codeIn, nameIn) {
   Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerLook() || netLookFor(name), peers: new Map(), clockOwner: true,
     cars: new Map(), mine: new Set(), carN: 0, parkedT: 0, taken: new Map(), claiming: null, riders: new Map(), riderCar: '', ride: null, asking: null, hitT: new Map(), paintOut: [], paintKeys: null, shots: [], hooking: '', hooked: null, peaceful: !!netLoadPrefs().peaceful, knocked: null, picking: null, picked: null, pickCool: new Map(), runT: new Map(), balls: new Map(), ballGone: new Map(), myBallT: 0, myBall: null, gifts: new Map(), invites: new Map(), dropTaken: new Map(), dropsT: 0,
     joinedT: performance.now() / 1000, aloneSaid: false, sendT: 0, clockT: 0, lastBolt: bolt, lastWeather: weather, bubble: null, chatBucket: {} });
-  netHomeReset(); netTeleportReset(); netLiftReset();
+  netHomeReset(); netTeleportReset(); netLiftReset(); net.scoreAsks = new Map();
   tx.onJoin = netPeerJoined; tx.onLeave = netPeerLeft; tx.onMessage = netReceive;
   tx.onError = text => { netLog('A connection failed (' + text + '). Their network may need a relay server.', null, '#f96'); netMenuShow(); };
   netLog(`You're in room "${code}".`);
@@ -85,7 +85,7 @@ function netLeave() {
   net.joining = false;
   if (!net.on) return;
   try { net.tx.leave(); } catch (e) { /* gone */ }
-  netHomeLeave(); netLiftReset();
+  netHomeLeave(); netLiftReset(); netScoreAlone('You\'ve lost the others. '); net.scoreAsks = null;
   const was = net.clockOwner,emergencySelfBefore=net.selfId;
   if (mode === 'ride') netEject('You get out.');
   netDropCars();
@@ -116,7 +116,7 @@ function netPeerLeft(id) {
   const p = net.peers.get(id);
   if (!p) return;
   netHomePeerLeft(id); netTeleportPeerLeft(id);
-  net.peers.delete(id);
+  net.peers.delete(id); netScorePeerLeft(id);
   netEmergencyPeerLeft(id);
   if (p.hello) netLog(`${p.name} left.`);
   if (p.tags) reindexTags();
@@ -160,6 +160,7 @@ function netReceive(type, data, from) {
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
+  if (netScoreMessage(type, data, from, p, now)) return; // (one of Marlow's jobs together: net-scores.js)
   if (netStreetMessage(type, data, from, p, now)) return; // (the traffic and the people round you both: net-street.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now) || netKissMessage(type, data, from, p, now)) return;
@@ -234,7 +235,7 @@ function netFrame(t, fromTimer = false) {
     }
   }
   netSyncCars(now);
-  netStreetFrame(dt, now);
+  netStreetFrame(dt, now); netScoreFrame(dt);
   netPeeFrame(dt);
   netKnockFrame(dt); netPickFrame(dt); netBallFrame(dt, now); netGiftFrame(now);
   if (NET_FEATURES.gifts && (net.dropsT -= dt) <= 0) { net.dropsT = 1; netSendDrops(); }
@@ -836,6 +837,7 @@ function buildNetPlayers() {
     if (act === 'whisper' || act === 'cash' || act === 'item') { netPlayersForm = { act, id }; return netPlayersShow(true); }
     if ((act === 'tp-to' || act === 'tp-here') && p) { netTeleportRequest(p, act === 'tp-to' ? 'to' : 'here'); return netPlayersShow(true); }
     if (act === 'tp-yes' || act === 'tp-no') { netTeleportAnswer(b.dataset.req, act === 'tp-yes'); return netPlayersShow(true); }
+    if (act === 'job' && p) { netScoreAsk(p); return netPlayersShow(true); }
     if (act === 'invite' && p) { netInvite(p); return netPlayersShow(true); }
     if (act === 'go' && p) { netGoToInvite(p); return closeNetPlayers(); }
     if (act === 'cancel') { netPlayersForm = null; return netPlayersShow(true); }
@@ -900,7 +902,7 @@ function netPlayersShow(all = false) {
     const selected = p.id === netPlayersSelected && !netPlayersCollapsed, toggle = row.querySelector('.np-player'), actions = row.querySelector('.np-actions');
     toggle.setAttribute('aria-expanded', String(selected)); row.querySelector('.np-arrow').textContent = selected ? '−' : '+';
     actions.hidden = !selected;
-    const html = btn('whisper', 'Whisper') + btn('cash', 'Give money') + btn('item', 'Give item') + btn('tp-to', 'Teleport to them') + btn('tp-here', 'Invite here') + (canInvite ? btn('invite', 'Invite home') : '') + (inv && inv.until > netNow() ? btn('go', 'Go to their home') : '');
+    const html = btn('whisper', 'Whisper') + btn('cash', 'Give money') + btn('item', 'Give item') + btn('tp-to', 'Teleport to them') + btn('tp-here', 'Invite here') + (canInvite ? btn('invite', 'Invite home') : '') + (score.plan && !heist ? btn('job', score.plan.asked?.has(p.id) ? 'Asked on the job' : 'Bring on Marlow\'s job') : '') + (inv && inv.until > netNow() ? btn('go', 'Go to their home') : '');
     if (actions.dataset.html !== html) { actions.innerHTML = html; actions.dataset.html = html; }
   }
   for(const p of others){const s=netViewOf(p),tags=[s?.peaceful?'peaceful':'',s?.away?'paused':'',s?.stars?'*'.repeat(s.stars):''].filter(Boolean).join(' · '),row=[...list.children].find(row=>row.dataset.peer===p.id);if(row)row.querySelector('[data-player-status]').textContent=netWhere(p)+(tags?' · '+tags:'');}
@@ -1176,7 +1178,7 @@ const NET_ON_FOOT = new Set(['walk', 'room', 'roof', 'elplat', 'el', 'ferry', 'f
 function netVisible(p, s) { return s && s.rk === netRoomKey() && (mode === 'room' || Math.abs(rel(s.x - px)) < vis + 1 && Math.abs(rel(s.y - py)) < vis + 1); }
 function drawPeers() {
   if (!net.on || !net.peers.size) return;
-  netDrawBalls(); netDrawDrops();
+  netDrawBalls(); netDrawDrops(); netScoreDraw();
   const now = netNow(), inRoom = mode === 'room';
   netDrawCopsDown();
   for (const p of net.peers.values()) {

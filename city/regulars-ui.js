@@ -52,10 +52,11 @@ function regularPage(id) { // -> { sub, rows: [{ name, note, v, off, run }], foo
   if (heist) return { rows: [], foot: '"Not here. Not with THAT. To the unit, and then I\'ve never met you."' };
   if (!offer) return { rows: [], foot: 'He\'s got nothing for you yet. Come back in a day or so.' };
   const d = scoreDoorOf(offer), at = streetBy(d.x, d.y);
-  if (!p) rows.push({ name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
+  if (!p) rows.push({ name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, net.on && net.peers.size ? '"Good. Bring somebody if you like. One in there, one out in the street who can whistle. Buy what makes you comfortable."' : '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
   else {
+    for (const q of netScoreAskable()) rows.push({ name: `Bring ${netEsc(q.name)}`, note: 'they meet you at the door, and what gets out is split evenly', v: p.asked?.has(q.id) ? 'asked' : '', off: !!p.asked?.has(q.id), run: () => { netScoreAsk(q); openRegular(id, '"A friend. Good. Two people can be quiet in two places."'); } });
     for (const k in SCORE_HELP) { const h = SCORE_HELP[k], cost = h.cost[p.k]; rows.push({ name: h.name, note: h.note, v: p.help[k] ? 'sorted' : fmt$(cost), off: !!p.help[k] || money < cost, run: () => { buyScoreHelp(k); saveGame(); openRegular(id, '"Consider it seen to."'); } }); }
-    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
+    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { netScoreCallOff(); score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
   }
   return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(SCORE_CUT * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
     foot: p ? 'Go to the door after dark. E lets you in. Take what you can carry, keep still when the light comes, and get out before the meter\'s full.' : S.pitch };
