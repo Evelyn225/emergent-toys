@@ -134,8 +134,8 @@ function devStandBack(want = .6) {
     if (!free(x, y) || map[idx(Math.floor(x), Math.floor(y))] > 0) break;
     px = x; py = y;
   }
-  if (free(px, py) && ahead() >= .5) return;
-  const ox = px, oy = py; // a car's on the spot, or just behind it (they're solid to you on foot): the nearest clear place to the side of it
+  if (free(px, py) && (ahead() >= .5 || !parkedCarAt(worldCoord(px - c * .02), worldCoord(py - s * .02), .04))) return;
+  const ox = px, oy = py; // a car's on the spot, or stopped you backing off (they're solid to you on foot): the nearest clear place to the side of it
   for (let r = .05; r <= 1.6; r += .05) for (const back of [0, .2, .4]) for (const side of [1, -1]) {
     px = worldCoord(ox - s * r * side - c * back); py = worldCoord(oy + c * r * side - s * back);
     if (free(px, py) && ahead() >= .5 && !map[idx(Math.floor(px), Math.floor(py))]) return;

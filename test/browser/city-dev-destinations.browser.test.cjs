@@ -17,6 +17,10 @@ test('a car standing where a dev teleport lands: you land beside it, not in it',
  const r=await p.evaluate(()=>{const stuck=[],far=[];let n=0;window.requestAnimationFrame=()=>0;
   for(const [group,label,go] of devPlaces()){if(group==='Shops (nearest)')continue;cars.length=0;devFree();go();if(mode!=='walk'||room||!ROAD[idx(Math.floor(px),Math.floor(py))])continue;
    const x=px,y=py;for(const [hx,hy] of [[1,0],[0,1]]){cars.length=0;addCar({x,y,hx,hy});devFree();go();n++;if(!free(px,py))stuck.push(label);if(Math.hypot(rel(px-x),rel(py-y))>1.7)far.push(label);}}
-  cars.length=0;return {n,stuck,far};});
- assert.ok(r.n>=20,JSON.stringify(r));assert.deepEqual(r.stuck,[]);assert.deepEqual(r.far,[]);
+  // (and one just behind it, so there's no backing off from the wall)
+  const near=[];let behind=0;const ahead=()=>{let d=0;for(;d<.6;d+=.02)if(map[idx(Math.floor(px+Math.cos(a)*d),Math.floor(py+Math.sin(a)*d))]>0)break;return d;};
+  for(const [group,label,go] of devPlaces()){if(group==='Shops (nearest)')continue;cars.length=0;devFree();go();if(mode!=='walk'||room||ahead()>.62)continue;
+   const c=Math.cos(a),s=Math.sin(a),hw=vehicleDims({})[1];cars.length=0;addCar({x:px-c*(hw-.1),y:py-s*(hw-.1),hx:-s,hy:c});devFree();go();behind++;if(!free(px,py)||ahead()<.5)near.push(label+' '+ahead().toFixed(2));}
+  cars.length=0;return {n,stuck,far,behind,near};});
+ assert.ok(r.n>=20&&r.behind>=5,JSON.stringify(r));assert.deepEqual(r.stuck,[]);assert.deepEqual(r.far,[]);assert.deepEqual(r.near,[]);
 }));
