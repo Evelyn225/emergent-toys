@@ -4,7 +4,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const load = (f) => import(require('path').join(__dirname, '..', 'island', f));
+const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+// Windows needs a file:// URL here: import() rejects bare C:\ paths.
+const load = (f) => import(pathToFileURL(join(__dirname, '..', 'island', f)).href);
 
 function host(overrides = {}) {
   const files = {};
