@@ -12,213 +12,179 @@
         href="/images/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
     <title>Fireworks</title>
-    <meta name="description" content="A pixel fireworks show with a dozen shell types: comets, hearts, sparklers, fountains and more. Click to launch your own.">
+    <meta name="description" content="A pixel fireworks show with 21 shell types: willows, dragons, comets, beating hearts, fountains and more. Click to launch your own.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Eve Net">
     <meta property="og:title" content="Fireworks">
-    <meta property="og:description" content="A pixel fireworks show with a dozen shell types: comets, hearts, sparklers, fountains and more. Click to launch your own.">
+    <meta property="og:description" content="A pixel fireworks show with 21 shell types: willows, dragons, comets, beating hearts, fountains and more. Click to launch your own.">
     <meta property="og:url" content="https://evenet.fun/fireworks">
     <meta property="og:image" content="https://evenet.fun/images/previews/fireworks.jpg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Fireworks">
-    <meta name="twitter:description" content="A pixel fireworks show with a dozen shell types: comets, hearts, sparklers, fountains and more. Click to launch your own.">
+    <meta name="twitter:description" content="A pixel fireworks show with 21 shell types: willows, dragons, comets, beating hearts, fountains and more. Click to launch your own.">
     <meta name="twitter:image" content="https://evenet.fun/images/previews/fireworks.jpg">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.0/p5.min.js"></script>
     <style>
+        @font-face {
+            font-family: 'W95';
+            src: url('/w95font.woff') format('woff');
+            font-display: swap;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
         body {
-            margin: 0;
             overflow: hidden;
-            background: #0f0f0f;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: #0c0b14;
+            font-family: 'W95', 'Courier New', monospace;
+            -webkit-font-smoothing: none;
+        }
+
+        #sky {
+            position: fixed;
+            left: 0;
+            top: 0;
+            z-index: 1;
+            display: block;
+            image-rendering: pixelated;
+            cursor: crosshair;
+            touch-action: manipulation;
         }
 
         #menu {
             position: fixed;
             top: 10px;
             left: 10px;
-            background: rgba(15, 15, 15, 0.75);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 12px;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-            z-index: 1000;
-            max-height: calc(100vh - 40px);
+            z-index: 900;
+            width: 176px;
+            max-height: calc(100vh - 20px);
+            max-height: calc(100dvh - 20px);
             display: flex;
             flex-direction: column;
-            min-width: 180px;
-            overflow: hidden;
-            transition: all 0.3s ease;
+            background: rgba(12, 11, 20, 0.88);
+            border: 2px solid #37324f;
+            color: #cfc9e6;
+            font-size: 14px;
         }
 
-        #menu-header {
+        #menu.closed { width: auto; }
+        #menu.closed #menu-content { display: none; }
+
+        #menu-toggle {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 12px 16px;
-            background: rgba(255, 255, 255, 0.03);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            color: #fff;
-            font-weight: 600;
-            font-size: 13px;
-            letter-spacing: 1.5px;
-            text-transform: uppercase;
+            gap: 16px;
+            height: 34px;
+            padding: 0 10px;
+            flex-shrink: 0;
+            color: #fff1bd;
         }
 
-        .menu-title {
-            opacity: 0.9;
+        #menu-sign {
+            width: 10px;
+            height: 10px;
+            background: linear-gradient(currentColor, currentColor) center / 10px 2px no-repeat;
         }
 
-        #min-max-btn {
-            background: transparent;
-            color: rgba(255, 255, 255, 0.6);
-            border: none;
-            width: 24px;
-            height: 24px;
-            border-radius: 50%;
-            font-size: 16px;
-            font-weight: 300;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s ease;
-            line-height: 0;
-            padding: 0;
-            padding-bottom: 2px;
-            /* Slight optical adjustment for math symbols */
-        }
-
-        #min-max-btn:hover {
-            color: #fff;
-            background: rgba(255, 255, 255, 0.1);
+        #menu.closed #menu-sign {
+            background: linear-gradient(currentColor, currentColor) center / 10px 2px no-repeat,
+                linear-gradient(currentColor, currentColor) center / 2px 10px no-repeat;
         }
 
         #menu-content {
-            padding: 16px;
+            border-top: 2px solid #37324f;
+            padding: 8px;
             overflow-y: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
+            scrollbar-width: thin;
+            scrollbar-color: #37324f transparent;
         }
 
-        #menu-content::-webkit-scrollbar {
-            width: 6px;
-        }
-
-        #menu-content::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        #menu-content::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 3px;
-        }
-
-        #menu-content::-webkit-scrollbar-thumb:hover {
-            background: rgba(255, 255, 255, 0.3);
+        #menu button {
+            font: inherit;
+            background: none;
+            border: 0;
+            cursor: pointer;
         }
 
         .menu-controls {
             display: flex;
-            gap: 10px;
-            margin-bottom: 4px;
+            gap: 6px;
+            margin-bottom: 6px;
         }
 
-        .menu-button {
-            background: rgba(255, 255, 255, 0.05);
-            color: rgba(255, 255, 255, 0.8);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 6px;
-            padding: 8px 10px;
-            cursor: pointer;
-            font-size: 11px;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+        #menu .menu-controls button {
             flex: 1;
-            transition: all 0.2s ease;
+            height: 28px;
+            color: #cfc9e6;
+            border: 2px solid #37324f;
         }
 
-        .menu-button:hover {
-            background: rgba(255, 255, 255, 0.15);
-            color: #fff;
-            border-color: rgba(255, 255, 255, 0.3);
+        #menu .menu-controls button:hover { color: #fff; border-color: #fd55d0; }
+
+        .slider {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            padding: 4px 4px 6px;
+            margin-bottom: 6px;
+            border-bottom: 2px solid #37324f;
         }
 
-        .menu-button:active {
-            transform: scale(0.97);
-        }
+        .slider output { color: #ffd95e; }
 
-        .checkbox-container {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 4px 2px;
-            border-radius: 6px;
-            transition: background 0.2s ease;
-            cursor: pointer;
-        }
-
-        .checkbox-container:hover {
-            background: rgba(255, 255, 255, 0.05);
-        }
-
-        .checkbox-container label {
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 13px;
-            font-weight: 500;
-            cursor: pointer;
-            user-select: none;
-            transition: color 0.2s ease;
-            flex: 1;
-        }
-
-        .checkbox-container:hover label {
-            color: #fff;
-        }
-
-        input[type="checkbox"] {
+        .slider input {
             appearance: none;
             -webkit-appearance: none;
-            width: 16px;
-            height: 16px;
-            background: rgba(0, 0, 0, 0.3);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 4px;
+            grid-column: 1 / -1;
+            width: 100%;
+            height: 24px;
+            background: linear-gradient(#37324f, #37324f) center / 100% 4px no-repeat;
             cursor: pointer;
-            position: relative;
-            outline: none;
+        }
+
+        .slider input::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 10px;
+            height: 18px;
+            background: #fdb022;
+            border: 2px solid #ffd95e;
+        }
+
+        .slider input::-moz-range-thumb {
+            box-sizing: border-box;
+            width: 10px;
+            height: 18px;
+            background: #fdb022;
+            border: 2px solid #ffd95e;
+            border-radius: 0;
+        }
+
+        .type {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 24px;
+            padding: 0 4px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .type:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+
+        .type input {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
             flex-shrink: 0;
-            margin: 0;
-            transition: all 0.2s ease;
+            border: 2px solid #5b5480;
+            cursor: pointer;
         }
 
-        input[type="checkbox"]:hover {
-            border-color: rgba(255, 255, 255, 0.4);
-            background: rgba(255, 255, 255, 0.05);
-        }
+        .type input:checked { background: #fdb022; border-color: #ffd95e; }
 
-        input[type="checkbox"]:checked {
-            background: #00e5ff;
-            /* A bright, fun cyan */
-            border-color: #00e5ff;
-            box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
-        }
-
-        input[type="checkbox"]:checked::after {
-            content: "";
-            position: absolute;
-            left: 4px;
-            top: 2px;
-            width: 4px;
-            height: 8px;
-            border: solid #000;
-            border-width: 0 2px 2px 0;
-            transform: rotate(45deg);
-        }
+        #menu :focus-visible { outline: 2px solid #ff96e6; outline-offset: -2px; }
     </style>
 </head>
 
@@ -234,1828 +200,794 @@
   <img src="/images/go-home.png"
        alt="home" style="width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block;">
 </a>
+    <canvas id="sky"></canvas>
     <div id="menu">
-        <div id="menu-header">
-            <span class="menu-title">FIREWORKS</span>
-            <button id="min-max-btn">-</button>
-        </div>
+        <button id="menu-toggle" aria-expanded="true" aria-controls="menu-content"><span>Fireworks</span><span id="menu-sign"></span></button>
         <div id="menu-content">
             <div class="menu-controls">
-                <button class="menu-button" id="select-all">Select All</button>
-                <button class="menu-button" id="deselect-all">Deselect All</button>
+                <button id="select-all">All</button>
+                <button id="deselect-all">None</button>
             </div>
-            <!-- Primary Effects -->
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="normal">
-                <label>Normal</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="triple">
-                <label>Triple</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="multi">
-                <label>Multi</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="burst">
-                <label>Burst</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="scatter">
-                <label>Scatter</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="comet">
-                <label>Comet</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="fountain">
-                <label>Fountain</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="star">
-                <label>Star</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="heart">
-                <label>Heart</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="sparkler">
-                <label>Sparkler</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" checked data-type="glow">
-                <label>Glow</label>
-            </div>
-            <!-- Additional Effects -->
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="cross">
-                <label>Cross</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="spiral">
-                <label>Spiral</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="splash">
-                <label>Splash</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="pulse">
-                <label>Pulse</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="flower">
-                <label>Flower</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="ripple">
-                <label>Ripple</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="quads">
-                <label>Quads</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="aurora">
-                <label>Aurora</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="dragon">
-                <label>Dragon</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="doubleHelix">
-                <label>Double Helix</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="nova">
-                <label>Nova</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="mandala">
-                <label>Mandala</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="infinity">
-                <label>Infinity</label>
-            </div>
-            <div class="checkbox-container">
-                <input type="checkbox" data-type="matrix">
-                <label>Matrix</label>
-            </div>
+            <label class="slider">
+                <span>Frequency</span><output id="freq-value">1x</output>
+                <input id="freq" type="range" min="0" max="4" step="0.25" value="1">
+            </label>
+            <div id="types"></div>
         </div>
     </div>
     <script>
-        let fireworks = [];
-        let particles = [];
-        const gravity = 0.15;
-        const particleLifetime = 320;
-        const fireworkTypes = [
-            'normal', 'triple', 'multi',
-            'burst', 'scatter', 'fountain',
-            'cross', 'star', 'heart',
-            'spiral', 'splash', 'pulse',
-            'sparkler', 'glow', 'comet',
-            'flower', 'ripple', 'quads',
-            'aurora', 'dragon', 'doubleHelix',
-            'nova', 'mandala', 'infinity',
-            'matrix'
-        ];
-        const initialVelocity = -18;
-        const drag = 0.98;
-        let enabledFireworkTypes = new Set(['normal', 'triple', 'multi', 'burst', 'scatter', 'comet', 'fountain', 'star', 'heart', 'sparkler', 'glow']);
+        // ---------------------------------------------------------------- maths
+        const { PI, sin, cos, abs, min, max, floor, round, exp, sqrt, hypot, atan2 } = Math;
+        const TAU = PI * 2;
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const pick = list => list[floor(Math.random() * list.length)];
+        const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+        const smooth = v => (v = clamp(v), v * v * (3 - 2 * v));
+        // Stable per-index noise, so flicker is a function of time and not of frame rate.
+        const hash = (a, b = 0) => {
+            let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263);
+            h = Math.imul(h ^ h >>> 13, 1274126177);
+            return ((h ^ h >>> 16) >>> 0) / 4294967296;
+        };
 
-        // Menu
-        document.addEventListener('DOMContentLoaded', function () {
-            const minMaxBtn = document.getElementById('min-max-btn');
-            const menuContent = document.getElementById('menu-content');
-            const selectAllBtn = document.getElementById('select-all');
-            const deselectAllBtn = document.getElementById('deselect-all');
-            let menuExpanded = true;
-
-            // Initialize all toggles
-            document.querySelectorAll('.checkbox-container input').forEach(toggle => {
-                const type = toggle.dataset.type;
-                toggle.checked = enabledFireworkTypes.has(type);
-
-                toggle.addEventListener('change', function () {
-                    if (this.checked) {
-                        enabledFireworkTypes.add(type);
-                    } else {
-                        enabledFireworkTypes.delete(type);
-                    }
-                });
-            });
-
-            // allow clicking anywhere inside the checkbox container to toggle
-            document.querySelectorAll('.checkbox-container').forEach(container => {
-                container.addEventListener('click', function (e) {
-                    // ignore clicks directly on the input to avoid double toggling
-                    if (e.target.tagName.toLowerCase() === 'input') return;
-                    const input = this.querySelector('input');
-                    if (input) {
-                        input.checked = !input.checked;
-                        input.dispatchEvent(new Event('change'));
-                    }
-                });
-            });
-
-            // Select All button
-            selectAllBtn.addEventListener('click', function () {
-                document.querySelectorAll('.checkbox-container input').forEach(toggle => {
-                    toggle.checked = true;
-                    enabledFireworkTypes.add(toggle.dataset.type);
-                });
-            });
-
-            // Deselect All button
-            deselectAllBtn.addEventListener('click', function () {
-                document.querySelectorAll('.checkbox-container input').forEach(toggle => {
-                    toggle.checked = false;
-                    enabledFireworkTypes.delete(toggle.dataset.type);
-                });
-            });
-
-            // Menu toggle button
-            minMaxBtn.addEventListener('click', function () {
-                menuExpanded = !menuExpanded;
-                menuContent.style.display = menuExpanded ? 'flex' : 'none';
-                minMaxBtn.textContent = menuExpanded ? '-' : '+';
-            });
+        // ------------------------------------------------------------- palettes
+        // Seven steps, dark to white. Sparks only ever use these exact colours.
+        const ramp = (...hex) => ({
+            hex: hex.map(h => '#' + h),
+            px: hex.map(h => { const n = parseInt(h, 16); return (255 << 24 | (n & 255) << 16 | (n & 0xff00) | n >> 16) >>> 0; })
         });
+        const R = {
+            gold:   ramp('4a2a08', '8f520f', 'cf8616', 'fdb022', 'ffd95e', 'fff1bd', 'ffffff'),
+            pink:   ramp('421535', '7d2463', 'b93590', 'fd55d0', 'ff96e6', 'ffd6f5', 'ffffff'),
+            red:    ramp('3d0d14', '7a1420', 'bd2230', 'ff4545', 'ff8a70', 'ffd0b8', 'ffffff'),
+            ember:  ramp('35100a', '74210c', 'b83e10', 'f56a1c', 'ffa040', 'ffdc96', 'ffffff'),
+            green:  ramp('0c2f1c', '14592c', '1f8f3c', '43d854', '93f57c', 'd8ffc4', 'ffffff'),
+            teal:   ramp('0a2c33', '10555c', '178c8c', '2bd6bd', '80f5da', 'd0fff2', 'ffffff'),
+            blue:   ramp('121a4a', '1e3388', '2c5bcb', '4594ff', '85c4ff', 'cde9ff', 'ffffff'),
+            violet: ramp('24124a', '452085', '6d36c4', '9d5cff', 'c598ff', 'e8d5ff', 'ffffff'),
+            silver: ramp('23243a', '444766', '71769c', 'a3a9cc', 'cdd3ec', 'ecf0ff', 'ffffff')
+        };
+        const PAIRS = [['gold', 'pink'], ['gold', 'blue'], ['pink', 'teal'], ['silver', 'red'], ['violet', 'gold'], ['green', 'violet'], ['ember', 'teal']];
 
-        class Firework {
-            constructor(x, y, targetY, type) {
-                this.pos = createVector(x, y);
-                this.vel = createVector(0, initialVelocity);
-                this.acc = createVector(0, 0);
-                this.targetY = targetY;
-                this.exploded = false;
-                this.type = type;
+        // ------------------------------------------------------------- renderer
+        // `spark` is the crisp layer: one Uint32 per fat pixel. `heat` remembers the
+        // brightest palette step in each pixel, so dark tails never cover hot cores.
+        const canvas = document.getElementById('sky');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const sparkCanvas = document.createElement('canvas');
+        const sparkCtx = sparkCanvas.getContext('2d');
+        const skyCanvas = document.createElement('canvas');
+        let W, H, U, PX, image, spark, heat, T = 0;
+        let dissolve = 1; // 1 -> 0 over a shell's last moments, so nothing pops out of existence
 
-                // Set colors based on type
-                if (this.type === 'glow') {
-                    // White rocket for glow effect
-                    this.color = color(0, 0, 100);
-                    this.secondaryColor = color(0, 0, 90);
-                    this.rocketColor = color(0, 0, 100);
-                    this.trailColor = color(0, 0, 70);
-                } else if (this.type === 'sparkler') {
-                    // Yellow rocket for sparkler effect
-                    this.color = color(60, 100, 100);
-                    this.secondaryColor = color(60, 100, 90);
-                    this.rocketColor = color(60, 100, 100);
-                    this.trailColor = color(60, 100, 70);
-                } else if (this.type === 'pulse') {
-                    // Cyan rocket for pulse effect
-                    this.color = color(180, 100, 100);
-                    this.secondaryColor = color(180, 100, 90);
-                    this.rocketColor = color(180, 100, 100);
-                    this.trailColor = color(180, 100, 70);
-                } else {
-                    // Color palette for other effects
-                    const colorSchemes = [
-                        { hue: 0, sat: 100, bright: 64 },     // Red 
-                        { hue: 180, sat: 79, bright: 65 },    // Blue 
-                        { hue: 115, sat: 33, bright: 71 },    // Green 
-                        { hue: 8, sat: 30, bright: 91 },      // Salmon 
-                        { hue: 260, sat: 41, bright: 87 },    // Violet 
-                        { hue: 30, sat: 70, bright: 83 },    // Orange
-                        { hue: 60, sat: 70, bright: 90 },    // Yellow
-                        { hue: 180, sat: 70, bright: 90 },   // Cyan
-                        { hue: 270, sat: 70, bright: 87 },   // Purple
-                        { hue: 300, sat: 70, bright: 82 },   // Magenta
-                        { hue: 330, sat: 70, bright: 70 },    // Rose
-                        { hue: 0, sat: 0, bright: 100 }    // white
-                    ];
+        const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+        const covered = (x, y, cover) => cover > BAYER[(y & 3) << 2 | (x & 3)];
 
-                    // Select base color with some variation
-                    const baseColor = random(colorSchemes);
-                    const hueVariation = random(-5, 5);
-                    const satVariation = random(-5, 5);
-                    const brightVariation = random(-5, 5);
+        // cover < 1 drops whole pixels in a Bayer pattern. Nothing is ever see-through.
+        function plot(x, y, r, step, cover = 1) {
+            x = round(x); y = round(y);
+            if (x < 0 || y < 0 || x >= W || y >= H || !covered(x, y, min(1, cover) * dissolve)) return;
+            step = step < 0 ? 0 : step > 6 ? 6 : step | 0;
+            const i = y * W + x;
+            if (heat[i] > step + 1) return;
+            heat[i] = step + 1;
+            spark[i] = r.px[step];
+        }
 
-                    this.color = color(
-                        (baseColor.hue + hueVariation + 360) % 360,
-                        constrain(baseColor.sat + satVariation, baseColor.sat - 10, baseColor.sat + 10),
-                        constrain(baseColor.bright + brightVariation, baseColor.bright - 10, baseColor.bright + 10)
-                    );
+        function line(x0, y0, x1, y1, r, step, cover = 1, w = 1) {
+            const n = max(1, round(max(abs(x1 - x0), abs(y1 - y0))));
+            const o = (w - 1) / 2;
+            for (let i = 0; i <= n; i++) {
+                const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+                if (w <= 1) plot(x, y, r, step, cover);
+                else for (let v = -o; v <= o; v++) for (let u = -o; u <= o; u++) plot(x + u, y + v, r, step, cover);
+            }
+        }
 
-                    // Create secondary color with more variation
-                    const secondaryHue = (baseColor.hue + random(-30, 30) + 360) % 360;
-                    const secondarySat = constrain(baseColor.sat + random(-10, 10), baseColor.sat - 15, baseColor.sat + 15);
-                    const secondaryBright = constrain(baseColor.bright + random(-10, 10), baseColor.bright - 15, baseColor.bright + 15);
-                    this.secondaryColor = color(secondaryHue, secondarySat, secondaryBright);
+        function disc(x, y, rad, r, step, cover = 1) {
+            for (let v = -floor(rad); v <= rad; v++) for (let u = -floor(rad); u <= rad; u++)
+                if (u * u + v * v <= rad * rad + 0.5) plot(x + u, y + v, r, step, cover);
+        }
 
-                    // Set rocket and trail colors
-                    this.rocketColor = this.color;
-                    this.trailColor = color(
-                        hue(this.color),
-                        saturation(this.color),
-                        brightness(this.color) * 0.7
-                    );
+        const glowCache = new Map();
+        function glow(x, y, rad, hex, alpha) {
+            rad = max(2, round(rad));
+            alpha *= dissolve;
+            if (alpha <= 0.01) return;
+            const key = hex + rad;
+            let g = glowCache.get(key);
+            if (!g) {
+                g = document.createElement('canvas');
+                g.width = g.height = rad * 2 + 1;
+                const c = g.getContext('2d'), f = c.createRadialGradient(rad + .5, rad + .5, 0, rad + .5, rad + .5, rad);
+                f.addColorStop(0, hex); f.addColorStop(0.35, hex + '70'); f.addColorStop(1, hex + '00');
+                c.fillStyle = f;
+                c.fillRect(0, 0, rad * 2 + 1, rad * 2 + 1);
+                glowCache.set(key, g);
+            }
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = min(1, alpha);
+            ctx.drawImage(g, round(x) - rad, round(y) - rad);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
+        // Burning star: white plus while fresh, one pixel when cooling, twinkling at the end.
+        function head(x, y, r, fade, id = 0, big = false) {
+            if (fade <= 0) return;
+            if (fade < 0.4 && hash(id, floor(T * 14)) < 0.45) return;
+            const flash = fade < 0.4 && hash(id, floor(T * 14) + 9) > 0.8;
+            plot(x, y, r, 6);
+            if (fade > 0.5 || flash) {
+                const s = flash ? 6 : 5;
+                plot(x + 1, y, r, s); plot(x - 1, y, r, s); plot(x, y + 1, r, s); plot(x, y - 1, r, s);
+                if (big) { plot(x + 2, y, r, 4); plot(x - 2, y, r, 4); plot(x, y + 2, r, 4); plot(x, y - 2, r, 4); }
+            }
+            glow(x, y, big ? 9 : 5, r.hex[3], 0.2 + fade * 0.45);
+        }
+
+        // ---------------------------------------------------------------- motion
+        // Paths are closed-form: they write the position at age `a` into X, Y. A tail is
+        // the same path sampled a little earlier, so nothing needs a position history.
+        let X = 0, Y = 0;
+        const fly = q => a => {
+            const f = (1 - exp(-q.k * a)) / q.k;
+            X = q.x + q.vx * f;
+            Y = q.y + q.vy * f + q.g * (a - f) / q.k;
+        };
+
+        function streak(path, a, len, r, fade, w = 1, steps = 8) {
+            path(a);
+            const hx = X, hy = Y;
+            let x = X, y = Y;
+            for (let i = 1; i <= steps; i++) {
+                const b = max(0, a - len * i / steps), h = 1 - (i - 0.5) / steps;
+                path(b);
+                line(x, y, X, Y, r, h * 3.6 + fade * 2.2, h * 0.9 + fade * 0.75 - 0.3, w > 1 ? max(1, round(w * h)) : 1);
+                x = X; y = Y;
+                if (!b) break;
+            }
+            X = hx; Y = hy;
+        }
+
+        // Stars spread evenly over a sphere, then flattened: a real shell, seen from below.
+        function ball(s, n, rad, o = {}) {
+            const out = [], k = o.k || 2.4;
+            for (let i = 0; i < n; i++) {
+                const z = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + rnd(-.25, .25);
+                const v = rad * k * rnd(0.76, 1.1), p = sqrt(1 - z * z);
+                out.push({ x: o.x ?? s.x, y: o.y ?? s.y, vx: cos(a) * p * v, vy: z * v, k, g: (o.g ?? 0.5) * U * 0.42, life: (o.life || 2.4) * rnd(0.75, 1.1), id: floor(rnd(0, 1e6)) });
+            }
+            return out;
+        }
+
+        function drawStars(stars, a, r, tail = 0.4, w = 1) {
+            if (a < 0) return;
+            for (const q of stars) {
+                const fade = 1 - a / q.life;
+                if (fade <= 0) continue;
+                streak(q.path || (q.path = fly(q)), a, tail, r, fade, w);
+                head(X, Y, r, fade, q.id);
+            }
+        }
+
+        // Steady stream of short-lived sparks; fn(index, birth time, age).
+        function emit(a, rate, life, until, fn) {
+            for (let n = floor(min(a, until) * rate); n >= 0; n--) {
+                const born = n / rate, age = a - born;
+                if (age > life) break;
+                if (age >= 0) fn(n, born, age);
+            }
+        }
+
+        const calm = matchMedia('(prefers-reduced-motion: reduce)');
+        function flash(x, y, a, r, size = 1) {
+            if (a < 0 || a > 2) return;
+            glow(x, y, U * 0.42 * size, r.hex[3], 0.42 * exp(-a * 2.2));
+            if (a > 0.13 || calm.matches) return;
+            const k = 1 - a / 0.13, n = round(U * 0.13 * size * k);
+            disc(x, y, 1 + 4 * k * size, r, 6);
+            line(x - n, y, x + n, y, r, 5);
+            line(x, y - n * 1.5, x, y + n * 1.5, r, 5);
+            glow(x, y, U * 0.12 * size, r.hex[5], k);
+        }
+
+        // Flat overlapping puffs, lit by the shell and then going grey.
+        function smoke(s, a, r) {
+            if (a > 3.2) return;
+            for (let i = 0; i < 7; i++) {
+                const n = s.id + i * 7, rad = round(s.r * (0.1 + 0.1 * hash(n)) * (0.6 + 0.6 * smooth(a / 1.5)));
+                const cx = round(s.x + (hash(n, 1) - 0.5) * s.r * 0.42 + a * 3), cy = round(s.y + (hash(n, 2) - 0.5) * s.r * 0.34 - a * 2);
+                for (const [hex, alpha] of [['#5a5470', 0.10], [r.hex[3], 0.11 * exp(-a * 1.6)]]) {
+                    ctx.fillStyle = hex;
+                    ctx.globalAlpha = alpha * smooth(a * 5) * (1 - a / 3.2);
+                    ctx.beginPath();
+                    for (let v = -rad; v <= rad; v++) { const u = floor(sqrt(rad * rad - v * v)); ctx.rect(cx - u, cy + v, u * 2 + 1, 1); }
+                    ctx.fill();
                 }
             }
+            ctx.globalAlpha = 1;
+        }
 
-            update() {
-                if (!this.exploded) {
-                    this.vel.add(this.acc);
-                    this.vel.mult(drag);
-                    this.pos.add(this.vel);
-                    this.acc.mult(0);
+        // ---------------------------------------------------------------- shells
+        // make(s) rolls the dice once, draw(s, a) paints the shell at age a.
+        // Each type owns a different kind of movement, not just a different outline.
+        // bare: no burst flash or smoke. ground: no rocket. from: rocket's end point, in radii
+        // below centre. reach: half width/height in radii, to keep big ones on screen.
+        const TYPES = {
+            normal: { name: 'Normal', life: 2.7,
+                make(s) { s.in = ball(s, 46, s.r * 0.72); s.out = ball(s, 88, s.r * 1.3); },
+                draw(s, a) { drawStars(s.out, a, s.B, 0.62); drawStars(s.in, a, s.A, 0.55); } },
 
-                    if (this.pos.y <= this.targetY) {
-                        this.explode();
+            // Three separate breaks, one after another.
+            triple: { name: 'Triple', life: 3.3, bare: true,
+                make(s) {
+                    const d = s.r * 0.62, colours = pick([['red', 'silver', 'blue'], ['gold', 'pink', 'violet'], ['teal', 'gold', 'red']]);
+                    s.breaks = [[-d, d * 0.35, 0], [d, d * 0.1, 0.38], [0, -d * 0.75, 0.76]].map(([x, y, at], i) => {
+                        const b = { x: s.x + x, y: s.y + y, at, r: s.r * 0.6, id: s.id + i * 99, pal: R[colours[i]] };
+                        b.stars = ball(b, 46, b.r, { life: 2.1 });
+                        return b;
+                    });
+                },
+                draw(s, a) {
+                    for (const b of s.breaks) {
+                        const t = a - b.at;
+                        if (t < 0) { const f = clamp(a / b.at); plot(s.x + (b.x - s.x) * f, s.y + (b.y - s.y) * f, b.pal, 6); continue; }
+                        smoke(b, t, b.pal); flash(b.x, b.y, t, b.pal, 0.65); drawStars(b.stars, t, b.pal, 0.34);
                     }
-                }
-            }
-
-            explode() {
-                this.exploded = true;
-                const particleCount = 250;
-
-                switch (this.type) {
-                    case 'heart':
-                        this.createHeart(particleCount);
-                        break;
-                    case 'star':
-                        this.createStar(particleCount);
-                        break;
-                    case 'cross':
-                        this.createCross(particleCount);
-                        break;
-                    case 'splash':
-                        this.createSplash(particleCount);
-                        break;
-                    case 'multi':
-                        this.createMultiExplosion(particleCount);
-                        break;
-                    case 'galaxy':
-                        this.createGalaxy(particleCount);
-                        break;
-                    case 'butterfly':
-                        this.createButterfly(particleCount);
-                        break;
-                    case 'quads':
-                        this.createQuads(particleCount);
-                        break;
-                    case 'triple':
-                        this.createTriple(particleCount);
-                        break;
-                    case 'flower':
-                        this.createFlower(particleCount);
-                        break;
-                    case 'matrix':
-                        this.createMatrix(particleCount);
-                        break;
-                    case 'pulse':
-                        this.createPulse(particleCount);
-                        break;
-                    case 'cascade':
-                        this.createCascade(particleCount);
-                        break;
-                    case 'comet':
-                        this.createComet(particleCount);
-                        break;
-                    case 'sparkler':
-                        this.createSparkler(particleCount);
-                        break;
-                    case 'dragon':
-                        this.createDragon(particleCount);
-                        break;
-                    case 'infinity':
-                        this.createInfinity(particleCount);
-                        break;
-                    case 'doubleHelix':
-                        this.createDoubleHelix(particleCount);
-                        break;
-                    case 'mandala':
-                        this.createMandala(particleCount);
-                        break;
-                    case 'aurora':
-                        this.createAurora(particleCount);
-                        break;
-                    case 'burst':
-                        this.createBurst(particleCount);
-                        break;
-                    case 'scatter':
-                        this.createScatter(particleCount);
-                        break;
-                    case 'fountain':
-                        this.createFountain(particleCount);
-                        break;
-                    case 'nova':
-                        this.createNova(particleCount);
-                        break;
-                    case 'ripple':
-                        this.createRipple(particleCount);
-                        break;
-                    case 'sparkle':
-                        this.createSparkle(particleCount);
-                        break;
-                    case 'glow':
-                        this.createGlow(particleCount);
-                        break;
-                    default:
-                        this.createStandardExplosion(particleCount);
-                }
-            }
-
-            createStandardExplosion(count) {
-                for (let i = 0; i < count; i++) {
-                    let angle, speed;
-
-                    switch (this.type) {
-                        case 'spiral':
-                            angle = (i / count) * TWO_PI * 6;
-                            speed = map(i, 0, count, 1.5, 8);
-                            break;
-                        default: // normal
-                            angle = random(TWO_PI);
-                            speed = random(4, 10);
-                    }
-
-                    const vel = p5.Vector.fromAngle(angle);
-                    vel.mult(speed);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createHeart(count) {
-                for (let i = 0; i < count; i++) {
-                    const t = (i / count) * TWO_PI;
-                    const x = 16 * pow(sin(t), 3);
-                    const y = -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t));
-                    const scale = random(0.5, 1.5);
-                    const vel = createVector(x * scale, y * scale);
-                    vel.mult(0.5);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createStar(count) {
-                for (let i = 0; i < count; i++) {
-                    const t = (i / count) * TWO_PI;
-                    const points = 5;
-                    const baseAngle = t;
-                    const pointAngle = baseAngle * points;
-                    const r = 1 + 0.5 * sin(pointAngle * 2);
-                    const x = cos(baseAngle) * r;
-                    const y = sin(baseAngle) * r;
-                    const scale = random(8, 12);
-                    const vel = createVector(x * scale, y * scale);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createCross(count) {
-                const arms = 4;
-                for (let i = 0; i < count; i++) {
-                    const arm = floor(i / (count / arms));
-                    const angle = (arm * TWO_PI / arms) + random(-0.2, 0.2);
-                    const speed = random(8, 12);
-                    const vel = p5.Vector.fromAngle(angle);
-                    vel.mult(speed);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createSplash(count) {
-                for (let i = 0; i < count; i++) {
-                    const t = (i / count) * TWO_PI;
-                    const x = sin(t * 2) * 2;
-                    const y = -t;
-                    const scale = random(1.5, 2.5);
-
-                    // Add wave modulation
-                    const waveMod = sin(t * 3) * 0.2;
-                    const finalX = x * (1 + waveMod);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        finalX * scale,
-                        y * scale,
-                        particleColor
-                    ));
-                }
-            }
-
-            createMultiExplosion(count) {
-                const subExplosions = 3;
-                for (let e = 0; e < subExplosions; e++) {
-                    const offset = createVector(
-                        random(-30, 30),
-                        random(-30, 30)
-                    );
-
-                    for (let i = 0; i < count / subExplosions; i++) {
-                        const angle = random(TWO_PI);
-                        const speed = random(4, 8);
-                        const vel = p5.Vector.fromAngle(angle);
-                        vel.mult(speed);
-
-                        // Use Firework's color with slight variation
-                        const hueVariation = random(-25, 15);
-                        const satVariation = random(-20, 10);
-                        const brightVariation = random(-20, 10);
-
-                        const particleColor = color(
-                            (hue(this.color) + hueVariation + 360) % 360,
-                            constrain(saturation(this.color) + satVariation, 50, 90),
-                            constrain(brightness(this.color) + brightVariation, 70, 100)
-                        );
-
-                        particles.push(new Particle(
-                            this.pos.x + offset.x,
-                            this.pos.y + offset.y,
-                            vel.x,
-                            vel.y,
-                            particleColor
-                        ));
-                    }
-                }
-            }
-
-            createGalaxy(count) {
-                const arms = 3;
-                for (let i = 0; i < count; i++) {
-                    const arm = floor(i / (count / arms));
-                    const t = (i % (count / arms)) / (count / arms);
-                    const angle = (t * TWO_PI * 2) + (arm * TWO_PI / arms);
-                    const r = map(t, 0, 1, 1, 8) * (1 + random(-0.2, 0.2));
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-                    const scale = map(r, 1, 8, 6, 3);
-                    const vel = createVector(x * scale, y * scale);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createButterfly(count) {
-                const wings = 2;
-                // Select a single color for the entire butterfly
-                const butterflyColor = color(
-                    random(200, 320), // Blue to purple range
-                    constrain(70 + random(-10, 10), 60, 80), // Consistent saturation
-                    constrain(90 + random(-5, 5), 85, 95) // Consistent brightness
-                );
-
-                for (let i = 0; i < count; i++) {
-                    const wing = floor(i / (count / wings));
-                    const t = (i % (count / wings)) / (count / wings);
-
-                    // Create butterfly wing shape with corrected angle calculations
-                    const baseAngle = wing * PI;
-                    const spreadAngle = (t - 0.5) * PI * 0.5; // Reduced spread for tighter wings
-                    const angle = baseAngle + spreadAngle;
-
-                    // Ensure wings stay together by adjusting radius calculation
-                    const r = map(t, 0, 1, 1, 2.5) * (1 + sin(t * TWO_PI * 2) * 0.01);
-
-                    // Add wing curve with corrected calculations
-                    const curve = sin(t * PI) * 0.3;
-                    const x = cos(angle) * r * (1 + curve);
-                    const y = sin(angle) * r * (1 + curve);
-
-                    // Add slight randomness for natural look
-                    const jitter = 0.05; // Reduced jitter for tighter formation
-                    const finalX = x + random(-jitter, jitter);
-                    const finalY = y + random(-jitter, jitter);
-
-                    const scale = map(t, 0, 1, 1.8, 1.2); // Adjusted scale for better proportions
-                    const vel = createVector(finalX * scale, finalY * scale);
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        butterflyColor
-                    ));
-                }
-            }
-
-            createQuads(count) {
-                const iterations = 5; // Increased from 4 to 5 for more detail
-                const branches = 6; // Increased from 5 to 6 for more complexity
-
-                for (let i = 0; i < count; i++) {
-                    let x = 0, y = 0;
-                    let scale = 1;
-                    let depth = 0;
-
-                    // Create fractal pattern using recursive branching
-                    for (let j = 0; j < iterations; j++) {
-                        const branch = floor(random(branches));
-                        const angle = (branch * TWO_PI / branches) + random(-0.3, 0.3); // Increased angle variation
-
-                        // Add branching with decreasing scale and increasing complexity
-                        scale *= 0.6; // Changed from 0.5 for more spread
-                        depth++;
-
-                        // Add spiral effect to branches
-                        const spiral = j * 0.2;
-                        const spiralX = cos(angle + spiral) * scale;
-                        const spiralY = sin(angle + spiral) * scale;
-
-                        x += spiralX;
-                        y += spiralY;
-                    }
-
-                    // Apply final scale and add more dynamic randomness
-                    const finalScale = random(6, 14); // Increased range for more variation
-                    const jitter = 0.2; // Increased jitter
-                    x += random(-jitter, jitter);
-                    y += random(-jitter, jitter);
-
-                    const vel = createVector(x * finalScale, y * finalScale);
-
-                    // Enhanced color system based on depth and position
-                    const depthHue = (hue(this.color) + depth * 60) % 360; // 60 degrees per depth
-                    const positionHue = (atan2(y, x) * 180 / PI + 360) % 360;
-                    const finalHue = (depthHue + positionHue * 0.2) % 360;
-
-                    const saturation = map(depth, 0, iterations, 90, 70);
-                    const brightness = map(depth, 0, iterations, 100, 80);
-
-                    const particleColor = color(
-                        finalHue,
-                        saturation + random(-10, 10),
-                        brightness + random(-10, 10)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createTriple(count) {
-                const colors = [
-                    this.color,
-                    this.secondaryColor,
-                    color(random(255), random(255), random(255))
-                ];
-
-                // Create three explosions in a tighter triangle pattern
-                const offsets = [
-                    createVector(-15, -10),  // Reduced from -30, -20
-                    createVector(15, -10),   // Reduced from 30, -20
-                    createVector(0, -20)     // Reduced from 0, -40
-                ];
-
-                for (let e = 0; e < 3; e++) {
-                    const offset = offsets[e];
-                    const col = colors[e];
-
-                    for (let i = 0; i < count / 3; i++) {
-                        const angle = random(TWO_PI);
-                        const speed = random(6, 12);
-                        const vel = p5.Vector.fromAngle(angle);
-                        vel.mult(speed);
-
-                        particles.push(new Particle(
-                            this.pos.x + offset.x,
-                            this.pos.y + offset.y,
-                            vel.x,
-                            vel.y,
-                            col
-                        ));
-                    }
-                }
-            }
-
-            createFlower(count) {
-                const petals = 8;
-                const petalCount = floor(count / petals);
-
-                for (let i = 0; i < count; i++) {
-                    const petal = floor(i / petalCount);
-                    const t = (i % petalCount) / petalCount;
-
-                    const baseAngle = (petal * TWO_PI / petals);
-                    const petalAngle = t * PI;
-
-                    const petalLength = 2.5;
-                    const petalWidth = 0.9;
-                    const petalCurve = sin(petalAngle) * 0.5;
-                    const sideCurve = sin(t * TWO_PI) * 0.3;
-
-                    const r = petalLength * (1 - pow(t - 0.5, 2) * 2);
-                    const x = cos(baseAngle) * r * (1 + petalCurve + sideCurve);
-                    const y = sin(baseAngle) * r * (1 + petalCurve + sideCurve);
-
-                    if (t < 0.1) {
-                        const centerScale = 0.6;
-                        const centerX = cos(baseAngle) * t * centerScale;
-                        const centerY = sin(baseAngle) * t * centerScale;
-                        const centerVel = createVector(centerX * 1.5, centerY * 1.5);
-
-                        const hueVariation = random(-10, 10);
-                        const satVariation = random(-40, -20);
-                        const brightVariation = random(10, 20);
-
-                        const centerColor = color(
-                            (hue(this.color) + hueVariation + 360) % 360,
-                            constrain(saturation(this.color) + satVariation, 30, 50),
-                            constrain(brightness(this.color) + brightVariation, 90, 100)
-                        );
-
-                        particles.push(new Particle(
-                            this.pos.x,
-                            this.pos.y,
-                            centerVel.x,
-                            centerVel.y,
-                            centerColor
-                        ));
-                    }
-
-                    const jitter = 0.08;
-                    const finalX = x + random(-jitter, jitter);
-                    const finalY = y + random(-jitter, jitter);
-
-                    const scale = map(t, 0, 1, 2, 1.2);
-                    const vel = createVector(finalX * scale, finalY * scale);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-40, -20);
-                    const brightVariation = random(10, 20);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 30, 50),
-                        constrain(brightness(this.color) + brightVariation, 90, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createMatrix(count) {
-                const columns = 20;
-                const gridSize = 8;
-
-                for (let i = 0; i < count; i++) {
-                    const colIndex = i % columns;
-                    // Snap column positions to grid
-                    const x = round((colIndex - columns / 2) * 6 / gridSize) * gridSize;
-
-                    // Add random scatter within grid cells
-                    const scatterX = round(random(-2, 2) / gridSize) * gridSize;
-                    const scatterY = round(random(-2, 2) / gridSize) * gridSize;
-
-                    const speed = random(1, 5);
-                    const vel = createVector(0, speed);
-
-                    // Snap vertical position to grid and add scatter
-                    const y = round(this.pos.y / gridSize) * gridSize + scatterY;
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        round(this.pos.x + x + scatterX),
-                        y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createPulse(count) {
-                const rings = 4;
-                for (let i = 0; i < count; i++) {
-                    const ring = floor(i / (count / rings));
-                    const t = (i % (count / rings)) / (count / rings);
-
-                    const angle = t * TWO_PI;
-                    const baseRadius = (ring + 1) * 1.5;
-                    const radiusMod = sin(t * TWO_PI * 2) * 0.15;
-                    const r = baseRadius * (1 + radiusMod);
-
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    const scale = map(ring, 0, rings, 2, 1);
-                    const vel = createVector(x * scale / 1.8, y * scale / 1.5);
-
-                    const hueVariation = sin(t * TWO_PI * 3) * 30;
-                    const satVariation = map(r, 1.5, 6, 100, 80) + random(-10, 10);
-                    const brightVariation = map(r, 1.5, 6, 100, 90) + random(-10, 10);
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createCascade(count) {
-                const levels = 5;
-                for (let i = 0; i < count; i++) {
-                    const level = floor(i / (count / levels));
-                    const t = (i % (count / levels)) / (count / levels);
-                    const x = -(t - 0.5) * 35 * (1 + level * 0.2);
-                    const y = level * -12;
-                    const speed = random(5, 10);
-                    const vel = createVector(x * 0.1, speed);
-                    const hue = map(level, 0, levels, 180, 220);
-                    const particleColor = color(hue, 100, 100);
-                    particles.push(new Particle(
-                        this.pos.x + x,
-                        this.pos.y + y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createComet(count) {
-                const tailLength = 0.7;
-                const tailCount = floor(count * tailLength);
-                const headCount = count - tailCount;
-
-                // Create comet head with radial explosion
-                for (let i = 0; i < headCount; i++) {
-                    const angle = random(TWO_PI);
-                    const r = random(1.5);
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-                    const scale = random(1.5, 2.5);
-                    const vel = createVector(x * scale, y * scale);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-
-                // Create tail effect
-                for (let i = 0; i < tailCount; i++) {
-                    const t = i / tailCount;
-                    const angle = random(TWO_PI);
-                    const r = map(t, 0, 1, 1, 4);
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-                    const scale = map(t, 0, 1, 2, 1);
-                    const vel = createVector(x * scale, y * scale);
-
-                    // Use Firework's color with darkening in tail
-                    const hueVariation = random(-25, 15);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) * (1 - t * 0.3) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createSparkler(count) {
-                const branches = 8;
-                for (let i = 0; i < count; i++) {
-                    const branch = floor(i / (count / branches));
-                    const t = (i % (count / branches)) / (count / branches);
-
-                    // Create sparkler effect with branching
-                    const angle = (branch * TWO_PI / branches) + random(-0.2, 0.2);
-                    const r = map(t, 0, 1, 0.8, 2) * (1 + random(-0.2, 0.2)); // Reduced radius
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    // Add upward bias to sparks
-                    const upwardBias = -1.5; // Upward force
-                    const finalY = y + upwardBias;
-
-                    // Reduced speeds for gentler effect
-                    const scale = random(1.2, 2); // Reduced from 3,7
-                    const vel = createVector(x * scale, finalY * scale);
-
-                    // Bright white to yellow colors
-                    const hue = random(40, 60);
-                    const saturation = random(80, 100);
-                    const brightness = random(90, 100);
-                    const particleColor = color(hue, saturation, brightness);
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createDragon(count) {
-                const segments = 8; // Increased from 6 for more detail
-                const particlesPerSegment = floor(count / segments);
-
-                for (let i = 0; i < count; i++) {
-                    const segment = floor(i / particlesPerSegment);
-                    const t = (i % particlesPerSegment) / particlesPerSegment;
-
-                    // Create alternating left-right pattern
-                    const direction = segment % 2 === 0 ? 1 : -1;
-                    const baseX = t * 8 * direction; // Increased spread
-
-                    // Add wave motion
-                    const wave = sin(t * TWO_PI * 2) * 1.5;
-                    const x = baseX + wave;
-
-                    // Add vertical movement
-                    const baseY = segment * -3; // Increased vertical spacing
-                    const y = baseY + sin(t * TWO_PI) * 2;
-
-                    // Add flame-like effect
-                    const flame = sin(t * TWO_PI * 4) * 0.5;
-                    const finalX = x + flame * direction;
-                    const finalY = y + flame;
-
-                    // Add slight randomness for natural look
-                    const jitter = 0.2;
-                    const finalPosX = finalX + random(-jitter, jitter);
-                    const finalPosY = finalY + random(-jitter, jitter);
-
-                    // Varying speeds for depth effect
-                    const scale = map(segment, 0, segments, 2.5, 1.5);
-                    const vel = createVector(finalPosX * scale, finalPosY * scale);
-
-                    // Enhanced color system
-                    const baseHue = (hue(this.color) + segment * 30) % 360;
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-10, 10);
-                    const brightVariation = random(-10, 10);
-
-                    // Add flame-like color variation
-                    const flameBrightness = map(sin(t * TWO_PI * 4), -1, 1, 70, 100);
-
-                    const particleColor = color(
-                        (baseHue + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 60, 90),
-                        constrain(flameBrightness + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createInfinity(count) {
-                // Reduce particle count for infinity pattern
-                const reducedCount = floor(count * 0.4); // Reduced from 0.6 to 0.4 for fewer particles
-
-                for (let i = 0; i < reducedCount; i++) {
-                    const t = (i / reducedCount) * TWO_PI;
-                    // Create figure-8/infinity shape with reduced scale
-                    const scale = 1.8; // Reduced from 2.5 to 1.8 for smaller size
-                    const x = scale * sin(t) / (1 + pow(cos(t), 2));
-                    const y = scale * sin(t) * cos(t) / (1 + pow(cos(t), 2));
-
-                    // Add explosive energy with random variations
-                    const explosionFactor = random(0.8, 1.2);
-                    const vel = createVector(x * 2.5 * explosionFactor, y * 2.5 * explosionFactor); // Increased from 1.5 to 2.5
-
-                    // Add random offset for more explosive look
-                    const offsetX = random(-0.3, 0.3);
-                    const offsetY = random(-0.3, 0.3);
-
-                    // Use Firework's color with slight variation
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-10, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x + offsetX,
-                        this.pos.y + offsetY,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createDoubleHelix(count) {
-                const strands = 2;
-                const turns = 2;
-                for (let i = 0; i < count; i++) {
-                    const strand = floor(i / (count / strands));
-                    const t = (i % (count / strands)) / (count / strands);
-
-                    const angle = t * TWO_PI * turns + (strand * PI);
-                    const r = 2;
-                    const x = cos(angle) * r;
-                    const y = -t * 8;
-                    const z = sin(angle) * r;
-
-                    const vel = createVector(x * 2, y);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createMandala(count) {
-                const rings = 3; // Increased from 2 to 3 for more layers
-                const symmetry = 8; // Increased from 6 to 8 for more detailed pattern
-                const reducedCount = floor(count * 0.5);
-                const particlesPerRing = floor(reducedCount / (rings * symmetry));
-
-                for (let i = 0; i < reducedCount; i++) {
-                    const ring = floor(i / (particlesPerRing * symmetry));
-                    const t = (i % (particlesPerRing * symmetry)) / (particlesPerRing * symmetry);
-
-                    for (let s = 0; s < symmetry; s++) {
-                        const angle = (t * TWO_PI) + (s * TWO_PI / symmetry);
-                        let r;
-
-                        // Different shape patterns with more variation
-                        const shapeType = floor(random(4)); // Added one more shape type
-                        switch (shapeType) {
-                            case 0: // Standard mandala
-                                r = map(ring, 0, rings, 1.5, 3);
-                                break;
-                            case 1: // Flower-like
-                                r = map(ring, 0, rings, 1.5, 3) * (1 + sin(t * TWO_PI * 3) * 0.3);
-                                break;
-                            case 2: // Star-like
-                                r = map(ring, 0, rings, 1.5, 3) * (1 + abs(sin(t * TWO_PI * 2)) * 0.4);
-                                break;
-                            case 3: // Spiral-like
-                                r = map(ring, 0, rings, 1.5, 3) * (1 + t * 0.5);
-                                break;
+                } },
+
+            // Every star breaks into four, and each of those into four again.
+            crossette: { name: 'Crossette', life: 2.9,
+                make(s) {
+                    const split = (x, y, a0, n, v, gen) => Array.from({ length: n }, (_, i) => {
+                        const a = a0 + i * TAU / n, q = { x, y, vx: cos(a) * v, vy: sin(a) * v, k: 3, g: 6, id: floor(rnd(0, 1e6)), gen, at: gen * 0.62 };
+                        q.path = fly(q);
+                        if (gen < 2) { q.path(0.62); q.kids = split(X, Y, a + PI / 4, 4, s.r * (gen ? 0.75 : 1.5), gen + 1); }
+                        return q;
+                    });
+                    s.stars = split(s.x, s.y, rnd(0, TAU), 8, s.r * 2.9, 0);
+                },
+                draw(s, a) {
+                    const walk = (list, r) => list.forEach(q => {
+                        const t = a - q.at, life = q.kids ? 0.62 : 1.5;
+                        if (t < 0) return;
+                        if (t < life) { streak(q.path, t, 0.3, r, q.kids ? 1 : 1 - t / life, 1, 5); head(X, Y, r, q.kids ? 1 : 1 - t / life, q.id); }
+                        else if (t < life + 0.3) { const f = (life + 0.3 - t) / 0.3; streak(q.path, life, 0.3 * f, r, f * 0.4, 1, 5); }
+                        if (q.kids && t >= 0.62) walk(q.kids, r === s.A ? s.B : s.A);
+                    });
+                    walk(s.stars, s.A);
+                } },
+
+            // Slow, heavy gold that hangs in long falling curtains.
+            willow: { name: 'Willow', life: 5, pal: [['gold', 'ember']],
+                make(s) { s.stars = ball(s, 58, s.r * 0.95, { k: 1.7, g: 0.62, life: 4.7 }); },
+                draw(s, a) {
+                    for (const q of s.stars) {
+                        const fade = 1 - a / q.life, path = q.path || (q.path = fly(q));
+                        if (fade <= 0) continue;
+                        streak(path, a, 0.5 + min(1.7, a), s.A, fade * 0.55, 1, 14);
+                        plot(X, Y, s.A, 5);
+                        for (let i = 0; i < 3; i++) {
+                            path(max(0, a - hash(q.id + i, floor(T * 9)) * 1.8));
+                            if (hash(q.id - i, floor(T * 9)) < fade) plot(X, Y, s.A, 6);
                         }
-
-                        // Enhanced wave effect
-                        const waveFreq = random(2, 3);
-                        const waveAmp = random(0.1, 0.2);
-                        const wave = sin(t * TWO_PI * waveFreq) * waveAmp;
-                        const x = cos(angle) * r * (1 + wave);
-                        const y = sin(angle) * r * (1 + wave);
-
-                        // Adjust scale for better pattern
-                        const scale = map(ring, 0, rings, 2, 1.2);
-                        const vel = createVector(x * scale, y * scale);
-
-                        // Different colors for each ring
-                        const ringHue = (hue(this.color) + ring * 120) % 360; // 120 degrees apart
-                        const hueVariation = random(-10, 10);
-                        const satVariation = random(-20, 10);
-                        const brightVariation = random(-10, 10);
-
-                        const particleColor = color(
-                            (ringHue + hueVariation + 360) % 360,
-                            constrain(saturation(this.color) + satVariation, 50, 90),
-                            constrain(brightness(this.color) + brightVariation, 70, 100)
-                        );
-
-                        particles.push(new Particle(
-                            this.pos.x,
-                            this.pos.y,
-                            vel.x,
-                            vel.y,
-                            particleColor
-                        ));
                     }
-                }
-            }
+                } },
 
-            createSpiralGalaxy(count) {
-                const arms = 3;
-                const rotations = 2; // Increased rotations for tighter spiral
-                for (let i = 0; i < count; i++) {
-                    const arm = floor(i / (count / arms));
-                    const t = (i % (count / arms)) / (count / arms);
-
-                    // Create tighter logarithmic spiral
-                    const growth = 0.08; // Reduced from 0.15 for tighter spiral
-                    const angle = t * TWO_PI * rotations + (arm * TWO_PI / arms);
-                    const r = exp(growth * angle) * 0.8; // Added 0.8 multiplier to reduce overall size
-
-                    // Add density variation with tighter distribution
-                    if (random() < map(r, 0, 8, 1, 0.4)) { // Adjusted density falloff
-                        const x = cos(angle) * r;
-                        const y = sin(angle) * r;
-
-                        // Add slight randomness for natural look
-                        const jitter = 0.1;
-                        const finalX = x + random(-jitter, jitter);
-                        const finalY = y + random(-jitter, jitter);
-
-                        // Varying speeds for depth effect
-                        const scale = map(r, 0, 8, 3, 1.5); // Reduced scale range
-                        const vel = createVector(finalX * scale, finalY * scale);
-
-                        // Color varies by arm and distance
-                        const baseHue = (arm * 120 + r * 15) % 360; // Increased color variation
-                        const hueVariation = random(-10, 10);
-                        const satVariation = random(-5, 5);
-                        const brightVariation = random(-5, 5);
-
-                        const particleColor = color(
-                            (baseHue + hueVariation + 360) % 360,
-                            constrain(85 + satVariation, 80, 90),
-                            constrain(90 + brightVariation, 85, 95)
-                        );
-
-                        particles.push(new Particle(
-                            this.pos.x,
-                            this.pos.y,
-                            vel.x,
-                            vel.y,
-                            particleColor
-                        ));
+            // A few fat fronds on a trunk, with leaflets hanging off them.
+            palm: { name: 'Palm', life: 3.8, pal: [['gold', 'green'], ['ember', 'teal'], ['gold', 'gold']],
+                make(s) {
+                    s.stars = Array.from({ length: 9 }, (_, i) => {
+                        const a = -PI / 2 + (i - 4) * 0.5 + rnd(-.1, .1), v = s.r * 2.5 * rnd(0.9, 1.1), q = { x: s.x, y: s.y, vx: cos(a) * v, vy: sin(a) * v * 0.85 - s.r * 0.35, k: 1.9, g: U * 0.3 };
+                        q.path = fly(q);
+                        return q;
+                    });
+                },
+                draw(s, a) {
+                    const fade = 1 - a / 3.8, up = clamp(1.25 - a / 2.6);
+                    for (let y = 0; y < s.r * 1.5; y++) {
+                        const f = y / (s.r * 1.5), w = 1 + round((1 - f) * 1.2);
+                        for (let u = -w; u <= w; u++) plot(s.x + u + sin(f * 3) * 3, s.y + y, s.A, 4 - abs(u) - f * 2 + up, up * 1.2 - f * 0.9);
                     }
-                }
-            }
-
-            createAurora(count) {
-                const waves = 3;
-                for (let i = 0; i < count; i++) {
-                    const wave = floor(i / (count / waves));
-                    const t = (i % (count / waves)) / (count / waves);
-
-                    const baseX = map(t, 0, 1, -8, 8);
-                    const waveOffset = sin(t * TWO_PI * 2 + wave) * 2;
-                    const x = baseX + waveOffset;
-                    const y = -t * 10 - wave;
-
-                    const vel = createVector(x * 0.6, y);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createQuantum(count) {
-                const orbits = 2;
-                const particlesPerOrbit = count / orbits;
-
-                for (let i = 0; i < count; i++) {
-                    const orbit = floor(i / particlesPerOrbit);
-                    const t = (i % particlesPerOrbit) / particlesPerOrbit;
-
-                    // Create quantum orbital pattern
-                    const angle = t * TWO_PI;
-                    const r = (orbit + 1) * 2; // Reduced from 3
-
-                    // Add probability cloud effect
-                    const uncertainty = random(-1, 1) * (orbit + 1) * 0.3; // Reduced from 0.5
-                    const x = cos(angle) * (r + uncertainty);
-                    const y = sin(angle) * (r + uncertainty);
-
-                    // Add spin effect
-                    const spinSpeed = map(orbit, 0, orbits - 1, 6, 3); // Reduced from 8,4
-                    const vel = createVector(x * spinSpeed, y * spinSpeed);
-
-                    // Create energy level colors
-                    const hue = map(orbit, 0, orbits - 1, 180, 300);
-                    const saturation = 90 + uncertainty * 8; // Reduced from 10
-                    const brightness = 100 - orbit * 4; // Reduced from 5
-                    const particleColor = color(hue, saturation, brightness);
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createCrescent(count) {
-                const layers = 4;
-                for (let i = 0; i < count; i++) {
-                    const layer = floor(i / (count / layers));
-                    const t = (i % (count / layers)) / (count / layers);
-
-                    // Create crescent moon shape using overlapping circles
-                    const angle = map(t, 0, 1, -PI / 2, PI / 2);
-
-                    // Outer circle parameters
-                    const outerRadius = map(layer, 0, layers, 2, 4);
-
-                    // Inner circle parameters (offset to create crescent)
-                    const innerRadius = outerRadius * 0.7;
-                    const innerOffset = outerRadius * 0.3;
-
-                    // Calculate points on both circles
-                    const outerX = cos(angle) * outerRadius;
-                    const outerY = sin(angle) * outerRadius;
-
-                    const innerX = cos(angle) * innerRadius + innerOffset;
-                    const innerY = sin(angle) * innerRadius;
-
-                    // Interpolate between outer and inner points
-                    const x = lerp(outerX, innerX, 0.5);
-                    const y = lerp(outerY, innerY, 0.5);
-
-                    // Add slight randomness for natural look
-                    const jitter = 0.15;
-                    const finalX = x + random(-jitter, jitter);
-                    const finalY = y + random(-jitter, jitter);
-
-                    // Varying speeds for depth effect
-                    const scale = map(layer, 0, layers, 3, 4);
-                    const vel = createVector(finalX * scale, finalY * scale);
-
-                    // Create a silver-blue gradient with more depth
-                    const baseHue = map(layer, 0, layers, 200, 220);
-                    const hueVariation = random(-5, 5);
-                    const satVariation = random(-5, 5);
-                    const brightVariation = random(-5, 5);
-
-                    const particleColor = color(
-                        (baseHue + hueVariation + 360) % 360,
-                        constrain(50 + satVariation, 40, 60),
-                        constrain(95 + brightVariation, 90, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createBurst(count) {
-                const clusters = 8;
-                for (let i = 0; i < count; i++) {
-                    const cluster = floor(i / (count / clusters));
-                    const t = (i % (count / clusters)) / (count / clusters);
-
-                    const angle = (cluster * TWO_PI / clusters) + random(-0.2, 0.2);
-                    const r = random(2, 4);
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    const scale = random(2, 4);
-                    const vel = createVector(x * scale, y * scale);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createScatter(count) {
-                for (let i = 0; i < count; i++) {
-                    const angle = random(TWO_PI);
-                    const r = random(1, 2.5) * (1 + sin(random(TWO_PI)) * 0.15);
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    const motionMod = sin(random(TWO_PI)) * 0.1;
-                    const finalX = x * (1 + motionMod);
-                    const finalY = y * (1 + motionMod);
-
-                    const scale = random(1.5, 2.5);
-                    const vel = createVector(finalX * scale, finalY * scale);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-40, -20);
-                    const brightVariation = random(10, 20);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 30, 50),
-                        constrain(brightness(this.color) + brightVariation, 90, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createFountain(count) {
-                const bursts = 12;
-                const particlesPerBurst = floor(count / bursts);
-
-                for (let i = 0; i < count; i++) {
-                    const burst = floor(i / particlesPerBurst);
-                    const t = (i % particlesPerBurst) / particlesPerBurst;
-
-                    // Create upward arc pattern (35 degrees on each side of vertical)
-                    const angle = random(-PI / 6, PI / 6); // 70-degree total spread (35° each side)
-                    const baseSpeed = random(10, 20);
-
-                    // Add some randomness to the angle for more natural spray
-                    const angleVariation = random(-0.1, 0.1);
-                    const finalAngle = angle + angleVariation;
-
-                    // Calculate velocity with strong upward bias
-                    const x = sin(finalAngle) * baseSpeed;
-                    const y = -cos(finalAngle) * baseSpeed * 1.5; // Increased upward velocity
-
-                    // Add some spread to the particles
-                    const spread = random(0.3, 0.8);
-                    const vel = createVector(x * spread / 1.2, y * spread / 1.3);
-
-                    // Add slight position offset for more natural look
-                    const offsetX = random(-1, 1); // Reduced horizontal spread
-                    const offsetY = random(-1, 1);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-40, -20);
-                    const brightVariation = random(10, 20);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 30, 50),
-                        constrain(brightness(this.color) + brightVariation, 90, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x + offsetX,
-                        this.pos.y + offsetY,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createNova(count) {
-                const rings = 4;
-                for (let i = 0; i < count; i++) {
-                    const ring = floor(i / (count / rings));
-                    const t = (i % (count / rings)) / (count / rings);
-
-                    const angle = t * TWO_PI;
-                    const r = map(ring, 0, rings, 1, 2.5);
-
-                    const waveFreq = 3 + ring;
-                    const waveAmp = 0.2;
-                    const wave = sin(t * TWO_PI * waveFreq) * waveAmp;
-                    const finalR = r * (1 + wave);
-
-                    const x = cos(angle) * finalR;
-                    const y = sin(angle) * finalR;
-
-                    const scale = map(ring, 0, rings, 2.5, 1.5);
-                    const vel = createVector(x * scale, y * scale);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createRipple(count) {
-                const rings = 6;
-
-                for (let i = 0; i < count; i++) {
-                    const ring = floor(i / (count / rings));
-                    const t = (i % (count / rings)) / (count / rings);
-
-                    const angle = t * TWO_PI;
-                    const baseRadius = map(ring, 0, rings, 1, 3.5);
-
-                    const waveFreq = 4;
-                    const waveAmp = 0.3;
-                    const wave = sin(t * TWO_PI * waveFreq) * waveAmp;
-                    const r = baseRadius * (1 + wave);
-
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    const upwardVelocity = -1.5;
-                    const scale = map(ring, 0, rings, 2.5, 1.5);
-                    const vel = createVector(x * scale, y * scale + upwardVelocity);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-40, -20);
-                    const brightVariation = random(10, 20);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 30, 50),
-                        constrain(brightness(this.color) + brightVariation, 90, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createSparkle(count) {
-                const clusters = 6;
-                for (let i = 0; i < count; i++) {
-                    const cluster = floor(i / (count / clusters));
-                    const t = (i % (count / clusters)) / (count / clusters);
-
-                    const angle = (cluster * TWO_PI / clusters) + random(-0.3, 0.3);
-                    const r = random(1.5, 3.5);
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    const sparkleAngle = random(TWO_PI);
-                    const sparkleDist = random(0.2, 0.5);
-                    const sparkleX = cos(sparkleAngle) * sparkleDist;
-                    const sparkleY = sin(sparkleAngle) * sparkleDist;
-
-                    const scale = random(1.5, 3);
-                    const vel = createVector((x + sparkleX) * scale, (y + sparkleY) * scale);
-
-                    const hueVariation = random(-10, 10);
-                    const satVariation = random(-20, 10);
-                    const brightVariation = random(-20, 10);
-
-                    const particleColor = color(
-                        (hue(this.color) + hueVariation + 360) % 360,
-                        constrain(saturation(this.color) + satVariation, 50, 90),
-                        constrain(brightness(this.color) + brightVariation, 70, 100)
-                    );
-
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
-
-            createGlow(count) {
-                const layers = 5; // Increased from 4 for more variation
-                for (let i = 0; i < count; i++) {
-                    const layer = floor(i / (count / layers));
-                    const t = (i % (count / layers)) / (count / layers);
-
-                    // Create more random glowing effect
-                    const angle = t * TWO_PI + random(-0.2, 0.2);
-                    const baseRadius = map(layer, 0, layers, 1, 3.5);
-
-                    // Add random radius variation
-                    const radiusVariation = random(-0.3, 0.3);
-                    const r = baseRadius * (1 + radiusVariation);
-
-                    const x = cos(angle) * r;
-                    const y = sin(angle) * r;
-
-                    // More varied expansion
-                    const scale = map(layer, 0, layers, 2, 1.5) * random(0.8, 1.2);
-                    const vel = createVector(x * scale, y * scale);
-
-                    // Enhanced color system with white and yellow particles
-                    let hue, saturation, brightness;
-
-                    // 30% chance for white/yellow particles
-                    if (random() < 0.3) {
-                        if (random() < 0.5) {
-                            // White particles
-                            hue = random(40, 60);
-                            saturation = random(0, 20);
-                            brightness = random(95, 100);
-                        } else {
-                            // Yellow particles
-                            hue = random(50, 70);
-                            saturation = random(70, 90);
-                            brightness = random(90, 100);
+                    s.stars.forEach((q, n) => {
+                        streak(q.path, a, 1.5, s.B, fade, 4, 14);
+                        const hx = X, hy = Y;
+                        for (let i = 1; i < 13; i++) {
+                            const b = a - i * 0.1;
+                            if (b < 0.12) break;
+                            q.path(b);
+                            const drop = min(1, a) * s.r * 0.2 * sin(i / 13 * PI) * (0.7 + 0.5 * hash(n, i));
+                            line(X, Y, X + (X - s.x) * 0.04, Y + drop, s.B, 2 + fade * 2, fade * 1.3 - i * 0.03);
                         }
-                    } else {
-                        // Regular glow particles with more variation
-                        const baseHue = map(layer, 0, layers, 300, 340);
-                        const hueVariation = random(-30, 30);
-                        hue = (baseHue + hueVariation + 360) % 360;
-                        saturation = map(radiusVariation, -0.3, 0.3, 60, 80) + random(-10, 10);
-                        brightness = map(radiusVariation, -0.3, 0.3, 95, 100) + random(-5, 5);
+                        head(hx, hy, s.B, fade, n, true);
+                    });
+                } },
+
+            // No burst: one burning ball crosses the whole sky.
+            comet: { name: 'Comet', life: 4.7, bare: true, ground: true, pal: [['blue', 'teal'], ['ember', 'gold'], ['violet', 'pink'], ['teal', 'green']],
+                make(s) {
+                    const dir = s.x < W / 2 ? 1 : -1;
+                    s.path = a => { X = W / 2 + dir * (a / 3.4 - 0.5) * (W + 60); Y = s.y + ((X - s.x) / W) ** 2 * (H - s.y) * 1.6; };
+                },
+                draw(s, a) {
+                    for (let i = 46; i >= 1; i--) {
+                        const f = i / 46, w = 5 * (1 - f) + 1;
+                        if (a - f * 1.3 < 0) continue;
+                        s.path(a - f * 1.3);
+                        const x = X, y = Y;
+                        s.path(a - (i - 1) / 46 * 1.3);
+                        line(x, y, X, Y, s.A, 5.5 - f * 5, 1.25 - f * 1.15, max(1, round(w)));
                     }
+                    emit(a, 70, 1.1, 3.5, (n, born, age) => {
+                        s.path(born);
+                        const f = 1 - age / 1.1;
+                        plot(X + (hash(n) - 0.5) * 34 * age, Y + (hash(n, 1) - 0.3) * 20 * age + 14 * age * age, s.B, 2 + f * 4, f * 1.4);
+                    });
+                    s.path(a);
+                    disc(X, Y, 4, s.A, 5); disc(X, Y, 2.5, s.A, 6);
+                    glow(X, Y, 26, s.A.hex[3], 0.75); glow(X, Y, 10, s.A.hex[5], 0.7);
+                } },
 
-                    const particleColor = color(hue, saturation, brightness);
+            // Ground jets, swaying, with one tall surge to finish.
+            fountain: { name: 'Fountain', life: 6.3, bare: true, ground: true, pal: [['gold', 'ember'], ['silver', 'blue'], ['pink', 'violet'], ['green', 'teal']],
+                draw(s, a) {
+                    const g = U * 1.15, tall = max(U * 0.25, (H - s.y) * 0.95);
+                    for (const j of [-1, 0, 1]) {
+                        const x0 = s.x + j * U * 0.11;
+                        emit(a, j ? 130 : 260, 2.2, 4, (n, born, age) => {
+                            const surge = born > 3.1 ? 1.15 : 0.8 + 0.1 * sin(born * 5);
+                            const v = sqrt(2 * g * tall * surge * (j ? 0.4 : 1)) * (0.86 + 0.14 * hash(n, j));
+                            const lean = sin(born * 2.1 + j) * 0.09 + j * 0.12 + (hash(n, j + 5) - 0.5) * 0.2;
+                            const at = t => { X = x0 + v * lean * t; Y = H - v * t + g * t * t / 2; };
+                            at(age);
+                            if (Y > H) return;
+                            const x = X, y = Y, f = clamp(1 - age / (2.1 * v / g));
+                            at(max(0, age - 0.05));
+                            line(x, y, X, Y, j ? s.B : s.A, 1.5 + f * 5, 0.25 + f);
+                            if (!j && f < 0.45 && hash(n, floor(T * 12)) > 0.86) { plot(x + 1, y, s.A, 6); plot(x - 1, y, s.A, 6); plot(x, y - 1, s.A, 6); plot(x, y + 1, s.A, 6); plot(x, y, s.A, 6); }
+                        });
+                        if (a < 4) { glow(x0, H, U * (j ? 0.1 : 0.2), (j ? s.B : s.A).hex[3], 0.6 + 0.2 * hash(floor(T * 20), j)); }
+                    }
+                } },
 
-                    particles.push(new Particle(
-                        this.pos.x,
-                        this.pos.y,
-                        vel.x,
-                        vel.y,
-                        particleColor
-                    ));
-                }
-            }
+            // Hard-edged outline that snaps into place, holds, then shatters.
+            star: { name: 'Star', life: 3.4, pal: [['blue', 'silver'], ['gold', 'red'], ['pink', 'gold'], ['teal', 'violet']],
+                make(s) {
+                    s.pts = [];
+                    const turn = rnd(-0.15, 0.15), corner = i => { const a = -PI / 2 + turn + i * PI / 5, r = i % 2 ? 0.42 : 1.05; return [cos(a) * r, sin(a) * r]; };
+                    for (let i = 0; i < 10; i++) for (let j = 0; j < 9; j++) {
+                        const [x0, y0] = corner(i), [x1, y1] = corner(i + 1), f = j / 9;
+                        s.pts.push([x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, !j && !(i % 2)]);
+                    }
+                },
+                draw(s, a) {
+                    const grow = 1 - exp(-a * 5), late = max(0, a - 1.9), fade = 1 - late / 1.5;
+                    for (const [scale, r] of [[1, s.A], [0.52, s.B]]) s.pts.forEach(([px, py, tip], i) => {
+                        if (scale < 1 && i % 2) return;
+                        const n = i + s.id, kick = late * late * 9;
+                        const x = s.x + px * s.r * scale * (grow + late * 0.12 * hash(n)) + (hash(n, 3) - 0.5) * kick * 2, y = s.y + py * s.r * scale * grow + late * late * U * 0.11 * (0.4 + hash(n, 4));
+                        if (a < 0.8) line(s.x + px * s.r * scale * grow * a, s.y + py * s.r * scale * grow * a, x, y, r, 3, 0.75 - a);
+                        head(x, y, r, late ? fade * 0.8 : 1 - 0.45 * (hash(n, floor(a * 8)) > 0.8), n, tip);
+                    });
+                } },
 
-            show() {
-                if (!this.exploded) {
-                    noStroke();
-                    // Draw rocket trail
-                    fill(this.trailColor);
-                    const trailLength = 8;
-                    rect(
-                        floor(this.pos.x - 2),
-                        floor(this.pos.y),
-                        4,
-                        trailLength
-                    );
-                    // Draw rocket
-                    fill(this.rocketColor);
-                    const rocketSize = 6;
-                    rect(
-                        floor(this.pos.x - rocketSize / 2),
-                        floor(this.pos.y - rocketSize / 2),
-                        rocketSize,
-                        rocketSize
-                    );
-                }
+            // Beats twice like the real thing, then melts from the bottom.
+            heart: { name: 'Heart', life: 4.3, pal: [['red', 'pink'], ['pink', 'red']],
+                make(s) {
+                    s.pts = Array.from({ length: 68 }, (_, i) => { const t = i / 68 * TAU; return [sin(t) ** 3, -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t)) / 16]; });
+                },
+                draw(s, a) {
+                    const thump = t => { const p = (a - t) * 5; return p < 0 ? 0 : p * exp(1 - p); };
+                    const beat = 1 + 0.2 * (thump(0.75) + thump(1.02) * 0.7 + thump(1.75) + thump(2.02) * 0.7);
+                    const grow = (1 - exp(-a * 5)) * beat * s.r * 0.9, melt = max(0, a - 2.4);
+                    glow(s.x, s.y, s.r * 0.95, s.A.hex[3], (beat - 1) * 1.6 * clamp(1 - melt));
+                    for (const [scale, r, skip] of [[1, s.A, 1], [0.66, s.B, 2], [0.34, s.B, 4]]) s.pts.forEach(([px, py], i) => {
+                        if (i % skip) return;
+                        const n = i + s.id, m = max(0, melt - (1 - py) * 0.22), x = s.x + px * grow * scale, y = s.y + py * grow * scale, drip = m * m * U * 0.16 * (0.5 + hash(n));
+                        if (m) line(x, y + drip * 0.45, x, y + drip, r, 2.5, 1 - m * 0.8);
+                        if (scale === 1 || a > 0.25) head(x, y + drip, r, 1 - m / 1.3, n);
+                    });
+                } },
+
+            // A single burning point that spits straight needles that fork at the tip.
+            sparkler: { name: 'Sparkler', life: 4.4, bare: true, pal: [['gold', 'gold'], ['silver', 'gold']],
+                draw(s, a) {
+                    const on = clamp((3.9 - a) * 2), cx = t => s.x + sin(t * 1.7) * s.r * 0.1, cy = t => s.y + t * s.r * 0.16;
+                    emit(a, 130, 0.42, 3.8, (n, born, age) => {
+                        const f = age / 0.42, dir = hash(n) * TAU, len = s.r * (0.3 + 0.55 * hash(n, 1) ** 2) * smooth(born * 2 + 0.3);
+                        const reach = 1 - (1 - f) ** 2, from = max(0, reach - 0.4), x = cx(born), y = cy(born), c = cos(dir), d = sin(dir);
+                        const tx = x + c * len * reach, ty = y + d * len * reach + f * f * 5;
+                        line(x + c * len * from, y + d * len * from, tx, ty, s.A, 5.5 - f * 3, 1.25 - f * 0.6);
+                        if (f > 0.45 && hash(n, 2) > 0.45) for (let i = 0; i < 5; i++) {
+                            const b = dir + (i - 2) * 0.75, l = (f - 0.45) * s.r * 0.26;
+                            line(tx + cos(b) * l * 0.5, ty + sin(b) * l * 0.5, tx + cos(b) * l, ty + sin(b) * l, s.B, 6 - f * 3, 1.5 - f);
+                        }
+                    });
+                    emit(a, 26, 0.9, 3.9, (n, born, age) => plot(cx(born) + (hash(n) - 0.5) * 12 * age, cy(born) + 40 * age * age, s.A, 4 - age * 4, 1.1 - age));
+                    if (!on) return;
+                    const j = floor(T * 24);
+                    disc(cx(a), cy(a), 2 + hash(j) * 1.6, s.A, 6);
+                    glow(cx(a), cy(a), s.r * (0.32 + hash(j) * 0.08), s.A.hex[3], 0.8 * on);
+                } },
+
+            // Stars stop dead in the air and blink out of sync. No tails at all.
+            strobe: { name: 'Strobe', life: 4.6, pal: [['silver', 'silver'], ['silver', 'red'], ['silver', 'teal']],
+                make(s) {
+                    s.stars = Array.from({ length: 96 }, (_, i) => { const a = i * 2.39996, r = sqrt((i + 0.5) / 96) * s.r * 1.12; return { x: cos(a) * r + rnd(-4, 4), y: sin(a) * r * 0.85 + rnd(-4, 4), hz: rnd(1.6, 3.4), ph: Math.random(), die: rnd(2.6, 4.5) }; });
+                },
+                draw(s, a) {
+                    s.stars.forEach((q, i) => {
+                        if (a > q.die) return;
+                        const f = 1 - exp(-a * 6), x = s.x + q.x * f, y = s.y + q.y * f + a * 3.5, r = i % 3 ? s.A : s.B;
+                        const on = (a * q.hz + q.ph) % 1;
+                        if (on > 0.22) return plot(x, y, r, 2);
+                        for (let d = 1; d <= 3; d++) { const st = 7 - d; plot(x + d, y, r, st); plot(x - d, y, r, st); plot(x, y + d, r, st); plot(x, y - d, r, st); }
+                        disc(x, y, 1, r, 6);
+                        glow(x, y, 11, r.hex[4], 0.75);
+                    });
+                } },
+
+            // Pinwheel: the arms keep turning while they grow.
+            spiral: { name: 'Spiral', life: 3.3,
+                make(s) {
+                    const way = pick([-1, 1]);
+                    s.stars = [];
+                    for (let arm = 0; arm < 6; arm++) for (let i = 1; i <= 13; i++) {
+                        const f = i / 13;
+                        s.stars.push({ arm, f, id: arm * 50 + i, path: t => { const r = s.r * 1.1 * f * (1 - exp(-t * 2.6)), a = arm * TAU / 6 + way * (f * 1.5 - 4.6 * (1 - exp(-t * 0.8))); X = s.x + cos(a) * r; Y = s.y + sin(a) * r + t * t * 3; } });
+                    }
+                },
+                draw(s, a) {
+                    for (const q of s.stars) {
+                        const r = q.arm % 2 ? s.A : s.B, fade = 1 - a / (3.3 - q.f * 0.5);
+                        if (fade <= 0) continue;
+                        streak(q.path, a, 0.3, r, fade, 1, 5);
+                        if (q.f > 0.9) head(X, Y, r, fade, q.id, true); else plot(X, Y, r, 5);
+                    }
+                } },
+
+            // Grows a stem, opens petals, then drops them like leaves.
+            flower: { name: 'Flower', life: 4.8, bare: true, pal: [['pink', 'gold'], ['violet', 'gold'], ['red', 'gold'], ['blue', 'silver']],
+                make(s) { s.n = pick([5, 6, 8]); s.turn = rnd(0, TAU); },
+                draw(s, a) {
+                    const open = smooth(a / 1.1), late = max(0, a - 2.6), stem = clamp(1.5 - late * 0.8), len = s.r * 1.35 * smooth(a * 3);
+                    flash(s.x, s.y, a, s.A, 0.4);
+                    const bend = y => s.x + sin(y / s.r * 2.2) * s.r * 0.09;
+                    for (let y = s.r * 0.16; y < len; y++) { plot(bend(y), s.y + y, R.green, 3, stem); plot(bend(y) + 1, s.y + y, R.green, 2, stem); }
+                    for (const [at, side] of [[0.62, 1], [0.9, -1]]) if (len > s.r * at) for (let i = 0; i <= 18; i++) {
+                        const f = i / 18, l = s.r * 0.36 * open, w = sin(f * PI) * s.r * 0.085, x = bend(s.r * at) + side * f * l, y = s.y + s.r * at - f * l * 0.55;
+                        line(x, y - w, x, y + w, R.green, 2, 0.6 * stem); plot(x, y - w, R.green, 4, stem); plot(x, y + w, R.green, 3, stem);
+                    }
+                    for (let p = 0; p < s.n; p++) {
+                        const t = max(0, late - hash(p, s.id) * 0.7), dir = s.turn + p * TAU / s.n, fall = 1 - t / 1.5;
+                        if (fall <= 0) continue;
+                        const ox = sin(t * 4 + p) * 9 * min(1, t * 2), oy = t * t * U * 0.09 + t * 6, spin = dir + sin(t * 3 + p) * t * 0.5;
+                        const c = cos(spin), d = sin(spin), l = s.r * 0.86 * open, wide = s.r * (s.n > 6 ? 0.2 : 0.29) * open;
+                        for (let i = 0; i <= 70; i++) {
+                            const f = i / 70, w = wide * sin(PI * f ** 1.4) ** 0.8, u = s.r * 0.12 + f * l;
+                            for (const v of [-w, -w * 0.5, 0, w * 0.5, w]) {
+                                const edge = abs(v) === w;
+                                plot(s.x + ox + c * u - d * v, s.y + oy + d * u + c * v, s.A, edge ? 5 - t : 2.2 + f * 1.6, edge ? fall * 1.3 : fall * 0.75);
+                            }
+                        }
+                        glow(s.x + ox + c * l * 0.7, s.y + oy + d * l * 0.7, s.r * 0.3, s.A.hex[3], 0.3 * open * fall);
+                    }
+                    for (let i = 0; i < 26; i++) { const q = i * 2.39996, r = sqrt(i / 26) * s.r * 0.15 * open; if (late < 1.6) plot(s.x + cos(q) * r, s.y + sin(q) * r, s.B, 4 + 2 * (hash(i, floor(T * 10)) > 0.6), 1.5 - late); }
+                    glow(s.x, s.y, s.r * 0.25, s.B.hex[3], 0.5 * open * clamp(1 - late));
+                } },
+
+            // A ball with a tilted ring orbiting it, passing behind and in front.
+            saturn: { name: 'Saturn', life: 3.6,
+                make(s) { s.stars = ball(s, 88, s.r * 0.52, { k: 3.4, g: 0.12, life: 3.1 }); s.tilt = rnd(-0.55, 0.55); s.flat = rnd(0.2, 0.34); },
+                draw(s, a) {
+                    drawStars(s.stars, a, s.A, 0.3);
+                    const c = cos(s.tilt), d = sin(s.tilt), fade = 1 - a / 3.6;
+                    for (const [rad, n, off] of [[1.18, 56, 0], [1.0, 40, 0.05]]) for (let i = 0; i < n; i++) {
+                        const at = t => { const q = i / n * TAU + t * 0.9, r = s.r * rad * (1 - exp(-t * 3.2)), u = cos(q) * r, v = sin(q) * r * s.flat; X = s.x + u * c - v * d; Y = s.y + u * d + v * c + t * t * 1.8; return sin(q); };
+                        const near = at(a) > 0;
+                        if (!near && hypot(X - s.x, Y - s.y) < s.r * 0.46) continue;
+                        streak(at, a, 0.22, s.B, near ? fade : fade * 0.35, 1, 4);
+                        if (off) plot(X, Y, s.B, near ? 4 : 2); else if (near) head(X, Y, s.B, fade, i + s.id); else plot(X, Y, s.B, 3, fade * 2);
+                    }
+                } },
+
+            // Breathes out, gets sucked back in, then really goes off.
+            nova: { name: 'Nova', life: 4, bare: true, pal: [['violet', 'blue'], ['red', 'gold'], ['teal', 'silver']],
+                make(s) { s.stars = ball(s, 96, s.r * 1.3, { k: 3, g: 0.35, life: 2.5 }); },
+                draw(s, a) {
+                    const bang = a - 1.25;
+                    if (bang < 0) {
+                        flash(s.x, s.y, a, s.A, 0.35);
+                        for (let i = 0; i < 60; i++) {
+                            const at = t => { const f = t < 0.7 ? 1 - (1 - t / 0.7) ** 3 : 1 - ((t - 0.7) / 0.55) ** 3, q = i * 2.39996 + max(0, t - 0.7) * 2.6, r = s.r * 0.62 * sqrt((i + 1) / 60) * f; X = s.x + cos(q) * r; Y = s.y + sin(q) * r; };
+                            streak(at, a, a < 0.7 ? 0.15 : 0.12, s.A, 0.7, 1, 4); plot(X, Y, s.A, a < 0.7 ? 5 : 6);
+                        }
+                        glow(s.x, s.y, s.r * 0.5, s.A.hex[3], 0.2 + smooth((a - 0.6) / 0.6) * 0.8);
+                        return;
+                    }
+                    smoke(s, bang, s.B); flash(s.x, s.y, bang, s.B, 1.7);
+                    const ring = s.r * 1.75 * (1 - exp(-bang * 3)), n = round(ring * 5);
+                    for (let i = 0; i < n; i++) for (let w = 0; w < 3; w++) plot(s.x + cos(i / n * TAU) * (ring - w), s.y + sin(i / n * TAU) * (ring - w) * 0.94, s.A, 5 - w - bang * 2.5, 1.05 - bang * 0.95);
+                    drawStars(s.stars, bang, s.B, 0.3);
+                } },
+
+            // Counter-turning lace. Fold count and ring order are rolled fresh each launch.
+            mandala: { name: 'Mandala', life: 4.4,
+                make(s) {
+                    s.fold = pick([6, 8, 10, 12]);
+                    const kinds = ['petal', 'braid', 'point', 'bead'];
+                    s.rings = [0, 1, 2, 3].map(i => ({ way: i % 2 ? -1 : 1, kind: kinds.splice(floor(rnd(0, kinds.length)), 1)[0], at: 0.3 + i * 0.27 }));
+                },
+                draw(s, a) {
+                    const late = max(0, a - 2.9), fade = 1 - late / 1.4;
+                    s.rings.forEach(({ way, kind, at }, i) => {
+                        const open = 1 - exp(-max(0, a - i * 0.26) * 4.5), turn = way * a * 0.3, r = i % 2 ? s.B : s.A, gone = fade * 1.35 - i * 0.08;
+                        if (open < 0.02) return;
+                        const base = at * s.r * 0.98 * open, amp = s.r * 0.15 * open, n = round(base * 9);
+                        const put = (q, d, step, cover) => plot(s.x + cos(q + turn) * d, s.y + sin(q + turn) * d, r, step, cover * gone);
+                        for (let j = 0; j < n; j++) {
+                            const q = j / n * TAU, w = q * s.fold / 2;
+                            if (kind === 'petal') { put(q, base + amp * (2 * abs(sin(w)) - 1), 4.6, 1); put(q, base + amp * (1.1 * abs(sin(w)) - 1), 3, 0.6); }
+                            if (kind === 'braid') { put(q, base + amp * sin(w * 2), 4.6, 1); put(q, base - amp * sin(w * 2), 3, 0.8); }
+                            if (kind === 'point') { const z = 1 - 2 * abs((q * s.fold / TAU) % 1 - 0.5); put(q, base + amp * (z * 2.2 - 1), 4.6, 1); put(q, base - amp, 2.6, 0.6); }
+                            if (kind === 'bead') { put(q, base + amp * 0.8, 3, 0.7); put(q, base - amp * 0.8, 3, 0.7); }
+                        }
+                        for (let f = 0; f < s.fold * (kind === 'bead' ? 2 : 1); f++) {
+                            const q = kind === 'bead' ? f * TAU / s.fold / 2 : (f + 0.5) * TAU / s.fold, d = base + (kind === 'bead' ? 0 : amp * 1.15);
+                            head(s.x + cos(q + turn) * d, s.y + sin(q + turn) * d, r, late ? gone * 0.7 : 1, f + i * 20);
+                        }
+                    });
+                    glow(s.x, s.y, s.r * 0.9, s.A.hex[3], 0.3 * clamp(fade));
+                } },
+
+            // Winds across the sky with a scaled body and finishes by breathing fire.
+            dragon: { name: 'Dragon', life: 5, bare: true, pal: [['green', 'ember'], ['red', 'gold'], ['teal', 'pink']],
+                make(s) {
+                    const dir = s.x < W / 2 ? 1 : -1, ph = rnd(0, TAU);
+                    s.path = t => { X = s.x + dir * t * s.r * 0.62; Y = s.y + sin(t * 3.3 + ph) * s.r * 0.42 * min(1, t) + cos(t * 1.4) * s.r * 0.12; };
+                },
+                draw(s, a) {
+                    const go = min(a, 3.3), fade = clamp(1.4 - max(0, a - 3.4) * 1.0), len = min(1.75, go);
+                    for (let i = 160; i >= 0; i--) {
+                        const f = i / 160, t = go - f * len;
+                        if (t < 0) continue;
+                        s.path(t); const x = X, y = Y;
+                        s.path(t + 0.03);
+                        const q = atan2(Y - y, X - x), nx = -sin(q), ny = cos(q), up = ny < 0 ? 1 : -1, w = 0.6 + 5 * sin(PI * 0.78 * (1 - f));
+                        for (let v = -w; v <= w; v += 0.7) plot(x + nx * v * up, y + ny * v * up, s.A, v > w - 1.5 ? 5 : i % 8 > 1 ? 3 : 1, fade - f * 0.12);
+                        if (i % 12 === 0) line(x + nx * w * up, y + ny * w * up, x + nx * (w + 4) * up - cos(q) * 3, y + ny * (w + 4) * up - sin(q) * 3, s.B, 4, fade);
+                        if (i % 40 === 0) glow(x, y, 16, s.A.hex[3], 0.35 * fade);
+                    }
+                    s.path(go); const x = X, y = Y;
+                    s.path(go + 0.05);
+                    const q = atan2(Y - y, X - x), c = cos(q), d = sin(q), side = c < 0 ? -1 : 1;
+                    const at = (u, v) => [x + c * u - d * v * side, y + d * u + c * v * side];
+                    for (let u = -2; u <= 12; u += 0.6) for (let v = -5; v <= 5; v += 0.6) {
+                        const jaw = a > 2.1 && u > 5 && abs(v - 1) < (u - 5) * 0.3, half = u < 4 ? 4.6 : 4.6 - (u - 4) * 0.28;
+                        if (abs(v) < half && !jaw) plot(...at(u, v), s.A, v < -half + 1.6 ? 5 : 4, fade);
+                    }
+                    for (const v of [-4, -2]) line(...at(0, v), ...at(-8, v - 5), s.B, 5, fade);
+                    if (fade > 0.6) disc(...at(4, -2), 1, s.B, 6);
+                    if (a > 2.1) emit(a - 2.1, 170, 0.75, 1.5, (n, born, age) => {
+                        s.path(min(3.3, born + 2.1)); const x0 = X, y0 = Y;
+                        s.path(min(3.3, born + 2.1) + 0.05);
+                        const b = atan2(Y - y0, X - x0) + (hash(n) - 0.5) * 0.75, f = age / 0.75, l = 12 + s.r * 1.15 * (1 - (1 - f) ** 2) * (0.5 + 0.5 * hash(n, 1));
+                        const fx = x0 + cos(b) * l, fy = y0 + sin(b) * l - f * f * 9;
+                        disc(fx, fy, f < 0.5 ? 1.5 : 1, R.ember, 6 - f * 5, 1.35 - f);
+                        if (n % 7 === 0) glow(fx, fy, 12, R.ember.hex[3], 0.5 * (1 - f));
+                    });
+                } },
+
+            // Two strands climb around each other with rungs between them.
+            doubleHelix: { name: 'Double Helix', life: 4.4, from: 1.1, reach: [0.6, 1.25], bare: true, pal: [['teal', 'pink'], ['blue', 'gold'], ['green', 'violet']],
+                make(s) { s.lean = rnd(-0.25, 0.25); },
+                draw(s, a) {
+                    const tall = s.r * 2.3, top = smooth(a / 1.5), low = smooth((a - 2.6) / 1.7) * 1.15, n = round(tall * 1.4);
+                    for (let i = 0; i < n * top; i++) {
+                        const f = i / n, q = f * 11 + a * 2.4, y = s.y + s.r * 1.1 - f * tall, mid = s.x + (f - 0.5) * tall * s.lean, w = s.r * 0.4 * (0.35 + 0.65 * smooth(f * 6)), cover = 1.1 - smooth((low - f) * 5) * 1.2;
+                        if (i % 9 === 0) { line(mid - sin(q) * w, y, mid, y, s.A, 2, cover * 0.7); line(mid, y, mid + sin(q) * w, y, s.B, 2, cover * 0.7); }
+                        for (const [side, r] of [[-1, s.A], [1, s.B]]) {
+                            const z = cos(q) * side, x = mid + sin(q) * w * side;
+                            plot(x, y, r, 3.2 + z * 1.8, cover); plot(x + 1, y, r, 2.8 + z * 1.8, cover);
+                            if (z > 0) plot(x, y + 1, r, 4 + z * 2, cover);
+                            if (i % 14 === 0) glow(x, y, 9, r.hex[3], (0.25 + z * 0.2) * clamp(cover));
+                        }
+                    }
+                    if (top < 1) for (const side of [-1, 1]) { const q = top * 11 + a * 2.4; head(s.x + (top - 0.5) * tall * s.lean + sin(q) * s.r * 0.4 * side, s.y + s.r * 1.1 - top * tall, side < 0 ? s.A : s.B, 1, side, true); }
+                } },
+
+            // Not sparks at all: a rippling curtain of light.
+            aurora: { name: 'Aurora', life: 6, reach: [1.4, 0.9], bare: true, pal: [['teal', 'violet'], ['green', 'blue'], ['green', 'pink']],
+                make(s) { s.ph = rnd(0, TAU); },
+                draw(s, a) {
+                    const half = s.r * 1.75 * smooth(a / 1.4), env = smooth(a / 0.8) * smooth((6 - a) / 2.2);
+                    flash(s.x, s.y, a, s.A, 0.35);
+                    for (let u = -round(half); u <= half; u++) {
+                        const f = u / (s.r * 1.75), wave = u * 0.055 + s.ph;
+                        const base = s.y + s.r * 0.45 + sin(wave + a * 0.9) * s.r * 0.17 + sin(wave * 2.3 - a * 1.3) * s.r * 0.07;
+                        const ray = 0.5 + 0.5 * sin(u * 0.31 + sin(a * 0.8 + u * 0.05) * 3), tall = s.r * (0.65 + 0.65 * ray), edge = env * (1 - f * f);
+                        for (let v = 0; v < tall; v++) {
+                            const h = v / tall;
+                            plot(s.x + u, base - v, h < 0.45 + ray * 0.1 ? s.A : s.B, v < 2 ? 5 : 4.2 - h * 3.4 + ray * 0.8, edge * (1.15 - h * 1.05) * (0.55 + 0.5 * ray));
+                        }
+                        if (u % 12 === 0) glow(s.x + u, base - tall * 0.3, s.r * 0.4, s.A.hex[3], 0.16 * edge);
+                    }
+                } },
+
+            // Two comets chase each other round a figure eight, then collide.
+            infinity: { name: 'Infinity', life: 5, reach: [1.55, 0.6], bare: true,
+                make(s) { s.stars = [ball(s, 26, s.r * 0.7, { life: 1.5 }), ball(s, 26, s.r * 0.7, { life: 1.5 })]; },
+                draw(s, a) {
+                    const end = 3.1, hit = a - end, spin = PI * 3 / end;
+                    for (const [side, r] of [[0, s.A], [PI, s.B]]) {
+                        const at = t => { t = min(t, end); const q = PI / 2 + side + t * spin, k = s.r * 1.5 * smooth(t / 0.5 + 0.02) / (1 + sin(q) ** 2); X = s.x + cos(q) * k; Y = s.y + cos(q) * sin(q) * k; };
+                        if (hit > 1.2) continue;
+                        streak(at, min(a, end), max(0.01, 1.05 - max(0, hit)), r, clamp(1 - max(0, hit) * 1.2), 3, 34);
+                        if (hit < 0) { disc(X, Y, 1.5, r, 6); head(X, Y, r, 1, side, true); glow(X, Y, 16, r.hex[3], 0.6); }
+                    }
+                    if (hit >= 0) { flash(s.x, s.y, hit, s.A, 0.8); drawStars(s.stars[0], hit, s.A, 0.3); drawStars(s.stars[1], hit, s.B, 0.3); }
+                } },
+
+            // Columns of glyphs rain out of the burst and keep rewriting themselves.
+            matrix: { name: 'Matrix', life: 5, from: -0.5, bare: true, pal: [['green', 'green']],
+                make(s) {
+                    const n = floor(s.r * 1.05 / 5);
+                    s.cols = Array.from({ length: n * 2 + 1 }, (_, i) => ({ u: (i - n) * 5, at: abs(i - n) * 0.035 + rnd(0, 0.5), v: rnd(10, 19), y: round(rnd(-3, 2)) * 6, len: floor(rnd(6, 13)) }));
+                },
+                draw(s, a) {
+                    flash(s.x, s.y - s.r * 0.5, a, s.A, 0.6);
+                    const x0 = round(s.x), y0 = round(s.y - s.r * 0.5);
+                    s.cols.forEach((c, i) => {
+                        const t = a - c.at;
+                        if (t < 0) return;
+                        const lead = floor(t * c.v), gone = 1.4 - max(0, a - 3) * 0.75;
+                        for (let j = 0; j < c.len; j++) {
+                            const row = lead - j;
+                            if (row < 0 || row > 26) continue;
+                            const y = y0 + c.y + row * 6, bits = floor(hash(i * 71 + row, floor(a * (j ? 1.5 : 12) + hash(row, i))) * 32768) | 0x0410, f = 1 - j / c.len;
+                            for (let b = 0; b < 15; b++) if (bits >> b & 1) plot(x0 + c.u + b % 3, y + floor(b / 3), s.A, j ? 1.2 + f * 3 : 6, (j ? f * 1.5 : 1.5) * gone);
+                            if (!j) glow(x0 + c.u + 1, y + 2, 9, s.A.hex[3], 0.6 * clamp(gone));
+                        }
+                    });
+                } }
+        };
+
+        // ------------------------------------------------------------------ show
+        let shells = [];
+        const enabled = new Set(Object.keys(TYPES));
+
+        function launch(type, x, y) {
+            const def = TYPES[type], pair = pick(def.pal || PAIRS);
+            const s = { type, def, x, y, r: U * 0.285 * rnd(0.9, 1.12), A: R[pair[0]], B: R[pair[1]], id: floor(rnd(0, 1e6)), t: 0, rise: def.ground ? 0 : rnd(0.95, 1.25), sway: rnd(0, TAU) };
+            if (def.make) def.make(s);
+            shells.push(s);
+            return s;
+        }
+
+        function drawRocket(s) {
+            if (!s.rise || s.t > s.rise + 0.7) return;
+            const at = t => { const f = clamp(1 - t / s.rise); X = s.x + sin(t * 9 + s.sway) * 1.6 * f; Y = s.y + (s.def.from || 0) * s.r; Y += (H + 4 - Y) * f ** 1.8; };
+            emit(s.t, 75, 0.6, s.rise, (n, born, age) => {
+                at(born);
+                const f = 1 - age / 0.6;
+                line(X + (hash(n) - 0.5) * 9 * age, Y + age * 14, X + (hash(n) - 0.5) * 9 * age, Y + age * 14 + 2, R.gold, 1 + f * 4, f * 1.1 - 0.1);
+            });
+            if (s.t > s.rise) return;
+            at(s.t);
+            disc(X, Y, 1, s.A, 6); plot(X, Y - 2, s.A, 5);
+            glow(X, Y, 8, R.gold.hex[3], 0.8);
+        }
+
+        // Some stars twinkle: now and then they dip or brighten by one step.
+        const STAR = ['#28243f', '#34304f', '#4a4668', '#6d6a94', '#a3a0c8', '#d6d4f0'];
+        let stars = [];
+        function drawStarfield() {
+            for (const q of stars) {
+                const v = q.still || calm.matches ? 0 : sin(T * q.hz + q.ph);
+                ctx.fillStyle = STAR[q.shade + (v > 0.8) - (v < -0.8)];
+                ctx.fillRect(q.x, q.y, 1, 1);
             }
         }
 
-        class Particle {
-            constructor(x, y, vx, vy, col) {
-                this.pos = createVector(x, y);
-                this.vel = createVector(vx, vy);
-                this.acc = createVector(0, gravity);
-                this.color = col;
-                this.life = particleLifetime;
-                this.alpha = 255;
-                this.prevPos = createVector(x, y);
-                // Base size for particles
-                this.baseSize = random(3, 7);
-                // Use 2-pixel grid for more noticeable pixelation
-                this.gridSize = 2;
-                // Store actual position for smooth movement
-                this.actualPos = createVector(x, y);
+        function frame() {
+            ctx.drawImage(skyCanvas, 0, 0);
+            drawStarfield();
+            spark.fill(0); heat.fill(0);
+            for (const s of shells) {
+                drawRocket(s);
+                const a = s.t - s.rise;
+                if (a < 0) continue;
+                if (!s.def.bare) { smoke(s, a, s.B); flash(s.x, s.y, a, s.B); }
+                if (a < s.def.life) { dissolve = clamp((s.def.life - a) / 0.4); s.def.draw(s, a); dissolve = 1; }
             }
-
-            update() {
-                this.prevPos = this.pos.copy();
-
-                // Update actual position for smooth movement
-                this.actualPos.add(this.vel);
-                this.vel.add(this.acc);
-                this.vel.mult(drag);
-
-                // Snap to larger grid while maintaining smooth movement
-                this.pos.x = round(this.actualPos.x / this.gridSize) * this.gridSize;
-                this.pos.y = round(this.actualPos.y / this.gridSize) * this.gridSize;
-
-                this.life--;
-                this.alpha = map(this.life, 0, particleLifetime, 0, 255, true);
-            }
-
-            show() {
-                noStroke();
-
-                // Calculate stretched size based on velocity
-                const speed = this.vel.mag();
-                const stretchFactor = min(speed * 0.5, 1.5); // Cap the stretch factor
-                const stretchedSize = this.baseSize * (1 + stretchFactor);
-
-                // Snap stretched size to grid
-                const gridStretchedSize = round(stretchedSize / this.gridSize) * this.gridSize;
-
-                // Draw stretched particle
-                this.color.setAlpha(this.alpha);
-                fill(this.color);
-
-                // Calculate angle of movement
-                const angle = this.vel.heading();
-
-                // Draw stretched rectangle rotated in direction of movement
-                push();
-                translate(
-                    round(this.pos.x / this.gridSize) * this.gridSize,
-                    round(this.pos.y / this.gridSize) * this.gridSize
-                );
-                rotate(angle);
-                rect(
-                    -gridStretchedSize / 2,
-                    -this.baseSize / 2,
-                    gridStretchedSize,
-                    this.baseSize
-                );
-                pop();
-            }
-
-            isDead() {
-                return this.life <= 0;
-            }
+            sparkCtx.putImageData(image, 0, 0);
+            ctx.drawImage(sparkCanvas, 0, 0);
         }
 
-        function setup() {
-            createCanvas(windowWidth, windowHeight);
-            colorMode(HSB, 360, 100, 100);
-            background(15, 0, 6, 100);
-            pixelDensity(1);
-            noSmooth();
+        // Shuffled deck, so every enabled type shows up before any repeats.
+        let deck = [], wait = 0.3, lastX = 0.5, freq = 1;
+        function autoLaunch() {
+            deck = deck.filter(t => enabled.has(t));
+            if (!deck.length) {
+                deck = [...enabled];
+                for (let i = deck.length - 1; i > 0; i--) { const j = floor(rnd(0, i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+            }
+            if (!deck.length) return;
+            // Land well away from the previous shell so neighbours don't pile up.
+            lastX = (lastX + rnd(0.3, 0.7)) % 1;
+            const type = deck.pop(), [rx, ry] = (TYPES[type].reach || [0, 0]).map(v => v * U * 0.31);
+            const x = W * (0.12 + 0.76 * lastX), y = H * rnd(0.24, 0.48);
+            launch(type, rx * 2 > W ? W / 2 : clamp(x, rx, W - rx), max(y, ry));
         }
 
-        function draw() {
-            background(15, 10, 1, 0.03);
-            noSmooth();
-
-            if (random() < 0.02) {
-                const availableTypes = fireworkTypes.filter(type => enabledFireworkTypes.has(type));
-                if (availableTypes.length > 0) {
-                    const type = random(availableTypes);
-                    const firework = new Firework(
-                        random(width),
-                        height,
-                        random(height * 0.2, height * 0.5),
-                        type
-                    );
-                    fireworks.push(firework);
-                }
-            }
-
-            for (let i = fireworks.length - 1; i >= 0; i--) {
-                fireworks[i].update();
-                fireworks[i].show();
-                if (fireworks[i].exploded) {
-                    fireworks.splice(i, 1);
-                }
-            }
-
-            for (let i = particles.length - 1; i >= 0; i--) {
-                particles[i].update();
-                particles[i].show();
-                if (particles[i].isDead()) {
-                    particles.splice(i, 1);
-                }
-            }
+        let then = 0;
+        function tick(now) {
+            const dt = min(0.05, (now - then) / 1000);
+            then = now;
+            T += dt;
+            for (const s of shells) s.t += dt;
+            shells = shells.filter(s => s.t < s.rise + max(0.8, s.def.life));
+            if ((wait -= dt * freq) <= 0) { wait = rnd(0.55, 1.5); if (shells.length < 9 * max(1, freq)) autoLaunch(); }
+            frame();
+            requestAnimationFrame(tick);
         }
 
-        function windowResized() {
-            resizeCanvas(windowWidth, windowHeight);
-            pixelDensity(1);
+        function resize() {
+            const w = innerWidth, h = innerHeight;
+            PX = max(2, round(min(h, w * 1.5) / 260));
+            W = Math.ceil(w / PX); H = Math.ceil(h / PX); U = min(H, W * 1.5);
+            for (const c of [canvas, sparkCanvas, skyCanvas]) { c.width = W; c.height = H; }
+            canvas.style.width = W * PX + 'px'; canvas.style.height = H * PX + 'px';
+            ctx.imageSmoothingEnabled = false;
+            image = sparkCtx.createImageData(W, H);
+            spark = new Uint32Array(image.data.buffer);
+            heat = new Uint8Array(W * H);
+            shells = [];
+
+            const sky = skyCanvas.getContext('2d'), night = ['#0c0b14', '#100f1a', '#141321', '#191728', '#1e1b30', '#231f38'];
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const v = y / H * (night.length - 1), i = floor(v);
+                sky.fillStyle = night[min(night.length - 1, i + (covered(x, y, v - i) ? 1 : 0))];
+                sky.fillRect(x, y, 1, 1);
+            }
+            stars = Array.from({ length: floor(W * H / 520) }, () => ({ x: floor(rnd(0, W)), y: floor(rnd(0, H)), shade: floor(rnd(1, 5)), hz: rnd(0.4, 1.1), ph: rnd(0, TAU), still: Math.random() < 0.6 }));
         }
+
+        // -------------------------------------------------------------- controls
+        const list = document.getElementById('types'), menu = document.getElementById('menu'), toggle = document.getElementById('menu-toggle');
+        for (const [type, def] of Object.entries(TYPES)) {
+            const label = document.createElement('label'), box = document.createElement('input');
+            label.className = 'type';
+            box.type = 'checkbox'; box.checked = true; box.dataset.type = type;
+            box.addEventListener('change', () => box.checked ? enabled.add(type) : enabled.delete(type));
+            label.append(box, def.name);
+            list.append(label);
+        }
+        const setAll = on => list.querySelectorAll('input').forEach(box => { if (box.checked !== on) box.click(); });
+        document.getElementById('select-all').onclick = () => setAll(true);
+        document.getElementById('deselect-all').onclick = () => setAll(false);
+        // Runs on input and once at load, since browsers may restore the slider on refresh.
+        const slider = document.getElementById('freq');
+        const setFreq = () => {
+            freq = +slider.value;
+            document.getElementById('freq-value').textContent = freq ? freq + 'x' : 'Off';
+        };
+        slider.oninput = setFreq;
+        setFreq();
+        const setMenu = open => {
+            menu.classList.toggle('closed', !open);
+            toggle.setAttribute('aria-expanded', open);
+        };
+        toggle.onclick = () => setMenu(menu.classList.contains('closed'));
+        setMenu(innerWidth > 700);
+
+        canvas.addEventListener('pointerdown', e => {
+            if (enabled.size && shells.length < 48) launch(pick([...enabled]), e.clientX / PX, min(e.clientY / PX, H * 0.85));
+        });
+        addEventListener('resize', resize);
+        resize();
+        requestAnimationFrame(now => { then = now; tick(now); });
     </script>
 <script defer src="/_vercel/insights/script.js"></script>
 </body>
