@@ -38841,7 +38841,7 @@ function promptText() {
     const next = elTrains(T).filter(t => t.tr === plat.tr && EL_STATIONS[t.next] === plat.s && !t.stopped).map(t => t.left);
     return `E: stairs down${next.length ? `   (next train in ${Math.ceil(Math.min(...next))}s)` : ''}`;
   }
-  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)   get out when slow' : `W/S gas & brake | A/D steer | V: camera | B: radio (hold: stations) | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out (when slow)`;
+  if (mode === 'drive') return TOUCH ? 'stick: gas, brake and steer (to the rim: floor it)' : `W/S gas & brake | A/D steer | V: camera | B: radio (hold: stations) | ${me?.ev ? `H: lights ${me.siren ? 'off' : '& siren'} | ` : ''}E: get out`;
   if (mode === 'taxi') return TOUCH ? 'drag: look around' : 'mouse: look around | V: camera | B: radio (hold: stations) | E: get out';
   if (mode === 'air') return airPrompt();
   { const ac = nearAircraft(); if (ac) return aircraftPrompt(ac); }
