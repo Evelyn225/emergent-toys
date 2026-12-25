@@ -719,7 +719,7 @@ function carArrest(k, dt) {
 
 // ---- every frame
 function stepCrime(dt) {
-  stepStoreCalls(); // (a break-in nobody's on camera for: store-cameras.js)
+  if (typeof stepStoreCalls === 'function') stepStoreCalls(); // (a break-in nobody's on camera for: store-cameras.js)
   for (const c of footCops) stepDown(c, dt); // (an officer a car's knocked down: up again in a few seconds)
   for (let k = reports.length - 1; k >= 0; k--) { // calls coming in
     const r = reports[k];
