@@ -94,14 +94,16 @@ test('in the car together there is one chase: the driver is wanted, the passenge
 }));
 
 test('whoever has the job goes: the others carry on with it, and the last one finishes it by themselves',()=>crew(['Ann','Bob','Cat'],async({A,B,C,go,enter})=>{
- await go();await enter(B);await enter(C);await until(A,()=>[...heist.crew.members.values()].every(m=>m.where==='in'));
+ await go();await enter(B);await enter(C);await A.evaluate(()=>{heist.crew.seq=50;});await until(A,()=>[...heist.crew.members.values()].every(m=>m.where==='in'));
  await B.evaluate(()=>{stand(0);scoreUse();});await until(B,()=>heist.haul>0);await until(C,()=>heist.spots[0].n===1);
  await A.evaluate(()=>netLeave());assert.ok(await A.evaluate(()=>!heist.crew&&heist.stage==='in'),'Ann is in there by herself now');
  await until(B,()=>heist.crew.members.size===2);await until(C,()=>heist.crew.members.size===2);
  const host=await B.evaluate(()=>heist.crew.host);assert.equal(host,await C.evaluate(()=>heist.crew.host));
  const t=await C.evaluate(()=>heist.t);await until(C,t=>heist.t>t+.5,t);assert.ok(await C.evaluate(()=>!!heist.crew),'still going');
- await C.evaluate(()=>{stand(1);scoreUse();});await until(B,()=>heist.spots[1].n===1);
- await C.evaluate(()=>netLeave());await until(B,()=>heist&&!heist.crew);assert.deepEqual(await B.evaluate(()=>[heist.haul,heist.stage,scoreIn()]),[180,'in',true]);
+ // the one who isn't refereeing takes something: the new referee's word for it gets through, numbered from the start again
+ const F=await B.evaluate(()=>heist.crew.host===net.selfId)?C:B,had=await F.evaluate(()=>{return heist.haul;});
+ await F.evaluate(()=>{stand(1);scoreUse();});await until(F,h=>heist.haul===h+160,had);await until(B,()=>heist.spots[1].n===1);await until(C,()=>heist.spots[1].n===1);
+ await C.evaluate(()=>netLeave());await until(B,()=>heist&&!heist.crew);assert.deepEqual(await B.evaluate(()=>[heist.haul,heist.stage,scoreIn()]),[F===B?340:180,'in',true]);
 }));
 
 test('what comes over the wire is checked: only the referee says what happened, nobody is paid more than there was',()=>crew(['Ann','Bob'],async({A,B,go})=>{

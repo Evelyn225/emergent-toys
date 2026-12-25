@@ -183,12 +183,12 @@ function netScoreHappened(ev, d) {
   if (ev === 'stall') { c.stalled = d.n; h.stall = NET_SCORE.stalls[d.n - 1]; if (mine) say(['"The time? It\'s... hang on. This watch. It was my father\'s watch."', '"The station? Left, then left, then you\'ve gone wrong."', '"My MOTHER? ...She\'s well, actually. Nobody asks."'][d.n - 1], 5); else say(`${by} has the night man talking.`, 3); }
   if (ev === 'fell') { const m = c.members.get(d.by); if (m) { m.where = 'fell'; m.haul = m.bag = 0; } if (!mine) say(`They've got ${by}, and the bag.`, 4); }
   if (ev === 'away') { h.stage = 'away'; scoreSpent(); scorePin(); c.emptyT = 0; const out = [...c.members.values()].reduce((n, m) => n + (m.id === net.selfId ? h.haul : m.haul), 0); if (!h.haul) say(out ? `Everybody's out, with ${fmt$(out)}. The drop's ${h.drop.name}.` : 'Everybody\'s out.', 5); }
-  if (ev === 'paid') { h.stage === 'in' && scorePin(); c.paid += d.haul; h.mineSoFar = (h.mineSoFar || 0) + d.cash; earn(d.cash); say(`${mine ? 'Your bag\'s' : `${by}'s bag is`} at the drop.${d.clean ? ' Not a sound all night: that\'s worth extra.' : ''} ${c.members.size} ways after Marlow, ${fmt$(d.cash)} is yours.`, 6); saveGame(); }
+  if (ev === 'paid') { h.stage === 'in' && scorePin(); c.paid += d.haul; h.mineSoFar = (h.mineSoFar || 0) + d.cash; earn(d.cash); say(`${mine ? 'Your bag\'s' : `${by}'s bag is`} at the drop.${d.clean ? ' Not a sound all night: that\'s worth extra.' : ''} ${c.members.size > 1 ? `${c.members.size} ways after Marlow` : 'After Marlow\'s share'}, ${fmt$(d.cash)} is yours.`, 6); saveGame(); }
   if (ev === 'over') netScoreOver(d);
 }
 function netScoreOver(d) {
   const h = heist, got = h.mineSoFar || 0, k = h.plan.k, next = score.done < SCORES.length && score.done === k; if (h.mine && !d.keep) scoreSpent();
-  let line = d.keep ? 'Everybody\'s out, with nothing. It\'ll keep.' : got ? `That's the job. ${fmt$(got)} each.` : 'Nothing got to the drop. Marlow will have heard.';
+  let line = d.keep ? 'Everybody\'s out, with nothing. It\'ll keep.' : got ? `That's the job. ${fmt$(got)}${h.crew.members.size > 1 ? ' each' : ''}.` : 'Nothing got to the drop. Marlow will have heard.';
   if (got) {
     score.took += got; noto.level = clamp(noto.level + (h.alarm ? 6 : 1), 0, 100); regularWarm('marlow', h.mine ? 2 : 1); hearOf('marlow');
     if (h.mine || next && !score.plan) { score.done++; line += scoreNote(next); if (!h.mine) line += ' Marlow knows you can do it now.'; } // (somebody else's job counts for you too, if it's the one you were up to)
@@ -208,7 +208,7 @@ function netScorePeerLeft(id) {
   net.scoreAsks?.delete(id); score.plan?.asked?.delete(id);
   const c = netScoreOn(), m = c?.members.get(id); if (!m) return;
   c.members.delete(id); if (c.members.size < 2) return netScoreAlone(`${m.name}'s gone. `);
-  if (c.host === id) { c.host = [...c.members.keys()].sort()[0]; c.nowT = netNow(); c.begun = true; c.lastT = netNow(); for (const o of c.members.values()) o.seen = netNow(); }
+  if (c.host === id) { c.host = [...c.members.keys()].sort()[0]; c.seq = c.heard = 0; c.nowT = netNow(); c.begun = true; c.lastT = netNow(); for (const o of c.members.values()) o.seen = netNow(); }
 }
 
 // ---- one chase, not two: get in with somebody off the crew and it's their car the police are after, so it's the
@@ -219,8 +219,10 @@ function netScoreHeat() {
   const c = heist.crew, id = netScoreDriver();
   if (id) {
     if (c.handed !== id) { c.handed = id; c.handT = -9; }
-    if (wanted.stars) { c.heat = wanted.stars; c.handT = netNow(); net.tx.send('scoreEv', { id: c.id, ev: 'heat', stars: wanted.stars }, id); clearWanted(); say(`It's ${netScoreName(id)}'s car they're after now. Hold on.`, 4); }
-    else if (netNow() - c.handT > 1.5) c.heat = netScoreStars(id); // (once they've had time to hear)
+    const theirs = netScoreStars(id);
+    if (!wanted.stars) c.heat = theirs;
+    else if (theirs >= wanted.stars) { c.heat = theirs; clearWanted(); say(`It's ${netScoreName(id)}'s car they're after now. Hold on.`, 4); } // (not till they are: somebody who's playing peaceful won't take it on)
+    else if (netNow() - c.handT > 1) { c.handT = netNow(); net.tx.send('scoreEv', { id: c.id, ev: 'heat', stars: wanted.stars }, id); }
   } else if (c.handed) {
     if (c.heat && !wanted.stars && !wanted.busted) { addWanted('accomplice', px, py, false); wanted.stars = Math.max(wanted.stars, c.heat); callUnits(); }
     c.handed = ''; c.heat = 0;
@@ -229,8 +231,8 @@ function netScoreHeat() {
 const scoreHot = () => wanted.stars || (heist.crew.handed ? heist.crew.heat : 0);
 function netScoreHeatFrom(d, from) {
   if (!Number.isInteger(d.stars) || d.stars < 1 || d.stars > MAX_STARS || !net.riders?.has(from) || mode !== 'drive' || net.peaceful) return;
-  if (d.stars > wanted.stars) { addWanted('getaway', px, py, false); wanted.stars = Math.max(wanted.stars, d.stars); callUnits(); }
-  say(`${netScoreName(from)}'s in, and so is the bag. Drive.`, 4);
+  if (d.stars <= wanted.stars) return;
+  addWanted('getaway', px, py, false); wanted.stars = Math.max(wanted.stars, d.stars); callUnits(); say(`${netScoreName(from)}'s in, and so is the bag. Drive.`, 4);
 }
 
 // ---- what comes over the wire, checked
@@ -239,6 +241,7 @@ function netScoreMessage(type, d, from, p, now) {
   if (!NET_SCORE_TYPES.includes(type)) return false;
   if (!d || typeof d !== 'object' || !netAllow(p.scoreBucket ||= {}, now, .04, 40)) return true;
   if (type === 'scoreAsk') {
+    if (!netAllow(p.scoreAskBucket ||= {}, now, 3, 4)) return true;
     const asks = net.scoreAsks ||= new Map();
     if (d.off) { if (asks.delete(from)) { say(`${p.name}'s called the job off.`, 4); scorePin(); } return true; }
     if (!Number.isInteger(d.k) || !SCORES[d.k] || !Number.isInteger(d.door) || doors[d.door]?.sh.word !== SCORES[d.k].word) return true;
@@ -299,6 +302,6 @@ function netScoreOverlay() {
 function netScoreText() { // (the line at the top left)
   const h = heist, out = [...h.crew.members.values()].filter(m => m.id !== net.selfId && m.haul > 0 && m.where === 'out').map(m => `${m.name} has ${fmt$(m.haul)}`);
   if (scoreIn()) return '';
-  const own = h.haul ? `${fmt$(h.haul)} to ${h.drop.name}${scoreHot() ? ' | lose them first' : ''}` : h.stage === 'away' ? `the drop's ${h.drop.name}` : h.fell ? 'they have your bag' : 'keep watch, or go in';
+  const own = h.haul ? `${fmt$(h.haul)} to ${h.drop.name}${scoreHot() ? ' | lose them first' : ''}` : h.stage === 'away' ? `the drop's ${h.drop.name}` : h.fell ? 'you\'re out of this one' : 'keep watch, or go in';
   return `MARLOW'S JOB: ${[own, ...out].join(' | ')}`;
 }

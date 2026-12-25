@@ -133,6 +133,12 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof. The floors between: owns `city/landings.js`
   (pure list) and `city/landings-render.js` (rooms `landing_<lobby>`, and the lift's buttons). A landing has
   `room.floorNo`, which `placeKey` and `netRoomKey` add to the building's; goods-ui.js's `panelOpen` / `panelKey` know `liftEl`.
+- **Marlow's jobs together (Claude):** owns `city/net-scores.js` (dom list, after net-lift.js); messages `scoreAsk`, `scoreMe`,
+  `scoreNow`, `scoreEv`; protocol 15. `scores.js` holds the rules for one or several: `scoreReferee` decides (guard, noise, clock,
+  what comes loose), `scoreEvent` is what you see of it. In a crew only the host (`heist.crew.host`) runs the referee; each player's
+  bag belongs to their own game. `heist.mine` is false on somebody else's job. A new spot or rule goes in scores.js and works for both.
+- **Cars left outside:** stepTraffic's left-behind sweep measures from the shop's door while you're indoors, not from `px, py`
+  (the room's own coordinates). Anything else in traffic.js that asks how far off you are needs the same.
 - **Shared lifts (Claude):** owns `city/net-lift.js` (dom list, after net-teleport.js). A lobby's car comes from `lobbyLift`, which in
   multiplayer hands out the building's; anything that sends a car somewhere calls `liftPress`, not `liftSend`. Hooks: net.js's
   `lift` message, `drawPeers` / `netOverlay` (`liftAcross`: somebody the other side of the open doors), join and leave
