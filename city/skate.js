@@ -242,9 +242,9 @@ function skateCam(dt) {
     SK.look=look*Math.exp(-dt*2.5);
   }
   if(fresh){SK.camFollowTravel=!!(SK.transition||SK.airRoute);SK.camTravelYaw=a;}
-  if(SK.transition||SK.mongo&&SK.v>.025)SK.camFollowTravel=true;
+  if(SK.transition||(SK.mongo||SK.pushFakie)&&SK.v>.025)SK.camFollowTravel=true;
   if(SK.camFollowTravel&&SK.v>.025)SK.camTravelYaw=SK.dir;
-  if(!air&&!SK.transition&&SK.v<.025)SK.camFollowTravel=false;
+  if(!air&&!SK.transition&&!SK.pushFakie&&SK.v<.025)SK.camFollowTravel=false;
   const riding=SK.camFollowTravel?(SK.camTravelYaw??a):a;
   const follow=SK.bail>0?SK.bailAt[2]:SK.pivot?a:air?(SK.v>.025?SK.dir:SK.camTravelYaw??SK.camBase??SK.dir):riding;
   if(fresh||SK.camBase==null)SK.camBase=follow;

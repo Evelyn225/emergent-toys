@@ -57,7 +57,8 @@ function netRoomKey(m = mode, r = room) {
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
     return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
-  if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
+  // (the lobby you booked in at is kept without its kind; one that came with a teleport has it: the same room, so the same key)
+  if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby.kind ? r.lobby : r.netLobby ??= { ...r.lobby, kind: ROOM_FOR[r.lobby.word] || 'hotel' });
   if(r.netDoorSite)return r.netDoorSite;
   if (r.ret && typeof doors !== 'undefined') {
     const nearDoor = doors.filter(d => Math.hypot(rel(d.x-r.ret[0]),rel(d.y-r.ret[1])) < 1).sort((a,b)=>Math.hypot(rel(a.x-r.ret[0]),rel(a.y-r.ret[1]))-Math.hypot(rel(b.x-r.ret[0]),rel(b.y-r.ret[1])))[0];

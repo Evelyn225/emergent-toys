@@ -35,23 +35,40 @@ function wantedHud() {
 
 // ---- busted: pay the fine, or go to jail
 let bustedEl = null, finePaid = 0;
+// They've got you: you stop dead, whatever you were carrying on with. (In multiplayer the world runs on behind this
+// screen, so a board would roll on and a jump would carry you.)
+function stopForArrest() {
+  if (skatingNow()) { skateDismount(); fx.skating = false; }
+  body.mx = body.my = 0; body.hop = 1;
+  net.sendT = 0; // (and the others hear about it straight away)
+}
+const canPayFine = () => money >= fineFor(wanted.stars) && !wanted.killed; // (there's no fine for a killing)
+const bustedHint = () => `${wanted.killed ? 'There\'s no fine for this. ' : canPayFine() ? '' : "You can't cover the fine. "}1 / 2 choose`;
+// money came in or went while the screen's up (another player's gift: net.js)
+function refreshBusted() {
+  if (!bustedEl || bustedEl.style.display !== 'flex') return;
+  bustedEl.querySelector('[data-fine]').disabled = !canPayFine();
+  bustedEl.querySelector('.hint').textContent = bustedHint();
+}
 function openBusted() {
   wanted.busted=true;
   if(body.seat)standUp();
   if(devOpen())closeDev();
   releaseHeldMouse();
   if (bustedEl && bustedEl.style.display === 'flex') return;
+  stopForArrest();
+  for (const el of openPanels()) hidePanel(el); // (a shop's menu would still be up, and working, once you're in the cell)
   const deliveryFailed=failCourier();
   if(climbing)finishCourierClimb('bottom');
   if(deliveryFailed){say('Delivery failed: you were arrested.',5);saveGame();}
   if (actx) tickSirens(mode === 'room'); // the sirens cut out (they'd hang on one note while this is up)
   bustedEl = bustedEl || panel('busted');
-  const f = fineFor(wanted.stars), can = money >= f && !wanted.killed; // (there's no fine for a killing)
+  const f = fineFor(wanted.stars);
   showPanel(bustedEl, `<h1>Busted</h1><p class="sub">${wanted.crime || 'trouble'} &middot; ${'*'.repeat(wanted.stars)}</p>
     ${deliveryFailed?'<p>Your courier delivery failed. The parcel has been confiscated.</p>':''}
-    <button class="item" data-fine ${can ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
+    <button class="item" data-fine ${canPayFine() ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
     <button class="item" data-jail><span class="k">2</span><span>Go to jail</span><span class="lead"></span><span class="v">${JAIL_T}s, lose what you carry</span></button>
-    <p class="hint">${wanted.killed ? 'There\'s no fine for this. ' : can ? '' : "You can't cover the fine. "}1 / 2 choose</p>`);
+    <p class="hint">${bustedHint()}</p>`);
   bustedEl.onclick = e => { if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
 }
 function bustedKey(e) { // nothing else while they've got you: not even Esc

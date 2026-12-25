@@ -103,7 +103,7 @@ function netTeleportMessage(type,d,from,p,now){
   if(d.op==='request'){
     if(!['to','here'].includes(d.dir)||!netAllow(p.teleportBucket||={},now,5,2))return true;
     netTeleports.set(d.id,{peer:from,dir:d.dir,incoming:true,until:now+30});
-    netLog(`${p.name} ${d.dir==='to'?'wants to teleport to you':'asks you to teleport to them'}. Hold Tab to accept or decline.`);netPlayersShow();return true;
+    netLog(`${p.name} ${d.dir==='to'?'wants to teleport to you':'asks you to teleport to them'}. Press Tab to accept or decline.`);netPlayersShow();return true;
   }
   const r=netTeleports.get(d.id);if(!r||r.peer!==from||r.until<now)return true;
   if(d.op==='decline'){netTeleports.delete(d.id);netLog(`${p.name} declined the teleport request.`);}
