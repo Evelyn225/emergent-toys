@@ -7336,9 +7336,11 @@ function stepTraffic(dt, t, everywhere = false) {
     // lane it's waiting on. Once on the arc, it stops where it is)
     const turnR = (c.nh[0] !== c.hx || c.nh[1] !== c.hy) && Math.sign(c.hx * c.nh[1] - c.hy * c.nh[0]) > 0 ? TURN_R.right : TURN_R.left;
     const holdTurn = () => c.left < turnR ? 0 : c.left - turnR - 0.02;
-    if (!c.pursuit && c.left < turnR + 0.6 && (c.nh[0] !== c.hx || c.nh[1] !== c.hy)) {
+    // (and short of the junction, it waits at the line, not just over it; once round the arc it's committed, and only
+    // the queue in the new lane holds it)
+    if (!c.pursuit && c.left >= turnR && c.left < turnR + 0.6 && (c.nh[0] !== c.hx || c.nh[1] !== c.hy)) {
       const lx = c.x + c.hx * c.left + c.nh[0] * 0.3, ly = c.y + c.hy * c.left + c.nh[1] * 0.3;
-      if (c.near.some(o => o !== c && (([ox, oy]) => Math.hypot(rel(ox - lx), rel(oy - ly)))(queuePoint(o)) < 0.45)) room_ = Math.min(room_, holdTurn());
+      if (c.near.some(o => o !== c && (([ox, oy]) => Math.hypot(rel(ox - lx), rel(oy - ly)))(queuePoint(o)) < 0.45)) room_ = Math.min(room_, line > 0.05 ? line - 0.25 : holdTurn());
     }
     // left turn: yield to oncoming traffic that's moving and near
     if (!c.pursuit && c.left < 2 && c.nh[0] === -c.hy && c.nh[1] === c.hx &&
