@@ -141,6 +141,7 @@ function promptText() {
   if (houseDoorBusy()) return '';
   const homeDoor = houseDoorPrompt(); if (homeDoor) return homeDoor; // (house-door.js)
   const emergency=emergencyPrompt();if(emergency)return emergency;
+  const watch = netScorePrompt(); if (watch) return watch; // (keeping watch on one of Marlow's jobs: net-scores.js)
   if(bernieNear(BERNIE_FACING))return berniePrompt(); // (lodgings-ui.js)
   {const r=regularNear(BERNIE_FACING);if(r)return regularPrompt(r);} // (regulars-ui.js)
   const focused=focusedInteractionPrompt();if(focused)return focused;

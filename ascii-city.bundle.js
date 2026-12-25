@@ -7385,8 +7385,9 @@ function stepTraffic(dt, t, everywhere = false) {
   if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
   if (typeof stepTrafficSlips === 'function') stepTrafficSlips(dt); // (a car on black ice or oil losing it: traffic-slips.js)
   stepPeople(dt, t, everywhere);
+  const street_ = mode !== 'room' ? [px, py] : room?.ret || room?.lobby?.ret; // (indoors px and py are the room's own: from the door, then, or a car left outside a shop is miles off)
   for (let k = cars.length - 1; k >= 0; k--) { // left behind: back into the traffic, mended; a wreck's towed away
-    const c = cars[k], d = Math.hypot(rel(c.x - px), rel(c.y - py));
+    const c = cars[k], d = street_ ? Math.hypot(rel(c.x - street_[0]), rel(c.y - street_[1])) : 0;
     if(c.bay||c.emergencyShift||c.incidentGhost||c.incidentCrew||fireActive(c.fireIncident))continue;
     if (c.ev && c.mine && !c.player && c.parked && d > goneAt(45)) { returnStolenEv(c, k); continue; } // (a stolen ambulance, fire engine or police car: home to its station)
     if (c.stranded != null && c.parked && !c.loose && !playerCar(c) && T - c.stranded > 3 && !c.wrecked && c.fireT == null && !c.bail && (c.dmg || 0) < DMG_BAD) {
@@ -18558,6 +18559,8 @@ function oddLoad(d) {
 // Everything you take makes a noise and the noise only dies down while you're still. Somebody walks past with a torch now and
 // then, and moving or working while they do is the loudest thing of all. Fill the meter and the alarm goes. You can carry
 // so much, and you can stop whenever you like: it isn't yours until it's at the drop, with nobody behind you.
+// With friends about you can bring them along: net-scores.js. The same rules run for one or for several (scoreReferee), and
+// what they decide comes back as things that happened (scoreEvent), to you or to all of you.
 // (Breaking in on your own, and the museum and the Grand Hotel, are as they were: crime-ui.js, museum.js, grand-hotel.js.)
 const SCORES = [
   { id: 'jeweler', word: 'JEWELER', title: 'The jeweler', from: 21, to: 5, cap: 5, news: 'burglary', pitch: '"A jeweler. Four cases and a safe, and a lock my nephew could open. We\'ll start there."',
@@ -18577,7 +18580,8 @@ const SCORE_HELP = {
 const SCORE_CUT = .3, SCORE_CLEAN = .15, SCORE_CLOCK = 170, SCORE_REST = 2; // (his share; extra for no alarm; seconds until the night man's back; days before the next one)
 const SCORE_NOISE = { walk: 1.6, run: 8, still: 3.6, lit: 34, felt: .68, max: 100 };
 const score = { done: 0, day: -99, took: 0, plan: null }; // plan: { k, door, help: {} }: the one that's on
-let heist = null; // under way: { S, plan, stage: 'in' | 'away', haul, bag, cap, noise, spots, t, work, sweep, lit, alarm, drop }
+const SCORE_WALK = .13, SCORE_LIT = 2.6; // (how fast the night man goes by, cells a second; how long his light's in the window)
+let heist = null; // under way: { S, plan, mine (it's your plan with Marlow), crew (net-scores.js; null on your own), stage: 'in' | 'away', haul, bag, cap, noise, spots, t, work, next, warn, lit, alarm, drop }
 const scoreDoorOf = plan => doors[plan.door];
 // which one he's got in mind. Once you've done all three they come round again, for less
 function scoreOffer() {
@@ -18597,30 +18601,41 @@ function scorePin() {
   const q = scoreTarget(); mapWaypoint = q ? { id: 'score', name: q.what, x: q.x, y: q.y } : null; MAP_NAV.path = null; MAP_NAV.routeFrom = null; MAP_NAV.next = 0;
 }
 function scoreTarget() {
-  if (heist?.stage === 'away') return { x: heist.drop.x, y: heist.drop.y, what: 'The drop' };
-  if (!score.plan || heist) return null;
-  const d = scoreDoorOf(score.plan); return { x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), what: `${SCORES[score.plan.k].title} (Marlow's job)` };
+  if (heist && (heist.stage === 'away' || heist.crew && heist.haul && !scoreIn())) return { x: heist.drop.x, y: heist.drop.y, what: 'The drop' };
+  if (heist) return null;
+  const ask = !score.plan && net.on ? netScoreAsked() : null, plan = score.plan || ask; if (!plan) return null;
+  const d = scoreDoorOf(plan); return { x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), what: `${SCORES[plan.k].title} (${ask ? `${ask.name}'s` : 'Marlow\'s'} job)` };
 }
 const scoreHour = S => S.from < S.to ? tod >= S.from && tod < S.to : tod >= S.from || tod < S.to;
 // at the door of the place, on foot: the plan's door, or null
-function scoreDoorNear() { if (mode !== 'walk' || !score.plan || heist) return null; const d = scoreDoorOf(score.plan); return near(d.x, d.y, px, py) < .3 && lookHit && lookHit.d < .4 && SHOP[idx(lookHit.mx, lookHit.my)] === d.sh ? d : null; }
+function scoreDoorNear(plan = heist ? null : score.plan) { if (mode !== 'walk' || !plan) return null; const d = scoreDoorOf(plan); return near(d.x, d.y, px, py) < .3 && lookHit && lookHit.d < .4 && SHOP[idx(lookHit.mx, lookHit.my)] === d.sh ? d : null; }
 function scoreDoorPrompt() {
-  const d = scoreDoorNear(); if (!d) return '';
-  const S = SCORES[score.plan.k]; return wanted.stars ? 'Not with the police about.' : scoreHour(S) && !openAt(d.sh, tod) ? 'E: in, with Marlow\'s key' : `Marlow's job: come back after ${clock12(S.from)}`;
+  if (heist?.crew) return netScoreDoorPrompt();
+  const d = scoreDoorNear(); if (!d) return netScoreWaiting();
+  const S = SCORES[score.plan.k]; return wanted.stars ? 'Not with the police about.' : scoreHour(S) && !openAt(d.sh, tod) ? 'E: in, with Marlow\'s key' + (net.on ? netScoreWho() : '') : `Marlow's job: come back after ${clock12(S.from)}`;
 }
-function startScore() {
-  const d = scoreDoorNear(); if (!d) return false;
-  const p = score.plan, S = SCORES[p.k]; if (wanted.stars || !scoreHour(S) || openAt(d.sh, tod)) return say(scoreDoorPrompt(), 3), true;
-  const ret = [worldCoord(d.x - d.nx), worldCoord(d.y - d.ny), Math.atan2(d.ny, d.nx)], cell = [Math.floor(worldCoord(d.x + d.nx)), Math.floor(worldCoord(d.y + d.ny))];
-  if (p.help.car) { const l = laneNear(...ret), c = addCar({ x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: GRAY, type: 'sports', getaway: true, mine: true }); parkCar(c); p.car = c; }
+const scoreClear = () => wanted.stars ? 'Not with them behind you. Lose them first.' : '';
+const scoreFront = d => [worldCoord(d.x - d.nx), worldCoord(d.y - d.ny), Math.atan2(d.ny, d.nx)];
+function newHeist(p, mine = true) {
+  const S = SCORES[p.k], d = scoreDoorOf(p);
+  return { S, plan: p, mine, crew: null, stage: 'in', haul: 0, bag: 0, cap: S.cap + (p.help.bag ? 2 : 0), noise: 0, t: 0, work: null, next: 11, warn: 0, lit: 0, pass: 0, gone: 99, heard: false, alarm: false, x: px, y: py, drop: scoreDrop(...scoreFront(d)),
+    spots: S.spots.map(([name, x, y, z, val, noise, secs, n], k) => ({ k, name, x, y, z, val, noise, secs, n, of: n, p: 0 })) };
+}
+function enterScore(p) { // through the door, into the dark
+  const S = SCORES[p.k], d = scoreDoorOf(p), ret = scoreFront(d), cell = [Math.floor(worldCoord(d.x + d.nx)), Math.floor(worldCoord(d.y + d.ny))];
   enterRoom(ROOM_FOR[S.word], { ...d.sh, cell, district: districtAt(...cell), ret, line: '', burgled: true, camera: !p.help.camera, light: .3, loot: 9, score: true }, [0, 0, -Math.PI / 2]);
   px = room.W / 2; py = room.H - 1.6; room.props = room.props.filter(q => !q.fig || q.still && !q.cutout);
-  heist = { S, plan: p, stage: 'in', haul: 0, bag: 0, cap: S.cap + (p.help.bag ? 2 : 0), noise: 0, t: 0, work: null, next: 11, lit: 0, warn: 0, alarm: false, x: px, y: py,
-    spots: S.spots.map(([name, x, y, z, val, noise, secs, n]) => ({ name, x, y, z, val, noise, secs, n, of: n })) };
+}
+function startScore() {
+  if (heist?.crew) return netScoreEnter();
+  const d = scoreDoorNear(); if (!d) return false;
+  const p = score.plan, S = SCORES[p.k]; if (wanted.stars || !scoreHour(S) || openAt(d.sh, tod)) return say(scoreDoorPrompt(), 3), true;
+  if (p.help.car) { const at = scoreFront(d), l = laneNear(...at), c = addCar({ x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: GRAY, type: 'sports', getaway: true, mine: true }); parkCar(c); p.car = c; }
+  enterScore(p); heist = newHeist(p); if (net.on) netScoreStart();
   if (mapWaypoint?.id === 'score') scorePin();
   say(`The key turns. It's dark, and it's all still here. Out before the night man's back: ${Math.round(SCORE_CLOCK / 60 * 2) / 2} minutes or so.`, 5); return true;
 }
-const scoreIn = () => mode === 'room' && heist?.stage === 'in' && room.score;
+const scoreIn = () => mode === 'room' && heist?.stage === 'in' && !!room.score;
 const scoreSpot = () => { let best = null, bd = 1.25; for (const s of heist.spots) { const d = Math.hypot(s.x - px, s.y - py); if (s.n && d < bd) { bd = d; best = s; } } return best; };
 function scorePrompt() { // (crime-ui.js crimePrompt: instead of the usual burglar's)
   const h = heist, s = scoreSpot(), due = h.alarm && policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : h.alarm ? 'ALARM! Get out!   ' : '';
@@ -18628,77 +18643,106 @@ function scorePrompt() { // (crime-ui.js crimePrompt: instead of the usual burgl
   return due + (s ? h.bag >= h.cap ? 'The bag\'s full.   ' : `E: ${s.name}${h.plan.help.plan ? ` (${fmt$(s.val).replace('.00', '')})` : ''}   ` : '') + (nearExit() ? 'E: out, with what you\'ve got' : s ? '' : 'Quietly.');
 }
 function scoreUse() { // E in there. -> true if it was ours
-  if (!scoreIn()) return false;
+  if (!scoreIn()) return heist?.crew ? netScoreUse() : false;
   const h = heist, s = scoreSpot();
   if (h.work) { h.work = null; return true; }
   if (nearExit() && !(s && Math.hypot(s.x - px, s.y - py) < .7)) { leaveRoom(); return true; } // (stepScore sees you're out)
   if (!s) return true;
   if (h.bag >= h.cap) { say('It won\'t go in. The bag\'s full.', 2); return true; }
-  h.work = { s, t: 0, x: px, y: py }; return true;
+  h.work = { s, x: px, y: py }; if (h.crew) netScoreWorked(); return true;
 }
-function scoreAlarm(why) {
-  const h = heist; if (h.alarm) return; h.alarm = true; h.noise = SCORE_NOISE.max; raiseAlarm(h.S.news === 'bankjob');
-  say(why + ' ALARM. Take what you\'ve got and go.', 4);
-}
-function stepScoreIn(dt) {
-  const h = heist, felt = h.plan.help.felt ? SCORE_NOISE.felt : 1; h.t += dt;
-  const v = Math.hypot(px - h.x, py - h.y) / Math.max(dt, 1e-3), moving = v > .15; h.x = px; h.y = py;
+// your own feet and hands in there this frame: { s: what you're working on, rate: the noise you make walking, moving }
+function scoreMine(dt) {
+  const h = heist, v = Math.hypot(px - h.x, py - h.y) / Math.max(dt, 1e-3), moving = v > .15; h.x = px; h.y = py;
   if (h.work && (Math.hypot(px - h.work.x, py - h.work.y) > .35)) h.work = null;
-  // the guard going by: footsteps, then the light
-  h.next -= dt;
-  if (!h.lit && !h.warn && h.next <= 0) { h.warn = h.plan.help.plan ? 3 : 1.9; say('Footsteps outside...', h.warn); if (actx) for (let k = 0; k < 4; k++) burst(actx.currentTime + k * .42, .05, [filt('lowpass', 320)], .16); }
-  else if (h.warn) { if ((h.warn -= dt) <= 0) { h.warn = 0; h.lit = 2.6; h.heard = false; } }
-  else if (h.lit) {
-    if ((moving || h.work) && !h.heard && h.lit < 2.3) { h.heard = true; h.noise += SCORE_NOISE.lit * felt; say(h.noise >= SCORE_NOISE.max ? 'The light swings back.' : 'The light stops. Then it moves on.', 2); h.work = null; }
-    if ((h.lit -= dt) <= 0) { h.lit = 0; h.next = 12 + hash(Math.floor(h.t), 5, 919) * 12; }
+  return { s: h.work?.s || null, moving, rate: moving && body.crouch < .5 ? (v > 2.05 ? SCORE_NOISE.run : SCORE_NOISE.walk) * (1 + h.bag * .08) : 0 };
+}
+// the guard, the noise, the clock and what comes loose, for everybody who's in there. tell(what, about): it happened
+function scoreReferee(dt, who, tell, grace = .3) {
+  const h = heist, felt = h.plan.help.felt ? SCORE_NOISE.felt : 1, loud = () => who.filter(w => w.moving || w.s); h.t += dt;
+  // the guard going by: footsteps, then the light. (Not while somebody's got him talking)
+  h.gone += dt;
+  if (h.stall > 0 && !h.lit) h.stall -= dt;
+  else {
+    h.next -= dt;
+    if (!h.lit && !h.warn && h.next <= 0) { h.warn = h.plan.help.plan ? 3 : 1.9; tell('steps', {}); }
+    else if (h.warn) { if ((h.warn -= dt) <= 0) { h.warn = 0; h.lit = SCORE_LIT; h.heard = false; } }
+    else if (h.lit) {
+      if (!h.heard && h.lit < SCORE_LIT - grace && loud().length) { const ids = loud().map(w => w.id); h.heard = true; h.noise += SCORE_NOISE.lit * felt; for (const w of who) if (ids.includes(w.id)) w.s = null; tell('heard', { ids, back: h.noise >= SCORE_NOISE.max }); }
+      if ((h.lit -= dt) <= 0) { h.lit = 0; h.gone = 0; h.pass++; h.next = 12 + hash(Math.floor(h.t), 5, 919) * 12; }
+    }
   }
   if (h.alarm) h.noise = SCORE_NOISE.max;
   else {
-    if (h.work) h.noise += h.work.s.noise / h.work.s.secs * felt * dt; else if (moving && body.crouch < .5) h.noise += (v > 2.05 ? SCORE_NOISE.run : SCORE_NOISE.walk) * (1 + h.bag * .08) * felt * dt; else if (!moving) h.noise = Math.max(0, h.noise - SCORE_NOISE.still * dt);
-    if (h.noise >= SCORE_NOISE.max) scoreAlarm('Something, somewhere, was loud enough.');
-    else if (h.t > SCORE_CLOCK) scoreAlarm('A key in the front door. "...hello?"');
+    let made = 0; for (const w of who) made += w.s ? w.s.noise / w.s.secs : w.rate;
+    if (made || loud().length) h.noise += made * felt * dt; else h.noise = Math.max(0, h.noise - SCORE_NOISE.still * dt);
+    if (h.noise >= SCORE_NOISE.max) tell('alarm', { why: 0 }); else if (h.t > SCORE_CLOCK) tell('alarm', { why: 1 });
   }
-  if (h.work && (h.work.t += dt) >= h.work.s.secs) {
-    const s = h.work.s; h.work = null; s.n--; h.bag++; h.haul += s.val; if (actx) sfxUse('click');
-    say(`${s.name[0].toUpperCase() + s.name.slice(1)}: ${fmt$(s.val)}.${s.n ? ' There\'s more.' : ' That\'s the last of it.'}${h.bag >= h.cap ? ' The bag\'s full.' : ''}`, 2.5);
+  for (const s of h.spots) { // (two of you at the same thing: twice as fast, and the same noise for it in the end)
+    const on = who.filter(w => w.s === s); if (!on.length || !s.n) { s.p = 0; continue; }
+    if ((s.p += dt * on.length) >= s.secs) { s.p = 0; for (const w of on) w.s = null; tell('took', { to: on[0].id, k: s.k, n: s.n - 1 }); }
+  }
+}
+const SCORE_ALARMS = ['Something, somewhere, was loud enough.', 'A key in the front door. "...hello?"'];
+function scoreEvent(what, d) {
+  const h = heist, inside = scoreIn();
+  if (what === 'steps' && inside) { say('Footsteps outside...', h.plan.help.plan ? 3 : 1.9); if (actx) for (let k = 0; k < 4; k++) burst(actx.currentTime + k * .42, .05, [filt('lowpass', 320)], .16); }
+  if (what === 'heard' && inside) { say(d.back ? 'The light swings back.' : 'The light stops. Then it moves on.', 2); if (!h.crew || d.ids.includes(net.selfId)) h.work = null; }
+  if (what === 'alarm' && !h.alarm) {
+    h.alarm = true; h.noise = SCORE_NOISE.max; if (inside) raiseAlarm(h.S.news === 'bankjob');
+    say(SCORE_ALARMS[d.why] + (inside || !h.crew ? ' ALARM. Take what you\'ve got and go.' : ' ALARM. Get them out of there.'), 4);
+  }
+  if (what === 'took') {
+    const s = h.spots[d.k], name = s.name[0].toUpperCase() + s.name.slice(1), me_ = !h.crew || d.to === net.selfId; s.n = d.n; s.p = 0; if (h.work?.s === s) h.work = null;
+    if (me_) { h.bag++; h.haul += s.val; if (actx) sfxUse('click'); }
+    if (me_ || inside) say(`${me_ ? '' : `${netScoreName(d.to)} has it. `}${name}: ${fmt$(s.val)}.${s.n ? ' There\'s more.' : ' That\'s the last of it.'}${me_ && h.bag >= h.cap ? ' The bag\'s full.' : ''}`, 2.5);
   }
 }
 function scoreDrop(x, y) {
   const list = doors.filter(d => d.sh.word === 'STORAGE' && (q => q > 16 && q < 60)(near(d.x, d.y, x, y))), d = (list.length ? list : doors.filter(d => d.sh.word === 'STORAGE')).sort((p, q) => Math.abs(near(p.x, p.y, x, y) - 28) - Math.abs(near(q.x, q.y, x, y) - 28))[0];
   return { x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), name: `the storage unit on ${streetBy(d.x, d.y)}` };
 }
+const scoreSpent = () => { if (heist.mine) { score.plan = null; score.day = dayNum; } }; // (that job's been done, or tried)
+const scoreCarBack = h => { const c = h.plan.car; if (c) { c.getaway = false; if (c !== me) c.mine = false; h.plan.car = null; } };
+// the bag, in a car that hits something: some of it goes out of the window
+function scoreSpill(dt) {
+  const h = heist; if (!(mode === 'drive' || mode === 'ride') || !me || !h.haul) { h.v0 = 0; return; }
+  const v = Math.abs(me.v), lost = (h.v0 || 0) - v; h.v0 = v;
+  if (lost > (mode === 'ride' ? .9 : .5) && lost / Math.max(dt, 1e-3) > 8) { const n = Math.min(h.haul, Math.round(h.haul * clamp(lost * .035, .02, .08) / 5) * 5); if (n) { h.haul -= n; say(`The bag splits. ${fmt$(n)} goes out of the window.`, 3); } }
+}
+const scoreAtDrop = () => { const d = near(px, py, heist.drop.x, heist.drop.y); return mode === 'walk' && d < .35 || (mode === 'drive' || mode === 'ride') && !!me && d < .8 && Math.abs(me.v) < STOP_V; };
+const scoreShare = (haul, clean, heads = 1) => Math.round((haul + clean) * (1 - SCORE_CUT) / heads / 5) * 5; // (what each of you gets of a bag, after Marlow)
+const scoreNote = first => first && score.done === SCORES.length ? ' There\'s a note in the unit: "THAT WAS THE ONE. I\'M DONE. - M." Underneath: "COME BY THURSDAY."' : '';
 function stepScores(dt) {
   if (!heist || dream) return;
-  const h = heist;
+  const h = heist; if (h.crew) return netScoreStep(dt);
   if (h.stage === 'in') {
-    if (scoreIn()) return stepScoreIn(dt);
+    if (scoreIn()) return scoreReferee(dt, [scoreMine(dt)], scoreEvent);
     if (mode !== 'walk') return; // (still on the way out)
-    if (!h.haul) { heist = null; scorePin(); if (h.plan.car) { h.plan.car.getaway = false; h.plan.car.mine = false; h.plan.car = null; } if (h.alarm) { score.plan = null; score.day = dayNum; scorePin(); } return say(h.alarm ? 'Out, with nothing. Marlow will have heard.' : 'Out, with nothing. It\'ll keep.', 4); }
-    h.stage = 'away'; h.drop = scoreDrop(px, py); h.v0 = 0; scorePin(); score.plan = null; score.day = dayNum;
+    if (!h.haul) { scoreCarBack(h); if (h.alarm) scoreSpent(); heist = null; scorePin(); return say(h.alarm ? 'Out, with nothing. Marlow will have heard.' : 'Out, with nothing. It\'ll keep.', 4); }
+    h.stage = 'away'; h.v0 = 0; scoreSpent(); scorePin();
     newsEvent(h.S.news, px, py, { anon: true });
     return say(`${fmt$(h.haul)} in the bag. ${h.alarm ? 'Lose them, then get it' : 'Nobody\'s noticed. Get it'} to ${h.drop.name}.`, 6);
   }
-  if (mode === 'drive' && me) { const v = Math.abs(me.v), lost = h.v0 - v; h.v0 = v;
-    if (lost > .5 && lost / Math.max(dt, 1e-3) > 8) { const n = Math.min(h.haul, Math.round(h.haul * clamp(lost * .035, .02, .08) / 5) * 5); if (n) { h.haul -= n; say(`The bag splits. ${fmt$(n)} goes out of the window.`, 3); } } } else h.v0 = 0;
-  const d = near(px, py, h.drop.x, h.drop.y);
-  if (!(mode === 'walk' && d < .35 || mode === 'drive' && d < .8 && Math.abs(me.v) < STOP_V)) return;
-  if (wanted.stars) { if (T - (h.told ?? -9) > 6) { h.told = T; say('Not with them behind you. Lose them first.', 3); } return; }
-  const clean = h.alarm ? 0 : Math.round(h.haul * SCORE_CLEAN), mine = Math.round((h.haul + clean) * (1 - SCORE_CUT) / 5) * 5, first = score.done < SCORES.length; heist = null; scorePin();
+  scoreSpill(dt); if (!scoreAtDrop()) return;
+  if (wanted.stars) { if (T - (h.told ?? -9) > 6) { h.told = T; say(scoreClear(), 3); } return; }
+  const clean = h.alarm ? 0 : Math.round(h.haul * SCORE_CLEAN), mine = scoreShare(h.haul, clean), first = score.done < SCORES.length; scoreCarBack(h); heist = null; scorePin();
   earn(mine); score.done++; score.took += mine; regularWarm('marlow', 2); noto.level = clamp(noto.level + (h.alarm ? 6 : 1), 0, 100);
-  if (h.plan.car) { h.plan.car.getaway = false; if (h.plan.car !== me) h.plan.car.mine = false; }
-  say(`${clean ? 'Not a sound, all night: that\'s worth extra. ' : ''}After Marlow's share, ${fmt$(mine)} is yours.${first && score.done === SCORES.length ? ' There\'s a note in the unit: "THAT WAS THE ONE. I\'M DONE. - M." Underneath: "COME BY THURSDAY."' : ''}`, 8); saveGame();
+  say(`${clean ? 'Not a sound, all night: that\'s worth extra. ' : ''}After Marlow's share, ${fmt$(mine)} is yours.${scoreNote(first)}`, 8); saveGame();
 }
 // arrested, or out cold: the bag's gone, and that's that job
-function failScore() { if (!heist) return false; const c = heist.plan.car; if (c) { c.getaway = false; c.mine = c === me; } const had = heist.haul > 0; heist = null; score.plan = null; score.day = dayNum; scorePin(); return had; }
+function failScore() { if (!heist) return false; if (heist.crew) return netScoreFail(); const had = heist.haul > 0; scoreSpent(); scoreCarBack(heist); heist = null; scorePin(); return had; }
 function marlowText() {
   if (!heist) return score.plan ? `MARLOW'S JOB: ${SCORES[score.plan.k].title.toLowerCase()}, after ${clock12(SCORES[score.plan.k].from)}` : '';
+  if (heist.crew) return netScoreText();
   return heist.stage === 'away' ? `MARLOW'S JOB: ${fmt$(heist.haul)} to ${heist.drop.name}${wanted.stars ? ' | lose them first' : ''}` : '';
 }
 // ---- the screen: the noise, the bag and the clock, over the room; a mark over whatever's still there to take
 function scoreOverlay() {
+  if (heist?.crew && !scoreIn()) return netScoreOverlay();
   if (!scoreIn() || panelOpen()) return;
   const h = heist, fs = clamp(Math.round(cv.height / 42), 13, 26), n = 24, q = clamp(h.noise / SCORE_NOISE.max, 0, 1), left = Math.max(0, SCORE_CLOCK - h.t);
-  if (h.lit) scoreTorch(1 - h.lit / 2.6);
+  if (h.lit) scoreTorch(1 - h.lit / SCORE_LIT);
   g.save(); g.textBaseline = 'top'; g.font = `bold ${fs}px monospace`;
   for (const s of h.spots) {
     if (!s.n) continue; const at = netProject(s.x - px, s.y - py, s.z + .12); if (!at) continue;
@@ -18710,8 +18754,9 @@ function scoreOverlay() {
   const k = Math.round(q * n), top = `NOISE [${'#'.repeat(k)}${'.'.repeat(n - k)}]`, low = `BAG ${h.bag}/${h.cap}   ${fmt$(h.haul)}   ${h.alarm ? 'ALARM' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`}`, w = Math.max(g.measureText(top).width, g.measureText(low).width), x = (cv.width - w) / 2, y = Math.max(hudBottom, wantedBottom || 0) + FS * 4; // (under whatever's being said)
   g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(x - 10, y - 6, w + 20, fs * 2.7);
   g.fillStyle = h.alarm ? (fract(T * 4) < .5 ? '#f44' : '#fff') : q > .75 ? '#f76' : q > .45 ? '#fc6' : '#9d9'; g.fillText(top, x, y); g.fillStyle = '#ddd'; g.fillText(low, x, y + fs * 1.3);
-  if (h.work) { const m = Math.round(clamp(h.work.t / h.work.s.secs, 0, 1) * 16), t = `[${'='.repeat(m)}${' '.repeat(16 - m)}]`, tw = g.measureText(t).width; g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(cv.width / 2 - tw / 2 - 6, cv.height * .58 - 4, tw + 12, fs + 8); g.fillStyle = '#ffe36b'; g.fillText(t, cv.width / 2 - tw / 2, cv.height * .58); }
+  if (h.work) { const m = Math.round(clamp(h.work.s.p / h.work.s.secs, 0, 1) * 16), t = `[${'='.repeat(m)}${' '.repeat(16 - m)}]`, tw = g.measureText(t).width; g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(cv.width / 2 - tw / 2 - 6, cv.height * .58 - 4, tw + 12, fs + 8); g.fillStyle = '#ffe36b'; g.fillText(t, cv.width / 2 - tw / 2, cv.height * .58); }
   if (h.warn || h.lit) { const t = h.lit ? 'KEEP STILL' : 'footsteps...', tw = g.measureText(t).width; g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(cv.width / 2 - tw / 2 - 8, y + fs * 3.1, tw + 16, fs + 8); g.fillStyle = h.lit ? '#fff' : '#fc6'; g.fillText(t, cv.width / 2 - tw / 2, y + fs * 3.1 + 4); }
+  if (h.crew) netScoreCrewLines(fs, y + fs * (h.warn || h.lit ? 5 : 3.1));
   g.restore();
 }
 // the guard's torch through the window, crossing the room in the same cells everything else is drawn in
@@ -19453,8 +19498,8 @@ function loadFerryJourney(journey) {
 
 // a car's type (VEHICLES, traffic.js) as another player sent it: one we know, or none (an ordinary car)
 const netCarType = t => typeof t === 'string' && Object.hasOwn(VEHICLE_STATS, t) && Object.hasOwn(VEHICLES, t) ? t : undefined;
-const NET_PROTOCOL = 14; // shared homes/transit plus returning police and visible held/smoking props; shared lifts
-// (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides)
+const NET_PROTOCOL = 15; // shared homes/transit plus returning police and visible held/smoking props; shared lifts
+// (2: spray-paint tags; 3: shared cars; 4: freehand spray paint; 5: guns; 6: rod hooks; 7: police; 8: away, and what more is shown; 9: peaceful, car hits, pickpocketing, balls; 10: whispers, gifts, invites, drops, more rides; 15: Marlow's jobs together)
 const NET_MAX_PEERS = 7; // others in the room (eight players in all: everyone connects to everyone)
 const NET_TICK_HZ = 12, NET_DELAY = 0.15; // updates a second; how far behind their latest update others are drawn (s)
 const NET_SNAP = 4; // cells: further than this between two updates is a teleport (a door, a taxi ride), not a walk
@@ -38328,6 +38373,7 @@ function promptText() {
   if (houseDoorBusy()) return '';
   const homeDoor = houseDoorPrompt(); if (homeDoor) return homeDoor; // (house-door.js)
   const emergency=emergencyPrompt();if(emergency)return emergency;
+  const watch = netScorePrompt(); if (watch) return watch; // (keeping watch on one of Marlow's jobs: net-scores.js)
   if(bernieNear(BERNIE_FACING))return berniePrompt(); // (lodgings-ui.js)
   {const r=regularNear(BERNIE_FACING);if(r)return regularPrompt(r);} // (regulars-ui.js)
   const focused=focusedInteractionPrompt();if(focused)return focused;
@@ -72440,10 +72486,11 @@ function regularPage(id) { // -> { sub, rows: [{ name, note, v, off, run }], foo
   if (heist) return { rows: [], foot: '"Not here. Not with THAT. To the unit, and then I\'ve never met you."' };
   if (!offer) return { rows: [], foot: 'He\'s got nothing for you yet. Come back in a day or so.' };
   const d = scoreDoorOf(offer), at = streetBy(d.x, d.y);
-  if (!p) rows.push({ name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
+  if (!p) rows.push({ name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, net.on && net.peers.size ? '"Good. Bring somebody if you like. One in there, one out in the street who can whistle. Buy what makes you comfortable."' : '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
   else {
+    for (const q of netScoreAskable()) rows.push({ name: `Bring ${netEsc(q.name)}`, note: 'they meet you at the door, and what gets out is split evenly', v: p.asked?.has(q.id) ? 'asked' : '', off: !!p.asked?.has(q.id), run: () => { netScoreAsk(q); openRegular(id, '"A friend. Good. Two people can be quiet in two places."'); } });
     for (const k in SCORE_HELP) { const h = SCORE_HELP[k], cost = h.cost[p.k]; rows.push({ name: h.name, note: h.note, v: p.help[k] ? 'sorted' : fmt$(cost), off: !!p.help[k] || money < cost, run: () => { buyScoreHelp(k); saveGame(); openRegular(id, '"Consider it seen to."'); } }); }
-    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
+    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { netScoreCallOff(); score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
   }
   return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(SCORE_CUT * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
     foot: p ? 'Go to the door after dark. E lets you in. Take what you can carry, keep still when the light comes, and get out before the meter\'s full.' : S.pitch };
@@ -72975,7 +73022,7 @@ function netInCar(s) {
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['scoreAsk', 'scoreMe', 'scoreNow', 'scoreEv', 'street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -73046,7 +73093,7 @@ async function netJoin(codeIn, nameIn) {
   Object.assign(net, { on: true, joining: false, code, name, selfId: tx.selfId, tx, look: playerLook() || netLookFor(name), peers: new Map(), clockOwner: true,
     cars: new Map(), mine: new Set(), carN: 0, parkedT: 0, taken: new Map(), claiming: null, riders: new Map(), riderCar: '', ride: null, asking: null, hitT: new Map(), paintOut: [], paintKeys: null, shots: [], hooking: '', hooked: null, peaceful: !!netLoadPrefs().peaceful, knocked: null, picking: null, picked: null, pickCool: new Map(), runT: new Map(), balls: new Map(), ballGone: new Map(), myBallT: 0, myBall: null, gifts: new Map(), invites: new Map(), dropTaken: new Map(), dropsT: 0,
     joinedT: performance.now() / 1000, aloneSaid: false, sendT: 0, clockT: 0, lastBolt: bolt, lastWeather: weather, bubble: null, chatBucket: {} });
-  netHomeReset(); netTeleportReset(); netLiftReset();
+  netHomeReset(); netTeleportReset(); netLiftReset(); net.scoreAsks = new Map();
   tx.onJoin = netPeerJoined; tx.onLeave = netPeerLeft; tx.onMessage = netReceive;
   tx.onError = text => { netLog('A connection failed (' + text + '). Their network may need a relay server.', null, '#f96'); netMenuShow(); };
   netLog(`You're in room "${code}".`);
@@ -73056,7 +73103,7 @@ function netLeave() {
   net.joining = false;
   if (!net.on) return;
   try { net.tx.leave(); } catch (e) { /* gone */ }
-  netHomeLeave(); netLiftReset();
+  netHomeLeave(); netLiftReset(); netScoreAlone('You\'ve lost the others. '); net.scoreAsks = null;
   const was = net.clockOwner,emergencySelfBefore=net.selfId;
   if (mode === 'ride') netEject('You get out.');
   netDropCars();
@@ -73087,7 +73134,7 @@ function netPeerLeft(id) {
   const p = net.peers.get(id);
   if (!p) return;
   netHomePeerLeft(id); netTeleportPeerLeft(id);
-  net.peers.delete(id);
+  net.peers.delete(id); netScorePeerLeft(id);
   netEmergencyPeerLeft(id);
   if (p.hello) netLog(`${p.name} left.`);
   if (p.tags) reindexTags();
@@ -73131,6 +73178,7 @@ function netReceive(type, data, from) {
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
+  if (netScoreMessage(type, data, from, p, now)) return; // (one of Marlow's jobs together: net-scores.js)
   if (netStreetMessage(type, data, from, p, now)) return; // (the traffic and the people round you both: net-street.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now) || netKissMessage(type, data, from, p, now)) return;
@@ -73205,7 +73253,7 @@ function netFrame(t, fromTimer = false) {
     }
   }
   netSyncCars(now);
-  netStreetFrame(dt, now);
+  netStreetFrame(dt, now); netScoreFrame(dt);
   netPeeFrame(dt);
   netKnockFrame(dt); netPickFrame(dt); netBallFrame(dt, now); netGiftFrame(now);
   if (NET_FEATURES.gifts && (net.dropsT -= dt) <= 0) { net.dropsT = 1; netSendDrops(); }
@@ -73807,6 +73855,7 @@ function buildNetPlayers() {
     if (act === 'whisper' || act === 'cash' || act === 'item') { netPlayersForm = { act, id }; return netPlayersShow(true); }
     if ((act === 'tp-to' || act === 'tp-here') && p) { netTeleportRequest(p, act === 'tp-to' ? 'to' : 'here'); return netPlayersShow(true); }
     if (act === 'tp-yes' || act === 'tp-no') { netTeleportAnswer(b.dataset.req, act === 'tp-yes'); return netPlayersShow(true); }
+    if (act === 'job' && p) { netScoreAsk(p); return netPlayersShow(true); }
     if (act === 'invite' && p) { netInvite(p); return netPlayersShow(true); }
     if (act === 'go' && p) { netGoToInvite(p); return closeNetPlayers(); }
     if (act === 'cancel') { netPlayersForm = null; return netPlayersShow(true); }
@@ -73871,7 +73920,7 @@ function netPlayersShow(all = false) {
     const selected = p.id === netPlayersSelected && !netPlayersCollapsed, toggle = row.querySelector('.np-player'), actions = row.querySelector('.np-actions');
     toggle.setAttribute('aria-expanded', String(selected)); row.querySelector('.np-arrow').textContent = selected ? '−' : '+';
     actions.hidden = !selected;
-    const html = btn('whisper', 'Whisper') + btn('cash', 'Give money') + btn('item', 'Give item') + btn('tp-to', 'Teleport to them') + btn('tp-here', 'Invite here') + (canInvite ? btn('invite', 'Invite home') : '') + (inv && inv.until > netNow() ? btn('go', 'Go to their home') : '');
+    const html = btn('whisper', 'Whisper') + btn('cash', 'Give money') + btn('item', 'Give item') + btn('tp-to', 'Teleport to them') + btn('tp-here', 'Invite here') + (canInvite ? btn('invite', 'Invite home') : '') + (score.plan && !heist ? btn('job', score.plan.asked?.has(p.id) ? 'Asked on the job' : 'Bring on Marlow\'s job') : '') + (inv && inv.until > netNow() ? btn('go', 'Go to their home') : '');
     if (actions.dataset.html !== html) { actions.innerHTML = html; actions.dataset.html = html; }
   }
   for(const p of others){const s=netViewOf(p),tags=[s?.peaceful?'peaceful':'',s?.away?'paused':'',s?.stars?'*'.repeat(s.stars):''].filter(Boolean).join(' · '),row=[...list.children].find(row=>row.dataset.peer===p.id);if(row)row.querySelector('[data-player-status]').textContent=netWhere(p)+(tags?' · '+tags:'');}
@@ -74147,7 +74196,7 @@ const NET_ON_FOOT = new Set(['walk', 'room', 'roof', 'elplat', 'el', 'ferry', 'f
 function netVisible(p, s) { return s && s.rk === netRoomKey() && (mode === 'room' || Math.abs(rel(s.x - px)) < vis + 1 && Math.abs(rel(s.y - py)) < vis + 1); }
 function drawPeers() {
   if (!net.on || !net.peers.size) return;
-  netDrawBalls(); netDrawDrops();
+  netDrawBalls(); netDrawDrops(); netScoreDraw();
   const now = netNow(), inRoom = mode === 'room';
   netDrawCopsDown();
   for (const p of net.peers.values()) {
@@ -75469,6 +75518,313 @@ function liftAcross(s) {
   if (!roof) return { x: s.x - LIFT_MID + liftAt(room), y: s.y - LIFT_SILL + 1 };
   const h = liftHut, u = (s.x - LIFT_MID) / 10, v = (s.y - LIFT_SILL) / 10;
   return { x: worldCoord(h.x + u * h.s + v * h.c), y: worldCoord(h.y - u * h.c + v * h.s), z: h.z + s.z / 10, a: s.a + Math.atan2(h.s, h.c) - Math.PI / 2 };
+}
+// ===== Marlow's jobs with friends along (scores.js has the job itself). Whoever's job it is asks people; whoever's at the
+// door when it starts, or turns up while it's on, is on the crew, and what they do is up to them. In there: more hands and
+// more bags, and two at the same thing are through it in half the time. Outside: you can see the night man coming long before
+// anybody inside hears him, so whistle (or sound the horn), or go and keep him talking. At the wheel: ready to go. Every bag that gets to the
+// drop is split evenly between everybody on the crew, whoever carried it.
+// One player's game is the referee (the host: whose job it is, or if they go, the lowest id left): it runs scoreReferee for
+// everybody in there and says how things stand ('scoreNow'), and what's just happened ('scoreEv', numbered). Everybody
+// else says what they're up to ('scoreMe'). Your bag is your own game's: it's only ever in one place.
+const NET_SCORE = { hz: 8, here: 4, ask: 3600, lost: 10, grace: .6, see: 11, stalls: [8, 6, 4], whistle: 3, give: 600 }; // (here: how near the door counts as turned up; see: how long before he's there you can see him; give: seconds till a bag that never came is written off)
+const NET_SCORE_TYPES = ['scoreAsk', 'scoreMe', 'scoreNow', 'scoreEv'];
+const netScorePeer = id => { const p = net.peers.get(id); return p && p.hello && !p.mismatch ? p : null; };
+const netScoreName = id => id === net.selfId ? 'You' : heist?.crew?.members.get(id)?.name || net.peers.get(id)?.name || 'Somebody';
+const netScorePlace = plan => { const d = scoreDoorOf(plan); return `${SCORES[plan.k].title.toLowerCase()} on ${streetBy(d.x, d.y)}`; };
+const netScoreMember = (id, name) => ({ id, name, where: 'out', bag: 0, haul: 0, work: -1, wn: 0, done: 0, rate: 0, moving: false, seen: netNow() }); // (wn: which go at something this is; done: the last one that's been settled)
+const netScoreOn = () => net.on && heist?.crew ? heist.crew : null, netScoreHosting = () => { const c = netScoreOn(); return !!c && c.host === net.selfId; };
+
+// ---- asking people along (Marlow's panel, or the list of players)
+const netScoreAskable = () => net.on ? [...net.peers.values()].filter(p => p.hello && !p.mismatch) : [];
+function netScoreAsk(p) {
+  const plan = score.plan; if (!net.on || !plan || heist || !netScorePeer(p.id)) return false;
+  (plan.asked ||= new Set()).add(p.id); net.tx.send('scoreAsk', { k: plan.k, door: plan.door }, p.id);
+  netLog(`You ask ${p.name} along: ${netScorePlace(plan)}.`); say(`${p.name} knows where to be.`, 3); return true;
+}
+function netScoreCallOff() { for (const id of score.plan?.asked || []) if (net.on && net.peers.has(id)) net.tx.send('scoreAsk', { off: true }, id); }
+// what you've been asked to: the latest, if they're still about
+function netScoreAsked() {
+  let best = null; for (const [id, q] of net.scoreAsks || []) { const p = netScorePeer(id); if (!p || netNow() - q.t > NET_SCORE.ask) { net.scoreAsks.delete(id); continue; } if (!best || q.t > best.t) best = { ...q, id, name: p.name }; }
+  return best;
+}
+// who you've asked, as you stand at the door: ' (Sam's here, Jo's on the way)'
+function netScoreWho() {
+  const d = scoreDoorOf(score.plan), out = [...score.plan.asked || []].map(netScorePeer).filter(Boolean).map(p => `${p.name}'s ${netScoreTurnedUp(p, d) ? 'here' : 'on the way'}`);
+  return out.length ? `   (${out.join(', ')})` : '';
+}
+// asked, and at the door before they are
+function netScoreWaiting() {
+  const q = heist || score.plan || !net.on ? null : netScoreAsked(); if (!q || !scoreDoorNear(q)) return '';
+  const S = SCORES[q.k]; return scoreHour(S) ? `This is the place. ${q.name} has the key.` : `${q.name}'s job: come back after ${clock12(S.from)}`;
+}
+function netScoreTurnedUp(p, d) { const s = !p.stale && netViewOf(p); return !!s && s.rk === 'out' && near(s.x, s.y, d.x, d.y) < NET_SCORE.here; }
+
+// ---- starting, and turning up
+function netScoreCrew(id, host) { return { id, host, members: new Map([[net.selfId, netScoreMember(net.selfId, net.name)]]), seq: 0, heard: 0, sendT: 0, nowT: netNow(), stalled: 0, whistleT: -99, begun: false, emptyT: 0, out: 0, paid: 0, lastT: netNow(), handed: '', heat: 0 }; }
+function netScoreStart() { // (scores.js: you've just gone in, on your own job)
+  if (![...heist.plan.asked || []].some(netScorePeer)) return; // (nobody asked: it's just you)
+  heist.crew = netScoreCrew(netRandomId(), net.selfId); if (heist.plan.car) { netMyCarId(heist.plan.car); netSendParked(); } // (so whoever's driving can see it, and take it)
+  netScoreInvite();
+}
+function netScoreInvite() {
+  const h = heist, c = h.crew, d = scoreDoorOf(h.plan);
+  for (const id of h.plan.asked || []) { const p = netScorePeer(id); if (p && !c.members.has(id) && netScoreTurnedUp(p, d)) net.tx.send('scoreEv', { id: c.id, ev: 'join', k: h.plan.k, door: h.plan.door, help: Object.keys(SCORE_HELP).filter(k => h.plan.help[k]) }, id); }
+}
+function netScoreJoin(d, from, p) {
+  if (heist || dream || sleep || wanted.busted || !net.scoreAsks?.has(from)) return;
+  const q = net.scoreAsks.get(from); if (d.k !== q.k || d.door !== q.door || !netScoreId(d.id)) return;
+  const help = Array.isArray(d.help) ? d.help : []; net.scoreAsks.delete(from);
+  heist = newHeist({ k: q.k, door: q.door, help: Object.fromEntries(Object.keys(SCORE_HELP).filter(k => help.includes(k)).map(k => [k, true])) }, false);
+  heist.crew = netScoreCrew(d.id, from); heist.crew.members.set(from, netScoreMember(from, p.name)); netScoreTell(); scorePin();
+  say(`${p.name}'s inside. E at the door to go in after them, or stay out here and watch for the night man.`, 7);
+}
+// at the door while it's on: anybody on the crew who's out here can go in
+function netScoreDoorPrompt() {
+  const h = heist; if (h.stage !== 'in' || !scoreDoorNear(h.plan)) return '';
+  const inside = [...h.crew.members.values()].filter(m => m.where === 'in' && m.id !== net.selfId).map(m => m.name);
+  return h.fell ? '' : h.alarm ? 'Not with that going off.' : wanted.stars ? 'Not with the police about.' : `E: in${inside.length ? `, after ${inside.join(' and ')}` : ', with Marlow\'s key'}`;
+}
+function netScoreEnter() {
+  const h = heist, line = netScoreDoorPrompt(); if (!line) return false;
+  if (line[0] !== 'E') return say(line, 3), true;
+  enterScore(h.plan); h.x = px; h.y = py; netScoreTell(); scorePin(); return true;
+}
+
+// ---- the night man, out in the street where only the crew's looking for him: he comes along the front, shines his light in as
+// he passes, and goes off the other way. How long till the light, and where that puts him
+const netScoreDue = h => h.warn || h.next + (h.plan.help.plan ? 3 : 1.9);
+function netScoreGuard() {
+  const h = heist; if (!h || h.stage !== 'in') return null;
+  const due = netScoreDue(h), u = h.lit ? h.lit - SCORE_LIT : h.gone < 9 ? -SCORE_LIT - h.gone : due < NET_SCORE.see ? due : null; if (u === null) return null;
+  const d = scoreDoorOf(h.plan), way = h.pass % 2 ? -1 : 1, dir = h.gone < 9 && !h.lit ? -way : way, along = -dir * (u + SCORE_LIT / 2) * SCORE_WALK, L = Math.hypot(d.nx, d.ny) || 1, nx = d.nx / L, ny = d.ny / L, tx = -ny, ty = nx;
+  return { x: worldCoord(d.x - nx * .17 + tx * along), y: worldCoord(d.y - ny * .17 + ty * along), hx: tx * dir, hy: ty * dir, due: u > 0 ? u : 0, stalled: h.stall > 0 && !h.lit };
+}
+const NET_SCORE_GUARD = figGuardLook(41);
+function netScoreDraw() { // (with the other players: net.js)
+  if (!netScoreOn() || mode === 'room') return;
+  const q = netScoreGuard(); if (!q) return;
+  const vx = rel(q.x - px), vy = rel(q.y - py), d = Math.hypot(vx, vy); if (d > vis || d < .02) return;
+  const talk = q.stalled && d < .6, fx_ = talk ? -vx / d : q.hx, fy_ = talk ? -vy / d : q.hy, z = walkGround(q.x, q.y);
+  drawFigure(vx, vy, z, .178, fx_, fy_, NET_SCORE_GUARD, q.stalled ? 'stand' : 'walk' + (Math.floor(T * 7) & 7), { light: 7 });
+  const lx = vx + fx_ * .035 - fy_ * .02, ly = vy + fy_ * .035 + fx_ * .02; // (his torch)
+  drawArt(lx, ly, z + .085, .006, .006, ['*'], () => C(YEL, 15));
+  if (!q.stalled) for (let k = 1; k < 5; k++) drawArt(lx + fx_ * k * .035, ly + fy_ * k * .035, z + .085 - k * .016, .012 + k * .004, .012, ['.'], () => C(YEL, 13 - k * 2));
+}
+// what E does out there: keep him talking, or whistle. (At the wheel, the horn does for a whistle: netScoreStep)
+function netScoreOutside() {
+  const h = netScoreOn() && heist; if (!h || h.stage !== 'in' || h.fell || mode !== 'walk') return null;
+  const q = netScoreGuard(); if (!q) return null;
+  const vx = rel(q.x - px), vy = rel(q.y - py), d = Math.hypot(vx, vy), left = NET_SCORE.stalls.length - h.crew.stalled;
+  if (d < .32 && !h.lit && q.due && !q.stalled && left > 0 && (Math.cos(a) * vx + Math.sin(a) * vy) / d > .4) return { ev: 'stall', text: `E: ask him ${['the time', 'the way to the station', 'about his mother'][h.crew.stalled]}` };
+  const at = scoreDoorOf(h.plan); if (near(at.x, at.y, px, py) < 1.6 && q.due > .4 && !q.stalled && h.crew.whistled !== h.pass && [...h.crew.members.values()].some(m => m.where === 'in')) return { ev: 'whistle', text: 'E: whistle, he\'s coming' };
+  return null;
+}
+const netScorePrompt = () => netScoreOutside()?.text || '';
+function netScoreUse() { const o = netScoreOutside(); if (!o) return false; netScoreAct(o.ev); return true; }
+function netScoreAct(ev, more = {}) { // you've done something the referee needs to know about
+  const c = heist.crew; if (ev === 'whistle') c.whistled = heist.pass;
+  if (c.host === net.selfId) netScoreDid(ev, more, net.selfId); else net.tx.send('scoreEv', { id: c.id, ev, ...more }, c.host);
+}
+
+// ---- the referee's side
+function netScoreSay(ev, data = {}) { const c = heist.crew; c.seq++; net.tx.send('scoreEv', { id: c.id, ev, q: c.seq, ...data }); netScoreHappened(ev, data); }
+function netScoreDid(ev, d, from) { // something somebody on the crew did
+  const h = heist, c = h.crew, m = c.members.get(from); if (!m) return;
+  if (ev === 'whistle' && h.stage === 'in' && netNow() - c.whistleT > NET_SCORE.whistle) { c.whistleT = netNow(); netScoreSay('whistle', { by: from, horn: !!d.horn }); }
+  if (ev === 'stall' && h.stage === 'in' && !h.lit && !(h.stall > 0) && c.stalled < NET_SCORE.stalls.length && netScoreDue(h) < NET_SCORE.see) { h.stall = NET_SCORE.stalls[c.stalled++]; netScoreSay('stall', { by: from, n: c.stalled }); netScoreNow(); }
+  if (ev === 'fell' && m.where !== 'fell') { m.where = 'fell'; m.haul = m.bag = 0; m.work = -1; netScoreSay('fell', { by: from }); }
+  if (ev === 'drop' && netNum(d.haul) && d.haul > 0) {
+    const haul = Math.min(d.haul, netScoreMost(h) - c.paid); if (haul <= 0) return; const clean = h.alarm ? 0 : Math.round(haul * SCORE_CLEAN); m.haul = m.bag = 0; c.lastT = netNow();
+    netScoreSay('paid', { by: from, haul, clean: !!clean, cash: scoreShare(haul, clean, c.members.size) });
+  }
+}
+const netScoreMost = h => h.spots.reduce((n, s) => n + s.val * s.of, 0);
+function netScoreHost(dt) {
+  const h = heist, c = h.crew, now = netNow(), all = [...c.members.values()], up = m => m.id === net.selfId || net.peers.has(m.id) && now - m.seen < NET_SCORE.lost;
+  if ((c.askT = (c.askT ?? 0) - dt) <= 0) { c.askT = 1; if (h.stage === 'in' && !h.alarm) netScoreInvite(); }
+  const inside = all.filter(m => m.where === 'in' && up(m));
+  if (h.stage === 'in') {
+    const who = inside.map(m => ({ id: m.id, moving: m.moving, rate: m.rate, s: m.work >= 0 && m.wn > m.done ? h.spots[m.work] : null, m }));
+    for (const s of h.spots) for (const w of who) if (w.s === s && w.m.bag >= h.cap) w.s = null;
+    const work = new Map(who.map(w => [w, w.s]));
+    if (inside.length) { c.begun = true; c.emptyT = 0; scoreReferee(dt, who, netScoreSay, NET_SCORE.grace); }
+    else if (c.begun && (c.emptyT += dt) > 1.5) { // everybody's out
+      const got = all.some(m => m.haul > 0) || c.paid > 0; if (!got && !h.alarm && !all.some(m => m.where === 'fell')) return netScoreSay('over', { keep: true });
+      netScoreSay('away');
+    }
+    for (const [w, s] of work) if (s && !w.s) w.m.done = w.m.wn; // (that go's over, whatever they're still saying)
+  } else if (!all.some(m => m.haul > 0 && net.selfId !== m.id && net.peers.has(m.id) || m.id === net.selfId && h.haul > 0)) { if ((c.emptyT += dt) > 1.5) return netScoreSay('over', {}); }
+  else { c.emptyT = 0; if (now - c.lastT > NET_SCORE.give) return netScoreSay('over', {}); }
+  if ((c.sendT -= dt) <= 0) { c.sendT = 1 / NET_SCORE.hz; netScoreNow(); }
+}
+function netScoreNow() {
+  const h = heist, c = h.crew, r = v => Math.round(v * 100) / 100;
+  net.tx.send('scoreNow', { id: c.id, stage: h.stage, noise: r(h.noise), t: r(h.t), next: r(h.next), warn: r(h.warn), lit: r(h.lit), gone: r(Math.min(h.gone, 99)), pass: h.pass, stall: r(Math.max(0, h.stall || 0)), stalled: c.stalled, alarm: h.alarm, paid: c.paid, spots: h.spots.map(s => [s.n, r(s.p)]),
+    crew: [...c.members.values()].map(m => [m.id, m.name, m.where, m.bag, m.haul, m.work]) });
+}
+
+// ---- everybody's side
+function netScoreTell() { // what you're up to, to all of them (any of them might be the referee next)
+  const c = netScoreOn(); if (!c) return;
+  const h = heist, m = c.members.get(net.selfId); m.where = h.fell ? 'fell' : scoreIn() || mode === 'room' && room.score ? 'in' : 'out'; m.bag = h.bag; m.haul = h.haul; m.work = h.work ? h.work.s.k : -1; m.seen = netNow(); if (m.where !== 'in') { m.work = -1; m.moving = false; m.rate = 0; }
+  c.meT = netNow(); net.tx.send('scoreMe', { id: c.id, where: m.where, bag: m.bag, haul: m.haul, work: m.work, wn: m.wn, rate: Math.round(m.rate * 100) / 100, moving: m.moving });
+}
+function netScoreWorked() { heist.crew.members.get(net.selfId).wn++; netScoreTell(); }
+// every frame, paused or not (net.js): so a pause or a hidden tab doesn't stop the job for the rest
+function netScoreFrame(dt) {
+  const c = netScoreOn(); if (!c) return;
+  const now = netNow(), m = c.members.get(net.selfId);
+  if (paused && (m.moving || m.work >= 0)) { m.moving = false; m.rate = 0; heist.work = null; netScoreTell(); }
+  if (now - (c.meT ?? 0) > 1 / NET_SCORE.hz) netScoreTell();
+  if (c.host === net.selfId) return netScoreHost(dt);
+  if (now - c.nowT > NET_SCORE.lost) return netScoreAlone('You can\'t raise the others. '); // (nobody's refereeing: you finish it by yourself)
+  const h = heist; h.t += dt; h.gone += dt; // (carried on between their updates)
+  if (h.stall > 0 && !h.lit) h.stall -= dt; else if (h.lit) h.lit = Math.max(.01, h.lit - dt); else if (h.warn) h.warn = Math.max(.01, h.warn - dt); else h.next = Math.max(.01, h.next - dt);
+}
+function netScoreStep(dt) { // (stepScores: your own part of it)
+  const h = heist, c = h.crew, m = c.members.get(net.selfId); netScoreHeat();
+  if (scoreIn()) { const was = m.work, i = scoreMine(dt); m.rate = i.rate; m.moving = i.moving; m.work = h.work ? h.work.s.k : -1; h.wasIn = true; if (was !== m.work) netScoreTell(); return; }
+  if (mode === 'room' && room.score) return;
+  if (h.wasIn) { // out of there
+    h.wasIn = false; h.work = null; h.v0 = 0; netScoreTell(); scorePin();
+    if (h.haul) { newsEvent(h.S.news, px, py, { anon: true }); say(`${fmt$(h.haul)} in your bag. ${h.alarm ? 'Lose them, then get it' : 'Get it'} to ${h.drop.name}.`, 6); }
+  }
+  if (h.stage === 'in' && mode === 'drive' && me && K.KeyH && c.whistled !== h.pass) { const q = netScoreGuard(), d = scoreDoorOf(h.plan); if (q && q.due > .4 && near(d.x, d.y, px, py) < 2) netScoreAct('whistle', { horn: true }); }
+  scoreSpill(dt); if (!h.haul || !scoreAtDrop()) return;
+  if (scoreHot()) { if (T - (h.told ?? -9) > 6) { h.told = T; say(scoreClear() || 'Not with them behind you. Lose them first.', 3); } return; }
+  const haul = h.haul; h.haul = h.bag = 0; netScoreAct('drop', { haul }); netScoreTell();
+}
+// how it's going, from the referee
+function netScoreHappened(ev, d) {
+  const h = heist, c = h.crew; c.lastT = netNow();
+  if (['steps', 'heard', 'alarm', 'took'].includes(ev)) { scoreEvent(ev, d); if (ev === 'took' && d.to === net.selfId) netScoreTell(); return; }
+  const by = netScoreName(d.by), mine = d.by === net.selfId;
+  if (ev === 'whistle') { if (scoreIn()) say(`${d.horn ? 'A horn' : 'A whistle'} outside. ${by}'s seen him coming.`, 2.6); else if (mine) say(d.horn ? 'One short one. They\'ll have heard that.' : 'You whistle, two notes.', 2); if (actx && !d.horn) { const at = actx.currentTime; tone(at, 1500, .14, scoreIn() ? .05 : .1); tone(at + .2, 1900, .2, scoreIn() ? .05 : .1); } }
+  if (ev === 'stall') { c.stalled = d.n; h.stall = NET_SCORE.stalls[d.n - 1]; if (mine) say(['"The time? It\'s... hang on. This watch. It was my father\'s watch."', '"The station? Left, then left, then you\'ve gone wrong."', '"My MOTHER? ...She\'s well, actually. Nobody asks."'][d.n - 1], 5); else say(`${by} has the night man talking.`, 3); }
+  if (ev === 'fell') { const m = c.members.get(d.by); if (m) { m.where = 'fell'; m.haul = m.bag = 0; } if (!mine) say(`They've got ${by}, and the bag.`, 4); }
+  if (ev === 'away') { h.stage = 'away'; scoreSpent(); scorePin(); c.emptyT = 0; const out = [...c.members.values()].reduce((n, m) => n + (m.id === net.selfId ? h.haul : m.haul), 0); if (!h.haul) say(out ? `Everybody's out, with ${fmt$(out)}. The drop's ${h.drop.name}.` : 'Everybody\'s out.', 5); }
+  if (ev === 'paid') { h.stage === 'in' && scorePin(); c.paid += d.haul; h.mineSoFar = (h.mineSoFar || 0) + d.cash; earn(d.cash); say(`${mine ? 'Your bag\'s' : `${by}'s bag is`} at the drop.${d.clean ? ' Not a sound all night: that\'s worth extra.' : ''} ${c.members.size > 1 ? `${c.members.size} ways after Marlow` : 'After Marlow\'s share'}, ${fmt$(d.cash)} is yours.`, 6); saveGame(); }
+  if (ev === 'over') netScoreOver(d);
+}
+function netScoreOver(d) {
+  const h = heist, got = h.mineSoFar || 0, k = h.plan.k, next = score.done < SCORES.length && score.done === k; if (h.mine && !d.keep) scoreSpent();
+  let line = d.keep ? 'Everybody\'s out, with nothing. It\'ll keep.' : got ? `That's the job. ${fmt$(got)}${h.crew.members.size > 1 ? ' each' : ''}.` : 'Nothing got to the drop. Marlow will have heard.';
+  if (got) {
+    score.took += got; noto.level = clamp(noto.level + (h.alarm ? 6 : 1), 0, 100); regularWarm('marlow', h.mine ? 2 : 1); hearOf('marlow');
+    if (h.mine || next && !score.plan) { score.done++; line += scoreNote(next); if (!h.mine) line += ' Marlow knows you can do it now.'; } // (somebody else's job counts for you too, if it's the one you were up to)
+  }
+  scoreCarBack(h); heist = null; scorePin(); say(line, 7); saveGame();
+}
+// arrested, or out cold: your bag's gone. The others carry on, and you still get your share of what they bring in
+function netScoreFail() { const h = heist, had = h.haul > 0; if (h.fell) return false; h.fell = true; h.wasIn = false; h.haul = h.bag = 0; h.work = null; netScoreAct('fell'); netScoreTell(); scorePin(); return had; }
+// the others have gone, or you have: what's left of it is yours to finish
+function netScoreAlone(why = '') {
+  const h = heist; if (!h?.crew) return;
+  h.crew = null; if (scoreIn()) { say(`${why}It's just you in here now.`, 4); return; }
+  if (h.haul) { h.stage = 'away'; scoreSpent(); scorePin(); say(`${why}It's just you now. Get the bag to ${h.drop.name}.`, 5); return; }
+  if (h.mine && (h.alarm || h.fell || h.stage === 'away')) scoreSpent(); scoreCarBack(h); heist = null; scorePin(); if (why) say(`${why}That's the end of that.`, 4);
+}
+function netScorePeerLeft(id) {
+  net.scoreAsks?.delete(id); score.plan?.asked?.delete(id);
+  const c = netScoreOn(), m = c?.members.get(id); if (!m) return;
+  c.members.delete(id); if (c.members.size < 2) return netScoreAlone(`${m.name}'s gone. `);
+  if (c.host === id) { c.host = [...c.members.keys()].sort()[0]; c.seq = c.heard = 0; c.nowT = netNow(); c.begun = true; c.lastT = netNow(); for (const o of c.members.values()) o.seen = netNow(); }
+}
+
+// ---- one chase, not two: get in with somebody off the crew and it's their car the police are after, so it's the
+// driver who's wanted. You're clear when they are; get out before that and you're wanted again
+const netScoreDriver = () => { const id = mode === 'ride' && net.ride && !net.ride.craft ? net.cars.get(net.ride.id)?.owner : ''; return id && heist.crew.members.has(id) ? id : ''; };
+const netScoreStars = id => { const p = net.peers.get(id), s = p && netViewOf(p); return s ? s.stars : 0; };
+function netScoreHeat() {
+  const c = heist.crew, id = netScoreDriver();
+  if (id) {
+    if (c.handed !== id) { c.handed = id; c.handT = -9; }
+    const theirs = netScoreStars(id);
+    if (!wanted.stars) c.heat = theirs;
+    else if (theirs >= wanted.stars) { c.heat = theirs; clearWanted(); say(`It's ${netScoreName(id)}'s car they're after now. Hold on.`, 4); } // (not till they are: somebody who's playing peaceful won't take it on)
+    else if (netNow() - c.handT > 1) { c.handT = netNow(); net.tx.send('scoreEv', { id: c.id, ev: 'heat', stars: wanted.stars }, id); }
+  } else if (c.handed) {
+    if (c.heat && !wanted.stars && !wanted.busted) { addWanted('accomplice', px, py, false); wanted.stars = Math.max(wanted.stars, c.heat); callUnits(); }
+    c.handed = ''; c.heat = 0;
+  }
+}
+const scoreHot = () => wanted.stars || (heist.crew.handed ? heist.crew.heat : 0);
+function netScoreHeatFrom(d, from) {
+  if (!Number.isInteger(d.stars) || d.stars < 1 || d.stars > MAX_STARS || !net.riders?.has(from) || mode !== 'drive' || net.peaceful) return;
+  if (d.stars <= wanted.stars) return;
+  addWanted('getaway', px, py, false); wanted.stars = Math.max(wanted.stars, d.stars); callUnits(); say(`${netScoreName(from)}'s in, and so is the bag. Drive.`, 4);
+}
+
+// ---- what comes over the wire, checked
+const netScoreId = v => typeof v === 'string' && /^[a-z0-9]{4,24}$/.test(v), netScoreIn = (v, lo, hi) => netNum(v) ? clamp(v, lo, hi) : lo;
+function netScoreMessage(type, d, from, p, now) {
+  if (!NET_SCORE_TYPES.includes(type)) return false;
+  if (!d || typeof d !== 'object' || !netAllow(p.scoreBucket ||= {}, now, .04, 40)) return true;
+  if (type === 'scoreAsk') {
+    if (!netAllow(p.scoreAskBucket ||= {}, now, 3, 4)) return true;
+    const asks = net.scoreAsks ||= new Map();
+    if (d.off) { if (asks.delete(from)) { say(`${p.name}'s called the job off.`, 4); scorePin(); } return true; }
+    if (!Number.isInteger(d.k) || !SCORES[d.k] || !Number.isInteger(d.door) || doors[d.door]?.sh.word !== SCORES[d.k].word) return true;
+    const fresh = !asks.has(from); asks.set(from, { k: d.k, door: d.door, t: now }); if (!fresh) return true;
+    const S = SCORES[d.k], text = `${p.name} wants you on a job: ${netScorePlace(d)}, after ${clock12(S.from)}. Turn up at the door and you're in.`;
+    netLog(text, null, '#fb6'); say(text, 7); scorePin(); return true;
+  }
+  if (type === 'scoreEv' && d.ev === 'join') { netScoreJoin(d, from, p); return true; }
+  const c = netScoreOn(); if (!c || d.id !== c.id) return true;
+  const h = heist, K_ = h.spots.length;
+  if (type === 'scoreMe') {
+    if (!['in', 'out', 'fell'].includes(d.where)) return true;
+    let m = c.members.get(from); if (!m) { if (!(c.host === net.selfId && h.plan.asked?.has(from))) return true; c.members.set(from, m = netScoreMember(from, p.name)); say(`${p.name}'s here.`, 3); }
+    m.seen = now; if (m.where !== 'fell') m.where = d.where; m.bag = netScoreIn(d.bag, 0, h.cap) | 0; m.haul = netScoreIn(d.haul, 0, netScoreMost(h)); m.work = Number.isInteger(d.work) && d.work >= 0 && d.work < K_ ? d.work : -1; m.wn = netScoreIn(d.wn, 0, 1e6); m.rate = netScoreIn(d.rate, 0, 20); m.moving = d.moving === true;
+    return true;
+  }
+  if (type === 'scoreEv') {
+    if (d.ev === 'heat') { if (c.members.has(from)) netScoreHeatFrom(d, from); return true; }
+    if (['whistle', 'stall', 'fell', 'drop'].includes(d.ev) && !Number.isInteger(d.q)) { if (c.host === net.selfId) netScoreDid(d.ev, d, from); return true; }
+    if (from !== c.host || !Number.isInteger(d.q) || d.q <= c.heard) return true; c.heard = d.q;
+    const spot = Number.isInteger(d.k) && d.k >= 0 && d.k < K_, crew = c.members.has(d.by);
+    const ok = { steps: true, heard: Array.isArray(d.ids), alarm: d.why === 0 || d.why === 1, took: spot && c.members.has(d.to) && Number.isInteger(d.n) && d.n >= 0 && d.n < h.spots[spot ? d.k : 0].of, whistle: crew, stall: crew && Number.isInteger(d.n) && d.n >= 1 && d.n <= NET_SCORE.stalls.length, fell: crew, away: true, over: true,
+      paid: crew && netNum(d.cash) && d.cash >= 0 && netNum(d.haul) && c.paid + d.haul <= netScoreMost(h) + 1 && d.cash <= d.haul * (1 + SCORE_CLEAN) }[d.ev];
+    if (ok) { c.nowT = now; netScoreHappened(d.ev, d); } return true;
+  }
+  if (from !== c.host || !Array.isArray(d.spots) || !Array.isArray(d.crew)) return true; // (scoreNow)
+  c.nowT = now; h.noise = netScoreIn(d.noise, 0, SCORE_NOISE.max); h.t = netScoreIn(d.t, 0, 1e4); h.next = netScoreIn(d.next, 0, 60); h.warn = netScoreIn(d.warn, 0, 5); h.lit = netScoreIn(d.lit, 0, SCORE_LIT); h.gone = netScoreIn(d.gone, 0, 99); h.pass = netScoreIn(d.pass, 0, 1e4) | 0; h.stall = netScoreIn(d.stall, 0, 20); c.stalled = netScoreIn(d.stalled, 0, NET_SCORE.stalls.length) | 0;
+  h.spots.forEach((s, k) => { const v = d.spots[k]; if (Array.isArray(v)) { s.n = Math.min(s.n, netScoreIn(v[0], 0, s.of) | 0); s.p = netScoreIn(v[1], 0, s.secs); } });
+  const seen = new Set([net.selfId]);
+  for (const v of d.crew.slice(0, NET_MAX_PEERS + 1)) {
+    if (!Array.isArray(v) || typeof v[0] !== 'string' || v[0] === net.selfId || !net.peers.has(v[0])) continue; seen.add(v[0]);
+    let m = c.members.get(v[0]); if (!m) c.members.set(v[0], m = netScoreMember(v[0], netClean(v[1], NET_NAME_MAX) || 'someone')); // (somebody who came later)
+    if (['in', 'out', 'fell'].includes(v[2])) m.where = v[2]; m.bag = netScoreIn(v[3], 0, 20) | 0; m.haul = netScoreIn(v[4], 0, netScoreMost(h));
+  }
+  return true;
+}
+
+// ---- on the screen: who's where, under the noise and the bag; and outside, the noise and the clock for whoever's keeping watch
+function netScoreDoing(m) {
+  if (m.where === 'fell') return 'caught'; if (m.where === 'in') return m.work >= 0 ? heist.spots[m.work].name : 'inside';
+  const s = netViewOf(net.peers.get(m.id) || { snaps: [] }), q = s && netInCar(s), d = scoreDoorOf(heist.plan); if (!q) return 'outside';
+  return heist.stage === 'in' && near(q.x, q.y, d.x, d.y) < 2.5 ? s.veh ? 'at the wheel' : 'keeping watch' : 'away';
+}
+function netScoreCrewLines(fs, y) {
+  g.textBaseline = 'top'; g.font = `bold ${Math.round(fs * .82)}px monospace`;
+  for (const m of heist.crew.members.values()) {
+    if (m.id === net.selfId) continue;
+    const text = `${m.name}: ${netScoreDoing(m)}${m.haul ? `  ${fmt$(m.haul)}` : ''}`, w = g.measureText(text).width; g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(cv.width / 2 - w / 2 - 6, y - 3, w + 12, fs + 4); g.fillStyle = netColOf(m.id); g.fillText(text, cv.width / 2 - w / 2, y); y += fs + 5;
+  }
+}
+function netScoreOverlay() {
+  const h = heist; if (h.stage !== 'in' || panelOpen() || h.fell) return;
+  const d = scoreDoorOf(h.plan); if (mode === 'room' || near(d.x, d.y, px, py) > 6) return;
+  const fs = clamp(Math.round(cv.height / 42), 13, 26), n = 24, q = clamp(h.noise / SCORE_NOISE.max, 0, 1), left = Math.max(0, SCORE_CLOCK - h.t), k = Math.round(q * n), top = `INSIDE [${'#'.repeat(k)}${'.'.repeat(n - k)}] ${h.alarm ? 'ALARM' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`}`;
+  g.save(); g.textBaseline = 'top'; g.font = `bold ${fs}px monospace`; const w = g.measureText(top).width, x = (cv.width - w) / 2, y = Math.max(hudBottom, wantedBottom || 0) + FS * 4;
+  g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(x - 10, y - 6, w + 20, fs * 1.6); g.fillStyle = h.alarm ? '#f44' : q > .75 ? '#f76' : q > .45 ? '#fc6' : '#9d9'; g.fillText(top, x, y); netScoreCrewLines(fs, y + fs * 1.8); g.restore();
+}
+function netScoreText() { // (the line at the top left)
+  const h = heist, out = [...h.crew.members.values()].filter(m => m.id !== net.selfId && m.haul > 0 && m.where === 'out').map(m => `${m.name} has ${fmt$(m.haul)}`);
+  if (scoreIn()) return '';
+  const own = h.haul ? `${fmt$(h.haul)} to ${h.drop.name}${scoreHot() ? ' | lose them first' : ''}` : h.stage === 'away' ? `the drop's ${h.drop.name}` : h.fell ? 'you\'re out of this one' : 'keep watch, or go in';
+  return `MARLOW'S JOB: ${[own, ...out].join(' | ')}`;
 }
 // Appearance belongs to the player, across saved games and multiplayer names.
 const PLAYER_APPEARANCE_KEY='asciiCity.appearance.v1';

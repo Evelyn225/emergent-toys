@@ -57,3 +57,11 @@ test('walking about in there, played for real: slower feet are quieter, and the 
   const walk=go({KeyW:1}),run=go({KeyW:1,ShiftLeft:1});render(0);return {walk,run};});
  assert.ok(r.walk[1]<12.8,JSON.stringify(r));assert.ok(r.run[0]>r.walk[0]*1.5,JSON.stringify(r));assert.ok(r.walk[0]<12);
 }));
+
+test('a car left outside is still there: the fast one while you are in there, and one you stole while you are in any shop',()=>city(async p=>{
+ const r=await p.evaluate(()=>{const o={in:goIn(1,['car'])},c=heist.plan.car,at=[c.x,c.y];for(let k=0;k<100;k++){T+=.05;stepTraffic(.05,T);}o.fast=[cars.includes(c),c.parked,c.mine,near(c.x,c.y,...at)<.1];
+  // the same for a stolen one outside; and one you left at the other end of town does go back in the traffic
+  const l=laneNear(...room.ret),far=(()=>{for(let k=0;k<2000;k++){const q=randomLane();if(q&&near(q.x,q.y,...room.ret)>80)return q;}})(),add=q=>{const c=addCar({x:q.x,y:q.y,hx:q.hx,hy:q.hy,body:RED,type:'car',mine:true});parkCar(c);return c;},mine=add(l),left=add(far);
+  heist=null;T+=.05;stepTraffic(.05,T);o.mine=[mine.parked,mine.mine];o.left=left.mine;return o;});
+ assert.deepEqual(r,{in:true,fast:[true,true,true,true],mine:[true,true],left:false});
+}));
