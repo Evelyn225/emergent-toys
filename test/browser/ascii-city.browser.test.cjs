@@ -1194,6 +1194,7 @@ test('the board shows under you on a big desktop screen too; the wheels go quiet
 
 // the board driven frame by frame, the clock stopped: on a long street, rolling east
 const SKATE_SETUP = () => {
+  cars.length = 0; // (they're put anywhere: one stopped just up the street is a bail)
   paused = true; mode = 'walk'; room = null; me = null; [px,py] = citySourcePoint(41.5,73.5); a = 0; (inv.some(it => it.id === 'skateboard') || carryItem({ id: 'skateboard', uses: 0 }), held = inv.findIndex(it => it.id === 'skateboard'), fx.skating = true); third = true;
   Object.assign(body, { z: 0, vz: 0, peak: 0, mx: 0, my: 0, trick: null, seat: null, crouch: 0, buf: -9 }); SK.lastT = -9; msgText = '';
   window.skRide = (n, keys = {}) => { for (let k = 0; k < n; k++) { for (const c in K) K[c] = 0; Object.assign(K, keys); T += 1 / 30; stepSkate(1 / 30); stepBody(1 / 30); } };
