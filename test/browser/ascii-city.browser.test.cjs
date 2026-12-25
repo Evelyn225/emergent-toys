@@ -405,7 +405,7 @@ test('Belle French doors lead into the real city, with solid railings and both w
     const back = mode === 'room' && room === exteriorRoom && free(px,py) && homeRecord() === owned.homes[0];
     px = 19.7; py = 12; body.mx = 6; body.my = -2; stepHomeBalcony();
     const scaled = [body.mx,body.my];
-    px = b.x0+.09; py = b.doorY; move(-.025,0);
+    px = b.x0+.09; py = b.doorY; for(let k=0;k<4;k++)if(mode==='roof')move(-.025,0); // (over the threshold, and no sooner)
     const walkedBack = mode === 'room' && free(px,py);
     return {position,height,momentum,rails,bounded,worldCalls,cityEye,floor,prompt,back,walkedBack,scaled,roomMomentum:[body.mx,body.my],before};
   });

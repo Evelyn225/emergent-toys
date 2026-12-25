@@ -5,10 +5,11 @@ function enterHomeBalcony() {
   const home = homeRecord(), b = homeBalconyBounds(home);
   if (!b) return false;
   room.balconyWorld = b;
-  px = b.x0 + (px - 19) / 10; py = b.y + (py - 10) / 10;
+  px = b.x0 + Math.max(1e-4, (px - HOME_FRENCH_DOOR.wall) / 10); // (the very same spot, but never quite in the wall's line)
+  py = b.y + (py - 10) / 10;
   mode = 'roof'; roofH = b.z; roofLot = new Set();
   body.mx = (body.mx || 0) / 10; body.my = (body.my || 0) / 10;
-  notePoliceRoofEntry(px,py,room.ret);
+  viewLight(); notePoliceRoofEntry(px,py,room.ret); // (the light's worked out before you move: not a frame late)
   return true;
 }
 const atHomeBalconyDoor = () => homeBalconyActive() && px < room.balconyWorld.x0 + .2 && Math.abs(py - room.balconyWorld.doorY) < .17;
@@ -21,22 +22,23 @@ function homeBalconySeat(){
   }
   return best;
 }
-function leaveHomeBalcony() {
+// walked: over the threshold, to exactly where you are. (E from further off puts you just inside)
+function leaveHomeBalcony(walked) {
   if (!homeBalconyActive()) return false;
   const b = room.balconyWorld;
-  px = 18.7; py = clamp(10 + (py - b.y) * 10,11.3,13.7);
-  mode = 'room'; roofH = 0; roofLot = null;
+  px = walked ? Math.min(HOME_FRENCH_DOOR.wall - 1e-3, HOME_FRENCH_DOOR.wall + (px - b.x0) * 10) : 18.7; py = clamp(10 + (py - b.y) * 10,11.25,13.75);
+  mode = 'room'; roofH = 0; roofLot = null; viewLight();
   body.mx = (body.mx || 0) * 10; body.my = (body.my || 0) * 10;
   return true;
 }
 function stepHomeBalcony(moveX = 0) {
   if (dream) return; // (the balcony's locked)
-  if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= 19.6 && py >= 3 && py < 17) enterHomeBalcony();
-  else if (moveX < 0 && atHomeBalconyDoor() && px < room.balconyWorld.x0 + .08) leaveHomeBalcony();
+  if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= HOME_FRENCH_DOOR.wall && py >= 3 && py < 17) enterHomeBalcony();
+  else if (moveX < 0 && homeBalconyActive() && px < room.balconyWorld.x0 + 1e-4) leaveHomeBalcony(true);
 }
 function homeBalconyFree(x, y) {
   const b = room.balconyWorld;
-  if (x < b.x0 + .015) return false;
+  if (x < b.x0 + .015) return x > b.x0 - .08 && Math.abs(y - b.doorY) < .125; // (the wall, but for the doorway, which you walk through)
   if (body.z < 1.1 && (x > b.x1 - .035 || y < b.y0 + .035 || y > b.y1 - .035)) return false;
   const rx = 19 + (x - b.x0) * 10, ry = 10 + (y - b.y) * 10;
   if (room.props.some(o => o.box && !o.walk && (o.box.x >= 20 || o.homeFrenchDoorSolid) && o.box.z0 < 1.2 && (!(o.homeBalconyRail||o.homeFrenchDoorSolid)||body.z<o.box.z1) && inBox(o.box,rx,ry,.2))) return false;

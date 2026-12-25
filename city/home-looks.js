@@ -152,11 +152,12 @@ function LOOK_MIRROR(x, y, face, hl, hh, z) {
     return solidCell(i, WET, 5 + L * .2 + (Math.abs(a * .8 - b * .7 - .1) < .1 || Math.abs(a * .8 - b * .7 + .2) < .04 ? 3 : 0) + b);
   })), hung: [x, y, hl, z - hh, z + hh, face] };
 }
-function LOOK_CURTAINS(win, W, H, [col, k, stripe], long) {
+function LOOK_CURTAINS(win, { W, H, grid }, [col, k, stripe], long) {
   const face = win.face, x = face === 'west' ? 1 : face === 'east' ? W - 1 : win.center, y = face === 'north' ? 1 : face === 'south' ? H - 1 : win.center, top = (win.top ?? 2.95) + .12, bottom = long ? .1 : (win.bottom ?? .85) - .18;
   const cloth = (i, t, L) => solidCell(i, stripe && fract(HIT.w / .4) < .3 ? stripe : col, k + L * .24 + Math.sin(HIT.u * 46) * .9 - (top - HIT.w) * .2);
+  const [c, s] = LOOK_FACES[face], tuck = side => grid[Math.floor(y + s * side * (win.half + .2) + c * .5)]?.[Math.floor(x + c * side * (win.half + .2) - s * .5)] === '.' ? .02 : .27; // (in a corner, clear of the next wall)
   return lookHang(x, y, face, win.half + .4, part => {
-    for (const side of [-1, 1]) part(side * (win.half - .02), .19, .2, .03, bottom, top, cloth);
+    for (const side of [-1, 1]) part(side * (win.half - tuck(side)), .19, .2, .03, bottom, top, cloth);
     part(0, .19, win.half + .32, .014, top, top + .03, bareBox(YEL, 4));
   });
 }
@@ -219,11 +220,11 @@ const LOOK_DESK = (x, y) => LOOK_TOP(x, y, .78, (vx, vy, z) => { // a laptop, a 
 const HOME_LOOK_PROPS = {
   home: () => [
     LOOK_NIGHTSTAND(1.38, 1.3), ...tableBox(7.4, 1.52, .85, .36), LOOK_DESK(7.4, 1.52), ...homeChair(7.3, 2.45, 0, -1, WET),
-    HOME_PALM(8.5, 3.55, 1.5), RENTED_KITCHEN(12.64, 7.3), RENTED_HOOKS(8.75, 14),
+    HOME_PALM(8.5, 3.55, 1.5), RENTED_KITCHEN(12.64, 7.3, .62, 3, .18), RENTED_HOOKS(8.75, 14),
     LOOK_PICTURE(3, 14, 'south', .75, .5, 1.75, 'peaks'), LOOK_PICTURE(11.2, 14, 'south', .55, .7, 1.75, 'bloom', [STONE, 5]), LOOK_PICTURE(13, 10.4, 'east', 1, .6, 1.75, 'abstract', [GRAY, 1.4]), LOOK_PICTURE(1, 10.6, 'west', .6, .6, 1.75, 'sunset'),
   ],
   loft: r => [
-    LOOK_NIGHTSTAND(1.4, 2.35), LOOK_NIGHTSTAND(1.4, 4.95), RENTED_KITCHEN(18.64, 16.2, 1.66, 3.6),
+    LOOK_NIGHTSTAND(1.4, 2.35), LOOK_NIGHTSTAND(1.4, 4.95), RENTED_KITCHEN(18.64, 16.2, 1.66, 3.6, .18),
     ...[9.4, 13.2, 16.7].map(y => LOOK_BEAM(10, y, 9, 3.6, BRICK, 2)), LOOK_BEAM(5, 5.6, 4, 3.6, BRICK, 2),
     { ...ROOM_MODEL(10, 20.4, (vx, vy) => { // the duct
       bareRod(vx, vy, [-9, 0, 3.22], [9, 0, 3.22], .2, (i, t, L) => solidCell(i, GRAY, 3 + L * .24 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
@@ -232,7 +233,7 @@ const HOME_LOOK_PROPS = {
     FURNITURE_STORAGE(9.6, 8.27, 1.05, .24, .82), LOOK_TOP(9.6, 8.27, .82, (vx, vy, z) => { lookLamp(vx, vy, .7, 0, z, GRAY); lookVase(vx, vy, -.7, 0, z, ORANGE, YEL); bareBlock(vx, vy, -.1, 0, .16, .11, z, z + .09, bareBox(BLUE, 4)); }),
     LOOK_PICTURE(9.6, 8, 'north', 1.05, .6, 2, 'abstract', [GRAY, 1.4]), LOOK_PICTURE(16.6, 8, 'north', .55, .7, 1.8, 'portrait'),
     LOOK_PICTURE(5, 21, 'south', 1.1, .65, 1.75, 'skyline', [GRAY, 1.4]), LOOK_PICTURE(15.4, 21, 'south', .6, .75, 1.75, 'bloom', [STONE, 5]), LOOK_PICTURE(19, 11.2, 'east', 1, .6, 1.75, 'sunset', [GRAY, 1.4]), LOOK_PICTURE(9, 4.2, 'east', .7, .5, 1.75, 'peaks'),
-    HOME_PALM(18.4, 9, 1.8), HOME_PALM(1.6, 14.3, 1.7), RENTED_HOOKS(12.4, 21),
+    HOME_PALM(18.4, 9, 1.8), HOME_PALM(1.6, 14.3, 1.7), RENTED_HOOKS(13.5, 21),
   ],
   bellehome: () => [
     LOOK_NIGHTSTAND(1.4, 2.35), LOOK_NIGHTSTAND(1.4, 4.95), LOOK_FIREPLACE(9.5, 9), LOOK_MIRROR(9.5, 9, 'north', .8, .62, 2.2),
@@ -249,7 +250,7 @@ const HOME_LOOK_PROPS = {
 };
 // the look's own things in a home, less whatever would be in the way of what you've put there yourself
 function homeLookProps(r) {
-  const look = HOME_LOOKS[r.kind], list = [...(look.curtain ? r.def.windows.map(w => LOOK_CURTAINS(w, r.W, r.H, look.curtain, r.kind === 'bellehome')) : []), ...HOME_LOOK_PROPS[r.kind](r)], home = homeRecord(r);
+  const look = HOME_LOOKS[r.kind], list = [...(look.curtain ? r.def.windows.map(w => LOOK_CURTAINS(w, r, look.curtain, r.kind === 'bellehome')) : []), ...HOME_LOOK_PROPS[r.kind](r)], home = homeRecord(r);
   if (!home) return list;
   const yours = [...homeFurnishings(home).parts.filter(p => !HOME_FURNITURE[p.id].rug).map(furnishingBox), ...workshopProps(r).map(p => p.box).filter(Boolean)];
   if (!yours.length) return list;

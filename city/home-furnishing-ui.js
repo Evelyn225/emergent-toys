@@ -116,7 +116,7 @@ function homeWallFixtureFit(p,r) {
   let bounds=HOME_WALL_FIXTURE_BOUNDS.get(r.props);
   if(!bounds) {
     bounds=[];const draw=drawBox;drawBox=b=>bounds.push({...b});
-    try {for(const o of r.props)if(o.draw&&(o.windowCasing||o.homeEntry||o.homePassage||o.homeFrenchDoor||o.homeFrenchDoorSurround||o.bathroomOpening||o.homeCornice||o.homeChairRail||o.homePanelling||o.homeHung))o.draw(o.x,o.y);}
+    try {for(const o of r.props)if(o.draw&&(o.windowCasing||o.homeEntry||o.homePassage||o.homeFrenchDoor||o.homeFrenchDoorSurround||o.bathroomOpening||o.homeCornice||o.homeChairRail||o.homePanelling||o.homeHung&&!o.hung))o.draw(o.x,o.y);}
     finally {drawBox=draw;}
     for(const w of r.def.windows||[]) {
       const vertical=w.face==='west'||w.face==='east',line=w.face==='west'||w.face==='north'?1:vertical?r.W-1:r.H-1;

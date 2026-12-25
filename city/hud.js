@@ -207,7 +207,7 @@ function promptText() {
   if (mode === 'roof') {
     const dr = droppedHere(), drop = edgeDrop(), edge = drop ? `edge: ${drop}m drop` : '';
     if (dr) return `E: pick up the ${ITEMS[dr.id].name}`;
-    if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
+    if (homeBalconyActive()) return atHomeBalconyDoor() && Math.cos(a) < -.3 ? 'E: back through the French doors' : '';
     if (room && room.kind === 'cathedral') return 'E: back down the stairs';
     if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
     const lift = liftRoofPrompt(); // (lift-view.js)

@@ -303,6 +303,7 @@
     "city/lift-render.js",
     "city/landings-render.js",
     "city/lift-view.js",
+    "city/home-balcony-view.js",
     "city/wrong-ui.js",
     "city/policy-ui.js",
     "city/backroom-shop-ui.js",

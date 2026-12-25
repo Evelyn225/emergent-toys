@@ -34,7 +34,7 @@ test('all native apartment families use their real openings and exterior views; 
   const errors=[];
   for(const kind of ['home','loft','bellehome']){
    enterRoom(kind,{ret:[100,100,0]},ROOM_DEFS[kind].entry);const frames=room.props.filter(o=>o.windowCasing);
-   if(frames.length!==room.def.windows.length||frames.length!==(kind==='home'?2:5))errors.push([kind,'missing windows']);
+   if(frames.length!==room.def.windows.length||frames.length!==(kind==='home'?3:5))errors.push([kind,'missing windows']);
    const draw=drawBox;try{for(const f of frames){const pieces=[];drawBox=b=>pieces.push({...b});f.draw(f.x,f.y);
     for(const o of room.props.filter(o=>o.box&&['shelf','cabinet','bed'].includes(o.furniture)))if(pieces.some(b=>b.z0<o.box.z1-.001&&b.z1>o.box.z0+.001&&furnishingOverlap(b,o.box,.001)))errors.push([kind,'window intersects fitted furniture',o.furniture,o.x,o.y]);
    }}finally{drawBox=draw;}

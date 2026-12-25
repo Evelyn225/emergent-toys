@@ -78,7 +78,7 @@ test('real C sits at both native and outdoor balcony chairs with the correct dir
   if(roofFree(b.x0+.33,b.y-.4)||roofFree(b.x0+.33,b.y-.28))bad.push('table or chair collider missing');
   if(!roofFree(b.x0+.16,b.y-.4))bad.push('bistro set blocks side route');
   px=b.x0+.3;py=b.y+.4;if(nearSeat())bad.push('city seat reach was not converted from metres');
-  px=b.x0+.4;py=b.doorY;for(let k=0;k<36&&mode==='roof';k++)move(-.01,0);
+  px=b.x0+.4;py=b.doorY;for(let k=0;k<45&&mode==='roof';k++)move(-.01,0);
   if(mode!=='room'||!free(px,py))bad.push('door return broken');
   for(const kind of ['home','loft','islandhome','cafe','hotelroom']){enterRoom(kind,{ret:[50,73,0],lobby:{word:'HOTEL',ret:[50,73,0]}},ROOM_DEFS[kind].entry||[4,4,0]);if(room.props.some(o=>o.homeBalconyFurniture))bad.push('unrelated room got bistro set');}
   return bad;});assert.deepEqual(r,[]);

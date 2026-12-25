@@ -182,11 +182,11 @@ const RENTED_HOOKS = (x, y = 8) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // by th
   for (const e of [-1, 1]) coveRound(vx - .32 + e * .2, vy - .12, 1, 0, .05, .05, .98, 1.56, .04, rentedCloth(GREEN, 1.9));
   for (const [u, z] of [[-.05, 1.02], [.05, 1.16]]) coveRound(vx + u, vy - .1, 1, 0, .045, .03, z, 1.7, .02, (i, t, L) => solidCell(i, fract(HIT.w * 6) < .5 ? RED : STONE, 4 + L * .25));
 }), radius: .7, box: boxAt(x - .16, y - .12, 1, 0, .36, .11, .8, 1.75) });
-const RENTED_KITCHEN = (x, y, pipe = .62, top = 3) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // over the counter: a shelf, mugs, jars; the pipes, up to the stain
+const RENTED_KITCHEN = (x, y, pipe = .62, top = 3, foot = 0) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // over the counter: a shelf, mugs, jars; the pipes, up to the stain
   bareBlock(vx, vy, .22, 0, .12, .5, 1.52, 1.55, bareBox(BRICK, 2.8));
   for (const v of [-.4, .4]) bareBlock(vx, vy, .28, v, .06, .012, 1.4, 1.52, bareBox(GRAY, 2));
   [[-.38, RED, .1], [-.24, STONE, .1], [-.06, WARM, .17], [.1, GREEN, .14], [.28, WET, .1], [.4, YEL, .1]].forEach(([v, col, h]) => bareTurned(vx, vy, .2, v, 1.55, [[0, 0], [0, .045], [h, .045], [h, .036], [h - .02, 0]], bareRound(col, 4.4)));
-  bareRod(vx, vy, [.32, pipe, 0], [.32, pipe, top], .03, bareRound(STONE, 3.4)); bareRod(vx, vy, [.33, pipe + .1, .5], [.33, pipe + .1, top], .018, bareRound(BRICK, 5));
+  bareRod(vx, vy, [.32, pipe, foot], [.32, pipe, top], .03, bareRound(STONE, 3.4)); bareRod(vx, vy, [.33, pipe + .1, .5], [.33, pipe + .1, top], .018, bareRound(BRICK, 5));
 }), radius: 1 });
 
 HOME_ROOM_SIZE.home_room = [RENTED.w, RENTED.h];

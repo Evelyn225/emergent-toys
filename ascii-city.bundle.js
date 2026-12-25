@@ -31516,10 +31516,11 @@ function enterHomeBalcony() {
   const home = homeRecord(), b = homeBalconyBounds(home);
   if (!b) return false;
   room.balconyWorld = b;
-  px = b.x0 + (px - 19) / 10; py = b.y + (py - 10) / 10;
+  px = b.x0 + Math.max(1e-4, (px - HOME_FRENCH_DOOR.wall) / 10); // (the very same spot, but never quite in the wall's line)
+  py = b.y + (py - 10) / 10;
   mode = 'roof'; roofH = b.z; roofLot = new Set();
   body.mx = (body.mx || 0) / 10; body.my = (body.my || 0) / 10;
-  notePoliceRoofEntry(px,py,room.ret);
+  viewLight(); notePoliceRoofEntry(px,py,room.ret); // (the light's worked out before you move: not a frame late)
   return true;
 }
 const atHomeBalconyDoor = () => homeBalconyActive() && px < room.balconyWorld.x0 + .2 && Math.abs(py - room.balconyWorld.doorY) < .17;
@@ -31532,22 +31533,23 @@ function homeBalconySeat(){
   }
   return best;
 }
-function leaveHomeBalcony() {
+// walked: over the threshold, to exactly where you are. (E from further off puts you just inside)
+function leaveHomeBalcony(walked) {
   if (!homeBalconyActive()) return false;
   const b = room.balconyWorld;
-  px = 18.7; py = clamp(10 + (py - b.y) * 10,11.3,13.7);
-  mode = 'room'; roofH = 0; roofLot = null;
+  px = walked ? Math.min(HOME_FRENCH_DOOR.wall - 1e-3, HOME_FRENCH_DOOR.wall + (px - b.x0) * 10) : 18.7; py = clamp(10 + (py - b.y) * 10,11.25,13.75);
+  mode = 'room'; roofH = 0; roofLot = null; viewLight();
   body.mx = (body.mx || 0) * 10; body.my = (body.my || 0) * 10;
   return true;
 }
 function stepHomeBalcony(moveX = 0) {
   if (dream) return; // (the balcony's locked)
-  if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= 19.6 && py >= 3 && py < 17) enterHomeBalcony();
-  else if (moveX < 0 && atHomeBalconyDoor() && px < room.balconyWorld.x0 + .08) leaveHomeBalcony();
+  if (mode === 'room' && room.kind === 'bellehome' && homeRecord() && px >= HOME_FRENCH_DOOR.wall && py >= 3 && py < 17) enterHomeBalcony();
+  else if (moveX < 0 && homeBalconyActive() && px < room.balconyWorld.x0 + 1e-4) leaveHomeBalcony(true);
 }
 function homeBalconyFree(x, y) {
   const b = room.balconyWorld;
-  if (x < b.x0 + .015) return false;
+  if (x < b.x0 + .015) return x > b.x0 - .08 && Math.abs(y - b.doorY) < .125; // (the wall, but for the doorway, which you walk through)
   if (body.z < 1.1 && (x > b.x1 - .035 || y < b.y0 + .035 || y > b.y1 - .035)) return false;
   const rx = 19 + (x - b.x0) * 10, ry = 10 + (y - b.y) * 10;
   if (room.props.some(o => o.box && !o.walk && (o.box.x >= 20 || o.homeFrenchDoorSolid) && o.box.z0 < 1.2 && (!(o.homeBalconyRail||o.homeFrenchDoorSolid)||body.z<o.box.z1) && inBox(o.box,rx,ry,.2))) return false;
@@ -36330,6 +36332,7 @@ function render(dt,sceneOnly=false,mask=null) {
   if(city){drawFireworks();rainFx(dt);}
   if(!sceneOnly&&!city&&['islandshelter','islandhome'].includes(room.kind))coveWindowComposite();
   if (!sceneOnly && !city && room.kind === 'lift') liftViewDone(); // (what's really outside its doors: lift-view.js)
+  if (!sceneOnly) homeBalconyViewThrough(); // (and the balcony, or indoors from it: home-balcony-view.js)
   if (city) { drawAnglerLines(); netDrawLines(); } // (the regulars' lines too; and other players', net.js)
   if (!sceneOnly) smoothSceneDone(); // (what's drawn from here on stays put on the screen)
   if(!sceneOnly)drawFishing(); // the player's line and rod view belong to the main camera; window passes retain ambient anglers above
@@ -37557,7 +37560,7 @@ function promptText() {
   if (mode === 'roof') {
     const dr = droppedHere(), drop = edgeDrop(), edge = drop ? `edge: ${drop}m drop` : '';
     if (dr) return `E: pick up the ${ITEMS[dr.id].name}`;
-    if (homeBalconyActive()) return atHomeBalconyDoor() ? 'E: back through the French doors' : 'Your balcony';
+    if (homeBalconyActive()) return atHomeBalconyDoor() && Math.cos(a) < -.3 ? 'E: back through the French doors' : '';
     if (room && room.kind === 'cathedral') return 'E: back down the stairs';
     if(roofH===EL_TOP&&underEl(py))return 'Watch for trains. Stairs down at the stations.';
     const lift = liftRoofPrompt(); // (lift-view.js)
@@ -57456,6 +57459,62 @@ function liftViewDone() {
   }
   for (const [i] of cells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] / P.scale; }
 }
+// ===== the balcony doorway, seen through. Indoors is a room of its own and the balcony is out in the real city, but
+// they meet exactly: the room's metres are the city's tenths of a cell, from the wall the French doors are in. So
+// whichever side you're on, what shows through the doorway is the real place, drawn from where you'd be standing in it,
+// and stepping over changes nothing on the screen (home-balcony.js; the lift does the same: lift-view.js).
+let homeBalconyBuf = null;
+const homeBalconyInside = { from: null, n: 0, list: null }; // (the furniture that's indoors: what's on the balcony is in the way of looking in)
+function homeBalconyIndoorProps(props) {
+  const c = homeBalconyInside;
+  if (c.from !== props || c.n !== props.length || c.list.some((p, k) => props[c.at[k]] !== p)) {
+    c.from = props; c.n = props.length; c.at = [];
+    c.list = props.filter((p, k) => { const inside = !((p.box || p).x >= HOME_FRENCH_DOOR.wall) && !p.homeBalconyRail; if (inside) c.at.push(k); return inside; });
+  }
+  return c.list;
+}
+// the cells the doorway's in, with nothing nearer in front of it
+function homeBalconyDoorCells(out, b) {
+  const p = HOME_FRENCH_DOOR, k = out ? 1 : 10, cells = []; // (k: metres in what's being drawn)
+  const off = out ? p.wall - px : (px - b.x0) * k, y0 = out ? py : 10 + (py - b.y) * k, up = out ? eye : (eye - b.z) * k;
+  if (!(off > 0)) return cells;
+  for (let x = 0; x < cols; x++) {
+    const cx = 2 * (x + .5) / cols - 1, rx = (dx - dy * tf * cx) * (out ? 1 : -1), ry = dy + dx * tf * cx; if (rx < 1e-6) continue;
+    const d = off / rx, y = y0 + ry * d; if (y <= p.start || y >= p.end) continue;
+    const top = Math.max(0, Math.ceil(hor - (p.top - up) * projY / d - .5)), bot = Math.min(rows, Math.floor(hor + up * projY / d + .5)), near = d / k * .999 - 1e-4;
+    for (let r = top; r < bot; r++) { const i = r * cols + x; if (ZB[i] >= near) cells.push([i]); }
+  }
+  return cells;
+}
+function homeBalconyViewThrough() {
+  if (dream || freecam || room?.kind !== 'bellehome') return;
+  const out = mode === 'room'; if (!out && !homeBalconyActive()) return;
+  const b = out ? homeBalconyBounds(homeRecord()) : room.balconyWorld; if (!b || Math.abs(out ? px - 10 : rel(px - b.x0)) > 40) return;
+  const cells = homeBalconyDoorCells(out, b); if (!cells.length) return;
+  if (homeBalconyBuf?.CH.length !== cols * rows) homeBalconyBuf = coveViewBuffers();
+  const B = homeBalconyBuf, was = { CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL }, R = room, props = R.props, W = out ? CITY : ROOMW, cell = W.cell;
+  const kept = [mode, px, py, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN], wh = { ...WH }, hit = { ...HIT };
+  try {
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = B);
+    const mask = coveWindowMask(cells);
+    ZB.fill(0); FL.fill(0); FOGS.fill(0); FOGB.fill(0);
+    if (out) { // from indoors you're inside the building: it isn't there on this side of the doorway
+      px = b.x0 + (px - HOME_FRENCH_DOOR.wall) / 10; py = b.y + (py - 10) / 10; mode = 'roof'; roofH = b.z;
+      W.cell = (x, y) => x < b.x0 ? 0 : cell(x, y);
+    } else {
+      px = HOME_FRENCH_DOOR.wall + (px - b.x0) * 10; py = 10 + (py - b.y) * 10; mode = 'room';
+      W.cell = (x, y) => x >= HOME_FRENCH_DOOR.wall ? 0 : cell(x, y); R.props = homeBalconyIndoorProps(props);
+    }
+    viewLight(); render(0, true, mask);
+  } finally {
+    W.cell = cell; R.props = props;
+    [mode, px, py, roofH, amb, vis, eye, dx, dy, tf, projX, projY, hor, lookHit, figFineT, figFineN] = kept;
+    ({ CH, COL, BG, ZB, ZBG, FL, FOGS, FOGB, BASE, LAMPL } = was);
+    Object.assign(WH, wh); Object.assign(HIT, hit);
+  }
+  const k = out ? 10 : .1;
+  for (const [i] of cells) { CH[i] = B.CH[i]; COL[i] = B.COL[i]; BG[i] = B.BG[i]; FOGS[i] = B.FOGS[i]; FOGB[i] = B.FOGB[i]; ZB[i] = B.ZB[i] * k; }
+}
 // ===== wrongness in the street (wrong.js has the value and whose turn it is): a figure in a long coat, a little way behind
 // you, who isn't there once you've lost sight of them; and everyone near you stopped and facing you, till you move.
 let wrongFigure = null, wrongFigureTry = 0, wrongStare = null, wrongStill = 0, wrongLast = null;
@@ -67353,7 +67412,7 @@ function homeWallFixtureFit(p,r) {
   let bounds=HOME_WALL_FIXTURE_BOUNDS.get(r.props);
   if(!bounds) {
     bounds=[];const draw=drawBox;drawBox=b=>bounds.push({...b});
-    try {for(const o of r.props)if(o.draw&&(o.windowCasing||o.homeEntry||o.homePassage||o.homeFrenchDoor||o.homeFrenchDoorSurround||o.bathroomOpening||o.homeCornice||o.homeChairRail||o.homePanelling||o.homeHung))o.draw(o.x,o.y);}
+    try {for(const o of r.props)if(o.draw&&(o.windowCasing||o.homeEntry||o.homePassage||o.homeFrenchDoor||o.homeFrenchDoorSurround||o.bathroomOpening||o.homeCornice||o.homeChairRail||o.homePanelling||o.homeHung&&!o.hung))o.draw(o.x,o.y);}
     finally {drawBox=draw;}
     for(const w of r.def.windows||[]) {
       const vertical=w.face==='west'||w.face==='east',line=w.face==='west'||w.face==='north'?1:vertical?r.W-1:r.H-1;
@@ -70662,11 +70721,11 @@ const RENTED_HOOKS = (x, y = 8) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // by th
   for (const e of [-1, 1]) coveRound(vx - .32 + e * .2, vy - .12, 1, 0, .05, .05, .98, 1.56, .04, rentedCloth(GREEN, 1.9));
   for (const [u, z] of [[-.05, 1.02], [.05, 1.16]]) coveRound(vx + u, vy - .1, 1, 0, .045, .03, z, 1.7, .02, (i, t, L) => solidCell(i, fract(HIT.w * 6) < .5 ? RED : STONE, 4 + L * .25));
 }), radius: .7, box: boxAt(x - .16, y - .12, 1, 0, .36, .11, .8, 1.75) });
-const RENTED_KITCHEN = (x, y, pipe = .62, top = 3) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // over the counter: a shelf, mugs, jars; the pipes, up to the stain
+const RENTED_KITCHEN = (x, y, pipe = .62, top = 3, foot = 0) => ({ ...ROOM_MODEL(x, y, (vx, vy) => { // over the counter: a shelf, mugs, jars; the pipes, up to the stain
   bareBlock(vx, vy, .22, 0, .12, .5, 1.52, 1.55, bareBox(BRICK, 2.8));
   for (const v of [-.4, .4]) bareBlock(vx, vy, .28, v, .06, .012, 1.4, 1.52, bareBox(GRAY, 2));
   [[-.38, RED, .1], [-.24, STONE, .1], [-.06, WARM, .17], [.1, GREEN, .14], [.28, WET, .1], [.4, YEL, .1]].forEach(([v, col, h]) => bareTurned(vx, vy, .2, v, 1.55, [[0, 0], [0, .045], [h, .045], [h, .036], [h - .02, 0]], bareRound(col, 4.4)));
-  bareRod(vx, vy, [.32, pipe, 0], [.32, pipe, top], .03, bareRound(STONE, 3.4)); bareRod(vx, vy, [.33, pipe + .1, .5], [.33, pipe + .1, top], .018, bareRound(BRICK, 5));
+  bareRod(vx, vy, [.32, pipe, foot], [.32, pipe, top], .03, bareRound(STONE, 3.4)); bareRod(vx, vy, [.33, pipe + .1, .5], [.33, pipe + .1, top], .018, bareRound(BRICK, 5));
 }), radius: 1 });
 
 HOME_ROOM_SIZE.home_room = [RENTED.w, RENTED.h];
@@ -70834,11 +70893,12 @@ function LOOK_MIRROR(x, y, face, hl, hh, z) {
     return solidCell(i, WET, 5 + L * .2 + (Math.abs(a * .8 - b * .7 - .1) < .1 || Math.abs(a * .8 - b * .7 + .2) < .04 ? 3 : 0) + b);
   })), hung: [x, y, hl, z - hh, z + hh, face] };
 }
-function LOOK_CURTAINS(win, W, H, [col, k, stripe], long) {
+function LOOK_CURTAINS(win, { W, H, grid }, [col, k, stripe], long) {
   const face = win.face, x = face === 'west' ? 1 : face === 'east' ? W - 1 : win.center, y = face === 'north' ? 1 : face === 'south' ? H - 1 : win.center, top = (win.top ?? 2.95) + .12, bottom = long ? .1 : (win.bottom ?? .85) - .18;
   const cloth = (i, t, L) => solidCell(i, stripe && fract(HIT.w / .4) < .3 ? stripe : col, k + L * .24 + Math.sin(HIT.u * 46) * .9 - (top - HIT.w) * .2);
+  const [c, s] = LOOK_FACES[face], tuck = side => grid[Math.floor(y + s * side * (win.half + .2) + c * .5)]?.[Math.floor(x + c * side * (win.half + .2) - s * .5)] === '.' ? .02 : .27; // (in a corner, clear of the next wall)
   return lookHang(x, y, face, win.half + .4, part => {
-    for (const side of [-1, 1]) part(side * (win.half - .02), .19, .2, .03, bottom, top, cloth);
+    for (const side of [-1, 1]) part(side * (win.half - tuck(side)), .19, .2, .03, bottom, top, cloth);
     part(0, .19, win.half + .32, .014, top, top + .03, bareBox(YEL, 4));
   });
 }
@@ -70901,11 +70961,11 @@ const LOOK_DESK = (x, y) => LOOK_TOP(x, y, .78, (vx, vy, z) => { // a laptop, a 
 const HOME_LOOK_PROPS = {
   home: () => [
     LOOK_NIGHTSTAND(1.38, 1.3), ...tableBox(7.4, 1.52, .85, .36), LOOK_DESK(7.4, 1.52), ...homeChair(7.3, 2.45, 0, -1, WET),
-    HOME_PALM(8.5, 3.55, 1.5), RENTED_KITCHEN(12.64, 7.3), RENTED_HOOKS(8.75, 14),
+    HOME_PALM(8.5, 3.55, 1.5), RENTED_KITCHEN(12.64, 7.3, .62, 3, .18), RENTED_HOOKS(8.75, 14),
     LOOK_PICTURE(3, 14, 'south', .75, .5, 1.75, 'peaks'), LOOK_PICTURE(11.2, 14, 'south', .55, .7, 1.75, 'bloom', [STONE, 5]), LOOK_PICTURE(13, 10.4, 'east', 1, .6, 1.75, 'abstract', [GRAY, 1.4]), LOOK_PICTURE(1, 10.6, 'west', .6, .6, 1.75, 'sunset'),
   ],
   loft: r => [
-    LOOK_NIGHTSTAND(1.4, 2.35), LOOK_NIGHTSTAND(1.4, 4.95), RENTED_KITCHEN(18.64, 16.2, 1.66, 3.6),
+    LOOK_NIGHTSTAND(1.4, 2.35), LOOK_NIGHTSTAND(1.4, 4.95), RENTED_KITCHEN(18.64, 16.2, 1.66, 3.6, .18),
     ...[9.4, 13.2, 16.7].map(y => LOOK_BEAM(10, y, 9, 3.6, BRICK, 2)), LOOK_BEAM(5, 5.6, 4, 3.6, BRICK, 2),
     { ...ROOM_MODEL(10, 20.4, (vx, vy) => { // the duct
       bareRod(vx, vy, [-9, 0, 3.22], [9, 0, 3.22], .2, (i, t, L) => solidCell(i, GRAY, 3 + L * .24 * coveLight(HIT.nx, HIT.ny, HIT.nz)));
@@ -70914,7 +70974,7 @@ const HOME_LOOK_PROPS = {
     FURNITURE_STORAGE(9.6, 8.27, 1.05, .24, .82), LOOK_TOP(9.6, 8.27, .82, (vx, vy, z) => { lookLamp(vx, vy, .7, 0, z, GRAY); lookVase(vx, vy, -.7, 0, z, ORANGE, YEL); bareBlock(vx, vy, -.1, 0, .16, .11, z, z + .09, bareBox(BLUE, 4)); }),
     LOOK_PICTURE(9.6, 8, 'north', 1.05, .6, 2, 'abstract', [GRAY, 1.4]), LOOK_PICTURE(16.6, 8, 'north', .55, .7, 1.8, 'portrait'),
     LOOK_PICTURE(5, 21, 'south', 1.1, .65, 1.75, 'skyline', [GRAY, 1.4]), LOOK_PICTURE(15.4, 21, 'south', .6, .75, 1.75, 'bloom', [STONE, 5]), LOOK_PICTURE(19, 11.2, 'east', 1, .6, 1.75, 'sunset', [GRAY, 1.4]), LOOK_PICTURE(9, 4.2, 'east', .7, .5, 1.75, 'peaks'),
-    HOME_PALM(18.4, 9, 1.8), HOME_PALM(1.6, 14.3, 1.7), RENTED_HOOKS(12.4, 21),
+    HOME_PALM(18.4, 9, 1.8), HOME_PALM(1.6, 14.3, 1.7), RENTED_HOOKS(13.5, 21),
   ],
   bellehome: () => [
     LOOK_NIGHTSTAND(1.4, 2.35), LOOK_NIGHTSTAND(1.4, 4.95), LOOK_FIREPLACE(9.5, 9), LOOK_MIRROR(9.5, 9, 'north', .8, .62, 2.2),
@@ -70931,7 +70991,7 @@ const HOME_LOOK_PROPS = {
 };
 // the look's own things in a home, less whatever would be in the way of what you've put there yourself
 function homeLookProps(r) {
-  const look = HOME_LOOKS[r.kind], list = [...(look.curtain ? r.def.windows.map(w => LOOK_CURTAINS(w, r.W, r.H, look.curtain, r.kind === 'bellehome')) : []), ...HOME_LOOK_PROPS[r.kind](r)], home = homeRecord(r);
+  const look = HOME_LOOKS[r.kind], list = [...(look.curtain ? r.def.windows.map(w => LOOK_CURTAINS(w, r, look.curtain, r.kind === 'bellehome')) : []), ...HOME_LOOK_PROPS[r.kind](r)], home = homeRecord(r);
   if (!home) return list;
   const yours = [...homeFurnishings(home).parts.filter(p => !HOME_FURNITURE[p.id].rug).map(furnishingBox), ...workshopProps(r).map(p => p.box).filter(Boolean)];
   if (!yours.length) return list;
@@ -75633,6 +75693,7 @@ const gridLift = c => c && Object.fromEntries(Object.entries(c).filter(([, v]) =
 function gridRoom(m, sent) {
   const R = room, fresh = sent.room !== R;
   m.lit = ceilLit();
+  if (HOME_LOOKS[R.kind]) { const { room: r, ...lit } = homeLit(); m.homeLit = lit; } else if (R.kind === 'rentroom') { const { room: r, ...lit } = rentedLit(); m.rentedLit = lit; } // (which of a home's lamps are on: only this thread has the record of it)
   if (fresh) { // a different one: what doesn't change too
     sent.room = R; sent.roomText = sent.roomGrid = null;
     m.roomNew = { sets: Object.fromEntries(Object.entries(R).filter(([, v]) => v instanceof Set)), masks: R.ceilMasks || null, battens: !!R.interiorBattens, hanging: !!R.interiorHanging,
@@ -75657,6 +75718,7 @@ function gridRoomApply(m) {
   if (m.roomGrid !== undefined) room.grid = m.roomGrid || room.def.grid;
   if (m.prices) m.prices.forEach((v, k) => Object.assign(STOCKS[k], v));
   CEIL_LIT = m.lit; CEIL_LIT_T = T; CEIL_LIT_R = room;
+  if (m.homeLit) Object.assign(HOME_LIT, m.homeLit, { t: T, room, day }); else if (m.rentedLit) Object.assign(RENTED_LIT, m.rentedLit, { t: T, room, day });
   if (m.outside) Object.assign(room.def.wall === gasWall ? gasWindow : terminalView, { frame: T, out: m.outside });
 }
 // everything for this frame; the bulky things only when they've changed since `sent`
