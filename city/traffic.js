@@ -40,7 +40,8 @@ function pickCarType(r = Math.random()) {
 // Intersections are addressed by their base cell (x, y multiples of 8).
 const CYCLE = 16, HALF = CYCLE / 2, GREEN_T = HALF - 2;
 const signalled = (x, y) => degree(x >> 3, y >> 3) >= 3;
-const phase = (x, y, t) => mod(t + hash(worldCoord(x), worldCoord(y), 9) * CYCLE, CYCLE);
+let lightShift = 0; // (s: in multiplayer everyone's lights change together: net.js)
+const phase = (x, y, t) => mod(t + lightShift + hash(worldCoord(x), worldCoord(y), 9) * CYCLE, CYCLE);
 const light = (x, y, vert, t) => {
   if (!signalled(x, y)) return 'G';
   const p = phase(x, y, t) - (vert ? 0 : HALF); return p >= 0 && p < GREEN_T ? 'G' : p >= GREEN_T && p < GREEN_T + 1 ? 'Y' : 'R';
@@ -775,6 +776,7 @@ let walkStill = 0, walkAt = null;
 const SWERVE = { look: 3.4, from: 2.5, to: 0.45, next: 1.5, side: [0.16, 0.34, 0.5], push: 1.3, pace: 1.05 };
 const swerveNear = [];
 function stepTraffic(dt, t, everywhere = false) {
+  const walkers = typeof street === 'object' ? street.walkers : []; // (the other players on foot: net-street.js)
   trafficStep++;
   // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
   walkStill = mode === 'walk' && walkAt && Math.hypot(rel(px - walkAt[0]), rel(py - walkAt[1])) < 0.02 ? walkStill + dt : 0;
@@ -806,7 +808,7 @@ function stepTraffic(dt, t, everywhere = false) {
   // (cars queue on their lane points: a car partway round a junction's arc keeps its place in the lanes' logic, so the
   // arcs can't box a junction in; what's drawn, and what you and the people round it bump into, is on the arc)
   const carGap = (c, o) => laneAhead(c, ...queuePoint(o), band(c, o) + 0.25 * cross(c, o)) - (0.55 - 0.13 * cross(c, o));
-  const evs = cars.filter(code), live = c => !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
+  const evs = cars.filter(code), live = c => !(c.street && !c.street.mine) && !playerCar(c) && !c.parked && !c.racer && (everywhere || c.ev || c.pursuit || c.returning&&typeof netPoliceObserved==='function'&&netPoliceObserved(c) || simulated(c.x, c.y));
   for (const c of cars) {
     c.blk = null; let best = Infinity;
     if (!live(c)) continue;
@@ -843,6 +845,7 @@ function stepTraffic(dt, t, everywhere = false) {
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
     // (and stopping for you, in your car or on foot, room left to pull out round you)
     if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4 - BLOCKED.gap);
+    for (const w of walkers) room_ = Math.min(room_, ahead(c, w.x, w.y, 0.2) - 0.4 - BLOCKED.gap); // (and for the other players on foot: net-street.js)
     for (const o of c.near) if (playerCar(o) && o !== c) room_ = Math.min(room_, laneAhead(c, o.ex, o.ey, 0.2) - 0.55 - BLOCKED.gap);
     // somebody coming the other way out over the middle, getting round something on their side: wait for them
     for (const o of c.near) if (o !== c && o.roundBlock && o.off < -BLOCKED.centre && o.hx === -c.hx && o.hy === -c.hy) room_ = Math.min(room_, ahead(c, o.ex, o.ey, 0.3) - 0.6);
@@ -905,6 +908,7 @@ function stepTraffic(dt, t, everywhere = false) {
       if (c.v > 0.3) for (const o of nearby(carGrid, c.ex + c.hx * 2.6, c.ey + c.hy * 2.6, swerveNear)) if (inTheWay(o) && !seen.includes(o)) seen.push(o);
       const blockers = seen.map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
       if (mode === 'walk' && walkStill > BLOCKED.wait) blockers.push({ x: px, y: py, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
+      for (const w of walkers) if (w.still > BLOCKED.wait) blockers.push({ x: w.x, y: w.y, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
       for (const o of blockers) {
         const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
         const [ol, ow] = o.fp, cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);

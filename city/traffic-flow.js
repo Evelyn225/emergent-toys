@@ -24,7 +24,7 @@ function trafficFar(c) { // off to the other side of town
 }
 function stepTrafficFlow(dt) {
   const F = TRAFFIC; if (!worldReady || mode === 'room' || dream || (F.t -= dt) > 0) return;
-  F.t = F.every;
+  F.t = F.every; if (streetClearCars()) return; // (on somebody else's street: net-street.js)
   const fresh = !F.at || mode !== 'air' && near(px, py, ...F.at) > 20; F.at = [px, py]; // (just got here: off a train, out of bed, or the game's only now started)
   let want = 0; const bx = Math.floor(px / 8), by = Math.floor(py / 8), n = F.r / 8;
   for (let y = Math.max(0, by - n); y <= Math.min(NB - 1, by + n); y++) for (let x = Math.max(0, bx - n); x <= Math.min(NB - 1, bx + n); x++)

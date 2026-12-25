@@ -444,6 +444,7 @@
     "city/ferry-render.js",
     "city/net-pips.js",
     "city/net.js",
+    "city/net-street.js",
     "city/net-race.js",
     "city/net-homes.js",
     "city/net-teleport.js",

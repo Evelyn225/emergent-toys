@@ -4,7 +4,7 @@
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['street', 'emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -160,6 +160,7 @@ function netReceive(type, data, from) {
   if (netRaceMessage(type, data, from, p)) return; // (a street race against them: net-race.js)
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
+  if (netStreetMessage(type, data, from, p, now)) return; // (the traffic and the people round you both: net-street.js)
   if (netGunMessage(type, data, from, p, now)) return;
   if (netCrimeMessage(type, data, from, p, now) || netKissMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
@@ -190,6 +191,7 @@ function netReceive(type, data, from) {
 function netApplyClock(c) {
   tod = c.tod; dayNum = c.dayNum; // (both run the same clock between these, so the step is a game minute or two at most)
   if (weather !== c.weather) weather = c.weather;
+  if (c.lights != null) { const d = mod(c.lights - T - lightShift + CYCLE / 2, CYCLE) - CYCLE / 2; if (Math.abs(d) > 0.15) lightShift = mod(lightShift + d, CYCLE); } // (the traffic lights in step: traffic.js)
   seasonShift = c.seasonShift; wTimer = 1e9; weatherDue = 0; // (theirs decides when it changes)
 }
 
@@ -205,7 +207,7 @@ function netFrame(t, fromTimer = false) {
   if (netClockShared() && net.clockOwner) {
     if ((net.clockT -= dt) <= 0 || weather !== net.lastWeather) {
       net.clockT = NET_CLOCK_EVERY; net.lastWeather = weather;
-      net.tx.send('clock', { tod, dayNum, weather, seasonShift });
+      net.tx.send('clock', { tod, dayNum, weather, seasonShift, lights: mod(T + lightShift, CYCLE) });
     }
     if (bolt && bolt !== net.lastBolt) net.tx.send('bolt', { az: bolt.az, d: bolt.d, seed: bolt.seed });
   }
@@ -232,6 +234,7 @@ function netFrame(t, fromTimer = false) {
     }
   }
   netSyncCars(now);
+  netStreetFrame(dt, now);
   netPeeFrame(dt);
   netKnockFrame(dt); netPickFrame(dt); netBallFrame(dt, now); netGiftFrame(now);
   if (NET_FEATURES.gifts && (net.dropsT -= dt) <= 0) { net.dropsT = 1; netSendDrops(); }
@@ -279,7 +282,7 @@ function netSendTick(now) {
   const speed = last && gap > 0 && last.rk === netRoomKey() ? Math.hypot(rel(x - last.x), rel(y - last.y)) / gap : 0;
   const it = heldItem();
   const loc = mapPlayerLocation();
-  const s = { loc: { ...loc, inside: mode === 'room' }, t: now, x, y, z: netSelfZ(), a: a_, mode, rk: netRoomKey(), pose: netSelfPose(speed), held: it ? it.id : '', stars: wanted.stars | 0 };
+  const s = { street: streetSelf(), loc: { ...loc, inside: mode === 'room' }, t: now, x, y, z: netSelfZ(), a: a_, mode, rk: netRoomKey(), pose: netSelfPose(speed), held: it ? it.id : '', stars: wanted.stars | 0 };
   if(game?.g.id==='cook'||game?.kind==='workshop')s.pose='reach';
   if (netAway()) s.away = true;
   if (net.peaceful) s.peaceful = true;
@@ -302,7 +305,7 @@ function netSendTick(now) {
   if (skatingNow() && !car && !SK.bailAt) s.sk = { yaw: SKB.yaw, nose: SKB.pitch, roll: SKB.roll, st: SK.stance };
   if(fx.smoke>0)s.smoking=fx.smokeKind==='joint'?'joint':fx.pipe?'pipe':'cigarette';
   if(it&&ITEMS[it.id])s.heldUses=Math.max(0,it.uses||0);
-  if (car) s.veh = { shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
+  if (car) s.veh = { radio: mode === 'drive' ? radio.genre : -1, shift: !!(job && car.body === TAXI && mode === 'drive'), id: mode === 'drive' && NET_FEATURES.cars ? netMyCarId(car) : '', kind: car.kind, type: car.type, body: car.body, v: car.v, brake: !!car.brake, dmg: car.dmg || 0, patrol: !!car.patrol, ev: !!car.ev, siren:!!car.siren, horn: !!car.horn, sk: car.burn ? 2 : Math.abs(car.v || 0) > 0.6 && (car.slide || 0) > 0.08 ? 1 : 0, look: car.look, hurt: netWounds(car) }; // (sk: sliding 1, a burnout 2: smoke and rubber on their car in your game) // (look: stripes, wheels, tint, neon from the garage, car-tuning.js)
   net.lastSent = s;
   net.tx.send('tick', s);
 }
@@ -345,7 +348,7 @@ function netSyncCars(now) {
     if (!c) { c = { id: ++carId, remote: true, netId: id, path: [], last: [0, 0], off: 0 }; net.cars.set(id, c); cars.push(c); }
     const ox = c.x, oy = c.y;
     Object.assign(c, { owner: w.owner, kind: w.kind, type: w.type, body: w.body, x: w.x, y: w.y, ex: w.x, ey: w.y, hx: Math.cos(w.a), hy: Math.sin(w.a), v: w.v || 0,
-      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
+      brake: !!w.brake, dmg: w.dmg || 0, wrecked: !!w.wrecked, locked: !!w.locked, parked: !!w.parked, patrol: !!w.patrol, ev: !!w.ev, cop: !!w.cop, horn: !!w.horn, radio: w.radio ?? -1, look: w.look, wounds: w.hurt?.wounds || null, tyres: w.hurt?.tyres || null, // (what's broken on it: damage.js's netWounds)
      
       state:w.cop?(w.returning?'back':'out'):w.ev&&w.siren?'out':undefined, // (out on a call: lights and siren, traffic.js's code(); never pursuit, which would make it one of yours)
       sk: w.sk || 0, burn: w.sk === 2 }); // (sliding, or a burnout: damage-fx.js's tyre smoke)
