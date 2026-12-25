@@ -133,7 +133,7 @@ function scoreEvent(what, d) {
   if (what === 'steps' && inside) { say('Footsteps outside...', h.plan.help.plan ? 3 : 1.9); if (actx) for (let k = 0; k < 4; k++) burst(actx.currentTime + k * .42, .05, [filt('lowpass', 320)], .16); }
   if (what === 'heard' && inside) { say(d.back ? 'The light swings back.' : 'The light stops. Then it moves on.', 2); if (!h.crew || d.ids.includes(net.selfId)) h.work = null; }
   if (what === 'alarm' && !h.alarm) {
-    h.alarm = true; h.noise = SCORE_NOISE.max; if (inside) raiseAlarm(h.S.news === 'bankjob');
+    h.alarm = true; h.noise = SCORE_NOISE.max; if (h.mine) tieAlarm(); if (inside) raiseAlarm(h.S.news === 'bankjob');
     say(SCORE_ALARMS[d.why] + (inside || !h.crew ? ' ALARM. Take what you\'ve got and go.' : ' ALARM. Get them out of there.'), 4);
   }
   if (what === 'took') {
@@ -146,7 +146,7 @@ function scoreDrop(x, y) {
   const list = doors.filter(d => d.sh.word === 'STORAGE' && (q => q > 16 && q < 60)(near(d.x, d.y, x, y))), d = (list.length ? list : doors.filter(d => d.sh.word === 'STORAGE')).sort((p, q) => Math.abs(near(p.x, p.y, x, y) - 28) - Math.abs(near(q.x, q.y, x, y) - 28))[0];
   return { x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), name: `the storage unit on ${streetBy(d.x, d.y)}` };
 }
-const scoreSpent = () => { if (heist.mine) { score.plan = null; score.day = dayNum; } }; // (that job's been done, or tried)
+const scoreSpent = () => { if (heist.mine) { tieRobbed(); score.plan = null; score.day = dayNum; } }; // (that job's been done, or tried)
 const scoreCarBack = h => { const c = h.plan.car; if (c) { c.getaway = false; if (c !== me) c.mine = false; h.plan.car = null; } };
 // the bag, in a car that hits something: some of it goes out of the window
 function scoreSpill(dt) {
@@ -155,7 +155,7 @@ function scoreSpill(dt) {
   if (lost > (mode === 'ride' ? .9 : .5) && lost / Math.max(dt, 1e-3) > 8) { const n = Math.min(h.haul, Math.round(h.haul * clamp(lost * .035, .02, .08) / 5) * 5); if (n) { h.haul -= n; say(`The bag splits. ${fmt$(n)} goes out of the window.`, 3); } }
 }
 const scoreAtDrop = () => { const d = near(px, py, heist.drop.x, heist.drop.y); return mode === 'walk' && d < .35 || (mode === 'drive' || mode === 'ride') && !!me && d < .8 && Math.abs(me.v) < STOP_V; };
-const scoreShare = (haul, clean, heads = 1) => Math.round((haul + clean) * (1 - SCORE_CUT) / heads / 5) * 5; // (what each of you gets of a bag, after Marlow)
+const scoreShare = (haul, clean, heads = 1) => Math.round((haul + clean) * (1 - scoreCut()) / heads / 5) * 5; // (what each of you gets of a bag, after Marlow)
 const scoreNote = first => first && score.done === SCORES.length ? ' There\'s a note in the unit: "THAT WAS THE ONE. I\'M DONE. - M." Underneath: "COME BY THURSDAY."' : '';
 function stepScores(dt) {
   if (!heist || dream) return;
@@ -213,9 +213,9 @@ function scoreTorch(q) {
   }
   g.restore();
 }
-const scoresSave = () => score.done || score.plan ? { done: score.done, day: score.day, took: score.took, plan: score.plan ? { k: score.plan.k, door: score.plan.door, help: { ...score.plan.help } } : null } : undefined;
+const scoresSave = () => score.done || score.plan ? { done: score.done, day: score.day, took: score.took, plan: score.plan ? { k: score.plan.k, door: score.plan.door, key: score.plan.key, help: { ...score.plan.help } } : null } : undefined;
 function scoresLoad(d) {
   heist = null; Object.assign(score, { done: 0, day: -99, took: 0, plan: null }); if (!d || typeof d !== 'object') return;
   score.done = savedInt(d.done, 0, 1e6, 0); score.day = savedInt(d.day, -99, dayNum, -99); score.took = Number.isFinite(d.took) ? Math.max(0, d.took) : 0;
-  const p = d.plan; if (p && SCORES[p.k] && doors[p.door]?.sh.word === SCORES[p.k].word) score.plan = { k: p.k, door: p.door, help: Object.fromEntries(Object.keys(SCORE_HELP).filter(id => p.help?.[id] === true).map(id => [id, true])) };
+  const p = d.plan; if (p && SCORES[p.k] && doors[p.door]?.sh.word === SCORES[p.k].word) score.plan = { k: p.k, door: p.door, key: p.key === true || undefined, help: Object.fromEntries(Object.keys(SCORE_HELP).filter(id => p.help?.[id] === true).map(id => [id, true])) };
 }

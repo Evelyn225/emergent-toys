@@ -18,7 +18,7 @@ const fenceOrderFor = c => fence.day === dayNum && fence.got.length === 3 ? -1 :
 function fencePrice(c) {
   const m = carModelOf(c); if (!m) return 0;
   const sold = fence.day === dayNum ? fence.sold[carKindOf(c)] || 0 : 0, order = fenceOrderFor(c) >= 0;
-  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp(c.dmg || 0, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
+  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp(c.dmg || 0, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
   return Math.max(FENCE_MIN, Math.round(p / 5) * 5);
 }
 const deeDoor = () => { const s = regularSpot('dee'); return s && mode === 'drive' && me && Math.abs(me.v) <= .3 && near(s.door.x, s.door.y, me.x, me.y) < .9 ? s : null; };
@@ -60,7 +60,7 @@ function deeKeeper(s) {
 const fenceList = () => fenceOrders().map((o, k) => `${fence.day === dayNum && fence.got.includes(k) ? '[done] ' : ''}a ${garageCol(o.body)} ${FENCE_NAMES[o.type]}`).join(', ');
 // cars on her list, near enough to see on the minimap (hud.js), once you've seen the list
 function fenceMarks(mark) {
-  if (!fence.seen || fence.day !== dayNum || fence.got.length === 3) return;
+  if (!fence.seen || tieGone('dee') || fence.day !== dayNum || fence.got.length === 3) return;
   const want = fenceOrders().filter((o, k) => !fence.got.includes(k));
   for (const c of cars) if (c.kind === 'car' && !c.owned && !c.remote && !c.errand && !c.getaway && want.some(o => o.type === carKindOf(c) && o.body === c.body)) mark(c.x, c.y, '$', fract(T * 1.5) < .6 ? '#ffd34d' : '#a07a10');
 }
