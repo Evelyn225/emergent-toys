@@ -13939,7 +13939,8 @@ for (let n = 0; n < PATROLS; n++) {
 // returns 'cop' (wanted now), 'reported' (somebody will call it in), or '' (nobody saw)
 // can any cop, in a car or on foot, see (x, y)?
 const copSees = (x, y) => cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y))
-  || footCops.some(c => !c.dead && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)); // (not one lying shot: gun.js)
+  || footCops.some(c => !c.dead && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)) // (not one lying shot: gun.js)
+  || mode !== 'room' && typeof netCopFigures === 'function' && netCopFigures().some(({ x: cx, y: cy }) => near(cx, cy, x, y) < copSight() && lineOfSight(cx, cy, x, y)); // (another player's: net-core.js)
 function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   const copSees_ = copSees(x, y);
   if (copSees_) { addWanted(kind, x, y, true); return 'cop'; }
@@ -17324,6 +17325,7 @@ function traceShot(x, y, z, hx, hy, slope) {
   for(const c of roofCops)if(!c.dead)figure(c,'cop',{x:c.x,y:c.y,z:policeRoofHeight(c.x,c.y),h:.18});
   if(typeof gunSceneFigures==='function')for(const target of gunSceneFigures())figure(target.who,'person',target);
   for (const target of netShotTargets(x, y)) figure(target.who, 'player', target); // (other players, in multiplayer: net-core.js)
+  if (NET_FEATURES.guns) for (const target of netCopFigures()) if (near(target.x, target.y, x, y) < SHOT_RANGE) figure(target.who, 'cop', target); // (the police after them)
   for (const c of cars) { // a car: where the line goes into its box, if that's below its roof
     if (c.player || near(c.x, c.y, x, y) > SHOT_RANGE + 0.4) continue;
     const [hl, hw, h] = CAR_HIT[c.kind] || CAR_DEFAULT, ox = rel(x - c.x), oy = rel(y - c.y);
@@ -17353,7 +17355,7 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
     const hx=Math.cos(yaw),hy=Math.sin(yaw),hit=typeof traceRoomShot==='function'?traceRoomShot(x,y,z,hx,hy,slope):{d:3,x:x+hx*3,y:y+hy*3,z:z+slope*3,what:'wall'};
     if(hit.who&&hit.who.netPeer)hit.what='player'; // (another player in here with you: it's theirs to be hurt, net.js)
     const [rx,ry]=crimePos();
-    if(hit.what==='person'||hit.what==='cop')killRoomFigure(hit.who,hx,hy);
+    if((hit.what==='person'||hit.what==='cop')&&!hit.who.copOf)killRoomFigure(hit.who,hx,hy);
     if(hit.what==='cop')addWanted('copkill',rx,ry,true);
     const witnesses=typeof panicInRoom==='function'?panicInRoom(hit.what==='person'?'murder':'gunfire'):typeof room!=='undefined'&&room?.props.some(p=>p.fig&&!p.fig.build&&!p.still&&!p.dead&&!p.hidden);
     if(witnesses){if(typeof panicInRoom!=='function')reports.push({t:T+reportDelay(),x:rx,y:ry,kind:hit.what==='person'?'murder':'gunfire'});}
@@ -17363,7 +17365,8 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
   const hx = Math.cos(yaw), hy = Math.sin(yaw), hit = traceShot(x, y, z, hx, hy, slope);
   const shot = { x0: x, y0: y, z0: z, ...hit, t: T };
   gun.shots.push(shot);
-  if (hit.what === 'person' || hit.what === 'cop') {
+  if (hit.what === 'cop' && hit.who.copOf) addWanted('copkill', x, y, true); // (another player's: theirs to put down, net.js; you're wanted for it all the same)
+  else if (hit.what === 'person' || hit.what === 'cop') {
     if (!hit.who.dead) {
       killFigure(hit.who, hx, hy, hit.what === 'cop',hit.anchor);
       if (gunCrime(hit.what === 'cop' ? 'copkill' : 'murder', x, y) === '') gunCrime('gunfire', x, y); // (nobody saw it: they heard it)
@@ -18883,7 +18886,8 @@ function netRoomKey(m = mode, r = room) {
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
     return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
-  if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
+  // (the lobby you booked in at is kept without its kind; one that came with a teleport has it: the same room, so the same key)
+  if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby.kind ? r.lobby : r.netLobby ??= { ...r.lobby, kind: ROOM_FOR[r.lobby.word] || 'hotel' });
   if(r.netDoorSite)return r.netDoorSite;
   if (r.ret && typeof doors !== 'undefined') {
     const nearDoor = doors.filter(d => Math.hypot(rel(d.x-r.ret[0]),rel(d.y-r.ret[1])) < 1).sort((a,b)=>Math.hypot(rel(a.x-r.ret[0]),rel(a.y-r.ret[1]))-Math.hypot(rel(b.x-r.ret[0]),rel(b.y-r.ret[1])))[0];
@@ -19021,6 +19025,20 @@ function netShotTargets(x, y) {
     if (!p.hello || p.mismatch || p.stale || !s || s.rk !== 'out' || s.veh || !netCanTouch(s) || !NET_SHOOTABLE.has(s.mode)) continue;
     if (Math.hypot(rel(s.x - x), rel(s.y - y)) > SHOT_RANGE) continue;
     out.push({ who: p, x: s.x, y: s.y, z: s.z, h: 0.175 });
+  }
+  return out;
+}
+// the police after other players, where you see them: on foot outside, on the roofs, or in the room you're in. A bullet
+// can hit them and they can see what you do; whoever they're after has the real one (netCopShot, net.js)
+function netCopFigures() {
+  if (!net.on || !NET_FEATURES.police) return [];
+  const out = [], rk = netRoomKey(), inside = mode === 'room';
+  for (const p of net.peers.values()) {
+    const s = p.hello && !p.mismatch && !p.stale && netViewOf(p);
+    for (const c of s && s.cops || []) {
+      if (c.k === 'car' || (c.rk || (c.k === 'room' ? s.rk : 'out')) !== rk || net.copsDown?.has(p.id + ':' + c.k + c.id)) continue;
+      out.push({ who: { netCop: c.id, copKind: c.k, copOf: p.id }, x: c.x, y: c.y, z: inside ? 0 : c.k === 'roof' ? c.z : walkGround(c.x, c.y), h: inside ? 1.8 : 0.185 });
+    }
   }
   return out;
 }
@@ -46213,7 +46231,8 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const panelOpen = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl].some(el => el && el.style.display === 'flex');
+const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl].filter(el => el && el.style.display === 'flex');
+const panelOpen = () => openPanels().length > 0;
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
   shopEl = shopEl || panel('shop');
@@ -49730,7 +49749,7 @@ function traceRoomShot(x,y,z,hx,hy,slope) {
   }
   let who=null;
   for(const p of [...room.props,...roomCops,...(typeof netRoomShotTargets==='function'?netRoomShotTargets():[])]){ // (and other players in here: net.js)
-    const cop=roomCops.includes(p);
+    const cop=roomCops.includes(p)||!!p.copOf;
     if((!cop&&(!p.fig||p.fig.build||p.still||p.cutout))||p.dead||p.hidden)continue;
     const h=p.h||1.8,ox=p.x-x,oy=p.y-y,d=ox*hx+oy*hy,across=Math.abs(oy*hx-ox*hy),zz=z+slope*d-(p.z||0);
     const seated=typeof p.pose==='string'&&p.pose.startsWith('sit'),height=seated?Math.min(h,(p.seatZ??.45)+1.15):h;
@@ -51216,23 +51235,40 @@ function wantedHud() {
 
 // ---- busted: pay the fine, or go to jail
 let bustedEl = null, finePaid = 0;
+// They've got you: you stop dead, whatever you were carrying on with. (In multiplayer the world runs on behind this
+// screen, so a board would roll on and a jump would carry you.)
+function stopForArrest() {
+  if (skatingNow()) { skateDismount(); fx.skating = false; }
+  body.mx = body.my = 0; body.hop = 1;
+  net.sendT = 0; // (and the others hear about it straight away)
+}
+const canPayFine = () => money >= fineFor(wanted.stars) && !wanted.killed; // (there's no fine for a killing)
+const bustedHint = () => `${wanted.killed ? 'There\'s no fine for this. ' : canPayFine() ? '' : "You can't cover the fine. "}1 / 2 choose`;
+// money came in or went while the screen's up (another player's gift: net.js)
+function refreshBusted() {
+  if (!bustedEl || bustedEl.style.display !== 'flex') return;
+  bustedEl.querySelector('[data-fine]').disabled = !canPayFine();
+  bustedEl.querySelector('.hint').textContent = bustedHint();
+}
 function openBusted() {
   wanted.busted=true;
   if(body.seat)standUp();
   if(devOpen())closeDev();
   releaseHeldMouse();
   if (bustedEl && bustedEl.style.display === 'flex') return;
+  stopForArrest();
+  for (const el of openPanels()) hidePanel(el); // (a shop's menu would still be up, and working, once you're in the cell)
   const deliveryFailed=failCourier();
   if(climbing)finishCourierClimb('bottom');
   if(deliveryFailed){say('Delivery failed: you were arrested.',5);saveGame();}
   if (actx) tickSirens(mode === 'room'); // the sirens cut out (they'd hang on one note while this is up)
   bustedEl = bustedEl || panel('busted');
-  const f = fineFor(wanted.stars), can = money >= f && !wanted.killed; // (there's no fine for a killing)
+  const f = fineFor(wanted.stars);
   showPanel(bustedEl, `<h1>Busted</h1><p class="sub">${wanted.crime || 'trouble'} &middot; ${'*'.repeat(wanted.stars)}</p>
     ${deliveryFailed?'<p>Your courier delivery failed. The parcel has been confiscated.</p>':''}
-    <button class="item" data-fine ${can ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
+    <button class="item" data-fine ${canPayFine() ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
     <button class="item" data-jail><span class="k">2</span><span>Go to jail</span><span class="lead"></span><span class="v">${JAIL_T}s, lose what you carry</span></button>
-    <p class="hint">${wanted.killed ? 'There\'s no fine for this. ' : can ? '' : "You can't cover the fine. "}1 / 2 choose</p>`);
+    <p class="hint">${bustedHint()}</p>`);
   bustedEl.onclick = e => { if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
 }
 function bustedKey(e) { // nothing else while they've got you: not even Esc
@@ -53497,6 +53533,11 @@ function skatePushFromRest(push,speed) {
   const facing=typeof third!=='undefined'&&third&&Number.isFinite(SK.camYaw)?SK.camYaw:a+(SK.look||0);
   SK.dir=facing;a+=mod(facing-a+Math.PI/2,Math.PI)-Math.PI/2;
   SK.pushFakie=Math.cos(facing-a)<0;
+  // You set off the way you were looking, so that look is used up: kept, it would be added on again to the new heading.
+  const base=SK.camBase??a;
+  if(SK.camYaw!=null)SK.camYaw=base+Math.atan2(Math.sin(SK.camYaw-base),Math.cos(SK.camYaw-base));
+  SK.look=0;SK.lookT=-9;
+  if(SK.pushFakie){SK.camFollowTravel=true;SK.camTravelYaw=facing;} // (off backwards: the camera goes by the way you're rolling, not the nose)
 }
 function skatePushReady(push,speed) {
   if(!push){SK.pushCruise=false;return false;}
@@ -54176,7 +54217,8 @@ function skatePoolFrame(o,u,t) {
   const f=skatePoolFloor(o,t),df=(skatePoolFloor(o,t+.0001)-skatePoolFloor(o,t-.0001))/.0002;
   const r=f+p.x-o.profile.flat/2;
   const tu=[c*p.tx,s*p.tx,p.tz],tv=[df*c-r*s,df*s+r*c,0];
-  const n=[-tv[1]*p.tz,tv[0]*p.tz,r*p.tx],len=Math.hypot(...n);
+  // (on the exact middle r is 0 and there's no normal to scale: it's flat there. NaN from here froze the game for good)
+  const n=r<1e-9?[0,0,1]:[-tv[1]*p.tz,tv[0]*p.tz,r*p.tx],len=Math.hypot(...n);
   return {x:r*c,y:r*s,z:p.z,r,df,tu,tv,n:n.map(v=>v/len),at:p};
 }
 function skatePoolSample(o,x,y) {
@@ -54536,9 +54578,9 @@ function skateCam(dt) {
     SK.look=look*Math.exp(-dt*2.5);
   }
   if(fresh){SK.camFollowTravel=!!(SK.transition||SK.airRoute);SK.camTravelYaw=a;}
-  if(SK.transition||SK.mongo&&SK.v>.025)SK.camFollowTravel=true;
+  if(SK.transition||(SK.mongo||SK.pushFakie)&&SK.v>.025)SK.camFollowTravel=true;
   if(SK.camFollowTravel&&SK.v>.025)SK.camTravelYaw=SK.dir;
-  if(!air&&!SK.transition&&SK.v<.025)SK.camFollowTravel=false;
+  if(!air&&!SK.transition&&!SK.pushFakie&&SK.v<.025)SK.camFollowTravel=false;
   const riding=SK.camFollowTravel?(SK.camTravelYaw??a):a;
   const follow=SK.bail>0?SK.bailAt[2]:SK.pivot?a:air?(SK.v>.025?SK.dir:SK.camTravelYaw??SK.camBase??SK.dir):riding;
   if(fresh||SK.camBase==null)SK.camBase=follow;
@@ -72038,6 +72080,7 @@ function netSelfPose(speed) {
   if (body.seat) return 'sit';
   if (heldGun() && gunAim() > 0.5) return 'aim';
   if (body.crouch > 0.5) return 'crouch';
+  if (wanted.busted) return 'stand'; // (stopped, though the last few updates still have you covering ground)
   const [run, walk] = mode === 'room' ? [2, 0.3] : [0.65, 0.05];
   return speed > run ? 'run' : speed > walk ? 'walk' : 'stand';
 }
@@ -72235,7 +72278,13 @@ function netRideEye() { // (render.js: how high your eye is, riding in a boat or
   if (R_.craft === 'sea') { const p = net.peers.get(R_.peer), k = p && netViewOf(p)?.craft?.kind; return (BOAT_KINDS[k]?.fb ?? 0.05) + 0.12; }
   return 0.11;
 }
-function netLandNear(x, y, r) { // a spot of dry, open ground within r (cells) of (x, y), nearest first
+// a spot of dry, open ground within r (cells) of (x, y), nearest first. `free` answers for wherever you are, so it's
+// asked as someone standing there in the street would: you may be in a room or up on a roof
+function netLandNear(x, y, r) {
+  const was = [mode, px, py, body.z]; mode = 'walk'; body.z = 0; px = x; py = y;
+  try { return netOpenGround(x, y, r); } finally { [mode, px, py, body.z] = was; }
+}
+function netOpenGround(x, y, r) {
   for (let d = 0; d <= r; d += 0.05) for (let k = 0; k < 16; k++) {
     const an = k / 16 * Math.PI * 2, nx = worldCoord(x + Math.cos(an) * d), ny = worldCoord(y + Math.sin(an) * d);
     if (!isWater(nx, ny) && free(nx, ny)) return [nx, ny];
@@ -72361,7 +72410,32 @@ function netCarMessage(type, data, from, p, now) {
 function netShotFired(shot, indoors) {
   if (!net.on || !NET_FEATURES.guns) return;
   const target = shot.what === 'player' && shot.who ? (shot.who.netPeer || shot.who.id) : '';
-  net.tx.send('shot', { x0: shot.x0, y0: shot.y0, z0: shot.z0, x: shot.x, y: shot.y, z: shot.z, what: shot.what, target, rk: netRoomKey(), indoors: !!indoors });
+  const cop = shot.what === 'cop' && shot.who?.copOf ? { of: shot.who.copOf, k: shot.who.copKind, id: shot.who.netCop } : null;
+  if (cop) netCopDown(cop, shot.x, shot.y, Math.atan2(shot.y0 - shot.y, shot.x0 - shot.x));
+  net.tx.send('shot', { ...(cop ? { cop } : {}), x0: shot.x0, y0: shot.y0, z0: shot.z0, x: shot.x, y: shot.y, z: shot.z, what: shot.what, target, rk: netRoomKey(), indoors: !!indoors });
+}
+// another player's officer, shot: whoever they were after puts the real one down, and everyone sees them lie there
+function netCopDown(c, x, y, a_) {
+  const rk = netRoomKey();
+  (net.copsDown ||= new Map()).set(c.of + ':' + c.k + c.id, { x, y, a: a_, rk, seed: (hash(c.id, c.k.length, 6113) * 1e9) | 0, until: netNow() + 12 });
+}
+function netCopShot(d) {
+  const c = d.cop, own = { foot: footCops, roof: roofCops, room: roomCops }[c.k], o = own && own.find(o => o.netCopId === c.id && !o.dead);
+  if (!o || !['x0', 'y0', 'x', 'y'].every(k => netNum(d[k]))) return;
+  const off = c.k === 'room' ? Math.hypot(o.x - d.x, o.y - d.y) : Math.hypot(rel(o.x - d.x), rel(o.y - d.y));
+  if (off > (c.k === 'room' ? 5 : 0.6)) return; // (nowhere near them)
+  const dx = c.k === 'room' ? d.x - d.x0 : rel(d.x - d.x0), dy = c.k === 'room' ? d.y - d.y0 : rel(d.y - d.y0), n = Math.hypot(dx, dy) || 1;
+  if (c.k === 'room') { if (mode === 'room') killRoomFigure(o, dx / n, dy / n); else o.dead = true; }
+  else killFigure(o, dx / n, dy / n, true, c.k === 'roof' ? { x: o.x, y: o.y, z: policeRoofHeight(o.x, o.y) } : null);
+}
+function netDrawCopsDown() {
+  const now = netNow(), inRoom = mode === 'room';
+  for (const [key, c] of net.copsDown || []) {
+    if (c.until < now) { net.copsDown.delete(key); continue; }
+    if (c.rk !== netRoomKey()) continue;
+    const vx = inRoom ? c.x - px : rel(c.x - px), vy = inRoom ? c.y - py : rel(c.y - py);
+    if (inRoom || Math.hypot(vx, vy) < vis) drawFigure(vx, vy, inRoom ? 0 : outdoorGroundHeight(c.x, c.y), inRoom ? 1.8 : 0.18, Math.cos(c.a), Math.sin(c.a), copLook(c), 'dead', { light: inRoom ? 9 : 7 });
+  }
 }
 function netRoomShotTargets() { // (gun-ui.js's traceRoomShot: who's in this room with you, as something to hit)
   if (!net.on || !NET_FEATURES.guns || mode !== 'room') return [];
@@ -72370,6 +72444,7 @@ function netRoomShotTargets() { // (gun-ui.js's traceRoomShot: who's in this roo
     const s = netViewOf(p);
     if (p.hello && !p.mismatch && !p.stale && s && !s.away && s.rk === rk && s.mode === 'room') out.push({ x: s.x, y: s.y, z: s.z, h: 1.8, fig: true, netPeer: p.id, name: p.name });
   }
+  for (const c of netCopFigures()) out.push({ ...c.who, x: c.x, y: c.y, z: c.z, h: c.h, fig: true });
   return out;
 }
 function netGunMessage(type, data, from, p, now) {
@@ -72377,7 +72452,11 @@ function netGunMessage(type, data, from, p, now) {
   if (!NET_FEATURES.guns || !data) return true;
   if (type === 'shot') {
     if (!netAllow(p.shotBucket ||= {}, now, FIRE_GAP * 0.8, 3)) return true;
-    const ok = ['x0', 'y0', 'z0', 'x', 'y', 'z'].every(k => netNum(data[k]));
+    const ok = ['x0', 'y0', 'z0', 'x', 'y', 'z'].every(k => netNum(data[k])), cop = data.cop;
+    if (ok && cop && typeof cop.of === 'string' && ['foot', 'roof', 'room'].includes(cop.k) && Number.isInteger(cop.id)) {
+      if (cop.of === net.selfId) netCopShot(data);
+      else if (net.peers.has(cop.of) && data.rk === netRoomKey()) netCopDown(cop, data.x, data.y, Math.atan2(data.y0 - data.y, data.x0 - data.x));
+    }
     if (!ok || data.rk !== netRoomKey()) return true; // (somewhere else: out of earshot, as far as this goes)
     const inside = mode === 'room';
     if(inside)panicInRoom('gunfire',false);else panicAt(data.x0,data.y0);
@@ -72490,19 +72569,18 @@ function netHookFrame(dt) { // every frame: both ends of a line
   } else if (d > h.d0 + .08) { px = worldCoord(px + ex / d * (d - h.d0 - .08)); py = worldCoord(py + ey / d * (d - h.d0 - .08)); } // (held at the end of the line)
 }
 
-// ---- the players menu (hold Tab): everyone in the room, where they are, and things to do with them: whisper (a message
+// ---- the players menu (Tab): everyone in the room, where they are, and things to do with them: whisper (a message
 // only they see), give them money or something from your bag, invite them to your home, or head to one they've invited
-// you to. Hold Tab to look; click something and it stays open till you're done (Esc or Done).
+// you to. Tab opens it and Tab closes it (or Esc, or Done); the arrows go round the buttons.
 const NET_GIFT_WAIT = 10; // seconds for a gift to be taken before it comes back to you
-let netPlayersEl = null, netPlayersPinned = false, netPlayersForm = null, netPlayersT = 0, netPlayersSelected = null, netPlayersCollapsed = false;
+let netPlayersEl = null, netPlayersForm = null, netPlayersT = 0, netPlayersSelected = null, netPlayersCollapsed = false;
 const netPlayersOpen = () => !!netPlayersEl && netPlayersEl.style.display === 'flex';
 function netPlayersKey(e) { // (main.js, on a key going down)
   if (e.code !== 'Tab') return false;
   e.preventDefault?.();
-  if (net.on && !e.repeat && !netPlayersOpen()) openNetPlayers();
+  if (!e.repeat) { if (netPlayersOpen()) closeNetPlayers(); else if (net.on) openNetPlayers(); }
   return true;
 }
-function netPlayersKeyUp(e) { if (e.code === 'Tab' && netPlayersOpen() && !netPlayersPinned) closeNetPlayers(); } // (main.js, on a key going up)
 function buildNetPlayers() {
   const el = menuEl('netplayers', 530, `
     <style>
@@ -72540,35 +72618,26 @@ function buildNetPlayers() {
       <div data-np="list"></div>
       <div data-np="form"></div>
       </div>
-      <footer class="np-footer"><p class="sub" data-np="hint">Release Tab to close · Select a player to interact</p><button class="opt" data-np-act="done">Done <span class="k">Esc</span></button></footer>
+      <footer class="np-footer"><p class="sub" data-np="hint">Select a player · Tab to close</p><button class="opt" data-np-act="done">Done <span class="k">Tab</span></button></footer>
     </div>`);
-  el.addEventListener('pointerdown', e => { if (e.target.closest('.panel')) netPinPlayers(); });
   el.addEventListener('keydown', e => {
     if (e.code === 'Escape') { e.preventDefault(); closeNetPlayers(); }
-    else if ((e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'Enter' && e.target.matches('.panel')) && e.target.matches('.panel,.np-player')) {
-      e.preventDefault(); netPinPlayers();
-      const players = [...el.querySelectorAll('.np-player')], i = players.indexOf(e.target);
+    else if (netPlayersKey(e)) { /* closed */ }
+    else if ((e.code === 'ArrowDown' || e.code === 'ArrowUp' || e.code === 'Enter' && e.target.matches('.panel'))) {
+      e.preventDefault();
+      const players = [...el.querySelectorAll('button,input')].filter(b => !b.disabled && b.getClientRects().length), i = players.indexOf(e.target);
       const next = i < 0 ? (e.code === 'ArrowUp' ? players.length - 1 : 0) : (i + (e.code === 'ArrowUp' ? -1 : 1) + players.length) % players.length;
       players[next]?.focus();
-    }
-    else if (e.code === 'Tab') {
-      if (e.repeat && !netPlayersPinned) { e.preventDefault(); e.stopPropagation(); return; }
-      netPinPlayers();
-      const buttons = [...el.querySelectorAll('button,input')].filter(b => !b.disabled && b.getClientRects().length);
-      const first = buttons[0], last = buttons[buttons.length - 1];
-      if (e.shiftKey && (e.target === first || e.target.matches('.panel'))) { e.preventDefault(); last?.focus(); }
-      else if (!e.shiftKey && e.target === last) { e.preventDefault(); first?.focus(); }
     }
     else if (e.code === 'Enter' && e.target.matches('input')) { e.preventDefault(); el.querySelector('[data-np-act="send"]')?.click(); }
     e.stopPropagation();
   });
-  el.addEventListener('keyup', e => { if (e.code === 'Tab') netPlayersKeyUp(e); e.stopPropagation(); });
+  el.addEventListener('keyup', e => { e.stopPropagation(); });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-np-act]');
     if (!b) return;
     const act = b.dataset.npAct, id = b.dataset.id, p = id && net.peers.get(id);
     if (act === 'done') return closeNetPlayers();
-    netPinPlayers(); // (doing something: it stays open)
     if (act === 'select') {
       netPlayersCollapsed = netPlayersSelected === id ? !netPlayersCollapsed : false;
       netPlayersForm = null; netPlayersSelected = id; return netPlayersShow(true);
@@ -72589,17 +72658,12 @@ function buildNetPlayers() {
   });
   return el;
 }
-function netPinPlayers() {
-  netPlayersPinned = true;
-  if (netPlayersEl) netPlayersEl.querySelector('[data-np="hint"]').textContent = 'Select a player · Esc to close';
-}
 function openNetPlayers() {
   netPlayersEl = netPlayersEl || buildNetPlayers();
-  netPlayersPinned = false; netPlayersForm = null; netPlayersCollapsed = false;
+  netPlayersForm = null; netPlayersCollapsed = false;
   for (const k in K) K[k] = 0;
   releaseHeldMouse(); releaseMouse();
   netPlayersEl.style.display = 'flex';
-  netPlayersEl.querySelector('[data-np="hint"]').textContent = 'Release Tab to close · Select a player to interact';
   netPlayersShow(true);
   netPlayersEl.querySelector('.panel').focus({ preventScroll: true });
 }
@@ -72607,7 +72671,7 @@ function closeNetPlayers() {
   if (!netPlayersEl) return;
   // A hidden focused dialog would swallow the next Tab before main.js can reopen it.
   if (netPlayersEl.contains(document.activeElement)) document.activeElement.blur();
-  netPlayersEl.style.display = 'none'; netPlayersPinned = false; netPlayersForm = null;
+  netPlayersEl.style.display = 'none'; netPlayersForm = null;
   if (!paused) lockMouse();
 }
 function netWhere(p) { // where someone is, in a few words
@@ -72697,7 +72761,7 @@ function netSendGift(p, what) {
   net.tx.send('gift', { gid, ...what }, p.id);
 }
 function netGiftBack(g, why) { // (not taken: back to you)
-  if (g.cash) earn(g.cash); else if (g.item) carryItem(g.item, false);
+  if (g.cash) { earn(g.cash); refreshBusted(); } else if (g.item) carryItem(g.item, false);
   netLog(`${g.name} ${why}, so ${g.cash ? 'you keep the ' + fmt$(g.cash) : 'you keep the ' + itemName(g.item)}.`, null, '#f96');
 }
 function netGiftFrame(now) {
@@ -72798,7 +72862,7 @@ function netSocialMessage(type, data, from, p, now) {
     if (!data || typeof data.gid !== 'string' || !netAllow(p.giftBucket ||= {}, now, 0.5, 5)) return true;
     if (netNum(data.cash) && data.cash > 0) {
       const cash = Math.min(Math.round(data.cash * 100) / 100, 1e6);
-      earn(cash); netLog(`${p.name} gives you ${fmt$(cash)}.`, null, '#9e9');
+      earn(cash); refreshBusted(); netLog(`${p.name} gives you ${fmt$(cash)}.`, null, '#9e9');
       net.tx.send('giftAck', { gid: data.gid }, from);
     } else if (data.item && typeof data.item.id === 'string' && ITEMS[data.item.id]) {
       if (inv.length >= INV_SIZE) { net.tx.send('giftAck', { gid: data.gid, back: 'full' }, from); netLog(`${p.name} tried to give you something, but your bag is full.`, null, '#f96'); return true; }
@@ -72819,7 +72883,7 @@ function netSocialMessage(type, data, from, p, now) {
     if (!data || !Number.isInteger(data.cell) || !SHOP[data.cell] || typeof data.kind !== 'string' || ITEMS[data.kind]?.kind !== 'home') return true;
     const door = Array.isArray(data.door) && data.door.length === 2 && data.door.every(netNum) ? data.door.map(v => worldCoord(v)) : null;
     net.invites.set(from, { cell: data.cell, kind: data.kind, door, home: netGuestHome(data), name: p.name, until: now + 1800 });
-    netLog(`${p.name} invites you over to their place. (Hold Tab: Go to their home)`, null, '#9e9');
+    netLog(`${p.name} invites you over to their place. (Tab: Go to their home)`, null, '#9e9');
     netPlayersShow();
     return true;
   }
@@ -72923,6 +72987,7 @@ function drawPeers() {
   if (!net.on || !net.peers.size) return;
   netDrawBalls(); netDrawDrops();
   const now = netNow(), inRoom = mode === 'room';
+  netDrawCopsDown();
   for (const p of net.peers.values()) {
     const f = p.fallen; // (shot down a moment ago: lying where they fell, till the ambulance has them)
     if (f && f.until > now && f.rk === netRoomKey() && p.hello) {
@@ -73005,7 +73070,7 @@ function netDrawCops(p, s, inRoom) {
   const objs = p.copObjs ||= {},live=new Set(s.cops.map(c=>c.k+c.id));
   for(const id of Object.keys(objs))if(!live.has(id))delete objs[id];
   for (const c of s.cops) {
-    if (c.k === 'car' || (c.rk || (c.k==='room'?s.rk:'out')) !== netRoomKey()) continue;
+    if (c.k === 'car' || (c.rk || (c.k==='room'?s.rk:'out')) !== netRoomKey() || net.copsDown?.has(p.id + ':' + c.k + c.id)) continue;
     const o = objs[c.k + c.id] ||= { seed: (hash(c.id, c.k.length, 6113) * 1e9) | 0 };
     const vx = inRoom ? c.x - px : rel(c.x - px), vy = inRoom ? c.y - py : rel(c.y - py);
     if (!inRoom && Math.hypot(vx, vy) > vis) continue;
@@ -73403,7 +73468,7 @@ function netOverlay() {
 // ---- the menu: Esc, then Multiplayer
 let netMenuEl = null;
 const netMenuOpen = () => !!netMenuEl && netMenuEl.style.display === 'flex';
-const netInviteLink = code => { const u = new URL(location.href); u.search = ''; u.hash = ''; u.searchParams.set('room', code); if (NET_TRANSPORT === 'local') u.searchParams.set('net', 'local'); return u.href; };
+const netInviteLink = code => { const u = new URL(ASCII_CITY_DESKTOP_APP ? 'https://evenet.fun/ascii-city' : location.href); u.search = ''; /* (the desktop app's own address opens nowhere else) */ u.hash = ''; u.searchParams.set('room', code); if (NET_TRANSPORT === 'local') u.searchParams.set('net', 'local'); return u.href; };
 const netEsc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function netSuggestCode() { const w = ['harbour', 'neon', 'tram', 'lantern', 'pier', 'alley', 'rooftop', 'ferry', 'arcade', 'noodle']; return w[Math.random() * w.length | 0] + '-' + netRandomId().slice(0, 4); }
 function buildNetMenu() {
@@ -73441,8 +73506,12 @@ function buildNetMenu() {
     if (b.dataset.netAct === 'peaceful') { net.peaceful = !net.peaceful; netSavePrefs({ peaceful: net.peaceful }); netMenuShow(); }
     if (b.dataset.netAct === 'back') closeNetMenu();
     if (b.dataset.netAct === 'copy') {
-      const link = netInviteLink(netCode(code) || net.code);
-      Promise.resolve(navigator.clipboard?.writeText(link)).then(() => netStatus('Invite link copied: ' + link), () => netStatus('Invite link: ' + link));
+      // a link to the room you're in; not in one yet, you go in now, or whoever opens it finds nobody there
+      const here = net.on ? net.code : netCode(code);
+      if (!here) return netStatus('Pick a room code first: letters, numbers and dashes.');
+      const link = netInviteLink(here), copied = navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject();
+      const joined = net.on ? null : netJoin(here, name);
+      copied.then(() => 'Invite link copied: ', () => 'Invite link: ').then(async said => { await joined; if (net.on) netStatus(said + link); });
     }
   });
   return el;
@@ -73473,10 +73542,14 @@ function closeNetMenu() {
   netMenuEl.style.display = 'none';
   pauseEl?.querySelector('[data-act="multiplayer"]')?.focus();
 }
-// a link with ?room=code: that room's filled in, and you're told how to join it
+// a link with ?room=code: you're taken straight into that room
 let netPendingCode = '';
 try { netPendingCode = netCode(new URLSearchParams(location.search).get('room') || ''); } catch (e) { /* no query */ }
-if (netPendingCode) setTimeout(() => say(`Invited to room "${netPendingCode}". Join: Esc, Multiplayer.`, 10), 1500);
+if (netPendingCode) setTimeout(async () => {
+  if (net.on || net.joining) return;
+  await netJoin(netPendingCode, netLoadPrefs().name);
+  say(net.on ? `You're in room "${netPendingCode}". Your name and who's here: Esc, Multiplayer.` : `Couldn't join room "${netPendingCode}". Try again: Esc, Multiplayer.`, 10);
+}, 1500);
 // ===== street races against another player (DRIVING_PLAN.md: races against other players). A night sprint, two of
 // you at the same meet: one presses E and flashes their lights (raceAsk), the other presses E to take them on
 // (raceGo), and both games start the same sprint at once, two AI racers and the two of you on the grid (the one who
@@ -73835,7 +73908,7 @@ function netTeleportMessage(type,d,from,p,now){
   if(d.op==='request'){
     if(!['to','here'].includes(d.dir)||!netAllow(p.teleportBucket||={},now,5,2))return true;
     netTeleports.set(d.id,{peer:from,dir:d.dir,incoming:true,until:now+30});
-    netLog(`${p.name} ${d.dir==='to'?'wants to teleport to you':'asks you to teleport to them'}. Hold Tab to accept or decline.`);netPlayersShow();return true;
+    netLog(`${p.name} ${d.dir==='to'?'wants to teleport to you':'asks you to teleport to them'}. Press Tab to accept or decline.`);netPlayersShow();return true;
   }
   const r=netTeleports.get(d.id);if(!r||r.peer!==from||r.until<now)return true;
   if(d.op==='decline'){netTeleports.delete(d.id);netLog(`${p.name} declined the teleport request.`);}
@@ -74628,7 +74701,7 @@ function relock(e) {
 onkeydown = e => {
   if (netTyping() || netMenuOpen()) return;
   if(netPlayersOpen()&&e.code!=='Tab'){if(e.code==='Escape')closeNetPlayers();return;} // (the chat box and the multiplayer menu keep their keys: net.js)
-  if (netPlayersKey(e)) { if (!e.isTrusted && netPlayersOpen()) netPinPlayers(); return; } // (Tab: the players menu, net.js; from a phone's or pad's button it stays open)
+  if (netPlayersKey(e)) return; // (Tab: the players menu, net.js)
   if (NATIVE_MOUSE_APP && e.code === 'Escape') e.preventDefault();
   if (e.code === 'F11' && ASCII_CITY_DESKTOP_APP) { e.preventDefault(); if (!e.repeat) toggleDesktopFullscreen(); return; }
   if (bustedKey(e)) return; // Arrest owns input even when dev tools were open.
@@ -74711,7 +74784,7 @@ onkeydown = e => {
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
   if (n && mode === 'room' && room.kind === 'train' && room.dest == null && +n[1] <= room.opts.length) { room.dest = room.opts[n[1] - 1]; room.rideT = 9; transitSubwayDeparted(); }
 };
-onkeyup = e => { K[e.code] = 0; netPlayersKeyUp(e); if (e.code === 'KeyB') radioWheelRelease(); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
+onkeyup = e => { K[e.code] = 0; if (e.code === 'KeyB') radioWheelRelease(); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
 cv.onclick = () => { audioStart(); if (!paused) lockMouse(); };
 // how far you can look down / up; behind the wheel (or in the back of a cab) only a little down, not at your feet
 const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);

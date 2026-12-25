@@ -57,7 +57,8 @@ function netRoomKey(m = mode, r = room) {
     const site = r.netSite ??= sh ? SHOP.indexOf(sh) : cell;
     return r.kind + (r.floorNo ? ':' + r.floorNo : '') + ':site:' + site;
   }
-  if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby);
+  // (the lobby you booked in at is kept without its kind; one that came with a teleport has it: the same room, so the same key)
+  if (r.lobby) return r.kind + ':' + netRoomKey('room', r.lobby.kind ? r.lobby : r.netLobby ??= { ...r.lobby, kind: ROOM_FOR[r.lobby.word] || 'hotel' });
   if(r.netDoorSite)return r.netDoorSite;
   if (r.ret && typeof doors !== 'undefined') {
     const nearDoor = doors.filter(d => Math.hypot(rel(d.x-r.ret[0]),rel(d.y-r.ret[1])) < 1).sort((a,b)=>Math.hypot(rel(a.x-r.ret[0]),rel(a.y-r.ret[1]))-Math.hypot(rel(b.x-r.ret[0]),rel(b.y-r.ret[1])))[0];
@@ -195,6 +196,20 @@ function netShotTargets(x, y) {
     if (!p.hello || p.mismatch || p.stale || !s || s.rk !== 'out' || s.veh || !netCanTouch(s) || !NET_SHOOTABLE.has(s.mode)) continue;
     if (Math.hypot(rel(s.x - x), rel(s.y - y)) > SHOT_RANGE) continue;
     out.push({ who: p, x: s.x, y: s.y, z: s.z, h: 0.175 });
+  }
+  return out;
+}
+// the police after other players, where you see them: on foot outside, on the roofs, or in the room you're in. A bullet
+// can hit them and they can see what you do; whoever they're after has the real one (netCopShot, net.js)
+function netCopFigures() {
+  if (!net.on || !NET_FEATURES.police) return [];
+  const out = [], rk = netRoomKey(), inside = mode === 'room';
+  for (const p of net.peers.values()) {
+    const s = p.hello && !p.mismatch && !p.stale && netViewOf(p);
+    for (const c of s && s.cops || []) {
+      if (c.k === 'car' || (c.rk || (c.k === 'room' ? s.rk : 'out')) !== rk || net.copsDown?.has(p.id + ':' + c.k + c.id)) continue;
+      out.push({ who: { netCop: c.id, copKind: c.k, copOf: p.id }, x: c.x, y: c.y, z: inside ? 0 : c.k === 'roof' ? c.z : walkGround(c.x, c.y), h: inside ? 1.8 : 0.185 });
+    }
   }
   return out;
 }

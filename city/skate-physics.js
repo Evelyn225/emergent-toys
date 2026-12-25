@@ -75,6 +75,11 @@ function skatePushFromRest(push,speed) {
   const facing=typeof third!=='undefined'&&third&&Number.isFinite(SK.camYaw)?SK.camYaw:a+(SK.look||0);
   SK.dir=facing;a+=mod(facing-a+Math.PI/2,Math.PI)-Math.PI/2;
   SK.pushFakie=Math.cos(facing-a)<0;
+  // You set off the way you were looking, so that look is used up: kept, it would be added on again to the new heading.
+  const base=SK.camBase??a;
+  if(SK.camYaw!=null)SK.camYaw=base+Math.atan2(Math.sin(SK.camYaw-base),Math.cos(SK.camYaw-base));
+  SK.look=0;SK.lookT=-9;
+  if(SK.pushFakie){SK.camFollowTravel=true;SK.camTravelYaw=facing;} // (off backwards: the camera goes by the way you're rolling, not the nose)
 }
 function skatePushReady(push,speed) {
   if(!push){SK.pushCruise=false;return false;}

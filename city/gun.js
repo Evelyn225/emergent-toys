@@ -87,6 +87,7 @@ function traceShot(x, y, z, hx, hy, slope) {
   for(const c of roofCops)if(!c.dead)figure(c,'cop',{x:c.x,y:c.y,z:policeRoofHeight(c.x,c.y),h:.18});
   if(typeof gunSceneFigures==='function')for(const target of gunSceneFigures())figure(target.who,'person',target);
   for (const target of netShotTargets(x, y)) figure(target.who, 'player', target); // (other players, in multiplayer: net-core.js)
+  if (NET_FEATURES.guns) for (const target of netCopFigures()) if (near(target.x, target.y, x, y) < SHOT_RANGE) figure(target.who, 'cop', target); // (the police after them)
   for (const c of cars) { // a car: where the line goes into its box, if that's below its roof
     if (c.player || near(c.x, c.y, x, y) > SHOT_RANGE + 0.4) continue;
     const [hl, hw, h] = CAR_HIT[c.kind] || CAR_DEFAULT, ox = rel(x - c.x), oy = rel(y - c.y);
@@ -116,7 +117,7 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
     const hx=Math.cos(yaw),hy=Math.sin(yaw),hit=typeof traceRoomShot==='function'?traceRoomShot(x,y,z,hx,hy,slope):{d:3,x:x+hx*3,y:y+hy*3,z:z+slope*3,what:'wall'};
     if(hit.who&&hit.who.netPeer)hit.what='player'; // (another player in here with you: it's theirs to be hurt, net.js)
     const [rx,ry]=crimePos();
-    if(hit.what==='person'||hit.what==='cop')killRoomFigure(hit.who,hx,hy);
+    if((hit.what==='person'||hit.what==='cop')&&!hit.who.copOf)killRoomFigure(hit.who,hx,hy);
     if(hit.what==='cop')addWanted('copkill',rx,ry,true);
     const witnesses=typeof panicInRoom==='function'?panicInRoom(hit.what==='person'?'murder':'gunfire'):typeof room!=='undefined'&&room?.props.some(p=>p.fig&&!p.fig.build&&!p.still&&!p.dead&&!p.hidden);
     if(witnesses){if(typeof panicInRoom!=='function')reports.push({t:T+reportDelay(),x:rx,y:ry,kind:hit.what==='person'?'murder':'gunfire'});}
@@ -126,7 +127,8 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
   const hx = Math.cos(yaw), hy = Math.sin(yaw), hit = traceShot(x, y, z, hx, hy, slope);
   const shot = { x0: x, y0: y, z0: z, ...hit, t: T };
   gun.shots.push(shot);
-  if (hit.what === 'person' || hit.what === 'cop') {
+  if (hit.what === 'cop' && hit.who.copOf) addWanted('copkill', x, y, true); // (another player's: theirs to put down, net.js; you're wanted for it all the same)
+  else if (hit.what === 'person' || hit.what === 'cop') {
     if (!hit.who.dead) {
       killFigure(hit.who, hx, hy, hit.what === 'cop',hit.anchor);
       if (gunCrime(hit.what === 'cop' ? 'copkill' : 'murder', x, y) === '') gunCrime('gunfire', x, y); // (nobody saw it: they heard it)

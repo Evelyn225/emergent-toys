@@ -11,7 +11,8 @@ function skatePoolFrame(o,u,t) {
   const f=skatePoolFloor(o,t),df=(skatePoolFloor(o,t+.0001)-skatePoolFloor(o,t-.0001))/.0002;
   const r=f+p.x-o.profile.flat/2;
   const tu=[c*p.tx,s*p.tx,p.tz],tv=[df*c-r*s,df*s+r*c,0];
-  const n=[-tv[1]*p.tz,tv[0]*p.tz,r*p.tx],len=Math.hypot(...n);
+  // (on the exact middle r is 0 and there's no normal to scale: it's flat there. NaN from here froze the game for good)
+  const n=r<1e-9?[0,0,1]:[-tv[1]*p.tz,tv[0]*p.tz,r*p.tx],len=Math.hypot(...n);
   return {x:r*c,y:r*s,z:p.z,r,df,tu,tv,n:n.map(v=>v/len),at:p};
 }
 function skatePoolSample(o,x,y) {
