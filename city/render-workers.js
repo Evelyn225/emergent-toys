@@ -124,6 +124,7 @@ function gridGather(sent) {
   m.faces = sent.faces ? GRID.faces : [...paintMasks]; sent.faces = true;
   changed('glyphs', paintGlyphMasks.size, () => paintGlyphMasks);
   changed('homes', JSON.stringify(homes), () => homes);
+  changed('signs', JSON.stringify(bizSigns), () => bizSigns); // (business.js)
   changed('league', JSON.stringify(cup), () => cup);
   for (const [key, list] of [['snowMarks', snowMarks], ['iceTracks', iceTracks]]) {
     const last = list[list.length - 1] || null;
@@ -153,6 +154,7 @@ function gridApply(m) {
   if (m.glyphs) for (const [ch, mask] of m.glyphs) { paintGlyphMasks.set(ch, mask); GRID_ASKED.delete(ch); }
   for (const [key, mask] of m.faces) { if (paintMasks.size > 4000) paintMasks.delete(paintMasks.keys().next().value); paintMasks.set(key, mask); GRID_ASKED.delete(key); }
   if (m.homes) owned.homes = m.homes;
+  if (m.signs) bizSigns = m.signs;
   if (m.league) Object.assign(league, m.league);
   if (m.snowMarks) gridAddMarks(m.snowMarks, snowMarks, snowMarkCells);
   if (m.iceTracks) gridAddMarks(m.iceTracks, iceTracks, iceTrackCells);

@@ -64,16 +64,16 @@ const TUNE_PLAIN = Object.freeze({ grip: 1, wet: 1, heat: 1, wear: 1, ice: 1, hz
 const tuneOf = (c, slot) => TUNING[slot][c?.tune?.[slot]] ? c.tune[slot] : TUNE_STOCK[slot];
 // the car's tuning, worked out: multipliers on its grip and the rest (TUNE_PLAIN for a stock car)
 function carTune(c) {
-  const t = c?.tune, wg = WINGS[c?.look?.wing], kt = KITS[c?.look?.kit];
-  if (!t && !wg && !kt) return TUNE_PLAIN;
-  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '') + (kt ? ',kit:' + c.look.kit : '');
+  const t = c?.tune, wg = WINGS[c?.look?.wing], kt = KITS[c?.look?.kit], go = c?.look?.rare ? rareCarOf(c)?.go ?? 1 : 1; // (go: a one-off's own, on top of what's fitted: rare-car.js)
+  if (!t && !wg && !kt && go === 1) return TUNE_PLAIN;
+  const key = TUNE_SLOTS.map(s => tuneOf(c, s)).join() + (wg ? ',' + c.look.wing : '') + (kt ? ',kit:' + c.look.kit : '') + (go > 1 ? ',go:' + go : '');
   if (c.tuneSpec?.key === key) return c.tuneSpec;
   const ty = TUNING.tyres[tuneOf(c, 'tyres')], sp = TUNING.springs[tuneOf(c, 'springs')], br = TUNING.brakes[tuneOf(c, 'brakes')];
   const df = TUNING.diff[tuneOf(c, 'diff')], tb = TUNING.turbo[tuneOf(c, 'turbo')], en = TUNING.engine[tuneOf(c, 'engine')], gb = TUNING.gears[tuneOf(c, 'gears')];
-  return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
+  return c.tuneSpec = { key, grip: (ty.grip ?? 1) * (sp.grip ?? 1) * (1 + (go - 1) / 2), wet: ty.wet ?? 1, heat: ty.heat ?? 1, wear: ty.wear ?? 1, ice: ty.ice ?? 1,
     hz: sp.hz ?? 1, roll: sp.roll ?? 1, cg: sp.cg ?? 1, kerb: sp.kerb ?? 1, bias: br.bias, stop: br.stop ?? 1, cap: df.cap ?? 1, hold: df.hold ?? 0,
-    pull: tb.pull ?? 1, top: tb.top ?? 1, power: (tb.power ?? 1) * (en.power ?? 1) * (gb.power ?? 1), spool: tb.spool ?? 0, turbo: !!tb.spool,
-    accel: (en.accel ?? 1) * (gb.accel ?? 1), final: gb.final ?? 1, limit: gb.limit ?? 0, down: (wg?.down ?? 0) + (kt?.down ?? 0), front: kt?.front ?? 0, drag: (wg?.drag ?? 1) * (kt?.drag ?? 1) };
+    pull: tb.pull ?? 1, top: tb.top ?? 1, power: (tb.power ?? 1) * (en.power ?? 1) * (gb.power ?? 1) * go, spool: tb.spool ?? 0, turbo: !!tb.spool,
+    accel: (en.accel ?? 1) * (gb.accel ?? 1) * go, final: gb.final ?? 1, limit: gb.limit ?? 0, down: (wg?.down ?? 0) + (kt?.down ?? 0), front: kt?.front ?? 0, drag: (wg?.drag ?? 1) * (kt?.drag ?? 1) };
 }
 // the turbo's boost: spools up with the throttle down and the revs past 45% of the redline (lag: about 1/spool s),
 // drops quickly off it; the pull it adds (vehicleStep)
@@ -112,5 +112,6 @@ function loadLook(o) {
   if (LOOK_COLS.includes(o.glow)) l.glow = o.glow;
   if (typeof o.wing === 'string' && Object.hasOwn(WINGS, o.wing)) l.wing = o.wing;
   if (typeof o.kit === 'string' && Object.hasOwn(KITS, o.kit)) l.kit = o.kit;
+  if (typeof o.rare === 'string' && Object.hasOwn(RARE, o.rare)) l.rare = o.rare; // (rare-car.js: not for sale)
   return Object.keys(l).length ? l : undefined;
 }

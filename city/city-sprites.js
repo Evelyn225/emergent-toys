@@ -1329,12 +1329,13 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const [weathered, snowy] = bodyWeather(m, vx * vx + vy * vy); // the rain on it, the dirt, snow if it's been parked out in it (vehicle-parts.js)
   const litL = indicatorLit(m, 1), litR = indicatorLit(m, -1); const reversing = !wreck && (m.v || 0) < -0.01;
   const amber = v => (v > 0 ? litL : litR) ? C(ORANGE, 15) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
+  const coat = m.look?.rare ? rareCoat(m, hl, hw, top) : null; // (a one-off's own paint: rare-car-draw.js)
   // body: wheels and a dark sill along the bottom, headlights and grille at the front, tail lights at the back
   vehicleDrawBox(boxAt(vx, vy, hx, hy, hl, hw, 0.012, top), (i, t, L) => {
     const f = HIT.face, u = HIT.u, v = HIT.v, w = HIT.w, k = shadeFace(f);
     if ((f === 3 || f === 4) && wheelArch(u, w, axles, R) === 'hole') return false; // (the wheel in its arch: drawn as itself)
     BG[i] = C(body, (1.5 + L * 0.45) * k * burnt);
-    const fp = t / projY, paint = lv => (BG[i] = weathered(C(body, Math.max(.6, lv * burnt)), lv, f, u, v, w, L), set(i, ' ', 0), true), lvB = (1.5 + L * 0.45) * k;
+    const fp = t / projY, paint = lv => (BG[i] = coat ? coat(u, v, w, f, lv, L) : weathered(C(body, Math.max(.6, lv * burnt)), lv, f, u, v, w, L), set(i, ' ', 0), true), lvB = (1.5 + L * 0.45) * k;
     if (wreck) { const sc = hash(Math.floor(u * 30), Math.floor(w * 50), m.id); BG[i] = C(sc < .3 ? BLACK : GRAY, sc < .3 ? 0 : 1 + L * .12 + sc * .8); return set(i, ' ', 0), true; } // scorched, the paint blistered off in patches
     if (f > 2 && f < 5 && w > 0.025 && dented(u, w)) { const sh = hash(i, m.id, 3); BG[i] = sh < .5 ? C(body, (0.8 + L * 0.3) * k) : C(GRAY, 3 + L * .3); return set(i, ' ', 0), true; } // a dent in shadow, or a scrape to bare metal
     if (f === 5) { // the roof or bonnet: lit by the sky, a crease down each side
@@ -1419,13 +1420,14 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     const f = HIT.face, u = HIT.u - cabBack, v = HIT.v, w = HIT.w;
     if (f === 5 && stripeCol(m, sport) != null && sportStripe(v)) { BG[i] = C(stripeCol(m, sport), 8 + L * .3); return set(i, ' ', 0), true; }
     if (f === 5 && snowy && snowLies(u, v, chl, hw * .9)) { BG[i] = C(WHITE, 8 + L * .4); return set(i, ' ', 0), true; }
+    if (coat && f === 5) { BG[i] = coat(u + cof, v, w, f, 2.1 + L * .45, L); return set(i, ' ', 0), true; }
     if (f === 5 || f === 6) { BG[i] = police && f === 5 ? C(WHITE, 2.5 + L * 0.5) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1) + (f === 5 ? .6 : 0)); return set(i, ' ', 0), true; }
     if (type === 'van' && (f === 2 || f > 2 && u < chl * 0.3 || w < top + 0.03)) { // a van: panel sides and back doors, glass only up front
-      const lv = (1.5 + L * 0.45) * shadeFace(f) * burnt, paint = l => (BG[i] = C(body, Math.max(.6, l)), set(i, ' ', 0), true);
+      const lv = (1.5 + L * 0.45) * shadeFace(f) * burnt, paint = l => (BG[i] = coat ? coat(u + cof, v, w, f, l, L) : C(body, Math.max(.6, l)), set(i, ' ', 0), true);
       return !wreck && f > 1 && vanShade(i, L, m, f, u + cof, v, w, t / projY, lv, paint) || paint(lv);
     }
     const edge = f <= 2 ? Math.abs(v) > hw * 0.8 : type === 'van' ? u > chl * .92 : Math.abs(u - (sport ? 0 : cof)) > chl * 0.85; // (the sports car's cabin is well back: its glass is centred on the cabin)
-    if (edge || w > cab - 0.008) { BG[i] = C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
+    if (edge || w > cab - 0.008) { BG[i] = coat ? coat(u + cof, v, w, f, (1.5 + L * .45) * .8, L) : C(body, (1.5 + L * 0.45) * 0.8 * burnt); return set(i, ' ', 0), true; }
     if (wreck) { BG[i] = C(BLACK, 0); return set(i, ' ', 0), true; } // (the windows gone)
     const sky = (w - top) / (cab - top); // the sky reflected, brighter toward the top of the glass
     if (m.look?.tint) { BG[i] = C(GRAY, .5 + L * .05 + sky * (.4 + day * .5)); return set(i, ' ', 0), true; } // (tinted: the sky dim in it, nobody seen through it: car-tuning.js)
@@ -1439,6 +1441,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   drawHangingBumpers(m, vx, vy, hx, hy, hl, hw, body); // (vehicle-parts.js: one come away and dragging, damage.js)
   if (m.look?.kit) drawCarKit(m, vx, vy, hx, hy, hl, hw, axles, R, body); // (a body kit from the garage: car-kits.js)
   if (m.look?.wing && !sport && !wreck && WINGS[m.look.wing]) drawCarWing(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof, body); // (a spoiler from the garage)
+  if (m.look?.rare) drawRareParts(m, vx, vy, hx, hy, hl, hw, top, cab, chl, cof); // (rare-car-draw.js)
   drawExhaust(m, vx, vy, hx, hy, hl, hw, sport); // (vehicle-parts.js)
   if (cab && !wreck && vx * vx + vy * vy < MIRROR_NEAR * MIRROR_NEAR) drawMirrors(vx, vy, hx, hy, cof + chl - 0.014, hw - 0.004, top + 0.002, (f, L) => f === 6 ? C(GRAY, 1) : C(body, (1.5 + L * 0.45) * shadeFace(f) * (police ? .5 : 1)), false, m.wounds?.mirrors);
   const roof = cab || top; // what sits on the roof

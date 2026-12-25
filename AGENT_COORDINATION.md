@@ -133,6 +133,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof. The floors between: owns `city/landings.js`
   (pure list) and `city/landings-render.js` (rooms `landing_<lobby>`, and the lift's buttons). A landing has
   `room.floorNo`, which `placeKey` and `netRoomKey` add to the building's; goods-ui.js's `panelOpen` / `panelKey` know `liftEl`.
+- **Owning a business (Claude):** owns `city/business.js` (pure, after ties.js) and `city/business-ui.js`: a cafe (any one) or the
+  garage Dee works out of. Two staff, prices, two improvements each, a name over the door, takings by the day into a safe, and
+  trouble one at a time. A day never loses money. Names go through `signWord` (bad-sleep.js) from `bizSigns`, which
+  render-workers.js sends to the drawing threads: use `signWord(sh)` for anything drawn, `sh.word` for what a shop is.
+  `wordPanel` (regulars-ui.js) draws the page for both the regulars and the books.
 - **The regulars and each other (Claude):** owns `city/ties.js` (pure, after scores.js): three questions with answers that stick
   (`ties.at`, saved with the regulars). Ask `tieAway(id)` before drawing or pinning somebody, `tieCold(id)` before they do you a
   favour, `scoreCut()` for Marlow's share. A choice is a line in `tieChoices`; what the others say after is in `TIE_NOTICES`.
@@ -222,6 +227,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **First looks:** anything worked out the first time it's seen needs a limit per frame. `paintMask(..., true)` stops after
   `PAINT_MASK_MS` and carries on next frame; `figWarmUp` (figures.js) runs the figure code before the first frame, as it's
   about ten times slower until the browser has compiled it.
+- **The one-off car:** `city/rare-car.js` (pure): one of twelve a real UTC day (`rareOf(rareNow())`), in the traffic as a car
+  with `c.look.rare` (what it is, saved and sent with any look) and `c.rareDay` (this day's, still to be had). `rareTaken`
+  when it's sold or registered. Paint is `RARE_COATS`, what's on the roof `drawRareParts` (`rare-car-draw.js`); `drawVehicleBody`
+  asks `rareCoat` for each cell in place of the body colour. Adding one: a line in `RARE`, a coat, its parts. Dev menu has them all.
+- **`c.dmg` runs 0 to `DMG_FIRE` (100)**, not 0 to 1.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 

@@ -14,11 +14,12 @@ function fenceOrders() {
   return out;
 }
 const carKindOf = c => c.type || 'car';
-const fenceOrderFor = c => fence.day === dayNum && fence.got.length === 3 ? -1 : fenceOrders().findIndex((o, k) => o.type === carKindOf(c) && o.body === c.body && !(fence.day === dayNum && fence.got.includes(k)));
+const fenceOrderFor = c => rarePays(c) ? -1 : fence.day === dayNum && fence.got.length === 3 ? -1 : fenceOrders().findIndex((o, k) => o.type === carKindOf(c) && o.body === c.body && !(fence.day === dayNum && fence.got.includes(k)));
 function fencePrice(c) {
   const m = carModelOf(c); if (!m) return 0;
+  if (rarePays(c)) return Math.round(rareCarOf(c).worth * (1 - .5 * clamp((c.dmg || 0) / DMG_FIRE, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) / 10) * 10; // (rare-car.js)
   const sold = fence.day === dayNum ? fence.sold[carKindOf(c)] || 0 : 0, order = fenceOrderFor(c) >= 0;
-  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp(c.dmg || 0, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
+  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp((c.dmg || 0) / DMG_FIRE, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (tieIs('dee', 'covered', 'slipped') ? TIE_THANKS : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
   return Math.max(FENCE_MIN, Math.round(p / 5) * 5);
 }
 const deeDoor = () => { const s = regularSpot('dee'); return s && mode === 'drive' && me && Math.abs(me.v) <= .3 && near(s.door.x, s.door.y, me.x, me.y) < .9 ? s : null; };
@@ -40,13 +41,14 @@ function stepFence(dt) {
 }
 function sellToDee(c) { // -> what she says
   fenceDay();
-  const price = fencePrice(c), order = fenceOrderFor(c), kind = carKindOf(c), s = regularSpot('dee');
+  const price = fencePrice(c), order = fenceOrderFor(c), kind = carKindOf(c), s = regularSpot('dee'), one = rarePays(c) ? rareCarOf(c) : null; if (one) rareTaken(c);
   if (me === c) { [px, py] = exitSpot(c); me = null; mode = 'walk'; a = Math.atan2(rel(s.y - py), rel(s.x - px)); }
   const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1);
   const p = randomLane(); if (p) addCar({ ...p, body: pick(BODIES), type: pick(FENCE_TYPES) }); // (somebody else is out driving, somewhere: the streets never run dry)
-  fence.sold[kind] = (fence.sold[kind] || 0) + 1; fence.total++; let paid = price, line = '';
+  if (!one) fence.sold[kind] = (fence.sold[kind] || 0) + 1; fence.total++; let paid = price, line = '';
   Object.assign(regulars.dee, { met: true, heard: true }); regularWarm('dee');
-  if (order >= 0) { fence.got.push(order); line = `"The ${garageCol(c.body)} ${FENCE_NAMES[kind]}! That's off the list." ${fmt$(price)}.`; if (fence.got.length === 3) { paid += FENCE_BONUS; line += ` All three, so there's another ${fmt$(FENCE_BONUS)} in the envelope.`; } }
+  if (one) line = `${pick([`Dee walks round it twice. "${one.name}. I've got a photo of this on my wall."`, `"${one.name}." Dee puts the wrench down very gently. "I'm keeping it for a week. Then I'm selling it. Then I'm crying."`])} ${fmt$(price)}.`;
+  else if (order >= 0) { fence.got.push(order); line = `"The ${garageCol(c.body)} ${FENCE_NAMES[kind]}! That's off the list." ${fmt$(price)}.`; if (fence.got.length === 3) { paid += FENCE_BONUS; line += ` All three, so there's another ${fmt$(FENCE_BONUS)} in the envelope.`; } }
   else line = `${pick(['"It never came here."', '"By midnight it\'s four other cars."', '"Nice. Leave the keys. Well. Leave the wires."'])} ${fmt$(price)}.`;
   earn(paid); fence.paid += paid;
   if (fence.total >= FENCE_KEEPER && !fence.kept && owned.cars.length < 12) { fence.kept = true; line += ' ' + deeKeeper(s); }

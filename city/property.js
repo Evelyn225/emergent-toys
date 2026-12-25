@@ -46,7 +46,7 @@ function giveCarKeys(model) { // into your hands, or if they're full, your stora
 // It costs REG_SHARE of what the model would be new; from then on it's yours like a bought one (kept, keys, C on the map)
 const REG_SHARE = 0.4;
 const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === (c.type || 'car')) || null;
-const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
+const registerFee = c => { const m = carModelOf(c); return m && rareCarOf(c) ? rareFee(c) : m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
 // a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
 const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
   && !c.errand && !c.getaway && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
@@ -55,8 +55,8 @@ function registerCar(c) { // -> [done, what to say]
   if (wanted.stars) return [false, 'Lose the heat first (a respray works).'];
   const fee = registerFee(c), m = carModelOf(c);
   if (!pay(fee)) return [false, `You can't afford the papers (${fmt$(fee)}).`];
-  c.owned = true; c.model = m; owned.cars.push(c);
-  return [true, `The ${ITEMS[m].name} is yours (${fmt$(fee)}). ${giveCarKeys(m)}`];
+  c.owned = true; c.model = m; owned.cars.push(c); const one = rareCarOf(c); if (one) rareTaken(c); // (rare-car.js)
+  return [true, `${one ? one.name : `The ${ITEMS[m].name}`} is yours (${fmt$(fee)}). ${giveCarKeys(m)}`];
 }
 function ensureCarKeys() { // (a save from before there were keys: you get a set for each car you own)
   for (const m of new Set(owned.cars.map(c => c.model))) if (![...inv, ...stored, ...closet].some(it => it.id === 'key_' + m)) giveCarKeys(m);

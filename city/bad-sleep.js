@@ -40,7 +40,7 @@ function dreamWord(sh) {
     : r < 0.4 && sh.kind !== SHOP_APTS && other.length ? other[Math.floor(dreamHash(sh, 412) * other.length)] : r < 0.85 ? dreamSwap(sh.word, dreamHash(sh, 413)) : sh.word;
   dream.words.set(sh, w); return w;
 }
-const signWord = sh => dream ? dreamWord(sh) : sh.word; // (what's drawn: city-render.js, architecture-render.js)
+const signWord = sh => dream ? dreamWord(sh) : bizSigns.length && bizSigns.find(s => SHOP[s.cell] === sh)?.name || sh.word; // (what's drawn: city-render.js, architecture-render.js)
 
 // ---- the doors (ROOM_FOR, which room a shop has, is rooms.js's). Never the room it ought to be; one in five or so has a bed in it
 const DREAM_ROOMS = ['aquarium', 'laundry', 'bank', 'barber', 'petshop', 'florist', 'cinema', 'gym', 'books', 'arcade', 'apts', 'walkup', 'bellelobby', 'tailor', 'antiques', 'pharmacy', 'bodega', 'karaoke', 'storage'];

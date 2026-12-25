@@ -52,7 +52,7 @@ const bloodRoomKey=()=>placeKey()+((room?.lobby?.cell||room?.lobby?.ret)?':'+(ro
 function killRoomFigure(p,hx,hy){
   pools.push({x:p.x,y:p.y,t:T,at:bloodRoomKey(),scale:10,z:0});if(pools.length>48)pools.shift();
   p.dead=true;p.looted=false;p.down={t:.2,dur:Infinity,fx:hx,fy:hy};p.z=0;p._moving=false;p.sees=false;delete p.fireT;delete p.aimT;
-  const k=room.def.keeper;if(k&&Math.hypot(p.x-k[0],p.y-k[1])<.6)room.keeperDead=true;
+  const k=room.def.keeper;if(k&&Math.hypot(p.x-k[0],p.y-k[1])<.6)room.keeperDead=true;if(p.biz)bizShot(p.biz);
 }
 
 // ---- where a round ends up: the sound of it striking, heard from there (a clank off a car, a chip off a wall, a thud

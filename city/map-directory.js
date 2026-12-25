@@ -83,7 +83,7 @@ function mapDirectory() {
   add({id:'supplier',name:'Mara · workshop supplier',x:supplierVisit?.x??meeting?.[0]??null,y:supplierVisit?.y??meeting?.[1]??null,
     category:'contacts',kind:'supplier',virtual:!supplierVisit,description:'Yellow cap, teal jacket. Equipment, seed pods, refills and upgrades. Call her to your apartment from here.',
     status:supplierVisit?'Waiting outside your apartment':home?'Available to call':'Buy an apartment to set up a workshop'});
-  regularPlaces(add); // (regulars-ui.js)
+  regularPlaces(add); bizPlaces(add); rarePlaces(add); // (regulars-ui.js, business-ui.js)
   if(drugBuyer) {
     const b=drugBuyerProfile(drugBuyer.visit.id);
     add({id:`buyer:${b.id}`,name:`${b.name} · buyer`,x:drugBuyer.x,y:drugBuyer.y,category:'contacts',kind:'buyer',description:b.description,status:'Waiting outside your apartment'});

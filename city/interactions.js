@@ -116,6 +116,7 @@ function useFocusedInteraction(target=interactionFocus()) {
   if(target?.kind==='drop'){say(pickUpDropped(target.who)[1]);return true;}
   if(target?.kind==='person'){talkTo(target.who);return true;}
   if(target?.kind==='room-person'&&target.who.stall){openShop(...target.who.stall);return true;}
+  if(target?.kind==='room-person'&&target.who.biz){bizTalk(target.who);return true;} // (business-ui.js)
   if(target?.kind==='room-person'&&!target.who.cabbie){if(target.who.videoCustomer)say('“I’m just looking for the documentaries.”',4);else talkInRoom();return true;}
   return false;
 }
