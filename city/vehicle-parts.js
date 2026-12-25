@@ -121,12 +121,13 @@ function drawWheels(m, vx, vy, hx, hy, axles, R, hw, rim, W = WHEEL_TYRE_W) {
 // how far the front wheels are turned (radians; + toward its right, the way your heading goes up as you steer right).
 // Yours: from the steering (main.js drive). A cab easing round: toward where it's heading. The rest of the traffic
 // swings round a corner in a moment (traffic.js), so its wheels turn in just before and straighten just after
-const STEER_MAX = 0.45;
+const STEER_MAX = 0.45, WHEEL_BASE = 0.27;
 function wheelSteer(m) {
   if (m.wrecked || m.parked) return 0;
   if (playerCar(m)) return m.steerA || 0;
-  if (m.kind === 'taxi' && m.laneYaw != null) return clamp(mod(Math.atan2(m.hy, m.hx) - m.laneYaw + Math.PI, TAU) - Math.PI, -STEER_MAX, STEER_MAX);
-  if (m.pursuit) return 0;
+  if (m.pursuit || m.loose) return 0;
+  if (m.turnCurv) return clamp(Math.atan(WHEEL_BASE * m.turnCurv), -STEER_MAX, STEER_MAX); // (round a junction's arc: traffic.js turnArc)
+  if (m.laneYaw != null) return clamp((mod(Math.atan2(m.hy, m.hx) - m.laneYaw + Math.PI, TAU) - Math.PI) * 2, -STEER_MAX, STEER_MAX); // (easing out round something and back)
   if (m.sigUntil > T) return m.sigSide * STEER_MAX * clamp((m.sigUntil - T - SIGNAL_HOLD + 0.3) / 0.3, 0, 1);
   if (m.nh && m.left < 0.2) return Math.sign(m.hx * m.nh[1] - m.hy * m.nh[0]) * STEER_MAX * clamp(1 - m.left / 0.2, 0, 1);
   return 0;
