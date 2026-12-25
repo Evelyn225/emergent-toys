@@ -1561,6 +1561,17 @@ test('the crowd at the pier fair wanders about, and you can talk to them', () =>
   assert.ok(r.said.startsWith('"') && r.stopped, `they answer and stop to chat (${r.said})`);
 }));
 
+test('nobody at the pier fair cuts through the carousel or the wheel, however long you watch', () => withPage(async page => {
+  const r = await page.evaluate(() => {
+    let s = 5; Math.random = () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296);
+    px = FAIR.cx; py = FAIR.y0 + 0.5; let bad = 0, walked = 0;
+    for (let i = 0; i < 120000; i++) { stepFairFolk(1 / 30); if (i % 10 === 0) for (const q of fairFolk) if (!q.queue) { if (fairBlocked(q.x, q.y, 0.05)) bad++; if (q.x !== q.tx) walked++; } }
+    return { bad, walked };
+  });
+  assert.ok(r.walked > 10000, `they do walk about (${r.walked})`);
+  assert.equal(r.bad, 0);
+}));
+
 test('hospital exits have a clear walking corridor after visits, recovery and old saves', () => withPage(async page => {
   const results = await page.evaluate(() => {
     paused=true; clearWanted(); body.z=body.vz=0; body.seat=null;
