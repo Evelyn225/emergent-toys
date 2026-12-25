@@ -13,10 +13,17 @@ async function inCar(run){const p=await browser.newPage(),errors=[];p.on('pageer
   window.pixels=()=>{let n=0;const f=g.fill;g.fill=()=>n++;try{drawRadioWheel();}finally{g.fill=f;}return n;};});
  await run(p);assert.deepEqual(errors,[]);
 }finally{await p.close();}}
+const tap=p=>Promise.all([p.keyboard.down('KeyB'),p.keyboard.up('KeyB')]); // (sent together: press() waits for the page in between, which on a slow machine makes it a hold)
 const hold=async p=>{await p.keyboard.down('KeyB');await p.evaluate(()=>{RADIO_WHEEL.t0-=1000;});};
 
+test('a tap is still a tap when the game stutters in the middle of it',()=>inCar(async p=>{
+ await p.evaluate(()=>addEventListener('keydown',()=>{const t=performance.now();while(performance.now()-t<600);},{once:true}));
+ await tap(p);
+ assert.deepEqual(await p.evaluate(()=>[radio.genre,radioWheelOpen()]),[0,false]);
+}));
+
 test('a tap is the next station; held, every slot on the wheel tunes its own, the middle leaves it alone',()=>inCar(async p=>{
- await p.keyboard.press('KeyB');assert.equal(await p.evaluate(()=>radio.genre),0);
+ await tap(p);assert.equal(await p.evaluate(()=>radio.genre),0);
  assert.equal(await p.evaluate(()=>pixels()),0,'nothing drawn when it is not held');
  for(const k of [3,7,-1,5]){
   await hold(p);
@@ -65,8 +72,8 @@ test('paused, or out of the car with B still down, it goes and changes nothing; 
 test('the boombox in your hand has the same wheel: its tapes, the radio, off, and the volume',()=>inCar(async p=>{
  await p.evaluate(()=>{me.player=false;me=null;mode='walk';clearInventory();carryItem({id:'boombox'});held=0;fx.boombox=false;
   window.pointAt=slot=>{const s=radioWheelSlots(),t=s.indexOf(slot)/s.length*TAU;RADIO_WHEEL.x=RADIO_WHEEL.y=0;turnBy(Math.sin(t)*90,-Math.cos(t)*90);};});
- await p.keyboard.press('KeyB');assert.equal(await p.evaluate(()=>fx.boombox&&BOOMBOX_SONGS.includes(fx.song)),true,'a tap starts it');
- const was=await p.evaluate(()=>fx.song);await p.keyboard.press('KeyB');assert.equal(await p.evaluate(was=>fx.song===BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(was)+1)%BOOMBOX_SONGS.length],was),true,'and the next tap goes on to the next');
+ await tap(p);assert.equal(await p.evaluate(()=>fx.boombox&&BOOMBOX_SONGS.includes(fx.song)),true,'a tap starts it');
+ const was=await p.evaluate(()=>fx.song);await tap(p);assert.equal(await p.evaluate(was=>fx.song===BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(was)+1)%BOOMBOX_SONGS.length],was),true,'and the next tap goes on to the next');
  const slots=await p.evaluate(()=>BOOMBOX_WHEEL_SLOTS);
  assert.equal(await p.evaluate(()=>BOOMBOX_WHEEL_SLOTS.length===BOOMBOX_SONGS.length+1&&BOOMBOX_SONGS.every(s=>BOOMBOX_WHEEL_SLOTS.includes(s))),true,'every tape and station is on it');
  for(const slot of slots){

@@ -93,7 +93,7 @@ test('any bed after three minutes, up anyway after five, and dying in there cost
 test('they face you, and never move while you are looking', async () => {
   const r = await city(() => {
     bed('home_studio'); leaveRoom(); frames(2); let moved = 0, looked = 0, crept = 0;
-    for (let n = 0; n < 400; n++) {
+    for (let n = 0; n < 400 || !crept && n < 1500; n++) { // (usually within ten seconds, now and then most of a minute)
       a = Math.floor(n / 100) * 1.7; const was = dream.folk.map(f => [f, f.x, f.y, lineOfSight(px, py, f.x, f.y) && wrongInView(f.x, f.y, near(f.x, f.y, px, py))]); frames(0.1, 0.05);
       for (const [f, x, y, see] of was) { if (see) looked++; if (dream.folk.includes(f) && (f.x !== x || f.y !== y)) see ? moved++ : crept++; }
     }

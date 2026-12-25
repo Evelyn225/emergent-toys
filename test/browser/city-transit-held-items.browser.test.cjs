@@ -1,6 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
 const {pathToFileURL}=require('node:url'),{chromium}=require('playwright');
+// (down and up sent together: press() waits for the page in between, and on a slow machine that's long enough to be a hold)
+const tap=(p,key)=>Promise.all([p.keyboard.down(key),p.keyboard.up(key)]);
 let browser;test.before(async()=>browser=await chromium.launch());test.after(async()=>browser?.close());
 async function fixture(kind,run){const p=await browser.newPage({viewport:{width:1280,height:720}}),errors=[];p.on('pageerror',e=>errors.push(e.message));try{
  await p.addInitScript(()=>requestAnimationFrame=()=>0);await p.goto(pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href);
@@ -20,7 +22,7 @@ for(const kind of ['ferry','el']){
   await p.keyboard.press('i');assert.equal(await p.evaluate(()=>panelOpen()),false);
   assert.equal(await p.evaluate(()=>{render(0);return handDrawn?.id;}),'boombox');
   await p.keyboard.press('q');assert.equal(await p.evaluate(()=>fx.boombox),true);
-  const tape=await p.evaluate(()=>fx.song);await p.keyboard.press('b');assert.notEqual(await p.evaluate(()=>fx.song),tape);
+  const tape=await p.evaluate(()=>fx.song);await tap(p,'b');assert.notEqual(await p.evaluate(()=>fx.song),tape);
   await p.keyboard.press('1');const before=await p.evaluate(()=>{needs.food=10;return heldItem().uses;});
   await p.keyboard.press('q');assert.equal(await p.evaluate(()=>heldItem().uses),before-1);assert.ok(await p.evaluate(()=>needs.food>10));
   assert.equal(await p.evaluate(()=>{render(0);return handDrawn?.id;}),'apple');

@@ -59850,7 +59850,8 @@ function stepDream(dt) {
     if (look) { f.away = 0; return true; }
     if (d > F.lost) return false;
     if ((f.away += dt) > F.wait && d > F.near * 1.5) { // nearer, while your back's turned
-      f.away = 0; const k = 0.65, x = px - f.facing[0] * d * k, y = py - f.facing[1] * d * k;
+      f.away = 0; // (somewhere a little different each time: with only the one spot to try, a wall or the road there held them for good)
+      const r = Math.max(F.near, d * (0.55 + Math.random() * 0.25)), an = Math.atan2(-f.facing[1], -f.facing[0]) + (Math.random() - 0.5) * 0.5, x = px + Math.cos(an) * r, y = py + Math.sin(an) * r;
       if (wrongClear(x, y) && pedOnPavement({ x, y }) && !seen(x, y)) { f.x = worldCoord(x); f.y = worldCoord(y); }
     }
     return true;
@@ -76062,7 +76063,8 @@ function boomboxTune(slot, quiet = false) {
   if (actx) sfxUse(fx.boombox ? 'tape' : 'click');
   if (!quiet) say(fx.boombox ? `${SONG_NAMES[slot]}.` : 'You stop the boombox.', 2);
 }
-function radioWheelPress() { Object.assign(RADIO_WHEEL, { owner: radioWheelOwner(), down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
+// (at: when the key itself went down or up, so a stutter between the two doesn't turn a tap into a hold)
+function radioWheelPress(at) { Object.assign(RADIO_WHEEL, { owner: radioWheelOwner(), down: true, open: false, t0: at || performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
 function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
 // is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
 function radioWheelOpen() {
@@ -76071,9 +76073,9 @@ function radioWheelOpen() {
   if (!R.owner || radioWheelOwner() !== R.owner || paused || sleep || freecam || game) { radioWheelClose(); return false; }
   return R.open ||= performance.now() - R.t0 >= RADIO_WHEEL_HOLD;
 }
-function radioWheelRelease() {
+function radioWheelRelease(at) {
   if (!RADIO_WHEEL.down) return;
-  const open = radioWheelOpen(), still = RADIO_WHEEL.down, pick = radioWheelPick();
+  const held = RADIO_WHEEL.open || (at || performance.now()) - RADIO_WHEEL.t0 >= RADIO_WHEEL_HOLD, open = radioWheelOpen() && held, still = RADIO_WHEEL.down, pick = radioWheelPick();
   radioWheelClose();
   if (!still) return;
   if (RADIO_WHEEL.owner === 'box') {
@@ -76314,7 +76316,7 @@ onkeydown = e => {
     const slot = /^Digit([1-8])$/.exec(e.code);
     if (slot && !(mode === 'room' && room.kind === 'train')) holdQuickSlot(slot[1] - 1);
     if (e.code === 'Digit0' || e.code === 'Backquote') held = -1;
-    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
+    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(e.timeStamp); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
   }
   if (onFoot && !sleep) {
     if (e.code === 'Space') { if (skatingNow()) { if (!e.repeat) skateSpace(true); } else jump(); } // (on the board: it pops when you let go, skate.js)
@@ -76325,7 +76327,7 @@ onkeydown = e => {
     if (e.code === 'KeyK' && !e.repeat && !body.seat) kiss(); // (kiss.js)
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
-  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
+  if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(e.timeStamp); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && registerKey()) return; // (a stolen car into your name, at a garage: damage-fx.js)
   if (e.code === 'KeyX' && mode === 'drive' && !e.repeat && typeof raceBetKey === 'function' && raceBetKey()) return; // (a bet at a race meet: race-bets.js)
   if ((e.code === 'KeyQ' || e.code === 'KeyZ') && mode === 'drive' && me && manualGears() && !e.repeat) { shiftGear(me, e.code === 'KeyQ' ? 1 : -1); return; } // (the manual gearbox: vehicle-physics.js)
@@ -76342,7 +76344,7 @@ onkeydown = e => {
   if (n && mode === 'taxi' && !me.dest && (n[1] !== '6' || owned.homes.length)) setDest(+n[1]);
   if (n && mode === 'room' && room.kind === 'train' && room.dest == null && +n[1] <= room.opts.length) { room.dest = room.opts[n[1] - 1]; room.rideT = 9; transitSubwayDeparted(); }
 };
-onkeyup = e => { K[e.code] = 0; if (e.code === 'KeyB') radioWheelRelease(); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
+onkeyup = e => { K[e.code] = 0; if (e.code === 'KeyB') radioWheelRelease(e.timeStamp); if (e.code === 'Space' && skatingNow() && !paused) skateSpace(false); };
 cv.onclick = () => { audioStart(); if (!paused) lockMouse(); };
 // how far you can look down / up; behind the wheel (or in the back of a cab) only a little down, not at your feet
 const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);

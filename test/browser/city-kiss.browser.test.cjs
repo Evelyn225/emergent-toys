@@ -6,7 +6,7 @@ const URL_=pathToFileURL(path.resolve(__dirname,'../../ascii-city.html')).href;
 let browser;test.before(async()=>browser=await chromium.launch({args:['--disable-background-timer-throttling','--disable-renderer-backgrounding']}));test.after(async()=>browser?.close());
 async function open(ctx,q=''){const p=await ctx.newPage();ctx.errs??=[];p.on('pageerror',e=>ctx.errs.push(e.message));await p.addInitScript(()=>{requestAnimationFrame=()=>0;});await p.goto(URL_+q);
  await p.evaluate(()=>{paused=false;room=me=freecam=null;mode='walk';lockMouse=()=>{};netBackgroundTick=()=>{if(net.on)netFrame(performance.now(),true);};T=20;tod=14;env(0);clearWanted();footCops.length=0;render(0);
-  window.stand=()=>{for(const q of people)q.hidden=true;reports.length=0;const p=people.find(q=>!walkingDog(q));/* (or it's the dog that gets the kiss) */for(const k of ['kissed','flee','dead','down','talk'])delete p[k];p.hidden=false;p.x=worldCoord(px+Math.cos(a)*.15);p.y=worldCoord(py+Math.sin(a)*.15);kissT=-9;return p;};});return p;}
+  window.stand=()=>{for(const q of people)q.hidden=true;reports.length=0;const p=people.find(q=>q.role!=='dogwalker');/* (or it's the dog that gets the kiss) */for(const k of ['kissed','flee','dead','down','talk'])delete p[k];p.hidden=false;p.x=worldCoord(px+Math.cos(a)*.15);p.y=worldCoord(py+Math.sin(a)*.15);kissT=-9;return p;};});return p;}
 async function solo(run){const ctx=await browser.newContext({viewport:{width:1100,height:700}});try{const p=await open(ctx);await run(p);assert.deepEqual(ctx.errs,[]);}finally{await ctx.close();}}
 
 test('strangers mostly mind: told off, slapped or left; a few are charmed; nobody behind you, no child, nobody dead',()=>solo(async p=>{
