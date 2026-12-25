@@ -431,6 +431,7 @@
     "city/street-scenes-render.js",
     "city/quiet-places-render.js",
     "city/rented-room.js",
+    "city/home-looks.js",
     "city/lodgings-ui.js",
     "city/save.js",
     "city/el-life.js",

@@ -170,6 +170,7 @@ function enterRoom(kind, extra, spawn) {
   const residence = homeRecord(room);
   if(net.on&&residence)netHomeEntered(residence);
   if(residence)updateHomeLights();
+  homeLookSettle(); // (home-looks.js)
   extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
   roomLine(room);

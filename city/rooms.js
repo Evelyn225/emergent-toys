@@ -1018,9 +1018,9 @@ function homePlan(w, h, tier) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) extra[x + ',' + y] = c;
   };
   const home = tier === 0
-    ? { bed: [2.6, 2.3], closet: [5.1, 2], sofa: [2.9, 6.2], tv: [2.9, 4.4], shelf: [1.18, 4.4], fridge: [8.45, 5.6], pet: [1.4, 7.2], dining: [5.5, 5.8] }
-    : { bed: [3.4, 3.4], closet: [7.4, 2], sofa: [2.7, tier === 2 ? 13.6 : 11.8], tv: [2.7, tier === 2 ? 9.63 : 8.63], shelf: [10.18, tier === 2 ? 5.3 : 4.8], fridge: [inside - .38, h - 3.3], pet: [2, h - 2.3], dining: [13, tier === 2 ? 13 : 10.7] };
-  const wc = tier === 0 ? { x0: 7, y0: 1, x1: 9, y1: 4, sign: [6, 3, 3.5] }
+    ? { bed: [2.6, 2.3], closet: [5.1, 2], sofa: [2.9, 6.2], tv: [2.9, 4.4], shelf: [1.18, 4.4], fridge: [12.6, 5.6], pet: [1.4, 7.2], dining: [8.5, 6.6] }
+    : { bed: [2.45, 3.4], closet: [7.4, 2], sofa: [2.7, tier === 2 ? 13.6 : 11.8], tv: [2.7, tier === 2 ? 9.63 : 8.63], shelf: [10.18, tier === 2 ? 5.3 : 4.8], fridge: [inside - .38, h - 3.3], pet: [2, h - 2.3], dining: [13, tier === 2 ? 13 : 10.7] };
+  const wc = tier === 0 ? { x0: 10, y0: 1, x1: 13, y1: 4, sign: [9, 3, 3.5] }
     : { x0: 15, y0: 1, x1: inside, y1: 5, sign: [14, 4, 4.5] };
   wall(wc.x0 - 1, 1, wc.x0 - 1, wc.y1, 'W');
   if (wc.x1 < inside) wall(wc.x1, 1, wc.x1, wc.y1, 'W');
@@ -1048,9 +1048,9 @@ function homePlan(w, h, tier) {
   wall(entryX - 1, h - 1, entryX, h - 1, 'D');
   // The studio's second sill clears the full-width native bookcase.
   const windows = [{ face: 'west', center: 2.5, half: 1 }, { face: 'west', center: tier ? 5.4 : 6.47, half: tier ? 1 : 1.25 }];
-  if (tier) windows.push({ face: 'west', center: tier === 2 ? 12.7 : 11, half: 2.3 }, { face: 'north', center: 4.2, half: 2 }, { face: 'north', center: 11.8, half: 1.8 });
+  if (tier) windows.push({ face: 'west', center: tier === 2 ? 12.7 : 11, half: 2.3 }, { face: 'north', center: 4.2, half: 2 }, { face: 'north', center: 11.8, half: 1.8 }); else windows.push({ face: 'north', center: 7.4, half: 1.1 });
   const lamps = tier ? [[4.5, 4], [11.6, 3.8], [5, tier === 2 ? 12 : 11], [13, tier === 2 ? 13 : 10.7], [17, 2.8], [entryX, h - 2.6], [3.5, h - 4], [inside - 3, h - 4]]
-    : [[3.2, 2.2], [3.2, 6.3], home.dining, [8, 2.3], [3.5, h - 4], [w - 3, h - 4]];
+    : [[3.2, 2.2], [3.2, 6.3], home.dining, [11.5, 2.3], [3.5, h - 4], [w - 3, h - 4]];
   return { home, wc, balcony, frenchDoor, windows, lamps, tier, homePassages:passages, shelfAxis: [0,1], bedBounds: [home.bed[0],home.bed[1]+.2,tier?1.25:1,.85], grid: boxRoom(w, h, extra, false), entry: [entryX, h - 1.6, -Math.PI / 2] };
 }
 // Upholstered seating and separate dining chairs, with real legs and backs.
@@ -1210,11 +1210,12 @@ function homeWall(i, u, uStep, z, d, mx, my, L) {
   for (const win of def.windows) if (face === win.face && Math.abs(along - win.center) < win.half && z > (win.bottom??.85) && z < (win.top??(def.tier ? 2.95 : 2.5))) {
     const du = Math.abs(along - win.center), bottom=win.bottom??.85,top=win.top??(def.tier ? 2.95 : 2.5);
     if (!def.builtWindows && (du > win.half - 0.09 || z < bottom+.1 || z > top - 0.1 || du < 0.035 || Math.abs(z - 2.12) < 0.035)) {
-      BG[i] = C(def.tier === 2 ? WHITE : BRICK, 2 + L * 0.25); return set(i, du < 0.035 || du > win.half - 0.09 ? '|' : '=', C(WHITE, L)), true;
+      return solidCell(i, def.tier === 2 ? WHITE : BRICK, 2 + L * 0.25);
     }
     if(room.kind==='islandhome'){const marks=COVE_VIEW.marks.get(face)||[];if(!COVE_VIEW.marks.has(face))COVE_VIEW.marks.set(face,marks);marks.push([i,d]);BG[i]=C(CYAN,4);set(i,' ',0);}
     else homeView(i, u, z, face); return true;
   }
+  if (HOME_LOOKS[room.kind]) return homeLookWall(i, u, uStep, z, d, mx, my, L, face); // (home-looks.js)
   BG[i] = C(def.tier === 2 ? STONE : WHITE, 3 + L * 0.38);
   if (!def.builtSkirting && z < 0.12 || !def.builtCornices && z > (def.height || 3) - 0.16 || def.tier === 2 && !def.builtPanelling && Math.abs(z - 0.9) < 0.045) return set(i, '=', C(def.tier === 2 ? YEL : WHITE, L)), true;
   return set(i, def.tier === 2 && !def.builtPanelling && z < 0.9 && Math.abs(fract(along / 0.8) - 0.5) > 0.46 ? '|' : ' ', C(BRICK, L * 0.6)), true;
@@ -1323,7 +1324,7 @@ function roomWall(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (c === 'W' && D.wc) { // the bathroom's wall seen from outside: the room's own walls (or a plain one), the WC sign by the doorway
     const [sx, sy, su] = D.wc.sign; // (u runs whichever way reads left to right, so it's negative from some sides)
     if (mx === sx && my === sy && wallText(i, u, uStep, z, d, 'WC', Math.sign(u) * su, 1.95, 0.22, 0.3, C(CYAN, 15), C(BLUE, 3))) return;
-    if (D.home && !D.ownWalls) {
+    if (D.home && !D.ownWalls && !HOME_LOOKS[R.kind]) {
       BG[i] = C(WHITE, 3 + L * 0.3);
       return set(i, wcFaceInside(mx, my, side) && (fract(u * 3) < 0.08 || fract(z * 3) < 0.08) ? '+' : !D.builtSkirting && z < 0.12 ? '=' : ' ', C(GRAY, L * 0.6));
     }
@@ -1357,7 +1358,8 @@ function roomFloor(i, r, x, rx, ry) {
       if (b && (wx>=b.x0&&wy>=b.y0&&wy<b.y1 || door&&wx>=door.wall&&wx<door.wall+door.thickness&&wy>=door.start&&wy<door.end)) {
         return homeBalconyPaving(i,wx-door.wall,wy-b.y0,L*15/7,homeBalconyPavingFootprint(d,eye));
       }
-      return homeFloorFinish(i,wx,wy,L,homeBalconyPavingFootprint(d,eye));
+      homeFloorFinish(i,wx,wy,L,homeBalconyPavingFootprint(d,eye));
+      return homeLookFloor(i,wx,wy,L,homeBalconyPavingFootprint(d,eye)); // (home-looks.js)
     }
     case 'royal': {
       const ex = Math.min(wx - 1, room.W - 1 - wx), ey = Math.min(wy - 1, room.H - 1 - wy), edge = Math.min(ex, ey), fp = homeBalconyPavingFootprint(d, eye);
@@ -1480,6 +1482,7 @@ function roomCeil(i, r, x, rx, ry) {
   if (st === 'home') {
     const b = room.def.balcony;
     if (b && (wx < 0 || wy < 0 || wx >= room.W || wy >= room.H || wx >= b.x0 - 1 && wy >= b.y0 && wy < b.y1)) return homeOutdoorRay(i, rx, ry);
+    if (HOME_LOOKS[room.kind]) return homeLookCeil(i, wx, wy); // (home-looks.js)
     BG[i] = C(WHITE,2+3*room.def.light/(room.homeBaseLight||room.def.light));
     return set(i,' ',0); // Light comes from the fitted pendant model below.
   }
