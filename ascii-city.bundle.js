@@ -43359,6 +43359,13 @@ function devStandBack(want = .6) {
     if (!free(x, y) || map[idx(Math.floor(x), Math.floor(y))] > 0) break;
     px = x; py = y;
   }
+  if (free(px, py) && ahead() >= .5) return;
+  const ox = px, oy = py; // a car's on the spot, or just behind it (they're solid to you on foot): the nearest clear place to the side of it
+  for (let r = .05; r <= 1.6; r += .05) for (const back of [0, .2, .4]) for (const side of [1, -1]) {
+    px = worldCoord(ox - s * r * side - c * back); py = worldCoord(oy + c * r * side - s * back);
+    if (free(px, py) && ahead() >= .5 && !map[idx(Math.floor(px), Math.floor(py))]) return;
+  }
+  px = ox; py = oy;
 }
 // a street spot in a district: on the street beside the plain block nearest the district's middle (any block of it, if
 // it has no plain ones, as on the waterfront), so each district lands somewhere of its own

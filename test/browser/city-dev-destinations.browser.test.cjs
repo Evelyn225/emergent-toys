@@ -12,3 +12,11 @@ test('dev teleports on foot land looking at the place from a step back, on clear
   return {walked,close,blocked,dup,missing,wrong};});
  assert.ok(r.walked>=60,JSON.stringify(r));assert.deepEqual(r.close,[]);assert.deepEqual(r.blocked,[]);assert.deepEqual(r.dup,[]);assert.deepEqual(r.missing,[]);assert.deepEqual(r.wrong,[]);
 }));
+
+test('a car standing where a dev teleport lands: you land beside it, not in it',()=>fixture(async p=>{
+ const r=await p.evaluate(()=>{const stuck=[],far=[];let n=0;window.requestAnimationFrame=()=>0;
+  for(const [group,label,go] of devPlaces()){if(group==='Shops (nearest)')continue;cars.length=0;devFree();go();if(mode!=='walk'||room||!ROAD[idx(Math.floor(px),Math.floor(py))])continue;
+   const x=px,y=py;for(const [hx,hy] of [[1,0],[0,1]]){cars.length=0;addCar({x,y,hx,hy});devFree();go();n++;if(!free(px,py))stuck.push(label);if(Math.hypot(rel(px-x),rel(py-y))>1.7)far.push(label);}}
+  cars.length=0;return {n,stuck,far};});
+ assert.ok(r.n>=20,JSON.stringify(r));assert.deepEqual(r.stuck,[]);assert.deepEqual(r.far,[]);
+}));
