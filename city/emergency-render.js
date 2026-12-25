@@ -101,7 +101,7 @@ function drawHoseHeld(){
     if(u<1.2)return paint(edge>.68?YEL:GRAY,edge>.68?12:1);
     return paint(rib?GRAY:YEL,(rib?4:9)+(1-edge)*4-v*.3);
   });
-  const [art,col]=emergencyNozzlePicture,s=Math.max(9,Math.round(cv.height/90)),hsz=Math.max(12,Math.round(cv.height/65)),cx=cv.width*.72,hy=cv.height*.85;
+  const [art]=emergencyNozzlePicture,s=Math.max(9,Math.round(cv.height/90)),hsz=Math.max(12,Math.round(cv.height/65)),cx=cv.width*.72,hy=cv.height*.85;
   g.font=s+'px monospace';const w=g.measureText('M').width;
-  drawBehindHand(cx,hy,hsz,()=>artText(art,cx-art[0].length*w/2,hy-s*19,s,col));g.font=FS+'px monospace';
+  drawBehindHand(cx,hy,hsz,()=>drawSculpted(emergencyNozzlePicture,cx-art[0].length*w/2,hy-s*19,s));g.font=FS+'px monospace';
 }

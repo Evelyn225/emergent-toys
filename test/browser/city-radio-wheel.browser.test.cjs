@@ -61,3 +61,19 @@ test('paused, or out of the car with B still down, it goes and changes nothing; 
  });
  assert.deepEqual(r,{pick:1,still:true,volume:.95,horn:false,genre:1,open:false});
 }));
+
+test('the boombox in your hand has the same wheel: its tapes, the radio, off, and the volume',()=>inCar(async p=>{
+ await p.evaluate(()=>{me.player=false;me=null;mode='walk';clearInventory();carryItem({id:'boombox'});held=0;fx.boombox=false;
+  window.pointAt=slot=>{const s=radioWheelSlots(),t=s.indexOf(slot)/s.length*TAU;RADIO_WHEEL.x=RADIO_WHEEL.y=0;turnBy(Math.sin(t)*90,-Math.cos(t)*90);};});
+ await p.keyboard.press('KeyB');assert.equal(await p.evaluate(()=>fx.boombox&&BOOMBOX_SONGS.includes(fx.song)),true,'a tap starts it');
+ const was=await p.evaluate(()=>fx.song);await p.keyboard.press('KeyB');assert.equal(await p.evaluate(was=>fx.song===BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(was)+1)%BOOMBOX_SONGS.length],was),true,'and the next tap goes on to the next');
+ const slots=await p.evaluate(()=>BOOMBOX_WHEEL_SLOTS);
+ assert.equal(await p.evaluate(()=>BOOMBOX_WHEEL_SLOTS.length===BOOMBOX_SONGS.length+1&&BOOMBOX_SONGS.every(s=>BOOMBOX_WHEEL_SLOTS.includes(s))),true,'every tape and station is on it');
+ for(const slot of slots){
+  await hold(p);const r=await p.evaluate(slot=>{pointAt(slot);return {pick:radioWheelPick(),drawn:pixels(),label:radioWheelLabel(slot)};},slot);
+  assert.equal(r.pick,slot);assert.ok(r.drawn>8&&r.label);await p.keyboard.up('KeyB');
+  assert.deepEqual(await p.evaluate(()=>[fx.boombox,fx.boombox?fx.song:-1]),[slot!==-1,slot]);
+ }
+ assert.equal(await p.evaluate(()=>radio.genre),-1,'the car radio is a separate dial');
+ await hold(p);await p.evaluate(()=>{radioWheelOpen();held=-1;});assert.equal(await p.evaluate(()=>radioWheelOpen()),false,'put it away and the wheel goes');
+}));

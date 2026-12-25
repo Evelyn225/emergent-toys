@@ -78,7 +78,7 @@ function buildPause() {
       </section>
       <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
-      ${slider('radioVolume', 'Car radio', 0, 1, 0.05)}
+      ${slider('radioVolume', 'Car radio and boombox', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
       </section>
       <section data-pause-section="view" hidden>
@@ -229,12 +229,13 @@ function openControls() {
           <b>I</b><span>Open your inventory and assign quick slots.</span>
           <b>Q / left mouse</b><span>Use what you’re holding.</span>
           <b>R</b><span>Reload the revolver.</span>
-          <b>B</b><span>Play the next boombox tape.</span>
+          <b>B</b><span>With the boombox: the next tape or station. Hold it for a wheel of them all.</span>
           <b>G</b><span>Pickpocket, shoplift or grab.</span>
           <b>L</b><span>Pick a lock at night.</span>
           <b>Emergency shifts</b><span>Sign on at the hospital or fire station dispatch terminal. H: siren. E: get out to treat patients or take the hose. Hold Q / click: spray; J beside the engine: drive. Finish at dispatch or in the pause menu.</span>
           <b>J</b><span>Start taxi work or drive your assigned fire engine.</span>
           <b>N</b><span>Toggle sound.</span>
+          <b>K</b><span>Kiss whoever's in front of you. They may not like it.</span>
           <b>P</b><span>Pee.</span>
           <b>Esc</b><span>Pause. In this guide, go back to the pause menu.</span>
           <b>F12</b><span>Take a screenshot.</span>

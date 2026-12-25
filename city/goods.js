@@ -240,7 +240,7 @@ const BOOMBOX_RADIO_GENRES = [['jazz', 'Jazz'], ['hiphop', 'Hip hop'], ['rock', 
 const BOOMBOX_SONGS = [...BOOMBOX_TAPES, ...BOOMBOX_RADIO_GENRES.map(([tag]) => 'radio:' + tag)];
 const SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music',
   ...Object.fromEntries(BOOMBOX_RADIO_GENRES.map(([tag, name]) => ['radio:' + tag, `Radio: ${name}`])) };
-// B with the boombox playing: on to the next tape, in order
+// on to the next tape or station, in order (B tapped, with the boombox in your hand: radio-wheel.js)
 function nextSong() { fx.song = BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(fx.song) + 1) % BOOMBOX_SONGS.length]; return SONG_NAMES[fx.song]; }
 let cigTip = 0; // how hot the cigarette tip is (a drag heats it)
 const heldItem = () => inv[held] || null;

@@ -89,7 +89,7 @@ const sparkBurn = () => fx.spark > 0 ? clamp(1 - fx.spark / 25, 0, 1) : 0; // ho
 // the item; the hand is drawn as usual afterwards
 function drawHeldDense(it, cx, hy, hsz, picture = heldPicture(it), s = heldFrame(it, picture).s) {
   g.font = s + 'px monospace';
-  const w = g.measureText('M').width, { art, col, width: artW } = picture, top = hy + heldPictureTop(picture, s, hsz);
+  const w = g.measureText('M').width, { art, col, width: artW } = picture, top = hy + heldPictureTop(picture, s, hsz) + hsz * .3;
   if (it.id !== 'yoyo') { // (a yo-yo is drawn by drawYoyo, hanging from your fingers)
     g.save();
     const phase = heldUsePhase(it);

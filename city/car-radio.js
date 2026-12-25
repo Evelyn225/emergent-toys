@@ -277,7 +277,7 @@ const radioAudible = () => { const w = radioWanted(); return radio.want && !!rad
 function radioApply(force = false) {
   const el = radio.el;
   if (!el || !radio.playing) return;
-  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' ? radioVolume() ** 1.5 : 1) * radioFade();
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' || w?.who === 'box' ? radioVolume() ** 1.5 : 1) * radioFade();
   if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
     const now = actx.currentTime, g = radio.graph, shop = radio.cur?.who === 'venue';
     g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.08); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
@@ -304,7 +304,7 @@ const radioCanStatic = () => !radio.noStatic && typeof actx !== 'undefined' && !
 function radioStaticTick() {
   const cur = radio.cur, w = cur ? radioWanted() : null;
   const on = !!cur && cur.who !== 'venue' && !radio.live && w?.key === cur.key && soundOn && !paused && !document.hidden && radioCanStatic();
-  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
+  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' || cur.who === 'box' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
   if (gain > 0.001 && !radio.static && !radio.staticLoading) {
     radio.staticLoading = true;
     clipBuffer('radio-tuning').then(buf => {

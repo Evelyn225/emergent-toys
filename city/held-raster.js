@@ -36,3 +36,10 @@ function drawHeldRaster(picture, x, top, s, w) {
   const k = picture.fine ? HELD_FINE : 1, grip = picture.gripRows; // (its middle stays over your fingers, and its base in them)
   g.drawImage(R.canvas, Math.round(x + picture.width * w / 2 - picture.width * k * R.pw / 2), Math.round(top + grip * s - grip * k * R.ph));
 }
+// a picture straight from sculptSurface (the revolver, the fire hose): drawn from its top left
+const rawPictures = new WeakMap();
+function drawSculpted(sculpted, x, top, s) {
+  let p = rawPictures.get(sculpted);
+  if (!p) { const [art, col, finer] = sculpted; rawPictures.set(sculpted, p = { art, col, width: art[0].length, wide: art[0].length, height: art.length, gripRows: art.length, fine: finer ? finer(HELD_FINE) : null }); }
+  g.font = s + 'px monospace'; drawHeldRaster(p, x, top, s, g.measureText('M').width);
+}

@@ -135,7 +135,7 @@ function drawRevolver(it) {
   g.save();
   g.translate(G.cx, G.hy + 0.2 * G.hsz); g.rotate(G.ang);
   drawBehindHand(0, -G.hsz * .2, G.hsz, () => {
-    const [art,col]=revolverPicture(open,rounds);artText(art,gx,gy,G.s,col);
+    drawSculpted(revolverPicture(open,rounds),gx,gy,G.s);
     if (open) { // the other hand steadies the swung-out cylinder as the rounds go in
       artText(['   __', ' _/ /', '( _/ ', ' \\__'], gx + w * 18, gy + G.s * 11, G.s,
         () => playerSkinColour(-1,12));

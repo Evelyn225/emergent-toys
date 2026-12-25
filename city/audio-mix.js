@@ -81,7 +81,7 @@ function audioMix(s) {
     if (k === 'aquarium') { out.waves = 0.22; out.city = 0.02; } // the tanks' pumps and bubblers, like the sea far off
     if (k === 'islandhome'||k==='islandshelter'||s.wilderness) { out.waves=.3;out.city=out.night=out.crowd=0;out.birds=.12*s.day*(1-.65*s.rain);out.wind=.06; }
     if(s.record)out[s.record.song]=.7*s.record.gain;
-    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7; // (a tape; the radio's a stream: car-radio.js)
+    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7*(s.boomboxVolume??1); // (a tape; the radio's a stream: car-radio.js)
     return out;
   }
   const d = AUDIO_DISTRICT[s.district] || AUDIO_DISTRICT.midtown;
@@ -108,7 +108,7 @@ function audioMix(s) {
   // Use the botanical garden's nature recording, including after dark. Apply
   // this after event beds so a distant city fireworks show cannot restore crowds.
   if(s.wilderness){out.city=out.crowd=out.night=out.pachinko=out.arcade=0;out.birds=(.25+.75*s.day)*(1-.65*s.rain);}
-  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7; // your boombox, playing whichever tape's in (the radio: car-radio.js)
+  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7 * (s.boomboxVolume ?? 1); // your boombox, playing whichever tape's in (the radio: car-radio.js)
   out.board = s.skating ? 0.3 + 0.4 * clamp(s.skating, 0, 1.3) : 0; // wheels on asphalt, louder the faster they roll (skating: speed / cruising top)
   out.engine = s.mode === 'air' ? 0.35 + 0.55 * clamp(s.throttle || 0, 0, 1) : s.mode === 'drive' ? 0.35 + 0.65 * clamp(Math.abs(s.speed) / 2.5, 0, 1) : s.mode === 'taxi' ? 0.25 + 0.3 * clamp(s.speed / 2, 0, 1) : s.mode === 'sea' ? 0.25 + 0.5 * clamp(Math.abs(s.speed) / 1.5, 0, 1) : 0;
   if(s.mode==='ferry') {

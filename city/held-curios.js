@@ -97,7 +97,8 @@ function heldFishingJunk(it) {
       if (d > 1) return null;
       const word = dText(x, y, 0, 1, 'THANK YOU');
       if (word) return [word, C(RED, 13),true];
-      return d > .85 ? ['|', C(WHITE, 11)] : Math.abs(x + 3.2) < .3 ? [':', C(WHITE, 8)] : null;
+      const crease = Math.abs(x + 3.2 - y * .12) < .35 || Math.abs(x - 3.7 + y * .2) < .3 && y > -1;
+      return dLit(crease ? .3 : d > .85 ? .5 : .8 - x * .03, WHITE, 7);
     }
     if (id === 'tyre' || id === 'trolleywheel') {
       const d = dEll(x, y, 0, .2, 6.8, 7.4), hole = dEll(x, y, 0, .2, 3.6, 4.5);

@@ -70,7 +70,7 @@ const ITEM_VERB = { drink: 'Drink', food: 'Eat', smoke: 'Smoke', toy: 'Play', ge
 function touchHeldActions(out) {
   if(emergencyHoseReady()){out.push(['Spray hose','KeyQ','pop']);return;}
   const it = heldItem();
-  if (it) { out.push([it.id === 'spraypaint' ? 'Spray' : ITEMS[it.id].rod ? (fishing && fishing.st === 'bite' ? 'Strike!' : fishing && fishing.st !== 'wind' ? 'Reel in' : 'Cast') : it.id === 'goldkoi' ? 'Wish' : ITEM_VERB[ITEMS[it.id].kind] || 'Use', 'KeyQ', 'pop']); if (it.id === 'boombox' && fx.boombox) out.push(['Next tape', 'KeyB', 'pop']); if (it.id === 'spraypaint') out.push(['Color', 'KeyR', 'pop']); if (ITEMS[it.id].kind === 'gun') out.push(['Reload', 'KeyR', 'pop']); }
+  if (it) { out.push([it.id === 'spraypaint' ? 'Spray' : ITEMS[it.id].rod ? (fishing && fishing.st === 'bite' ? 'Strike!' : fishing && fishing.st !== 'wind' ? 'Reel in' : 'Cast') : it.id === 'goldkoi' ? 'Wish' : ITEM_VERB[ITEMS[it.id].kind] || 'Use', 'KeyQ', 'pop']); if (it.id === 'boombox') out.push(['Tapes', 'KeyB', 'pop']); if (it.id === 'spraypaint') out.push(['Color', 'KeyR', 'pop']); if (ITEMS[it.id].kind === 'gun') out.push(['Reload', 'KeyR', 'pop']); }
   else if(fx.smoke>0)out.push(['Drag','KeyQ','pop']);
 }
 // [label, key, kind] for what's worth a button right now. kind: main (the big one) | jump | pop (pops up beside it)
@@ -121,7 +121,7 @@ function touchActions() {
   if (mode === 'room' && room.kind === 'train' && room.dest == null) room.opts.forEach((s, k) => out.push([stations[s].name, 'Digit' + (k + 1), 'pop']));
   if (onFootMode()) {
     if(mode==='room'&&homeRecord(room)&&!room.guestHome)out.push(['Furnish','KeyF','pop']);
-    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
+    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':/ the hose/.test(p)?(looseHose?'Stow hose':'Take hose'):'Drive taxi', 'KeyJ', 'pop']);
     if (/\bH: /.test(p)) out.push(['Hail taxi', 'KeyH', 'pop']);
     if (/\bG: pick/.test(p)) out.push(['Pick pocket', 'KeyG', 'pop']);
     if (/\bG: take/.test(p)) out.push(['Grab', 'KeyG', 'pop']);
@@ -138,7 +138,7 @@ const SHEET = [
   ['Crouch', 'KeyC', () => onFootMode() && !body.seat, true], ['Drop item', 'KeyX', () => onFootMode() && !!heldItem()],
   ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()],
   ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Horn', 'KeyH', () => mode === 'drive' && !me?.ev, true], ['Sound on/off', 'KeyN'],
-  ['Pee', 'KeyP', () => onFootMode()],
+  ['Pee', 'KeyP', () => onFootMode()], ['Kiss', 'KeyK', () => onFootMode() && !body.seat && !!kissTarget()],
   ['Chat', 'KeyT', () => net.on && NET_FEATURES.chat], // (in a multiplayer room: net.js; a controller gets it in its Actions too)
   ['Players', 'Tab', () => net.on], // (the players menu: whisper, give, invite)
 ];

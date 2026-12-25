@@ -122,9 +122,25 @@ function emergencyUse(){
   }
   return false;
 }
-function emergencyHoseReady(){return !!(emergencyJob?.hose&&mode==='walk'&&!sleep&&!freecam&&!body.seat&&near(px,py,emergencyJob.car.x,emergencyJob.car.y)<3);}
+// The hose is off your shift's engine, or off one you've taken (looseHose: that engine). It's 30 m long either way.
+let looseHose=null;
+const hoseEngine=()=>emergencyJob?.hose?emergencyJob.car:looseHose;
+const hoseEngineOk=c=>!!c&&cars.includes(c)&&!c.wrecked&&!burning(c)&&!c.player&&Math.abs(c.v||0)<.3;
+function emergencyHoseReady(){const c=hoseEngine();return !!(c&&(c!==looseHose||hoseEngineOk(c))&&mode==='walk'&&!sleep&&!freecam&&!body.seat&&near(px,py,c.x,c.y)<3);}
+// a stolen fire engine you're stood beside
+function nearLooseEngine(){
+  if(mode!=='walk'||body.seat||emergencyJob?.kind==='fire')return null;
+  return cars.find(c=>c.kind==='fire'&&c.ev&&c.mine&&!c.remote&&c!==emergencyJob?.car&&hoseEngineOk(c)&&near(px,py,c.x,c.y)<.6)||null;
+}
+function looseHoseUse(){
+  const c=nearLooseEngine();if(!c)return false;
+  looseHose=looseHose===c?null:c;
+  say(looseHose?`Hose out. ${TOUCH?'Spray hose button':'Hold Q or click'} to spray.`:'Hose stowed.',4);return true;
+}
+function stepLooseHose(){if(looseHose&&!emergencyHoseReady()){const far=hoseEngineOk(looseHose)&&mode==='walk'&&near(px,py,looseHose.x,looseHose.y)>=3;looseHose=null;if(far)say('That\'s as far as the hose goes. It\'s back on the engine.',4);}}
 function stepEmergencyJob(dt){
   for(let k=medicalCalls.length-1;k>=0;k--)if(medicalCalls[k].out&&T-medicalCalls[k].outAt>30)medicalCalls.splice(k,1);
+  stepLooseHose();
   const j=emergencyJob;if(!j)return;
   if(wanted.busted||j.car.wrecked||burning(j.car)||needs.health<=0){endEmergencyShift('Shift interrupted');return;}
   if(j.call?.out){finishEmergencyCall();return;}

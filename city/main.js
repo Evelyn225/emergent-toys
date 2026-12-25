@@ -63,7 +63,7 @@ onkeydown = e => {
     const slot = /^Digit([1-8])$/.exec(e.code);
     if (slot && !(mode === 'room' && room.kind === 'train')) holdQuickSlot(slot[1] - 1);
     if (e.code === 'Digit0' || e.code === 'Backquote') held = -1;
-    if (e.code === 'KeyB' && heldItem()?.id === 'boombox' && fx.boombox) { say(`Next tape: ${nextSong()}.`, 2); if (actx) sfxUse('click'); }
+    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
   }
   if (onFoot && !sleep) {
     if (e.code === 'Space') { if (skatingNow()) { if (!e.repeat) skateSpace(true); } else jump(); } // (on the board: it pops when you let go, skate.js)
@@ -71,6 +71,7 @@ onkeydown = e => {
     if (e.code === 'KeyC' && !skatingNow()) { if (body.seat) standUp(); else sitDown(); } // (held without a seat near: crouch)
     if (e.code === 'KeyX') dropHere();
     if (e.code === 'KeyP') startPee();
+    if (e.code === 'KeyK' && !e.repeat && !body.seat) kiss(); // (kiss.js)
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
@@ -81,7 +82,7 @@ onkeydown = e => {
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
   if (e.code === 'KeyJ' && mode === 'room' && nearKeeper() && !sleep && /\bJ: work/.test(promptText())) { startShift(null); return; } // (from the counter: the shop needn't be open)
-  if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
+  if (e.code === 'KeyJ' && mode === 'walk' && (enterShiftVehicle() || looseHoseUse())) return; // (or the hose off a fire engine you've taken: emergency-jobs.js)
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
   else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)

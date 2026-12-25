@@ -22,11 +22,12 @@ test('groceries and every cooked meal paint solid colour surfaces while package 
 test('solid food rectangles fit phone and desktop views and use their full cell height at the grip',()=>fixture(async p=>{
  for(const [width,height]of [[320,568],[390,844],[844,390],[1170,800]]){
   await p.setViewportSize({width,height});const r=await p.evaluate(()=>{
-   resize();const bad=[],rect=g.fillRect,measure=g.measureText,hand=drawHand;let inHand=false,draws=0;
+   resize();const bad=[],image=g.drawImage,measure=g.measureText,hand=drawHand;let inHand=false,draws=0;
    try{drawHand=(...a)=>{inHand=true;try{return hand(...a);}finally{inHand=false;}};
     // A control glyph may have no ink in another font; solid pixels still meet the hand.
     g.measureText=function(ch){return ch==='\u0001'?{width:0,actualBoundingBoxAscent:0,actualBoundingBoxDescent:0}:measure.call(this,ch);};
-    g.fillRect=function(x,y,w,h){if(!inHand){const m=g.getTransform();for(const X of [x,x+w])for(const Y of [y,y+h]){const xx=m.a*X+m.c*Y+m.e,yy=m.b*X+m.d*Y+m.f;if(xx<0||xx>cv.width||yy<0||yy>cv.height)bad.push(['clipped food cell',xx,yy]);}draws++;}return rect.call(this,x,y,w,h);};
+    g.drawImage=function(c,x,y){if(!inHand){const m=g.getTransform(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; // (the item's own pixels, not the empty edges of its picture)
+     for(let k=3;k<d.length;k+=4)if(d[k]>200){const i=k>>2,X=x+i%c.width,Y=y+Math.floor(i/c.width),xx=m.a*X+m.c*Y+m.e,yy=m.b*X+m.d*Y+m.f;draws++;if(xx<0||xx>cv.width||yy<0||yy>cv.height)bad.push(['clipped food',Math.round(xx),Math.round(yy)]);}}return image.apply(this,arguments);};
     for(const id of [...RECIPES.map(r=>r.id),'rice','rawchicken','greens']){
      inv.splice(0,inv.length,{id,uses:ITEMS[id].uses||0,q:'fine'});held=0;heldUse=null;heldPictureCache=null;
      const pic=heldPicture(inv[0]),G=heldFrame(inv[0],pic),top=heldPictureTop(pic,G.s,G.hsz);
@@ -35,9 +36,9 @@ test('solid food rectangles fit phone and desktop views and use their full cell 
      const gap=edge-bottom;if(!(gap>=-.01&&gap<=1))bad.push(['solid grip cell floats or overlaps',id,gap]);
      g.clearRect(0,0,cv.width,cv.height);g.textBaseline='top';drawHeldBig();
     }
-   }finally{g.fillRect=rect;g.measureText=measure;drawHand=hand;}
+   }finally{g.drawImage=image;g.measureText=measure;drawHand=hand;}
    return {bad:bad.slice(0,10),draws};
-  });assert.deepEqual(r.bad,[],`${width}x${height}: ${JSON.stringify(r)}`);assert.ok(r.draws>1000);
+  });assert.deepEqual(r.bad,[],`${width}x${height}: ${JSON.stringify(r)}`);assert.ok(r.draws>30000,String(r.draws));
  }
 }));
 test('real Q reduces the soup surface and bites, while X and E retain portions and quality through dropping and pickup',()=>fixture(async p=>{

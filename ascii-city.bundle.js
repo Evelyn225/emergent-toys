@@ -10858,7 +10858,7 @@ function audioMix(s) {
     if (k === 'aquarium') { out.waves = 0.22; out.city = 0.02; } // the tanks' pumps and bubblers, like the sea far off
     if (k === 'islandhome'||k==='islandshelter'||s.wilderness) { out.waves=.3;out.city=out.night=out.crowd=0;out.birds=.12*s.day*(1-.65*s.rain);out.wind=.06; }
     if(s.record)out[s.record.song]=.7*s.record.gain;
-    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7; // (a tape; the radio's a stream: car-radio.js)
+    if(s.boombox&&!String(s.song).startsWith('radio:'))out[s.song||'bossa']=.7*(s.boomboxVolume??1); // (a tape; the radio's a stream: car-radio.js)
     return out;
   }
   const d = AUDIO_DISTRICT[s.district] || AUDIO_DISTRICT.midtown;
@@ -10885,7 +10885,7 @@ function audioMix(s) {
   // Use the botanical garden's nature recording, including after dark. Apply
   // this after event beds so a distant city fireworks show cannot restore crowds.
   if(s.wilderness){out.city=out.crowd=out.night=out.pachinko=out.arcade=0;out.birds=(.25+.75*s.day)*(1-.65*s.rain);}
-  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7; // your boombox, playing whichever tape's in (the radio: car-radio.js)
+  if (s.boombox && !String(s.song).startsWith('radio:')) out[s.song || 'bossa'] = 0.7 * (s.boomboxVolume ?? 1); // your boombox, playing whichever tape's in (the radio: car-radio.js)
   out.board = s.skating ? 0.3 + 0.4 * clamp(s.skating, 0, 1.3) : 0; // wheels on asphalt, louder the faster they roll (skating: speed / cruising top)
   out.engine = s.mode === 'air' ? 0.35 + 0.55 * clamp(s.throttle || 0, 0, 1) : s.mode === 'drive' ? 0.35 + 0.65 * clamp(Math.abs(s.speed) / 2.5, 0, 1) : s.mode === 'taxi' ? 0.25 + 0.3 * clamp(s.speed / 2, 0, 1) : s.mode === 'sea' ? 0.25 + 0.5 * clamp(Math.abs(s.speed) / 1.5, 0, 1) : 0;
   if(s.mode==='ferry') {
@@ -11246,7 +11246,7 @@ const BOOMBOX_RADIO_GENRES = [['jazz', 'Jazz'], ['hiphop', 'Hip hop'], ['rock', 
 const BOOMBOX_SONGS = [...BOOMBOX_TAPES, ...BOOMBOX_RADIO_GENRES.map(([tag]) => 'radio:' + tag)];
 const SONG_NAMES = { bossa: 'Bossa nova', coffee: 'Some cafe jazz', karaoke: 'Sweet Caroline', arcade: 'Arcade chiptunes', aquarium: 'Aquarium music',
   ...Object.fromEntries(BOOMBOX_RADIO_GENRES.map(([tag, name]) => ['radio:' + tag, `Radio: ${name}`])) };
-// B with the boombox playing: on to the next tape, in order
+// on to the next tape or station, in order (B tapped, with the boombox in your hand: radio-wheel.js)
 function nextSong() { fx.song = BOOMBOX_SONGS[(BOOMBOX_SONGS.indexOf(fx.song) + 1) % BOOMBOX_SONGS.length]; return SONG_NAMES[fx.song]; }
 let cigTip = 0; // how hot the cigarette tip is (a drag heats it)
 const heldItem = () => inv[held] || null;
@@ -13656,6 +13656,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  copkill: { stars: 5, name: 'killing a police officer', least: 1, kills: true },
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
+                 harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
                  accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
@@ -29238,7 +29239,7 @@ ROOM_DEFS.skate = { grid: boxRoom(12, 9), light: 0.85, floor: 'concrete', ceil: 
   props: r => {
     const p = [...glassCase(3.3, 2.3, 1.4, 0.35, 1.05, caseGoods('skate', [YEL, RED, CYAN, WHITE, GREEN], false, 31), MAG), standing(3.3, 1.45, r.neon),
       quarterPipe(10.35, 3.2, 1.25), clothesRack(2.4, 6.6, 0.9, 32, [GRAY, RED, BLUE, GREEN, WHITE, ORANGE]), skateboard(7.8, 7.2), skateboard(9.6, 5.6, -0.9)];
-    const kid = (x, y, fx, fy) => figProp(x, y, figAnyone(shirt(), { hat: chance(0.5) ? 'cap' : 'beanie', top: pick(['tee', 'long', 'jacket']), bot: pick(['pants', 'shorts']) }), { face: [fx, fy] });
+    const kid = (x, y, fx, fy) => figProp(x, y, figAnyone(shirt(), { hat: chance(0.5) ? 'cap' : 'beanie', top: pick(['tee', 'long', 'jacket']), bot: pick(['pants', 'shorts']) }), { face: [fx, fy], noKiss: true });
     if (chance(0.7)) p.push(kid(8.6, 4.6, 1, -0.4)); // watching somebody's line
     if (chance(0.6)) p.push(kid(2.1, 4.6, -1, 0)); // trying on shoes
     if (chance(0.4)) p.push(kid(5, 3.2, 0, -1));
@@ -36594,6 +36595,7 @@ function render(dt,sceneOnly=false,mask=null) {
     blastOverlay(); // (a car going up: damage-fx.js)
     if (!cleanShot) {
       hud();
+      kissOverlay(); // (kiss.js)
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }
@@ -37835,7 +37837,8 @@ function promptText() {
   const shared = netCarPrompt() || netCraftPrompt(); // (another player's car, boat or aircraft: net.js)
   if (shared) return shared;
   if (c?.impound) return impoundPrompt(c); // (impound.js)
-  if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}`;
+  if (c && c.v < 0.6 && c.ev && c.mine) return `E: get back in the ${EV_NAME[c.kind]}${nearLooseEngine() === c ? `   J: ${looseHose === c ? 'stow' : 'take'} the hose` : ''}`;
+  if (looseHose && emergencyHoseReady()) return 'Hold Q / click: spray the hose';
   if (c && c.v < 0.6 && !c.ev) return c.body === TAXI ? 'E: get in the taxi   J: drive it (taxi shift)' : c.owned ? `E: get in your ${ITEMS[c.model].name}` : 'E: take this car';
   if (nearWalkedDog()) return 'E: pet the dog';
   if (nearAngler()) return 'E: talk to the angler';
@@ -39392,9 +39395,25 @@ function emergencyUse(){
   }
   return false;
 }
-function emergencyHoseReady(){return !!(emergencyJob?.hose&&mode==='walk'&&!sleep&&!freecam&&!body.seat&&near(px,py,emergencyJob.car.x,emergencyJob.car.y)<3);}
+// The hose is off your shift's engine, or off one you've taken (looseHose: that engine). It's 30 m long either way.
+let looseHose=null;
+const hoseEngine=()=>emergencyJob?.hose?emergencyJob.car:looseHose;
+const hoseEngineOk=c=>!!c&&cars.includes(c)&&!c.wrecked&&!burning(c)&&!c.player&&Math.abs(c.v||0)<.3;
+function emergencyHoseReady(){const c=hoseEngine();return !!(c&&(c!==looseHose||hoseEngineOk(c))&&mode==='walk'&&!sleep&&!freecam&&!body.seat&&near(px,py,c.x,c.y)<3);}
+// a stolen fire engine you're stood beside
+function nearLooseEngine(){
+  if(mode!=='walk'||body.seat||emergencyJob?.kind==='fire')return null;
+  return cars.find(c=>c.kind==='fire'&&c.ev&&c.mine&&!c.remote&&c!==emergencyJob?.car&&hoseEngineOk(c)&&near(px,py,c.x,c.y)<.6)||null;
+}
+function looseHoseUse(){
+  const c=nearLooseEngine();if(!c)return false;
+  looseHose=looseHose===c?null:c;
+  say(looseHose?`Hose out. ${TOUCH?'Spray hose button':'Hold Q or click'} to spray.`:'Hose stowed.',4);return true;
+}
+function stepLooseHose(){if(looseHose&&!emergencyHoseReady()){const far=hoseEngineOk(looseHose)&&mode==='walk'&&near(px,py,looseHose.x,looseHose.y)>=3;looseHose=null;if(far)say('That\'s as far as the hose goes. It\'s back on the engine.',4);}}
 function stepEmergencyJob(dt){
   for(let k=medicalCalls.length-1;k>=0;k--)if(medicalCalls[k].out&&T-medicalCalls[k].outAt>30)medicalCalls.splice(k,1);
+  stepLooseHose();
   const j=emergencyJob;if(!j)return;
   if(wanted.busted||j.car.wrecked||burning(j.car)||needs.health<=0){endEmergencyShift('Shift interrupted');return;}
   if(j.call?.out){finishEmergencyCall();return;}
@@ -40228,9 +40247,9 @@ function drawHoseHeld(){
     if(u<1.2)return paint(edge>.68?YEL:GRAY,edge>.68?12:1);
     return paint(rib?GRAY:YEL,(rib?4:9)+(1-edge)*4-v*.3);
   });
-  const [art,col]=emergencyNozzlePicture,s=Math.max(9,Math.round(cv.height/90)),hsz=Math.max(12,Math.round(cv.height/65)),cx=cv.width*.72,hy=cv.height*.85;
+  const [art]=emergencyNozzlePicture,s=Math.max(9,Math.round(cv.height/90)),hsz=Math.max(12,Math.round(cv.height/65)),cx=cv.width*.72,hy=cv.height*.85;
   g.font=s+'px monospace';const w=g.measureText('M').width;
-  drawBehindHand(cx,hy,hsz,()=>artText(art,cx-art[0].length*w/2,hy-s*19,s,col));g.font=FS+'px monospace';
+  drawBehindHand(cx,hy,hsz,()=>drawSculpted(emergencyNozzlePicture,cx-art[0].length*w/2,hy-s*19,s));g.font=FS+'px monospace';
 }
 // ===== the airport on screen (where everything is: world.js). The ground: the runway with its edge and centre lines,
 // threshold stripes and numbers (09 at the west end, 27 at the east, the way a pilot coming in reads them), touchdown
@@ -41761,7 +41780,7 @@ function audioTick(dt) {
   const backshop = backshopHeard();
   const mix = audioMix({ backshop: backshop.gain, stadium: mode === 'room' && room?.kind === 'stadium' ? stadiumCrowdLevel() : 0, mode, room, day, night, rain, fog: fogAmt, tod, roofH, storm, record, district: districtAt(px, py), gardens: mode === 'boat' || inGardens(px, py), waterfall, watch: hurrying(), barCrowd: room ? barCrowd() : 0,
     wilderness:worldReady&&!!wildIslandAt(...audioWorldPosition(mode,room,px,py)),ferryInside:mode==='ferry'&&ferryRide?.u>-.98&&Math.abs(ferryRide.v)<.46,ferryMoving:mode==='ferry'&&!ferryShip(ferryRide.id).stopped,
-    seaDist: seaDist(px, py), boombox: fx.boombox, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
+    seaDist: seaDist(px, py), boombox: fx.boombox, boomboxVolume: radioVolume() ** 1.5, song: fx.song, skating: wheelsRolling() ? Math.max(SK.v / SK_TOP, 0.25) : 0, onBridge: ROAD[idx(Math.floor(px), Math.floor(py))] === 1 && onBridge(bx, by), elNear, speed: me ? me.v : sea ? sea.v : pilot ? pilot.v : 0, throttle: pilot ? (PLANE_TYPES[pilot.type].heli ? pilot.rotor || 0 : pilot.throttle || 0) : 0, airHeight: pilot ? pilot.z : 0,
     fairNear: mode === 'room' ? 0 : clamp(1 - Math.hypot(rel(px - FAIR.cx), rel(py - (FAIR.y0 + FAIR.y1) / 2)) / 12, 0, 1), fairEye: fairRide ? fairEye : 0, fireworks: eventNow('fireworks') && weather !== 'storm', serenade });
   if (typeof radioCovers === 'function') radioCovers(mix); // (a shop's real station, once it's playing, in place of its recorded music: car-radio.js)
   if (dream) dreamMix(mix); // (bad-sleep-ui.js)
@@ -43231,7 +43250,7 @@ function buildPause() {
       </section>
       <section data-pause-section="sound" hidden>
       ${slider('master', 'Master', 0, 1, 0.05)}${slider('music', 'Music', 0, 1, 0.05)}${slider('ambience', 'Ambience', 0, 1, 0.05)}${slider('effects', 'Effects', 0, 1, 0.05)}
-      ${slider('radioVolume', 'Car radio', 0, 1, 0.05)}
+      ${slider('radioVolume', 'Car radio and boombox', 0, 1, 0.05)}
       ${toggle('venueRadio', 'Real radio in shops and cafes')}
       </section>
       <section data-pause-section="view" hidden>
@@ -43382,12 +43401,13 @@ function openControls() {
           <b>I</b><span>Open your inventory and assign quick slots.</span>
           <b>Q / left mouse</b><span>Use what you’re holding.</span>
           <b>R</b><span>Reload the revolver.</span>
-          <b>B</b><span>Play the next boombox tape.</span>
+          <b>B</b><span>With the boombox: the next tape or station. Hold it for a wheel of them all.</span>
           <b>G</b><span>Pickpocket, shoplift or grab.</span>
           <b>L</b><span>Pick a lock at night.</span>
           <b>Emergency shifts</b><span>Sign on at the hospital or fire station dispatch terminal. H: siren. E: get out to treat patients or take the hose. Hold Q / click: spray; J beside the engine: drive. Finish at dispatch or in the pause menu.</span>
           <b>J</b><span>Start taxi work or drive your assigned fire engine.</span>
           <b>N</b><span>Toggle sound.</span>
+          <b>K</b><span>Kiss whoever's in front of you. They may not like it.</span>
           <b>P</b><span>Pee.</span>
           <b>Esc</b><span>Pause. In this guide, go back to the pause menu.</span>
           <b>F12</b><span>Take a screenshot.</span>
@@ -45192,8 +45212,8 @@ function navigationBearing(t) {
 let navCompassBottom=0;
 function drawNavigationCompass(top,high=top,clearOf=Infinity) {
   navCompassBottom=0;
-  const targets=navigationTargets();if(!targets.length)return 0;
-  const indoor=mode==='room',height=indoor?FS+12:FS*3+20;
+  const targets=navigationTargets(),pips=netPipTargets();if(!targets.length&&!pips.length)return 0; // (pips: the other players, net-pips.js)
+  const indoor=mode==='room',row=pips.length?readFS()+6:0,lines=indoor?targets.length?FS+12:6:FS*(targets.length?3:2)+(targets.length?20:14),height=lines+row;
   const barAt=t=>{const bar=TOUCH?touchBarBox():null;return bar&&t<bar.bottom&&bar.left>cv.width*.55?bar.left-12:cv.width;};
   const width_=r=>Math.min(420*uiScale(),r-16);
   // up top: centred, or nudged right of centre to clear the text, as long as it stays left of the minimap
@@ -45203,9 +45223,6 @@ function drawNavigationCompass(top,high=top,clearOf=Infinity) {
   const right=barAt(top),width=up?w:width_(right),left=up?upLeft:(right-width)/2,cx=left+width/2,y=top+4;
   const range=Math.PI/2,scale=(width/2-14)/range;
   const first=targets.find(t=>t.radius&&t.distance<t.radius*10)||targets[0];
-  const distance=first.routed?mapRouteDistance():first.distance;
-  const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
-  const suffix=` · ${mapMetres(distance)}`;let name=first.name;
   g.save();g.font=FS+'px monospace';g.textBaseline='top';
   g.fillStyle='rgba(0,0,0,.72)';g.fillRect(left,y,width,height);
   g.beginPath();g.rect(left+4,y,width-8,height);g.clip();
@@ -45224,8 +45241,21 @@ function drawNavigationCompass(top,high=top,clearOf=Infinity) {
       else {g.moveTo(x,y+FS+7);g.lineTo(x-4,y+FS+12);g.lineTo(x,y+FS+17);g.lineTo(x+4,y+FS+12);}
       g.closePath();g.fill();
     }
+    for(const pip of [...pips].reverse()) { // round, so they don't read as somewhere you've been told to go
+      const turn=navigationBearing(pip),x=cx+clamp(turn,-range,range)*scale,r=Math.max(3,FS*.24);
+      g.globalAlpha=pip.gone?.45:Math.abs(turn)>range?.7:1;
+      g.fillStyle='#000';g.beginPath();g.arc(x,y+FS+12,r+1.5,0,Math.PI*2);g.fill();
+      g.fillStyle=pip.color;g.beginPath();g.arc(x,y+FS+12,r,0,Math.PI*2);g.fill();
+    }
+    g.globalAlpha=1;
     g.fillStyle='#fff';g.fillRect(cx-1,y+FS+1,2,5);
   }
+  if(row)drawNetPipRow(pips,cx,y+lines,width-16);
+  if(!first){g.restore();navCompassBottom=y+height;return up?0:height+8;}
+  g.font=FS+'px monospace';
+  const distance=first.routed?mapRouteDistance():first.distance;
+  const prefix=indoor?'OUTSIDE · ':first.radius&&first.distance<first.radius*10?first.stop+' · ':'';
+  const suffix=` · ${mapMetres(distance)}`;let name=first.name;
   while(name.length>1&&g.measureText(prefix+name+suffix).width>width-20)name=name.slice(0,-2).trimEnd()+'…';
   const label=prefix+name+suffix;
   g.fillStyle=first.color;g.fillText(label,cx-g.measureText(label).width/2,y+(indoor?6:FS*2+14));g.restore();
@@ -45821,15 +45851,22 @@ function artText(lines, x, y, size, colFn) {
   return w;
 }
 // the hand: a fist seen side-on, four fingers curled round the bottom of what it holds (a band each, knuckles to
-// the left), the arm running off to the right-hand edge of the screen. HAND_GRIP = the column under the item's middle.
-let HAND_ART = [
-  '  _________',
-  " (_________  '---",
-  '(__________',
-  '(__________',
-  ' (____________.---'];
-const HAND_GRIP = 6;
-const HAND_MASK_COLS = 18, handPixelCache = new Map();
+// the left), the back of it narrowing into the arm, which runs off to the right-hand edge of the screen. Solid, in
+// pixels the size of a held item's (held-raster.js): HAND_PX across a character, HAND_PY down one.
+// HAND_GRIP = the column under the item's middle; HAND_ROWS = how many of its characters' heights it takes.
+const HAND_GRIP = 6, HAND_ROWS = 5, HAND_PX = 2, HAND_PY = 4;
+const HAND_MASK_COLS = 18, HAND_FINGERS = [1.5, .5, 1, 2], handPixelCache = new Map();
+// how light the skin is (0: as it is; less: in shade) at column u, row v of the hand, or null off it
+function handShade(u, v) {
+  v += .5; // (up over the foot of what it's holding)
+  if (u >= 10) { // the back of the hand, then the arm
+    const t = Math.min(1, (u - 10) / 3), top = 1 + t * .5, f = (v - top) / (5 - t * .5 - top);
+    return f < 0 || f >= 1 ? null : f < .14 ? 0 : f < .68 ? u < 10.5 ? -2 : -1 : -3;
+  }
+  const k = Math.floor(v) - 1, f = v - 1 - k; if (k < 0 || k > 3) return null;
+  const tip = HAND_FINGERS[k] + (f < .25 || f >= .75 ? .5 : 0);
+  return u < tip ? null : f >= .75 ? k < 3 ? -6 : -4 : (f < .5 ? 0 : -1) - (u < tip + .5 ? 1 : 0); // (dark between two fingers)
+}
 function handGeometry(cx, size) {
   const font = g.font;
   g.font = size + 'px monospace';
@@ -45839,39 +45876,17 @@ function handGeometry(cx, size) {
   const reach = Math.max(HAND_MASK_COLS, Math.ceil((edgeX - x0) / w) + 1);
   return { w, x0, reach };
 }
-function handPixels(size, w) {
+function handPixels(size, w) { // its outline, for what's behind it: the top and bottom of it at each pixel across
   const key = size + '|' + w;
   if (handPixelCache.has(key)) return handPixelCache.get(key);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.ceil(HAND_MASK_COLS * w); canvas.height = Math.ceil((HAND_ART.length + 1) * size);
-  const ctx = canvas.getContext('2d');
-  ctx.font = size + 'px monospace'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff';
-  HAND_ART.forEach((line, r) => {
-    const text = line.endsWith('-') ? line.padEnd(HAND_MASK_COLS, '-') : line;
-    for (let c = 0; c < text.length; c++) if (text[c] !== ' ') ctx.fillText(text[c], c * w, r * size);
-  });
-  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const upper = new Float32Array(canvas.width).fill(NaN), lower = new Float32Array(canvas.width).fill(NaN);
-  let left = canvas.width, right = 0;
-  for (let x = 0; x < canvas.width; x++) for (let y = 0; y < canvas.height; y++) {
-    if (data[(y * canvas.width + x) * 4 + 3] < 64) continue;
-    if (!Number.isFinite(upper[x])) upper[x] = y;
-    lower[x] = y + 1; left = Math.min(left, x); right = Math.max(right, x);
+  const n = Math.ceil(HAND_MASK_COLS * w), upper = new Float32Array(n).fill(NaN), lower = new Float32Array(n).fill(NaN);
+  let left = n;
+  for (let x = 0; x < n; x++) for (let r = 0; r < HAND_ROWS * HAND_PY; r++) {
+    if (handShade((Math.floor(x / w * HAND_PX) + .01) / HAND_PX, (r + .01) / HAND_PY) === null) continue;
+    if (!Number.isFinite(upper[x])) upper[x] = r * size / HAND_PY;
+    lower[x] = (r + 1) * size / HAND_PY; left = Math.min(left, x);
   }
-  // Join character spacing along the arm so item pixels cannot leak between adjacent dashes.
-  for (let x = left; x <= right; x++) {
-    if (Number.isFinite(upper[x])) continue;
-    let next = x + 1;
-    while (next <= right && !Number.isFinite(upper[next])) next++;
-    const previous = x - 1;
-    for (let c = x; c < next; c++) {
-      const t = (c - previous) / (next - previous);
-      upper[c] = upper[previous] + (upper[next] - upper[previous]) * t;
-      lower[c] = lower[previous] + (lower[next] - lower[previous]) * t;
-    }
-    x = next - 1;
-  }
-  const pixels = { upper, lower, left, right };
+  const pixels = { upper, lower, left, right: n - 1, painted: '' };
   if (handPixelCache.size >= 6) handPixelCache.delete(handPixelCache.keys().next().value);
   handPixelCache.set(key, pixels);
   return pixels;
@@ -45896,10 +45911,20 @@ function drawBehindHand(cx, top, size, drawItem) {
   drawHand(cx, top, size);
 }
 function drawHand(cx, top, size) {
-  const { x0, reach } = handGeometry(cx, size);
-  g.font = size + 'px monospace';
-  const art = HAND_ART.map(line => line.endsWith('-') ? line.padEnd(reach, '-') : line);
-  artText(art, x0, top, size, c => c === '-' || c === "'" || c === '.' ? playerSkinColour(-2,11) : playerSkinColour(0,13));
+  const { w, x0, reach } = handGeometry(cx, size), hand = handPixels(size, w), skin = shade => PAL[playerSkinColour(shade, 11 + shade)];
+  const cell = (c, r) => handShade((c + .01) / HAND_PX, (r + .01) / HAND_PY), rows = HAND_ROWS * HAND_PY, wide = HAND_MASK_COLS * HAND_PX, pw = w / HAND_PX, ph = size / HAND_PY;
+  if (hand.painted !== skin(0) + skin(-3)) { // (painted once for each size and skin)
+    hand.painted = skin(0) + skin(-3); hand.canvas ??= document.createElement('canvas');
+    hand.canvas.width = Math.ceil(HAND_MASK_COLS * w); hand.canvas.height = Math.ceil(HAND_ROWS * size);
+    const c = hand.canvas.getContext('2d');
+    for (let k = 0; k < wide; k++) for (let r = 0; r < rows; r++) {
+      const shade = cell(k, r); if (shade === null) continue;
+      const x = Math.round(k * pw), y = Math.round(r * ph); c.fillStyle = skin(shade); c.fillRect(x, y, Math.round((k + 1) * pw) - x, Math.round((r + 1) * ph) - y);
+    }
+  }
+  g.drawImage(hand.canvas, x0, top);
+  const from = x0 + HAND_MASK_COLS * w - 1, to = x0 + reach * w; // (the rest of the arm, to the edge)
+  if (to > from) for (let r = 0; r < rows; r++) { const shade = cell(wide - 1, r); if (shade !== null) { g.fillStyle = skin(shade); g.fillRect(from, top + Math.round(r * ph), to - from, Math.round((r + 1) * ph) - Math.round(r * ph)); } }
 }
 // a run of characters along a straight line on screen (a string, a shaft), each one picked to follow its slope
 function charLine(x0, y0, x1, y1, w, size, col) {
@@ -45931,7 +45956,7 @@ function drawHeldBig() {
       drawBehindHand(0, 0, G.hsz, () => { if (picture) drawHeldDense(it, 0, 0, G.hsz, picture, G.s); });
       g.restore();
     }
-    if (it.id === 'yoyo') drawYoyo(G.cx - G.hsz * .2, G.hy + HAND_ART.length * G.hsz);
+    if (it.id === 'yoyo') drawYoyo(G.cx - G.hsz * .2, G.hy + HAND_ROWS * G.hsz);
   }
   handDrawn = { id: it.id, t: T };
   g.font = FS + 'px monospace';
@@ -46537,7 +46562,7 @@ const sparkBurn = () => fx.spark > 0 ? clamp(1 - fx.spark / 25, 0, 1) : 0; // ho
 // the item; the hand is drawn as usual afterwards
 function drawHeldDense(it, cx, hy, hsz, picture = heldPicture(it), s = heldFrame(it, picture).s) {
   g.font = s + 'px monospace';
-  const w = g.measureText('M').width, { art, col, width: artW } = picture, top = hy + heldPictureTop(picture, s, hsz);
+  const w = g.measureText('M').width, { art, col, width: artW } = picture, top = hy + heldPictureTop(picture, s, hsz) + hsz * .3;
   if (it.id !== 'yoyo') { // (a yo-yo is drawn by drawYoyo, hanging from your fingers)
     g.save();
     const phase = heldUsePhase(it);
@@ -47804,7 +47829,8 @@ function heldFishingJunk(it) {
       if (d > 1) return null;
       const word = dText(x, y, 0, 1, 'THANK YOU');
       if (word) return [word, C(RED, 13),true];
-      return d > .85 ? ['|', C(WHITE, 11)] : Math.abs(x + 3.2) < .3 ? [':', C(WHITE, 8)] : null;
+      const crease = Math.abs(x + 3.2 - y * .12) < .35 || Math.abs(x - 3.7 + y * .2) < .3 && y > -1;
+      return dLit(crease ? .3 : d > .85 ? .5 : .8 - x * .03, WHITE, 7);
     }
     if (id === 'tyre' || id === 'trolleywheel') {
       const d = dEll(x, y, 0, .2, 6.8, 7.4), hole = dEll(x, y, 0, .2, 3.6, 4.5);
@@ -48255,6 +48281,13 @@ function drawHeldRaster(picture, x, top, s, w) {
   if (R.picture !== picture || R.s !== s) paintHeldRaster(picture, s, w);
   const k = picture.fine ? HELD_FINE : 1, grip = picture.gripRows; // (its middle stays over your fingers, and its base in them)
   g.drawImage(R.canvas, Math.round(x + picture.width * w / 2 - picture.width * k * R.pw / 2), Math.round(top + grip * s - grip * k * R.ph));
+}
+// a picture straight from sculptSurface (the revolver, the fire hose): drawn from its top left
+const rawPictures = new WeakMap();
+function drawSculpted(sculpted, x, top, s) {
+  let p = rawPictures.get(sculpted);
+  if (!p) { const [art, col, finer] = sculpted; rawPictures.set(sculpted, p = { art, col, width: art[0].length, wide: art[0].length, height: art.length, gripRows: art.length, fine: finer ? finer(HELD_FINE) : null }); }
+  g.font = s + 'px monospace'; drawHeldRaster(p, x, top, s, g.measureText('M').width);
 }
 // ===== the umbrella, open over you: a real one, a shallow dome of eight panels on ribs, up its shaft from your fist. Each
 // cell of the screen looks for it along its own line of sight, so from under it you see the front of the rim across the
@@ -49955,7 +49988,7 @@ function drawRevolver(it) {
   g.save();
   g.translate(G.cx, G.hy + 0.2 * G.hsz); g.rotate(G.ang);
   drawBehindHand(0, -G.hsz * .2, G.hsz, () => {
-    const [art,col]=revolverPicture(open,rounds);artText(art,gx,gy,G.s,col);
+    drawSculpted(revolverPicture(open,rounds),gx,gy,G.s);
     if (open) { // the other hand steadies the swung-out cylinder as the rounds go in
       artText(['   __', ' _/ /', '( _/ ', ' \\__'], gx + w * 18, gy + G.s * 11, G.s,
         () => playerSkinColour(-1,12));
@@ -71901,13 +71934,53 @@ function drawFerries() {
   for(const stop of FERRY_STOPS)drawFerryTerminal(stop);
   if(!dream)for(let id=0;id<FERRY.count;id++)drawFerry(ferryShip(id));
 }
+// ===== where the other players are, always on screen in multiplayer: a coloured pip each along the GPS strip
+// (map-directory.js), and a row under it of who's how far off. Everyone has a colour of their own in the room, the same
+// one on every player's screen, for their pip, their name and the maps: their shirt's, unless somebody has it already.
+const netColIds = () => [net.selfId, ...net.peers.keys()].filter(Boolean).sort();
+function netColours() {
+  const ids = netColIds(), shirt = id => id === net.selfId ? net.look?.top : net.peers.get(id)?.hello?.look.top, key = ids.map(id => id + shirt(id)).join();
+  if (net.colKey === key) return net.cols;
+  const out = new Map(), used = new Set();
+  for (const id of ids) { const c = NET_CSS[shirt(id)]; if (c && !used.has(c)) { used.add(c); out.set(id, c); } }
+  for (const id of ids) if (!out.has(id)) { const c = NET_CSS.find(c => !used.has(c)) || '#eee'; used.add(c); out.set(id, c); }
+  net.colKey = key; return net.cols = out;
+}
+const netColOf = id => netColours().get(id) || '#eee';
+// everyone for the strip, nearest first: { name, color, x, y, distance (m), here (in the same room), gone (not heard from) }
+function netPipTargets() {
+  if (!net.on || !net.peers.size) return [];
+  const p = mapPlayerLocation(), rk = netRoomKey();
+  return netMapPlayers().map(q => { const s = net.peers.get(q.id)?.view; return { ...q, color: q.col, here: rk !== 'out' && s?.rk === rk, distance: mapDistance(p, q) * 10 }; })
+    .sort((m, n) => (n.here - m.here) || m.distance - n.distance);
+}
+const netPipWhere = t => t.here ? 'here' : t.gone ? 'lost' : mapMetres(t.distance);
+// the row of names: as many as fit in w px, centred on cx
+function drawNetPipRow(pips, cx, y, w) {
+  const fs = readFS(), gap = fs * .9, r = fs * .28; g.font = fs + 'px monospace';
+  const cells = []; let used = 0;
+  for (const t of pips) { const label = `${t.name} ${netPipWhere(t)}`, cw_ = g.measureText(label).width + r * 2 + 5; if (used + cw_ + (cells.length ? gap : 0) > w) break; used += cw_ + (cells.length ? gap : 0); cells.push([t, label, cw_]); }
+  let x = cx - used / 2;
+  for (const [t, label, cw_] of cells) {
+    g.globalAlpha = t.gone ? .5 : 1; g.fillStyle = t.color; g.beginPath(); g.arc(x + r, y + fs * .5, r, 0, Math.PI * 2); g.fill();
+    g.fillText(label, x + r * 2 + 5, y); x += cw_ + gap;
+  }
+  g.globalAlpha = 1;
+}
+// a player in a car: they're where the car is drawn, not where they last said they were (a passenger's own word for it
+// comes by way of the driver, so it's late twice over, and their name trailed along behind the car)
+function netInCar(s) {
+  const id = s && (s.ride || s.veh?.id); if (!id) return s;
+  const c = net.cars.get(id) || (netMyVehicleId() === id ? me : null);
+  return c && Number.isFinite(c.x) ? { ...s, x: c.x, y: c.y, z: roadGroundHeight(c.x, c.y), rk: 'out' } : s;
+}
 // ---- multiplayer: the connection, other players drawn in the city, chat, the shared clock and the join menu
 // (MULTIPLAYER_PLAN.md; the rules and checks are in net-core.js). Players connect straight to each other over WebRTC
 // (Trystero, vendored in vendor/trystero.js), so there's no game server. ?net=local swaps in a BroadcastChannel
 // transport: two tabs on one machine, no network at all, for development and the browser tests.
 const NET_TRYSTERO_URL = './vendor/trystero.js', NET_APP_ID = 'glyphport-ascii-city';
 const NET_TRANSPORT = (() => { try { return new URLSearchParams(location.search).get('net') === 'local' ? 'local' : 'trystero'; } catch (e) { return 'trystero'; } })();
-const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift']; // every message kind (Trystero needs them all up front)
+const NET_TYPES = ['emergency', 'emergencyAct', 'emergencyWater', 'tick', 'hello', 'chat', 'clock', 'bolt', 'tags', 'parked', 'claim', 'claimed', 'ride', 'rideOk', 'rideOut', 'bump', 'paint', 'shot', 'down', 'hook', 'reel', 'unhook', 'runover', 'pickStart', 'pickStop', 'pick', 'picked', 'ballGone', 'dm', 'gift', 'giftAck', 'invite', 'drops', 'dropClaim', 'dropGiven', 'fare', 'homeAction', 'homeState', 'homeReply', 'homeActivity', 'teleport', 'raceAsk', 'raceGo', 'raceDone', 'raceOut', 'ghostAsk', 'ghost', 'lift', 'kiss']; // every message kind (Trystero needs them all up front)
 const NET_CSS = ['#e66', '#69f', '#6c6', '#f93', '#ee6', '#e6e', '#6ee', '#eee', '#aaa', '#c86']; // NET_COLOURS, as text colours
 const NET_STORE = 'asciiCity.net';
 try { // ?netfeatures=chat,clock: exactly these switched on (none: all off), to try things out (everyone in the room needs the same)
@@ -72064,7 +72137,7 @@ function netReceive(type, data, from) {
   if (netGhostMessage(type, data, from, p, now)) return; // (their best runs, and yours to them: net-race.js)
   if (netLiftMessage(type, data, from, p, now)) return; // (net-lift.js)
   if (netGunMessage(type, data, from, p, now)) return;
-  if (netCrimeMessage(type, data, from, p, now)) return;
+  if (netCrimeMessage(type, data, from, p, now) || netKissMessage(type, data, from, p, now)) return;
   if (netHomeMessage(type, data, from, p, now) || netTeleportMessage(type, data, from, p, now)) return;
   if (netSocialMessage(type, data, from, p, now)) return;
   if (netHookMessage(type, data, from, p, now)) return;
@@ -72080,7 +72153,7 @@ function netReceive(type, data, from) {
     if (!NET_FEATURES.chat || !netAllow(p.chatBucket, now, 1, 3)) return;
     const text = netClean(data && data.text, NET_CHAT_MAX);
     if (!text) return;
-    netLog(text, p.name, NET_CSS[p.hello.look.top]);
+    netLog(text, p.name, netColOf(p.id));
     p.bubble = { lines: netWrap(text), until: now + netBubbleTime(text) };
     return;
   }
@@ -72774,7 +72847,7 @@ function netPlayersShow(all = false) {
       list.appendChild(row);
     }
     row.querySelector('.np-name').textContent = p.name;
-    row.querySelector('.np-swatch').style.backgroundColor = NET_CSS[p.hello.look.top];
+    row.querySelector('.np-swatch').style.backgroundColor = netColOf(p.id);
     const selected = p.id === netPlayersSelected && !netPlayersCollapsed, toggle = row.querySelector('.np-player'), actions = row.querySelector('.np-actions');
     toggle.setAttribute('aria-expanded', String(selected)); row.querySelector('.np-arrow').textContent = selected ? '−' : '+';
     actions.hidden = !selected;
@@ -73002,7 +73075,7 @@ function netSay(textIn) {
   if (!text || !net.on || !NET_FEATURES.chat) return false;
   if (!netAllow(net.chatBucket, netNow(), 1, 3)) { netLog('Slow down a little.', null, '#f96'); return false; }
   net.tx.send('chat', { text });
-  netLog(text, net.name, NET_CSS[net.look.top]);
+  netLog(text, net.name, netColOf(net.selfId));
   net.bubble = { lines: netWrap(text), until: netNow() + netBubbleTime(text) };
   return true;
 }
@@ -73108,10 +73181,17 @@ function netDrawAccessories(p,s,vx,vy,pose,inRoom){
   if(!s.held&&!s.smoking||/^(dead|down|tumble)/.test(pose))return;
   const look=netFigLook(p),body=figCache.get(look.shape+'|'+pose)||figBody(look,pose),h=inRoom?1.8:s.sk?SB.rider:.175,unit=h/FIG_TALL;
   const fx=Math.cos(s.a),fy=Math.sin(s.a),z=s.z+(s.sk?SB.up+SB.ht:0);
-  const at=v=>[vx+(-fy*v[0]+fx*v[1])*unit,vy+(fx*v[0]+fy*v[1])*unit,z+v[2]*unit];
+  // Where that hand is in the picture of them: they're drawn flat, facing you, as seen from the nearest of FIG_VIEWS
+  // directions, so a hand placed in the round came away from the drawn one between two of those, and up close. It's put
+  // on that same picture, then drawn a touch nearer you or further off along your line of sight, whichever side it's on
+  const th=(p.figView??figView(vx,vy,fx,fy,null))/FIG_VIEWS*TAU,vn=Math.sin(th),vc=Math.cos(th);
+  const at=v=>{
+    const u=(-vc*v[0]+vn*v[1])*unit,k=1-clamp((vn*v[0]+vc*v[1])*unit/Math.max(.05,Math.hypot(vx,vy)),-.2,.2)-.004;
+    return [(vx-dy*u)*k,(vy+dx*u)*k,eye+(z+v[2]*unit-eye)*k];
+  };
   if(s.held&&ITEMS[s.held]&&body.hands?.[0]&&!s.fish&&!(s.sk&&s.held==='skateboard')){
     const d={id:s.held,uses:s.heldUses??ITEMS[s.held].uses??0},picture=droppedPicture(d),m=itemSize(d)*(inRoom?1:.1)/Math.max(picture.w,picture.h),hand=at(body.hands[0]);
-    drawArt(hand[0]+fx*unit,hand[1]+fy*unit,hand[2]-picture.h*m*.4,picture.w*m,picture.h*m,picture.art,(ch,r,L,k)=>{const c=picture.col(ch,r,k);return C(c>>4,(c&15)*clamp(L/11,.4,1));},true);
+    drawArt(hand[0],hand[1],hand[2]-picture.h*m*.4,picture.w*m,picture.h*m,picture.art,(ch,r,L,k)=>{const c=picture.col(ch,r,k);return C(c>>4,(c&15)*clamp(L/11,.4,1));},true);
   }
   if(s.smoking&&body.mouth){
     const mouth=at(body.mouth),length=(s.smoking==='joint'?2.3:3)*unit,end=[mouth[0]+fx*length,mouth[1]+fy*length,mouth[2]];
@@ -73422,12 +73502,13 @@ function netMapPlayers() {
     if (!p.hello || p.mismatch) continue;
     const s = p.snaps[p.snaps.length - 1] || p.view;
     if (!s) continue;
-    let loc = s.loc;
+    const at = s.rk === 'out' && !p.stale && netInCar(netViewOf(p)); // (outdoors: as smoothly as they're drawn)
+    let loc = at ? { x: at.x, y: at.y, inside: false } : s.loc;
     if (!loc) {
       loc = { x: s.x, y: s.y, inside: s.mode === 'room' };
       if (loc.inside) { const m = /:(-?[\d.]+),(-?[\d.]+)$/.exec(s.rk); if (!m) continue; loc.x = +m[1]; loc.y = +m[2]; }
     }
-    out.push({ ...loc, id: p.id, name: p.name, col: NET_CSS[p.hello.look.top], status: p.stale ? 'Last seen' : loc.inside ? 'Inside · ' + s.rk.split(':')[0] : s.mode === 'ride' || s.mode === 'taxi' ? 'Riding' : s.veh ? 'Driving' : s.craft ? 'Travelling' : 'On foot' });
+    out.push({ ...loc, id: p.id, name: p.name, col: netColOf(p.id), gone: !!p.stale, status: p.stale ? 'Last seen' : loc.inside ? 'Inside · ' + s.rk.split(':')[0] : s.mode === 'ride' || s.mode === 'taxi' ? 'Riding' : s.veh ? 'Driving' : s.craft ? 'Travelling' : 'On foot' });
   }
   return out;
 }
@@ -73478,13 +73559,14 @@ function netOverlay() {
   if (net.on) {
     g.font = fs + 'px monospace';
     for (const p of net.peers.values()) {
-      const s = p.view && { ...p.view, ...liftAcross(p.view) };
+      const s = p.view && netInCar({ ...p.view, ...liftAcross(p.view) });
       if (!p.hello || p.mismatch || !p.drawn || !s) continue;
-      const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh ? 0.12 : 0.175;
+      if (s.ride && [...net.peers.values()].some(q => q !== p && q.drawn && q.view?.veh?.id === s.ride)) continue; // (they're on the driver's tag)
+      const vx = inRoom ? s.x - px : rel(s.x - px), vy = inRoom ? s.y - py : rel(s.y - py), h = inRoom ? 1.8 : s.veh || s.ride ? 0.12 : 0.175;
       const head = netProject(vx, vy, s.z + h);
       if (!head) continue;
       const far = inRoom ? 0 : head.depth, fade = clamp(1.4 - far / 22, 0, 1);
-      if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh ? 0.4 : 0.06)) continue;
+      if (fade <= 0 || !netSeen(vx, vy, s.z, h, head.depth, inRoom ? 0.6 : s.veh || s.ride ? 0.4 : 0.06)) continue;
       const x = head.c * cw, y = smoothRow(head.c, head.r) * FS - 4; // (just over the top of their head, or the car's roof)
       let tagTop = y;
       const riders = s.veh && s.veh.id ? [...net.peers.values()].filter(q => q.hello && q.view && q.view.ride === s.veh.id).map(q => q.name) : [];
@@ -73493,7 +73575,7 @@ function netOverlay() {
       if (fade > 0.05) { // the name: small, over their head
         const w = g.measureText(tag).width;
         g.globalAlpha = fade * 0.9; g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - w / 2 - 3, y - fs - 2, w + 6, fs + 2);
-        g.fillStyle = NET_CSS[p.hello.look.top]; g.fillText(p.tagName, x - w / 2, y - fs);
+        g.fillStyle = netColOf(p.id); g.fillText(p.tagName, x - w / 2, y - fs);
         let tx = x - w / 2 + g.measureText(p.tagName).width;
         if (s.peaceful) { g.fillStyle = '#9db'; g.fillText(' ~', tx, y - fs); tx += g.measureText(' ~').width; } // (peaceful)
         if (s.away) { g.fillStyle = '#9ab'; g.fillText(' (paused)', tx, y - fs); tx += g.measureText(' (paused)').width; }
@@ -73590,7 +73672,7 @@ function netMenuShow() {
   el.querySelector('[data-net-act="join"]').firstChild.textContent = net.on ? 'Join a different room' : 'Join room';
   const others = [...net.peers.values()].filter(p => p.hello);
   el.querySelector('[data-net="peers"]').innerHTML = net.on ? (others.length
-    ? others.map(p => `<div style="color:${NET_CSS[p.hello.look.top]}">${netEsc(p.name)}${p.mismatch ? ' <span style="color:#f96">(different version)</span>' : ''}</div>`).join('')
+    ? others.map(p => `<div style="color:${netColOf(p.id)}">${netEsc(p.name)}${p.mismatch ? ' <span style="color:#f96">(different version)</span>' : ''}</div>`).join('')
     : '<div style="color:#789">Nobody else here yet.</div>') : '';
 }
 function openNetMenu() {
@@ -74601,7 +74683,7 @@ const radioAudible = () => { const w = radioWanted(); return radio.want && !!rad
 function radioApply(force = false) {
   const el = radio.el;
   if (!el || !radio.playing) return;
-  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' ? radioVolume() ** 1.5 : 1) * radioFade();
+  const w = radioWanted(), heard = radioHeard(w && w.key === radio.cur?.key ? w : null), level = (RADIO_LEVEL[radio.cur?.who] || 0.5) * (w?.who === 'venue' ? w.level / 0.8 : w?.who === 'car' || w?.who === 'box' ? radioVolume() ** 1.5 : 1) * radioFade();
   if (el === radio.spatialEl && radio.graph) { // through the music bus: the master and music volumes are already on it
     const now = actx.currentTime, g = radio.graph, shop = radio.cur?.who === 'venue';
     g.gain.gain.setTargetAtTime(level * heard.gain, now, 0.08); g.pan.pan.setTargetAtTime(heard.pan, now, 0.15);
@@ -74628,7 +74710,7 @@ const radioCanStatic = () => !radio.noStatic && typeof actx !== 'undefined' && !
 function radioStaticTick() {
   const cur = radio.cur, w = cur ? radioWanted() : null;
   const on = !!cur && cur.who !== 'venue' && !radio.live && w?.key === cur.key && soundOn && !paused && !document.hidden && radioCanStatic();
-  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
+  const gain = on ? RADIO_STATIC * (RADIO_LEVEL[cur.who] || 0.5) * (cur.who === 'car' || cur.who === 'box' ? radioVolume() ** 1.5 : 1) * radioHeard(w).gain : 0;
   if (gain > 0.001 && !radio.static && !radio.staticLoading) {
     radio.staticLoading = true;
     clipBuffer('radio-tuning').then(buf => {
@@ -74665,19 +74747,32 @@ function radioTick() {
 // ===== the radio wheel: hold B in a car (or a cab) for every station at once. The mouse points, letting go tunes, and
 // scrolling turns the car radio up and down (settings.radioVolume; the pause menu's Sound page has it too). A quick tap of
 // B still goes to the next one. On a controller: hold D-pad down, right stick points, LB/RB for the volume.
+// With the boombox in your hand it's the same wheel, with its tapes on it as well as the radio.
 const RADIO_WHEEL_HOLD = 220; // ms: longer than this and it's a hold
 const RADIO_WHEEL_Y = .4; // how far down the screen its middle is (clear of the prompt under it)
-const RADIO_WHEEL = { down: false, open: false, t0: 0, x: 0, y: 0, scrolled: -1e9, left: 0 }; // (x, y): where you're pointing, 1 at the ring. (scrolled, left): when you last scrolled, and what's over from it
+const RADIO_WHEEL = { owner: null, down: false, open: false, t0: 0, x: 0, y: 0, scrolled: -1e9, left: 0 }; // (x, y): where you're pointing, 1 at the ring. (scrolled, left): when you last scrolled, and what's over from it
 const RADIO_WHEEL_SLOTS = [-1, ...RADIO_GENRES.map((_, k) => k)]; // clockwise from the top: off, then each genre
 const radioVolume = () => clamp(Number(settings.radioVolume ?? 1), 0, 1);
 
-function radioWheelPress() { Object.assign(RADIO_WHEEL, { down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
+// whose wheel it is just now: the car's radio, your boombox's, or neither
+const radioWheelOwner = () => inRadioCar() ? 'car' : handheldMode() && !sleep && heldItem()?.id === 'boombox' ? 'box' : null;
+const BOOMBOX_WHEEL_SLOTS = [-1, ...BOOMBOX_RADIO_GENRES.map(([tag]) => BOOMBOX_RADIO + tag), ...BOOMBOX_TAPES.slice().reverse()]; // (the radio down the right, the tapes up the left)
+const TAPE_LABEL = { bossa: 'Bossa', coffee: 'Cafe', karaoke: 'Karaoke', arcade: 'Arcade', aquarium: 'Aquarium' };
+const radioWheelSlots = () => RADIO_WHEEL.owner === 'box' ? BOOMBOX_WHEEL_SLOTS : RADIO_WHEEL_SLOTS;
+const radioWheelOn = () => RADIO_WHEEL.owner === 'box' ? fx.boombox ? fx.song : -1 : radio.genre; // the slot that's playing
+const radioWheelLabel = slot => slot === -1 ? 'Off' : typeof slot === 'number' ? RADIO_GENRES[slot][0] : TAPE_LABEL[slot] || BOOMBOX_RADIO_GENRES.find(([tag]) => BOOMBOX_RADIO + tag === slot)[1];
+function boomboxTune(slot, quiet = false) {
+  fx.boombox = slot !== -1; if (fx.boombox) fx.song = slot;
+  if (actx) sfxUse(fx.boombox ? 'tape' : 'click');
+  if (!quiet) say(fx.boombox ? `${SONG_NAMES[slot]}.` : 'You stop the boombox.', 2);
+}
+function radioWheelPress() { Object.assign(RADIO_WHEEL, { owner: radioWheelOwner(), down: true, open: false, t0: performance.now(), x: 0, y: 0, scrolled: -1e9, left: 0 }); }
 function radioWheelClose() { RADIO_WHEEL.down = RADIO_WHEEL.open = false; }
 // is it up? (and it opens itself, once B's been held long enough; out of the car or paused, it goes, changing nothing)
 function radioWheelOpen() {
   const R = RADIO_WHEEL;
   if (!R.down) return false;
-  if (!inRadioCar() || paused || sleep || freecam || game) { radioWheelClose(); return false; }
+  if (!R.owner || radioWheelOwner() !== R.owner || paused || sleep || freecam || game) { radioWheelClose(); return false; }
   return R.open ||= performance.now() - R.t0 >= RADIO_WHEEL_HOLD;
 }
 function radioWheelRelease() {
@@ -74685,14 +74780,17 @@ function radioWheelRelease() {
   const open = radioWheelOpen(), still = RADIO_WHEEL.down, pick = radioWheelPick();
   radioWheelClose();
   if (!still) return;
-  if (!open) radioNext();
+  if (RADIO_WHEEL.owner === 'box') {
+    if (!open) { if (fx.boombox) nextSong(); boomboxTune(fx.song || BOOMBOX_TAPES[0]); }
+    else if (pick !== null && pick !== radioWheelOn()) boomboxTune(pick);
+  } else if (!open) radioNext();
   else if (pick !== null && pick !== radio.genre) radioTune(pick);
 }
 // the station you're pointing at (null: none yet, the middle)
 function radioWheelPick() {
   if (Math.hypot(RADIO_WHEEL.x, RADIO_WHEEL.y) < .35) return null;
-  const n = RADIO_WHEEL_SLOTS.length, turn = Math.atan2(RADIO_WHEEL.x, -RADIO_WHEEL.y) / TAU;
-  return RADIO_WHEEL_SLOTS[(Math.round(turn * n) + n) % n];
+  const slots = radioWheelSlots(), n = slots.length, turn = Math.atan2(RADIO_WHEEL.x, -RADIO_WHEEL.y) / TAU;
+  return slots[(Math.round(turn * n) + n) % n];
 }
 function radioWheelPoint(x, y) { const d = Math.max(1, Math.hypot(x, y)); RADIO_WHEEL.x = x / d; RADIO_WHEEL.y = y / d; }
 // the mouse moved by so many pixels: true if the wheel took it (so your head stays still)
@@ -74722,34 +74820,137 @@ addEventListener('blur', radioWheelClose);
 
 // what's under the genre in the middle: the station that's on, or the one it would start with
 function radioWheelStation(genre) {
-  if (genre < 0) return '';
+  if (genre === -1) return '';
+  if (typeof genre === 'string') {
+    if (!radioSong(genre)) return SONG_NAMES[genre] === TAPE_LABEL[genre] ? 'Tape' : SONG_NAMES[genre];
+    if (genre === radioWheelOn() && radio.cur?.who === 'box' && radio.playing) return radio.playing.name;
+    const tag = genre.slice(BOOMBOX_RADIO.length); return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
+  }
   if (genre === radio.genre && radio.cur?.who === 'car' && radio.playing) return radio.playing.name;
   const tag = RADIO_GENRES[genre][1];
   return (radio.stations.get(tag)?.[0] || { name: RADIO_CURATED[tag]?.[0]?.[0] || '' }).name;
 }
 function drawRadioWheel() { // lettered like the rest of the HUD (hud.js): one size, its colours, bars typed out
   if (!radioWheelOpen()) return;
-  const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, n = RADIO_WHEEL_SLOTS.length;
-  const pick = radioWheelPick(), shown = pick ?? radio.genre, size = Math.max(HUD_MIN_FS, Math.min(FS, Math.floor(R * .08))); // (no bigger than its slots can hold)
+  const w = cv.width, h = cv.height, R = Math.min(w * .42, h * .27), r = R * .55, x = w / 2, y = h * RADIO_WHEEL_Y, slots = radioWheelSlots(), n = slots.length, playing = radioWheelOn(), box = RADIO_WHEEL.owner === 'box';
+  const pick = radioWheelPick(), shown = pick ?? playing, size = Math.max(HUD_MIN_FS, Math.min(FS, Math.floor(R * (box ? .07 : .08)))); // (no bigger than its slots can hold)
   const text = (s, tx, ty, col) => { g.fillStyle = col; g.fillText(s, tx, ty); };
   g.save(); g.font = size + 'px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const letters = Math.floor(r * 1.75 / g.measureText('0').width), fit = s => s.length > letters ? s.slice(0, letters - 2) + '..' : s;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.beginPath(); g.arc(x, y, r - 4, 0, TAU); g.fill();
-  RADIO_WHEEL_SLOTS.forEach((genre, k) => {
-    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === radio.genre, at = genre === pick, col = at ? '#ff8' : on ? '#4ff' : '#bbb';
+  slots.forEach((genre, k) => {
+    const mid = k / n * TAU - Math.PI / 2, half = Math.PI / n - .018, on = genre === playing, at = genre === pick, col = at ? '#ff8' : on ? '#4ff' : TAPE_LABEL[genre] ? '#fb8' : '#bbb'; // (the tapes in orange)
     g.beginPath(); g.arc(x, y, R, mid - half, mid + half); g.arc(x, y, r, mid + half, mid - half, true); g.closePath();
     g.fillStyle = at ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.7)'; g.fill();
     if (at || on) { g.strokeStyle = col; g.lineWidth = 2; g.stroke(); } // (yellow: what you're pointing at; blue: what's on)
     const m = (R + r) / 2;
-    text(genre < 0 ? 'Off' : RADIO_GENRES[genre][0], x + Math.cos(mid) * m, y + Math.sin(mid) * m, col);
+    text(radioWheelLabel(genre), x + Math.cos(mid) * m, y + Math.sin(mid) * m, col);
   });
   const under = radioWheelStation(shown);
-  text(shown < 0 ? 'Radio off' : RADIO_GENRES[shown][0], x, y - (under ? size * .6 : 0), pick === null ? '#4ff' : '#ff8');
+  text(shown === -1 ? box ? 'Boombox off' : 'Radio off' : TAPE_LABEL[shown] ? 'Tape' : radioWheelLabel(shown), x, y - (under ? size * .6 : 0), pick === null ? '#4ff' : '#ff8');
   if (under) text(fit(under), x, y + size * .6, '#bbb');
   // the volume, under it, and what changes it
-  const v = Math.round(radioVolume() * 20), line = `radio volume [${'#'.repeat(v)}${'-'.repeat(20 - v)}] ${v * 5}% ${CONTROLLER.active ? '(LB/RB)' : '(scroll)'}`, wide = g.measureText(line).width, vy = y + R + size * 2;
+  const v = Math.round(radioVolume() * 20), line = `${box ? 'boombox' : 'radio'} volume [${'#'.repeat(v)}${'-'.repeat(20 - v)}] ${v * 5}% ${CONTROLLER.active ? '(LB/RB)' : '(scroll)'}`, wide = g.measureText(line).width, vy = y + R + size * 2;
   g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x - wide / 2 - 6, vy - size / 2 - 3, wide + 12, size + 6);
   text(line, x, vy, '#4ff');
+  g.restore();
+}
+// ===== K: a kiss. Whoever's in front of you has an opinion about it, and it isn't usually a good one: most step back or
+// tell you off, some slap you, a few run. Now and then somebody's charmed. Make a habit of it and the police get a call.
+// Never a child. In multiplayer it's for another player: they're told, and K gives it back.
+const KISS = { again: 1.2, hearts: 1.6, habit: 3, habitT: 60, back: 10 }; // seconds: between two; how long the hearts last; (habit: this many unwanted ones in habitT); how long they have to kiss you back
+const kisses = []; // hearts going up: { x, y, z, rk, t, warm (or it went badly) }
+const kissLog = []; let kissT = -9;
+const kissAdult = p => !p.noKiss && !p.fig?.kid && !p.look?.kid && (p.h ?? 1.75) >= 1.5; // (a room's people are in metres)
+function kissFront(x, y, reach) { const ex = rel(x - px), ey = rel(y - py), d = Math.hypot(ex, ey); return d <= reach && (d < .01 || (ex * Math.cos(a) + ey * Math.sin(a)) / d > .6) ? d : Infinity; }
+function kissTarget() {
+  const inside = mode === 'room', reach = inside ? 1.5 : .3; let best = null, bd = Infinity;
+  const offer = (kind, who, x, y) => { const d = kissFront(x, y, reach); if (d < bd) { bd = d; best = { kind, who, x, y }; } };
+  if (net.on) for (const p of net.peers.values()) { const s = netViewOf(p); if (p.hello && !p.mismatch && !p.stale && s && s.rk === netRoomKey() && !s.veh && !s.craft) offer('player', p, s.x, s.y); }
+  if (best) return best; // (a friend before a stranger)
+  if (inside) { for (const p of room.props) if (isRoomPerson(p) && !p.roomFlee && kissAdult(p)) offer('room', p, p.x, p.y); }
+  else if (mode === 'walk') {
+    const dog = nearWalkedDog(); if (dog) return { kind: 'dog', who: dog, x: dog.x, y: dog.y };
+    for (const p of people) if (!p.hidden && !p.dead && !p.down && !p.flee && kissAdult(p)) offer('person', p, p.x, p.y);
+    for (const c of footCops) if (!c.dead && !c.chase) offer('cop', c, c.x, c.y);
+    const b = !SCENE_ACTORS.bernie.dead && owned.homes.length && bernieOut() && bernieSpot(); if (b) offer('bernie', SCENE_ACTORS.bernie, b.x, b.y);
+  }
+  return best;
+}
+function kissHearts(x, y, z, warm) { kisses.push({ x, y, z, rk: netRoomKey(), t: T, warm }); if (kisses.length > 12) kisses.shift(); }
+function sfxKiss() { if (!actx) return; const at = actx.currentTime; burst(at, .035, [filt('highpass', 2200)], .07); tone(at + .03, 900, .05, .05); }
+const KISS_LINES = {
+  no: ['"Whoa. No. Absolutely not."', '"Do I KNOW you?"', '"Personal space! It\'s a whole thing!"', '"I\'m married." They aren\'t wearing a ring.', '"Ew. Your breath smells like a food cart."',
+    'They lean so far back they nearly fall over.', '"Try hello first. Hello is free."', 'They hold up a hand and you kiss that instead. Nobody\'s happy.'],
+  slap: ['*SLAP* "Not even slightly."', '*SLAP* You had that coming.', 'They hit you with their bag. Twice.'],
+  run: ['They say nothing and leave. Quickly.', '"HELP. No. Bye."', 'They\'ve remembered they need to be anywhere else.'],
+  again: ['"AGAIN?"', '"I said no the first time!"', '"You\'re that kissing person. Everybody\'s talking about you."'],
+  yes: ['They go bright red. "Well. Hello."', '"Ha! That\'s made my week, that has."', 'They laugh and kiss you on the cheek.', '"...Do you come here often?"'],
+  seated: ['They keep looking at their drink. "No."', '"I\'m eating."', '"Can I just have one evening?"'],
+};
+function kiss(roll = Math.random()) {
+  if (T - kissT < KISS.again) return;
+  kissT = T;
+  const t = kissTarget(), inside = mode === 'room', up = inside ? 1.75 : .175;
+  if (!t) return say(pick(['You blow a kiss at nobody in particular.', 'You pucker up. The city looks away.']), 2);
+  sfxKiss();
+  const floor = inside ? 0 : walkGround(t.x, t.y), hearts = warm => kissHearts(t.x, t.y, floor + up, warm);
+  if (t.kind === 'player') return kissPlayer(t.who, hearts);
+  if (t.kind === 'dog') { t.who.talk = 3; hearts(true); return say('You kiss the dog on the head. Best decision you\'ve made all day.', 3); }
+  if (t.kind === 'bernie') { hearts(true); return say(bernie.met ? 'Bernie pats your cheek. "Careful. At my age that\'s a proposal."' : 'The woman on the chair raises an eyebrow. "Buy me a coffee first."', 4); }
+  if (t.kind === 'cop') { hearts(false); say('"Sir. Ma\'am. Whatever this is. You\'re under arrest."', 4); return addWanted('harass', px, py, true); }
+  const p = t.who, before = p.kissed || 0; p.kissed = before + 1;
+  if (!before && roll < .14) { hearts(true); p.talk = Math.max(p.talk || 0, 3); return say(pick(KISS_LINES.yes), 3); }
+  hearts(false);
+  while (kissLog.length && kissLog[0] < T - KISS.habitT) kissLog.shift();
+  kissLog.push(T);
+  const slap = roll > (before ? .5 : .74), runs = t.kind === 'person' && (before || !slap && roll > .5);
+  if (slap) { needs.health = Math.max(1, needs.health - 2); gun.hurtT = T; if (actx) burst(actx.currentTime + .1, .05, [filt('bandpass', 1500, 1)], .3); }
+  if (t.kind === 'person') {
+    const ex = rel(p.x - px), ey = rel(p.y - py), d = Math.hypot(ex, ey) || 1;
+    if (runs) { p.talk = 0; p.flee = { x: ex / d, y: ey / d, t: 2.5 + Math.random() * 1.5 }; } else p.talk = Math.max(p.talk || 0, 2);
+  }
+  say(pick(before && !slap ? KISS_LINES.again : slap ? KISS_LINES.slap : runs ? KISS_LINES.run : t.kind === 'room' && /^sit/.test(p.pose) ? KISS_LINES.seated : KISS_LINES.no), 3);
+  if (kissLog.length >= KISS.habit) { kissLog.length = 0; crime('harass', ...crimePos()); }
+}
+// another player: everybody hears of it, so whoever's watching sees the hearts too
+function kissPlayer(p, hearts) {
+  const back = net.kissFrom && net.kissFrom.id === p.id && netNow() < net.kissFrom.until; net.kissFrom = null;
+  net.tx.send('kiss', { to: p.id, back: !!back }); hearts(true);
+  say(back ? `You kiss ${p.name} back.` : `You kiss ${p.name}.`, 3);
+}
+function netKissMessage(type, data, from, p, now) {
+  if (type !== 'kiss') return false;
+  if (!data || typeof data.to !== 'string' || !netAllow(p.kissBucket ||= {}, now, 1, 3)) return true;
+  const mine = data.to === net.selfId, to = mine ? null : net.peers.get(data.to), s = to && netViewOf(to), by = netViewOf(p);
+  if (mine) {
+    if (!by || by.rk !== netRoomKey() || near(by.x, by.y, px, py) > (mode === 'room' ? 4 : 1)) return true; // (not from across town)
+    sfxKiss(); kissHearts(by.x, by.y, (by.z || 0) + (mode === 'room' ? 1.75 : .175), true);
+    if (!data.back) net.kissFrom = { id: from, until: now + KISS.back };
+    say(data.back ? `${p.name} kisses you back.` : `${p.name} kisses you. K: kiss them back`, 4);
+  } else if (s && s.rk === netRoomKey()) kissHearts(s.x, s.y, (s.z || 0) + (mode === 'room' ? 1.75 : .175), true);
+  return true;
+}
+// a few small hearts going up off them; one broken one if it wasn't welcome. (Written over the picture, like the names)
+function kissOverlay() {
+  if (!kisses.length) return;
+  const unit = mode === 'room' ? 1 : .1, rk = netRoomKey();
+  g.save(); g.textBaseline = 'top';
+  for (let k = kisses.length - 1; k >= 0; k--) {
+    const h = kisses[k], q = (T - h.t) / KISS.hearts;
+    if (q > 1 || q < 0) { kisses.splice(k, 1); continue; }
+    if (h.rk !== rk) continue;
+    const vx = mode === 'room' ? h.x - px : rel(h.x - px), vy = mode === 'room' ? h.y - py : rel(h.y - py), at = netProject(vx, vy, h.z);
+    if (!at) continue;
+    const big = clamp(projY * .14 * unit / at.depth * FS, 9, 64), x = at.c * cw, y = smoothRow(at.c, at.r) * FS;
+    for (let n = 0; n < (h.warm ? 3 : 1); n++) {
+      const f = q * 1.5 - n * .22; if (f < 0 || f > 1) continue;
+      const fs = Math.round(big * (h.warm ? 1 - n * .16 : 1) * Math.min(1, .3 + f * 5)), word = h.warm ? '<3' : '</3';
+      g.font = `bold ${fs}px monospace`; g.globalAlpha = 1 - f * f;
+      const w = g.measureText(word).width, left = x - w / 2 + (h.warm ? ((n + 1) % 3 - 1) * big * .9 + Math.sin(f * 7 + n * 2) * big * .2 : 0), top = y - big * (h.warm ? 1.2 + f * 2.6 : 1.2 + f * .8);
+      g.fillStyle = '#000'; g.fillText(word, left + Math.max(1, fs / 14), top + Math.max(1, fs / 14)); g.fillStyle = h.warm ? n & 1 ? '#f8a' : '#f45' : '#aab'; g.fillText(word, left, top);
+    }
+  }
   g.restore();
 }
 // Closing a menu recaptures the desktop mouse, including Esc. In a browser, Esc needs a click or another key.
@@ -74817,7 +75018,7 @@ onkeydown = e => {
     const slot = /^Digit([1-8])$/.exec(e.code);
     if (slot && !(mode === 'room' && room.kind === 'train')) holdQuickSlot(slot[1] - 1);
     if (e.code === 'Digit0' || e.code === 'Backquote') held = -1;
-    if (e.code === 'KeyB' && heldItem()?.id === 'boombox' && fx.boombox) { say(`Next tape: ${nextSong()}.`, 2); if (actx) sfxUse('click'); }
+    if (e.code === 'KeyB' && radioWheelOwner() === 'box' && !e.repeat) { radioWheelPress(); return; } // (tapped: the next tape or station; held: the wheel. radio-wheel.js)
   }
   if (onFoot && !sleep) {
     if (e.code === 'Space') { if (skatingNow()) { if (!e.repeat) skateSpace(true); } else jump(); } // (on the board: it pops when you let go, skate.js)
@@ -74825,6 +75026,7 @@ onkeydown = e => {
     if (e.code === 'KeyC' && !skatingNow()) { if (body.seat) standUp(); else sitDown(); } // (held without a seat near: crouch)
     if (e.code === 'KeyX') dropHere();
     if (e.code === 'KeyP') startPee();
+    if (e.code === 'KeyK' && !e.repeat && !body.seat) kiss(); // (kiss.js)
     if (e.code === 'KeyG' || e.code === 'KeyL') crimeKey(e.code); // pickpocket / shoplift / lockpick
   }
   if (e.code === 'KeyB' && inRadioCar() && !e.repeat) { radioWheelPress(); return; } // (tapped: the next station; held: the wheel. radio-wheel.js)
@@ -74835,7 +75037,7 @@ onkeydown = e => {
   if (e.code === 'KeyG' && mode === 'taxi') tipDriver();
   if (e.code === 'KeyU' && mode === 'walk' && !sleep) { const ac = nearAircraft(); if (ac && !ac.owned) buyAircraft(ac); }
   if (e.code === 'KeyJ' && mode === 'room' && nearKeeper() && !sleep && /\bJ: work/.test(promptText())) { startShift(null); return; } // (from the counter: the shop needn't be open)
-  if (e.code === 'KeyJ' && mode === 'walk' && enterShiftVehicle()) return;
+  if (e.code === 'KeyJ' && mode === 'walk' && (enterShiftVehicle() || looseHoseUse())) return; // (or the hose off a fire engine you've taken: emergency-jobs.js)
   if (e.code === 'KeyJ' && mode === 'walk') { const c = nearestCar(0.5); if (c && c.body === TAXI && c.v < 0.6) startTaxiShift(c); }
   if (e.code === 'KeyV' && stadiumTVOk()) stadiumTV = !stadiumTV; // (at the football: the TV view, stadium.js)
   else if (e.code === 'KeyV' && me && (mode === 'drive' || mode === 'taxi')) cycleCarView(); // (behind it, the driver's seat, the bumper: car-camera.js)
@@ -75473,7 +75675,7 @@ const ITEM_VERB = { drink: 'Drink', food: 'Eat', smoke: 'Smoke', toy: 'Play', ge
 function touchHeldActions(out) {
   if(emergencyHoseReady()){out.push(['Spray hose','KeyQ','pop']);return;}
   const it = heldItem();
-  if (it) { out.push([it.id === 'spraypaint' ? 'Spray' : ITEMS[it.id].rod ? (fishing && fishing.st === 'bite' ? 'Strike!' : fishing && fishing.st !== 'wind' ? 'Reel in' : 'Cast') : it.id === 'goldkoi' ? 'Wish' : ITEM_VERB[ITEMS[it.id].kind] || 'Use', 'KeyQ', 'pop']); if (it.id === 'boombox' && fx.boombox) out.push(['Next tape', 'KeyB', 'pop']); if (it.id === 'spraypaint') out.push(['Color', 'KeyR', 'pop']); if (ITEMS[it.id].kind === 'gun') out.push(['Reload', 'KeyR', 'pop']); }
+  if (it) { out.push([it.id === 'spraypaint' ? 'Spray' : ITEMS[it.id].rod ? (fishing && fishing.st === 'bite' ? 'Strike!' : fishing && fishing.st !== 'wind' ? 'Reel in' : 'Cast') : it.id === 'goldkoi' ? 'Wish' : ITEM_VERB[ITEMS[it.id].kind] || 'Use', 'KeyQ', 'pop']); if (it.id === 'boombox') out.push(['Tapes', 'KeyB', 'pop']); if (it.id === 'spraypaint') out.push(['Color', 'KeyR', 'pop']); if (ITEMS[it.id].kind === 'gun') out.push(['Reload', 'KeyR', 'pop']); }
   else if(fx.smoke>0)out.push(['Drag','KeyQ','pop']);
 }
 // [label, key, kind] for what's worth a button right now. kind: main (the big one) | jump | pop (pops up beside it)
@@ -75524,7 +75726,7 @@ function touchActions() {
   if (mode === 'room' && room.kind === 'train' && room.dest == null) room.opts.forEach((s, k) => out.push([stations[s].name, 'Digit' + (k + 1), 'pop']));
   if (onFootMode()) {
     if(mode==='room'&&homeRecord(room)&&!room.guestHome)out.push(['Furnish','KeyF','pop']);
-    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':'Drive taxi', 'KeyJ', 'pop']);
+    if (/\bJ: work/.test(p)) out.push(['Work a shift', 'KeyJ', 'pop']); else if (/\bJ: /.test(p)) out.push([emergencyJob?.kind==='fire'?'Drive engine':/ the hose/.test(p)?(looseHose?'Stow hose':'Take hose'):'Drive taxi', 'KeyJ', 'pop']);
     if (/\bH: /.test(p)) out.push(['Hail taxi', 'KeyH', 'pop']);
     if (/\bG: pick/.test(p)) out.push(['Pick pocket', 'KeyG', 'pop']);
     if (/\bG: take/.test(p)) out.push(['Grab', 'KeyG', 'pop']);
@@ -75541,7 +75743,7 @@ const SHEET = [
   ['Crouch', 'KeyC', () => onFootMode() && !body.seat, true], ['Drop item', 'KeyX', () => onFootMode() && !!heldItem()],
   ['Empty hands', 'Digit0', () => handheldMode() && held >= 0], ['Shoplift', 'KeyG', () => onFootMode() && canShoplift()],
   ['Hail taxi', 'KeyH', () => mode === 'walk'], ['Lights & siren', 'KeyH', () => mode === 'drive' && !!me?.ev], ['Horn', 'KeyH', () => mode === 'drive' && !me?.ev, true], ['Sound on/off', 'KeyN'],
-  ['Pee', 'KeyP', () => onFootMode()],
+  ['Pee', 'KeyP', () => onFootMode()], ['Kiss', 'KeyK', () => onFootMode() && !body.seat && !!kissTarget()],
   ['Chat', 'KeyT', () => net.on && NET_FEATURES.chat], // (in a multiplayer room: net.js; a controller gets it in its Actions too)
   ['Players', 'Tab', () => net.on], // (the players menu: whisper, give, invite)
 ];
@@ -76013,8 +76215,8 @@ function controllerTick(dt){
     controllerKeys(wanted);controllerHint(!game?'':game.card||game.g.over?'A continue · B leave · Start pause menu':'A action / hold · D-pad move · X up · B leave · Start pause');return;
   }
   if(edge(12)){controllerReleaseKeys();controllerTap('KeyI');return;}
-  // D-pad down: in a car or cab Y already opens actions, so down is the radio there
-  if(inRadioCar())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
+  // D-pad down: in a car or cab, or with the boombox in your hand, Y already opens actions, so down is the radio there
+  if(radioWheelOwner())hold('KeyB',held(13));else if(edge(13)){controllerReleaseKeys();controllerActions();return;}
   const radioUp=held(13)&&radioWheelOpen();if(radioUp){if(Math.hypot(...right)>.35)radioWheelPoint(right[0],right[1]);radioWheelScroll((edge(5)?1:0)-(edge(4)?1:0));}
   if(edge(14))cycleQuickSlot(-1);if(edge(15))cycleQuickSlot(1);
   if(edge(11))controllerTap('KeyV');
