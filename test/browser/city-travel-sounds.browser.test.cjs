@@ -114,3 +114,18 @@ test('without the recordings: the built road, wind, train, engine and beeps', ()
   const s = await page.evaluate(() => { const d = drv(under('gravel')); pilot = { type: 'jet', throttle: 1 }; const plane = tickPlaneSounds(1 / 60, actx.currentTime, .05); pilot = null; enterRoom('station', { st: 0, word: 'X', t0: T - 2 }, [23, ST_TRACK - 2.4, 0]); mode = 'room'; return { built: d.built > 0, kinds: d.kinds, wind: d.wind, plane, train: tickTrainSounds(actx.currentTime, []), loops: soundLoops.size }; });
   assert.deepEqual(s, { built: true, kinds: [], wind: false, plane: false, train: false, loops: 0 });
 }));
+
+test('a burning car: pops till the roar is in, then one loop, quieter further off, gone when it blows up or is put out', () => play(true, async page => {
+  const r = await page.evaluate(async () => {
+    const out = {}, tick = () => { tickFireSounds(1); const v = [...soundLoops].filter(([k]) => k.startsWith('fire ')).map(([, v]) => v.tick === soundLoopTick ? v.at : 0); tickSoundLoops(actx.currentTime); return v; };
+    const near_ = Object.assign(c, { id: 1, ex: px + 1, x: px + 1, fireT: null, dmg: 0 }), far_ = { ...c, id: 2, x: px + 12, ex: px + 12, fireT: 3 }; near_.fireT = 3; cars.push(near_);
+    take(); out.before = [tick(), take().includes('burst')];
+    await clipBuffer('car-fire.wav'); await new Promise(f => setTimeout(f)); out.loaded = carFireBuf && +carFireBuf.duration.toFixed(2);
+    out.near = tick(); out.quiet = !take().includes('burst'); tick(); out.one = soundLoops.size; cars.push(far_); out.two = tick();
+    near_.fireT = 0; out.catching = tick()[0]; near_.wrecked = true; far_.fireT = null; out.after = tick();
+    const end = Date.now() + 8000; while (soundLoops.size && Date.now() < end) { tick(); await new Promise(f => setTimeout(f, 50)); } out.left = soundLoops.size; return out;
+  });
+  assert.deepEqual(r.before, [[], true], 'pops first'); assert.equal(r.loaded, 8); assert.ok(r.quiet, 'no pops under the roar'); assert.equal(r.one, 1);
+  assert.ok(r.near[0] > .2 && r.two[1] > 0 && r.two[1] < r.near[0] / 2, JSON.stringify(r)); assert.ok(r.catching < r.near[0], 'takes hold');
+  assert.deepEqual(r.after, [0, 0]); assert.equal(r.left, 0);
+}));
