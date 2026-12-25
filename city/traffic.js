@@ -502,13 +502,13 @@ function taxiLaneTarget(c, line) {
   if (!c.pass && c.left > 2 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3) {
     let obstacle = null, distance = 3.2;
     for (const o of c.near) {
-      if (o === c || !(o.parked || c.rush && o.hx === c.hx && o.hy === c.hy && o.v < c.cruise * 1.6)) continue;
+      if (o === c || o.hidden || !(o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait || c.rush && o.hx === c.hx && o.hy === c.hy && o.v < c.cruise * 1.6)) continue;
       const al = along(o), across = Math.abs(rel(o.ex - c.x) * c.hy - rel(o.ey - c.y) * c.hx);
-      const mergeRoom = o.parked ? 0.6 : 3.2;
+      const mergeRoom = o.parked || o.loose || playerCar(o) ? 0.6 : 3.2;
       if (across < 0.24 && al > 0.5 && al < distance && line > al + mergeRoom && c.left > al + mergeRoom) { obstacle = o; distance = al; }
     }
     if (obstacle) {
-      const offset = c.rush && !obstacle.parked ? -0.8 : -0.38;
+      const offset = c.rush && !obstacle.parked && !obstacle.loose && !playerCar(obstacle) ? -0.8 : -0.38;
       const ox = c.x + c.hy * offset, oy = c.y - c.hx * offset;
       const occupied = cars.some(o => {
         if (o === c || o === obstacle) return false;
@@ -688,8 +688,17 @@ function yieldsToYou(c) {
   if (dot < 0) return v > 0.6 && al < YIELD.front;
   return v - c.v > YIELD.fast && v > 1.2 && al < YIELD.back && hash(c.id, 7, 2101) < YIELD.nerve || !!me.horn && al < YIELD.horn;
 }
+// getting round things in the lane: how long one's sat still before it counts (s), how near a junction it must be
+// before it's a queue instead (cells past it), how far out a car is before it's over the middle of the road, and the
+// extra room left behind you so there's space to pull out round you
+const BLOCKED = { wait: 1.5, junction: 1.2, centre: 0.5, gap: 0.25 };
+let walkStill = 0, walkAt = null;
 function stepTraffic(dt, t, everywhere = false) {
   trafficStep++;
+  // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
+  walkStill = mode === 'walk' && walkAt && Math.hypot(rel(px - walkAt[0]), rel(py - walkAt[1])) < 0.02 ? walkStill + dt : 0;
+  if (!walkStill) walkAt = [px, py];
+  for (const o of cars) if (playerCar(o)) o.stillT = Math.abs(o.v || 0) < 0.05 ? (o.stillT || 0) + dt : 0;
   if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
   if (typeof stepTrafficSlips === 'function') stepTrafficSlips(dt); // (a car on black ice or oil losing it: traffic-slips.js)
   stepPeople(dt, t, everywhere);
@@ -748,7 +757,11 @@ function stepTraffic(dt, t, everywhere = false) {
     // both stopped, each waiting on the other: lower id goes
     const ring = c.v < 0.05 && !!c.blk && trafficRing(c), stuck = o => c.blk === o && (ring || o.blk === c && c.v < 0.05 && o.v < 0.05 && c.id < o.id);
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
-    if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4);
+    // (and stopping for you, in your car or on foot, room left to pull out round you)
+    if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4 - BLOCKED.gap);
+    for (const o of c.near) if (playerCar(o) && o !== c) room_ = Math.min(room_, laneAhead(c, o.ex, o.ey, 0.2) - 0.55 - BLOCKED.gap);
+    // somebody coming the other way out over the middle, getting round something on their side: wait for them
+    for (const o of c.near) if (o !== c && o.roundBlock && o.off < -BLOCKED.centre && o.hx === -c.hx && o.hy === -c.hy) room_ = Math.min(room_, ahead(c, o.ex, o.ey, 0.3) - 0.6);
     for (const m of nearby(pplGrid, c.ex, c.ey, nearPeople)) if (!m.hidden) room_ = Math.min(room_, ahead(c, m.x, m.y, 0.12) - 0.35);
     if (c.pursuit) room_ = Infinity; // dispatch and pursuit do not queue behind ordinary traffic or pedestrians
 
@@ -792,24 +805,39 @@ function stepTraffic(dt, t, everywhere = false) {
     // a parked car sitting in our lane (you leave yours wherever you get out; a wreck stops wherever it ends up, often
     // across the lane at an angle): swing out far enough to clear it as it sits, or in toward the kerb if that's
     // nearer, then back in; one that leaves no way past, wait behind it. Not alongside it till we're out far enough.
+    // Likewise round anything else sat in the lane going nowhere: a car knocked loose, yours (or another player's)
+    // stopped a couple of seconds, you on foot standing in the road. Not yours sat at a red light (that's a queue), and
+    // not out into the oncoming lane while something's coming.
     let passOff = 0, passWait = Infinity;
     if (!taxi && !code(c)) {
       const [chl, chw] = carFootprint(c);
-      let nearest = Infinity;
-      for (const o of c.near) {
-        if (o === c || !o.parked) continue;
-        const rx = rel(o.ex - c.x), ry = rel(o.ey - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
-        const [ol, ow] = carFootprint(o), cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
-        const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + 0.04;
+      let nearest = Infinity, nearLen = 0;
+      const blockers = c.near.filter(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait))
+        .map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
+      if (mode === 'walk' && walkStill > BLOCKED.wait) blockers.push({ x: px, y: py, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
+      for (const o of blockers) {
+        const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
+        const [ol, ow] = o.fp, cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
+        const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + o.pad;
         if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
-        nearest = al;
+        if (o.car && line < al + length + BLOCKED.junction && light(nx, ny, vert, t) !== 'G') continue; // (sat at the lights: a queue)
+        nearest = al; nearLen = length;
         const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
         passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
         if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
         else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
       }
+      // out over the middle of the road: only if nothing's coming the other way for as long as it takes to get by
+      if (passOff < -BLOCKED.centre && c.off > -BLOCKED.centre) {
+        const span = nearest + nearLen + chl + 0.6, time = span / Math.max(c.v, 0.4);
+        if (cars.some(o => o !== c && !o.parked && o.hx === -c.hx && o.hy === -c.hy && (([qx, qy]) => {
+          const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx;
+          return side < -0.4 && side > -1.3 && al > -0.6 && al < span + o.v * time + 0.6;
+        })(queuePoint(o)))) { passOff = 0; passWait = Math.min(passWait, Math.max(0, nearest - nearLen - chl - 0.06)); }
+      }
     }
     const passing = passOff !== 0;
+    c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
     if (passWait < Infinity) room_ = Math.min(room_, Math.max(0, passWait));
     // a cab you've paid to step on it: out into the oncoming lane round anything slower in front, if nothing's coming
     // and there's no junction to get through first; back in once past
