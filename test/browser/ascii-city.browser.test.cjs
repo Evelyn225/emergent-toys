@@ -1713,7 +1713,7 @@ test('a portapotty on a building site: E at its door, P in the bowl, E back out 
   await page.waitForTimeout(100);
   assert.deepStrictEqual(await page.evaluate(() => [blockKind(Math.floor(px / 8), Math.floor(py / 8)), promptText()]), ['construction', 'E: use the portapotty']);
   await page.keyboard.press('KeyE');
-  assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind, promptText()]), ['room', 'potty', 'P: use the toilet']);
+  assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind, promptText()]), ['room', 'potty', 'P: use the toilet   E: leave']);
   await page.keyboard.press('KeyP'); await page.waitForTimeout(500);
   assert.ok(await page.evaluate(() => !!(pee && pee.loo)));
   await page.keyboard.press('KeyP');

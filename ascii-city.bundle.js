@@ -37917,7 +37917,7 @@ function drawHudInformation(worldFS){
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
   const prompt = wrapText(CONTROLLER.active ? padPrompt(promptText()) : keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
-  const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
+  const msg = msgT > 0 && msgText ? wrapText(padPrompt(msgText), cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
   for (const [ls, y0, col, cx] of [[prompt, pb - prompt.length * (FS + 4), '#ff8', TOUCH ? left / 2 + 6 : cv.width / 2],
