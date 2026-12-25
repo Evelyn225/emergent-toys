@@ -378,7 +378,11 @@ function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const W = FIG_W * S, H = FIG_H * S;
   // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled
   let base = null, baseOwner = null, baseNear = null;
-  if (S > 1 && body.face) { baseOwner = new Int16Array(FIG_W * FIG_H); baseNear = new Float32Array(FIG_W * FIG_H); base = figRasterAt(body, th, baseNear, 1, baseOwner); }
+  if (S > 1 && body.face) { // (kept with the body: the same at every size, whatever the look on their face)
+    const kept = body.bases || (body.bases = new Map()); let b = kept.get(th);
+    if (!b) { b = { owner: new Int16Array(FIG_W * FIG_H), near: new Float32Array(FIG_W * FIG_H) }; b.spr = figRasterAt(body, th, b.near, 1, b.owner); if (kept.size > 15) kept.clear(); kept.set(th, b); }
+    base = b.spr; baseOwner = b.owner; baseNear = b.near;
+  }
   const [f0, f1] = body.face || [0, 0], headMask = base && new Uint8Array(FIG_W * FIG_H); // (the head's pixels, and a pixel round them)
   if (base) for (let r = 0; r < FIG_H; r++) for (let c = 0; c < FIG_W; c++) {
     const o = baseOwner[r * FIG_W + c];
@@ -476,6 +480,13 @@ function figSprite(look, view, key, S = 1) {
   if (figCache.size > 8000) for (const old of [...figCache.keys()].slice(0, 1000)) figCache.delete(old); // the least recently used go
   if (figFineCache.size > 300) for (const old of [...figFineCache.keys()].slice(0, 60)) figFineCache.delete(old);
   return s;
+}
+
+// The first figures cast after loading take ten times as long as the rest (the browser hasn't compiled any of it yet), and
+// held up the frame somebody first came close: so a few are cast, and thrown away, before the first frame
+function figWarmUp() {
+  const look = figLook({ hair: 'long', top: 'jacket', carry: 'coffee' });
+  for (const [k, key] of ['sit', 'stand', 'walk1', 'walk3'].entries()) figRasterAt(figBody(look, key), k * 1.7, new Float32Array(FIG_W * FIG_H * 16), 4);
 }
 
 // ---- looks: shape (what's drawn) and colours, each colour a [palette base, brightness]

@@ -275,7 +275,7 @@ function streetTags(k, mx, my, face) {
   if (map[idx(mx + fx_, my + fy)]) return null;
   const key = k * 4 + PAINT_FACE[face];
   if (streetTagCache.has(key)) return streetTagCache.get(key);
-  const mask = paintMask(k, mx, my, face); // (where the wall's bare: graffiti-placement.js)
+  const mask = paintMask(k, mx, my, face, true); // (where the wall's bare: graffiti-placement.js)
   if (!mask) return null; // (not worked out yet: next frame)
   const th = themeAt(mx, my), out = [];
   const flip = face === 'N' || face === 'E' ? -1 : 1; // (as graffitiCell reads along the face)
@@ -344,7 +344,7 @@ function graffitiCell(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (z < 0.45 || z > Math.min(h - 0.1, 1.9)) return false;
   const seed = muralSeed(k, mx, my, face);
   if (seed < 0) return false;
-  const top = Math.min(h - 0.1, 1.9), m = paintMask(k, mx, my, face), at = m && muralPlace(m, .45, top);
+  const top = Math.min(h - 0.1, 1.9), m = paintMask(k, mx, my, face, true), at = m && muralPlace(m, .45, top);
   if (!at) return false; // (no bare wall for one, or not worked out yet)
   const f = fract(wc), w = at.a1 - at.a0, hh = at.z1 - at.z0;
   if (f < at.a0 || f > at.a1 || z < at.z0 || z > at.z1) return false; // (only on its stretch of bare wall)
