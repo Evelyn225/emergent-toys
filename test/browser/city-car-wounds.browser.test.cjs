@@ -101,6 +101,7 @@ test('drawn: a hanging bumper hangs to the road at one corner, a hubcap gone sho
       PARTS.length = 0; CAR_BITS.length = 0; haze.length = 0; me = null; mode = 'walk';
       // a parked car facing +x; you on foot ahead of it and off to its -y side, looking at its nose and that side's front wheel
       const v = addCar({ kind: 'car', type: 'car', x: rx + 2, y: ry + 4, hx: 1, hy: 0, parked: true, v: 0, body: GREEN });
+      while (hash(v.id, 1, 4417) >= 0.5) v.id++; // (which corner drops goes by the car's number, vehicle-parts.js: one whose near corner does)
       px = v.x + 0.55; py = v.y - 0.3; a = Math.atan2(v.y - py, v.x - px); pitch = -0.15;
       const shot = () => { render(0); return { key: CH.join('') + BG.join(','), bg: BG.slice() }; };
       // the lowest row with the car's green in it
