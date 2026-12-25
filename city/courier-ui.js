@@ -64,7 +64,7 @@ function courierUse() {
   if(courierAtRecipient()) {
     const result=finishCourier();saveGame();
     if(result.route.id==='night')courierEncore=true;
-    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no bonus: you used the street)':''}.`,6);
+    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.rank}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no bonus: you used the street)':''}.`,6);
     return true;
   }
   const nearby=courierLadderNear();

@@ -541,7 +541,7 @@ function streetSceneHeight(x, y) {
   return height;
 }
 function streetSceneBlocked(x,y,pad=.03,z=0) {
-  if(bernieBlocks(x,y,pad,z))return true; // (lodgings.js)
+  if(bernieBlocks(x,y,pad,z)||regularsBlock(x,y,pad,z))return true; // (lodgings.js, regulars.js)
   const site=STREET_SCENES.moving;
   if(!site||Math.abs(x-site.x)>2||Math.abs(y-site.y)>2)return false;
   return STREET_SCENES.boxes.some(o=>streetSceneBoxActive(o)&&z<o.z1&&z+.17>o.z0&&architectureContains(o,x,y,pad));
@@ -13679,7 +13679,7 @@ const CRIMES = { steal: { stars: 1, name: 'car theft' }, hit: { stars: 1, name: 
                  roadkill: { stars: 3, name: 'killing someone with a car', least: 1, kills: true }, // (short of a shooting's 4: no roadblocks straight off)
                  shotdown: { stars: 3, name: 'gunning someone down', least: 0 }, // (another player, in multiplayer: net.js)
                  parcel: { stars: 1, name: 'stealing a parcel' }, harass: { stars: 1, name: 'kissing strangers' }, // (kiss.js)
-                 accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
+                 accomplice: { stars: 1, name: 'riding with a wanted driver' }, racing: { stars: 1, name: 'street racing' }, getaway: { stars: 2, name: 'driving a getaway car' } }; // (their passenger when they're busted: net.js) // (hit too fast to survive: main.js)
 const wanted = { stars: 0, lastX: 0, lastY: 0, lastVX: 0, lastVY: 0, observedT: -Infinity, searchX: 0, searchY: 0, searchT: 0, seen: false, hideT: 0, bustT: 0, busted: false, crime: '' };
 const reports = []; // a passer-by on the phone: { t (when it comes in), x, y, kind }
 const jammed = new Map(); // shop -> T until its lock can be tried again
@@ -14600,6 +14600,7 @@ const NEWS = {
   burglary: w => `Break-in at a business in ${w}. The owner says nothing of value was taken, then checked again.`,
   alarm: w => `Burglar alarm at a business in ${w}. Police attended. The alarm was correct.`,
   bankjob: w => `Bank robbed in ${w}. The bank reminds customers that deposits are insured, and asks them not to think about it further.`,
+  getaway: w => `A robbery suspect left ${w} by taxi. Police would like to speak to the driver, who they describe as punctual.`,
   heist: () => 'An item is missing from the city museum. The museum says the gift shop remains open.',
   boattheft: () => 'Boat reported missing from the marina. It was last seen floating.',
   graffiti: (w, n) => `New graffiti in ${w}${n > 1 ? ', in several places' : ''}. The council has added it to a list.`,
@@ -15247,10 +15248,11 @@ function finishCourier() {
   if(!route || !courierAtRecipient())return null;
   const seconds=courierJob.took,street=!!courierJob.street,bonus=courierJobBonus(),pay=route.pay+bonus,best=courierRecords.best;
   earn(pay);courierRecords.trips++;courierRecords.earned+=pay;
+  const rank=typeof careerPaid==='function'?careerPaid('courier',pay):null; // (careers.js)
   // Best times (and so unlocks) are for unbroken rooftop runs only.
   if(!street)best[route.id]=best[route.id]==null?seconds:Math.min(best[route.id],seconds);
   if(!street&&typeof ghostDone==='function')ghostDone('courier:'+route.id,seconds,best[route.id]===seconds); // (a new best keeps its ghost: ghosts.js)
-  courierJob=null;return {route,pay,bonus,seconds,street};
+  courierJob=null;return {route,pay,bonus,seconds,street,rank:rank?.note||''};
 }
 // Where the HUD arrow points: the recipient while you're up on the roofs, and from anywhere else (the street, a car)
 // back to the depot door, whose stairs are the way up again.
@@ -15934,9 +15936,10 @@ function towDeliver() {
   towUnhook(); c.towCall = false;
   if (kind === 'yours') { repairCar(c); c.parked = true; } // (fixed up, left at the yard for you)
   else { const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1); }
-  money += pay_; tow.earned += pay_; tow.calls++; tow.call = null;
+  const rank = typeof careerPaid === 'function' ? careerPaid('tow', pay_) : { extra: 0, note: '' }; // (careers.js)
+  money += pay_; tow.earned += pay_ + rank.extra; tow.calls++; tow.call = null;
   tow.next = TOW.every[0] + Math.random() * (TOW.every[1] - TOW.every[0]);
-  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}. Your car's being fixed.` : `Dropped off. +${fmt$(pay_)}.`, 4);
+  say(kind === 'yours' ? `Dropped off. +${fmt$(pay_)}${rank.note}. Your car's being fixed.` : `Dropped off. +${fmt$(pay_)}${rank.note}.`, 4);
   return { pay: pay_, dist };
 }
 // E: on foot at a garage's door, take the truck out; in the truck, stopped, hook up or drop off. True if it was ours.
@@ -16016,7 +16019,7 @@ const carModelOf = c => c && c.kind === 'car' && Object.keys(CAR_MODELS).find(m 
 const registerFee = c => { const m = carModelOf(c); return m ? Math.round(ITEMS[m].price * REG_SHARE / 10) * 10 : 0; };
 // a street car you've taken: not a cab, an emergency vehicle, another player's, a race rival's, the tow truck or a tow call
 const registrable = c => !!c && c.mine && !c.owned && !c.remote && !c.ev && !c.patrol && !c.racer && !c.towTruck && !c.towCall && !c.towed
-  && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
+  && !c.errand && !c.getaway && c.body !== TAXI && !c.wrecked && c.fireT == null && !!carModelOf(c);
 function registerCar(c) { // -> [done, what to say]
   if (!registrable(c)) return [false, '"We can\'t put that one in your name."'];
   if (wanted.stars) return [false, 'Lose the heat first (a respray works).'];
@@ -18179,6 +18182,553 @@ function bernieLoad(d) {
   const day = (v, or) => Number.isInteger(v) ? v : or;
   Object.assign(bernie, { met: true, asked: d.asked === true, covered: d.covered === true, day: day(d.day, -1), coffee: day(d.coffee, -1), since: day(d.since, dayNum), shot: day(d.shot, null),
     warmth: clamp(Math.floor(+d.warmth || 0), 0, 9999), gifts: clamp(Math.floor(+d.gifts || 0), 0, BERNIE_GIFTS.length), told: (Array.isArray(d.told) ? d.told : []).filter(k => typeof k === 'string' && k.length < 20).slice(0, 40) });
+}
+// ===== getting better at a job. Every job in the city counts what you've done in it: a trip, a tow, a delivery, a call,
+// a shift. Do enough and you go up a rank, and every pay packet in that job is bigger from then on. Nothing's lost by
+// stopping. The jobs themselves are where they always were (taxi-job.js, tow-job.js, courier.js, emergency-jobs.js,
+// minigame-ui.js, odd-jobs.js): each hands its pay to careerPaid.
+const RANK_AT = [0, 4, 12, 25, 45], RANK_PAY = [0, .1, .2, .3, .45];
+const CAREERS = {
+  taxi: { name: 'Taxi', unit: 'trip', ranks: ['New driver', 'Cabbie', 'Old hand', 'Knows every street', 'City legend'], perk: ['', 'Odder fares, better tips.', '', 'The good fares ask for you.', ''] },
+  tow: { name: 'Towing', unit: 'tow', ranks: ['Trainee', 'Driver', 'Hook hand', 'Recovery lead', 'Runs the yard'] },
+  courier: { name: 'Roof courier', unit: 'delivery', ranks: ['Runner', 'Courier', 'Roofhopper', 'Express', 'Never seen a street'] },
+  amb: { name: 'Paramedic', unit: 'call', ranks: ['Trainee', 'Paramedic', 'Senior paramedic', 'Crew chief', 'Shift captain'] },
+  fire: { name: 'Fire service', unit: 'call', ranks: ['Probationer', 'Firefighter', 'Engine driver', 'Lieutenant', 'Captain'] },
+  serve: { name: 'Waiting tables', unit: 'shift', ranks: ['New here', 'Server', 'Head server', 'Floor manager', 'Runs the place'], min: 5 },
+  tapper: { name: 'Bar work', unit: 'shift', ranks: ['New here', 'Bartender', 'Head bartender', 'Bar manager', 'Runs the place'], min: 5 },
+  stock: { name: 'Stockroom', unit: 'shift', ranks: ['New here', 'Stocker', 'Night lead', 'Stock manager', 'Runs the place'], min: 5 },
+  odd: { name: 'Errands for Priya', unit: 'errand', ranks: ['Extra pair of hands', 'Reliable', 'First call', 'Right hand', 'Partner'] },
+};
+const careers = {}; // id -> how many you've done
+const careersReset = () => { for (const id in CAREERS) careers[id] = 0; };
+careersReset();
+const rankFor = n => { let k = 0; while (k + 1 < RANK_AT.length && n >= RANK_AT[k + 1]) k++; return k; };
+function careerOf(id) { const n = careers[id] || 0, k = rankFor(n); return { n, rank: k, title: CAREERS[id].ranks[k], bonus: RANK_PAY[k], next: RANK_AT[k + 1] ?? null }; }
+let careerNews = ''; // (a promotion, said once whatever the job itself had to say is off the screen)
+// a job's been paid `amount`: count it, and pay the rank's extra on top. -> { extra, note } (the note goes on the end of the job's own line)
+function careerPaid(id, amount) {
+  if (!CAREERS[id] || !(amount >= (CAREERS[id].min || .01))) return { extra: 0, note: '' };
+  const was = careerOf(id), extra = Math.round(amount * was.bonus * 100) / 100;
+  if (extra) earn(extra);
+  careers[id]++;
+  const now = careerOf(id);
+  if (now.rank > was.rank) careerNews = `${CAREERS[id].name.toUpperCase()}: you're ${now.title === 'New here' ? 'in' : `now "${now.title}"`}. ${Math.round(now.bonus * 100)}% on top of everything you earn at it.${CAREERS[id].perk?.[now.rank] ? ' ' + CAREERS[id].perk[now.rank] : ''}`;
+  return { extra, note: extra ? ` +${fmt$(extra)} (${was.title})` : '' };
+}
+const careerLine = id => { const c = careerOf(id); return `${c.n} ${CAREERS[id].unit}${c.n === 1 ? '' : 's'}${c.next ? `, ${c.next - c.n} to the next rank` : ''}`; };
+function stepCareers() {
+  if (!careerNews || msgT > 0 || sleep || dream || game || wanted.stars) return;
+  say(careerNews, 6); careerNews = '';
+  if (actx) [523, 659, 784].forEach((f, k) => tone(actx.currentTime + k * .11, f, .16, .05));
+}
+const careersSave = () => { const o = {}; for (const id in CAREERS) if (careers[id]) o[id] = careers[id]; return Object.keys(o).length ? o : undefined; };
+function careersLoad(d) { careersReset(); careerNews = ''; if (d && typeof d === 'object') for (const id in CAREERS) if (Number.isInteger(d[id]) && d[id] > 0) careers[id] = Math.min(d[id], 1e6); }
+// ===== the regulars: people with names who are at the same door every day, remember you, and talk about each other.
+// Bernie (lodgings.js) was the first; these four each come with something to do.
+//   Dee     buys cars with no papers, evenings, at an AUTO REPAIR (fence.js)
+//   Priya   hands out odd jobs, daytimes, outside a cafe (odd-jobs.js)
+//   Marlow  plans things, nights, outside a bar (scores.js)
+//   Ruiz    walks a beat that starts and ends at the donut shop, mornings. Worth being friends with
+// They never call you over. E at one opens a word with them: what they've to say today, and what they're offering.
+const REGULARS = {
+  dee: { name: 'Dee', word: 'AUTO REPAIR', at: [282.5, 217], hours: [18, 3], h: .172, about: 'Buys cars with no papers. Has a list of what is wanted today.', what: 'buys cars',
+    look: { hair: 'pony', hat: 'cap', top: 'jacket', col: { top: [ORANGE, 8], hat: [RED, 8], inner: [WHITE, 9], bot: [BLUE, 3], skin: [BRICK, 9], hair: [GRAY, 1] } } },
+  priya: { name: 'Priya', word: 'CAFE', at: [256, 245], hours: [7, 19], h: .166, about: 'Has more errands than hours. Pays the same day.', what: 'odd jobs',
+    look: { hair: 'bob', top: 'long', carry: 'phone', scarf: true, col: { top: [YEL, 9], scarf: [MAG, 9], bot: [GRAY, 3], skin: [BRICK, 11], hair: [GRAY, 1], shoe: [WHITE, 12] } } },
+  marlow: { name: 'Marlow', word: 'BAR', at: [242, 241], hours: [20, 4.5], h: .178, about: 'Always has a plan. Some of them work.', what: 'jobs after dark',
+    look: { hair: 'short', top: 'coat', shades: true, bw: 1.05, col: { top: [STONE, 7], inner: [GRAY, 2], bot: [GRAY, 3], skin: [SKIN, 9], hair: [WHITE, 9] } } },
+  ruiz: { name: 'Officer Ruiz', word: 'DONUTS', at: [220, 232], hours: [6, 14], h: .176, about: 'On the beat, and on a break. Nineteen years in.', what: 'on a break',
+    look: { hair: 'short', hat: 'copcap', top: 'uniform', bot: 'pants', badge: true, holster: true, carry: 'coffee', bw: 1.08, col: { hair: [GRAY, 4], skin: [BRICK, 10], top: [BLUE, 5], inner: [BLUE, 7], bot: [BLUE, 3], hat: [BLUE, 4], hatD: [GRAY, 1] } } },
+};
+const REGULAR_IDS = Object.keys(REGULARS), REGULAR_FRIEND = 6;
+const regularNew = () => ({ met: false, heard: false, day: -1, warmth: 0, told: [], since: 0, shot: null });
+const regulars = {}; // id -> how you stand with them
+const regularsReset = () => { for (const id of REGULAR_IDS) regulars[id] = regularNew(); };
+regularsReset();
+const regularWarm = (id, n = 1) => { const r = regulars[id]; r.warmth = clamp(r.warmth + n, 0, 99); };
+const regularFriend = id => regulars[id].warmth >= REGULAR_FRIEND;
+
+// ---- where they stand: beside the door nearest where they've always been, and never two at one
+const regularSpots = {};
+function regularSpot(id) {
+  if (id in regularSpots) return regularSpots[id];
+  const w = REGULARS[id]; let best = null, bd = 90;
+  for (const d of doors) if (d.sh.word === w.word) { const q = near(d.x, d.y, ...w.at); if (q < bd) { const s = bernieSpotBy(d); if (s) { bd = q; best = { ...s, door: d }; } } }
+  return regularSpots[id] = best;
+}
+const regularIn = (id, h = tod) => { const [from, to] = REGULARS[id].hours; return from < to ? h >= from && h < to : h >= from || h < to; };
+const regularOut = id => regularIn(id) && !dream && !(regulars[id].shot != null && dayNum <= regulars[id].shot) && !!regularSpot(id);
+const regularsBlock = (x, y, pad = .03, z = 0) => z < .1 && REGULAR_IDS.some(id => { const s = regularSpot(id); return s && Math.abs(x - s.x) < .022 + pad && Math.abs(y - s.y) < .022 + pad && regularOut(id); });
+const clock12 = h => `${Math.floor(mod(h, 24))}:${String(Math.round(fract(h) * 60)).padStart(2, '0')}`;
+const regularHours = id => `${clock12(REGULARS[id].hours[0])} to ${clock12(REGULARS[id].hours[1])}`;
+// the street something's on, for telling somebody where to go. (A good few of the cross streets south of the old city all go by
+// COAST ROAD: those are told by the avenue they're nearest)
+function streetBy(x, y) {
+  const l = laneNear(x, y), name = streetName(l.x, l.y); if (name && name !== 'COAST ROAD' && name !== 'SHORE WAY') return name;
+  const ave = AVE_NAMES[worldBlock(Math.round((x - 1) / 8))]; return ave && ave !== 'SHORE WAY' ? ave : name || 'the corner';
+}
+// you've been told about somebody: they're on the map from now on
+function hearOf(id) { const r = regulars[id]; if (r.heard || r.met) return false; r.heard = true; return true; }
+
+// ---- what they say. Something about you or the others once each ([key, is it so, the line]), else the day's line
+const inThePapers = kind => noto.log.some(e => e.kind === kind && e.day >= dayNum - 2);
+const REGULAR_NOTICES = {
+  dee: [
+    ['ruiz', () => regulars.ruiz.met, '"You know Ruiz? Ruiz brings that patrol car here. I fix the brakes and we talk about baseball. That\'s all we talk about."'],
+    ['marlow', () => regulars.marlow.met, '"Marlow owes me a gearbox. If he says it was a loan, it was a loan of a gearbox."'],
+    ['bernie', () => bernie.met, '"Bernie? She drove the el when I was hopping the turnstiles. She always saw. She never once said."'],
+    ['owned', () => owned.cars.length > 0, '"That one with the papers, I don\'t want. I respect it. I don\'t want it."'],
+    ['paper', () => inThePapers('steal'), '"You made the paper. Page six, no picture. That\'s the best way to be in the paper."'],
+    ['taxi', () => careerOf('taxi').n >= 3, '"I hear you drive a cab as well. So people pay you to take the car. That\'s clever."'],
+    ['week', () => dayNum - regulars.dee.since >= 7, '"A week and you\'re still turning up. Most people do three cars and buy a motorcycle."'],
+  ],
+  priya: [
+    ['dee', () => regulars.dee.met, '"My cousin Dee does cars. I don\'t ask about the cars and she doesn\'t ask about my filing."'],
+    ['ruiz', () => regulars.ruiz.met, '"Officer Ruiz once spent an hour helping me find a parcel. It was under his hat. We don\'t mention it."'],
+    ['marlow', () => regulars.marlow.met, '"There\'s a man outside the bar round the corner who always asks if I\'m \'looking for something bigger\'. I\'ve got nine clients and a cat."'],
+    ['bernie', () => bernie.met, '"Bernie from the el? She used to hold the train for me. Every day for two years. I never knew her name until I sent her a card."'],
+    ['paper', () => noto.level >= 40, '"There\'s a description going round that sounds a lot like you. It also sounds a lot like my dentist."'],
+    ['courier', () => courierRecords.trips > 0, '"You did a roof run for the depot? On purpose? I just need things to go in at the front door."'],
+    ['cook', () => careerOf('serve').n > 0, '"I saw you behind a counter. You carry four plates like somebody carrying three."'],
+    ['week', () => dayNum - regulars.priya.since >= 7, '"A week. My last one lasted a day and a half, and he kept the trolley."'],
+  ],
+  marlow: [
+    ['dee', () => regulars.dee.met, '"Dee thinks I owe a gearbox. It was a misunderstanding about whose gearbox it was."'],
+    ['ruiz', () => regulars.ruiz.met, '"Ruiz and I were at school together. One of us copied the other\'s homework. We both say it was the other one."'],
+    ['bernie', () => bernie.met, '"Bernie threw me off her train in a storm once. I was nine. I\'d have thrown me off too."'],
+    ['priya', () => regulars.priya.met, '"That woman with the phone runs forty deliveries a day and never writes one down. If she ever went crooked we\'d all be out of work."'],
+    ['museum', () => inThePapers('heist'), '"The museum? That was you? With the torches and the little red lights? I only read about it. I read about it four times."'],
+    ['infamous', () => noto.level >= 60, '"You\'re getting well known. In this line that\'s not a compliment. Buy a hat."'],
+    ['house', () => owned.homes.some(h => h.kind === 'home_island'), '"An island house. That\'s where I\'d go, if I were going. I\'m not going. Where is it, exactly?"'],
+  ],
+  ruiz: [
+    ['dee', () => regulars.dee.met, '"Dee at the garage does my brakes. Good hands. Goes through a lot of cars, for somebody who doesn\'t sell any."'],
+    ['marlow', () => regulars.marlow.met, '"If a man in a long coat outside a bar tells you he has a plan, he had the same plan at school. It was about candy."'],
+    ['bernie', () => bernie.met, '"Give Bernie my best. She told me in \'09 my cap was on backwards. It had been a long parade."'],
+    ['priya', () => regulars.priya.met, '"Priya double-parks. Every day, same spot. I walk round the other side of the block. It\'s good exercise."'],
+    ['fire', () => careerOf('fire').n + careerOf('amb').n > 0, '"I heard you on the radio on that call. You sounded calm. None of us are calm. Nice touch."'],
+    ['fish', () => fishLog.caught > 0, '"Fishing\'s the thing. Nobody\'s ever rung me about a fish."'],
+    ['kiss', () => inThePapers('harass'), '"Somebody\'s going round kissing people. The description is \'confident\'. If you hear anything."'],
+    ['paper', () => noto.level >= 25, '"I read the descriptions every morning. Medium build. Seen recently. I look up, and there you are. Funny."'],
+  ],
+};
+const REGULAR_DAYS = {
+  dee: ['"Sundays people leave cars where they shouldn\'t. I love a Sunday."', '"Monday. Three tow jobs and one of them was my own car."', '"Quiet. That means either nobody\'s driving or everybody\'s driving well. It\'s not the second one."',
+    '"Vans are the ones to have. Nobody has ever looked twice at a van."', '"Somebody brought me a cab once. A CAB. It still had a man in it."', '"Friday night. Half this city\'s about to park badly."', '"Bring it in clean and I pay clean. Bring it in on three wheels and I pay for three wheels."'],
+  priya: ['"I don\'t work Sundays. This isn\'t work, it\'s only eleven things."', '"Monday\'s list is Friday\'s list with the names changed."', '"If they say \'no rush\', it was due yesterday."', '"Halfway through the week. More than halfway through the coffee."',
+    '"People will pay anything not to carry a thing up a stair."', '"Friday. Everybody remembers everything on a Friday."', '"Saturday\'s all cakes. Nobody ever needs a cake on a Tuesday."'],
+  marlow: ['"Sunday. Banks shut, safes full. It\'s almost rude."', '"I used to plan for Mondays. Nobody\'s watching a Monday."', '"It\'s never the lock. It\'s never the alarm. It\'s always the man who wants one more bag."', '"Quiet hands, slow feet. That\'s the whole trade. The rest is hats."',
+    '"The trick with a guard is that he\'s bored. You\'re the best thing that could happen to him. So don\'t."', '"Friday the casino can\'t count it fast enough."', '"If it goes wrong, walk. Running\'s how they pick you out."'],
+  ruiz: ['"Sunday shift. Two lost dogs and a wedding."', '"Monday. Somebody\'s going to report their own car stolen, and then remember."', '"You want to lose a tail? Turn off, get out of sight, and sit still. I\'m telling you that as a driving tip."', '"The glazed ones go by eight. That\'s the real crime."',
+    '"Half this job\'s walking. The other half\'s writing down where you walked."', '"Friday. I do Friday from in here, as far as I can."', '"Street racers tonight. They\'re not bad kids. They\'re just loud ones."'],
+};
+const REGULAR_HELLO = {
+  dee: '"You lost? No? Dee. I fix cars. I also buy them, if nobody\'s going to come asking. Evenings are best."',
+  priya: '"Are you busy? You don\'t look busy. Priya. I\'ve got six things to be in four places and two hands. I pay the same day."',
+  marlow: '"Nice night. Marlow. I\'m between projects. Well. I\'m between people to do them with."',
+  ruiz: '"Morning. Ruiz. This is my beat, and this is my corner of it. Don\'t mind the sugar."',
+};
+const REGULAR_AGAIN = {
+  dee: ['"Still here. Still buying."', '"You\'ve got oil on you. Good."', '"Shutter\'s open. Don\'t lean on it."'],
+  priya: ['She holds up a finger. She\'s on two calls.', '"Pick something. Any of it. Please."', '"You\'re still here! So\'s the list."'],
+  marlow: ['He looks at the street like he\'s pricing it.', '"Patience. That\'s most of it."', '"Have you got the time? I\'ve got a watch. I just like to check it against people."'],
+  ruiz: ['"Still on my break."', '"You want half? No. Good."', 'Ruiz nods at a passing car until it slows down.'],
+};
+// today's words: hello the first time, one thing a day after that. Being talked to daily is how they get to like you
+function regularTalk(id, random = Math.random) {
+  const r = regulars[id], today = r.day === dayNum; r.day = dayNum;
+  if (r.shot != null) { r.shot = null; r.warmth = 0; return id === 'ruiz' ? '"The vest took it. My feelings didn\'t have one."' : '"Continuance. The good plan. You could have just said no."'; }
+  if (!r.met) { Object.assign(r, { met: true, heard: true, warmth: 1, since: dayNum }); return REGULAR_HELLO[id]; }
+  if (today) return REGULAR_AGAIN[id][Math.floor(random() * REGULAR_AGAIN[id].length)];
+  regularWarm(id);
+  const n = REGULAR_NOTICES[id].find(([k, so]) => !r.told.includes(k) && so());
+  if (n) { r.told.push(n[0]); return n[2]; }
+  return REGULAR_DAYS[id][mod(dayNum + 1, 7)]; // (Sunday's line first)
+}
+
+// ---- Officer Ruiz: something sugary goes a long way, and once a week a friend gets the benefit of the doubt
+const RUIZ_LIKES = ['donut', 'coffee', 'latte', 'croissant', 'bagel'], RUIZ_FAVOUR_DAYS = 7;
+const ruiz = { fed: -1, favour: -99 };
+const ruizTreat = () => inv.findIndex(it => RUIZ_LIKES.includes(it.id) && (it.uses > 0 || !ITEMS[it.id].uses));
+function feedRuiz() {
+  const k = ruizTreat(); if (k < 0 || ruiz.fed === dayNum) return '';
+  const what = ITEMS[inv[k].id].name; removeInventoryAt(k); ruiz.fed = dayNum; regularWarm('ruiz', 2);
+  return regularFriend('ruiz') ? `"${what[0].toUpperCase() + what.slice(1)}. You're all right. If one of ours ever has you by the collar over something small, say my name. Once. Don't wear it out."` : `"A ${what}? This isn't a bribe, is it? It's a small one if it is."`;
+}
+// what he'll tell a friend: a shop near here with no camera, and where the cars are tonight
+function ruizTip() {
+  const dull = doors.filter(d => !d.sh.base && d.sh.kind !== SHOP_APTS && d.sh.kind !== SHOP_SHUT && d.sh.word && !/^No\./.test(d.sh.word) && !shopHasCamera(d.sh) && near(d.x, d.y, px, py) < 26);
+  if (!dull.length) return '"Every shop round here has a camera. I\'ve told them all they\'re wonderful."';
+  const d = dull[mod(dayNum * 7, dull.length)];
+  return `"The ${d.sh.word.toLowerCase()} ${directions(px, py, d.x, d.y)} never put a camera up. I've written to them twice. I'm only telling you so you'll be shocked, if anything happens."`;
+}
+// at the arrest (crime-ui.js openBusted): his name gets you off something small, once a week, if he likes you
+const ruizVouches = () => regularFriend('ruiz') && regulars.ruiz.shot == null && !wanted.killed && wanted.stars <= 2 && dayNum - ruiz.favour >= RUIZ_FAVOUR_DAYS;
+function sayRuiz() { ruiz.favour = dayNum; regulars.ruiz.warmth = Math.max(REGULAR_FRIEND, regulars.ruiz.warmth - 2); confiscateStolenGoods(); clearWanted(); }
+
+// ---- the save: nothing for anybody you've neither met nor heard of
+function regularsSave() {
+  const out = {};
+  for (const id of REGULAR_IDS) { const r = regulars[id]; if (r.met || r.heard) out[id] = { ...r, told: [...r.told] }; }
+  if (!Object.keys(out).length) return undefined;
+  return { who: out, ruiz: { ...ruiz } };
+}
+const savedInt = (v, lo, hi, or) => Number.isInteger(v) && v >= lo && v <= hi ? v : or;
+function regularsLoad(d) {
+  regularsReset(); Object.assign(ruiz, { fed: -1, favour: -99 });
+  if (!d || typeof d !== 'object') return;
+  for (const id of REGULAR_IDS) {
+    const r = d.who?.[id]; if (!r || typeof r !== 'object') continue;
+    regulars[id] = { met: r.met === true, heard: r.heard === true || r.met === true, day: savedInt(r.day, -1, dayNum, -1), warmth: savedInt(r.warmth, 0, 99, 0), since: savedInt(r.since, 0, dayNum, dayNum),
+      shot: savedInt(r.shot, 0, dayNum, null), told: (Array.isArray(r.told) ? r.told : []).filter(k => typeof k === 'string' && k.length < 20).slice(0, 40) };
+  }
+  ruiz.fed = savedInt(d.ruiz?.fed, -1, dayNum, -1); ruiz.favour = savedInt(d.ruiz?.favour, -99, dayNum, -99);
+}
+// ===== Dee's garage (regulars.js): pull up at her door in the evening in a car you stole and she'll have it off you. She
+// pays a slice of what it'd be new, less for the state it's in, and less again for the second and third of the same kind in a
+// day. Each day she also has a list: three cars somebody's asked for, by kind and colour. Those pay properly, all
+// three pays a bonus on top, and the ones driving about near you show on the minimap once you've seen the list.
+const FENCE_SHARE = .12, FENCE_AGAIN = .72, FENCE_WANTED = 2.4, FENCE_BONUS = 300, FENCE_MIN = 20, FENCE_FRIEND = 1.15, FENCE_KEEPER = 10; // (FENCE_KEEPER: cars before she lets you have the one she kept)
+const FENCE_TYPES = ['hatch', 'car', 'suv', 'pickup', 'van'], FENCE_COLS = [RED, BLUE, WHITE, GREEN, GRAY];
+const FENCE_NAMES = { hatch: 'hatchback', car: 'sedan', suv: 'SUV', pickup: 'pickup', van: 'van', sports: 'sports car' };
+const fence = { day: -1, sold: {}, got: [], seen: false, total: 0, paid: 0, kept: false };
+const fenceDay = () => { if (fence.day !== dayNum) Object.assign(fence, { day: dayNum, sold: {}, got: [], seen: false }); };
+// today's list: [{ type, body }], three different kinds
+function fenceOrders() {
+  const types = [...FENCE_TYPES], out = [];
+  for (let k = 0; k < 3; k++) { const t = types.splice(Math.floor(hash(dayNum * 7 + k, 21, 6131) * types.length), 1)[0]; out.push({ type: t, body: FENCE_COLS[Math.floor(hash(dayNum * 7 + k, 22, 6131) * FENCE_COLS.length)] }); }
+  return out;
+}
+const carKindOf = c => c.type || 'car';
+const fenceOrderFor = c => fence.day === dayNum && fence.got.length === 3 ? -1 : fenceOrders().findIndex((o, k) => o.type === carKindOf(c) && o.body === c.body && !(fence.day === dayNum && fence.got.includes(k)));
+function fencePrice(c) {
+  const m = carModelOf(c); if (!m) return 0;
+  const sold = fence.day === dayNum ? fence.sold[carKindOf(c)] || 0 : 0, order = fenceOrderFor(c) >= 0;
+  const p = ITEMS[m].price * FENCE_SHARE * (1 - .65 * clamp(c.dmg || 0, 0, 1)) * (regularFriend('dee') ? FENCE_FRIEND : 1) * (order ? FENCE_WANTED : FENCE_AGAIN ** sold);
+  return Math.max(FENCE_MIN, Math.round(p / 5) * 5);
+}
+const deeDoor = () => { const s = regularSpot('dee'); return s && mode === 'drive' && me && Math.abs(me.v) <= .3 && near(s.door.x, s.door.y, me.x, me.y) < .9 ? s : null; };
+const deeHere = () => !!deeDoor() && regularOut('dee');
+// why not, or '' to go ahead
+const fenceRefusal = c => wanted.stars ? '"Lose THEM first. Then come back."' : c.owned ? '"That one\'s got papers. I don\'t want papers."' : c.body === TAXI ? '"A cab? Everybody in this city\'s looking for a cab."' : c.kind !== 'car' ? '"I\'m not touching that. I can hear it."'
+  : c.towTruck || c.towCall || c.errand || c.getaway ? '"That\'s somebody\'s work. Go and do it."' : !registrable(c) ? '"That\'s not a car any more. That\'s a story."' : '';
+// the shutter: in it goes, out you come. (stepSleep hands it over: a second or two in a fade)
+function startFence() {
+  const c = me, no = !c ? 'No car.' : fenceRefusal(c); if (no) return no;
+  c.v = 0; sleep = { t: 0, fence: true, car: c }; return '';
+}
+function stepFence(dt) {
+  sleep.t += dt;
+  fade = sleep.t < .7 ? sleep.t / .7 : sleep.t < 1.3 ? 1 : clamp(1 - (sleep.t - 1.3) / .8, 0, 1);
+  if (sleep.t >= .7 && !sleep.done) { sleep.done = true; sleep.say = sellToDee(sleep.car); if (actx) { burst(actx.currentTime, .5, [filt('lowpass', 500)], .2); } }
+  if (sleep.t > 1.5 && !sleep.said) { sleep.said = true; say(sleep.say, 6); }
+  if (sleep.t > 2.1) { sleep = null; fade = 0; }
+}
+function sellToDee(c) { // -> what she says
+  fenceDay();
+  const price = fencePrice(c), order = fenceOrderFor(c), kind = carKindOf(c), s = regularSpot('dee');
+  if (me === c) { [px, py] = exitSpot(c); me = null; mode = 'walk'; a = Math.atan2(rel(s.y - py), rel(s.x - px)); }
+  const k = cars.indexOf(c); if (k >= 0) cars.splice(k, 1);
+  const p = randomLane(); if (p) addCar({ ...p, body: pick(BODIES), type: pick(FENCE_TYPES) }); // (somebody else is out driving, somewhere: the streets never run dry)
+  fence.sold[kind] = (fence.sold[kind] || 0) + 1; fence.total++; let paid = price, line = '';
+  Object.assign(regulars.dee, { met: true, heard: true }); regularWarm('dee');
+  if (order >= 0) { fence.got.push(order); line = `"The ${garageCol(c.body)} ${FENCE_NAMES[kind]}! That's off the list." ${fmt$(price)}.`; if (fence.got.length === 3) { paid += FENCE_BONUS; line += ` All three, so there's another ${fmt$(FENCE_BONUS)} in the envelope.`; } }
+  else line = `${pick(['"It never came here."', '"By midnight it\'s four other cars."', '"Nice. Leave the keys. Well. Leave the wires."'])} ${fmt$(price)}.`;
+  earn(paid); fence.paid += paid;
+  if (fence.total >= FENCE_KEEPER && !fence.kept && owned.cars.length < 12) { fence.kept = true; line += ' ' + deeKeeper(s); }
+  saveGame(); return line;
+}
+// after ten cars: the one she kept back, papers and all
+function deeKeeper(s) {
+  const l = laneNear(s.x, s.y); spawnOwnedCar('car_sports', l.x, l.y, l.hx, l.hy);
+  return `"And the red one out front? I kept that one back. It's yours, papers and all." ${giveCarKeys('car_sports')}`;
+}
+const fenceList = () => fenceOrders().map((o, k) => `${fence.day === dayNum && fence.got.includes(k) ? '[done] ' : ''}a ${garageCol(o.body)} ${FENCE_NAMES[o.type]}`).join(', ');
+// cars on her list, near enough to see on the minimap (hud.js), once you've seen the list
+function fenceMarks(mark) {
+  if (!fence.seen || fence.day !== dayNum || fence.got.length === 3) return;
+  const want = fenceOrders().filter((o, k) => !fence.got.includes(k));
+  for (const c of cars) if (c.kind === 'car' && !c.owned && !c.remote && !c.errand && !c.getaway && want.some(o => o.type === carKindOf(c) && o.body === c.body)) mark(c.x, c.y, '$', fract(T * 1.5) < .6 ? '#ffd34d' : '#a07a10');
+}
+const fenceSave = () => fence.total || fence.seen ? { ...fence, sold: { ...fence.sold }, got: [...fence.got] } : undefined;
+function fenceLoad(d) {
+  Object.assign(fence, { day: -1, sold: {}, got: [], seen: false, total: 0, paid: 0, kept: false }); if (!d || typeof d !== 'object') return;
+  Object.assign(fence, { day: savedInt(d.day, -1, dayNum, -1), seen: d.seen === true, total: savedInt(d.total, 0, 1e6, 0), paid: Number.isFinite(d.paid) ? Math.max(0, d.paid) : 0, kept: d.kept === true,
+    got: [...new Set((Array.isArray(d.got) ? d.got : []).filter(k => k === 0 || k === 1 || k === 2))] });
+  for (const t of [...FENCE_TYPES, 'sports']) if (Number.isInteger(d.sold?.[t]) && d.sold[t] > 0) fence.sold[t] = Math.min(d.sold[t], 99);
+}
+// ===== Priya's errands (regulars.js): three a day, whichever way you like to get about. She hands you the thing there
+// and then. A fragile one mustn't be thrown around; a rush has a clock on it; a round is three doors; and sometimes it's
+// a car that wants to be somewhere else, preferably with all its corners. No waiting about: it pays when it's handed over.
+const ODD_KINDS = {
+  fragile: { name: 'Fragile', things: ['a cake with four tiers', 'a fish tank (occupied)', 'somebody\'s grandmother\'s vase', 'a chandelier, in one piece', 'a box marked THIS WAY UP, twice'] },
+  rush: { name: 'Rush', things: ['a passport', 'the wedding rings', 'a violin, for a concert that has started', 'house keys', 'a speech, for the person giving it'] },
+  round: { name: 'Three doors', things: ['three lunches', 'invitations', 'dry cleaning', 'three identical lamps'] },
+  move: { name: 'Move a car', things: ['their car home', 'a car to its new owner', 'a car back from a party', 'a car out of a no-parking zone'] },
+};
+const ODD_PAY = { fragile: [32, 1.35], rush: [36, 1.5], round: [40, 1.15], move: [42, 1.3] }; // dollars: to start with, and a cell of the way
+const ODD_FIRM = 8, ODD_SHARE = 40, ODD_SHARE_DAYS = 5; // (after this many errands she makes it a firm, and you've a share of it: this much a day, up to so many days)
+const oddDay = { day: -1, done: [], share: null };
+let odd = null; // the one you're on: { kind, thing, stops: [{x,y,name}], i, pay, t, limit, care, v0, car }
+const oddHash = (k, s) => hash(dayNum * 13 + k, s, 5519);
+const oddName = d => `${/^No\./.test(d.sh.word) ? d.sh.word : 'the ' + d.sh.word.toLowerCase()} on ${streetBy(d.x, d.y)}`;
+let oddDoorsMemo = null;
+function oddDoors() { // doors a parcel could go to: homes and shops with a way in, a sensible way off
+  const s = regularSpot('priya'); if (!s) return [];
+  return oddDoorsMemo ||= doors.filter(d => !d.sh.base && d.sh.kind !== SHOP_SHUT && !d.sh.islandCabin && !d.sh.stadium && (q => q > 12 && q < 62)(near(d.x, d.y, s.x, s.y)));
+}
+// today's three: always the same three, however often you ask
+function oddOffers() {
+  if (oddDay.day !== dayNum) Object.assign(oddDay, { day: dayNum, done: [] });
+  const s = regularSpot('priya'), list = oddDoors(); if (!s || list.length < 12) return [];
+  const kinds = Object.keys(ODD_KINDS), skip = Math.floor(oddHash(0, 1) * kinds.length); kinds.splice(skip, 1);
+  return kinds.map((kind, k) => {
+    const at = n => list[Math.floor(oddHash(k * 5 + n, 2) * list.length)], n = kind === 'round' ? 3 : 1, stops = [];
+    for (let j = 0; j < n; j++) { const f = at(0), close = j ? list.filter(d => (q => q > 6 && q < 26)(near(d.x, d.y, f.x, f.y)) && !stops.some(q => near(q.x, q.y, d.x, d.y) < 5)) : null, d = close?.length ? close[Math.floor(oddHash(k * 5 + j, 2) * close.length)] : at(j); stops.push({ x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), name: oddName(d) }); }
+    if (n > 1) stops.sort((p, q) => near(p.x, p.y, s.x, s.y) - near(q.x, q.y, s.x, s.y));
+    let way = 0, x = s.x, y = s.y; for (const q of stops) { way += Math.abs(rel(q.x - x)) + Math.abs(rel(q.y - y)); x = q.x; y = q.y; }
+    const [base, per] = ODD_PAY[kind], things = ODD_KINDS[kind].things;
+    return { k, kind, thing: things[Math.floor(oddHash(k, 3) * things.length)], stops, way, pay: Math.round((base + per * way) / 5) * 5, limit: kind === 'rush' ? Math.round((40 + way / .95) / 5) * 5 : 0, done: !!oddDay.done[k] };
+  });
+}
+function startOdd(k) {
+  const o = oddOffers()[k]; if (!o || o.done || odd) return false;
+  odd = { ...o, i: 0, t: 0, care: 1, v0: 0, car: null };
+  if (o.kind === 'move') {
+    const s = regularSpot('priya'), types = ['hatch', 'car', 'suv', 'van'], l = laneNear(s.x, s.y);
+    const c = addCar({ x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: pick(BODIES.filter(b => b !== TAXI)), type: types[Math.floor(oddHash(k, 4) * types.length)], errand: true, mine: true });
+    parkCar(c); odd.car = c;
+  }
+  oddPin(); return true;
+}
+// the stop you're on the way to: a pin of its own on the map, unless you've put one there yourself
+function oddPin() {
+  if (mapWaypoint && mapWaypoint.id !== 'odd') return;
+  const q = oddTarget(); mapWaypoint = q ? { id: 'odd', name: q.what, x: q.x, y: q.y } : null; MAP_NAV.path = null; MAP_NAV.routeFrom = null; MAP_NAV.next = 0;
+}
+function oddTarget() {
+  if (!odd) return null;
+  if (odd.kind === 'move' && odd.car !== me) return { x: odd.car.x, y: odd.car.y, what: 'The car to move' };
+  const q = odd.stops[odd.i]; return { x: q.x, y: q.y, what: q.name[0].toUpperCase() + q.name.slice(1) };
+}
+const oddCondition = k => k > .95 ? 'perfect' : k > .7 ? 'a bit shaken' : k > .35 ? 'not what it was' : 'in pieces';
+function oddText() {
+  if (!odd) return '';
+  const q = odd.stops[odd.i], left = odd.limit ? Math.ceil(odd.limit - odd.t) : 0, to = odd.kind === 'move' && odd.car !== me ? 'get in: it\'s marked' : `to ${q.name}`;
+  return `ERRAND: ${odd.thing} ${to}${odd.stops.length > 1 ? ` (${odd.i + 1} of ${odd.stops.length})` : ''}${odd.limit ? left > 0 ? ` | ${left}s` : ' | late' : odd.kind === 'fragile' ? ` | ${oddCondition(odd.care)}` : odd.kind === 'move' ? ` | ${oddCondition(1 - (odd.car.dmg || 0))}` : ''}`;
+}
+function endOdd(line, paid = 0) {
+  const o = odd; odd = null; if (o.car) { delete o.car.errand; o.car.mine = o.car === me; if (o.car !== me) o.car.parked = true; }
+  oddPin();
+  if (paid > 0) { oddDay.done[o.k] = true; earn(paid); const c = careerPaid('odd', paid); regularWarm('priya'); if (careerOf('odd').n === ODD_FIRM && oddDay.share == null) oddDay.share = dayNum; line += ` ${fmt$(paid)}${c.note}.`; }
+  say(line, 5); saveGame();
+}
+// arrested, or knocked out: whatever it was doesn't get there
+function failOdd() { if (!odd) return false; oddDay.done[odd.k] = true; const o = odd; odd = null; if (o.car) { delete o.car.errand; o.car.mine = false; } oddPin(); return true; }
+function stepOdd(dt) {
+  if (!odd || dream) return;
+  const o = odd; o.t += dt;
+  const was = o.limit && o.t - dt <= o.limit && o.t > o.limit; if (was) say('That\'s the time gone. They\'ll still take it, for less.', 4);
+  if (mode === 'drive' && me) { // a jolt: how much speed went, all at once
+    const v = Math.abs(me.v), lost = o.v0 - v; o.v0 = v;
+    if (o.kind === 'fragile' && lost > .35 && lost / Math.max(dt, 1e-3) > 6) { o.care = Math.max(0, o.care - lost * .35); say(o.care > .35 ? 'Something in the box shifts.' : 'Something in the box is now several things.', 3); }
+  } else o.v0 = 0;
+  if (o.kind === 'fragile' && body.down && !o.fell) { o.fell = true; o.care = Math.max(0, o.care - .4); } else if (!body.down) o.fell = false;
+  if (o.kind === 'move') {
+    if (!cars.includes(o.car) || o.car.wrecked) return endOdd('"The car... no. No, I\'ll tell them. You\'ve done enough." No pay.');
+    if ((me === o.car) !== !!o.in) { o.in = me === o.car; oddPin(); }
+  }
+  const q = o.stops[o.i], d = near(px, py, q.x, q.y), there = o.kind === 'move' ? me === o.car && d < 1.6 && Math.abs(me.v) < STOP_V : mode === 'walk' && d < .3 && body.z < .1 || mode === 'drive' && d < .75 && Math.abs(me.v) < STOP_V;
+  if (!there) return;
+  if (o.i < o.stops.length - 1) { o.i++; oddPin(); if (actx) sfxUse('click'); return say(pick(['"Oh, lovely." One down.', 'The door opens, a hand takes it, the door shuts.', '"Is it still warm? It\'s still warm!"']), 3); }
+  const care = o.kind === 'move' ? 1 - (o.car.dmg || 0) : o.care, late = o.limit && o.t > o.limit, paid = Math.max(5, Math.round(o.pay * (o.kind === 'fragile' || o.kind === 'move' ? clamp(.25 + care * .75, .25, 1) : late ? .5 : 1)));
+  if (o.kind === 'move') { const c = me; [px, py] = exitSpot(c); me = null; mode = 'walk'; c.player = false; c.v = 0; parkCar(c); }
+  endOdd(late ? '"I\'d nearly given up on you."' : o.kind === 'fragile' ? care > .95 ? '"Not a scratch! How?"' : `They open it. It's ${oddCondition(care)}.` : o.kind === 'move' ? care > .95 ? 'You hand over the keys. Not a mark on it.' : `You hand over the keys. It's ${oddCondition(care)}.` : '"You\'re a lifesaver. Tell Priya she\'s one too."', paid);
+}
+// your share of the firm, since you last asked for it
+const oddShareDue = () => oddDay.share == null ? 0 : clamp(dayNum - oddDay.share, 0, ODD_SHARE_DAYS) * ODD_SHARE;
+function takeOddShare() { const n = oddShareDue(); if (n) { oddDay.share = dayNum; earn(n); } return n; }
+const oddSave = () => oddDay.day >= 0 || oddDay.share != null ? { day: oddDay.day, done: oddDay.done.map(Boolean), share: oddDay.share } : undefined; // (the errand under way isn't kept: she'll have given it to somebody)
+function oddLoad(d) {
+  odd = null; Object.assign(oddDay, { day: -1, done: [], share: null }); if (!d || typeof d !== 'object') return;
+  oddDay.day = savedInt(d.day, -1, dayNum, -1); oddDay.done = (Array.isArray(d.done) ? d.done : []).slice(0, 3).map(Boolean); oddDay.share = savedInt(d.share, 0, dayNum, null);
+}
+// ===== Marlow's jobs (regulars.js): a heist you talk over first, then do, then get away with. He names a place; you
+// buy as much help as you like (or none); then after dark you let yourself in with his key and it's a question of nerve.
+// Everything you take makes a noise and the noise only dies down while you're still. Somebody walks past with a torch now and
+// then, and moving or working while they do is the loudest thing of all. Fill the meter and the alarm goes. You can carry
+// so much, and you can stop whenever you like: it isn't yours until it's at the drop, with nobody behind you.
+// (Breaking in on your own, and the museum and the Grand Hotel, are as they were: crime-ui.js, museum.js, grand-hotel.js.)
+const SCORES = [
+  { id: 'jeweler', word: 'JEWELER', title: 'The jeweler', from: 21, to: 5, cap: 5, news: 'burglary', pitch: '"A jeweler. Four cases and a safe, and a lock my nephew could open. We\'ll start there."',
+    spots: [['the watches', 1.9, 3.9, 1.2, 180, 13, 3, 2], ['the front counter', 5, 2.1, 1.2, 160, 12, 3, 2], ['the bracelets', 8.2, 4.3, 1.2, 200, 14, 3, 2], ['the safe in the back', 11, 2.5, 1, 500, 25, 5, 2]] },
+  { id: 'bank', word: 'BANK', title: 'The bank', from: 21, to: 5, cap: 5, news: 'bankjob', pitch: '"A bank. I know. But this one\'s vault was fitted by a man I play cards with, and he plays cards badly."',
+    spots: [['the left-hand till', 4, 2.4, 1.25, 230, 10, 2.5, 1], ['the middle till', 7, 2.4, 1.25, 230, 10, 2.5, 1], ['the right-hand till', 10, 2.4, 1.25, 230, 10, 2.5, 1], ['the manager\'s desk', 2.4, 6.2, .95, 160, 6, 2, 1], ['the vault', 12.4, 4.5, 1.3, 1100, 25, 5, 4]] },
+  { id: 'casino', word: 'CASINO', title: 'The casino', from: 2, to: 5, cap: 6, news: 'bankjob', pitch: '"The casino. They shut at two and count till three, and then for two hours it\'s one man and a sandwich. I\'ve been thinking about that sandwich for eleven years."',
+    spots: [['the cashier\'s cage', 11, 2.2, 1.3, 1800, 26, 5, 4], ['the big table', 10.7, 9.2, 1.1, 420, 9, 2.5, 1], ['a chip float', 7.1, 6.6, 1.1, 300, 8, 2.5, 1], ['the other float', 16.7, 6.6, 1.1, 300, 8, 2.5, 1], ['a slot machine', 1.6, 7.2, 1.3, 280, 20, 4, 1], ['the slot by the door', 1.6, 12.4, 1.3, 280, 20, 4, 1]] },
+];
+const SCORE_HELP = {
+  plan: { name: 'The inside word', cost: [60, 150, 250], note: 'what each thing is worth, and more warning of the guard' },
+  camera: { name: 'Somebody to see to the camera', cost: [120, 350, 400], note: 'if it goes wrong, nobody knows it was you' },
+  felt: { name: 'Felt soles and a quiet drill', cost: [70, 140, 200], note: 'everything makes less noise' },
+  bag: { name: 'A bigger bag', cost: [60, 120, 180], note: 'two more things out of the door' },
+  car: { name: 'A fast car at the door', cost: [90, 150, 150], note: 'with the engine warm' },
+};
+const SCORE_CUT = .3, SCORE_CLEAN = .15, SCORE_CLOCK = 170, SCORE_REST = 2; // (his share; extra for no alarm; seconds until the night man's back; days before the next one)
+const SCORE_NOISE = { walk: 1.6, run: 8, still: 3.6, lit: 34, felt: .68, max: 100 };
+const score = { done: 0, day: -99, took: 0, plan: null }; // plan: { k, door, help: {} }: the one that's on
+let heist = null; // under way: { S, plan, stage: 'in' | 'away', haul, bag, cap, noise, spots, t, work, sweep, lit, alarm, drop }
+const scoreDoorOf = plan => doors[plan.door];
+// which one he's got in mind. Once you've done all three they come round again, for less
+function scoreOffer() {
+  if (score.plan) return score.plan; if (dayNum - score.day < SCORE_REST) return null;
+  const k = score.done < SCORES.length ? score.done : Math.floor(hash(dayNum, 31, 7717) * SCORES.length), S = SCORES[k], s = regularSpot('marlow');
+  const list = doors.map((d, i) => [d, i]).filter(([d]) => d.sh.word === S.word).sort(([p], [q]) => near(p.x, p.y, s.x, s.y) - near(q.x, q.y, s.x, s.y)); if (!list.length) return null;
+  return { k, door: list[score.done < SCORES.length ? 0 : Math.floor(hash(dayNum, 32, 7717) * Math.min(5, list.length))][1], help: {} };
+}
+function takeScore() { const p = scoreOffer(); if (!p || score.plan) return false; score.plan = p; scorePin(); return true; }
+function buyScoreHelp(id) {
+  const p = score.plan, h = SCORE_HELP[id]; if (!p || !h || p.help[id] || heist) return false;
+  const cost = h.cost[p.k]; if (!pay(cost)) return false;
+  p.help[id] = true; return true;
+}
+function scorePin() {
+  if (mapWaypoint && mapWaypoint.id !== 'score') return;
+  const q = scoreTarget(); mapWaypoint = q ? { id: 'score', name: q.what, x: q.x, y: q.y } : null; MAP_NAV.path = null; MAP_NAV.routeFrom = null; MAP_NAV.next = 0;
+}
+function scoreTarget() {
+  if (heist?.stage === 'away') return { x: heist.drop.x, y: heist.drop.y, what: 'The drop' };
+  if (!score.plan || heist) return null;
+  const d = scoreDoorOf(score.plan); return { x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), what: `${SCORES[score.plan.k].title} (Marlow's job)` };
+}
+const scoreHour = S => S.from < S.to ? tod >= S.from && tod < S.to : tod >= S.from || tod < S.to;
+// at the door of the place, on foot: the plan's door, or null
+function scoreDoorNear() { if (mode !== 'walk' || !score.plan || heist) return null; const d = scoreDoorOf(score.plan); return near(d.x, d.y, px, py) < .3 && lookHit && lookHit.d < .4 && SHOP[idx(lookHit.mx, lookHit.my)] === d.sh ? d : null; }
+function scoreDoorPrompt() {
+  const d = scoreDoorNear(); if (!d) return '';
+  const S = SCORES[score.plan.k]; return wanted.stars ? 'Not with the police about.' : scoreHour(S) && !openAt(d.sh, tod) ? 'E: in, with Marlow\'s key' : `Marlow's job: come back after ${clock12(S.from)}`;
+}
+function startScore() {
+  const d = scoreDoorNear(); if (!d) return false;
+  const p = score.plan, S = SCORES[p.k]; if (wanted.stars || !scoreHour(S) || openAt(d.sh, tod)) return say(scoreDoorPrompt(), 3), true;
+  const ret = [worldCoord(d.x - d.nx), worldCoord(d.y - d.ny), Math.atan2(d.ny, d.nx)], cell = [Math.floor(worldCoord(d.x + d.nx)), Math.floor(worldCoord(d.y + d.ny))];
+  if (p.help.car) { const l = laneNear(...ret), c = addCar({ x: l.x, y: l.y, hx: l.hx, hy: l.hy, body: GRAY, type: 'sports', getaway: true, mine: true }); parkCar(c); p.car = c; }
+  enterRoom(ROOM_FOR[S.word], { ...d.sh, cell, district: districtAt(...cell), ret, line: '', burgled: true, camera: !p.help.camera, light: .3, loot: 9, score: true }, [0, 0, -Math.PI / 2]);
+  px = room.W / 2; py = room.H - 1.6; room.props = room.props.filter(q => !q.fig || q.still && !q.cutout);
+  heist = { S, plan: p, stage: 'in', haul: 0, bag: 0, cap: S.cap + (p.help.bag ? 2 : 0), noise: 0, t: 0, work: null, next: 11, lit: 0, warn: 0, alarm: false, x: px, y: py,
+    spots: S.spots.map(([name, x, y, z, val, noise, secs, n]) => ({ name, x, y, z, val, noise, secs, n, of: n })) };
+  if (mapWaypoint?.id === 'score') scorePin();
+  say(`The key turns. It's dark, and it's all still here. Out before the night man's back: ${Math.round(SCORE_CLOCK / 60 * 2) / 2} minutes or so.`, 5); return true;
+}
+const scoreIn = () => mode === 'room' && heist?.stage === 'in' && room.score;
+const scoreSpot = () => { let best = null, bd = 1.25; for (const s of heist.spots) { const d = Math.hypot(s.x - px, s.y - py); if (s.n && d < bd) { bd = d; best = s; } } return best; };
+function scorePrompt() { // (crime-ui.js crimePrompt: instead of the usual burglar's)
+  const h = heist, s = scoreSpot(), due = h.alarm && policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : h.alarm ? 'ALARM! Get out!   ' : '';
+  if (h.work) return due + `Working on ${h.work.s.name}...   E: stop`;
+  return due + (s ? h.bag >= h.cap ? 'The bag\'s full.   ' : `E: ${s.name}${h.plan.help.plan ? ` (${fmt$(s.val).replace('.00', '')})` : ''}   ` : '') + (nearExit() ? 'E: out, with what you\'ve got' : s ? '' : 'Quietly.');
+}
+function scoreUse() { // E in there. -> true if it was ours
+  if (!scoreIn()) return false;
+  const h = heist, s = scoreSpot();
+  if (h.work) { h.work = null; return true; }
+  if (nearExit() && !(s && Math.hypot(s.x - px, s.y - py) < .7)) { leaveRoom(); return true; } // (stepScore sees you're out)
+  if (!s) return true;
+  if (h.bag >= h.cap) { say('It won\'t go in. The bag\'s full.', 2); return true; }
+  h.work = { s, t: 0, x: px, y: py }; return true;
+}
+function scoreAlarm(why) {
+  const h = heist; if (h.alarm) return; h.alarm = true; h.noise = SCORE_NOISE.max; raiseAlarm(h.S.news === 'bankjob');
+  say(why + ' ALARM. Take what you\'ve got and go.', 4);
+}
+function stepScoreIn(dt) {
+  const h = heist, felt = h.plan.help.felt ? SCORE_NOISE.felt : 1; h.t += dt;
+  const v = Math.hypot(px - h.x, py - h.y) / Math.max(dt, 1e-3), moving = v > .15; h.x = px; h.y = py;
+  if (h.work && (Math.hypot(px - h.work.x, py - h.work.y) > .35)) h.work = null;
+  // the guard going by: footsteps, then the light
+  h.next -= dt;
+  if (!h.lit && !h.warn && h.next <= 0) { h.warn = h.plan.help.plan ? 3 : 1.9; say('Footsteps outside...', h.warn); if (actx) for (let k = 0; k < 4; k++) burst(actx.currentTime + k * .42, .05, [filt('lowpass', 320)], .16); }
+  else if (h.warn) { if ((h.warn -= dt) <= 0) { h.warn = 0; h.lit = 2.6; h.heard = false; } }
+  else if (h.lit) {
+    if ((moving || h.work) && !h.heard && h.lit < 2.3) { h.heard = true; h.noise += SCORE_NOISE.lit * felt; say(h.noise >= SCORE_NOISE.max ? 'The light swings back.' : 'The light stops. Then it moves on.', 2); h.work = null; }
+    if ((h.lit -= dt) <= 0) { h.lit = 0; h.next = 12 + hash(Math.floor(h.t), 5, 919) * 12; }
+  }
+  if (h.alarm) h.noise = SCORE_NOISE.max;
+  else {
+    if (h.work) h.noise += h.work.s.noise / h.work.s.secs * felt * dt; else if (moving && body.crouch < .5) h.noise += (v > 2.05 ? SCORE_NOISE.run : SCORE_NOISE.walk) * (1 + h.bag * .08) * felt * dt; else if (!moving) h.noise = Math.max(0, h.noise - SCORE_NOISE.still * dt);
+    if (h.noise >= SCORE_NOISE.max) scoreAlarm('Something, somewhere, was loud enough.');
+    else if (h.t > SCORE_CLOCK) scoreAlarm('A key in the front door. "...hello?"');
+  }
+  if (h.work && (h.work.t += dt) >= h.work.s.secs) {
+    const s = h.work.s; h.work = null; s.n--; h.bag++; h.haul += s.val; if (actx) sfxUse('click');
+    say(`${s.name[0].toUpperCase() + s.name.slice(1)}: ${fmt$(s.val)}.${s.n ? ' There\'s more.' : ' That\'s the last of it.'}${h.bag >= h.cap ? ' The bag\'s full.' : ''}`, 2.5);
+  }
+}
+function scoreDrop(x, y) {
+  const list = doors.filter(d => d.sh.word === 'STORAGE' && (q => q > 16 && q < 60)(near(d.x, d.y, x, y))), d = (list.length ? list : doors.filter(d => d.sh.word === 'STORAGE')).sort((p, q) => Math.abs(near(p.x, p.y, x, y) - 28) - Math.abs(near(q.x, q.y, x, y) - 28))[0];
+  return { x: worldCoord(d.x - d.nx), y: worldCoord(d.y - d.ny), name: `the storage unit on ${streetBy(d.x, d.y)}` };
+}
+function stepScores(dt) {
+  if (!heist || dream) return;
+  const h = heist;
+  if (h.stage === 'in') {
+    if (scoreIn()) return stepScoreIn(dt);
+    if (mode !== 'walk') return; // (still on the way out)
+    if (!h.haul) { heist = null; scorePin(); if (h.plan.car) { h.plan.car.getaway = false; h.plan.car.mine = false; h.plan.car = null; } if (h.alarm) { score.plan = null; score.day = dayNum; scorePin(); } return say(h.alarm ? 'Out, with nothing. Marlow will have heard.' : 'Out, with nothing. It\'ll keep.', 4); }
+    h.stage = 'away'; h.drop = scoreDrop(px, py); h.v0 = 0; scorePin(); score.plan = null; score.day = dayNum;
+    newsEvent(h.S.news, px, py, { anon: true });
+    return say(`${fmt$(h.haul)} in the bag. ${h.alarm ? 'Lose them, then get it' : 'Nobody\'s noticed. Get it'} to ${h.drop.name}.`, 6);
+  }
+  if (mode === 'drive' && me) { const v = Math.abs(me.v), lost = h.v0 - v; h.v0 = v;
+    if (lost > .5 && lost / Math.max(dt, 1e-3) > 8) { const n = Math.min(h.haul, Math.round(h.haul * clamp(lost * .035, .02, .08) / 5) * 5); if (n) { h.haul -= n; say(`The bag splits. ${fmt$(n)} goes out of the window.`, 3); } } } else h.v0 = 0;
+  const d = near(px, py, h.drop.x, h.drop.y);
+  if (!(mode === 'walk' && d < .35 || mode === 'drive' && d < .8 && Math.abs(me.v) < STOP_V)) return;
+  if (wanted.stars) { if (T - (h.told ?? -9) > 6) { h.told = T; say('Not with them behind you. Lose them first.', 3); } return; }
+  const clean = h.alarm ? 0 : Math.round(h.haul * SCORE_CLEAN), mine = Math.round((h.haul + clean) * (1 - SCORE_CUT) / 5) * 5, first = score.done < SCORES.length; heist = null; scorePin();
+  earn(mine); score.done++; score.took += mine; regularWarm('marlow', 2); noto.level = clamp(noto.level + (h.alarm ? 6 : 1), 0, 100);
+  if (h.plan.car) { h.plan.car.getaway = false; if (h.plan.car !== me) h.plan.car.mine = false; }
+  say(`${clean ? 'Not a sound, all night: that\'s worth extra. ' : ''}After Marlow's share, ${fmt$(mine)} is yours.${first && score.done === SCORES.length ? ' There\'s a note in the unit: "THAT WAS THE ONE. I\'M DONE. - M." Underneath: "COME BY THURSDAY."' : ''}`, 8); saveGame();
+}
+// arrested, or out cold: the bag's gone, and that's that job
+function failScore() { if (!heist) return false; const c = heist.plan.car; if (c) { c.getaway = false; c.mine = c === me; } const had = heist.haul > 0; heist = null; score.plan = null; score.day = dayNum; scorePin(); return had; }
+function marlowText() {
+  if (!heist) return score.plan ? `MARLOW'S JOB: ${SCORES[score.plan.k].title.toLowerCase()}, after ${clock12(SCORES[score.plan.k].from)}` : '';
+  return heist.stage === 'away' ? `MARLOW'S JOB: ${fmt$(heist.haul)} to ${heist.drop.name}${wanted.stars ? ' | lose them first' : ''}` : '';
+}
+// ---- the screen: the noise, the bag and the clock, over the room; a mark over whatever's still there to take
+function scoreOverlay() {
+  if (!scoreIn() || panelOpen()) return;
+  const h = heist, fs = clamp(Math.round(cv.height / 42), 13, 26), n = 24, q = clamp(h.noise / SCORE_NOISE.max, 0, 1), left = Math.max(0, SCORE_CLOCK - h.t);
+  if (h.lit) scoreTorch(1 - h.lit / 2.6);
+  g.save(); g.textBaseline = 'top'; g.font = `bold ${fs}px monospace`;
+  for (const s of h.spots) {
+    if (!s.n) continue; const at = netProject(s.x - px, s.y - py, s.z + .12); if (!at) continue;
+    const near_ = Math.hypot(s.x - px, s.y - py) < 1.25, f = clamp(projY * .1 / at.depth * FS, 11, 34) * (near_ ? 1.15 : 1), text = '$'.repeat(s.n);
+    g.font = `bold ${Math.round(f)}px monospace`; const w = g.measureText(text).width, x = at.c * cw - w / 2, y = smoothRow(at.c, at.r) * FS - f + Math.sin(T * 3 + s.x) * f * .08;
+    g.fillStyle = '#000'; g.fillText(text, x + 1.5, y + 1.5); g.fillStyle = near_ ? '#ffe36b' : '#b0913a'; g.fillText(text, x, y);
+  }
+  g.font = `bold ${fs}px monospace`;
+  const k = Math.round(q * n), top = `NOISE [${'#'.repeat(k)}${'.'.repeat(n - k)}]`, low = `BAG ${h.bag}/${h.cap}   ${fmt$(h.haul)}   ${h.alarm ? 'ALARM' : `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`}`, w = Math.max(g.measureText(top).width, g.measureText(low).width), x = (cv.width - w) / 2, y = Math.max(hudBottom, wantedBottom || 0) + FS * 4; // (under whatever's being said)
+  g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(x - 10, y - 6, w + 20, fs * 2.7);
+  g.fillStyle = h.alarm ? (fract(T * 4) < .5 ? '#f44' : '#fff') : q > .75 ? '#f76' : q > .45 ? '#fc6' : '#9d9'; g.fillText(top, x, y); g.fillStyle = '#ddd'; g.fillText(low, x, y + fs * 1.3);
+  if (h.work) { const m = Math.round(clamp(h.work.t / h.work.s.secs, 0, 1) * 16), t = `[${'='.repeat(m)}${' '.repeat(16 - m)}]`, tw = g.measureText(t).width; g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(cv.width / 2 - tw / 2 - 6, cv.height * .58 - 4, tw + 12, fs + 8); g.fillStyle = '#ffe36b'; g.fillText(t, cv.width / 2 - tw / 2, cv.height * .58); }
+  if (h.warn || h.lit) { const t = h.lit ? 'KEEP STILL' : 'footsteps...', tw = g.measureText(t).width; g.fillStyle = 'rgba(0,0,0,.62)'; g.fillRect(cv.width / 2 - tw / 2 - 8, y + fs * 3.1, tw + 16, fs + 8); g.fillStyle = h.lit ? '#fff' : '#fc6'; g.fillText(t, cv.width / 2 - tw / 2, y + fs * 3.1 + 4); }
+  g.restore();
+}
+// the guard's torch through the window, crossing the room in the same cells everything else is drawn in
+function scoreTorch(q) {
+  const cx = cv.width * (-.15 + 1.3 * q), cy = cv.height * (.42 + .06 * Math.sin(q * 9)), r = cv.height * .34;
+  g.save(); g.fillStyle = '#ffe9b0';
+  for (let y = Math.floor((cy - r) / FS); y <= (cy + r) / FS; y++) for (let x = Math.floor((cx - r) / cw); x <= (cx + r) / cw; x++) {
+    const d = Math.hypot((x + .5) * cw - cx, (y + .5) * FS - cy) / r; if (d >= 1) continue;
+    g.globalAlpha = Math.ceil((1 - d) * 5) / 5 * .34; g.fillRect(x * cw, y * FS, cw, FS);
+  }
+  g.restore();
+}
+const scoresSave = () => score.done || score.plan ? { done: score.done, day: score.day, took: score.took, plan: score.plan ? { k: score.plan.k, door: score.plan.door, help: { ...score.plan.help } } : null } : undefined;
+function scoresLoad(d) {
+  heist = null; Object.assign(score, { done: 0, day: -99, took: 0, plan: null }); if (!d || typeof d !== 'object') return;
+  score.done = savedInt(d.done, 0, 1e6, 0); score.day = savedInt(d.day, -99, dayNum, -99); score.took = Number.isFinite(d.took) ? Math.max(0, d.took) : 0;
+  const p = d.plan; if (p && SCORES[p.k] && doors[p.door]?.sh.word === SCORES[p.k].word) score.plan = { k: p.k, door: p.door, help: Object.fromEntries(Object.keys(SCORE_HELP).filter(id => p.help?.[id] === true).map(id => [id, true])) };
 }
 // Content identities are assigned before any layout relocation. Keep these IDs when moving a lot;
 // its current grid cell is an address into the runtime map, not its save identity.
@@ -31230,7 +31780,7 @@ function courierUse() {
   if(courierAtRecipient()) {
     const result=finishCourier();saveGame();
     if(result.route.id==='night')courierEncore=true;
-    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no bonus: you used the street)':''}.`,6);
+    say(`${result.route.thanks} Delivery: ${fmt$(result.pay)}${result.rank}${result.bonus?` (${fmt$(result.bonus)} speed bonus)`:result.street?' (no bonus: you used the street)':''}.`,6);
     return true;
   }
   const nearby=courierLadderNear();
@@ -36642,6 +37192,7 @@ function render(dt,sceneOnly=false,mask=null) {
     if (!cleanShot) {
       hud();
       kissOverlay(); // (kiss.js)
+      scoreOverlay(); // (scores.js)
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }
@@ -37778,10 +38329,13 @@ function promptText() {
   const homeDoor = houseDoorPrompt(); if (homeDoor) return homeDoor; // (house-door.js)
   const emergency=emergencyPrompt();if(emergency)return emergency;
   if(bernieNear(BERNIE_FACING))return berniePrompt(); // (lodgings-ui.js)
+  {const r=regularNear(BERNIE_FACING);if(r)return regularPrompt(r);} // (regulars-ui.js)
   const focused=focusedInteractionPrompt();if(focused)return focused;
   const islandPrompt=islandBuildingPrompt();if(islandPrompt)return islandPrompt;
   const scenePrompt=streetScenePrompt();if(scenePrompt)return scenePrompt;
   if(bernieNear())return berniePrompt(); // (lodgings-ui.js)
+  {const r=regularNear();if(r)return regularPrompt(r);} // (regulars-ui.js)
+  {const s=scoreDoorPrompt();if(s)return s;} // (at the door of one of Marlow's jobs: scores.js)
   if (mode === 'walk' && elStairGround(px, py) > EL_TREAD) return ''; // (up the el stairs: nothing at street level is in reach)
   const deliveryPrompt=courierPrompt();if(deliveryPrompt)return deliveryPrompt;
   const workshopLine = workshopPrompt(); if (workshopLine) return workshopLine;
@@ -37989,6 +38543,7 @@ function minimap() {
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
   raceMapMarks(mark); // (street races: race-ui.js)
+  regularMarks(mark); // (regulars-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -38087,7 +38642,7 @@ function drawHudInformation(worldFS){
   const top=baseTop,maxW=top?cv.width-12:beside;
   const lines = [...wrapText(`${weekday()} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}  ${season()}, ${weather}${hurrying() ? '  >> x40' : ''}   ${fmt$(money)}${where ? '   ' + where : ''}`, maxW),
                  ...(help ? wrapText(help, maxW) : [])];
-  const task_ = [...(firstStepsOn()?wrapText(firstStepText(),maxW):[]),...(fishingCompetitionStatus()?wrapText(fishingCompetitionStatus(),maxW):[]),...(task ? wrapText('TASK: ' + taskText(), maxW) : []),...(courierJob?wrapText(courierText(),maxW):[])];
+  const task_ = [...(firstStepsOn()?wrapText(firstStepText(),maxW):[]),...(fishingCompetitionStatus()?wrapText(fishingCompetitionStatus(),maxW):[]),...(task ? wrapText('TASK: ' + taskText(), maxW) : []),...(courierJob?wrapText(courierText(),maxW):[]),...(oddText()?wrapText(oddText(),maxW):[]),...(marlowText()?wrapText(marlowText(),maxW):[])]; // (errands: odd-jobs.js; Marlow's: scores.js)
   const meters = needMeters(),alert=needsAlert(),alertLines=alert?wrapText(alert.text,maxW):[];
   const alertHeight=alertLines.length?(FS+4)*alertLines.length+8:0;
   hudBottom = top + (lines.length + task_.length + 1) * FS + 14 + alertHeight;
@@ -38682,11 +39237,15 @@ function interact() {
   if (mode === 'room' && room.extra) return extraUse(); // (extra-floor-ui.js: none of it's yours)
   if (houseDoorUse()) return; // (house-door.js)
   if(emergencyUse())return;
+  if (scoreUse()) return; // (on one of Marlow's jobs: scores.js)
   if (bernieUse(BERNIE_FACING)) return; // (lodgings-ui.js)
+  if (regularUse(BERNIE_FACING)) return; // (regulars-ui.js)
   if(useFocusedInteraction())return;
   if (islandBuildingUse()) return;
   if (streetSceneUse()) return;
   if (bernieUse()) return; // (lodgings-ui.js)
+  if (regularUse()) return; // (regulars-ui.js)
+  if (startScore()) return; // (scores.js)
   if (mode === 'walk' && elWalkGround(px, py) > EL_TREAD) return; // (up the el stairs: the street's out of reach)
   if(courierUse())return;
   if (towUse()) return; // (a garage's tow truck, and its calls: tow-job.js)
@@ -38811,6 +39370,7 @@ function interact() {
   if (mode === 'elplat') return elBoard() || elDown();
   if (mode === 'drive' && towUse()) return; // (hook up or drop off: tow-job.js)
   if (mode === 'drive' && raceSpotNear()) return netRaceUse() || raceJoin() || say(racePromptText(), 3); // (a street race's meet: street-races.js; another player there: net-race.js)
+  if (deeUse()) return; // (at Dee's, in a stolen car: fence.js)
   if (mode === 'drive' && sprayPrompt()) return garageCar() ? openGarage() : startRespray(); // pulled up at a garage's door (or told why not)
   if (mode === 'drive') return leaveCar(); // (at any speed: the car rolls on without you)
   if (mode === 'taxi') return leaveCar();
@@ -38915,6 +39475,7 @@ function passOut(why) {
   if (spareUse()) return; // (spare-you.js: you get up where you are)
   if(emergencyJob)endEmergencyShift('Shift interrupted');
   if(failCourier()){why+=' Your courier delivery failed.';saveGame();}
+  if (failOdd()) why += ' Priya\'s errand didn\'t get there.'; if (failScore()) why += ' The bag\'s gone.'; // (odd-jobs.js, scores.js)
   climbing=null;
   chute = null;
   if (me) outOfCar(); else if (mode === 'sea') { sea.v = 0; sea = null; } else if (pilot) { pilot.state = 'parked'; pilot.throttle = 0; pilot = null; }
@@ -38945,6 +39506,7 @@ function bookRoom() {
 function stepSleep(dt) {
   if (sleep.workout) return stepWorkout(dt); // (an hour at the gym: gym.js)
   if (sleep.spray) return stepSpray(dt); // (a respray: damage-fx.js)
+  if (sleep.fence) return stepFence(dt); // (sold to Dee: fence.js)
   sleep.t += dt;
   fade = sleep.t < 1.5 ? sleep.t / 1.5 : sleep.t < 3 ? 1 : clamp(1 - (sleep.t - 3) / 2, 0, 1);
   if (sleep.t >= 1.5 && !sleep.done && sleep.waking) { sleep.done = true; dreamOver(); } // (out of a bad dream: bad-sleep-ui.js)
@@ -39231,7 +39793,7 @@ function pickUp(p) {
   const dest = tripDest(me), route = Math.abs(rel(dest[0] - me.x)) + Math.abs(rel(dest[1] - me.y)); // blocks, not as the crow flies
   job.ride = { p, dest, route, took: 0, odo: 0, harsh: 0, crashed: false, v0: me.v, name: streetName(dest[0], dest[1]) || 'just up here' };
   job.hail = null;
-  say(`"${job.ride.name}, please."`, 4);
+  say(fareStart(job.ride, me), 5); // (what they're after: taxi-fares.js)
 }
 function dropOff(p) { // out onto the sidewalk on the passenger side, and off they walk
   const [x, y] = curbOf(me);
@@ -39247,13 +39809,16 @@ function stepTaxiJob(dt) {
   if (job.ride) {
     const r = job.ride, acc = (c.v - r.v0) / Math.max(dt, 1e-3);
     r.v0 = c.v; r.took += dt; r.odo += Math.abs(c.v) * dt; r.p.x = c.x; r.p.y = c.y;
+    if (fareStep(r, c, dt) === 'out') { dropOff(r.p); job.ride = null; job.next = 5; return say('They\'re out before you\'ve stopped. You never saw a bag.', 4); }
     const swerve = (K.KeyA || K.KeyD || K.ArrowLeft || K.ArrowRight) && Math.abs(c.v) > 1.9;
     if (Math.abs(acc) > 1.6 || swerve) r.harsh += dt; // slamming the brakes, flooring it, flinging it round corners
     if (Math.hypot(rel(r.dest[0] - c.x), rel(r.dest[1] - c.y)) < DROP_R && Math.abs(c.v) < STOP_V) { // pulled up near enough
-      const p = taxiPay(r.odo, r.took, r.harsh, r.crashed, r.route), paid = Math.round((p.fare + p.tip) * 100) / 100;
-      earn(paid); job.trips++; job.earned += paid;
+      if (fareStop(r, dt)) return;
+      const p = taxiPay(r.odo, r.took, r.harsh, r.crashed, r.route), more = fareExtra(r, p); if (more.noTip) p.tip = 0;
+      const base = Math.max(0, Math.round((p.fare + p.tip + more.extra) * 100) / 100), rank = careerPaid('taxi', base), paid = base + rank.extra; // (careers.js)
+      earn(base); job.trips++; job.earned += paid;
       dropOff(r.p); job.ride = null; job.next = 4 + Math.random() * 8;
-      say(`${'*'.repeat(p.stars)}${'.'.repeat(5 - p.stars)}  Fare ${fmt$(p.fare)}${p.tip ? `, tip ${fmt$(p.tip)}` : r.crashed ? ', no tip: you hit something' : ', no tip'}.`, 5);
+      say(`${'*'.repeat(p.stars)}${'.'.repeat(5 - p.stars)}  Fare ${fmt$(p.fare)}${p.tip ? `, tip ${fmt$(p.tip)}` : r.crashed ? ', no tip: you hit something' : ', no tip'}${more.extra > 0 ? `, and ${fmt$(more.extra)} on top` : ''}${rank.note}.${more.line ? ' ' + more.line : ''}`, more.line ? 7 : 5);
     }
     return;
   }
@@ -39271,14 +39836,14 @@ function stepTaxiJob(dt) {
   say("Someone's waving you down. (on the map)", 3);
 }
 // where to go next, for the dash and the map
-const jobTarget = () => job && (job.ride ? { x: job.ride.dest[0], y: job.ride.dest[1], what: `to ${job.ride.name}` } : job.hail ? { x: job.hail.x, y: job.hail.y, what: 'pick up' } : null);
+const jobTarget = () => job && (job.ride ? { x: job.ride.dest[0], y: job.ride.dest[1], what: job.ride.kind === 'follow' ? 'that car' : `to ${job.ride.name}` } : job.hail ? { x: job.hail.x, y: job.hail.y, what: 'pick up' } : null);
 function jobLine() {
   const t = jobTarget();
   if (!t) return 'Cruising for fares...';
   const ex = rel(t.x - me.x), ey = rel(t.y - me.y), d = Math.hypot(ex, ey) * 10;
   const ang = mod(Math.atan2(ey, ex) - Math.atan2(me.hy, me.hx) + Math.PI, Math.PI * 2) - Math.PI; // + = to the right
   const way = Math.abs(ang) < 0.4 ? 'ahead' : Math.abs(ang) > 2.7 ? 'behind you' : (Math.abs(ang) < 1.2 ? 'ahead, ' : Math.abs(ang) > 1.9 ? 'behind, ' : '') + (ang > 0 ? 'right' : 'left');
-  return `${t.what}: ${d < DROP_R * 10 ? 'right here, stop' : `${Math.round(d / 10) * 10}m ${way}`}`;
+  return `${t.what}: ${d < DROP_R * 10 ? 'right here, stop' : `${Math.round(d / 10) * 10}m ${way}`}${job.ride ? fareNote(job.ride) : ''}`;
 }
 // The arrow: ascii art pointing up, typed once into its own canvas at the size it's shown, then drawn turned to any
 // angle. Each '#' is a solid block of background colour, as the screen paints them, with a black edge round the shape.
@@ -39316,6 +39881,112 @@ function jobArrow(t=jobTarget(),courier=null) {
   const lw = g.measureText(label).width;
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(x - lw / 2 - 6, y + s * 3.1, lw + 12, readFS() + 6);
   g.fillStyle = col; g.fillText(label, x - lw / 2, y + s * 3.1 + 3);
+}
+// ===== who gets in the cab (taxi-job.js drives it). The first couple of trips are plain ones, so you learn the job; after
+// that about half of them want something: to be there by a time, a cake kept level, that car followed, a photo on
+// the way. Do what they asked and it pays well over the meter; don't, and it's the meter and no more.
+const FARE_KINDS = {
+  hurry: { w: 3, ask: r => `"${r.name}. I've got ${Math.round(r.limit)} seconds. I'll make it worth it."` },
+  cake: { w: 3, ask: r => `"${r.name}, and gently. This is a wedding cake and I've been holding it since six."` },
+  tourist: { w: 2, ask: r => `"First time here! Can we stop at ${r.legs[0].name}? And ${r.legs[1].name}? I only need one photo of each."` },
+  follow: { w: 2, ask: () => '"See that car? FOLLOW THAT CAR. I\'ve always wanted to say it. Also, please follow that car."' },
+  drunk: { w: 3, night: true, ask: r => `"${r.name}, my friend. Slowly. Everything's already moving."` },
+  robber: { w: 1.4, night: true, ask: r => `They get in fast, with a bag. "${r.name}. Just drive. Don't look at the bag."` },
+  vip: { w: 3, rank: 3, ask: r => `They're wearing sunglasses indoors. "${r.name}. Smoothly. And you never saw me."` },
+};
+const FARE_PLAIN_TRIPS = 2, FARE_ODD = [.4, .5, .55, .6, .65], FARE_HARSH = { cake: 1.4, drunk: 2.2, vip: 3 }, FARE_FOLLOW = { t: 40, near: 9, lose: 5 }, FARE_HEAT_T = 8;
+// what a tourist wants a picture of: { name, door }
+function fareSights() {
+  const x = me?.x ?? px, y = me?.y ?? py, out = [];
+  const sight = (name, p) => { if (!p) return; const l = laneNear(p.x, p.y); if (near(l.x, l.y, p.x, p.y) < 3) out.push({ name, x: l.x, y: l.y }); };
+  for (const [w, name] of [['MUSEUM', 'the museum'], ['CASINO', 'the casino'], ['GRAND HOTEL', 'the Grand Hotel'], ['AQUARIUM', 'the aquarium'], ['CINEMA', 'an old cinema'], ['VELVET', 'that club from the internet']])
+    sight(name, nearestOf(doors.filter(d => d.sh.word === w), x, y));
+  sight('the big wheel', WHEEL);
+  return out;
+}
+const fareCar = c => cars.filter(o => o !== c && o.kind === 'car' && !o.parked && !o.remote && !o.patrol && !o.owned && !o.racer && !o.towTruck && Math.abs(o.v) > .4).map(o => ({ o, d: near(o.x, o.y, c.x, c.y) })).filter(q => q.d < 9).sort((p, q) => p.d - q.d)[0]?.o || null;
+// what sort of fare this one is, given what's possible here and now
+function fareKind(c, random = Math.random, h = tod) {
+  const k = careerOf('taxi'); if (k.n < FARE_PLAIN_TRIPS || random() > FARE_ODD[k.rank]) return 'plain';
+  const night = h >= 21.5 || h < 4.5, ok = Object.keys(FARE_KINDS).filter(id => {
+    const f = FARE_KINDS[id]; if (f.night && !night || (f.rank || 0) > k.rank) return false;
+    if (id === 'follow') return !!fareCar(c); if (id === 'robber') return !wanted.stars;
+    if (id === 'tourist') return !night && fareLegs(c).length === 2;
+    return true; });
+  let n = random() * ok.reduce((t, id) => t + FARE_KINDS[id].w, 0);
+  for (const id of ok) if ((n -= FARE_KINDS[id].w) <= 0) return id;
+  return 'plain';
+}
+function fareLegs(c) {
+  const s = fareSights().map(q => ({ ...q, d: near(q.x, q.y, c.x, c.y) })).filter(q => q.d > 5 && q.d < 70).sort((p, q) => p.d - q.d), a = s[0], b = a && s.find(q => near(q.x, q.y, a.x, a.y) > 6);
+  return a && b ? [a, b] : [];
+}
+// into the back seat: the ride set up for what they want. -> what they say
+function fareStart(r, c, kind = fareKind(c)) {
+  r.kind = kind; if (kind === 'plain') return `"${r.name}, please."`;
+  if (kind === 'hurry') r.limit = 16 + r.route / 1.1;
+  if (kind === 'follow') { r.car = fareCar(c); if (!r.car) { r.kind = 'plain'; return `"${r.name}, please."`; } r.lost = 0; }
+  if (kind === 'robber') r.heat = FARE_HEAT_T;
+  if (kind === 'tourist') {
+    r.legs = fareLegs(c); if (r.legs.length < 2) { r.kind = 'plain'; return `"${r.name}, please."`; }
+    r.end = { x: r.dest[0], y: r.dest[1], name: r.name }; let at = c; r.route = 0;
+    for (const q of [...r.legs, r.end]) { r.route += Math.abs(rel(q.x - at.x)) + Math.abs(rel(q.y - at.y)); at = q; }
+    const line = FARE_KINDS.tourist.ask(r); fareLeg(r, r.legs[0]); return line;
+  }
+  return FARE_KINDS[r.kind].ask(r);
+}
+const fareLeg = (r, q) => { r.dest = [q.x, q.y]; r.name = q.name; };
+// every frame with them in the back. -> 'out' if they're getting out unpaid, here and now
+function fareStep(r, c, dt) {
+  if (r.kind === 'hurry' && !r.late && r.took > r.limit) { r.late = true; say('"Well, that\'s that missed. Take your time now."', 4); }
+  const top = FARE_HARSH[r.kind];
+  if (top && !r.spoiled && (r.harsh > top || r.crashed)) { r.spoiled = true;
+    say(r.kind === 'cake' ? 'There\'s a soft noise from the back. "That was the top tier."' : r.kind === 'drunk' ? '"Oh no." There\'s a sound from the back you\'ll be cleaning up.' : 'They take the sunglasses off to look at you. "I said smoothly."', 4); }
+  if (r.kind === 'follow' && !r.anywhere) {
+    const d = r.car && cars.includes(r.car) ? near(r.car.x, r.car.y, c.x, c.y) : Infinity;
+    r.lost = d > FARE_FOLLOW.near ? r.lost + dt : 0; if (d < Infinity) r.dest = [r.car.x, r.car.y];
+    if (r.lost > FARE_FOLLOW.lose) { r.anywhere = r.spoiled = true; r.dest = [c.x, c.y]; say('"You\'ve lost them. No, it\'s fine. Anywhere here."', 4); }
+    else if (r.took > FARE_FOLLOW.t) { r.anywhere = true; r.dest = [c.x, c.y]; say('"That\'s the wrong car. That was ALWAYS the wrong car. Let me out here. Best ride of my life."', 6); }
+  }
+  if (r.anywhere) r.dest = [c.x, c.y];
+  if (r.kind === 'robber' && r.heat > 0) {
+    const was = r.heat; r.heat -= dt;
+    if (was > FARE_HEAT_T - 2.5 && r.heat <= FARE_HEAT_T - 2.5) say('Sirens. "Those are for me. Lose them, it\'s $150. Or stop the car, and I walk."', 5);
+    if (r.heat < FARE_HEAT_T - 3 && Math.abs(c.v) < STOP_V) { r.still = (r.still || 0) + dt; if (r.still > 1.2) return 'out'; } else r.still = 0;
+    if (r.heat <= 0) addWanted('getaway', c.x, c.y, true);
+  }
+  return '';
+}
+// pulled up where they asked. -> true when that's not the end of it (a photo stop; police still behind you)
+function fareStop(r, dt) {
+  if (r.kind === 'robber' && wanted.stars) { if (!r.told) { r.told = true; say('"Not with THEM behind us! Lose them first."', 3); } return true; }
+  if (r.kind !== 'tourist' || !r.legs.length) return false;
+  if ((r.pose = (r.pose || 0) + dt) < 1.6) return true;
+  r.pose = 0; r.legs.shift(); const q = r.legs[0] || r.end; fareLeg(r, q);
+  if (actx) { burst(actx.currentTime, .03, [filt('highpass', 3000)], .1); burst(actx.currentTime + .09, .03, [filt('highpass', 2400)], .08); }
+  say(r.legs.length ? `*click* "Perfect. Next, ${q.name}!"` : `*click* "That's the one. ${q.name}, please, and thank you."`, 4);
+  return true;
+}
+// on top of the meter and the tip (taxiPay). -> { extra (it can be a cleaning bill), noTip, line }
+function fareExtra(r, p) {
+  const f = p.fare, ok = !r.spoiled;
+  switch (r.kind) {
+    case 'hurry': return r.late ? { extra: 0, noTip: true, line: 'Late.' } : { extra: Math.round(12 + f * .8), line: 'In time!' };
+    case 'cake': return ok ? { extra: Math.round(18 + f * .5), line: 'The cake made it.' } : { extra: 0, noTip: true, line: 'It was a tall cake.' };
+    case 'tourist': return { extra: 25, line: '"Best driver in the city!" You\'re their only one.' };
+    case 'follow': return ok ? { extra: 45, line: '' } : { extra: 0, noTip: true, line: '' };
+    case 'drunk': return ok ? { extra: Math.round(15 + f * .6), line: 'They tip like somebody who won\'t remember.' } : { extra: -20, noTip: true, line: 'Cleaning the back seat: $20.' };
+    case 'robber': return { extra: 150, line: 'A roll of notes, and they\'re gone.' };
+    case 'vip': return ok ? { extra: Math.round(30 + f * 2), line: 'You never saw them.' } : { extra: 0, noTip: true, line: '' };
+  }
+  return { extra: 0, line: '' };
+}
+// the dash, while they're in: what's left to get right
+function fareNote(r) {
+  if (r.kind === 'hurry') return r.late ? '   (late)' : `   ${Math.max(0, Math.ceil(r.limit - r.took))}s left`;
+  if (FARE_HARSH[r.kind]) { const k = r.kind === 'cake' ? 'cake' : r.kind === 'drunk' ? 'stomach' : 'patience', q = Math.ceil(5 * clamp(1 - r.harsh / FARE_HARSH[r.kind], 0, 1)); return `   ${k} ${r.spoiled ? 'ruined' : '#'.repeat(q) + '.'.repeat(5 - q)}`; }
+  if (r.kind === 'follow') return r.anywhere ? '   pull over anywhere' : `   ${Math.max(0, Math.ceil(FARE_FOLLOW.t - r.took))}s more`;
+  return '';
 }
 // Paid emergency shifts start at an interior dispatch terminal. Unlike a taxi
 // fare, the shift survives getting out: treatment and the hose happen on foot.
@@ -39392,8 +40063,9 @@ function finishEmergencyCall(){
   const ours=f.assigned===emergencySelf();
   if(ours&&!f.failed){
     const base=j.kind==='amb'?95:f.kind==='building'?140:100,bonus=Math.max(0,Math.round(35-(T-j.started)*.15-j.rough*.4)),paid=base+bonus;
-    earn(paid);j.calls++;j.earned+=paid;saveGame();
-    say(`${j.kind==='amb'?'Patient delivered':'Fire out'}. ${fmt$(base)} + ${fmt$(bonus)} bonus.`,6);
+    earn(paid);const rank=typeof careerPaid==='function'?careerPaid(j.kind,paid):{extra:0,note:''}; // (careers.js)
+    j.calls++;j.earned+=paid+rank.extra;saveGame();
+    say(`${j.kind==='amb'?'Patient delivered':'Fire out'}. ${fmt$(base)} + ${fmt$(bonus)} bonus${rank.note}.`,6);
   }else say(f.failed?'Vehicle lost. No pay for this call.':'Another crew took that call.',4);
   j.call=null;j.care=0;j.next=5;j.hose=false;
 }
@@ -40033,6 +40705,7 @@ function slickFloor(i, wx, wy, d) {
 // ---- the respray
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
+  const dee = deePrompt(); if (dee) return dee; // (fence.js)
   const why = sprayRefusal(me);
   if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: garage'; // (garage-ui.js)
   if (why === 'seen') return '"Not with the cops watching!"';
@@ -45103,6 +45776,7 @@ function mapDirectory() {
   add({id:'supplier',name:'Mara · workshop supplier',x:supplierVisit?.x??meeting?.[0]??null,y:supplierVisit?.y??meeting?.[1]??null,
     category:'contacts',kind:'supplier',virtual:!supplierVisit,description:'Yellow cap, teal jacket. Equipment, seed pods, refills and upgrades. Call her to your apartment from here.',
     status:supplierVisit?'Waiting outside your apartment':home?'Available to call':'Buy an apartment to set up a workshop'});
+  regularPlaces(add); // (regulars-ui.js)
   if(drugBuyer) {
     const b=drugBuyerProfile(drugBuyer.visit.id);
     add({id:`buyer:${b.id}`,name:`${b.name} · buyer`,x:drugBuyer.x,y:drugBuyer.y,category:'contacts',kind:'buyer',description:b.description,status:'Waiting outside your apartment'});
@@ -46308,7 +46982,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl].filter(el => el && el.style.display === 'flex');
+const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl,typeof regularEl!=='undefined'&&regularEl].filter(el => el && el.style.display === 'flex');
 const panelOpen = () => openPanels().length > 0;
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
@@ -46401,6 +47075,7 @@ function panelKey(e) {
   if (houseDoorPanelKey(e)) return true; // (which home: house-door.js)
   if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
   if (rentPanelKey(e)) return true; // (the rent book: lodgings-ui.js)
+  if (regularPanelKey(e)) return true; // (a word with somebody: regulars-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
@@ -51111,7 +51786,7 @@ function payGame(quit) {
     else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`You won ${aOrSome(ITEMS[g.prize].name)}!`, 4); }
     else say(`You won ${aOrSome(ITEMS[g.prize].name)}, but your bag is full.`, 4);
   } else if (game.kind === 'arcade') { tickets += r; say(r ? `${r} tickets.` : g.id === 'crane' ? 'The claw comes up empty.' : 'No tickets this time.', 3); }
-  else { if (r > 0) earn(r); say(quit ? `Clocked off early. +${fmt$(r)}.` : `Shift's over. You earned ${fmt$(r)}.`, 4); }
+  else { if (r > 0) earn(r); const rank = careerPaid(g.id, r); game.rank = rank; say(quit ? `Clocked off early. +${fmt$(r)}${rank.note}.` : `Shift's over. You earned ${fmt$(r)}${rank.note}.`, 4); } // (careers.js)
 }
 function stepGame(dt) {
   const g = game.g;
@@ -51307,7 +51982,7 @@ function gameResult(g){
  if(game.kind==='cook')return{win:res==='perfect',title:{perfect:'PERFECT',fine:'NOT BAD',burnt:'BURNT'}[res]||'DONE',text:g.title.toLowerCase(),reward:res==='perfect'?'Fills you right up. Well fed: hungry slower a while':res==='burnt'?'Less in it than there should be':'A decent meal',extra:''};
  if(game.kind==='workshop')return{win:true,title:'BATCH SEALED',text:`${DRUG_QUALITY[res]} Neon`,reward:'A buyer waits outside with cash',extra:''};
  const best=!rec||!rec.best?'':rec.isNew?`<p class="game-best new">NEW BEST${game.kind==='shift'?' SHIFT':''}!</p>`:`<p class="game-best">Best: ${gameMarkText(g.id,game.kind,rec.best)}</p>`;
- if(game.kind==='shift')return{win:!out.title,title:out.title||'SHIFT OVER',text:out.text||'',reward:`Paid ${fmt$(r)}`,extra:best};
+ if(game.kind==='shift')return{win:!out.title,title:out.title||'SHIFT OVER',text:out.text||'',reward:`Paid ${fmt$(r)}${game.rank?.note||''}`,extra:best};
  if(g.prize&&g.id==='crane')return{win:true,title:'YOU WON ONE!',text:`${ITEMS[g.prize].name[0].toUpperCase()}${ITEMS[g.prize].name.slice(1)}.`,reward:game.bagFull?'Your bag is full, so it stays behind.':'It\'s in your bag.',extra:''};
  if(g.id==='crane')return{title:out.title,text:out.text,reward:'',extra:''};
  const next=nextPrize(),facts=g.status().split(/ {3,}/)[0];
@@ -51442,7 +52117,7 @@ function stopForArrest() {
   net.sendT = 0; // (and the others hear about it straight away)
 }
 const canPayFine = () => money >= fineFor(wanted.stars) && !wanted.killed; // (there's no fine for a killing)
-const bustedHint = () => `${wanted.killed ? 'There\'s no fine for this. ' : canPayFine() ? '' : "You can't cover the fine. "}1 / 2 choose`;
+const bustedHint = () => `${wanted.killed ? 'There\'s no fine for this. ' : canPayFine() ? '' : "You can't cover the fine. "}1 / 2${ruizVouches() ? ' / 3' : ''} choose`;
 // money came in or went while the screen's up (another player's gift: net.js)
 function refreshBusted() {
   if (!bustedEl || bustedEl.style.display !== 'flex') return;
@@ -51458,6 +52133,7 @@ function openBusted() {
   stopForArrest();
   for (const el of openPanels()) hidePanel(el); // (a shop's menu would still be up, and working, once you're in the cell)
   const deliveryFailed=failCourier();
+  const errandFailed=failOdd(),bagTaken=failScore(); // (odd-jobs.js, scores.js)
   if(climbing)finishCourierClimb('bottom');
   if(deliveryFailed){say('Delivery failed: you were arrested.',5);saveGame();}
   if (actx) tickSirens(mode === 'room'); // the sirens cut out (they'd hang on one note while this is up)
@@ -51465,15 +52141,18 @@ function openBusted() {
   const f = fineFor(wanted.stars);
   showPanel(bustedEl, `<h1>Busted</h1><p class="sub">${wanted.crime || 'trouble'} &middot; ${'*'.repeat(wanted.stars)}</p>
     ${deliveryFailed?'<p>Your courier delivery failed. The parcel has been confiscated.</p>':''}
+    ${errandFailed?'<p>Priya\'s errand didn\'t get there.</p>':''}${bagTaken?'<p>They have the bag. All of it.</p>':''}
     <button class="item" data-fine ${canPayFine() ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
     <button class="item" data-jail><span class="k">2</span><span>Go to jail</span><span class="lead"></span><span class="v">${JAIL_T}s, lose what you carry</span></button>
+    ${ruizVouches()?'<button class="item" data-ruiz><span class="k">3</span><span>"Ask Officer Ruiz about me"</span><span class="lead"></span><span class="v">once a week</span></button>':''}
     <p class="hint">${bustedHint()}</p>`);
-  bustedEl.onclick = e => { if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
+  bustedEl.onclick = e => { if (e.target.closest('[data-ruiz]')) return bustedChoice('ruiz'); if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
 }
 function bustedKey(e) { // nothing else while they've got you: not even Esc
   if (!bustedEl || bustedEl.style.display !== 'flex') return false;
   if (!e.repeat && e.code === 'Digit1') bustedChoice('fine');
   if (!e.repeat && e.code === 'Digit2') bustedChoice('jail');
+  if (!e.repeat && e.code === 'Digit3' && ruizVouches()) bustedChoice('ruiz'); // (regulars.js)
   return true;
 }
 function outOfCar(keepCar = false) { // paying a fine leaves the car parked where they stopped you
@@ -51491,6 +52170,7 @@ function outOfCar(keepCar = false) { // paying a fine leaves the car parked wher
 function bustedChoice(how) {
   const f = fineFor(wanted.stars);
   const armed = inv.some(it => ITEMS[it.id].kind === 'gun'),stolen=inv.some(stolenGoods);
+  if (how === 'ruiz') { if (!ruizVouches()) return; sayRuiz(); hidePanel(bustedEl); endTaxiShift(); outOfCar(true); escortOut(); return say('The officer makes a call. A long pause. "Ruiz says you\'re an idiot, and to let you go."', 6); }
   if (how === 'fine' && !payFine()) return;
   const pound = impoundBusted(how); // (to jail from your own car: it's towed, impound.js)
   hidePanel(bustedEl); endTaxiShift(); outOfCar(how === 'fine');
@@ -51657,6 +52337,7 @@ function crimeKey(code) {
       const painting = hotelHeistPaintingNear();
       return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
     }
+    if (scoreIn()) return;
     if (mode === 'room' && room.burgled) return grabStock();
     const corpse=pickTarget();if(corpse?.dead)return pickpocket(corpse);
     if (canShoplift()) return shoplift();
@@ -51668,6 +52349,7 @@ function crimeKey(code) {
 }
 // what G / L would do here, for the prompt line
 function crimePrompt() {
+  if (scoreIn()) return scorePrompt(); // (scores.js)
   if (mode === 'room' && room.kind === 'grandhotelheist') return grandHotelPrompt();
   if (mode === 'room' && room.burgled && room.kind === 'museum') return museumPrompt() + (nearExit() ? '   E: leave' : '');
   if (mode === 'room' && room.burgled) return (room.alarm || storeCallFor(room) ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)
@@ -70616,6 +71298,7 @@ function streetSceneTargets() {
   }
   if(c)add('artist',tod>=9&&tod<17&&rain<.2&&snow<.2&&snowCover<.15&&chalkWash()<.65,{x:c.x+.6,y:c.y+.55},.17,-.6,-.8,fract(T*.12)<.8?'crouch':'stand');
   bernieActor(add);
+  regularActors(add); // (regulars-ui.js)
   return out;
 }
 function drawStreetScenes() {
@@ -71702,6 +72385,104 @@ function moveIn() {
   say(`Your first morning at ${d.sh.word}. One room, one window, and the first week's rent is paid.`, 7); firstStepsAgain();
   return 'room';
 }
+// ===== the regulars on screen: stood by their doors (drawn, hit and mourned like the rest of the street's people:
+// street-scenes-render.js), the word you have with them, and the pins on your map (regulars.js has who they are).
+for (const id of REGULAR_IDS) { SCENE_LOOKS[id] = figLook(REGULARS[id].look); SCENE_ACTORS[id] = {}; }
+let regularSeen = {}; // id -> when they last put a hand up as you came by
+function regularActors(add) {
+  for (const id of REGULAR_IDS) {
+    const s = regularSpot(id); if (!s) continue;
+    const d = near(px, py, s.x, s.y); if (d > vis + 1 && !SCENE_ACTORS[id].dead) { SCENE_ACTORS[id].hidden = true; continue; }
+    const out = regularOut(id), close = out && d < .5, r = regulars[id]; SCENE_ACTORS[id].hidden = false;
+    if (close && r.met && T - (regularSeen[id] ?? -99) > 60) regularSeen[id] = T;
+    const wave = close && T - (regularSeen[id] ?? -99) < 1.6, hx = close ? rel(px - s.x) / d : s.nx, hy = close ? rel(py - s.y) / d : s.ny; // (they turn to whoever's talking to them)
+    add(id, out, s, REGULARS[id].h, d < .02 ? s.nx : hx, d < .02 ? s.ny : hy, wave ? 'wave' : fract(T * .05 + s.x) < .7 ? 'ease' : 'stand');
+  }
+}
+function regularNear(facing = .5) {
+  if (mode !== 'walk' || body.z > .15 || freecam) return '';
+  let best = '', bd = .27;
+  for (const id of REGULAR_IDS) { const s = regularSpot(id); if (!s || SCENE_ACTORS[id].dead || !regularOut(id)) continue; const vx = rel(s.x - px), vy = rel(s.y - py), d = Math.hypot(vx, vy); if (d < bd && (Math.cos(a) * vx + Math.sin(a) * vy) / d > facing) { bd = d; best = id; } }
+  return best;
+}
+const regularPrompt = id => !regulars[id].met ? 'E: say hello' : id === 'ruiz' && ruizTreat() >= 0 && ruiz.fed !== dayNum ? `E: give Ruiz the ${ITEMS[inv[ruizTreat()].id].name}` : `E: talk to ${REGULARS[id].name.replace('Officer ', '')}`;
+function regularUse(facing) {
+  const id = regularNear(facing); if (!id) return false;
+  if (id === 'ruiz') {
+    const met = regulars.ruiz.met, today = regulars.ruiz.day === dayNum, line = met && feedRuiz() || (met && today && regularFriend('ruiz') ? ruizTip() : regularTalk('ruiz'));
+    saveGame(); say(line, clamp(line.length / 16, 3, 9)); return true;
+  }
+  openRegular(id, regularTalk(id)); saveGame(); return true;
+}
+
+// ---- the word itself: what they've to say, and what they're offering
+let regularEl = null, regularAt = null; // { id, line, rows }
+const metres = d => `${Math.round(d) * 10} m`;
+function regularPage(id) { // -> { sub, rows: [{ name, note, v, off, run }], foot }
+  if (id === 'dee') {
+    fenceDay(); fence.seen = true;
+    const c = deeHere() ? me : null, no = c && fenceRefusal(c), rows = [];
+    if (c) rows.push({ name: no ? 'Sell it to Dee' : `Sell her the ${garageCol(c.body)} ${FENCE_NAMES[carKindOf(c)]}`, note: no || (fenceOrderFor(c) >= 0 ? 'on the list' : (c.dmg || 0) > .15 ? 'worth more without the dents' : (fence.sold[carKindOf(c)] || 0) ? 'she has had one of these today' : ''), v: no ? '' : fmt$(fencePrice(c)), off: !!no, run: () => { closeRegular(); const w = startFence(); if (w) say(w, 3); } },
+      { name: 'Respray and repair it instead', note: 'and nobody\'s looking for it', v: fmt$(SPRAY_FEE), off: !!sprayRefusal(c), run: () => { closeRegular(); startRespray(); } });
+    return { rows, list: ['On today\'s list', fenceOrders().map((o, k) => [`${garageCol(o.body)} ${FENCE_NAMES[o.type]}`, fence.got.includes(k) ? 'got it' : `about ${fmt$(Math.round(ITEMS[Object.keys(CAR_MODELS).find(m => CAR_MODELS[m].type === o.type)].price * FENCE_SHARE * FENCE_WANTED / 5) * 5).replace('.00', '')}`])],
+      foot: `All three in a day is another ${fmt$(FENCE_BONUS).replace('.00', '')}. ${c ? '' : 'Pull up at the shutter in it. '}Cars on the list are the $ on your minimap.` };
+  }
+  if (id === 'priya') {
+    const share = oddShareDue(), rows = oddOffers().map(o => ({ name: `${ODD_KINDS[o.kind].name}: ${o.thing}`, note: o.kind === 'round' ? `${o.stops.length} doors, ${metres(o.way)} in all` : `to ${o.stops[0].name}, ${metres(o.way)}${o.limit ? `, ${o.limit} seconds` : ''}`, v: o.done ? 'done' : fmt$(o.pay), off: o.done || !!odd || !!job || !!emergencyJob, run: () => {
+      if (!startOdd(o.k)) return; closeRegular(); say({ fragile: '"Don\'t run with it. Don\'t drop it. Don\'t tell me if you do."', rush: `"${o.limit} seconds, starting before I finish this sentence."`, round: '"Nearest first. They all think they\'re first."', move: '"Keys are in it. So is somebody\'s gym bag. Leave the gym bag."' }[o.kind], 5); } }));
+    if (odd) rows.push({ name: 'Give back the one you\'ve got', note: 'no pay, no hard feelings', v: '', run: () => { failOdd(); openRegular(id, '"Fine. I\'ll find somebody. I always find somebody."'); } });
+    if (share) rows.push({ name: 'Your share of the firm', note: 'since you last asked', v: fmt$(share), run: () => { takeOddShare(); saveGame(); openRegular(id, '"Partners. I had cards printed. They spelled us both wrong."'); } });
+    const work = Object.keys(CAREERS).filter(k => careers[k]).map(k => [`${CAREERS[k].name}: ${careerOf(k).title}`, `${careerLine(k)}${careerOf(k).bonus ? `, +${Math.round(careerOf(k).bonus * 100)}%` : ''}`]);
+    return { rows, list: work.length ? ['How your work\'s going', work] : null, foot: oddDay.share == null && careerOf('odd').n ? `${Math.max(1, ODD_FIRM - careerOf('odd').n)} more and she says she'll make it a proper firm.` : 'Three a day. Any way you like to get there.' };
+  }
+  const p = score.plan, offer = scoreOffer(), S = offer && SCORES[offer.k], rows = [];
+  if (heist) return { rows: [], foot: '"Not here. Not with THAT. To the unit, and then I\'ve never met you."' };
+  if (!offer) return { rows: [], foot: 'He\'s got nothing for you yet. Come back in a day or so.' };
+  const d = scoreDoorOf(offer), at = streetBy(d.x, d.y);
+  if (!p) rows.push({ name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
+  else {
+    for (const k in SCORE_HELP) { const h = SCORE_HELP[k], cost = h.cost[p.k]; rows.push({ name: h.name, note: h.note, v: p.help[k] ? 'sorted' : fmt$(cost), off: !!p.help[k] || money < cost, run: () => { buyScoreHelp(k); saveGame(); openRegular(id, '"Consider it seen to."'); } }); }
+    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
+  }
+  return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(SCORE_CUT * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
+    foot: p ? 'Go to the door after dark. E lets you in. Take what you can carry, keep still when the light comes, and get out before the meter\'s full.' : S.pitch };
+}
+function openRegular(id, line) {
+  if (!regularEl) { regularEl = panel('regular'); regularEl.onclick = e => { const b = e.target.closest('[data-reg]'); if (b && !b.disabled) regularAt.rows[+b.dataset.reg].run(); }; const st = document.createElement('style'); st.textContent = '#regular .item small{display:block;font-size:.8em;line-height:1.15;color:#a1ada8} #regular .item[disabled]{opacity:.55} #regular .say{font-size:1.05em;margin:2px 0 12px} #regular .fact{display:flex;justify-content:space-between;gap:18px;padding:1px 6px;color:#c9d2cd} #regular h2{margin:14px 0 4px}'; document.head.append(st); }
+  const P = regularPage(id); regularAt = { id, rows: P.rows };
+  showPanel(regularEl, `<h1>${REGULARS[id].name}</h1><p class="say" role="status">${line}</p>${P.rows.map((r, k) => `<button class="item" data-reg="${k}" ${r.off ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${r.name}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>`).join('')}
+    ${P.list ? `<h2>${P.list[0]}</h2>${P.list[1].map(([n, v]) => `<div class="fact"><span>${n}</span><span>${v}</span></div>`).join('')}` : ''}<p class="hint">${P.foot ? P.foot + '<br>' : ''}${P.rows.length ? `1${P.rows.length > 1 ? '-' + P.rows.length : ''} choose &middot; ` : ''}E / Esc close</p>`);
+}
+function closeRegular() { if (regularEl) hidePanel(regularEl); }
+function regularPanelKey(e) {
+  if (regularEl?.style.display !== 'flex') return false;
+  const n = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE') { if (!e.repeat) closeRegular(); } else if (n && !e.repeat) regularEl.querySelector(`[data-reg="${n[1] - 1}"]`)?.click();
+  return true;
+}
+
+// ---- at Dee's door in a car, and at anybody else's garage in one you stole (damage-fx.js sprayPrompt)
+function deePrompt() { const s = deeDoor(); if (!s || me.owned && !me.wrecked) return ''; return regularOut('dee') ? fenceRefusal(me) ? '' : `DEE'S GARAGE   E: sell it (${fmt$(fencePrice(me))})${registrable(me) ? `   X: register it (${fmt$(registerFee(me))})` : ''}` : ''; }
+function deeUse() { if (!deePrompt()) return false; openRegular('dee', regularTalk('dee')); return true; }
+
+// ---- every frame: anybody who was shot is back in a day; word gets round about who to see
+let regularStoleT = 0;
+function stepRegulars(dt) {
+  for (const id of REGULAR_IDS) { const who = SCENE_ACTORS[id], r = regulars[id]; if (who.dead) { if (r.shot == null) { r.shot = dayNum; r.heard = r.met = true; } else if (dayNum > r.shot && who.down) for (const k in who) delete who[k]; } }
+  if (dream || sleep || wanted.stars || msgT > 0) return;
+  if (mode === 'drive' && registrable(me) && !me.errand && !me.getaway) { if (!regulars.dee.heard && (regularStoleT += dt) > 12 && regularSpot('dee')) { hearOf('dee'); say(`There's a card in the visor: "DEE. CARS BOUGHT, NO QUESTIONS." The garage on ${streetBy(regularSpot('dee').x, regularSpot('dee').y)}, ${regularHours('dee')}. It's on your map.`, 8); saveGame(); } }
+  else if ((fence.total >= 2 || noto.log.some(e => ['burglary', 'alarm', 'bankjob', 'heist'].includes(e.kind))) && regularSpot('marlow') && nightTime() && hearOf('marlow')) { say('A text from a number you don\'t know: "Heard about your evening. I\'m outside the bar most nights. - Marlow." It\'s on your map.', 7); saveGame(); }
+}
+function regularPlaces(add) { // (map-directory.js)
+  for (const id of REGULAR_IDS) {
+    const r = regulars[id], s = regularSpot(id), w = REGULARS[id]; if (!s || !(r.met || r.heard || id === 'priya')) continue;
+    add({ id: `regular:${id}`, name: `${w.name} · ${w.what}`, x: s.x, y: s.y, category: 'contacts', kind: 'regular', description: w.about, status: r.shot != null && dayNum <= r.shot ? 'In hospital' : regularOut(id) ? `Here now, until ${clock12(w.hours[1])}` : `Here ${regularHours(id)}` });
+  }
+}
+function regularMarks(mark) { // (hud.js, the minimap)
+  for (const id of REGULAR_IDS) { const r = regulars[id]; if ((r.met || r.heard) && regularOut(id)) { const s = regularSpot(id); mark(s.x, s.y, REGULARS[id].name.replace('Officer ', '')[0], '#ffd98a'); } }
+  fenceMarks(mark); const o = oddTarget(); if (o && fract(T * 2) < .7) mark(o.x, o.y, '!', '#8f8'); const h = scoreTarget(); if (h && fract(T * 2) < .7) mark(h.x, h.y, 'X', '#fb6');
+}
 // ===== your save: money, tickets, what you carry, your storage unit and closet, and what you own (homes, and where
 // your cars and boats are), how hungry, thirsty and hurt you are, the city time, and the last spot you stood on the
 // street, kept in localStorage every few seconds and when you leave. Not saved: the police (you start each visit clean).
@@ -71738,6 +72519,7 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
     bernie: bernieSave(), // (lodgings.js: only once you've met her)
+    regulars: regularsSave(), fence: fenceSave(), careers: careersSave(), errands: oddSave(), scores: scoresSave(), // (regulars.js and what each of them gets you into; how good you are at things: careers.js)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
@@ -71799,6 +72581,7 @@ function loadGame() {
   } else noto.day = dayNum;
   kidneyLoad(d.kidney); wrongLoad(d.wrong); giftsLoad(d.gifts); giftsLaid = false; extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
   policyLoad(d.policy); skaterLookMemo = null; bernieLoad(d.bernie);
+  regularsLoad(d.regulars); fenceLoad(d.fence); careersLoad(d.careers); oddLoad(d.errands); scoresLoad(d.scores);
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -75994,6 +76777,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepLodgings(); // (lodgings-ui.js)
+  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)

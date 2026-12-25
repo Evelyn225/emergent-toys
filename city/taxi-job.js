@@ -43,7 +43,7 @@ function pickUp(p) {
   const dest = tripDest(me), route = Math.abs(rel(dest[0] - me.x)) + Math.abs(rel(dest[1] - me.y)); // blocks, not as the crow flies
   job.ride = { p, dest, route, took: 0, odo: 0, harsh: 0, crashed: false, v0: me.v, name: streetName(dest[0], dest[1]) || 'just up here' };
   job.hail = null;
-  say(`"${job.ride.name}, please."`, 4);
+  say(fareStart(job.ride, me), 5); // (what they're after: taxi-fares.js)
 }
 function dropOff(p) { // out onto the sidewalk on the passenger side, and off they walk
   const [x, y] = curbOf(me);
@@ -59,13 +59,16 @@ function stepTaxiJob(dt) {
   if (job.ride) {
     const r = job.ride, acc = (c.v - r.v0) / Math.max(dt, 1e-3);
     r.v0 = c.v; r.took += dt; r.odo += Math.abs(c.v) * dt; r.p.x = c.x; r.p.y = c.y;
+    if (fareStep(r, c, dt) === 'out') { dropOff(r.p); job.ride = null; job.next = 5; return say('They\'re out before you\'ve stopped. You never saw a bag.', 4); }
     const swerve = (K.KeyA || K.KeyD || K.ArrowLeft || K.ArrowRight) && Math.abs(c.v) > 1.9;
     if (Math.abs(acc) > 1.6 || swerve) r.harsh += dt; // slamming the brakes, flooring it, flinging it round corners
     if (Math.hypot(rel(r.dest[0] - c.x), rel(r.dest[1] - c.y)) < DROP_R && Math.abs(c.v) < STOP_V) { // pulled up near enough
-      const p = taxiPay(r.odo, r.took, r.harsh, r.crashed, r.route), paid = Math.round((p.fare + p.tip) * 100) / 100;
-      earn(paid); job.trips++; job.earned += paid;
+      if (fareStop(r, dt)) return;
+      const p = taxiPay(r.odo, r.took, r.harsh, r.crashed, r.route), more = fareExtra(r, p); if (more.noTip) p.tip = 0;
+      const base = Math.max(0, Math.round((p.fare + p.tip + more.extra) * 100) / 100), rank = careerPaid('taxi', base), paid = base + rank.extra; // (careers.js)
+      earn(base); job.trips++; job.earned += paid;
       dropOff(r.p); job.ride = null; job.next = 4 + Math.random() * 8;
-      say(`${'*'.repeat(p.stars)}${'.'.repeat(5 - p.stars)}  Fare ${fmt$(p.fare)}${p.tip ? `, tip ${fmt$(p.tip)}` : r.crashed ? ', no tip: you hit something' : ', no tip'}.`, 5);
+      say(`${'*'.repeat(p.stars)}${'.'.repeat(5 - p.stars)}  Fare ${fmt$(p.fare)}${p.tip ? `, tip ${fmt$(p.tip)}` : r.crashed ? ', no tip: you hit something' : ', no tip'}${more.extra > 0 ? `, and ${fmt$(more.extra)} on top` : ''}${rank.note}.${more.line ? ' ' + more.line : ''}`, more.line ? 7 : 5);
     }
     return;
   }
@@ -83,14 +86,14 @@ function stepTaxiJob(dt) {
   say("Someone's waving you down. (on the map)", 3);
 }
 // where to go next, for the dash and the map
-const jobTarget = () => job && (job.ride ? { x: job.ride.dest[0], y: job.ride.dest[1], what: `to ${job.ride.name}` } : job.hail ? { x: job.hail.x, y: job.hail.y, what: 'pick up' } : null);
+const jobTarget = () => job && (job.ride ? { x: job.ride.dest[0], y: job.ride.dest[1], what: job.ride.kind === 'follow' ? 'that car' : `to ${job.ride.name}` } : job.hail ? { x: job.hail.x, y: job.hail.y, what: 'pick up' } : null);
 function jobLine() {
   const t = jobTarget();
   if (!t) return 'Cruising for fares...';
   const ex = rel(t.x - me.x), ey = rel(t.y - me.y), d = Math.hypot(ex, ey) * 10;
   const ang = mod(Math.atan2(ey, ex) - Math.atan2(me.hy, me.hx) + Math.PI, Math.PI * 2) - Math.PI; // + = to the right
   const way = Math.abs(ang) < 0.4 ? 'ahead' : Math.abs(ang) > 2.7 ? 'behind you' : (Math.abs(ang) < 1.2 ? 'ahead, ' : Math.abs(ang) > 1.9 ? 'behind, ' : '') + (ang > 0 ? 'right' : 'left');
-  return `${t.what}: ${d < DROP_R * 10 ? 'right here, stop' : `${Math.round(d / 10) * 10}m ${way}`}`;
+  return `${t.what}: ${d < DROP_R * 10 ? 'right here, stop' : `${Math.round(d / 10) * 10}m ${way}`}${job.ride ? fareNote(job.ride) : ''}`;
 }
 // The arrow: ascii art pointing up, typed once into its own canvas at the size it's shown, then drawn turned to any
 // angle. Each '#' is a solid block of background colour, as the screen paints them, with a black edge round the shape.

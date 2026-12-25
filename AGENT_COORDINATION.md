@@ -33,7 +33,10 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **Shared street (Claude):** in multiplayer, players within 20 cells of each other see the same traffic, people and lights
   (`city/net-street.js`): one of them runs the street and the others' cars and people are moved to match. A traffic car with
   `c.street` and not `c.street.mine` isn't driven locally.
-- **Regulars, careers, fencing cars, scores (Claude):** in progress on `claude/hopeful-mccarthy-3kwfys` after that.
+- **Regulars, careers, fencing cars, scores (Claude):** done, on `claude/hopeful-mccarthy-3kwfys`. Four people with fixed spots and
+  hours (`city/regulars.js`, panels in `regulars-ui.js`): Dee buys stolen cars (`fence.js`), Priya hands out errands
+  (`odd-jobs.js`), Marlow plans heists (`scores.js`), Officer Ruiz can get you off a small charge. Job ranks are in `careers.js`
+  (call `careerPaid(id, amount)` when a job pays) and what a taxi passenger wants is in `taxi-fares.js`.
 - **Driving physics (Claude):** branch `claude/relaxed-fermat-iwh8e1`, plan in `city/DRIVING_PLAN.md`. Owns
   `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
   Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;

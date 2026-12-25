@@ -244,6 +244,7 @@ function slickFloor(i, wx, wy, d) {
 // ---- the respray
 function sprayPrompt() {
   if (mode !== 'drive' || !me || Math.abs(me.v) > 0.3 || !sprayShopAt(me.x, me.y)) return '';
+  const dee = deePrompt(); if (dee) return dee; // (fence.js)
   const why = sprayRefusal(me);
   if (me.owned && why !== 'wreck' && why !== 'seen') return 'AUTO REPAIR   E: garage'; // (garage-ui.js)
   if (why === 'seen') return '"Not with the cops watching!"';

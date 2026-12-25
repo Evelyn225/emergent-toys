@@ -43,7 +43,7 @@ function stopForArrest() {
   net.sendT = 0; // (and the others hear about it straight away)
 }
 const canPayFine = () => money >= fineFor(wanted.stars) && !wanted.killed; // (there's no fine for a killing)
-const bustedHint = () => `${wanted.killed ? 'There\'s no fine for this. ' : canPayFine() ? '' : "You can't cover the fine. "}1 / 2 choose`;
+const bustedHint = () => `${wanted.killed ? 'There\'s no fine for this. ' : canPayFine() ? '' : "You can't cover the fine. "}1 / 2${ruizVouches() ? ' / 3' : ''} choose`;
 // money came in or went while the screen's up (another player's gift: net.js)
 function refreshBusted() {
   if (!bustedEl || bustedEl.style.display !== 'flex') return;
@@ -59,6 +59,7 @@ function openBusted() {
   stopForArrest();
   for (const el of openPanels()) hidePanel(el); // (a shop's menu would still be up, and working, once you're in the cell)
   const deliveryFailed=failCourier();
+  const errandFailed=failOdd(),bagTaken=failScore(); // (odd-jobs.js, scores.js)
   if(climbing)finishCourierClimb('bottom');
   if(deliveryFailed){say('Delivery failed: you were arrested.',5);saveGame();}
   if (actx) tickSirens(mode === 'room'); // the sirens cut out (they'd hang on one note while this is up)
@@ -66,15 +67,18 @@ function openBusted() {
   const f = fineFor(wanted.stars);
   showPanel(bustedEl, `<h1>Busted</h1><p class="sub">${wanted.crime || 'trouble'} &middot; ${'*'.repeat(wanted.stars)}</p>
     ${deliveryFailed?'<p>Your courier delivery failed. The parcel has been confiscated.</p>':''}
+    ${errandFailed?'<p>Priya\'s errand didn\'t get there.</p>':''}${bagTaken?'<p>They have the bag. All of it.</p>':''}
     <button class="item" data-fine ${canPayFine() ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
     <button class="item" data-jail><span class="k">2</span><span>Go to jail</span><span class="lead"></span><span class="v">${JAIL_T}s, lose what you carry</span></button>
+    ${ruizVouches()?'<button class="item" data-ruiz><span class="k">3</span><span>"Ask Officer Ruiz about me"</span><span class="lead"></span><span class="v">once a week</span></button>':''}
     <p class="hint">${bustedHint()}</p>`);
-  bustedEl.onclick = e => { if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
+  bustedEl.onclick = e => { if (e.target.closest('[data-ruiz]')) return bustedChoice('ruiz'); if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
 }
 function bustedKey(e) { // nothing else while they've got you: not even Esc
   if (!bustedEl || bustedEl.style.display !== 'flex') return false;
   if (!e.repeat && e.code === 'Digit1') bustedChoice('fine');
   if (!e.repeat && e.code === 'Digit2') bustedChoice('jail');
+  if (!e.repeat && e.code === 'Digit3' && ruizVouches()) bustedChoice('ruiz'); // (regulars.js)
   return true;
 }
 function outOfCar(keepCar = false) { // paying a fine leaves the car parked where they stopped you
@@ -92,6 +96,7 @@ function outOfCar(keepCar = false) { // paying a fine leaves the car parked wher
 function bustedChoice(how) {
   const f = fineFor(wanted.stars);
   const armed = inv.some(it => ITEMS[it.id].kind === 'gun'),stolen=inv.some(stolenGoods);
+  if (how === 'ruiz') { if (!ruizVouches()) return; sayRuiz(); hidePanel(bustedEl); endTaxiShift(); outOfCar(true); escortOut(); return say('The officer makes a call. A long pause. "Ruiz says you\'re an idiot, and to let you go."', 6); }
   if (how === 'fine' && !payFine()) return;
   const pound = impoundBusted(how); // (to jail from your own car: it's towed, impound.js)
   hidePanel(bustedEl); endTaxiShift(); outOfCar(how === 'fine');
@@ -258,6 +263,7 @@ function crimeKey(code) {
       const painting = hotelHeistPaintingNear();
       return painting ? stealHotelPainting(painting) : say('The paintings are on the far wall.');
     }
+    if (scoreIn()) return;
     if (mode === 'room' && room.burgled) return grabStock();
     const corpse=pickTarget();if(corpse?.dead)return pickpocket(corpse);
     if (canShoplift()) return shoplift();
@@ -269,6 +275,7 @@ function crimeKey(code) {
 }
 // what G / L would do here, for the prompt line
 function crimePrompt() {
+  if (scoreIn()) return scorePrompt(); // (scores.js)
   if (mode === 'room' && room.kind === 'grandhotelheist') return grandHotelPrompt();
   if (mode === 'room' && room.burgled && room.kind === 'museum') return museumPrompt() + (nearExit() ? '   E: leave' : '');
   if (mode === 'room' && room.burgled) return (room.alarm || storeCallFor(room) ? (policeDueIn() > 0 ? `ALARM! Police in ${Math.ceil(policeDueIn())}s   ` : 'ALARM! Get out!   ') : '') + 'G: take something' + (nearVault() ? '   E: crack the vault' : nearKeeper() ? '   E: the till' : nearExit() ? '   E: leave' : ''); // (E only does something at the counter, the vault or the door)

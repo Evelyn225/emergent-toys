@@ -473,6 +473,7 @@ function render(dt,sceneOnly=false,mask=null) {
     if (!cleanShot) {
       hud();
       kissOverlay(); // (kiss.js)
+      scoreOverlay(); // (scores.js)
       netOverlay(); // their names, speech bubbles and the chat (net.js)
     }
   }
