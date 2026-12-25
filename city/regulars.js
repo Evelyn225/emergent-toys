@@ -20,8 +20,8 @@ const regularNew = () => ({ met: false, heard: false, day: -1, warmth: 0, told: 
 const regulars = {}; // id -> how you stand with them
 const regularsReset = () => { for (const id of REGULAR_IDS) regulars[id] = regularNew(); };
 regularsReset();
-const regularWarm = (id, n = 1) => { const r = regulars[id]; r.warmth = clamp(r.warmth + n, 0, 99); };
-const regularFriend = id => regulars[id].warmth >= REGULAR_FRIEND;
+const regularWarm = (id, n = 1) => { if (tieDone(id)) return; const r = regulars[id]; r.warmth = clamp(r.warmth + n, 0, 99); };
+const regularFriend = id => regulars[id].warmth >= REGULAR_FRIEND && !tieDone(id); // (ties.js: some things can't be made up for)
 
 // ---- where they stand: beside the door nearest where they've always been, and never two at one
 const regularSpots = {};
@@ -32,7 +32,7 @@ function regularSpot(id) {
   return regularSpots[id] = best;
 }
 const regularIn = (id, h = tod) => { const [from, to] = REGULARS[id].hours; return from < to ? h >= from && h < to : h >= from || h < to; };
-const regularOut = id => regularIn(id) && !dream && !(regulars[id].shot != null && dayNum <= regulars[id].shot) && !!regularSpot(id);
+const regularOut = id => regularIn(id) && !dream && !tieAway(id) && !(regulars[id].shot != null && dayNum <= regulars[id].shot) && !!regularSpot(id);
 const regularsBlock = (x, y, pad = .03, z = 0) => z < .1 && REGULAR_IDS.some(id => { const s = regularSpot(id); return s && Math.abs(x - s.x) < .022 + pad && Math.abs(y - s.y) < .022 + pad && regularOut(id); });
 const clock12 = h => `${Math.floor(mod(h, 24))}:${String(Math.round(fract(h) * 60)).padStart(2, '0')}`;
 const regularHours = id => `${clock12(REGULARS[id].hours[0])} to ${clock12(REGULARS[id].hours[1])}`;
@@ -126,7 +126,7 @@ const RUIZ_LIKES = ['donut', 'coffee', 'latte', 'croissant', 'bagel'], RUIZ_FAVO
 const ruiz = { fed: -1, favour: -99 };
 const ruizTreat = () => inv.findIndex(it => RUIZ_LIKES.includes(it.id) && (it.uses > 0 || !ITEMS[it.id].uses));
 function feedRuiz() {
-  const k = ruizTreat(); if (k < 0 || ruiz.fed === dayNum) return '';
+  const k = ruizTreat(); if (k < 0 || ruiz.fed === dayNum || tieCold('ruiz')) return '';
   const what = ITEMS[inv[k].id].name; removeInventoryAt(k); ruiz.fed = dayNum; regularWarm('ruiz', 2);
   return regularFriend('ruiz') ? `"${what[0].toUpperCase() + what.slice(1)}. You're all right. If one of ours ever has you by the collar over something small, say my name. Once. Don't wear it out."` : `"A ${what}? This isn't a bribe, is it? It's a small one if it is."`;
 }
@@ -138,7 +138,7 @@ function ruizTip() {
   return `"The ${d.sh.word.toLowerCase()} ${directions(px, py, d.x, d.y)} never put a camera up. I've written to them twice. I'm only telling you so you'll be shocked, if anything happens."`;
 }
 // at the arrest (crime-ui.js openBusted): his name gets you off something small, once a week, if he likes you
-const ruizVouches = () => regularFriend('ruiz') && regulars.ruiz.shot == null && !wanted.killed && wanted.stars <= 2 && dayNum - ruiz.favour >= RUIZ_FAVOUR_DAYS;
+const ruizVouches = () => regularFriend('ruiz') && regulars.ruiz.shot == null && !wanted.killed && wanted.stars <= 2 && !tieCold('ruiz') && dayNum - ruiz.favour >= (tieGone('marlow') ? 3 : RUIZ_FAVOUR_DAYS);
 function sayRuiz() { ruiz.favour = dayNum; regulars.ruiz.warmth = Math.max(REGULAR_FRIEND, regulars.ruiz.warmth - 2); confiscateStolenGoods(); clearWanted(); }
 
 // ---- the save: nothing for anybody you've neither met nor heard of
@@ -146,11 +146,11 @@ function regularsSave() {
   const out = {};
   for (const id of REGULAR_IDS) { const r = regulars[id]; if (r.met || r.heard) out[id] = { ...r, told: [...r.told] }; }
   if (!Object.keys(out).length) return undefined;
-  return { who: out, ruiz: { ...ruiz } };
+  return { who: out, ruiz: { ...ruiz }, ties: tiesSave() };
 }
 const savedInt = (v, lo, hi, or) => Number.isInteger(v) && v >= lo && v <= hi ? v : or;
 function regularsLoad(d) {
-  regularsReset(); Object.assign(ruiz, { fed: -1, favour: -99 });
+  regularsReset(); tiesLoad(d?.ties); Object.assign(ruiz, { fed: -1, favour: -99 });
   if (!d || typeof d !== 'object') return;
   for (const id of REGULAR_IDS) {
     const r = d.who?.[id]; if (!r || typeof r !== 'object') continue;

@@ -29,7 +29,7 @@ function oddOffers() {
     if (n > 1) stops.sort((p, q) => near(p.x, p.y, s.x, s.y) - near(q.x, q.y, s.x, s.y));
     let way = 0, x = s.x, y = s.y; for (const q of stops) { way += Math.abs(rel(q.x - x)) + Math.abs(rel(q.y - y)); x = q.x; y = q.y; }
     const [base, per] = ODD_PAY[kind], things = ODD_KINDS[kind].things;
-    return { k, kind, thing: things[Math.floor(oddHash(k, 3) * things.length)], stops, way, pay: Math.round((base + per * way) / 5) * 5, limit: kind === 'rush' ? Math.round((40 + way / .95) / 5) * 5 : 0, done: !!oddDay.done[k] };
+    return { k, kind, thing: things[Math.floor(oddHash(k, 3) * things.length)], stops, way, pay: Math.round((base + per * way) * (tieIs('priya', 'warned') ? TIE_ERRAND : 1) / 5) * 5, limit: kind === 'rush' ? Math.round((40 + way / .95) / 5) * 5 : 0, done: !!oddDay.done[k] };
   });
 }
 function startOdd(k) {

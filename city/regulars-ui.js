@@ -18,20 +18,30 @@ function regularNear(facing = .5) {
   for (const id of REGULAR_IDS) { const s = regularSpot(id); if (!s || SCENE_ACTORS[id].dead || !regularOut(id)) continue; const vx = rel(s.x - px), vy = rel(s.y - py), d = Math.hypot(vx, vy); if (d < bd && (Math.cos(a) * vx + Math.sin(a) * vy) / d > facing) { bd = d; best = id; } }
   return best;
 }
-const regularPrompt = id => !regulars[id].met ? 'E: say hello' : id === 'ruiz' && ruizTreat() >= 0 && ruiz.fed !== dayNum ? `E: give Ruiz the ${ITEMS[inv[ruizTreat()].id].name}` : `E: talk to ${REGULARS[id].name.replace('Officer ', '')}`;
+const regularPrompt = id => !regulars[id].met ? 'E: say hello' : id === 'ruiz' && !tieCold('ruiz') && ruizTreat() >= 0 && ruiz.fed !== dayNum ? `E: give Ruiz the ${ITEMS[inv[ruizTreat()].id].name}` : `E: talk to ${REGULARS[id].name.replace('Officer ', '')}`;
 function regularUse(facing) {
   const id = regularNear(facing); if (!id) return false;
+  const treat = id === 'ruiz' && !tieCold('ruiz') && ruizTreat() >= 0 && ruiz.fed !== dayNum, tied = id === 'ruiz' && regulars.ruiz.met && !treat ? tieLine('ruiz') : ''; // (the donut first)
+  if (tied) { regulars.ruiz.day = dayNum; if (tieChoices('ruiz').length) openRegular('ruiz', tied); else say(tied, clamp(tied.length / 16, 3, 9)); saveGame(); return true; }
   if (id === 'ruiz') {
     const met = regulars.ruiz.met, today = regulars.ruiz.day === dayNum, line = met && feedRuiz() || (met && today && regularFriend('ruiz') ? ruizTip() : regularTalk('ruiz'));
     saveGame(); say(line, clamp(line.length / 16, 3, 9)); return true;
   }
-  openRegular(id, regularTalk(id)); saveGame(); return true;
+  openRegular(id, regularSays(id)); saveGame(); return true;
 }
+// (something between them and the others, if there is: ties.js; or else what they'd say anyway)
+function regularSays(id) { const line = tieLine(id); if (!line) return regularTalk(id); regulars[id].day = dayNum; return line; }
 
 // ---- the word itself: what they've to say, and what they're offering
 let regularEl = null, regularAt = null; // { id, line, rows }
 const metres = d => `${Math.round(d) * 10} m`;
-function regularPage(id) { // -> { sub, rows: [{ name, note, v, off, run }], foot }
+function regularPage(id) { // (what's between them and the others first, or in place of what they'd offer: ties.js)
+  const ask = tieChoices(id).map(c => ({ name: c.name, note: c.note, v: '', swap: c.swap, run: () => { const line = c.say(); saveGame(); if (c.later) { closeRegular(); return say(line, 4); } openRegular(id, line); } }));
+  if (id === 'ruiz') return { rows: ask, foot: '' };
+  if (id === 'priya' && tieCold('priya')) return { rows: [], foot: tieDone('priya') ? '' : `She'll be herself again in ${ties.off.priya - dayNum === 1 ? 'a day' : `${ties.off.priya - dayNum} days`}.` };
+  const P = regularOffers(id), swap = ask.some(c => c.swap); return { ...P, rows: [...ask, ...(swap ? P.rows.filter(r => !r.in) : P.rows)] };
+}
+function regularOffers(id) { // -> { sub, rows: [{ name, note, v, off, run }], foot }
   if (id === 'dee') {
     fenceDay(); fence.seen = true;
     const c = deeHere() ? me : null, no = c && fenceRefusal(c), rows = [];
@@ -52,13 +62,13 @@ function regularPage(id) { // -> { sub, rows: [{ name, note, v, off, run }], foo
   if (heist) return { rows: [], foot: '"Not here. Not with THAT. To the unit, and then I\'ve never met you."' };
   if (!offer) return { rows: [], foot: 'He\'s got nothing for you yet. Come back in a day or so.' };
   const d = scoreDoorOf(offer), at = streetBy(d.x, d.y);
-  if (!p) rows.push({ name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, net.on && net.peers.size ? '"Good. Bring somebody if you like. One in there, one out in the street who can whistle. Buy what makes you comfortable."' : '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
+  if (!p) rows.push({ in: true, name: 'I\'m in', note: `${S.word.toLowerCase()} on ${at}, any night after ${clock12(S.from)}`, v: '', run: () => { takeScore(); saveGame(); openRegular(id, net.on && net.peers.size ? '"Good. Bring somebody if you like. One in there, one out in the street who can whistle. Buy what makes you comfortable."' : '"Good. You go in on your own, so buy what makes you comfortable. Or don\'t. I admire that. From here."'); } });
   else {
     for (const q of netScoreAskable()) rows.push({ name: `Bring ${netEsc(q.name)}`, note: 'they meet you at the door, and what gets out is split evenly', v: p.asked?.has(q.id) ? 'asked' : '', off: !!p.asked?.has(q.id), run: () => { netScoreAsk(q); openRegular(id, '"A friend. Good. Two people can be quiet in two places."'); } });
     for (const k in SCORE_HELP) { const h = SCORE_HELP[k], cost = h.cost[p.k]; rows.push({ name: h.name, note: h.note, v: p.help[k] ? 'sorted' : fmt$(cost), off: !!p.help[k] || money < cost, run: () => { buyScoreHelp(k); saveGame(); openRegular(id, '"Consider it seen to."'); } }); }
-    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { netScoreCallOff(); score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
+    rows.push({ name: 'Call it off', note: 'what you\'ve spent is spent', v: '', run: () => { netScoreCallOff(); tieKeyBack(); score.plan = null; scorePin(); saveGame(); openRegular(id, '"No shame in it. Well. A little."'); } });
   }
-  return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(SCORE_CUT * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
+  return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(scoreCut() * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
     foot: p ? 'Go to the door after dark. E lets you in. Take what you can carry, keep still when the light comes, and get out before the meter\'s full.' : S.pitch };
 }
 function openRegular(id, line) {
@@ -77,20 +87,21 @@ function regularPanelKey(e) {
 
 // ---- at Dee's door in a car, and at anybody else's garage in one you stole (damage-fx.js sprayPrompt)
 function deePrompt() { const s = deeDoor(); if (!s || me.owned && !me.wrecked) return ''; return regularOut('dee') ? fenceRefusal(me) ? '' : `DEE'S GARAGE   E: sell it (${fmt$(fencePrice(me))})${registrable(me) ? `   X: register it (${fmt$(registerFee(me))})` : ''}` : ''; }
-function deeUse() { if (!deePrompt()) return false; openRegular('dee', regularTalk('dee')); return true; }
+function deeUse() { if (!deePrompt()) return false; openRegular('dee', regularSays('dee')); return true; }
 
 // ---- every frame: anybody who was shot is back in a day; word gets round about who to see
 let regularStoleT = 0;
 function stepRegulars(dt) {
   for (const id of REGULAR_IDS) { const who = SCENE_ACTORS[id], r = regulars[id]; if (who.dead) { if (r.shot == null) { r.shot = dayNum; r.heard = r.met = true; } else if (dayNum > r.shot && who.down) for (const k in who) delete who[k]; } }
-  if (dream || sleep || wanted.stars || msgT > 0) return;
+  tieDay(); if (dream || sleep || wanted.stars || msgT > 0) return;
+  if (mode === 'walk') { const news = tieNews(px, py); if (news) { say(news, 6); return saveGame(); } }
   if (mode === 'drive' && registrable(me) && !me.errand && !me.getaway) { if (!regulars.dee.heard && (regularStoleT += dt) > 12 && regularSpot('dee')) { hearOf('dee'); say(`There's a card in the visor: "DEE. CARS BOUGHT, NO QUESTIONS." The garage on ${streetBy(regularSpot('dee').x, regularSpot('dee').y)}, ${regularHours('dee')}. It's on your map.`, 8); saveGame(); } }
   else if ((fence.total >= 2 || noto.log.some(e => ['burglary', 'alarm', 'bankjob', 'heist'].includes(e.kind))) && regularSpot('marlow') && nightTime() && hearOf('marlow')) { say('A text from a number you don\'t know: "Heard about your evening. I\'m outside the bar most nights. - Marlow." It\'s on your map.', 7); saveGame(); }
 }
 function regularPlaces(add) { // (map-directory.js)
   for (const id of REGULAR_IDS) {
-    const r = regulars[id], s = regularSpot(id), w = REGULARS[id]; if (!s || !(r.met || r.heard || id === 'priya')) continue;
-    add({ id: `regular:${id}`, name: `${w.name} · ${w.what}`, x: s.x, y: s.y, category: 'contacts', kind: 'regular', description: w.about, status: r.shot != null && dayNum <= r.shot ? 'In hospital' : regularOut(id) ? `Here now, until ${clock12(w.hours[1])}` : `Here ${regularHours(id)}` });
+    const r = regulars[id], s = regularSpot(id), w = REGULARS[id]; if (!s || tieGone(id) || !(r.met || r.heard || id === 'priya')) continue;
+    add({ id: `regular:${id}`, name: `${w.name} · ${w.what}`, x: s.x, y: s.y, category: 'contacts', kind: 'regular', description: w.about, status: r.shot != null && dayNum <= r.shot ? 'In hospital' : tieAway(id) ? 'Keeping their head down' : regularOut(id) ? `Here now, until ${clock12(w.hours[1])}` : `Here ${regularHours(id)}` });
   }
 }
 function regularMarks(mark) { // (hud.js, the minimap)

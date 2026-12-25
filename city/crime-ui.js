@@ -59,6 +59,7 @@ function openBusted() {
   stopForArrest();
   for (const el of openPanels()) hidePanel(el); // (a shop's menu would still be up, and working, once you're in the cell)
   const deliveryFailed=failCourier();
+  tieCaught(mode==='drive'&&!!me&&me.mine&&!me.owned&&!me.errand||wanted.crime===CRIMES.steal.name); // (ties.js: if you've told Ruiz there's nothing in it)
   const errandFailed=failOdd(),bagTaken=failScore(); // (odd-jobs.js, scores.js)
   if(climbing)finishCourierClimb('bottom');
   if(deliveryFailed){say('Delivery failed: you were arrested.',5);saveGame();}
@@ -70,7 +71,7 @@ function openBusted() {
     ${errandFailed?'<p>Priya\'s errand didn\'t get there.</p>':''}${bagTaken?'<p>They have the bag. All of it.</p>':''}
     <button class="item" data-fine ${canPayFine() ? '' : 'disabled'}><span class="k">1</span><span>Pay the fine</span><span class="lead"></span><span class="v">${fmt$(f)}</span></button>
     <button class="item" data-jail><span class="k">2</span><span>Go to jail</span><span class="lead"></span><span class="v">${JAIL_T}s, lose what you carry</span></button>
-    ${ruizVouches()?'<button class="item" data-ruiz><span class="k">3</span><span>"Ask Officer Ruiz about me"</span><span class="lead"></span><span class="v">once a week</span></button>':''}
+    ${ruizVouches()?'<button class="item" data-ruiz><span class="k">3</span><span>"Ask Officer Ruiz about me"</span><span class="lead"></span><span class="v">'+(tieGone('marlow')?'he owes you':'once a week')+'</span></button>':''}
     <p class="hint">${bustedHint()}</p>`);
   bustedEl.onclick = e => { if (e.target.closest('[data-ruiz]')) return bustedChoice('ruiz'); if (e.target.closest('[data-fine]')) bustedChoice('fine'); else if (e.target.closest('[data-jail]')) bustedChoice('jail'); };
 }

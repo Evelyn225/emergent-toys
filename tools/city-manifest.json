@@ -95,6 +95,7 @@
     "city/fence.js",
     "city/odd-jobs.js",
     "city/scores.js",
+    "city/ties.js",
     "city/geography.js",
     "city/save-format.js",
     "city/navigation.js",

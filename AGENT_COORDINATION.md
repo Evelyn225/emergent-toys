@@ -133,6 +133,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof. The floors between: owns `city/landings.js`
   (pure list) and `city/landings-render.js` (rooms `landing_<lobby>`, and the lift's buttons). A landing has
   `room.floorNo`, which `placeKey` and `netRoomKey` add to the building's; goods-ui.js's `panelOpen` / `panelKey` know `liftEl`.
+- **The regulars and each other (Claude):** owns `city/ties.js` (pure, after scores.js): three questions with answers that stick
+  (`ties.at`, saved with the regulars). Ask `tieAway(id)` before drawing or pinning somebody, `tieCold(id)` before they do you a
+  favour, `scoreCut()` for Marlow's share. A choice is a line in `tieChoices`; what the others say after is in `TIE_NOTICES`.
 - **Marlow's jobs together (Claude):** owns `city/net-scores.js` (dom list, after net-lift.js); messages `scoreAsk`, `scoreMe`,
   `scoreNow`, `scoreEv`; protocol 15. `scores.js` holds the rules for one or several: `scoreReferee` decides (guard, noise, clock,
   what comes loose), `scoreEvent` is what you see of it. In a crew only the host (`heist.crew.host`) runs the referee; each player's
