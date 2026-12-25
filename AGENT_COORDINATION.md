@@ -133,6 +133,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   `test/browser/helpers/ride-lift.cjs`: E no longer goes straight to the roof. The floors between: owns `city/landings.js`
   (pure list) and `city/landings-render.js` (rooms `landing_<lobby>`, and the lift's buttons). A landing has
   `room.floorNo`, which `placeKey` and `netRoomKey` add to the building's; goods-ui.js's `panelOpen` / `panelKey` know `liftEl`.
+- **Owning a business (Claude):** owns `city/business.js` (pure, after ties.js) and `city/business-ui.js`: a cafe (any one) or the
+  garage Dee works out of. Two staff, prices, two improvements each, a name over the door, takings by the day into a safe, and
+  trouble one at a time. A day never loses money. Names go through `signWord` (bad-sleep.js) from `bizSigns`, which
+  render-workers.js sends to the drawing threads: use `signWord(sh)` for anything drawn, `sh.word` for what a shop is.
+  `wordPanel` (regulars-ui.js) draws the page for both the regulars and the books.
 - **The regulars and each other (Claude):** owns `city/ties.js` (pure, after scores.js): three questions with answers that stick
   (`ties.at`, saved with the regulars). Ask `tieAway(id)` before drawing or pinning somebody, `tieCold(id)` before they do you a
   favour, `scoreCut()` for Marlow's share. A choice is a line in `tieChoices`; what the others say after is in `TIE_NOTICES`.

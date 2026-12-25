@@ -203,6 +203,7 @@ function promptText() {
     if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
     { const pp = placePrompt(); if (pp) return pp; } // (backrooms-places.js)
+    if (nearKeeper()) { const bp = bizCounter(); if (bp) return bp; } // (business-ui.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
@@ -284,10 +285,10 @@ function promptText() {
     if(sh.base==='fire')return 'E: enter fire station';
     if (sh.base === 'amb') return 'E: go into the hospital';
     if (sh.base) return `${BASE_KINDS[sh.base].title}: staff only`;
-    if (!openAt(sh, tod)) return `${sh.word}: closed, opens at ${sh.hours[0]}:00`;
+    if (!bizOpen(sh)) return `${sh.word}: closed, opens at ${sh.hours[0]}:00`;
     if (homeAt(sh)) return 'E: enter your apartment';
     if (sh.kind === SHOP_APTS) return 'E: enter the building (roof access)';
-    return `E: enter ${sh.word}${ROOM_DEFS[ROOM_FOR[sh.word]]?.rent ? ' (roof access)' : sh.fee ? ` (${fmt$(sh.fee)})` : ''}`;
+    return `E: enter ${signWord(sh)}${bizDoorNote(sh)}${ROOM_DEFS[ROOM_FOR[sh.word]]?.rent ? ' (roof access)' : sh.fee ? ` (${fmt$(sh.fee)})` : ''}`;
   }
   if (cars.some(c => c.body === TAXI && !c.rider && !playerCar(c) && !c.hail && !cabUnmanned(c) && Math.hypot(rel(c.x - px), rel(c.y - py)) < 2.5)) return 'H: hail the taxi';
   return fishPrompt();
@@ -357,7 +358,7 @@ function minimap() {
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
   raceMapMarks(mark); // (street races: race-ui.js)
-  regularMarks(mark); // (regulars-ui.js)
+  regularMarks(mark); bizMarks(mark); // (regulars-ui.js, business-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');

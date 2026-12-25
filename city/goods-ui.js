@@ -623,7 +623,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl,typeof regularEl!=='undefined'&&regularEl].filter(el => el && el.style.display === 'flex');
+const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl,typeof regularEl!=='undefined'&&regularEl,typeof bizEl!=='undefined'&&bizEl].filter(el => el && el.style.display === 'flex');
 const panelOpen = () => openPanels().length > 0;
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
@@ -635,9 +635,9 @@ function openShop(title, stock, vendor = null) {
   const work = shiftHere();
   const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">about ${shiftEarns(work)}</span></button>` : '';
   showPanel(shopEl, `<h1>${title[0] + title.slice(1).toLowerCase()}</h1><p class="sub">${fmt$(money)} on you &middot; carrying ${inv.length}/${INV_SIZE}</p>
-    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
+    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}${vendor ? '' : bizShopRow()}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
-  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
+  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-biz]')) { closeShop(); openBiz('cafe', 'offer'); } else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
   if(title==='BAIT & TACKLE'){addFishingCompetitionShop();addCatchLogRow();}
 }
 function shopBuy(id) {
@@ -717,6 +717,7 @@ function panelKey(e) {
   if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
   if (rentPanelKey(e)) return true; // (the rent book: lodgings-ui.js)
   if (regularPanelKey(e)) return true; // (a word with somebody: regulars-ui.js)
+  if (bizPanelKey(e)) return true; // (the books: business-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {

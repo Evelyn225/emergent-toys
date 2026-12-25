@@ -216,3 +216,19 @@ test('overlapping frames is on by default, an old save moves up to it once, and 
   assert.deepEqual(errors,[]);
  }finally{await p.close();}
 });
+
+test('a sign you have had painted over your own door (business.js) is the same on every thread, and gone again once it is sold',async()=>{
+ const{p,errors}=await open();try{
+  const out=await p.evaluate(async()=>{
+   const out=[];dayNum=22;sky('clear',11);money=1e6;
+   for(const d of doors.filter(d=>d.sh.word==='CAFE').slice(0,3)){
+    mode='walk';px=worldCoord(d.x-d.nx*7);py=worldCoord(d.y-d.ny*7);a=Math.atan2(d.ny,d.nx);pitch=.1;
+    const was=await bothWays();buyBiz(d.sh);bizRename('cafe','The Wet Dog');const now=await bothWays();sellBiz('cafe');const sold=await bothWays();
+    const differ=(p,q)=>{let n=0;for(let i=0;i<p.CH.length;i++)if(p.CH[i]!==q.CH[i]||p.BG[i]!==q.BG[i])n++;return n;};
+    const r={painted:differ(was.picture,now.picture),back:differ(was.picture,sold.picture)};for(const o of[was,now,sold])delete o.picture;out.push({...r,was,now,sold});
+   }return out;});
+  for(const r of out){same(r.was,'before');same(r.now,'named');same(r.sold,'sold');assert.equal(r.back,0);}
+  assert.ok(out.some(r=>r.painted>20),`the name is there to see: ${out.map(r=>r.painted)}`);
+  assert.deepEqual(errors,[]);
+ }finally{await p.close();}
+});

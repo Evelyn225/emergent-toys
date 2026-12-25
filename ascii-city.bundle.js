@@ -14984,7 +14984,7 @@ function dreamWord(sh) {
     : r < 0.4 && sh.kind !== SHOP_APTS && other.length ? other[Math.floor(dreamHash(sh, 412) * other.length)] : r < 0.85 ? dreamSwap(sh.word, dreamHash(sh, 413)) : sh.word;
   dream.words.set(sh, w); return w;
 }
-const signWord = sh => dream ? dreamWord(sh) : sh.word; // (what's drawn: city-render.js, architecture-render.js)
+const signWord = sh => dream ? dreamWord(sh) : bizSigns.length && bizSigns.find(s => SHOP[s.cell] === sh)?.name || sh.word; // (what's drawn: city-render.js, architecture-render.js)
 
 // ---- the doors (ROOM_FOR, which room a shop has, is rooms.js's). Never the room it ought to be; one in five or so has a bed in it
 const DREAM_ROOMS = ['aquarium', 'laundry', 'bank', 'barber', 'petshop', 'florist', 'cinema', 'gym', 'books', 'arcade', 'apts', 'walkup', 'bellelobby', 'tailor', 'antiques', 'pharmacy', 'bodega', 'karaoke', 'storage'];
@@ -18917,6 +18917,182 @@ function tiesLoad(d) {
   for (const id in TIE_STATES) { if (TIE_STATES[id].includes(d.at?.[id])) ties.at[id] = d.at[id]; ties.day[id] = savedInt(d.day?.[id], -1, dayNum, dayNum); }
   for (const id in ties.off) ties.off[id] = savedInt(d.off?.[id], -1, dayNum + 14, -1);
   ties.last = savedInt(d.last, -99, dayNum, -99); ties.seen = (Array.isArray(d.seen) ? d.seen : []).filter(k => typeof k === 'string' && k.length < 20).slice(0, 20);
+}
+// ===== owning a business: a cafe, any one of them, or the garage Dee works out of. Somewhere to put real money, and something
+// to look in on. You choose who works there, what it charges and what it's called; it takes money while you're elsewhere,
+// and now and then something goes wrong and waits for you.
+// Kept from being a nuisance, like the rest of the city's regular things: a day never loses you money, trouble never comes in
+// twos and has no clock on it (it only halves what comes in), and nobody rings you more than once about it.
+// Pure: business-ui.js has the books, the people behind the counter and the sign over the door.
+const BIZ = {
+  cafe: { word: 'CAFE', name: 'cafe', price: 9000, base: 280, days: [1.2, .9, .9, 1, 1, 1.1, 1.3], // (what a middling day brings in; Sunday first)
+    better: { machine: { name: 'A better coffee machine', cost: 1400, more: .15, note: 'it has a name. The name is Italian' }, tables: { name: 'New tables and chairs', cost: 2200, more: .2, note: 'people stay longer if it doesn\'t wobble' } } },
+  garage: { word: 'AUTO REPAIR', name: 'garage', price: 14000, cheap: 8000, base: 340, days: [.7, 1.3, 1, 1, 1, 1.1, .9],
+    better: { booth: { name: 'A paint booth', cost: 1800, more: .15, note: 'any color, as long as it dries' }, lift: { name: 'A second lift', cost: 2600, more: .2, note: 'two cars in the air at once' } } },
+};
+const BIZ_KINDS = Object.keys(BIZ), BIZ_SIGN = 450, BIZ_SELL = .6, BIZ_SAFE = 5, BIZ_STAFF = 2, BIZ_ALONE = .35, BIZ_DEE = .5, BIZ_CATCH = 7; // (BIZ_SAFE: days' takings the safe holds; ALONE: what it does with nobody in it; CATCH: the most days ever added up at once)
+const BIZ_PRICES = [{ name: 'Cheap', more: .8, rep: 1.5 }, { name: 'Fair', more: 1, rep: 0 }, { name: 'Dear', more: 1.25, rep: -1.5 }];
+// who's looking for work. work: how much of the place they carry; wage: a day; say: all you're told; known: what you've learned after three days
+const BIZ_PEOPLE = {
+  quick: { work: .55, wage: 70, say: ['"I carry six plates. I talk the whole time."', '"I\'m fast. I\'ve been told it\'s a lot."'], known: 'fast, and worth it' },
+  steady: { work: .42, wage: 45, say: ['"I\'m never late. I\'m never early either."', '"I like a list."'], known: 'steady' },
+  charm: { work: .4, wage: 65, rep: 1.2, say: ['"People tell me things. I don\'t know why."', '"I remember everybody\'s dog."'], known: 'customers come back for them' },
+  clumsy: { work: .3, wage: 25, trouble: .14, say: ['"I left the last place after the shelf thing."', '"I\'m cheap. There\'s a reason. It\'s fine."'], known: 'things break near them' },
+  fingers: { work: .5, wage: 40, takes: .18, say: ['"I\'m very good with money. Very good."', '"I don\'t need much. I manage."'], known: 'good at it. The till never quite adds up' },
+  green: { work: .22, wage: 20, grows: .03, say: ['"It\'s my first job. Is this the form?"', '"I\'ve read about it. I\'ve read a lot about it."'], known: 'learning, and quickly' },
+};
+const BIZ_NAMES = ['Ines', 'Tomas', 'Wren', 'Oscar', 'Mei', 'Dov', 'Halima', 'Pete', 'Yuki', 'Anton', 'Rosa', 'Kit', 'Femi', 'Greta', 'Sol', 'Nadia'];
+const biz = { cafe: null, garage: null }; // { x, y (its door), day, since, till, days (in the safe), rep, price, staff, better, trouble, last, name, book, worked, tried }
+const bizReset = () => { for (const k of BIZ_KINDS) biz[k] = null; bizMemo.clear(); bizSigns = []; };
+const bizMemo = new Map(); // kind -> { b, door }
+const bizHash = (kind, d, s) => hash(d * 31 + BIZ_KINDS.indexOf(kind) * 7, s, 8419);
+const bizRound = v => Math.round(v / 5) * 5;
+
+// ---- where it is. (By its door's place, so a save outlives a street being redrawn)
+function bizDoor(kind) {
+  const b = biz[kind]; if (!b) return null;
+  const m = bizMemo.get(kind); if (m && m.b === b) return m.door;
+  let door = null, bd = Infinity; for (const d of doors) if (d.sh.word === BIZ[kind].word) { const q = near(d.x, d.y, b.x, b.y); if (q < bd) { bd = q; door = d; } }
+  bizMemo.set(kind, { b, door }); return door;
+}
+const bizOf = sh => { for (const k of BIZ_KINDS) if (biz[k] && bizDoor(k)?.sh === sh) return k; return ''; };
+let bizSigns = []; // [{ cell, name }]: what you've had painted over a door, by a cell of its building (bad-sleep.js signWord; the drawing threads are sent it: render-workers.js)
+const bizSignsRead = () => { bizSigns = BIZ_KINDS.filter(k => biz[k]?.name && bizDoor(k)).map(k => ({ cell: SHOP.indexOf(bizDoor(k).sh), name: biz[k].name })); };
+const bizTitle = kind => biz[kind]?.name || `your ${BIZ[kind].name}`;
+const bizCleanName = v => String(v ?? '').toUpperCase().replace(/[^A-Z0-9 '&!.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim();
+// Dee's still at the garage: she runs half of it, for the use of it
+const bizDee = kind => kind === 'garage' && regulars.dee.met && !tieAway('dee');
+
+// ---- buying one. What's for sale at a shop, and for how much ({ kind, cost, no: why not })
+function bizOffer(sh) {
+  const kind = BIZ_KINDS.find(k => BIZ[k].word === sh?.word); if (!kind || biz[kind]) return null;
+  if (kind === 'cafe') return { kind, cost: BIZ.cafe.price, no: '' };
+  if (regularSpot('dee')?.door.sh !== sh) return null;
+  return tieGone('dee') ? { kind, cost: BIZ.garage.cheap, no: '' } : { kind, cost: BIZ.garage.price, no: tieAway('dee') || regulars.dee.shot != null && dayNum <= regulars.dee.shot ? 'Dee isn\'t about, and nobody else here can sell you anything. A few days, they say.' : regularFriend('dee') ? '' : '"It\'s Dee\'s place. She\'d have to like you a lot more than this."' };
+}
+function buyBiz(sh) { // -> [done, what to say]
+  const o = bizOffer(sh); if (!o) return [false, 'It isn\'t for sale.']; if (o.no) return [false, o.no];
+  const d = doors.find(d => d.sh === sh); if (!d) return [false, 'It isn\'t for sale.'];
+  if (!pay(o.cost)) return [false, `They want ${fmt$(o.cost)}. You haven't got it.`];
+  biz[o.kind] = { x: d.x, y: d.y, day: dayNum, since: dayNum, till: 0, days: 0, rep: 50, price: 1, staff: [], better: [], trouble: null, last: dayNum, name: '', book: [], worked: -1, tried: -1, told: false };
+  return [true, o.kind === 'cafe' ? 'You sign four times. They hand you a key, a mop and a list of people who owe them for muffins. It\'s yours. Now it needs somebody behind the counter.'
+    : tieGone('dee') ? 'The bank gives you the keys in an envelope. There\'s a baseball cap on the hook by the door. It\'s yours.' : '"Halves," says Dee. "I do the cars. You do the everything else. If anybody asks, it\'s all brakes." It\'s yours.'];
+}
+const bizSellFor = kind => { const b = biz[kind]; return bizRound((BIZ[kind].price * (kind === 'garage' && tieGone('dee') ? BIZ.garage.cheap / BIZ.garage.price : 1) + b.better.reduce((n, id) => n + BIZ[kind].better[id].cost, 0)) * BIZ_SELL) + b.till; };
+function sellBiz(kind) { if (!biz[kind]) return 0; const got = bizSellFor(kind); biz[kind] = null; bizMemo.delete(kind); bizSignsRead(); earn(got); return got; }
+
+// ---- the people. Three looking for work each week, whoever's already with you aside
+function bizApplicants(kind) {
+  const b = biz[kind], week = Math.floor(dayNum / 7), out = [], ids = Object.keys(BIZ_PEOPLE), used = new Set(b.staff.map(s => s.name));
+  for (let k = 0; out.length < 3 && k < 30; k++) {
+    const name = BIZ_NAMES[Math.floor(bizHash(kind, week, 40 + k) * BIZ_NAMES.length)], id = ids[Math.floor(bizHash(kind, week, 80 + k) * ids.length)];
+    if (used.has(name) || out.some(o => o.id === id) || BIZ_KINDS.some(o => biz[o]?.staff.some(s => s.name === name))) continue;
+    used.add(name); out.push({ name, id, wage: BIZ_PEOPLE[id].wage, say: BIZ_PEOPLE[id].say[Math.floor(bizHash(kind, week, 120 + k) * 2)] });
+  }
+  return out;
+}
+function bizHire(kind, name) { const b = biz[kind], who = bizApplicants(kind).find(o => o.name === name); if (!who || b.staff.length >= BIZ_STAFF) return false; b.staff.push({ name, id: who.id, since: dayNum }); return true; }
+function bizLetGo(kind, name) { const b = biz[kind], n = b.staff.findIndex(s => s.name === name); if (n < 0) return false; b.staff.splice(n, 1); if (b.trouble?.k === 'short') b.trouble = null; return true; }
+const bizWork = s => { const p = BIZ_PEOPLE[s.id]; return p.work + (p.grows ? Math.min(.2, p.grows * Math.max(0, dayNum - s.since)) : 0); };
+const bizKnown = s => dayNum - s.since >= 3 ? BIZ_PEOPLE[s.id].known : 'too soon to say';
+const bizWages = b => b.staff.reduce((n, s) => n + BIZ_PEOPLE[s.id].wage, 0);
+
+// ---- a day's trade
+function bizTakings(kind, day) {
+  const b = biz[kind], K_ = BIZ[kind], crew = BIZ_ALONE + b.staff.reduce((n, s) => n + bizWork(s), 0) * (1 - BIZ_ALONE / 2) + (bizDee(kind) ? BIZ_DEE : 0);
+  return K_.base * (.4 + b.rep / 100 * 1.2) * K_.days[mod(day + 1, 7)] * (.85 + .3 * bizHash(kind, day, 1)) * BIZ_PRICES[b.price].more * (1 + b.better.reduce((n, id) => n + K_.better[id].more, 0)) * Math.min(1.7, crew) * (b.trouble ? .5 : 1);
+}
+function bizDayDone(kind, day) {
+  const b = biz[kind], took = bizTakings(kind, day), wages = bizWages(b), gone = b.staff.reduce((n, s) => n + (BIZ_PEOPLE[s.id].takes || 0), 0) * took, net = Math.max(0, bizRound(took - wages - gone));
+  if (b.days < BIZ_SAFE) { b.till += net; b.days++; b.book.unshift({ day, took: bizRound(took - gone), wages: Math.min(wages, bizRound(took - gone)), net }); b.book.length = Math.min(b.book.length, 7); }
+  b.rep = clamp(b.rep + BIZ_PRICES[b.price].rep + b.staff.reduce((n, s) => n + (BIZ_PEOPLE[s.id].rep || 0), 0) - (b.trouble ? 2 : 0) - (b.staff.length || bizDee(kind) ? 0 : 1.5) + (50 - b.rep) * .05, 5, 100);
+  if (!b.trouble && day - b.last >= 3 && bizHash(kind, day, 2) < .3 + b.staff.reduce((n, s) => n + (BIZ_PEOPLE[s.id].trouble || 0), 0)) bizTrouble(kind, day);
+}
+// the days since you last thought about it, a week of them at most. (Another player's clock can be weeks off your own: you're
+// not paid for days you didn't live)
+function settleBiz() {
+  for (const kind of BIZ_KINDS) {
+    const b = biz[kind]; if (!b) continue;
+    if (b.day > dayNum || dayNum - b.day > 1 && netFollowsClock()) b.day = dayNum; if (dayNum - b.day > BIZ_CATCH) b.day = dayNum - BIZ_CATCH;
+    if (b.last > dayNum) b.last = dayNum; for (const s of b.staff) if (s.since > dayNum) s.since = dayNum;
+    while (b.day < dayNum) bizDayDone(kind, b.day++);
+  }
+}
+function bizCollect(kind) { const b = biz[kind], got = b.till; b.till = 0; b.days = 0; if (got) earn(got); return got; }
+function bizImprove(kind, id) { const b = biz[kind], u = BIZ[kind].better[id]; if (!u || b.better.includes(id) || !pay(u.cost)) return false; b.better.push(id); b.rep = Math.min(100, b.rep + 3); return true; }
+function bizRename(kind, name) { const b = biz[kind], n = bizCleanName(name); if (!n || n === b.name || !pay(BIZ_SIGN)) return false; b.name = n; bizSignsRead(); return true; }
+// you've done a shift in your own place
+function bizWorked(kind) { const b = biz[kind]; if (!b || b.worked === dayNum) return ''; b.worked = dayNum; b.rep = Math.min(100, b.rep + 4); if (b.trouble?.k === 'inspector') { b.trouble = null; b.last = dayNum; return ' And it\'s clean enough for anybody\'s inspector.'; } return ' They like seeing the owner carry plates.'; }
+
+// ---- when it goes wrong. text: what's happened; ways: what you can do ({ name, note, cost, can, run: b => what's said }). Whatever's
+// run, that's the end of it, unless it sets b.trouble again
+const bizRep = (b, n) => { b.rep = clamp(b.rep + n, 5, 100); };
+const bizHalf = (kind, b) => bizHash(kind, dayNum, 60 + b.trouble.day % 9) < .5;
+const bizByHand = { name: 'Fix it yourself', note: 'works about half the time, and one go a day', can: (b) => b.tried !== dayNum };
+const BIZ_TROUBLE = {
+  machine: { at: ['cafe'], text: 'The coffee machine is making a noise like a seagull. The coffee tastes like it too.', ways: kind => [
+    { name: 'Buy the part', cost: 160, run: () => 'It hums. It\'s never hummed before.' },
+    { ...bizByHand, run: b => bizHalf(kind, b) ? 'You hit it where it looked guilty. It stops.' : (b.tried = dayNum, b.keep = true, 'Now it\'s two seagulls.') },
+    ...(regularFriend('dee') && !tieAway('dee') ? [{ name: 'Ask Dee to look at it', note: 'she owes you a favor or two', run: () => '"It\'s a small engine that makes soup," says Dee. Ten minutes. She won\'t take anything.' }] : [])] },
+  inspector: { at: ['cafe'], text: 'An inspector came. She ran one finger along one shelf and wrote for a long time. She\'s coming back.', ways: () => [
+    { name: 'Get cleaners in', cost: 90, run: b => (bizRep(b, 2), 'She comes back, runs the finger along the shelf, and looks disappointed.') },
+    { name: 'Leave it', note: 'or work a shift here (J), and clean it yourself', run: b => (bizRep(b, -9), 'There\'s a certificate in the window now. It\'s not a good letter.') }] },
+  review: { at: ['cafe', 'garage'], text: kind => kind === 'cafe' ? 'Somebody\'s written about the place. One star. "The croissant looked at me."' : 'Somebody\'s written about the place. One star. "They fixed it. I just didn\'t like how."', ways: () => [
+    { name: 'Something free for everybody, all day', cost: 70, run: b => (bizRep(b, 7), 'By four there\'s a queue. By six there are eleven new reviews. One of them\'s about the queue.') },
+    { name: 'Write back', note: 'could go either way', run: b => { const ok = hash(dayNum, 77, 8419) < .5; bizRep(b, ok ? 4 : -4); return ok ? 'You were funny about it. People like that.' : 'You were funny about it. They didn\'t think so.'; } },
+    { name: 'Frame it', note: '', run: b => (bizRep(b, -2), 'It hangs by the door. Everybody reads it. Some of them laugh.') }] },
+  insurance: { at: ['cafe', 'garage'], text: 'Two men came in, bought nothing, and said what a shame it would be if anything happened to the window.', ways: () => [
+    { name: 'Pay them', cost: 150, run: () => 'They count it twice and compliment the window.' },
+    ...(regularFriend('ruiz') && !tieCold('ruiz') ? [{ name: 'Ask Ruiz to have his break here', note: 'uniform and all', run: () => 'He sits by the window for a morning. The two men walk past it, and keep walking.' }] : []),
+    ...(regularFriend('marlow') && !tieAway('marlow') ? [{ name: 'Mention it to Marlow', note: 'he knows them. He knows everybody', run: () => '"Those two? They were in my year." You don\'t see them again. A fruit basket comes.' }] : []),
+    { name: 'Say no', note: 'it\'s probably talk', run: b => hash(dayNum, 78, 8419) < .5 ? 'It was talk.' : (b.trouble = { k: 'window', day: dayNum }, b.keep = true, 'It wasn\'t talk. There\'s glass everywhere.') }] },
+  window: { at: [], text: 'The front window\'s in pieces. There\'s a brick with a bow on it.', ways: () => [{ name: 'New glass', cost: 140, run: () => 'You can see out again. It was nicer before you could see out.' }, { name: 'Cardboard', note: '', run: b => (bizRep(b, -8), 'It says THIS WAY UP on it. It isn\'t.') }] },
+  short: { at: ['cafe', 'garage'], if: b => b.staff.some(s => s.id === 'fingers'), who: b => b.staff.find(s => s.id === 'fingers').name, text: (kind, b) => `The till's short. Not by a lot. By about the same every day, and only when ${BIZ_TROUBLE.short.who(b)}'s on.`, ways: (kind, b) => { const who = BIZ_TROUBLE.short.who(b); return [
+    { name: `Ask ${who} about it`, note: 'just the two of you', run: b => { const s = b.staff.find(s => s.name === who); if (hash(dayNum, 79, 8419) < .6) { s.id = 'steady'; s.since = Math.min(s.since, dayNum - 3); b.till += 80; return `${who} doesn't say anything for a while. The next morning there's $80 in the till and a note: "I'll do better. I'd like to stay."`; } b.staff.splice(b.staff.indexOf(s), 1); return `${who} laughs, takes off the apron, and is gone by lunch.`; } },
+    { name: `Let ${who} go`, note: 'today', run: b => { b.staff = b.staff.filter(s => s.name !== who); return `${who} shrugs. "Worth a try," and takes a muffin.`; } },
+    { name: 'Leave it', note: 'good help\'s hard to find', run: () => 'You move the decimal point in your head, and get on with your day.' }]; } },
+  scratch: { at: ['garage'], text: 'A customer\'s car has a dent it didn\'t come in with. The customer has a photograph.', ways: () => [
+    { name: 'Pay for it', cost: 120, run: b => (bizRep(b, 4), 'They shake your hand. They tell people.') }, { name: '"It was like that."', note: 'there\'s a photograph', run: b => (bizRep(b, -8), 'They tell people. They bring the photograph.') }] },
+  jammed: { at: ['garage'], text: 'The lift\'s stuck, all the way up, with somebody\'s hatchback on it.', ways: kind => [
+    { name: 'A new motor', cost: 220, run: () => 'Down it comes. The owner thanks you for the wash. Nobody washed it.' }, { ...bizByHand, run: b => bizHalf(kind, b) ? 'It drops eight inches, thinks about it, and comes down like a lift.' : (b.tried = dayNum, b.keep = true, 'It goes up another inch. You didn\'t know there was another inch.') }] },
+  patrol: { at: ['garage'], if: () => regulars.ruiz.met && !tieCold('ruiz'), text: 'Ruiz has brought the patrol car in. It squeaks. He says he can wait.', ways: () => [
+    { name: 'On the house', cost: 40, run: () => (regularWarm('ruiz', 3), '"You didn\'t have to do that." He listens to it not squeak. "Huh."') }, { name: 'Full price', note: 'it goes in the till', run: b => (b.till += 180, 'The city pays. The city takes ninety days and a form, but it pays.') }] },
+  hot: { at: ['garage'], text: 'The blue one in the second bay was reported stolen on Tuesday. It was brought in on Wednesday, for a new color.', ways: () => [
+    { name: 'Ring it in', note: '', run: b => (bizRep(b, 5), 'The owner comes for it in person. They cry on the hood a bit.') },
+    ...(regulars.dee.met && !tieAway('dee') ? [{ name: 'Say nothing. Tell Dee', note: 'she\'ll see you right for it', run: () => { earn(350); noto.level = clamp(noto.level + 3, 0, 100); return `"What blue one?" says Dee. ${fmt$(350)}, folded very small.`; } }] : [])] },
+};
+function bizTrouble(kind, day) {
+  const b = biz[kind], list = Object.keys(BIZ_TROUBLE).filter(k => BIZ_TROUBLE[k].at.includes(kind) && k !== b.was && (!BIZ_TROUBLE[k].if || BIZ_TROUBLE[k].if(b)));
+  b.trouble = { k: list[Math.floor(bizHash(kind, day, 3) * list.length)], day }; b.told = false;
+}
+const bizTroubleText = kind => { const b = biz[kind], t = b?.trouble && BIZ_TROUBLE[b.trouble.k]; return !t ? '' : typeof t.text === 'function' ? t.text(kind, b) : t.text; };
+const bizWays = kind => { const b = biz[kind]; return b?.trouble ? BIZ_TROUBLE[b.trouble.k].ways(kind, b) : []; };
+function bizSettle(kind, n) { // -> what's said, or '' if you can't
+  const b = biz[kind], w = bizWays(kind)[n]; if (!w || w.can && !w.can(b) || w.cost && !pay(w.cost)) return '';
+  const was = b.trouble.k; b.keep = false; const line = w.run(b); if (!b.keep) { b.trouble = null; b.was = was; b.last = dayNum; } delete b.keep; return line;
+}
+
+// ---- what the others make of it
+REGULAR_NOTICES.dee.push(['b-sale', () => !biz.garage && regularFriend('dee') && money >= BIZ.garage.price, '"You\'ve got the look of somebody with money and no plan. I could use a partner. Go in and ask at the counter, by day."'], ['b-garage', () => !!biz.garage, '"Partners. My cousin had cards printed when she got one. I\'m not having cards printed."']);
+REGULAR_NOTICES.priya.push(['b-sale', () => !biz.cafe && money >= BIZ.cafe.price, '"They\'d all sell, you know. The cafes. Nine thousand, any of them. You just ask at the counter. I\'ve asked. I just haven\'t got nine thousand."'], ['b-cafe', () => !!biz.cafe, '"You bought a CAFE? I\'ve been trying to leave one all day. I\'ll send people. I\'ll send so many people."']);
+REGULAR_NOTICES.marlow.push(['b-lot', () => !biz.garage && tieGone('dee'), '"Dee\'s garage is up for sale. The bank has it. Eight thousand, and nobody\'s asked. I wouldn\'t either."'], ['b-any', () => BIZ_KINDS.some(k => biz[k]), '"A legitimate business. I always wanted one. You can do anything behind one of those."']);
+REGULAR_NOTICES.ruiz.push(['b-cafe', () => !!biz.cafe, '"I hear you own a place that does coffee. I\'m a loyal man. But I\'m listening."']);
+BERNIE_NOTICES.push(['b-any', () => BIZ_KINDS.some(k => biz[k]), '"A business owner, in 2A. Pell stood up straighter when I told him."']);
+
+// ---- the save
+const bizSave = () => BIZ_KINDS.some(k => biz[k]) ? Object.fromEntries(BIZ_KINDS.filter(k => biz[k]).map(k => [k, { ...biz[k], staff: biz[k].staff.map(s => ({ ...s })), better: [...biz[k].better], book: biz[k].book.map(e => ({ ...e })) }])) : undefined;
+function bizLoad(d) {
+  bizReset(); if (!d || typeof d !== 'object') return;
+  const num = (v, lo, hi, or) => Number.isFinite(v) ? clamp(v, lo, hi) : or;
+  for (const kind of BIZ_KINDS) {
+    const r = d[kind]; if (!r || typeof r !== 'object' || !Number.isFinite(r.x) || !Number.isFinite(r.y)) continue;
+    const t = r.trouble && Object.hasOwn(BIZ_TROUBLE, r.trouble.k) && BIZ_TROUBLE[r.trouble.k], staff = (Array.isArray(r.staff) ? r.staff : []).filter(s => s && Object.hasOwn(BIZ_PEOPLE, s.id) && BIZ_NAMES.includes(s.name)).slice(0, BIZ_STAFF).map(s => ({ name: s.name, id: s.id, since: savedInt(s.since, -9, dayNum, dayNum) }));
+    const b = biz[kind] = { x: r.x, y: r.y, day: savedInt(r.day, 0, dayNum, dayNum), since: savedInt(r.since, 0, dayNum, dayNum), till: num(r.till, 0, 1e5, 0), days: savedInt(r.days, 0, BIZ_SAFE, 0), rep: num(r.rep, 5, 100, 50), price: savedInt(r.price, 0, 2, 1), staff,
+      better: Object.keys(BIZ[kind].better).filter(id => Array.isArray(r.better) && r.better.includes(id)), trouble: null, last: savedInt(r.last, 0, dayNum, dayNum), name: bizCleanName(typeof r.name === 'string' ? r.name : ''), worked: savedInt(r.worked, -1, dayNum, -1), tried: savedInt(r.tried, -1, dayNum, -1), told: r.told === true, was: typeof r.was === 'string' ? r.was.slice(0, 20) : undefined,
+      book: (Array.isArray(r.book) ? r.book : []).filter(e => e && [e.day, e.took, e.wages, e.net].every(Number.isFinite)).slice(0, 7).map(({ day, took, wages, net }) => ({ day, took, wages, net })) };
+    if (t && (!t.if || t.if(b))) b.trouble = { k: r.trouble.k, day: savedInt(r.trouble.day, 0, dayNum, dayNum) };
+  }
+  bizSignsRead();
 }
 // Content identities are assigned before any layout relocation. Keep these IDs when moving a lot;
 // its current grid cell is an address into the runtime map, not its save identity.
@@ -38578,6 +38754,7 @@ function promptText() {
     if (room.street && paintedDoorNear()) return paintedPrompt(); // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopPrompt(); // (backroom-shop-ui.js)
     { const pp = placePrompt(); if (pp) return pp; } // (backrooms-places.js)
+    if (nearKeeper()) { const bp = bizCounter(); if (bp) return bp; } // (business-ui.js)
     if (nearKeeper() && stockFor(room.kind, room.word).length) return `${room.line ? `"${room.line}"   ` : ''}${shiftHere(null) ? `J: work a shift (${shiftEarns(shiftHere(null))})   ` : ''}E: shop`;
     if (nearKeeper() && room.line) return `"${room.line}"`;
     if (nearExit()) return room.kind === 'station' ? 'E: up the stairs to the street' : 'E: leave';
@@ -38659,10 +38836,10 @@ function promptText() {
     if(sh.base==='fire')return 'E: enter fire station';
     if (sh.base === 'amb') return 'E: go into the hospital';
     if (sh.base) return `${BASE_KINDS[sh.base].title}: staff only`;
-    if (!openAt(sh, tod)) return `${sh.word}: closed, opens at ${sh.hours[0]}:00`;
+    if (!bizOpen(sh)) return `${sh.word}: closed, opens at ${sh.hours[0]}:00`;
     if (homeAt(sh)) return 'E: enter your apartment';
     if (sh.kind === SHOP_APTS) return 'E: enter the building (roof access)';
-    return `E: enter ${sh.word}${ROOM_DEFS[ROOM_FOR[sh.word]]?.rent ? ' (roof access)' : sh.fee ? ` (${fmt$(sh.fee)})` : ''}`;
+    return `E: enter ${signWord(sh)}${bizDoorNote(sh)}${ROOM_DEFS[ROOM_FOR[sh.word]]?.rent ? ' (roof access)' : sh.fee ? ` (${fmt$(sh.fee)})` : ''}`;
   }
   if (cars.some(c => c.body === TAXI && !c.rider && !playerCar(c) && !c.hail && !cabUnmanned(c) && Math.hypot(rel(c.x - px), rel(c.y - py)) < 2.5)) return 'H: hail the taxi';
   return fishPrompt();
@@ -38732,7 +38909,7 @@ function minimap() {
   mark(...COURIER_DEPOT.door,'C','#6c9');
   const courier=courierRoute();if(courier)mark(courier.recipient.x,courier.recipient.y,'!','#6f9');
   raceMapMarks(mark); // (street races: race-ui.js)
-  regularMarks(mark); // (regulars-ui.js)
+  regularMarks(mark); bizMarks(mark); // (regulars-ui.js, business-ui.js)
   if (me && me.dest) mark(me.dest[0], me.dest[1], 'X', '#f4f');
   if(supplierVisit)mark(supplierVisit.x,supplierVisit.y,'+','#ffd575');
   if(drugBuyer)mark(drugBuyer.x,drugBuyer.y,'$','#f8a0d9');
@@ -39230,6 +39407,7 @@ function useFocusedInteraction(target=interactionFocus()) {
   if(target?.kind==='drop'){say(pickUpDropped(target.who)[1]);return true;}
   if(target?.kind==='person'){talkTo(target.who);return true;}
   if(target?.kind==='room-person'&&target.who.stall){openShop(...target.who.stall);return true;}
+  if(target?.kind==='room-person'&&target.who.biz){bizTalk(target.who);return true;} // (business-ui.js)
   if(target?.kind==='room-person'&&!target.who.cabbie){if(target.who.videoCustomer)say('“I’m just looking for the documentaries.”',4);else talkInRoom();return true;}
   return false;
 }
@@ -39406,6 +39584,7 @@ function enterRoom(kind, extra, spawn) {
   if(net.on&&residence)netHomeEntered(residence);
   if(residence)updateHomeLights();
   homeLookSettle(); // (home-looks.js)
+  bizDress(); // (your own people behind your own counter: business-ui.js)
   extraDress(); // (extra-floor-ui.js: whatever's turned up here since)
   if (residence && room.ret) residence.door = room.ret.slice(0, 2);
   roomLine(room);
@@ -39536,6 +39715,7 @@ function interact() {
     if (room.street && paintedUse()) return; // (backrooms-street.js)
     if (room.kind === 'backrooms' && nearKeeper()) return backshopUseCounter(); // (backroom-shop-ui.js)
     if (placeUse()) return; // (backrooms-places.js)
+    if (nearKeeper() && bizUse()) return; // (business-ui.js)
     if (nearKeeper()) { const stock = stockFor(room.kind, room.word); return stock.length ? openShop(room.word, stock) : room.line && say(`"${room.line}"`); }
     if (nearExit()) return leaveRoom();
     return say('The way out is over by the door.', 2);
@@ -39640,7 +39820,7 @@ function interact() {
     if (sh.islandCabin) return say('The door is around the front.',2);
     if (sh.stadium) return openStadiumTickets(); // (the Yards ground's turnstiles: stadium.js)
     if (sh.base && sh.base !== 'amb' && sh.base !== 'fire') return say(pick([`${BASE_KINDS[sh.base].title}. Staff only.`, 'Staff only.', 'Nobody here needs you right now. Good.']));
-    if (!openAt(sh, tod)) return cutCamera() || say(`Closed. Opens at ${sh.hours[0]}:00.`);
+    if (!bizOpen(sh)) return cutCamera() || say(`Closed. Opens at ${sh.hours[0]}:00.`);
     const home = homeAt(sh), guest = netInviteAt(sh); // (a friend's place you've been invited to: net.js)
     if (guest && (!home || mapWaypoint?.id === 'invite:' + guest.from)) return netEnterAsGuest(guest);
     if (home) {
@@ -45965,7 +46145,7 @@ function mapDirectory() {
   add({id:'supplier',name:'Mara · workshop supplier',x:supplierVisit?.x??meeting?.[0]??null,y:supplierVisit?.y??meeting?.[1]??null,
     category:'contacts',kind:'supplier',virtual:!supplierVisit,description:'Yellow cap, teal jacket. Equipment, seed pods, refills and upgrades. Call her to your apartment from here.',
     status:supplierVisit?'Waiting outside your apartment':home?'Available to call':'Buy an apartment to set up a workshop'});
-  regularPlaces(add); // (regulars-ui.js)
+  regularPlaces(add); bizPlaces(add); // (regulars-ui.js, business-ui.js)
   if(drugBuyer) {
     const b=drugBuyerProfile(drugBuyer.visit.id);
     add({id:`buyer:${b.id}`,name:`${b.name} · buyer`,x:drugBuyer.x,y:drugBuyer.y,category:'contacts',kind:'buyer',description:b.description,status:'Waiting outside your apartment'});
@@ -47171,7 +47351,7 @@ function showPanel(el, html) {
   releaseMouse();if(TOUCH&&touchEl)showTouch();
 }
 function hidePanel(el) { if(el&&el.style.display!=='none'){el.style.display='none';paused=false;if(TOUCH&&touchEl)showTouch();} }
-const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl,typeof regularEl!=='undefined'&&regularEl].filter(el => el && el.style.display === 'flex');
+const openPanels = () => [shopEl, invEl, storeEl, typeof furnishingEl !== 'undefined' && furnishingEl, typeof cookEl !== 'undefined' && cookEl, typeof workshopEl !== 'undefined' && workshopEl, typeof drugSaleEl !== 'undefined' && drugSaleEl, typeof supplierEl !== 'undefined' && supplierEl, typeof fishingCompetitionEl !== 'undefined' && fishingCompetitionEl,typeof ticketEl!=='undefined'&&ticketEl,typeof garageEl!=='undefined'&&garageEl,typeof liftEl!=='undefined'&&liftEl,typeof policyEl!=='undefined'&&policyEl,typeof houseDoorEl!=='undefined'&&houseDoorEl,typeof rentEl!=='undefined'&&rentEl,typeof regularEl!=='undefined'&&regularEl,typeof bizEl!=='undefined'&&bizEl].filter(el => el && el.style.display === 'flex');
 const panelOpen = () => openPanels().length > 0;
 // title, item ids, and the cart if it's a street vendor (for the fetch favour)
 function openShop(title, stock, vendor = null) {
@@ -47183,9 +47363,9 @@ function openShop(title, stock, vendor = null) {
   const work = shiftHere();
   const workRow = work ? `<h2>work</h2><button class="item" data-work><span class="k">J</span><span>${{ serve: 'Wait tables for a shift', tapper: 'Tend bar for a shift' }[work] || 'Stock the shelves for a shift'}</span><span class="lead"></span><span class="v">about ${shiftEarns(work)}</span></button>` : '';
   showPanel(shopEl, `<h1>${title[0] + title.slice(1).toLowerCase()}</h1><p class="sub">${fmt$(money)} on you &middot; carrying ${inv.length}/${INV_SIZE}</p>
-    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
+    ${rate ? `<h2>buy</h2>${rows_}<h2>sell</h2>${sells}` : rows_}${backshopRows(stock)}${workRow}${vendor ? '' : bizShopRow()}<p class="hint">1-${Math.min(9, stock.length)} buy &middot; click any item${rate ? ' &middot; shift+1-9 sell' : ''}${work ? ' &middot; J work' : ''} &middot; E / Esc close</p>`);
   populateItemMenuPreviews(shopEl);
-  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
+  shopEl.onclick = e => { const b = e.target.closest('[data-buy]'), v = e.target.closest('[data-sell]'); if (b) shopBuy(b.dataset.buy); else if (v) shopSell(+v.dataset.sell); else if (e.target.closest('[data-biz]')) { closeShop(); openBiz('cafe', 'offer'); } else if (e.target.closest('[data-lost]')) backshopLost(+e.target.closest('[data-lost]').dataset.lost); else if (e.target.closest('[data-work]')) startShift(); };
   if(title==='BAIT & TACKLE'){addFishingCompetitionShop();addCatchLogRow();}
 }
 function shopBuy(id) {
@@ -47265,6 +47445,7 @@ function panelKey(e) {
   if (policyPanelKey(e)) return true; // (Continuance: policy-ui.js)
   if (rentPanelKey(e)) return true; // (the rent book: lodgings-ui.js)
   if (regularPanelKey(e)) return true; // (a word with somebody: regulars-ui.js)
+  if (bizPanelKey(e)) return true; // (the books: business-ui.js)
   if (liftPanelKey(e)) return true; // (a lift's buttons: landings-render.js)
   if (cookPanelKey(e)) return true;
   if (storeEl && storeEl.style.display === 'flex') {
@@ -50824,7 +51005,7 @@ const bloodRoomKey=()=>placeKey()+((room?.lobby?.cell||room?.lobby?.ret)?':'+(ro
 function killRoomFigure(p,hx,hy){
   pools.push({x:p.x,y:p.y,t:T,at:bloodRoomKey(),scale:10,z:0});if(pools.length>48)pools.shift();
   p.dead=true;p.looted=false;p.down={t:.2,dur:Infinity,fx:hx,fy:hy};p.z=0;p._moving=false;p.sees=false;delete p.fireT;delete p.aimT;
-  const k=room.def.keeper;if(k&&Math.hypot(p.x-k[0],p.y-k[1])<.6)room.keeperDead=true;
+  const k=room.def.keeper;if(k&&Math.hypot(p.x-k[0],p.y-k[1])<.6)room.keeperDead=true;if(p.biz)bizShot(p.biz);
 }
 
 // ---- where a round ends up: the sound of it striking, heard from there (a clank off a car, a chip off a wall, a thud
@@ -51975,7 +52156,7 @@ function payGame(quit) {
     else if (inv.length < INV_SIZE) { carryItem({ id: g.prize, uses: ITEMS[g.prize].uses || 0 }); say(`You won ${aOrSome(ITEMS[g.prize].name)}!`, 4); }
     else say(`You won ${aOrSome(ITEMS[g.prize].name)}, but your bag is full.`, 4);
   } else if (game.kind === 'arcade') { tickets += r; say(r ? `${r} tickets.` : g.id === 'crane' ? 'The claw comes up empty.' : 'No tickets this time.', 3); }
-  else { if (r > 0) earn(r); const rank = careerPaid(g.id, r); game.rank = rank; say(quit ? `Clocked off early. +${fmt$(r)}${rank.note}.` : `Shift's over. You earned ${fmt$(r)}${rank.note}.`, 4); } // (careers.js)
+  else { if (r > 0) earn(r); const rank = careerPaid(g.id, r); game.rank = rank; const own = !quit && r > 0 ? bizWorked(bizHere()) : ''; say(quit ? `Clocked off early. +${fmt$(r)}${rank.note}.` : `Shift's over. You earned ${fmt$(r)}${rank.note}.${own}`, own ? 6 : 4); } // (careers.js)
 }
 function stepGame(dt) {
   const g = game.g;
@@ -52443,7 +52624,7 @@ function pickpocket(p) {
   });
 }
 // shoplifting: in a shop with its clerk at the counter and something on sale
-const canShoplift = () => mode === 'room' && !room.burgled && room.def.keeper && stealable(stockFor(room.kind, room.word)).length && !room.caught;
+const canShoplift = () => mode === 'room' && !room.burgled && !bizHere() && room.def.keeper && stealable(stockFor(room.kind, room.word)).length && !room.caught;
 function shoplift() {
   startCrime('shoplift', ok => {
     if (ok === 'abort') return;
@@ -52461,7 +52642,7 @@ const nightTime = () => tod >= 21 || tod < 5;
 function lockTarget() {
   if (mode !== 'walk' || !lookHit || lookHit.d > 0.35) return null;
   const sh = SHOP[idx(lookHit.mx, lookHit.my)];
-  return sh && !sh.base && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT && !openAt(sh, tod) ? sh : null;
+  return sh && !sh.base && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT && !bizOpen(sh) ? sh : null;
 }
 function pickLock(sh) {
   if (!nightTime()) return say('Not in broad daylight.');
@@ -72649,11 +72830,18 @@ function regularOffers(id) { // -> { sub, rows: [{ name, note, v, off, run }], f
   return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(scoreCut() * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
     foot: p ? 'Go to the door after dark. E lets you in. Take what you can carry, keep still when the light comes, and get out before the meter\'s full.' : S.pitch };
 }
-function openRegular(id, line) {
-  if (!regularEl) { regularEl = panel('regular'); regularEl.onclick = e => { const b = e.target.closest('[data-reg]'); if (b && !b.disabled) regularAt.rows[+b.dataset.reg].run(); }; const st = document.createElement('style'); st.textContent = '#regular .item small{display:block;font-size:.8em;line-height:1.15;color:#a1ada8} #regular .item[disabled]{opacity:.55} #regular .say{font-size:1.05em;margin:2px 0 12px} #regular .fact{display:flex;justify-content:space-between;gap:18px;padding:1px 6px;color:#c9d2cd} #regular h2{margin:14px 0 4px}'; document.head.append(st); }
-  const P = regularPage(id); regularAt = { id, rows: P.rows };
-  showPanel(regularEl, `<h1>${REGULARS[id].name}</h1><p class="say" role="status">${line}</p>${P.rows.map((r, k) => `<button class="item" data-reg="${k}" ${r.off ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${r.name}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>`).join('')}
+// a page of it, in any panel: what's said, what you can do (keys 1-9), and what there is to know (business-ui.js uses it too)
+let wordStyle = null;
+function wordPanel(el, title, line, P) {
+  if (!wordStyle) { wordStyle = document.createElement('style'); wordStyle.textContent = '.word .item small{display:block;font-size:.8em;line-height:1.15;color:#a1ada8} .word .item[disabled]{opacity:.55} .word .say{font-size:1.05em;margin:2px 0 12px} .word .fact{display:flex;justify-content:space-between;gap:18px;padding:1px 6px;color:#c9d2cd} .word h2{margin:14px 0 4px} .word .v{white-space:nowrap} .word input{width:100%;box-sizing:border-box;margin:0 0 10px;padding:8px 10px;font:inherit;color:#eef4f1;background:#0b1110;border:1px solid #4b5a54;text-transform:uppercase}'; document.head.append(wordStyle); }
+  el.classList.add('word');
+  showPanel(el, `<h1>${title}</h1><p class="say" role="status">${line}</p>${P.field == null ? '' : `<input maxlength="14" aria-label="What the sign says" autocomplete="off" spellcheck="false" value="${P.field.replace(/&/g, '&amp;')}">`}${P.rows.map((r, k) => `<button class="item" data-reg="${k}" ${r.off ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${r.name}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>`).join('')}
     ${P.list ? `<h2>${P.list[0]}</h2>${P.list[1].map(([n, v]) => `<div class="fact"><span>${n}</span><span>${v}</span></div>`).join('')}` : ''}<p class="hint">${P.foot ? P.foot + '<br>' : ''}${P.rows.length ? `1${P.rows.length > 1 ? '-' + P.rows.length : ''} choose &middot; ` : ''}E / Esc close</p>`);
+}
+function openRegular(id, line) {
+  if (!regularEl) { regularEl = panel('regular'); regularEl.onclick = e => { const b = e.target.closest('[data-reg]'); if (b && !b.disabled) regularAt.rows[+b.dataset.reg].run(); }; }
+  const P = regularPage(id); regularAt = { id, rows: P.rows };
+  wordPanel(regularEl, REGULARS[id].name, line, P);
 }
 function closeRegular() { if (regularEl) hidePanel(regularEl); }
 function regularPanelKey(e) {
@@ -72686,6 +72874,104 @@ function regularMarks(mark) { // (hud.js, the minimap)
   for (const id of REGULAR_IDS) { const r = regulars[id]; if ((r.met || r.heard) && regularOut(id)) { const s = regularSpot(id); mark(s.x, s.y, REGULARS[id].name.replace('Officer ', '')[0], '#ffd98a'); } }
   fenceMarks(mark); const o = oddTarget(); if (o && fract(T * 2) < .7) mark(o.x, o.y, '!', '#8f8'); const h = scoreTarget(); if (h && fract(T * 2) < .7) mark(h.x, h.y, 'X', '#fb6');
 }
+// ===== the business on screen: the books at the counter (E), the page that sells you the place, who's actually stood in
+// there, and word reaching you when something's gone wrong (business.js has the rules).
+const bizRoomShop = () => mode === 'room' && room?.cell && !dream ? SHOP[idx(...room.cell)] : null;
+const bizHere = () => { const sh = bizRoomShop(); return sh && !room.burgled ? bizOf(sh) : ''; };
+const bizMoney = v => fmt$(v).replace('.00', '');
+const bizDeeIn = () => bizDee('garage') && !regularOut('dee') && !(regulars.dee.shot != null && dayNum <= regulars.dee.shot);
+
+// ---- who's in: your own people behind the counter, by name; and as many customers as the place deserves
+const BIZ_SPOTS = { cafe: [10.3, 5, -1, 0], garage: [10, 7.4, -1, -.3], dee: [3.2, 6.4, .6, -1] };
+const BIZ_CHAIRS = [[2.2, 4.4], [5, 3.7], [7.8, 4.4], [2.2, 6.4], [7.8, 6.4]];
+const bizLook = name => { const n = BIZ_NAMES.indexOf(name); return staffLook(room, figStreetLook(n * 977 + 13, [RED, BLUE, GREEN, MAG, ORANGE, WHITE, YEL, CYAN][n % 8], GRAY, seasonIdx())); };
+function bizDress() { // (actions.js enterRoom)
+  const kind = bizHere(); if (!kind || !room.def.keeper) return;
+  const b = biz[kind], [kx, ky] = room.def.keeper, open = openAt(bizRoomShop(), tod), at = room.props.findIndex(p => p.staff), was = room.props[at], crew = open ? b.staff.map(s => ({ name: s.name, fig: bizLook(s.name) })) : [];
+  if (open && kind === 'garage' && bizDeeIn()) crew.push({ name: 'Dee', fig: SCENE_LOOKS.dee });
+  if (at >= 0) room.props.splice(at, 1);
+  crew.forEach((c, k) => { const s = k === 0 ? null : c.name === 'Dee' ? BIZ_SPOTS.dee : BIZ_SPOTS[kind]; room.props.push({ ...(was || standing(kx, ky, BLUE)), ...(s && { x: s[0], y: s[1], face: [s[2], s[3]] }), fig: c.fig, staff: k === 0, biz: c.name }); });
+  if (kind !== 'cafe') return;
+  room.props = room.props.filter(p => !p.fig || p.biz || open && Math.random() < .35 + b.rep / 80);
+  if (open) for (const [x, y] of BIZ_CHAIRS) for (const e of [1, -1]) if (Math.random() < (b.rep - 55) / 60 && !room.props.some(p => p.fig && Math.hypot(p.x - x - e * .7, p.y - y) < .3)) room.props.push({ ...sitting(x + e * .7, y, shirt(), .48), face: [-e, 0] });
+}
+const BIZ_TALK = { quick: ['"Can\'t stop. Two on five, one on three. Hi."', '"I\'ve done the floor. I\'ve done the floor twice."'], steady: ['"All fine. I\'d tell you."', '"Same as yesterday. That\'s good, in this."'], charm: ['"That one by the window\'s getting married. Don\'t say I said."', '"They asked for you. I said you were in Lisbon."'],
+  clumsy: ['"There were eight of those. There are seven of those."', '"It was like that. Mostly."'], fingers: ['"Till\'s fine. Why, did somebody say something about the till?"', '"Slow day. Don\'t count it, I counted it."'], green: ['"I did one all by myself. They drank it."', '"What does this button do? I pressed it. I\'m asking after."'] };
+function bizTalk(p) { // a word with one of your own (interactions.js)
+  if (p.biz === 'Dee') return say(pick(['"Hand me the thing. No. The other thing."', '"Half of this is yours. You can have the half that\'s on fire."', '"I like it in here by day. Nobody wants anything stolen."']), 4);
+  const s = biz[bizHere()]?.staff.find(s => s.name === p.biz); say(s ? `${s.name}: ${pick(BIZ_TALK[s.id])}` : '"I was just leaving, actually."', 4);
+}
+function bizShot(name) { // (gun-ui.js: somebody who works for you)
+  if (name === 'Dee') { regulars.dee.shot = dayNum; return; }
+  const kind = bizHere(); if (kind && bizLetGo(kind, name)) { bizRep(biz[kind], -30); saveGame(); }
+}
+
+// ---- the counter: yours, it's the books; the garage Dee works out of, it's a word about buying it
+const bizSale = () => { const sh = bizRoomShop(); return sh && !room.burgled ? bizOffer(sh) : null; };
+function bizCounter() {
+  const kind = bizHere(); if (kind) return `${biz[kind].trouble ? 'Something\'s wrong.   ' : ''}${openAt(bizRoomShop(), tod) && shiftHere(null) ? 'J: work a shift   ' : ''}E: the books`;
+  const o = bizSale(); return o?.kind === 'garage' ? 'E: ask about buying the place' : '';
+}
+function bizUse() { const kind = bizHere(); if (kind) { settleBiz(); openBiz(kind, biz[kind].trouble ? 'trouble' : 'main'); return true; } if (bizSale()?.kind !== 'garage') return false; openBiz('garage', 'offer'); return true; }
+const bizDoorNote = sh => bizOf(sh) ? ' (yours)' : sh.word === 'AUTO REPAIR' && tieGone('dee') && bizOffer(sh) ? ' (for sale)' : ''; // (hud.js)
+const bizOpen = sh => openAt(sh, tod) || !!bizOf(sh); // (you've a key)
+
+let bizEl = null, bizAt = null; // { kind, page, rows }
+const bizHow = r => r < 25 ? 'People cross the road' : r < 42 ? 'Quiet' : r < 58 ? 'Getting by' : r < 78 ? 'Busy' : 'There\'s a queue';
+function bizPage(kind, page) { // -> { title, line, rows, list, foot, field }
+  const b = biz[kind], K_ = BIZ[kind], go = (p, line) => () => openBiz(kind, p, line), back = { name: 'Back', note: '', v: '', run: go('main') };
+  if (page === 'offer') {
+    const o = bizSale(); if (!o) return null; const dee = kind === 'garage' && !tieGone('dee');
+    return { title: `The ${K_.name}`, line: o.no || (kind === 'cafe' ? '"For sale? Everything\'s for sale. My back\'s for sale. Nine thousand, and you keep the plant."' : dee ? '"You want IN?" Dee puts down the wrench. "Fourteen thousand buys you half of the mess and all of the paperwork."' : 'The bank has it. Eight thousand, as seen. There are gloves on the bench, still the shape of hands.'),
+      rows: [{ name: 'Sign for it', note: dee ? 'Dee stays, and does the cars' : 'it needs somebody behind the counter', v: bizMoney(o.cost), off: !!o.no || money < o.cost, run: () => { const [ok, line] = buyBiz(bizRoomShop()); if (ok) { saveGame(); bizDress(); } openBiz(kind, ok ? 'main' : 'offer', line); } }],
+      list: ['What you\'d be getting', [['A middling day, with a full crew', `about ${bizMoney(bizRound(K_.base * 1.1))}`], ['Wages', '$20 to $70 a day each'], ['If you sell it on', `${Math.round(BIZ_SELL * 100)}% back`]]], foot: 'It takes money while you\'re elsewhere, into a safe you empty here. A bad day makes nothing. It never costs you.' };
+  }
+  if (!b) return null;
+  const title = b.name ? b.name[0] + b.name.slice(1).toLowerCase() : `Your ${K_.name}`;
+  if (page === 'trouble' && b.trouble) return { title, line: bizTroubleText(kind), rows: [...bizWays(kind).map((w, n) => ({ name: w.name, note: w.can && !w.can(b) ? 'you\'ve had today\'s go' : w.note || '', v: w.cost ? bizMoney(w.cost) : '', off: !!(w.can && !w.can(b)) || !!w.cost && money < w.cost, run: () => { const line = bizSettle(kind, n); saveGame(); openBiz(kind, b.trouble ? 'trouble' : 'main', line); } })), { name: 'Not now', note: 'it\'ll keep, at half the takings', v: '', run: go('main') }], foot: '' };
+  if (page === 'people') return { title: 'Who works here', line: b.staff.length < BIZ_STAFF ? 'Three people have left their names this week. This is what they said.' : 'You\'ve room for two, and you\'ve got two.',
+    rows: [...b.staff.map(s => ({ name: `Let ${s.name} go`, note: bizKnown(s), v: `${bizMoney(BIZ_PEOPLE[s.id].wage)} a day`, run: () => { bizLetGo(kind, s.name); saveGame(); bizDress(); openBiz(kind, 'people', `${s.name} hands back the key. "It was all right, this."`); } })),
+      ...(b.staff.length < BIZ_STAFF ? bizApplicants(kind).map(o => ({ name: `Take on ${o.name}`, note: o.say, v: `${bizMoney(o.wage)} a day`, run: () => { bizHire(kind, o.name); saveGame(); bizDress(); openBiz(kind, 'people', `${o.name} starts now. ${o.name} is already behind the counter.`); } })) : []), back], foot: 'You find out what somebody\'s like by having them for three days. New names every Monday.' };
+  if (page === 'better') return { title: 'Make it better', line: 'It could always be better. That\'s what the catalogue\'s for.', rows: [...Object.entries(K_.better).map(([id, u]) => ({ name: u.name, note: b.better.includes(id) ? 'in, and paying for itself' : u.note, v: b.better.includes(id) ? 'done' : bizMoney(u.cost), off: b.better.includes(id) || money < u.cost, run: () => { bizImprove(kind, id); saveGame(); openBiz(kind, 'better', 'It comes in a crate. Everybody has an opinion about where it goes.'); } })), back], foot: 'Each one brings in more, every day from now on.' };
+  if (page === 'sign') return { title: 'A new sign', line: '"Fourteen letters," says the sign painter. "After that it\'s a mural."', field: b.name || K_.word, rows: [{ name: 'Paint it', note: 'over the door by the time you\'re outside', v: bizMoney(BIZ_SIGN), off: money < BIZ_SIGN, run: () => { const ok = bizRename(kind, bizEl.querySelector('input').value); if (ok) saveGame(); openBiz(kind, ok ? 'main' : 'sign', ok ? 'The painter stands back. "I\'d have gone bigger."' : '"That\'s what it says already. Or it says nothing. I can\'t paint nothing."'); } }, back], foot: '' };
+  if (page === 'sell') { const got = bizMoney(bizSellFor(kind)); return { title: 'Sell it', line: `${got}, what's in the safe included. ${b.staff.length ? `${b.staff.map(s => s.name).join(' and ')} would have to find something else.` : 'It\'d be somebody else\'s mop.'}`, rows: [{ name: 'Sell it', note: 'today, for good', v: got, run: () => { sellBiz(kind); saveGame(); closeBiz(); leaveRoom(); say('You leave the key on the counter. On the way out you straighten a chair.', 5); } }, back], foot: '' }; }
+  const full = b.days >= BIZ_SAFE, next = (b.price + 1) % 3;
+  return { title, line: b.staff.length || bizDee(kind) ? pick(['The books are open. So is a window, somewhere.', 'It smells like work in here. Yours, technically.', 'Somebody\'s left you a note: "all fine". It\'s underlined.']) : 'Nobody\'s behind the counter. People come in, look, and leave a coin out of pity.',
+    rows: [...(b.trouble ? [{ name: 'Deal with what\'s gone wrong', note: 'takings are halved till you do', v: '!', run: go('trouble') }] : []),
+      { name: 'Empty the safe', note: full ? 'it\'s full: nothing more goes in till you do' : b.till ? `${b.days} day${b.days === 1 ? '' : 's'}' worth`.replace("day' ", "day's ") : 'nothing in it yet', v: bizMoney(b.till), off: !b.till, run: () => { const got = bizCollect(kind); saveGame(); openBiz(kind, 'main', `${bizMoney(got)}. It's heavier than it looks, honest money.`); } },
+      { name: 'Who works here', note: b.staff.length ? b.staff.map(s => `${s.name}, ${bizKnown(s)}`).join('; ') : 'people have left their names', v: b.staff.length ? `${b.staff.length} of ${BIZ_STAFF}` : 'nobody', run: go('people') },
+      { name: `Prices: ${BIZ_PRICES[b.price].name.toLowerCase()}`, note: ['less a time, and word gets round', 'what everybody else charges', 'more a time, and word gets round'][b.price], v: `make it ${BIZ_PRICES[next].name.toLowerCase()}`, run: () => { b.price = next; saveGame(); openBiz(kind, 'main', ['You chalk it up smaller. Somebody outside stops.', 'You chalk up what everybody else charges.', 'You chalk it up bigger. The chalk squeaks.'][next]); } },
+      { name: 'Make it better', note: Object.keys(K_.better).every(id => b.better.includes(id)) ? 'you have, twice' : 'things that bring in more', v: '', run: go('better') }, { name: 'A new sign', note: 'call it what you like', v: bizMoney(BIZ_SIGN), run: go('sign') },
+      ...(kind === 'cafe' ? [{ name: 'Buy something', note: 'the till doesn\'t know who you are', v: '', run: () => { closeBiz(); openShop(room.word, stockFor(room.kind, room.word)); } }] : []), { name: 'Sell the place', note: '', v: bizMoney(bizSellFor(kind)), run: go('sell') }],
+    list: [`${bizHow(b.rep)}`, b.book.length ? b.book.slice(0, 4).map(e => [`${WEEKDAYS[mod(e.day, 7)]}: took ${bizMoney(e.took)}, wages ${bizMoney(e.wages)}`, `+${bizMoney(e.net)}`]) : [['The first day\'s takings go in the safe at midnight', '']]], foot: '' };
+}
+function openBiz(kind, page = 'main', line) {
+  if (!bizEl) { bizEl = panel('business'); bizEl.onclick = e => { const b = e.target.closest('[data-reg]'); if (b && !b.disabled) bizAt.rows[+b.dataset.reg].run(); }; }
+  const P = bizPage(kind, page); if (!P) return closeBiz(); bizAt = { kind, page, rows: P.rows };
+  wordPanel(bizEl, P.title, line || P.line, P);
+}
+function closeBiz() { if (bizEl) hidePanel(bizEl); }
+function bizPanelKey(e) { // (goods-ui.js)
+  if (bizEl?.style.display !== 'flex') return false;
+  const typing = e.target?.tagName === 'INPUT', n = !typing && /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyE' && !typing) { if (!e.repeat) { if (['main', 'offer'].includes(bizAt.page) || e.code === 'KeyE') closeBiz(); else openBiz(bizAt.kind, 'main'); } }
+  else if (typing ? e.code === 'Enter' : n && !e.repeat) bizEl.querySelector(`[data-reg="${typing ? 0 : n[1] - 1}"]`)?.click();
+  return true;
+}
+// the line in a cafe's shop panel that says you could own it (goods-ui.js openShop)
+const bizShopRow = () => bizSale()?.kind === 'cafe' ? `<h2>the place itself</h2><button class="item" data-biz><span class="k"></span><span>Ask about buying the cafe</span><span class="lead"></span><span class="v">${bizMoney(BIZ.cafe.price)}</span></button>` : '';
+
+// ---- every frame: the days go by; word of trouble once, when you've a moment; and where it is on the map
+function stepBiz() {
+  if (!BIZ_KINDS.some(k => biz[k]) || dream) return;
+  settleBiz(); if (sleep || game || wanted.stars || msgT > 0 || panelOpen()) return;
+  for (const kind of BIZ_KINDS) { const b = biz[kind]; if (!b?.trouble || b.told) continue; b.told = true; if (bizHere() !== kind) say(`A message from ${bizTitle(kind)}: ${bizTroubleText(kind)} It'll keep.`, 7); saveGame(); return; }
+}
+function bizPlaces(add) { // (map-directory.js)
+  for (const kind of BIZ_KINDS) { const b = biz[kind], d = bizDoor(kind); if (!d) continue;
+    add({ id: `business:${kind}`, name: b.name || `Your ${BIZ[kind].name}`, x: d.x, y: d.y, category: 'shops', kind: 'business', description: b.trouble ? bizTroubleText(kind) : `${bizHow(b.rep)}. ${b.staff.length ? `${b.staff.map(s => s.name).join(' and ')} on.` : bizDee(kind) ? 'Dee\'s on her own.' : 'Nobody behind the counter.'}`, status: `Yours · ${bizMoney(b.till)} in the safe` }); }
+}
+function bizMarks(mark) { for (const kind of BIZ_KINDS) { const d = bizDoor(kind); if (d) mark(d.x, d.y, biz[kind].trouble ? '!' : '#', '#8fe0b8'); } } // (hud.js, the minimap)
 // ===== your save: money, tickets, what you carry, your storage unit and closet, and what you own (homes, and where
 // your cars and boats are), how hungry, thirsty and hurt you are, the city time, and the last spot you stood on the
 // street, kept in localStorage every few seconds and when you leave. Not saved: the police (you start each visit clean).
@@ -72722,7 +73008,7 @@ function saveGame() {
     noto: { level: noto.level, day: noto.day, looked: noto.looked, lookDay: noto.lookDay, log: noto.log },
     policy: policySave(), // (policy.js: only once you've had one)
     bernie: bernieSave(), // (lodgings.js: only once you've met her)
-    regulars: regularsSave(), fence: fenceSave(), careers: careersSave(), errands: oddSave(), scores: scoresSave(), // (regulars.js and what each of them gets you into; how good you are at things: careers.js)
+    regulars: regularsSave(), fence: fenceSave(), careers: careersSave(), errands: oddSave(), scores: scoresSave(), business: bizSave(), // (regulars.js and what each of them gets you into; how good you are at things: careers.js)
     seized: seized.length ? items(seized) : undefined, // (what the police have of yours: crime.js)
     extraFloor: extraSave(), // (extra-floor.js: only once it's turned up)
     badSleep: badSleepSave(), // (bad-sleep.js: only once you've had one)
@@ -72784,7 +73070,7 @@ function loadGame() {
   } else noto.day = dayNum;
   kidneyLoad(d.kidney); wrongLoad(d.wrong); giftsLoad(d.gifts); giftsLaid = false; extraLoad(d.extraFloor); badSleepLoad(d.badSleep);
   policyLoad(d.policy); skaterLookMemo = null; bernieLoad(d.bernie);
-  regularsLoad(d.regulars); fenceLoad(d.fence); careersLoad(d.careers); oddLoad(d.errands); scoresLoad(d.scores);
+  regularsLoad(d.regulars); fenceLoad(d.fence); careersLoad(d.careers); oddLoad(d.errands); scoresLoad(d.scores); bizLoad(d.business);
   quickSlots.fill(-1);
   if (Array.isArray(d.quickSlots)) {
     for (let s = 0; s < QUICK_SLOTS; s++) { const k = d.quickSlots[s]; if (Number.isInteger(k) && k >= 0 && k < inv.length && !quickSlots.includes(k)) quickSlots[s] = k; }
@@ -77290,7 +77576,7 @@ function loop(t,fromTimer=false,draw=true) {
   stepWrong(dt); // (wrong-ui.js)
   stepPolicy(); // (policy-ui.js)
   stepLodgings(); // (lodgings-ui.js)
-  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
+  stepOdd(dt); stepScores(dt); stepRegulars(dt); stepBiz(); stepCareers(); // (odd-jobs.js, scores.js, regulars-ui.js, careers.js)
   stepBackshop(dt); // (backroom-shop-ui.js)
   stepHouseDoor(dt); // (house-door.js)
   stepPlaces(dt); // (backrooms-places.js)
@@ -78201,6 +78487,7 @@ function gridGather(sent) {
   m.faces = sent.faces ? GRID.faces : [...paintMasks]; sent.faces = true;
   changed('glyphs', paintGlyphMasks.size, () => paintGlyphMasks);
   changed('homes', JSON.stringify(homes), () => homes);
+  changed('signs', JSON.stringify(bizSigns), () => bizSigns); // (business.js)
   changed('league', JSON.stringify(cup), () => cup);
   for (const [key, list] of [['snowMarks', snowMarks], ['iceTracks', iceTracks]]) {
     const last = list[list.length - 1] || null;
@@ -78230,6 +78517,7 @@ function gridApply(m) {
   if (m.glyphs) for (const [ch, mask] of m.glyphs) { paintGlyphMasks.set(ch, mask); GRID_ASKED.delete(ch); }
   for (const [key, mask] of m.faces) { if (paintMasks.size > 4000) paintMasks.delete(paintMasks.keys().next().value); paintMasks.set(key, mask); GRID_ASKED.delete(key); }
   if (m.homes) owned.homes = m.homes;
+  if (m.signs) bizSigns = m.signs;
   if (m.league) Object.assign(league, m.league);
   if (m.snowMarks) gridAddMarks(m.snowMarks, snowMarks, snowMarkCells);
   if (m.iceTracks) gridAddMarks(m.iceTracks, iceTracks, iceTrackCells);

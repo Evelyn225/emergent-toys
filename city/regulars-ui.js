@@ -71,11 +71,18 @@ function regularOffers(id) { // -> { sub, rows: [{ name, note, v, off, run }], f
   return { rows, list: [`${S.title}, ${at}`, [['He takes', `${Math.round(scoreCut() * 100)}%`], ['When', `${clock12(S.from)} to ${clock12(S.to)}`], ['If it stays quiet', `+${Math.round(SCORE_CLEAN * 100)}%`]]],
     foot: p ? 'Go to the door after dark. E lets you in. Take what you can carry, keep still when the light comes, and get out before the meter\'s full.' : S.pitch };
 }
-function openRegular(id, line) {
-  if (!regularEl) { regularEl = panel('regular'); regularEl.onclick = e => { const b = e.target.closest('[data-reg]'); if (b && !b.disabled) regularAt.rows[+b.dataset.reg].run(); }; const st = document.createElement('style'); st.textContent = '#regular .item small{display:block;font-size:.8em;line-height:1.15;color:#a1ada8} #regular .item[disabled]{opacity:.55} #regular .say{font-size:1.05em;margin:2px 0 12px} #regular .fact{display:flex;justify-content:space-between;gap:18px;padding:1px 6px;color:#c9d2cd} #regular h2{margin:14px 0 4px}'; document.head.append(st); }
-  const P = regularPage(id); regularAt = { id, rows: P.rows };
-  showPanel(regularEl, `<h1>${REGULARS[id].name}</h1><p class="say" role="status">${line}</p>${P.rows.map((r, k) => `<button class="item" data-reg="${k}" ${r.off ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${r.name}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>`).join('')}
+// a page of it, in any panel: what's said, what you can do (keys 1-9), and what there is to know (business-ui.js uses it too)
+let wordStyle = null;
+function wordPanel(el, title, line, P) {
+  if (!wordStyle) { wordStyle = document.createElement('style'); wordStyle.textContent = '.word .item small{display:block;font-size:.8em;line-height:1.15;color:#a1ada8} .word .item[disabled]{opacity:.55} .word .say{font-size:1.05em;margin:2px 0 12px} .word .fact{display:flex;justify-content:space-between;gap:18px;padding:1px 6px;color:#c9d2cd} .word h2{margin:14px 0 4px} .word .v{white-space:nowrap} .word input{width:100%;box-sizing:border-box;margin:0 0 10px;padding:8px 10px;font:inherit;color:#eef4f1;background:#0b1110;border:1px solid #4b5a54;text-transform:uppercase}'; document.head.append(wordStyle); }
+  el.classList.add('word');
+  showPanel(el, `<h1>${title}</h1><p class="say" role="status">${line}</p>${P.field == null ? '' : `<input maxlength="14" aria-label="What the sign says" autocomplete="off" spellcheck="false" value="${P.field.replace(/&/g, '&amp;')}">`}${P.rows.map((r, k) => `<button class="item" data-reg="${k}" ${r.off ? 'disabled' : ''}><span class="k">${k + 1}</span><span>${r.name}${r.note ? `<small>${r.note}</small>` : ''}</span><span class="lead"></span><span class="v">${r.v}</span></button>`).join('')}
     ${P.list ? `<h2>${P.list[0]}</h2>${P.list[1].map(([n, v]) => `<div class="fact"><span>${n}</span><span>${v}</span></div>`).join('')}` : ''}<p class="hint">${P.foot ? P.foot + '<br>' : ''}${P.rows.length ? `1${P.rows.length > 1 ? '-' + P.rows.length : ''} choose &middot; ` : ''}E / Esc close</p>`);
+}
+function openRegular(id, line) {
+  if (!regularEl) { regularEl = panel('regular'); regularEl.onclick = e => { const b = e.target.closest('[data-reg]'); if (b && !b.disabled) regularAt.rows[+b.dataset.reg].run(); }; }
+  const P = regularPage(id); regularAt = { id, rows: P.rows };
+  wordPanel(regularEl, REGULARS[id].name, line, P);
 }
 function closeRegular() { if (regularEl) hidePanel(regularEl); }
 function regularPanelKey(e) {

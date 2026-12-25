@@ -180,7 +180,7 @@ function pickpocket(p) {
   });
 }
 // shoplifting: in a shop with its clerk at the counter and something on sale
-const canShoplift = () => mode === 'room' && !room.burgled && room.def.keeper && stealable(stockFor(room.kind, room.word)).length && !room.caught;
+const canShoplift = () => mode === 'room' && !room.burgled && !bizHere() && room.def.keeper && stealable(stockFor(room.kind, room.word)).length && !room.caught;
 function shoplift() {
   startCrime('shoplift', ok => {
     if (ok === 'abort') return;
@@ -198,7 +198,7 @@ const nightTime = () => tod >= 21 || tod < 5;
 function lockTarget() {
   if (mode !== 'walk' || !lookHit || lookHit.d > 0.35) return null;
   const sh = SHOP[idx(lookHit.mx, lookHit.my)];
-  return sh && !sh.base && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT && !openAt(sh, tod) ? sh : null;
+  return sh && !sh.base && sh.kind !== SHOP_APTS && sh.kind !== SHOP_SHUT && !bizOpen(sh) ? sh : null;
 }
 function pickLock(sh) {
   if (!nightTime()) return say('Not in broad daylight.');
