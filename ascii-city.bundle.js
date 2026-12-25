@@ -7369,6 +7369,11 @@ function stepBacking(c, dt) {
 // extra room left behind you so there's space to pull out round you
 const BLOCKED = { wait: 1.5, junction: 1.2, centre: 0.5, gap: 0.25 };
 let walkStill = 0, walkAt = null;
+// how it goes round them: seen this far off, it drifts across over this stretch (cells from its bumper), as a driver
+// does, instead of driving up to it, braking and stepping sideways. (side: how fast across at a standstill and how much
+// more with speed, at most; push: how quickly that builds up; pace: how fast it goes by with little room to spare)
+const SWERVE = { look: 3.4, from: 2.5, to: 0.45, next: 1.5, side: [0.16, 0.34, 0.5], push: 1.3, pace: 1.05 };
+const swerveNear = [];
 function stepTraffic(dt, t, everywhere = false) {
   trafficStep++;
   // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
@@ -7495,20 +7500,26 @@ function stepTraffic(dt, t, everywhere = false) {
     if (!taxi && !code(c)) {
       const [chl, chw] = carFootprint(c);
       let nearest = Infinity, nearLen = 0;
-      const blockers = c.near.filter(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait))
-        .map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
+      const inTheWay = o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait);
+      const seen = c.near.filter(inTheWay), needs = [];
+      if (c.v > 0.3) for (const o of nearby(carGrid, c.ex + c.hx * 2.6, c.ey + c.hy * 2.6, swerveNear)) if (inTheWay(o) && !seen.includes(o)) seen.push(o);
+      const blockers = seen.map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
       if (mode === 'walk' && walkStill > BLOCKED.wait) blockers.push({ x: px, y: py, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
       for (const o of blockers) {
         const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
         const [ol, ow] = o.fp, cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
         const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + o.pad;
-        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
+        if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > SWERVE.look + length) continue; // (not in the way)
         if (o.car && line < al + length + BLOCKED.junction && light(nx, ny, vert, t) !== 'G') continue; // (sat at the lights: a queue)
-        nearest = al; nearLen = length; gapAhead = al - length - chl;
         const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
-        passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
-        if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
-        else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
+        needs.push({ al, length, outOk, inOk, off: outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0 });
+      }
+      needs.sort((p, q) => p.al - q.al);
+      if (needs.length) {
+        const n = needs[0], gap = n.al - n.length - chl; nearest = n.al; nearLen = n.length; gapAhead = gap; passOff = n.off;
+        for (const q of needs) if (q.al < n.al + SWERVE.next && Math.sign(q.off) === Math.sign(passOff) && Math.abs(q.off) > Math.abs(passOff)) passOff = q.off; // (another just past it: round the pair of them in one go, not in and out)
+        if (!n.outOk && !n.inOk) passWait = gap - 0.06; // (no way round: queue behind it)
+        else if (Math.abs(c.off - passOff) > 0.03 && Math.abs(c.off) < Math.abs(passOff) && gap > -0.02) passWait = gap - 0.06; // (still pulling out)
       }
       // out over the middle of the road: only if nothing's coming the other way for as long as it takes to get by
       if (passOff < -BLOCKED.centre && c.off > -BLOCKED.centre) {
@@ -7519,7 +7530,7 @@ function stepTraffic(dt, t, everywhere = false) {
         })(queuePoint(o)))) { passOff = 0; passWait = Math.min(passWait, Math.max(0, nearest - nearLen - chl - 0.06)); }
       }
     }
-    const passing = passOff !== 0;
+    const passing = passOff !== 0, drift = passing ? clamp((SWERVE.from - gapAhead) / (SWERVE.from - SWERVE.to), 0, 1) : 0;
     c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
     // sat behind it a few seconds and still no way by (something else in the way too, a lane blocked right across,
     // the other side never clear): turn round and go back the way it came, backing up first if it's too close to swing
@@ -7560,7 +7571,7 @@ function stepTraffic(dt, t, everywhere = false) {
     else if (pull || yields || c.state === 'scene') offTarget = 0.32; // at the scene: pulled in to the kerb
     else if (taxi) offTarget = taxiLaneTarget(c, line);
     else if (overtake) offTarget = -0.8;
-    else if (passing) offTarget = passOff;
+    else if (passing) { offTarget = passOff * drift * drift * (3 - 2 * drift); if (Math.sign(c.off) === Math.sign(passOff) && Math.abs(c.off) > Math.abs(offTarget) && Math.abs(c.off) <= Math.abs(passOff)) offTarget = c.off; } // (out already, round the one before: it stays out)
     // coming back in from out over the line (an overtake given up near a junction, say): not on top of whoever's beside you
     if (!code(c) && c.off < -0.1 && offTarget > c.off && c.near.some(o => o !== c && !o.parked && o.hx === c.hx && o.hy === c.hy && o.off > -0.3 && (([qx, qy]) => {
       const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy;
@@ -7568,16 +7579,17 @@ function stepTraffic(dt, t, everywhere = false) {
     })(queuePoint(o)))) offTarget = c.off;
     const oldX = c.ex, oldY = c.ey, oldOff = c.off;
     const sway = c.rush ? 1.6 : yields ? 1.1 : 0.6; // (a rushing cab swings out and back smartly)
-    if (taxi) {
-      const lateralSpeed = Math.min(0.4, c.v * 0.3 + 0.08), error = offTarget - c.off;
-      const desired = clamp(error * 3, -lateralSpeed, lateralSpeed);
-      c.offV = (c.offV || 0) + clamp(desired - (c.offV || 0), -0.6 * dt, 0.6 * dt);
+    if (taxi || !code(c) && !c.rush && !yields && !pull) { // (steered across, not slid: it builds up, and eases off as it gets there)
+      const lateralSpeed = taxi ? Math.min(0.4, c.v * 0.3 + 0.08) : Math.min(SWERVE.side[2], c.v * SWERVE.side[1] + SWERVE.side[0]), error = offTarget - c.off;
+      const desired = clamp(error * 3, -lateralSpeed, lateralSpeed), push = taxi ? 0.6 : SWERVE.push;
+      c.offV = (c.offV || 0) + clamp(desired - (c.offV || 0), -push * dt, push * dt);
       const shift = c.offV * dt;
       if (shift * error >= 0 && Math.abs(shift) >= Math.abs(error)) { c.off = offTarget; c.offV = 0; }
       else c.off += shift;
-    } else c.off += clamp(offTarget - c.off, -sway * dt, sway * dt);
+    } else { c.off += clamp(offTarget - c.off, -sway * dt, sway * dt); c.offV = 0; }
     if (yields) room_ = Math.min(room_, 0.35); // (eases off, but doesn't stop dead in front of you)
-    else if (pull || !taxi && Math.abs(c.off - offTarget) > 0.02 && !code(c) && !c.rush) room_ = Math.min(room_, pull ? 0 : 0.2); // stopped, or easing back out
+    else if (pull) room_ = 0; // (stopped)
+    else if (!taxi && !code(c) && !c.rush && (passing && gapAhead < SWERVE.from || Math.abs(c.off - offTarget) > 0.05)) room_ = Math.min(room_, SWERVE.pace / 2.5); // (going round something, or coming back in: easing off, not stopping)
     if (c.state === 'scene' || c.waitingCrew) room_ = 0;
     // taxi business: pull up for a hail, wait for a destination, stop on arrival
     if (c.hail) { const d = Math.hypot(rel(px - c.x), rel(py - c.y)); if (d < 1) room_ = 0; if (d > 6) c.hail = false; }
@@ -47828,14 +47840,22 @@ function heldFishingJunk(it) {
       for (let k = 0; k < 5; k++) if (Math.abs(x - (k - 2) * 2.2 - Math.sin(y * .5 + T * .9 + k) * .8) < .45 && Math.abs(y) < 7.7 - Math.abs(k - 2)) return [k & 1 ? ')' : '(', C(GREEN, 10 + k)];
       return null;
     }
-    if (id === 'plasticbag') {
-      const d = dEll(x, y, 0, 1.4, 6.5, 6.4);
-      if (y < -4.4 && y > -8 && Math.abs(Math.abs(x) - 3) < .6) return ['|', C(WHITE, 12)];
-      if (d > 1) return null;
-      const word = dText(x, y, 0, 1, 'THANK YOU');
-      if (word) return [word, C(RED, 13),true];
-      const crease = Math.abs(x + 3.2 - y * .12) < .35 || Math.abs(x - 3.7 + y * .2) < .3 && y > -1;
-      return dLit(crease ? .3 : d > .85 ? .5 : .8 - x * .03, WHITE, 7);
+    if (id === 'plasticbag') { // a thin carrier bag, empty, bunched up in your fist: two handles, a scooped neck, creases fanning up from the grip
+      const lean = (y - 8) * .045 + Math.sin(y * .45) * .18, u = x - lean, au = Math.abs(u); // (it flops a little to one side)
+      const wide = y < 3.5 ? 6 - .35 * Math.sin((y + 4) * .5) : 5.75 - Math.pow((y - 3.5) / 5, 1.5) * 3.1;
+      if (y < -8.7 || y > 9 || au > wide) return null;
+      const neck = -2.5 - Math.pow(u / 3.1, 2) * 1.6; // (the scoop between the handles)
+      if (au < 3.1 && y < neck) return null;
+      if (y < -6.4 && Math.hypot((au - 4.5) / 1.5, (y + 6.4) / 1.9) > 1) return null; // (the handles' rounded tops)
+      const print = [[0, 'THANK YOU'], [2, 'THANK YOU'], [4, 'THANK YOU']];
+      for (const [at, words] of print) { const word = dText(x, y, .2, at, words); if (word) return [word, C(RED, 12), true]; }
+      const fan = Math.atan2(u, 11 - y), up = clamp((9 - y) / 17, 0, 1); // creases: tight at the fist, loosening as they climb
+      let shade = 12.2 - u * .16 + Math.sin(fan * 26 + 1.1) * (1.7 - up) + Math.sin(fan * 11 - y * .22) * 1.1;
+      if (Math.abs(Math.sin(y * .75 + u * .5 + 1)) < .1 && au > 2.6) shade -= 1.6; // (a few going across, where it's been folded)
+      if (y < -3.4) shade -= Math.max(0, 1 - Math.abs(au - 4.4) * 1.1) * 2.6; // (each handle's folded down its middle)
+      if (y > 6.6) shade -= (y - 6.6) * 1.3; // (gathered in your hand)
+      if (au > wide - .35 || au < 3.4 && y < neck + .4) shade -= 2.2; // (its edges)
+      return ['\u0001', C(WHITE, clamp(Math.round(shade), 5, 15))];
     }
     if (id === 'tyre' || id === 'trolleywheel') {
       const d = dEll(x, y, 0, .2, 6.8, 7.4), hole = dEll(x, y, 0, .2, 3.6, 4.5);

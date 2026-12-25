@@ -124,3 +124,25 @@ test('boxed in with no room to turn round either: it stays put, touching nothing
     assert.equal(r.touched, 0);
   });
 });
+
+test('a car parked in the lane: it drifts round from well back without stopping, steered across rather than slid, and back in after', async () => {
+  const r = await withPage(page => page.evaluate(() => {
+    const out = [], all = cars.filter(c => !c.parked && !c.ev && !c.patrol && c.kind === 'car' && c.left > 6 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3).slice(0, 8), keep = cars.slice();
+    for (const people_ of people) people_.hidden = true;
+    for (const c of all) {
+      cars.length = 0; cars.push(c); c.off = 0; c.v = 1; c.offV = 0; laneSpot(c); mode = 'walk'; me = null; px = worldCoord(c.x + c.hy * 4); py = worldCoord(c.y - c.hx * 4);
+      const { hx, hy } = c, w = addCar({ kind: 'car', body: RED, x: worldCoord(c.x + hx * 3.6), y: worldCoord(c.y + hy * 3.6), hx, hy, parked: true });
+      let start = null, slow = 9, jolt = 0, off = 0, v = 0, touched = 0, al = 9;
+      for (let k = 0; k < 500 && al > -0.8; k++) {
+        stepTraffic(0.02, T += 0.02); al = rel(w.ex - c.ex) * hx + rel(w.ey - c.ey) * hy;
+        const lat = (c.off - off) / 0.02; jolt = Math.max(jolt, Math.abs(lat - v) / 0.02); v = lat; off = c.off;
+        if (start === null && Math.abs(c.off) > 0.02) start = al; slow = Math.min(slow, c.v); if (carContact(c, w)) touched++;
+      }
+      out.push({ start, slow, jolt, touched, past: al <= -0.8 });
+      cars.length = 0; cars.push(...keep);
+    }
+    return out;
+  }));
+  assert.ok(r.length >= 4 && r.every(q => q.past && !q.touched && q.start > 2 && q.jolt < 2), JSON.stringify(r));
+  assert.ok(r.filter(q => q.slow > 0.8).length >= r.length * 0.6, 'most of them never drop below 30 km/h (the rest meet a light): ' + JSON.stringify(r.map(q => +q.slow.toFixed(2))));
+});
