@@ -73,7 +73,7 @@ const SHUTTER_ROLL = 0.15;
 function shutterDrop(sh, t = tod) {
   if (sh.kind === SHOP_APTS) return 0;
   if (sh.kind === SHOP_SHUT || !sh.hours) return openAt(sh, t) ? 0 : 1;
-  const [o, c] = sh.hours;
+  const o = sh.hours[0], c = sh.hours[1];
   if (c - o >= 24) return 0;
   const ease = k => k * k * (3 - 2 * k), since = h => mod(t - h, 24);
   if (!openAt(sh, t)) return since(c) < SHUTTER_ROLL ? ease(since(c) / SHUTTER_ROLL) : 1; // (coming down)

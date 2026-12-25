@@ -166,8 +166,9 @@ function leanFrame(fr, p, r) {
 // the arch a wheel sits in, on a side of the body (u, w on it): 'hole' where the wheel itself is (leave it to
 // drawWheels), 'well' for the dark inside of the arch round it, 'lip' for its edge, else null
 function wheelArch(u, w, axles, R) {
+  const up = w - R; if (up >= R * 1.3) return null; // (asked for every cell of a side, and most are well above the wheels)
   for (const a of axles) {
-    const d = Math.hypot(u - a, w - R) / R;
+    const d = Math.sqrt((u - a) * (u - a) + up * up) / R;
     if (d < 1) return 'hole';
     if (d < 1.2) return 'well';
     if (d < 1.3 && w > R) return 'lip';

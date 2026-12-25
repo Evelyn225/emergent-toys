@@ -378,10 +378,17 @@ function hushSirens() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hushSirens(); });
 
-// ---- fires: a lit campfire crackles and pops, a burning car quicker and louder, heard from where they are
+// ---- fires: a lit campfire crackles and pops, a burning car roars, heard from where they are
+const CAR_FIRE = { gain: .75, range: 26, reference: 1.6 }; let carFireBuf = null; // (car-fire.wav, made for the game: pops till it's in)
 function tickFireSounds(dt) {
   for (const o of FIRES) if (fireLit(o)) firePop(dt, 4 + fireRoar(o) * 6, 0.5, 1, o);
-  for (const c of cars) if (burning(c)) firePop(dt, 16, 1, 2, c);
+  for (const c of cars) {
+    if (carFireBuf === null && (burning(c) || c.dmg >= DMG_BAD)) { carFireBuf = false; clipBuffer('car-fire.wav').then(b => { carFireBuf = b || false; }); }
+    if (!burning(c)) continue;
+    if (!carFireBuf) { firePop(dt, 16, 1, 2, c); continue; }
+    const s = worldSoundProfile(c.x, c.y, terrainHeight(c.x, c.y) + .08, CAR_FIRE.range, CAR_FIRE.reference), catching = clamp(.35 + c.fireT, 0, 1); // (takes hold over its first moments)
+    soundLoop('fire ' + c.id, 'car-fire', CAR_FIRE.gain * s.gain * catching, actx.currentTime, { buf: carFireBuf, rate: .95 + c.id % 5 * .025, cutoff: s.cutoff, pan: s.pan });
+  }
 }
 function firePop(dt, rate, loud, reference, o) {
   if (Math.random() >= dt * rate) return;

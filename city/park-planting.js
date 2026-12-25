@@ -52,9 +52,9 @@ function buildPlantingModel(o,near) {
       return true;
     };
     const ray=leaf?rayFoliage:rayBox,local={...box};
-    const shiftedRay=(ox,oy,oz,rx,ry,rz,B)=>{
+    const shiftedRay=(ox,oy,oz,rx,ry,rz,B,limit)=>{
       const height=B.z0-box.z0;local.x=B.x;local.y=B.y;
-      const t=ray(ox,oy,oz-height,rx,ry,rz,local);if(t>=0)HIT.w+=height;return t;
+      const t=ray(ox,oy,oz-height,rx,ry,rz,local,limit);if(t>=0)HIT.w+=height;return t;
     };
     parts.push({role:leaf?'leaves':p.role,box,shade,ray,shiftedRay});
   };

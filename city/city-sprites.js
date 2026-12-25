@@ -62,6 +62,13 @@ function drawTree(t, vx, vy) {
   const [hw, h] = TREE_SIZE[t.kind], s = t.s;
   drawShape(vx, vy, terrainHeight(t.x, t.y), hw * s, h * s, (i, u, z, du, dz, L) => treeCell(i, u / s, z / s, du / s, dz / s, L, t));
 }
+// all of them, the nearest first: down an avenue they're one behind another, and a leaf that's covered already isn't painted
+function drawTrees() {
+  const list = [];
+  forNear(treesB, t => { const vx = rel(t.x - px), vy = rel(t.y - py), depth = dx * vx + dy * vy; if (Math.abs(vx) < vis && Math.abs(vy) < vis && depth >= .05) list.push([depth, t, vx, vy]); });
+  list.sort((p, q) => p[0] - q[0]);
+  for (const [, t, vx, vy] of list) drawTree(t, vx, vy);
+}
 // leaf clumps scattered over the canopy (nearest of the jittered centres round about, so no grid shows): each a dome lit
 // on its upper side and shaded under, darkening into the gaps between them. Smooth everywhere: the old square grid's
 // lighting jumped at every cell edge and the light came out cut into squares.
@@ -69,8 +76,12 @@ let leafClumpTone = .5; // the last clump leafClump found: its own random 0..1, 
 function leafClump(cu, cz) {
   const gu = Math.floor(cu), gz = Math.floor(cz);
   let best = 9, rz = 0, bu = 0, bz = 0;
-  for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-    const qu = gu + k, qz = gz + j, ou = qu + .5 + (hash(qu, qz, 818) - .5) * .7, oz = qz + .5 + (hash(qu, qz, 819) - .5) * .7;
+  // our own square first, as it's nearly always that one or next to it: a centre keeps .15 in from its square's edges,
+  // so most of the other eight are too far off to be nearer, and needn't be worked out
+  for (let n = 0; n < 9; n++) {
+    const at = n === 0 ? 4 : n <= 4 ? n - 1 : n, j = (at / 3 | 0) - 1, k = at % 3 - 1, qu = gu + k, qz = gz + j;
+    if (n) { const au = k < 0 ? cu - gu + .15 : k > 0 ? gu + 1.15 - cu : 0, az = j < 0 ? cz - gz + .15 : j > 0 ? gz + 1.15 - cz : 0; if (au * au + az * az > best) continue; }
+    const ou = qu + .5 + (hash(qu, qz, 818) - .5) * .7, oz = qz + .5 + (hash(qu, qz, 819) - .5) * .7;
     const d2 = (cu - ou) ** 2 + (cz - oz) ** 2;
     if (d2 < best) { best = d2; rz = cz - oz; bu = qu; bz = qz; }
   }
@@ -102,7 +113,14 @@ function treeCell(i, u, z, du, dz, L, t) {
       if (z > z0 && z < top) { const half = (top - z) / 0.24 * w; if (au < half) e = Math.max(e, Math.min(1, (half - au) / 0.06, (z - z0) / 0.04)); }
     }
     cz = 0.45;
-  } else for (const [bu, bz, r] of TREE_BLOBS[k]) { const d = Math.hypot(u - bu, (z - bz) * 1.1) / r; if (d < 1) { depth += 1 - d; if (1 - d > e) { e = 1 - d; cz = bz; } } }
+  } else { // (this runs for every cell of every tree's outline, so plain sums and no list to unpack)
+    const blobs = TREE_BLOBS[k];
+    for (let j = 0; j < blobs.length; j++) {
+      const b = blobs[j], x = u - b[0], y = (z - b[1]) * 1.1, r = b[2], q = x * x + y * y;
+      if (q >= r * r) continue;
+      const inside = 1 - Math.sqrt(q) / r; depth += inside; if (inside > e) { e = inside; cz = b[1]; }
+    }
+  }
   if (k === 'pine') depth = e;
   const trunkTop = k === 'pine' ? 0.2 : k === 'poplar' ? 0.25 : 0.32, trunkW = k === 'oak' || k === 'blossom' ? 0.025 : 0.018;
   if (e < 0) {
@@ -196,7 +214,7 @@ function citySpritesDraw() {
   drawCoastLife();
   drawHomeBalconies();
   drawSkater(); // you, on the board, seen from behind (skate.js)
-  forNear(treesB, t => { const [vx, vy] = R(t.x, t.y); if (Math.abs(vx) < vis && Math.abs(vy) < vis) drawTree(t, vx, vy); });
+  drawTrees();
   forNear(benchesB, b => { const [vx, vy] = R(b.x, b.y), z = terrainHeight(b.x,b.y); if (mayShow(vx, vy, .09, .09, z, z + .09)) drawBench(vx,vy,b.fx,b.fy,.01,z); });
   gardenSprites();
   clubSprites();

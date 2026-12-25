@@ -28,7 +28,7 @@ const hoursOf = word => HOURS[word] || [9, 20];
 const openAt = (sh, t) => { // is this shop open at game hour t?
   if (sh.kind === SHOP_APTS) return true;
   if (sh.kind === SHOP_SHUT) return false;
-  const [o, c] = sh.hours;
+  const o = sh.hours[0], c = sh.hours[1]; // (not unpacked with [o, c]: every cell of a shopfront asks, and that's several times slower)
   return c - o >= 24 || (o < c ? t >= o && t < c : t >= o || t < c);
 };
 // storefront kinds: lit display, closed shutter, neon interior, produce stand out front, apartment lobby door

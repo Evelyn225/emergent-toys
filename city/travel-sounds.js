@@ -5,8 +5,8 @@
 // ---- loops: anything that goes on as long as something's happening. Say every tick how each should sound; one nobody
 // spoke for that tick fades out by itself (tickSoundLoops, the end of audio.js audioTick), and is let go a second later
 const soundLoops = new Map(); let soundLoopTick = 0;
-function soundLoop(key, name, gain, now, { rate = 1, cutoff = 18000, pan = 0, dest = sfxBus } = {}) {
-  const buf = carFile(name); if (!buf) return false;
+function soundLoop(key, name, gain, now, { rate = 1, cutoff = 18000, pan = 0, dest = sfxBus, buf = carFile(name) } = {}) {
+  if (!buf) return false;
   let v = soundLoops.get(key);
   if (!v) {
     if (gain < .0005) return true;

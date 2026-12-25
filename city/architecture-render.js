@@ -284,10 +284,13 @@ function drawArchitecture() {
     }, rayMansard);
   });
   const far = lodScale() * 1.09;
+  const shown = []; // (drawn nearest first, so what's behind them needn't be)
   forNear(architectureDetailGroups(), g => { // (a building's front at a time: most are too far off, or behind another building)
     const vx = rel(g.x - px), vy = rel(g.y - py), away = Math.hypot(Math.max(0, Math.abs(vx) - g.hx), Math.max(0, Math.abs(vy) - g.hy));
-    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) g.list.forEach(drawArchitectureDetail);
+    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) shown.push([away, g]);
   });
+  shown.sort((p, q) => p[0] - q[0]);
+  for (const [, g] of shown) g.list.forEach(drawArchitectureDetail);
 }
 // The trim in each block of the map, gathered into what's on the same front of the same building, in the order it's in,
 // and the box round it (with room for an awning's edge to blow about)
