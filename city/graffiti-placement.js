@@ -10,13 +10,17 @@ const PAINT_OPENING_BASES = new Set([CYAN, WARM, BLACK]); // (glass, a lit room,
 const PAINT_FACE_DIR = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const paintMasks = new Map(); // face key -> { gz, open: Uint8Array (gz rows of PAINT_GX), mural }
 let paintMaskBudget = 0, paintMaskT = -1;
-const PAINT_MASKS_A_FRAME = 2; // (each is a millisecond or two: a wall seen for the first time waits a frame or two for its paint)
+const PAINT_MASKS_A_FRAME = 2; // (each is a few milliseconds: a wall seen for the first time waits a frame or two for its paint)
+// While a frame's being drawn (soon), only this long goes on them, a column of samples at a time: a face it runs out on is
+// carried on with next frame, from paintStarted. (Asked for any other way, one's finished there and then.)
+const PAINT_MASK_MS = 1.5, paintStarted = new Map(); let paintClock = () => performance.now(), paintMaskSpent = 0;
 
 // draw the facade at each grid point, from just in front of the face, in plain daylight (so a wall first seen at night
 // isn't all dark: its unlit windows still glass, its wall still wall). Each sample is its colour (BG), 256 for none, 257 for a shop's rolled-down shutter
-function samplePaintFace(k, mx, my, face) {
+// from: one it had started on, { gz, bases, gx }; until: when to stop (at least one column's done)
+function samplePaintFace(k, mx, my, face, from = null, until = Infinity) {
   const h = map[k], [fx, fy] = PAINT_FACE_DIR[face], side = face === 'N' || face === 'S', d = 0.8;
-  const gz = Math.ceil(Math.min(h, PAINT_TOP) / PAINT_DZ), bases = new Uint16Array(PAINT_GX * gz);
+  const gz = Math.ceil(Math.min(h, PAINT_TOP) / PAINT_DZ), bases = from?.bases || new Uint16Array(PAINT_GX * gz); let gx = from?.gx || 0;
   const grid = [CH, COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW]; // (painted into a cell of its own: another thread may be on the picture's first one)
   CH = [' ']; COL = new Uint8Array(1); BG = new Uint8Array(1); ZB = new Float32Array(1); ZBG = new Float32Array(1); FL = new Uint8Array(1); LAMPL = new Uint8Array(1); NOGLOW = new Uint8Array(1);
   const keep = [px, py, WH.wc, WH.dn, WH.sl, WH.live, day, night, dusk, amb, lampsOn, litT, tod];
@@ -25,17 +29,17 @@ function samplePaintFace(k, mx, my, face) {
   const shutter = shopShutter; let shut = false; // (a rolled-down shutter is fair game, whatever its colours: a sample it drew is wall)
   shopShutter = (...a) => (shut = shutter(...a));
   try {
-    for (let gx = 0; gx < PAINT_GX; gx++) {
+    do {
       const wc = (side ? mx : my) + (gx + 0.5) / PAINT_GX, u = (side ? (face === 'N' ? -1 : 1) : face === 'W' ? 1 : -1) * wc;
       WH.wc = wc;
       for (let g = 0; g < gz; g++) { BG[0] = NONE; CH[0] = ' '; shut = false; baseFacade(0, u, 0.01, (g + 0.5) * PAINT_DZ, h, d, side, mx, my, 1, wc); bases[g * PAINT_GX + gx] = shut ? PAINT_SHUTTER : BG[0] === NONE ? 256 : BG[0]; }
-    }
+    } while (++gx < PAINT_GX && (until === Infinity || paintClock() < until));
   } finally {
     shopShutter = shutter;
     [CH, COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW] = grid;
     [px, py, WH.wc, WH.dn, WH.sl, WH.live, day, night, dusk, amb, lampsOn, litT, tod] = keep;
   }
-  return { gz, bases };
+  return { gz, bases, gx };
 }
 // a sample's kind of colour: its base, and dark, mid or bright (a dark doorway or a deck's gaps are grey too, but dark)
 const PAINT_SHUTTER = 257;
@@ -84,15 +88,18 @@ function paintClearRect(open, gz, g0, g1) {
 }
 // a face's mask, worked out the first time it's needed (null if this frame's budget is spent: try again next frame)
 const paintFaceKey = ([k, , , face]) => k * 4 + PAINT_FACE[face];
-function paintMask(k, mx, my, face) {
+function paintMask(k, mx, my, face, soon = false) {
   const key = k * 4 + PAINT_FACE[face];
   let m = paintMasks.get(key);
   if (m) return m;
   if (gridAsking) return gridAsk({ face: [k, mx, my, face] }); // (columns shared between threads: they all get it at once, from the next frame. render-workers.js)
-  if (T !== paintMaskT) { paintMaskT = T; paintMaskBudget = PAINT_MASKS_A_FRAME; }
-  if (paintMaskBudget <= 0) return null;
-  paintMaskBudget--;
-  const { gz, bases } = samplePaintFace(k, mx, my, face), { open, wall } = paintOpenings(gz, bases);
+  if (T !== paintMaskT) { paintMaskT = T; paintMaskBudget = PAINT_MASKS_A_FRAME; paintMaskSpent = 0; }
+  if (paintMaskBudget <= 0 || soon && paintMaskSpent >= PAINT_MASK_MS) return null;
+  const began = paintClock(), done = samplePaintFace(k, mx, my, face, paintStarted.get(key), soon ? began + PAINT_MASK_MS - paintMaskSpent : Infinity);
+  if (soon) paintMaskSpent += paintClock() - began;
+  if (done.gx < PAINT_GX) { if (paintStarted.size > 60) paintStarted.delete(paintStarted.keys().next().value); paintStarted.set(key, done); return null; }
+  paintStarted.delete(key); paintMaskBudget--;
+  const { gz, bases } = done, { open, wall } = paintOpenings(gz, bases);
   m = { gz, open, wall, mural: undefined };
   if (paintMasks.size > 4000) paintMasks.delete(paintMasks.keys().next().value);
   paintMasks.set(key, m);
