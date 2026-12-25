@@ -24,3 +24,9 @@ test('velocity left over from before you were on your feet, or from indoors, is 
   run(0.5, 0, 0.2); ev("mode = 'room'"); assert.deepEqual(run(0, 0, 1 / 60)[0], [0, 0], 'through a door');
   ev("mode = 'walk'");
 });
+
+test('a stick let go stops you as soon as a key does, however slowly it springs back', () => {
+  reset(); run(1, 0, 0.5);
+  const r = JSON.parse(ev(`(() => { let x = 0, k = 0; for (const w of [.75, .4, .12, .03, .01, 0, ...Array(200).fill(0)]) { k++; T += 1 / 60; walkEase(w, 0, 1 / 60); body.walkT = T; x += body.mx / 60; if (!w && !body.mx) break; } return JSON.stringify([k / 60, x]); })()`));
+  assert.ok(r[0] < 0.2, `stopped in ${r[0]}s`); assert.ok(r[1] < 0.1, `within ${r[1]}`);
+});

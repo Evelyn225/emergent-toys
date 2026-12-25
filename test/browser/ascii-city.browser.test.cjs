@@ -1563,7 +1563,7 @@ test('the crowd at the pier fair wanders about, and you can talk to them', () =>
 
 test('hospital exits have a clear walking corridor after visits, recovery and old saves', () => withPage(async page => {
   const results = await page.evaluate(() => {
-    paused=true; clearWanted(); body.z=body.vz=0; body.seat=null;
+    paused=true; clearWanted(); body.z=body.vz=0; body.seat=null; cars.length=0; // (whoever's driving by isn't the building's fault)
     return SERVICES.filter(b=>b.kind==='amb').map(b=>{
       const checks=[];
       for (const recovery of [false,true]) {
@@ -2010,6 +2010,8 @@ test('the cathedral: in through the great doors, a seat in a pew, a candle lit, 
   assert.deepStrictEqual(await page.evaluate(() => [mode, room.kind]), ['room', 'cathedral'], 'back down');
   await page.evaluate(() => { px = 11; py = 38.3; a = Math.PI / 2; });
   await page.keyboard.down('KeyW'); await page.waitForTimeout(400); await page.keyboard.up('KeyW');
+  assert.strictEqual(await page.evaluate(() => mode), 'room', 'walking into the doors: they\'re shut');
+  await page.keyboard.press('KeyE');
   assert.strictEqual(await page.evaluate(() => mode), 'walk', 'out the doors');
   await page.evaluate(() => { tod = 23; for (const [k, v] of landmarkOf) if (v === 'cathedral') { px = (k % NB) * 8 + 5; py = Math.floor(k / NB) * 8 + 3.7; break; } });
   await page.keyboard.press('KeyE');

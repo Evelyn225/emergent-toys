@@ -168,7 +168,7 @@ function promptText() {
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) return 'E: up the stairs to the lamp room';
     if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', rent: 'E: the rent book', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? 'E: back down the stairs' : '';
-    if (!pee && looNear()) return 'P: use the toilet';
+    if (!pee && looNear()) return 'P: use the toilet' + (room.kind === 'potty' ? '   E: leave' : '');
     if (room.kind === 'grandhotel') { const m = grandHotelPrompt(); if (m) return m; }
     if (room.kind === 'museum' && !room.burgled) { const m = museumPrompt(); if (m) return m; }
     const drIn = droppedHere();
@@ -371,7 +371,7 @@ function minimap() {
 // (kept: it's nearly always the same few lines as the frame before, and measuring them all again is slow)
 const wrapped = new Map();
 function wrapText(s, maxW) {
-  const key = g.font + '|' + maxW + '|' + s;
+  const key = g.font + '|' + maxW + '|' + (PAD_MARK.test(s) ? CONTROLLER.brand : '') + s;
   let lines = wrapped.get(key);
   if (!lines) { if (wrapped.size > 200) wrapped.clear(); wrapped.set(key, lines = wrapTextNow(s, maxW)); }
   return lines.slice();
@@ -380,10 +380,10 @@ function wrapTextNow(s, maxW) {
   const out = [];
   for (const part of s.split(/(?<=\S)(?=\s{3})/)) { // each part keeps its leading gap
     const prev = out.length ? out[out.length - 1] : null;
-    if (prev !== null && g.measureText(prev + part).width <= maxW) { out[out.length - 1] = prev + part; continue; }
+    if (prev !== null && hudWidth(prev + part) <= maxW) { out[out.length - 1] = prev + part; continue; }
     let line = '';
     for (const w of part.trim().split(/\s+/)) {
-      if (line && g.measureText(line + ' ' + w).width > maxW) { out.push(line); line = w; } else line = line ? line + ' ' + w : w;
+      if (line && hudWidth(line + ' ' + w) > maxW) { out.push(line); line = w; } else line = line ? line + ' ' + w : w;
     }
     if (line) out.push(line);
   }
@@ -443,7 +443,7 @@ function drawHudInformation(worldFS){
     : settings.help && heldGun() ? 'hold right click: aim | R reload | Esc: pause, all controls'
     : settings.help && (mode === 'drive' || mode === 'taxi') ? 'Esc: pause, all controls' // (the car's own controls are in the prompt under it)
     : settings.help ? firstStepsOn() || dream ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
-  const help=CONTROLLER.active ? (settings.help?CONTROLLER.hint:'') : keyboardHelp;
+  const help=CONTROLLER.active ? (settings.help?padWords(CONTROLLER.hint):'') : keyboardHelp;
   // on a phone the buttons take the top right: the text stays left of them, or, if that leaves it too little room (a
   // phone held upright), goes underneath them
   const bar = TOUCH ? touchBarBox() : null, beside = bar ? bar.left - 12 : cv.width - 12, baseTop = bar && beside < cv.width * 0.55 ? bar.bottom + 4 : 0;
@@ -461,9 +461,9 @@ function drawHudInformation(worldFS){
   minimap();
   g.font=FS+'px monospace';const hotbarTop = hotbar();
   g.font = FS + 'px monospace';
-  const w = Math.max(...lines.map(l => g.measureText(l).width));
+  const w = Math.max(...lines.map(hudWidth));
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, top, w + 8, FS * lines.length + 6);
-  g.fillStyle = '#bbb'; lines.forEach((l, k) => g.fillText(l, 4, top + 3 + k * FS));
+  g.fillStyle = '#bbb'; lines.forEach((l, k) => hudText(l, 4, top + 3 + k * FS));
   { // hunger, thirst and (once it's down) health, under the help line: short bars, red and blinking when empty
     const y = top + FS * lines.length + 6;
     let x0 = 4;
@@ -478,22 +478,22 @@ function drawHudInformation(worldFS){
     alertLines.forEach((s,k)=>g.fillText(s,6,y+4+k*(FS+4)));g.font=FS+'px monospace';
   }
   if (task_.length) { // the favour you're doing, under the help line
-    const y = top + FS * (lines.length + 1) + 10 + alertHeight, tw = Math.max(...task_.map(l => g.measureText(l).width));
+    const y = top + FS * (lines.length + 1) + 10 + alertHeight, tw = Math.max(...task_.map(hudWidth));
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, y, tw + 8, FS * task_.length + 4);
-    g.fillStyle = '#4ff'; task_.forEach((l, k) => g.fillText(l, 4, y + 2 + k * FS));
+    g.fillStyle = '#4ff'; task_.forEach((l, k) => hudText(l, 4, y + 2 + k * FS));
   }
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
-  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
+  const prompt = wrapText(CONTROLLER.active ? padPrompt(promptText()) : keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
   for (const [ls, y0, col, cx] of [[prompt, pb - prompt.length * (FS + 4), '#ff8', TOUCH ? left / 2 + 6 : cv.width / 2],
                                    [msg, msgY, '#fff', cv.width / 2]]) {
     ls.forEach((s, k) => {
-      const w = g.measureText(s).width, yy = y0 + k * (FS + 4);
+      const w = hudWidth(s), yy = y0 + k * (FS + 4);
       g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(cx - w / 2 - 6, yy - 3, w + 12, FS + 6);
-      g.fillStyle = col; g.fillText(s, cx - w / 2, yy);
+      g.fillStyle = col; hudText(s, cx - w / 2, yy);
     });
   }
   // the combo clock, under the trick: how long is left to land the next one (skate.js)

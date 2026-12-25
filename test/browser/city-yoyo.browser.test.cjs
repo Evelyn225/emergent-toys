@@ -92,8 +92,8 @@ test('mouse steering still makes circles, keeps the view still, carries momentum
     let previous = yoyo.ang, turns = 0;
     for (let n = 0; n < 360; n++) {
       const t = n / 60, w = Math.PI * 2 * 1.2;
-      turnBy(120 * (Math.cos(w * (t + 1 / 60)) - Math.cos(w * t)) / settings.sensitivity,
-        120 * (Math.sin(w * (t + 1 / 60)) - Math.sin(w * t)) / settings.sensitivity);
+      turnBy(120 * (Math.cos(w * (t + 1 / 60)) - Math.cos(w * t)) / mouseSens(),
+        120 * (Math.sin(w * (t + 1 / 60)) - Math.sin(w * t)) / mouseSens());
       stepYoyo(1 / 60);
       if (Math.abs(yoyo.ang - previous) > 3) turns++; previous = yoyo.ang;
     }

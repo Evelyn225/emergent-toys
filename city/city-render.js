@@ -824,7 +824,7 @@ function floorBaseCell(i, r, x, rx, ry) {
   }
   {const fg=FIRES.length?fireGlow(wx,wy):0;if(fg>.01){BG[i]=campfireLightColour(BG[i],fg);col=campfireLightColour(col,fg);}}
   if (gunLit()) { const mf = muzzleGlow(wx, wy); if (mf > 0.02) { col = C(mf > 0.4 ? WHITE : YEL, Math.max(L * k, 5 + mf * 10)); BG[i] = C(ORANGE, 1 + mf * 6); if (ch === ' ') ch = '.'; } } // a shot's flash (gun-ui.js)
-  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && g[2] && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? carGlowColour(surf[0], surf[1], g, r, x) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (carGlow.length) { const g = carGlowAt(wx, wy, FL[i] === 2), lies = g && g[2] && FL[i] === 2 && g[0] > .08; if (lies) FL[i] = 1; if (g) BG[i] = g[3] && !lies ? carGlowFaint(BG[i], g, r, x) : surf ? carGlowColour(surf[0], surf[1], g, r, x) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
   if (sirenGlow.length) { const g = sirenAt(wx, wy); if (g) { if (g[2] && FL[i] === 2) FL[i] = 1; BG[i] = carGlowColour(BG[i] >> 4, BG[i] & 15, g, r, x); } } // emergency lights, over whatever else lights it (vehicle-parts.js)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);

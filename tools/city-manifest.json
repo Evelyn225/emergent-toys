@@ -448,6 +448,7 @@
     "city/radio-wheel.js",
     "city/main.js",
     "city/touch.js",
+    "city/controller-prompts.js",
     "city/controller-ui.js",
     "city/controller.js",
     "city/warm-up.js",

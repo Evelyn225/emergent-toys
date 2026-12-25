@@ -369,7 +369,9 @@ let paused = false;
 let freecam = null; // developer camera; player state stays put and is never saved from this viewpoint
 // settings, kept in localStorage (the pause menu edits them; pause.js applies them)
 const SETTINGS_KEY = 'asciiCity.settings';
-const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 90, detail: 'medium', detailAuto: false, autoRes: false, cores: true, overlap: true, radio: -1, radioVolume: 1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+const settings = { master: 0.8, music: 0.8, ambience: 0.8, effects: 0.8, sensitivity: 1, invertY: false, fov: 100, detail: 'medium', detailAuto: false, autoRes: false, cores: true, overlap: true, radio: -1, radioVolume: 1, venueRadio: true, texDist: 0, viewDist: 400, help: true, tripVisuals: 1, bloom: 0.6, uiScale: 1, colorGrade: true, rainStreaks: true, vignette: true, grain: true, eyeAdapt: true, fogRays: true, roomPools: true, controllerDeadzone: .15, controllerLook: 1, controllerSteering: 1, controllerInvertY: false, controllerVibration: true, driveAssist: 0, manualGears: false, mirror: true, ghosts: true, stuntSlow: true, calmFx: false, softness: 0, centerDot: false };
+// how far the mouse turns you: 1x on the slider is .65 of what it was first built as
+const MOUSE_LOOK = .65, mouseSens = () => (+settings.sensitivity || 1) * MOUSE_LOOK;
 const uiScale=()=>clamp(Number(settings.uiScale)||1,.75,2);
 // how much further out than first built the detailed models carry on. (It was a slider, but past 4x next to nothing
 // changes, and less is no faster)
@@ -391,7 +393,10 @@ function loadSettings() {
     if ((saved.v || 0) < 4 && saved.driveAssist === 1) delete saved.driveAssist; // (the old default, aids full on: to the new one, off)
     if ((saved.v || 0) < 5 && !saved.calmFx && typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) saved.calmFx = true; // (once: the system asks for less motion)
     if ((saved.v || 0) < 6 && saved.overlap === false) delete saved.overlap; // (the old default, off while it was an experiment: to the new one, on)
-    Object.assign(settings, saved, { v: 6 });settings.uiScale=uiScale();
+    if ((saved.v || 0) < 7 && saved.fov === 90) delete saved.fov; // (the default before 100: to the new one)
+    if ((saved.v || 0) < 7 && saved.sensitivity === 1) delete saved.sensitivity; // (the default then: to the new one, calmer. One you'd picked feels just the same, under its new name)
+    else if ((saved.v || 0) < 7 && saved.sensitivity > 0) saved.sensitivity = Math.round(saved.sensitivity / MOUSE_LOOK * 20) / 20;
+    Object.assign(settings, saved, { v: 7 });settings.uiScale=uiScale();
   } catch (e) { /* private window etc: defaults */ }
 }
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* not saved, still applied */ } }
@@ -710,7 +715,7 @@ function controllerButton(pad,index){
   const button=pad?.buttons?.[index],value=button?.value??(button?.pressed?1:0);
   return Number.isFinite(value)?Math.max(0,Math.min(1,value)):0;
 }
-const CONTROLLER={pad:null,id:null,sampleT:-Infinity,keys:new Set(),realKeys:new Set(),buttons:[],blocked:[],
+const CONTROLLER={pad:null,id:null,brand:'xbox',sampleT:-Infinity,keys:new Set(),realKeys:new Set(),buttons:[],blocked:[],
   sprint:false,hint:'',context:'',root:null,focus:0,repeat:0,direction:'',time:0,active:false,lastUsed:-Infinity,
   motion:{forward:0,side:0,steer:0,throttle:0,flightX:0,flightY:0},sheet:null,keyboard:null};
 function controllerAxis(key,axis){return key||CONTROLLER.motion[axis]||0;}
@@ -771,8 +776,9 @@ const WALK_EASE = 0.1;
 function walkEase(wx, wy, dt) {
   const w = Math.hypot(wx, wy), fresh = body.walkMode !== mode || !(T - (body.walkT ?? -9) <= 0.15);
   if (fresh) body.mx = body.my = 0;
-  if (w) body.walkTop = w;
-  const vx = body.mx || 0, vy = body.my || 0, ex = wx - vx, ey = wy - vy, e = Math.hypot(ex, ey), most = Math.max(body.walkTop || 0, w) * dt / WALK_EASE;
+  const vx = body.mx || 0, vy = body.my || 0;
+  if (w && w >= Math.hypot(vx, vy) - 1e-9) body.walkTop = w; // (not on the way down: a stick let go passes through every slower speed, and the last of them, next to nothing, is no rate to stop at)
+  const ex = wx - vx, ey = wy - vy, e = Math.hypot(ex, ey), most = Math.max(body.walkTop || 0, w) * dt / WALK_EASE;
   if (e <= most || !e) { body.mx = wx; body.my = wy; } else { body.mx = vx + ex / e * most; body.my = vy + ey / e * most; }
 }
 // Hopping (body.hop > 1), your momentum also swings round toward where you're going, rate radians a second, at the
@@ -20298,7 +20304,7 @@ function floorBaseCell(i, r, x, rx, ry) {
   }
   {const fg=FIRES.length?fireGlow(wx,wy):0;if(fg>.01){BG[i]=campfireLightColour(BG[i],fg);col=campfireLightColour(col,fg);}}
   if (gunLit()) { const mf = muzzleGlow(wx, wy); if (mf > 0.02) { col = C(mf > 0.4 ? WHITE : YEL, Math.max(L * k, 5 + mf * 10)); BG[i] = C(ORANGE, 1 + mf * 6); if (ch === ' ') ch = '.'; } } // a shot's flash (gun-ui.js)
-  if (carGlow.length) { const g = carGlowAt(wx, wy); if (g && g[2] && FL[i] === 2 && g[0] > .08) FL[i] = 1; if (g) BG[i] = surf ? carGlowColour(surf[0], surf[1], g, r, x) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
+  if (carGlow.length) { const g = carGlowAt(wx, wy, FL[i] === 2), lies = g && g[2] && FL[i] === 2 && g[0] > .08; if (lies) FL[i] = 1; if (g) BG[i] = g[3] && !lies ? carGlowFaint(BG[i], g, r, x) : surf ? carGlowColour(surf[0], surf[1], g, r, x) : g[0] > .15 ? C(g[1], 1 + g[0] * 4) : BG[i]; } // a car's lamps on the road (vehicle-parts.js; in a puddle, the glow is its reflection)
   if (sirenGlow.length) { const g = sirenAt(wx, wy); if (g) { if (g[2] && FL[i] === 2) FL[i] = 1; BG[i] = carGlowColour(BG[i] >> 4, BG[i] & 15, g, r, x); } } // emergency lights, over whatever else lights it (vehicle-parts.js)
   set(i, ch, col);
   streetChalkCell(i,wx,wy,L);
@@ -24465,7 +24471,7 @@ const shadeFace = f => f === 5 ? 1 : f === 1 || f === 2 ? 0.85 : 0.7; // a littl
 // the roof, rear doors with chevrons and little windows, the light bar along the top front edge of the box
 function drawAmbulance(m, vx, vy, hx, hy) {
   const hl = 0.25, hw = 0.1, MH = 0.165, CH = 0.11, mhl = hl * 0.68, mo = -hl + mhl, chl = hl - mhl, co = hl - chl;
-  const lightsOn = night > 0.4 || overcast > 0.5, braking = m.brake || m.v < 0.05;
+  const lightsOn = night > 0.4 || overcast > 0.5, braking = brakeLit(m);
   const white = (f, L) => C(WHITE, (2.5 + L * 0.7) * shadeFace(f));
   const sill = (i, w, L) => { BG[i] = C(GRAY, 1 + (w > .017 ? .5 : 0)); return set(i, ' ', 0), true; };
   const axles = [mo - mhl * 0.55, co], R = WHEEL_R * 1.1; wheelRoll(m, R); // the wheels: their own (vehicle-parts.js drawWheels), in arches the body leaves open
@@ -24482,7 +24488,7 @@ function drawAmbulance(m, vx, vy, hx, hy) {
       if (Math.abs(v) < 0.006) { BG[i] = C(WHITE, (1.6 + L * .45) * shadeFace(f)); return set(i, ' ', 0), true; } // where the doors meet
       if (w > 0.11 && w < 0.145 && Math.abs(v) > 0.02 && Math.abs(v) < 0.075) { BG[i] = C(CYAN, 2 + L * 0.15); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .024, .038, night > .4)) return true;
-      if (w < 0.072 && Math.abs(v) > hw * 0.78) { BG[i] = w > .063 ? C(WHITE, (m.v || 0) < -0.01 ? 15 : 3.5 + L * .2) : w < .045 ? C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 3.5) : C(RED, braking ? 15 : 6 + L * .15); return set(i, ' ', 0), true; } // the tail lights, the indicators under them
+      if (w < 0.072 && Math.abs(v) > hw * 0.78) { BG[i] = w > .063 ? (m.v || 0) < -0.01 ? C(WHITE, 15) : C(GRAY, 1.4 + L * .1) : w < .045 ? C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 3.5) : braking ? C(RED, 15) : lampOff(L); return set(i, ' ', 0), true; } // the tail lights, the indicators under them
       if (w < 0.06) { const c = fract((v * (v > 0 ? 1 : -1) + w) * 18) < 0.5; BG[i] = C(c ? RED : YEL, c ? 9 : 12); return set(i, ' ', 0), true; }
       return set(i, ' ', 0), true;
     }
@@ -24704,7 +24710,7 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
   const alarmFlash = carAlarming(m) && fract(T * 1.5) < 0.5; // (an alarm going: every light on it flashing)
   const fobBlinking = m.owned && m.fobBlinkAt !== undefined && T - m.fobBlinkAt < 2.4 || carAlarming(m);
   const fobHeadlight = !fobBlinking || (carAlarming(m) ? alarmFlash : Math.floor((T - m.fobBlinkAt) * 4) % 2 === 0);
-  const braking = !wreck && (m.brake || m.v < 0.05), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
+  const braking = brakeLit(m), body = wreck ? GRAY : police ? BLUE : m.body, burnt = wreck ? 0.35 : police ? 0.5 : 1;
   const [weathered, snowy] = bodyWeather(m, vx * vx + vy * vy); // the rain on it, the dirt, snow if it's been parked out in it (vehicle-parts.js)
   const litL = indicatorLit(m, 1), litR = indicatorLit(m, -1); const reversing = !wreck && (m.v || 0) < -0.01;
   const amber = v => (v > 0 ? litL : litR) ? C(ORANGE, 15) : C(ORANGE, 3.5); // (its lens: dull amber when it's off)
@@ -24748,17 +24754,17 @@ function drawVehicleBody(m, vx, vy, hx, hy) {
     }
     if (f === 2 && sport) { // the tail: a strip of red right across, the indicators at its ends, a diffuser under it
       if (w > .034 && w < .048 && Math.abs(v) > hw * .8 && Math.abs(v) < hw * .97 && !alarmFlash) { BG[i] = amber(v); return set(i, ' ', 0), true; }
-      if (w > .034 && w < .048 && Math.abs(v) > hw * .42 && Math.abs(v) < hw * .5) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamps, set in the strip
-      if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = C(RED, braking || alarmFlash ? 15 : Math.abs(v) > hw * .5 ? 6 + L * .15 : 3 + L * .1); return set(i, ' ', 0), true; }
+      if (w > .034 && w < .048 && Math.abs(v) > hw * .42 && Math.abs(v) < hw * .5 && reversing) { BG[i] = C(WHITE, 15); return set(i, ' ', 0), true; } // the reversing lamps, set in the strip: not to be seen till they're lit
+      if (w > .034 && w < .048 && Math.abs(v) < hw * .97) { BG[i] = braking || alarmFlash ? C(RED, 15) : lampOff(L); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .017, .031, lightsOn)) return true;
       if (w < .016) { BG[i] = C(GRAY, .8 + (fract(v * 60) < .3 ? .7 : 0)); return set(i, ' ', 0), true; }
       if (stripeCol(m, sport) != null && sportStripe(v) && w > .048) { BG[i] = C(stripeCol(m, sport), 7 + L * .3); return set(i, ' ', 0), true; }
       return paint(lvB);
     }
-    if (f === 2) { // the back: tail lights (bright when braking), the boot lid's shut line
+    if (f === 2) { // the back: brake lights, dark till they're on, the boot lid's shut line
       if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.78 && Math.abs(v) < hw * .95 && !alarmFlash) { BG[i] = amber(v); return set(i, ' ', 0), true; } // the indicator, the outer end of the cluster
-      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64) { BG[i] = reversing ? C(WHITE, 15) : C(WHITE, 3.5 + L * .2); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
-      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = C(RED, braking || alarmFlash ? 15 : 6 + L * .15); return set(i, ' ', 0), true; }
+      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .64 && reversing) { BG[i] = C(WHITE, 15); return set(i, ' ', 0), true; } // the reversing lamp, the inner end of the cluster
+      if (w < 0.055 && w > 0.03 && Math.abs(v) > hw * 0.55 && Math.abs(v) < hw * .95) { BG[i] = braking || alarmFlash ? C(RED, 15) : lampOff(L); return set(i, ' ', 0), true; }
       if (plateShade(i, L, v, w, .022, .036, lightsOn)) return true; // the number plate (its lamp on at night)
       if (w < 0.02) return (m.wounds?.bumpers | m.wounds?.hang) & 2 ? (BG[i] = C(GRAY, .5 + L * .05), set(i, ' ', 0), true) : paint(w > .016 ? lvB + .6 : lvB * .7); // (torn off: damage.js)
       if (type === 'van' && vanShade(i, L, m, f, u, v, w, fp, lvB, paint)) return true; // (its back doors: vehicle-parts.js)
@@ -25709,13 +25715,17 @@ function bodyWeather(m, d2) {
 // is there snow on the top at (u, v)? Thick in the middle, ragged toward the edges
 const snowLies = (u, v, hl, hw) => Math.min(hl - Math.abs(u), hw - Math.abs(v)) > 0.004 + noise(u * 90, v * 90, 33) * 0.01 * (1.2 - snowCover);
 
-// ---- its lamps on the road after dark: the headlights' beam spreading out ahead, the tail lights' red close behind
-// (longer and brighter braking), white behind when it backs up, the indicators' amber at the corners, its neon. On a wet
+// ---- its red lights: on only while it's braking, or held stopped with somebody in it (not parked, a wreck or going backwards)
+const brakeLit = m => !m.wrecked && !m.parked && !(m.v < -0.05) && !!(m.brake || Math.abs(m.v) < 0.05);
+const lampOff = L => C(RED, 2.2 + L * .08); // the lens, unlit
+
+// ---- its lamps on the road after dark: the headlights' beam spreading out ahead, the brake lights' red close behind
+// (next to nothing on the road itself: it's in a puddle you see it, dim), white behind when it backs up, the indicators' amber at the corners, its neon. On a wet
 // road each lamp that faces you is also reflected, a thin streak running toward you; from the side there's none, the
 // lamps being pointed elsewhere. The nearest few cars only, fading in as they come; gathered just
 // before the street under them is painted (carLightsGather, render.js), so they stay with the car however fast it's going
 const CAR_GLOW = { near: 4, fade: 1, cars: 8, night: 0.35,
-  head: { len: 1.7, spread: .3, k: .8 }, tail: { len: .15, spread: .3, k: .6 }, brake: { len: .28, spread: .35, k: 1 }, back: { len: .4, spread: .4, k: .6 },
+  head: { len: 1.7, spread: .3, k: .8 }, brake: { len: .28, spread: .35, k: 1, dim: .55 }, back: { len: .4, spread: .4, k: .6 },
   streak: { len: .7, w: .03, facing: .1 } };
 let carGlow = [], carGlowN = 0, carGlowBox = null;
 function carGlowReset() { carGlow = []; carGlowN = 0; carGlowBox = null; }
@@ -25737,30 +25747,32 @@ function carGlowAdd(m, vx, vy, hx, hy) {
   if (night < CAR_GLOW.night || m.wrecked || carGlowN >= CAR_GLOW.cars || !fade) return;
   const live = playerCar(m) || !m.parked, litL = indicatorLit(m, 1), litR = indicatorLit(m, -1);
   if (!live && !litL && !litR && m.look?.glow == null) return; // (neon stays lit parked: car-tuning.js)
-  const [hl, hw] = vehicleDims(m), braking = m.brake || (m.v || 0) < 0.05, x0 = px + vx, y0 = py + vy, G = CAR_GLOW, wetK = clamp(wet * 2, 0, 1);
+  const [hl, hw] = vehicleDims(m), x0 = px + vx, y0 = py + vy, G = CAR_GLOW, wetK = clamp(wet * 2, 0, 1);
   const put = (u, v, reach, s) => { const x = x0 + hx * u - hy * v, y = y0 + hy * u + hx * v; carGlow.push({ x, y, ...s });
     const b = carGlowBox ??= [x, y, x, y]; b[0] = Math.min(b[0], x - reach); b[1] = Math.min(b[1], y - reach); b[2] = Math.max(b[2], x + reach); b[3] = Math.max(b[3], y + reach); };
   const disc = (u, v, r, k, tint) => put(u, v, r, { r, k: k * fade, tint });
   // a pair of lamps at one end (e: 1 the front, -1 the back): the light they throw on the road, and in the wet their reflections
-  const lamps = (e, { len, spread, k }, across, tint) => {
-    put(e * hl, 0, len + hw, { dx: hx * e, dy: hy * e, len, w: hw * .9, spread, k: k * fade, tint });
+  const lamps = (e, { len, spread, k, dim }, across, tint) => {
+    put(e * hl, 0, len + hw, { dx: hx * e, dy: hy * e, len, w: hw * .9, spread, k: k * fade, tint, dim });
     if (wetK > 0) for (const sd of [-1, 1]) {
       const u = e * hl, v = sd * hw * across, ex = -(vx + hx * u - hy * v), ey = -(vy + hy * u + hx * v), el = Math.hypot(ex, ey) || 1, facing = (ex * hx + ey * hy) * e / el;
-      if (facing > G.streak.facing) put(u, v, G.streak.len, { dx: ex / el, dy: ey / el, streak: Math.min(G.streak.len, el * .6), k: Math.min(1, k * 1.1) * fade * wetK * Math.min(1, facing * 1.4), tint });
+      if (facing > G.streak.facing) put(u, v, G.streak.len, { dx: ex / el, dy: ey / el, streak: Math.min(G.streak.len, el * .6), k: Math.min(1, k * 1.1) * fade * wetK * Math.min(1, facing * 1.4), tint, dim });
     }
   };
   carGlowN++;
-  if (live) { lamps(1, G.head, .75, WHITE); lamps(-1, braking ? G.brake : G.tail, .7, RED); }
+  if (live) { lamps(1, G.head, .75, WHITE); if (brakeLit(m)) lamps(-1, G.brake, .7, RED); }
   if (live && (m.v || 0) < -0.01) lamps(-1, G.back, .45, WHITE);
   for (const sd of [-1, 1]) if (sd > 0 ? litL : litR) for (const e of [1, -1]) disc(e * (hl + 0.03), sd * hw * 0.9, 0.09, 0.9, ORANGE);
   if (m.look?.glow != null) for (const u of [hl * .5, 0, -hl * .5]) disc(u, 0, 0.2, 1, m.look.glow); // (neon under it: car-tuning.js)
 }
 // the strongest of them at (wx, wy): [intensity 0..1, its colour, whether it lies on the water in a puddle (a
-// reflection does; light thrown on the road doesn't show there)] or null
-function carGlowAt(wx, wy) {
+// reflection does; light thrown on the road doesn't show there), how far it's dimmed on ground that isn't one (or
+// undefined: not at all)] or null. puddle: only the reflections
+function carGlowAt(wx, wy, puddle = false) {
   const b = carGlowBox; if (!b || wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) return null;
-  let best = 0, tint = 0, over = false;
+  let best = 0, tint = 0, over = false, dim;
   for (const s of carGlow) {
+    if (puddle && s.dim && s.len) continue;
     const x = wx - s.x, y = wy - s.y; let g;
     if (s.r) g = 1 - Math.hypot(x, y) / s.r;
     else {
@@ -25770,9 +25782,9 @@ function carGlowAt(wx, wy) {
       else { const w = s.w + u * s.spread; g = u < s.len && Math.abs(v) < w ? (1 - u / s.len) * (1 - (v / w) ** 2) : 0; }
       if (s.streak && u > s.streak || g < 0) continue;
     }
-    g *= s.k; if (g > best) { best = g; tint = s.tint; over = !s.len; }
+    g *= s.k; if (g > best) { best = g; tint = s.tint; over = !s.len; dim = s.dim; }
   }
-  return best > 0.02 ? [Math.min(1, best), tint, over] : null;
+  return best > 0.02 ? [Math.min(1, best), tint, over, dim] : null;
 }
 // the road (base, level) under it: white light brightens the road's own colour; a coloured lamp's comes in through the
 // ordered dither, thinning out to nothing at its edge rather than stopping, and shows less where it's bright already
@@ -25781,6 +25793,9 @@ function carGlowColour(base, level, [k, tint], row, column) {
   if (tint === WHITE) return C(base, Math.min(15, level + k * 6 + (th - .5) * Math.min(1, k * 6)));
   return th < k * 5 - Math.max(0, level - 3) * .12 ? C(tint, Math.min(15, level * .7 + k * 5)) : C(base, level);
 }
+
+// and on ground where it hardly shows: a breath of its colour, no brighter than the road, and only close in (dim: how far)
+const carGlowFaint = (ground, [k, tint, , dim], row, column) => BAYER[(row & 3) * 4 + (column & 3)] < (k - 1 + dim) * 5 ? C(tint, Math.min(3, .6 + (ground & 15) * .5)) : ground;
 
 // ---- an emergency vehicle's lights on the road, flash by flash with the light bar (strobe, city-sprites.js): the red
 // lamp lights the ground on its own side and the blue on the other, both round the front and back a little, dying away
@@ -25925,7 +25940,7 @@ const FIRE_ENGINE = {
 };
 function drawFireEngine(m, vx, vy, hx, hy) {
   const F = FIRE_ENGINE, hw = 0.1, wreck = !!m.wrecked, lightsOn = !wreck && (night > 0.4 || overcast > 0.5);
-  const braking = !wreck && (m.brake || m.v < 0.05), at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v];
+  const braking = brakeLit(m), at = (u, v) => [vx + hx * u - hy * v, vy + hy * u + hx * v];
   const red = (f, L, k = 1) => wreck ? C(GRAY, .6 + L * .06) : C(RED, (2.6 + L * .55) * shadeFace(f) * k);
   const chrome = (L, k = 1) => C(GRAY, (2.4 + L * .3) * k);
   wheelRoll(m, F.R);
@@ -25972,7 +25987,7 @@ function drawFireEngine(m, vx, vy, hx, hy) {
     if (f === 2) { // the back: the rear step, chevrons, the plate, tail lights, the pump panel's door
       if (w < .044) { BG[i] = chrome(L, fract(v * 60) < .3 ? .6 : 1); return set(i, ' ', 0), true; } // the step
       if (plateShade(i, L, v, w, .05, .066, lightsOn)) return true;
-      if (Math.abs(v) > .074 && w > .05 && w < .09) { BG[i] = w > .08 ? C(WHITE, !wreck && (m.v || 0) < -0.01 ? 15 : 3.5 + L * .2) : w > .065 ? C(RED, braking ? 15 : 6 + L * .15) : C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 4); return set(i, ' ', 0), true; } // the lights, the indicator under
+      if (Math.abs(v) > .074 && w > .05 && w < .09) { BG[i] = w > .08 ? !wreck && (m.v || 0) < -0.01 ? C(WHITE, 15) : C(GRAY, 1.4 + L * .1) : w > .065 ? braking ? C(RED, 15) : lampOff(L) : C(ORANGE, indicatorLit(m, Math.sign(v)) ? 15 : 4); return set(i, ' ', 0), true; } // the lights, the indicator under
       if (w < .1) { const c = fract((Math.abs(v) + w) * 16) < .5; BG[i] = C(c ? RED : YEL, c ? 8 : 11); return set(i, ' ', 0), true; } // the chevrons
       if (Math.abs(v) < .06 && w > .104 && w < .144) { BG[i] = C(GRAY, 2.2 + L * .2 - (fract(w * 90) < .25 ? .8 : 0)); return set(i, ' ', 0), true; } // a shutter
       BG[i] = red(f, L); return set(i, ' ', 0), true;
@@ -37334,11 +37349,11 @@ let firstSteps = null; // { at: which one, x, y, a: where you were when it came 
 const FIRST_STEPS = [
   { text: () => CONTROLLER.active ? 'Left stick to walk, right stick to look around.' : TOUCH ? 'Left thumb to walk, drag on the right to look around.' : 'W A S D to walk, move the mouse to look around. Click the city if the mouse does nothing.',
     done: s => mapDistance({ x: px, y: py }, s) > 2.5 },
-  { text: s => s.home ? `This is your room, and the rent's paid for the week. The way out is the blue door: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.` : `Walk up to a door, a person or a parked car: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.`,
+  { text: s => s.home ? `This is your room, and the rent's paid for the week. The way out is the blue door.` : 'Walk up to a door, a person or a parked car.',
     done: s => s.home ? mode === 'walk' : mode !== 'walk' || panelOpen() || s.used },
-  { text: () => `Open the map (${CONTROLLER.active ? 'View' : TOUCH ? 'Map' : 'M'}) and pick somewhere under "Things to do". Set a waypoint and follow it.`,
+  { text: () => `Open the map (${CONTROLLER.active ? padMark(8) : TOUCH ? 'Map' : 'M'}) and pick somewhere under "Things to do". Set a waypoint and follow it.`,
     done: () => bigMapOpen() || !!mapWaypoint },
-  { text: () => `Make some money or spend some: play an arcade cabinet, or work a shift at the counter of a diner, bar or shop${TOUCH ? '' : CONTROLLER.active ? ' (Y for actions)' : ' (J)'}.`,
+  { text: () => `Make some money or spend some: play an arcade cabinet, or work a shift at the counter of a diner, bar or shop${TOUCH ? '' : CONTROLLER.active ? ` (${padMark(3)} for actions)` : ' (J)'}.`,
     done: () => !!game },
 ];
 const firstStepsOn = () => !!firstSteps && settings.help && !freecam;
@@ -37523,7 +37538,7 @@ function promptText() {
     if (room.kind === 'lighthouse' && Math.hypot(px - 4, py - 3.6) < 1.8) return 'E: up the stairs to the lamp room';
     if (room.def.spots) { const hs = homeSpot(); if (hs) return { terrace: 'E: sea-view terrace', rent: 'E: the rent book', bed: 'E: sleep', closet: `E: your closet (${closet.length}/${HOME_STORE_SIZE})`, workshop: 'E: apartment workshop', shelf: 'Look at a shelf to place or take items', fridge: 'E: open fridge', stove: 'E: cook', pet: homeRecord(room)?.pets?.length || homeRecord(room)?.pet ? 'E: see your pets' : 'E: bring a pet home', tv: (room.tv ? 'E: TV off' : 'E: TV on') + videoTapePrompt() }[hs]; }
     if (room.kind === 'lamproom') return Math.hypot(px - 1.4, py - 4.6) < 1.4 ? 'E: back down the stairs' : '';
-    if (!pee && looNear()) return 'P: use the toilet';
+    if (!pee && looNear()) return 'P: use the toilet' + (room.kind === 'potty' ? '   E: leave' : '');
     if (room.kind === 'grandhotel') { const m = grandHotelPrompt(); if (m) return m; }
     if (room.kind === 'museum' && !room.burgled) { const m = museumPrompt(); if (m) return m; }
     const drIn = droppedHere();
@@ -37726,7 +37741,7 @@ function minimap() {
 // (kept: it's nearly always the same few lines as the frame before, and measuring them all again is slow)
 const wrapped = new Map();
 function wrapText(s, maxW) {
-  const key = g.font + '|' + maxW + '|' + s;
+  const key = g.font + '|' + maxW + '|' + (PAD_MARK.test(s) ? CONTROLLER.brand : '') + s;
   let lines = wrapped.get(key);
   if (!lines) { if (wrapped.size > 200) wrapped.clear(); wrapped.set(key, lines = wrapTextNow(s, maxW)); }
   return lines.slice();
@@ -37735,10 +37750,10 @@ function wrapTextNow(s, maxW) {
   const out = [];
   for (const part of s.split(/(?<=\S)(?=\s{3})/)) { // each part keeps its leading gap
     const prev = out.length ? out[out.length - 1] : null;
-    if (prev !== null && g.measureText(prev + part).width <= maxW) { out[out.length - 1] = prev + part; continue; }
+    if (prev !== null && hudWidth(prev + part) <= maxW) { out[out.length - 1] = prev + part; continue; }
     let line = '';
     for (const w of part.trim().split(/\s+/)) {
-      if (line && g.measureText(line + ' ' + w).width > maxW) { out.push(line); line = w; } else line = line ? line + ' ' + w : w;
+      if (line && hudWidth(line + ' ' + w) > maxW) { out.push(line); line = w; } else line = line ? line + ' ' + w : w;
     }
     if (line) out.push(line);
   }
@@ -37798,7 +37813,7 @@ function drawHudInformation(worldFS){
     : settings.help && heldGun() ? 'hold right click: aim | R reload | Esc: pause, all controls'
     : settings.help && (mode === 'drive' || mode === 'taxi') ? 'Esc: pause, all controls' // (the car's own controls are in the prompt under it)
     : settings.help ? firstStepsOn() || dream ? 'Esc: pause, all controls' : `I bag | P pee | H hail taxi | M map | Esc: pause, all controls` : 'Esc: pause'; // (the obvious ones, and what E or Q does where you are, are in the prompts: the rest in the pause menu's Controls)
-  const help=CONTROLLER.active ? (settings.help?CONTROLLER.hint:'') : keyboardHelp;
+  const help=CONTROLLER.active ? (settings.help?padWords(CONTROLLER.hint):'') : keyboardHelp;
   // on a phone the buttons take the top right: the text stays left of them, or, if that leaves it too little room (a
   // phone held upright), goes underneath them
   const bar = TOUCH ? touchBarBox() : null, beside = bar ? bar.left - 12 : cv.width - 12, baseTop = bar && beside < cv.width * 0.55 ? bar.bottom + 4 : 0;
@@ -37816,9 +37831,9 @@ function drawHudInformation(worldFS){
   minimap();
   g.font=FS+'px monospace';const hotbarTop = hotbar();
   g.font = FS + 'px monospace';
-  const w = Math.max(...lines.map(l => g.measureText(l).width));
+  const w = Math.max(...lines.map(hudWidth));
   g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, top, w + 8, FS * lines.length + 6);
-  g.fillStyle = '#bbb'; lines.forEach((l, k) => g.fillText(l, 4, top + 3 + k * FS));
+  g.fillStyle = '#bbb'; lines.forEach((l, k) => hudText(l, 4, top + 3 + k * FS));
   { // hunger, thirst and (once it's down) health, under the help line: short bars, red and blinking when empty
     const y = top + FS * lines.length + 6;
     let x0 = 4;
@@ -37833,22 +37848,22 @@ function drawHudInformation(worldFS){
     alertLines.forEach((s,k)=>g.fillText(s,6,y+4+k*(FS+4)));g.font=FS+'px monospace';
   }
   if (task_.length) { // the favour you're doing, under the help line
-    const y = top + FS * (lines.length + 1) + 10 + alertHeight, tw = Math.max(...task_.map(l => g.measureText(l).width));
+    const y = top + FS * (lines.length + 1) + 10 + alertHeight, tw = Math.max(...task_.map(hudWidth));
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, y, tw + 8, FS * task_.length + 4);
-    g.fillStyle = '#4ff'; task_.forEach((l, k) => g.fillText(l, 4, y + 2 + k * FS));
+    g.fillStyle = '#4ff'; task_.forEach((l, k) => hudText(l, 4, y + 2 + k * FS));
   }
   // the prompt near the bottom (on a phone, in the space left of the buttons), any message under the text block
   const left = TOUCH ? Math.max(12, cv.width - TOUCH_PAD_W - 12) : cv.width - 24;
-  const prompt = wrapText(keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
+  const prompt = wrapText(CONTROLLER.active ? padPrompt(promptText()) : keyless(promptText()), left), pb = Math.min((mode === 'drive' || mode === 'taxi' ? (chaseOn || bumperOn ? 5 : DASH_ROWS + 1) : mode === 'air' ? 5 : 2) * -Math.max(HUD_MIN_FS, worldFS) + rows * worldFS, hotbarTop - 8);
   const msg = msgT > 0 && msgText ? wrapText(msgText, cv.width - 24) : [];
   if(skatingNow()&&(SK.transition||SK.airRoute))msg.push((SK.airRoute?SK.airRoute.out:skateAirOutHeld())?'AIR OUT: DECK':'AIR: RETURN INSIDE');
   const msgY = Math.max(FS * 4, hudBottom + FS * 1.5, wantedBottom + 8, navCompassBottom + 8);
   for (const [ls, y0, col, cx] of [[prompt, pb - prompt.length * (FS + 4), '#ff8', TOUCH ? left / 2 + 6 : cv.width / 2],
                                    [msg, msgY, '#fff', cv.width / 2]]) {
     ls.forEach((s, k) => {
-      const w = g.measureText(s).width, yy = y0 + k * (FS + 4);
+      const w = hudWidth(s), yy = y0 + k * (FS + 4);
       g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(cx - w / 2 - 6, yy - 3, w + 12, FS + 6);
-      g.fillStyle = col; g.fillText(s, cx - w / 2, yy);
+      g.fillStyle = col; hudText(s, cx - w / 2, yy);
     });
   }
   // the combo clock, under the trick: how long is left to land the next one (skate.js)
@@ -42860,28 +42875,34 @@ function dynResSample(ms, dt) {
 }
 // ===== picking the Detail setting for you, once: the first time anybody plays on this browser (state.js loadSettings), or
 // whenever the pause menu's Auto is pressed. It lets things settle, times a few seconds of you being out in the city,
-// and goes to the sharpest that should fit in a frame at 60 fps, Ultra at most (Extreme's only ever your own choice).
-// Then it times that too, since a guess is a guess, and comes back a size at a time if it was wrong. After that it's
-// left alone. A machine that can't manage Low gets dynamic resolution (dynamic-resolution.js) turned on as well.
+// and climbs a size at a time while each one fits in a frame at 60 fps, Ultra at most (Extreme's only ever your own
+// choice), or goes down if it doesn't. Every size is timed, never guessed from another: half a frame and more is the city
+// itself, the same at any size, so a sharper one costs far less than its characters say, and Low saves far less.
+// After that it's left alone. A machine that can't manage Low gets dynamic resolution (dynamic-resolution.js) as well.
 // settings.detailAuto: still to be done. Pick a size yourself and it's off.
-const AUTO_DETAIL = { ms: [], gaps: [], secs: 0, wait: 4, loading: 0, trying: false, gap: 0, from: null, asked: false, line: '', test: false }; // (test: do it under automated tests too)
-const AUTO_SIZES = ['ultra', 'high', 'medium', 'low'];
-const AUTO_FIT = 11.5, AUTO_FIT_ULTRA = 10; // ms of work a frame it has to be expected to come in under (a busier street than this one costs more)
-const AUTO_KEEP = 14.5, AUTO_LATE = 20; // once tried, the ms it has to; and ms between frames that say something else is holding them up
+const AUTO_DETAIL = { ms: [], gaps: [], secs: 0, wait: 4, loading: 0, seen: {}, again: false, from: null, asked: false, line: '', test: false }; // (seen: what each size it's tried came to; test: do it under automated tests too)
+const AUTO_SIZES = ['extreme', 'ultra', 'high', 'medium', 'low'];
+const AUTO_FIT = { extreme: 0, ultra: 13.5, high: 14.5, medium: 15, low: 15 }; // the ms of work a frame it has to come in under (a busier street than this one costs more)
+const AUTO_LATE = 25; // ms between frames that's a missed one, at 60 fps; one in five may be
 const autoDetailOn = () => settings.detailAuto === true && (AUTO_DETAIL.test || !navigator.webdriver);
-// which to go to, when a frame of characters fs px high takes ms, and there are gap ms from one to the next
-function autoDetailPick(ms, fs, gap = 16) {
-  for (const d of AUTO_SIZES) {
-    if (DETAIL[d] < fs && gap > AUTO_LATE) continue; // (frames are late already, whatever this thread's doing: no sharper)
-    if (ms * (fs / DETAIL[d]) ** 2 <= (d === 'ultra' ? AUTO_FIT_ULTRA : AUTO_FIT)) return { detail: d, slow: false };
-  }
-  return { detail: 'low', slow: true };
+const autoMid = list => list.slice().sort((p, q) => p - q)[list.length >> 1]; // (the usual frame: hitches don't count, a street full of them shows in the late ones)
+// what a size not tried yet should come to, from two that have been: so much whatever the size, and so much a character
+function autoDetailGuess(d) {
+  const at = Object.keys(AUTO_DETAIL.seen); if (at.length < 2) return 0;
+  const [p, q] = at.slice(-2), n = k => 1 / DETAIL[k] ** 2, each = Math.max(0, (AUTO_DETAIL.seen[q].ms - AUTO_DETAIL.seen[p].ms) / (n(q) - n(p)));
+  return AUTO_DETAIL.seen[q].ms + each * (n(d) - n(q));
 }
-const autoMost = list => list.slice().sort((p, q) => p - q)[Math.floor(list.length * 0.8)]; // (four frames in five are quicker: a hitch doesn't count, a busy corner does)
+// where to go from here, having timed this size: the next one to try, or null when this is the one
+function autoDetailNext(d) {
+  const seen = AUTO_DETAIL.seen, k = AUTO_SIZES.indexOf(d), up = AUTO_SIZES[k - 1], down = AUTO_SIZES[k + 1], { ms, late } = seen[d];
+  if (ms <= AUTO_FIT[d] && !late) return !up || up === 'extreme' || seen[up] || autoDetailGuess(up) > AUTO_FIT[up] * 1.15 ? null : up;
+  if (!down || k >= 3 && ms <= AUTO_FIT[d]) return null; // (late, though this thread's hardly busy: something else is holding the frames up, and Low won't help)
+  return down;
+}
 function autoDetailWait(secs) { Object.assign(AUTO_DETAIL, { ms: [], gaps: [], secs: 0, wait: secs }); }
 function autoDetailAgain() { // the pause menu's Auto
   settings.detailAuto = true; DYN_RES.step = 0; dynResSettle(1);
-  Object.assign(AUTO_DETAIL, { trying: false, loading: 0, from: null, asked: true, line: '' }); autoDetailWait(1.5);
+  Object.assign(AUTO_DETAIL, { seen: {}, again: false, loading: 0, from: null, asked: true, line: '' }); autoDetailWait(1.5);
 }
 function autoDetailDone(slow) {
   const s = AUTO_DETAIL, name = settings.detail[0].toUpperCase() + settings.detail.slice(1);
@@ -42899,19 +42920,16 @@ function stepAutoDetail(ms, dt) {
   if (s.wait > 0) { s.wait -= dt; return; }
   if (s.fs !== FS || s.cells !== cols * rows) { s.fs = FS; s.cells = cols * rows; return autoDetailWait(1.5); } // (the window's changed size)
   s.ms.push(ms); s.gaps.push(dt * 1000); s.secs += dt;
-  if (s.secs < (s.trying && settings.detail === 'ultra' ? 10 : 5) || s.ms.length < 60) return;
-  const cost = autoMost(s.ms), gap = s.gaps.sort((p, q) => p - q)[s.gaps.length >> 1];
-  if (s.trying) {
-    if (cost <= AUTO_KEEP && !(gap > AUTO_LATE && s.gap <= AUTO_LATE)) return autoDetailDone(false);
-    if (settings.detail === 'low') return autoDetailDone(true);
-    settings.detail = AUTO_SIZES[AUTO_SIZES.indexOf(settings.detail) + 1];
-  } else {
-    const { detail, slow } = autoDetailPick(cost, FS, gap);
-    s.gap = gap; s.trying = true;
-    if (slow || detail === settings.detail) { settings.detail = detail; return autoDetailDone(slow); }
-    settings.detail = detail;
-  }
-  autoDetailWait(1.5); // (main.js changes to the new size next frame)
+  if (s.secs < 4 || s.ms.length < 60) return;
+  const d = settings.detail, cost = autoMid(s.ms), late = s.gaps.filter(gap => gap > AUTO_LATE).length > s.gaps.length / 5, fits = cost <= AUTO_FIT[d] && !late;
+  if (!fits && !s.again && !Object.keys(s.seen).length && d !== 'extreme') { s.again = true; return autoDetailWait(3); } // (just started, everything's slower: time it once more before believing it)
+  s.seen[d] = { ms: cost, late };
+  const next = autoDetailNext(d);
+  if (next && !s.seen[next]) { settings.detail = next; return autoDetailWait(1.5); } // (main.js changes to the new size next frame)
+  if (next) { settings.detail = next; return autoDetailDone(false); } // (back to the one that did fit)
+  const low = d === 'low' && cost > AUTO_FIT.low;
+  if (low && s.seen.medium && cost > s.seen.medium.ms * .85) { settings.detail = 'medium'; return autoDetailDone(false); } // (Low hardly saves anything here: not worth the look of it)
+  autoDetailDone(low);
 }
 // ===== pause menu: Esc (or the mouse lock being released). Freezes the game, fades the sound, and holds the
 // settings, which apply as you change them and are kept in localStorage.
@@ -43023,7 +43041,7 @@ function buildPause() {
       ${toggle('ghosts', 'Ghost of your best run')}
       ${toggle('stuntSlow', 'Slow motion off a stunt jump')}
       <h2>mouse</h2>
-      ${slider('sensitivity', 'Sensitivity', 0.25, 3, 0.05)}
+      ${slider('sensitivity', 'Sensitivity', 0.25, 4.6, 0.05)}
       ${toggle('invertY', 'Invert Y')}
       <h2>controller</h2>
       ${slider('controllerDeadzone', 'Stick dead zone', .05, .35, .01)}
@@ -43217,6 +43235,7 @@ function openControls() {
     });
   }
   pauseEl.style.display = 'none';
+  padControlsPage(controlsEl);
   controlsEl.style.display = 'flex';
   controlsEl.querySelector('[data-controls-back]').focus();
 }
@@ -74519,7 +74538,7 @@ const clampPitch = () => pitch = clamp(pitch, me ? -0.3 : -1.2, 1.6);
 // turn your head by (mx, my) mouse pixels' worth (the mouse, or a drag on a touch screen)
 function turnBy(mx, my) {
   if (paused || radioWheelMove(mx, my)) return;
-  const s = settings.sensitivity;
+  const s = mouseSens();
   if (freecam) {
     freecam.yaw += mx * 0.003 * s;
     freecam.pitch = clamp(freecam.pitch - my * 0.002 * s * (settings.invertY ? -1 : 1), -1.2, 1.6);
@@ -74542,7 +74561,7 @@ onmousemove = e => {
 };
 function moveMouseBy(mx, my) {
   if (paused) return;
-  if (mode === 'air' && !freecam) { const s = settings.sensitivity; airMouse[0] = clamp(airMouse[0] + mx * 0.012 * s, -1, 1); airMouse[1] = clamp(airMouse[1] + my * 0.012 * s * (settings.invertY ? -1 : 1), -1, 1); return; } // (the stick)
+  if (mode === 'air' && !freecam) { const s = mouseSens(); airMouse[0] = clamp(airMouse[0] + mx * 0.012 * s, -1, 1); airMouse[1] = clamp(airMouse[1] + my * 0.012 * s * (settings.invertY ? -1 : 1), -1, 1); return; } // (the stick)
   if (flick && !freecam) { flick.x += mx; flick.y += my; skateMouseMove(mx, my); return; }
   turnBy(mx, my);
 }
@@ -74581,6 +74600,7 @@ addEventListener('blur', releaseHeldMouse);
 document.addEventListener('pointerlockchange', () => { if (!mouseCaptured()) releaseHeldMouse(); });
 addEventListener('contextmenu', e => { if (mouseCaptured() || skatingNow()) e.preventDefault(); });
 
+const OPEN_EXITS = new Set(['station', 'fallscave', 'backrooms']); // (ways out with no door in them. A lift's, and the French doors: lift-view.js, home-balcony.js)
 const free = (x, y) => {
   if (mode === 'room') return x >= 0 && y >= 0 && x < room.W && y < room.H && !ROOMW.cell(Math.floor(x), Math.floor(y)) && !(room.def.block && room.def.block(x, y)) &&
     !room.props.some(s => s.box && !s.walk && !(s.furnishingKey != null && s.furnishingKey === furnishingPlacement?.part?.key) && s.box.z0 < 1.2 && s.box.z1 > 0.05 && inBox(s.box, x, y, 0.2) || s.bench && Math.hypot(x - s.x, y - s.y) < 0.5); // furniture (not rugs and mats: you walk on those)
@@ -74617,11 +74637,11 @@ function slideAlong(fx, fy, n, m) {
 function move(fx, fy) {
   const oldStair=mode==='walk'?elStairAt(px,py):null;
   const m = mode === 'room' ? 0.25 : skatingNow() ? .01 : 0.05;
-  // walking into a way out (a shop's door, the top of the subway stairs) takes you through it
+  // walking into a way out that's open (the top of the subway stairs) takes you through it. A door you open: E
   const n = Math.hypot(fx, fy);
   if (liftThrough(fx, fy)) return; // (over a lift's sill, either way: lift-view.js)
   const exitReach = mode === 'room' && room.kind === 'station' ? Math.max(.31,n+.03) : .45; // reach the final subway tread before stepping out
-  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && room.kind !== 'lift') return leaveRoom();
+  if (mode === 'room' && n > 0 && roomAt(Math.floor(px + fx / n * exitReach), Math.floor(py + fy / n * exitReach)) === 'D' && OPEN_EXITS.has(room.kind)) return leaveRoom();
   if (mode === 'walk' && n > 0 && !dream && backroomsSeamAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterBackrooms(); // (backrooms.js)
   if (mode === 'walk' && n > 0 && !dream && fallsGapAt(px + fx / n * 0.1, py + fy / n * 0.1)) return enterFallsCave(); // (falls-cave.js)
   const stuck = !free(px, py); // (somewhere you shouldn't be, a teleport or a gate shutting on you: you can always walk out)
@@ -75348,6 +75368,113 @@ if (TOUCH) {
   buildTouch();
   for (const ev of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) cv.addEventListener(ev, onTouch, { passive: false });
 }
+// ===== the prompts, for whatever you're holding. Every prompt is written for the keyboard ("E: talk"); with a controller in
+// use the keys in it become that controller's own buttons, drawn as they look on it, and the moment you touch a key or
+// the mouse they're keys again (CONTROLLER.active: controller.js). In a line of text a button is one private-use character,
+// PAD_AT + its number in the standard layout (0 is the bottom face button, whatever's printed on it).
+const PAD_AT = 0xE100, PAD_MARK = /[\uE100-\uE110]/, padMark = k => String.fromCharCode(PAD_AT + k);
+const PAD_XBOX = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→', 'Xbox'];
+const PAD_BRANDS = {
+  xbox: { name: PAD_XBOX, col: ['#5fbf4a', '#e2523f', '#4a93e6', '#f0b932'], ink: '#10141c' },
+  playstation: { name: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', '↑', '↓', '←', '→', 'PS'], say: ['Cross', 'Circle', 'Square', 'Triangle'], col: ['#8fb4f0', '#f08a86', '#e79ad0', '#79d6b4'], shapes: true },
+  nintendo: { name: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '-', '+', 'L3', 'R3', '↑', '↓', '←', '→', 'Home'], col: ['#e6e8ee', '#e6e8ee', '#e6e8ee', '#e6e8ee'], ink: '#10141c' },
+};
+// whose it is, from what the browser calls it (its maker's number, or its name). Anything else is drawn as an Xbox one: so is
+// a PlayStation or Nintendo one that Steam or a driver is passing off as an Xbox controller, as there's no telling
+function controllerBrand(id) {
+  const s = String(id || '').toLowerCase();
+  if (/054c|playstation|dualshock|dualsense|sony/.test(s)) return 'playstation';
+  if (/057e|nintendo|joy-?con|switch pro/.test(s)) return 'nintendo';
+  return /^(\d+:)?wireless controller\b/.test(s) && !/xbox|045e/.test(s) ? 'playstation' : 'xbox'; // (a DualShock 4 gives no other name in some browsers)
+}
+const padBrand = () => PAD_BRANDS[CONTROLLER.brand] || PAD_BRANDS.xbox;
+
+// which button does a key's job just now (controller.js, the same ways about), or null: it stays the key
+function padButtonFor(key) {
+  const k = key.toUpperCase(), skate = skatingNow(), wheels = ['drive', 'sea', 'boat', 'air'].includes(mode);
+  if (furnishingPlacement && k === 'ESC') return 1;
+  if (k === 'ESC') return 9;
+  if (k === 'SPACE') return 0;
+  if (k === 'E') return skate ? 5 : 2;
+  if (k === 'I') return 12;
+  if (k === 'M') return 8;
+  if (k === 'V') return 11;
+  if (skate) return k === 'C' ? 1 : k === 'Q' ? 10 : 3;
+  if (inRadioCar() && k === 'B') return 13;
+  if (wheels) return mode === 'drive' && k === 'H' ? 4 : k === 'W' ? 7 : k === 'S' ? 6 : k === 'Q' || k === 'SHIFT' || k === 'R' || k === 'F' ? null : 3;
+  return k === 'Q' ? 7 : k === 'C' ? 1 : k === 'SHIFT' ? 10 : k === 'W' || k === 'A' || k === 'S' || k === 'D' ? null : 3; // (the rest are in the actions Y opens)
+}
+const PAD_PHRASES = [[/W\/S gas & brake/g, () => padMark(7) + ' gas   ' + padMark(6) + ' brake'], [/W throttle/g, () => padMark(7) + ' throttle'], [/S brake/g, () => padMark(6) + ' brake'],
+  [/W\/S pedal/g, () => padMark(7) + ' pedal'], [/A\/D steer/g, () => 'Left stick steer'], [/mouse: look around/g, () => 'Right stick look around'], [/WASD: /g, () => 'Left stick '], [/W\/S: climb/g, () => 'Left stick climb'],
+  [/E or Space:/g, () => padMark(2) + ' or ' + padMark(0)], [/Shift: cruise \| /g, () => '']];
+function padPrompt(s) {
+  if (!s || !CONTROLLER.active) return s;
+  for (const [re, to] of PAD_PHRASES) s = s.replace(re, to);
+  if (/(^|\s)\d: /.test(s)) s = padMark(3) + ' ' + s.replace(/(^|\s)\d: /g, '$1'); // (a stop to pick: they're in Y's list)
+  return s.replace(/(^|\s)(Esc|Shift|SPACE|Space|[A-Z])( \([^)]*\))?: /g, (m, gap, key, note) => { const k = padButtonFor(key); return k === null ? m : gap + padMark(k) + (note || '') + ' '; });
+}
+// the controller's own help lines name an Xbox one's buttons: those as marks
+const PAD_WORDS = new Map([...PAD_XBOX.slice(0, 12).map((n, k) => [n, k]), ['Start', 9]]);
+const padWords = s => String(s).replace(/\b(LB|RB|LT|RT|L3|R3|View|Start|[ABXY])\b(?!')/g, (m, n) => padMark(PAD_WORDS.get(n)));
+
+// ---- drawn on the canvas. A mark takes up as many letters as it needs, so a line still measures and wraps
+const padLetters = k => { const n = padBrand().name[k]; return k < 4 || k > 11 ? 2 : n.length + 1; };
+const padFiller = s => s.replace(/[\uE100-\uE110]/g, c => 'M'.repeat(padLetters(c.charCodeAt(0) - PAD_AT)));
+const hudWidth = s => g.measureText(PAD_MARK.test(s) ? padFiller(s) : s).width;
+function hudText(s, x, y) {
+  if (!PAD_MARK.test(s)) return g.fillText(s, x, y);
+  const col = g.fillStyle;
+  for (const part of s.split(/([\uE100-\uE110])/)) {
+    if (!part) continue;
+    if (PAD_MARK.test(part)) padDraw(part.charCodeAt(0) - PAD_AT, x, y, hudWidth(part)); else { g.fillStyle = col; g.fillText(part, x, y); }
+    x += hudWidth(part);
+  }
+  g.fillStyle = col;
+}
+function padDraw(k, x, y, w) {
+  const b = padBrand(), cx = x + w / 2, cy = y + FS * .5, r = Math.min(w * .5, FS * .56), n = b.name[k], font = g.font, align = g.textAlign, base = g.textBaseline;
+  g.save(); g.lineJoin = g.lineCap = 'round';
+  if (k < 4) {
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = b.shapes ? '#232936' : b.col[k]; g.fill();
+    if (b.shapes) {
+      const q = r * .46; g.strokeStyle = b.col[k]; g.lineWidth = Math.max(1.3, FS * .11); g.beginPath();
+      if (k === 0) { g.moveTo(cx - q, cy - q); g.lineTo(cx + q, cy + q); g.moveTo(cx + q, cy - q); g.lineTo(cx - q, cy + q); }
+      else if (k === 1) g.arc(cx, cy, q * 1.12, 0, Math.PI * 2);
+      else if (k === 2) g.rect(cx - q, cy - q, q * 2, q * 2);
+      else { g.moveTo(cx, cy - q * 1.15); g.lineTo(cx + q * 1.1, cy + q * .8); g.lineTo(cx - q * 1.1, cy + q * .8); g.closePath(); }
+      g.stroke();
+    }
+  } else if (k > 11 && k < 16) { // the D-pad, the way to press it lit
+    const t = r * .36, on = [[0, -1], [0, 1], [-1, 0], [1, 0]][k - 12];
+    g.fillStyle = '#7d8798'; g.fillRect(cx - t, cy - r, t * 2, r * 2); g.fillRect(cx - r, cy - t, r * 2, t * 2);
+    g.fillStyle = '#fff'; g.fillRect(cx - t + on[0] * (r + t) / 2 - (on[0] ? (r - t) / 2 - t : 0), cy - t + on[1] * (r + t) / 2 - (on[1] ? (r - t) / 2 - t : 0), on[0] ? r - t : t * 2, on[1] ? r - t : t * 2);
+  } else { // shoulders, triggers, sticks and the little ones in the middle: a rounded key
+    const h = FS * .54, e = w / 2 - 1; g.beginPath(); if (g.roundRect) g.roundRect(cx - e, cy - h, e * 2, h * 2, FS * .28); else g.rect(cx - e, cy - h, e * 2, h * 2);
+    g.fillStyle = '#dfe4ee'; g.fill();
+  }
+  if (!(k < 4 && b.shapes) && !(k > 11 && k < 16)) {
+    g.font = 'bold ' + font.replace(/^bold /, '').replace(/^[\d.]+/, m => (m * (k < 4 ? .86 : .8)).toFixed(1)); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = b.ink || '#10141c'; g.fillText(n, cx, cy + FS * .05);
+  }
+  g.restore(); g.font = font; g.textAlign = align; g.textBaseline = base;
+}
+
+// ---- and in the menus: the same, as little badges. Only made again when it's changed
+function padFill(el, text) {
+  const want = (CONTROLLER.brand || 'xbox') + '|' + text; if (el.padShown === want) return;
+  el.padShown = want; el.replaceChildren();
+  for (const part of padWords(text).split(/([\uE100-\uE110])/)) {
+    if (!part) continue;
+    if (!PAD_MARK.test(part)) { el.append(part); continue; }
+    const k = part.charCodeAt(0) - PAD_AT, b = padBrand(), s = document.createElement('span'), round = k < 4;
+    s.textContent = b.name[k]; s.className = 'pad-button'; if (b.say?.[k]) s.setAttribute('aria-label', b.say[k]);
+    s.style.cssText = `display:inline-block;box-sizing:border-box;min-width:1.45em;height:1.45em;padding:0 ${round ? 0 : '.35em'};line-height:1.45em;text-align:center;font-weight:bold;font-size:.9em;border-radius:${round ? '50%' : '.4em'};background:${round ? b.shapes ? '#232936' : b.col[k] : '#dfe4ee'};color:${round && b.shapes ? b.col[k] : '#10141c'}`;
+    el.append(s);
+  }
+}
+function padControlsPage(root) { // the pause menu's page of them
+  for (const el of root.querySelectorAll('[data-controls-section="controller"] b, [data-controls-section="controller"] span:not(.pad-button)')) { el.padText ??= el.textContent; padFill(el, el.padText); }
+}
 // Menus use their real buttons/inputs: purchases, storage and routing keep the
 // same handlers and validation as mouse/touch. No parallel menu state machine.
 function controllerVisible(el){return !!el&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';}
@@ -75409,6 +75536,7 @@ function controllerActions(){
   const list=sheet.querySelector('[data-actions]');list.replaceChildren();
   for(const [label,key] of unique){const b=document.createElement('button');b.className='item';b.textContent=label;
     b.onclick=()=>{controllerCloseSheet();controllerTap(key);};list.appendChild(b);}
+  padFill(sheet.querySelector('.sub'),'A choose · B back');
   paused=true;releaseMouse();sheet.style.display='flex';CONTROLLER.focus=0;
 }
 function controllerKeyboard(input){
@@ -75520,14 +75648,14 @@ function controllerHint(text){
   CONTROLLER.hint=text;
   let hint=document.getElementById('controller-hint');
   if(!hint){hint=document.createElement('div');hint.id='controller-hint';hint.style.cssText='position:fixed;bottom:8px;left:8px;right:8px;z-index:2100;pointer-events:none;color:#d2ecea;background:#080b10dd;padding:6px 10px;font:13px monospace;width:fit-content;max-width:calc(100vw - 36px)';document.body.appendChild(hint);}
-  if(hint.textContent!==text)hint.textContent=text;const display=CONTROLLER.active&&(CONTROLLER.menu||game)?'block':'none';if(hint.style.display!==display)hint.style.display=display;
+  padFill(hint,text);const display=CONTROLLER.active&&(CONTROLLER.menu||game)?'block':'none';if(hint.style.display!==display)hint.style.display=display;
 }
 function controllerTick(dt){
   dt=Math.max(0,Math.min(.05,dt));CONTROLLER.time+=dt;
   const pad=controllerReadPad(),id=pad?`${pad.index}:${pad.id}`:null,previous=CONTROLLER.buttons;
   CONTROLLER.pad=pad;CONTROLLER.sampleT=T;
   if(id!==CONTROLLER.id){
-    const lost=!!CONTROLLER.id;controllerReleaseKeys();skateInputReset();CONTROLLER.id=id;
+    const lost=!!CONTROLLER.id;controllerReleaseKeys();skateInputReset();CONTROLLER.id=id;CONTROLLER.brand=controllerBrand(pad?.id);
     CONTROLLER.context='';CONTROLLER.hadContext=false;CONTROLLER.active=!!pad;CONTROLLER.buttons=[];CONTROLLER.blocked=Array.from({length:17},(_,i)=>controllerButton(pad,i)>controllerThreshold(i));
     CONTROLLER.stickArmed=!pad||Math.hypot(pad.axes[2]||0,pad.axes[3]||0)<.25;
     if(lost&&!pad&&!paused)openPause();
@@ -75588,6 +75716,7 @@ function controllerTick(dt){
   }else{
     if(radioUp);else if(mode==='drive')hold('KeyH',held(4));else if(edge(4))cycleQuickSlot(-1); // (at the wheel LB is the horn, or an emergency vehicle's siren: car-horn.js)
     if(edge(5)&&!radioUp)cycleQuickSlot(1);
+    if(furnishingPlacement&&edge(1)){controllerReleaseKeys();controllerTap('Escape');return;} // (B: put it back)
     hold('Space',held(0));hold(vehicle?'KeyS':'KeyC',held(1));hold('KeyE',held(2));
     const moving=Math.hypot(...left)>.05;
     if(!moving||vehicle||freecam)CONTROLLER.sprint=false;
@@ -75607,7 +75736,7 @@ function controllerTick(dt){
   }
   controllerKeys(wanted);
   if((!skate||cameraLook)&&!radioUp){
-    const lookSpeed=2.5*clamp(Number(settings.controllerLook)||1,.25,3),s=settings.sensitivity||1;
+    const lookSpeed=2.5*clamp(Number(settings.controllerLook)||1,.25,3),s=mouseSens();
     turnBy(right[0]*lookSpeed*dt/(.003*s),right[1]*lookSpeed*.7*dt/(.002*s)*(settings.controllerInvertY?-1:1)*(settings.invertY?-1:1));
   }
 }

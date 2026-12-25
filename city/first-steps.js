@@ -5,11 +5,11 @@ let firstSteps = null; // { at: which one, x, y, a: where you were when it came 
 const FIRST_STEPS = [
   { text: () => CONTROLLER.active ? 'Left stick to walk, right stick to look around.' : TOUCH ? 'Left thumb to walk, drag on the right to look around.' : 'W A S D to walk, move the mouse to look around. Click the city if the mouse does nothing.',
     done: s => mapDistance({ x: px, y: py }, s) > 2.5 },
-  { text: s => s.home ? `This is your room, and the rent's paid for the week. The way out is the blue door: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.` : `Walk up to a door, a person or a parked car: ${CONTROLLER.active ? 'X' : TOUCH ? 'the big yellow button' : 'E'} does whatever the yellow prompt says.`,
+  { text: s => s.home ? `This is your room, and the rent's paid for the week. The way out is the blue door.` : 'Walk up to a door, a person or a parked car.',
     done: s => s.home ? mode === 'walk' : mode !== 'walk' || panelOpen() || s.used },
-  { text: () => `Open the map (${CONTROLLER.active ? 'View' : TOUCH ? 'Map' : 'M'}) and pick somewhere under "Things to do". Set a waypoint and follow it.`,
+  { text: () => `Open the map (${CONTROLLER.active ? padMark(8) : TOUCH ? 'Map' : 'M'}) and pick somewhere under "Things to do". Set a waypoint and follow it.`,
     done: () => bigMapOpen() || !!mapWaypoint },
-  { text: () => `Make some money or spend some: play an arcade cabinet, or work a shift at the counter of a diner, bar or shop${TOUCH ? '' : CONTROLLER.active ? ' (Y for actions)' : ' (J)'}.`,
+  { text: () => `Make some money or spend some: play an arcade cabinet, or work a shift at the counter of a diner, bar or shop${TOUCH ? '' : CONTROLLER.active ? ` (${padMark(3)} for actions)` : ' (J)'}.`,
     done: () => !!game },
 ];
 const firstStepsOn = () => !!firstSteps && settings.help && !freecam;

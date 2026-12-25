@@ -181,19 +181,23 @@ test('rain beads on the paint while it is wet, dirt up the sills, snow on a car 
   assert.ok(r.mid && !r.edge, 'snow thick in the middle of the roof, not right to its edge');
 }));
 
-test('after dark its lamps light the road: red under the back, brighter braking, drawn out toward you when it is wet', () => withPage(async page => {
+test('after dark its lamps light the road: red behind only while it brakes, faint on the road, and a streak toward you in the wet', () => withPage(async page => {
   const r = await page.evaluate(() => {
     const c = scene({ v: 0.3 }, 1, true), [hl] = vehicleDims(c), behind = [c.x - hl - 0.03, c.y + vehicleDims(c)[1] * 0.7];
     const glow = (hour, w, at = behind, brake = false) => { tod = hour; env(0); wet = w; c.brake = brake; carGlowReset(); carGlowAdd(c, c.x - px, c.y - py, c.hx, c.hy); return carGlowAt(...at); };
     const day = glow(13, 0), night = glow(22, 0), braking = glow(22, 0, behind, true);
     const toward = [behind[0] - 0.14, behind[1]]; // (further back, toward you)
-    const dryStreak = glow(22, 0, toward), wetStreak = glow(22, 1, toward);
+    const wetIdle = glow(22, 1, toward), wetStreak = glow(22, 1, toward, true), inPuddle = carGlowAt(...toward, true); glow(22, 0, behind, true); const dryPuddle = carGlowAt(...toward, true);
+    const lit = o => brakeLit({ v: .5, ...o }), lamps = [lit({}), lit({ brake: true }), lit({ v: 0 }), lit({ v: 0, parked: true }), lit({ v: -.3, brake: true }), lit({ brake: true, wrecked: true })];
+    const faint = carGlowFaint(C(GRAY, 2), braking, 0, 0), edge = carGlowFaint(C(GRAY, 2), [.2, RED, false, .55], 0, 0);
     const ahead = glow(22, 0, [c.x + hl + 0.2, c.y]);
-    wet = 0; return { day, night, braking, dryStreak, wetStreak, ahead, RED, WHITE };
+    wet = 0; return { day, night, braking, wetIdle, wetStreak, inPuddle, dryPuddle, lamps, faint: [faint >> 4, faint & 15], edge: edge === C(GRAY, 2), ahead, RED, WHITE };
   });
   assert.equal(r.day, null, 'none by day');
-  assert.ok(r.night && r.night[1] === r.RED, `red under the tail lights (${r.night})`);
-  assert.ok(r.braking[0] > r.night[0], 'brighter braking');
-  assert.ok(!r.dryStreak && r.wetStreak && r.wetStreak[1] === r.RED, `on a wet road it streaks toward you (${r.dryStreak}, ${r.wetStreak})`);
+  assert.deepEqual([r.night, r.wetIdle], [null, null], 'nothing behind it driving along, dry or wet');
+  assert.ok(r.braking && r.braking[1] === r.RED && r.braking[3] > 0, `red under the brake lights, dimmed (${r.braking})`);
+  assert.ok(r.faint[0] === r.RED && r.faint[1] <= 3 && r.edge, `next to nothing on the road, and only close in (${r.faint})`);
+  assert.ok(r.wetStreak && r.inPuddle && r.inPuddle[1] === r.RED && r.inPuddle[2] && !r.dryPuddle, `in a puddle, its reflection (${r.inPuddle}, ${r.dryPuddle})`);
+  assert.deepEqual(r.lamps, [false, true, true, false, false, false], 'driving, braking, held at a stop, parked, reversing, a wreck');
   assert.ok(r.ahead && r.ahead[1] === r.WHITE, 'the headlights\' pool ahead');
 }));
