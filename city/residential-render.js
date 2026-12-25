@@ -4,7 +4,8 @@
 function canopyNumberShown(f) {
   const o = f.numberOnCanopy;
   if (!o) return false;
-  return Math.hypot(rel(o.x - px), rel(o.y - py)) < (o.detailDistance || 9) * lodScale() * 1.09;
+  const x = rel(o.x - px), y = rel(o.y - py), far = (o.detailDistance || 9) * lodScale() * 1.09;
+  return x * x + y * y < far * far;
 }
 // Windows have complete bays, corner margins and a fitted top floor; geometry carries the balconies and escapes.
 const MIDTOWN_MATERIALS = [STONE, GRAY, SKIN, WHITE, STONE];

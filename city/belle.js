@@ -21,7 +21,7 @@ function belleDetailShade(o, i, t, L) {
   return set(i, ' ', 0), true;
 }
 // Clip the ray against the ten planes of a mansard: four walls, floor, ridge and four inclined faces.
-function rayMansard(ox, oy, oz, rx, ry, rz, b) {
+function rayMansard(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   let entry = 0, exit = Infinity, face = 5;
   const x = ox - b.x, y = oy - b.y, planes = b.planeData || roofPlaneData(b.planes);
   for (let j = 0; j < planes.length; j += 4) {
@@ -30,7 +30,7 @@ function rayMansard(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(vel) < 1e-8) { if (dist < 0) return -1; continue; }
     const t = dist / vel;
     if (vel < 0 && t > entry) { entry = t; face = j / 4; } else if (vel > 0) exit = Math.min(exit, t);
-    if (entry > exit) return -1;
+    if (entry > exit || entry >= limit) return -1; // (misses it, or what's in front of it is already drawn)
   }
   if (entry < 0.02 || exit < 0) return -1;
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
@@ -40,7 +40,7 @@ function drawBelleBuildings() {
   forNear(belleBuildingsB, b => {
     const [vx, vy] = R(b.x, b.y);
     if (b.access || Math.hypot(vx, vy) > vis + 8) return;
-    for (const part of b.roofParts) drawBox({ ...boxAt(vx + part.x - b.x, vy + part.y - b.y, 1, 0, part.hl, part.hw, b.h, b.h + 0.45), planeData: part.planeData }, (i, t, L) => {
+    for (const part of b.roofParts) if (mayShow(vx + part.x - b.x, vy + part.y - b.y, part.hl, part.hw, b.h, b.h + 0.45)) drawBox({ ...boxAt(vx + part.x - b.x, vy + part.y - b.y, 1, 0, part.hl, part.hw, b.h, b.h + 0.45), planeData: part.planeData }, (i, t, L) => {
       const across = HIT.face < 8 ? part.y + HIT.v : part.x + HIT.u;
       // standing seams catching the light, filtered so they fade to a sheen far off; the hips and ridge capped brighter
       const seam = roadLine((.5 - Math.abs(fract(across * 5) - 0.5)) / 5, .016, t / projY);
@@ -59,6 +59,7 @@ function drawBelleBuildings() {
     }
   });
   forNear(belleDetailsB, o => {
+    if (!boxMayShow(o, rel(o.x - px), rel(o.y - py))) return;
     // The inhabited balcony replaces decorative ironwork across its French doors.
     if (owned.homes.some(home => {
       const b = homeBalconyBounds(home);

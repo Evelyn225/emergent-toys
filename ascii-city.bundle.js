@@ -258,7 +258,8 @@ function naturalCoastAt(x, y) {
 // the ramp and railings cannot cut across that junction or its house entrances.
 const ROAD_BRIDGES = [25,38].map((bx,i)=>({id:i?'harbor':'iron',x:bx*8+1,hw:1,y0:170,y1:216,ramp:12,h:1.65,thickness:.12}));
 function roadBridgeAt(x,y) {
-  return worldReady ? ROAD_BRIDGES.find(b=>Math.abs(x-b.x)<=b.hw&&y>=b.y0&&y<=b.y1) || null : null;
+  if (worldReady) for (let n = 0; n < ROAD_BRIDGES.length; n++) { const b = ROAD_BRIDGES[n]; if (Math.abs(x-b.x)<=b.hw&&y>=b.y0&&y<=b.y1) return b; }
+  return null;
 }
 function roadBridgeHeight(b,y) { return b.h * Math.min(1,(y-b.y0)/b.ramp,(b.y1-y)/b.ramp); }
 function roadGroundHeight(x,y) { const b=roadBridgeAt(x,y);return Math.max(terrainHeight(x,y),b?roadBridgeHeight(b,y):0,airportBridgeGround(x,y)); }
@@ -2882,7 +2883,7 @@ const hoursOf = word => HOURS[word] || [9, 20];
 const openAt = (sh, t) => { // is this shop open at game hour t?
   if (sh.kind === SHOP_APTS) return true;
   if (sh.kind === SHOP_SHUT) return false;
-  const [o, c] = sh.hours;
+  const o = sh.hours[0], c = sh.hours[1]; // (not unpacked with [o, c]: every cell of a shopfront asks, and that's several times slower)
   return c - o >= 24 || (o < c ? t >= o && t < c : t >= o || t < c);
 };
 // storefront kinds: lit display, closed shutter, neon interior, produce stand out front, apartment lobby door
@@ -5821,7 +5822,7 @@ function architectureContains(o, x, y, pad = 0) {
   return Math.abs(qx * o.c + qy * o.s) < o.hl + pad && Math.abs(-qx * o.s + qy * o.c) < o.hw + pad;
 }
 // Clip convex profiles in the box's own coordinates: beveled bays and inclined fire-escape flights.
-function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
+function rayBeveledBay(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   const qx = ox - b.x, qy = oy - b.y;
   const u = qx * b.c + qy * b.s, v = -qx * b.s + qy * b.c;
   const du = rx * b.c + ry * b.s, dv = -rx * b.s + ry * b.c;
@@ -5831,7 +5832,7 @@ function rayBeveledBay(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(speed) < 1e-10) { if (dist < 0) return -1; continue; }
     const t = dist / speed;
     if (speed < 0 && t > enter) { enter = t; face = p[4]; } else if (speed > 0) leave = Math.min(leave, t);
-    if (enter > leave) return -1;
+    if (enter > leave || enter >= limit) return -1;
   }
   if (enter < 0.01 || leave < 0) return -1;
   HIT.u = u + du * enter; HIT.v = v + dv * enter; HIT.w = oz + rz * enter; HIT.face = face;
@@ -6958,7 +6959,7 @@ function cruiserSpotClear(c, x, y, hx, hy, way = 1) {
 // can a car not get from the middle of `cell` to the middle of the one next to it (ox, oy)? Remembered: nothing it looks at moves.
 // Only so many are looked at for one route (WAYS_NEW): the nearest, the rest taken as open till the next, half a second on
 const waysBlocked = new Map(), WAYS_NEW = 120;
-let waysLeft = 0;
+let waysLeft = 0, routedT = -1;
 function wayBlocked(cell, ox, oy) {
   const x = cell % N, y = Math.floor(cell / N), key = ox + oy > 0 ? cell * 2 + (oy ? 1 : 0) : idx(x + ox, y + oy) * 2 + (oy ? 1 : 0);
   let b = waysBlocked.get(key);
@@ -6992,14 +6993,17 @@ function stepPursuitCar(c, dt) {
   if (wanted.seen && driving) { const lead = Math.min(0.6, distance / 6), heading = me.travelA ?? Math.atan2(me.hy, me.hx); tx += Math.cos(heading) * me.v * lead; ty += Math.sin(heading) * me.v * lead; }
   if(c.detourGoal&&T<c.detourUntil&&near(c.x,c.y,...c.detourGoal)>.15)[tx,ty]=c.detourGoal;
   else c.detourGoal=null;
-  const direct = cruiserLineClear(c, tx, ty);
-  if (!direct && (c.routeT = (c.routeT || 0) - dt) <= 0) { c.routeT = 0.6; c.route = pursuitRoute(c, tx, ty); }
+  // The look along the way to you is a long one from far off: ten times a second is plenty there, each car on its own frames.
+  // And one new route a frame between them, so a pack of cruisers doesn't hold a frame up (a car with none yet doesn't wait)
+  if (distance < 1.5 || c.detourGoal || !(c.lineT > T) || c.lineT > T + .2) { c.lineT = T + .08 + c.id % 5 * .01; c.direct = cruiserLineClear(c, tx, ty); }
+  const direct = c.direct;
+  if (!direct && (c.routeT = (c.routeT || 0) - dt) <= 0 && (routedT !== T || !c.route?.length)) { routedT = T; c.routeT = 0.6; c.route = pursuitRoute(c, tx, ty); }
   let goal = direct ? [tx, ty] : c.route?.[0];
   if (!goal) { c.v = 0; return; }
   if (!direct && c.route.length > 1 && Math.hypot(rel(goal[0] - c.x), rel(goal[1] - c.y)) < 0.18) { c.route.shift(); goal = c.route[0]; }
   const stopForOfficer = mode !== 'drive' && distance < 1.05;
   const stoppedDriver = driving && wanted.seen && Math.abs(me.v) < 0.1 && near(c.x, c.y, me.x, me.y) < 0.52;
-  const before=[c.x,c.y];
+  const before=[c.x,c.y,c.hx,c.hy];
   // pulling up on a driver who's stopped (or nearly): it boxes them in, it doesn't ram them (that's for a car on the run)
   const pullUp = driving && Math.abs(me.v) < 0.3 ? Math.max(0.15, Math.sqrt(2 * COP_CAR_BRAKE * 0.55 * Math.max(0, distance - 0.55))) : COP_CAR_SPEED;
   // once it's hit you, it sits on your bumper: no faster than you're getting away from it, and a touch slower, or it would shove you along
@@ -7010,10 +7014,12 @@ function stepPursuitCar(c, dt) {
   }
   steerCruiser(c, goal[0], goal[1], stopForOfficer || stoppedDriver ? 0 : Math.min(COP_CAR_SPEED, pullUp, hold), dt, direct || c.route.length <= 1, !direct && c.route[1]);
   const facing=(rel(goal[0]-c.x)*c.hx+rel(goal[1]-c.y)*c.hy)/(near(c.x,c.y,...goal)||1);
-  c.stuckT=facing>.5&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,...before)<.05*dt?(c.stuckT||0)+dt:0;
+  // (or wedged at an angle against a wall, unable to swing round to a goal behind it)
+  const wedged=facing<=.5&&near(c.x,c.y,...goal)>.1&&c.hx*before[2]+c.hy*before[3]>1-1e-7;
+  c.stuckT=(facing>.5||wedged)&&!stopForOfficer&&!stoppedDriver&&distance>.8&&near(c.x,c.y,before[0],before[1])<.05*dt?(c.stuckT||0)+dt:0;
   if(c.stuckT>.45){
     c.stuckT=0;c.backout=.45;c.routeT=0;
-    for(const side of [c.detourSide||1,-(c.detourSide||1)]){
+    if(!wedged)for(const side of [c.detourSide||1,-(c.detourSide||1)]){
       const x=worldCoord(c.x+c.hx*.8-c.hy*side*.55),y=worldCoord(c.y+c.hy*.8+c.hx*side*.55);
       if(cruiserSpotClear(c,x,y,c.hx,c.hy)&&!isWater(x,y)){c.detourGoal=[x,y];c.detourUntil=T+2;c.detourSide=-side;break;}
     }
@@ -13918,7 +13924,7 @@ function callUnits() {
       if (!p) continue; // (no streets for miles: out over the bay)
       c = addCar({ ...p, kind: 'police', body: BLUE, patrol: true, extra: true });
     }
-    Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
+    Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, lineT:0, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
   }
 }
 function clearWanted() {
@@ -19528,7 +19534,7 @@ function baseFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (sty >= 3 && sty <= 6) return landmarkFacade(i, u, uStep, z, h, d, side, sty, fog, wc, mx, my);
   if (architectureFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
   if (merchantFacade(i, u, uStep, z, h, d, side, mx, my, fog, wc)) return;
-  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, drop = shutterDrop(sh), open = shopLit(sh); // (lit behind a shutter on its way down or up)
+  const L = fog * amb * (side ? 10 : 15), glowL = night * fog * 14, drop = shutterDrop(sh), open = drop < 1 || openAt(sh, tod); // (lit behind a shutter on its way down or up)
   if (sty === 24) return belleFacade(i, u, uStep, z, h, d, side, mx, my, wc, L, glowL);
   if (sty === 8 && !(z < .4 && z > .28 && shopfrontFace(side, mx, my, h)?.fascia) && industrialFacade(i, u, uStep, z, h, d, side, mx, my, wc, sh, sk, L, glowL, open)) return; // the docks and yards: shed, mill, cold store or works (industrial-facades.js)
   BG[i] = bgAt(sty === 1 && day < 0.6 ? GRAY : (FACADE_BG[sty] ?? WHITE), day * 3 * (0.45 + 0.55 * fog) * (side ? 0.7 : 1), d); // (a glass tower's blue was the night sky's exact navy: it vanished)
@@ -20861,7 +20867,8 @@ const SHOP_SCENE_FOR = {
   'AUTO REPAIR': 'garage', TIRES: 'garage', WELDING: 'garage', CARS: 'garage', STORAGE: 'storage',
 };
 let sceneOverride = null; // (an open warehouse door with no shop room of its own: its racking, industrial-facades.js)
-const shopSceneFor = sh => SHOP_SCENES[SHOP_SCENE_FOR[sh.word]] || sceneOverride;
+const SHOP_SCENE_NAMES = new Map(Object.entries(SHOP_SCENE_FOR)); // (asked for every cell of a shopfront, and a Map is quicker with a sign's word)
+const shopSceneFor = sh => SHOP_SCENES[SHOP_SCENE_NAMES.get(sh.word)] || sceneOverride;
 const SCENE = { dep: .34, tableQ: .09, table2Q: .19, counterQ: .24, spacing: .13 };
 const SHIRTS = [RED, BLUE, GREEN, WHITE, YEL, MAG, CYAN, GRAY, ORANGE];
 
@@ -21178,9 +21185,11 @@ function industrialRoofs() {
   forNear(INDUSTRIAL_ROOFS_B, r => {
     const [vx, vy] = R(r.x, r.y), d = Math.hypot(vx, vy);
     if (d > vis || !inView(vx, vy, .8)) return;
+    if (r.saw && !mayShow(vx, vy, .5, .5, r.h, r.h + H)) return;
+    if (r.saw) r.planeData ||= roofPlaneData(sawtoothPlanes(r.h, P, H)); // (all the teeth are the same shape)
     if (r.saw) for (let t = 0; t < SAWTOOTH.teeth; t++) {
-      const cy = vy - .5 + (t + .5) * P, planes = sawtoothPlanes(r.h, P, H);
-      drawBox({ x: vx, y: cy, c: 1, s: 0, hl: .5, hw: P / 2, z0: r.h, z1: r.h + H, planeData: roofPlaneData(planes) }, (i, tt, L) => {
+      const cy = vy - .5 + (t + .5) * P;
+      drawBox({ x: vx, y: cy, c: 1, s: 0, hl: .5, hw: P / 2, z0: r.h, z1: r.h + H, planeData: r.planeData }, (i, tt, L) => {
         const f = HIT.face, fp = tt / projY;
         set(i, ' ', 0);
         if (f === 3) { // the north lights: glazing in steel bars, the sky in it, the works lit up behind it after dark
@@ -21281,7 +21290,7 @@ const SHUTTER_ROLL = 0.15;
 function shutterDrop(sh, t = tod) {
   if (sh.kind === SHOP_APTS) return 0;
   if (sh.kind === SHOP_SHUT || !sh.hours) return openAt(sh, t) ? 0 : 1;
-  const [o, c] = sh.hours;
+  const o = sh.hours[0], c = sh.hours[1];
   if (c - o >= 24) return 0;
   const ease = k => k * k * (3 - 2 * k), since = h => mod(t - h, 24);
   if (!openAt(sh, t)) return since(c) < SHUTTER_ROLL ? ease(since(c) / SHUTTER_ROLL) : 1; // (coming down)
@@ -22221,7 +22230,7 @@ function belleDetailShade(o, i, t, L) {
   return set(i, ' ', 0), true;
 }
 // Clip the ray against the ten planes of a mansard: four walls, floor, ridge and four inclined faces.
-function rayMansard(ox, oy, oz, rx, ry, rz, b) {
+function rayMansard(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   let entry = 0, exit = Infinity, face = 5;
   const x = ox - b.x, y = oy - b.y, planes = b.planeData || roofPlaneData(b.planes);
   for (let j = 0; j < planes.length; j += 4) {
@@ -22230,7 +22239,7 @@ function rayMansard(ox, oy, oz, rx, ry, rz, b) {
     if (Math.abs(vel) < 1e-8) { if (dist < 0) return -1; continue; }
     const t = dist / vel;
     if (vel < 0 && t > entry) { entry = t; face = j / 4; } else if (vel > 0) exit = Math.min(exit, t);
-    if (entry > exit) return -1;
+    if (entry > exit || entry >= limit) return -1; // (misses it, or what's in front of it is already drawn)
   }
   if (entry < 0.02 || exit < 0) return -1;
   HIT.u = x + rx * entry; HIT.v = y + ry * entry; HIT.w = oz + rz * entry; HIT.face = face;
@@ -22240,7 +22249,7 @@ function drawBelleBuildings() {
   forNear(belleBuildingsB, b => {
     const [vx, vy] = R(b.x, b.y);
     if (b.access || Math.hypot(vx, vy) > vis + 8) return;
-    for (const part of b.roofParts) drawBox({ ...boxAt(vx + part.x - b.x, vy + part.y - b.y, 1, 0, part.hl, part.hw, b.h, b.h + 0.45), planeData: part.planeData }, (i, t, L) => {
+    for (const part of b.roofParts) if (mayShow(vx + part.x - b.x, vy + part.y - b.y, part.hl, part.hw, b.h, b.h + 0.45)) drawBox({ ...boxAt(vx + part.x - b.x, vy + part.y - b.y, 1, 0, part.hl, part.hw, b.h, b.h + 0.45), planeData: part.planeData }, (i, t, L) => {
       const across = HIT.face < 8 ? part.y + HIT.v : part.x + HIT.u;
       // standing seams catching the light, filtered so they fade to a sheen far off; the hips and ridge capped brighter
       const seam = roadLine((.5 - Math.abs(fract(across * 5) - 0.5)) / 5, .016, t / projY);
@@ -22259,6 +22268,7 @@ function drawBelleBuildings() {
     }
   });
   forNear(belleDetailsB, o => {
+    if (!boxMayShow(o, rel(o.x - px), rel(o.y - py))) return;
     // The inhabited balcony replaces decorative ironwork across its French doors.
     if (owned.homes.some(home => {
       const b = homeBalconyBounds(home);
@@ -22584,10 +22594,13 @@ function drawArchitecture() {
     }, rayMansard);
   });
   const far = lodScale() * 1.09;
+  const shown = []; // (drawn nearest first, so what's behind them needn't be)
   forNear(architectureDetailGroups(), g => { // (a building's front at a time: most are too far off, or behind another building)
     const vx = rel(g.x - px), vy = rel(g.y - py), away = Math.hypot(Math.max(0, Math.abs(vx) - g.hx), Math.max(0, Math.abs(vy) - g.hy));
-    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) g.list.forEach(drawArchitectureDetail);
+    if (away <= vis + 1 && away <= g.reach * far && mayShow(vx, vy, g.hx, g.hy, g.z0, g.z1)) shown.push([away, g]);
   });
+  shown.sort((p, q) => p[0] - q[0]);
+  for (const [, g] of shown) g.list.forEach(drawArchitectureDetail);
 }
 // The trim in each block of the map, gathered into what's on the same front of the same building, in the order it's in,
 // and the box round it (with room for an awning's edge to blow about)
@@ -22630,7 +22643,8 @@ function drawArchitectureDetail(o) {
 function canopyNumberShown(f) {
   const o = f.numberOnCanopy;
   if (!o) return false;
-  return Math.hypot(rel(o.x - px), rel(o.y - py)) < (o.detailDistance || 9) * lodScale() * 1.09;
+  const x = rel(o.x - px), y = rel(o.y - py), far = (o.detailDistance || 9) * lodScale() * 1.09;
+  return x * x + y * y < far * far;
 }
 // Windows have complete bays, corner margins and a fitted top floor; geometry carries the balconies and escapes.
 const MIDTOWN_MATERIALS = [STONE, GRAY, SKIN, WHITE, STONE];
@@ -23044,7 +23058,7 @@ function pavilionDetailShade(o, i, t, L) {
 function drawPavilions() {
   forNear(pavilionSolidsB,o => {
     const vx = rel(o.x - px), vy = rel(o.y - py), distance = Math.hypot(vx,vy);
-    if (distance > (o.gh || o.walkRoof ? vis + 3 : 12)) return;
+    if (distance > (o.gh || o.walkRoof ? vis + 3 : 12) || !boxMayShow(o, vx, vy)) return;
     let intersect = rayBox;
     if (o.planes) intersect = rayMansard;
     drawBox({ ...o,x: vx,y: vy },(i,t,L) => pavilionDetailShade(o,i,t,L),intersect);
@@ -23144,7 +23158,7 @@ const FOLIAGE_SKINS = [1, .87, .74], FOLIAGE_CORE = .62;
 const FOLIAGE_ROWS = [3, 4, 5, 7, 10, 14]; // rows of leaves from the bottom of a bush to the top: fewer (so bigger) further off, or they'd only flicker
 // b: a box (boxAt), and seed, leaf (how long a leaf is) and sink (how much of the ellipsoid is under the bottom of the
 // box and cut off, 0 to .5: a bush sits on the ground, a ball only touches it)
-function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
+function rayFoliage(ox, oy, oz, rx, ry, rz, b, limit = Infinity) {
   const sink = b.sink || 0, h = (b.z1 - b.z0) / 2 / (1 - sink), cz = b.z1 - h, x = ox - b.x, y = oy - b.y, r = Math.max(b.hl, b.hw);
   const u = (x * b.c + y * b.s) / b.hl, v = (-x * b.s + y * b.c) / b.hw, w = (oz - cz) / h, du = (rx * b.c + ry * b.s) / b.hl, dv = (-rx * b.s + ry * b.c) / b.hw, dw = rz / h;
   const A = du * du + dv * dv + dw * dw, q = u * du + v * dv + w * dw, m = u * u + v * v + w * w;
@@ -23155,6 +23169,7 @@ function rayFoliage(ox, oy, oz, rx, ry, rz, b) {
     const core = k === FOLIAGE_SKINS.length, s = core ? FOLIAGE_CORE : FOLIAGE_SKINS[k], disc = q * q - A * (m - s * s);
     if (disc < 0) return -1; // (missed this skin, so every one inside it)
     const t = (-q - Math.sqrt(disc)) / A; if (t < .01) continue;
+    if (t >= limit) return -1; // (behind what's drawn there: every skin further in is too)
     const W = oz + rz * t; if (W < b.z0) continue;
     const nu = (u + du * t) / s, nv = (v + dv * t) / s, nw = (w + dw * t) / s;
     let tone = .5, rib = 0;
@@ -23305,6 +23320,13 @@ function drawTree(t, vx, vy) {
   const [hw, h] = TREE_SIZE[t.kind], s = t.s;
   drawShape(vx, vy, terrainHeight(t.x, t.y), hw * s, h * s, (i, u, z, du, dz, L) => treeCell(i, u / s, z / s, du / s, dz / s, L, t));
 }
+// all of them, the nearest first: down an avenue they're one behind another, and a leaf that's covered already isn't painted
+function drawTrees() {
+  const list = [];
+  forNear(treesB, t => { const vx = rel(t.x - px), vy = rel(t.y - py), depth = dx * vx + dy * vy; if (Math.abs(vx) < vis && Math.abs(vy) < vis && depth >= .05) list.push([depth, t, vx, vy]); });
+  list.sort((p, q) => p[0] - q[0]);
+  for (const [, t, vx, vy] of list) drawTree(t, vx, vy);
+}
 // leaf clumps scattered over the canopy (nearest of the jittered centres round about, so no grid shows): each a dome lit
 // on its upper side and shaded under, darkening into the gaps between them. Smooth everywhere: the old square grid's
 // lighting jumped at every cell edge and the light came out cut into squares.
@@ -23312,8 +23334,12 @@ let leafClumpTone = .5; // the last clump leafClump found: its own random 0..1, 
 function leafClump(cu, cz) {
   const gu = Math.floor(cu), gz = Math.floor(cz);
   let best = 9, rz = 0, bu = 0, bz = 0;
-  for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
-    const qu = gu + k, qz = gz + j, ou = qu + .5 + (hash(qu, qz, 818) - .5) * .7, oz = qz + .5 + (hash(qu, qz, 819) - .5) * .7;
+  // our own square first, as it's nearly always that one or next to it: a centre keeps .15 in from its square's edges,
+  // so most of the other eight are too far off to be nearer, and needn't be worked out
+  for (let n = 0; n < 9; n++) {
+    const at = n === 0 ? 4 : n <= 4 ? n - 1 : n, j = (at / 3 | 0) - 1, k = at % 3 - 1, qu = gu + k, qz = gz + j;
+    if (n) { const au = k < 0 ? cu - gu + .15 : k > 0 ? gu + 1.15 - cu : 0, az = j < 0 ? cz - gz + .15 : j > 0 ? gz + 1.15 - cz : 0; if (au * au + az * az > best) continue; }
+    const ou = qu + .5 + (hash(qu, qz, 818) - .5) * .7, oz = qz + .5 + (hash(qu, qz, 819) - .5) * .7;
     const d2 = (cu - ou) ** 2 + (cz - oz) ** 2;
     if (d2 < best) { best = d2; rz = cz - oz; bu = qu; bz = qz; }
   }
@@ -23345,7 +23371,14 @@ function treeCell(i, u, z, du, dz, L, t) {
       if (z > z0 && z < top) { const half = (top - z) / 0.24 * w; if (au < half) e = Math.max(e, Math.min(1, (half - au) / 0.06, (z - z0) / 0.04)); }
     }
     cz = 0.45;
-  } else for (const [bu, bz, r] of TREE_BLOBS[k]) { const d = Math.hypot(u - bu, (z - bz) * 1.1) / r; if (d < 1) { depth += 1 - d; if (1 - d > e) { e = 1 - d; cz = bz; } } }
+  } else { // (this runs for every cell of every tree's outline, so plain sums and no list to unpack)
+    const blobs = TREE_BLOBS[k];
+    for (let j = 0; j < blobs.length; j++) {
+      const b = blobs[j], x = u - b[0], y = (z - b[1]) * 1.1, r = b[2], q = x * x + y * y;
+      if (q >= r * r) continue;
+      const inside = 1 - Math.sqrt(q) / r; depth += inside; if (inside > e) { e = inside; cz = b[1]; }
+    }
+  }
   if (k === 'pine') depth = e;
   const trunkTop = k === 'pine' ? 0.2 : k === 'poplar' ? 0.25 : 0.32, trunkW = k === 'oak' || k === 'blossom' ? 0.025 : 0.018;
   if (e < 0) {
@@ -23438,7 +23471,7 @@ function citySpritesDraw() {
   drawCoastLife();
   drawHomeBalconies();
   drawSkater(); // you, on the board, seen from behind (skate.js)
-  forNear(treesB, t => { const [vx, vy] = R(t.x, t.y); if (Math.abs(vx) < vis && Math.abs(vy) < vis) drawTree(t, vx, vy); });
+  drawTrees();
   forNear(benchesB, b => { const [vx, vy] = R(b.x, b.y), z = terrainHeight(b.x,b.y); if (mayShow(vx, vy, .09, .09, z, z + .09)) drawBench(vx,vy,b.fx,b.fy,.01,z); });
   gardenSprites();
   clubSprites();
@@ -25471,8 +25504,9 @@ function leanFrame(fr, p, r) {
 // the arch a wheel sits in, on a side of the body (u, w on it): 'hole' where the wheel itself is (leave it to
 // drawWheels), 'well' for the dark inside of the arch round it, 'lip' for its edge, else null
 function wheelArch(u, w, axles, R) {
+  const up = w - R; if (up >= R * 1.3) return null; // (asked for every cell of a side, and most are well above the wheels)
   for (const a of axles) {
-    const d = Math.hypot(u - a, w - R) / R;
+    const d = Math.sqrt((u - a) * (u - a) + up * up) / R;
     if (d < 1) return 'hole';
     if (d < 1.2) return 'well';
     if (d < 1.3 && w > R) return 'lip';
@@ -35794,6 +35828,7 @@ function drawShape(rx_, ry_, z0, hw, h, fn, behindGlyphs = false, depthOffset = 
   const sc = projX / depth, cx = cols / 2 + (-dy * rx_ + dx * ry_) * sc, du = 1 / sc, dz = depth / projY;
   const c0 = Math.max(CLIP0, Math.floor(cx - hw * sc)), c1 = Math.min(CLIP1, cols, Math.ceil(cx + hw * sc));
   const r0 = Math.max(0, Math.floor(hor - (z0 + h - eye) / dz)), r1 = Math.min(rows, Math.ceil(hor - (z0 - eye) / dz));
+  if (c0 >= c1 || r0 >= r1 || !behindGlyphs && farHidden(depth - (depthOffset ? hw * 2 : 0), c0, c1, r0, r1)) return; // (all of it behind a building)
   const L = (1 - depth / vis) * 15 * amb;
   for (let r = r0; r < r1; r++) {
     const z = eye + (hor - r - 0.5) * dz - z0;
@@ -35854,6 +35889,8 @@ function mayShow(vx, vy, hx, hy, z0, z1) {
   const r0 = Math.max(0, Math.floor(hor - up * projY / (up > 0 ? near : far)) - 1), r1 = Math.min(rows, Math.ceil(hor - down * projY / (down > 0 ? far : near)) + 2);
   return c0 < c1 && r0 < r1 && !farHidden(near, c0, c1, r0, r1);
 }
+// the same for one box, turned whichever way: for a list of them that's mostly out of sight, before copying each
+const boxMayShow = (o, vx, vy) => mayShow(vx, vy, Math.abs(o.c) * o.hl + Math.abs(o.s) * o.hw, Math.abs(o.s) * o.hl + Math.abs(o.c) * o.hw, o.z0, o.z1);
 // the upright box round a list of boxes: {x, y, hx, hy, z0, z1}
 function boundsOf(boxes) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -35870,6 +35907,7 @@ const mayShowAt = (b, x, y, z = 0) => mayShow(x + b.x, y + b.y, b.hx, b.hy, z + 
 // side. b: {x, y relative to you, c, s heading, hl, hw, z0, z1}. shade(i, t, L) paints the cell from HIT (which face,
 // where on it) and returns true if it drew. Backgrounds get the box's depth too, so fog treats it as solid.
 // (intersect: another shape inside the box. With .inBox set it never pokes out, so rays that miss the box can be left out)
+// (intersect is also told how far off what's in the cell already is: a shape that takes some working out can give up past it)
 function drawBox(b, shade, intersect = rayBox) {
   const homeLight=mode==='room'&&room?.homeBaseLight?room.def.light/room.homeBaseLight:1;
   // A box crossing the camera's near plane otherwise tests every screen cell, even when entirely off to one side.
@@ -35949,7 +35987,7 @@ function drawBox(b, shade, intersect = rayBox) {
         if (t < 0.01 || t >= Z[i] || t > seen) continue;
         HIT.face = face; HIT.u = lu + du * t; HIT.v = lv + dv * t; HIT.w = high0 + rz * t;
         const nu = face === 1 ? 1 : face === 2 ? -1 : 0, nv = face === 3 ? 1 : face === 4 ? -1 : 0; HIT.nx = b.c * nu - b.s * nv; HIT.ny = b.s * nu + b.c * nv; HIT.nz = face === 5 ? 1 : face === 6 ? -1 : 0;
-      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b);
+      } else t = intersect(0, 0, high0, rx, ry, (mid - r - 0.5) / down, b, Z[i]);
       if (t < 0 || t >= Z[i] || t > seen) continue;
       const bg = B[i]; B[i] = BG_UNSET;
       const drew = shade(i, t, (1 - t / seen) * 15 * amb * homeLight);
@@ -41295,10 +41333,17 @@ function hushSirens() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) hushSirens(); });
 
-// ---- fires: a lit campfire crackles and pops, a burning car quicker and louder, heard from where they are
+// ---- fires: a lit campfire crackles and pops, a burning car roars, heard from where they are
+const CAR_FIRE = { gain: .75, range: 26, reference: 1.6 }; let carFireBuf = null; // (car-fire.wav, made for the game: pops till it's in)
 function tickFireSounds(dt) {
   for (const o of FIRES) if (fireLit(o)) firePop(dt, 4 + fireRoar(o) * 6, 0.5, 1, o);
-  for (const c of cars) if (burning(c)) firePop(dt, 16, 1, 2, c);
+  for (const c of cars) {
+    if (carFireBuf === null && (burning(c) || c.dmg >= DMG_BAD)) { carFireBuf = false; clipBuffer('car-fire.wav').then(b => { carFireBuf = b || false; }); }
+    if (!burning(c)) continue;
+    if (!carFireBuf) { firePop(dt, 16, 1, 2, c); continue; }
+    const s = worldSoundProfile(c.x, c.y, terrainHeight(c.x, c.y) + .08, CAR_FIRE.range, CAR_FIRE.reference), catching = clamp(.35 + c.fireT, 0, 1); // (takes hold over its first moments)
+    soundLoop('fire ' + c.id, 'car-fire', CAR_FIRE.gain * s.gain * catching, actx.currentTime, { buf: carFireBuf, rate: .95 + c.id % 5 * .025, cutoff: s.cutoff, pan: s.pan });
+  }
 }
 function firePop(dt, rate, loud, reference, o) {
   if (Math.random() >= dt * rate) return;
@@ -41627,8 +41672,8 @@ function hornRecorded(v, c, f, now) {
 // ---- loops: anything that goes on as long as something's happening. Say every tick how each should sound; one nobody
 // spoke for that tick fades out by itself (tickSoundLoops, the end of audio.js audioTick), and is let go a second later
 const soundLoops = new Map(); let soundLoopTick = 0;
-function soundLoop(key, name, gain, now, { rate = 1, cutoff = 18000, pan = 0, dest = sfxBus } = {}) {
-  const buf = carFile(name); if (!buf) return false;
+function soundLoop(key, name, gain, now, { rate = 1, cutoff = 18000, pan = 0, dest = sfxBus, buf = carFile(name) } = {}) {
+  if (!buf) return false;
   let v = soundLoops.get(key);
   if (!v) {
     if (gain < .0005) return true;
@@ -59905,8 +59950,8 @@ function coveRound(x,y,c,s,hl,hw,z0,z1,r,material='wood',seed=0) {
 }
 // Analytic surfaces of revolution: the profile includes the lip and inside of
 // a vessel, so handles and rims enclose actual space rather than a painted top.
-function coveRayLathe(ox,oy,oz,rx,ry,rz,b) {
-  const x=ox-b.x,y=oy-b.y;let best=Infinity,segment=-1,hitNx=0,hitNy=0,hitNz=0;
+function coveRayLathe(ox,oy,oz,rx,ry,rz,b,limit=Infinity) {
+  const x=ox-b.x,y=oy-b.y;let best=limit,segment=-1,hitNx=0,hitNy=0,hitNz=0;
   for(let k=1;k<b.profile.length;k++) {
     const p=b.profile[k-1],q0=b.profile[k],za=p[0],ra=p[1],zb=q0[0],rb=q0[1],dz=zb-za;
     if(Math.abs(dz)<1e-9) {
@@ -69522,9 +69567,9 @@ function buildPlantingModel(o,near) {
       return true;
     };
     const ray=leaf?rayFoliage:rayBox,local={...box};
-    const shiftedRay=(ox,oy,oz,rx,ry,rz,B)=>{
+    const shiftedRay=(ox,oy,oz,rx,ry,rz,B,limit)=>{
       const height=B.z0-box.z0;local.x=B.x;local.y=B.y;
-      const t=ray(ox,oy,oz-height,rx,ry,rz,local);if(t>=0)HIT.w+=height;return t;
+      const t=ray(ox,oy,oz-height,rx,ry,rz,local,limit);if(t>=0)HIT.w+=height;return t;
     };
     parts.push({role:leaf?'leaves':p.role,box,shade,ray,shiftedRay});
   };

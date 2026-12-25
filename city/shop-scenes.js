@@ -28,7 +28,8 @@ const SHOP_SCENE_FOR = {
   'AUTO REPAIR': 'garage', TIRES: 'garage', WELDING: 'garage', CARS: 'garage', STORAGE: 'storage',
 };
 let sceneOverride = null; // (an open warehouse door with no shop room of its own: its racking, industrial-facades.js)
-const shopSceneFor = sh => SHOP_SCENES[SHOP_SCENE_FOR[sh.word]] || sceneOverride;
+const SHOP_SCENE_NAMES = new Map(Object.entries(SHOP_SCENE_FOR)); // (asked for every cell of a shopfront, and a Map is quicker with a sign's word)
+const shopSceneFor = sh => SHOP_SCENES[SHOP_SCENE_NAMES.get(sh.word)] || sceneOverride;
 const SCENE = { dep: .34, tableQ: .09, table2Q: .19, counterQ: .24, spacing: .13 };
 const SHIRTS = [RED, BLUE, GREEN, WHITE, YEL, MAG, CYAN, GRAY, ORANGE];
 
