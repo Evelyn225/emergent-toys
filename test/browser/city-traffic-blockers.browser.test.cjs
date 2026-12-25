@@ -79,3 +79,48 @@ test('waiting behind you at a red light, it waits: no pulling out round you', as
     assert.ok(r.out > -0.05, `stayed in its lane: ${r.out}`);
   });
 });
+
+// your car in its lane and a wreck beside it across the middle of the road: no way by. `boxed`: parked cars all along the other
+// lane behind it too, so there's no room to turn round either
+const BLOCKED_ROAD = ({ boxed }) => {
+  const { c, bx, by } = __t, sx = -c.hy * 0.8, sy = c.hx * 0.8; // (over in the oncoming lane)
+  const park = (x, y) => { const w = addCar({ type: 'car', x: worldCoord(x), y: worldCoord(y), hx: -c.hx, hy: -c.hy, body: RED }); w.parked = true; w.ex = w.x; w.ey = w.y; return w; };
+  park(bx + sx * 0.45, by + sy * 0.45); // (across the middle of the road, right by yours: no gap between)
+  if (boxed) for (let k = 0.6; k < 3; k += 0.6) park(bx + sx - c.hx * k, by + sy - c.hy * k);
+};
+const TURNS = secs => {
+  const { c, bx, by } = __t, h = [c.hx, c.hy];
+  let touched = 0, backed = false, turned = false;
+  for (let k = 0; k < secs / 0.02; k++) {
+    stepTraffic(0.02, T += 0.02);
+    me.x = me.ex = bx; me.y = me.ey = by; me.v = 0; px = bx; py = by;
+    if (cars.some(o => o !== c && !o.hidden && carContact(c, o, c.ex, c.ey, Math.cos(carYaw(c)), Math.sin(carYaw(c))))) touched++;
+    if (c.v < -0.01) backed = true;
+    if (c.hx === -h[0] && c.hy === -h[1] && !c.uturn) turned = true;
+  }
+  const away = -(rel(c.x - bx) * h[0] + rel(c.y - by) * h[1]);
+  return { touched, backed, turned, away };
+};
+
+test('nowhere to get by: it waits a few seconds, then turns round and goes back the way it came', async () => {
+  await withPage(async page => {
+    await page.evaluate(`(${SETUP})({ blocker: 'car', ahead: 2.2 })`);
+    await page.evaluate(`(${BLOCKED_ROAD})({ boxed: false })`);
+    const r = await page.evaluate(`(${TURNS})(25)`);
+    assert.ok(r.backed, `backed up for room first: ${JSON.stringify(r)}`);
+    assert.ok(r.turned, `turned round: ${JSON.stringify(r)}`);
+    assert.ok(r.away > 1.5, `and drove off back the way it came: ${r.away}`);
+    assert.equal(r.touched, 0, 'without touching anything');
+  });
+});
+
+test('boxed in with no room to turn round either: it stays put, touching nothing', async () => {
+  await withPage(async page => {
+    await page.evaluate(`(${SETUP})({ blocker: 'car', ahead: 2.2 })`);
+    await page.evaluate(`(${BLOCKED_ROAD})({ boxed: true })`);
+    const r = await page.evaluate(`(${TURNS})(15)`);
+    assert.equal(r.turned, false);
+    assert.equal(r.backed, false, 'no backing up for nothing');
+    assert.equal(r.touched, 0);
+  });
+});

@@ -7291,6 +7291,51 @@ function yieldsToYou(c) {
   if (dot < 0) return v > 0.6 && al < YIELD.front;
   return v - c.v > YIELD.fast && v > 1.2 && al < YIELD.back && hash(c.id, 7, 2101) < YIELD.nerve || !!me.horn && al < YIELD.horn;
 }
+// turning round when there's no way by (a lane blocked right across): how long it waits first (s), the circle it
+// turns on (cells), how fast it goes round and backs up, the clear road it wants ahead to swing round in, and how far
+// it will back up at most
+const UTURN = { wait: 4, r: 0.4, speed: 0.35, back: 0.3, room: 0.75, backMax: 1 };
+// the half circle from its lane over into the oncoming one, now heading back: where it is at angle th, and which way
+// it points
+function uturnPose(u, th) {
+  const R = u.r, ux = -u.hy, uy = u.hx, cx = u.x + ux * R, cy = u.y + uy * R; // (u: toward the oncoming lane)
+  return [worldCoord(cx - ux * R * Math.cos(th) + u.hx * R * Math.sin(th)), worldCoord(cy - uy * R * Math.cos(th) + u.hy * R * Math.sin(th)),
+    ux * Math.sin(th) + u.hx * Math.cos(th), uy * Math.sin(th) + u.hy * Math.cos(th)];
+}
+// starting from wherever it is across its lane (pulled partway out round something, say), the half circle that ends on
+// the oncoming lane's line
+const uturnFrom = c => ({ x: c.x + c.hy * c.off, y: c.y - c.hx * c.off, hx: c.hx, hy: c.hy, r: Math.max(UTURN.r * 0.6, UTURN.r + c.off / 2), lx: c.x - c.hy * 0.8, ly: c.y + c.hx * 0.8, th: 0 });
+// room to turn round here: not in or by a junction, nothing in the way all round the half circle, nothing coming
+function uturnClear(c, line) {
+  const along = c.hx ? c.x : c.y, m = mod(along, 8);
+  if (line < 1 || (c.hx + c.hy > 0 ? m - 2 : 8 - m) < 1) return false; // (a junction just ahead, or just behind)
+  const u = uturnFrom(c);
+  for (let th = 0; th <= Math.PI + 1e-6; th += Math.PI / 8) {
+    const [x, y, hx, hy] = uturnPose(u, th);
+    if (ROAD[idx(Math.floor(x), Math.floor(y))] === 3 || isWater(x, y) || !carBodyClear(x, y, hx, hy)) return false;
+    if (cars.some(o => o !== c && !o.hidden && near(o.ex, o.ey, x, y) < 1 && carContact(c, o, x, y, hx, hy))) return false;
+  }
+  return !cars.some(o => o !== c && !o.parked && o.v > 0.05 && o.hx === -c.hx && o.hy === -c.hy && (([qx, qy]) => {
+    const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx;
+    return side < -0.4 && side > -1.3 && al > -0.8 && al < 3.5;
+  })(queuePoint(o)));
+}
+function stepUturn(c, dt) {
+  const u = c.uturn, th = Math.min(Math.PI, u.th + UTURN.speed / u.r * dt), [x, y, hx, hy] = uturnPose(u, th);
+  if (c.near.some(o => o !== c && !o.hidden && carContact(c, o, x, y, hx, hy))) { c.v = 0; c.brake = true; return; } // (somebody's come into it: wait)
+  u.th = th; c.v = UTURN.speed; c.brake = false; c.ex = x; c.ey = y; c.laneYaw = Math.atan2(hy, hx); c.turnCurv = -1 / u.r;
+  c.sigSide = -1; c.sigUntil = T + SIGNAL_HOLD;
+  if (th >= Math.PI) { c.x = worldCoord(u.lx); c.y = worldCoord(u.ly); c.hx = -u.hx; c.hy = -u.hy; c.off = 0; c.uturn = null; c.turned = null; c.pass = null; plan(c); laneSpot(c); }
+}
+// backing up along its lane, if nothing's behind and it isn't backing into a junction
+function stepBacking(c, dt) {
+  const d = Math.min(UTURN.back * dt, c.backing), [chl] = carFootprint(c), nx = worldCoord(c.x - c.hx * d), ny = worldCoord(c.y - c.hy * d);
+  const rx = nx - c.hx * (chl + 0.05), ry = ny - c.hy * (chl + 0.05);
+  const behind = c.near.some(o => o !== c && !o.hidden && carContact(c, o, worldCoord(nx + c.hy * c.off), worldCoord(ny - c.hx * c.off)));
+  if (behind || ROAD[idx(Math.floor(rx), Math.floor(ry))] === 3) { c.backing = 0; c.v = 0; return; }
+  c.x = nx; c.y = ny; c.left += d; c.backing -= d; c.v = c.backing > 0 ? -UTURN.back : 0; laneSpot(c);
+  if (c.backing <= 0) c.stuckT = UTURN.wait; // (backed up: turn round now, if it can)
+}
 // getting round things in the lane: how long one's sat still before it counts (s), how near a junction it must be
 // before it's a queue instead (cells past it), how far out a car is before it's over the middle of the road, and the
 // extra room left behind you so there's space to pull out round you
@@ -7357,6 +7402,8 @@ function stepTraffic(dt, t, everywhere = false) {
       }
       c.x = l.x; c.y = l.y; c.ex = c.x; c.ey = c.y; c.hx = l.hx; c.hy = l.hy; c.merging = null; c.travelA = null; plan(c);
     }
+    if (c.uturn) { stepUturn(c, dt); continue; }
+    if (c.backing > 0) { stepBacking(c, dt); continue; }
     let room_ = Infinity;
     // both stopped, each waiting on the other: lower id goes
     const ring = c.v < 0.05 && !!c.blk && trafficRing(c), stuck = o => c.blk === o && (ring || o.blk === c && c.v < 0.05 && o.v < 0.05 && c.id < o.id);
@@ -7416,7 +7463,7 @@ function stepTraffic(dt, t, everywhere = false) {
     // Likewise round anything else sat in the lane going nowhere: a car knocked loose, yours (or another player's)
     // stopped a couple of seconds, you on foot standing in the road. Not yours sat at a red light (that's a queue), and
     // not out into the oncoming lane while something's coming.
-    let passOff = 0, passWait = Infinity;
+    let passOff = 0, passWait = Infinity, gapAhead = Infinity;
     if (!taxi && !code(c)) {
       const [chl, chw] = carFootprint(c);
       let nearest = Infinity, nearLen = 0;
@@ -7429,7 +7476,7 @@ function stepTraffic(dt, t, everywhere = false) {
         const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + o.pad;
         if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
         if (o.car && line < al + length + BLOCKED.junction && light(nx, ny, vert, t) !== 'G') continue; // (sat at the lights: a queue)
-        nearest = al; nearLen = length;
+        nearest = al; nearLen = length; gapAhead = al - length - chl;
         const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
         passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
         if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
@@ -7446,6 +7493,20 @@ function stepTraffic(dt, t, everywhere = false) {
     }
     const passing = passOff !== 0;
     c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
+    // sat behind it a few seconds and still no way by (something else in the way too, a lane blocked right across,
+    // the other side never clear): turn round and go back the way it came, backing up first if it's too close to swing
+    // round. Can't do either: it waits
+    const atLight = line < 1.5 && light(nx, ny, vert, t) !== 'G';
+    c.stuckT = gapAhead < Infinity && c.v < 0.05 && !atLight ? (c.stuckT || 0) + dt : 0;
+    if (c.stuckT > UTURN.wait) {
+      c.stuckT = 0;
+      if (gapAhead >= UTURN.room) { if (uturnClear(c, line)) { c.uturn = uturnFrom(c); continue; } }
+      else { // (only if it could turn round from there: no backing and forth for nothing)
+        const back = Math.min(UTURN.backMax, UTURN.room - gapAhead + 0.04), [x0, y0] = [c.x, c.y];
+        c.x = worldCoord(x0 - c.hx * back); c.y = worldCoord(y0 - c.hy * back); const could = uturnClear(c, line + back); c.x = x0; c.y = y0;
+        if (could) c.backing = back;
+      }
+    }
     if (passWait < Infinity) room_ = Math.min(room_, Math.max(0, passWait));
     // a cab you've paid to step on it: out into the oncoming lane round anything slower in front, if nothing's coming
     // and there's no junction to get through first; back in once past
