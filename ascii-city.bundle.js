@@ -7266,9 +7266,10 @@ function trafficRing(c) {
   return false;
 }
 // somebody's sat just the other side of the junction at (nx, ny), where c is going: it waits at the line, not in the middle
+// (not a parked car or a wreck: that never moves off, and traffic goes round it)
 function junctionFull(c, nx, ny) {
   const [hx, hy] = c.nh, x = nx + 1 + hx * 1.4 + hy * 0.4, y = ny + 1 + hy * 1.4 - hx * 0.4; // (its lane, on the way out)
-  for (const o of nearby(carGrid, x, y, junctionCars)) if (o !== c && o.v < 0.1 && Math.abs(rel(o.ex - x)) < 0.5 && Math.abs(rel(o.ey - y)) < 0.5) return true;
+  for (const o of nearby(carGrid, x, y, junctionCars)) if (o !== c && !o.parked && o.v < 0.1 && Math.abs(rel(o.ex - x)) < 0.5 && Math.abs(rel(o.ey - y)) < 0.5) return true;
   return false;
 }
 const junctionCars = [];
@@ -7369,11 +7370,10 @@ function stepTraffic(dt, t, everywhere = false) {
     // lane it's waiting on. Once on the arc, it stops where it is)
     const turnR = (c.nh[0] !== c.hx || c.nh[1] !== c.hy) && Math.sign(c.hx * c.nh[1] - c.hy * c.nh[0]) > 0 ? TURN_R.right : TURN_R.left;
     const holdTurn = () => c.left < turnR ? 0 : c.left - turnR - 0.02;
-    // (and short of the junction, it waits at the line, not just over it; once round the arc it's committed, and only
-    // the queue in the new lane holds it)
-    if (!c.pursuit && c.left >= turnR && c.left < turnR + 0.6 && (c.nh[0] !== c.hx || c.nh[1] !== c.hy)) {
+    // (and short of the junction, it waits at the line, not just over it)
+    if (!c.pursuit && c.left < turnR + 0.6 && (c.nh[0] !== c.hx || c.nh[1] !== c.hy)) {
       const lx = c.x + c.hx * c.left + c.nh[0] * 0.3, ly = c.y + c.hy * c.left + c.nh[1] * 0.3;
-      if (c.near.some(o => o !== c && (([ox, oy]) => Math.hypot(rel(ox - lx), rel(oy - ly)))(queuePoint(o)) < 0.45)) room_ = Math.min(room_, line > 0.05 ? line - 0.25 : holdTurn());
+      if (c.near.some(o => o !== c && (([ox, oy]) => Math.hypot(rel(ox - lx), rel(oy - ly)))(queuePoint(o)) < 0.45)) room_ = Math.min(room_, line > 0.05 && line < c.left && !code(c) ? line - 0.25 : holdTurn());
     }
     // left turn: yield to oncoming traffic that's moving and near
     if (!c.pursuit && c.left < 2 && c.nh[0] === -c.hy && c.nh[1] === c.hx &&
