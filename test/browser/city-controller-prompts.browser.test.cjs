@@ -23,7 +23,7 @@ test('the prompt is in buttons while a controller is in use, and keys again as s
     const same = (s, want) => padPrompt(s) === want || [s, padPrompt(s), want]; mode = 'walk'; room = null;
     out.lines = [same('E: talk   J: work a shift ($12)', `${M(2)} talk   ${M(3)} work a shift ($12)`), same('Q (hold): spray | R: color (red) | Shift: fat cap', `${M(7)} (hold) spray | ${M(3)} color (red) | ${M(10)} fat cap`),
       same('"Mind the gap."', '"Mind the gap."'), same('Next stop: East Side', 'Next stop: East Side'), same('SPACE: pull the cord', `${M(0)} pull the cord`)];
-    mode = 'drive'; out.drive = [padPrompt('W/S gas & brake | A/D steer | V: camera | B: radio (hold: stations) | H: lights | E: get out (when slow)'), `${M(7)} gas   ${M(6)} brake | Left stick steer | ${M(11)} camera | ${M(13)} radio (hold: stations) | ${M(4)} lights | ${M(2)} get out (when slow)`];
+    mode = 'drive'; out.drive = [padPrompt('W/S gas & brake | A/D steer | V: camera | B: radio (hold: stations) | H: lights | E: get out'), `${M(7)} gas   ${M(6)} brake | Left stick steer | ${M(11)} camera | ${M(13)} radio (hold: stations) | ${M(4)} lights | ${M(2)} get out`];
     mode = 'walk'; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); out.after = [CONTROLLER.active, padPrompt('E: talk')];
     return out;
   });
