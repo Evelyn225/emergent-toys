@@ -90,3 +90,23 @@ test('the exact middle of a skate pool is flat ground, not NaN (which hung the g
  const p=await open(BASE);
  assert.deepEqual(await p.evaluate(()=>SK_TRANSITIONS.filter(o=>o.pool).map(o=>skatePoolSample(o,o.x,o.y).n)).then(all=>all.length>0&&all.every(n=>n.every(Number.isFinite)&&n[2]===1)),true);
 }));
+
+test('another player\'s police: they see what you do, you can shoot them, and you\'re wanted for it',()=>pair(async(A,B)=>{
+ for(const p of [A,B])await p.evaluate(()=>{window.steady=stepCrime;stepCrime=()=>{};people.length=0;cars.length=0;footCops.length=0;const at=citySourcePoint(41,73);[px,py]=at;a=0;pitch=0;});
+ await A.evaluate(()=>{px=worldCoord(px+.8);footCops.push({x:worldCoord(px-.4),y:py,chase:true,extra:true,id:7,ph:0});wanted.stars=2;wanted.crime='test';netSendTick(netNow());});
+ await until(B,()=>netCopFigures().length===1);
+ const r=await B.evaluate(()=>{
+  const sees=copSees(px,py),c=netCopFigures()[0];render(0);clearInventory();carryItem({id:'revolver',uses:6});held=0;gun.cool=gun.reload=0;
+  const shot=fireGun(px,py,c.z+.1,Math.atan2(rel(c.y-py),rel(c.x-px)),0);render(0);
+  return {sees,what:shot.what,stars:wanted.stars,left:netCopFigures().length,down:net.copsDown.size};
+ });
+ assert.ok(r.stars>=4,JSON.stringify(r));delete r.stars;assert.deepEqual(r,{sees:true,what:'cop',left:0,down:1});
+ await until(A,()=>footCops[0].dead===true);
+ assert.equal(await A.evaluate(()=>wanted.stars),2,'the one they were after isn\'t blamed for it');
+ // indoors: the officer in the room with both of you
+ await A.evaluate(()=>{enterRoom('cafe',{word:'CAFE',ret:[px,py,0]},[3,4,0]);roomCops.push({x:4.5,y:4,fig:true,h:1.8});netSendTick(netNow());});
+ const place=await A.evaluate(()=>room.ret);await B.evaluate(ret=>{enterRoom('cafe',{word:'CAFE',ret},[3,4,0]);room.props.length=0;},place);
+ await until(B,()=>netCopFigures().length===1);
+ assert.equal(await B.evaluate(()=>{gun.cool=gun.reload=0;const c=netCopFigures()[0];return fireGun(px,py,1,Math.atan2(c.y-py,c.x-px),0,true).what;}),'cop');
+ await until(A,()=>roomCops[0].dead===true);
+}));

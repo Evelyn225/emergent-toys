@@ -353,7 +353,8 @@ for (let n = 0; n < PATROLS; n++) {
 // returns 'cop' (wanted now), 'reported' (somebody will call it in), or '' (nobody saw)
 // can any cop, in a car or on foot, see (x, y)?
 const copSees = (x, y) => cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y))
-  || footCops.some(c => !c.dead && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)); // (not one lying shot: gun.js)
+  || footCops.some(c => !c.dead && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)) // (not one lying shot: gun.js)
+  || mode !== 'room' && typeof netCopFigures === 'function' && netCopFigures().some(({ x: cx, y: cy }) => near(cx, cy, x, y) < copSight() && lineOfSight(cx, cy, x, y)); // (another player's: net-core.js)
 function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   const copSees_ = copSees(x, y);
   if (copSees_) { addWanted(kind, x, y, true); return 'cop'; }

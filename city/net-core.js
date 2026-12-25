@@ -199,6 +199,20 @@ function netShotTargets(x, y) {
   }
   return out;
 }
+// the police after other players, where you see them: on foot outside, on the roofs, or in the room you're in. A bullet
+// can hit them and they can see what you do; whoever they're after has the real one (netCopShot, net.js)
+function netCopFigures() {
+  if (!net.on || !NET_FEATURES.police) return [];
+  const out = [], rk = netRoomKey(), inside = mode === 'room';
+  for (const p of net.peers.values()) {
+    const s = p.hello && !p.mismatch && !p.stale && netViewOf(p);
+    for (const c of s && s.cops || []) {
+      if (c.k === 'car' || (c.rk || (c.k === 'room' ? s.rk : 'out')) !== rk || net.copsDown?.has(p.id + ':' + c.k + c.id)) continue;
+      out.push({ who: { netCop: c.id, copKind: c.k, copOf: p.id }, x: c.x, y: c.y, z: inside ? 0 : c.k === 'roof' ? c.z : walkGround(c.x, c.y), h: inside ? 1.8 : 0.185 });
+    }
+  }
+  return out;
+}
 const NET_SHOT_HURT = [22, 36];
 // another player your lure's passing through (fishing.js's lureHits): on foot in the street, the lure at their body
 function netHookTarget(f) {

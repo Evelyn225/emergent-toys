@@ -13878,7 +13878,8 @@ for (let n = 0; n < PATROLS; n++) {
 // returns 'cop' (wanted now), 'reported' (somebody will call it in), or '' (nobody saw)
 // can any cop, in a car or on foot, see (x, y)?
 const copSees = (x, y) => cars.some(c => c.patrol && !playerCar(c) && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y))
-  || footCops.some(c => !c.dead && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)); // (not one lying shot: gun.js)
+  || footCops.some(c => !c.dead && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)) // (not one lying shot: gun.js)
+  || mode !== 'room' && typeof netCopFigures === 'function' && netCopFigures().some(({ x: cx, y: cy }) => near(cx, cy, x, y) < copSight() && lineOfSight(cx, cy, x, y)); // (another player's: net-core.js)
 function crime(kind, x = crimePos()[0], y = crimePos()[1]) {
   const copSees_ = copSees(x, y);
   if (copSees_) { addWanted(kind, x, y, true); return 'cop'; }
@@ -17263,6 +17264,7 @@ function traceShot(x, y, z, hx, hy, slope) {
   for(const c of roofCops)if(!c.dead)figure(c,'cop',{x:c.x,y:c.y,z:policeRoofHeight(c.x,c.y),h:.18});
   if(typeof gunSceneFigures==='function')for(const target of gunSceneFigures())figure(target.who,'person',target);
   for (const target of netShotTargets(x, y)) figure(target.who, 'player', target); // (other players, in multiplayer: net-core.js)
+  if (NET_FEATURES.guns) for (const target of netCopFigures()) if (near(target.x, target.y, x, y) < SHOT_RANGE) figure(target.who, 'cop', target); // (the police after them)
   for (const c of cars) { // a car: where the line goes into its box, if that's below its roof
     if (c.player || near(c.x, c.y, x, y) > SHOT_RANGE + 0.4) continue;
     const [hl, hw, h] = CAR_HIT[c.kind] || CAR_DEFAULT, ox = rel(x - c.x), oy = rel(y - c.y);
@@ -17292,7 +17294,7 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
     const hx=Math.cos(yaw),hy=Math.sin(yaw),hit=typeof traceRoomShot==='function'?traceRoomShot(x,y,z,hx,hy,slope):{d:3,x:x+hx*3,y:y+hy*3,z:z+slope*3,what:'wall'};
     if(hit.who&&hit.who.netPeer)hit.what='player'; // (another player in here with you: it's theirs to be hurt, net.js)
     const [rx,ry]=crimePos();
-    if(hit.what==='person'||hit.what==='cop')killRoomFigure(hit.who,hx,hy);
+    if((hit.what==='person'||hit.what==='cop')&&!hit.who.copOf)killRoomFigure(hit.who,hx,hy);
     if(hit.what==='cop')addWanted('copkill',rx,ry,true);
     const witnesses=typeof panicInRoom==='function'?panicInRoom(hit.what==='person'?'murder':'gunfire'):typeof room!=='undefined'&&room?.props.some(p=>p.fig&&!p.fig.build&&!p.still&&!p.dead&&!p.hidden);
     if(witnesses){if(typeof panicInRoom!=='function')reports.push({t:T+reportDelay(),x:rx,y:ry,kind:hit.what==='person'?'murder':'gunfire'});}
@@ -17302,7 +17304,8 @@ function fireGun(x, y, z, yaw, slope, indoors = false) {
   const hx = Math.cos(yaw), hy = Math.sin(yaw), hit = traceShot(x, y, z, hx, hy, slope);
   const shot = { x0: x, y0: y, z0: z, ...hit, t: T };
   gun.shots.push(shot);
-  if (hit.what === 'person' || hit.what === 'cop') {
+  if (hit.what === 'cop' && hit.who.copOf) addWanted('copkill', x, y, true); // (another player's: theirs to put down, net.js; you're wanted for it all the same)
+  else if (hit.what === 'person' || hit.what === 'cop') {
     if (!hit.who.dead) {
       killFigure(hit.who, hx, hy, hit.what === 'cop',hit.anchor);
       if (gunCrime(hit.what === 'cop' ? 'copkill' : 'murder', x, y) === '') gunCrime('gunfire', x, y); // (nobody saw it: they heard it)
@@ -18961,6 +18964,20 @@ function netShotTargets(x, y) {
     if (!p.hello || p.mismatch || p.stale || !s || s.rk !== 'out' || s.veh || !netCanTouch(s) || !NET_SHOOTABLE.has(s.mode)) continue;
     if (Math.hypot(rel(s.x - x), rel(s.y - y)) > SHOT_RANGE) continue;
     out.push({ who: p, x: s.x, y: s.y, z: s.z, h: 0.175 });
+  }
+  return out;
+}
+// the police after other players, where you see them: on foot outside, on the roofs, or in the room you're in. A bullet
+// can hit them and they can see what you do; whoever they're after has the real one (netCopShot, net.js)
+function netCopFigures() {
+  if (!net.on || !NET_FEATURES.police) return [];
+  const out = [], rk = netRoomKey(), inside = mode === 'room';
+  for (const p of net.peers.values()) {
+    const s = p.hello && !p.mismatch && !p.stale && netViewOf(p);
+    for (const c of s && s.cops || []) {
+      if (c.k === 'car' || (c.rk || (c.k === 'room' ? s.rk : 'out')) !== rk || net.copsDown?.has(p.id + ':' + c.k + c.id)) continue;
+      out.push({ who: { netCop: c.id, copKind: c.k, copOf: p.id }, x: c.x, y: c.y, z: inside ? 0 : c.k === 'roof' ? c.z : walkGround(c.x, c.y), h: inside ? 1.8 : 0.185 });
+    }
   }
   return out;
 }
@@ -49671,7 +49688,7 @@ function traceRoomShot(x,y,z,hx,hy,slope) {
   }
   let who=null;
   for(const p of [...room.props,...roomCops,...(typeof netRoomShotTargets==='function'?netRoomShotTargets():[])]){ // (and other players in here: net.js)
-    const cop=roomCops.includes(p);
+    const cop=roomCops.includes(p)||!!p.copOf;
     if((!cop&&(!p.fig||p.fig.build||p.still||p.cutout))||p.dead||p.hidden)continue;
     const h=p.h||1.8,ox=p.x-x,oy=p.y-y,d=ox*hx+oy*hy,across=Math.abs(oy*hx-ox*hy),zz=z+slope*d-(p.z||0);
     const seated=typeof p.pose==='string'&&p.pose.startsWith('sit'),height=seated?Math.min(h,(p.seatZ??.45)+1.15):h;
@@ -72332,7 +72349,32 @@ function netCarMessage(type, data, from, p, now) {
 function netShotFired(shot, indoors) {
   if (!net.on || !NET_FEATURES.guns) return;
   const target = shot.what === 'player' && shot.who ? (shot.who.netPeer || shot.who.id) : '';
-  net.tx.send('shot', { x0: shot.x0, y0: shot.y0, z0: shot.z0, x: shot.x, y: shot.y, z: shot.z, what: shot.what, target, rk: netRoomKey(), indoors: !!indoors });
+  const cop = shot.what === 'cop' && shot.who?.copOf ? { of: shot.who.copOf, k: shot.who.copKind, id: shot.who.netCop } : null;
+  if (cop) netCopDown(cop, shot.x, shot.y, Math.atan2(shot.y0 - shot.y, shot.x0 - shot.x));
+  net.tx.send('shot', { ...(cop ? { cop } : {}), x0: shot.x0, y0: shot.y0, z0: shot.z0, x: shot.x, y: shot.y, z: shot.z, what: shot.what, target, rk: netRoomKey(), indoors: !!indoors });
+}
+// another player's officer, shot: whoever they were after puts the real one down, and everyone sees them lie there
+function netCopDown(c, x, y, a_) {
+  const rk = netRoomKey();
+  (net.copsDown ||= new Map()).set(c.of + ':' + c.k + c.id, { x, y, a: a_, rk, seed: (hash(c.id, c.k.length, 6113) * 1e9) | 0, until: netNow() + 12 });
+}
+function netCopShot(d) {
+  const c = d.cop, own = { foot: footCops, roof: roofCops, room: roomCops }[c.k], o = own && own.find(o => o.netCopId === c.id && !o.dead);
+  if (!o || !['x0', 'y0', 'x', 'y'].every(k => netNum(d[k]))) return;
+  const off = c.k === 'room' ? Math.hypot(o.x - d.x, o.y - d.y) : Math.hypot(rel(o.x - d.x), rel(o.y - d.y));
+  if (off > (c.k === 'room' ? 5 : 0.6)) return; // (nowhere near them)
+  const dx = c.k === 'room' ? d.x - d.x0 : rel(d.x - d.x0), dy = c.k === 'room' ? d.y - d.y0 : rel(d.y - d.y0), n = Math.hypot(dx, dy) || 1;
+  if (c.k === 'room') { if (mode === 'room') killRoomFigure(o, dx / n, dy / n); else o.dead = true; }
+  else killFigure(o, dx / n, dy / n, true, c.k === 'roof' ? { x: o.x, y: o.y, z: policeRoofHeight(o.x, o.y) } : null);
+}
+function netDrawCopsDown() {
+  const now = netNow(), inRoom = mode === 'room';
+  for (const [key, c] of net.copsDown || []) {
+    if (c.until < now) { net.copsDown.delete(key); continue; }
+    if (c.rk !== netRoomKey()) continue;
+    const vx = inRoom ? c.x - px : rel(c.x - px), vy = inRoom ? c.y - py : rel(c.y - py);
+    if (inRoom || Math.hypot(vx, vy) < vis) drawFigure(vx, vy, inRoom ? 0 : outdoorGroundHeight(c.x, c.y), inRoom ? 1.8 : 0.18, Math.cos(c.a), Math.sin(c.a), copLook(c), 'dead', { light: inRoom ? 9 : 7 });
+  }
 }
 function netRoomShotTargets() { // (gun-ui.js's traceRoomShot: who's in this room with you, as something to hit)
   if (!net.on || !NET_FEATURES.guns || mode !== 'room') return [];
@@ -72341,6 +72383,7 @@ function netRoomShotTargets() { // (gun-ui.js's traceRoomShot: who's in this roo
     const s = netViewOf(p);
     if (p.hello && !p.mismatch && !p.stale && s && !s.away && s.rk === rk && s.mode === 'room') out.push({ x: s.x, y: s.y, z: s.z, h: 1.8, fig: true, netPeer: p.id, name: p.name });
   }
+  for (const c of netCopFigures()) out.push({ ...c.who, x: c.x, y: c.y, z: c.z, h: c.h, fig: true });
   return out;
 }
 function netGunMessage(type, data, from, p, now) {
@@ -72348,7 +72391,11 @@ function netGunMessage(type, data, from, p, now) {
   if (!NET_FEATURES.guns || !data) return true;
   if (type === 'shot') {
     if (!netAllow(p.shotBucket ||= {}, now, FIRE_GAP * 0.8, 3)) return true;
-    const ok = ['x0', 'y0', 'z0', 'x', 'y', 'z'].every(k => netNum(data[k]));
+    const ok = ['x0', 'y0', 'z0', 'x', 'y', 'z'].every(k => netNum(data[k])), cop = data.cop;
+    if (ok && cop && typeof cop.of === 'string' && ['foot', 'roof', 'room'].includes(cop.k) && Number.isInteger(cop.id)) {
+      if (cop.of === net.selfId) netCopShot(data);
+      else if (net.peers.has(cop.of) && data.rk === netRoomKey()) netCopDown(cop, data.x, data.y, Math.atan2(data.y0 - data.y, data.x0 - data.x));
+    }
     if (!ok || data.rk !== netRoomKey()) return true; // (somewhere else: out of earshot, as far as this goes)
     const inside = mode === 'room';
     if(inside)panicInRoom('gunfire',false);else panicAt(data.x0,data.y0);
@@ -72879,6 +72926,7 @@ function drawPeers() {
   if (!net.on || !net.peers.size) return;
   netDrawBalls(); netDrawDrops();
   const now = netNow(), inRoom = mode === 'room';
+  netDrawCopsDown();
   for (const p of net.peers.values()) {
     const f = p.fallen; // (shot down a moment ago: lying where they fell, till the ambulance has them)
     if (f && f.until > now && f.rk === netRoomKey() && p.hello) {
@@ -72961,7 +73009,7 @@ function netDrawCops(p, s, inRoom) {
   const objs = p.copObjs ||= {},live=new Set(s.cops.map(c=>c.k+c.id));
   for(const id of Object.keys(objs))if(!live.has(id))delete objs[id];
   for (const c of s.cops) {
-    if (c.k === 'car' || (c.rk || (c.k==='room'?s.rk:'out')) !== netRoomKey()) continue;
+    if (c.k === 'car' || (c.rk || (c.k==='room'?s.rk:'out')) !== netRoomKey() || net.copsDown?.has(p.id + ':' + c.k + c.id)) continue;
     const o = objs[c.k + c.id] ||= { seed: (hash(c.id, c.k.length, 6113) * 1e9) | 0 };
     const vx = inRoom ? c.x - px : rel(c.x - px), vy = inRoom ? c.y - py : rel(c.y - py);
     if (!inRoom && Math.hypot(vx, vy) > vis) continue;
