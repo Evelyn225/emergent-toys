@@ -126,14 +126,23 @@
         .slider {
             display: grid;
             grid-template-columns: 1fr auto;
-            padding: 4px 4px 6px;
-            margin-bottom: 6px;
-            border-bottom: 2px solid #37324f;
+            align-items: center;
+            padding: 4px 4px 0;
+        }
+
+        .slider .type { padding: 0; }
+        .slider .type:hover { background: none; }
+        .slider input:disabled { opacity: 0.4; cursor: default; }
+
+        #types {
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 2px solid #37324f;
         }
 
         .slider output { color: #ffd95e; }
 
-        .slider input {
+        .slider input[type="range"] {
             appearance: none;
             -webkit-appearance: none;
             grid-column: 1 / -1;
@@ -212,6 +221,10 @@
                 <span>Frequency</span><output id="freq-value">1x</output>
                 <input id="freq" type="range" min="0" max="4" step="0.25" value="1">
             </label>
+            <div class="slider">
+                <label class="type"><input id="sfx" type="checkbox" checked>SFX</label><output id="sound-value">50%</output>
+                <input id="sound" type="range" min="5" max="100" step="5" value="50" aria-label="SFX volume">
+            </div>
             <div id="types"></div>
         </div>
     </div>
@@ -414,13 +427,16 @@
         // Each type owns a different kind of movement, not just a different outline.
         // bare: no burst flash or smoke. ground: no rocket. from: rocket's end point, in radii
         // below centre. reach: half width/height in radii, to keep big ones on screen.
+        // cue: sounds as [age, voice, level, seconds]. The default is one boom at the burst.
         const TYPES = {
             normal: { name: 'Normal', life: 2.7,
                 make(s) { s.in = ball(s, 46, s.r * 0.72); s.out = ball(s, 88, s.r * 1.3); },
                 draw(s, a) { drawStars(s.out, a, s.B, 0.62); drawStars(s.in, a, s.A, 0.55); } },
 
             // Three separate breaks, one after another.
-            triple: { name: 'Triple', life: 3.3, bare: true,
+            triple: { name: 'Triple', life: 3.3,
+                cue: [[0, 'boom', 0.6], [0.38, 'boom', 0.6], [0.76, 'boom', 0.6]],
+                bare: true,
                 make(s) {
                     const d = s.r * 0.62, colours = pick([['red', 'silver', 'blue'], ['gold', 'pink', 'violet'], ['teal', 'gold', 'red']]);
                     s.breaks = [[-d, d * 0.35, 0], [d, d * 0.1, 0.38], [0, -d * 0.75, 0.76]].map(([x, y, at], i) => {
@@ -439,6 +455,7 @@
 
             // Every star breaks into four, and each of those into four again.
             crossette: { name: 'Crossette', life: 2.9,
+                cue: [[0, 'boom', 0.7], [0.62, 'pop', 1], [1.24, 'crackle', 0.8, 1.2]],
                 make(s) {
                     const split = (x, y, a0, n, v, gen) => Array.from({ length: n }, (_, i) => {
                         const a = a0 + i * TAU / n, q = { x, y, vx: cos(a) * v, vy: sin(a) * v, k: 3, g: 6, id: floor(rnd(0, 1e6)), gen, at: gen * 0.62 };
@@ -460,7 +477,9 @@
                 } },
 
             // Slow, heavy gold that hangs in long falling curtains.
-            willow: { name: 'Willow', life: 5, pal: [['gold', 'ember']],
+            willow: { name: 'Willow', life: 5,
+                cue: [[0, 'boom', 0.9], [0.6, 'crackle', 0.6, 3.6]],
+                pal: [['gold', 'ember']],
                 make(s) { s.stars = ball(s, 58, s.r * 0.95, { k: 1.7, g: 0.62, life: 4.7 }); },
                 draw(s, a) {
                     for (const q of s.stars) {
@@ -505,7 +524,9 @@
                 } },
 
             // No burst: one burning ball crosses the whole sky.
-            comet: { name: 'Comet', life: 4.7, bare: true, ground: true, pal: [['blue', 'teal'], ['ember', 'gold'], ['violet', 'pink'], ['teal', 'green']],
+            comet: { name: 'Comet', life: 4.7,
+                cue: [[0, 'rush', 0.8, 4]],
+                bare: true, ground: true, pal: [['blue', 'teal'], ['ember', 'gold'], ['violet', 'pink'], ['teal', 'green']],
                 make(s) {
                     const dir = s.x < W / 2 ? 1 : -1;
                     s.path = a => { X = W / 2 + dir * (a / 3.4 - 0.5) * (W + 60); Y = s.y + ((X - s.x) / W) ** 2 * (H - s.y) * 1.6; };
@@ -530,7 +551,9 @@
                 } },
 
             // Ground jets, swaying, with one tall surge to finish.
-            fountain: { name: 'Fountain', life: 6.3, bare: true, ground: true, pal: [['gold', 'ember'], ['silver', 'blue'], ['pink', 'violet'], ['green', 'teal']],
+            fountain: { name: 'Fountain', life: 6.3,
+                cue: [[0, 'fizz', 1, 4.8]],
+                bare: true, ground: true, pal: [['gold', 'ember'], ['silver', 'blue'], ['pink', 'violet'], ['green', 'teal']],
                 draw(s, a) {
                     const g = U * 1.15, tall = max(U * 0.25, (H - s.y) * 0.95);
                     for (const j of [-1, 0, 1]) {
@@ -552,7 +575,9 @@
                 } },
 
             // Hard-edged outline that snaps into place, holds, then shatters.
-            star: { name: 'Star', life: 3.4, pal: [['blue', 'silver'], ['gold', 'red'], ['pink', 'gold'], ['teal', 'violet']],
+            star: { name: 'Star', life: 3.4,
+                cue: [[0, 'boom', 0.8], [1.9, 'crackle', 0.7, 1.2]],
+                pal: [['blue', 'silver'], ['gold', 'red'], ['pink', 'gold'], ['teal', 'violet']],
                 make(s) {
                     s.pts = [];
                     const turn = rnd(-0.15, 0.15), corner = i => { const a = -PI / 2 + turn + i * PI / 5, r = i % 2 ? 0.42 : 1.05; return [cos(a) * r, sin(a) * r]; };
@@ -573,7 +598,9 @@
                 } },
 
             // Beats twice like the real thing, then melts from the bottom.
-            heart: { name: 'Heart', life: 4.3, pal: [['red', 'pink'], ['pink', 'red']],
+            heart: { name: 'Heart', life: 4.3,
+                cue: [[0, 'boom', 0.6], [0.75, 'beat', 1], [1.02, 'beat', 0.7], [1.75, 'beat', 1], [2.02, 'beat', 0.7]],
+                pal: [['red', 'pink'], ['pink', 'red']],
                 make(s) {
                     s.pts = Array.from({ length: 68 }, (_, i) => { const t = i / 68 * TAU; return [sin(t) ** 3, -(13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t)) / 16]; });
                 },
@@ -591,7 +618,9 @@
                 } },
 
             // A single burning point that spits straight needles that fork at the tip.
-            sparkler: { name: 'Sparkler', life: 4.4, bare: true, pal: [['gold', 'gold'], ['silver', 'gold']],
+            sparkler: { name: 'Sparkler', life: 4.4,
+                cue: [[0, 'fizz', 0.6, 4], [0.1, 'crackle', 0.9, 3.8]],
+                bare: true, pal: [['gold', 'gold'], ['silver', 'gold']],
                 draw(s, a) {
                     const on = clamp((3.9 - a) * 2), cx = t => s.x + sin(t * 1.7) * s.r * 0.1, cy = t => s.y + t * s.r * 0.16;
                     emit(a, 130, 0.42, 3.8, (n, born, age) => {
@@ -612,7 +641,9 @@
                 } },
 
             // Stars stop dead in the air and blink out of sync. No tails at all.
-            strobe: { name: 'Strobe', life: 4.6, pal: [['silver', 'silver'], ['silver', 'red'], ['silver', 'teal']],
+            strobe: { name: 'Strobe', life: 4.6,
+                cue: [[0, 'boom', 0.5], [0.4, 'crackle', 0.5, 3.6]],
+                pal: [['silver', 'silver'], ['silver', 'red'], ['silver', 'teal']],
                 make(s) {
                     s.stars = Array.from({ length: 96 }, (_, i) => { const a = i * 2.39996, r = sqrt((i + 0.5) / 96) * s.r * 1.12; return { x: cos(a) * r + rnd(-4, 4), y: sin(a) * r * 0.85 + rnd(-4, 4), hz: rnd(1.6, 3.4), ph: Math.random(), die: rnd(2.6, 4.5) }; });
                 },
@@ -630,6 +661,7 @@
 
             // Pinwheel: the arms keep turning while they grow.
             spiral: { name: 'Spiral', life: 3.3,
+                cue: [[0, 'boom', 0.7], [0, 'fizz', 0.6, 2.4]],
                 make(s) {
                     const way = pick([-1, 1]);
                     s.stars = [];
@@ -648,7 +680,9 @@
                 } },
 
             // Grows a stem, opens petals, then drops them like leaves.
-            flower: { name: 'Flower', life: 4.8, bare: true, pal: [['pink', 'gold'], ['violet', 'gold'], ['red', 'gold'], ['blue', 'silver']],
+            flower: { name: 'Flower', life: 4.8,
+                cue: [[0, 'pop', 0.9]],
+                bare: true, pal: [['pink', 'gold'], ['violet', 'gold'], ['red', 'gold'], ['blue', 'silver']],
                 make(s) { s.n = pick([5, 6, 8]); s.turn = rnd(0, TAU); },
                 draw(s, a) {
                     const open = smooth(a / 1.1), late = max(0, a - 2.6), stem = clamp(1.5 - late * 0.8), len = s.r * 1.35 * smooth(a * 3);
@@ -693,7 +727,9 @@
                 } },
 
             // Breathes out, gets sucked back in, then really goes off.
-            nova: { name: 'Nova', life: 4, bare: true, pal: [['violet', 'blue'], ['red', 'gold'], ['teal', 'silver']],
+            nova: { name: 'Nova', life: 4,
+                cue: [[0, 'pop', 0.8], [0.6, 'rush', 0.6, 0.8], [1.25, 'boom', 1.4]],
+                bare: true, pal: [['violet', 'blue'], ['red', 'gold'], ['teal', 'silver']],
                 make(s) { s.stars = ball(s, 96, s.r * 1.3, { k: 3, g: 0.35, life: 2.5 }); },
                 draw(s, a) {
                     const bang = a - 1.25;
@@ -742,7 +778,9 @@
                 } },
 
             // Winds across the sky with a scaled body and finishes by breathing fire.
-            dragon: { name: 'Dragon', life: 5, bare: true, pal: [['green', 'ember'], ['red', 'gold'], ['teal', 'pink']],
+            dragon: { name: 'Dragon', life: 5,
+                cue: [[0, 'pop', 0.8], [2.1, 'rush', 1, 1.8]],
+                bare: true, pal: [['green', 'ember'], ['red', 'gold'], ['teal', 'pink']],
                 make(s) {
                     const dir = s.x < W / 2 ? 1 : -1, ph = rnd(0, TAU);
                     s.path = t => { X = s.x + dir * t * s.r * 0.62; Y = s.y + sin(t * 3.3 + ph) * s.r * 0.42 * min(1, t) + cos(t * 1.4) * s.r * 0.12; };
@@ -780,7 +818,9 @@
                 } },
 
             // Two strands climb around each other with rungs between them.
-            doubleHelix: { name: 'Double Helix', life: 4.4, from: 1.1, reach: [0.6, 1.25], bare: true, pal: [['teal', 'pink'], ['blue', 'gold'], ['green', 'violet']],
+            doubleHelix: { name: 'Double Helix', life: 4.4,
+                cue: [[0, 'hum', 0.8, 4]],
+                from: 1.1, reach: [0.6, 1.25], bare: true, pal: [['teal', 'pink'], ['blue', 'gold'], ['green', 'violet']],
                 make(s) { s.lean = rnd(-0.25, 0.25); },
                 draw(s, a) {
                     const tall = s.r * 2.3, top = smooth(a / 1.5), low = smooth((a - 2.6) / 1.7) * 1.15, n = round(tall * 1.4);
@@ -798,7 +838,9 @@
                 } },
 
             // Not sparks at all: a rippling curtain of light.
-            aurora: { name: 'Aurora', life: 6, reach: [1.4, 0.9], bare: true, pal: [['teal', 'violet'], ['green', 'blue'], ['green', 'pink']],
+            aurora: { name: 'Aurora', life: 6,
+                cue: [[0, 'hum', 1, 5.6]],
+                reach: [1.4, 0.9], bare: true, pal: [['teal', 'violet'], ['green', 'blue'], ['green', 'pink']],
                 make(s) { s.ph = rnd(0, TAU); },
                 draw(s, a) {
                     const half = s.r * 1.75 * smooth(a / 1.4), env = smooth(a / 0.8) * smooth((6 - a) / 2.2);
@@ -816,7 +858,9 @@
                 } },
 
             // Two comets chase each other round a figure eight, then collide.
-            infinity: { name: 'Infinity', life: 5, reach: [1.55, 0.6], bare: true,
+            infinity: { name: 'Infinity', life: 5,
+                cue: [[0, 'rush', 0.4, 3.2], [3.1, 'boom', 0.9]],
+                reach: [1.55, 0.6], bare: true,
                 make(s) { s.stars = [ball(s, 26, s.r * 0.7, { life: 1.5 }), ball(s, 26, s.r * 0.7, { life: 1.5 })]; },
                 draw(s, a) {
                     const end = 3.1, hit = a - end, spin = PI * 3 / end;
@@ -830,7 +874,9 @@
                 } },
 
             // Columns of glyphs rain out of the burst and keep rewriting themselves.
-            matrix: { name: 'Matrix', life: 5, from: -0.5, bare: true, pal: [['green', 'green']],
+            matrix: { name: 'Matrix', life: 5,
+                cue: [[0, 'pop', 0.8], [0.3, 'crackle', 0.5, 3.4]],
+                from: -0.5, bare: true, pal: [['green', 'green']],
                 make(s) {
                     const n = floor(s.r * 1.05 / 5);
                     s.cols = Array.from({ length: n * 2 + 1 }, (_, i) => ({ u: (i - n) * 5, at: abs(i - n) * 0.035 + rnd(0, 0.5), v: rnd(10, 19), y: round(rnd(-3, 2)) * 6, len: floor(rnd(6, 13)) }));
@@ -853,6 +899,85 @@
                 } }
         };
 
+        // ----------------------------------------------------------------- sound
+        // A show heard from across a lake: everything is synthesised, soft and low-passed.
+        // Browsers only allow audio after a click or key press, so it opens on the first one.
+        let audio = null, volume = 0.5, voices = 0;
+        const loudness = () => volume ** 1.5 * 0.5;
+
+        function openAudio(ac) {
+            const gain = ac.createGain(), muffle = ac.createBiquadFilter(), level = ac.createDynamicsCompressor();
+            gain.gain.value = loudness();
+            muffle.type = 'lowpass'; muffle.frequency.value = 2200; muffle.Q.value = 0.3;
+            level.threshold.value = -20; level.ratio.value = 6;
+            level.connect(muffle).connect(gain).connect(ac.destination);
+            const buffer = (seconds, fill) => {
+                const b = ac.createBuffer(1, ac.sampleRate * seconds, ac.sampleRate), d = b.getChannelData(0);
+                fill(d);
+                return b;
+            };
+            return {
+                ac, gain, out: level,
+                hiss: buffer(3, d => { for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1); }),
+                // Sparse little ticks, each a few milliseconds of decaying noise.
+                ticks: buffer(4, d => {
+                    for (let n = 0; n < 70; n++) {
+                        const at = floor(rnd(0, d.length - 900)), k = rnd(0.15, 1) ** 2, len = rnd(80, 260);
+                        for (let i = 0; i < 900; i++) d[at + i] += rnd(-1, 1) * k * exp(-i / len);
+                    }
+                })
+            };
+        }
+
+        // One voice: a source through a sweeping filter, an envelope and a pan.
+        function voice(source, pan, { type = 'lowpass', from, to = from, q = 0.7, peak, attack = 0.01, hold = 0, time }) {
+            const { ac, out } = audio, t = ac.currentTime, env = ac.createGain(), side = ac.createStereoPanner();
+            let node = source;
+            if (source.buffer) {
+                const f = ac.createBiquadFilter();
+                f.type = type; f.Q.value = q;
+                f.frequency.setValueAtTime(from, t);
+                f.frequency.exponentialRampToValueAtTime(to, t + time);
+                node = source.connect(f);
+            } else {
+                source.frequency.setValueAtTime(from, t);
+                source.frequency.exponentialRampToValueAtTime(to, t + time);
+            }
+            env.gain.setValueAtTime(0, t);
+            env.gain.linearRampToValueAtTime(peak, t + attack);
+            env.gain.setValueAtTime(peak, t + attack + hold);
+            env.gain.exponentialRampToValueAtTime(0.0001, t + time);
+            side.pan.value = pan;
+            node.connect(env).connect(side).connect(out);
+            voices++;
+            source.onended = () => { voices--; side.disconnect(); };
+            source.start(t, source.buffer ? rnd(0, source.buffer.duration) : 0);
+            source.stop(t + time + 0.05);
+        }
+        const loop = buffer => { const s = audio.ac.createBufferSource(); s.buffer = buffer; s.loop = true; return s; };
+        const sine = () => audio.ac.createOscillator();
+
+        const SOUNDS = {
+            lift: (p, l, time) => voice(loop(audio.hiss), p, { type: 'bandpass', from: 320, to: 900, q: 1.2, peak: 0.16 * l, attack: time * 0.3, time }),
+            boom: (p, l) => {
+                const k = rnd(0.82, 1.18);
+                voice(loop(audio.hiss), p, { from: 420 * k, to: 60, peak: 0.42 * l, attack: 0.012, time: 1.5 });
+                voice(sine(), p, { from: 74 * k, to: 34, peak: 0.42 * l, attack: 0.01, time: 0.7 });
+            },
+            pop: (p, l) => voice(loop(audio.hiss), p, { type: 'bandpass', from: 620 * rnd(0.8, 1.2), to: 240, q: 0.9, peak: 0.6 * l, time: 0.22 }),
+            beat: (p, l) => voice(sine(), p, { from: 66, to: 40, peak: 0.4 * l, attack: 0.02, time: 0.32 }),
+            crackle: (p, l, time) => voice(loop(audio.ticks), p, { type: 'bandpass', from: 1900, to: 1100, q: 0.6, peak: 0.9 * l, attack: 0.25, hold: time * 0.4, time }),
+            fizz: (p, l, time) => voice(loop(audio.hiss), p, { type: 'bandpass', from: 1500, to: 900, q: 0.5, peak: 0.13 * l, attack: 0.5, hold: time * 0.55, time }),
+            rush: (p, l, time) => voice(loop(audio.hiss), p, { from: 240, to: 620, peak: 0.5 * l, attack: time * 0.4, time }),
+            hum: (p, l, time) => [110, 165, 220.7].forEach((f, i) => voice(sine(), p, { from: f, to: f * 1.01, peak: 0.05 * l / (i + 1), attack: time * 0.35, hold: time * 0.2, time }))
+        };
+
+        function play(s, [, name, level, time = 1]) {
+            // Past a couple of dozen voices more sound is just mush, so skip it.
+            if (!audio || !volume || audio.ac.state !== 'running' || voices > 24) return;
+            SOUNDS[name](clamp(s.x / W * 2 - 1, -1, 1) * 0.6, level * rnd(0.85, 1), time);
+        }
+
         // ------------------------------------------------------------------ show
         let shells = [];
         const enabled = new Set(Object.keys(TYPES));
@@ -861,6 +986,8 @@
             const def = TYPES[type], pair = pick(def.pal || PAIRS);
             const s = { type, def, x, y, r: U * 0.285 * rnd(0.9, 1.12), A: R[pair[0]], B: R[pair[1]], id: floor(rnd(0, 1e6)), t: 0, rise: def.ground ? 0 : rnd(0.95, 1.25), sway: rnd(0, TAU) };
             if (def.make) def.make(s);
+            s.cue = [...(def.cue || [[0, 'boom', 1]])];
+            if (s.rise) s.cue.unshift([-s.rise, 'lift', 1, s.rise + 0.2]);
             shells.push(s);
             return s;
         }
@@ -926,7 +1053,10 @@
             const dt = min(0.05, (now - then) / 1000);
             then = now;
             T += dt;
-            for (const s of shells) s.t += dt;
+            for (const s of shells) {
+                s.t += dt;
+                while (s.cue.length && s.t - s.rise >= s.cue[0][0]) play(s, s.cue.shift());
+            }
             shells = shells.filter(s => s.t < s.rise + max(0.8, s.def.life));
             if ((wait -= dt * freq) <= 0) { wait = rnd(0.55, 1.5); if (shells.length < 9 * max(1, freq)) autoLaunch(); }
             frame();
@@ -975,6 +1105,25 @@
         };
         slider.oninput = setFreq;
         setFreq();
+
+        const sfx = document.getElementById('sfx'), sound = document.getElementById('sound');
+        const wake = () => {
+            if (!volume || document.hidden) return;
+            if (!audio) audio = openAudio(new AudioContext());
+            if (audio.ac.state !== 'running') audio.ac.resume();
+        };
+        const setSound = () => {
+            volume = sfx.checked ? sound.value / 100 : 0;
+            sound.disabled = !sfx.checked;
+            document.getElementById('sound-value').textContent = volume ? sound.value + '%' : 'Off';
+            if (audio) audio.gain.gain.setTargetAtTime(loudness(), audio.ac.currentTime, 0.05);
+        };
+        sound.oninput = setSound;
+        sfx.onchange = () => { setSound(); wake(); };
+        setSound();
+        for (const type of ['pointerdown', 'pointerup', 'keydown']) addEventListener(type, wake, true);
+        document.addEventListener('visibilitychange', () => { if (audio) document.hidden ? audio.ac.suspend() : wake(); });
+
         const setMenu = open => {
             menu.classList.toggle('closed', !open);
             toggle.setAttribute('aria-expanded', open);
