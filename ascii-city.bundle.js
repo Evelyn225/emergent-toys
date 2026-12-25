@@ -2352,7 +2352,11 @@ function figRasterAt(body, th, near, S = 1, ownerOut = null) {
   const W = FIG_W * S, H = FIG_H * S;
   // a fine sprite casts only round the head finer (where there's a face to see); the rest is the ordinary sprite, scaled
   let base = null, baseOwner = null, baseNear = null;
-  if (S > 1 && body.face) { baseOwner = new Int16Array(FIG_W * FIG_H); baseNear = new Float32Array(FIG_W * FIG_H); base = figRasterAt(body, th, baseNear, 1, baseOwner); }
+  if (S > 1 && body.face) { // (kept with the body: the same at every size, whatever the look on their face)
+    const kept = body.bases || (body.bases = new Map()); let b = kept.get(th);
+    if (!b) { b = { owner: new Int16Array(FIG_W * FIG_H), near: new Float32Array(FIG_W * FIG_H) }; b.spr = figRasterAt(body, th, b.near, 1, b.owner); if (kept.size > 15) kept.clear(); kept.set(th, b); }
+    base = b.spr; baseOwner = b.owner; baseNear = b.near;
+  }
   const [f0, f1] = body.face || [0, 0], headMask = base && new Uint8Array(FIG_W * FIG_H); // (the head's pixels, and a pixel round them)
   if (base) for (let r = 0; r < FIG_H; r++) for (let c = 0; c < FIG_W; c++) {
     const o = baseOwner[r * FIG_W + c];
@@ -2450,6 +2454,13 @@ function figSprite(look, view, key, S = 1) {
   if (figCache.size > 8000) for (const old of [...figCache.keys()].slice(0, 1000)) figCache.delete(old); // the least recently used go
   if (figFineCache.size > 300) for (const old of [...figFineCache.keys()].slice(0, 60)) figFineCache.delete(old);
   return s;
+}
+
+// The first figures cast after loading take ten times as long as the rest (the browser hasn't compiled any of it yet), and
+// held up the frame somebody first came close: so a few are cast, and thrown away, before the first frame
+function figWarmUp() {
+  const look = figLook({ hair: 'long', top: 'jacket', carry: 'coffee' });
+  for (const [k, key] of ['sit', 'stand', 'walk1', 'walk3'].entries()) figRasterAt(figBody(look, key), k * 1.7, new Float32Array(FIG_W * FIG_H * 16), 4);
 }
 
 // ---- looks: shape (what's drawn) and colours, each colour a [palette base, brightness]
@@ -7111,13 +7122,13 @@ function taxiLaneTarget(c, line) {
   if (!c.pass && c.left > 2 && ROAD[idx(Math.floor(c.x), Math.floor(c.y))] !== 3) {
     let obstacle = null, distance = 3.2;
     for (const o of c.near) {
-      if (o === c || !(o.parked || c.rush && o.hx === c.hx && o.hy === c.hy && o.v < c.cruise * 1.6)) continue;
+      if (o === c || o.hidden || !(o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait || c.rush && o.hx === c.hx && o.hy === c.hy && o.v < c.cruise * 1.6)) continue;
       const al = along(o), across = Math.abs(rel(o.ex - c.x) * c.hy - rel(o.ey - c.y) * c.hx);
-      const mergeRoom = o.parked ? 0.6 : 3.2;
+      const mergeRoom = o.parked || o.loose || playerCar(o) ? 0.6 : 3.2;
       if (across < 0.24 && al > 0.5 && al < distance && line > al + mergeRoom && c.left > al + mergeRoom) { obstacle = o; distance = al; }
     }
     if (obstacle) {
-      const offset = c.rush && !obstacle.parked ? -0.8 : -0.38;
+      const offset = c.rush && !obstacle.parked && !obstacle.loose && !playerCar(obstacle) ? -0.8 : -0.38;
       const ox = c.x + c.hy * offset, oy = c.y - c.hx * offset;
       const occupied = cars.some(o => {
         if (o === c || o === obstacle) return false;
@@ -7298,8 +7309,17 @@ function yieldsToYou(c) {
   if (dot < 0) return v > 0.6 && al < YIELD.front;
   return v - c.v > YIELD.fast && v > 1.2 && al < YIELD.back && hash(c.id, 7, 2101) < YIELD.nerve || !!me.horn && al < YIELD.horn;
 }
+// getting round things in the lane: how long one's sat still before it counts (s), how near a junction it must be
+// before it's a queue instead (cells past it), how far out a car is before it's over the middle of the road, and the
+// extra room left behind you so there's space to pull out round you
+const BLOCKED = { wait: 1.5, junction: 1.2, centre: 0.5, gap: 0.25 };
+let walkStill = 0, walkAt = null;
 function stepTraffic(dt, t, everywhere = false) {
   trafficStep++;
+  // how long you, and anybody's car, have been sat still (traffic goes round, after a moment: BLOCKED)
+  walkStill = mode === 'walk' && walkAt && Math.hypot(rel(px - walkAt[0]), rel(py - walkAt[1])) < 0.02 ? walkStill + dt : 0;
+  if (!walkStill) walkAt = [px, py];
+  for (const o of cars) if (playerCar(o)) o.stillT = Math.abs(o.v || 0) < 0.05 ? (o.stillT || 0) + dt : 0;
   if (typeof stepPedDodge === 'function') stepPedDodge(dt); // (somebody in the way of a car diving aside: ped-dodge.js)
   if (typeof stepTrafficSlips === 'function') stepTrafficSlips(dt); // (a car on black ice or oil losing it: traffic-slips.js)
   stepPeople(dt, t, everywhere);
@@ -7359,7 +7379,11 @@ function stepTraffic(dt, t, everywhere = false) {
     // both stopped, each waiting on the other: lower id goes
     const ring = c.v < 0.05 && !!c.blk && trafficRing(c), stuck = o => c.blk === o && (ring || o.blk === c && c.v < 0.05 && o.v < 0.05 && c.id < o.id);
     for (const o of c.near) if (o !== c && !stuck(o)) room_ = Math.min(room_, carGap(c, o));
-    if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4);
+    // (and stopping for you, in your car or on foot, room left to pull out round you)
+    if (mode === 'walk') room_ = Math.min(room_, ahead(c, px, py, 0.2) - 0.4 - BLOCKED.gap);
+    for (const o of c.near) if (playerCar(o) && o !== c) room_ = Math.min(room_, laneAhead(c, o.ex, o.ey, 0.2) - 0.55 - BLOCKED.gap);
+    // somebody coming the other way out over the middle, getting round something on their side: wait for them
+    for (const o of c.near) if (o !== c && o.roundBlock && o.off < -BLOCKED.centre && o.hx === -c.hx && o.hy === -c.hy) room_ = Math.min(room_, ahead(c, o.ex, o.ey, 0.3) - 0.6);
     for (const m of nearby(pplGrid, c.ex, c.ey, nearPeople)) if (!m.hidden) room_ = Math.min(room_, ahead(c, m.x, m.y, 0.12) - 0.35);
     if (c.pursuit) { // dispatch and pursuit do not queue behind ordinary traffic or pedestrians: they drive round it, not through it
       if (c.dest && room_ < 0.5) { c.pursuitDrive = true; continue; }
@@ -7407,24 +7431,39 @@ function stepTraffic(dt, t, everywhere = false) {
     // a parked car sitting in our lane (you leave yours wherever you get out; a wreck stops wherever it ends up, often
     // across the lane at an angle): swing out far enough to clear it as it sits, or in toward the kerb if that's
     // nearer, then back in; one that leaves no way past, wait behind it. Not alongside it till we're out far enough.
+    // Likewise round anything else sat in the lane going nowhere: a car knocked loose, yours (or another player's)
+    // stopped a couple of seconds, you on foot standing in the road. Not yours sat at a red light (that's a queue), and
+    // not out into the oncoming lane while something's coming.
     let passOff = 0, passWait = Infinity;
     if (!taxi && !code(c)) {
       const [chl, chw] = carFootprint(c);
-      let nearest = Infinity;
-      for (const o of c.near) {
-        if (o === c || !o.parked) continue;
-        const rx = rel(o.ex - c.x), ry = rel(o.ey - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
-        const [ol, ow] = carFootprint(o), cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
-        const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + 0.04;
+      let nearest = Infinity, nearLen = 0;
+      const blockers = c.near.filter(o => o !== c && !o.hidden && (o.parked || o.loose || playerCar(o) && (o.stillT || 0) > BLOCKED.wait))
+        .map(o => ({ x: o.ex, y: o.ey, hx: o.hx, hy: o.hy, fp: carFootprint(o), car: !o.parked && !o.loose, pad: 0.04 }));
+      if (mode === 'walk' && walkStill > BLOCKED.wait) blockers.push({ x: px, y: py, hx: c.hx, hy: c.hy, fp: [0.06, 0.06], pad: 0.12 });
+      for (const o of blockers) {
+        const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx; // (side: on c.off's scale, + toward the kerb)
+        const [ol, ow] = o.fp, cos = Math.abs(o.hx * c.hx + o.hy * c.hy), sin = Math.abs(o.hx * c.hy - o.hy * c.hx);
+        const across = ol * sin + ow * cos, length = ol * cos + ow * sin, clear = chw + across + o.pad;
         if (Math.abs(side - c.off) >= clear && Math.abs(side) >= clear || al < -(chl + length) || al > 1.6 + length || al >= nearest) continue; // (not in the way)
-        nearest = al;
+        if (o.car && line < al + length + BLOCKED.junction && light(nx, ny, vert, t) !== 'G') continue; // (sat at the lights: a queue)
+        nearest = al; nearLen = length;
         const out = side - clear, inward = side + clear, outOk = out >= -0.95, inOk = inward <= 0.42;
         passOff = outOk && (!inOk || -out <= inward) ? Math.min(0, out) : inOk ? Math.max(0, inward) : 0;
         if (!outOk && !inOk) passWait = al - length - chl - 0.06; // (no way round: queue behind it)
         else if (Math.abs(c.off - passOff) > 0.03 && al - length - chl > -0.02) passWait = al - length - chl - 0.06; // (still pulling out)
       }
+      // out over the middle of the road: only if nothing's coming the other way for as long as it takes to get by
+      if (passOff < -BLOCKED.centre && c.off > -BLOCKED.centre) {
+        const span = nearest + nearLen + chl + 0.6, time = span / Math.max(c.v, 0.4);
+        if (cars.some(o => o !== c && !o.parked && o.hx === -c.hx && o.hy === -c.hy && (([qx, qy]) => {
+          const rx = rel(qx - c.x), ry = rel(qy - c.y), al = rx * c.hx + ry * c.hy, side = rx * c.hy - ry * c.hx;
+          return side < -0.4 && side > -1.3 && al > -0.6 && al < span + o.v * time + 0.6;
+        })(queuePoint(o)))) { passOff = 0; passWait = Math.min(passWait, Math.max(0, nearest - nearLen - chl - 0.06)); }
+      }
     }
     const passing = passOff !== 0;
+    c.roundBlock = passOff < -BLOCKED.centre; // (out over the middle getting round something: oncoming traffic waits)
     if (passWait < Infinity) room_ = Math.min(room_, Math.max(0, passWait));
     // a cab you've paid to step on it: out into the oncoming lane round anything slower in front, if nothing's coming
     // and there's no junction to get through first; back in once past
@@ -21761,13 +21800,17 @@ const PAINT_OPENING_BASES = new Set([CYAN, WARM, BLACK]); // (glass, a lit room,
 const PAINT_FACE_DIR = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const paintMasks = new Map(); // face key -> { gz, open: Uint8Array (gz rows of PAINT_GX), mural }
 let paintMaskBudget = 0, paintMaskT = -1;
-const PAINT_MASKS_A_FRAME = 2; // (each is a millisecond or two: a wall seen for the first time waits a frame or two for its paint)
+const PAINT_MASKS_A_FRAME = 2; // (each is a few milliseconds: a wall seen for the first time waits a frame or two for its paint)
+// While a frame's being drawn (soon), only this long goes on them, a column of samples at a time: a face it runs out on is
+// carried on with next frame, from paintStarted. (Asked for any other way, one's finished there and then.)
+const PAINT_MASK_MS = 1.5, paintStarted = new Map(); let paintClock = () => performance.now(), paintMaskSpent = 0;
 
 // draw the facade at each grid point, from just in front of the face, in plain daylight (so a wall first seen at night
 // isn't all dark: its unlit windows still glass, its wall still wall). Each sample is its colour (BG), 256 for none, 257 for a shop's rolled-down shutter
-function samplePaintFace(k, mx, my, face) {
+// from: one it had started on, { gz, bases, gx }; until: when to stop (at least one column's done)
+function samplePaintFace(k, mx, my, face, from = null, until = Infinity) {
   const h = map[k], [fx, fy] = PAINT_FACE_DIR[face], side = face === 'N' || face === 'S', d = 0.8;
-  const gz = Math.ceil(Math.min(h, PAINT_TOP) / PAINT_DZ), bases = new Uint16Array(PAINT_GX * gz);
+  const gz = Math.ceil(Math.min(h, PAINT_TOP) / PAINT_DZ), bases = from?.bases || new Uint16Array(PAINT_GX * gz); let gx = from?.gx || 0;
   const grid = [CH, COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW]; // (painted into a cell of its own: another thread may be on the picture's first one)
   CH = [' ']; COL = new Uint8Array(1); BG = new Uint8Array(1); ZB = new Float32Array(1); ZBG = new Float32Array(1); FL = new Uint8Array(1); LAMPL = new Uint8Array(1); NOGLOW = new Uint8Array(1);
   const keep = [px, py, WH.wc, WH.dn, WH.sl, WH.live, day, night, dusk, amb, lampsOn, litT, tod];
@@ -21776,17 +21819,17 @@ function samplePaintFace(k, mx, my, face) {
   const shutter = shopShutter; let shut = false; // (a rolled-down shutter is fair game, whatever its colours: a sample it drew is wall)
   shopShutter = (...a) => (shut = shutter(...a));
   try {
-    for (let gx = 0; gx < PAINT_GX; gx++) {
+    do {
       const wc = (side ? mx : my) + (gx + 0.5) / PAINT_GX, u = (side ? (face === 'N' ? -1 : 1) : face === 'W' ? 1 : -1) * wc;
       WH.wc = wc;
       for (let g = 0; g < gz; g++) { BG[0] = NONE; CH[0] = ' '; shut = false; baseFacade(0, u, 0.01, (g + 0.5) * PAINT_DZ, h, d, side, mx, my, 1, wc); bases[g * PAINT_GX + gx] = shut ? PAINT_SHUTTER : BG[0] === NONE ? 256 : BG[0]; }
-    }
+    } while (++gx < PAINT_GX && (until === Infinity || paintClock() < until));
   } finally {
     shopShutter = shutter;
     [CH, COL, BG, ZB, ZBG, FL, LAMPL, NOGLOW] = grid;
     [px, py, WH.wc, WH.dn, WH.sl, WH.live, day, night, dusk, amb, lampsOn, litT, tod] = keep;
   }
-  return { gz, bases };
+  return { gz, bases, gx };
 }
 // a sample's kind of colour: its base, and dark, mid or bright (a dark doorway or a deck's gaps are grey too, but dark)
 const PAINT_SHUTTER = 257;
@@ -21835,15 +21878,18 @@ function paintClearRect(open, gz, g0, g1) {
 }
 // a face's mask, worked out the first time it's needed (null if this frame's budget is spent: try again next frame)
 const paintFaceKey = ([k, , , face]) => k * 4 + PAINT_FACE[face];
-function paintMask(k, mx, my, face) {
+function paintMask(k, mx, my, face, soon = false) {
   const key = k * 4 + PAINT_FACE[face];
   let m = paintMasks.get(key);
   if (m) return m;
   if (gridAsking) return gridAsk({ face: [k, mx, my, face] }); // (columns shared between threads: they all get it at once, from the next frame. render-workers.js)
-  if (T !== paintMaskT) { paintMaskT = T; paintMaskBudget = PAINT_MASKS_A_FRAME; }
-  if (paintMaskBudget <= 0) return null;
-  paintMaskBudget--;
-  const { gz, bases } = samplePaintFace(k, mx, my, face), { open, wall } = paintOpenings(gz, bases);
+  if (T !== paintMaskT) { paintMaskT = T; paintMaskBudget = PAINT_MASKS_A_FRAME; paintMaskSpent = 0; }
+  if (paintMaskBudget <= 0 || soon && paintMaskSpent >= PAINT_MASK_MS) return null;
+  const began = paintClock(), done = samplePaintFace(k, mx, my, face, paintStarted.get(key), soon ? began + PAINT_MASK_MS - paintMaskSpent : Infinity);
+  if (soon) paintMaskSpent += paintClock() - began;
+  if (done.gx < PAINT_GX) { if (paintStarted.size > 60) paintStarted.delete(paintStarted.keys().next().value); paintStarted.set(key, done); return null; }
+  paintStarted.delete(key); paintMaskBudget--;
+  const { gz, bases } = done, { open, wall } = paintOpenings(gz, bases);
   m = { gz, open, wall, mural: undefined };
   if (paintMasks.size > 4000) paintMasks.delete(paintMasks.keys().next().value);
   paintMasks.set(key, m);
@@ -22166,7 +22212,7 @@ function streetTags(k, mx, my, face) {
   if (map[idx(mx + fx_, my + fy)]) return null;
   const key = k * 4 + PAINT_FACE[face];
   if (streetTagCache.has(key)) return streetTagCache.get(key);
-  const mask = paintMask(k, mx, my, face); // (where the wall's bare: graffiti-placement.js)
+  const mask = paintMask(k, mx, my, face, true); // (where the wall's bare: graffiti-placement.js)
   if (!mask) return null; // (not worked out yet: next frame)
   const th = themeAt(mx, my), out = [];
   const flip = face === 'N' || face === 'E' ? -1 : 1; // (as graffitiCell reads along the face)
@@ -22235,7 +22281,7 @@ function graffitiCell(i, u, uStep, z, h, d, side, mx, my, fog, wc) {
   if (z < 0.45 || z > Math.min(h - 0.1, 1.9)) return false;
   const seed = muralSeed(k, mx, my, face);
   if (seed < 0) return false;
-  const top = Math.min(h - 0.1, 1.9), m = paintMask(k, mx, my, face), at = m && muralPlace(m, .45, top);
+  const top = Math.min(h - 0.1, 1.9), m = paintMask(k, mx, my, face, true), at = m && muralPlace(m, .45, top);
   if (!at) return false; // (no bare wall for one, or not worked out yet)
   const f = fract(wc), w = at.a1 - at.a0, hh = at.z1 - at.z0;
   if (f < at.a0 || f > at.a1 || z < at.z0 || z > at.z1) return false; // (only on its stretch of bare wall)
@@ -43624,6 +43670,13 @@ function devStandBack(want = .6) {
     if (!free(x, y) || map[idx(Math.floor(x), Math.floor(y))] > 0) break;
     px = x; py = y;
   }
+  if (free(px, py) && (ahead() >= .5 || !parkedCarAt(worldCoord(px - c * .02), worldCoord(py - s * .02), .04))) return;
+  const ox = px, oy = py; // a car's on the spot, or stopped you backing off (they're solid to you on foot): the nearest clear place to the side of it
+  for (let r = .05; r <= 1.6; r += .05) for (const back of [0, .2, .4]) for (const side of [1, -1]) {
+    px = worldCoord(ox - s * r * side - c * back); py = worldCoord(oy + c * r * side - s * back);
+    if (free(px, py) && ahead() >= .5 && !map[idx(Math.floor(px), Math.floor(py))]) return;
+  }
+  px = ox; py = oy;
 }
 // a street spot in a district: on the street beside the plain block nearest the district's middle (any block of it, if
 // it has no plain ones, as on the waterfront), so each district lands somewhere of its own
@@ -73293,7 +73346,7 @@ function netSuggestCode() { const w = ['harbour', 'neon', 'tram', 'lantern', 'pi
 function buildNetMenu() {
   const prefs = netLoadPrefs();
   const field = (k, label, max, value) => `<label style="display:flex;gap:12px;align-items:center;margin:10px 0"><span style="width:110px;color:#9ab">${label}</span>
-    <input data-net="${k}" maxlength="${max}" value="${netEsc(value)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;box-sizing:border-box;font:inherit;color:#eee;background:${f.act==='whisper'?'transparent':'#000'};border:${f.act==='whisper'?'0':'1px solid #567'};padding:6px 8px"></label>`;
+    <input data-net="${k}" maxlength="${max}" value="${netEsc(value)}" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;box-sizing:border-box;font:inherit;color:#eee;background:#000;border:1px solid #567;padding:6px 8px"></label>`;
   const el = menuEl('netmenu', 520, `
     <div class="panel" role="dialog" aria-label="Multiplayer" style="width:min(480px, calc(100vw - 32px))">
       <h1>Multiplayer</h1>
@@ -75149,6 +75202,7 @@ function gotoShop(word) {
   say(`Outside ${word}. ${openAt(best.sh, tod) ? 'Walk up and press E.' : `Closed, opens at ${best.sh.hours[0]}:00.`}`, 5);
 }
 { const w = new URLSearchParams(location.search).get('goto'); if (w) gotoShop(w.toUpperCase()); }
+figWarmUp();
 requestAnimationFrame(loop);
 
 // the mouse wheel cycles what's in your hand
@@ -75997,10 +76051,10 @@ function gridAsk(what) {
   return null;
 }
 function gridAnswer() {
-  let faces = 0;
+  let faces = 0; paintMaskSpent = 0;
   for (const [key, { glyph, face }] of GRID_ASKED) {
     if (glyph) { if (!paintGlyphMasks.has(glyph)) paintGlyphMask(glyph); }
-    else if (faces++ < PAINT_MASKS_A_FRAME) { paintMaskBudget = Math.max(1, paintMaskBudget); paintMaskT = T; GRID.faces.push([key, paintMask(...face)]); }
+    else if (faces++ < PAINT_MASKS_A_FRAME) { paintMaskBudget = Math.max(1, paintMaskBudget); paintMaskT = T; const m = paintMask(...face, true); if (!m) continue; GRID.faces.push([key, m]); }
     else continue;
     GRID_ASKED.delete(key);
   }

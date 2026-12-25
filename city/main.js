@@ -644,6 +644,7 @@ function gotoShop(word) {
   say(`Outside ${word}. ${openAt(best.sh, tod) ? 'Walk up and press E.' : `Closed, opens at ${best.sh.hours[0]}:00.`}`, 5);
 }
 { const w = new URLSearchParams(location.search).get('goto'); if (w) gotoShop(w.toUpperCase()); }
+figWarmUp();
 requestAnimationFrame(loop);
 
 // the mouse wheel cycles what's in your hand

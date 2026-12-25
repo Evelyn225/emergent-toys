@@ -180,10 +180,10 @@ function gridAsk(what) {
   return null;
 }
 function gridAnswer() {
-  let faces = 0;
+  let faces = 0; paintMaskSpent = 0;
   for (const [key, { glyph, face }] of GRID_ASKED) {
     if (glyph) { if (!paintGlyphMasks.has(glyph)) paintGlyphMask(glyph); }
-    else if (faces++ < PAINT_MASKS_A_FRAME) { paintMaskBudget = Math.max(1, paintMaskBudget); paintMaskT = T; GRID.faces.push([key, paintMask(...face)]); }
+    else if (faces++ < PAINT_MASKS_A_FRAME) { paintMaskBudget = Math.max(1, paintMaskBudget); paintMaskT = T; const m = paintMask(...face, true); if (!m) continue; GRID.faces.push([key, m]); }
     else continue;
     GRID_ASKED.delete(key);
   }

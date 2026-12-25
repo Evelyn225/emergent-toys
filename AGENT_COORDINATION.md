@@ -203,6 +203,9 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
 - **Police chases:** `stepPursuitCar` (traffic.js) keeps its look down the line to you in `c.direct`, taken again ten times a
   second when far off, and only one cruiser a frame works out a new route (`routedT`). One wedged against a wall (`wedged`) reverses.
 - **Car fires:** `tickFireSounds` (audio.js) plays `car-fire.wav`; `soundLoop` takes a `buf` for a recording in the repository.
+- **First looks:** anything worked out the first time it's seen needs a limit per frame. `paintMask(..., true)` stops after
+  `PAINT_MASK_MS` and carries on next frame; `figWarmUp` (figures.js) runs the figure code before the first frame, as it's
+  about ten times slower until the browser has compiled it.
 - **Reserved, don't edit without agreement:** `city/bathroom-quality.js`, DINER,
   `city/world-bootstrap.js`. (Facades and lettering: released to Claude by the user, 2 November.)
 
