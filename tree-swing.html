@@ -161,6 +161,21 @@
             const i = floor(x), j = floor(y), u = smooth(x - i), v = smooth(y - j);
             return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v);
         };
+        // The same noise for something that walks along a row: the corners are only looked up again
+        // when it steps into the next square, which on the lake is once in dozens of dots.
+        const walker = () => {
+            let i = NaN, j = NaN, v = 0, a = 0, b = 0, c = 0, d = 0;
+            return {
+                row(y) { const to = floor(y); if (to !== j) i = NaN; j = to; v = smooth(y - j); },
+                at(x) {
+                    const f = floor(x);
+                    if (f !== i) { i = f; a = hash(i, j); b = hash(i + 1, j); c = hash(i, j + 1); d = hash(i + 1, j + 1); }
+                    const t = x - f, u = t * t * (3 - 2 * t), top = a + (b - a) * u;
+                    return top + (c + (d - c) * u - top) * v;
+                }
+            };
+        };
+        const swells = walker(), chops = walker(), mists = walker();
         const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1) * 0.29 + noise(x * 4.3, y * 4.3 + 7) * 0.16;
 
         // -------------------------------------------------------------- seasons
@@ -342,14 +357,15 @@
         const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
         let W, H, S, cell, image, px, pattern, solid;
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
-        let bough = [], trunkEdge;
+        let bough = [], trunkEdge, timber, milky, leafSway, scatter, skyKept, groundKept, tier = 1; // which size of house and lantern fits: 0 small, 1, 2 large
+        const FINE = 1.5; // the dots are this many times smaller than the ones the sizes and speeds below were first drawn for
         let pivot, rope, lantern, lampGlow, cabin, land, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
             const vw = innerWidth, vh = innerHeight;
             // to the half pixel, so the hole pattern is two cells wide
-            cell = max(3, round(round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr) * 0.93 * 2) / 2);
+            cell = max(2, round(round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr) * 0.93 / 1.5 * 2) / 2);
             canvas.width = round(vw * dpr);
             canvas.height = round(vh * dpr);
             const w = Math.ceil(canvas.width / cell), h = Math.ceil(canvas.height / cell);
@@ -393,21 +409,24 @@
             [open, flare, spill] = [0, 1, 2].map(() => new Float32Array(((W + 1) >> 1) * ((H + 1) >> 1)));
 
             S = min(H, W * 1.1);
+            tier = S > 240 ? 2 : S > 150 ? 1 : 0;
             groundY = round(H / 2 + S * 0.31 + (H - S) * 0.13);
             horizon = round(groundY - S * 0.3);
             drops.length = rings.length = 0;
 
-            soft = new Float32Array(W * H); grain = new Float32Array(W * H); glow = new Float32Array(W * H);
+            soft = new Float32Array(W * H); grain = new Float32Array(W * H); scatter = new Float64Array(W * H); skyKept = groundKept = null; glow = new Float32Array(W * H);
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
                 const i = y * W + x;
-                soft[i] = fbm(x / 15, y / 6);
-                grain[i] = hash(x, y);
+                soft[i] = fbm(x / 15 / FINE, y / 6 / FINE);
+                grain[i] = hash(x, y); scatter[i] = hash(x, y + 991);
             }
             bank = new Int16Array(W); ridgeFar = new Int16Array(W); ridgeNear = new Int16Array(W);
             for (let x = 0; x < W; x++) {
                 const u = (x - W / 2) / S;
-                bank[x] = round(groundY - S * 0.05 * smooth((0.15 - u) / 0.7) + S * 0.05 * smooth(u * 1.6) + (noise(x / 9, 3) - 0.5) * 4);
+                bank[x] = round(groundY - S * 0.05 * smooth((0.15 - u) / 0.7) + S * 0.05 * smooth(u * 1.6) + (noise(x / 9 / FINE, 3) - 0.5) * 4 * FINE);
             }
+            milky = new Float64Array(W * horizon);
+            for (let y = 0; y < horizon; y++) for (let x = 0; x < W; x++) milky[y * W + x] = exp(-Math.pow(((x - W * 0.6) * 0.55 + (y - horizon * 0.45)) / (S * 0.13), 2)) * soft[y * W + x] * 34;
             scenery();
             grow();
             // boughs also reach towards and away from us, which a flat drawing can't show
@@ -416,7 +435,7 @@
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) lampGlow[y * W + x] = 2.1 * exp(-hypot(x - lantern.x, (y - lantern.y - 3) * 0.8) / (S * 0.17));
             glowAt[0] = -1e9;
             const wide = W > H * 1.15;
-            const size = round(clamp(min(S * 0.265, W * 0.31), 26, 64));
+            const size = round(clamp(min(S * 0.265, W * 0.31), 26 * FINE, 64 * FINE));
             clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
             written = ''; clockBed = null;
             // a few leaves may drift over the clock's edges, thinning out before they cost it its digits
@@ -426,8 +445,10 @@
             leafX = Float32Array.from(leaves, q => q.x); leafY = Float32Array.from(leaves, q => q.y); leafShade = Float32Array.from(leaves, q => q.shade);
             leafPhase = Float32Array.from(leaves, q => q.phase); leafKeep = Float32Array.from(leaves, q => q.keep); leafKind = Uint8Array.from(leaves, q => q.kind);
             leafBig = Uint8Array.from(leaves, q => q.big ? 1 : 0); shaking = new Float32Array(leaves.length);
+            leafSway = Float64Array.from(leafX, (x, m) => leafPhase[m] * 0.35 + x * 0.05);
             leafDeep = Float32Array.from(leaves, q => ((noise(q.x / (S * 0.22) + 5, q.y / (S * 0.05)) - 0.5) * 0.12 + (hash(q.x * 7, q.y * 7) - 0.5) * 0.12) * S); // and further than they should, for a deep pool of shade
             for (let y = 0; y < min(H, under - 1); y++) for (let x = max(0, floor(clockAt.x - reach)); x < min(W, clockAt.x + reach); x++) wood[y * W + x] = 0;
+            timber = Uint8Array.from(wood, v => v ? 1 : 0);
             limbs = [];
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wood[y * W + x] && y < groundY + S * 0.03) limbs.push(x, y);
             blades = [];
@@ -464,7 +485,7 @@
                 ridgeFar[x] = horizon - 1 - floor(max(a, b)); ridgeNear[x] = horizon - round(S * 0.012);
             }
             // trees along the water, back rows first: smaller, paler and closer together
-            const big = S > 150, plant1 = (x0, foot, tall, round_, row, hue) => {
+            const plant1 = (x0, foot, tall, round_, row, hue) => {
                 const half = round_ ? tall * 0.36 : tall * 0.24;
                 for (let v = 0; v < tall; v++) {
                     const t = v / tall; // 0 at the tip
@@ -479,8 +500,8 @@
                     }
                 }
             };
-            cabin = min(round(W / 2 + S * 0.42), W - (big ? 27 : 17));
-            const plot = big ? 21 : 13;
+            cabin = min(round(W / 2 + S * 0.42), W - [17, 27, 40][tier]);
+            const plot = [13, 21, 32][tier];
             for (let row = 0; row < 3; row++) for (let x = -4; x < W + 4; x += S * (0.018 + 0.016 * hash(round(x), row + 60))) {
                 const h = hash(round(x * 3), row + 80), grove = noise(x / (S * 0.16), row + 30);
                 if (row === 2 && (grove < 0.42 || (x > cabin - 4 && x < cabin + plot + 3))) continue;
@@ -488,9 +509,9 @@
                 plant1(x, horizon - 1 + (row === 2 ? 1 : -row === 0 ? -2 : -1), S * [0.055, 0.06, 0.07][row] * (0.6 + 0.65 * h) * (0.75 + 0.5 * grove), hash(round(x), row + 90) > 0.62, row, hash(round(x), row + 95) - 0.5);
             }
             // a few tops showing over the roof, so the house stands among the trees
-            plant1(cabin, horizon - 1, big ? 17 : 10, true, 1, -0.15);
-            plant1(cabin + (big ? 12 : 6), horizon - 1, big ? 18 : 10, false, 0, -0.1);
-            plant1(cabin + (big ? 8 : 4), horizon - 1, big ? 23 : 13, false, 1, -0.05);
+            plant1(cabin, horizon - 1, [10, 17, 26][tier], true, 1, -0.15);
+            plant1(cabin + [6, 12, 18][tier], horizon - 1, [10, 18, 27][tier], false, 0, -0.1);
+            plant1(cabin + [4, 8, 12][tier], horizon - 1, [13, 23, 35][tier], false, 1, -0.05);
             for (let x = 0; x < W; x++) for (let y = horizon - round(S * 0.012) - (hash(x, 31) < 0.4 ? 1 : 0); y < horizon; y++) { // scrub, with a mown bank by the house
                 const n = y * W + x, lawn = x > cabin - 3 && x < cabin + plot + 2;
                 land[n] = 3; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
@@ -605,13 +626,15 @@
             }
             n = kept; tufts.length = full;
             // it grows out of the trunk rather than across it: the trunk's own shading runs on
-            // to its right edge, and the bough's dark side only takes over beyond that
+            // to its right edge, and the bough's dark side only takes over beyond that. The trunk's
+            // shading comes in gradually below the fork, or it would cut the limbs off in a straight line
             const edge = tx + S * 0.045;
             for (let y = max(0, floor(fork)); y < min(H, fork + S * 0.1); y++) for (let x = max(0, floor(tx - S * 0.06)); x < min(W, edge + S * 0.05); x++) {
                 const n = y * W + x;
                 if (!wood[n] || (x > edge && before[n])) continue;
                 const bark = clamp(0.5 + 0.42 * (x - tx) / (edge - tx) + (hash(x, y >> 2) - 0.5) * 0.4, 0.08, 1);
-                wood[n] = mix(min(bark, 0.95), wood[n], smooth((x - edge + S * 0.012) / (S * 0.06)));
+                const own = !before[n] ? 1 : smooth((y - fork) / (S * 0.06)) * smooth((x - tx + S * 0.06) / (S * 0.05));
+                wood[n] = mix(mix(before[n], min(bark, 0.95), own), wood[n], smooth((x - edge + S * 0.012) / (S * 0.06)));
             }
             pivot = pivot || { x: bx - S * 0.2, y: by };
             rope = groundY - S * 0.055 - pivot.y;
@@ -678,40 +701,47 @@
             const dark = Math.pow(1 - air.day, 2) * (1 - air.gloom), halo = key.amp * (0.3 + 0.62 * air.day + 0.3 * air.dusk);
             const thick = 0.6 - air.cover * 0.34, lit = lerp3(lerp3([40, 50, 86], [255, 255, 255], air.day), [255, 172, 140], air.dusk * 0.6);
             const shade = 1 - air.gloom * (0.36 + 0.24 * air.storm), puff = lit.map((v, n) => v * shade * (1 - air.gloom * [0.1, 0.05, 0][n]) + air.flash * 90);
-            for (let y = 0; y < horizon; y++) {
-                const g = smooth(1 - (horizon - y) / (S * 0.75));
-                for (let x = 0; x < W; x++) {
-                    const i = y * W + x, o = i * 4;
-                    let r, gr, b;
-                    if (land[i]) {
-                        const kind = land[i], lit = slope[i] * toward; // lit from whichever side the light is on
-                        if (kind > 2) {
-                            const cap = snow * smooth((crown[i] - grain[i] * 0.75) * 2.5) * 0.92, k = (0.5 + relief[i] * 1.25) * (1 + lit * 0.4), back = (kind - 3) * 0.13 + air.wet * 0.12, warm = (relief[i] - 0.4) * 0.5;
-                            r = mix(near[0] * k * (1 + warm), cap3[0], cap); gr = mix(near[1] * k, cap3[1], cap); b = mix(near[2] * k * (1 - warm * 0.6), cap3[2], cap);
-                            r = mix(r, skyLow[0], back); gr = mix(gr, skyLow[1], back); b = mix(b, skyLow[2], back);
-                        } else {
-                            const peaks = kind === 1, body = peaks ? far : mid3, cap = min(1, snow * 1.1 + (peaks ? always : 0)) * crown[i] * (peaks ? 0.95 : 0.6);
-                            const k = 1 + lit * (peaks ? 0.36 : 0.26) - (peaks ? 0.27 : 0.1), white = 0.86 + lit * 0.2;
-                            const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * 0.18 * halo + air.wet * 0.35);
-                            r = mix(mix(body[0] * k, min(255, cap3[0] * white), cap), skyLow[0], veil); gr = mix(mix(body[1] * k, min(255, cap3[1] * white), cap), skyLow[1], veil); b = mix(mix(body[2] * k * (1 - lit * 0.06), min(255, cap3[2]), cap), skyLow[2], veil);
-                        }
-                    } else {
-                        const n = soft[y * W + (x + drift) % W], cloud = smooth((n - thick) * 5) * (0.4 + 0.45 * air.gloom) * mix(g, 1, air.gloom);
-                        const s = min(1, glow[i] * halo);
-                        r = mix(skyTop[0], skyLow[0], g); gr = mix(skyTop[1], skyLow[1], g); b = mix(skyTop[2], skyLow[2], g);
-                        if (dark > 0.02) {
-                            const band = exp(-Math.pow(((x - W * 0.6) * 0.55 + (y - horizon * 0.45)) / (S * 0.13), 2)) * soft[i] * 34 * dark;
-                            r += band * 0.8; gr += band * 0.8; b += band * 1.3;
-                            if (grain[i] > 0.9915 - band * 0.0003) {
-                                const tw = dark * (0.35 + 0.65 * hash(x, y + 5)) * (0.7 + 0.3 * sin(T * (1 + 3 * hash(y, x)) + x));
-                                r = mix(r, 236, tw); gr = mix(gr, 240, tw); b = mix(b, 255, tw);
+            // the sky and far shore drift slowly, so they are redrawn on the frames the ground isn't
+            const sky4 = horizon * W * 4;
+            if (turn % 2 && skyKept && !lapse) px.set(skyKept);
+            else {
+                const p = px, wide = W;
+                for (let y = 0; y < horizon; y++) {
+                    const g = smooth(1 - (horizon - y) / (S * 0.75));
+                    for (let x = 0; x < wide; x++) {
+                        const i = y * wide + x, o = i * 4;
+                        let r, gr, b;
+                        if (land[i]) {
+                            const kind = land[i], lit = slope[i] * toward; // lit from whichever side the light is on
+                            if (kind > 2) {
+                                const cap = snow * smooth((crown[i] - grain[i] * 0.75) * 2.5) * 0.92, k = (0.5 + relief[i] * 1.25) * (1 + lit * 0.4), back = (kind - 3) * 0.13 + air.wet * 0.12, warm = (relief[i] - 0.4) * 0.5;
+                                r = mix(near[0] * k * (1 + warm), cap3[0], cap); gr = mix(near[1] * k, cap3[1], cap); b = mix(near[2] * k * (1 - warm * 0.6), cap3[2], cap);
+                                r = mix(r, skyLow[0], back); gr = mix(gr, skyLow[1], back); b = mix(b, skyLow[2], back);
+                            } else {
+                                const peaks = kind === 1, body = peaks ? far : mid3, cap = min(1, snow * 1.1 + (peaks ? always : 0)) * crown[i] * (peaks ? 0.95 : 0.6);
+                                const k = 1 + lit * (peaks ? 0.36 : 0.26) - (peaks ? 0.27 : 0.1), white = 0.86 + lit * 0.2;
+                                const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * 0.18 * halo + air.wet * 0.35);
+                                r = mix(mix(body[0] * k, min(255, cap3[0] * white), cap), skyLow[0], veil); gr = mix(mix(body[1] * k, min(255, cap3[1] * white), cap), skyLow[1], veil); b = mix(mix(body[2] * k * (1 - lit * 0.06), min(255, cap3[2]), cap), skyLow[2], veil);
                             }
+                        } else {
+                            const n = soft[y * wide + (x + drift) % wide], cloud = smooth((n - thick) * 5) * (0.4 + 0.45 * air.gloom) * mix(g, 1, air.gloom);
+                            const s = min(1, glow[i] * halo);
+                            r = mix(skyTop[0], skyLow[0], g); gr = mix(skyTop[1], skyLow[1], g); b = mix(skyTop[2], skyLow[2], g);
+                            if (dark > 0.02) {
+                                const band = milky[i] * dark;
+                                r += band * 0.8; gr += band * 0.8; b += band * 1.3;
+                                if (grain[i] > 0.9915 - band * 0.0003) {
+                                    const tw = dark * (0.35 + 0.65 * hash(x, y + 5)) * (0.7 + 0.3 * sin(T * (1 + 3 * hash(y, x)) + x));
+                                    r = mix(r, 236, tw); gr = mix(gr, 240, tw); b = mix(b, 255, tw);
+                                }
+                            }
+                            r = mix(r, key.c[0], s); gr = mix(gr, key.c[1], s); b = mix(b, key.c[2], s);
+                            r = mix(r, puff[0], cloud); gr = mix(gr, puff[1], cloud); b = mix(b, puff[2], cloud);
                         }
-                        r = mix(r, key.c[0], s); gr = mix(gr, key.c[1], s); b = mix(b, key.c[2], s);
-                        r = mix(r, puff[0], cloud); gr = mix(gr, puff[1], cloud); b = mix(b, puff[2], cloud);
+                        p[o] = r; p[o + 1] = gr; p[o + 2] = b;
                     }
-                    px[o] = r; px[o + 1] = gr; px[o + 2] = b;
                 }
+                skyKept = px.slice(0, sky4);
             }
             orbs();
             drawShells();
@@ -735,9 +765,46 @@
             '..cc...........twwwt.', '..cc...........twbwt.', '..ccRRRRRRRRRRRtbbbt.', '..cRrrrrrrrrrrrtbbbt.', '..Rrrrrrrrrrrrrtbbbt.', '..Rrrrrrrrrrrrrtwwwt.', '.Rrrrrrrrrrrrrrtwwwt.',
             '.WWWWWWWWWWWWWWtWWWt.', '.twwwwwwwwwwwwwtwdwt.', '.twwGwwwGwwwGwwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twwwwwwwwwwwwwtdddt.',
             '.sssssssssssssssssss.',
+        ], [
+            '...........................R....',
+            '...........................R....',
+            '...........................R....',
+            '..........................RrR...',
+            '..........................RrR...',
+            '.........................RrrrR..',
+            '.........................RrrrR..',
+            '.........................RrrrR..',
+            '........................RrrrrrR.',
+            '........................RrrrrrR.',
+            '.......................RrrrrrrrR',
+            '........................twwwwwt.',
+            '...ccc..................twwbwwt.',
+            '...ccc..................twbbbwt.',
+            '...ccRRRRRRRRRRRRRRRRRRRtwbbbwt.',
+            '...cRrrrrrrrrrrrrrrrrrrrtwbbbwt.',
+            '...cRrrrrrrrrrrrrrrrrrrrtwbbbwt.',
+            '...Rrrrrrrrrrrrrrrrrrrrrtwbbbwt.',
+            '...Rrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '..Rrrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '..Rrrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '.Rrrrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '.WWWWWWWWWWWWWWWWWWWWWWWtWWWWWt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwwwwwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwwwwwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwwdwwt.',
+            '.twwwGGwwwwwGGwwwwwGGwwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwdddwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwdddwt.',
+            '.ssssssssssssssssssssssssssssss.',
         ]];
         function drawHouse(snow) {
-            const art = HOUSES[S > 150 ? 1 : 0], night = 1 - air.day, side = clamp((key.x - cabin) / (S * 0.3), -1, 1) * key.amp;
+            const art = HOUSES[tier], night = 1 - air.day, side = clamp((key.x - cabin) / (S * 0.3), -1, 1) * key.amp;
             const lit = (c, k) => c.map((v, n) => v * L[n] * k), glass = lerp3(lit([122, 156, 172], 1), [255, 196, 96], 0.12 + 0.88 * night);
             const inks = {
                 c: lit([124, 82, 70], 1), R: lerp3(lit([92, 50, 46], 0.9), lit(SNOW, 1), snow), r: lerp3(lit([148, 74, 58], 1 - side * 0.12), lit(SNOW, 0.93), snow),
@@ -753,8 +820,8 @@
             }
             // undergrowth along the foot of the walls, thicker at the corners
             const wide = art[0].length, green = blend(YEAR.hillNear);
-            for (let u = -4; u < wide + 4; u++) {
-                const edge = min(1, min(abs(u), abs(u - wide + 1)) / 4), tall = round(mix(S > 150 ? 4 : 2.4, 0.6, edge) * (0.5 + hash(u, 77)));
+            for (let u = -6; u < wide + 6; u++) {
+                const edge = min(1, min(abs(u), abs(u - wide + 1)) / 4), tall = round(mix([2.4, 4, 6][tier], 0.6, edge) * (0.5 + hash(u, 77)));
                 for (let v = 1; v <= tall; v++) put(cabin + u, horizon - v, lerp3(green.map(n => n * (0.62 + 0.5 * hash(u, v))), SNOW, v === tall ? snow * 0.8 : 0), 0.85);
             }
         }
@@ -763,7 +830,7 @@
         function smoke() {
             const fire = level([0.4, 0, 0.7, 1]) * (1 - air.rain * 0.4);
             if (fire < 0.02) return;
-            const big = S > 150, x0 = cabin + (big ? 2.5 : 1), y0 = horizon - (big ? 16 : 10), tall = S * 0.2, side = key.x < cabin ? -1 : 1;
+            const x0 = cabin + [1, 2.5, 4][tier], y0 = horizon - [10, 16, 25][tier], tall = S * 0.2, side = key.x < cabin ? -1 : 1;
             lean += (clamp(wind, -1.2, 1.2) - lean) * 0.02;
             const boost = 1 + 0.45 * (1 - air.day), dim = [92, 98, 120].map(v => v * boost), pale = [214, 214, 224].map(v => v * boost); // it holds what light there is at night
             for (let h = 0; h < tall; h++) {
@@ -982,8 +1049,8 @@
                 for (const c of ink) c[0] -= spill;
                 // a soft dark bed, so pale digits still read against a noon sky
                 const bed = new Map();
-                for (const [x, y] of ink) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
-                    const k = (y + v) * 4096 + x + u, a = 1 - hypot(u, v) / 4.3;
+                for (const [x, y] of ink) for (let v = -5; v <= 5; v++) for (let u = -5; u <= 5; u++) {
+                    const k = (y + v) * 4096 + x + u, a = 1 - hypot(u, v) / 4.3 / FINE;
                     if (a > (bed.get(k) || 0)) bed.set(k, a);
                 }
                 shadow = [...bed].map(([k, a]) => [k & 4095, k >> 12, a]).filter(c => c[0] < W && c[1] >= 0);
@@ -1017,39 +1084,46 @@
             const tick = floor(T * 7), span = S * 0.32, lit2 = ticking();
             const bursts = shells.filter(q => q.burst).map(q => ({ x: q.x, c: q.pair[1][3], glow: 0.8 * exp(-(q.t - q.rise) * 1.3) * (1 - air.day * 0.7) })).filter(q => q.glow > 0.04);
             const squash = clamp((horizon - clockAt.y) / max(1, (bank[clamp(round(clockAt.x), 0, W - 1)] - horizon) * 0.86), 1.15, 1.95), foot = clockAt.foot || 0;
-            for (let y = horizon; y < H; y++) {
-                const d = y - horizon, deep = min(1.2, d / span), near = 0.22 + deep;
+            const p = px, wide = W, line = horizon, shore = bank, bumps = soft, mask = stencil, rainy = air.rain > 0.02 ? air.rain * 0.05 : 0, choppy = 0.75 + air.breeze * 0.25, mid0 = W / 2;
+            const [low0, low1, low2] = low, [tint0, tint1, tint2] = tint, [sun0, sun1, sun2] = sun, windows = air.day < 0.6, stray = 0.012 * air.day, ripples = rings.length, kx = key.x;
+            for (let y = line; y < H; y++) {
+                const d = y - line, deep = min(1.2, d / span), near = 0.22 + deep;
                 const row = 26 * Math.log(1 + deep * 5), body = 1 - 0.3 * smooth(deep * 1.1);
                 const mirror = mix(0.82, 0.24, smooth(deep * 1.5)), mist = exp(-d / 1.3) * 0.35;
-                const track = S * (0.05 + deep * 0.16), blur = 1 + round(deep * 5);
-                for (let x = 0; x < W; x++) {
-                    if (y >= bank[x]) continue;
-                    const i = y * W + x, o = i * 4, u = (x - W / 2) / near;
-                    const frozen = ice > 0 ? clamp((ice * 1.5 - soft[i] * 0.9 - deep * 0.25) * 4) : 0;
+                const track = S * (0.05 + deep * 0.16), blur = 1 + round(deep * 5), sunny = smooth(deep * 9) * key.amp, wetRow = y * 57 + tick, sparkRow = y * 131 + tick;
+                const spread = 2 + deep * 10, drop = 4 + deep * 34, dull0 = 0.72 + 0.28 * body, dull1 = 0.78 + 0.22 * body, dull2 = 0.84 + 0.16 * body;
+                swells.row(row * 0.55 - T * 0.5); chops.row(row * 1.25 + T * 0.35);
+                for (let x = 0; x < wide; x++) {
+                    if (y >= shore[x]) continue;
+                    const i = y * wide + x, o = i * 4, u = (x - mid0) / near;
+                    const frozen = ice > 0 ? clamp((ice * 1.5 - bumps[i] * 0.9 - deep * 0.25) * 4) : 0;
                     let r = 0, g = 0, b = 0;
                     if (frozen < 1) {
-                        const swell = noise(u * 0.035 + T * 0.22, row * 0.55 - T * 0.5), chop = noise(u * 0.1 - T * 0.5, row * 1.25 + T * 0.35);
-                        let wave = swell * 0.55 + chop * 0.45 - 0.5, lit = air.rain > 0.02 && hash(x >> 1, y * 57 + tick) < air.rain * 0.05 ? 0.3 : 0;
-                        wave *= 0.75 + air.breeze * 0.25;
-                        for (const q of rings) {
+                        const swell = swells.at(u * 0.035 + T * 0.22), chop = chops.at(u * 0.1 - T * 0.5);
+                        let wave = swell * 0.55 + chop * 0.45 - 0.5, lit = rainy && hash(x >> 1, wetRow) < rainy ? 0.3 : 0;
+                        wave *= choppy;
+                        if (ripples) for (const q of rings) {
                             const e = hypot(x - q.x, (y - q.y) * 2.6) - q.r;
                             if (abs(e) < 2.4) { const k = (1 - abs(e) / 2.4) * q.life; wave += k * 0.3; lit += k * 0.45; }
                         }
-                        const sx = clamp(round(x + wave * (2 + deep * 10)), 0, W - 1), mid = horizon - 1 - d * 1.15 - wave * (4 + deep * 34);
-                        for (let n = -1; n <= 1; n++) {
-                            const m = (clamp(round(mid + n * blur), 0, horizon - 1) * W + sx) * 4;
-                            r += px[m]; g += px[m + 1]; b += px[m + 2];
+                        let sx = floor(x + wave * spread + 0.5), up = line - 1 - d * 1.15 - wave * drop - blur;
+                        sx = sx < 0 ? 0 : sx >= wide ? wide - 1 : sx;
+                        for (let n = 0; n < 3; n++, up += blur) {
+                            const v = floor(up + 0.5), m = ((v < 0 ? 0 : v >= line ? line - 1 : v) * wide + sx) * 4;
+                            r += p[m]; g += p[m + 1]; b += p[m + 2];
                         }
                         // troughs show the dark water, crests catch the low sky
-                        const shade = body * (1 + wave * 1.1), crest = smooth((wave - 0.1) * 6) * 0.3;
-                        r = mix(mix(tint[0] * shade, r / 3 * (0.72 + 0.28 * body), mirror), low[0], crest + mist);
-                        g = mix(mix(tint[1] * shade, g / 3 * (0.78 + 0.22 * body), mirror), low[1], crest + mist);
-                        b = mix(mix(tint[2] * shade, b / 3 * (0.84 + 0.16 * body), mirror), low[2], crest + mist);
-                        if (stencil && ice < 0.5) {
-                            const cx = round(x + wave * (1.5 + deep * 5)), cy = horizon - 1 - d * squash - wave * (1.3 + deep * 7);
-                            if (cy < foot + 2 && cx >= 0 && cx < W) {
+                        const shade = body * (1 + wave * 1.1), crest = wave > 0.1 ? smooth((wave - 0.1) * 6) * 0.3 : 0, high = crest + mist;
+                        r = tint0 * shade + (r / 3 * dull0 - tint0 * shade) * mirror; r += (low0 - r) * high;
+                        g = tint1 * shade + (g / 3 * dull1 - tint1 * shade) * mirror; g += (low1 - g) * high;
+                        b = tint2 * shade + (b / 3 * dull2 - tint2 * shade) * mirror; b += (low2 - b) * high;
+                        if (mask && ice < 0.5) {
+                            const cx = floor(x + wave * (1.5 + deep * 5) + 0.5), cy = line - 1 - d * squash - wave * (1.3 + deep * 7);
+                            if (cy < foot + 2 && cx >= 0 && cx < wide) {
                                 let q = 0;
-                                for (const v of [0, squash / 2]) { const m = round(cy + v); if (m >= 0 && m < horizon) q = max(q, stencil[m * W + cx]); }
+                                const one = floor(cy + 0.5), two = floor(cy + squash / 2 + 0.5);
+                                if (one >= 0 && one < line) q = mask[one * wide + cx];
+                                if (two >= 0 && two < line && mask[two * wide + cx] > q) q = mask[two * wide + cx];
                                 if (q && (q === 2 || lit2)) {
                                     const a = (0.62 - 0.22 * deep) * (1 - crest) * (1 - ice);
                                     r = mix(r, paleInk[0], a); g = mix(g, paleInk[1], a); b = mix(b, paleInk[2], a);
@@ -1057,8 +1131,8 @@
                                 }
                             }
                         }
-                        if (air.day < 0.6 && d < S * 0.16) { // the house's windows, strung out on the water
-                            const o2 = (x + wave * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4), a = exp(-o2 * o2 - d / (S * 0.06)) * (1 - air.day) * smooth((wave + 0.12) * 6) * 0.75;
+                        if (windows && d < S * 0.16) { // the house's windows, strung out on the water
+                            const o2 = (x + wave * 5 - cabin - [6, 8, 12][tier]) / [4, 6, 9][tier], a = exp(-o2 * o2 - d / (S * 0.06)) * (1 - air.day) * smooth((wave + 0.12) * 6) * 0.75;
                             if (a > 0.02) { r = mix(r, 255, a); g = mix(g, 184, a); b = mix(b, 92, a); }
                         }
                         for (const q of bursts) { // a shell overhead leaves a broken streak of its colour
@@ -1068,30 +1142,29 @@
                             if (a > 0.02) { r = mix(r, q.c[0], a); g = mix(g, q.c[1], a); b = mix(b, q.c[2], a); }
                         }
                         // glints ride the crests: packed under the sun, rare elsewhere, in short dashes
-                        const off = (x - key.x) / track, path = exp(-off * off) * smooth(deep * 9) * key.amp;
-                        const spark = hash((x + (y & 1)) >> 1, y * 131 + tick);
-                        if (wave > 0.2 - path * 0.3 && spark < path * 0.62 + 0.012 * air.day) lit += 0.55 + 0.45 * path;
-                        lit = min(1, lit + path * 0.24);
-                        r = mix(r, sun[0], lit); g = mix(g, sun[1], lit); b = mix(b, sun[2], lit);
+                        const off = (x - kx) / track, path = off > 6 || off < -6 ? 0 : exp(-off * off) * sunny;
+                        if (wave > 0.2 - path * 0.3 && hash((x + (y & 1)) >> 1, sparkRow) < path * 0.62 + stray) lit += 0.55 + 0.45 * path;
+                        lit += path * 0.24;
+                        if (lit > 0) { if (lit > 1) lit = 1; r += (sun0 - r) * lit; g += (sun1 - g) * lit; b += (sun2 - b) * lit; }
                     }
                     if (frozen > 0) {
-                        const crack = abs(soft[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = soft[i] > 0.6 ? 0.5 : 0.12;
+                        const crack = abs(bumps[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = bumps[i] > 0.6 ? 0.5 : 0.12;
                         const f = frozen < 1 ? frozen * 0.9 : 1;
 let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L[1], ib = mix(164, 250, dust + crack) * L[2];
                         // Ice is a duller mirror than water and a still one: reflections are smeared
                         // downwards and bent by the same frozen lumps every time, and blown snow hides them
-                        const bend = soft[i] - 0.5, gloss = (soft[i] > 0.6 ? 0.3 : 1) * (1 - crack);
+                        const bend = bumps[i] - 0.5, gloss = (bumps[i] > 0.6 ? 0.3 : 1) * (1 - crack);
                         const over = (r1, g1, b1, a) => { ir = mix(ir, r1, a); ig = mix(ig, g1, a); ib = mix(ib, b1, a); };
                         const mx = clamp(round(x + bend * 6), 0, W - 1), my = horizon - 1 - d * 1.15;
                         let mr = 0, mg = 0, mb = 0;
-                        for (let n = -1; n <= 1; n++) { const m = (clamp(round(my + n * blur * 1.6), 0, horizon - 1) * W + mx) * 4; mr += px[m]; mg += px[m + 1]; mb += px[m + 2]; }
+                        for (let n = -1; n <= 1; n++) { const m = (clamp(round(my + n * blur * 1.6), 0, line - 1) * wide + mx) * 4; mr += p[m]; mg += p[m + 1]; mb += p[m + 2]; }
                         over(mr / 3, mg / 3, mb / 3, 0.26 * gloss * (1 - 0.5 * smooth(deep)));
-                        const off = (x + bend * 8 - key.x) / (track * 1.25), sheen = exp(-off * off) * smooth(deep * 9) * key.amp * gloss;
+                        const off = (x + bend * 8 - key.x) / (track * 1.25), sheen = off > 6 || off < -6 ? 0 : exp(-off * off) * sunny * gloss;
 // frost specks catch it, always the same ones: glints that came and went would read as water
-                        const speck = hash(x, y * 131 + 7) < 0.13 ? 0.3 + 0.05 * sin(T * 0.4 + hash(y, x) * 6.3) : 0;
-                        over(sun[0], sun[1], sun[2], sheen * (0.38 + speck));
+                        const speck = sheen > 0 && hash(x, y * 131 + 7) < 0.13 ? 0.3 + 0.05 * sin(T * 0.4 + hash(y, x) * 6.3) : 0;
+                        if (sheen > 0) over(sun[0], sun[1], sun[2], sheen * (0.38 + speck));
                         if (air.day < 0.6 && d < S * 0.2) {
-                            const o2 = (x + bend * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4);
+                            const o2 = (x + bend * 5 - cabin - [6, 8, 12][tier]) / [4, 6, 9][tier];
                             over(255, 184, 92, exp(-o2 * o2 - d / (S * 0.08)) * (1 - air.day) * gloss * 0.7);
                         }
                         for (const q of bursts) {
@@ -1111,7 +1184,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                         }
                         r = mix(r, ir, f); g = mix(g, ig, f); b = mix(b, ib, f);
                     }
-                    px[o] = r; px[o + 1] = g; px[o + 2] = b;
+                    p[o] = r; p[o + 1] = g; p[o + 2] = b;
                 }
             }
         }
@@ -1179,6 +1252,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function ground(snow, litter, bloomAmt, leafy) {
             const sunlit = 0.3 + 0.7 * key.amp;
             cast(leafy);
+            // the ground only changes with its shadows, which move on every other frame
+            if (turn % 2 && groundKept && !lapse) { keepGround(groundKept, px); return; }
             // winter's ramp is snow, so how much of it shows is a matter of how much is lying
             const green = sA === 3 ? GRASS[3] : GRASS[sA], next = sA === 3 ? GRASS[sT < 0.5 ? 2 : 0] : GRASS[sB];
             const flowers = [[255, 240, 244], [255, 214, 92], [240, 140, 190]];
@@ -1186,8 +1261,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
               // dappled light: holes in the canopy's shadow, thinning as the leaves go
               const under = exp(-Math.pow((x - W / 2 + S * 0.16) / (S * 0.5), 2)) * leafy;
               const strewn = litter * (0.05 + 0.3 * under + 0.3 * exp(-Math.pow((x - W / 2 + S * 0.2) / (S * 0.35), 2)));
-              for (let y = bank[x]; y < H; y++) {
-                const i = y * W + x, o = i * 4, d = y - bank[x];
+              const wide = W, top = bank[x];
+              for (let y = top; y < H; y++) {
+                const i = y * wide + x, o = i * 4, d = y - top;
                 const dark = smooth((shadeMap[i] - 0.5) / THICK) * sunlit;
                 let v = 0.62 + (soft[i] - 0.5) * 0.5 + (grain[i] - 0.5) * 0.26 * (1 - dark * 0.5) + 0.12 * (1 - dark) * under * key.amp - dark * 0.36 - air.rain * 0.06 - d / S * 0.5 + (d < 2 ? 0.2 * (1 - dark * 0.7) : 0);
                 const k = round(clamp(v) * (SHADES - 1)), t = sB === 3 ? clamp((snow * 1.5 - soft[i] * 0.9) * 3) : sA === 3 ? clamp(1 - (snow * 1.5 - soft[i] * 0.9) * 3) : clamp(sT * 2.2 - soft[i] * 1.2);
@@ -1195,11 +1271,17 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 const w = lampGlow[i] * lamp;
                 const dim = 1 - dark * 0.2; // the ramp alone can't get dark enough
                 px[o] = mix(c[0], e[0], t) * (L[0] * dim + w); px[o + 1] = mix(c[1], e[1], t) * (L[1] * dim + w * 0.7); px[o + 2] = mix(c[2], e[2], t) * (L[2] * dim + w * 0.32);
-                const h = hash(x, y + 991);
+                const h = scatter[i];
                 if (h < bloomAmt * 0.035) put(x, y, flowers[floor(h * 9999) % 3].map(v => v * (1 - dark * 0.45)));
                 else if (h < strewn && snow < grain[i]) put(x, y, LEAF[floor(h * 9999) % 3][2][8 + floor(grain[i] * 12)].map(v => v * (1 - dark * 0.5)));
               }
             }
+            if (!lapse) keepGround(px, groundKept ||= new Uint8ClampedArray(px.length));
+        }
+        function keepGround(from, to) {
+            const solidRow = max(...bank);
+            for (let y = min(...bank); y < solidRow; y++) for (let x = 0; x < W; x++) if (y >= bank[x]) { const i = (y * W + x) * 4; to[i] = from[i]; to[i + 1] = from[i + 1]; to[i + 2] = from[i + 2]; }
+            to.set(from.subarray(solidRow * W * 4), solidRow * W * 4);
         }
 
         function trunk(snow) {
@@ -1227,32 +1309,33 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 const a = LEAF[kind][sA][k], b = LEAF[kind][sB][k];
                 for (let c = 0; c < 3; c++) tints[n++] = mix(a[c], b[c], g / STAGES);
             }
-            for (let i = 0; i < cover.length; i++) cover[i] = wood[i] ? 1 : 0;
+            cover.set(timber);
             leafed.fill(0);
             const stir = 0.5 + abs(wind), push = wind * 1.4, l0 = L[0], l1 = L[1], l2 = L[2];
+            const p = px, wide = W, high = H, seen = leafed, crisp = solid, glow = lampGlow, lit = lamp, count = leafX.length, X = leafX, Y = leafY, turns = leafPhase, sways = leafSway;
+            const t1 = T * 1.3, t2 = T * 1.1, t3 = T * 1.8;
             // nearest leaves first, and each cell only once: what a nearer leaf hides is never drawn
-            const dab = (x, y, r, g, b, a) => {
-                if (x < 0 || y < 0 || x >= W || y >= H) return;
-                const n = y * W + x;
-                if (leafed[n]) return;
-                leafed[n] = 1;
-                const i = n * 4, w = lampGlow[n] * lamp;
-                solid[n] = 0; cover[n] = 1;
-                px[i] += (r * (l0 + w) - px[i]) * a; px[i + 1] += (g * (l1 + w * 0.7) - px[i + 1]) * a; px[i + 2] += (b * (l2 + w * 0.32) - px[i + 2]) * a;
+            const dab = (x, y, n, a) => {
+                if (x < 0 || y < 0 || x >= wide || y >= high) return;
+                const at = y * wide + x;
+                if (seen[at]) return;
+                seen[at] = 1; crisp[at] = 0; cover[at] = 1;
+                const i = at * 4, w = glow[at] * lit;
+                p[i] += (tints[n] * (l0 + w) - p[i]) * a; p[i + 1] += (tints[n + 1] * (l1 + w * 0.7) - p[i + 1]) * a; p[i + 2] += (tints[n + 2] * (l2 + w * 0.32) - p[i + 2]) * a;
             };
-            for (let m = leafX.length - 1; m >= 0; m--) {
+            for (let m = count - 1; m >= 0; m--) {
                 if (leafKeep[m] > amount) continue;
-                const phase = leafPhase[m], big = leafBig[m];
-                let sway = wave(T * 1.3 + phase * 0.35 + leafX[m] * 0.05) * stir + push;
+                const phase = turns[m], big = leafBig[m];
+                let sway = WAVE[((t1 + sways[m]) * 162.97466 | 0) & 1023] * stir + push;
                 if (shaking[m] > 0) { sway += wave(T * 12 + phase) * shaking[m]; shaking[m] = max(0, shaking[m] - 0.02); }
-                const x = round(leafX[m] + sway), y = round(leafY[m] + wave(T * 1.1 + phase) * 0.4), at = y * W + x;
-                if (y >= 0 && y < H - 1 && x >= 0 && x < W - 1 && leafed[at] && leafed[at + 1] && (!big || leafed[at + W])) continue;
-                const k = round(clamp(leafShade[m] + wave(T * 1.8 + phase) * 0.05) * (SHADES - 1));
+                const x = floor(X[m] + sway + 0.5), y = floor(Y[m] + WAVE[((t2 + phase) * 162.97466 | 0) & 1023] * 0.4 + 0.5), at = y * wide + x;
+                if (y >= 0 && y < high - 1 && x >= 0 && x < wide - 1 && seen[at] && seen[at + 1] && (!big || seen[at + wide])) continue;
+                const k = round(clamp(leafShade[m] + WAVE[((t3 + phase) * 162.97466 | 0) & 1023] * 0.05) * (SHADES - 1));
                 // each leaf turns at its own moment; nothing regrows in winter's grey or turns grey before it drops
                 const g = sB === 3 ? 0 : sA === 3 ? STAGES : round(clamp(sT * 2 - phase / 6) * STAGES);
-                const n = ((leafKind[m] * (STAGES + 1) + g) * SHADES + k) * 3, r = tints[n], gr = tints[n + 1], b = tints[n + 2];
-                dab(x, y, r, gr, b, 1); dab(x + 1, y, r, gr, b, 1);
-                if (big) dab(x, y + 1, r, gr, b, 0.8);
+                const n = ((leafKind[m] * (STAGES + 1) + g) * SHADES + k) * 3;
+                dab(x, y, n, 1); dab(x + 1, y, n, 1);
+                if (big) dab(x, y + 1, n, 0.8);
             }
         }
 
@@ -1290,12 +1373,15 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 }
                 // compare each bearing with the average of those around it
                 sums[0] = 0;
-                for (let a = 0; a < BEAMS + wide * 2; a++) sums[a + 1] = sums[a] + met[(a - wide + BEAMS) % BEAMS];
+                for (let a = 0, from = BEAMS - wide; a < BEAMS + wide * 2; a++) { sums[a + 1] = sums[a] + met[from]; if (++from === BEAMS) from = 0; }
+                const dim = exp(-k * STRIDE / (S * 0.85));
                 for (let a = 0; a < BEAMS; a++) {
                     const mean = (sums[a + wide * 2 + 1] - sums[a]) / (wide * 2 + 1);
-                    const mine = (met[a] * 2 + met[(a + 1) % BEAMS] + met[(a + BEAMS - 1) % BEAMS]) / 4;
-                    const luck = mean > 0.4 ? (mean - mine) / Math.sqrt(1 + mean * 1.2) : 0;
-                    const to = smooth(luck * 0.95 - 0.12) * exp(-k * STRIDE / (S * 0.85)) * smooth(mean * 0.25);
+                    let to = 0;
+                    if (mean > 0.4) {
+                        const mine = (met[a] * 2 + met[a + 1 === BEAMS ? 0 : a + 1] + met[a ? a - 1 : BEAMS - 1]) / 4;
+                        if (mean > mine) to = smooth((mean - mine) / Math.sqrt(1 + mean * 1.2) * 0.95 - 0.12) * dim * smooth(mean * 0.25);
+                    }
                     beams[now + a] += (to - beams[now + a]) * 0.36; // leaves flicker; light swells
                 }
             }
@@ -1328,22 +1414,26 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             const w = (W + 1) >> 1;
             const c = lerp3(key.c, blend(YEAR.ray), air.day * 0.5), hot = lerp3(key.c, [255, 246, 214], 0.45 * air.day);
             const fade = Float32Array.from({ length: paces }, (_, p) => strength * SHAFT * smooth((paces - p) / paces * 3)), behind = Float32Array.from({ length: Math.ceil(S * 0.6) + 1 }, (_, d) => 1 + 1.1 * strength * exp(-d / (S * 0.17)));
-            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-                const n = y * W + x, i = n * 4;
-                if (cover[n] && away[n] < S * 0.6) { // leaves in front of the sun glow from behind
-                    const lit = behind[away[n] | 0];
-                    px[i] *= lit; px[i + 1] *= lit;
+            const near = S * 0.6, shine = strength * FLARE, [c0, c1, c2] = c, [h0, h1, h2] = hot;
+            const p = px, high = H, wide = W, dist = away, aim = bearing, over = cover, crisp = solid, rows = beams, flares = flare, shore = bank;
+            for (let y = 0, n = 0; y < high; y++) for (let x = 0, half = (y >> 1) * w; x < wide; x++, n++) {
+                const far = dist[n], leaf = over[n], i = n * 4;
+                if (leaf && far < near) { // leaves in front of the sun glow from behind
+                    const lit = behind[far | 0];
+                    p[i] *= lit; p[i + 1] *= lit;
                 }
-                if (solid[n] === 1) continue; // 2 is crisp but far off, so beams cross in front
-                const p = away[n] / STRIDE | 0;
+                if (crisp[n] === 1) continue; // 2 is crisp but far off, so beams cross in front
+                const step = far / STRIDE | 0, g = flares[half + (x >> 1)] * shine;
                 let k = 0;
-                if (p < paces - 1) { const a = bearing[n] | 0, f = bearing[n] - a, o = p * BEAMS; k = mix(beams[o + a % BEAMS], beams[o + (a + 1) % BEAMS], f) * fade[p] * (cover[n] ? 0.5 : y >= bank[x] ? 0.35 : 1); }
-                const g = flare[(y >> 1) * w + (x >> 1)] * strength * FLARE;
+                if (step < paces - 1) {
+                    const at = aim[n], a = at | 0, o = step * BEAMS, one = rows[o + a % BEAMS], two = rows[o + (a + 1) % BEAMS];
+                    if (one > 0 || two > 0) k = (one + (two - one) * (at - a)) * fade[step] * (leaf ? 0.5 : y >= shore[x] ? 0.35 : 1);
+                }
                 if (k + g < 0.004) continue;
                 // screened on, so light brightens without flattening what it crosses
-                px[i] += (255 - px[i]) * min(1, (c[0] * k + hot[0] * g) / 255);
-                px[i + 1] += (255 - px[i + 1]) * min(1, (c[1] * k + hot[1] * g) / 255);
-                px[i + 2] += (255 - px[i + 2]) * min(1, (c[2] * k + hot[2] * g) / 255);
+                p[i] += (255 - p[i]) * min(1, (c0 * k + h0 * g) / 255);
+                p[i + 1] += (255 - p[i + 1]) * min(1, (c1 * k + h1 * g) / 255);
+                p[i + 2] += (255 - p[i + 2]) * min(1, (c2 * k + h2 * g) / 255);
             }
         }
         const SHAFT = 2.7, FLARE = 7, dirs = new Float32Array(BEAMS * 2);
@@ -1351,17 +1441,17 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function haze() {
             if (air.mist < 0.02) return;
             const c = lerp3(skyLow, [235, 240, 246].map((v, n) => v * L[n]), 0.4), deep = S * 0.13;
-            for (let y = max(0, floor(horizon - deep)); y < min(H, horizon + deep * 1.6); y++) for (let x = 0; x < W; x++) {
-                const k = air.mist * exp(-Math.pow((y - horizon - deep * 0.2) / (deep * 0.7), 2)) * smooth((noise(x / 26 + T * 0.09, y / 5) - 0.2) * 1.6) * 0.8, i = (y * W + x) * 4;
+            for (let y = max(0, floor(horizon - deep)); y < min(H, horizon + deep * 1.6); y++) for (let x = 0, up = air.mist * exp(-Math.pow((y - horizon - deep * 0.2) / (deep * 0.7), 2)), _ = mists.row(y / 5); x < W; x++) {
+                const k = up * smooth((mists.at(x / 26 + T * 0.09) - 0.2) * 1.6) * 0.8, i = (y * W + x) * 4;
                 px[i] += (c[0] - px[i]) * k; px[i + 1] += (c[1] - px[i + 1]) * k; px[i + 2] += (c[2] - px[i + 2]) * k;
             }
         }
 
         // Rain needs no memory: every drop is a function of the time.
         function downpour() {
-            const n = round(air.rain * W * H * 0.014), slant = wind * 0.55, c = lerp3([120, 146, 190], [214, 228, 244], air.day), tail = 3 + round(air.rain * 2);
+            const n = round(air.rain * W * H * 0.014 / FINE), slant = wind * 0.55, c = lerp3([120, 146, 190], [214, 228, 244], air.day), tail = 5 + round(air.rain * 3);
             for (let i = 0; i < n; i++) {
-                const v = 95 + 60 * hash(i, 1), fall = hash(i, 2) * (H + 10) + T * v, lap = floor(fall / (H + 10)), y = fall % (H + 10) - 5;
+                const v = (95 + 60 * hash(i, 1)) * FINE, fall = hash(i, 2) * (H + 10) + T * v, lap = floor(fall / (H + 10)), y = fall % (H + 10) - 5;
                 const x = hash(i, lap + 3) * W * 1.3 - W * 0.15 + slant * (y - H / 2);
                 for (let k = 0; k < tail; k++) shine(x - slant * k, y - k, c, 0.42 * (1 - k / tail));
                 if (y > H * 0.7 && hash(i, lap + 9) < 0.2) { shine(x - 1, y - 1, c, 0.4); shine(x + 1, y - 1, c, 0.4); }
@@ -1374,10 +1464,66 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             '...#...', '..#.#..', '..hh#..', '.h####.', 'h######', '.#wgg#.', '.#gfg#.', '.#fFf#.', '.#gfg#.', 'h######', '.#####.',
         ], [
             '....#....', '...#.#...', '...#.#...', '...hh#...', '..h####..', '.h######.', 'h########', '.#wgggg#.', '.#wgfgg#.', '.#gfFfg#.', '.#gfFfg#.', '.#ggfgg#.', '.#ggggg#.', 'h########', '.h######.',
+        ], [
+            '......#......',
+            '.....#.#.....',
+            '....#...#....',
+            '....#...#....',
+            '.....#.#.....',
+            '.....hh#.....',
+            '....hh###....',
+            '...hh#####...',
+            '..hh#######..',
+            '.hh#########.',
+            'hh###########',
+            '.#wwggggggg#.',
+            '.#wwgggfggg#.',
+            '.#wgggfffgg#.',
+            '.#wggfFFfgg#.',
+            '.#gggfFFfgg#.',
+            '.#gggfFFfgg#.',
+            '.#ggggffggg#.',
+            '.#ggggggggg#.',
+            '.#ggggggggg#.',
+            'hh###########',
+            '.hh#########.',
+            '..#########..',
         ]];
+        // The flame is never drawn as a shape. Puffs of heat are born on the wick, speed up as they
+        // rise, are pushed about by a wandering draught and cool, and what shows is the heat they add
+        // up to. Its strength and lean feed the shadows the lantern throws. Lengths are in dots of the
+        // middle-sized lantern, and x is measured from the wick.
+        const EMBER = [246, 132, 34], fire = { puffs: [], owed: 0, draught: 0, pull: 0, feed: 1, power: 1, lean: 0 };
+        function stepFire(dt) {
+            // draught and wick both wander towards targets that keep changing, so nothing repeats
+            if (Math.random() < dt * 3.5) fire.pull = rnd(-1, 1) * (Math.random() < 0.2 ? 7 : 3);
+            fire.draught += (fire.pull + wind * 2.5 - fire.draught) * min(1, dt * 5);
+            if (Math.random() < dt * 4) fire.want = rnd(0.72, 1.18);
+            fire.feed += ((fire.want || 1) - fire.feed) * min(1, dt * 6);
+            fire.owed += dt * 44 * fire.feed;
+            while (fire.owed >= 1) {
+                fire.owed--;
+                fire.puffs.push({ x: rnd(-0.5, 0.5), y: rnd(-0.3, 0.3), vx: rnd(-1.5, 1.5), vy: rnd(5, 9), age: 0, life: rnd(0.2, 0.62) * fire.feed, r: 1, heat: 0, big: rnd(0.8, 1.15) });
+            }
+            let sum = 0, lean = 0;
+            for (let i = fire.puffs.length - 1; i >= 0; i--) {
+                const q = fire.puffs[i], t = (q.age += dt) / q.life;
+                if (t >= 1) { fire.puffs.splice(i, 1); continue; }
+                q.vy += dt * 14;
+                // higher up the draught has more hold, and the rising air draws everything to the middle
+                q.vx += (fire.draught * (0.3 + q.y * 0.35) - q.x * 8 - q.vx) * min(1, dt * 8) + rnd(-1, 1) * dt * 60;
+                q.x += q.vx * dt; q.y += q.vy * dt;
+                q.r = q.big * (1.05 - 0.6 * t);
+                q.heat = 0.42 * smooth(t * 7) * (1 - t * t * t);
+                sum += q.heat; lean += q.heat * q.x;
+            }
+            fire.power += (sum / 4.8 - fire.power) * min(1, dt * 14);
+            fire.lean += (lean / max(0.1, sum) - fire.lean) * min(1, dt * 14);
+        }
+        for (let i = 0; i < 60; i++) stepFire(1 / 60);
         function drawLantern() {
-            const { x, y, top } = lantern, art = LANTERNS[S > 150 ? 1 : 0], tall = art.length, wide = art[0].length;
-            const x0 = x - (wide >> 1), y0 = y - (tall >> 1), flame = 0.92 + 0.08 * sin(T * 9) * sin(T * 5.3);
+            const { x, y, top } = lantern, art = LANTERNS[tier], tall = art.length, wide = art[0].length;
+            const x0 = x - (wide >> 1), y0 = y - (tall >> 1), flame = clamp(0.9 + 0.22 * (fire.power - 1), 0.8, 1);
             const lit = c => c.map((v, n) => v * L[n]), warm = (c, to, a) => lerp3(c, to, a * lamp * flame);
             const inks = {
                 '#': warm(lit([38, 32, 34]), [58, 34, 22], 0.8), h: warm(lit([124, 110, 98]), [158, 98, 48], 0.8),
@@ -1387,21 +1533,22 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             // It hangs from the bough like a pendulum, so each row moves a little further than the one
             // above. The base travels about a dot and a half either way, blended between dots so it glides
             const still = calm.matches ? 0 : 1, reach = y0 + tall - 1 - top;
-            const drift = still * clamp((0.95 + 0.35 * sin(T * 0.23)) * sin(T * 1.7) + wind * 0.5, -1.6, 1.6);
+            const drift = still * clamp((0.95 + 0.35 * sin(T * 0.23)) * sin(T * 1.7) + wind * 0.5, -1.6, 1.6) * FINE;
             const at = v => drift * (v - top) / reach;
             lantern.sway = at(y);
             for (let v = top; v < y0; v++) { const o = at(v), l = floor(o), a = o - l; put(x + l, v, [70, 56, 48], 1 - a); put(x + l + 1, v, [70, 56, 48], a); }
-            // the flame leans, stretches and ducks on its wick
-            const foot = tall - (S > 150 ? 4 : 3), size = S > 150 ? 1 : 0.62;
-            const height = size * (4 + still * (0.8 * sin(T * 7.3) + 0.5 * sin(T * 11.9 + 1) + 0.35 * sin(T * 3.1)));
-            const lean = still * size * (1.1 * sin(T * 4.7) + 0.7 * sin(T * 8.3 + 2) + wind * 0.4);
+            const foot = tall - [3, 4, 5][tier], size = [0.62, 1, 1.5][tier], mid = wide >> 1;
             const ink = (u, v) => {
-                const key = (art[v] || '')[u], up = foot - v;
+                const key = (art[v] || '')[u];
                 if (lamp < 0.3 || !'gwfF'.includes(key || '.')) return inks[key];
                 const glass = inks[key === 'w' ? 'w' : 'g'];
-                if (up < 0) return glass;
-                const t = up / height, body = size * 1.25 * (1 - t) * (0.8 + t) - abs(u - (wide >> 1) - lean * t * t);
-                return lerp3(lerp3(glass, inks.f, clamp(body + 0.6)), inks.F, clamp(body * 1.6));
+                let heat = 0;
+                for (const q of fire.puffs) {
+                    const a = (u - mid - q.x * size) / (q.r * size), b = (foot - v - q.y * size) / (q.r * size * 1.35), d = a * a + b * b;
+                    if (d < 5) heat += q.heat * exp(-d);
+                }
+                // glass, then orange, then yellow, and close to white only where it is hottest
+                return heat < 0.5 ? lerp3(glass, EMBER, smooth(heat * 1.6)) : lerp3(lerp3(EMBER, inks.f, smooth((heat - 0.5) * 1.7)), inks.F, smooth((heat - 1.05) * 1.1));
             };
             for (let v = 0; v < tall; v++) for (let u = 0; u <= wide; u++) {
                 const o0 = at(y0 + v), step = floor(o0), part = o0 - step, X = x0 + step + u, Y = y0 + v, o = (Y * W + X) * 4;
@@ -1565,9 +1712,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 if (sink) a *= 1 - sink * 0.2 * smooth((shadeMap[n] - 0.5) / THICK);
                 marks.set(n, max(marks.get(n) || 0, a));
             };
-            for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.5) { // the seat has depth, so its shadow has some height
+            for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.25) { // the seat has depth, so its shadow has some height
                 const x = p.x + u * p.c, y = p.y - u * p.s;
-                mark(x, y - v / fall.y * 0.7, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
+                mark(x, y - v / fall.y * 0.7 * FINE, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
             }
             const bare = level([0, 0, 0, 1]);
             // the ropes' shadows start as faint as a thin patch of leaf shade up by the bough, where they
@@ -1577,7 +1724,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 // two dots wide on grass, where one would be lost in the texture
                 for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(mix(0.32, 0.4, bare), 0.92, Math.pow(down, 1.4)), 1 - down);
             }
-            for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + lantern.sway + u, lantern.y + v, 0.6);
+            for (let v = -5 * FINE; v <= 6 * FINE; v += 0.5) for (let u = -3 * FINE; u <= 3 * FINE; u++) mark(lantern.x + lantern.sway + u, lantern.y + v, 0.6);
             for (const [n, a] of marks) {
                 const o = n * 4, k = a * strong;
                 px[o] *= 1 - k; px[o + 1] *= 1 - k * (1 - 0.12 * snow); px[o + 2] *= 1 - k * (0.85 - 0.12 * snow);
@@ -1591,8 +1738,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function lampShadows(snow) {
             if (lamp < 0.02) return;
             const still = calm.matches ? 0 : 1, half = HALF(), marks = new Map();
-            const gx = lantern.x + lantern.sway + still * 0.5 * sin(T * 4.7), gy = groundY + S * 0.045 + still * 0.3 * sin(T * 8.3), tall = gy - lantern.y;
-            const waver = 1 - still * (0.07 + 0.07 * sin(T * 7.3) * sin(T * 5.1));
+            const gx = lantern.x + lantern.sway + still * fire.lean * 0.8, gy = groundY + S * 0.045 + still * 0.8 * (fire.power - 1), tall = gy - lantern.y;
+            const waver = 1 - still * clamp(0.07 - 0.25 * (fire.power - 1), 0, 0.16);
             const shade = (x, y, a) => {
                 x = round(x); y = round(y);
                 if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
@@ -1605,7 +1752,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far) * close);
             };
             const p = seat();
-            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
+            for (let u = -half; u <= half; u += 0.4) for (let v = -2 * FINE; v <= 2 * FINE; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v) / FINE) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
             for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.1) {
                 const i = side * KNOTS + k, x = mix(cord.x[i], cord.x[i + 1], t), y = mix(cord.y[i], cord.y[i + 1], t);
                 // gone a third of the way up, sooner on snow: any longer and they sprawl across the bank
@@ -1628,7 +1775,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function drawSwing(snow) {
             swingShadow(snow);
             lampShadows(snow);
-            const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = S > 150 ? 4 : 3, smear = new Map();
+            const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = tier + 3, smear = new Map();
             // how far the plank went in the last twentieth of a second, and where it was on the way
             let span = 0, reach = 0;
             while (reach < past.length - 1 && span < 0.05) span += past[reach++].dt;
@@ -1684,7 +1831,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             const dusky = 1 - air.day;
             const area = W / 200;
             owed.leaf += dt * (autumn * 11 + spring * 5) * min(1.4, S / 110) * (0.6 + abs(wind) * 1.6);
-            owed.snow += dt * air.snow * 95 * area;
+            owed.snow += dt * air.snow * 95 * area * 1.2;
             owed.mote += dt * (summer * mix(2.4, 7, dusky) + spring * dusky * 1.5) * (1 - air.wet) * area;
             if (owed.leaf >= 1) { shed(floor(owed.leaf)); owed.leaf %= 1; }
             while (owed.snow >= 1) { owed.snow--; drop('snow', rnd(-W * 0.1, W * 1.1), -2, WHITE); }
@@ -1694,7 +1841,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 q.age += dt;
                 const col = clamp(round(q.x), 0, W - 1), edge = bank[col], floorY = edge + (H - edge) * q.land * 0.9;
                 if (q.kind === 'mote') {
-                    q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt;
+                    q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt * FINE; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt * FINE;
                     const a = sin(clamp(q.age / 7) * PI) * (0.55 + 0.45 * sin(T * 3 + q.n));
                     shine(q.x, q.y, q.c, dusky > 0.5 ? smooth(a * 1.7 - 0.3) : a * 0.8);
                     if (dusky > 0.5 && a > 0.45) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shine(q.x + u, q.y + v, q.c, a * 0.28);
@@ -1703,7 +1850,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 }
                 if (q.rest) {
                     q.rest -= dt;
-                    if (q.wet) q.x += wind * dt * 3;
+                    if (q.wet) q.x += wind * dt * 3 * FINE;
                     put(q.x, q.y, q.c, clamp(q.rest));
                     if (q.rest <= 0) drops.splice(i, 1);
                     continue;
@@ -1711,8 +1858,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 const leaf = q.kind === 'leaf', fall = leaf ? 9 : 11 + q.land * 7;
                 q.vy += (fall - q.vy) * min(1, dt * 2);
                 q.vx += (wind * (leaf ? 16 : 11) - q.vx) * min(1, dt * 1.5);
-                q.x += (q.vx + (leaf ? cos(T * 2.4 + q.n) * 7 : sin(T + q.n) * 2.5)) * dt;
-                q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt;
+                q.x += (q.vx + (leaf ? cos(T * 2.4 + q.n) * 7 : sin(T + q.n) * 2.5)) * dt * FINE;
+                q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt * FINE;
                 // things beyond the bank land on the water; the rest reach the grass
                 const water = q.land > 0.62 && q.y < edge, stop = q.land > 0.62 ? mix(horizon + 4, edge - 2, (q.land - 0.62) / 0.38) : floorY;
                 if (leaf) put(q.x, q.y, q.c); else shine(q.x, q.y, SNOW.map((v, n) => v * max(L[n], 0.6)), 0.5 + q.land * 0.5);
@@ -1741,9 +1888,10 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 season = (season + clamp(gap, -dt / 4, dt / 4) + 4) % 4;
             }
             stepSwing(dt);
+            if (!calm.matches && lamp > 0.02) stepFire(dt);
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
-                q.r += dt * 13; q.life -= dt * 0.45;
+                q.r += dt * 13 * FINE; q.life -= dt * 0.45;
                 if (q.life <= 0) rings.splice(i, 1);
             }
         }
@@ -1798,21 +1946,20 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         // Ordered dithering. Brightness and tint are each cut to a few steps, and a cell between
         // two steps picks one by its place in a 4x4 Bayer grid, so light fades in woven dots.
         // Tint uses the grid shifted, or both would flip in the same cells and read as noise.
-        const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
-        const TONES = 7, TINT = 15, CURVE = new Float32Array(256), UNCURVE = [];
+        const BAYER = Float64Array.from([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5], v => (v + 0.5) / 16);
+        const TONES = 7, TINT = 15, CURVE = new Float32Array(256), UNCURVE = new Float64Array(9);
         for (let i = 0; i < 256; i++) CURVE[i] = Math.pow(mix(i / 255, smooth(i / 255), 0.4), 0.72) * TONES; // finer steps in the dark
         for (let i = 0; i <= TONES + 1; i++) UNCURVE[i] = Math.pow(i / TONES, 1 / 0.72) * 255;
-        function dither() {
-            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-                const n = y * W + x;
-                if (solid[n]) continue;
-                const i = n * 4, at = BAYER[(y & 3) << 2 | x & 3], to = BAYER[(y + 2 & 3) << 2 | x + 1 & 3];
-                const l = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
-                const v = UNCURVE[floor(CURVE[l | 0] + at)], k = l > 1 ? min(1.5, v / l) : 1;
-                const cr = floor((px[i] - l) * k / TINT + to) * TINT, cb = floor((px[i + 2] - l) * k / TINT + to) * TINT;
-                px[i] = v + cr; px[i + 2] = v + cb; px[i + 1] = v - (cr * 0.299 + cb * 0.114) / 0.587;
+        const CHROMA = BAYER.map((_, n) => BAYER[((n >> 2) + 2 & 3) << 2 | (n & 3) + 1 & 3]);
+        function dither(p = px, crisp = solid, wide = W, high = H) { // locals, because this runs for every dot
+            for (let y = 0, n = 0, i = 0; y < high; y++) for (let x = 0, row = (y & 3) << 2; x < wide; x++, n++, i += 4) {
+                if (crisp[n]) continue;
+                const red = p[i], blue = p[i + 2], l = red * 0.299 + p[i + 1] * 0.587 + blue * 0.114, at = row | x & 3, to = CHROMA[at];
+                const v = UNCURVE[CURVE[l | 0] + BAYER[at] | 0], up = l > 1 ? v / l : 1, k = up > 1.5 ? 1.5 : up;
+                const cr = floor((red - l) * k / TINT + to) * TINT, cb = floor((blue - l) * k / TINT + to) * TINT;
+                p[i] = v + cr; p[i + 2] = v + cb; p[i + 1] = v - (cr * 0.299 + cb * 0.114) / 0.587;
             }
-            solid.fill(0);
+            crisp.fill(0);
         }
 
         // Tall grass along the bottom edge, in front of everything.
