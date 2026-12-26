@@ -123,6 +123,17 @@ app.all(['/api/bug-chat', '/api/bug-chat.js'], async (req, res) => {
   }
 });
 
+// Route for /api/near (Tree Swing's weather). There is no location here, so it answers that there is none.
+app.all(['/api/near', '/api/near.js'], async (req, res) => {
+  try {
+    const handler = await getHandler('near');
+    await handler(req, res);
+  } catch (error) {
+    console.error('Error loading near handler:', error);
+    if (!res.headersSent) res.status(500).json({ error: 'Failed to load handler' });
+  }
+});
+
 // ASCII City paints with several threads, which share memory, which a browser only allows a page served with these
 // (city/render-workers.js; the live site's are in vercel.json).
 app.get(['/ascii-city', '/ascii-city.html'], (req, res) => {

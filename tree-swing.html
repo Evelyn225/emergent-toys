@@ -86,6 +86,9 @@
             cursor: pointer;
         }
 
+        #source { height: 20px; align-items: center; justify-content: center; font-size: 11px; color: #7d8a9c; text-decoration: none; }
+        #source:hover { color: #fff; }
+        #source[hidden] { display: none; }
         #panel option { background: #0b1118; }
         #panel .row:first-child button { flex: 1; }
         @media (max-width: 400px) { #panel button, #panel select { padding: 0 6px; } #panel #hour { margin: 0 6px; min-width: 40px; } }
@@ -144,6 +147,7 @@
             <button id="fireworks" title="a few over the lake">fireworks</button>
             <button id="sound" aria-pressed="true">sound</button>
         </div>
+        <a id="source" class="row" href="https://open-meteo.com/" target="_blank" rel="noopener" hidden>real weather from Open-Meteo</a>
     </div>
     <script>
         // ---------------------------------------------------------------- maths
@@ -251,7 +255,38 @@
             return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
         }
 
-        // Weather comes in spells, picked by the hour itself, so a reload finds the same sky.
+        // The real weather, from Open-Meteo, for wherever the site's host reckons this connection comes
+        // from. Nobody is asked where they are. Until it arrives, or if it never does, the made-up
+        // spells below stand in, as they do when another season is chosen or the year is running.
+        let real = null, realAt = -1e9;
+        const LOOK = 20 * 60e3, here = () => real && !lapse && set.season === null && Date.now() - realAt < 3 * 3600e3;
+        // how wet each weather code looks; the ones that aren't here are dry
+        const WET = {
+            51: 0.22, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.4, 63: 0.6, 65: 0.9, 66: 0.4, 67: 0.8, 71: 0.35, 73: 0.6, 75: 0.95, 77: 0.3,
+            80: 0.45, 81: 0.65, 82: 0.95, 85: 0.5, 86: 0.9, 95: 0.9, 96: 1, 99: 1
+        };
+        function reading({ current: now, daily }) {
+            const code = now.weather_code, wet = WET[code] || 0, storm = code >= 95 ? 1 : 0, cover = 0.2 + 0.55 * clamp((now.cloud_cover ?? 30) / 100);
+            if (!Number.isFinite(code)) throw 0;
+            return {
+                cover: storm ? 1 : wet ? max(cover, 0.78 + 0.2 * wet) : cover, wet, storm, breeze: clamp(0.35 + (now.wind_speed_10m ?? 8) / 25, 0.35, 2),
+                snow: code > 70 && code < 78 || code === 85 || code === 86 ? 1 : 0, fog: code === 45 || code === 48 ? 1 : 0,
+                lying: clamp(0.3 + (now.snow_depth || 0) * 7, 0.3, 1), // metres: ten centimetres covers everything
+                sunrise: daily?.sunrise?.[0], sunset: daily?.sunset?.[0] // seconds since 1970
+            };
+        }
+        const json = url => fetch(url, { signal: AbortSignal.timeout(8000), credentials: 'omit', referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : Promise.reject());
+        async function look() {
+            if (document.hidden || lapse || set.season !== null || Date.now() - realAt < LOOK) return;
+            const before = realAt;
+            realAt = Date.now(); // one request at a time
+            try {
+                const [lat, lon] = (await json('/api/near')).near;
+                real = reading(await json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,cloud_cover,wind_speed_10m,snow_depth&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`));
+                lyingAt = -1;
+            } catch { if (real) realAt = before + 5 * 60e3; } // keep the last answer until it is too old to believe
+        }
+        // Made-up weather comes in spells, picked by the hour itself, so a reload finds the same sky.
         const SPELL = 45 / 1440; // days
         const ODDS = [[0.42, 0.7, 0.94], [0.52, 0.76, 0.86], [0.34, 0.62, 0.9], [0.34, 0.54, 0.94]];
         const KINDS = {
@@ -269,13 +304,14 @@
         // whether or not anyone was here to watch it fall.
         function settled() {
             if (set.season !== null || lapse) return 1;
+            if (here()) return real.lying;
             let sum = 0;
             for (let i = 1; i <= 64; i++) sum += KINDS[spell(spellAt() - i, season)].wet * (1 - i / 80);
             return clamp(0.3 + sum / 9);
         }
         let lying = 1, lyingAt = -1;
 
-        const air = { cover: 0.2, wet: 0, breeze: 0.6, storm: 0, day: 1, dusk: 0, gloom: 0, rain: 0, snow: 0, mist: 0, flash: 0, alt: 1 };
+        const air = { cover: 0.2, wet: 0, breeze: 0.6, storm: 0, day: 1, dusk: 0, gloom: 0, rain: 0, snow: 0, mist: 0, flash: 0, alt: 1, local: 0, outside: 0, icy: 0, fog: 0 }; // local, outside: how far the sun and the weather have gone over to the real ones
         const key = { x: 0, y: 0, c: [255, 240, 200], amp: 1 }; // whichever of sun and moon is lighting the scene
         const moon = { x: 0, y: 0, phase: 0, up: 0, lit: 0 };
         const L = [1, 1, 1];
@@ -283,22 +319,30 @@
         const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
         function atmosphere(dt) {
-            const kind = set.weather || spell(spellAt(), season), want = KINDS[kind], ease = fresh ? 1 : 1 - exp(-dt * (lapse ? 1.2 : 0.45));
+            const local = here(), outside = local && !set.weather, want = outside ? real : KINDS[set.weather || spell(spellAt(), season)], ease = fresh ? 1 : 1 - exp(-dt * (lapse ? 1.2 : 0.45));
             for (const k of ['cover', 'wet', 'breeze', 'storm']) air[k] = mix(air[k], want[k], ease);
+            air.local = mix(air.local, local ? 1 : 0, ease); air.outside = mix(air.outside, outside ? 1 : 0, ease);
+            if (outside) { air.icy = mix(air.icy, real.snow, ease); air.fog = mix(air.fog, real.fog, ease); }
             fresh = false;
-            const cold = sA === 3 ? 1 - sT : sB === 3 ? sT : 0, freeze = smooth(cold * 2.2 - 0.6);
+            const cold = sA === 3 ? 1 - sT : sB === 3 ? sT : 0, freeze = mix(smooth(cold * 2.2 - 0.6), air.icy, air.outside); // it can rain in January and snow in April
             air.snow = air.wet * freeze; air.rain = air.wet * (1 - freeze);
             air.gloom = smooth((air.cover - 0.35) / 0.65);
             if (floor(T / 30) !== lyingAt) { lyingAt = floor(T / 30); lying = settled(); }
 
             // sun: long summer days, short winter ones
-            const hour = hourNow(), long = cos((season - 0.73) * PI / 2), half = 6.3 + 1.9 * long, rise = 12.6 - half;
+            const hour = hourNow(), long = cos((season - 0.73) * PI / 2), usual = 6.3 + 1.9 * long;
+            let half = usual, rise = 12.6 - half;
+            if (real && air.local > 0.001) { // the sun's own times, except near the poles where it may not rise at all
+                const up = new Date(real.sunrise * 1000), light = (real.sunset - real.sunrise) / 7200;
+                if (real.sunrise && light > 2 && light < 11) { half = mix(half, light, air.local); rise = mix(rise, up.getHours() + up.getMinutes() / 60, air.local); }
+            }
             const p = ((hour - rise + 24) % 24) / (half * 2), over = W / 2 + S * 0.12, span = min(S * 0.8, W * 0.46);
             const alt = p <= 1 ? sin(PI * p) : -sin(PI * (p - 1) * half * 2 / (24 - half * 2));
             air.alt = alt;
             air.day = smooth((alt + 0.16) / 0.42);
             air.dusk = exp(-Math.pow((alt - 0.04) / 0.17, 2));
             air.mist = smooth(1 - abs(hour - 6.6) / 2.6) * (1 - 0.6 * air.gloom) * (0.75 - 0.25 * long) + air.rain * 0.2;
+            air.mist = max(air.mist, air.fog * air.outside);
 
             // moon: its true phase, and it rises later the older it is
             moon.phase = ((moment().getTime() - Date.UTC(2000, 0, 6, 18, 14)) / DAY / 29.530588) % 1;
@@ -2299,17 +2343,19 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function label() {
             const minute = floor(hourNow() * 12) * 5;
             if (document.activeElement !== hourInput || set.hour === null) hourInput.value = minute;
-            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute].join();
+            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute, !!here(), set.weather].join();
             if (state === shown) return;
             shown = state;
             hourInput.setAttribute('aria-valuetext', String(floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'));
             buttons.forEach((b, i) => b.setAttribute('aria-pressed', !lapse && i === set.season));
             nowButton.setAttribute('aria-pressed', live);
             lapseButton.setAttribute('aria-pressed', lapse);
+            weatherInput.options[0].textContent = here() ? 'real weather' : 'any weather';
+            document.getElementById('source').hidden = !here() || !!set.weather;
         }
         function stopLapse() { lapse = false; lapsed = 0; lyingAt = -1; }
         buttons.forEach((b, i) => b.addEventListener('click', () => { stopLapse(); set.season = i; }));
-        nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; });
+        nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; look(); });
         document.getElementById('fireworks').addEventListener('click', () => {
             const few = floor(rnd(3, 6));
             for (let i = 0, wait = 0; i < few && shells.length < 12; i++, wait += rnd(0.35, 1)) launch(wait);
@@ -2331,6 +2377,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         if (at24) set.hour = (+at24[1] % 24) + min(59, +at24[2]) / 60;
         if (asked.get('weather') in KINDS) set.weather = weatherInput.value = asked.get('weather');
 
+        look();
+        setInterval(look, 60e3);
+        document.addEventListener('visibilitychange', look);
         addEventListener('resize', resize);
         resize();
         requestAnimationFrame(frame);
