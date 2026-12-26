@@ -78,6 +78,7 @@
 
         #panel option { background: #0b1118; }
         #panel .row:first-child button { flex: 1; }
+        @media (max-width: 400px) { #panel button, #panel select { padding: 0 6px; } #panel #hour { margin: 0 6px; min-width: 40px; } }
         #panel button:hover, #panel select:hover { color: #fff; }
         #panel button[aria-pressed="true"] { color: #10161f; background: #f0d68a; }
         #panel :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
@@ -131,7 +132,8 @@
                 <option value="storm">storm</option>
             </select>
             <button id="lapse" aria-pressed="false" title="a year in two minutes">lapse</button>
-            <button id="sound" aria-pressed="false">sound</button>
+            <button id="fireworks" title="a few over the lake">fireworks</button>
+            <button id="sound" aria-pressed="true">sound</button>
         </div>
     </div>
     <script>
@@ -306,7 +308,7 @@
             // and what it does to everything under it
             const night = [0.25 + moonAmp * 0.1, 0.32 + moonAmp * 0.13, 0.54 + moonAmp * 0.18], dim = 1 - air.gloom * (0.22 + 0.16 * air.storm);
             const tone = lerp3(lerp3(night, [1, 1, 1], air.day), [1.02, 0.72, 0.64], red * 0.55);
-            for (let n = 0; n < 3; n++) L[n] = tone[n] * dim + air.flash * 0.5;
+            for (let n = 0; n < 3; n++) L[n] = tone[n] * dim + air.flash * 0.5 + burstLight(n);
             const wantLamp = lampSet ?? (air.day < 0.45 || air.storm > 0.7 ? 1 : 0);
             lamp += (wantLamp - lamp) * min(1, dt * 5);
         }
@@ -391,7 +393,7 @@
             const wide = W > H * 1.15;
             const size = round(clamp(min(S * 0.265, W * 0.31), 26, 64));
             clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
-            written = '';
+            written = ''; clockBed = null;
             // a few leaves may drift over the clock's edges, thinning out before they cost it its digits
             const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
             leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 14 * hash(q.x * 9, q.y * 9) - 9);
@@ -460,6 +462,10 @@
                 if (row === 1 && x > cabin + 1 && x < cabin + plot - 2) continue;
                 plant1(x, horizon - 1 + (row === 2 ? 1 : -row === 0 ? -2 : -1), S * [0.055, 0.06, 0.07][row] * (0.6 + 0.65 * h) * (0.75 + 0.5 * grove), hash(round(x), row + 90) > 0.62, row, hash(round(x), row + 95) - 0.5);
             }
+            // a few tops showing over the roof, so the house stands among the trees
+            plant1(cabin, horizon - 1, big ? 17 : 10, true, 1, -0.15);
+            plant1(cabin + (big ? 12 : 6), horizon - 1, big ? 18 : 10, false, 0, -0.1);
+            plant1(cabin + (big ? 8 : 4), horizon - 1, big ? 23 : 13, false, 1, -0.05);
             for (let x = 0; x < W; x++) for (let y = horizon - round(S * 0.012) - (hash(x, 31) < 0.4 ? 1 : 0); y < horizon; y++) { // scrub, with a mown bank by the house
                 const n = y * W + x, lawn = x > cabin - 3 && x < cabin + plot + 2;
                 land[n] = 3; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
@@ -512,6 +518,7 @@
             limb(tx, fork + S * 0.03, -2.6, S * 0.2, S * 0.04, 2, 0.3, 2);
             // the long bough that carries the swing
             let bx = tx, by = fork + S * 0.05, a = -0.55;
+            const before = wood.slice();
             const reach = round(S * 0.66), sprout = [0.3, 0.52, 0.74, 0.9];
             for (let i = 0; i <= reach; i++) {
                 const t = i / reach;
@@ -523,6 +530,15 @@
                 bx += cos(a); by += sin(a);
             }
             tufts.push([bx, by, S * 0.07]);
+            // it grows out of the trunk rather than across it: the trunk's own shading runs on
+            // to its right edge, and the bough's dark side only takes over beyond that
+            const edge = tx + S * 0.045;
+            for (let y = max(0, floor(fork)); y < min(H, fork + S * 0.1); y++) for (let x = max(0, floor(tx - S * 0.06)); x < min(W, edge + S * 0.05); x++) {
+                const n = y * W + x;
+                if (!wood[n] || (x > edge && before[n])) continue;
+                const bark = clamp(0.5 + 0.42 * (x - tx) / (edge - tx) + (hash(x, y >> 2) - 0.5) * 0.4, 0.08, 1);
+                wood[n] = mix(min(bark, 0.95), wood[n], smooth((x - edge + S * 0.012) / (S * 0.06)));
+            }
             pivot = pivot || { x: bx - S * 0.2, y: by };
             rope = groundY - S * 0.055 - pivot.y;
 
@@ -543,10 +559,10 @@
                 }
             }
             // a sprig hangs in front of each rope where it leaves the bough, more of it on the left
-            for (const [side, count] of [[-1, 0.0007], [1, 0.0003]]) for (let i = 0; i < S * S * count; i++) {
+            for (const [side, count] of [[-1, 0.00052], [1, 0.0003]]) for (let i = 0; i < S * S * count; i++) {
                 const down = Math.pow(r(0, 1), 1.5);
                 leaves.push({
-                    x: pivot.x + side * HALF() * 0.92 + r(-1, 1) * S * 0.024 * (1 - down * 0.6), y: pivot.y + S * mix(-0.012, 0.042, down), far: 2, keep: 0.03 + 0.97 * r(0, 1),
+                    x: pivot.x + side * HALF() * 0.92 + r(-1, 1) * S * 0.024 * (1 - down * 0.6), y: pivot.y + S * mix(-0.012, side < 0 ? 0.026 : 0.042, down), far: 2, keep: 0.03 + 0.97 * r(0, 1),
                     shade: clamp(0.5 - down * 0.2 + r(-0.2, 0.2)), kind: r(0, 1) < 0.5 ? 0 : r(0, 1) < 0.62 ? 1 : 2, phase: r(0, 6), big: r(0, 1) < 0.4
                 });
             }
@@ -623,6 +639,7 @@
                 }
             }
             orbs();
+            drawShells();
             if (bolt && !calm.matches) for (const [x, y] of bolt.path) if (sky(x, y)) shine(x, y, [246, 244, 255], clamp(1.3 - bolt.age * 4.5) * (0.5 + bolt.near / 2));
             if (star) {
                 star.age += 1 / 30;
@@ -655,11 +672,121 @@
                 const c = inks[art[v][u]], x = cabin + u, y = horizon - art.length + v;
                 if (!c || x < 0 || x >= W || y < 0) continue;
                 const course = art[v][u] === 'r' && !((v + (u >> 1)) & 1) ? 0.88 : 1; // shingles
-                shine(x, y, c.map(n => n * course));
-                solid[y * W + x] = 1;
+                const pane = art[v][u] === 'G', k = pane ? 1 : 0.82 - air.wet * 0.12; // the rest sinks a little into the trees and the air
+                shine(x, y, c.map((n, m) => mix(n * course, skyLow[m], pane ? 0 : 0.1)), k);
+                solid[y * W + x] = pane ? 2 : 0;
+            }
+            // undergrowth along the foot of the walls, thicker at the corners
+            const wide = art[0].length, green = blend(YEAR.hillNear);
+            for (let u = -4; u < wide + 4; u++) {
+                const edge = min(1, min(abs(u), abs(u - wide + 1)) / 4), tall = round(mix(S > 150 ? 4 : 2.4, 0.6, edge) * (0.5 + hash(u, 77)));
+                for (let v = 1; v <= tall; v++) put(cabin + u, horizon - v, lerp3(green.map(n => n * (0.62 + 0.5 * hash(u, v))), SNOW, v === tall ? snow * 0.8 : 0), 0.85);
             }
         }
         const sky = (x, y) => (x = round(x), y = round(y), x >= 0 && x < W && y >= 0 && y < ridgeFar[x] && y < ridgeNear[x]);
+
+        // The Normal shell from /fireworks: a ball inside a ball, in two colours. It goes up from
+        // behind the far trees and is drawn with the sky, so hills, tree and clock all stand in front.
+        const FIRE = {
+            gold: '4a2a088f520fcf8616fdb022ffd95efff1bdffffff', pink: '4215357d2463b93590fd55d0ff96e6ffd6f5ffffff', red: '3d0d147a1420bd2230ff4545ff8a70ffd0b8ffffff',
+            ember: '35100a74210cb83e10f56a1cffa040ffdc96ffffff', green: '0c2f1c14592c1f8f3c43d85493f57cd8ffc4ffffff', teal: '0a2c3310555c178c8c2bd6bd80f5dad0fff2ffffff',
+            blue: '121a4a1e33882c5bcb4594ff85c4ffcde9ffffffff', violet: '24124a4520856d36c49d5cffc598ffe8d5ffffffff', silver: '23243a44476671769ca3a9cccdd3ececf0ffffffff'
+        };
+        for (const k in FIRE) FIRE[k] = FIRE[k].match(/.{6}/g).map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))); // dark to white
+        const PAIRS = [['gold', 'pink'], ['gold', 'blue'], ['pink', 'teal'], ['silver', 'red'], ['violet', 'gold'], ['green', 'violet'], ['ember', 'teal']];
+        const SHELL = 2.7;
+        let clockBed = null, shells = [], heat = new Uint8Array(0), lastShell = 0.5;
+        function launch(wait) {
+            // spread out, and mostly over the open water rather than lost behind the crown
+            lastShell = (lastShell + rnd(0.3, 0.7)) % 1;
+            const wide = W > H * 1.15, pair = PAIRS[floor(rnd(0, PAIRS.length))].map(k => FIRE[k]), size = S * 0.19 * rnd(0.9, 1.12);
+            const q = { x: W * (wide ? mix(0.42, 0.95, lastShell) : mix(0.2, 0.85, lastShell)), y: horizon * (wide ? rnd(0.14, 0.42) : rnd(0.24, 0.55)), t: -wait, rise: rnd(0.95, 1.25), sway: rnd(0, 6), pair, lifted: false, burst: false };
+            const ball = (n, rad) => Array.from({ length: n }, (_, i) => {
+                const z = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + rnd(-0.25, 0.25), v = rad * 2.4 * rnd(0.76, 1.1);
+                return { vx: cos(a) * sqrt(1 - z * z) * v, vy: z * v, g: size * 0.74, life: 2.4 * rnd(0.75, 1.1), id: floor(rnd(0, 1e6)) };
+            });
+            q.stars = [ball(58, size * 1.3), ball(32, size * 0.72)];
+            shells.push(q);
+        }
+        function stepShells(dt) {
+            for (const q of shells) {
+                q.t += dt;
+                if (q.t > 0 && !q.lifted) { q.lifted = true; whoosh(q); }
+                if (q.t > q.rise && !q.burst) { q.burst = true; thump(q); }
+            }
+            shells = shells.filter(q => q.t < q.rise + SHELL);
+        }
+        // a fresh burst tints the whole scene for a moment, more by night
+        function burstLight(n) {
+            let v = 0;
+            if (!calm.matches) for (const q of shells) if (q.burst) v += q.pair[1][3][n] / 255 * exp(-(q.t - q.rise) * 2.6);
+            return min(0.2, v * 0.13) * (1 - air.day * 0.85);
+        }
+        function drawShells() {
+            if (!shells.length) return;
+            if (heat.length !== W * H) heat = new Uint8Array(W * H);
+            heat.fill(0);
+            let dissolve = 1;
+            const faint = air.day * 1.8; // embers darker than a day sky would only look like soot
+            const spark = (x, y, ramp, step, cover = 1) => {
+                x = round(x); y = round(y);
+                step = clamp(step, 0, 6) | 0;
+                if (step < faint || !sky(x, y) || cover * dissolve <= BAYER[(y & 3) << 2 | x & 3]) return;
+                const i = y * W + x, o = i * 4, c = ramp[step];
+                if (heat[i] > step) return; // dark tails never cover hot cores
+                heat[i] = step + 1; solid[i] = 2;
+                const k = clockBed ? 1 - 0.8 * clockBed[i] : 1; // sinks back around the clock, so it stays readable
+                px[o] = c[0] * k; px[o + 1] = c[1] * k; px[o + 2] = c[2] * k;
+            };
+            const line = (x0, y0, x1, y1, ramp, step, cover) => {
+                const n = max(1, round(max(abs(x1 - x0), abs(y1 - y0))));
+                if (step < faint || cover <= 0) return;
+                for (let i = 0; i <= n; i++) spark(mix(x0, x1, i / n), mix(y0, y1, i / n), ramp, step, cover);
+            };
+            for (const q of shells) {
+                if (q.t < 0) continue;
+                const a = q.t - q.rise, at = t => { const f = clamp(1 - t / q.rise), y = q.y; return [q.x + sin(t * 9 + q.sway) * 1.3 * f, y + (horizon - y) * Math.pow(f, 1.8)]; };
+                for (let n = floor(min(q.t, q.rise) * 60); n >= 0 && q.t - n / 60 < 0.55; n--) { // the rocket's trail of gold
+                    const age = q.t - n / 60, [x, y] = at(n / 60), f = 1 - age / 0.55;
+                    spark(x + (hash(n) - 0.5) * 7 * age, y + age * 11, FIRE.gold, 1 + f * 4, f * 1.1 - 0.1);
+                }
+                if (a < 0) { const [x, y] = at(q.t); spark(x, y, q.pair[0], 6); spark(x, y - 1, q.pair[0], 6); continue; }
+                // the burst lights up the air around it
+                const c = q.pair[1][3], lit = 0.5 * exp(-a * 2.2) * (calm.matches ? 0.4 : 1) * (1 - air.day * 0.6), R = S * 0.24;
+                if (lit > 0.02) for (let y = max(0, floor(q.y - R)); y < min(horizon, q.y + R); y++) for (let x = max(0, floor(q.x - R)); x < min(W, q.x + R); x++) {
+                    const u = x - q.x, v = y - q.y, k = 1 - sqrt(u * u + v * v) / R;
+                    if (k <= 0 || y >= ridgeFar[x] || y >= ridgeNear[x]) continue;
+                    const o = (y * W + x) * 4, g = lit * k * k;
+                    px[o] += (255 - px[o]) * c[0] / 255 * g; px[o + 1] += (255 - px[o + 1]) * c[1] / 255 * g; px[o + 2] += (255 - px[o + 2]) * c[2] / 255 * g;
+                }
+                if (a < 0.13 && !calm.matches) {
+                    const n = round(S * 0.06 * (1 - a / 0.13));
+                    line(q.x - n, q.y, q.x + n, q.y, q.pair[1], 5, 1); line(q.x, q.y - n * 1.5, q.x, q.y + n * 1.5, q.pair[1], 5, 1);
+                }
+                dissolve = clamp((SHELL - a) / 0.4);
+                q.stars.forEach((stars, inner) => {
+                    const ramp = q.pair[inner ? 0 : 1], tail = inner ? 0.42 : 0.5;
+                    for (const p of stars) {
+                        const fade = 1 - a / p.life;
+                        if (fade <= 0) continue;
+                        const go = b => { const f = (1 - exp(-2.4 * b)) / 2.4; return [q.x + p.vx * f, q.y + p.vy * f + p.g * (b - f) / 2.4]; };
+                        const [hx, hy] = go(a);
+                        let x = hx, y = hy;
+                        for (let i = 1; i <= 6; i++) {
+                            const b = max(0, a - tail * i / 6), h = 1 - (i - 0.5) / 6, [u, v] = go(b);
+                            line(x, y, u, v, ramp, h * 3.6 + fade * 2.2, h * 0.9 + fade * 0.75 - 0.3);
+                            x = u; y = v;
+                            if (!b) break;
+                        }
+                        const tick = floor(T * 14);
+                        if (fade < 0.4 && hash(p.id, tick) < 0.45) continue; // twinkling out
+                        spark(hx, hy, ramp, 6);
+                        if (fade > 0.62) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) spark(hx + u, hy + v, ramp, 5);
+                    }
+                });
+                dissolve = 1;
+            }
+        }
 
         function orbs() {
             const R = max(4, S * 0.045), veil = max(0, 1 - air.gloom * 1.12);
@@ -765,7 +892,8 @@
                     if (a > (bed.get(k) || 0)) bed.set(k, a);
                 }
                 shadow = [...bed].map(([k, a]) => [k & 4095, k >> 12, a]).filter(c => c[0] < W && c[1] >= 0);
-                stencil = new Uint8Array(W * H);
+                stencil = new Uint8Array(W * H); clockBed = new Float32Array(W * H);
+                for (const [x, y, a] of shadow) if (x >= 0) clockBed[y * W + x] = min(1, a * 1.4);
                 for (const [x, y, tag] of ink) if (x >= 0 && x < W && y >= 0 && y < H) stencil[y * W + x] = tag === 'colon' ? 1 : 2;
                 const spoken = document.getElementById('spoken');
                 if (!lapse) spoken.textContent = [time, half, day].join(' ');
@@ -792,6 +920,7 @@
         function lake(ice) {
             const tint = blend(YEAR.water).map((v, n) => v * L[n]), sun = key.c, low = skyLow;
             const tick = floor(T * 7), span = S * 0.32, lit2 = ticking();
+            const bursts = shells.filter(q => q.burst).map(q => ({ x: q.x, c: q.pair[1][3], glow: 0.8 * exp(-(q.t - q.rise) * 1.3) * (1 - air.day * 0.7) })).filter(q => q.glow > 0.04);
             const squash = clamp((horizon - clockAt.y) / max(1, (bank[clamp(round(clockAt.x), 0, W - 1)] - horizon) * 0.86), 1.15, 1.95), foot = clockAt.foot || 0;
             for (let y = horizon; y < H; y++) {
                 const d = y - horizon, deep = min(1.2, d / span), near = 0.22 + deep;
@@ -836,6 +965,12 @@
                         if (air.day < 0.6 && d < S * 0.16) { // the house's windows, strung out on the water
                             const o2 = (x + wave * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4), a = exp(-o2 * o2 - d / (S * 0.06)) * (1 - air.day) * smooth((wave + 0.12) * 6) * 0.75;
                             if (a > 0.02) { r = mix(r, 255, a); g = mix(g, 184, a); b = mix(b, 92, a); }
+                        }
+                        for (const q of bursts) { // a shell overhead leaves a broken streak of its colour
+                            const o3 = (x + wave * 6 - q.x) / (track * 1.5);
+                            if (o3 > 2 || o3 < -2 || wave < -0.1) continue;
+                            const a = q.glow * exp(-o3 * o3) * smooth((wave + 0.1) * 5) * (1 - 0.5 * smooth(deep));
+                            if (a > 0.02) { r = mix(r, q.c[0], a); g = mix(g, q.c[1], a); b = mix(b, q.c[2], a); }
                         }
                         // glints ride the crests: packed under the sun, rare elsewhere, in short dashes
                         const off = (x - key.x) / track, path = exp(-off * off) * smooth(deep * 9) * key.amp;
@@ -1003,7 +1138,7 @@
         const BEAMS = 640, STRIDE = 2;
         let paces = 0, beams, met, sums = new Float32Array(BEAMS * 2 + 1);
         function rays(strength) {
-            strength *= key.amp * mix(0.5, 1, air.day);
+            strength *= key.amp * mix(0.36, 1, air.day); // moonbeams are much the fainter
             if (strength <= 0.012) { beams.fill(0); flare.fill(0); return; }
             if (hypot(key.x - seenFrom[0], key.y - seenFrom[1]) > 0.3) {
                 seenFrom = [key.x, key.y];
@@ -1072,7 +1207,7 @@
                     const lit = behind[away[n] | 0];
                     px[i] *= lit; px[i + 1] *= lit;
                 }
-                if (solid[n]) continue;
+                if (solid[n] === 1) continue; // 2 is crisp but far off, so beams cross in front
                 const p = away[n] / STRIDE | 0;
                 let k = 0;
                 if (p < paces - 1) { const a = bearing[n] | 0, f = bearing[n] - a, o = p * BEAMS; k = mix(beams[o + a % BEAMS], beams[o + (a + 1) % BEAMS], f) * fade[p] * (cover[n] ? 0.5 : y >= bank[x] ? 0.35 : 1); }
@@ -1259,6 +1394,7 @@
         // ---------------------------------------------------------------- frame
         function step(dt) {
             T += dt;
+            stepShells(dt);
             gust = max(0, sin(T * 0.23) * sin(T * 0.071 + 1));
             wind = calm.matches ? 0.05 : (0.18 * sin(T * 0.5) + gust * 0.9) * (0.5 + air.breeze * 0.5) + air.storm * (0.45 + 0.25 * sin(T * 1.9));
             if (lapse) {
@@ -1274,7 +1410,7 @@
                 swing.v += (-g * sin(swing.a) - swing.v * 0.09 + wind * 0.16) * dt;
                 // left alone it never quite stops: whenever its arc falls short of a slowly drifting
                 // size, it gets a nudge the way it is already going. A real throw just dies back to that
-                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.27 + 0.07 * sin(T * 0.09) + 0.04 * sin(T * 0.23 + 2) + 0.08 * gust;
+                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.235 + 0.06 * sin(T * 0.09) + 0.035 * sin(T * 0.23 + 2) + 0.07 * gust;
                 if (arc < lazy) swing.v += (swing.v < 0 ? -1 : 1) * min(0.22, (lazy - arc) * 1.5) * dt;
                 swing.a += swing.v * dt;
                 if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
@@ -1454,7 +1590,7 @@
         canvas.addEventListener('pointercancel', release);
 
         // --------------------------------------------------------------- sound
-        // Off until asked for. Birds, rain and lapping water are ASCII City's recordings; the wind,
+        // Birds, rain and lapping water are ASCII City's recordings; the wind,
         // crickets and thunder are made here, and all of it follows the scene. The music is the city
         // aquarium's, in E, so the notes that leaves, ripples and the swing play all fit E pentatonic.
         const SCALES = [[64, 0, 2, 4, 7, 9], [59, 0, 2, 5, 7, 9], [61, 0, 3, 5, 7, 10], [52, 0, 2, 4, 7, 9]];
@@ -1527,7 +1663,10 @@
             };
             const echo = ac.createGain(); echo.gain.value = 0;
             out.connect(echo); music.connect(echo); echo.connect(hall).connect(main);
-            return { ac, main, out, echo, room, hiss, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
+            const sky = ac.createBiquadFilter(), hush = ac.createGain();
+            sky.type = 'lowpass'; sky.frequency.value = 1800; sky.Q.value = -3; hush.gain.value = 0.5;
+            sky.connect(hush).connect(out);
+            return { ac, main, out, sky, echo, room, hiss, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
         }
         // A recording never simply loops: each pass starts somewhere new and fades across the last one.
         const OVERLAP = 4;
@@ -1552,7 +1691,7 @@
         }
         const glide = (param, v, t = 0.3) => param.setTargetAtTime(v, snd.ac.currentTime, t);
         function mixSound() {
-            if (!loud || snd.ac.state !== 'running') return;
+            if (!audible()) return;
             const now = snd.ac.currentTime, frozen = level([0, 0, 0, 1]);
             snd.gust = mix(snd.gust, min(1, abs(wind)), 0.012); // gusts build and die away over seconds
             const gust = snd.gust, breath = 0.8 + 0.2 * sin(T * 0.21) * sin(T * 0.13 + 1);
@@ -1576,7 +1715,7 @@
             o.start(at); o.stop(at + len + 0.02);
         }
         function chime(count, vol, across = Math.random()) {
-            if (!loud || snd.ac.state !== 'running') return;
+            if (!audible()) return;
             const now = snd.ac.currentTime;
             if (now - lastNote < 0.16) return;
             lastNote = now;
@@ -1587,12 +1726,35 @@
             }
         }
         function creak(a) {
-            if (!loud || snd.ac.state !== 'running') return;
+            if (!audible()) return;
             const now = snd.ac.currentTime, f = rnd(210, 260);
             for (let i = 0; i < 5; i++) tone(f * (1 + i * 0.05), 0.02 * min(1, a * 1.6), now + i * 0.028, 0.03, 'sawtooth', 1.1);
         }
+        // The fireworks site's lift and boom: soft, low-passed, heard from across the water.
+        function puff(q, source, { type = 'lowpass', from, to, res = 0.7, peak, attack, time }) {
+            const { ac, sky } = snd, t = ac.currentTime, env = ac.createGain(), side = ac.createStereoPanner();
+            let node = source;
+            if (source.buffer) { node = ac.createBiquadFilter(); node.type = type; node.Q.value = res; source.connect(node); }
+            node.frequency.setValueAtTime(from, t); node.frequency.exponentialRampToValueAtTime(to, t + time);
+            env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(peak, t + attack); env.gain.exponentialRampToValueAtTime(0.0001, t + time);
+            side.pan.value = clamp(q.x / W * 2 - 1, -1, 1) * 0.6;
+            node.connect(env).connect(side).connect(sky);
+            source.onended = () => side.disconnect();
+            source.start(t, ...(source.buffer ? [rnd(0, 3)] : [])); source.stop(t + time + 0.05);
+        }
+        const hissing = () => { const src = snd.ac.createBufferSource(); src.buffer = snd.hiss; src.loop = true; return src; };
+        const audible = () => loud && snd && snd.ac.state === 'running';
+        function whoosh(q) {
+            if (audible()) puff(q, hissing(), { type: 'bandpass', from: 320, to: 900, res: 1.2, peak: 0.16, attack: q.rise * 0.3, time: q.rise + 0.2 });
+        }
+        function thump(q) {
+            if (!audible()) return;
+            const k = rnd(0.82, 1.18);
+            puff(q, hissing(), { from: 420 * k, to: 60, peak: 0.42, attack: 0.012, time: 1.5 });
+            puff(q, snd.ac.createOscillator(), { from: 74 * k, to: 34, peak: 0.42, attack: 0.01, time: 0.7 });
+        }
         function thunder(near) {
-            if (!loud || snd.ac.state !== 'running') return;
+            if (!audible()) return;
             const { ac, hiss, out, room } = snd, at = ac.currentTime + (1.1 - near) * 4, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
             src.buffer = hiss; src.loop = true; src.playbackRate.value = 0.5; f.type = 'lowpass';
             f.frequency.setValueAtTime(160 + near * 420, at); f.frequency.exponentialRampToValueAtTime(60, at + 3);
@@ -1601,12 +1763,26 @@
             src.connect(f).connect(g); g.connect(out); g.connect(room); src.start(at, rnd(0, 2)); src.stop(at + 4.3);
         }
         const soundButton = document.getElementById('sound');
+        const LOUDNESS = 0.6;
+        // Sound is on unless it was switched off last time. Browsers hold it back until the first
+        // click, tap or key, so that is when it fades in.
+        try { loud = localStorage.getItem('tree-swing-sound') !== 'off'; } catch { loud = true; }
+        soundButton.setAttribute('aria-pressed', loud);
+        function startSound() {
+            if (!loud || document.hidden || audible()) return;
+            const first = !snd;
+            snd = snd || wire(); snd.ac.resume();
+            glide(snd.main.gain, LOUDNESS, first ? 1.2 : 0.25);
+        }
+        for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, e => { if (!soundButton.contains(e.target)) startSound(); }, true);
+        document.addEventListener('visibilitychange', () => { if (!snd) return; if (document.hidden) snd.ac.suspend(); else startSound(); });
         soundButton.addEventListener('click', () => {
-            loud = !loud;
-            if (loud) { snd = snd || wire(); snd.ac.resume(); }
-            glide(snd.main.gain, loud ? 0.9 : 0, 0.25);
-            if (!loud) setTimeout(() => { if (!loud) snd.ac.suspend(); }, 1800);
+            loud = !(loud && audible()); // a press while it is still being held back means "start"
+            try { localStorage.setItem('tree-swing-sound', loud ? 'on' : 'off'); } catch {}
             soundButton.setAttribute('aria-pressed', loud);
+            if (loud) return startSound();
+            glide(snd.main.gain, 0, 0.25);
+            setTimeout(() => { if (!loud) snd.ac.suspend(); }, 1800);
         });
 
         // --------------------------------------------------------------- panel
@@ -1627,6 +1803,10 @@
         function stopLapse() { lapse = false; lapsed = 0; lyingAt = -1; }
         buttons.forEach((b, i) => b.addEventListener('click', () => { stopLapse(); set.season = i; }));
         nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; });
+        document.getElementById('fireworks').addEventListener('click', () => {
+            const few = floor(rnd(3, 6));
+            for (let i = 0, wait = 0; i < few && shells.length < 12; i++, wait += rnd(0.35, 1)) launch(wait);
+        });
         lapseButton.addEventListener('click', () => { const go = !lapse; stopLapse(); lapse = go; if (go) set.season = set.hour = null; });
         hourInput.addEventListener('input', () => { if (lapse) stopLapse(); set.hour = hourInput.value / 60; });
         weatherInput.addEventListener('change', () => { set.weather = weatherInput.value; });
