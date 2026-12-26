@@ -126,7 +126,7 @@
             sun:      colours('ffe9d0 fff3b8 ffd27a f4ead8'),
             hillFar:  colours('7fa3a6 4f9298 a07a78 8296ae'),
             hillNear: colours('4f8163 1f6650 8f5238 3c5068'),
-            water:    colours('4b8fa6 1b7f9f 5b6a8a 4c6a88'),
+            water:    colours('2b86a8 0480a8 465a90 3c5a7c'),
             bark:     colours('5a4034 553522 4c3028 4a4246'),
             ray:      colours('fff0d8 fff6b4 ffc870 ffffff')
         };
@@ -335,33 +335,53 @@
             }
         }
 
-        // The lake mirrors the rows above the horizon, pushed about by waves and by rings.
+        // The lake. Waves are long flat noise, squeezed towards the far shore by perspective.
+        // Each cell mirrors the rows above the horizon through its wave's slope, blurred more
+        // the nearer it is, so the hills smear into streaks instead of standing on their heads.
         function lake(ice) {
-            const tint = blend(YEAR.water), sun = blend(YEAR.sun);
-            const tick = floor(T * 5);
-            for (let x = 0; x < W; x++) for (let y = horizon; y < bank[x]; y++) {
-                const i = y * W + x, o = i * 4, d = y - horizon, deep = d / (S * 0.32);
-                const frozen = clamp((ice * 1.5 - soft[i] * 0.9 - deep * 0.25) * 4);
-                let push = (sin(d * 1.1 - T * 1.7 + sin(x * 0.07 + T * 0.4) * 2) * (0.6 + deep * 2.2)) * (1 - frozen), lit = 0;
-                for (const q of rings) {
-                    const e = hypot(x - q.x, (y - q.y) * 2.6) - q.r;
-                    if (abs(e) < 2.2) { const k = (1 - abs(e) / 2.2) * q.life; push += k * 5; lit += k * 0.5; }
+            const tint = blend(YEAR.water), sun = blend(YEAR.sun), low = blend(YEAR.skyLow);
+            const tick = floor(T * 7), span = S * 0.32;
+            for (let y = horizon; y < H; y++) {
+                const d = y - horizon, deep = min(1.2, d / span), near = 0.22 + deep;
+                const row = 26 * Math.log(1 + deep * 5), body = 1 - 0.3 * smooth(deep * 1.1);
+                const mirror = mix(0.82, 0.24, smooth(deep * 1.5)), mist = exp(-d / 1.3) * 0.35;
+                const track = S * (0.05 + deep * 0.16), blur = 1 + round(deep * 5);
+                for (let x = 0; x < W; x++) {
+                    if (y >= bank[x]) continue;
+                    const i = y * W + x, o = i * 4, u = (x - W / 2) / near;
+                    const frozen = ice > 0 ? clamp((ice * 1.5 - soft[i] * 0.9 - deep * 0.25) * 4) : 0;
+                    let r = 0, g = 0, b = 0;
+                    if (frozen < 1) {
+                        const swell = noise(u * 0.035 + T * 0.22, row * 0.55 - T * 0.5), chop = noise(u * 0.1 - T * 0.5, row * 1.25 + T * 0.35);
+                        let wave = swell * 0.55 + chop * 0.45 - 0.5, lit = 0;
+                        for (const q of rings) {
+                            const e = hypot(x - q.x, (y - q.y) * 2.6) - q.r;
+                            if (abs(e) < 2.4) { const k = (1 - abs(e) / 2.4) * q.life; wave += k * 0.3; lit += k * 0.45; }
+                        }
+                        const sx = clamp(round(x + wave * (2 + deep * 10)), 0, W - 1), mid = horizon - 1 - d * 1.15 - wave * (4 + deep * 34);
+                        for (let n = -1; n <= 1; n++) {
+                            const m = (clamp(round(mid + n * blur), 0, horizon - 1) * W + sx) * 4;
+                            r += px[m]; g += px[m + 1]; b += px[m + 2];
+                        }
+                        // troughs show the dark water, crests catch the low sky
+                        const shade = body * (1 + wave * 1.1), crest = smooth((wave - 0.1) * 6) * 0.3;
+                        r = mix(mix(tint[0] * shade, r / 3 * (0.72 + 0.28 * body), mirror), low[0], crest + mist);
+                        g = mix(mix(tint[1] * shade, g / 3 * (0.78 + 0.22 * body), mirror), low[1], crest + mist);
+                        b = mix(mix(tint[2] * shade, b / 3 * (0.84 + 0.16 * body), mirror), low[2], crest + mist);
+                        // glints ride the crests: packed under the sun, rare elsewhere, in short dashes
+                        const off = (x - sunX) / track, path = exp(-off * off) * smooth(deep * 9);
+                        const spark = hash((x + (y & 1)) >> 1, y * 131 + tick);
+                        if (wave > 0.2 - path * 0.3 && spark < path * 0.62 + 0.012) lit += 0.55 + 0.45 * path;
+                        lit = min(1, lit + path * 0.24);
+                        r = mix(r, sun[0], lit); g = mix(g, sun[1], lit); b = mix(b, sun[2], lit);
+                    }
+                    if (frozen > 0) {
+                        const crack = abs(soft[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = soft[i] > 0.6 ? 0.5 : 0.12;
+                        const f = frozen < 1 ? frozen * 0.9 : 1;
+                        r = mix(r, mix(88, 236, dust + crack), f); g = mix(g, mix(124, 243, dust + crack), f); b = mix(b, mix(164, 250, dust + crack), f);
+                    }
+                    px[o] = r; px[o + 1] = g; px[o + 2] = b;
                 }
-                const sx = clamp(round(x + push), 0, W - 1), sy = max(0, horizon - 1 - floor(d * 0.9));
-                const m = (sy * W + sx) * 4, k = clamp(0.4 + deep * 0.4), mist = exp(-d / 1.6) * 0.45;
-                let r = mix(px[m], tint[0], k), g = mix(px[m + 1], tint[1], k), b = mix(px[m + 2], tint[2], k);
-                r = mix(r, 235, mist); g = mix(g, 242, mist); b = mix(b, 242, mist);
-                // sun glitter: a column under the sun, widening towards the bank
-                const path = exp(-abs(x - sunX) / (S * (0.03 + deep * 0.12)));
-                if (hash(x + (y << 9), tick + (x & 7)) < path * 0.4 + 0.012) lit += 0.75;
-                lit *= 1 - frozen;
-                r = mix(r, sun[0], lit); g = mix(g, sun[1], lit); b = mix(b, sun[2], lit);
-                if (frozen > 0) {
-                    const crack = abs(soft[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = soft[i] > 0.6 ? 0.5 : 0.12;
-                    const f = frozen * 0.85;
-                    r = mix(r, mix(92, 236, dust + crack), f); g = mix(g, mix(130, 243, dust + crack), f); b = mix(b, mix(170, 250, dust + crack), f);
-                }
-                px[o] = r; px[o + 1] = g; px[o + 2] = b;
             }
         }
 
