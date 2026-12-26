@@ -333,6 +333,7 @@
         const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
         let W, H, S, cell, image, px, pattern, solid;
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
+        let bough = [], trunkEdge;
         let pivot, rope, lantern, lampGlow, cabin, land, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
@@ -546,12 +547,15 @@
             // the long bough that carries the swing
             let bx = tx, by = fork + S * 0.05, a = -0.55;
             const before = wood.slice();
+            bough = []; trunkEdge = new Float32Array(H).fill(-1);
+            for (let y = max(0, floor(fork)); y < H; y++) { const t = clamp((base - y) / (base - fork)); trunkEdge[y] = tx + sin(t * 3) * S * 0.018 + S * (0.036 + 0.045 * Math.pow(1 - t, 9) + 0.012 * (1 - t)); }
             const reach = round(S * 0.66), sprout = [0.3, 0.52, 0.74, 0.9], shoots = [], hangers = [];
             for (let i = 0; i <= reach; i++) {
                 const t = i / reach;
                 knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
+                bough.push({ x: bx, y: by, r: max(1.6, S * mix(0.05, 0.012, t)) / 2 });
                 if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
-                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by) };
+                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by), a: 0, v: 0 };
                 for (const [p, long] of [[0.79, 0.075], [0.93, 0.055]]) if (abs(t - p) < 0.5 / reach) hangers.push([bx, by, a + 0.95, S * long, p < 0.9]);
                 for (const p of sprout) if (abs(t - p) < 0.5 / reach) {
                     // the limb only places its leaves; what shows in winter is the twig
@@ -587,6 +591,7 @@
             }
             pivot = pivot || { x: bx - S * 0.2, y: by };
             rope = groundY - S * 0.055 - pivot.y;
+            hang(swing.a);
 
             leaves = [];
             canopy = { x0: W, x1: 0, y0: H, y1: 0 };
@@ -608,7 +613,7 @@
             for (const [side, count] of [[-1, 0.00052], [1, 0.0003]]) for (let i = 0; i < S * S * count; i++) {
                 const down = Math.pow(r(0, 1), 1.5);
                 leaves.push({
-                    x: pivot.x + side * HALF() * 0.92 + r(-1, 1) * S * 0.024 * (1 - down * 0.6), y: pivot.y + S * mix(-0.012, side < 0 ? 0.026 : 0.042, down), far: 2, keep: 0.03 + 0.97 * r(0, 1),
+                    x: pivot.x + side * HALF() * GRIP + r(-1, 1) * S * 0.024 * (1 - down * 0.6), y: pivot.y + S * mix(-0.012, side < 0 ? 0.026 : 0.042, down), far: 2, keep: 0.03 + 0.97 * r(0, 1),
                     shade: clamp(0.5 - down * 0.2 + r(-0.2, 0.2)), kind: r(0, 1) < 0.5 ? 0 : r(0, 1) < 0.62 ? 1 : 2, phase: r(0, 6), big: r(0, 1) < 0.4
                 });
             }
@@ -1322,9 +1327,10 @@
                 g: warm(lit([156, 178, 180]), [236, 132, 44], 1), w: warm(lit([238, 246, 244]), [255, 186, 96], 1),
                 f: warm(lit([176, 182, 170]), [255, 206, 104], 1), F: warm(lit([120, 104, 88]), [255, 252, 226], 1),
             };
-            for (let v = top; v < y0; v++) put(x, v, [70, 56, 48]);
+            const lean = v => round(sin(lantern.a) * (v - top));
+            for (let v = top; v < y0; v++) put(x + lean(v), v, [70, 56, 48]);
             for (let v = 0; v < tall; v++) for (let u = 0; u < wide; u++) {
-                const c = inks[art[v][u]], X = x0 + u, Y = y0 + v;
+                const c = inks[art[v][u]], X = x0 + u + lean(y0 + v), Y = y0 + v;
                 if (!c || X < 0 || X >= W || Y < 0 || Y >= H) continue;
                 shine(X, Y, c);
                 solid[Y * W + X] = 1;
@@ -1332,17 +1338,158 @@
         }
 
         const HALF = () => S * 0.055;
-        function seat() {
-            return { x: pivot.x + sin(swing.a) * rope, y: pivot.y + cos(swing.a) * rope, c: cos(swing.a), s: sin(swing.a) };
+        // The swing is two real ropes, each a chain of links tied to the bough, with a plank between
+        // their ends. The bough and the trunk are solid, so the plank bounces off them, and a hard
+        // throw catches the ropes along the bough, which lifts the seat but never lets it over the top.
+        const LINKS = 14, KNOTS = LINKS + 1, GRIP = 0.72, SEAT = 0.92; // the ropes are tied a little closer than the plank is wide, which gives it some tilt
+        const cord = Object.fromEntries(['x', 'y', 'px', 'py', 'vx', 'vy', 'ux', 'uy'].map(k => [k, new Float64Array(KNOTS * 2)]));
+        const long = [0, 0], HEFT = 45; // a knot of rope weighs this many times less than an end of the plank
+        let past = [], lastKnock = -9;
+        const end = side => side * KNOTS + LINKS;
+        function hang(a) {
+            const half = HALF();
+            for (const side of [0, 1]) {
+                const sign = side * 2 - 1, ax = pivot.x + sign * half * GRIP;
+                const q = bough.reduce((m, b) => abs(b.x - ax) < abs(m.x - ax) ? b : m), ay = q.y + q.r + 0.7;
+                long[side] = hypot(half * (SEAT - GRIP), pivot.y + rope - ay);
+                for (let k = 0; k <= LINKS; k++) {
+                    const i = side * KNOTS + k, d = long[side] * k / LINKS;
+                    cord.x[i] = cord.px[i] = ax + sin(a) * d; cord.y[i] = cord.py[i] = ay + cos(a) * d;
+                    cord.vx[i] = cord.vy[i] = 0;
+                }
+            }
+            // let it settle into shape before it moves, or the plank springs open and kicks the ropes about
+            for (let i = 0; i < 80; i++) { swinging(0.0022, { x: 0, y: 0 }, null); cord.vx.fill(0); cord.vy.fill(0); }
+            past = [];
+            swing.v = 0;
         }
-        // Its shadow falls by the same projection as the tree's. The ropes only show beside
-        // bare branches; under a full crown they are lost in the shade.
+        // how far a point is inside something solid, and the way out
+        const hit = { d: 0, x: 0, y: 0 };
+        function solidAt(x, y, pad) {
+            hit.d = 0;
+            const tip = bough[bough.length - 1];
+            if (x < tip.x + tip.r + pad && y < pivot.y + S * 0.16) {
+                let near = 1e9, at = null;
+                // the bough runs one cell a step, so only the stretch around this column matters
+                const from = clamp(floor((x - bough[0].x) * 0.9), 0, bough.length - 1), span = Math.ceil(S * 0.06);
+                for (let i = max(0, from - 4); i <= min(bough.length - 1, from + span); i++) {
+                    const q = bough[i], d = (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y), e = Math.sqrt(d) - q.r;
+                    if (e < near) { near = e; at = q; }
+                }
+                if (near < pad) {
+                    const d = hypot(x - at.x, y - at.y) || 1;
+                    hit.d = pad - near; hit.x = (x - at.x) / d; hit.y = (y - at.y) / d || (d === 1 ? 1 : 0);
+                }
+            }
+            const row = floor(y);
+            if (row >= 0 && row < H && trunkEdge[row] > 0 && trunkEdge[row] + pad - x > hit.d) { hit.d = trunkEdge[row] + pad - x; hit.x = 1; hit.y = 0; }
+            return hit.d > 0;
+        }
+        function link(i, j, length, wi, wj, slack) { // slack 1: may be shorter, -1: may be longer, 0: neither
+            const { x, y } = cord, dx = x[j] - x[i], dy = y[j] - y[i], d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+            if ((d - length) * slack < 0) return;
+            const k = (d - length) / d / (wi + wj);
+            x[i] += dx * k * wi; y[i] += dy * k * wi; x[j] -= dx * k * wj; y[j] -= dy * k * wj;
+        }
+        function swinging(h, push, aim) {
+            const { x, y, px: ox, py: oy, vx, vy, ux, uy } = cord, l = end(0), m = end(1), plank = HALF() * SEAT * 2, roof = bough[bough.length - 1].y + 3; // as high as the seat may go
+            const cx = (x[l] + x[m]) / 2, cy = (y[l] + y[m]) / 2;
+            for (let i = 0; i < KNOTS * 2; i++) {
+                if (i % KNOTS === 0) continue;
+                const seat = i === l || i === m;
+                vy[i] += 260 * h;
+                if (seat && aim) {
+                    // held: the plank follows the hand, as far as the ropes allow
+                    let ax = (aim.x - cx) * 22, ay = (aim.y - cy) * 22;
+                    const over = max(1, hypot(ax, ay) / (rope * 5)), grip = 1 - exp(-h * 45);
+                    vx[i] += (ax / over - vx[i]) * grip; vy[i] += (ay / over - vy[i]) * grip;
+                } else if (seat) { vx[i] += push.x * h; vy[i] += push.y * h; }
+                if (seat && vy[i] < 0) vy[i] *= 1 - 9 * h * smooth(1 - (y[i] - roof) / (rope * 0.25)); // and it runs out of climb before it gets there
+                const drag = 1 - (seat ? 0.05 : 0.3) * h;
+                vx[i] *= drag; vy[i] *= drag;
+                ux[i] = vx[i]; uy[i] = vy[i]; ox[i] = x[i]; oy[i] = y[i];
+                x[i] += vx[i] * h; y[i] += vy[i] * h;
+            }
+            // the plank wants to hang square to its ropes, so one that has flipped over rights itself
+            const tx = (x[m] - x[l]) / plank, ty = (y[m] - y[l]) / plank, low = cy > pivot.y + rope * 0.3;
+            const off = low ? atan2(ty, tx) + clamp(atan2(cx - pivot.x, cy - pivot.y), -1, 1) * 0.3 : 0, spin = ((vy[m] - vy[l]) * tx - (vx[m] - vx[l]) * ty) / plank;
+            const turnBy = (-off * (abs(off) > 1 ? 34 : 6) - spin * (low ? 1.6 : 0.8)) * h * plank / 2 * h;
+            x[m] -= ty * turnBy; y[m] += tx * turnBy; x[l] += ty * turnBy; y[l] -= tx * turnBy;
+            let knock = null;
+            for (let pass = 0; pass < 4; pass++) {
+                for (const side of [0, 1]) {
+                    const o = side * KNOTS, piece = long[side] / LINKS;
+                    link(o, o + LINKS, long[side], 0, 1, 1);
+                    for (let k = 0; k < LINKS - 1; k++) link(o + k, o + k + 2, piece * 1.75, k ? HEFT : 0, k + 2 === LINKS ? 1 : HEFT, -1); // rope won't fold sharply
+                    for (let n = 0; n < LINKS; n++) {
+                        const k = pass % 2 ? LINKS - 1 - n : n;
+                        link(o + k, o + k + 1, piece, k ? HEFT : 0, k + 1 === LINKS ? 1 : HEFT, 0);
+                    }
+                }
+                link(l, m, plank, 1, 1, 0);
+                y[l] = max(y[l], roof); y[m] = max(y[m], roof);
+                for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = k ? 0 : 0.5; t < 0.99; t += 0.25) {
+                    const i = side * KNOTS + k, j = i + 1;
+                    if (!solidAt(mix(x[i], x[j], t), mix(y[i], y[j], t), 0.6)) continue;
+                    const wi = k ? HEFT : 0, wj = j === end(side) ? 1 : HEFT, c = hit.d / ((1 - t) * (1 - t) * wi + t * t * wj || 1e9);
+                    x[i] += hit.x * c * (1 - t) * wi; y[i] += hit.y * c * (1 - t) * wi; x[j] += hit.x * c * t * wj; y[j] += hit.y * c * t * wj;
+                }
+                for (let t = 0; t <= 1; t += 0.25) {
+                    const X = mix(x[l], x[m], t), Y = mix(y[l], y[m], t);
+                    if (!solidAt(X, Y, 1.6)) continue;
+                    const c = hit.d / ((1 - t) * (1 - t) + t * t);
+                    x[l] += hit.x * c * (1 - t); y[l] += hit.y * c * (1 - t); x[m] += hit.x * c * t; y[m] += hit.y * c * t;
+                    const speed = -(mix(ux[l], ux[m], t) * hit.x + mix(uy[l], uy[m], t) * hit.y);
+                    if (speed > 6 && (!knock || speed > knock.speed)) knock = { speed, t, nx: hit.x, ny: hit.y, x: X, y: Y };
+                }
+            }
+            for (let i = 0; i < KNOTS * 2; i++) if (i % KNOTS) { vx[i] = (x[i] - ox[i]) / h; vy[i] = (y[i] - oy[i]) / h; }
+            if (knock && !aim) {
+                // wood on wood: a little under half the speed comes back, more of it to the end that hit
+                const { t, nx, ny, speed } = knock, now = mix(vx[l], vx[m], t) * nx + mix(vy[l], vy[m], t) * ny, c = max(0, speed * 0.45 - now) / ((1 - t) * (1 - t) + t * t);
+                vx[l] += nx * c * (1 - t); vy[l] += ny * c * (1 - t); vx[m] += nx * c * t; vy[m] += ny * c * t;
+                if (speed > S * 0.2 && T - lastKnock > 0.3) { lastKnock = T; rustle(knock, 2); creak(clamp(speed / S)); }
+            }
+        }
+        function stepSwing(dt) {
+            const l = end(0), m = end(1), { x, y, vx, vy } = cord, turning = swing.v, g = 260 / rope;
+            const push = { x: wind * 0.16 * rope, y: 0 };
+            if (!swing.held) {
+                // left alone it never quite stops: whenever its arc falls short of a slowly drifting
+                // size, it gets a nudge the way it is already going. A real throw just dies back to that
+                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.225 + 0.055 * sin(T * 0.09) + 0.03 * sin(T * 0.23 + 2) + 0.06 * gust;
+                if (arc < lazy) push.x += (swing.v < 0 ? -1 : 1) * min(0.22, (lazy - arc) * 1.5) * rope;
+            }
+            if (!swing.held) {
+                // at the top of a big swing the seat goes weightless and drifts in a little, so the ropes
+                // sag, then it drops and they catch it
+                const float = smooth((abs(swing.a) - 0.6) / 0.35) * smooth(1.3 - abs(swing.v) / Math.sqrt(g) * 2.2) * 260 * (cos(swing.a) + 0.25);
+                push.x -= sin(swing.a) * float; push.y -= cos(swing.a) * float;
+            }
+            const n = Math.ceil(dt / 0.0022);
+            for (let i = 0; i < n; i++) swinging(dt / n, push, swing.held ? swing.aim : null);
+            const X = (x[l] + x[m]) / 2 - pivot.x, Y = (y[l] + y[m]) / 2 - pivot.y;
+            swing.a = atan2(X, Y);
+            swing.v = ((vx[l] + vx[m]) / 2 * cos(swing.a) - (vy[l] + vy[m]) / 2 * sin(swing.a)) / max(rope * 0.3, hypot(X, Y));
+            if (!swing.held && turning * swing.v < 0 && abs(swing.a) > 0.6) creak(abs(swing.a)); // only a proper swing strains the rope
+            // the lantern hangs in the way of a big swing, and gets knocked about by it
+            for (let i = 0; i < KNOTS * 2; i++) if (abs(x[i] - lantern.x) < 5 && y[i] > lantern.y - 7 && y[i] < lantern.y + 9 && abs(vx[i]) > 15) lantern.v += (clamp(vx[i] / (S * 0.09), -4, 4) - lantern.v) * min(1, dt * 25);
+            lantern.v += (-13 * sin(lantern.a) - lantern.v * 0.7) * dt; lantern.a = clamp(lantern.a + lantern.v * dt, -1.1, 1.1);
+            past.unshift({ x: Float32Array.from(x), y: Float32Array.from(y), dt });
+            if (past.length > 8) past.pop();
+        }
+        function seat(at = cord) {
+            const { x, y } = at, l = end(0), m = end(1), d = hypot(x[m] - x[l], y[m] - y[l]) || 1;
+            return { x: (x[l] + x[m]) / 2, y: (y[l] + y[m]) / 2, c: (x[m] - x[l]) / d, s: (y[l] - y[m]) / d };
+        }
+        // Its shadow falls by the same projection as the tree's.
         function swingShadow(snow) {
             const p = seat(), half = HALF(), strong = (0.42 + 0.36 * key.amp) * (1 - 0.4 * snow), marks = new Map();
-            const mark = (sx, sy, a) => {
+            const mark = (sx, sy, a, sink = 0) => {
                 const h = fall.foot - sy, x = round(sx + h * fall.x), y = round(fall.foot + h * fall.y);
                 if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
                 const n = y * W + x;
+                if (sink) a *= 1 - sink * 0.2 * smooth((shadeMap[n] - 0.5) / THICK);
                 marks.set(n, max(marks.get(n) || 0, a));
             };
             for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.5) { // the seat has depth, so its shadow has some height
@@ -1350,8 +1497,13 @@
                 mark(x, y - v / fall.y * 0.7, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
             }
             const bare = level([0, 0, 0, 1]);
-            if (bare > 0.05) for (const side of [-1, 1]) for (let t = 0; t <= 1; t += 0.01)
-                mark(mix(pivot.x + side * half * 0.92, p.x + side * half * p.c * 0.92, t), mix(pivot.y, p.y - side * half * p.s * 0.92, t), 0.55 * bare);
+            // the ropes' shadows start as faint as a thin patch of leaf shade up by the bough, where they
+            // melt into the crown's own shadow, and darken towards the seat's
+            for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.14) {
+                const i = side * KNOTS + k, down = (k + t) / LINKS;
+                // two dots wide on grass, where one would be lost in the texture
+                for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(0.5, 0.92, Math.pow(down, 1.3)), 1 - down);
+            }
             for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + u, lantern.y + v, 0.6);
             for (const [n, a] of marks) {
                 const o = n * 4, k = a * strong;
@@ -1364,19 +1516,25 @@
         function drawSwing(snow) {
             swingShadow(snow);
             const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = S > 150 ? 4 : 3, smear = new Map();
-            const shots = clamp(Math.ceil(abs(swing.v) * rope * 0.055), 1, 6), a0 = swing.a;
+            // how far the plank went in the last twentieth of a second, and where it was on the way
+            let span = 0, reach = 0;
+            while (reach < past.length - 1 && span < 0.05) span += past[reach++].dt;
+            const from = seat(past[reach] || cord), to = seat(), shots = clamp(Math.ceil(hypot(to.x - from.x, to.y - from.y)), 1, reach + 1);
             for (let shot = 0; shot < shots; shot++) {
-                swing.a = a0 - swing.v * 0.055 * shot / shots;
-                const p = seat(), dab = (x, y, c, rope) => {
+                const at = shot ? past[round(shot / (shots - 1) * reach)] : cord;
+                const p = seat(at), dab = (x, y, c, rope) => {
                     const k = round(y) * 4096 + round(x), q = smear.get(k);
                     if (!q) smear.set(k, { c, n: 1, shot, rope });
                     else { q.c = c; q.rope = rope; if (q.shot !== shot) { q.n++; q.shot = shot; } }
                 };
-                for (const side of [-1, 1]) {
-                    const ax = pivot.x + side * half * 0.92, bx = p.x + side * half * p.c * 0.92, by = p.y - side * half * p.s * 0.92;
-                    const n = Math.ceil(by - pivot.y);
-                    for (let i = 0; i <= n; i++) dab(mix(ax, bx, i / n), mix(pivot.y, by, i / n), (i >> 1) & 1 ? twine : dark, true);
-                    for (let v = -2; v <= 1; v++) dab(ax, pivot.y + v, dark);
+                for (const o of [0, KNOTS]) {
+                    for (let v = round(pivot.y - 2); v < at.y[o]; v++) dab(at.x[o], v, dark);
+                    let run = 0; // along the rope, so its twist stays put as it bends
+                    for (let k = o; k < o + LINKS; k++) {
+                        const dx = at.x[k + 1] - at.x[k], dy = at.y[k + 1] - at.y[k], n = max(1, Math.ceil(max(abs(dx), abs(dy))));
+                        for (let i = 0; i < n; i++) dab(at.x[k] + dx * i / n, at.y[k] + dy * i / n, round(run + i) >> 1 & 1 ? twine : dark, true);
+                        run += n;
+                    }
                 }
                 // a lit top edge, the plank, a dark underside and sawn ends
                 for (let u = -half; u <= half; u += 0.5) for (let v = 0; v < thick; v++)
@@ -1384,13 +1542,12 @@
                 if (swing.snow > 0.05) for (let u = -half + 1; u < half; u += 0.5) for (let v = 1; v <= 2 * swing.snow; v++)
                     dab(p.x + u * p.c - v * p.s, p.y - u * p.s - v * p.c, WHITE);
             }
-            swing.a = a0;
             const cover = q => Math.pow(q.n / shots, 0.7);
-            const tucked = k => { const x = k & 4095, y = k >> 12; return y >= 0 && y < pivot.y + S * 0.06 && x < W && leafed[y * W + x]; }; // behind the sprigs
-            for (const [k, q] of smear) if (q.rope && !tucked(k + 1)) put((k & 4095) + 1, k >> 12, [30, 26, 26], 0.45 * cover(q)); // shaded side of the ropes
+            const tucked = k => { const x = k & 4095, y = k >> 12; return y >= 0 && y < pivot.y + S * 0.06 && abs(x - pivot.x) < half * 1.6 && x < W && leafed[y * W + x]; }; // behind the sprigs
+            for (const [k, q] of smear) if (q.rope && k > 0 && !tucked(k + 1)) put((k & 4095) + 1, k >> 12, [30, 26, 26], 0.45 * cover(q)); // shaded side of the ropes
             for (const [k, q] of smear) {
                 const x = k & 4095, y = k >> 12;
-                if (tucked(k)) continue;
+                if (k < 0 || tucked(k)) continue;
                 put(x, y, q.c, cover(q));
                 if (q.n === shots && x < W && y >= 0 && y < H) solid[y * W + x] = 1; // no dithering where it isn't blurred
             }
@@ -1470,17 +1627,7 @@
                 gap -= round(gap / 4) * 4; // shortest way round the year
                 season = (season + clamp(gap, -dt / 4, dt / 4) + 4) % 4;
             }
-            if (!swing.held) {
-                const g = 260 / rope, turning = swing.v;
-                swing.v += (-g * sin(swing.a) - swing.v * 0.09 + wind * 0.16) * dt;
-                // left alone it never quite stops: whenever its arc falls short of a slowly drifting
-                // size, it gets a nudge the way it is already going. A real throw just dies back to that
-                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.208 + 0.052 * sin(T * 0.09) + 0.03 * sin(T * 0.23 + 2) + 0.06 * gust;
-                if (arc < lazy) swing.v += (swing.v < 0 ? -1 : 1) * min(0.22, (lazy - arc) * 1.5) * dt;
-                swing.a += swing.v * dt;
-                if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
-                if (turning * swing.v < 0 && abs(swing.a) > 0.42) creak(abs(swing.a)); // only a proper swing strains the rope
-            }
+            stepSwing(dt);
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
                 q.r += dt * 13; q.life -= dt * 0.45;
@@ -1586,8 +1733,13 @@
         const onSwing = p => {
             const q = seat();
             if (hypot(p.x - q.x, p.y - q.y) < max(HALF() * 1.7, 9)) return true;
-            const t = (p.y - pivot.y) / (q.y - pivot.y);
-            return t > 0.25 && t <= 1 && abs(p.x - mix(pivot.x, q.x, t)) < HALF() * 1.3;
+            for (let k = 4; k <= LINKS; k++) if (abs(p.y - cord.y[k]) < S * 0.03 && p.x > min(cord.x[k], cord.x[KNOTS + k]) - 4 && p.x < max(cord.x[k], cord.x[KNOTS + k]) + 4) return true;
+            return false;
+        };
+        // where the hand would put the plank, no further out than the ropes go
+        const reachable = p => {
+            const x = p.x + swing.grip.x - pivot.x, y = p.y + swing.grip.y - pivot.y, k = min(1, rope / (hypot(x, y) || 1));
+            return { x: pivot.x + x * k, y: pivot.y + max(rope * 0.1, y * k) };
         };
         const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 9;
         const onClock = p => abs(p.x - clockAt.x) < clockAt.size * 1.1 && p.y > 4 && p.y < clockAt.foot;
@@ -1623,7 +1775,7 @@
                 try { localStorage.setItem('tree-swing-12h', twelve); } catch {}
                 return;
             }
-            if (onSwing(p)) { mode = 'swing'; swing.held = true; swing.v = 0; return; }
+            if (onSwing(p)) { mode = 'swing'; const q = seat(); swing.held = true; swing.grip = { x: q.x - p.x, y: q.y - p.y }; swing.aim = reachable(p); return; }
             mode = 'touch';
             if (rustle(p, 3)) return;
             const col = clamp(round(p.x), 0, W - 1);
@@ -1632,9 +1784,7 @@
         canvas.addEventListener('pointermove', e => {
             const p = at(e);
             if (mode === 'swing') {
-                const a = clamp(atan2(p.x - pivot.x, max(1, p.y - pivot.y)), -1.15, 1.15), dt = max(0.008, (e.timeStamp - wasAt) / 1000);
-                swing.v = clamp(mix(swing.v, (a - swing.a) / dt, 0.4), -2, 2);
-                swing.a = a;
+                swing.aim = reachable(p);
                 was = p; wasAt = e.timeStamp;
                 return;
             }
@@ -1645,9 +1795,11 @@
             const col = clamp(round(p.x), 0, W - 1);
             if (mode && p.y > horizon && p.y < bank[col] && !iced()) { ring(p.x, p.y, 0.7); chime(1, 0.45, p.x / W); }
         });
-        const release = e => {
-            // holding still before letting go means no throw
-            if (mode === 'swing' && e.timeStamp - wasAt > 90) swing.v = 0;
+        const release = () => {
+            if (mode === 'swing') for (const i of [end(0), end(1)]) { // it leaves the hand at whatever speed it had, within reason
+                const top = Math.sqrt(520 * max(0.1, 1.5 - (pivot.y + rope - cord.y[i]) / rope) * rope), k = min(1, top / (hypot(cord.vx[i], cord.vy[i]) || 1));
+                cord.vx[i] *= k; cord.vy[i] *= k;
+            }
             mode = null; swing.held = false;
         };
         canvas.addEventListener('pointerup', release);
@@ -1802,12 +1954,12 @@
             // one of two recordings of a rope under strain, slowed a little for weight and never twice at the
             // same pitch. It is up in the tree, so it comes from there, softened, with some of the room around it
             const { ac, out, room, ropes } = snd, clip = ropes[Math.random() < 0.5 ? 0 : 1], now = ac.currentTime;
-            if (!clip || now - lastCreak < 2) return; // at most once there and back
+            if (!clip || now - lastCreak < 6) return; // now and then, not on every pass
             lastCreak = now;
             const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), side = ac.createStereoPanner(), send = ac.createGain();
             src.buffer = clip; src.playbackRate.value = rnd(0.78, 0.94);
             f.type = 'lowpass'; f.frequency.value = 1500 + 1500 * min(1, a); f.Q.value = -3;
-            g.gain.value = 1.05 * clamp(a * 1.3, 0.55, 1) * rnd(0.85, 1); send.gain.value = 0.35;
+            g.gain.value = 0.6 * clamp(a * 1.1, 0.55, 1) * rnd(0.85, 1); send.gain.value = 0.35;
             side.pan.value = clamp(pivot.x / W * 2 - 1, -1, 1) * 0.6;
             src.connect(f).connect(g).connect(side).connect(out); side.connect(send).connect(room);
             src.onended = () => { side.disconnect(); send.disconnect(); };
@@ -1835,11 +1987,12 @@
         function thump(q) {
             if (!audible()) return;
             const k = rnd(0.82, 1.18);
-            puff(q, hissing(), { from: 620 * k, to: 70, peak: 0.8, attack: 0.012, time: 1.5, far: 1 });
+            puff(q, hissing(), { from: 520 * k, to: 50, peak: 1.1, attack: 0.014, time: 2.4, far: 1.2 });
             puff(q, hissing(), { type: 'bandpass', from: 900 * k, to: 260, res: 0.7, peak: 2, attack: 0.006, time: 0.6, far: 1 }); // the crack, which small speakers can play
-            puff(q, snd.ac.createOscillator(), { from: 74 * k, to: 34, peak: 0.35, attack: 0.01, time: 0.7 });
+            puff(q, snd.ac.createOscillator(), { from: 84 * k, to: 32, peak: 0.6, attack: 0.012, time: 1.3 }); // the weight of it
+            puff(q, snd.ac.createOscillator(), { from: 170 * k, to: 58, peak: 0.24, attack: 0.012, time: 0.8, far: 0.8 }); // and an octave up, for speakers that can't reach that low
             // then the sparks crackle out, starting under the tail of the boom
-            setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 1.6, attack: 0.2, hold: 0.8, time: 2.1, far: 0.9 }); }, 250);
+            setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 0.95, attack: 0.2, hold: 0.8, time: 2.1, far: 0.9 }); }, 250);
         }
         function thunder(near) {
             if (!audible()) return;
