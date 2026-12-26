@@ -555,7 +555,7 @@
                 knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
                 bough.push({ x: bx, y: by, r: max(1.6, S * mix(0.05, 0.012, t)) / 2 });
                 if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
-                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by) };
+                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by), sway: 0 };
                 for (const [p, long] of [[0.79, 0.075], [0.93, 0.055]]) if (abs(t - p) < 0.5 / reach) hangers.push([bx, by, a + 0.95, S * long, p < 0.9]);
                 for (const p of sprout) if (abs(t - p) < 0.5 / reach) {
                     // the limb only places its leaves; what shows in winter is the twig
@@ -1560,9 +1560,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             }
         }
 
-        // The lantern is a second, nearer light. It hangs a little in front of the trunk and a little
-        // behind the swing, so their shadows run outwards from the spot on the grass below it: the
-        // trunk's to the left and slightly back, the swing's to the right and forwards. They only
+        // The lantern is a second, nearer light. It hangs a little in front of the trunk and the
+        // swing, so their shadows run outwards from the spot on the grass below it and slightly back,
+        // the trunk's to the left and the swing's to the right. They only
         // take away the lantern's share of the light, so daylight or a click on it clears them.
         function lampShadows(snow) {
             if (lamp < 0.02) return;
@@ -1581,12 +1581,12 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far) * close);
             };
             const p = seat();
-            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, S * 0.03 + v, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
+            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
             for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.1) {
                 const i = side * KNOTS + k, x = mix(cord.x[i], cord.x[i + 1], t), y = mix(cord.y[i], cord.y[i + 1], t);
                 // gone a third of the way up, sooner on snow: any longer and they sprawl across the bank
                 const a = 0.7 * smooth(((k + t) / LINKS - mix(0.66, 0.8, snow)) / mix(0.34, 0.2, snow)) * (1 - 0.35 * snow);
-                if (a > 0.02) { cast(x, y, S * 0.03, a); cast(x + 0.6, y, S * 0.03, a); }
+                if (a > 0.02) { cast(x, y, -S * 0.018, a); cast(x + 0.6, y, -S * 0.018, a); }
             }
             const tx = W / 2 - S * 0.36, back = groundY + 1;
             for (let x = min(W - 1, floor(tx)); x >= 0; x--) {
@@ -1736,8 +1736,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             ground(snow, sA === 2 || sB === 2 ? smooth(w(2) * 1.6 - 0.5 + (sA === 2 ? sT : 0)) * (1 - snow) : 0, w(0), leafy);
             trunk(snow);
             foliage(leafy);
-            drawLantern();
             drawSwing(snow);
+            drawLantern(); // it hangs in front of the swing
             rays(0.36 * w(1) + 0.3 * w(2) + 0.24 * w(0) + 0.1 * winter);
             const still = !calm.matches;
             swing.snow = clamp(swing.snow + dt * (air.snow > 0.2 ? 0.07 : snow > 0.5 ? 0 : -0.3));
