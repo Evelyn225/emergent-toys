@@ -47,6 +47,16 @@
             touch-action: none;
         }
 
+        /* the home button is made of the scene's own dots, in the clock's colours */
+        #home { --day: 0; }
+        #home svg { display: block; }
+        #home::after { content: ''; position: absolute; inset: -6px; }
+        #home .bed { fill: #0a1426; opacity: calc(0.35 + 0.2 * var(--day)); }
+        #home .wall { fill: color-mix(in srgb, #fffdf0 calc(var(--day) * 100%), #ffe2a0); }
+        #home .roof { fill: #d84c40; }
+        #home .pane { fill: color-mix(in srgb, #6f9fb8 calc(var(--day) * 100%), #f08a2c); }
+        #home .door { fill: #54382e; }
+
         #panel {
             position: fixed;
             left: 50%;
@@ -101,7 +111,7 @@
 </head>
 
 <body>
-    <a href="/"
+    <a href="/" id="home" aria-label="home"
   style="position: fixed; top: 10px; right: 10px; z-index: 1000;
          line-height: 0; text-decoration: none;
          transition: transform 0.2s cubic-bezier(0.68,-0.55,0.265,1.55);"
@@ -109,8 +119,7 @@
   onmouseout="this.style.transform='scale(1)'"
   onmousedown="this.style.transform='scale(0.95)'"
   onmouseup="this.style.transform='scale(1.2)'">
-  <img src="/images/go-home.png"
-       alt="home" style="width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block;">
+  <svg viewBox="0 0 9 9" aria-hidden="true"></svg>
 </a>
     <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake, with the time written in the sky"></canvas>
     <time id="spoken" class="unseen"></time>
@@ -353,7 +362,22 @@
             t.globalCompositeOperation = 'destination-out';
             for (const u of [0.5, 1.5]) for (const v of [0.5, 1.5]) { t.beginPath(); t.arc(cell * u, cell * v, cell * 0.485, 0, PI * 2); t.fill(); }
             pattern = ctx.createPattern(tile, 'repeat');
+            placeHome(dpr);
             if (w !== W || h !== H) { W = w; H = h; plant(); }
+        }
+
+        const home = document.getElementById('home'), sign = home.querySelector('svg');
+        {
+            const parts = { r: 'roof', w: 'wall', G: 'pane', d: 'door' }, dots = [];
+            ['...r...', '..rrr..', '.rrwrr.', 'rrwwwrr', '.wwwww.', '.wdwGw.', '.wdwww.'].forEach((row, y) => [...row].forEach((c, x) => { if (parts[c]) dots.push([x + 1.5, y + 1.5, parts[c]]); }));
+            sign.innerHTML = '<path class="bed" d="' + dots.map(([x, y]) => `M${x - 1.5} ${y}a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0`).join('') + '"/>'
+                + dots.map(([x, y, c]) => `<circle class="${c}" cx="${x}" cy="${y}" r="0.485"/>`).join('');
+        }
+        // sits on the scene's grid, so its dots line up with the ones behind it
+        function placeHome(dpr) {
+            const dot = cell / dpr, across = floor((innerWidth - 10) / dot) - 8, down = round(10 / dot) - 1;
+            sign.style.width = sign.style.height = dot * 9 + 'px';
+            home.style.right = 'auto'; home.style.left = across * dot + 'px'; home.style.top = down * dot + 'px';
         }
 
         function plant() {
@@ -1804,7 +1828,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             }
         }
 
-        let last = 0;
+        let last = 0, signDay;
         function frame(now) {
             requestAnimationFrame(frame);
             const dt = (now - last) / 1000;
@@ -1815,6 +1839,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             draw(d);
             label();
             mixSound();
+            const day = air.day.toFixed(2);
+            if (day !== signDay) home.style.setProperty('--day', signDay = day);
         }
 
         // ---------------------------------------------------------------- input
