@@ -359,6 +359,10 @@
             px = image.data;
             for (let i = 3; i < px.length; i += 4) px[i] = 255;
             solid = new Uint8Array(W * H);
+            cover = new Uint8Array(W * H);
+            bearing = new Float32Array(W * H); away = new Float32Array(W * H); seenFrom[0] = -1e9;
+            paces = Math.ceil(min(H, W * 1.1) * 1.5 / STRIDE); beams = new Float32Array(paces * BEAMS); met = new Float32Array(BEAMS);
+            [open, flare, spill] = [0, 1, 2].map(() => new Float32Array(((W + 1) >> 1) * ((H + 1) >> 1)));
 
             S = min(H, W * 1.1);
             groundY = round(H / 2 + S * 0.31 + (H - S) * 0.13);
@@ -379,6 +383,9 @@
                 ridgeNear[x] = round(horizon - S * (0.015 + 0.06 * noise(u * 5 + 3, 5)) - 3 * hash(x, 77));
             }
             grow();
+            // boughs also reach towards and away from us, which a flat drawing can't show
+            for (const q of leaves) q.deep = (noise(q.x / (S * 0.07) + 5, q.y / (S * 0.07)) - 0.5) * S * 0.075;
+            shadeMap = new Float32Array(W * H); fall.foot = 0;
             lampGlow = new Float32Array(W * H);
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) lampGlow[y * W + x] = 2.1 * exp(-hypot(x - lantern.x, (y - lantern.y - 3) * 0.8) / (S * 0.17));
             cabin = round(W / 2 + S * 0.27);
@@ -391,6 +398,8 @@
             const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
             leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 10 * hash(q.x * 9, q.y * 9) - 2);
             for (let y = 0; y < min(H, under - 1); y++) for (let x = max(0, floor(clockAt.x - reach)); x < min(W, clockAt.x + reach); x++) wood[y * W + x] = 0;
+            limbs = [];
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wood[y * W + x] && y < groundY + S * 0.03) limbs.push(x, y);
             blades = [];
             for (let x = 0; x < W; x += 1) if (hash(x, 5) < 0.75) blades.push({ x, h: S * (0.02 + 0.06 * hash(x, 6) * noise(x / 12, 8)), n: hash(x, 7) });
         }
@@ -542,7 +551,6 @@
                 for (let i = 0; i < 13; i++) { const x = star.x + (star.age * 95 - i) * star.way, y = star.y + (star.age * 95 - i) * 0.36; if (sky(x, y)) shine(x, y, [240, 246, 255], (1 - i / 13) * clamp(2.4 - star.age * 3.4)); }
                 if (star.age > 0.75) star = null;
             } else if (dark > 0.7 && Math.random() < 0.0012) { star = { x: rnd(W * 0.2, W * 0.8), y: rnd(4, horizon * 0.35), way: Math.random() < 0.5 ? -1 : 1, age: 0 }; chime(3, 0.35); }
-            writeClock();
             // someone lives across the water
             const lampLit = 1 - air.day, wall = [96, 66, 50], roof = lerp3([70, 44, 44], [226, 234, 244], snow);
             for (let v = 1; v <= 4; v++) for (let u = 0; u < 9; u++) put(cabin + u, horizon - v, wall);
@@ -614,6 +622,10 @@
             });
         }
 
+        // The clock's reflection is read from this stencil rather than smeared with the sky, so the
+        // digits stay legible; it is squashed a little, to fit all of it into the water.
+        let stencil = null, paleInk = [255, 253, 240];
+        const ticking = () => lapse || calm.matches || Date.now() % 1000 < 500;
         function writeClock() {
             if (!inked) return;
             const hour = hourNow(), hh = floor(hour), mm = floor((hour - hh) * 60 + 1e-6), d = moment();
@@ -637,6 +649,8 @@
                     if (a > (bed.get(k) || 0)) bed.set(k, a);
                 }
                 shadow = [...bed].map(([k, a]) => [k & 4095, k >> 12, a]).filter(c => c[0] < W && c[1] >= 0);
+                stencil = new Uint8Array(W * H);
+                for (const [x, y, tag] of ink) if (x >= 0 && x < W && y >= 0 && y < H) stencil[y * W + x] = tag === 'colon' ? 1 : 2;
                 const spoken = document.getElementById('spoken');
                 if (!lapse) spoken.textContent = [time, half, day].join(' ');
             }
@@ -648,7 +662,8 @@
                 if (a > 0.5) keep(x, y);
             }
             // the resting colon is one flat colour, not a see-through one, so both dots always match
-            const lit = lapse || calm.matches || Date.now() % 1000 < 500, rest = lerp3(bed, pale, 0.34 + 0.2 * air.day);
+            paleInk = pale;
+            const lit = ticking(), rest = lerp3(bed, pale, 0.34 + 0.2 * air.day);
             for (const [x, y, tag] of ink) {
                 shine(x, y, tag === 'colon' && !lit ? rest : pale, tag === 'date' ? 0.86 : 1);
                 keep(x, y);
@@ -660,7 +675,8 @@
         // the nearer it is, so the hills smear into streaks instead of standing on their heads.
         function lake(ice) {
             const tint = blend(YEAR.water).map((v, n) => v * L[n]), sun = key.c, low = skyLow;
-            const tick = floor(T * 7), span = S * 0.32;
+            const tick = floor(T * 7), span = S * 0.32, lit2 = ticking();
+            const squash = clamp((horizon - clockAt.y) / max(1, (bank[clamp(round(clockAt.x), 0, W - 1)] - horizon) * 0.86), 1.15, 1.95), foot = clockAt.foot || 0;
             for (let y = horizon; y < H; y++) {
                 const d = y - horizon, deep = min(1.2, d / span), near = 0.22 + deep;
                 const row = 26 * Math.log(1 + deep * 5), body = 1 - 0.3 * smooth(deep * 1.1);
@@ -689,6 +705,18 @@
                         r = mix(mix(tint[0] * shade, r / 3 * (0.72 + 0.28 * body), mirror), low[0], crest + mist);
                         g = mix(mix(tint[1] * shade, g / 3 * (0.78 + 0.22 * body), mirror), low[1], crest + mist);
                         b = mix(mix(tint[2] * shade, b / 3 * (0.84 + 0.16 * body), mirror), low[2], crest + mist);
+                        if (stencil && ice < 0.5) {
+                            const cx = round(x + wave * (1 + deep * 3)), cy = horizon - 1 - d * squash - wave * (1 + deep * 5);
+                            if (cy < foot + 2 && cx >= 0 && cx < W) {
+                                let q = 0;
+                                for (const v of [0, squash / 2]) { const m = round(cy + v); if (m >= 0 && m < horizon) q = max(q, stencil[m * W + cx]); }
+                                if (q && (q === 2 || lit2)) {
+                                    const a = (0.62 - 0.22 * deep) * (1 - crest) * (1 - ice);
+                                    r = mix(r, paleInk[0], a); g = mix(g, paleInk[1], a); b = mix(b, paleInk[2], a);
+                                    solid[i] = 1;
+                                }
+                            }
+                        }
                         // glints ride the crests: packed under the sun, rare elsewhere, in short dashes
                         const off = (x - key.x) / track, path = exp(-off * off) * smooth(deep * 9) * key.amp;
                         const spark = hash((x + (y & 1)) >> 1, y * 131 + tick);
@@ -706,23 +734,38 @@
             }
         }
 
-        // How far shadows lean from whatever is lighting the scene, in cells per row of grass.
-        const lean = () => clamp((W / 2 - S * 0.1 - key.x) / S, -1, 1) * 1.1;
-        // Shade under the tree, 0 to 1: a hard-edged pool below the canopy with a few holes of
-        // sun in it, and the trunk's own shadow running away from the light.
-        function shadeAt(x, y, i, leafy, slant) {
-            const deep = H - groundY, foot = groundY + S * 0.035;
-            const ry = min(S * 0.12, deep * 0.4), cy = groundY + S * 0.015 + ry, shift = sin(T * 0.5) * 1.5 + wind * 2;
-            const mottle = soft[y * W + clamp(round(x + shift), 0, W - 1)] - 0.5;
-            const u = (x - (W / 2 - S * 0.06 + slant * S * 0.12)) / (S * 0.5), v = (y - cy) / ry;
-            const edge = 1 - hypot(u, v) + mottle * 1.5;
-            const pool = smooth(edge * 7 + 0.2) * (1 - 0.85 * smooth((mottle - 0.17) * 14)) * smooth(leafy * 1.6);
-            const w = S * 0.045 + (y - foot) * 0.12, off = abs(x - (W / 2 - S * 0.36 + (y - foot) * slant * 1.7));
-            const stem = y > foot - 2 ? smooth((w - off) * 0.6) : 0;
-            return max(pool, stem * 0.9);
+        // Shadows are cast, not painted: every leaf, branch and rope is projected onto the grass
+        // from wherever the sun or moon stands. Light comes from across the lake, so shadows fall
+        // towards us, slide away from the light and stretch as it sinks.
+        let shadeMap, limbs, fall = { x: 0, y: 0.2, foot: 0 };
+        let turn = 0; // the shadows and the beams are each worked out on alternate frames
+        function cast(leafy) {
+            if (++turn % 2 && fall.foot) return;
+            const high = Math.sqrt(clamp((horizon - key.y) / (S * 0.46))), room = clamp((H - groundY) / (S * 0.19), 1, 1.7);
+            const x = clamp((W / 2 - S * 0.3 - key.x) / S * mix(1, 0.5, high), -0.75, 0.75);
+            fall = { x, y: mix(0.18, 0.125, high) * room, foot: groundY + S * 0.03 };
+            const from = max(0, groundY - Math.ceil(S * 0.07)), stir = 0.5 + abs(wind), push = wind * 1.4;
+            shadeMap.fill(0);
+            const drop = (sx, sy, rows, d) => {
+                const h = fall.foot - sy, X = sx + h * fall.x, y = round(fall.foot + h * fall.y + rows), l = floor(X), f = X - l;
+                if (y < from || y >= H || l < 0 || l >= W - 1) return;
+                shadeMap[y * W + l] += d * (1 - f); shadeMap[y * W + l + 1] += d * f;
+            };
+            for (const q of leaves) if (q.keep <= leafy) {
+                const sway = wave(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * stir + push;
+                drop(q.x + sway, q.y, q.deep, 1); drop(q.x + sway + 1, q.y, q.deep, 1);
+            }
+            for (let n = 0; n < limbs.length; n += 2) drop(limbs[n], limbs[n + 1], 0, 1.1);
+            // soften: the sun is a disc, so no edge is perfectly sharp
+            for (let y = from; y < H; y++) for (let x = 1, was = shadeMap[y * W]; x < W - 1; x++) {
+                const n = y * W + x, here = shadeMap[n];
+                shadeMap[n] = (was + here * 2 + shadeMap[n + 1]) / 4; was = here;
+            }
         }
+        const THICK = 3.4;
         function ground(snow, litter, bloomAmt, leafy) {
-            const slant = lean(), sunlit = 0.35 + 0.65 * key.amp;
+            const sunlit = 0.3 + 0.7 * key.amp;
+            cast(leafy);
             // winter's ramp is snow, so how much of it shows is a matter of how much is lying
             const green = sA === 3 ? GRASS[3] : GRASS[sA], next = sA === 3 ? GRASS[sT < 0.5 ? 2 : 0] : GRASS[sB];
             const flowers = [[255, 240, 244], [255, 214, 92], [240, 140, 190]];
@@ -730,7 +773,7 @@
                 const i = y * W + x, o = i * 4, d = y - bank[x];
                 // dappled light: holes in the canopy's shadow, thinning as the leaves go
                 const under = exp(-Math.pow((x - W / 2 + S * 0.16) / (S * 0.5), 2)) * leafy;
-                const dark = shadeAt(x, y, i, leafy, slant) * sunlit;
+                const dark = smooth((shadeMap[i] - 0.5) / THICK) * sunlit;
                 let v = 0.62 + (soft[i] - 0.5) * 0.5 + (grain[i] - 0.5) * 0.26 * (1 - dark * 0.5) + 0.12 * (1 - dark) * under * key.amp - dark * 0.36 - air.rain * 0.06 - d / S * 0.5 + (d < 2 ? 0.2 * (1 - dark * 0.7) : 0);
                 const k = round(clamp(v) * (SHADES - 1)), t = sB === 3 ? clamp((snow * 1.5 - soft[i] * 0.9) * 3) : sA === 3 ? clamp(1 - (snow * 1.5 - soft[i] * 0.9) * 3) : clamp(sT * 2.2 - soft[i] * 1.2);
                 const c = green[k], e = next[k];
@@ -768,11 +811,12 @@
                 const a = LEAF[kind][sA][k], b = LEAF[kind][sB][k];
                 for (let c = 0; c < 3; c++) tints[n++] = mix(a[c], b[c], g / STAGES);
             }
+            for (let i = 0; i < cover.length; i++) cover[i] = wood[i] ? 1 : 0;
             const stir = 0.5 + abs(wind), push = wind * 1.4, l0 = L[0], l1 = L[1], l2 = L[2];
             const dab = (x, y, r, g, b, a) => {
                 if (x < 0 || y < 0 || x >= W || y >= H) return;
                 const n = y * W + x, i = n * 4, w = lampGlow[n] * lamp;
-                solid[n] = 0;
+                solid[n] = 0; cover[n] = 1;
                 px[i] += (r * (l0 + w) - px[i]) * a; px[i + 1] += (g * (l1 + w * 0.7) - px[i + 1]) * a; px[i + 2] += (b * (l2 + w * 0.32) - px[i + 2]) * a;
             };
             for (const q of leaves) {
@@ -789,19 +833,96 @@
             }
         }
 
+        // Light through the tree. The leaves mark the cells they cover as they are drawn. From the
+        // sun we then walk outwards along every bearing, adding up how much leaf the light has met.
+        // Bearings that met less than their neighbours, because they found the gaps, become beams;
+        // the rest stay in shade. So the beams move as the branches sway and the sun travels.
+        // Sky showing between leaves close to the sun also flares and bleeds over the leaves.
+        let cover, open, flare, spill, bearing, away, seenFrom = [-1e9, 0];
+        const BEAMS = 640, STRIDE = 2;
+        let paces = 0, beams, met, sums = new Float32Array(BEAMS * 2 + 1);
         function rays(strength) {
-            strength *= key.amp * mix(0.35, 1, air.day);
-            if (strength <= 0.012) return;
-            const c = lerp3(key.c, blend(YEAR.ray), air.day * 0.5);
-            for (let y = max(0, floor(key.y) + 2); y < H; y++) for (let x = 0; x < W; x++) {
-                const dy = y - key.y, a = (key.x - x) / dy; // slope of the beam through this cell
-                if (a < -2.4 || a > 2.4) continue;
-                const beam = smooth((noise(a * 7 + 20 + T * 0.04, 0.5) - 0.52) * 5);
-                if (!beam) continue;
-                const i = (y * W + x) * 4, k = beam * strength * exp(-dy / (S * 0.5)) * smooth(dy / 12);
-                px[i] += (c[0] - px[i]) * k; px[i + 1] += (c[1] - px[i + 1]) * k; px[i + 2] += (c[2] - px[i + 2]) * k;
+            strength *= key.amp * mix(0.5, 1, air.day);
+            if (strength <= 0.012) { beams.fill(0); flare.fill(0); return; }
+            if (hypot(key.x - seenFrom[0], key.y - seenFrom[1]) > 0.3) {
+                seenFrom = [key.x, key.y];
+                for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                    const n = y * W + x;
+                    bearing[n] = (atan2(y - key.y, x - key.x) / (PI * 2) + 1) % 1 * BEAMS; away[n] = hypot(x - key.x, y - key.y);
+                }
+            }
+            if (turn % 2) trace();
+            glare();
+            light(strength);
+        }
+        function trace() {
+            met.fill(0);
+            const wide = round(BEAMS * 0.03);
+            for (let a = 0; a < BEAMS; a++) dirs[a * 2] = cos(a / BEAMS * PI * 2) * STRIDE, dirs[a * 2 + 1] = sin(a / BEAMS * PI * 2) * STRIDE;
+            for (let k = 1; k < paces; k++) {
+                const now = k * BEAMS;
+                for (let a = 0; a < BEAMS; a++) {
+                    const x = round(key.x + dirs[a * 2] * k), y = round(key.y + dirs[a * 2 + 1] * k);
+                    met[a] += x >= 0 && y >= 0 && x < W && y < H ? cover[y * W + x] : 0;
+                }
+                // compare each bearing with the average of those around it
+                sums[0] = 0;
+                for (let a = 0; a < BEAMS + wide * 2; a++) sums[a + 1] = sums[a] + met[(a - wide + BEAMS) % BEAMS];
+                for (let a = 0; a < BEAMS; a++) {
+                    const mean = (sums[a + wide * 2 + 1] - sums[a]) / (wide * 2 + 1);
+                    const mine = (met[a] * 2 + met[(a + 1) % BEAMS] + met[(a + BEAMS - 1) % BEAMS]) / 4;
+                    const luck = mean > 0.4 ? (mean - mine) / Math.sqrt(1 + mean * 1.2) : 0;
+                    const to = smooth(luck * 0.95 - 0.12) * exp(-k * STRIDE / (S * 0.85)) * smooth(mean * 0.25);
+                    beams[now + a] += (to - beams[now + a]) * 0.36; // leaves flicker; light swells
+                }
             }
         }
+        // the glare, on a half-size map of open sky
+        function glare() {
+            if (turn % 2) return;
+            const w = (W + 1) >> 1, h = (H + 1) >> 1, near = S * 0.15, line = horizon / 2, kx = key.x / 2, ky = key.y / 2;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const a = y * 2 * W + x * 2, b = x * 2 + 1 < W ? 1 : 0, c = y * 2 + 1 < H ? W : 0;
+                open[y * w + x] = 1 - (cover[a] + cover[a + b] + cover[a + c] + cover[a + b + c]) / 4;
+            }
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const n = y * w + x, far = hypot(kx - x, ky - y) * 2;
+                let g = 0;
+                if (y < line && far < near * 4 && open[n] > 0) {
+                    const l = x > 2 ? open[n - 3] : 1, r = x < w - 3 ? open[n + 3] : 1, u = y > 2 ? open[n - 3 * w] : 1, d = y < h - 3 ? open[n + 3 * w] : 1;
+                    g = open[n] * clamp((3.4 - l - r - u - d) * 0.6) * exp(-far / near);
+                }
+                spill[n] = g;
+            }
+            const R = max(1, round(S / 90)), box = 1 / (2 * R + 1);
+            for (let pass = 0; pass < 2; pass++) {
+                for (let y = 0; y < h; y++) { let sum = 0; for (let x = -R; x < w; x++) { if (x + R < w) sum += spill[y * w + x + R]; if (x > R) sum -= spill[y * w + x - R - 1]; if (x >= 0) open[y * w + x] = sum * box; } }
+                for (let x = 0; x < w; x++) { let sum = 0; for (let y = -R; y < h; y++) { if (y + R < h) sum += open[(y + R) * w + x]; if (y > R) sum -= open[(y - R - 1) * w + x]; if (y >= 0) spill[y * w + x] = sum * box; } }
+            }
+            for (let n = 0; n < w * h; n++) flare[n] += (spill[n] - flare[n]) * 0.45;
+        }
+        function light(strength) {
+            const w = (W + 1) >> 1;
+            const c = lerp3(key.c, blend(YEAR.ray), air.day * 0.5), hot = lerp3(key.c, [255, 246, 214], 0.45 * air.day);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const n = y * W + x, i = n * 4;
+                if (cover[n] && away[n] < S * 0.6) { // leaves in front of the sun glow from behind
+                    const lit = 1 + 1.1 * strength * exp(-away[n] / (S * 0.17));
+                    px[i] *= lit; px[i + 1] *= lit;
+                }
+                if (solid[n]) continue;
+                const p = away[n] / STRIDE | 0;
+                let k = 0;
+                if (p < paces - 1) { const a = bearing[n] | 0, f = bearing[n] - a, o = p * BEAMS; k = mix(beams[o + a % BEAMS], beams[o + (a + 1) % BEAMS], f) * strength * SHAFT * (cover[n] ? 0.5 : y >= bank[x] ? 0.35 : 1) * smooth((paces - p) / paces * 3); }
+                const g = flare[(y >> 1) * w + (x >> 1)] * strength * FLARE;
+                if (k + g < 0.004) continue;
+                // screened on, so light brightens without flattening what it crosses
+                px[i] += (255 - px[i]) * min(1, (c[0] * k + hot[0] * g) / 255);
+                px[i + 1] += (255 - px[i + 1]) * min(1, (c[1] * k + hot[1] * g) / 255);
+                px[i + 2] += (255 - px[i + 2]) * min(1, (c[2] * k + hot[2] * g) / 255);
+            }
+        }
+        const SHAFT = 2.7, FLARE = 7, dirs = new Float32Array(BEAMS * 2);
 
         function haze() {
             if (air.mist < 0.02) return;
@@ -852,24 +973,26 @@
         function seat() {
             return { x: pivot.x + sin(swing.a) * rope, y: pivot.y + cos(swing.a) * rope, c: cos(swing.a), s: sin(swing.a) };
         }
-        // Its shadow: the seat and two ropes laid along the grass, sliding opposite the light and
-        // softening as the seat climbs away from the ground.
+        // Its shadow falls by the same projection as the tree's.
         function swingShadow(snow) {
-            const p = seat(), half = HALF(), slant = lean(), high = clamp((pivot.y + rope - p.y) / (S * 0.2));
-            const y0 = groundY + S * 0.075 + high * S * 0.02, x0 = p.x + slant * S * 0.1, wide = half * 1.25, tall = max(1.6, S * 0.013);
-            const strong = (0.4 + 0.3 * key.amp) * (1 - 0.45 * high) * (1 - 0.45 * snow);
-            const dim = (x, y, a) => {
-                x = round(x); y = round(y);
+            const p = seat(), half = HALF(), strong = (0.32 + 0.36 * key.amp) * (1 - 0.4 * snow), marks = new Map();
+            const mark = (sx, sy, a) => {
+                const h = fall.foot - sy, x = round(sx + h * fall.x), y = round(fall.foot + h * fall.y);
                 if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
-                const o = (y * W + x) * 4;
-                px[o] *= 1 - a; px[o + 1] *= 1 - a * (1 - 0.12 * snow); px[o + 2] *= 1 - a * (0.85 - 0.12 * snow);
+                const n = y * W + x;
+                marks.set(n, max(marks.get(n) || 0, a));
             };
-            for (let v = -Math.ceil(tall + 1); v <= tall + 1; v++) for (let u = -Math.ceil(wide + 2); u <= wide + 2; u++) {
-                const a = clamp((1.15 - Math.pow(Math.pow(abs(u) / wide, 4) + Math.pow(abs(v) / tall, 4), 0.25)) * (4 - 2.5 * high));
-                if (a > 0) dim(x0 + u, y0 + v, a * strong);
+            for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.5) { // the seat has depth, so its shadow has some height
+                const x = p.x + u * p.c, y = p.y - u * p.s;
+                mark(x, y - v / fall.y * 0.7, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
             }
-            for (const side of [-1, 1]) for (let v = tall + 1; y0 + v < H && v < S * 0.12; v++)
-                dim(x0 + side * half * 0.92 + v * (slant * 0.9 - swing.a * 0.7), y0 + v, strong * 0.5 * (1 - v / (S * 0.12)));
+            for (const side of [-1, 1]) for (let t = 0; t <= 1; t += 0.01)
+                mark(mix(pivot.x + side * half * 0.92, p.x + side * half * p.c * 0.92, t), mix(pivot.y, p.y - side * half * p.s * 0.92, t), 0.5);
+            for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + u, lantern.y + v, 0.6);
+            for (const [n, a] of marks) {
+                const o = n * 4, k = a * strong;
+                px[o] *= 1 - k; px[o + 1] *= 1 - k * (1 - 0.12 * snow); px[o + 2] *= 1 - k * (0.85 - 0.12 * snow);
+            }
         }
 
         // The swing is drawn at several moments of one long exposure and averaged, so it stays
@@ -1001,6 +1124,7 @@
             const winter = w(3), snow = smooth(winter * 1.6 - 0.35) * lying, leafy = leafiness();
             backdrop(snow);
             lake(smooth(winter * 1.4 - 0.4));
+            writeClock(); // after the lake, which mirrors it from its own stencil
             haze();
             ground(snow, sA === 2 || sB === 2 ? smooth(w(2) * 1.6 - 0.5 + (sA === 2 ? sT : 0)) * (1 - snow) : 0, w(0), leafy);
             trunk(snow);
