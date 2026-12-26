@@ -381,10 +381,10 @@
             cabin = round(W / 2 + S * 0.27);
             glowAt[0] = -1e9;
             const wide = W > H * 1.15;
-            clockAt = { x: wide ? min(W - 47, W / 2 + S * 0.55) : W / 2, y: wide ? 9 : 11, size: wide || W > 150 ? 32 : 26 };
+            clockAt = { x: wide ? min(W - 47, W / 2 + S * 0.55) : W / 2, y: wide ? 9 : 11, size: wide || W > 150 ? 38 : 31 };
             written = '';
             // keep the canopy off the clock, thinning towards it rather than cutting a straight edge
-            const reach = clockAt.size * 1.2 + 6, under = clockAt.y + clockAt.size * 0.8 + 11;
+            const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
             leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 10 * hash(q.x * 9, q.y * 9) - 2);
             for (let y = 0; y < min(H, under - 1); y++) for (let x = max(0, floor(clockAt.x - reach)); x < min(W, clockAt.x + reach); x++) wood[y * W + x] = 0;
             blades = [];
@@ -567,9 +567,9 @@
         }
 
         // --------------------------------------------------------------- clock
-        // The time hangs in the sky in the same cells as everything else: DotGothic16 for the
-        // hour, Silkscreen for the date. It is part of the backdrop, so leaves pass in front.
-        const faces = [new FontFace('DotGothic16', 'url(/DotGothic16.woff2)'), new FontFace('Silkscreen', 'url(/Silkscreen.woff2)')];
+        // The time hangs in the sky in the same cells as everything else: Instrument Serif for
+        // the hour, Tiny5 for the date. It is part of the backdrop, so leaves pass in front.
+        const faces = [new FontFace('Instrument Serif', 'url(/InstrumentSerif.woff2)'), new FontFace('Tiny5', 'url(/Tiny5.woff2)')];
         let inked = false, written = '', ink = [], shadow = [];
         Promise.all(faces.map(f => f.load())).then(() => { faces.forEach(f => document.fonts.add(f)); inked = true; }, () => {});
         let twelve = /12/.test(Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle || '');
@@ -598,11 +598,11 @@
             if (time + half + under !== written) {
                 written = time + half + under;
                 ink = [];
-                stamp(time, clockAt.size + 'px DotGothic16', clockAt.x - (half ? 6 : 0), clockAt.y - round(clockAt.size * 0.14), 0, 'time');
+                stamp(time, clockAt.size + 'px "Instrument Serif"', clockAt.x - (half ? 6 : 0), clockAt.y - round(clockAt.size * 0.14), 0, 'time');
                 const foot = max(...ink.map(c => c[1]));
-                if (half) stamp(half, '8px Silkscreen', max(...ink.map(c => c[0])) + 10, foot - 6, 1, 'date');
+                if (half) stamp(half, '8px Tiny5', max(...ink.map(c => c[0])) + 10, foot - 6, 1, 'date');
                 clockAt.foot = foot + 11;
-                stamp(under, '8px Silkscreen', clockAt.x, foot + 3, 1, 'date');
+                stamp(under, '8px Tiny5', clockAt.x, foot + 3, 1, 'date');
                 const spill = max(0, max(...ink.map(c => c[0])) - (W - 6));
                 for (const c of ink) c[0] -= spill;
                 // a soft dark bed, so pale digits still read against a noon sky
