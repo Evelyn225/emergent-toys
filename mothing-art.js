@@ -598,9 +598,10 @@ const MothArt = (() => {
     U:'10001 10001 10001 10001 10001 10001 01110', V:'10001 10001 10001 10001 10001 01010 00100',
     W:'10001 10001 10001 10101 10101 11011 10001', X:'10001 10001 01010 00100 01010 10001 10001',
     Y:'10001 10001 01010 00100 00100 00100 00100', Z:'11111 00001 00010 00100 01000 10000 11111',
-    '#':'01010 01010 11111 01010 11111 01010 01010', ':':'0 0 1 0 1 0 0', '?':'01110 10001 00001 00110 00100 00000 00100', ' ':'000 000 000 000 000 000 000'
+    '+':'00000 00100 00100 11111 00100 00100 00000', '#':'01010 01010 11111 01010 11111 01010 01010', ':':'0 0 1 0 1 0 0', '?':'01110 10001 00001 00110 00100 00000 00100', ' ':'000 000 000 000 000 000 000'
   };
   const ICONS = {
+    light: '0001000 0101010 0011100 1111111 0011100 0101010 0001000',
     flame: '0001000 0001100 0101110 0111110 1111111 1110111 0111110',
     glass: '1111111 0100010 0010100 0001000 0010100 0111110 1111111',
     star:  '0001000 0001000 1111111 0111110 0011100 0110110 0100010',
@@ -734,16 +735,18 @@ const MothArt = (() => {
     const dim = C.silver[1], ink = c => known ? c : dim;
     text(put, sp.name, 9, 8, C.silver[known ? 4 : 2], known ? INK : NONE);
     bitmap(put, ICONS[sp.lure], W - 16, 8, STOCK[sp.lure][known ? 3 : 2]);
-    let x = 10;
-    x += bitmap(put, ICONS.flame, x, 130, ink(C.amber[2])) + 2; text(put, known ? String(sp.flame) : '?', x, 130, ink(C.cream[3]));
-    x = Math.round((W - 9 - textWidth(sp.moon)) / 2) - 3;
-    bitmap(put, ICONS[sp.moon], x, 130, C.moon[known ? 1 : 0]); text(put, sp.moon, x + 9, 130, C.cream[known ? 3 : 1]);
-    const stay = known ? '0:' + String(sp.stay).padStart(2, '0') : '?';
-    x = W - 10 - textWidth(stay); text(put, stay, x, 130, ink(C.cream[3])); bitmap(put, ICONS.glass, x - 9, 130, ink(C.cream[1]));
+    const x = 10 + bitmap(put, ICONS.light, 10, 130, ink(C.amber[3])) + 2;
+    text(put, known ? String(sp.light) : '?', x, 130, ink(C.cream[4])); if (known) text(put, sp.short, W - 9 - textWidth(sp.short), 130, C.cream[2]);
     for (let i = 0; i < sp.stars; i++) bitmap(put, ICONS.star, 9 + i * 9, 142, known ? C.silver[4] : C.silver[2], known ? INK : NONE);
-    if (known) { const id = '#' + number.toString(16).toUpperCase().padStart(6, '0'); text(put, id, W - 9 - textWidth(id), 142, C.cream[1]); }
+    if (known) { const id = '#' + number.toString(16).toUpperCase().padStart(6, '0'); text(put, id, W - 9 - textWidth(id), 142, C.cream[1]); bitmap(put, ICONS[sp.moon], W - 19 - textWidth(id), 142, C.moon[1]); }
     return { art, mask, base, moth: m };
   }
 
-  return { W, H, PIC_TOP, PIC_BOT, NONE, SKY, FRAME, INK, C, BLACK, dith, clamp, hex, ramp, speck, moth, card, moonAt, text, textWidth, bitmap, ICONS };
+  function view(name, w, h) {           // a picture of a place, RGBA
+    const px = new Uint8ClampedArray(w * h * 4), id = PLACES.indexOf(name), air = { heath: 'WARM', hollow: 'SUGAR', meadow: 'SUGAR', firs: 'SUGAR', birch: 'WARM' }[name] || 'UV';
+    backdrop((x, y, c) => { const o = (y * w + x) * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; }, { id, lure: air, moon: 'FULL' }, 77, [0, 0, w, h]);
+    return px;
+  }
+
+  return { view, W, H, PIC_TOP, PIC_BOT, NONE, SKY, FRAME, INK, C, BLACK, dith, clamp, hex, ramp, speck, moth, card, moonAt, text, textWidth, bitmap, ICONS };
 })();

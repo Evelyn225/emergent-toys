@@ -9,18 +9,18 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
     <title>Mothing</title>
-    <meta name="description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twenty to find, under the real moon.">
+    <meta name="description" content="Keep a lantern lit until dawn by choosing which moths sit round it. One run a night, and one moth to keep as a foil card.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Eve Net">
     <meta property="og:title" content="Mothing">
-    <meta property="og:description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twenty to find, under the real moon.">
+    <meta property="og:description" content="Keep a lantern lit until dawn by choosing which moths sit round it. One run a night, and one moth to keep as a foil card.">
     <meta property="og:url" content="https://evenet.fun/mothing">
     <meta property="og:image" content="https://evenet.fun/images/previews/mothing.jpg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Mothing">
-    <meta name="twitter:description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twenty to find, under the real moon.">
+    <meta name="twitter:description" content="Keep a lantern lit until dawn by choosing which moths sit round it. One run a night, and one moth to keep as a foil card.">
     <meta name="twitter:image" content="https://evenet.fun/images/previews/mothing.jpg">
     <style>
         @font-face {
@@ -48,6 +48,7 @@
         #scene:focus { outline: none; }
         #scene:focus-visible { outline: 2px solid #ff96e6; outline-offset: -4px; }
 
+        button, textarea, label { -webkit-tap-highlight-color: transparent; }
         button, textarea { font: inherit; color: inherit; border-radius: 0; }
         button { background: none; border: 2px solid var(--line); min-height: 36px; padding: 0 10px; cursor: pointer; touch-action: manipulation; }
         button:hover:not(:disabled) { color: #fff; border-color: #6d6596; }
@@ -95,9 +96,43 @@
 
         #light { width: 100%; min-height: 44px; }
 
-        #clock { height: 12px; border: 2px solid var(--line); padding: 2px; }
-        #clock i { display: block; height: 100%; background: var(--warm); }
-        #pick { min-height: 54px; }
+        /* the night: a strip on top, eight spaces on the sheet, one panel below */
+        #hud { position: fixed; z-index: 10; left: 8px; right: 42px; top: 8px; max-width: 520px; padding: 6px 8px; background: var(--bg); border: 2px solid var(--line); }
+        #night-help { position: fixed; z-index: 10; right: 8px; top: 42px; width: 28px; min-height: 32px; padding: 0; background: var(--bg); }
+        #hud .card-top { white-space: nowrap; }
+        #meter { position: relative; height: 14px; margin: 5px 0; border: 2px solid var(--line); background: #05040a; }
+        #meter i { display: block; height: 100%; width: 0; background: #c8553d; }
+        #meter i.enough { background: var(--warm); }
+        #hud .bad, .bad { color: #ff8a70; } .good { color: #a9dc7c; }
+        #spaces button { position: fixed; z-index: 5; min-height: 0; padding: 0; border: 0; color: #fff; -webkit-user-select: none; user-select: none; touch-action: none; }
+        #spaces button::before { content: ''; position: absolute; inset: 3px; border: 2px dashed rgba(70, 42, 36, 0.32); }
+        #spaces button.full::before { border-color: transparent; }
+        #spaces.uv button:not(.full)::before { border-color: rgba(60, 34, 120, 0.4); }
+        #spaces button.open::before { border-color: #a35a00; background: rgba(253, 176, 34, 0.16); }
+        #spaces button.near::before { border: 2px solid #fff1bd; }
+        #spaces button.on::before { border: 2px solid var(--warm); box-shadow: 0 0 0 2px #05040a; }
+        #spaces button.lit::before { border: 2px solid #fff; background: rgba(255, 240, 170, 0.16); }
+        #spaces button:hover::before { border-color: var(--warm); }
+        #spaces span { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 1px 5px; background: #0c0b14; color: var(--cream); white-space: nowrap; }
+        #spaces span:empty { display: none; }
+        #spaces span.gain { background: #fdb022; color: #1a1206; }
+        #spaces span.loss { background: #5b1f1c; color: #ffd0c4; }
+        #spaces button.lit span { background: #fff; color: #1a1206; }
+        #offers { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+        #offers button { position: relative; min-width: 0; min-height: 76px; padding: 4px 0 3px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; touch-action: none; -webkit-user-select: none; user-select: none; }
+        #offers button[aria-pressed="true"] { border-color: var(--warm); background: rgba(253, 176, 34, 0.14); }
+        #offers button.foil { border-color: #9fe4ff; }
+        #offers button.foil[aria-pressed="true"] { border-color: var(--warm); }
+        #offers em { position: absolute; right: 3px; top: 1px; font-style: normal; color: var(--warm); }
+        #about { min-height: 56px; }
+        #about b { font-weight: normal; color: var(--cream); }
+        #ghost { position: fixed; z-index: 20; pointer-events: none; left: 0; top: 0; }
+        #paths { display: grid; gap: 8px; }
+        #paths button { display: flex; gap: 10px; align-items: stretch; width: 100%; padding: 4px; text-align: left; }
+        #paths canvas { flex: none; width: 112px; height: 72px; }
+        #paths span { align-self: center; }
+        #paths b { font-weight: normal; color: #fff; }
+        #paths em { font-style: normal; display: block; }
 
         #copies { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
         #copies button { width: 40px; padding: 0; }
@@ -140,14 +175,16 @@
         th, td { font-weight: normal; text-align: left; vertical-align: top; padding: 6px 8px 6px 0; border-top: 2px solid #211d33; }
         th { color: var(--warm); }
         thead th { color: var(--dim); border: 0; }
-        textarea { width: 100%; height: 72px; padding: 8px; background: #05040a; border: 2px solid var(--line); resize: none; }
+        textarea { font-size: 16px; width: 100%; height: 72px; padding: 8px; background: #05040a; border: 2px solid var(--line); resize: none; }
         .sheet > .check { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; }
         .check input { appearance: none; -webkit-appearance: none; flex: none; width: 16px; height: 16px; border: 2px solid #5b5480; cursor: pointer; }
         .check input:checked { background: #fdb022; border-color: var(--warm); }
 
+        @media (max-height: 420px) { .panel { padding: 8px; } .panel > * + * { margin-top: 6px; } #offers button { min-height: 66px; } #about { min-height: 54px; } }
         @media (min-width: 700px) and (min-aspect-ratio: 1/1) {
             .panel { left: 16px; right: auto; bottom: 16px; width: 300px; margin: 0; max-height: calc(100dvh - 72px); }
             #bar { left: 16px; top: 16px; }
+            #hud { left: 16px; right: auto; width: 300px; top: 16px; }
         }
     </style>
 </head>
@@ -176,17 +213,34 @@
 
     <section class="panel" id="dusk" aria-label="Tonight" hidden>
         <p id="moon-line"></p>
+        <p id="record" class="dim"></p>
         <fieldset id="lures"><legend>Lure</legend></fieldset>
         <button id="to-wall"><span></span><span><b>Your wall</b><span id="effect" class="dim"></span></span></button>
         <button id="light" class="main"></button>
+        <button id="practice" style="width:100%">Practice night, nothing to keep</button>
         <p id="nudge" class="dim"></p>
     </section>
 
-    <section class="panel" id="night" aria-label="The night" hidden>
-        <div class="card-top"><span id="arrivals"></span><span id="left" class="warm"></span></div>
-        <div id="clock"><i></i></div>
-        <div id="pick"></div>
-        <button id="keep" class="main" style="width:100%" disabled>Keep it</button>
+    <div id="hud" hidden>
+        <div class="card-top"><span id="hour"></span><span id="oil"></span></div>
+        <div id="meter"><i></i></div>
+        <div class="card-top"><span id="sum"></span><span id="short"></span></div>
+    </div>
+    <button id="night-help" aria-label="How it works" hidden>?</button>
+    <div id="spaces" hidden></div>
+    <section class="panel" id="night" aria-label="This hour" hidden>
+        <div id="offers"></div>
+        <div id="about"></div>
+        <div class="row"><button id="quit" style="flex:none">Stop</button><button id="reroll"></button><button id="pass" class="main"></button></div>
+    </section>
+    <section class="panel" id="path" aria-label="Where next" hidden>
+        <p id="path-text"></p>
+        <div id="paths"></div>
+    </section>
+    <section class="panel" id="end" aria-label="The end of the night" hidden>
+        <h2 id="end-title"></h2>
+        <p id="end-text"></p>
+        <button id="keep" class="main" style="width:100%" disabled></button>
     </section>
 
     <section class="panel" id="wall" aria-label="Your wall" hidden>
@@ -220,25 +274,25 @@
 
     <dialog id="help" class="sheet" closedby="any" aria-labelledby="help-title">
         <div class="head"><h1 id="help-title">How it works</h1><form method="dialog"><button autofocus>Close</button></form></div>
-        <p>You get one night a night. A new one starts at noon, and a missed one is gone. Pick a lure, light the lantern, and moths come to the sheet for a minute. Keep one and the night ends. Do nothing and you get whoever is there at dawn.</p>
-        <p>Hang up to three cards in the cases on your wall. Their flame and stay change who comes. Each species likes one lure and most like one phase of the moon. Get both right and a rare one is far more likely.</p>
+        <p>Keep the lantern lit for six hours. Moths make the light. Each hour, choose one from the panel and give it a space on the sheet, then count the light.</p>
+        <p>Every hour needs more. Fall short and the difference burns oil. Run out of oil and the lantern goes out.</p>
         <table>
-            <thead><tr><th>Stat</th><th>In the wild</th><th>On your wall</th></tr></thead>
             <tbody>
-                <tr><th>Flame</th><td>Bold moths come early and sit near the light. Shy ones keep to the dark edge.</td><td>Every 7 brings one more visitor.</td></tr>
-                <tr><th>Moon</th><td>The phase it flies in. Rare outside it.</td><td>Its flame and stay count double on a matching night.</td></tr>
-                <tr><th>Stay</th><td>Seconds before it leaves.</td><td>Every visitor stays longer.</td></tr>
-                <tr><th>Stars</th><td>How rare it is.</td><td>Nothing.</td></tr>
-                <tr><th>Number</th><td>The individual: its markings and its foil.</td><td>Nothing. It makes the link to that exact card.</td></tr>
+                <tr><th>Spaces</th><td>Eight, running clockwise round the lantern. Each has two beside it. Four are corners, four are by the lantern.</td></tr>
+                <tr><th>Moving</th><td>Free, as often as you like. Tap a moth, then a space, or drag it. A new moth put on a full space sends the old one away.</td></tr>
+                <tr><th>Doubling</th><td>Added light comes first, then anything that doubles. So give your doublers the brightest neighbour.</td></tr>
+                <tr><th>Moon</th><td>A moth makes 2 more light on its own phase. The real moon also sets a rule for the night.</td></tr>
+                <tr><th>Trouble</th><td>Some places bring wind, rain, cold or a bat. Each says so before you choose it.</td></tr>
             </tbody>
         </table>
-        <p>There are eight finishes. Catching a species 2, 4 and 7 times earns foil frame, foil sky, then cosmos. Cracked ice, gilt, blacklight and full art cannot be earned: a moth has to turn up wearing one. Look for a glint on the sheet.</p>
-        <p class="dim">Keys: arrows choose a moth, Enter keeps it. On a card, arrows tilt it.</p>
+        <p>When the night ends, keep one moth as a card. Four hours earns it a foil frame, dawn earns foil sky, and dawn with half as much light again as you needed earns cosmos. Cracked ice, gilt, blacklight and full art only turn up on the sheet. A finish also makes a moth stronger.</p>
+        <p>The cards on your wall start each night with you: up to three, with 6 stars between them. Each time you reach dawn, later nights need more light, up to ten times.</p>
+        <p>You get one night a night, and a new one starts at noon. Practice nights are free, but you keep nothing.</p>
     </dialog>
 
     <dialog id="settings" class="sheet" closedby="any" aria-labelledby="settings-title">
         <div class="head"><h1 id="settings-title">Settings</h1><form method="dialog"><button autofocus>Close</button></form></div>
-        <label class="check"><input type="checkbox" id="slow">Slower nights: two minutes, same moths</label>
+        <label class="check"><input type="checkbox" id="fast">Count the light all at once</label>
         <p>Your guide is kept in this browser only, so clearing its data wipes it. Copy this code somewhere safe to get it back.</p>
         <textarea id="code" readonly aria-label="Your backup code"></textarea>
         <button id="copy-code">Copy code</button>
@@ -308,14 +362,14 @@
             const left = wide ? SIDE / cssPx : 0, css = v => Math.round(v / cssPx), short = innerHeight < 560;
             cx0 = Math.round(((wide ? SIDE / cardPx : 0) + cw) / 2);
             const mid = Math.round((left + vw) / 2), sw = Math.floor(Math.min((vw - left) * (wide ? 0.79 : 0.86), css(980)) / 2) * 2;
-            const y1 = wide ? vh - css(short ? 46 : innerHeight * 0.155) : vh - css(226), y0 = wide ? css(short ? 88 : innerHeight * 0.235) : css(Math.max(118, innerHeight * 0.2));
-            const top = wide ? 0 : css(44), bough = Math.round(top + (y0 - top) * 0.42);
-            SIZE = clamp(Math.min(wide ? (short ? 92 : clamp(innerHeight * 0.19, 120, 190)) : clamp(innerWidth * 0.27, 88, 150), sw * cssPx * 0.27) / cssPx / W, 0.34, 1); U = SIZE / 0.44;
-            Object.assign(L, { x0: mid - sw / 2, x1: mid + sw / 2, y0, y1, cx: mid, cy: y0 + Math.round(Math.min(46, (y1 - y0) * 0.2)), bough, reach: Math.max(sw / 2, (y1 - y0) * 0.62) });
+            const y1 = wide ? vh - css(short ? 24 : innerHeight * 0.1) : vh - css(innerHeight < 700 ? 222 : 236), y0 = wide ? css(short ? 52 : innerHeight * 0.15) : css(clamp(innerHeight * 0.15, 92, 130));
+            const top = wide ? 0 : css(44), bough = Math.round(top + (y0 - top) * 0.42), hs = Math.floor(sw / 3), vs = Math.floor((y1 - y0 - css(6)) / 3);
+            SIZE = clamp(Math.min(hs * 0.94 / W, (vs * 1.02 - css(4)) / W), 0.3, 1); U = SIZE / 0.44;
+            Object.assign(L, { x0: mid - sw / 2, x1: mid + sw / 2, y0, y1, cx: mid, cy: Math.round((y0 + y1) / 2) + 2, hs, vs, bough, reach: Math.max(sw / 2, (y1 - y0) * 0.62) });
             L.moon = short && wide ? [css(291), css(68), css(15)] : wide ? [Math.round(left * 0.55), Math.max(css(100), Math.round(vh * 0.2)), css(38)] : [Math.round(vw * 0.79), css(Math.max(80, innerHeight * 0.1)), css(21)];
             scene = null; wall = null; sprites.clear();
             if (mode === 'wall') openWall();
-            if (mode === 'night') place();
+            if (mode === 'night') setSpaces();
         }
 
         // Where the three cases go: in a row if they fit beside the panel, else two and one, with the window in the gap.
@@ -333,19 +387,19 @@
         const TINT = { WARM: [1.06, 0.95, 0.78], UV: [0.9, 0.86, 1.12], SUGAR: [0.96, 1.04, 0.84], OFF: [0.5, 0.54, 0.82] };
         let scene = null, wall = null, wind = 40;             // the painted clearing, and a clock for everything that sways
         function clearing() {                    // painted again only when the window or the date changes
-            const day = state.night ? state.night.day : today();
+            const day = state.run ? state.run.day : today();
             if (!scene || scene.day !== day) { scene = Sc.paint(vw, vh, L, M.moonOn(day).turn, day); scene.day = day; }
             return scene;
         }
         const plot = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= vw || y >= vh) return; const o = (y * vw + x) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; };
         const blend = (x, y, c, a) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= vw || y >= vh) return; const o = (y * vw + x) * 4, d = img.data; d[o] += (c[0] - d[o]) * a; d[o + 1] += (c[1] - d[o + 1]) * a; d[o + 2] += (c[2] - d[o + 2]) * a; };
-        // Everything but the visitors. shadows: drawn before the dither, so they are cut into the cloth's own tones.
+        // Everything but the moths. shadows: drawn before the dither, so they are cut into the cloth's own tones.
         function drawScene(lure, glow, late, shadows) {
             const sc = clearing(), t = still.matches ? 0 : wind, out = img.data;
             Sc.mixDown(sc, out, lure, glow, late, t);
             if (shadows) shadows();
             Sc.dither(sc, out);
-            const hook = sc.boughAt(L.cx), rock = t ? Math.sin(t * 0.9) * 0.6 : 0, k = clamp(U * 0.72, 0.6, 1.3), head = L.cy - (lure === 'UV' ? 24 : 26) * k;
+            const hook = sc.boughAt(L.cx), rock = t ? Math.sin(t * 0.9) * 0.6 : 0, k = clamp(U * 0.72, 0.6, 1.5), head = L.cy - (lure === 'UV' ? 24 : 26) * k;
             for (let y = Math.round(hook[1] + hook[2] - 1); y < head; y++) { const x = L.cx + rock * (y - hook[1]) / (L.cy - hook[1]); plot(x - (y % 4 < 2), y, glow ? [150, 116, 66] : [70, 62, 84]); plot(x, y, [28, 20, 26]); }
             Sc.lantern(plot, L.cx + rock, L.cy, lure, t, k);
             for (let i = 0; i < 18; i++) {       // fireflies over the grass
@@ -361,48 +415,19 @@
             if (!sprites.has(key)) { if (sprites.size > 80) sprites.clear(); sprites.set(key, A.moth(id, number, size)); }
             return sprites.get(key);
         }
-        let list = [], picked = -1, seenCount = 0;
-        function startNight() {
-            list = M.visitors(state.night, state.hung);
-            picked = -1; seenCount = 0;
-            place();
-            show('night');
-        }
-        // Bold moths settle by the lantern and shy ones out at the edge. Of a few spots at the right distance, each takes
-        // the one furthest from whoever is there at the same time. Same night, same places.
-        function place() {
-            const m = 25 * U, { x0, x1, y0, y1, cx, cy } = L, done = [];
-            for (const v of list) {
-                const s = M.SPECIES[v.s], far = 36 * U + (9 - s.flame) / 8 * (Math.max(x1 - cx, y1 - cy) - 50 * U);
-                let best = null, score = -1e9;
-                for (let k = 0; k < 150; k++) {
-                    const a = (v.spot + k * 0.618) * 2 * Math.PI, out = far + (k % 5 - 2) * 9 * U, x = clamp(cx + Math.cos(a) * out, x0 + m, x1 - m), y = clamp(cy + Math.sin(a) * out, y0 + 27 * U, y1 - 23 * U);
-                    let gap = 60 * U;
-                    for (const o of done) if (o.leave + 1.5 > v.arrive) gap = Math.min(gap, Math.hypot(o.x - x, (o.y - y) * 1.2));
-                    const lamp = Math.hypot(x - cx, y - cy), miss = Math.abs(lamp - far);
-                    const q = gap * 1.6 - Math.max(0, 46 * U - gap) * 5 - Math.max(0, 36 * U - lamp) * 4 - miss * 0.9;
-                    if (q > score) { score = q; best = [Math.round(x), Math.round(y)]; }
-                }
-                [v.x, v.y] = best;
-                v.from = [best[0] < cx ? -60 : vw + 60, best[1] + (v.spot * 60 - 50) * U];
-                done.push(v);
-            }
-        }
-        const HOLD = 1.6;                        // seconds to fly in, and to fly off
-        const now = () => M.clock(state, Date.now());
-        const here = (v, t) => t >= v.arrive && (t < v.leave || v.leave >= M.NIGHT);
-        function pose(v, t) {                    // where a visitor is, and how open its wings are
-            if (t < v.arrive - HOLD || t > v.leave + HOLD) return null;
-            if (still.matches) return here(v, t) ? { x: v.x, y: v.y, open: 1, land: true, lift: 0 } : null;
-            const bold = M.SPECIES[v.s].flame, land = v.arrive + 0.2, flap = Math.abs(Math.cos(t * 17 + v.spot * 9)) * 0.75 + 0.25;
-            const out = t > v.leave, k = out ? (t - v.leave) / HOLD : (land - t) / (HOLD + 0.2);
-            if (k <= 0 || (out && v.leave >= M.NIGHT)) {
-                const settle = t - land, fidget = v.leave - t < 2.2 && v.leave < M.NIGHT ? 0.72 + 0.28 * Math.cos(t * 14) : settle < 0.7 ? 0.8 + 0.2 * Math.cos(settle * 13) : (t * 0.31 + v.spot * 7) % 1 < 0.05 ? 0.86 : 1;
-                return { x: v.x, y: v.y, open: fidget, land: true, lift: 0 };
-            }
-            const e = k * k * (1.6 - 0.6 * k), wob = Math.sin(k * (4 + bold * 0.9) + v.spot * 6) * k * (1 - k * 0.3);
-            const tx = out ? (v.x < L.cx ? -60 : vw + 60) : v.from[0], ty = out ? v.y - 70 * U : v.from[1];
-            return { x: v.x + (tx - v.x) * e + wob * 10 * U, y: v.y + (ty - v.y) * e + Math.cos(k * 11) * k * 14 * U, open: flap, land: false, lift: Math.min(1, k * 2.5) };
+        // Eight spaces round the lantern, clockwise from the top left. mothing-rules.js has the same picture.
+        const COL = [0, 1, 2, 2, 2, 1, 0, 0], ROW = [0, 0, 0, 1, 2, 2, 2, 1];
+        const middle = i => [L.cx + (COL[i] - 1) * L.hs, Math.round(L.y0 + (ROW[i] + 0.5) * L.vs + 1)];
+        const flying = new Map(), leaving = [];  // moth -> where it is drawn now; and the ones on their way out
+        let holding = null;                      // the moth being dragged, drawn faintly where it was
+        function pose(m, i, dt, t) {             // moves a moth towards its space, beating its wings on the way
+            const [x, y] = middle(i);
+            let a = flying.get(m);
+            if (!a) flying.set(m, a = { x: still.matches ? x : speck(m.number & 255, 3) < 0.5 ? -60 : vw + 60, y: y - 40, beat: speck(m.number & 255, 5) * 9 });
+            const dx = x - a.x, dy = y - a.y, far = Math.hypot(dx, dy);
+            if (far < 1.5 || still.matches) { a.x = x; a.y = y; } else { const k = Math.min(1, dt * 5 + 1 / far); a.x += dx * k; a.y += dy * k; }
+            const up = clamp(far / 40, 0, 1);
+            return { x: a.x + Math.sin(t * 13 + a.beat) * up * 5, y: a.y - Math.sin(up * Math.PI) * 14, lift: up, open: up > 0.05 ? Math.abs(Math.cos(t * 17 + a.beat)) * 0.75 + 0.25 : !still.matches && (t * 0.23 + a.beat) % 1 < 0.05 ? 0.86 : 1 };
         }
         function eachPixel(v, p, ox, oy, paint) {
             const m = sprite(v.s, v.number, SIZE), half = m.w / 2, w = Math.max(6, Math.round(m.w * p.open / 2) * 2), left = Math.round(p.x - w / 2 + ox), top = Math.round(p.y - m.h / 2 + oy);
@@ -420,30 +445,44 @@
             for (const [a, b] of p.lift < 0.3 ? [[0, 0], [1, 1]] : [[0, 0]]) eachPixel(v, p, dx / d * off + a, dy / d * off + b, o => { const n = o >> 2; if (scene.kind[n] !== Sc.SHEET || stamped[n] === id) return; stamped[n] = id; out[o] *= k; out[o + 1] *= k * 0.94; out[o + 2] *= k * 1.08; });
         }
         function drawMoth(v, p, lure, late) {
-            const out = img.data, tint = TINT[lure], lit = clamp(Math.round((1.34 - Math.hypot(p.x - L.cx, p.y - L.cy) / L.reach * 0.62) * 12) / 12, 0.56, 1.14);   // in steps, by distance from the lantern
+            const out = img.data, tint = TINT[lure], lit = clamp(Math.round((1.34 - Math.hypot(p.x - L.cx, p.y - L.cy) / L.reach * 0.5) * 12) / 12, 0.62, 1.12) * (v === holding ? 0.45 : 1);   // in steps, by distance from the lantern
             const [a, b, c] = tint.map((k, i) => k * lit * (1 - late) + [1, 0.92, 0.88][i] * late);
             eachPixel(v, p, 0, 0, (o, s, px) => { out[o] = px[s] * a; out[o + 1] = px[s + 1] * b; out[o + 2] = px[s + 2] * c; });
         }
 
-        function drawNight(t) {
-            const lure = state.night.lure, late = clamp((t - 44) / 16, 0, 1), calm = still.matches || lure === 'UV';
-            const glow = (calm ? 1 : 1 + Math.sin(wind * 9.1) * 0.02 + Math.sin(wind * 4.3) * 0.03) * (still.matches ? 1 : Math.min(1, 0.15 + t * 1.4)), up = [];
-            list.forEach((v, i) => { const p = pose(v, t); if (p) { v.at = p; up.push([v, p, i]); } });
+        const BAT = ['..#...........#..', '.###...#.#...###.', '#####..###..#####', '#################', '#.#############.#', '....##.###.##....', '.......#.#.......'];
+        function drawNight(dt) {
+            const run = state.run, t = wind, at = act ? act.log.at : run.sheet, lost = run.phase === 'over' && !run.won && !act, lure = lost ? 'OFF' : run.lure, place = M.PLACES[run.place];
+            const want = run.phase === 'over' && run.won && !act ? 1 : run.hour === M.HOURS ? 0.12 : 0;
+            dawnlight += (want - dawnlight) * (still.matches ? 1 : Math.min(1, dt * 1.2));
+            const pulse = act ? act.glow * 0.12 : 0, glow = lost ? 0 : (still.matches || lure === 'UV' ? 1 : 1 + Math.sin(t * 9.1) * 0.02 + Math.sin(t * 4.3) * 0.03) + pulse, up = [];
+            at.forEach((m, i) => { if (m) up.push([m, pose(m, i, dt, t)]); });
+            for (let i = leaving.length - 1; i >= 0; i--) {
+                const l = leaving[i]; l.t += dt; const k = l.t / (l.why === 'eaten' ? 0.7 : 1.5);
+                if (k >= 1 || still.matches) { leaving.splice(i, 1); continue; }
+                l.p = l.why === 'eaten' ? { x: l.x + (l.to[0] - l.x) * k, y: l.y + (l.to[1] - l.y) * k, open: Math.max(0.12, 1 - k), lift: 0.3 } : { x: l.x + (l.x < L.cx ? -1 : 1) * k * k * vw * 0.6, y: l.y - k * k * vh * 0.35, open: l.why === 'bat' ? 0.5 : Math.abs(Math.cos(t * 17)) * 0.75 + 0.25, lift: Math.min(1, k * 3) };
+                up.push([l.m, l.p]);
+            }
             up.sort((a, b) => a[1].lift - b[1].lift);
-            drawScene(lure, glow, late, () => { for (const [v, p] of up) drawShadow(v, p); });
-            for (const [v, p, i] of up) {
-                drawMoth(v, p, lure, late);
-                if (v.finish && p.land) {        // a foil one gives itself away
-                    const beat = (t * 0.7 + v.spot * 5) % 1, k = Math.floor(t * 0.7 + v.spot * 5);
+            drawScene(lure, glow, dawnlight, () => { for (const [m, p] of up) drawShadow(m, p); });
+            for (const [m, p] of up) {
+                drawMoth(m, p, lure, dawnlight);
+                if (m.finish && p.lift < 0.1) {  // a foil one glints
+                    const b = flying.get(m), s = t * 0.5 + (b ? b.beat : 0), beat = s % 1, k = Math.floor(s);
                     if (beat < 0.3 || still.matches) {
-                        const sx = p.x + (speck(k, 1) - 0.5) * 30 * U, sy = p.y + (speck(k, 2) - 0.5) * 20 * U, r = still.matches || beat > 0.08 && beat < 0.22 ? (v.finish > 2 ? 6 : 4) : 2;
+                        const sx = p.x + (speck(k, 1) - 0.5) * 30 * U, sy = p.y + (speck(k, 2) - 0.5) * 20 * U, r = still.matches || beat > 0.08 && beat < 0.22 ? (m.finish > 2 ? 6 : 4) : 2;
                         for (let a = -r; a <= r; a++) { const e = 1 - Math.abs(a) / (r + 1); blend(sx + a, sy, [255, 255, 246], e); blend(sx, sy + a, [255, 255, 246], e); if (Math.abs(a) < r / 2) { blend(sx + a, sy + a, [255, 255, 246], e * 0.6); blend(sx + a, sy - a, [255, 255, 246], e * 0.6); } }
                     }
                 }
-                if (i === picked) {
-                    const c = [255, 241, 189];
-                    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let n = 0; n < 7 * U; n++) for (let w = 0; w < 2; w++) { const x = p.x + a * 27 * U, y = p.y + b * 24 * U; plot(x - a * n, y - b * w, c); plot(x - a * w, y - b * n, c); plot(x - a * n, y + b, BLACK); plot(x + a, y - b * n, BLACK); }
-                }
+            }
+            const q = Math.max(1, Math.round(U * 1.4));
+            for (const l of leaving) if (l.why === 'bat') BAT.forEach((row, j) => { const f = Math.sin(t * 20) > 0; for (let i = 0; i < row.length; i++) if (row[f ? i : (i + 0)] === '#') for (let a = 0; a < q * q; a++) plot(l.p.x + (i - 8) * q + a % q, l.p.y - 16 * U + (f ? j : (Math.abs(i - 8) > 3 ? 6 - j : j)) * q + (a / q | 0), [26, 20, 34]); });
+            if (run.phase === 'over' || still.matches || !(place.rain || place.cold || place.wind) || at.some(m => m && m.s === M.ID.FROST)) return;
+            for (let i = 0; i < vw / (place.rain ? 3 : 9); i++) {     // the weather you were warned about
+                const s = speck(i, 11), z = speck(i, 12);
+                if (place.rain) { const y = (z + t * (1.1 + s * 0.5)) % 1 * (vh + 20) - 10, x = (s * 7.3 % 1) * vw - y * 0.12 + vh * 0.06; for (let k = 0; k < 6; k++) blend(x - k * 0.12, y + k, [170, 196, 240], 0.34); }
+                else if (place.cold) { const y = (z + t * (0.07 + s * 0.05)) % 1 * vh, x = s * 7.3 % 1 * vw + Math.sin(t + i) * 5; blend(x, y, [240, 246, 255], 0.8); if (s > 0.6) blend(x + 1, y, [240, 246, 255], 0.5); }
+                else if (i % 3 === 0) { const x = (z + t * (0.22 + s * 0.2)) % 1 * (vw + 30) - 15, y = s * 7.3 % 1 * vh + Math.sin(t * 3 + i) * 7; for (const [a, b] of [[0, 0], [1, 0], [1, 1], [2, 1]]) blend(x + a, y + b, i % 2 ? [150, 170, 80] : [200, 140, 70], 0.8); }
             }
         }
 
@@ -701,14 +740,14 @@
         }
 
         // ---------------------------------------------------------------- panels
-        const PANELS = ['dusk', 'night', 'wall', 'card'];
+        const PANELS = ['dusk', 'night', 'path', 'end', 'wall', 'card'];
         let view = null;                         // the card on show: { card, from: 'catch' | 'guide' | 'link', ... }
         function show(next) {
             mode = next; painted = 0;
             front.hidden = next !== 'card'; cv.classList.toggle('behind', next === 'card');
             for (const p of PANELS) $(p).hidden = p !== next;
-            $('bar').hidden = next !== 'dusk'; $('cases').hidden = next !== 'wall';
-            cv.setAttribute('aria-label', next === 'night' ? 'The sheet. Arrow keys choose a moth, Enter keeps it.' : next === 'card' ? 'The card. Arrow keys tilt it.' : next === 'wall' ? 'A wall with three glass cases' : 'A lantern in front of a white sheet at night');
+            $('bar').hidden = next !== 'dusk'; $('cases').hidden = next !== 'wall'; $('hud').hidden = $('night-help').hidden = $('spaces').hidden = next !== 'night';
+            cv.setAttribute('aria-label', next === 'card' ? 'The card. Arrow keys tilt it.' : next === 'wall' ? 'A wall with three glass cases' : 'A lantern in front of a white sheet at night');
             if (next === 'dusk') dusk();
         }
         let noticeTimer;
@@ -731,11 +770,11 @@
         // The individual a species shows by default: its best finish, then the first caught.
         const best = id => state.cards.filter(c => c.s === id).sort((a, b) => M.WORTH[b.finish] - M.WORTH[a.finish])[0];
         const effect = () => {
-            const e = M.lantern(state.hung, M.moonOn(today()).phase), more = Math.round((e.calm - 1) * 100);
-            return plural(e.visitors, 'visitor') + ' tonight' + (more ? ', each staying ' + more + '% longer.' : '.');
+            const n = state.hung.length;
+            return n ? (n === 1 ? 'It starts' : 'They start') + ' the night with you. ' + M.wallStars(state) + ' of ' + M.WALL_STARS + ' stars used.' : 'Cards here start the night with you.';
         };
 
-        // ---- dusk: choose a lure, hang moths, light it
+        // ---- dusk: choose a lure, look at the wall, light it
         let lure = 'WARM';
         for (const l of M.LURES) {
             const input = el('input', { type: 'radio', name: 'lure', value: l, checked: l === lure }), label = el('label', {}, input, icon(l, LURE_COLOR[l]), LURE_NAME[l]);
@@ -751,22 +790,25 @@
         function dusk() {
             const day = today(), { phase } = M.moonOn(day), next = M.nextMoon(day), n = M.species(state);
             $('count').textContent = n + '/' + M.SPECIES.length;
-            $('moon-line').replaceChildren(el('span', { className: 'warm', textContent: PHASE_NAME[phase] + ' tonight. ' }), el('span', { className: 'dim', textContent: PHASE_NAME[next.phase] + ' in ' + plural(next.nights, 'night') + '.' }));
+            $('moon-line').replaceChildren(el('span', { className: 'warm', textContent: PHASE_NAME[phase] + ' tonight. ' }), M.MOON_RULE[phase], el('span', { className: 'dim', textContent: ' ' + PHASE_NAME[next.phase] + ' in ' + plural(next.nights, 'night') + '.' }));
+            $('record').textContent = 'Dawns: ' + state.dawns + (state.best && !state.dawns ? '. Furthest: hour ' + state.best : '') + (state.dawns ? '. Nights need ' + Math.round(Math.min(M.DARKEST, state.dawns) * M.DARKER * 100) + '% more light.' : '.'); $('record').hidden = !state.best;
             $('to-wall').firstElementChild.replaceChildren(...Array.from({ length: M.HOOKS }, (_, i) => { const id = state.hung[i]; return el('span', { className: 'slot' }, id === undefined ? '' : thumb(id, 0.34, best(id).number)); }));
             $('to-wall').disabled = !state.cards.length;
-            $('effect').textContent = state.cards.length ? effect() : 'Cards you catch can go up here.';
+            $('effect').textContent = state.cards.length ? effect() : 'The moths you keep can go up here.';
             $('light').disabled = !state.nights;
             $('light').textContent = state.nights ? 'Light the lantern' : wait();
             let backed = false; try { backed = localStorage.getItem(KEY_BACKED) === '1'; } catch (e) {}
-            const nudge = !state.nights ? 'That was tonight. The guide is open, and you can change your wall.' : !state.cards.length ? 'Pick a lure and light the lantern. Moths come for a minute, and you keep one.'
+            const nudge = !state.nights ? 'That was tonight. You can still practise, or change your wall.' : !state.cards.length ? 'Keep the lantern lit until dawn. The lure you pick brings twice as many of its own moths.'
                 : n >= 6 && !backed ? n + ' species in the guide. Copy a backup code under Settings.' : '';
             $('nudge').textContent = nudge; $('nudge').hidden = !nudge;
         }
-        $('light').addEventListener('click', () => {
+        const begin = practice => {
             M.newDay(state, today());
-            if (!M.light(state, lure, today(), Date.now())) return dusk();
-            save(); startNight(); cv.focus({ preventScroll: true });
-        });
+            if (!M.begin(state, lure, { day: today(), seed: Math.random() * 2 ** 32, practice })) return dusk();
+            save(); startNight();
+        };
+        $('light').addEventListener('click', () => begin(false));
+        $('practice').addEventListener('click', () => begin(true));
 
         // ---- the wall: three cards behind glass, lit from wherever the pointer is
         function openWall() {
@@ -776,7 +818,7 @@
             show('wall'); fillWall();
         }
         function fillWall() {
-            wall.cards = state.hung.map(id => { const c = best(id); return makeCard(id, c.number, M.finishOfCard(state, c)); });
+            wall.cards = state.hung.map(id => { const c = best(id); return makeCard(id, c.number, c.finish); });
             $('wall-effect').textContent = effect(); painted = 0;
             $('cases').replaceChildren(...wall.plan.cases.map(([x, y], i) => {
                 const id = state.hung[i], b = el('button', { className: 'case', textContent: id === undefined ? '+' : '' });
@@ -802,20 +844,21 @@
         $('change').addEventListener('click', openHanger);
 
         // ---- choosing what hangs there
+        const fitsWall = id => state.hung.length < M.HOOKS && M.wallStars(state) + M.SPECIES[id].stars <= M.WALL_STARS;
         function openHanger() {
-            const phase = M.moonOn(today()).phase, ids = M.SPECIES.map(s => s.id).filter(id => M.copies(state, id));
+            const ids = M.SPECIES.map(s => s.id).filter(id => M.copies(state, id));
             const draw = () => {
                 $('hanger-effect').textContent = effect();
                 for (const b of $('owned').children) {
                     const id = +b.dataset.id, on = state.hung.includes(id);
-                    b.setAttribute('aria-pressed', on); b.disabled = !on && state.hung.length >= M.HOOKS;
-                    b.querySelector('em').textContent = on ? 'Hung' : '';
+                    b.setAttribute('aria-pressed', on); b.disabled = !on && !fitsWall(id);
+                    b.querySelector('em').textContent = on ? 'Up' : '';
                 }
             };
             $('owned').replaceChildren(...ids.map(id => {
-                const s = M.SPECIES[id], twice = s.moon === phase;
-                const b = el('button', {}, thumb(id, 0.4, best(id).number), el('span', {}, el('b', { textContent: nice(id) }),
-                    el('span', { className: 'dim', textContent: 'Flame ' + s.flame + ', stay ' + s.stay + (twice ? ', doubled by the moon' : '') })), el('em'));
+                const s = M.SPECIES[id];
+                const b = el('button', {}, thumb(id, 0.4, best(id).number), el('span', {}, el('b', { textContent: nice(id) + ', ' + plural(s.stars, 'star') }),
+                    el('span', { className: 'dim', textContent: s.light + ' light. ' + s.does + (best(id).finish ? ' ' + M.FINISHES[best(id).finish] + ': ' + M.FINISH_DOES[best(id).finish] : '') })), el('em'));
                 b.dataset.id = id;
                 b.addEventListener('click', () => { if (M.hang(state, id)) { save(); draw(); if (mode === 'wall') fillWall(); else dusk(); } });
                 return b;
@@ -824,42 +867,210 @@
         }
 
         // ---- the night
-        function pick(i) {
-            if (i === picked) return keep();
-            picked = i; pickText(now());
-            const s = list[i].s; say(M.copies(state, s) ? nice(s) : 'One you have not caught');
+        // sel: what you have picked up. { offer: i } or { space: i }, or null. sure: a full space you were warned about.
+        // act: the count being played out, { log, ... }. The save already holds the result, so a reload just skips it.
+        let sel = null, sure = -1, act = null, dawnlight = 0, chosen = -1;
+        const PLACE_TITLE = { clearing: 'The clearing', heath: 'The heath', birch: 'The birch wood', lake: 'The lake', graves: 'The graveyard', coast: 'The coast', meadow: 'The meadow', peaks: 'The peaks', firs: 'The firs', hollow: 'The hollow' };
+        const SPOT = ['Top left', 'Top', 'Top right', 'Right', 'Bottom right', 'Bottom', 'Bottom left', 'Left'];
+        const spaces = SPOT.map((name, i) => { const b = el('button', {}, el('span')); b.dataset.i = i; $('spaces').append(b); return b; });
+        function setSpaces() {
+            const [w, h] = [L.hs * cssPx, L.vs * cssPx];
+            spaces.forEach((b, i) => { const [x, y] = middle(i); Object.assign(b.style, { left: x * cssPx - w / 2 + 'px', top: y * cssPx - h / 2 + 'px', width: w + 'px', height: h + 'px' }); });
         }
-        function pickText(t) {
-            const v = list[picked], box = $('pick');
-            $('keep').disabled = !v;
-            const lines = [];
-            if (!v) lines.push(['dim', list.some(x => here(x, t)) ? 'Pick a moth to look closer.' : 'Nothing on the sheet yet.']);
-            else {
-                const n = M.copies(state, v.s), last = v.leave >= M.NIGHT, s = M.SPECIES[v.s];
-                lines.push(['warm', n ? nice(v.s) + ', caught ' + times(n) : 'New to your guide']);
-                if (v.finish) lines.push(['', M.FINISHES[v.finish] + ' finish']);
-                lines.push(['dim', n ? (last ? 'Settled in until dawn.' : 'Leaves in ' + Math.max(0, Math.ceil((v.leave - t) * state.night.pace)) + 's.') : 'No telling how long it will stay.']);
+        function startNight() {
+            sel = null; sure = -1; act = null; chosen = -1; dawnlight = 0; leaving.length = 0; flying.clear();
+            show('night'); setSpaces(); refresh();
+        }
+        const words = m => {                     // what a moth does, in full
+            const s = M.SPECIES[m.s], out = [el('b', { textContent: nice(m.s) }), ' ' + s.light + ' light' + (m.up ? ', +' + m.up + ' gained' : '') + '. ' + s.does];
+            if (m.finish) out.push(el('span', { className: 'warm', textContent: ' ' + M.FINISHES[m.finish] + ': ' + M.FINISH_DOES[m.finish] }));
+            if (s.moon === M.moonOf(state.run)) out.push(el('span', { className: 'dim', textContent: ' +' + M.MOON_LIGHT + ' for the moon.' }));
+            return out;
+        };
+        const reaches = (m, i) => ({ BEACON: [i + 7, i + 1], SUNSET: [i + 7, i + 1], SILK: [i + 7, i + 1], SORBET: [i + 7, i + 1], ASH: [i + 7, i + 1], VEIL: [i + 1], SEXTON: [i + 1] }[M.SPECIES[m.s].name] || []).map(k => k % 8);
+        function tried(i) {                      // the sheet if what you hold went to space i
+            const s = state.run.sheet.slice();
+            if (sel.offer !== undefined) s[i] = state.run.offers[sel.offer]; else [s[sel.space], s[i]] = [s[i], s[sel.space]];
+            return s;
+        }
+        function refresh() {
+            const run = state.run, got = M.count(run), over = run.phase === 'over', place = M.PLACES[run.place], bat = run.phase === 'sheet' ? M.batAt(run, got) : -1;
+            for (const m of flying.keys()) if (!run.sheet.includes(m)) flying.delete(m);
+            $('night').hidden = !!act || run.phase !== 'sheet'; $('path').hidden = !!act || run.phase !== 'path'; $('end').hidden = !!act || !over;
+            $('spaces').className = run.lure === 'UV' ? 'uv' : '';
+            const held = sel && (sel.offer !== undefined ? run.offers[sel.offer] : run.sheet[sel.space]), shown = act ? act.log.at : run.sheet;
+            spaces.forEach((b, i) => {
+                const m = shown[i], tag = b.firstElementChild; let text = '', cls = '', kind = '';
+                if (act) { text = act.step > i && m ? act.log.each[i] : ''; if (act.step === i + 1) cls = 'lit'; }
+                else if (run.phase === 'sheet') {
+                    if (held && i !== sel.space) { const d = M.count(run, tried(i)).total - got.total; text = (d < 0 ? '' : '+') + d; kind = d > 0 ? 'gain' : d < 0 ? 'loss' : ''; if (!m) cls = 'open'; }
+                    else if (m) { const j = run.sheet.indexOf(m), k = got.at.indexOf(m); text = got.each[k < 0 ? j : k]; if (j === bat) { text += ', bat'; kind = 'loss'; } }
+                }
+                if (held && sel.space !== undefined && reaches(held, sel.space).includes(i)) cls += ' near';
+                if (over && chosen === i || sel && sel.space === i || sure === i) cls += ' on';
+                b.className = (m ? 'full ' : '') + cls; tag.textContent = text; tag.className = kind;
+                b.setAttribute('aria-label', SPOT[i] + (i % 2 ? ', by the lantern: ' : ', corner: ') + (m ? nice(m.s) : 'empty') + (text === '' ? '' : ', ' + text + ' light'));
+                b.disabled = !!act || run.phase === 'path' || over && (!m || run.practice);
+            });
+            // the strip on top
+            const total = act ? act.sum : run.phase === 'sheet' ? got.total : run.light, need = act ? act.log.need : got.need, less = Math.max(0, need - total), hour = act ? act.log.hour : run.hour;
+            $('hour').textContent = 'Hour ' + hour + ' of ' + M.HOURS + (run.practice ? ', practice' : ', ' + (PLACE_TITLE[run.place]).toLowerCase());
+            $('oil').textContent = 'Oil ' + (act ? act.oil : run.oil); $('oil').className = (act ? act.oil : run.oil) < 6 ? 'bad' : 'warm';
+            $('meter').firstElementChild.style.width = Math.min(1, total / need) * 100 + '%'; $('meter').firstElementChild.className = less ? '' : 'enough';
+            $('sum').textContent = 'Light ' + total + ' of ' + need;
+            const brings = got.at.reduce((n, m) => n + (m && m.s === M.ID.HONEY ? 3 : 0) + (m && m.finish === 5 ? 3 : 0), 0);
+            $('short').textContent = act || run.phase !== 'sheet' ? '' : !less ? 'Enough' : less > run.oil + brings ? 'Lantern goes out' : 'Burns ' + less + ' oil';
+            $('short').className = !less ? 'good' : less > run.oil + brings ? 'bad' : 'warm';
+            if (act) return;
+            if (run.phase === 'path') return paths();
+            if (over) return ending();
+            const key = run.hour + '/' + run.rolls + '/' + run.offers.map(o => o ? 1 : 0).join('');
+            if ($('offers').dataset.key !== run.seed + key) {
+                $('offers').dataset.key = run.seed + key;
+                const dpr = devicePixelRatio || 1, each = ((wide ? 300 : Math.min(480, innerWidth - 16)) - 18) / Math.max(3, run.offers.length), size = clamp((each - 10) / W, 0.34, 0.5) * dpr / Math.max(1, Math.round(dpr));
+                $('offers').replaceChildren(...run.offers.map((o, i) => {
+                    if (!o) return '';
+                    const s = M.SPECIES[o.s], b = el('button', { className: o.finish ? 'foil' : '' }, thumb(o.s, size, o.number), el('span', { textContent: nice(o.s) }), el('em', { textContent: s.light }));
+                    b.dataset.i = i; b.setAttribute('aria-label', nice(o.s) + ', ' + plural(s.stars, 'star') + ', ' + s.light + ' light. ' + s.does + (o.finish ? ' ' + M.FINISHES[o.finish] + '. ' + M.FINISH_DOES[o.finish] : ''));
+                    return b;
+                }));
             }
-            const key = JSON.stringify(lines);
-            if (box.dataset.key !== key) { box.dataset.key = key; box.replaceChildren(...lines.map(([c, s]) => el('p', { className: c, textContent: s }))); }
+            $('offers').hidden = !run.picks;
+            for (const b of $('offers').children) b.setAttribute('aria-pressed', !!sel && sel.offer === +b.dataset.i);
+            const line = el('p'), trouble = place.bad || place.good;
+            if (sure >= 0) line.append(el('span', { className: 'warm', textContent: nice(run.sheet[sure].s) + ' will leave for good to make room for ' + nice(held.s) + '. Tap again to do it.' }));
+            else if (held) line.append(...words(held));
+            else if (run.picks) line.append(run.hour === 1 && !run.rolls ? 'Tap a moth, then a space for it on the sheet. The numbers show what each space would add.' : run.picks > 1 ? '' : 'Take one more moth. ', el('span', { className: 'dim', textContent: run.hour > 1 && trouble ? place.good + (place.bad ? ' ' + place.bad : '') : '' }));
+            else line.append('Move them around as much as you like, then count the light. ', el('span', { className: 'dim', textContent: place.wind || place.rain || place.cold || place.bat ? place.bad : '' }));
+            $('about').replaceChildren(line);
+            const cost = M.rerollCost(run), can = run.picks && !run.offers.includes(null);
+            $('reroll').hidden = !can; $('reroll').textContent = cost ? 'New moths, ' + cost + ' oil' : 'New moths, free'; $('reroll').disabled = run.oil < cost;
+            $('pass').textContent = run.picks && run.offers.some(Boolean) ? 'Count without it' : 'Count the light'; $('pass').classList.toggle('main', !run.picks);
+            $('pass').disabled = !run.sheet.some(Boolean); $('quit').hidden = !run.practice;
         }
-        function keep() {
-            if (picked < 0) return;
-            const got = M.keep(state, picked, Date.now());
-            if (got) caught(got, false);
+        function choose(next) { sel = next; sure = -1; refresh(); if (next) { const m = next.offer !== undefined ? state.run.offers[next.offer] : state.run.sheet[next.space]; say(nice(m.s) + '. ' + M.SPECIES[m.s].does); } }
+        function put(i, from) {                  // what you hold goes to space i. from: where it was let go, for the flight
+            const run = state.run, m = run.sheet[i];
+            if (sel.offer !== undefined) {
+                if (m && sure !== i) { sure = i; refresh(); say($('about').textContent); return; }
+                const o = run.offers[sel.offer];
+                if (m) goes(m, i, 'left');
+                flying.set(o, { x: from ? from[0] / cssPx : L.cx, y: from ? from[1] / cssPx : vh + 20, beat: 1 });
+                M.take(state, sel.offer, i);
+            } else M.move(state, sel.space, i);
+            sel = null; sure = -1; save(); refresh();
+            say('Light ' + M.count(run).total + ' of ' + M.need(run) + '.');
         }
-        function caught(got, dawn) {
+        function goes(m, i, why, to) { const a = flying.get(m), [x, y] = middle(i); leaving.push({ m, why, t: 0, x: a ? a.x : x, y: a ? a.y : y, to }); }
+        function tapSpace(i, from) {
+            const run = state.run;
+            if (act) return;
+            if (run.phase === 'over') { if (run.sheet[i] && !run.practice) { chosen = i; refresh(); say($('end-text').textContent); } return; }
+            if (run.phase !== 'sheet') return;
+            if (sel && sel.space === i) choose(null);
+            else if (sel) put(i, from);
+            else if (run.sheet[i]) choose({ space: i });
+        }
+        const tapOffer = i => choose(sel && sel.offer === i ? null : { offer: i });
+
+        // Tapping goes through click, so it works from the keyboard too. A press that travels becomes a drag instead.
+        let press = null, dragged = 0;
+        for (const box of [$('offers'), $('spaces')]) {
+            box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || performance.now() - dragged < 60) return; if (box === $('offers')) tapOffer(+b.dataset.i); else tapSpace(+b.dataset.i); });
+            box.addEventListener('touchmove', e => { if (press && e.cancelable) e.preventDefault(); }, { passive: false });     // or a quick flick counts as a scroll, and the next tap is lost stopping it
+            box.addEventListener('pointerdown', e => {
+                const b = e.target.closest('button'), i = b && +b.dataset.i;
+                if (!b || press || act || state.run.phase !== 'sheet' || e.button || box === $('spaces') && !state.run.sheet[i]) return;
+                press = { id: e.pointerId, x: e.clientX, y: e.clientY, what: box === $('offers') ? { offer: i } : { space: i } };
+            });
+        }
+        const drop = () => { if (press && press.ghost) press.ghost.remove(); press = null; holding = null; };
+        addEventListener('pointermove', e => {
+            if (!press || e.pointerId !== press.id) return;
+            if (!press.ghost) {
+                if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 9) return;
+                const m = press.what.offer !== undefined ? state.run.offers[press.what.offer] : state.run.sheet[press.what.space];
+                if (!m) return drop();
+                choose(press.what); if (press.what.space !== undefined) holding = m;
+                press.ghost = thumb(m.s, clamp(SIZE * cssPx, 0.4, 2), m.number); press.ghost.id = 'ghost'; document.body.append(press.ghost);
+            }
+            press.ghost.style.transform = 'translate(' + (e.clientX - press.ghost.offsetWidth / 2) + 'px,' + (e.clientY - press.ghost.offsetHeight / 2 - (e.pointerType === 'touch' ? 34 : 0)) + 'px)';   // above the finger, not under it
+        });
+        addEventListener('pointerup', e => {
+            if (!press || e.pointerId !== press.id) return;
+            const p = press, lift = e.pointerType === 'touch' ? 34 : 0; drop();
+            if (!p.ghost) return;
+            dragged = performance.now();
+            const hit = document.elementsFromPoint(e.clientX, e.clientY - lift).map(n => n.closest('#spaces button')).find(Boolean);
+            if (!sel) return;
+            if (!hit || +hit.dataset.i === sel.space) return choose(null);
+            put(+hit.dataset.i, [e.clientX, e.clientY - lift]);
+        });
+        addEventListener('pointercancel', e => { if (press && e.pointerId === press.id) { const had = press.ghost; drop(); if (had) choose(null); } });
+
+        $('reroll').addEventListener('click', () => { if (M.reroll(state)) { sel = null; sure = -1; save(); refresh(); say('New moths.'); } });
+        $('quit').addEventListener('click', () => { if (M.quit(state)) { save(); show('dusk'); $('practice').focus({ focusVisible: false }); } });
+        $('night-help').addEventListener('click', () => $('help').showModal());
+        $('pass').addEventListener('click', () => {
+            const log = M.pass(state);
+            if (!log) return;
+            sel = null; sure = -1; save();
+            act = { log, step: 0, sum: 0, oil: log.before, glow: 0, next: 0.25, end: false };
+            if (state.fast || still.matches) { act.step = 8; act.sum = log.total; }
+            refresh();
+        });
+        // Plays the count: each space in turn, then the oil, then whatever went wrong.
+        function playOut(dt) {
+            const { log } = act; act.glow = Math.max(0, act.glow - dt * 4);
+            if ((act.next -= dt) > 0) return;
+            if (act.step < 8) {
+                while (act.step < 8 && !log.at[act.step]) act.step++;
+                if (act.step < 8) { act.sum += log.each[act.step]; act.step++; act.glow = 1; act.next = 0.3; }
+                refresh(); return;
+            }
+            if (!act.end) { act.end = true; act.step = 9; act.sum = log.total; act.oil = Math.max(0, log.before + log.brought - log.short); act.next = log.short || log.brought ? 0.9 : 0.5; refresh(); return; }
+            for (const { i, why } of log.gone) goes(log.at[i], i, why, why === 'eaten' ? middle((i + 7) % 8) : null);
+            heard = log; act = null; delete $('paths').dataset.key; refresh();
+            const b = state.run.phase === 'path' ? $('paths').firstElementChild : null;
+            if (b) b.focus({ preventScroll: true, focusVisible: false });
+            say(state.run.phase === 'path' ? $('path-text').textContent : $('end-title').textContent + ' ' + $('end-text').textContent);
+        }
+        $('spaces').addEventListener('pointerdown', () => { if (act) act.next = 0; });
+        cv.addEventListener('pointerdown', () => { if (act && mode === 'night') { act.step = 8; act.sum = act.log.total; act.next = 0; } });      // hurry it along
+        let heard = null;                        // what the last count did, for the words above the paths
+        function paths() {
+            const run = state.run, key = run.seed + run.hour;
+            if ($('paths').dataset.key === key) return;
+            $('paths').dataset.key = key;
+            const less = heard ? heard.short : 0, news = (heard ? heard.gone : []).map(({ i, why }) => nice(heard.at[i].s) + (why === 'bat' ? ' was taken by a bat' + (heard.poison ? ', which left 12 oil' : '') : why === 'eaten' ? ' was eaten' : ' flew off') + '.');
+            $('path-text').replaceChildren(el('span', { className: 'warm', textContent: !heard ? 'The lantern is still lit. ' : less ? 'It burned ' + less + ' oil. ' : 'The lantern held. ' }), news.join(' ') + ' Where will you look for the next moth?');
+            $('paths').replaceChildren(...run.paths.map((name, i) => {
+                const p = M.PLACES[name], c = el('canvas', { width: 112, height: 72 }), b = el('button', {}, c, el('span', {}, el('b', { textContent: PLACE_TITLE[name] }), el('em', { className: 'dim', textContent: 'Needs ' + M.need({ ...run, hour: run.hour + 1, place: name }) + ' light' }), el('em', { className: 'good', textContent: p.good }), el('em', { className: 'bad', textContent: p.bad })));
+                c.getContext('2d').putImageData(new ImageData(A.view(name, 112, 72), 112, 72), 0, 0);
+                b.addEventListener('click', () => { if (!M.go(state, i)) return; heard = null; save(); refresh(); say(PLACE_TITLE[name] + '. ' + p.good + ' ' + p.bad); });
+                return b;
+            }));
+        }
+        function ending() {
+            const run = state.run, m = run.sheet[chosen], f = M.earned(run);
+            $('end-title').textContent = run.won ? 'Dawn. The lantern is still lit.' : 'The lantern went out in hour ' + run.hour + '.';
+            const got = run.practice ? 'Practice nights leave nothing to keep.' : m ? nice(m.s) + (M.copies(state, m.s) ? ', kept ' + times(M.copies(state, m.s)) + ' before' : ', new to your guide') + '. It will be ' + ({ 0: 'plain' }[M.keepFinish(run, m)] || M.FINISHES[M.keepFinish(run, m)].toLowerCase()) + '.'
+                : 'Choose one moth to keep.' + (f ? ' Lasting this long makes it ' + M.FINISHES[f].toLowerCase() + '.' : '');
+            $('end-text').textContent = (run.won ? 'You made ' + run.light + ' light and needed ' + M.need(run) + '. ' : 'It needed ' + M.need(run) + ' light and had ' + run.light + '. ') + got;
+            $('keep').disabled = !run.practice && !m; $('keep').textContent = run.practice ? 'Back to the clearing' : m ? 'Keep ' + nice(m.s) : 'Keep it';
+        }
+        $('keep').addEventListener('click', () => {
+            if (state.run.practice) { M.finish(state); save(); show('dusk'); return; }
+            const won = state.run.won, got = M.keep(state, chosen);
+            if (!got) return;
             save();
-            const c = got.card, name = nice(c.s), next = M.FINISH_COPIES.find(k => k > got.copies);
-            const lines = [got.first ? 'New to the guide: ' + M.species(state) + ' of ' + M.SPECIES.length + '.' : 'Caught ' + times(got.copies) + '.'];
-            if (dawn) lines.unshift('Still there at dawn, so it is yours.');
-            if (c.finish >= M.LUCKY) lines.push('It came in ' + M.FINISHES[c.finish].toLowerCase() + ', which cannot be earned.');
-            else if (!got.first && got.now > got.before) lines.push(name + ' is now ' + M.FINISHES[got.now].toLowerCase() + '.');
-            else if (next) lines.push((next - got.copies) + ' more for ' + M.FINISHES[M.FINISH_COPIES.indexOf(next)].toLowerCase() + '.');
-            openCard({ from: 'catch', id: c.s, list: [c], at: 0, finish: got.finish, text: lines.join(' '), flip: true });
+            const c = got.card, name = nice(c.s), lines = [got.first ? 'New to the guide: ' + M.species(state) + ' of ' + M.SPECIES.length + '.' : 'Kept ' + times(got.copies) + ' now.'];
+            if (!got.first && got.fresh) lines.push('Its first in ' + M.FINISHES[c.finish].toLowerCase() + '.');
+            lines.push('Put it on the wall and it starts your next night.');
+            if (won) lines.push('Dawns reached: ' + state.dawns + '.');
+            openCard({ from: 'catch', id: c.s, list: [c], at: 0, finish: c.finish, text: lines.join(' '), flip: true });
             say('You kept ' + name + '. ' + lines.join(' '));
-        }
-        $('keep').addEventListener('click', keep);
+        });
 
         // ---- one card, close up
         let flipAt = -1e9, tx = 0.3, ty = -0.2, goalX = 0.3, goalY = -0.2, lastInput = -1e9, room = 0;
@@ -874,7 +1085,7 @@
             $('which').textContent = known ? (view.at + 1) + ' of ' + view.list.length + ', kept ' + new Date(c.day * 864e5).toLocaleDateString(undefined, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '';
             $('hang').hidden = view.from === 'link' || !known;
             const up = state.hung.includes(view.id);
-            $('hang').textContent = up ? 'Take off the wall' : 'Put on the wall'; $('hang').disabled = !up && state.hung.length >= M.HOOKS;
+            $('hang').textContent = up ? 'Take off the wall' : 'Put on the wall'; $('hang').disabled = !up && known && !fitsWall(view.id);
             $('share').hidden = !known || view.from === 'link';
             $('done').textContent = view.from === 'link' ? 'Go mothing' : view.from === 'guide' ? 'Back to the guide' : view.from === 'wall' ? 'Back to the wall' : 'Done';
             if (view.flip) { flipAt = performance.now(); view.flip = false; }
@@ -883,12 +1094,10 @@
         }
         function openSpecies(id, at, from = 'guide') {
             const s = M.SPECIES[id], mine = state.cards.filter(c => c.s === id).sort((a, b) => M.WORTH[b.finish] - M.WORTH[a.finish]);
-            const n = mine.length, next = M.FINISH_COPIES.find(k => k > n);
-            const comes = 'Comes to ' + { WARM: 'warm light', UV: 'UV', SUGAR: 'sugar' }[s.lure] + (s.moon === 'ANY' ? ' in any moon.' : ', most often at the ' + PHASE_NAME[s.moon].toLowerCase() + '.');
-            const text = n ? comes + ' On the wall, it adds ' + s.flame + ' flame and ' + s.stay + ' stay' + (s.moon === 'ANY' ? '.' : ', doubled at the ' + PHASE_NAME[s.moon].toLowerCase() + '.')
-                + (next ? ' Caught ' + times(n) + '. ' + M.FINISHES[M.FINISH_COPIES.indexOf(next)] + ' at ' + next + '.' : '') : comes + ' Catch one to learn its flame and stay.';
+            const comes = 'Twice as likely with ' + { WARM: 'a warm light', UV: 'UV', SUGAR: 'sugar' }[s.lure] + (s.moon === 'ANY' ? '.' : ', and brighter at the ' + PHASE_NAME[s.moon].toLowerCase() + '.');
+            const f = mine[at] ? mine[at].finish : 0, text = s.light + ' light. ' + s.does + (f ? ' ' + M.FINISHES[f] + ': ' + M.FINISH_DOES[f] : '') + ' ' + comes;
             const c = mine[at];
-            openCard({ from, id, list: mine, at, finish: c ? M.finishOfCard(state, c) : 0, text });
+            openCard({ from, id, list: mine, at, finish: c ? c.finish : 0, text });
         }
         const step = d => openSpecies(view.id, (view.at + d + view.list.length) % view.list.length, view.from);
         $('prev').addEventListener('click', () => step(-1));
@@ -898,7 +1107,7 @@
         $('done').addEventListener('click', () => {
             const from = view.from, id = view.id;
             if (from === 'link') history.replaceState(null, '', location.pathname + location.search);
-            if (from === 'link' && state.night) return startNight();
+            if (from === 'link' && state.run) return startNight();
             if (from === 'wall') return openWall();
             show('dusk');
             if (from === 'guide') { openGuide(); $('grid').children[id].focus(); }
@@ -919,7 +1128,7 @@
             if (key !== guideKey) {              // drawing twenty cards takes a moment, so only when something changed
                 guideKey = key;
                 $('grid').replaceChildren(...M.SPECIES.map(({ id }) => {
-                    const c = best(id), f = M.finishOf(state, id), have = M.finishes(state, id), cnv = el('canvas');
+                    const c = best(id), f = c ? c.finish : 0, have = M.finishes(state, id), cnv = el('canvas');
                     flatCard(makeCard(id, c ? c.number : 0x808080, f, !!c), cnv);
                     cnv.style.width = w + 'px'; cnv.style.height = H * k / dpr + 'px';
                     const b = el('button', {}, cnv, el('span', { className: c ? '' : 'dim' }, el('i', { style: 'font-style:normal', textContent: c ? M.FINISHES[f] : 'Not caught' }), c ? 'x' + M.copies(state, id) : ''),
@@ -936,7 +1145,7 @@
 
         // ---- backup
         $('open-settings').addEventListener('click', () => {
-            $('code').value = M.toCode(state); $('slow').checked = state.slow; $('restore').value = ''; $('restore-say').textContent = '';
+            $('code').value = M.toCode(state); $('fast').checked = state.fast; $('restore').value = ''; $('restore-say').textContent = '';
             $('settings').showModal(); $('code').scrollTop = 0;
         });
         $('copy-code').addEventListener('click', async () => {
@@ -960,7 +1169,7 @@
             $('settings').close(); notice('Guide restored.');
             resume();
         });
-        $('slow').addEventListener('change', e => { state.slow = e.target.checked; save(); });
+        $('fast').addEventListener('change', e => { state.fast = e.target.checked; save(); });
         if (!('closedBy' in HTMLDialogElement.prototype)) for (const d of document.querySelectorAll('dialog[closedby="any"]')) {   // Safari: click outside to close
             const outside = e => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
             let pressed = false;
@@ -969,32 +1178,15 @@
         }
 
         // ---------------------------------------------------------------- input on the canvas
-        const at = e => [e.clientX / cssPx, e.clientY / cssPx];
-        function under(e) {                      // the moth under the pointer, nearest first
-            const [x, y] = at(e), t = now();
-            let found = -1, close = 1e9;
-            list.forEach((v, i) => { if (!here(v, t) || !v.at) return; const dx = Math.abs(v.at.x - x), dy = Math.abs(v.at.y - y), d = Math.hypot(dx, dy); if (dx < 27 * U && dy < 25 * U && d < close) { close = d; found = i; } });
-            return found;
-        }
-        cv.addEventListener('click', e => {
-            if (mode !== 'night') return;
-            const i = under(e);
-            if (i >= 0) pick(i); else { picked = -1; pickText(now()); }
-        });
-        addEventListener('pointermove', e => {
-            if (mode === 'night') { cv.style.cursor = e.target === cv && under(e) >= 0 ? 'pointer' : ''; return; }
+                addEventListener('pointermove', e => {
             if (mode === 'wall') { goalX = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); goalY = clamp(e.clientY / innerHeight * 2 - 1, -1, 1); lastInput = performance.now(); return; }
-            if (mode !== 'card') { cv.style.cursor = ''; return; }
+            if (mode !== 'card') return;
             const x = e.clientX / cardPx, y = e.clientY / cardPx; lastInput = performance.now();
             goalX = clamp((x - cx0) / (W * 0.62), -1, 1); goalY = clamp((y - cardY()) / (H * 0.6), -1, 1);
         });
         cv.addEventListener('keydown', e => {
             const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
             if (mode === 'card' && d) { lastInput = performance.now(); goalX = clamp(goalX + d[0] * 0.25, -1, 1); goalY = clamp(goalY + d[1] * 0.25, -1, 1); }
-            else if (mode === 'night' && d) {
-                const t = now(), up = list.map((v, i) => i).filter(i => here(list[i], t));
-                if (up.length) { const k = up.indexOf(picked), n = up[(k < 0 ? (d[0] + d[1] > 0 ? 0 : up.length - 1) : k + d[0] + d[1] + up.length) % up.length]; if (n !== picked) pick(n); }
-            } else if (mode === 'night' && e.key === 'Enter' && picked >= 0) keep();
             else return;
             e.preventDefault();
         });
@@ -1002,22 +1194,17 @@
         // ---------------------------------------------------------------- the loop
         const cardY = () => wide ? Math.round(ch / 2) : Math.round((ch - room / cardPx) / 2) + 2;
         const swing = k => k >= 1 ? 0 : Math.PI * Math.pow(1 - k, 3);     // the card turning over, fast then settling
-        let last = 0, second = -1, painted = 0;
+        let last = 0, second = -1, painted = 0, owed = 0;
         function frame(ms) {
             requestAnimationFrame(frame);
             const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
             wind += dt;
             if (mode === 'night') {
-                const t = now(), got = M.dawn(state, Date.now());
-                if (got) { caught(got, true); return; }
-                drawNight(t);
-                if (picked >= 0 && !here(list[picked], t)) { picked = -1; say('It left.'); }
-                pickText(t);
-                const n = list.filter(v => t >= v.arrive).length;
-                if (n !== seenCount) { if (n > seenCount && n) say('A moth landed.'); seenCount = n; }
-                $('arrivals').textContent = plural(n, 'visitor') + ' so far';
-                $('left').textContent = 'Dawn in ' + Math.ceil((M.NIGHT - t) * state.night.pace) + 's';
-                $('clock').firstElementChild.style.width = (1 - t / M.NIGHT) * 100 + '%';
+                owed += dt;
+                if (ms - painted < 30) return;   // thirty times a second is plenty, and kinder to a phone
+                painted = ms;
+                if (act) playOut(owed);
+                drawNight(Math.min(0.1, owed)); owed = 0;
             } else {
                 const s = Math.floor(ms / 1000);
                 if (s !== second && today() !== state.day) { M.newDay(state, today()); save(); if (mode === 'dusk') dusk(); }
@@ -1047,8 +1234,7 @@
 
         // ---------------------------------------------------------------- starting up
         function resume() {                      // after loading, restoring or another tab saving
-            const got = M.dawn(state, Date.now());
-            if (got) caught(got, true); else if (state.night) startNight(); else show('dusk');
+            if (state.run) startNight(); else show('dusk');
         }
         function openLink() {
             const m = /^#card=(.*)$/.exec(location.hash);
@@ -1056,12 +1242,12 @@
             const c = M.fromLink(m[1]);
             if (!c) { notice('That card link is broken.'); history.replaceState(null, '', location.pathname + location.search); return false; }
             const s = M.SPECIES[c.s];
-            openCard({ from: 'link', id: c.s, list: [c], at: 0, finish: c.finish, text: title(s.name) + ' comes to a lantern with ' + { WARM: 'warm light', UV: 'UV', SUGAR: 'sugar' }[s.lure] + '. Light your own and see who turns up.', flip: true });
+            openCard({ from: 'link', id: c.s, list: [c], at: 0, finish: c.finish, text: s.light + ' light. ' + s.does + ' Keep your own lantern lit and see who turns up.', flip: true });
             return true;
         }
         load();
         M.newDay(state, today());
-        lure = state.night ? state.night.lure : lure;
+        lure = state.run ? state.run.lure : lure;
         resize();
         if (!openLink()) resume();
         addEventListener('resize', () => { resize(); if (mode === 'card') room = $('card').offsetHeight + 8; if ($('guide').open) { $('guide').close(); openGuide(); } });
