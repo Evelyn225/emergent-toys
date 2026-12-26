@@ -1,0 +1,108 @@
+// The mountain's mesh in strips along the run, and everything that stands on it.
+import * as THREE from './three.module.min.js';
+import { height, centre, heading, halfWidth, side, CELL, KICK } from './path.js';
+import { rng, clamp, noise, fbm, merge, paint, hash2 } from './util.js';
+import { terrainMaterial, solidMaterial, depthMaterial } from './shaders.js';
+import { standing } from './people.js';
+
+export const LEN = 48, WRAP = 2880;
+const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
+const M4 = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : s);
+
+function strip(k, lod) { // positions are relative to (0, 0, -k*LEN)
+  const rows = [40, 16, 6][lod], cols = lod === 2 ? COLS.filter((_, i) => i % 2 === 0) : COLS, C = cols.length, st = LEN / rows, X = new Float32Array((rows + 3) * C), Y = new Float32Array((rows + 3) * C), t0 = k * LEN;
+  for (let r = -1; r <= rows + 1; r++) { const t = t0 + r * st, cx = centre(t); for (let c = 0; c < C; c++) { const o = (r + 1) * C + c; X[o] = cx + cols[c]; Y[o] = height(X[o], t); } }
+  const R = rows + 3, P = new Float32Array(R * C * 3), N = new Float32Array(R * C * 3), T = new Float32Array(R * C * 4), I = [], wrap = ((t0 % WRAP) + WRAP) % WRAP;
+  for (let r = 0; r < R; r++) { // first and last rows are skirts that hide the joins
+    const rr = clamp(r - 1, 0, rows), skirt = r === 0 || r === R - 1 ? [.25, 1, 3][lod] : 0, t = rr * st, hw = halfWidth(t0 + t);
+    for (let c = 0; c < C; c++) {
+      const o = r * C + c, g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, u = g - C, v = g + C; P[o * 3] = X[g]; P[o * 3 + 1] = Y[g] - skirt; P[o * 3 + 2] = -t;
+      const ax = X[b] - X[a], ay = Y[b] - Y[a], bx = X[v] - X[u], by = Y[v] - Y[u], bz = -2 * st; let nx = -(ay * bz), ny = ax * bz, nz = ay * bx - ax * by; nx = -nx; ny = -ny; const l = Math.hypot(nx, ny, nz) || 1, s = 1 / l; // cross(along, across)
+      N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw;
+      if (r < R - 1 && c < C - 1) I.push(o, o + 1, o + C, o + 1, o + C + 1, o + C);
+    }
+  }
+  // the sign of a sheared cross product is easy to get wrong, so take it from the slope instead
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const o = (r * C + c) * 3, rr = clamp(r - 1, 0, rows), g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, dx = (Y[b] - Y[a]) / (X[b] - X[a]), dt = (Y[g + C] - Y[g - C]) / (2 * st) - dx * (X[g + C] - X[g - C]) / (2 * st), l = Math.hypot(dx, 1, dt); N[o] = -dx / l; N[o + 1] = 1 / l; N[o + 2] = dt / l; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('trail', new THREE.BufferAttribute(T, 4)); g.setIndex(I); return g;
+}
+
+function pine(seed) { // tiers of drooping, ragged branches; one unit is a metre and it stands 9 tall
+  const r = rng(seed), P = [], N = [], C = [], I = [], v = (x, y, z, nx, ny, nz, c) => { P.push(x, y, z); N.push(nx, ny, nz); C.push(...c, .95); return P.length / 3 - 1; }, H = 9, tiers = 13;
+  for (let j = 0; j <= 6; j++) { const a = j / 6 * 6.283, c = Math.cos(a), s = Math.sin(a); v(c * .19, -1, s * .19, c, 0, s, [.17, .11, .08]); v(c * .03, H * .95, s * .03, c, 0, s, [.2, .13, .09]); if (j) { const q = P.length / 3; I.push(q - 4, q - 3, q - 1, q - 4, q - 1, q - 2); } }
+  for (let i = 0; i < tiers; i++) {
+    const f = i / (tiers - 1), y0 = .95 + f * (H - 1.5), R = (2.15 * Math.pow(1 - f, .85) + .22) * r.range(.88, 1.1), n = Math.round(11 - f * 5);
+    for (let q = 0; q < n; q++) {
+      const a = (q + r() * .55 + (i & 1) * .5) / n * 6.283, l = R * r.range(.76, 1.12), ca = Math.cos(a), sa = Math.sin(a), wide = l * .34 + .1, seg = 3, dr = r.range(.32, .52), pts = [];
+      for (let e = 0; e <= seg; e++) { const u = e / seg, d = l * u, y = y0 + .30 * (1 - f) + .10 * l * Math.sin(u * 2.2) - dr * l * u * u, w = wide * (e === seg ? .12 : Math.sin((.16 + u * .84) * 2.7) * (e & 1 ? 1.12 : .82)), g = [.035 + .05 * u, .10 + .115 * u, .075 + .035 * u]; const m = v(ca * d, y + w * .18, sa * d, ca * .25, .94, sa * .25, g), L = v(ca * d - sa * w, y - w * .34, sa * d + ca * w, ca * .3 - sa * .6, .7, sa * .3 + ca * .6, g), Rr = v(ca * d + sa * w, y - w * .34, sa * d - ca * w, ca * .3 + sa * .6, .7, sa * .3 - ca * .6, g); pts.push([L, m, Rr]); }
+      for (let e = 0; e < seg; e++) for (const k of [0, 1]) I.push(pts[e][k], pts[e][k + 1], pts[e + 1][k], pts[e][k + 1], pts[e + 1][k + 1], pts[e + 1][k]);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); return g;
+}
+const farPine = () => merge([[2.1, 3.6, 2.4], [1.55, 3.4, 4.6], [.95, 3.1, 7.2]].map(([r, h, y]) => paint(new THREE.ConeGeometry(r, h, 7, 1, true), [.05, .14, .09], .95, M4(0, y, 0, 0, y, 0, 1))));
+function boulder(seed) { const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = .74 + .34 * noise(x * 1.5 + seed * 7, y * 1.5 + z * 1.9) + .16 * Math.abs(noise(x * 4 + seed, z * 4 - y * 3)); p.setXYZ(i, x * d * 1.15, y * d * .85, z * d); } g.computeVertexNormals(); return paint(g, [.5, .47, .43], .95); }
+function twigs() { const r = rng(8), l = []; for (let i = 0; i < 16; i++) { const h = r.range(.16, .5), g = new THREE.ConeGeometry(.007, h, 3, 1, true); g.translate(0, h / 2, 0); l.push(paint(g, r.pick([[.52, .40, .22], [.40, .28, .16], [.62, .52, .30]]), .9, M4(r.range(-.22, .22), -.03, r.range(-.22, .22), r.range(-.4, .4), r() * 6, r.range(-.4, .4), 1))); } return merge(l); }
+
+const bx = (w, h, d, c, x, y, z, a = .7) => paint(new THREE.BoxGeometry(w, h, d), c, a, M4(x, y, z, 0, 0, 0, 1)), cy = (a, b, h, c, x, y, z, q = .7, n = 12) => paint(new THREE.CylinderGeometry(a, b, h, n), c, q, M4(x, y, z, 0, 0, 0, 1));
+const RED = [.74, .11, .06], BLK = [.05, .05, .06];
+// things that have no business being on a mountain
+const PROPS = {
+  torii: () => merge([cy(.19, .23, 6.4, RED, -2.9, 2.7, 0), cy(.19, .23, 6.4, RED, 2.9, 2.7, 0), cy(.27, .3, .8, BLK, -2.9, .1, 0), cy(.27, .3, .8, BLK, 2.9, .1, 0), bx(6.9, .3, .26, RED, 0, 4.75, 0), bx(8.1, .32, .42, RED, 0, 5.85, 0), bx(8.7, .2, .6, BLK, 0, 6.1, 0), bx(.5, .8, .2, RED, 0, 5.3, 0), ...[-1.9, -.7, .7, 1.9].map(x => bx(.22, .55, .02, [.95, .94, .9], x, 4.4, .12))]),
+  lamp: () => merge([cy(.05, .09, 5, BLK, 0, 2.3, 0, .5), cy(.12, .14, .5, BLK, 0, .2, 0, .5), bx(.9, .05, .05, BLK, .4, 4.75, 0), cy(.05, .2, .22, BLK, .8, 4.62, 0, .5), paint(new THREE.SphereGeometry(.15, 12, 8), [1, .82, .5], 5, M4(.8, 4.46, 0, 0, 0, 0, 1))]),
+  vending: () => { const l = [bx(1.05, 1.9, .75, [.85, .87, .88], 0, .9, 0, .35), bx(.96, .22, .03, [.8, .08, .1], 0, 1.72, .375, 2.2), bx(.9, .82, .02, [.75, .9, 1], 0, 1.2, .372, 2.6), bx(.9, .5, .03, [.8, .1, .1], 0, .52, .376, .4), bx(.55, .17, .04, BLK, 0, .26, .38)], r = rng(4); for (let j = 0; j < 3; j++) for (let i = 0; i < 8; i++) l.push(cy(.035, .035, .16, r.pick([[.9, .15, .1], [.1, .5, .8], [.95, .8, .1], [.1, .6, .3], [.95, .95, .95], [.4, .2, .1]]), -.38 + i * .109, .93 + j * .26, .4, 1.5, 8)); return merge(l); },
+  door: () => merge([bx(.14, 2.3, .2, [.93, .90, .84], -.55, 1.05, 0), bx(.14, 2.3, .2, [.93, .90, .84], .55, 1.05, 0), bx(1.24, .14, .2, [.93, .90, .84], 0, 2.2, 0), bx(1.4, .1, .3, [.93, .90, .84], 0, 2.32, 0), bx(.96, 2.12, .02, [1, .86, .58], 0, 1.06, -.05, 3.2), paint(new THREE.BoxGeometry(.96, 2.1, .06), [.62, .20, .18], .5, new THREE.Matrix4().makeTranslation(-.48, 1.06, .06).multiply(new THREE.Matrix4().makeRotationY(-1.0)).multiply(new THREE.Matrix4().makeTranslation(.48, 0, 0)))]),
+  phone: () => { const l = [bx(1, .12, 1, [.7, .72, .72], 0, 0, 0), bx(1.06, .2, 1.06, [.12, .45, .42], 0, 2.3, 0), bx(.8, .1, .8, [1, .97, .85], 0, 2.15, 0, 4), bx(.42, .55, .22, [.18, .62, .32], 0, 1.2, -.34, .4), bx(.6, .04, .3, [.75, .75, .75], 0, .88, -.3)]; for (const [x, z] of [[-.49, -.49], [.49, -.49], [-.49, .49], [.49, .49]]) l.push(bx(.06, 2.3, .06, [.78, .8, .8], x, 1.1, z, .3)); for (const y of [.75, 1.5]) l.push(bx(.98, .04, .04, [.78, .8, .8], 0, y, -.49, .3), bx(.04, .04, .98, [.78, .8, .8], -.49, y, 0, .3), bx(.04, .04, .98, [.78, .8, .8], .49, y, 0, .3)); return merge(l); },
+  chair: () => merge([bx(.46, .05, .46, [.62, .40, .24], 0, .46, 0), ...[[-.2, -.2], [.2, -.2], [-.2, .2], [.2, .2]].map(([x, z]) => bx(.045, .6, .045, [.5, .32, .2], x, .18, z)), bx(.045, .55, .045, [.5, .32, .2], -.2, .72, -.2), bx(.045, .55, .045, [.5, .32, .2], .2, .72, -.2), bx(.44, .12, .03, [.62, .40, .24], 0, .92, -.2), bx(.44, .07, .03, [.62, .40, .24], 0, .7, -.2)]),
+};
+export const LINES = ['待ってますね', '起きてください', 'ここにいます', '静かに待っています', 'もう一度言ってください', '周りの会話みたいですね', '用があれば声をかけてください', '出口→', '次は 夢', '止まれ'];
+function signTexture() { const c = document.createElement('canvas'); c.width = 1024; c.height = 1280; const x = c.getContext('2d'); LINES.forEach((s, i) => { const y = i * 128, bg = ['#f3efe2', '#1c4f9c', '#f3efe2', '#0f7a55', '#f0c22c', '#f3efe2', '#1c4f9c', '#0f7a55', '#f3efe2', '#c62a28'][i], dark = bg === '#f3efe2' || bg === '#f0c22c'; x.fillStyle = bg; x.fillRect(0, y, 1024, 128); x.strokeStyle = dark ? '#20222a' : '#fff'; x.lineWidth = 5; x.strokeRect(8, y + 8, 1008, 112); x.fillStyle = dark ? '#20222a' : '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '70px DreamSign'; x.fillText(s, 512, y + 68, 960); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+
+export class Terrain {
+  constructor(scene) {
+    this.group = new THREE.Group(); scene.add(this.group); this.mat = terrainMaterial(); this.chunks = new Map(); this.hit = [];
+    this.pineMat = solidMaterial({ cap: 1, double: true, sway: true }); const solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), twig = solidMaterial({ double: true, sway: true });
+    const inst = (g, m, n, near) => { const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; q.count = 0; q.near = near; this.group.add(q); return q; };
+    this.sets = { pine0: inst(pine(1), this.pineMat, 500, 1), pine1: inst(pine(2), this.pineMat, 500, 1), pineFar: inst(farPine(), this.pineMat, 6000), rock0: inst(boulder(1), solidMaterial({ cap: 1, rock: true }), 700, 1), rock1: inst(boulder(2), solidMaterial({ cap: 1, rock: true }), 700, 1), twig: inst(twigs(), twig, 2400, 1) };
+    for (let i = 0; i < 4; i++) this.sets['who' + i] = inst(standing(i + 1), bare, 60, 1); for (const k in PROPS) this.sets[k] = inst(PROPS[k](), solid, 60, 1);
+    this.signMat = solidMaterial({ map: signTexture(), double: true }); this.sets.post = inst(merge([bx(.08, 2.6, .08, [.35, .36, .38], -.8, .9, -.03), bx(.08, 2.6, .08, [.35, .36, .38], .8, .9, -.03), bx(2.3, .06, .1, [.35, .36, .38], 0, 2.12, -.03)]), solid, 60, 1);
+    this.boards = LINES.map((_, i) => { const g = new THREE.PlaneGeometry(2.4, .5); g.translate(0, 1.82, .03); const uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setY(q, 1 - (i + 1 - uv.getY(q)) / LINES.length); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1.12), 4)); return inst(g, this.signMat, 12, 1); });
+  }
+  things(k) { // what stands on this strip, the same every time it is asked
+    const r = rng(k * 13 + 5), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean }); }, t0 = k * LEN;
+    const steep = (x, t) => Math.hypot(height(x + 1, t) - height(x - 1, t), height(x, t + 1) - height(x, t - 1)) / 2;
+    for (let i = 0; i < 210; i++) { const a = 11 + Math.pow(r(), 1.1) * 165, sg = r() < .5 ? -1 : 1, t = t0 + r() * LEN, x = centre(t) + sg * a, d = fbm(x / 70 + 9, t / 70, 2) + (a > 34 ? .24 : -.14) + (side(t) * sg < -.1 && a > 24 ? .12 : 0); if (d < .16 + r() * .22 || steep(x, t) > 1.25) { r(); continue; } put('pine', x, t, r.range(.55, 1.35) * (a < 18 ? .75 : 1), r() * 6.28, .25, .45, r.range(-.05, .05)); }
+    for (let i = 0; i < 15; i++) { const a = 7.5 + r() * r() * 75, t = t0 + r() * LEN, x = centre(t) + (r() < .5 ? -a : a), s = r() < .16 ? r.range(1.4, 3.2) : r.range(.18, .8); if (a - s * 1.3 > 6.5) put('rock', x, t, s, r() * 6.28, s * .32, s * .95); }
+    for (let i = 0; i < 46; i++) { const a = 5 + r() * r() * 32, t = t0 + r() * LEN, x = centre(t) + (r() < .5 ? -a : a); if (noise(x / 9, t / 9) > -.15) put('twig', x, t, r.range(.7, 1.5), r() * 6.28); }
+    if (k > 1) {
+      const face = t => -heading(t), q = r(), t = t0 + r() * LEN * .5 + 8, sg = r() < .5 ? -1 : 1, near = a => centre(t) + sg * a;
+      const kick = Math.abs(((t % KICK) / KICK - .5) * KICK) < 26;
+      if (q < .11 && !kick) { const n = r.chance(.4) ? r.int(3, 7) : 1; for (let i = 0; i < n; i++) { const tt = t + i * 3.4; put('torii', centre(tt), tt, 1.55, face(tt), .4); } }
+      else if (q < .26) { const n = r.int(1, 5); for (let i = 0; i < n; i++) { const tt = t + r() * 14, x = centre(tt) + sg * r.range(8, 26); if (steep(x, tt) < .9) put('who' + r.int(0, 3), x, tt, r.range(.92, 1.06), r.chance(.6) ? r() * 6.28 : face(tt), .1, .35); } }
+      else if (q < .36) put('vending', near(7.4), t, 1.1, face(t) - sg * .7, .08, .7); else if (q < .50) for (let i = 0; i < 4; i++) { const tt = t + i * 11; put('lamp', centre(tt) + sg * 6.6, tt, 1, face(tt) + (sg > 0 ? Math.PI : 0), .1, .15); }
+      else if (q < .60) put('door', near(r.range(7, 13)), t, 1.15, face(t) + r.range(-.5, .5), .05, .6); else if (q < .66) put('phone', near(8.2), t, 1.1, face(t) - sg * .5, .05, .7); else if (q < .71) { const n = r.int(3, 9); for (let i = 0; i < n; i++) put('chair', near(9 + (i % 3) * 1.1), t + (i / 3 | 0) * 1.2, 1, face(t) + Math.PI, .08, .3); }
+      if (r() < .30) { const s = r() < .5 ? -1 : 1, tt = t0 + LEN * .8; put('post', centre(tt) + s * 7.2, tt, 1.25, face(tt) - s * .3, .05, .3); l[l.length - 1].line = r.int(0, LINES.length - 1); }
+    }
+    return l;
+  }
+  // one call a frame: make at most `budget` strips, then lay the instances out again if anything changed
+  update(tt, off, budget, reach) {
+    const k0 = Math.floor(tt / LEN), want = []; for (let k = k0 - 3; k <= k0 + Math.ceil(reach / LEN); k++) { const d = Math.max(0, k * LEN - tt), lod = d < 130 ? 0 : d < 430 ? 1 : 2, c = this.chunks.get(k); if (!c || c.lod > lod) want.push([c ? d + 150 : d, k, lod]); }
+    want.sort((a, b) => a[0] - b[0]); let changed = false;
+    for (const [, k, lod] of want.slice(0, budget)) { let c = this.chunks.get(k); if (!c) { c = { mesh: new THREE.Mesh(undefined, this.mat), things: this.things(k) }; c.mesh.frustumCulled = true; this.chunks.set(k, c); this.group.add(c.mesh); } else c.mesh.geometry.dispose(); c.lod = lod; c.mesh.geometry = strip(k, lod); c.mesh.geometry.computeBoundingSphere(); changed = true; }
+    for (const [k, c] of this.chunks) { if (k < k0 - 4 || k > k0 + 60) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); this.chunks.delete(k); changed = true; } else c.mesh.position.set(-off.x, -off.y, -k * LEN - off.z); }
+    if (changed || Math.abs(tt - (this.laid ?? -1e9)) > 12 || this.offz !== off.z) { this.laid = tt; this.offz = off.z; this.lay(tt, off); }
+    return want.length;
+  }
+  lay(tt, off) {
+    const n = {}, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), put = (set, o) => { const i = set.fill_ || 0; if (i >= set.instanceMatrix.count) return; m.compose(p.set(o.x - off.x, o.y - off.y, -o.t - off.z), q.setFromEuler(e.set(o.lean || 0, o.ry, 0)), s.setScalar(o.s)); set.setMatrixAt(i, m); set.fill_ = i + 1; };
+    const all = [...Object.values(this.sets), ...this.boards]; for (const a of all) a.fill_ = 0; this.hit.length = 0;
+    for (const c of this.chunks.values()) for (const o of c.things) {
+      const d = o.t - tt, far = d > 105 || d < -30;
+      if (o.kind === 'pine') put(far ? this.sets.pineFar : this.sets[o.ry > 3 ? 'pine0' : 'pine1'], o); else if (o.kind === 'rock') { if (d < 420 || o.s > 1.3) put(this.sets[o.ry > 3 ? 'rock0' : 'rock1'], o); } else if (o.kind === 'twig') { if (d < 110) put(this.sets.twig, o); } else if (d < 700) { put(this.sets[o.kind], o); if (o.kind === 'post') put(this.boards[o.line], o); }
+      if (o.rad && d > -20 && d < 90) this.hit.push(o);
+      if (o.kind === 'torii' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 4.5 * x, t: o.t + Math.sin(o.ry) * 4.5 * x, y: o.y, s: 1, rad: .3, kind: 'torii' });
+    }
+    for (const a of all) { a.count = a.fill_; a.visible = a.count > 0; a.instanceMatrix.needsUpdate = true; }
+  }
+}

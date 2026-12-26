@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <title>Dream Slope</title>
+    <meta name="description" content="Snowboard down an endless ridge through a lattice of upside-down towns. Someone is always just ahead of you.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Eve Net">
+    <meta property="og:title" content="Dream Slope">
+    <meta property="og:description" content="Snowboard down an endless ridge through a lattice of upside-down towns. Someone is always just ahead of you.">
+    <meta property="og:url" content="https://evenet.fun/dream-slope">
+    <meta property="og:image" content="https://evenet.fun/images/previews/dream-slope.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Dream Slope">
+    <meta name="twitter:description" content="Snowboard down an endless ridge through a lattice of upside-down towns. Someone is always just ahead of you.">
+    <meta name="twitter:image" content="https://evenet.fun/images/previews/dream-slope.jpg">
+    <link rel="preload" href="dream-slope/DreamSign.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="dream-slope/style.css">
+</head>
+
+<body>
+    <canvas id="view" aria-label="A snowboarder's view down a mountain ridge that runs through a lattice of towns"></canvas>
+    <div id="word" role="status"></div>
+    <div id="keys">
+        <p class="desk"><kbd>←</kbd><kbd>→</kbd> carve <kbd>space</kbd> hold, let go to jump <kbd>↓</kbd> brake</p>
+        <p class="touch">drag to carve, flick up to jump</p>
+        <p class="idle">or just watch</p>
+    </div>
+    <div id="menu"><button id="sound" aria-pressed="true">sound on</button><button id="detail">detail</button></div>
+    <div id="load"><b>夢</b><div id="load-track"><div id="load-bar"></div></div><span id="load-text">falling asleep</span></div>
+    <script type="module" src="dream-slope/main.js"></script>
+</body>
+
+</html>

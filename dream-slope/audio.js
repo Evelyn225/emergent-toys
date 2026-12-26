@@ -1,0 +1,21 @@
+// Wind, the board, and a slow chord that belongs to whichever place this is. All synthesised.
+const CHORDS = [[110, 164.81, 220, 277.18, 415.3], [98, 146.83, 233.08, 293.66, 349.23], [130.81, 196, 246.94, 329.63, 493.88]], BELLS = [[554.37, 659.25, 830.61, 987.77, 1108.73], [466.16, 587.33, 698.46, 880, 1174.66], [659.25, 783.99, 987.77, 1174.66, 1318.51]];
+export class Sound {
+  start() {
+    if (this.ac) { this.ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = this.ac = new A(), n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * .97 + w * .03; d[i] = w * .5 + b * 4; }
+    this.out = ac.createGain(); this.out.gain.value = this.muted ? 0 : .8; const lim = ac.createDynamicsCompressor(); this.out.connect(lim).connect(ac.destination);
+    const ir = ac.createBuffer(2, ac.sampleRate * 5, ac.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 3); } this.rev = ac.createConvolver(); this.rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = .5; this.rev.connect(rg).connect(this.out);
+    const layer = (type, f, Q) => { const s = ac.createBufferSource(), k = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = n; s.loop = true; k.type = type; k.frequency.value = f; k.Q.value = Q; g.gain.value = 0; s.connect(k).connect(g).connect(this.out); s.start(0, Math.random() * 3); return { k, g, s }; };
+    this.wind = layer('bandpass', 400, .8); this.low = layer('lowpass', 160, .3); this.snow = layer('highpass', 1800, .4); this.carve = layer('bandpass', 900, 1.4);
+    this.pad = CHORDS[0].map((f, i) => { const g = ac.createGain(), k = ac.createBiquadFilter(), p = ac.createStereoPanner(); k.type = 'lowpass'; k.frequency.value = 700; p.pan.value = (i - 2) * .35; g.gain.value = .028; const o = [-4, 5].map(c => { const q = ac.createOscillator(); q.type = 'sawtooth'; q.frequency.value = f; q.detune.value = c + i; q.connect(k); q.start(); return q; }), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = .05 + i * .023; lg.gain.value = .014; l.connect(lg).connect(g.gain); l.start(); k.connect(g).connect(p); p.connect(this.rev); p.connect(this.out); return { o, k }; }); this.zone = 0; this.next = ac.currentTime + 2;
+  }
+  mute(m) { this.muted = m; if (this.ac) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ac.currentTime, .1); }
+  tick(o) {
+    if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .08), v = Math.min(o.speed / 30, 1.2);
+    set(this.wind.g.gain, .02 + v * v * .16 + (o.air ? .06 : 0)); set(this.wind.k.frequency, 260 + v * 620 + Math.sin(t * .7) * 90); set(this.low.g.gain, .05 + v * .10); set(this.snow.g.gain, o.air ? 0 : v * .05 + Math.abs(o.lean) * v * .05); set(this.carve.g.gain, o.air ? 0 : Math.pow(Math.abs(o.lean), 1.5) * v * .3); set(this.carve.k.frequency, 700 + v * 700);
+    if (o.zone !== this.zone) { this.zone = o.zone; this.pad.forEach((p, i) => p.o.forEach(q => q.frequency.setTargetAtTime(CHORDS[o.zone][i], t, 2.5))); }
+    if (t > this.next) { this.next = t + 1.2 + Math.random() * 4.5; this.bell(BELLS[this.zone][Math.random() * 5 | 0], .05); }
+  }
+  bell(f, v) { const ac = this.ac; if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), o2 = ac.createOscillator(), g2 = ac.createGain(); o.frequency.value = f; o2.frequency.value = f * 2.76; g2.gain.value = .25; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + 2.6); o.connect(g); o2.connect(g2).connect(g); g.connect(this.rev); o.start(t); o2.start(t); o.stop(t + 2.7); o2.stop(t + 2.7); }
+  thump(v) { const ac = this.ac; if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + .18); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(g).connect(this.out); o.start(t); o.stop(t + .32); }
+}

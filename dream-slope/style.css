@@ -1,0 +1,29 @@
+@font-face { font-family: DreamSign; src: url(DreamSign.woff2) format('woff2'); }
+@font-face { font-family: DreamDot; src: url(DreamDot.woff2) format('woff2'); font-display: swap; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #dfe9f3; font: 15px/1.5 DreamDot, monospace; color: #fff; overscroll-behavior: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+#word, #keys { position: fixed; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 1px 3px #0b1a33cc, 0 0 18px #0b1a3380; transition: opacity .9s; }
+#word { top: 15%; opacity: 0; transition-duration: .7s; }
+#word.on { opacity: 1; }
+#word b { display: block; font: 400 clamp(34px, 7vmin, 68px)/1.2 DreamSign, sans-serif; }
+#word span { font-size: 18px; }
+#keys { bottom: max(26px, env(safe-area-inset-bottom)); opacity: 0; }
+.ready #keys { opacity: 1; }
+.riding #keys { opacity: 0; transition-delay: 3s; }
+#keys kbd { display: inline-block; font: inherit; border: 1px solid #ffffffb0; border-radius: 3px; padding: 0 7px; margin: 0 3px 0 10px; background: #0b1a3355; }
+#keys kbd + kbd { margin-left: 0; }
+.touch { display: none; }
+@media (hover: none) { .desk { display: none; } .touch { display: block; } }
+#menu { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+#menu button { font: inherit; font-size: 13px; color: #fff; background: #0b1a3366; border: 1px solid #ffffff55; border-radius: 3px; padding: 5px 10px; min-height: 32px; cursor: pointer; }
+#menu button:hover { background: #0b1a33aa; }
+#menu button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.bare #menu, .bare #keys, .bare #word { display: none; }
+#load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #dfe9f3; color: #35506e; transition: opacity 1.4s; padding: 20px; text-align: center; }
+#load b { font: 400 88px/1 DreamSign, sans-serif; color: #c8372d; }
+#load-track { width: 190px; height: 3px; background: #35506e30; }
+#load-bar { height: 100%; width: 0; background: #35506e; }
+.ready #load { opacity: 0; pointer-events: none; }
+@media (max-width: 520px), (max-height: 420px) { #load b { font-size: 60px; } }
+@media (prefers-reduced-motion: reduce) { #word, #keys, #load { transition: none; } }
