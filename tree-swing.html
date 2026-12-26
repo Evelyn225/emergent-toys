@@ -1498,7 +1498,7 @@
             for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.14) {
                 const i = side * KNOTS + k, down = (k + t) / LINKS;
                 // two dots wide on grass, where one would be lost in the texture
-                for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(0.5, 0.92, Math.pow(down, 1.3)), 1 - down);
+                for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(mix(0.32, 0.4, bare), 0.92, Math.pow(down, 1.4)), 1 - down);
             }
             for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + u, lantern.y + v, 0.6);
             for (const [n, a] of marks) {
