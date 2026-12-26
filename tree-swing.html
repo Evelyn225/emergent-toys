@@ -1063,7 +1063,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                         for (let n = -1; n <= 1; n++) { const m = (clamp(round(my + n * blur * 1.6), 0, horizon - 1) * W + mx) * 4; mr += px[m]; mg += px[m + 1]; mb += px[m + 2]; }
                         over(mr / 3, mg / 3, mb / 3, 0.26 * gloss * (1 - 0.5 * smooth(deep)));
                         const off = (x + bend * 8 - key.x) / (track * 1.25), sheen = exp(-off * off) * smooth(deep * 9) * key.amp * gloss;
-                        over(sun[0], sun[1], sun[2], sheen * (hash(x >> 1, y * 131 + floor(T * 0.8 + hash(x >> 1, y) * 9)) < 0.16 ? 0.8 : 0.36)); // a few frost crystals catch it at a time
+// frost specks catch it, always the same ones: glints that came and went would read as water
+                        const speck = hash(x, y * 131 + 7) < 0.13 ? 0.3 + 0.05 * sin(T * 0.4 + hash(y, x) * 6.3) : 0;
+                        over(sun[0], sun[1], sun[2], sheen * (0.38 + speck));
                         if (air.day < 0.6 && d < S * 0.2) {
                             const o2 = (x + bend * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4);
                             over(255, 184, 92, exp(-o2 * o2 - d / (S * 0.08)) * (1 - air.day) * gloss * 0.7);
