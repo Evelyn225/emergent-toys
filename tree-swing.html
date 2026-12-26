@@ -1734,7 +1734,7 @@
         };
         // where the hand would put the plank: no further out than the ropes go, and not so far in that they crumple
         const reachable = p => {
-            const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), d = hypot(x, y), k = clamp(d, rope * 0.98, rope) / d;
+            const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), d = hypot(x, y), k = clamp(d, rope * 0.95, rope) / d;
             return { x: pivot.x + x * k, y: pivot.y + y * k };
         };
         const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 9;
@@ -1918,7 +1918,7 @@
             glide(snd.body.g.gain, (0.075 + gust * 0.24) * breath, 1); glide(snd.body.f.frequency, 320 + gust * 260, 1.5);
             glide(snd.leaves.g.gain, (0.015 + gust * 0.1) * breath * level([0.8, 1, 0.9, 0.25]), 1);
             const warm = level([0.35, 1, 0.3, 0]) * (1 - air.wet), dawn = air.day * level([1, 0.6, 0.25, 0.06]) * (1 - air.wet);
-            play(snd.water, (0.19 + 0.04 * sin(T * 0.4)) * smooth(1 - frozen * 1.6)); play(snd.rain, air.rain * 0.9); play(snd.birds, dawn * 0.42);
+            play(snd.water, (0.19 + 0.04 * sin(T * 0.4)) * smooth(1 - frozen * 1.6)); play(snd.rain, air.rain * 0.9); play(snd.birds, dawn * 0.32);
             glide(snd.echo.gain, 0.16 * frozen, 2); // snow-quiet air, with a little space around everything
             if (now > snd.nextChirp) {
                 snd.nextChirp = now + rnd(0.5, 1.1);
@@ -1983,10 +1983,11 @@
         function thump(q) {
             if (!audible()) return;
             const k = rnd(0.82, 1.18);
-            puff(q, hissing(), { from: 520 * k, to: 50, peak: 1.1, attack: 0.014, time: 2.4, far: 1.2 });
-            puff(q, hissing(), { type: 'bandpass', from: 900 * k, to: 260, res: 0.7, peak: 2, attack: 0.006, time: 0.6, far: 1 }); // the crack, which small speakers can play
-            puff(q, snd.ac.createOscillator(), { from: 84 * k, to: 32, peak: 0.6, attack: 0.012, time: 1.3 }); // the weight of it
-            puff(q, snd.ac.createOscillator(), { from: 170 * k, to: 58, peak: 0.24, attack: 0.012, time: 0.8, far: 0.8 }); // and an octave up, for speakers that can't reach that low
+            // all of it is noise: a low tone that slides down in pitch is a drum, however quiet
+            puff(q, hissing(), { from: 420 * k, to: 70, res: 0.5, peak: 1, attack: 0.035, time: 2.6, far: 1.2 });
+            puff(q, hissing(), { from: 130 * k, to: 75, res: 0.5, peak: 3.2, attack: 0.07, hold: 0.12, time: 2.2, far: 0.6 }); // the weight of it
+            puff(q, hissing(), { type: 'bandpass', from: 650 * k, to: 300, res: 0.5, peak: 1, attack: 0.022, time: 0.9, far: 1.2 }); // the part small speakers can play
+            setTimeout(() => { if (audible()) puff(q, hissing(), { from: 260 * k, to: 80, res: 0.5, peak: 0.65, attack: 0.16, time: 2, far: 1.2 }); }, 190); // and it rolls back off the hills
             // then the sparks crackle out, starting under the tail of the boom
             setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 0.95, attack: 0.2, hold: 0.8, time: 2.1, far: 0.9 }); }, 250);
         }
