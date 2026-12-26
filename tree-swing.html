@@ -1,0 +1,2167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <title>Tree Swing</title>
+    <meta name="description" content="A pixel tree swing by a lake that keeps your time: real dawns and moons, passing storms, four seasons, and music made by the leaves.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Eve Net">
+    <meta property="og:title" content="Tree Swing">
+    <meta property="og:description" content="A pixel tree swing by a lake that keeps your time: real dawns and moons, passing storms, four seasons, and music made by the leaves.">
+    <meta property="og:url" content="https://evenet.fun/tree-swing">
+    <meta property="og:image" content="https://evenet.fun/images/previews/tree-swing.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Tree Swing">
+    <meta name="twitter:description" content="A pixel tree swing by a lake that keeps your time: real dawns and moons, passing storms, four seasons, and music made by the leaves.">
+    <meta name="twitter:image" content="https://evenet.fun/images/previews/tree-swing.jpg">
+    <style>
+        @font-face {
+            font-family: 'W95';
+            src: url('/w95font.woff') format('woff');
+            font-display: swap;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            overflow: hidden;
+            background: #0b1210;
+            font-family: 'W95', 'Courier New', monospace;
+            -webkit-font-smoothing: none;
+        }
+
+        #scene {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        #panel {
+            position: fixed;
+            left: 50%;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            z-index: 900;
+            width: max-content;
+            max-width: calc(100vw - 16px);
+            background: rgba(9, 14, 20, 0.86);
+            border: 2px solid #3a4658;
+            color: #b9c4d2;
+            font-size: 14px;
+            transition: opacity 0.6s;
+        }
+
+        #panel.idle:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+        @media (hover: hover) { #panel.idle:hover { opacity: 1; pointer-events: auto; } }
+        .row { display: flex; align-items: stretch; height: 34px; }
+        .row + .row { border-top: 2px solid #3a4658; }
+
+        #panel button, #panel select {
+            font: inherit;
+            padding: 0 10px;
+            color: inherit;
+            background: none;
+            border: 0;
+            cursor: pointer;
+        }
+
+        #panel option { background: #0b1118; }
+        #panel .row:first-child button { flex: 1; }
+        @media (max-width: 400px) { #panel button, #panel select { padding: 0 6px; } #panel #hour { margin: 0 6px; min-width: 40px; } }
+        #panel button:hover, #panel select:hover { color: #fff; }
+        #panel button[aria-pressed="true"] { color: #10161f; background: #f0d68a; }
+        #panel :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+
+        #hour {
+            appearance: none;
+            -webkit-appearance: none;
+            flex: 1;
+            min-width: 60px;
+            margin: 0 10px;
+            background: linear-gradient(90deg, #26345e, #e08a62 27%, #8fd0e0 38%, #8fd0e0 66%, #e08a62 80%, #26345e) center / 100% 4px no-repeat;
+            cursor: pointer;
+        }
+
+        #hour::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; background: #f0d68a; border: 2px solid #fff3cf; }
+        #hour::-moz-range-thumb { box-sizing: border-box; width: 10px; height: 18px; background: #f0d68a; border: 2px solid #fff3cf; border-radius: 0; }
+
+        .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    </style>
+</head>
+
+<body>
+    <a href="/"
+  style="position: fixed; top: 10px; right: 10px; z-index: 1000;
+         line-height: 0; text-decoration: none;
+         transition: transform 0.2s cubic-bezier(0.68,-0.55,0.265,1.55);"
+  onmouseover="this.style.transform='scale(1.2)'"
+  onmouseout="this.style.transform='scale(1)'"
+  onmousedown="this.style.transform='scale(0.95)'"
+  onmouseup="this.style.transform='scale(1.2)'">
+  <img src="/images/go-home.png"
+       alt="home" style="width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block;">
+</a>
+    <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake, with the time written in the sky"></canvas>
+    <time id="spoken" class="unseen"></time>
+    <div id="panel">
+        <div class="row" role="group" aria-label="Season">
+            <button id="now" title="your own time, date and season">now</button>
+            <button data-season="0">spring</button>
+            <button data-season="1">summer</button>
+            <button data-season="2">autumn</button>
+            <button data-season="3">winter</button>
+        </div>
+        <div class="row">
+            <input id="hour" type="range" min="0" max="1435" step="5" aria-label="Time of day">
+            <select id="weather" aria-label="Weather">
+                <option value="">any weather</option>
+                <option value="clear">clear</option>
+                <option value="cloudy">cloudy</option>
+                <option value="rain">rain</option>
+                <option value="storm">storm</option>
+            </select>
+            <button id="lapse" aria-pressed="false" title="a year in two minutes">lapse</button>
+            <button id="fireworks" title="a few over the lake">fireworks</button>
+            <button id="sound" aria-pressed="true">sound</button>
+        </div>
+    </div>
+    <script>
+        // ---------------------------------------------------------------- maths
+        const { PI, sin, cos, abs, min, max, floor, round, sqrt, hypot, atan2, exp } = Math;
+        const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+        const mix = (a, b, t) => a + (b - a) * t;
+        const smooth = v => (v = clamp(v), v * v * (3 - 2 * v));
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const hash = (a, b = 0) => {
+            let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263);
+            h = Math.imul(h ^ h >>> 13, 1274126177);
+            return ((h ^ h >>> 16) >>> 0) / 4294967296;
+        };
+        const noise = (x, y) => {
+            const i = floor(x), j = floor(y), u = smooth(x - i), v = smooth(y - j);
+            return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+        };
+        const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1) * 0.29 + noise(x * 4.3, y * 4.3 + 7) * 0.16;
+
+        // -------------------------------------------------------------- seasons
+        // Everything seasonal is four keyframes (spring, summer, autumn, winter) read at
+        // `season`, a number that runs 0..4 and wraps, so the year blends without a seam.
+        const rgb = h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16)];
+        const colours = s => s.split(' ').map(rgb);
+        const YEAR = {
+            skyTop:   colours('5f9fc4 2f86b8 8a7fa0 62799a'),
+            skyLow:   colours('f3d9d6 bfe6dc ffc58a c3d0de'),
+            sun:      colours('ffe9d0 fff3b8 ffd27a f4ead8'),
+            hillFar:  colours('7fa3a6 4f9298 a07a78 8296ae'),
+            hillNear: colours('4f8163 1f6650 8f5238 3c5068'),
+            water:    colours('2b86a8 0480a8 465a90 3c5a7c'),
+            bark:     colours('5a4034 553522 4c3028 4a4246'),
+            ray:      colours('fff0d8 fff6b4 ffc870 ffffff')
+        };
+        // Dark to light. Leaves come in three mixes so the canopy is never one flat colour.
+        const RAMPS = {
+            leaf: [
+                ['5d2f4b a04f78 dd86a8 f7bccd ffeef0', '0e3320 1f5c26 4a8a2a 8dbb3a dcec7c', '5a1d14 98331a d4581f f08a2c ffcf6a', '3a3a34 5a5850 7c7a70 a8a69c d8d8d0'],
+                ['4a2a4c 8a4676 c871a0 eea6c4 ffe2ea', '0b2e26 175030 3a7d34 76ab3c c2dd68', '5e2a10 a5500f dd8418 f7b52e ffe681', '3a3a34 5a5850 7c7a70 a8a69c d8d8d0'],
+                ['3d4a2c 5f7a3a 8fb050 c0d878 eef5bc', '12391c 2a6a22 5f9c2c a6cc44 f0f59a', '4a1420 7f1d22 b8322a e25c38 ffa062', '3a3a34 5a5850 7c7a70 a8a69c d8d8d0']
+            ],
+            grass: ['234a2a 3a7234 62983e 97bf52 d4e685', '0f3a22 1f6028 47882c 82b23a cfe068', '3e3318 6a5420 98782c c4a040 ecd07a', '6f7f98 98a9c0 c2cfde e2eaf2 ffffff']
+        };
+        const SHADES = 24;
+        const spread = s => {
+            const c = colours(s), out = [];
+            for (let i = 0; i < SHADES; i++) {
+                const p = i / (SHADES - 1) * 4, k = min(3, floor(p));
+                out.push(c[k].map((v, n) => mix(v, c[k + 1][n], p - k)));
+            }
+            return out;
+        };
+        const LEAF = RAMPS.leaf.map(kind => kind.map(spread));
+        const GRASS = RAMPS.grass.map(spread);
+        const LEAFINESS = [0.8, 1, 0.62, 0];
+
+        let season = 1;
+        let sA = 1, sB = 2, sT = 0;
+        const blend = keys => [0, 1, 2].map(n => mix(keys[sA][n], keys[sB][n], sT));
+        const level = keys => mix(keys[sA], keys[sB], sT);
+
+        // The last leaves are down well before midwinter, and buds wait for the thaw.
+        function leafiness() {
+            if (sB === 3) return mix(LEAFINESS[2], 0, smooth(sT * 1.7));
+            if (sA === 3) return mix(0, LEAFINESS[0], smooth(sT * 1.6 - 0.6));
+            return level(LEAFINESS);
+        }
+
+        // ----------------------------------------------------------- the real day
+        // Anything the visitor hasn't set by hand follows their own clock and calendar.
+        const asked = new URLSearchParams(location.search);
+        const NAMES = ['spring', 'summer', 'autumn', 'winter'];
+        const DAY = 864e5;
+        const set = { season: null, hour: null, weather: '' };
+        let lapse = false, lapsed = 0; // lapsed: days gone by while the year runs fast
+        const LAPSE_DAY = 9, LAPSE_YEAR = 112; // seconds
+
+        // South of the equator the calendar runs half a year out. The time zone is the only
+        // hint there is without asking where someone lives.
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const SOUTH = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Tongatapu|Noumea|Port_Moresby)|^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz|Buenos_Aires|Punta_Arenas)|^Africa\/(Johannesburg|Harare|Maputo|Windhoek|Gaborone|Lusaka)/.test(zone);
+        function calendarSeason(date) {
+            const day = (date - new Date(date.getFullYear(), 0, 1)) / DAY;
+            return ((day - 105) / 91.31 + (SOUTH ? 2 : 0) + 4) % 4; // 0 is mid-April, 1 mid-July
+        }
+        const moment = () => new Date(Date.now() + lapsed * DAY);
+        function hourNow() {
+            if (set.hour !== null) return set.hour;
+            const d = moment();
+            return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+        }
+
+        // Weather comes in spells, picked by the hour itself, so a reload finds the same sky.
+        const SPELL = 45 / 1440; // days
+        const ODDS = [[0.42, 0.7, 0.94], [0.52, 0.76, 0.86], [0.34, 0.62, 0.9], [0.34, 0.54, 0.94]];
+        const KINDS = {
+            clear:  { cover: 0.2,  wet: 0,    breeze: 0.6, storm: 0 },
+            cloudy: { cover: 0.68, wet: 0,    breeze: 0.9, storm: 0 },
+            rain:   { cover: 0.88, wet: 0.55, breeze: 1.1, storm: 0 },
+            storm:  { cover: 1,    wet: 1,    breeze: 2,   storm: 1 }
+        };
+        const spell = (n, at) => {
+            const h = hash(n, 90210), o = ODDS[round(at) % 4];
+            return h < o[0] ? 'clear' : h < o[1] ? 'cloudy' : h < o[2] ? 'rain' : 'storm';
+        };
+        const spellAt = () => floor(moment().getTime() / DAY / (lapse ? 0.4 : SPELL));
+        // How much of the last two days it spent snowing: that is what lies on the ground,
+        // whether or not anyone was here to watch it fall.
+        function settled() {
+            if (set.season !== null || lapse) return 1;
+            let sum = 0;
+            for (let i = 1; i <= 64; i++) sum += KINDS[spell(spellAt() - i, season)].wet * (1 - i / 80);
+            return clamp(0.3 + sum / 9);
+        }
+        let lying = 1, lyingAt = -1;
+
+        const air = { cover: 0.2, wet: 0, breeze: 0.6, storm: 0, day: 1, dusk: 0, gloom: 0, rain: 0, snow: 0, mist: 0, flash: 0, alt: 1 };
+        const key = { x: 0, y: 0, c: [255, 240, 200], amp: 1 }; // whichever of sun and moon is lighting the scene
+        const moon = { x: 0, y: 0, phase: 0, up: 0, lit: 0 };
+        const L = [1, 1, 1];
+        let skyTop = [0, 0, 0], skyLow = [0, 0, 0], lamp = 0, lampSet = null, bolt = null, nextBolt = 5, star = null, fresh = true;
+        const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+        function atmosphere(dt) {
+            const kind = set.weather || spell(spellAt(), season), want = KINDS[kind], ease = fresh ? 1 : 1 - exp(-dt * (lapse ? 1.2 : 0.45));
+            for (const k of ['cover', 'wet', 'breeze', 'storm']) air[k] = mix(air[k], want[k], ease);
+            fresh = false;
+            const cold = sA === 3 ? 1 - sT : sB === 3 ? sT : 0, freeze = smooth(cold * 2.2 - 0.6);
+            air.snow = air.wet * freeze; air.rain = air.wet * (1 - freeze);
+            air.gloom = smooth((air.cover - 0.35) / 0.65);
+            if (floor(T / 30) !== lyingAt) { lyingAt = floor(T / 30); lying = settled(); }
+
+            // sun: long summer days, short winter ones
+            const hour = hourNow(), long = cos((season - 0.73) * PI / 2), half = 6.3 + 1.9 * long, rise = 12.6 - half;
+            const p = ((hour - rise + 24) % 24) / (half * 2), over = W / 2 + S * 0.12, span = min(S * 0.8, W * 0.46);
+            const alt = p <= 1 ? sin(PI * p) : -sin(PI * (p - 1) * half * 2 / (24 - half * 2));
+            air.alt = alt;
+            air.day = smooth((alt + 0.16) / 0.42);
+            air.dusk = exp(-Math.pow((alt - 0.04) / 0.17, 2));
+            air.mist = smooth(1 - abs(hour - 6.6) / 2.6) * (1 - 0.6 * air.gloom) * (0.75 - 0.25 * long) + air.rain * 0.2;
+
+            // moon: its true phase, and it rises later the older it is
+            moon.phase = ((moment().getTime() - Date.UTC(2000, 0, 6, 18, 14)) / DAY / 29.530588) % 1;
+            const mp = ((hour - 6 - moon.phase * 24 + 48) % 24) / 12;
+            moon.up = mp < 1 ? smooth(sin(PI * mp) * 8) : 0;
+            moon.x = over - span * cos(PI * mp); moon.y = horizon - S * 0.4 * sin(PI * mp);
+            moon.lit = (1 - cos(moon.phase * PI * 2)) / 2;
+
+            const open = 1 - air.gloom * 0.92;
+            const sunAmp = smooth((alt + 0.05) * 7), moonAmp = moon.up * moon.lit * 0.75 * smooth((-alt - 0.05) * 7);
+            if (alt > -0.05) {
+                key.x = over - span * cos(PI * p); key.y = horizon - S * 0.46 * alt * (0.86 + 0.14 * long);
+                key.c = lerp3(blend(YEAR.sun), [255, 150, 84], air.dusk * 0.75); key.amp = sunAmp * open;
+            } else { key.x = moon.x; key.y = moon.y; key.c = [206, 222, 255]; key.amp = moonAmp * open; }
+
+            air.flash = 0;
+            if (bolt) {
+                bolt.age += dt;
+                air.flash = calm.matches ? 0 : exp(-bolt.age * 5) * bolt.near; // one soft swell, never a strobe
+                if (bolt.age > 1.2) bolt = null;
+            } else if (air.storm > 0.6 && (nextBolt -= dt) < 0) { nextBolt = rnd(6, 15); strike(); }
+
+            // sky
+            skyTop = lerp3([5, 9, 28], blend(YEAR.skyTop), air.day); skyLow = lerp3([27, 40, 84], blend(YEAR.skyLow), air.day);
+            const red = air.dusk * (1 - 0.7 * air.gloom);
+            skyTop = lerp3(skyTop, [78, 66, 128], red * 0.55); skyLow = lerp3(skyLow, [255, 146, 96], red * 0.8);
+            const grey = c => { const v = (c[0] + c[1] + c[2]) / 3 * (0.86 - 0.34 * air.storm); return [v * 0.93, v * 0.98, v * 1.09]; };
+            skyTop = lerp3(skyTop, grey(skyTop), air.gloom * 0.85); skyLow = lerp3(skyLow, grey(skyLow), air.gloom * 0.8);
+            skyTop = lerp3(skyTop, [196, 206, 240], air.flash * 0.55); skyLow = lerp3(skyLow, [214, 222, 250], air.flash * 0.6);
+
+            // and what it does to everything under it
+            const night = [0.25 + moonAmp * 0.1, 0.32 + moonAmp * 0.13, 0.54 + moonAmp * 0.18], dim = 1 - air.gloom * (0.22 + 0.16 * air.storm);
+            const tone = lerp3(lerp3(night, [1, 1, 1], air.day), [1.02, 0.72, 0.64], red * 0.55);
+            for (let n = 0; n < 3; n++) L[n] = tone[n] * dim + air.flash * 0.5 + burstLight(n);
+            const wantLamp = lampSet ?? (air.day < 0.45 || air.storm > 0.7 ? 1 : 0);
+            lamp += (wantLamp - lamp) * min(1, dt * 5);
+        }
+
+        function strike() {
+            const path = [], near = rnd(0.45, 1);
+            let x = rnd(W * 0.08, W * 0.92), y = 0;
+            const end = horizon - S * 0.05;
+            while (y < end) {
+                path.push([x, y]);
+                if (Math.random() < 0.07) { let bx = x, by = y; const lean = Math.random() < 0.5 ? -1 : 1; for (let i = rnd(5, 16); i > 0; i--) path.push([bx += lean * rnd(0, 1.6), by += 1]); }
+                x += rnd(-1.7, 1.7); y += 1;
+            }
+            bolt = { path, near, age: 0 };
+            thunder(near);
+        }
+
+        // --------------------------------------------------------------- layout
+        const canvas = document.getElementById('scene');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const small = document.createElement('canvas'), sctx = small.getContext('2d');
+        const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
+        let W, H, S, cell, image, px, pattern, solid;
+        let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
+        let bough = [], trunkEdge;
+        let pivot, rope, lantern, lampGlow, cabin, land, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
+
+        function resize() {
+            const dpr = min(2, window.devicePixelRatio || 1);
+            const vw = innerWidth, vh = innerHeight;
+            // to the half pixel, so the hole pattern is two cells wide
+            cell = max(3, round(round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr) * 0.93 * 2) / 2);
+            canvas.width = round(vw * dpr);
+            canvas.height = round(vh * dpr);
+            const w = Math.ceil(canvas.width / cell), h = Math.ceil(canvas.height / cell);
+            const tile = document.createElement('canvas');
+            tile.width = tile.height = cell * 2;
+            // every cell is a round lamp: the dark between them is a tile with a hole in it
+            const t = tile.getContext('2d');
+            t.fillStyle = 'rgba(3, 7, 12, 0.8)';
+            t.fillRect(0, 0, cell * 2, cell * 2);
+            t.globalCompositeOperation = 'destination-out';
+            for (const u of [0.5, 1.5]) for (const v of [0.5, 1.5]) { t.beginPath(); t.arc(cell * u, cell * v, cell * 0.485, 0, PI * 2); t.fill(); }
+            pattern = ctx.createPattern(tile, 'repeat');
+            if (w !== W || h !== H) { W = w; H = h; plant(); }
+        }
+
+        function plant() {
+            small.width = W; small.height = H;
+            bloom.width = Math.ceil(W / 3); bloom.height = Math.ceil(H / 3);
+            image = sctx.createImageData(W, H);
+            px = image.data;
+            for (let i = 3; i < px.length; i += 4) px[i] = 255;
+            solid = new Uint8Array(W * H);
+            cover = new Uint8Array(W * H); leafed = new Uint8Array(W * H);
+            bearing = new Float32Array(W * H); away = new Float32Array(W * H); seenFrom[0] = -1e9;
+            paces = Math.ceil(min(H, W * 1.1) * 1.5 / STRIDE); beams = new Float32Array(paces * BEAMS); met = new Float32Array(BEAMS);
+            [open, flare, spill] = [0, 1, 2].map(() => new Float32Array(((W + 1) >> 1) * ((H + 1) >> 1)));
+
+            S = min(H, W * 1.1);
+            groundY = round(H / 2 + S * 0.31 + (H - S) * 0.13);
+            horizon = round(groundY - S * 0.3);
+            drops.length = rings.length = 0;
+
+            soft = new Float32Array(W * H); grain = new Float32Array(W * H); glow = new Float32Array(W * H);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const i = y * W + x;
+                soft[i] = fbm(x / 15, y / 6);
+                grain[i] = hash(x, y);
+            }
+            bank = new Int16Array(W); ridgeFar = new Int16Array(W); ridgeNear = new Int16Array(W);
+            for (let x = 0; x < W; x++) {
+                const u = (x - W / 2) / S;
+                bank[x] = round(groundY - S * 0.05 * smooth((0.15 - u) / 0.7) + S * 0.05 * smooth(u * 1.6) + (noise(x / 9, 3) - 0.5) * 4);
+            }
+            scenery();
+            grow();
+            // boughs also reach towards and away from us, which a flat drawing can't show
+            shadeMap = new Float32Array(W * H); fall.foot = 0;
+            lampGlow = new Float32Array(W * H); brushed = new Float32Array(W * H).fill(-1e9);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) lampGlow[y * W + x] = 2.1 * exp(-hypot(x - lantern.x, (y - lantern.y - 3) * 0.8) / (S * 0.17));
+            glowAt[0] = -1e9;
+            const wide = W > H * 1.15;
+            const size = round(clamp(min(S * 0.265, W * 0.31), 26, 64));
+            clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
+            written = ''; clockBed = null;
+            // a few leaves may drift over the clock's edges, thinning out before they cost it its digits
+            const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
+            leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 14 * hash(q.x * 9, q.y * 9) - 9);
+            // the frame loop reads the leaves as plain columns of numbers, which is far quicker
+            leafX = Float32Array.from(leaves, q => q.x); leafY = Float32Array.from(leaves, q => q.y); leafShade = Float32Array.from(leaves, q => q.shade);
+            leafPhase = Float32Array.from(leaves, q => q.phase); leafKeep = Float32Array.from(leaves, q => q.keep); leafKind = Uint8Array.from(leaves, q => q.kind);
+            leafBig = Uint8Array.from(leaves, q => q.big ? 1 : 0); shaking = new Float32Array(leaves.length);
+            leafDeep = Float32Array.from(leaves, q => ((noise(q.x / (S * 0.22) + 5, q.y / (S * 0.05)) - 0.5) * 0.12 + (hash(q.x * 7, q.y * 7) - 0.5) * 0.12) * S); // and further than they should, for a deep pool of shade
+            for (let y = 0; y < min(H, under - 1); y++) for (let x = max(0, floor(clockAt.x - reach)); x < min(W, clockAt.x + reach); x++) wood[y * W + x] = 0;
+            limbs = [];
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (wood[y * W + x] && y < groundY + S * 0.03) limbs.push(x, y);
+            blades = [];
+            for (let x = 0; x < W; x += 1) if (hash(x, 5) < 0.75) blades.push({ x, h: S * (0.02 + 0.06 * hash(x, 6) * noise(x / 12, 8)), n: hash(x, 7) });
+        }
+
+        // The far shore, worked out once per window size. Per cell: which layer it belongs to
+        // (1 peaks, 2 foothills, 3 trees, 0 sky), a base tone, which way it faces (-1 left to
+        // 1 right, so the light can move across it) and how readily snow lies there.
+        function scenery() {
+            land = new Uint8Array(W * H); relief = new Float32Array(W * H); slope = new Float32Array(W * H); crown = new Float32Array(W * H);
+            // summits: the tallest at any column owns it, and a crooked spine splits its two faces
+            const tops = [];
+            for (let u = -1.7, k = 0; u < 1.7; k++, u += 0.13 + 0.13 * hash(k, 501)) tops.push({ x: W / 2 + (u + 0.03) * S, h: S * (0.1 + 0.13 * hash(k, 502)), left: 0.62 + 0.5 * hash(k, 503), right: 0.62 + 0.5 * hash(k, 504), k });
+            const rock = (q, x) => q.h - abs(x - q.x) * (x < q.x ? q.left : q.right) + (noise(x / 4 + q.k * 9, 7) - 0.5) * S * 0.022 + (noise(x / 1.6, q.k + 3) - 0.5) * 1.6;
+            const hill = x => { const u = (x - W / 2) / S; return S * (0.03 + 0.07 * noise(u * 2.3 + 8, 3) + 0.012 * noise(u * 13, 4)); };
+            for (let x = 0; x < W; x++) {
+                let own = tops[0], a = -1;
+                for (const q of tops) { const v = rock(q, x); if (v > a) { a = v; own = q; } }
+                const b = hill(x);
+                for (let d = floor(max(a, b)); d >= 0; d--) {
+                    const y = horizon - 1 - d, n = y * W + x;
+                    if (y < 0) continue;
+                    if (d < b) { // foothills: soft folds
+                        const fold = noise((x + (b - d) * 0.9) / (S * 0.05), 21) - 0.5;
+                        land[n] = 2; slope[n] = clamp((hill(x - 2) - hill(x + 2)) * 0.5 + fold * 1.6, -1, 1); relief[n] = (b - d) / b; crown[n] = clamp(1.1 - (b - d) / (S * 0.03));
+                    } else {
+                        const down = own.h - d, spine = own.x + (noise(down / 5, own.k + 60) - 0.5) * down * 0.55 + (own.left - own.right) * down * 0.35;
+                        const gully = noise((x - (x < spine ? -1 : 1) * down * 0.75) / (S * 0.018), own.k + 70); // creases running downhill
+                        land[n] = 1; slope[n] = clamp((x < spine ? -0.75 : 0.75) + (gully - 0.5) * 0.9, -1, 1); relief[n] = clamp(down / (S * 0.2));
+                        crown[n] = clamp(1.5 - down / (S * 0.045) + (gully - 0.5) * 2.2);
+                    }
+                }
+                ridgeFar[x] = horizon - 1 - floor(max(a, b)); ridgeNear[x] = horizon - round(S * 0.012);
+            }
+            // trees along the water, back rows first: smaller, paler and closer together
+            const big = S > 150, plant1 = (x0, foot, tall, round_, row, hue) => {
+                const half = round_ ? tall * 0.36 : tall * 0.24;
+                for (let v = 0; v < tall; v++) {
+                    const t = v / tall; // 0 at the tip
+                    const tier = round_ ? sqrt(max(0, 1 - Math.pow(t * 1.75 - 0.9, 2))) * half * (0.78 + 0.4 * hash(round(x0), v >> 1)) : (t * 0.75 + ((v % 3) / 3) * 0.3) * half + 0.3;
+                    for (let u = -floor(tier); u <= floor(tier); u++) {
+                        const x = round(x0 + u), y = round(foot - tall + v), n = y * W + x;
+                        if (x < 0 || x >= W || y < 0 || y >= horizon) continue;
+                        land[n] = 5 - row; slope[n] = clamp(u / max(1, half) * 1.3, -1, 1);
+                        relief[n] = clamp(0.5 - row * 0.07 + hue * 0.5 + (0.45 - t) * 0.5 + (hash(x, y) - 0.5) * 0.26 + (!round_ && v % 3 === 2 ? -0.12 : 0), 0.02, 1);
+                        crown[n] = round_ ? clamp(1.15 - t * 1.7 - abs(u) / (half + 1) * 0.3) : v % 3 === 0 || t < 0.25 ? 0.95 : 0.3;
+                        if (y < ridgeNear[x]) ridgeNear[x] = y;
+                    }
+                }
+            };
+            cabin = min(round(W / 2 + S * 0.42), W - (big ? 27 : 17));
+            const plot = big ? 21 : 13;
+            for (let row = 0; row < 3; row++) for (let x = -4; x < W + 4; x += S * (0.018 + 0.016 * hash(round(x), row + 60))) {
+                const h = hash(round(x * 3), row + 80), grove = noise(x / (S * 0.16), row + 30);
+                if (row === 2 && (grove < 0.42 || (x > cabin - 4 && x < cabin + plot + 3))) continue;
+                if (row === 1 && x > cabin + 1 && x < cabin + plot - 2) continue;
+                plant1(x, horizon - 1 + (row === 2 ? 1 : -row === 0 ? -2 : -1), S * [0.055, 0.06, 0.07][row] * (0.6 + 0.65 * h) * (0.75 + 0.5 * grove), hash(round(x), row + 90) > 0.62, row, hash(round(x), row + 95) - 0.5);
+            }
+            // a few tops showing over the roof, so the house stands among the trees
+            plant1(cabin, horizon - 1, big ? 17 : 10, true, 1, -0.15);
+            plant1(cabin + (big ? 12 : 6), horizon - 1, big ? 18 : 10, false, 0, -0.1);
+            plant1(cabin + (big ? 8 : 4), horizon - 1, big ? 23 : 13, false, 1, -0.05);
+            for (let x = 0; x < W; x++) for (let y = horizon - round(S * 0.012) - (hash(x, 31) < 0.4 ? 1 : 0); y < horizon; y++) { // scrub, with a mown bank by the house
+                const n = y * W + x, lawn = x > cabin - 3 && x < cabin + plot + 2;
+                land[n] = 3; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
+                if (y < ridgeNear[x]) ridgeNear[x] = y;
+            }
+        }
+
+        // Tree: wood is a brightness per cell (0 = nothing there), leaves hang off the twigs.
+        function grow() {
+            let n = 1;
+            const r = (a, b) => mix(a, b, hash(n++, 4242));
+            wood = new Float32Array(W * H);
+            const tufts = [];
+            const knot = (x, y, w) => {
+                const q = w / 2;
+                for (let v = -Math.ceil(q); v <= q; v++) for (let u = -Math.ceil(q); u <= q; u++) {
+                    const X = round(x + u), Y = round(y + v);
+                    if (u * u + v * v > q * q + 0.3 || X < 0 || Y < 0 || X >= W || Y >= H) continue;
+                    wood[Y * W + X] = clamp(0.5 + 0.42 * u / max(1, q) - 0.12 * v / max(1, q) + (hash(X, Y >> 2) - 0.5) * 0.4, 0.08, 1);
+                }
+            };
+            const limb = (x, y, a, len, w0, w1, bend, depth) => {
+                const steps = Math.ceil(len);
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    knot(x, y, max(1, mix(w0, w1, t)));
+                    if (depth > 0 && i && i < steps && i % max(5, round(len / 3)) === 0) {
+                        const side = r(0, 1) < 0.5 ? -1 : 1;
+                        limb(x, y, a + side * r(0.5, 1), len * r(0.35, 0.6), max(1, w1), 1, -side * 0.4, depth - 1);
+                    }
+                    if (depth <= 1 && i % 9 === 8) tufts.push([x, y, S * r(0.035, 0.06)]);
+                    a += bend / steps;
+                    x += cos(a); y += sin(a);
+                }
+                tufts.push([x, y, S * r(0.05, 0.08)]);
+                if (depth > 0) for (const side of [-1, 1]) limb(x, y, a + side * r(0.25, 0.7), len * r(0.45, 0.7), max(1, w1), 1, -side * 0.3, depth - 1);
+            };
+            const tx = W / 2 - S * 0.36, base = groundY + S * 0.035, fork = groundY - S * 0.4;
+            // the trunk is laid down row by row, so it flares into the ground and ends in grass
+            for (let y = floor(base) + 4; y > fork; y--) {
+                const t = clamp((base - y) / (base - fork)), mid = tx + sin(t * 3) * S * 0.018;
+                const half = S * (0.036 + 0.045 * Math.pow(1 - t, 9) + 0.012 * (1 - t));
+                for (let x = Math.ceil(mid - half); x <= mid + half; x++) {
+                    if (x < 0 || x >= W || y >= H || y > base - 1 + 5 * hash(x, 31) - abs(x - mid) * 0.35) continue;
+                    wood[y * W + x] = clamp(0.5 + 0.42 * (x - mid) / half + (hash(x, y >> 2) - 0.5) * 0.4, 0.08, 1);
+                }
+            }
+            limb(tx, fork, -1.9, S * 0.24, S * 0.055, 2, 0.4, 2);
+            limb(tx, fork, -1.15, S * 0.26, S * 0.05, 2, -0.2, 2);
+            limb(tx, fork + S * 0.03, -2.6, S * 0.2, S * 0.04, 2, 0.3, 2);
+            // finer growth: it leaves along the branch, curves up to the light and forks to alternate sides
+            const twig = (x, y, a, len, w, id, depth) => {
+                const steps = Math.ceil(len), forks = depth ? [0.2, 0.42, 0.64, 0.82] : [];
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    knot(x, y, max(1, mix(w, 0.8, t * 1.3)));
+                    forks.forEach((at, k) => {
+                        if (i !== round(at * steps)) return;
+                        const side = (k + id) % 2 ? 1 : -1;
+                        twig(x, y, clamp(a + side * mix(0.45, 0.75, hash(id, k + 9)), -1.35, -0.35), len * (0.85 - at * 0.6), 1, id * 7 + k, depth - 1);
+                    });
+                    // side shoots go in short straight runs with a kink between, never one clean arc
+                    if (!depth) { if (i % 4 === 3) a = clamp(a + ((i >> 2) % 2 ? -1 : 1) * mix(0.25, 0.6, hash(id, i)), -1.3, -0.2); }
+                    else a = clamp(a - 0.35 / steps + (hash(id, i >> 2) - 0.5) * 0.22, -1.3, 0.1);
+                    x += cos(a); y += sin(a);
+                }
+            };
+            // and a few short ones hang off the underside, turning up again at the tip
+            const droop = (x, y, a, len, fork) => {
+                const steps = Math.ceil(len);
+                for (let i = 0; i <= steps; i++) {
+                    knot(x, y, i < steps * 0.3 ? S * 0.008 : 1);
+                    if (fork && i === round(steps * 0.45)) droop(x, y, a + 0.6, len * 0.45, false);
+                    a -= 0.75 / steps;
+                    x += cos(a); y += sin(a);
+                }
+            };
+            // the long bough that carries the swing
+            let bx = tx, by = fork + S * 0.05, a = -0.55;
+            const before = wood.slice();
+            bough = []; trunkEdge = new Float32Array(H).fill(-1);
+            for (let y = max(0, floor(fork)); y < H; y++) { const t = clamp((base - y) / (base - fork)); trunkEdge[y] = tx + sin(t * 3) * S * 0.018 + S * (0.036 + 0.045 * Math.pow(1 - t, 9) + 0.012 * (1 - t)); }
+            const reach = round(S * 0.66), sprout = [0.3, 0.52, 0.74, 0.9], shoots = [], hangers = [];
+            for (let i = 0; i <= reach; i++) {
+                const t = i / reach;
+                knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
+                bough.push({ x: bx, y: by, r: max(1.6, S * mix(0.05, 0.012, t)) / 2 });
+                if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
+                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by), sway: 0 };
+                for (const [p, long] of [[0.79, 0.075], [0.93, 0.055]]) if (abs(t - p) < 0.5 / reach) hangers.push([bx, by, a + 0.95, S * long, p < 0.9]);
+                for (const p of sprout) if (abs(t - p) < 0.5 / reach) {
+                    // the limb only places its leaves; what shows in winter is the twig
+                    const real = wood;
+                    wood = new Float32Array(W * H);
+                    limb(bx, by, a - r(0.6, 1.1), S * r(0.1, 0.17), max(1.5, S * 0.014), 1, 0.3, 1);
+                    wood = real;
+                    shoots.push([bx, by, a - 0.35 - 0.45 * hash(p * 100, 5), S * (0.172 - 0.05 * p), S * 0.014]);
+                }
+                a = mix(-0.55, 0.06, smooth(t * 2.2));
+                bx += cos(a); by += sin(a);
+            }
+            tufts.push([bx, by, S * 0.07]);
+            shoots.push([bx, by, -0.1, S * 0.09, S * 0.012]); // and the bough itself thins to a twig
+            shoots.forEach((q, id) => twig(...q, id + 3, 1));
+            for (const q of hangers) droop(...q);
+            // two small twigs off the left of the tallest limb, which looked bare in winter.
+            // They bring no leaves of their own, so the crown keeps its shape
+            const kept = n, full = tufts.length;
+            for (let i = 0, x = tx, y = fork, a = -1.9, steps = Math.ceil(S * 0.24); i <= steps; i++) {
+                for (const [at, turn, long] of [[0.66, 0.85, 0.075], [0.92, 0.9, 0.09]]) if (i === round(at * steps)) limb(x, y, a - turn, S * long, max(1.6, S * 0.013), 1, 0.45, 1);
+                a += 0.4 / steps; x += cos(a); y += sin(a);
+            }
+            n = kept; tufts.length = full;
+            // it grows out of the trunk rather than across it: the trunk's own shading runs on
+            // to its right edge, and the bough's dark side only takes over beyond that
+            const edge = tx + S * 0.045;
+            for (let y = max(0, floor(fork)); y < min(H, fork + S * 0.1); y++) for (let x = max(0, floor(tx - S * 0.06)); x < min(W, edge + S * 0.05); x++) {
+                const n = y * W + x;
+                if (!wood[n] || (x > edge && before[n])) continue;
+                const bark = clamp(0.5 + 0.42 * (x - tx) / (edge - tx) + (hash(x, y >> 2) - 0.5) * 0.4, 0.08, 1);
+                wood[n] = mix(min(bark, 0.95), wood[n], smooth((x - edge + S * 0.012) / (S * 0.06)));
+            }
+            pivot = pivot || { x: bx - S * 0.2, y: by };
+            rope = groundY - S * 0.055 - pivot.y;
+            hang(swing.a);
+
+            leaves = [];
+            canopy = { x0: W, x1: 0, y0: H, y1: 0 };
+            for (const [cx, cy, rad] of tufts) {
+                const far = r(0, 1), count = round(rad * rad * 1.25);
+                for (let i = 0; i < count; i++) {
+                    const q = sqrt(r(0, 1)), th = r(0, PI * 2), u = cos(th) * q, v = sin(th) * q;
+                    const x = cx + u * rad * 1.35, y = cy + v * rad * 0.85;
+                    leaves.push({
+                        x, y, far: far + r(-0.1, 0.1), keep: 0.03 + 0.97 * r(0, 1),
+                        shade: clamp(0.36 + 0.24 * u - 0.34 * v + (far - 0.5) * 0.42 + r(-0.16, 0.16)),
+                        kind: r(0, 1) < 0.5 ? 0 : r(0, 1) < 0.62 ? 1 : 2, phase: r(0, 6), big: r(0, 1) < 0.55
+                    });
+                    canopy.x0 = min(canopy.x0, x); canopy.x1 = max(canopy.x1, x);
+                    canopy.y0 = min(canopy.y0, y); canopy.y1 = max(canopy.y1, y);
+                }
+            }
+            // a sprig hangs in front of each rope where it leaves the bough, more of it on the left
+            for (const [side, count] of [[-1, 0.00052], [1, 0.0003]]) for (let i = 0; i < S * S * count; i++) {
+                const down = Math.pow(r(0, 1), 1.5);
+                leaves.push({
+                    x: pivot.x + side * HALF() * GRIP + r(-1, 1) * S * 0.024 * (1 - down * 0.6), y: pivot.y + S * mix(-0.012, side < 0 ? 0.026 : 0.042, down), far: 2, keep: 0.03 + 0.97 * r(0, 1),
+                    shade: clamp(0.5 - down * 0.2 + r(-0.2, 0.2)), kind: r(0, 1) < 0.5 ? 0 : r(0, 1) < 0.62 ? 1 : 2, phase: r(0, 6), big: r(0, 1) < 0.4
+                });
+            }
+            leaves.sort((p, q) => p.far - q.far);
+        }
+
+        // -------------------------------------------------------------- drawing
+        function put(x, y, c, a = 1) {
+            x = round(x); y = round(y);
+            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            const n = y * W + x, i = n * 4, w = lampGlow[n] * lamp;
+            solid[n] = 0;
+            px[i] += (c[0] * (L[0] + w) - px[i]) * a; px[i + 1] += (c[1] * (L[1] + w * 0.7) - px[i + 1]) * a; px[i + 2] += (c[2] * (L[2] + w * 0.32) - px[i + 2]) * a;
+        }
+        function shine(x, y, c, a = 1) {
+            x = round(x); y = round(y);
+            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            const i = (y * W + x) * 4;
+            px[i] += (c[0] - px[i]) * a; px[i + 1] += (c[1] - px[i + 1]) * a; px[i + 2] += (c[2] - px[i + 2]) * a;
+        }
+        const WHITE = [255, 255, 255], SNOW = [238, 244, 250], SNOWDIM = [176, 194, 216];
+
+        let T = 0, wind = 0, gust = 0;
+        const calm = matchMedia('(prefers-reduced-motion: reduce)');
+        const swing = { a: 0.22, v: 0, held: false, snow: 0 };
+        const drops = [], rings = [];
+        const MAX_DROPS = 900;
+
+        function backdrop(snow) {
+            const far = blend(YEAR.hillFar), near = blend(YEAR.hillNear), drift = floor(T * (0.4 + air.breeze * 0.9));
+            for (const c of [far, near]) for (let n = 0; n < 3; n++) c[n] *= L[n];
+            const cap3 = SNOW.map((v, n) => v * L[n]), mid3 = near.map((v, n) => mix(v, far[n], 0.45)), always = level([0.55, 0.12, 0.3, 1]);
+            const toward = clamp((key.x - W / 2) / (S * 0.1), -1, 1) * (0.4 + 0.6 * key.amp);
+            if (hypot(key.x - glowAt[0], key.y - glowAt[1]) > 0.4) {
+                glowAt = [key.x, key.y];
+                for (let y = 0; y < horizon; y++) for (let x = 0; x < W; x++) glow[y * W + x] = exp(-hypot(x - key.x, y - key.y) / (S * 0.2));
+            }
+            const dark = Math.pow(1 - air.day, 2) * (1 - air.gloom), halo = key.amp * (0.3 + 0.62 * air.day + 0.3 * air.dusk);
+            const thick = 0.6 - air.cover * 0.34, lit = lerp3(lerp3([40, 50, 86], [255, 255, 255], air.day), [255, 172, 140], air.dusk * 0.6);
+            const shade = 1 - air.gloom * (0.36 + 0.24 * air.storm), puff = lit.map((v, n) => v * shade * (1 - air.gloom * [0.1, 0.05, 0][n]) + air.flash * 90);
+            for (let y = 0; y < horizon; y++) {
+                const g = smooth(1 - (horizon - y) / (S * 0.75));
+                for (let x = 0; x < W; x++) {
+                    const i = y * W + x, o = i * 4;
+                    let r, gr, b;
+                    if (land[i]) {
+                        const kind = land[i], lit = slope[i] * toward; // lit from whichever side the light is on
+                        if (kind > 2) {
+                            const cap = snow * smooth((crown[i] - grain[i] * 0.75) * 2.5) * 0.92, k = (0.5 + relief[i] * 1.25) * (1 + lit * 0.4), back = (kind - 3) * 0.13 + air.wet * 0.12, warm = (relief[i] - 0.4) * 0.5;
+                            r = mix(near[0] * k * (1 + warm), cap3[0], cap); gr = mix(near[1] * k, cap3[1], cap); b = mix(near[2] * k * (1 - warm * 0.6), cap3[2], cap);
+                            r = mix(r, skyLow[0], back); gr = mix(gr, skyLow[1], back); b = mix(b, skyLow[2], back);
+                        } else {
+                            const peaks = kind === 1, body = peaks ? far : mid3, cap = min(1, snow * 1.1 + (peaks ? always : 0)) * crown[i] * (peaks ? 0.95 : 0.6);
+                            const k = 1 + lit * (peaks ? 0.36 : 0.26) - (peaks ? 0.27 : 0.1), white = 0.86 + lit * 0.2;
+                            const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * 0.18 * halo + air.wet * 0.35);
+                            r = mix(mix(body[0] * k, min(255, cap3[0] * white), cap), skyLow[0], veil); gr = mix(mix(body[1] * k, min(255, cap3[1] * white), cap), skyLow[1], veil); b = mix(mix(body[2] * k * (1 - lit * 0.06), min(255, cap3[2]), cap), skyLow[2], veil);
+                        }
+                    } else {
+                        const n = soft[y * W + (x + drift) % W], cloud = smooth((n - thick) * 5) * (0.4 + 0.45 * air.gloom) * mix(g, 1, air.gloom);
+                        const s = min(1, glow[i] * halo);
+                        r = mix(skyTop[0], skyLow[0], g); gr = mix(skyTop[1], skyLow[1], g); b = mix(skyTop[2], skyLow[2], g);
+                        if (dark > 0.02) {
+                            const band = exp(-Math.pow(((x - W * 0.6) * 0.55 + (y - horizon * 0.45)) / (S * 0.13), 2)) * soft[i] * 34 * dark;
+                            r += band * 0.8; gr += band * 0.8; b += band * 1.3;
+                            if (grain[i] > 0.9915 - band * 0.0003) {
+                                const tw = dark * (0.35 + 0.65 * hash(x, y + 5)) * (0.7 + 0.3 * sin(T * (1 + 3 * hash(y, x)) + x));
+                                r = mix(r, 236, tw); gr = mix(gr, 240, tw); b = mix(b, 255, tw);
+                            }
+                        }
+                        r = mix(r, key.c[0], s); gr = mix(gr, key.c[1], s); b = mix(b, key.c[2], s);
+                        r = mix(r, puff[0], cloud); gr = mix(gr, puff[1], cloud); b = mix(b, puff[2], cloud);
+                    }
+                    px[o] = r; px[o + 1] = gr; px[o + 2] = b;
+                }
+            }
+            orbs();
+            drawShells();
+            if (bolt && !calm.matches) for (const [x, y] of bolt.path) if (sky(x, y)) shine(x, y, [246, 244, 255], clamp(1.3 - bolt.age * 4.5) * (0.5 + bolt.near / 2));
+            if (star) {
+                star.age += 1 / 30;
+                for (let i = 0; i < 13; i++) { const x = star.x + (star.age * 95 - i) * star.way, y = star.y + (star.age * 95 - i) * 0.36; if (sky(x, y)) shine(x, y, [240, 246, 255], (1 - i / 13) * clamp(2.4 - star.age * 3.4)); }
+                if (star.age > 0.75) star = null;
+            } else if (dark > 0.7 && Math.random() < 0.0012) { star = { x: rnd(W * 0.2, W * 0.8), y: rnd(4, horizon * 0.35), way: Math.random() < 0.5 ? -1 : 1, age: 0 }; chime(3, 0.35); }
+            // someone lives across the water
+            drawHouse(snow);
+            smoke();
+        }
+        // Somewhere between a house and a chapel: a steep roof, arched windows and a little belfry.
+        // c chimney, R roof edge, r roof, w wall, W wall boards, G glass, b belfry, t post, d door, s stone
+        const HOUSES = [[
+            '.........R...', '........RrR..', '........RrR..', '.......RrrrR.', '.c.....RrrrR.', '.cRRRRRtwbwt.', '.Rrrrrrtwbwt.',
+            '.Rrrrrrtwwwt.', 'RrrrrrrtWWWt.', '.twGwGwtwdwt.', '.twGwGwtdddt.', '.twGwGwtdddt.', '.sssssssssss.',
+        ], [
+            '.................R...', '.................R...', '................RrR..', '................RrR..', '...............RrrrR.', '...............RrrrR.', '..............RrrrrrR',
+            '..cc...........twwwt.', '..cc...........twbwt.', '..ccRRRRRRRRRRRtbbbt.', '..cRrrrrrrrrrrrtbbbt.', '..Rrrrrrrrrrrrrtbbbt.', '..Rrrrrrrrrrrrrtwwwt.', '.Rrrrrrrrrrrrrrtwwwt.',
+            '.WWWWWWWWWWWWWWtWWWt.', '.twwwwwwwwwwwwwtwdwt.', '.twwGwwwGwwwGwwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twwwwwwwwwwwwwtdddt.',
+            '.sssssssssssssssssss.',
+        ]];
+        function drawHouse(snow) {
+            const art = HOUSES[S > 150 ? 1 : 0], night = 1 - air.day, side = clamp((key.x - cabin) / (S * 0.3), -1, 1) * key.amp;
+            const lit = (c, k) => c.map((v, n) => v * L[n] * k), glass = lerp3(lit([122, 156, 172], 1), [255, 196, 96], 0.12 + 0.88 * night);
+            const inks = {
+                c: lit([124, 82, 70], 1), R: lerp3(lit([92, 50, 46], 0.9), lit(SNOW, 1), snow), r: lerp3(lit([148, 74, 58], 1 - side * 0.12), lit(SNOW, 0.93), snow),
+                w: lit([226, 204, 168], 0.92 + side * 0.14), W: lit([150, 120, 92], 0.9), G: glass, b: lerp3(lit([70, 62, 66], 0.8), [214, 138, 62], 0.75 * night), t: lit([246, 236, 214], 0.95), d: lit([64, 92, 96], 1), s: lit([118, 112, 108], 0.9),
+            };
+            for (let v = 0; v < art.length; v++) for (let u = 0; u < art[v].length; u++) {
+                const c = inks[art[v][u]], x = cabin + u, y = horizon - art.length + v;
+                if (!c || x < 0 || x >= W || y < 0) continue;
+                const course = art[v][u] === 'r' && !((v + (u >> 1)) & 1) ? 0.88 : 1; // shingles
+                const pane = art[v][u] === 'G', k = pane ? 1 : 0.82 - air.wet * 0.12; // the rest sinks a little into the trees and the air
+                shine(x, y, c.map((n, m) => mix(n * course, skyLow[m], pane ? 0 : 0.1)), k);
+                solid[y * W + x] = pane ? 2 : 0;
+            }
+            // undergrowth along the foot of the walls, thicker at the corners
+            const wide = art[0].length, green = blend(YEAR.hillNear);
+            for (let u = -4; u < wide + 4; u++) {
+                const edge = min(1, min(abs(u), abs(u - wide + 1)) / 4), tall = round(mix(S > 150 ? 4 : 2.4, 0.6, edge) * (0.5 + hash(u, 77)));
+                for (let v = 1; v <= tall; v++) put(cabin + u, horizon - v, lerp3(green.map(n => n * (0.62 + 0.5 * hash(u, v))), SNOW, v === tall ? snow * 0.8 : 0), 0.85);
+            }
+        }
+        // Chimney smoke: one thread that curls, widens and thins as it climbs, and leans with the wind.
+        let lean = 0;
+        function smoke() {
+            const fire = level([0.4, 0, 0.7, 1]) * (1 - air.rain * 0.4);
+            if (fire < 0.02) return;
+            const big = S > 150, x0 = cabin + (big ? 2.5 : 1), y0 = horizon - (big ? 16 : 10), tall = S * 0.2, side = key.x < cabin ? -1 : 1;
+            lean += (clamp(wind, -1.2, 1.2) - lean) * 0.02;
+            const boost = 1 + 0.45 * (1 - air.day), dim = [92, 98, 120].map(v => v * boost), pale = [214, 214, 224].map(v => v * boost); // it holds what light there is at night
+            for (let h = 0; h < tall; h++) {
+                const t = h / tall, y = y0 - h, up = h * 0.11 - T * 0.55; // the pattern climbs with the smoke
+                const mid = x0 + (0.5 + lean) * S * 0.12 * Math.pow(t, 1.3) + (noise(up * 0.7, 3) - 0.5) * S * 0.09 * smooth(t * 2.2) + sin(up * 2.1) * S * 0.013 * smooth(t * 3);
+                const half = (1.3 + S * 0.034 * Math.pow(t, 0.8)) * (0.45 + 1.1 * noise(up * 1.9, 11));
+                for (let x = floor(mid - half); x <= mid + half; x++) {
+                    const u = (x - mid) / half, body = (1 - u * u * u * u) * smooth((noise(x * 0.3 + 40, up * 2.2) + 0.5 - t * 0.5) * 2);
+                    const a = min(1, body * (1 - t) * fire * 1.15);
+                    if (a > 0.03) put(x, y, lerp3(dim, pale, clamp(0.5 + u * side * 0.6 + (noise(x * 0.5, up * 3) - 0.5) * 0.7)), a);
+                }
+            }
+        }
+        const sky = (x, y) => (x = round(x), y = round(y), x >= 0 && x < W && y >= 0 && y < ridgeFar[x] && y < ridgeNear[x]);
+
+        // The Normal shell from /fireworks: a ball inside a ball, in two colours. It goes up from
+        // behind the far trees and is drawn with the sky, so hills, tree and clock all stand in front.
+        const FIRE = {
+            gold: '4a2a088f520fcf8616fdb022ffd95efff1bdffffff', pink: '4215357d2463b93590fd55d0ff96e6ffd6f5ffffff', red: '3d0d147a1420bd2230ff4545ff8a70ffd0b8ffffff',
+            ember: '35100a74210cb83e10f56a1cffa040ffdc96ffffff', green: '0c2f1c14592c1f8f3c43d85493f57cd8ffc4ffffff', teal: '0a2c3310555c178c8c2bd6bd80f5dad0fff2ffffff',
+            blue: '121a4a1e33882c5bcb4594ff85c4ffcde9ffffffff', violet: '24124a4520856d36c49d5cffc598ffe8d5ffffffff', silver: '23243a44476671769ca3a9cccdd3ececf0ffffffff'
+        };
+        for (const k in FIRE) FIRE[k] = FIRE[k].match(/.{6}/g).map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))); // dark to white
+        const PAIRS = [['gold', 'pink'], ['gold', 'blue'], ['pink', 'teal'], ['silver', 'red'], ['violet', 'gold'], ['green', 'violet'], ['ember', 'teal']];
+        const SHELL = 2.7;
+        let clockBed = null, shells = [], heat = new Uint8Array(0), lastShell = 0.5;
+        function launch(wait) {
+            // spread out, and mostly over the open water rather than lost behind the crown
+            lastShell = (lastShell + rnd(0.3, 0.7)) % 1;
+            const wide = W > H * 1.15, pair = PAIRS[floor(rnd(0, PAIRS.length))].map(k => FIRE[k]), size = S * 0.19 * rnd(0.9, 1.12);
+            const q = { x: W * (wide ? mix(0.42, 0.95, lastShell) : mix(0.2, 0.85, lastShell)), y: horizon * (wide ? rnd(0.14, 0.42) : rnd(0.24, 0.55)), t: -wait, rise: rnd(0.95, 1.25), sway: rnd(0, 6), pair, lifted: false, burst: false };
+            const ball = (n, rad) => Array.from({ length: n }, (_, i) => {
+                const z = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + rnd(-0.25, 0.25), v = rad * 2.4 * rnd(0.76, 1.1);
+                return { vx: cos(a) * sqrt(1 - z * z) * v, vy: z * v, g: size * 0.74, life: 2.4 * rnd(0.75, 1.1), id: floor(rnd(0, 1e6)) };
+            });
+            q.stars = [ball(58, size * 1.3), ball(32, size * 0.72)];
+            shells.push(q);
+        }
+        function stepShells(dt) {
+            for (const q of shells) {
+                q.t += dt;
+                if (q.t > 0 && !q.lifted) { q.lifted = true; whoosh(q); }
+                if (q.t > q.rise && !q.burst) { q.burst = true; thump(q); }
+            }
+            shells = shells.filter(q => q.t < q.rise + SHELL);
+        }
+        // a fresh burst tints the whole scene for a moment, more by night
+        function burstLight(n) {
+            let v = 0;
+            if (!calm.matches) for (const q of shells) if (q.burst) v += q.pair[1][3][n] / 255 * exp(-(q.t - q.rise) * 2.6);
+            return min(0.2, v * 0.13) * (1 - air.day * 0.85);
+        }
+        // They go off over the far shore: in front of the mountains, behind the trees and the house.
+        function drawShells() {
+            if (!shells.length) return;
+            if (heat.length !== W * H) heat = new Uint8Array(W * H);
+            heat.fill(0);
+            let dissolve = 1;
+            const faint = air.day * 1.8; // embers darker than a day sky would only look like soot
+            const spark = (x, y, ramp, step, cover = 1) => {
+                x = round(x); y = round(y);
+                step = clamp(step, 0, 6) | 0;
+                if (step < faint || x < 0 || x >= W || y < 0 || y >= horizon || land[y * W + x] > 2 || cover * dissolve <= BAYER[(y & 3) << 2 | x & 3]) return;
+                const i = y * W + x, o = i * 4, c = ramp[step];
+                if (heat[i] > step) return; // dark tails never cover hot cores
+                heat[i] = step + 1; solid[i] = 2;
+                const k = clockBed ? 1 - 0.8 * clockBed[i] : 1; // sinks back around the clock, so it stays readable
+                px[o] = c[0] * k; px[o + 1] = c[1] * k; px[o + 2] = c[2] * k;
+            };
+            const line = (x0, y0, x1, y1, ramp, step, cover) => {
+                const n = max(1, round(max(abs(x1 - x0), abs(y1 - y0))));
+                if (step < faint || cover <= 0) return;
+                for (let i = 0; i <= n; i++) spark(mix(x0, x1, i / n), mix(y0, y1, i / n), ramp, step, cover);
+            };
+            for (const q of shells) {
+                if (q.t < 0) continue;
+                const a = q.t - q.rise, at = t => { const f = clamp(1 - t / q.rise), y = q.y; return [q.x + sin(t * 9 + q.sway) * 1.3 * f, y + (horizon - y) * Math.pow(f, 1.8)]; };
+                for (let n = floor(min(q.t, q.rise) * 60); n >= 0 && q.t - n / 60 < 0.55; n--) { // the rocket's trail of gold
+                    const age = q.t - n / 60, [x, y] = at(n / 60), f = 1 - age / 0.55;
+                    spark(x + (hash(n) - 0.5) * 7 * age, y + age * 11, FIRE.gold, 1 + f * 4, f * 1.1 - 0.1);
+                }
+                if (a < 0) { const [x, y] = at(q.t); spark(x, y, q.pair[0], 6); spark(x, y - 1, q.pair[0], 6); continue; }
+                // the burst lights up the air around it
+                const c = q.pair[1][3], lit = 0.5 * exp(-a * 2.2) * (calm.matches ? 0.4 : 1) * (1 - air.day * 0.6), R = S * 0.24;
+                if (lit > 0.02) for (let y = max(0, floor(q.y - R)); y < min(horizon, q.y + R); y++) for (let x = max(0, floor(q.x - R)); x < min(W, q.x + R); x++) {
+                    const u = x - q.x, v = y - q.y, k = 1 - sqrt(u * u + v * v) / R;
+                    if (k <= 0 || land[y * W + x] > 2) continue;
+                    const o = (y * W + x) * 4, g = lit * k * k;
+                    px[o] += (255 - px[o]) * c[0] / 255 * g; px[o + 1] += (255 - px[o + 1]) * c[1] / 255 * g; px[o + 2] += (255 - px[o + 2]) * c[2] / 255 * g;
+                }
+                if (a < 0.13 && !calm.matches) {
+                    const n = round(S * 0.06 * (1 - a / 0.13));
+                    line(q.x - n, q.y, q.x + n, q.y, q.pair[1], 5, 1); line(q.x, q.y - n * 1.5, q.x, q.y + n * 1.5, q.pair[1], 5, 1);
+                }
+                dissolve = clamp((SHELL - a) / 0.4);
+                q.stars.forEach((stars, inner) => {
+                    const ramp = q.pair[inner ? 0 : 1], tail = inner ? 0.42 : 0.5;
+                    for (const p of stars) {
+                        const fade = 1 - a / p.life;
+                        if (fade <= 0) continue;
+                        const go = b => { const f = (1 - exp(-2.4 * b)) / 2.4; return [q.x + p.vx * f, q.y + p.vy * f + p.g * (b - f) / 2.4]; };
+                        const [hx, hy] = go(a);
+                        let x = hx, y = hy;
+                        for (let i = 1; i <= 6; i++) {
+                            const b = max(0, a - tail * i / 6), h = 1 - (i - 0.5) / 6, [u, v] = go(b);
+                            line(x, y, u, v, ramp, h * 3.6 + fade * 2.2, h * 0.9 + fade * 0.75 - 0.3);
+                            x = u; y = v;
+                            if (!b) break;
+                        }
+                        const tick = floor(T * 14);
+                        if (fade < 0.4 && hash(p.id, tick) < 0.45) continue; // twinkling out
+                        spark(hx, hy, ramp, 6);
+                        if (fade > 0.62) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) spark(hx + u, hy + v, ramp, 5);
+                    }
+                });
+                dissolve = 1;
+            }
+        }
+
+        function orbs() {
+            const R = max(4, S * 0.045), veil = max(0, 1 - air.gloom * 1.12);
+            if (air.alt > -0.12 && veil > 0.05) for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) {
+                const x = key.x + u, y = key.y + v;
+                if (air.alt > -0.05 && u * u + v * v <= R * R * 0.72 && sky(x, y)) shine(x, y, lerp3([255, 252, 232], [255, 190, 110], air.dusk), 0.9 * veil);
+            }
+            const seen = moon.up * (1 - air.day * 0.82) * veil;
+            if (seen < 0.03) return;
+            const M = max(7, round(S * 0.062)), edge = cos(moon.phase * PI * 2), wax = (moon.phase < 0.5) !== SOUTH, turn2 = SOUTH ? -1 : 1;
+            for (let v = -M; v <= M; v++) for (let u = -M; u <= M; u++) {
+                const a = u / (M + 0.3), b = v / (M + 0.3), x = round(moon.x + u), y = round(moon.y + v);
+                if (a * a + b * b > 1 || !sky(x, y)) continue;
+                const w = sqrt(1 - b * b), into = (wax ? a - edge * w : -edge * w - a) * M; // cells inside the lit part
+                const bright = clamp(into * 0.6 + 0.5), way = wax ? 1 : -1;
+                // the real near side, seen upside down from the south
+                let k = 0.94 - 0.18 * (a * a + b * b) + (noise(u * 0.5 + 40, v * 0.5 + 9) - 0.5) * 0.1, sea = 0;
+                for (const [cx, cy, rx, ry] of SEAS) { const q = hypot((a - cx * turn2) / rx, (b - cy * turn2) / ry); sea = max(sea, smooth((1.12 - q) * 3.5)); }
+                k *= 1 - 0.36 * sea;
+                for (const [cx, cy, R0, ray] of CRATERS) {
+                    const p = a - cx * turn2, q = b - cy * turn2, d = hypot(p, q) / R0;
+                    if (d < 0.75) k *= 0.66 - 0.16 * clamp(p * way / R0 + 0.2, -1, 1); // floor, darker under the sunward wall
+                    else if (d < 1.35) k = min(1.12, k * (1.2 - 0.2 * p * way / R0));
+                    else if (ray && d < ray && abs(sin(atan2(q, p) * 4.5)) > 0.86) k = min(1.1, k * (1 + 0.16 * (1 - d / ray)));
+                }
+                shine(x, y, lerp3([50 * k, 60 * k, 92 * k], [252 * k, 247 * k, 230 * k], bright), mix(seen * 0.4 * (1 - air.day), seen, bright));
+                if (seen > 0.6) solid[y * W + x] = 1;
+            }
+        }
+        // x, y and size as fractions of the disc, north up: Imbrium, Serenity, Tranquillity,
+        // Crises, Fertility, Nectar, Procellarum, Humours, Clouds, Cold
+        const SEAS = [[-0.28, -0.42, 0.29, 0.25], [0.24, -0.4, 0.18, 0.16], [0.38, -0.1, 0.22, 0.17], [0.7, -0.28, 0.1, 0.13], [0.62, 0.12, 0.13, 0.19], [0.42, 0.25, 0.1, 0.1], [-0.62, -0.08, 0.2, 0.42], [-0.52, 0.42, 0.13, 0.12], [-0.2, 0.32, 0.22, 0.16], [0, -0.76, 0.42, 0.07]];
+        // Tycho with its rays, Copernicus, Kepler, Clavius, then a few of the southern highlands
+        const CRATERS = [[-0.08, 0.64, 0.13, 6.5], [-0.32, -0.12, 0.12, 3], [-0.62, -0.12, 0.08, 0], [0.12, 0.86, 0.12, 0], [0.3, 0.55, 0.12, 0], [0.08, 0.1, 0.1, 0], [0.58, 0.5, 0.11, 0]];
+
+        // --------------------------------------------------------------- clock
+        // The time hangs in the sky in the same cells as everything else: Instrument Serif for
+        // the hour, Tiny5 for the date. It is part of the backdrop, so leaves pass in front.
+        const faces = [new FontFace('Instrument Serif', 'url(/InstrumentSerif.woff2)'), new FontFace('Tiny5', 'url(/Tiny5.woff2)')];
+        let inked = false, written = '', ink = [], shadow = [];
+        Promise.all(faces.map(f => f.load())).then(() => { faces.forEach(f => document.fonts.add(f)); inked = true; }, () => {});
+        let twelve = /12/.test(Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle || '');
+        try { twelve = JSON.parse(localStorage.getItem('tree-swing-12h')) ?? twelve; } catch {}
+        const slate = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+
+        function stamp(text, font, cx, y, spacing, tag) {
+            slate.canvas.width = 200; slate.canvas.height = 80;
+            slate.font = font; slate.textBaseline = 'top'; slate.fillStyle = '#fff';
+            const chars = [...text], wide = chars.map(c => round(slate.measureText(c).width) + spacing), all = wide.reduce((a, b) => a + b, -spacing);
+            let x = 0;
+            chars.forEach((c, i) => {
+                slate.clearRect(0, 0, 200, 80); slate.fillText(c, 2, 4);
+                const d = slate.getImageData(0, 0, 60, 80).data;
+                const rows = [];
+                for (let v = 0; v < 80; v++) {
+                    const row = [];
+                    for (let u = 0; u < 60; u++) if (d[(v * 60 + u) * 4 + 3] > 120) row.push(u);
+                    if (row.length) rows.push([v, row]);
+                }
+                const put = (u, v) => ink.push([round(cx - all / 2) + x + u - 2, y + v - 4, c === ':' ? 'colon' : tag]);
+                if (c === ':' && rows.length) {
+                    // the font's two dots land on the grid differently, so draw a matching pair
+                    const left = min(...rows.map(q => q[1][0])), size = max(...rows.map(q => q[1].at(-1))) - left + 1;
+                    for (const top of [rows[0][0], rows.at(-1)[0] - size + 1]) for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
+                        if (hypot(u - (size - 1) / 2, v - (size - 1) / 2) <= size / 2) put(left + u, top + v);
+                    }
+                } else {
+                    // round digits overshoot the line by a stray cell or two: trim those
+                    if (tag === 'time') {
+                        if (rows[0][1].length < 3 && rows[1][1].length > 3) rows.shift();
+                        if (rows.at(-1)[1].length < 3 && rows.at(-2)[1].length > 3) rows.pop();
+                    }
+                    for (const [v, row] of rows) for (const u of row) put(u, v);
+                }
+                x += wide[i];
+            });
+        }
+
+        // The clock's reflection is read from this stencil rather than smeared with the sky, so the
+        // digits stay legible; it is squashed a little, to fit all of it into the water.
+        let stencil = null, paleInk = [255, 253, 240];
+        const ticking = () => lapse || calm.matches || Date.now() % 1000 < 500;
+        function writeClock() {
+            if (!inked) return;
+            const hour = hourNow(), hh = floor(hour), mm = floor((hour - hh) * 60 + 1e-6), d = moment();
+            const time = (twelve ? hh % 12 || 12 : String(hh).padStart(2, '0')) + ':' + String(mm).padStart(2, '0');
+            const day = set.season !== null || lapse ? NAMES[round(season) % 4] : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+            const half = twelve ? (hh < 12 ? 'AM' : 'PM') : '', under = day.toUpperCase();
+            if (time + half + under !== written) {
+                written = time + half + under;
+                ink = [];
+                stamp(time, clockAt.size + 'px "Instrument Serif"', clockAt.x - (half ? 6 : 0), clockAt.y - round(clockAt.size * 0.14), 0, 'time');
+                const foot = max(...ink.map(c => c[1]));
+                if (half) stamp(half, '8px Tiny5', max(...ink.map(c => c[0])) + 10, foot - 6, 1, 'date');
+                clockAt.foot = foot + 11;
+                stamp(under, '8px Tiny5', clockAt.x, foot + 3, 1, 'date');
+                const spill = max(0, max(...ink.map(c => c[0])) - (W - 6));
+                for (const c of ink) c[0] -= spill;
+                // a soft dark bed, so pale digits still read against a noon sky
+                const bed = new Map();
+                for (const [x, y] of ink) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
+                    const k = (y + v) * 4096 + x + u, a = 1 - hypot(u, v) / 4.3;
+                    if (a > (bed.get(k) || 0)) bed.set(k, a);
+                }
+                shadow = [...bed].map(([k, a]) => [k & 4095, k >> 12, a]).filter(c => c[0] < W && c[1] >= 0);
+                stencil = new Uint8Array(W * H); clockBed = new Float32Array(W * H);
+                for (const [x, y, a] of shadow) if (x >= 0) clockBed[y * W + x] = min(1, a * 1.4);
+                for (const [x, y, tag] of ink) if (x >= 0 && x < W && y >= 0 && y < H) stencil[y * W + x] = tag === 'colon' ? 1 : 2;
+                const spoken = document.getElementById('spoken');
+                if (!lapse) spoken.textContent = [time, half, day].join(' ');
+            }
+            const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), pale = lerp3([255, 226, 160], [255, 253, 240], air.day);
+            // no dithering on the clock or the dark edge hugging it; leaves in front still get theirs
+            const keep = (x, y) => { if (x >= 0 && x < W && y >= 0 && y < H) solid[y * W + x] = 1; };
+            for (const [x, y, a] of shadow) {
+                shine(x, y, bed, a * (0.32 + 0.4 * air.day));
+                if (a > 0.5) keep(x, y);
+            }
+            // the resting colon is one flat colour, not a see-through one, so both dots always match
+            paleInk = pale;
+            const lit = ticking(), rest = lerp3(bed, pale, 0.34 + 0.2 * air.day);
+            for (const [x, y, tag] of ink) {
+                shine(x, y, tag === 'colon' && !lit ? rest : pale, tag === 'date' ? 0.86 : 1);
+                keep(x, y);
+            }
+        }
+
+        // The lake. Waves are long flat noise, squeezed towards the far shore by perspective.
+        // Each cell mirrors the rows above the horizon through its wave's slope, blurred more
+        // the nearer it is, so the hills smear into streaks instead of standing on their heads.
+        function lake(ice) {
+            const tint = blend(YEAR.water).map((v, n) => v * L[n]), sun = key.c, low = skyLow;
+            const tick = floor(T * 7), span = S * 0.32, lit2 = ticking();
+            const bursts = shells.filter(q => q.burst).map(q => ({ x: q.x, c: q.pair[1][3], glow: 0.8 * exp(-(q.t - q.rise) * 1.3) * (1 - air.day * 0.7) })).filter(q => q.glow > 0.04);
+            const squash = clamp((horizon - clockAt.y) / max(1, (bank[clamp(round(clockAt.x), 0, W - 1)] - horizon) * 0.86), 1.15, 1.95), foot = clockAt.foot || 0;
+            for (let y = horizon; y < H; y++) {
+                const d = y - horizon, deep = min(1.2, d / span), near = 0.22 + deep;
+                const row = 26 * Math.log(1 + deep * 5), body = 1 - 0.3 * smooth(deep * 1.1);
+                const mirror = mix(0.82, 0.24, smooth(deep * 1.5)), mist = exp(-d / 1.3) * 0.35;
+                const track = S * (0.05 + deep * 0.16), blur = 1 + round(deep * 5);
+                for (let x = 0; x < W; x++) {
+                    if (y >= bank[x]) continue;
+                    const i = y * W + x, o = i * 4, u = (x - W / 2) / near;
+                    const frozen = ice > 0 ? clamp((ice * 1.5 - soft[i] * 0.9 - deep * 0.25) * 4) : 0;
+                    let r = 0, g = 0, b = 0;
+                    if (frozen < 1) {
+                        const swell = noise(u * 0.035 + T * 0.22, row * 0.55 - T * 0.5), chop = noise(u * 0.1 - T * 0.5, row * 1.25 + T * 0.35);
+                        let wave = swell * 0.55 + chop * 0.45 - 0.5, lit = air.rain > 0.02 && hash(x >> 1, y * 57 + tick) < air.rain * 0.05 ? 0.3 : 0;
+                        wave *= 0.75 + air.breeze * 0.25;
+                        for (const q of rings) {
+                            const e = hypot(x - q.x, (y - q.y) * 2.6) - q.r;
+                            if (abs(e) < 2.4) { const k = (1 - abs(e) / 2.4) * q.life; wave += k * 0.3; lit += k * 0.45; }
+                        }
+                        const sx = clamp(round(x + wave * (2 + deep * 10)), 0, W - 1), mid = horizon - 1 - d * 1.15 - wave * (4 + deep * 34);
+                        for (let n = -1; n <= 1; n++) {
+                            const m = (clamp(round(mid + n * blur), 0, horizon - 1) * W + sx) * 4;
+                            r += px[m]; g += px[m + 1]; b += px[m + 2];
+                        }
+                        // troughs show the dark water, crests catch the low sky
+                        const shade = body * (1 + wave * 1.1), crest = smooth((wave - 0.1) * 6) * 0.3;
+                        r = mix(mix(tint[0] * shade, r / 3 * (0.72 + 0.28 * body), mirror), low[0], crest + mist);
+                        g = mix(mix(tint[1] * shade, g / 3 * (0.78 + 0.22 * body), mirror), low[1], crest + mist);
+                        b = mix(mix(tint[2] * shade, b / 3 * (0.84 + 0.16 * body), mirror), low[2], crest + mist);
+                        if (stencil && ice < 0.5) {
+                            const cx = round(x + wave * (1.5 + deep * 5)), cy = horizon - 1 - d * squash - wave * (1.3 + deep * 7);
+                            if (cy < foot + 2 && cx >= 0 && cx < W) {
+                                let q = 0;
+                                for (const v of [0, squash / 2]) { const m = round(cy + v); if (m >= 0 && m < horizon) q = max(q, stencil[m * W + cx]); }
+                                if (q && (q === 2 || lit2)) {
+                                    const a = (0.62 - 0.22 * deep) * (1 - crest) * (1 - ice);
+                                    r = mix(r, paleInk[0], a); g = mix(g, paleInk[1], a); b = mix(b, paleInk[2], a);
+                                    solid[i] = 1;
+                                }
+                            }
+                        }
+                        if (air.day < 0.6 && d < S * 0.16) { // the house's windows, strung out on the water
+                            const o2 = (x + wave * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4), a = exp(-o2 * o2 - d / (S * 0.06)) * (1 - air.day) * smooth((wave + 0.12) * 6) * 0.75;
+                            if (a > 0.02) { r = mix(r, 255, a); g = mix(g, 184, a); b = mix(b, 92, a); }
+                        }
+                        for (const q of bursts) { // a shell overhead leaves a broken streak of its colour
+                            const o3 = (x + wave * 6 - q.x) / (track * 1.5);
+                            if (o3 > 2 || o3 < -2 || wave < -0.1) continue;
+                            const a = q.glow * exp(-o3 * o3) * smooth((wave + 0.1) * 5) * (1 - 0.5 * smooth(deep));
+                            if (a > 0.02) { r = mix(r, q.c[0], a); g = mix(g, q.c[1], a); b = mix(b, q.c[2], a); }
+                        }
+                        // glints ride the crests: packed under the sun, rare elsewhere, in short dashes
+                        const off = (x - key.x) / track, path = exp(-off * off) * smooth(deep * 9) * key.amp;
+                        const spark = hash((x + (y & 1)) >> 1, y * 131 + tick);
+                        if (wave > 0.2 - path * 0.3 && spark < path * 0.62 + 0.012 * air.day) lit += 0.55 + 0.45 * path;
+                        lit = min(1, lit + path * 0.24);
+                        r = mix(r, sun[0], lit); g = mix(g, sun[1], lit); b = mix(b, sun[2], lit);
+                    }
+                    if (frozen > 0) {
+                        const crack = abs(soft[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = soft[i] > 0.6 ? 0.5 : 0.12;
+                        const f = frozen < 1 ? frozen * 0.9 : 1;
+let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L[1], ib = mix(164, 250, dust + crack) * L[2];
+                        // Ice is a duller mirror than water and a still one: reflections are smeared
+                        // downwards and bent by the same frozen lumps every time, and blown snow hides them
+                        const bend = soft[i] - 0.5, gloss = (soft[i] > 0.6 ? 0.3 : 1) * (1 - crack);
+                        const over = (r1, g1, b1, a) => { ir = mix(ir, r1, a); ig = mix(ig, g1, a); ib = mix(ib, b1, a); };
+                        const mx = clamp(round(x + bend * 6), 0, W - 1), my = horizon - 1 - d * 1.15;
+                        let mr = 0, mg = 0, mb = 0;
+                        for (let n = -1; n <= 1; n++) { const m = (clamp(round(my + n * blur * 1.6), 0, horizon - 1) * W + mx) * 4; mr += px[m]; mg += px[m + 1]; mb += px[m + 2]; }
+                        over(mr / 3, mg / 3, mb / 3, 0.26 * gloss * (1 - 0.5 * smooth(deep)));
+                        const off = (x + bend * 8 - key.x) / (track * 1.25), sheen = exp(-off * off) * smooth(deep * 9) * key.amp * gloss;
+// frost specks catch it, always the same ones: glints that came and went would read as water
+                        const speck = hash(x, y * 131 + 7) < 0.13 ? 0.3 + 0.05 * sin(T * 0.4 + hash(y, x) * 6.3) : 0;
+                        over(sun[0], sun[1], sun[2], sheen * (0.38 + speck));
+                        if (air.day < 0.6 && d < S * 0.2) {
+                            const o2 = (x + bend * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4);
+                            over(255, 184, 92, exp(-o2 * o2 - d / (S * 0.08)) * (1 - air.day) * gloss * 0.7);
+                        }
+                        for (const q of bursts) {
+                            const o3 = (x + bend * 14 - q.x) / (track * 1.3);
+                            if (o3 < 2 && o3 > -2) over(q.c[0], q.c[1], q.c[2], min(0.42, q.glow * 0.6) * exp(-o3 * o3) * gloss * (0.55 + 0.9 * abs(bend + 0.1)) * (1 - 0.65 * smooth(deep)));
+                        }
+                        if (stencil && ice >= 0.5) {
+                            const cx = round(x + bend * 2), cy = horizon - 1 - d * squash;
+                            if (cy < foot + 2 && cx >= 0 && cx < W) {
+                                let q = 0;
+                                for (const v of [-1.5, 0, 1.5]) { const m = round(cy + v); if (m >= 0 && m < horizon) { const k = stencil[m * W + cx]; if (k === 2 || (k && lit2)) q += v ? 0.25 : 0.5; } }
+                                if (q) {
+                                    over(paleInk[0], paleInk[1], paleInk[2], q * (0.55 - 0.15 * deep) * mix(0.6, 1, gloss));
+                                    if (q > 0.45) solid[i] = 1;
+                                }
+                            }
+                        }
+                        r = mix(r, ir, f); g = mix(g, ig, f); b = mix(b, ib, f);
+                    }
+                    px[o] = r; px[o + 1] = g; px[o + 2] = b;
+                }
+            }
+        }
+
+        // Shadows are cast, not painted: every leaf, branch and rope is projected onto the grass
+        // from wherever the sun or moon stands. Light comes from across the lake, so shadows fall
+        // towards us, slide away from the light and stretch as it sinks.
+        let brushed; // when each cell of branch last had its snow knocked off
+        const regathered = i => clamp((T - brushed[i]) / 50); // and how much has come back since
+        let leafX, leafY, leafShade, leafPhase, leafKeep, leafKind, leafBig, leafDeep, shaking;
+        let shadeMap, limbs, fall = { x: 0, y: 0.2, foot: 0 };
+        let turn = 0; // the shadows and the beams are each worked out on alternate frames
+        function cast(leafy) {
+            if (++turn % 2 && fall.foot) return;
+            const high = Math.sqrt(clamp((horizon - key.y) / (S * 0.46))), room = clamp((H - groundY) / (S * 0.19), 1, 1.7);
+            const x = clamp((W / 2 - S * 0.3 - key.x) / S * mix(1, 0.5, high), -0.75, 0.75);
+            fall = { x, y: mix(0.19, 0.145, high) * room, foot: groundY + S * 0.03 };
+            const from = max(0, groundY - Math.ceil(S * 0.07)), stir = 0.5 + abs(wind), push = wind * 1.4;
+            shadeMap.fill(0);
+            const drop = (sx, sy, rows, d) => {
+                const h = fall.foot - sy, X = sx + h * fall.x, y = round(fall.foot + h * fall.y + rows), l = floor(X), f = X - l;
+                if (y < from || y >= H || l < 0 || l >= W - 1) return;
+                const n = y * W + l;
+                shadeMap[n] += d * (1 - f); shadeMap[n + 1] += d * f;
+                if (rows && y + 1 < H && l < W - 2) { // a leaf is two cells wide, and spreads onto the next row
+                    shadeMap[n + 1] += d * (1 - f); shadeMap[n + 2] += d * f;
+                    shadeMap[n + W] += d * 0.7; shadeMap[n + W + 1] += d * 1.1; shadeMap[n + W + 2] += d * 0.4;
+                }
+            };
+            // a full crown has leaves to spare, so every other one stands for two
+            const each = leafy > 0.35 ? 2 : 1;
+            for (let m = 0; m < leafX.length; m += each) if (leafKeep[m] <= leafy)
+                drop(leafX[m] + wave(T * 1.3 + leafPhase[m] * 0.35 + leafX[m] * 0.05) * stir + push, leafY[m], leafDeep[m] || 0.1, each);
+            for (let n = 0; n < limbs.length; n += 2) drop(limbs[n], limbs[n + 1], 0, 1.1 + 1.7 * (1 - leafy)); // bare branches have to carry the shadow alone
+            // soften: the sun is a disc, so no edge is perfectly sharp
+            for (let y = from; y < H; y++) for (let x = 1, was = shadeMap[y * W]; x < W - 1; x++) {
+                const n = y * W + x, here = shadeMap[n];
+                shadeMap[n] = (was + here * 2 + shadeMap[n + 1]) / 4; was = here;
+            }
+            // a full crown throws one soft pool, so run the gaps between its leaves together
+            if (leafy > 0.35) for (const [step, reach] of [[1, 5], [W, 2], [1, 3], [W, 2]]) pool(from, step, reach);
+            // then let a few crisp flecks of sun through. Each belongs to one leaf's place in the crown,
+            // so they slide with the light and sway with the branch like everything else
+            if (leafy > 0.35) for (let k = 0; k < 30; k++) {
+                const m = floor(hash(k, 811) * leaves.length), q = leaves[m], h = fall.foot - q.y, sway = wave(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * stir + push;
+                const cx = q.x + sway + h * fall.x, cy = fall.foot + h * fall.y + leafDeep[m], rx = S * (0.007 + 0.017 * hash(k, 812)), ry = max(0.7, rx * 0.38);
+                for (let y = max(from, Math.ceil(cy - ry)); y <= min(H - 1, cy + ry); y++) for (let x = max(0, Math.ceil(cx - rx)); x <= min(W - 1, cx + rx); x++) {
+                    const u = (x - cx) / rx, v = (y - cy) / ry;
+                    if (u * u + v * v < 0.75 + 0.5 * hash(x - round(cx) + k * 31, y - round(cy))) shadeMap[y * W + x] = min(shadeMap[y * W + x], 0.75);
+                }
+            }
+        }
+        const line = new Float32Array(2048);
+        function pool(from, step, reach) {
+            const across = step === 1, rows = H - from, long = across ? W : rows, wide = reach * 2 + 1;
+            for (let k = 0; k < (across ? rows : W); k++) {
+                const start = across ? (from + k) * W : from * W + k, at = i => line[i < 0 ? 0 : i >= long ? long - 1 : i];
+                for (let i = 0; i < long; i++) line[i] = shadeMap[start + i * step];
+                let sum = 0;
+                for (let i = -reach; i <= reach; i++) sum += at(i);
+                for (let i = 0; i < long; i++) { shadeMap[start + i * step] = sum / wide; sum += at(i + reach + 1) - at(i - reach); }
+            }
+        }
+        const THICK = 2.1;
+        function ground(snow, litter, bloomAmt, leafy) {
+            const sunlit = 0.3 + 0.7 * key.amp;
+            cast(leafy);
+            // winter's ramp is snow, so how much of it shows is a matter of how much is lying
+            const green = sA === 3 ? GRASS[3] : GRASS[sA], next = sA === 3 ? GRASS[sT < 0.5 ? 2 : 0] : GRASS[sB];
+            const flowers = [[255, 240, 244], [255, 214, 92], [240, 140, 190]];
+            for (let x = 0; x < W; x++) {
+              // dappled light: holes in the canopy's shadow, thinning as the leaves go
+              const under = exp(-Math.pow((x - W / 2 + S * 0.16) / (S * 0.5), 2)) * leafy;
+              const strewn = litter * (0.05 + 0.3 * under + 0.3 * exp(-Math.pow((x - W / 2 + S * 0.2) / (S * 0.35), 2)));
+              for (let y = bank[x]; y < H; y++) {
+                const i = y * W + x, o = i * 4, d = y - bank[x];
+                const dark = smooth((shadeMap[i] - 0.5) / THICK) * sunlit;
+                let v = 0.62 + (soft[i] - 0.5) * 0.5 + (grain[i] - 0.5) * 0.26 * (1 - dark * 0.5) + 0.12 * (1 - dark) * under * key.amp - dark * 0.36 - air.rain * 0.06 - d / S * 0.5 + (d < 2 ? 0.2 * (1 - dark * 0.7) : 0);
+                const k = round(clamp(v) * (SHADES - 1)), t = sB === 3 ? clamp((snow * 1.5 - soft[i] * 0.9) * 3) : sA === 3 ? clamp(1 - (snow * 1.5 - soft[i] * 0.9) * 3) : clamp(sT * 2.2 - soft[i] * 1.2);
+                const c = green[k], e = next[k];
+                const w = lampGlow[i] * lamp;
+                const dim = 1 - dark * 0.2; // the ramp alone can't get dark enough
+                px[o] = mix(c[0], e[0], t) * (L[0] * dim + w); px[o + 1] = mix(c[1], e[1], t) * (L[1] * dim + w * 0.7); px[o + 2] = mix(c[2], e[2], t) * (L[2] * dim + w * 0.32);
+                const h = hash(x, y + 991);
+                if (h < bloomAmt * 0.035) put(x, y, flowers[floor(h * 9999) % 3].map(v => v * (1 - dark * 0.45)));
+                else if (h < strewn && snow < grain[i]) put(x, y, LEAF[floor(h * 9999) % 3][2][8 + floor(grain[i] * 12)].map(v => v * (1 - dark * 0.5)));
+              }
+            }
+        }
+
+        function trunk(snow) {
+            const bark = blend(YEAR.bark);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const i = y * W + x, w = wood[i];
+                if (!w) continue;
+                const o = i * 4, k = 0.3 + w * 1.35;
+                const lampward = lampGlow[i] * lamp;
+                px[o] = bark[0] * k * (L[0] + lampward); px[o + 1] = bark[1] * k * (L[1] + lampward * 0.7); px[o + 2] = bark[2] * k * (L[2] + lampward * 0.32);
+                if (snow > 0 && (y === 0 || !wood[i - W]) && (wood[i - 1] || wood[i + 1]) && grain[i] < snow * (wood[i + W] ? 1.1 : 0.22) * regathered(i)) { // twigs one cell thick keep some bark showing
+                    put(x, y, SNOW);
+                    if (grain[i] < snow * 0.6 * regathered(i)) put(x, y - 1, WHITE);
+                }
+            }
+        }
+
+        // Tens of thousands of leaves a frame, so sines come from a table and each leaf's colour
+        // from a palette mixed once per frame, in a few stages of turning.
+        const WAVE = Float32Array.from({ length: 1024 }, (_, i) => sin(i / 1024 * PI * 2));
+        const wave = a => WAVE[(a * 162.97466 | 0) & 1023];
+        const STAGES = 6, tints = new Float32Array(3 * (STAGES + 1) * SHADES * 3);
+        function foliage(amount) {
+            for (let kind = 0, n = 0; kind < 3; kind++) for (let g = 0; g <= STAGES; g++) for (let k = 0; k < SHADES; k++) {
+                const a = LEAF[kind][sA][k], b = LEAF[kind][sB][k];
+                for (let c = 0; c < 3; c++) tints[n++] = mix(a[c], b[c], g / STAGES);
+            }
+            for (let i = 0; i < cover.length; i++) cover[i] = wood[i] ? 1 : 0;
+            leafed.fill(0);
+            const stir = 0.5 + abs(wind), push = wind * 1.4, l0 = L[0], l1 = L[1], l2 = L[2];
+            // nearest leaves first, and each cell only once: what a nearer leaf hides is never drawn
+            const dab = (x, y, r, g, b, a) => {
+                if (x < 0 || y < 0 || x >= W || y >= H) return;
+                const n = y * W + x;
+                if (leafed[n]) return;
+                leafed[n] = 1;
+                const i = n * 4, w = lampGlow[n] * lamp;
+                solid[n] = 0; cover[n] = 1;
+                px[i] += (r * (l0 + w) - px[i]) * a; px[i + 1] += (g * (l1 + w * 0.7) - px[i + 1]) * a; px[i + 2] += (b * (l2 + w * 0.32) - px[i + 2]) * a;
+            };
+            for (let m = leafX.length - 1; m >= 0; m--) {
+                if (leafKeep[m] > amount) continue;
+                const phase = leafPhase[m], big = leafBig[m];
+                let sway = wave(T * 1.3 + phase * 0.35 + leafX[m] * 0.05) * stir + push;
+                if (shaking[m] > 0) { sway += wave(T * 12 + phase) * shaking[m]; shaking[m] = max(0, shaking[m] - 0.02); }
+                const x = round(leafX[m] + sway), y = round(leafY[m] + wave(T * 1.1 + phase) * 0.4), at = y * W + x;
+                if (y >= 0 && y < H - 1 && x >= 0 && x < W - 1 && leafed[at] && leafed[at + 1] && (!big || leafed[at + W])) continue;
+                const k = round(clamp(leafShade[m] + wave(T * 1.8 + phase) * 0.05) * (SHADES - 1));
+                // each leaf turns at its own moment; nothing regrows in winter's grey or turns grey before it drops
+                const g = sB === 3 ? 0 : sA === 3 ? STAGES : round(clamp(sT * 2 - phase / 6) * STAGES);
+                const n = ((leafKind[m] * (STAGES + 1) + g) * SHADES + k) * 3, r = tints[n], gr = tints[n + 1], b = tints[n + 2];
+                dab(x, y, r, gr, b, 1); dab(x + 1, y, r, gr, b, 1);
+                if (big) dab(x, y + 1, r, gr, b, 0.8);
+            }
+        }
+
+        // Light through the tree. The leaves mark the cells they cover as they are drawn. From the
+        // sun we then walk outwards along every bearing, adding up how much leaf the light has met.
+        // Bearings that met less than their neighbours, because they found the gaps, become beams;
+        // the rest stay in shade. So the beams move as the branches sway and the sun travels.
+        // Sky showing between leaves close to the sun also flares and bleeds over the leaves.
+        let cover, leafed, open, flare, spill, bearing, away, seenFrom = [-1e9, 0];
+        const BEAMS = 640, STRIDE = 2;
+        let paces = 0, beams, met, sums = new Float32Array(BEAMS * 2 + 1);
+        function rays(strength) {
+            strength *= key.amp * mix(0.36, 1, air.day); // moonbeams are much the fainter
+            if (strength <= 0.012) { beams.fill(0); flare.fill(0); return; }
+            if (hypot(key.x - seenFrom[0], key.y - seenFrom[1]) > 0.3) {
+                seenFrom = [key.x, key.y];
+                for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                    const n = y * W + x;
+                    bearing[n] = (atan2(y - key.y, x - key.x) / (PI * 2) + 1) % 1 * BEAMS; away[n] = hypot(x - key.x, y - key.y);
+                }
+            }
+            if (turn % 2) trace();
+            glare();
+            light(strength);
+        }
+        function trace() {
+            met.fill(0);
+            const wide = round(BEAMS * 0.03);
+            for (let a = 0; a < BEAMS; a++) dirs[a * 2] = cos(a / BEAMS * PI * 2) * STRIDE, dirs[a * 2 + 1] = sin(a / BEAMS * PI * 2) * STRIDE;
+            for (let k = 1; k < paces; k++) {
+                const now = k * BEAMS;
+                for (let a = 0; a < BEAMS; a++) {
+                    const x = round(key.x + dirs[a * 2] * k), y = round(key.y + dirs[a * 2 + 1] * k);
+                    met[a] += x >= 0 && y >= 0 && x < W && y < H ? cover[y * W + x] : 0;
+                }
+                // compare each bearing with the average of those around it
+                sums[0] = 0;
+                for (let a = 0; a < BEAMS + wide * 2; a++) sums[a + 1] = sums[a] + met[(a - wide + BEAMS) % BEAMS];
+                for (let a = 0; a < BEAMS; a++) {
+                    const mean = (sums[a + wide * 2 + 1] - sums[a]) / (wide * 2 + 1);
+                    const mine = (met[a] * 2 + met[(a + 1) % BEAMS] + met[(a + BEAMS - 1) % BEAMS]) / 4;
+                    const luck = mean > 0.4 ? (mean - mine) / Math.sqrt(1 + mean * 1.2) : 0;
+                    const to = smooth(luck * 0.95 - 0.12) * exp(-k * STRIDE / (S * 0.85)) * smooth(mean * 0.25);
+                    beams[now + a] += (to - beams[now + a]) * 0.36; // leaves flicker; light swells
+                }
+            }
+        }
+        // the glare, on a half-size map of open sky
+        function glare() {
+            if (turn % 2) return;
+            const w = (W + 1) >> 1, h = (H + 1) >> 1, near = S * 0.15, line = horizon / 2, kx = key.x / 2, ky = key.y / 2;
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const a = y * 2 * W + x * 2, b = x * 2 + 1 < W ? 1 : 0, c = y * 2 + 1 < H ? W : 0;
+                open[y * w + x] = 1 - (cover[a] + cover[a + b] + cover[a + c] + cover[a + b + c]) / 4;
+            }
+            for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                const n = y * w + x, far = hypot(kx - x, ky - y) * 2;
+                let g = 0;
+                if (y < line && far < near * 4 && open[n] > 0) {
+                    const l = x > 2 ? open[n - 3] : 1, r = x < w - 3 ? open[n + 3] : 1, u = y > 2 ? open[n - 3 * w] : 1, d = y < h - 3 ? open[n + 3 * w] : 1;
+                    g = open[n] * clamp((3.4 - l - r - u - d) * 0.6) * exp(-far / near);
+                }
+                spill[n] = g;
+            }
+            const R = max(1, round(S / 90)), box = 1 / (2 * R + 1);
+            for (let pass = 0; pass < 2; pass++) {
+                for (let y = 0; y < h; y++) { let sum = 0; for (let x = -R; x < w; x++) { if (x + R < w) sum += spill[y * w + x + R]; if (x > R) sum -= spill[y * w + x - R - 1]; if (x >= 0) open[y * w + x] = sum * box; } }
+                for (let x = 0; x < w; x++) { let sum = 0; for (let y = -R; y < h; y++) { if (y + R < h) sum += open[(y + R) * w + x]; if (y > R) sum -= open[(y - R - 1) * w + x]; if (y >= 0) spill[y * w + x] = sum * box; } }
+            }
+            for (let n = 0; n < w * h; n++) flare[n] += (spill[n] - flare[n]) * 0.45;
+        }
+        function light(strength) {
+            const w = (W + 1) >> 1;
+            const c = lerp3(key.c, blend(YEAR.ray), air.day * 0.5), hot = lerp3(key.c, [255, 246, 214], 0.45 * air.day);
+            const fade = Float32Array.from({ length: paces }, (_, p) => strength * SHAFT * smooth((paces - p) / paces * 3)), behind = Float32Array.from({ length: Math.ceil(S * 0.6) + 1 }, (_, d) => 1 + 1.1 * strength * exp(-d / (S * 0.17)));
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const n = y * W + x, i = n * 4;
+                if (cover[n] && away[n] < S * 0.6) { // leaves in front of the sun glow from behind
+                    const lit = behind[away[n] | 0];
+                    px[i] *= lit; px[i + 1] *= lit;
+                }
+                if (solid[n] === 1) continue; // 2 is crisp but far off, so beams cross in front
+                const p = away[n] / STRIDE | 0;
+                let k = 0;
+                if (p < paces - 1) { const a = bearing[n] | 0, f = bearing[n] - a, o = p * BEAMS; k = mix(beams[o + a % BEAMS], beams[o + (a + 1) % BEAMS], f) * fade[p] * (cover[n] ? 0.5 : y >= bank[x] ? 0.35 : 1); }
+                const g = flare[(y >> 1) * w + (x >> 1)] * strength * FLARE;
+                if (k + g < 0.004) continue;
+                // screened on, so light brightens without flattening what it crosses
+                px[i] += (255 - px[i]) * min(1, (c[0] * k + hot[0] * g) / 255);
+                px[i + 1] += (255 - px[i + 1]) * min(1, (c[1] * k + hot[1] * g) / 255);
+                px[i + 2] += (255 - px[i + 2]) * min(1, (c[2] * k + hot[2] * g) / 255);
+            }
+        }
+        const SHAFT = 2.7, FLARE = 7, dirs = new Float32Array(BEAMS * 2);
+
+        function haze() {
+            if (air.mist < 0.02) return;
+            const c = lerp3(skyLow, [235, 240, 246].map((v, n) => v * L[n]), 0.4), deep = S * 0.13;
+            for (let y = max(0, floor(horizon - deep)); y < min(H, horizon + deep * 1.6); y++) for (let x = 0; x < W; x++) {
+                const k = air.mist * exp(-Math.pow((y - horizon - deep * 0.2) / (deep * 0.7), 2)) * smooth((noise(x / 26 + T * 0.09, y / 5) - 0.2) * 1.6) * 0.8, i = (y * W + x) * 4;
+                px[i] += (c[0] - px[i]) * k; px[i + 1] += (c[1] - px[i + 1]) * k; px[i + 2] += (c[2] - px[i + 2]) * k;
+            }
+        }
+
+        // Rain needs no memory: every drop is a function of the time.
+        function downpour() {
+            const n = round(air.rain * W * H * 0.014), slant = wind * 0.55, c = lerp3([120, 146, 190], [214, 228, 244], air.day), tail = 3 + round(air.rain * 2);
+            for (let i = 0; i < n; i++) {
+                const v = 95 + 60 * hash(i, 1), fall = hash(i, 2) * (H + 10) + T * v, lap = floor(fall / (H + 10)), y = fall % (H + 10) - 5;
+                const x = hash(i, lap + 3) * W * 1.3 - W * 0.15 + slant * (y - H / 2);
+                for (let k = 0; k < tail; k++) shine(x - slant * k, y - k, c, 0.42 * (1 - k / tail));
+                if (y > H * 0.7 && hash(i, lap + 9) < 0.2) { shine(x - 1, y - 1, c, 0.4); shine(x + 1, y - 1, c, 0.4); }
+            }
+        }
+
+        // # iron, h iron catching the light, g glass, w a glint on it, f flame, F its heart.
+        // Drawn past the ditherer and without its own glow on the iron, so the frame stays dark.
+        const LANTERNS = [[
+            '...#...', '..#.#..', '..hh#..', '.h####.', 'h######', '.#wgg#.', '.#gfg#.', '.#fFf#.', '.#gfg#.', 'h######', '.#####.',
+        ], [
+            '....#....', '...#.#...', '...#.#...', '...hh#...', '..h####..', '.h######.', 'h########', '.#wgggg#.', '.#wgfgg#.', '.#gfFfg#.', '.#gfFfg#.', '.#ggfgg#.', '.#ggggg#.', 'h########', '.h######.',
+        ]];
+        function drawLantern() {
+            const { x, y, top } = lantern, art = LANTERNS[S > 150 ? 1 : 0], tall = art.length, wide = art[0].length;
+            const x0 = x - (wide >> 1), y0 = y - (tall >> 1), flame = 0.92 + 0.08 * sin(T * 9) * sin(T * 5.3);
+            const lit = c => c.map((v, n) => v * L[n]), warm = (c, to, a) => lerp3(c, to, a * lamp * flame);
+            const inks = {
+                '#': warm(lit([38, 32, 34]), [58, 34, 22], 0.8), h: warm(lit([124, 110, 98]), [158, 98, 48], 0.8),
+                g: warm(lit([156, 178, 180]), [204, 92, 26], 1), w: warm(lit([238, 246, 244]), [236, 142, 62], 1),
+                f: warm(lit([176, 182, 170]), [255, 196, 84], 1), F: warm(lit([120, 104, 88]), [255, 252, 226], 1),
+            };
+            // It hangs from the bough like a pendulum, so each row moves a little further than the one
+            // above. The base travels about a dot and a half either way, blended between dots so it glides
+            const still = calm.matches ? 0 : 1, reach = y0 + tall - 1 - top;
+            const drift = still * clamp((0.95 + 0.35 * sin(T * 0.23)) * sin(T * 1.7) + wind * 0.5, -1.6, 1.6);
+            const at = v => drift * (v - top) / reach;
+            lantern.sway = at(y);
+            for (let v = top; v < y0; v++) { const o = at(v), l = floor(o), a = o - l; put(x + l, v, [70, 56, 48], 1 - a); put(x + l + 1, v, [70, 56, 48], a); }
+            // the flame leans, stretches and ducks on its wick
+            const foot = tall - (S > 150 ? 4 : 3), size = S > 150 ? 1 : 0.62;
+            const height = size * (4 + still * (0.8 * sin(T * 7.3) + 0.5 * sin(T * 11.9 + 1) + 0.35 * sin(T * 3.1)));
+            const lean = still * size * (1.1 * sin(T * 4.7) + 0.7 * sin(T * 8.3 + 2) + wind * 0.4);
+            const ink = (u, v) => {
+                const key = (art[v] || '')[u], up = foot - v;
+                if (lamp < 0.3 || !'gwfF'.includes(key || '.')) return inks[key];
+                const glass = inks[key === 'w' ? 'w' : 'g'];
+                if (up < 0) return glass;
+                const t = up / height, body = size * 1.25 * (1 - t) * (0.8 + t) - abs(u - (wide >> 1) - lean * t * t);
+                return lerp3(lerp3(glass, inks.f, clamp(body + 0.6)), inks.F, clamp(body * 1.6));
+            };
+            for (let v = 0; v < tall; v++) for (let u = 0; u <= wide; u++) {
+                const o0 = at(y0 + v), step = floor(o0), part = o0 - step, X = x0 + step + u, Y = y0 + v, o = (Y * W + X) * 4;
+                if (X < 0 || X >= W || Y < 0 || Y >= H) continue;
+                const here = ink(u, v), left = ink(u - 1, v), under = [px[o], px[o + 1], px[o + 2]];
+                if (!here && !(left && part > 0.02)) continue;
+                shine(X, Y, lerp3(here || under, left || under, part));
+                solid[Y * W + X] = 1;
+            }
+        }
+
+        const HALF = () => S * 0.055;
+        // The swing is two real ropes, each a chain of links tied to the bough, with a plank between
+        // their ends. The bough and the trunk are solid, so the plank bounces off them, and a hard
+        // throw catches the ropes along the bough, which lifts the seat but never lets it over the top.
+        const LINKS = 14, KNOTS = LINKS + 1, GRIP = 0.72, SEAT = 0.92; // the ropes are tied a little closer than the plank is wide, which gives it some tilt
+        const cord = Object.fromEntries(['x', 'y', 'px', 'py', 'vx', 'vy', 'ux', 'uy'].map(k => [k, new Float64Array(KNOTS * 2)]));
+        const long = [0, 0], HEFT = 45; // a knot of rope weighs this many times less than an end of the plank
+        let past = [], lastKnock = -9;
+        const end = side => side * KNOTS + LINKS;
+        function hang(a) {
+            const half = HALF();
+            for (const side of [0, 1]) {
+                const sign = side * 2 - 1, ax = pivot.x + sign * half * GRIP;
+                const q = bough.reduce((m, b) => abs(b.x - ax) < abs(m.x - ax) ? b : m), ay = q.y + q.r + 0.7;
+                long[side] = hypot(half * (SEAT - GRIP), pivot.y + rope - ay);
+                for (let k = 0; k <= LINKS; k++) {
+                    const i = side * KNOTS + k, d = long[side] * k / LINKS;
+                    cord.x[i] = cord.px[i] = ax + sin(a) * d; cord.y[i] = cord.py[i] = ay + cos(a) * d;
+                    cord.vx[i] = cord.vy[i] = 0;
+                }
+            }
+            // let it settle into shape before it moves, or the plank springs open and kicks the ropes about
+            for (let i = 0; i < 80; i++) { swinging(0.0022, { x: 0, y: 0 }, null); cord.vx.fill(0); cord.vy.fill(0); }
+            past = [];
+            swing.v = 0;
+        }
+        // how far a point is inside something solid, and the way out
+        const hit = { d: 0, x: 0, y: 0 };
+        function solidAt(x, y, pad) {
+            hit.d = 0;
+            const tip = bough[bough.length - 1];
+            if (x < tip.x + tip.r + pad && y < pivot.y + S * 0.16) {
+                let near = 1e9, at = null;
+                // the bough runs one cell a step, so only the stretch around this column matters
+                const from = clamp(floor((x - bough[0].x) * 0.9), 0, bough.length - 1), span = Math.ceil(S * 0.06);
+                for (let i = max(0, from - 4); i <= min(bough.length - 1, from + span); i++) {
+                    const q = bough[i], d = (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y), e = Math.sqrt(d) - q.r;
+                    if (e < near) { near = e; at = q; }
+                }
+                if (near < pad) {
+                    const d = hypot(x - at.x, y - at.y) || 1;
+                    hit.d = pad - near; hit.x = (x - at.x) / d; hit.y = (y - at.y) / d || (d === 1 ? 1 : 0);
+                }
+            }
+            const row = floor(y);
+            if (row >= 0 && row < H && trunkEdge[row] > 0 && trunkEdge[row] + pad - x > hit.d) { hit.d = trunkEdge[row] + pad - x; hit.x = 1; hit.y = 0; }
+            return hit.d > 0;
+        }
+        function link(i, j, length, wi, wj, slack) { // slack 1: may be shorter, -1: may be longer, 0: neither
+            const { x, y } = cord, dx = x[j] - x[i], dy = y[j] - y[i], d = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+            if ((d - length) * slack < 0) return;
+            const k = (d - length) / d / (wi + wj);
+            x[i] += dx * k * wi; y[i] += dy * k * wi; x[j] -= dx * k * wj; y[j] -= dy * k * wj;
+        }
+        function swinging(h, push, aim) {
+            const { x, y, px: ox, py: oy, vx, vy, ux, uy } = cord, l = end(0), m = end(1), plank = HALF() * SEAT * 2, roof = bough[bough.length - 1].y + 3; // as high as the seat may go
+            const cx = (x[l] + x[m]) / 2, cy = (y[l] + y[m]) / 2;
+            for (let i = 0; i < KNOTS * 2; i++) {
+                if (i % KNOTS === 0) continue;
+                const seat = i === l || i === m;
+                vy[i] += 260 * h;
+                if (seat && aim) {
+                    // held: the plank follows the hand, as far as the ropes allow
+                    let ax = (aim.x - cx) * 22, ay = (aim.y - cy) * 22;
+                    const over = max(1, hypot(ax, ay) / (rope * 5)), grip = 1 - exp(-h * 45);
+                    vx[i] += (ax / over - vx[i]) * grip; vy[i] += (ay / over - vy[i]) * grip;
+                } else if (seat) { vx[i] += push.x * h; vy[i] += push.y * h; }
+                if (seat && vy[i] < 0) vy[i] *= 1 - 9 * h * smooth(1 - (y[i] - roof) / (rope * 0.25)); // and it runs out of climb before it gets there
+                const drag = 1 - (seat ? 0.05 : 0.3) * h;
+                vx[i] *= drag; vy[i] *= drag;
+                ux[i] = vx[i]; uy[i] = vy[i]; ox[i] = x[i]; oy[i] = y[i];
+                x[i] += vx[i] * h; y[i] += vy[i] * h;
+            }
+            // the plank wants to hang square to its ropes, so one that has flipped over rights itself
+            const tx = (x[m] - x[l]) / plank, ty = (y[m] - y[l]) / plank, low = cy > pivot.y + rope * 0.3;
+            const off = low ? atan2(ty, tx) + clamp(atan2(cx - pivot.x, cy - pivot.y), -1, 1) * 0.3 : 0, spin = ((vy[m] - vy[l]) * tx - (vx[m] - vx[l]) * ty) / plank;
+            const turnBy = (-off * (abs(off) > 1 ? 34 : 6) - spin * (low ? 1.6 : 0.8)) * h * plank / 2 * h;
+            x[m] -= ty * turnBy; y[m] += tx * turnBy; x[l] += ty * turnBy; y[l] -= tx * turnBy;
+            let knock = null;
+            for (let pass = 0; pass < 4; pass++) {
+                for (const side of [0, 1]) {
+                    const o = side * KNOTS, piece = long[side] / LINKS;
+                    link(o, o + LINKS, long[side], 0, 1, 1);
+                    for (let k = 0; k < LINKS - 1; k++) link(o + k, o + k + 2, piece * 1.75, k ? HEFT : 0, k + 2 === LINKS ? 1 : HEFT, -1); // rope won't fold sharply
+                    for (let n = 0; n < LINKS; n++) {
+                        const k = pass % 2 ? LINKS - 1 - n : n;
+                        link(o + k, o + k + 1, piece, k ? HEFT : 0, k + 1 === LINKS ? 1 : HEFT, 0);
+                    }
+                }
+                link(l, m, plank, 1, 1, 0);
+                y[l] = max(y[l], roof); y[m] = max(y[m], roof);
+                for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = k ? 0 : 0.5; t < 0.99; t += 0.25) {
+                    const i = side * KNOTS + k, j = i + 1;
+                    if (!solidAt(mix(x[i], x[j], t), mix(y[i], y[j], t), 0.6)) continue;
+                    const wi = k ? HEFT : 0, wj = j === end(side) ? 1 : HEFT, c = hit.d / ((1 - t) * (1 - t) * wi + t * t * wj || 1e9);
+                    x[i] += hit.x * c * (1 - t) * wi; y[i] += hit.y * c * (1 - t) * wi; x[j] += hit.x * c * t * wj; y[j] += hit.y * c * t * wj;
+                }
+                for (let t = 0; t <= 1; t += 0.25) {
+                    const X = mix(x[l], x[m], t), Y = mix(y[l], y[m], t);
+                    if (!solidAt(X, Y, 1.6)) continue;
+                    const c = hit.d / ((1 - t) * (1 - t) + t * t);
+                    x[l] += hit.x * c * (1 - t); y[l] += hit.y * c * (1 - t); x[m] += hit.x * c * t; y[m] += hit.y * c * t;
+                    const speed = -(mix(ux[l], ux[m], t) * hit.x + mix(uy[l], uy[m], t) * hit.y);
+                    if (speed > 6 && (!knock || speed > knock.speed)) knock = { speed, t, nx: hit.x, ny: hit.y, x: X, y: Y };
+                }
+            }
+            for (let i = 0; i < KNOTS * 2; i++) if (i % KNOTS) { vx[i] = (x[i] - ox[i]) / h; vy[i] = (y[i] - oy[i]) / h; }
+            if (knock && !aim) {
+                // wood on wood: a little under half the speed comes back, more of it to the end that hit
+                const { t, nx, ny, speed } = knock, now = mix(vx[l], vx[m], t) * nx + mix(vy[l], vy[m], t) * ny, c = max(0, speed * 0.45 - now) / ((1 - t) * (1 - t) + t * t);
+                vx[l] += nx * c * (1 - t); vy[l] += ny * c * (1 - t); vx[m] += nx * c * t; vy[m] += ny * c * t;
+                if (speed > S * 0.2 && T - lastKnock > 0.3) { lastKnock = T; rustle(knock, 2); creak(clamp(speed / S)); }
+            }
+        }
+        function stepSwing(dt) {
+            const l = end(0), m = end(1), { x, y, vx, vy } = cord, turning = swing.v, g = 260 / rope;
+            const push = { x: wind * 0.16 * rope, y: 0 };
+            if (!swing.held) {
+                // left alone it never quite stops: whenever its arc falls short of a slowly drifting
+                // size, it gets a nudge the way it is already going. A real throw just dies back to that
+                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.225 + 0.055 * sin(T * 0.09) + 0.03 * sin(T * 0.23 + 2) + 0.06 * gust;
+                if (arc < lazy) push.x += (swing.v < 0 ? -1 : 1) * min(0.22, (lazy - arc) * 1.5) * rope;
+            }
+            if (!swing.held) {
+                // at the top of a big swing the seat goes weightless and drifts in a little, so the ropes
+                // sag, then it drops and they catch it
+                const float = smooth((abs(swing.a) - 0.85) / 0.3) * smooth(1.3 - abs(swing.v) / Math.sqrt(g) * 2.2) * 260 * (cos(swing.a) + 0.12);
+                push.x -= sin(swing.a) * float; push.y -= cos(swing.a) * float;
+            }
+            const n = Math.ceil(dt / 0.0022);
+            for (let i = 0; i < n; i++) swinging(dt / n, push, swing.held ? swing.aim : null);
+            const X = (x[l] + x[m]) / 2 - pivot.x, Y = (y[l] + y[m]) / 2 - pivot.y;
+            swing.a = atan2(X, Y);
+            swing.v = ((vx[l] + vx[m]) / 2 * cos(swing.a) - (vy[l] + vy[m]) / 2 * sin(swing.a)) / max(rope * 0.3, hypot(X, Y));
+            if (!swing.held && turning * swing.v < 0 && abs(swing.a) > 0.6) creak(abs(swing.a)); // only a proper swing strains the rope
+            past.unshift({ x: Float32Array.from(x), y: Float32Array.from(y), dt });
+            if (past.length > 8) past.pop();
+        }
+        function seat(at = cord) {
+            const { x, y } = at, l = end(0), m = end(1), d = hypot(x[m] - x[l], y[m] - y[l]) || 1;
+            return { x: (x[l] + x[m]) / 2, y: (y[l] + y[m]) / 2, c: (x[m] - x[l]) / d, s: (y[l] - y[m]) / d };
+        }
+        // Its shadow falls by the same projection as the tree's.
+        function swingShadow(snow) {
+            const p = seat(), half = HALF(), strong = (0.42 + 0.36 * key.amp) * (1 - 0.4 * snow), marks = new Map();
+            const mark = (sx, sy, a, sink = 0) => {
+                const h = fall.foot - sy, x = round(sx + h * fall.x), y = round(fall.foot + h * fall.y);
+                if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
+                const n = y * W + x;
+                if (sink) a *= 1 - sink * 0.2 * smooth((shadeMap[n] - 0.5) / THICK);
+                marks.set(n, max(marks.get(n) || 0, a));
+            };
+            for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.5) { // the seat has depth, so its shadow has some height
+                const x = p.x + u * p.c, y = p.y - u * p.s;
+                mark(x, y - v / fall.y * 0.7, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
+            }
+            const bare = level([0, 0, 0, 1]);
+            // the ropes' shadows start as faint as a thin patch of leaf shade up by the bough, where they
+            // melt into the crown's own shadow, and darken towards the seat's
+            for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.14) {
+                const i = side * KNOTS + k, down = (k + t) / LINKS;
+                // two dots wide on grass, where one would be lost in the texture
+                for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(mix(0.32, 0.4, bare), 0.92, Math.pow(down, 1.4)), 1 - down);
+            }
+            for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + lantern.sway + u, lantern.y + v, 0.6);
+            for (const [n, a] of marks) {
+                const o = n * 4, k = a * strong;
+                px[o] *= 1 - k; px[o + 1] *= 1 - k * (1 - 0.12 * snow); px[o + 2] *= 1 - k * (0.85 - 0.12 * snow);
+            }
+        }
+
+        // The lantern is a second, nearer light. It hangs a little in front of the trunk and the
+        // swing, so their shadows run outwards from the spot on the grass below it and slightly back,
+        // the trunk's to the left and the swing's to the right. They only
+        // take away the lantern's share of the light, so daylight or a click on it clears them.
+        function lampShadows(snow) {
+            if (lamp < 0.02) return;
+            const still = calm.matches ? 0 : 1, half = HALF(), marks = new Map();
+            const gx = lantern.x + lantern.sway + still * 0.5 * sin(T * 4.7), gy = groundY + S * 0.045 + still * 0.3 * sin(T * 8.3), tall = gy - lantern.y;
+            const waver = 1 - still * (0.07 + 0.07 * sin(T * 7.3) * sin(T * 5.1));
+            const shade = (x, y, a) => {
+                x = round(x); y = round(y);
+                if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
+                marks.set(y * W + x, max(marks.get(y * W + x) || 0, a));
+            };
+            const cast = (x, y, depth, a) => {
+                const up = gy - y, far = tall / (tall - up);
+                // the further it swings from the flame, the less light there is for it to block
+                const close = smooth((0.54 - hypot(x - gx, y - lantern.y) / S) / 0.3);
+                if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far) * close);
+            };
+            const p = seat();
+            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
+            for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.1) {
+                const i = side * KNOTS + k, x = mix(cord.x[i], cord.x[i + 1], t), y = mix(cord.y[i], cord.y[i + 1], t);
+                // gone a third of the way up, sooner on snow: any longer and they sprawl across the bank
+                const a = 0.7 * smooth(((k + t) / LINKS - mix(0.66, 0.8, snow)) / mix(0.34, 0.2, snow)) * (1 - 0.35 * snow);
+                if (a > 0.02) { cast(x, y, -S * 0.018, a); cast(x + 0.6, y, -S * 0.018, a); }
+            }
+            const tx = W / 2 - S * 0.36, back = groundY + 1;
+            for (let x = min(W - 1, floor(tx)); x >= 0; x--) {
+                const far = (gx - x) / (gx - tx), y = mix(gy, back, far), wide = S * 0.017 * far, soft = 1 + 2.5 * (far - 1);
+                for (let v = -Math.ceil(wide + soft); v <= wide + soft; v++) shade(x, y + v, (1.5 - 0.7 * snow) * clamp((wide - abs(v)) / soft + 0.5));
+            }
+            for (const [n, a] of marks) for (let c = 0; c < 3; c++) {
+                const w = (lampGlow[n] + 0.22) * lamp * [1, 0.7, 0.32 + 0.3 * snow][c]; // taking all the warmth off snow would leave it as blue as the lake
+                px[n * 4 + c] *= 1 - min(0.8, a * waver * 0.95 * w / (L[c] + w));
+            }
+        }
+
+        // The swing is drawn at several moments of one long exposure and averaged, so it stays
+        // sharp at rest and smears along its arc as it speeds up.
+        function drawSwing(snow) {
+            swingShadow(snow);
+            lampShadows(snow);
+            const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = S > 150 ? 4 : 3, smear = new Map();
+            // how far the plank went in the last twentieth of a second, and where it was on the way
+            let span = 0, reach = 0;
+            while (reach < past.length - 1 && span < 0.05) span += past[reach++].dt;
+            const from = seat(past[reach] || cord), to = seat(), shots = clamp(Math.ceil(hypot(to.x - from.x, to.y - from.y)), 1, reach + 1);
+            for (let shot = 0; shot < shots; shot++) {
+                const at = shot ? past[round(shot / (shots - 1) * reach)] : cord;
+                const p = seat(at), dab = (x, y, c, rope) => {
+                    const k = round(y) * 4096 + round(x), q = smear.get(k);
+                    if (!q) smear.set(k, { c, n: 1, shot, rope });
+                    else { q.c = c; q.rope = rope; if (q.shot !== shot) { q.n++; q.shot = shot; } }
+                };
+                for (const o of [0, KNOTS]) {
+                    for (let v = round(pivot.y - 2); v < at.y[o]; v++) dab(at.x[o], v, dark);
+                    let run = 0; // along the rope, so its twist stays put as it bends
+                    for (let k = o; k < o + LINKS; k++) {
+                        const dx = at.x[k + 1] - at.x[k], dy = at.y[k + 1] - at.y[k], n = max(1, Math.ceil(max(abs(dx), abs(dy))));
+                        for (let i = 0; i < n; i++) dab(at.x[k] + dx * i / n, at.y[k] + dy * i / n, round(run + i) >> 1 & 1 ? twine : dark, true);
+                        run += n;
+                    }
+                }
+                // a lit top edge, the plank, a dark underside and sawn ends
+                for (let u = -half; u <= half; u += 0.5) for (let v = 0; v < thick; v++)
+                    dab(p.x + u * p.c + v * p.s, p.y - u * p.s + v * p.c, v === thick - 1 ? [54, 32, 24] : abs(u) > half - 1 ? [112, 70, 42] : v === 0 ? [240, 188, 118] : [170, 110, 62]);
+                if (swing.snow > 0.05) for (let u = -half + 1; u < half; u += 0.5) for (let v = 1; v <= 2 * swing.snow; v++)
+                    dab(p.x + u * p.c - v * p.s, p.y - u * p.s - v * p.c, WHITE);
+            }
+            const cover = q => Math.pow(q.n / shots, 0.7);
+            const tucked = k => { const x = k & 4095, y = k >> 12; return y >= 0 && y < pivot.y + S * 0.06 && abs(x - pivot.x) < half * 1.6 && x < W && leafed[y * W + x]; }; // behind the sprigs
+            for (const [k, q] of smear) if (q.rope && k > 0 && !tucked(k + 1)) put((k & 4095) + 1, k >> 12, [30, 26, 26], 0.45 * cover(q)); // shaded side of the ropes
+            for (const [k, q] of smear) {
+                const x = k & 4095, y = k >> 12;
+                if (k < 0 || tucked(k)) continue;
+                put(x, y, q.c, cover(q));
+                if (q.n === shots && x < W && y >= 0 && y < H) solid[y * W + x] = 1; // no dithering where it isn't blurred
+            }
+        }
+
+        // ------------------------------------------------------- falling things
+        // kind: 'leaf' (or petal) flutters down and settles, 'snow' falls, 'mote' drifts and glows.
+        function drop(kind, x, y, c, vx = 0) {
+            if (drops.length >= MAX_DROPS) return;
+            drops.push({ kind, x, y, c, vx, vy: 0, n: rnd(0, 6), age: 0, rest: 0, land: rnd(0, 1) });
+        }
+        function shed(count) {
+            if (leafiness() < 0.1) return;
+            for (let i = 0; i < count; i++) {
+                const q = leaves[floor(Math.random() * leaves.length)];
+                if (q.keep <= leafiness() + 0.25) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.6 && sB !== 3 ? sB : sA === 3 ? sB : sA][floor(clamp(q.shade + 0.15) * (SHADES - 1))]);
+            }
+        }
+        let owed = { leaf: 0, snow: 0, mote: 0 };
+        function weather(dt, snow, autumn, spring, summer) {
+            const dusky = 1 - air.day;
+            const area = W / 200;
+            owed.leaf += dt * (autumn * 11 + spring * 5) * min(1.4, S / 110) * (0.6 + abs(wind) * 1.6);
+            owed.snow += dt * air.snow * 95 * area;
+            owed.mote += dt * (summer * mix(2.4, 7, dusky) + spring * dusky * 1.5) * (1 - air.wet) * area;
+            if (owed.leaf >= 1) { shed(floor(owed.leaf)); owed.leaf %= 1; }
+            while (owed.snow >= 1) { owed.snow--; drop('snow', rnd(-W * 0.1, W * 1.1), -2, WHITE); }
+            while (owed.mote >= 1) { owed.mote--; drop('mote', rnd(0, W), rnd(horizon + S * 0.08, H), dusky > 0.5 ? [214, 255, 110] : [255, 246, 190]); }
+            for (let i = drops.length - 1; i >= 0; i--) {
+                const q = drops[i];
+                q.age += dt;
+                const col = clamp(round(q.x), 0, W - 1), edge = bank[col], floorY = edge + (H - edge) * q.land * 0.9;
+                if (q.kind === 'mote') {
+                    q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt;
+                    const a = sin(clamp(q.age / 7) * PI) * (0.55 + 0.45 * sin(T * 3 + q.n));
+                    shine(q.x, q.y, q.c, dusky > 0.5 ? smooth(a * 1.7 - 0.3) : a * 0.8);
+                    if (dusky > 0.5 && a > 0.45) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shine(q.x + u, q.y + v, q.c, a * 0.28);
+                    if (q.age > 7) drops.splice(i, 1);
+                    continue;
+                }
+                if (q.rest) {
+                    q.rest -= dt;
+                    if (q.wet) q.x += wind * dt * 3;
+                    put(q.x, q.y, q.c, clamp(q.rest));
+                    if (q.rest <= 0) drops.splice(i, 1);
+                    continue;
+                }
+                const leaf = q.kind === 'leaf', fall = leaf ? 9 : 11 + q.land * 7;
+                q.vy += (fall - q.vy) * min(1, dt * 2);
+                q.vx += (wind * (leaf ? 16 : 11) - q.vx) * min(1, dt * 1.5);
+                q.x += (q.vx + (leaf ? cos(T * 2.4 + q.n) * 7 : sin(T + q.n) * 2.5)) * dt;
+                q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt;
+                // things beyond the bank land on the water; the rest reach the grass
+                const water = q.land > 0.62 && q.y < edge, stop = q.land > 0.62 ? mix(horizon + 4, edge - 2, (q.land - 0.62) / 0.38) : floorY;
+                if (leaf) put(q.x, q.y, q.c); else shine(q.x, q.y, SNOW.map((v, n) => v * max(L[n], 0.6)), 0.5 + q.land * 0.5);
+                if (leaf && sin(T * 2.4 + q.n) > 0) put(q.x + 1, q.y, q.c);
+                if (q.y >= stop && q.y >= horizon) {
+                    if (!leaf) { drops.splice(i, 1); continue; }
+                    q.rest = rnd(3, 7); q.wet = water;
+                    if (water && snow < 0.4) { ring(q.x, q.y, 0.35); if (Math.random() < 0.3) chime(1, 0.3); }
+                } else if (q.y > H + 2 || q.x < -W * 0.3 || q.x > W * 1.3) drops.splice(i, 1);
+            }
+        }
+        function ring(x, y, life = 1) { if (rings.length < 14) rings.push({ x, y, r: 0, life }); }
+
+        // ---------------------------------------------------------------- frame
+        function step(dt) {
+            T += dt;
+            stepShells(dt);
+            gust = max(0, sin(T * 0.23) * sin(T * 0.071 + 1));
+            wind = calm.matches ? 0.05 : (0.18 * sin(T * 0.5) + gust * 0.9) * (0.5 + air.breeze * 0.5) + air.storm * (0.45 + 0.25 * sin(T * 1.9));
+            if (lapse) {
+                lapsed += dt / LAPSE_DAY;
+                season = (season + dt / LAPSE_YEAR * 4) % 4;
+            } else {
+                let gap = (set.season ?? calendarSeason(new Date())) - season;
+                gap -= round(gap / 4) * 4; // shortest way round the year
+                season = (season + clamp(gap, -dt / 4, dt / 4) + 4) % 4;
+            }
+            stepSwing(dt);
+            for (let i = rings.length - 1; i >= 0; i--) {
+                const q = rings[i];
+                q.r += dt * 13; q.life -= dt * 0.45;
+                if (q.life <= 0) rings.splice(i, 1);
+            }
+        }
+
+        function draw(dt) {
+            sA = floor(season) % 4; sB = (sA + 1) % 4; sT = smooth(season - floor(season));
+            const w = k => sA === k ? 1 - sT : sB === k ? sT : 0;
+            atmosphere(dt);
+            const winter = w(3), snow = smooth(winter * 1.6 - 0.35) * lying, leafy = leafiness();
+            backdrop(snow);
+            lake(smooth(winter * 1.4 - 0.4));
+            writeClock(); // after the lake, which mirrors it from its own stencil
+            haze();
+            ground(snow, sA === 2 || sB === 2 ? smooth(w(2) * 1.6 - 0.5 + (sA === 2 ? sT : 0)) * (1 - snow) : 0, w(0), leafy);
+            trunk(snow);
+            foliage(leafy);
+            drawSwing(snow);
+            drawLantern(); // it hangs in front of the swing
+            rays(0.36 * w(1) + 0.3 * w(2) + 0.24 * w(0) + 0.1 * winter);
+            const still = !calm.matches;
+            swing.snow = clamp(swing.snow + dt * (air.snow > 0.2 ? 0.07 : snow > 0.5 ? 0 : -0.3));
+            if (abs(swing.v) > 1.1 && swing.snow > 0.2) {
+                const p = seat();
+                for (let i = 0; i < 26 * swing.snow; i++) drop('snow', p.x + rnd(-1, 1) * HALF(), p.y - 1, WHITE, swing.v * rope * 0.3);
+                swing.snow = 0;
+            }
+            weather(still ? dt : dt * 0.25, snow, w(2) + (sA === 2 ? sT * leafy : 0), w(0), w(1));
+            if (air.rain > 0.02) downpour();
+            fringe();
+            dither();
+            sctx.putImageData(image, 0, 0);
+
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(small, 0, 0, W * cell, H * cell);
+            ctx.fillStyle = pattern;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            bctx.imageSmoothingEnabled = true;
+            bctx.drawImage(small, 0, 0, bloom.width, bloom.height);
+            ctx.imageSmoothingEnabled = true;
+            // the same blur twice, both faint so the dots stay crisp: a veil over the gaps, then added glow
+            ctx.globalAlpha = VEIL;
+            ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = GLOW + 0.08 * (1 - air.day);
+            ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
+        const VEIL = 0.05, GLOW = 0.26;
+
+        // Ordered dithering. Brightness and tint are each cut to a few steps, and a cell between
+        // two steps picks one by its place in a 4x4 Bayer grid, so light fades in woven dots.
+        // Tint uses the grid shifted, or both would flip in the same cells and read as noise.
+        const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+        const TONES = 7, TINT = 15, CURVE = new Float32Array(256), UNCURVE = [];
+        for (let i = 0; i < 256; i++) CURVE[i] = Math.pow(mix(i / 255, smooth(i / 255), 0.4), 0.72) * TONES; // finer steps in the dark
+        for (let i = 0; i <= TONES + 1; i++) UNCURVE[i] = Math.pow(i / TONES, 1 / 0.72) * 255;
+        function dither() {
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const n = y * W + x;
+                if (solid[n]) continue;
+                const i = n * 4, at = BAYER[(y & 3) << 2 | x & 3], to = BAYER[(y + 2 & 3) << 2 | x + 1 & 3];
+                const l = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+                const v = UNCURVE[floor(CURVE[l | 0] + at)], k = l > 1 ? min(1.5, v / l) : 1;
+                const cr = floor((px[i] - l) * k / TINT + to) * TINT, cb = floor((px[i + 2] - l) * k / TINT + to) * TINT;
+                px[i] = v + cr; px[i + 2] = v + cb; px[i + 1] = v - (cr * 0.299 + cb * 0.114) / 0.587;
+            }
+            solid.fill(0);
+        }
+
+        // Tall grass along the bottom edge, in front of everything.
+        function fringe() {
+            const sunlit = (0.3 + 0.7 * key.amp) * (1 - 0.6 * level([0, 0, 0, 1])); // snow stays pale in shade
+            for (const q of blades) {
+                const root = 1 - 0.55 * sunlit * smooth((shadeMap[(H - 1 - round(q.h * 0.6)) * W + q.x] - 0.5) / THICK);
+                const lean = (wind * 0.5 + sin(T * 1.6 + q.x * 0.2) * 0.12) * 0.35;
+                for (let v = 0; v < q.h; v++) {
+                    const k = floor(clamp(0.06 + v / q.h * 0.45 + q.n * 0.14) * (SHADES - 1)), c = GRASS[sA][k], e = GRASS[sB][k];
+                    put(q.x + lean * v * v / 6, H - 1 - v, [mix(c[0], e[0], sT) * root, mix(c[1], e[1], sT) * root, mix(c[2], e[2], sT) * root]);
+                }
+            }
+        }
+
+        let last = 0;
+        function frame(now) {
+            requestAnimationFrame(frame);
+            const dt = (now - last) / 1000;
+            if (dt < 0.03) return; // 30 fps is plenty for fat pixels
+            last = now;
+            const d = min(dt, 0.05);
+            for (let i = 0; i < 3; i++) step(d / 3);
+            draw(d);
+            label();
+            mixSound();
+        }
+
+        // ---------------------------------------------------------------- input
+        const at = e => ({ x: e.clientX / innerWidth * canvas.width / cell, y: e.clientY / innerHeight * canvas.height / cell });
+        const onSwing = p => {
+            const q = seat();
+            if (hypot(p.x - q.x, p.y - q.y) < max(HALF() * 1.7, 9)) return true;
+            for (let k = 4; k <= LINKS; k++) if (abs(p.y - cord.y[k]) < S * 0.03 && p.x > min(cord.x[k], cord.x[KNOTS + k]) - 4 && p.x < max(cord.x[k], cord.x[KNOTS + k]) + 4) return true;
+            return false;
+        };
+        // where the hand would put the plank: anywhere the ropes reach, short of going over the bough
+        const reachable = p => {
+            const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), k = min(1, rope / hypot(x, y));
+            return { x: pivot.x + x * k, y: pivot.y + y * k };
+        };
+        const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 9;
+        const onClock = p => abs(p.x - clockAt.x) < clockAt.size * 1.1 && p.y > 4 && p.y < clockAt.foot;
+        let mode = null, was = null, wasAt = 0;
+        const iced = () => level([0, 0, 0, 1]) > 0.6; // nothing ripples on ice
+        function rustle(p, power) {
+            let hit = 0;
+            const leafy = leafiness(), r = S * 0.07, stir = power > 1 ? 1.1 : 0.6; // cells of sway: a passing pointer only ruffles them
+            for (const [m, q] of leaves.entries()) if (abs(q.x - p.x) < r && abs(q.y - p.y) < r && hypot(q.x - p.x, q.y - p.y) < r) {
+                hit++;
+                if (q.keep <= leafy) {
+                    shaking[m] = max(shaking[m], stir * (1 - hypot(q.x - p.x, q.y - p.y) / r));
+                    if (leafy > 0.15 && Math.random() < 0.012 * power) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.5 ? sB : sA][floor(q.shade * (SHADES - 1))]);
+                }
+            }
+            // bare branches lose their snow where they are touched, and gather it again slowly
+            const snow = smooth(level([0, 0, 0, 1]) * 1.6 - 0.35) * lying, near = S * 0.05;
+            if (snow > 0.05) for (let y = max(1, Math.ceil(p.y - near)); y <= min(H - 1, p.y + near); y++) for (let x = max(1, Math.ceil(p.x - near)); x <= min(W - 2, p.x + near); x++) {
+                const i = y * W + x;
+                if (!wood[i] || wood[i - W] || hypot(x - p.x, y - p.y) > near) continue;
+                if (grain[i] < snow * regathered(i) && Math.random() < 0.7) drop('snow', x, y - 1, WHITE);
+                brushed[i] = T;
+            }
+            return hit;
+        }
+        canvas.addEventListener('pointerdown', e => {
+            const p = at(e);
+            canvas.setPointerCapture(e.pointerId);
+            was = p; wasAt = e.timeStamp;
+            if (onLantern(p)) { lampSet = lamp > 0.5 ? 0 : 1; chime(1, 0.4); return; }
+            if (onClock(p)) {
+                twelve = !twelve;
+                try { localStorage.setItem('tree-swing-12h', twelve); } catch {}
+                return;
+            }
+            if (onSwing(p)) { mode = 'swing'; const q = seat(); swing.held = true; swing.grip = { x: q.x - p.x, y: q.y - p.y }; swing.aim = reachable(p); return; }
+            mode = 'touch';
+            if (rustle(p, 3)) return;
+            const col = clamp(round(p.x), 0, W - 1);
+            if (p.y > horizon && p.y < bank[col] && !iced()) { ring(p.x, p.y); chime(1, 0.7, p.x / W); }
+        });
+        canvas.addEventListener('pointermove', e => {
+            const p = at(e);
+            if (mode === 'swing') {
+                swing.aim = reachable(p);
+                was = p; wasAt = e.timeStamp;
+                return;
+            }
+            canvas.style.cursor = onLantern(p) || onClock(p) ? 'pointer' : onSwing(p) ? 'grab' : 'default';
+            if (was && hypot(p.x - was.x, p.y - was.y) < 4) return;
+            was = p;
+            rustle(p, mode ? 1.5 : 0.5);
+            const col = clamp(round(p.x), 0, W - 1);
+            if (mode && p.y > horizon && p.y < bank[col] && !iced()) { ring(p.x, p.y, 0.7); chime(1, 0.45, p.x / W); }
+        });
+        const release = () => {
+            if (mode === 'swing') for (const i of [end(0), end(1)]) { // it leaves the hand at whatever speed it had, within reason
+                const top = Math.sqrt(520 * max(0.1, 1.5 - (pivot.y + rope - cord.y[i]) / rope) * rope), k = min(1, top / (hypot(cord.vx[i], cord.vy[i]) || 1));
+                cord.vx[i] *= k; cord.vy[i] *= k;
+            }
+            mode = null; swing.held = false;
+        };
+        canvas.addEventListener('pointerup', release);
+        canvas.addEventListener('pointercancel', release);
+
+        // --------------------------------------------------------------- sound
+        // Birds, rain and lapping water are ASCII City's recordings and the rope is OxidVideos'; the wind,
+        // crickets and thunder are made here, and all of it follows the scene. The music is the city
+        // aquarium's, in E, so the notes that leaves and ripples play all fit E pentatonic.
+        const SCALES = [[64, 0, 2, 4, 7, 9], [59, 0, 2, 5, 7, 9], [61, 0, 3, 5, 7, 10], [52, 0, 2, 4, 7, 9]];
+        let snd = null, loud = false, lastNote = 0, lastCreak = -9;
+        // decoded at half rate: the music has nothing up there to lose, and it saves a phone's memory
+        const fetchClip = file => fetch(`/audio/${file.includes('/') ? '' : 'ascii-city/'}${file}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new OfflineAudioContext(2, 1, 22050).decodeAudioData(b));
+        // The track runs straight on from its last sample to its first, but an mp3 decoder smudges both
+        // ends (a faint tick each time round) and some browsers also leave its padding on. So cut to
+        // the known length and redraw the smudged millisecond either side as a smooth curve.
+        const LOOP = 6901951 / 48000, PADDING = 1105 / 48000;
+        function seamless(clip) {
+            const rate = clip.sampleRate, from = clip.duration > LOOP + 0.001 ? round(PADDING * rate) : 0, n = min(round(LOOP * rate), clip.length - from), R = 22;
+            const cut = new AudioBuffer({ numberOfChannels: clip.numberOfChannels, length: n, sampleRate: rate });
+            for (let ch = 0; ch < cut.numberOfChannels; ch++) {
+                const d = cut.getChannelData(ch);
+                d.set(clip.getChannelData(ch).subarray(from, from + n));
+                const a = d[n - R], b = d[R], da = (a - d[n - R - 2]) / 2 * R * 2, db = (d[R + 2] - b) / 2 * R * 2;
+                for (let i = 1 - R; i < R; i++) {
+                    const t = (i + R) / (R * 2), u = 1 - t;
+                    d[(i + n) % n] = a * (1 + 2 * t) * u * u + da * t * u * u + b * t * t * (3 - 2 * t) - db * t * t * u;
+                }
+            }
+            return cut;
+        }
+        function wire() {
+            const ac = new AudioContext(), main = ac.createGain(), music = ac.createGain(), out = ac.createGain(), squash = ac.createDynamicsCompressor(), room = ac.createConvolver(), wet = ac.createGain();
+            // everything but the music goes through `out`, well under it
+            main.gain.value = 0; out.gain.value = 0.42; music.gain.value = 0.25;
+            out.connect(main); music.connect(main); main.connect(squash).connect(ac.destination);
+            fetchClip('aquarium').then(clip => {
+                const src = ac.createBufferSource();
+                src.buffer = seamless(clip); src.loop = true;
+                src.connect(music); src.start();
+            }, () => {});
+            const ropes = [];
+            for (const n of [1, 2]) fetchClip('tree-swing/rope-' + n).then(clip => { ropes[n - 1] = clip; }, () => {});
+            const tail = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate), hiss = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
+            for (let ch = 0; ch < 2; ch++) { const d = tail.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1) * Math.pow(1 - i / d.length, 3); }
+            const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
+            // the fireworks' crackle: sparse ticks, each a few milliseconds of dying noise
+            const ticks = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), e = ticks.getChannelData(0);
+            for (let n = 0; n < 90; n++) {
+                const at = floor(rnd(0, e.length - 900)), k = rnd(0.15, 1) ** 2, len = rnd(80, 260);
+                for (let i = 0; i < 900; i++) e[at + i] += rnd(-1, 1) * k * exp(-i / len);
+            }
+            // winter's reverb: longer and darker than the room the notes ring in
+            const hall = ac.createConvolver(), deep = ac.createBuffer(2, ac.sampleRate * 3.5, ac.sampleRate);
+            for (let ch = 0; ch < 2; ch++) { const d = deep.getChannelData(ch); for (let i = 0, v = 0; i < d.length; i++) d[i] = v += (rnd(-1, 1) * Math.pow(1 - i / d.length, 4) - v) * 0.25; }
+            hall.buffer = deep;
+            room.buffer = tail; wet.gain.value = 0.5; room.connect(wet).connect(out);
+            // wind: soft pink noise, its end folded into its start so there is no seam. It is played as two
+            // layers at unrelated speeds, a low body and the hiss of leaves, so the pair never repeats
+            const long = floor(ac.sampleRate * 19), fold = floor(ac.sampleRate * 3), air2 = ac.createBuffer(2, long, ac.sampleRate);
+            for (let ch = 0; ch < 2; ch++) {
+                const e = air2.getChannelData(ch), head = new Float32Array(fold);
+                let a = 0, b = 0, c = 0;
+                for (let i = -9000; i < long + fold; i++) {
+                    const w = rnd(-1, 1);
+                    a = 0.99765 * a + w * 0.099; b = 0.963 * b + w * 0.2965; c = 0.57 * c + w * 1.0527;
+                    const v = (a + b + c + w * 0.1848) * 0.12;
+                    if (i < 0) continue;
+                    if (i < fold) head[i] = v;
+                    if (i < long) e[i] = v;
+                    else { const t = (i - long) / fold * PI / 2; e[i - long] = head[i - long] * sin(t) + v * cos(t); }
+                }
+            }
+            const blowing = (rate, low, high) => {
+                const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), f = ac.createBiquadFilter(), g = ac.createGain();
+                src.buffer = air2; src.loop = true; src.playbackRate.value = rate;
+                hp.type = 'highpass'; hp.frequency.value = low; hp.Q.value = 0.5; f.type = 'lowpass'; f.frequency.value = high; f.Q.value = 0.3; g.gain.value = 0;
+                src.connect(hp).connect(f).connect(g).connect(out); src.start(0, rnd(0, 18));
+                return { f, g };
+            };
+            const recorded = (file, dark) => {
+                const g = ac.createGain(); g.gain.value = 0;
+                if (dark) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = dark; f.Q.value = -3; g.connect(f).connect(out); } else g.connect(out);
+                return { file, g, want: 0, clip: null, next: 0 };
+            };
+            const echo = ac.createGain(); echo.gain.value = 0;
+            out.connect(echo); music.connect(echo); echo.connect(hall).connect(main);
+            const sky = ac.createBiquadFilter(), hush = ac.createGain();
+            sky.type = 'lowpass'; sky.frequency.value = 1800; sky.Q.value = -3; hush.gain.value = 1.5;
+            sky.connect(hush).connect(out);
+            return { ac, main, out, sky, echo, room, hiss, ticks, ropes, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
+        }
+        // A recording never simply loops: each pass starts somewhere new and fades across the last one.
+        const OVERLAP = 4;
+        function play(bed, want) {
+            const { ac } = snd, now = ac.currentTime;
+            bed.want = want;
+            glide(bed.g.gain, want, 1.2);
+            if (want < 0.002 || bed.next > now + 1.5) return;
+            if (!bed.clip) {
+                bed.clip = 'loading';
+                fetchClip(bed.file).then(c => { bed.clip = c; }, () => { bed.clip = 'missing'; });
+            }
+            if (typeof bed.clip === 'string') return;
+            const at = max(now + 0.05, bed.next), from = 0.1 + rnd(0, bed.clip.duration * 0.35), len = bed.clip.duration - 0.2 - from;
+            const src = ac.createBufferSource(), g = ac.createGain(), rise = Float32Array.from({ length: 33 }, (_, i) => sin(i / 32 * PI / 2));
+            src.buffer = bed.clip;
+            g.gain.value = 0;
+            g.gain.setValueCurveAtTime(rise, at, OVERLAP); g.gain.setValueCurveAtTime(rise.slice().reverse(), at + len - OVERLAP, OVERLAP - 0.01);
+            src.connect(g).connect(bed.g); src.onended = () => g.disconnect();
+            src.start(at, from, len);
+            bed.next = at + len - OVERLAP;
+        }
+        const glide = (param, v, t = 0.3) => param.setTargetAtTime(v, snd.ac.currentTime, t);
+        function mixSound() {
+            if (!audible()) return;
+            const now = snd.ac.currentTime, frozen = level([0, 0, 0, 1]);
+            snd.gust = mix(snd.gust, min(1, abs(wind)), 0.012); // gusts build and die away over seconds
+            const gust = snd.gust, breath = 0.8 + 0.2 * sin(T * 0.21) * sin(T * 0.13 + 1);
+            glide(snd.body.g.gain, (0.075 + gust * 0.24) * breath, 1); glide(snd.body.f.frequency, 320 + gust * 260, 1.5);
+            glide(snd.leaves.g.gain, (0.015 + gust * 0.1) * breath * level([0.8, 1, 0.9, 0.25]), 1);
+            const warm = level([0.35, 1, 0.3, 0]) * (1 - air.wet), dawn = air.day * level([1, 0.6, 0.25, 0.06]) * (1 - air.wet);
+            play(snd.water, (0.19 + 0.04 * sin(T * 0.4)) * smooth(1 - frozen * 1.6)); play(snd.rain, air.rain * 0.9); play(snd.birds, dawn * 0.32);
+            glide(snd.echo.gain, 0.16 * frozen, 2); // snow-quiet air, with a little space around everything
+            if (now > snd.nextChirp) {
+                snd.nextChirp = now + rnd(0.5, 1.1);
+                if (air.day < 0.4 && Math.random() < warm) for (let i = 0; i < 4; i++) tone(4300, 0.012, now + i * 0.055, 0.035, 'sine');
+            }
+        }
+        function tone(freq, vol, at, len, type, bend = 1, pan = 0) {
+            const { ac, out, room } = snd, o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner();
+            o.type = type; o.frequency.setValueAtTime(freq, at);
+            if (bend !== 1) o.frequency.exponentialRampToValueAtTime(freq * bend, at + len);
+            g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + min(0.012, len / 3)); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+            p.pan.value = pan;
+            o.connect(g).connect(p); p.connect(out); p.connect(room);
+            o.start(at); o.stop(at + len + 0.02);
+        }
+        function chime(count, vol, across = Math.random()) {
+            if (!audible()) return;
+            const now = snd.ac.currentTime;
+            if (now - lastNote < 0.16) return;
+            lastNote = now;
+            const [root, ...steps] = SCALES[round(season) % 4], from = floor(across * 9);
+            for (let i = 0; i < count; i++) {
+                const n = from + i * 2, note = root + steps[n % 5] + 12 * floor(n / 5) + (air.day > 0.4 ? 12 : 0), f = 440 * Math.pow(2, (note - 69) / 12);
+                tone(f, vol * 0.16, now + i * 0.13, 1.9, 'sine', 1, across - 0.5); tone(f * 2.001, vol * 0.04, now + i * 0.13, 0.7, 'triangle', 1, across - 0.5);
+            }
+        }
+        function creak(a) {
+            if (!audible()) return;
+            // one of two recordings of a rope under strain, slowed a little for weight and never twice at the
+            // same pitch. It is up in the tree, so it comes from there, softened, with some of the room around it
+            const { ac, out, room, ropes } = snd, clip = ropes[Math.random() < 0.5 ? 0 : 1], now = ac.currentTime;
+            if (!clip || now - lastCreak < 6) return; // now and then, not on every pass
+            lastCreak = now;
+            const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), side = ac.createStereoPanner(), send = ac.createGain();
+            src.buffer = clip; src.playbackRate.value = rnd(0.78, 0.94);
+            f.type = 'lowpass'; f.frequency.value = 1500 + 1500 * min(1, a); f.Q.value = -3;
+            g.gain.value = 0.45 * clamp(a * 1.1, 0.55, 1) * rnd(0.85, 1); send.gain.value = 0.35;
+            side.pan.value = clamp(pivot.x / W * 2 - 1, -1, 1) * 0.6;
+            src.connect(f).connect(g).connect(side).connect(out); side.connect(send).connect(room);
+            src.onended = () => { side.disconnect(); send.disconnect(); };
+            src.start(now);
+        }
+        // The fireworks site's lift and boom: soft, low-passed, heard from across the water.
+        const FAR_OFF = 0.58; // how loud the fireworks are altogether
+        function puff(q, source, { type = 'lowpass', from, to, res = 0.7, peak, attack, hold = 0, time, far = 0 }) {
+            peak *= FAR_OFF;
+            const { ac, sky } = snd, t = ac.currentTime, env = ac.createGain(), side = ac.createStereoPanner();
+            let node = source;
+            if (source.buffer) { node = ac.createBiquadFilter(); node.type = type; node.Q.value = res; source.connect(node); }
+            node.frequency.setValueAtTime(from, t); node.frequency.exponentialRampToValueAtTime(to, t + time);
+            env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(peak, t + attack); env.gain.setValueAtTime(peak, t + attack + hold); env.gain.exponentialRampToValueAtTime(0.0001, t + time);
+            side.pan.value = clamp(q.x / W * 2 - 1, -1, 1) * 0.6;
+            node.connect(env).connect(side).connect(sky);
+            const send = ac.createGain(); send.gain.value = far; // how much of it comes back off the hills
+            side.connect(send).connect(snd.room);
+            source.onended = () => { side.disconnect(); send.disconnect(); };
+            source.start(t, ...(source.buffer ? [rnd(0, 3)] : [])); source.stop(t + time + 0.05);
+        }
+        const hissing = (buffer = snd.hiss) => { const src = snd.ac.createBufferSource(); src.buffer = buffer; src.loop = true; return src; };
+        const audible = () => loud && snd && snd.ac.state === 'running';
+        function whoosh(q) {
+            if (audible()) puff(q, hissing(), { type: 'bandpass', from: 320, to: 900, res: 1.2, peak: 0.1, attack: q.rise * 0.3, time: q.rise + 0.2 });
+        }
+        function thump(q) {
+            if (!audible()) return;
+            const k = rnd(0.82, 1.18);
+            // all of it is noise: a low tone that slides down in pitch is a drum, however quiet
+            puff(q, hissing(), { from: 420 * k, to: 70, res: 0.5, peak: 1, attack: 0.035, time: 2.6, far: 1.2 });
+            puff(q, hissing(), { from: 130 * k, to: 75, res: 0.5, peak: 3.2, attack: 0.07, hold: 0.12, time: 2.2, far: 0.6 }); // the weight of it
+            puff(q, hissing(), { type: 'bandpass', from: 650 * k, to: 300, res: 0.5, peak: 1, attack: 0.022, time: 0.9, far: 1.2 }); // the part small speakers can play
+            setTimeout(() => { if (audible()) puff(q, hissing(), { from: 260 * k, to: 80, res: 0.5, peak: 0.65, attack: 0.16, time: 2, far: 1.2 }); }, 190); // and it rolls back off the hills
+            // then the sparks crackle out, starting under the tail of the boom
+            setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 0.95, attack: 0.2, hold: 0.8, time: 2.1, far: 0.9 }); }, 250);
+        }
+        function thunder(near) {
+            if (!audible()) return;
+            const { ac, hiss, out, room } = snd, at = ac.currentTime + (1.1 - near) * 4, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+            src.buffer = hiss; src.loop = true; src.playbackRate.value = 0.5; f.type = 'lowpass';
+            f.frequency.setValueAtTime(160 + near * 420, at); f.frequency.exponentialRampToValueAtTime(60, at + 3);
+            g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5 * near, at + 0.09);
+            g.gain.exponentialRampToValueAtTime(0.14 * near, at + 0.7); g.gain.exponentialRampToValueAtTime(0.24 * near, at + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, at + 4.2);
+            src.connect(f).connect(g); g.connect(out); g.connect(room); src.start(at, rnd(0, 2)); src.stop(at + 4.3);
+        }
+        const soundButton = document.getElementById('sound');
+        const LOUDNESS = 0.6;
+        // Sound is on unless it was switched off last time. Browsers hold it back until the first
+        // click, tap or key, so that is when it fades in.
+        try { loud = localStorage.getItem('tree-swing-sound') !== 'off'; } catch { loud = true; }
+        soundButton.setAttribute('aria-pressed', loud);
+        function startSound() {
+            if (!loud || document.hidden || audible()) return;
+            const first = !snd;
+            snd = snd || wire(); snd.ac.resume();
+            glide(snd.main.gain, LOUDNESS, first ? 1.2 : 0.25);
+        }
+        for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, e => { if (!soundButton.contains(e.target)) startSound(); }, true);
+        document.addEventListener('visibilitychange', () => { if (!snd) return; if (document.hidden) snd.ac.suspend(); else startSound(); });
+        soundButton.addEventListener('click', () => {
+            loud = !(loud && audible()); // a press while it is still being held back means "start"
+            try { localStorage.setItem('tree-swing-sound', loud ? 'on' : 'off'); } catch {}
+            soundButton.setAttribute('aria-pressed', loud);
+            if (loud) return startSound();
+            glide(snd.main.gain, 0, 0.25);
+            setTimeout(() => { if (!loud) snd.ac.suspend(); }, 1800);
+        });
+
+        // --------------------------------------------------------------- panel
+        const buttons = [...document.querySelectorAll('[data-season]')], nowButton = document.getElementById('now'), lapseButton = document.getElementById('lapse');
+        const hourInput = document.getElementById('hour'), weatherInput = document.getElementById('weather'), panel = document.getElementById('panel');
+        let shown = '';
+        function label() {
+            const minute = floor(hourNow() * 12) * 5;
+            if (document.activeElement !== hourInput || set.hour === null) hourInput.value = minute;
+            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute].join();
+            if (state === shown) return;
+            shown = state;
+            hourInput.setAttribute('aria-valuetext', String(floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'));
+            buttons.forEach((b, i) => b.setAttribute('aria-pressed', !lapse && i === set.season));
+            nowButton.setAttribute('aria-pressed', live);
+            lapseButton.setAttribute('aria-pressed', lapse);
+        }
+        function stopLapse() { lapse = false; lapsed = 0; lyingAt = -1; }
+        buttons.forEach((b, i) => b.addEventListener('click', () => { stopLapse(); set.season = i; }));
+        nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; });
+        document.getElementById('fireworks').addEventListener('click', () => {
+            const few = floor(rnd(3, 6));
+            for (let i = 0, wait = 0; i < few && shells.length < 12; i++, wait += rnd(0.35, 1)) launch(wait);
+        });
+        lapseButton.addEventListener('click', () => { const go = !lapse; stopLapse(); lapse = go; if (go) set.season = set.hour = null; });
+        hourInput.addEventListener('input', () => { if (lapse) stopLapse(); set.hour = hourInput.value / 60; });
+        weatherInput.addEventListener('change', () => { set.weather = weatherInput.value; });
+
+        // the panel steps aside when nobody is using it
+        let idle = 0;
+        const wake = () => { panel.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => panel.classList.add('idle'), 7000); };
+        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, wake, { passive: true });
+        wake();
+
+        // ?season=winter&time=22:30&weather=storm opens on that scene and stays there
+        season = calendarSeason(new Date());
+        if (NAMES.includes(asked.get('season'))) season = set.season = NAMES.indexOf(asked.get('season'));
+        const at24 = /^(\d{1,2}):(\d{2})$/.exec(asked.get('time') || '');
+        if (at24) set.hour = (+at24[1] % 24) + min(59, +at24[2]) / 60;
+        if (asked.get('weather') in KINDS) set.weather = weatherInput.value = asked.get('weather');
+
+        addEventListener('resize', resize);
+        resize();
+        requestAnimationFrame(frame);
+    </script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+
+</html>
