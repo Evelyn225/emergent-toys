@@ -55,8 +55,8 @@ const Mothing = (() => {
   // Where the moths come from each hour. good and bad are shown before you choose.
   const PLACES = {
     clearing: { good: '', bad: '' },
-    heath:    { good: '8 oil.', bad: '', oil: 8 },
-    birch:    { good: '20 oil.', bad: 'Wind moves every moth one space clockwise.', oil: 20, wind: true },
+    heath:    { good: 'You find 8 oil.', bad: '', oil: 8 },
+    birch:    { good: 'You find 20 oil.', bad: 'Wind moves every moth one space clockwise.', oil: 20, wind: true },
     lake:     { good: 'The bottom space counts double.', bad: 'Rain halves the corners.', bottom: true, rain: true },
     graves:   { good: 'Take two moths this hour.', bad: 'A bat takes your brightest moth afterwards.', picks: 2, bat: true },
     coast:    { good: 'Every moth wears a rare finish.', bad: 'Needs 20% more light.', rare: true, need: 1.2 },
@@ -122,20 +122,26 @@ const Mothing = (() => {
     const f = r(), number = Math.floor(r() * 0x1000000);
     return { s: k, number, finish: finish ? LUCKY + Math.floor(f * 4) : finishRoll(f), up: 0, age: 0 };
   }
+  // The first night is a lesson, marked by an l in its seed: its first two hours always bring moths that show one idea each.
+  // Hour one is about which space (by the lantern, or a corner), hour two about who sits beside whom.
+  const LESSON = [['EMBER', 'DUSK', 'TWIG'], ['BEACON', 'VEIL', 'ASH']];
+  const lesson = run => run.seed[0] === 'l' && run.hour <= LESSON.length;
   function deal(run) {              // who turns up to choose from
     const place = PLACES[run.place], r = chance(run, 'offers' + run.rolls), out = [], stars = STAR_WEIGHT[run.hour - 1];
-    const n = Math.min(5, (place.offers || 3) + (moonOf(run) === 'FULL' ? 1 : 0));
+    const n = Math.min(5, (place.offers || 3) + (moonOf(run) === 'FULL' && !lesson(run) ? 1 : 0));
+    if (lesson(run) && !run.rolls) for (const name of LESSON[run.hour - 1]) out.push({ s: ID[name], number: Math.floor(r() * 0x1000000), finish: 0, up: 0, age: 0 });
     while (out.length < n) {
       const weights = SPECIES.map(s => out.some(o => o.s === s.id) || s.stars < (place.stars || 0) ? 0 : stars[s.stars] * (s.lure === run.lure ? 2 : 1));
       out.push(someone(r, weights, place.rare));
     }
     run.offers = out; run.picks = place.picks || 1;
   }
-  function begin(state, lure, { day, seed, practice = false }) {
+  function begin(state, lure, { day, seed, practice = false, teach = false }) {
     if (state.run || !LURES.includes(lure) || !practice && state.nights < 1) return false;
     if (!practice) { state.nights--; state.no++; }
-    const run = { seed: String(practice ? 'p' + (seed >>> 0) : day + '-' + state.no), day, dark: Math.min(DARKEST, state.dawns), practice, lure, hour: 1, oil: OIL, place: 'clearing', rolls: 0, picks: 1, offers: [], sheet: Array(SPACES).fill(null), phase: 'sheet', paths: [], won: false, light: 0 };
+    const run = { seed: (teach ? 'l' : '') + (practice ? 'p' + (seed >>> 0) : day + '-' + state.no), day, dark: Math.min(DARKEST, state.dawns), practice, lure, hour: 1, oil: OIL, place: 'clearing', rolls: 0, picks: 1, offers: [], sheet: Array(SPACES).fill(null), phase: 'sheet', paths: [], won: false, light: 0 };
     const own = state.hung.map(s => { const c = shown(state, s); return { s, number: c.number, finish: c.finish, up: 0, age: 0 }; }), r = chance(run, 'guests');
+    if (teach) for (const n of ['TWIG', 'PINE']) if (own.length < 2 && !own.some(o => o.s === ID[n])) own.push({ s: ID[n], number: Math.floor(r() * 0x1000000), finish: 0, up: 0, age: 0 });
     while (own.length < 2) own.push({ ...someone(r, SPECIES.map(s => s.stars === 1 && !own.some(o => o.s === s.id) ? 1 : 0)), finish: 0 });
     own.forEach((m, i) => { run.sheet[[1, 3, 5][i]] = m; });
     deal(run); state.run = run;
@@ -225,6 +231,7 @@ const Mothing = (() => {
     run.sheet.forEach((m, i) => { if (m && m.s === ID.COMET && m.age >= 2) { run.sheet[i] = null; gone.push({ i, why: 'left' }); } });
     const r = chance(run, 'paths'), names = PLACE_NAMES.slice(1).filter(p => p !== run.place && !(PLACES[p].bat && run.hour === HOURS - 1)), one = names.splice(Math.floor(r() * names.length), 1)[0];
     run.paths = [one, names[Math.floor(r() * names.length)]]; run.phase = 'path';
+    if (lesson(run) && run.hour === 1) run.paths = ['heath', 'meadow'];      // two with no catch
     return log;
   }
   function go(state, i) {
@@ -294,7 +301,7 @@ const Mothing = (() => {
   const moth = m => ({ s: m.s, number: m.number, finish: m.finish, up: m.up, age: m.age });
   function cleanRun(r) {
     const list = (a, n) => Array.isArray(a) && a.length <= n && Array.from(a).every(m => m === null || goodMoth(m));
-    if (!plain(r) || typeof r.seed !== 'string' || !/^p?\d{1,10}(-\d{1,7})?$/.test(r.seed) || !whole(r.day, 0, LAST_DAY) || !whole(r.dark, 0, DARKEST) || !yes(r.practice) || !LURES.includes(r.lure) || !whole(r.hour, 1, HOURS) || !whole(r.oil, 0, 1e5)) return null;
+    if (!plain(r) || typeof r.seed !== 'string' || !/^l?p?\d{1,10}(-\d{1,7})?$/.test(r.seed) || !whole(r.day, 0, LAST_DAY) || !whole(r.dark, 0, DARKEST) || !yes(r.practice) || !LURES.includes(r.lure) || !whole(r.hour, 1, HOURS) || !whole(r.oil, 0, 1e5)) return null;
     if (!PLACE_NAMES.includes(r.place) || !whole(r.rolls, 0, 1e5) || !whole(r.picks, 0, 2) || !list(r.offers, 5) || !list(r.sheet, SPACES) || r.sheet.length !== SPACES || !['sheet', 'path', 'over'].includes(r.phase) || !yes(r.won) || !whole(r.light, 0, 1e9)) return null;
     if (!Array.isArray(r.paths) || r.paths.length !== (r.phase === 'path' ? 2 : 0) || !r.paths.every(p => PLACE_NAMES.includes(p)) || r.phase === 'over' && !r.sheet.some(Boolean)) return null;
     const copy = a => Array.from(a, m => m && moth(m));
@@ -341,7 +348,7 @@ const Mothing = (() => {
 
   return {
     HOURS, SPACES, HOOKS, WALL_STARS, DARKEST, DARKER, OIL, REROLL, NEED, LURES, PHASES, FINISHES, FINISH_ODDS, FINISH_DOES, LUCKY, WORTH, SPECIES, ID, PLACES, MOON_RULE, MOON_LIGHT,
-    rng, hash, dayOf, moonOn, nextMoon, moonOf, begin, need, count, batAt, take, move, reroll, rerollCost, pass, go, earned, keepFinish, keep, finish, quit,
+    lesson, rng, hash, dayOf, moonOn, nextMoon, moonOf, begin, need, count, batAt, take, move, reroll, rerollCost, pass, go, earned, keepFinish, keep, finish, quit,
     fresh, newDay, copies, species, finishes, shown, hang, wallStars, clean, parse, toCode, fromCode, toLink, fromLink
   };
 })();

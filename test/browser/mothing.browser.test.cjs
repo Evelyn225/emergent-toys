@@ -9,12 +9,13 @@ let harness;
 test.before(async () => { harness = await helper.startHarness(); });
 test.after(async () => { if (harness) await harness.stop(); });
 
-async function open(fn, { save, hash = '', ...options } = {}) {
+async function open(fn, { save, hash = '', teach = false, ...options } = {}) {
   const context = await harness.browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.clock.install({ time: new Date(2026, 11, 26, 21) });
   if (save !== undefined) await page.addInitScript(s => { if (!localStorage.getItem('mothing-v1')) localStorage.setItem('mothing-v1', s); }, save);
+  if (!teach) await page.addInitScript(() => localStorage.setItem('mothing-taught', 'hours,oil'));
   try {
     await page.goto(helper.BASE + '/mothing.html' + hash);
     await fn(page);
@@ -183,6 +184,33 @@ test('a mouse turns only the wall card it is over', () => open(async page => {
   assert.ok(after[1][0] > 0.7 && after[1][1] > 0.7);
   assert.deepStrictEqual([after[0], after[2]], [before[0], before[2]]);
 }, { save: JSON.stringify({ v: 2, day: 20813, nights: 1, no: 2, cards: [4, 0, 1].map(s => ({ s, number: 7, finish: 3, day: 20812 })), hung: [4, 0, 1], run: null, best: 0, dawns: 0, fast: false }) }));
+
+test('a new player is shown one thing at a time, and can play by pressing whatever is lit up', () => open(async page => {
+  assert.deepStrictEqual(await page.locator('button:visible').allTextContents(), ['Light the lantern'], 'nothing else to wonder about');
+  await page.tap('#light');
+  for (const [first, name] of [['Moths make light', 'Ember'], ['beside them', 'Beacon']]) {
+    await page.clock.runFor(200);
+    assert.match(await page.textContent('#about'), new RegExp(first));
+    assert.ok(!await page.isVisible('#pass') && !await page.isVisible('#reroll'), 'only what is needed now');
+    if (name === 'Beacon') { await page.reload(); await page.clock.runFor(300); }
+    assert.match(await page.textContent('#offers .tap'), new RegExp(name));
+    await page.tap('#offers .tap');
+    assert.match(await page.textContent('#about'), /glowing space/);
+    await page.tap('#spaces .tap >> nth=0');
+    assert.strictEqual(await page.textContent('#short'), 'Enough');
+    await page.tap('#pass.tap');
+    await page.clock.runFor(4500);
+    await page.tap('#paths button >> nth=0');
+  }
+  assert.match(await page.textContent('#about'), /You choose now/);
+  assert.strictEqual(await page.locator('.tap').count(), 0, 'then it lets go');
+  assert.ok(await page.isVisible('#reroll') && await page.isVisible('#pass'));
+  await page.evaluate(() => { state.run.practice = true; M.quit(state); show('dusk'); });
+  assert.ok(await page.isVisible('#lures') && await page.isVisible('#practice') && await page.isVisible('#bar'), 'the rest turns up afterwards');
+  await page.tap('#open-help');
+  await page.tap('#teach');
+  assert.match(await page.textContent('#about'), /Moths make light/, 'and it can be shown again');
+}, { ...PHONE, teach: true }));
 
 test('the keyboard can play an hour', () => open(async page => {
   await page.focus('#light');

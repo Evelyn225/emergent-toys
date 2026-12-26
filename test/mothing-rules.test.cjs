@@ -117,6 +117,27 @@ test('taking, moving and asking for new moths', () => {
   assert.ok(!M.go(g, 0) && !M.keep(g, 1) && !M.quit(g), 'none of these belong to this moment');
 });
 
+test('the first night is a lesson that cannot go wrong if you follow it', () => {
+  for (const phase of ['NEW', 'HALF', 'FULL']) for (const path of [0, 1]) {
+    const g = game(), names = () => plain(g.run.offers.map(o => M.SPECIES[o.s].name));
+    assert.ok(M.begin(g, 'WARM', { day: day(phase), teach: true }));
+    assert.deepStrictEqual(names(), ['EMBER', 'DUSK', 'TWIG']);
+    assert.ok(M.take(g, 0, 5));
+    assert.ok(M.count(g.run).total >= M.need(g.run), phase + ': Ember by the lantern is enough');
+    M.pass(g);
+    assert.deepStrictEqual(plain(g.run.paths), ['heath', 'meadow']);
+    const back = M.parse(JSON.stringify(g));
+    M.go(g, path); M.go(back, path);
+    assert.deepStrictEqual(plain(back.run), plain(g.run), 'a reload keeps the lesson going');
+    assert.deepStrictEqual(names().slice(0, 3), ['BEACON', 'VEIL', 'ASH']);
+    assert.strictEqual(g.run.offers.length, path ? 5 : 3, 'the meadow keeps its promise');
+    M.take(g, 0, 4);
+    assert.ok(M.count(g.run).total >= M.need(g.run), phase + ': so is Beacon between two');
+    M.pass(g); M.go(g, 0);
+    assert.ok(!M.lesson(g.run));
+  }
+});
+
 test('the end: one moth is kept, in the finish the night earned or its own', () => {
   const end = (hour, won, light, finish = 0) => { const g = sheet({ 1: { name: 'TWIG', finish } }, { hour, won, light, phase: 'over', practice: false, day: day('HALF') }); return [M.keep(g, 1), g]; };
   assert.strictEqual(M.keep(sheet({ 1: 'TWIG' }, { phase: 'over', practice: false }), 2), null);

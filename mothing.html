@@ -113,6 +113,17 @@
         #spaces button.on::before { border: 2px solid var(--warm); box-shadow: 0 0 0 2px #05040a; }
         #spaces button.lit::before { border: 2px solid #fff; background: rgba(255, 240, 170, 0.16); }
         #spaces button:hover::before { border-color: var(--warm); }
+        #hours { display: flex; align-items: center; gap: 4px; }
+        #hours i { width: 8px; height: 8px; background: #2a2540; }
+        #hours i.on { background: var(--warm); }
+        #hours i.now { background: #fff; }
+        #hours canvas { margin: 0 6px 0 2px; }
+        /* the lesson: a hand on the thing to press next */
+        .tap { animation: tap 0.9s steps(2, jump-none) infinite; }
+        #spaces button.tap::before { border: 3px solid #fff; background: rgba(253, 176, 34, 0.34); }
+        @keyframes tap { from { outline: 3px solid var(--warm); outline-offset: 0; } to { outline: 3px solid #fff; outline-offset: 3px; } }
+        @media (prefers-reduced-motion: reduce) { .tap { animation: none; outline: 3px solid var(--warm); } }
+        #about .step { color: var(--cream); }
         #spaces span { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); padding: 1px 5px; background: #0c0b14; color: var(--cream); white-space: nowrap; }
         #spaces span:empty { display: none; }
         #spaces span.gain { background: #fdb022; color: #1a1206; }
@@ -212,9 +223,11 @@
     </div>
 
     <section class="panel" id="dusk" aria-label="Tonight" hidden>
+        <p id="goal" class="warm"></p>
         <p id="moon-line"></p>
         <p id="record" class="dim"></p>
         <fieldset id="lures"><legend>Lure</legend></fieldset>
+        <p id="lure-says" class="dim"></p>
         <button id="to-wall"><span></span><span><b>Your wall</b><span id="effect" class="dim"></span></span></button>
         <button id="light" class="main"></button>
         <button id="practice" style="width:100%">Practice night, nothing to keep</button>
@@ -222,7 +235,7 @@
     </section>
 
     <div id="hud" hidden>
-        <div class="card-top"><span id="hour"></span><span id="oil"></span></div>
+        <div class="card-top"><span id="hours"></span><span id="oil"></span></div>
         <div id="meter"><i></i></div>
         <div class="card-top"><span id="sum"></span><span id="short"></span></div>
     </div>
@@ -274,7 +287,8 @@
 
     <dialog id="help" class="sheet" closedby="any" aria-labelledby="help-title">
         <div class="head"><h1 id="help-title">How it works</h1><form method="dialog"><button autofocus>Close</button></form></div>
-        <p>Keep the lantern lit for six hours. Moths make the light. Each hour, choose one from the panel and give it a space on the sheet, then count the light.</p>
+        <button id="teach">Show me on a practice night</button>
+        <p>Keep the lantern lit for six hours. Moths make the light. Each hour, choose one from the panel and give it a space on the sheet, then end the hour.</p>
         <p>Every hour needs more. Fall short and the difference burns oil. Run out of oil and the lantern goes out.</p>
         <table>
             <tbody>
@@ -292,7 +306,7 @@
 
     <dialog id="settings" class="sheet" closedby="any" aria-labelledby="settings-title">
         <div class="head"><h1 id="settings-title">Settings</h1><form method="dialog"><button autofocus>Close</button></form></div>
-        <label class="check"><input type="checkbox" id="fast">Count the light all at once</label>
+        <label class="check"><input type="checkbox" id="fast">Skip the counting at the end of each hour</label>
         <p>Your guide is kept in this browser only, so clearing its data wipes it. Copy this code somewhere safe to get it back.</p>
         <textarea id="code" readonly aria-label="Your backup code"></textarea>
         <button id="copy-code">Copy code</button>
@@ -780,7 +794,7 @@
         for (const l of M.LURES) {
             const input = el('input', { type: 'radio', name: 'lure', value: l, checked: l === lure }), label = el('label', {}, input, icon(l, LURE_COLOR[l]), LURE_NAME[l]);
             label.style.setProperty('--c', LURE_COLOR[l]);
-            input.addEventListener('change', () => { lure = l; });
+            input.addEventListener('change', () => { lure = l; lureSays(); });
             $('lures').append(label);
         }
         function wait() {                        // how long until the next night, which starts at noon
@@ -788,7 +802,13 @@
             const m = Math.max(1, Math.ceil((at - Date.now()) / 60000));
             return 'Next night in ' + [m >= 60 && Math.floor(m / 60) + 'h', m % 60 && m % 60 + 'm'].filter(Boolean).join(' ');
         }
+        const lureSays = () => { const n = M.SPECIES.filter(s => s.lure === lure && s.stars < 3).map(s => title(s.name)); $('lure-says').textContent = 'Brings more ' + n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] + '.'; };
+        // Someone new sees what the game is and one button. The rest turns up once they have played a night and it means something.
         function dusk() {
+            const fresh = !state.no && !state.cards.length && !taught();
+            for (const id of ['moon-line', 'lures', 'lure-says', 'to-wall', 'practice']) $(id).hidden = fresh;
+            $('goal').hidden = !fresh; $('goal').textContent = 'Moths keep your lantern lit. Choose them well and it will burn until dawn.';
+            $('bar').hidden = fresh || mode !== 'dusk'; lureSays();
             const day = today(), { phase } = M.moonOn(day), next = M.nextMoon(day), n = M.species(state);
             $('count').textContent = n + '/' + M.SPECIES.length;
             $('moon-line').replaceChildren(el('span', { className: 'warm', textContent: PHASE_NAME[phase] + ' tonight. ' }), M.MOON_RULE[phase], el('span', { className: 'dim', textContent: ' ' + PHASE_NAME[next.phase] + ' in ' + plural(next.nights, 'night') + '.' }));
@@ -799,15 +819,20 @@
             $('light').disabled = !state.nights;
             $('light').textContent = state.nights ? 'Light the lantern' : wait();
             let backed = false; try { backed = localStorage.getItem(KEY_BACKED) === '1'; } catch (e) {}
-            const nudge = !state.nights ? 'That was tonight. You can still practise, or change your wall.' : !state.cards.length ? 'Keep the lantern lit until dawn. The lure you pick brings twice as many of its own moths.'
-                : n >= 6 && !backed ? n + ' species in the guide. Copy a backup code under Settings.' : '';
+            const nudge = !state.nights ? 'That was tonight. You can still practise, or change your wall.' : n >= 6 && !backed ? n + ' species in the guide. Copy a backup code under Settings.' : '';
             $('nudge').textContent = nudge; $('nudge').hidden = !nudge;
         }
         const begin = practice => {
             M.newDay(state, today());
-            if (!M.begin(state, lure, { day: today(), seed: Math.random() * 2 ** 32, practice })) return dusk();
+            if (!M.begin(state, lure, { day: today(), seed: Math.random() * 2 ** 32, practice, teach: !taught() })) return dusk();
             save(); startNight();
         };
+        const KEY_TAUGHT = 'mothing-taught';
+        let learned = null;                      // what has been explained already: 'hours' is the lesson itself
+        const known = what => { if (!learned) { try { learned = (localStorage.getItem(KEY_TAUGHT) || '').split(','); } catch (e) { learned = []; } } return learned.includes(what); };
+        const learn = what => { if (!known(what)) { learned.push(what); try { localStorage.setItem(KEY_TAUGHT, learned.filter(Boolean).join(',')); } catch (e) {} } };
+        const taught = () => known('hours');
+        $('teach').addEventListener('click', () => { learned = []; try { localStorage.removeItem(KEY_TAUGHT); } catch (e) {} $('help').close(); begin(true); });
         $('light').addEventListener('click', () => begin(false));
         $('practice').addEventListener('click', () => begin(true));
 
@@ -921,12 +946,16 @@
             });
             // the strip on top
             const total = act ? act.sum : run.phase === 'sheet' ? got.total : run.light, need = act ? act.log.need : got.need, less = Math.max(0, need - total), hour = act ? act.log.hour : run.hour;
-            $('hour').textContent = 'Hour ' + hour + ' of ' + M.HOURS + (run.practice ? ', practice' : ', ' + (PLACE_TITLE[run.place]).toLowerCase());
+const sun = el('canvas', { width: 9, height: 7 }), sx = sun.getContext('2d');
+            ['....#....', '.#.....#.', '...###...', '#.#####.#', '..#####..', '.........', '#########'].forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') { sx.fillStyle = '#fdb022'; sx.fillRect(x, y, 1, 1); } }));
+            sun.style.width = '18px'; sun.style.height = '14px';
+            $('hours').setAttribute('role', 'img'); $('hours').setAttribute('aria-label', 'Hour ' + hour + ' of ' + M.HOURS);
+            $('hours').replaceChildren(...Array.from({ length: M.HOURS }, (_, i) => el('i', { className: i + 1 < hour ? 'on' : i + 1 === hour ? 'now' : '' })), sun, run.practice ? 'Practice' : PLACE_TITLE[run.place]);
             $('oil').textContent = 'Oil ' + (act ? act.oil : run.oil); $('oil').className = (act ? act.oil : run.oil) < 6 ? 'bad' : 'warm';
             $('meter').firstElementChild.style.width = Math.min(1, total / need) * 100 + '%'; $('meter').firstElementChild.className = less ? '' : 'enough';
-            $('sum').textContent = 'Light ' + total + ' of ' + need;
+            $('sum').textContent = total + ' light, need ' + need;
             const brings = got.at.reduce((n, m) => n + (m && m.s === M.ID.HONEY ? 3 : 0) + (m && m.finish === 5 ? 3 : 0), 0);
-            $('short').textContent = act || run.phase !== 'sheet' ? '' : !less ? 'Enough' : less > run.oil + brings ? 'Lantern goes out' : 'Burns ' + less + ' oil';
+            $('short').textContent = act || run.phase !== 'sheet' ? '' : !less ? 'Enough' : less > run.oil + brings ? less + ' short, too little oil' : less + ' short, burns oil';
             $('short').className = !less ? 'good' : less > run.oil + brings ? 'bad' : 'warm';
             if (act) return;
             if (run.phase === 'path') return paths();
@@ -944,17 +973,42 @@
             }
             $('offers').hidden = !run.picks;
             for (const b of $('offers').children) b.setAttribute('aria-pressed', !!sel && sel.offer === +b.dataset.i);
-            const line = el('p'), trouble = place.bad || place.good;
+            const step = coach(run, got, held), line = el('p'), trouble = place.bad || place.good;
             if (sure >= 0) line.append(el('span', { className: 'warm', textContent: nice(run.sheet[sure].s) + ' will leave for good to make room for ' + nice(held.s) + '. Tap again to do it.' }));
-            else if (held) line.append(...words(held));
-            else if (run.picks) line.append(run.hour === 1 && !run.rolls ? 'Tap a moth, then a space for it on the sheet. The numbers show what each space would add.' : run.picks > 1 ? '' : 'Take one more moth. ', el('span', { className: 'dim', textContent: run.hour > 1 && trouble ? place.good + (place.bad ? ' ' + place.bad : '') : '' }));
-            else line.append('Move them around as much as you like, then count the light. ', el('span', { className: 'dim', textContent: place.wind || place.rain || place.cold || place.bat ? place.bad : '' }));
+            else if (held) line.append(...words(held), step ? el('span', { className: 'warm', textContent: ' ' + step.say }) : '');
+            else if (step) line.append(el('span', { className: 'step', textContent: step.say }));
+            else if (run.picks) line.append(run.picks > 1 ? '' : 'Take one more moth. ', el('span', { className: 'dim', textContent: run.hour > 1 && trouble ? place.good + (place.bad ? ' ' + place.bad : '') : '' }));
+            else line.append('Move them around as much as you like, then end the hour. ', el('span', { className: 'dim', textContent: place.wind || place.rain || place.cold || place.bat ? place.bad : '' }));
             $('about').replaceChildren(line);
             const cost = M.rerollCost(run), can = run.picks && !run.offers.includes(null);
-            $('reroll').hidden = !can; $('reroll').textContent = cost ? 'New moths, ' + cost + ' oil' : 'New moths, free'; $('reroll').disabled = run.oil < cost;
-            $('pass').textContent = run.picks && run.offers.some(Boolean) ? 'Count without it' : 'Count the light'; $('pass').classList.toggle('main', !run.picks);
+            $('reroll').hidden = !can || M.lesson(run); $('reroll').textContent = cost ? 'New moths, ' + cost + ' oil' : 'New moths, free'; $('reroll').disabled = run.oil < cost;
+            $('pass').textContent = run.picks && run.offers.some(Boolean) ? 'End without a moth' : 'End the hour'; $('pass').classList.toggle('main', !run.picks);
+            $('pass').hidden = M.lesson(run) && !!run.picks;
+            for (const e of document.querySelectorAll('.tap')) e.classList.remove('tap');
+            if (step) for (const e of step.at) e.classList.add('tap');
             $('pass').disabled = !run.sheet.some(Boolean); $('quit').hidden = !run.practice;
         }
+        // The lesson, and after it a word about each new thing the first time it matters. Says one thing and points at it.
+        function coach(run, got, held) {
+            const less = got.need - got.total, offer = name => [...$('offers').children].filter(b => run.offers[b.dataset.i].s === M.ID[name]);
+            if (sure >= 0) return null;
+            if (M.lesson(run)) {
+                if (held && sel.offer !== undefined) {   // point at whichever spaces suit this one best
+                    const gain = spaces.map((_, i) => run.sheet[i] ? -1e9 : M.count(run, tried(i)).total), top = Math.max(...gain), at = spaces.filter((_, i) => gain[i] === top);
+                    return { say: at.length > 1 ? 'Tap a glowing space.' : 'Tap the glowing space.', at };
+                }
+                if (held) return { say: 'Tap where it should go.', at: [] };
+                if (run.picks) return run.hour === 1 ? { say: 'Moths make light. You have ' + got.total + ' and need ' + got.need + ' to get through this hour. Tap Ember to add it.', at: offer('EMBER') }
+                    : { say: 'Each hour needs more light. Some moths brighten the ones beside them. Tap Beacon.', at: offer('BEACON') };
+                if (less > 0) return { say: 'You are ' + less + ' short. That burns ' + less + ' of your ' + run.oil + ' oil. With no oil left, the lantern goes out.', at: [$('pass')] };
+                return run.hour === 1 ? { say: got.total + ' light is enough. Falling short would burn oil, and with no oil left the lantern goes out.', at: [$('pass')] } : { say: 'You can move any moth, as often as you like. Try it, or end the hour.', at: [$('pass')] };
+            }
+            if (held || !taught()) return null;
+            if (run.picks && run.seed[0] === 'l' && run.hour === 3 && !run.rolls) return { say: 'You choose now. If none of these suit you, new ones cost 3 oil.', at: [] };
+            if (!run.picks && less > 0 && run.oil >= less && !known('oil')) { told = 'oil'; return { say: 'You are ' + less + ' short. That burns ' + less + ' of your ' + run.oil + ' oil. With no oil left, the lantern goes out.', at: [] }; }
+            return null;
+        }
+        let told = '';                           // learned once the hour ends, so it does not vanish while being read
         function choose(next) { sel = next; sure = -1; refresh(); if (next) { const m = next.offer !== undefined ? state.run.offers[next.offer] : state.run.sheet[next.space]; say(nice(m.s) + '. ' + M.SPECIES[m.s].does); } }
         function put(i, from) {                  // what you hold goes to space i. from: where it was let go, for the flight
             const run = state.run, m = run.sheet[i];
@@ -1017,10 +1071,12 @@
 
         $('reroll').addEventListener('click', () => { if (M.reroll(state)) { sel = null; sure = -1; save(); refresh(); say('New moths.'); } });
         $('quit').addEventListener('click', () => { if (M.quit(state)) { save(); show('dusk'); $('practice').focus({ focusVisible: false }); } });
-        $('night-help').addEventListener('click', () => $('help').showModal());
+        $('night-help').addEventListener('click', () => openHelp());
         $('pass').addEventListener('click', () => {
             const log = M.pass(state);
             if (!log) return;
+            if (state.run.hour >= 2 || state.run.phase === 'over') learn('hours');
+            if (told) { learn(told); told = ''; }
             sel = null; sure = -1; save();
             act = { log, step: 0, sum: 0, oil: log.before, glow: 0, next: 0.25, end: false };
             if (state.fast || still.matches) { act.step = 8; act.sum = log.total; }
@@ -1050,7 +1106,7 @@
             if ($('paths').dataset.key === key) return;
             $('paths').dataset.key = key;
             const less = heard ? heard.short : 0, news = (heard ? heard.gone : []).map(({ i, why }) => nice(heard.at[i].s) + (why === 'bat' ? ' was taken by a bat' + (heard.poison ? ', which left 12 oil' : '') : why === 'eaten' ? ' was eaten' : ' flew off') + '.');
-            $('path-text').replaceChildren(el('span', { className: 'warm', textContent: !heard ? 'The lantern is still lit. ' : less ? 'It burned ' + less + ' oil. ' : 'The lantern held. ' }), news.join(' ') + ' Where will you look for the next moth?');
+            $('path-text').replaceChildren(el('span', { className: 'warm', textContent: !heard ? 'The lantern is still lit. ' : less ? 'It burned ' + less + ' oil. ' : 'The lantern held. ' }), news.join(' ') + (run.seed[0] === 'l' && run.hour === 1 ? ' ' + (M.HOURS - 1) + ' more hours until dawn. Choose where the next moth comes from.' : ' Where will you look for the next moth?'));
             $('paths').replaceChildren(...run.paths.map((name, i) => {
                 const p = M.PLACES[name], c = el('canvas', { width: 112, height: 72 }), b = el('button', {}, c, el('span', {}, el('b', { textContent: PLACE_TITLE[name] }), el('em', { className: 'dim', textContent: 'Needs ' + M.need({ ...run, hour: run.hour + 1, place: name }) + ' light' }), el('em', { className: 'good', textContent: p.good }), el('em', { className: 'bad', textContent: p.bad })));
                 c.getContext('2d').putImageData(new ImageData(A.view(name, 112, 72), 112, 72), 0, 0);
@@ -1062,7 +1118,8 @@
             const run = state.run, m = run.sheet[chosen], f = M.earned(run);
             $('end-title').textContent = run.won ? 'Dawn. The lantern is still lit.' : 'The lantern went out in hour ' + run.hour + '.';
             const got = run.practice ? 'Practice nights leave nothing to keep.' : m ? nice(m.s) + (M.copies(state, m.s) ? ', kept ' + times(M.copies(state, m.s)) + ' before' : ', new to your guide') + '. It will be ' + ({ 0: 'plain' }[M.keepFinish(run, m)] || M.FINISHES[M.keepFinish(run, m)].toLowerCase()) + '.'
-                : 'Choose one moth to keep.' + (f ? ' Lasting this long makes it ' + M.FINISHES[f].toLowerCase() + '.' : '');
+                
+                : (state.cards.length ? 'Choose one moth to keep.' : 'Choose one moth to keep as a card. It can start your next night with you.') + (f ? ' Lasting this long makes it ' + M.FINISHES[f].toLowerCase() + '.' : '');
             $('end-text').textContent = (run.won ? 'You made ' + run.light + ' light and needed ' + M.need(run) + '. ' : 'It needed ' + M.need(run) + ' light and had ' + run.light + '. ') + got;
             $('keep').disabled = !run.practice && !m; $('keep').textContent = run.practice ? 'Back to the clearing' : m ? 'Keep ' + nice(m.s) : 'Keep it';
         }
@@ -1148,7 +1205,8 @@
             $('guide').showModal();
         }
         $('open-guide').addEventListener('click', openGuide);
-        $('open-help').addEventListener('click', () => $('help').showModal());
+        const openHelp = () => { $('teach').hidden = !!state.run; $('help').showModal(); };
+        $('open-help').addEventListener('click', openHelp);
 
         // ---- backup
         $('open-settings').addEventListener('click', () => {
