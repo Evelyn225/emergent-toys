@@ -9,18 +9,18 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
     <title>Mothing</title>
-    <meta name="description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twelve to find, under the real moon.">
+    <meta name="description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twenty to find, under the real moon.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Eve Net">
     <meta property="og:title" content="Mothing">
-    <meta property="og:description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twelve to find, under the real moon.">
+    <meta property="og:description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twenty to find, under the real moon.">
     <meta property="og:url" content="https://evenet.fun/mothing">
     <meta property="og:image" content="https://evenet.fun/images/previews/mothing.jpg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Mothing">
-    <meta name="twitter:description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twelve to find, under the real moon.">
+    <meta name="twitter:description" content="Light a lantern each night, see which moths come, and keep one as a foil card. Twenty to find, under the real moon.">
     <meta name="twitter:image" content="https://evenet.fun/images/previews/mothing.jpg">
     <style>
         @font-face {
@@ -43,6 +43,8 @@
 
         canvas { image-rendering: pixelated; }
         #scene { position: fixed; left: 0; top: 0; z-index: 1; display: block; touch-action: manipulation; }
+        #scene.behind { filter: brightness(0.38); }
+        #front { position: fixed; left: 0; top: 0; z-index: 2; display: block; pointer-events: none; }
         #scene:focus { outline: none; }
         #scene:focus-visible { outline: 2px solid #ff96e6; outline-offset: -4px; }
 
@@ -84,11 +86,12 @@
         #lures label:has(input:checked) { border-color: var(--c); color: #fff; background: color-mix(in srgb, var(--c) 18%, transparent); }
         #lures label:has(input:focus-visible) { outline: 2px solid #ff96e6; outline-offset: 2px; }
 
-        #hooks { display: flex; gap: 6px; align-items: center; }
-        .hook { flex: none; width: 56px; height: 52px; min-height: 0; padding: 0; display: grid; place-items: center; border-style: dashed; color: var(--dim); font-size: 14px; }
-        .hook.full { border-style: solid; }
-        .hook canvas { display: block; }
-        #effect { flex: 1; padding-left: 4px; }
+        #to-wall { display: flex; gap: 10px; align-items: center; width: 100%; padding: 6px; text-align: left; }
+        #to-wall > span:first-child { display: flex; gap: 4px; flex: none; }
+        .slot { width: 44px; height: 48px; display: grid; place-items: center; background: #1d0c14; border: 2px solid #8a5524; overflow: hidden; }
+        #to-wall b { font-weight: normal; color: #fff; display: block; }
+        .case { position: fixed; z-index: 5; border: 0; padding: 0; min-height: 0; color: #d8a56a; font-size: 28px; }
+        .case:hover:not(:disabled) { outline: 2px solid var(--cream); outline-offset: 2px; }
 
         #light { width: 100%; min-height: 44px; }
 
@@ -120,6 +123,11 @@
         #grid canvas { display: block; }
         #grid button:hover:not(:disabled) canvas { outline: 2px solid var(--cream); }
         #grid span { display: flex; justify-content: space-between; padding: 6px 2px 0; }
+        #grid .pips { justify-content: flex-start; }
+
+        .pips { display: flex; gap: 3px; padding: 6px 2px 0; }
+        .pips i { width: 8px; height: 8px; background: #211d33; }
+        .pips i.on { background: var(--c); }
 
         #owned { display: grid; gap: 6px; }
         #owned button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 10px 4px 4px; text-align: left; }
@@ -158,6 +166,7 @@
 </a>
     <h1 id="title">Mothing</h1>
     <canvas id="scene" tabindex="0" role="application" aria-label="A lantern in front of a white sheet at night"></canvas>
+    <canvas id="front" aria-hidden="true"></canvas>
 
     <div id="bar">
         <button id="open-guide">Guide <span id="count" class="warm"></span></button>
@@ -168,7 +177,7 @@
     <section class="panel" id="dusk" aria-label="Tonight" hidden>
         <p id="moon-line"></p>
         <fieldset id="lures"><legend>Lure</legend></fieldset>
-        <div id="hooks"></div>
+        <button id="to-wall"><span></span><span><b>Your wall</b><span id="effect" class="dim"></span></span></button>
         <button id="light" class="main"></button>
         <p id="nudge" class="dim"></p>
     </section>
@@ -179,6 +188,13 @@
         <div id="pick"></div>
         <button id="keep" class="main" style="width:100%" disabled>Keep it</button>
     </section>
+
+    <section class="panel" id="wall" aria-label="Your wall" hidden>
+        <h2>Your wall</h2>
+        <p id="wall-effect" class="dim"></p>
+        <div class="row"><button id="change">Change cards</button><button id="outside" class="main">Back outside</button></div>
+    </section>
+    <div id="cases" hidden></div>
 
     <section class="panel" id="card" aria-label="Card" hidden>
         <div class="card-top"><h2 id="card-name"></h2><span id="card-finish" class="warm"></span></div>
@@ -197,17 +213,17 @@
     </dialog>
 
     <dialog id="hanger" class="sheet" closedby="any" aria-labelledby="hanger-title">
-        <div class="head"><h1 id="hanger-title">Hang up to three</h1><form method="dialog"><button autofocus>Done</button></form></div>
+        <div class="head"><h1 id="hanger-title">Three cards for the wall</h1><form method="dialog"><button autofocus>Done</button></form></div>
         <p id="hanger-effect" class="dim" aria-live="polite"></p>
         <div id="owned"></div>
     </dialog>
 
     <dialog id="help" class="sheet" closedby="any" aria-labelledby="help-title">
         <div class="head"><h1 id="help-title">How it works</h1><form method="dialog"><button autofocus>Close</button></form></div>
-        <p>You get one night a day, and up to three save up. Pick a lure, light the lantern, and moths come to the sheet for a minute. Keep one and the night ends. Do nothing and you get whoever is there at dawn.</p>
-        <p>Each species likes one lure and most like one phase of the moon. Get both right and a rare one is far more likely.</p>
+        <p>You get one night a night. A new one starts at noon, and a missed one is gone. Pick a lure, light the lantern, and moths come to the sheet for a minute. Keep one and the night ends. Do nothing and you get whoever is there at dawn.</p>
+        <p>Hang up to three cards in the cases on your wall. Their flame and stay change who comes. Each species likes one lure and most like one phase of the moon. Get both right and a rare one is far more likely.</p>
         <table>
-            <thead><tr><th>Stat</th><th>In the wild</th><th>On your lantern</th></tr></thead>
+            <thead><tr><th>Stat</th><th>In the wild</th><th>On your wall</th></tr></thead>
             <tbody>
                 <tr><th>Flame</th><td>Bold moths come early and sit near the light. Shy ones keep to the dark edge.</td><td>Every 7 brings one more visitor.</td></tr>
                 <tr><th>Moon</th><td>The phase it flies in. Rare outside it.</td><td>Its flame and stay count double on a matching night.</td></tr>
@@ -216,7 +232,7 @@
                 <tr><th>Number</th><td>The individual: its markings and its foil.</td><td>Nothing. It makes the link to that exact card.</td></tr>
             </tbody>
         </table>
-        <p>Catching a species 2, 4 and 7 times earns it a better finish: foil frame, foil sky, then cosmos. Now and then one arrives with a good finish already. Look for a glint on the sheet.</p>
+        <p>There are eight finishes. Catching a species 2, 4 and 7 times earns foil frame, foil sky, then cosmos. Cracked ice, gilt, blacklight and full art cannot be earned: a moth has to turn up wearing one. Look for a glint on the sheet.</p>
         <p class="dim">Keys: arrows choose a moth, Enter keeps it. On a card, arrows tilt it.</p>
     </dialog>
 
@@ -234,6 +250,7 @@
 
     <script src="/mothing-rules.js"></script>
     <script src="/mothing-art.js"></script>
+    <script src="/mothing-scene.js"></script>
     <script>
         const A = MothArt, M = Mothing, { W, H, C, clamp, dith, speck } = A;
         const $ = id => document.getElementById(id);
@@ -268,126 +285,77 @@
         }
 
         // ---------------------------------------------------------------- the screen
-        // One canvas for everything, at one size of pixel: big enough that a card fills the space, always a whole number
-        // of device pixels.
-        const cv = $('scene'), g = cv.getContext('2d', { alpha: false });
+        // Two canvases, each at one size of pixel and always a whole number of device pixels: the scene in fine ones, and the
+        // card in front of it in big ones, so that a card fills the space.
+        const cv = $('scene'), g = cv.getContext('2d', { alpha: false }), front = $('front'), fg = front.getContext('2d');
         const SIDE = 316;                        // css pixels the side panel takes on a wide screen
-        let vw, vh, cssPx, img, wide, cx0;       // cx0: the middle of the space the panel leaves
+        let vw, vh, cssPx, img, wide;            // the scene
+        let cw, ch, cardPx, sheet, cx0;          // the card's canvas; cx0: the middle of the space the panel leaves
         let mode = 'dusk';                       // dusk, night, card
-        const L = {};                            // where things are in the scene
+        let SIZE = 0.62, U = 1;                  // how big a moth is in the scene, and that against the size spacing was tuned at
+        const Sc = MothScene, L = {};            // where things are in the scene
 
         function resize() {
             const dpr = devicePixelRatio || 1, dw = Math.round(innerWidth * dpr), dh = Math.round(innerHeight * dpr);
             wide = innerWidth >= 700 && innerWidth >= innerHeight;
-            const px = Math.max(1, Math.floor(wide ? Math.min((dw - SIDE * dpr) / (W * 1.3), dh / (H * 1.3)) : Math.min(dw / (W * 1.3), (dh - 215 * dpr) / (H * 1.22))));
-            cssPx = px / dpr; vw = Math.ceil(dw / px); vh = Math.ceil(dh / px);
-            cv.width = vw; cv.height = vh; cv.style.width = vw * cssPx + 'px'; cv.style.height = vh * cssPx + 'px';
-            img = g.createImageData(vw, vh);
-            const left = wide ? SIDE / cssPx : 0;
-            cx0 = Math.round((left + vw) / 2);
-            const sw = Math.floor(Math.min(vw - left - 26, 220) / 2) * 2, y1 = wide ? vh - 16 : vh - Math.ceil(176 / cssPx);
-            const sh = Math.max(70, Math.min(wide ? 178 : 200, y1 - Math.ceil((wide ? 26 : 50) / cssPx) - (wide ? 6 : 47)));
-            Object.assign(L, { x0: cx0 - sw / 2, x1: cx0 + sw / 2, y0: y1 - sh, y1, cx: cx0, cy: y1 - sh + 30, reach: Math.max(sw / 2, sh * 0.62) });
-            L.moon = wide && innerHeight < 560 ? [Math.round(324 / cssPx), Math.round(36 / cssPx), 13] : wide ? [Math.round(left * 0.5) + 6, Math.max(38, Math.round(vh * 0.26)), 15] : [Math.round(vw * 0.8), Math.max(Math.ceil(50 / cssPx) + 12, L.y0 - 35), 12];
-            sets.clear();
+            const big = Math.max(1, Math.floor(wide ? Math.min((dw - SIDE * dpr) / (W * 1.3), dh / (H * 1.3)) : Math.min(dw / (W * 1.3), (dh - 215 * dpr) / (H * 1.22))));
+            let px = clamp(Math.ceil(Math.sqrt(dw * dh / 230000) - 0.25), 1, big);
+            while (px > 1 && !wallPlan(Math.ceil(dw / px), Math.ceil(dh / px), px / dpr)) px--;       // three cards have to fit on the wall
+            const fit = (c, w, h, k) => { c.width = w; c.height = h; c.style.width = w * k + 'px'; c.style.height = h * k + 'px'; };
+            cardPx = big / dpr; cw = Math.ceil(dw / big); ch = Math.ceil(dh / big); fit(front, cw, ch, cardPx);
+            cssPx = px / dpr; vw = Math.ceil(dw / px); vh = Math.ceil(dh / px); fit(cv, vw, vh, cssPx);
+            img = g.createImageData(vw, vh); sheet = fg.createImageData(cw, ch);
+            const left = wide ? SIDE / cssPx : 0, css = v => Math.round(v / cssPx), short = innerHeight < 560;
+            cx0 = Math.round(((wide ? SIDE / cardPx : 0) + cw) / 2);
+            const mid = Math.round((left + vw) / 2), sw = Math.floor(Math.min((vw - left) * (wide ? 0.79 : 0.86), css(980)) / 2) * 2;
+            const y1 = wide ? vh - css(short ? 46 : innerHeight * 0.155) : vh - css(226), y0 = wide ? css(short ? 88 : innerHeight * 0.235) : css(Math.max(118, innerHeight * 0.2));
+            const top = wide ? 0 : css(44), bough = Math.round(top + (y0 - top) * 0.42);
+            SIZE = clamp(Math.min(wide ? (short ? 92 : clamp(innerHeight * 0.19, 120, 190)) : clamp(innerWidth * 0.27, 88, 150), sw * cssPx * 0.27) / cssPx / W, 0.34, 1); U = SIZE / 0.44;
+            Object.assign(L, { x0: mid - sw / 2, x1: mid + sw / 2, y0, y1, cx: mid, cy: y0 + Math.round(Math.min(46, (y1 - y0) * 0.2)), bough, reach: Math.max(sw / 2, (y1 - y0) * 0.62) });
+            L.moon = short && wide ? [css(291), css(68), css(15)] : wide ? [Math.round(left * 0.55), Math.max(css(100), Math.round(vh * 0.2)), css(38)] : [Math.round(vw * 0.79), css(Math.max(80, innerHeight * 0.1)), css(21)];
+            scene = null; wall = null; sprites.clear();
+            if (mode === 'wall') openWall();
             if (mode === 'night') place();
         }
 
+        // Where the three cases go: in a row if they fit beside the panel, else two and one, with the window in the gap.
+        function wallPlan(w, h, css) {
+            const cw = W + Sc.CASE * 2, ch = H + Sc.CASE * 2, left = wide ? Math.round(SIDE / css) : 0, room = w - left, low = wide ? h : h - Math.round(150 / css), row = room >= cw * 3 + 20, tall = row ? ch : ch * 2 + 10;
+            if (room < cw * 2 + 10 || low - tall < (wide ? 20 : 56 / css + 20)) return null;
+            const gap = row ? Math.min(26, Math.floor((room - cw * 3) / 4)) : 10, x0 = left + Math.round((room - cw * (row ? 3 : 2) - gap * (row ? 2 : 1)) / 2), top = Math.round(Math.max(wide ? 10 : 48 / css, (low - tall - (wide ? 86 : 50)) / 2)), shelf = Math.min(low - 8, top + tall + Math.round(Math.max(12, Math.min(58, low - top - tall - 34))));
+            const cases = [0, 1, 2].map(i => [x0 + (row ? i : i % 2) * (cw + gap) + Sc.CASE, top + (row ? 0 : Math.floor(i / 2) * (ch + 10)) + Sc.CASE]);
+            const win = row ? (left > 90 ? [30, Math.round(48 / css) + 24, Math.min(100, left - 56), Math.round(Math.min(130, h - 290 / css))] : null) : [x0 + cw + gap + 16, top + ch + 32, cw - 32, ch - 62];
+            return { cases, shelf, win: win && win[3] > 40 ? win : null, from: row && left ? left - 6 : -2, lamp: Math.round(row ? left + room * 0.72 : w * 0.74) };
+        }
+
         // ---------------------------------------------------------------- the scene
-        const SKY = A.ramp('#070612 #0c0a1e #12102b #1a1639 #231d47'), DAWN = A.ramp('#1b1a3e #3d2f5c #7a4a6c #c4736a #f2b27a');
-        const CLOTH = {                          // dark to bright
-            OFF:   A.ramp('#15132a #1c1935 #252142 #2f2a50 #3a345f #463f6e'),
-            WARM:  A.ramp('#241a30 #4c2f3e #8a573f #cd8f50 #f3ce80 #fff4cb'),
-            UV:    A.ramp('#1a1538 #322668 #5a45ac #8b70e2 #c0aaff #f0e8ff'),
-            SUGAR: A.ramp('#14262a #274439 #4a6f48 #83a75c #c3dc88 #f1ffd0')
-        };
-        const TINT = { WARM: [1.04, 0.94, 0.8], UV: [0.9, 0.86, 1.1], SUGAR: [0.95, 1.03, 0.85] };
-        const WOOD = A.ramp('#150e14 #2a1b1c #452c25 #684531');
-
-        const sets = new Map();                  // finished backgrounds by lure and flicker step
-        function backdrop(lure, flicker) {
-            const day = state.night ? state.night.day : today(), key = lure + flicker + '/' + day;
-            if (sets.has(key)) return sets.get(key);
-            const out = new Uint8ClampedArray(vw * vh * 4), dawn = lure === 'OFF' ? null : new Uint8ClampedArray(vw * vh * 4);
-            const put = (x, y, c, sky) => {
-                x |= 0; y |= 0;
-                if (x < 0 || y < 0 || x >= vw || y >= vh) return;
-                const o = (y * vw + x) * 4;
-                out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
-                if (dawn) { const d = sky || c; dawn[o] = d[0]; dawn[o + 1] = d[1]; dawn[o + 2] = d[2]; dawn[o + 3] = 255; }
-            };
-            const pick = (r, v, x, y) => r[clamp(Math.floor(v + dith(x, y)), 0, r.length - 1)];
-            const { x0, x1, y0, y1, cx, cy, reach } = L, [mx, my, mr] = L.moon, { turn } = M.moonOn(day), horizon = y1 - 6;
-            for (let y = 0; y < vh; y++) for (let x = 0; x < vw; x++) {
-                const cloud = Math.sin(x * 0.045 + Math.sin(y * 0.2) * 1.4 + day) + Math.sin(y * 0.24 + 1);
-                let c = pick(SKY, y / horizon * 3 - 0.2 + (cloud > 1.15 ? 0.7 : 0), x, y), s = speck(x, y * 3);
-                if (s > 0.995) c = C.moon[s > 0.9985 ? 2 : 0];
-                const mo = A.moonAt(x + 0.5 - mx, y + 0.5 - my, mr, turn);
-                if (mo) c = mo[0] ? C.moon[clamp(Math.floor(mo[1] + dith(x, y) * 0.7), 0, 2)] : SKY[3];
-                put(x, y, c, pick(DAWN, y / horizon * 4.2 - 0.5 + (cloud > 1.15 ? 0.6 : 0), x, y));
-            }
-            for (let x = 0; x < vw; x++) {       // two rows of pines, then grass
-                let far = 0, close = 0;
-                for (let k = -1; k < 2; k++) {
-                    const a = Math.floor(x / 13) + k, b = Math.floor(x / 23) + k;
-                    const hill = (n, s, w, lo, hi) => { const top = lo + speck(n, s) * hi, d = Math.abs(x - (n + 0.2 + speck(n, s + 1) * 0.6) * w), at = d / 0.24; return at < top ? top - at - ((top - at) % 5) * 0.5 : 0; };
-                    far = Math.max(far, hill(a, 5, 13, 20, 26)); close = Math.max(close, hill(b, 11, 23, 26, 44));
-                }
-                for (let y = Math.round(horizon - 8 - far); y < horizon; y++) put(x, y, [19, 17, 42]);
-                for (let y = Math.round(horizon - 2 - close); y < horizon; y++) put(x, y, [10, 9, 25]);
-                for (let y = horizon - (speck(x, 2) * 4 | 0); y < vh; y++) {
-                    const lit = lure === 'OFF' ? 0 : 1.5 - Math.hypot((x - cx) / (reach * 1.15), (y - y1) / 26);
-                    put(x, y, lit + dith(x, y) > 1.6 ? CLOTH[lure][1] : lit + dith(x, y) > 1 ? CLOTH[lure][0] : speck(x, y) > 0.85 ? [16, 15, 36] : [10, 9, 25]);
-                }
-            }
-            const cloth = CLOTH[lure], glow = 1 + flicker * 0.05;
-            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {     // the sheet, bright by the lantern
-                const u = (x - x0) / (x1 - x0), fall = (y - y0) / (y1 - y0), hem = y1 - 3 - Math.round(Math.sin(u * 19) * 1.2 + Math.abs(u - 0.5) * 3);
-                if (y >= hem) continue;
-                const fold = Math.sin(u * 31 + Math.sin(fall * 3) * 0.8) * (0.1 + fall * (lure === 'OFF' ? 0.4 : 0.22)) + (lure === 'OFF' ? Math.sin(u * 13 + 2) * 0.18 : 0);
-                const v = lure === 'OFF' ? 3.2 - fall * 1.6 + fold : 5.7 - Math.hypot(x - cx, (y - cy) * 0.92) / (reach * glow) * 4 + fold;
-                put(x, y, y === hem - 1 ? cloth[0] : pick(cloth, v - 0.5, x, y));
-            }
-            if (lure === 'SUGAR') for (let y = cy + 12; y < Math.min(y1 - 12, cy + 74); y++) for (let x = cx - 16; x <= cx + 16; x++) {   // sugar painted on the cloth
-                const w = 9 - Math.abs(y - cy - 26) * 0.32 + speck(x >> 1, 8) * 3, run = [[-7, 58], [-2, 72], [3, 50], [8, 64]].some(([a, b]) => Math.abs(x - cx - a) < 1.5 && y > cy + 26 && y < cy + b * 0.95);
-                if (Math.abs(x - cx) < w + 3 && y < cy + 40 || run) put(x, y, dith(x, y) > 0.8 ? C.amber[3] : (x + y) % 9 < 2 ? C.amber[2] : C.amber[1]);
-            }
-            for (const px of [x0 - 4, x1]) for (let y = y0 - 7; y < y1 + 4; y++) for (let i = 0; i < 4; i++) put(px + i, y, WOOD[i === 0 || i === 3 ? 0 : (px < cx) === (i === 2) ? 3 : 2]);
-            for (let x = x0 - 9; x < x1 + 9; x++) for (let i = 0; i < 5; i++) put(x, y0 - 5 + i, WOOD[i === 0 || i === 4 ? 0 : i === 1 ? 3 : (x * 7 + i) % 23 < 2 ? 1 : 2]);
-            lamp(put, lure);
-            state.hung.forEach((id, i) => {      // your three, pinned to the beam
-                const m = sprite(id, best(id).number, 0.27), hx = cx + (i ? (i === 1 ? -1 : 1) * Math.min(56, (x1 - x0) * 0.36) : 0), top = Math.round(y0 - 5 - m.h * 0.42);
-                for (let j = 0; j < m.h; j++) for (let k = 0; k < m.w; k++) { const o = (j * m.w + k) * 4; if (m.px[o + 3]) put(Math.round(hx - m.w / 2) + k, top + j, [m.px[o] * 0.72, m.px[o + 1] * 0.7, m.px[o + 2] * 0.8]); }
-            });
-            const made = { out, dawn };
-            sets.set(key, made);
-            return made;
+        const SKY = A.ramp('#070612 #0c0a1e #12102b #1a1639 #231d47'), BLACK = A.BLACK, sprites = new Map();
+        const TINT = { WARM: [1.06, 0.95, 0.78], UV: [0.9, 0.86, 1.12], SUGAR: [0.96, 1.04, 0.84], OFF: [0.5, 0.54, 0.82] };
+        let scene = null, wall = null, wind = 40;             // the painted clearing, and a clock for everything that sways
+        function clearing() {                    // painted again only when the window or the date changes
+            const day = state.night ? state.night.day : today();
+            if (!scene || scene.day !== day) { scene = Sc.paint(vw, vh, L, M.moonOn(day).turn, day); scene.day = day; }
+            return scene;
         }
-        function lamp(put, lure) {
-            const { cx, cy, y0 } = L, on = lure !== 'OFF', metal = C.soot;
-            for (let y = y0; y < cy - 9; y++) { put(cx - 1, y, metal[(y & 1) ? 3 : 0]); put(cx, y, metal[(y & 1) ? 0 : 3]); }
-            if (lure === 'UV') {                 // a tube in a hood
-                for (let y = -9; y < 9; y++) for (let x = -19; x < 19; x++) {
-                    if (y < -3) { if (Math.abs(x + 0.5) < 17 + (y + 9) * 0.4) put(cx + x, cy + y, y === -9 || y === -4 ? BLACK : metal[y < -6 ? 3 : 2]); }
-                    else if (y < 3 && Math.abs(x + 0.5) < 16) put(cx + x, cy + y, Math.abs(x + 0.5) > 13 ? metal[1] : y === -3 || y === 2 ? C.violet[3] : C.violet[4]);
-                }
-                return;
+        const plot = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= vw || y >= vh) return; const o = (y * vw + x) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; };
+        const blend = (x, y, c, a) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= vw || y >= vh) return; const o = (y * vw + x) * 4, d = img.data; d[o] += (c[0] - d[o]) * a; d[o + 1] += (c[1] - d[o + 1]) * a; d[o + 2] += (c[2] - d[o + 2]) * a; };
+        // Everything but the visitors. shadows: drawn before the dither, so they are cut into the cloth's own tones.
+        function drawScene(lure, glow, late, shadows) {
+            const sc = clearing(), t = still.matches ? 0 : wind, out = img.data;
+            Sc.mixDown(sc, out, lure, glow, late, t);
+            if (shadows) shadows();
+            Sc.dither(sc, out);
+            const hook = sc.boughAt(L.cx), rock = t ? Math.sin(t * 0.9) * 0.6 : 0, k = clamp(U * 0.72, 0.6, 1.3), head = L.cy - (lure === 'UV' ? 24 : 26) * k;
+            for (let y = Math.round(hook[1] + hook[2] - 1); y < head; y++) { const x = L.cx + rock * (y - hook[1]) / (L.cy - hook[1]); plot(x - (y % 4 < 2), y, glow ? [150, 116, 66] : [70, 62, 84]); plot(x, y, [28, 20, 26]); }
+            Sc.lantern(plot, L.cx + rock, L.cy, lure, t, k);
+            for (let i = 0; i < 18; i++) {       // fireflies over the grass
+                const s = speck(i, 7), x = vw * speck(i, 3) + Math.sin(t * (0.2 + s * 0.3) + i) * 16, y = L.y1 - (L.y1 - L.y0) * 0.24 + speck(i, 5) * (vh - L.y1 + (L.y1 - L.y0) * 0.24) + Math.cos(t * 0.31 + i * 2) * 8, on = Math.max(0, Math.sin(t * (0.7 + s) + i * 2.1)) * (1 - late);
+                if (on < 0.25 || x > L.x0 - 4 && x < L.x1 + 4 && y < L.y1 + 3) continue;
+                for (const [a, b, m] of [[0, 0, 1], [1, 0, 0.45], [-1, 0, 0.45], [0, 1, 0.45], [0, -1, 0.45], [1, 1, 0.16], [-1, 1, 0.16], [1, -1, 0.16], [-1, -1, 0.16]]) blend(x + a, y + b, m === 1 ? [240, 255, 170] : [170, 226, 80], on * m);
             }
-            const glass = lure === 'WARM' ? C.amber : lure === 'SUGAR' ? A.ramp('#2f4c1f #5d8a35 #a8cc5a #e2f59a #fbffe0') : metal;
-            for (let y = -10; y < 13; y++) for (let x = -8; x < 8; x++) {
-                const a = Math.abs(x + 0.5), hood = y < -4, base = y > 8, w = hood ? 3 + (y + 10) * 0.9 : base ? 7.6 : 6.6;
-                if (a > w) continue;
-                const edge = a > w - 1.1;
-                if (hood || base) put(cx + x, cy + y, edge || y === 12 ? BLACK : metal[x < 0 ? 3 : 2]);
-                else if (edge || y === -4 && a > 5) put(cx + x, cy + y, metal[1]);
-                else if (!on) put(cx + x, cy + y, metal[a < 1 ? 2 : 1]);
-                else { const f = Math.hypot(a, (y - 3) * 0.62); put(cx + x, cy + y, glass[f < 2.2 ? 4 : f < 4 ? 3 : 2]); }
-            }
+            if (glow && !still.matches) for (let i = 0; i < 9; i++) { const a = t * (1.3 + speck(i, 1) * 2) + i * 2, q = (20 + speck(i, 2) * 26 + Math.sin(t * 3 + i) * 5) * k; blend(L.cx + Math.cos(a) * q, L.cy + Math.sin(a * 1.3) * q * 0.8, [92, 60, 48], 0.8); }   // midges
         }
-        const BLACK = A.BLACK;
-
         // ---------------------------------------------------------------- moths in the scene
-        const SIZE = 0.44, sprites = new Map();
         function sprite(id, number, size) {
             const key = id + '/' + number + '/' + size;
             if (!sprites.has(key)) { if (sprites.size > 80) sprites.clear(); sprites.set(key, A.moth(id, number, size)); }
@@ -403,20 +371,20 @@
         // Bold moths settle by the lantern and shy ones out at the edge. Of a few spots at the right distance, each takes
         // the one furthest from whoever is there at the same time. Same night, same places.
         function place() {
-            const m = 25, { x0, x1, y0, y1, cx, cy } = L, done = [];
+            const m = 25 * U, { x0, x1, y0, y1, cx, cy } = L, done = [];
             for (const v of list) {
-                const s = M.SPECIES[v.s], far = 34 + (9 - s.flame) / 8 * (Math.max(x1 - cx, y1 - cy) - 44);
+                const s = M.SPECIES[v.s], far = 36 * U + (9 - s.flame) / 8 * (Math.max(x1 - cx, y1 - cy) - 50 * U);
                 let best = null, score = -1e9;
                 for (let k = 0; k < 150; k++) {
-                    const a = (v.spot + k * 0.618) * 2 * Math.PI, out = far + (k % 5 - 2) * 9, x = clamp(cx + Math.cos(a) * out, x0 + m, x1 - m), y = clamp(cy + Math.sin(a) * out, y0 + 36, y1 - 26);
-                    let gap = 60;
+                    const a = (v.spot + k * 0.618) * 2 * Math.PI, out = far + (k % 5 - 2) * 9 * U, x = clamp(cx + Math.cos(a) * out, x0 + m, x1 - m), y = clamp(cy + Math.sin(a) * out, y0 + 27 * U, y1 - 23 * U);
+                    let gap = 60 * U;
                     for (const o of done) if (o.leave + 1.5 > v.arrive) gap = Math.min(gap, Math.hypot(o.x - x, (o.y - y) * 1.2));
                     const lamp = Math.hypot(x - cx, y - cy), miss = Math.abs(lamp - far);
-                    const q = gap * 1.6 - Math.max(0, 46 - gap) * 5 - Math.max(0, 34 - lamp) * 4 - miss * 0.9;
+                    const q = gap * 1.6 - Math.max(0, 46 * U - gap) * 5 - Math.max(0, 36 * U - lamp) * 4 - miss * 0.9;
                     if (q > score) { score = q; best = [Math.round(x), Math.round(y)]; }
                 }
                 [v.x, v.y] = best;
-                v.from = [best[0] < cx ? -40 : vw + 40, best[1] - 50 + v.spot * 60];
+                v.from = [best[0] < cx ? -60 : vw + 60, best[1] + (v.spot * 60 - 50) * U];
                 done.push(v);
             }
         }
@@ -425,60 +393,58 @@
         const here = (v, t) => t >= v.arrive && (t < v.leave || v.leave >= M.NIGHT);
         function pose(v, t) {                    // where a visitor is, and how open its wings are
             if (t < v.arrive - HOLD || t > v.leave + HOLD) return null;
-            if (still.matches) return here(v, t) ? { x: v.x, y: v.y, open: 1, land: true } : null;
+            if (still.matches) return here(v, t) ? { x: v.x, y: v.y, open: 1, land: true, lift: 0 } : null;
             const bold = M.SPECIES[v.s].flame, land = v.arrive + 0.2, flap = Math.abs(Math.cos(t * 17 + v.spot * 9)) * 0.75 + 0.25;
             const out = t > v.leave, k = out ? (t - v.leave) / HOLD : (land - t) / (HOLD + 0.2);
             if (k <= 0 || (out && v.leave >= M.NIGHT)) {
                 const settle = t - land, fidget = v.leave - t < 2.2 && v.leave < M.NIGHT ? 0.72 + 0.28 * Math.cos(t * 14) : settle < 0.7 ? 0.8 + 0.2 * Math.cos(settle * 13) : (t * 0.31 + v.spot * 7) % 1 < 0.05 ? 0.86 : 1;
-                return { x: v.x, y: v.y, open: fidget, land: true };
+                return { x: v.x, y: v.y, open: fidget, land: true, lift: 0 };
             }
             const e = k * k * (1.6 - 0.6 * k), wob = Math.sin(k * (4 + bold * 0.9) + v.spot * 6) * k * (1 - k * 0.3);
-            const tx = out ? (v.x < L.cx ? -40 : vw + 40) : v.from[0], ty = out ? v.y - 70 : v.from[1];
-            return { x: v.x + (tx - v.x) * e + wob * 10, y: v.y + (ty - v.y) * e + Math.cos(k * 11) * k * 14, open: flap, land: false };
+            const tx = out ? (v.x < L.cx ? -60 : vw + 60) : v.from[0], ty = out ? v.y - 70 * U : v.from[1];
+            return { x: v.x + (tx - v.x) * e + wob * 10 * U, y: v.y + (ty - v.y) * e + Math.cos(k * 11) * k * 14 * U, open: flap, land: false, lift: Math.min(1, k * 2.5) };
         }
-        function drawMoth(v, p, lure) {
-            const m = sprite(v.s, v.number, SIZE), out = img.data, tint = TINT[lure];
-            // brightness in steps, by distance from the lantern
-            const lit = clamp(Math.round((1.36 - Math.hypot(p.x - L.cx, p.y - L.cy) / L.reach * 0.8) * 8) / 8, 0.48, 1.12), half = m.w / 2;
-            const w = Math.max(6, Math.round(m.w * p.open / 2) * 2), left = Math.round(p.x - w / 2), top = Math.round(p.y - m.h / 2);
-            const blit = (ox, oy, paint) => {
-                for (let j = 0; j < m.h; j++) {
-                    const y = top + j + oy; if (y < 0 || y >= vh) continue;
-                    for (let i = 0; i < w; i++) {
-                        const x = left + i + ox; if (x < 0 || x >= vw) continue;
-                        const s = (j * m.w + clamp(Math.floor(half + (i + 0.5 - w / 2) / p.open), 0, m.w - 1)) * 4;
-                        if (m.px[s + 3]) paint((y * vw + x) * 4, s, x, y);
-                    }
-                }
-            };
-            const dx = p.land ? Math.sign(p.x - L.cx) * 2 : 0;
-            if (p.land) blit(dx, 2, (o, s, x, y) => { if (x >= L.x0 && x < L.x1 && y < L.y1 - 5) { out[o] *= 0.55; out[o + 1] *= 0.5; out[o + 2] *= 0.62; } });
-            blit(0, 0, (o, s) => { out[o] = m.px[s] * lit * tint[0]; out[o + 1] = m.px[s + 1] * lit * tint[1]; out[o + 2] = m.px[s + 2] * lit * tint[2]; });
+        function eachPixel(v, p, ox, oy, paint) {
+            const m = sprite(v.s, v.number, SIZE), half = m.w / 2, w = Math.max(6, Math.round(m.w * p.open / 2) * 2), left = Math.round(p.x - w / 2 + ox), top = Math.round(p.y - m.h / 2 + oy);
+            for (let j = Math.max(0, -top); j < m.h && top + j < vh; j++) for (let i = 0; i < w; i++) {
+                const x = left + i; if (x < 0 || x >= vw) continue;
+                const s = (j * m.w + clamp(Math.floor(half + (i + 0.5 - w / 2) / p.open), 0, m.w - 1)) * 4;
+                if (m.px[s + 3]) paint(((top + j) * vw + x) * 4, s, m.px);
+            }
         }
-        function dot(x, y, c) { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= vw || y >= vh) return; const o = (y * vw + x) * 4; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; }
+        // A shadow falls away from the lantern, longer near the edge of the light, and meets the moth as it lands.
+        let stamp = 0, stamped = null;           // which moth's shadow last fell on a pixel, so none falls twice
+        function drawShadow(v, p) {
+            const dx = p.x - L.cx, dy = p.y - L.cy, d = Math.hypot(dx, dy) || 1, off = (2 + d / L.reach * 5 + p.lift * 26) * U * 0.7, k = 0.44 + p.lift * 0.3, out = img.data, id = ++stamp;
+            if (!stamped || stamped.length !== vw * vh) stamped = new Uint32Array(vw * vh);
+            for (const [a, b] of p.lift < 0.3 ? [[0, 0], [1, 1]] : [[0, 0]]) eachPixel(v, p, dx / d * off + a, dy / d * off + b, o => { const n = o >> 2; if (scene.kind[n] !== Sc.SHEET || stamped[n] === id) return; stamped[n] = id; out[o] *= k; out[o + 1] *= k * 0.94; out[o + 2] *= k * 1.08; });
+        }
+        function drawMoth(v, p, lure, late) {
+            const out = img.data, tint = TINT[lure], lit = clamp(Math.round((1.34 - Math.hypot(p.x - L.cx, p.y - L.cy) / L.reach * 0.62) * 12) / 12, 0.56, 1.14);   // in steps, by distance from the lantern
+            const [a, b, c] = tint.map((k, i) => k * lit * (1 - late) + [1, 0.92, 0.88][i] * late);
+            eachPixel(v, p, 0, 0, (o, s, px) => { out[o] = px[s] * a; out[o + 1] = px[s + 1] * b; out[o + 2] = px[s + 2] * c; });
+        }
 
         function drawNight(t) {
-            const lure = state.night.lure, flicker = still.matches || lure === 'UV' ? 0 : [0, 1, 0, -1, 1, 0][Math.floor(t * 5.3) % 6];
-            const { out, dawn } = backdrop(lure, flicker), late = (t - 46) / 14;
-            img.data.set(out);
-            if (late > 0) for (let y = 0; y < L.y1; y++) for (let x = 0; x < vw; x++) if (dith(x, y) < late) { const o = (y * vw + x) * 4; img.data[o] = dawn[o]; img.data[o + 1] = dawn[o + 1]; img.data[o + 2] = dawn[o + 2]; }
-            list.forEach((v, i) => {
-                const p = pose(v, t);
-                if (!p) return;
-                drawMoth(v, p, lure);
-                v.at = p;
+            const lure = state.night.lure, late = clamp((t - 44) / 16, 0, 1), calm = still.matches || lure === 'UV';
+            const glow = (calm ? 1 : 1 + Math.sin(wind * 9.1) * 0.02 + Math.sin(wind * 4.3) * 0.03) * (still.matches ? 1 : Math.min(1, 0.15 + t * 1.4)), up = [];
+            list.forEach((v, i) => { const p = pose(v, t); if (p) { v.at = p; up.push([v, p, i]); } });
+            up.sort((a, b) => a[1].lift - b[1].lift);
+            drawScene(lure, glow, late, () => { for (const [v, p] of up) drawShadow(v, p); });
+            for (const [v, p, i] of up) {
+                drawMoth(v, p, lure, late);
                 if (v.finish && p.land) {        // a foil one gives itself away
                     const beat = (t * 0.7 + v.spot * 5) % 1, k = Math.floor(t * 0.7 + v.spot * 5);
                     if (beat < 0.3 || still.matches) {
-                        const sx = Math.round(p.x + (speck(k, 1) - 0.5) * 30), sy = Math.round(p.y + (speck(k, 2) - 0.5) * 20), r = still.matches || beat > 0.08 && beat < 0.22 ? 1 + v.finish : 1;
-                        for (let a = -r; a <= r; a++) { dot(sx + a, sy, [255, 255, 246]); dot(sx, sy + a, [255, 255, 246]); }
+                        const sx = p.x + (speck(k, 1) - 0.5) * 30 * U, sy = p.y + (speck(k, 2) - 0.5) * 20 * U, r = still.matches || beat > 0.08 && beat < 0.22 ? (v.finish > 2 ? 6 : 4) : 2;
+                        for (let a = -r; a <= r; a++) { const e = 1 - Math.abs(a) / (r + 1); blend(sx + a, sy, [255, 255, 246], e); blend(sx, sy + a, [255, 255, 246], e); if (Math.abs(a) < r / 2) { blend(sx + a, sy + a, [255, 255, 246], e * 0.6); blend(sx + a, sy - a, [255, 255, 246], e * 0.6); } }
                     }
                 }
                 if (i === picked) {
                     const c = [255, 241, 189];
-                    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let n = 0; n < 6; n++) { const x = p.x + a * 27, y = p.y + b * 24; dot(x - a * n, y, c); dot(x, y - b * n, c); dot(x - a * n, y + b, BLACK); dot(x + a, y - b * n, BLACK); }
+                    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) for (let n = 0; n < 7 * U; n++) for (let w = 0; w < 2; w++) { const x = p.x + a * 27 * U, y = p.y + b * 24 * U; plot(x - a * n, y - b * w, c); plot(x - a * w, y - b * n, c); plot(x - a * n, y + b, BLACK); plot(x + a, y - b * n, BLACK); }
                 }
-            });
+            }
         }
 
         // ---------------------------------------------------------------- the card
@@ -509,7 +475,7 @@
         })();
 
         function makeCard(id, number, finish, known = true) {     // everything needed to draw one card
-            const { art, mask } = A.card(M.SPECIES[id], number, { known });
+            const f = known ? finish : 0, { art, mask, base, moth } = A.card(M.SPECIES[id], number, { known, full: f === 7 });
             const rnd = M.rng(number), pick = a => a[rnd() * a.length | 0], shapes = [];
             const add = (kind, x, y, layer) => shapes.push({ kind, px: pick(STAMPS[kind]), x: x | 0, y: y | 0, layer, a: rnd() * Math.PI });
             for (let layer = 0; layer < 3; layer++) {
@@ -521,7 +487,50 @@
             for (let i = 0; i < 5; i++) corners.push(pick([[e, rnd() * H], [W - e, rnd() * H], [rnd() * W, e], [rnd() * W, H - e]]));
             // each glint only catches the lamp at its own tilt
             const glints = corners.map(([x, y]) => ({ x: x - W / 2, y: y - H / 2, tx: (rnd() - 0.5) * 1.7, ty: (rnd() - 0.5) * 1.7 }));
-            return { id, art, mask, finish: known ? finish : 0, shapes, glints, foil: new Uint8Array(W * H) };
+            const card = { id, art, mask, base, moth: f === 7 ? A.moth(id, number, 1.18) : moth, finish: f, shapes, glints, foil: new Uint8Array(W * H) };
+            if (f === 4) card.shards = shatter(rnd);
+            if (f === 5) card.gild = gild(card);
+            if (f === 6) card.neon = neon(card);
+            return card;
+        }
+        // Cracked ice: the card broken into shards, each lying at its own angle, so each catches its own colour.
+        function shatter(rnd) {
+            const seeds = Array.from({ length: 46 }, () => [rnd() * W, rnd() * H, (rnd() - 0.5) * 0.75, (rnd() - 0.5) * 0.9]), which = new Uint8Array(W * H), crack = new Uint8Array(W * H);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                let a = 1e9, b = 1e9, k = 0; const X = x + Math.sin(y * 0.3) * 0.8;
+                seeds.forEach(([sx, sy], i) => { const d = Math.hypot(X - sx, y - sy); if (d < a) { b = a; a = d; k = i; } else if (d < b) b = d; });
+                which[y * W + x] = k; crack[y * W + x] = b - a < 0.9 ? 1 : 0;
+            }
+            return { seeds, which, crack };
+        }
+        const onMoth = (card, x, y) => { const m = card.moth, i = x + (m.w - W) / 2, j = y - (card.finish === 7 ? 9 : A.PIC_TOP - 2), o = (j * m.w + i) * 4; return j >= 0 && j < m.h && i >= 0 && i < m.w && m.px[o + 3] ? o : -1; };
+        const inPicture = (x, y) => x > 3 && x < W - 4 && y >= A.PIC_TOP && y < A.PIC_BOT;
+        // Gilt: the picture engraved in gold leaf, the moth enamelled on top. Per pixel: 0 leave alone, else a gold tone + 1.
+        function gild(card) {
+            const out = new Float32Array(W * H);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const i = y * W + x, o = onMoth(card, x, y), edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+                if (edge < 3) { out[i] = edge === 1 ? 4.4 : (x + y) % 6 < 3 ? 2.6 : 3.4; continue; }
+                if (!inPicture(x, y)) { out[i] = y === A.PIC_TOP - 1 || y === A.PIC_BOT ? 3.6 : 0; continue; }
+                if (o >= 0) { out[i] = card.moth.px[o] + card.moth.px[o + 1] + card.moth.px[o + 2] < 30 ? 4 : 0; continue; }
+                const lum = (card.base[i * 3] * 0.3 + card.base[i * 3 + 1] * 0.59 + card.base[i * 3 + 2] * 0.11) / 255, a = Math.atan2(y - 66, x - 55.5) / Math.PI * 32, ray = Math.abs(a - Math.round(a)) < 0.2;
+                out[i] = card.mask[i] === M_SKY ? 1.5 + lum * 3.6 + (ray ? 1.2 : 0) : 1 + lum * 9 + (y % 3 === 0 ? 0.5 : 0);
+            }
+            return out;
+        }
+        // Blacklight: everything goes dark but the lines, which glow. Per pixel: a hue (1 to 12) for a line, 0 for none.
+        function neon(card) {
+            const line = new Uint8Array(W * H), halo = new Float32Array(W * H), hue = (r, g, b) => { const hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo; if (d < 24) return -1; const h = hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4; return clamp(Math.round(11 * (1 - Math.min(h * 60, 272) / 272)), 0, 11); };
+            const px = card.moth.px, at = (x, y) => { const o = onMoth(card, x, y); return o < 0 ? -1 : (px[o] + px[o + 1] + px[o + 2]) / 3; };
+            for (let y = A.PIC_TOP; y < A.PIC_BOT; y++) for (let x = 4; x < W - 4; x++) {
+                const l = at(x, y); if (l < 0) continue;
+                const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => at(x + a, y + b)), rim = near.some(v => v < 0), step = Math.max(...near) - l;
+                if (!rim && step < 62) continue;
+                let h = -1; for (let r = 0; r < 5 && h < 0; r++) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r]]) { const o = onMoth(card, x + a, y + b); if (o >= 0 && h < 0) h = hue(px[o], px[o + 1], px[o + 2]); }
+                line[y * W + x] = (h < 0 ? 4 : h) + 1;
+                if (rim) for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const X = x + i, Y = y + j; if (X > 3 && X < W - 4 && Y >= A.PIC_TOP && Y < A.PIC_BOT) halo[Y * W + X] = Math.max(halo[Y * W + X], 1 - Math.hypot(i, j) / 5.5); }
+            }
+            return { line, halo };
         }
 
         let X, Y, N;                             // card axes in world space
@@ -571,6 +580,7 @@
         }
         function shadeCard(card, cx, cy, u, v) {
             const i = cy * W + cx, m = card.mask[i], d = dith(cx, cy), art = card.art, own = () => art.subarray(i * 3, i * 3 + 3), f = card.finish;
+            if (f > 3) return SPECIAL[f](card, i, cx, cy, u, v, m, d);
             if (m === NONE || (m === M_SKY && f < 2) || (m === INK && !f)) return own();
             if (m !== INK && card.foil[i]) return FOIL[card.foil[i] - 1];
             light(u, v);
@@ -588,6 +598,56 @@
             if (a > d) return FOIL[filmHue * 4 + (edge === 1 ? 3 : 2)];
             return C.silver[clamp(Math.floor(0.9 + (edge === 1 ? 1.1 : 0) + 2.6 * bell(q1, 0.3) * bell(q2, 0.45) + d), 0, 4)];
         }
+        const GOLD = A.ramp('#150a08 #3b1c0c #7a4414 #bd7f24 #efbe4c #fff0aa'), spark = [255, 255, 246];
+        const SPECIAL = {
+            4(card, i, x, y, u, v, m, d) {       // cracked ice
+                const own = card.art.subarray(i * 3, i * 3 + 3), { seeds, which, crack } = card.shards;
+                if (m === NONE) return own;
+                light(u, v);
+                if (m === INK) return C.silver[clamp(Math.floor(2.6 + 2 * bell(q1, 0.25) * bell(q2, 0.5) + d), 2, 4)];
+                const [, , a, b] = seeds[which[i]], face = bell(q1 + a, 0.13) * bell(q2 + b, 0.5);
+                if (crack[i]) return face > 0.3 || bell(q1 + a, 0.5) > d ? C.ice[4] : C.ice[2];
+                if (face > 0.55 + d * 0.35) return spark;
+                const s = film(q1 * 0.9 + a, q2 + b, 1.12, 1.1), star = m === M_SKY && card.art[i * 3] > 150;
+                return s > d ? FOIL[filmHue * 4 + (s > 0.72 ? 2 : 1) + (star ? 1 : 0)] : m === M_SKY ? own : C.ice[clamp(Math.floor(1 + bell(q1 + a, 0.6) * 2 + d), 0, 4)];
+            },
+            5(card, i, x, y, u, v, m, d) {       // gilt
+                const own = card.art.subarray(i * 3, i * 3 + 3), tone = card.gild[i];
+                if (m === INK) { light(u, v); return GOLD[clamp(Math.floor(3.4 + 2.4 * bell(q1, 0.3) + d), 3, 5)]; }
+                if (!tone) return own;
+                light(u, v);
+                const sweep = bell(q1 * 0.9 + q2 * 0.55, 0.16) * 2.7 + bell(q1 - 0.5, 0.3) * 0.7 + bell(q1 + 0.55, 0.3) * 0.7;
+                return GOLD[clamp(Math.floor(tone - 0.9 + sweep + d), 0, 5)];
+            },
+            6(card, i, x, y, u, v, m, d) {       // blacklight
+                const own = card.art.subarray(i * 3, i * 3 + 3), { line, halo } = card.neon, edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+                light(u, v);
+                const slide = Math.round(q1 * 5 + (y - 70) * 0.012 + q2 * 2);
+                if (edge < 3) return edge === 1 ? FOIL[clamp(3 + ((slide + 40) % 5), 0, 11) * 4 + 3] : FOIL[clamp(3 + ((slide + 40) % 5), 0, 11) * 4];
+                if (m === INK) return [214, 255, 120];
+                if (!inPicture(x, y)) return own[0] + own[1] + own[2] > 150 ? [120, 236, 255] : [8, 4, 20];
+                if (line[i]) return FOIL[((line[i] - 1 + slide + 24) % 12) * 4 + (bell(q1, 0.5) > d ? 3 : 2)];
+                const l = (own[0] * 0.3 + own[1] * 0.59 + own[2] * 0.11) / 255, h = halo[i];
+                if (onMoth(card, x, y) >= 0) return [own[0] * 0.34 + 14, own[1] * 0.22, own[2] * 0.42 + 34].map(q => Math.floor(q / 14 + d) * 14);
+                if (m === M_SKY && l > 0.62) return [150, 120, 255];
+                const k = Math.floor((l * 1.3 + h * h * 1.15) * 5 + d) / 5; return [22 + 84 * k, 6 + 20 * k, 52 + 176 * k];
+            },
+            7(card, i, x, y, u, v, m, d) {       // full art: the picture runs to the edge and the moth floats over it
+                if (m === INK) return x % 2 ^ y % 2 ? C.silver[4] : C.cream[4];
+                if (card.art[i * 3] !== card.base[i * 3] || card.art[i * 3 + 1] !== card.base[i * 3 + 1]) return card.art.subarray(i * 3, i * 3 + 3);   // lettering
+                light(u, v);
+                const fx = Math.round(X[2] * -9), fy = Math.round(Y[2] * -9), o = onMoth(card, x - fx, y - fy - 3), edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+                if (o >= 0) {
+                    const p = card.moth.px, s = film(q1 * 1.1 + q2 * 0.4, q2, 0.62, 0.8), lum = p[o] + p[o + 1] + p[o + 2];
+                    const k = 1 - clamp((y - 112) / 16, 0, 1) * 0.7; return lum > 330 && s > d && k > 0.7 ? FOIL[filmHue * 4 + 3] : [p[o] * k, p[o + 1] * k, p[o + 2] * k];
+                }
+                if (edge === 0) return C.silver[clamp(Math.floor(1.6 + 3 * bell(q1, 0.3) + d), 1, 4)];
+                const bx = clamp(x + (fx >> 1), 0, W - 1), by = clamp(y + (fy >> 1), 0, H - 1), b = (by * W + bx) * 3, under = onMoth(card, x - fx * 2 - 2, y - fy * 2 - 7) >= 0 ? 0.5 : 1, sky = card.mask[by * W + bx] === M_SKY;
+                const s = sky && under === 1 ? film(q1 * 0.8 + q2 * 0.8 + Math.sin(y * 0.09 + x * 0.05) * 0.12, q2, 0.55, 0.9) : 0;
+                if (s > d) return FOIL[filmHue * 4 + (card.base[b] > 120 ? 3 : 1)];
+                return [card.base[b] * under, card.base[b + 1] * under, card.base[b + 2] * under];
+            }
+        };
         const corner = (x, y) => Math.min(x, W - 1 - x) + Math.min(y, H - 1 - y) < 2;
         const BACK = (() => {                    // the other side: a moth cut out of the dark, seen while it turns over
             const out = new Uint8ClampedArray(W * H * 3), m = A.moth(4, 0x808080, 0.6, [1, 1, 1]);
@@ -601,7 +661,7 @@
 
         function drawCard(card, tx, ty, turn, ox, oy) {
             axes(tx, ty, turn); stampSheets(card, tx, ty);
-            const out = img.data, cn = CAM * N[2], back = N[2] < 0;
+            const out = sheet.data, vw = cw, vh = ch, cn = CAM * N[2], back = N[2] < 0;
             const x0 = Math.max(0, Math.floor(ox - 90)), x1 = Math.min(vw, Math.ceil(ox + 90)), y0 = Math.max(0, Math.floor(oy - 115)), y1 = Math.min(vh, Math.ceil(oy + 115));
             let hu, hv, hx, hy;
             const cast = (sx, sy) => {           // the projection backwards: screen pixel -> ray -> card pixel
@@ -615,8 +675,8 @@
                 const o = (y * vw + x) * 4, sx = x + 0.5 - ox, sy = y + 0.5 - oy;
                 if (cast(sx, sy)) {
                     const i = (hy * W + hx) * 3, c = back ? BACK.subarray(i, i + 3) : shadeCard(card, hx, hy, hu, hv);
-                    out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2];
-                } else if (cast(sx - 5 + tx * 4, sy - 8 + ty * 4)) { out[o] = 2; out[o + 1] = 1; out[o + 2] = 5; }
+                    out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
+                } else if (cast(sx - 5 + tx * 4, sy - 8 + ty * 4)) { out[o] = 2; out[o + 1] = 1; out[o + 2] = 5; out[o + 3] = 170; }
             }
             if (!card.finish || turn) return;
             for (const s of card.glints) {       // sparkles on the frame
@@ -629,7 +689,7 @@
                     if (x < 0 || y < 0 || x >= vw || y >= vh) continue;
                     const ax = Math.abs(dx), ay = Math.abs(dy), o = (y * vw + x) * 4, arm = (!dx && ay <= r) || (!dy && ax <= r) || (ax === ay && ax <= r / 2);
                     const glow = arm ? (ax + ay > r * 0.6 ? 190 : 255) : Math.floor(Math.max(0, 1 - Math.hypot(dx, dy) / (R * p + 1)) * 5) * 16 * p;
-                    out[o] += glow; out[o + 1] += glow; out[o + 2] += glow * 0.72;
+                    out[o] += glow; out[o + 1] += glow; out[o + 2] += glow * 0.72; out[o + 3] = Math.max(out[o + 3], glow);
                 }
             }
         }
@@ -641,13 +701,14 @@
         }
 
         // ---------------------------------------------------------------- panels
-        const PANELS = ['dusk', 'night', 'card'];
+        const PANELS = ['dusk', 'night', 'wall', 'card'];
         let view = null;                         // the card on show: { card, from: 'catch' | 'guide' | 'link', ... }
         function show(next) {
-            mode = next;
+            mode = next; painted = 0;
+            front.hidden = next !== 'card'; cv.classList.toggle('behind', next === 'card');
             for (const p of PANELS) $(p).hidden = p !== next;
-            $('bar').hidden = next !== 'dusk';
-            cv.setAttribute('aria-label', next === 'night' ? 'The sheet. Arrow keys choose a moth, Enter keeps it.' : next === 'card' ? 'The card. Arrow keys tilt it.' : 'A lantern in front of a white sheet at night');
+            $('bar').hidden = next !== 'dusk'; $('cases').hidden = next !== 'wall';
+            cv.setAttribute('aria-label', next === 'night' ? 'The sheet. Arrow keys choose a moth, Enter keeps it.' : next === 'card' ? 'The card. Arrow keys tilt it.' : next === 'wall' ? 'A wall with three glass cases' : 'A lantern in front of a white sheet at night');
             if (next === 'dusk') dusk();
         }
         let noticeTimer;
@@ -668,7 +729,7 @@
             c.style.width = c.style.height = '14px'; return c;
         }
         // The individual a species shows by default: its best finish, then the first caught.
-        const best = id => state.cards.filter(c => c.s === id).sort((a, b) => b.finish - a.finish)[0];
+        const best = id => state.cards.filter(c => c.s === id).sort((a, b) => M.WORTH[b.finish] - M.WORTH[a.finish])[0];
         const effect = () => {
             const e = M.lantern(state.hung, M.moonOn(today()).phase), more = Math.round((e.calm - 1) * 100);
             return plural(e.visitors, 'visitor') + ' tonight' + (more ? ', each staying ' + more + '% longer.' : '.');
@@ -682,33 +743,65 @@
             input.addEventListener('change', () => { lure = l; });
             $('lures').append(label);
         }
+        function wait() {                        // how long until the next night, which starts at noon
+            const at = new Date(); if (at.getHours() >= 12) at.setDate(at.getDate() + 1); at.setHours(12, 0, 0, 0);
+            const m = Math.max(1, Math.ceil((at - Date.now()) / 60000));
+            return 'Next night in ' + [m >= 60 && Math.floor(m / 60) + 'h', m % 60 && m % 60 + 'm'].filter(Boolean).join(' ');
+        }
         function dusk() {
             const day = today(), { phase } = M.moonOn(day), next = M.nextMoon(day), n = M.species(state);
             $('count').textContent = n + '/' + M.SPECIES.length;
             $('moon-line').replaceChildren(el('span', { className: 'warm', textContent: PHASE_NAME[phase] + ' tonight. ' }), el('span', { className: 'dim', textContent: PHASE_NAME[next.phase] + ' in ' + plural(next.nights, 'night') + '.' }));
-            const hooks = [];
-            for (let i = 0; i < M.HOOKS; i++) {
-                const id = state.hung[i], b = el('button', { className: 'hook' + (id === undefined ? '' : ' full'), disabled: !state.cards.length });
-                b.setAttribute('aria-label', id === undefined ? 'Empty hook' : nice(id) + ', hung on the lantern');
-                b.append(id === undefined ? '+' : thumb(id, 0.4, best(id).number));
-                b.addEventListener('click', openHanger);
-                hooks.push(b);
-            }
-            $('hooks').replaceChildren(...hooks, el('p', { id: 'effect', className: 'dim', textContent: state.cards.length ? effect() : 'Moths you own can hang here.' }));
+            $('to-wall').firstElementChild.replaceChildren(...Array.from({ length: M.HOOKS }, (_, i) => { const id = state.hung[i]; return el('span', { className: 'slot' }, id === undefined ? '' : thumb(id, 0.34, best(id).number)); }));
+            $('to-wall').disabled = !state.cards.length;
+            $('effect').textContent = state.cards.length ? effect() : 'Cards you catch can go up here.';
             $('light').disabled = !state.nights;
-            $('light').textContent = state.nights ? 'Light the lantern (' + plural(state.nights, 'night') + ' left)' : 'No nights left until midnight';
+            $('light').textContent = state.nights ? 'Light the lantern' : wait();
             let backed = false; try { backed = localStorage.getItem(KEY_BACKED) === '1'; } catch (e) {}
-            const nudge = !state.cards.length ? 'Pick a lure and light the lantern. Moths come for a minute, and you keep one.'
+            const nudge = !state.nights ? 'That was tonight. The guide is open, and you can change your wall.' : !state.cards.length ? 'Pick a lure and light the lantern. Moths come for a minute, and you keep one.'
                 : n >= 6 && !backed ? n + ' species in the guide. Copy a backup code under Settings.' : '';
             $('nudge').textContent = nudge; $('nudge').hidden = !nudge;
         }
         $('light').addEventListener('click', () => {
             M.newDay(state, today());
             if (!M.light(state, lure, today(), Date.now())) return dusk();
-            sets.clear(); save(); startNight(); cv.focus({ preventScroll: true });
+            save(); startNight(); cv.focus({ preventScroll: true });
         });
 
-        // ---- hanging
+        // ---- the wall: three cards behind glass, lit from wherever the pointer is
+        function openWall() {
+            wall = { plan: wallPlan(vw, vh, cssPx), cards: [] };
+            wall.back = Sc.room(vw, vh, { ...wall.plan, turn: M.moonOn(today()).turn });
+            if (mode !== 'wall') { goalX = 0.3; goalY = -0.3; }
+            show('wall'); fillWall();
+        }
+        function fillWall() {
+            wall.cards = state.hung.map(id => { const c = best(id); return makeCard(id, c.number, M.finishOfCard(state, c)); });
+            $('wall-effect').textContent = effect(); painted = 0;
+            $('cases').replaceChildren(...wall.plan.cases.map(([x, y], i) => {
+                const id = state.hung[i], b = el('button', { className: 'case', textContent: id === undefined ? '+' : '' });
+                b.setAttribute('aria-label', id === undefined ? 'Empty case. Choose a card' : nice(id) + ', ' + M.FINISHES[wall.cards[i].finish] + '. Look closer');
+                Object.assign(b.style, { left: x * cssPx + 'px', top: y * cssPx + 'px', width: W * cssPx + 'px', height: H * cssPx + 'px' });
+                b.addEventListener('click', () => id === undefined ? openHanger() : openSpecies(id, 0, 'wall'));
+                return b;
+            }));
+        }
+        function drawWall() {
+            const out = img.data; out.set(wall.back); axes(tx, ty);
+            wall.cards.forEach((card, n) => {
+                const [x0, y0] = wall.plan.cases[n]; stampSheets(card, tx, ty);
+                for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                    if (corner(x, y)) continue;
+                    const c = shadeCard(card, x, y, x + 0.5 - W / 2, y + 0.5 - H / 2), o = ((y0 + y) * vw + x0 + x) * 4, g = ((x + y * 0.55 - tx * 60 + n * 40 + 400) % 210) | 0, glass = g < 15 || g > 21 && g < 26 ? 15 : 0, k = y < 3 || x < 3 ? 0.62 : 0.97;      // the frame's shadow, and light on the glass
+                    out[o] = c[0] * k + glass; out[o + 1] = c[1] * k + glass; out[o + 2] = c[2] * k + glass;
+                }
+            });
+        }
+        $('to-wall').addEventListener('click', () => { openWall(); $('cases').firstElementChild.focus({ focusVisible: false }); });
+        $('outside').addEventListener('click', () => { show('dusk'); $('to-wall').focus({ focusVisible: false }); });
+        $('change').addEventListener('click', openHanger);
+
+        // ---- choosing what hangs there
         function openHanger() {
             const phase = M.moonOn(today()).phase, ids = M.SPECIES.map(s => s.id).filter(id => M.copies(state, id));
             const draw = () => {
@@ -724,7 +817,7 @@
                 const b = el('button', {}, thumb(id, 0.4, best(id).number), el('span', {}, el('b', { textContent: nice(id) }),
                     el('span', { className: 'dim', textContent: 'Flame ' + s.flame + ', stay ' + s.stay + (twice ? ', doubled by the moon' : '') })), el('em'));
                 b.dataset.id = id;
-                b.addEventListener('click', () => { if (M.hang(state, id)) { sets.clear(); save(); draw(); dusk(); } });
+                b.addEventListener('click', () => { if (M.hang(state, id)) { save(); draw(); if (mode === 'wall') fillWall(); else dusk(); } });
                 return b;
             }));
             draw(); $('hanger').showModal();
@@ -756,13 +849,14 @@
             if (got) caught(got, false);
         }
         function caught(got, dawn) {
-            save(); sets.clear();
+            save();
             const c = got.card, name = nice(c.s), next = M.FINISH_COPIES.find(k => k > got.copies);
             const lines = [got.first ? 'New to the guide: ' + M.species(state) + ' of ' + M.SPECIES.length + '.' : 'Caught ' + times(got.copies) + '.'];
             if (dawn) lines.unshift('Still there at dawn, so it is yours.');
-            if (!got.first && got.finish > got.before) lines.push(name + ' is now ' + M.FINISHES[got.finish].toLowerCase() + '.');
+            if (c.finish >= M.LUCKY) lines.push('It came in ' + M.FINISHES[c.finish].toLowerCase() + ', which cannot be earned.');
+            else if (!got.first && got.now > got.before) lines.push(name + ' is now ' + M.FINISHES[got.now].toLowerCase() + '.');
             else if (next) lines.push((next - got.copies) + ' more for ' + M.FINISHES[M.FINISH_COPIES.indexOf(next)].toLowerCase() + '.');
-            openCard({ from: 'catch', id: c.s, list: [c], at: 0, finish: Math.max(c.finish, M.rank(got.copies)), text: lines.join(' '), flip: true });
+            openCard({ from: 'catch', id: c.s, list: [c], at: 0, finish: got.finish, text: lines.join(' '), flip: true });
             say('You kept ' + name + '. ' + lines.join(' '));
         }
         $('keep').addEventListener('click', keep);
@@ -780,54 +874,57 @@
             $('which').textContent = known ? (view.at + 1) + ' of ' + view.list.length + ', kept ' + new Date(c.day * 864e5).toLocaleDateString(undefined, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' }) : '';
             $('hang').hidden = view.from === 'link' || !known;
             const up = state.hung.includes(view.id);
-            $('hang').textContent = up ? 'Take down' : 'Hang it'; $('hang').disabled = !up && state.hung.length >= M.HOOKS;
+            $('hang').textContent = up ? 'Take off the wall' : 'Put on the wall'; $('hang').disabled = !up && state.hung.length >= M.HOOKS;
             $('share').hidden = !known || view.from === 'link';
-            $('done').textContent = view.from === 'link' ? 'Go mothing' : view.from === 'guide' ? 'Back to the guide' : 'Done';
+            $('done').textContent = view.from === 'link' ? 'Go mothing' : view.from === 'guide' ? 'Back to the guide' : view.from === 'wall' ? 'Back to the wall' : 'Done';
             if (view.flip) { flipAt = performance.now(); view.flip = false; }
             show('card');
             room = $('card').offsetHeight + 8;
         }
-        function openSpecies(id, at) {
-            const s = M.SPECIES[id], mine = state.cards.filter(c => c.s === id).sort((a, b) => b.finish - a.finish);
-            const n = mine.length, next = M.FINISH_COPIES.find(k => k > n && M.FINISH_COPIES.indexOf(k) > M.finishOf(state, id));
+        function openSpecies(id, at, from = 'guide') {
+            const s = M.SPECIES[id], mine = state.cards.filter(c => c.s === id).sort((a, b) => M.WORTH[b.finish] - M.WORTH[a.finish]);
+            const n = mine.length, next = M.FINISH_COPIES.find(k => k > n);
             const comes = 'Comes to ' + { WARM: 'warm light', UV: 'UV', SUGAR: 'sugar' }[s.lure] + (s.moon === 'ANY' ? ' in any moon.' : ', most often at the ' + PHASE_NAME[s.moon].toLowerCase() + '.');
-            const text = n ? comes + ' Hung, it adds ' + s.flame + ' flame and ' + s.stay + ' stay' + (s.moon === 'ANY' ? '.' : ', doubled at the ' + PHASE_NAME[s.moon].toLowerCase() + '.')
+            const text = n ? comes + ' On the wall, it adds ' + s.flame + ' flame and ' + s.stay + ' stay' + (s.moon === 'ANY' ? '.' : ', doubled at the ' + PHASE_NAME[s.moon].toLowerCase() + '.')
                 + (next ? ' Caught ' + times(n) + '. ' + M.FINISHES[M.FINISH_COPIES.indexOf(next)] + ' at ' + next + '.' : '') : comes + ' Catch one to learn its flame and stay.';
             const c = mine[at];
-            openCard({ from: 'guide', id, list: mine, at, finish: c ? Math.max(c.finish, M.rank(n)) : 0, text });
+            openCard({ from, id, list: mine, at, finish: c ? M.finishOfCard(state, c) : 0, text });
         }
-        const step = d => openSpecies(view.id, (view.at + d + view.list.length) % view.list.length);
+        const step = d => openSpecies(view.id, (view.at + d + view.list.length) % view.list.length, view.from);
         $('prev').addEventListener('click', () => step(-1));
         $('next').addEventListener('click', () => step(1));
-        $('hang').addEventListener('click', () => { if (M.hang(state, view.id)) { sets.clear(); save(); view.flip = false; openCard(view); } });
+        $('hang').addEventListener('click', () => { if (M.hang(state, view.id)) { save(); view.flip = false; openCard(view); } });
         $('share').addEventListener('click', () => copy(location.origin + location.pathname + '#card=' + M.toLink({ ...view.list[view.at], finish: view.finish }), 'Link copied. It opens this exact card.'));
         $('done').addEventListener('click', () => {
             const from = view.from, id = view.id;
             if (from === 'link') history.replaceState(null, '', location.pathname + location.search);
             if (from === 'link' && state.night) return startNight();
+            if (from === 'wall') return openWall();
             show('dusk');
             if (from === 'guide') { openGuide(); $('grid').children[id].focus(); }
         });
 
         // ---- the guide
+        const PIP = ['#8a83a8', '#d8deee', '#6fd3c2', '#ff8fd0', '#9fe4ff', '#f0b83c', '#a45cff', '#ff7a4a'];     // one colour a finish
         let guideKey = '';
         function openGuide() {
             const n = M.species(state), dpr = devicePixelRatio || 1, wideEnough = innerWidth < 700 ? 104 : 150;
-            $('guide-title').textContent = 'Field guide, ' + n + ' of ' + M.SPECIES.length;
+            $('guide-title').textContent = 'Field guide: ' + n + ' of ' + M.SPECIES.length + ' moths, ' + M.SPECIES.reduce((a, s) => a + M.finishes(state, s.id).length, 0) + ' of ' + M.SPECIES.length * M.FINISHES.length + ' finishes';
             let cols = 6, k = 1;
             for (; cols >= 2; cols--) { k = Math.floor((innerWidth - 32 - 6 * (cols - 1)) / cols * dpr / W); if (W * k / dpr >= wideEnough || cols === 2) break; }
             k = Math.max(1, k);
             const w = W * k / dpr;
             $('grid').style.gridTemplateColumns = 'repeat(' + cols + ', ' + w + 'px)';
             const key = JSON.stringify([state.cards, w]);
-            if (key !== guideKey) {              // drawing twelve cards takes a moment, so only when something changed
+            if (key !== guideKey) {              // drawing twenty cards takes a moment, so only when something changed
                 guideKey = key;
                 $('grid').replaceChildren(...M.SPECIES.map(({ id }) => {
-                    const c = best(id), f = M.finishOf(state, id), cnv = el('canvas');
+                    const c = best(id), f = M.finishOf(state, id), have = M.finishes(state, id), cnv = el('canvas');
                     flatCard(makeCard(id, c ? c.number : 0x808080, f, !!c), cnv);
                     cnv.style.width = w + 'px'; cnv.style.height = H * k / dpr + 'px';
-                    const b = el('button', {}, cnv, el('span', { className: c ? '' : 'dim' }, el('i', { style: 'font-style:normal', textContent: c ? M.FINISHES[f] : 'Not caught' }), c ? 'x' + M.copies(state, id) : ''));
-                    b.setAttribute('aria-label', nice(id) + ', ' + (c ? M.FINISHES[f] + ', caught ' + times(M.copies(state, id)) : 'not caught'));
+                    const b = el('button', {}, cnv, el('span', { className: c ? '' : 'dim' }, el('i', { style: 'font-style:normal', textContent: c ? M.FINISHES[f] : 'Not caught' }), c ? 'x' + M.copies(state, id) : ''),
+                        el('span', { className: 'pips' }, ...M.FINISHES.map((name, k) => { const i = el('i', { title: name, className: have.includes(k) ? 'on' : '' }); i.style.setProperty('--c', PIP[k]); return i; })));
+                    b.setAttribute('aria-label', nice(id) + ', ' + (c ? M.FINISHES[f] + ', caught ' + times(M.copies(state, id)) + ', ' + have.length + ' of ' + M.FINISHES.length + ' finishes' : 'not caught'));
                     b.addEventListener('click', () => { $('guide').close(); openSpecies(id, 0); });
                     return b;
                 }));
@@ -859,7 +956,7 @@
                 return;
             }
             state = got; replacing = false; $('do-restore').textContent = 'Restore';
-            M.newDay(state, today()); sets.clear(); save();
+            M.newDay(state, today()); save();
             $('settings').close(); notice('Guide restored.');
             resume();
         });
@@ -876,7 +973,7 @@
         function under(e) {                      // the moth under the pointer, nearest first
             const [x, y] = at(e), t = now();
             let found = -1, close = 1e9;
-            list.forEach((v, i) => { if (!here(v, t) || !v.at) return; const dx = Math.abs(v.at.x - x), dy = Math.abs(v.at.y - y), d = Math.hypot(dx, dy); if (dx < 27 && dy < 25 && d < close) { close = d; found = i; } });
+            list.forEach((v, i) => { if (!here(v, t) || !v.at) return; const dx = Math.abs(v.at.x - x), dy = Math.abs(v.at.y - y), d = Math.hypot(dx, dy); if (dx < 27 * U && dy < 25 * U && d < close) { close = d; found = i; } });
             return found;
         }
         cv.addEventListener('click', e => {
@@ -886,8 +983,9 @@
         });
         addEventListener('pointermove', e => {
             if (mode === 'night') { cv.style.cursor = e.target === cv && under(e) >= 0 ? 'pointer' : ''; return; }
+            if (mode === 'wall') { goalX = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); goalY = clamp(e.clientY / innerHeight * 2 - 1, -1, 1); lastInput = performance.now(); return; }
             if (mode !== 'card') { cv.style.cursor = ''; return; }
-            const [x, y] = at(e); lastInput = performance.now();
+            const x = e.clientX / cardPx, y = e.clientY / cardPx; lastInput = performance.now();
             goalX = clamp((x - cx0) / (W * 0.62), -1, 1); goalY = clamp((y - cardY()) / (H * 0.6), -1, 1);
         });
         cv.addEventListener('keydown', e => {
@@ -902,12 +1000,13 @@
         });
 
         // ---------------------------------------------------------------- the loop
-        const cardY = () => wide ? Math.round(vh / 2) : Math.round((vh - room / cssPx) / 2) + 2;
+        const cardY = () => wide ? Math.round(ch / 2) : Math.round((ch - room / cardPx) / 2) + 2;
         const swing = k => k >= 1 ? 0 : Math.PI * Math.pow(1 - k, 3);     // the card turning over, fast then settling
-        let last = 0, second = -1;
+        let last = 0, second = -1, painted = 0;
         function frame(ms) {
             requestAnimationFrame(frame);
             const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
+            wind += dt;
             if (mode === 'night') {
                 const t = now(), got = M.dawn(state, Date.now());
                 if (got) { caught(got, true); return; }
@@ -921,17 +1020,27 @@
                 $('clock').firstElementChild.style.width = (1 - t / M.NIGHT) * 100 + '%';
             } else {
                 const s = Math.floor(ms / 1000);
-                if (s !== second && today() !== state.day) { M.newDay(state, today()); sets.clear(); save(); if (mode === 'dusk') dusk(); }
+                if (s !== second && today() !== state.day) { M.newDay(state, today()); save(); if (mode === 'dusk') dusk(); }
+                else if (s !== second && mode === 'dusk' && !state.nights) $('light').textContent = wait();
                 second = s;
-                img.data.set(backdrop('OFF', 0).out);
+                if (mode === 'wall') {
+                    if (ms - painted < 45) return;
+                    painted = ms;
+                    if (ms - lastInput > 2500 && !still.matches) { goalX = Math.sin(ms * 0.0006) * 0.8; goalY = Math.sin(ms * 0.00043 + 1) * 0.5; }
+                    tx += (goalX - tx) * 0.3; ty += (goalY - ty) * 0.3;
+                    drawWall(); g.putImageData(img, 0, 0);
+                    return;
+                }
                 if (mode === 'card') {
                     const k = (ms - flipAt) / 1100, turn = still.matches ? 0 : swing(Math.max(0, k));
-                    for (let i = 0; i < img.data.length; i += 4) { img.data[i] *= 0.4; img.data[i + 1] *= 0.4; img.data[i + 2] *= 0.45; }
                     if (ms - lastInput > 2500 && !still.matches) { goalX = Math.sin(ms * 0.0009) * 0.85; goalY = Math.sin(ms * 0.00063 + 1) * 0.6; }
                     const ease = 1 - Math.exp(-dt * 9);
                     tx += (goalX - tx) * ease; ty += (goalY - ty) * ease;
-                    drawCard(view.card, tx, ty, turn, cx0, cardY());
+                    sheet.data.fill(0); drawCard(view.card, tx, ty, turn, cx0, cardY()); fg.putImageData(sheet, 0, 0);
                 }
+                if (ms - painted < (mode === 'card' ? 90 : 30)) return;      // nothing here moves fast, least of all behind a card
+                painted = ms;
+                drawScene('OFF', 0, 0);
             }
             g.putImageData(img, 0, 0);
         }
@@ -960,7 +1069,7 @@
         addEventListener('storage', e => {       // the game is open in another tab
             if (e.key !== KEY || !e.newValue) return;
             const other = M.parse(e.newValue);
-            if (other) { state = other; sets.clear(); if (mode !== 'card') resume(); }
+            if (other) { state = other; if (mode !== 'card') resume(); }
         });
         requestAnimationFrame(frame);
     </script>

@@ -48,15 +48,32 @@ test('a night: light it, reload halfway, keep a moth, and find it in the guide',
   const save = await stored(page);
   assert.strictEqual(save.cards.length, 1);
   assert.strictEqual(save.cards[0].number, spot.number);
-  assert.strictEqual(save.nights, 2);
+  assert.strictEqual(save.nights, 0);
   assert.strictEqual(save.night, null);
 
   await page.click('#hang');
   await page.click('#done');
   assert.match(await page.textContent('#effect'), /visitors tonight, each staying/);
+  assert.ok(await page.isDisabled('#light'), 'one night a night');
+  assert.match(await page.textContent('#light'), /^Next night in 15h$/);
+  await page.click('#to-wall');
+  assert.strictEqual(await page.locator('.case').count(), 3);
+  assert.match(await page.getAttribute('.case', 'aria-label'), /Look closer/);
+  await page.click('.case >> nth=0');
+  await page.click('#hang');
+  await page.click('#done');
+  await page.click('.case >> nth=0');
+  await page.click('#owned button');
+  await page.click('#hanger .head button');
+  assert.strictEqual((await stored(page)).hung.length, 1, 'taken off the wall and put back');
+  await page.click('#outside');
   await page.click('#open-guide');
-  assert.match(await page.textContent('#guide-title'), /1 of 12/);
-  assert.strictEqual(await page.locator('#grid button').count(), 12);
+  assert.match(await page.textContent('#guide-title'), /1 of 20 moths, \d of 160/);
+  assert.strictEqual(await page.locator('#grid button').count(), 20);
+  await page.click('#guide .head button');
+  await page.clock.fastForward(15 * 3600e3);
+  await page.clock.runFor(1500);
+  assert.ok(await page.isEnabled('#light'), 'and the next one starts at noon');
 }));
 
 test('left alone, the night ends at dawn with the last visitor', () => open(async page => {
@@ -109,6 +126,10 @@ test('a link shows one card, and a broken one just opens the game', async () => 
     assert.ok(await page.isVisible('#dusk'));
     assert.strictEqual(await page.evaluate(() => location.hash), '');
   }, { hash: '#card=actias-2-E5E225-20814' });
+  for (const [f, name] of [[4, 'Cracked ice'], [5, 'Gilt'], [6, 'Blacklight'], [7, 'Full art']]) await open(async page => {
+    await page.clock.runFor(1500);
+    assert.strictEqual(await page.textContent('#card-finish'), name);
+  }, { hash: '#card=sunset-' + f + '-E5E225-20814' });
   await open(async page => {
     assert.ok(await page.isVisible('#dusk'));
     assert.match(await page.textContent('#notice'), /broken/);
@@ -122,6 +143,10 @@ test('nothing runs off the screen on a phone', async () => {
       assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, what + ' at ' + width + 'x' + height + ': ' + JSON.stringify(box));
     };
     await fits('#dusk'); await fits('#light');
+    await page.evaluate(() => openWall());
+    await page.clock.runFor(200);
+    await fits('#wall'); for (const i of [0, 1, 2]) await fits('.case >> nth=' + i);
+    await page.click('#outside');
     await page.click('#light');
     await page.clock.runFor(5000);
     await fits('#keep');

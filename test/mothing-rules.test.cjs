@@ -72,7 +72,7 @@ test('hung moths: seven flame is one more visitor, stay calms, and a matching mo
 });
 
 test('the moon matches known dates', () => {
-  const day = (y, m, d) => M.dayOf(new Date(y, m - 1, d));
+  const day = (y, m, d) => M.dayOf(new Date(y, m - 1, d, 21));
   for (const [y, m, d, phase] of [
     [2024, 4, 8, 'NEW'], [2017, 8, 21, 'NEW'], [2026, 8, 12, 'NEW'],       // solar eclipses
     [2025, 3, 14, 'FULL'], [2022, 11, 8, 'FULL'], [2026, 3, 3, 'FULL'],    // lunar eclipses
@@ -83,23 +83,33 @@ test('the moon matches known dates', () => {
   assert.strictEqual(M.moonOn(DAY + next.nights - 1).phase, M.moonOn(DAY).phase);
 });
 
-test('nights save up to three, and a clock put back grants nothing', () => {
-  const g = game({ nights: 0 });
-  assert.strictEqual(M.newDay(g, DAY), 0);
-  assert.strictEqual(M.newDay(g, DAY + 1), 1);
-  assert.strictEqual(M.newDay(g, DAY), 0);
-  assert.strictEqual(M.newDay(g, DAY + 1), 0);
-  assert.strictEqual(M.newDay(g, DAY + 40), 2);
-  assert.strictEqual(g.nights, 3);
+test('one night a night: a missed one is gone, and a clock put back grants nothing', () => {
+  const g = game();
+  assert.strictEqual(g.nights, 1);
+  assert.strictEqual(M.newDay(g, DAY + 1), 0, 'an unused night is not added to');
+  assert.strictEqual(g.nights, 1);
   g.nights = 0;
+  assert.strictEqual(M.newDay(g, DAY + 1), 0);
+  assert.strictEqual(M.newDay(g, DAY + 40), 1, 'a month away is still one night');
+  g.nights = 0;
+  assert.strictEqual(M.newDay(g, DAY + 39), 0);
   assert.strictEqual(M.newDay(g, DAY + 2), 0, 'corrected clock');
   assert.strictEqual(M.newDay(g, DAY + 3), 1, 'play goes on from the corrected date');
+});
+
+test('a night runs from noon to noon, so 1am belongs to the evening before', () => {
+  const at = (d, h) => M.dayOf(new Date(2026, 11, d, h));
+  assert.strictEqual(at(26, 12), DAY - 1);
+  assert.strictEqual(at(26, 23), DAY - 1);
+  assert.strictEqual(at(27, 1), DAY - 1);
+  assert.strictEqual(at(27, 11), DAY - 1);
+  assert.strictEqual(at(27, 12), DAY);
 });
 
 test('lighting spends a night, and nothing can be lit, hung or rerolled while one is burning', () => {
   const g = game({ cards: [card(0)] });
   assert.ok(M.light(g, 'WARM', DAY, NOW));
-  assert.strictEqual(g.nights, 2);
+  assert.strictEqual(g.nights, 0);
   assert.ok(!M.light(g, 'UV', DAY, NOW));
   assert.ok(!M.hang(g, 0));
   const back = M.parse(JSON.stringify(g));           // a reload
@@ -154,9 +164,20 @@ test('finishes rise at 2, 4 and 7 copies, and a lucky catch counts straight away
   assert.deepStrictEqual(seen, [0, 1, 1, 2, 2, 2, 3, 3]);
   g.cards.push(card(5, { finish: 2 }));
   assert.strictEqual(M.finishOf(g, 5), 2);
-  const rolls = [0, 0, 0, 0];
+  const rolls = M.FINISHES.map(() => 0);
   for (let no = 0; no < 20000; no++) for (const v of M.visitors({ day: DAY, no, lure: 'UV' }, [])) rolls[v.finish]++;
-  [1, 2, 3].forEach(f => assert.ok(Math.abs(rolls[f] / 100000 / M.FINISH_ODDS[f] - 1) < 0.1, 'finish ' + f + ': ' + rolls[f]));
+  rolls.slice(1).forEach((n, i) => { const f = i + 1; assert.ok(Math.abs(rolls[f] / 100000 / M.FINISH_ODDS[f] - 1) < 0.12, 'finish ' + f + ': ' + rolls[f]); });
+});
+
+test('a finish that only comes by luck stays on its own card, and the guide counts every one seen', () => {
+  const g = game({ cards: [card(3), card(3, { finish: 6 })] });
+  assert.deepStrictEqual(plain(M.finishes(g, 3)), [0, 1, 6]);
+  assert.strictEqual(M.finishOf(g, 3), 6, 'the rarest is the one on show');
+  assert.strictEqual(M.finishOfCard(g, g.cards[0]), 1, 'its neighbour only climbs the ladder');
+  assert.strictEqual(M.finishOfCard(g, g.cards[1]), 6);
+  assert.deepStrictEqual(plain(M.finishes(g, 4)), []);
+  for (let i = 0; i < 40; i++) g.cards.push(card(4));
+  assert.ok(M.finishOf(g, 4) < M.LUCKY, 'no number of copies earns one');
 });
 
 test('hanging: three hooks, only moths you own, and hanging again takes one down', () => {
@@ -173,7 +194,7 @@ test('bad saves are refused', () => {
   assert.deepStrictEqual(plain(M.clean(good)), plain(good));
   const broken = [
     null, 7, [], {}, { ...good, v: 2 }, { ...good, nights: 99 }, { ...good, nights: 1.5 }, { ...good, day: 'x' }, { ...good, cards: {} },
-    { ...good, cards: [card(12)] }, { ...good, cards: [card(-1)] }, { ...good, cards: [card(0, { number: '<img>' })] },
+    { ...good, cards: [card(20)] }, { ...good, cards: [card(0, { finish: 8 })] }, { ...good, cards: [card(-1)] }, { ...good, cards: [card(0, { number: '<img>' })] },
     { ...good, cards: [null] }, { ...good, hung: [4] }, { ...good, hung: [0, 0] }, { ...good, hung: [0, 0, 0, 0] },
     { ...good, night: undefined }, { ...good, night: { ...good.night, lure: 'constructor' } }, { ...good, night: { ...good.night, lit: NaN } }
   ];
@@ -194,12 +215,12 @@ test('a link rebuilds the exact card, and refuses anything else', () => {
   const c = card(byName('ACTIAS'), { finish: 2 });
   assert.strictEqual(M.toLink(c), 'actias-2-E5E225-' + DAY);
   assert.deepStrictEqual(plain(M.fromLink(M.toLink(c))), c);
-  for (const bad of ['', 'actias', 'nope-1-E5E225-20814', 'actias-4-E5E225-20814', 'actias-1-E5E22-20814', 'actias-1-E5E225-99999', 'actias-1-E5E225-20814<b>'])
+  for (const bad of ['', 'actias', 'nope-1-E5E225-20814', 'actias-8-E5E225-20814', 'actias-1-E5E22-20814', 'actias-1-E5E225-99999', 'actias-1-E5E225-20814<b>'])
     assert.strictEqual(M.fromLink(bad), null, bad);
 });
 
 // The pacing check. This player knows every species' stats from the first night and never misses, so a real one is slower.
-test('a skilled player fills the guide in 14 to 30 nights', () => {
+test('a skilled player fills the guide in 28 to 45 nights', () => {
   const r = M.rng(7);
   function play(hangBy) {
     const g = M.fresh(DAY + Math.floor(r() * 3000));
@@ -226,7 +247,7 @@ test('a skilled player fills the guide in 14 to 30 nights', () => {
   }
   const median = by => Array.from({ length: 400 }, () => play(by)).sort((a, b) => a - b)[200];
   const nights = { bare: median(null), flame: median('flame'), stay: median('stay') };
-  for (const [k, n] of Object.entries(nights)) assert.ok(n >= 14 && n <= 30, k + ': ' + n + ' nights');
+  for (const [k, n] of Object.entries(nights)) assert.ok(n >= 28 && n <= 45, k + ': ' + n + ' nights');
   assert.ok(nights.flame < nights.bare && nights.stay < nights.bare, 'hanging moths should help: ' + JSON.stringify(nights));
   assert.ok(Math.abs(nights.flame - nights.stay) <= 4, 'flame and stay should be a real choice: ' + JSON.stringify(nights));
   if (process.env.MOTHING_PACING) console.log(nights);
