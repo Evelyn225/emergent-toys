@@ -516,20 +516,58 @@
             limb(tx, fork, -1.9, S * 0.24, S * 0.055, 2, 0.4, 2);
             limb(tx, fork, -1.15, S * 0.26, S * 0.05, 2, -0.2, 2);
             limb(tx, fork + S * 0.03, -2.6, S * 0.2, S * 0.04, 2, 0.3, 2);
+            // finer growth: it leaves along the branch, curves up to the light and forks to alternate sides
+            const twig = (x, y, a, len, w, id, depth) => {
+                const steps = Math.ceil(len), forks = depth ? [0.2, 0.42, 0.64, 0.82] : [];
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    knot(x, y, max(1, mix(w, 0.8, t * 1.3)));
+                    forks.forEach((at, k) => {
+                        if (i !== round(at * steps)) return;
+                        const side = (k + id) % 2 ? 1 : -1;
+                        twig(x, y, clamp(a + side * mix(0.45, 0.75, hash(id, k + 9)), -1.35, -0.35), len * (0.85 - at * 0.6), 1, id * 7 + k, depth - 1);
+                    });
+                    // side shoots go in short straight runs with a kink between, never one clean arc
+                    if (!depth) { if (i % 4 === 3) a = clamp(a + ((i >> 2) % 2 ? -1 : 1) * mix(0.25, 0.6, hash(id, i)), -1.3, -0.2); }
+                    else a = clamp(a - 0.35 / steps + (hash(id, i >> 2) - 0.5) * 0.22, -1.3, 0.1);
+                    x += cos(a); y += sin(a);
+                }
+            };
+            // and a few short ones hang off the underside, turning up again at the tip
+            const droop = (x, y, a, len, fork) => {
+                const steps = Math.ceil(len);
+                for (let i = 0; i <= steps; i++) {
+                    knot(x, y, i < steps * 0.3 ? S * 0.008 : 1);
+                    if (fork && i === round(steps * 0.45)) droop(x, y, a + 0.6, len * 0.45, false);
+                    a -= 0.75 / steps;
+                    x += cos(a); y += sin(a);
+                }
+            };
             // the long bough that carries the swing
             let bx = tx, by = fork + S * 0.05, a = -0.55;
             const before = wood.slice();
-            const reach = round(S * 0.66), sprout = [0.3, 0.52, 0.74, 0.9];
+            const reach = round(S * 0.66), sprout = [0.3, 0.52, 0.74, 0.9], shoots = [], hangers = [];
             for (let i = 0; i <= reach; i++) {
                 const t = i / reach;
                 knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
                 if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
                 if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by) };
-                for (const p of sprout) if (abs(t - p) < 0.5 / reach) limb(bx, by, a - r(0.6, 1.1), S * r(0.1, 0.17), max(1.5, S * 0.014), 1, 0.3, 1);
+                for (const [p, long] of [[0.79, 0.075], [0.93, 0.055]]) if (abs(t - p) < 0.5 / reach) hangers.push([bx, by, a + 0.95, S * long, p < 0.9]);
+                for (const p of sprout) if (abs(t - p) < 0.5 / reach) {
+                    // the limb only places its leaves; what shows in winter is the twig
+                    const real = wood;
+                    wood = new Float32Array(W * H);
+                    limb(bx, by, a - r(0.6, 1.1), S * r(0.1, 0.17), max(1.5, S * 0.014), 1, 0.3, 1);
+                    wood = real;
+                    shoots.push([bx, by, a - 0.35 - 0.45 * hash(p * 100, 5), S * (0.172 - 0.05 * p), S * 0.014]);
+                }
                 a = mix(-0.55, 0.06, smooth(t * 2.2));
                 bx += cos(a); by += sin(a);
             }
             tufts.push([bx, by, S * 0.07]);
+            shoots.push([bx, by, -0.1, S * 0.09, S * 0.012]); // and the bough itself thins to a twig
+            shoots.forEach((q, id) => twig(...q, id + 3, 1));
+            for (const q of hangers) droop(...q);
             // two small twigs off the left of the tallest limb, which looked bare in winter.
             // They bring no leaves of their own, so the crown keeps its shape
             const kept = n, full = tufts.length;
@@ -1110,7 +1148,7 @@
                 const o = i * 4, k = 0.3 + w * 1.35;
                 const lampward = lampGlow[i] * lamp;
                 px[o] = bark[0] * k * (L[0] + lampward); px[o + 1] = bark[1] * k * (L[1] + lampward * 0.7); px[o + 2] = bark[2] * k * (L[2] + lampward * 0.32);
-                if (snow > 0 && (y === 0 || !wood[i - W]) && (wood[i - 1] || wood[i + 1]) && grain[i] < snow * 1.1 * regathered(i)) {
+                if (snow > 0 && (y === 0 || !wood[i - W]) && (wood[i - 1] || wood[i + 1]) && grain[i] < snow * (wood[i + W] ? 1.1 : 0.22) * regathered(i)) { // twigs one cell thick keep some bark showing
                     put(x, y, SNOW);
                     if (grain[i] < snow * 0.6 * regathered(i)) put(x, y - 1, WHITE);
                 }
@@ -1437,11 +1475,11 @@
                 swing.v += (-g * sin(swing.a) - swing.v * 0.09 + wind * 0.16) * dt;
                 // left alone it never quite stops: whenever its arc falls short of a slowly drifting
                 // size, it gets a nudge the way it is already going. A real throw just dies back to that
-                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.235 + 0.06 * sin(T * 0.09) + 0.035 * sin(T * 0.23 + 2) + 0.07 * gust;
+                const arc = hypot(swing.a, swing.v / Math.sqrt(g)), lazy = calm.matches ? 0 : 0.208 + 0.052 * sin(T * 0.09) + 0.03 * sin(T * 0.23 + 2) + 0.06 * gust;
                 if (arc < lazy) swing.v += (swing.v < 0 ? -1 : 1) * min(0.22, (lazy - arc) * 1.5) * dt;
                 swing.a += swing.v * dt;
                 if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
-                if (turning * swing.v < 0 && abs(swing.a) > (Math.random() < 0.12 ? 0.2 : 0.42)) creak(abs(swing.a));
+                if (turning * swing.v < 0 && abs(swing.a) > (Math.random() < 0.3 ? 0.15 : 0.4)) creak(abs(swing.a));
             }
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
@@ -1654,6 +1692,12 @@
             const tail = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate), hiss = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
             for (let ch = 0; ch < 2; ch++) { const d = tail.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1) * Math.pow(1 - i / d.length, 3); }
             const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
+            // the fireworks' crackle: sparse ticks, each a few milliseconds of dying noise
+            const ticks = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), e = ticks.getChannelData(0);
+            for (let n = 0; n < 90; n++) {
+                const at = floor(rnd(0, e.length - 900)), k = rnd(0.15, 1) ** 2, len = rnd(80, 260);
+                for (let i = 0; i < 900; i++) e[at + i] += rnd(-1, 1) * k * exp(-i / len);
+            }
             // winter's reverb: longer and darker than the room the notes ring in
             const hall = ac.createConvolver(), deep = ac.createBuffer(2, ac.sampleRate * 3.5, ac.sampleRate);
             for (let ch = 0; ch < 2; ch++) { const d = deep.getChannelData(ch); for (let i = 0, v = 0; i < d.length; i++) d[i] = v += (rnd(-1, 1) * Math.pow(1 - i / d.length, 4) - v) * 0.25; }
@@ -1690,9 +1734,9 @@
             const echo = ac.createGain(); echo.gain.value = 0;
             out.connect(echo); music.connect(echo); echo.connect(hall).connect(main);
             const sky = ac.createBiquadFilter(), hush = ac.createGain();
-            sky.type = 'lowpass'; sky.frequency.value = 1800; sky.Q.value = -3; hush.gain.value = 0.5;
+            sky.type = 'lowpass'; sky.frequency.value = 1800; sky.Q.value = -3; hush.gain.value = 1.5;
             sky.connect(hush).connect(out);
-            return { ac, main, out, sky, echo, room, hiss, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
+            return { ac, main, out, sky, echo, room, hiss, ticks, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
         }
         // A recording never simply loops: each pass starts somewhere new and fades across the last one.
         const OVERLAP = 4;
@@ -1753,31 +1797,53 @@
         }
         function creak(a) {
             if (!audible()) return;
-            const now = snd.ac.currentTime, f = rnd(210, 260);
-            for (let i = 0; i < 5; i++) tone(f * (1 + i * 0.05), 0.02 * min(1, a * 1.6), now + i * 0.028, 0.03, 'sawtooth', 1.1);
+            // rope on wood: a low, uneven rasp that slips upwards, heard through two wooden resonances
+            const { ac, out, room } = snd, now = ac.currentTime, len = rnd(0.26, 0.42), low = rnd(62, 84), o = ac.createOscillator(), env = ac.createGain(), side = ac.createStereoPanner();
+            o.type = 'sawtooth'; o.frequency.setValueAtTime(low, now);
+            env.gain.setValueAtTime(0.0001, now);
+            for (let i = 1; i <= 7; i++) {
+                const t = now + len * i / 8;
+                o.frequency.linearRampToValueAtTime(low * (1 + i * 0.07 + rnd(-0.08, 0.08)), t);
+                env.gain.linearRampToValueAtTime(2.6 * clamp(a * 1.5, 0.4, 1) * sin(i / 8 * PI) * rnd(0.55, 1), t);
+            }
+            env.gain.linearRampToValueAtTime(0.0001, now + len);
+            for (const [hz, loud] of [[rnd(520, 640), 1], [rnd(1150, 1400), 0.6]]) {
+                const f = ac.createBiquadFilter(), g = ac.createGain();
+                f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 5; g.gain.value = loud;
+                o.connect(f).connect(g).connect(env);
+            }
+            side.pan.value = clamp(pivot.x / W * 2 - 1, -1, 1) * 0.6;
+            env.connect(side); side.connect(out); side.connect(room);
+            o.onended = () => side.disconnect();
+            o.start(now); o.stop(now + len + 0.02);
         }
         // The fireworks site's lift and boom: soft, low-passed, heard from across the water.
-        function puff(q, source, { type = 'lowpass', from, to, res = 0.7, peak, attack, time }) {
+        function puff(q, source, { type = 'lowpass', from, to, res = 0.7, peak, attack, hold = 0, time, far = 0 }) {
             const { ac, sky } = snd, t = ac.currentTime, env = ac.createGain(), side = ac.createStereoPanner();
             let node = source;
             if (source.buffer) { node = ac.createBiquadFilter(); node.type = type; node.Q.value = res; source.connect(node); }
             node.frequency.setValueAtTime(from, t); node.frequency.exponentialRampToValueAtTime(to, t + time);
-            env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(peak, t + attack); env.gain.exponentialRampToValueAtTime(0.0001, t + time);
+            env.gain.setValueAtTime(0, t); env.gain.linearRampToValueAtTime(peak, t + attack); env.gain.setValueAtTime(peak, t + attack + hold); env.gain.exponentialRampToValueAtTime(0.0001, t + time);
             side.pan.value = clamp(q.x / W * 2 - 1, -1, 1) * 0.6;
             node.connect(env).connect(side).connect(sky);
-            source.onended = () => side.disconnect();
+            const send = ac.createGain(); send.gain.value = far; // how much of it comes back off the hills
+            side.connect(send).connect(snd.room);
+            source.onended = () => { side.disconnect(); send.disconnect(); };
             source.start(t, ...(source.buffer ? [rnd(0, 3)] : [])); source.stop(t + time + 0.05);
         }
-        const hissing = () => { const src = snd.ac.createBufferSource(); src.buffer = snd.hiss; src.loop = true; return src; };
+        const hissing = (buffer = snd.hiss) => { const src = snd.ac.createBufferSource(); src.buffer = buffer; src.loop = true; return src; };
         const audible = () => loud && snd && snd.ac.state === 'running';
         function whoosh(q) {
-            if (audible()) puff(q, hissing(), { type: 'bandpass', from: 320, to: 900, res: 1.2, peak: 0.16, attack: q.rise * 0.3, time: q.rise + 0.2 });
+            if (audible()) puff(q, hissing(), { type: 'bandpass', from: 320, to: 900, res: 1.2, peak: 0.45, attack: q.rise * 0.3, time: q.rise + 0.2 });
         }
         function thump(q) {
             if (!audible()) return;
             const k = rnd(0.82, 1.18);
-            puff(q, hissing(), { from: 420 * k, to: 60, peak: 0.42, attack: 0.012, time: 1.5 });
-            puff(q, snd.ac.createOscillator(), { from: 74 * k, to: 34, peak: 0.42, attack: 0.01, time: 0.7 });
+            puff(q, hissing(), { from: 620 * k, to: 70, peak: 0.8, attack: 0.012, time: 1.5, far: 0.5 });
+            puff(q, hissing(), { type: 'bandpass', from: 900 * k, to: 260, res: 0.7, peak: 2, attack: 0.006, time: 0.6, far: 0.5 }); // the crack, which small speakers can play
+            puff(q, snd.ac.createOscillator(), { from: 74 * k, to: 34, peak: 0.35, attack: 0.01, time: 0.7 });
+            // then the sparks crackle out, more echo than sound by the time it is over the lake
+            setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 2.2, attack: 0.25, hold: 0.8, time: 2.1, far: 2.5 }); }, 450);
         }
         function thunder(near) {
             if (!audible()) return;
