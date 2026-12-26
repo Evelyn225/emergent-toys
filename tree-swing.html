@@ -955,12 +955,17 @@
             bctx.imageSmoothingEnabled = true;
             bctx.drawImage(small, 0, 0, bloom.width, bloom.height);
             ctx.imageSmoothingEnabled = true;
+            // the same blur twice: once as a veil that softens the dark between dots, once as added glow
+            ctx.globalAlpha = VEIL;
+            ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
             ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = 0.42 + 0.08 * (1 - air.day);
+            ctx.globalAlpha = GLOW + 0.08 * (1 - air.day);
             ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
             ctx.globalAlpha = 1;
             ctx.globalCompositeOperation = 'source-over';
         }
+
+        const VEIL = 0.25, GLOW = 0.36;
 
         // Ordered dithering. Brightness and tint are each cut to a few steps, and a cell between
         // two steps picks one by its place in a 4x4 Bayer grid, so light fades in woven dots.
