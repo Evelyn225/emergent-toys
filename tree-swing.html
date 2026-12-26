@@ -78,8 +78,8 @@
         }
 
         #panel.idle:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
-        @media (hover: hover) { #panel.idle:hover { opacity: 1; pointer-events: auto; } }
         .row { display: flex; align-items: stretch; height: 34px; }
+        .row[hidden] { display: none; }
         .row + .row { border-top: 2px solid #3a4658; }
 
         #panel button, #panel select {
@@ -92,12 +92,13 @@
         }
 
         /* only as a home page, where the panel stays away until this is pressed */
-        #gear { position: fixed; z-index: 901; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; }
+        #gear { color: #e8ecf2; position: fixed; z-index: 901; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; }
         #gear::after { content: ''; position: absolute; inset: -10px; }
         #gear svg { width: 100%; height: 100%; filter: drop-shadow(0 0 3px #0a1426) drop-shadow(0 0 3px #0a1426); }
-        /* as a home page both buttons leave with the pointer; while they are gone they can't be pressed by accident */
-        .home #gear, .home #home { transition: opacity 0.6s, transform 0.2s cubic-bezier(0.68, -0.55, 0.265, 1.55) !important; }
-        .home.alone :is(#gear, #home):not(:focus-visible) { opacity: 0; pointer-events: none; }
+        /* left alone, the buttons and the pointer go too; while they are gone they can't be pressed by accident */
+        #gear, #home { transition: opacity 0.6s, transform 0.2s cubic-bezier(0.68, -0.55, 0.265, 1.55) !important; }
+        .alone #scene { cursor: none !important; }
+        .alone :is(#gear, #home):not(:focus-visible) { opacity: 0; pointer-events: none; }
         #gear:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 
         /* the links are drawn in the scene; these lie over them to be clicked, tabbed to and read out */
@@ -106,6 +107,16 @@
         .drawer { padding: 8px; border-top: 2px solid #3a4658; }
         .drawer[hidden] { display: none; }
         .drawer form { display: flex; flex-wrap: wrap; gap: 6px; width: 400px; max-width: 100%; }
+        #icons[hidden] { display: none !important; }
+        #icons, #kept svg, #icon, .glyph { color: #e8ecf2; }
+        #panel .glyph { padding: 0 9px; line-height: 0; }
+        .glyph svg { width: 16px; height: 16px; opacity: 0.8; }
+        .glyph:hover svg, .glyph[aria-expanded="true"] svg { opacity: 1; }
+        #panel #sound[aria-pressed] { color: #e8ecf2; background: none; }
+        #sound[aria-pressed="false"] svg { opacity: 0.45; }
+        #panel #icon { width: 33px; height: 33px; padding: 0; line-height: 0; background: #1b2532; }
+        #panel #icon:not(:has(svg)) { font-size: 11px; line-height: 1; }
+        #panel #icon[aria-expanded="true"] { box-shadow: inset 0 0 0 2px #f0d68a; }
         #icons { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; margin: 0; padding: 0; border: 0; }
         #icons label { position: relative; display: grid; place-items: center; width: 31px; height: 31px; font-size: 11px; cursor: pointer; }
         #icons label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
@@ -132,11 +143,13 @@
         #source:hover { color: #fff; }
         #source[hidden] { display: none; }
         #panel option { background: #0b1118; }
+        #panel .even [aria-expanded="true"] { color: #fff; box-shadow: inset 0 -2px #f0d68a; }
         #panel .row:first-child button, #panel .even button { flex: 1; white-space: nowrap; }
         @media (max-width: 400px) { #panel button, #panel select { padding: 0 6px; } #panel #hour { margin: 0 6px; min-width: 40px; } }
         #panel button:hover, #panel select:hover { color: #fff; }
         #panel button[aria-pressed="true"] { color: #10161f; background: #f0d68a; }
         #panel :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+        @media (hover: none) { .row { height: 42px; } #kept button { padding: 9px 10px; } .drawer input, #panel #icon { min-height: 40px; min-width: 40px; } #icons label { width: 38px; height: 38px; } .drawer input { font-size: 16px !important; } #source { height: 24px; } }
 
         #hour {
             appearance: none;
@@ -189,21 +202,23 @@
             </select>
             <button id="lapse" aria-pressed="false" title="a year in two minutes">lapse</button>
             <button id="fireworks" title="a few over the lake">fireworks</button>
+            <button id="sound" class="glyph" aria-label="sound" aria-pressed="true" title="sound"></button>
+            <button id="more" class="glyph" aria-label="more settings" aria-expanded="false" aria-controls="settings" title="more"></button>
         </div>
-        <div class="row even">
+        <div id="settings" class="row even" hidden>
             <button id="edit" aria-expanded="false" aria-controls="editor" title="a row of your own links, kept in this browser">links</button>
             <button id="where" aria-expanded="false" aria-controls="place" title="whose weather to show">place</button>
-            <button id="hours" aria-pressed="false" title="or press the clock">24 hour</button>
+            <button id="hours" aria-pressed="false" title="pressing the clock does this too">24 hour</button>
             <button id="saver" aria-pressed="false" title="draws less while nobody is playing, for the battery's sake">low power</button>
-            <button id="sound" aria-pressed="true">sound</button>
         </div>
         <div id="editor" class="drawer" hidden>
             <div id="kept"></div>
             <form>
+                <button type="button" id="icon" aria-expanded="false" aria-controls="icons" title="choose an icon"></button>
+                <input name="url" placeholder="address" aria-label="Address of the link" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" required>
                 <input name="label" maxlength="14" placeholder="name" aria-label="Name of the link">
-                <input name="url" placeholder="address" aria-label="Address of the link" autocapitalize="off" autocorrect="off" spellcheck="false" required>
                 <button>add</button>
-                <fieldset id="icons"><legend class="unseen">Icon</legend></fieldset>
+                <fieldset id="icons" hidden><legend class="unseen">Icon</legend></fieldset>
             </form>
         </div>
         <div id="place" class="drawer" hidden>
@@ -1139,6 +1154,7 @@
         // some, and they stay in their browser. Lettered in dots like the date, over the grass.
         // The icons are 11 dots square: # is the lettering's colour, o the icon's own.
         const ICONS = {
+            loud: [[0, 0, 0], '/....#...#/...##....#/.####.#..#/#####..#..#/#####..#..#/#####..#..#/.####.#..#/...##....#/....#...#/'], quiet: [[0, 0, 0], '/....#/...##/.####/#####.#...#/#####..#.#/#####...#/.####..#.#/...##.#...#/....#/'], more: [[0, 0, 0], '////##..##..##/##..##..##/##..##..##////'], // these three are the panel's own
             gear: [[255, 226, 160], '....###/.#..###..#/.#########/..#######/####...####/###.....###/####...####/..#######/.#########/.#..###..#/....###'],
             mail: [[240, 180, 90], '/###########/#o.......o#/#.o.....o.#/#..o...o..#/#...o.o...#/#....o....#/#.........#/###########//'],
             play: [[226, 82, 74], '/.#########/###########/####o######/####ooo####/####oooo###/####ooo####/####o######/###########/.#########/'],
@@ -1164,8 +1180,14 @@
             globe: [[127, 200, 232], '...#####/..#..o..#/.#..o.o..#/#...o.o...#/#ooooooooo#/#...o.o...#/#ooooooooo#/#...o.o...#/.#..o.o..#/..#..o..#/...#####']
         };
         const GUESS = { mail: /mail|outlook/, play: /youtube|twitch|vimeo/, film: /netflix|hulu|disney|letterboxd|imdb/, code: /github|gitlab|vercel|stackoverflow/, map: /maps/, calendar: /calendar/, music: /spotify|soundcloud|bandcamp|music/, chat: /discord|slack|whatsapp|telegram|messenger|reddit/, shop: /amazon|ebay|etsy|shop/, news: /news|nytimes|bbc|guardian/, game: /steam|itch\.io|epicgames/, photo: /instagram|photos|flickr|pinterest/, file: /drive|dropbox|docs/, book: /wikipedia|goodreads/, money: /bank|paypal/, search: /google|duckduckgo|bing/ };
+        // what to call a link to it: "maps" for maps.google.com, "bbc" for www.bbc.co.uk
+        const called = url => {
+            const parts = new URL(url).hostname.replace(/^(www|m)\./, '').split('.'), end = parts.length > 2 && parts.at(-2).length < 4 && parts.at(-1).length < 3 ? 2 : 1;
+            return parts[0].length > 2 && parts[0].length < 15 ? parts[0] : parts[max(0, parts.length - end - 1)].slice(0, 14);
+        };
         const guess = url => { const { hostname, pathname } = new URL(url), at = hostname + pathname; return Object.keys(GUESS).find(k => GUESS[k].test(at)) || 'globe'; };
         const spots = name => ICONS[name][1].split('/').flatMap((row, v) => [...row].flatMap((c, u) => c === '.' ? [] : [[u, v, c === 'o']]));
+        const picture = name => '<svg viewBox="0 0 11 11" aria-hidden="true" shape-rendering="crispEdges">' + spots(name).map(([u, v, o]) => `<path fill="${o ? `rgb(${ICONS[name][0]})` : 'currentColor'}" d="M${u} ${v}h1v1h-1z"/>`).join('') + '</svg>';
         let links = [], signs = null, pointed = -1, moving = null; // moving: the link being dragged, and the order it would leave them in
         const shelf = document.getElementById('links');
         const address = text => { // only ever a web address: anything else, such as javascript:, is refused
@@ -2549,7 +2571,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         // a home page starts out silent, and remembers its own answer apart from the site's
         const SOUND = HOME ? 'tree-swing-home-sound' : 'tree-swing-sound';
         try { loud = (localStorage.getItem(SOUND) ?? (HOME ? 'off' : 'on')) !== 'off'; } catch { loud = !HOME; }
-        soundButton.setAttribute('aria-pressed', loud);
+        const speaker = () => { soundButton.setAttribute('aria-pressed', loud); soundButton.innerHTML = picture(loud ? 'loud' : 'quiet'); };
+        speaker();
         function startSound() {
             if (!loud || document.hidden || audible()) return;
             const first = !snd;
@@ -2561,7 +2584,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         soundButton.addEventListener('click', () => {
             loud = !(loud && audible()); // a press while it is still being held back means "start"
             try { localStorage.setItem(SOUND, loud ? 'on' : 'off'); } catch {}
-            soundButton.setAttribute('aria-pressed', loud);
+            speaker();
             if (loud) return startSound();
             glide(snd.main.gain, 0, 0.25);
             setTimeout(() => { if (!loud) snd.ac.suspend(); }, 1800);
@@ -2607,9 +2630,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         weatherInput.addEventListener('change', () => { set.weather = weatherInput.value; });
 
         const editor = document.getElementById('editor'), editButton = document.getElementById('edit'), kept = document.getElementById('kept'), form = editor.querySelector('form');
-        const picture = name => '<svg viewBox="0 0 11 11" aria-hidden="true" shape-rendering="crispEdges">' + spots(name).map(([u, v, o]) => `<path fill="${o ? `rgb(${ICONS[name][0]})` : '#e8ecf2'}" d="M${u} ${v}h1v1h-1z"/>`).join('') + '</svg>';
-        document.getElementById('icons').insertAdjacentHTML('beforeend', ['', ...Object.keys(ICONS)].map(k => `<label title="${k || 'no icon'}"><input type="radio" name="icon" value="${k}" aria-label="${k || 'no icon'}"${k ? '' : ' checked'}>${k ? picture(k) : 'none'}</label>`).join(''));
-        let editing = -1, picked = false; // picked: they chose an icon, so stop guessing one from the address
+        document.getElementById('icons').insertAdjacentHTML('beforeend', ['', ...Object.keys(ICONS).slice(3)].map(k => `<label title="${k || 'no icon'}"><input type="radio" name="icon" value="${k}" aria-label="${k || 'no icon'}"${k ? '' : ' checked'}>${k ? picture(k) : 'none'}</label>`).join(''));
+        let editing = -1, picked = false, named = false; // picked, named: they chose an icon or a name, so stop guessing it from the address
+        const typing = matchMedia('(hover: hover)'); // going straight to a box is a help with a keyboard, but on a phone it throws one up over the scene
         // Links are put in order by dragging, either the ones in the scene or their names in the panel.
         function sortable(el, n, group, scene) {
             let from = null, dragged = false;
@@ -2644,6 +2667,13 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             el.addEventListener('pointercancel', () => end(false));
             el.addEventListener('click', e => { if (dragged) { dragged = false; e.preventDefault(); e.stopImmediatePropagation(); } });
         }
+        const eager = box => { if (typing.matches) box.focus(); };
+        const icons = document.getElementById('icons'), iconButton = document.getElementById('icon');
+        const face = () => { const k = form.elements.icon.value; iconButton.innerHTML = k ? picture(k) : 'icon'; iconButton.setAttribute('aria-label', 'Icon: ' + (k || 'none')); };
+        const choose = open => { icons.hidden = !open; iconButton.setAttribute('aria-expanded', open); };
+        iconButton.addEventListener('click', () => choose(icons.hidden));
+        icons.addEventListener('click', e => { if (e.detail && e.target.name === 'icon') choose(false); }); // but stay for the arrow keys
+        face();
         function shelve() {
             signs = null; pointed = -1;
             shelf.replaceChildren(...links.map((q, n) => {
@@ -2670,27 +2700,31 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 });
                 change.addEventListener('click', () => {
                     editing = editing === n ? -1 : n;
-                    form.reset(); picked = false;
-                    if (editing >= 0) { form.elements.label.value = q.label; form.elements.url.value = q.url; form.elements.icon.value = ICONS[q.icon] ? q.icon : ''; picked = true; }
-                    shelve(); form.elements.label.focus();
+                    form.reset(); picked = named = false;
+                    if (editing >= 0) { form.elements.label.value = q.label; form.elements.url.value = q.url; form.elements.icon.value = ICONS[q.icon] ? q.icon : ''; picked = named = true; }
+                    shelve(); face(); eager(form.elements.url);
                 });
-                gone.addEventListener('click', () => { links.splice(n, 1); editing = -1; form.reset(); picked = false; save(); form.elements.label.focus(); });
+                gone.addEventListener('click', () => { links.splice(n, 1); editing = -1; form.reset(); picked = named = false; save(); face(); eager(form.elements.url); });
                 both.append(change, gone);
                 return both;
             }));
-            form.querySelector('button').textContent = editing < 0 ? 'add' : 'save';
+            form.querySelector('button:not([type])').textContent = editing < 0 ? 'add' : 'save';
         }
         function save() { try { localStorage.setItem('tree-swing-links', JSON.stringify(links)); } catch {} shelve(); }
         // the two drawers under the panel, one open at a time
         const where = document.getElementById('where'), placing = document.getElementById('place'), towns = document.getElementById('towns'), found = document.getElementById('found'), search = placing.querySelector('form');
-        const DRAWERS = [[editButton, editor, form.elements.label], [where, placing, search.elements.town]];
+        const DRAWERS = [[editButton, editor, form.elements.url], [where, placing, search.elements.town]];
         const pull = which => DRAWERS.forEach(([button, drawer, first]) => {
             const open = drawer === which && drawer.hidden;
-            drawer.hidden = !open; button.setAttribute('aria-expanded', open);
-            if (open) first.focus();
+            drawer.hidden = !open; button.setAttribute('aria-expanded', open); choose(false);
+            if (open) eager(first);
         });
+        const settings = document.getElementById('settings'), moreButton = document.getElementById('more');
+        const unfold = open => { settings.hidden = !open; moreButton.setAttribute('aria-expanded', open); if (!open) pull(null); };
+        moreButton.innerHTML = picture('more');
+        moreButton.addEventListener('click', () => unfold(settings.hidden));
         const drawn = () => DRAWERS.some(([, drawer]) => !drawer.hidden);
-        for (const [button, drawer] of DRAWERS) button.addEventListener('click', () => pull(drawer));
+        for (const [button, drawer] of DRAWERS) button.addEventListener('click', () => { pull(drawer); wake(); });
 
         function go(to) {
             place = to;
@@ -2713,7 +2747,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             found.textContent = !list ? "Couldn't search just now. Try again in a minute." : list.length ? '' : 'No town by that name. Try just the town, without the country.';
             towns.append(...(list || []).map(q => {
                 const b = Object.assign(document.createElement('button'), { type: 'button', textContent: [...new Set([q.name, q.admin1, q.country].filter(Boolean))].join(', ') });
-                b.addEventListener('click', () => { go(placed({ name: q.name, lat: round(q.latitude * 10) / 10, lon: round(q.longitude * 10) / 10 })); search.elements.town.focus(); });
+                b.addEventListener('click', () => { go(placed({ name: q.name, lat: round(q.latitude * 10) / 10, lon: round(q.longitude * 10) / 10 })); eager(search.elements.town); });
                 return b;
             }));
         });
@@ -2724,15 +2758,18 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             if (!form.reportValidity()) return;
             const name = label.value.trim(), made = { label: name || (icon.value ? '' : new URL(to).hostname.replace(/^www\./, '').slice(0, 14)), url: to, icon: icon.value };
             if (editing >= 0) links[editing] = made; else links.push(made);
-            editing = -1; picked = false;
-            form.reset(); save(); label.focus();
+            editing = -1; picked = named = false;
+            form.reset(); save(); face(); eager(url);
         });
         form.addEventListener('input', e => {
-            const { url, icon } = form.elements;
+            const { url, icon, label } = form.elements;
             url.setCustomValidity('');
             if (e.target.name === 'icon') picked = true;
-            const to = e.target === url && !picked && address(url.value.trim());
-            if (to) icon.value = guess(to);
+            if (e.target === label) named = true;
+            const to = e.target === url && address(url.value.trim());
+            if (to && !picked) icon.value = guess(to);
+            if (to && !named) label.value = called(to);
+            face();
         });
         shelve();
         new ResizeObserver(() => { signs = null; }).observe(panel);
@@ -2742,12 +2779,19 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         const gear = document.getElementById('gear');
         let shut;
         const root = document.documentElement;
-        root.classList.toggle('home', HOME);
-        const rest = () => { if (HOME) root.classList.toggle('alone', panel.hidden); else if (!drawn()) panel.classList.add('idle'); };
-        const wake = () => { root.classList.remove('alone'); if (!HOME) panel.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(rest, HOME ? 3000 : 7000); };
+        // everything fades by itself: sooner with nothing open, later with a drawer out, whose boxes keep what was typed
+        const rest = () => {
+            if (document.activeElement?.matches('.drawer input')) document.activeElement.blur();
+            root.classList.add('alone'); panel.classList.add('idle');
+            setTimeout(() => { if (panel.classList.contains('idle')) { if (HOME) panel.hidden = true; gear.setAttribute('aria-expanded', false); unfold(false); } }, 700);
+        };
+        const wake = () => {
+            root.classList.remove('alone'); panel.classList.remove('idle');
+            clearTimeout(idle); idle = setTimeout(rest, drawn() ? 30000 : HOME && panel.hidden ? 3000 : 8000);
+        };
         for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, wake, { passive: true });
         if (HOME) {
-            const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); signs = null; wake(); };
+            const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); unfold(on && !links.length); signs = null; wake(); }; // with no links yet, they are likely what someone came for
             gear.innerHTML = picture('gear'); gear.hidden = false; show(false);
             gear.addEventListener('click', () => show(panel.hidden));
             shut = () => !panel.hidden && (show(false), true);
@@ -2756,7 +2800,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             wake();
             shut = e => {
                 if (e.pointerType === 'mouse' && !drawn() || panel.classList.contains('idle')) return false; // a mouse only has to wait
-                pull(null);
+                unfold(false);
                 clearTimeout(idle); panel.classList.add('idle');
                 return true;
             };
