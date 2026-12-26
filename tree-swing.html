@@ -1021,7 +1021,7 @@
                         g = mix(mix(tint[1] * shade, g / 3 * (0.78 + 0.22 * body), mirror), low[1], crest + mist);
                         b = mix(mix(tint[2] * shade, b / 3 * (0.84 + 0.16 * body), mirror), low[2], crest + mist);
                         if (stencil && ice < 0.5) {
-                            const cx = round(x + wave * (1 + deep * 3)), cy = horizon - 1 - d * squash - wave * (1 + deep * 5);
+                            const cx = round(x + wave * (1.5 + deep * 5)), cy = horizon - 1 - d * squash - wave * (1.3 + deep * 7);
                             if (cy < foot + 2 && cx >= 0 && cx < W) {
                                 let q = 0;
                                 for (const v of [0, squash / 2]) { const m = round(cy + v); if (m >= 0 && m < horizon) q = max(q, stencil[m * W + cx]); }
@@ -1324,14 +1324,33 @@
             const lit = c => c.map((v, n) => v * L[n]), warm = (c, to, a) => lerp3(c, to, a * lamp * flame);
             const inks = {
                 '#': warm(lit([38, 32, 34]), [58, 34, 22], 0.8), h: warm(lit([124, 110, 98]), [158, 98, 48], 0.8),
-                g: warm(lit([156, 178, 180]), [236, 132, 44], 1), w: warm(lit([238, 246, 244]), [255, 186, 96], 1),
-                f: warm(lit([176, 182, 170]), [255, 206, 104], 1), F: warm(lit([120, 104, 88]), [255, 252, 226], 1),
+                g: warm(lit([156, 178, 180]), [204, 92, 26], 1), w: warm(lit([238, 246, 244]), [236, 142, 62], 1),
+                f: warm(lit([176, 182, 170]), [255, 196, 84], 1), F: warm(lit([120, 104, 88]), [255, 252, 226], 1),
             };
-            for (let v = top; v < y0; v++) put(x, v, [70, 56, 48]);
-            for (let v = 0; v < tall; v++) for (let u = 0; u < wide; u++) {
-                const c = inks[art[v][u]], X = x0 + u, Y = y0 + v;
-                if (!c || X < 0 || X >= W || Y < 0 || Y >= H) continue;
-                shine(X, Y, c);
+            // It sways by a dot at most, and all of it together so it stays upright. It rests on whole
+            // dots and slides quickly between them, which keeps it crisp
+            const still = calm.matches ? 0 : 1, drift = still * clamp(0.62 * sin(T * 1.1) + 0.22 * sin(T * 0.37 + 1) + wind * 0.5, -1, 1);
+            const slide = floor(drift) + smooth((drift - floor(drift) - 0.4) / 0.2), step = floor(slide), part = slide - step;
+            lantern.sway = slide;
+            for (let v = top; v < y0; v++) put(x + round(slide * (v - top) / (y0 - top)), v, [70, 56, 48]);
+            // the flame leans, stretches and ducks on its wick
+            const foot = tall - (S > 150 ? 4 : 3), size = S > 150 ? 1 : 0.62;
+            const height = size * (4 + still * (0.8 * sin(T * 7.3) + 0.5 * sin(T * 11.9 + 1) + 0.35 * sin(T * 3.1)));
+            const lean = still * size * (1.1 * sin(T * 4.7) + 0.7 * sin(T * 8.3 + 2) + wind * 0.4);
+            const ink = (u, v) => {
+                const key = (art[v] || '')[u], up = foot - v;
+                if (lamp < 0.3 || !'gwfF'.includes(key || '.')) return inks[key];
+                const glass = inks[key === 'w' ? 'w' : 'g'];
+                if (up < 0) return glass;
+                const t = up / height, body = size * 1.25 * (1 - t) * (0.8 + t) - abs(u - (wide >> 1) - lean * t * t);
+                return lerp3(lerp3(glass, inks.f, clamp(body + 0.6)), inks.F, clamp(body * 1.6));
+            };
+            for (let v = 0; v < tall; v++) for (let u = 0; u <= wide; u++) {
+                const X = x0 + step + u, Y = y0 + v, o = (Y * W + X) * 4;
+                if (X < 0 || X >= W || Y < 0 || Y >= H) continue;
+                const here = ink(u, v), left = ink(u - 1, v), under = [px[o], px[o + 1], px[o + 2]];
+                if (!here && !(left && part > 0.02)) continue;
+                shine(X, Y, lerp3(here || under, left || under, part));
                 solid[Y * W + X] = 1;
             }
         }
@@ -1500,10 +1519,45 @@
                 // two dots wide on grass, where one would be lost in the texture
                 for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(mix(0.32, 0.4, bare), 0.92, Math.pow(down, 1.4)), 1 - down);
             }
-            for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + u, lantern.y + v, 0.6);
+            for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + lantern.sway + u, lantern.y + v, 0.6);
             for (const [n, a] of marks) {
                 const o = n * 4, k = a * strong;
                 px[o] *= 1 - k; px[o + 1] *= 1 - k * (1 - 0.12 * snow); px[o + 2] *= 1 - k * (0.85 - 0.12 * snow);
+            }
+        }
+
+        // The lantern is a second, nearer light. It hangs a little in front of the trunk and a little
+        // behind the swing, so their shadows run outwards from the spot on the grass below it: the
+        // trunk's to the left and slightly back, the swing's to the right and forwards. They only
+        // take away the lantern's share of the light, so daylight or a click on it clears them.
+        function lampShadows(snow) {
+            if (lamp < 0.02) return;
+            const still = calm.matches ? 0 : 1, half = HALF(), marks = new Map();
+            const gx = lantern.x + lantern.sway + still * 0.5 * sin(T * 4.7), gy = groundY + S * 0.045 + still * 0.3 * sin(T * 8.3), tall = gy - lantern.y;
+            const waver = 1 - still * (0.07 + 0.07 * sin(T * 7.3) * sin(T * 5.1));
+            const shade = (x, y, a) => {
+                x = round(x); y = round(y);
+                if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
+                marks.set(y * W + x, max(marks.get(y * W + x) || 0, a));
+            };
+            const cast = (x, y, depth, a) => {
+                const up = gy - y, far = tall / (tall - up);
+                if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far));
+            };
+            const p = seat();
+            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, S * 0.03 + v, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
+            for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.1) {
+                const i = side * KNOTS + k, x = mix(cord.x[i], cord.x[i + 1], t), y = mix(cord.y[i], cord.y[i + 1], t);
+                cast(x, y, S * 0.03, 0.8); cast(x + 0.6, y, S * 0.03, 0.8);
+            }
+            const tx = W / 2 - S * 0.36, back = groundY + 1;
+            for (let x = min(W - 1, floor(tx)); x >= 0; x--) {
+                const far = (gx - x) / (gx - tx), y = mix(gy, back, far), wide = S * 0.017 * far, soft = 1 + 2.5 * (far - 1);
+                for (let v = -Math.ceil(wide + soft); v <= wide + soft; v++) shade(x, y + v, (1.5 - 0.7 * snow) * clamp((wide - abs(v)) / soft + 0.5));
+            }
+            for (const [n, a] of marks) for (let c = 0; c < 3; c++) {
+                const w = (lampGlow[n] + 0.22) * lamp * [1, 0.7, 0.32 + 0.3 * snow][c]; // taking all the warmth off snow would leave it as blue as the lake
+                px[n * 4 + c] *= 1 - min(0.8, a * waver * 0.95 * w / (L[c] + w));
             }
         }
 
@@ -1511,6 +1565,7 @@
         // sharp at rest and smears along its arc as it speeds up.
         function drawSwing(snow) {
             swingShadow(snow);
+            lampShadows(snow);
             const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = S > 150 ? 4 : 3, smear = new Map();
             // how far the plank went in the last twentieth of a second, and where it was on the way
             let span = 0, reach = 0;
@@ -1732,9 +1787,9 @@
             for (let k = 4; k <= LINKS; k++) if (abs(p.y - cord.y[k]) < S * 0.03 && p.x > min(cord.x[k], cord.x[KNOTS + k]) - 4 && p.x < max(cord.x[k], cord.x[KNOTS + k]) + 4) return true;
             return false;
         };
-        // where the hand would put the plank: no further out than the ropes go, and not so far in that they crumple
+        // where the hand would put the plank: anywhere the ropes reach, short of going over the bough
         const reachable = p => {
-            const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), d = hypot(x, y), k = clamp(d, rope * 0.95, rope) / d;
+            const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), k = min(1, rope / hypot(x, y));
             return { x: pivot.x + x * k, y: pivot.y + y * k };
         };
         const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 9;
