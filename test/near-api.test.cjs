@@ -20,3 +20,9 @@ test('a missing or nonsense location is no location', async () => {
     assert.deepEqual((await near(headers)).body, { near: null });
   assert.deepEqual((await near({ 'x-vercel-ip-latitude': '0', 'x-vercel-ip-longitude': '0' })).body, { near: [0, 0] });
 });
+
+test('the page asks for it by the only name Vercel serves it under', () => {
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '../tree-swing.html'), 'utf8');
+  assert.match(page, /'\/api\/near\.js'/);
+  assert.doesNotMatch(page, /'\/api\/near'/);
+});
