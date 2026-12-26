@@ -530,11 +530,11 @@
                 bx += cos(a); by += sin(a);
             }
             tufts.push([bx, by, S * 0.07]);
-            // a few more twigs off the left of the tallest limb, which looked bare in winter.
+            // two small twigs off the left of the tallest limb, which looked bare in winter.
             // They bring no leaves of their own, so the crown keeps its shape
             const kept = n, full = tufts.length;
             for (let i = 0, x = tx, y = fork, a = -1.9, steps = Math.ceil(S * 0.24); i <= steps; i++) {
-                for (const [at, turn, long] of [[0.42, 0.95, 0.11], [0.62, 0.8, 0.14], [0.8, 1.05, 0.1], [0.96, 0.75, 0.12]]) if (i === round(at * steps)) limb(x, y, a - turn, S * long, max(1.6, S * 0.013), 1, 0.45, 1);
+                for (const [at, turn, long] of [[0.66, 0.85, 0.075], [0.92, 0.9, 0.09]]) if (i === round(at * steps)) limb(x, y, a - turn, S * long, max(1.6, S * 0.013), 1, 0.45, 1);
                 a += 0.4 / steps; x += cos(a); y += sin(a);
             }
             n = kept; tufts.length = full;
