@@ -98,19 +98,24 @@
         /* the links are drawn in the scene; these lie over them to be clicked, tabbed to and read out */
         #links a { position: fixed; z-index: 800; color: transparent; font-size: 10px; overflow: hidden; outline: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         #links a.held { cursor: grabbing; }
-        #editor { padding: 8px; border-top: 2px solid #3a4658; }
-        #editor[hidden] { display: none; }
-        #editor form { display: flex; flex-wrap: wrap; gap: 6px; width: 400px; max-width: 100%; }
+        .drawer { padding: 8px; border-top: 2px solid #3a4658; }
+        .drawer[hidden] { display: none; }
+        .drawer form { display: flex; flex-wrap: wrap; gap: 6px; width: 400px; max-width: 100%; }
         #icons { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; margin: 0; padding: 0; border: 0; }
         #icons label { position: relative; display: grid; place-items: center; width: 31px; height: 31px; font-size: 11px; cursor: pointer; }
-        #editor #icons input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+        #icons label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
         #icons label:hover { background: #1b2532; }
         #icons label:has(:checked) { background: #2c3a4d; box-shadow: inset 0 0 0 2px #f0d68a; }
         #icons label:has(:focus-visible) { outline: 2px solid #fff; }
         #editor svg { width: 22px; height: 22px; }
         #kept svg { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; }
-        #editor input { font: inherit; min-width: 0; width: 90px; padding: 5px 8px; color: #fff; background: #0b1118; border: 1px solid #3a4658; }
-        #editor input[name="url"] { flex: 1; }
+        .drawer input { font: inherit; min-width: 0; width: 90px; padding: 5px 8px; color: #fff; background: #0b1118; border: 1px solid #3a4658; }
+        .drawer :is(input[name="url"], input[name="town"]) { flex: 1; }
+        #towns { display: flex; flex-direction: column; gap: 2px; width: 400px; max-width: 100%; }
+        #panel #towns button { padding: 6px 8px; text-align: left; background: #1b2532; }
+        #found { margin: 6px 0 0; font-size: 12px; }
+        #found:empty { display: none; }
+        #towns:not(:empty) { margin-top: 6px; }
         #kept { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; max-width: 400px; }
         #kept:empty { display: none; }
         #kept span { display: flex; background: #1b2532; }
@@ -122,7 +127,7 @@
         #source:hover { color: #fff; }
         #source[hidden] { display: none; }
         #panel option { background: #0b1118; }
-        #panel .row:first-child button, #panel .even button { flex: 1; }
+        #panel .row:first-child button, #panel .even button { flex: 1; white-space: nowrap; }
         @media (max-width: 400px) { #panel button, #panel select { padding: 0 6px; } #panel #hour { margin: 0 6px; min-width: 40px; } }
         #panel button:hover, #panel select:hover { color: #fff; }
         #panel button[aria-pressed="true"] { color: #10161f; background: #f0d68a; }
@@ -182,11 +187,12 @@
         </div>
         <div class="row even">
             <button id="edit" aria-expanded="false" aria-controls="editor" title="a row of your own links, kept in this browser">links</button>
+            <button id="where" aria-expanded="false" aria-controls="place" title="whose weather to show">place</button>
             <button id="hours" aria-pressed="false" title="or press the clock">24 hour</button>
             <button id="saver" aria-pressed="false" title="draws less while nobody is playing, for the battery's sake">low power</button>
             <button id="sound" aria-pressed="true">sound</button>
         </div>
-        <div id="editor" hidden>
+        <div id="editor" class="drawer" hidden>
             <div id="kept"></div>
             <form>
                 <input name="label" maxlength="14" placeholder="name" aria-label="Name of the link">
@@ -194,6 +200,15 @@
                 <button>add</button>
                 <fieldset id="icons"><legend class="unseen">Icon</legend></fieldset>
             </form>
+        </div>
+        <div id="place" class="drawer" hidden>
+            <form>
+                <input name="town" type="search" placeholder="town or city" aria-label="Town or city to show the weather of" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" required>
+                <button>find</button>
+                <button type="button" id="mine" title="roughly, from your connection">where I am</button>
+            </form>
+            <p id="found" role="status"></p>
+            <div id="towns"></div>
         </div>
         <a id="source" class="row" href="https://open-meteo.com/" target="_blank" rel="noopener" hidden>real weather from Open-Meteo</a>
     </div>
@@ -292,10 +307,15 @@
         // South of the equator the calendar runs half a year out. The time zone is the only
         // hint there is without asking where someone lives.
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const SOUTH = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Tongatapu|Noumea|Port_Moresby)|^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz|Buenos_Aires|Punta_Arenas)|^Africa\/(Johannesburg|Harare|Maputo|Windhoek|Gaborone|Lusaka)/.test(zone);
+        // Someone can also choose a place to have the weather of. The clock stays their own.
+        let place = null;
+        const placed = q => q && typeof q.name === 'string' && abs(q.lat) <= 90 && abs(q.lon) <= 180 ? q : null;
+        try { place = placed(JSON.parse(localStorage.getItem('tree-swing-place'))); } catch {}
+        const SOUTHERN = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Tongatapu|Noumea|Port_Moresby)|^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz|Buenos_Aires|Punta_Arenas)|^Africa\/(Johannesburg|Harare|Maputo|Windhoek|Gaborone|Lusaka)/.test(zone);
+        const south = () => place ? place.lat < 0 : SOUTHERN;
         function calendarSeason(date) {
             const day = (date - new Date(date.getFullYear(), 0, 1)) / DAY;
-            return ((day - 105) / 91.31 + (SOUTH ? 2 : 0) + 4) % 4; // 0 is mid-April, 1 mid-July
+            return ((day - 105) / 91.31 + (south() ? 2 : 0) + 4) % 4; // 0 is mid-April, 1 mid-July
         }
         const moment = () => new Date(Date.now() + lapsed * DAY);
         function hourNow() {
@@ -314,7 +334,7 @@
             51: 0.22, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.4, 63: 0.6, 65: 0.9, 66: 0.4, 67: 0.8, 71: 0.35, 73: 0.6, 75: 0.95, 77: 0.3,
             80: 0.45, 81: 0.65, 82: 0.95, 85: 0.5, 86: 0.9, 95: 0.9, 96: 1, 99: 1
         };
-        function reading({ current: now, daily, hourly }) {
+        function reading({ current: now, daily, hourly, utc_offset_seconds: ahead = 0 }) {
             const code = now.weather_code, wet = WET[code] || 0, storm = code >= 95 ? 1 : 0, cover = 0.2 + 0.55 * clamp((now.cloud_cover ?? 30) / 100);
             if (!Number.isFinite(code)) throw 0;
             // what the branches still carry from the last day: two centimetres loads them, and above freezing it melts
@@ -325,20 +345,26 @@
                 cover: storm ? 1 : wet ? max(cover, 0.78 + 0.2 * wet) : cover, wet, storm, breeze: clamp(0.35 + (now.wind_speed_10m ?? 8) / 25, 0.35, 2),
                 snow: code > 70 && code < 78 || code === 85 || code === 86 ? 1 : 0, fog: code === 45 || code === 48 ? 1 : 0,
                 lying: clamp(0.3 + (now.snow_depth || 0) * 7, 0.3, 1), // metres: ten centimetres covers everything
-                sunrise: daily?.sunrise?.[0], sunset: daily?.sunset?.[0] // seconds since 1970
+                sunrise: daily?.sunrise?.[0], sunset: daily?.sunset?.[0], ahead // seconds since 1970, and how far that place's clocks are from UTC
             };
         }
         const json = url => fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : Promise.reject());
         async function look() {
             if (document.hidden || lapse || set.season !== null || Date.now() - realAt < LOOK) return;
-            const before = realAt;
+            const before = realAt, asking = place;
             realAt = Date.now(); // one request at a time
             try {
-                const [lat, lon] = (await json('/api/near.js')).near;
-                real = reading(await json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,cloud_cover,wind_speed_10m,snow_depth&hourly=snowfall,temperature_2m&past_hours=24&forecast_hours=1&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`));
-                lyingAt = -1;
-            } catch { if (real) realAt = before + 5 * 60e3; } // keep the last answer until it is too old to believe
+                const [lat, lon] = asking ? [asking.lat, asking.lon] : (await json('/api/near.js')).near;
+                const got = reading(await json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,cloud_cover,wind_speed_10m,snow_depth&hourly=snowfall,temperature_2m&past_hours=24&forecast_hours=1&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`));
+                if (asking !== place) return; // they have moved on since
+                real = got; lyingAt = -1; missed = false;
+            } catch {
+                if (asking !== place) return;
+                missed = true;
+                realAt = real ? before + 5 * 60e3 : Date.now() - LOOK + 5 * 60e3; // keep the last answer until it is too old to believe
+            }
         }
+        let missed = false;
         // Made-up weather comes in spells, picked by the hour itself, so a reload finds the same sky.
         const SPELL = 45 / 1440; // days
         const ODDS = [[0.42, 0.7, 0.94], [0.52, 0.76, 0.86], [0.34, 0.62, 0.9], [0.34, 0.54, 0.94]];
@@ -398,8 +424,8 @@
             const hour = hourNow(), long = cos((season - 0.73) * PI / 2), usual = 6.3 + 1.9 * long;
             let half = usual, rise = 12.6 - half;
             if (real && air.local > 0.001) { // the sun's own times, except near the poles where it may not rise at all
-                const up = new Date(real.sunrise * 1000), light = (real.sunset - real.sunrise) / 7200;
-                if (real.sunrise && light > 2 && light < 11) { half = mix(half, light, air.local); rise = mix(rise, up.getHours() + up.getMinutes() / 60, air.local); }
+                const up = (real.sunrise + real.ahead) / 3600 % 24, light = (real.sunset - real.sunrise) / 7200;
+                if (real.sunrise && light > 2 && light < 11) { half = mix(half, light, air.local); rise = mix(rise, up, air.local); }
             }
             const p = ((hour - rise + 24) % 24) / (half * 2), over = W / 2 + S * 0.12, span = min(S * 0.8, W * 0.46);
             const alt = p <= 1 ? sin(PI * p) : -sin(PI * (p - 1) * half * 2 / (24 - half * 2));
@@ -1068,7 +1094,7 @@
             }
             const seen = moon.up * (1 - air.day * 0.82) * veil;
             if (seen < 0.03) return;
-            const M = max(7, round(S * 0.062)), edge = cos(moon.phase * PI * 2), wax = (moon.phase < 0.5) !== SOUTH, turn2 = SOUTH ? -1 : 1;
+            const M = max(7, round(S * 0.062)), edge = cos(moon.phase * PI * 2), wax = (moon.phase < 0.5) !== south(), turn2 = south() ? -1 : 1;
             for (let v = -M; v <= M; v++) for (let u = -M; u <= M; u++) {
                 const a = u / (M + 0.3), b = v / (M + 0.3), x = round(moon.x + u), y = round(moon.y + v);
                 if (a * a + b * b > 1 || !sky(x, y)) continue;
@@ -2508,10 +2534,11 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         const buttons = [...document.querySelectorAll('[data-season]')], nowButton = document.getElementById('now'), lapseButton = document.getElementById('lapse');
         const hourInput = document.getElementById('hour'), weatherInput = document.getElementById('weather'), panel = document.getElementById('panel');
         let shown = '';
+        const MADE_UP = "Couldn't get the weather there just now, so this is made up.";
         function label() {
             const minute = floor(hourNow() * 12) * 5;
             if (document.activeElement !== hourInput || set.hour === null) hourInput.value = minute;
-            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute, !!here(), set.weather, twelve, saver].join();
+            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute, !!here(), set.weather, twelve, saver, place?.name, missed].join();
             if (state === shown) return;
             shown = state;
             hourInput.setAttribute('aria-valuetext', String(floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'));
@@ -2520,7 +2547,12 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             nowButton.setAttribute('aria-pressed', live);
             lapseButton.setAttribute('aria-pressed', lapse);
             weatherInput.options[0].textContent = here() ? 'real weather' : 'any weather';
-            document.getElementById('source').hidden = !here() || !!set.weather;
+            const source = document.getElementById('source');
+            source.hidden = !here() || !!set.weather;
+            source.textContent = 'real weather' + (place ? ' in ' + place.name : '') + ' from Open-Meteo';
+            document.getElementById('mine').setAttribute('aria-pressed', !place);
+            if (missed && !here() && place) found.textContent = MADE_UP;
+            else if (found.textContent === MADE_UP) found.textContent = '';
         }
         const hoursButton = document.getElementById('hours'), saverButton = document.getElementById('saver');
         function setHours(to) { twelve = to; try { localStorage.setItem('tree-swing-12h', twelve); } catch {} }
@@ -2612,7 +2644,42 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             form.querySelector('button').textContent = editing < 0 ? 'add' : 'save';
         }
         function save() { try { localStorage.setItem('tree-swing-links', JSON.stringify(links)); } catch {} shelve(); }
-        editButton.addEventListener('click', () => { editor.hidden = !editor.hidden; editButton.setAttribute('aria-expanded', !editor.hidden); if (!editor.hidden) form.elements.label.focus(); });
+        // the two drawers under the panel, one open at a time
+        const where = document.getElementById('where'), placing = document.getElementById('place'), towns = document.getElementById('towns'), found = document.getElementById('found'), search = placing.querySelector('form');
+        const DRAWERS = [[editButton, editor, form.elements.label], [where, placing, search.elements.town]];
+        const pull = which => DRAWERS.forEach(([button, drawer, first]) => {
+            const open = drawer === which && drawer.hidden;
+            drawer.hidden = !open; button.setAttribute('aria-expanded', open);
+            if (open) first.focus();
+        });
+        const drawn = () => DRAWERS.some(([, drawer]) => !drawer.hidden);
+        for (const [button, drawer] of DRAWERS) button.addEventListener('click', () => pull(drawer));
+
+        function go(to) {
+            place = to;
+            try { if (to) localStorage.setItem('tree-swing-place', JSON.stringify(to)); else localStorage.removeItem('tree-swing-place'); } catch {}
+            real = null; realAt = -1e9; missed = false;
+            towns.replaceChildren(); search.reset();
+            found.textContent = to ? to.name + ', by your own clock' : '';
+            nowButton.click(); // choosing a place means wanting to see it, not a season picked earlier; this looks it up too
+        }
+        document.getElementById('mine').addEventListener('click', () => go(null));
+        let hunt = 0;
+        search.addEventListener('submit', async e => {
+            e.preventDefault();
+            const town = search.elements.town.value.trim(), mine = ++hunt;
+            if (!town) return;
+            towns.replaceChildren(); found.textContent = 'Looking...';
+            let list = null;
+            try { list = (await json(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(town)}&count=5&language=en&format=json`)).results || []; } catch {}
+            if (mine !== hunt) return;
+            found.textContent = !list ? "Couldn't search just now. Try again in a minute." : list.length ? '' : 'No town by that name. Try just the town, without the country.';
+            towns.append(...(list || []).map(q => {
+                const b = Object.assign(document.createElement('button'), { type: 'button', textContent: [...new Set([q.name, q.admin1, q.country].filter(Boolean))].join(', ') });
+                b.addEventListener('click', () => { go(placed({ name: q.name, lat: round(q.latitude * 10) / 10, lon: round(q.longitude * 10) / 10 })); search.elements.town.focus(); });
+                return b;
+            }));
+        });
         form.addEventListener('submit', e => {
             e.preventDefault();
             const { label, url, icon } = form.elements, to = address(url.value.trim());
@@ -2639,7 +2706,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         let shut;
         const root = document.documentElement;
         root.classList.toggle('home', HOME);
-        const rest = () => { if (HOME) root.classList.toggle('alone', panel.hidden); else if (editor.hidden) panel.classList.add('idle'); };
+        const rest = () => { if (HOME) root.classList.toggle('alone', panel.hidden); else if (!drawn()) panel.classList.add('idle'); };
         const wake = () => { root.classList.remove('alone'); if (!HOME) panel.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(rest, HOME ? 3000 : 7000); };
         for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, wake, { passive: true });
         if (HOME) {
@@ -2651,8 +2718,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         } else {
             wake();
             shut = e => {
-                if (e.pointerType === 'mouse' && editor.hidden || panel.classList.contains('idle')) return false; // a mouse only has to wait
-                editor.hidden = true; editButton.setAttribute('aria-expanded', false);
+                if (e.pointerType === 'mouse' && !drawn() || panel.classList.contains('idle')) return false; // a mouse only has to wait
+                pull(null);
                 clearTimeout(idle); panel.classList.add('idle');
                 return true;
             };
