@@ -32,16 +32,38 @@ jobs:
 
       - run: npm test
 
+  # Works out how much of the browser suite a pull request needs: ASCII City's tests are nearly all of it, and are skipped
+  # when nothing that changed can affect it (test/helpers/browser-scope.cjs). Pushes to main run everything.
+  plan:
+    name: Which browser tests to run
+    runs-on: ubuntu-latest
+    outputs:
+      city: ${{ steps.scope.outputs.city }}
+      parts: ${{ steps.scope.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge commit and its parents, to see what changed
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - id: scope
+        shell: bash # with pipefail, so a failure in the script isn't hidden by tee
+        run: node test/helpers/browser-scope.cjs plan | tee -a "$GITHUB_OUTPUT"
+
   # The browser suite (Playwright, headless Chromium), split four ways so it runs in a quarter of the time: TEST_SHARD
   # picks which quarter of each file's tests a runner takes (test/helpers/shard.cjs).
   browser:
-    name: Browser tests (shard ${{ matrix.shard }}/4)
+    name: Browser tests (${{ needs.plan.outputs.city == 'true' && 'shard ' || '' }}${{ matrix.part }})
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 45 # a shard takes 17-30 minutes; a test that hangs fails the job rather than holding a runner
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +75,10 @@ jobs:
 
       - run: npx playwright install --with-deps chromium
 
-      - run: npm run test:browser
+      - if: needs.plan.outputs.city == 'true'
+        run: npm run test:browser
         env:
-          TEST_SHARD: ${{ matrix.shard }}/4
+          TEST_SHARD: ${{ matrix.part }}
+
+      - if: needs.plan.outputs.city != 'true'
+        run: npm run test:browser:rest
