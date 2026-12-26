@@ -342,14 +342,15 @@
         const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
         let W, H, S, cell, image, px, pattern, solid;
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
-        let bough = [], trunkEdge;
+        let bough = [], trunkEdge, tier = 1; // which size of house and lantern fits: 0 small, 1, 2 large
+        const FINE = 1.5; // the dots are this many times smaller than the ones the sizes and speeds below were first drawn for
         let pivot, rope, lantern, lampGlow, cabin, land, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
             const vw = innerWidth, vh = innerHeight;
             // to the half pixel, so the hole pattern is two cells wide
-            cell = max(3, round(round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr) * 0.93 * 2) / 2);
+            cell = max(2, round(round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr) * 0.93 / 1.5 * 2) / 2);
             canvas.width = round(vw * dpr);
             canvas.height = round(vh * dpr);
             const w = Math.ceil(canvas.width / cell), h = Math.ceil(canvas.height / cell);
@@ -393,6 +394,7 @@
             [open, flare, spill] = [0, 1, 2].map(() => new Float32Array(((W + 1) >> 1) * ((H + 1) >> 1)));
 
             S = min(H, W * 1.1);
+            tier = S > 240 ? 2 : S > 150 ? 1 : 0;
             groundY = round(H / 2 + S * 0.31 + (H - S) * 0.13);
             horizon = round(groundY - S * 0.3);
             drops.length = rings.length = 0;
@@ -400,13 +402,13 @@
             soft = new Float32Array(W * H); grain = new Float32Array(W * H); glow = new Float32Array(W * H);
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
                 const i = y * W + x;
-                soft[i] = fbm(x / 15, y / 6);
+                soft[i] = fbm(x / 15 / FINE, y / 6 / FINE);
                 grain[i] = hash(x, y);
             }
             bank = new Int16Array(W); ridgeFar = new Int16Array(W); ridgeNear = new Int16Array(W);
             for (let x = 0; x < W; x++) {
                 const u = (x - W / 2) / S;
-                bank[x] = round(groundY - S * 0.05 * smooth((0.15 - u) / 0.7) + S * 0.05 * smooth(u * 1.6) + (noise(x / 9, 3) - 0.5) * 4);
+                bank[x] = round(groundY - S * 0.05 * smooth((0.15 - u) / 0.7) + S * 0.05 * smooth(u * 1.6) + (noise(x / 9 / FINE, 3) - 0.5) * 4 * FINE);
             }
             scenery();
             grow();
@@ -416,7 +418,7 @@
             for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) lampGlow[y * W + x] = 2.1 * exp(-hypot(x - lantern.x, (y - lantern.y - 3) * 0.8) / (S * 0.17));
             glowAt[0] = -1e9;
             const wide = W > H * 1.15;
-            const size = round(clamp(min(S * 0.265, W * 0.31), 26, 64));
+            const size = round(clamp(min(S * 0.265, W * 0.31), 26 * FINE, 64 * FINE));
             clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
             written = ''; clockBed = null;
             // a few leaves may drift over the clock's edges, thinning out before they cost it its digits
@@ -464,7 +466,7 @@
                 ridgeFar[x] = horizon - 1 - floor(max(a, b)); ridgeNear[x] = horizon - round(S * 0.012);
             }
             // trees along the water, back rows first: smaller, paler and closer together
-            const big = S > 150, plant1 = (x0, foot, tall, round_, row, hue) => {
+            const plant1 = (x0, foot, tall, round_, row, hue) => {
                 const half = round_ ? tall * 0.36 : tall * 0.24;
                 for (let v = 0; v < tall; v++) {
                     const t = v / tall; // 0 at the tip
@@ -479,8 +481,8 @@
                     }
                 }
             };
-            cabin = min(round(W / 2 + S * 0.42), W - (big ? 27 : 17));
-            const plot = big ? 21 : 13;
+            cabin = min(round(W / 2 + S * 0.42), W - [17, 27, 40][tier]);
+            const plot = [13, 21, 32][tier];
             for (let row = 0; row < 3; row++) for (let x = -4; x < W + 4; x += S * (0.018 + 0.016 * hash(round(x), row + 60))) {
                 const h = hash(round(x * 3), row + 80), grove = noise(x / (S * 0.16), row + 30);
                 if (row === 2 && (grove < 0.42 || (x > cabin - 4 && x < cabin + plot + 3))) continue;
@@ -488,9 +490,9 @@
                 plant1(x, horizon - 1 + (row === 2 ? 1 : -row === 0 ? -2 : -1), S * [0.055, 0.06, 0.07][row] * (0.6 + 0.65 * h) * (0.75 + 0.5 * grove), hash(round(x), row + 90) > 0.62, row, hash(round(x), row + 95) - 0.5);
             }
             // a few tops showing over the roof, so the house stands among the trees
-            plant1(cabin, horizon - 1, big ? 17 : 10, true, 1, -0.15);
-            plant1(cabin + (big ? 12 : 6), horizon - 1, big ? 18 : 10, false, 0, -0.1);
-            plant1(cabin + (big ? 8 : 4), horizon - 1, big ? 23 : 13, false, 1, -0.05);
+            plant1(cabin, horizon - 1, [10, 17, 26][tier], true, 1, -0.15);
+            plant1(cabin + [6, 12, 18][tier], horizon - 1, [10, 18, 27][tier], false, 0, -0.1);
+            plant1(cabin + [4, 8, 12][tier], horizon - 1, [13, 23, 35][tier], false, 1, -0.05);
             for (let x = 0; x < W; x++) for (let y = horizon - round(S * 0.012) - (hash(x, 31) < 0.4 ? 1 : 0); y < horizon; y++) { // scrub, with a mown bank by the house
                 const n = y * W + x, lawn = x > cabin - 3 && x < cabin + plot + 2;
                 land[n] = 3; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
@@ -735,9 +737,46 @@
             '..cc...........twwwt.', '..cc...........twbwt.', '..ccRRRRRRRRRRRtbbbt.', '..cRrrrrrrrrrrrtbbbt.', '..Rrrrrrrrrrrrrtbbbt.', '..Rrrrrrrrrrrrrtwwwt.', '.Rrrrrrrrrrrrrrtwwwt.',
             '.WWWWWWWWWWWWWWtWWWt.', '.twwwwwwwwwwwwwtwdwt.', '.twwGwwwGwwwGwwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twGGGwGGGwGGGwtdddt.', '.twwwwwwwwwwwwwtdddt.',
             '.sssssssssssssssssss.',
+        ], [
+            '...........................R....',
+            '...........................R....',
+            '...........................R....',
+            '..........................RrR...',
+            '..........................RrR...',
+            '.........................RrrrR..',
+            '.........................RrrrR..',
+            '.........................RrrrR..',
+            '........................RrrrrrR.',
+            '........................RrrrrrR.',
+            '.......................RrrrrrrrR',
+            '........................twwwwwt.',
+            '...ccc..................twwbwwt.',
+            '...ccc..................twbbbwt.',
+            '...ccRRRRRRRRRRRRRRRRRRRtwbbbwt.',
+            '...cRrrrrrrrrrrrrrrrrrrrtwbbbwt.',
+            '...cRrrrrrrrrrrrrrrrrrrrtwbbbwt.',
+            '...Rrrrrrrrrrrrrrrrrrrrrtwbbbwt.',
+            '...Rrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '..Rrrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '..Rrrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '.Rrrrrrrrrrrrrrrrrrrrrrrtwwwwwt.',
+            '.WWWWWWWWWWWWWWWWWWWWWWWtWWWWWt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwwwwwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwwwwwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwwdwwt.',
+            '.twwwGGwwwwwGGwwwwwGGwwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwGGGGwwwGGGGwwwGGGGwwtwdddwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwdddwt.',
+            '.twwwwwwwwwwwwwwwwwwwwwwtwdddwt.',
+            '.ssssssssssssssssssssssssssssss.',
         ]];
         function drawHouse(snow) {
-            const art = HOUSES[S > 150 ? 1 : 0], night = 1 - air.day, side = clamp((key.x - cabin) / (S * 0.3), -1, 1) * key.amp;
+            const art = HOUSES[tier], night = 1 - air.day, side = clamp((key.x - cabin) / (S * 0.3), -1, 1) * key.amp;
             const lit = (c, k) => c.map((v, n) => v * L[n] * k), glass = lerp3(lit([122, 156, 172], 1), [255, 196, 96], 0.12 + 0.88 * night);
             const inks = {
                 c: lit([124, 82, 70], 1), R: lerp3(lit([92, 50, 46], 0.9), lit(SNOW, 1), snow), r: lerp3(lit([148, 74, 58], 1 - side * 0.12), lit(SNOW, 0.93), snow),
@@ -753,8 +792,8 @@
             }
             // undergrowth along the foot of the walls, thicker at the corners
             const wide = art[0].length, green = blend(YEAR.hillNear);
-            for (let u = -4; u < wide + 4; u++) {
-                const edge = min(1, min(abs(u), abs(u - wide + 1)) / 4), tall = round(mix(S > 150 ? 4 : 2.4, 0.6, edge) * (0.5 + hash(u, 77)));
+            for (let u = -6; u < wide + 6; u++) {
+                const edge = min(1, min(abs(u), abs(u - wide + 1)) / 4), tall = round(mix([2.4, 4, 6][tier], 0.6, edge) * (0.5 + hash(u, 77)));
                 for (let v = 1; v <= tall; v++) put(cabin + u, horizon - v, lerp3(green.map(n => n * (0.62 + 0.5 * hash(u, v))), SNOW, v === tall ? snow * 0.8 : 0), 0.85);
             }
         }
@@ -763,7 +802,7 @@
         function smoke() {
             const fire = level([0.4, 0, 0.7, 1]) * (1 - air.rain * 0.4);
             if (fire < 0.02) return;
-            const big = S > 150, x0 = cabin + (big ? 2.5 : 1), y0 = horizon - (big ? 16 : 10), tall = S * 0.2, side = key.x < cabin ? -1 : 1;
+            const x0 = cabin + [1, 2.5, 4][tier], y0 = horizon - [10, 16, 25][tier], tall = S * 0.2, side = key.x < cabin ? -1 : 1;
             lean += (clamp(wind, -1.2, 1.2) - lean) * 0.02;
             const boost = 1 + 0.45 * (1 - air.day), dim = [92, 98, 120].map(v => v * boost), pale = [214, 214, 224].map(v => v * boost); // it holds what light there is at night
             for (let h = 0; h < tall; h++) {
@@ -982,8 +1021,8 @@
                 for (const c of ink) c[0] -= spill;
                 // a soft dark bed, so pale digits still read against a noon sky
                 const bed = new Map();
-                for (const [x, y] of ink) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
-                    const k = (y + v) * 4096 + x + u, a = 1 - hypot(u, v) / 4.3;
+                for (const [x, y] of ink) for (let v = -5; v <= 5; v++) for (let u = -5; u <= 5; u++) {
+                    const k = (y + v) * 4096 + x + u, a = 1 - hypot(u, v) / 4.3 / FINE;
                     if (a > (bed.get(k) || 0)) bed.set(k, a);
                 }
                 shadow = [...bed].map(([k, a]) => [k & 4095, k >> 12, a]).filter(c => c[0] < W && c[1] >= 0);
@@ -1058,7 +1097,7 @@
                             }
                         }
                         if (air.day < 0.6 && d < S * 0.16) { // the house's windows, strung out on the water
-                            const o2 = (x + wave * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4), a = exp(-o2 * o2 - d / (S * 0.06)) * (1 - air.day) * smooth((wave + 0.12) * 6) * 0.75;
+                            const o2 = (x + wave * 5 - cabin - [6, 8, 12][tier]) / [4, 6, 9][tier], a = exp(-o2 * o2 - d / (S * 0.06)) * (1 - air.day) * smooth((wave + 0.12) * 6) * 0.75;
                             if (a > 0.02) { r = mix(r, 255, a); g = mix(g, 184, a); b = mix(b, 92, a); }
                         }
                         for (const q of bursts) { // a shell overhead leaves a broken streak of its colour
@@ -1091,7 +1130,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                         const speck = hash(x, y * 131 + 7) < 0.13 ? 0.3 + 0.05 * sin(T * 0.4 + hash(y, x) * 6.3) : 0;
                         over(sun[0], sun[1], sun[2], sheen * (0.38 + speck));
                         if (air.day < 0.6 && d < S * 0.2) {
-                            const o2 = (x + bend * 5 - cabin - (S > 150 ? 8 : 6)) / (S > 150 ? 6 : 4);
+                            const o2 = (x + bend * 5 - cabin - [6, 8, 12][tier]) / [4, 6, 9][tier];
                             over(255, 184, 92, exp(-o2 * o2 - d / (S * 0.08)) * (1 - air.day) * gloss * 0.7);
                         }
                         for (const q of bursts) {
@@ -1359,9 +1398,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
 
         // Rain needs no memory: every drop is a function of the time.
         function downpour() {
-            const n = round(air.rain * W * H * 0.014), slant = wind * 0.55, c = lerp3([120, 146, 190], [214, 228, 244], air.day), tail = 3 + round(air.rain * 2);
+            const n = round(air.rain * W * H * 0.014 / FINE), slant = wind * 0.55, c = lerp3([120, 146, 190], [214, 228, 244], air.day), tail = 5 + round(air.rain * 3);
             for (let i = 0; i < n; i++) {
-                const v = 95 + 60 * hash(i, 1), fall = hash(i, 2) * (H + 10) + T * v, lap = floor(fall / (H + 10)), y = fall % (H + 10) - 5;
+                const v = (95 + 60 * hash(i, 1)) * FINE, fall = hash(i, 2) * (H + 10) + T * v, lap = floor(fall / (H + 10)), y = fall % (H + 10) - 5;
                 const x = hash(i, lap + 3) * W * 1.3 - W * 0.15 + slant * (y - H / 2);
                 for (let k = 0; k < tail; k++) shine(x - slant * k, y - k, c, 0.42 * (1 - k / tail));
                 if (y > H * 0.7 && hash(i, lap + 9) < 0.2) { shine(x - 1, y - 1, c, 0.4); shine(x + 1, y - 1, c, 0.4); }
@@ -1374,9 +1413,33 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             '...#...', '..#.#..', '..hh#..', '.h####.', 'h######', '.#wgg#.', '.#gfg#.', '.#fFf#.', '.#gfg#.', 'h######', '.#####.',
         ], [
             '....#....', '...#.#...', '...#.#...', '...hh#...', '..h####..', '.h######.', 'h########', '.#wgggg#.', '.#wgfgg#.', '.#gfFfg#.', '.#gfFfg#.', '.#ggfgg#.', '.#ggggg#.', 'h########', '.h######.',
+        ], [
+            '......#......',
+            '.....#.#.....',
+            '....#...#....',
+            '....#...#....',
+            '.....#.#.....',
+            '.....hh#.....',
+            '....hh###....',
+            '...hh#####...',
+            '..hh#######..',
+            '.hh#########.',
+            'hh###########',
+            '.#wwggggggg#.',
+            '.#wwgggfggg#.',
+            '.#wgggfffgg#.',
+            '.#wggfFFfgg#.',
+            '.#gggfFFfgg#.',
+            '.#gggfFFfgg#.',
+            '.#ggggffggg#.',
+            '.#ggggggggg#.',
+            '.#ggggggggg#.',
+            'hh###########',
+            '.hh#########.',
+            '..#########..',
         ]];
         function drawLantern() {
-            const { x, y, top } = lantern, art = LANTERNS[S > 150 ? 1 : 0], tall = art.length, wide = art[0].length;
+            const { x, y, top } = lantern, art = LANTERNS[tier], tall = art.length, wide = art[0].length;
             const x0 = x - (wide >> 1), y0 = y - (tall >> 1), flame = 0.92 + 0.08 * sin(T * 9) * sin(T * 5.3);
             const lit = c => c.map((v, n) => v * L[n]), warm = (c, to, a) => lerp3(c, to, a * lamp * flame);
             const inks = {
@@ -1387,12 +1450,12 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             // It hangs from the bough like a pendulum, so each row moves a little further than the one
             // above. The base travels about a dot and a half either way, blended between dots so it glides
             const still = calm.matches ? 0 : 1, reach = y0 + tall - 1 - top;
-            const drift = still * clamp((0.95 + 0.35 * sin(T * 0.23)) * sin(T * 1.7) + wind * 0.5, -1.6, 1.6);
+            const drift = still * clamp((0.95 + 0.35 * sin(T * 0.23)) * sin(T * 1.7) + wind * 0.5, -1.6, 1.6) * FINE;
             const at = v => drift * (v - top) / reach;
             lantern.sway = at(y);
             for (let v = top; v < y0; v++) { const o = at(v), l = floor(o), a = o - l; put(x + l, v, [70, 56, 48], 1 - a); put(x + l + 1, v, [70, 56, 48], a); }
             // the flame leans, stretches and ducks on its wick
-            const foot = tall - (S > 150 ? 4 : 3), size = S > 150 ? 1 : 0.62;
+            const foot = tall - [3, 4, 5][tier], size = [0.62, 1, 1.5][tier];
             const height = size * (4 + still * (0.8 * sin(T * 7.3) + 0.5 * sin(T * 11.9 + 1) + 0.35 * sin(T * 3.1)));
             const lean = still * size * (1.1 * sin(T * 4.7) + 0.7 * sin(T * 8.3 + 2) + wind * 0.4);
             const ink = (u, v) => {
@@ -1565,9 +1628,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 if (sink) a *= 1 - sink * 0.2 * smooth((shadeMap[n] - 0.5) / THICK);
                 marks.set(n, max(marks.get(n) || 0, a));
             };
-            for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.5) { // the seat has depth, so its shadow has some height
+            for (let u = -half; u <= half; u += 0.5) for (let v = -2; v <= 3; v += 0.25) { // the seat has depth, so its shadow has some height
                 const x = p.x + u * p.c, y = p.y - u * p.s;
-                mark(x, y - v / fall.y * 0.7, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
+                mark(x, y - v / fall.y * 0.7 * FINE, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
             }
             const bare = level([0, 0, 0, 1]);
             // the ropes' shadows start as faint as a thin patch of leaf shade up by the bough, where they
@@ -1577,7 +1640,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 // two dots wide on grass, where one would be lost in the texture
                 for (let w = 0; w <= (bare < 0.5 ? 1 : 0); w++) mark(mix(cord.x[i], cord.x[i + 1], t) + w, mix(cord.y[i], cord.y[i + 1], t), mix(mix(0.32, 0.4, bare), 0.92, Math.pow(down, 1.4)), 1 - down);
             }
-            for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + lantern.sway + u, lantern.y + v, 0.6);
+            for (let v = -5 * FINE; v <= 6 * FINE; v += 0.5) for (let u = -3 * FINE; u <= 3 * FINE; u++) mark(lantern.x + lantern.sway + u, lantern.y + v, 0.6);
             for (const [n, a] of marks) {
                 const o = n * 4, k = a * strong;
                 px[o] *= 1 - k; px[o + 1] *= 1 - k * (1 - 0.12 * snow); px[o + 2] *= 1 - k * (0.85 - 0.12 * snow);
@@ -1605,7 +1668,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far) * close);
             };
             const p = seat();
-            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
+            for (let u = -half; u <= half; u += 0.4) for (let v = -2 * FINE; v <= 2 * FINE; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v) / FINE) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
             for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.1) {
                 const i = side * KNOTS + k, x = mix(cord.x[i], cord.x[i + 1], t), y = mix(cord.y[i], cord.y[i + 1], t);
                 // gone a third of the way up, sooner on snow: any longer and they sprawl across the bank
@@ -1628,7 +1691,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function drawSwing(snow) {
             swingShadow(snow);
             lampShadows(snow);
-            const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = S > 150 ? 4 : 3, smear = new Map();
+            const half = HALF(), twine = [226, 184, 116], dark = [142, 98, 56], thick = tier + 3, smear = new Map();
             // how far the plank went in the last twentieth of a second, and where it was on the way
             let span = 0, reach = 0;
             while (reach < past.length - 1 && span < 0.05) span += past[reach++].dt;
@@ -1684,7 +1747,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             const dusky = 1 - air.day;
             const area = W / 200;
             owed.leaf += dt * (autumn * 11 + spring * 5) * min(1.4, S / 110) * (0.6 + abs(wind) * 1.6);
-            owed.snow += dt * air.snow * 95 * area;
+            owed.snow += dt * air.snow * 95 * area * 1.2;
             owed.mote += dt * (summer * mix(2.4, 7, dusky) + spring * dusky * 1.5) * (1 - air.wet) * area;
             if (owed.leaf >= 1) { shed(floor(owed.leaf)); owed.leaf %= 1; }
             while (owed.snow >= 1) { owed.snow--; drop('snow', rnd(-W * 0.1, W * 1.1), -2, WHITE); }
@@ -1694,7 +1757,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 q.age += dt;
                 const col = clamp(round(q.x), 0, W - 1), edge = bank[col], floorY = edge + (H - edge) * q.land * 0.9;
                 if (q.kind === 'mote') {
-                    q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt;
+                    q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt * FINE; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt * FINE;
                     const a = sin(clamp(q.age / 7) * PI) * (0.55 + 0.45 * sin(T * 3 + q.n));
                     shine(q.x, q.y, q.c, dusky > 0.5 ? smooth(a * 1.7 - 0.3) : a * 0.8);
                     if (dusky > 0.5 && a > 0.45) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shine(q.x + u, q.y + v, q.c, a * 0.28);
@@ -1703,7 +1766,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 }
                 if (q.rest) {
                     q.rest -= dt;
-                    if (q.wet) q.x += wind * dt * 3;
+                    if (q.wet) q.x += wind * dt * 3 * FINE;
                     put(q.x, q.y, q.c, clamp(q.rest));
                     if (q.rest <= 0) drops.splice(i, 1);
                     continue;
@@ -1711,8 +1774,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 const leaf = q.kind === 'leaf', fall = leaf ? 9 : 11 + q.land * 7;
                 q.vy += (fall - q.vy) * min(1, dt * 2);
                 q.vx += (wind * (leaf ? 16 : 11) - q.vx) * min(1, dt * 1.5);
-                q.x += (q.vx + (leaf ? cos(T * 2.4 + q.n) * 7 : sin(T + q.n) * 2.5)) * dt;
-                q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt;
+                q.x += (q.vx + (leaf ? cos(T * 2.4 + q.n) * 7 : sin(T + q.n) * 2.5)) * dt * FINE;
+                q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt * FINE;
                 // things beyond the bank land on the water; the rest reach the grass
                 const water = q.land > 0.62 && q.y < edge, stop = q.land > 0.62 ? mix(horizon + 4, edge - 2, (q.land - 0.62) / 0.38) : floorY;
                 if (leaf) put(q.x, q.y, q.c); else shine(q.x, q.y, SNOW.map((v, n) => v * max(L[n], 0.6)), 0.5 + q.land * 0.5);
@@ -1743,7 +1806,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             stepSwing(dt);
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
-                q.r += dt * 13; q.life -= dt * 0.45;
+                q.r += dt * 13 * FINE; q.life -= dt * 0.45;
                 if (q.life <= 0) rings.splice(i, 1);
             }
         }
