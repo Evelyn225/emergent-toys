@@ -867,7 +867,7 @@
                 const sway = wave(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * stir + push;
                 drop(q.x + sway, q.y, q.deep || 0.1, 1);
             }
-            for (let n = 0; n < limbs.length; n += 2) drop(limbs[n], limbs[n + 1], 0, 1.1);
+            for (let n = 0; n < limbs.length; n += 2) drop(limbs[n], limbs[n + 1], 0, 1.1 + 1.7 * (1 - leafy)); // bare branches have to carry the shadow alone
             // soften: the sun is a disc, so no edge is perfectly sharp
             for (let y = from; y < H; y++) for (let x = 1, was = shadeMap[y * W]; x < W - 1; x++) {
                 const n = y * W + x, here = shadeMap[n];
@@ -875,6 +875,16 @@
             }
             // a full crown throws one soft pool, so run the gaps between its leaves together
             if (leafy > 0.35) for (const [step, reach] of [[1, 5], [W, 2], [1, 3], [W, 2]]) pool(from, step, reach);
+            // then let a few crisp flecks of sun through. Each belongs to one leaf's place in the crown,
+            // so they slide with the light and sway with the branch like everything else
+            if (leafy > 0.35) for (let k = 0; k < 30; k++) {
+                const q = leaves[floor(hash(k, 811) * leaves.length)], h = fall.foot - q.y, sway = wave(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * stir + push;
+                const cx = q.x + sway + h * fall.x, cy = fall.foot + h * fall.y + q.deep, rx = S * (0.007 + 0.017 * hash(k, 812)), ry = max(0.7, rx * 0.38);
+                for (let y = max(from, Math.ceil(cy - ry)); y <= min(H - 1, cy + ry); y++) for (let x = max(0, Math.ceil(cx - rx)); x <= min(W - 1, cx + rx); x++) {
+                    const u = (x - cx) / rx, v = (y - cy) / ry;
+                    if (u * u + v * v < 0.75 + 0.5 * hash(x - round(cx) + k * 31, y - round(cy))) shadeMap[y * W + x] = min(shadeMap[y * W + x], 0.75);
+                }
+            }
         }
         const line = new Float32Array(2048);
         function pool(from, step, reach) {
@@ -1098,9 +1108,10 @@
         function seat() {
             return { x: pivot.x + sin(swing.a) * rope, y: pivot.y + cos(swing.a) * rope, c: cos(swing.a), s: sin(swing.a) };
         }
-        // Its shadow falls by the same projection as the tree's.
+        // Its shadow falls by the same projection as the tree's. The ropes only show beside
+        // bare branches; under a full crown they are lost in the shade.
         function swingShadow(snow) {
-            const p = seat(), half = HALF(), strong = (0.32 + 0.36 * key.amp) * (1 - 0.4 * snow), marks = new Map();
+            const p = seat(), half = HALF(), strong = (0.42 + 0.36 * key.amp) * (1 - 0.4 * snow), marks = new Map();
             const mark = (sx, sy, a) => {
                 const h = fall.foot - sy, x = round(sx + h * fall.x), y = round(fall.foot + h * fall.y);
                 if (x < 0 || x >= W || y >= H || y < bank[x] || wood[y * W + x]) return;
@@ -1111,8 +1122,9 @@
                 const x = p.x + u * p.c, y = p.y - u * p.s;
                 mark(x, y - v / fall.y * 0.7, v < -1 || v > 2 || abs(u) > half - 1 ? 0.55 : 1);
             }
-            for (const side of [-1, 1]) for (let t = 0; t <= 1; t += 0.01)
-                mark(mix(pivot.x + side * half * 0.92, p.x + side * half * p.c * 0.92, t), mix(pivot.y, p.y - side * half * p.s * 0.92, t), 0.5);
+            const bare = level([0, 0, 0, 1]);
+            if (bare > 0.05) for (const side of [-1, 1]) for (let t = 0; t <= 1; t += 0.01)
+                mark(mix(pivot.x + side * half * 0.92, p.x + side * half * p.c * 0.92, t), mix(pivot.y, p.y - side * half * p.s * 0.92, t), 0.55 * bare);
             for (let v = -5; v <= 6; v += 0.5) for (let u = -3; u <= 3; u++) mark(lantern.x + u, lantern.y + v, 0.6);
             for (const [n, a] of marks) {
                 const o = n * 4, k = a * strong;
@@ -1311,7 +1323,7 @@
 
         // Tall grass along the bottom edge, in front of everything.
         function fringe() {
-            const sunlit = 0.3 + 0.7 * key.amp;
+            const sunlit = (0.3 + 0.7 * key.amp) * (1 - 0.6 * level([0, 0, 0, 1])); // snow stays pale in shade
             for (const q of blades) {
                 const root = 1 - 0.55 * sunlit * smooth((shadeMap[(H - 1 - round(q.h * 0.6)) * W + q.x] - 0.5) / THICK);
                 const lean = (wind * 0.5 + sin(T * 1.6 + q.x * 0.2) * 0.12) * 0.35;
@@ -1397,38 +1409,105 @@
         canvas.addEventListener('pointercancel', release);
 
         // --------------------------------------------------------------- sound
-        // All synthesised, and off until asked for. Wind, water, rain and crickets follow the
-        // scene; leaves, ripples and the swing play notes from the season's own scale.
-        const SCALES = [[62, 0, 2, 4, 7, 9], [57, 0, 2, 4, 7, 11], [57, 0, 3, 5, 7, 10], [52, 0, 2, 3, 7, 8]];
-        let snd = null, loud = false, lastNote = 0, nextTune = 0;
+        // Off until asked for. Birds, rain and lapping water are ASCII City's recordings; the wind,
+        // crickets and thunder are made here, and all of it follows the scene. The music is the city
+        // aquarium's, in E, so the notes that leaves, ripples and the swing play all fit E pentatonic.
+        const SCALES = [[64, 0, 2, 4, 7, 9], [59, 0, 2, 5, 7, 9], [61, 0, 3, 5, 7, 10], [52, 0, 2, 4, 7, 9]];
+        let snd = null, loud = false, lastNote = 0;
+        // decoded at half rate: the music has nothing up there to lose, and it saves a phone's memory
+        const fetchClip = file => fetch(`/audio/ascii-city/${file}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new OfflineAudioContext(2, 1, 22050).decodeAudioData(b));
+        // The track runs straight on from its last sample to its first, but an mp3 decoder smudges both
+        // ends (a faint tick each time round) and some browsers also leave its padding on. So cut to
+        // the known length and redraw the smudged millisecond either side as a smooth curve.
+        const LOOP = 6901951 / 48000, PADDING = 1105 / 48000;
+        function seamless(clip) {
+            const rate = clip.sampleRate, from = clip.duration > LOOP + 0.001 ? round(PADDING * rate) : 0, n = min(round(LOOP * rate), clip.length - from), R = 22;
+            const cut = new AudioBuffer({ numberOfChannels: clip.numberOfChannels, length: n, sampleRate: rate });
+            for (let ch = 0; ch < cut.numberOfChannels; ch++) {
+                const d = cut.getChannelData(ch);
+                d.set(clip.getChannelData(ch).subarray(from, from + n));
+                const a = d[n - R], b = d[R], da = (a - d[n - R - 2]) / 2 * R * 2, db = (d[R + 2] - b) / 2 * R * 2;
+                for (let i = 1 - R; i < R; i++) {
+                    const t = (i + R) / (R * 2), u = 1 - t;
+                    d[(i + n) % n] = a * (1 + 2 * t) * u * u + da * t * u * u + b * t * t * (3 - 2 * t) - db * t * t * u;
+                }
+            }
+            return cut;
+        }
         function wire() {
-            const ac = new AudioContext(), out = ac.createGain(), squash = ac.createDynamicsCompressor(), room = ac.createConvolver(), wet = ac.createGain();
-            out.gain.value = 0;
-            out.connect(squash).connect(ac.destination);
+            const ac = new AudioContext(), main = ac.createGain(), music = ac.createGain(), out = ac.createGain(), squash = ac.createDynamicsCompressor(), room = ac.createConvolver(), wet = ac.createGain();
+            // everything but the music goes through `out`, well under it
+            main.gain.value = 0; out.gain.value = 0.42; music.gain.value = 0.25;
+            out.connect(main); music.connect(main); main.connect(squash).connect(ac.destination);
+            fetchClip('aquarium').then(clip => {
+                const src = ac.createBufferSource();
+                src.buffer = seamless(clip); src.loop = true;
+                src.connect(music); src.start();
+            }, () => {});
             const tail = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate), hiss = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
             for (let ch = 0; ch < 2; ch++) { const d = tail.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1) * Math.pow(1 - i / d.length, 3); }
             const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
             room.buffer = tail; wet.gain.value = 0.5; room.connect(wet).connect(out);
-            const bed = (type, freq, q) => {
-                const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
-                src.buffer = hiss; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
-                src.connect(f).connect(g).connect(out); src.start(0, rnd(0, 3));
+            // wind: soft pink noise, its end folded into its start so there is no seam. It is played as two
+            // layers at unrelated speeds, a low body and the hiss of leaves, so the pair never repeats
+            const long = floor(ac.sampleRate * 19), fold = floor(ac.sampleRate * 3), air2 = ac.createBuffer(2, long, ac.sampleRate);
+            for (let ch = 0; ch < 2; ch++) {
+                const e = air2.getChannelData(ch), head = new Float32Array(fold);
+                let a = 0, b = 0, c = 0;
+                for (let i = -9000; i < long + fold; i++) {
+                    const w = rnd(-1, 1);
+                    a = 0.99765 * a + w * 0.099; b = 0.963 * b + w * 0.2965; c = 0.57 * c + w * 1.0527;
+                    const v = (a + b + c + w * 0.1848) * 0.12;
+                    if (i < 0) continue;
+                    if (i < fold) head[i] = v;
+                    if (i < long) e[i] = v;
+                    else { const t = (i - long) / fold * PI / 2; e[i - long] = head[i - long] * sin(t) + v * cos(t); }
+                }
+            }
+            const blowing = (rate, low, high) => {
+                const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), f = ac.createBiquadFilter(), g = ac.createGain();
+                src.buffer = air2; src.loop = true; src.playbackRate.value = rate;
+                hp.type = 'highpass'; hp.frequency.value = low; hp.Q.value = 0.5; f.type = 'lowpass'; f.frequency.value = high; f.Q.value = 0.3; g.gain.value = 0;
+                src.connect(hp).connect(f).connect(g).connect(out); src.start(0, rnd(0, 18));
                 return { f, g };
             };
-            return { ac, out, room, hiss, wind: bed('bandpass', 380, 0.7), water: bed('lowpass', 420, 0.4), rain: bed('highpass', 1900, 0.3), patter: bed('bandpass', 900, 0.5), nextChirp: 0 };
+            const recorded = file => { const g = ac.createGain(); g.gain.value = 0; g.connect(out); return { file, g, want: 0, clip: null, next: 0 }; };
+            return { ac, main, out, room, hiss, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain'), water: recorded('waterfall-lowpass'), nextChirp: 0 };
+        }
+        // A recording never simply loops: each pass starts somewhere new and fades across the last one.
+        const OVERLAP = 4;
+        function play(bed, want) {
+            const { ac } = snd, now = ac.currentTime;
+            bed.want = want;
+            glide(bed.g.gain, want, 1.2);
+            if (want < 0.002 || bed.next > now + 1.5) return;
+            if (!bed.clip) {
+                bed.clip = 'loading';
+                fetchClip(bed.file).then(c => { bed.clip = c; }, () => { bed.clip = 'missing'; });
+            }
+            if (typeof bed.clip === 'string') return;
+            const at = max(now + 0.05, bed.next), from = 0.1 + rnd(0, bed.clip.duration * 0.35), len = bed.clip.duration - 0.2 - from;
+            const src = ac.createBufferSource(), g = ac.createGain(), rise = Float32Array.from({ length: 33 }, (_, i) => sin(i / 32 * PI / 2));
+            src.buffer = bed.clip;
+            g.gain.value = 0;
+            g.gain.setValueCurveAtTime(rise, at, OVERLAP); g.gain.setValueCurveAtTime(rise.slice().reverse(), at + len - OVERLAP, OVERLAP - 0.01);
+            src.connect(g).connect(bed.g); src.onended = () => g.disconnect();
+            src.start(at, from, len);
+            bed.next = at + len - OVERLAP;
         }
         const glide = (param, v, t = 0.3) => param.setTargetAtTime(v, snd.ac.currentTime, t);
         function mixSound() {
             if (!loud || snd.ac.state !== 'running') return;
-            const now = snd.ac.currentTime, blow = abs(wind);
-            glide(snd.wind.g.gain, 0.025 + blow * 0.11); glide(snd.wind.f.frequency, 260 + blow * 420);
-            glide(snd.water.g.gain, (0.05 + 0.035 * sin(T * 0.8) + 0.02 * sin(T * 1.7)) * (1 - 0.85 * level([0, 0, 0, 1])));
-            glide(snd.rain.g.gain, air.rain * 0.05); glide(snd.patter.g.gain, air.rain * 0.09);
+            const now = snd.ac.currentTime, frozen = level([0, 0, 0, 1]);
+            snd.gust = mix(snd.gust, min(1, abs(wind)), 0.012); // gusts build and die away over seconds
+            const gust = snd.gust, breath = 0.8 + 0.2 * sin(T * 0.21) * sin(T * 0.13 + 1);
+            glide(snd.body.g.gain, (0.075 + gust * 0.24) * breath, 1); glide(snd.body.f.frequency, 320 + gust * 260, 1.5);
+            glide(snd.leaves.g.gain, (0.015 + gust * 0.1) * breath * level([0.8, 1, 0.9, 0.25]), 1);
             const warm = level([0.35, 1, 0.3, 0]) * (1 - air.wet), dawn = air.day * level([1, 0.6, 0.25, 0.06]) * (1 - air.wet);
+            play(snd.water, (0.19 + 0.04 * sin(T * 0.4)) * (1 - 0.9 * frozen)); play(snd.rain, air.rain * 0.45); play(snd.birds, dawn * 0.42);
             if (now > snd.nextChirp) {
                 snd.nextChirp = now + rnd(0.5, 1.1);
                 if (air.day < 0.4 && Math.random() < warm) for (let i = 0; i < 4; i++) tone(4300, 0.012, now + i * 0.055, 0.035, 'sine');
-                else if (Math.random() < dawn * 0.22) { const f = rnd(2300, 3400); for (let i = 0, n = floor(rnd(2, 5)); i < n; i++) tone(f * rnd(0.86, 1.16), 0.016, now + i * 0.13, 0.09, 'sine', 1.2); }
             }
         }
         function tone(freq, vol, at, len, type, bend = 1, pan = 0) {
@@ -1465,13 +1544,12 @@
             g.gain.exponentialRampToValueAtTime(0.14 * near, at + 0.7); g.gain.exponentialRampToValueAtTime(0.24 * near, at + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, at + 4.2);
             src.connect(f).connect(g); g.connect(out); g.connect(room); src.start(at, rnd(0, 2)); src.stop(at + 4.3);
         }
-        // now and then the place hums a couple of notes to itself
-        setInterval(() => { if (loud && Date.now() > nextTune) { nextTune = Date.now() + rnd(4000, 10000); chime(floor(rnd(1, 4)), 0.4); } }, 500);
         const soundButton = document.getElementById('sound');
         soundButton.addEventListener('click', () => {
             loud = !loud;
             if (loud) { snd = snd || wire(); snd.ac.resume(); }
-            glide(snd.out.gain, loud ? 0.9 : 0, 0.25);
+            glide(snd.main.gain, loud ? 0.9 : 0, 0.25);
+            if (!loud) setTimeout(() => { if (!loud) snd.ac.suspend(); }, 1800);
             soundButton.setAttribute('aria-pressed', loud);
         });
 
