@@ -121,10 +121,11 @@ test('on a phone: tapping, dragging a new moth, dragging to swap, and a warning 
   assert.notStrictEqual((await stored(page)).run.sheet[full].number, was);
 }, PHONE));
 
-test('on a phone: a swipe turns the card from where it is, and on the wall a swipe is not a tap', () => open(async page => {
+test('on a phone: a swipe turns one card from where it is, and on the wall a swipe is not a tap', () => open(async page => {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  const tilt = () => page.evaluate(() => [tx, ty, goalX, goalY]);
+  const tilt = () => page.evaluate(() => [held.x, held.y]), wallTilt = () => page.evaluate(() => hung.map(t => t.gx));
+  await page.evaluate(() => { for (const t of hung) t.last = performance.now() + 1e6; });      // no swaying, so only the swipe moves them
   const swipe = async (x, y, dx, dy, end = true) => {
     await touch('touchStart', x, y);
     for (let k = 1; k <= 8; k++) { await touch('touchMove', x + dx * k / 8, y + dy * k / 8); await page.waitForTimeout(16); await page.clock.runFor(16); }
@@ -133,10 +134,12 @@ test('on a phone: a swipe turns the card from where it is, and on the wall a swi
   await page.click('#to-wall');
   await page.clock.runFor(300);
   const box = await page.locator('.case >> nth=0').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
-  const [, , before] = await tilt();
-  await swipe(x, y, before > 0 ? -70 : 70, 0);
+  const before = await wallTilt();
+  await swipe(x, y, before[0] > 0 ? -70 : 70, 0);
   await page.clock.runFor(200);
-  assert.ok(Math.abs((await tilt())[2] - before) > 0.5, 'the cards on the wall turned');
+  const after = await wallTilt();
+  assert.ok(Math.abs(after[0] - before[0]) > 0.5, 'the card under the finger turned');
+  assert.deepStrictEqual(after.slice(1), before.slice(1), 'and the others did not');
   assert.ok(await page.isVisible('#wall'), 'and the swipe did not open one');
   await page.tap('.case >> nth=0');
   await page.clock.runFor(1500);
@@ -160,7 +163,26 @@ test('on a phone: a swipe turns the card from where it is, and on the wall a swi
   await touch('touchEnd');
   await page.tap('#done');
   assert.ok(await page.isVisible('#wall'), 'the next tap still counts');
-}, { ...PHONE, save: JSON.stringify({ v: 2, day: 20813, nights: 1, no: 2, cards: [{ s: 4, number: 7, finish: 3, day: 20812 }], hung: [4], run: null, best: 0, dawns: 0, fast: false }) }));
+}, { ...PHONE, save: JSON.stringify({ v: 2, day: 20813, nights: 1, no: 2, cards: [{ s: 4, number: 7, finish: 3, day: 20812 }, { s: 0, number: 8, finish: 2, day: 20812 }, { s: 1, number: 9, finish: 5, day: 20812 }], hung: [4, 0, 1], run: null, best: 0, dawns: 0, fast: false }) }));
+
+test('a mouse turns only the wall card it is over', () => open(async page => {
+  await page.click('#to-wall');
+  await page.evaluate(() => { for (const t of hung) t.last = performance.now() + 1e6; });
+  const before = await page.evaluate(() => hung.map(t => [t.gx, t.gy])), box = await page.locator('.case >> nth=1').boundingBox();
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.9);
+  await page.clock.runFor(300);
+  const after = await page.evaluate(() => hung.map(t => [t.gx, t.gy]));
+  await page.evaluate(() => { hung[0].last = hung[2].last = -1e9; });       // even the ones left to sway wait
+  await page.clock.runFor(50);
+  const still = await page.evaluate(() => [hung[0].x, hung[2].x]);
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await page.clock.runFor(800);
+  assert.deepStrictEqual(await page.evaluate(() => [hung[0].x, hung[2].x]), still);
+  await page.clock.runFor(6000);
+  assert.notDeepStrictEqual(await page.evaluate(() => [hung[0].x, hung[2].x]), still, 'then they sway again');
+  assert.ok(after[1][0] > 0.7 && after[1][1] > 0.7);
+  assert.deepStrictEqual([after[0], after[2]], [before[0], before[2]]);
+}, { save: JSON.stringify({ v: 2, day: 20813, nights: 1, no: 2, cards: [4, 0, 1].map(s => ({ s, number: 7, finish: 3, day: 20812 })), hung: [4, 0, 1], run: null, best: 0, dawns: 0, fast: false }) }));
 
 test('the keyboard can play an hour', () => open(async page => {
   await page.focus('#light');

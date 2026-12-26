@@ -811,11 +811,15 @@
         $('light').addEventListener('click', () => begin(false));
         $('practice').addEventListener('click', () => begin(true));
 
+        // How a card is turned: x and y are now, gx and gy where it is heading, last when it was last touched. The one held up
+        // close has its own, and so does each on the wall, so turning one leaves the others alone.
+        const tilt = (x, y) => ({ x, y, gx: x, gy: y, last: -1e9 });
+        const held = tilt(0.3, -0.2), hung = [tilt(0.3, -0.3), tilt(-0.4, 0.2), tilt(0.1, 0.4)];
+
         // ---- the wall: three cards behind glass, lit from wherever the pointer is
         function openWall() {
             wall = { plan: wallPlan(vw, vh, cssPx), cards: [] };
             wall.back = Sc.room(vw, vh, { ...wall.plan, turn: M.moonOn(today()).turn });
-            if (mode !== 'wall') { goalX = 0.3; goalY = -0.3; }
             show('wall'); fillWall();
         }
         function fillWall() {
@@ -825,17 +829,19 @@
                 const id = state.hung[i], b = el('button', { className: 'case', textContent: id === undefined ? '+' : '' });
                 b.setAttribute('aria-label', id === undefined ? 'Empty case. Choose a card' : nice(id) + ', ' + M.FINISHES[wall.cards[i].finish] + '. Look closer');
                 Object.assign(b.style, { left: x * cssPx + 'px', top: y * cssPx + 'px', width: W * cssPx + 'px', height: H * cssPx + 'px' });
-                b.addEventListener('click', () => id === undefined ? openHanger() : openSpecies(id, 0, 'wall'));
+                b.dataset.i = i;
+                b.addEventListener('click', () => { if (id === undefined) return openHanger(); Object.assign(held, hung[i]); openSpecies(id, 0, 'wall'); });
                 return b;
             }));
         }
-        function drawWall() {
-            const out = img.data; out.set(wall.back); axes(tx, ty);
+        function drawWall(only) {                // only: the one card being turned, if nothing else needs drawing
+            const out = img.data; if (only === undefined) out.set(wall.back);
             wall.cards.forEach((card, n) => {
-                const [x0, y0] = wall.plan.cases[n]; stampSheets(card, tx, ty);
+                if (only !== undefined && only !== n) return;
+                const [x0, y0] = wall.plan.cases[n], t = hung[n]; axes(t.x, t.y); stampSheets(card, t.x, t.y);
                 for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
                     if (corner(x, y)) continue;
-                    const c = shadeCard(card, x, y, x + 0.5 - W / 2, y + 0.5 - H / 2), o = ((y0 + y) * vw + x0 + x) * 4, g = ((x + y * 0.55 - tx * 60 + n * 40 + 400) % 210) | 0, glass = g < 15 || g > 21 && g < 26 ? 15 : 0, k = y < 3 || x < 3 ? 0.62 : 0.97;      // the frame's shadow, and light on the glass
+                    const c = shadeCard(card, x, y, x + 0.5 - W / 2, y + 0.5 - H / 2), o = ((y0 + y) * vw + x0 + x) * 4, g = ((x + y * 0.55 - t.x * 60 + n * 40 + 400) % 210) | 0, glass = g < 15 || g > 21 && g < 26 ? 15 : 0, k = y < 3 || x < 3 ? 0.62 : 0.97;      // the frame's shadow, and light on the glass
                     out[o] = c[0] * k + glass; out[o + 1] = c[1] * k + glass; out[o + 2] = c[2] * k + glass;
                 }
             });
@@ -1074,7 +1080,7 @@
         });
 
         // ---- one card, close up
-        let flipAt = -1e9, tx = 0.3, ty = -0.2, goalX = 0.3, goalY = -0.2, lastInput = -1e9, room = 0;
+        let flipAt = -1e9, room = 0;
         function openCard(next) {
             view = next;
             const s = M.SPECIES[view.id], c = view.list[view.at], known = !!c;
@@ -1183,13 +1189,17 @@
         // the card is never hidden under a thumb, and it can start anywhere outside the panel.
         const SWIPE = 85;                        // css pixels of finger for half of the card's whole range
         let grab = null, swiped = -1e9;
-        const turnable = () => mode === 'card' || mode === 'wall';
-        const push = (dx, dy) => { goalX = clamp(goalX + dx, -1, 1); goalY = clamp(goalY + dy, -1, 1); lastInput = performance.now(); };
+        const turning = e => {                   // the card an event is about, if any
+            if (mode === 'card') return held;
+            const b = mode === 'wall' && e.target.closest && e.target.closest('.case'); return b ? wall.cards[b.dataset.i] && hung[b.dataset.i] : null;
+        };
+        const push = (t, dx, dy) => { t.gx = clamp(t.gx + dx, -1, 1); t.gy = clamp(t.gy + dy, -1, 1); t.last = performance.now(); };
         for (const box of [cv, $('cases')]) {
             box.addEventListener('pointerdown', e => {
-                if (e.pointerType === 'mouse' || !turnable() || grab) return;
-                grab = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0, vy: 0, far: 0 };
-                goalX = tx; goalY = ty; lastInput = performance.now();      // it stops where it is, mid-sway
+                const t = turning(e);
+                if (e.pointerType === 'mouse' || !t || grab) return;
+                grab = { t, id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0, vy: 0, far: 0 };
+                t.gx = t.x; t.gy = t.y; t.last = performance.now();      // it stops where it is, mid-sway
             });
             box.addEventListener('touchmove', e => { if (grab && grab.far > 9 && e.cancelable) e.preventDefault(); }, { passive: false });
         }
@@ -1200,30 +1210,31 @@
                 const dx = (e.clientX - grab.x) / SWIPE, dy = (e.clientY - grab.y) / SWIPE, dt = Math.max(1, e.timeStamp - grab.at), k = Math.min(1, dt / 40);
                 grab.vx += (dx / dt - grab.vx) * k; grab.vy += (dy / dt - grab.vy) * k; grab.far += Math.hypot(dx, dy) * SWIPE;
                 grab.x = e.clientX; grab.y = e.clientY; grab.at = e.timeStamp;
-                push(dx, dy); return;
+                push(grab.t, dx, dy); return;
             }
-            if (!turnable()) return;
-            lastInput = performance.now();
-            if (mode === 'wall') { goalX = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); goalY = clamp(e.clientY / innerHeight * 2 - 1, -1, 1); return; }
-            goalX = clamp((e.clientX / cardPx - cx0) / (W * 0.62), -1, 1); goalY = clamp((e.clientY / cardPx - cardY()) / (H * 0.6), -1, 1);
+            const t = turning(e);
+            if (!t) return;
+            t.last = performance.now();
+            const r = mode === 'wall' && e.target.closest('.case').getBoundingClientRect();
+            t.gx = clamp(r ? (e.clientX - r.left) / r.width * 2 - 1 : (e.clientX / cardPx - cx0) / (W * 0.62), -1, 1); t.gy = clamp(r ? (e.clientY - r.top) / r.height * 2 - 1 : (e.clientY / cardPx - cardY()) / (H * 0.6), -1, 1);
         });
         for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, e => {
             if (!grab || e.pointerId !== grab.id) return;
             const g = grab; grab = null;
             if (g.far > 9) swiped = performance.now();
-            if (e.timeStamp - g.at < 60) push(g.vx * 110, g.vy * 110);     // a flick carries on a little
+            if (e.timeStamp - g.at < 60) push(g.t, g.vx * 110, g.vy * 110);     // a flick carries on a little
         });
-        // Where the card is heading this frame, and how quickly it follows: closely under a finger, lazily when left alone.
-        function follow(ms, dt, sway) {
-            if (grab) lastInput = ms;
-            const idle = still.matches ? 0 : clamp((ms - lastInput - 2500) / 1500, 0, 1);
-            if (idle) [goalX, goalY] = sway;
-            const k = 1 - Math.exp(-dt * (grab ? 26 : idle ? 9 * Math.max(0.12, idle) : 9));
-            tx += (goalX - tx) * k; ty += (goalY - ty) * k;
+        // Where a card is heading this frame, and how quickly it follows: closely under a finger, lazily when left alone.
+        function follow(t, ms, dt, sx, sy) {
+            const mine = grab && grab.t === t; if (mine) t.last = ms;
+            const idle = still.matches ? 0 : clamp((ms - t.last - 2500) / 1500, 0, 1);
+            if (idle) { t.gx = sx; t.gy = sy; }
+            const k = 1 - Math.exp(-dt * (mine ? 26 : idle ? 9 * Math.max(0.12, idle) : 9));
+            t.x += (t.gx - t.x) * k; t.y += (t.gy - t.y) * k;
         }
         cv.addEventListener('keydown', e => {
             const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-            if (mode === 'card' && d) { lastInput = performance.now(); goalX = clamp(goalX + d[0] * 0.25, -1, 1); goalY = clamp(goalY + d[1] * 0.25, -1, 1); }
+            if (mode === 'card' && d) push(held, d[0] * 0.25, d[1] * 0.25);
             else return;
             e.preventDefault();
         });
@@ -1248,18 +1259,21 @@
                 else if (s !== second && mode === 'dusk' && !state.nights) $('light').textContent = wait();
                 second = s;
                 if (mode === 'wall') {
-                    owed += dt;
-                    if (ms - painted < (grab ? 15 : 45)) return;
-                    painted = ms;
-                    follow(ms, owed, [Math.sin(ms * 0.0006) * 0.8, Math.sin(ms * 0.00043 + 1) * 0.5]); owed = 0;
-                    drawWall(); g.putImageData(img, 0, 0);
+                    const n = grab ? hung.indexOf(grab.t) : -1, all = n < 0 && ms - painted > 45, busy = hung.some(t => ms - t.last < 2500);
+                    hung.forEach((t, i) => {     // each sways in its own time, and they all hold still while one is being turned
+                        if (busy && ms - t.last >= 2500) { t.last = ms - 2500; t.gx = t.x; t.gy = t.y; return; }
+                        follow(t, ms, dt, Math.sin(ms * (0.0006 + i * 0.00009) + i * 2.1) * 0.8, Math.sin(ms * (0.00043 + i * 0.00007) + 1 + i * 1.7) * 0.5);
+                    });
+                    if (!all && n < 0) return;
+                    if (all) { painted = ms; drawWall(); } else drawWall(n);
+                    g.putImageData(img, 0, 0);
                     return;
                 }
                 if (mode === 'card') {
                     const k = (ms - flipAt) / 1100, turn = still.matches ? 0 : swing(Math.max(0, k));
-                    follow(ms, dt, [Math.sin(ms * 0.0009) * 0.85, Math.sin(ms * 0.00063 + 1) * 0.6]);
-                    sheet.data.fill(0); drawCard(view.card, tx, ty, turn, cx0, cardY()); fg.putImageData(sheet, 0, 0);
-                    if (painted && ms - lastInput < 1500) return;      // all the time goes to the card while it is being turned
+                    follow(held, ms, dt, Math.sin(ms * 0.0009) * 0.85, Math.sin(ms * 0.00063 + 1) * 0.6);
+                    sheet.data.fill(0); drawCard(view.card, held.x, held.y, turn, cx0, cardY()); fg.putImageData(sheet, 0, 0);
+                    if (painted && ms - held.last < 1500) return;      // all the time goes to the card while it is being turned
                 }
                 if (ms - painted < (mode === 'card' ? 90 : 30)) return;      // nothing here moves fast, least of all behind a card
                 painted = ms;
