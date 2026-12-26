@@ -21,6 +21,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://evenet.fun/mothing.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://evenet.fun/tree-swing.html</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>

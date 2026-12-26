@@ -2732,6 +2732,7 @@ const PROJECTS = [
   { name: 'ascii city',         emoji: '🏙️', file: 'evenet.fun/ascii-city.html' },
   { name: 'keystave',           emoji: '🎹', file: 'evenet.fun/keystave.html' },
   { name: 'tree swing',         emoji: '🌳', file: 'evenet.fun/tree-swing.html' },
+  { name: 'mothing',            emoji: '🦋', file: 'evenet.fun/mothing.html' },
 ];
 const RECYCLE_BIN_NAME = 'RECYCLE BIN';
 const RECYCLE_STORAGE_DIR = 'CACHE\\RECYCLE_BIN';
