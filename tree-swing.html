@@ -1358,12 +1358,13 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 g: warm(lit([156, 178, 180]), [204, 92, 26], 1), w: warm(lit([238, 246, 244]), [236, 142, 62], 1),
                 f: warm(lit([176, 182, 170]), [255, 196, 84], 1), F: warm(lit([120, 104, 88]), [255, 252, 226], 1),
             };
-            // It sways by a dot at most, and all of it together so it stays upright. It rests on whole
-            // dots and slides quickly between them, which keeps it crisp
-            const still = calm.matches ? 0 : 1, drift = still * clamp(0.62 * sin(T * 1.1) + 0.22 * sin(T * 0.37 + 1) + wind * 0.5, -1, 1);
-            const slide = floor(drift) + smooth((drift - floor(drift) - 0.4) / 0.2), step = floor(slide), part = slide - step;
-            lantern.sway = slide;
-            for (let v = top; v < y0; v++) put(x + round(slide * (v - top) / (y0 - top)), v, [70, 56, 48]);
+            // It hangs from the bough like a pendulum, so each row moves a little further than the one
+            // above. The base travels about a dot and a half either way, blended between dots so it glides
+            const still = calm.matches ? 0 : 1, reach = y0 + tall - 1 - top;
+            const drift = still * clamp((0.95 + 0.35 * sin(T * 0.23)) * sin(T * 1.7) + wind * 0.5, -1.6, 1.6);
+            const at = v => drift * (v - top) / reach;
+            lantern.sway = at(y);
+            for (let v = top; v < y0; v++) { const o = at(v), l = floor(o), a = o - l; put(x + l, v, [70, 56, 48], 1 - a); put(x + l + 1, v, [70, 56, 48], a); }
             // the flame leans, stretches and ducks on its wick
             const foot = tall - (S > 150 ? 4 : 3), size = S > 150 ? 1 : 0.62;
             const height = size * (4 + still * (0.8 * sin(T * 7.3) + 0.5 * sin(T * 11.9 + 1) + 0.35 * sin(T * 3.1)));
@@ -1377,7 +1378,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 return lerp3(lerp3(glass, inks.f, clamp(body + 0.6)), inks.F, clamp(body * 1.6));
             };
             for (let v = 0; v < tall; v++) for (let u = 0; u <= wide; u++) {
-                const X = x0 + step + u, Y = y0 + v, o = (Y * W + X) * 4;
+                const o0 = at(y0 + v), step = floor(o0), part = o0 - step, X = x0 + step + u, Y = y0 + v, o = (Y * W + X) * 4;
                 if (X < 0 || X >= W || Y < 0 || Y >= H) continue;
                 const here = ink(u, v), left = ink(u - 1, v), under = [px[o], px[o + 1], px[o + 2]];
                 if (!here && !(left && part > 0.02)) continue;
@@ -2043,7 +2044,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), side = ac.createStereoPanner(), send = ac.createGain();
             src.buffer = clip; src.playbackRate.value = rnd(0.78, 0.94);
             f.type = 'lowpass'; f.frequency.value = 1500 + 1500 * min(1, a); f.Q.value = -3;
-            g.gain.value = 0.6 * clamp(a * 1.1, 0.55, 1) * rnd(0.85, 1); send.gain.value = 0.35;
+            g.gain.value = 0.45 * clamp(a * 1.1, 0.55, 1) * rnd(0.85, 1); send.gain.value = 0.35;
             side.pan.value = clamp(pivot.x / W * 2 - 1, -1, 1) * 0.6;
             src.connect(f).connect(g).connect(side).connect(out); side.connect(send).connect(room);
             src.onended = () => { side.disconnect(); send.disconnect(); };
