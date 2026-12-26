@@ -329,23 +329,25 @@
         const ctx = canvas.getContext('2d', { alpha: false });
         const small = document.createElement('canvas'), sctx = small.getContext('2d');
         const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
-        let W, H, S, cell, image, px, pattern;
+        let W, H, S, cell, image, px, pattern, solid;
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
         let pivot, rope, lantern, lampGlow, cabin, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
             const vw = innerWidth, vh = innerHeight;
-            cell = max(2, round((min(vw, vh) < 520 ? 4 : clamp(vh / 150, 4, 7)) * dpr));
+            cell = max(3, round((min(vw, vh) < 520 ? 3.75 : clamp(vh / 160, 4, 7)) * dpr));
             canvas.width = round(vw * dpr);
             canvas.height = round(vh * dpr);
             const w = Math.ceil(canvas.width / cell), h = Math.ceil(canvas.height / cell);
             const tile = document.createElement('canvas');
             tile.width = tile.height = cell;
-            const t = tile.getContext('2d'), gap = max(1, round(cell * 0.18));
-            t.fillStyle = 'rgba(4, 10, 12, 0.62)';
-            t.fillRect(cell - gap, 0, gap, cell);
-            t.fillRect(0, cell - gap, cell - gap, gap);
+            // every cell is a round lamp: the dark between them is a tile with a hole in it
+            const t = tile.getContext('2d');
+            t.fillStyle = 'rgba(3, 7, 12, 0.74)';
+            t.fillRect(0, 0, cell, cell);
+            t.globalCompositeOperation = 'destination-out';
+            t.beginPath(); t.arc(cell / 2, cell / 2, cell * 0.485, 0, PI * 2); t.fill();
             pattern = ctx.createPattern(tile, 'repeat');
             if (w !== W || h !== H) { W = w; H = h; plant(); }
         }
@@ -356,6 +358,7 @@
             image = sctx.createImageData(W, H);
             px = image.data;
             for (let i = 3; i < px.length; i += 4) px[i] = 255;
+            solid = new Uint8Array(W * H);
 
             S = min(H, W * 1.1);
             groundY = round(H / 2 + S * 0.31 + (H - S) * 0.13);
@@ -381,7 +384,8 @@
             cabin = round(W / 2 + S * 0.27);
             glowAt[0] = -1e9;
             const wide = W > H * 1.15;
-            clockAt = { x: wide ? min(W - 47, W / 2 + S * 0.55) : W / 2, y: wide ? 9 : 11, size: wide || W > 150 ? 38 : 31 };
+            const size = round(clamp(min(S * 0.265, W * 0.31), 26, 64));
+            clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
             written = '';
             // keep the canopy off the clock, thinning towards it rather than cutting a straight edge
             const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
@@ -453,7 +457,7 @@
             leaves = [];
             canopy = { x0: W, x1: 0, y0: H, y1: 0 };
             for (const [cx, cy, rad] of tufts) {
-                const far = r(0, 1), count = round(rad * rad * 1.5);
+                const far = r(0, 1), count = round(rad * rad * 1.25);
                 for (let i = 0; i < count; i++) {
                     const q = sqrt(r(0, 1)), th = r(0, PI * 2), u = cos(th) * q, v = sin(th) * q;
                     const x = cx + u * rad * 1.35, y = cy + v * rad * 0.85;
@@ -474,6 +478,7 @@
             x = round(x); y = round(y);
             if (x < 0 || y < 0 || x >= W || y >= H) return;
             const n = y * W + x, i = n * 4, w = lampGlow[n] * lamp;
+            solid[n] = 0;
             px[i] += (c[0] * (L[0] + w) - px[i]) * a; px[i + 1] += (c[1] * (L[1] + w * 0.7) - px[i + 1]) * a; px[i + 2] += (c[2] * (L[2] + w * 0.32) - px[i + 2]) * a;
         }
         function shine(x, y, c, a = 1) {
@@ -577,14 +582,14 @@
         const slate = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
 
         function stamp(text, font, cx, y, spacing, tag) {
-            slate.canvas.width = 180; slate.canvas.height = 44;
+            slate.canvas.width = 200; slate.canvas.height = 80;
             slate.font = font; slate.textBaseline = 'top'; slate.fillStyle = '#fff';
             const chars = [...text], wide = chars.map(c => round(slate.measureText(c).width) + spacing), all = wide.reduce((a, b) => a + b, -spacing);
             let x = 0;
             chars.forEach((c, i) => {
-                slate.clearRect(0, 0, 180, 44); slate.fillText(c, 2, 4);
-                const d = slate.getImageData(0, 0, 40, 44).data;
-                for (let v = 0; v < 44; v++) for (let u = 0; u < 40; u++) if (d[(v * 40 + u) * 4 + 3] > 120) ink.push([round(cx - all / 2) + x + u - 2, y + v - 4, c === ':' ? 'colon' : tag]);
+                slate.clearRect(0, 0, 200, 80); slate.fillText(c, 2, 4);
+                const d = slate.getImageData(0, 0, 60, 80).data;
+                for (let v = 0; v < 80; v++) for (let u = 0; u < 60; u++) if (d[(v * 60 + u) * 4 + 3] > 120) ink.push([round(cx - all / 2) + x + u - 2, y + v - 4, c === ':' ? 'colon' : tag]);
                 x += wide[i];
             });
         }
@@ -618,7 +623,10 @@
             const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), pale = lerp3([255, 226, 160], [255, 253, 240], air.day);
             for (const [x, y, a] of shadow) shine(x, y, bed, a * (0.32 + 0.4 * air.day));
             const beat = lapse || calm.matches || Date.now() % 1000 < 500 ? 1 : 0.25;
-            for (const [x, y, tag] of ink) shine(x, y, pale, tag === 'colon' ? beat : tag === 'date' ? 0.86 : 1);
+            for (const [x, y, tag] of ink) {
+                shine(x, y, pale, tag === 'colon' ? beat : tag === 'date' ? 0.86 : 1);
+                if ((tag !== 'colon' || beat === 1) && x >= 0 && x < W && y >= 0 && y < H) solid[y * W + x] = 1;
+            }
         }
 
         // The lake. Waves are long flat noise, squeezed towards the far shore by perspective.
@@ -707,21 +715,34 @@
             }
         }
 
+        // Tens of thousands of leaves a frame, so sines come from a table and each leaf's colour
+        // from a palette mixed once per frame, in a few stages of turning.
+        const WAVE = Float32Array.from({ length: 1024 }, (_, i) => sin(i / 1024 * PI * 2));
+        const wave = a => WAVE[(a * 162.97466 | 0) & 1023];
+        const STAGES = 6, tints = new Float32Array(3 * (STAGES + 1) * SHADES * 3);
         function foliage(amount) {
-            const a = LEAF.map(k => k[sA]), b = LEAF.map(k => k[sB]), c = [0, 0, 0];
+            for (let kind = 0, n = 0; kind < 3; kind++) for (let g = 0; g <= STAGES; g++) for (let k = 0; k < SHADES; k++) {
+                const a = LEAF[kind][sA][k], b = LEAF[kind][sB][k];
+                for (let c = 0; c < 3; c++) tints[n++] = mix(a[c], b[c], g / STAGES);
+            }
+            const stir = 0.5 + abs(wind), push = wind * 1.4, l0 = L[0], l1 = L[1], l2 = L[2];
+            const dab = (x, y, r, g, b, a) => {
+                if (x < 0 || y < 0 || x >= W || y >= H) return;
+                const n = y * W + x, i = n * 4, w = lampGlow[n] * lamp;
+                solid[n] = 0;
+                px[i] += (r * (l0 + w) - px[i]) * a; px[i + 1] += (g * (l1 + w * 0.7) - px[i + 1]) * a; px[i + 2] += (b * (l2 + w * 0.32) - px[i + 2]) * a;
+            };
             for (const q of leaves) {
                 if (q.keep > amount) continue;
-                const sway = sin(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * (0.5 + abs(wind)) + wind * 1.4 + sin(T * 21 + q.phase) * q.shake * 2;
-                if (q.shake > 0) q.shake = max(0, q.shake - 0.03);
-                const k = round(clamp(q.shade + sin(T * 1.8 + q.phase) * 0.05) * (SHADES - 1));
-                // each leaf turns at its own moment
-                const t = clamp(sT * 2 - q.phase / 6), e = a[q.kind][k], f = b[q.kind][k];
-                // nothing regrows in winter's grey, and nothing turns grey before it drops
-                const u = sB === 3 ? 0 : sA === 3 ? 1 : t;
-                c[0] = mix(e[0], f[0], u); c[1] = mix(e[1], f[1], u); c[2] = mix(e[2], f[2], u);
-                const x = q.x + sway, y = q.y + sin(T * 1.1 + q.phase) * 0.4;
-                put(x, y, c); put(x + 1, y, c);
-                if (q.big) put(x, y + 1, c, 0.8);
+                let sway = wave(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * stir + push;
+                if (q.shake > 0) { sway += wave(T * 21 + q.phase) * q.shake * 2; q.shake = max(0, q.shake - 0.03); }
+                const k = round(clamp(q.shade + wave(T * 1.8 + q.phase) * 0.05) * (SHADES - 1));
+                // each leaf turns at its own moment; nothing regrows in winter's grey or turns grey before it drops
+                const g = sB === 3 ? 0 : sA === 3 ? STAGES : round(clamp(sT * 2 - q.phase / 6) * STAGES);
+                const n = ((q.kind * (STAGES + 1) + g) * SHADES + k) * 3, r = tints[n], gr = tints[n + 1], b = tints[n + 2];
+                const x = round(q.x + sway), y = round(q.y + wave(T * 1.1 + q.phase) * 0.4);
+                dab(x, y, r, gr, b, 1); dab(x + 1, y, r, gr, b, 1);
+                if (q.big) dab(x, y + 1, r, gr, b, 0.8);
             }
         }
 
@@ -898,6 +919,7 @@
             weather(still ? dt : dt * 0.25, snow, w(2) + (sA === 2 ? sT * leafy : 0), w(0), w(1));
             if (air.rain > 0.02) downpour();
             fringe();
+            dither();
             sctx.putImageData(image, 0, 0);
 
             ctx.imageSmoothingEnabled = false;
@@ -908,10 +930,30 @@
             bctx.drawImage(small, 0, 0, bloom.width, bloom.height);
             ctx.imageSmoothingEnabled = true;
             ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = 0.24 + 0.2 * (1 - air.day);
+            ctx.globalAlpha = 0.42 + 0.08 * (1 - air.day);
             ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
             ctx.globalAlpha = 1;
             ctx.globalCompositeOperation = 'source-over';
+        }
+
+        // Ordered dithering. Brightness and tint are each cut to a few steps, and a cell between
+        // two steps picks one by its place in a 4x4 Bayer grid, so light fades in woven dots.
+        // Tint uses the grid shifted, or both would flip in the same cells and read as noise.
+        const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+        const TONES = 7, TINT = 15, CURVE = new Float32Array(256), UNCURVE = [];
+        for (let i = 0; i < 256; i++) CURVE[i] = Math.pow(i / 255, 0.72) * TONES; // finer steps in the dark
+        for (let i = 0; i <= TONES + 1; i++) UNCURVE[i] = Math.pow(i / TONES, 1 / 0.72) * 255;
+        function dither() {
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const n = y * W + x;
+                if (solid[n]) continue;
+                const i = n * 4, at = BAYER[(y & 3) << 2 | x & 3], to = BAYER[(y + 2 & 3) << 2 | x + 1 & 3];
+                const l = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
+                const v = UNCURVE[floor(CURVE[l | 0] + at)], k = l > 1 ? min(1.5, v / l) : 1;
+                const cr = floor((px[i] - l) * k / TINT + to) * TINT, cb = floor((px[i + 2] - l) * k / TINT + to) * TINT;
+                px[i] = v + cr; px[i + 2] = v + cb; px[i + 1] = v - (cr * 0.299 + cb * 0.114) / 0.587;
+            }
+            solid.fill(0);
         }
 
         // Tall grass along the bottom edge, in front of everything.
@@ -947,7 +989,7 @@
             return t > 0.25 && t <= 1 && abs(p.x - mix(pivot.x, q.x, t)) < HALF() * 1.3;
         };
         const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 6;
-        const onClock = p => abs(p.x - clockAt.x) < 42 && p.y > 4 && p.y < clockAt.foot;
+        const onClock = p => abs(p.x - clockAt.x) < clockAt.size * 1.1 && p.y > 4 && p.y < clockAt.foot;
         let mode = null, was = null, wasAt = 0;
         function rustle(p, power) {
             let hit = 0;
