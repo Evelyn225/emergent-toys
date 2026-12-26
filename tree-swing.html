@@ -1433,7 +1433,7 @@
                 season = (season + clamp(gap, -dt / 4, dt / 4) + 4) % 4;
             }
             if (!swing.held) {
-                const g = 260 / rope, before = swing.a, turning = swing.v;
+                const g = 260 / rope, turning = swing.v;
                 swing.v += (-g * sin(swing.a) - swing.v * 0.09 + wind * 0.16) * dt;
                 // left alone it never quite stops: whenever its arc falls short of a slowly drifting
                 // size, it gets a nudge the way it is already going. A real throw just dies back to that
@@ -1442,7 +1442,6 @@
                 swing.a += swing.v * dt;
                 if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
                 if (turning * swing.v < 0 && abs(swing.a) > (Math.random() < 0.12 ? 0.2 : 0.42)) creak(abs(swing.a));
-                if (before * swing.a < 0 && abs(swing.v) > 0.95) chime(1, min(0.6, abs(swing.v) * 0.3));
             }
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
@@ -1619,7 +1618,7 @@
         // --------------------------------------------------------------- sound
         // Birds, rain and lapping water are ASCII City's recordings; the wind,
         // crickets and thunder are made here, and all of it follows the scene. The music is the city
-        // aquarium's, in E, so the notes that leaves, ripples and the swing play all fit E pentatonic.
+        // aquarium's, in E, so the notes that leaves and ripples play all fit E pentatonic.
         const SCALES = [[64, 0, 2, 4, 7, 9], [59, 0, 2, 5, 7, 9], [61, 0, 3, 5, 7, 10], [52, 0, 2, 4, 7, 9]];
         let snd = null, loud = false, lastNote = 0;
         // decoded at half rate: the music has nothing up there to lose, and it saves a phone's memory
