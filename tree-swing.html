@@ -9,18 +9,18 @@
     <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
     <title>Tree Swing</title>
-    <meta name="description" content="A pixel tree swing by a lake, going through the seasons. Push the swing, shake the leaves, ripple the water.">
+    <meta name="description" content="A pixel tree swing by a lake that keeps your time: real dawns and moons, passing storms, four seasons, and music made by the leaves.">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Eve Net">
     <meta property="og:title" content="Tree Swing">
-    <meta property="og:description" content="A pixel tree swing by a lake, going through the seasons. Push the swing, shake the leaves, ripple the water.">
+    <meta property="og:description" content="A pixel tree swing by a lake that keeps your time: real dawns and moons, passing storms, four seasons, and music made by the leaves.">
     <meta property="og:url" content="https://evenet.fun/tree-swing">
     <meta property="og:image" content="https://evenet.fun/images/previews/tree-swing.jpg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Tree Swing">
-    <meta name="twitter:description" content="A pixel tree swing by a lake, going through the seasons. Push the swing, shake the leaves, ripple the water.">
+    <meta name="twitter:description" content="A pixel tree swing by a lake that keeps your time: real dawns and moons, passing storms, four seasons, and music made by the leaves.">
     <meta name="twitter:image" content="https://evenet.fun/images/previews/tree-swing.jpg">
     <style>
         @font-face {
@@ -47,33 +47,55 @@
             touch-action: none;
         }
 
-        #seasons {
+        #panel {
             position: fixed;
             left: 50%;
             bottom: max(14px, env(safe-area-inset-bottom));
             transform: translateX(-50%);
             z-index: 900;
-            display: flex;
-            background: rgba(9, 14, 13, 0.86);
-            border: 2px solid #3b4a42;
+            width: max-content;
+            max-width: calc(100vw - 16px);
+            background: rgba(9, 14, 20, 0.86);
+            border: 2px solid #3a4658;
+            color: #b9c4d2;
+            font-size: 14px;
+            transition: opacity 0.6s;
         }
 
-        #seasons button {
+        #panel.idle:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+        @media (hover: hover) { #panel.idle:hover { opacity: 1; pointer-events: auto; } }
+        .row { display: flex; align-items: stretch; height: 34px; }
+        .row + .row { border-top: 2px solid #3a4658; }
+
+        #panel button, #panel select {
             font: inherit;
-            font-size: 14px;
-            height: 34px;
-            padding: 0 11px;
-            color: #b9c8bd;
+            padding: 0 10px;
+            color: inherit;
             background: none;
             border: 0;
             cursor: pointer;
         }
 
-        #seasons button:hover { color: #fff; }
-        #seasons button[aria-pressed="true"] { color: #10160f; background: #f0d68a; }
-        #seasons #auto { border-left: 2px solid #3b4a42; }
-        #seasons #auto[aria-pressed="true"] { color: #f0d68a; background: none; }
-        #seasons :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+        #panel option { background: #0b1118; }
+        #panel .row:first-child button { flex: 1; }
+        #panel button:hover, #panel select:hover { color: #fff; }
+        #panel button[aria-pressed="true"] { color: #10161f; background: #f0d68a; }
+        #panel :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+
+        #hour {
+            appearance: none;
+            -webkit-appearance: none;
+            flex: 1;
+            min-width: 60px;
+            margin: 0 10px;
+            background: linear-gradient(90deg, #26345e, #e08a62 27%, #8fd0e0 38%, #8fd0e0 66%, #e08a62 80%, #26345e) center / 100% 4px no-repeat;
+            cursor: pointer;
+        }
+
+        #hour::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; background: #f0d68a; border: 2px solid #fff3cf; }
+        #hour::-moz-range-thumb { box-sizing: border-box; width: 10px; height: 18px; background: #f0d68a; border: 2px solid #fff3cf; border-radius: 0; }
+
+        .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     </style>
 </head>
 
@@ -89,13 +111,28 @@
   <img src="/images/go-home.png"
        alt="home" style="width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block;">
 </a>
-    <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake"></canvas>
-    <div id="seasons" role="group" aria-label="Season">
-        <button data-season="0">spring</button>
-        <button data-season="1">summer</button>
-        <button data-season="2">autumn</button>
-        <button data-season="3">winter</button>
-        <button id="auto" title="let the year go by">auto</button>
+    <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake, with the time written in the sky"></canvas>
+    <time id="spoken" class="unseen"></time>
+    <div id="panel">
+        <div class="row" role="group" aria-label="Season">
+            <button id="now" title="your own time, date and season">now</button>
+            <button data-season="0">spring</button>
+            <button data-season="1">summer</button>
+            <button data-season="2">autumn</button>
+            <button data-season="3">winter</button>
+        </div>
+        <div class="row">
+            <input id="hour" type="range" min="0" max="1435" step="5" aria-label="Time of day">
+            <select id="weather" aria-label="Weather">
+                <option value="">any weather</option>
+                <option value="clear">clear</option>
+                <option value="cloudy">cloudy</option>
+                <option value="rain">rain</option>
+                <option value="storm">storm</option>
+            </select>
+            <button id="lapse" aria-pressed="false" title="a year in two minutes">lapse</button>
+            <button id="sound" aria-pressed="false">sound</button>
+        </div>
     </div>
     <script>
         // ---------------------------------------------------------------- maths
@@ -152,11 +189,140 @@
         const GRASS = RAMPS.grass.map(spread);
         const LEAFINESS = [0.8, 1, 0.62, 0];
 
-        let season = 1, target = null, auto = true, held = 0;
+        let season = 1;
         let sA = 1, sB = 2, sT = 0;
         const blend = keys => [0, 1, 2].map(n => mix(keys[sA][n], keys[sB][n], sT));
         const level = keys => mix(keys[sA], keys[sB], sT);
-        const HOLD = 16, TURN = 11;
+
+        // The last leaves are down well before midwinter, and buds wait for the thaw.
+        function leafiness() {
+            if (sB === 3) return mix(LEAFINESS[2], 0, smooth(sT * 1.7));
+            if (sA === 3) return mix(0, LEAFINESS[0], smooth(sT * 1.6 - 0.6));
+            return level(LEAFINESS);
+        }
+
+        // ----------------------------------------------------------- the real day
+        // Anything the visitor hasn't set by hand follows their own clock and calendar.
+        const asked = new URLSearchParams(location.search);
+        const NAMES = ['spring', 'summer', 'autumn', 'winter'];
+        const DAY = 864e5;
+        const set = { season: null, hour: null, weather: '' };
+        let lapse = false, lapsed = 0; // lapsed: days gone by while the year runs fast
+        const LAPSE_DAY = 9, LAPSE_YEAR = 112; // seconds
+
+        // South of the equator the calendar runs half a year out. The time zone is the only
+        // hint there is without asking where someone lives.
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const SOUTH = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Tongatapu|Noumea|Port_Moresby)|^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz|Buenos_Aires|Punta_Arenas)|^Africa\/(Johannesburg|Harare|Maputo|Windhoek|Gaborone|Lusaka)/.test(zone);
+        function calendarSeason(date) {
+            const day = (date - new Date(date.getFullYear(), 0, 1)) / DAY;
+            return ((day - 105) / 91.31 + (SOUTH ? 2 : 0) + 4) % 4; // 0 is mid-April, 1 mid-July
+        }
+        const moment = () => new Date(Date.now() + lapsed * DAY);
+        function hourNow() {
+            if (set.hour !== null) return set.hour;
+            const d = moment();
+            return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+        }
+
+        // Weather comes in spells, picked by the hour itself, so a reload finds the same sky.
+        const SPELL = 45 / 1440; // days
+        const ODDS = [[0.42, 0.7, 0.94], [0.52, 0.76, 0.86], [0.34, 0.62, 0.9], [0.34, 0.54, 0.94]];
+        const KINDS = {
+            clear:  { cover: 0.2,  wet: 0,    breeze: 0.6, storm: 0 },
+            cloudy: { cover: 0.68, wet: 0,    breeze: 0.9, storm: 0 },
+            rain:   { cover: 0.88, wet: 0.55, breeze: 1.1, storm: 0 },
+            storm:  { cover: 1,    wet: 1,    breeze: 2,   storm: 1 }
+        };
+        const spell = (n, at) => {
+            const h = hash(n, 90210), o = ODDS[round(at) % 4];
+            return h < o[0] ? 'clear' : h < o[1] ? 'cloudy' : h < o[2] ? 'rain' : 'storm';
+        };
+        const spellAt = () => floor(moment().getTime() / DAY / (lapse ? 0.4 : SPELL));
+        // How much of the last two days it spent snowing: that is what lies on the ground,
+        // whether or not anyone was here to watch it fall.
+        function settled() {
+            if (set.season !== null || lapse) return 1;
+            let sum = 0;
+            for (let i = 1; i <= 64; i++) sum += KINDS[spell(spellAt() - i, season)].wet * (1 - i / 80);
+            return clamp(0.3 + sum / 9);
+        }
+        let lying = 1, lyingAt = -1;
+
+        const air = { cover: 0.2, wet: 0, breeze: 0.6, storm: 0, day: 1, dusk: 0, gloom: 0, rain: 0, snow: 0, mist: 0, flash: 0, alt: 1 };
+        const key = { x: 0, y: 0, c: [255, 240, 200], amp: 1 }; // whichever of sun and moon is lighting the scene
+        const moon = { x: 0, y: 0, phase: 0, up: 0, lit: 0 };
+        const L = [1, 1, 1];
+        let skyTop = [0, 0, 0], skyLow = [0, 0, 0], lamp = 0, lampSet = null, bolt = null, nextBolt = 5, star = null, fresh = true;
+        const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+        function atmosphere(dt) {
+            const kind = set.weather || spell(spellAt(), season), want = KINDS[kind], ease = fresh ? 1 : 1 - exp(-dt * (lapse ? 1.2 : 0.45));
+            for (const k of ['cover', 'wet', 'breeze', 'storm']) air[k] = mix(air[k], want[k], ease);
+            fresh = false;
+            const cold = sA === 3 ? 1 - sT : sB === 3 ? sT : 0, freeze = smooth(cold * 2.2 - 0.6);
+            air.snow = air.wet * freeze; air.rain = air.wet * (1 - freeze);
+            air.gloom = smooth((air.cover - 0.35) / 0.65);
+            if (floor(T / 30) !== lyingAt) { lyingAt = floor(T / 30); lying = settled(); }
+
+            // sun: long summer days, short winter ones
+            const hour = hourNow(), long = cos((season - 0.73) * PI / 2), half = 6.3 + 1.9 * long, rise = 12.6 - half;
+            const p = ((hour - rise + 24) % 24) / (half * 2), over = W / 2 + S * 0.12, span = min(S * 0.8, W * 0.46);
+            const alt = p <= 1 ? sin(PI * p) : -sin(PI * (p - 1) * half * 2 / (24 - half * 2));
+            air.alt = alt;
+            air.day = smooth((alt + 0.16) / 0.42);
+            air.dusk = exp(-Math.pow((alt - 0.04) / 0.17, 2));
+            air.mist = smooth(1 - abs(hour - 6.6) / 2.6) * (1 - 0.6 * air.gloom) * (0.75 - 0.25 * long) + air.rain * 0.2;
+
+            // moon: its true phase, and it rises later the older it is
+            moon.phase = ((moment().getTime() - Date.UTC(2000, 0, 6, 18, 14)) / DAY / 29.530588) % 1;
+            const mp = ((hour - 6 - moon.phase * 24 + 48) % 24) / 12;
+            moon.up = mp < 1 ? smooth(sin(PI * mp) * 8) : 0;
+            moon.x = over - span * cos(PI * mp); moon.y = horizon - S * 0.4 * sin(PI * mp);
+            moon.lit = (1 - cos(moon.phase * PI * 2)) / 2;
+
+            const open = 1 - air.gloom * 0.92;
+            const sunAmp = smooth((alt + 0.05) * 7), moonAmp = moon.up * moon.lit * 0.75 * smooth((-alt - 0.05) * 7);
+            if (alt > -0.05) {
+                key.x = over - span * cos(PI * p); key.y = horizon - S * 0.46 * alt * (0.86 + 0.14 * long);
+                key.c = lerp3(blend(YEAR.sun), [255, 150, 84], air.dusk * 0.75); key.amp = sunAmp * open;
+            } else { key.x = moon.x; key.y = moon.y; key.c = [206, 222, 255]; key.amp = moonAmp * open; }
+
+            air.flash = 0;
+            if (bolt) {
+                bolt.age += dt;
+                air.flash = calm.matches ? 0 : exp(-bolt.age * 5) * bolt.near; // one soft swell, never a strobe
+                if (bolt.age > 1.2) bolt = null;
+            } else if (air.storm > 0.6 && (nextBolt -= dt) < 0) { nextBolt = rnd(6, 15); strike(); }
+
+            // sky
+            skyTop = lerp3([5, 9, 28], blend(YEAR.skyTop), air.day); skyLow = lerp3([27, 40, 84], blend(YEAR.skyLow), air.day);
+            const red = air.dusk * (1 - 0.7 * air.gloom);
+            skyTop = lerp3(skyTop, [78, 66, 128], red * 0.55); skyLow = lerp3(skyLow, [255, 146, 96], red * 0.8);
+            const grey = c => { const v = (c[0] + c[1] + c[2]) / 3 * (0.86 - 0.34 * air.storm); return [v * 0.93, v * 0.98, v * 1.09]; };
+            skyTop = lerp3(skyTop, grey(skyTop), air.gloom * 0.85); skyLow = lerp3(skyLow, grey(skyLow), air.gloom * 0.8);
+            skyTop = lerp3(skyTop, [196, 206, 240], air.flash * 0.55); skyLow = lerp3(skyLow, [214, 222, 250], air.flash * 0.6);
+
+            // and what it does to everything under it
+            const night = [0.25 + moonAmp * 0.1, 0.32 + moonAmp * 0.13, 0.54 + moonAmp * 0.18], dim = 1 - air.gloom * (0.22 + 0.16 * air.storm);
+            const tone = lerp3(lerp3(night, [1, 1, 1], air.day), [1.02, 0.72, 0.64], red * 0.55);
+            for (let n = 0; n < 3; n++) L[n] = tone[n] * dim + air.flash * 0.5;
+            const wantLamp = lampSet ?? (air.day < 0.45 || air.storm > 0.7 ? 1 : 0);
+            lamp += (wantLamp - lamp) * min(1, dt * 5);
+        }
+
+        function strike() {
+            const path = [], near = rnd(0.45, 1);
+            let x = rnd(W * 0.08, W * 0.92), y = 0;
+            const end = horizon - S * 0.05;
+            while (y < end) {
+                path.push([x, y]);
+                if (Math.random() < 0.07) { let bx = x, by = y; const lean = Math.random() < 0.5 ? -1 : 1; for (let i = rnd(5, 16); i > 0; i--) path.push([bx += lean * rnd(0, 1.6), by += 1]); }
+                x += rnd(-1.7, 1.7); y += 1;
+            }
+            bolt = { path, near, age: 0 };
+            thunder(near);
+        }
 
         // --------------------------------------------------------------- layout
         const canvas = document.getElementById('scene');
@@ -165,7 +331,7 @@
         const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
         let W, H, S, cell, image, px, pattern;
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
-        let sunX, sunY, pivot, rope;
+        let pivot, rope, lantern, lampGlow, cabin, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
@@ -192,10 +358,8 @@
             for (let i = 3; i < px.length; i += 4) px[i] = 255;
 
             S = min(H, W * 1.1);
-            groundY = round(H / 2 + S * 0.31);
+            groundY = round(H / 2 + S * 0.31 + (H - S) * 0.13);
             horizon = round(groundY - S * 0.3);
-            sunX = W / 2 + S * 0.42;
-            sunY = horizon - S * 0.3;
             drops.length = rings.length = 0;
 
             soft = new Float32Array(W * H); grain = new Float32Array(W * H); glow = new Float32Array(W * H);
@@ -203,7 +367,6 @@
                 const i = y * W + x;
                 soft[i] = fbm(x / 15, y / 6);
                 grain[i] = hash(x, y);
-                glow[i] = exp(-hypot(x - sunX, y - sunY) / (S * 0.2));
             }
             bank = new Int16Array(W); ridgeFar = new Int16Array(W); ridgeNear = new Int16Array(W);
             for (let x = 0; x < W; x++) {
@@ -213,6 +376,17 @@
                 ridgeNear[x] = round(horizon - S * (0.015 + 0.06 * noise(u * 5 + 3, 5)) - 3 * hash(x, 77));
             }
             grow();
+            lampGlow = new Float32Array(W * H);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) lampGlow[y * W + x] = 2.1 * exp(-hypot(x - lantern.x, (y - lantern.y - 3) * 0.8) / (S * 0.17));
+            cabin = round(W / 2 + S * 0.27);
+            glowAt[0] = -1e9;
+            const wide = W > H * 1.15;
+            clockAt = { x: wide ? min(W - 47, W / 2 + S * 0.55) : W / 2, y: wide ? 9 : 11, size: wide || W > 150 ? 32 : 26 };
+            written = '';
+            // keep the canopy off the clock, thinning towards it rather than cutting a straight edge
+            const reach = clockAt.size * 1.2 + 6, under = clockAt.y + clockAt.size * 0.8 + 11;
+            leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 10 * hash(q.x * 9, q.y * 9) - 2);
+            for (let y = 0; y < min(H, under - 1); y++) for (let x = max(0, floor(clockAt.x - reach)); x < min(W, clockAt.x + reach); x++) wood[y * W + x] = 0;
             blades = [];
             for (let x = 0; x < W; x += 1) if (hash(x, 5) < 0.75) blades.push({ x, h: S * (0.02 + 0.06 * hash(x, 6) * noise(x / 12, 8)), n: hash(x, 7) });
         }
@@ -267,6 +441,7 @@
                 const t = i / reach;
                 knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
                 if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
+                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by) };
                 for (const p of sprout) if (abs(t - p) < 0.5 / reach) limb(bx, by, a - r(0.6, 1.1), S * r(0.1, 0.17), max(1.5, S * 0.014), 1, 0.3, 1);
                 a = mix(-0.55, 0.06, smooth(t * 2.2));
                 bx += cos(a); by += sin(a);
@@ -298,6 +473,12 @@
         function put(x, y, c, a = 1) {
             x = round(x); y = round(y);
             if (x < 0 || y < 0 || x >= W || y >= H) return;
+            const n = y * W + x, i = n * 4, w = lampGlow[n] * lamp;
+            px[i] += (c[0] * (L[0] + w) - px[i]) * a; px[i + 1] += (c[1] * (L[1] + w * 0.7) - px[i + 1]) * a; px[i + 2] += (c[2] * (L[2] + w * 0.32) - px[i + 2]) * a;
+        }
+        function shine(x, y, c, a = 1) {
+            x = round(x); y = round(y);
+            if (x < 0 || y < 0 || x >= W || y >= H) return;
             const i = (y * W + x) * 4;
             px[i] += (c[0] - px[i]) * a; px[i + 1] += (c[1] - px[i + 1]) * a; px[i + 2] += (c[2] - px[i + 2]) * a;
         }
@@ -310,9 +491,16 @@
         const MAX_DROPS = 900;
 
         function backdrop(snow) {
-            const top = blend(YEAR.skyTop), low = blend(YEAR.skyLow), sun = blend(YEAR.sun);
-            const far = blend(YEAR.hillFar), near = blend(YEAR.hillNear);
-            const drift = floor(T * 0.7);
+            const far = blend(YEAR.hillFar), near = blend(YEAR.hillNear), drift = floor(T * (0.4 + air.breeze * 0.9));
+            for (const c of [far, near]) for (let n = 0; n < 3; n++) c[n] *= L[n];
+            const cap3 = SNOW.map((v, n) => v * L[n]);
+            if (hypot(key.x - glowAt[0], key.y - glowAt[1]) > 0.4) {
+                glowAt = [key.x, key.y];
+                for (let y = 0; y < horizon; y++) for (let x = 0; x < W; x++) glow[y * W + x] = exp(-hypot(x - key.x, y - key.y) / (S * 0.2));
+            }
+            const dark = Math.pow(1 - air.day, 2) * (1 - air.gloom), halo = key.amp * (0.3 + 0.62 * air.day + 0.3 * air.dusk);
+            const thick = 0.6 - air.cover * 0.34, lit = lerp3(lerp3([40, 50, 86], [255, 255, 255], air.day), [255, 172, 140], air.dusk * 0.6);
+            const shade = 1 - air.gloom * (0.36 + 0.24 * air.storm), puff = lit.map((v, n) => v * shade * (1 - air.gloom * [0.1, 0.05, 0][n]) + air.flash * 90);
             for (let y = 0; y < horizon; y++) {
                 const g = smooth(1 - (horizon - y) / (S * 0.75));
                 for (let x = 0; x < W; x++) {
@@ -320,26 +508,124 @@
                     let r, gr, b;
                     if (y >= ridgeNear[x]) {
                         const cap = snow * (grain[i] < 0.3 ? 0.75 : 0.08), k = 0.8 + 0.4 * grain[i];
-                        r = mix(near[0] * k, SNOW[0], cap); gr = mix(near[1] * k, SNOW[1], cap); b = mix(near[2] * k, SNOW[2], cap);
+                        r = mix(near[0] * k, cap3[0], cap); gr = mix(near[1] * k, cap3[1], cap); b = mix(near[2] * k, cap3[2], cap);
                     } else if (y >= ridgeFar[x]) {
-                        const cap = snow * smooth(1.2 - (y - ridgeFar[x]) / (S * 0.06)) * 0.75, haze = (y - ridgeFar[x]) / (S * 0.3) + glow[i] * 0.4;
-                        r = mix(mix(far[0], low[0], haze), 250, cap); gr = mix(mix(far[1], low[1], haze), 252, cap); b = mix(mix(far[2], low[2], haze), 255, cap);
+                        const cap = snow * smooth(1.2 - (y - ridgeFar[x]) / (S * 0.06)) * 0.75, haze = clamp((y - ridgeFar[x]) / (S * 0.3) + glow[i] * 0.4 * halo + air.wet * 0.35);
+                        r = mix(mix(far[0], skyLow[0], haze), cap3[0], cap); gr = mix(mix(far[1], skyLow[1], haze), cap3[1], cap); b = mix(mix(far[2], skyLow[2], haze), cap3[2], cap);
                     } else {
-                        const cloud = smooth((soft[y * W + (x + drift) % W] - 0.52) * 5) * 0.5 * g;
-                        const s = glow[i] * 0.95;
-                        r = mix(mix(top[0], low[0], g), 255, cloud); gr = mix(mix(top[1], low[1], g), 255, cloud); b = mix(mix(top[2], low[2], g), 255, cloud);
-                        r = mix(r, sun[0], s); gr = mix(gr, sun[1], s); b = mix(b, sun[2], s);
+                        const n = soft[y * W + (x + drift) % W], cloud = smooth((n - thick) * 5) * (0.4 + 0.45 * air.gloom) * mix(g, 1, air.gloom);
+                        const s = min(1, glow[i] * halo);
+                        r = mix(skyTop[0], skyLow[0], g); gr = mix(skyTop[1], skyLow[1], g); b = mix(skyTop[2], skyLow[2], g);
+                        if (dark > 0.02) {
+                            const band = exp(-Math.pow(((x - W * 0.6) * 0.55 + (y - horizon * 0.45)) / (S * 0.13), 2)) * soft[i] * 34 * dark;
+                            r += band * 0.8; gr += band * 0.8; b += band * 1.3;
+                            if (grain[i] > 0.9915 - band * 0.0003) {
+                                const tw = dark * (0.35 + 0.65 * hash(x, y + 5)) * (0.7 + 0.3 * sin(T * (1 + 3 * hash(y, x)) + x));
+                                r = mix(r, 236, tw); gr = mix(gr, 240, tw); b = mix(b, 255, tw);
+                            }
+                        }
+                        r = mix(r, key.c[0], s); gr = mix(gr, key.c[1], s); b = mix(b, key.c[2], s);
+                        r = mix(r, puff[0], cloud); gr = mix(gr, puff[1], cloud); b = mix(b, puff[2], cloud);
                     }
                     px[o] = r; px[o + 1] = gr; px[o + 2] = b;
                 }
             }
+            orbs();
+            if (bolt && !calm.matches) for (const [x, y] of bolt.path) if (sky(x, y)) shine(x, y, [246, 244, 255], clamp(1.3 - bolt.age * 4.5) * (0.5 + bolt.near / 2));
+            if (star) {
+                star.age += 1 / 30;
+                for (let i = 0; i < 13; i++) { const x = star.x + (star.age * 95 - i) * star.way, y = star.y + (star.age * 95 - i) * 0.36; if (sky(x, y)) shine(x, y, [240, 246, 255], (1 - i / 13) * clamp(2.4 - star.age * 3.4)); }
+                if (star.age > 0.75) star = null;
+            } else if (dark > 0.7 && Math.random() < 0.0012) { star = { x: rnd(W * 0.2, W * 0.8), y: rnd(4, horizon * 0.35), way: Math.random() < 0.5 ? -1 : 1, age: 0 }; chime(3, 0.35); }
+            writeClock();
+            // someone lives across the water
+            const lampLit = 1 - air.day, wall = [96, 66, 50], roof = lerp3([70, 44, 44], [226, 234, 244], snow);
+            for (let v = 1; v <= 4; v++) for (let u = 0; u < 9; u++) put(cabin + u, horizon - v, wall);
+            for (let v = 0; v < 4; v++) for (let u = v - 1; u < 10 - v; u++) put(cabin + u, horizon - 5 - v, roof);
+            put(cabin + 7, horizon - 9, wall); put(cabin + 7, horizon - 8, wall);
+            for (const u of [2, 3, 6]) for (const v of [2, 3]) shine(cabin + u, horizon - v, [255, 206, 112], 0.25 + 0.75 * lampLit);
+            for (let i = 0; i < 9; i++) { const a = (T * 0.16 + i / 9) % 1; put(cabin + 7 + sin(a * 7 + i) * 1.5 + wind * a * 12, horizon - 10 - a * S * 0.11, [200, 204, 214], (1 - a) * 0.4 * (level([0.4, 0, 0.7, 1]))); }
+        }
+        const sky = (x, y) => (x = round(x), y = round(y), x >= 0 && x < W && y >= 0 && y < ridgeFar[x] && y < ridgeNear[x]);
+
+        function orbs() {
+            const R = max(4, S * 0.045), veil = max(0, 1 - air.gloom * 1.12);
+            if (air.alt > -0.12 && veil > 0.05) for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) {
+                const x = key.x + u, y = key.y + v;
+                if (air.alt > -0.05 && u * u + v * v <= R * R * 0.72 && sky(x, y)) shine(x, y, lerp3([255, 252, 232], [255, 190, 110], air.dusk), 0.9 * veil);
+            }
+            const seen = moon.up * (1 - air.day * 0.82) * veil;
+            if (seen < 0.03) return;
+            const edge = cos(moon.phase * PI * 2), wax = moon.phase < 0.5;
+            for (let v = -floor(R); v <= R; v++) for (let u = -floor(R); u <= R; u++) {
+                const a = u / R, b = v / R;
+                if (a * a + b * b > 1 || !sky(moon.x + u, moon.y + v)) continue;
+                const w = sqrt(1 - b * b), bright = wax ? a > edge * w : a < -edge * w;
+                const sea = noise(u * 0.34 + 40, v * 0.34 + 9) > 0.56 ? 0.82 : 1;
+                shine(moon.x + u, moon.y + v, bright ? [250 * sea, 246 * sea, 226 * sea] : [64, 74, 108], bright ? seen : seen * 0.35 * (1 - air.day));
+            }
+        }
+
+        // --------------------------------------------------------------- clock
+        // The time hangs in the sky in the same cells as everything else: DotGothic16 for the
+        // hour, Silkscreen for the date. It is part of the backdrop, so leaves pass in front.
+        const faces = [new FontFace('DotGothic16', 'url(/DotGothic16.woff2)'), new FontFace('Silkscreen', 'url(/Silkscreen.woff2)')];
+        let inked = false, written = '', ink = [], shadow = [];
+        Promise.all(faces.map(f => f.load())).then(() => { faces.forEach(f => document.fonts.add(f)); inked = true; }, () => {});
+        let twelve = /12/.test(Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle || '');
+        try { twelve = JSON.parse(localStorage.getItem('tree-swing-12h')) ?? twelve; } catch {}
+        const slate = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+
+        function stamp(text, font, cx, y, spacing, tag) {
+            slate.canvas.width = 180; slate.canvas.height = 44;
+            slate.font = font; slate.textBaseline = 'top'; slate.fillStyle = '#fff';
+            const chars = [...text], wide = chars.map(c => round(slate.measureText(c).width) + spacing), all = wide.reduce((a, b) => a + b, -spacing);
+            let x = 0;
+            chars.forEach((c, i) => {
+                slate.clearRect(0, 0, 180, 44); slate.fillText(c, 2, 4);
+                const d = slate.getImageData(0, 0, 40, 44).data;
+                for (let v = 0; v < 44; v++) for (let u = 0; u < 40; u++) if (d[(v * 40 + u) * 4 + 3] > 120) ink.push([round(cx - all / 2) + x + u - 2, y + v - 4, c === ':' ? 'colon' : tag]);
+                x += wide[i];
+            });
+        }
+
+        function writeClock() {
+            if (!inked) return;
+            const hour = hourNow(), hh = floor(hour), mm = floor((hour - hh) * 60 + 1e-6), d = moment();
+            const time = (twelve ? hh % 12 || 12 : String(hh).padStart(2, '0')) + ':' + String(mm).padStart(2, '0');
+            const day = set.season !== null || lapse ? NAMES[round(season) % 4] : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+            const half = twelve ? (hh < 12 ? 'AM' : 'PM') : '', under = day.toUpperCase();
+            if (time + half + under !== written) {
+                written = time + half + under;
+                ink = [];
+                stamp(time, clockAt.size + 'px DotGothic16', clockAt.x - (half ? 6 : 0), clockAt.y - round(clockAt.size * 0.14), 0, 'time');
+                const foot = max(...ink.map(c => c[1]));
+                if (half) stamp(half, '8px Silkscreen', max(...ink.map(c => c[0])) + 10, foot - 6, 1, 'date');
+                clockAt.foot = foot + 11;
+                stamp(under, '8px Silkscreen', clockAt.x, foot + 3, 1, 'date');
+                const spill = max(0, max(...ink.map(c => c[0])) - (W - 6));
+                for (const c of ink) c[0] -= spill;
+                // a soft dark bed, so pale digits still read against a noon sky
+                const bed = new Map();
+                for (const [x, y] of ink) for (let v = -3; v <= 3; v++) for (let u = -3; u <= 3; u++) {
+                    const k = (y + v) * 4096 + x + u, a = 1 - hypot(u, v) / 4.3;
+                    if (a > (bed.get(k) || 0)) bed.set(k, a);
+                }
+                shadow = [...bed].map(([k, a]) => [k & 4095, k >> 12, a]).filter(c => c[0] < W && c[1] >= 0);
+                const spoken = document.getElementById('spoken');
+                if (!lapse) spoken.textContent = [time, half, day].join(' ');
+            }
+            const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), pale = lerp3([255, 226, 160], [255, 253, 240], air.day);
+            for (const [x, y, a] of shadow) shine(x, y, bed, a * (0.32 + 0.4 * air.day));
+            const beat = lapse || calm.matches || Date.now() % 1000 < 500 ? 1 : 0.25;
+            for (const [x, y, tag] of ink) shine(x, y, pale, tag === 'colon' ? beat : tag === 'date' ? 0.86 : 1);
         }
 
         // The lake. Waves are long flat noise, squeezed towards the far shore by perspective.
         // Each cell mirrors the rows above the horizon through its wave's slope, blurred more
         // the nearer it is, so the hills smear into streaks instead of standing on their heads.
         function lake(ice) {
-            const tint = blend(YEAR.water), sun = blend(YEAR.sun), low = blend(YEAR.skyLow);
+            const tint = blend(YEAR.water).map((v, n) => v * L[n]), sun = key.c, low = skyLow;
             const tick = floor(T * 7), span = S * 0.32;
             for (let y = horizon; y < H; y++) {
                 const d = y - horizon, deep = min(1.2, d / span), near = 0.22 + deep;
@@ -353,7 +639,8 @@
                     let r = 0, g = 0, b = 0;
                     if (frozen < 1) {
                         const swell = noise(u * 0.035 + T * 0.22, row * 0.55 - T * 0.5), chop = noise(u * 0.1 - T * 0.5, row * 1.25 + T * 0.35);
-                        let wave = swell * 0.55 + chop * 0.45 - 0.5, lit = 0;
+                        let wave = swell * 0.55 + chop * 0.45 - 0.5, lit = air.rain > 0.02 && hash(x >> 1, y * 57 + tick) < air.rain * 0.05 ? 0.3 : 0;
+                        wave *= 0.75 + air.breeze * 0.25;
                         for (const q of rings) {
                             const e = hypot(x - q.x, (y - q.y) * 2.6) - q.r;
                             if (abs(e) < 2.4) { const k = (1 - abs(e) / 2.4) * q.life; wave += k * 0.3; lit += k * 0.45; }
@@ -369,16 +656,16 @@
                         g = mix(mix(tint[1] * shade, g / 3 * (0.78 + 0.22 * body), mirror), low[1], crest + mist);
                         b = mix(mix(tint[2] * shade, b / 3 * (0.84 + 0.16 * body), mirror), low[2], crest + mist);
                         // glints ride the crests: packed under the sun, rare elsewhere, in short dashes
-                        const off = (x - sunX) / track, path = exp(-off * off) * smooth(deep * 9);
+                        const off = (x - key.x) / track, path = exp(-off * off) * smooth(deep * 9) * key.amp;
                         const spark = hash((x + (y & 1)) >> 1, y * 131 + tick);
-                        if (wave > 0.2 - path * 0.3 && spark < path * 0.62 + 0.012) lit += 0.55 + 0.45 * path;
+                        if (wave > 0.2 - path * 0.3 && spark < path * 0.62 + 0.012 * air.day) lit += 0.55 + 0.45 * path;
                         lit = min(1, lit + path * 0.24);
                         r = mix(r, sun[0], lit); g = mix(g, sun[1], lit); b = mix(b, sun[2], lit);
                     }
                     if (frozen > 0) {
                         const crack = abs(soft[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = soft[i] > 0.6 ? 0.5 : 0.12;
                         const f = frozen < 1 ? frozen * 0.9 : 1;
-                        r = mix(r, mix(88, 236, dust + crack), f); g = mix(g, mix(124, 243, dust + crack), f); b = mix(b, mix(164, 250, dust + crack), f);
+                        r = mix(r, mix(88, 236, dust + crack) * L[0], f); g = mix(g, mix(124, 243, dust + crack) * L[1], f); b = mix(b, mix(164, 250, dust + crack) * L[2], f);
                     }
                     px[o] = r; px[o + 1] = g; px[o + 2] = b;
                 }
@@ -386,17 +673,19 @@
         }
 
         function ground(snow, litter, bloomAmt, leafy) {
-            const green = GRASS[sA], next = GRASS[sB], shift = round(sin(T * 0.5) * 2 + wind * 2);
+            // winter's ramp is snow, so how much of it shows is a matter of how much is lying
+            const green = sA === 3 ? GRASS[3] : GRASS[sA], next = sA === 3 ? GRASS[sT < 0.5 ? 2 : 0] : GRASS[sB], shift = round(sin(T * 0.5) * 2 + wind * 2);
             const flowers = [[255, 240, 244], [255, 214, 92], [240, 140, 190]];
             for (let x = 0; x < W; x++) for (let y = bank[x]; y < H; y++) {
                 const i = y * W + x, o = i * 4, d = y - bank[x];
                 // dappled light: holes in the canopy's shadow, thinning as the leaves go
                 const under = exp(-Math.pow((x - W / 2 + S * 0.16) / (S * 0.5), 2)) * leafy;
                 const dapple = soft[(y % H) * W + clamp(x + shift, 0, W - 1)] > 0.52 ? 0.3 : -0.16;
-                let v = 0.56 + (soft[i] - 0.5) * 0.55 + (grain[i] - 0.5) * 0.3 + dapple * under - d / S * 0.75 + (d < 2 ? 0.2 : 0);
-                const k = round(clamp(v) * (SHADES - 1)), t = clamp(sT * 2.2 - soft[i] * 1.2);
+                let v = 0.56 + (soft[i] - 0.5) * 0.55 + (grain[i] - 0.5) * 0.3 + dapple * under * (0.25 + 0.75 * key.amp) - air.rain * 0.06 - d / S * 0.75 + (d < 2 ? 0.2 : 0);
+                const k = round(clamp(v) * (SHADES - 1)), t = sB === 3 ? clamp((snow * 1.5 - soft[i] * 0.9) * 3) : sA === 3 ? clamp(1 - (snow * 1.5 - soft[i] * 0.9) * 3) : clamp(sT * 2.2 - soft[i] * 1.2);
                 const c = green[k], e = next[k];
-                px[o] = mix(c[0], e[0], t); px[o + 1] = mix(c[1], e[1], t); px[o + 2] = mix(c[2], e[2], t);
+                const w = lampGlow[i] * lamp;
+                px[o] = mix(c[0], e[0], t) * (L[0] + w); px[o + 1] = mix(c[1], e[1], t) * (L[1] + w * 0.7); px[o + 2] = mix(c[2], e[2], t) * (L[2] + w * 0.32);
                 const h = hash(x, y + 991);
                 if (h < bloomAmt * 0.035) put(x, y, flowers[floor(h * 9999) % 3]);
                 else if (h < litter * (0.05 + 0.3 * under + 0.3 * exp(-Math.pow((x - W / 2 + S * 0.2) / (S * 0.35), 2))) && snow < grain[i]) put(x, y, LEAF[floor(h * 9999) % 3][2][8 + floor(grain[i] * 12)]);
@@ -409,7 +698,8 @@
                 const i = y * W + x, w = wood[i];
                 if (!w) continue;
                 const o = i * 4, k = 0.3 + w * 1.35;
-                px[o] = bark[0] * k; px[o + 1] = bark[1] * k; px[o + 2] = bark[2] * k;
+                const lampward = lampGlow[i] * lamp;
+                px[o] = bark[0] * k * (L[0] + lampward); px[o + 1] = bark[1] * k * (L[1] + lampward * 0.7); px[o + 2] = bark[2] * k * (L[2] + lampward * 0.32);
                 if (snow > 0 && (y === 0 || !wood[i - W]) && (wood[i - 1] || wood[i + 1]) && grain[i] < snow * 1.1) {
                     put(x, y, SNOW);
                     if (grain[i] < snow * 0.6) put(x, y - 1, WHITE);
@@ -436,18 +726,45 @@
         }
 
         function rays(strength) {
-            if (strength <= 0.01) return;
-            const c = blend(YEAR.ray);
-            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-                const dx = sunX - x, dy = y - sunY;
-                if (dy < 2) continue;
-                const a = dx / dy; // slope of the beam through this cell
-                if (a < -0.3 || a > 2.4) continue;
+            strength *= key.amp * mix(0.35, 1, air.day);
+            if (strength <= 0.012) return;
+            const c = lerp3(key.c, blend(YEAR.ray), air.day * 0.5);
+            for (let y = max(0, floor(key.y) + 2); y < H; y++) for (let x = 0; x < W; x++) {
+                const dy = y - key.y, a = (key.x - x) / dy; // slope of the beam through this cell
+                if (a < -2.4 || a > 2.4) continue;
                 const beam = smooth((noise(a * 7 + 20 + T * 0.04, 0.5) - 0.52) * 5);
                 if (!beam) continue;
                 const i = (y * W + x) * 4, k = beam * strength * exp(-dy / (S * 0.5)) * smooth(dy / 12);
                 px[i] += (c[0] - px[i]) * k; px[i + 1] += (c[1] - px[i + 1]) * k; px[i + 2] += (c[2] - px[i + 2]) * k;
             }
+        }
+
+        function haze() {
+            if (air.mist < 0.02) return;
+            const c = lerp3(skyLow, [235, 240, 246].map((v, n) => v * L[n]), 0.4), deep = S * 0.13;
+            for (let y = max(0, floor(horizon - deep)); y < min(H, horizon + deep * 1.6); y++) for (let x = 0; x < W; x++) {
+                const k = air.mist * exp(-Math.pow((y - horizon - deep * 0.2) / (deep * 0.7), 2)) * smooth((noise(x / 26 + T * 0.09, y / 5) - 0.2) * 1.6) * 0.8, i = (y * W + x) * 4;
+                px[i] += (c[0] - px[i]) * k; px[i + 1] += (c[1] - px[i + 1]) * k; px[i + 2] += (c[2] - px[i + 2]) * k;
+            }
+        }
+
+        // Rain needs no memory: every drop is a function of the time.
+        function downpour() {
+            const n = round(air.rain * W * H * 0.014), slant = wind * 0.55, c = lerp3([120, 146, 190], [214, 228, 244], air.day), tail = 3 + round(air.rain * 2);
+            for (let i = 0; i < n; i++) {
+                const v = 95 + 60 * hash(i, 1), fall = hash(i, 2) * (H + 10) + T * v, lap = floor(fall / (H + 10)), y = fall % (H + 10) - 5;
+                const x = hash(i, lap + 3) * W * 1.3 - W * 0.15 + slant * (y - H / 2);
+                for (let k = 0; k < tail; k++) shine(x - slant * k, y - k, c, 0.42 * (1 - k / tail));
+                if (y > H * 0.7 && hash(i, lap + 9) < 0.2) { shine(x - 1, y - 1, c, 0.4); shine(x + 1, y - 1, c, 0.4); }
+            }
+        }
+
+        function drawLantern() {
+            const { x, y, top } = lantern, metal = [70, 56, 48];
+            for (let v = top; v < y - 2; v++) put(x, v, metal);
+            for (const [u, v] of [[-1, -2], [0, -2], [1, -2], [-2, -1], [2, -1], [-2, 0], [2, 0], [-2, 1], [2, 1], [-1, 2], [0, 2], [1, 2], [-2, 2], [2, 2]]) put(x + u, y + v, metal);
+            const flame = 0.92 + 0.08 * sin(T * 9) * sin(T * 5.3);
+            for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) shine(x + u, y + v, lerp3([118, 126, 128].map((c, n) => c * L[n]), u || v ? [255, 188, 84] : [255, 246, 206], lamp * flame));
         }
 
         const HALF = () => S * 0.055;
@@ -479,18 +796,19 @@
         function shed(count) {
             for (let i = 0; i < count; i++) {
                 const q = leaves[floor(Math.random() * leaves.length)];
-                if (q.keep <= level(LEAFINESS) + 0.25) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.6 && sB !== 3 ? sB : sA === 3 ? sB : sA][floor(clamp(q.shade + 0.15) * (SHADES - 1))]);
+                if (q.keep <= leafiness() + 0.25) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.6 && sB !== 3 ? sB : sA === 3 ? sB : sA][floor(clamp(q.shade + 0.15) * (SHADES - 1))]);
             }
         }
         let owed = { leaf: 0, snow: 0, mote: 0 };
         function weather(dt, snow, autumn, spring, summer) {
+            const dusky = 1 - air.day;
             const area = W / 200;
-            owed.leaf += dt * (autumn * 11 + spring * 5) * min(1.4, S / 110) * (1 + abs(gust) * 2);
-            owed.snow += dt * snow * 46 * area;
-            owed.mote += dt * summer * 2.4 * area;
+            owed.leaf += dt * (autumn * 11 + spring * 5) * min(1.4, S / 110) * (0.6 + abs(wind) * 1.6);
+            owed.snow += dt * air.snow * 95 * area;
+            owed.mote += dt * (summer * mix(2.4, 7, dusky) + spring * dusky * 1.5) * (1 - air.wet) * area;
             if (owed.leaf >= 1) { shed(floor(owed.leaf)); owed.leaf %= 1; }
             while (owed.snow >= 1) { owed.snow--; drop('snow', rnd(-W * 0.1, W * 1.1), -2, WHITE); }
-            while (owed.mote >= 1) { owed.mote--; drop('mote', rnd(0, W), rnd(horizon, H), [255, 246, 160]); }
+            while (owed.mote >= 1) { owed.mote--; drop('mote', rnd(0, W), rnd(horizon + S * 0.08, H), dusky > 0.5 ? [214, 255, 110] : [255, 246, 190]); }
             for (let i = drops.length - 1; i >= 0; i--) {
                 const q = drops[i];
                 q.age += dt;
@@ -498,7 +816,8 @@
                 if (q.kind === 'mote') {
                     q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt;
                     const a = sin(clamp(q.age / 7) * PI) * (0.55 + 0.45 * sin(T * 3 + q.n));
-                    put(q.x, q.y, q.c, a);
+                    shine(q.x, q.y, q.c, dusky > 0.5 ? smooth(a * 1.7 - 0.3) : a * 0.8);
+                    if (dusky > 0.5 && a > 0.45) for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) shine(q.x + u, q.y + v, q.c, a * 0.28);
                     if (q.age > 7) drops.splice(i, 1);
                     continue;
                 }
@@ -516,12 +835,12 @@
                 q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt;
                 // things beyond the bank land on the water; the rest reach the grass
                 const water = q.land > 0.62 && q.y < edge, stop = q.land > 0.62 ? mix(horizon + 4, edge - 2, (q.land - 0.62) / 0.38) : floorY;
-                put(q.x, q.y, q.c, leaf ? 1 : 0.55 + q.land * 0.45);
+                if (leaf) put(q.x, q.y, q.c); else shine(q.x, q.y, SNOW.map((v, n) => v * max(L[n], 0.6)), 0.5 + q.land * 0.5);
                 if (leaf && sin(T * 2.4 + q.n) > 0) put(q.x + 1, q.y, q.c);
                 if (q.y >= stop && q.y >= horizon) {
                     if (!leaf) { drops.splice(i, 1); continue; }
                     q.rest = rnd(3, 7); q.wet = water;
-                    if (water && snow < 0.4) ring(q.x, q.y, 0.35);
+                    if (water && snow < 0.4) { ring(q.x, q.y, 0.35); if (Math.random() < 0.3) chime(1, 0.3); }
                 } else if (q.y > H + 2 || q.x < -W * 0.3 || q.x > W * 1.3) drops.splice(i, 1);
             }
         }
@@ -531,23 +850,22 @@
         function step(dt) {
             T += dt;
             gust = max(0, sin(T * 0.23) * sin(T * 0.071 + 1));
-            wind = calm.matches ? 0.05 : 0.18 * sin(T * 0.5) + gust * 0.9;
-            if (auto && target === null) {
-                held += dt;
-                if (held > HOLD) { target = (round(season) + 1) % 4; held = 0; }
-            }
-            if (target !== null) {
-                let gap = target - season;
+            wind = calm.matches ? 0.05 : (0.18 * sin(T * 0.5) + gust * 0.9) * (0.5 + air.breeze * 0.5) + air.storm * (0.45 + 0.25 * sin(T * 1.9));
+            if (lapse) {
+                lapsed += dt / LAPSE_DAY;
+                season = (season + dt / LAPSE_YEAR * 4) % 4;
+            } else {
+                let gap = (set.season ?? calendarSeason(new Date())) - season;
                 gap -= round(gap / 4) * 4; // shortest way round the year
-                const move = dt / (auto ? TURN : 4);
-                if (abs(gap) <= move) { season = target; target = null; held = 0; }
-                else season = (season + (gap > 0 ? move : -move) + 4) % 4;
+                season = (season + clamp(gap, -dt / 4, dt / 4) + 4) % 4;
             }
             if (!swing.held) {
-                const g = 260 / rope;
+                const g = 260 / rope, before = swing.a, turning = swing.v;
                 swing.v += (-g * sin(swing.a) - swing.v * 0.09 + wind * 0.16) * dt;
                 swing.a += swing.v * dt;
                 if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
+                if (turning * swing.v < 0 && abs(swing.a) > 0.14) creak(abs(swing.a));
+                if (before * swing.a < 0 && abs(swing.v) > 0.45) chime(1, min(0.6, abs(swing.v) * 0.3));
             }
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
@@ -559,22 +877,26 @@
         function draw(dt) {
             sA = floor(season) % 4; sB = (sA + 1) % 4; sT = smooth(season - floor(season));
             const w = k => sA === k ? 1 - sT : sB === k ? sT : 0;
-            const winter = w(3), snow = smooth(winter * 1.5 - 0.4), leafy = level(LEAFINESS);
+            atmosphere(dt);
+            const winter = w(3), snow = smooth(winter * 1.6 - 0.35) * lying, leafy = leafiness();
             backdrop(snow);
             lake(smooth(winter * 1.4 - 0.4));
+            haze();
             ground(snow, sA === 2 || sB === 2 ? smooth(w(2) * 1.6 - 0.5 + (sA === 2 ? sT : 0)) * (1 - snow) : 0, w(0), leafy);
             trunk(snow);
             foliage(leafy);
+            drawLantern();
             drawSwing();
-            rays(0.42 * w(1) + 0.3 * w(2) + 0.24 * w(0) + 0.08 * winter);
+            rays(0.36 * w(1) + 0.3 * w(2) + 0.24 * w(0) + 0.1 * winter);
             const still = !calm.matches;
-            swing.snow = clamp(swing.snow + dt * (snow > 0.8 ? 0.07 : -0.3));
+            swing.snow = clamp(swing.snow + dt * (air.snow > 0.2 ? 0.07 : snow > 0.5 ? 0 : -0.3));
             if (abs(swing.v) > 1.1 && swing.snow > 0.2) {
                 const p = seat();
                 for (let i = 0; i < 26 * swing.snow; i++) drop('snow', p.x + rnd(-1, 1) * HALF(), p.y - 1, WHITE, swing.v * rope * 0.3);
                 swing.snow = 0;
             }
             weather(still ? dt : dt * 0.25, snow, w(2) + (sA === 2 ? sT * leafy : 0), w(0), w(1));
+            if (air.rain > 0.02) downpour();
             fringe();
             sctx.putImageData(image, 0, 0);
 
@@ -586,7 +908,7 @@
             bctx.drawImage(small, 0, 0, bloom.width, bloom.height);
             ctx.imageSmoothingEnabled = true;
             ctx.globalCompositeOperation = 'lighter';
-            ctx.globalAlpha = 0.24;
+            ctx.globalAlpha = 0.24 + 0.2 * (1 - air.day);
             ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
             ctx.globalAlpha = 1;
             ctx.globalCompositeOperation = 'source-over';
@@ -613,6 +935,7 @@
             for (let i = 0; i < 3; i++) step(d / 3);
             draw(d);
             label();
+            mixSound();
         }
 
         // ---------------------------------------------------------------- input
@@ -623,10 +946,12 @@
             const t = (p.y - pivot.y) / (q.y - pivot.y);
             return t > 0.25 && t <= 1 && abs(p.x - mix(pivot.x, q.x, t)) < HALF() * 1.3;
         };
+        const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 6;
+        const onClock = p => abs(p.x - clockAt.x) < 42 && p.y > 4 && p.y < clockAt.foot;
         let mode = null, was = null, wasAt = 0;
         function rustle(p, power) {
             let hit = 0;
-            const leafy = level(LEAFINESS), r = S * 0.08;
+            const leafy = leafiness(), r = S * 0.08;
             for (const q of leaves) if (abs(q.x - p.x) < r && abs(q.y - p.y) < r && hypot(q.x - p.x, q.y - p.y) < r) {
                 hit++;
                 if (q.keep <= leafy) { q.shake = 1; if (Math.random() < 0.012 * power) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.5 ? sB : sA][floor(q.shade * (SHADES - 1))]); }
@@ -638,11 +963,17 @@
             const p = at(e);
             canvas.setPointerCapture(e.pointerId);
             was = p; wasAt = e.timeStamp;
+            if (onLantern(p)) { lampSet = lamp > 0.5 ? 0 : 1; chime(1, 0.4); return; }
+            if (onClock(p)) {
+                twelve = !twelve;
+                try { localStorage.setItem('tree-swing-12h', twelve); } catch {}
+                return;
+            }
             if (onSwing(p)) { mode = 'swing'; swing.held = true; swing.v = 0; return; }
             mode = 'touch';
             if (rustle(p, 3)) return;
             const col = clamp(round(p.x), 0, W - 1);
-            if (p.y > horizon && p.y < bank[col]) ring(p.x, p.y);
+            if (p.y > horizon && p.y < bank[col]) { ring(p.x, p.y); chime(1, 0.7, p.x / W); }
         });
         canvas.addEventListener('pointermove', e => {
             const p = at(e);
@@ -653,12 +984,12 @@
                 was = p; wasAt = e.timeStamp;
                 return;
             }
-            canvas.style.cursor = onSwing(p) ? 'grab' : 'default';
+            canvas.style.cursor = onLantern(p) || onClock(p) ? 'pointer' : onSwing(p) ? 'grab' : 'default';
             if (was && hypot(p.x - was.x, p.y - was.y) < 4) return;
             was = p;
             rustle(p, mode ? 1.5 : 0.5);
             const col = clamp(round(p.x), 0, W - 1);
-            if (mode && p.y > horizon && p.y < bank[col]) ring(p.x, p.y, 0.7);
+            if (mode && p.y > horizon && p.y < bank[col]) { ring(p.x, p.y, 0.7); chime(1, 0.45, p.x / W); }
         });
         const release = e => {
             // holding still before letting go means no throw
@@ -668,23 +999,119 @@
         canvas.addEventListener('pointerup', release);
         canvas.addEventListener('pointercancel', release);
 
-        const NAMES = ['spring', 'summer', 'autumn', 'winter'];
-        const buttons = [...document.querySelectorAll('[data-season]')], autoButton = document.getElementById('auto');
+        // --------------------------------------------------------------- sound
+        // All synthesised, and off until asked for. Wind, water, rain and crickets follow the
+        // scene; leaves, ripples and the swing play notes from the season's own scale.
+        const SCALES = [[62, 0, 2, 4, 7, 9], [57, 0, 2, 4, 7, 11], [57, 0, 3, 5, 7, 10], [52, 0, 2, 3, 7, 8]];
+        let snd = null, loud = false, lastNote = 0, nextTune = 0;
+        function wire() {
+            const ac = new AudioContext(), out = ac.createGain(), squash = ac.createDynamicsCompressor(), room = ac.createConvolver(), wet = ac.createGain();
+            out.gain.value = 0;
+            out.connect(squash).connect(ac.destination);
+            const tail = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate), hiss = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
+            for (let ch = 0; ch < 2; ch++) { const d = tail.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1) * Math.pow(1 - i / d.length, 3); }
+            const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
+            room.buffer = tail; wet.gain.value = 0.5; room.connect(wet).connect(out);
+            const bed = (type, freq, q) => {
+                const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+                src.buffer = hiss; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
+                src.connect(f).connect(g).connect(out); src.start(0, rnd(0, 3));
+                return { f, g };
+            };
+            return { ac, out, room, hiss, wind: bed('bandpass', 380, 0.7), water: bed('lowpass', 420, 0.4), rain: bed('highpass', 1900, 0.3), patter: bed('bandpass', 900, 0.5), nextChirp: 0 };
+        }
+        const glide = (param, v, t = 0.3) => param.setTargetAtTime(v, snd.ac.currentTime, t);
+        function mixSound() {
+            if (!loud || snd.ac.state !== 'running') return;
+            const now = snd.ac.currentTime, blow = abs(wind);
+            glide(snd.wind.g.gain, 0.025 + blow * 0.11); glide(snd.wind.f.frequency, 260 + blow * 420);
+            glide(snd.water.g.gain, (0.05 + 0.035 * sin(T * 0.8) + 0.02 * sin(T * 1.7)) * (1 - 0.85 * level([0, 0, 0, 1])));
+            glide(snd.rain.g.gain, air.rain * 0.05); glide(snd.patter.g.gain, air.rain * 0.09);
+            const warm = level([0.35, 1, 0.3, 0]) * (1 - air.wet), dawn = air.day * level([1, 0.6, 0.25, 0.06]) * (1 - air.wet);
+            if (now > snd.nextChirp) {
+                snd.nextChirp = now + rnd(0.5, 1.1);
+                if (air.day < 0.4 && Math.random() < warm) for (let i = 0; i < 4; i++) tone(4300, 0.012, now + i * 0.055, 0.035, 'sine');
+                else if (Math.random() < dawn * 0.22) { const f = rnd(2300, 3400); for (let i = 0, n = floor(rnd(2, 5)); i < n; i++) tone(f * rnd(0.86, 1.16), 0.016, now + i * 0.13, 0.09, 'sine', 1.2); }
+            }
+        }
+        function tone(freq, vol, at, len, type, bend = 1, pan = 0) {
+            const { ac, out, room } = snd, o = ac.createOscillator(), g = ac.createGain(), p = ac.createStereoPanner();
+            o.type = type; o.frequency.setValueAtTime(freq, at);
+            if (bend !== 1) o.frequency.exponentialRampToValueAtTime(freq * bend, at + len);
+            g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + min(0.012, len / 3)); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+            p.pan.value = pan;
+            o.connect(g).connect(p); p.connect(out); p.connect(room);
+            o.start(at); o.stop(at + len + 0.02);
+        }
+        function chime(count, vol, across = Math.random()) {
+            if (!loud || snd.ac.state !== 'running') return;
+            const now = snd.ac.currentTime;
+            if (now - lastNote < 0.16) return;
+            lastNote = now;
+            const [root, ...steps] = SCALES[round(season) % 4], from = floor(across * 9);
+            for (let i = 0; i < count; i++) {
+                const n = from + i * 2, note = root + steps[n % 5] + 12 * floor(n / 5) + (air.day > 0.4 ? 12 : 0), f = 440 * Math.pow(2, (note - 69) / 12);
+                tone(f, vol * 0.16, now + i * 0.13, 1.9, 'sine', 1, across - 0.5); tone(f * 2.001, vol * 0.04, now + i * 0.13, 0.7, 'triangle', 1, across - 0.5);
+            }
+        }
+        function creak(a) {
+            if (!loud || snd.ac.state !== 'running') return;
+            const now = snd.ac.currentTime, f = rnd(210, 260);
+            for (let i = 0; i < 5; i++) tone(f * (1 + i * 0.05), 0.02 * min(1, a * 1.6), now + i * 0.028, 0.03, 'sawtooth', 1.1);
+        }
+        function thunder(near) {
+            if (!loud || snd.ac.state !== 'running') return;
+            const { ac, hiss, out, room } = snd, at = ac.currentTime + (1.1 - near) * 4, src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+            src.buffer = hiss; src.loop = true; src.playbackRate.value = 0.5; f.type = 'lowpass';
+            f.frequency.setValueAtTime(160 + near * 420, at); f.frequency.exponentialRampToValueAtTime(60, at + 3);
+            g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.5 * near, at + 0.09);
+            g.gain.exponentialRampToValueAtTime(0.14 * near, at + 0.7); g.gain.exponentialRampToValueAtTime(0.24 * near, at + 1.1); g.gain.exponentialRampToValueAtTime(0.0001, at + 4.2);
+            src.connect(f).connect(g); g.connect(out); g.connect(room); src.start(at, rnd(0, 2)); src.stop(at + 4.3);
+        }
+        // now and then the place hums a couple of notes to itself
+        setInterval(() => { if (loud && Date.now() > nextTune) { nextTune = Date.now() + rnd(4000, 10000); chime(floor(rnd(1, 4)), 0.4); } }, 500);
+        const soundButton = document.getElementById('sound');
+        soundButton.addEventListener('click', () => {
+            loud = !loud;
+            if (loud) { snd = snd || wire(); snd.ac.resume(); }
+            glide(snd.out.gain, loud ? 0.9 : 0, 0.25);
+            soundButton.setAttribute('aria-pressed', loud);
+        });
+
+        // --------------------------------------------------------------- panel
+        const buttons = [...document.querySelectorAll('[data-season]')], nowButton = document.getElementById('now'), lapseButton = document.getElementById('lapse');
+        const hourInput = document.getElementById('hour'), weatherInput = document.getElementById('weather'), panel = document.getElementById('panel');
         let shown = '';
         function label() {
-            const now = target ?? round(season) % 4, key = now + ' ' + auto;
-            if (key === shown) return;
-            shown = key;
-            buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === now));
-            autoButton.setAttribute('aria-pressed', auto);
+            const minute = floor(hourNow() * 12) * 5;
+            if (document.activeElement !== hourInput || set.hour === null) hourInput.value = minute;
+            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute].join();
+            if (state === shown) return;
+            shown = state;
+            hourInput.setAttribute('aria-valuetext', String(floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'));
+            buttons.forEach((b, i) => b.setAttribute('aria-pressed', !lapse && i === set.season));
+            nowButton.setAttribute('aria-pressed', live);
+            lapseButton.setAttribute('aria-pressed', lapse);
         }
-        buttons.forEach((b, i) => b.addEventListener('click', () => { auto = false; target = i; }));
-        autoButton.addEventListener('click', () => { auto = !auto; held = HOLD; });
+        function stopLapse() { lapse = false; lapsed = 0; lyingAt = -1; }
+        buttons.forEach((b, i) => b.addEventListener('click', () => { stopLapse(); set.season = i; }));
+        nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; });
+        lapseButton.addEventListener('click', () => { const go = !lapse; stopLapse(); lapse = go; if (go) set.season = set.hour = null; });
+        hourInput.addEventListener('input', () => { if (lapse) stopLapse(); set.hour = hourInput.value / 60; });
+        weatherInput.addEventListener('change', () => { set.weather = weatherInput.value; });
 
-        // ?season=winter opens on that season and stays there
-        const asked = NAMES.indexOf(new URLSearchParams(location.search).get('season'));
-        if (asked >= 0) { season = asked; auto = false; }
-        if (calm.matches) auto = false;
+        // the panel steps aside when nobody is using it
+        let idle = 0;
+        const wake = () => { panel.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => panel.classList.add('idle'), 7000); };
+        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, wake, { passive: true });
+        wake();
+
+        // ?season=winter&time=22:30&weather=storm opens on that scene and stays there
+        season = calendarSeason(new Date());
+        if (NAMES.includes(asked.get('season'))) season = set.season = NAMES.indexOf(asked.get('season'));
+        const at24 = /^(\d{1,2}):(\d{2})$/.exec(asked.get('time') || '');
+        if (at24) set.hour = (+at24[1] % 24) + min(59, +at24[2]) / 60;
+        if (asked.get('weather') in KINDS) set.weather = weatherInput.value = asked.get('weather');
 
         addEventListener('resize', resize);
         resize();
