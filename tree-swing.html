@@ -555,7 +555,7 @@
                 knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
                 bough.push({ x: bx, y: by, r: max(1.6, S * mix(0.05, 0.012, t)) / 2 });
                 if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
-                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by), a: 0, v: 0 };
+                if (abs(t - 0.4) < 0.5 / reach) lantern = { x: round(bx), y: round(by + S * 0.09), top: round(by) };
                 for (const [p, long] of [[0.79, 0.075], [0.93, 0.055]]) if (abs(t - p) < 0.5 / reach) hangers.push([bx, by, a + 0.95, S * long, p < 0.9]);
                 for (const p of sprout) if (abs(t - p) < 0.5 / reach) {
                     // the limb only places its leaves; what shows in winter is the twig
@@ -1327,10 +1327,9 @@
                 g: warm(lit([156, 178, 180]), [236, 132, 44], 1), w: warm(lit([238, 246, 244]), [255, 186, 96], 1),
                 f: warm(lit([176, 182, 170]), [255, 206, 104], 1), F: warm(lit([120, 104, 88]), [255, 252, 226], 1),
             };
-            const lean = v => round(sin(lantern.a) * (v - top));
-            for (let v = top; v < y0; v++) put(x + lean(v), v, [70, 56, 48]);
+            for (let v = top; v < y0; v++) put(x, v, [70, 56, 48]);
             for (let v = 0; v < tall; v++) for (let u = 0; u < wide; u++) {
-                const c = inks[art[v][u]], X = x0 + u + lean(y0 + v), Y = y0 + v;
+                const c = inks[art[v][u]], X = x0 + u, Y = y0 + v;
                 if (!c || X < 0 || X >= W || Y < 0 || Y >= H) continue;
                 shine(X, Y, c);
                 solid[Y * W + X] = 1;
@@ -1463,7 +1462,7 @@
             if (!swing.held) {
                 // at the top of a big swing the seat goes weightless and drifts in a little, so the ropes
                 // sag, then it drops and they catch it
-                const float = smooth((abs(swing.a) - 0.6) / 0.35) * smooth(1.3 - abs(swing.v) / Math.sqrt(g) * 2.2) * 260 * (cos(swing.a) + 0.25);
+                const float = smooth((abs(swing.a) - 0.85) / 0.3) * smooth(1.3 - abs(swing.v) / Math.sqrt(g) * 2.2) * 260 * (cos(swing.a) + 0.12);
                 push.x -= sin(swing.a) * float; push.y -= cos(swing.a) * float;
             }
             const n = Math.ceil(dt / 0.0022);
@@ -1472,9 +1471,6 @@
             swing.a = atan2(X, Y);
             swing.v = ((vx[l] + vx[m]) / 2 * cos(swing.a) - (vy[l] + vy[m]) / 2 * sin(swing.a)) / max(rope * 0.3, hypot(X, Y));
             if (!swing.held && turning * swing.v < 0 && abs(swing.a) > 0.6) creak(abs(swing.a)); // only a proper swing strains the rope
-            // the lantern hangs in the way of a big swing, and gets knocked about by it
-            for (let i = 0; i < KNOTS * 2; i++) if (abs(x[i] - lantern.x) < 5 && y[i] > lantern.y - 7 && y[i] < lantern.y + 9 && abs(vx[i]) > 15) lantern.v += (clamp(vx[i] / (S * 0.09), -4, 4) - lantern.v) * min(1, dt * 25);
-            lantern.v += (-13 * sin(lantern.a) - lantern.v * 0.7) * dt; lantern.a = clamp(lantern.a + lantern.v * dt, -1.1, 1.1);
             past.unshift({ x: Float32Array.from(x), y: Float32Array.from(y), dt });
             if (past.length > 8) past.pop();
         }
@@ -1736,10 +1732,10 @@
             for (let k = 4; k <= LINKS; k++) if (abs(p.y - cord.y[k]) < S * 0.03 && p.x > min(cord.x[k], cord.x[KNOTS + k]) - 4 && p.x < max(cord.x[k], cord.x[KNOTS + k]) + 4) return true;
             return false;
         };
-        // where the hand would put the plank, no further out than the ropes go
+        // where the hand would put the plank: no further out than the ropes go, and not so far in that they crumple
         const reachable = p => {
-            const x = p.x + swing.grip.x - pivot.x, y = p.y + swing.grip.y - pivot.y, k = min(1, rope / (hypot(x, y) || 1));
-            return { x: pivot.x + x * k, y: pivot.y + max(rope * 0.1, y * k) };
+            const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), d = hypot(x, y), k = clamp(d, rope * 0.98, rope) / d;
+            return { x: pivot.x + x * k, y: pivot.y + y * k };
         };
         const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 9;
         const onClock = p => abs(p.x - clockAt.x) < clockAt.size * 1.1 && p.y > 4 && p.y < clockAt.foot;
