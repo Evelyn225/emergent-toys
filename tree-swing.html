@@ -336,7 +336,7 @@
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
             const vw = innerWidth, vh = innerHeight;
-            cell = max(3, round((min(vw, vh) < 520 ? 3.75 : clamp(vh / 160, 4, 7)) * dpr));
+            cell = max(3, round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr));
             canvas.width = round(vw * dpr);
             canvas.height = round(vh * dpr);
             const w = Math.ceil(canvas.width / cell), h = Math.ceil(canvas.height / cell);
@@ -589,7 +589,27 @@
             chars.forEach((c, i) => {
                 slate.clearRect(0, 0, 200, 80); slate.fillText(c, 2, 4);
                 const d = slate.getImageData(0, 0, 60, 80).data;
-                for (let v = 0; v < 80; v++) for (let u = 0; u < 60; u++) if (d[(v * 60 + u) * 4 + 3] > 120) ink.push([round(cx - all / 2) + x + u - 2, y + v - 4, c === ':' ? 'colon' : tag]);
+                const rows = [];
+                for (let v = 0; v < 80; v++) {
+                    const row = [];
+                    for (let u = 0; u < 60; u++) if (d[(v * 60 + u) * 4 + 3] > 120) row.push(u);
+                    if (row.length) rows.push([v, row]);
+                }
+                const put = (u, v) => ink.push([round(cx - all / 2) + x + u - 2, y + v - 4, c === ':' ? 'colon' : tag]);
+                if (c === ':' && rows.length) {
+                    // the font's two dots land on the grid differently, so draw a matching pair
+                    const left = min(...rows.map(q => q[1][0])), size = max(...rows.map(q => q[1].at(-1))) - left + 1;
+                    for (const top of [rows[0][0], rows.at(-1)[0] - size + 1]) for (let v = 0; v < size; v++) for (let u = 0; u < size; u++) {
+                        if (hypot(u - (size - 1) / 2, v - (size - 1) / 2) <= size / 2) put(left + u, top + v);
+                    }
+                } else {
+                    // round digits overshoot the line by a stray cell or two: trim those
+                    if (tag === 'time') {
+                        if (rows[0][1].length < 3 && rows[1][1].length > 3) rows.shift();
+                        if (rows.at(-1)[1].length < 3 && rows.at(-2)[1].length > 3) rows.pop();
+                    }
+                    for (const [v, row] of rows) for (const u of row) put(u, v);
+                }
                 x += wide[i];
             });
         }
@@ -621,11 +641,17 @@
                 if (!lapse) spoken.textContent = [time, half, day].join(' ');
             }
             const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), pale = lerp3([255, 226, 160], [255, 253, 240], air.day);
-            for (const [x, y, a] of shadow) shine(x, y, bed, a * (0.32 + 0.4 * air.day));
-            const beat = lapse || calm.matches || Date.now() % 1000 < 500 ? 1 : 0.25;
+            // no dithering on the clock or the dark edge hugging it; leaves in front still get theirs
+            const keep = (x, y) => { if (x >= 0 && x < W && y >= 0 && y < H) solid[y * W + x] = 1; };
+            for (const [x, y, a] of shadow) {
+                shine(x, y, bed, a * (0.32 + 0.4 * air.day));
+                if (a > 0.5) keep(x, y);
+            }
+            // the resting colon is one flat colour, not a see-through one, so both dots always match
+            const lit = lapse || calm.matches || Date.now() % 1000 < 500, rest = lerp3(bed, pale, 0.34 + 0.2 * air.day);
             for (const [x, y, tag] of ink) {
-                shine(x, y, pale, tag === 'colon' ? beat : tag === 'date' ? 0.86 : 1);
-                if ((tag !== 'colon' || beat === 1) && x >= 0 && x < W && y >= 0 && y < H) solid[y * W + x] = 1;
+                shine(x, y, tag === 'colon' && !lit ? rest : pale, tag === 'date' ? 0.86 : 1);
+                keep(x, y);
             }
         }
 
