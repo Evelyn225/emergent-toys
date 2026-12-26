@@ -1479,7 +1479,7 @@
                 if (arc < lazy) swing.v += (swing.v < 0 ? -1 : 1) * min(0.22, (lazy - arc) * 1.5) * dt;
                 swing.a += swing.v * dt;
                 if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
-                if (turning * swing.v < 0 && abs(swing.a) > (Math.random() < 0.3 ? 0.15 : 0.4)) creak(abs(swing.a));
+                if (turning * swing.v < 0 && abs(swing.a) > 0.42) creak(abs(swing.a)); // only a proper swing strains the rope
             }
             for (let i = rings.length - 1; i >= 0; i--) {
                 const q = rings[i];
@@ -1654,13 +1654,13 @@
         canvas.addEventListener('pointercancel', release);
 
         // --------------------------------------------------------------- sound
-        // Birds, rain and lapping water are ASCII City's recordings; the wind,
+        // Birds, rain and lapping water are ASCII City's recordings and the rope is OxidVideos'; the wind,
         // crickets and thunder are made here, and all of it follows the scene. The music is the city
         // aquarium's, in E, so the notes that leaves and ripples play all fit E pentatonic.
         const SCALES = [[64, 0, 2, 4, 7, 9], [59, 0, 2, 5, 7, 9], [61, 0, 3, 5, 7, 10], [52, 0, 2, 4, 7, 9]];
-        let snd = null, loud = false, lastNote = 0;
+        let snd = null, loud = false, lastNote = 0, lastCreak = -9;
         // decoded at half rate: the music has nothing up there to lose, and it saves a phone's memory
-        const fetchClip = file => fetch(`/audio/ascii-city/${file}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new OfflineAudioContext(2, 1, 22050).decodeAudioData(b));
+        const fetchClip = file => fetch(`/audio/${file.includes('/') ? '' : 'ascii-city/'}${file}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => new OfflineAudioContext(2, 1, 22050).decodeAudioData(b));
         // The track runs straight on from its last sample to its first, but an mp3 decoder smudges both
         // ends (a faint tick each time round) and some browsers also leave its padding on. So cut to
         // the known length and redraw the smudged millisecond either side as a smooth curve.
@@ -1689,6 +1689,8 @@
                 src.buffer = seamless(clip); src.loop = true;
                 src.connect(music); src.start();
             }, () => {});
+            const ropes = [];
+            for (const n of [1, 2]) fetchClip('tree-swing/rope-' + n).then(clip => { ropes[n - 1] = clip; }, () => {});
             const tail = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate), hiss = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate);
             for (let ch = 0; ch < 2; ch++) { const d = tail.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1) * Math.pow(1 - i / d.length, 3); }
             const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = rnd(-1, 1);
@@ -1736,7 +1738,7 @@
             const sky = ac.createBiquadFilter(), hush = ac.createGain();
             sky.type = 'lowpass'; sky.frequency.value = 1800; sky.Q.value = -3; hush.gain.value = 1.5;
             sky.connect(hush).connect(out);
-            return { ac, main, out, sky, echo, room, hiss, ticks, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
+            return { ac, main, out, sky, echo, room, hiss, ticks, ropes, gust: 0, body: blowing(0.71, 70, 420), leaves: blowing(1, 1100, 3600), birds: recorded('birds'), rain: recorded('rain', 900), water: recorded('waterfall-lowpass'), nextChirp: 0 };
         }
         // A recording never simply loops: each pass starts somewhere new and fades across the last one.
         const OVERLAP = 4;
@@ -1797,25 +1799,19 @@
         }
         function creak(a) {
             if (!audible()) return;
-            // rope on wood: a low, uneven rasp that slips upwards, heard through two wooden resonances
-            const { ac, out, room } = snd, now = ac.currentTime, len = rnd(0.26, 0.42), low = rnd(62, 84), o = ac.createOscillator(), env = ac.createGain(), side = ac.createStereoPanner();
-            o.type = 'sawtooth'; o.frequency.setValueAtTime(low, now);
-            env.gain.setValueAtTime(0.0001, now);
-            for (let i = 1; i <= 7; i++) {
-                const t = now + len * i / 8;
-                o.frequency.linearRampToValueAtTime(low * (1 + i * 0.07 + rnd(-0.08, 0.08)), t);
-                env.gain.linearRampToValueAtTime(2.6 * clamp(a * 1.5, 0.4, 1) * sin(i / 8 * PI) * rnd(0.55, 1), t);
-            }
-            env.gain.linearRampToValueAtTime(0.0001, now + len);
-            for (const [hz, loud] of [[rnd(520, 640), 1], [rnd(1150, 1400), 0.6]]) {
-                const f = ac.createBiquadFilter(), g = ac.createGain();
-                f.type = 'bandpass'; f.frequency.value = hz; f.Q.value = 5; g.gain.value = loud;
-                o.connect(f).connect(g).connect(env);
-            }
+            // one of two recordings of a rope under strain, slowed a little for weight and never twice at the
+            // same pitch. It is up in the tree, so it comes from there, softened, with some of the room around it
+            const { ac, out, room, ropes } = snd, clip = ropes[Math.random() < 0.5 ? 0 : 1], now = ac.currentTime;
+            if (!clip || now - lastCreak < 2) return; // at most once there and back
+            lastCreak = now;
+            const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), side = ac.createStereoPanner(), send = ac.createGain();
+            src.buffer = clip; src.playbackRate.value = rnd(0.78, 0.94);
+            f.type = 'lowpass'; f.frequency.value = 1500 + 1500 * min(1, a); f.Q.value = -3;
+            g.gain.value = 1.05 * clamp(a * 1.3, 0.55, 1) * rnd(0.85, 1); send.gain.value = 0.35;
             side.pan.value = clamp(pivot.x / W * 2 - 1, -1, 1) * 0.6;
-            env.connect(side); side.connect(out); side.connect(room);
-            o.onended = () => side.disconnect();
-            o.start(now); o.stop(now + len + 0.02);
+            src.connect(f).connect(g).connect(side).connect(out); side.connect(send).connect(room);
+            src.onended = () => { side.disconnect(); send.disconnect(); };
+            src.start(now);
         }
         // The fireworks site's lift and boom: soft, low-passed, heard from across the water.
         function puff(q, source, { type = 'lowpass', from, to, res = 0.7, peak, attack, hold = 0, time, far = 0 }) {
