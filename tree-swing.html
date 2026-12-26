@@ -1574,7 +1574,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             };
             const cast = (x, y, depth, a) => {
                 const up = gy - y, far = tall / (tall - up);
-                if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far));
+                // the further it swings from the flame, the less light there is for it to block
+                const close = smooth((0.54 - hypot(x - gx, y - lantern.y) / S) / 0.3);
+                if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far) * close);
             };
             const p = seat();
             for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, S * 0.03 + v, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
