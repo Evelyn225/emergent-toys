@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16.png">
+    <link rel="manifest" href="/site.webmanifest">
+    <title>Tree Swing</title>
+    <meta name="description" content="A pixel tree swing by a lake, going through the seasons. Push the swing, shake the leaves, ripple the water.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Eve Net">
+    <meta property="og:title" content="Tree Swing">
+    <meta property="og:description" content="A pixel tree swing by a lake, going through the seasons. Push the swing, shake the leaves, ripple the water.">
+    <meta property="og:url" content="https://evenet.fun/tree-swing">
+    <meta property="og:image" content="https://evenet.fun/images/previews/tree-swing.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Tree Swing">
+    <meta name="twitter:description" content="A pixel tree swing by a lake, going through the seasons. Push the swing, shake the leaves, ripple the water.">
+    <meta name="twitter:image" content="https://evenet.fun/images/previews/tree-swing.jpg">
+    <style>
+        @font-face {
+            font-family: 'W95';
+            src: url('/w95font.woff') format('woff');
+            font-display: swap;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            overflow: hidden;
+            background: #0b1210;
+            font-family: 'W95', 'Courier New', monospace;
+            -webkit-font-smoothing: none;
+        }
+
+        #scene {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+
+        #seasons {
+            position: fixed;
+            left: 50%;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            z-index: 900;
+            display: flex;
+            background: rgba(9, 14, 13, 0.86);
+            border: 2px solid #3b4a42;
+        }
+
+        #seasons button {
+            font: inherit;
+            font-size: 14px;
+            height: 34px;
+            padding: 0 11px;
+            color: #b9c8bd;
+            background: none;
+            border: 0;
+            cursor: pointer;
+        }
+
+        #seasons button:hover { color: #fff; }
+        #seasons button[aria-pressed="true"] { color: #10160f; background: #f0d68a; }
+        #seasons #auto { border-left: 2px solid #3b4a42; }
+        #seasons #auto[aria-pressed="true"] { color: #f0d68a; background: none; }
+        #seasons :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+    </style>
+</head>
+
+<body>
+    <a href="/"
+  style="position: fixed; top: 10px; right: 10px; z-index: 1000;
+         line-height: 0; text-decoration: none;
+         transition: transform 0.2s cubic-bezier(0.68,-0.55,0.265,1.55);"
+  onmouseover="this.style.transform='scale(1.2)'"
+  onmouseout="this.style.transform='scale(1)'"
+  onmousedown="this.style.transform='scale(0.95)'"
+  onmouseup="this.style.transform='scale(1.2)'">
+  <img src="/images/go-home.png"
+       alt="home" style="width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; display: block;">
+</a>
+    <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake"></canvas>
+    <div id="seasons" role="group" aria-label="Season">
+        <button data-season="0">spring</button>
+        <button data-season="1">summer</button>
+        <button data-season="2">autumn</button>
+        <button data-season="3">winter</button>
+        <button id="auto" title="let the year go by">auto</button>
+    </div>
+    <script>
+        // ---------------------------------------------------------------- maths
+        const { PI, sin, cos, abs, min, max, floor, round, sqrt, hypot, atan2, exp } = Math;
+        const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+        const mix = (a, b, t) => a + (b - a) * t;
+        const smooth = v => (v = clamp(v), v * v * (3 - 2 * v));
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const hash = (a, b = 0) => {
+            let h = Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263);
+            h = Math.imul(h ^ h >>> 13, 1274126177);
+            return ((h ^ h >>> 16) >>> 0) / 4294967296;
+        };
+        const noise = (x, y) => {
+            const i = floor(x), j = floor(y), u = smooth(x - i), v = smooth(y - j);
+            return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+        };
+        const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 9, y * 2.1) * 0.29 + noise(x * 4.3, y * 4.3 + 7) * 0.16;
+
+        // -------------------------------------------------------------- seasons
+        // Everything seasonal is four keyframes (spring, summer, autumn, winter) read at
+        // `season`, a number that runs 0..4 and wraps, so the year blends without a seam.
+        const rgb = h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16)];
+        const colours = s => s.split(' ').map(rgb);
+        const YEAR = {
+            skyTop:   colours('5f9fc4 2f86b8 8a7fa0 62799a'),
+            skyLow:   colours('f3d9d6 bfe6dc ffc58a c3d0de'),
+            sun:      colours('ffe9d0 fff3b8 ffd27a f4ead8'),
+            hillFar:  colours('7fa3a6 4f9298 a07a78 8296ae'),
+            hillNear: colours('4f8163 1f6650 8f5238 3c5068'),
+            water:    colours('4b8fa6 1b7f9f 5b6a8a 4c6a88'),
+            bark:     colours('5a4034 553522 4c3028 4a4246'),
+            ray:      colours('fff0d8 fff6b4 ffc870 ffffff')
+        };
+        // Dark to light. Leaves come in three mixes so the canopy is never one flat colour.
+        const RAMPS = {
+            leaf: [
+                ['5d2f4b a04f78 dd86a8 f7bccd ffeef0', '0e3320 1f5c26 4a8a2a 8dbb3a dcec7c', '5a1d14 98331a d4581f f08a2c ffcf6a', '3a3a34 5a5850 7c7a70 a8a69c d8d8d0'],
+                ['4a2a4c 8a4676 c871a0 eea6c4 ffe2ea', '0b2e26 175030 3a7d34 76ab3c c2dd68', '5e2a10 a5500f dd8418 f7b52e ffe681', '3a3a34 5a5850 7c7a70 a8a69c d8d8d0'],
+                ['3d4a2c 5f7a3a 8fb050 c0d878 eef5bc', '12391c 2a6a22 5f9c2c a6cc44 f0f59a', '4a1420 7f1d22 b8322a e25c38 ffa062', '3a3a34 5a5850 7c7a70 a8a69c d8d8d0']
+            ],
+            grass: ['234a2a 3a7234 62983e 97bf52 d4e685', '0f3a22 1f6028 47882c 82b23a cfe068', '3e3318 6a5420 98782c c4a040 ecd07a', '6f7f98 98a9c0 c2cfde e2eaf2 ffffff']
+        };
+        const SHADES = 24;
+        const spread = s => {
+            const c = colours(s), out = [];
+            for (let i = 0; i < SHADES; i++) {
+                const p = i / (SHADES - 1) * 4, k = min(3, floor(p));
+                out.push(c[k].map((v, n) => mix(v, c[k + 1][n], p - k)));
+            }
+            return out;
+        };
+        const LEAF = RAMPS.leaf.map(kind => kind.map(spread));
+        const GRASS = RAMPS.grass.map(spread);
+        const LEAFINESS = [0.8, 1, 0.62, 0];
+
+        let season = 1, target = null, auto = true, held = 0;
+        let sA = 1, sB = 2, sT = 0;
+        const blend = keys => [0, 1, 2].map(n => mix(keys[sA][n], keys[sB][n], sT));
+        const level = keys => mix(keys[sA], keys[sB], sT);
+        const HOLD = 16, TURN = 11;
+
+        // --------------------------------------------------------------- layout
+        const canvas = document.getElementById('scene');
+        const ctx = canvas.getContext('2d', { alpha: false });
+        const small = document.createElement('canvas'), sctx = small.getContext('2d');
+        const bloom = document.createElement('canvas'), bctx = bloom.getContext('2d');
+        let W, H, S, cell, image, px, pattern;
+        let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
+        let sunX, sunY, pivot, rope;
+
+        function resize() {
+            const dpr = min(2, window.devicePixelRatio || 1);
+            const vw = innerWidth, vh = innerHeight;
+            cell = max(2, round((min(vw, vh) < 520 ? 4 : clamp(vh / 150, 4, 7)) * dpr));
+            canvas.width = round(vw * dpr);
+            canvas.height = round(vh * dpr);
+            const w = Math.ceil(canvas.width / cell), h = Math.ceil(canvas.height / cell);
+            const tile = document.createElement('canvas');
+            tile.width = tile.height = cell;
+            const t = tile.getContext('2d'), gap = max(1, round(cell * 0.18));
+            t.fillStyle = 'rgba(4, 10, 12, 0.62)';
+            t.fillRect(cell - gap, 0, gap, cell);
+            t.fillRect(0, cell - gap, cell - gap, gap);
+            pattern = ctx.createPattern(tile, 'repeat');
+            if (w !== W || h !== H) { W = w; H = h; plant(); }
+        }
+
+        function plant() {
+            small.width = W; small.height = H;
+            bloom.width = Math.ceil(W / 3); bloom.height = Math.ceil(H / 3);
+            image = sctx.createImageData(W, H);
+            px = image.data;
+            for (let i = 3; i < px.length; i += 4) px[i] = 255;
+
+            S = min(H, W * 1.1);
+            groundY = round(H / 2 + S * 0.31);
+            horizon = round(groundY - S * 0.3);
+            sunX = W / 2 + S * 0.42;
+            sunY = horizon - S * 0.3;
+            drops.length = rings.length = 0;
+
+            soft = new Float32Array(W * H); grain = new Float32Array(W * H); glow = new Float32Array(W * H);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const i = y * W + x;
+                soft[i] = fbm(x / 15, y / 6);
+                grain[i] = hash(x, y);
+                glow[i] = exp(-hypot(x - sunX, y - sunY) / (S * 0.2));
+            }
+            bank = new Int16Array(W); ridgeFar = new Int16Array(W); ridgeNear = new Int16Array(W);
+            for (let x = 0; x < W; x++) {
+                const u = (x - W / 2) / S;
+                bank[x] = round(groundY - S * 0.05 * smooth((0.15 - u) / 0.7) + S * 0.05 * smooth(u * 1.6) + (noise(x / 9, 3) - 0.5) * 4);
+                ridgeFar[x] = round(horizon - S * (0.03 + 0.17 * noise(u * 2.6 + 11, 1) + 0.02 * noise(u * 14, 2)));
+                ridgeNear[x] = round(horizon - S * (0.015 + 0.06 * noise(u * 5 + 3, 5)) - 3 * hash(x, 77));
+            }
+            grow();
+            blades = [];
+            for (let x = 0; x < W; x += 1) if (hash(x, 5) < 0.75) blades.push({ x, h: S * (0.02 + 0.06 * hash(x, 6) * noise(x / 12, 8)), n: hash(x, 7) });
+        }
+
+        // Tree: wood is a brightness per cell (0 = nothing there), leaves hang off the twigs.
+        function grow() {
+            let n = 1;
+            const r = (a, b) => mix(a, b, hash(n++, 4242));
+            wood = new Float32Array(W * H);
+            const tufts = [];
+            const knot = (x, y, w) => {
+                const q = w / 2;
+                for (let v = -Math.ceil(q); v <= q; v++) for (let u = -Math.ceil(q); u <= q; u++) {
+                    const X = round(x + u), Y = round(y + v);
+                    if (u * u + v * v > q * q + 0.3 || X < 0 || Y < 0 || X >= W || Y >= H) continue;
+                    wood[Y * W + X] = clamp(0.5 + 0.42 * u / max(1, q) - 0.12 * v / max(1, q) + (hash(X, Y >> 2) - 0.5) * 0.4, 0.08, 1);
+                }
+            };
+            const limb = (x, y, a, len, w0, w1, bend, depth) => {
+                const steps = Math.ceil(len);
+                for (let i = 0; i <= steps; i++) {
+                    const t = i / steps;
+                    knot(x, y, max(1, mix(w0, w1, t)));
+                    if (depth > 0 && i && i < steps && i % max(5, round(len / 3)) === 0) {
+                        const side = r(0, 1) < 0.5 ? -1 : 1;
+                        limb(x, y, a + side * r(0.5, 1), len * r(0.35, 0.6), max(1, w1), 1, -side * 0.4, depth - 1);
+                    }
+                    if (depth <= 1 && i % 9 === 8) tufts.push([x, y, S * r(0.035, 0.06)]);
+                    a += bend / steps;
+                    x += cos(a); y += sin(a);
+                }
+                tufts.push([x, y, S * r(0.05, 0.08)]);
+                if (depth > 0) for (const side of [-1, 1]) limb(x, y, a + side * r(0.25, 0.7), len * r(0.45, 0.7), max(1, w1), 1, -side * 0.3, depth - 1);
+            };
+            const tx = W / 2 - S * 0.36, base = groundY + S * 0.035, fork = groundY - S * 0.4;
+            // the trunk is laid down row by row, so it flares into the ground and ends in grass
+            for (let y = floor(base) + 4; y > fork; y--) {
+                const t = clamp((base - y) / (base - fork)), mid = tx + sin(t * 3) * S * 0.018;
+                const half = S * (0.036 + 0.045 * Math.pow(1 - t, 9) + 0.012 * (1 - t));
+                for (let x = Math.ceil(mid - half); x <= mid + half; x++) {
+                    if (x < 0 || x >= W || y >= H || y > base - 1 + 5 * hash(x, 31) - abs(x - mid) * 0.35) continue;
+                    wood[y * W + x] = clamp(0.5 + 0.42 * (x - mid) / half + (hash(x, y >> 2) - 0.5) * 0.4, 0.08, 1);
+                }
+            }
+            limb(tx, fork, -1.9, S * 0.24, S * 0.055, 2, 0.4, 2);
+            limb(tx, fork, -1.15, S * 0.26, S * 0.05, 2, -0.2, 2);
+            limb(tx, fork + S * 0.03, -2.6, S * 0.2, S * 0.04, 2, 0.3, 2);
+            // the long bough that carries the swing
+            let bx = tx, by = fork + S * 0.05, a = -0.55;
+            const reach = round(S * 0.66), sprout = [0.3, 0.52, 0.74, 0.9];
+            for (let i = 0; i <= reach; i++) {
+                const t = i / reach;
+                knot(bx, by, max(1.6, S * mix(0.05, 0.012, t)));
+                if (abs(t - 0.62) < 0.5 / reach) pivot = { x: bx, y: by };
+                for (const p of sprout) if (abs(t - p) < 0.5 / reach) limb(bx, by, a - r(0.6, 1.1), S * r(0.1, 0.17), max(1.5, S * 0.014), 1, 0.3, 1);
+                a = mix(-0.55, 0.06, smooth(t * 2.2));
+                bx += cos(a); by += sin(a);
+            }
+            tufts.push([bx, by, S * 0.07]);
+            pivot = pivot || { x: bx - S * 0.2, y: by };
+            rope = groundY - S * 0.055 - pivot.y;
+
+            leaves = [];
+            canopy = { x0: W, x1: 0, y0: H, y1: 0 };
+            for (const [cx, cy, rad] of tufts) {
+                const far = r(0, 1), count = round(rad * rad * 1.5);
+                for (let i = 0; i < count; i++) {
+                    const q = sqrt(r(0, 1)), th = r(0, PI * 2), u = cos(th) * q, v = sin(th) * q;
+                    const x = cx + u * rad * 1.35, y = cy + v * rad * 0.85;
+                    leaves.push({
+                        x, y, far: far + r(-0.1, 0.1), keep: 0.03 + 0.97 * r(0, 1),
+                        shade: clamp(0.36 + 0.24 * u - 0.34 * v + (far - 0.5) * 0.42 + r(-0.16, 0.16)),
+                        kind: r(0, 1) < 0.5 ? 0 : r(0, 1) < 0.62 ? 1 : 2, phase: r(0, 6), big: r(0, 1) < 0.55, shake: 0
+                    });
+                    canopy.x0 = min(canopy.x0, x); canopy.x1 = max(canopy.x1, x);
+                    canopy.y0 = min(canopy.y0, y); canopy.y1 = max(canopy.y1, y);
+                }
+            }
+            leaves.sort((p, q) => p.far - q.far);
+        }
+
+        // -------------------------------------------------------------- drawing
+        function put(x, y, c, a = 1) {
+            x = round(x); y = round(y);
+            if (x < 0 || y < 0 || x >= W || y >= H) return;
+            const i = (y * W + x) * 4;
+            px[i] += (c[0] - px[i]) * a; px[i + 1] += (c[1] - px[i + 1]) * a; px[i + 2] += (c[2] - px[i + 2]) * a;
+        }
+        const WHITE = [255, 255, 255], SNOW = [238, 244, 250], SNOWDIM = [176, 194, 216];
+
+        let T = 0, wind = 0, gust = 0;
+        const calm = matchMedia('(prefers-reduced-motion: reduce)');
+        const swing = { a: 0.22, v: 0, held: false, snow: 0 };
+        const drops = [], rings = [];
+        const MAX_DROPS = 900;
+
+        function backdrop(snow) {
+            const top = blend(YEAR.skyTop), low = blend(YEAR.skyLow), sun = blend(YEAR.sun);
+            const far = blend(YEAR.hillFar), near = blend(YEAR.hillNear);
+            const drift = floor(T * 0.7);
+            for (let y = 0; y < horizon; y++) {
+                const g = smooth(1 - (horizon - y) / (S * 0.75));
+                for (let x = 0; x < W; x++) {
+                    const i = y * W + x, o = i * 4;
+                    let r, gr, b;
+                    if (y >= ridgeNear[x]) {
+                        const cap = snow * (grain[i] < 0.3 ? 0.75 : 0.08), k = 0.8 + 0.4 * grain[i];
+                        r = mix(near[0] * k, SNOW[0], cap); gr = mix(near[1] * k, SNOW[1], cap); b = mix(near[2] * k, SNOW[2], cap);
+                    } else if (y >= ridgeFar[x]) {
+                        const cap = snow * smooth(1.2 - (y - ridgeFar[x]) / (S * 0.06)) * 0.75, haze = (y - ridgeFar[x]) / (S * 0.3) + glow[i] * 0.4;
+                        r = mix(mix(far[0], low[0], haze), 250, cap); gr = mix(mix(far[1], low[1], haze), 252, cap); b = mix(mix(far[2], low[2], haze), 255, cap);
+                    } else {
+                        const cloud = smooth((soft[y * W + (x + drift) % W] - 0.52) * 5) * 0.5 * g;
+                        const s = glow[i] * 0.95;
+                        r = mix(mix(top[0], low[0], g), 255, cloud); gr = mix(mix(top[1], low[1], g), 255, cloud); b = mix(mix(top[2], low[2], g), 255, cloud);
+                        r = mix(r, sun[0], s); gr = mix(gr, sun[1], s); b = mix(b, sun[2], s);
+                    }
+                    px[o] = r; px[o + 1] = gr; px[o + 2] = b;
+                }
+            }
+        }
+
+        // The lake mirrors the rows above the horizon, pushed about by waves and by rings.
+        function lake(ice) {
+            const tint = blend(YEAR.water), sun = blend(YEAR.sun);
+            const tick = floor(T * 5);
+            for (let x = 0; x < W; x++) for (let y = horizon; y < bank[x]; y++) {
+                const i = y * W + x, o = i * 4, d = y - horizon, deep = d / (S * 0.32);
+                const frozen = clamp((ice * 1.5 - soft[i] * 0.9 - deep * 0.25) * 4);
+                let push = (sin(d * 1.1 - T * 1.7 + sin(x * 0.07 + T * 0.4) * 2) * (0.6 + deep * 2.2)) * (1 - frozen), lit = 0;
+                for (const q of rings) {
+                    const e = hypot(x - q.x, (y - q.y) * 2.6) - q.r;
+                    if (abs(e) < 2.2) { const k = (1 - abs(e) / 2.2) * q.life; push += k * 5; lit += k * 0.5; }
+                }
+                const sx = clamp(round(x + push), 0, W - 1), sy = max(0, horizon - 1 - floor(d * 0.9));
+                const m = (sy * W + sx) * 4, k = clamp(0.4 + deep * 0.4), mist = exp(-d / 1.6) * 0.45;
+                let r = mix(px[m], tint[0], k), g = mix(px[m + 1], tint[1], k), b = mix(px[m + 2], tint[2], k);
+                r = mix(r, 235, mist); g = mix(g, 242, mist); b = mix(b, 242, mist);
+                // sun glitter: a column under the sun, widening towards the bank
+                const path = exp(-abs(x - sunX) / (S * (0.03 + deep * 0.12)));
+                if (hash(x + (y << 9), tick + (x & 7)) < path * 0.4 + 0.012) lit += 0.75;
+                lit *= 1 - frozen;
+                r = mix(r, sun[0], lit); g = mix(g, sun[1], lit); b = mix(b, sun[2], lit);
+                if (frozen > 0) {
+                    const crack = abs(soft[(y * W + (x * 3) % W)] - 0.5) < 0.012 ? 0.3 : 0, dust = soft[i] > 0.6 ? 0.5 : 0.12;
+                    const f = frozen * 0.85;
+                    r = mix(r, mix(92, 236, dust + crack), f); g = mix(g, mix(130, 243, dust + crack), f); b = mix(b, mix(170, 250, dust + crack), f);
+                }
+                px[o] = r; px[o + 1] = g; px[o + 2] = b;
+            }
+        }
+
+        function ground(snow, litter, bloomAmt, leafy) {
+            const green = GRASS[sA], next = GRASS[sB], shift = round(sin(T * 0.5) * 2 + wind * 2);
+            const flowers = [[255, 240, 244], [255, 214, 92], [240, 140, 190]];
+            for (let x = 0; x < W; x++) for (let y = bank[x]; y < H; y++) {
+                const i = y * W + x, o = i * 4, d = y - bank[x];
+                // dappled light: holes in the canopy's shadow, thinning as the leaves go
+                const under = exp(-Math.pow((x - W / 2 + S * 0.16) / (S * 0.5), 2)) * leafy;
+                const dapple = soft[(y % H) * W + clamp(x + shift, 0, W - 1)] > 0.52 ? 0.3 : -0.16;
+                let v = 0.56 + (soft[i] - 0.5) * 0.55 + (grain[i] - 0.5) * 0.3 + dapple * under - d / S * 0.75 + (d < 2 ? 0.2 : 0);
+                const k = round(clamp(v) * (SHADES - 1)), t = clamp(sT * 2.2 - soft[i] * 1.2);
+                const c = green[k], e = next[k];
+                px[o] = mix(c[0], e[0], t); px[o + 1] = mix(c[1], e[1], t); px[o + 2] = mix(c[2], e[2], t);
+                const h = hash(x, y + 991);
+                if (h < bloomAmt * 0.035) put(x, y, flowers[floor(h * 9999) % 3]);
+                else if (h < litter * (0.05 + 0.3 * under + 0.3 * exp(-Math.pow((x - W / 2 + S * 0.2) / (S * 0.35), 2))) && snow < grain[i]) put(x, y, LEAF[floor(h * 9999) % 3][2][8 + floor(grain[i] * 12)]);
+            }
+        }
+
+        function trunk(snow) {
+            const bark = blend(YEAR.bark);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const i = y * W + x, w = wood[i];
+                if (!w) continue;
+                const o = i * 4, k = 0.3 + w * 1.35;
+                px[o] = bark[0] * k; px[o + 1] = bark[1] * k; px[o + 2] = bark[2] * k;
+                if (snow > 0 && (y === 0 || !wood[i - W]) && (wood[i - 1] || wood[i + 1]) && grain[i] < snow * 1.1) {
+                    put(x, y, SNOW);
+                    if (grain[i] < snow * 0.6) put(x, y - 1, WHITE);
+                }
+            }
+        }
+
+        function foliage(amount) {
+            const a = LEAF.map(k => k[sA]), b = LEAF.map(k => k[sB]), c = [0, 0, 0];
+            for (const q of leaves) {
+                if (q.keep > amount) continue;
+                const sway = sin(T * 1.3 + q.phase * 0.35 + q.x * 0.05) * (0.5 + abs(wind)) + wind * 1.4 + sin(T * 21 + q.phase) * q.shake * 2;
+                if (q.shake > 0) q.shake = max(0, q.shake - 0.03);
+                const k = round(clamp(q.shade + sin(T * 1.8 + q.phase) * 0.05) * (SHADES - 1));
+                // each leaf turns at its own moment
+                const t = clamp(sT * 2 - q.phase / 6), e = a[q.kind][k], f = b[q.kind][k];
+                // nothing regrows in winter's grey, and nothing turns grey before it drops
+                const u = sB === 3 ? 0 : sA === 3 ? 1 : t;
+                c[0] = mix(e[0], f[0], u); c[1] = mix(e[1], f[1], u); c[2] = mix(e[2], f[2], u);
+                const x = q.x + sway, y = q.y + sin(T * 1.1 + q.phase) * 0.4;
+                put(x, y, c); put(x + 1, y, c);
+                if (q.big) put(x, y + 1, c, 0.8);
+            }
+        }
+
+        function rays(strength) {
+            if (strength <= 0.01) return;
+            const c = blend(YEAR.ray);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+                const dx = sunX - x, dy = y - sunY;
+                if (dy < 2) continue;
+                const a = dx / dy; // slope of the beam through this cell
+                if (a < -0.3 || a > 2.4) continue;
+                const beam = smooth((noise(a * 7 + 20 + T * 0.04, 0.5) - 0.52) * 5);
+                if (!beam) continue;
+                const i = (y * W + x) * 4, k = beam * strength * exp(-dy / (S * 0.5)) * smooth(dy / 12);
+                px[i] += (c[0] - px[i]) * k; px[i + 1] += (c[1] - px[i + 1]) * k; px[i + 2] += (c[2] - px[i + 2]) * k;
+            }
+        }
+
+        const HALF = () => S * 0.055;
+        function seat() {
+            return { x: pivot.x + sin(swing.a) * rope, y: pivot.y + cos(swing.a) * rope, c: cos(swing.a), s: sin(swing.a) };
+        }
+        function drawSwing() {
+            const p = seat(), half = HALF(), twine = [206, 166, 104], dark = [128, 88, 50];
+            const sh = groundY + S * 0.045, reach = half * 1.3;
+            for (let u = -reach; u <= reach; u++) for (let v = -1; v <= 1; v++) put(p.x + u, sh + v, [16, 30, 34], 0.38 * (1 - abs(u) / (reach + 1)));
+            for (const side of [-1, 1]) {
+                const ax = pivot.x + side * half * 0.92, bx = p.x + side * half * p.c * 0.92, by = p.y - side * half * p.s * 0.92;
+                const n = Math.ceil(by - pivot.y);
+                for (let i = 0; i <= n; i++) put(mix(ax, bx, i / n), mix(pivot.y, by, i / n), (i >> 1) & 1 ? twine : dark);
+                for (let v = -2; v <= 1; v++) put(ax, pivot.y + v, dark);
+            }
+            for (let u = -half; u <= half; u += 0.5) for (let v = 0; v < 3; v++)
+                put(p.x + u * p.c + v * p.s, p.y - u * p.s + v * p.c, v === 0 ? [224, 170, 104] : v === 1 ? [160, 104, 58] : [92, 56, 36]);
+            if (swing.snow > 0.05) for (let u = -half + 1; u < half; u += 0.5) for (let v = 1; v <= 2 * swing.snow; v++)
+                put(p.x + u * p.c - v * p.s, p.y - u * p.s - v * p.c, WHITE);
+        }
+
+        // ------------------------------------------------------- falling things
+        // kind: 'leaf' (or petal) flutters down and settles, 'snow' falls, 'mote' drifts and glows.
+        function drop(kind, x, y, c, vx = 0) {
+            if (drops.length >= MAX_DROPS) return;
+            drops.push({ kind, x, y, c, vx, vy: 0, n: rnd(0, 6), age: 0, rest: 0, land: rnd(0, 1) });
+        }
+        function shed(count) {
+            for (let i = 0; i < count; i++) {
+                const q = leaves[floor(Math.random() * leaves.length)];
+                if (q.keep <= level(LEAFINESS) + 0.25) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.6 && sB !== 3 ? sB : sA === 3 ? sB : sA][floor(clamp(q.shade + 0.15) * (SHADES - 1))]);
+            }
+        }
+        let owed = { leaf: 0, snow: 0, mote: 0 };
+        function weather(dt, snow, autumn, spring, summer) {
+            const area = W / 200;
+            owed.leaf += dt * (autumn * 11 + spring * 5) * min(1.4, S / 110) * (1 + abs(gust) * 2);
+            owed.snow += dt * snow * 46 * area;
+            owed.mote += dt * summer * 2.4 * area;
+            if (owed.leaf >= 1) { shed(floor(owed.leaf)); owed.leaf %= 1; }
+            while (owed.snow >= 1) { owed.snow--; drop('snow', rnd(-W * 0.1, W * 1.1), -2, WHITE); }
+            while (owed.mote >= 1) { owed.mote--; drop('mote', rnd(0, W), rnd(horizon, H), [255, 246, 160]); }
+            for (let i = drops.length - 1; i >= 0; i--) {
+                const q = drops[i];
+                q.age += dt;
+                const col = clamp(round(q.x), 0, W - 1), edge = bank[col], floorY = edge + (H - edge) * q.land * 0.9;
+                if (q.kind === 'mote') {
+                    q.x += (sin(T * 0.7 + q.n) * 3 + wind * 5) * dt; q.y += (cos(T * 0.9 + q.n * 2) * 2 - 1.4) * dt;
+                    const a = sin(clamp(q.age / 7) * PI) * (0.55 + 0.45 * sin(T * 3 + q.n));
+                    put(q.x, q.y, q.c, a);
+                    if (q.age > 7) drops.splice(i, 1);
+                    continue;
+                }
+                if (q.rest) {
+                    q.rest -= dt;
+                    if (q.wet) q.x += wind * dt * 3;
+                    put(q.x, q.y, q.c, clamp(q.rest));
+                    if (q.rest <= 0) drops.splice(i, 1);
+                    continue;
+                }
+                const leaf = q.kind === 'leaf', fall = leaf ? 9 : 11 + q.land * 7;
+                q.vy += (fall - q.vy) * min(1, dt * 2);
+                q.vx += (wind * (leaf ? 16 : 11) - q.vx) * min(1, dt * 1.5);
+                q.x += (q.vx + (leaf ? cos(T * 2.4 + q.n) * 7 : sin(T + q.n) * 2.5)) * dt;
+                q.y += q.vy * (leaf ? 0.7 + 0.5 * abs(sin(T * 2.4 + q.n)) : 1) * dt;
+                // things beyond the bank land on the water; the rest reach the grass
+                const water = q.land > 0.62 && q.y < edge, stop = q.land > 0.62 ? mix(horizon + 4, edge - 2, (q.land - 0.62) / 0.38) : floorY;
+                put(q.x, q.y, q.c, leaf ? 1 : 0.55 + q.land * 0.45);
+                if (leaf && sin(T * 2.4 + q.n) > 0) put(q.x + 1, q.y, q.c);
+                if (q.y >= stop && q.y >= horizon) {
+                    if (!leaf) { drops.splice(i, 1); continue; }
+                    q.rest = rnd(3, 7); q.wet = water;
+                    if (water && snow < 0.4) ring(q.x, q.y, 0.35);
+                } else if (q.y > H + 2 || q.x < -W * 0.3 || q.x > W * 1.3) drops.splice(i, 1);
+            }
+        }
+        function ring(x, y, life = 1) { if (rings.length < 14) rings.push({ x, y, r: 0, life }); }
+
+        // ---------------------------------------------------------------- frame
+        function step(dt) {
+            T += dt;
+            gust = max(0, sin(T * 0.23) * sin(T * 0.071 + 1));
+            wind = calm.matches ? 0.05 : 0.18 * sin(T * 0.5) + gust * 0.9;
+            if (auto && target === null) {
+                held += dt;
+                if (held > HOLD) { target = (round(season) + 1) % 4; held = 0; }
+            }
+            if (target !== null) {
+                let gap = target - season;
+                gap -= round(gap / 4) * 4; // shortest way round the year
+                const move = dt / (auto ? TURN : 4);
+                if (abs(gap) <= move) { season = target; target = null; held = 0; }
+                else season = (season + (gap > 0 ? move : -move) + 4) % 4;
+            }
+            if (!swing.held) {
+                const g = 260 / rope;
+                swing.v += (-g * sin(swing.a) - swing.v * 0.09 + wind * 0.16) * dt;
+                swing.a += swing.v * dt;
+                if (abs(swing.a) > 1.3) { swing.a = clamp(swing.a, -1.3, 1.3); swing.v *= -0.2; } // ropes go slack
+            }
+            for (let i = rings.length - 1; i >= 0; i--) {
+                const q = rings[i];
+                q.r += dt * 13; q.life -= dt * 0.45;
+                if (q.life <= 0) rings.splice(i, 1);
+            }
+        }
+
+        function draw(dt) {
+            sA = floor(season) % 4; sB = (sA + 1) % 4; sT = smooth(season - floor(season));
+            const w = k => sA === k ? 1 - sT : sB === k ? sT : 0;
+            const winter = w(3), snow = smooth(winter * 1.5 - 0.4), leafy = level(LEAFINESS);
+            backdrop(snow);
+            lake(smooth(winter * 1.4 - 0.4));
+            ground(snow, sA === 2 || sB === 2 ? smooth(w(2) * 1.6 - 0.5 + (sA === 2 ? sT : 0)) * (1 - snow) : 0, w(0), leafy);
+            trunk(snow);
+            foliage(leafy);
+            drawSwing();
+            rays(0.42 * w(1) + 0.3 * w(2) + 0.24 * w(0) + 0.08 * winter);
+            const still = !calm.matches;
+            swing.snow = clamp(swing.snow + dt * (snow > 0.8 ? 0.07 : -0.3));
+            if (abs(swing.v) > 1.1 && swing.snow > 0.2) {
+                const p = seat();
+                for (let i = 0; i < 26 * swing.snow; i++) drop('snow', p.x + rnd(-1, 1) * HALF(), p.y - 1, WHITE, swing.v * rope * 0.3);
+                swing.snow = 0;
+            }
+            weather(still ? dt : dt * 0.25, snow, w(2) + (sA === 2 ? sT * leafy : 0), w(0), w(1));
+            fringe();
+            sctx.putImageData(image, 0, 0);
+
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(small, 0, 0, W * cell, H * cell);
+            ctx.fillStyle = pattern;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            bctx.imageSmoothingEnabled = true;
+            bctx.drawImage(small, 0, 0, bloom.width, bloom.height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.24;
+            ctx.drawImage(bloom, 0, 0, W * cell, H * cell);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+        }
+
+        // Tall grass along the bottom edge, in front of everything.
+        function fringe() {
+            for (const q of blades) {
+                const lean = (wind * 0.5 + sin(T * 1.6 + q.x * 0.2) * 0.12) * 0.35;
+                for (let v = 0; v < q.h; v++) {
+                    const k = floor(clamp(0.06 + v / q.h * 0.45 + q.n * 0.14) * (SHADES - 1)), c = GRASS[sA][k], e = GRASS[sB][k];
+                    put(q.x + lean * v * v / 6, H - 1 - v, [mix(c[0], e[0], sT), mix(c[1], e[1], sT), mix(c[2], e[2], sT)]);
+                }
+            }
+        }
+
+        let last = 0;
+        function frame(now) {
+            requestAnimationFrame(frame);
+            const dt = (now - last) / 1000;
+            if (dt < 0.03) return; // 30 fps is plenty for fat pixels
+            last = now;
+            const d = min(dt, 0.05);
+            for (let i = 0; i < 3; i++) step(d / 3);
+            draw(d);
+            label();
+        }
+
+        // ---------------------------------------------------------------- input
+        const at = e => ({ x: e.clientX / innerWidth * canvas.width / cell, y: e.clientY / innerHeight * canvas.height / cell });
+        const onSwing = p => {
+            const q = seat();
+            if (hypot(p.x - q.x, p.y - q.y) < max(HALF() * 1.7, 9)) return true;
+            const t = (p.y - pivot.y) / (q.y - pivot.y);
+            return t > 0.25 && t <= 1 && abs(p.x - mix(pivot.x, q.x, t)) < HALF() * 1.3;
+        };
+        let mode = null, was = null, wasAt = 0;
+        function rustle(p, power) {
+            let hit = 0;
+            const leafy = level(LEAFINESS), r = S * 0.08;
+            for (const q of leaves) if (abs(q.x - p.x) < r && abs(q.y - p.y) < r && hypot(q.x - p.x, q.y - p.y) < r) {
+                hit++;
+                if (q.keep <= leafy) { q.shake = 1; if (Math.random() < 0.012 * power) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.5 ? sB : sA][floor(q.shade * (SHADES - 1))]); }
+                else if (leafy < 0.2 && Math.random() < 0.02 * power) drop('snow', q.x, q.y, WHITE);
+            }
+            return hit;
+        }
+        canvas.addEventListener('pointerdown', e => {
+            const p = at(e);
+            canvas.setPointerCapture(e.pointerId);
+            was = p; wasAt = e.timeStamp;
+            if (onSwing(p)) { mode = 'swing'; swing.held = true; swing.v = 0; return; }
+            mode = 'touch';
+            if (rustle(p, 3)) return;
+            const col = clamp(round(p.x), 0, W - 1);
+            if (p.y > horizon && p.y < bank[col]) ring(p.x, p.y);
+        });
+        canvas.addEventListener('pointermove', e => {
+            const p = at(e);
+            if (mode === 'swing') {
+                const a = clamp(atan2(p.x - pivot.x, max(1, p.y - pivot.y)), -1.15, 1.15), dt = max(0.008, (e.timeStamp - wasAt) / 1000);
+                swing.v = clamp(mix(swing.v, (a - swing.a) / dt, 0.4), -2, 2);
+                swing.a = a;
+                was = p; wasAt = e.timeStamp;
+                return;
+            }
+            canvas.style.cursor = onSwing(p) ? 'grab' : 'default';
+            if (was && hypot(p.x - was.x, p.y - was.y) < 4) return;
+            was = p;
+            rustle(p, mode ? 1.5 : 0.5);
+            const col = clamp(round(p.x), 0, W - 1);
+            if (mode && p.y > horizon && p.y < bank[col]) ring(p.x, p.y, 0.7);
+        });
+        const release = e => {
+            // holding still before letting go means no throw
+            if (mode === 'swing' && e.timeStamp - wasAt > 90) swing.v = 0;
+            mode = null; swing.held = false;
+        };
+        canvas.addEventListener('pointerup', release);
+        canvas.addEventListener('pointercancel', release);
+
+        const NAMES = ['spring', 'summer', 'autumn', 'winter'];
+        const buttons = [...document.querySelectorAll('[data-season]')], autoButton = document.getElementById('auto');
+        let shown = '';
+        function label() {
+            const now = target ?? round(season) % 4, key = now + ' ' + auto;
+            if (key === shown) return;
+            shown = key;
+            buttons.forEach((b, i) => b.setAttribute('aria-pressed', i === now));
+            autoButton.setAttribute('aria-pressed', auto);
+        }
+        buttons.forEach((b, i) => b.addEventListener('click', () => { auto = false; target = i; }));
+        autoButton.addEventListener('click', () => { auto = !auto; held = HOLD; });
+
+        // ?season=winter opens on that season and stays there
+        const asked = NAMES.indexOf(new URLSearchParams(location.search).get('season'));
+        if (asked >= 0) { season = asked; auto = false; }
+        if (calm.matches) auto = false;
+
+        addEventListener('resize', resize);
+        resize();
+        requestAnimationFrame(frame);
+    </script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+
+</html>
