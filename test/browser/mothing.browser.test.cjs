@@ -121,6 +121,47 @@ test('on a phone: tapping, dragging a new moth, dragging to swap, and a warning 
   assert.notStrictEqual((await stored(page)).run.sheet[full].number, was);
 }, PHONE));
 
+test('on a phone: a swipe turns the card from where it is, and on the wall a swipe is not a tap', () => open(async page => {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const tilt = () => page.evaluate(() => [tx, ty, goalX, goalY]);
+  const swipe = async (x, y, dx, dy, end = true) => {
+    await touch('touchStart', x, y);
+    for (let k = 1; k <= 8; k++) { await touch('touchMove', x + dx * k / 8, y + dy * k / 8); await page.waitForTimeout(16); await page.clock.runFor(16); }
+    if (end) await touch('touchEnd');
+  };
+  await page.click('#to-wall');
+  await page.clock.runFor(300);
+  const box = await page.locator('.case >> nth=0').boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const [, , before] = await tilt();
+  await swipe(x, y, before > 0 ? -70 : 70, 0);
+  await page.clock.runFor(200);
+  assert.ok(Math.abs((await tilt())[2] - before) > 0.5, 'the cards on the wall turned');
+  assert.ok(await page.isVisible('#wall'), 'and the swipe did not open one');
+  await page.tap('.case >> nth=0');
+  await page.clock.runFor(1500);
+  assert.ok(await page.isVisible('#card'));
+
+  const rest = await tilt();
+  await touch('touchStart', 40, 300);                  // far from the middle: a mouse there would turn it right over
+  await page.clock.runFor(100);
+  const landed = await tilt();
+  assert.ok(Math.abs(landed[0] - rest[0]) < 0.1 && Math.abs(landed[1] - rest[1]) < 0.1, 'landing does not move it: ' + [rest, landed]);
+  await touch('touchEnd');
+  await swipe(60, 300, 260, 0, false);
+  await page.clock.runFor(100);
+  assert.ok((await tilt())[0] > 0.9, 'one swipe across reaches the far side');
+  await touch('touchMove', 320 - 85, 300);
+  await page.clock.runFor(150);
+  const [back] = await tilt();
+  assert.ok(back < 0.2, 'and it comes straight back, however far past the end the finger went: ' + back);
+  await page.clock.runFor(5000);
+  assert.ok(Math.abs((await tilt())[0] - back) < 0.2, 'it stays put under a resting finger');
+  await touch('touchEnd');
+  await page.tap('#done');
+  assert.ok(await page.isVisible('#wall'), 'the next tap still counts');
+}, { ...PHONE, save: JSON.stringify({ v: 2, day: 20813, nights: 1, no: 2, cards: [{ s: 4, number: 7, finish: 3, day: 20812 }], hung: [4], run: null, best: 0, dawns: 0, fast: false }) }));
+
 test('the keyboard can play an hour', () => open(async page => {
   await page.focus('#light');
   await page.keyboard.press('Enter');

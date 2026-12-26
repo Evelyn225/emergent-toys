@@ -42,7 +42,7 @@
         }
 
         canvas { image-rendering: pixelated; }
-        #scene { position: fixed; left: 0; top: 0; z-index: 1; display: block; touch-action: manipulation; }
+        #scene { position: fixed; left: 0; top: 0; z-index: 1; display: block; touch-action: none; }
         #scene.behind { filter: brightness(0.38); }
         #front { position: fixed; left: 0; top: 0; z-index: 2; display: block; pointer-events: none; }
         #scene:focus { outline: none; }
@@ -91,7 +91,7 @@
         #to-wall > span:first-child { display: flex; gap: 4px; flex: none; }
         .slot { width: 44px; height: 48px; display: grid; place-items: center; background: #1d0c14; border: 2px solid #8a5524; overflow: hidden; }
         #to-wall b { font-weight: normal; color: #fff; display: block; }
-        .case { position: fixed; z-index: 5; border: 0; padding: 0; min-height: 0; color: #d8a56a; font-size: 28px; }
+        .case { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; position: fixed; z-index: 5; border: 0; padding: 0; min-height: 0; color: #d8a56a; font-size: 28px; }
         .case:hover:not(:disabled) { outline: 2px solid var(--cream); outline-offset: 2px; }
 
         #light { width: 100%; min-height: 44px; }
@@ -582,10 +582,11 @@
         let q1 = 0, q2 = 0, filmHue = 0;
         function light(u, v) {
             const x = X[0] * u + Y[0] * v, y = X[1] * u + Y[1] * v, z = X[2] * u + Y[2] * v;
-            const vl = 1 / Math.hypot(x, y, CAM - z), lx = LAMP[0] - x, ly = LAMP[1] - y, lz = LAMP[2] - z, ll = 1 / Math.hypot(lx, ly, lz);
+            const vl = 1 / Math.sqrt(x * x + y * y + (CAM - z) * (CAM - z)), lx = LAMP[0] - x, ly = LAMP[1] - y, lz = LAMP[2] - z, ll = 1 / Math.sqrt(lx * lx + ly * ly + lz * lz);
             const sx = -x * vl + lx * ll, sy = -y * vl + ly * ll, sz = (CAM - z) * vl + lz * ll;
             q1 = sx * X[0] + sy * X[1] + sz * X[2]; q2 = sx * Y[0] + sy * Y[1] + sz * Y[2];
         }
+        const RGB = [0, 0, 0], three = (a, i) => { RGB[0] = a[i]; RGB[1] = a[i + 1]; RGB[2] = a[i + 2]; return RGB; };     // one colour out of a picture; reused, so read it at once
         const bell = (v, w) => Math.exp(-(v / w) * (v / w));
         function stampSheets(card, tx, ty) {     // one colour per shape, decided once per frame
             card.foil.fill(0);
@@ -618,7 +619,7 @@
             return best;
         }
         function shadeCard(card, cx, cy, u, v) {
-            const i = cy * W + cx, m = card.mask[i], d = dith(cx, cy), art = card.art, own = () => art.subarray(i * 3, i * 3 + 3), f = card.finish;
+            const i = cy * W + cx, m = card.mask[i], d = dith(cx, cy), art = card.art, own = () => three(art, i * 3), f = card.finish;
             if (f > 3) return SPECIAL[f](card, i, cx, cy, u, v, m, d);
             if (m === NONE || (m === M_SKY && f < 2) || (m === INK && !f)) return own();
             if (m !== INK && card.foil[i]) return FOIL[card.foil[i] - 1];
@@ -640,7 +641,7 @@
         const GOLD = A.ramp('#150a08 #3b1c0c #7a4414 #bd7f24 #efbe4c #fff0aa'), spark = [255, 255, 246];
         const SPECIAL = {
             4(card, i, x, y, u, v, m, d) {       // cracked ice
-                const own = card.art.subarray(i * 3, i * 3 + 3), { seeds, which, crack } = card.shards;
+                const own = three(card.art, i * 3), { seeds, which, crack } = card.shards;
                 if (m === NONE) return own;
                 light(u, v);
                 if (m === INK) return C.silver[clamp(Math.floor(2.6 + 2 * bell(q1, 0.25) * bell(q2, 0.5) + d), 2, 4)];
@@ -651,7 +652,7 @@
                 return s > d ? FOIL[filmHue * 4 + (s > 0.72 ? 2 : 1) + (star ? 1 : 0)] : m === M_SKY ? own : C.ice[clamp(Math.floor(1 + bell(q1 + a, 0.6) * 2 + d), 0, 4)];
             },
             5(card, i, x, y, u, v, m, d) {       // gilt
-                const own = card.art.subarray(i * 3, i * 3 + 3), tone = card.gild[i];
+                const own = three(card.art, i * 3), tone = card.gild[i];
                 if (m === INK) { light(u, v); return GOLD[clamp(Math.floor(3.4 + 2.4 * bell(q1, 0.3) + d), 3, 5)]; }
                 if (!tone) return own;
                 light(u, v);
@@ -659,7 +660,7 @@
                 return GOLD[clamp(Math.floor(tone - 0.9 + sweep + d), 0, 5)];
             },
             6(card, i, x, y, u, v, m, d) {       // blacklight
-                const own = card.art.subarray(i * 3, i * 3 + 3), { line, halo } = card.neon, edge = Math.min(x, y, W - 1 - x, H - 1 - y);
+                const own = three(card.art, i * 3), { line, halo } = card.neon, edge = Math.min(x, y, W - 1 - x, H - 1 - y);
                 light(u, v);
                 const slide = Math.round(q1 * 5 + (y - 70) * 0.012 + q2 * 2);
                 if (edge < 3) return edge === 1 ? FOIL[clamp(3 + ((slide + 40) % 5), 0, 11) * 4 + 3] : FOIL[clamp(3 + ((slide + 40) % 5), 0, 11) * 4];
@@ -673,7 +674,7 @@
             },
             7(card, i, x, y, u, v, m, d) {       // full art: the picture runs to the edge and the moth floats over it
                 if (m === INK) return x % 2 ^ y % 2 ? C.silver[4] : C.cream[4];
-                if (card.art[i * 3] !== card.base[i * 3] || card.art[i * 3 + 1] !== card.base[i * 3 + 1]) return card.art.subarray(i * 3, i * 3 + 3);   // lettering
+                if (card.art[i * 3] !== card.base[i * 3] || card.art[i * 3 + 1] !== card.base[i * 3 + 1]) return three(card.art, i * 3);   // lettering
                 light(u, v);
                 const fx = Math.round(X[2] * -9), fy = Math.round(Y[2] * -9), o = onMoth(card, x - fx, y - fy - 3), edge = Math.min(x, y, W - 1 - x, H - 1 - y);
                 if (o >= 0) {
@@ -713,7 +714,7 @@
             for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
                 const o = (y * vw + x) * 4, sx = x + 0.5 - ox, sy = y + 0.5 - oy;
                 if (cast(sx, sy)) {
-                    const i = (hy * W + hx) * 3, c = back ? BACK.subarray(i, i + 3) : shadeCard(card, hx, hy, hu, hv);
+                    const i = (hy * W + hx) * 3, c = back ? three(BACK, i) : shadeCard(card, hx, hy, hu, hv);
                     out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255;
                 } else if (cast(sx - 5 + tx * 4, sy - 8 + ty * 4)) { out[o] = 2; out[o + 1] = 1; out[o + 2] = 5; out[o + 3] = 170; }
             }
@@ -743,7 +744,7 @@
         const PANELS = ['dusk', 'night', 'path', 'end', 'wall', 'card'];
         let view = null;                         // the card on show: { card, from: 'catch' | 'guide' | 'link', ... }
         function show(next) {
-            mode = next; painted = 0;
+            mode = next; painted = 0; grab = null;
             front.hidden = next !== 'card'; cv.classList.toggle('behind', next === 'card');
             for (const p of PANELS) $(p).hidden = p !== next;
             $('bar').hidden = next !== 'dusk'; $('cases').hidden = next !== 'wall'; $('hud').hidden = $('night-help').hidden = $('spaces').hidden = next !== 'night';
@@ -977,7 +978,7 @@
         let press = null, dragged = 0;
         for (const box of [$('offers'), $('spaces')]) {
             box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || performance.now() - dragged < 60) return; if (box === $('offers')) tapOffer(+b.dataset.i); else tapSpace(+b.dataset.i); });
-            box.addEventListener('touchmove', e => { if (press && e.cancelable) e.preventDefault(); }, { passive: false });     // or a quick flick counts as a scroll, and the next tap is lost stopping it
+            box.addEventListener('touchmove', e => { if (press && press.ghost && e.cancelable) e.preventDefault(); }, { passive: false });     // or a quick flick counts as a scroll, and the next tap is lost stopping it
             box.addEventListener('pointerdown', e => {
                 const b = e.target.closest('button'), i = b && +b.dataset.i;
                 if (!b || press || act || state.run.phase !== 'sheet' || e.button || box === $('spaces') && !state.run.sheet[i]) return;
@@ -1178,12 +1179,48 @@
         }
 
         // ---------------------------------------------------------------- input on the canvas
-                addEventListener('pointermove', e => {
-            if (mode === 'wall') { goalX = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); goalY = clamp(e.clientY / innerHeight * 2 - 1, -1, 1); lastInput = performance.now(); return; }
-            if (mode !== 'card') return;
-            const x = e.clientX / cardPx, y = e.clientY / cardPx; lastInput = performance.now();
-            goalX = clamp((x - cx0) / (W * 0.62), -1, 1); goalY = clamp((y - cardY()) / (H * 0.6), -1, 1);
+        // A mouse turns the card towards the pointer. A finger pushes it from wherever it was, so nothing jumps when it lands,
+        // the card is never hidden under a thumb, and it can start anywhere outside the panel.
+        const SWIPE = 85;                        // css pixels of finger for half of the card's whole range
+        let grab = null, swiped = -1e9;
+        const turnable = () => mode === 'card' || mode === 'wall';
+        const push = (dx, dy) => { goalX = clamp(goalX + dx, -1, 1); goalY = clamp(goalY + dy, -1, 1); lastInput = performance.now(); };
+        for (const box of [cv, $('cases')]) {
+            box.addEventListener('pointerdown', e => {
+                if (e.pointerType === 'mouse' || !turnable() || grab) return;
+                grab = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0, vy: 0, far: 0 };
+                goalX = tx; goalY = ty; lastInput = performance.now();      // it stops where it is, mid-sway
+            });
+            box.addEventListener('touchmove', e => { if (grab && grab.far > 9 && e.cancelable) e.preventDefault(); }, { passive: false });
+        }
+        $('cases').addEventListener('click', e => { if (performance.now() - swiped < 60) { e.preventDefault(); e.stopPropagation(); } }, true);   // the end of a swipe is not a tap
+        addEventListener('pointermove', e => {
+            if (e.pointerType !== 'mouse') {
+                if (!grab || e.pointerId !== grab.id) return;
+                const dx = (e.clientX - grab.x) / SWIPE, dy = (e.clientY - grab.y) / SWIPE, dt = Math.max(1, e.timeStamp - grab.at), k = Math.min(1, dt / 40);
+                grab.vx += (dx / dt - grab.vx) * k; grab.vy += (dy / dt - grab.vy) * k; grab.far += Math.hypot(dx, dy) * SWIPE;
+                grab.x = e.clientX; grab.y = e.clientY; grab.at = e.timeStamp;
+                push(dx, dy); return;
+            }
+            if (!turnable()) return;
+            lastInput = performance.now();
+            if (mode === 'wall') { goalX = clamp(e.clientX / innerWidth * 2 - 1, -1, 1); goalY = clamp(e.clientY / innerHeight * 2 - 1, -1, 1); return; }
+            goalX = clamp((e.clientX / cardPx - cx0) / (W * 0.62), -1, 1); goalY = clamp((e.clientY / cardPx - cardY()) / (H * 0.6), -1, 1);
         });
+        for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, e => {
+            if (!grab || e.pointerId !== grab.id) return;
+            const g = grab; grab = null;
+            if (g.far > 9) swiped = performance.now();
+            if (e.timeStamp - g.at < 60) push(g.vx * 110, g.vy * 110);     // a flick carries on a little
+        });
+        // Where the card is heading this frame, and how quickly it follows: closely under a finger, lazily when left alone.
+        function follow(ms, dt, sway) {
+            if (grab) lastInput = ms;
+            const idle = still.matches ? 0 : clamp((ms - lastInput - 2500) / 1500, 0, 1);
+            if (idle) [goalX, goalY] = sway;
+            const k = 1 - Math.exp(-dt * (grab ? 26 : idle ? 9 * Math.max(0.12, idle) : 9));
+            tx += (goalX - tx) * k; ty += (goalY - ty) * k;
+        }
         cv.addEventListener('keydown', e => {
             const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
             if (mode === 'card' && d) { lastInput = performance.now(); goalX = clamp(goalX + d[0] * 0.25, -1, 1); goalY = clamp(goalY + d[1] * 0.25, -1, 1); }
@@ -1197,7 +1234,7 @@
         let last = 0, second = -1, painted = 0, owed = 0;
         function frame(ms) {
             requestAnimationFrame(frame);
-            const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
+            const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
             wind += dt;
             if (mode === 'night') {
                 owed += dt;
@@ -1211,19 +1248,18 @@
                 else if (s !== second && mode === 'dusk' && !state.nights) $('light').textContent = wait();
                 second = s;
                 if (mode === 'wall') {
-                    if (ms - painted < 45) return;
+                    owed += dt;
+                    if (ms - painted < (grab ? 15 : 45)) return;
                     painted = ms;
-                    if (ms - lastInput > 2500 && !still.matches) { goalX = Math.sin(ms * 0.0006) * 0.8; goalY = Math.sin(ms * 0.00043 + 1) * 0.5; }
-                    tx += (goalX - tx) * 0.3; ty += (goalY - ty) * 0.3;
+                    follow(ms, owed, [Math.sin(ms * 0.0006) * 0.8, Math.sin(ms * 0.00043 + 1) * 0.5]); owed = 0;
                     drawWall(); g.putImageData(img, 0, 0);
                     return;
                 }
                 if (mode === 'card') {
                     const k = (ms - flipAt) / 1100, turn = still.matches ? 0 : swing(Math.max(0, k));
-                    if (ms - lastInput > 2500 && !still.matches) { goalX = Math.sin(ms * 0.0009) * 0.85; goalY = Math.sin(ms * 0.00063 + 1) * 0.6; }
-                    const ease = 1 - Math.exp(-dt * 9);
-                    tx += (goalX - tx) * ease; ty += (goalY - ty) * ease;
+                    follow(ms, dt, [Math.sin(ms * 0.0009) * 0.85, Math.sin(ms * 0.00063 + 1) * 0.6]);
                     sheet.data.fill(0); drawCard(view.card, tx, ty, turn, cx0, cardY()); fg.putImageData(sheet, 0, 0);
+                    if (painted && ms - lastInput < 1500) return;      // all the time goes to the card while it is being turned
                 }
                 if (ms - painted < (mode === 'card' ? 90 : 30)) return;      // nothing here moves fast, least of all behind a card
                 painted = ms;
