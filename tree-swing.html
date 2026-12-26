@@ -1830,16 +1830,16 @@
         const hissing = (buffer = snd.hiss) => { const src = snd.ac.createBufferSource(); src.buffer = buffer; src.loop = true; return src; };
         const audible = () => loud && snd && snd.ac.state === 'running';
         function whoosh(q) {
-            if (audible()) puff(q, hissing(), { type: 'bandpass', from: 320, to: 900, res: 1.2, peak: 0.45, attack: q.rise * 0.3, time: q.rise + 0.2 });
+            if (audible()) puff(q, hissing(), { type: 'bandpass', from: 320, to: 900, res: 1.2, peak: 0.1, attack: q.rise * 0.3, time: q.rise + 0.2 });
         }
         function thump(q) {
             if (!audible()) return;
             const k = rnd(0.82, 1.18);
-            puff(q, hissing(), { from: 620 * k, to: 70, peak: 0.8, attack: 0.012, time: 1.5, far: 0.5 });
-            puff(q, hissing(), { type: 'bandpass', from: 900 * k, to: 260, res: 0.7, peak: 2, attack: 0.006, time: 0.6, far: 0.5 }); // the crack, which small speakers can play
+            puff(q, hissing(), { from: 620 * k, to: 70, peak: 0.8, attack: 0.012, time: 1.5, far: 1 });
+            puff(q, hissing(), { type: 'bandpass', from: 900 * k, to: 260, res: 0.7, peak: 2, attack: 0.006, time: 0.6, far: 1 }); // the crack, which small speakers can play
             puff(q, snd.ac.createOscillator(), { from: 74 * k, to: 34, peak: 0.35, attack: 0.01, time: 0.7 });
-            // then the sparks crackle out, more echo than sound by the time it is over the lake
-            setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 2.2, attack: 0.25, hold: 0.8, time: 2.1, far: 2.5 }); }, 450);
+            // then the sparks crackle out, starting under the tail of the boom
+            setTimeout(() => { if (audible()) puff(q, hissing(snd.ticks), { type: 'bandpass', from: 1900, to: 1100, res: 0.6, peak: 1.6, attack: 0.2, hold: 0.8, time: 2.1, far: 0.9 }); }, 250);
         }
         function thunder(near) {
             if (!audible()) return;
