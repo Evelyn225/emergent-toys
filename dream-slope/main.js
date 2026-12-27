@@ -1,10 +1,10 @@
 import * as THREE from './three.module.min.js';
 import { clamp, lerp, smooth, damp, noise, hash2 } from './util.js';
-import { CELL, ZONE, centre, heading, height, base, halfWidth, normal, rail, railTop, reseed, zoneOf } from './path.js';
+import { CELL, ZONE, centre, heading, height, base, halfWidth, normal, rail, railTop, reseed, zoneOf, becoming } from './path.js';
 import { buildFacades, buildNoise } from './textures.js';
 import { U, cityMaterial, solidMaterial, trackMaterial, sprayMaterial, wakeMaterial, depthMaterial } from './shaders.js';
 import { MOODS, bakeSkies, backdrop } from './sky.js';
-import { Lattice, zoneOfCell } from './lattice.js';
+import { Lattice } from './lattice.js';
 import { Terrain } from './terrain.js';
 import { viewmodel } from './people.js';
 import { Rider, OUTFITS } from './rider.js';
@@ -144,8 +144,8 @@ async function start() {
   // ---- words
   let wordT = 0; function show(a, b, long) { $('word').innerHTML = ''; const x = document.createElement('b'), y = document.createElement('span'); x.textContent = a; y.textContent = b; $('word').append(x, y); $('word').classList.add('on'); wordT = clock + (long ? 5 : 2.2); }
   function mood() { // each place fades into the next over the last stretch before its border
-    const p = S.t / ZONE, z = Math.floor(p), f = smooth(.955, 1.0, p - z), za = zoneOf(z), zb = zoneOf(z + 1), a = MOODS[za], b = MOODS[zb], mix = (k, u) => U[u].value.copy(a[k]).lerp(b[k], f); mix('sun', 'uSunCol'); mix('sky', 'uSkyCol'); mix('bounce', 'uBounce'); mix('fogA', 'uFogA'); mix('fogB', 'uFogB'); mix('snow', 'uSnowCol'); U.uFogD.value = lerp(a.fog, b.fog, f); U.uNight.value = lerp(a.night, b.night, f); U.uSkyA.value = skies[za]; U.uSkyB.value = skies[zb]; U.uSkyMix.value = f;
-    const zone = za; if (zone !== S.zone) { S.zone = zone; if (started) show(MOODS[zone].name, MOODS[zone].en, true); } return lerp(a.exposure, b.exposure, f);
+    const p = S.t / ZONE, z = Math.floor(p), f = becoming(S.t), za = zoneOf(z), zb = zoneOf(z + 1), a = MOODS[za], b = MOODS[zb], mix = (k, u) => U[u].value.copy(a[k]).lerp(b[k], f); mix('sun', 'uSunCol'); mix('sky', 'uSkyCol'); mix('bounce', 'uBounce'); mix('fogA', 'uFogA'); mix('fogB', 'uFogB'); mix('snow', 'uSnowCol'); U.uFogD.value = lerp(a.fog, b.fog, f); U.uNight.value = lerp(a.night, b.night, f); U.uSkyA.value = skies[za]; U.uSkyB.value = skies[zb]; U.uSkyMix.value = f;
+    const zone = f > .5 ? zb : za; if (zone !== S.zone) { S.zone = zone; if (started) show(MOODS[zone].name, MOODS[zone].en, true); } return lerp(a.exposure, b.exposure, f);
   }
 
   // ---- camera, and the bits of you it can see
@@ -187,7 +187,7 @@ async function start() {
   function resize() { const L_ = LEVELS[level], pr = Math.min(devicePixelRatio || 1, L_.px > 1 ? L_.px : 1) * Math.min(1, L_.px), w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr)); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h, L_.aa); for (const p of [spray, flakes]) p.mesh.material.uniforms.uPix.value = h * .62; fresh = true; settle = 20; }
   function draw() {
     const exposure = mood(); U.uTime.value = clock % 3600; shadows(eye);
-    vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); inv.copy(vp).invert(); fr.setFromProjectionMatrix(vp); const L_ = LEVELS[level]; lattice.fill(lattice.scene, eye, off, fr, L_.reach, L_.lods, 74 / cam.fov);
+    vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); inv.copy(vp).invert(); fr.setFromProjectionMatrix(vp); const L_ = LEVELS[level]; lattice.fill(lattice.scene, eye, off, fr, L_.reach, L_.lods, 74 / cam.fov); lattice.ahead(eye, off, L_.reach);
     bd.sky.material.uniforms.uInv.value.copy(inv); { const e = new THREE.Matrix4().extractRotation(cam.matrixWorld).multiply(cam.projectionMatrixInverse); bd.sky.material.uniforms.uInv.value.copy(e); }
     bd.land.position.set(eye.x, eye.y - 1350, eye.z); bd.land.material.uniforms.uLand.value.set(off.x, ((off.z % 36e4) + 36e4) % 36e4);
     const j = post.frame = (post.frame + 1) % 16, hal = (i, b) => { let f = 1, r = 0; for (i++; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; }, jx = hal(j, 2) * 2 / post.w, jy = hal(j, 3) * 2 / post.h; cam.projectionMatrix.elements[8] += jx; cam.projectionMatrix.elements[9] += jy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();

@@ -1,6 +1,6 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
-import { height, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, CELL, KICK, RAMP, ZONE } from './path.js';
+import { height, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE } from './path.js';
 import { rng, clamp, noise, fbm, merge, paint, hash2 } from './util.js';
 import { terrainMaterial, solidMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -107,7 +107,7 @@ export class Terrain {
     if (k > 1) {
       const face = t => -heading(t), q = r(), t = t0 + r() * LEN * .5 + 8, sg = r() < .5 ? -1 : 1, near = a => centre(t) + sg * a;
       const kick = [-30, -15, -1, 20, 40, 60].some(d => kicker(t + d) > 0 || rail(t + d)) || kicker(Math.floor(t / KICK) * KICK + KICK / 2 - 1) > 0 && Math.abs(t % KICK - KICK / 2 - 45) < 75; // leave ramps, rails and landings clear
-      const church = zoneOf(Math.floor(t0 / ZONE)) !== 1 && r.chance(.6);
+      const church = BIOMES[zoneOf(Math.floor(t0 / ZONE))].town !== 1 && r.chance(.6);
       if (q < .13 && !kick && church) { const n = r.chance(.5) ? r.int(3, 6) : 1; for (let i = 0; i < n; i++) { const tt = t + i * 6.5; put('gate', centre(tt), tt, 1.5, face(tt), .5); } }
       else if (q < .11 && !kick) { const n = r.chance(.4) ? r.int(3, 7) : 1; for (let i = 0; i < n; i++) { const tt = t + i * 3.4; put('torii', centre(tt), tt, 1.55, face(tt), .4); } }
       else if (q < .26) { const n = r.int(1, 5); for (let i = 0; i < n; i++) { const tt = t + r() * 14, x = centre(tt) + sg * r.range(8, 26); if (steep(x, tt) < .9) put('who' + r.int(0, 3), x, tt, r.range(.92, 1.06), r.chance(.6) ? r() * 6.28 : face(tt), .1, .35); } }

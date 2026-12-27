@@ -1,5 +1,6 @@
 // Wind, the board, and a slow chord that belongs to whichever place this is. All synthesised.
-const CHORDS = [[110, 164.81, 220, 277.18, 415.3], [98, 146.83, 233.08, 293.66, 349.23], [130.81, 196, 246.94, 329.63, 493.88]], BELLS = [[554.37, 659.25, 830.61, 987.77, 1108.73], [466.16, 587.33, 698.46, 880, 1174.66], [659.25, 783.99, 987.77, 1174.66, 1318.51]];
+const CHORDS = [[110, 164.81, 220, 277.18, 415.3], [116.54, 174.61, 261.63, 293.66, 440], [130.81, 196, 246.94, 329.63, 493.88], [92.5, 138.59, 220, 277.18, 329.63], [98, 146.83, 233.08, 293.66, 349.23], [103.83, 155.56, 233.08, 311.13, 392]];
+const BELLS = [[554.37, 659.25, 830.61, 987.77, 1108.73], [587.33, 698.46, 880, 1046.5, 1174.66], [659.25, 783.99, 987.77, 1174.66, 1318.51], [554.37, 659.25, 739.99, 880, 1108.73], [466.16, 587.33, 698.46, 880, 1174.66], [622.25, 783.99, 932.33, 1046.5, 1244.51]];
 export class Sound {
   start() {
     if (this.ac) { this.ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const ac = this.ac = new A(), n = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = b * .97 + w * .03; d[i] = w * .5 + b * 4; }

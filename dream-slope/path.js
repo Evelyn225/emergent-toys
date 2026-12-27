@@ -7,9 +7,15 @@ import { clamp, smooth, noise as noise_, fbm as fbm_, hash2 } from './util.js';
 export let seed = 0; let sx = 0, sy = 0;
 export function reseed(n) { seed = n | 0; sx = seed * 173 % 9973; sy = seed * 311 % 9967; }
 const noise = (x, y) => noise_(x + sx, y + sy), fbm = (x, y, o) => fbm_(x + sx, y + sy, o);
-export const zoneOf = n => (((n + seed) % 3) + 3) % 3; // which town the nth stretch belongs to
 
 export const CELL = 720, BEAM = 80, SLOPE = .25, ZONE = CELL * 4;
+// Six places, in the order of a day. Each is a different fractal (form) built out of one of three kinds of town.
+export const BIOMES = [{ form: 'frame', town: 0 }, { form: 'tree', town: 0 }, { form: 'ring', town: 2 }, { form: 'peak', town: 1 }, { form: 'frame', town: 1 }, { form: 'coil', town: 2 }];
+export const zoneOf = n => (((n + seed) % 6) + 6) % 6; // which place the nth stretch belongs to
+// They run into each other: over the last part of each stretch more and more of what you see belongs to the next.
+// h, from 0 to 1, is one piece's place in the queue to change
+export const becoming = t => { const p = t / ZONE; return smooth(.64, 1, p - Math.floor(p)); };
+export const placeAt = (t, h) => zoneOf(Math.floor(t / ZONE) + (h < becoming(t) ? 1 : 0));
 export const LINE = 180; // how far the run keeps from the line of columns on its left
 export const centre = t => LINE + 48 * Math.sin(t * .0045 + 1) + 20 * Math.sin(t * .0127 + .4) + 5 * Math.sin(t * .031);
 export const heading = t => Math.atan((centre(t + 1) - centre(t - 1)) / 2);

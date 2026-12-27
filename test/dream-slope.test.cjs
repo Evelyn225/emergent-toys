@@ -26,7 +26,7 @@ test('the run is always downhill enough to ride, and never too steep', async () 
 test('every length of beam has a cheaper version for each step further away', async () => {
   const { segment } = await load('city.js');
   for (const w of [0, 1, 2]) for (const kind of ['h', 'v']) {
-    for (const v of [0, 1, 2, 3]) { const n = [0, 1, 2, 3, 4].map(l => { const g = segment(w, kind, v, l); assert.ok(!g.attributes.position.array.some(Number.isNaN)); return g.index.count; });
+    for (const v of [0, 1, 2, 3]) { const n = (kind === 'h' ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4]).map(l => { const g = segment(w, kind, v, l); assert.ok(!g.attributes.position.array.some(Number.isNaN)); return g.index.count; });
     for (let i = 1; i < n.length; i++) assert.ok(n[i] < n[i - 1], `town ${w}${kind}${v}: ${n}`); }
   }
 });
@@ -68,6 +68,17 @@ test('air tricks are pushed, never yanked, even from a key', async () => {
     for (let t = 0; S.air && t < 4; t += 1 / 90) { const q = S[what]; S.step(1 / 90, { ...idle, [key]: t > .05 && t < hold ? 1 : 0 }); if (!S.air) break; const w = (S[what] - q) * 90; most = Math.max(most, Math.abs(w - was) * 90); was = w; }
     assert.ok(land && !land.bad, `${what} ${hold.toFixed(1)} lands`); assert.ok(most < 170, `${what} ${hold.toFixed(1)}: ${most.toFixed()} rad/s2`);
   }
+});
+
+test('every place has its own shape, clear of the run, and they run into each other', async () => {
+  const { Lattice } = await load('lattice.js'), { BIOMES, CELL, SLOPE, ZONE, centre, height, zoneOf, placeAt, becoming } = await load('path.js'), { MOODS } = await load('sky.js');
+  assert.equal(MOODS.length, BIOMES.length); assert.deepEqual(BIOMES.map((_, i) => zoneOf(i)).sort(), [0, 1, 2, 3, 4, 5]);
+  for (let z = 0; z < 7; z++) { assert.equal(placeAt(z * ZONE + 100, 0), zoneOf(z)); assert.equal(placeAt(z * ZONE - 1, .999), zoneOf(z)); assert.ok(z === 0 || becoming(z * ZONE - 500) > .2 && becoming(z * ZONE - 500) < .9); }
+  const L = new Lattice(null);
+  for (let k = 0; k < 24; k++) { let all = 0; for (let i = -1; i < 2; i++) for (let q = -2; q < 3; q++) {
+    const j = Math.floor((72 - SLOPE * (k + .5) * CELL) / CELL) + q, l = L.cell(i, j, k).list; all += l.length; assert.ok(l.length < 1500, `${k}: ${l.length} pieces`);
+    for (const b of l) { assert.ok(!b.e.some(Number.isNaN)); const t = k * CELL - b.z, y = j * CELL + b.y - height(centre(t), t), x = Math.abs(i * CELL + b.x - centre(t)); assert.ok(y < 0 || y > 40 + 40 * b.s || x > 20 + 40 * b.s, `${BIOMES[zoneOf(k >> 2)].form} at ${t | 0}: ${x | 0} m across and ${y | 0} m up`); }
+  } assert.ok(all > 800, `${k}: only ${all} pieces round the run`); }
 });
 
 test('riding through a door brings you out of another one, still moving', async () => {

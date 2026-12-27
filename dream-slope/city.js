@@ -139,6 +139,10 @@ export const FACES = { h: [rot(-Q, 0, 0), rot(Q, 0, 0), rot(0, 0, 0), rot(Math.P
 export const VARIANTS = 4, shotOf = (w, kind, variant, face) => ((w * 2 + (kind === 'v' ? 1 : 0)) * VARIANTS + variant) * 4 + face;
 export function segment(w, kind, variant, lod) {
   const b = new Builder(), T = TOWNS[w], on = (m, f) => { b.push(m); f(); b.pop(); }, r = k => rng(w * 1000 + variant * 100 + k + (kind === 'v' ? 50 : 0)), id = f => shotOf(w, kind, variant, f);
+  if (lod > 4) { // a few pixels across: a box wearing its pictures, and just enough roofs to break the line
+    FACES[kind].forEach((m, i) => on(m, () => { flat(b, -H, H, -H, H, kind === 'h' && i < 2 ? H + 4 : H + 6, id(i)); if (kind !== 'h' || i > 1) return; const q = r(20 + i); for (let x = -H; x < H - 8;) { const l = q.range(9, 19), y = q.range(-24, 12), d = q.range(9, 14), h = H + q.range(12, 30), t = T.roofTint[q.int(0, T.roofTint.length - 1)], X = Math.min(H, x + l * .8); b.quad([x, y - d, H + 4], [X, y - d, H + 4], [X, y, h], [x, y, h], T.roof[0], t); b.quad([X, y + d, H + 4], [x, y + d, H + 4], [x, y, h], [X, y, h], T.roof[0], t); x += l; } }));
+    return b.geometry();
+  }
   if (kind === 'h') {
     on(move(0, H, 0), () => rooftops(b, r(1), T, w, lod, variant === 0, id(0), variant === 2 ? 1 + w : 0));
     on(rot(Math.PI, 0, 0).multiply(move(0, H, 0)), () => rooftops(b, r(2), T, w, lod, variant === 0, id(1), variant === 3 ? 2 + w : 0));
