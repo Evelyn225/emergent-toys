@@ -16,6 +16,7 @@ import { Held, ITEMS, FINISHES, labelOf } from './items.js';
 import { Ride } from './ride.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
+import { Dream } from './dream.js';
 
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), canvas = $('view');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -68,7 +69,7 @@ async function start() {
       (s.next ??= new THREE.Matrix4()).copy(bias).multiply(s.c.projectionMatrix).multiply(s.c.matrixWorldInverse.copy(s.c.matrixWorld).invert()); if (!i) s.m.copy(s.next);
       if (i) lattice.fill(lattice.shadow, f, off, null, i === 1 ? 700 : 1500, i === 1 ? [-1, 200, 700] : [-1, -1, -1]);
     }
-    const hide = [bd.group, lattice.scene.group, vm.root, vm.deck, vm.legs, tracks.mesh, spray.mesh, flakes.mesh, wake_, ...(snow.patch ? [snow.patch] : [])], ground = !!(part & 2), wasRider = rider.visible; for (const o of hide) o.visible = false; if (!i && !chase) { vm.deck.visible = true; vm.under.visible = false; } lattice.shadow.group.visible = i > 0 && !!(part & 1); terrain.group.visible = ground; rider.visible = ghost.visible = false;
+    const hide = [bd.group, dream.giants, lattice.scene.group, vm.root, vm.deck, vm.legs, tracks.mesh, spray.mesh, flakes.mesh, wake_, ...(snow.patch ? [snow.patch] : [])], ground = !!(part & 2), wasRider = rider.visible; for (const o of hide) o.visible = false; if (!i && !chase) { vm.deck.visible = true; vm.under.visible = false; } lattice.shadow.group.visible = i > 0 && !!(part & 1); terrain.group.visible = ground; rider.visible = ghost.visible = false;
     for (const q of terrain.all) q.visible = q.count > 0 && (i < 2 ? true : !q.near);
     scene.overrideMaterial = depth; renderer.setRenderTarget(i ? spare : s.t); if (part & 1) renderer.clear(); renderer.render(scene, s.c); scene.overrideMaterial = null; if (ground && i < 2) for (const q of [other, self]) if (q === self || wasRider) { const m = q.mesh; m.visible = true; m.material = q.depth; renderer.render(m, s.c); m.material = q.material; }
     for (const o of hide) o.visible = true; wake_.visible = !!wake_.on; terrain.group.visible = true; rider.visible = wasRider; vm.under.visible = true; lattice.shadow.group.visible = false; ghost.visible = chase; vm.root.visible = !window.dreamSlope?.view; vm.deck.visible = vm.legs.visible = vm.root.visible && !chase; for (const q of terrain.all) q.visible = q.count > 0;
@@ -112,6 +113,8 @@ async function start() {
     const f = flakes, B = 26, w = x => ((x % B) + B) % B; for (let i = 0; i < f.n; i++) { const a = hash2(i, 1) * B, b = hash2(i, 2) * B, c = hash2(i, 3) * B, h = hash2(i, 4), T = U.uTime.value; f.P[i * 3] = eye.x - B / 2 + w(a + T * .7 + Math.sin(T * .8 + i) * .4 - eye.x); f.P[i * 3 + 1] = eye.y - B / 2 + w(b - T * (.8 + h * .7) - eye.y); f.P[i * 3 + 2] = eye.z - B * .8 + w(c + T * .3 - eye.z); f.D[i * 4] = .35 + .6 * h; f.D[i * 4 + 1] = .018 + .028 * h; f.D[i * 4 + 2] = 1; } f.g.attributes.position.needsUpdate = f.g.attributes.dat.needsUpdate = true;
   }
 
+  const dream = new Dream(scene, (what, p) => { if (what === 'met') { S.white = calm ? .3 : .8; S.shake = .5; } else if (what === 'shift') { words.note('ゆめがえ', p[1], 3); sound.shift(true); rumble(.5, .3, 400); } else { sound.shift(false); } });
+
   // ---- riding. x is across, t along, th the angle off straight down
   const t0 = Math.max(60, +Q.get('t') || 96), S = new Ride(t0); Object.assign(S, { roll: 0, pitch: -.1, yaw: heading(t0), zone: -1 });
   const R = { t: t0 + 15, x: centre(t0 + 15), lean: 0, y: 0, vy: 0, crouch: .5, th: 0 }; R.y = height(R.x, R.t);
@@ -125,7 +128,7 @@ async function start() {
     else if (what === 'free') { S.yaw = S.th; S.slope = 0; S.camY = S.y; R.t = Math.max(R.t, S.t + 13); fresh = true; sound.note(3, .06); }
     else if (what === 'wake') { S.yaw = S.th; S.slope = 0; R.t = S.t + 13; input.at = Math.min(input.at, clock - 5); fresh = true; }
     else if (what === 'bump') { rumble(.6, .5 + .5 * o.k, 260); sound.thump(.5 + .4 * o.k); burst(24 + 40 * o.k, 4.5); words.note('いたっ', 'ouch'); }
-    else if (what === 'scrape') { sound.thump(.15 + .4 * o.k); burst(12, 3); if (o.soft) words.note('ごめんなさい', 'sorry'); }
+    else if (what === 'scrape') { sound.thump(.15 + .4 * o.k); burst(12, 3); if (o.soft && !(o.kind.startsWith('who') && dream.touch(S.x, S.y + 1, S.t))) words.note('ごめんなさい', 'sorry'); }
     else if (what === 'revert') { sound.swish(); burst(16, 2.6); }
     else if (what === 'leave') { if (o > 0) { sound.pop?.(Math.min(1, o / 8)); burst(14, 2); } }
     else if (what === 'grind') { sound.clank(); sound.note(4, .05); }
@@ -233,7 +236,7 @@ async function start() {
 
   function resize() { const L_ = LEVELS[level], pr = Math.min(devicePixelRatio || 1, L_.px > 1 ? L_.px : 1) * Math.min(1, L_.px), w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr)); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h, L_.aa); for (const p of [spray, flakes]) p.mesh.material.uniforms.uPix.value = h * .62; fresh = true; settle = 20; }
   function draw() {
-    const exposure = mood(); U.uTime.value = clock % 3600; shadows(eye);
+    const exposure = mood(); dream.tint(); U.uTime.value = clock % 3600; shadows(eye);
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); inv.copy(vp).invert(); fr.setFromProjectionMatrix(vp); const L_ = LEVELS[level]; lattice.fill(lattice.scene, eye, off, fr, L_.reach, L_.lods, 74 / cam.fov); lattice.ahead(eye, off, L_.reach);
     bd.sky.material.uniforms.uInv.value.copy(inv); { const e = new THREE.Matrix4().extractRotation(cam.matrixWorld).multiply(cam.projectionMatrixInverse); bd.sky.material.uniforms.uInv.value.copy(e); }
     bd.land.position.set(eye.x, eye.y - 1350, eye.z); bd.land.material.uniforms.uLand.value.set(off.x, ((off.z % 36e4) + 36e4) % 36e4);
@@ -292,7 +295,7 @@ async function start() {
   keep(); setShadows(); resize(); addEventListener('resize', resize);
   const n = terrain.update(S.t, off, 0, 1700); for (let i = n; i > 0; i -= 3) { terrain.update(S.t, off, 3, 1700); say('waiting for snow', .8 + .2 * (1 - i / n)); await tick(); }
 
-  function step(dt) { const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { if (opening === 'cloud') words.note('雲の下', 'under the clouds'); else words.note('どこか', 'somewhere else'); opening = false; fresh = true; sound.note(3, .06); } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); }
+  function step(dt) { const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { if (opening === 'cloud') words.note('雲の下', 'under the clouds'); else words.note('どこか', 'somewhere else'); { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); dream.update(dt, S, off, clock - input.at < 9 && !opening); }
   const bar = $('boost-bar'), lag = $('boost-lag'), box = $('boost'), pts = $('score'), chain = $('chain'); let shown = 0, trail = 0, combo = 0;
   function hud(dt = 1 / 60) {
     trail = S.boost > trail ? S.boost : damp(trail, S.boost, 2.2, dt); bar.style.transform = `scaleX(${S.boost.toFixed(3)})`; lag.style.transform = `scaleX(${trail.toFixed(3)})`; box.classList.toggle('on', S.boosting > .3); box.classList.toggle('full', S.boost > .995);
@@ -313,7 +316,7 @@ async function start() {
   say('warming up', .98); await tick(); step(1 / 60); held.warm(true); lattice.warm(true); for (const a of terrain.all) { a.count = Math.max(1, a.count); a.visible = true; } lattice.shadow.group.visible = true; renderer.setRenderTarget(post.scene); renderer.render(scene, cam); scene.overrideMaterial = depth; renderer.setRenderTarget(spare); renderer.render(scene, casc[2].c); scene.overrideMaterial = null; held.warm(false); lattice.warm(false); lattice.shadow.group.visible = false; terrain.lay(S.t, off); await tick();
   step(1 / 60); draw(); document.body.classList.add('ready');
   // for the tests and for taking pictures: stop the clock and turn it by hand
-  window.dreamSlope = { post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
+  window.dreamSlope = { dream, post, held, hud, words, sound, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .45; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 start();

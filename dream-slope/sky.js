@@ -120,6 +120,7 @@ void main() {
         col = mix(col, w, smoothstep(lid + .03, lid - .03, a.y) * smoothstep(1., .94, R)); }
       col = mix(col, grad(max(d.y, 0.)) + vec3(.03, .04, .08), .07 + .22 * smoothstep(.22, .0, d.y)); c = mix(c, c + mix(T, 1., .45) * (col - grad(max(d.y, 0.))), smoothstep(1.003, .990, r) * smoothstep(.0, .6, uNight)); }
   }
+  if (uWarp.w > 0.) { vec3 P = d * 2600.; float in_ = smoothstep(-300., 300., uWarp.w - 2600.) * (1. - smoothstep(-300., 300., uBack.w - 2600.)); if (in_ > 0.) { vec3 k = print_(d.xz / (max(d.y, 0.) + .28) * 7. + uTime * .25, d * 60.); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(c, mix(k, vec3(dot(k, vec3(.33))), .1) * pow(l, .75) * 1.1, in_ * .85 * smoothstep(-.05, .22, d.y)); } }
   gl_FragColor = vec4(max(c, 0.), 1.); }` }));
   sky.frustumCulled = false; sky.renderOrder = -10; g.add(sky);
   // Fields, frozen rivers and a coast, seen through a lot of air

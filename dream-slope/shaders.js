@@ -6,6 +6,7 @@ export const U = { // shared by every material
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
+  uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
   uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
@@ -31,8 +32,26 @@ float sunlight(vec3 P, vec3 N) {
 }
 // Air in two parts: a haze that takes the colour, then the contrast, out of things the further away they are, and a bright
 // mist that everything below the run sinks into
+// While somebody has touched something they shouldn't have, everything between two spheres wears the wrong paper: see dream.js
+uniform vec4 uWarp, uBack; uniform float uPaper;
+vec3 print_(vec2 p, vec3 q) { // p: metres across the surface
+  if (uPaper < .5) { vec2 g = p / 5., id = floor(g), f = fract(g) - .5; if (mod(id.x + id.y, 2.) > .5) f = f.yx; float r = length(f), lid = .30 * (1. - pow(abs(f.x) / .46, 2.)), w = fwidth(g.x + g.y) + .01, e = smoothstep(-w, w, lid - abs(f.y)); vec2 look = .07 * vec2(sin(uTime * .7 + id.x), cos(uTime * .5 + id.y)); float R = length(f - look); vec3 c = mix(vec3(.95, .20, .36), vec3(1.05, .62, .20), step(.5, fract((id.x + id.y * 2.) * .25))); c = mix(c, vec3(.04, .02, .10), smoothstep(-w, w, .045 - abs(abs(f.y) - lid)) * step(abs(f.x), .47)); c = mix(c, vec3(1.05, 1., .86), e); c = mix(c, vec3(.05, .55, .60), e * smoothstep(w, -w, R - .19)); return mix(c, vec3(.01), e * smoothstep(w, -w, R - .085)); }
+  if (uPaper < 1.5) { p += 1.1 * sin(p.yx * .45 + uTime * .35); vec2 g = p / 2.6, w = fwidth(g) + .02, s = sin(g * 3.14159); float k = smoothstep(-w.x - w.y, w.x + w.y, s.x * s.y * .6); return mix(vec3(.26, .07, .62), vec3(1.10, .80, .10), k); }
+  if (uPaper < 2.5) { float h = q.y * .42 + 2.6 * texture(uNoise, q.xz / 90.).r + .8 * texture(uNoise, (q.xz + q.y) / 24.).g - uTime * .22, b = fract(h) * 4., w = fwidth(h) * 4. + .03; vec3 c = mix(vec3(.02, .05, .10), vec3(.05, .62, .55), smoothstep(1. - w, 1. + w, b)); c = mix(c, vec3(.70, 1.05, .18), smoothstep(2. - w, 2. + w, b)); c = mix(c, vec3(1.05, 1., .92), smoothstep(3. - w, 3. + w, b)); return mix(c, vec3(.02, .05, .10), smoothstep(4. - w, 4., b)); }
+  float drip = texture(uNoise, vec2(p.x / 9., p.y / 160.)).g, run = smoothstep(.44, .52, drip + .12 * sin(p.y * .15)); return mix(vec3(1.05, .10, .07), vec3(.05, .01, .03), run);
+}
+vec3 paper(vec3 c, vec3 P, vec3 v, float d) {
+  vec3 q = P + uOff, N = cross(dFdx(P), dFdy(P)); N = abs(unit(N, vec3(0., 1., 0.))); float n = (texture(uNoise, (q.xz + q.y) / 70.).r - .5) * .45, a = uWarp.w * (1. + n) - length(P - uWarp.xyz), b = length(P - uBack.xyz) - uBack.w * (1. + n), m = min(a, b); if (m < -8.) return c;
+  vec2 p = N.y > .6 ? q.xz : N.x > N.z ? q.zy : q.xy; float l = max(log2(d / 45.), 0.), k = floor(l), f = smoothstep(.25, .75, l - k), s = exp2(-k); vec3 a0 = print_(p * s, q); if (f > .001) a0 = mix(a0, print_(p * s * .5, q), f);
+  float lum = dot(c, vec3(.2126, .7152, .0722)); vec3 r = a0 * .74 * pow(min(lum, 1.6), .75), hot = c * smoothstep(3.2, 5., max(c.r, max(c.g, c.b))); /* what glows goes on glowing */
+  return mix(c, r + hot, smoothstep(0., 2.5, m) * .92) + vec3(1., .92, .80) * exp(-abs(m) * mix(.9, .12, clamp(d / 260., 0., 1.))) * .9;
+}
 vec3 air(vec3 c, vec3 P) {
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
+#if !defined(JOINTS) && !defined(KEEP) && !defined(BAKE)
+  if (uWarp.w > 0.) c = paper(c, P, v, d); // not you, though
+#endif
+ 
   float high = clamp(1. - dy / 1700., .55, 1.35), f = 1. - exp(-pow(d * uFogD * high, 1.18)), g = facing(v, uSun);
   float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
   vec3 far = mix(uFogB, uFogA, smoothstep(-.30, .16, v.y)), near = mix(uFogB, far, .35) * .82; vec3 a = mix(near, far, smoothstep(.12, .75, f)); a += uSunCol * (pow(g, 6.) * .20 + pow(g, 40.) * .30);
@@ -220,7 +239,7 @@ void main() {
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}) },
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef JOINTS
@@ -237,6 +256,9 @@ void main() {
     vSewn = sewn;
 #endif
   }
+#endif
+#ifdef SWIM
+  { float k = smoothstep(-.7, 1.2, p.z); p.y += sin(uTime * 1.15 - p.z * 1.7) * .20 * k * k; p.y += abs(p.x) * abs(p.x) * .55 * sin(uTime * .8) * smoothstep(.25, .6, abs(p.x)) * step(p.z, .5); }
 #endif
   mat4 m = modelMatrix * IM; vec4 w = m * vec4(p, 1.);
 #ifdef SWAY
@@ -320,8 +342,8 @@ void main() {
     float edge = min(up - .0012, max(tip, up - .0065)), lea = (1. - smoothstep(-.0004, .0004, edge)) * glove, seam = exp(-edge * edge / .0000011) * glove, st = edge - .0021, run = abs(tip) < abs(up - .0012) ? atan(up, vO.x) * .009 : vSewn.y > .02 ? vSewn.y * .030 : vO.z * 1.05;
     float dash = smoothstep(.16, .30, abs(fract(run * 300.) - .5)) , sew = exp(-st * st / .00000022) * dash * glove * fine;
     float j = abs(vSewn.y - floor(vSewn.y + .5)) * .026, on = step(.5, vSewn.y) * step(vSewn.y, 2.5) * glove, fold = on * exp(-j * j / .000022);
-    float h = -seam * .0011 + sew * .00035 + fold * (lea > .5 ? -.0009 * exp(-j * j / .0000012) : .00042 * cos(j * 2100.)) + (lea > .5 ? .00022 * q.b + .0003 * w.r : (.00010 * sin(vO.x * 4200. + vO.y * 2500.) * sin(vO.z * 4200.) + .00012 * q.g) * (1. - smoothstep(.0002, .0006, px))) * glove + .0004 * w.g;
-    alb = mix(alb, vec3(.128, .086, .138), lea); alb *= 1. - .55 * seam - .30 * fold * (.5 + .5 * -cos(j * 2100.)) * (1. - lea); alb *= mix(.92 + .16 * q.g, .80 + .55 * smoothstep(.35, .75, q.b), lea); alb += (1. - lea) * glove * .035 * pow(1. - facing(N, V), 3.); alb = mix(alb, vec3(.62, .50, .33), sew * .85);
+    float h = -seam * .0011 + sew * .00035 + fold * (lea > .5 ? -.00025 * exp(-j * j / .000004) : .00010 * cos(j * 1400.)) + (lea > .5 ? .00022 * q.b + .0003 * w.r : (.00010 * sin(vO.x * 4200. + vO.y * 2500.) * sin(vO.z * 4200.) + .00012 * q.g) * (1. - smoothstep(.0002, .0006, px))) * glove + .0004 * w.g;
+    alb = mix(alb, vec3(.128, .086, .138), lea); alb *= 1. - .55 * seam - .08 * fold * (.5 + .5 * -cos(j * 2100.)) * (1. - lea); alb *= mix(.92 + .16 * q.g, .80 + .55 * smoothstep(.35, .75, q.b), lea); alb += (1. - lea) * glove * .035 * pow(1. - facing(N, V), 3.); alb = mix(alb, vec3(.62, .50, .33), sew * .85);
     vec3 sx = dFdx(vR), sy = dFdy(vR), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.1, G); gl = .02 + .05 * lea; }
 #elif defined(HANDS)
   vec4 q = texture(uNoise, vO.xz * 7. + vO.y * 5.), w = texture(uNoise, vO.xz * 1.6 + vO.y * 1.3); float cloth = step(.85, vC.a), skin = step(.45, vC.a) * (1. - cloth); // grain in the leather, a weave in the cloth

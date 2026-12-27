@@ -258,3 +258,24 @@ test('powder is deep beside the run: you sink when slow, float when fast, and it
   const go = (side, v, sec) => { const S = new Ride(900); S.x += side; S.v = v; let sum = 0, n = 0; for (let f = 0; f < sec * 60; f++) { I.axis = Math.max(-1, Math.min(1, (Math.atan((centre(S.t + 20) + side - S.x) / 20) - S.th) * 3)); S.step(1 / 60, I, { clock: f / 60 }); if (f > 20) { sum += S.sink; n++; } } return [sum / n, S.v]; };
   const [slow] = go(14, 4, .9), [fast, v] = go(14, 28, 4), [groomed] = go(0, 28, 4); assert.ok(slow > fast * 1.4, `${slow} slow, ${fast} fast`); assert.ok(fast > groomed * 3); assert.ok(v > 20, 'and it still flows');
 });
+
+test('fingers move like fingers: none snaps in a knife trick, and each folds as one', async () => {
+  const pen = new Proxy(function () {}, { get: (_, k) => k === 'measureText' ? () => ({ width: 1 }) : k === Symbol.toPrimitive ? () => 0 : pen, set: () => true, apply: () => pen }), had = global.document; global.document = { createElement: () => ({ getContext: () => pen }) };
+  try {
+    const { Held, ITEMS } = await load('items.js'), THREE = await load('three.module.min.js'), held = new Held(new THREE.Group()), where = { x: 0, y: 0, z: 0, wide: 1, zoom: 1, hide: false }, cam = new THREE.Vector3(), i = ITEMS.findIndex(d => d.name === 'butterfly knife');
+    for (const [k, c] of ITEMS[i].clips.entries()) { held.take(i); held.up = held.out = held.w = 0; for (let n = 0; n < 30; n++) held.update(1 / 60, where, cam); held.inspect(k); let last, top = 0, at = 0;
+      for (let n = 1; n < c.d * 60; n++) { held.update(1 / 60, where, cam); const tips = held.hand.chains.map(h => [...h.p[3]]); if (last) tips.forEach((p, f) => { const v = Math.hypot(...p.map((x, j) => x - last[f][j])) * 60; if (v > top) { top = v; at = n / 60; } }); last = tips; for (const b of held.hand.b) assert.ok(b[0] > -.45 && b[0] < 1.5 && b[1] > -.02 && b[1] < 1.9 && b[2] < 1.3, `clip ${k}: a joint bent past where it goes: ${b}`); }
+      assert.ok(top < 2.2, `clip ${k}: a fingertip does ${top.toFixed(1)} m/s at ${at.toFixed(2)}s`);
+      if (c.roll) { const s = c.roll.s, v = s.slice(1).map((q, n) => Math.abs(q[1] - s[n][1]) / (q[0] - s[n][0])); assert.ok(Math.max(...v) < 6, `clip ${k}: ${Math.max(...v).toFixed(1)} turns a second`); }
+    }
+  } finally { global.document = had; }
+});
+
+test('somebody comes to meet you, touching them changes everything for a while, and it all goes back', async () => {
+  const { Dream } = await load('dream.js'), { U } = await load('shaders.js'), THREE = await load('three.module.min.js'), { centre, height } = await load('path.js'), said = [], D = new Dream(new THREE.Scene(), w => said.push(w)), off = new THREE.Vector3();
+  const S = { t: 500, x: centre(500), y: height(centre(500), 500), v: 20, dream: 0 }, go = (sec, v, to) => { for (let i = 0; i < sec * 30; i++) { S.t += v / 30; S.x = to ? to() : centre(S.t); S.y = height(S.x, S.t); D.update(1 / 30, S, off, true); } };
+  go(20, 20); assert.ok(D.big, 'something enormous goes by'); assert.equal(D.see, null); go(16, 1); assert.ok(D.see, 'they come'); assert.equal(U.uWarp.value.w, 0);
+  for (let i = 0; i < 600 && !D.wave; i++) go(1 / 30, 12, () => D.see ? D.see.x : centre(S.t)); assert.deepEqual(said, ['met', 'shift'], 'you ran into them'); go(6, 20); assert.ok(U.uWarp.value.w > 3000 && U.uBack.value.w < 0 && D.k > .9, 'everything is papered'); assert.equal(D.touch(0, 0, 0), false, 'one at a time');
+  go(32, 20); assert.equal(D.wave, null); assert.equal(U.uWarp.value.w, 0); assert.equal(D.k, 0); assert.equal(said.at(-1), 'back');
+  D.see = null; D.next = 0; D.update(1 / 30, S, off, false); assert.equal(D.see, null, 'not while nobody is riding'); go(.1, 20); assert.ok(D.see); for (let i = 0; i < 600 && D.see; i++) go(1 / 30, 24, () => D.see.x + 4); assert.equal(D.see, null, 'you can go round'); assert.equal(D.wave, null);
+});
