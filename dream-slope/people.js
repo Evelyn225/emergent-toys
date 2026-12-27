@@ -17,7 +17,7 @@ export function riderGeometry(c) {
     coat = Math.min(coat, sd.ell(p, [.03, 1.42, -.03], [.10, .07, .10])); // a hood, down
     const pack = sd.box(p, [-.17, 1.13, 0], [.10, .22, .15], .07) + Math.abs(Math.sin(p[1] * 14)) * .004;
     const gloves = Math.min(sd.mix(sd.ell(p, [.17, 1.08, -.70], [.055, .045, .085]), sd.cap(p, [.15, 1.11, -.66], [.20, 1.15, -.69], .02), .02), sd.mix(sd.ell(p, [.12, 1.02, .64], [.05, .045, .08]), sd.cap(p, [.12, 1.05, .6], [.17, 1.09, .62], .02), .02));
-    const helmet = Math.max(sd.ell(p, [.10, 1.60, -.07], [.135, .135, .145]), -(sd.box(p, [.16, 1.50, -.20], [.10, .08, .12], .03))), face = sd.ell(p, [.11, 1.555, -.09], [.095, .115, .105]), gog = Math.max(sd.ell(p, [.13, 1.585, -.12], [.115, .05, .115]), -.0 - p[2] * .0);
+    const helmet = Math.max(sd.ell(p, [.10, 1.59, -.07], [.122, .124, .134]), -(sd.box(p, [.16, 1.50, -.20], [.10, .08, .12], .03))), face = sd.ell(p, [.11, 1.555, -.09], [.095, .115, .105]), gog = Math.max(sd.ell(p, [.13, 1.585, -.12], [.115, .05, .115]), -.0 - p[2] * .0);
     const boots = Math.min(sd.mix(sd.cap(p, [-.05, .10, -.29], [.13, .09, -.29], .062, .055), sd.cap(p, [.0, .12, -.29], [.03, .27, -.29], .075, .082), .04), sd.mix(sd.cap(p, [-.05, .10, .29], [.13, .09, .29], .062, .055), sd.cap(p, [.0, .12, .29], [.03, .27, .29], .075, .082), .04));
     return [legs, coat, pack, gloves, helmet, face, gog, boots];
   };
@@ -55,11 +55,11 @@ function arm(c) { // the sleeve runs back along +z from a fist at the origin
 
 function topsheet() { // the board's own picture: a carpet that keeps opening into itself, and one word
   const c = document.createElement('canvas'); c.width = 512; c.height = 2048; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 2048);
-  gr.addColorStop(0, '#f6f1e4'); gr.addColorStop(.38, '#f3c9a4'); gr.addColorStop(.62, '#e0605a'); gr.addColorStop(1, '#27385f'); x.fillStyle = gr; x.fillRect(0, 0, 512, 2048);
-  const rec = (a, b, s, n) => { if (!n) return; x.fillStyle = ['#17233f', '#2d5f7a', '#17233f', '#f7efe0', '#17233f'][n % 5]; x.fillRect(a + s / 3, b + s / 3, s / 3, s / 3); for (let i = 0; i < 9; i++) if (i !== 4) rec(a + (i % 3) * s / 3, b + Math.floor(i / 3) * s / 3, s / 3, n - 1); };
-  for (let i = 0; i < 4; i++) { x.globalAlpha = [.16, .5, .85, .6][i]; rec(0, i * 512, 512, 5); } x.globalAlpha = 1;
-  x.strokeStyle = '#17233f'; x.lineWidth = 5; x.fillStyle = '#d8372f'; x.beginPath(); x.arc(256, 400, 150, 0, 7); x.fill(); x.fillStyle = '#fffaf0'; x.font = '200px DreamSign'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('夢', 256, 408);
-  x.font = '30px DreamDot'; x.fillStyle = '#17233f'; x.fillText('待ってますね', 256, 610); for (let i = 0; i < 240; i++) { x.strokeStyle = `rgba(255,255,255,${Math.random() * .3})`; x.lineWidth = Math.random() * 1.6; x.beginPath(); const a = Math.random() * 512, b = Math.random() * 2048; x.moveTo(a, b); x.lineTo(a + Math.random() * 80 - 40, b + Math.random() * 70); x.stroke(); }
+  gr.addColorStop(0, '#10182b'); gr.addColorStop(.45, '#1c2d4c'); gr.addColorStop(.75, '#6b3a55'); gr.addColorStop(1, '#d8745a'); x.fillStyle = gr; x.fillRect(0, 0, 512, 2048);
+  const tree = (X, Y, a, l, n) => { if (!n) return; const u = X + Math.cos(a) * l, v = Y + Math.sin(a) * l; x.lineWidth = n * .9; x.strokeStyle = `rgba(236,226,205,${.10 + n * .075})`; x.beginPath(); x.moveTo(X, Y); x.lineTo(u, v); x.stroke(); tree(u, v, a - .46, l * .76, n - 1); tree(u, v, a + .46, l * .76, n - 1); }; // a tree of trees
+  tree(256, 1180, -Math.PI / 2, 190, 10); tree(256, 1180, Math.PI / 2, 190, 10); x.strokeStyle = 'rgba(236,226,205,.75)'; x.lineWidth = 5; x.strokeRect(56, -40, 400, 2200);
+  x.fillStyle = '#d8372f'; x.beginPath(); x.arc(256, 350, 140, 0, 7); x.fill(); x.fillStyle = '#fffaf0'; x.font = '200px DreamDot'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('夢', 256, 356);
+  for (let i = 0; i < 240; i++) { x.strokeStyle = `rgba(255,255,255,${Math.random() * .3})`; x.lineWidth = Math.random() * 1.6; x.beginPath(); const a = Math.random() * 512, b = Math.random() * 2048; x.moveTo(a, b); x.lineTo(a + Math.random() * 80 - 40, b + Math.random() * 70); x.stroke(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 

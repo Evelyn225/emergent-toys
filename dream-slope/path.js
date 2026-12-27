@@ -4,7 +4,8 @@
 import { clamp, smooth, noise, fbm, hash2 } from './util.js';
 
 export const CELL = 720, BEAM = 80, SLOPE = .25, ZONE = CELL * 4;
-export const centre = t => 360 + 60 * Math.sin(t * .0045 + 1) + 20 * Math.sin(t * .0127 + .4) + 5 * Math.sin(t * .031);
+export const LINE = 180; // how far the run keeps from the line of columns on its left
+export const centre = t => LINE + 48 * Math.sin(t * .0045 + 1) + 20 * Math.sin(t * .0127 + .4) + 5 * Math.sin(t * .031);
 export const heading = t => Math.atan((centre(t + 1) - centre(t - 1)) / 2);
 export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043);
 export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1); // which way the ridge leans
@@ -28,8 +29,8 @@ export function height(x, t) {
   // a cliff on the high side
   const c = smooth(.28, .62, s * sg);
   if (c > 0 && a > 9) {
-    const q = 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), hgt = 17 + 15 * noise(t / 48, 70);
-    y += c * Math.max(0, hgt) * (smooth(q, q + 3.5, a) * .62 + smooth(q + 6, q + 9, a) * .38);
+    const q = 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11) + 1.7 * Math.abs(noise(t / 2.7, 17)) + .7 * noise(t / 1.1, 23) + .9 * noise(x / 3.1, t / 3.4), hgt = 17 + 15 * noise(t / 48, 70);
+    y += c * Math.max(0, hgt) * (smooth(q, q + 2.6, a) * .5 + smooth(q + 3.4, q + 5.6, a) * .3 + smooth(q + 8, q + 10, a) * .2);
   }
   // the run itself: scooped, with a shoulder of thrown snow
   const hw = halfWidth(t);

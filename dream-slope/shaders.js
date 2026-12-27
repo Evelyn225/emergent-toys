@@ -2,10 +2,10 @@
 import * as THREE from './three.module.min.js';
 
 export const U = { // shared by every material
-  uTime: { value: 0 }, uSun: { value: new THREE.Vector3(-.62, .60, -.20).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
+  uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
-  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
+  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
 };
 
 export const LIGHT = /* glsl */`
@@ -59,8 +59,8 @@ const VIN = /* glsl */`
 #endif
 `;
 
-export const cityMaterial = () => new THREE.ShaderMaterial({
-  uniforms: U, side: THREE.DoubleSide,
+export const cityMaterial = bake => new THREE.ShaderMaterial({
+  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: bake ? { BAKE: 1 } : {}, side: THREE.DoubleSide,
   vertexShader: /* glsl */`${VIN}
 attribute vec4 misc, tint; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 void main() {
@@ -69,27 +69,46 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
   fragmentShader: /* glsl */`${LIGHT}
-uniform sampler2DArray uFacade, uRelief; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
+uniform sampler2DArray uFacade, uRelief, uPicA, uPicB; uniform float uPass; uniform mat3 uFace; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 float h1(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.55); }
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist;
   vec3 N = normalize(vN); float layer = floor(vM.x + .5);
+#ifndef BAKE
+  if (layer > 63.5) {
+    vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.35), b = texture(uPicB, vec3(vUv, layer - 64.), -.35); vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = normalize(px * qy.y - py * qx.y), B = normalize(py * qx.x - px * qy.x); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
+    vec3 M = normalize((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05))), al = a.rgb * a.rgb * 1.32; float ao = b.z * (.6 + .4 * b.z), s = sunlight(vP, N);
+    vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.35, 2.3, uNight);
+    gl_FragColor = vec4(air(c, vP), 1.); return;
+  }
+#endif
   float near = 1. - smoothstep(120., 420., dist / vS); vec4 t = texture(uFacade, vec3(vUv, layer), -.55 * near), rl = texture(uRelief, vec3(vUv, layer));
   float sign_ = step(12.5, layer) * step(layer, 13.5);
   vec3 dx = dFdx(vP), dy = dFdy(vP); vec2 ux = dFdx(vUv), uy = dFdy(vUv); // tangent frame from the screen
   vec3 T = dx * uy.y - dy * ux.y, B = dy * ux.x - dx * uy.x; float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   vec2 rn = (rl.xy * 2. - 1.) * near * 1.3; float det = sign(ux.x * uy.y - ux.y * uy.x);
   vec3 G = N; N = normalize(N + (T * rn.x + B * rn.y) * inv * det);
-  float hs = h1(vec3(vM.y, layer, 3.)); vec3 wash = mix(vec3(1.), mix(vec3(1.12, .92, .72), hs > .5 ? vec3(.74, .90, 1.05) : vec3(1.08, .78, .70), fract(hs * 7.)), .55 * fract(hs * 13.)) * (.72 + .36 * fract(hs * 29.));
-  vec3 alb = t.rgb * mix(vT.rgb * mix(wash, vec3(1.), sign_), vec3(1.), t.a * .9); float pale = step(13.5, layer) * step(layer, 18.5); alb = mix(mix(alb, alb * alb * 1.25, .55), t.rgb * mix(vT.rgb, vec3(1.), t.a) * 1.12, pale);
+  float hs = h1(vec3(vM.y, layer, 3.)); vec3 wash = mix(vec3(1.), mix(vec3(1.18, .92, .62), hs > .5 ? vec3(.68, .90, 1.10) : vec3(1.16, .70, .58), fract(hs * 7.)), .8 * fract(hs * 13.)) * (.72 + .36 * fract(hs * 29.));
+  vec3 alb = t.rgb * mix(vT.rgb * mix(wash, vec3(1.), sign_), vec3(1.), t.a * .9); float pale = step(13.5, layer) * step(layer, 18.5); float tiles = step(18.5, layer) * step(layer, 20.5); alb = mix(mix(alb, alb * alb * 1.3, .30 - .2 * tiles), t.rgb * mix(vT.rgb, vec3(1.), t.a) * 1.35, pale);
   vec2 fw = fwidth(vUv * 4.); float tiny = smoothstep(.35, 1.1, max(fw.x, fw.y));
   vec4 n = texture(uNoise, (abs(G.y) > .6 ? vP.xz : vec2(vP.x + vP.z, vP.y * .35)) / 45. / vS), n2 = texture(uNoise, (vP.xz + vP.y) / 7.2 / vS);
   float ao = vT.a * mix(1., rl.z, near);
   alb *= mix(1., .55 + .75 * n.r, .75) * mix(vec3(1.), vec3(.86, .9, .8), smoothstep(.5, .75, n.g) * (1. - vT.a));
   float glass = t.a * (1. - sign_);
-  vec3 c; float sh = sunlight(vP, G);
-  float set = vM.z / 255., snow = smoothstep(.38, .62, set * 1.1 + (n2.r - .5) * .7 - .27 + (n.r - .5) * .7); // it lies where that town's own gravity says
+  vec3 c;
+#ifdef BAKE
+  float sh = 1.;
+#else
+  float sh = sunlight(vP, G);
+#endif
+  float set = vM.z / 255., cover = set * 1.1 + (n2.r - .5) * .95 + (n2.g - .5) * .45 + (rl.w - .5) * .12 * near - .27 - .24 * tiles + (n.r - .5) * .4, snow = smoothstep(.44, .54, cover); // it lies where that town's own gravity says
   snow = max(snow, smoothstep(.5, .72, G.y * .8 + (n2.g - .5) * .5) * step(set, .001) * .8); snow *= (1. - sign_) * (1. - .62 * tiny);
+  alb *= 1. - .5 * smoothstep(.26, .44, cover) * (1. - snow) * step(.01, set); // meltwater, and the shadow under the edge
+#ifdef BAKE
+  { vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y)), on = step(fract(q * 17.3), mix(.12, .62, uNight)) * glass * (1. - snow), em = max(max(on * .75, sign_ * .8), vM.w / 255. * t.a * .7);
+    vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72); vec3 col = mix(mix(alb, vec3(.05, .08, .13), glass), uSnowCol * .92, snow); col = mix(col, sign_ > .5 ? t.rgb : lamp, on > .5 || sign_ > .5 ? 1. : 0.); vec3 n0 = transpose(uFace) * normalize(mix(N, G, snow * .7));
+    gl_FragColor = uPass < .5 ? vec4(sqrt(clamp(col, 0., 1.)), em) : vec4(n0.xy * .5 + .5, ao, snow); return; }
+#endif
   if (glass > .02 && snow < .9) {
     vec3 R = reflect(-V, normalize(mix(G, N, .3))); vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y));
     c = mix(lit(alb, N, V, vP, ao, .12, sh), alb * .5 * uSkyCol + skyTex(R) * (.1 + .75 * pow(1. - max(dot(G, V), 0.), 3.)) * ao, glass);
@@ -98,7 +117,7 @@ void main() {
     c += lamp * on * glass * (.35 + .9 * f.y) * (.55 + .6 * n2.g) * mix(.35, 1.5, uNight) * (t.r + t.g + t.b + .5) * .8;
   } else c = lit(alb, N, V, vP, ao, .1, sh);
   c += t.rgb * vM.w / 255. * mix(.35, 1.7, uNight) * (sign_ * (.8 + .2 * step(.04, fract(sin(floor(uTime * 9.) + vM.y * 3.1) * 91.7))) + (1. - sign_) * t.a);
-  if (snow > .01) { vec3 M = normalize(mix(G, N, .25) + (vec3(n2.r, n2.g, n.g) - .5) * .35); c = mix(c, snowLit(M, V, vP, ao, sh, uSnowCol * .92), snow); }
+  if (snow > .01) { float rim = 1. - smoothstep(.5, .66, cover); vec3 M = normalize(mix(G, N, .2) + (vec3(n2.r, n2.g, n.g) - .5) * (.3 + .9 * rim)); c = mix(c, snowLit(M, V, vP, ao, sh, uSnowCol * .92), snow); }
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 
@@ -139,8 +158,10 @@ void main() {
     vec3 w = pow(abs(G), vec3(4.)); w /= w.x + w.y + w.z; vec2 px = vec2(vP.z, vP.y * .55), pz = vec2(vP.x, vP.y * .55);
     vec4 r1 = nz(px / 18.) * w.x + nz(pz / 18.) * w.z + a * w.y, r2 = nz(px / 3.6) * w.x + nz(pz / 3.6) * w.z + b * w.y, r3 = nz(px / 48.) * w.x + nz(pz / 48.) * w.z + big * w.y;
     float strata = nz(vec2(r3.r * .3, vP.y / 20. + r1.r * .12)).g, crack = smoothstep(.34, .62, r1.b) * .6 + smoothstep(.35, .7, r2.b) * .4;
-    vec3 rock = mix(vec3(.36, .33, .31), vec3(.80, .75, .67), clamp(r1.r * .9 + (r2.g - .4) * .8 + (strata - .5) * .9, 0., 1.)); rock = mix(rock, vec3(.55, .42, .30), smoothstep(.55, .8, r3.g) * .4); rock *= 1. - .72 * crack;
+    float fis = nz(vec2((vP.x + vP.z) / 7.2, vP.y / 36.)).b, fine = nz(vec2((vP.x - vP.z) / 2.4, vP.y / 6.)).b; crack = clamp(crack * .55 + smoothstep(.42, .72, fis) * .65 + smoothstep(.45, .75, fine) * .3 * near, 0., 1.);
+    vec3 rock = mix(vec3(.40, .37, .35), vec3(.90, .85, .76), clamp(r1.r * .9 + (r2.g - .4) * .8 + (strata - .5) * .9, 0., 1.)); rock = mix(rock, vec3(.55, .42, .30), smoothstep(.55, .8, r3.g) * .4); rock *= 1. - .72 * crack;
     float ex = .35; vec3 M = normalize(G + vec3(r1.r - nz((px + ex) / 18.).r * w.x - nz((pz + ex) / 18.).r * w.z - a.r * w.y, (r2.r - .5) * .7, r2.g - .5) * vec3(3., 1., 1.) * .8);
+    { float hgt = -crack * .85 + r1.r * 1.1 + r2.g * .35 + strata * .5; vec3 sx = dFdx(vP), sy = dFdy(vP), fn = normalize(cross(sx, sy)); fn *= sign(dot(fn, G)); vec3 r1_ = cross(sy, G), r2_ = cross(G, sx); float dt = dot(sx, r1_); vec3 gr = sign(dt) * (dFdx(hgt) * r1_ + dFdy(hgt) * r2_); M = normalize(abs(dt) * normalize(mix(G, fn, .55)) - gr * 1.1 * mid); }
     float ledge = smoothstep(.50, .66, r2.g * .5 + strata * .45 + G.y * .45 - .1);
     vec3 rc = lit(rock, M, V, vP, (1. - .5 * crack) * .9, .05, sh); rc = mix(rc, snowLit(normalize(G + vec3(0., .7, 0.)), V, vP, .9, sh, uSnowCol * .95), ledge * .9);
     c = mix(c, rc, rk);
@@ -209,6 +230,6 @@ void main() { float a = abs(vI.x), n = texture(uNoise, vec2(vI.x * .15, vI.z * .
 
 export const sprayMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U, uPix: { value: 600 } }, transparent: true, depthWrite: false,
   vertexShader: `attribute vec4 dat; varying float vA; varying vec3 vP; varying float vK; uniform float uPix; void main() { vP = position; vA = dat.x; vK = dat.z; vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp(dat.y * uPix / max(-v.z, .1), 1., uPix * .5); if (-v.z < .25) vA *= smoothstep(.1, .25, -v.z); }`,
-  fragmentShader: `${LIGHT} varying float vA; varying vec3 vP; varying float vK; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; if (r > 1.) discard; float n = vK > .5 ? 1. : texture(uNoise, gl_PointCoord * .16 + vK).r * 1.5 - .1; float a = vA * (vK > .5 ? smoothstep(1., .2, r) : smoothstep(1., .0, r) * clamp(n, 0., 1.)); float sh = sunlight(vP, vec3(0., 1., 0.)); vec3 c = uSnowCol * (uSkyCol + uSunCol * sh * .8 + uSunCol * sh * pow(max(dot(normalize(vP - cameraPosition), uSun), 0.), 4.) * .8); gl_FragColor = vec4(air(c, vP), a); }` });
+  fragmentShader: `${LIGHT} varying float vA; varying vec3 vP; varying float vK; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; if (r > 1.) discard; float n = vK > .5 ? 1. : texture(uNoise, gl_PointCoord * .16 + vK).r * 1.5 - .1; float a = vA * (vK > .5 ? smoothstep(1., .2, r) : smoothstep(1., .0, r) * smoothstep(.25, .85, n)); float sh = sunlight(vP, vec3(0., 1., 0.)); vec3 c = uSnowCol * (uSkyCol + uSunCol * sh * .8 + uSunCol * sh * pow(max(dot(normalize(vP - cameraPosition), uSun), 0.), 4.) * .8); gl_FragColor = vec4(air(c, vP), a); }` });
 
 export const depthMaterial = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `${VIN} void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * IM * vec4(position, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });

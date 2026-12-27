@@ -1,10 +1,10 @@
 // Where the beams go. A cubic frame that repeats for ever, with smaller copies of the same thing hung in its openings.
 import * as THREE from './three.module.min.js';
-import { segment, fractalPart } from './city.js';
-import { CELL, BEAM } from './path.js';
+import { segment, fractalPart, VARIANTS as VAR } from './city.js';
+import { CELL, BEAM, LINE } from './path.js';
 import { hash2 } from './util.js';
 
-const N = 8, VAR = 4, LODS = 5, MAX = [70, 260, 900, 2000, 6000];
+const N = 8, LODS = 5, MAX = [70, 260, 900, 2000, 6000];
 const h3 = (i, j, k, s) => hash2(i * 31 + k * 57 + s * 7, j * 17 + s * 131 + k);
 export const zoneOfCell = k => ((Math.floor(k / 4) % 3) + 3) % 3;
 
@@ -25,7 +25,7 @@ export class Lattice {
     const beam = (x, y, z, s, axis, seed, only0) => { // axis 0 x, 1 y, 2 z (which runs back, against travel)
       const flip = h3(i, j, k, seed) < .5 ? 0 : 2;
       for (let n = 0; n < N; n++) {
-        const q = (n + 1) * BEAM * s, r = h3(i * 9 + n, j, k, seed + 3), v = only0 && Math.abs(q - CELL / 2) < 100 ? 0 : Math.floor(r * VAR) % VAR, turn = r * 97 % 1 < .22 ? 2 : 0;
+        const q = (n + 1) * BEAM * s, r = h3(i * 9 + n, j, k, seed + 3), v = only0 && Math.abs(q - LINE) < 115 ? 0 : Math.floor(r * VAR) % VAR, turn = r * 97 % 1 < .22 ? 2 : 0;
         if (axis === 1) E.set(0, Math.floor(r * 41) % 4 * Q, 0); else E.set(only0 ? 0 : (flip + turn) % 4 * Q, axis === 2 ? Q : 0, 0, 'YXZ');
         O.set(x + (axis === 0 ? q : 0), y + (axis === 1 ? q : 0), z - (axis === 2 ? q : 0)); S.setScalar(s); M.compose(O, Qn.setFromEuler(E), S);
         list.push({ x: O.x, y: O.y, z: O.z, s, kind: axis === 1 ? 'v' : 'h', v, w, e: M.elements.slice() });
@@ -36,7 +36,7 @@ export class Lattice {
     if (i !== 0) {
       const c0 = CELL / 2, r = h3(i, j, k, 77), at = [c0, c0, -c0];
       const part = (x, y, z, s) => { M.makeScale(s, s, s).setPosition(x, y, z); list.push({ x, y, z, s: s / 60, kind: 'f', v: 0, w, e: M.elements.slice() }); };
-      if (w === 0) { frame(...at, .5, 100); frame(...at, .25, 140); if (i > -3 && i < 3) frame(...at, .125, 180); }
+      if (r > .55) { /* mostly open air: the big frame has to read */ } else if (w === 0) { frame(...at, .25, 140); frame(...at, .125, 180); }
       else if (w === 1) { // a Menger sponge, two levels down
         const s = 270, u = s / 9; for (let a = 0; a < 9; a++) for (let b = 0; b < 9; b++) for (let d = 0; d < 9; d++) { const hole = (p, q, o) => (p === 1) + (q === 1) + (o === 1) >= 2; if (hole(a % 3, b % 3, d % 3) || hole(a / 3 | 0, b / 3 | 0, d / 3 | 0)) continue; part(c0 + (a - 4) * u, c0 + (b - 4) * u, -c0 + (d - 4) * u, u * .985); }
       } else { // a cube with half-size cubes on its faces, and so on
@@ -60,7 +60,7 @@ export class Lattice {
         const x = b.x + ox, y = b.y + oy, z = b.z + oz, dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d > reach) continue; if (frustum) { this.sphere.center.set(x, y, z); this.sphere.radius = b.kind === 'f' ? b.s * 60 : 95 * b.s; if (!frustum.intersectsSphere(this.sphere)) continue; }
         const q = d / b.s / scale; if (b.kind !== 'f' && b.s < 1 && q > 11000) continue;
-        const l = b.kind === 'f' ? (d < 420 * scale ? 0 : 1) : q < lods[0] ? 0 : q < lods[1] ? 1 : q < lods[2] ? 2 : q < lods[2] * 2.1 ? 3 : 4;
+        const l = b.kind === 'f' ? (d < 420 * scale ? 0 : 1) : q < lods[0] ? 0 : q < lods[1] ? 1 : q < lods[2] ? 2 : q < lods[2] * 2.4 ? 3 : 4;
         e.set(b.e); e[12] = x; e[13] = y; e[14] = z; this.put(T, b.kind === 'f' ? `${b.w}f0${l}` : `${b.w}${b.kind}${b.v}${l}`, b.kind === 'f' ? 9000 : MAX[l], e);
       }
     }

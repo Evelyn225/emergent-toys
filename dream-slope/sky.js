@@ -4,13 +4,13 @@ import { U, LIGHT } from './shaders.js';
 
 const C = (r, g, b) => new THREE.Color(r, g, b);
 export const MOODS = [ // light in linear units
-  { name: '上の街', en: 'the town above', sun: C(2.35, 2.02, 1.58), sky: C(.36, .56, .98), bounce: C(.30, .34, .42), fogA: C(.24, .47, .86), fogB: C(.13, .33, .58), fog: 1 / 3000, night: 0, snow: C(.97, .985, 1), exposure: .74 },
-  { name: '夜の団地', en: 'night estate', sun: C(.62, .86, 1.5), sky: C(.17, .25, .50), bounce: C(.20, .13, .27), fogA: C(.075, .125, .30), fogB: C(.085, .075, .21), fog: 1 / 2500, night: 1, snow: C(.90, .95, 1), exposure: 1.45 },
-  { name: '白い回廊', en: 'white corridor', sun: C(3.5, 2.1, 1.4), sky: C(.72, .68, 1.08), bounce: C(.78, .52, .56), fogA: C(.92, .50, .54), fogB: C(.30, .50, .74), fog: 1 / 3300, night: 0, snow: C(1, .955, .965), exposure: .60 },
+  { name: '上の街', en: 'the town above', sun: C(1.95, 1.66, 1.28), sky: C(.36, .56, .98), bounce: C(.56, .56, .60), fogA: C(.24, .47, .86), fogB: C(.13, .33, .58), fog: 1 / 2150, night: 0, snow: C(.97, .985, 1), exposure: .74 },
+  { name: '夜の団地', en: 'night estate', sun: C(.62, .86, 1.5), sky: C(.17, .25, .50), bounce: C(.24, .20, .36), fogA: C(.075, .125, .30), fogB: C(.085, .075, .21), fog: 1 / 1950, night: 1, snow: C(.90, .95, 1), exposure: 1.45 },
+  { name: '白い回廊', en: 'white corridor', sun: C(3.5, 2.1, 1.4), sky: C(.72, .68, 1.08), bounce: C(.78, .52, .56), fogA: C(.92, .50, .54), fogB: C(.30, .50, .74), fog: 1 / 2300, night: 0, snow: C(1, .955, .965), exposure: .60 },
 ];
 
 const quad = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-export function fullscreen(renderer, mat, target) { fullscreen.scene ||= new THREE.Scene(); fullscreen.mesh ||= (() => { const m = new THREE.Mesh(quad, mat); m.frustumCulled = false; fullscreen.scene.add(m); return m; })(); fullscreen.mesh.material = mat; renderer.setRenderTarget(target); renderer.render(fullscreen.scene, cam); }
+export function fullscreen(renderer, mat, target, layer = 0) { fullscreen.scene ||= new THREE.Scene(); fullscreen.mesh ||= (() => { const m = new THREE.Mesh(quad, mat); m.frustumCulled = false; fullscreen.scene.add(m); return m; })(); fullscreen.mesh.material = mat; renderer.setRenderTarget(target, layer); renderer.render(fullscreen.scene, cam); }
 
 export function bakeSkies(renderer, w) {
   const mat = new THREE.ShaderMaterial({ uniforms: { uSun: U.uSun, uKind: { value: 0 }, uA: { value: 0 }, uB: { value: 0 }, uFogA: { value: null }, uFogB: { value: null } }, depthTest: false, depthWrite: false,
@@ -53,12 +53,12 @@ export function backdrop() {
   const land = new THREE.Mesh(new THREE.CircleGeometry(16000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { ...U, uLand: { value: new THREE.Vector2() } }, vertexShader: `varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
     fragmentShader: /* glsl */`${LIGHT} varying vec3 vP; uniform vec2 uLand;
 float hh(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-void main() { vec2 p = vP.xz + uLand; vec4 a = texture(uNoise, p / 9000.), b = texture(uNoise, p / 1300.), c = texture(uNoise, p / 210.); vec2 w = p + (b.rg - .5) * 260.; float ar = floor(a.r * 5.) * .7; vec2 r = mat2(cos(ar), -sin(ar), sin(ar), cos(ar)) * w / vec2(210., 130.); vec2 id = floor(r), f = fract(r); if (hh(id) > .5) { r.x *= 2.; id = floor(r); f = fract(r); } float k = hh(id + ar);
-  vec3 col = mix(vec3(.12, .27, .25), vec3(.62, .76, .84), step(.42, k) * (.35 + .65 * k)); col = mix(col, vec3(.10, .20, .16), step(.86, k)); col *= .8 + .3 * c.r + .14 * sin(f.x * 60.) * step(k, .4);
-  float hedge = max(smoothstep(.95, .99, f.x), smoothstep(.94, .985, f.y)); col = mix(col, vec3(.05, .11, .10), hedge * .85); col = mix(col, vec3(.04, .10, .09), smoothstep(.60, .66, b.r + (c.g - .5) * .2));
+void main() { vec2 p = vP.xz + uLand; vec4 a = texture(uNoise, p / 9000.), b = texture(uNoise, p / 1300.), c = texture(uNoise, p / 210.); vec2 w = p + (b.rg - .5) * 260.; float ar = floor(a.r * 5.) * .7; vec2 r = mat2(cos(ar), -sin(ar), sin(ar), cos(ar)) * w / vec2(560., 360.); vec2 id = floor(r), f = fract(r); if (hh(id) > .5) { r.x *= 2.; id = floor(r); f = fract(r); } float k = hh(id + ar);
+  vec3 col = mix(vec3(.09, .24, .19), vec3(.50, .68, .72), step(.55, k) * (.25 + .7 * k)); col = mix(col, vec3(.10, .20, .16), step(.86, k)); col *= .8 + .3 * c.r + .14 * sin(f.x * 60.) * step(k, .4);
+  float hedge = max(smoothstep(.95, .99, f.x), smoothstep(.94, .985, f.y)); col = mix(col, vec3(.05, .11, .10), hedge * .5); col = mix(col, vec3(.04, .10, .09), smoothstep(.60, .66, b.r + (c.g - .5) * .2));
   float riv = abs(a.g - .5 + (b.r - .5) * .06), water = max(smoothstep(.014, .009, riv), smoothstep(.43, .425, a.r + (b.r - .5) * .06)); vec3 V = normalize(cameraPosition - vP); vec3 ice = mix(vec3(.05, .26, .42), vec3(.55, .80, .90), smoothstep(.46, .56, c.b * .5 + b.g * .5)); col = mix(col, ice, water);
   vec3 cc = col * (uSkyCol * .9 + uSunCol * uSun.y * .8); cc += uSunCol * water * pow(max(dot(reflect(-V, vec3(0., 1., 0.)), uSun), 0.), 40.) * .5; float town = step(.985, hh(floor(p / 26.))) * step(.5, b.g); cc += vec3(1., .65, .3) * town * uNight * 1.6;
-  float d = length(vP - cameraPosition), fz = 1. - exp(-pow(d * uFogD * .52, 1.3)); gl_FragColor = vec4(mix(cc, uFogB, fz), 1.); }` }));
+  float d = length(vP - cameraPosition), fz = 1. - exp(-pow(d * uFogD * .30, 1.35)); gl_FragColor = vec4(mix(cc, uFogB, fz), 1.); }` }));
   land.frustumCulled = false; g.add(land);
   return { group: g, sky, land };
 }

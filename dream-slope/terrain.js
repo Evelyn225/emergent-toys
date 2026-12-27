@@ -6,7 +6,7 @@ import { terrainMaterial, solidMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
 
 export const LEN = 48, WRAP = 2880;
-const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
+const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
 const M4 = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : s);
 
 function strip(k, lod) { // positions are relative to (0, 0, -k*LEN)

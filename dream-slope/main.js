@@ -7,6 +7,7 @@ import { MOODS, bakeSkies, backdrop } from './sky.js';
 import { Lattice, zoneOfCell } from './lattice.js';
 import { Terrain } from './terrain.js';
 import { riderGeometry, RIDER, viewmodel } from './people.js';
+import { bakeTowns } from './bake.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
 
@@ -15,8 +16,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tick = () => new Promise(r => setTimeout(r));
 
 const LEVELS = [ // the picture is scaled to what the machine can do
-  { px: .6, aa: 0, reach: 2200, lods: [55, 170, 520], sm: 1024 }, { px: .8, aa: 2, reach: 3000, lods: [75, 240, 760], sm: 2048 },
-  { px: 1, aa: 4, reach: 3600, lods: [85, 290, 850], sm: 2048 }, { px: 1.5, aa: 4, reach: 4300, lods: [130, 420, 1300], sm: 2048 },
+  { px: .7, aa: 0, reach: 2200, lods: [45, 140, 400], sm: 1024 }, { px: .85, aa: 0, reach: 3000, lods: [65, 190, 520], sm: 2048 },
+  { px: 1, aa: 2, reach: 3600, lods: [90, 260, 700], sm: 2048 }, { px: 1.5, aa: 4, reach: 4300, lods: [130, 360, 950], sm: 2048 },
 ];
 let level = Q.has('q') ? clamp(+Q.get('q') | 0, 0, 3) : 2, auto = !Q.has('q');
 
@@ -29,8 +30,9 @@ async function start() {
   say('painting windows', .02); await tick();
   U.uNoise.value = buildNoise(); const tex = await buildFacades(p => say('painting windows', .02 + p * .4)); U.uFacade.value = tex.facade; U.uRelief.value = tex.relief;
   const lattice = new Lattice(cityMaterial()); for (const p of lattice.build()) { say('building towns', .42 + p * .3); await tick(); }
-  say('putting up the sky', .74); await tick(); const skies = bakeSkies(renderer, +Q.get('sky') || 2048);
-  say('waiting for snow', .8); await tick();
+  for (const p of bakeTowns(renderer, lattice.geo, +Q.get('ss') || (level < 2 || matchMedia('(pointer: coarse)').matches ? 2 : 4))) { say('photographing them', .72 + p * .1); await tick(); }
+  say('putting up the sky', .84); await tick(); const skies = bakeSkies(renderer, +Q.get('sky') || 2048);
+  say('waiting for snow', .92); await tick();
 
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(80, 1, .3, 17000), bd = backdrop(); cam.matrixAutoUpdate = true; scene.add(bd.group, lattice.scene.group, lattice.shadow.group); lattice.shadow.group.visible = false;
   const terrain = new Terrain(scene), riderMat = solidMaterial({ pose: true, keep: true }), rider = new THREE.Mesh(riderGeometry(RIDER), riderMat); scene.add(rider);
@@ -72,7 +74,7 @@ async function start() {
   const spray = Object.assign(points(1400, 0), { v: new Float32Array(1400 * 3), life: new Float32Array(1400), max: new Float32Array(1400).fill(1), i: 0 }), flakes = points(1500, 1);
   const puff = (x, y, z, vx, vy, vz, size, life) => { const s = spray, i = s.i = (s.i + 1) % s.n; s.P[i * 3] = x; s.P[i * 3 + 1] = y; s.P[i * 3 + 2] = z; s.v[i * 3] = vx; s.v[i * 3 + 1] = vy; s.v[i * 3 + 2] = vz; s.life[i] = s.max[i] = life; s.D[i * 4 + 1] = size; s.D[i * 4 + 2] = Math.random() * .45; s.D[i * 4 + 3] = size; };
   function drift(dt, eye, vel) {
-    const s = spray; for (let i = 0; i < s.n; i++) { if (s.life[i] <= 0) { s.D[i * 4] = 0; continue; } s.life[i] -= dt; const k = Math.exp(-1.7 * dt); for (let a = 0; a < 3; a++) { s.v[i * 3 + a] *= k; s.P[i * 3 + a] += s.v[i * 3 + a] * dt; } s.v[i * 3 + 1] -= 3.6 * dt; const u = 1 - s.life[i] / s.max[i]; s.D[i * 4] = Math.min(1, u * 14) * (1 - u) * .62; s.D[i * 4 + 1] = s.D[i * 4 + 3] * (1 + u * 3.4); }
+    const s = spray; for (let i = 0; i < s.n; i++) { if (s.life[i] <= 0) { s.D[i * 4] = 0; continue; } s.life[i] -= dt; const k = Math.exp(-1.7 * dt); for (let a = 0; a < 3; a++) { s.v[i * 3 + a] *= k; s.P[i * 3 + a] += s.v[i * 3 + a] * dt; } s.v[i * 3 + 1] -= 3.6 * dt; const u = 1 - s.life[i] / s.max[i]; s.D[i * 4] = Math.min(1, u * 14) * (1 - u) * .40; s.D[i * 4 + 1] = s.D[i * 4 + 3] * (1 + u * 2.6); }
     s.g.attributes.position.needsUpdate = s.g.attributes.dat.needsUpdate = true;
     const f = flakes, B = 26, w = x => ((x % B) + B) % B; for (let i = 0; i < f.n; i++) { const a = hash2(i, 1) * B, b = hash2(i, 2) * B, c = hash2(i, 3) * B, h = hash2(i, 4), T = U.uTime.value; f.P[i * 3] = eye.x - B / 2 + w(a + T * .7 + Math.sin(T * .8 + i) * .4 - eye.x); f.P[i * 3 + 1] = eye.y - B / 2 + w(b - T * (.8 + h * .7) - eye.y); f.P[i * 3 + 2] = eye.z - B * .8 + w(c + T * .3 - eye.z); f.D[i * 4] = .35 + .6 * h; f.D[i * 4 + 1] = .018 + .028 * h; f.D[i * 4 + 2] = 1; } f.g.attributes.position.needsUpdate = f.g.attributes.dat.needsUpdate = true;
   }
@@ -108,7 +110,7 @@ async function start() {
     if (S.dream) { S.dream += dt * 1.25; S.white = smooth(0, 1, S.dream); if (S.dream > 1.15) { S.t = Math.max(60, S.t - 25); S.x = centre(S.t); S.th = heading(S.t); S.yaw = S.th; S.y = height(S.x, S.t); S.v = 9; S.vy = 0; S.air = S.spin = S.spun = S.lean = S.dream = 0; S.white = 1; R.t = S.t + 13; input.at = Math.min(input.at, clock - 7); } } else S.white = damp(S.white, 0, 1.5, dt);
 
     // the one ahead keeps ahead, whatever you do
-    const gap = 10.5 + 2.5 * Math.sin(clock * .23), rv = S.v * Math.cos(S.th) + (S.t + gap - R.t) * .9; R.t += Math.max(rv, 3) * dt; if (R.t - S.t > 60 || R.t < S.t + 4) R.t = damp(R.t, S.t + gap, 2, dt); const w = 1.9 * Math.sin(R.t * .061) + .7 * Math.sin(R.t * .137), nx = centre(R.t) + w, vx = (nx - R.x) / dt; R.x = nx; const th = Math.atan(clamp(vx / Math.max(rv, 3), -1.2, 1.2)); R.lean = damp(R.lean, clamp((th - R.th) / dt * 1.5, -1, 1), 6, dt); R.th = th; const rh = height(R.x, R.t), rf = R.vy - 9.8 * dt; if (R.y + rf * dt > rh + .06) { R.vy = rf; R.y += rf * dt; R.crouch = damp(R.crouch, .95, 7, dt); } else { if (R.vy < -4 && R.y - rh > .02) for (let i = 0; i < 20; i++) puff(R.x - off.x, rh - off.y, -R.t - off.z, Math.random() * 4 - 2, Math.random() * 2, -S.v * .7, .3, .8); R.vy = clamp((rh - R.y) / dt, -20, 3); R.y = rh; R.crouch = damp(R.crouch, .35 + Math.abs(R.lean) * .5, 5, dt); }
+    const gap = 8.2 + 2.2 * Math.sin(clock * .23), rv = S.v * Math.cos(S.th) + (S.t + gap - R.t) * .9; R.t += Math.max(rv, 3) * dt; if (R.t - S.t > 60 || R.t < S.t + 4) R.t = damp(R.t, S.t + gap, 2, dt); const w = 1.9 * Math.sin(R.t * .061) + .7 * Math.sin(R.t * .137), nx = centre(R.t) + w, vx = (nx - R.x) / dt; R.x = nx; const th = Math.atan(clamp(vx / Math.max(rv, 3), -1.2, 1.2)); R.lean = damp(R.lean, clamp((th - R.th) / dt * 1.5, -1, 1), 6, dt); R.th = th; const rh = height(R.x, R.t), rf = R.vy - 9.8 * dt; if (R.y + rf * dt > rh + .06) { R.vy = rf; R.y += rf * dt; R.crouch = damp(R.crouch, .95, 7, dt); } else { if (R.vy < -4 && R.y - rh > .02) for (let i = 0; i < 20; i++) puff(R.x - off.x, rh - off.y, -R.t - off.z, Math.random() * 4 - 2, Math.random() * 2, -S.v * .7, .3, .8); R.vy = clamp((rh - R.y) / dt, -20, 3); R.y = rh; R.crouch = damp(R.crouch, .35 + Math.abs(R.lean) * .5, 5, dt); }
 
     // snow off the edges
     if (!S.air) { const p = Math.abs(S.lean), n = S.v * (p * p * 5 + .12) * dt * 6; for (let i = 0; i < n || Math.random() < n - i; i++) { const sg = -Math.sign(S.lean), q = Math.random(); puff(S.x - off.x + dir[0] * (.3 + q * .9) + dir[1] * .12 * sg, S.y - off.y + .05, -S.t - off.z - dir[1] * (.3 + q * .9), dir[0] * S.v * .72 + sg * (1.2 + Math.random() * 3) * p, .5 + Math.random() * 2.6 * p, -dir[1] * S.v * .72, .09 + Math.random() * .16, .4 + Math.random() * .6); } }
@@ -131,7 +133,7 @@ async function start() {
     S.pitch = damp(S.pitch, clamp(Math.atan(dh) * .62 - .075 + (S.air ? -.05 : 0), -.75, .3), 4.5, dt); S.yaw = damp(S.yaw, lerp(S.th, Math.atan2(R.x - S.x, R.t - S.t), .22), 7, dt); S.roll = damp(S.roll, S.lean * .30 * k, 5, dt);
     const buzz = k * Math.min(S.v / 26, 1) * (S.air ? .1 : 1), T = clock; eye.set(S.x - off.x, S.y - off.y + 1.62 - S.crouch * .42 + noise(T * 9, 1) * .018 * buzz, -S.t - off.z);
     eye.x += Math.cos(S.yaw) * S.lean * .28; cam.position.copy(eye); E.set(S.pitch + noise(T * 7, 5) * .009 * buzz + S.shake * noise(T * 22, 8) * .1 * k - S.hit * .07, -S.yaw + (S.spin + S.spun) + noise(T * 5, 9) * .006 * buzz, -S.roll + noise(T * 6, 13) * .010 * buzz); cam.quaternion.setFromEuler(E);
-    const asp = canvas.width / canvas.height, fov = (asp < 1 ? 84 : 74) + (calm ? 0 : smooth(12, 30, S.v) * 9); cam.fov = fov; cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    const asp = canvas.width / canvas.height, fov = (asp < 1 ? 80 : 72) + (calm ? 0 : smooth(12, 30, S.v) * 9); cam.fov = fov; cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     vm.root.position.copy(cam.position); vm.root.quaternion.copy(cam.quaternion); sway = damp(sway, S.lean, 7, dt); const b = noise(T * 4.2, 21) * .013 * buzz, c = noise(T * 3.7, 33) * .013 * buzz, up_ = S.air ? .10 : 0, wide = asp < 1 ? lerp(.62, 1, clamp((asp - .45) / .55)) : 1;
     vm.left.position.set(-.40 * wide - sway * .05, -.36 + b + sway * .13 + up_ - S.hit * .1, -.84); vm.left.rotation.set(.34 + sway * .12, -.86 + sway * .16, .10 + sway * .3); vm.right.position.set(.46 * wide - sway * .05, -.40 + c - sway * .13 + up_ - S.hit * .1, -.76); vm.right.rotation.set(.32 - sway * .12, .98 + sway * .16, -.10 + sway * .3);
     vm.deck.position.set(.015 - sway * .13, -.80 + S.crouch * .10 + b * .5 + (S.air ? .05 : 0), .10); vm.deck.rotation.set(.12 - S.pitch * .25 + (S.air ? .10 : 0), -sway * .24, -sway * .36);
@@ -145,8 +147,9 @@ async function start() {
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); inv.copy(vp).invert(); fr.setFromProjectionMatrix(vp); const L_ = LEVELS[level]; lattice.fill(lattice.scene, eye, off, fr, L_.reach, L_.lods, 74 / cam.fov);
     bd.sky.material.uniforms.uInv.value.copy(inv); { const e = new THREE.Matrix4().extractRotation(cam.matrixWorld).multiply(cam.projectionMatrixInverse); bd.sky.material.uniforms.uInv.value.copy(e); }
     bd.land.position.set(eye.x, eye.y - 1350, eye.z); bd.land.material.uniforms.uLand.value.set(off.x, ((off.z % 36e4) + 36e4) % 36e4);
+    const j = post.frame = (post.frame + 1) % 16, hal = (i, b) => { let f = 1, r = 0; for (i++; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; }, jx = hal(j, 2) * 2 / post.w, jy = hal(j, 3) * 2 / post.h; cam.projectionMatrix.elements[8] += jx; cam.projectionMatrix.elements[9] += jy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, cam);
-    post.render({ inv, prev: fresh ? vp : prev, blur: calm ? 0 : draw.shutter ?? 1, seed: (clock * 61) % 97, exposure, cut: lerp(1.5, .62, U.uNight.value), white: S.white }); prev.copy(vp); fresh = false;
+    post.render({ proj: cam.projectionMatrixInverse, fresh, haze: U.uFogD.value, inv, prev: fresh ? vp : prev, blur: calm ? 0 : draw.shutter ?? 1, seed: (clock * 61) % 97, exposure, cut: lerp(1.5, .62, U.uNight.value), white: S.white }); prev.copy(vp); fresh = false;
   }
 
   // ---- keys, touch, a pad if there is one
@@ -171,7 +174,7 @@ async function start() {
   }
   step(1 / 60); draw(); document.body.classList.add('ready');
   // for the tests and for taking pictures: stop the clock and turn it by hand
-  window.dreamSlope = { S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .75; draw(); step(dt); renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
+  window.dreamSlope = { post, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .75; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 start();
