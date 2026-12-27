@@ -284,6 +284,7 @@ async function start() {
   $('to-run').onclick = () => { S.wake(); menu.close(); }; document.addEventListener('visibilitychange', () => { if (document.hidden && started) pause(); }); addEventListener('blur', () => { if (started && clock - input.at < 9) pause(); });
   let muted = false; function mute() { muted = !muted; sound.start(); sound.mute(muted); $('sound').lastElementChild.textContent = muted ? 'off' : 'on'; }
   $('sound').onclick = mute; $('detail').onclick = e => { auto = false; level = (level + (e.detail === -1 ? 3 : 1)) % 4; setShadows(); resize(); label(); }; const label = () => { $('detail').lastElementChild.textContent = ['low', 'medium', 'high', 'highest'][level]; settle = 20; }; label();
+  $('skip').onclick = e => { document.body.classList.add('skipped'); e.currentTarget.blur(); wake(); words.drop('card'); }; // straight to the riding: no keys, no name board
   function begin() { started = true; document.body.classList.add('riding'); words.place(S.zone); }
 
   keep(); setShadows(); resize(); addEventListener('resize', resize);
