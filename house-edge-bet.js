@@ -1,33 +1,55 @@
 'use strict';
 // House Edge: side bets on the next wave. Shares its names with house-edge.html.
 let betAt = null, stack = [];                 // the last bet settled, for the tag in the corner; and the chips on the table
+const HARDER = ['A bit harder', 'Harder', 'Much harder'], betBit = (tag, text, cls = '') => { const n = document.createElement(tag); if (cls) n.className = cls; String(text).split('{c}').forEach((t, i) => { if (i) n.append(chipIcon()); n.append(t); }); return n; };
 
-function openBet(note) {
-    mode = 'bet'; hover = [-999, -999]; $('pockets').replaceChildren(); const t = g.terms();
-    say(t.text, g.bet ? 'Do it in wave ' + (g.wave + 1) + ' and get ' + g.wins(g.bet.stake) + ' chips back.' : 'A side bet on wave ' + (g.wave + 1) + '. ' + (t.pays < 2 ? 'An easy one, so it pays a quarter on top.' : 'Win and it pays double.'));
-    if (g.bet) buttons(['Take it back', () => { g.unbet(); hiss(1200, 500, 0.15, 0.4); openBet(); }], ['Done', () => shop('The bet is on.'), true]);
-    else buttons(...[0.25, 0.5, 1].map(k => t.limit * k).map((n, i) => ['Bet ' + n + ', win ' + g.wins(n) + '{c}', () => place(n), i === 0, g.chips < n]), ['Back', () => shop()]);
+// The way in, on the screen before a wave.
+function betPanel() {
+    const t = g.terms(), b = document.createElement('button'), top = t.levels[2]; b.className = 'stakes' + (g.bet ? ' on' : '');
+    b.append(...(g.bet ? [betBit('strong', 'Your bet: ' + g.bet.stake + '{c}'), betBit('span', g.bet.text + '. Lose no hearts and get ' + g.bet.win + '.')] : [betBit('strong', 'Side bet: ' + t.name.toLowerCase()), betBit('span', 'A harder wave, for up to ' + top.win + '{c} back.')]));
+    b.addEventListener('click', () => { wake(); openBet(); }); return b;
 }
-function place(n) {
-    if (!g.wager(n)) return; const count = Math.min(24, Math.max(3, Math.round(n / 5)));
-    stack = Array.from({ length: count }, (_, i) => ({ col: i % 3, up: Math.floor(i / 3), at: -i * 0.035, tilt: Math.random() * 6 })); stack.forEach((c, i) => clay(1, rand(0.6, 0.95), 0.2 + i * 0.035)); buzz([10, 15, 10, 15, 10]); openBet();
+function openBet() {
+    mode = 'bet'; hover = [-999, -999]; const t = g.terms(); say(t.name, 'Win by losing no hearts in wave ' + (g.wave + 1) + '. The more you bet, ' + t.more + '.');
+    buttons([g.bet ? 'Done' : 'No bet', () => breather(), 'big']); layBet();
 }
-// The stake, in stacks on the felt.
+// Three boxes on the felt, a bigger bet in each.
+function betSpots() {
+    const low = HH < 480, wide = W > HH * 1.05, top = low ? 88 : 176, room = HH - top - $('do').offsetHeight - (low ? 20 : 42), gap = low ? 8 : 12;
+    if (wide) { const w = Math.min((W - 40) / 3, 300), h = Math.min(room, 290); return [0, 1, 2].map(i => ({ x: W / 2 + (i - 1) * w - w / 2 + gap / 2, y: top + (room - h) / 2, w: w - gap, h, cx: W / 2 + (i - 1) * w, cy: top + (room - h) / 2 + h * (low ? 0.33 : 0.4), r: Math.min(h * 0.17, 40), wide })); }
+    const h = Math.min((room - gap * 2) / 3, 128), w = Math.min(W - 24, 520), y0 = top + (room - h * 3 - gap * 2) / 2; return [0, 1, 2].map(i => ({ x: (W - w) / 2, y: y0 + i * (h + gap), w, h, cx: (W - w) / 2 + h * 0.46, cy: y0 + i * (h + gap) + h * 0.66, r: Math.min(h * 0.29, 32), wide }));
+}
+function layBet() {
+    const t = g.terms(), purse = g.chips + (g.bet ? g.bet.stake : 0);
+    $('pockets').replaceChildren(...betSpots().map((s, i) => {
+        const l = t.levels[i], b = document.createElement('button'), on = !!g.bet && g.bet.level === i; b.className = 'spot' + (s.wide ? ' tall' : '') + (s.h > 220 ? ' roomy' : ''); b.style.cssText = 'left:' + s.x + 'px;top:' + s.y + 'px;width:' + s.w + 'px;height:' + s.h + 'px;' + (s.wide ? 'padding-top:' + (s.cy - s.y + s.r * 0.8) + 'px' : 'padding-left:' + (s.h * 0.92) + 'px'); b.disabled = l.stake > purse; b.setAttribute('aria-pressed', on);
+        b.append(betBit('i', HARDER[i], 'l' + i), betBit('b', l.text), betBit('span', l.stake > purse ? 'Needs ' + l.stake + '{c}' : 'Bet ' + l.stake + '{c}, get ' + l.win + '{c} back')); b.addEventListener('click', () => { wake(); place(i); }); return b;
+    }));
+}
+// Tap a box to put the chips down, tap it again to take them back, or tap another to move them.
+function place(i) {
+    const had = g.bet && g.bet.level; if (g.bet) g.unbet(); if (had === i) { stack = []; hiss(1200, 500, 0.15, 0.4); clay(2, 1.1); keepRun(); return openBet(); }
+    if (!g.wager(i)) return; stack = betPile(i, true); stack.forEach((c, n) => clay(1, rand(0.6, 0.95), 0.2 + n * 0.045)); buzz([10, 15, 10, 15, 10 + i * 12]); keepRun(); openBet();
+}
+const PILE = [3, 6, 11], TONES = [['#d8273a', '#6e1420'], ['#2f6fd6', '#17386e'], ['#1f8f6d', '#0e4a38']];
+const betPile = (i, fresh) => Array.from({ length: PILE[i] }, (_, n) => ({ tone: (n >> 1) % 3, at: fresh ? -n * 0.15 : 1, tilt: n * 2.4, dx: Math.sin(n * 7.3) * 0.07 }));
+function clayChip(x, y, r, tone, tilt) {
+    o2.fillStyle = tone[1]; o2.beginPath(); o2.ellipse(x, y + r * 0.2, r, r * 0.44, 0, 0, 7); o2.fill(); o2.fillStyle = tone[0]; o2.beginPath(); o2.ellipse(x, y, r, r * 0.44, 0, 0, 7); o2.fill();
+    o2.save(); o2.translate(x, y); o2.scale(1, 0.44); o2.rotate(tilt); o2.strokeStyle = '#fff3d6'; o2.lineWidth = r * 0.2; for (let n = 0; n < 6; n++) { o2.beginPath(); o2.arc(0, 0, r * 0.9, n * Math.PI / 3 - 0.17, n * Math.PI / 3 + 0.17); o2.stroke(); } o2.lineWidth = r * 0.05; o2.beginPath(); o2.arc(0, 0, r * 0.62, 0, 7); o2.stroke(); o2.restore();
+}
 function betOver(dt) {
-    const r = Math.min(HH * 0.1, W * 0.105, 58), y0 = HH * (HH < 480 ? 0.52 : 0.6), tone1 = ['#d8273a', '#2f6fd6', '#1f8f6d'];
-    if (g.bet && !stack.length) stack = Array.from({ length: Math.min(24, Math.max(3, Math.round(g.bet.stake / 5))) }, (_, i) => ({ col: i % 3, up: Math.floor(i / 3), at: 1, tilt: i })); if (!g.bet) stack = [];
-    o2.globalAlpha = 1; o2.strokeStyle = '#ffce5466'; o2.lineWidth = 2; o2.beginPath(); o2.ellipse(W / 2, y0, r * 4.1, r * 1.5, 0, 0, 7); o2.stroke(); o2.textAlign = 'center';
-    if (!g.bet) { o2.fillStyle = '#ffce5499'; o2.font = Math.round(r * 0.6) + 'px House, Georgia'; o2.fillText('Place your bet', W / 2, y0 + r * 0.2); return; }
-    for (const c of stack) {
-        c.at += dt * 3.4; if (c.at < 0) continue; const a = clamp(c.at, 0, 1), x = W / 2 + (c.col - 1) * r * 2.35, y = y0 - c.up * r * 0.27 - (1 - a) * (1 - a) * HH * 0.5 + (c.col === 1 ? r * 0.35 : 0);
-        o2.globalAlpha = Math.min(1, a * 3); o2.fillStyle = '#0005'; o2.beginPath(); o2.ellipse(x, y + r * 0.3, r, r * 0.42, 0, 0, 7); o2.fill(); o2.fillStyle = '#6e1420'; if (c.col) o2.fillStyle = c.col === 1 ? '#17386e' : '#0e4a38'; o2.beginPath(); o2.ellipse(x, y + r * 0.22, r, r * 0.42, 0, 0, 7); o2.fill();
-        o2.fillStyle = tone1[c.col]; o2.beginPath(); o2.ellipse(x, y, r, r * 0.42, 0, 0, 7); o2.fill(); o2.save(); o2.translate(x, y); o2.scale(1, 0.42); o2.rotate(c.tilt); o2.strokeStyle = '#fff3d6'; o2.lineWidth = r * 0.2; for (let n = 0; n < 6; n++) { o2.beginPath(); o2.arc(0, 0, r * 0.9, n * Math.PI / 3 - 0.17, n * Math.PI / 3 + 0.17); o2.stroke(); } o2.lineWidth = r * 0.05; o2.beginPath(); o2.arc(0, 0, r * 0.62, 0, 7); o2.stroke(); o2.restore();
-    }
-    o2.globalAlpha = 1; o2.fillStyle = '#ffce54'; o2.font = Math.round(r * 0.72) + 'px House, Georgia'; o2.fillText(g.bet.stake + ' to win ' + g.wins(g.bet.stake), W / 2, y0 + r * (HH < 480 ? 2.25 : 2.4));
+    const purse = g.chips + (g.bet ? g.bet.stake : 0), t = g.terms(); if (g.bet && !stack.length) stack = betPile(g.bet.level); if (!g.bet) stack = [];
+    betSpots().forEach((s, i) => {
+        const on = !!g.bet && g.bet.level === i, near = hover[0] > s.x && hover[0] < s.x + s.w && hover[1] > s.y && hover[1] < s.y + s.h, off = t.levels[i].stake > purse; o2.globalAlpha = off ? 0.4 : 1;
+        o2.fillStyle = on ? '#5a1620f2' : near && !off ? '#17553ff0' : '#0e3b2cec'; o2.beginPath(); o2.roundRect(s.x, s.y, s.w, s.h, 14); o2.fill(); o2.strokeStyle = on ? '#ffce54' : '#ffce5470'; o2.lineWidth = on ? 3 : 1.5; o2.stroke(); o2.strokeStyle = '#ffce5430'; o2.lineWidth = 1; o2.beginPath(); o2.roundRect(s.x + 5, s.y + 5, s.w - 10, s.h - 10, 10); o2.stroke();
+        o2.strokeStyle = '#ffce5466'; o2.lineWidth = 2; o2.beginPath(); o2.ellipse(s.cx, s.cy + s.r * 0.12, s.r * 1.35, s.r * 0.62, 0, 0, 7); o2.stroke();
+        const list = on ? stack : betPile(i), up = s.r * Math.min(0.2, (s.cy - s.y - s.r * 0.7) / s.r / PILE[2]); if (!on) o2.globalAlpha = off ? 0.12 : near ? 0.6 : 0.34;
+        list.forEach((c, n) => { if (on) { c.at += dt * 4; if (c.at < 0) return; } const a = clamp(c.at, 0, 1); if (on) o2.globalAlpha = Math.min(1, a * 3); clayChip(s.cx + c.dx * s.r, s.cy - n * up - (1 - a) * (1 - a) * HH * 0.4, s.r, TONES[c.tone], c.tilt); });
+    }); o2.globalAlpha = 1;
 }
-// How the bet is going, in the corner during a fight.
+// The bet in the corner during a fight: what it is doing to the wave, and what it is worth.
 function betTag(dt) {
-    if (mode !== 'fight') { if (mode !== 'over') betAt = null; return; } const b = g.bet; let text, color = '#fff3d6', a = 1; if (b) betAt = null; if (b && $('say').textContent && HH >= 480 && W < 700) return;
-    if (b) { const t = H.BETS.find(x => x.id === b.id); text = t.short + (b.need ? ' ' + b.n + '/' + b.need : ''); if (t.under && b.need && b.n > b.need * 0.8) color = '#ff8d7a'; } else if (betAt) { betAt.t += dt; a = clamp(3 - betAt.t, 0, 1); text = betAt.won ? 'Bet won, +' + betAt.n : 'Bet lost'; color = betAt.won ? '#ffce54' : '#ff8d7a'; } if (!text || !a) return;
-    const z = 17, x = W - 16, y = 82; o2.font = z + 'px House, Georgia'; const w = o2.measureText(text).width; o2.globalAlpha = a * 0.62; o2.fillStyle = '#030a08'; o2.beginPath(); o2.roundRect(x - w - 34, y - 15, w + 42, 30, 15); o2.fill(); o2.globalAlpha = a; o2.textAlign = 'right'; o2.fillStyle = color; o2.fillText(text, x, y + 5); coin(x - w - 16, y, 9); o2.globalAlpha = 1;
+    if (mode !== 'fight') { if (mode !== 'over') betAt = null; return; } const b = g.bet; let lines, color = '#fff3d6', a = 1; if (b) betAt = null; if ($('say').textContent && HH >= 480 && W < 700) return;
+    if (b) lines = [b.text, 'No hearts lost wins ' + b.win]; else if (betAt) { betAt.t += dt; a = clamp(3 - betAt.t, 0, 1); lines = [betAt.won ? 'Bet won, +' + betAt.n : 'Bet lost']; color = betAt.won ? '#ffce54' : '#ff8d7a'; } if (!lines || !a) return;
+    const z = 16, x = W - 16, y = HH >= 480 && W < 700 && H.bossOf(g.wave) ? 164 : 82, h = lines.length * 20 + 10; o2.font = z + 'px House, Georgia'; const w = Math.max(...lines.map(l => o2.measureText(l).width)); o2.globalAlpha = a * 0.66; o2.fillStyle = '#030a08'; o2.beginPath(); o2.roundRect(x - w - 34, y - 15, w + 42, h, 13); o2.fill(); o2.globalAlpha = a; o2.textAlign = 'right'; lines.forEach((l, i) => { o2.fillStyle = i ? '#ffce54' : b ? '#ffb27a' : color; o2.fillText(l, x, y + 5 + i * 20); }); coin(x - w - 16, y + (lines.length - 1) * 10, 9); o2.globalAlpha = 1;
 }

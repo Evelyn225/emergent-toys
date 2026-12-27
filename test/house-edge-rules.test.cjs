@@ -285,17 +285,22 @@ test('bosses take turns, and each has its trick', () => {
   [g, all] = at(15); all[0].hp = Math.ceil(all[0].full * 2 / 3) + 0.5; all[0].p[2] = -6; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 2.5); const n = g.enemies.length - 1; assert.ok(n >= 1 && n <= 6, 'rolls ' + n);
 });
 
-test('side bets: placed in the store, settled in the wave, never past the limit', () => {
-  const g = shopping(500), limit = g.terms().limit;
-  assert.ok(![0, -5, 1.5, NaN, limit + 1, 501].some(n => g.wager(n))); assert.ok(g.wager(limit)); assert.ok(!g.wager(1), 'one at a time'); assert.strictEqual(g.chips, 500 - limit);
-  const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.bet.stake, limit); assert.strictEqual(h.chips, 500 - limit);
-  assert.ok(g.unbet() && !g.unbet()); assert.strictEqual(g.chips, 500);
-  const played = (id, act) => { const g = shopping(100); g.offer = id; g.wager(20); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; act(g); const early = g.chips; g.queue = []; g.enemies = []; run(g, 0.1); return [early, g.chips, g.bet]; };
-  assert.deepStrictEqual(played('CLEAN', () => {}), [80, 105, null], 'the easy one pays a quarter on top');
-  assert.deepStrictEqual(played('CLEAN', g => { g.spawn('die', 0, 3.09); run(g, 0.3); }), [80, 80, null]);
-  assert.deepStrictEqual(played('FEW', g => { for (let i = 0; i <= g.terms().n; i++) { g.hand[0] = g.make(0); g.throwCard(0, [0, 4, 7], [0, 0, -9], 22); } }), [80, 80, null]);
-  assert.deepStrictEqual(played('STREAK', () => {}), [80, 80, null]);
-  const [early, , after] = played('STREAK', g => { g.row = 98; g.rowAt = g.time; const e = g.spawn('die', 0, -5); e.speed = 0; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.9); }); assert.ok(early >= 120 && after === null, 'paid on the spot');
+test('side bets: placed between waves, one at a time, kept with the run and paid for a clean wave', () => {
+  const g = shopping(500), { levels } = g.terms(), top = levels[2].stake; assert.ok(levels.every((l, i) => !i || l.stake > levels[i - 1].stake && l.win / l.stake >= levels[i - 1].win / levels[i - 1].stake) && levels[0].win > levels[0].stake);
+  assert.ok(![3, -1, 1.5, NaN, undefined].some(n => g.wager(n))); assert.ok(g.wager(2)); assert.ok(!g.wager(0), 'one at a time'); assert.strictEqual(g.chips, 500 - top);
+  const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.deepStrictEqual(plain(h.bet), plain(g.bet)); assert.strictEqual(h.chips, 500 - top);
+  const old = JSON.parse(g.save()); old.offer = 'STREAK'; delete old.level; const k = H.create({ random: rng(8) }); assert.ok(k.load(JSON.stringify(old)), 'a run saved with one of the old bets'); assert.deepStrictEqual([k.bet, k.chips], [null, 500], 'gets its chips back');
+  for (let i = 0; i < 8; i++) { g.stock(); assert.strictEqual(g.offer, g.bet.id, 'new stock leaves it alone'); }
+  assert.ok(g.unbet() && !g.unbet()); assert.strictEqual(g.chips, 500); assert.ok(!shopping(1).wager(0), 'not without the chips');
+  const played = act => { const g = shopping(100); g.offer = 'FAST'; g.wager(2); const { stake, win } = g.bet; g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; act(g); g.queue = []; g.enemies = []; run(g, 0.1); assert.strictEqual(g.bet, null); return g.chips - 100 + stake === win; };
+  assert.ok(played(() => {})); assert.ok(!played(g => { g.spawn('die', 0, 3.09); run(g, 0.3); }), 'a heart lost is the bet lost');
+});
+
+test('the more is bet the harder the wave, by what it says', () => {
+  const wave = (id, level) => { const g = shopping(500); g.wave = 9; g.offer = id; let text = ''; if (level >= 0) { text = g.terms().levels[level].text; g.wager(level); } g.startWave(); const n = g.queue.length, some = Array.from({ length: 200 }, () => g.spawn('die', 0)), sum = k => some.reduce((s, e) => s + k(e), 0) / 200; g.hand[0] = g.make(0); g.throwCard(0, [0, 4, 7], [0, 0, -9], 22); return { FAST: sum(e => e.speed), CROWD: n, TOUGH: sum(e => e.hp), CLOSE: sum(e => e.p[2]), SLOW: g.took[0], text }; };
+  for (const { id, by } of H.BETS) { const all = [-1, 0, 1, 2].map(l => wave(id, l)); for (let i = 1; i < 4; i++) { assert.ok(all[i][id] > all[i - 1][id], id + ' ' + i); for (const other of H.BETS) if (other.id !== id && other.id !== 'TOUGH' && other.id !== 'FAST') assert.strictEqual(all[i][other.id], all[0][other.id], id + ' leaves ' + other.id); } assert.strictEqual(new Set(all.map(a => a.text)).size, 4);
+    if (id === 'CROWD') all.slice(1).forEach(a => assert.strictEqual(parseInt(a.text, 10), a.CROWD - all[0].CROWD)); if (id === 'SLOW') by.forEach((k, i) => assert.ok(Math.abs(all[i + 1].SLOW / all[0].SLOW - 1 - k) < 1e-9)); }
+  const g = shopping(500); g.offer = 'CROWD'; g.wager(2); g.startWave(); g.spawn('die', 0, 3.09); run(g, 0.3); assert.ok(!g.queue.some(q => q.extra), 'once it is lost the extra ones stay home');
 });
 
 test('a daily run turns up the same things whatever happens in the fights', () => {
