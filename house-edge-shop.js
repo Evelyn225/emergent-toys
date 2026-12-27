@@ -80,7 +80,7 @@ function deckGrid(n) {
 function deckSpots() { const all = deckRows(), G = deckGrid(all.length), per = G.cols * G.rows, pages = Math.ceil(all.length / per); deckPage = Math.min(deckPage, pages - 1); const some = all.slice(deckPage * per, deckPage * per + per), rows = Math.ceil(some.length / G.cols); return { pages, list: some.map((d, i) => ({ ...d, x: W / 2 + (i % G.cols - (Math.min(G.cols, some.length) - 1) / 2) * G.cw, y: G.top + (G.room - rows * G.h * 1.16) / 2 + (Math.floor(i / G.cols) + 0.5) * G.h * 1.16, h: G.h })) }; }
 // A free charm before the first wave.
 function openGift() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('A gift from the house', 'Choose one to start with.'); layCharms(); buttons(); }
-function openDeck() { mode = 'deck'; deckPage = 0; deckBack = null; hover = [-999, -999]; say('Your deck', g.deck.length + ' cards. Tap one to polish it or cut it out.'); layDeck(); }
+function openDeck() { mode = 'deck'; deckPage = 0; deckBack = null; hover = [-999, -999]; say('Your deck', g.deck.length + ' cards. Tap one to change it.'); layDeck(); }
 function layDeck() {
     if (deckBack === 'charms') return layCharms(); const { pages, list } = deckSpots();
     layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (d.n > 1 ? ', ' + d.n + ' of them' : ''), () => work(d)]));

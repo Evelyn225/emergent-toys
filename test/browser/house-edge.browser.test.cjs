@@ -62,7 +62,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       const deck = await page.evaluate(() => g.deck.length);
       await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Cut it")'); await page.click('#do button:text-is("Back")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), deck - 1);
-      await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy, ")');
+      await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy, ")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'the shelf is not still there under the pack');
       assert.strictEqual(await page.evaluate(() => mode), 'pack');
       await page.click('#do button:text-is("Tear it open")');
       await page.click('#do button:text-is("Turn them all over")');
@@ -86,6 +86,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#pockets button[aria-label^="Sixth heart"]'); await page.click('#do button:has-text("Get it, 8")');
       await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("Play again")');
       assert.strictEqual(await page.evaluate(() => g.hearts), 6);
+      await page.click('#do button:has-text("Upgrades")'); await page.click('#do button:text-is("Back")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'nothing is left lying over the pack');
       // A run left in the store is still there after a reload.
       await page.evaluate(() => { g.wave = 4; g.stock(); g.chips = 77; shop(); }); await page.reload(); await page.waitForFunction(() => last > 0);
       await page.click('#do button:text-is("Carry on")'); assert.deepStrictEqual(await page.evaluate(() => [mode, g.wave, g.chips]), ['shop', 4, 77]);

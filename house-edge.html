@@ -26,6 +26,7 @@
         #do { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px); display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 0 14px; pointer-events: none; } #do button { pointer-events: auto; }
         #pockets button { position: fixed; background: none; border: 0; padding: 0; min-width: 0; min-height: 0; border-radius: 6px; }
         #do button[aria-pressed=true] { border-color: #ffce54; color: #ffce54; }
+        @media (max-width: 359px) { header { gap: 10px !important; font-size: 18px !important; } #hearts { letter-spacing: 0; } }
         @media (max-height: 480px) { #say { top: 8px; padding: 0 68px 0 280px; } #say strong { font-size: 28px; } #do { bottom: 8px; } }
     </style>
 </head>
@@ -88,8 +89,8 @@
         const homeButtons = () => [...(H.found(book) ? [binderButton(() => showPack(pack.got))] : []), ...(taught() ? [treeButton(() => begin(g))] : []), ...(taught() ? [g.daily ? ['Normal run', () => begin()] : ["Today's run", () => begin({ daily: today() })]] : []),
             ...(book.table > 1 && !g.daily ? [['Table ' + g.table, () => { tableAt = g.table % book.table + 1; begin(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }]] : [])];
         const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack()) : g.gift ? openGift() : fight();
-        function begin(which) { charmGlow = {}; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; showPack(g.openPack()); }
-        function showPack(got) { mode = 'pack'; pack = { got, from: null, to: null, x: W / 2, y: HH / 2, h: Math.min(360, HH * 0.52), t: 0, open: 0, tx: 0, ty: 0 }; shown = []; say(g.wave ? 'New pack' : !g.first ? 'Second pack' : g.daily ? "Today's run" : 'House Edge', g.first && g.daily ? 'Everyone gets the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Swipe across the top to tear it open.'); buttons(['Tear it open', tear], ...(g.first ? homeButtons() : [])); }
+        function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; showPack(g.openPack()); }
+        function showPack(got) { mode = 'pack'; $('pockets').replaceChildren(); pack = { got, from: null, to: null, x: W / 2, y: HH / 2, h: Math.min(360, HH * 0.52), t: 0, open: 0, tx: 0, ty: 0 }; shown = []; say(g.wave ? 'New pack' : !g.first ? 'Second pack' : g.daily ? "Today's run" : 'House Edge', g.first && g.daily ? 'Everyone gets the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Swipe across the top to tear it open.'); buttons(['Tear it open', tear], ...(g.first ? homeButtons() : [])); }
         function tear() { if (!pack || pack.open) return; g.first = false; pack.open = 0.001; pack.fresh = keep(b => H.collect(b, pack.got)); hiss(1800, 6000, 0.32, 1, 0.7); tone(200, 700, 0.25, 0.2, 'triangle'); buzz([10, 20, 40]); screenBurst(pack.x, pack.y - pack.h * 0.36, 34, '#ffd447'); say(''); buttons(); }
         function spread() {
             mode = 'reveal'; const wide = W > HH * 1.05, top = HH < 480 ? 58 : 150, bot = HH < 480 ? 64 : 90, room = HH - top - bot, h = wide ? Math.min(room * 0.86, W / 5 * 1.2, 330) : Math.min(room / 2 * 0.92, W / 3 * 1.27);

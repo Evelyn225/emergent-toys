@@ -12,7 +12,7 @@ function nodeAt(i) {
     return [W / 2 + (p.branch - 1.5) * w / 4, top + (p.step + 0.44) * rh, Math.min(w / 4 * 0.72, rh * 0.66, 104)];
 }
 function openTree(back) { mode = 'tree'; treeBack = back || treeBack; node = -1; shown = []; pack = null; hover = [-999, -999]; say('Upgrades', 'These last for good.' + (H.spares(book) ? ' Trade your spare cards for more tickets.' : ' You earn tickets every run.')); layTree(); treeButtons(); }
-function closeTree() { $('pockets').replaceChildren(); const b = treeBack; treeBack = null; b(); }
+function closeTree() { mode = 'over'; $('pockets').replaceChildren(); const b = treeBack; treeBack = null; b(); }
 const tradeButton = after => { const n = H.spares(book); return n ? [['Trade spares, +' + n, () => { const got = keep(H.trade); for (let i = 0; i < 7; i++) tone(900 + i * 130, 900 + i * 130, 0.06, 0.1, 'square', i * 0.05); buzz([10, 20, 10, 20]); screenBurst(W / 2, HH * 0.4, 50, '#ffce54', 480); after('You got ' + got + ' tickets. One of each card stays in your binder.'); }]] : []; };
 function treeButtons() {
     const p = H.PERKS[node], list = []; if (p && !book.perks.includes(p.id)) list.push([H.nextIn(book, p) ? 'Get it, ' + p.cost + ' tickets' : 'Get the one above first', getNode, true, !H.nextIn(book, p) || book.tickets < p.cost]);
