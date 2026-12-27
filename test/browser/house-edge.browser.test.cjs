@@ -90,6 +90,11 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.evaluate(() => { g.wave = 4; g.stock(); g.chips = 77; shop(); }); await page.reload(); await page.waitForFunction(() => last > 0);
       await page.click('#do button:text-is("Carry on")'); assert.deepStrictEqual(await page.evaluate(() => [mode, g.wave, g.chips]), ['shop', 4, 77]);
       await page.reload(); await page.waitForFunction(() => last > 0); await page.click('#do button:text-is("New run")');
+      // Today's run pays a bonus once, and a win opens the next table.
+      await page.click('#do button:text-is("Today\'s run")'); assert.deepStrictEqual(await page.evaluate(() => [g.daily === today(), g.hearts]), [true, 5]);
+      assert.ok(await page.evaluate(() => { const n = book.tickets; g.wave = 3; g.over = true; lost(); const a = book.tickets - n; begin({ daily: today() }); g.wave = 3; g.over = true; lost(); return a > book.tickets - n - a && book.dayBest === 3; }));
+      await page.evaluate(() => { begin(); g.wave = 15; g.stock(); beaten(); }); assert.match(await page.textContent('#say'), /Table 2 is open/);
+      await page.click('#do button:text-is("New run")'); assert.strictEqual(await page.evaluate(() => g.table), 2); await page.click('#do button:text-is("Table 2")'); assert.strictEqual(await page.evaluate(() => g.table), 1);
       // The binder outlives the page, opens a card, and lets a swipe turn it.
       await page.reload();
       await page.waitForFunction(() => pack && last > 0);

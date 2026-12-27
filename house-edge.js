@@ -62,6 +62,11 @@ const HouseEdge = (() => {
     { id: 'LEECH',   name: 'Red ribbon',    cost: 45, does: 'Every 40 kills give you back a heart.' }
   ];
 
+  // Beat the house and the next table opens. Each has the rules of every table before it.
+  const TABLES = ['', 'Dice are faster.', 'Big ones take two more hits.', 'You start with one heart fewer.', 'The store charges a quarter more.', 'Bosses are half as tough again.', 'Steel dice from the first wave.', 'The horde is a quarter bigger.'];
+  // Numbers that always come out the same for the same seed, for the daily run.
+  const seeded = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
   // Side bets on the next wave. The ones marked `under` are lost the moment you go over; the others are won the moment you get there.
   const BETS = [
     { id: 'CLEAN',  under: true,  need: () => 0,                         does: () => 'Lose no hearts',             short: 'No hearts lost' },
@@ -108,9 +113,11 @@ const HouseEdge = (() => {
   const CUBE = []; for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) CUBE.push([x, y, z]);
   const RIM = []; for (let i = 0; i < 8; i++) for (const z of [-0.2, 0.2]) RIM.push([Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), z]);
 
-  function create({ random = Math.random, wide = 4.6, perks = [], favourite = null } = {}) {
-    const perk = id => perks.includes(id), most = HEARTS + (perk('MORE') ? 1 : 0);
-    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: perk('MONEY') ? 20 : 0, packs: perk('SECOND') ? 2 : 1, gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
+  function create({ random = Math.random, wide = 4.6, perks = [], favourite = null, table = 1, daily = 0 } = {}) {
+    let luck = random;      // what turns up, as opposed to how things bounce
+    const fate = tag => { if (daily) luck = seeded(Math.imul(daily, 31) + tag * 7919); };
+    const perk = id => perks.includes(id), most = HEARTS + (perk('MORE') ? 1 : 0) - (table > 3 ? 1 : 0);
+    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: perk('MONEY') ? 20 : 0, packs: perk('SECOND') ? 2 : 1, gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
     const say = (what, more) => g.events.push({ what, ...more });
     const pick = a => a[Math.floor(random() * a.length)];
     const own = id => g.charms.includes(id);
@@ -122,47 +129,48 @@ const HouseEdge = (() => {
     // ---------- packs and the deck
     const make = (kind, finish = 0) => ({ id: g.id++, kind, finish });
     function finishRoll(least = 0) {
-      let r = random();
+      let r = luck();
       for (let f = 4; f > 0; f--) if ((r -= ODDS[f] * (own('PENNY') ? 2 : 1) * (perk('LUCK') ? 1.33 : 1)) < 0) return Math.max(f, least);
       return least;
     }
     // Five cards, the last always shiny. What turns up is yours for the run.
     function openPack() {
+      fate(g.dealt++);
       const out = [];
-      for (let i = 0; i < PACK; i++) { let k; do k = Math.floor(random() * KINDS.length); while (out.filter(c => c.kind === k).length > 1); out.push(make(k, finishRoll(i === PACK - 1 ? (perk('BOW') ? HOLO : FOIL) : 0))); }
+      for (let i = 0; i < PACK; i++) { let k; do k = Math.floor(luck() * KINDS.length); while (out.filter(c => c.kind === k).length > 1); out.push(make(k, finishRoll(i === PACK - 1 ? (perk('BOW') ? HOLO : FOIL) : 0))); }
       g.deck.push(...out); g.packed = true;
       return out;
     }
     function deal() {
       if (!g.draw.length) {         // everything not in your hand goes back in
         g.draw = g.deck.filter(c => !g.hand.includes(c) && !g.cards.some(f => f.card === c && !f.ghost && !f.down));
-        for (let i = g.draw.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [g.draw[i], g.draw[j]] = [g.draw[j], g.draw[i]]; }
+        for (let i = g.draw.length - 1; i > 0; i--) { const j = Math.floor(luck() * (i + 1)); [g.draw[i], g.draw[j]] = [g.draw[j], g.draw[i]]; }
       }
       return g.draw.pop() || null;
     }
 
     // ---------- waves
     function startWave() {
-      g.wave++; g.fighting = true; g.queue = []; g.draw = []; g.hand = Array(size()).fill(null); g.wait = g.hand.map(() => 0); for (let i = 0; i < g.hand.length; i++) g.hand[i] = deal();
+      g.wave++; fate(90000 + g.wave); g.fighting = true; g.queue = []; g.draw = []; g.hand = Array(size()).fill(null); g.wait = g.hand.map(() => 0); for (let i = 0; i < g.hand.length; i++) g.hand[i] = deal();
       g.alone = own('LONER') && !g.packed; g.packed = false; g.saved = false; if (g.alone) ring('LONER');
-      const n = Math.round(7 + g.wave * 4 + g.wave * g.wave * 0.45), w = g.wide - 0.7; let t = 0.4, left = n;
+      const n = Math.round((7 + g.wave * 4 + g.wave * g.wave * 0.45) * (table > 7 ? 1.25 : 1)), w = g.wide - 0.7; let t = 0.4, left = n;
       while (left > 0) {            // they come in ragged rows
-        const row = Math.min(left, 3 + Math.floor(random() * Math.min(7, 1.5 + g.wave * 0.6)));
+        const row = Math.min(left, 3 + Math.floor(luck() * Math.min(7, 1.5 + g.wave * 0.6)));
         for (let i = 0; i < row; i++) {
-          const r = random(), type = g.wave > 2 && r < 0.05 + g.wave * 0.012 ? 'big' : g.wave > 1 && r < 0.3 ? 'chip' : g.wave > 3 && r > 0.95 - g.wave * 0.007 ? 'steel' : g.wave > 5 && r > 0.88 - g.wave * 0.013 ? 'split' : 'die';
-          g.queue.push({ at: t + random() * 0.7, type, x: -w + (i + 0.2 + random() * 0.6) / row * w * 2 });
+          const r = luck(), type = g.wave > 2 && r < 0.05 + g.wave * 0.012 ? 'big' : g.wave > 1 && r < 0.3 ? 'chip' : (g.wave > 3 || table > 6) && r > (table > 6 ? 0.86 : 0.95) - g.wave * 0.007 ? 'steel' : g.wave > 5 && r > 0.88 - g.wave * 0.013 ? 'split' : 'die';
+          g.queue.push({ at: t + luck() * 0.7, type, x: -w + (i + 0.2 + luck() * 0.6) / row * w * 2 });
         }
         left -= row; t += Math.max(0.9, 3.4 - g.wave * 0.24);
       }
       const boss = bossOf(g.wave); if (boss) for (const x of boss[0] === 'twin' ? [-0.45, 0.45] : [0]) g.queue.push({ at: 2, type: boss[0], x: x * g.wide });
-      if (g.wave > 1 && random() < 0.4) g.queue.push({ at: 4 + random() * 8, type: 'gold', x: random() < 0.5 ? -1 : 1 });
+      if (g.wave > 1 && luck() < 0.4) g.queue.push({ at: 4 + luck() * 8, type: 'gold', x: luck() < 0.5 ? -1 : 1 });
       g.queue.sort((a, b) => a.at - b.at); g.next = 0;
       say('wave', { n: g.wave });
     }
     const late = () => Math.max(0, Math.floor((g.wave - 8) * 0.5));      // past wave eight they toughen up for real
     function spawn(type, x, z = Math.max(FAR, -10 - g.wave * 2 - (perk('LONG') ? 3.5 : 0))) {
-      const T = TYPES[type], boss = BOSS.includes(type), hp = boss ? T.hp + g.wave * 4 : type === 'gold' ? T.hp : T.hp + (type === 'big' || type === 'split' ? Math.floor(g.wave / 3) + late() * 2 : random() < (g.wave - 2) * 0.1 ? Math.ceil(g.wave / 8) + late() : 0);
-      const e = { id: g.id++, type, h: T.h, mass: T.mass, hp, full: hp, speed: T.speed * (1 + g.wave * 0.06) * (0.9 + random() * 0.2), p: [x, T.h, z], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], beat: random() * 7, ice: 0, sick: null, loaded: false, flash: 0, dead: false, rest: 0, age: 0, gone: 0, pays: 1, struck: null };
+      const T = TYPES[type], boss = BOSS.includes(type), hp = boss ? Math.round((T.hp + g.wave * 4) * (table > 5 ? 1.5 : 1)) : type === 'gold' ? T.hp : T.hp + (type === 'big' || type === 'split' ? Math.floor(g.wave / 3) + late() * 2 + (type === 'big' && table > 2 ? 2 : 0) : random() < (g.wave - 2) * 0.1 ? Math.ceil(g.wave / 8) + late() : 0);
+      const e = { id: g.id++, type, h: T.h, mass: T.mass, hp, full: hp, speed: T.speed * (1 + g.wave * 0.06) * (0.9 + random() * 0.2) * (table > 1 ? 1.1 : 1), p: [x, T.h, z], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], beat: random() * 7, ice: 0, sick: null, loaded: false, flash: 0, dead: false, rest: 0, age: 0, gone: 0, pays: 1, struck: null };
       if (type === 'steel') e.armour = 2;
       if (type === 'gold') { e.dir = -Math.sign(x) || 1; e.p = [-e.dir * (g.wide + 0.4), T.h, -5 - random() * 5]; e.speed = T.speed; say('gold', {}); }
       if (boss) { e.boss = true; e.trick = 4; }
@@ -375,13 +383,13 @@ const HouseEdge = (() => {
       g.enemies = g.enemies.filter(e => e.gone < 1);
       if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.cards = g.cards.filter(c => c.down); if (own('PIGGY') && g.chips >= 5) { const n = Math.min(25, Math.floor(g.chips / 5)); g.chips += n; ring('PIGGY'); } if (perk('AID') && g.wave % 5 === 0 && g.hearts < most) { g.hearts++; say('heal', {}); } if (g.bet) settle(BETS.find(b => b.id === g.bet.id).under); g.rolls = 0; stock(); say('clear', { n: g.wave, won: g.wave === WIN }); }
     }
-    const price = () => Math.round((20 + Math.max(0, g.wave - 1) * 7) * (perk('HAGGLE') ? 0.9 : 1));
+    const price = () => Math.round((20 + Math.max(0, g.wave - 1) * 7) * (perk('HAGGLE') ? 0.9 : 1) * (table > 4 ? 1.25 : 1));
     // ---------- the store: three charms, a pack, a single card, and a heart
     function stock() {
-      const left = CHARMS.filter(c => !own(c.id)), out = [];
-      while (out.length < 3 && left.length) out.push({ what: 'charm', id: left.splice(Math.floor(random() * left.length), 1)[0].id });
-      g.offer = BETS[Math.floor(random() * BETS.length)].id;
-      g.shelf = [...out, { what: 'pack' }, { what: 'card', card: make(Math.floor(random() * KINDS.length), finishRoll(random() < 0.5 ? FOIL : 0)) }, { what: 'heart' }];
+      fate(5000 + g.wave * 100 + g.rolls); const left = CHARMS.filter(c => !own(c.id)), out = [];
+      while (out.length < 3 && left.length) out.push({ what: 'charm', id: left.splice(Math.floor(luck() * left.length), 1)[0].id });
+      g.offer = BETS[Math.floor(luck() * BETS.length)].id;
+      g.shelf = [...out, { what: 'pack' }, { what: 'card', card: make(Math.floor(luck() * KINDS.length), finishRoll(luck() < 0.5 ? FOIL : 0)) }, { what: 'heart' }];
     }
     // ---------- side bets
     const terms = () => { const b = BETS.find(x => x.id === g.offer), n = b.need(g.wave + 1); return { ...b, n, text: b.does(n), limit: 20 * (1 + Math.ceil(g.wave / 2)) }; };
@@ -390,7 +398,7 @@ const HouseEdge = (() => {
     function tally(id, n, top) { const b = g.bet; if (!b || b.id !== id || !g.fighting) return; b.n = top ? Math.max(b.n, n) : b.n + n; const under = BETS.find(x => x.id === id).under; if (under ? b.n > b.need : b.n >= b.need) settle(!under); }
     function settle(won) { const b = g.bet; g.bet = null; if (won) g.chips += b.stake * 2; say('bet', { won, n: b.stake * 2 }); }
     const dear = () => 1 + Math.max(0, g.wave - 1) * 0.12;
-    const cost = item => Math.round(full(item) * (perk('HAGGLE') ? 0.9 : 1));
+    const cost = item => Math.round(full(item) * (perk('HAGGLE') ? 0.9 : 1) * (table > 4 ? 1.25 : 1));
     function full(item) {
       if (item.what === 'charm') return Math.round(CHARMS.find(c => c.id === item.id).cost * dear());
       return item.what === 'pack' ? 20 + Math.max(0, g.wave - 1) * 7 : item.what === 'heart' ? 10 + g.wave * 6 : Math.round([8, 16, 26, 34, 70][item.card.finish] * dear());
@@ -421,16 +429,16 @@ const HouseEdge = (() => {
     const choose = id => { if (!g.gift || !g.gift.includes(id)) return false; g.gift = null; g.charms.push(id); return true; };
     // What a run is worth when it ends: more for each wave, and a good deal more for winning.
     const change = () => Math.min(10, Math.floor(g.chips / 100));      // chips left over are worth a little too
-    const tickets = () => { const n = g.wave - (g.over ? 1 : 0); return Math.max(1, n + Math.floor(n / 5) * 3 + (n >= WIN ? 10 : 0)) + change(); };
+    const tickets = () => { const n = g.wave - (g.over ? 1 : 0); return Math.max(0, Math.round((Math.max(1, n + Math.floor(n / 5) * 3 + (n >= WIN ? 10 : 0)) + change()) * (1 + (table - 1) * 0.25)) - g.paid); };
 
     // ---------- keeping a run. It is only ever saved in the store, so there is no fight to put back.
-    const KEEP = ['wave', 'hearts', 'chips', 'cuts', 'rolls', 'kills', 'packed', 'wind', 'charms'];
+    const KEEP = ['wave', 'hearts', 'chips', 'cuts', 'rolls', 'kills', 'packed', 'wind', 'charms', 'table', 'daily', 'paid', 'dealt'];
     function save() { return JSON.stringify({ v: 1, ...Object.fromEntries(KEEP.map(k => [k, g[k]])), offer: g.offer, stake: g.bet ? g.bet.stake : 0, deck: g.deck.map(c => [c.kind, c.finish]), shelf: g.shelf.map(s => ({ what: s.what, sold: !!s.sold, id: s.id, card: s.card && [s.card.kind, s.card.finish] })) }); }
     // Storage is not trusted: anything odd and there is no run to go back to.
     function load(text) {
       let d = null; try { d = JSON.parse(text); } catch (e) {}
       const int = (n, a, b) => Number.isInteger(n) && n >= a && n <= b, card = c => Array.isArray(c) && int(c[0], 0, KINDS.length - 1) && int(c[1], 0, PRISM), charm = id => CHARMS.some(c => c.id === id);
-      if (!d || d.v !== 1 || !int(d.wave, 1, 9999) || !int(d.hearts, 1, HEARTS + 1) || !BETS.some(b => b.id === d.offer) || !int(d.stake, 0, 1e6) || !['chips', 'cuts', 'rolls', 'kills'].every(k => int(d[k], 0, 1e7))) return false;
+      if (!d || d.v !== 1 || d.table !== table || d.daily !== daily || !int(d.wave, 1, 9999) || !int(d.hearts, 1, HEARTS + 1) || !BETS.some(b => b.id === d.offer) || !int(d.stake, 0, 1e6) || !['chips', 'cuts', 'rolls', 'kills', 'paid', 'dealt'].every(k => int(d[k], 0, 1e7))) return false;
       if (!Array.isArray(d.deck) || d.deck.length < 1 || d.deck.length > 2000 || !d.deck.every(card)) return false;
       if (!Array.isArray(d.charms) || d.charms.length > SLOTS + 1 || !d.charms.every(charm) || new Set(d.charms).size !== d.charms.length) return false;
       if (!Array.isArray(d.shelf) || d.shelf.length > 6 || !d.shelf.every(s => s && (s.what === 'charm' ? charm(s.id) : s.what === 'card' ? card(s.card) : s.what === 'pack' || s.what === 'heart'))) return false;
@@ -448,11 +456,13 @@ const HouseEdge = (() => {
   function book(text) {
     let b = null; try { b = JSON.parse(text); } catch (e) {}
     const got = b && Array.isArray(b.got) ? b.got : [];
-    return { v: 1, got: Array.from({ length: POCKETS() }, (_, i) => whole(got[i], 9999)), best: whole(b && b.best, 9999), runs: whole(b && b.runs, 1e6), wins: whole(b && b.wins, 1e6), tickets: whole(b && b.tickets, 1e6), perks: owned(b && b.perks), fave: b && whole(b.fave, POCKETS() - 1) && got[b.fave] > 0 ? b.fave : b && b.fave === 0 && got[0] > 0 ? 0 : -1 };
+    return { v: 1, got: Array.from({ length: POCKETS() }, (_, i) => whole(got[i], 9999)), best: whole(b && b.best, 9999), runs: whole(b && b.runs, 1e6), wins: whole(b && b.wins, 1e6), table: Math.max(1, whole(b && b.table, TABLES.length)), day: whole(b && b.day, 99999999), dayBest: whole(b && b.dayBest, 9999), days: whole(b && b.days, 1e5), tickets: whole(b && b.tickets, 1e6), perks: owned(b && b.perks), fave: b && whole(b.fave, POCKETS() - 1) && got[b.fave] > 0 ? b.fave : b && b.fave === 0 && got[0] > 0 ? 0 : -1 };
   }
   // Keeps only upgrades whose branch is unbroken up to them.
   const owned = list => { const has = new Set(Array.isArray(list) ? list : []), out = []; for (const p of PERKS) if (has.has(p.id) && (!p.step || out.includes(PERKS[PERKS.indexOf(p) - 1].id))) out.push(p.id); return out; };
   const nextIn = (b, p) => !b.perks.includes(p.id) && (!p.step || b.perks.includes(PERKS[PERKS.indexOf(p) - 1].id));
+  // Which table a kept run was at, and which day's run it was, so that the right one can be made to put it back in.
+  function peek(text, open) { let d = null; try { d = JSON.parse(text); } catch (e) {} const whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b; return { table: d && whole(d.table, 1, open) ? d.table : 1, daily: d && whole(d.daily, 0, 99999999) ? d.daily : 0 }; }
   function upgrade(b, id) { const p = PERKS.find(x => x.id === id); if (!p || !nextIn(b, p) || b.tickets < p.cost) return false; b.tickets -= p.cost; b.perks.push(id); return true; }
   // One of each card always stays in the binder. The rest can be traded in.
   const spares = b => b.got.reduce((n, k, i) => n + Math.max(0, k - 1) * SPARE[i % FINISHES.length], 0);
@@ -460,5 +470,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();

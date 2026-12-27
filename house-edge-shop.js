@@ -34,7 +34,7 @@ function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i
 function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 3; i++) soldAt[i] = { in: 0.08 * i + 0.25 }; say('New charms', 'Tap one to see what it does.'); layShop(); shopButtons(); }
 function purchase(i) {
     const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= g.most ? 'Your hearts are full.' : full(it) ? 'You can only carry ' + g.slots + ' charms. Sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
-    const [x, y, h] = shelfAt(i), got = g.take(it); if (!got) return;
+    const [x, y, h] = shelfAt(i), got = g.take(it); if (!got) return; keepRun();
     for (let n = 0; n < 5; n++) tone(1150 + n * 170, 1150 + n * 170, 0.07, 0.12, 'square', n * 0.045); buzz([15, 25, 30]); screenBurst(x, y, 26, '#ffce54', 360);
     if (it.what === 'pack') return showPack(got);
     if (it.what === 'charm') flying.push({ cell: charmCell(it.id), id: it.id, x, y, h, t: 0 }); else if (it.what === 'heart') happen({ what: 'heal' }); else { keep(b => H.collect(b, got)); flying.push({ cell: it.card.kind, finish: it.card.finish, x, y, h, t: 0 }); }

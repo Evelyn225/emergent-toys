@@ -237,3 +237,16 @@ test('side bets: placed in the store, settled in the wave, never past the limit'
   assert.deepStrictEqual(played('STREAK', () => {}), [80, 80, null]);
   const [early, , after] = played('STREAK', g => { g.row = 98; g.rowAt = g.time; const e = g.spawn('die', 0, -5); e.speed = 0; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.9); }); assert.ok(early >= 120 && after === null, 'paid on the spot');
 });
+
+test('a daily run turns up the same things whatever happens in the fights', () => {
+  const day = seed => { const g = H.create({ random: rng(seed), daily: 20261227 }), out = [g.openPack()]; for (let w = 0; w < 4; w++) { g.startWave(); out.push(g.queue.slice()); for (let i = 0; i < seed * 7; i++) { g.hand[0] = g.make(0); g.throwCard(0, [0, 4, 7], [0, 0, -9], 22); } g.queue = []; g.enemies = []; run(g, 0.1); out.push(g.shelf, g.offer); g.chips = 999; out.push(g.buy()); } return JSON.parse(JSON.stringify(out, (k, v) => k === 'id' && typeof v === 'number' ? undefined : v)); };
+  assert.deepStrictEqual(day(1), day(5)); const cards = daily => H.create({ random: rng(1), daily }).openPack().map(c => c.kind * 5 + c.finish).join(); assert.notStrictEqual(cards(20261227), cards(20261228));
+});
+
+test('each table is harder than the last and pays more', () => {
+  const at = table => { const g = H.create({ random: rng(4), table }); g.wave = 9; g.stock(); const price = g.price(), shelf = g.cost(g.shelf[0]), t = g.tickets(); g.startWave(); const boss = g.spawn('boss', 0, -5).full, big = g.spawn('big', 0, -5).full; return { hearts: g.hearts, price, shelf, t, boss, big, n: g.queue.length }; };
+  const one = at(1), top = at(H.TABLES.length); assert.ok(top.hearts < one.hearts && top.price > one.price && top.shelf > one.shelf && top.t > one.t * 2 && top.boss > one.boss * 1.4 && top.big === one.big + 2 && top.n > one.n * 1.15);
+  const g = H.create({ random: rng(4), table: 3 }); g.wave = 2; g.stock(); const text = g.save();
+  assert.deepStrictEqual(plain(H.peek(text, 8)), { table: 3, daily: 0 }); assert.strictEqual(H.peek(text, 2).table, 1, 'not a table that is still shut'); assert.ok(!H.create({ random: rng(1) }).load(text)); assert.ok(H.create({ random: rng(1), table: 3 }).load(text));
+  g.wave = 15; const n = g.tickets(); g.paid = n; assert.strictEqual(g.tickets(), 0, 'paid once');
+});
