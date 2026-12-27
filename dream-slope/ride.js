@@ -20,7 +20,7 @@ export function touching(o, x, t, y) { // how far into it you are and which way 
 
 export class Ride {
   constructor(t) {
-    Object.assign(this, { x: centre(t), t, y: 0, v: 14, vy: 0, th: heading(t), dir: heading(t), lean: 0, air: 0, spin: 0, spinV: 0, flip: 0, flipV: 0, spun: 0, flipped: 0, crouch: 0, load: 0, hit: 0, shake: 0, white: 1, dream: 0, grind: 0, grab: 0, held: 0,
+    Object.assign(this, { x: centre(t), t, y: 0, v: 14, vy: 0, th: heading(t), dir: heading(t), lean: 0, air: 0, spin: 0, spinV: 0, flip: 0, flipV: 0, askS: 0, askF: 0, spun: 0, flipped: 0, crouch: 0, load: 0, hit: 0, shake: 0, white: 1, dream: 0, grind: 0, grab: 0, held: 0,
       boost: .35, boosting: 0, score: 0, combo: 0, chain: 0, pending: 0, safe: 0, late: 9, early: 9, armed: 0, face: 0, yaw: 0, wasD: 0, skid: 0, skidV: 0, duck: 0, loose: 0, off: 0 }); // face: half a turn when you are riding backwards
     this.y = height(this.x, t); this.on = () => {}; this.lip = 0;
   }
@@ -76,7 +76,7 @@ export class Ride {
     else if (S.vy - GRAVITY * dt - rate > (auto ? 1.6 : 3 + Math.max(0, S.v - 24) * .16) && S.v > 7) { this.leave(0); S.late = 0; if (input.jump) S.popLoad = S.load; } // the ground has gone; small dips are ridden through
     else { S.vy = damp(S.vy, rate, 26, dt); S.y = h; if (!auto) this.rail(true); }
   }
-  leave(up) { const S = this; S.early = 9; S.vy = Math.min(S.vy + up, Math.min(0, height(S.x + Math.sin(S.dir) * 40, S.t + Math.cos(S.dir) * 40) - height(S.x, S.t)) / 40 * S.v + 15.5, 10); S.y += .03; S.air = .001; S.spin = S.flip = S.held = S.grab = 0; S.spinV = Math.abs(S.lean) > .25 ? -S.lean * 2.6 : 0; /* already turning when you leave: it comes with you */ S.load = 0; S.armed = 0; S.grind = 0; S.keep = Math.abs(S.x - centre(S.t)) < 7 && Math.abs(S.dir - heading(S.t + 6)) < .32; /* going along the path, not leaving it */ S.wind = S.lean; S.on('leave', up); }
+  leave(up) { const S = this; S.early = 9; S.vy = Math.min(S.vy + up, Math.min(0, height(S.x + Math.sin(S.dir) * 40, S.t + Math.cos(S.dir) * 40) - height(S.x, S.t)) / 40 * S.v + 15.5, 10); S.y += .03; S.air = .001; S.spin = S.flip = S.held = S.grab = S.flipV = S.askF = 0; S.askS = S.lean * .5; S.spinV = Math.abs(S.lean) > .25 ? -S.lean * 2.6 : 0; /* already turning when you leave: it comes with you */ S.load = 0; S.armed = 0; S.grind = 0; S.keep = Math.abs(S.x - centre(S.t)) < 7 && Math.abs(S.dir - heading(S.t + 6)) < .32; /* going along the path, not leaving it */ S.wind = S.lean; S.on('leave', up); }
 
   inAir(dt, input, s, auto) {
     const S = this; S.air += dt;
@@ -84,9 +84,13 @@ export class Ride {
     const sx = Math.sin(S.dir), ct = Math.cos(S.dir), h0 = height(S.x, S.t), slope = (height(S.x + sx, S.t + ct) - h0) * S.v, up = Math.max(0, S.y - h0), rv = S.vy - slope, left = (rv + Math.sqrt(Math.max(0, rv * rv + 2 * GRAVITY * up))) / GRAVITY; // seconds until the snow
     if (!auto) {
       const big = left > .18 || S.air < .2, f = (input.u ? 1 : 0) - (input.d ? 1 : 0) + (input.pitch || 0); if (!input.u && !input.d) S.armed = 1; // keys held since before the jump don't flip you
-      const turn = Math.abs(s) > .1; if (turn) S.spinV = damp(S.spinV, big ? -s * 5 : 0, big ? 13 : 5, dt); else if (left > .6) S.spinV = damp(S.spinV, 0, 2.2, dt); else { const to = near(S.spin + S.spun + S.spinV * .12, PI) - S.spinV * .12; S.spinV = damp(S.spinV, clamp(-to / Math.max(.09, left * .42), -7, 7), 16, dt); } // straight away when you ask; let go and it eases round to the nearest way you can land
-      S.flipV = damp(S.flipV, big && S.armed && Math.abs(f) > .3 ? -f * 6.6 : 0, S.armed && Math.abs(f) > .3 ? 12 : 1.6, dt);
-      if (left < .55) { const q = 1 - smooth(.05, .55, left), k = 5 + 9 * q; if (Math.abs(f) < .3 || left < .3) { S.flipV = damp(S.flipV, 0, 8, dt); S.flip -= near(S.flip, 2 * PI) * (1 - Math.exp(-k * dt)); } }
+const turn = Math.abs(s) > .1, over = S.armed && Math.abs(f) > .3, soon = left < .95;
+      // a key is all or nothing, so what it asks for is eased in and out, and then the turn itself has some weight. Let go and it carries
+      // on into the nearest way you can land, arriving there gently: nothing is ever moved by hand, only pushed
+      S.askS = damp(S.askS, big && turn ? s : 0, 20, dt); S.askF = damp(S.askF, big && over ? f : 0, 18, dt); const rate = 12 + 9 * (1 - smooth(.1, .6, left));
+      const settle = (at, v, q) => clamp(-(near(at + v * .16, q) - v * .16) * rate / 3.6, -7, 7);
+      S.spinV = damp(S.spinV, turn && big ? -S.askS * 5 : soon ? settle(S.spin + S.spun, S.spinV, PI) : S.spinV * .4, turn && big ? 15 : soon ? rate : 1.6, dt);
+      S.flipV = damp(S.flipV, over && left > .3 ? -S.askF * 6.6 : soon ? settle(S.flip, S.flipV, 2 * PI) : S.flipV, over && left > .3 ? 13 : soon ? rate : 0, dt);
       S.spin += S.spinV * dt; S.flip += S.flipV * dt; const hold = input.jump && S.air > .12; S.grab = damp(S.grab, hold ? 1 : 0, 10, dt); if (hold) S.held += dt;
       if (S.keep) { const far = Math.max(10, S.v * Math.min(left, 1.6)), aim = Math.atan((centre(S.t + far) + clamp((S.x - centre(S.t)) * .6, -2.5, 2.5) - S.x) / far); S.dir += clamp(aim - S.dir, -.3, .3) * 1.8 * dt; } // a jump off the path bends a little to come down on it
       if (S.boosting > .1) S.v += Math.max(0, TOP - S.v) * .5 * S.boosting * dt;

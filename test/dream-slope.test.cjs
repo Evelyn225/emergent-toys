@@ -61,6 +61,15 @@ test('you can ride anywhere on the mountain and nothing steers you back or reset
   for (const side of [-120, -20, 20, 120]) { const S = new Ride(400); S.x = centre(400) + side; S.y = height(S.x, 400); S.th = S.dir = 0; for (let i = 0; i < 90; i++) S.step(1 / 90, { ...idle }); assert.ok(Math.abs(S.th) < .001, 'hands off, it holds its line'); }
 });
 
+test('air tricks are pushed, never yanked, even from a key', async () => {
+  const { Ride } = await load('ride.js'), { height } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (const [key, what] of [['r', 'spin'], ['u', 'flip']]) for (let hold = .1; hold < 1.6; hold += .1) {
+    const S = new Ride(300); let land, was = 0, most = 0; S.on = (k, o) => { if (k === 'land') land = o; }; S.v = 22; S.y = height(S.x, 300); S.vy = 9; S.leave(1);
+    for (let t = 0; S.air && t < 4; t += 1 / 90) { const q = S[what]; S.step(1 / 90, { ...idle, [key]: t > .05 && t < hold ? 1 : 0 }); if (!S.air) break; const w = (S[what] - q) * 90; most = Math.max(most, Math.abs(w - was) * 90); was = w; }
+    assert.ok(land && !land.bad, `${what} ${hold.toFixed(1)} lands`); assert.ok(most < 170, `${what} ${hold.toFixed(1)}: ${most.toFixed()} rad/s2`);
+  }
+});
+
 test('riding through a door brings you out of another one, still moving', async () => {
   const { Ride } = await load('ride.js'), { height } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   const go = side => { const S = new Ride(400), o = { kind: 'door', x: S.x + side, t: 412, s: 1.55, ry: 0 }, there = { x: 200, t: 9000 }, seen = []; o.y = height(o.x, o.t); S.th = S.dir = 0; S.v = 20; S.other = () => there; S.on = k => seen.push(k); for (let i = 0; i < 90; i++) S.step(1 / 90, { ...idle }, { hits: [], arches: [o] }); return { S, seen }; };
@@ -75,7 +84,7 @@ test('a jump along the path comes down near it, and a jump away from it goes whe
 
 test('a spin starts when you ask for it, and holding jump gets you down low at once', async () => {
   const { Ride } = await load('ride.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, S = new Ride(300); S.air = .5; S.y += 20; S.vy = 6;
-  for (let i = 0; i < 14; i++) S.step(1 / 90, { ...idle, r: 1 }); assert.ok(S.spinV < -4, `${S.spinV} after .15 s`);
+  for (let i = 0; i < 14; i++) S.step(1 / 90, { ...idle, r: 1 }); assert.ok(S.spinV < -3.5, `${S.spinV} after .15 s`);
   const G = new Ride(300), was = G.crouch; for (let i = 0; i < 9; i++) G.step(1 / 90, { ...idle, jump: 1 }); assert.ok(G.crouch - was > .3, `down ${G.crouch - was} in .1 s`);
 });
 
@@ -149,6 +158,7 @@ test('everything you can hold is shown off properly', async () => {
 test('the butterfly knife only opens the way a real one can', async () => {
   const { ITEMS } = await load('items.js'), clips = ITEMS.find(d => d.name === 'butterfly knife').clips;
   for (const [i, c] of clips.entries()) for (const k of ['a', 'b']) if (c[k]) { assert.ok(c[k].every(([, v]) => v >= 0 && v <= Math.PI), `${i} ${k}: a handle swings through the other one`); assert.equal(c[k].at(-1)[1], 0, `${i} ends open`); }
+  for (const [i, c] of clips.entries()) if (!c.air || c.a.length > 4) assert.equal(c.b.filter(q => q[2] && q[1] > 0).length, c.a.filter(q => q[2] && q[1] > 0).length, `${i}: a handle flicked up and down on its own`);
 });
 
 test('fingers close until they touch and never go through', async () => {
