@@ -107,6 +107,10 @@ float sh1(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p
 void main() {
   vec3 d = normalize(v.xyz / v.w); vec2 q = vec2(atan(d.x, -d.z) / TAU + .5, asin(clamp(d.y, -1., 1.)) / 3.14159265 + .5); vec4 t = mix(textureLod(uSkyA, q, 0.), textureLod(uSkyB, q, 0.), uSkyMix); vec3 c = sane(t.rgb); float T = clamp(t.a, 0., 1.);
   float s = facing(d, uSunAt); c += uSunCol * uSunny * (T * (smoothstep(.99955, .99978, s) * 9. + pow(s, 420.) * .8) + pow(s, 40.) * .16 + pow(s, 7.) * .10);
+  if (uWarp.w > 0.) { // the paper goes up behind everything, the moon and the stars in front of it
+    float in_ = smoothstep(-300., 300., uWarp.w - 700. - 900. * d.y) * (1. - smoothstep(-300., 300., uBack.w - 700. - 900. * d.y));
+    if (in_ > 0.) { vec3 k = print_(vec2(atan(d.x, -d.z) / TAU * 140., asin(clamp(d.y, -1., 1.)) * 22.3 + uTime * .12), d * 42.); float l = max(dot(c, vec3(.2126, .7152, .0722)), .035); c = mix(c, k * pow(l, .55) * .95, in_ * .96 * (1. - smoothstep(.80, .97, d.y))); }
+  }
   if (uNight > .01) {
     vec3 p = d * 210., g = floor(p); float k = sh1(g + 5.), st = step(.984, k) * smoothstep(.42, .05, length(fract(p) - .5)) * (k - .984) * 80. * (.65 + .35 * sin(uTime * (2. + k * 900.) + k * 99.)); vec3 far = mix(vec3(.75, .85, 1.3), vec3(1.2, .9, .7), step(.996, k));
     vec3 e = normalize(cross(uMoon, vec3(0., 1., 0.))), f = cross(e, uMoon); vec2 m = vec2(dot(d, e), dot(d, f)) / sin(uMoonR); float r = length(m), front = step(0., dot(d, uMoon)); m = mat2(.993, .122, -.122, .993) * m;
@@ -120,7 +124,6 @@ void main() {
         col = mix(col, w, smoothstep(lid + .03, lid - .03, a.y) * smoothstep(1., .94, R)); }
       col = mix(col, grad(max(d.y, 0.)) + vec3(.03, .04, .08), .07 + .22 * smoothstep(.22, .0, d.y)); c = mix(c, c + mix(T, 1., .45) * (col - grad(max(d.y, 0.))), smoothstep(1.003, .990, r) * smoothstep(.0, .6, uNight)); }
   }
-  if (uWarp.w > 0.) { vec3 P = d * 2600.; float in_ = smoothstep(-300., 300., uWarp.w - 2600.) * (1. - smoothstep(-300., 300., uBack.w - 2600.)); if (in_ > 0.) { vec3 k = print_(d.xz / (max(d.y, 0.) + .28) * 7. + uTime * .25, d * 60.); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(c, mix(k, vec3(dot(k, vec3(.33))), .1) * pow(l, .75) * 1.1, in_ * .85 * smoothstep(-.05, .22, d.y)); } }
   gl_FragColor = vec4(max(c, 0.), 1.); }` }));
   sky.frustumCulled = false; sky.renderOrder = -10; g.add(sky);
   // Fields, frozen rivers and a coast, seen through a lot of air

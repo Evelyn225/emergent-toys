@@ -279,3 +279,9 @@ test('somebody comes to meet you, touching them changes everything for a while, 
   go(32, 20); assert.equal(D.wave, null); assert.equal(U.uWarp.value.w, 0); assert.equal(D.k, 0); assert.equal(said.at(-1), 'back');
   D.see = null; D.next = 0; D.update(1 / 30, S, off, false); assert.equal(D.see, null, 'not while nobody is riding'); go(.1, 20); assert.ok(D.see); for (let i = 0; i < 600 && D.see; i++) go(1 / 30, 24, () => D.see.x + 4); assert.equal(D.see, null, 'you can go round'); assert.equal(D.wave, null);
 });
+
+test('the dream papers the sky and the towns, never the snow, the rocks or the people', async () => {
+  const { cityMaterial, terrainMaterial, solidMaterial } = await load('shaders.js'), on = m => 'TOWN' in m.defines;
+  assert.ok(on(cityMaterial())); for (const m of [terrainMaterial(), terrainMaterial(true), solidMaterial({ rock: true }), solidMaterial({ crag: true }), solidMaterial({ sway: true }), solidMaterial({ keep: true })]) assert.equal(on(m), false);
+  assert.match(cityMaterial().fragmentShader, /#if defined\(TOWN\) && !defined\(BAKE\)\s+if \(uWarp\.w > 0\.\) c = paper\(/); assert.equal(cityMaterial().fragmentShader.match(/= paper\(/g).length, 1);
+});
