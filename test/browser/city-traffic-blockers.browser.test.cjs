@@ -115,6 +115,7 @@ const TURNS = secs => {
     if (cars.some(o => o !== c && !o.hidden && carContact(c, o, c.ex, c.ey, Math.cos(carYaw(c)), Math.sin(carYaw(c))))) touched++;
     if (c.v < -0.01) backed = true;
     if (c.hx === -h[0] && c.hy === -h[1] && !c.uturn) turned = true;
+    const on = rel(c.x - bx) * h[0] + rel(c.y - by) * h[1]; if (on > 1 || on < -3 && turned) break; // (past it, or off back the way it came)
   }
   const away = -(rel(c.x - bx) * h[0] + rel(c.y - by) * h[1]);
   return { touched, backed, turned, away };
@@ -124,7 +125,7 @@ test('two abreast in the road, but a gap past the far one: it goes round the pai
   await withPage(async page => {
     await page.evaluate(`(${SETUP})({ blocker: 'car', ahead: 2.2 })`);
     await page.evaluate(`(${BLOCKED_ROAD})({ boxed: false, gap: true })`);
-    const r = await page.evaluate(`(${TURNS})(25)`);
+    const r = await page.evaluate(`(${TURNS})(40)`);
     assert.ok(!r.turned && r.away < -0.7, `got by: ${JSON.stringify(r)}`);
     assert.equal(r.touched, 0, 'without touching anything');
   });
@@ -137,9 +138,9 @@ test('backed up to turn round with somebody coming the other way: it stays put t
     const r = await page.evaluate(() => {
       const { c, bx, by } = __t, h = [c.hx, c.hy], at = () => rel(c.x - bx) * h[0] + rel(c.y - by) * h[1], o = addCar({ type: 'car', x: c.x, y: c.y, hx: -h[0], hy: -h[1], body: RED });
       let back = null, crept = 0, turned = false, waited = 0; cars.splice(cars.indexOf(o), 1);
-      for (let k = 0; k < 25 / 0.02 && !turned; k++) {
+      for (let k = 0; k < 40 / 0.02 && !turned; k++) { // (long: the lights ahead can hold up its giving up)
         const coming = (c.v < 0 || back !== null) && waited < 3; // (o: turns up as it backs, held a bit up the road, on its way, till 3 s after)
-        if (coming) { if (!cars.includes(o)) cars.push(o); o.x = o.ex = worldCoord(bx - h[1] * 0.8 + h[0] * 1.2); o.y = o.ey = worldCoord(by + h[0] * 0.8 + h[1] * 1.2); o.v = 0.5; } else if (cars.includes(o)) cars.splice(cars.indexOf(o), 1);
+        if (coming) { if (!cars.includes(o)) cars.push(o); o.x = o.ex = worldCoord(bx - h[1] * 0.8 + h[0] * 1.2); o.y = o.ey = worldCoord(by + h[0] * 0.8 + h[1] * 1.2); Object.assign(o, { v: 0.5, hx: -h[0], hy: -h[1], off: 0, psi: 0, steer: 0, stuckT: 0, backing: 0, uturn: null, turnWait: 0, turned: null }); } else if (cars.includes(o)) cars.splice(cars.indexOf(o), 1);
         const was = at(), v = c.v; stepTraffic(0.02, T += 0.02); me.x = me.ex = bx; me.y = me.ey = by; me.v = 0; px = bx; py = by;
         if (back !== null && !c.uturn) { waited += 0.02; if (c.hx === h[0] && c.hy === h[1]) crept = Math.max(crept, at() - back); } else if (back === null && v < 0 && c.v >= 0) back = at();
         if (c.hx === -h[0] && c.hy === -h[1] && !c.uturn) turned = true;
@@ -154,7 +155,7 @@ test('nowhere to get by: it waits a few seconds, then turns round and goes back 
   await withPage(async page => {
     await page.evaluate(`(${SETUP})({ blocker: 'car', ahead: 2.2 })`);
     await page.evaluate(`(${BLOCKED_ROAD})({ boxed: false })`);
-    const r = await page.evaluate(`(${TURNS})(25)`);
+    const r = await page.evaluate(`(${TURNS})(40)`);
     assert.ok(r.backed, `backed up for room first: ${JSON.stringify(r)}`);
     assert.ok(r.turned, `turned round: ${JSON.stringify(r)}`);
     assert.ok(r.away > 1.5, `and drove off back the way it came: ${r.away}`);

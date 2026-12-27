@@ -108,11 +108,19 @@ function lightTooLate(c, s, room) {
   c.commit = null; if (s !== 'Y' || c.v * c.v / (2 * Math.max(room, .01)) < driverOf(c).amber) return false;
   c.commit = c.B; return true;
 }
+// who we're holding back for, so they know (c.giveWay: they don't wait for us in turn, traffic.js `stuck`)
+function waitFor(c, test, from = cars) { const all = from.filter(test); if (all.length) c.giveWay = [...c.giveWay || [], ...all]; return !!all.length; }
+// how far till we'd touch it, going straight on, where it's sat now
+function bodyRoom(c, o, pad = .02) {
+  const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy, [hl, hw] = carFootprint(c), [ol, ow] = carFootprint(o), [bx, by] = bodyWay(o);
+  const cos = Math.abs(bx * c.hx + by * c.hy), sin = Math.abs(bx * c.hy - by * c.hx);
+  return al > 0 && Math.abs(rx * c.hy - ry * c.hx) < hw + ol * sin + ow * cos + pad ? al - hl - ol * cos - ow * sin : Infinity;
+}
 // turning across the traffic: is somebody coming the other way going to be there before we're through? It takes as long as
 // it takes (the wide bend, at a turning pace), and a bit over: more for a careful driver
 function oncomingSoon(c) {
   const mine = (c.left + 1.15) / Math.max(.68, c.v * .8), over = (driverOf(c).turnGap - 1.5) * .5;
-  return cars.some(o => {
+  return waitFor(c, o => {
     if (o.hx !== -c.hx || o.hy !== -c.hy || o.parked) return false;
     const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy; if (al < 0 || al > 8 || Math.abs(rx * c.hy - ry * c.hx) > 1.2) return false;
     if (o.nh && turnSide(o.hx, o.hy, o.nh[0], o.nh[1]) > 0 && o.crossing) return false; // (turning across as well: crossingFirst)
@@ -153,22 +161,73 @@ const doubleParked = o => o.state === 'scene' && o.off < .15 && Math.abs(o.v || 
 // turning across the traffic at a junction, two coming opposite ways would cut through each other: whoever sets off first
 // goes, and the other waits till they're through. (wait: how far short of the crossing it waits; go: past here it's off)
 const CROSSING = { wait: 1.18, go: 1.12 };
+const crossLong = c => Math.max(0, carFootprint(c)[0] - .24); // (a longer one waits that much further back)
 const crossingAt = (c, o, bx, by) => o !== c && o.crossing && o.crossing[0] === -c.hx && o.crossing[1] === -c.hy && Math.abs(rel(o.crossing[2] - bx)) < .1 && Math.abs(rel(o.crossing[3] - by)) < .1
   && Math.hypot(rel(o.x - bx - 1), rel(o.y - by - 1)) < 1.9 && !o.parked && !o.loose && !(o.turned === null && o.hx !== o.crossing[0]);
 function crossingFirst(c) {
   const bx = c.hx ? c.B : c.x - mod(c.x, 8), by = c.hx ? c.y - mod(c.y, 8) : c.B;
-  return cars.some(o => crossingAt(c, o, bx, by));
+  return waitFor(c, o => crossingAt(c, o, bx, by), nearby(carGrid, bx + 1, by + 1, farCars));
 }
 // not in the junction yet, and somebody coming the other way is partway round across it: let them finish
 function crossedBy(c) {
   const bx = c.hx ? c.B : c.x - mod(c.x, 8), by = c.hx ? c.y - mod(c.y, 8) : c.B;
-  return cars.some(o => crossingAt(c, o, bx, by) && (o.left < CROSSING.go || o.hx !== o.crossing[0]));
+  return waitFor(c, o => crossingAt(c, o, bx, by) && (o.left < CROSSING.go + crossLong(o) || o.hx !== o.crossing[0]), nearby(carGrid, bx + 1, by + 1, farCars));
 }
-// sat in by the kerb and wanting back out: not in front of somebody going by, or about to
+// sat in by the kerb and wanting back out: not in front of somebody going by, or about to, nor into the side of one that's stopped there
 function passingUs(c) {
   return cars.some(o => {
-    if (o === c || o.parked || o.hx !== c.hx || o.hy !== c.hy || !(speedOf(o) > .1) || o.off > .15) return false;
+    if (o === c || o.parked || o.hx !== c.hx || o.hy !== c.hy || o.off > .15) return false; const v = speedOf(o);
     const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy;
-    return al < .6 && al > -(.7 + o.v * 1.3) && Math.abs(rx * c.hy - ry * c.hx) < .3;
+    return al < .6 && al > -(v > .1 ? .7 + v * 1.3 : carFootprint(c)[0] + carFootprint(o)[0] - .02) && Math.abs(rx * c.hy - ry * c.hx) < .3;
   });
+}
+// one of the two is out on the other's side of the road, and they're stopped nose to nose
+function faceOff(c, o) {
+  if (o.hx !== -c.hx || o.hy !== -c.hy || o.parked || o.loose || o.hidden || c.off > -.3 && o.off > -.3) return false;
+  const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy;
+  return al > 0 && al < 1.3 && Math.abs(rx * c.hy - ry * c.hx) < .48;
+}
+// how long one's been stood face to face with somebody, and then who backs up: the one that's out, or if it hasn't
+// managed that (somebody's behind it), the other
+function faceStuck(c, dt) {
+  c.faceT = c.v < .05 && c.near.some(o => o !== c && faceOff(c, o) && speedOf(o) < .05) ? (c.faceT || 0) + dt : 0;
+  if (c.faceT < (c.off < -.3 ? BLOCKED.back : 4)) return false;
+  c.faceT = 0; c.backing = .7; c.backRoom = c.faceBack = true; return true;
+}
+// each stopped for the other: the one letting the other by, or out of its lane, backs up a touch and lets it through
+function noseStuck(c, dt) {
+  const o = c.v < .05 && c.near.find(o => o !== c && o.blk === c && speedOf(o) < .05 && !o.parked && !o.loose && (c.giveWay?.includes(o) || c.blk === o && c.off < -.3));
+  c.noseT = o ? (c.noseT || 0) + dt : 0; if (c.noseT < 4) return false;
+  c.noseT = 0; c.backing = c.off < -.3 ? .5 : .15; c.backRoom = c.faceBack = true; return true;
+}
+// one of them's out of its lane: any other car it could really hit, not just what's in its lane
+const outOfLane = (c, o) => !o.hidden && !(o.hx === c.hx && o.hy === c.hy) && (c.off < -.3 || o.off < -.3);
+// somebody coming the other way, out on our side getting by something: how far we can go and still leave them room to
+// get back in
+const OUT_ROOM = 1.25;
+function oncomingOut(c) {
+  if (c.off < -.3) return Infinity; let best = Infinity;
+  for (const o of nearby(carGrid, c.ex + c.hx * 2, c.ey + c.hy * 2, farCars)) {
+    if (o === c || o.off > -.3 || o.hx !== -c.hx || o.hy !== -c.hy || o.parked || o.loose || o.hidden || playerCar(o)) continue;
+    const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy;
+    if (al > 0 && al < 4 && al < best && Math.abs(rx * c.hy - ry * c.hx) < .5) best = al;
+  }
+  return best - OUT_ROOM;
+}
+// somebody stopped partway round a junction with their tail (or nose) still across our lane: how far off that is. (The
+// queues go by where cars are on their lanes: this is where the car itself is)
+function standingAcross(c) {
+  if (c.bending || c.turned) return Infinity; let best = Infinity;
+  for (const o of c.near) {
+    if (o === c || o.hidden || o.parked || o.loose || !o.bending || speedOf(o) > .3 || o.blk === c || o.hx === c.hx && o.hy === c.hy && !turning(o)) continue;
+    const room = bodyRoom(c, o); if (room > -.02 && room < best) best = room;
+  }
+  return best - .05;
+}
+// at the junction and still out on the wrong side of the road: straight on, in to its own side on the way over, if it can.
+// (Turning like that would take it up the wrong side of the next street)
+function straightOver(c, line) {
+  if (c.off > -.4 || line > .8 || line < 0 || !turning(c) || c.dest || c.gas || c.pursuit || code(c)) return;
+  const v = c.hx === 0, bx = Math.round((v ? c.x - mod(c.x, 8) : c.B) / 8), by = Math.round((v ? c.B : c.y - mod(c.y, 8)) / 8);
+  if (exitOK(bx, by, c.hx, c.hy)) { c.nh = [c.hx, c.hy]; planTurn(c); }
 }

@@ -51,11 +51,46 @@ test('the lights go green with somebody still turning across in front: it lets t
     do{cars.length=0;let l;do{l=randomLane();}while(l.hx!==1);c=addCar({...l,body:RED});plan(c);}while(!signalled(c.B,c.y-mod(c.y,8))||!exitOK(...node(c),0,-1)||!exitOK(...node(c),1,0));
     const B=c.B,row=c.y-mod(c.y,8),out=[];
     for(const [wait,far] of [[.1,1.2],[.3,1.19],[.6,1.2],[1.2,1.2]]){cars.length=0;while(!(light(B,row,false,T)==='R'&&light(B,row,false,T+wait)==='G'&&light(B,row,false,T+wait-.03)!=='G'))T+=.02;
-      c=addCar({x:worldCoord(B-.25),y:row+.6,hx:1,hy:0,body:RED});const o=addCar({kind:'fire',ev:true,state:'out',x:worldCoord(B+.6+far),y:row+1.4,hx:-1,hy:0,body:RED,cruise:2.1});
-      o.dest=[worldCoord(B+.6),worldCoord(row-20)];o.off=-.2;px=worldCoord(B-6);py=worldCoord(row+5);c.v=0;c.nh=[1,0];o.nh=[0,-1];o.B=B;o.left=far;o.v=.1;let touch=0,at=null;
+      c=addCar({x:worldCoord(B-.25),y:row+.6,hx:1,hy:0,body:RED});const o=addCar({kind:'fire',ev:true,state:'out',x:worldCoord(B+.6+far+crossLong({kind:'fire'})),y:row+1.4,hx:-1,hy:0,body:RED,cruise:2.1});
+      o.dest=[worldCoord(B+.6),worldCoord(row-20)];o.off=-.2;px=worldCoord(B-6);py=worldCoord(row+5);c.v=0;c.nh=[1,0];o.nh=[0,-1];o.B=B;o.left=far+crossLong(o);o.v=.1;let touch=0,at=null;
       for(let k=0;k<12*50;k++){stepTraffic(dt,T+=dt,true);const w=carYaw(c);if(carContact(c,o,c.ex,c.ey,Math.cos(w),Math.sin(w)))touch++;if(at===null&&rel(c.x-B)>2.2)at=k*dt;}
       out.push([touch,at!==null]);}return out;`);
   assert.deepEqual(r, r.map(() => [0, true]));
+});
+test('a bit to one side of the lane, coming up fast behind somebody slower: it stays behind, not up beside them', () => {
+  const { ev } = loadCity(3);
+  const r = json(ev, `${ROAD_} const out=[];for(const off of [-.14,-.25,.14]){cars.length=0;const slow=add(4,{v:.5,cruise:.5}),c=add(7,{v:1.8,cruise:1.8});c.off=off;const d=driverOf(c);c.driver={...d,lane:off};let least=9;
+    for(let k=0;k<12*30;k++){step();least=Math.min(least,rel(slow.ex-c.ex)*1);}out.push(least);}return out;`);
+  assert.ok(r.every(g => g > .5 && g < 1.2), JSON.stringify(r));
+});
+test('out on the wrong side of the road, face to face with somebody: one backs up and gets back in, touching nothing', () => {
+  const { ev } = loadCity(3);
+  const r = json(ev, `${ROAD_} const out=[];for(const gap of [.62,.8,1.1,2.4,3.6]){cars.length=0;const c=add(6,{v:0}),o=addCar({x:54+gap,y:73.4,hx:-1,hy:0,v:gap>2?1.1:0,cruise:1.2,type:'sedan'});c.off=-.8;let touch=0;
+    for(let k=0;k<18*30;k++){step();if(carContact(c,o))touch++;}out.push([touch,c.off>-.1,rel(c.x-54)>3,rel(o.x-54)<-3]);}return out;`);
+  assert.deepEqual(r, r.map(() => [0, true, true, true]));
+});
+test('pulled over at the kerb with somebody stopped right alongside: it stays there till they have gone', () => {
+  const { ev } = loadCity(3);
+  const r = json(ev, `${ROAD_} const c=add(6,{v:0}),o=add(6.1,{v:0,cruise:0});c.off=.32;let least=1;for(let k=0;k<5*30;k++){step();least=Math.min(least,c.off);}o.cruise=1.2;for(let k=0;k<9*30;k++)step();return {least,after:c.off};`);
+  assert.ok(r.least > .3 && Math.abs(r.after) < .1, JSON.stringify(r));
+});
+test('two in a junction, each stopped for the other: the one turning across second makes way, and both get through', () => {
+  const { ev } = loadCity(3);
+  // o has turned across and is stopped on its way out; c, waiting to turn across after it, has its nose `over` too far on
+  const r = json(ev, `mode='walk';const dt=1/50,out=[];const node=q=>[Math.round(q.B/8),Math.round((q.y-mod(q.y,8))/8)];let c;
+    do{cars.length=0;let l;do{l=randomLane();}while(l.hx!==1);c=addCar({...l,body:RED});plan(c);}while(!exitOK(...node(c),0,1)||!exitOK(...node(c),0,-1)||!exitOK(...node(c),1,0));
+    const B=c.B,row=c.y-mod(c.y,8);
+    for(const over of [0,.02,.05]){cars.length=0;evTimer=1e9;px=worldCoord(B-6);py=worldCoord(row+5);
+      c=addCar({x:worldCoord(B+.6-.0),y:row+.6,hx:1,hy:0,body:RED});c.B=B;c.nh=[0,1];planTurn(c);c.x=worldCoord(c.x+c.left-1.18+over);planTurn(c);c.ex=c.x;c.v=0;
+      const o=addCar({x:worldCoord(B+.6),y:row+.95,hx:0,hy:-1,body:RED});plan(o);o.nh=[0,-1];o.x=worldCoord(c.x+.355);o.ex=o.x;o.ey=o.y;o.v=0;o.crossing=[-1,0,B,row];o.turned={x:o.x,y:row+1.4,hx:-1,hy:0,nx:0,ny:-1,r:.98};
+      let touch=0,least=9;for(let k=0;k<25*50;k++){stepTraffic(dt,T+=dt,true);if(k<20*50&&near(c.ex,c.ey,o.ex,o.ey)<1&&(carContact(c,o)?.depth||0)>.03)touch++;}
+      out.push([touch,near(o.x,o.y,B+1,row+1)>2,near(c.x,c.y,B+1,row+1)>2]);}return out;`);
+  assert.deepEqual(r, r.map(() => [0, true, true]));
+});
+test('an ambulance setting off from the kerb with somebody stopped behind it, letting it out: off it goes', () => {
+  const { ev } = loadCity(3);
+  const r = json(ev, `${ROAD_} const c=add(6,{kind:'amb',ev:true,state:'back',v:0}),o=add(6.545,{v:0});c.off=.3;for(let k=0;k<12*30;k++)step();return {gone:rel(c.x-54),after:c.off,them:rel(o.x-54)};`);
+  assert.ok(r.gone > 3 && r.them > 2, JSON.stringify(r));
 });
 test('somebody walking off the kerb toward its lane: it slows down; walking away, it doesn\'t', () => {
   const { ev } = loadCity(3);
