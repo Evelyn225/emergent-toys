@@ -134,7 +134,7 @@ export class Terrain {
     for (const c of this.chunks.values()) for (const o of c.things) {
       const d = o.t - tt, far = d > 105 || d < -30;
       if (o.kind === 'pine') put(far ? this.sets.pineFar : this.sets[o.ry > 3 ? 'pine0' : 'pine1'], o); else if (o.kind === 'rock') { if (d < 420 || o.s > 1.3) put(this.sets[o.ry > 3 ? 'rock0' : 'rock1'], o); } else if (o.kind === 'crag') put(this.sets[(d > 170 || d < -60 ? 'cragFar' : 'crag') + (o.ry * 50 & 0xffff) % 3], o); else if (o.kind === 'twig') { if (d < 110) put(this.sets.twig, o); } else if (d < 700) { put(this.sets[o.kind], o); if (o.kind === 'post') put(this.boards[o.line], o); }
-      if (o.rad && d > -20 && d < 90) this.hit.push(o);
+      if (o.kind === 'post') { if (d > -20 && d < 90) { this.arches.push(o); for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * o.s * .8 * x, t: o.t + Math.sin(o.ry) * o.s * .8 * x, y: o.y, s: o.s, ry: o.ry, rad: .1, kind: 'stake' }); this.hit.push({ x: o.x, t: o.t, y: o.y + 1.56 * o.s, s: o.s, ry: o.ry, rad: 1, kind: 'plank' }); } } else if (o.rad && d > -20 && d < 90) this.hit.push(o);
       if ((o.kind === 'gate' || o.kind === 'torii') && d > -20 && d < 90) this.arches.push(o);
       if (o.kind === 'gate' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 7.5 * x, t: o.t + Math.sin(o.ry) * 7.5 * x, y: o.y, s: 1, ry: o.ry, rad: 1.5, kind: 'gate' });
       if (o.kind === 'torii' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 4.5 * x, t: o.t + Math.sin(o.ry) * 4.5 * x, y: o.y, s: 1, rad: .3, kind: 'torii' });

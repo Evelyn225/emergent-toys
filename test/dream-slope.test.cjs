@@ -92,6 +92,14 @@ test('rails let go: jump off, lean off, and only catch you when you are over the
   S = on(); for (let i = 0; i < 40; i++) S.step(1 / 90, { ...idle, r: 1 }); assert.ok(!S.grind, 'leaning takes you off'); S = on(); for (let i = 0; i < 40; i++) S.step(1 / 90, { ...idle }); assert.ok(S.grind, 'and left alone you stay on');
 });
 
+test('the signs on two posts can be ridden under, with a duck, but not through a post', async () => {
+  const { Ride, touching } = await load('ride.js'), { centre, height, heading } = await load('path.js'), t = 700, s = 1.25, ry = -heading(t), x = centre(t), y = height(x, t), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  const post = { kind: 'post', x, y, t, s, ry }, hits = [...[-1, 1].map(q => ({ kind: 'stake', x: x + Math.cos(ry) * s * .8 * q, t: t + Math.sin(ry) * s * .8 * q, y, s, ry, rad: .1 })), { kind: 'plank', x, t, y: y + 1.56 * s, s, ry, rad: 1 }];
+  const run = side => { const S = new Ride(t - 14), seen = []; S.on = k => seen.push(k); S.x = x + side; S.dir = S.th = heading(t); S.v = 16; S.y = height(S.x, S.t); let duck = 0; for (let i = 0; i < 130; i++) { S.dir = S.th = heading(t); S.x = x + side + (S.t - t) * Math.tan(heading(t)); S.step(1 / 90, { ...idle }, { hits, arches: [post] }); duck = Math.max(duck, S.duck); } return { seen, duck, score: S.score }; };
+  const mid = run(0); assert.ok(mid.seen.includes('under') && !mid.seen.includes('bump'), mid.seen.join()); assert.ok(mid.duck > .8, `ducks ${mid.duck.toFixed(2)}`); assert.ok(Number.isInteger(mid.score) && mid.score > 0);
+  assert.ok(hits.slice(0, 2).every(h => touching(h, h.x, h.t, h.y))); assert.ok(touching(hits[2], x, t, y + .9), 'too high and you hit the board'); assert.equal(touching(hits[2], x, t, y), null);
+});
+
 test('each seed is its own mountain, and the same one every time', async () => {
   const path = await load('path.js'), look = n => { path.reseed(n); const a = []; for (let t = 100; t < 2000; t += 50) a.push(path.height(path.centre(t) + 30, t).toFixed(3)); path.reseed(0); return a.join(); };
   assert.equal(look(4), look(4)); assert.notEqual(look(4), look(5));
