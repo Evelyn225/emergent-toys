@@ -113,10 +113,11 @@ function lightTooLate(c, s, room) {
 function oncomingSoon(c) {
   const mine = (c.left + 1.15) / Math.max(.68, c.v * .8), over = (driverOf(c).turnGap - 1.5) * .5;
   return cars.some(o => {
-    if (!(speedOf(o) > .1) || o.hx !== -c.hx || o.hy !== -c.hy || o.parked) return false;
+    if (o.hx !== -c.hx || o.hy !== -c.hy || o.parked) return false;
     const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy; if (al < 0 || al > 8 || Math.abs(rx * c.hy - ry * c.hx) > 1.2) return false;
     if (o.nh && turnSide(o.hx, o.hy, o.nh[0], o.nh[1]) > 0 && o.crossing) return false; // (turning across as well: crossingFirst)
-    const to = al - c.left; return to > -.7 && to < Math.max(1.1, .4 + o.v * (mine + over));
+    const to = al - c.left; if (!(speedOf(o) > .1)) return to > -.7 && to < .65 && !(o.nh && turnSide(o.hx, o.hy, o.nh[0], o.nh[1]) > 0); // (stopped at the line, no; stopped out in the middle, in the way: yes)
+    return to > -.7 && to < Math.max(1.1, .4 + o.v * (mine + over));
   });
 }
 // the street it was going to take is full, and has been for a while: another way, if there's one that isn't

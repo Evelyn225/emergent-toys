@@ -6659,13 +6659,13 @@ function boxesHit(ax, ay, ac, as, al, aw, bx, by, bc, bs, bl, bw) {
 // them. (each: al, side, how far on it is and how far across; c, s, the way it points; fp, its size)
 function steerClear(c, target, things, v = clamp(c.v, .25, .9), room = .03 + .03 * v) {
   if (!things.length) return Infinity;
-  const [hl, hw] = carFootprint(c), far = Math.max(...things.map(o => o.al + o.fp[0] + o.fp[1])) + hl, ds = .04;
+  const [hl, hw] = carFootprint(c), far = Math.max(...things.map(o => o.al + o.fp[0] + o.fp[1])) + hl, ds = .02;
   const hits = (x, y, psi, by) => things.some(o => boxesHit(x, y, Math.cos(psi), Math.sin(psi), hl + by, hw + by, o.al, o.side, o.c, o.s, o.fp[0], o.fp[1]));
-  let x = 0, off = c.off, psi = c.psi || 0, k = c.steer || 0;
+  let x = 0, off = c.off, psi = c.psi || 0, k = c.steer || 0, go = Math.min(v, Math.max(.06, c.v)); // (go: how fast it's going by then, pulling away)
   if (hits(x, off, psi, room)) room = hits(x, off, psi, 0) ? -.03 : 0; // (up against it already)
   for (let s = 0; x < far && s < 6; s += ds) {
-    k += clamp(steerWant(off, psi, target, v) - k, -STEER.wind * ds / v, STEER.wind * ds / v);
-    psi += k * ds; x += Math.cos(psi) * ds; off += Math.sin(psi) * ds;
+    const turn = STEER.wind * ds / go; k += clamp(steerWant(off, psi, target, go) - k, -turn, turn);
+    psi += k * ds / 2; x += Math.cos(psi) * ds; off += Math.sin(psi) * ds; psi += k * ds / 2; go = Math.min(v, Math.sqrt(go * go + .8 * ds));
     if (hits(x, off, psi, room)) return s;
   }
   return Infinity;
@@ -6679,7 +6679,7 @@ function steerRound(c, target, things) {
   const most = target > -BLOCKED.centre && target < 0 ? -BLOCKED.centre + .01 : target < 0 ? -.95 : BLOCKED.kerb; let best = { target, free: -1, pace: v };
   for (const k of [1, 1.25, 1.5]) {
     const to = target < 0 ? Math.max(most, target * k) : Math.min(most, target * k), free = steerClear(c, to, things, v);
-    if (free === Infinity) return { target: to, free, pace: [1.3, 1.1, .95, .7, .5].find(q => q > v + .05 && steerClear(c, to, things, q) === Infinity) || Math.max(.3, v) };
+    if (free === Infinity) return { target: to, free, pace: [1.3, 1.1, .95, .7, .5].find(q => q > v + .05 && steerClear(c, to, things, q) === Infinity) || v }; // (no faster than it's been checked at: quicker, it swings wider)
     if (free > best.free) best = { target: to, free, pace: v };
   }
   return best;
@@ -6799,10 +6799,11 @@ function lightTooLate(c, s, room) {
 function oncomingSoon(c) {
   const mine = (c.left + 1.15) / Math.max(.68, c.v * .8), over = (driverOf(c).turnGap - 1.5) * .5;
   return cars.some(o => {
-    if (!(speedOf(o) > .1) || o.hx !== -c.hx || o.hy !== -c.hy || o.parked) return false;
+    if (o.hx !== -c.hx || o.hy !== -c.hy || o.parked) return false;
     const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy; if (al < 0 || al > 8 || Math.abs(rx * c.hy - ry * c.hx) > 1.2) return false;
     if (o.nh && turnSide(o.hx, o.hy, o.nh[0], o.nh[1]) > 0 && o.crossing) return false; // (turning across as well: crossingFirst)
-    const to = al - c.left; return to > -.7 && to < Math.max(1.1, .4 + o.v * (mine + over));
+    const to = al - c.left; if (!(speedOf(o) > .1)) return to > -.7 && to < .65 && !(o.nh && turnSide(o.hx, o.hy, o.nh[0], o.nh[1]) > 0); // (stopped at the line, no; stopped out in the middle, in the way: yes)
+    return to > -.7 && to < Math.max(1.1, .4 + o.v * (mine + over));
   });
 }
 // the street it was going to take is full, and has been for a while: another way, if there's one that isn't
@@ -7584,8 +7585,8 @@ function yieldsToYou(c) {
 }
 // turning round when there's no way by (a lane blocked right across): how long it waits first (s), the circle it
 // turns on (cells), how fast it goes round and backs up, the clear road it wants ahead to swing round in, and how far
-// it will back up at most
-const UTURN = { wait: 4, r: 0.4, speed: 0.35, back: 0.3, room: 0.75, backMax: 1 };
+// it will back up at most; hold: backed up, how long it waits for a gap to turn in before it gives that up
+const UTURN = { wait: 4, r: 0.4, speed: 0.35, back: 0.3, room: 0.75, backMax: 1, hold: 9 };
 // the half circle from its lane over into the oncoming one, now heading back: where it is at angle th, and which way
 // it points
 function uturnPose(u, th) {
@@ -7626,7 +7627,7 @@ function stepBacking(c, dt) {
   if (behind || ROAD[idx(Math.floor(rx), Math.floor(ry))] === 3) { c.backing = 0; c.v = 0; return; }
   c.off -= Math.sin(c.psi || 0) * d; c.psi = (c.psi || 0) * Math.exp(-2 * d); c.steer = 0;
   c.x = nx; c.y = ny; c.left += d; c.backing -= d; c.v = c.backing > 0 ? -UTURN.back : 0; laneSpot(c);
-  if (c.backing <= 0 && !c.backRoom) c.stuckT = UTURN.wait; // (backed up: turn round now, if it can)
+  if (c.backing <= 0 && !c.backRoom) c.turnWait = T + UTURN.hold; // (backed up: it turns round now, or as soon as there's a gap)
 }
 // getting round things in the lane: how long one's sat still before it counts (s), how near a junction it must be
 // before it's a queue instead (cells past it), how far out a car is before it's over the middle of the road, and the
@@ -7757,7 +7758,7 @@ function stepTraffic(dt, t, everywhere = false) {
       if (oncomingSoon(c) || crossingFirst(c)) { room_ = Math.min(room_, holdTurn()); c.crossing = null; }
       else if (c.left < CROSSING.wait + 0.15) c.crossing = [c.hx, c.hy, nx, ny];
     }
-    if (!c.pursuit && !code(c) && line > 0.3 && line < 2.5 && line < c.left && c.v * c.v < 2 * 2.6 * (line - 0.1) && crossedBy(c)) room_ = Math.min(room_, line - 0.25);
+    if (!c.pursuit && !code(c) && line > 0 && line < 2.5 && line < c.left && c.v * c.v < 2 * 2.6 * (line + 0.1) && crossedBy(c)) room_ = Math.min(room_, line - 0.25); // (stopped at the lights it's 0.25 short: a green isn't a go till they're through)
     // a siren coming up behind in our lane: pull over to the right and stop until it's gone by
     const behind = e => { // e is in our lane, up to 5 cells back
       const rx = rel(c.x - e.x), ry = rel(c.y - e.y), al = rx * c.hx + ry * c.hy;
@@ -7839,6 +7840,11 @@ function stepTraffic(dt, t, everywhere = false) {
     // round. Can't do either: it waits
     const atLight = line < 1.5 && light(nx, ny, vert, t) !== 'G';
     c.stuckT = c.v >= 0.05 ? 0 : gapAhead < Infinity ? (c.stuckT || 0) + (atLight ? 0 : passOff && !c.noWay ? dt * 0.3 : dt) : queued ? c.stuckT || 0 : 0; // (a red light only holds the count: started again each time, a short green would never be long enough)
+    if (c.turnWait > T) {
+      if (gapAhead === Infinity || rounding) c.turnWait = 0; // (never mind: it can get by)
+      else if (uturnClear(c, line)) { c.turnWait = c.stuckT = 0; c.uturn = uturnFrom(c); continue; }
+      else { c.v = 0; c.brake = true; c.sigSide = 1; c.sigUntil = T + 0.4; laneSpot(c); continue; }
+    }
     if (c.stuckT > UTURN.wait) {
       c.stuckT = 0;
       if (gapAhead >= UTURN.room) { if (uturnClear(c, line)) { c.uturn = uturnFrom(c); continue; } }

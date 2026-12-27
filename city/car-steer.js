@@ -58,13 +58,13 @@ function boxesHit(ax, ay, ac, as, al, aw, bx, by, bc, bs, bl, bw) {
 // them. (each: al, side, how far on it is and how far across; c, s, the way it points; fp, its size)
 function steerClear(c, target, things, v = clamp(c.v, .25, .9), room = .03 + .03 * v) {
   if (!things.length) return Infinity;
-  const [hl, hw] = carFootprint(c), far = Math.max(...things.map(o => o.al + o.fp[0] + o.fp[1])) + hl, ds = .04;
+  const [hl, hw] = carFootprint(c), far = Math.max(...things.map(o => o.al + o.fp[0] + o.fp[1])) + hl, ds = .02;
   const hits = (x, y, psi, by) => things.some(o => boxesHit(x, y, Math.cos(psi), Math.sin(psi), hl + by, hw + by, o.al, o.side, o.c, o.s, o.fp[0], o.fp[1]));
-  let x = 0, off = c.off, psi = c.psi || 0, k = c.steer || 0;
+  let x = 0, off = c.off, psi = c.psi || 0, k = c.steer || 0, go = Math.min(v, Math.max(.06, c.v)); // (go: how fast it's going by then, pulling away)
   if (hits(x, off, psi, room)) room = hits(x, off, psi, 0) ? -.03 : 0; // (up against it already)
   for (let s = 0; x < far && s < 6; s += ds) {
-    k += clamp(steerWant(off, psi, target, v) - k, -STEER.wind * ds / v, STEER.wind * ds / v);
-    psi += k * ds; x += Math.cos(psi) * ds; off += Math.sin(psi) * ds;
+    const turn = STEER.wind * ds / go; k += clamp(steerWant(off, psi, target, go) - k, -turn, turn);
+    psi += k * ds / 2; x += Math.cos(psi) * ds; off += Math.sin(psi) * ds; psi += k * ds / 2; go = Math.min(v, Math.sqrt(go * go + .8 * ds));
     if (hits(x, off, psi, room)) return s;
   }
   return Infinity;
@@ -78,7 +78,7 @@ function steerRound(c, target, things) {
   const most = target > -BLOCKED.centre && target < 0 ? -BLOCKED.centre + .01 : target < 0 ? -.95 : BLOCKED.kerb; let best = { target, free: -1, pace: v };
   for (const k of [1, 1.25, 1.5]) {
     const to = target < 0 ? Math.max(most, target * k) : Math.min(most, target * k), free = steerClear(c, to, things, v);
-    if (free === Infinity) return { target: to, free, pace: [1.3, 1.1, .95, .7, .5].find(q => q > v + .05 && steerClear(c, to, things, q) === Infinity) || Math.max(.3, v) };
+    if (free === Infinity) return { target: to, free, pace: [1.3, 1.1, .95, .7, .5].find(q => q > v + .05 && steerClear(c, to, things, q) === Infinity) || v }; // (no faster than it's been checked at: quicker, it swings wider)
     if (free > best.free) best = { target: to, free, pace: v };
   }
   return best;

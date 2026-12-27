@@ -100,6 +100,7 @@ test('a pickup queuing behind a van leaves room for the length of them both', as
 // lane behind it too, so there's no room to turn round either
 const BLOCKED_ROAD = ({ boxed, gap }) => {
   const { c, bx, by } = __t, sx = -c.hy * 0.8, sy = c.hx * 0.8; // (over in the oncoming lane)
+  const keep = cars.filter(o => o === c || o === me || o.parked); cars.length = 0; cars.push(...keep); // (nobody else about to happen by)
   const park = (x, y) => { const w = addCar({ type: 'car', x: worldCoord(x), y: worldCoord(y), hx: -c.hx, hy: -c.hy, body: RED }); w.parked = true; w.ex = w.x; w.ey = w.y; return w; };
   park(bx + sx * 0.45, by + sy * 0.45); // (across the middle of the road, right by yours: no gap between)
   if (!gap) park(bx + sx, by + sy); // (and one past that: no gap on the far side either)
@@ -126,6 +127,26 @@ test('two abreast in the road, but a gap past the far one: it goes round the pai
     const r = await page.evaluate(`(${TURNS})(25)`);
     assert.ok(!r.turned && r.away < -0.7, `got by: ${JSON.stringify(r)}`);
     assert.equal(r.touched, 0, 'without touching anything');
+  });
+});
+
+test('backed up to turn round with somebody coming the other way: it stays put till they have gone, then turns', async () => {
+  await withPage(async page => {
+    await page.evaluate(`(${SETUP})({ blocker: 'car', ahead: 2.2 })`);
+    await page.evaluate(`(${BLOCKED_ROAD})({ boxed: false })`);
+    const r = await page.evaluate(() => {
+      const { c, bx, by } = __t, h = [c.hx, c.hy], at = () => rel(c.x - bx) * h[0] + rel(c.y - by) * h[1], o = addCar({ type: 'car', x: c.x, y: c.y, hx: -h[0], hy: -h[1], body: RED });
+      let back = null, crept = 0, turned = false, waited = 0; cars.splice(cars.indexOf(o), 1);
+      for (let k = 0; k < 25 / 0.02 && !turned; k++) {
+        const coming = (c.v < 0 || back !== null) && waited < 3; // (o: turns up as it backs, held a bit up the road, on its way, till 3 s after)
+        if (coming) { if (!cars.includes(o)) cars.push(o); o.x = o.ex = worldCoord(bx - h[1] * 0.8 + h[0] * 1.2); o.y = o.ey = worldCoord(by + h[0] * 0.8 + h[1] * 1.2); o.v = 0.5; } else if (cars.includes(o)) cars.splice(cars.indexOf(o), 1);
+        const was = at(), v = c.v; stepTraffic(0.02, T += 0.02); me.x = me.ex = bx; me.y = me.ey = by; me.v = 0; px = bx; py = by;
+        if (back !== null && !c.uturn) { waited += 0.02; if (c.hx === h[0] && c.hy === h[1]) crept = Math.max(crept, at() - back); } else if (back === null && v < 0 && c.v >= 0) back = at();
+        if (c.hx === -h[0] && c.hy === -h[1] && !c.uturn) turned = true;
+      }
+      return { back, crept, turned, waited };
+    });
+    assert.ok(r.back !== null && r.turned && r.crept < 0.02 && r.waited >= 2.9 && r.waited < 5, JSON.stringify(r));
   });
 });
 

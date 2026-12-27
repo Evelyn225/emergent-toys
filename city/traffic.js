@@ -725,8 +725,8 @@ function yieldsToYou(c) {
 }
 // turning round when there's no way by (a lane blocked right across): how long it waits first (s), the circle it
 // turns on (cells), how fast it goes round and backs up, the clear road it wants ahead to swing round in, and how far
-// it will back up at most
-const UTURN = { wait: 4, r: 0.4, speed: 0.35, back: 0.3, room: 0.75, backMax: 1 };
+// it will back up at most; hold: backed up, how long it waits for a gap to turn in before it gives that up
+const UTURN = { wait: 4, r: 0.4, speed: 0.35, back: 0.3, room: 0.75, backMax: 1, hold: 9 };
 // the half circle from its lane over into the oncoming one, now heading back: where it is at angle th, and which way
 // it points
 function uturnPose(u, th) {
@@ -767,7 +767,7 @@ function stepBacking(c, dt) {
   if (behind || ROAD[idx(Math.floor(rx), Math.floor(ry))] === 3) { c.backing = 0; c.v = 0; return; }
   c.off -= Math.sin(c.psi || 0) * d; c.psi = (c.psi || 0) * Math.exp(-2 * d); c.steer = 0;
   c.x = nx; c.y = ny; c.left += d; c.backing -= d; c.v = c.backing > 0 ? -UTURN.back : 0; laneSpot(c);
-  if (c.backing <= 0 && !c.backRoom) c.stuckT = UTURN.wait; // (backed up: turn round now, if it can)
+  if (c.backing <= 0 && !c.backRoom) c.turnWait = T + UTURN.hold; // (backed up: it turns round now, or as soon as there's a gap)
 }
 // getting round things in the lane: how long one's sat still before it counts (s), how near a junction it must be
 // before it's a queue instead (cells past it), how far out a car is before it's over the middle of the road, and the
@@ -898,7 +898,7 @@ function stepTraffic(dt, t, everywhere = false) {
       if (oncomingSoon(c) || crossingFirst(c)) { room_ = Math.min(room_, holdTurn()); c.crossing = null; }
       else if (c.left < CROSSING.wait + 0.15) c.crossing = [c.hx, c.hy, nx, ny];
     }
-    if (!c.pursuit && !code(c) && line > 0.3 && line < 2.5 && line < c.left && c.v * c.v < 2 * 2.6 * (line - 0.1) && crossedBy(c)) room_ = Math.min(room_, line - 0.25);
+    if (!c.pursuit && !code(c) && line > 0 && line < 2.5 && line < c.left && c.v * c.v < 2 * 2.6 * (line + 0.1) && crossedBy(c)) room_ = Math.min(room_, line - 0.25); // (stopped at the lights it's 0.25 short: a green isn't a go till they're through)
     // a siren coming up behind in our lane: pull over to the right and stop until it's gone by
     const behind = e => { // e is in our lane, up to 5 cells back
       const rx = rel(c.x - e.x), ry = rel(c.y - e.y), al = rx * c.hx + ry * c.hy;
@@ -980,6 +980,11 @@ function stepTraffic(dt, t, everywhere = false) {
     // round. Can't do either: it waits
     const atLight = line < 1.5 && light(nx, ny, vert, t) !== 'G';
     c.stuckT = c.v >= 0.05 ? 0 : gapAhead < Infinity ? (c.stuckT || 0) + (atLight ? 0 : passOff && !c.noWay ? dt * 0.3 : dt) : queued ? c.stuckT || 0 : 0; // (a red light only holds the count: started again each time, a short green would never be long enough)
+    if (c.turnWait > T) {
+      if (gapAhead === Infinity || rounding) c.turnWait = 0; // (never mind: it can get by)
+      else if (uturnClear(c, line)) { c.turnWait = c.stuckT = 0; c.uturn = uturnFrom(c); continue; }
+      else { c.v = 0; c.brake = true; c.sigSide = 1; c.sigUntil = T + 0.4; laneSpot(c); continue; }
+    }
     if (c.stuckT > UTURN.wait) {
       c.stuckT = 0;
       if (gapAhead >= UTURN.room) { if (uturnClear(c, line)) { c.uturn = uturnFrom(c); continue; } }

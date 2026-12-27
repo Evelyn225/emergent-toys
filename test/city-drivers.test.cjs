@@ -44,6 +44,19 @@ test('turning left it waits for one coming that would be there first, and goes w
   const r = json(ev, `${ROAD_} const c=add(4,{v:.2});c.left=1;c.nh=[0,-1];const o=addCar({x:0,y:73.4-1.6,hx:-1,hy:0,v:1.3,cruise:1.3});const at=(d,v=1.3)=>{o.x=o.ex=c.x+1+d;o.ey=o.y;o.v=v;return oncomingSoon(c);};return {near:at(1.2),far:at(5.4),gone:at(-1.5),slowFar:at(3,.4),stopped:at(1.2,0)};`);
   assert.deepEqual(r, { near: true, far: false, gone: false, slowFar: false, stopped: false });
 });
+test('the lights go green with somebody still turning across in front: it lets them finish, then goes', () => {
+  const { ev } = loadCity(3);
+  // c stopped at a red light; o coming the other way, a siren on, `far` short of where it turns across c's path, when it goes green in `wait` seconds
+  const r = json(ev, `mode='walk';const dt=1/50;cars.length=0;let c;const node=q=>[Math.round(q.B/8),Math.round((q.y-mod(q.y,8))/8)];
+    do{cars.length=0;let l;do{l=randomLane();}while(l.hx!==1);c=addCar({...l,body:RED});plan(c);}while(!signalled(c.B,c.y-mod(c.y,8))||!exitOK(...node(c),0,-1)||!exitOK(...node(c),1,0));
+    const B=c.B,row=c.y-mod(c.y,8),out=[];
+    for(const [wait,far] of [[.1,1.2],[.3,1.19],[.6,1.2],[1.2,1.2]]){cars.length=0;while(!(light(B,row,false,T)==='R'&&light(B,row,false,T+wait)==='G'&&light(B,row,false,T+wait-.03)!=='G'))T+=.02;
+      c=addCar({x:worldCoord(B-.25),y:row+.6,hx:1,hy:0,body:RED});const o=addCar({kind:'fire',ev:true,state:'out',x:worldCoord(B+.6+far),y:row+1.4,hx:-1,hy:0,body:RED,cruise:2.1});
+      o.dest=[worldCoord(B+.6),worldCoord(row-20)];o.off=-.2;px=worldCoord(B-6);py=worldCoord(row+5);c.v=0;c.nh=[1,0];o.nh=[0,-1];o.B=B;o.left=far;o.v=.1;let touch=0,at=null;
+      for(let k=0;k<12*50;k++){stepTraffic(dt,T+=dt,true);const w=carYaw(c);if(carContact(c,o,c.ex,c.ey,Math.cos(w),Math.sin(w)))touch++;if(at===null&&rel(c.x-B)>2.2)at=k*dt;}
+      out.push([touch,at!==null]);}return out;`);
+  assert.deepEqual(r, r.map(() => [0, true]));
+});
 test('somebody walking off the kerb toward its lane: it slows down; walking away, it doesn\'t', () => {
   const { ev } = loadCity(3);
   const r = json(ev, `${ROAD_} const c=add(4);const slow=to=>{drivePedalsReset();driveForPeople(c,{x:c.ex+1,y:c.ey+.3,last:[0,to]});return pedals.want;};return {toward:slow(-1),away:slow(1)};`);
