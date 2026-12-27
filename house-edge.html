@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <meta name="theme-color" content="#0b1512">
+    <title>House Edge</title>
+    <style>
+        @font-face { font-family: House; src: url(InstrumentSerif.woff2) format('woff2'); }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1512; color: #fff3d6; overscroll-behavior: none; }
+        body { font: 20px/1.25 House, Georgia, serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+        #stage, #stage canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+        #stage { cursor: grab; } #stage:active { cursor: grabbing; }
+        #over-canvas { pointer-events: none; }
+        header { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; gap: 16px; align-items: center; pointer-events: none; font-size: 24px; text-shadow: 0 2px 0 #000a; }
+        header b { font-weight: 400; color: #ffce54; } #hearts { color: #ff5d5d; letter-spacing: 2px; } #hearts i { font-style: normal; opacity: 0.25; }
+        header { white-space: nowrap; } header button { margin-left: auto; padding: 0; pointer-events: auto; font-family: sans-serif; } header button[aria-pressed=true] { opacity: 0.45; text-decoration: line-through; }
+        button { font: inherit; color: inherit; background: #0009; border: 1px solid #fff3; border-radius: 8px; min-height: 44px; min-width: 44px; padding: 6px 18px; cursor: pointer; touch-action: manipulation; }
+        button:hover { background: #222c; } button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+        button.main { background: #ffce54; border-color: #ffce54; color: #1c1305; } button.main:hover { background: #ffe08a; } button:disabled { opacity: 0.4; cursor: default; }
+        #say { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 62px); text-align: center; padding: 0 24px; pointer-events: none; text-shadow: 0 2px 6px #000; text-wrap: balance; }
+        #say strong { display: block; font-weight: 400; font-size: 40px; line-height: 1.05; } #say em { font-style: normal; color: #ffce54; }
+        #do { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px); display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 0 14px; pointer-events: none; } #do button { pointer-events: auto; }
+        @media (max-height: 480px) { #say { top: 10px; padding: 0 200px; } #say strong { font-size: 28px; } #do { bottom: 8px; } }
+    </style>
+</head>
+<body>
+    <main id="stage" aria-label="House Edge. In a fight, keys 1, 2 and 3 throw a card at the closest enemy."><canvas id="gl"></canvas><canvas id="over-canvas"></canvas></main>
+    <header><span id="hearts" role="img"></span><span id="wave"></span><b id="chips"></b><button id="mute" aria-label="Mute" aria-pressed="false">♪</button></header>
+    <div id="say" role="status"></div>
+    <div id="do"></div>
+    <script src="house-edge.js"></script>
+    <script>
+        'use strict';
+        const H = HouseEdge, $ = id => document.getElementById(id), stage = $('stage'), canvas = $('gl'), over = $('over-canvas'), o2 = over.getContext('2d');
+        const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
+        const calm = matchMedia('(prefers-reduced-motion: reduce)'), rand = (a, b) => a + Math.random() * (b - a), clamp = (n, a, b) => Math.max(a, Math.min(b, n)), mix = (a, b, k) => a + (b - a) * k;
+        const COLOR = ['#e8574a', '#ff9a2e', '#5cc9f5', '#f7e04b', '#58cf7c', '#ff7fc4', '#9a6bff', '#9fb0bd'];
+        let W = 1, HH = 1, g = null, mode = 'pack', slow = 0, shake = 0, combo = 0, comboAt = -9, now = 0, thrown = 0;
+
+        // ---------- small maths
+        const qx = a => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)], qy = a => [0, Math.sin(a / 2), 0, Math.cos(a / 2)], qz = a => [0, 0, Math.sin(a / 2), Math.cos(a / 2)];
+        const qm = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+        const cam = { eye: [0, 9, 13], pitch: 0.5, f: 1, m: null };
+        function look() {                          // the camera only ever pitches, so this is short
+            const tall = HH > W, fov = tall ? 0.87 : 0.72; cam.eye = tall ? [0, 9.5, 13] : [0, 6.6, 10.4]; cam.pitch = tall ? 0.485 : 0.44; cam.f = 1 / Math.tan(fov / 2);
+            const c = Math.cos(cam.pitch), s = Math.sin(cam.pitch), a = cam.f * HH / W, f = cam.f, n = 0.5, z = 90, A = (z + n) / (n - z), B = 2 * z * n / (n - z), [ex, ey, ez] = cam.eye;
+            const jx = shake * rand(-1, 1) * 0.12, jy = shake * rand(-1, 1) * 0.12, X = -ex + jx, Y = -(c * ey - s * ez) + jy, Z = -(s * ey + c * ez);
+            cam.m = [a, 0, 0, 0, 0, f * c, A * s, -s, 0, -f * s, A * c, -c, a * X, f * Y, A * Z + B, -Z];
+        }
+        function toScreen(p) { const m = cam.m, w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; return [(((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w) + 1) / 2 * W, (1 - (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w) / 2 * HH, HH * cam.f / 2 / w]; }
+        function ray(x, y) { const u = (x / W * 2 - 1) * W / HH / cam.f, v = (1 - y / HH * 2) / cam.f, c = Math.cos(cam.pitch), s = Math.sin(cam.pitch); return [u, v * c - s, -v * s - c]; }
+        function ground(x, y) { const d = ray(x, y); if (d[1] > -0.12) d[1] = -0.12; const t = -cam.eye[1] / d[1]; return [clamp(d[0] * t, -g.wide * 1.5, g.wide * 1.5), 0, Math.max(H.FAR, cam.eye[2] + d[2] * t)]; }
+
+        // ---------- drawing: one shader for dice and chips, one for cards, one for the table and shadows
+        const ROT = 'vec3 rot(vec4 q, vec3 v){ return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }\n';
+        const LIGHT = 'vec3 lit(vec3 c, vec3 n, vec3 v, float gloss){ vec3 l = normalize(vec3(-0.35, 1.0, 0.55)); float d = max(dot(n, l), 0.0); float s = pow(max(dot(n, normalize(l + v)), 0.0), 60.0); return c * (0.36 + 0.72 * d) + vec3(1.0, 0.93, 0.8) * s * gloss; }\nfloat far(float z){ return smoothstep(-34.0, -13.0, z); }\n';
+        const SRC = {
+            solid: [ROT + `in vec3 at; in vec3 nor; in vec4 ps; in vec4 q; in vec4 col; in vec4 ex; uniform mat4 m; out vec3 L, N, P; out vec4 C, X;
+                void main(){ L = at; N = rot(q, nor); P = ps.xyz + rot(q, at * ps.w); C = col; X = ex; gl_Position = m * vec4(P, 1.0); }`,
+            LIGHT + `in vec3 L, N, P; in vec4 C, X; uniform vec3 eye; out vec4 o;
+                float dot2(vec2 p, vec2 c, float r){ float d = length(p - c), w = fwidth(d) + 0.001; return 1.0 - smoothstep(r - w, r + w, d); }
+                void main(){ vec3 a = abs(L), c = C.rgb, ink = X.w > 0.5 ? vec3(1.0, 0.78, 0.25) : vec3(0.09, 0.05, 0.07); float k = 0.0;
+                    if (C.a < 0.5) { vec2 p; float n;
+                        if (a.y > a.x && a.y > a.z) { p = L.xz; n = L.y > 0.0 ? 1.0 : 6.0; } else if (a.z > a.x) { p = L.xy; n = L.z > 0.0 ? 2.0 : 5.0; } else { p = L.zy; n = L.x > 0.0 ? 3.0 : 4.0; }
+                        if (n == 2.0 && X.z > 0.5) {      // awake: the two is a pair of eyes
+                            k = max(dot2(p, vec2(-0.36, 0.05), 0.23), dot2(p, vec2(0.36, 0.05), 0.23)); k *= step(p.y, 0.02 + abs(p.x) * 0.52);
+                            float s = max(dot2(p, vec2(-0.30, 0.06), 0.06), dot2(p, vec2(0.42, 0.06), 0.06)); k = max(k - s, dot2(vec2(p.x * 0.3, p.y + 0.5), vec2(0.0), 0.075));
+                        } else {
+                            if (mod(n, 2.0) == 1.0) k = dot2(p, vec2(0.0), 0.19);
+                            if (n > 1.0) k = max(k, max(dot2(p, vec2(-0.5, 0.5), 0.17), dot2(p, vec2(0.5, -0.5), 0.17)));
+                            if (n > 3.0) k = max(k, max(dot2(p, vec2(0.5, 0.5), 0.17), dot2(p, vec2(-0.5, -0.5), 0.17)));
+                            if (n > 5.0) k = max(k, max(dot2(p, vec2(-0.5, 0.0), 0.17), dot2(p, vec2(0.5, 0.0), 0.17)));
+                        }
+                    } else { float t = atan(L.y, L.x) / 6.2832 * 8.0, r = length(L.xy); float edge = step(0.72, r) * step(fract(t), 0.42); c = mix(c, vec3(1.0, 0.96, 0.86), edge); c = mix(c, vec3(1.0, 0.96, 0.86), step(abs(r - 0.6), 0.03)); }
+                    c = mix(c, ink, clamp(k, 0.0, 1.0)); vec3 v = normalize(eye - P), n = normalize(N); vec3 r = lit(c, n, v, 0.55);
+                    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);
+                    r = mix(r, vec3(0.45, 0.85, 1.0) * (0.55 + 0.5 * rim) + r * 0.35 + rim * 0.5, X.y * 0.8); r += rim * vec3(0.2, 0.32, 0.3);
+                    r = mix(r, vec3(1.0), X.x * 0.85); r = mix(vec3(0.02, 0.05, 0.045), r, far(P.z)); o = vec4(r, 1.0); }`],
+            card: [ROT + `in vec2 at; uniform mat4 m; uniform vec3 pos, eye; uniform vec4 q, crop; uniform vec2 size; out vec2 uv; out vec3 V, N, P;
+                void main(){ vec2 t = mix(crop.xy, crop.zw, at); uv = t; vec3 l = vec3((t.x - 0.5) * size.x, (0.5 - t.y) * size.y, 0.0); P = pos + rot(q, l); N = rot(q, vec3(0, 0, 1)); V = rot(vec4(-q.xyz, q.w), normalize(eye - P)); gl_Position = m * vec4(P, 1.0); }`,
+            LIGHT + `in vec2 uv; in vec3 V, N, P; uniform sampler2D art; uniform float cell, back, finish, time, glow, alpha, ui; out vec4 o;
+                vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
+                float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
+                void main(){ vec2 t = uv; float id = cell; bool front = V.z > 0.0; if (!front) { id = back; t.x = 1.0 - t.x; }
+                    vec2 b = abs(t - 0.5) * vec2(0.72, 1.0), e = b - vec2(0.36, 0.5) + 0.045; if (length(max(e, 0.0)) > 0.045) discard;
+                    vec4 a = texture(art, (vec2(mod(id, 5.0), floor(id / 5.0)) + clamp(t, 0.004, 0.996)) / vec2(5.0, 2.0)); if (a.a < 0.5) discard; vec3 c = a.rgb; float lum = dot(c, vec3(0.3, 0.6, 0.1)); vec2 s = V.xy; float ink = mix(0.12, 1.0, smoothstep(0.1, 0.45, lum)), band = max(step(t.y, 0.158), step(0.823, t.y));
+                    if (front && finish > 0.5) { float d = t.x * 0.9 + t.y * 1.3;
+                        if (finish < 1.5) { float w = d * 1.5 + s.x * 2.4 + s.y * 1.6; vec3 f = hue(w); float g = pow(0.5 + 0.5 * sin(w * 6.0), 3.0); c = mix(c, c * 0.65 + f * 0.6 * ink, 0.5) + g * 0.22 * ink; }
+                        else if (finish < 2.5) { vec2 p = t * vec2(9.0, 12.5); vec2 i = floor(p); vec2 fr = fract(p); float tri = step(fr.x, fr.y); float r = h2(i + tri * 17.0); float g = pow(0.5 + 0.5 * sin(r * 40.0 + s.x * 9.0 + s.y * 7.0 + time * 0.7), 4.0); c = c * 0.72 + hue(r + s.x + s.y * 0.7) * (0.16 + g * 0.8) * ink; }
+                        else if (finish < 3.5) { float w = sin(d * 5.0 + s.x * 7.0 + s.y * 5.0); vec3 au = mix(vec3(0.45, 0.24, 0.04), vec3(1.0, 0.86, 0.42), clamp(lum * 1.15 + w * 0.18, 0.0, 1.0)); c = au + pow(max(w, 0.0), 14.0) * vec3(1.0, 0.9, 0.6) * 0.8; }
+                        else { vec2 p = t - 0.5; float an = atan(p.y * 1.39, p.x), r = length(p); float w = an * 0.955 + r * 2.0 + s.x * 2.0 - s.y * 2.0 + time * 0.12; vec3 f = hue(w); float ra = pow(0.5 + 0.5 * sin(an * 14.0 + s.x * 12.0), 5.0); c = mix(vec3(0.05, 0.03, 0.1), f, 0.35 + lum * 0.75) + ra * 0.45 * f; float st = step(0.986, h2(floor(t * vec2(50.0, 70.0)))); c = mix(c, a.rgb * (0.62 + 0.5 * f), band); c += st * pow(0.5 + 0.5 * sin(time * 4.0 + h2(floor(t * vec2(50.0, 70.0)) + 3.0) * 60.0), 3.0); }
+                    }
+                    vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.02, 0.05, 0.045), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
+            flat: [`in vec2 at; in vec4 box; in vec4 tone; uniform mat4 m; out vec2 u; out vec3 P; out vec4 T; void main(){ u = at * 2.0 - 1.0; T = tone; P = vec3(box.x + u.x * box.z, tone.w, box.y + u.y * box.w); gl_Position = m * vec4(P, 1.0); }`,
+            `in vec2 u; in vec3 P; in vec4 T; uniform sampler2D art; uniform float table, wide; out vec4 o; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }
+                void main(){ if (table < 0.5) { float d = length(u); o = vec4(0.0, 0.0, 0.0, T.x * smoothstep(1.0, 0.15, d)); return; }
+                    float k = smoothstep(-34.0, -13.0, P.z), edge = abs(P.x) - wide; vec3 bg = vec3(0.02, 0.05, 0.045);
+                    if (edge > 0.55 || P.z < -24.0 || P.z > 7.0) discard;
+                    vec3 c; if (edge > 0.0) { float r = edge / 0.55; c = mix(vec3(0.42, 0.18, 0.09), vec3(0.16, 0.06, 0.03), abs(r - 0.35) * 1.4); c += pow(1.0 - abs(r - 0.35), 10.0) * 0.22; }
+                    else { float n = h(floor(P.xz * 46.0)); vec3 felt = vec3(0.035, 0.30, 0.225) * (0.88 + 0.2 * n); vec4 a = texture(art, vec2(P.x / wide * 0.5 + 0.5, (P.z + 24.0) / 30.0)); felt = mix(felt, vec3(0.93, 0.72, 0.32), a.a * 0.62); float pool = exp(-dot(P.xz - vec2(0.0, -4.0), P.xz - vec2(0.0, -4.0)) * vec2(0.012, 0.012).x); c = felt * (0.42 + 0.95 * pool); c *= 0.55 + 0.45 * smoothstep(0.0, -0.5, edge);
+                        float line = smoothstep(0.05, 0.02, abs(P.z - 3.1)); c = mix(c, vec3(0.95, 0.25, 0.2), line * 0.8); }
+                    o = vec4(mix(bg, c, k), 1.0); }`]
+        };
+        let prog = {}, solids = {}, flatVao, flatBuf, cardVao, artTex, feltTex;
+        function program(name) {
+            const p = gl.createProgram();
+            SRC[name].forEach((src, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
+            gl.linkProgram(p); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < n; i++) { const k = gl.getActiveUniform(p, i).name; u[k] = gl.getUniformLocation(p, k); }
+            return { p, u, a: k => gl.getAttribLocation(p, k) };
+        }
+        function solidMesh(points, tris) {
+            const vao = gl.createVertexArray(), P = prog.solid; gl.bindVertexArray(vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
+            for (const [k, o] of [['at', 0], ['nor', 12]]) { const a = P.a(k); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 3, gl.FLOAT, false, 24, o); }
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(tris), gl.STATIC_DRAW);
+            const inst = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, inst);
+            ['ps', 'q', 'col', 'ex'].forEach((k, i) => { const a = P.a(k); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 64, i * 16); gl.vertexAttribDivisor(a, 1); });
+            return { vao, inst, n: tris.length };
+        }
+        function cube() {
+            const pts = [], tri = [], N = 8, R = 0.24;
+            for (let f = 0; f < 6; f++) { const ax = f >> 1, sg = f & 1 ? 1 : -1, base = pts.length / 6;
+                for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const v = [0, 0, 0]; v[ax] = sg; v[(ax + 1) % 3] = Math.sin((i / N * 2 - 1) * Math.PI / 2) * sg; v[(ax + 2) % 3] = Math.sin((j / N * 2 - 1) * Math.PI / 2); const c = v.map(n => clamp(n, R - 1, 1 - R)), d = v.map((n, k) => n - c[k]), l = Math.hypot(...d) || 1; pts.push(...c.map((n, k) => n + d[k] / l * R), ...d.map(n => n / l)); }
+                for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const a = base + i * (N + 1) + j; tri.push(a, a + N + 1, a + 1, a + 1, a + N + 1, a + N + 2); } }
+            return [pts, tri];
+        }
+        function disc() {
+            const pts = [], tri = [], S = 28, prof = [[0, 0.2, 0, 1], [0.9, 0.2, 0, 1], [0.98, 0.15, 0.7, 0.7], [1, 0, 1, 0], [0.98, -0.15, 0.7, -0.7], [0.9, -0.2, 0, -1], [0, -0.2, 0, -1]], M = prof.length;
+            for (let i = 0; i <= S; i++) { const a = i / S * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); for (const [r, z, nr, nz] of prof) pts.push(c * r, s * r, z, c * nr, s * nr, nz); }
+            for (let i = 0; i < S; i++) for (let j = 0; j < M - 1; j++) { const a = i * M + j; tri.push(a, a + 1, a + M, a + 1, a + M + 1, a + M); }
+            return [pts, tri];
+        }
+        function texture(source) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t; }
+
+        // ---------- the cards themselves, drawn once into a sheet: eight kinds, then the back, then the pack
+        const CW = 300, CH = 417, ICON = [
+            (c) => { for (let i = 0; i < 3; i++) { c.save(); c.translate(0, i * 46 - 46); c.rotate(-0.42); c.beginPath(); c.moveTo(-105, 0); c.quadraticCurveTo(0, -30, 108, 0); c.quadraticCurveTo(0, -7, -105, 0); c.fill(); c.restore(); } },
+            (c) => { c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 48 : i % 4 ? 82 : 112; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, 26, 0, 7); c.fill(); },
+            (c) => { c.lineWidth = 13; c.lineCap = 'round'; for (let i = 0; i < 6; i++) { c.save(); c.rotate(i * Math.PI / 3); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -104); c.moveTo(-28, -88); c.lineTo(0, -62); c.lineTo(28, -88); c.moveTo(-20, -52); c.lineTo(0, -34); c.lineTo(20, -52); c.stroke(); c.restore(); } },
+            (c) => { c.beginPath(); for (const [x, y] of [[26, -112], [-66, 14], [-10, 14], [-30, 112], [68, -26], [10, -26]]) c.lineTo(x, y); c.fill(); },
+            (c) => { for (const i of [-1, 1, 0]) { c.save(); c.translate(i * 46, Math.abs(i) * 18); c.rotate(i * 0.36); c.lineWidth = 14; c.beginPath(); c.roundRect(-36, -84, 72, 150, 10); c.globalCompositeOperation = 'destination-out'; c.fill(); c.stroke(); c.globalCompositeOperation = 'source-over'; c.lineWidth = 7; c.fill(); c.restore(); } },
+            (c) => { c.lineWidth = 24; c.beginPath(); c.arc(0, 0, 74, -0.5, Math.PI * 1.5); c.stroke(); c.beginPath(); c.moveTo(-8, -118); c.lineTo(56, -74); c.lineTo(-8, -30); c.fill(); },
+            (c) => { c.lineCap = 'round'; for (let k = 0; k < 3; k++) { c.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40, a = k * 2.094 + t * 4.4, r = 14 + t * 98; c.lineWidth = 16; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.stroke(); } c.beginPath(); c.arc(0, 0, 20, 0, 7); c.fill(); },
+            (c) => { c.beginPath(); for (const [x, y] of [[-112, -58], [104, -58], [104, -14], [44, 2], [32, 42], [74, 66], [74, 94], [-74, 94], [-74, 66], [-32, 42], [-44, 2], [-96, -20]]) c.lineTo(x, y); c.fill(); }];
+        function drawArt() {
+            const sheet = document.createElement('canvas'); sheet.width = CW * 5; sheet.height = CH * 2; const c = sheet.getContext('2d');
+            const cell = (i, f) => { c.save(); c.translate(i % 5 * CW, Math.floor(i / 5) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
+            const rays = (x, y, n, tone) => { c.fillStyle = tone; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 400, y + Math.sin(a) * 400); c.lineTo(x + Math.cos(a + Math.PI / n) * 400, y + Math.sin(a + Math.PI / n) * 400); c.fill(); } };
+            H.KINDS.forEach((k, i) => cell(i, () => {
+                c.fillStyle = '#fbf1dc'; c.fillRect(0, 0, CW, CH); c.save(); c.beginPath(); c.roundRect(16, 70, CW - 32, 268, 14); c.clip(); c.fillStyle = COLOR[i]; c.fillRect(0, 0, CW, CH); rays(150, 204, 14, '#ffffff2e');
+                const ic = document.createElement('canvas'); ic.width = ic.height = 260; const d = ic.getContext('2d'); d.translate(130, 130); d.fillStyle = d.strokeStyle = '#1d1220'; d.lineJoin = 'round'; ICON[i](d);
+                c.globalAlpha = 0.3; c.drawImage(ic, 28, 84); c.globalAlpha = 1; c.drawImage(ic, 20, 74); c.restore();
+                c.fillStyle = '#1d1220'; c.textAlign = 'center'; c.font = '56px House, Georgia'; c.fillText(k.name[0] + k.name.slice(1).toLowerCase(), 150, 56); c.font = '37px House, Georgia'; c.fillText(k.tag[0] + k.tag.slice(1).toLowerCase(), 150, 384);
+            }));
+            cell(8, () => { c.fillStyle = '#fbf1dc'; c.fillRect(0, 0, CW, CH); c.fillStyle = '#8c1f2f'; c.beginPath(); c.roundRect(14, 14, CW - 28, CH - 28, 14); c.fill(); c.strokeStyle = '#e9b949'; c.lineWidth = 2; for (let i = -12; i < 24; i++) { c.beginPath(); c.save(); c.beginPath(); c.roundRect(24, 24, CW - 48, CH - 48, 8); c.clip(); c.beginPath(); c.moveTo(i * 26, 0); c.lineTo(i * 26 + CH, CH); c.moveTo(i * 26, 0); c.lineTo(i * 26 - CH, CH); c.stroke(); c.restore(); } c.fillStyle = '#8c1f2f'; c.beginPath(); c.arc(150, 208, 62, 0, 7); c.fill(); c.lineWidth = 5; c.stroke(); c.fillStyle = '#e9b949'; c.font = '76px House, Georgia'; c.textAlign = 'center'; c.fillText('H', 150, 234); });
+            cell(9, () => { const f = c.createLinearGradient(0, 0, CW, CH); [['0', '#3a1465'], ['0.35', '#c2255c'], ['0.7', '#f08c2e'], ['1', '#5b1a8b']].forEach(([a, b]) => f.addColorStop(+a, b)); c.fillStyle = f; c.fillRect(0, 0, CW, CH); rays(150, 220, 18, '#ffffff18'); c.fillStyle = '#ffffff2b'; for (let x = 0; x < CW; x += 9) { c.fillRect(x, 0, 4, 40); c.fillRect(x, CH - 26, 4, 26); } c.strokeStyle = '#fff8'; c.setLineDash([9, 8]); c.lineWidth = 2; c.beginPath(); c.moveTo(0, 58); c.lineTo(CW, 58); c.stroke(); c.setLineDash([]);
+                c.save(); c.translate(150, 205); for (const i of [-1, 0, 1]) { c.save(); c.rotate(i * 0.3); c.fillStyle = '#fbf1dc'; c.strokeStyle = '#1d1220'; c.lineWidth = 5; c.beginPath(); c.roundRect(-42, -92, 84, 118, 9); c.fill(); c.stroke(); c.restore(); } c.restore(); c.fillStyle = '#fff3d6'; c.textAlign = 'center'; c.font = '66px House, Georgia'; c.fillText('House', 150, 304); c.fillText('Edge', 150, 356); });
+            return sheet;
+        }
+        function drawFelt() {
+            const f = document.createElement('canvas'); f.width = 512; f.height = 2048; const c = f.getContext('2d'), sq = (30 / 2048) / (g.wide * 2 / 512);
+            c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 3; c.strokeRect(16, 40, 480, 1960); c.textAlign = 'center';
+            const words = (t, z, size, bend = 0) => { c.save(); c.translate(256, (z + 24) / 30 * 2048); c.scale(sq * 1, 1); c.font = size + 'px House, Georgia'; const room = 440 / sq, w = c.measureText(t).width; if (w > room) c.scale(room / w, room / w); c.fillText(t, 0, 0); c.restore(); };
+            words('House Edge', -4.4, 118); words('the dice are loaded', -3.4, 48); words('House Edge', -14, 118);
+            for (const z of [-1, -9, -18]) { c.save(); c.translate(256, (z + 24) / 30 * 2048); c.scale(sq, 1); c.beginPath(); c.ellipse(0, 0, 120, 60, 0, 0, 7); c.stroke(); c.restore(); }
+            return f;
+        }
+        function build() {
+            for (const k in SRC) prog[k] = program(k);
+            solids = { die: solidMesh(...cube()), chip: solidMesh(...disc()) };
+            const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
+            cardVao = gl.createVertexArray(); gl.bindVertexArray(cardVao); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW); let a = prog.card.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+            flatVao = gl.createVertexArray(); gl.bindVertexArray(flatVao); a = prog.flat.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+            flatBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); ['box', 'tone'].forEach((k, i) => { a = prog.flat.a(k); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(a, 1); });
+            gl.bindVertexArray(null); artTex = texture(drawArt()); feltTex = texture(drawFelt());
+        }
+        function flats(list, table) { const P = prog.flat; gl.useProgram(P.p); gl.bindVertexArray(flatVao); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform1f(P.u.table, table); gl.uniform1f(P.u.wide, g.wide); gl.bindTexture(gl.TEXTURE_2D, feltTex); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / 8); }
+        const D = 900;
+        function drawCard(c) {       // ui cards are in pixels from the middle of the screen, the rest are on the table
+            const u = prog.card.u; gl.uniform3fv(u.pos, c.p); gl.uniform4fv(u.q, c.q); gl.uniform2f(u.size, c.h * 0.72, c.h); gl.uniform4fv(u.crop, c.crop || [0, 0, 1, 1]);
+            gl.uniform1f(u.cell, c.cell); gl.uniform1f(u.back, c.back ?? 8); gl.uniform1f(u.finish, c.finish || 0); gl.uniform1f(u.glow, c.glow || 0); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        function cards(list, ui) {
+            const P = prog.card; gl.useProgram(P.p); gl.bindVertexArray(cardVao); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1f(P.u.time, now); gl.uniform1f(P.u.ui, ui);
+            gl.uniformMatrix4fv(P.u.m, false, ui ? [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D] : cam.m); gl.uniform3fv(P.u.eye, ui ? [0, 0, D] : cam.eye); for (const c of list) drawCard(c);
+        }
+        const TINT = { die: [0.98, 0.94, 0.86], chip: [0.85, 0.16, 0.2], big: [0.93, 0.3, 0.22], boss: [0.1, 0.08, 0.13] }, CHIPS = [[0.85, 0.16, 0.2], [0.15, 0.35, 0.85], [0.16, 0.16, 0.2], [0.55, 0.2, 0.7]];
+        function draw(ui) {
+            gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.02, 0.05, 0.045, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            flats([0, -9, 9, 18, 0, 0, 0, 0], 1);
+            const shade = []; for (const e of g.enemies) if (Math.abs(e.p[0]) < g.wide && e.p[1] > 0) { const r = e.h * (1.5 + e.p[1] * 0.12) * (1 - e.gone * 0.5); shade.push(e.p[0] + e.p[1] * 0.12, e.p[2] - e.p[1] * 0.1, r, r, 0.55 / (1 + Math.max(0, e.p[1] - e.h) * 0.7) * (1 - e.gone), 0, 0, 0.012); }
+            for (const c of g.cards) if (Math.abs(c.p[0]) < g.wide && c.p[1] > 0) shade.push(c.p[0], c.p[2], 0.6, 0.6, 0.4 / (1 + c.p[1] * 0.6), 0, 0, 0.014);
+            gl.depthMask(false); if (shade.length) flats(shade, 0); gl.depthMask(true);
+            const sets = { die: [], chip: [] };
+            for (const e of g.enemies) { const s = e.h * (1 - clamp(e.gone, 0, 1)) * (1 + e.flash * 0.12); sets[e.type === 'chip' ? 'chip' : 'die'].push(...e.p, s, ...e.q, ...(e.type === 'chip' ? CHIPS[e.id % 4] : TINT[e.type]), e.type === 'chip' ? 1 : 0, e.dead ? Math.max(0, 0.6 - e.age * 5) : e.flash, e.ice > 0 ? 1 : 0, e.dead ? 0 : 1, e.type === 'boss' ? 1 : 0); }
+            const P = prog.solid; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform3fv(P.u.eye, cam.eye);
+            for (const k in sets) if (sets[k].length) { gl.bindVertexArray(solids[k].vao); gl.bindBuffer(gl.ARRAY_BUFFER, solids[k].inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sets[k]), gl.DYNAMIC_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); }
+            cards(g.cards.map(c => ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
+            gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); cards(ui, 1);
+        }
+
+        // ---------- sound: everything is made here, there are no files
+        let ac = null, out = null, noise = null, muted = false;
+        try { muted = localStorage.getItem('house-edge-mute') === '1'; } catch (e) {}
+        function wake() { if (ac) { if (ac.state !== 'running') ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); const lim = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = muted ? 0 : 0.55; out.connect(lim).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+        const heard = {};
+        function env(v, t, len) { const n = ac.createGain(); n.gain.setValueAtTime(v, t); n.gain.exponentialRampToValueAtTime(0.0008, t + len); n.connect(out); return n; }
+        function tone(f, to, len, v, type = 'sine', wait = 0) { if (!ac || muted) return; const t = ac.currentTime + wait, o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); o.connect(env(v, t, len)); o.start(t); o.stop(t + len); }
+        function hiss(f, to, len, v, q = 1, type = 'bandpass') { if (!ac || muted) return; const t = ac.currentTime, s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + len); s.connect(b).connect(env(v, t, len)); s.start(t, Math.random() * 0.4); s.stop(t + len); }
+        const often = (k, gap) => { if (now - (heard[k] ?? -9) < gap) return false; heard[k] = now; return true; };
+        const buzz = n => { try { if (!muted) navigator.vibrate?.(n); } catch (e) {} };
+
+        // ---------- effects on the second canvas
+        let bits = [], rings = [], bolts = [], nums = [];
+        const puff = (p, n, color, speed = 5, up = 4) => { for (let i = 0; i < n && bits.length < 380; i++) bits.push({ p: [p[0], p[1] + 0.2, p[2]], v: [rand(-1, 1) * speed, rand(0.2, 1) * up, rand(-1, 1) * speed], life: rand(0.3, 0.75), t: 0, color, s: rand(0.05, 0.13) }); };
+        const screenBurst = (x, y, n, color, speed = 420) => { for (let i = 0; i < n; i++) { const a = rand(0, 6.3), s = rand(0.2, 1) * speed; bits.push({ flat: true, p: [x, y], v: [Math.cos(a) * s, Math.sin(a) * s], life: rand(0.4, 1), t: 0, color, s: rand(2, 6) }); } };
+        const SHINE = ['#fff', '#8fe9ff', '#ff9df2', '#ffd447', '#b6ff9d'];
+        function happen(e) {
+            const w = e.what;
+            if (w === 'throw') { hiss(700, 3200, 0.16, 0.5, 1.2); if (e.finish) tone(1400, 2600, 0.18, 0.05, 'triangle'); buzz(8); }
+            if (w === 'thock') { if (often('thock', 0.02)) { hiss(e.heavy ? 500 : 2100, 260, 0.07, 0.9, 0.8); tone(e.heavy ? 130 : 260, 60, 0.12, 0.6); } puff(e.p, 5, '#fff3d6', 4, 4); slow = Math.max(slow, e.heavy ? 0.09 : 0.045); shake = Math.max(shake, e.heavy ? 0.9 : 0.35); buzz(e.heavy ? 30 : 14); }
+            if (w === 'kill') { if (now - comboAt > 1.1) combo = 0; combo++; comboAt = now; puff(e.p, 7, '#fff', 5, 5); if (often('kill', 0.03)) tone(330 * 2 ** (Math.min(combo, 16) * 2 / 12), 340 * 2 ** (Math.min(combo, 16) * 2 / 12), 0.12, 0.1, 'triangle'); if (e.type === 'boss' || e.type === 'big') { slow = 0.16; shake = 1.4; } }
+            if (w === 'knock' && often('knock', 0.04)) tone(420, 180, 0.06, 0.25, 'square');
+            if (w === 'clack' && often('clack', 0.025)) { hiss(rand(2400, 3800), 1500, 0.035, clamp(e.hard / 12, 0.1, 0.6), 5); }
+            if (w === 'pay') { nums.push({ p: e.p, n: '+' + e.n, t: 0, gold: e.gold, big: e.n >= 6 }); if (often('pay', 0.03)) { tone(900 + e.n * 60, 900 + e.n * 60, 0.07, 0.1, 'square'); tone(1350 + e.n * 90, 1350 + e.n * 90, 0.12, 0.07, 'square', 0.05); } }
+            if (w === 'blast') { rings.push({ p: e.p, r: e.r, t: 0, life: 0.4, color: e.well ? '#b18bff' : '#ffb04a', fill: true }); puff(e.p, 26, '#ffb04a', 8, 9); puff(e.p, 12, '#ff5d3a', 6, 7); hiss(900, 60, 0.5, 1.3, 0.5, 'lowpass'); tone(120, 32, 0.45, 0.9); shake = Math.max(shake, 1.1); slow = Math.max(slow, 0.07); buzz(40); }
+            if (w === 'frost') { rings.push({ p: e.p, r: e.r, t: 0, life: 0.6, color: '#8fe4ff', fill: true }); puff(e.p, 24, '#c9f5ff', 6, 5); for (let i = 0; i < 4; i++) tone(1800 + i * 420, 1700 + i * 420, 0.3, 0.07, 'sine', i * 0.03); hiss(5200, 7000, 0.25, 0.3, 2); }
+            if (w === 'spark') { bolts.push({ path: e.path, t: 0 }); for (const p of e.path) puff(p, 4, '#fff27a', 5, 5); hiss(3000, 900, 0.2, 0.6, 3); tone(880, 110, 0.18, 0.2, 'sawtooth'); }
+            if (w === 'well') { rings.push({ p: e.p, r: e.r, t: 0, life: 1.5, color: '#9a6bff', pull: true }); tone(60, 240, 1.4, 0.4); }
+            if (w === 'split') { tone(700, 1400, 0.08, 0.15, 'triangle'); puff(e.p, 6, '#8dffb0', 4, 2); }
+            if (w === 'bounce') { tone(1200, 2000, 0.09, 0.15, 'triangle'); puff(e.p, 8, '#fff', 4, 3); }
+            if (w === 'land') hiss(1400, 500, 0.05, 0.3); if (w === 'caught') hiss(1800, 900, 0.05, 0.5);
+            if (w === 'bite') { shake = 2; tone(160, 45, 0.5, 0.8, 'sawtooth'); puff(e.p, 16, '#ff5d5d', 6, 7); hurt = 1; buzz([40, 30, 60]); }
+            if (w === 'clear') { [0, 4, 7, 12].forEach((n, i) => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.25, 0.16, 'triangle', i * 0.08)); setTimeout(() => { if (mode === 'fight' && !g.fighting) shop(); }, 700); }
+            if (w === 'over') { tone(220, 40, 1.4, 0.6, 'sawtooth'); lost(); }
+            if (w === 'deal') { hiss(2600, 1500, 0.05, 0.25); }
+        }
+        let hurt = 0;
+        function drawOver(dt, real) {
+            const k = over.width / W; o2.setTransform(k, 0, 0, k, 0, 0); o2.clearRect(0, 0, W, HH);
+            for (const c of g.cards) { c.trail ||= []; if (!c.down) c.trail.push(c.p.slice()); else c.trail.shift(); if (c.trail.length > 9) c.trail.shift(); const pts = c.trail.map(toScreen); for (let i = 1; i < pts.length; i++) { o2.strokeStyle = c.finish ? SHINE[(i + c.card.id) % 5] : COLOR[c.kind]; o2.globalAlpha = i / pts.length * 0.5; o2.lineWidth = pts[i][2] * 0.34 * i / pts.length; o2.beginPath(); o2.moveTo(pts[i - 1][0], pts[i - 1][1]); o2.lineTo(pts[i][0], pts[i][1]); o2.stroke(); } if (c.finish && !c.down && Math.random() < 0.5) puff(c.p, 1, SHINE[Math.floor(rand(0, 5))], 1, 1); }
+            for (const r of rings) { r.t += dt; const a = r.t / r.life, s = toScreen(r.p), rr = r.r * s[2] * (r.pull ? 1 - (a * 3 % 1) : 1 - (1 - a) ** 3); o2.globalAlpha = r.pull ? 0.7 * (a * 3 % 1) : 1 - a; o2.strokeStyle = o2.fillStyle = r.color; o2.lineWidth = r.pull ? 4 : 9 * (1 - a) + 1; o2.beginPath(); o2.ellipse(s[0], s[1], Math.max(0, rr), Math.max(0, rr * 0.5), 0, 0, 7); o2.stroke(); if (r.fill) { o2.globalAlpha *= 0.35; o2.fill(); } }
+            for (const b of bolts) { b.t += dt; o2.globalAlpha = 1 - b.t / 0.26; for (const [w, c] of [[9, '#fff27a88'], [3, '#fff']]) { o2.strokeStyle = c; o2.lineWidth = w; o2.beginPath(); b.path.forEach((p, i) => { const s = toScreen([p[0], p[1] + 0.2, p[2]]); if (i) { const q = toScreen([b.path[i - 1][0], b.path[i - 1][1] + 0.2, b.path[i - 1][2]]); for (const j of [0.25, 0.5, 0.75]) o2.lineTo(mix(q[0], s[0], j) + rand(-11, 11), mix(q[1], s[1], j) + rand(-11, 11)); } o2.lineTo(s[0], s[1]); }); o2.stroke(); } }
+            for (const b of bits) { const d = b.flat ? real : dt; b.t += d; o2.fillStyle = b.color; o2.globalAlpha = clamp((1 - b.t / b.life) * 1.6, 0, 1); if (b.flat) { b.p[0] += b.v[0] * d; b.p[1] += b.v[1] * d; b.v[1] += 700 * d; o2.fillRect(b.p[0], b.p[1], b.s, b.s); } else { b.v[1] -= 16 * d; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * d; if (b.p[1] < 0.03) { b.p[1] = 0.03; b.v[1] *= -0.4; } const s = toScreen(b.p), z = b.s * s[2]; o2.fillRect(s[0] - z / 2, s[1] - z / 2, z, z); } }
+            o2.textAlign = 'center'; for (const n of nums) { n.t += dt; const s = toScreen([n.p[0], n.p[1] + 0.8 + n.t * 1.3, n.p[2]]), z = (n.big ? 34 : 24) * (n.t < 0.12 ? 0.6 + n.t * 5 : 1.1); o2.globalAlpha = clamp(3 - n.t * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#1d1220'; o2.strokeText(n.n, s[0], clamp(s[1], 70, HH - 20)); o2.fillStyle = n.gold ? '#ffce54' : n.big ? '#8dffb0' : '#fff3d6'; o2.fillText(n.n, s[0], clamp(s[1], 70, HH - 20)); }
+            if (combo > 2 && now - comboAt < 1.1) { const a = now - comboAt, z = Math.min(76, 34 + combo * 3) * (1 + Math.max(0, 0.12 - a) * 3); o2.globalAlpha = clamp((1.1 - a) * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 8; o2.strokeStyle = '#1d1220'; const y = HH < 480 ? 60 : 118; o2.strokeText(combo + ' hits', W / 2, y); o2.fillStyle = combo > 9 ? '#ffce54' : '#fff3d6'; o2.fillText(combo + ' hits', W / 2, y); }
+            if (hurt > 0) { hurt -= real * 1.6; o2.globalAlpha = clamp(hurt, 0, 1) * 0.4; o2.fillStyle = '#e02020'; o2.fillRect(0, 0, W, HH); }
+            if (mode === 'pack' && pack && pack.from !== null) { const y = pack.y - pack.h * 0.36; o2.globalAlpha = 0.9; o2.strokeStyle = '#fff'; o2.lineWidth = 4; o2.shadowColor = '#ffd447'; o2.shadowBlur = 16; o2.beginPath(); o2.moveTo(pack.from, y); o2.lineTo(pack.to, y); o2.stroke(); o2.shadowBlur = 0; }
+            o2.globalAlpha = 1; rings = rings.filter(r => r.t < r.life); bolts = bolts.filter(b => b.t < 0.26); bits = bits.filter(b => b.t < b.life); nums = nums.filter(n => n.t < 1);
+        }
+
+        // ---------- screens
+        const say = (big, small = '') => { const s = $('say'); s.replaceChildren(); if (big) { const b = document.createElement('strong'); b.textContent = big; s.append(b); } if (small) { const p = document.createElement('span'); p.textContent = small; s.append(p); } };
+        const buttons = (...list) => $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); b.textContent = text; b.className = main ? 'main' : ''; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
+        function hud() { const t = '\u2665'.repeat(g.hearts), l = document.createElement('i'); l.textContent = '\u2665'.repeat(H.HEARTS - g.hearts); if ($('hearts').dataset.n !== '' + g.hearts) { $('hearts').dataset.n = g.hearts; $('hearts').replaceChildren(t, l); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + H.HEARTS + ' hearts'); } const w = g.wave ? 'Wave ' + g.wave : ''; if ($('wave').textContent !== w) $('wave').textContent = w; const c = g.wave ? g.chips + ' chips' : ''; if ($('chips').textContent !== c) $('chips').textContent = c; }
+        let pack = null, shown = [], hand = [], held = null, hover = [0, 0];
+        const title = n => n[0] + n.slice(1).toLowerCase();
+        function begin() { g = H.create({ wide: 4 }); size(); combo = 0; hand = [null, null, null]; bits = []; showPack(g.openPack()); }
+        function showPack(got) { mode = 'pack'; pack = { got, from: null, to: null, x: W / 2, y: HH / 2, h: Math.min(360, HH * 0.52), t: 0, open: 0, tx: 0, ty: 0 }; shown = []; say(g.wave ? 'New pack' : 'House Edge', 'Swipe across the top to tear it open.'); buttons(['Tear it open', tear]); }
+        function tear() { if (!pack || pack.open) return; pack.open = 0.001; hiss(1800, 6000, 0.32, 1, 0.7); tone(200, 700, 0.25, 0.2, 'triangle'); buzz([10, 20, 40]); screenBurst(pack.x, pack.y - pack.h * 0.36, 34, '#ffd447'); say(''); buttons(); }
+        function spread() {
+            mode = 'reveal'; const wide = W > HH * 1.05, top = HH < 480 ? 58 : 150, bot = HH < 480 ? 64 : 90, room = HH - top - bot, h = wide ? Math.min(room * 0.86, W / 5 * 1.2, 330) : Math.min(room / 2 * 0.92, W / 3 * 1.27);
+            shown = pack.got.map((card, i) => { const row = wide ? 0 : i < 3 ? 0 : 1, n = wide ? 5 : row ? 2 : 3, k = wide ? i : row ? i - 3 : i, cw = h * 0.72 * 1.07; return { card, h, x: W / 2, y: HH / 2, tx: W / 2 + (k - (n - 1) / 2) * cw, ty: top + (wide ? room / 2 : room * (row ? 0.75 : 0.25)), face: 0, up: false, wait: i * 0.06, a: 0, b: 0, glow: 0 }; });
+            say('', 'Tap each card to turn it over.'); buttons(['Turn them all over', () => shown.forEach((s, i) => { if (!s.up) setTimeout(() => flip(s), i * 130); })]);
+        }
+        function flip(s) {
+            if (s.up || mode !== 'reveal') return; s.up = true; const c = s.card, k = H.KINDS[c.kind]; hiss(1500, 3200, 0.08, 0.5); s.glow = 0.5;
+            if (c.finish) { const n = c.finish; screenBurst(s.tx, s.ty, 18 + n * 16, n === 3 ? '#ffce54' : SHINE[Math.floor(rand(1, 5))], 380 + n * 90); [0, 4, 7, 11, 14].slice(0, n + 1).forEach((x, i) => tone(660 * 2 ** (x / 12), 662 * 2 ** (x / 12), 0.35, 0.13, 'triangle', i * 0.07)); buzz(20 * n); }
+            describe(c); if (shown.every(x => x.up)) buttons([g.wave ? 'Done' : 'Fight', () => g.wave ? shop() : fight(), true]);
+        }
+        const describe = c => say((c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), H.KINDS[c.kind].does + (c.finish ? ' ' + H.FINISHES[c.finish].does : ''));
+        function fight() { mode = 'fight'; pack = null; shown = []; hand = [null, null, null]; held = null; g.startWave(); say(g.wave === 1 ? '' : 'Wave ' + g.wave, g.wave === 1 ? 'Flick a card at them. Don\'t let them reach the red line.' : ''); buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, 1400); }
+        function shop() { mode = 'shop'; held = null; combo = 0; shown = []; pack = null; const can = g.chips >= g.price(); say('Wave ' + g.wave + ' cleared', 'You have ' + g.chips + ' chips and ' + g.deck.length + ' cards.'); buttons(['Open a pack, ' + g.price() + ' chips', () => { const got = g.buy(); if (got) showPack(got); }, can, !can], ['Wave ' + (g.wave + 1), fight, !can]); }
+        function lost() { mode = 'over'; held = null; say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave.' : ' waves.')); buttons(['Play again', begin, true]); }
+
+        // ---------- hands
+        const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
+        const slotAt = i => { const h = cardH(), s = Math.min(h * 0.86, W / 3.1); return [W / 2 + (i - 1) * s, HH - h * 0.52 + Math.abs(i - 1) * h * 0.05]; };
+        let trail = [];
+        stage.addEventListener('pointerdown', e => {
+            wake(); if (held || !e.isPrimary) return; const x = e.clientX, y = e.clientY; hover = [x, y]; try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+            if (mode === 'pack' && !pack.open) { if (Math.abs(y - (pack.y - pack.h * 0.3)) < pack.h * 0.3 && Math.abs(x - pack.x) < pack.h * 0.75) { pack.from = pack.to = clamp(x, pack.x - pack.h * 0.36, pack.x + pack.h * 0.36); pack.id = e.pointerId; } }
+            if (mode === 'reveal') touchCard(x, y);
+            if (mode === 'fight') { let best = -1, bd = cardH() * 0.95; hand.forEach((c, i) => { if (!c) return; const d = Math.hypot(x - c.x, (y - c.y) * 0.7); if (d < bd) { bd = d; best = i; } }); if (best >= 0) { held = { i: best, id: e.pointerId, dx: hand[best].x - x, dy: hand[best].y - y, x, y }; trail = [[x, y, e.timeStamp]]; tone(500, 700, 0.04, 0.08, 'triangle'); } }
+        });
+        function touchCard(x, y) { const s = shown.find(s => Math.abs(x - s.tx) < s.h * 0.37 && Math.abs(y - s.ty) < s.h * 0.51); if (s) { if (!s.up) flip(s); else describe(s.card); } }
+        stage.addEventListener('pointermove', e => {
+            hover = [e.clientX, e.clientY];
+            if (mode === 'pack' && pack.from !== null && pack.id === e.pointerId && !pack.open) { const x = clamp(e.clientX, pack.x - pack.h * 0.36, pack.x + pack.h * 0.36); if (Math.abs(x - pack.to) > 7) { hiss(rand(2400, 4200), 3000, 0.05, 0.35, 2); buzz(4); screenBurst(x, pack.y - pack.h * 0.36, 2, '#fff3d6', 160); } pack.to = x; if (Math.abs(pack.to - pack.from) > pack.h * 0.72 * 0.55) tear(); }
+            if (mode === 'reveal' && e.buttons) { const s = shown.find(s => !s.up && Math.abs(e.clientX - s.tx) < s.h * 0.3 && Math.abs(e.clientY - s.ty) < s.h * 0.4); if (s) flip(s); }
+            if (held && e.pointerId === held.id) { const all = e.getCoalescedEvents?.() || []; for (const c of all.length ? all : [e]) trail.push([c.clientX, c.clientY, c.timeStamp]); held.x = e.clientX; held.y = e.clientY; while (trail.length > 2 && e.timeStamp - trail[1][2] > 150) trail.shift(); }
+        });
+        function release(e) {
+            if (mode === 'pack' && pack && !pack.open) pack.from = pack.to = null;
+            if (!held || e.pointerId !== held.id) return; const { i } = held; held = null; if (e.type !== 'pointerup' || mode !== 'fight') return;
+            trail.push([e.clientX, e.clientY, e.timeStamp]); const end = trail[trail.length - 1], from = trail.findIndex(t => end[2] - t[2] <= 90), start = trail.slice(from).find(t => t[0] !== end[0] || t[1] !== end[1]) || trail.slice(0, from).reverse().find(t => end[2] - t[2] < 260) || end, dt = Math.max(8, end[2] - start[2]), vx = (end[0] - start[0]) / dt, vy = (end[1] - start[1]) / dt, sp = Math.hypot(vx, vy);
+            if (sp < 0.3 || vy > -0.15) return;
+            const a = trail[0], m = trail[Math.floor(trail.length / 2)], bend = Math.atan2(end[0] - m[0], -(end[1] - m[1])) - Math.atan2(m[0] - a[0], -(m[1] - a[1]));
+            throwAt(i, [vx / sp, vy / sp], sp, trail.length > 4 && Math.abs(bend) > 0.12 && Math.abs(bend) < 1.6 ? clamp(bend * 26, -22, 22) : 0);
+        }
+        stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
+        // The flick gives a direction. Whoever is closest to that line is what you meant; if nobody is, it goes where you pointed.
+        function throwAt(i, dir, sp, curve) {
+            const c = hand[i]; if (!c || !g.hand[i]) return; const from = [c.x, c.y], speed = clamp(15 + sp * 5, 17, 31); let best = null, score = 0.3;
+            for (const e of g.enemies) if (!e.dead && e.p[2] > -20) { const s = toScreen(e.p), dx = s[0] - from[0], dy = s[1] - from[1], d = Math.hypot(dx, dy) || 1, a = Math.acos(clamp((dx * dir[0] + dy * dir[1]) / d, -1, 1)), k = a + d / HH * 0.1; if (k < score) { score = k; best = e; } }
+            const r = ray(...from), rl = Math.hypot(...r), z = HH * cam.f / 2 / cardH(), at = cam.eye.map((n, k) => n + r[k] / 1 * z), reach = HH * clamp(0.22 + sp * 0.12, 0.25, 0.62);
+            let to = ground(from[0] + dir[0] * reach, from[1] + dir[1] * reach);
+            if (best) { const t = Math.hypot(best.p[0] - at[0], best.p[2] - at[2]) / speed; to = [best.p[0], 0, best.p[2] + (best.ice > 0 ? 0 : best.speed * t)]; }
+            if (g.throwCard(i, at, to, speed, curve)) { hand[i] = null; if (++thrown === 1) say(''); }
+        }
+        addEventListener('keydown', e => { const i = '123'.indexOf(e.key); if (i < 0 || !e.key || e.repeat || mode !== 'fight' || !hand[i]) return; wake(); const t = g.enemies.filter(x => !x.dead).sort((a, b) => b.p[2] - a.p[2])[0]; if (!t) return; const s = toScreen(t.p), dx = s[0] - hand[i].x, dy = s[1] - hand[i].y, d = Math.hypot(dx, dy) || 1; throwAt(i, [dx / d, dy / d], 1.6, 0); });
+        const setMute = () => { $('mute').setAttribute('aria-pressed', muted); if (out) out.gain.value = muted ? 0 : 0.55; };
+        $('mute').addEventListener('click', () => { muted = !muted; wake(); setMute(); try { localStorage.setItem('house-edge-mute', muted ? '1' : '0'); } catch (e) {} });
+
+        function ui(dt) {            // everything held up to the glass, in pixels from the middle
+            const list = [], put = (x, y, z, more) => list.push({ p: [x - W / 2, HH / 2 - y, z], ...more }), k = 1 - Math.exp(-dt * 16);
+            if (mode === 'pack' && pack) {
+                pack.t += dt; const pull = pack.from === null ? 0 : Math.abs(pack.to - pack.from) / (pack.h * 0.72), rx = clamp((hover[1] - pack.y) / HH, -0.5, 0.5), ry = clamp((hover[0] - pack.x) / W, -0.5, 0.5); pack.tx += (rx * 0.7 - pack.tx) * k * 0.6; pack.ty += (ry * 0.9 - pack.ty) * k * 0.6;
+                if (pack.open) pack.open += dt; const o = pack.open, idle = calm.matches ? 0 : Math.sin(pack.t * 1.8) * 0.05, q = qm(qy(pack.ty + idle), qm(qx(pack.tx), qz(idle * 0.4 + pull * 0.04))), all = { q, h: pack.h, cell: 9, back: 9, finish: 1 };
+                put(pack.x, pack.y + o * o * 1900, 0, { ...all, crop: [0, 0.14, 1, 1] });
+                put(pack.x + o * 520, pack.y - pull * 12 - o * 900 + o * o * 1500, 6, { ...all, q: qm(q, qz(-pull * 0.09 - o * 7)), crop: [0, 0, 1, 0.14] });
+                if (o > 0.34) spread();
+            }
+            if (mode === 'reveal') for (const s of shown) {
+                if ((s.wait -= dt) > 0) { put(s.x, s.y, 0, { q: qy(Math.PI), h: s.h, cell: 8 }); continue; }
+                s.x += (s.tx - s.x) * k * 0.7; s.y += (s.ty - s.y) * k * 0.7; s.face += ((s.up ? 1 : 0) - s.face) * k * 0.8; s.glow *= Math.exp(-dt * 5);
+                const dx = (hover[0] - s.tx) / s.h, dy = (hover[1] - s.ty) / s.h, near = Math.abs(dx) < 0.42 && Math.abs(dy) < 0.56, sway = calm.matches ? 0 : Math.sin(now * 1.3 + s.tx) * 0.09; s.a += ((near ? dx * 1.2 : sway) - s.a) * k * 0.5; s.b += ((near ? dy * 0.9 : sway * 0.6) - s.b) * k * 0.5;
+                put(s.x, s.y, Math.sin(s.face * Math.PI) * 120 + (near ? 26 : 0), { q: qm(qy((1 - s.face) * Math.PI + s.a), qx(s.b)), h: s.h, cell: s.card.kind, finish: s.card.finish, glow: s.glow });
+            }
+            if (mode === 'fight') {
+                const h = cardH(); let top = null;
+                for (let i = 0; i < 3; i++) {
+                    const card = g.hand[i]; if (!card) { hand[i] = null; continue; } const [tx, ty] = slotAt(i); let c = hand[i]; if (!c || c.card !== card) c = hand[i] = { card, x: tx, y: HH + h, vx: 0, vy: 0, a: 0, b: 0 };
+                    const mine = held && held.i === i, gx = mine ? held.x + held.dx * 0.4 : tx, gy = mine ? held.y + held.dy * 0.4 - h * 0.12 : ty, kk = 1 - Math.exp(-dt * (mine ? 38 : 15)), px = c.x, py = c.y; c.x += (gx - c.x) * kk; c.y += (gy - c.y) * kk;
+                    const vx = clamp((c.x - px) / Math.max(dt, 0.004) / 1400, -1, 1), vy = clamp((c.y - py) / Math.max(dt, 0.004) / 1400, -1, 1), sway = calm.matches ? 0 : Math.sin(now * 1.6 + i * 2) * 0.07; c.a += ((mine ? vx * 1.1 : sway) - c.a) * k; c.b += ((mine ? vy * 0.9 : sway * 0.5) - c.b) * k;
+                    const it = [c.x, c.y, mine ? 70 : 0, { q: qm(qz(mine ? -vx * 0.3 : (1 - i) * 0.09), qm(qy(c.a), qx(c.b))), h, cell: card.kind, finish: card.finish }]; if (mine) top = it; else put(...it);
+                }
+                if (top) put(...top);
+            }
+            return list;
+        }
+
+        // ---------- the loop
+        function size() {
+            W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
+            if (!g) return; const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
+            if (mode === 'reveal') { const was = shown; spread(); shown.forEach((n, i) => { n.up = was[i].up; n.face = was[i].face; n.wait = 0; }); if (shown.every(x => x.up)) { say(''); buttons([g.wave ? 'Done' : 'Fight', () => g.wave ? shop() : fight(), true]); } } else if (pack) { pack.x = W / 2; pack.y = HH / 2; pack.h = Math.min(360, HH * 0.52); }
+        }
+        let last = 0, spare = 0;
+        function frame(t) {
+            requestAnimationFrame(frame); const real = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; now += real; if (gl.isContextLost()) return;
+            slow = Math.max(0, slow - real); shake = calm.matches ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
+            if (mode === 'fight' || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
+            for (const e of g.events.splice(0)) happen(e);
+            look(); draw(ui(real)); drawOver(dt, real); hud();
+        }
+        canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
+        if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
+        else document.fonts.load('40px House').catch(() => {}).then(() => { setMute(); begin(); build(); requestAnimationFrame(frame); });
+    </script>
+</body>
+</html>
