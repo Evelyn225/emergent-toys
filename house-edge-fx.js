@@ -46,7 +46,8 @@ function happen(e) {
     if (w === 'split') { tone(700, 1400, 0.08, 0.15, 'triangle'); puff(e.p, 6, '#8dffb0', 4, 2); }
     if (w === 'bounce') { tone(1200, 2000, 0.09, 0.15, 'triangle'); puff(e.p, 8, '#fff', 4, 3); }
     if (w === 'land') hiss(1400, 500, 0.05, 0.3); if (w === 'caught') hiss(1800, 900, 0.05, 0.5);
-    if (w === 'bite') { shake = 2; tone(160, 45, 0.5, 0.8, 'sawtooth'); puff(e.p, 16, '#ff5d5d', 6, 7); hurt = 1; buzz([40, 30, 60]); }
+    if (w === 'bite') { shake = 2; tone(160, 45, 0.5, 0.8, 'sawtooth'); puff(e.p, 16, '#ff5d5d', 6, 7); hurt = 1; buzz([40, 30, 60]); rings.push({ p: [e.p[0], 0, 3], r: 6, t: 0, life: 0.45, color: '#ff5d5d' }); }
+    if (w === 'bet') { betAt = { won: e.won, n: e.n, t: 0 }; if (e.won) { for (let i = 0; i < 9; i++) tone(1000 + i * 140, 1000 + i * 140, 0.06, 0.11, 'square', i * 0.045); buzz([15, 25, 15, 25, 40]); screenBurst(W - 60, 88, 34, '#ffce54', 380); } else { tone(300, 140, 0.35, 0.3, 'square'); tone(220, 90, 0.4, 0.3, 'square', 0.12); } }
     if (w === 'clear') { [0, 4, 7, 12].forEach((n, i) => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.25, 0.16, 'triangle', i * 0.08)); setTimeout(() => { if (mode === 'fight' && !g.fighting) (e.won ? beaten : shop)(); }, 700); }
     if (w === 'over') { tone(220, 40, 1.4, 0.6, 'sawtooth'); lost(); }
     if (w === 'deal') { hiss(2600, 1500, 0.05, 0.25); }
@@ -54,9 +55,9 @@ function happen(e) {
 // The boss's name and how much of it is left. Two of them share the bar.
 let barAt = 1;
 function bossBar() {
-    const all = g.enemies.filter(e => e.boss), who = H.bossOf(g.wave); if (mode !== 'fight' || !who || !all.length) { barAt = 1; return false; }
+    const all = g.enemies.filter(e => e.boss), who = H.bossOf(g.wave); if (mode !== 'fight' || !who || !all.length || $('say').textContent) { barAt = 1; return false; }
     const pair = who[0] === 'twin' ? 2 : 1, left = clamp(all.reduce((n, e) => n + (e.dead ? 0 : e.hp / e.full), 0) / pair, 0, 1); barAt += (left - barAt) * 0.12;
-    const low = HH < 480, w = Math.min(W * (low ? 0.36 : 0.72), 460), x = W / 2 - w / 2, y = low ? 40 : W > 760 ? 34 : 128; o2.globalAlpha = 1; o2.textAlign = 'center'; o2.font = (low ? 19 : 25) + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#06120e'; o2.strokeText(who[1], W / 2, y - 8); o2.fillStyle = '#ffce54'; o2.fillText(who[1], W / 2, y - 8);
+    const low = HH < 480, w = low ? Math.min(W - 380, 460) : Math.min(W * 0.72, 460), mid = low ? 290 + (W - 370) / 2 : W / 2, x = mid - w / 2, y = low ? 40 : W > 760 ? 34 : 128; o2.globalAlpha = 1; o2.textAlign = 'center'; o2.font = (low ? 19 : 25) + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#06120e'; o2.strokeText(who[1], mid, y - 8); o2.fillStyle = '#ffce54'; o2.fillText(who[1], mid, y - 8);
     o2.fillStyle = '#0009'; o2.beginPath(); o2.roundRect(x - 2, y - 2, w + 4, 12, 6); o2.fill(); o2.fillStyle = '#ffffff90'; o2.beginPath(); o2.roundRect(x, y, w * Math.max(0.02, barAt), 8, 4); o2.fill(); o2.fillStyle = '#e8364a'; o2.beginPath(); o2.roundRect(x, y, w * Math.max(0.005, left), 8, 4); o2.fill(); return true;
 }
 let hurt = 0, gusts = 0;
@@ -68,7 +69,7 @@ function drawOver(dt, real) {
     for (const b of bolts) { b.t += dt; o2.globalAlpha = 1 - b.t / 0.26; for (const [w, c] of [[9, '#fff27a88'], [3, '#fff']]) { o2.strokeStyle = c; o2.lineWidth = w; o2.beginPath(); b.path.forEach((p, i) => { const s = toScreen([p[0], p[1] + 0.2, p[2]]); if (i) { const q = toScreen([b.path[i - 1][0], b.path[i - 1][1] + 0.2, b.path[i - 1][2]]); for (const j of [0.25, 0.5, 0.75]) o2.lineTo(mix(q[0], s[0], j) + rand(-11, 11), mix(q[1], s[1], j) + rand(-11, 11)); } o2.lineTo(s[0], s[1]); }); o2.stroke(); } }
     for (const b of bits) { const d = b.flat ? real : dt; b.t += d; o2.fillStyle = b.color; o2.globalAlpha = clamp((1 - b.t / b.life) * 1.6, 0, 1); if (b.flat) { b.p[0] += b.v[0] * d; b.p[1] += b.v[1] * d; b.v[1] += 700 * d; o2.fillRect(b.p[0], b.p[1], b.s, b.s); } else { b.v[1] -= 16 * d; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * d; if (b.p[1] < 0.03) { b.p[1] = 0.03; b.v[1] *= -0.4; } const s = toScreen(b.p), z = b.s * s[2]; o2.fillRect(s[0] - z / 2, s[1] - z / 2, z, z); } }
     o2.textAlign = 'center'; for (const n of nums) { n.t += dt; const s = toScreen([n.p[0], n.p[1] + 0.8 + Math.max(0, n.t) * 1.3, n.p[2]]), z = (n.big ? 34 : 24) * (n.t < 0.12 ? 0.6 + n.t * 5 : 1.1); o2.globalAlpha = clamp(3 - n.t * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#1d1220'; o2.strokeText(n.n, s[0], clamp(s[1], 70, HH - 20)); o2.fillStyle = n.gold ? '#ffce54' : n.big ? '#8dffb0' : '#fff3d6'; o2.fillText(n.n, s[0], clamp(s[1], 70, HH - 20)); }
-    charmRow(real);
+    charmRow(real); betTag(real); if (mode === 'bet') betOver(real);
     const bosses = bossBar();
     for (const e of g.enemies) if (e.type === 'gold' && !e.dead && Math.random() < 0.4) puff(e.p, 1, '#ffe08a', 1, 3);
     if (combo > 2 && now - comboAt < 1.1) { const a = now - comboAt, z = Math.min(76, 34 + combo * 3) * (1 + Math.max(0, 0.12 - a) * 3); o2.globalAlpha = clamp((1.1 - a) * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 8; o2.strokeStyle = '#1d1220'; const y = HH < 480 ? 60 : bosses ? 168 : 118; o2.strokeText(combo + ' hits', W / 2, y); o2.fillStyle = combo > 9 ? '#ffce54' : '#fff3d6'; o2.fillText(combo + ' hits', W / 2, y); }

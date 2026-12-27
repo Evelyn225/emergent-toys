@@ -224,3 +224,16 @@ test('bosses take turns, and each has its trick', () => {
   [g, all] = at(10); assert.strictEqual(all.length, 2); const speed = all[1].speed; all[0].hp = 1; all[0].p = [0, 1.1, -5]; all[1].p[0] = 3; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 1); assert.ok(all[0].dead && all[1].speed === speed * 2, 'gets angry');
   [g, all] = at(15); all[0].hp = Math.ceil(all[0].full * 2 / 3) + 0.5; all[0].p[2] = -6; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 2.5); const n = g.enemies.length - 1; assert.ok(n >= 1 && n <= 6, 'rolls ' + n);
 });
+
+test('side bets: placed in the store, settled in the wave, never past the limit', () => {
+  const g = shopping(500), limit = g.terms().limit;
+  assert.ok(![0, -5, 1.5, NaN, limit + 1, 501].some(n => g.wager(n))); assert.ok(g.wager(limit)); assert.ok(!g.wager(1), 'one at a time'); assert.strictEqual(g.chips, 500 - limit);
+  const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.bet.stake, limit); assert.strictEqual(h.chips, 500 - limit);
+  assert.ok(g.unbet() && !g.unbet()); assert.strictEqual(g.chips, 500);
+  const played = (id, act) => { const g = shopping(100); g.offer = id; g.wager(20); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; act(g); const early = g.chips; g.queue = []; g.enemies = []; run(g, 0.1); return [early, g.chips, g.bet]; };
+  assert.deepStrictEqual(played('CLEAN', () => {}), [80, 120, null]);
+  assert.deepStrictEqual(played('CLEAN', g => { g.spawn('die', 0, 3.09); run(g, 0.3); }), [80, 80, null]);
+  assert.deepStrictEqual(played('FEW', g => { for (let i = 0; i <= g.terms().n; i++) { g.hand[0] = g.make(0); g.throwCard(0, [0, 4, 7], [0, 0, -9], 22); } }), [80, 80, null]);
+  assert.deepStrictEqual(played('STREAK', () => {}), [80, 80, null]);
+  const [early, , after] = played('STREAK', g => { g.row = 98; g.rowAt = g.time; const e = g.spawn('die', 0, -5); e.speed = 0; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.9); }); assert.ok(early >= 120 && after === null, 'paid on the spot');
+});

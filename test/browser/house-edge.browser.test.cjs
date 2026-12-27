@@ -71,6 +71,11 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#do button:text-is("Wave 2")');
       assert.match(await page.textContent('#wave'), /^Wave 2/);
       assert.strictEqual(await page.evaluate(() => g.hand.length), 4);
+      // A side bet can be placed and is shown in the wave.
+      await page.evaluate(() => { g.queue = []; g.enemies = []; g.fighting = false; g.chips = 300; g.stock(); shop(); });
+      const had = await page.evaluate(() => g.chips); await page.click('#do button:text-is("Side bet")'); await page.locator('#do button').first().click(); await page.click('#do button:text-is("Done")');
+      assert.ok(await page.evaluate(() => g.bet && g.bet.stake) > 0); assert.ok(await page.evaluate(() => g.chips) < had);
+      await page.locator('#do button', { hasText: /^Wave/ }).click(); assert.strictEqual(await page.evaluate(() => mode), 'fight');
       // Losing pays tickets, and tickets buy upgrades that the next run starts with.
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.hearts = 1; g.charms = []; const e = g.spawn('die', 0, 3.05); e.speed = 2; g.queue = [{ at: 1e9, type: 'die', x: 0 }]; });
       await page.waitForFunction(() => mode === 'over');

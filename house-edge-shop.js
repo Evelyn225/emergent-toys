@@ -24,8 +24,9 @@ function shopButtons() {
     const it = g.shelf[picked], list = [];
     if (it && !it.sold) list.push([it.what === 'heart' && g.hearts >= g.most ? 'Hearts are full' : full(it) ? 'No room for it' : 'Buy, ' + g.cost(it) + ' chips', () => purchase(picked), true, !g.canBuy(it)]);
     if (g.charms.length < H.CHARMS.length) list.push(['New charms, ' + (g.rerollCost() || 'free'), restock, false, g.chips < g.rerollCost()]);
+    if (it && !it.sold) { list.push(['Wave ' + (g.wave + 1), fight, !g.canBuy(it)]); buttons(...list); keepRun(); return; }
     if (g.charms.length) list.push(['Charms ' + g.charms.length + '/' + g.slots, openCharms]);
-    list.push(['Deck ' + g.deck.length, openDeck], ['Wave ' + (g.wave + 1), fight, !it || it.sold || !g.canBuy(it)]);
+    list.push(['Deck ' + g.deck.length, openDeck], [g.bet ? 'Bet ' + g.bet.stake : 'Side bet', openBet], ['Wave ' + (g.wave + 1), fight, true]);
     buttons(...list); keepRun();
 }
 function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold])); }
