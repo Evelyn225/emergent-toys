@@ -47,13 +47,15 @@ vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
   c += uSkyCol * fr * (.05 + gloss * .4) * ao;
   return c;
 }
-vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow and comes back out bluer
-  float nl = dot(N, uSun), w = max((nl + .25) / 1.25, 0.);
-  vec3 c = alb * (uSunCol * mix(max(nl, 0.), w, .55) * sh + mix(uBounce, uSkyCol, N.y * .5 + .5) * ao * 1.08);
+vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light goes into snow, wanders about, and comes back out bluer
+  float nl = dot(N, uSun), w = max((nl + .35) / 1.35, 0.);
+  vec3 c = alb * (uSunCol * mix(max(nl, 0.), w * w, .5) * sh + mix(uBounce, uSkyCol, N.y * .5 + .5) * ao * 1.08);
+  c += alb * uSkyCol * vec3(.02, .09, .20) * (1. - clamp(nl, 0., 1.) * sh) * ao; // what is left in the hollows and shadows
   float far = length(P - cameraPosition);
-  if (far < 70.) { // crystals facing the right way
-    vec4 q = texture(uNoise, P.xz * .9), r = texture(uNoise, P.xz * .9 + V.xz * .13 + V.y * .07);
-    c += uSunCol * sh * smoothstep(.965, 1., q.a) * smoothstep(.72, 1., r.a) * 1.5 * (1. - far / 70.);
+  if (far < 90. && sh > .05) { // crystals facing the right way: the grid coarsens with distance so that each one is about a pixel, however far off
+    float l = log2(max(far, 2.) * .55), k = floor(l), m = l - k; vec2 p = P.xz + P.y * .37; float e = exp2(-k) * .62, turn = dot(V, vec3(23., 11., 19.));
+    float g0 = fract(texture(uNoise, p * e).a * 7.3 + turn), g1 = fract(texture(uNoise, p * e * .5 + .37).a * 7.3 + turn);
+    float lobe = .10 + .90 * pow(facing(unit(uSun + V, N), N), 6.); c += uSunCol * sh * lobe * (smoothstep(.955, 1., g0) * (1. - m) + smoothstep(.955, 1., g1) * m) * .8 * smoothstep(90., 40., far);
   }
   return c;
 }`;
@@ -149,47 +151,47 @@ void main() {
   float near = 1. - smoothstep(20., 90., dist), mid = 1. - smoothstep(90., 500., dist);
   vec4 a = nz(vP.xz / 40.), b = nz(vP.xz / 6.), c4 = nz(vP.xz / 1.25), big = nz(vP.xz / 180.);
   float edge = abs(vT.x) + (b.r - .5) * 1.5 + (c4.g - .5) * .5, run = 1. - smoothstep(vT.z - .5, vT.z + .25, edge);
-  // wind ripples and lumps in the powder
+  // powder at the sides: soft hollows, wind ripples lying across the wind, and a fine grain up close
   vec2 e = vec2(.05, 0.); float r0 = c4.r;
-  vec2 g1 = vec2(nz((vP.xz + e.xy * 3.) / 6.).g - b.g, nz((vP.xz + e.yx * 3.) / 6.).g - b.g) * 2.4, g2 = vec2(nz((vP.xz + e.xy) / 1.25).r - r0, nz((vP.xz + e.yx) / 1.25).r - r0) * 3.;
-  float wind = vP.x * .55 + vP.z * .25 + a.r * 14.; float rip = cos(wind * 7.) * smoothstep(.45, .7, a.g);
-  vec2 bump = g1 * mid * 1.1 + g2 * near * .9 + vec2(.55, .25) * rip * .09 * near;
-  // the run: a hundred boards have been down it
-  vec2 tr = vec2(vT.x, vT.y); float w1 = nz(vec2(tr.x * .21 + sin(tr.y * .10472) * .3, tr.y * .00416667)).g, w2 = nz(vec2(tr.x * .52 + sin(tr.y * .05236 + 2.) * .8, tr.y * .00833333 + .3)).g;
-  float d1 = nz(vec2((tr.x + .06) * .21 + sin(tr.y * .10472) * .3, tr.y * .00416667)).g - w1, d2 = nz(vec2((tr.x + .06) * .52 + sin(tr.y * .05236 + 2.) * .8, tr.y * .00833333 + .3)).g - w2;
-  float groove = smoothstep(.54, .66, w1) * .6 + smoothstep(.56, .64, w2) * .7;
-  bump = mix(bump, g2 * near * .8 + vec2(d1 * 1.5 + d2 * 1.9, 0.) * (.3 + .7 * mid), run);
-  N = normalize(N + vec3(-bump.x, 0., -bump.y) * 1.25);
-  float sh = sunlight(vP, G), ao = .72 + .28 * a.r + (b.r - .5) * .12;
-  vec3 alb = uSnowCol * (.93 + .06 * big.r);
-  vec3 ice = uSnowCol * mix(vec3(.50, .63, .77), vec3(.74, .83, .92), clamp(b.g * .8 + c4.g * .5 - groove * .28, 0., 1.));
-  alb = mix(alb, ice, run * .92); ao *= 1. - .22 * groove * run;
-  float lip = smoothstep(vT.z - .8, vT.z, edge) * (1. - smoothstep(vT.z, vT.z + 1.8, edge)); alb = mix(alb, uSnowCol, lip * .8); ao *= 1. - .25 * lip * smoothstep(.45, .7, c4.r);
-  // crumbs of thrown snow beside the run
-  float crumb = smoothstep(.70, .78, c4.g) * lip * near; N = normalize(N + vec3(c4.r - .5, 0., c4.g - .5) * crumb * 1.8);
+  vec2 g1 = vec2(nz((vP.xz + e.xy * 5.) / 6.).r - b.r, nz((vP.xz + e.yx * 5.) / 6.).r - b.r) * 2.6, g2 = vec2(nz((vP.xz + e.xy) / 1.25).r - r0, nz((vP.xz + e.yx) / 1.25).r - r0) * 1.9;
+  vec2 wd = vec2(.88, .47); float wind = vP.x * 3. + vP.z * 1.59916 + a.r * 30. + b.g * 2.6, rip = cos(wind) * (1. - smoothstep(.6, 1.8, fwidth(wind))) * smoothstep(.40, .68, a.g + (b.r - .5) * .3); // whole waves again
+  vec2 powder = g1 * (.25 + .75 * mid) + g2 * near * .7 + wd * rip * .20;
+  // the run: combed by the machine at night, then ridden. Along is a whole number of waves round the wrap, so nothing jumps there
+  vec2 tr = vT.xy; vec4 worn = nz(vec2(tr.x / 9., tr.y / 28.8)); float use = smoothstep(.50, .68, worn.r + (b.g - .5) * .35), fx = max(fwidth(tr.x), 1e-4);
+  float comb = sin(tr.x * 34.9) * (1. - smoothstep(.034, .085, fx)) * (1. - use), pass = tr.x + 1.7, seam = pass - floor(pass / 3.4 + .5) * 3.4, ridge = exp(-seam * seam * 130.);
+  float hollow = 0., thrown = 0., gx = 0.; // where others have carved: a clean cut, and the snow it pushed up on one side
+  for (int i = 0; i < 3; i++) { float q = float(i), ph = tr.y * .00218166, x0 = sin(ph * (17. + q * 12.) + q * 2.4) * (2.5 - q * .5) + sin(ph * (31. - q * 5.) + q) * .5, dx = tr.x - x0, bend = cos(ph * (17. + q * 12.) + q * 2.4 + 1.57), wd_ = .085 + .06 * abs(bend) + fx * .7, u = dx / wd_, soft = min(1., .10 / wd_), g = exp(-u * u) * soft, l = exp(-(u - 1.7 * sign(bend)) * (u - 1.7 * sign(bend)) * 1.6) * soft * abs(bend); hollow += g; thrown += l; gx += (2. * u * g - 3.2 * (u - 1.7 * sign(bend)) * l * .55) * .62; }
+  float ridden = clamp(hollow + thrown, 0., 1.);
+  vec2 packed = vec2(comb * .34 * (1. - ridden) - seam * ridge * 5. * (1. - use) * near + gx * (.35 + .65 * near), 0.) + g2 * near * (.35 + .75 * use) + g1 * use * .8 * (.3 + .7 * mid);
+  vec2 bump = mix(powder, packed, run); N = normalize(N + vec3(-bump.x, 0., -bump.y));
+  float sh = sunlight(vP, G), ao = .84 + .16 * a.r + (b.r - .5) * .10;
+  vec3 alb = uSnowCol * (.82 + .10 * big.r + .05 * a.r);
+  vec3 firm = uSnowCol * mix(vec3(.66, .745, .83), vec3(.79, .85, .90), clamp(worn.g * .7 + c4.g * .3 + .15 * use, 0., 1.)); alb = mix(alb, firm, run); ao *= 1. - run * (.34 * hollow + .16 * comb); alb = mix(alb, uSnowCol, run * thrown * .6);
+  float lip = smoothstep(vT.z - .8, vT.z, edge) * (1. - smoothstep(vT.z, vT.z + 2.4, edge)), crumb = smoothstep(.62, .74, c4.g) * lip * near; // thrown snow lying in crumbs along the side
+  N = normalize(N + vec3(c4.r - .5, 0., c4.b - .5) * crumb * .9); ao *= 1. - .18 * lip * smoothstep(.45, .7, c4.r);
   vec3 c = snowLit(N, V, vP, ao, sh, alb);
-  c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 60.) * .35;
-  // off the run the snow is thin, and the hill shows through it: winter grass in tufts, bare earth and pebbles
-  float thin = big.g * .50 + a.r * .55 + b.r * .28 + (nz(mat2(.8, .6, -.6, .8) * vP.xz / 3.3 + a.rg * 1.5).r - .5) * .34 * (.4 + .6 * mid) + .05 * smoothstep(20., 60., abs(vT.x)) - .05 * smoothstep(.2, .5, abs(G.x));
-  float bare = smoothstep(.70, .79, thin) * smoothstep(vT.z + .9, vT.z + 3.2, edge);
+  c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 24.) * .10 * (1. - .6 * use); // a combed slope shines a little towards the sun
+  // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
+  // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
+  float bare = smoothstep(.86, 1.02, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
   if (bare > .01) {
-    vec2 wp = vP.xz + (a.rg - .5) * 9. + (b.gr - .5) * 1.6; vec4 bl = nz(vec2(wp.x * .83 + wp.y * .55, wp.x * -.55 + wp.y * .83) * vec2(1.25, .5)), tf = mix(nz(mat2(.8, .6, -.6, .8) * wp / 3.1), nz(mat2(.28, .96, -.96, .28) * wp / 7.3), .5); float close = 1. - smoothstep(8., 45., dist), tuft = mix(a.b * .5 + big.g * .5, tf.g, close) * .6 + mix(.5, bl.r, close) * .5 + mix(a.r, b.g, .3 + .7 * mid) * .25, stone = smoothstep(.70, .76, c4.b * .55 + b.b * .5) * (.3 + .7 * mid);
-    vec3 gr = mix(vec3(.085, .10, .035), mix(vec3(.24, .29, .085), vec3(.40, .34, .14), smoothstep(.35, .65, a.g)), clamp(tuft * 1.25 - .25, 0., 1.)); gr = mix(gr, vec3(.23, .17, .11), smoothstep(.60, .72, a.b) * .7); gr = mix(gr, vec3(.52, .49, .44) * (.6 + .6 * tf.r), stone * .8 * close);
-    vec3 Ng = normalize(G + vec3(bl.r - .5, 0., bl.g - .5) * .9 * (.25 + .75 * near) + vec3(tf.r - .5, 0., tf.b - .5) * .8 * close);
-    c = mix(c, lit(gr, Ng, V, vP, ao * (.62 + .5 * tuft), .02, sh), bare);
+    vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
+    float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
+    vec3 gr = mix(vec3(.045, .040, .028), mix(vec3(.17, .165, .085), vec3(.40, .33, .20), smoothstep(.35, .65, a.g + (sm.r - .5) * .5)), smoothstep(.34, .72, blade)); gr = mix(gr, vec3(.13, .10, .078) * (.7 + .6 * blade), smoothstep(.50, .66, b.b) * .7); gr = mix(gr, vec3(.42, .41, .40) * (.5 + .8 * c4.r), stone * .85); gr = mix(gr, uSnowCol * .72, smoothstep(.60, .82, blade) * .42); // frost on the tips
+    vec3 Ng = normalize(G + vec3(sm.r - .5, 0., sm.g - .5) * 1.1 * close + vec3(c4.r - .5, 0., c4.g - .5) * .5 * mid);
+    c = mix(c * (1. - .5 * show * (1. - show)), lit(gr, Ng, V, vP, ao * (.42 + .62 * blade), .02, sh), show);
   }
   // rock, wherever snow can't hold on
   float steep = 1. - G.y, rk = smoothstep(.34, .47, steep + (a.g - .5) * .22 + (b.r - .5) * .2);
   if (rk > .01) {
-    vec3 w = pow(abs(G), vec3(4.)); w /= w.x + w.y + w.z; vec2 px = vec2(vP.z, vP.y * .55), pz = vec2(vP.x, vP.y * .55);
-    vec4 r1 = nz(px / 18.) * w.x + nz(pz / 18.) * w.z + a * w.y, r2 = nz(px / 3.6) * w.x + nz(pz / 3.6) * w.z + b * w.y, r3 = nz(px / 48.) * w.x + nz(pz / 48.) * w.z + big * w.y;
-    float strata = nz(vec2(r3.r * .3, vP.y / 20. + r1.r * .12)).g, crack = smoothstep(.34, .62, r1.b) * .6 + smoothstep(.35, .7, r2.b) * .4;
-    float fis = nz(vec2((vP.x + vP.z) / 7.2, vP.y / 36.)).b, fine = nz(vec2((vP.x - vP.z) / 2.4, vP.y / 6.)).b; crack = clamp(crack * .55 + smoothstep(.42, .72, fis) * .65 + smoothstep(.45, .75, fine) * .3 * near, 0., 1.);
-    vec3 rock = mix(vec3(.40, .37, .35), vec3(.90, .85, .76), clamp(r1.r * .9 + (r2.g - .4) * .8 + (strata - .5) * .9, 0., 1.)); rock = mix(rock, vec3(.55, .42, .30), smoothstep(.55, .8, r3.g) * .4); rock *= 1. - .72 * crack;
-    float ex = .35; vec3 M = normalize(G + vec3(r1.r - nz((px + ex) / 18.).r * w.x - nz((pz + ex) / 18.).r * w.z - a.r * w.y, (r2.r - .5) * .7, r2.g - .5) * vec3(3., 1., 1.) * .8);
-    { float hgt = -crack * .85 + r1.r * 1.1 + r2.g * .35 + strata * .5; vec3 sx = dFdx(vP), sy = dFdy(vP), fn = unit(cross(sx, sy), G); fn *= sign(dot(fn, G)); vec3 r1_ = cross(sy, G), r2_ = cross(G, sx); float dt = dot(sx, r1_); vec3 gr = sign(dt) * (dFdx(hgt) * r1_ + dFdy(hgt) * r2_); M = unit(abs(dt) * unit(mix(G, fn, .55), G) - gr * 1.1 * mid, G); }
-    float ledge = smoothstep(.50, .66, r2.g * .5 + strata * .45 + G.y * .45 - .1);
-    vec3 rc = lit(rock, M, V, vP, (1. - .5 * crack) * .9, .05, sh); rc = mix(rc, snowLit(normalize(G + vec3(0., .7, 0.)), V, vP, .9, sh, uSnowCol * .95), ledge * .9);
+    vec3 w = pow(abs(G), vec3(4.)); w /= w.x + w.y + w.z; vec2 px = vec2(vP.z, vP.y), pz = vec2(vP.x, vP.y);
+    vec4 r1 = nz(px / 18.) * w.x + nz(pz / 18.) * w.z + a * w.y, r2 = nz(px / 3.6) * w.x + nz(pz / 3.6) * w.z + b * w.y;
+    float dip = vP.y + (r1.r - .5) * 3.4 + dot(vP.xz, vec2(.10, .0631944)) + (r2.r - .5) * .5, bed = nz(vec2(.13, dip / 26.)).r, thinb = nz(vec2(.57 + r1.g * .02, dip / 6.5)).g, fd = 1. - smoothstep(60., 220., dist), hgt = bed * 1.5 + thinb * .55 * fd + r2.g * .25 * fd - smoothstep(.55, .85, r1.b) * .55;
+    float shelf = nz(vec2(.13, (dip + .55) / 26.)).r - bed; // stepping back as it goes up: a ledge, and somewhere for snow to lie
+    vec3 rock = mix(vec3(.30, .285, .28), vec3(.74, .69, .61), clamp(bed * .75 + thinb * .45 + (r2.g - .5) * .5 - .15, 0., 1.)); rock = mix(rock, vec3(.52, .40, .29), smoothstep(.55, .8, r1.g) * .45); rock *= 1. - .5 * smoothstep(.5, .85, r1.b) - .22 * smoothstep(.6, .9, r2.b) * fd;
+    vec3 sx = dFdx(vP), sy = dFdy(vP), fn = unit(cross(sx, sy), G); fn *= sign(dot(fn, G)); vec3 r1_ = cross(sy, G), r2_ = cross(G, sx); float dt = dot(sx, r1_); vec3 gr = sign(dt) * (dFdx(hgt) * r1_ + dFdy(hgt) * r2_), M = unit(abs(dt) * unit(mix(G, fn, .55), G) - gr * .9 * mid, G);
+    float ledge = smoothstep(.02, .07, -shelf + (r2.g - .5) * .06 + (G.y - .55) * .10 + (M.y - G.y) * .10);
+    vec3 rc = lit(rock, M, V, vP, .55 + .45 * clamp(bed + thinb * .4, 0., 1.), .05, sh); rc = mix(rc, snowLit(normalize(G + vec3(0., .8, 0.)), V, vP, .95, sh, uSnowCol * .9), ledge);
     c = mix(c, rc, rk);
   }
   gl_FragColor = vec4(air(c, vP), 1.);
@@ -272,12 +274,13 @@ void main() {
   alb = texture(uMap, vUv).rgb;
 #endif
 #ifdef CRAG
+  float bedN;
   { // pale limestone: stained down its length, split by thin black joints
     float ds = 1. - smoothstep(60., 260., dist), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g;
-    vec4 a = texture(uNoise, vec2(u / 5.2, vP.y / 26.)), b = texture(uNoise, vec2(u / 1.5, vP.y / 5.)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.), g = texture(uNoise, vec2(u, vP.y) / 1.1);
-    float joint = smoothstep(.50, .78, a.b) * .75 + smoothstep(.55, .85, b.b) * .45 * ds, hg = a.r * .9 + b.r * .5 + g.g * .16 - joint * .7;
-    alb = mix(vec3(.74, .68, .59), vec3(1.10, 1.03, .90), clamp(a.r * .75 + b.g * .5 - .1, 0., 1.)); alb = mix(alb, vec3(.74, .53, .33), smoothstep(.56, .82, e.r) * .55); alb = mix(alb, vec3(.33, .34, .34), smoothstep(.60, .9, a.g) * .35); alb *= vC.r / max(vC.g, .01) * (1. - .55 * joint) * (.86 + .28 * g.g);
-    vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .55 * ds, G); gl = .04; ao *= 1. - .4 * joint;
+    vec4 a = texture(uNoise, vec2(u / 9., vP.y / 9.)), b = texture(uNoise, vec2(u / 2.3, vP.y / 2.3)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.); float dip = vO.y + (a.r - .5) * .7, bed = texture(uNoise, vec2(vC.r * .9, dip / 7.)).g, fine = texture(uNoise, vec2(vC.r * .3 + a.g * .02, dip / 2.2)).g;
+    float joint = smoothstep(.60, .88, a.b) * .8 + smoothstep(.62, .9, b.b) * .35 * ds, hg = bed * .7 + fine * .28 * ds + b.g * .22 - joint * .5;
+    alb = mix(vec3(.36, .335, .315), vec3(.80, .745, .655), clamp(bed * .75 + fine * .35 + (b.r - .5) * .45 - .08, 0., 1.)); alb = mix(alb, vec3(.60, .44, .30), smoothstep(.52, .80, e.r) * .5); alb = mix(alb, vec3(.25, .26, .27), smoothstep(.58, .85, a.g) * .45); alb *= vC.r / max(vC.g, .01) * (1. - .45 * joint);
+    vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .7 * ds, G); gl = .04; ao *= 1. - .4 * joint; bedN = bed;
   }
 #elif defined(BOARD) && !defined(MAP)
   { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
@@ -328,7 +331,11 @@ void main() {
   if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.22, 1., smoothstep(.02, .42, abs(R.y + .06))) * (.86 + .28 * texture(uNoise, vec2(vO.x * 60., vO.y * 1.5)).g); /* a dark line of horizon in it, which is what makes metal look like metal */ float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
-  if (uCap > 0.) { vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2); float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35); c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
+  if (uCap > 0.) { vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2); float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
+#ifdef CRAG
+    s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * .5); // it lies on every shelf, and clings to the rough beds
+#endif
+    c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
 #ifdef HANDS
   gl_FragColor = vec4(sane(c), 1.);
 #else
@@ -346,8 +353,12 @@ export const flameMaterial = () => new THREE.ShaderMaterial({ uniforms: { uPow: 
 export const trackMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   vertexShader: `attribute vec3 info; varying vec3 vI, vP; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vI = info; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0004 * gl_Position.w; }`,
   fragmentShader: /* glsl */`${LIGHT} varying vec3 vI, vP; // across -1..1, strength, along
-void main() { float a = abs(vI.x), n = texture(uNoise, vec2(vI.x * .15, vI.z * .4)).r, cut = 1. - smoothstep(.42, .62, a + (n - .5) * .3), lip = smoothstep(.45, .7, a + (n - .5) * .3) * (1. - smoothstep(.75, 1., a)); float sh = sunlight(vP, vec3(0., 1., 0.));
-  vec3 dark = uSnowCol * (uSkyCol * .62 + uSunCol * sh * (.30 + .16 * n)), pale = uSnowCol * (uSkyCol + uSunCol * sh * .85); gl_FragColor = vec4(air(mix(dark, pale, step(cut, lip)), vP), max(cut * .85, lip * .75) * vI.y); }` });
+void main() { // a trench with a clean floor, a shaded wall on the sunny side, and crumbs heaped along both edges
+  float n = texture(uNoise, vec2(vI.x * .11, vI.z * .16)).g, m = texture(uNoise, vec2(vI.x * .4, vI.z * .5)).r, a = abs(vI.x) + (n - .5) * .22, cut = 1. - smoothstep(.40, .62, a), heap = smoothstep(.46, .66, a) * (1. - smoothstep(.70, 1., a + (m - .5) * .4)); if (max(cut, heap) * vI.y < .01) discard;
+  vec3 px = dFdx(vP), py = dFdy(vP), U_ = unit(cross(px, py), vec3(0., 1., 0.)); U_ *= sign(U_.y + 1e-5); vec3 X = unit(px * dFdy(vI.z) - py * dFdx(vI.z), vec3(1., 0., 0.)); X *= sign(dot(X, px * dFdx(vI.x) + py * dFdy(vI.x)) + 1e-9);
+  float wall = smoothstep(.22, .46, a) * (1. - smoothstep(.52, .70, a)), back = smoothstep(.64, .74, a) * (1. - smoothstep(.85, 1., a)); vec3 V = unit(cameraPosition - vP, vec3(0., 1., 0.)), N = normalize(U_ + X * sign(vI.x) * (back * .8 - wall * 1.5) + vec3(m - .5, 0., n - .5) * (.25 + .9 * heap));
+  float sh = sunlight(vP, U_); vec3 alb = uSnowCol * mix(vec3(.60, .69, .79), vec3(.92), heap); vec3 c = snowLit(N, V, vP, mix(.62, 1., heap) + .1 * n, sh, alb);
+  gl_FragColor = vec4(air(c, vP), max(cut * .92, heap * .9) * vI.y); }` });
 
 // it travels with you, so it clears the alpha it covers: that is what keeps the ground's motion blur off it
 export const sprayMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U, uPix: { value: 600 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,

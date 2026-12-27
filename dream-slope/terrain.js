@@ -1,8 +1,8 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
 import { height, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE } from './path.js';
-import { rng, clamp, noise, fbm, merge, paint, hash2 } from './util.js';
-import { terrainMaterial, solidMaterial, depthMaterial } from './shaders.js';
+import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
+import { U, terrainMaterial, solidMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
 
 export const LEN = 48, WRAP = 2880;
@@ -37,25 +37,33 @@ function pine(seed) { // tiers of drooping, ragged branches; one unit is a metre
     for (let q = 0; q < n; q++) {
       const a = (q + r() * .55 + (i & 1) * .5) / n * 6.283, l = R * r.range(.76, 1.12), ca = Math.cos(a), sa = Math.sin(a), wide = l * .34 + .1, seg = 3, dr = r.range(.32, .52), pts = [];
       for (let e = 0; e <= seg; e++) { const u = e / seg, d = l * u, y = y0 + .30 * (1 - f) + .10 * l * Math.sin(u * 2.2) - dr * l * u * u, w = wide * (e === seg ? .12 : Math.sin((.16 + u * .84) * 2.7) * (e & 1 ? 1.12 : .82)), g = [.035 + .05 * u, .10 + .115 * u, .075 + .035 * u]; const m = v(ca * d, y + w * .18, sa * d, ca * .25, .94, sa * .25, g), L = v(ca * d - sa * w, y - w * .34, sa * d + ca * w, ca * .3 - sa * .6, .7, sa * .3 + ca * .6, g), Rr = v(ca * d + sa * w, y - w * .34, sa * d - ca * w, ca * .3 + sa * .6, .7, sa * .3 - ca * .6, g); pts.push([L, m, Rr]); }
-      for (let e = 0; e < seg; e++) for (const k of [0, 1]) I.push(pts[e][k], pts[e][k + 1], pts[e + 1][k], pts[e][k + 1], pts[e + 1][k + 1], pts[e + 1][k]);
+      for (let e = 0; e < seg; e++) for (const k of [0, 1]) I.push(pts[e][k], pts[e + 1][k], pts[e][k + 1], pts[e][k + 1], pts[e + 1][k], pts[e + 1][k + 1]);
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); return g;
 }
-const farPine = () => merge([[2.1, 3.6, 2.4], [1.55, 3.4, 4.6], [.95, 3.1, 7.2]].map(([r, h, y]) => paint(new THREE.ConeGeometry(r, h, 7, 1, true), [.05, .14, .09], .95, M4(0, y, 0, 0, y, 0, 1))));
+const farPine = () => { const g = merge([[2.1, 3.6, 2.4], [1.55, 3.4, 4.6], [.95, 3.1, 7.2]].map(([r, h, y]) => paint(new THREE.ConeGeometry(r, h, 7, 1, true), [.05, .14, .09], .95, M4(0, y, 0, 0, y, 0, 1)))), n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const y = n.getY(i) + .40, l = Math.hypot(n.getX(i), y, n.getZ(i)); n.setXYZ(i, n.getX(i) / l, y / l, n.getZ(i) / l); } return g; }; // the tops of the branches, which is where the snow is
 function boulder(seed) { const g = new THREE.IcosahedronGeometry(1, 4), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), d = .74 + .34 * noise(x * 1.5 + seed * 7, y * 1.5 + z * 1.9) + .16 * Math.abs(noise(x * 4 + seed, z * 4 - y * 3)); p.setXYZ(i, x * d * 1.15, y * d * .85, z * d); } g.computeVertexNormals(); return paint(g, [.5, .47, .43], .95); }
-// Limestone, split along its grain: a clump of tall broken blades, each a rough prism whose rings are chipped separately.
-// It faces +z, stands about 20 m tall and 11 wide. The colour is how open each corner is to the sky.
+// A crag of bedded rock: a few buttresses leaning together, each a pile of beds that step back as they go up, so there are
+// ledges for the snow. The corners run up through the beds, the way joints do. It faces +z, stands about 20 m tall and 11
+// wide. The colour is how open each corner is to the sky.
 function crag(seed, far) {
-  const r = rng(seed * 31 + 2), P = [], N = [], C = [], blades = [], n = far ? 15 : 34;
-  for (let i = 0; i < n; i++) { const x = (r() + r() - 1) * 5.6, back = r(), z = 2.2 - back * 5.2 - Math.abs(x) * .28; blades.push({ x, z, w: r.range(1.0, 2.5) * (far ? 1.35 : 1), h: (6 + 13 * Math.pow(back, .55)) * (1 - Math.pow(Math.abs(x) / 8, 2.4)) * (.92 + .20 * noise(x * .45 + seed * 9, back * 2.2)) * r.range(.88, 1.05), lean: r.range(-.09, .09), dip: r.range(.02, .13), sides: far ? 5 : r.int(5, 7), turn: r() * 6 }); }
-  const open = (x, y, z, me) => { let o = 1; for (const b of blades) if (b !== me) { const d = Math.hypot(x - b.x, (z - b.z) * 1.1) - b.w; if (y < b.h && d < 1.3) o -= (1.3 - Math.max(d, -.2)) * (b.z > z - .3 ? .22 : .07); } return clamp(o * (.72 + .28 * clamp(y / 5)), .30, 1); };
-  const tri = (a, b, c, me) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; for (const p of [a, b, c]) { P.push(...p); N.push(m[0] / l, m[1] / l, m[2] / l); const o = open(p[0] + m[0] / l * .3, p[1], p[2] + m[2] / l * .3, me), s = me.shade; C.push(o * s, o, o, .95); } };
-  for (const b of blades) {
-    b.shade = r.range(.8, 1.1); const rings = far ? 3 : 7, S = b.sides, R = Array.from({ length: S }, () => r.range(.55, 1.3)), g = []; let q = 1.14;
-    for (let j = 0; j <= rings; j++) { const f = j / rings, y = -3 + (b.h + 3) * (j && j < rings ? f + r.range(-.05, .05) : f), ring = []; if (j) q *= r() < .38 ? r.range(.70, .86) : r.range(.95, 1.06); for (let i = 0; i < S; i++) { const a = b.turn + i / S * 6.28318, k = b.w * R[i] * q * r.range(.80, 1.16); ring.push([b.x + Math.cos(a) * k + b.lean * y, y + (j === rings ? r.range(-1.1, .7) : r.range(-.55, .55)), b.z + Math.sin(a) * k * .82 - b.dip * y]); } g.push(ring); }
-    for (let j = 0; j < rings; j++) for (let i = 0; i < S; i++) { const k = (i + 1) % S, A = g[j][i], B = g[j][k], D = g[j + 1][i], E = g[j + 1][k]; if ((i + j) & 1) { tri(B, A, D, b); tri(B, D, E, b); } else { tri(B, A, E, b); tri(A, D, E, b); } }
-    const t = g[rings], m = [0, 1, 2].map(k => t.reduce((s, p) => s + p[k], 0) / S); m[1] += r.range(0, .35); for (let i = 0; i < S; i++) tri(t[(i + 1) % S], t[i], m, b);
+  const r = rng(seed * 31 + 2), P = [], N = [], C = [], masses = [], S = far ? 11 : 26;
+  const spots = [[r.range(-.8, .8), -2.2, 4.3, 1], [-3.3 + r.range(-.5, .4), -1.0, 3.1, r.range(.66, .86)], [3.2 + r.range(-.4, .5), -1.2, 3.2, r.range(.58, .82)], [r.range(-1.8, 1.8), .5, 2.8, r.range(.28, .46)]];
+  for (const [x, z, w, tall] of spots) masses.push({ x, z, w, h: 18.5 * tall, turn: r() * 6, lean: r.range(-.05, .05), key: r() * 90, shade: r.range(.88, 1.06) });
+  const open = (x, y, z, me) => { let o = 1; for (const b of masses) if (b !== me) { const d = Math.hypot(x - b.x, z - b.z) - b.w; if (y < b.h && d < 1.6) o -= (1.6 - Math.max(d, -.3)) * (b.z > z - .3 ? .20 : .10); } return clamp(o * (.70 + .30 * clamp(y / 5)), .30, 1); };
+  const tri = (a, b, c, me, dim = 1) => { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...m) || 1; for (const p of [a, b, c]) { P.push(...p); N.push(m[0] / l, m[1] / l, m[2] / l); const o = open(p[0] + m[0] / l * .3, p[1], p[2] + m[2] / l * .3, me) * dim; C.push(o * me.shade, o, o, .95); } };
+  for (const b of masses) {
+    // the outline seen from above: blocks that stand forward and notches between them, the same all the way up
+    const plan = Array.from({ length: S }, (_, i) => { const a = i / S * 6.28318 + b.turn, q = Math.floor(i / (far ? 1.6 : 3.2)); return { a: a + r.range(-.06, .06), k: .89 + .13 * noise(q * 1.7 + b.key, seed) + .08 * noise(i * .9 + b.key, 4) }; });
+    const beds = far ? 5 : Math.max(5, Math.round(b.h / 1.55)), ring = (y, k, chip) => plan.map((p, i) => { const g = b.w * k * (p.k + .13 * noise(i * .55 + b.key, y * .5) - chip * Math.max(0, noise(i * .8 + 9, y * 1.3 + b.key))); return [b.x + Math.cos(p.a) * g + b.lean * y, y + .28 * noise(i * .3 + b.key, y * .4), b.z + Math.sin(p.a) * g * .85 - y * .10]; });
+    let y = -3, k = 1.16, last = null;
+    for (let j = 0; j < beds; j++) {
+      const f = (j + 1) / beds, top = -3 + (b.h + 3) * f + (j < beds - 1 ? r.range(-.35, .35) : 0), k1 = k * r.range(.965, 1.02), foot = ring(y, k, .30), head = ring(top, k1, .30);
+      const band = (A, B, dim) => { for (let i = 0; i < S; i++) { const q = (i + 1) % S; if ((i + j) & 1) { tri(A[q], A[i], B[i], b, dim); tri(A[q], B[i], B[q], b, dim); } else { tri(A[q], A[i], B[q], b, dim); tri(A[i], B[i], B[q], b, dim); } } };
+      if (last) band(last, foot, 1); band(foot, head, 1); last = head; y = top; k = k1 * (j === beds - 2 ? r.range(.70, .86) : r() < .45 ? r.range(.80, .90) : r.range(.97, 1.05));
+    }
+    const m = [0, 1, 2].map(q => last.reduce((s, p) => s + p[q], 0) / S); m[1] += .25; for (let i = 0; i < S; i++) tri(last[(i + 1) % S], last[i], m, b);
   }
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); return o;
 }
@@ -83,10 +91,17 @@ const PROPS = {
 export const LINES = ['待ってますね', '起きてください', 'ここにいます', '静かに待っています', 'もう一度言ってください', '周りの会話みたいですね', '用があれば声をかけてください', '出口→', '次は 夢', '止まれ'];
 function signTexture() { const c = document.createElement('canvas'); c.width = 1024; c.height = 1280; const x = c.getContext('2d'); LINES.forEach((s, i) => { const y = i * 128, bg = ['#f3efe2', '#1c4f9c', '#f3efe2', '#0f7a55', '#f0c22c', '#f3efe2', '#1c4f9c', '#0f7a55', '#f3efe2', '#c62a28'][i], dark = bg === '#f3efe2' || bg === '#f0c22c'; x.fillStyle = bg; x.fillRect(0, y, 1024, 128); x.strokeStyle = dark ? '#20222a' : '#fff'; x.lineWidth = 5; x.strokeRect(8, y + 8, 1008, 112); x.fillStyle = dark ? '#20222a' : '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '70px DreamSign'; x.fillText(s, 512, y + 68, 960); }); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
+// how bare the hill is here, 0 snow to 1 none: the same sum as the ground's shader, read out of the same noise
+export function bareness(x, t) {
+  const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, at = (q, ch) => { const X = Math.floor(((x / q % 1) + 1) % 1 * N), Z = Math.floor(((-t / q % 1) + 1) % 1 * N); return im.data[(Z * N + X) * 4 + ch] / 255; };
+  const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), up = 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t);
+  return smooth(.86, 1.02, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t)));
+}
+
 export class Terrain {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group); this.mat = terrainMaterial(); this.chunks = new Map(); this.hit = []; this.arches = [];
-    this.pineMat = solidMaterial({ cap: 1, double: true, sway: true }); const solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), twig = solidMaterial({ double: true, sway: true });
+    this.pineMat = solidMaterial({ cap: .62, double: true, sway: true }); const solid = solidMaterial({ cap: .9 }), bare = solidMaterial({ cap: .45 }), twig = solidMaterial({ double: true, sway: true });
     const inst = (g, m, n, near) => { const q = new THREE.InstancedMesh(g, m, n); q.frustumCulled = false; q.count = 0; q.near = near; this.group.add(q); return q; };
     this.sets = { pine0: inst(pine(1), this.pineMat, 500, 1), pine1: inst(pine(2), this.pineMat, 500, 1), pineFar: inst(farPine(), this.pineMat, 9000), rock0: inst(boulder(1), solidMaterial({ cap: 1, rock: true }), 700, 1), rock1: inst(boulder(2), solidMaterial({ cap: 1, rock: true }), 700, 1), twig: inst(twigs(), twig, 2400, 1) };
     const stone = solidMaterial({ cap: 1, crag: true }); for (let i = 0; i < 3; i++) { this.sets['crag' + i] = inst(crag(i + 1), stone, 260, 1); this.sets['cragFar' + i] = inst(crag(i + 1, true), stone, 900); }
