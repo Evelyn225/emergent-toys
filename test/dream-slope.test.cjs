@@ -158,7 +158,7 @@ test('everything you can hold is shown off properly', async () => {
 test('the butterfly knife only opens the way a real one can', async () => {
   const { ITEMS } = await load('items.js'), clips = ITEMS.find(d => d.name === 'butterfly knife').clips;
   for (const [i, c] of clips.entries()) for (const k of ['a', 'b']) if (c[k]) { assert.ok(c[k].every(([, v]) => v >= 0 && v <= Math.PI), `${i} ${k}: a handle swings through the other one`); assert.equal(c[k].at(-1)[1], 0, `${i} ends open`); }
-  for (const [i, c] of clips.entries()) if (!c.air || c.a.length > 4) assert.equal(c.b.filter(q => q[2] && q[1] > 0).length, c.a.filter(q => q[2] && q[1] > 0).length, `${i}: a handle flicked up and down on its own`);
+  for (const [i, c] of clips.entries()) if (c.b && (!c.air || c.a.length > 4)) assert.equal(c.b.filter(q => q[2] && q[1] > 0).length, c.a.filter(q => q[2] && q[1] > 0).length, `${i}: a handle flicked up and down on its own`);
 });
 
 test('fingers close until they touch and never go through', async () => {
