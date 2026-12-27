@@ -1,0 +1,12 @@
+House Edge: music by Kevin MacLeod (https://incompetech.com)
+
+"Backbay Lounge" (lounge.mp3)
+"George Street Shuffle" (fight.mp3)
+"Deadly Roulette" (boss.mp3)
+"Hot Swing" (win.mp3)
+
+All four: Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License
+https://creativecommons.org/licenses/by/4.0/
+
+Changed from the originals: silence trimmed from the ends, volume evened out, and saved as smaller files.
