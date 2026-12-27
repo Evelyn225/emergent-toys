@@ -9,6 +9,7 @@ export class Sound {
     this.wind = layer('bandpass', 400, .8); this.low = layer('lowpass', 160, .3); this.snow = layer('highpass', 1800, .4); this.carve = layer('bandpass', 900, 1.4);
     this.pad = CHORDS[0].map((f, i) => { const g = ac.createGain(), k = ac.createBiquadFilter(), p = ac.createStereoPanner(); k.type = 'lowpass'; k.frequency.value = 700; p.pan.value = (i - 2) * .35; g.gain.value = .028; const o = [-4, 5].map(c => { const q = ac.createOscillator(); q.type = 'sawtooth'; q.frequency.value = f; q.detune.value = c + i; q.connect(k); q.start(); return q; }), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = .05 + i * .023; lg.gain.value = .014; l.connect(lg).connect(g.gain); l.start(); k.connect(g).connect(p); p.connect(this.rev); p.connect(this.out); return { o, k }; }); this.zone = 0; this.next = ac.currentTime + 2;
   }
+  rest(r) { if (!this.ac) return; if (r) this.ac.suspend(); else this.ac.resume(); }
   mute(m) { this.muted = m; if (this.ac) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ac.currentTime, .1); }
   tick(o) {
     if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .08), v = Math.min(o.speed / 34, 1.5) + (o.boost || 0) * .25;

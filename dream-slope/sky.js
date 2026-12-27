@@ -28,7 +28,7 @@ void main() {
   else if (uKind == 1) {
     c = mix(vec3(.17, .15, .38), vec3(.012, .022, .10), pow(y, .42)); lightc = vec3(.40, .50, .86); shade = vec3(.05, .05, .15);
     vec3 g = floor(d * 170.); float k = h(g + 5.); vec3 f = fract(d * 170.) - .5; c += step(.988, k) * smoothstep(.45, .05, length(f)) * vec3(.9, 1., 1.3) * (k - .988) * 190. * y;
-    float cv = fb(vec3(st * 1.3, 2.), 5), au = pow(1. - abs(cv * 2. - 1.), 9.) * smoothstep(.05, .3, d.y) * smoothstep(.95, .45, d.y); c += au * mix(vec3(.05, .85, .5), vec3(.6, .16, .85), smoothstep(.2, .7, d.y + cv * .2)) * .75 * (.4 + .6 * n(vec3(st * 22., 1.)));
+    float cv = fb(vec3(st * 1.3, 2.), 5), au = pow(clamp(1. - abs(cv * 2. - 1.), 0., 1.), 9.) * smoothstep(.05, .3, d.y) * smoothstep(.95, .45, d.y); c += au * mix(vec3(.05, .85, .5), vec3(.6, .16, .85), smoothstep(.2, .7, d.y + cv * .2)) * .75 * (.4 + .6 * n(vec3(st * 22., 1.)));
     vec3 m = normalize(vec3(-.42, .30, -1.)); float mr = acos(clamp(dot(d, m), -1., 1.)); vec3 a1 = normalize(cross(m, vec3(0,1,0))), a2 = cross(a1, m); vec2 mu = vec2(dot(d, a1), dot(d, a2)) / .16; // a moon that is far too large
     float cr = fb(vec3(mu * 2.6, 4.), 6); c = mix(c, vec3(1.35, 1.42, 1.5) * (.50 + .62 * cr) * (1. - .35 * smoothstep(.35, 1., length(mu + vec2(.4, -.2)))), smoothstep(.162, .159, mr)); c += vec3(.28, .36, .62) * exp(-max(mr - .16, 0.) * 9.) * .5;
   } else { c = mix(vec3(1.05, .50, .42), vec3(.52, .32, .66), smoothstep(0., .34, y)); c = mix(c, vec3(.12, .22, .62), smoothstep(.22, .9, y)); lightc = vec3(1.9, 1.10, .84); shade = vec3(.52, .30, .56); c += vec3(1., .6, .35) * (pow(s, 700.) * 16. + pow(s, 9.) * .35);
@@ -57,8 +57,8 @@ void main() { vec2 p = vP.xz + uLand; vec4 a = texture(uNoise, p / 9000.), b = t
   vec3 col = mix(vec3(.09, .24, .19), vec3(.50, .68, .72), step(.55, k) * (.25 + .7 * k)); col = mix(col, vec3(.10, .20, .16), step(.86, k)); col *= .8 + .3 * c.r + .14 * sin(f.x * 60.) * step(k, .4);
   float hedge = max(smoothstep(.95, .99, f.x), smoothstep(.94, .985, f.y)); col = mix(col, vec3(.05, .11, .10), hedge * .5); col = mix(col, vec3(.04, .10, .09), smoothstep(.60, .66, b.r + (c.g - .5) * .2));
   float riv = abs(a.g - .5 + (b.r - .5) * .06), water = max(smoothstep(.014, .009, riv), smoothstep(.43, .425, a.r + (b.r - .5) * .06)); vec3 V = normalize(cameraPosition - vP); vec3 ice = mix(vec3(.05, .26, .42), vec3(.55, .80, .90), smoothstep(.46, .56, c.b * .5 + b.g * .5)); col = mix(col, ice, water);
-  vec3 cc = col * (uSkyCol * .9 + uSunCol * uSun.y * .8); cc += uSunCol * water * pow(max(dot(reflect(-V, vec3(0., 1., 0.)), uSun), 0.), 40.) * .5; float town = step(.985, hh(floor(p / 26.))) * step(.5, b.g); cc += vec3(1., .65, .3) * town * uNight * 1.6;
-  float d = length(vP - cameraPosition), fz = 1. - exp(-pow(d * uFogD * .30, 1.35)); gl_FragColor = vec4(mix(cc, uFogB, fz), 1.); }` }));
+  vec3 cc = col * (uSkyCol * .9 + uSunCol * uSun.y * .8); cc += uSunCol * water * pow(clamp(dot(reflect(-V, vec3(0., 1., 0.)), uSun), 0., 1.), 40.) * .5; float town = step(.985, hh(floor(p / 26.))) * step(.5, b.g); cc += vec3(1., .65, .3) * town * uNight * 1.6;
+  float d = max(length(vP - cameraPosition), 1e-3), fz = 1. - exp(-pow(d * uFogD * .30, 1.35)); gl_FragColor = vec4(mix(cc, uFogB, fz), 1.); }` }));
   land.frustumCulled = false; g.add(land);
   return { group: g, sky, land };
 }
