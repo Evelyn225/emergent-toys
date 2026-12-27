@@ -35,7 +35,9 @@ function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
   b.seed = r.int(0, 255);
   const gf = lod < 2 ? 4.2 : 0; if (gf) b.box(x0, x1, 0, gf, z0, z1, T.ground, w === 1 ? [1, 1, 1] : tint, { faces: 'lrkf', glow: w === 1 ? .6 : 0 });
   if (lod < 1) { b.box(x0 - .25, x1 + .25, gf - .25, gf + .15, z0 - .25, z1 + .25, L.concrete, T.trim, { faces: 'lrtkfb', raw: 1 }); }
-  b.box(x0, x1, gf, h, z0, z1, wall, tint, { faces: 'lrkf' });
+  // they come in clusters, a few streets together, with dark between
+  const e = b.mat.elements, patch = rng(Math.floor((x0 + 40) / 27) * 131 + Math.floor((e[13] + 99) / 31) * 17 + Math.floor((e[14] + 99) / 60) * 7 + w * 5 + b.town * 1013), hot = patch() < (w === 1 ? .34 : .17), rn = rng(seed + 7), hue = patch.int(0, 5), wears = lod < 3 && h > 7 && W > 5 && rn() < (hot ? .72 : w === 1 ? .05 : .015), own = rn() < .6 ? hue : rn.int(0, 5);
+  b.box(x0, x1, gf, h, z0, z1, wall, tint, { faces: 'lrk' }); b.box(x0, x1, gf, h, z0, z1, wall, tint, { faces: 'f', glow: wears ? (own + 2.2) / 255 : 0 }); if (wears) neon(b, rn, w, x0, x1, z1, h, lod, own);
   if (lod < 2) b.box(x0 - .45, x1 + .45, h - .5, h + .1, z0 - .45, z1 + .45, L.concrete, T.trim, { faces: 'lrkfb', raw: 1 });
   const pitched = w === 0 ? r() < .92 : w === 1 ? r() < .22 : r() < .12;
   if (pitched) {
@@ -58,6 +60,18 @@ function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
     if (rs() < .75) { const x = rs() < .5 ? x0 + .4 : x1 - 1.9, z = z1, top = h - 1, n = Math.min(lod > 1 ? 2 : 5, Math.floor((h - 6) / 2.1)); for (let i = 0; i < n; i++) { const y = top - i * 2.1 - 2, q = rs.int(0, 15); b.quad([x, y, z + .3], [x, y, z + .3 + 1.9], [x, y + 1.9, z + 2.2], [x, y + 1.9, z + .3], L.signs, [1, 1, 1], cell(q)); b.quad([x + .3, y, z + 2.2], [x + .3, y, z + .3], [x + .3, y + 1.9, z + .3], [x + .3, y + 1.9, z + 2.2], L.signs, [1, 1, 1], cell(q)); } }
     if (rs() < .28) { const s = Math.min(W, 8), y = h + 1.4; b.quad([cx - s / 2, y, z1 - .5], [cx + s / 2, y, z1 - .5], [cx + s / 2, y + s * .8, z1 - .5], [cx - s / 2, y + s * .8, z1 - .5], L.signs, [1, 1, 1], cell(rs.int(0, 15))); if (lod < 1) for (let i = 0; i < 4; i++) { const x = cx - s / 2 + i * s / 3; b.box(x - .08, x + .08, h, y + s * .8, z1 - .8, z1 - .65, L.concrete, DARK, { raw: 1 }); } }
   }
+}
+
+// Neon: a tall strip of lettering on the front of a house, one sticking out over the street, a sign in bent tube on top. Its colour goes in
+// the tint, and the wall it hangs on is told which colour to be washed with (glow, 2 to 7: see the city shader)
+export const NEON = [[1, .10, .36], [.06, .78, 1], [1, .50, .08], [1, .07, .05], [.12, 1, .46], [.58, .22, 1]];
+function neon(b, r, w, x0, x1, z1, h, lod, hue) {
+  const S = b.seed, strip = n => ({ u0: n % 8 / 8 + .004, u: .117, v0: 1 - ((n >> 3) + 1) / 2 + .004, v: .492, snow: 0 }), tile = n => ({ u0: n % 4 / 4 + .004, u: .242, v0: 1 - ((n >> 2) + 1) / 4 + .004, v: .242, snow: 0 });
+  const H = Math.min(h - 3.5, 11), W = H / 4, y = h - H - .7, x = x0 + 2.2, c = NEON[hue], n = r.int(0, 15); b.seed = r.int(0, 255);
+  b.quad([x - W / 2, y, z1 + .35], [x + W / 2, y, z1 + .35], [x + W / 2, y + H, z1 + .35], [x - W / 2, y + H, z1 + .35], L.neon, c, strip(n)); if (lod < 1) b.box(x - W / 2 - .1, x + W / 2 + .1, y - .1, y + H + .1, z1, z1 + .32, L.concrete, DARK, { raw: 1, topSnow: 1 });
+  if (r() < .6) { const X = Math.min(x + W / 2 + 1, x1 - .5), G = H * .8, V = G / 4, d = NEON[(hue + r.int(1, 2)) % 6], k = strip(r.int(0, 15)); b.seed = r.int(0, 255); b.quad([X, y + 1, z1 + .4], [X, y + 1, z1 + .4 + V], [X, y + 1 + G, z1 + .4 + V], [X, y + 1 + G, z1 + .4], L.neon, d, k); b.quad([X + .2, y + 1, z1 + .4 + V], [X + .2, y + 1, z1 + .4], [X + .2, y + 1 + G, z1 + .4], [X + .2, y + 1 + G, z1 + .4 + V], L.neon, d, k); }
+  if (r() < .5) { const s = Math.min(x1 - x0, 6.5), X = (x0 + x1) / 2, Y = h + 1; b.seed = r.int(0, 255); b.quad([X - s / 2, Y, z1 - .3], [X + s / 2, Y, z1 - .3], [X + s / 2, Y + s, z1 - .3], [X - s / 2, Y + s, z1 - .3], L.tubes, NEON[(hue + r.int(0, 3)) % 6], tile(r.int(0, 15))); }
+  b.seed = S;
 }
 
 function tower(b, seed, T, w, x, z, s, h, lod) {
@@ -138,7 +152,7 @@ const Q = Math.PI / 2;
 export const FACES = { h: [rot(-Q, 0, 0), rot(Q, 0, 0), rot(0, 0, 0), rot(Math.PI, 0, 0)], v: [0, 1, 2, 3].map(i => rot(0, i * Q, 0)) };
 export const VARIANTS = 4, shotOf = (w, kind, variant, face) => ((w * 2 + (kind === 'v' ? 1 : 0)) * VARIANTS + variant) * 4 + face;
 export function segment(w, kind, variant, lod) {
-  const b = new Builder(), T = TOWNS[w], on = (m, f) => { b.push(m); f(); b.pop(); }, r = k => rng(w * 1000 + variant * 100 + k + (kind === 'v' ? 50 : 0)), id = f => shotOf(w, kind, variant, f);
+  const b = new Builder(), T = TOWNS[w]; b.town = variant * 2 + (kind === 'v' ? 1 : 0); const on = (m, f) => { b.push(m); f(); b.pop(); }, r = k => rng(w * 1000 + variant * 100 + k + (kind === 'v' ? 50 : 0)), id = f => shotOf(w, kind, variant, f);
   if (lod > 4) { // a few pixels across: a box wearing its pictures, and just enough roofs to break the line
     FACES[kind].forEach((m, i) => on(m, () => { flat(b, -H, H, -H, H, kind === 'h' && i < 2 ? H + 4 : H + 6, id(i)); if (kind !== 'h' || i > 1) return; const q = r(20 + i); for (let x = -H; x < H - 8;) { const l = q.range(9, 19), y = q.range(-24, 12), d = q.range(9, 14), h = H + q.range(12, 30), t = T.roofTint[q.int(0, T.roofTint.length - 1)], X = Math.min(H, x + l * .8); b.quad([x, y - d, H + 4], [X, y - d, H + 4], [X, y, h], [x, y, h], T.roof[0], t); b.quad([X, y + d, H + 4], [x, y + d, H + 4], [x, y, h], [X, y, h], T.roof[0], t); x += l; } }));
     return b.geometry();

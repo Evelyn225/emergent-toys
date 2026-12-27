@@ -3,7 +3,7 @@ import { clamp, lerp, smooth, damp, noise, hash2 } from './util.js';
 import { CELL, ZONE, centre, heading, height, base, halfWidth, normal, rail, railTop, reseed, zoneOf, becoming } from './path.js';
 import { buildFacades, buildNoise } from './textures.js';
 import { U, cityMaterial, solidMaterial, trackMaterial, sprayMaterial, wakeMaterial, depthMaterial } from './shaders.js';
-import { MOODS, bakeSkies, backdrop } from './sky.js';
+import { MOODS, DAY, DUSK, NIGHT, DAYLONG, sky, Skies, backdrop } from './sky.js';
 import { Lattice } from './lattice.js';
 import { Terrain } from './terrain.js';
 import { viewmodel } from './people.js';
@@ -36,10 +36,10 @@ async function start() {
   U.uNoise.value = buildNoise(); const tex = await buildFacades(p => say('painting windows', .02 + p * .4)); U.uFacade.value = tex.facade; U.uRelief.value = tex.relief;
   const lattice = new Lattice(cityMaterial()); for (const p of lattice.build()) { say('building towns', .42 + p * .3); await tick(); }
   for (const p of bakeTowns(renderer, lattice.geo, +Q.get('ss') || (level < 2 || matchMedia('(pointer: coarse)').matches ? 2 : 4))) { say('photographing them', .72 + p * .1); await tick(); }
-  say('putting up the sky', .84); await tick(); const skies = bakeSkies(renderer, +Q.get('sky') || 2048);
+  say('putting up the sky', .84); await tick(); const skies = new Skies(renderer, +Q.get('sky') || (level < 2 ? 1024 : 2048));
   say('waiting for snow', .92); await tick();
 
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(80, 1, .3, 17000), bd = backdrop(); cam.matrixAutoUpdate = true; scene.add(bd.group, lattice.scene.group, lattice.shadow.group); lattice.shadow.group.visible = false;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(80, 1, .3, 17000), bd = backdrop(renderer); cam.matrixAutoUpdate = true; scene.add(bd.group, lattice.scene.group, lattice.shadow.group); lattice.shadow.group.visible = false;
   const terrain = new Terrain(scene), other = new Rider(OUTFITS.ahead), rider = other.mesh; scene.add(rider);
   let lastSpin = 0; const self = new Rider(OUTFITS.you), ghost = self.mesh; ghost.visible = false; scene.add(ghost); // you, for your shadow
   const vm = viewmodel(); vm.root.traverse(o => { o.frustumCulled = false; }); vm.deck.traverse(o => { o.frustumCulled = false; }); vm.legs.traverse(o => { o.frustumCulled = false; }); scene.add(vm.root, vm.deck, vm.legs); const held = new Held(vm.root, (k, v) => sound.touch(k, v));
@@ -53,13 +53,14 @@ async function start() {
   // The big ones are drawn into a spare in two goes, buildings one frame and ground the next, and swapped in when finished
   function shadows(eye) {
     cast(0, eye, 3); if (half) { const i = half; half = null; cast(i, eye, 2); flip(i); return; }
-    let busy = false; for (const i of [1, 2]) { const s = casc[i], cold = s.at.x > 1e8, f = tmp.copy(eye); f.z -= s.r * .55; if (cold) { cast(i, eye, 3); flip(i); } else if (!busy && (s.at.distanceTo(f) >= s.step || s.sun.distanceTo(U.uSun.value) >= .02)) { busy = true; cast(i, eye, 1); half = i; } }
+    let busy = false; for (const i of [1, 2]) { const s = casc[i], cold = s.at.x > 1e8, f = tmp.copy(eye); f.z -= s.r * .55; if (cold) { cast(i, eye, 3); flip(i); } else if (!busy && (s.at.distanceTo(f) >= s.step || s.sun.distanceTo(U.uSun.value) >= .012 * i)) { busy = true; cast(i, eye, 1); half = i; } }
   }
   function flip(i) { const s = casc[i], t = s.t; s.t = spare; spare = t; s.u.value = s.t.depthTexture; s.m.copy(s.next); }
+  cast.sun = new THREE.Vector3();
   function cast(i, eye, part) { // part 1: aim, and the buildings. part 2: everything else
     const s = casc[i];
     if (part & 1) {
-      const f = tmp.copy(eye); f.z -= s.r * .55; s.at.copy(f); s.sun.copy(U.uSun.value); s.c.position.copy(f).addScaledVector(U.uSun.value, s.r + 1300); s.c.lookAt(f); s.c.updateMatrixWorld();
+      const f = tmp.copy(eye); f.z -= s.r * .55; s.at.copy(f); if (cast.sun.distanceTo(U.uSun.value) > .006) cast.sun.copy(U.uSun.value); /* in small steps, or the edges would crawl */ s.sun.copy(U.uSun.value); s.c.position.copy(f).addScaledVector(cast.sun, s.r + 1300); s.c.lookAt(f); s.c.updateMatrixWorld();
       const px = 2 * s.r / LEVELS[level].sm; rgt.setFromMatrixColumn(s.c.matrixWorld, 0); up.setFromMatrixColumn(s.c.matrixWorld, 1); // whole texels, so edges don't crawl
       const a = s.c.position.dot(rgt), b = s.c.position.dot(up); s.c.position.addScaledVector(rgt, Math.round(a / px) * px - a).addScaledVector(up, Math.round(b / px) * px - b); s.c.updateMatrixWorld(); s.c.updateProjectionMatrix();
       (s.next ??= new THREE.Matrix4()).copy(bias).multiply(s.c.projectionMatrix).multiply(s.c.matrixWorldInverse.copy(s.c.matrixWorld).invert()); if (!i) s.m.copy(s.next);
@@ -155,9 +156,17 @@ async function start() {
       place(z) { const m = MOODS[z], [kana, line, on = '#fff'] = STOPS[z], root = document.documentElement.style; root.setProperty('--line', line); root.setProperty('--on', on); if (until.trick) return drop('card'); const band = el('div', 'band'); for (const q of [5, 1]) band.append(el('span', '', MOODS[(z + q) % 6].name, true)); put('card', 3.2, el('i', 'no', z + 1), el('span', 'kana', kana, true), el('strong', '', m.name, true), el('span', 'en', m.en[0].toUpperCase() + m.en.slice(1)), band); sound.arrive(); },
       tick() { for (const id in until) if (until[id] && clock > until[id]) drop(id); } };
   })();
-  function mood() { // each place fades into the next over the last stretch before its border
-    const p = S.t / ZONE, z = Math.floor(p), f = becoming(S.t), za = zoneOf(z), zb = zoneOf(z + 1), a = MOODS[za], b = MOODS[zb], mix = (k, u) => U[u].value.copy(a[k]).lerp(b[k], f); mix('sun', 'uSunCol'); mix('sky', 'uSkyCol'); mix('bounce', 'uBounce'); mix('fogA', 'uFogA'); mix('fogB', 'uFogB'); mix('snow', 'uSnowCol'); U.uFogD.value = lerp(a.fog, b.fog, f); U.uNight.value = lerp(a.night, b.night, f); U.uSun.value.copy(a.from).lerp(b.from, f).normalize(); { const u = post.final.uniforms; u.low.value.copy(a.low).lerp(b.low, f); u.high.value.copy(a.high).lerp(b.high, f); } post.cut = lerp(2.6, .9, U.uNight.value); U.uSkyA.value = skies[za]; U.uSkyB.value = skies[zb]; U.uSkyMix.value = f;
-    const zone = f > .5 ? zb : za; if (zone !== S.zone) { S.zone = zone; if (started) words.place(zone); } return lerp(a.exposure, b.exposure, f);
+  const hour0 = Q.has('hour') ? +Q.get('hour') || 0 : 9.6, now = { fogA: new THREE.Color(), fogB: new THREE.Color(), zen: new THREE.Color(), tmp: new THREE.Color(), t: -1e9, gaze: new THREE.Vector3(.7, -.2, 0) };
+  function mood() { // the time of day, in the colours of wherever you are; each place fades into the next over the last stretch before its border
+    const p = S.t / ZONE, z = Math.floor(p), f = becoming(S.t), za = zoneOf(z), zb = zoneOf(z + 1), a = MOODS[za], b = MOODS[zb], h = S.hour = (hour0 + clock * 24 / DAYLONG) % 24, K = sky(h); S.night = K.night;
+    const T = now.tmp, by = (to, i) => { to.setRGB(0, 0, 0); for (const [w, m] of [[1 - f, a], [f, b]]) for (const k of ['day', 'dusk', 'night']) if (K[k] * w) to.add(T.copy(m[k][i]).multiplyScalar(K[k] * w * (k === 'night' ? .55 : 1))); return to; }, all = (to, i, tint) => { to.setRGB(0, 0, 0).add(T.copy(DAY[i]).multiplyScalar(K.day)).add(T.copy(DUSK[i]).multiplyScalar(K.dusk)).add(T.copy(NIGHT[i]).multiplyScalar(K.night)); if (tint) to.multiply(T.copy(a.tint).lerp(b.tint, f)); return to; };
+    by(now.fogA, 0); by(now.fogB, 1); by(now.zen, 2); U.uFogA.value.copy(now.fogA); U.uFogB.value.copy(now.fogB); all(U.uSkyCol.value, 1); all(U.uBounce.value, 2, 1); U.uSnowCol.value.copy(a.snow).lerp(b.snow, f); U.uFogD.value = lerp(a.fog, b.fog, f); U.uNight.value = K.night;
+    if (K.sunny > 0) { U.uSun.value.copy(K.sun); U.uSunCol.value.copy(DUSK[0]).lerp(DAY[0], K.day).multiply(T.copy(a.tint).lerp(b.tint, f)).multiplyScalar(K.sunny); } else { U.uSun.value.copy(K.glow); U.uSunCol.value.copy(NIGHT[0]).multiplyScalar(K.moony); }
+    skies.step(u => { u.uSun.value.copy(K.sunny > 0 ? K.sunAt : K.moon); u.uSkyH.value.copy(now.fogA); u.uSkyZ.value.copy(now.zen); u.uHigh.value.copy(now.fogA); u.uLow.value.copy(now.fogB); all(u.uCl.value, 3, 1); all(u.uCs.value, 4); u.uHow.value.set(lerp(a.mist, b.mist, f), lerp(a.whirl, b.whirl, f), lerp(a.aurora, b.aurora, f), K.night); }, Math.abs(S.t - now.t) > 700); now.t = S.t;
+    { const u = bd.sky.material.uniforms, away = clamp((S.yaw + head.x) * .5, -1, 1), g = now.gaze; u.uSkyH.value.copy(now.fogA); u.uSkyZ.value.copy(now.zen); u.uSunAt.value.copy(K.sunAt); u.uSunny.value = K.sunny; u.uMoon.value.copy(K.moon); u.uMoonR.value = K.size;
+      if (K.night < .02) g.set(.75, .1, 0); const k = 1 - Math.exp(-.35 * (clock - (now.c ?? clock))); now.c = clock; g.x += (lerp(.75, .20 + away * .5, K.open) - g.x) * k; g.y += (lerp(.1, -.42, K.open) - g.y) * k; g.z += (lerp(.08, 1, K.open) - g.z) * k; if (g.fresh !== 1) { g.fresh = 1; g.set(lerp(.75, .20, K.open), lerp(.1, -.42, K.open), lerp(.08, 1, K.open)); } u.uGaze.value.copy(g); } // it finds you, slowly, and then doesn't look away
+    { const u = post.final.uniforms; u.low.value.copy(a.low).lerp(b.low, f); u.high.value.copy(a.high).lerp(b.high, f); } post.cut = lerp(2.6, 1.0, K.night);
+    const zone = f > .5 ? zb : za; if (zone !== S.zone) { S.zone = zone; if (started) words.place(zone); } return lerp(lerp(a.exposure, b.exposure, f) * lerp(1.12, 1, K.day), 1.0, K.night);
   }
 
   // ---- camera, and the bits of you it can see

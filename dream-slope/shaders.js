@@ -81,16 +81,25 @@ float h1(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.5
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist;
   vec3 N = unit(vN, vec3(0., 1., 0.)); float layer = floor(vM.x + .5);
+  if (layer > 26.5 && layer < 63.5) { // glass tube on a dark board. Each has its own moment at dusk, and one or two in ten can't hold it
+    vec3 g = texture(uFacade, vec3(vUv, layer)).rgb; float id = h1(vec3(vM.y, layer, 7.)), on = smoothstep(id * .75 + .03, id * .75 + .09, uNight), bad = step(.86, fract(id * 31.)), beat = floor(uTime * 11.); on *= mix(1., step(.30, fract(sin(beat * 12.9 + id * 311.) * 4375.5)) * step(.22, fract(sin(floor(uTime * .7) * 7.7 + id * 97.) * 917.3)) * .9 + .1, bad);
+    vec3 e = vT.rgb * g.g * 2.2 + mix(vT.rgb, vec3(1.), .62) * g.r * g.r * 1.5;
+#ifdef BAKE
+    gl_FragColor = uPass < .5 ? vec4(sqrt(clamp(e * 1.1 + .02, 0., 1.)), clamp(max(e.r, max(e.g, e.b)) * 1.4, 0., 1.)) : vec4(.5, .5, 1., 0.); return;
+#else
+    vec3 c = lit(vec3(.035, .038, .05) + g.r * .16, N, V, vP, 1., .3, sunlight(vP, N)); gl_FragColor = vec4(air(c + e * on * 2.6, vP) , 1.); return;
+#endif
+  }
 #ifndef BAKE
   if (layer > 63.5) {
     float calm = smoothstep(350., 2000., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.25 + 1.6 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), -.25 + 1.6 * calm); a.rgb = mix(a.rgb, textureLod(uPicA, vec3(vUv, layer - 64.), 6.).rgb, .62 * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
     vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N);
-    vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.5, 3., uNight);
+    vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.45, 3.4, smoothstep(.0, .22, uNight * 1.12 - .85 * texture(uNoise, vec2(vP.x + vP.z, vP.y * 2.) / 720.).a)); /* street by street */
     gl_FragColor = vec4(air(c, vP), 1.); return;
   }
 #endif
   float near = 1. - smoothstep(120., 420., dist / vS); vec4 t = texture(uFacade, vec3(vUv, layer), -.55 * near), rl = texture(uRelief, vec3(vUv, layer));
-  float sign_ = step(12.5, layer) * step(layer, 13.5), stain = step(23.5, layer);
+  float sign_ = step(12.5, layer) * step(layer, 13.5), stain = step(23.5, layer); float wash_ = floor(vM.w + .5); vec3 spill = vec3(0.); if (wash_ > 1.5 && wash_ < 7.5) { spill = wash_ < 2.5 ? vec3(1., .10, .36) : wash_ < 3.5 ? vec3(.06, .78, 1.) : wash_ < 4.5 ? vec3(1., .50, .08) : wash_ < 5.5 ? vec3(1., .07, .05) : wash_ < 6.5 ? vec3(.12, 1., .46) : vec3(.58, .22, 1.); spill *= exp(-abs(vUv.x * 12. - 2.2) / 3.4) * smoothstep(-.1, .4, vUv.y) * smoothstep(.25, .8, uNight); }
   vec3 dx = dFdx(vP), dy = dFdy(vP); vec2 ux = dFdx(vUv), uy = dFdy(vUv); // tangent frame from the screen
   vec3 T = dx * uy.y - dy * ux.y, B = dy * ux.x - dx * uy.x; float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   vec2 rn = (rl.xy * 2. - 1.) * near * 1.3; float det = sign(ux.x * uy.y - ux.y * uy.x);
@@ -112,19 +121,20 @@ void main() {
   snow = max(snow, smoothstep(.5, .72, G.y * .8 + (n2.g - .5) * .5) * step(set, .001) * .8); snow *= (1. - sign_) * (1. - .62 * tiny);
   alb *= 1. - .5 * smoothstep(.26, .44, cover) * (1. - snow) * step(.01, set); // meltwater, and the shadow under the edge
 #ifdef BAKE
-  { vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y)), on = max(step(fract(q * 17.3), mix(.12, .62, uNight)), stain) * glass * (1. - snow), em = max(max(on * .75, sign_ * .8), vM.w / 255. * t.a * .7);
-    vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72); vec3 col = mix(mix(alb, vec3(.05, .08, .13), glass), uSnowCol * .92, snow); lamp = mix(lamp, t.rgb, stain); em *= 1. - stain * mix(.6, 0., uNight); col = mix(col, sign_ > .5 ? t.rgb : lamp, on > .5 || sign_ > .5 ? 1. : 0.); vec3 n0 = transpose(uFace) * normalize(mix(N, G, snow * .7));
+  { vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y)), on = max(step(fract(q * 17.3), mix(.10, .46, uNight)), stain) * glass * (1. - snow), em = max(max(on * .75, sign_ * .8), vM.w / 255. * t.a * .7);
+    vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72); vec3 col = mix(mix(alb, vec3(.05, .08, .13), glass), uSnowCol * .92, snow); lamp = mix(lamp, t.rgb, stain); if (wash_ > 1.5 && wash_ < 7.5) { col += spill * (alb + .05) * .5 * (1. - on); em = max(em, .30 * max(spill.r, max(spill.g, spill.b)) * (1. - on)); } em *= 1. - stain * mix(.6, 0., uNight); col = mix(col, sign_ > .5 ? t.rgb : lamp, on > .5 || sign_ > .5 ? 1. : 0.); vec3 n0 = transpose(uFace) * normalize(mix(N, G, snow * .7));
     gl_FragColor = uPass < .5 ? vec4(sqrt(clamp(col, 0., 1.)), em) : vec4(n0.xy * .5 + .5, ao, snow); return; }
 #endif
   if (glass > .02 && snow < .9) {
     vec3 R = reflect(-V, normalize(mix(G, N, .3))); vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y));
     c = mix(lit(alb, N, V, vP, ao, .12, sh), alb * .5 * uSkyCol + skyTex(R) * (.1 + .75 * pow(1. - facing(G, V), 3.)) * ao, glass);
     vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72);
-    float lot = mix(.12, .62, uNight), on = mix(step(fract(q * 17.3), lot), lot * .62, tiny); lamp = mix(mix(lamp, vec3(.98, .74, .52), tiny), t.rgb * 1.5, stain); on = mix(on, mix(.55, 1.15, uNight), stain); vec2 f = fract(vUv * 4.);
+    float lot = mix(.10, .46, uNight), on = mix(step(fract(q * 17.3), lot), lot * .62, tiny); lamp = mix(mix(lamp, vec3(.98, .74, .52), tiny), t.rgb * 1.5, stain); on = mix(on, mix(.55, 1.15, uNight), stain); vec2 f = fract(vUv * 4.);
     c += lamp * on * glass * (.35 + .9 * f.y) * (.55 + .6 * n2.g) * mix(.35, 1.5, uNight) * (t.r + t.g + t.b + .5) * .8;
   } else c = lit(alb, N, V, vP, ao, .1, sh);
   c += t.rgb * vM.w / 255. * mix(.35, 1.7, uNight) * (sign_ * (.8 + .2 * step(.04, fract(sin(floor(uTime * 9.) + vM.y * 3.1) * 91.7))) + (1. - sign_) * t.a);
   if (snow > .01) { float rim = 1. - smoothstep(.5, .66, cover); vec3 M = normalize(mix(G, N, .2) + (vec3(n2.r, n2.g, n.g) - .5) * (.3 + .9 * rim)); c = mix(c, snowLit(M, V, vP, ao, sh, uSnowCol * .92), snow); }
+  c += spill * (alb + .05) * 1.5;
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 

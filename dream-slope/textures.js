@@ -4,9 +4,12 @@ import * as THREE from './three.module.min.js';
 import { rng, clamp } from './util.js';
 
 const S = 512, B = S / 4;
-export const L = { shutters: 0, timber: 1, stone: 2, grand: 3, brick: 4, baroque: 5, arcade: 6, danchi: 7, office: 8, tiled: 9, machiya: 10, shops: 11, corrugated: 12, signs: 13, whiteArch: 14, pool: 15, round: 16, doors: 17, columns: 18, roofTile: 19, slate: 20, masonry: 21, concrete: 22, planks: 23, lancet: 24, rose: 25, portal: 26 };
+export const L = { shutters: 0, timber: 1, stone: 2, grand: 3, brick: 4, baroque: 5, arcade: 6, danchi: 7, office: 8, tiled: 9, machiya: 10, shops: 11, corrugated: 12, signs: 13, whiteArch: 14, pool: 15, round: 16, doors: 17, columns: 18, roofTile: 19, slate: 20, masonry: 21, concrete: 22, planks: 23, lancet: 24, rose: 25, portal: 26, neon: 27, tubes: 28 };
 
 const SIGNS = ['夢', 'カラオケ', '喫茶', 'ホテル', '待ってますね', 'たばこ', '薬', '麻雀', 'ラーメン', '起きてください', '酒', '時計店', '銭湯', '出口→', '質', 'ここにいます'];
+
+// lettering in glass tube, all from what the two typefaces have in them
+const NEON = ['ラーメン', 'カラオケ', 'ホテル', '喫茶', '夢の湯', '銭湯', '麻雀', '珈琲館', '白夜', '薬局', '終夜営業', '起きて', '電話', '星の声', '眠り', '時計店'];
 
 function painter() {
   const mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c.getContext('2d', { willReadFrequently: true }); };
@@ -71,6 +74,18 @@ function paintLayer(k, r) {
     case 9: blocks(10.66, 5.33, .22, .9, [214, 196, 178]); weather(40, .07); cells((x, y) => { pane(x + 24, y + 26, 50, 58, 2, 1, '#3a3d40'); both(x + 86, y + 58, 30, 24, '#d8d8d0', 210); shape(c => c.arc(x + 101, y + 70, 9, 0, 7), '#50565a', 150); both(x + 119, y, 4, B, '#8d8f8c', 215); both(x + 100, y + 82, 3, 46, '#a5a6a2', 200); }); drips(130); break;
     case 10: cells((x, y, i, j) => { both(x, y, B, B, '#5c4431', 110); for (let q = 0; q < 16; q++) both(x + q * 8, y + 18, 4, 92, r() < .5 ? '#6f5239' : '#4a3525', 180); if ((i + j) % 2) { both(x + 14, y + 26, 100, 76, '#efe3c4', 90, 170); for (let q = 0; q < 6; q++) both(x + 14 + q * 19, y + 26, 4, 76, '#4a3525', 150); for (let q = 0; q < 4; q++) both(x + 14, y + 26 + q * 24, 100, 3, '#4a3525', 150); } both(x, y, B, 16, '#7c5d41', 205); both(x, y + 110, B, 18, '#d8cdb5', 130); }); weather(30, .1); break;
     case 11: cells((x, y, i, j) => { const c = r.pick(['#c23b34', '#2f6f8f', '#d49a2a', '#3c7d55', '#8a4a86', '#e07a4e']); both(x, y, B, 34, c, 210); a.fillStyle = '#fffbe9'; a.font = '25px DreamSign'; a.textAlign = 'center'; a.fillText(r.pick(['喫茶', '酒店', '花屋', '本', '薬局', '写真館', '電気屋', '寿司', '質屋', '眠り']).replace('局', '').replace('り', ''), x + 64, y + 27); for (let q = 0; q < 8; q++) both(x + q * 16, y + 36, 16, 14, q & 1 ? '#f6f0e2' : c, 235); both(x + 4, y + 52, 120, 72, '#e9c37d', 60, 200); for (let q = 0; q < 16; q++) both(x + 8 + q * 7, y + 88 + r() * 6, 5, 20, r.pick(['#a33', '#396', '#36a', '#ca3', '#eee', '#734']), 80, 140); both(x + 62, y + 50, 4, 76, '#444', 130); both(x, y + 122, B, 6, '#666', 180); }); break;
+    // red is the tube itself, green the light round it; the colour comes from the sign that wears it
+    case 27: case 28: { a.fillStyle = '#000'; a.fillRect(0, 0, S, S); a.lineCap = a.lineJoin = 'round'; a.globalCompositeOperation = 'lighter'; a.textAlign = 'center'; a.textBaseline = 'middle';
+      const glow = f => { for (const [w, c] of [[22, 'rgb(0,34,0)'], [14, 'rgb(0,60,0)'], [8, 'rgb(30,100,0)'], [3.4, 'rgb(255,120,0)']]) { a.lineWidth = w; a.strokeStyle = a.fillStyle = c; f(w); } };
+      if (k === 27) NEON.forEach((t, n) => { const x = n % 8 * 64, y = (n >> 3) * 256, c = [...t], q = Math.min(54, 214 / c.length); a.save(); a.beginPath(); a.rect(x, y, 64, 256); a.clip(); glow(() => a.strokeRect(x + 6, y + 6, 52, 244)); a.font = `${q * .94 | 0}px DreamSign`; c.forEach((s, m) => { const Y = y + 128 + (m - (c.length - 1) / 2) * q; glow(w => { if (w < 4) a.fillText(s, x + 32, Y); else { a.lineWidth = w * .5; a.strokeText(s, x + 32, Y); } }); }); a.restore(); });
+      else cells((x, y, i, j) => { const n = j * 4 + i, X = x + 64, Y = y + 64, P = q => { a.beginPath(); q.forEach(([u, v], m) => a[m ? 'lineTo' : 'moveTo'](X + u, Y + v)); a.stroke(); }, O = (u, v, r, f = 0, e = 7) => { a.beginPath(); a.arc(X + u, Y + v, r, f, e); a.stroke(); }; a.save(); a.beginPath(); a.rect(x, y, B, B); a.clip();
+        glow(() => [
+          () => { a.beginPath(); a.moveTo(X + 34, Y - 44); a.bezierCurveTo(X - 50, Y - 44, X - 40, Y + 6, X - 12, Y + 34); a.stroke(); P([[-38, 26], [-6, 40], [-2, 6]]); }, () => P([0, 1, 2, 3, 4, 5].map(m => [Math.sin(m * 2.5133) * 46, -Math.cos(m * 2.5133) * 46])), () => { a.beginPath(); a.ellipse(X - 8, Y, 34, 20, 0, 0, 7); a.stroke(); P([[24, 0], [46, -20], [46, 20], [24, 0]]); O(-24, -5, 3); }, () => { a.beginPath(); a.moveTo(X - 48, Y); a.quadraticCurveTo(X, Y - 46, X + 48, Y); a.quadraticCurveTo(X, Y + 46, X - 48, Y); a.stroke(); O(0, 0, 15); O(0, 0, 4); },
+          () => { P([[-34, -36], [34, -36], [0, 6], [-34, -36]]); P([[0, 6], [0, 40]]); P([[-20, 42], [20, 42]]); O(12, -26, 5); }, () => { for (const v of [-26, 0, 26]) { a.beginPath(); a.moveTo(X - 46, Y + v); a.bezierCurveTo(X - 22, Y + v - 26, X - 6, Y + v + 26, X + 14, Y + v); a.quadraticCurveTo(X + 30, Y + v - 18, X + 46, Y + v); a.stroke(); } }, () => { a.beginPath(); for (let m = 0; m < 60; m++) { const w = m * .3, r = 4 + m * .72; a[m ? 'lineTo' : 'moveTo'](X + Math.cos(w) * r, Y + Math.sin(w) * r); } a.stroke(); }, () => { O(0, 0, 44, .6, 5.2); O(18, 0, 34, 1.05, 5.23); },
+          () => { O(0, -4, 40, Math.PI, 2 * Math.PI); P([[-40, -4], [40, -4]]); P([[-13, -2], [-11, 40], [11, 40], [13, -2]]); O(-14, -22, 6); O(14, -18, 7); }, () => { for (const r of [14, 29, 44]) O(0, 0, r); }, () => { P([[-44, -6], [44, -6]]); O(0, -6, 40, 0, Math.PI); for (const u of [-18, 0, 18]) { a.beginPath(); a.moveTo(X + u, Y - 14); a.bezierCurveTo(X + u - 10, Y - 26, X + u + 10, Y - 32, X + u, Y - 46); a.stroke(); } }, () => { P([[-46, 30], [-46, -18], [-22, 6], [0, -34], [22, 6], [46, -18], [46, 30], [-46, 30]]); },
+          () => { for (const v of [-34, -8, 18]) P([[-30, v], [0, v + 24], [30, v]]); }, () => { P([[-46, 0], [40, 0]]); P([[18, -24], [44, 0], [18, 24]]); }, () => { O(0, 0, 44); O(-15, -8, 5); O(15, -8, 5); P([[-20, 18], [20, 18]]); }, () => { for (let m = 0; m < 6; m++) { const w = m * Math.PI / 3; P([[0, 0], [Math.cos(w) * 46, Math.sin(w) * 46]]); P([[Math.cos(w - .3) * 40, Math.sin(w - .3) * 40], [Math.cos(w) * 28, Math.sin(w) * 28], [Math.cos(w + .3) * 40, Math.sin(w + .3) * 40]]); } },
+        ][n]()); a.restore(); });
+      a.globalCompositeOperation = 'source-over'; a.textBaseline = 'alphabetic'; h.fillStyle = grey(128); h.fillRect(0, 0, S, S); break; }
     case 12: for (let i = 0; i < 64; i++) { const v = 150 + 50 * Math.sin(i * Math.PI / 2); a.fillStyle = grey(v + 30); a.fillRect(i * 8, 0, 8, S); h.fillStyle = grey(v); h.fillRect(i * 8, 0, 8, S); } for (let i = 0; i < 90; i++) { a.fillStyle = `rgba(${120 + r() * 50},${60 + r() * 20},30,${r() * .3})`; a.fillRect(r() * S, r() * S, 4 + r() * 24, 10 + r() * 60); } drips(90); break;
     case 13: cells((x, y, i, j) => { const n = j * 4 + i, bg = ['#d92b3a', '#1277c9', '#f0b51f', '#14a06a', '#f4f0e4', '#e0459a', '#16a3b8', '#7a3bd0'][n % 8], dark = n % 8 === 4 || n % 8 === 2; both(x, y, B, B, bg, 128, 255); a.strokeStyle = dark ? '#c22' : '#fff'; a.lineWidth = 4; a.strokeRect(x + 6, y + 6, B - 12, B - 12); a.fillStyle = dark ? '#1b1b22' : '#fffdf2'; a.textAlign = 'center'; const t = SIGNS[n], c = [...t], cols = c.length > 4 ? 2 : 1, rows = Math.ceil(c.length / cols), q = Math.min(100 / rows, cols > 1 ? 46 : 92); a.font = `${q | 0}px DreamSign`; a.textBaseline = 'middle'; c.forEach((s, m) => a.fillText(s, x + (cols > 1 ? (m < rows ? 88 : 40) : 64), y + 66 + (m % rows - (rows - 1) / 2) * q)); a.textBaseline = 'alphabetic'; }); break;
     case 14: weather(30, .05); cells((x, y) => { // arches inside arches
@@ -97,12 +112,12 @@ function paintLayer(k, r) {
 }
 
 export async function buildFacades(progress) {
-  const n = 27, col = new Uint8Array(S * S * 4 * n), rel = new Uint8Array(S * S * 4 * n);
+  const n = 29, col = new Uint8Array(S * S * 4 * n), rel = new Uint8Array(S * S * 4 * n);
   for (let k = 0; k < n; k++) {
     const [a, h, g] = paintLayer(k, rng(k * 7 + 3)), o = k * S * S * 4, H = (x, y) => h[((y & S - 1) * S + (x & S - 1)) * 4];
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       const s = (y * S + x) * 4, d = o + ((S - 1 - y) * S + x) * 4; // canvases are top down, textures bottom up
-      const grain = (((x * 73 ^ y * 151) * 2654435761 >>> 24) / 255 - .5) * 9;
+      const grain = k > 26 ? 0 : (((x * 73 ^ y * 151) * 2654435761 >>> 24) / 255 - .5) * 9;
       col[d] = clamp(a[s] + grain, 0, 255); col[d + 1] = clamp(a[s + 1] + grain, 0, 255); col[d + 2] = clamp(a[s + 2] + grain, 0, 255); col[d + 3] = g[s];
       const dx = H(x - 1, y) - H(x + 1, y) + .5 * (H(x - 2, y) - H(x + 2, y)), dy = H(x, y + 1) - H(x, y - 1) + .5 * (H(x, y + 2) - H(x, y - 2));
       rel[d] = clamp(128 + dx * .62, 0, 255); rel[d + 1] = clamp(128 + dy * .62, 0, 255);
