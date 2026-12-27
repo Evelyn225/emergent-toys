@@ -1,4 +1,4 @@
-// Soft shapes, grown from distance fields: the rider in front, the people who just stand there, your own gloves.
+// Soft shapes, grown from distance fields: the rider in front, the people who just stand there, your own board.
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, paint, clamp, rng } from './util.js';
 import { solidMaterial } from './shaders.js';
@@ -38,33 +38,6 @@ export function standing(seed) {
   const cup = new THREE.SphereGeometry(.62, 16, 5, 0, 6.2832, 0, 1.05), col = r.pick([[.75, .08, .08], [.9, .9, .86], [.1, .2, .4]]); return merge([g, paint(cup, col, .5, M(.1, 1.66, 0)), paint(new THREE.CylinderGeometry(.008, .008, 1.1, 5), [.1, .1, .1], .4, M(.2, 1.72, .04))]);
 }
 
-// how closed in a spot is, from the distance field itself
-const shut = (f, p, n) => { let o = 0; for (const [h, w] of [[.004, 1], [.010, .7], [.022, .5]]) o += Math.max(0, h - f([p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h])) / h * w; return clamp(1.04 - o * .62, .18, 1); };
-// fingers half curled, each three lengths of cloth: [root x, root z, how far it splays, length]
-const FINGERS = [[-.0400, -.046, -.13, .90], [-.0135, -.055, -.03, 1.04], [.0135, -.054, .05, 1], [.0385, -.043, .16, .80]].map(([x, z, out, l]) => { const p = [[x, .010, z]]; let a = .16; for (const q of [.043, .031, .025]) { const b = p[p.length - 1], c = Math.cos(a) * q * l; p.push([b[0] + Math.sin(out) * c, b[1] - Math.sin(a) * q * l, b[2] - Math.cos(out) * c]); a += .62; } return p; });
-const THUMB = [[.040, -.006, .022], [.066, -.013, -.008], [.074, -.020, -.037], [.069, -.027, -.060]];
-function chain(p, pts, r0, r1) { let d = 9; for (let i = 0; i < 3; i++) { const a = r0 + (r1 - r0) * i / 3, s = sd.cap(p, pts[i], pts[i + 1], a * 1.03, a * .95); d = i ? sd.mix(d, s, .0025) : s; } for (let i = 1; i < 3; i++) { const q = pts[i], u = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); d += .0008 * Math.exp(-Math.pow((u - r0) / .0035, 2)); } return d; }
-
-function arm(c) { // the sleeve runs back along +z from a hand at the origin
-  const body = p => { let h = sd.mix(sd.ell(p, [0, .002, -.012], [.054, .029, .058]), sd.cap(p, [0, 0, .03], [0, 0, .11], .040, .050), .026); h = sd.mix(h, sd.ell(p, [.030, -.010, .016], [.026, .021, .036]), .012); return h - .0012 * Math.sin(p[2] * 210 + Math.sin(p[0] * 70)) * clamp((p[2] - .035) * 40) * clamp((.07 - p[2]) * 60); };
-  const hand = p => {
-    const palm = body(p), th = chain(p, THUMB, .0180, .0142); let fin = 9; for (const f of FINGERS) fin = Math.min(fin, chain(p, f, .0142, .0118)); // no blending between fingers, so there is a line between them
-    const lea = Math.min(sd.mix(palm, fin, .006), sd.mix(palm, th, .010));
-    const rib = Math.max(sd.cap(p, [0, 0, .03], [0, 0, .12], .0445, .053), .060 - p[2]) + Math.cos(p[2] * 900) * .0007; // a knitted wrist
-    return [lea, rib];
-  };
-  const cuffs = p => {
-    const a = Math.atan2(p[1], p[0]), w = Math.sin(p[2] * 58 + Math.sin(a * 2) * 1.6) * .0050 + Math.sin(p[2] * 31 + a * 3) * .0060 + Math.abs(Math.sin(p[2] * 23 + a)) * .005;
-    return [sd.cap(p, [0, 0, .24], [.02, -.05, .80], .070, .115) - w * clamp((p[2] - .17) * 8), Math.max(sd.cap(p, [0, 0, .09], [0, 0, .20], .064, .078), .098 - p[2]) + Math.cos(p[2] * 260) * .0016];
-  };
-  const pick = d => { let k = 0; for (let i = 1; i < d.length; i++) if (d[i] < d[k]) k = i; return k; }, fh = p => Math.min(...hand(p)), fs = p => Math.min(...cuffs(p)), both = p => Math.min(fh(p), fs(p));
-  const h = mesh(fh, [-.092, -.094, -.168], [.098, .066, .125], .0036, (p, n) => {
-    const q = pick(hand(p)) ? c.wrist : c.glove, o = shut(both, p, n); return [q[0] * o, q[1] * o, q[2] * o, .97];
-  });
-  const s = mesh(fs, [-.13, -.19, .085], [.16, .13, .80], .0085, (p, n) => { const k = pick(cuffs(p)), q = k ? c.cuff : c.sleeve, o = shut(both, p, n), m = !k && Math.abs(p[0] - .02) < .006 ? .6 : 1; return [q[0] * m * o, q[1] * m * o, q[2] * m * o, .9]; });
-  return merge([h, s]);
-}
-
 function topsheet() { // the board's own picture: a carpet that keeps opening into itself, and one word
   const c = document.createElement('canvas'); c.width = 512; c.height = 2048; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 2048);
   gr.addColorStop(0, '#10182b'); gr.addColorStop(.45, '#1c2d4c'); gr.addColorStop(.75, '#6b3a55'); gr.addColorStop(1, '#d8745a'); x.fillStyle = gr; x.fillRect(0, 0, 512, 2048);
@@ -77,8 +50,7 @@ function topsheet() { // the board's own picture: a carpet that keeps opening in
 
 // Everything you can see of yourself, in camera space (-z is ahead)
 export function viewmodel() {
-  const root = new THREE.Group(), body = solidMaterial({ hands: true }), c = { sleeve: [.075, .17, .27], cuff: [.92, .50, .12], glove: [.115, .125, .155], wrist: [.080, .088, .110] };
-  const g = arm(c), left = new THREE.Group(), right = new THREE.Group(), l = new THREE.Mesh(g, body), r = new THREE.Mesh(g, body); r.scale.x = -1; left.add(l); right.add(r);
+  const root = new THREE.Group(), body = solidMaterial({ hands: true });
   const deck = new THREE.Group(), n = 60, m = 14, P = [], UV = [], I = [], len = 1.62, at = s => { // s 0 at the back, 1 at the nose
     const z = -s * len, a = Math.max(0, s - .80) / .20, w = (.128 + .022 * Math.pow(Math.abs(s - .42) / .4, 2)) * Math.sqrt(Math.max(0, 1 - Math.pow(a, 2.5))); return [w, a * a * .115, z]; };
   for (let i = 0; i <= n; i++) { const s = 1 - Math.pow(1 - i / n, 1.5), [w, y, z] = at(s); for (let j = 0; j <= m; j++) { const q = j / m * 2 - 1; P.push(q * w, y, z); UV.push(.5 + q * w / .31, s * .999); } }
@@ -91,5 +63,5 @@ export function viewmodel() {
   const bf = p => { const lace = Math.sin(p[0] * 150) * .0018; let b = sd.mix(sd.cap(p, [-.09, .052, 0], [.10, .045, 0], .052, .046), sd.cap(p, [-.06, .06, 0], [-.05, .17, 0], .056, .058), .05) + lace * (p[1] > .08 ? 1 : 0); const sole = sd.box(p, [.005, .014, 0], [.155, .016, .056], .014), pants = sd.cap(p, [-.055, .155, 0], [-.06, .20, 0], .056, .060) - Math.sin(p[1] * 110 + p[0] * 30) * .004; const st = (x, w) => Math.max(Math.abs(b) - .010, Math.abs(p[0] + p[1] * .55 - x) - w) - .003, toe = st(.12, .020), ank = st(.045, .026), base = sd.box(p, [.0, -.006, 0], [.14, .010, .075], .008), hb = 9, side = Math.max(Math.abs(Math.abs(p[2]) - .068) - .006, Math.max(Math.abs(p[0] + .01) - .10, Math.abs(p[1] - .03) - .03 + p[0] * .1)); const buckle = sd.box(p, [.03, .125, .055], [.022, .012, .014], .005); return [b, sole, pants, toe, ank, base, hb, side, buckle]; };
   const bc = [[.16, .145, .13, .75], [.05, .05, .05], [.075, .10, .15], [.05, .05, .06, .4], [.05, .05, .06, .4], [.06, .06, .07, .4], [.75, .22, .16, .3], [.06, .06, .07, .35], [.7, .7, .72, .15]];
   const boot = new THREE.Mesh(mesh(p => Math.min(...bf(p)), [-.21, -.03, -.14], [.19, .42, .18], .0088, p => { const d = bf(p); let k = 0; for (let i = 1; i < d.length; i++) if (d[i] < d[k]) k = i; const q = bc[k]; return [q[0], q[1], q[2], q[3] ?? .85]; }), body); boot.position.set(.0, .014, -.53); boot.rotation.y = -.30; deck.add(boot);
-  root.add(left, right, deck); return { root, left, right, deck, material: body };
+  root.add(deck); return { root, deck, material: body };
 }

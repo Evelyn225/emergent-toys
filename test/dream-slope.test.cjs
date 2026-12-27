@@ -75,6 +75,34 @@ test('the fractals fit inside their openings', async () => {
   for (const kind of new Set(KINDS.flat())) if (kind !== 'frame') for (const r of [0, .5, .99]) { const l = grow(kind, r); assert.ok(l.length > 50 && l.length < 1200, `${kind} ${l.length}`); for (const p of l) assert.ok(Math.hypot(p.e[12], p.e[13], p.e[14]) < 330, kind); }
 });
 
+test('everything you can hold is shown off properly', async () => {
+  const { ITEMS, FINISHES } = await load('items.js'); assert.ok(ITEMS.length >= 5);
+  for (const d of ITEMS) { if (d.names) assert.equal(d.names.length, FINISHES.length); for (const [i, c] of d.clips.entries()) { const at = `${d.name} ${i}`;
+    for (const k of ['p', 'r', 'h', 'th', 'a', 'b', 'c', 'w', 'f']) if (c[k]) { for (let j = 1; j < c[k].length; j++) assert.ok(c[k][j][0] > c[k][j - 1][0], `${at} ${k} ${j} goes forwards in time`); if (k !== 'th') assert.ok(c[k].flat(2).every(Number.isFinite), `${at} ${k}`); }
+    assert.deepEqual(c.p[0][1], c.p.at(-1)[1], `${at} ends where it began`); assert.equal(c.p.at(-1)[0], c.d); for (const k in d.rest) if (c[k]) assert.equal(c[k][0][1], d.rest[k], `${at} ${k} starts at rest`);
+    if (c.air) assert.ok(c.air[1] < c.d && Number.isInteger(c.air[3]), `${at} is caught the right way round`); } }
+});
+
+test('fingers close until they touch and never go through', async () => {
+  const { Hand } = await load('hand.js'), hand = new Hand(Array.from({ length: 30 }, () => ({ set() {} })));
+  const settle = (hold, touch, tip = [-.03, -.045, -.05]) => { for (let i = 0; i < 90; i++) hand.solve(1 / 60, hold, tip, touch); return hand.chains.slice(0, 4).flatMap(c => [1, 2, 3].map(k => touch(c.p[k]))); };
+  for (const [y, z, r] of [[-.030, -.070, .010], [-.036, -.066, .016]]) { const gaps = settle([1, 1, 1, 1], p => Math.hypot(p[1] - y, p[2] - z) - r); assert.ok(gaps.every(g => g > .006), `through it: ${Math.min(...gaps)}`); assert.ok(Math.min(...gaps) < .014, 'touching it'); }
+  settle([1, 1, 1, 1], () => 9); const fist = hand.chains[1].p[3][2]; settle([0, 0, 0, 0], () => 9); assert.ok(hand.chains[1].p[3][2] < fist - .05, 'open reaches further than closed');
+  const t = [-.02, -.04, -.05]; settle([1, 1, 1, 1], () => 9, t); assert.ok(Math.hypot(...hand.chains[4].p[3].map((v, i) => v - t[i])) < .002, 'the thumb gets where it is going');
+});
+
+test('no finger goes through anything in any animation', async () => {
+  const pen = new Proxy(function () {}, { get: (_, k) => k === 'measureText' ? () => ({ width: 1 }) : k === Symbol.toPrimitive ? () => 0 : pen, set: () => true, apply: () => pen }), had = global.document; global.document = { createElement: () => ({ getContext: () => pen }) };
+  try {
+    const { Held, ITEMS } = await load('items.js'), THREE = await load('three.module.min.js'), held = new Held(new THREE.Group()), where = { x: 0, y: 0, z: 0, wide: 1, zoom: 1, hide: false }, cam = new THREE.Vector3(), v = new THREE.Vector3();
+    for (const [i, d] of ITEMS.entries()) for (const [k, c] of d.clips.entries()) {
+      held.take(i); held.up = held.out = held.w = 0; for (let n = 0; n < 20; n++) held.update(1 / 60, where, cam); held.inspect(k); let worst = 9, at = 0;
+      for (let n = 0; n < c.d * 60; n++) { held.update(1 / 60, where, cam); for (const h of held.it.hits) for (const f of held.hand.chains) for (let s = 0; s < 3; s++) for (const t of s ? [.25, .5, .75, 1] : [.75, 1]) { v.set(...f.p[s].map((q, j) => q + (f.p[s + 1][j] - q) * t)).applyMatrix4(h.m); const [x, y, z] = [Math.abs(v.x - h.c[0]) - h.h[0], Math.abs(v.y - h.c[1]) - h.h[1], Math.abs(v.z - h.c[2]) - h.h[2]], e = Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(0, Math.max(x, y, z)); if (e < worst) { worst = e; at = n / 60; } } }
+      assert.ok(worst > .006, `${d.name} ${k}: ${(worst * 1000).toFixed(1)} mm from a finger's middle at ${at.toFixed(2)}s`);
+    }
+  } finally { global.document = had; }
+});
+
 test('its files are deployed', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.ok(vercel.builds.some(b => b.src === 'dream-slope/**'));

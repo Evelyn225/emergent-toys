@@ -8,6 +8,7 @@ import { Lattice, zoneOfCell } from './lattice.js';
 import { Terrain } from './terrain.js';
 import { riderGeometry, RIDER, viewmodel } from './people.js';
 import { bakeTowns } from './bake.js';
+import { Held, ITEMS, FINISHES, labelOf } from './items.js';
 import { Ride } from './ride.js';
 import { Post } from './post.js';
 import { Sound } from './audio.js';
@@ -39,7 +40,7 @@ async function start() {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(80, 1, .3, 17000), bd = backdrop(); cam.matrixAutoUpdate = true; scene.add(bd.group, lattice.scene.group, lattice.shadow.group); lattice.shadow.group.visible = false;
   const terrain = new Terrain(scene), riderMat = solidMaterial({ pose: true, keep: true }), rider = new THREE.Mesh(riderGeometry(RIDER), riderMat); scene.add(rider);
   const ghostMat = solidMaterial({ pose: true, keep: true }), ghost = new THREE.Mesh(rider.geometry, ghostMat); ghost.visible = false; scene.add(ghost); // you, for your shadow
-  const vm = viewmodel(); vm.root.traverse(o => { o.frustumCulled = false; }); scene.add(vm.root);
+  const vm = viewmodel(); vm.root.traverse(o => { o.frustumCulled = false; }); scene.add(vm.root); const held = new Held(vm.root, (k, v) => sound.touch(k, v));
   const post = new Post(renderer), sound = new Sound(), off = new THREE.Vector3();
 
   // ---- shadows: three nested squares, the far ones redrawn only when you have moved
@@ -58,7 +59,7 @@ async function start() {
       const hide = [bd.group, lattice.scene.group, vm.root, tracks.mesh, spray.mesh, flakes.mesh]; for (const o of hide) o.visible = false; lattice.shadow.group.visible = i > 0; ghost.visible = true;
       for (const q of Object.values(terrain.sets)) q.visible = q.count > 0 && (i < 2 ? true : !q.near);
       scene.overrideMaterial = depth; renderer.setRenderTarget(s.t); renderer.clear(); renderer.render(scene, s.c); scene.overrideMaterial = null;
-      for (const o of hide) o.visible = true; lattice.shadow.group.visible = false; ghost.visible = chase; vm.root.visible = !chase && !window.dreamSlope?.view; for (const q of Object.values(terrain.sets)) q.visible = q.count > 0;
+      for (const o of hide) o.visible = true; lattice.shadow.group.visible = false; ghost.visible = chase; vm.root.visible = !window.dreamSlope?.view; for (const q of Object.values(terrain.sets)) q.visible = q.count > 0;
     }
   }
 
@@ -96,12 +97,17 @@ async function start() {
     else if (what === 'arch') sound.bell([523.25, 587.33, 698.46, 783.99, 880, 1046.5][arch++ % 6], .07);
     else if (what === 'land') {
       if (o.hit > 1.5) { sound.thump(Math.min(.6, o.hit * .05)); burst(24 + o.hit * 7, 3.4); }
-      if (o.bad) show('あぶない', 'sketchy'); else if (o.trick) { const n = []; if (o.over) n.push(`${o.over > 1 ? ['', '', 'double ', 'triple '][o.over] ?? `${o.over}x ` : ''}${o.flip > 0 ? 'back' : 'front'}flip`); if (o.half) n.push(String(o.half * 180)); if (o.held > .3) n.push('grab'); if (!n.length) n.push('grind'); show(n.join(' + '), `${TURN[Math.min(9, S.combo)]}連 ${o.pts}${S.combo > 1 ? ` x${S.combo}` : ''}`); for (let i = 0; i < Math.min(4, S.combo + 1); i++) sound.bell([783.99, 987.77, 1174.66, 1567.98][i], .06); } else if (o.air > 1.6) show(`${o.air.toFixed(1)}s`, '空');
+      if (o.bad) show('あぶない', 'sketchy'); else if (o.trick) { const n = []; if (o.over) n.push(`${o.over > 1 ? ['', '', 'double ', 'triple '][o.over] ?? `${o.over}x ` : ''}${o.flip > 0 ? 'back' : 'front'}flip`); if (o.half) n.push(String(o.half * 180)); if (o.held > .3) n.push('grab'); if (o.shown > .5) n.push('inspect'); if (!n.length) n.push('grind'); show(n.join(' + '), `${TURN[Math.min(9, S.combo)]}連 ${o.pts}${S.combo > 1 ? ` x${S.combo}` : ''}`); for (let i = 0; i < Math.min(4, S.combo + 1); i++) sound.bell([783.99, 987.77, 1174.66, 1567.98][i], .06); found(); } else if (o.air > 1.6) show(`${o.air.toFixed(1)}s`, '空');
     }
   };
+  // finishes turn up as you score; what you have found is kept for next time
+  const KEEP = 'dream-slope-finds'; try { const k = JSON.parse(localStorage.getItem(KEEP)); if (Array.isArray(k?.finds)) ITEMS.forEach((_, i) => { const f = (k.finds[i] || []).filter(q => FINISHES[q]); held.finds[i] = [...new Set([0, ...f])].sort(); held.finish[i] = held.finds[i].includes(k.finish?.[i]) ? k.finish[i] : 0; }); held.take(k?.i | 0); } catch { /* a private window, or nothing yet */ }
+  const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify({ finds: held.finds, finish: held.finish, i: held.i })); } catch { /* it just won't be remembered */ } $('item').textContent = held.label; };
+  let nextFind = 3000, finds = 0; const found = () => { if (S.score < nextFind) return; nextFind = S.score + 4000 + ++finds * 2500; const left = []; ITEMS.forEach((_, i) => FINISHES.forEach((f, q) => { if (q && !held.finds[i].includes(q)) left.push([i, q, ITEMS[i].odds?.[q] ?? f[2]]); })); if (!left.length) return; let r = Math.random() * left.reduce((s, l) => s + l[2], 0), pick = left[0]; for (const l of left) { pick = l; if ((r -= l[2]) <= 0) break; } const [i, q] = pick; held.finds[i].push(q); held.finds[i].sort(); held.take(i); held.wear(q); keep(); setTimeout(() => { show(ITEMS[i].names ? ITEMS[i].jp : `${FINISHES[q][0]}の${ITEMS[i].jp}`, `found: ${labelOf(i, q)}`, true); held.inspect(); for (let b = 0; b <= q; b++) sound.bell(783.99 * Math.pow(1.26, b), .07); }, 1300); };
+  const look_at = () => { held.inspect(); wake(); }, swap = () => { const have = held.finds[held.i], n = have.indexOf(held.finish[held.i]); if (n < have.length - 1) held.wear(have[n + 1]); else { held.take(held.i + 1); held.wear(held.finds[held.i][0]); } keep(); held.inspect(0); wake(); }; $('item').onclick = swap; $('inspect').onclick = look_at;
   const burst = (n, q0) => { const dx = Math.sin(S.dir), dz = Math.cos(S.dir); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = 1 + Math.random() * q0; puff(S.x - off.x + dx * .7, S.y - off.y + .06, -S.t - off.z - dz * .7, Math.cos(a) * q + dx * S.v * .8, .6 + Math.random() * 2.6, Math.sin(a) * q - dz * S.v * .8, .22 + Math.random() * .3, .5 + Math.random() * .8); } };
   function ride(dt) {
-    const auto_ = clock - input.at > 9; S.step(dt, input, { auto: auto_, clock, hits: terrain.hit, arches: terrain.arches }); const dir = [Math.sin(S.dir), Math.cos(S.dir)];
+    const auto_ = clock - input.at > 9; input.show = held.t >= 0 ? 1 : 0; S.step(dt, input, { auto: auto_, clock, hits: terrain.hit, arches: terrain.arches }); const dir = [Math.sin(S.dir), Math.cos(S.dir)];
 
     // the one ahead keeps ahead, whatever you do
     const gap = 8.2 + 2.2 * Math.sin(clock * .23) + Math.max(0, S.v - 24) * .35 + (chase ? 5 : 0), rv = S.v * Math.cos(S.dir) + (S.t + gap - R.t) * .9; R.t += Math.max(rv, 3) * dt; if (R.t - S.t > 60 || R.t < S.t + 4) R.t = damp(R.t, S.t + gap, 2, dt); const w = 1.9 * Math.sin(R.t * .061) + .7 * Math.sin(R.t * .137), nx = centre(R.t) + w, vx = (nx - R.x) / dt; R.x = nx; const th = Math.atan(clamp(vx / Math.max(rv, 3), -1.2, 1.2)); R.lean = damp(R.lean, clamp((th - R.th) / dt * 1.5, -1, 1), 6, dt); R.th = th; const rh = height(R.x, R.t), rf = R.vy - 9.8 * dt; if (R.y + rf * dt > rh + .06) { R.vy = rf; R.y += rf * dt; R.crouch = damp(R.crouch, .95, 7, dt); } else { if (R.vy < -4 && R.y - rh > .02) for (let i = 0; i < 20; i++) puff(R.x - off.x, rh - off.y, -R.t - off.z, Math.random() * 4 - 2, Math.random() * 2, -S.v * .7, .3, .8); R.vy = clamp((rh - R.y) / dt, -20, 3); R.y = rh; R.crouch = damp(R.crouch, .35 + Math.abs(R.lean) * .5, 5, dt); }
@@ -122,7 +128,7 @@ async function start() {
   }
 
   // ---- camera, and the bits of you it can see
-  const V1 = new THREE.Vector3(), E2 = new THREE.Euler(), eye = new THREE.Vector3(), fr = new THREE.Frustum(), vp = new THREE.Matrix4(), prev = new THREE.Matrix4(), inv = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'); let fresh = true, sway = 0;
+  const V1 = new THREE.Vector3(), E2 = new THREE.Euler(), eye = new THREE.Vector3(), fr = new THREE.Frustum(), vp = new THREE.Matrix4(), prev = new THREE.Matrix4(), inv = new THREE.Matrix4(), E = new THREE.Euler(0, 0, 0, 'YXZ'); let fresh = true, sway = 0, showT = 4; const WH = { x: 0, y: 0, z: 0, wide: 1, zoom: 1, hide: false }, point = { x: 0, y: 0 }; addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { point.x = e.clientX / innerWidth * 2 - 1; point.y = e.clientY / innerHeight * 2 - 1; } });
   function look(dt) {
     const ox = 0, oy = Math.floor(S.y / CELL) * CELL, oz = -Math.floor(S.t / ZONE) * ZONE; if (off.z !== oz || Math.abs(S.y - off.y - CELL / 2) > CELL * 1.2) { const d = new THREE.Vector3(ox, oy, oz).sub(off); off.set(ox, oy, oz); tracks.shift(d); for (let i = 0; i < spray.n; i++) { spray.P[i * 3] -= d.x; spray.P[i * 3 + 1] -= d.y; spray.P[i * 3 + 2] -= d.z; } fresh = true; for (const s of casc) s.at.x = 1e9; }
     const dir = S.dir, ahead = 6 + S.v * .22, dh = (height(S.x + Math.sin(dir) * ahead, S.t + Math.cos(dir) * ahead) - height(S.x, S.t)) / ahead, k = calm ? .4 : 1;
@@ -134,12 +140,13 @@ async function start() {
     if (chase) { // behind and above, swinging a little wide in the turns
       const back = 4.6 + S.v * .03, yaw = S.camYaw = damp(S.camYaw ?? S.dir, S.dir, 4.5, dt), y = S.camY = clamp(damp(S.camY ?? S.y, S.y, S.air ? 7 : 12, dt), S.y - 3, S.y + 3), X = S.x - Math.sin(yaw) * back, T_ = S.t - Math.cos(yaw) * back; eye.set(X - off.x, Math.max(y + 2.5, height(X, T_) + .9, base(T_) - 60) - off.y, -T_ - off.z); cam.position.copy(eye); E.set(S.pitch * .8 - .13 + S.shake * noise(T * 22, 8) * .06 * k, -yaw - S.lean * .05, -S.roll * .45); cam.quaternion.setFromEuler(E);
     }
-    vm.root.visible = !chase; U.uClear.value = chase ? 8 : 0;
+    vm.root.visible = true; vm.deck.visible = !chase; U.uClear.value = chase ? 8 : 0;
     if (window.dreamSlope?.view) { const q = dreamSlope.view; eye.set(q[0] - off.x, q[1] - off.y, -q[2] - off.z); cam.position.copy(eye); cam.lookAt(q[3] - off.x, q[4] - off.y, -q[5] - off.z); vm.root.visible = false; }
     const asp = canvas.width / canvas.height, fov = (asp < 1 ? 80 : 72) + (calm ? 0 : smooth(12, 48, S.v) * 17 + S.boosting * 5); cam.fov = fov; cam.aspect = asp; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
     vm.root.position.copy(cam.position); vm.root.quaternion.copy(cam.quaternion); sway = damp(sway, S.lean, 7, dt); const b = noise(T * 4.2, 21) * .013 * buzz, c = noise(T * 3.7, 33) * .013 * buzz, up_ = S.air ? .10 : 0, wide = asp < 1 ? lerp(.62, 1, clamp((asp - .45) / .55)) : 1;
-    vm.left.position.set(-.40 * wide - sway * .05, -.36 + b + sway * .13 + up_ - S.hit * .1, -.84); vm.left.rotation.set(.34 + sway * .12, -.86 + sway * .16, .10 + sway * .3); vm.right.position.set(.46 * wide - sway * .05, -.40 + c - sway * .13 + up_ - S.hit * .1, -.76); vm.right.rotation.set(.32 - sway * .12, .98 + sway * .16, -.10 + sway * .3);
-    { const q = S.grab, w = S.boosting * .5; vm.right.position.x += (.20 - vm.right.position.x) * q * .8 - w * .05; vm.right.position.y += (-.58 - vm.right.position.y) * q * .8 - w * .06; vm.right.rotation.x -= q * .5; vm.left.position.y += q * .16 - w * .06; vm.left.position.x -= q * .10; }
+    // the hand: always there through your own eyes, only when it has something to show from behind
+    { const fov = Math.tan(cam.fov * Math.PI / 360), small = .601 / fov; WH.wide = wide; WH.zoom = small * (chase ? 1.12 : 1) * (asp < 1 ? 1.4 : 1); WH.x = (chase ? .105 * wide : .06 * wide) - sway * .02; WH.y = (asp < 1 ? .02 : 0) + (chase ? -.028 : -.008) + c * .6 - sway * .012 + (S.air ? .012 : 0) - S.hit * .03; WH.z = 0; WH.hide = chase;
+      held.look[0] = damp(held.look[0], point.x * .55, 7, dt); held.look[1] = damp(held.look[1], point.y * .35, 7, dt); held.update(dt, WH, cam.position); if (clock - input.at > 9 && clock > showT && started) { showT = clock + 8 + Math.random() * 7; held.inspect(); } } // left alone, you fidget
     vm.deck.position.set(.015 - sway * .13, -.80 + S.crouch * .10 + b * .5 + (S.air ? .05 : 0) + S.grab * .17, .10); vm.deck.rotation.set(.12 - S.pitch * .25 + (S.air ? .10 : 0), -sway * .24, -sway * .36);
     rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const n = normal(R.x, R.t); E.set(0, -R.th - R.lean * .25, 0); rider.quaternion.setFromEuler(E); const tilt = Math.atan(n[2] / n[1]); rider.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.min(.6, Math.max(-.6, tilt)) , 0, -R.lean * .62, 'XYZ'))); riderMat.uniforms.uPose.value.set(R.crouch, R.lean * .5 + .25, 0, 0);
   }
@@ -158,19 +165,19 @@ async function start() {
   // ---- keys, touch, a pad if there is one
   const KEY = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ShiftLeft: 'boost', ShiftRight: 'boost' };
   const wake = () => { input.at = clock; if (!started) begin(); sound.start(); }, letGo = () => { if (input.jump) input.pop = 1; input.jump = 0; };
-  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (KEY[e.code]) { input[KEY[e.code]] = 1; wake(); e.preventDefault(); } else if (e.code === 'Space') { if (e.target.closest?.('button')) return; if (!e.repeat) input.jump = 1; wake(); e.preventDefault(); } else if (e.code === 'KeyM') mute(); else if (e.code === 'KeyC') look_(); else if (e.code === 'KeyH') document.body.classList.toggle('bare'); });
+  addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (KEY[e.code]) { input[KEY[e.code]] = 1; wake(); e.preventDefault(); } else if (e.code === 'Space') { if (e.target.closest?.('button')) return; if (!e.repeat) input.jump = 1; wake(); e.preventDefault(); } else if (e.code === 'KeyM') mute(); else if (e.code === 'KeyC') look_(); else if (e.code === 'KeyF') { if (!e.repeat) look_at(); } else if (e.code === 'KeyQ' || e.code === 'KeyE') swap(); else if (e.code === 'KeyH') document.body.classList.toggle('bare'); });
   addEventListener('keyup', e => { if (KEY[e.code]) { input[KEY[e.code]] = 0; input.at = clock; } else if (e.code === 'Space') letGo(); }); addEventListener('blur', () => { input.l = input.r = input.u = input.d = input.jump = input.axis = input.boost = 0; });
   // one finger: sideways carves and spins, a flick up jumps, and in the air up or down flips. A second finger boosts, or grabs in the air
   const fingers = new Map(); canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, lead: !fingers.size, at: clock, popped: 0 }); wake(); if (fingers.size > 1) { if (S.air) input.jump = 1; input.boost = 1; } });
   canvas.addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (!f || !f.lead) return; const w = Math.min(150, innerWidth * .22); input.axis = clamp((e.clientX - f.x) / w, -1, 1); input.at = clock; if (S.air) { if (f.air) { const q = (f.air - e.clientY) / w; input.pitch = Math.abs(q) > .45 ? clamp(q, -1, 1) : 0; } else f.air = e.clientY; } else { input.pitch = 0; if (f.air) { f.air = 0; f.y = e.clientY; f.popped = 0; } if (e.clientY > f.y) f.y += (e.clientY - f.y) * .3; if (!f.popped && f.y - e.clientY > 50) { f.popped = 1; S.load = Math.max(S.load, .7); input.pop = 1; } } });
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => { fingers.delete(e.pointerId); if (!fingers.size) input.axis = input.pitch = 0; else fingers.values().next().value.lead = true; if (fingers.size < 2) { input.boost = 0; input.jump = 0; } input.at = clock; });
-  let padJump = 0, padC = 0; function pad() { const p = [...(navigator.getGamepads?.() || [])].find(Boolean); if (!p) return; const x = Math.abs(p.axes[0]) > .14 ? p.axes[0] : 0, y = Math.abs(p.axes[1]) > .4 ? -p.axes[1] : 0, b = p.buttons[7]?.value > .3 || p.buttons[1]?.pressed ? 1 : 0; if (x || y || b || input.padX) { input.axis = x; input.pitch = S.air ? y : 0; input.boost = b; input.at = clock; if (!started) begin(); } input.padX = x || y || b; const a = p.buttons[0]?.pressed; if (a && !padJump) { input.jump = 1; wake(); } if (!a && padJump) letGo(); padJump = a; const c = p.buttons[3]?.pressed; if (c && !padC) look_(); padC = c; }
-  const look_ = () => { chase = !chase; fresh = true; $('view-mode').textContent = chase ? 'chase view' : 'your eyes'; }; $('view-mode').onclick = look_; if (Q.get('view') === 'chase') look_();
+  let padJump = 0, padC = 0, padF = 0, padG = 0; function pad() { const p = [...(navigator.getGamepads?.() || [])].find(Boolean); if (!p) return; const x = Math.abs(p.axes[0]) > .14 ? p.axes[0] : 0, y = Math.abs(p.axes[1]) > .4 ? -p.axes[1] : 0, b = p.buttons[7]?.value > .3 || p.buttons[1]?.pressed ? 1 : 0; if (x || y || b || input.padX) { input.axis = x; input.pitch = S.air ? y : 0; input.boost = b; input.at = clock; if (!started) begin(); } input.padX = x || y || b; const a = p.buttons[0]?.pressed; if (a && !padJump) { input.jump = 1; wake(); } if (!a && padJump) letGo(); padJump = a; const c = p.buttons[3]?.pressed; if (c && !padC) look_(); padC = c; const f = p.buttons[2]?.pressed, g = p.buttons[5]?.pressed; if (f && !padF) look_at(); if (g && !padG) swap(); padF = f; padG = g; }
+  const look_ = () => { chase = !chase; fresh = true; $('view-mode').textContent = chase ? 'chase view' : 'your eyes'; }; $('view-mode').onclick = look_; if (Q.get('view') !== 'eyes') look_();
   let muted = false; function mute() { muted = !muted; sound.start(); sound.mute(muted); $('sound').textContent = muted ? 'sound off' : 'sound on'; $('sound').setAttribute('aria-pressed', String(!muted)); }
   $('sound').onclick = mute; $('detail').onclick = () => { auto = false; level = (level + 1) % 4; setShadows(); resize(); label(); }; const label = () => { $('detail').textContent = `detail ${level + 1}/4`; }; label();
   function begin() { started = true; document.body.classList.add('riding'); show(MOODS[S.zone].name, MOODS[S.zone].en, true); }
 
-  setShadows(); resize(); addEventListener('resize', resize);
+  keep(); setShadows(); resize(); addEventListener('resize', resize);
   const n = terrain.update(S.t, off, 0, 1700); for (let i = n; i > 0; i -= 3) { terrain.update(S.t, off, 3, 1700); say('waiting for snow', .8 + .2 * (1 - i / n)); await tick(); }
 
   function step(dt) { const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; ride(dt / sub); } look(dt); terrain.update(S.t, off, 1, 1700); drift(dt, eye); if (wordT && clock > wordT) { wordT = 0; $('word').classList.remove('on'); } }
@@ -182,7 +189,7 @@ async function start() {
   }
   step(1 / 60); draw(); document.body.classList.add('ready');
   // for the tests and for taking pictures: stop the clock and turn it by hand
-  window.dreamSlope = { post, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .75; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
+  window.dreamSlope = { post, held, frame(dt) { manual = true; step(dt); draw(); }, S, R, input, info: renderer.info, terrain, lattice, hold() { manual = true; }, run(sec, dt = 1 / 30) { manual = true; for (let i = 0; i < Math.round(sec / dt); i++) step(dt); while (terrain.update(S.t, off, 4, 1700) > 0); }, shot(dt = 1 / 60) { manual = true; for (const s of casc) s.at.x = 1e9; renderer.info.reset(); shadows(eye); shadows(eye); draw.shutter = .75; for (let i = 0; i < 6; i++) { draw(); step(dt); } renderer.info.reset(); draw(); return { ...renderer.info.render }; }, begin };
   requestAnimationFrame(t => { last = t; frame(t); });
 }
 start();

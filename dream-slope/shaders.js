@@ -5,7 +5,7 @@ export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
-  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
+  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
 };
 
 export const LIGHT = /* glsl */`
@@ -171,12 +171,18 @@ void main() {
 
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uPose: { value: new THREE.Vector4() }, uMap: { value: o.map || null } }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.pose ? { POSE: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}) },
+  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uPose: { value: new THREE.Vector4() }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.pose ? { POSE: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO; uniform float uTime; uniform vec4 uPose; varying vec2 vUv;
+#ifdef JOINTS
+attribute vec4 skin; uniform mat4 uB[16]; varying float vOwn;
+#endif
 void main() {
   vec3 p = position, n = normal; vC = color; vO = position; vUv = uv;
+#ifdef JOINTS
+  { mat4 a = uB[int(skin.x + .5)], b = uB[int(skin.y + .5)]; p = mix((a * vec4(p, 1.)).xyz, (b * vec4(p, 1.)).xyz, skin.z); n = normalize(mix(mat3(a) * n, mat3(b) * n, skin.z)); vOwn = skin.w; }
+#endif
 #ifdef POSE
   // crouch folds the knees forward; twist turns the shoulders
   float h = clamp(p.y / 1.75, 0., 1.), cr = uPose.x * .34; p.y -= cr * smoothstep(.04, .5, h); p.x += uPose.x * (.22 * sin(clamp(h * 2.1, 0., 1.) * 3.14159) - .10 * smoothstep(.5, 1., h));
@@ -188,11 +194,33 @@ void main() {
 #endif
   vP = w.xyz; vN = mat3(m) * n; gl_Position = projectionMatrix * viewMatrix * w;
 #ifdef HANDS
-  gl_Position.z = ((gl_Position.z / gl_Position.w * .5 + .5) * .04 - 1.) * gl_Position.w;
+  gl_Position.z = .08 * (gl_Position.w - .04) - gl_Position.w;
 #endif
 }`,
   fragmentShader: /* glsl */`${LIGHT}
-varying vec4 vC; varying vec3 vP, vN, vO; varying vec2 vUv; uniform float uCap, uClear; uniform sampler2D uMap;
+varying vec4 vC; varying vec3 vP, vN, vO; varying vec2 vUv; uniform float uCap, uClear, uSkin, uSpin; uniform sampler2D uMap; uniform vec4 uGlow;
+#ifdef JOINTS
+varying float vOwn;
+#endif
+#ifdef CAPS
+uniform vec4 uCaps[30];
+float nearby(vec3 p, vec3 n) { // how much of the light the fingers keep off this spot
+  float o = 1.; for (int i = 0; i < 15; i++) {
+#ifdef JOINTS
+    if (abs(vOwn - float(i / 3)) < .3) continue;
+    if (vOwn < -.5 && i % 3 == 0) continue;
+#endif
+    vec4 a = uCaps[i * 2], b = uCaps[i * 2 + 1]; vec3 d = b.xyz - a.xyz; float t = clamp(dot(p - a.xyz, d) / dot(d, d), 0., 1.); vec3 q = a.xyz + d * t - p; float l = length(q), e = max(l - mix(a.w, b.w, t), 0.); o *= 1. - .62 * clamp(dot(q / l, n) * .75 + .35, 0., 1.) * exp(-e * 130.); } return o; }
+#endif
+vec3 hue(float h) { return clamp(abs(fract(h + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.); }
+vec3 finish(vec3 a, vec3 o, vec3 N, vec3 V) { // what an item's bright parts are made of
+  vec4 n = texture(uNoise, o.xy * 5. + o.z * 3.), m = texture(uNoise, o.xy * 2.3 + n.rg * .22);
+  if (uSkin < .5) return a * (.50 + .2 * texture(uNoise, vec2(o.x * 40., o.y * 2.)).r);
+  if (uSkin < 1.5) return mix(mix(vec3(1., .28, .46), vec3(1., .72, .80), smoothstep(-.06, .05, o.y + (n.r - .5) * .03)), vec3(.50, .24, .85), smoothstep(.03, .13, o.y));
+  if (uSkin < 2.5) return mix(vec3(.02, .05, .22), mix(vec3(.10, .30, .85), vec3(.95, .82, .50), smoothstep(.62, .70, m.b)), smoothstep(.30, .62, m.r));
+  if (uSkin < 3.5) return mix(vec3(.9), hue(dot(N, V) * 1.3 + o.y * 5. + n.r * .35), .8);
+  vec2 z = o.xy * 16. + vec2(0., -.2), c = vec2(-.79 + .03 * sin(uSpin * .7), .156 + .03 * cos(uSpin * .9)); float k = 0.; for (int i = 0; i < 28; i++) { z = vec2(z.x * z.x - z.y * z.y, 2. * z.x * z.y) + c; if (dot(z, z) > 64.) { k -= log2(log2(dot(z, z)) * .5); break; } k += 1.; } return k > 27. ? vec3(.02, .01, .06) : mix(vec3(.16, .03, .35), mix(vec3(.5), hue(k * .045 + .55 + uSpin * .05), .75) * .85, clamp(k / 14., 0., 1.)); // a Julia set, breathing
+}
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V);
 #if !defined(KEEP) && !defined(HANDS)
@@ -214,15 +242,35 @@ void main() {
   vec4 a = texture(uNoise, vec2(vP.x + vP.z * .6, vP.y) / 5.), b = texture(uNoise, vec2(vP.z - vP.x * .5, vP.y) / 1.44); alb = mix(vec3(.36, .33, .31), vec3(.76, .71, .64), a.r * .7 + b.g * .4) * (1. - .6 * smoothstep(.4, .7, a.b)); N = normalize(N + (vec3(a.r, b.r, b.g) - .5) * .9);
 #elif defined(HANDS)
   vec4 q = texture(uNoise, vO.xz * 7. + vO.y * 5.), w = texture(uNoise, vO.xz * 1.6 + vO.y * 1.3); float cloth = step(.85, vC.a), skin = step(.45, vC.a) * (1. - cloth); // grain in the leather, a weave in the cloth
-  N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * (.20 * skin + .10 * cloth)); alb *= 1. - skin * .30 * smoothstep(.45, .8, q.b) + (w.r - .5) * .16; if (cloth > .5) { vec2 k = sin(vO.xz * 1500.); alb *= .94 + .06 * k.x * k.y; }
+  N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * (.20 * skin + .10 * cloth)); alb *= 1. - skin * .30 * smoothstep(.45, .8, q.b) + (w.r - .5) * .16; 
 #endif
 #ifdef HANDS
-  float sh = tap(uShadow1, (uSM1 * vec4(cameraPosition - uSun * -.8, 1.)).xyz, 1. / 1024.);
-  ao = .75 + .25 * N.y;
+  float sh = .25 + .75 * tap(uShadow1, (uSM1 * vec4(cameraPosition - uSun * -.8, 1.)).xyz, 1. / 1024.); // never quite in the dark, or you couldn't see it
+  ao = .80 + .20 * N.y;
+#ifdef CAPS
+  float hid = nearby(vP - cameraPosition, G); ao *= hid; sh *= mix(.35, 1., hid);
+#endif
 #else
   float sh = sunlight(vP, G);
 #endif
+#ifdef ITEM
+  if (vC.a < .2) alb = finish(alb, vO, N, V);
+#endif
+#ifdef FOIL
+  alb *= .80; gl = .35; float shine = 0.; vec3 rain = vec3(0.); { // holographic print: the colours slide as it tilts
+    vec3 T = normalize(dFdx(vP) * dFdy(vUv.y) - dFdy(vP) * dFdx(vUv.y)), B = cross(N, T); vec2 k = vec2(dot(V, T), dot(V, B)); vec4 n = texture(uNoise, vUv * 3.); float inArt = step(.072, vUv.x) * step(vUv.x, .928) * step(.462, vUv.y) * step(vUv.y, .878), star = smoothstep(.80, 1., sin(vUv.x * 120. + sin(vUv.y * 40.) * 2.) * sin(vUv.y * 165.) * .5 + .5 + (n.g - .5) * .5);
+    float band = vUv.x * .9 + vUv.y * 1.3 + k.x * 2.2 - k.y * 1.6; rain = hue(band + n.r * .22); shine = (uSkin < -.5 ? .10 : uSkin > 3.5 ? .10 + .10 * inArt : uSkin > .5 ? inArt * (.06 + .03 * uSkin) + .02 : .02) * (.6 + .4 * sin(band * 9.) + star * .5); }
+#endif
   vec3 c = lit(alb, N, V, vP, ao, gl, sh);
+#ifdef FOIL
+  { vec3 R = reflect(-V, N); float f = .03 + .3 * pow(1. - max(dot(N, V), 0.), 5.); c += rain * shine * (uSkyCol + uSunCol * sh * .6) * ao + skyTex(R) * f * ao + uSunCol * sh * pow(max(dot(R, uSun), 0.), 60.) * .16; }
+#endif
+#ifdef HANDS
+  if (uGlow.w > .001) { vec3 L = uGlow.xyz + cameraPosition + vec3(0., .008, 0.) - vP; float d2 = dot(L, L); c += alb * vec3(1., .50, .16) * uGlow.w * (max(dot(N, normalize(L)), 0.) * .8 + .2) * .0016 / (d2 + .0007) * ao; }
+#endif
+#ifdef ITEM
+  if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); float f = pow(1. - max(dot(N, V), 0.), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
+#endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
   if (uCap > 0.) { vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2); float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35); c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
 #ifdef HANDS
@@ -234,6 +282,14 @@ void main() {
   gl_FragColor.a = 0.; // moves along with the camera, so motion blur leaves it alone
 #endif
 }` });
+
+export const glassMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false,
+  vertexShader: `varying vec3 vP, vN; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = .08 * (gl_Position.w - .04) - gl_Position.w; }`,
+  fragmentShader: /* glsl */`${LIGHT} varying vec3 vP, vN; void main() { vec3 V = normalize(cameraPosition - vP), N = normalize(vN); vec3 R = reflect(-V, N); float f = pow(1. - max(dot(N, V), 0.), 2.6), s = pow(max(dot(R, uSun), 0.), 160.); vec2 w = abs(fract(R.xy * 1.6 + .2) - .5); float pane = step(max(w.x, w.y), .20) * smoothstep(.1, .5, R.y) * .22; gl_FragColor = vec4(skyTex(R) + uSunCol * s * 5. + uSkyCol * pane, clamp(f * .75 + s + pane + .04, 0., 1.)); }` });
+
+export const flameMaterial = () => new THREE.ShaderMaterial({ uniforms: { uPow: { value: 0 }, uLag: { value: 0 }, uTime: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide,
+  vertexShader: `uniform float uPow, uLag; varying vec2 q; void main() { q = vec2(position.x * 2., position.y + .5); vec4 o = viewMatrix * modelMatrix * vec4(0., 0., 0., 1.); vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), x = normalize(cross(up, vec3(0., 0., 1.))); float h = .044 * (.55 + .45 * uPow); o.xyz += x * (q.x * .013 + uLag * q.y * q.y * h) + up * ((q.y * 1.12 - .06) * h); gl_Position = projectionMatrix * o; gl_Position.z = .08 * (gl_Position.w - .04) - gl_Position.w; }`,
+  fragmentShader: `precision highp float; uniform float uPow, uTime; varying vec2 q; void main() { float y = q.y, t = uTime, x = q.x + (sin(y * 7. - t * 13.) * .16 + sin(y * 13. - t * 21.) * .07) * y * y, w = .62 * pow(max(y, 0.), .45) * pow(max(1. - y, 0.), .85) * 1.55, d = 1. - abs(x) / max(w, .001), a = smoothstep(0., .55, d) * smoothstep(0., .07, y); float core = smoothstep(.25, .95, d) * smoothstep(1., .25, y); vec3 c = mix(vec3(1.6, .42, .05), vec3(2.6, 1.9, .85), core); c = mix(vec3(.12, .30, 1.3), c, smoothstep(.05, .30, y + core * .1)); float hollow = 1. - .55 * smoothstep(.35, .0, y) * core; a *= hollow * min(uPow * 1.4, 1.); gl_FragColor = vec4(c * a * 1.25, a * .80); }` });
 
 export const trackMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   vertexShader: `attribute vec3 info; varying vec3 vI, vP; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vI = info; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0004 * gl_Position.w; }`,
