@@ -17,14 +17,23 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
     try {
       await page.goto(helper.BASE + '/house-edge.html');
       await page.waitForFunction(() => pack && last > 0);
-      const [x, y, h] = await page.evaluate(() => [pack.x, pack.y - pack.h * 0.36, pack.h]);
-      await page.mouse.move(x - h * 0.3, y); await page.mouse.down(); await page.mouse.move(x + h * 0.3, y, { steps: 6 }); await page.mouse.up();
-      await page.waitForFunction(() => mode === 'reveal' && shown.every(s => Math.abs(s.x - s.tx) < 3));
-      const cards = await page.evaluate(() => shown.map(s => [s.tx, s.ty, s.h]));
-      for (const [cx, cy, ch] of cards) {
-        assert.ok(cx - ch * 0.36 > -2 && cx + ch * 0.36 < options.viewport.width + 2 && cy + ch / 2 < options.viewport.height, 'cards fit the screen');
-        await page.mouse.click(cx, cy);
+      // The wrapper tears as far as the finger goes, stays there, and comes off when the rest is done.
+      await page.waitForFunction(() => Math.abs(pack.oy) < 1 && Math.abs(pack.vy) < 5);
+      const [x, y, h] = await page.evaluate(() => [pack.body.x, pack.body.y - pack.h * 0.4, pack.h]);
+      await page.mouse.move(x - h * 0.34, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 6 }); await page.mouse.up();
+      const half = await page.evaluate(() => pack.tear); assert.ok(half > 0.3 && half < 0.7, 'torn ' + half); assert.strictEqual(await page.evaluate(() => mode), 'pack');
+      await page.mouse.down(); await page.mouse.move(x + h * 0.36, y, { steps: 6 }); await page.mouse.up();
+      // Then the pile: plain cards are flicked away, shiny ones lie face down until they are turned.
+      await page.waitForFunction(() => mode === 'reveal' && front() && Math.abs(front().y - front().ty) < 3);
+      assert.ok(await page.evaluate(() => shown.every(s => s.up === !s.card.finish) && shown[4].card.finish > 0));
+      const [px, py, ph] = await page.evaluate(() => [front().tx, front().ty, front().th]); assert.ok(px - ph * 0.36 > -2 && px + ph * 0.36 < options.viewport.width + 2 && py - ph / 2 > 40 && py + ph / 2 < options.viewport.height - 40, 'the pile fits');
+      for (let n = 0; n < 5; n++) {
+        if (!await page.evaluate(() => front().up)) { await page.mouse.move(px - ph * 0.3, py); await page.mouse.down(); await page.mouse.move(px + ph * 0.3, py, { steps: 5 }); await page.mouse.up(); await page.waitForFunction(() => front().up); }
+        if (n % 2) await page.locator('#do button').first().click(); else { await page.mouse.move(px, py); await page.mouse.down(); await page.mouse.move(px + ph * 0.4, py - 20, { steps: 4 }); await page.mouse.up(); }
+        assert.strictEqual(await page.evaluate(() => pile.at), n + 1);
       }
+      await page.waitForFunction(() => pile.done && shown.every(s => Math.abs(s.x - s.tx) < 3 && Math.abs(s.h - s.th) < 3));
+      for (const [cx, cy, ch] of await page.evaluate(() => shown.map(s => [s.tx, s.ty, s.h]))) assert.ok(cx - ch * 0.36 > -2 && cx + ch * 0.36 < options.viewport.width + 2 && cy + ch / 2 < options.viewport.height, 'cards fit the screen');
       assert.ok(await page.evaluate(() => shown.every(s => s.up)));
       const found = await page.evaluate(() => H.found(book)); assert.ok(found >= 3 && found <= 5);
       await page.click('#do button:text-is("Fight")');
@@ -46,12 +55,17 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.waitForFunction(k => thrown === k + 1, n);
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.chips = 100; });
       await page.waitForFunction(() => mode === 'shop');
+      // A free pick, then on; the store itself comes after the third wave.
+      assert.match(await page.textContent('#say'), /Pick one/); assert.strictEqual(await page.locator('#pockets button').count(), 3);
+      await page.evaluate(() => { g.shelf[2] = { what: 'chips', free: true, n: 16 }; layShop(); }); await page.click('#pockets button >> nth=2'); await page.click('#do button:text-is("Take it")');
+      assert.deepStrictEqual(await page.evaluate(() => [g.chips, g.shelf.length, g.storeIn()]), [116, 0, 2]); assert.ok((await page.locator('#do button.big').boundingBox()).height >= 48);
+      await page.evaluate(() => { g.stock(); shop(); });
       for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height < d.y, 'the shelf fits above the buttons'); }
       // A charm, bought with a tap to look and a tap to buy.
       await page.evaluate(() => { g.chips = 400; g.shelf[0].id = 'POCKET'; layShop(); });
       await page.click('#pockets button >> nth=0');
       assert.match(await page.textContent('#say'), /fourth card/);
-      await page.click('#do button:has-text("Buy, ")');
+      await page.click('#do button:has-text("Buy for ")');
       assert.deepStrictEqual(await page.evaluate(() => [...g.charms]), ['POCKET']);
       assert.ok(await page.locator('#pockets button >> nth=0').isDisabled(), 'sold');
       // In the deck, a card can be polished or cut out.
@@ -62,20 +76,20 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       const deck = await page.evaluate(() => g.deck.length);
       await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Cut it")'); await page.click('#do button:text-is("Back")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), deck - 1);
-      await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy, ")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'the shelf is not still there under the pack');
+      await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy for ")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'the shelf is not still there under the pack');
       assert.strictEqual(await page.evaluate(() => mode), 'pack');
       await page.click('#do button:text-is("Tear it open")');
-      await page.click('#do button:text-is("Turn them all over")');
+      await page.click('#do button:text-is("Skip")');
       await page.click('#do button:text-is("Done")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), 12);
-      await page.click('#do button:text-is("Wave 2")');
+      await page.click('#do button:text-is("Next wave")');
       assert.match(await page.textContent('#wave'), /^Wave 2/);
       assert.strictEqual(await page.evaluate(() => g.hand.length), 4);
       // A side bet can be placed and is shown in the wave.
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.fighting = false; g.chips = 300; g.stock(); shop(); });
       const had = await page.evaluate(() => g.chips); await page.click('#do button:text-is("Side bet")'); await page.locator('#do button').first().click(); await page.click('#do button:text-is("Done")');
       assert.ok(await page.evaluate(() => g.bet && g.bet.stake) > 0); assert.ok(await page.evaluate(() => g.chips) < had);
-      await page.locator('#do button', { hasText: /^Wave/ }).click(); assert.strictEqual(await page.evaluate(() => mode), 'fight');
+      await page.locator('#do button', { hasText: 'Next wave' }).click(); assert.strictEqual(await page.evaluate(() => mode), 'fight');
       // Losing pays tickets, and tickets buy upgrades that the next run starts with.
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.hearts = 1; g.charms = []; const e = g.spawn('die', 0, 3.05); e.speed = 2; g.queue = [{ at: 1e9, type: 'die', x: 0 }]; });
       await page.waitForFunction(() => mode === 'over');

@@ -3,7 +3,7 @@
 const H = HouseEdge, $ = id => document.getElementById(id), stage = $('stage'), canvas = $('gl'), over = $('over-canvas'), o2 = over.getContext('2d');
 const gl = canvas.getContext('webgl2', { antialias: true, alpha: false });
 const calm = matchMedia('(prefers-reduced-motion: reduce)'), rand = (a, b) => a + Math.random() * (b - a), clamp = (n, a, b) => Math.max(a, Math.min(b, n)), mix = (a, b, k) => a + (b - a) * k;
-const COLOR = ['#e8574a', '#ff9a2e', '#5cc9f5', '#f7e04b', '#58cf7c', '#ff7fc4', '#9a6bff', '#9fb0bd', '#35c9b5', '#d9a860', '#c4704f', '#b4e2ee', '#e0602c', '#e6dfcf', '#9ccc2f', '#c3b2f0', '#ff6b81', '#ffc93c', '#a9c9de', '#9aa873'], BACK = 24, PACK = 25, CHARM = 26, HEART = 46;   // where things are on the sheet of art, seven to a row
+const COLOR = ['#e8574a', '#ff9a2e', '#5cc9f5', '#f7e04b', '#58cf7c', '#ff7fc4', '#9a6bff', '#9fb0bd', '#35c9b5', '#d9a860', '#c4704f', '#b4e2ee', '#e0602c', '#e6dfcf', '#9ccc2f', '#c3b2f0', '#ff6b81', '#ffc93c', '#a9c9de', '#9aa873'], BACK = 24, PACK = 25, CHARM = 26, HEART = 46, PURSE = 47;   // where things are on the sheet of art, seven to a row
 let W = 1, HH = 1, g = null, mode = 'pack', slow = 0, shake = 0, combo = 0, comboAt = -9, now = 0, thrown = 0;
 
 // ---------- small maths
@@ -47,17 +47,19 @@ const SRC = {
             r = mix(r, vec3(1.0), X.x * 0.85); r = mix(vec3(0.02, 0.05, 0.045), r, far(P.z)); o = vec4(r, 1.0); }`],
     card: [ROT + `in vec2 at; uniform mat4 m; uniform vec3 pos, eye; uniform vec4 q, crop; uniform vec2 size; out vec2 uv; out vec3 V, N, P;
         void main(){ vec2 t = mix(crop.xy, crop.zw, at); uv = t; vec3 l = vec3((t.x - 0.5) * size.x, (0.5 - t.y) * size.y, 0.0); P = pos + rot(q, l); N = rot(q, vec3(0, 0, 1)); V = rot(vec4(-q.xyz, q.w), normalize(eye - P)); gl_Position = m * vec4(P, 1.0); }`,
-    LIGHT + `in vec2 uv; in vec3 V, N, P; uniform sampler2D art; uniform float cell, back, finish, time, glow, alpha, ui; out vec4 o;
+    LIGHT + `in vec2 uv; in vec3 V, N, P; uniform sampler2D art, mask; uniform float cell, back, finish, time, glow, alpha, ui; out vec4 o;
         vec3 hue(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
         float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5); }
         void main(){ vec2 t = uv; float id = cell; bool front = V.z > 0.0; if (!front) { id = back; t.x = 1.0 - t.x; }
             vec2 b = abs(t - 0.5) * vec2(0.72, 1.0), e = b - vec2(0.36, 0.5) + 0.045; if (length(max(e, 0.0)) > 0.045) discard;
-            vec4 a = texture(art, (vec2(mod(id, 7.0), floor(id / 7.0)) + clamp(t, 0.004, 0.996)) / vec2(7.0, 8.0)); if (a.a < 0.5) discard; vec3 c = a.rgb; float lum = dot(c, vec3(0.3, 0.6, 0.1)); vec2 s = V.xy; float ink = mix(0.12, 1.0, smoothstep(0.1, 0.45, lum)), band = max(step(t.y, 0.158), step(0.823, t.y));
-            if (front && finish > 0.5) { float d = t.x * 0.9 + t.y * 1.3;
-                if (finish < 1.5) { float w = d * 1.5 + s.x * 2.4 + s.y * 1.6; vec3 f = hue(w); float g = pow(0.5 + 0.5 * sin(w * 6.0), 3.0); c = mix(c, c * 0.65 + f * 0.6 * ink, 0.5) + g * 0.22 * ink; }
-                else if (finish < 2.5) { vec2 p = t * vec2(9.0, 12.5); vec2 i = floor(p); vec2 fr = fract(p); float tri = step(fr.x, fr.y); float r = h2(i + tri * 17.0); float g = pow(0.5 + 0.5 * sin(r * 40.0 + s.x * 9.0 + s.y * 7.0 + time * 0.7), 4.0); c = c * 0.72 + hue(r + s.x + s.y * 0.7) * (0.16 + g * 0.8) * ink; }
-                else if (finish < 3.5) { float w = sin(d * 5.0 + s.x * 7.0 + s.y * 5.0); vec3 au = mix(vec3(0.45, 0.24, 0.04), vec3(1.0, 0.86, 0.42), clamp(lum * 1.15 + w * 0.18, 0.0, 1.0)); c = au + pow(max(w, 0.0), 14.0) * vec3(1.0, 0.9, 0.6) * mix(0.8, 0.12, band); }
-                else { vec2 p = t - 0.5; float an = atan(p.y * 1.39, p.x), r = length(p); float w = an * 0.955 + r * 2.0 + s.x * 2.0 - s.y * 2.0 + time * 0.12; vec3 f = hue(w); float ra = pow(0.5 + 0.5 * sin(an * 14.0 + s.x * 12.0), 5.0); c = mix(vec3(0.05, 0.03, 0.1), f, mix(0.08, 0.35 + lum * 0.75, smoothstep(0.1, 0.4, lum))) + ra * 0.45 * f * ink; float st = step(0.986, h2(floor(t * vec2(50.0, 70.0)))); c = mix(c, a.rgb * (0.62 + 0.5 * f), band); c += st * pow(0.5 + 0.5 * sin(time * 4.0 + h2(floor(t * vec2(50.0, 70.0)) + 3.0) * 60.0), 3.0); }
+            vec2 sheet = (vec2(mod(id, 10.0), floor(id / 10.0)) + clamp(t, 0.004, 0.996)) / vec2(10.0, 5.0); vec4 a = texture(art, sheet); if (a.a < 0.5) discard; vec3 c = a.rgb, m = texture(mask, sheet).rgb; float lum = dot(c, vec3(0.3, 0.6, 0.1)); vec2 s = V.xy;
+            // The mask says what is frame (r), background (g) and subject (b). Foil goes on the first two and leaves the subject alone.
+            if (front && finish > 0.5) { float d = t.x * 0.9 + t.y * 1.3, bright = smoothstep(0.3, 0.75, max(c.r, max(c.g, c.b))); vec2 px = floor(t * vec2(100.0, 139.0));
+                if (finish < 1.5) { float w = d * 1.3 + s.x * 2.6 + s.y * 1.7; vec3 f = hue(w); float g = pow(0.5 + 0.5 * sin(w * 6.2832), 3.0); c = mix(c, c * 0.45 + f * (0.25 + lum * 0.6) + g * 0.28, m.g * 0.85); c = mix(c, mix(c, f * 0.7 + 0.35, 0.75), m.r * bright); c += m.b * g * 0.08; }
+                else if (finish < 2.5) { vec2 p = t * vec2(8.0, 11.1); p.x += floor(p.y) * 0.5; vec2 i = floor(p), fr = fract(p); float tri = step(fr.x, fr.y), r = h2(i + tri * 17.0), g = pow(0.5 + 0.5 * sin(r * 40.0 + s.x * 9.0 + s.y * 7.0 + time * 0.7), 4.0); vec3 f = hue(r + s.x + s.y * 0.7); float edge = 1.0 - smoothstep(0.0, 0.05, min(abs(fr.x - fr.y), min(min(fr.x, 1.0 - fr.x), min(fr.y, 1.0 - fr.y)))); c = mix(c, c * 0.55 + f * (0.18 + g * 0.75) + edge * 0.18, m.g * 0.9); c = mix(c, mix(c, f, 0.55) + g * 0.35, m.r * bright); c += f * g * 0.12 * m.b; }
+                else if (finish < 3.5) { float w = sin(d * 5.0 + s.x * 7.0 + s.y * 5.0), ray = step(0.86, fract(atan(t.y - 0.48, t.x - 0.5) * 6.4 + 0.07)); vec3 au = mix(vec3(0.16, 0.07, 0.02), vec3(0.85, 0.52, 0.12), clamp(lum * 1.5 + 0.1, 0.0, 1.0)); au = mix(au, vec3(1.0, 0.92, 0.55), clamp(lum * 1.1 - 0.35 + w * 0.2 + ray * 0.35 * m.g, 0.0, 1.0)); au += pow(max(w, 0.0), 10.0) * vec3(1.0, 0.85, 0.5) * 0.55 * (m.g + m.r * bright); c = mix(c, au, m.g + m.r); c += m.b * vec3(0.09, 0.05, 0.0); }
+                else { vec2 p = t - vec2(0.5, 0.48); float an = atan(p.y * 1.39, p.x), r = length(p), w = an * 0.955 + r * 2.0 + s.x * 2.0 - s.y * 2.0 + time * 0.12; vec3 f = hue(w); float ra = pow(0.5 + 0.5 * sin(an * 14.0 + s.x * 12.0), 5.0), st = step(0.972, h2(px)) * pow(0.5 + 0.5 * sin(time * 4.0 + h2(px + 3.0) * 60.0 + s.x * 9.0), 3.0), ring = smoothstep(0.03, 0.0, abs(fract(r * 5.0 - time * 0.15 + s.x) - 0.5) - 0.02);
+                    c = mix(c, f * (0.42 + lum * 0.6) + ra * 0.4 * f + ring * 0.16 + st, m.g); c = mix(c, f + 0.18, m.r * bright * 0.8); c = mix(c, c * 1.08 + f * 0.1, m.b); }
             }
             vec3 n = front ? N : -N; if (ui < 0.5) { c = lit(c, n, V, 0.0) * 1.15; c = mix(vec3(0.02, 0.05, 0.045), c, far(P.z)); } else c *= 0.82 + 0.2 * abs(V.z); c += pow(max(0.0, 1.0 - abs(d2(t, s))), 12.0) * 0.12; c += glow; o = vec4(c, 1.0) * alpha; }`.replace('void main()', 'float d2(vec2 t, vec2 s){ return (t.x + t.y - 1.0) * 1.4 + s.x * 2.2 - s.y * 1.4; }\n                void main()')],
     flat: [`in vec2 at; in vec4 box; in vec4 tone; uniform mat4 m; out vec2 u; out vec3 P; out vec4 T; void main(){ u = at * 2.0 - 1.0; T = tone; P = vec3(box.x + u.x * box.z, tone.w, box.y + u.y * box.w); gl_Position = m * vec4(P, 1.0); }`,
@@ -70,7 +72,7 @@ const SRC = {
                 float line = smoothstep(0.05, 0.02, abs(P.z - 3.1)); c = mix(c, vec3(0.95, 0.25, 0.2), line * 0.8); }
             o = vec4(mix(bg, c, k), 1.0); }`]
 };
-let prog = {}, solids = {}, flatVao, flatBuf, cardVao, artTex, feltTex;
+let prog = {}, solids = {}, flatVao, flatBuf, cardVao, artTex, maskTex, feltTex;
 function program(name) {
     const p = gl.createProgram();
     SRC[name].forEach((src, i) => { const s = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER); gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + ': ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); });
@@ -101,45 +103,11 @@ function disc() {
 }
 function texture(source) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const x = gl.getExtension('EXT_texture_filter_anisotropic'); if (x) gl.texParameterf(gl.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, 4); return t; }
 
-// ---------- the cards themselves, drawn once into a sheet: eight kinds, then the back, then the pack
-const CW = 300, CH = 417, ICON = [
-    (c) => { for (let i = 0; i < 3; i++) { c.save(); c.translate(0, i * 46 - 46); c.rotate(-0.42); c.beginPath(); c.moveTo(-105, 0); c.quadraticCurveTo(0, -30, 108, 0); c.quadraticCurveTo(0, -7, -105, 0); c.fill(); c.restore(); } },
-    (c) => { c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 48 : i % 4 ? 82 : 112; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, 26, 0, 7); c.fill(); },
-    (c) => { c.lineWidth = 13; c.lineCap = 'round'; for (let i = 0; i < 6; i++) { c.save(); c.rotate(i * Math.PI / 3); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -104); c.moveTo(-28, -88); c.lineTo(0, -62); c.lineTo(28, -88); c.moveTo(-20, -52); c.lineTo(0, -34); c.lineTo(20, -52); c.stroke(); c.restore(); } },
-    (c) => { c.beginPath(); for (const [x, y] of [[26, -112], [-66, 14], [-10, 14], [-30, 112], [68, -26], [10, -26]]) c.lineTo(x, y); c.fill(); },
-    (c) => { for (const i of [-1, 1, 0]) { c.save(); c.translate(i * 46, Math.abs(i) * 18); c.rotate(i * 0.36); c.lineWidth = 14; c.beginPath(); c.roundRect(-36, -84, 72, 150, 10); c.globalCompositeOperation = 'destination-out'; c.fill(); c.stroke(); c.globalCompositeOperation = 'source-over'; c.lineWidth = 7; c.fill(); c.restore(); } },
-    (c) => { c.lineWidth = 24; c.beginPath(); c.arc(0, 0, 74, -0.5, Math.PI * 1.5); c.stroke(); c.beginPath(); c.moveTo(-8, -118); c.lineTo(56, -74); c.lineTo(-8, -30); c.fill(); },
-    (c) => { c.lineCap = 'round'; for (let k = 0; k < 3; k++) { c.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40, a = k * 2.094 + t * 4.4, r = 14 + t * 98; c.lineWidth = 16; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.stroke(); } c.beginPath(); c.arc(0, 0, 20, 0, 7); c.fill(); },
-    (c) => { c.beginPath(); for (const [x, y] of [[-112, -58], [104, -58], [104, -14], [44, 2], [32, 42], [74, 66], [74, 94], [-74, 94], [-74, 66], [-32, 42], [-44, 2], [-96, -20]]) c.lineTo(x, y); c.fill(); },
-    (c) => { c.lineWidth = 15; c.lineCap = 'round'; c.beginPath(); for (const [x, y] of [[-92, 104], [70, 58], [-74, -4], [66, -62]]) c.lineTo(x, y); c.stroke(); c.beginPath(); for (const [x, y] of [[10, -106], [104, -84], [40, -14]]) c.lineTo(x, y); c.fill(); },
-    (c) => { c.beginPath(); c.arc(-16, 28, 74, 0, 7); c.fill(); c.save(); c.translate(38, -34); c.rotate(0.75); c.fillRect(-22, -26, 44, 34); c.restore(); c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(46, -46); c.quadraticCurveTo(62, -96, 90, -78); c.stroke(); for (let i = 0; i < 8; i++) { c.save(); c.translate(98, -80); c.rotate(i * Math.PI / 4); c.fillRect(-3, 10, 6, 17); c.restore(); } },
-    (c) => { for (let y = 0; y < 4; y++) for (let x = -1; x < 3; x++) { const l = Math.max(-104, -104 + x * 72 + y % 2 * 36), r = Math.min(104, -104 + (x + 1) * 72 + y % 2 * 36 - 8); if (r > l + 8) c.fillRect(l, -92 + y * 47, r - l, 39); } },
-    (c) => { c.lineWidth = 17; c.lineCap = 'round'; for (const [y, l, r, k] of [[-34, -104, 38, -1], [6, -84, 74, -1], [46, -104, 10, 1]]) { c.beginPath(); c.moveTo(l, y); c.lineTo(r, y); c.arc(r, y + k * 28, 28, -k * Math.PI / 2, k * Math.PI * 0.8, k < 0); c.stroke(); } },
-    (c) => { c.beginPath(); c.arc(-34, 40, 60, 0, 7); c.fill(); for (const [a, b, l] of [[-86, -8, 0], [-52, -22, 1], [-8, 0, 2]]) { c.beginPath(); c.moveTo(a, b + 6); c.lineTo(66 + l * 18, -112 + l * 34); c.lineTo(a + 42, b + 22); c.fill(); } c.globalCompositeOperation = 'destination-out'; for (const [x, y, r] of [[-52, 26, 14], [-18, 58, 18], [-10, 20, 8]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); } },
-    (c) => { c.save(); c.rotate(-0.16); c.beginPath(); c.roundRect(-84, -84, 168, 168, 30); c.fill(); c.globalCompositeOperation = 'destination-out'; for (const x of [-42, 42]) for (const y of [-48, 0, 48]) { c.beginPath(); c.arc(x, y, 17, 0, 7); c.fill(); } c.restore(); },
-    (c) => { c.beginPath(); c.arc(0, -18, 74, 0, 7); c.fill(); c.beginPath(); c.roundRect(-40, 30, 80, 66, 12); c.fill(); c.globalCompositeOperation = 'destination-out'; for (const x of [-30, 30]) { c.beginPath(); c.arc(x, -14, 21, 0, 7); c.fill(); } c.beginPath(); c.moveTo(0, 14); c.lineTo(-11, 36); c.lineTo(11, 36); c.fill(); for (const x of [-17, 0, 17]) c.fillRect(x - 3, 58, 6, 38); },
-    (c) => { c.lineWidth = 15; c.beginPath(); c.ellipse(0, -26, 62, 82, 0, 0, 7); c.stroke(); c.fillRect(-11, 56, 22, 58); c.beginPath(); c.roundRect(-34, 98, 68, 18, 8); c.fill(); c.lineCap = 'round'; c.lineWidth = 11; c.beginPath(); c.moveTo(-28, -18); c.lineTo(14, -72); c.moveTo(-8, 8); c.lineTo(32, -44); c.stroke(); },
-    (c) => { c.beginPath(); c.moveTo(-58, 44); c.quadraticCurveTo(-70, -20, -104, -22); c.quadraticCurveTo(-70, -72, -30, -18); c.quadraticCurveTo(-26, -76, 0, -96); c.quadraticCurveTo(26, -76, 30, -18); c.quadraticCurveTo(70, -72, 104, -22); c.quadraticCurveTo(70, -20, 58, 44); c.fill(); c.beginPath(); c.roundRect(-64, 56, 128, 24, 10); c.fill(); for (const [x, y] of [[-104, -10], [0, -102], [104, -10]]) { c.beginPath(); c.arc(x, y, 15, 0, 7); c.fill(); } },
-    (c) => { c.font = '190px House, Georgia'; c.textAlign = 'center'; c.fillText('7', 0, 66); c.lineWidth = 9; c.lineCap = 'round'; for (const s of [-1, 1]) for (const a of [-0.5, 0, 0.5]) { c.beginPath(); c.moveTo(s * Math.cos(a) * 74, Math.sin(a) * 74); c.lineTo(s * Math.cos(a) * 106, Math.sin(a) * 106); c.stroke(); } },
-    (c) => { c.beginPath(); c.arc(0, -22, 68, Math.PI, 0); c.lineTo(68, 88); for (let i = 0; i < 4; i++) { const x = 68 - i * 34; c.quadraticCurveTo(x - 8.5, 60, x - 17, 60); c.quadraticCurveTo(x - 25.5, 60, x - 34, 88); } c.closePath(); c.fill(); c.globalCompositeOperation = 'destination-out'; for (const x of [-26, 26]) { c.beginPath(); c.ellipse(x, -24, 13, 19, 0, 0, 7); c.fill(); } c.beginPath(); c.ellipse(0, 18, 11, 14, 0, 0, 7); c.fill(); },
-    (c) => { for (const s of [-1, 1]) { c.beginPath(); c.moveTo(-100, s * 14); c.quadraticCurveTo(0, s * 140, 100, s * 14); for (let i = 0; i < 6; i++) { const x = 100 - i * 33.3; c.lineTo(x - 16.6, s * (i % 5 ? 52 : 34) - s * 40); c.lineTo(x - 33.3, s * (i > 0 && i < 4 ? 56 : 30)); } c.closePath(); c.fill(); } for (const x of [-104, 104]) { c.beginPath(); c.arc(x, 0, 15, 0, 7); c.fill(); } }];
+const CW = 400, CH = 556, ICON = {      // the size of a card in the sheet, and two drawings the upgrades use
+    1: (c) => { c.beginPath(); for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? 48 : i % 4 ? 82 : 112; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(0, 0, 26, 0, 7); c.fill(); },
+    11: (c) => { c.lineWidth = 17; c.lineCap = 'round'; for (const [y, l, r, k] of [[-34, -104, 38, -1], [6, -84, 74, -1], [46, -104, 10, 1]]) { c.beginPath(); c.moveTo(l, y); c.lineTo(r, y); c.arc(r, y + k * 28, 28, -k * Math.PI / 2, k * Math.PI * 0.8, k < 0); c.stroke(); } }
+};
 let artSheet = null, dim = 0;
-function drawArt() {
-    const sheet = document.createElement('canvas'); sheet.width = CW * 7; sheet.height = CH * 8; const c = sheet.getContext('2d');
-    const cell = (i, f) => { c.save(); c.translate(i % 7 * CW, Math.floor(i / 7) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
-    const rays = (x, y, n, tone) => { c.fillStyle = tone; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 400, y + Math.sin(a) * 400); c.lineTo(x + Math.cos(a + Math.PI / n) * 400, y + Math.sin(a + Math.PI / n) * 400); c.fill(); } };
-    H.KINDS.forEach((k, i) => cell(i, () => {
-        c.fillStyle = '#fbf1dc'; c.fillRect(0, 0, CW, CH); c.save(); c.beginPath(); c.roundRect(16, 70, CW - 32, 268, 14); c.clip(); c.fillStyle = COLOR[i]; c.fillRect(0, 0, CW, CH); rays(150, 204, 14, '#ffffff2e');
-        const ic = document.createElement('canvas'); ic.width = ic.height = 260; const d = ic.getContext('2d'); d.translate(130, 130); d.fillStyle = d.strokeStyle = '#1d1220'; d.lineJoin = 'round'; ICON[i](d);
-        c.globalAlpha = 0.3; c.drawImage(ic, 28, 84); c.globalAlpha = 1; c.drawImage(ic, 20, 74); c.restore();
-        c.fillStyle = '#1d1220'; c.textAlign = 'center'; c.font = '56px House, Georgia'; c.fillText(k.name[0] + k.name.slice(1).toLowerCase(), 150, 56); c.font = '37px House, Georgia'; c.fillText(k.tag[0] + k.tag.slice(1).toLowerCase(), 150, 384);
-    }));
-    cell(BACK, () => { c.fillStyle = '#fbf1dc'; c.fillRect(0, 0, CW, CH); c.fillStyle = '#8c1f2f'; c.beginPath(); c.roundRect(14, 14, CW - 28, CH - 28, 14); c.fill(); c.strokeStyle = '#e9b949'; c.lineWidth = 2; for (let i = -12; i < 24; i++) { c.beginPath(); c.save(); c.beginPath(); c.roundRect(24, 24, CW - 48, CH - 48, 8); c.clip(); c.beginPath(); c.moveTo(i * 26, 0); c.lineTo(i * 26 + CH, CH); c.moveTo(i * 26, 0); c.lineTo(i * 26 - CH, CH); c.stroke(); c.restore(); } c.fillStyle = '#8c1f2f'; c.beginPath(); c.arc(150, 208, 62, 0, 7); c.fill(); c.lineWidth = 5; c.stroke(); c.fillStyle = '#e9b949'; c.font = '76px House, Georgia'; c.textAlign = 'center'; c.fillText('H', 150, 234); });
-    cell(PACK, () => { const f = c.createLinearGradient(0, 0, CW, CH); [['0', '#3a1465'], ['0.35', '#c2255c'], ['0.7', '#f08c2e'], ['1', '#5b1a8b']].forEach(([a, b]) => f.addColorStop(+a, b)); c.fillStyle = f; c.fillRect(0, 0, CW, CH); rays(150, 220, 18, '#ffffff18'); c.fillStyle = '#ffffff2b'; for (let x = 0; x < CW; x += 9) { c.fillRect(x, 0, 4, 40); c.fillRect(x, CH - 26, 4, 26); } c.strokeStyle = '#fff8'; c.setLineDash([9, 8]); c.lineWidth = 2; c.beginPath(); c.moveTo(0, 58); c.lineTo(CW, 58); c.stroke(); c.setLineDash([]);
-        c.save(); c.translate(150, 205); for (const i of [-1, 0, 1]) { c.save(); c.rotate(i * 0.3); c.fillStyle = '#fbf1dc'; c.strokeStyle = '#1d1220'; c.lineWidth = 5; c.beginPath(); c.roundRect(-42, -92, 84, 118, 9); c.fill(); c.stroke(); c.restore(); } c.restore(); c.fillStyle = '#fff3d6'; c.textAlign = 'center'; c.font = '66px House, Georgia'; c.fillText('House', 150, 304); c.fillText('Edge', 150, 356); });
-    drawCharms.on = c; drawCharms(cell, rays);
-    return artSheet = sheet;
-}
 function drawFelt() {
     const f = document.createElement('canvas'); f.width = 512; f.height = 2048; const c = f.getContext('2d'), sq = (30 / 2048) / (g.wide * 2 / 512);
     c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 3; c.strokeRect(16, 40, 480, 1960); c.textAlign = 'center';
@@ -152,10 +120,10 @@ function build() {
     for (const k in SRC) prog[k] = program(k);
     solids = { die: solidMesh(...cube()), chip: solidMesh(...disc()) };
     const quad = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
-    cardVao = gl.createVertexArray(); gl.bindVertexArray(cardVao); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW); let a = prog.card.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    buildFoil(); cardVao = gl.createVertexArray(); gl.bindVertexArray(cardVao); const qb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW); let a = prog.card.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     flatVao = gl.createVertexArray(); gl.bindVertexArray(flatVao); a = prog.flat.a('at'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
     flatBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); ['box', 'tone'].forEach((k, i) => { a = prog.flat.a(k); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(a, 1); });
-    gl.bindVertexArray(null); artTex = texture(drawArt()); feltTex = texture(drawFelt());
+    gl.bindVertexArray(null); artTex = texture(drawArt()); maskTex = texture(maskSheet); feltTex = texture(drawFelt());
 }
 function flats(list, table) { const P = prog.flat; gl.useProgram(P.p); gl.bindVertexArray(flatVao); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform1f(P.u.table, table); gl.uniform1f(P.u.wide, g.wide); gl.bindTexture(gl.TEXTURE_2D, feltTex); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / 8); }
 const D = 900;
@@ -164,7 +132,7 @@ function drawCard(c) {       // ui cards are in pixels from the middle of the sc
     gl.uniform1f(u.cell, c.cell); gl.uniform1f(u.back, c.back ?? BACK); gl.uniform1f(u.finish, c.finish || 0); gl.uniform1f(u.glow, c.glow || 0); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 function cards(list, ui) {
-    const P = prog.card; gl.useProgram(P.p); gl.bindVertexArray(cardVao); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1f(P.u.time, now); gl.uniform1f(P.u.ui, ui);
+    const P = prog.card; gl.useProgram(P.p); gl.bindVertexArray(cardVao); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1i(P.u.mask, 1); gl.uniform1f(P.u.time, now); gl.uniform1f(P.u.ui, ui);
     gl.uniformMatrix4fv(P.u.m, false, ui ? [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D] : cam.m); gl.uniform3fv(P.u.eye, ui ? [0, 0, D] : cam.eye); for (const c of list) drawCard(c);
 }
 const TINT = { die: [0.98, 0.94, 0.86], chip: [0.85, 0.16, 0.2], big: [0.93, 0.3, 0.22], boss: [0.1, 0.08, 0.13], steel: [0.36, 0.43, 0.54], split: [0.98, 0.56, 0.16], gold: [1, 0.76, 0.2], twin: [0.42, 0.06, 0.2], house: [0.09, 0.2, 0.17] }, METAL = { steel: 0.25, gold: 0.25 }, CHIPS = [[0.85, 0.16, 0.2], [0.15, 0.35, 0.85], [0.16, 0.16, 0.2], [0.55, 0.2, 0.7]];
@@ -187,5 +155,5 @@ function draw(ui) {
     cards(g.cards.map(c => ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
     dim += ((mode === 'shop' || mode === 'deck' ? 0.62 : mode === 'tree' || mode === 'bet' ? 0.7 : mode === 'over' ? 0.4 : 0) - dim) * 0.12; if (dim > 0.01) cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, glow: -9, alpha: dim }], 1);
-    cards(ui, 1);
+    cards(ui, 1); drawFoil();
 }
