@@ -196,8 +196,8 @@
     <time id="spoken" class="unseen"></time>
     <form id="seek" role="search" hidden><input type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></form>
     <nav id="links" aria-label="Your links"></nav>
-    <button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel" hidden></button>
-    <div id="panel">
+    <button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel"></button>
+    <div id="panel" hidden>
         <div class="row" role="group" aria-label="Season">
             <button id="now" title="your own time, date and season">now</button>
             <button data-season="0">spring</button>
@@ -333,7 +333,6 @@
         // ----------------------------------------------------------- the real day
         // Anything the visitor hasn't set by hand follows their own clock and calendar.
         const asked = new URLSearchParams(location.search);
-        const HOME = asked.has('home'); // somebody's home page or new tab: quiet, and only the picture until asked
         const NAMES = ['spring', 'summer', 'autumn', 'winter'];
         const DAY = 864e5;
         const set = { season: null, hour: null, weather: '' };
@@ -1246,12 +1245,11 @@
             for (const n of bar.edge) if (n >= 0 && n < W * H) shine(n % W, n / W | 0, line, on ? 0.95 : 0.55);
             for (const [u, v, own] of spots('search')) shine(bar.x + 6 + u, bar.y + 3 + v, own ? ICONS.search[0] : line, on ? 1 : 0.9);
         }
-        // They rest at the bottom and make way for the panel while it is out. With a mouse on the ordinary page it
-        // comes out at every move, so there the room for it is always kept, or nothing would hold still to be clicked.
-        let footing = null, footed = 0, cleared = false; // cleared: the panel has gone
+        // They rest at the bottom and make way for the panel while it is out.
+        let footing = null, footed = 0;
         const resting = dot => {
             const tall = document.getElementById('panel').offsetHeight;
-            return H - (HOME ? tall + (tall ? 24 : 18) : typing.matches ? max(82, tall) + 24 : cleared ? 18 : tall + 24) / dot;
+            return H - (tall ? tall + 24 : 18) / dot;
         };
         function settle() {
             const dot = innerWidth / (canvas.width / cell), now = performance.now(), dt = min(0.1, (now - footed) / 1000);
@@ -2656,9 +2654,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         const LOUDNESS = 0.6;
         // Sound is on unless it was switched off last time. Browsers hold it back until the first
         // click, tap or key, so that is when it fades in.
-        // a home page starts out silent, and remembers its own answer apart from the site's
-        const SOUND = HOME ? 'tree-swing-home-sound' : 'tree-swing-sound';
-        try { loud = (localStorage.getItem(SOUND) ?? (HOME ? 'off' : 'on')) !== 'off'; } catch { loud = !HOME; }
+        const SOUND = 'tree-swing-sound';
+        try { loud = localStorage.getItem(SOUND) !== 'off'; } catch { loud = true; }
         const speaker = () => { soundButton.setAttribute('aria-pressed', loud); soundButton.innerHTML = picture(loud ? 'loud' : 'quiet'); };
         speaker();
         function startSound() {
@@ -2888,18 +2885,16 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         // the panel steps aside when nobody is using it
         let idle = 0;
         const gear = document.getElementById('gear');
-        let shut;
-        let bringUp = () => {};
         const root = document.documentElement;
         // everything fades by itself: sooner with nothing open, later with a drawer out, whose boxes keep what was typed
         const rest = () => {
             if (document.activeElement?.matches('.drawer input')) document.activeElement.blur();
             root.classList.add('alone'); panel.classList.add('idle');
-            setTimeout(() => { if (panel.classList.contains('idle')) { cleared = true; if (HOME) panel.hidden = true; gear.setAttribute('aria-expanded', false); unfold(false); } }, 700);
+            setTimeout(() => { if (panel.classList.contains('idle')) { panel.hidden = true; gear.setAttribute('aria-expanded', false); unfold(false); } }, 700);
         };
         const wake = () => {
-            root.classList.remove('alone'); panel.classList.remove('idle'); cleared = false;
-            clearTimeout(idle); idle = setTimeout(rest, drawn() ? 30000 : HOME && panel.hidden ? 3000 : 8000);
+            root.classList.remove('alone'); panel.classList.remove('idle');
+            clearTimeout(idle); idle = setTimeout(rest, drawn() ? 30000 : panel.hidden ? 3000 : 8000);
         };
         // A mouse brings the controls out by moving. A finger does by tapping a bare bit of the scene, so playing
         // with the swing or the water leaves them away, and a tap anywhere off them puts them away again.
@@ -2910,24 +2905,12 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             if (e.pointerType !== 'touch' || control(e) && !sent || e.type === 'pointerdown' && e.target === canvas && bare && !sent) wake();
         };
         for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stir, { passive: true });
-        words.addEventListener('focus', () => { if (!panel.hidden && (HOME || typing.matches === false)) { clearTimeout(idle); rest(); } });
-        if (HOME) {
-            const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); unfold(on && !links.length); signs = null; wake(); }; // with no links yet, they are likely what someone came for
-            gear.innerHTML = picture('gear'); gear.hidden = false; show(false);
-            gear.addEventListener('click', () => show(panel.hidden));
-            bringUp = () => { if (panel.hidden) show(true); };
-            shut = () => !panel.hidden && (show(false), true);
-            addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { show(false); gear.focus(); } });
-        } else {
-            wake();
-            bringUp = wake;
-            shut = e => {
-                if (e.pointerType === 'mouse' && !drawn() || panel.classList.contains('idle')) return false; // a mouse only has to wait
-                unfold(false);
-                clearTimeout(idle); panel.classList.add('idle');
-                return true;
-            };
-        }
+        words.addEventListener('focus', () => { if (!panel.hidden) { clearTimeout(idle); rest(); } });
+        const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); unfold(false); signs = null; wake(); };
+        gear.innerHTML = picture('gear'); show(false);
+        clearTimeout(idle); idle = setTimeout(rest, 8000); // a little longer the first time, to be noticed
+        gear.addEventListener('click', () => show(panel.hidden));
+        addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { show(false); gear.focus(); } });
         // a tap that only brings the buttons back must not also press the one that happens to be there
         let waking = false;
         addEventListener('pointerdown', () => waking = root.classList.contains('alone'), true);
@@ -2938,14 +2921,14 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             if (e.pointerType !== 'touch' || !e.isPrimary) return void (swipe = null); // two fingers are something else
             const on = panel.contains(e.target), p = at(e), out = !panel.hidden && !panel.classList.contains('idle');
             swipe = on ? (e.target.matches('input') ? null : { down: true, x: e.clientX, y: e.clientY })
-                : e.target === canvas && !(HOME && out) && p.y > bank[clamp(round(p.x), 0, W - 1)] && !onSwing(p) ? { x: e.clientX, y: e.clientY } : null;
+                : e.target === canvas && !out && p.y > bank[clamp(round(p.x), 0, W - 1)] && !onSwing(p) ? { x: e.clientX, y: e.clientY } : null;
         }, true);
         addEventListener('pointermove', e => {
             if (!swipe || !e.isPrimary) return;
             const up = swipe.y - e.clientY, aside = abs(e.clientX - swipe.x);
             if (aside > 30 && aside > abs(up)) swipe = null;
             else if (swipe.down ? up < -36 : up > 36) {
-                if (swipe.down) { sent = true; clearTimeout(idle); rest(); } else { sent = false; bringUp(); }
+                if (swipe.down) { sent = true; clearTimeout(idle); rest(); } else { sent = false; show(true); }
                 swipe = null;
             }
         }, true);
@@ -2955,13 +2938,14 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             sent = false;
             if (e.pointerType === 'touch') {
                 if (control(e) || seek.contains(e.target) || root.classList.contains('alone')) return; // the search bar does it once it has the press, as it moves when they go
-                const open = drawn() || HOME && !panel.hidden;
+                const open = !panel.hidden;
                 sent = true; clearTimeout(idle); rest();
                 document.activeElement?.blur();
                 if (open && e.target === canvas) e.stopImmediatePropagation();
                 return;
             }
-            if (panel.contains(e.target) || gear.contains(e.target) || !shut(e)) return;
+            if (panel.contains(e.target) || gear.contains(e.target) || panel.hidden) return;
+            show(false);
             document.activeElement?.blur(); // puts a phone's keyboard away
             if (e.target === canvas) e.stopImmediatePropagation();
         }, true);
