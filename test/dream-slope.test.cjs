@@ -137,6 +137,23 @@ test('running into things: never through, a glance slides by, square on stops yo
   assert.ok(touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: 0 }, 4.5, 0, 1) && !touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: Math.PI / 2 }, 4.5, 0, 1), 'long things are long only one way');
 });
 
+test('a pocket of rocks holds you for a moment at most, and you come out on clear snow just past it', async () => {
+  const { Ride, touching } = await load('ride.js'), { height, centre, heading } = await load('path.js'), still = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  const rock = (x, t) => ({ kind: 'rock', x, t, y: height(x, t) - .5, s: 2, ry: 0, rad: 1.9 }), x0 = centre(312), hits = [[0, 312], [2.6, 310.6], [-2.6, 310.6], [4.2, 308], [-4.2, 308]].map(([d, t]) => rock(x0 + d, t));
+  const S = new Ride(306), seen = []; S.x = x0; S.y = height(x0, 306); S.on = w => seen.push(w); let stay = 0, most = 0, x = S.x, t = S.t;
+  for (let i = 0; i < 90 * 6; i++) { S.step(1 / 90, { ...still }, { hits }); if (Math.hypot(S.x - x, S.t - t) > 3) { x = S.x; t = S.t; stay = 0; } most = Math.max(most, stay += 1 / 90); if (seen.at(-1) === 'free' && !S.freed) { S.freed = 1; assert.ok(!hits.some(o => touching(o, S.x, S.t, S.y)) && S.t < 345, 'clear, and near by'); } }
+  assert.ok(seen.includes('free') && most < 1.8 && S.t > 330, `held ${most.toFixed(1)} s, now at ${S.t | 0}`);
+  const B = new Ride(306); B.x = x0; B.y = height(x0, 306); B.on = w => assert.notEqual(w, 'free', 'standing on the brakes is not being stuck'); for (let i = 0; i < 90 * 4; i++) B.step(1 / 90, { ...still, d: 1 }, { hits: [] });
+});
+
+test('streets are solid in every place, a roof takes you into the cloud, and none stands on the run', async () => {
+  const { Ride, inside } = await load('ride.js'), { height, centre, CELL } = await load('path.js'), { Lattice } = await load('lattice.js'), L = new Lattice(null), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (let t = 60; t < CELL * 24; t += 24) { const x = centre(t), near = L.around(x, height(x, t), t, 20); for (const d of [-7, 0, 7]) for (const up of [1, 9]) assert.ok(!near.some(b => inside(b, x + d, t, height(x + d, t) + up, .5)), `a street on the run at ${t}`); }
+  let walls = 0; for (let n = 0; n < 120; n++) { const S = new Ride(100 + n * 144); let near = [], through = 0, over = 0; S.on = (w, o) => { if (o?.kind === 'house') walls++; if (w === 'fall') over = 1; }; for (let q = 0; q < 90 * 12 && !over; q++) { if (q % 20 === 0) near = L.around(S.x, S.y, S.t); S.step(1 / 90, { ...I, axis: Math.max(-1, Math.min(1, ((n & 1 ? 1.1 : -1.1) - S.th) * 3)) }, { solids: near }); if (!S.dream && near.some(b => inside(b, S.x, S.t, S.y + .9, -2))) through++; } assert.ok(through < 4, `went into a street from ${100 + n * 144}`); }
+  assert.ok(walls > 0, 'and some were run into');
+  const S = new Ride(400), seen = [], b = { x: S.x, y: S.y + 30, t: 403, s: .3, kind: 'h', e: [.3, 0, 0, 0, 0, .3, 0, 0, 0, 0, .3, 0, 0, 0, 0, 1] }; S.on = w => seen.push(w); S.y += 50; S.air = .3; S.v = 6; for (let q = 0; q < 200 && !seen.includes('fall'); q++) S.step(1 / 90, { ...I }, { solids: [b] }); assert.ok(seen.includes('fall') && !seen.includes('land'), 'down on to a roof');
+});
+
 test('rails let go: jump off, lean off, and only catch you when you are over them', async () => {
   const { Ride } = await load('ride.js'), { rail, railTop, centre, height } = await load('path.js'); let r, t = 100; while (!(r = rail(t))) t += 5; t = r.from + 15;
   const idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, on = (side = 0) => { const S = new Ride(t); S.x = centre(t) + r.off + side; S.v = 22; S.y = railTop(t, r) + .1; S.air = 1; S.vy = -7; for (let i = 0; i < 3; i++) S.step(1 / 90, { ...idle }); return S; };

@@ -110,6 +110,13 @@ export class Lattice {
     c = { list, used: this.tick }; this.cache.set(id, c); return c;
   }
 
+  // the lengths of street within reach of someone at x, y, t, for running into
+  around(x, y, t, reach = 45) {
+    const out = [], ci = Math.floor(x / CELL), cj = Math.floor(y / CELL), ck = Math.floor(t / CELL);
+    for (let k = ck - 1; k <= ck + 1; k++) for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const b of this.cell(i, j, k).list) { const X = b.x + i * CELL, Y = b.y + j * CELL, T = k * CELL - b.z, r = reach + 84 * b.s; if (b.kind !== 'f' && (X - x) ** 2 + (Y - y) ** 2 + (T - t) ** 2 < r * r) out.push({ x: X, y: Y, t: T, s: b.s, kind: b.kind, e: b.e }); }
+    return out;
+  }
+
   // the openings that are about to be needed, one a frame, nearest first, so that none has to be made while a frame is being drawn
   ahead(eye, off, reach) {
     const R = Math.ceil(reach / CELL), ci = Math.floor((eye.x + off.x) / CELL), cj = Math.floor((eye.y + off.y) / CELL), ck = Math.floor(-(eye.z + off.z) / CELL), W = Math.min(R, 3), id = `${ci},${cj},${ck},${R}`;
