@@ -54,3 +54,9 @@ html, body { height: 100%; overflow: hidden; background: #dfe9f3; font: 15px/1.5
 .paused #word, .paused #keys, .paused #hold { visibility: hidden; }
 @media (max-width: 520px), (max-height: 420px) { #load b { font-size: 60px; } }
 @media (prefers-reduced-motion: reduce) { #word, #keys, #load { transition: none; } }
+#meter { position: fixed; left: 50%; top: 12px; transform: translateX(-50%); padding: 4px 10px; background: #0009; color: #fff; font: 12px/1.5 ui-monospace, monospace; white-space: nowrap; pointer-events: none; z-index: 5; }
+.pad { display: none; }
+#pause dl.pad { display: none; }
+.padded .desk, .padded #pause dl.desk, .padded .touch, .padded #pause .touch { display: none; }
+.padded .pad { display: block; }
+.padded #pause dl.pad { display: grid; }

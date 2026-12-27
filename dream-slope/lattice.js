@@ -17,6 +17,8 @@ export class Lattice {
     let s = T.sets[key]; if (!s) { const m = new THREE.InstancedMesh(this.geo[key], this.mat, cap); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); T.group.add(m); s = T.sets[key] = { m, n: 0, cap }; }
     return s;
   }
+  // every shape in every town, once, so the graphics card has them all before you set off
+  warm(on) { for (const T of [this.scene, this.shadow]) for (const key in this.geo) { const f = !/^\d[hv]\d/.test(key), s = this.set(T, key, f ? 9000 : MAX[key.at(-1)]); s.m.count = on ? 1 : 0; s.m.visible = on; } }
   put(T, key, cap, e) { const s = this.set(T, key, cap); if (s.n >= s.cap) return; s.m.instanceMatrix.array.set(e, s.n * 16); s.n++; }
 
   // the pieces of one opening, relative to its corner: [x, y, z, scale, key, matrix]
@@ -58,7 +60,7 @@ export class Lattice {
         if (d > reach) continue; if (frustum) { this.sphere.center.set(x, y, z); this.sphere.radius = b.kind === 'f' ? b.size * 1.1 : 128 * b.s; if (!frustum.intersectsSphere(this.sphere)) continue; }
         const q = d / b.s / scale; if (b.kind !== 'f' && b.s < 1 && q > 11000) continue;
         const l = b.kind === 'f' ? (d < b.size * 13 * scale ? 0 : 1) : q < lods[0] ? 0 : q < lods[1] ? 1 : q < lods[2] ? 2 : q < lods[2] * 2.4 ? 3 : 4;
-        e.set(b.e); e[12] = x; e[13] = y; e[14] = z; this.put(T, b.kind === 'f' ? `${b.w}${b.piece}${l}` : `${b.w}${b.kind}${b.v}${l}`, b.kind === 'f' ? 9000 : MAX[l], e);
+        e.set(b.e); e[12] = x; e[13] = y; e[14] = z; this.put(T, (b.keys ??= Array.from({ length: LODS }, (_, l) => b.kind === 'f' ? `${b.w}${b.piece}${l}` : `${b.w}${b.kind}${b.v}${l}`))[l], b.kind === 'f' ? 9000 : MAX[l], e);
       }
     }
     for (const k in T.sets) { const s = T.sets[k]; s.m.count = s.n; s.m.visible = s.n > 0; if (s.n) { s.m.instanceMatrix.clearUpdateRanges(); s.m.instanceMatrix.addUpdateRange(0, s.n * 16); s.m.instanceMatrix.needsUpdate = true; } }

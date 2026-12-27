@@ -9,22 +9,23 @@ export const LEN = 48, WRAP = 2880;
 const COLS = []; { let a = 0; const q = [0]; while (a < 470) { a += a > 14 && a < 48 ? .85 : .62 + a * .047; q.push(a); } for (let i = q.length - 1; i > 0; i--) COLS.push(-q[i]); COLS.push(...q); }
 const M4 = (x, y, z, rx, ry, rz, s) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : s);
 
-function strip(k, lod) { // positions are relative to (0, 0, -k*LEN)
+const INDEX = [];
+function* strip(k, lod) { // positions are relative to (0, 0, -k*LEN)
   const rows = [40, 16, 6][lod], cols = lod === 2 ? COLS.filter((_, i) => i % 2 === 0) : COLS, C = cols.length, st = LEN / rows, X = new Float32Array((rows + 3) * C), Y = new Float32Array((rows + 3) * C), t0 = k * LEN;
-  for (let r = -1; r <= rows + 1; r++) { const t = t0 + r * st, cx = centre(t); for (let c = 0; c < C; c++) { const o = (r + 1) * C + c; X[o] = cx + cols[c]; Y[o] = height(X[o], t); } }
-  const R = rows + 3, P = new Float32Array(R * C * 3), N = new Float32Array(R * C * 3), T = new Float32Array(R * C * 4), I = [], wrap = ((t0 % WRAP) + WRAP) % WRAP;
+  for (let r = -1; r <= rows + 1; r++) { const t = t0 + r * st, cx = centre(t); for (let c = 0; c < C; c++) { const o = (r + 1) * C + c; X[o] = cx + cols[c]; Y[o] = height(X[o], t); } if (r % 2) yield; }
+  const R = rows + 3, P = new Float32Array(R * C * 3), N = new Float32Array(R * C * 3), T = new Float32Array(R * C * 4), I = INDEX[lod] ? null : [], wrap = ((t0 % WRAP) + WRAP) % WRAP;
   for (let r = 0; r < R; r++) { // first and last rows are skirts that hide the joins
     const rr = clamp(r - 1, 0, rows), skirt = r === 0 || r === R - 1 ? [.25, 1, 3][lod] : 0, t = rr * st, hw = halfWidth(t0 + t);
     for (let c = 0; c < C; c++) {
       const o = r * C + c, g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, u = g - C, v = g + C; P[o * 3] = X[g]; P[o * 3 + 1] = Y[g] - skirt; P[o * 3 + 2] = -t;
       const ax = X[b] - X[a], ay = Y[b] - Y[a], bx = X[v] - X[u], by = Y[v] - Y[u], bz = -2 * st; let nx = -(ay * bz), ny = ax * bz, nz = ay * bx - ax * by; nx = -nx; ny = -ny; const l = Math.hypot(nx, ny, nz) || 1, s = 1 / l; // cross(along, across)
       N[o * 3] = -nx * s; N[o * 3 + 1] = ny * s; N[o * 3 + 2] = nz * s; T[o * 4] = cols[c]; T[o * 4 + 1] = wrap + t; T[o * 4 + 2] = hw;
-      if (r < R - 1 && c < C - 1) I.push(o, o + 1, o + C, o + 1, o + C + 1, o + C);
+      if (I && r < R - 1 && c < C - 1) I.push(o, o + 1, o + C, o + 1, o + C + 1, o + C);
     }
   }
-  // the sign of a sheared cross product is easy to get wrong, so take it from the slope instead
+  yield; // the sign of a sheared cross product is easy to get wrong, so take it from the slope instead
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const o = (r * C + c) * 3, rr = clamp(r - 1, 0, rows), g = (rr + 1) * C + c, a = c ? g - 1 : g, b = c < C - 1 ? g + 1 : g, dx = (Y[b] - Y[a]) / (X[b] - X[a]), dt = (Y[g + C] - Y[g - C]) / (2 * st) - dx * (X[g + C] - X[g - C]) / (2 * st), l = Math.hypot(dx, 1, dt); N[o] = -dx / l; N[o + 1] = 1 / l; N[o + 2] = dt / l; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('trail', new THREE.BufferAttribute(T, 4)); g.setIndex(I); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('trail', new THREE.BufferAttribute(T, 4)); g.setIndex(new THREE.BufferAttribute(INDEX[lod] ??= new Uint16Array(I), 1)); return g;
 }
 
 function pine(seed) { // tiers of drooping, ragged branches; one unit is a metre and it stands 9 tall
@@ -115,18 +116,21 @@ export class Terrain {
     for (let t = Math.ceil(t0 / 4) * 4; t < t0 + LEN; t += 4) { const q = rail(t); if (q) { const y = railTop(t, q); l.push({ kind: 'rail', x: centre(t) + q.off, y, t, s: 1, ry: -heading(t), rad: 0, lean: Math.atan((railTop(t + 1, q) - railTop(t - 1, q)) / 2) }); } }
     return l;
   }
-  // one call a frame: make at most `budget` strips, then lay the instances out again if anything changed
+  // made a little at a time: a millisecond or so of the next strip each frame, so no single frame has to wait for it
+  *make(k, lod) { let c = this.chunks.get(k); const things = c ? c.things : this.things(k); yield; const g = yield* strip(k, lod); yield; g.computeBoundingSphere(); if (!c) { c = { mesh: new THREE.Mesh(undefined, this.mat), things }; this.chunks.set(k, c); this.group.add(c.mesh); this.laid = -1e9; } else c.mesh.geometry.dispose(); c.lod = lod; c.mesh.geometry = g; }
+  // one call a frame. A budget of 1 is that slow drip; more than 1 makes that many strips on the spot
   update(tt, off, budget, reach) {
     const k0 = Math.floor(tt / LEN), want = []; for (let k = k0 - 3; k <= k0 + Math.ceil(reach / LEN); k++) { const d = Math.max(0, k * LEN - tt), lod = d < 130 ? 0 : d < 430 ? 1 : 2, c = this.chunks.get(k); if (!c || c.lod > lod) want.push([c ? d + 150 : d, k, lod]); }
-    want.sort((a, b) => a[0] - b[0]); let changed = false;
-    for (const [, k, lod] of want.slice(0, budget)) { let c = this.chunks.get(k); if (!c) { c = { mesh: new THREE.Mesh(undefined, this.mat), things: this.things(k) }; c.mesh.frustumCulled = true; this.chunks.set(k, c); this.group.add(c.mesh); } else c.mesh.geometry.dispose(); c.lod = lod; c.mesh.geometry = strip(k, lod); c.mesh.geometry.computeBoundingSphere(); changed = true; }
-    for (const [k, c] of this.chunks) { if (k < k0 - 4 || k > k0 + 60) { this.group.remove(c.mesh); c.mesh.geometry.dispose(); this.chunks.delete(k); changed = true; } else c.mesh.position.set(-off.x, -off.y, -k * LEN - off.z); }
-    if (changed || Math.abs(tt - (this.laid ?? -1e9)) > 12 || this.offz !== off.z) { this.laid = tt; this.offz = off.z; this.lay(tt, off); }
+    want.sort((a, b) => a[0] - b[0]); const spot = budget !== 1; if (spot) this.job = null;
+    if (spot) for (const [, k, lod] of want.slice(0, budget)) for (const _ of this.make(k, lod));
+    let gone = null; for (const [k, c] of this.chunks) { if (k < k0 - 4 || k > k0 + 60) gone = k; else c.mesh.position.set(-off.x, -off.y, -k * LEN - off.z); } if (gone !== null) { const c = this.chunks.get(gone); this.group.remove(c.mesh); c.mesh.geometry.dispose(); this.chunks.delete(gone); }
+    if (Math.abs(tt - (this.laid ?? -1e9)) > 12 || this.offz !== off.z || this.offy !== off.y) { this.laid = tt; this.offz = off.z; this.offy = off.y; this.lay(tt, off); }
+    else if (!spot && want.length) { if (!this.job || !want.some(w => w[1] === this.job.k && w[2] === this.job.lod)) this.job = { k: want[0][1], lod: want[0][2], it: this.make(want[0][1], want[0][2]) }; const end = performance.now() + (want[0][0] < 260 ? 4 : 1.2); do { if (this.job.it.next().done) { this.job = null; break; } } while (performance.now() < end); }
     return want.length;
   }
   lay(tt, off) {
     const n = {}, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), put = (set, o) => { const i = set.fill_ || 0; if (i >= set.instanceMatrix.count) return; m.compose(p.set(o.x - off.x, o.y - off.y, -o.t - off.z), q.setFromEuler(e.set(o.lean || 0, o.ry, 0)), s.set(o.s, o.sy ?? o.s, o.s)); set.setMatrixAt(i, m); set.fill_ = i + 1; };
-    const all = [...Object.values(this.sets), ...this.boards]; for (const a of all) a.fill_ = 0; this.hit.length = this.arches.length = 0;
+    const all = this.all ??= [...Object.values(this.sets), ...this.boards]; for (const a of all) a.fill_ = 0; this.hit.length = this.arches.length = 0;
     for (const c of this.chunks.values()) for (const o of c.things) {
       const d = o.t - tt, far = d > 105 || d < -30;
       if (o.kind === 'pine') put(far ? this.sets.pineFar : this.sets[o.ry > 3 ? 'pine0' : 'pine1'], o); else if (o.kind === 'rock') { if (d < 420 || o.s > 1.3) put(this.sets[o.ry > 3 ? 'rock0' : 'rock1'], o); } else if (o.kind === 'crag') put(this.sets[(d > 170 || d < -60 ? 'cragFar' : 'crag') + (o.ry * 50 & 0xffff) % 3], o); else if (o.kind === 'twig') { if (d < 110) put(this.sets.twig, o); } else if (d < 700) { put(this.sets[o.kind], o); if (o.kind === 'post') put(this.boards[o.line], o); }
@@ -135,6 +139,6 @@ export class Terrain {
       if (o.kind === 'gate' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 7.5 * x, t: o.t + Math.sin(o.ry) * 7.5 * x, y: o.y, s: 1, ry: o.ry, rad: 1.5, kind: 'gate' });
       if (o.kind === 'torii' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 4.5 * x, t: o.t + Math.sin(o.ry) * 4.5 * x, y: o.y, s: 1, rad: .3, kind: 'torii' });
     }
-    for (const a of all) { a.count = a.fill_; a.visible = a.count > 0; a.instanceMatrix.needsUpdate = true; }
+    for (const a of all) { a.count = a.fill_; a.visible = a.count > 0; if (a.count) { a.instanceMatrix.clearUpdateRanges(); a.instanceMatrix.addUpdateRange(0, a.count * 16); a.instanceMatrix.needsUpdate = true; } }
   }
 }

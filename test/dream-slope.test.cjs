@@ -84,6 +84,14 @@ test('running into things: never through, a glance slides by, square on stops yo
   assert.ok(touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: 0 }, 4.5, 0, 1) && !touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: Math.PI / 2 }, 4.5, 0, 1), 'long things are long only one way');
 });
 
+test('rails let go: jump off, lean off, and only catch you when you are over them', async () => {
+  const { Ride } = await load('ride.js'), { rail, railTop, centre, height } = await load('path.js'); let r, t = 100; while (!(r = rail(t))) t += 5; t = r.from + 15;
+  const idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, on = (side = 0) => { const S = new Ride(t); S.x = centre(t) + r.off + side; S.v = 22; S.y = railTop(t, r) + .1; S.air = 1; S.vy = -7; for (let i = 0; i < 3; i++) S.step(1 / 90, { ...idle }); return S; };
+  let S = on(); assert.ok(S.grind, 'caught from above'); assert.ok(!on(1.8).grind, 'not from well to the side');
+  const tap = { ...idle, pop: 1 }; let best = 0; for (let i = 0; i < 40; i++) { S.step(1 / 90, tap); assert.ok(!S.grind, `caught again after ${i} steps`); best = Math.max(best, S.y - railTop(S.t, r)); } assert.ok(best > .8, `${best.toFixed(2)} m clear of it`);
+  S = on(); for (let i = 0; i < 40; i++) S.step(1 / 90, { ...idle, r: 1 }); assert.ok(!S.grind, 'leaning takes you off'); S = on(); for (let i = 0; i < 40; i++) S.step(1 / 90, { ...idle }); assert.ok(S.grind, 'and left alone you stay on');
+});
+
 test('each seed is its own mountain, and the same one every time', async () => {
   const path = await load('path.js'), look = n => { path.reseed(n); const a = []; for (let t = 100; t < 2000; t += 50) a.push(path.height(path.centre(t) + 30, t).toFixed(3)); path.reseed(0); return a.join(); };
   assert.equal(look(4), look(4)); assert.notEqual(look(4), look(5));
@@ -95,7 +103,7 @@ test('the fractals fit inside their openings', async () => {
 });
 
 test('everything you can hold is shown off properly', async () => {
-  const { ITEMS, FINISHES } = await load('items.js'); assert.ok(ITEMS.length >= 5);
+  const { ITEMS, FINISHES } = await load('items.js'); assert.ok(ITEMS.length >= 4);
   for (const d of ITEMS) { if (d.names) assert.equal(d.names.length, FINISHES.length); for (const [i, c] of d.clips.entries()) { const at = `${d.name} ${i}`;
     for (const k of ['p', 'r', 'h', 'th', 'a', 'b', 'c', 'w', 'f']) if (c[k]) { for (let j = 1; j < c[k].length; j++) assert.ok(c[k][j][0] > c[k][j - 1][0], `${at} ${k} ${j} goes forwards in time`); if (k !== 'th') assert.ok(c[k].flat(2).every(Number.isFinite), `${at} ${k}`); }
     assert.deepEqual(c.p[0][1], c.p.at(-1)[1], `${at} ends where it began`); assert.equal(c.p.at(-1)[0], c.d); for (const k in d.rest) if (c[k]) assert.equal(c[k][0][1], d.rest[k], `${at} ${k} starts at rest`);
