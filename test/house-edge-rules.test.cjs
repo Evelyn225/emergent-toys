@@ -250,3 +250,10 @@ test('each table is harder than the last and pays more', () => {
   assert.deepStrictEqual(plain(H.peek(text, 8)), { table: 3, daily: 0 }); assert.strictEqual(H.peek(text, 2).table, 1, 'not a table that is still shut'); assert.ok(!H.create({ random: rng(1) }).load(text)); assert.ok(H.create({ random: rng(1), table: 3 }).load(text));
   g.wave = 15; const n = g.tickets(); g.paid = n; assert.strictEqual(g.tickets(), 0, 'paid once');
 });
+
+test('the joker, the jackpot, the ghost and the trap', () => {
+  const kinds = new Set(), [j] = table([]); for (let i = 0; i < 300; i++) { j.hand[0] = j.make(KIND.JOKER); kinds.add(j.throwCard(0, [0, 4, 7], [0, 0, -9], 22).kind); j.cards = []; } assert.strictEqual(kinds.size, H.KINDS.length - 2); assert.ok(!kinds.has(KIND.JOKER) && !kinds.has(KIND.MIRROR));
+  let [g, all] = table([[0, -4], [0, -8], [0, -12], [2, -8]]); toss(g, 'GHOST', 0, [0, 0, -4]); assert.deepStrictEqual(all.map(e => e.dead), [true, true, true, false]);
+  [g, all] = table([[0, -10, 'big']]); all[0].hp = 99; g.hand[0] = g.make(KIND.TRAP); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 1); assert.strictEqual(g.traps.length, 1); assert.strictEqual(all[0].hp, 99); all[0].p[2] = -6; run(g, 0.1); assert.strictEqual(all[0].hp, 97); for (let i = 0; i < 5; i++) { all[0].p = [0, 1, -6]; run(g, 0.7); } assert.strictEqual(all[0].hp, 91, 'four snaps, then it is spent'); assert.strictEqual(g.traps.length, 0);
+  const rolls = {}; for (let s = 1; s < 60; s++) { const h = H.create({ random: rng(s) }); h.startWave(); h.queue = [{ at: 1e9, type: 'die', x: 0 }]; const far = h.spawn('big', 3, -14); far.hp = 50; h.hand[0] = h.make(KIND.JACKPOT); h.throwCard(0, [0, 4, 7], [-2, 0, -4], 22); run(h, 1); assert.ok(h.chips >= 1 && h.chips <= 6); rolls[h.chips] = far.hp; } assert.strictEqual(Object.keys(rolls).length, 6); assert.deepStrictEqual([rolls[5], rolls[6]], [50, 48]);
+});

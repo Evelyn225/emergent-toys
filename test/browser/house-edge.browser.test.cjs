@@ -99,7 +99,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.reload();
       await page.waitForFunction(() => pack && last > 0);
       const kept = await page.evaluate(() => H.found(book)); assert.ok(kept >= found);
-      await page.click('#do button:text-is("Binder ' + kept + '/80")');
+      await page.click('#do button:text-is("Binder ' + kept + '/100")');
       for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height < options.viewport.height - 55, 'the page fits'); assert.ok(r.width >= 40 || r.height >= 40); }
       await page.click('#pockets button:enabled >> nth=0');
       await page.waitForFunction(() => zoom && Math.abs(zoom.va) < 0.6);

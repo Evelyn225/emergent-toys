@@ -18,7 +18,11 @@ const HouseEdge = (() => {
     { name: 'METEOR', tag: 'CRASHES', does: 'A giant one comes down where it lands.' },
     { name: 'LOADED', tag: 'ROLLS 6', does: 'Whatever it kills lands on six.' },
     { name: 'PLAGUE', tag: 'SPREADS', does: 'Makes them sick, and they give it to each other.' },
-    { name: 'MIRROR', tag: 'COPIES',  does: 'Does whatever you threw last.' }
+    { name: 'MIRROR', tag: 'COPIES',  does: 'Does whatever you threw last.' },
+    { name: 'JOKER',  tag: 'ANYTHING', does: 'Turns into any other card as you throw it.' },
+    { name: 'JACKPOT', tag: 'ROLLS',  does: 'Rolls a die. The higher it is, the bigger the bang and the pay. A six hits the whole table.' },
+    { name: 'GHOST',  tag: 'GOES THROUGH', does: 'Flies straight through everyone, all the way to the back.' },
+    { name: 'TRAP',   tag: 'SNAPS',   does: 'Lies on the table and snaps at the next four to walk over it.' }
   ];
   const FINISHES = [
     { name: 'Plain', does: '' },
@@ -27,7 +31,7 @@ const HouseEdge = (() => {
     { name: 'Gold',  does: 'Gold: everything it kills pays double.' },
     { name: 'Prism', does: 'Prism: much bigger, and goes off twice.' }
   ];
-  const SLICE = 0, BLAST = 1, FROST = 2, SPARK = 3, SPLIT = 4, RETURN = 5, WELL = 6, ANVIL = 7, RICOCHET = 8, FUSE = 9, WALL = 10, GUST = 11, METEOR = 12, LOADED = 13, PLAGUE = 14, MIRROR = 15;
+  const SLICE = 0, BLAST = 1, FROST = 2, SPARK = 3, SPLIT = 4, RETURN = 5, WELL = 6, ANVIL = 7, RICOCHET = 8, FUSE = 9, WALL = 10, GUST = 11, METEOR = 12, LOADED = 13, PLAGUE = 14, MIRROR = 15, JOKER = 16, JACKPOT = 17, GHOST = 18, TRAP = 19;
   const FOIL = 1, HOLO = 2, GOLD = 3, PRISM = 4;
   const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
@@ -117,7 +121,7 @@ const HouseEdge = (() => {
     let luck = random;      // what turns up, as opposed to how things bounce
     const fate = tag => { if (daily) luck = seeded(Math.imul(daily, 31) + tag * 7919); };
     const perk = id => perks.includes(id), most = HEARTS + (perk('MORE') ? 1 : 0) - (table > 3 ? 1 : 0);
-    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: perk('MONEY') ? 20 : 0, packs: perk('SECOND') ? 2 : 1, gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, top: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
+    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: perk('MONEY') ? 20 : 0, packs: perk('SECOND') ? 2 : 1, gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], traps: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, top: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
     const say = (what, more) => g.events.push({ what, ...more });
     const pick = a => a[Math.floor(random() * a.length)];
     const own = id => g.charms.includes(id);
@@ -152,7 +156,7 @@ const HouseEdge = (() => {
     // ---------- waves
     function startWave() {
       g.wave++; fate(90000 + g.wave); g.fighting = true; g.queue = []; g.draw = []; g.hand = Array(size()).fill(null); g.wait = g.hand.map(() => 0); for (let i = 0; i < g.hand.length; i++) g.hand[i] = deal();
-      g.alone = own('LONER') && !g.packed; g.packed = false; g.saved = false; if (g.alone) ring('LONER');
+      g.traps = []; g.alone = own('LONER') && !g.packed; g.packed = false; g.saved = false; if (g.alone) ring('LONER');
       const n = Math.round((7 + g.wave * 4 + g.wave * g.wave * 0.45) * (table > 7 ? 1.25 : 1)), w = g.wide - 0.7; let t = 0.4, left = n;
       while (left > 0) {            // they come in ragged rows
         const row = Math.min(left, 3 + Math.floor(luck() * Math.min(7, 1.5 + g.wave * 0.6)));
@@ -214,24 +218,30 @@ const HouseEdge = (() => {
       if (c.kind === WELL) { g.wells.push({ p, r: 3.6 * big, t: 0, life: 1.5, dmg, gold }); say('well', { p, r: 3.6 * big }); }
       if (c.kind === FUSE) { g.fuses.push({ e, p, t: 1, r: 2.4 * big, dmg: dmg + 2, gold }); say('fuse', { p }); }
       if (c.kind === WALL) { const w = Math.min(g.wide, 1.9 * big); g.walls.push({ p: [Math.max(w - g.wide, Math.min(g.wide - w, p[0])), 0, p[2] + 0.5], w, h: 1.85 * (prism ? 1.3 : 1), finish: c.finish, t: 0, life: 5 }); say('wall', { p }); }
+      if (c.kind === TRAP) { g.traps.push({ p, r: 0.85 * big, left: prism ? 8 : 4, dmg: dmg + 1, gold, finish: c.finish, size: big, t: 0, snap: 0 }); say('trap', { p }); }
+      if (c.kind === JACKPOT) {
+        const n = 1 + Math.floor(random() * 6), r = (1.1 + n * 0.3) * big, chips = n * (gold ? 2 : 1); g.chips += chips; burst(p, r, dmg + Math.floor(n / 2), 5 + n, gold);
+        if (n === 6) for (const x of alive()) hit(x, dmg + 1, [(random() - 0.5) * 6, 7, -3], gold); say('jackpot', { p, r, n, chips });
+      }
       if (c.kind === GUST) { for (const x of g.enemies) { const k = 17 * big / Math.sqrt(x.mass) * Math.max(0.35, 1 - Math.abs(x.p[0] - p[0]) / 7); x.v[2] -= k; if (x.dead) x.v[1] += k * 0.4; } say('gust', { p }); }
       if (c.kind === METEOR) { g.rocks.push({ p, t: 0, life: 0.62, r: 2.3 * big, dmg: dmg + 2, gold, finish: c.finish, size: 3 * big }); say('rock', { p }); }
       if (c.kind === PLAGUE) { for (const x of near(p, 2.4 * big).filter(x => !x.sick).slice(0, prism ? 6 : 3)) x.sick = { t: 0.8, left: prism ? 6 : 4, dmg, gold }; say('sick', { p }); }
-      if (prism && !again && c.kind !== SLICE && c.kind !== ANVIL && c.kind !== WALL) g.later.push({ at: g.time + 0.4, run: () => effect(c, p, true) });
+      if (prism && !again && c.kind !== SLICE && c.kind !== ANVIL && c.kind !== WALL && c.kind !== TRAP) g.later.push({ at: g.time + 0.4, run: () => effect(c, p, true) });
     }
 
     // ---------- throwing
     // from: where it leaves the hand. to: the place on the table it is heading for. curve: sideways pull, from a bent swipe.
     function launch(card, from, to, speed, curve = 0, more = {}) {
       const kind = more.kind ?? card.kind, finish = more.finish ?? card.finish, d = Math.max(1, Math.hypot(to[0] - from[0], to[2] - from[2])), heavy = kind === ANVIL, s = speed * (heavy ? 0.8 : 1), t = d / s;
-      const c = { card, kind, finish, p: from.slice(), v: [(to[0] - from[0]) / t - curve * t / 2, (0.45 - from[1]) / t + 3 * t, (to[2] - from[2]) / t], curve, t: 0, reach: t, turn: random() * 6, hits: new Set(), left: kind === SLICE ? (finish === PRISM ? 99 : 3) : heavy || kind === RETURN ? 99 : kind === RICOCHET ? (finish === PRISM ? 16 : 7) : kind === LOADED ? 2 : 1, bounce: (finish === FOIL ? 2 : 0) + (own('RUBBER') ? 1 : 0), ghost: false, back: false, size: 1, down: 0, ...more };
+      const c = { card, kind, finish, p: from.slice(), v: [(to[0] - from[0]) / t - curve * t / 2, (0.45 - from[1]) / t + 3 * t, (to[2] - from[2]) / t], curve, t: 0, reach: t, turn: random() * 6, hits: new Set(), left: kind === SLICE ? (finish === PRISM ? 99 : 3) : heavy || kind === RETURN || kind === GHOST ? 99 : kind === RICOCHET ? (finish === PRISM ? 16 : 7) : kind === LOADED ? 2 : 1, bounce: (finish === FOIL ? 2 : 0) + (own('RUBBER') ? 1 : 0), ghost: false, back: false, size: 1, down: 0, ...more };
+      if (kind === GHOST) { const l = Math.hypot(c.v[0], c.v[2]) || 1; c.v = [c.v[0] / l * 21, 0, c.v[2] / l * 21]; }
       g.cards.push(c); return c;
     }
     function throwCard(slot, from, to, speed, curve = 0) {
       const card = g.hand[slot];
       if (!card || !g.fighting) return null;
       g.hand[slot] = null; g.wait[slot] = g.time + (own('HANDS') ? 0.2 : 0.42) * (perk('QUICK') ? 0.75 : 1); g.throws++; tally('FEW', 1);
-      const kind = card.kind === MIRROR ? g.last : card.kind; g.last = kind;
+      let kind = card.kind === MIRROR ? g.last : card.kind; if (kind === JOKER) do kind = Math.floor(random() * KINDS.length); while (kind === JOKER || kind === MIRROR); g.last = kind;
       let finish = card.finish;
       if (own('SHOE') && !finish && g.throws % 3 === 0) { finish = HOLO; ring('SHOE'); }
       const c = launch(card, from, to, speed, curve, { kind, finish });
@@ -274,7 +284,7 @@ const HouseEdge = (() => {
         if (c.back) {
           const dx = 0 - c.p[0], dy = 1.4 - c.p[1], dz = 5 - c.p[2], d = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, dt * 7); c.v = [c.v[0] + (dx / d * 22 - c.v[0]) * k, c.v[1] + (dy / d * 5 - c.v[1]) * k, c.v[2] + (dz / d * 22 - c.v[2]) * k];
           if (c.p[2] > 3.4) { c.done = true; say('caught', {}); }
-        } else { c.v[0] += c.curve * dt; if (c.flat) { c.p[1] += (0.45 - c.p[1]) * Math.min(1, dt * 9); if (Math.abs(c.p[0]) > g.wide - 0.2 && c.p[0] * c.v[0] > 0) { c.v[0] *= -1; say('bounce', { p: c.p.slice() }); } if (c.p[2] > 2.6 && c.v[2] > 0 || c.p[2] < -19 && c.v[2] < 0) c.v[2] *= -1; if (c.t > 2.6) { c.down = 0.01; c.v = [0, 3, 0]; continue; } } else if (c.kind !== RETURN || c.t < c.reach) c.v[1] -= 6 * dt; else c.v[1] = 0; }
+        } else { c.v[0] += c.curve * dt; if (c.kind === GHOST) c.p[1] += (0.5 - c.p[1]) * Math.min(1, dt * 9); else if (c.flat) { c.p[1] += (0.45 - c.p[1]) * Math.min(1, dt * 9); if (Math.abs(c.p[0]) > g.wide - 0.2 && c.p[0] * c.v[0] > 0) { c.v[0] *= -1; say('bounce', { p: c.p.slice() }); } if (c.p[2] > 2.6 && c.v[2] > 0 || c.p[2] < -19 && c.v[2] < 0) c.v[2] *= -1; if (c.t > 2.6) { c.down = 0.01; c.v = [0, 3, 0]; continue; } } else if (c.kind !== RETURN || c.t < c.reach) c.v[1] -= 6 * dt; else c.v[1] = 0; }
         const from = c.p.slice(); for (let i = 0; i < 3; i++) c.p[i] += c.v[i] * dt;
         const dx = c.p[0] - from[0], dz = c.p[2] - from[2], dd = dx * dx + dz * dz || 1e-9, reach = c.finish === PRISM ? 0.72 : 0.5;
         const met = alive().filter(e => !c.hits.has(e) && c.p[1] < e.h * 2 + 0.6).map(e => { const k = Math.max(0, Math.min(1, ((e.p[0] - from[0]) * dx + (e.p[2] - from[2]) * dz) / dd)); return [k, Math.hypot(from[0] + dx * k - e.p[0], from[2] + dz * k - e.p[2]) - e.h, e]; }).filter(m => m[1] < reach).sort((a, b) => a[0] - b[0]);
@@ -376,6 +386,8 @@ const HouseEdge = (() => {
       g.fuses = g.fuses.filter(f => f.t > 0);
       for (const r of g.rocks) { r.t += dt; if (r.t >= r.life && !r.done) { r.done = true; burst(r.p, r.r, r.dmg, 11, r.gold); say('blast', { p: r.p, r: r.r, rock: true }); } }
       g.rocks = g.rocks.filter(r => r.t < r.life + 0.5);
+      for (const s of g.traps) { s.t += dt; s.snap = Math.max(0, s.snap - dt * 4); for (const e of near(s.p, s.r)) if (s.left > 0 && s.t > 0.25 && !((e.bitten || 0) > g.time)) { e.bitten = g.time + 0.6; s.left--; s.snap = 1; say('snap', { p: e.p.slice() }); hit(e, s.dmg, [(random() - 0.5) * 4, 7, -5], s.gold); } }
+      g.traps = g.traps.filter(s => s.left > 0 || s.snap > 0);
       for (const w of g.walls) { w.t += dt; w.bump = Math.max(0, (w.bump || 0) - dt * 4); }
       g.walls = g.walls.filter(w => w.t < w.life);
       for (const e of g.enemies) if (e.dead) { tumble(e, dt / 2); tumble(e, dt / 2); } else if (g.fighting) march(e, dt);
