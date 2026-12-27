@@ -18,7 +18,7 @@ vec3 unit(vec3 v, vec3 e) { float d = dot(v, v); return d > 1e-12 && d < 1e12 ? 
 float facing(vec3 a, vec3 b) { return clamp(dot(a, b), 0., 1.); }
 vec3 sane(vec3 c) { return vec3(c.r >= 0. && c.r < 24. ? c.r : c.r >= 24. ? 24. : 0., c.g >= 0. && c.g < 24. ? c.g : c.g >= 24. ? 24. : 0., c.b >= 0. && c.b < 24. ? c.b : c.b >= 24. ? 24. : 0.); }
 vec3 skyTex(vec3 d) { vec2 q = vec2(atan(d.x, -d.z) / TAU + .5, asin(clamp(d.y, -1., 1.)) / 3.14159265 + .5); return min(sane(mix(textureLod(uSkyA, q, 0.).rgb, textureLod(uSkyB, q, 0.).rgb, uSkyMix)), vec3(2.6)); } // the sun itself, seen in a far window, is a single blinding pixel
-float tap(sampler2DShadow s, vec3 p, float t) { float a = 0.; for (int i = 0; i < 4; i++) a += texture(s, vec3(p.xy + (vec2(i & 1, i >> 1) * 1.5 - .75) * t, p.z)); return a * .25; }
+float tap(sampler2DShadow s, vec3 p, float t) { float a = 0., r = fract(52.9829189 * fract(dot(gl_FragCoord.xy + floor(fract(uTime) * 60.) * 5.588, vec2(.06711056, .00583715)))) * TAU; vec2 e = vec2(cos(r), sin(r)) * t; /* a turning cross, averaged from frame to frame into a soft edge */ a += texture(s, vec3(p.xy + e * .55, p.z)) + texture(s, vec3(p.xy - e * 1.7, p.z)); e = vec2(-e.y, e.x); a += texture(s, vec3(p.xy + e * 1.15, p.z)) + texture(s, vec3(p.xy - e * 2.2, p.z)); return a * .25; }
 float sunlight(vec3 P, vec3 N) {
   float k = 1. - max(dot(N, uSun), 0.);
   vec3 a = (uSM0 * vec4(P + N * (.03 + .07 * k), 1.)).xyz, b = (uSM1 * vec4(P + N * (.2 + .5 * k), 1.)).xyz, c = (uSM2 * vec4(P + N * (1. + 2.6 * k), 1.)).xyz;
@@ -28,12 +28,15 @@ float sunlight(vec3 P, vec3 N) {
   vec2 e = abs(a.xy - .5); if (all(lessThan(e, vec2(.49))) && a.z < 1.) s = min(s, mix(tap(uShadow0, a, 1. / 2048.), 1., smoothstep(.4, .49, max(e.x, e.y))));
   return s;
 }
+// Air in two parts: a haze that takes the colour, then the contrast, out of things the further away they are, and a bright
+// mist that everything below the run sinks into
 vec3 air(vec3 c, vec3 P) {
-  vec3 v = P - cameraPosition; float d = max(length(v), 1e-4); v /= d;
-  float low = clamp(.5 - (P.y - cameraPosition.y) / 1500., .55, 1.5), f = 1. - exp(-pow(d * uFogD * low, 1.25));
-  float g = pow(facing(v, uSun), 6.);
-  vec3 a = mix(uFogB, uFogA, smoothstep(-.35, .25, v.y)); a += uSunCol * g * .12;
-  return sane(mix(c, a, f));
+  vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
+  float high = clamp(1. - dy / 1700., .55, 1.35), f = 1. - exp(-pow(d * uFogD * high, 1.18)), g = facing(v, uSun);
+  float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
+  vec3 far = mix(uFogB, uFogA, smoothstep(-.30, .16, v.y)), near = mix(uFogB, far, .35) * .82; vec3 a = mix(near, far, smoothstep(.12, .75, f)); a += uSunCol * (pow(g, 6.) * .20 + pow(g, 40.) * .30);
+  c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - .45 * f); c = mix(c, a, f * .965);
+  return sane(mix(c, mix(uFogB, uFogA, .72) * 1.06 + uSunCol * pow(g, 8.) * .10, m * .9));
 }
 vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {
   float nl = max(dot(N, uSun), 0.); vec3 h = unit(uSun + V, N);
@@ -80,9 +83,9 @@ void main() {
   vec3 N = unit(vN, vec3(0., 1., 0.)); float layer = floor(vM.x + .5);
 #ifndef BAKE
   if (layer > 63.5) {
-    vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.35), b = texture(uPicB, vec3(vUv, layer - 64.), -.35); vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
-    vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; float ao = b.z * (.6 + .4 * b.z), s = sunlight(vP, N);
-    vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.35, 2.3, uNight);
+    float calm = smoothstep(350., 2000., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.25 + 1.6 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), -.25 + 1.6 * calm); a.rgb = mix(a.rgb, textureLod(uPicA, vec3(vUv, layer - 64.), 6.).rgb, .62 * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
+    vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N);
+    vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.5, 3., uNight);
     gl_FragColor = vec4(air(c, vP), 1.); return;
   }
 #endif

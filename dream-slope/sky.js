@@ -3,20 +3,22 @@ import * as THREE from './three.module.min.js';
 import { U, LIGHT } from './shaders.js';
 
 const C = (r, g, b) => new THREE.Color(r, g, b);
-export const MOODS = [ // light in linear units
-  { name: '上の街', en: 'the town above', kind: 0, sun: C(1.95, 1.66, 1.28), sky: C(.36, .56, .98), bounce: C(.56, .56, .60), fogA: C(.24, .47, .86), fogB: C(.13, .33, .58), fog: 1 / 2150, night: 0, snow: C(.97, .985, 1), exposure: .74 },
-  { name: '枝の森', en: 'the branching wood', kind: 3, sun: C(2.9, 2.20, 1.42), sky: C(.50, .62, .78), bounce: C(.62, .56, .46), fogA: C(.90, .72, .44), fogB: C(.36, .46, .42), fog: 1 / 1900, night: 0, snow: C(1, .99, .965), exposure: .70 },
-  { name: '白い回廊', en: 'white corridor', kind: 2, sun: C(3.5, 2.1, 1.4), sky: C(.72, .68, 1.08), bounce: C(.78, .52, .56), fogA: C(.92, .50, .54), fogB: C(.30, .50, .74), fog: 1 / 2300, night: 0, snow: C(1, .955, .965), exposure: .60 },
-  { name: '折れた峰', en: 'folded peaks', kind: 4, sun: C(1.85, 1.16, 1.08), sky: C(.34, .40, .74), bounce: C(.38, .32, .46), fogA: C(.46, .23, .42), fogB: C(.12, .13, .35), fog: 1 / 2100, night: .55, snow: C(.97, .965, 1), exposure: .92 },
-  { name: '夜の団地', en: 'night estate', kind: 1, sun: C(.62, .86, 1.5), sky: C(.17, .25, .50), bounce: C(.24, .20, .36), fogA: C(.075, .125, .30), fogB: C(.085, .075, .21), fog: 1 / 1950, night: 1, snow: C(.90, .95, 1), exposure: 1.45 },
-  { name: '渦の海', en: 'spiral sea', kind: 5, sun: C(1.75, 1.72, 1.50), sky: C(.46, .82, .86), bounce: C(.50, .66, .64), fogA: C(.34, .64, .68), fogB: C(.07, .32, .40), fog: 1 / 2500, night: 0, snow: C(.95, 1, .99), exposure: .72 },
+export const MOODS = [ // light in linear units. from: where it comes from, mostly ahead of you. low, high: what the shadows and the lights lean towards
+  { name: '上の街', en: 'the town above', kind: 0, from: [.76, .52, .30], sun: C(2.45, 2.02, 1.50), sky: C(.34, .52, .92), bounce: C(.50, .52, .58), fogA: C(.56, .76, 1.02), fogB: C(.26, .50, .84), fog: 1 / 1750, night: 0, snow: C(.97, .985, 1), exposure: .74, low: C(.94, .99, 1.09), high: C(1.03, 1.0, .965) },
+  { name: '枝の森', en: 'the branching wood', kind: 3, from: [.34, .34, -.90], sun: C(3.7, 2.62, 1.50), sky: C(.44, .55, .72), bounce: C(.58, .50, .40), fogA: C(1.16, .84, .46), fogB: C(.42, .46, .46), fog: 1 / 1700, night: 0, snow: C(1, .99, .97), exposure: .70, low: C(.95, 1.0, 1.04), high: C(1.04, 1.0, .94) },
+  { name: '白い回廊', en: 'white corridor', kind: 2, from: [.60, .38, -.74], sun: C(4.0, 2.45, 1.75), sky: C(.62, .62, 1.0), bounce: C(.72, .54, .60), fogA: C(1.0, .64, .62), fogB: C(.42, .46, .70), fog: 1 / 1950, night: 0, snow: C(1, .975, .98), exposure: .60, low: C(.96, .97, 1.08), high: C(1.04, .99, .97) },
+  { name: '折れた峰', en: 'folded peaks', kind: 4, from: [.40, .27, -.88], sun: C(2.9, 1.35, 1.05), sky: C(.34, .38, .74), bounce: C(.36, .30, .46), fogA: C(.72, .34, .44), fogB: C(.20, .17, .38), fog: 1 / 1850, night: .55, snow: C(.98, .97, 1), exposure: .92, low: C(.95, .96, 1.10), high: C(1.05, .985, .96) },
+  { name: '夜の団地', en: 'night estate', kind: 1, from: [-.42, .42, -.92], sun: C(.80, 1.02, 1.55), sky: C(.15, .23, .46), bounce: C(.18, .18, .32), fogA: C(.115, .185, .39), fogB: C(.055, .08, .20), fog: 1 / 1800, night: 1, snow: C(.92, .96, 1), exposure: 1.45, low: C(.95, .98, 1.10), high: C(1.05, 1.0, .93) },
+  { name: '渦の海', en: 'spiral sea', kind: 5, from: [.52, .52, -.70], sun: C(2.35, 2.12, 1.65), sky: C(.42, .72, .80), bounce: C(.50, .62, .62), fogA: C(.72, .86, .82), fogB: C(.20, .46, .54), fog: 1 / 2100, night: 0, snow: C(.98, 1, .99), exposure: .72, low: C(.94, 1.01, 1.05), high: C(1.03, 1.0, .96) },
 ];
 
 const quad = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 export function fullscreen(renderer, mat, target, layer = 0) { fullscreen.scene ||= new THREE.Scene(); fullscreen.mesh ||= (() => { const m = new THREE.Mesh(quad, mat); m.frustumCulled = false; fullscreen.scene.add(m); return m; })(); fullscreen.mesh.material = mat; renderer.setRenderTarget(target, layer); renderer.render(fullscreen.scene, cam); }
 
+for (const m of MOODS) { m.from = new THREE.Vector3(...m.from).normalize(); }
+
 export function bakeSkies(renderer, w) {
-  const mat = new THREE.ShaderMaterial({ uniforms: { uSun: U.uSun, uKind: { value: 0 }, uA: { value: 0 }, uB: { value: 0 }, uFogA: { value: null }, uFogB: { value: null } }, depthTest: false, depthWrite: false,
+  const mat = new THREE.ShaderMaterial({ uniforms: { uSun: { value: new THREE.Vector3() }, uKind: { value: 0 }, uA: { value: 0 }, uB: { value: 0 }, uFogA: { value: null }, uFogB: { value: null } }, depthTest: false, depthWrite: false,
     vertexShader: `varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
     fragmentShader: /* glsl */`precision highp float; varying vec2 q; uniform vec3 uSun, uFogA, uFogB; uniform int uKind;
 float h(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -55,12 +57,12 @@ void main() {
   c = mix(c, mix(uFogB, uFogA, smoothstep(-.35, .25, d.y)), smoothstep(.045, -.03, d.y));
   gl_FragColor = vec4(c, 1.);
 }` });
-  return MOODS.map((m, i) => { const t = new THREE.WebGLRenderTarget(w, w / 2, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping }); mat.uniforms.uKind.value = m.kind; mat.uniforms.uFogA.value = m.fogA; mat.uniforms.uFogB.value = m.fogB; fullscreen(renderer, mat, t); return t.texture; });
+  return MOODS.map((m, i) => { const t = new THREE.WebGLRenderTarget(w, w / 2, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping }); mat.uniforms.uKind.value = m.kind; mat.uniforms.uSun.value.copy(m.from); mat.uniforms.uFogA.value = m.fogA; mat.uniforms.uFogB.value = m.fogB; fullscreen(renderer, mat, t); return t.texture; });
 }
 
 export function backdrop() {
   const g = new THREE.Group();
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...U, uInv: { value: new THREE.Matrix4() } }, depthWrite: false, depthTest: false, vertexShader: `varying vec4 v; uniform mat4 uInv; void main() { v = uInv * vec4(position.xy, 1., 1.); gl_Position = vec4(position.xy, 1., 1.); }`, fragmentShader: `${LIGHT} varying vec4 v; void main() { gl_FragColor = vec4(skyTex(normalize(v.xyz / v.w)), 1.); }` }));
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { ...U, uInv: { value: new THREE.Matrix4() } }, depthWrite: false, depthTest: false, vertexShader: `varying vec4 v; uniform mat4 uInv; void main() { v = uInv * vec4(position.xy, 1., 1.); gl_Position = vec4(position.xy, 1., 1.); }`, fragmentShader: `${LIGHT} varying vec4 v; void main() { vec3 d = normalize(v.xyz / v.w); float s = facing(d, uSun); gl_FragColor = vec4(skyTex(d) + uSunCol * (1. - uNight) * (smoothstep(.99955, .99978, s) * 9. + pow(s, 420.) * .8 + pow(s, 40.) * .16), 1.); }` }));
   sky.frustumCulled = false; sky.renderOrder = -10; g.add(sky);
   // Fields, frozen rivers and a coast, seen through a lot of air
   const land = new THREE.Mesh(new THREE.CircleGeometry(16000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { ...U, uLand: { value: new THREE.Vector2() } }, vertexShader: `varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
@@ -71,7 +73,7 @@ void main() { vec2 p = vP.xz + uLand; vec4 a = texture(uNoise, p / 9000.), b = t
   float hedge = max(smoothstep(.95, .99, f.x), smoothstep(.94, .985, f.y)); col = mix(col, vec3(.05, .11, .10), hedge * .5); col = mix(col, vec3(.04, .10, .09), smoothstep(.60, .66, b.r + (c.g - .5) * .2));
   float riv = abs(a.g - .5 + (b.r - .5) * .06), water = max(smoothstep(.014, .009, riv), smoothstep(.43, .425, a.r + (b.r - .5) * .06)); vec3 V = normalize(cameraPosition - vP); vec3 ice = mix(vec3(.05, .26, .42), vec3(.55, .80, .90), smoothstep(.46, .56, c.b * .5 + b.g * .5)); col = mix(col, ice, water);
   vec3 cc = col * (uSkyCol * .9 + uSunCol * uSun.y * .8); cc += uSunCol * water * pow(clamp(dot(reflect(-V, vec3(0., 1., 0.)), uSun), 0., 1.), 40.) * .5; float town = step(.985, hh(floor(p / 26.))) * step(.5, b.g); cc += vec3(1., .65, .3) * town * uNight * 1.6;
-  float d = max(length(vP - cameraPosition), 1e-3), fz = 1. - exp(-pow(d * uFogD * .30, 1.35)); gl_FragColor = vec4(mix(cc, uFogB, fz), 1.); }` }));
+  float d = max(length(vP - cameraPosition), 1e-3), fz = 1. - exp(-pow(d * uFogD * .42, 1.2)), g = facing(-V, uSun); gl_FragColor = vec4(mix(cc, mix(uFogB, uFogA, smoothstep(.35, 1., fz)) + uSunCol * pow(g, 8.) * .12, max(fz, .35)), 1.); }` }));
   land.frustumCulled = false; g.add(land);
   return { group: g, sky, land };
 }

@@ -156,7 +156,7 @@ async function start() {
       tick() { for (const id in until) if (until[id] && clock > until[id]) drop(id); } };
   })();
   function mood() { // each place fades into the next over the last stretch before its border
-    const p = S.t / ZONE, z = Math.floor(p), f = becoming(S.t), za = zoneOf(z), zb = zoneOf(z + 1), a = MOODS[za], b = MOODS[zb], mix = (k, u) => U[u].value.copy(a[k]).lerp(b[k], f); mix('sun', 'uSunCol'); mix('sky', 'uSkyCol'); mix('bounce', 'uBounce'); mix('fogA', 'uFogA'); mix('fogB', 'uFogB'); mix('snow', 'uSnowCol'); U.uFogD.value = lerp(a.fog, b.fog, f); U.uNight.value = lerp(a.night, b.night, f); U.uSkyA.value = skies[za]; U.uSkyB.value = skies[zb]; U.uSkyMix.value = f;
+    const p = S.t / ZONE, z = Math.floor(p), f = becoming(S.t), za = zoneOf(z), zb = zoneOf(z + 1), a = MOODS[za], b = MOODS[zb], mix = (k, u) => U[u].value.copy(a[k]).lerp(b[k], f); mix('sun', 'uSunCol'); mix('sky', 'uSkyCol'); mix('bounce', 'uBounce'); mix('fogA', 'uFogA'); mix('fogB', 'uFogB'); mix('snow', 'uSnowCol'); U.uFogD.value = lerp(a.fog, b.fog, f); U.uNight.value = lerp(a.night, b.night, f); U.uSun.value.copy(a.from).lerp(b.from, f).normalize(); { const u = post.final.uniforms; u.low.value.copy(a.low).lerp(b.low, f); u.high.value.copy(a.high).lerp(b.high, f); } post.cut = lerp(2.6, .9, U.uNight.value); U.uSkyA.value = skies[za]; U.uSkyB.value = skies[zb]; U.uSkyMix.value = f;
     const zone = f > .5 ? zb : za; if (zone !== S.zone) { S.zone = zone; if (started) words.place(zone); } return lerp(a.exposure, b.exposure, f);
   }
 
