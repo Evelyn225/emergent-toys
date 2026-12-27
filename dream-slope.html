@@ -28,29 +28,34 @@
 
 <body>
     <canvas id="view" aria-label="A snowboarder's view down a mountain ridge that runs through a lattice of towns"></canvas>
-    <div id="word" role="status"></div>
+    <div id="load"><ol id="route" aria-hidden="true"><li style="--c: #2f74e0"><span lang="ja">上の街</span></li><li style="--c: #35803f"><span lang="ja">枝の森</span></li><li style="--c: #e58aa8"><span lang="ja">白い回廊</span></li><li style="--c: #7d53a8"><span lang="ja">折れた峰</span></li><li style="--c: #f0b32c"><span lang="ja">夜の団地</span></li><li style="--c: #157f86"><span lang="ja">渦の海</span></li><li id="load-track"><i id="load-bar"></i></li></ol><p id="load-text" role="status">falling asleep</p></div>
+    <header id="sign"><h1><span lang="ja">夢の坂</span><b>Dream<br>Slope</b></h1></header>
     <div id="keys">
-        <p class="desk"><kbd>←</kbd><kbd>→</kbd> carve, spin <kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip <kbd>space</kbd> hold and let go to jump, hold in the air to grab <kbd>shift</kbd> boost <kbd>F</kbd> inspect <kbd>Q</kbd> swap <kbd>esc</kbd> pause <kbd>mouse</kbd> click, then look around</p>
-        <p class="touch">drag to carve and spin, flick up to jump, second finger to boost or grab</p>
-        <p class="pad"><kbd>left stick</kbd> carve, spin, flip <kbd>A / ✕</kbd> hold and let go to jump, hold in the air to grab <kbd>RT</kbd> boost <kbd>LT</kbd> brake <kbd>X / □</kbd> inspect <kbd>right stick</kbd> look</p>
-        <p class="idle">or just watch</p>
+        <p class="go"><b class="desk">Press any key to ride</b><b class="touch">Tap to ride</b><b class="pad">Press A to ride</b> <span>or just watch</span></p>
+        <ul class="desk"><li><kbd>←</kbd><kbd>→</kbd> carve, spin</li><li><kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip</li><li><kbd>space</kbd> jump, grab</li><li><kbd>shift</kbd> boost</li></ul>
+        <ul class="touch"><li>drag to carve and spin</li><li>flick up to jump</li><li>second finger to boost or grab</li></ul>
+        <ul class="pad"><li><kbd>left stick</kbd> carve, spin, flip</li><li><kbd>A / ✕</kbd> jump, grab</li><li><kbd>RT</kbd> boost</li><li><kbd>LT</kbd> brake</li></ul>
     </div>
-    <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><div id="boost-bar"></div></div></div>
-    <button id="open-pause" aria-label="Pause">pause</button>
+    <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><i id="boost-lag"></i><i id="boost-bar"></i></div><div id="chain"><b id="chain-n"></b><i id="chain-bar"></i></div></div>
+    <div id="card" class="word" role="status"></div>
+    <div id="trick" class="word" role="status"></div>
+    <div id="note" class="word" role="status"></div>
+    <button id="open-pause" aria-label="Pause"><i></i><i></i></button>
     <dialog id="pause" aria-labelledby="pause-title">
-        <h1 id="pause-title"><span lang="ja">一時停止</span> paused</h1>
-        <button id="resume" class="main" autofocus>resume</button>
-        <button id="to-run">back to the run</button>
-        <button id="again">new mountain</button>
-        <div class="set"><span id="view-label">view</span><button id="view-mode" aria-describedby="view-label">first person</button></div>
-        <div class="set"><span id="sound-label">sound</span><button id="sound" aria-describedby="sound-label" aria-pressed="true">on</button></div>
-        <div class="set"><span id="detail-label">detail</span><button id="detail" aria-describedby="detail-label">detail</button></div>
-        <dl class="desk"><dt>← →</dt><dd>carve, or spin in the air</dd><dt>↑ ↓</dt><dd>tuck and brake, or flip in the air</dd><dt>space</dt><dd>hold and let go to jump, hold in the air to grab</dd><dt>shift</dt><dd>boost</dd><dt>mouse</dt><dd>click the mountain, then look around</dd><dt>F / Q</dt><dd>inspect / swap</dd><dt>C / M</dt><dd>view / sound</dd></dl>
-        <dl class="pad"><dt>left stick</dt><dd>carve, or spin and flip in the air</dd><dt>right stick</dt><dd>look around</dd><dt>A / ✕</dt><dd>hold and let go to jump, hold in the air to grab</dd><dt>right trigger</dt><dd>boost</dd><dt>left trigger</dt><dd>brake</dd><dt>X / □</dt><dd>inspect</dd><dt>bumpers</dt><dd>swap what you are holding</dd><dt>Y / △</dt><dd>view</dd><dt>start</dt><dd>pause</dd></dl>
-        <p class="touch">drag to carve and spin, flick up to jump, second finger to boost or grab</p>
+        <h2 id="pause-title"><span lang="ja">一時停止</span><b>Paused</b></h2>
+        <div class="menu">
+            <button id="resume" class="main" autofocus>Resume</button>
+            <button id="to-run">Back to the run</button>
+            <button id="again">New mountain</button>
+            <button id="view-mode" class="set" aria-label="View"><span>View</span><output>first person</output></button>
+            <button id="sound" class="set"><span>Sound</span><output>on</output></button>
+            <button id="detail" class="set"><span>Detail</span><output>high</output></button>
+        </div>
+        <dl class="desk"><dt><kbd>←</kbd><kbd>→</kbd></dt><dd>carve, or spin in the air</dd><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd>tuck and brake, or flip in the air</dd><dt><kbd>space</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab</dd><dt><kbd>shift</kbd></dt><dd>boost</dd><dt><kbd>mouse</kbd></dt><dd>click the mountain, then look around</dd><dt><kbd>F</kbd><kbd>Q</kbd></dt><dd>play with what you're holding, or swap it</dd><dt><kbd>C</kbd><kbd>M</kbd></dt><dd>view, sound</dd></dl>
+        <dl class="pad"><dt><kbd>left stick</kbd></dt><dd>carve, or spin and flip in the air</dd><dt><kbd>right stick</kbd></dt><dd>look around</dd><dt><kbd>A / ✕</kbd></dt><dd>hold, then let go to jump. Hold in the air to grab</dd><dt><kbd>RT</kbd><kbd>LT</kbd></dt><dd>boost, brake</dd><dt><kbd>X / □</kbd></dt><dd>play with what you're holding</dd><dt><kbd>LB</kbd><kbd>RB</kbd></dt><dd>swap it</dd><dt><kbd>Y / △</kbd></dt><dd>view</dd></dl>
+        <p class="touch">Drag to carve and spin. Flick up to jump. Second finger to boost, or to grab in the air.</p>
     </dialog>
-    <div id="hold"><button id="item" aria-label="Swap what you are holding">Kumoko card</button><button id="inspect">inspect</button></div>
-    <div id="load"><b>夢</b><div id="load-track"><div id="load-bar"></div></div><span id="load-text">falling asleep</span></div>
+    <div id="hold"><button id="item" aria-label="Swap what you are holding">Kumoko card</button><button id="inspect">play</button></div>
     <script type="module" src="dream-slope/main.js"></script>
 </body>
 
