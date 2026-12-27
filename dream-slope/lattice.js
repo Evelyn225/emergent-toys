@@ -17,15 +17,17 @@ const GASKET = (() => {
 })();
 
 export class Lattice {
-  constructor(material) { this.mat = material; this.geo = {}; this.scene = this.make(true); this.shadow = this.make(false); this.sphere = new THREE.Sphere(); this.p = new THREE.Vector3(); this.cache = new Map(); }
+  constructor(material, fading) { this.mat = material; this.fading = fading; this.geo = {}; this.scene = this.make(true); this.shadow = this.make(false); this.sphere = new THREE.Sphere(); this.p = new THREE.Vector3(); this.cache = new Map(); }
   *build() { let i = 0; for (let w = 0; w < 3; w++) { for (const k of ['h', 'v']) for (let v = 0; v < VAR; v++) { for (let l = 0; l < LODS; l++) this.geo[`${w}${k}${v}${l}`] = segment(w, k, v, l); yield ++i / 24; } } for (let w = 0; w < 3; w++) for (const k of PIECES[w]) for (let l = 0; l < 2; l++) this.geo[`${w}${k}${l}`] = k === 'f0' ? fractalPart(w, l) : piece(w, k, l); }
   make() { return { group: new THREE.Group(), sets: {} }; }
   set(T, key, cap) {
-    let s = T.sets[key]; if (!s) { const m = new THREE.InstancedMesh(this.geo[key], this.mat, cap); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); T.group.add(m); s = T.sets[key] = { m, n: 0, cap }; }
+    let s = T.sets[key]; if (!s) { const m = new THREE.InstancedMesh(this.geo[key.replace('~', '')], key.at(-1) === '~' ? this.fading : this.mat, cap); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); T.group.add(m); s = T.sets[key] = { m, n: 0, cap }; }
     return s;
   }
   // every shape in every town, once, so the graphics card has them all before you set off
-  warm(on) { for (const T of [this.scene, this.shadow]) for (const key in this.geo) { const f = !/^\d[hv]\d/.test(key), s = this.set(T, key, f ? 9000 : MAX[key.at(-1)]); s.m.count = on ? 1 : 0; s.m.visible = on; } }
+  warm(on) { for (const T of [this.scene, this.shadow]) for (const key in this.geo) { const f = !/^\d[hv]\d/.test(key), s = this.set(T, key, f ? 9000 : MAX[key.at(-1)]); s.m.count = on ? 1 : 0; s.m.visible = on; if (T === this.scene && !f) { const q = this.set(T, key + '~', Math.ceil(MAX[key.at(-1)] * .4)); q.m.count = on ? 1 : 0; q.m.visible = on; } } }
+  // part of one, dissolving: only the grains from a to b
+  part(T, b, l, e, a, z) { if (z <= a) return; e[3] = a; e[7] = z; this.put(T, (b.soft ??= Array.from({ length: LODS }, (_, l) => `${b.w}${b.kind}${b.v}${l}~`))[l], Math.ceil(MAX[l] * .4), e); e[3] = e[7] = 0; }
   put(T, key, cap, e) { const s = this.set(T, key, cap); if (s.n >= s.cap) return; s.m.instanceMatrix.array.set(e, s.n * 16); s.n++; }
 
   // the pieces of one opening, relative to its corner: [x, y, z, scale, key, matrix]. Every form is made of the same lengths of street
@@ -45,7 +47,7 @@ export class Lattice {
     };
     // one length of street, wherever and however it lies. m is where its middle is, without a scale
     const lay = (m, s, r) => { const e = m.elements.slice(); for (let u = 0; u < 12; u++) e[u] *= s; list.push({ x: e[12], y: e[13], z: e[14], s, kind: 'h', v: Math.floor(r * VAR) % VAR, w: town(e[14], r), e }); };
-    const free = (x, y, z, s) => { const t = t0 - z, X = i * CELL + x - centre(t), Y = j * CELL + y - base(t), r = 58 * s; return Math.abs(X) > 82 + r || Y > 52 + r || Y < -70 - r; }; // out of the way of the run
+    const free = (x, y, z, s) => { const t = t0 - z, X = i * CELL + x - centre(t), Y = j * CELL + y - base(t), r = 58 * s; return Math.abs(X) > 165 + r || Y > 95 + r || Y < -80 - r; }; // out of the way of the run
     const inside = (x, y, z) => x >= 0 && x < CELL && y >= 0 && y < CELL && z <= 0 && z > -CELL;
     // a street that bends: lengths of beam, each turned a little further than the last. The bend lies in the plane that B turns the xy plane into
     const B = new THREE.Matrix4(), Z = new THREE.Matrix4(), bend = (cx, cy, cz, R, s, from, sweep, seed, only) => {
@@ -85,7 +87,7 @@ export class Lattice {
       // circles that touch, with circles in what is left between them. You ride through one of the two biggest
       ring: () => {
         if (near) for (const [at, seed] of [[c0 * .5, 300], [c0 * 1.5, 340]]) if (mine(seed, -at, 0, 0)) {
-          const t = t0 + at, R = 430, a = .9 + 1.35 * h3(0, 0, k, seed + 1), X = rx(t) + Math.cos(a) * R / 2, Y = ry(t) + 34 + Math.sin(a) * R / 2; B.identity();
+          const t = t0 + at, R = 560, a = .9 + 1.35 * h3(0, 0, k, seed + 1), X = rx(t) + Math.cos(a) * R / 2, Y = ry(t) + 34 + Math.sin(a) * R / 2; B.identity();
           for (const [x, y, q] of GASKET) { const u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a), s = q > .9 ? .60 : clamp(q * .80, .055, .36); if (at > c0 && q > .9) continue; bend(X + u * R, Y + v * R, -at, q * R - BEAM * s * .5, s, 0, 4 * Q, seed + 2 + Math.round(q * 90), 1); }
         }
         if (apart && r < .78 && mine(77)) { const A = [[0, 0, 0], [0, Q, 0], [Q, 0, 0]][(((i + j + k) % 3) + 3) % 3], T = new THREE.Matrix4().makeRotationFromEuler(E.set(A[0] + r * .5, A[1] + r * .4, 0)); B.copy(T); const R = 300; for (const [x, y, q] of GASKET) if (q > .11) { O.set(x * R, y * R, 0).applyMatrix4(T); const s = clamp(q * .52, .07, .46); bend(c0 + O.x, c0 + O.y, -c0 + O.z, q * R - BEAM * s * .5, s, 0, 4 * Q, 400 + Math.round(q * 90)); } }
@@ -101,7 +103,7 @@ export class Lattice {
       // streets wound into springs, one of them round the run itself, and shells that wind in for ever
       coil: () => {
         const spring = (at, dir, R, s, turns, phase, seed, only) => { const T = 4 * Q * turns, n = Math.round(Math.hypot(T * R, CELL) / (BEAM * s * .95)); for (let q = 0; q < n; q++) { const u = (q + .5) / n, a = phase + u * T, C = Math.cos(a), D = Math.sin(a), p = at(u, C * R, D * R), g = at(u + 1e-3, Math.cos(a + 1e-3 * T) * R, Math.sin(a + 1e-3 * T) * R); if (only && !(inside(...p) && free(...p, s))) continue; X_.set(g[0] - p[0], g[1] - p[1], g[2] - p[2]).normalize(); Y_.set(...dir(C, D)); Z_.crossVectors(X_, Y_).normalize(); Y_.crossVectors(Z_, X_); lay(M.makeBasis(X_, Y_, Z_).setPosition(...p), s, h3(q + (only ? 0 : i * 9), only ? 0 : j, k, seed)); } };
-        if (near) for (const q of [0, 1]) if (mine(700 + q, -c0, 0, 0)) spring((u, C, D) => { const t = t0 + u * CELL; return [rx(t) + C, ry(t) + 40 + D, -u * CELL]; }, (C, D) => [C, D, 0], q ? 372 : 300, q ? .34 : .58, 1, q * 2 * Q, 702 + q, 1);
+        if (near) for (const q of [0, 1]) if (mine(700 + q, -c0, 0, 0)) spring((u, C, D) => { const t = t0 + u * CELL; return [rx(t) + C, ry(t) + 40 + D, -u * CELL]; }, (C, D) => [C, D, 0], q ? 460 : 385, q ? .34 : .58, 1, q * 2 * Q, 702 + q, 1);
         const X = 540, sg = i & 1 ? 1 : -1; if (mine(710, -c0, i, 0)) for (const q of [0, 1, 2]) spring((u, C, D) => [X + C, u * CELL, -c0 + D], (C, D) => [C, 0, D], q > 1 ? 62 : 158, q > 1 ? .22 : .40, sg * (q > 1 ? 2 : 1), q * 2 * Q, 712 + q);
         if (apart && r < .72 && mine(77)) { const T = new THREE.Matrix4().makeRotationFromEuler(E.set(r * 2 - .7, h3(i, j, k, 9) * 6.283, 0)), p = new THREE.Vector3(); let a = 0, R = 250; for (let q = 0; q < 110 && R > 16; q++) { const s = clamp(R * .0021, .04, .5), L = BEAM * s * .93; p.set(Math.cos(a) * R, Math.sin(a) * R, (250 - R) * .55).applyMatrix4(T); M.copy(T).multiply(Z.makeRotationZ(a + Q + .16)).setPosition(200 + p.x, c0 + p.y, -110 + p.z); lay(M, s, h3(i * 9 + q, j, k, 730)); a += L / R; R *= Math.exp(-.16 * L / R); } }
       },
@@ -127,7 +129,7 @@ export class Lattice {
   // off is what has been subtracted from world space; frustum null means everything within reach
   fill(T, eye, off, frustum, reach, lods, scale = 1) {
     this.tick = (this.tick || 0) + 1; for (const k in T.sets) T.sets[k].n = 0;
-    const wx = eye.x + off.x, wy = eye.y + off.y, wz = eye.z + off.z, ci = Math.floor(wx / CELL), cj = Math.floor(wy / CELL), ck = Math.floor(-wz / CELL), R = Math.ceil(reach / CELL), e = new Float32Array(16);
+    const wx = eye.x + off.x, wy = eye.y + off.y, wz = eye.z + off.z, ci = Math.floor(wx / CELL), cj = Math.floor(wy / CELL), ck = Math.floor(-wz / CELL), R = Math.ceil(reach / CELL), e = new Float32Array(16), soft = T === this.scene && !!this.fading, LIM = [lods[0], lods[1], lods[2], lods[2] * 2.4, lods[2] * 4.6];
     for (let k = ck - R; k <= ck + R; k++) for (let i = ci - Math.min(R, 3); i <= ci + Math.min(R, 3); i++) for (let j = cj - Math.min(R, 3); j <= cj + Math.min(R, 2); j++) {
       const ox = i * CELL - off.x, oy = j * CELL - off.y, oz = -k * CELL - off.z;
       this.sphere.center.set(ox + CELL / 2, oy + CELL / 2, oz - CELL / 2); this.sphere.radius = CELL * .93;
@@ -138,7 +140,12 @@ export class Lattice {
         if (frustum) { this.sphere.center.set(x, y, z); this.sphere.radius = b.kind === 'f' ? b.size * 1.1 : 128 * b.s; if (!frustum.intersectsSphere(this.sphere)) continue; }
         const q = d / b.s / scale; if (b.kind !== 'f' && b.s < 1 && q > 11000) continue;
         const l = b.kind === 'f' ? (d < b.size * 13 * scale ? 0 : 1) : q < lods[0] ? 0 : q < lods[1] ? 1 : q < lods[2] ? 2 : q < lods[2] * 2.4 ? 3 : q < lods[2] * 4.6 ? 4 : 5;
-        e.set(b.e); e[12] = x; e[13] = y; e[14] = z; this.put(T, (b.keys ??= Array.from({ length: LODS }, (_, l) => b.kind === 'f' ? `${b.w}${b.piece}${Math.min(l, 1)}` : `${b.w}${b.kind}${b.v}${l}`))[l], b.kind === 'f' ? 9000 : MAX[l], e);
+        e.set(b.e); e[12] = x; e[13] = y; e[14] = z;
+        if (soft && b.kind !== 'f') { // near where one level of detail hands over to the next, both are there, each with the grains the other hasn't
+          const end = Math.max((d / reach - .90) * 10, b.s < 1 ? (q / 11000 - .92) * 12.5 : 0); if (end > 0) { this.part(T, b, l, e, 0, 1 - end); continue; }
+          if (l < 5 && q > LIM[l] * .90) { const f = (q / LIM[l] - .90) * 10; this.part(T, b, l, e, f, 1); this.part(T, b, l + 1, e, 0, f); continue; }
+        }
+        this.put(T, (b.keys ??= Array.from({ length: LODS }, (_, l) => b.kind === 'f' ? `${b.w}${b.piece}${Math.min(l, 1)}` : `${b.w}${b.kind}${b.v}${l}`))[l], b.kind === 'f' ? 9000 : MAX[l], e);
       }
     }
     for (const k in T.sets) { const s = T.sets[k]; s.m.count = s.n; s.m.visible = s.n > 0; if (s.n) { s.m.instanceMatrix.clearUpdateRanges(); s.m.instanceMatrix.addUpdateRange(0, s.n * 16); s.m.instanceMatrix.needsUpdate = true; } }

@@ -152,7 +152,7 @@ test('streets are solid in every place, a roof takes you into the cloud, and non
   const { Ride, inside } = await load('ride.js'), { height, centre, CELL } = await load('path.js'), { Lattice } = await load('lattice.js'), L = new Lattice(null), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   for (let t = 60; t < CELL * 24; t += 24) { const x = centre(t), near = L.around(x, height(x, t), t, 20); for (const d of [-7, 0, 7]) for (const up of [1, 9]) assert.ok(!near.some(b => inside(b, x + d, t, height(x + d, t) + up, .5)), `a street on the run at ${t}`); }
   let walls = 0; for (let n = 0; n < 120; n++) { const S = new Ride(100 + n * 144); let near = [], through = 0, over = 0; S.on = (w, o) => { if (o?.kind === 'house') walls++; if (w === 'fall') over = 1; }; for (let q = 0; q < 90 * 12 && !over; q++) { if (q % 20 === 0) near = L.around(S.x, S.y, S.t); S.step(1 / 90, { ...I, axis: Math.max(-1, Math.min(1, ((n & 1 ? 1.1 : -1.1) - S.th) * 3)) }, { solids: near }); if (!S.dream && near.some(b => inside(b, S.x, S.t, S.y + .9, -2))) through++; } assert.ok(through < 4, `went into a street from ${100 + n * 144}`); }
-  assert.ok(walls > 0, 'and some were run into');
+  for (const kind of ['h', 'v']) { const S = new Ride(400), b = { x: S.x, y: S.y, t: 445, s: .3, kind, e: [.3, 0, 0, 0, 0, .3, 0, 0, 0, 0, .3, 0, 0, 0, 0, 1] }; let through = 0; const before = walls; S.v = 20; S.on = (w, o) => { if (o?.kind === 'house') walls++; }; for (let q = 0; q < 180; q++) { S.step(1 / 90, { ...I }, { solids: [b] }); if (!S.dream && inside(b, S.x, S.t, S.y + .9, -.5)) through++; } assert.ok(walls > before && !through, `${kind}: straight into the side of one, ${walls - before} knocks, ${through} inside`); }
   const S = new Ride(400), seen = [], b = { x: S.x, y: S.y + 30, t: 403, s: .3, kind: 'h', e: [.3, 0, 0, 0, 0, .3, 0, 0, 0, 0, .3, 0, 0, 0, 0, 1] }; S.on = w => seen.push(w); S.y += 50; S.air = .3; S.v = 6; for (let q = 0; q < 200 && !seen.includes('fall'); q++) S.step(1 / 90, { ...I }, { solids: [b] }); assert.ok(seen.includes('fall') && !seen.includes('land'), 'down on to a roof');
 });
 
@@ -312,4 +312,22 @@ test('tipping the phone to the right steers right, however it is held', async ()
   for (const beta of [0, 30, 60, 85]) { assert.ok(Math.abs(lean(beta, 0)) < .01, 'level is straight on'); assert.ok(lean(beta, 20) > 1 && lean(beta, -20) < -1, `upright, ${beta} degrees back`); }
   assert.ok(lean(20, -40, 90) > 10 && lean(-20, -40, 90) < -10 && Math.abs(lean(0, -40, 90)) < .01, 'on its left side'); assert.ok(lean(-20, 40, 270) > 10 && lean(20, 40, 270) < -10, 'on its right side'); assert.ok(lean(-20, 40, -90) > 10, 'as older iPhones say it');
   assert.equal(steer(2), 0); assert.equal(steer(40), 1); assert.equal(steer(-40), -1); assert.ok(steer(8) > .05 && steer(8) < .3, 'fine near the middle');
+});
+
+test('the halls stand well off the slope with nothing solid about them, and small rocks never stop you', async () => {
+  globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ width: 1, addColorStop() {} }), set: () => true }) }) };
+  const { Terrain } = await load('terrain.js'), { centre } = await load('path.js'), seen = {};
+  for (let k = 0; k < 400; k++) for (const o of Terrain.prototype.things.call({}, k)) {
+    if (o.kind === 'rock' && o.s <= 1.3) assert.equal(o.rad, 0, 'a small rock you can hit');
+    if (!o.far) { assert.ok(!/^(library|store|room|slab|stilt|cubes)$/.test(o.kind)); continue; } seen[o.kind] = 1 + (seen[o.kind] || 0); assert.equal(o.rad, 0);
+    const off = Math.abs(o.x - centre(o.t)); assert.ok(off > 85, `${o.kind} only ${off.toFixed(0)} m from the run at ${o.t.toFixed(0)}`); }
+  for (const k of ['library', 'store', 'room', 'slab', 'stilt', 'cubes']) assert.ok(seen[k] > 5, `${k}: ${seen[k]}`);
+});
+
+test('things dissolve in and out: the near and the far version share out every pixel between them', async () => {
+  const { BAYER, cityMaterial, terrainMaterial } = await load('shaders.js');
+  // the same sum the shader does, in whole numbers: 64 thresholds, each used once
+  const at = (X, Y) => { const x = X ^ Y, y = Y; return (x & 1) << 5 | (y & 1) << 4 | (x & 2) << 2 | (y & 2) << 1 | (x & 4) >> 1 | (y & 4) >> 2; }, all = new Set(); for (let i = 0; i < 64; i++) all.add(at(i & 7, i >> 3)); assert.equal(all.size, 64);
+  assert.match(BAYER, /\(x & 1\) << 5 \| \(y & 1\) << 4 \| \(x & 2\) << 2 \| \(y & 2\) << 1 \| \(x & 4\) >> 1 \| \(y & 4\) >> 2/);
+  for (const m of [cityMaterial(false, true), terrainMaterial()]) assert.match(m.fragmentShader, /float q = bayer\(gl_FragCoord\.xy\); if \(q < \w+\.x \|\| q >= \w+\.y\) discard;/); assert.equal(cityMaterial().defines.FADE, undefined);
 });

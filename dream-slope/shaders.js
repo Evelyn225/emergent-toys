@@ -10,8 +10,9 @@ export const U = { // shared by every material
   uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
+export const BAYER = `float bayer(vec2 p) { ivec2 i = ivec2(p) & 7; int x = i.x ^ i.y, y = i.y; return (float((x & 1) << 5 | (y & 1) << 4 | (x & 2) << 2 | (y & 2) << 1 | (x & 4) >> 1 | (y & 4) >> 2) + .5) / 64.; }`;
 export const LIGHT = /* glsl */`
-precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
+precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow; ${BAYER}
 uniform float uTime, uFogD, uNight, uSkyMix; uniform vec3 uSun, uSunCol, uSkyCol, uBounce, uFogA, uFogB, uSnowCol, uOff;
 uniform sampler2DShadow uShadow0, uShadow1, uShadow2; uniform mat4 uSM0, uSM1, uSM2; uniform sampler2D uNoise, uSkyA, uSkyB;
 #define TAU 6.2831853
@@ -73,17 +74,25 @@ vec3 snowLit(vec3 N, vec3 V, vec3 P, float ao, float sh, vec3 alb) { // light go
 
 const VIN = /* glsl */`
 #ifdef USE_INSTANCING
-#define IM instanceMatrix
+mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; } // the bottom row is spare: it says what part of a dissolve this one is in
+#define IM im_()
 #else
 #define IM mat4(1.)
 #endif
 `;
 
-export const cityMaterial = bake => new THREE.ShaderMaterial({
-  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: bake ? { BAKE: 1 } : {}, side: THREE.DoubleSide,
+const DITHER = 'bayer(gl_FragCoord.xy)'; // things come and go a grain at a time, in the old way: a small square of thresholds, repeated
+export const cityMaterial = (bake, fade) => new THREE.ShaderMaterial({
+  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: { ...(bake ? { BAKE: 1 } : {}), ...(fade ? { FADE: 1 } : {}) }, side: THREE.DoubleSide,
   vertexShader: /* glsl */`${VIN}
 attribute vec4 misc, tint; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
+#ifdef FADE
+flat varying vec2 vShow;
+#endif
 void main() {
+#ifdef FADE
+  vShow = vec2(instanceMatrix[0][3], instanceMatrix[1][3]);
+#endif
   mat4 m = modelMatrix * IM; vec4 w = m * vec4(position, 1.); vP = w.xyz; mat3 r = mat3(m); vS = length(r[0]); vN = r * normal.xyz; vUv = uv; vM = misc; vT = tint;
   vec3 q = floor((m[3].xyz) / 80. + .5); vM.y = mod(misc.y + q.x * 37. + q.z * 91. + q.y * 53., 256.);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -91,10 +100,16 @@ void main() {
   fragmentShader: /* glsl */`${LIGHT}
 uniform sampler2DArray uFacade, uRelief, uPicA, uPicB; uniform float uPass; uniform mat3 uFace; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 float h1(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.55); }
+#ifdef FADE
+flat varying vec2 vShow;
+#endif
 void main() {
+#ifdef FADE
+  { float q = ${DITHER}; if (q < vShow.x || q >= vShow.y) discard; }
+#endif
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist;
   vec3 N = unit(vN, vec3(0., 1., 0.)); float layer = floor(vM.x + .5);
-  if (layer > 26.5 && layer < 63.5) { // glass tube on a dark board. Each has its own moment at dusk, and one or two in ten can't hold it
+  if (layer > 26.5 && layer < 28.5) { // glass tube on a dark board. Each has its own moment at dusk, and one or two in ten can't hold it
     vec3 g = texture(uFacade, vec3(vUv, layer)).rgb; float id = h1(vec3(vM.y, layer, 7.)), on = smoothstep(id * .75 + .03, id * .75 + .09, uNight), bad = step(.86, fract(id * 31.)), beat = floor(uTime * 11.); on *= mix(1., step(.30, fract(sin(beat * 12.9 + id * 311.) * 4375.5)) * step(.22, fract(sin(floor(uTime * .7) * 7.7 + id * 97.) * 917.3)) * .9 + .1, bad);
     vec3 e = vT.rgb * g.g * 2.2 + mix(vT.rgb, vec3(1.), .62) * g.r * g.r * 1.5;
 #ifdef BAKE
@@ -112,7 +127,7 @@ void main() {
   }
 #endif
   float near = 1. - smoothstep(120., 420., dist / vS); vec4 t = texture(uFacade, vec3(vUv, layer), -.55 * near), rl = texture(uRelief, vec3(vUv, layer));
-  float sign_ = step(12.5, layer) * step(layer, 13.5), stain = step(23.5, layer); float wash_ = floor(vM.w + .5); vec3 spill = vec3(0.); if (wash_ > 1.5 && wash_ < 7.5) { spill = wash_ < 2.5 ? vec3(1., .10, .36) : wash_ < 3.5 ? vec3(.06, .78, 1.) : wash_ < 4.5 ? vec3(1., .50, .08) : wash_ < 5.5 ? vec3(1., .07, .05) : wash_ < 6.5 ? vec3(.12, 1., .46) : vec3(.58, .22, 1.); spill *= exp(-abs(vUv.x * 12. - 2.2) / 3.4) * smoothstep(-.1, .4, vUv.y) * smoothstep(.25, .8, uNight); }
+  float sign_ = step(12.5, layer) * step(layer, 13.5) + step(28.5, layer) * step(layer, 29.5), stain = step(23.5, layer) * step(layer, 26.5) + step(30.5, layer); float wash_ = floor(vM.w + .5); vec3 spill = vec3(0.); if (wash_ > 1.5 && wash_ < 7.5) { spill = wash_ < 2.5 ? vec3(1., .10, .36) : wash_ < 3.5 ? vec3(.06, .78, 1.) : wash_ < 4.5 ? vec3(1., .50, .08) : wash_ < 5.5 ? vec3(1., .07, .05) : wash_ < 6.5 ? vec3(.12, 1., .46) : vec3(.58, .22, 1.); spill *= exp(-abs(vUv.x * 12. - 2.2) / 3.4) * smoothstep(-.1, .4, vUv.y) * smoothstep(.25, .8, uNight); }
   vec3 dx = dFdx(vP), dy = dFdy(vP); vec2 ux = dFdx(vUv), uy = dFdy(vUv); // tangent frame from the screen
   vec3 T = dx * uy.y - dy * ux.y, B = dy * ux.x - dx * uy.x; float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   vec2 rn = (rl.xy * 2. - 1.) * near * 1.3; float det = sign(ux.x * uy.y - ux.y * uy.x);
@@ -155,7 +170,7 @@ void main() {
 const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }
 `;
 export const terrainMaterial = (patch = false) => new THREE.ShaderMaterial({
-  uniforms: U, defines: patch ? { PATCH: 1 } : {},
+  uniforms: { ...U, uShow: { value: new THREE.Vector2(0, 1) } }, defines: patch ? { PATCH: 1 } : {},
   vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
 #ifdef PATCH
 ${DEEP} uniform sampler2D uBase;
@@ -169,7 +184,9 @@ void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.
   fragmentShader: /* glsl */`${LIGHT}
 ${DEEP}uniform vec4 uGlowP[4]; uniform vec3 uGlowC[4]; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
 vec4 nz(vec2 p) { return texture(uNoise, p); }
+uniform vec2 uShow;
 void main() {
+  { float q = ${DITHER}; if (q < uShow.x || q >= uShow.y) discard; }
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = unit(vN, vec3(0., 1., 0.)), G = N;
   float near = 1. - smoothstep(20., 90., dist), mid = 1. - smoothstep(90., 500., dist);
   vec4 a = nz(vP.xz / 40.), b = nz(vP.xz / 6.), c4 = nz(vP.xz / 1.25), big = nz(vP.xz / 180.);
@@ -227,12 +244,19 @@ void main() {
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 
+// light you can see the shape of, under a lamp
+export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  vertexShader: `varying vec3 vW, vN; varying float vD, vFar; void main() { vec4 w = modelMatrix * im_() * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(im_()) * vec3(normal.x, 0., normal.z)); vD = -position.y; vFar = 1. - smoothstep(.6, 1., distance(w.xyz, cameraPosition) / instanceMatrix[1][3]); gl_Position = projectionMatrix * viewMatrix * w; }`.replace('varying', `mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m; }\nvarying`),
+  fragmentShader: `uniform float uNight; varying vec3 vW, vN; varying float vD, vFar; void main() { vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4(vec3(1., .74, .40) * e * pow(1. - vD, 1.6) * mix(.10, .26, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
+#ifdef USE_INSTANCING
+flat varying vec2 vShow;
+#endif
 #ifdef JOINTS
 attribute vec4 skin; uniform mat4 uB[16]; varying float vOwn;
 #ifdef HANDS
@@ -252,6 +276,9 @@ void main() {
   { float k = smoothstep(-.7, 1.2, p.z); p.y += sin(uTime * 1.15 - p.z * 1.7) * .20 * k * k; p.y += abs(p.x) * abs(p.x) * .55 * sin(uTime * .8) * smoothstep(.25, .6, abs(p.x)) * step(p.z, .5); }
 #endif
   mat4 m = modelMatrix * IM; vec4 w = m * vec4(p, 1.);
+#ifdef USE_INSTANCING
+  { float lo = instanceMatrix[0][3], hi = instanceMatrix[1][3], d = distance(m[3].xyz, cameraPosition); vShow = vec2(hi > 0. ? smoothstep(hi * .86, hi, d) : 0., lo > 0. ? smoothstep(lo * .86, lo, d) : 1.); }
+#endif
 #ifdef SWAY
   w.xz += sin(uTime * 1.7 + w.x * .3 + w.z * .21) * .012 * p.y;
 #endif
@@ -266,6 +293,10 @@ void main() {
 #endif
 }`,
   fragmentShader: /* glsl */`${LIGHT}
+
+#ifdef USE_INSTANCING
+flat varying vec2 vShow;
+#endif
 varying vec4 vC; varying vec3 vP, vN, vO, vR; varying vec2 vUv; uniform float uCap, uClear, uSkin, uSpin; uniform sampler2D uMap; uniform vec4 uGlow;
 #ifdef JOINTS
 varying float vOwn;
@@ -299,6 +330,9 @@ void main() {
   vec3 V = cameraPosition - vP;
 #endif
   float dist = length(V);
+#ifdef USE_INSTANCING
+  { float q = ${DITHER}; if (q < vShow.x || q >= vShow.y) discard; }
+#endif
 #if !defined(KEEP) && !defined(HANDS)
   if (dist < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .55, uClear, dist)) discard; // nothing gets between you and the chase view
 #endif

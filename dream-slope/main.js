@@ -24,8 +24,8 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const tick = () => new Promise(r => setTimeout(r));
 
 const LEVELS = [ // the picture is scaled to what the machine can do
-  { px: .7, aa: 0, reach: 2200, lods: [45, 140, 400], sm: 1024 }, { px: .85, aa: 0, reach: 3000, lods: [65, 190, 520], sm: 2048 },
-  { px: 1, aa: 2, reach: 3600, lods: [90, 260, 700], sm: 2048 }, { px: 1.5, aa: 4, reach: 4300, lods: [130, 360, 950], sm: 2048 },
+  { px: .7, aa: 0, reach: 2200, lods: [40, 140, 400], sm: 1024 }, { px: .85, aa: 0, reach: 3000, lods: [50, 225, 580], sm: 2048 },
+  { px: 1, aa: 2, reach: 3600, lods: [66, 320, 780], sm: 2048 }, { px: 1.5, aa: 4, reach: 4300, lods: [95, 460, 1050], sm: 2048 },
 ];
 let level = Q.has('q') ? clamp(+Q.get('q') | 0, 0, 3) : 2, auto = !Q.has('q');
 
@@ -38,7 +38,7 @@ async function start() {
   await Promise.allSettled([document.fonts.load('40px DreamSign', '夢'), document.fonts.load('40px DreamDot', '夢')]);
   say('painting windows', .02); await tick();
   U.uNoise.value = buildNoise(); const tex = await buildFacades(p => say('painting windows', .02 + p * .4)); U.uFacade.value = tex.facade; U.uRelief.value = tex.relief;
-  const lattice = new Lattice(cityMaterial()); for (const p of lattice.build()) { say('building towns', .42 + p * .3); await tick(); }
+  const lattice = new Lattice(cityMaterial(), cityMaterial(false, true)); for (const p of lattice.build()) { say('building towns', .42 + p * .3); await tick(); }
   for (const p of bakeTowns(renderer, lattice.geo, +Q.get('ss') || (level < 2 || matchMedia('(pointer: coarse)').matches ? 2 : 4))) { say('photographing them', .72 + p * .1); await tick(); }
   say('putting up the sky', .84); await tick(); const skies = new Skies(renderer, +Q.get('sky') || (level < 2 ? 1024 : 2048));
   say('waiting for snow', .92); await tick();
@@ -235,6 +235,7 @@ async function start() {
     rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const n = normal(R.x, R.t); E.set(0, -R.th - R.lean * .25, 0); rider.quaternion.setFromEuler(E); const tilt = Math.atan(n[2] / n[1]); rider.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.min(.6, Math.max(-.6, tilt)) , 0, -R.lean * .62, 'XYZ'))); other.pose(dt, { crouch: R.crouch, lean: R.lean, air: R.y > height(R.x, R.t) + .15 ? 1 : 0, way: 0, speed: S.v });
   }
 
+  const LOOK = 'dream-slope-look', setLook = on => { post.blocky = on; $('look').lastElementChild.textContent = on ? 'blocks' : 'clean'; }; { let on = Q.get('look') === 'blocks'; try { on ||= localStorage.getItem(LOOK) === 'blocks'; } catch { /* clean, then */ } setLook(on); } $('look').onclick = () => { setLook(!post.blocky); try { localStorage.setItem(LOOK, post.blocky ? 'blocks' : 'clean'); } catch { /* until the page closes */ } };
   function resize() { const L_ = LEVELS[level], pr = Math.min(devicePixelRatio || 1, L_.px > 1 ? L_.px : 1) * Math.min(1, L_.px), w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr)); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h, L_.aa); for (const p of [spray, flakes]) p.mesh.material.uniforms.uPix.value = h * .62; fresh = true; settle = 20; }
   function draw() {
     const exposure = mood(); dream.tint(); U.uTime.value = clock % 3600; shadows(eye);
@@ -301,7 +302,7 @@ async function start() {
   keep(); setShadows(); resize(); addEventListener('resize', resize);
   const n = terrain.update(S.t, off, 0, 1700); for (let i = n; i > 0; i -= 3) { terrain.update(S.t, off, 3, 1700); say('waiting for snow', .8 + .2 * (1 - i / n)); await tick(); }
 
-  function step(dt) { tip_(dt); const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { if (opening === 'cloud') words.note('雲の下', 'under the clouds'); else words.note('どこか', 'somewhere else'); { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); dream.update(dt, S, off, clock - input.at < 9 && !opening); }
+  function step(dt) { tip_(dt); terrain.eyeX = S.x; terrain.eyeY = S.y; terrain.fade(dt); const sub = Math.max(1, Math.ceil(dt / (1 / 90))); for (let i = 0; i < sub; i++) { clock += dt / sub; if (!opening) ride(dt / sub); } look(dt); if (!terrain.update(S.t, off, opening ? 3 : 1, 1700) && opening) { if (opening === 'cloud') words.note('雲の下', 'under the clouds'); else words.note('どこか', 'somewhere else'); { const cloud = opening === 'cloud'; opening = false; fresh = true; sound.note(3, .06); if (!cloud && Math.random() < .5) dream.touch(S.x, S.y + 1, S.t); } } /* behind the white, while the snow there is laid */ drift(dt, eye); words.tick(); dream.update(dt, S, off, clock - input.at < 9 && !opening); }
   const bar = $('boost-bar'), lag = $('boost-lag'), box = $('boost'), pts = $('score'), chain = $('chain'); let shown = 0, trail = 0, combo = 0;
   function hud(dt = 1 / 60) {
     trail = S.boost > trail ? S.boost : damp(trail, S.boost, 2.2, dt); bar.style.transform = `scaleX(${S.boost.toFixed(3)})`; lag.style.transform = `scaleX(${trail.toFixed(3)})`; box.classList.toggle('on', S.boosting > .3); box.classList.toggle('full', S.boost > .995);

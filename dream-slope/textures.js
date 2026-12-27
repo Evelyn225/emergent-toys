@@ -4,7 +4,7 @@ import * as THREE from './three.module.min.js';
 import { rng, clamp } from './util.js';
 
 const S = 512, B = S / 4;
-export const L = { shutters: 0, timber: 1, stone: 2, grand: 3, brick: 4, baroque: 5, arcade: 6, danchi: 7, office: 8, tiled: 9, machiya: 10, shops: 11, corrugated: 12, signs: 13, whiteArch: 14, pool: 15, round: 16, doors: 17, columns: 18, roofTile: 19, slate: 20, masonry: 21, concrete: 22, planks: 23, lancet: 24, rose: 25, portal: 26, neon: 27, tubes: 28 };
+export const L = { shutters: 0, timber: 1, stone: 2, grand: 3, brick: 4, baroque: 5, arcade: 6, danchi: 7, office: 8, tiled: 9, machiya: 10, shops: 11, corrugated: 12, signs: 13, whiteArch: 14, pool: 15, round: 16, doors: 17, columns: 18, roofTile: 19, slate: 20, masonry: 21, concrete: 22, planks: 23, lancet: 24, rose: 25, portal: 26, neon: 27, tubes: 28, clock: 29, plastic: 30, reading: 31 };
 
 const SIGNS = ['夢', 'カラオケ', '喫茶', 'ホテル', '待ってますね', 'たばこ', '薬', '麻雀', 'ラーメン', '起きてください', '酒', '時計店', '銭湯', '出口→', '質', 'ここにいます'];
 
@@ -106,13 +106,22 @@ function paintLayer(k, r) {
     case 26: { blocks(51.2, 25.6, .2, 1.8, [222, 214, 198]); weather(40, .09); for (let q = 0; q < 7; q++) shape(c => ogive(c, 26 + q * 21, 18 + q * 27, 460 - q * 42, S), [`#efe8d9`, '#a89f8e'][q & 1], 235 - q * 24); // a door inside doors
       for (let q = 0; q < 6; q++) for (let i = 0; i < 9; i++) for (const s of [0, 1]) { const y = 498 - i * 27, x = s ? 512 - 36 - q * 21 : 36 + q * 21; if (y > 250 + q * 14) shape(c => { c.arc(x, y - 9, 4.2, 0, 7); c.rect(x - 4.5, y - 6, 9, 17); }, '#d3c9b6', 225 - q * 20); }
       stain(c => ogive(c, 173, 207, 166, 150), 173, 207, 166, 150, 16); both(170, 352, 172, 14, '#ece4d4', 205); for (const x of [178, 260]) { both(x, 366, 76, 146, '#5a2f1d', 60); for (let q = 0; q < 6; q++) both(x + 3 + q * 12.4, 369, 9.5, 143, '#6d3a24', 80); for (const y of [392, 452]) both(x, y, 76, 6, '#1e1c1e', 110); } both(254, 366, 6, 146, '#ece4d4', 190); break; }
+    case 29: { const o = S / 2, N = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI']; blocks(51.2, 25.6, .2, 1.8, [120, 112, 100]); // a clock. They don't agree on the time, but they are all sure
+      for (const [q, c, z] of [[250, '#3a3226', 200], [240, '#c79a45', 235], [226, '#2a241d', 150], [216, '#f6e8c4', 120]]) shape(k => k.arc(o, o, q, 0, 7), c, z, q === 216 ? 200 : 0); line(k => k.arc(o, o, 150, 0, 7), 4, '#a8813c', 130); line(k => k.arc(o, o, 206, 0, 7), 3, '#2a241d', 130);
+      for (let i = 0; i < 60; i++) { const t = i / 60 * 6.28318; line(k => { k.moveTo(o + Math.cos(t) * (i % 5 ? 200 : 194), o + Math.sin(t) * (i % 5 ? 200 : 194)); k.lineTo(o + Math.cos(t) * 206, o + Math.sin(t) * 206); }, i % 5 ? 2 : 6, '#2a241d', 140); }
+      a.fillStyle = '#231d18'; a.font = '46px serif'; a.textAlign = 'center'; a.textBaseline = 'middle'; N.forEach((s, i) => { const t = i / 12 * 6.28318; a.save(); a.translate(o + Math.sin(t) * 172, o - Math.cos(t) * 172); a.rotate(t); a.fillText(s, 0, 0); a.restore(); }); a.textBaseline = 'alphabetic';
+      for (let i = 0; i < 12; i++) { const t = i / 12 * 6.28318; line(k => k.arc(o + Math.cos(t) * 96, o + Math.sin(t) * 96, 36, 0, 7), 3, '#c79a45', 140); } for (const [t, l, w] of [[-.9, 120, 15], [.42, 186, 10]]) { const X = Math.sin(t), Y = -Math.cos(t); shape(k => { k.moveTo(o - Y * w, o + X * w); k.lineTo(o + X * l, o + Y * l); k.lineTo(o + Y * w, o - X * w); k.lineTo(o - X * 34, o - Y * 34); }, '#1d1814', 190); } shape(k => k.arc(o, o, 15, 0, 7), '#c79a45', 220); break; }
+    case 30: both(0, 0, S, S, '#f6f4f0', 128); cells((x, y, i, j) => { both(x, y, B, 4, '#cfccc6', 60); both(x, y, 4, B, '#cfccc6', 60); both(x + 4, y + 4, B - 6, 5, '#ffffff', 165); if ((i + j) & 1) { both(x + 34, y + 30, 60, 66, '#ffffff', 175); both(x + 42, y + 38, 44, 50, '#24364a', 60, 255); } }); break; // toy bricks, with a window in every other one
+    case 31: blocks(42.67, 21.33, .14, 1.4, [206, 196, 178]); weather(40, .08); for (let i = 0; i < 2; i++) { const x = i * 256; // a reading room seen through its windows: books to the ceiling
+      for (const [q, c, z] of [[0, '#efe6d2', 225], [10, '#bfb39b', 160]]) shape(k => arch(k, x + 22 + q, 18 + q, 212 - q * 2, 470 - q), c, z); const f = k => arch(k, x + 44, 40, 168, 440); shape(f, '#2a1a10', 40, 220); a.save(); a.beginPath(); f(a); a.clip(); for (let y = 40; y < 480; y += 44) { for (let X = x + 44; X < x + 212;) { const w = 5 + r() * 9, H = 24 + r() * 13; if (r() < .94) { a.fillStyle = r.pick(['#8c2f26', '#2f4f74', '#3b6b47', '#b98a3a', '#5e3560', '#d8c79c', '#3a3230', '#a5552b']); a.fillRect(X, y + 40 - H, w - 1, H); a.fillStyle = 'rgba(255,225,150,.55)'; a.fillRect(X, y + 46 - H, w - 1, 2); } X += w; } a.fillStyle = '#6b4526'; a.fillRect(x + 44, y + 40, 168, 5); } a.restore();
+      const F = '#e9dfc9'; for (const q of [1, 2, 3]) both(x + 44 + q * 42 - 3, 60, 6, 420, F, 175); for (const y of [148, 258, 368]) both(x + 44, y, 168, 6, F, 175); both(x + 12, 482, 232, 14, '#f4ecda', 235); a.fillStyle = 'rgba(0,0,0,.35)'; a.fillRect(x + 12, 496, 232, 7); } course(0, 10, '#f0e8d6'); break;
     case 23: for (let i = 0; i < 24; i++) { const x = i * S / 24, v = .6 + r() * .4; both(x, 0, S / 24 - 1.5, S, `rgb(${190 * v | 0},${146 * v | 0},${104 * v | 0})`, 128 + r() * 30); a.strokeStyle = 'rgba(60,35,20,.25)'; for (let q = 0; q < 4; q++) { a.beginPath(); a.moveTo(x + r() * 20, 0); a.lineTo(x + r() * 20, S); a.stroke(); } both(x + S / 24 - 1.5, 0, 1.5, S, '#2b1c12', 40); } weather(40, .1); break;
   }
   return [a, h, g].map(c => c.getImageData(0, 0, S, S).data);
 }
 
 export async function buildFacades(progress) {
-  const n = 29, col = new Uint8Array(S * S * 4 * n), rel = new Uint8Array(S * S * 4 * n);
+  const n = 32, col = new Uint8Array(S * S * 4 * n), rel = new Uint8Array(S * S * 4 * n);
   for (let k = 0; k < n; k++) {
     const [a, h, g] = paintLayer(k, rng(k * 7 + 3)), o = k * S * S * 4, H = (x, y) => h[((y & S - 1) * S + (x & S - 1)) * 4];
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {

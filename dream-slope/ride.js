@@ -5,11 +5,12 @@ import { height, centre, heading, halfWidth, kicker, base, rail, railTop, powder
 import { clamp, damp, smooth } from './util.js';
 
 const PI = Math.PI, near = (a, q) => a - Math.round(a / q) * q; // how far a is from a whole number of q
+const STEEP = 1.5; // a hill is for riding up, however slowly; only something steeper than this is a wall
 export const TOP = 50, GRAVITY = 9.8;
 
 // what things are made of, for running into: half sizes across and through, rounding, height, all times the thing's own size.
 // soft ones get out of the way
-const SHAPE = { pine: [0, 0, .42, 8], rock: [0, 0, .92, .7], crag: [4.3, 1.9, .5, 13], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], lamp: [0, 0, .12, 5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
+const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .92, .7], crag: [4.3, 1.9, .5, 13], cubes: [2.2, 2.2, .3, 5], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], lamp: [0, 0, .12, 5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
 const BODY = .32, STREET = [40, 54, 48], COLUMN = [47, 40, 47]; // you, and half a length of street, lying down and standing up
 export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
   const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
@@ -53,13 +54,13 @@ export class Ride {
   // n points out of the thing. A glance slides you along it, square on stops you and throws you off to the side
   strike(nx, nt, depth, kind = 'wall') {
     const S = this, soft = /^(who|chair)/.test(kind), ux = Math.sin(S.dir), ut = Math.cos(S.dir), k = -(ux * nx + ut * nt); S.x += nx * depth; S.t += nt * depth; if (k <= .03) return; S.knocks = Math.max(S.knocks, kind === 'wall' ? 1 : 2); // a cliff you are leaning on, or something that has you
-    const hard = !soft && k > .6, was = S.dir; let tx = ux + nx * k, tt = ut + nt * k; if (Math.hypot(tx, tt) < .35) { const way = Math.sign(nx * .6 + ux * .5) || 1; tx = way * Math.abs(nt) + nx * .3; tt = Math.abs(nx) + .3; }
-    S.dir = S.th = clamp(Math.atan2(tx + nx * .15, Math.max(tt, .05)), -1.4, 1.4); if (kind === 'stake') S.dir = S.th = was + (S.dir - was) * .2; /* a thin post knocks you, it doesn't steer you */ S.v = soft ? S.v * .9 : Math.max(hard ? 4 : 6, S.v * (hard ? 1 - .75 * k : 1 - .4 * k));
+    const slick = kind === 'wall' || kind === 'crag' && k < .85, hard = !soft && !slick && k > .6, was = S.dir; let tx = ux + nx * k, tt = ut + nt * k; if (Math.hypot(tx, tt) < .35) { const way = Math.sign(nx * .6 + ux * .5) || 1; tx = way * Math.abs(nt) + nx * .3; tt = Math.abs(nx) + .3; }
+    S.dir = S.th = clamp(Math.atan2(tx + nx * .15, Math.max(tt, .05)), -1.4, 1.4); if (kind === 'stake') S.dir = S.th = was + (S.dir - was) * .2; /* a thin post knocks you, it doesn't steer you */ S.v = soft ? S.v * .9 : slick ? Math.max(Math.min(S.v, 7), S.v * (1 - .22 * k)) : Math.max(hard ? 4 : 6, S.v * (hard ? 1 - .75 * k : 1 - .4 * k));
     S.jolt = clamp(S.jolt + S.dir - was, -1.4, 1.4); /* how far you were thrown round: your eyes and the board come round after it, in their own time */ if (!/^(wall|house)$/.test(kind)) { if (S.backT <= 0) S.backTo = was; S.backT = 1.6; }
-    if (S.safe >= 0) return; S.safe = .35; S.shake = Math.max(S.shake, hard ? .3 + .25 * k : k * .4); if (hard) { S.hit = Math.max(S.hit, .5); S.combo = S.pending = 0; S.spinV = S.flipV = 0; if (S.air) S.vy = Math.min(S.vy, 1); } S.on(hard ? 'bump' : 'scrape', { k, kind, soft });
+    if (S.safe >= 0) return; S.safe = .35; if (slick && k < .35) return; S.shake = Math.max(S.shake, hard ? .3 + .25 * k : k * (slick ? .15 : .4)); if (hard) { S.hit = Math.max(S.hit, .5); S.combo = S.pending = 0; S.spinV = S.flipV = 0; if (S.air) S.vy = Math.min(S.vy, 1); } S.on(hard ? 'bump' : 'scrape', { k, kind, soft });
   }
   // The streets themselves, however they lie: each length is one box. What matters is which face you came in by. A wall is a
-  // wall; a roof you fell on to takes you into the cloud, since nobody can ride there; and if you were in it already you are let out
+  // wall; a roof you fell on to, or that the snow runs out on to, takes you into the cloud, since nobody can ride there; and if you were in it already you are let out
   streets(list, ox, ot, oy) {
     const S = this; let within = false;
     for (const b of list) {
@@ -68,7 +69,7 @@ export class Ride {
       if (out) continue; if (c < 0) { within = true; continue; }
       const nx = e[c] / b.s * side, ny = e[c + 1] / b.s * side, nt = -e[c + 2] / b.s * side, flat = Math.hypot(nx, nt);
       if (flat > .6) { this.strike(nx / flat, nt / flat, deep / flat + .01, 'house'); if (!S.air) S.y = height(S.x, S.t); }
-      else if (ny > 0 && S.air) { S.dream = .001; S.on('fall'); return; } else if (S.air) { S.y = oy; S.vy = Math.min(S.vy, 0); } else within = true;
+      else if (ny > .3) { S.dream = .001; S.on('fall'); return; } else if (S.air) { S.y = oy; S.vy = Math.min(S.vy, 0); } else within = true;
     }
     S.within = within ? S.within + 1 : 0;
   }
@@ -95,7 +96,7 @@ export class Ride {
     S.dir = damp(S.dir, S.th, auto ? 30 : 9 - 4.2 * deep - (input.d ? 4 : 0), dt); const slip = S.th - S.dir, sx = Math.sin(S.dir), ct = Math.cos(S.dir);
     const g = (height(S.x + sx * 1.5, S.t + ct * 1.5) - height(S.x - sx * 1.5, S.t - ct * 1.5)) / 3, drag = auto ? .0031 : input.u ? .0016 : .0021;
     S.v += (-(auto ? 9.8 : 12) * g / Math.hypot(1, g) - .3 - drag * S.v * S.v - Math.abs(S.lean) * (auto ? 1.1 : .5) - slip * slip * (7 - 4 * deep) + (auto || input.d ? 0 : 5.5 * (1 - smooth(12, 27, S.v))) - S.sink * S.soft * (1.1 - .75 * float) * S.v - S.skid * 11 + S.boosting * Math.max(0, TOP - S.v) * 1.1) * dt; { const was = S.v0 ?? S.v; S.v = Math.max(S.v, input.d && !auto ? .02 : Math.min(6, was + 9 * dt)); S.v0 = S.v; } // brake to a stop, and pull away again gently
-    if (g > .85 && a > 9 && !auto) { this.face_(sx, ct, dt); S.y = height(S.x, S.t); return; }
+    if (g > STEEP && a > 9 && !auto) { this.face_(sx, ct, dt); S.y = height(S.x, S.t); return; }
     S.x += sx * S.v * dt; S.t += ct * S.v * dt; const h = height(S.x, S.t), rate = (h - S.y) / dt; S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
     const ramp = kicker(S.t); if (ramp > .3 && a < 6) S.lip = .16; else S.lip -= dt;
     if (S.early < .16) { S.vy = Math.max(S.vy, rate); this.leave(3 + S.popLoad * 4 + (S.lip > 0 ? 1.6 : 0)); }
@@ -124,7 +125,7 @@ const turn = Math.abs(s) > .1, over = S.armed && Math.abs(f) > .3, soon = left <
     const q = (S.t + 170) % CELL, over = S.y - Math.max(base(S.t) + 17, h0 + 5); if (q < 240 && over > 0) S.vy -= Math.min(30, over * 5) * dt; // keep your head under the roofs
     S.vy -= GRAVITY * (S.vy > 0 || S.held ? .84 : .95) * dt; S.x += sx * S.v * dt; S.t += ct * S.v * dt; S.y += S.vy * dt; const h = height(S.x, S.t);
     if (!auto && this.rail(false)) return;
-    if (S.y <= h) { if (!auto && slope > .95 * S.v && Math.abs(S.x - centre(S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }
+    if (S.y <= h) { if (!auto && slope > (STEEP + .1) * S.v && Math.abs(S.x - centre(S.t)) > 9) this.face_(sx, ct, dt); else this.land(h, slope, auto); }
   }
   land(h, slope, auto) {
     const S = this, hit = Math.max(0, slope - S.vy), air = S.air, half = Math.round(Math.abs(S.spin) / PI), over = Math.round(Math.abs(S.flip) / (2 * PI)), all = S.spin + S.spun, off = near(all, PI), was = S.face, bad = Math.abs(near(S.flip, 2 * PI)) > 1.1 || Math.abs(off) > 1.15;

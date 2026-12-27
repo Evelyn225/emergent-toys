@@ -3,7 +3,7 @@
 import * as THREE from './three.module.min.js';
 import { Builder, rng, clamp } from './util.js';
 import { L } from './textures.js';
-import { cathedral, FOOT } from './gothic.js';
+import { cathedral, clockHall, clockTower, library, oldHouse, pinnacle, FOOT } from './gothic.js';
 
 const H = 40; // half a beam
 const hex = s => [parseInt(s.slice(0, 2), 16) / 255, parseInt(s.slice(2, 4), 16) / 255, parseInt(s.slice(4, 6), 16) / 255];
@@ -29,7 +29,26 @@ function roof(b, x0, x1, z0, z1, y, rh, layer, tint, kind, wall, wt, lod) {
   }
 }
 
+// what people hang on the front of a house, and up the sides: downpipes, flues, boxes, ledges, awnings, little balconies, brackets
+const HANG = [[.62, .60, .56], [.40, .42, .43], [.80, .77, .70], [.34, .28, .24], [.46, .52, .52]];
+function trinkets(b, r, w, x0, x1, z0, z1, h, lod) {
+  const W = x1 - x0, D = z1 - z0, bit = (X0, X1, Y0, Y1, Z0, Z1, c, f = 'lrtfb') => b.box(X0, X1, Y0, Y1, Z0, Z1, L.concrete, c, { raw: 1, topSnow: .9, faces: f });
+  if (W < 3 || h < 6) return; const col = () => r.pick(HANG).map(v => v * r.range(.75, 1.15));
+  { const x = r() < .5 ? x0 + .25 : x1 - .55, c = col(); bit(x, x + .3, .4, h - .3, z1, z1 + .34, c, 'lrf'); if (lod < 1) for (let y = 3; y < h - 1; y += 6.4) bit(x - .1, x + .4, y, y + .22, z1, z1 + .42, c); }
+  for (let i = 0, n = lod ? 3 : 2 + Math.floor(W * h / 42); i < n; i++) { const c = col(), y = r.range(4.4, h - 2.2), x = r.range(x0 + .3, x1 - 1.6), q = r();
+    if (q < .40) { bit(x, x + 1.15, y, y + .8, z1, z1 + .62, c); if (lod < 1) { bit(x + .14, x + .74, y + .12, y + .68, z1 + .62, z1 + .68, c.map(v => v * .4), 'f'); bit(x + .1, x + .22, y - .5, y, z1, z1 + .4, HANG[1]); } }
+    else if (q < .60) { const d = r.range(.7, 1.3), X = Math.min(x + r.range(1.8, 3), x1 - .1); bit(x, X, y, y + .18, z1, z1 + d, c); if (lod < 1) { bit(x, X, y + .9, y + 1, z1 + d - .1, z1 + d, HANG[1]); for (let u = x; u < X; u += .7) bit(u, u + .09, y + .18, y + .9, z1 + d - .1, z1 + d - .02, HANG[1], 'lf'); } }
+    else if (q < .78) { const X = Math.min(x + r.range(1.4, 3.4), x1); b.quad([x, y, z1 + 1.1], [X, y, z1 + 1.1], [X, y + .7, z1], [x, y + .7, z1], L.concrete, w === 1 ? [.34, .48, .46] : [.56, .24, .20], { snow: .6 }); bit(x, X, y - .06, y, z1, z1 + 1.1, HANG[3], 'fb'); }
+    else if (q < .92) { bit(x, x + .42, y, Math.min(y + r.range(2, 6), h + 1.6), z1, z1 + .46, c); bit(x - .1, x + .52, y - .2, y + .2, z1, z1 + .6, c); }
+    else { bit(x, x + .1, y, y + .1, z1, z1 + 1.7, HANG[1]); bit(x - .28, x + .38, y - .9, y - .02, z1 + 1.2, z1 + 1.66, c); } }
+  if (lod < 1) for (const [X, f] of [[x0, -1], [x1, 1]]) for (let i = 0; i < 1; i++) { const z = r.range(z0 + .4, Math.max(z0 + .5, z1 - 1.4)), y = r.range(4.5, h - 2), c = col(); f < 0 ? bit(X - .5, X, y, y + .8, z, z + 1, c) : bit(X, X + .5, y, y + .8, z, z + 1, c); }
+  if (lod < 1) { const y = r.range(4.4, h - 1.5); bit(x0, x1, y, y + .16, z1, z1 + .22, col()); }
+}
+
+const LANDMARK = [cathedral, clockHall, library];
 function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
+  if (lod < 2) trinkets(b, rng(seed + 11), w, x0, x1, z0, z1, h, lod);
+  if (x1 - x0 > 5.5 && z1 - z0 > 4.5 && rng(seed + 5)() < (w === 1 ? .30 : .44)) return oldHouse(b, seed, T, w, x0, x1, z0, z1, h, lod);
   const r = rng(seed), rd = rng(seed + 1), rs = rng(seed + 2);
   const W = x1 - x0, D = z1 - z0, wall = r.pick(T.walls), tint = r.pick(T.tint), rl = r.pick(T.roof), rt = r.pick(T.roofTint), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   b.seed = r.int(0, 255);
@@ -77,6 +96,7 @@ function neon(b, r, w, x0, x1, z1, h, lod, hue) {
 function tower(b, seed, T, w, x, z, s, h, lod) {
   const r = rng(seed);
   const n = lod > 1 ? 6 : lod ? 8 : 14, tint = r.pick(T.tint), rt = r.pick(T.roofTint); b.seed = r.int(0, 255);
+  if (rng(seed + 3)() < (w === 1 ? .55 : .45)) { clockTower(b, x, z, Math.min(s * .42, 3.4), h * .92, w, lod, w ? undefined : [.95, .87, .74].map((v, i) => v * (.6 + .4 * tint[i]))); return; }
   if (w === 1) { // a steel mast with red and white bands, or a chimney
     b.lathe(x, z, [[s * .42, 0], [s * .3, h]], n, L.concrete, [.9, .88, .86], { snow: 0 }); for (let i = 1; i < 4; i++) b.lathe(x, z, [[s * .36, h * (.5 + i * .13)], [s * .35, h * (.55 + i * .13)]], n, L.concrete, [.85, .2, .16], { snow: 0 }); b.lathe(x, z, [[.5, h], [.1, h + 9]], 5, L.concrete, [.8, .2, .2], { glow: .4, snow: 0 }); return; }
   if (w === 2) { const p = []; for (let i = 0; i <= 3; i++) { const q = s * .5 * Math.pow(.72, i), y = h * (1 - Math.pow(.6, i)) / .784 * .9; p.push([q, y]); if (i < 3) p.push([q, h * (1 - Math.pow(.6, i + 1)) / .784 * .9]); } b.lathe(x, z, p, n, L.whiteArch, tint); const q = p[p.length - 1]; b.lathe(x, z, [[q[0], q[1]], [q[0] * .9, q[1] + 2.5], [q[0] * .5, q[1] + 4.4], [0, q[1] + 5]], n, L.concrete, rt); return; }
@@ -95,12 +115,12 @@ const PIC = 64; // layers from here up are photographs
 const flat = (b, x0, x1, y0, y1, z, shot, snow = 0) => { b.seed = 0; b.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], PIC + shot, [1, 1, 1], { u0: (x0 + H) / 80, u: (x1 - x0) / 80, v0: (y0 + H) / 80, v: (y1 - y0) / 80, snow }); };
 
 // one 80x80 face with streets and roofs, y up
-function rooftops(b, r, T, w, lod, plain, shot, minster) {
+function rooftops(b, r, T, w, lod, plain, shot, minster, which = 0) {
   if (lod > 2) { b.push(rot(-Math.PI / 2, 0, 0)); flat(b, -H, H, -H, H, lod > 3 ? 7 : 0, shot); b.pop(); }
   else b.quad([-H, 0, H], [H, 0, H], [H, 0, -H], [-H, 0, -H], T.street, [.75, .74, .74], { snow: .8 });
   b.ao = (x, y) => .34 + .66 * clamp(y / 15);
   let z = -H + 1.5, row = 0; const spots = [], [fx, fz] = minster ? (minster & 1 ? FOOT : [FOOT[1], FOOT[0]]) : [0, 0];
-  if (minster) { const ao = b.ao; b.ao = (x, y) => .5 + .5 * clamp(y / 22); b.push(rot(0, minster & 1 ? 0 : Q, 0)); cathedral(b, minster * 7 + w, w, lod); b.pop(); b.ao = ao; }
+  if (minster) { const ao = b.ao; b.ao = (x, y) => .5 + .5 * clamp(y / 22); b.push(rot(0, minster & 1 ? 0 : Q, 0)); LANDMARK[which](b, minster * 7 + w, w, lod); b.pop(); b.ao = ao; }
   while (z < H - 8) {
     const D = Math.min(r.range(9, 13), H - 1 - z); let x = -H + r.range(.4, 2);
     while (x < H - 5) {
@@ -146,6 +166,28 @@ function stacked(b, r, T, w, lod, shot) {
   b.ao = null;
 }
 
+// What gathers on the outside of anything that has been added to for four hundred years: piers, pipes, ducts, machinery, oriels, gantries.
+// x along the wall, y up it, z out of it. Everything goes back to the wall, so nothing hangs in the air
+const STEEL = [[.44, .46, .47], [.36, .30, .27], [.52, .50, .45], [.30, .36, .38], [.50, .34, .26]], PALE = [[.93, .88, .80], [.80, .78, .74], [.70, .68, .66]], CREAM = [[1, .96, .93], [.95, .86, .84], [.84, .92, .94]];
+function greeble(b, r, w, lod) {
+  const C = w === 0 ? PALE : w === 1 ? STEEL : CREAM, layer = w === 0 ? L.masonry : w === 1 ? L.corrugated : L.concrete, col = () => r.pick(C), bit = (x, y, z, W, Y, Z, c, o) => b.box(x, x + W, y, y + Y, z, z + Z, L.concrete, c, { raw: 1, topSnow: .9, faces: 'lrtfb', ...o });
+  // piers, all the way up, with a step in them and something pointed on top
+  for (let i = 0; i < 4; i++) { const x = r.range(-H + 3, H - 3), y0 = r.range(-H, 16), y1 = Math.min(H - 5, y0 + r.range(13, 46)), c = col(), W = r.range(1.1, 2.2), Z = r.range(12.5, 15); b.box(x - W / 2, x + W / 2, y0, y1, 0, Z, layer, c, { raw: 1, faces: 'lrfb' }); b.box(x - W * .8, x + W * .8, y0, y0 + (y1 - y0) * .45, 0, Z + 1.1, layer, c, { raw: 1, faces: 'lrftb', topSnow: 1 });
+    if (lod < 3) for (const q of [.45, .62, .8, 1]) bit(x - W * .75, y0 + (y1 - y0) * q - .4, 0, W * 1.5, .8, Z + .7, c); b.box(x - W * .62, x + W * .62, y1, y1 + .3, Z - W * 1.5, Z + .4, L.concrete, c, { raw: 1 }); if (w === 1) { if (lod < 2) { bit(x - .12, y1, Z - 1, .24, r.range(7, 13), .24, STEEL[3]); bit(x - 1.4, y1 + 5, Z - 1, 2.8, .18, .18, STEEL[3]); } } else pinnacle(b, x, Z - W * .55, W * .5, y1, y1 + r.range(8, 14), w, Math.max(1, lod)); }
+  // pipes in bundles, up and along, with collars and brackets
+  if (lod < 3) for (let i = 0, n = lod > 1 ? 1 : 3; i < n; i++) { const x = r.range(-H + 3, H - 8), y0 = r.range(-H, 0), y1 = y0 + r.range(22, 40), n = r.int(2, 4), z = r.range(10.8, 12.4); for (let q = 0; q < n; q++) { const R = r.range(.28, .62), X = x + q * 1.4, c = col(), Y1 = y1 - q * 2.2; b.box(X - R, X + R, y0, Y1, z - R, z + R, L.concrete, c, { raw: 1, faces: 'lrf' }); b.box(X - R, X + R, Y1 - R * 2, Y1, 0, z + R, L.concrete, c, { raw: 1, topSnow: 1 }); if (lod < 2) for (let y = y0 + 3; y < Y1; y += lod ? 9 : 4.5) bit(X - R * 1.4, y, z - R * 1.4, R * 2.8, .35, R * 2.8, c); } if (lod < 1) for (let y = y0 + 5; y < y1 - 8; y += 9) bit(x - .8, y, 0, n * 1.4 + .6, .25, z, C[0]); }
+  if (lod < 3) for (let i = 0, n = lod > 1 ? 1 : 2; i < n; i++) { const y = r.range(-H + 4, H - 8), x0 = r.range(-H, 0), x1 = Math.min(H, x0 + r.range(24, 50)), z = r.range(11.5, 13.5), c = col(), R = r.range(.7, 1.3); b.box(x0, x1, y, y + R * 2, z - R, z + R, layer, c, { raw: 1, topSnow: 1, faces: 'lrtfbk' }); if (lod < 2) for (let x = x0 + 2; x < x1; x += lod ? 8 : 4) { bit(x, y - .2, z - R - .2, .4, R * 2 + .4, R * 2 + .4, c); if (lod < 1) bit(x + .1, y - .5, 0, .22, .3, z, STEEL[3]); } }
+  // panels of machinery (or, in the old town, of carved stone): a slab, covered in smaller and smaller boxes
+  for (let i = 0, n = lod > 2 ? 2 : lod > 1 ? 3 : 4; i < n; i++) { const W = r.range(7, 13), Y = r.range(6, 13), x = r.range(-H, H - W), y = r.range(-H, H - Y), z = r.range(10.5, 13.5), c = col(); b.box(x, x + W, y, y + Y, 0, z, layer, c, { raw: 1, topSnow: 1, faces: 'lrtfb' }); if (lod > 2) continue;
+    const k = rng(r.int(1, 1e9)), cut = (a, d, e, f, n) => { if (n && (e - a > 1.5 || f - d > 1.5) && (n > 2 || k() < .8)) { const at = k.range(.32, .68); if (e - a > f - d) { const m = a + (e - a) * at; cut(a, d, m, f, n - 1); cut(m, d, e, f, n - 1); } else { const m = d + (f - d) * at; cut(a, d, e, m, n - 1); cut(a, m, e, f, n - 1); } return; } const t = k(), D = t < .18 ? 0 : k.range(.15, 1.5); if (!D) return; bit(a + .10, d + .10, z, e - a - .2, f - d - .2, D, c.map(v => v * k.range(.62, 1.12))); };
+    cut(x + .3, y + .3, x + W - .3, y + Y - .3, [5, 4, 3][lod]); if (lod < 1) for (let q = 0; q < 3; q++) { const X = x + k.range(1, W - 1); bit(X, y - k.range(3, 8), z - .5, .16, 8, .16, STEEL[3]); } }
+  // small things on the wall between: vents, meters, lamps, little roofs, a dish
+  if (lod < 2) for (let i = 0, n = lod ? 16 : 34; i < n; i++) { const x = r.range(-H, H - 2), y = r.range(-H, H - 2), z = r.range(9.2, 11), W = r.range(.5, 1.7), Y = r.range(.4, 1.5), c = col(); bit(x, y, z - 1.4, W, Y, 1.9, c); if (lod < 1) { bit(x + W * .15, y + Y * .2, z + .5, W * .7, Y * .6, .12, c.map(v => v * .55)); if (i % 4 === 0) bit(x + W / 2, y + Y, z, .09, r.range(1.5, 4), .09, STEEL[3]); } }
+  // and one thing that sticks right out, so that it shows against the sky
+  if (lod < 4 && r() < .75) { const x = r.range(-H + 6, H - 14), y = r.range(-H + 6, H - 12), Z = r.range(19, 29), c = col(); if (w === 1) { for (const X of [0, 5.4]) for (const Y of [0, 3.6]) b.box(x + X, x + X + .5, y + Y, y + Y + .5, 6, Z, L.concrete, STEEL[1], { raw: 1, topSnow: 1, faces: 'lrtfb' }); if (lod < 3) for (let z = 10; z < Z; z += lod > 1 ? 7 : 2.6) { for (const Y of [0, 3.6]) bit(x, y + Y + .05, z, 5.8, .4, .3, STEEL[1]); for (const X of [0, 5.4]) bit(x + X + .1, y, z, .3, 4, .3, STEEL[1]); } bit(x + .6, y - 2.6, Z - 4.5, 4.6, 2.8, 4, c); if (lod < 2) bit(x + 2.7, y - 11, Z - 2.6, .2, 9, .2, STEEL[3]); }
+    else { const W = 7.4; for (let q = 0; q < (lod > 2 ? 1 : 4); q++) b.box(x + q * .8, x + W - q * .8, y - (q + 1) * 1.8, y - q * 1.8, 0, Z - 6 - q * 2.6, layer, c, { raw: 1, faces: 'lrfb' }); b.box(x, x + W, y, y + 8, 0, Z - 6, w ? L.whiteArch : L.arcade, c, { faces: 'lrf' }); roof(b, x, x + W, 4, Z - 6, y + 8, 7, L.slate, w ? [.72, .86, .88] : [.34, .42, .44], 'gable', layer, c, lod); if (lod < 3) for (const X of [x, x + W]) pinnacle(b, X, Z - 6, .55, y + 6, y + 15, w, Math.max(1, lod)); } }
+}
+
 const rot = (x, y, z) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(x, y, z)), move = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
 const Q = Math.PI / 2;
 // kind 'h' lies along x, kind 'v' stands along y. The four faces, each with its own z pointing out:
@@ -158,10 +200,10 @@ export function segment(w, kind, variant, lod) {
     return b.geometry();
   }
   if (kind === 'h') {
-    on(move(0, H, 0), () => rooftops(b, r(1), T, w, lod, variant === 0, id(0), variant === 2 ? 1 + w : 0));
-    on(rot(Math.PI, 0, 0).multiply(move(0, H, 0)), () => rooftops(b, r(2), T, w, lod, variant === 0, id(1), variant === 3 ? 2 + w : 0));
-    on(move(0, 0, H), () => stacked(b, r(3), T, w, lod, id(2))); on(rot(Math.PI, 0, 0).multiply(move(0, 0, H)), () => stacked(b, r(4), T, w, lod, id(3)));
-  } else for (let i = 0; i < 4; i++) on(FACES.v[i].clone().multiply(move(0, 0, H)), () => stacked(b, r(5 + i), T, w, lod, id(i)));
+    on(move(0, H, 0), () => rooftops(b, r(1), T, w, lod, variant === 0, id(0), variant ? 1 + w : 0, [0, 1, 0, 2][variant])); // a clock hall, a cathedral, a library
+    on(rot(Math.PI, 0, 0).multiply(move(0, H, 0)), () => rooftops(b, r(2), T, w, lod, variant === 0, id(1), variant ? 2 + w : 0, [0, 2, 1, 0][variant]));
+    on(move(0, 0, H), () => { stacked(b, r(3), T, w, lod, id(2)); if (lod < 4) greeble(b, r(13), w, lod); }); on(rot(Math.PI, 0, 0).multiply(move(0, 0, H)), () => { stacked(b, r(4), T, w, lod, id(3)); if (lod < 4) greeble(b, r(14), w, lod); });
+  } else for (let i = 0; i < 4; i++) on(FACES.v[i].clone().multiply(move(0, 0, H)), () => { stacked(b, r(5 + i), T, w, lod, id(i)); if (lod < 4) greeble(b, r(15 + i), w, lod); });
   return b.geometry();
 }
 

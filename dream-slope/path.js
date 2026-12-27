@@ -16,7 +16,7 @@ export const zoneOf = n => (((n + seed) % 6) + 6) % 6; // which place the nth st
 // h, from 0 to 1, is one piece's place in the queue to change
 export const becoming = t => { const p = t / ZONE; return smooth(.64, 1, p - Math.floor(p)); };
 export const placeAt = (t, h) => zoneOf(Math.floor(t / ZONE) + (h < becoming(t) ? 1 : 0));
-export const LINE = 180; // how far the run keeps from the line of columns on its left
+export const LINE = 290; // how far the run keeps from the line of columns on its left
 export const centre = t => LINE + 48 * Math.sin(t * .0045 + 1) + 20 * Math.sin(t * .0127 + .4) + 5 * Math.sin(t * .031);
 export const heading = t => Math.atan((centre(t + 1) - centre(t - 1)) / 2);
 export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043);
