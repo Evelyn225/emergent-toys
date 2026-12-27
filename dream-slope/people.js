@@ -69,7 +69,7 @@ export function bootParts(p) { // boot, sole, cuff, ankle strap, toe strap, buck
 // What you can see of yourself: root is held in front of the camera, for the hand; deck is the board and your front leg, and
 // lives in the world under your feet (-z is ahead, 0 is where you stand)
 export function viewmodel() {
-  const root = new THREE.Group(), body = solidMaterial({ keep: true, board: true }), AT = .62, FEET = [-.62, -.08];
+  const root = new THREE.Group(), body = solidMaterial({ keep: true, board: true }), AT = .62, FEET = [-.49, -.02];
   const deck = new THREE.Group(), n = 60, m = 14, P = [], UV = [], I = [], len = 1.92, at = s => { // s 0 at the back, 1 at the nose
     const z = -s * len, a = Math.max(Math.max(0, s - .82) / .18, Math.max(0, .15 - s) / .15), w = (.128 + .022 * Math.pow(Math.abs(s - .42) / .4, 2)) * Math.sqrt(Math.max(0, 1 - Math.pow(a, 2.5))); return [w, a * a * .115, z]; };
   for (let i = 0; i <= n; i++) { const s = .5 - .5 * Math.cos(i / n * Math.PI), [w, y, z] = at(s); for (let j = 0; j <= m; j++) { const q = j / m * 2 - 1; P.push(q * w, y + .004 * (1 - q ** 4) - .0015, z); UV.push(.5 + q * w / .31, s * .999); } }
