@@ -138,6 +138,16 @@ test('no finger goes through anything in any animation', async () => {
   } finally { global.document = had; }
 });
 
+test('a rider stays in one piece whatever they do', async () => {
+  const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.you), at = (b, y) => new THREE.Vector3(0, y, 0).applyMatrix4(r.bones[b]), S = r.mesh.geometry.attributes.skin;
+  for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 14 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
+  const poses = [{ crouch: 0 }, { crouch: 1 }, { crouch: .4, lean: 1 }, { crouch: .4, lean: -1 }, { crouch: .4, skid: 1, way: 1.32 }, { crouch: 1, air: 1, grab: 1 }, { crouch: .3, air: 1, turn: 9, way: 3 }, { crouch: .9, hit: 1, way: -2 }];
+  for (const o of poses) for (let n = 0; n < 90; n++) { r.pose(1 / 60, { lean: 0, speed: 20, ...o }); const name = JSON.stringify(o);
+    for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite), name);
+    for (const i of [0, 1]) { const upper = at(9 + i * 2, -.435), lower = at(10 + i * 2, -.435), foot = at(10 + i * 2, -.855); assert.ok(upper.distanceTo(lower) < .002, `${name} knee comes apart`); assert.ok(foot.distanceTo(new THREE.Vector3(-.030, .150, i ? .275 : -.275)) < .02, `${name} foot leaves the board`); assert.ok(at(3 + i * 2, -.285).distanceTo(at(4 + i * 2, -.285)) < .002, `${name} elbow`); }
+    assert.ok(at(0, 0).y > .42, `${name} sits in the snow`); assert.ok(at(2, .2).y > at(0, 0).y + .25, `${name} head up`); }
+});
+
 test('its files are deployed', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.ok(vercel.builds.some(b => b.src === 'dream-slope/**'));

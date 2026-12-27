@@ -6,7 +6,8 @@ import { U, cityMaterial, solidMaterial, trackMaterial, sprayMaterial, wakeMater
 import { MOODS, bakeSkies, backdrop } from './sky.js';
 import { Lattice, zoneOfCell } from './lattice.js';
 import { Terrain } from './terrain.js';
-import { riderGeometry, RIDER, viewmodel } from './people.js';
+import { viewmodel } from './people.js';
+import { Rider, OUTFITS } from './rider.js';
 import { bakeTowns } from './bake.js';
 import { Held, ITEMS, FINISHES, labelOf } from './items.js';
 import { Ride } from './ride.js';
@@ -38,8 +39,8 @@ async function start() {
   say('waiting for snow', .92); await tick();
 
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(80, 1, .3, 17000), bd = backdrop(); cam.matrixAutoUpdate = true; scene.add(bd.group, lattice.scene.group, lattice.shadow.group); lattice.shadow.group.visible = false;
-  const terrain = new Terrain(scene), riderMat = solidMaterial({ pose: true, keep: true }), rider = new THREE.Mesh(riderGeometry(RIDER), riderMat); scene.add(rider);
-  const ghostMat = solidMaterial({ pose: true, keep: true }), ghost = new THREE.Mesh(rider.geometry, ghostMat); ghost.visible = false; scene.add(ghost); // you, for your shadow
+  const terrain = new Terrain(scene), other = new Rider(OUTFITS.ahead), rider = other.mesh; scene.add(rider);
+  let lastSpin = 0; const self = new Rider(OUTFITS.you), ghost = self.mesh; ghost.visible = false; scene.add(ghost); // you, for your shadow
   const vm = viewmodel(); vm.root.traverse(o => { o.frustumCulled = false; }); vm.deck.traverse(o => { o.frustumCulled = false; }); vm.legs.traverse(o => { o.frustumCulled = false; }); scene.add(vm.root, vm.deck, vm.legs); const held = new Held(vm.root, (k, v) => sound.touch(k, v));
   const post = new Post(renderer), sound = new Sound(), off = new THREE.Vector3();
 
@@ -63,9 +64,9 @@ async function start() {
       (s.next ??= new THREE.Matrix4()).copy(bias).multiply(s.c.projectionMatrix).multiply(s.c.matrixWorldInverse.copy(s.c.matrixWorld).invert()); if (!i) s.m.copy(s.next);
       if (i) lattice.fill(lattice.shadow, f, off, null, i === 1 ? 700 : 1500, i === 1 ? [-1, 200, 700] : [-1, -1, -1]);
     }
-    const hide = [bd.group, lattice.scene.group, vm.root, vm.deck, vm.legs, tracks.mesh, spray.mesh, flakes.mesh, wake_], ground = !!(part & 2), wasRider = rider.visible; for (const o of hide) o.visible = false; if (!i && !chase) { vm.deck.visible = true; vm.under.visible = false; } lattice.shadow.group.visible = i > 0 && !!(part & 1); terrain.group.visible = ground; rider.visible = wasRider && ground; ghost.visible = ground;
+    const hide = [bd.group, lattice.scene.group, vm.root, vm.deck, vm.legs, tracks.mesh, spray.mesh, flakes.mesh, wake_], ground = !!(part & 2), wasRider = rider.visible; for (const o of hide) o.visible = false; if (!i && !chase) { vm.deck.visible = true; vm.under.visible = false; } lattice.shadow.group.visible = i > 0 && !!(part & 1); terrain.group.visible = ground; rider.visible = ghost.visible = false;
     for (const q of terrain.all) q.visible = q.count > 0 && (i < 2 ? true : !q.near);
-    scene.overrideMaterial = depth; renderer.setRenderTarget(i ? spare : s.t); if (part & 1) renderer.clear(); renderer.render(scene, s.c); scene.overrideMaterial = null;
+    scene.overrideMaterial = depth; renderer.setRenderTarget(i ? spare : s.t); if (part & 1) renderer.clear(); renderer.render(scene, s.c); scene.overrideMaterial = null; if (ground && i < 2) for (const q of [other, self]) if (q === self || wasRider) { const m = q.mesh; m.visible = true; m.material = q.depth; renderer.render(m, s.c); m.material = q.material; }
     for (const o of hide) o.visible = true; wake_.visible = !!wake_.on; terrain.group.visible = true; rider.visible = wasRider; vm.under.visible = true; lattice.shadow.group.visible = false; ghost.visible = chase; vm.root.visible = !window.dreamSlope?.view; vm.deck.visible = vm.legs.visible = vm.root.visible && !chase; for (const q of terrain.all) q.visible = q.count > 0;
   }
 
@@ -164,10 +165,11 @@ async function start() {
       vm.under.material.uniforms.uDark.value = damp(vm.under.material.uniforms.uDark.value, S.air || S.grind ? 0 : 1, S.air ? 14 : 30, dt);
     }
     eye.x += Math.cos(S.yaw) * S.lean * .20; cam.position.copy(eye); { const all = S.spin + S.spun - head.x, c = Math.cos(all); cam.quaternion.setFromEuler(E.set(S.pitch + S.flip + S.flipped, -S.yaw, 0)).multiply(Q1.setFromAxisAngle(YUP, all)).multiply(Q1.setFromEuler(E.set(head.y - DOWN - S.skid * .20 * (1 + Math.min(0, head.y) * 2) + noise(T * 26, 4) * .012 * S.skid * k - .12 * Math.min(1, 1 - c) * Math.max(0, 1 - Math.abs(head.x) * 2) - S.hit * .10 + noise(T * 7, 5) * .009 * buzz + S.shake * noise(T * 22, 8) * .1 * k, noise(T * 5, 9) * .006 * buzz, -S.roll * c + noise(T * 6, 13) * .010 * buzz))); }
+    const turning = (S.spin + S.spun - lastSpin) / Math.max(dt, .001); lastSpin = S.spin + S.spun;
     const feet = height(S.x, S.t), g3 = S.grind ? railTop(S.t, rail(S.t) || { off: 0, from: 0 }) : feet; ghost.position.set(S.x - off.x, S.y - off.y, -S.t - off.z); ghost.rotation.set(0, 0, 0); { // your own body: turned by its middle, not its feet
-      const mid = .85, tilt = S.air ? S.pitch * .6 : Math.atan((height(S.x + Math.sin(dir), S.t + Math.cos(dir)) - feet)); E2.set(tilt + S.flip + S.flipped, -S.th - (S.grind ? 1.2 : 0) + S.spin + S.spun + S.skid * 1.32, -S.lean * .62 * (1 - S.skid) + S.skid * .56, 'YXZ'); ghost.quaternion.setFromEuler(E2); if (S.air || Math.abs(S.flipped) > .02) { V1.set(0, mid, 0).applyQuaternion(ghost.quaternion); ghost.position.y += mid - V1.y; ghost.position.x -= V1.x; ghost.position.z -= V1.z; } ghostMat.uniforms.uPose.value.set(S.crouch, S.lean * .5 + .25 + S.grab * .5, 0, 0); ghost.visible = chase; }
+      const mid = .85, tilt = S.air ? S.pitch * .6 : Math.atan((height(S.x + Math.sin(dir), S.t + Math.cos(dir)) - feet)); E2.set(tilt + S.flip + S.flipped, -S.th - (S.grind ? 1.2 : 0) + S.spin + S.spun + S.skid * 1.32, -S.lean * .62 * (1 - S.skid) + S.skid * .42, 'YXZ'); ghost.quaternion.setFromEuler(E2); if (S.air || Math.abs(S.flipped) > .02) { V1.set(0, mid, 0).applyQuaternion(ghost.quaternion); ghost.position.y += mid - V1.y; ghost.position.x -= V1.x; ghost.position.z -= V1.z; } self.pose(dt, { crouch: S.crouch, lean: S.lean * (S.air ? .4 : 1), skid: S.skid, air: S.air || S.grind ? 1 : 0, grab: S.grab, turn: S.air ? turning : 0, way: S.dir - S.th - (S.grind ? 1.2 : 0) + S.spin + S.spun + S.skid * 1.32, speed: S.v, hit: S.hit }); ghost.visible = chase; }
     if (chase) { // behind and above, swinging a little wide in the turns
-      const back = 4.6 + S.v * .03, yaw = S.camYaw = damp(S.camYaw ?? S.dir, S.dir, 4.5, dt), y = S.camY = clamp(damp(S.camY ?? S.y, S.y, S.air ? 7 : 12, dt), S.y - 3, S.y + 3), round = yaw + head.x, X = S.x - Math.sin(round) * back, T_ = S.t - Math.cos(round) * back; eye.set(X - off.x, Math.max(y + 2.5 - head.y * back * .8, height(X, T_) + .9, base(T_) - 60) - off.y, -T_ - off.z); cam.position.copy(eye); E.set((S.pitch - .075) * .8 * Math.cos(head.x) - .13 + head.y * .8 + S.shake * noise(T * 22, 8) * .06 * k, -round - S.lean * .05, -S.roll * .45); cam.quaternion.setFromEuler(E);
+      const back = 3.9 + S.v * .035, yaw = S.camYaw = damp(S.camYaw ?? S.dir, S.dir, 4.5, dt), y = S.camY = clamp(damp(S.camY ?? S.y, S.y, S.air ? 7 : 12, dt), S.y - 3, S.y + 3), round = yaw + head.x, X = S.x - Math.sin(round) * back, T_ = S.t - Math.cos(round) * back; eye.set(X - off.x, Math.max(y + 2.2 - head.y * back * .8, height(X, T_) + .9, base(T_) - 60) - off.y, -T_ - off.z); cam.position.copy(eye); E.set((S.pitch - .075) * .8 * Math.cos(head.x) - .13 + head.y * .8 + S.shake * noise(T * 22, 8) * .06 * k, -round - S.lean * .05, -S.roll * .45); cam.quaternion.setFromEuler(E);
     }
     vm.root.visible = true; vm.deck.visible = vm.legs.visible = !chase; U.uClear.value = chase ? 8 : 0;
     if (window.dreamSlope?.view) { const q = dreamSlope.view; eye.set(q[0] - off.x, q[1] - off.y, -q[2] - off.z); cam.position.copy(eye); cam.lookAt(q[3] - off.x, q[4] - off.y, -q[5] - off.z); vm.root.visible = vm.deck.visible = vm.legs.visible = false; }
@@ -176,7 +178,7 @@ async function start() {
     // the hand: always there through your own eyes, only when it has something to show from behind
     { const fov = Math.tan(cam.fov * Math.PI / 360), small = .601 / fov; WH.wide = wide; WH.zoom = small * 1.6 * (asp < 1 ? 1.15 : 1); WH.x = (asp < 1 ? .13 : .235) * wide - sway * .02; WH.y = (asp < 1 ? -.02 : -.062) + c * .6 - sway * .012 + (S.air ? .012 : 0) - S.hit * .03; WH.z = 0; WH.hide = chase;
       held.look[0] = damp(held.look[0], point.x * .55, 7, dt); held.look[1] = damp(held.look[1], point.y * .35, 7, dt); held.update(dt, WH, cam.position); if (clock - input.at > 9 && clock > showT && started) { showT = clock + 8 + Math.random() * 7; held.inspect(); } } // left alone, you fidget
-    rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const n = normal(R.x, R.t); E.set(0, -R.th - R.lean * .25, 0); rider.quaternion.setFromEuler(E); const tilt = Math.atan(n[2] / n[1]); rider.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.min(.6, Math.max(-.6, tilt)) , 0, -R.lean * .62, 'XYZ'))); riderMat.uniforms.uPose.value.set(R.crouch, R.lean * .5 + .25, 0, 0);
+    rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const n = normal(R.x, R.t); E.set(0, -R.th - R.lean * .25, 0); rider.quaternion.setFromEuler(E); const tilt = Math.atan(n[2] / n[1]); rider.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.min(.6, Math.max(-.6, tilt)) , 0, -R.lean * .62, 'XYZ'))); other.pose(dt, { crouch: R.crouch, lean: R.lean, air: R.y > height(R.x, R.t) + .15 ? 1 : 0, way: 0, speed: S.v });
   }
 
   function resize() { const L_ = LEVELS[level], pr = Math.min(devicePixelRatio || 1, L_.px > 1 ? L_.px : 1) * Math.min(1, L_.px), w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr)); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h, L_.aa); for (const p of [spray, flakes]) p.mesh.material.uniforms.uPix.value = h * .62; fresh = true; settle = 20; }

@@ -110,10 +110,12 @@ export const sd = {
 };
 
 // Naive surface nets. f(p) is the distance, paint(p, n) gives [r, g, b, roughness].
-export function mesh(f, lo, hi, step, paint) {
+// quick: step over blocks whose middle is nowhere near the surface
+export function mesh(f, lo, hi, step, paint, quick = false) {
   const nx = Math.ceil((hi[0] - lo[0]) / step) + 1, ny = Math.ceil((hi[1] - lo[1]) / step) + 1, nz = Math.ceil((hi[2] - lo[2]) / step) + 1;
   const D = new Float32Array(nx * ny * nz), id = new Int32Array(nx * ny * nz).fill(-1), at = (i, j, k) => i + nx * (j + ny * k), p = [0, 0, 0];
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { p[0] = lo[0] + i * step; p[1] = lo[1] + j * step; p[2] = lo[2] + k * step; D[at(i, j, k)] = f(p); }
+  if (quick) { const B = 5, h = (B - 1) / 2, far = h * step * 1.7321 * 1.35 + step; for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) { p[0] = lo[0] + (i + h) * step; p[1] = lo[1] + (j + h) * step; p[2] = lo[2] + (k + h) * step; const v = f(p), out = Math.abs(v) > far; for (let c = k; c < Math.min(nz, k + B); c++) for (let b = j; b < Math.min(ny, j + B); b++) for (let a = i; a < Math.min(nx, i + B); a++) { if (out) { D[at(a, b, c)] = v; continue; } p[0] = lo[0] + a * step; p[1] = lo[1] + b * step; p[2] = lo[2] + c * step; D[at(a, b, c)] = f(p); } } }
+  else for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { p[0] = lo[0] + i * step; p[1] = lo[1] + j * step; p[2] = lo[2] + k * step; D[at(i, j, k)] = f(p); }
   const P = [], N = [], C = [], I = [];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let sx = 0, sy = 0, sz = 0, c = 0;
