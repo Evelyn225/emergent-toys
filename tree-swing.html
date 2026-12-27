@@ -104,6 +104,16 @@
         /* the links are drawn in the scene; these lie over them to be clicked, tabbed to and read out */
         #links a { position: fixed; z-index: 800; color: transparent; font-size: 10px; overflow: hidden; outline: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         #links a.held { cursor: grabbing; }
+        /* the search bar is drawn in the scene too; only what is typed is real text, in the same lettering */
+        #seek { position: fixed; z-index: 800; margin: 0; }
+        #seek[hidden] { display: none; }
+        #seek input { display: block; box-sizing: border-box; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; color: inherit; caret-color: #ffd678; font-family: Tiny5, w95font, monospace; line-height: 1; appearance: none; -webkit-appearance: none; }
+        #seek input::placeholder { color: inherit; opacity: 0.72; }
+        #seek input::-webkit-search-cancel-button { display: none; }
+        #engines { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+        #engines[hidden] { display: none; }
+        #panel #engines button { padding: 8px 4px; }
+        #panel #engines button:not([aria-pressed="true"]) { background: #1b2532; }
         .drawer { padding: 8px; border-top: 2px solid #3a4658; }
         .drawer[hidden] { display: none; }
         .drawer form { display: flex; flex-wrap: wrap; gap: 6px; width: 400px; max-width: 100%; }
@@ -181,6 +191,7 @@
 </a>
     <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake, with the time written in the sky"></canvas>
     <time id="spoken" class="unseen"></time>
+    <form id="seek" role="search" hidden><input type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></form>
     <nav id="links" aria-label="Your links"></nav>
     <button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel" hidden></button>
     <div id="panel">
@@ -207,6 +218,7 @@
         </div>
         <div id="settings" class="row even" hidden>
             <button id="edit" aria-expanded="false" aria-controls="editor" title="a row of your own links, kept in this browser">links</button>
+            <button id="seeking" aria-expanded="false" aria-controls="engines" title="a search bar over the lake">search</button>
             <button id="where" aria-expanded="false" aria-controls="place" title="whose weather to show">place</button>
             <button id="hours" aria-pressed="false" title="pressing the clock does this too">24 hour</button>
             <button id="saver" aria-pressed="false" title="draws less while nobody is playing, for the battery's sake">low power</button>
@@ -221,6 +233,7 @@
                 <fieldset id="icons" hidden><legend class="unseen">Icon</legend></fieldset>
             </form>
         </div>
+        <div id="engines" class="drawer" role="group" aria-label="Search bar" hidden></div>
         <div id="place" class="drawer" hidden>
             <form>
                 <input name="town" type="search" placeholder="town or city" aria-label="Town or city to show the weather of" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" required>
@@ -1194,6 +1207,42 @@
             try { const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) && !/^[^/]+:\d/.test(text) ? text : 'https://' + text); return /^https?:$/.test(url.protocol) && url.hostname.includes('.') ? url.href : null; } catch { return null; }
         };
         try { links = JSON.parse(localStorage.getItem('tree-swing-links')).filter(q => typeof q.label === 'string' && address(q.url) && (q.label.trim() || ICONS[q.icon])).slice(0, 12); } catch {}
+        // a search bar, for those who want one: whose, where it goes, and what they call the words
+        const ENGINES = {
+            google: ['Google', 'https://www.google.com/search', 'q'],
+            duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/', 'q'],
+            bing: ['Bing', 'https://www.bing.com/search', 'q'],
+            brave: ['Brave', 'https://search.brave.com/search', 'q'],
+            ecosia: ['Ecosia', 'https://www.ecosia.org/search', 'q'],
+            startpage: ['Startpage', 'https://www.startpage.com/sp/search', 'query'],
+            wikipedia: ['Wikipedia', 'https://en.wikipedia.org/w/index.php', 'search']
+        };
+        const seek = document.getElementById('seek'), words = seek.firstChild;
+        let engine = null, bar = null;
+        try { engine = localStorage.getItem('tree-swing-search'); } catch {}
+        if (!Object.hasOwn(ENGINES, engine)) engine = null;
+        function layBar(foot, dot) {
+            const wide = min(W - 16, 156), tall = 17, x = round((W - wide) / 2), y = foot - tall, bed = new Map();
+            // a pill: how far inside its edge a dot lies
+            const inside = (u, v) => { const r = (tall - 1) / 2, a = u - clamp(u, r, wide - 1 - r); return r - hypot(a, v - r); };
+            bar = { x, y, wide, tall, edge: [], bed: [] };
+            for (let v = -4; v < tall + 4; v++) for (let u = -4; u < wide + 4; u++) {
+                const d = inside(u, v), n = (y + v) * W + x + u;
+                if (x + u < 0 || x + u >= W || y + v < 0 || y + v >= H || d < -4) continue;
+                bar.bed.push([n, d > 0 ? 1 : 1 + d / 5]);
+                if (d > -0.5 && d <= 0.5) bar.edge.push(n);
+            }
+            const type = max(16, 8 * dot); // smaller than 16px and an iPhone zooms in on it
+            Object.assign(seek.style, { left: (x + 21) * dot + 'px', top: (y + 1) * dot + 'px', width: (wide - 28) * dot + 'px', height: (tall - 2) * dot + 'px' });
+            Object.assign(words.style, { fontSize: type + 'px', letterSpacing: type / 8 + 'px' });
+        }
+        function writeBar(bed) {
+            const on = document.activeElement === words, line = on ? [255, 214, 120] : paleInk, colour = `rgb(${paleInk.map(round)})`;
+            if (seek.style.color !== colour) seek.style.color = colour;
+            for (const [n, a] of bar.bed) { shine(n % W, n / W | 0, bed, a * (on ? 0.9 : 0.6 + 0.2 * air.day)); if (a > 0.5) solid[n] = 1; }
+            for (const n of bar.edge) shine(n % W, n / W | 0, line, on ? 0.95 : 0.55);
+            for (const [u, v, own] of spots('search')) shine(bar.x + 6 + u, bar.y + 3 + v, own ? ICONS.search[0] : line, on ? 1 : 0.9);
+        }
         function layLinks() {
             const clock = ink, dot = innerWidth / (canvas.width / cell), rows = [[]], gap = 15;
             let across = 0;
@@ -1219,13 +1268,16 @@
             ink = clock;
             // clear of the panel, which comes and goes at the bottom
             let foot = round(H - ((HOME ? document.getElementById('panel').offsetHeight : max(82, document.getElementById('panel').offsetHeight)) + 24) / dot);
+            if (engine) foot -= 2; // the pill's shade needs a little more room than lettering does
             for (const row of rows.reverse()) {
+                if (!row.length) continue;
                 let x = round((W - row.reduce((a, q) => a + q.wide + gap, -gap)) / 2);
                 const all = max(...row.map(q => q.tall));
                 for (const q of row) { q.x = x; q.y = foot - (ICONS[links[q.n].icon] ? all : q.tall); // icons line up, named or not
                     x += q.wide + gap; }
                 foot -= all + 9;
             }
+            if (engine) layBar(foot, dot);
             for (const q of signs) {
                 const bed = new Map();
                 for (const [u, v] of q.dots) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const k = (q.y + v + b) * W + q.x + u + a, d = 1 - hypot(a, b) / 5; if (d > (bed.get(k) || 0)) bed.set(k, d); }
@@ -1235,9 +1287,10 @@
             }
         }
         function writeLinks() {
-            if (!links.length || !inked) return;
+            if (!links.length && !engine || !inked) return;
             if (!signs) layLinks();
             const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), warm = [255, 214, 120];
+            if (engine) writeBar(bed);
             for (const q of signs) {
                 const held = moving?.scene && q.n === moving.n, on = held || q.n === pointed;
                 if (held) { // it goes with the pointer while the others make room
@@ -2301,7 +2354,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         };
         const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < (p.finger ? max(9, 30 / canvas.clientWidth * canvas.width / cell) : 9); // a fingertip covers more than it
         const onClock = p => abs(p.x - clockAt.x) < clockAt.size * 1.1 && p.y > 4 && p.y < clockAt.foot;
-        let mode = null, was = null, wasAt = 0;
+        let mode = null, was = null, wasAt = 0, bare = false; // bare: the last press landed where there was nothing to play with
         const iced = () => level([0, 0, 0, 1]) > 0.6; // nothing ripples on ice
         function rustle(p, power) {
             let hit = 0;
@@ -2326,6 +2379,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         canvas.addEventListener('pointerdown', e => {
             const p = at(e);
             canvas.setPointerCapture(e.pointerId);
+            bare = false;
             was = p; wasAt = e.timeStamp;
             if (onLantern(p)) { lampSet = lamp > 0.5 ? 0 : 1; chime(1, 0.4); return; }
             if (onClock(p)) {
@@ -2337,6 +2391,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             if (rustle(p, 3)) return;
             const col = clamp(round(p.x), 0, W - 1);
             if (p.y > horizon && p.y < bank[col]) { if (iced()) crack(p); else { ring(p.x, p.y); chime(1, 0.7, p.x / W); } }
+            else bare = true;
         });
         canvas.addEventListener('pointermove', e => {
             const p = at(e);
@@ -2713,7 +2768,30 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         function save() { try { localStorage.setItem('tree-swing-links', JSON.stringify(links)); } catch {} shelve(); }
         // the two drawers under the panel, one open at a time
         const where = document.getElementById('where'), placing = document.getElementById('place'), towns = document.getElementById('towns'), found = document.getElementById('found'), search = placing.querySelector('form');
-        const DRAWERS = [[editButton, editor, form.elements.url], [where, placing, search.elements.town]];
+        const seeking = document.getElementById('seeking'), engines = document.getElementById('engines');
+        engines.innerHTML = ['', ...Object.keys(ENGINES)].map(k => `<button type="button" value="${k}">${k ? ENGINES[k][0].toLowerCase() : 'none'}</button>`).join('');
+        const outfit = () => { // dresses the bar for whichever was chosen
+            seek.hidden = !engine; signs = null;
+            for (const b of engines.children) b.setAttribute('aria-pressed', b.value === (engine || ''));
+            if (!engine) return;
+            const [name, to, field] = ENGINES[engine];
+            seek.action = to; words.name = field; words.placeholder = 'SEARCH ' + name.toUpperCase(); words.setAttribute('aria-label', 'Search ' + name);
+        };
+        outfit();
+        engines.addEventListener('click', e => {
+            if (!e.target.matches('button')) return;
+            engine = e.target.value || null;
+            try { if (engine) localStorage.setItem('tree-swing-search', engine); else localStorage.removeItem('tree-swing-search'); } catch {}
+            outfit();
+        });
+        seek.addEventListener('submit', e => { if (!words.value.trim()) e.preventDefault(); });
+        words.addEventListener('keydown', e => { if (e.key === 'Escape') { words.value = ''; words.blur(); e.stopPropagation(); } });
+        addEventListener('pageshow', e => { if (e.persisted) words.value = ''; }); // coming back finds it empty
+        addEventListener('keydown', e => { // the usual shortcut
+            if (e.key !== '/' || !engine || e.ctrlKey || e.metaKey || e.altKey || document.activeElement.matches('input, select')) return;
+            e.preventDefault(); words.focus();
+        });
+        const DRAWERS = [[editButton, editor, form.elements.url], [seeking, engines, engines.firstChild], [where, placing, search.elements.town]];
         const pull = which => DRAWERS.forEach(([button, drawer, first]) => {
             const open = drawer === which && drawer.hidden;
             drawer.hidden = !open; button.setAttribute('aria-expanded', open); choose(false);
@@ -2789,7 +2867,16 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             root.classList.remove('alone'); panel.classList.remove('idle');
             clearTimeout(idle); idle = setTimeout(rest, drawn() ? 30000 : HOME && panel.hidden ? 3000 : 8000);
         };
-        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, wake, { passive: true });
+        // A mouse brings the controls out by moving. A finger does by tapping a bare bit of the scene, so playing
+        // with the swing or the water leaves them away, and a tap anywhere off them puts them away again.
+        const control = e => [panel, gear, home].some(b => b.contains(e.target));
+        let sent = false; // this press is the one that sent them away
+        const stir = e => {
+            if (e.target === words) return; // nor does typing a search
+            if (e.pointerType !== 'touch' || control(e) || e.type === 'pointerdown' && e.target === canvas && bare && !sent) wake();
+        };
+        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stir, { passive: true });
+        words.addEventListener('focus', () => { if (!panel.hidden && (HOME || typing.matches === false)) { clearTimeout(idle); rest(); } });
         if (HOME) {
             const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); unfold(on && !links.length); signs = null; wake(); }; // with no links yet, they are likely what someone came for
             gear.innerHTML = picture('gear'); gear.hidden = false; show(false);
@@ -2811,6 +2898,15 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         for (const b of [gear, home]) b.addEventListener('click', e => { if (waking && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } waking = false; }, true);
         // a press anywhere off the panel closes it, and does nothing else unless it is on a link
         addEventListener('pointerdown', e => {
+            sent = false;
+            if (e.pointerType === 'touch') {
+                if (control(e) || seek.contains(e.target) || root.classList.contains('alone')) return; // the search bar does it once it has the press, as it moves when they go
+                const open = drawn() || HOME && !panel.hidden;
+                sent = true; clearTimeout(idle); rest();
+                document.activeElement?.blur();
+                if (open && e.target === canvas) e.stopImmediatePropagation();
+                return;
+            }
             if (panel.contains(e.target) || gear.contains(e.target) || !shut(e)) return;
             document.activeElement?.blur(); // puts a phone's keyboard away
             if (e.target === canvas) e.stopImmediatePropagation();
