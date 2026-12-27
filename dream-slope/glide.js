@@ -1,0 +1,46 @@
+// How your head travels: what makes it feel smooth. Your knees take the bumps, so your eyes follow the shape of the hill
+// and not every lump on it, and nothing you see ever starts or stops moving at once. Plain numbers, tested without a screen.
+import { height } from './path.js';
+import { clamp, damp } from './util.js';
+
+// a spring that arrives without going past. x is where it is, v how fast it is going; w is how stiff
+export function spring(o, to, w, dt) { const d = o.x - to, q = (o.v + w * d) * dt, e = Math.exp(-w * dt); o.v = (o.v - w * q) * e; o.x = to + (d + q) * e; return o.x; }
+const give = (x, low, high) => { const m = x < 0 ? low : high, a = Math.abs(x) / m; return Math.sign(x) * m * a / Math.pow(1 + a * a * a, 1 / 3); };
+const of = (x = 0) => ({ x, v: 0 });
+
+// the ground under your path, evened out over a few metres before and after you. Being even on both sides it never lags behind
+const WAY = [-2, -1.5, -1, -.5, 0, .5, 1, 1.5, 2], HEFT = WAY.map(u => Math.exp(-u * u / 1.6)), SUM = HEFT.reduce((a, b) => a + b);
+export function even(x, t, dir, reach) { const s = Math.sin(dir) * reach, c = Math.cos(dir) * reach; let y = 0; for (let i = 0; i < 9; i++) y += HEFT[i] * height(x + s * WAY[i], t + c * WAY[i]); return y / SUM; }
+
+export class Glide {
+  constructor() { this.off = of(); this.lean = of(); this.pitch = of(); this.yaw = of(); this.tall = of(1.44); this.fov = of(0); this.side = of(); this.way = null; this.wide = 1.5; this.y = this.free = this.speed = 0; this.new = true; }
+  reset() { this.new = true; }
+  // S: the ride. to: where the pitch, yaw, roll, height, field of view and sideways shift want to be
+  update(dt, S, to) {
+    const way = S.grind ? 'rail' : S.air ? 'air' : 'snow', jumped = this.new || Math.hypot(S.x - this.px, S.t - this.pt) > 4 + S.v * dt * 3; this.px = S.x; this.pt = S.t;
+    this.wide = damp(this.wide, clamp(S.v * .085, .5, 2.6), 2, dt);
+    const line = way === 'snow' ? even(S.x, S.t, S.dir, this.wide) : S.y;
+    if (jumped) { for (const k in to) { this[k].x = to[k]; this[k].v = 0; } this.off.x = this.off.v = 0; this.new = false; }
+    else {
+      if (way !== this.way || way === 'air' && Math.abs(S.vy - this.vy) > 1.5) { // from one way of moving to another: keep the height and the speed you had, and let the difference die away. This is what your knees do in a landing
+        const speed = way === 'snow' ? (even(S.x + Math.sin(S.dir) * .5, S.t + Math.cos(S.dir) * .5, S.dir, this.wide) - even(S.x - Math.sin(S.dir) * .5, S.t - Math.cos(S.dir) * .5, S.dir, this.wide)) * S.v : S.vy;
+        this.off.x = this.free - (line - speed * dt); this.off.v = clamp(this.speed - speed, -14, 14);
+      }
+      spring(this.off, 0, way === 'air' ? 7 : 13, dt);
+      let turn = to.yaw - this.yaw.x; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+      spring(this.yaw, this.yaw.x + turn, 15, dt); spring(this.pitch, to.pitch, way === 'air' ? 6 : 8, dt); spring(this.lean, to.lean, 10, dt); spring(this.tall, to.tall, 17, dt); spring(this.fov, to.fov, 4, dt); spring(this.side, to.side, 9, dt);
+    }
+    const free = line + this.off.x; this.speed = jumped || this.way === null ? S.vy : (free - this.free) / Math.max(dt, .001); this.free = free; this.way = way; this.vy = S.vy;
+    this.y = S.y + give(free - S.y, .62, .45); // knees only bend so far, and they get stiffer towards the end
+  }
+}
+
+// screens tick evenly, clocks wobble. Take the tick, and quietly pay back whatever the difference adds up to
+export class Beat {
+  constructor() { this.tick = 1 / 60; this.owed = 0; this.seen = []; }
+  next(raw) {
+    if (raw < .05) { this.seen.push(raw); if (this.seen.length > 45) this.seen.shift(); if (this.seen.length > 20) { const s = [...this.seen].sort((a, b) => a - b); const m = s[s.length >> 1], l = s.filter(v => Math.abs(v - m) < m * .3); this.tick = l.reduce((a, b) => a + b) / l.length; } }
+    const n = Math.max(1, Math.round(raw / this.tick)); if (raw > .12 || Math.abs(raw - n * this.tick) > this.tick * .3) { this.owed = 0; return Math.min(raw, .05); }
+    this.owed += raw - n * this.tick; const back = clamp(this.owed, -.03 * this.tick, .03 * this.tick); this.owed -= back; return Math.min(n * this.tick + back, .05);
+  }
+}

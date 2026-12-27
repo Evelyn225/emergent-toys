@@ -110,10 +110,11 @@ export class Lattice {
     c = { list, used: this.tick }; this.cache.set(id, c); return c;
   }
 
-  // the openings that are about to come into reach, a couple a frame, so that they don't all have to be made at once
+  // the openings that are about to be needed, one a frame, nearest first, so that none has to be made while a frame is being drawn
   ahead(eye, off, reach) {
-    const R = Math.ceil(reach / CELL), ci = Math.floor((eye.x + off.x) / CELL), cj = Math.floor((eye.y + off.y) / CELL), k = Math.floor(-(eye.z + off.z) / CELL) + R + 1; let n = 0;
-    for (let i = ci - Math.min(R, 3); i <= ci + Math.min(R, 3); i++) for (let j = cj - Math.min(R, 3) - 1; j <= cj + Math.min(R, 2); j++) if (!this.cache.has(`${i},${j},${k}`)) { this.cell(i, j, k); if (++n > 1) return; }
+    const R = Math.ceil(reach / CELL), ci = Math.floor((eye.x + off.x) / CELL), cj = Math.floor((eye.y + off.y) / CELL), ck = Math.floor(-(eye.z + off.z) / CELL), W = Math.min(R, 3), id = `${ci},${cj},${ck},${R}`;
+    if (this.from !== id) { this.from = id; this.todo = []; for (let k = ck - 1; k <= ck + R + 1; k++) for (let i = ci - W; i <= ci + W; i++) for (let j = cj - W - 1; j <= cj + Math.min(R, 2); j++) if (!this.cache.has(`${i},${j},${k}`)) this.todo.push([i, j, k]); this.todo.reverse(); }
+    let c; while ((c = this.todo.pop())) if (!this.cache.has(c.join())) { this.cell(...c); return; }
   }
 
   // off is what has been subtracted from world space; frustum null means everything within reach

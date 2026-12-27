@@ -210,3 +210,20 @@ test('its files are deployed', () => {
   const page = fs.readFileSync(path.join(ROOT, 'dream-slope.html'), 'utf8');
   for (const [, u] of page.matchAll(/(?:href|src)="(dream-slope\/[^"]+)"/g)) assert.ok(fs.existsSync(path.join(ROOT, u)), u);
 });
+
+test('through your own eyes it glides: bumps, take offs and landings never jolt, and you stay on your feet', async () => {
+  const { Ride } = await load('ride.js'), { Glide } = await load('glide.js'), { centre } = await load('path.js'), S = new Ride(400), G = new Glide(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, ys = [], yaws = []; let landed = 0;
+  for (let f = 0; f < 2700; f++) {
+    const T = f / 60, ph = T % 3, was = S.air; I.axis = Math.max(-1, Math.min(1, (Math.atan((centre(S.t + 18) - S.x) / 18) - S.th) * 3)); I.jump = +(ph > 2.3 && ph < 2.8); if (ph >= 2.8 && ph < 2.8 + 1 / 60) I.pop = 1;
+    S.step(1 / 120, I, { clock: T }); S.step(1 / 120, I, { clock: T }); if (was && !S.air) landed++; G.update(1 / 60, S, { pitch: 0, yaw: S.dir, lean: S.lean * .3, tall: 1.44 - S.crouch * .4, side: 0, fov: 0 });
+    ys.push(G.y + G.tall.x); yaws.push(G.yaw.x); const high = G.y + G.tall.x - S.y; assert.ok(high > .45 && high < 1.95, `eyes ${high.toFixed(2)} m above the board`);
+  }
+  const push = v => v.slice(2).map((y, i) => Math.abs(y - 2 * v[i + 1] + v[i]) * 3600).sort((a, b) => a - b), at = (v, q) => v[v.length * q | 0], up = push(ys), round = push(yaws);
+  assert.ok(landed > 8, `${landed} landings`); assert.ok(at(up, .5) < 12 && at(up, .95) < 60 && at(up, .995) < 260, `pushed ${[.5, .95, .995].map(q => at(up, q).toFixed(0))} m/s2`); assert.ok(at(round, .95) < 6, `turned ${at(round, .95)}`);
+});
+
+test('an uneven clock is evened out without falling behind', async () => {
+  const { Beat } = await load('glide.js'), b = new Beat(); let real = 0, told = 0, odd = 0, last = 0;
+  for (let i = 0; i < 2000; i++) { const raw = (i % 301 === 300 ? 2 : 1) / 60 + (i % 2 ? .0015 : -.0015); real += raw; const d = b.next(raw); told += d; if (i > 60 && i % 301 < 299 && i % 301 > 1) odd = Math.max(odd, Math.abs(d - last)); last = d; }
+  assert.ok(Math.abs(real - told) < .05, `${(real - told).toFixed(3)} s adrift`); assert.ok(odd < .0012, `${(odd * 1000).toFixed(2)} ms from one frame to the next`);
+});
