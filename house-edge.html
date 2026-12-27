@@ -33,7 +33,7 @@
         .chip { display: inline-block; width: 0.82em; height: 0.82em; margin: 0 0 0 0.24em; vertical-align: -0.08em; border-radius: 50%; background: radial-gradient(circle, #d8273a 0 30%, #fff3d6 31% 38%, #d8273a 39% 52%, transparent 53%), repeating-conic-gradient(#fff3d6 0 24deg, #d8273a 24deg 60deg); }
         #do button[aria-pressed=true] { border-color: #ffce54; color: #ffce54; }
         @media (max-width: 359px) { #do { gap: 6px; padding: 0 6px; } #do:has(.big) button:not(.big) { font-size: 16px; padding: 4px 9px; } header { gap: 10px !important; font-size: 18px !important; } #hearts { letter-spacing: 0; } }
-        @media (max-height: 480px) { #say { top: 8px; padding: 0 68px 0 280px; } #say strong { font-size: 28px; } #do { bottom: 8px; } #do::after { display: none; } #do button.big { flex: 0 1 180px; min-height: 48px; font-size: 24px; } #do:has(.big) button:not(.big) { font-size: 18px; padding: 6px 10px; } }
+        @media (max-height: 480px) { #credit { margin-left: 0; } #say { top: 8px; padding: 0 68px 0 280px; } #say strong { font-size: 28px; } #do { bottom: 8px; } #do::after { display: none; } #do button.big { flex: 0 1 180px; min-height: 48px; font-size: 24px; } #do:has(.big) button:not(.big) { font-size: 18px; padding: 6px 10px; } }
     </style>
 </head>
 <body>
@@ -54,6 +54,7 @@
     <script src="house-edge-bet.js"></script>
     <script src="house-edge-board.js"></script>
     <script src="house-edge-end.js"></script>
+    <script src="house-edge-room.js"></script>
     <script>
         'use strict';
         // ---------- screens
@@ -61,7 +62,7 @@
         // {c} in a button's text is a chip. The third thing says how big it is: true for the main one, 'big' for the one that moves the game on.
         const buttons = (...list) => $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); String(text).split('{c}').forEach((t, i) => { if (i) b.append(chipIcon()); b.append(t); }); b.className = main === 'big' ? 'main big' : main || ''; if (main === true) b.className = 'main'; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
         const chipIcon = () => { const i = document.createElement('i'); i.className = 'chip'; i.setAttribute('role', 'img'); i.setAttribute('aria-label', 'chips'); return i; };
-        function hud() { const t = '\u2665'.repeat(g.hearts), l = document.createElement('i'); l.textContent = '\u2665'.repeat(g.most - g.hearts); if ($('hearts').dataset.n !== g.hearts + '/' + g.most) { $('hearts').dataset.n = g.hearts + '/' + g.most; $('hearts').replaceChildren(t, l); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + g.most + ' hearts'); } const w = g.wave ? 'Wave ' + g.wave + (g.wave <= H.WIN && W > 760 ? ' of ' + H.WIN : '') : ''; if ($('wave').textContent !== w) $('wave').textContent = w; const some = mode === 'tree' || mode === 'binder' && taught(), c = some ? book.tickets + ' tickets' : g.wave ? String(g.chips) : ''; if ($('chips').dataset.n !== c) { $('chips').dataset.n = c; $('chips').replaceChildren(c, ...(c && !some ? [chipIcon()] : [])); } }
+        function hud() { const t = '\u2665'.repeat(g.hearts), l = document.createElement('i'); l.textContent = '\u2665'.repeat(g.most - g.hearts); if ($('hearts').dataset.n !== g.hearts + '/' + g.most) { $('hearts').dataset.n = g.hearts + '/' + g.most; $('hearts').replaceChildren(t, l); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + g.most + ' hearts'); } const w = g.wave ? 'Wave ' + g.wave + (g.wave <= H.WIN && W > 760 ? ' of ' + H.WIN : '') : ''; if ($('wave').textContent !== w) $('wave').textContent = w; const some = mode === 'tree' || mode === 'room' || mode === 'binder' && taught(), c = some ? book.tickets - owed + ' tickets' : g.wave ? String(g.chips) : ''; if ($('chips').dataset.n !== c) { $('chips').dataset.n = c; $('chips').replaceChildren(c, ...(c && !some ? [chipIcon()] : [])); } }
         // ---------- the binder
         const SAVE = 'house-edge-v1', RUN = 'house-edge-run', store = f => { try { return f(); } catch (e) { return null; } };
         let book = H.book(store(() => localStorage.getItem(SAVE))), zoom = null, leave = null;
@@ -91,7 +92,7 @@
         let tableAt = 0;
         const today = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
         // Today's run is the same for everyone, so upgrades are left out of it.
-        const newRun = ({ daily = 0, table = tableAt || book.table } = {}) => { const all = mine(); g = daily ? H.create({ wide: 4, daily, start: H.DECKS[daily % H.DECKS.length].id }) : H.create({ wide: 4, pool: all, start: all.decks.includes(book.deck) ? book.deck : 'HOUSE', table: Math.min(table, book.table), perks: book.perks, favourite: book.fave < 0 ? null : { kind: Math.floor(book.fave / 5), finish: book.fave % 5 } }); };
+        const newRun = ({ daily = 0, table = tableAt || book.table } = {}) => { const all = mine(); g = daily ? H.create({ wide: 4, daily, start: H.DECKS[daily % H.DECKS.length].id }) : H.create({ wide: 4, pool: all, start: all.decks.includes(book.deck) ? book.deck : 'HOUSE', table: Math.min(table, book.table), perks: book.perks, toy: book.toy, favourite: book.fave < 0 ? null : { kind: Math.floor(book.fave / 5), finish: book.fave % 5 } }); };
         // The first screen. If a run was left in the store, that comes first.
         function start() {
             const saved = store(() => localStorage.getItem(RUN)); newRun(saved ? H.peek(saved, book.table) : {});
@@ -99,7 +100,7 @@
             begin();
         }
         // Whatever comes next before the first wave: another pack, a gift, or the fight.
-        const homeButtons = back => [...(H.found(book) ? [binderButton(() => showPack(back[0], back[1]))] : []), ...deckButton(), ...(taught() ? [treeButton(() => begin(g))] : []), ...(myLevel() >= H.DAILY_LEVEL || g.daily ? [g.daily ? ['Normal run', () => begin()] : ["Today's run", () => begin({ daily: today() })]] : []),
+        const homeButtons = back => [...(H.found(book) ? [binderButton(() => showPack(back[0], back[1]))] : []), ...deckButton(), ...(taught() ? [roomButton(() => begin(g)), treeButton(() => begin(g))] : []), ...(myLevel() >= H.DAILY_LEVEL || g.daily ? [g.daily ? ['Normal run', () => begin()] : ["Today's run", () => begin({ daily: today() })]] : []),
             ...(book.table > 1 && !g.daily ? [['Table ' + g.table, () => { tableAt = g.table % book.table + 1; begin(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }]] : [])];
         const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack(), deckOf(g.start).pack) : g.gift ? openGift() : fight();
         function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; pour = []; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; showPack(g.openPack(), deckOf(g.start).pack); }
@@ -115,14 +116,14 @@
         function settleUp(won) {
             let n = g.tickets(); const xp = g.xp(), due = n, first = !g.paid, wave = g.wave;
             keep(b => {
-                b.best = Math.max(b.best, wave); if (first) b.runs++; if (won) { b.wins++; if (!g.daily && g.table === b.table && b.table < H.TABLES.length) { b.table++; g.opened = b.table; } }
+                b.best = Math.max(b.best, wave); if (first) { b.runs++; b.tokens = Math.min(H.TOKENS, b.tokens + 1); } if (won) { b.wins++; if (!g.daily && g.table === b.table && b.table < H.TABLES.length) { b.table++; g.opened = b.table; } }
                 if (g.daily) { if (b.day !== g.daily) { b.days = b.day === today(1) ? b.days + 1 : 1; b.day = g.daily; b.dayBest = 0; g.bonus = 4 + Math.min(6, b.days); n += g.bonus; } b.dayBest = Math.max(b.dayBest, wave); }
                 b.tickets += n; b.xp += xp; if (won && !g.daily && !b.beat.includes(g.start)) b.beat.push(g.start);
             }); g.paid += due; g.xpaid += xp; g.gain = { from: book.xp - xp, to: book.xp }; g.news = [...(g.news || []), ...newThings(H.levelOf(book.xp - xp).n, H.levelOf(book.xp).n)]; g.earned = n; if (won && !g.daily) tableAt = 0; return n;
         }
         function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() { dropRun(); settleUp(true); finale(); }
-        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); buttons(...newsButton(), ['Play again', () => begin(), !(g.news && g.news.length)], treeButton(() => end(record)), binderButton(() => end(record))); }
+        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); buttons(...newsButton(), ['Play again', () => begin(), !(g.news && g.news.length)], treeButton(() => end(record)), roomButton(() => end(record))); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
@@ -130,20 +131,20 @@
         let trail = [];
         stage.addEventListener('pointerdown', e => {
             wake(); if (held || !e.isPrimary) return; const x = e.clientX, y = e.clientY; hover = [x, y]; try { stage.setPointerCapture(e.pointerId); } catch (err) {}
-            if (mode === 'pack') packDown(e); else if (mode === 'reveal') pileDown(e);
+            if (mode === 'room') roomDown(e); else if (mode === 'pack') packDown(e); else if (mode === 'reveal') pileDown(e);
             if (mode === 'binder' && zoom) { zoom.id = e.pointerId; zoom.at = [x, y, e.timeStamp]; }
             if (mode === 'fight') { let best = -1, bd = cardH() * 0.95; hand.forEach((c, i) => { if (!c) return; const d = Math.hypot(x - c.x, (y - c.y) * 0.7); if (d < bd) { bd = d; best = i; } }); if (best >= 0) { held = { i: best, id: e.pointerId, dx: hand[best].x - x, dy: hand[best].y - y, x, y }; trail = [[x, y, e.timeStamp]]; tone(500, 700, 0.04, 0.08, 'triangle'); } }
         });
         stage.addEventListener('pointermove', e => {
             hover = [e.clientX, e.clientY];
             if (mode === 'binder' && zoom && zoom.id === e.pointerId) { const dx = (e.clientX - zoom.at[0]) / 100, dy = (e.clientY - zoom.at[1]) / 100, t = Math.max(6, e.timeStamp - zoom.at[2]) / 1000; zoom.a += dx; zoom.b = clamp(zoom.b + dy, -0.9, 0.9); zoom.va = mix(zoom.va, clamp(dx / t, -14, 14), 0.5); zoom.vb = 0; zoom.at = [e.clientX, e.clientY, e.timeStamp]; }
-            if (mode === 'pack') packMove(e); else if (mode === 'reveal') pileMove(e);
+            if (mode === 'room') roomMove(e); else if (mode === 'pack') packMove(e); else if (mode === 'reveal') pileMove(e);
             if (held && e.pointerId === held.id) { const all = e.getCoalescedEvents?.() || []; for (const c of all.length ? all : [e]) trail.push([c.clientX, c.clientY, c.timeStamp]); held.x = e.clientX; held.y = e.clientY; while (trail.length > 2 && e.timeStamp - trail[1][2] > 150) trail.shift(); }
         });
         $('pockets').addEventListener('pointermove', e => { hover = [e.clientX, e.clientY]; });
         function release(e) {
             if (zoom && zoom.id === e.pointerId) zoom.id = null;
-            packUp(); pileUp(e);
+            roomUp(e); packUp(); pileUp(e);
             if (!held || e.pointerId !== held.id) return; const { i } = held; held = null; if (e.type !== 'pointerup' || mode !== 'fight') return;
             trail.push([e.clientX, e.clientY, e.timeStamp]); const end = trail[trail.length - 1], from = trail.findIndex(t => end[2] - t[2] <= 90), start = trail.slice(from).find(t => t[0] !== end[0] || t[1] !== end[1]) || trail.slice(0, from).reverse().find(t => end[2] - t[2] < 260) || end, dt = Math.max(8, end[2] - start[2]), vx = (end[0] - start[0]) / dt, vy = (end[1] - start[1]) / dt, sp = Math.hypot(vx, vy);
             if (sp < 0.3 || vy > -0.15) return;
@@ -193,7 +194,7 @@
         // ---------- the loop
         function size() {
             W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
-            if (!g) return; if (mode === 'binder') layPockets(); if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'board') layBoard(); if (mode === 'tree') layTree(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
+            if (!g) return; if (mode === 'binder') layPockets(); if (mode === 'shop') layShop(); if (mode === 'deck' && !melt) layDeck(); if (mode === 'board') layBoard(); if (mode === 'tree') layTree(); if (mode === 'room') layRoom(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
             if (mode === 'pack') fitPack();
         }
         let last = 0, spare = 0;
@@ -202,11 +203,11 @@
             tired = slow > 0 ? tired + real : Math.max(0, tired - real * 0.2); slow = Math.max(0, slow - real); shake = calm.matches ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
             if (mode === 'fight' || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
             for (const e of g.events.splice(0)) happen(e); if (mode === 'finale' || pour.length) movePour(dt);
-            look(); draw(ui(real)); drawOver(dt, real); hud(); moveMusic(real); const first = mode === 'pack' && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first;
+            look(); const cards = ui(real); if (mode !== 'room') draw(cards); drawOver(dt, real); hud(); moveMusic(real); const first = mode === 'pack' && !g.wave; if ($('credit').hidden === first) $('credit').hidden = !first;
         }
         canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
         if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
-        else document.fonts.load('40px House').catch(() => {}).then(() => { setMute(); start(); build(); requestAnimationFrame(frame); });
+        else document.fonts.load('40px House').catch(() => {}).then(() => { setMute(); station = book.station; start(); build(); requestAnimationFrame(frame); });
     </script>
 </body>
 </html>

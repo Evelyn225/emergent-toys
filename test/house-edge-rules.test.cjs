@@ -366,3 +366,23 @@ test('the best throw gets every kill it caused, however late', () => {
   assert.ok(all.every(e => e.dead)); assert.deepStrictEqual(plain(g.feat), { n: 3, kind: KIND.WELL, finish: 0 });
   const h = H.create({ random: rng(1) }); g.queue = []; g.enemies = []; run(g, 0.1); h.load(g.save()); assert.deepStrictEqual(plain(h.feat), plain(g.feat)); const d = JSON.parse(g.save()); d.feat = [1, 99, 0]; d.pulled = { SHATTER: 'x' }; assert.ok(h.load(JSON.stringify(d))); assert.strictEqual(h.feat.n, 0); assert.deepStrictEqual(plain(h.pulled), {});
 });
+
+// ---------- the back room
+test('toys are bought once, with tickets, and an odd book cannot claim one', () => {
+  const b = H.book('{}'); assert.deepStrictEqual([plain(b.toys), b.toy, b.tokens, b.station, b.dark], [['BELL'], '', 1, 0, false]); b.tickets = 25;
+  assert.ok(!H.buyToy(b, 'BELL')); assert.ok(!H.buyToy(b, 'x')); assert.ok(!H.buyToy(b, 'SLOT')); assert.ok(H.buyToy(b, 'LAMP')); assert.ok(!H.buyToy(b, 'LAMP')); assert.strictEqual(b.tickets, 15); b.toy = 'LAMP'; assert.deepStrictEqual(plain(H.book(JSON.stringify(b))), plain(b));
+  const c = H.book('{"toys":["SLOT","<b>"],"toy":"RADIO","tokens":99,"station":7,"dark":"yes"}'); assert.deepStrictEqual([plain(c.toys), c.toy, c.tokens, c.station, c.dark], [['BELL', 'SLOT'], '', H.TOKENS, 2, false]);
+});
+test('the slot machine: a token always pays and is used up, and no token pays nothing', () => {
+  const random = rng(4), b = H.book('{}'); let paid = 0; const N = 4000;
+  for (let i = 0; i < N; i++) { b.tokens = 1; const was = b.tickets, r = H.lever(b, random), kinds = new Set(r.reels).size; assert.ok(r.paid && b.tokens === 0); assert.strictEqual(b.tickets - was, r.pays); assert.ok(r.reels.every(n => n >= 0 && n < H.REEL)); assert.strictEqual(r.pays, kinds === 1 ? r.reels[0] ? 8 : 25 : kinds === 2 ? 3 : 1); paid += r.pays; }
+  assert.ok(paid / N > 2.5 && paid / N < 4.5, 'about three tickets: ' + paid / N); const was = b.tickets; for (let i = 0; i < 50; i++) assert.strictEqual(H.lever(b, random).pays, 0); assert.strictEqual(b.tickets, was); assert.strictEqual(b.tokens, 0);
+});
+test('each toy brings a little luck, and a kept run remembers which', () => {
+  const at = toy => { const g = H.create({ random: rng(2), toy }); g.startWave(); g.queue = []; g.enemies = []; return g; };
+  assert.strictEqual(at('SLOT').chips, 10); assert.strictEqual(at('').chips, 0); assert.strictEqual(H.create({ toy: '<b>' }).toy, '');
+  const wait = toy => { const g = at(toy); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); return g.took[0]; }; assert.ok(Math.abs(wait('LAMP') / wait('') - 0.9) < 1e-9);
+  const g = at('BELL'); run(g, 0.1); const h = H.create({ random: rng(1) }); assert.ok(h.load(g.save())); assert.strictEqual(h.toy, 'BELL'); const d = JSON.parse(g.save()); d.toy = 'x'; assert.ok(h.load(JSON.stringify(d))); assert.strictEqual(h.toy, '');
+  const boss = toy => { const g = H.create({ random: rng(3), toy }); g.wave = 4; g.startWave(); for (let i = 0; i < 400 && !g.enemies.some(e => e.boss); i++) g.step(1 / 90); return g.enemies.find(e => e.boss).full; }; assert.ok(boss('BOBBLE') < boss(''));
+  const far = toy => { const g = H.create({ random: rng(3), toy }); g.startWave(); for (let i = 0; i < 270; i++) g.step(1 / 90); return Math.max(...g.enemies.map(e => e.p[2])); }; assert.ok(far('BELL') < far(''));
+});
