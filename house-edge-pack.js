@@ -20,7 +20,7 @@ SRC.foil = [ROT + `in vec2 at; uniform mat4 m; uniform vec3 pos, eye, press; uni
     void main(){
         float x = uv.x * 34.0, line = 0.128 + (abs(fract(x) - 0.5) - 0.25) * 0.011 + (h2(vec2(floor(x), 2.0)) - 0.5) * 0.006, d = uv.y - line, from = side > 0.0 ? uv.x : 1.0 - uv.x, open = smoothstep(0.0, 0.02, tear - from);
         if (part > 0.5 ? d > 0.0 : d < 0.0) discard; if (abs(uv.x - 0.5) > 0.496 - 0.006 * step(0.5, fract(uv.y * 46.0)) * step(uv.y, 0.09)) discard; if (length((uv - vec2(0.5, 0.043)) * vec2(0.72, 1.0)) < 0.017) discard;
-        vec3 c = texture(art, (vec2(mod(cell, 10.0), floor(cell / 10.0)) + clamp(uv, 0.004, 0.996)) / vec2(10.0, 5.0)).rgb, n = normalize(N); bool back = !gl_FrontFacing; if (back) { n = -n; c = vec3(0.62, 0.66, 0.74); }
+        vec3 c = texture(art, (vec2(mod(cell, 10.0), floor(cell / 10.0)) + clamp(uv, 0.004, 0.996)) / vec2(10.0, 6.0)).rgb, n = normalize(N); bool back = !gl_FrontFacing; if (back) { n = -n; c = vec3(0.62, 0.66, 0.74); }
         vec2 k = facet(uv * vec2(9.0, 12.5)) * 0.26 + facet(uv * vec2(21.0, 29.0) + 4.0) * 0.13; n = normalize(n + vec3(k * (0.55 + crush * 1.1), 0.0));
         vec3 v = normalize(V), l = normalize(vec3(-0.6, 0.95, 0.6)); float s = max(dot(n, normalize(l + v)), 0.0), w = n.x * 1.5 + n.y * 1.1;
         c *= 0.50 + 0.62 * max(dot(n, l), 0.0); c += pow(s, 30.0) * 0.2 + pow(s, 160.0) * 0.6; c += hue(w * 1.1 + 0.1) * pow(0.5 + 0.5 * sin(w * 4.0), 3.0) * 0.13; c += pow(1.0 - max(dot(n, v), 0.0), 3.0) * vec3(0.35, 0.4, 0.55);

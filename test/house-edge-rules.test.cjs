@@ -245,6 +245,30 @@ test('every pair does more together than apart, and is called out once', () => {
   for (const c of H.COMBOS) for (const a of c.first) for (const b of c.then) assert.ok(H.partners(a).includes(b) && H.partners(b).includes(a));
 });
 
+test('oil, echo, saw and ace do what they say', () => {
+  let g, all; const put = (kind, finish = 0, to = [0, 0, -5]) => { g.hand[0] = g.make(KIND[kind], finish); assert.ok(g.throwCard(0, [0, 4, 7], to, 22)); };
+  // Oil slows whoever is on it, and burns when something sets it off.
+  [g, all] = table([[0, -6], [3.4, -6]]); g.slicks.push({ p: [0, 0, -5], r: 2.2, t: 0, life: 8, dmg: 1, gold: false, seed: 0 }); all.forEach(e => { e.speed = 1; }); run(g, 1); assert.ok(all[0].p[2] < all[1].p[2] - 0.4, 'slower on oil');
+  [g, all] = table([[0, -5, 'big'], [1.4, -5, 'big'], [1.4, -6.4, 'big']]); all.forEach(e => { e.hp = 99; }); put('OIL'); run(g, 0.7); assert.strictEqual(g.slicks.length, 1); assert.strictEqual(g.primed(KIND.BLAST).id, 'WILDFIRE'); put('SPARK'); run(g, 4); assert.ok(g.events.some(e => e.id === 'WILDFIRE')); assert.ok(all.every(e => e.hp <= 95), 'it burns for a while'); assert.ok(!g.slicks.length);
+  // Echo: only the next card, once.
+  [g] = table([]); put('ECHO'); assert.strictEqual(g.echo, 1); run(g, 0.05); put('BLAST'); run(g, 1.2); assert.strictEqual(g.events.filter(e => e.what === 'blast').length, 2); assert.strictEqual(g.echo, 0); g.events.length = 0; put('BLAST'); run(g, 1.2); assert.strictEqual(g.events.filter(e => e.what === 'blast').length, 1);
+  [g] = table([]); put('ECHO', 4); put('BLAST'); run(g, 1.2); assert.strictEqual(g.events.filter(e => e.what === 'blast').length, 3, 'prism echoes twice');
+  // Saw: everyone in a line behind where it lands, and nobody beside it.
+  [g, all] = table([[0, -5], [0, -9, 'big'], [0, -13, 'big'], [3, -9, 'big']]); all.slice(1).forEach(e => { e.hp = 99; }); put('SAW'); run(g, 4); assert.ok(all[0].dead && all[1].hp < 99 && all[2].hp < 99 && all[3].hp === 99); assert.ok(!g.saws.length);
+  // Ace: past the small ones to the biggest, armour or not.
+  [g, all] = table([[0, -5], [-2, -11, 'big'], [2, -8, 'steel']]); all[1].hp = 20; all[1].id = 1; put('ACE'); run(g, 1.4); assert.strictEqual(all[1].hp, 14); assert.ok(!all[0].dead && !all[2].dead);
+  [g, all] = table([[2, -8, 'steel']]); put('ACE', 0, [-2, 0, -4]); run(g, 1.4); assert.ok(all[0].dead);
+  [g] = table([]); put('ACE'); run(g, 6); assert.ok(!g.cards.length, 'it comes down when there is nobody to hunt');
+});
+test('the relics about combos and big ones', () => {
+  const pair = id => { const [g, all] = table([[0, -5, 'big'], [1.4, -5, 'big']]); if (id) g.charms.push(id); all.forEach(e => { e.hp = 99; e.ice = 9; }); g.chips = 0; g.wait = [0, g.time + 9, g.time + 9]; g.hand = [g.make(KIND.ANVIL), null, null]; g.deck = [0, 0, 0, 0].map(k => g.make(k)); g.draw = []; g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.75); return [g, all]; };
+  assert.strictEqual(pair('CHEM')[0].chips - pair()[0].chips, 4); assert.ok(!pair()[0].hand[1] && pair('SLEIGHT')[0].hand[1]);
+  const lost = id => 99 - pair(id)[1][0].hp; assert.strictEqual(lost('GIANT'), lost() * 2);
+  const ice = id => { const [g, all] = table([[0, -5, 'big']]); if (id) g.charms.push(id); all[0].hp = 99; toss(g, 'FROST', 0, [0, 0, -5]); return all[0].ice; }; assert.ok(ice('ICEBOX') > ice() + 3);
+  const booms = id => { const [g] = table([]); if (id) g.charms.push(id); toss(g, 'BLAST', 0, [0, 0, -5]); return g.events.filter(e => e.what === 'blast').length; }; assert.deepStrictEqual([booms(), booms('BANG')], [1, 2]);
+  const last = hearts => { const [g, all] = table([[0, -5, 'big']]); g.charms.push('ALLIN'); g.hearts = hearts; all[0].hp = 99; toss(g, 'SLICE', 0, [0, 0, -5]); return 99 - all[0].hp; }; assert.deepStrictEqual([last(2), last(1)], [1, 3]);
+});
+
 // ---------- the newer enemies
 test('each new enemy asks for something different', () => {
   let [g, [steel]] = table([[0, -5, 'steel']]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(!steel.dead); steel.p[0] = 0; toss(g, 'SLICE', 0, [0, 0, -5]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(steel.dead, 'two hits of armour, then it goes');
