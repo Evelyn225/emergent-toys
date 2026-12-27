@@ -13,13 +13,15 @@ const WAY = [-2, -1.5, -1, -.5, 0, .5, 1, 1.5, 2], HEFT = WAY.map(u => Math.exp(
 export function even(x, t, dir, reach) { const s = Math.sin(dir) * reach, c = Math.cos(dir) * reach; let y = 0; for (let i = 0; i < 9; i++) y += HEFT[i] * height(x + s * WAY[i], t + c * WAY[i]); return y / SUM; }
 
 export class Glide {
-  constructor() { this.off = of(); this.lean = of(); this.pitch = of(); this.yaw = of(); this.tall = of(1.44); this.fov = of(0); this.side = of(); this.way = null; this.wide = 1.5; this.y = this.free = this.speed = 0; this.new = true; }
+  constructor() { this.off = of(); this.lean = of(); this.pitch = of(); this.yaw = of(); this.tall = of(1.44); this.fov = of(0); this.side = of(); this.jar = 0; this.dip = 0; this.px_ = of(); this.pt_ = of(); this.way = null; this.wide = 1.5; this.y = this.free = this.speed = 0; this.new = true; }
   reset() { this.new = true; }
   // S: the ride. to: where the pitch, yaw, roll, height, field of view and sideways shift want to be
   update(dt, S, to) {
     const way = S.grind ? 'rail' : S.air ? 'air' : 'snow', jumped = this.new || Math.hypot(S.x - this.px, S.t - this.pt) > 4 + S.v * dt * 3; this.px = S.x; this.pt = S.t;
     this.wide = damp(this.wide, clamp(S.v * .085, .5, 2.6), 2, dt);
-    const line = way === 'snow' ? even(S.x, S.t, S.dir, this.wide) - (S.sink || 0) * .6 : S.y;
+    const vx = Math.sin(S.dir) * S.v, vt = Math.cos(S.dir) * S.v; if (!jumped && Math.hypot(vx - this.vx, vt - this.vt) > 2) { this.px_.v = clamp(this.px_.v + this.vx - vx, -8, 8); this.pt_.v = clamp(this.pt_.v + this.vt - vt, -8, 8); } this.vx = vx; this.vt = vt; if (jumped) this.px_ = of(), this.pt_ = of(); spring(this.px_, 0, 12, dt); spring(this.pt_, 0, 12, dt); // stopped dead, your head goes on a little way
+    this.jar = damp(this.jar, S.shake || 0, 16, dt); this.dip = damp(this.dip, S.hit || 0, 14, dt);
+    const line = way === 'snow' ? even(S.x, S.t, S.dir - (S.jolt || 0), this.wide) - (S.sink || 0) * .6 : S.y;
     if (jumped) { for (const k in to) { this[k].x = to[k]; this[k].v = 0; } this.off.x = this.off.v = 0; this.new = false; }
     else {
       if (way !== this.way || way === 'air' && Math.abs(S.vy - this.vy) > 1.5) { // from one way of moving to another: keep the height and the speed you had, and let the difference die away. This is what your knees do in a landing

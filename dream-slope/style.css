@@ -3,7 +3,7 @@
 /* Two voices, both off the street. DreamSign is the painted shop sign: names, scores, anything you would shout. DreamDot is
    the departure board: small, always 16px or 32px so its dots stay square. The whole thing is a railway through a dream, so
    every place is a stop with its own line colour (--line). Red is only ever a stamp, or speed. */
-:root { --ink: #131b31; --paper: #f5f2e9; --red: #df3b26; --line: #2f74e0; --on: #fff; --side: max(24px, env(safe-area-inset-left)); --out: cubic-bezier(.16, 1, .3, 1); --in: cubic-bezier(.6, 0, .9, .3); }
+:root { --ink: #131b31; --paper: #f5f2e9; --red: #df3b26; --line: #2f74e0; --side: max(24px, env(safe-area-inset-left)); --out: cubic-bezier(.16, 1, .3, 1); --in: cubic-bezier(.6, 0, .9, .3); }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { height: 100%; overflow: hidden; background: var(--paper); font: 16px/1.5 DreamDot, monospace; color: var(--paper); overscroll-behavior: none; }
 ul, ol { list-style: none; }
@@ -84,20 +84,15 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 #note b { font: 400 20px/1.3 DreamSign, sans-serif; white-space: nowrap; }
 @keyframes note { from { opacity: 0; transform: translate(-50%, -12px); } }
 
-/* arriving somewhere: the name board on the platform, with the stop you came from and the one after */
-#card { top: 9vh; transform: translateX(-50%); width: min(430px, calc(100vw - 32px)); background: var(--paper); color: var(--ink); text-align: center; padding-top: 12px; }
-#card.on { animation: open .7s var(--out) both; }
-#card.off { animation: shut .4s var(--in) forwards; }
-@keyframes open { from { clip-path: inset(0 50%); } to { clip-path: inset(0); } }
-@keyframes shut { from { clip-path: inset(0); } to { clip-path: inset(0 50%); } }
-#card strong { display: block; font: 400 clamp(32px, 6.4vmin, 50px)/1.1 DreamSign, sans-serif; letter-spacing: .1em; margin-right: -.1em; }
-#card .en { display: block; font: 400 clamp(17px, 3vmin, 21px)/1.5 DreamSign, sans-serif; margin-bottom: 12px; }
-#card strong, #card .en, #card .kana { animation: rise .6s var(--out) .18s both; }
-#card .en { animation-delay: .28s; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-#card .no { position: absolute; left: 14px; top: 14px; width: 38px; height: 38px; border: 4px solid var(--line); border-radius: 50%; font: 400 16px/30px DreamSign, sans-serif; }
-#card .band { position: relative; display: flex; justify-content: space-between; align-items: center; height: 32px; padding: 0 34px 0 18px; background: var(--line); color: var(--on); font: 400 17px/1 DreamSign, sans-serif; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%); }
-#card .band::after { content: ''; position: absolute; left: 50%; top: 9px; width: 14px; height: 14px; margin-left: -7px; background: var(--paper); }
+/* arriving somewhere: a small station plate down in the corner, out of the way of where you are looking */
+#card { left: var(--side); bottom: max(20px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 9px; padding: 6px 13px 6px 8px; background: var(--paper); color: var(--ink); border-left: 5px solid var(--line); }
+#card.on { animation: open .5s var(--out) both; }
+#card.off { animation: shut .3s var(--in) forwards; }
+@keyframes open { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes shut { to { opacity: 0; transform: translateX(-14px); } }
+#card .no { width: 22px; height: 22px; border: 3px solid var(--line); border-radius: 50%; font: 400 11px/16px DreamSign, sans-serif; text-align: center; }
+#card strong { font: 400 17px/1.2 DreamSign, sans-serif; white-space: nowrap; }
+#card .en { font: 14px/1.2 DreamDot, monospace; white-space: nowrap; }
 
 #open-pause { position: fixed; z-index: 1; visibility: hidden; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; background: none; border: 0; cursor: pointer; }
 .ready #open-pause { visibility: visible; }
@@ -128,7 +123,7 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 .paused .word, .paused #keys, .paused #hold, .paused #ride, .paused.ready #open-pause { visibility: hidden; }
 
 .touch, .pad { display: none; }
-@media (hover: none) { .desk, #keys ul.desk, #pause dl.desk { display: none; } #keys .go .touch { display: inline; } #keys ul.touch { display: flex; } #pause p.touch { display: block; } #hold { display: flex; } }
+@media (hover: none) { .desk, #keys ul.desk, #pause dl.desk { display: none; } #keys .go .touch { display: inline; } #keys ul.touch { display: flex; } #pause p.by-drag, .tilts #pause p.by-tilt { display: block; } .tilts #pause p.by-drag { display: none; } #pause .menu #tilt { display: flex; } #hold { display: flex; } }
 .padded .desk, .padded #keys ul.desk, .padded #pause dl.desk, .padded #keys .touch, .padded #pause .touch { display: none; }
 .padded #keys .go .pad { display: inline; }
 .padded #keys ul.pad { display: flex; }
@@ -149,13 +144,8 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
   #pause h2 { left: 20px; font-size: 46px; } #pause h2 b { font-size: 14px; }
   .menu button { padding: 0 10px; font-size: 20px; } .menu .set { font-size: 16px; } .menu button:focus-visible { padding-left: 18px; }
 }
-/* on a phone, upright or on its side, the name board is a small plate */
-@media (max-width: 700px), (max-height: 480px) {
-  #card { top: 118px; width: 216px; padding-top: 7px; } #card .kana { display: none; } #card strong { font-size: 24px; } #card .en { font-size: 14px; margin-bottom: 6px; }
-  #card .no { left: 8px; top: 8px; width: 24px; height: 24px; border-width: 3px; font-size: 12px; line-height: 18px; }
-  #card .band { height: 22px; padding: 0 20px 0 9px; font-size: 12px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%); } #card .band::after { top: 6px; width: 10px; height: 10px; margin-left: -5px; }
-}
-@media (max-height: 480px) { #sign { padding: 14px 14px 12px; border-bottom-width: 7px; } #sign h1 { font-size: 44px; gap: 8px; } #sign b { font-size: 15px; } #pause[open] { align-content: start; } #pause h2 { padding-top: 14px; } .menu button { min-height: 44px; } #route { bottom: 22vh; } #trick, #card { top: 12px; } }
+@media (max-width: 700px) { #card { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 54px); padding: 4px 10px 4px 6px; gap: 7px; } #card strong { font-size: 15px; } #card .en { font-size: 12px; } }
+@media (max-height: 480px) { #sign { padding: 14px 14px 12px; border-bottom-width: 7px; } #sign h1 { font-size: 44px; gap: 8px; } #sign b { font-size: 15px; } #pause[open] { align-content: start; } #pause h2 { padding-top: 14px; } .menu button { min-height: 44px; } #route { bottom: 22vh; } #trick { top: 12px; } }
 .bare #open-pause, .bare #hold, .bare #ride, .bare #keys, .bare .word, .bare #sign { display: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; } }
 #meter { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 4px 10px; background: #000c; color: #fff; white-space: nowrap; pointer-events: none; z-index: 5; }

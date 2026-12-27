@@ -45,11 +45,13 @@ async function ride(seed, seconds, hands) {
 const steer = (S, path, off = 0) => { const far = S.v * .7; return Math.max(-1, Math.min(1, (Math.atan((path.centre(S.t + far) + off - S.x) / far) - S.th) * 4)); }, home = steer;
 
 test('riding keeps its speed, whether you steer or not', async () => {
-  for (const seed of [0, 5, 77]) {
+  const weaving = [];
+  for (const seed of [0, 5, 77, 1, 2, 3]) {
     const calm = await ride(seed, 60), free = await ride(seed, 60, () => ({})), weave = await ride(seed, 60, (S, c) => ({ axis: Math.sin(c * 1.6) * .9 }));
-    assert.ok(calm.mean > 18 && calm.mean < 28, `on its own ${calm.mean}`); assert.ok(free.mean > 22, `hands off ${free.mean}`); assert.ok(weave.mean > 17, `weaving ${weave.mean}`);
+    assert.ok(calm.mean > 18 && calm.mean < 28, `on its own ${calm.mean}`); assert.ok(free.mean > 22, `hands off ${free.mean}`); assert.ok(weave.mean > 14, `weaving ${weave.mean}`); weaving.push(weave.mean); // blind, so where it goes and what it hits is luck: one run says little
     assert.ok(!calm.seen.fall && !calm.seen.bump, 'stays on the run by itself');
   }
+  const usual = weaving.reduce((a, b) => a + b) / weaving.length; assert.ok(usual > 20, `weaving, on average ${usual}`);
 });
 
 test('you can ride anywhere on the mountain and nothing steers you back or resets you', async () => {
@@ -294,4 +296,20 @@ test('a thumb bends only where and as far as a thumb does', async () => {
     const { Held, ITEMS } = await load('items.js'), THREE = await load('three.module.min.js'), held = new Held(new THREE.Group()), where = { x: 0, y: 0, z: 0, wide: 1, zoom: 1, hide: false }, cam = new THREE.Vector3();
     for (const [i, d] of ITEMS.entries()) for (const [k, c] of d.clips.entries()) { held.take(i); held.inspect(k); let last; for (let n = 0; n < c.d * 60; n++) { held.update(1 / 60, where, cam); const p = held.hand.chains[4].p, u = sub(p[1], p[0]); check(p, `${d.name} ${k} at ${(n / 60).toFixed(2)}s`); if (last && n > 30) assert.ok(bend(last, u) < 24, `${d.name} ${k} at ${(n / 60).toFixed(2)}s: it jumps ${bend(last, u).toFixed(0)} degrees in a frame`); last = u; } }
   } finally { global.document = had; }
+});
+
+test('a crash stops you without throwing your head round, whichever way you were riding', async () => {
+  const { Ride } = await load('ride.js'), { Glide } = await load('glide.js'), { height, centre, heading } = await load('path.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (const [kind, side, back] of [['pine', .02, 0], ['pine', .2, 0], ['rock', .6, 0], ['rock', .6, 1], ['crag', 1.5, 0]]) {
+    const S = new Ride(300), G = new Glide(), t = 312, x = centre(300) + Math.tan(heading(300)) * 12 + side, o = { kind, x, t, y: height(x, t) - .2, s: 1, ry: 0, rad: 1 }, seen = []; let hit = 0; S.v = 24; if (back) S.face = S.spun = Math.PI; S.on = w => { if (w === 'bump') hit++; };
+    for (let f = 0; f < 240; f++) { if (!hit) S.th = S.dir = heading(300); for (let q = 0; q < 2; q++) S.step(1 / 120, I, { hits: [o] }); G.update(1 / 60, S, { pitch: 0, yaw: S.dir + (S.th - S.dir) * .6 - S.jolt, lean: 0, tall: 1.44, side: 0, fov: 0 }); seen.push(G.yaw.x - S.spun); }
+    const fast = Math.max(...seen.slice(1).map((v, i) => Math.abs(v - seen[i]) * 60)); assert.ok(hit, kind); assert.ok(fast < 1.6, `${kind} ${side}: ${fast.toFixed(1)} rad/s`); assert.ok(S.t > 335 && S.v > 15, `${kind} ${side}: and on you go`);
+  }
+});
+
+test('tipping the phone to the right steers right, however it is held', async () => {
+  const { lean, steer } = await load('tilt.js');
+  for (const beta of [0, 30, 60, 85]) { assert.ok(Math.abs(lean(beta, 0)) < .01, 'level is straight on'); assert.ok(lean(beta, 20) > 1 && lean(beta, -20) < -1, `upright, ${beta} degrees back`); }
+  assert.ok(lean(20, -40, 90) > 10 && lean(-20, -40, 90) < -10 && Math.abs(lean(0, -40, 90)) < .01, 'on its left side'); assert.ok(lean(-20, 40, 270) > 10 && lean(20, 40, 270) < -10, 'on its right side'); assert.ok(lean(-20, 40, -90) > 10, 'as older iPhones say it');
+  assert.equal(steer(2), 0); assert.equal(steer(40), 1); assert.equal(steer(-40), -1); assert.ok(steer(8) > .05 && steer(8) < .3, 'fine near the middle');
 });
