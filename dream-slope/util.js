@@ -99,13 +99,14 @@ export class Builder {
 }
 
 // ---- signed distances, for the soft things: people, gloves, boots, boulders
+const len = (x, y, z) => Math.sqrt(x * x + y * y + z * z); // Math.hypot is many times slower, and these are asked millions of times
 export const sd = {
   cap(p, a, b, r0, r1 = r0) { // a capsule whose radius changes along it
     const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], t = clamp(((p[0] - a[0]) * x + (p[1] - a[1]) * y + (p[2] - a[2]) * z) / (x * x + y * y + z * z || 1));
-    return Math.hypot(p[0] - a[0] - x * t, p[1] - a[1] - y * t, p[2] - a[2] - z * t) - (r0 + (r1 - r0) * t);
+    return len(p[0] - a[0] - x * t, p[1] - a[1] - y * t, p[2] - a[2] - z * t) - (r0 + (r1 - r0) * t);
   },
-  ell(p, c, r) { const k = Math.hypot((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2]); return (k - 1) * Math.min(r[0], r[1], r[2]); },
-  box(p, c, h, r) { const x = Math.abs(p[0] - c[0]) - h[0] + r, y = Math.abs(p[1] - c[1]) - h[1] + r, z = Math.abs(p[2] - c[2]) - h[2] + r; return Math.hypot(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0) - r; },
+  ell(p, c, r) { const k = len((p[0] - c[0]) / r[0], (p[1] - c[1]) / r[1], (p[2] - c[2]) / r[2]); return (k - 1) * Math.min(r[0], r[1], r[2]); },
+  box(p, c, h, r) { const x = Math.abs(p[0] - c[0]) - h[0] + r, y = Math.abs(p[1] - c[1]) - h[1] + r, z = Math.abs(p[2] - c[2]) - h[2] + r; return len(Math.max(x, 0), Math.max(y, 0), Math.max(z, 0)) + Math.min(Math.max(x, y, z), 0) - r; },
   mix(a, b, k) { const h = clamp(.5 + .5 * (b - a) / k); return b + (a - b) * h - k * h * (1 - h); },
 };
 
@@ -118,6 +119,7 @@ export function mesh(f, lo, hi, step, paint, quick = false) {
   else for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { p[0] = lo[0] + i * step; p[1] = lo[1] + j * step; p[2] = lo[2] + k * step; D[at(i, j, k)] = f(p); }
   const P = [], N = [], C = [], I = [];
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    { const o = at(i, j, k), a = D[o] < 0, z = o + nx * ny; if (a === (D[o + 1] < 0) && a === (D[o + nx] < 0) && a === (D[o + nx + 1] < 0) && a === (D[z] < 0) && a === (D[z + 1] < 0) && a === (D[z + nx] < 0) && a === (D[z + nx + 1] < 0)) continue; } // all inside or all outside
     let sx = 0, sy = 0, sz = 0, c = 0;
     const edge = (a, b, c1, d, e, g) => { const v0 = D[at(i + a, j + b, k + c1)], v1 = D[at(i + d, j + e, k + g)]; if ((v0 < 0) !== (v1 < 0)) { const t = v0 / (v0 - v1); sx += a + (d - a) * t; sy += b + (e - b) * t; sz += c1 + (g - c1) * t; c++; } };
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { edge(0, a, b, 1, a, b); edge(a, 0, b, a, 1, b); edge(a, b, 0, a, b, 1); }
