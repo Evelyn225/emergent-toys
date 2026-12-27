@@ -11,13 +11,19 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a
 
 // a chain is { p: four joints, n: the axis it bends about }
 export function finger(i, splay, bends) { const p = [ROOT[i]], c = Math.cos(splay), s = Math.sin(splay); let a = 0; for (let k = 0; k < 3; k++) { a += bends[k]; p.push(along(p[k], [s * Math.cos(a), -Math.sin(a), -c * Math.cos(a)], SEG[k] * LEN[i])); } return { p, n: [c, 0, s] }; }
-// A thumb swings in a cone from its root and folds a little at each of two joints. Ask for more than that and it does the nearest thing it can
-const CONE = [-.60, -.36, -.715], REACH = 0.92, FOLD = 1.05;
-export function thumb(tip) {
-  const d = sub(tip, TB), at = f => [TL[0] + TL[1] * Math.cos(f) + TL[2] * Math.cos(1.85 * f), TL[1] * Math.sin(f) + TL[2] * Math.sin(1.85 * f)], u0 = unit(d), c = clamp(dot(u0, CONE), -1, 1), g_ = Math.acos(c); let u = u0; if (g_ > REACH) { const side = unit(along(u0, CONE, -c)); u = along(CONE.map(v => v * Math.cos(REACH)), side, Math.sin(REACH)); }
-  const l = clamp(Math.hypot(...d), Math.hypot(...at(FOLD)), .0985); let a = .06, b = FOLD; for (let i = 0; i < 18; i++) { const m = (a + b) / 2; if (Math.hypot(...at(m)) > l) a = m; else b = m; }
-  const [x, y] = at(a), g = Math.atan2(y, x), out = [-.80, -.35, .45], pole = unit(along(out, u, -dot(out, u))), p = [TB]; for (const [k, m] of [0, 1, 1.85].entries()) { const f = g - a * m; p.push(along(p[k], along([0, 0, 0].map((_, j) => u[j] * Math.cos(f)), pole, Math.sin(f)), TL[k])); } return { p, n: unit(cross(pole, u)) };
+// A thumb has three angles and they are all it has: how far out it stands from the hand, how far it hangs below the palm, and how
+// much it folds (the end joint goes along with the knuckle). Each stays where a real one can go and no quicker than one goes
+export const THUMB = [[-.10, 1.08], [-1.08, -.16], [.08, .70]], QUICK = [11, 11, 12], HURRY = 20, TIP = .85;
+export function pose(q) {
+  const c = Math.cos(q[1]), u = [-Math.sin(q[0]) * c, Math.sin(q[1]), -Math.cos(q[0]) * c], out = [-.80, -.35, .45], pole = unit(along(out, u, -dot(out, u))), p = [TB];
+  for (const [k, f] of [0, q[2], q[2] * (1 + TIP)].entries()) p.push(along(p[k], along(u.map(v => v * Math.cos(f)), pole, -Math.sin(f)), TL[k])); return { p, n: unit(cross(pole, u)) };
 }
+const within = q => q.map((v, i) => clamp(v, ...THUMB[i]));
+// the angles that put its tip there, or as near as it goes. It would sooner be open than curled up
+export function aim(tip, q = [.7, -.4, .3]) {
+  const cost = q => { const e = sub(pose(q).p[3], tip); return dot(e, e) + 2e-6 * q[2] * q[2]; }; let e = cost(q), step = .24; for (let n = 0; n < 60 && step > .0012; n++) { let best = null; for (let i = 0; i < 3; i++) for (const s of [step, -step]) { const r = [...q]; r[i] = clamp(r[i] + s, ...THUMB[i]); const f = cost(r); if (f < e) { e = f; best = r; } } if (best) q = best; else step *= .5; } return q;
+}
+export const thumb = tip => pose(aim(tip));
 const REST = [...[0, 1, 2, 3].map(i => finger(i, SPLAY[i] * 1.25, [.10, .10, .08])), thumb([-.092, -.030, -.040])];
 const radius = (c, k) => (R0 + (R1 - R0) * k / 3) * (c === 4 ? 1.12 : c === 3 ? .90 : 1);
 function near(ch, p) { let best = 9, s = 0, o = 0; for (let k = 0; k < 3; k++) { const a = ch.p[k], d = sub(ch.p[k + 1], a), l = Math.hypot(...d), t = dot(sub(p, a), d) / (l * l), q = clamp(t), e = Math.hypot(...sub(p, along(a, d, q))); if (e < best) { best = e; s = o + (k ? q : Math.min(t, 1)) * l; } o += l; } return [best, s]; }
@@ -52,10 +58,10 @@ const frame = (m, a, b, n) => { const z = unit(sub(a, b)), x = n, y = cross(z, x
 const BACK = REST.flatMap(c => [0, 1, 2].map(k => frame(new THREE.Matrix4(), c.p[k], c.p[k + 1], c.n).invert())), M = new THREE.Matrix4(), V = new THREE.Vector3();
 // how much air there is between two bones' flesh, a to b and c to d
 const apart = (a, b, c, d) => { const u = sub(b, a), v = sub(d, c), w = sub(a, c), A = dot(u, u), B = dot(u, v), C = dot(v, v), D = dot(u, w), E = dot(v, w), q = A * C - B * B; let s = q > 1e-12 ? clamp((B * E - C * D) / q) : 0; const t = clamp((B * s + E) / C); s = clamp((B * t - D) / A); return Math.hypot(...sub(along(a, u, s), along(c, v, t))); };
-const TENDON = .66, WAYS = [[0, -1, 0], [-.7, -.7, 0], [0, -.7, .7], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -.7, -.7]];
+const TENDON = .66;
 export class Hand {
   constructor(caps) { // caps: [vec4 xyz + radius] x 32, shared with whatever is held, so fingers darken what they are near
-    this.mat = solidMaterial({ hands: true, joints: true, caps }); this.bones = this.mat.uniforms.uB.value; this.caps = caps; this.node = new THREE.Mesh(build({ glove: [.150, .098, .205], cuff: [.40, .345, .27], strap: [.040, .036, .050], tab: [.060, .052, .074] }), this.mat); this.node.frustumCulled = false; this.b = [0, 1, 2, 3].map(() => [.2, .3, .2]); this.tip = null; this.chains = REST;
+    this.mat = solidMaterial({ hands: true, joints: true, caps }); this.bones = this.mat.uniforms.uB.value; this.caps = caps; this.node = new THREE.Mesh(build({ glove: [.150, .098, .205], cuff: [.40, .345, .27], strap: [.040, .036, .050], tab: [.060, .052, .074] }), this.mat); this.node.frustumCulled = false; this.b = [0, 1, 2, 3].map(() => [.2, .3, .2]); this.th = null; this.chains = REST;
   }
   // hold: how far each finger wants to close, 0 to 1. touch(p): distance to what is held, in the hand's space
   solve(dt, hold, tip, touch, splay = 1, lock = null) { // lock: exact bends for the first finger, when something is worn on it
@@ -63,10 +69,11 @@ export class Hand {
     this.chains = [0, 1, 2, 3].map(i => { if (!i && lock) { this.b[0] = [...lock]; return finger(0, SPLAY[0] * splay, lock); } const s = SPLAY[i] * splay, h = hold[i], want = [.04 + 1.36 * h, .12 + 1.62 * h], low = [-.30, .03], got = [low[0], .08, .08 * TENDON];
       for (let j = 0; j < 2; j++) { const try_ = v => { got[j] = v; if (j) got[2] = v * TENDON; return free(finger(i, s, got), j, i); }, n = j ? 11 : 14; let a = low[j]; for (let q = 1; q <= n; q++) { const v = low[j] + (want[j] - low[j]) * q / n; if (try_(v)) a = v; else { let b = v; for (let e = 0; e < 4; e++) { const m = (a + b) / 2; if (try_(m)) a = m; else b = m; } break; } } try_(a); }
       const b = this.b[i]; for (let j = 0; j < 3; j++) b[j] += clamp(damp(b[j], got[j], got[j] < b[j] && !this.soft ? 60 : 26 - i * 2, dt) - b[j], (this.soft ? -17 : -45) * dt, 17 * dt); for (let q = 1; !this.soft && q < 6 && !free(finger(i, s, b), 0, i, .87); q++) for (let j = 0; j < 3; j++) b[j] += (got[j] - b[j]) * (q === 5 ? 1 : .25); return finger(i, s, b); }); // a finger only goes so fast: brushing something for a frame doesn't show, a jump does. But it is never deep in anything, except for the moment after a spin lands (soft)
-    this.tip = this.tip ? this.tip.map((v, j) => damp(v, tip[j], 40, dt)) : [...tip]; const t = [...this.tip]; let th = thumb(t); const room = c => { let e = 9; for (let k = 0; k < 3; k++) for (const u of k ? [.25, .5, .75, 1] : [.75, 1]) e = Math.min(e, touch(c.p[k].map((v, j) => v + (c.p[k + 1][j] - v) * u)) - radius(4, k + 1) * .90); return e; };
-    const own = c => { let e = 9; for (let i = 0; i < 2; i++) for (let k = 1; k < 3; k++) for (let m = 1; m < 3; m++) e = Math.min(e, apart(c.p[m], c.p[m + 1], this.chains[i].p[k], this.chains[i].p[k + 1]) - (radius(4, m + .5) + radius(i, k + .5)) * .84); return e; }; // nor may it go through the other fingers: it finds the shortest way off them
-    const clear = c => { const a = room(c); return a < -.02 ? a : Math.min(a, own(c)); }; for (let q = 0, e = clear(th); q < 22 && e < 0; q++) { let best = null; for (const l of [.0022, .010]) { if (best) break; for (const d of WAYS) { const u = along(t, d, l), c = thumb(u), f = clear(c); if (f > e + 1e-5) { e = f; best = [u, c]; } } } if (!best) break; [t[0], t[1], t[2]] = best[0]; th = best[1]; }
-    this.shy = (this.shy || [0, 0, 0]).map((v, j) => { const w = t[j] - this.tip[j]; return damp(v, w, Math.abs(w) > Math.abs(v) ? 45 : 14, dt); }); let T = thumb(this.tip.map((v, j) => v + this.shy[j])); for (let q = 0; !this.soft && q < 4 && clear(T) < -.0018; q++) { this.shy = this.shy.map((v, j) => v + (t[j] - this.tip[j] - v) * (q === 3 ? 1 : .3)); T = thumb(this.tip.map((v, j) => v + this.shy[j])); } this.chains.push(T);
+    const room = c => { let e = 9; for (let k = 0; k < 3; k++) for (const u of k ? [.25, .5, .75, 1] : [.75, 1]) e = Math.min(e, touch(c.p[k].map((v, j) => v + (c.p[k + 1][j] - v) * u)) - radius(4, k + 1) * .90); return e; };
+    const own = c => { let e = 9; for (let i = 0; i < 2; i++) for (let k = 1; k < 3; k++) for (let m = 1; m < 3; m++) e = Math.min(e, apart(c.p[m], c.p[m + 1], this.chains[i].p[k], this.chains[i].p[k + 1]) - (radius(4, m + .5) + radius(i, k + .5)) * .84); return e; }; // it may not go through the thing, nor through the other fingers: it finds the shortest way off them
+    const clear = q => { const c = pose(q), a = room(c); return a < -.02 ? a : Math.min(a, own(c)); };
+    let q = this.want = aim(tip, this.want?.map((v, i) => clamp(v, THUMB[i][0] + .05, THUMB[i][1] - .05))); for (let n = 0, e = clear(q); n < 22 && e < 0; n++) { let best = null; for (const l of [.03, .12]) { if (best) break; for (let i = 0; i < 3; i++) for (const s of [l, -l]) { const r = [...q]; r[i] += s; const w = within(r), f = clear(w); if (f > e + 1e-5) { e = f; best = w; } } } if (!best) break; q = best; }
+    const was = this.th || q; if (clear(q) < Math.min(-.0004, clear(was))) q = was; /* no way out from there: stay put */ let now = was.map((v, i) => v + clamp(damp(v, q[i], 30, dt) - v, -QUICK[i] * dt, QUICK[i] * dt)); for (let n = 1, e = clear(now), go = now; !this.soft && n < 6 && e < -.0018; n++) { go = go.map((v, i) => was[i] + clamp(v + (q[i] - v) * (n === 5 ? 1 : .3) - was[i], -HURRY * dt, HURRY * dt)); const f = clear(go); if (f > e) { e = f; now = go; } } this.th = now; this.chains.push(pose(now));
     for (const [c, ch] of this.chains.entries()) for (let k = 0; k < 3; k++) this.bones[c * 3 + k + 1].multiplyMatrices(frame(M, ch.p[k], ch.p[k + 1], ch.n), BACK[c * 3 + k]);
   }
   // where the fingers are now, in the world

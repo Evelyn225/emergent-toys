@@ -284,3 +284,14 @@ test('the dream papers the sky and nothing else', async () => {
   const m = await load('shaders.js'); for (const s of [m.cityMaterial(), m.terrainMaterial(), m.terrainMaterial(true), m.solidMaterial({ rock: true }), m.solidMaterial({ crag: true })]) assert.equal(s.fragmentShader.match(/print_\(/g).length, 1, 'there, but never used');
   assert.match(fs.readFileSync(path.join(DIR, 'sky.js'), 'utf8'), /uWarp\.w > 0\.[\s\S]*print_\(/);
 });
+
+test('a thumb bends only where and as far as a thumb does', async () => {
+  const { THUMB, pose, aim } = await load('hand.js'), DEG = 180 / Math.PI, sub = (a, b) => a.map((v, i) => v - b[i]), bend = (a, b) => Math.acos(Math.min(1, a.reduce((s, v, i) => s + v * b[i], 0) / Math.hypot(...a) / Math.hypot(...b))) * DEG;
+  const check = (p, why) => { const s = [0, 1, 2].map(i => sub(p[i + 1], p[i])), out = Math.atan2(-s[0][0], -s[0][2]) * DEG; assert.ok(out > -8 && out < 64, `${why}: it stands ${out.toFixed(0)} degrees out`); assert.ok(bend(s[0], s[1]) < 41 && bend(s[1], s[2]) < 36, `${why}: folded too far`); };
+  for (const tip of [[.1, .1, .1], [-.1, .05, .1], [0, 0, 0], [-.026, -.009, .030], [0, -.2, .1], [.05, .02, -.2]]) check(pose(aim(tip)).p, `asked for ${tip}`); assert.ok(THUMB.every(([a, b]) => b - a < 1.3));
+  const pen = new Proxy(function () {}, { get: (_, k) => k === 'measureText' ? () => ({ width: 1 }) : k === Symbol.toPrimitive ? () => 0 : pen, set: () => true, apply: () => pen }), had = global.document; global.document = { createElement: () => ({ getContext: () => pen }) };
+  try {
+    const { Held, ITEMS } = await load('items.js'), THREE = await load('three.module.min.js'), held = new Held(new THREE.Group()), where = { x: 0, y: 0, z: 0, wide: 1, zoom: 1, hide: false }, cam = new THREE.Vector3();
+    for (const [i, d] of ITEMS.entries()) for (const [k, c] of d.clips.entries()) { held.take(i); held.inspect(k); let last; for (let n = 0; n < c.d * 60; n++) { held.update(1 / 60, where, cam); const p = held.hand.chains[4].p, u = sub(p[1], p[0]); check(p, `${d.name} ${k} at ${(n / 60).toFixed(2)}s`); if (last && n > 30) assert.ok(bend(last, u) < 24, `${d.name} ${k} at ${(n / 60).toFixed(2)}s: it jumps ${bend(last, u).toFixed(0)} degrees in a frame`); last = u; } }
+  } finally { global.document = had; }
+});
