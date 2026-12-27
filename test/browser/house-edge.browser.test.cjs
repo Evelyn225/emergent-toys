@@ -32,9 +32,8 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.evaluate(() => { g.queue = [{ at: 1e9, type: 'die', x: 0 }]; window.target = g.spawn('die', g.wide * 0.5, -6); target.speed = 0; g.hand[1] = g.make(0); });
       await page.waitForFunction(() => hand[1] && hand[1].card === g.hand[1] && Math.abs(hand[1].y - slotAt(1)[1]) < 2);
       const [cx, cy, tx, ty] = await page.evaluate(() => [hand[1].x, hand[1].y, ...toScreen(target.p)]);
-      await page.mouse.move(cx, cy); await page.mouse.down();
-      for (const k of [0.2, 0.4, 0.6]) await page.mouse.move(cx + (tx - cx) * k, cy + (ty - cy) * k);
-      await page.mouse.up();
+      // Sent as one quick gesture. On a slow machine real mouse moves arrive so far apart that it is a drop, not a flick.
+      await page.evaluate(([cx, cy, tx, ty]) => { const at = (type, k) => stage.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1, buttons: 1, clientX: cx + (tx - cx) * k, clientY: cy + (ty - cy) * k })); at('pointerdown', 0); for (const k of [0.2, 0.4, 0.6]) at('pointermove', k); at('pointerup', 0.6); }, [cx, cy, tx, ty]);
       await page.waitForFunction(() => target.dead);
       await page.waitForFunction(() => g.hand.every(Boolean));
       // Dropping a card without a flick keeps it.
@@ -46,14 +45,32 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.keyboard.press('3');
       await page.waitForFunction(k => thrown === k + 1, n);
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.chips = 100; });
-      await page.click('#do button:has-text("Open a pack")');
+      await page.waitForFunction(() => mode === 'shop');
+      for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height < d.y, 'the shelf fits above the buttons'); }
+      // A charm, bought with a tap to look and a tap to buy.
+      await page.evaluate(() => { g.chips = 400; g.shelf[0].id = 'POCKET'; layShop(); });
+      await page.click('#pockets button >> nth=0');
+      assert.match(await page.textContent('#say'), /fourth card/);
+      await page.click('#do button:has-text("Buy, ")');
+      assert.deepStrictEqual(await page.evaluate(() => [...g.charms]), ['POCKET']);
+      assert.ok(await page.locator('#pockets button >> nth=0').isDisabled(), 'sold');
+      // In the deck, a card can be polished or cut out.
+      await page.click('#do button:has-text("Deck ")');
+      await page.click('#pockets button:has-text("") >> nth=-1'); await page.click('#do button:has-text("Make it ")');
+      assert.ok(await page.evaluate(() => g.chips < 400));
+      await page.click('#do button:text-is("Back")'); await page.click('#do button:has-text("Deck ")');
+      const deck = await page.evaluate(() => g.deck.length);
+      await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Cut it")'); await page.click('#do button:text-is("Back")');
+      assert.strictEqual(await page.evaluate(() => g.deck.length), deck - 1);
+      await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy, ")');
       assert.strictEqual(await page.evaluate(() => mode), 'pack');
       await page.click('#do button:text-is("Tear it open")');
       await page.click('#do button:text-is("Turn them all over")');
       await page.click('#do button:text-is("Done")');
-      assert.strictEqual(await page.evaluate(() => g.deck.length), 13);
+      assert.strictEqual(await page.evaluate(() => g.deck.length), 12);
       await page.click('#do button:text-is("Wave 2")');
-      assert.strictEqual(await page.textContent('#wave'), 'Wave 2');
+      assert.match(await page.textContent('#wave'), /^Wave 2/);
+      assert.strictEqual(await page.evaluate(() => g.hand.length), 4);
       // The binder outlives the page, opens a card, and lets a swipe turn it.
       await page.reload();
       await page.waitForFunction(() => pack && last > 0);

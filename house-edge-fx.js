@@ -1,0 +1,67 @@
+'use strict';
+// House Edge: sound, and the sparks, rings, numbers and lightning drawn over the table. Shares its names with house-edge.html.
+// ---------- sound: everything is made here, there are no files
+let ac = null, out = null, noise = null, muted = false;
+try { muted = localStorage.getItem('house-edge-mute') === '1'; } catch (e) {}
+function wake() { if (ac) { if (ac.state !== 'running') ac.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A(); const lim = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = muted ? 0 : 0.55; out.connect(lim).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+const heard = {};
+function env(v, t, len) { const n = ac.createGain(); n.gain.setValueAtTime(v, t); n.gain.exponentialRampToValueAtTime(0.0008, t + len); n.connect(out); return n; }
+function tone(f, to, len, v, type = 'sine', wait = 0) { if (!ac || muted) return; const t = ac.currentTime + wait, o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); o.connect(env(v, t, len)); o.start(t); o.stop(t + len); }
+function hiss(f, to, len, v, q = 1, type = 'bandpass') { if (!ac || muted) return; const t = ac.currentTime, s = ac.createBufferSource(), b = ac.createBiquadFilter(); s.buffer = noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + len); s.connect(b).connect(env(v, t, len)); s.start(t, Math.random() * 0.4); s.stop(t + len); }
+const often = (k, gap) => { if (now - (heard[k] ?? -9) < gap) return false; heard[k] = now; return true; };
+const buzz = n => { try { if (!muted) navigator.vibrate?.(n); } catch (e) {} };
+
+// ---------- effects on the second canvas
+let bits = [], rings = [], bolts = [], nums = [];
+const puff = (p, n, color, speed = 5, up = 4) => { for (let i = 0; i < n && bits.length < 380; i++) bits.push({ p: [p[0], p[1] + 0.2, p[2]], v: [rand(-1, 1) * speed, rand(0.2, 1) * up, rand(-1, 1) * speed], life: rand(0.3, 0.75), t: 0, color, s: rand(0.05, 0.13) }); };
+const screenBurst = (x, y, n, color, speed = 420) => { for (let i = 0; i < n; i++) { const a = rand(0, 6.3), s = rand(0.2, 1) * speed; bits.push({ flat: true, p: [x, y], v: [Math.cos(a) * s, Math.sin(a) * s], life: rand(0.4, 1), t: 0, color, s: rand(2, 6) }); } };
+const SHINE = ['#fff', '#8fe9ff', '#ff9df2', '#ffd447', '#b6ff9d'];
+function happen(e) {
+    const w = e.what;
+    if (w === 'throw') { hiss(700, 3200, 0.16, 0.5, 1.2); if (e.finish) tone(1400, 2600, 0.18, 0.05, 'triangle'); buzz(8); }
+    if (w === 'thock') { if (often('thock', 0.02)) { hiss(e.heavy ? 500 : 2100, 260, 0.07, 0.9, 0.8); tone(e.heavy ? 130 : 260, 60, 0.12, 0.6); } puff(e.p, 5, '#fff3d6', 4, 4); slow = Math.max(slow, e.heavy ? 0.09 : 0.045); shake = Math.max(shake, e.heavy ? 0.9 : 0.35); buzz(e.heavy ? 30 : 14); }
+    if (w === 'kill') { if (now - comboAt > 1.1) combo = 0; combo++; comboAt = now; puff(e.p, 7, '#fff', 5, 5); if (often('kill', 0.03)) tone(330 * 2 ** (Math.min(combo, 16) * 2 / 12), 340 * 2 ** (Math.min(combo, 16) * 2 / 12), 0.12, 0.1, 'triangle'); if (e.type === 'boss' || e.type === 'big') { slow = 0.16; shake = 1.4; } }
+    if (w === 'knock' && often('knock', 0.04)) tone(420, 180, 0.06, 0.25, 'square');
+    if (w === 'clack' && often('clack', 0.025)) { hiss(rand(2400, 3800), 1500, 0.035, clamp(e.hard / 12, 0.1, 0.6), 5); }
+    if (w === 'pay') { nums.push({ p: e.p, n: '+' + e.n, t: 0, gold: e.gold, big: e.n >= 6 }); if (often('pay', 0.03)) { tone(900 + e.n * 60, 900 + e.n * 60, 0.07, 0.1, 'square'); tone(1350 + e.n * 90, 1350 + e.n * 90, 0.12, 0.07, 'square', 0.05); } }
+    if (w === 'blast' && e.rock) { shake = 1.7; slow = 0.12; tone(70, 24, 0.7, 1); puff(e.p, 20, '#ffd447', 9, 10); }
+    if (w === 'blast') { rings.push({ p: e.p, r: e.r, t: 0, life: 0.4, color: e.well ? '#b18bff' : '#ffb04a', fill: true }); puff(e.p, 26, '#ffb04a', 8, 9); puff(e.p, 12, '#ff5d3a', 6, 7); hiss(900, 60, 0.5, 1.3, 0.5, 'lowpass'); tone(120, 32, 0.45, 0.9); shake = Math.max(shake, 1.1); slow = Math.max(slow, 0.07); buzz(40); }
+    if (w === 'frost') { rings.push({ p: e.p, r: e.r, t: 0, life: 0.6, color: '#8fe4ff', fill: true }); puff(e.p, 24, '#c9f5ff', 6, 5); for (let i = 0; i < 4; i++) tone(1800 + i * 420, 1700 + i * 420, 0.3, 0.07, 'sine', i * 0.03); hiss(5200, 7000, 0.25, 0.3, 2); }
+    if (w === 'spark') { bolts.push({ path: e.path, t: 0 }); for (const p of e.path) puff(p, 4, '#fff27a', 5, 5); hiss(3000, 900, 0.2, 0.6, 3); tone(880, 110, 0.18, 0.2, 'sawtooth'); }
+    if (w === 'well') { rings.push({ p: e.p, r: e.r, t: 0, life: 1.5, color: '#9a6bff', pull: true }); tone(60, 240, 1.4, 0.4); }
+    if (w === 'charm') { charmGlow[e.id] = 1; if (often('charm' + e.id, 0.12)) tone(1050, 1580, 0.12, 0.09, 'triangle'); }
+    if (w === 'heal') { tone(520, 1040, 0.3, 0.2, 'triangle'); screenBurst(70, 40, 16, '#ff5d5d', 200); }
+    if (w === 'fuse') { hiss(3800, 5200, 0.95, 0.22, 3); }
+    if (w === 'wall') { hiss(700, 300, 0.12, 0.8); tone(110, 70, 0.2, 0.7); puff(e.p, 10, '#c4704f', 5, 3); shake = Math.max(shake, 0.6); buzz(25); }
+    if (w === 'gust') { hiss(400, 1800, 0.55, 0.9, 0.9); gusts = 1; for (let i = 0; i < 40; i++) puff([rand(-g.wide, g.wide), rand(0, 1), rand(-6, 3)], 1, '#dff6ff', 1, 1); for (const b of bits.slice(-40)) if (!b.flat) b.v[2] = -rand(12, 24); }
+    if (w === 'rock') tone(1500, 180, 0.62, 0.22, 'sine');
+    if (w === 'sick') { tone(300, 180, 0.3, 0.2, 'sawtooth'); puff(e.p, 14, '#9ccc2f', 3, 4); }
+    if (w === 'plague') { if (often('plague', 0.05)) tone(rand(180, 260), 90, 0.14, 0.25, 'sawtooth'); puff(e.p, 8, '#9ccc2f', 4, 4); }
+    if (w === 'split') { tone(700, 1400, 0.08, 0.15, 'triangle'); puff(e.p, 6, '#8dffb0', 4, 2); }
+    if (w === 'bounce') { tone(1200, 2000, 0.09, 0.15, 'triangle'); puff(e.p, 8, '#fff', 4, 3); }
+    if (w === 'land') hiss(1400, 500, 0.05, 0.3); if (w === 'caught') hiss(1800, 900, 0.05, 0.5);
+    if (w === 'bite') { shake = 2; tone(160, 45, 0.5, 0.8, 'sawtooth'); puff(e.p, 16, '#ff5d5d', 6, 7); hurt = 1; buzz([40, 30, 60]); }
+    if (w === 'clear') { [0, 4, 7, 12].forEach((n, i) => tone(440 * 2 ** (n / 12), 440 * 2 ** (n / 12), 0.25, 0.16, 'triangle', i * 0.08)); setTimeout(() => { if (mode === 'fight' && !g.fighting) (e.won ? beaten : shop)(); }, 700); }
+    if (w === 'over') { tone(220, 40, 1.4, 0.6, 'sawtooth'); lost(); }
+    if (w === 'deal') { hiss(2600, 1500, 0.05, 0.25); }
+}
+let hurt = 0, gusts = 0;
+function drawOver(dt, real) {
+    const k = over.width / W; o2.setTransform(k, 0, 0, k, 0, 0); o2.clearRect(0, 0, W, HH);
+    for (const c of g.cards) { c.trail ||= []; if (!c.down) c.trail.push(c.p.slice()); else c.trail.shift(); if (c.trail.length > 9) c.trail.shift(); const pts = c.trail.map(toScreen); for (let i = 1; i < pts.length; i++) { o2.strokeStyle = c.finish ? SHINE[(i + c.card.id) % 5] : COLOR[c.kind]; o2.globalAlpha = i / pts.length * 0.5; o2.lineWidth = pts[i][2] * 0.34 * i / pts.length; o2.beginPath(); o2.moveTo(pts[i - 1][0], pts[i - 1][1]); o2.lineTo(pts[i][0], pts[i][1]); o2.stroke(); } if (c.finish && !c.down && Math.random() < 0.5) puff(c.p, 1, SHINE[Math.floor(rand(0, 5))], 1, 1); }
+    for (const f of g.fuses) { puff([f.p[0], f.p[1] + 0.3, f.p[2]], 1, SHINE[Math.random() < 0.5 ? 0 : 3], 2, 5); if (often('tick', 0.06 + f.t * 0.12)) tone(1500, 1400, 0.03, 0.12, 'square'); }
+    for (const r of rings) { r.t += dt; const a = r.t / r.life, s = toScreen(r.p), rr = r.r * s[2] * (r.pull ? 1 - (a * 3 % 1) : 1 - (1 - a) ** 3); o2.globalAlpha = r.pull ? 0.7 * (a * 3 % 1) : 1 - a; o2.strokeStyle = o2.fillStyle = r.color; o2.lineWidth = r.pull ? 4 : 9 * (1 - a) + 1; o2.beginPath(); o2.ellipse(s[0], s[1], Math.max(0, rr), Math.max(0, rr * 0.5), 0, 0, 7); o2.stroke(); if (r.fill) { o2.globalAlpha *= 0.35; o2.fill(); } }
+    for (const b of bolts) { b.t += dt; o2.globalAlpha = 1 - b.t / 0.26; for (const [w, c] of [[9, '#fff27a88'], [3, '#fff']]) { o2.strokeStyle = c; o2.lineWidth = w; o2.beginPath(); b.path.forEach((p, i) => { const s = toScreen([p[0], p[1] + 0.2, p[2]]); if (i) { const q = toScreen([b.path[i - 1][0], b.path[i - 1][1] + 0.2, b.path[i - 1][2]]); for (const j of [0.25, 0.5, 0.75]) o2.lineTo(mix(q[0], s[0], j) + rand(-11, 11), mix(q[1], s[1], j) + rand(-11, 11)); } o2.lineTo(s[0], s[1]); }); o2.stroke(); } }
+    for (const b of bits) { const d = b.flat ? real : dt; b.t += d; o2.fillStyle = b.color; o2.globalAlpha = clamp((1 - b.t / b.life) * 1.6, 0, 1); if (b.flat) { b.p[0] += b.v[0] * d; b.p[1] += b.v[1] * d; b.v[1] += 700 * d; o2.fillRect(b.p[0], b.p[1], b.s, b.s); } else { b.v[1] -= 16 * d; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * d; if (b.p[1] < 0.03) { b.p[1] = 0.03; b.v[1] *= -0.4; } const s = toScreen(b.p), z = b.s * s[2]; o2.fillRect(s[0] - z / 2, s[1] - z / 2, z, z); } }
+    o2.textAlign = 'center'; for (const n of nums) { n.t += dt; const s = toScreen([n.p[0], n.p[1] + 0.8 + n.t * 1.3, n.p[2]]), z = (n.big ? 34 : 24) * (n.t < 0.12 ? 0.6 + n.t * 5 : 1.1); o2.globalAlpha = clamp(3 - n.t * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#1d1220'; o2.strokeText(n.n, s[0], clamp(s[1], 70, HH - 20)); o2.fillStyle = n.gold ? '#ffce54' : n.big ? '#8dffb0' : '#fff3d6'; o2.fillText(n.n, s[0], clamp(s[1], 70, HH - 20)); }
+    charmRow(real);
+    if (combo > 2 && now - comboAt < 1.1) { const a = now - comboAt, z = Math.min(76, 34 + combo * 3) * (1 + Math.max(0, 0.12 - a) * 3); o2.globalAlpha = clamp((1.1 - a) * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 8; o2.strokeStyle = '#1d1220'; const y = HH < 480 ? 60 : 118; o2.strokeText(combo + ' hits', W / 2, y); o2.fillStyle = combo > 9 ? '#ffce54' : '#fff3d6'; o2.fillText(combo + ' hits', W / 2, y); }
+    if (gusts > 0) { gusts -= real * 2.2; o2.strokeStyle = '#e9fbff'; o2.lineWidth = 3; for (let i = 0; i < 9; i++) { const x = W * (0.12 + 0.76 * ((i * 0.37) % 1)), y = HH * (0.25 + gusts * 0.6 + (i * 0.61 % 1) * 0.2); o2.globalAlpha = clamp(gusts, 0, 1) * 0.6; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(mix(x, W / 2, 0.12), y - 70); o2.stroke(); } }
+    if (mode === 'reveal') for (const s of shown) if (s.isNew && s.up && s.face > 0.6) tag('New', s.x + s.h * 0.27, s.y - s.h * 0.5, 22);
+    if (mode === 'binder') binderOver();
+    if (mode === 'shop') shopOver(real);
+    if (mode === 'deck') deckOver();
+    if (hurt > 0) { hurt -= real * 1.6; o2.globalAlpha = clamp(hurt, 0, 1) * 0.4; o2.fillStyle = '#e02020'; o2.fillRect(0, 0, W, HH); }
+    if (mode === 'pack' && pack && pack.from !== null) { const y = pack.y - pack.h * 0.36; o2.globalAlpha = 0.9; o2.strokeStyle = '#fff'; o2.lineWidth = 4; o2.shadowColor = '#ffd447'; o2.shadowBlur = 16; o2.beginPath(); o2.moveTo(pack.from, y); o2.lineTo(pack.to, y); o2.stroke(); o2.shadowBlur = 0; }
+    o2.globalAlpha = 1; rings = rings.filter(r => r.t < r.life); bolts = bolts.filter(b => b.t < 0.26); bits = bits.filter(b => b.t < b.life); nums = nums.filter(n => n.t < 1);
+}

@@ -29,8 +29,32 @@ const HouseEdge = (() => {
   ];
   const SLICE = 0, BLAST = 1, FROST = 2, SPARK = 3, SPLIT = 4, RETURN = 5, WELL = 6, ANVIL = 7, RICOCHET = 8, FUSE = 9, WALL = 10, GUST = 11, METEOR = 12, LOADED = 13, PLAGUE = 14, MIRROR = 15;
   const FOIL = 1, HOLO = 2, GOLD = 3, PRISM = 4;
-  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
+  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 } };
+
+  // Charms last the whole run. Some are better the more packs you open, some the fewer.
+  const CHARMS = [
+    { id: 'POCKET',  name: 'Deep pocket',   cost: 55, does: 'You hold a fourth card.' },
+    { id: 'SHOE',    name: 'Horseshoe',     cost: 40, does: 'Every third throw is holo, if it was plain.' },
+    { id: 'SNAKE',   name: 'Snake eyes',    cost: 25, does: 'Dice that land on one pay ten.' },
+    { id: 'ROLLER',  name: 'High roller',   cost: 35, does: 'Dice that land on six pay double.' },
+    { id: 'HANDS',   name: 'Quick hands',   cost: 40, does: 'New cards reach your hand twice as fast.' },
+    { id: 'SHARP',   name: 'Whetstone',     cost: 60, does: 'Every card hits harder.' },
+    { id: 'WIDE',    name: 'Wide brim',     cost: 40, does: 'Blasts, ice, lightning and the rest reach further.' },
+    { id: 'CAT',     name: 'Black cat',     cost: 35, does: 'Every 13th kill explodes.' },
+    { id: 'DOMINO',  name: 'Domino',        cost: 35, does: 'Flying dice knock others out more easily, and harder.' },
+    { id: 'INSURE',  name: 'Insurance',     cost: 45, does: 'The first one to get through each wave is thrown back out.' },
+    { id: 'PENNY',   name: 'Lucky penny',   cost: 30, does: 'Shiny cards turn up twice as often in packs.' },
+    { id: 'COLD',    name: 'Cold snap',     cost: 35, does: 'Frozen ones shatter over their neighbours.' },
+    { id: 'PIGGY',   name: 'Piggy bank',    cost: 25, does: 'After each wave, one chip for every five you kept.' },
+    { id: 'RUBBER',  name: 'Rubber band',   cost: 45, does: 'Every card bounces to one more.' },
+    { id: 'WEIGHT',  name: 'Paperweight',   cost: 40, does: 'The horde walks slower.' },
+    { id: 'STREAK',  name: 'Hot streak',    cost: 30, does: 'Every ten hits in a row pay eight chips.' },
+    { id: 'FEATHER', name: 'Feather',       cost: 35, does: 'With ten cards or fewer, they all hit twice as hard.' },
+    { id: 'LONER',   name: 'Lone wolf',     cost: 30, does: 'Go into a wave without a new pack and everything pays half as much again.' },
+    { id: 'HOARD',   name: 'Magpie',        cost: 40, does: 'With twenty cards or more, one throw in three goes double.' },
+    { id: 'LEECH',   name: 'Red ribbon',    cost: 45, does: 'Every 40 kills give you back a heart.' }
+  ];
 
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const len = a => Math.hypot(a[0], a[1], a[2]);
@@ -49,23 +73,27 @@ const HouseEdge = (() => {
   const RIM = []; for (let i = 0; i < 8; i++) for (const z of [-0.2, 0.2]) RIM.push([Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), z]);
 
   function create({ random = Math.random, wide = 4.6 } = {}) {
-    const g = { wide, time: 0, wave: 0, hearts: HEARTS, chips: 0, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], fighting: false, over: false, next: 0, id: 1 };
+    const g = { wide, time: 0, wave: 0, hearts: HEARTS, chips: 0, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], slots: SLOTS, shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
     const say = (what, more) => g.events.push({ what, ...more });
     const pick = a => a[Math.floor(random() * a.length)];
+    const own = id => g.charms.includes(id);
+    const ring = id => say('charm', { id });
+    const harder = () => (own('SHARP') ? 1 : 0) + (own('FEATHER') && g.deck.length <= 10 ? 1 : 0);
+    const size = () => HAND + (own('POCKET') ? 1 : 0);
     const alive = () => g.enemies.filter(e => !e.dead);
 
     // ---------- packs and the deck
     const make = (kind, finish = 0) => ({ id: g.id++, kind, finish });
     function finishRoll(least = 0) {
       let r = random();
-      for (let f = 4; f > 0; f--) if ((r -= ODDS[f]) < 0) return Math.max(f, least);
+      for (let f = 4; f > 0; f--) if ((r -= ODDS[f] * (own('PENNY') ? 2 : 1)) < 0) return Math.max(f, least);
       return least;
     }
     // Five cards, the last always shiny. What turns up is yours for the run.
     function openPack() {
       const out = [];
       for (let i = 0; i < PACK; i++) { let k; do k = Math.floor(random() * KINDS.length); while (out.filter(c => c.kind === k).length > 1); out.push(make(k, finishRoll(i === PACK - 1 ? FOIL : 0))); }
-      g.deck.push(...out);
+      g.deck.push(...out); g.packed = true;
       return out;
     }
     function deal() {
@@ -78,7 +106,8 @@ const HouseEdge = (() => {
 
     // ---------- waves
     function startWave() {
-      g.wave++; g.fighting = true; g.queue = []; g.draw = []; g.hand = [null, null, null]; for (let i = 0; i < HAND; i++) g.hand[i] = deal();
+      g.wave++; g.fighting = true; g.queue = []; g.draw = []; g.hand = Array(size()).fill(null); g.wait = g.hand.map(() => 0); for (let i = 0; i < g.hand.length; i++) g.hand[i] = deal();
+      g.alone = own('LONER') && !g.packed; g.packed = false; g.saved = false; if (g.alone) ring('LONER');
       const n = Math.round(7 + g.wave * 4 + g.wave * g.wave * 0.45), w = g.wide - 0.7; let t = 0.4, left = n;
       while (left > 0) {            // they come in ragged rows
         const row = Math.min(left, 3 + Math.floor(random() * Math.min(7, 1.5 + g.wave * 0.6)));
@@ -92,8 +121,9 @@ const HouseEdge = (() => {
       g.queue.sort((a, b) => a.at - b.at); g.next = 0;
       say('wave', { n: g.wave });
     }
+    const late = () => Math.max(0, Math.floor((g.wave - 8) * 0.5));      // past wave eight they toughen up for real
     function spawn(type, x, z = Math.max(FAR, -10 - g.wave * 2)) {
-      const T = TYPES[type], hp = type === 'boss' ? T.hp + g.wave * 4 : T.hp + (type === 'big' ? Math.floor(g.wave / 3) : random() < (g.wave - 2) * 0.1 ? Math.ceil(g.wave / 8) : 0);
+      const T = TYPES[type], hp = type === 'boss' ? T.hp + g.wave * 4 : T.hp + (type === 'big' ? Math.floor(g.wave / 3) + late() * 2 : random() < (g.wave - 2) * 0.1 ? Math.ceil(g.wave / 8) + late() : 0);
       const e = { id: g.id++, type, h: T.h, mass: T.mass, hp, full: hp, speed: T.speed * (1 + g.wave * 0.06) * (0.9 + random() * 0.2), p: [x, T.h, z], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], beat: random() * 7, ice: 0, sick: null, loaded: false, flash: 0, dead: false, rest: 0, age: 0, gone: 0, pays: 1, struck: null };
       g.enemies.push(e); return e;
     }
@@ -101,13 +131,18 @@ const HouseEdge = (() => {
     // ---------- hurting things
     function hit(e, damage, push, gold, six) {
       if (e.dead) return;
-      const dmg = damage * (e.ice > 0 ? 2 : 1);
+      const dmg = damage * (e.ice > 0 ? 2 : 1), iced = e.ice > 0;
       e.hp -= dmg; e.flash = 1;
       if (e.hp > 0) { e.v[0] += push[0] / e.mass * 0.6; e.v[2] += push[2] / e.mass * 0.6; say('hurt', { p: e.p.slice(), size: e.h }); return; }
       e.dead = true; e.sick = null; e.loaded = !!six; e.pays = gold ? 2 : 1; e.age = 0; e.ice = 0; const m = Math.sqrt(e.mass);
       e.v = [push[0] / m, Math.max(2.6, push[1] / m), push[2] / m];
       const l = len(e.v); e.w = [(e.v[2] / e.h) * 0.8 + (random() - 0.5) * 9, (random() - 0.5) * 12, (-e.v[0] / e.h) * 0.8 + (random() - 0.5) * 9].map(n => Math.max(-22, Math.min(22, n)));
       say('kill', { p: e.p.slice(), type: e.type, hard: l });
+      g.kills++; g.row = g.time - g.rowAt > 1.1 ? 1 : g.row + 1; g.rowAt = g.time;
+      if (own('CAT') && g.kills % 13 === 0) { ring('CAT'); g.later.push({ at: g.time + 0.16, run: () => { burst(e.p, 2.2, 2, 9, gold); say('blast', { p: [e.p[0], 0, e.p[2]], r: 2.2 }); } }); }
+      if (own('COLD') && iced) { ring('COLD'); g.later.push({ at: g.time + 0.12, run: () => { burst(e.p, 1.5, 1 + harder(), 6, gold); say('frost', { p: [e.p[0], 0, e.p[2]], r: 1.5 }); } }); }
+      if (own('STREAK') && g.row % 10 === 0) { ring('STREAK'); g.chips += 8; say('pay', { p: e.p.slice(), n: 8, off: true, gold: true }); }
+      if (own('LEECH') && g.kills % 40 === 0 && g.hearts < HEARTS) { ring('LEECH'); g.hearts++; say('heal', {}); }
     }
     const near = (p, r) => alive().filter(e => Math.hypot(e.p[0] - p[0], e.p[2] - p[2]) < r + e.h).sort((a, b) => Math.hypot(a.p[0] - p[0], a.p[2] - p[2]) - Math.hypot(b.p[0] - p[0], b.p[2] - p[2]));
     function burst(p, r, damage, force, gold) {
@@ -115,7 +150,7 @@ const HouseEdge = (() => {
       for (const e of g.enemies) if (e.dead) { const dx = e.p[0] - p[0], dz = e.p[2] - p[2], d = Math.hypot(dx, dz) || 0.1; if (d < r && e.age > 0.05) { e.v[0] += dx / d * force * 0.5; e.v[1] += force * 0.4; e.v[2] += dz / d * force * 0.5; } }
     }
     function effect(c, p, again = false, e = null) {     // what a card does where it lands or hits
-      const prism = c.finish === PRISM, big = (prism ? 1.6 : 1) * (c.ghost ? 0.75 : 1), gold = c.finish === GOLD, dmg = prism ? 2 : 1;
+      const prism = c.finish === PRISM, big = (prism ? 1.6 : 1) * (c.ghost ? 0.75 : 1) * (own('WIDE') ? 1.25 : 1), gold = c.finish === GOLD, dmg = (prism ? 2 : 1) + harder();
       p = [p[0], 0, p[2]];
       if (c.kind === BLAST) { burst(p, 1.9 * big, dmg + 1, 8, gold); say('blast', { p, r: 1.9 * big }); }
       if (c.kind === FROST) { for (const e of near(p, 2.1 * big)) { hit(e, dmg, [0, 2, -1], gold); if (!e.dead) e.ice = 3.5; } say('frost', { p, r: 2.1 * big }); }
@@ -136,23 +171,26 @@ const HouseEdge = (() => {
     // ---------- throwing
     // from: where it leaves the hand. to: the place on the table it is heading for. curve: sideways pull, from a bent swipe.
     function launch(card, from, to, speed, curve = 0, more = {}) {
-      const kind = more.kind ?? card.kind, d = Math.max(1, Math.hypot(to[0] - from[0], to[2] - from[2])), heavy = kind === ANVIL, s = speed * (heavy ? 0.8 : 1), t = d / s;
-      const c = { card, kind, finish: card.finish, p: from.slice(), v: [(to[0] - from[0]) / t - curve * t / 2, (0.45 - from[1]) / t + 3 * t, (to[2] - from[2]) / t], curve, t: 0, reach: t, turn: random() * 6, hits: new Set(), left: kind === SLICE ? (card.finish === PRISM ? 99 : 3) : heavy || kind === RETURN ? 99 : kind === RICOCHET ? (card.finish === PRISM ? 16 : 7) : kind === LOADED ? 2 : 1, bounce: card.finish === FOIL ? 2 : 0, ghost: false, back: false, size: 1, down: 0, ...more };
+      const kind = more.kind ?? card.kind, finish = more.finish ?? card.finish, d = Math.max(1, Math.hypot(to[0] - from[0], to[2] - from[2])), heavy = kind === ANVIL, s = speed * (heavy ? 0.8 : 1), t = d / s;
+      const c = { card, kind, finish, p: from.slice(), v: [(to[0] - from[0]) / t - curve * t / 2, (0.45 - from[1]) / t + 3 * t, (to[2] - from[2]) / t], curve, t: 0, reach: t, turn: random() * 6, hits: new Set(), left: kind === SLICE ? (finish === PRISM ? 99 : 3) : heavy || kind === RETURN ? 99 : kind === RICOCHET ? (finish === PRISM ? 16 : 7) : kind === LOADED ? 2 : 1, bounce: (finish === FOIL ? 2 : 0) + (own('RUBBER') ? 1 : 0), ghost: false, back: false, size: 1, down: 0, ...more };
       g.cards.push(c); return c;
     }
     function throwCard(slot, from, to, speed, curve = 0) {
       const card = g.hand[slot];
       if (!card || !g.fighting) return null;
-      g.hand[slot] = null; g.wait[slot] = g.time + 0.42;
+      g.hand[slot] = null; g.wait[slot] = g.time + (own('HANDS') ? 0.2 : 0.42); g.throws++;
       const kind = card.kind === MIRROR ? g.last : card.kind; g.last = kind;
-      const c = launch(card, from, to, speed, curve, { kind });
-      if (card.finish === HOLO) for (const s of [-1, 1]) launch(card, from, [to[0] + s * 1.5, 0, to[2]], speed * 0.96, curve, { kind, ghost: true });
-      say('throw', { finish: card.finish, kind, speed });
+      let finish = card.finish;
+      if (own('SHOE') && !finish && g.throws % 3 === 0) { finish = HOLO; ring('SHOE'); }
+      const c = launch(card, from, to, speed, curve, { kind, finish });
+      if (own('HOARD') && g.deck.length >= 20 && random() < 1 / 3) { ring('HOARD'); launch(card, from, [to[0] + (random() < 0.5 ? -1 : 1) * 0.9, 0, to[2]], speed * 0.9, curve, { kind, finish, ghost: true }); }
+      if (finish === HOLO) for (const s of [-1, 1]) launch(card, from, [to[0] + s * 1.5, 0, to[2]], speed * 0.96, curve, { kind, finish, ghost: true });
+      say('throw', { finish, kind, speed });
       return c;
     }
     function strike(c, e) {
       c.hits.add(e); c.left--;
-      const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : 1) + (c.finish === PRISM ? 1 : 0);
+      const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : 1) + (c.finish === PRISM ? 1 : 0) + harder();
       say('thock', { p: e.p.slice(), finish: c.finish, heavy: c.kind === ANVIL });
       hit(e, dmg, [c.v[0] / l * f + (random() - 0.5) * 2, c.kind === ANVIL ? 7 : 4.6, c.v[2] / l * f], c.finish === GOLD, c.kind === LOADED);
       if (c.kind !== SLICE && c.kind !== ANVIL && c.kind !== RETURN) effect(c, e.p, false, e);
@@ -200,7 +238,7 @@ const HouseEdge = (() => {
     function march(e, dt) {
       e.flash = Math.max(0, e.flash - dt * 5);
       if (e.ice > 0) { e.ice -= dt; e.v[0] *= 0.9; e.v[2] *= 0.9; }
-      else { e.beat += dt * e.speed * (e.type === 'chip' ? 3.2 : 5.2); e.p[2] += e.speed * dt; }
+      else { e.beat += dt * e.speed * (e.type === 'chip' ? 3.2 : 5.2); e.p[2] += e.speed * dt * (own('WEIGHT') ? 0.82 : 1); }
       const drag = Math.exp(-dt * 5); e.p[0] += e.v[0] * dt; e.p[2] += e.v[2] * dt; e.v[0] *= drag; e.v[2] *= drag;
       const edge = g.wide - e.h; if (Math.abs(e.p[0]) > edge) e.p[0] += (Math.sign(e.p[0]) * edge - e.p[0]) * Math.min(1, dt * 6);
       e.p[2] = Math.max(FAR - 1, e.p[2]);
@@ -212,6 +250,7 @@ const HouseEdge = (() => {
       }
       if (e.type === 'chip') { const a = e.beat, r = Math.SQRT1_2; e.p[1] = e.h; e.q = mul([Math.sin(a / 2), 0, 0, Math.cos(a / 2)], [0, r, 0, r]); }
       else { const a = Math.sin(e.beat) * 0.13, hop = e.ice > 0 ? 0 : Math.abs(Math.cos(e.beat)); e.q = [0, 0, Math.sin(a / 2), Math.cos(a / 2)]; e.p[1] = e.h * 1.16 + hop * 0.16; }
+      if (e.p[2] > NEAR && own('INSURE') && !g.saved) { g.saved = true; ring('INSURE'); hit(e, 999, [0, 9, -16], false); return; }
       if (e.p[2] > NEAR) { e.gone = 1; g.hearts -= e.type === 'boss' ? 3 : e.type === 'big' ? 2 : 1; say('bite', { p: e.p.slice() }); if (g.hearts <= 0) { g.hearts = 0; g.over = true; g.fighting = false; say('over', {}); } }
     }
     function mul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
@@ -239,11 +278,12 @@ const HouseEdge = (() => {
       e.p[1] += deep * 0.7;
       if (deep) { const k = Math.exp(-dt * 1.6); e.w = e.w.map(n => n * k); e.v[0] *= k; e.v[2] *= k; }
       e.rest = deep && len(e.v) < 0.5 && len(e.w) < 1.1 ? e.rest + dt : 0;
-      if (!e.paid && (e.rest > 0.12 || e.age > 3.5)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : faceUp(e.q) * (e.type === 'boss' ? 12 : e.type === 'big' ? 3 : 1));
+      if (!e.paid && (e.rest > 0.12 || e.age > 3.5)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (e.type === 'boss' ? 12 : e.type === 'big' ? 3 : 1));
       if (!e.paid && e.p[1] < -3) pay(e, e.type === 'boss' ? 72 : e.type === 'big' ? 18 : 6, true);
       if (e.paid) { e.gone += dt * 1.8; if (e.p[1] < -9) e.gone = 1; }
     }
-    function pay(e, n, off = false) { e.paid = true; n *= e.pays; g.chips += n; say('pay', { p: [e.p[0], Math.max(0, e.p[1]), e.p[2]], n, off, gold: e.pays > 1 }); }
+    function worth(n) { if (n === 1 && own('SNAKE')) { ring('SNAKE'); return 10; } if (n === 6 && own('ROLLER')) { ring('ROLLER'); return 12; } return n; }
+    function pay(e, n, off = false) { e.paid = true; n = Math.round(n * e.pays * (g.alone ? 1.5 : 1)); g.chips += n; say('pay', { p: [e.p[0], Math.max(0, e.p[1]), e.p[2]], n, off, gold: e.pays > 1 }); }
 
     function crowd() {              // nobody stands inside anybody, and a flying one knocks down whoever it lands on
       const all = g.enemies;
@@ -258,7 +298,7 @@ const HouseEdge = (() => {
         if (rel <= 0) continue;
         if (a.dead && b.dead) { const k = rel * 1.3; for (const [o, s, m] of [[a, -1, ka], [b, 1, kb]]) { o.v[0] += s * nx * k * m; o.v[1] += s * ny * k * m; o.v[2] += s * nz * k * m; } continue; }
         const live = a.dead ? b : a, body = a.dead ? a : b, s = a.dead ? 1 : -1;
-        if (rel > 3.4 && body.struck !== live) { body.struck = live; const v = body.v.slice(); hit(live, body.type === 'boss' ? 5 : 1, [v[0] * 0.8 + s * nx * 2, 4.4, v[2] * 0.8 + s * nz * 2].map(n => n * Math.min(2, body.mass)), body.pays > 1, body.loaded); say('knock', { p: live.p.slice() }); }
+        if (rel > (own('DOMINO') ? 2.2 : 3.4) && body.struck !== live) { body.struck = live; const v = body.v.slice(); hit(live, (body.type === 'boss' ? 5 : 1) + (own('DOMINO') ? 1 : 0), [v[0] * 0.8 + s * nx * 2, 4.4, v[2] * 0.8 + s * nz * 2].map(n => n * Math.min(2, body.mass)), body.pays > 1, body.loaded); say('knock', { p: live.p.slice() }); }
         const k = rel * 1.25; body.v[0] -= s * nx * k * 0.7; body.v[2] -= s * nz * k * 0.7;
       }
     }
@@ -268,7 +308,7 @@ const HouseEdge = (() => {
       for (const l of g.later.filter(l => l.at <= g.time)) { g.later.splice(g.later.indexOf(l), 1); l.run(); }
       if (g.fighting) { g.next += dt; while (g.queue.length && g.queue[0].at <= g.next) { const s = g.queue.shift(); spawn(s.type, s.x); } }
       // An empty slot keeps asking: with a small deck every card can be in the air at once.
-      if (g.fighting) for (let i = 0; i < HAND; i++) if (!g.hand[i] && g.time >= g.wait[i] && (g.hand[i] = deal())) say('deal', { slot: i });
+      if (g.fighting) for (let i = 0; i < g.hand.length; i++) if (!g.hand[i] && g.time >= g.wait[i] && (g.hand[i] = deal())) say('deal', { slot: i });
       flyCards(dt);
       for (const w of g.wells) {
         w.t += dt;
@@ -285,23 +325,53 @@ const HouseEdge = (() => {
       for (const e of g.enemies) if (e.dead) { tumble(e, dt / 2); tumble(e, dt / 2); } else if (g.fighting) march(e, dt);
       crowd();
       g.enemies = g.enemies.filter(e => e.gone < 1);
-      if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.cards = g.cards.filter(c => c.down); say('clear', { n: g.wave }); }
+      if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.cards = g.cards.filter(c => c.down); if (own('PIGGY') && g.chips >= 5) { const n = Math.min(25, Math.floor(g.chips / 5)); g.chips += n; ring('PIGGY'); } g.rolls = 0; stock(); say('clear', { n: g.wave, won: g.wave === WIN }); }
     }
-    const price = () => 20 + Math.max(0, g.wave - 1) * 6;
+    const price = () => 20 + Math.max(0, g.wave - 1) * 7;
+    // ---------- the store: three charms, a pack, a single card, and a heart
+    function stock() {
+      const left = CHARMS.filter(c => !own(c.id)), out = [];
+      while (out.length < 3 && left.length) out.push({ what: 'charm', id: left.splice(Math.floor(random() * left.length), 1)[0].id });
+      g.shelf = [...out, { what: 'pack' }, { what: 'card', card: make(Math.floor(random() * KINDS.length), finishRoll(random() < 0.5 ? FOIL : 0)) }, { what: 'heart' }];
+    }
+    const dear = () => 1 + Math.max(0, g.wave - 1) * 0.12;
+    function cost(item) {
+      if (item.what === 'charm') return Math.round(CHARMS.find(c => c.id === item.id).cost * dear());
+      return item.what === 'pack' ? price() : item.what === 'heart' ? 10 + g.wave * 6 : Math.round([8, 16, 26, 34, 70][item.card.finish] * dear());
+    }
+    const canBuy = item => !!item && !item.sold && !g.fighting && !g.over && g.chips >= cost(item) && !(item.what === 'heart' && g.hearts >= HEARTS) && !(item.what === 'charm' && g.charms.length >= g.slots);
+    // Buys what is on the shelf, and gives back the cards that came with it.
+    function take(item) {
+      if (!g.shelf.includes(item) || !canBuy(item)) return null;
+      if (item.what === 'pack') return buy();
+      g.chips -= cost(item); item.sold = true;
+      if (item.what === 'card') { g.deck.push(item.card); return [item.card]; }
+      if (item.what === 'heart') g.hearts++; else g.charms.push(item.id);
+      return [];
+    }
+    const worthOf = id => Math.round(CHARMS.find(c => c.id === id).cost * 0.5);
+    function sell(id) { const i = g.charms.indexOf(id); if (i < 0 || g.fighting) return false; g.chips += worthOf(id); g.charms.splice(i, 1); return true; }
+    // Work on the deck itself: throw a card out, or make it one step shinier.
+    const cutCost = () => Math.round((6 + g.cuts * 5) * dear()), polishCost = card => Math.round([22, 30, 45, 80][card.finish] * dear());
+    const canCut = () => !g.fighting && g.deck.length > MIN_DECK && g.chips >= cutCost(), canPolish = card => !g.fighting && card.finish < PRISM && g.chips >= polishCost(card);
+    function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.chips -= cutCost(); g.deck.splice(i, 1); g.cuts++; return true; }
+    function polish(card) { if (!g.deck.includes(card) || !canPolish(card)) return false; g.chips -= polishCost(card); card.finish++; return true; }
+    const rerollCost = () => 5 + g.rolls * 4;
+    function reroll() { if (g.fighting || g.chips < rerollCost() || CHARMS.length === g.charms.length) return false; g.chips -= rerollCost(); g.rolls++; stock(); return true; }
     const buy = () => { if (g.chips < price()) return null; g.chips -= price(); return openPack(); };
     for (let i = 0; i < 3; i++) g.deck.push(make(SLICE));
-    return Object.assign(g, { openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
+    return Object.assign(g, { sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
   }
   // ---------- the binder: how many of each card you have ever found. It comes out of storage, so nothing in it is trusted.
-  const KEY = (kind, finish) => kind * FINISHES.length + finish, SLOTS = () => KINDS.length * FINISHES.length;
+  const KEY = (kind, finish) => kind * FINISHES.length + finish, POCKETS = () => KINDS.length * FINISHES.length;
   const whole = (n, most) => Number.isInteger(n) && n > 0 ? Math.min(n, most) : 0;
   function book(text) {
     let b = null; try { b = JSON.parse(text); } catch (e) {}
     const got = b && Array.isArray(b.got) ? b.got : [];
-    return { v: 1, got: Array.from({ length: SLOTS() }, (_, i) => whole(got[i], 9999)), best: whole(b && b.best, 9999) };
+    return { v: 1, got: Array.from({ length: POCKETS() }, (_, i) => whole(got[i], 9999)), best: whole(b && b.best, 9999) };
   }
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { book, collect, found, KEY, SLOTS, KINDS, FINISHES, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();
