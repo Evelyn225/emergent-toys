@@ -111,9 +111,9 @@ test('the fractals fit inside their openings', async () => {
 });
 
 test('everything you can hold is shown off properly', async () => {
-  const { ITEMS, FINISHES } = await load('items.js'); assert.ok(ITEMS.length >= 4);
+  const { ITEMS, FINISHES } = await load('items.js'); assert.ok(ITEMS.length >= 6);
   for (const d of ITEMS) { if (d.names) assert.equal(d.names.length, FINISHES.length); for (const [i, c] of d.clips.entries()) { const at = `${d.name} ${i}`;
-    for (const k of ['p', 'r', 'h', 'th', 'a', 'b', 'c', 'w', 'f']) if (c[k]) { for (let j = 1; j < c[k].length; j++) assert.ok(c[k][j][0] > c[k][j - 1][0], `${at} ${k} ${j} goes forwards in time`); if (k !== 'th') assert.ok(c[k].flat(2).every(Number.isFinite), `${at} ${k}`); }
+    for (const k of ['p', 'r', 'k', 'h', 'th', ...Object.keys(d.rest || {})]) if (c[k]) { for (let j = 1; j < c[k].length; j++) assert.ok(c[k][j][0] > c[k][j - 1][0], `${at} ${k} ${j} goes forwards in time`); if (k !== 'th') assert.ok(c[k].flat(2).every(Number.isFinite), `${at} ${k}`); }
     assert.deepEqual(c.p[0][1], c.p.at(-1)[1], `${at} ends where it began`); assert.equal(c.p.at(-1)[0], c.d); for (const k in d.rest) if (c[k]) assert.equal(c[k][0][1], d.rest[k], `${at} ${k} starts at rest`);
     if (c.air) assert.ok(c.air[1] < c.d && Number.isInteger(c.air[3]), `${at} is caught the right way round`); } }
 });
