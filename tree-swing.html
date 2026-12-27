@@ -63,6 +63,7 @@
         #home .door { fill: #54382e; }
 
         #panel {
+            touch-action: none;
             position: fixed;
             left: 50%;
             bottom: max(14px, env(safe-area-inset-bottom));
@@ -74,9 +75,11 @@
             border: 2px solid #3a4658;
             color: #b9c4d2;
             font-size: 14px;
-            transition: opacity 0.6s;
+            transition: opacity 0.6s, translate 0.6s;
         }
 
+        /* on a phone it slides as the swipe does */
+        @media (hover: none) and (prefers-reduced-motion: no-preference) { #panel.idle { translate: 0 40px; } }
         #panel.idle:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
         .row { display: flex; align-items: stretch; height: 34px; }
         .row[hidden] { display: none; }
@@ -606,7 +609,7 @@
             const wide = W > H * 1.15;
             const size = round(clamp(min(S * 0.265, W * 0.31), 26 * FINE, 64 * FINE));
             clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
-            written = ''; clockBed = null; signs = null;
+            written = ''; clockBed = null; signs = null; footing = null;
             // a few leaves may drift over the clock's edges, thinning out before they cost it its digits
             const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
             leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 14 * hash(q.x * 9, q.y * 9) - 9);
@@ -1228,7 +1231,7 @@
             bar = { x, y, wide, tall, edge: [], bed: [] };
             for (let v = -4; v < tall + 4; v++) for (let u = -4; u < wide + 4; u++) {
                 const d = inside(u, v), n = (y + v) * W + x + u;
-                if (x + u < 0 || x + u >= W || y + v < 0 || y + v >= H || d < -4) continue;
+                if (x + u < 0 || x + u >= W || d < -4) continue;
                 bar.bed.push([n, d > 0 ? 1 : 1 + d / 5]);
                 if (d > -0.5 && d <= 0.5) bar.edge.push(n);
             }
@@ -1239,9 +1242,38 @@
         function writeBar(bed) {
             const on = document.activeElement === words, line = on ? [255, 214, 120] : paleInk, colour = `rgb(${paleInk.map(round)})`;
             if (seek.style.color !== colour) seek.style.color = colour;
-            for (const [n, a] of bar.bed) { shine(n % W, n / W | 0, bed, a * (on ? 0.9 : 0.6 + 0.2 * air.day)); if (a > 0.5) solid[n] = 1; }
-            for (const n of bar.edge) shine(n % W, n / W | 0, line, on ? 0.95 : 0.55);
+            for (const [n, a] of bar.bed) if (n >= 0 && n < W * H) { shine(n % W, n / W | 0, bed, a * (on ? 0.9 : 0.6 + 0.2 * air.day)); if (a > 0.5) solid[n] = 1; }
+            for (const n of bar.edge) if (n >= 0 && n < W * H) shine(n % W, n / W | 0, line, on ? 0.95 : 0.55);
             for (const [u, v, own] of spots('search')) shine(bar.x + 6 + u, bar.y + 3 + v, own ? ICONS.search[0] : line, on ? 1 : 0.9);
+        }
+        // They rest at the bottom and make way for the panel while it is out. With a mouse on the ordinary page it
+        // comes out at every move, so there the room for it is always kept, or nothing would hold still to be clicked.
+        let footing = null, footed = 0, cleared = false; // cleared: the panel has gone
+        const resting = dot => {
+            const tall = document.getElementById('panel').offsetHeight;
+            return H - (HOME ? tall + (tall ? 24 : 18) : typing.matches ? max(82, tall) + 24 : cleared ? 18 : tall + 24) / dot;
+        };
+        function settle() {
+            const dot = innerWidth / (canvas.width / cell), now = performance.now(), dt = min(0.1, (now - footed) / 1000);
+            footed = now;
+            let to = resting(dot);
+            if (document.activeElement === words) { // hold still while typing, unless a phone's keyboard is in the way
+                const seen = visualViewport, floor = seen ? (seen.offsetTop + seen.height - 10) / dot : H;
+                to = footing - (bar ? max(0, bar.y + bar.tall - floor) : 0);
+            }
+            const from = round(footing);
+            footing = calm.matches || abs(to - footing) < 0.5 ? to : mix(to, footing, exp(-dt * 9));
+            const by = round(footing) - from;
+            if (!by) return;
+            for (const q of signs) {
+                if (moving?.scene && q.n === moving.n) continue; // that one is in the hand
+                q.y += by; q.bed = q.bed.map(([n, a]) => [n + by * W, a]);
+                shelf.children[q.n].style.top = (q.y - 5) * dot + 'px';
+            }
+            if (engine && bar) {
+                bar.y += by; bar.bed = bar.bed.map(([n, a]) => [n + by * W, a]); bar.edge = bar.edge.map(n => n + by * W);
+                seek.style.top = (bar.y + 1) * dot + 'px';
+            }
         }
         function layLinks() {
             const clock = ink, dot = innerWidth / (canvas.width / cell), rows = [[]], gap = 15;
@@ -1266,8 +1298,8 @@
                 return sign;
             });
             ink = clock;
-            // clear of the panel, which comes and goes at the bottom
-            let foot = round(H - ((HOME ? document.getElementById('panel').offsetHeight : max(82, document.getElementById('panel').offsetHeight)) + 24) / dot);
+            footing ??= resting(dot);
+            let foot = round(footing);
             if (engine) foot -= 2; // the pill's shade needs a little more room than lettering does
             for (const row of rows.reverse()) {
                 if (!row.length) continue;
@@ -1289,6 +1321,7 @@
         function writeLinks() {
             if (!links.length && !engine || !inked) return;
             if (!signs) layLinks();
+            settle();
             const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), warm = [255, 214, 120];
             if (engine) writeBar(bed);
             for (const q of signs) {
@@ -2856,15 +2889,16 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         let idle = 0;
         const gear = document.getElementById('gear');
         let shut;
+        let bringUp = () => {};
         const root = document.documentElement;
         // everything fades by itself: sooner with nothing open, later with a drawer out, whose boxes keep what was typed
         const rest = () => {
             if (document.activeElement?.matches('.drawer input')) document.activeElement.blur();
             root.classList.add('alone'); panel.classList.add('idle');
-            setTimeout(() => { if (panel.classList.contains('idle')) { if (HOME) panel.hidden = true; gear.setAttribute('aria-expanded', false); unfold(false); } }, 700);
+            setTimeout(() => { if (panel.classList.contains('idle')) { cleared = true; if (HOME) panel.hidden = true; gear.setAttribute('aria-expanded', false); unfold(false); } }, 700);
         };
         const wake = () => {
-            root.classList.remove('alone'); panel.classList.remove('idle');
+            root.classList.remove('alone'); panel.classList.remove('idle'); cleared = false;
             clearTimeout(idle); idle = setTimeout(rest, drawn() ? 30000 : HOME && panel.hidden ? 3000 : 8000);
         };
         // A mouse brings the controls out by moving. A finger does by tapping a bare bit of the scene, so playing
@@ -2873,7 +2907,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         let sent = false; // this press is the one that sent them away
         const stir = e => {
             if (e.target === words) return; // nor does typing a search
-            if (e.pointerType !== 'touch' || control(e) || e.type === 'pointerdown' && e.target === canvas && bare && !sent) wake();
+            if (e.pointerType !== 'touch' || control(e) && !sent || e.type === 'pointerdown' && e.target === canvas && bare && !sent) wake();
         };
         for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stir, { passive: true });
         words.addEventListener('focus', () => { if (!panel.hidden && (HOME || typing.matches === false)) { clearTimeout(idle); rest(); } });
@@ -2881,10 +2915,12 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); unfold(on && !links.length); signs = null; wake(); }; // with no links yet, they are likely what someone came for
             gear.innerHTML = picture('gear'); gear.hidden = false; show(false);
             gear.addEventListener('click', () => show(panel.hidden));
+            bringUp = () => { if (panel.hidden) show(true); };
             shut = () => !panel.hidden && (show(false), true);
             addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { show(false); gear.focus(); } });
         } else {
             wake();
+            bringUp = wake;
             shut = e => {
                 if (e.pointerType === 'mouse' && !drawn() || panel.classList.contains('idle')) return false; // a mouse only has to wait
                 unfold(false);
@@ -2896,6 +2932,24 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         let waking = false;
         addEventListener('pointerdown', () => waking = root.classList.contains('alone'), true);
         for (const b of [gear, home]) b.addEventListener('click', e => { if (waking && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } waking = false; }, true);
+        // On a phone the panel also comes up with a swipe from the ground, and goes with a swipe down on it.
+        let swipe = null;
+        addEventListener('pointerdown', e => {
+            if (e.pointerType !== 'touch' || !e.isPrimary) return void (swipe = null); // two fingers are something else
+            const on = panel.contains(e.target), p = at(e), out = !panel.hidden && !panel.classList.contains('idle');
+            swipe = on ? (e.target.matches('input') ? null : { down: true, x: e.clientX, y: e.clientY })
+                : e.target === canvas && !(HOME && out) && p.y > bank[clamp(round(p.x), 0, W - 1)] && !onSwing(p) ? { x: e.clientX, y: e.clientY } : null;
+        }, true);
+        addEventListener('pointermove', e => {
+            if (!swipe || !e.isPrimary) return;
+            const up = swipe.y - e.clientY, aside = abs(e.clientX - swipe.x);
+            if (aside > 30 && aside > abs(up)) swipe = null;
+            else if (swipe.down ? up < -36 : up > 36) {
+                if (swipe.down) { sent = true; clearTimeout(idle); rest(); } else { sent = false; bringUp(); }
+                swipe = null;
+            }
+        }, true);
+        for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => swipe = null, true);
         // a press anywhere off the panel closes it, and does nothing else unless it is on a link
         addEventListener('pointerdown', e => {
             sent = false;
