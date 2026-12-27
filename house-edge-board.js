@@ -46,9 +46,9 @@ function fuse(d) {
 function meltCards(put, dt) {
     const m = melt, was = m.t; m.t += dt * (calm.matches ? 3 : 1); const T = 0.62, big = Math.min(HH * 0.46, W * 0.8, 340), cx = W / 2, cy = HH * 0.52;
     if (m.t < T) { const a = m.t / T, e = a * a * (3 - 2 * a), out = Math.sin(Math.min(1, a * 1.6) * Math.PI) * big * 0.5; for (const i of [-1, 1, 0]) put(mix(m.x, cx, e) + i * out, mix(m.y, cy, e), 40 + i, { q: qm(qz(-i * out / big * 0.5), qy(e * Math.PI * 2)), h: mix(m.h, big * 0.8, e), cell: m.card.kind, finish: m.from, glow: a * a * 0.6 }); return; }
-    if (was < T) { const n = m.card.finish; shake = 0.9; tone(120, 50, 0.3, 0.7); [0, 4, 7, 12, 16].slice(0, n + 2).forEach((x, i) => tone(587 * 2 ** (x / 12), 589 * 2 ** (x / 12), 0.45, 0.14, 'triangle', i * 0.07)); buzz([30, 20, 25 * n]); for (let i = 0; i < 3; i++) screenBurst(cx, cy, 26 + n * 8, [COLOR[m.card.kind], lightOf(n), '#fff'][i], 440 + i * 80); say(fullName(m.card), 'Three into one. ' + H.FINISHES[n].does); }
+    if (was < T) { const n = m.card.finish; shake = 0.9; tone(120, 50, 0.3, 0.7); [0, 4, 7, 12, 16].slice(0, n + 2).forEach((x, i) => tone(587 * 2 ** (x / 12), 589 * 2 ** (x / 12), 0.45, 0.14, 'triangle', i * 0.07)); buzz([30, 20, 25 * n]); for (let i = 0; i < 3; i++) screenBurst(cx, cy, 26 + n * 8, [COLOR[m.card.kind], lightOf(n), '#fff'][i], 440 + i * 80); say(fullName(m.card), 'Three into one. ' + H.finishDoes(m.card.kind, n)); }
     const a = m.t - T, pop = 1 + Math.exp(-a * 9) * 0.35; put(cx, cy, 60, { q: qy(Math.exp(-a * 4) * 2.4), h: big * pop, cell: m.card.kind, finish: m.card.finish, glow: Math.exp(-a * 5) });
-    if (a > 1.15) { const c = m.card; melt = null; layDeck(); const d = deckSpots().list.find(x => x.card.kind === c.kind && x.card.finish === c.finish); if (d) work({ ...d, card: c }); }
+    if (a > 1.15) { const c = m.card; melt = null; layDeck(); const d = deckSpots().list.find(x => x.card === c); if (d) work({ ...d, card: c }); }
 }
 
 // ---------- pictures

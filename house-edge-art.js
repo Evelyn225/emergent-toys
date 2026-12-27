@@ -155,5 +155,5 @@ function drawArt() {
             for (const [y, h] of [[0, 13], [130, 9]]) for (let x = 0; x < PW; x += 2) { s.fillStyle = x % 4 ? '#ffffff3a' : '#00000040'; s.fillRect(x, y, 2, h); } s.fillStyle = '#0d0a14'; s.beginPath(); s.arc(50, 6, 2.6, 0, 7); s.fill(); s.fillStyle = '#ffffffb0'; for (let x = 2; x < PW; x += 5) s.fillRect(x, 19, 3, 1); });
         for (const [t, y, z] of [['House Edge', 452, 92]]) { c.textAlign = 'center'; c.font = z + 'px House, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(t, 200, y, 370); c.fillStyle = '#fff3d6'; c.fillText(t, 200, y, 370); } c.font = '38px House, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText('5 cards, 1 shiny', 200, 502);
     });
-    drawCharms(cell, small, place, write); drawSigns(cell, small); drawBoard(cell, small, place, write, c); maskSheet = mask; return artSheet = sheet;
+    drawCharms(cell, small, place, write, c); drawSigns(cell, small); drawBoard(cell, small, place, write, c); maskSheet = mask; return artSheet = sheet;
 }

@@ -37,6 +37,14 @@ const HouseEdge = (() => {
   ];
   const SLICE = 0, BLAST = 1, FROST = 2, SPARK = 3, SPLIT = 4, RETURN = 5, WELL = 6, ANVIL = 7, RICOCHET = 8, FUSE = 9, WALL = 10, GUST = 11, METEOR = 12, LOADED = 13, PLAGUE = 14, MIRROR = 15, JOKER = 16, JACKPOT = 17, GHOST = 18, TRAP = 19, OIL = 20, ECHO = 21, SAW = 22, ACE = 23;
   const FOIL = 1, HOLO = 2, GOLD = 3, PRISM = 4;
+  // What a finish does on one card. Most are the same on every card, but some cards never stop to bounce, or have nothing to go off.
+  const KEEN = [ANVIL, RETURN, GHOST], BIGGER = {
+    [SLICE]: 'goes through everyone, and hits harder.', [ANVIL]: 'wider, and hits harder.', [RETURN]: 'wider, and hits harder.', [GHOST]: 'wider, and hits harder.', [LOADED]: 'wider, and hits harder.', [ACE]: 'wider, and hits even harder.',
+    [SPLIT]: 'turns into five, and hits harder.', [RICOCHET]: 'rattles off twice as many, and hits harder.', [WALL]: 'a much bigger wall.', [TRAP]: 'much bigger, and snaps at eight.', [OIL]: 'a much bigger slick.', [SAW]: 'much bigger, and cuts deeper.', [ECHO]: 'the next card goes three times.'
+  };
+  const finishDoes = (kind, f) => f === FOIL && KEEN.includes(kind) ? 'Foil: hits harder.' : f === PRISM && BIGGER[kind] ? 'Prism: ' + BIGGER[kind] : FINISHES[f].does;
+  // The finish it has now is replaced, so what that did is gone.
+  const upgradeDoes = card => card.finish >= PRISM ? '' : finishDoes(card.kind, card.finish + 1) + ['', KEEN.includes(card.kind) ? ' No longer hits harder.' : ' No longer bounces.', ' No longer throws copies.', ' No longer pays double.'][card.finish];
   // Cards that set each other up. Leave one on the table, then throw the other at it.
   const COMBOS = [
     { id: 'SHATTER', name: 'Shatter',   first: [FROST],  then: [ANVIL, METEOR],                 does: 'Something heavy shatters a frozen one over its neighbours.' },
@@ -376,7 +384,7 @@ const HouseEdge = (() => {
       const iced = e.ice > 0, clean = iced && c.kind === SLICE; if (clean) paired('SKATE', e.p); c.hits.add(e); if (!clean) c.left--;
       if (c.left > 0 || c.kind === SLICE) { if (e.sick && [SLICE, RETURN, RICOCHET, GHOST].includes(c.kind)) c.sick = { ...e.sick, left: 3 }; else if (c.sick && !e.sick) { paired('CARRY', e.p); catches(e, { ...c.sick, who }); } }
       if (c.kind === ANVIL) { if (iced) shatter(e, 3 + harder(), c.finish === GOLD); topple(e.p, 0.6, 3 + harder(), c.finish === GOLD); }
-      const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : c.kind === ACE ? 6 : 1) + (c.finish === PRISM ? 1 : 0) + harder();
+      const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : c.kind === ACE ? 6 : 1) + (c.finish === PRISM || c.finish === FOIL && KEEN.includes(c.kind) ? 1 : 0) + harder();
       say('thock', { p: e.p.slice(), finish: c.finish, heavy: c.kind === ANVIL || c.kind === ACE }); if (c.kind === SLICE) say('pierce', { p: e.p.slice(), v: c.v.slice(), n: c.hits.size, more: c.left > 0 });
       if (e.armour > 0 && c.kind !== ANVIL && c.kind !== FUSE && c.kind !== ACE) { e.armour--; e.flash = 0.5; e.v[2] -= 2; say('clink', { p: e.p.slice() }); }
       else hit(e, dmg, [c.v[0] / l * f + (random() - 0.5) * 2, c.kind === ANVIL ? 7 : 4.6, c.v[2] / l * f], c.finish === GOLD, c.kind === LOADED);
@@ -405,7 +413,7 @@ const HouseEdge = (() => {
           say('split', { p: c.p.slice() });
         }
         if (c.kind === ACE && c.t > 0.12) {      // it picks somebody and does not let go
-          if (!c.mark || c.mark.dead || c.mark.gone) c.mark = alive().filter(e => !c.hits.has(e)).sort((a, b) => b.hp - a.hp || b.p[2] - a.p[2])[0] || null;
+          if (!c.mark || c.hits.has(c.mark) || c.mark.dead || c.mark.gone) c.mark = alive().filter(e => !c.hits.has(e)).sort((a, b) => b.hp - a.hp || b.p[2] - a.p[2])[0] || null;
           if (c.mark) { const d = [c.mark.p[0] - c.p[0], c.mark.p[1] - c.p[1], c.mark.p[2] - c.p[2]], l = len(d) || 1; c.v = d.map(n => n / l * 24); c.curve = 0; }
         }
         if (c.kind === RETURN && !c.back && c.t > c.reach + 0.12) { c.back = true; c.hits.clear(); say('turn', { p: c.p.slice() }); }
@@ -642,5 +650,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { TOYS, buyToy, lever, REEL, TOKENS, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { finishDoes, upgradeDoes, TOYS, buyToy, lever, REEL, TOKENS, PACKS, DECKS, LEVELS, DAILY_LEVEL, levelOf, levelFor, openTo, COMBOS, partners, TABLES, peek, BETS, NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, STORE, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();

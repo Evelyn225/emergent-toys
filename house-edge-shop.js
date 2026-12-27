@@ -3,7 +3,7 @@
 let cutting = false, shelfBot = 140, picked = -1, soldAt = {}, flying = [], charmGlow = {}, deckBack = null, deckPage = 0, camp = false, campBot = 200, chosen = null, landing = null;
 const GOODS = { heart: ['A heart', 'One heart back.'], chips: ['Chips', 'For the store.'] };
 const charmOf = id => H.CHARMS.find(c => c.id === id), charmCell = id => CHARM + H.CHARMS.findIndex(c => c.id === id);
-const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), fullDoes = c => H.KINDS[c.kind].does + (c.finish ? ' ' + H.FINISHES[c.finish].does : '');
+const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), fullDoes = c => H.KINDS[c.kind].does + (c.finish ? ' ' + H.finishDoes(c.kind, c.finish) : '');
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : it.what === 'chips' ? it.n + ' chips' : it.what === 'pack' ? packOf(it.id).name : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : it.what === 'pack' ? packDoes(it.id) : GOODS[it.what][1];
 const full = it => it.what === 'charm' && g.charms.length >= g.slots;
 
@@ -94,9 +94,10 @@ function charmRow(dt) {
 }
 
 // ---------- your deck: to look at, or to cut one out of
-const deckRows = () => { const m = new Map(); for (const c of [...g.deck].sort((a, b) => b.finish - a.finish || a.kind - b.kind)) { const k = c.kind + '/' + c.finish; if (m.has(k)) m.get(k).n++; else m.set(k, { card: c, n: 1 }); } return [...m.values()]; };
+// Every card on its own, with the different versions of one kind side by side.
+const deckRows = () => [...g.deck].sort((a, b) => a.kind - b.kind || b.finish - a.finish).map(card => ({ card }));
 function deckGrid(n) {
-    const low = HH < 480, top = low ? camp ? 78 : 66 : camp ? W < 350 ? 178 : 166 : 130, bot = camp ? campBot : low ? 60 : 84, w = Math.min(W - 16, 1100), room = HH - top - bot; let best = null;
+    const low = HH < 480, top = low ? camp ? 78 : 66 : camp ? W < 350 ? 178 : 166 : cutting ? 130 : 160, bot = camp ? campBot : low ? cutting ? 60 : 112 : cutting ? 84 : W < 700 ? 238 : 150, w = Math.min(W - 16, 1100), room = HH - top - bot; let best = null;
     for (let cols = 3; cols <= 14; cols++) { const cw = w / cols; if (cw < 52) break; let h = Math.min(cw * 0.9 / 0.72, 230); const rows = Math.max(1, Math.floor(room / (h * 1.16) + 0.25)); h = Math.min(h, room / rows / 1.16); if (!best || cols * rows > best.cols * best.rows && best.cols * best.rows < n) best = { cols, rows, h, cw, top, room }; }
     return best;
 }
@@ -112,8 +113,8 @@ function breather(note) {
 const home = note => camp ? breather(note) : shop(note);
 function openDeck(toCut) { mode = 'deck'; camp = false; chosen = null; cutting = toCut === true; deckPage = 0; deckBack = null; hover = [-999, -999]; if (cutting) say('Remove a card', 'It costs ' + g.cutCost() + ' chips, and more each time.'); else say('Your deck', g.deck.length + ' cards. ' + (g.merges() ? 'Three the same can be merged into a shinier one.' : 'Tap one to change it.')); layDeck(); }
 function layDeck() {
-    if (deckBack === 'charms') return layCharms(); if (camp) { const more = Math.ceil(deckRows().length / (deckGrid(deckRows().length).cols * deckGrid(deckRows().length).rows)) > 1; campButtons(more); campBot = $('do').offsetHeight + (HH < 480 ? 12 : 30); } const { pages, list } = deckSpots();
-    layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (d.n > 1 ? ', ' + d.n + ' of them' : ''), () => work(d)]));
+    if (deckBack === 'charms') return layCharms(); if (camp) { const more = Math.ceil(deckRows().length / (deckGrid(deckRows().length).cols * deckGrid(deckRows().length).rows)) > 1; campButtons(more); campBot = Math.max($('do').offsetHeight + (HH < 480 ? 12 : 30), HH >= 480 && W < 700 ? 238 : 0); if (landing && !landing.t) { const all = deckRows(), G = deckGrid(all.length); deckPage = Math.max(0, Math.floor(all.findIndex(d => d.card === landing.card) / (G.cols * G.rows))); } } const { pages, list } = deckSpots();
+    layButtons(list.map(d => [d.x, d.y, d.h, fullName(d.card) + (g.canMerge(d.card) ? ', can be merged' : ''), () => work(d)]));
     if (camp) campButtons(pages > 1); else buttons(...(pages > 1 ? [moreCards] : []), ['Back', () => shop(), true]);
 }
 const moreCards = ['More cards', () => { deckPage++; const n = deckRows().length, G = deckGrid(n); deckPage %= Math.ceil(n / (G.cols * G.rows)); layDeck(); }];
@@ -123,11 +124,12 @@ function work(d) {
     const c = d.card, next = H.FINISHES[c.finish + 1]; chosen = c; describe(c); hiss(1500, 3000, 0.06, 0.4);
     if (cutting) return buttons(['Remove it for ' + g.cutCost() + '{c}', () => snip(d), true, !g.canCut()], ['Back', () => shop()]);
     const three = g.canMerge(c); buttons(...(three ? [['Merge three into one ' + next.name.toLowerCase(), () => fuse(d), true]] : []), ...(next ? [['Upgrade to ' + next.name.toLowerCase() + ', ' + g.polishCost(c) + '{c}', () => shine(d), three ? 'price' : true, !g.canPolish(c)]] : []), [g.deck.length <= H.MIN_DECK ? 'Deck too small to cut' : 'Remove it for ' + g.cutCost() + '{c}', () => snip(d), false, !g.canCut()], ['Back', () => home()]);
+    if (next) { const p = document.createElement('p'); p.className = 'next'; p.textContent = H.upgradeDoes(c); $('do').prepend(p); }
 }
 function snip(d) { if (!g.cut(d.card)) return; const again = cutting; keepRun(); hiss(5200, 2400, 0.09, 0.9, 2); hiss(3600, 1500, 0.14, 0.7, 2); buzz([20, 30, 20]); screenBurst(d.x, d.y, 30, COLOR[d.card.kind], 340); if (camp) breather(); else openDeck(again); say('Removed', fullName(d.card) + ' is gone. ' + g.deck.length + ' cards left.' + (g.canCut() ? ' The next costs ' + g.cutCost() + '.' : '')); }
 function shine(d) {
     if (!g.polish(d.card)) return; keepRun(); const n = d.card.finish; keep(b => H.collect(b, [d.card])); [0, 4, 7, 11, 14].slice(0, n + 1).forEach((x, i) => tone(660 * 2 ** (x / 12), 662 * 2 ** (x / 12), 0.35, 0.13, 'triangle', i * 0.07)); buzz(20 * n); screenBurst(d.x, d.y, 24 + n * 14, n === 3 ? '#ffce54' : SHINE[n], 400); layDeck();
-    const now2 = deckSpots().list.find(x => x.card.kind === d.card.kind && x.card.finish === n); if (now2) work({ ...now2, card: d.card }); say(fullName(d.card), H.FINISHES[n].does);
+    const now2 = deckSpots().list.find(x => x.card === d.card); if (now2) work({ ...now2, card: d.card }); say(fullName(d.card), H.finishDoes(d.card.kind, n));
 }
 // The charms you carry, to read or to sell.
 function openCharms() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('Your charms', 'You can carry ' + g.slots + '. Tap one to read it or sell it.'); layCharms(); }
@@ -136,16 +138,17 @@ function layCharms() {
     layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell, ' + g.worthOf(d.id) + ' chips', () => { if (!g.sell(d.id)) return; clay(4); screenBurst(d.x, d.y, 20, '#ffce54', 300); home('Sold. You have ' + g.chips + ' chips.'); }], ['Back', () => home(), true]); }]));
     if (!g.gift) buttons(['Back', () => home(), true]);
 }
-function deckCards(put, dt) { if (melt) return meltCards(put, dt); if (deckBack === 'charms') { charmSpots().forEach((d, i) => { const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; put(d.x, d.y, near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : 0)), h: d.h, cell: charmCell(d.id) }); }); return; } if (camp) flyBy(put, dt); if (landing && (landing.t += dt / 0.5) >= 1) { const at = deckSpots().list.find(d => d.card.kind === landing.card.kind && d.card.finish === landing.card.finish); landing = null; if (at) { clay(1, 0.8); thunk(0.5); buzz(18); screenBurst(at.x, at.y, 16, COLOR[at.card.kind], 260); } }
-    for (const [i, d] of deckSpots().list.entries()) { const on = !!chosen && chosen.kind === d.card.kind && chosen.finish === d.card.finish; if (landing && landing.card.kind === d.card.kind && landing.card.finish === d.card.finish) { const a = clamp(landing.t, 0, 1), e = a * a * (3 - 2 * a); put(mix(landing.x, d.x, e), mix(landing.y, d.y, e) - Math.sin(a * Math.PI) * 40, 80, { q: qy(e * Math.PI * 2), h: mix(landing.h, d.h, e), cell: d.card.kind, finish: d.card.finish }); if (d.n < 2) continue; } const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i * 0.7) * 0.1; put(d.x, d.y - (on ? d.h * 0.05 : 0), on ? 34 : near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : sway * 0.4)), h: d.h * (on ? 1.08 : 1), cell: d.card.kind, finish: d.card.finish, glow: chosen && !on ? -0.3 : 0 }); } }
-function deckOver() { if (deckBack === 'charms' || melt) return; if (camp) return campOver(); for (const d of deckSpots().list) if (d.n > 1) tag(g.canMerge(d.card) && !cutting ? 'Merge x' + d.n : 'x' + d.n, d.x + d.h * (g.canMerge(d.card) && !cutting ? 0.12 : 0.28), d.y - d.h * 0.44, Math.max(15, d.h * 0.12), g.canMerge(d.card) && !cutting ? '#b6ff9d' : undefined); }
-// What can be done with each card, on the card itself: green to merge, gold to upgrade.
-function campOver() {
+function deckCards(put, dt) { if (melt) return meltCards(put, dt); if (deckBack === 'charms') { charmSpots().forEach((d, i) => { const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; put(d.x, d.y, near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : 0)), h: d.h, cell: charmCell(d.id) }); }); return; } if (camp) flyBy(put, dt); if (landing && (landing.t += dt / 0.5) >= 1) { const at = deckSpots().list.find(d => d.card === landing.card); landing = null; if (at) { clay(1, 0.8); thunk(0.5); buzz(18); screenBurst(at.x, at.y, 16, COLOR[at.card.kind], 260); } }
+    for (const [i, d] of deckSpots().list.entries()) { const on = chosen === d.card; if (landing && landing.card === d.card) { const a = clamp(landing.t, 0, 1), e = a * a * (3 - 2 * a); put(mix(landing.x, d.x, e), mix(landing.y, d.y, e) - Math.sin(a * Math.PI) * 40, 80, { q: qy(e * Math.PI * 2), h: mix(landing.h, d.h, e), cell: d.card.kind, finish: d.card.finish }); continue; } const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i * 0.7) * 0.1; put(d.x, d.y - (on ? d.h * 0.05 : 0), on ? 34 : near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : sway * 0.4)), h: d.h * (on ? 1.08 : 1), cell: d.card.kind, finish: d.card.finish, glow: chosen && !on ? -0.3 : 0 }); } }
+// What each card is and what can be done with it, on the card itself: its finish at the top, green to merge, gold to upgrade.
+function deckOver() {
+    if (deckBack === 'charms' || melt) return;
     for (const d of deckSpots().list) {
-        if (landing && landing.card.kind === d.card.kind && landing.card.finish === d.card.finish) continue; const three = g.canMerge(d.card), next = H.FINISHES[d.card.finish + 1], can = g.canPolish(d.card), on = !chosen || chosen.kind === d.card.kind && chosen.finish === d.card.finish, z = clamp(d.h * 0.115, 13, 20), y = d.y + d.h * 0.5 - z * 0.2; o2.globalAlpha = on ? 1 : 0.3;
-        if (d.n > 1) tag('x' + d.n, d.x + d.h * 0.28, d.y - d.h * 0.44, Math.max(15, d.h * 0.12)); o2.globalAlpha = on ? 1 : 0.3; if (!three && (!next || !can)) continue;
-        const text = three ? 'Merge 3' : next.name + ' ' + g.polishCost(d.card); o2.font = z + 'px House, Georgia'; o2.textAlign = 'left'; const tw = o2.measureText(text).width, r = z * 0.42, w = tw + z + (three ? 0 : r * 2 + 4), x = d.x - w / 2;
-        o2.fillStyle = '#0008'; o2.beginPath(); o2.roundRect(x, y - z * 0.72 + 3, w, z * 1.5, z * 0.4); o2.fill(); o2.fillStyle = three ? '#b6ff9d' : '#1d130a'; o2.beginPath(); o2.roundRect(x, y - z * 0.72, w, z * 1.5, z * 0.4); o2.fill(); o2.strokeStyle = three ? '#eaffdf' : '#ffce54'; o2.lineWidth = 1.5; o2.stroke();
-        o2.fillStyle = three ? '#12300a' : '#ffce54'; o2.fillText(text, x + z * 0.5, y + z * 0.36); if (!three) coin(x + z * 0.5 + tw + 4 + r, y + z * 0.03, r);
+        const c = d.card; if (landing && landing.card === c) continue; const on = !chosen || chosen === c, z = clamp(d.h * 0.115, 13, 20), y = d.y + d.h * 0.5 - z * 0.2; if (c.finish && on) tag(H.FINISHES[c.finish].name, d.x + d.h * 0.24, d.y - d.h * 0.5, Math.max(13, d.h * 0.1), SHINE[c.finish]);
+        const three = g.canMerge(c), next = H.FINISHES[c.finish + 1]; if (cutting || !on || !three && (!next || !g.canPolish(c))) continue;
+        const r = z * 0.42, cost = String(g.polishCost(c)); o2.font = z + 'px House, Georgia'; o2.textAlign = 'left'; o2.globalAlpha = 1; let text = three ? 'Merge 3' : 'Upgrade ' + cost, up = 0; if (!three && o2.measureText(text).width + z + r * 2 + 4 > d.h * 0.74) { text = cost; up = z * 0.85; }
+        const tw = o2.measureText(text).width, w = tw + z + up + (three ? 0 : r * 2 + 4), x = d.x - w / 2; o2.fillStyle = '#0008'; o2.beginPath(); o2.roundRect(x, y - z * 0.72 + 3, w, z * 1.5, z * 0.4); o2.fill(); o2.fillStyle = three ? '#b6ff9d' : '#1d130a'; o2.beginPath(); o2.roundRect(x, y - z * 0.72, w, z * 1.5, z * 0.4); o2.fill(); o2.strokeStyle = three ? '#eaffdf' : '#ffce54'; o2.lineWidth = 1.5; o2.stroke();
+        o2.fillStyle = three ? '#12300a' : '#ffce54'; if (up) { const ax = x + z * 0.5 + up * 0.38, k = z * 0.36; o2.beginPath(); o2.moveTo(ax, y - k); o2.lineTo(ax + k, y + k * 0.15); o2.lineTo(ax + k * 0.4, y + k * 0.15); o2.lineTo(ax + k * 0.4, y + k * 1.1); o2.lineTo(ax - k * 0.4, y + k * 1.1); o2.lineTo(ax - k * 0.4, y + k * 0.15); o2.lineTo(ax - k, y + k * 0.15); o2.fill(); }
+        o2.fillText(text, x + z * 0.5 + up, y + z * 0.36); if (!three) coin(x + z * 0.5 + up + tw + 4 + r, y + z * 0.03, r);
     } o2.globalAlpha = 1;
 }

@@ -285,6 +285,12 @@ test('bosses take turns, and each has its trick', () => {
   [g, all] = at(15); all[0].hp = Math.ceil(all[0].full * 2 / 3) + 0.5; all[0].p[2] = -6; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 2.5); const n = g.enemies.length - 1; assert.ok(n >= 1 && n <= 6, 'rolls ' + n);
 });
 
+test('every upgrade does something, and says what it brings and what it takes away', () => {
+  const harm = (kind, finish) => { const g = shopping(); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; const all = Array.from({ length: 15 }, (_, i) => { const e = g.spawn('die', (i % 5 - 2) * 1.2, -6 - Math.floor(i / 5) * 1.3); e.hp = e.full = 50; e.speed = 0; return e; }); g.hand[0] = g.make(kind, finish); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 4); return all.reduce((n, e) => n + 50 - e.hp, 0); };
+  for (const k of ['RETURN', 'ANVIL', 'GHOST', 'ACE']) assert.ok(harm(KIND[k], 1) > harm(KIND[k], 0), 'foil ' + k);
+  H.KINDS.forEach((_, kind) => { for (let f = 0; f < 4; f++) { const text = H.upgradeDoes({ kind, finish: f }); assert.ok(text.startsWith(H.FINISHES[f + 1].name + ': ') && text.startsWith(H.finishDoes(kind, f + 1))); assert.strictEqual(/No longer/.test(text), f > 0); } assert.strictEqual(H.upgradeDoes({ kind, finish: 4 }), ''); });
+});
+
 test('side bets: placed between waves, one at a time, kept with the run and paid for a clean wave', () => {
   const g = shopping(500), { levels } = g.terms(), top = levels[2].stake; assert.ok(levels.every((l, i) => !i || l.stake > levels[i - 1].stake && l.win / l.stake >= levels[i - 1].win / levels[i - 1].stake) && levels[0].win > levels[0].stake);
   assert.ok(![3, -1, 1.5, NaN, undefined].some(n => g.wager(n))); assert.ok(g.wager(2)); assert.ok(!g.wager(0), 'one at a time'); assert.strictEqual(g.chips, 500 - top);

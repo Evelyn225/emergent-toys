@@ -40,8 +40,8 @@ const CHARM_SCENES = (() => {
         PURSE: ['#0c3a28', '#38a870', c => { pile(c, 27, 60, [RED, BLUE, RED, GOLD]); pile(c, 63, 60, [BLACK, RED, BLUE]); pile(c, 45, 68, [BLUE, GOLD, RED, BLACK, RED, GOLD]); }, null]
     };
 })();
-// Every charm is a chip on a dark cloth: silver, gold or purple by what it costs.
-function drawCharms(cell, small, place, write) {
+// Every charm is a loose chip with its name on a plaque, nothing behind it, so it cannot pass for a card: silver, gold or purple by what it costs.
+function drawCharms(cell, small, place, write, c) {
     const EDGE = { silver: [[222, 226, 236], [92, 100, 118]], gold: [[255, 206, 84], [140, 62, 20]], purple: [[204, 150, 255], [84, 34, 140]], red: [[255, 128, 134], [130, 18, 40]], green: [[255, 206, 84], [18, 104, 72]] };
     const one = (i, id, name, edge) => cell(i, () => {
         const [light, dark] = EDGE[edge], [deep, pale, subject, shine] = CHARM_SCENES[id], rgb = 'rgb(' + light + ')';
@@ -49,13 +49,14 @@ function drawCharms(cell, small, place, write) {
             place(s, i, paint([c => { c.fillStyle = deep; c.fillRect(0, 0, 90, 88); bits2.glow(c, 45, 44, 46, pale); }, subject, shine], 90, 88, 5 + i * 31, 0), 5, 17);
             const d = s.getImageData(0, 0, PW, PH), q = d.data, set = (o, [r, g2, b], k = 1) => { q[o] = r * k; q[o + 1] = g2 * k; q[o + 2] = b * k; q[o + 3] = 255; };
             for (let y = 0; y < PH; y++) for (let x = 0; x < PW; x++) {
-                const o = (y * PW + x) * 4, u = x - 49.5, v = y - 60.5, r = Math.hypot(u, v), out = Math.min(x, y, PW - 1 - x, PH - 1 - y), a = Math.atan2(v, u) / 6.2832 * 8 + 8.21; if (r < 35.4) continue;
+                const o = (y * PW + x) * 4, u = x - 49.5, v = y - 60.5, r = Math.hypot(u, v), a = Math.atan2(v, u) / 6.2832 * 8 + 8.21; if (r < 35.4) continue;
                 if (r < 37 || r >= 44.8 && r < 46.4) set(o, [14, 8, 18]); else if (r < 44.8) { const notch = a % 1 < 0.42; set(o, notch ? [255, 246, 224] : r < 38.6 ? light : dark, (r > 43.4 ? 0.72 : 1) * (1 + (u + v < -20 ? 0.16 : u + v > 20 ? -0.16 : 0))); }
-                else if (out < 1) set(o, [13, 8, 18]); else if (out < 3) set(o, light, out < 2 ? 1 : 0.62); else if (r < 49 && v > 0) set(o, [12, 8, 18]); else set(o, (x + y) % 8 === 0 || (x - y + 400) % 8 === 0 ? [44, 32, 58] : [30, 21, 41]);
+                else q[o + 3] = 0;
             }
             s.putImageData(d, 0, 0);
         });
-        write(name, 505, 66, rgb, CW - 44);
+        c.fillStyle = 'rgb(' + dark + ')'; c.beginPath(); c.roundRect(14, 452, CW - 28, 92, 46); c.fill(); c.fillStyle = rgb; c.beginPath(); c.roundRect(18, 452, CW - 36, 84, 42); c.fill(); c.fillStyle = '#150d1c'; c.beginPath(); c.roundRect(25, 459, CW - 50, 70, 35); c.fill();
+        write(name, 512, 58, rgb, CW - 80);
     });
     H.CHARMS.forEach((k, i) => one(CHARM + i, k.id, k.name, k.cost > 50 ? 'purple' : k.cost > 30 ? 'gold' : 'silver')); one(HEART, 'HEART', 'A heart', 'red'); one(PURSE, 'PURSE', 'Chips', 'green');
 }

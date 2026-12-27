@@ -146,7 +146,7 @@ function flats(list, table) { const P = prog.flat; gl.useProgram(P.p); gl.bindVe
 const D = 900;
 function drawCard(c) {       // ui cards are in pixels from the middle of the screen, the rest are on the table
     const u = prog.card.u; gl.uniform3fv(u.pos, c.p); gl.uniform4fv(u.q, c.q); gl.uniform2f(u.size, c.h * 0.72, c.h); gl.uniform4fv(u.crop, c.crop || [0, 0, 1, 1]);
-    gl.uniform1f(u.cell, c.cell); gl.uniform1f(u.back, c.back ?? BACK); gl.uniform1f(u.sign, c.cell < H.KINDS.length && c.h < 190 && c.ui ? 1 : 0); gl.uniform1f(u.finish, c.finish || 0); gl.uniform1f(u.glow, c.glow || 0); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform1f(u.cell, c.cell); gl.uniform1f(u.back, c.back ?? (c.cell >= CHARM && c.cell <= PURSE ? c.cell : BACK)); gl.uniform1f(u.sign, c.cell < H.KINDS.length && c.h < 190 && c.ui ? 1 : 0); gl.uniform1f(u.finish, c.finish || 0); gl.uniform1f(u.glow, c.glow || 0); gl.uniform1f(u.alpha, c.alpha ?? 1); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 function cards(list, ui) {
     const P = prog.card; gl.useProgram(P.p); gl.bindVertexArray(cardVao); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1i(P.u.mask, 1); gl.uniform1f(P.u.time, now); gl.uniform1f(P.u.ui, ui);

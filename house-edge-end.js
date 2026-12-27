@@ -7,7 +7,7 @@ function endScreen() {
 }
 // What there is room for between the words and the buttons.
 function endRoom() {
-    const low = HH < 480, s = $('say'), top = s.offsetTop + s.offsetHeight, bot = HH - $('do').offsetHeight - (low ? 8 : 18), facts = (low ? 24 : 54) + (g.feat.n > 1 ? low ? 0 : 26 : 0) + (g.gain ? low ? 24 : 38 : 0), room = bot - top - facts, h = Math.min(room * (low ? 0.72 : 0.8), W * 0.42, 290);
+    const low = HH < 480, s = $('say'), top = s.offsetTop + s.offsetHeight, bot = HH - $('do').offsetHeight - (low ? 8 : 18), facts = (low ? 24 : 54) + (g.gain ? low ? 24 : 38 : 0), room = bot - top - facts, h = Math.min(room * (low ? 0.72 : 0.8), W * 0.42, 290);
     return { h: h < 56 ? 0 : h, y: top + room * 0.5, under: bot - facts, bot };
 }
 function endCards(put) {
@@ -19,12 +19,11 @@ function endCards(put) {
 }
 const bestPair = () => Object.entries(g.pulled).sort((a, b) => b[1] - a[1])[0];
 function endOver() {
-    if (!g.wave) return; const a = clamp((now - endAt - 0.8) / 0.4, 0, 1), low = HH < 480; if (!a) return; const { under } = endRoom(), pair = bestPair(), throwWas = g.feat.n > 1 ? title(H.KINDS[g.feat.kind].name) + ' took down ' + g.feat.n : ''; let y = under; o2.textAlign = 'center';
+    if (!g.wave) return; const a = clamp((now - endAt - 0.8) / 0.4, 0, 1), low = HH < 480; if (!a) return; const { under } = endRoom(), pair = bestPair(); let y = under; o2.textAlign = 'center';
     const put = (text, x, y, z, tone) => { o2.font = z + 'px House, Georgia'; o2.lineWidth = 4; o2.strokeStyle = '#06120e'; o2.strokeText(text, x, y); o2.fillStyle = tone; o2.fillText(text, x, y); }; o2.globalAlpha = a * 0.72; const box = Math.min(W - 12, 470), tall = endRoom().bot - under; o2.fillStyle = '#06120e'; o2.beginPath(); o2.roundRect(W / 2 - box / 2, under - 4, box, tall, 12); o2.fill(); o2.globalAlpha = a;
-    if (low) { put([g.kills + ' dice down', g.top + ' in a row', throwWas && 'Best throw: ' + throwWas].filter(Boolean).join('   '), W / 2, y + 15, Math.min(18, W / 32), '#ffce54'); y += 24; }
+    if (low) { put(g.kills + ' dice down   ' + g.top + ' in a row', W / 2, y + 15, Math.min(18, W / 32), '#ffce54'); y += 24; }
     else {
         [[g.kills, g.kills === 1 ? 'die down' : 'dice down'], [g.top, 'in a row'], pair ? [pair[1], H.COMBOS.find(c => c.id === pair[0]).name] : [g.deck.length, 'cards']].forEach(([n, what], i) => { const x = W / 2 + (i - 1) * Math.min(130, W / 3.4); put(n, x, y + 24, 30, '#ffce54'); put(what, x, y + 45, 17, '#e8dcc0'); }); y += 54;
-        if (throwWas) { put('Best throw: ' + throwWas, W / 2, y + 16, 19, '#7dfcff'); y += 26; }
     }
     if (g.gain) xpBar(y + (low ? 12 : 22), low); o2.globalAlpha = 1;
 }
