@@ -5,7 +5,7 @@ import * as THREE from './three.module.min.js';
 import { sd, mesh, clamp, smooth, damp } from './util.js';
 import { solidMaterial } from './shaders.js';
 
-const ROOT = [[-.0335, .001, -.046], [-.0113, .003, -.052], [.0110, .001, -.049], [.0315, -.003, -.040]], LEN = [.97, 1.07, 1, .80], SEG = [.043, .028, .023], SPLAY = [-.10, -.02, .06, .17], R0 = .0112, R1 = .0088; // first finger to little finger
+const PI = Math.PI, ROOT = [[-.0335, .001, -.046], [-.0113, .003, -.052], [.0110, .001, -.049], [.0315, -.003, -.040]], LEN = [.97, 1.07, 1, .80], SEG = [.043, .028, .023], SPLAY = [-.10, -.02, .06, .17], R0 = .0112, R1 = .0084; // first finger to little finger
 const TB = [-.026, -.009, .030], TL = [.046, .036, .027];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], along = (a, d, l) => [a[0] + d[0] * l, a[1] + d[1] * l, a[2] + d[2] * l], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 
@@ -19,28 +19,37 @@ const REST = [...[0, 1, 2, 3].map(i => finger(i, SPLAY[i] * 1.25, [.10, .10, .08
 const radius = (c, k) => (R0 + (R1 - R0) * k / 3) * (c === 4 ? 1.16 : c === 3 ? .90 : 1);
 function near(ch, p) { let best = 9, s = 0, o = 0; for (let k = 0; k < 3; k++) { const a = ch.p[k], d = sub(ch.p[k + 1], a), l = Math.hypot(...d), t = dot(sub(p, a), d) / (l * l), q = clamp(t), e = Math.hypot(...sub(p, along(a, d, q))); if (e < best) { best = e; s = o + (k ? q : Math.min(t, 1)) * l; } o += l; } return [best, s]; }
 
+// Shapes of the palm: a flat block of a hand, thick at the heel and under the thumb, with four knuckles standing out of the back
+function palmOf(p) {
+  const x = p[0], y = p[1], z = p[2], ax = Math.abs(x);
+  let h = sd.box([x * (1 + .9 * clamp(z)) , y + .0035 * (x / .03) ** 2, z], [-.001, -.0005, .006], [.0365 - .0080 * smooth(.0, .05, z), .0138 - .0012 * smooth(.0, -.045, z), .050], .0128);
+  h = sd.mix(h, sd.cap([x * .74, y, z], [0, 0, .030], [0, 0, .100], .0185, .0190), .016);
+  for (const [i, [rx, ry, rz]] of ROOT.entries()) { h = sd.mix(h, sd.cap(p, [rx, ry - .001, rz + .004], [rx * .62, .001, .026], .0122, .0110), .008); h = sd.mix(h, sd.ell(p, [rx, ry + .0062, rz + .0050], [.0076, .0066, .0098]), .006); if (i < 3) { const n = ROOT[i + 1], m = [(rx + n[0]) / 2, (ry + n[1]) / 2 + .010, (rz + n[2]) / 2 + .002]; h = Math.max(h, -sd.cap(p, m, [m[0], m[1] + .004, m[2] + .016], .0030, .0008)); } }
+  h = sd.mix(h, sd.ell(p, [-.0225, -.0125, .008], [.0165, .0140, .031]), .010); h = sd.mix(h, sd.ell(p, [.0215, -.0100, .014], [.0140, .0115, .033]), .010); // the balls of the thumb and of the little finger
+  return sd.mix(h, sd.cap(p, [-.026, -.0095, -.036], [.024, -.0110, -.034], .0072, .0066), .009); // and the pad behind the fingers
+}
 function build(c) {
-  const palm = p => {
-    let h = sd.mix(sd.cap(p, [0, 0, .010], [0, 0, .080], .0235, .0225) , sd.cap([p[0] * .62, p[1], p[2]], [0, -.001, -.010], [0, 0, .085], .0165, .0175), .012);
-    for (const [x, y, z] of ROOT) h = sd.mix(h, sd.cap(p, [x, y - .001, z + .004], [x * .55, 0, .040], .0130, .0150), .010);
-    h = sd.mix(h, sd.ell(p, [-.022, -.0125, .012], [.0165, .0135, .032]), .010); return sd.mix(h, sd.ell(p, [.022, -.0110, .012], [.0145, .0120, .034]), .010);
-  };
-  const chain = (p, j) => { let d = 9; for (let k = 0; k < 3; k++) { const s = sd.cap(p, REST[j].p[k], REST[j].p[k + 1], radius(j, k), radius(j, k + 1)); d = k ? sd.mix(d, s, .003) : s; } return d; };
-  const cuff = p => Math.max(sd.cap([p[0] * .76, p[1], p[2]], [0, 0, .066], [0, 0, .100], .0272, .0296) + .0009 * Math.cos(p[2] * 900), Math.abs(p[2] - .080) - .012);
-  const cloth = p => { const h = palm(p); let f = 9; for (let j = 0; j < 4; j++) f = Math.min(f, chain(p, j)); return Math.max(Math.min(sd.mix(h, f, .007), sd.mix(h, chain(p, 4), .013)), p[2] - .088) - .0005 * Math.sin(p[2] * 190 + Math.sin(p[0] * 90) * 1.5) * smooth(.030, .050, p[2]); }, all = p => Math.min(cloth(p), cuff(p));
-  const g = mesh(all, [-.118, -.052, -.172], [.066, .034, .100], .0026, (p, n) => { let o = 0; for (const [h, w] of [[.003, .8], [.008, .6]]) o += Math.max(0, h - all([p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h])) / h * w; const v = clamp(1.04 - o * .5, .45, 1), q = p[2] > .0905 ? [.012, .012, .016] : cuff(p) < cloth(p) ? c.cuff : c.glove; return [q[0] * v, q[1] * v, q[2] * v, .97]; });
-  // each point follows two bones; bone 0 is the palm, then three to a finger
-  const P = g.attributes.position, S = new Float32Array(P.count * 4);
+  // a finger: wide at the root, waisted between its joints, a flat pad under each length of it
+  const chain = (p, j) => { let d = sd.cap(p, REST[j].p[0], REST[j].p[3], .024); if (d > .012) return d; d = 9; for (let k = 0; k < 3; k++) { const a = REST[j].p[k], b = REST[j].p[k + 1], r0 = radius(j, k), r1 = radius(j, k + 1), v = sub(b, a), l = Math.hypot(...v), t = dot(sub(p, a), v) / (l * l), q = clamp(t), waist = .0009 * Math.sin(q * PI) * (k === 2 ? -.4 : 1); let s = sd.cap(p, a, b, r0, r1) + waist; const mid = along(a, v, k === 2 ? .62 : .52), low = cross(unit(sub(a, b)), REST[j].n).map(v => j === 4 ? v : -v); s = sd.mix(s, sd.ell(p, along(mid, low, -r1 * .42), [r1 * .86, r1 * .74, l * .46]), .004); if (k < 2) s = sd.mix(s, sd.cap(p, along(along(b, low, r1 * .30), REST[j].n, -.0028), along(along(b, low, r1 * .30), REST[j].n, .0028), r1 * .80), .004); d = k ? sd.mix(d, s, .0035) : s; } return d; };
+  const turn = p => Math.atan2(p[1], p[0] * .76), knit = p => { const a = turn(p), roll = smooth(.094, .098, p[2]); return sd.cap([p[0] * .76, p[1], p[2]], [0, 0, .062], [0, 0, .104], .0240, .0272) - .0019 * Math.sqrt(Math.abs(Math.cos(a * 12))) - .0020 * roll; };
+  const cuff = p => Math.max(knit(p), Math.abs(p[2] - .0835) - .0165) - .0008, strap = p => Math.max(Math.abs(sd.cap([p[0] * .76, p[1], p[2]], [0, 0, .030], [0, 0, .100], .0186, .0216) - .0026) - .0019, Math.abs(p[2] - .0555) - .0066) - .0006, tab = p => Math.max(Math.abs(sd.cap([p[0] * .76, p[1], p[2]], [0, 0, .030], [0, 0, .100], .0186, .0216) - .0052) - .0015, Math.abs(p[2] - .0555) - .0056, -.0040 - p[1], p[0] - .010 - 9 * (p[1] < 0)) - .0006;
+  const cloth = p => { const h = palmOf(p); let f = 9; for (let j = 0; j < 4; j++) f = Math.min(f, chain(p, j)); const pull = smooth(.030, .046, p[2]) * smooth(.066, .058, p[2]); return Math.max(Math.min(sd.mix(h, f, .006), sd.mix(h, chain(p, 4), .012)), p[2] - .088) - .0007 * Math.sin(p[2] * 620 + Math.sin(p[0] * 90) * 1.5) * pull; };
+  const list = [cloth, cuff, strap, tab], all = p => Math.min(cloth(p), cuff(p), p[2] > .044 && p[2] < .068 ? Math.min(strap(p), tab(p)) : 9), col = [c.glove, c.cuff, c.strap, c.tab], what = p => { let k = 0, e = 9; list.forEach((f, i) => { const d = f(p); if (d < e) { e = d; k = i; } }); return k; };
+  const g = mesh(all, [-.118, -.052, -.172], [.066, .036, .106], .0024, (p, n) => { let o = 0; for (const [h, w] of [[.003, .8], [.008, .6]]) o += Math.max(0, h - all([p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h])) / h * w; const v = clamp(1.04 - o * .55, .4, 1), k = what(p), q = p[2] > .0995 && Math.hypot(p[0] * .76, p[1]) < .0245 ? [.012, .012, .016] : col[k]; return [q[0] * v, q[1] * v, q[2] * v, k ? .97 : .90]; }, true);
+  // each point follows two bones; bone 0 is the palm, then three to a finger. sewn: how far round to the back it is, which length of
+  // the finger it is on (a whole number at each joint), how far from the tip, and whether it is part of the glove itself: what the seams go by
+  const P = g.attributes.position, S = new Float32Array(P.count * 4), W = new Float32Array(P.count * 4);
   for (let i = 0; i < P.count; i++) { const p = [P.getX(i), P.getY(i), P.getZ(i)]; let b = 0, e = 9, s = 0; for (let j = 0; j < 5; j++) { const [d, q] = near(REST[j], p); if (d - radius(j, 1) < e) { e = d - radius(j, 1); b = j; s = q; } }
-    const T = b === 4, l = T ? TL : SEG.map(v => v * LEN[b]), J = [T ? .008 : .001, l[0], l[0] + l[1]], w = [T ? .024 : .011, .0095, .0085]; let k = s > (J[1] + J[2]) / 2 ? 2 : s > (J[0] + J[1]) / 2 ? 1 : 0; const inside = k ? 1 : smooth(.030, .006, e), t = smooth(J[k] - w[k], J[k] + w[k], s) * inside; S.set([k ? b * 3 + k : 0, b * 3 + k + 1, t, s > J[0] + w[0] * .5 ? b : -1], i * 4); }
-  g.setAttribute('skin', new THREE.BufferAttribute(S, 4)); return g;
+    const T = b === 4, l = T ? TL : SEG.map(v => v * LEN[b]), J = [T ? .008 : .001, l[0], l[0] + l[1]], w = [T ? .024 : .011, .0095, .0085]; let k = s > (J[1] + J[2]) / 2 ? 2 : s > (J[0] + J[1]) / 2 ? 1 : 0; const inside = k ? 1 : smooth(.030, .006, e), t = smooth(J[k] - w[k], J[k] + w[k], s) * inside; S.set([k ? b * 3 + k : 0, b * 3 + k + 1, t, s > J[0] + w[0] * .5 ? b : -1], i * 4);
+    const seg = s > l[0] + l[1] ? 2 : s > l[0] ? 1 : 0, a = REST[b].p[seg], up = cross(unit(sub(a, REST[b].p[seg + 1])), REST[b].n), o = dot(sub(p, a), up) * (T ? -1 : 1), f = smooth(-.004, .016, s) * inside, u = seg ? seg + (s - (seg > 1 ? l[0] + l[1] : l[0])) / l[seg] : s / l[0]; W.set([(p[1] + .0015) * (1 - f) + o * f, f > .01 ? u : 0, l[0] + l[1] + l[2] - s, what(p) ? 0 : 1], i * 4); }
+  g.setAttribute('skin', new THREE.BufferAttribute(S, 4)); g.setAttribute('sewn', new THREE.BufferAttribute(W, 4)); return g;
 }
 
 const frame = (m, a, b, n) => { const z = unit(sub(a, b)), x = n, y = cross(z, x); return m.set(x[0], y[0], z[0], a[0], x[1], y[1], z[1], a[1], x[2], y[2], z[2], a[2], 0, 0, 0, 1); };
 const BACK = REST.flatMap(c => [0, 1, 2].map(k => frame(new THREE.Matrix4(), c.p[k], c.p[k + 1], c.n).invert())), M = new THREE.Matrix4(), V = new THREE.Vector3();
 export class Hand {
   constructor(caps) { // caps: [vec4 xyz + radius] x 32, shared with whatever is held, so fingers darken what they are near
-    this.mat = solidMaterial({ hands: true, joints: true, caps }); this.bones = this.mat.uniforms.uB.value; this.caps = caps; this.node = new THREE.Mesh(build({ glove: [.135, .090, .195], cuff: [.62, .54, .42] }), this.mat); this.node.frustumCulled = false; this.b = [0, 1, 2, 3].map(() => [.2, .3, .2]); this.tip = null; this.chains = REST;
+    this.mat = solidMaterial({ hands: true, joints: true, caps }); this.bones = this.mat.uniforms.uB.value; this.caps = caps; this.node = new THREE.Mesh(build({ glove: [.150, .098, .205], cuff: [.40, .345, .27], strap: [.040, .036, .050], tab: [.060, .052, .074] }), this.mat); this.node.frustumCulled = false; this.b = [0, 1, 2, 3].map(() => [.2, .3, .2]); this.tip = null; this.chains = REST;
   }
   // hold: how far each finger wants to close, 0 to 1. touch(p): distance to what is held, in the hand's space
   solve(dt, hold, tip, touch, splay = 1, lock = null) { // lock: exact bends for the first finger, when something is worn on it

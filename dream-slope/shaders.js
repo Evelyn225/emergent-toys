@@ -190,11 +190,18 @@ export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef JOINTS
 attribute vec4 skin; uniform mat4 uB[16]; varying float vOwn;
+#ifdef HANDS
+attribute vec4 sewn; varying vec4 vSewn;
+#endif
 #endif
 void main() {
   vec3 p = position, n = normal; vC = color; vO = position; vUv = uv;
 #ifdef JOINTS
-  { mat4 a = uB[int(skin.x + .5)], b = uB[int(skin.y + .5)]; p = mix((a * vec4(p, 1.)).xyz, (b * vec4(p, 1.)).xyz, skin.z); n = normalize(mix(mat3(a) * n, mat3(b) * n, skin.z)); vOwn = skin.w; }
+  { mat4 a = uB[int(skin.x + .5)], b = uB[int(skin.y + .5)]; p = mix((a * vec4(p, 1.)).xyz, (b * vec4(p, 1.)).xyz, skin.z); n = normalize(mix(mat3(a) * n, mat3(b) * n, skin.z)); vOwn = skin.w;
+#ifdef HANDS
+    vSewn = sewn;
+#endif
+  }
 #endif
   mat4 m = modelMatrix * IM; vec4 w = m * vec4(p, 1.);
 #ifdef SWAY
@@ -214,6 +221,9 @@ void main() {
 varying vec4 vC; varying vec3 vP, vN, vO, vR; varying vec2 vUv; uniform float uCap, uClear, uSkin, uSpin; uniform sampler2D uMap; uniform vec4 uGlow;
 #ifdef JOINTS
 varying float vOwn;
+#ifdef HANDS
+varying vec4 vSewn;
+#endif
 #endif
 #ifdef CAPS
 uniform vec4 uCaps[30];
@@ -256,10 +266,23 @@ void main() {
     alb = mix(vec3(.74, .68, .59), vec3(1.10, 1.03, .90), clamp(a.r * .75 + b.g * .5 - .1, 0., 1.)); alb = mix(alb, vec3(.74, .53, .33), smoothstep(.56, .82, e.r) * .55); alb = mix(alb, vec3(.33, .34, .34), smoothstep(.60, .9, a.g) * .35); alb *= vC.r / max(vC.g, .01) * (1. - .55 * joint) * (.86 + .28 * g.g);
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .55 * ds, G); gl = .04; ao *= 1. - .4 * joint;
   }
+#elif defined(BOARD) && !defined(MAP)
+  { float cloth = step(.93, vC.a) * step(vC.a, .945); vec4 q = texture(uNoise, vO.xy * 5. + vO.z * 4.), w = texture(uNoise, vO.zy * 17. + vO.x * 13.); // ripstop: a fine grid in a dull shell, and a taped seam down the outside
+    float px = length(fwidth(vO)), fine = 1. - smoothstep(.0008, .0026, px), grid = max(smoothstep(.90, 1., abs(fract(vO.y * 95.) - .5) * 2.), smoothstep(.90, 1., abs(fract(atan(vO.z, vO.x) * 9.) - .5) * 2.)) * fine, seam = exp(-vO.x * vO.x / .000006) * step(0., vO.z);
+    alb *= 1. + cloth * (.10 * grid - .40 * seam + (q.r - .5) * .22); N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * .16 * cloth + (vec3(w.r, w.g, w.b) - .5) * mix(.10, .16, cloth) * fine); gl = mix(gl, .10, cloth); }
 #elif defined(ROCK)
   vec4 a = texture(uNoise, vec2(vP.x + vP.z * .6, vP.y) / 5.), b = texture(uNoise, vec2(vP.z - vP.x * .5, vP.y) / 1.44); alb = mix(vec3(.36, .33, .31), vec3(.76, .71, .64), a.r * .7 + b.g * .4) * (1. - .6 * smoothstep(.4, .7, a.b)); N = normalize(N + (vec3(a.r, b.r, b.g) - .5) * .9);
 #elif defined(JOINTS) && !defined(HANDS)
   { vec4 q = texture(uNoise, vO.zy * 3.1 + vO.x * 2.3), w = texture(uNoise, vO.zy * .8 + vO.x * .6); float cloth = step(.72, vC.a), near = 1. - smoothstep(5., 16., dist); N = normalize(N + ((vec3(q.r, q.g, q.b) - .5) * .30 + (vec3(w.g, w.b, w.r) - .5) * .34) * cloth * near); alb *= 1. + (w.r - .5) * .22 * cloth; }
+#elif defined(JOINTS)
+  { // the glove, cut out and sewn: leather for the palm and over the fingertips, softshell on the back, a stitched seam where they meet
+    vec4 q = texture(uNoise, vO.xz * 9. + vO.y * 7.), w = texture(uNoise, vO.xz * 1.7 + vO.y * 1.9); float px = length(fwidth(vO)), fine = 1. - smoothstep(.0006, .0016, px), glove = step(.75, vSewn.w), up = vSewn.x, tip = vSewn.z - .0165;
+    float edge = min(up - .0012, max(tip, up - .0065)), lea = (1. - smoothstep(-.0004, .0004, edge)) * glove, seam = exp(-edge * edge / .0000011) * glove, st = edge - .0021, run = abs(tip) < abs(up - .0012) ? atan(up, vO.x) * .009 : vSewn.y > .02 ? vSewn.y * .030 : vO.z * 1.05;
+    float dash = smoothstep(.16, .30, abs(fract(run * 300.) - .5)) , sew = exp(-st * st / .00000022) * dash * glove * fine;
+    float j = abs(vSewn.y - floor(vSewn.y + .5)) * .026, on = step(.5, vSewn.y) * step(vSewn.y, 2.5) * glove, fold = on * exp(-j * j / .000022);
+    float h = -seam * .0011 + sew * .00035 + fold * (lea > .5 ? -.0009 * exp(-j * j / .0000012) : .00042 * cos(j * 2100.)) + (lea > .5 ? .00022 * q.b + .0003 * w.r : (.00010 * sin(vO.x * 4200. + vO.y * 2500.) * sin(vO.z * 4200.) + .00012 * q.g) * (1. - smoothstep(.0002, .0006, px))) * glove + .0004 * w.g;
+    alb = mix(alb, vec3(.128, .086, .138), lea); alb *= 1. - .55 * seam - .30 * fold * (.5 + .5 * -cos(j * 2100.)) * (1. - lea); alb *= mix(.92 + .16 * q.g, .80 + .55 * smoothstep(.35, .75, q.b), lea); alb += (1. - lea) * glove * .035 * pow(1. - facing(N, V), 3.); alb = mix(alb, vec3(.62, .50, .33), sew * .85);
+    vec3 sx = dFdx(vR), sy = dFdy(vR), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.1, G); gl = .02 + .05 * lea; }
 #elif defined(HANDS)
   vec4 q = texture(uNoise, vO.xz * 7. + vO.y * 5.), w = texture(uNoise, vO.xz * 1.6 + vO.y * 1.3); float cloth = step(.85, vC.a), skin = step(.45, vC.a) * (1. - cloth); // grain in the leather, a weave in the cloth
   N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * (.20 * skin + .10 * cloth)); alb *= 1. - skin * .30 * smoothstep(.45, .8, q.b) + (w.r - .5) * .16; 
@@ -289,7 +312,7 @@ void main() {
   if (uGlow.w > .001) { vec3 L = uGlow.xyz + vec3(0., .008, 0.) - vR; float d2 = dot(L, L); c += alb * vec3(1., .50, .16) * uGlow.w * (max(dot(N, normalize(L)), 0.) * .8 + .2) * .0016 / (d2 + .0007) * ao; }
 #endif
 #ifdef ITEM
-  if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
+  if (vC.a < .45) { vec3 R = reflect(-V, N), e = skyTex(R); e = mix(e, uSnowCol * (uSunCol * .5 + uSkyCol * .5), smoothstep(.05, -.35, R.y)); e *= mix(.22, 1., smoothstep(.02, .42, abs(R.y + .06))) * (.86 + .28 * texture(uNoise, vec2(vO.x * 60., vO.y * 1.5)).g); /* a dark line of horizon in it, which is what makes metal look like metal */ float f = pow(1. - facing(N, V), 5.); c = alb * .22 * (uSkyCol + uSunCol * sh * max(dot(N, uSun), 0.)) + e * mix(alb, vec3(1.), f) * .85 + uSunCol * sh * pow(max(dot(R, uSun), 0.), 90.) * 1.6; c *= .35 + .65 * ao; if (uSkin > 3.5 && vC.a < .2) c += alb * mix(.25, .8, uNight); }
 #endif
   c += alb * max(vC.a - 1., 0.) * mix(.8, 2.2, uNight);
   if (uCap > 0.) { vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2); float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35); c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
