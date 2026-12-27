@@ -71,6 +71,20 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#do button:text-is("Wave 2")');
       assert.match(await page.textContent('#wave'), /^Wave 2/);
       assert.strictEqual(await page.evaluate(() => g.hand.length), 4);
+      // Losing pays tickets, and tickets buy upgrades that the next run starts with.
+      await page.evaluate(() => { g.queue = []; g.enemies = []; g.hearts = 1; g.charms = []; const e = g.spawn('die', 0, 3.05); e.speed = 2; g.queue = [{ at: 1e9, type: 'die', x: 0 }]; });
+      await page.waitForFunction(() => mode === 'over');
+      assert.match(await page.textContent('#say'), /You earned \d+ ticket/);
+      await page.evaluate(() => { keep(b => { b.tickets = 20; }); });
+      await page.click('#do button:has-text("Upgrades")');
+      for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height <= d.y + 8, 'the tree fits'); }
+      await page.click('#pockets button[aria-label^="Sixth heart"]'); await page.click('#do button:has-text("Get it, 15")');
+      await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("Play again")');
+      assert.strictEqual(await page.evaluate(() => g.hearts), 6);
+      // A run left in the store is still there after a reload.
+      await page.evaluate(() => { g.wave = 4; g.stock(); g.chips = 77; shop(); }); await page.reload(); await page.waitForFunction(() => last > 0);
+      await page.click('#do button:text-is("Carry on")'); assert.deepStrictEqual(await page.evaluate(() => [mode, g.wave, g.chips]), ['shop', 4, 77]);
+      await page.reload(); await page.waitForFunction(() => last > 0); await page.click('#do button:text-is("New run")');
       // The binder outlives the page, opens a card, and lets a swipe turn it.
       await page.reload();
       await page.waitForFunction(() => pack && last > 0);

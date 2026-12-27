@@ -30,6 +30,7 @@ function happen(e) {
     if (w === 'spark') { bolts.push({ path: e.path, t: 0 }); for (const p of e.path) puff(p, 4, '#fff27a', 5, 5); hiss(3000, 900, 0.2, 0.6, 3); tone(880, 110, 0.18, 0.2, 'sawtooth'); }
     if (w === 'well') { rings.push({ p: e.p, r: e.r, t: 0, life: 1.5, color: '#9a6bff', pull: true }); tone(60, 240, 1.4, 0.4); }
     if (w === 'charm') { charmGlow[e.id] = 1; if (often('charm' + e.id, 0.12)) tone(1050, 1580, 0.12, 0.09, 'triangle'); }
+    if (w === 'wind') { gusts = 1.4; hiss(300, 2200, 0.9, 1.1, 0.8); tone(90, 360, 0.8, 0.5); shake = 2; slow = 0.2; screenBurst(W / 2, HH * 0.8, 60, '#e9fbff', 700); say('Second wind', 'One heart left.'); setTimeout(() => { if (mode === 'fight') say(''); }, 1600); }
     if (w === 'heal') { tone(520, 1040, 0.3, 0.2, 'triangle'); screenBurst(70, 40, 16, '#ff5d5d', 200); }
     if (w === 'fuse') { hiss(3800, 5200, 0.95, 0.22, 3); }
     if (w === 'wall') { hiss(700, 300, 0.12, 0.8); tone(110, 70, 0.2, 0.7); puff(e.p, 10, '#c4704f', 5, 3); shake = Math.max(shake, 0.6); buzz(25); }
@@ -61,6 +62,7 @@ function drawOver(dt, real) {
     if (mode === 'binder') binderOver();
     if (mode === 'shop') shopOver(real);
     if (mode === 'deck') deckOver();
+    if (mode === 'tree') treeOver(real);
     if (hurt > 0) { hurt -= real * 1.6; o2.globalAlpha = clamp(hurt, 0, 1) * 0.4; o2.fillStyle = '#e02020'; o2.fillRect(0, 0, W, HH); }
     if (mode === 'pack' && pack && pack.from !== null) { const y = pack.y - pack.h * 0.36; o2.globalAlpha = 0.9; o2.strokeStyle = '#fff'; o2.lineWidth = 4; o2.shadowColor = '#ffd447'; o2.shadowBlur = 16; o2.beginPath(); o2.moveTo(pack.from, y); o2.lineTo(pack.to, y); o2.stroke(); o2.shadowBlur = 0; }
     o2.globalAlpha = 1; rings = rings.filter(r => r.t < r.life); bolts = bolts.filter(b => b.t < 0.26); bits = bits.filter(b => b.t < b.life); nums = nums.filter(n => n.t < 1);

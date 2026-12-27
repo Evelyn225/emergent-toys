@@ -1,7 +1,7 @@
 'use strict';
 // House Edge: the store between waves, the charms you have bought, and the view of your deck. Shares its names with house-edge.html.
 let picked = -1, soldAt = {}, flying = [], charmGlow = {}, deckBack = null, deckPage = 0;
-const GOODS = { pack: ['A pack', 'Five more cards. The last one is always shiny.'], heart: ['A heart', 'One heart back, up to five.'] };
+const GOODS = { pack: ['A pack', 'Five more cards. The last one is always shiny.'], heart: ['A heart', 'One heart back.'] };
 const charmOf = id => H.CHARMS.find(c => c.id === id), charmCell = id => CHARM + H.CHARMS.findIndex(c => c.id === id);
 const fullName = c => (c.finish ? H.FINISHES[c.finish].name + ' ' : '') + title(H.KINDS[c.kind].name), fullDoes = c => H.KINDS[c.kind].does + (c.finish ? ' ' + H.FINISHES[c.finish].does : '');
 const nameOf = it => it.what === 'charm' ? charmOf(it.id).name : it.what === 'card' ? fullName(it.card) : GOODS[it.what][0], doesOf = it => it.what === 'charm' ? charmOf(it.id).does : it.what === 'card' ? fullDoes(it.card) : GOODS[it.what][1];
@@ -19,19 +19,20 @@ function shop(note) {
     mode = 'shop'; held = null; shown = []; pack = null; combo = 0; picked = -1; hover = [-999, -999]; $('stage').setAttribute('aria-label', 'The store');
     say('Wave ' + g.wave + ' cleared', typeof note === 'string' ? note : 'Tap something to see what it does.'); layShop(); shopButtons();
 }
+const keepRun = () => store(() => localStorage.setItem(RUN, g.save())), dropRun = () => store(() => localStorage.removeItem(RUN));
 function shopButtons() {
     const it = g.shelf[picked], list = [];
-    if (it && !it.sold) list.push([it.what === 'heart' && g.hearts >= H.HEARTS ? 'Hearts are full' : full(it) ? 'No room for it' : 'Buy, ' + g.cost(it) + ' chips', () => purchase(picked), true, !g.canBuy(it)]);
-    if (g.charms.length < H.CHARMS.length) list.push(['New charms, ' + g.rerollCost(), restock, false, g.chips < g.rerollCost()]);
+    if (it && !it.sold) list.push([it.what === 'heart' && g.hearts >= g.most ? 'Hearts are full' : full(it) ? 'No room for it' : 'Buy, ' + g.cost(it) + ' chips', () => purchase(picked), true, !g.canBuy(it)]);
+    if (g.charms.length < H.CHARMS.length) list.push(['New charms, ' + (g.rerollCost() || 'free'), restock, false, g.chips < g.rerollCost()]);
     if (g.charms.length) list.push(['Charms ' + g.charms.length + '/' + g.slots, openCharms]);
     list.push(['Deck ' + g.deck.length, openDeck], ['Wave ' + (g.wave + 1), fight, !it || it.sold || !g.canBuy(it)]);
-    buttons(...list);
+    buttons(...list); keepRun();
 }
 function layShop() { layButtons(g.shelf.map((it, i) => [...shelfAt(i), nameOf(it) + (it.sold ? ', sold' : ', ' + g.cost(it) + ' chips'), () => picked === i ? purchase(i) : pick(i), it.sold])); }
 function pick(i) { const it = g.shelf[i]; if (!it || it.sold) return; picked = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); say(nameOf(it), full(it) ? doesOf(it) + ' You can only carry ' + g.slots + '. Sell one first.' : doesOf(it)); shopButtons(); }
 function restock() { if (!g.reroll()) return; picked = -1; hiss(900, 3200, 0.2, 0.6); buzz(12); for (let i = 0; i < 3; i++) soldAt[i] = { in: 0.08 * i + 0.25 }; say('New charms', 'Tap one to see what it does.'); layShop(); shopButtons(); }
 function purchase(i) {
-    const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= H.HEARTS ? 'You have all five hearts.' : full(it) ? 'You can only carry ' + g.slots + ' charms. Sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
+    const it = g.shelf[i]; if (!g.canBuy(it)) { tone(170, 120, 0.14, 0.3, 'square'); say(nameOf(it), it.what === 'heart' && g.hearts >= g.most ? 'Your hearts are full.' : full(it) ? 'You can only carry ' + g.slots + ' charms. Sell one first.' : 'That costs ' + g.cost(it) + ' chips. You have ' + g.chips + '.'); return; }
     const [x, y, h] = shelfAt(i), got = g.take(it); if (!got) return;
     for (let n = 0; n < 5; n++) tone(1150 + n * 170, 1150 + n * 170, 0.07, 0.12, 'square', n * 0.045); buzz([15, 25, 30]); screenBurst(x, y, 26, '#ffce54', 360);
     if (it.what === 'pack') return showPack(got);
@@ -51,7 +52,7 @@ function shopOver() {
     g.shelf.forEach((it, i) => {
         const [x, y, h] = shelfAt(i), py = y + h * 0.5 + Math.max(15, h * 0.1), z = Math.max(18, h * 0.12); o2.textAlign = 'center'; o2.globalAlpha = 1;
         if (it.sold) { o2.strokeStyle = '#ffffff2e'; o2.lineWidth = 1.5; o2.setLineDash([6, 6]); o2.beginPath(); o2.roundRect(x - h * 0.36, y - h / 2, h * 0.72, h, h * 0.045); o2.stroke(); o2.setLineDash([]); o2.fillStyle = '#ffffff70'; o2.font = z + 'px House, Georgia'; o2.fillText('Sold', x, py + z * 0.3); return; }
-        const can = g.canBuy(it), text = it.what === 'heart' && g.hearts >= H.HEARTS ? 'Full' : String(g.cost(it)), r = z * 0.42; o2.font = z + 'px House, Georgia'; const w = o2.measureText(text).width, plain = text === 'Full', x0 = x - (plain ? 0 : r + 3);
+        const can = g.canBuy(it), text = it.what === 'heart' && g.hearts >= g.most ? 'Full' : String(g.cost(it)), r = z * 0.42; o2.font = z + 'px House, Georgia'; const w = o2.measureText(text).width, plain = text === 'Full', x0 = x - (plain ? 0 : r + 3);
         o2.lineWidth = 4; o2.strokeStyle = '#06120e'; o2.strokeText(text, x + (plain ? 0 : r + 2), py + z * 0.3); o2.fillStyle = can ? '#ffce54' : '#a89f8c'; o2.fillText(text, x + (plain ? 0 : r + 2), py + z * 0.3); if (!plain) coin(x0 - w / 2, py, r, can);
     });
 }
@@ -76,6 +77,8 @@ function deckGrid(n) {
     return best;
 }
 function deckSpots() { const all = deckRows(), G = deckGrid(all.length), per = G.cols * G.rows, pages = Math.ceil(all.length / per); deckPage = Math.min(deckPage, pages - 1); const some = all.slice(deckPage * per, deckPage * per + per), rows = Math.ceil(some.length / G.cols); return { pages, list: some.map((d, i) => ({ ...d, x: W / 2 + (i % G.cols - (Math.min(G.cols, some.length) - 1) / 2) * G.cw, y: G.top + (G.room - rows * G.h * 1.16) / 2 + (Math.floor(i / G.cols) + 0.5) * G.h * 1.16, h: G.h })) }; }
+// A free charm before the first wave.
+function openGift() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('A gift from the house', 'Choose one to start with.'); layCharms(); buttons(); }
 function openDeck() { mode = 'deck'; deckPage = 0; deckBack = null; hover = [-999, -999]; say('Your deck', g.deck.length + ' cards. Tap one to polish it or cut it out.'); layDeck(); }
 function layDeck() {
     if (deckBack === 'charms') return layCharms(); const { pages, list } = deckSpots();
@@ -94,10 +97,10 @@ function shine(d) {
 }
 // The charms you carry, to read or to sell.
 function openCharms() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('Your charms', 'You can carry ' + g.slots + '. Tap one to read it or sell it.'); layCharms(); }
-const charmSpots = () => { const n = g.charms.length, cols = W > HH * 1.05 ? n : Math.min(3, n), rows = Math.ceil(n / cols), low = HH < 480, top = low ? 66 : 150, room = HH - top - (low ? 64 : 100), h = Math.min(room / rows * 0.86, Math.min(W - 16, 1080) / Math.max(3, cols) * 0.88 / 0.72, 270); return g.charms.map((id, i) => { const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return { id, x: W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.82, y: top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h }; }); };
+const charmSpots = () => { const ids = g.gift || g.charms, n = ids.length, cols = W > HH * 1.05 ? n : Math.min(3, n), rows = Math.ceil(n / cols), low = HH < 480, top = low ? 66 : 150, room = HH - top - (low ? 64 : 100), h = Math.min(room / rows * 0.86, Math.min(W - 16, 1080) / Math.max(3, cols) * 0.88 / 0.72, 270); return ids.map((id, i) => { const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return { id, x: W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.82, y: top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h }; }); };
 function layCharms() {
-    layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); buttons(['Sell, ' + g.worthOf(d.id) + ' chips', () => { if (!g.sell(d.id)) return; for (let n = 0; n < 3; n++) tone(1500 - n * 200, 1500 - n * 200, 0.07, 0.12, 'square', n * 0.05); screenBurst(d.x, d.y, 20, '#ffce54', 300); shop('Sold. You have ' + g.chips + ' chips.'); }], ['Back', shop, true]); }]));
-    buttons(['Back', shop, true]);
+    layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell, ' + g.worthOf(d.id) + ' chips', () => { if (!g.sell(d.id)) return; for (let n = 0; n < 3; n++) tone(1500 - n * 200, 1500 - n * 200, 0.07, 0.12, 'square', n * 0.05); screenBurst(d.x, d.y, 20, '#ffce54', 300); shop('Sold. You have ' + g.chips + ' chips.'); }], ['Back', shop, true]); }]));
+    if (!g.gift) buttons(['Back', shop, true]);
 }
 function deckCards(put) { if (deckBack === 'charms') { charmSpots().forEach((d, i) => { const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; put(d.x, d.y, near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : 0)), h: d.h, cell: charmCell(d.id) }); }); return; } for (const [i, d] of deckSpots().list.entries()) { const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i * 0.7) * 0.1; put(d.x, d.y, near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : sway * 0.4)), h: d.h, cell: d.card.kind, finish: d.card.finish }); } }
 function deckOver() { if (deckBack === 'charms') return; for (const d of deckSpots().list) if (d.n > 1) tag('x' + d.n, d.x + d.h * 0.28, d.y - d.h * 0.44, Math.max(15, d.h * 0.12)); }

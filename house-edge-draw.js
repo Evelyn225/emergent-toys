@@ -181,6 +181,6 @@ function draw(ui) {
     cards(props, 0);
     cards(g.cards.map(c => ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
-    dim += ((mode === 'shop' || mode === 'deck' ? 0.62 : mode === 'over' ? 0.4 : 0) - dim) * 0.12; if (dim > 0.01) cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, glow: -9, alpha: dim }], 1);
+    dim += ((mode === 'shop' || mode === 'deck' ? 0.62 : mode === 'tree' ? 0.7 : mode === 'over' ? 0.4 : 0) - dim) * 0.12; if (dim > 0.01) cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, glow: -9, alpha: dim }], 1);
     cards(ui, 1);
 }

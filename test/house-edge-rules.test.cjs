@@ -180,3 +180,31 @@ test('cards can be polished up to prism, and cut down to five', () => {
   assert.strictEqual(g.deck.length, H.MIN_DECK); assert.ok(!g.cut({}));
   g.startWave(); assert.ok(!g.polish(g.deck[1]) && !g.sell('CAT'), 'not in the middle of a fight');
 });
+
+// ---------- upgrades that last, and saving
+test('upgrades change how a run starts, and need the one before them', () => {
+  const all = H.PERKS.map(p => p.id), b = H.book(null); b.tickets = 1e5;
+  assert.ok(!H.upgrade(b, 'QUICK') && !H.upgrade(b, 'nope')); for (const id of all) assert.ok(H.upgrade(b, id), id); assert.ok(!H.upgrade(b, 'BLAST'), 'only once');
+  assert.strictEqual(1e5 - b.tickets, H.PERKS.reduce((n, p) => n + p.cost, 0));
+  assert.deepStrictEqual(plain(H.book(JSON.stringify({ perks: ['QUICK', 'MONEY', 'SIXTH', 7, null] })).perks), ['MONEY'], 'no skipping ahead by editing storage');
+  const g = H.create({ random: rng(2), perks: all, favourite: { kind: KIND.WELL, finish: 4 } });
+  assert.deepStrictEqual(plain(g.deck.map(c => [c.kind, c.finish])), [[KIND.BLAST, 1], [0, 1], [0, 1], [KIND.WELL, 4]]);
+  assert.deepStrictEqual([g.hearts, g.chips, g.slots, g.packs, g.gift.length], [6, 20, 6, 2, 3]);
+  assert.ok(!g.choose('nope') && g.choose(g.gift[1]) && !g.choose(g.charms[0])); assert.strictEqual(g.charms.length, 1);
+  for (let i = 0; i < 40; i++) assert.ok(g.openPack()[4].finish >= 2);
+  g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; g.hearts = 1; const back = g.spawn('die', 0, -2); g.spawn('die', 1, 3.09); run(g, 0.4); assert.ok(!g.over && g.hearts === 1 && back.p[2] < -4, 'second wind'); g.spawn('die', 1, 3.09); run(g, 0.2); assert.ok(g.over, 'but only once');
+});
+
+test('tickets: more for lasting longer, and spares are traded without losing the last one', () => {
+  const worth = (wave, over) => { const g = H.create({ random: rng(1) }); g.wave = wave; g.over = over; return g.tickets(); };
+  assert.ok(worth(1, true) >= 1 && worth(9, true) > worth(5, true) && worth(15, false) > worth(15, true) + 9);
+  const b = H.book(null); b.got[0] = 4; b.got[4] = 2; b.got[7] = 1; assert.strictEqual(H.spares(b), 3 + H.SPARE[4]); assert.strictEqual(H.trade(b), 3 + H.SPARE[4]);
+  assert.deepStrictEqual([b.got[0], b.got[4], b.got[7], b.tickets, H.spares(b)], [1, 1, 1, 3 + H.SPARE[4], 0]);
+});
+
+test('a run comes back as it was, and a broken save is no run at all', () => {
+  const g = shopping(300); g.take(g.shelf[0]); g.polish(g.deck[2]); const text = g.save(), h = H.create({ random: rng(8) });
+  assert.ok(h.load(text)); assert.strictEqual(h.save(), text); assert.strictEqual(h.deck.length, 8); h.startWave(); assert.strictEqual(h.wave, 2); assert.ok(h.hand.every(Boolean));
+  const d = JSON.parse(text);
+  for (const bad of ['', 'null', '[]', '{}', ...[{ wave: 0 }, { wave: 1.5 }, { hearts: 99 }, { chips: -1 }, { chips: '9' }, { deck: [] }, { deck: [[99, 0]] }, { deck: [[0, 9]] }, { deck: 'x' }, { charms: ['<img>'] }, { charms: ['CAT', 'CAT'] }, { shelf: [{ what: 'x' }] }, { shelf: [null] }, { shelf: [{ what: 'card' }] }].map(x => JSON.stringify({ ...d, ...x }))]) assert.ok(!H.create({ random: rng(1) }).load(bad), bad.slice(0, 60));
+});

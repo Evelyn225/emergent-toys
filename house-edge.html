@@ -39,14 +39,15 @@
     <script src="house-edge-draw.js"></script>
     <script src="house-edge-fx.js"></script>
     <script src="house-edge-shop.js"></script>
+    <script src="house-edge-tree.js"></script>
     <script>
         'use strict';
         // ---------- screens
         const say = (big, small = '') => { const s = $('say'); s.replaceChildren(); if (big) { const b = document.createElement('strong'); b.textContent = big; s.append(b); } if (small) { const p = document.createElement('span'); p.textContent = small; s.append(p); } };
         const buttons = (...list) => $('do').replaceChildren(...list.map(([text, act, main, off]) => { const b = document.createElement('button'); b.textContent = text; b.className = main ? 'main' : ''; b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
-        function hud() { const t = '\u2665'.repeat(g.hearts), l = document.createElement('i'); l.textContent = '\u2665'.repeat(H.HEARTS - g.hearts); if ($('hearts').dataset.n !== '' + g.hearts) { $('hearts').dataset.n = g.hearts; $('hearts').replaceChildren(t, l); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + H.HEARTS + ' hearts'); } const w = g.wave ? 'Wave ' + g.wave + (g.wave <= H.WIN && W > 760 ? ' of ' + H.WIN : '') : ''; if ($('wave').textContent !== w) $('wave').textContent = w; const c = g.wave ? g.chips + ' chips' : ''; if ($('chips').textContent !== c) $('chips').textContent = c; }
+        function hud() { const t = '\u2665'.repeat(g.hearts), l = document.createElement('i'); l.textContent = '\u2665'.repeat(g.most - g.hearts); if ($('hearts').dataset.n !== g.hearts + '/' + g.most) { $('hearts').dataset.n = g.hearts + '/' + g.most; $('hearts').replaceChildren(t, l); $('hearts').setAttribute('aria-label', g.hearts + ' of ' + g.most + ' hearts'); } const w = g.wave ? 'Wave ' + g.wave + (g.wave <= H.WIN && W > 760 ? ' of ' + H.WIN : '') : ''; if ($('wave').textContent !== w) $('wave').textContent = w; const c = mode === 'tree' || mode === 'binder' && taught() ? book.tickets + ' tickets' : g.wave ? g.chips + ' chips' : ''; if ($('chips').textContent !== c) $('chips').textContent = c; }
         // ---------- the binder
-        const SAVE = 'house-edge-v1', store = f => { try { return f(); } catch (e) { return null; } };
+        const SAVE = 'house-edge-v1', RUN = 'house-edge-run', store = f => { try { return f(); } catch (e) { return null; } };
         let book = H.book(store(() => localStorage.getItem(SAVE))), zoom = null, leave = null;
         // Read again before every change, so two tabs do not wipe each other's cards.
         function keep(change) { const saved = store(() => localStorage.getItem(SAVE)); if (saved) book = H.book(saved); const r = change(book); store(() => localStorage.setItem(SAVE, JSON.stringify(book))); return r; }
@@ -54,14 +55,14 @@
         const binderButton = back => ['Binder ' + H.found(book) + '/' + H.POCKETS(), () => openBinder(back)];
         const has = (k, f) => book.got[H.KEY(k, f)], best = k => { for (let f = 4; f >= 0; f--) if (has(k, f)) return f; return -1; };
         function pocket(i) { const low = HH < 480, cols = W > HH * 1.05 ? 8 : 4, rows = 16 / cols, top = low ? 66 : 136, bot = low ? 60 : 84, room = Math.min(W - 16, 1100), cw = room / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
-        function openBinder(back) { mode = 'binder'; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Every card you open goes in here for good.'); buttons(['Close', shut, true]); layPockets(); }
+        function openBinder(back) { mode = 'binder'; leave = back; zoom = null; hover = [-999, -999]; const n = H.found(book); say('Binder', n ? n + ' of ' + H.POCKETS() + ' cards found.' : 'Every card you open goes in here for good.'); binderButtons(); layPockets(); }
         function shut() { const b = leave; leave = null; $('pockets').replaceChildren(); b(); }
         function layPockets() {
             $('pockets').replaceChildren(...(zoom ? [] : H.KINDS.map((k, i) => { const [x, y, h] = pocket(i), b = document.createElement('button'), n = [0, 1, 2, 3, 4].filter(f => has(i, f)).length; b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.disabled = !n; b.setAttribute('aria-label', n ? title(k.name) + ', ' + n + ' of 5 finishes' : 'Not found yet'); b.addEventListener('click', () => { wake(); hiss(1500, 3200, 0.08, 0.4); inspect(i, best(i)); }); return b; })));
         }
         function inspect(kind, finish) {
             const from = zoom && zoom.kind === kind ? zoom : { a: 0, b: 0, va: zoom ? 0 : 9, vb: 0 }; zoom = { ...from, kind, finish }; describe({ kind, finish }); layPockets();
-            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
+            buttons(...H.FINISHES.map((f, i) => [has(kind, i) ? f.name + (has(kind, i) > 1 ? ' x' + has(kind, i) : '') : '?', () => { hiss(1500, 3200, 0.06, 0.4); inspect(kind, i); }, false, !has(kind, i)]), ...(book.perks.includes('FAVE') && has(kind, finish) && book.fave !== H.KEY(kind, finish) ? [['Make it my favourite', () => { keep(b => { b.fave = H.KEY(kind, finish); }); tone(880, 1320, 0.2, 0.15, 'triangle'); inspect(kind, finish); say(fullName({ kind, finish }), 'It starts every run with you.'); }]] : []), ['Back', () => openBinder(leave), true]); $('do').children[finish].setAttribute('aria-pressed', 'true'); [...$('do').children].slice(0, 5).forEach((b, i) => { if (b.disabled) b.setAttribute('aria-label', H.FINISHES[i].name + ', not found yet'); });
         }
         function binderOver() {
             if (zoom) return;
@@ -71,9 +72,18 @@
 
         let pack = null, shown = [], hand = [], held = null, hover = [0, 0];
         const title = n => n[0] + n.slice(1).toLowerCase();
-        function begin() { charmGlow = {}; g = H.create({ wide: 4 }); size(); combo = 0; hand = []; bits = []; showPack(g.openPack()); }
-        function showPack(got) { mode = 'pack'; pack = { got, from: null, to: null, x: W / 2, y: HH / 2, h: Math.min(360, HH * 0.52), t: 0, open: 0, tx: 0, ty: 0 }; shown = []; say(g.wave ? 'New pack' : 'House Edge', 'Swipe across the top to tear it open.'); buttons(['Tear it open', tear], ...(g.wave ? [] : [binderButton(() => showPack(pack.got))])); }
-        function tear() { if (!pack || pack.open) return; pack.open = 0.001; pack.fresh = keep(b => H.collect(b, pack.got)); hiss(1800, 6000, 0.32, 1, 0.7); tone(200, 700, 0.25, 0.2, 'triangle'); buzz([10, 20, 40]); screenBurst(pack.x, pack.y - pack.h * 0.36, 34, '#ffd447'); say(''); buttons(); }
+        const newRun = () => { g = H.create({ wide: 4, perks: book.perks, favourite: book.fave < 0 ? null : { kind: Math.floor(book.fave / 5), finish: book.fave % 5 } }); };
+        // The first screen. If a run was left in the store, that comes first.
+        function start() {
+            newRun(); const saved = store(() => localStorage.getItem(RUN));
+            if (saved && g.load(saved)) { size(); mode = 'over'; charmGlow = {}; hand = []; say('Welcome back', 'You left a run in the store after wave ' + g.wave + '.'); buttons(['Carry on', () => shop(), true], ['New run', () => { dropRun(); begin(); }]); return; }
+            begin();
+        }
+        // Whatever comes next before the first wave: another pack, a gift, or the fight.
+        const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack()) : g.gift ? openGift() : fight();
+        function begin() { charmGlow = {}; newRun(); size(); combo = 0; hand = []; bits = []; g.first = true; showPack(g.openPack()); }
+        function showPack(got) { mode = 'pack'; pack = { got, from: null, to: null, x: W / 2, y: HH / 2, h: Math.min(360, HH * 0.52), t: 0, open: 0, tx: 0, ty: 0 }; shown = []; say(g.wave ? 'New pack' : g.first ? 'House Edge' : 'Second pack', 'Swipe across the top to tear it open.'); buttons(['Tear it open', tear], ...(g.first ? [...(H.found(book) ? [binderButton(() => showPack(pack.got))] : []), ...(taught() ? [treeButton(begin)] : [])] : [])); }
+        function tear() { if (!pack || pack.open) return; g.first = false; pack.open = 0.001; pack.fresh = keep(b => H.collect(b, pack.got)); hiss(1800, 6000, 0.32, 1, 0.7); tone(200, 700, 0.25, 0.2, 'triangle'); buzz([10, 20, 40]); screenBurst(pack.x, pack.y - pack.h * 0.36, 34, '#ffd447'); say(''); buttons(); }
         function spread() {
             mode = 'reveal'; const wide = W > HH * 1.05, top = HH < 480 ? 58 : 150, bot = HH < 480 ? 64 : 90, room = HH - top - bot, h = wide ? Math.min(room * 0.86, W / 5 * 1.2, 330) : Math.min(room / 2 * 0.92, W / 3 * 1.27);
             shown = pack.got.map((card, i) => { const row = wide ? 0 : i < 3 ? 0 : 1, n = wide ? 5 : row ? 2 : 3, k = wide ? i : row ? i - 3 : i, cw = h * 0.72 * 1.07; return { card, isNew: pack.fresh?.includes(card), h, x: W / 2, y: HH / 2, tx: W / 2 + (k - (n - 1) / 2) * cw, ty: top + (wide ? room / 2 : room * (row ? 0.75 : 0.25)), face: 0, up: false, wait: i * 0.06, a: 0, b: 0, glow: 0 }; });
@@ -82,16 +92,17 @@
         function flip(s) {
             if (s.up || mode !== 'reveal') return; s.up = true; const c = s.card, k = H.KINDS[c.kind]; hiss(1500, 3200, 0.08, 0.5); s.glow = 0.5;
             if (c.finish) { const n = c.finish; screenBurst(s.tx, s.ty, 18 + n * 16, n === 3 ? '#ffce54' : SHINE[Math.floor(rand(1, 5))], 380 + n * 90); [0, 4, 7, 11, 14].slice(0, n + 1).forEach((x, i) => tone(660 * 2 ** (x / 12), 662 * 2 ** (x / 12), 0.35, 0.13, 'triangle', i * 0.07)); buzz(20 * n); }
-            describe(c, s.isNew); if (shown.every(x => x.up)) buttons([g.wave ? 'Done' : 'Fight', () => g.wave ? shop() : fight(), true]);
+            describe(c, s.isNew); if (shown.every(x => x.up)) revealed();
         }
         const describe = (c, fresh) => say((fresh ? 'New: ' : '') + fullName(c), fullDoes(c));
+        const revealed = () => buttons([g.wave ? 'Done' : g.packs > 1 || g.gift ? 'Next' : 'Fight', onward, true]);
         function fight() { mode = 'fight'; pack = null; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; g.startWave(); say(g.wave === 1 ? '' : 'Wave ' + g.wave, g.wave === 1 ? 'Flick a card at them. Don\'t let them reach the red line.' : ''); buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, 1400); }
-        function lost() { held = null; const was = book.best; keep(b => { b.best = Math.max(b.best, g.wave); }); end(g.wave > was && was > 0); }
+        function lost() { held = null; dropRun(); const was = book.best, n = g.paid ? 0 : g.tickets(); keep(b => { b.best = Math.max(b.best, g.wave); if (!g.paid) b.runs++; b.tickets += n; }); g.earned = n; end(g.wave > was && was > 0); }
         function beaten() {
-            held = null; mode = 'over'; keep(b => { b.best = Math.max(b.best, g.wave); }); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(330 * 2 ** (n / 12), 330 * 2 ** (n / 12), 0.6, 0.15, 'triangle', i * 0.1)); for (let i = 0; i < 9; i++) setTimeout(() => screenBurst(rand(0.1, 0.9) * W, rand(0.2, 0.6) * HH, 34, SHINE[i % 5], 460), i * 160); buzz([40, 40, 40, 40, 120]);
-            say('You beat the house', 'All ' + H.WIN + ' waves. You can stop here, or see how far this deck goes.'); buttons(['Keep going', shop, true], ['New run', begin]);
+            held = null; mode = 'over'; dropRun(); const n = g.tickets(); g.paid = true; keep(b => { b.best = Math.max(b.best, g.wave); b.wins++; b.runs++; b.tickets += n; }); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(330 * 2 ** (n / 12), 330 * 2 ** (n / 12), 0.6, 0.15, 'triangle', i * 0.1)); for (let i = 0; i < 9; i++) setTimeout(() => screenBurst(rand(0.1, 0.9) * W, rand(0.2, 0.6) * HH, 34, SHINE[i % 5], 460), i * 160); buzz([40, 40, 40, 40, 120]);
+            say('You beat the house', 'All ' + H.WIN + ' waves, and ' + n + ' tickets. Stop here, or see how far this deck goes.'); buttons(['Keep going', shop, true], ['New run', begin], treeButton(() => { begin(); }));
         }
-        function end(record) { mode = 'over'; say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : ' Your best is ' + book.best + '.')); buttons(['Play again', begin, true], binderButton(() => end(record))); }
+        function end(record) { mode = 'over'; say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : ' Your best is ' + book.best + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket.' : ' tickets.') })] : [])); buttons(['Play again', begin, true], treeButton(() => end(record)), binderButton(() => end(record))); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
@@ -176,8 +187,8 @@
         // ---------- the loop
         function size() {
             W = innerWidth; HH = innerHeight; const d = Math.min(devicePixelRatio || 1, W * HH > 1.2e6 ? 1.5 : 2); canvas.width = Math.round(W * d); canvas.height = Math.round(HH * d); over.width = Math.round(W * Math.min(d, 1.5)); over.height = Math.round(HH * Math.min(d, 1.5)); look();
-            if (!g) return; if (mode === 'binder') layPockets(); if (mode === 'shop') layShop(); if (mode === 'deck') layDeck(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
-            if (mode === 'reveal') { const was = shown; spread(); shown.forEach((n, i) => { n.up = was[i].up; n.face = was[i].face; n.wait = 0; }); if (shown.every(x => x.up)) { say(''); buttons([g.wave ? 'Done' : 'Fight', () => g.wave ? shop() : fight(), true]); } } else if (pack) { pack.x = W / 2; pack.y = HH / 2; pack.h = Math.min(360, HH * 0.52); }
+            if (!g) return; if (mode === 'binder') layPockets(); if (mode === 'shop') layShop(); if (mode === 'deck') layDeck(); if (mode === 'tree') layTree(); const s = toScreen([0, 0, 2.6]); g.wide = clamp(W / 2 / s[2] - 0.25, 2.3, 4.8); if (artTex && !gl.isContextLost()) { gl.deleteTexture(feltTex); feltTex = texture(drawFelt()); }
+            if (mode === 'reveal') { const was = shown; spread(); shown.forEach((n, i) => { n.up = was[i].up; n.face = was[i].face; n.wait = 0; }); if (shown.every(x => x.up)) { say(''); revealed(); } } else if (pack) { pack.x = W / 2; pack.y = HH / 2; pack.h = Math.min(360, HH * 0.52); }
         }
         let last = 0, spare = 0;
         function frame(t) {
@@ -189,7 +200,7 @@
         }
         canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', build); addEventListener('resize', size);
         if (!gl) say('No WebGL', 'This needs a browser with WebGL 2.');
-        else document.fonts.load('40px House').catch(() => {}).then(() => { setMute(); begin(); build(); requestAnimationFrame(frame); });
+        else document.fonts.load('40px House').catch(() => {}).then(() => { setMute(); start(); build(); requestAnimationFrame(frame); });
     </script>
 </body>
 </html>
