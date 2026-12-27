@@ -97,7 +97,7 @@ function signTexture() { const c = document.createElement('canvas'); c.width = 1
 export function bareness(x, t) {
   const im = U.uNoise.value?.image; if (!im) return 0; const N = im.width, at = (q, ch) => { const X = Math.floor(((x / q % 1) + 1) % 1 * N), Z = Math.floor(((-t / q % 1) + 1) % 1 * N); return im.data[(Z * N + X) * 4 + ch] / 255; };
   const dx = height(x + .7, t) - height(x - .7, t), dt = height(x, t + .7) - height(x, t - .7), up = 1.4 / Math.hypot(dx, 1.4, dt), hw = halfWidth(t);
-  return smooth(.86, 1.02, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t)));
+  return smooth(.95, 1.09, at(180, 1) * .50 + at(40, 0) * .55 + at(6, 0) * .28 + .26 * smooth(.07, .24, 1 - up)) * smooth(hw + 1.4, hw + 5, Math.abs(x - centre(t)));
 }
 
 // the neon beside the run: a dark board on a post, a line of tube round it and a word down the middle, dark by day
