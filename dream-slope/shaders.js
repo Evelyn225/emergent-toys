@@ -33,24 +33,15 @@ float sunlight(vec3 P, vec3 N) {
 // Air in two parts: a haze that takes the colour, then the contrast, out of things the further away they are, and a bright
 // mist that everything below the run sinks into
 // While somebody has touched something they shouldn't have, everything between two spheres wears the wrong paper: see dream.js
-uniform vec4 uWarp, uBack; uniform float uPaper; float white = 0.; // white: how much of this is snow, which stays snow
-vec3 print_(vec2 p, vec3 q) { // p: metres across the surface
+uniform vec4 uWarp, uBack; uniform float uPaper; // a dream's change of sky: how far it has got, how far the old one has got back, and which it is
+vec3 print_(vec2 p, vec3 q) { // the four skies (see sky.js)
   if (uPaper < .5) { vec2 g = p / 5., id = floor(g), f = fract(g) - .5; if (mod(id.x + id.y, 2.) > .5) f = f.yx; float r = length(f), lid = .30 * (1. - pow(abs(f.x) / .46, 2.)), w = fwidth(g.x + g.y) + .01, e = smoothstep(-w, w, lid - abs(f.y)); vec2 look = .07 * vec2(sin(uTime * .7 + id.x), cos(uTime * .5 + id.y)); float R = length(f - look); vec3 c = mix(vec3(.95, .20, .36), vec3(1.05, .62, .20), step(.5, fract((id.x + id.y * 2.) * .25))); c = mix(c, vec3(.04, .02, .10), smoothstep(-w, w, .045 - abs(abs(f.y) - lid)) * step(abs(f.x), .47)); c = mix(c, vec3(1.05, 1., .86), e); c = mix(c, vec3(.05, .55, .60), e * smoothstep(w, -w, R - .19)); return mix(c, vec3(.01), e * smoothstep(w, -w, R - .085)); }
   if (uPaper < 1.5) { p += 1.1 * sin(p.yx * .45 + uTime * .35); vec2 g = p / 2.6, w = fwidth(g) + .02, s = sin(g * 3.14159); float k = smoothstep(-w.x - w.y, w.x + w.y, s.x * s.y * .6); return mix(vec3(.26, .07, .62), vec3(1.10, .80, .10), k); }
   if (uPaper < 2.5) { float h = q.y * .42 + 2.6 * texture(uNoise, q.xz / 90.).r + .8 * texture(uNoise, (q.xz + q.y) / 24.).g - uTime * .22, b = fract(h) * 4., w = fwidth(h) * 4. + .03; vec3 c = mix(vec3(.02, .05, .10), vec3(.05, .62, .55), smoothstep(1. - w, 1. + w, b)); c = mix(c, vec3(.70, 1.05, .18), smoothstep(2. - w, 2. + w, b)); c = mix(c, vec3(1.05, 1., .92), smoothstep(3. - w, 3. + w, b)); return mix(c, vec3(.02, .05, .10), smoothstep(4. - w, 4., b)); }
   float drip = texture(uNoise, vec2(p.x / 9., p.y / 160.)).g, run = smoothstep(.44, .52, drip + .12 * sin(p.y * .15)); return mix(vec3(1.05, .10, .07), vec3(.05, .01, .03), run);
 }
-vec3 paper(vec3 c, vec3 P, vec3 v, float d) {
-  vec3 q = P + uOff, N = cross(dFdx(P), dFdy(P)); N = abs(unit(N, vec3(0., 1., 0.))); float n = (texture(uNoise, (q.xz + q.y) / 70.).r - .5) * .45, a = uWarp.w * (1. + n) - length(P - uWarp.xyz), b = length(P - uBack.xyz) - uBack.w * (1. + n), m = min(a, b); if (m < -8.) return c;
-  vec2 p = N.y > .6 ? q.xz : N.x > N.z ? q.zy : q.xy; float l = max(log2(d / 45.), 0.), k = floor(l), f = smoothstep(.25, .75, l - k), s = exp2(-k); vec3 a0 = print_(p * s, q); if (f > .001) a0 = mix(a0, print_(p * s * .5, q), f);
-  float lum = dot(c, vec3(.2126, .7152, .0722)); vec3 r = a0 * .74 * pow(min(lum, 1.6), .75), hot = c * smoothstep(3.2, 5., max(c.r, max(c.g, c.b))); /* what glows goes on glowing */
-  return mix(c, r + hot, smoothstep(0., 2.5, m) * .92 * (1. - white)) + vec3(1., .92, .80) * exp(-abs(m) * mix(.9, .12, clamp(d / 260., 0., 1.))) * .9 * (1. - white);
-}
 vec3 air(vec3 c, vec3 P) {
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
-#if defined(TOWN) && !defined(BAKE)
-  if (uWarp.w > 0.) c = paper(c, P, v, d); // the towns and the shapes they're built on, and the sky (sky.js). The snow, the rocks and the trees stay what they are
-#endif
  
   float high = clamp(1. - dy / 1700., .55, 1.35), f = 1. - exp(-pow(d * uFogD * high, 1.18)), g = facing(v, uSun);
   float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
@@ -89,7 +80,7 @@ const VIN = /* glsl */`
 `;
 
 export const cityMaterial = bake => new THREE.ShaderMaterial({
-  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: bake ? { TOWN: 1, BAKE: 1 } : { TOWN: 1 }, side: THREE.DoubleSide,
+  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: bake ? { BAKE: 1 } : {}, side: THREE.DoubleSide,
   vertexShader: /* glsl */`${VIN}
 attribute vec4 misc, tint; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 void main() {
@@ -117,7 +108,7 @@ void main() {
     float calm = smoothstep(350., 2000., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.25 + 1.6 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), -.25 + 1.6 * calm); a.rgb = mix(a.rgb, textureLod(uPicA, vec3(vUv, layer - 64.), 6.).rgb, .62 * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
     vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N);
     vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.45, 3.4, smoothstep(.0, .22, uNight * 1.12 - .85 * texture(uNoise, vec2(vP.x + vP.z, vP.y * 2.) / 720.).a)); /* street by street */
-    white = b.w; gl_FragColor = vec4(air(c, vP), 1.); return;
+    gl_FragColor = vec4(air(c, vP), 1.); return;
   }
 #endif
   float near = 1. - smoothstep(120., 420., dist / vS); vec4 t = texture(uFacade, vec3(vUv, layer), -.55 * near), rl = texture(uRelief, vec3(vUv, layer));
@@ -156,7 +147,7 @@ void main() {
   } else c = lit(alb, N, V, vP, ao, .1, sh);
   c += t.rgb * vM.w / 255. * mix(.35, 1.7, uNight) * (sign_ * (.8 + .2 * step(.04, fract(sin(floor(uTime * 9.) + vM.y * 3.1) * 91.7))) + (1. - sign_) * t.a);
   if (snow > .01) { float rim = 1. - smoothstep(.5, .66, cover); vec3 M = normalize(mix(G, N, .2) + (vec3(n2.r, n2.g, n.g) - .5) * (.3 + .9 * rim)); c = mix(c, snowLit(M, V, vP, ao, sh, uSnowCol * .92), snow); }
-  c += spill * (alb + .05) * 1.5; white = snow;
+  c += spill * (alb + .05) * 1.5;
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 

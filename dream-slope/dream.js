@@ -1,12 +1,12 @@
 // The parts of this that only make sense while you are asleep: somebody who comes up the hill to meet you, things far too big
-// going by, and the wave that goes out over everything when you touch what you shouldn't and leaves the sky and the towns papered with something else (never the snow or the rocks).
+// going by, and the wave that goes out over everything when you touch what you shouldn't and leaves the sky papered with something else (only the sky: the towns, the snow and the rocks stay as they are).
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, paint, clamp, damp, smooth, noise } from './util.js';
 import { centre, height, base, halfWidth } from './path.js';
 import { solidMaterial, U } from './shaders.js';
 import { standing } from './people.js';
 
-// papers: what the shader draws (see `paper` in shaders.js), and the colour of the air while it lasts
+// papers: what the shader draws (see `print_` in shaders.js), and the colour of the air while it lasts
 export const PAPERS = [['目', 'eyes', [1.0, .42, .52]], ['市松', 'checks', [.98, .74, .16]], ['波', 'contours', [.12, .62, .52]], ['赤', 'red', [.72, .05, .06]]];
 const LASTS = 25, SPREAD = 34; // seconds, and how fast the wave starts out
 
@@ -64,6 +64,6 @@ export class Dream {
       if (k.v > 9) o.rotation.set((1 - smooth(4, 14, B.age)) * .55 - .10 + .07 * Math.cos(T * .35), .10 * Math.sin(T * .21), .10 * swim, 'YXZ'); else if (k.v) { o.rotation.set(-.03, .06 * Math.sin(T * .2), .025 * Math.sin(T * 1.05)); for (const l of this.legs) { const p = T * .17 + l.at, s = Math.sin(p * 6.283), c = Math.cos(p * 6.283); l.a.rotation.x = .20 * s + .04; l.b.rotation.x = -.42 * Math.max(0, c); } } else o.rotation.set(0, Math.atan2(S.x - x, B.t - S.t), 0);
       if (S.t - B.t > 150 || Math.abs(S.t - B.t) > 1200) { o.visible = false; this.big = null; this.nextBig = 28 + Math.random() * 30; } }
   }
-  tint() { if (this.k > 0) { const c = PAPERS[this.wave?.kind ?? 0][2], l = Math.max(.05, U.uFogA.value.r * .3 + U.uFogA.value.g * .6 + U.uFogA.value.b * .1); FOG.setRGB(...c).multiplyScalar(l * 1.5); U.uFogA.value.lerp(FOG, .45 * this.k); U.uFogB.value.lerp(FOG, .38 * this.k); } }
+  tint() { if (this.k > 0) { const c = PAPERS[this.wave?.kind ?? 0][2], l = Math.max(.05, U.uFogA.value.r * .3 + U.uFogA.value.g * .6 + U.uFogA.value.b * .1); FOG.setRGB(...c).multiplyScalar(l * 1.5); U.uFogA.value.lerp(FOG, .30 * this.k); U.uFogB.value.lerp(FOG, .25 * this.k); } }
 }
 const FOG = new THREE.Color();
