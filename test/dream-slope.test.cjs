@@ -47,9 +47,36 @@ const steer = (S, path, off = 0) => { const far = S.v * .7; return Math.max(-1, 
 test('riding keeps its speed, whether you steer or not', async () => {
   for (const seed of [0, 5, 77]) {
     const calm = await ride(seed, 60), free = await ride(seed, 60, () => ({})), weave = await ride(seed, 60, (S, c) => ({ axis: Math.sin(c * 1.6) * .9 }));
-    assert.ok(calm.mean > 18 && calm.mean < 28, `on its own ${calm.mean}`); assert.ok(free.mean > 27, `hands off ${free.mean}`); assert.ok(weave.mean > 17, `weaving ${weave.mean}`);
-    for (const r of [calm, free]) assert.ok(!r.seen.fall && !r.seen.bump, 'stays on the run by itself');
+    assert.ok(calm.mean > 18 && calm.mean < 28, `on its own ${calm.mean}`); assert.ok(free.mean > 22, `hands off ${free.mean}`); assert.ok(weave.mean > 17, `weaving ${weave.mean}`);
+    assert.ok(!calm.seen.fall && !calm.seen.bump, 'stays on the run by itself');
   }
+});
+
+test('you can ride anywhere on the mountain and nothing steers you back or resets you', async () => {
+  for (const seed of [0, 5, 77]) for (const way of [-1, 1]) {
+    let far = 0; const { seen } = await ride(seed, 90, (S, c, path) => { far = Math.max(far, way * (S.x - path.centre(S.t))); return { axis: Math.max(-1, Math.min(1, (way - S.th) * 3)) }; });
+    assert.ok(far > 60, `only ${far.toFixed()} m out`); assert.ok(!seen.wake, 'never put back'); assert.ok(!seen.fall || seen.exit >= seen.fall - 1, 'off the side is just the way to the next stretch');
+  }
+  const { Ride } = await load('ride.js'), { centre, height } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  for (const side of [-120, -20, 20, 120]) { const S = new Ride(400); S.x = centre(400) + side; S.y = height(S.x, 400); S.th = S.dir = 0; for (let i = 0; i < 90; i++) S.step(1 / 90, { ...idle }); assert.ok(Math.abs(S.th) < .001, 'hands off, it holds its line'); }
+});
+
+test('riding through a door brings you out of another one, still moving', async () => {
+  const { Ride } = await load('ride.js'), { height } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  const go = side => { const S = new Ride(400), o = { kind: 'door', x: S.x + side, t: 412, s: 1.55, ry: 0 }, there = { x: 200, t: 9000 }, seen = []; o.y = height(o.x, o.t); S.th = S.dir = 0; S.v = 20; S.other = () => there; S.on = k => seen.push(k); for (let i = 0; i < 90; i++) S.step(1 / 90, { ...idle }, { hits: [], arches: [o] }); return { S, seen }; };
+  const a = go(0); assert.ok(a.seen.includes('door') && a.seen.includes('exit') && a.S.t > 9000 && a.S.v > 12, `${a.seen} ${a.S.t} ${a.S.v}`); const b = go(3); assert.ok(!b.seen.includes('door') && b.S.t < 500, 'past it is just past it');
+});
+
+test('a jump along the path comes down near it, and a jump away from it goes where you sent it', async () => {
+  const { Ride } = await load('ride.js'), { centre, heading } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  const go = (t, turn, keep) => { const S = new Ride(t); S.v = 26; S.th = S.dir = heading(t) + turn; S.vy = 9; S.leave(1); if (!keep) S.keep = false; for (let i = 0; i < 400 && S.air; i++) S.step(1 / 90, { ...idle }); return { S, off: Math.abs(S.x - centre(S.t)) }; };
+  let on = 0, not = 0; for (let t = 300; t < 2300; t += 100) { on += go(t, 0, true).off / 20; not += go(t, 0, false).off / 20; assert.equal(go(t, .6, true).S.keep, false, 'left alone'); } assert.ok(on < not * .6, `${on.toFixed(1)} m off with it, ${not.toFixed(1)} without`);
+});
+
+test('a spin starts when you ask for it, and holding jump gets you down low at once', async () => {
+  const { Ride } = await load('ride.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, S = new Ride(300); S.air = .5; S.y += 20; S.vy = 6;
+  for (let i = 0; i < 14; i++) S.step(1 / 90, { ...idle, r: 1 }); assert.ok(S.spinV < -4, `${S.spinV} after .15 s`);
+  const G = new Ride(300), was = G.crouch; for (let i = 0; i < 9; i++) G.step(1 / 90, { ...idle, jump: 1 }); assert.ok(G.crouch - was > .3, `down ${G.crouch - was} in .1 s`);
 });
 
 test('jumps hang, tricks score and fill the boost, and nothing is thrown into orbit', async () => {
@@ -78,8 +105,8 @@ test('you land the way you were pointing, and stay that way until you say', asyn
 test('running into things: never through, a glance slides by, square on stops you', async () => {
   const { Ride, touching } = await load('ride.js'), { height, centre, heading } = await load('path.js');
   const run = (kind, side, s = 1, ry = 0) => { const S = new Ride(300), t = 312, x = centre(300) + Math.tan(heading(300)) * 12 + side, o = { kind, x, t, y: height(x, t) - .2, s, ry, rad: 1 }, got = []; S.v = 24; S.on = (w, e) => got.push([w, e]); let deep = 0;
-    for (let i = 0; i < 90; i++) { S.step(1 / 90, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, { hits: [o] }); assert.ok([S.x, S.t, S.y, S.v].every(Number.isFinite)); deep = Math.max(deep, touching(o, S.x, S.t, S.y)?.depth || 0); } return { S, got: got.map(g => g[0]), deep, v: S.v }; };
-  for (const kind of ['pine', 'rock', 'crag', 'lamp', 'vending', 'phone', 'door']) { const r = run(kind, .02, 1); assert.ok(r.got.includes('bump'), `${kind} square on`); assert.ok(r.deep < .02, `${kind}: ${r.deep.toFixed(2)} m inside it`); }
+    for (let i = 0; i < 90; i++) { if (!got.length) S.th = S.dir = heading(300); S.step(1 / 90, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, { hits: [o] }); assert.ok([S.x, S.t, S.y, S.v].every(Number.isFinite)); deep = Math.max(deep, touching(o, S.x, S.t, S.y)?.depth || 0); } return { S, got: got.map(g => g[0]), deep, v: S.v }; };
+  for (const kind of ['pine', 'rock', 'crag', 'lamp', 'vending', 'phone']) { const r = run(kind, .02, 1); assert.ok(r.got.includes('bump'), `${kind} square on`); assert.ok(r.deep < .02, `${kind}: ${r.deep.toFixed(2)} m inside it`); }
   const clip = run('rock', 1.95, 2), miss = run('pine', 1.2), person = run('who1', .02); assert.ok(clip.got.includes('scrape') && !clip.got.includes('bump'), `a glance: ${clip.got}`); assert.ok(clip.v > 14, `keeps ${clip.v}`); assert.deepEqual(miss.got, []); assert.ok(person.got.includes('scrape') && person.v > 14, 'people step aside');
   assert.ok(touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: 0 }, 4.5, 0, 1) && !touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: Math.PI / 2 }, 4.5, 0, 1), 'long things are long only one way');
 });
@@ -107,7 +134,8 @@ test('each seed is its own mountain, and the same one every time', async () => {
 
 test('the fractals fit inside their openings', async () => {
   const { grow, KINDS } = await load('fractals.js');
-  for (const kind of new Set(KINDS.flat())) if (kind !== 'frame') for (const r of [0, .5, .99]) { const l = grow(kind, r); assert.ok(l.length > 50 && l.length < 1200, `${kind} ${l.length}`); for (const p of l) assert.ok(Math.hypot(p.e[12], p.e[13], p.e[14]) < 330, kind); }
+  assert.ok(KINDS.flat().every(k => k === 'frame' || k === 'ring'), 'houses only, for now');
+  for (const kind of ['pyramid', 'minster', 'tree', 'crystal', 'shell', 'menger', 'cross', 'flake']) for (const r of [0, .5, .99]) { const l = grow(kind, r); assert.ok(l.length > 50 && l.length < 1200, `${kind} ${l.length}`); for (const p of l) assert.ok(Math.hypot(p.e[12], p.e[13], p.e[14]) < 330, kind); }
 });
 
 test('everything you can hold is shown off properly', async () => {
@@ -116,6 +144,11 @@ test('everything you can hold is shown off properly', async () => {
     for (const k of ['p', 'r', 'k', 'h', 'th', ...Object.keys(d.rest || {})]) if (c[k]) { for (let j = 1; j < c[k].length; j++) assert.ok(c[k][j][0] > c[k][j - 1][0], `${at} ${k} ${j} goes forwards in time`); if (k !== 'th') assert.ok(c[k].flat(2).every(Number.isFinite), `${at} ${k}`); }
     assert.deepEqual(c.p[0][1], c.p.at(-1)[1], `${at} ends where it began`); assert.equal(c.p.at(-1)[0], c.d); for (const k in d.rest) if (c[k]) assert.equal(c[k][0][1], d.rest[k], `${at} ${k} starts at rest`);
     if (c.air) assert.ok(c.air[1] < c.d && Number.isInteger(c.air[3]), `${at} is caught the right way round`); } }
+});
+
+test('the butterfly knife only opens the way a real one can', async () => {
+  const { ITEMS } = await load('items.js'), clips = ITEMS.find(d => d.name === 'butterfly knife').clips;
+  for (const [i, c] of clips.entries()) for (const k of ['a', 'b']) if (c[k]) { assert.ok(c[k].every(([, v]) => v >= 0 && v <= Math.PI), `${i} ${k}: a handle swings through the other one`); assert.equal(c[k].at(-1)[1], 0, `${i} ends open`); }
 });
 
 test('fingers close until they touch and never go through', async () => {

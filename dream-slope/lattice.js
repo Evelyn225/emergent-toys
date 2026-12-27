@@ -35,12 +35,21 @@ export class Lattice {
       }
     };
     beam(0, 0, 0, 1, 0, 1, i === 0); beam(0, 0, 0, 1, 1, 2); beam(0, 0, 0, 1, 2, 3);
+    // a street that bends: lengths of beam, each turned a little further than the last. The bend lies in the plane that B turns the xy plane into
+    const B = new THREE.Matrix4(), Z = new THREE.Matrix4(), bend = (cx, cy, cz, R, s, from, sweep, seed) => {
+      const n = Math.max(3, Math.round(Math.abs(sweep) * R / (BEAM * s * .93)));
+      for (let q = 0; q < n; q++) { const a = from + sweep * (q + .5) / n, r = h3(i * 9 + q, j, k, seed); Z.makeRotationZ(a + Q).setPosition(Math.cos(a) * R, Math.sin(a) * R, 0); M.copy(B).multiply(Z); const e = M.elements.slice(); for (let u = 0; u < 12; u++) e[u] *= s; e[12] += cx; e[13] += cy; e[14] += cz; list.push({ x: e[12], y: e[13], z: e[14], s, kind: 'h', v: Math.floor(r * VAR) % VAR, w, e }); }
+    };
+    // under the beams, the corners are swept round into the columns, as if it had all been poured
+    for (let q = 0; q < 4; q++) if (h3(i, j, k, 60 + q) < .8) { const tight = i === 0 && q === 0, s = tight ? .38 : .56, R = tight ? 112 : 170 + 100 * h3(i, j, k, 64 + q), o = BEAM / 2 + R - BEAM * s * .30; B.makeRotationY(q * Q); const d = [[1, 0], [0, -1], [-1, 0], [0, 1]][q]; bend(d[0] * o, -o, d[1] * o, R, s, Q, Q, 70 + q); }
+    const ring = (cx, cy, cz, R, s, seed, more) => { const T = E.set(h3(i, j, k, seed) * 1.2 - .6, h3(i, j, k, seed + 1) * 6.283, h3(i, j, k, seed + 2) * .8 - .4, 'YXZ'), W = new THREE.Matrix4().makeRotationFromEuler(T); B.copy(W); bend(cx, cy, cz, R, s, 0, 4 * Q, seed + 3); if (more) for (let q = 0; q < 5; q++) { const a = q * 1.25664; O.set(Math.cos(a) * R, Math.sin(a) * R, 0).applyMatrix4(W); const [x, y, z] = O.toArray(); ring(cx + x, cy + y, cz + z, R * .32, s * .42, seed + 10 + q * 4, 0); } };
     const frame = (cx, cy, cz, s, seed) => { const a = 4.5 * BEAM * s; for (let q = 0; q < 4; q++) { const u = q & 1 ? a : -a, v = q & 2 ? a : -a; beam(cx - a, cy + u, cz - v, s, 0, seed + q); beam(cx + u, cy - a, cz - v, s, 1, seed + 4 + q); beam(cx + u, cy + v, cz + a, s, 2, seed + 8 + q); } };
     const over = j > Math.floor(base(k * CELL) / CELL) && j > 0 - Math.floor(k * SLOPE); // above the run there is room too; below it is mountain
     const c0 = CELL / 2, r = h3(i, j, k, 77), share = Math.abs(i) === 1 ? .80 : .60;
     if ((i !== 0 || over) && r < share) {
-      const kind = KINDS[w][Math.floor(h3(i, j, k, 31) * 4) % 4], q = r / share;
+      const kind = KINDS[w][Math.floor(h3(i, j, k, 31) * KINDS[w].length) % KINDS[w].length], q = r / share;
       if (kind === 'frame') { frame(c0, c0, -c0, .25, 140); frame(c0, c0, -c0, .125, 180); }
+      else if (kind === 'ring') { ring(c0, c0, -c0, 178, .32, 200, 1); if (q < .6) ring(c0, c0, -c0, 104, .20, 240, 0); }
       else for (const p of grow(kind, q)) { p.e[12] += c0; p.e[13] += c0; p.e[14] -= c0; list.push({ x: p.e[12], y: p.e[13], z: p.e[14], s: p.size / 60, size: p.size, kind: 'f', piece: p.kind, v: 0, w, e: p.e }); }
     }
     c = { list, used: this.tick }; this.cache.set(id, c); return c;

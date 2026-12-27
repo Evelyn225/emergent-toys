@@ -34,9 +34,10 @@ export function height(x, t) {
   let y = base(t), e = Math.max(0, a - 3.5);
   const e2 = Math.min(e, 75);
   y += s * sg * .3 * e2 * e2 / (e2 + 12);
-  const w = 62 + 22 * noise(t / 130, sg * 5 + 20), f = Math.max(0, a - w);
-  y -= f * f / (f + 14) * (1.15 + .25 * noise(t / 60, sg + 40));
   y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) + fbm(x / 95, t / 95 + 40, 2) * 16 * smooth(16, 70, a);
+  { const lo = base(t) - 12 - y; if (lo > 0 && a > 20) y += lo - 5 * (1 - Math.exp(-lo / 5)); } // never so low that it meets the roofs underneath
+  // it is a ridge, sometimes narrow and sometimes broad, and then there is only air and the towns below
+  const w = 64 + 50 * noise(t / 240, sg * 5 + 20), f = Math.max(0, a - Math.max(40, w)); y -= f * f / (f + 14) * (1.25 + .25 * noise(t / 60, sg + 40));
   // a cliff on the high side
   const c = smooth(.28, .62, s * sg);
   if (c > 0 && a > 9) {

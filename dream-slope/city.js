@@ -94,7 +94,6 @@ function rooftops(b, r, T, w, lod, plain, shot, minster) {
       const edge = z < -H + 9 || z + D > H - 12 || x < -H + 8 || x + W > H - 9;
       if (minster && x < fx && x + W > -fx && z < fz && z + D > -fz) { x += W + gap; continue; } // the square around it
       if (!plain && q < .09 && W > 7) spots.push([x + W / 2, z + D / 2, Math.min(W, D) * .62, seed]);
-      else if (q < .14) { if (lod < 2) { const k = rng(seed); bush(b, x + 2.5, 0, z + D / 2, k.range(1.8, 3), lod); bush(b, x + 5, 0, z + D / 2 - 2, k.range(1.5, 2.6), lod); } }
       else if (lod < 4 || (edge && q > .55)) house(b, seed, T, w, x, x + W, z, z + D, (w === 1 ? 9 + 20 * tall : 8.5 + 12.5 * tall) * (plain ? .75 : 1), lod);
       x += W + gap;
     }

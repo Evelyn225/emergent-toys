@@ -156,6 +156,15 @@ void main() {
   float crumb = smoothstep(.70, .78, c4.g) * lip * near; N = normalize(N + vec3(c4.r - .5, 0., c4.g - .5) * crumb * 1.8);
   vec3 c = snowLit(N, V, vP, ao, sh, alb);
   c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 60.) * .35;
+  // off the run the snow is thin, and the hill shows through it: winter grass in tufts, bare earth and pebbles
+  float thin = big.g * .50 + a.r * .55 + b.r * .28 + (nz(mat2(.8, .6, -.6, .8) * vP.xz / 3.3 + a.rg * 1.5).r - .5) * .34 * (.4 + .6 * mid) + .05 * smoothstep(20., 60., abs(vT.x)) - .05 * smoothstep(.2, .5, abs(G.x));
+  float bare = smoothstep(.70, .79, thin) * smoothstep(vT.z + .9, vT.z + 3.2, edge);
+  if (bare > .01) {
+    vec2 wp = vP.xz + (a.rg - .5) * 9. + (b.gr - .5) * 1.6; vec4 bl = nz(vec2(wp.x * .83 + wp.y * .55, wp.x * -.55 + wp.y * .83) * vec2(1.25, .5)), tf = mix(nz(mat2(.8, .6, -.6, .8) * wp / 3.1), nz(mat2(.28, .96, -.96, .28) * wp / 7.3), .5); float close = 1. - smoothstep(8., 45., dist), tuft = mix(a.b * .5 + big.g * .5, tf.g, close) * .6 + mix(.5, bl.r, close) * .5 + mix(a.r, b.g, .3 + .7 * mid) * .25, stone = smoothstep(.70, .76, c4.b * .55 + b.b * .5) * (.3 + .7 * mid);
+    vec3 gr = mix(vec3(.085, .10, .035), mix(vec3(.24, .29, .085), vec3(.40, .34, .14), smoothstep(.35, .65, a.g)), clamp(tuft * 1.25 - .25, 0., 1.)); gr = mix(gr, vec3(.23, .17, .11), smoothstep(.60, .72, a.b) * .7); gr = mix(gr, vec3(.52, .49, .44) * (.6 + .6 * tf.r), stone * .8 * close);
+    vec3 Ng = normalize(G + vec3(bl.r - .5, 0., bl.g - .5) * .9 * (.25 + .75 * near) + vec3(tf.r - .5, 0., tf.b - .5) * .8 * close);
+    c = mix(c, lit(gr, Ng, V, vP, ao * (.62 + .5 * tuft), .02, sh), bare);
+  }
   // rock, wherever snow can't hold on
   float steep = 1. - G.y, rk = smoothstep(.34, .47, steep + (a.g - .5) * .22 + (b.r - .5) * .2);
   if (rk > .01) {

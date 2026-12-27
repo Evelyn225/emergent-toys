@@ -33,7 +33,9 @@ const RULES = {
   cross(add) { const go = (x, y, z, s, n) => { if (!n) { add(at(x, y, z, s * .99), s, 'f0'); return; } const q = s / 3; go(x, y, z, q, n - 1); for (const [i, j, k] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) go(x + i * q, y + j * q, z + k * q, q, n - 1); }; go(0, 0, 0, 350, 3); },
   flake(add, r) { const D = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], go = (x, y, z, s, from, n) => { add(at(x, y, z, s), s, 'f0'); if (n) for (let q = 0; q < 6; q++) if (q !== from) { const [a, b, d] = D[q]; go(x + a * s * .75, y + b * s * .75, z + d * s * .75, s / 2, q ^ 1, n - 1); } }; go(0, 0, 0, 170 + 30 * r, -1, 3); },
 };
-// 'frame' is the lattice itself, smaller, and lattice.js draws it
-export const KINDS = [['minster', 'pyramid', 'frame', 'tree'], ['menger', 'tree', 'cross', 'pyramid'], ['flake', 'crystal', 'shell', 'tree']];
-export const PIECES = [['p', 'g', 't'], ['f0', 'p', 't'], ['f0', 'o', 't']];
+// 'frame' is the lattice itself, smaller, and 'ring' a street bent round on itself with smaller ones strung on it; lattice.js draws both
+// Only houses for now: openings hold a smaller frame, or rings of streets. The other shapes come back by naming them here, with their pieces
+// ('p', 'g', 't', 'f0' or 'o') below.
+export const KINDS = [['frame', 'ring', 'frame', 'ring'], ['frame', 'ring', 'frame'], ['ring', 'frame', 'ring']];
+export const PIECES = [[], [], []];
 export function grow(kind, r = 0) { const l = []; RULES[kind]((m, s, k) => l.push({ e: m.elements.slice(), size: s, kind: k }), r); return l; }
