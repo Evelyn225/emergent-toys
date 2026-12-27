@@ -6,6 +6,7 @@ export const U = { // shared by every material
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
+  uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
 export const LIGHT = /* glsl */`
@@ -140,17 +141,30 @@ void main() {
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 
-export const terrainMaterial = () => new THREE.ShaderMaterial({
-  uniforms: U,
-  vertexShader: `attribute vec4 trail; varying vec3 vP, vN; varying vec4 vT; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = normal; vT = trail; gl_Position = projectionMatrix * viewMatrix * w; }`,
+// How far the snow has been pressed down (below 0) or heaped up (above) round the player, and how much to believe it here
+const DEEP = /* glsl */`uniform sampler2D uDeep; uniform vec4 uDeepAt; float known(vec2 p) { vec2 q = abs(p - uDeepAt.xy); return uDeepAt.z * (1. - smoothstep(19.5, 23., max(q.x, q.y))); } float deep(vec2 p) { return textureLod(uDeep, p / 48., 0.).r; }
+`;
+export const terrainMaterial = (patch = false) => new THREE.ShaderMaterial({
+  uniforms: U, defines: patch ? { PATCH: 1 } : {},
+  vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
+#ifdef PATCH
+${DEEP} uniform sampler2D uBase;
+vec3 hill(vec2 p) { vec2 q = p / .6, f = fract(q); ivec2 i = ivec2(floor(q)); vec3 a = texelFetch(uBase, i & 63, 0).rgb, b = texelFetch(uBase, (i + ivec2(1, 0)) & 63, 0).rgb, c = texelFetch(uBase, (i + ivec2(0, 1)) & 63, 0).rgb, d = texelFetch(uBase, (i + 1) & 63, 0).rgb; return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vec3 h = hill(w.xz); vec2 e = vec2(.6, 0.); vN = normalize(vec3(hill(w.xz - e).x - hill(w.xz + e).x, 1.2, hill(w.xz - e.yx).x - hill(w.xz + e.yx).x));
+  vec2 q = uPatch.zw - abs(position.xz); vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y)); w.y += h.x + vD; vP = w.xyz; vT = vec4(h.y, -w.z, h.z, 0.); gl_Position = projectionMatrix * viewMatrix * w; }
+#else
+attribute vec4 trail;
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.7 - abs(w.xz - uPatch.xy); if (min(q.x, q.y) > 0.) w.y -= .7; /* the finer ground lies over this */ vP = w.xyz; vN = normal; vT = trail; vD = 0.; gl_Position = projectionMatrix * viewMatrix * w; }
+#endif`,
   fragmentShader: /* glsl */`${LIGHT}
-varying vec3 vP, vN; varying vec4 vT; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
+${DEEP}varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = unit(vN, vec3(0., 1., 0.)), G = N;
   float near = 1. - smoothstep(20., 90., dist), mid = 1. - smoothstep(90., 500., dist);
   vec4 a = nz(vP.xz / 40.), b = nz(vP.xz / 6.), c4 = nz(vP.xz / 1.25), big = nz(vP.xz / 180.);
   float edge = abs(vT.x) + (b.r - .5) * 1.5 + (c4.g - .5) * .5, run = 1. - smoothstep(vT.z - .5, vT.z + .25, edge);
+  float kn = known(vP.xz), dm = kn > 0. ? deep(vP.xz) * kn : 0.; // what boards have just done to it
   // powder at the sides: soft hollows, wind ripples lying across the wind, and a fine grain up close
   vec2 e = vec2(.05, 0.); float r0 = c4.r;
   vec2 g1 = vec2(nz((vP.xz + e.xy * 5.) / 6.).r - b.r, nz((vP.xz + e.yx * 5.) / 6.).r - b.r) * 2.6, g2 = vec2(nz((vP.xz + e.xy) / 1.25).r - r0, nz((vP.xz + e.yx) / 1.25).r - r0) * 1.9;
@@ -162,11 +176,16 @@ void main() {
   float hollow = 0., thrown = 0., gx = 0.; // where others have carved: a clean cut, and the snow it pushed up on one side
   for (int i = 0; i < 3; i++) { float q = float(i), ph = tr.y * .00218166, x0 = sin(ph * (17. + q * 12.) + q * 2.4) * (2.5 - q * .5) + sin(ph * (31. - q * 5.) + q) * .5, dx = tr.x - x0, bend = cos(ph * (17. + q * 12.) + q * 2.4 + 1.57), wd_ = .085 + .06 * abs(bend) + fx * .7, u = dx / wd_, soft = min(1., .10 / wd_), g = exp(-u * u) * soft, l = exp(-(u - 1.7 * sign(bend)) * (u - 1.7 * sign(bend)) * 1.6) * soft * abs(bend); hollow += g; thrown += l; gx += (2. * u * g - 3.2 * (u - 1.7 * sign(bend)) * l * .55) * .62; }
   float ridden = clamp(hollow + thrown, 0., 1.);
-  vec2 packed = vec2(comb * .34 * (1. - ridden) - seam * ridge * 5. * (1. - use) * near + gx * (.35 + .65 * near), 0.) + g2 * near * (.35 + .75 * use) + g1 * use * .8 * (.3 + .7 * mid);
+  vec2 packed = vec2(comb * .34 * (1. - ridden) * (1. - smoothstep(.003, .02, abs(dm))) - seam * ridge * 5. * (1. - use) * near + gx * (.35 + .65 * near), 0.) + g2 * near * (.35 + .75 * use) + g1 * use * .8 * (.3 + .7 * mid);
   vec2 bump = mix(powder, packed, run); N = normalize(N + vec3(-bump.x, 0., -bump.y));
-  float sh = sunlight(vP, G), ao = .84 + .16 * a.r + (b.r - .5) * .10;
-  vec3 alb = uSnowCol * (.82 + .10 * big.r + .05 * a.r);
-  vec3 firm = uSnowCol * mix(vec3(.66, .745, .83), vec3(.79, .85, .90), clamp(worn.g * .7 + c4.g * .3 + .15 * use, 0., 1.)); alb = mix(alb, firm, run); ao *= 1. - run * (.34 * hollow + .16 * comb); alb = mix(alb, uSnowCol, run * thrown * .6);
+  float sh = sunlight(vP - vec3(0., vD, 0.), G), ao = .84 + .16 * a.r + (b.r - .5) * .10, press = 0.;
+  if (kn > 0.) { // walls, heaps and hollows, their own small shadows, and the bluer light down in a trench
+    float st = max(.045, dist * .0022); vec2 o = vec2(st, 0.); vec2 g = vec2(deep(vP.xz + o) - deep(vP.xz - o), deep(vP.xz + o.yx) - deep(vP.xz - o.yx)) / (2. * st) * kn; float gl = length(g); g *= min(1., 1.5 / max(gl, 1e-4));
+    float heap = smoothstep(.012, .07, dm); press = smoothstep(.008, .09, -dm); vec3 lump = vec3(c4.r - .5, 0., c4.g - .5) * heap * near * 1.3; N = normalize(mix(N, G, .5 * min(1., gl * 2.) ) + vec3(-g.x, 0., -g.y) + lump);
+    vec2 way = uSun.xz / max(length(uSun.xz), .05); float rise = uSun.y / max(length(uSun.xz), .05), s1 = deep(vP.xz + way * .09) * kn - dm - .09 * rise, s2 = deep(vP.xz + way * .22) * kn - dm - .22 * rise; sh *= 1. - .75 * smoothstep(-.03, .03, max(s1, s2)); ao *= 1. - .42 * smoothstep(0., .22, -dm);
+  }
+  vec3 alb = uSnowCol * (.76 + .10 * big.r + .05 * a.r);
+  vec3 firm = uSnowCol * mix(vec3(.62, .705, .80), vec3(.75, .815, .87), clamp(worn.g * .7 + c4.g * .3 + .15 * use, 0., 1.)); alb = mix(alb, firm, max(run, press * .85)); ao *= 1. - run * (.34 * hollow + .16 * comb); alb = mix(alb, uSnowCol, run * thrown * .6);
   float lip = smoothstep(vT.z - .8, vT.z, edge) * (1. - smoothstep(vT.z, vT.z + 2.4, edge)), crumb = smoothstep(.62, .74, c4.g) * lip * near; // thrown snow lying in crumbs along the side
   N = normalize(N + vec3(c4.r - .5, 0., c4.b - .5) * crumb * .9); ao *= 1. - .18 * lip * smoothstep(.45, .7, c4.r);
   vec3 c = snowLit(N, V, vP, ao, sh, alb);
@@ -352,18 +371,19 @@ export const flameMaterial = () => new THREE.ShaderMaterial({ uniforms: { uPow: 
 
 export const trackMaterial = () => new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   vertexShader: `attribute vec3 info; varying vec3 vI, vP; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vI = info; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z -= .0004 * gl_Position.w; }`,
-  fragmentShader: /* glsl */`${LIGHT} varying vec3 vI, vP; // across -1..1, strength, along
+  fragmentShader: /* glsl */`${LIGHT} ${DEEP} varying vec3 vI, vP; // across -1..1, strength, along
 void main() { // a trench with a clean floor, a shaded wall on the sunny side, and crumbs heaped along both edges
-  float n = texture(uNoise, vec2(vI.x * .11, vI.z * .16)).g, m = texture(uNoise, vec2(vI.x * .4, vI.z * .5)).r, a = abs(vI.x) + (n - .5) * .22, cut = 1. - smoothstep(.40, .62, a), heap = smoothstep(.46, .66, a) * (1. - smoothstep(.70, 1., a + (m - .5) * .4)); if (max(cut, heap) * vI.y < .01) discard;
+  float n = texture(uNoise, vec2(vI.x * .11, vI.z * .16)).g, m = texture(uNoise, vec2(vI.x * .4, vI.z * .5)).r, a = abs(vI.x) + (n - .5) * .22, cut = 1. - smoothstep(.40, .62, a), heap = smoothstep(.46, .66, a) * (1. - smoothstep(.70, 1., a + (m - .5) * .4)); float far_ = 1. - known(vP.xz); if (max(cut, heap) * vI.y * far_ < .01) discard; // close by, the snow itself is bent instead
   vec3 px = dFdx(vP), py = dFdy(vP), U_ = unit(cross(px, py), vec3(0., 1., 0.)); U_ *= sign(U_.y + 1e-5); vec3 X = unit(px * dFdy(vI.z) - py * dFdx(vI.z), vec3(1., 0., 0.)); X *= sign(dot(X, px * dFdx(vI.x) + py * dFdy(vI.x)) + 1e-9);
   float wall = smoothstep(.22, .46, a) * (1. - smoothstep(.52, .70, a)), back = smoothstep(.64, .74, a) * (1. - smoothstep(.85, 1., a)); vec3 V = unit(cameraPosition - vP, vec3(0., 1., 0.)), N = normalize(U_ + X * sign(vI.x) * (back * .8 - wall * 1.5) + vec3(m - .5, 0., n - .5) * (.25 + .9 * heap));
   float sh = sunlight(vP, U_); vec3 alb = uSnowCol * mix(vec3(.60, .69, .79), vec3(.92), heap); vec3 c = snowLit(N, V, vP, mix(.62, 1., heap) + .1 * n, sh, alb);
-  gl_FragColor = vec4(air(c, vP), max(cut * .92, heap * .9) * vI.y); }` });
+  gl_FragColor = vec4(air(c, vP), max(cut * .92, heap * .9) * vI.y * far_); }` });
 
 // it travels with you, so it clears the alpha it covers: that is what keeps the ground's motion blur off it
 export const sprayMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U, uPix: { value: 600 } }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
   vertexShader: `attribute vec4 dat; varying float vA; varying vec3 vP; varying float vK; uniform float uPix; void main() { vP = position; vA = dat.x; vK = dat.z; vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp(dat.y * uPix / max(-v.z, .1), 1., uPix * .5); vA *= vK > .5 ? smoothstep(.1, .5, -v.z) : smoothstep(.1 + dat.y * .6, .3 + dat.y * 3.2, -v.z); }`,
-  fragmentShader: `${LIGHT} varying float vA; varying vec3 vP; varying float vK; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; if (r > 1.) discard; float n = vK > .5 ? 1. : texture(uNoise, gl_PointCoord * .16 + vK).r * 1.5 - .1; float a = vA * (vK > .5 ? smoothstep(1., .2, r) : smoothstep(1., .0, r) * smoothstep(.25, .85, n)); float sh = sunlight(vP, vec3(0., 1., 0.)); vec3 c = uSnowCol * (uSkyCol + uSunCol * sh * .74 + uSunCol * sh * pow(facing(unit(vP - cameraPosition, uSun), uSun), 4.) * .22); c *= mix(vec3(.62, .72, .90), vec3(1.), smoothstep(.0, .32, fract(vK * 7.13) * .5 + (1. - gl_PointCoord.y) * .4)); // each clump has a shaded underside, or it would be white on white
+  fragmentShader: `${LIGHT} varying float vA; varying vec3 vP; varying float vK; void main() { vec2 q = gl_PointCoord - .5; float r = length(q) * 2.; if (r > 1.) discard; float n = vK > .5 ? 1. : texture(uNoise, gl_PointCoord * .16 + vK).r * 1.5 - .1; float a = vA * (vK > .5 ? smoothstep(1., .2, r) : smoothstep(1., .0, r) * smoothstep(.25, .85, n)); float sh = sunlight(vP, vec3(0., 1., 0.)); vec3 n_ = vec3(q.x * 2., -q.y * 2., sqrt(max(1. - r * r, 0.))); float to = dot(n_, mat3(viewMatrix) * uSun) * .5 + .5; vec3 c = uSnowCol * (uSkyCol * (.62 + .34 * n_.y) + uSunCol * sh * mix(.55, .02 + .80 * to * to, vK > .5 ? 0. : 1.) + uSunCol * sh * pow(facing(unit(vP - cameraPosition, uSun), uSun), 4.) * .30); // round, and lit from one side; bright when the sun is behind it
+  c *= vK > .5 ? vec3(1.) : mix(vec3(.60, .70, .86), vec3(1.), smoothstep(.15, .85, fract(vK * 17.3) * .6 + n * .5)); // no two lumps the same, or it is a white smudge on white
   gl_FragColor = vec4(air(c, vP), a); }` });
 
 // the sheet of snow a board peels off the hill when it is turned across it. x runs along the board, y out from the edge
