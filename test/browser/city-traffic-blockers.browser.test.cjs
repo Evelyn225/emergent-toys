@@ -89,7 +89,7 @@ test('a pickup queuing behind a van leaves room for the length of them both', as
       cars.length = 0; cars.push(c, me, f); // (the three of them)
       Object.assign(f, { hx: c.hx, hy: c.hy, off: 0, offV: 0, v: 0.6, B: c.B, nh: c.nh, left: c.left + 1.4, x: worldCoord(c.x - c.hx * 1.4), y: worldCoord(c.y - c.hy * 1.4) }); laneSpot(f); __t.f = f;
     });
-    await page.evaluate(`(${RUN})(6.5)`);
+    await page.evaluate(`(${RUN})(7.6)`); // (it eases up to the van: a second or so longer than stopping dead)
     const r = await page.evaluate(() => { const { c, f } = __t; return { gap: Math.hypot(rel(c.ex - f.ex), rel(c.ey - f.ey)) - carFootprint(c)[0] - carFootprint(f)[0], v: f.v }; });
     assert.ok(r.v < 0.1 && r.gap > 0.02 && r.gap < 0.2, JSON.stringify(r));
   });

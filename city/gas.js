@@ -56,7 +56,7 @@ function gasConsider(c, st) {
   if (!c.gas) {
     if (c.gasSeen === st && T - c.gasSeenT < 90) return; // (made its mind up about this one already)
     c.gasSeen = st; c.gasSeenT = T;
-    if (c.kind !== 'car' || c.ev || c.patrol || c.pursuit || c.dest || c.rush || c.hail || Math.abs(c.off) > 0.01 || Math.random() > GAS_CHANCE) return;
+    if (c.kind !== 'car' || c.ev || c.patrol || c.pursuit || c.dest || c.rush || c.hail || Math.abs(c.off) > 0.1 || Math.random() > GAS_CHANCE) return;
     if (west && lx > 4.9 && c.nh[0] === -1 || north && ly > 2.6) c.gas = { st, from: west ? 'h' : 'v' };
     else return;
   }

@@ -37,6 +37,11 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   hours (`city/regulars.js`, panels in `regulars-ui.js`): Dee buys stolen cars (`fence.js`), Priya hands out errands
   (`odd-jobs.js`), Marlow plans heists (`scores.js`), Officer Ruiz can get you off a small charge. Job ranks are in `careers.js`
   (call `careerPaid(id, amount)` when a job pays) and what a taxi passenger wants is in `taxi-fares.js`.
+- **How the traffic drives (Claude):** `city/drivers.js`, loaded before `traffic.js`. `stepTraffic` finds what's in a car's way and
+  says so with `driveStop` (stopped by there), `driveBehind` (somebody in front, and their speed), `driveSlow` (a corner), `driveRound`
+  (already steering past it) or `driveCap` (no faster than); `drivePedals` takes the slowest and gets there smoothly. Don't set
+  `c.v` straight from a gap. Each driver comes from `c.id` (`driverOf`). Cars sit up to 0.05 off the middle of their lane, so don't
+  test `c.off` against 0. A car out of range (`c.asleep`) keeps its old `c.v`: read `speedOf(o)`.
 - **Driving physics (Claude):** branch `claude/relaxed-fermat-iwh8e1`, plan in `city/DRIVING_PLAN.md`. Owns
   `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
   Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;
