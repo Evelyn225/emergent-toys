@@ -81,6 +81,12 @@ test('every place has its own shape, clear of the run, and they run into each ot
   } assert.ok(all > 800, `${k}: only ${all} pieces round the run`); }
 });
 
+test('a day goes round without a jump, and the light changes hands in the dark', async () => {
+  const { sky, MOODS, DAYLONG } = await load('sky.js'); let was = sky(0), dark = 0; const N = 2400;
+  for (let i = 1; i <= N; i++) { const h = i / N * 24, k = sky(h % 24); assert.ok(k.sunny * k.moony === 0, `sun and moon at once at ${h}`); assert.ok(Math.abs(k.day + k.dusk + k.night - 1) < 1e-6); for (const q of ['day', 'dusk', 'night', 'sunny', 'moony']) assert.ok(Math.abs(k[q] - was[q]) < .03, `${q} jumps at ${h}`); if (k.sunny) assert.ok(k.sun.y > .1); if (k.sunny && was.sunny) assert.ok(k.sun.angleTo(was.sun) < .03, `the sun jumps at ${h}`); if (k.night > .02 && was.night > .02) assert.ok(k.moon.angleTo(was.moon) < .04, `the moon jumps at ${h}`); dark += k.night > .5; was = k; }
+  assert.ok(dark / N > .33 && dark / N < .5, `${dark / N} of it is night`); assert.ok(sky(9.6).day > .9 && DAYLONG >= 240); for (const m of MOODS) for (const q of ['day', 'dusk', 'night']) assert.equal(m[q].length, 3);
+});
+
 test('riding through a door brings you out of another one, still moving', async () => {
   const { Ride } = await load('ride.js'), { height } = await load('path.js'), idle = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   const go = side => { const S = new Ride(400), o = { kind: 'door', x: S.x + side, t: 412, s: 1.55, ry: 0 }, there = { x: 200, t: 9000 }, seen = []; o.y = height(o.x, o.t); S.th = S.dir = 0; S.v = 20; S.other = () => there; S.on = k => seen.push(k); for (let i = 0; i < 90; i++) S.step(1 / 90, { ...idle }, { hits: [], arches: [o] }); return { S, seen }; };
