@@ -108,13 +108,15 @@ function lightTooLate(c, s, room) {
   c.commit = null; if (s !== 'Y' || c.v * c.v / (2 * Math.max(room, .01)) < driverOf(c).amber) return false;
   c.commit = c.B; return true;
 }
-// turning left: is somebody coming the other way going to be there before we've gone? (Not one turning left itself: they pass)
+// turning across the traffic: is somebody coming the other way going to be there before we're through? It takes as long as
+// it takes (the wide bend, at a turning pace), and a bit over: more for a careful driver
 function oncomingSoon(c) {
-  const wait = driverOf(c).turnGap;
+  const mine = (c.left + 1.15) / Math.max(.68, c.v * .8), over = (driverOf(c).turnGap - 1.5) * .5;
   return cars.some(o => {
     if (!(speedOf(o) > .1) || o.hx !== -c.hx || o.hy !== -c.hy || o.parked) return false;
-    const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy; if (al < 0 || al > 6 || Math.abs(rx * c.hy - ry * c.hx) > 1.2) return false;
-    const to = al - c.left; return to > -.7 && to < Math.max(1.1, o.v * wait);
+    const rx = rel(o.ex - c.ex), ry = rel(o.ey - c.ey), al = rx * c.hx + ry * c.hy; if (al < 0 || al > 8 || Math.abs(rx * c.hy - ry * c.hx) > 1.2) return false;
+    if (o.nh && turnSide(o.hx, o.hy, o.nh[0], o.nh[1]) > 0 && o.crossing) return false; // (turning across as well: crossingFirst)
+    const to = al - c.left; return to > -.7 && to < Math.max(1.1, .4 + o.v * (mine + over));
   });
 }
 // the street it was going to take is full, and has been for a while: another way, if there's one that isn't
@@ -147,3 +149,25 @@ const kerbFree = c => !c.near.some(o => {
 });
 // at a scene with no room at the kerb, so it's stopped out in the lane: traffic goes round it
 const doubleParked = o => o.state === 'scene' && o.off < .15 && Math.abs(o.v || 0) < .05;
+// turning across the traffic at a junction, two coming opposite ways would cut through each other: whoever sets off first
+// goes, and the other waits till they're through. (wait: how far short of the crossing it waits; go: past here it's off)
+const CROSSING = { wait: 1.18, go: 1.12 };
+const crossingAt = (c, o, bx, by) => o !== c && o.crossing && o.crossing[0] === -c.hx && o.crossing[1] === -c.hy && Math.abs(rel(o.crossing[2] - bx)) < .1 && Math.abs(rel(o.crossing[3] - by)) < .1
+  && Math.hypot(rel(o.x - bx - 1), rel(o.y - by - 1)) < 1.9 && !o.parked && !o.loose && !(o.turned === null && o.hx !== o.crossing[0]);
+function crossingFirst(c) {
+  const bx = c.hx ? c.B : c.x - mod(c.x, 8), by = c.hx ? c.y - mod(c.y, 8) : c.B;
+  return cars.some(o => crossingAt(c, o, bx, by));
+}
+// not in the junction yet, and somebody coming the other way is partway round across it: let them finish
+function crossedBy(c) {
+  const bx = c.hx ? c.B : c.x - mod(c.x, 8), by = c.hx ? c.y - mod(c.y, 8) : c.B;
+  return cars.some(o => crossingAt(c, o, bx, by) && (o.left < CROSSING.go || o.hx !== o.crossing[0]));
+}
+// sat in by the kerb and wanting back out: not in front of somebody going by, or about to
+function passingUs(c) {
+  return cars.some(o => {
+    if (o === c || o.parked || o.hx !== c.hx || o.hy !== c.hy || !(speedOf(o) > .1) || o.off > .15) return false;
+    const rx = rel(o.x - c.x), ry = rel(o.y - c.y), al = rx * c.hx + ry * c.hy;
+    return al < .6 && al > -(.7 + o.v * 1.3) && Math.abs(rx * c.hy - ry * c.hx) < .3;
+  });
+}

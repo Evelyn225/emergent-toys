@@ -41,7 +41,7 @@ test('a light going yellow: stopped for from well back, driven through when it w
 });
 test('turning left it waits for one coming that would be there first, and goes when there is time', () => {
   const { ev } = loadCity(3);
-  const r = json(ev, `${ROAD_} const c=add(4,{v:.2});c.left=1;c.nh=[0,-1];const o=addCar({x:0,y:73.4-1.6,hx:-1,hy:0,v:1.3,cruise:1.3});const at=(d,v=1.3)=>{o.x=o.ex=c.x+1+d;o.ey=o.y;o.v=v;return oncomingSoon(c);};return {near:at(1.2),far:at(4.8),gone:at(-1.5),slowFar:at(2.4,.4),stopped:at(1.2,0)};`);
+  const r = json(ev, `${ROAD_} const c=add(4,{v:.2});c.left=1;c.nh=[0,-1];const o=addCar({x:0,y:73.4-1.6,hx:-1,hy:0,v:1.3,cruise:1.3});const at=(d,v=1.3)=>{o.x=o.ex=c.x+1+d;o.ey=o.y;o.v=v;return oncomingSoon(c);};return {near:at(1.2),far:at(5.4),gone:at(-1.5),slowFar:at(3,.4),stopped:at(1.2,0)};`);
   assert.deepEqual(r, { near: true, far: false, gone: false, slowFar: false, stopped: false });
 });
 test('somebody walking off the kerb toward its lane: it slows down; walking away, it doesn\'t', () => {

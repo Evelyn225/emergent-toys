@@ -16,7 +16,7 @@ const trafficPlain = c => (c.kind === 'car' || c.kind === 'taxi') && !playerCar(
   || c.loose || c.merging || c.pit || c.gas || c.wrecked || c.fireT != null || c.bail || c.towCall || c.towed || c.stranded != null || c.dest || c.hail || c.rider || c.rush || c.returnCar || c.hidden || c.dmg > 0);
 // could you see a car there? (Up on a roof or in the air, anything that isn't lost in the haze)
 const trafficSeen = (x, y) => { const d = near(x, y, px, py); return d < 8 || d < viewFar() + 2 && (mode !== 'walk' && mode !== 'drive' && mode !== 'taxi' || lineOfSight(x, y, px, py)); };
-function trafficMove(c, l) { Object.assign(c, l, { ex: l.x, ey: l.y, v: c.cruise * .7, off: 0, offV: 0, acc: 0, brake: false, laneYaw: null, pass: null, travelA: null }); plan(c); }
+function trafficMove(c, l) { Object.assign(c, l, { ex: l.x, ey: l.y, v: c.cruise * .7, off: 0, psi: 0, steer: 0, acc: 0, brake: false, laneYaw: null, pass: null, travelA: null }); plan(c); }
 const trafficRoom = (x, y) => !cars.some(o => Math.abs(rel(o.ex - x)) < 1.2 && Math.abs(rel(o.ey - y)) < 1.2);
 function trafficFar(c) { // off to the other side of town
   for (let k = 0; k < 12; k++) { const l = randomLane(); if (!simulated(l.x, l.y, simR() + 8) && trafficRoom(l.x, l.y)) { trafficMove(c, l); return true; } }

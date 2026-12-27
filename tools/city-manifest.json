@@ -32,6 +32,7 @@
     "city/abandoned-shop-dressing.js",
     "city/abandoned-ground-dressing.js",
     "city/shop-exteriors.js",
+    "city/car-steer.js",
     "city/drivers.js",
     "city/traffic.js",
     "city/station-bays.js",

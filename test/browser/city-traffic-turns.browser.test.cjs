@@ -67,13 +67,13 @@ test('a turning car goes round an arc, its body turning with it, slowed for the 
   });
 });
 
-test('right turns are tighter than left ones', async () => {
+test('the turn by the kerb is tighter than the one across the traffic (it drives on the left)', async () => {
   await withPage(async page => {
     const tracks = await page.evaluate(`(${TRACK})()`);
     const cut = right => tracks.filter(t => t.right === right).map(t => Math.min(...t.pts.map(p => Math.hypot(p.u, p.v)))); // (how far inside the crossing it passes... the further, the wider the arc)
     const r = cut(true), l = cut(false);
     assert.ok(r.length && l.length, `both kinds seen (${r.length} right, ${l.length} left)`);
-    assert.ok(Math.max(...r) < Math.min(...l), `right ${r} inside left ${l}`);
+    assert.ok(Math.max(...l) < Math.min(...r), `by the kerb ${l}, inside across ${r}`);
   });
 });
 
