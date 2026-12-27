@@ -531,7 +531,7 @@
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
         let bough = [], trunkEdge, timber, milky, leafSway, scatter, skyKept, groundKept, tier = 1; // which size of house and lantern fits: 0 small, 1, 2 large
         const FINE = 1.5; // the dots are this many times smaller than the ones the sizes and speeds below were first drawn for
-        let pivot, rope, lantern, lampGlow, cabin, land, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
+        let pivot, rope, lantern, lampGlow, cabin, land, rim, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
@@ -691,6 +691,21 @@
                 const n = y * W + x, lawn = x > cabin - 3 && x < cabin + plot + 2;
                 land[n] = 3; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
                 if (y < ridgeNear[x]) ridgeNear[x] = y;
+            }
+            // Edges that a low sun or moon behind them can catch: brightest against open sky, less where one
+            // layer only stands before another, and gone a few dots in.
+            rim = new Float32Array(W * H);
+            const REACH = [[0, -1, 1], [-1, 0, 0.75], [1, 0, 0.75], [-1, -1, 0.6], [1, -1, 0.6], [0, -2, 0.42], [-2, 0, 0.26], [2, 0, 0.26], [0, -3, 0.16]];
+            for (let y = 0; y < horizon - 1; y++) for (let x = 0; x < W; x++) {
+                const n = y * W + x, own = land[n];
+                if (!own) continue;
+                let most = 0;
+                for (const [u, v, k] of REACH) {
+                    if (y + v < 0) { most = max(most, k); continue; }
+                    const other = land[(y + v) * W + clamp(x + u, 0, W - 1)];
+                    if (other < own) most = max(most, k * (other === 0 ? 1 : own > 2 && other < 3 ? 0.4 : 0.12));
+                }
+                rim[n] = most;
             }
         }
 
@@ -874,6 +889,7 @@
                 for (let y = 0; y < horizon; y++) for (let x = 0; x < W; x++) glow[y * W + x] = exp(-hypot(x - key.x, y - key.y) / (S * 0.2));
             }
             const dark = Math.pow(1 - air.day, 2) * (1 - air.gloom), halo = key.amp * (0.3 + 0.62 * air.day + 0.3 * air.dusk);
+            const edge = lerp3(key.c, [255, 236, 190], 0.2 + 0.5 * air.dusk), backlit = min(1, key.amp * 1.7) * mix(1.5, 1.8, air.dusk) * (1 - 0.5 * air.cover);
             const thick = 0.6 - air.cover * 0.34, lit = lerp3(lerp3([40, 50, 86], [255, 255, 255], air.day), [255, 172, 140], air.dusk * 0.6);
             const shade = 1 - air.gloom * (0.36 + 0.24 * air.storm), puff = lit.map((v, n) => v * shade * (1 - air.gloom * [0.1, 0.05, 0][n]) + air.flash * 90);
             // the sky and far shore drift slowly, so they are redrawn on the frames the ground isn't
@@ -895,7 +911,7 @@
                             } else {
                                 const peaks = kind === 1, body = peaks ? far : mid3, cap = min(1, snow * 1.1 + (peaks ? always : 0)) * crown[i] * (peaks ? 0.95 : 0.6);
                                 const k = 1 + lit * (peaks ? 0.36 : 0.26) - (peaks ? 0.27 : 0.1), white = 0.86 + lit * 0.2;
-                                const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * 0.18 * halo + air.wet * 0.35);
+                                const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * (0.18 + 0.2 * glow[i]) * halo + air.wet * 0.35);
                                 r = mix(mix(body[0] * k, min(255, cap3[0] * white), cap), skyLow[0], veil); gr = mix(mix(body[1] * k, min(255, cap3[1] * white), cap), skyLow[1], veil); b = mix(mix(body[2] * k * (1 - lit * 0.06), min(255, cap3[2]), cap), skyLow[2], veil);
                             }
                         } else {
@@ -912,6 +928,10 @@
                             }
                             r = mix(r, key.c[0], s); gr = mix(gr, key.c[1], s); b = mix(b, key.c[2], s);
                             r = mix(r, puff[0], cloud); gr = mix(gr, puff[1], cloud); b = mix(b, puff[2], cloud);
+                        }
+                        if (rim[i] && glow[i] > 0.1) { // light spilling round the edge of what the sun or moon is behind
+                            const s = min(0.92, rim[i] * Math.pow(glow[i], 1.45) * backlit);
+                            r = mix(r, edge[0], s); gr = mix(gr, edge[1], s); b = mix(b, edge[2], s);
                         }
                         p[o] = r; p[o + 1] = gr; p[o + 2] = b;
                     }
@@ -2324,6 +2344,14 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             if (cracks.length > 160) cracks.shift();
         }
         function drawCracks(dt) {
+            // lit as the ice round them is: by the sky, and by the sun or moon along its glow, but not by the lantern
+            const white = WHITE.map((v, n) => min(255, v * (L[n] + 0.1 * (1 - air.day)))), blue = BLUE.map((v, n) => v * L[n]), faint = mix(0.9, 1, air.day), shiny = key.c.map(v => mix(v, 255, 0.6)), bright = [0, 0, 0];
+            const lit = (x, y, a) => {
+                const deep = min(1.2, (y - horizon) / (S * 0.32)), off = (x - key.x) / (S * (0.05 + deep * 0.16) * 1.25);
+                const glow = off > 3 || off < -3 ? 0 : exp(-off * off) * smooth(deep * 9) * min(1, key.amp * 1.7);
+                for (let n = 0; n < 3; n++) bright[n] = mix(white[n], shiny[n], min(1, glow * 0.85));
+                shine(x, y, bright, min(1, a * mix(faint, 1, min(1, glow))));
+            };
             for (const q of cracks) {
                 q.age += dt;
                 for (const [x, y, a, late, end] of q.dots) {
@@ -2331,8 +2359,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                     const left = healed(q, end), b = abs(a) * left * (1 + 0.25 * max(0, 1 - q.age * 4));
                     if (b < 0.02) continue;
                     const dark = q.pale !== a < 0;
-                    put(x, y, dark ? BLUE : WHITE, min(1, dark ? b * 0.9 : b));
-                    if (a > 0.5 && y + 1 < bank[x]) put(x, y + 1, dark ? WHITE : BLUE, b * (dark ? 0.9 : 0.3));
+                    if (dark) shine(x, y, blue, min(1, b * 0.9)); else lit(x, y, b);
+                    if (a > 0.5 && y + 1 < bank[x]) { if (dark) lit(x, y + 1, b * 0.9); else shine(x, y + 1, blue, min(1, b * 0.3)); }
                     if (b > 0.45) solid[y * W + x] = 1; // too fine a line to survive the dithering
                 }
             }
