@@ -160,7 +160,7 @@ test('charms do what they say', () => {
 
 test('the store sells what it shows, once, for what it says', () => {
   const g = shopping();
-  assert.deepStrictEqual(plain(g.shelf.map(s => s.what)), ['charm', 'charm', 'charm', 'pack', 'card', 'heart']);
+  assert.deepStrictEqual(plain(g.shelf.map(s => s.what)), ['charm', 'charm', 'pack', 'pack', 'card', 'heart']);
   const charm = g.shelf[0], price = g.cost(charm); g.take(charm);
   assert.strictEqual(g.chips, 9999 - price); assert.ok(g.own(charm.id));
   assert.strictEqual(g.take(charm), null, 'sold'); assert.strictEqual(g.take({ what: 'charm', id: 'SHARP' }), null, 'not on the shelf');
@@ -179,7 +179,7 @@ test('every wave ends with a pick of three, and the store opens every third', ()
     const h = H.create({ random: rng(1) }); assert.ok(h.load(g.save())); assert.strictEqual(h.save(), g.save());
     assert.strictEqual(g.storeIn(), [2, 1, 0][(w - 1) % 3]); const had = [g.deck.length, g.charms.length, g.chips, g.hearts].reduce((a, b) => a + b), other = g.shelf[1];
     if (w === 5) assert.ok(g.pass()); else { assert.ok(g.take(g.shelf[w % 3])); assert.ok([g.deck.length, g.charms.length, g.chips, g.hearts].reduce((a, b) => a + b) > had); } assert.strictEqual(g.take(other), null, 'only one'); assert.ok(!g.pass());
-    assert.deepStrictEqual(plain(g.shelf.map(s => s.what)), w % 3 ? [] : ['charm', 'charm', 'charm', 'pack', 'card', 'heart']);
+    assert.deepStrictEqual(plain(g.shelf.map(s => s.what)), w % 3 ? [] : ['charm', 'charm', 'pack', 'pack', 'card', 'heart']);
   }
 });
 
@@ -320,4 +320,49 @@ test('the joker, the jackpot, the ghost and the trap', () => {
 
 test('a boss spills chips when it goes, and the wave still ends', () => {
   const [g, [boss]] = table([[0, -6, 'boss']]); boss.boss = true; boss.hp = 1; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 1.1); assert.strictEqual(g.enemies.filter(e => e.type === 'chip' && e.dead).length, 12); g.queue = []; run(g, 8); assert.ok(!g.fighting && g.chips > 40, 'chips ' + g.chips);
+});
+
+// ---------- decks, packs, merging and levels
+test('every deck starts a run with what it says, and a run remembers its deck', () => {
+  for (const d of H.DECKS) {
+    const g = H.create({ random: rng(5), start: d.id }); assert.deepStrictEqual(plain(g.deck.map(c => c.kind)), plain(d.cards)); assert.strictEqual(g.chips, d.chips || 0); assert.deepStrictEqual(plain(g.charms), plain(d.charms || []));
+    const from = H.PACKS.find(p => p.id === d.pack), got = g.openPack(); if (from.kinds) assert.ok(got.every(c => from.kinds.includes(c.kind)), d.id); if (d.shiny) assert.ok(got.every(c => c.finish)); assert.ok(g.deck.length >= H.MIN_DECK);
+    g.startWave(); g.queue = []; g.enemies = []; run(g, 0.1); const h = H.create({ random: rng(1) }); assert.ok(h.load(g.save())); assert.strictEqual(h.start, d.id);
+  }
+  const g = H.create({ random: rng(5), start: 'SHORT', perks: ['BLAST'] }); assert.deepStrictEqual(plain(g.deck.map(c => c.kind)), [KIND.BLAST]); assert.strictEqual(H.create({ start: '<b>' }).start, 'HOUSE');
+});
+test('packs hold what they say and cost what the shelf says', () => {
+  const g = shopping();
+  for (const p of H.PACKS) for (let i = 0; i < 30; i++) { const before = g.chips, price = g.price(p.id), got = g.buy(p.id); g.chips = 9999; assert.strictEqual(before - price, 9999 - price); assert.strictEqual(got.length, 5); if (p.kinds) assert.ok(got.every(c => p.kinds.includes(c.kind))); assert.ok(got[4].finish >= (p.id === 'LUCKY' ? 2 : 1)); if (p.id === 'LUCKY') assert.ok(got[3].finish); }
+  for (let i = 0; i < 30; i++) { g.stock(); const [a, b] = g.shelf.filter(s => s.what === 'pack'); assert.notStrictEqual(a.id, b.id); assert.strictEqual(g.cost(a), g.price(a.id)); }
+  const pack = g.shelf.find(s => s.what === 'pack'), was = g.chips, n = g.cost(pack); g.take(pack); assert.strictEqual(was - g.chips, n);
+  const h = H.create({ random: rng(1) }), d = JSON.parse(g.save()); d.shelf[2].id = '<img>'; assert.ok(h.load(JSON.stringify(d))); assert.strictEqual(h.shelf[2].id, 'ANY');
+});
+test('three the same make one a finish up, and nothing else does', () => {
+  const g = shopping(0); g.deck = [0, 0, 0, 1, 1, 2, 3].map(k => g.make(k)); assert.strictEqual(g.merges(), 1); const c = g.deck[1];
+  assert.ok(!g.merge(g.deck[3]), 'only two'); assert.ok(!g.merge(g.make(0)), 'not in the deck'); assert.ok(g.merge(c)); assert.strictEqual(g.deck.length, 5); assert.strictEqual(c.finish, 1); assert.ok(g.deck.includes(c)); assert.strictEqual(g.chips, 0, 'free');
+  g.deck.push(g.make(1)); assert.ok(!g.merge(g.deck[2]), 'the deck would be too small'); g.deck = Array.from({ length: 9 }, () => g.make(0, 4)); assert.ok(!g.merge(g.deck[0]), 'nothing above prism'); assert.strictEqual(g.merges(), 0);
+  g.deck = Array.from({ length: 9 }, () => g.make(0)); g.startWave(); assert.ok(!g.merge(g.deck[0]), 'not in a fight');
+});
+test('levels open every card, relic and deck once, and what is closed never turns up', () => {
+  const listed = what => H.LEVELS.flatMap(l => plain(l[what])); for (const w of ['kinds', 'charms', 'decks']) assert.strictEqual(new Set(listed(w)).size, listed(w).length);
+  assert.ok(listed('charms').every(id => H.CHARMS.some(c => c.id === id))); assert.ok(listed('decks').every(id => H.DECKS.some(d => d.id === id)));
+  const none = H.openTo(0), all = H.openTo(1e7); assert.deepStrictEqual([none.kinds.length, none.charms.length, none.decks.length], [9, 10, 1]); assert.deepStrictEqual([all.kinds.length, all.charms.length, all.decks.length], [H.KINDS.length, H.CHARMS.length, H.DECKS.length]);
+  assert.strictEqual(H.levelOf(0).n, 1); assert.strictEqual(H.levelOf(49).n, 1); assert.strictEqual(H.levelOf(50).n, 2); assert.strictEqual(H.levelOf(1e7).n, H.LEVELS.length + 1);
+  for (let xp = 0; xp < 2400; xp += 150) { const pool = H.openTo(xp), g = H.create({ random: rng(xp + 1), pool }); const seen = g.openPack(); for (let w = 0; w < 6; w++) { g.startWave(); g.queue = []; g.enemies = []; run(g, 0.05); seen.push(...g.shelf.filter(s => s.card).map(s => s.card)); assert.ok(g.shelf.every(s => s.what !== 'charm' || pool.charms.includes(s.id))); g.stock(); assert.strictEqual(g.shelf.length, 6); g.chips = 9999; for (const s of g.shelf.slice(2, 5)) seen.push(...g.take(s)); assert.ok(g.shelf.every(s => s.what !== 'charm' || pool.charms.includes(s.id))); } assert.ok(seen.every(c => pool.kinds.includes(c.kind)), 'xp ' + xp); }
+});
+test('xp: a win is worth far more, and nothing is paid twice', () => {
+  const at = (wave, over, more) => { const g = H.create({ random: rng(1), ...more }); g.wave = wave; g.over = over; return g; };
+  assert.strictEqual(at(1, true).xp(), 5); assert.strictEqual(at(5, true).xp(), 40); assert.ok(at(15, false).xp() > at(15, true).xp() * 2); assert.ok(at(5, true, { table: 3 }).xp() > 40);
+  const g = at(15, false); g.xpaid += g.xp(); assert.strictEqual(g.xp(), 0); g.wave = 17; assert.strictEqual(g.xp(), 20);
+});
+test('an old book keeps its cards open, and a broken one is not trusted', () => {
+  const got = Array(120).fill(0); got[KIND.ACE * 5 + 2] = 1; const b = H.book(JSON.stringify({ v: 1, got, runs: 3, wins: 1 })); assert.strictEqual(b.xp, 400); assert.deepStrictEqual(plain(b.early), [KIND.ACE]); assert.ok(H.openTo(b.xp, b.early).kinds.includes(KIND.ACE));
+  assert.deepStrictEqual(plain(H.book(JSON.stringify(b))), plain(b), 'only counted once');
+  const c = H.book('{"xp":-5,"early":["x",99,3],"deck":"<b>","beat":["HOT","x"]}'); assert.deepStrictEqual([c.xp, plain(c.early), c.deck, plain(c.beat)], [0, [3], 'HOUSE', ['HOT']]);
+});
+test('the best throw gets every kill it caused, however late', () => {
+  const [g, all] = table([[0, -5], [0.9, -5], [-0.9, -5]]); g.hand[0] = g.make(KIND.WELL); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.5); g.hand[1] = g.make(KIND.SLICE); g.throwCard(1, [0, 4, 7], [4, 0, -1], 22); run(g, 3);
+  assert.ok(all.every(e => e.dead)); assert.deepStrictEqual(plain(g.feat), { n: 3, kind: KIND.WELL, finish: 0 });
+  const h = H.create({ random: rng(1) }); g.queue = []; g.enemies = []; run(g, 0.1); h.load(g.save()); assert.deepStrictEqual(plain(h.feat), plain(g.feat)); const d = JSON.parse(g.save()); d.feat = [1, 99, 0]; d.pulled = { SHATTER: 'x' }; assert.ok(h.load(JSON.stringify(d))); assert.strictEqual(h.feat.n, 0); assert.deepStrictEqual(plain(h.pulled), {});
 });

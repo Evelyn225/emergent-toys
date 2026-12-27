@@ -135,7 +135,7 @@ function frameOf(c, tone) {
     c.fillStyle = '#0d0a14'; c.fillRect(0, 0, PW, PH); c.fillStyle = tone; c.beginPath(); c.roundRect(1, 1, PW - 2, PH - 2, 5); c.fill(); c.fillStyle = '#ffffff70'; c.fillRect(5, 1, PW - 10, 1); c.fillRect(1, 5, 1, PH - 10); c.fillStyle = '#0006'; c.fillRect(5, PH - 2, PW - 10, 1); c.fillRect(PW - 2, 5, 1, PH - 10);
     c.fillStyle = '#17111f'; c.beginPath(); c.roundRect(3, 3, PW - 6, PH - 6, 3); c.fill(); c.fillStyle = '#221a2e'; c.fillRect(4, 4, PW - 8, 17); c.fillRect(4, 113, PW - 8, 21); c.fillStyle = tone; c.fillRect(4, 21, PW - 8, 1); c.fillRect(4, 112, PW - 8, 1);
 }
-let maskSheet = null; const COLS = 10, ROWS = 6;
+let maskSheet = null; const COLS = 10, ROWS = 7;
 function drawArt() {
     const sheet = document.createElement('canvas'), mask = document.createElement('canvas'); sheet.width = CW * COLS; sheet.height = CH * ROWS; mask.width = PW * COLS; mask.height = PH * ROWS; const c = sheet.getContext('2d'), m = mask.getContext('2d'); c.imageSmoothingEnabled = false; m.fillStyle = '#f00'; m.fillRect(0, 0, mask.width, mask.height);
     const cell = (i, f) => { c.save(); c.translate(i % COLS * CW, Math.floor(i / COLS) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
@@ -155,5 +155,5 @@ function drawArt() {
             for (const [y, h] of [[0, 13], [130, 9]]) for (let x = 0; x < PW; x += 2) { s.fillStyle = x % 4 ? '#ffffff3a' : '#00000040'; s.fillRect(x, y, 2, h); } s.fillStyle = '#0d0a14'; s.beginPath(); s.arc(50, 6, 2.6, 0, 7); s.fill(); s.fillStyle = '#ffffffb0'; for (let x = 2; x < PW; x += 5) s.fillRect(x, 19, 3, 1); });
         for (const [t, y, z] of [['House Edge', 452, 92]]) { c.textAlign = 'center'; c.font = z + 'px House, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(t, 200, y, 370); c.fillStyle = '#fff3d6'; c.fillText(t, 200, y, 370); } c.font = '38px House, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText('5 cards, 1 shiny', 200, 502);
     });
-    drawCharms(cell, small, place, write); drawSigns(cell, small); maskSheet = mask; return artSheet = sheet;
+    drawCharms(cell, small, place, write); drawSigns(cell, small); drawBoard(cell, small, place, write, c); maskSheet = mask; return artSheet = sheet;
 }

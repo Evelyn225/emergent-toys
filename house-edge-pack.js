@@ -20,7 +20,7 @@ SRC.foil = [ROT + `in vec2 at; uniform mat4 m; uniform vec3 pos, eye, press; uni
     void main(){
         float x = uv.x * 34.0, line = 0.128 + (abs(fract(x) - 0.5) - 0.25) * 0.011 + (h2(vec2(floor(x), 2.0)) - 0.5) * 0.006, d = uv.y - line, from = side > 0.0 ? uv.x : 1.0 - uv.x, open = smoothstep(0.0, 0.02, tear - from);
         if (part > 0.5 ? d > 0.0 : d < 0.0) discard; if (abs(uv.x - 0.5) > 0.496 - 0.006 * step(0.5, fract(uv.y * 46.0)) * step(uv.y, 0.09)) discard; if (length((uv - vec2(0.5, 0.043)) * vec2(0.72, 1.0)) < 0.017) discard;
-        vec3 c = texture(art, (vec2(mod(cell, 10.0), floor(cell / 10.0)) + clamp(uv, 0.004, 0.996)) / vec2(10.0, 6.0)).rgb, n = normalize(N); bool back = !gl_FrontFacing; if (back) { n = -n; c = vec3(0.62, 0.66, 0.74); }
+        vec3 c = texture(art, (vec2(mod(cell, 10.0), floor(cell / 10.0)) + clamp(uv, 0.004, 0.996)) / vec2(10.0, 7.0)).rgb, n = normalize(N); bool back = !gl_FrontFacing; if (back) { n = -n; c = vec3(0.62, 0.66, 0.74); }
         vec2 k = facet(uv * vec2(9.0, 12.5)) * 0.26 + facet(uv * vec2(21.0, 29.0) + 4.0) * 0.13; n = normalize(n + vec3(k * (0.55 + crush * 1.1), 0.0));
         vec3 v = normalize(V), l = normalize(vec3(-0.6, 0.95, 0.6)); float s = max(dot(n, normalize(l + v)), 0.0), w = n.x * 1.5 + n.y * 1.1;
         c *= 0.50 + 0.62 * max(dot(n, l), 0.0); c += pow(s, 30.0) * 0.2 + pow(s, 160.0) * 0.6; c += hue(w * 1.1 + 0.1) * pow(0.5 + 0.5 * sin(w * 4.0), 3.0) * 0.13; c += pow(1.0 - max(dot(n, v), 0.0), 3.0) * vec3(0.35, 0.4, 0.55);
@@ -36,18 +36,18 @@ function buildFoil() {
 }
 function drawFoil() {
     const p = pack; if (!p || mode !== 'pack' && mode !== 'reveal' || p.gone) return; const P = prog.foil, u = P.u; gl.useProgram(P.p); gl.bindVertexArray(foilVao); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.enable(gl.DEPTH_TEST);
-    gl.uniformMatrix4fv(u.m, false, [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D]); gl.uniform3f(u.eye, 0, 0, D); gl.uniform2f(u.size, p.h * 0.72, p.h); gl.uniform1f(u.cell, PACK); gl.uniform1f(u.tear, p.tear); gl.uniform1f(u.side, p.side); gl.uniform1f(u.crush, p.crush); gl.uniform1f(u.light, p.open ? 1.3 : 0.35 + p.tear * 0.9); gl.uniform3fv(u.glow, rgbOf(p.best)); gl.uniform1f(u.alpha, 1);
+    gl.uniformMatrix4fv(u.m, false, [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D]); gl.uniform3f(u.eye, 0, 0, D); gl.uniform2f(u.size, p.h * 0.72, p.h); gl.uniform1f(u.cell, PACK_CELL[p.id]); gl.uniform1f(u.tear, p.tear); gl.uniform1f(u.side, p.side); gl.uniform1f(u.crush, p.crush); gl.uniform1f(u.light, p.open ? 1.3 : 0.35 + p.tear * 0.9); gl.uniform3fv(u.glow, rgbOf(p.best)); gl.uniform1f(u.alpha, 1);
     for (const part of [0, 1]) { const b = part ? p.strip : p.body; gl.uniform1f(u.part, part); gl.uniform3f(u.press, p.at[0], p.at[1], part && p.open ? 0 : p.press); gl.uniform3f(u.pos, b.x - W / 2, HH / 2 - b.y, b.z || 0); gl.uniform4fv(u.q, b.q); if (Math.abs(b.y - HH / 2) < HH + p.h) gl.drawElements(gl.TRIANGLES, foilCount, gl.UNSIGNED_SHORT, 0); }
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(null);
 }
 const crinkle = (v = 0.3) => { hiss(rand(3200, 8000), rand(1800, 4200), rand(0.012, 0.045), v * rand(0.5, 1), rand(1, 5)); if (Math.random() < 0.3) hiss(rand(700, 1500), 500, 0.03, v * 0.7, 2); };
 
 // ---------- the wrapper
-function showPack(got) {
+function showPack(got, id = 'ANY') {
     mode = 'pack'; $('pockets').replaceChildren(); shown = []; pile = null; const order = got.slice().sort((a, b) => a.finish - b.finish);      // the best one is always at the bottom
-    pack = { got: order, best: order[order.length - 1].finish, x: W / 2, y: 0, ox: 0, oy: -HH * 0.7, vx: 0, vy: 0, h: 300, t: 0, open: 0, tear: 0, side: 1, tx: 0, ty: 0, press: 0, crush: 0, at: [0.5, 0.5], grab: null, auto: false, gone: false, body: { x: W / 2, y: -999, q: [0, 0, 0, 1] }, strip: { x: W / 2, y: -999, q: [0, 0, 0, 1] } };
-    say(g.wave ? 'New pack' : !g.first ? 'Second pack' : g.daily ? "Today's run" : 'House Edge', g.first && g.daily ? 'Everyone gets the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Pull a finger across the top to tear it open.');
-    buttons(['Tear it open', tear, true], ...(g.first ? homeButtons() : [])); fitPack();
+    pack = { id, got: order, best: order[order.length - 1].finish, x: W / 2, y: 0, ox: 0, oy: -HH * 0.7, vx: 0, vy: 0, h: 300, t: 0, open: 0, tear: 0, side: 1, tx: 0, ty: 0, press: 0, crush: 0, at: [0.5, 0.5], grab: null, auto: false, gone: false, body: { x: W / 2, y: -999, q: [0, 0, 0, 1] }, strip: { x: W / 2, y: -999, q: [0, 0, 0, 1] } };
+    say(g.wave ? packOf(id).name : !g.first ? 'Second pack' : g.daily ? "Today's run" : g.start === 'HOUSE' ? 'House Edge' : deckOf(g.start).name, g.first && g.daily ? 'Everyone plays the ' + deckOf(g.start).name + ' with the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Pull a finger across the top to tear it open.');
+    buttons(['Tear it open', tear, true], ...(g.first ? homeButtons([got, id]) : [])); fitPack();
 }
 function fitPack() { if (pack && !pack.open) { const [a, b] = packRoom(); pack.x = W / 2; pack.h = packH(); pack.y = (a + b) / 2; } }
 // As big as fits between the words and the buttons, however many rows of those there are.
