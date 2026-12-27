@@ -235,6 +235,13 @@ test('every pair does more together than apart, and is called out once', () => {
   [g, all] = table([[1.2, -7], [-1.2, -7]]); toss(g, 'WALL', 0, [0, 0, -5]); toss(g, 'ANVIL', 0, [0, 0, -5]); assert.strictEqual(dead(all), 2, 'timber'); assert.ok(called(g).includes('TOPPLE')); run(g, 1); assert.ok(!g.walls.length);
   [g, all] = table([[0, 0.9, 'die'], [0.8, 1.2, 'die']]); all.forEach(e => { e.hp = 99; }); g.traps.push({ p: [0, 0, -1.5], r: 1.4, left: 4, dmg: 2, gold: false, finish: 0, size: 1, t: 1, snap: 0 }); toss(g, 'GUST', 0, [0, 0, 0.9]); assert.ok(called(g).includes('SWEEP')); assert.strictEqual(g.traps[0].left, 4);
   [g, all] = table([[0, -5, 'big'], [1.5, -5]]); all[0].hp = 99; g.hand[0] = g.make(KIND.FUSE); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.6); assert.strictEqual(g.fuses.length, 1); g.hand[1] = g.make(KIND.SPARK); g.throwCard(1, [0, 4, 7], [0, 0, -5], 26); run(g, 0.6); assert.ok(called(g).includes('SETOFF')); assert.ok(!g.fuses.length);
+  // The hand lights up for a pair only while it can still be set off.
+  const lights = (kind, set, spots = [[0, -5, 'big'], [1.5, -5, 'big']]) => { [g, all] = table(spots); const off = g.primed(KIND[kind]); set(); const on = g.primed(KIND[kind]); return [off && off.id, on && on.id]; };
+  assert.deepStrictEqual(lights('ANVIL', () => ice(all)), [null, 'SHATTER']); assert.deepStrictEqual(lights('SPARK', () => ice(all)), [null, 'CONDUCT']); assert.deepStrictEqual(lights('SLICE', () => ice(all)), [null, 'SKATE']);
+  assert.deepStrictEqual(lights('GHOST', () => sick(all[0])), [null, 'CARRY']); assert.deepStrictEqual(lights('GHOST', () => all.forEach(sick)), [null, null], 'nobody left to give it to'); assert.deepStrictEqual(lights('JACKPOT', () => sick(all[0])), [null, 'OUTBREAK']);
+  assert.deepStrictEqual(lights('BLAST', () => g.wells.push({ p: [0, 0, -5], r: 3, t: 0, life: 1.5 })), [null, 'IMPLODE']); assert.deepStrictEqual(lights('BLAST', () => g.wells.push({ p: [0, 0, -5], r: 3, t: 1.4, life: 1.5 })), [null, null], 'too late to get there');
+  assert.deepStrictEqual(lights('ANVIL', () => g.walls.push({ p: [0, 0, -4], w: 2, h: 2, t: 0, life: 5 })), [null, 'TOPPLE']); assert.deepStrictEqual(lights('GUST', () => g.traps.push({ p: [0, 0, -8], r: 1, left: 4 })), [null, 'SWEEP']); assert.deepStrictEqual(lights('SPARK', () => g.fuses.push({ p: [0, 0, -5], t: 1 })), [null, 'SETOFF']);
+  assert.deepStrictEqual(lights('MIRROR', () => { g.last = KIND.ANVIL; ice(all); }), [null, 'SHATTER']); assert.deepStrictEqual(lights('FROST', () => ice(all)), [null, null]);
   for (const c of H.COMBOS) for (const a of c.first) for (const b of c.then) assert.ok(H.partners(a).includes(b) && H.partners(b).includes(a));
 });
 

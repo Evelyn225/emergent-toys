@@ -228,6 +228,12 @@ const HouseEdge = (() => {
       if (kind === METEOR) topple(p, r, damage, gold); if (kind === BLAST) setOff(p, r + 2);
       burst(p, r, damage, force, gold); if (s) { paired('OUTBREAK', p); for (const e of all) catches(e, s); } for (const e of iced.slice(0, 3)) shatter(e, damage, gold);
     }
+    // The pair a card would set off if it were thrown now, or null. Things about to run out do not count: the card has to get there.
+    function primed(kind) {
+      if (kind === MIRROR) kind = g.last; const all = alive(), sick = all.filter(e => e.sick).length, iced = all.filter(e => e.ice > 0.5).length;
+      const on = { SHATTER: () => iced, CONDUCT: () => iced > 1, SKATE: () => iced, CARRY: () => sick && all.length > sick, OUTBREAK: () => sick, IMPLODE: () => g.wells.some(w => !w.set && w.life - w.t > 0.4), TOPPLE: () => g.walls.some(w => !w.fall && w.life - w.t > 0.4 && all.some(e => Math.abs(e.p[0] - w.p[0]) < w.w + e.h && e.p[2] < w.p[2] + 0.3 && e.p[2] > w.p[2] - 3.4)), SWEEP: () => g.traps.some(s => s.left > 0 && all.some(e => Math.abs(e.p[0] - s.p[0]) < s.r + e.h && e.p[2] > s.p[2])), SETOFF: () => g.fuses.some(f => !f.set && f.t > 0.4) };
+      return COMBOS.find(c => c.then.includes(kind) && on[c.id]()) || null;
+    }
     function setOff(p, r) { for (const f of g.fuses) if (!f.set && f.t > 0 && Math.hypot(f.p[0] - p[0], f.p[2] - p[2]) < r) { f.set = true; f.t = 0.02; f.r *= 1.5; f.dmg++; paired('SETOFF', f.p); } }
     function topple(p, r, damage, gold) {
       for (const w of g.walls) if (!w.fall && Math.abs(p[0] - w.p[0]) < w.w + r && p[2] < w.p[2] + 1.2 && p[2] > w.p[2] - r - 1.6) {
@@ -509,7 +515,7 @@ const HouseEdge = (() => {
       g.shelf = d.shelf.map(s => ({ what: s.what, sold: !!s.sold, ...(s.free === true ? { free: true } : {}), ...(s.what === 'chips' ? { n: s.n } : s.what === 'charm' ? { id: s.id } : s.what === 'card' ? { card: make(s.card[0], s.card[1]) } : {}) }));
       return true;
     }
-    return Object.assign(g, { wager, wins, unbet, terms, save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, storeIn, picking, pass, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
+    return Object.assign(g, { primed, wager, wins, unbet, terms, save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, storeIn, picking, pass, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
   }
   // ---------- the binder: how many of each card you have ever found. It comes out of storage, so nothing in it is trusted.
   const KEY = (kind, finish) => kind * FINISHES.length + finish, POCKETS = () => KINDS.length * FINISHES.length;

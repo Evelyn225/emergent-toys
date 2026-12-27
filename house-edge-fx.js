@@ -83,8 +83,18 @@ function refills() {
         if (card || !g.fighting) return; const [x, y] = slotAt(i), a = clamp(1 - (g.wait[i] - g.time) / (g.took[i] || 1), 0, 1); o2.save(); o2.translate(x, y); o2.rotate(-(middle() - i) * 0.09); o2.globalAlpha = 1; o2.beginPath(); o2.roundRect(-w / 2, -h / 2, w, h, h * 0.06); o2.fillStyle = '#0006'; o2.fill(); o2.save(); o2.clip(); o2.fillStyle = '#ffce5438'; o2.fillRect(-w / 2, h / 2 - h * a, w, h * a); o2.fillStyle = '#ffce54cc'; if (a < 1) o2.fillRect(-w / 2, h / 2 - h * a, w, 2.5); o2.restore(); o2.strokeStyle = '#fff3d655'; o2.lineWidth = 2; o2.stroke(); o2.restore();
     });
 }
+// A card that would set off a pair right now is lit up, with the name of the pair over it.
+let lit = [];
+function primedCards(real) {
+    const h = cardH(), w = h * 0.72; g.hand.forEach((card, i) => {
+        const pair = card && g.fighting && !(held && held.i === i) ? g.primed(card.kind) : null; let l = lit[i]; if (!l || l.card !== card) l = lit[i] = { card, a: 0, name: '' }; if (pair) l.name = pair.name; l.a = clamp(l.a + (pair ? real * 7 : -real * 5), 0, 1);
+        const c = hand[i]; if (!l.a || !c || held && held.i === i) return; const beat = calm.matches ? 0.8 : 0.75 + 0.25 * Math.sin(now * 7), z = clamp(h * 0.13, 14, 22);
+        o2.save(); o2.translate(c.x, c.y); o2.save(); o2.rotate(-(middle() - i) * 0.09); o2.strokeStyle = '#7dfcff'; o2.shadowColor = '#7dfcff'; o2.shadowBlur = 20 * beat; o2.beginPath(); o2.roundRect(-w / 2 - 2, -h / 2 - 2, w + 4, h + 4, h * 0.05); for (const [n, a] of [[7, 0.35], [3, 1]]) { o2.globalAlpha = l.a * beat * a; o2.lineWidth = n; o2.stroke(); } o2.restore();
+        o2.globalAlpha = l.a; o2.font = z + 'px House, Georgia'; o2.textAlign = 'center'; o2.lineWidth = 5; o2.strokeStyle = '#06120e'; o2.strokeText(l.name, 0, -h / 2 - z * 0.7); o2.fillStyle = '#7dfcff'; o2.fillText(l.name, 0, -h / 2 - z * 0.7); o2.restore();
+    });
+}
 function drawOver(dt, real) {
-    const k = over.width / W; o2.setTransform(k, 0, 0, k, 0, 0); o2.clearRect(0, 0, W, HH); if (mode === 'fight') refills();
+    const k = over.width / W; o2.setTransform(k, 0, 0, k, 0, 0); o2.clearRect(0, 0, W, HH); if (mode === 'fight') { refills(); primedCards(real); }
     for (const s of g.traps) { const [x, y, k] = toScreen([s.p[0], 0.1, s.p[2]]); o2.globalAlpha = 0.9; o2.fillStyle = '#fff3d6'; o2.textAlign = 'center'; o2.font = '18px House, Georgia'; o2.lineWidth = 4; o2.strokeStyle = '#06120e'; const at = toScreen([s.p[0], 0, s.p[2] + s.r + 0.35]); o2.strokeText(s.left, at[0], at[1]); o2.fillText(s.left, at[0], at[1]); } o2.globalAlpha = 1;
     for (const c of g.cards) { c.trail ||= []; if (!c.down) c.trail.push(c.p.slice()); else c.trail.shift(); if (c.trail.length > (c.kind === 0 && c.hits.size ? 34 : 9)) c.trail.shift(); const pts = c.trail.map(toScreen); for (let i = 1; i < pts.length; i++) { o2.strokeStyle = c.finish ? SHINE[(i + c.card.id) % 5] : COLOR[c.kind]; o2.globalAlpha = i / pts.length * 0.5; o2.lineWidth = pts[i][2] * 0.34 * i / pts.length; o2.beginPath(); o2.moveTo(pts[i - 1][0], pts[i - 1][1]); o2.lineTo(pts[i][0], pts[i][1]); o2.stroke(); if (c.kind === 0 && c.hits.size) { o2.globalAlpha = i / pts.length * 0.9; o2.strokeStyle = '#fff'; o2.lineWidth *= 0.35; o2.stroke(); } } if (c.finish && !c.down && Math.random() < 0.5) puff(c.p, 1, SHINE[Math.floor(rand(0, 5))], 1, 1); }
     for (const f of g.fuses) { puff([f.p[0], f.p[1] + 0.3, f.p[2]], 1, SHINE[Math.random() < 0.5 ? 0 : 3], 2, 5); if (often('tick', 0.06 + f.t * 0.12)) tone(1500, 1400, 0.03, 0.12, 'square'); }
