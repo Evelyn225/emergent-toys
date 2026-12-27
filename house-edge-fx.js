@@ -34,6 +34,7 @@ function happen(e) {
     if (w === 'trap') { tone(420, 300, 0.05, 0.2, 'square'); tone(600, 580, 0.06, 0.14, 'square', 0.08); }
     if (w === 'snap') { hiss(3200, 900, 0.07, 0.9); tone(260, 90, 0.09, 0.6, 'square'); puff(e.p, 10, '#dfe6c8', 6, 6); buzz(18); shake = Math.max(shake, 0.5); }
     if (w === 'jackpot') { for (let i = 0; i < e.n; i++) tone(660 * 2 ** (i * 2 / 12), 660 * 2 ** (i * 2 / 12), 0.09, 0.14, 'square', i * 0.045); hiss(900, 90, 0.4, 0.4 + e.n * 0.12, 0.5, 'lowpass'); rings.push({ p: e.p, r: e.r, t: 0, life: 0.45, color: '#ffce54', fill: true }); puff(e.p, 8 + e.n * 7, '#ffce54', 4 + e.n, 7); nums.push({ p: e.p, n: e.n === 6 ? 'Jackpot!' : 'Rolled ' + e.n, t: -0.4, gold: true, big: true }); shake = Math.max(shake, 0.4 + e.n * 0.25); if (e.n === 6) { slow = 0.3; buzz([30, 30, 60]); } }
+    if (w === 'spill') { for (let i = 0; i < 14; i++) tone(1100 + Math.random() * 1500, 900 + Math.random() * 900, 0.05, 0.1, 'square', i * 0.035); hiss(2500, 600, 0.35, 0.8); puff(e.p, 40, '#ffce54', 9, 11); rings.push({ p: [e.p[0], 0, e.p[2]], r: 3.6, t: 0, life: 0.55, color: '#ffce54' }); shake = Math.max(shake, 1.6); buzz([20, 20, 40]); }
     if (w === 'clink') { tone(2300, 2250, 0.16, 0.16, 'triangle'); tone(3470, 3400, 0.12, 0.09, 'triangle'); puff(e.p, 9, '#dfe9f5', 6, 5); }
     if (w === 'gold') { [0, 4, 7, 12, 16].forEach((n, i) => tone(1320 * 2 ** (n / 12), 1320 * 2 ** (n / 12), 0.14, 0.09, 'triangle', i * 0.06)); }
     if (w === 'stomp') { tone(75, 30, 0.35, 0.9); hiss(300, 80, 0.25, 0.7, 0.5, 'lowpass'); shake = Math.max(shake, 1.1); rings.push({ p: [e.p[0], 0, e.p[2]], r: 2.4, t: 0, life: 0.45, color: '#ffce54' }); }
@@ -58,7 +59,7 @@ function happen(e) {
 // The boss's name and how much of it is left. Two of them share the bar.
 let barAt = 1;
 function bossBar() {
-    const all = g.enemies.filter(e => e.boss), who = H.bossOf(g.wave); if (mode !== 'fight' || !who || !all.length || $('say').textContent) { barAt = 1; return false; }
+    const all = g.enemies.filter(e => e.boss), who = H.bossOf(g.wave); if (mode !== 'fight' || !who || !all.some(e => !e.dead) || $('say').textContent) { barAt = 1; return false; }
     const pair = who[0] === 'twin' ? 2 : 1, left = clamp(all.reduce((n, e) => n + (e.dead ? 0 : e.hp / e.full), 0) / pair, 0, 1); barAt += (left - barAt) * 0.12;
     const low = HH < 480, w = low ? Math.min(W - 380, 460) : Math.min(W * 0.72, 460), mid = low ? 290 + (W - 370) / 2 : W / 2, x = mid - w / 2, y = low ? 40 : W > 760 ? 34 : 128; o2.globalAlpha = 1; o2.textAlign = 'center'; o2.font = (low ? 19 : 25) + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#06120e'; o2.strokeText(who[1], mid, y - 8); o2.fillStyle = '#ffce54'; o2.fillText(who[1], mid, y - 8);
     o2.fillStyle = '#0009'; o2.beginPath(); o2.roundRect(x - 2, y - 2, w + 4, 12, 6); o2.fill(); o2.fillStyle = '#ffffff90'; o2.beginPath(); o2.roundRect(x, y, w * Math.max(0.02, barAt), 8, 4); o2.fill(); o2.fillStyle = '#e8364a'; o2.beginPath(); o2.roundRect(x, y, w * Math.max(0.005, left), 8, 4); o2.fill(); return true;

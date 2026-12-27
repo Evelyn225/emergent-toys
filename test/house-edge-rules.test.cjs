@@ -257,3 +257,7 @@ test('the joker, the jackpot, the ghost and the trap', () => {
   [g, all] = table([[0, -10, 'big']]); all[0].hp = 99; g.hand[0] = g.make(KIND.TRAP); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 1); assert.strictEqual(g.traps.length, 1); assert.strictEqual(all[0].hp, 99); all[0].p[2] = -6; run(g, 0.1); assert.strictEqual(all[0].hp, 97); for (let i = 0; i < 5; i++) { all[0].p = [0, 1, -6]; run(g, 0.7); } assert.strictEqual(all[0].hp, 91, 'four snaps, then it is spent'); assert.strictEqual(g.traps.length, 0);
   const rolls = {}; for (let s = 1; s < 60; s++) { const h = H.create({ random: rng(s) }); h.startWave(); h.queue = [{ at: 1e9, type: 'die', x: 0 }]; const far = h.spawn('big', 3, -14); far.hp = 50; h.hand[0] = h.make(KIND.JACKPOT); h.throwCard(0, [0, 4, 7], [-2, 0, -4], 22); run(h, 1); assert.ok(h.chips >= 1 && h.chips <= 6); rolls[h.chips] = far.hp; } assert.strictEqual(Object.keys(rolls).length, 6); assert.deepStrictEqual([rolls[5], rolls[6]], [50, 48]);
 });
+
+test('a boss spills chips when it goes, and the wave still ends', () => {
+  const [g, [boss]] = table([[0, -6, 'boss']]); boss.boss = true; boss.hp = 1; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 1.1); assert.strictEqual(g.enemies.filter(e => e.type === 'chip' && e.dead).length, 12); g.queue = []; run(g, 8); assert.ok(!g.fighting && g.chips > 40, 'chips ' + g.chips);
+});

@@ -193,6 +193,10 @@ const HouseEdge = (() => {
       const l = len(e.v); e.w = [(e.v[2] / e.h) * 0.8 + (random() - 0.5) * 9, (random() - 0.5) * 12, (-e.v[0] / e.h) * 0.8 + (random() - 0.5) * 9].map(n => Math.max(-22, Math.min(22, n)));
       say('kill', { p: e.p.slice(), type: e.type, hard: l });
       if (e.type === 'split') g.later.push({ at: g.time + 0.05, run: () => { for (const s of [-1, 1]) { const x = spawn('die', e.p[0] + s * 0.4, e.p[2]); x.hp = x.full = 1; x.v[0] = s * 5; x.v[2] = -2; x.flash = 1; } say('split', { p: e.p.slice() }); } });
+      if (e.boss) g.later.push({ at: g.time + 0.3, run: () => {      // it was full of chips
+        const n = e.type === 'twin' ? 7 : 12; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + random() * 0.4, f = 3 + random() * 4, x = spawn('chip', e.p[0] + Math.cos(a) * 0.6, e.p[2] + Math.sin(a) * 0.6); x.p[1] = Math.max(0.6, e.p[1]) + random(); x.dead = true; x.pays = e.pays; x.v = [Math.cos(a) * f, 6 + random() * 5, Math.sin(a) * f + 2]; x.w = [random() * 20 - 10, random() * 12 - 6, random() * 20 - 10]; }
+        say('spill', { p: e.p.slice() });
+      } });
       if (e.type === 'twin') for (const x of alive()) if (x.type === 'twin') { x.speed *= 2; x.angry = true; say('rage', { p: x.p.slice() }); }
       g.kills++; g.row = g.time - g.rowAt > 1.1 ? 1 : g.row + 1; g.rowAt = g.time; g.top = Math.max(g.top, g.row); tally('STREAK', g.row, true);
       if (own('CAT') && g.kills % 13 === 0) { ring('CAT'); g.later.push({ at: g.time + 0.16, run: () => { burst(e.p, 2.2, 2, 9, gold); say('blast', { p: [e.p[0], 0, e.p[2]], r: 2.2 }); } }); }
