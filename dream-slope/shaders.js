@@ -3,7 +3,7 @@ import * as THREE from './three.module.min.js';
 
 export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
-  uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
+  uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
   uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
@@ -157,7 +157,7 @@ attribute vec4 trail;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.7 - abs(w.xz - uPatch.xy); if (min(q.x, q.y) > 0.) w.y -= .7; /* the finer ground lies over this */ vP = w.xyz; vN = normal; vT = trail; vD = 0.; gl_Position = projectionMatrix * viewMatrix * w; }
 #endif`,
   fragmentShader: /* glsl */`${LIGHT}
-${DEEP}varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
+${DEEP}uniform vec4 uGlowP[4]; uniform vec3 uGlowC[4]; varying vec3 vP, vN; varying vec4 vT; varying float vD; // vT: metres across from the middle of the run, metres along (wrapped), half width, cliff
 vec4 nz(vec2 p) { return texture(uNoise, p); }
 void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = unit(vN, vec3(0., 1., 0.)), G = N;
@@ -169,14 +169,14 @@ void main() {
   vec2 e = vec2(.05, 0.); float r0 = c4.r;
   vec2 g1 = vec2(nz((vP.xz + e.xy * 5.) / 6.).r - b.r, nz((vP.xz + e.yx * 5.) / 6.).r - b.r) * 2.6, g2 = vec2(nz((vP.xz + e.xy) / 1.25).r - r0, nz((vP.xz + e.yx) / 1.25).r - r0) * 1.9;
   vec2 wd = vec2(.88, .47); float wind = vP.x * 3. + vP.z * 1.59916 + a.r * 30. + b.g * 2.6, rip = cos(wind) * (1. - smoothstep(.6, 1.8, fwidth(wind))) * smoothstep(.40, .68, a.g + (b.r - .5) * .3); // whole waves again
-  vec2 powder = g1 * (.25 + .75 * mid) + g2 * near * .7 + wd * rip * .20;
+  float low = mix(.30, 1., smoothstep(.12, .60, uSun.y)); /* a low sun makes much of little: keep the swells from going blotchy */ vec2 powder = g1 * low * (.25 + .75 * mid) + g2 * near * .7 + wd * rip * .20;
   // the run: combed by the machine at night, then ridden. Along is a whole number of waves round the wrap, so nothing jumps there
   vec2 tr = vT.xy; vec4 worn = nz(vec2(tr.x / 9., tr.y / 28.8)); float use = smoothstep(.50, .68, worn.r + (b.g - .5) * .35), fx = max(fwidth(tr.x), 1e-4);
   float comb = sin(tr.x * 34.9) * (1. - smoothstep(.034, .085, fx)) * (1. - use), pass = tr.x + 1.7, seam = pass - floor(pass / 3.4 + .5) * 3.4, ridge = exp(-seam * seam * 130.);
   float hollow = 0., thrown = 0., gx = 0.; // where others have carved: a clean cut, and the snow it pushed up on one side
   for (int i = 0; i < 3; i++) { float q = float(i), ph = tr.y * .00218166, x0 = sin(ph * (17. + q * 12.) + q * 2.4) * (2.5 - q * .5) + sin(ph * (31. - q * 5.) + q) * .5, dx = tr.x - x0, bend = cos(ph * (17. + q * 12.) + q * 2.4 + 1.57), wd_ = .085 + .06 * abs(bend) + fx * .7, u = dx / wd_, soft = min(1., .10 / wd_), g = exp(-u * u) * soft, l = exp(-(u - 1.7 * sign(bend)) * (u - 1.7 * sign(bend)) * 1.6) * soft * abs(bend); hollow += g; thrown += l; gx += (2. * u * g - 3.2 * (u - 1.7 * sign(bend)) * l * .55) * .62; }
   float ridden = clamp(hollow + thrown, 0., 1.);
-  vec2 packed = vec2(comb * .34 * (1. - ridden) * (1. - smoothstep(.003, .02, abs(dm))) - seam * ridge * 5. * (1. - use) * near + gx * (.35 + .65 * near), 0.) + g2 * near * (.35 + .75 * use) + g1 * use * .8 * (.3 + .7 * mid);
+  vec2 packed = vec2(comb * .34 * (1. - ridden) * (1. - smoothstep(.003, .02, abs(dm))) - seam * ridge * 5. * (1. - use) * near + gx * (.35 + .65 * near), 0.) + g2 * near * (.35 + .75 * use) + g1 * low * use * .8 * (.3 + .7 * mid);
   vec2 bump = mix(powder, packed, run); N = normalize(N + vec3(-bump.x, 0., -bump.y));
   float sh = sunlight(vP - vec3(0., vD, 0.), G), ao = .84 + .16 * a.r + (b.r - .5) * .10, press = 0.;
   if (kn > 0.) { // walls, heaps and hollows, their own small shadows, and the bluer light down in a trench
@@ -213,6 +213,7 @@ void main() {
     vec3 rc = lit(rock, M, V, vP, .55 + .45 * clamp(bed + thinb * .4, 0., 1.), .05, sh); rc = mix(rc, snowLit(normalize(G + vec3(0., .8, 0.)), V, vP, .95, sh, uSnowCol * .9), ledge);
     c = mix(c, rc, rk);
   }
+  if (uNight > .01) for (int i = 0; i < 4; i++) { vec3 d = uGlowP[i].xyz - vP; float q = dot(d, d); c += alb * uGlowC[i] * uGlowP[i].w * (.25 + .75 * max(dot(N, d / sqrt(q + .01)), 0.)) * 6. / (3. + q); } // neon and lamps on the snow
   gl_FragColor = vec4(air(c, vP), 1.);
 }` });
 
