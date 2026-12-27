@@ -255,8 +255,8 @@ test('oil, echo, saw and ace do what they say', () => {
   [g] = table([]); put('ECHO', 4); put('BLAST'); run(g, 1.2); assert.strictEqual(g.events.filter(e => e.what === 'blast').length, 3, 'prism echoes twice');
   // Saw: everyone in a line behind where it lands, and nobody beside it.
   [g, all] = table([[0, -5], [0, -9, 'big'], [0, -13, 'big'], [3, -9, 'big']]); all.slice(1).forEach(e => { e.hp = 99; }); put('SAW'); run(g, 4); assert.ok(all[0].dead && all[1].hp < 99 && all[2].hp < 99 && all[3].hp === 99); assert.ok(!g.saws.length);
-  // Ace: past the small ones to the biggest, armour or not.
-  [g, all] = table([[0, -5], [-2, -11, 'big'], [2, -8, 'steel']]); all[1].hp = 20; all[1].id = 1; put('ACE'); run(g, 1.4); assert.strictEqual(all[1].hp, 14); assert.ok(!all[0].dead && !all[2].dead);
+  // Ace: past the small ones to the biggest first, then the next two, armour or not. Big ones take three times as much.
+  [g, all] = table([[0, -5], [-2, -11, 'big'], [2, -8, 'steel']]); all[1].hp = 20; all[1].id = 1; put('ACE'); for (let i = 0; i < 200 && all[1].hp === 20; i++) { assert.ok(!all[0].dead && !all[2].dead); run(g, 0.01); } assert.strictEqual(all[1].hp, 2); run(g, 2); assert.ok(all[0].dead && all[2].dead);
   [g, all] = table([[2, -8, 'steel']]); put('ACE', 0, [-2, 0, -4]); run(g, 1.4); assert.ok(all[0].dead);
   [g] = table([]); put('ACE'); run(g, 6); assert.ok(!g.cards.length, 'it comes down when there is nobody to hunt');
 });
@@ -271,8 +271,11 @@ test('the relics about combos and big ones', () => {
 
 // ---------- the newer enemies
 test('each new enemy asks for something different', () => {
-  let [g, [steel]] = table([[0, -5, 'steel']]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(!steel.dead); steel.p[0] = 0; toss(g, 'SLICE', 0, [0, 0, -5]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(steel.dead, 'two hits of armour, then it goes');
-  for (const kind of ['BLAST', 'ANVIL', 'FUSE']) { [g, [steel]] = table([[0, -5, 'steel']]); toss(g, kind, 0, [0, 0, -5]); run(g, 1.5); assert.ok(steel.dead, kind + ' goes through steel'); }
+  let [g, [steel]] = table([[0, -5, 'steel']]); for (let i = 0; i < 3; i++) { assert.ok(!steel.dead, 'two blasts bounce off'); steel.speed = 0; steel.p = [0, 0.44, -5]; steel.v = [0, 0, 0]; toss(g, 'BLAST', 0, [0, 0, -5]); run(g, 1); } assert.ok(steel.dead, 'and the third does it');
+  for (const kind of ['SLICE', 'SPLIT', 'RETURN', 'ANVIL', 'RICOCHET', 'GHOST', 'ACE', 'LOADED']) { [g, [steel]] = table([[0, -5, 'steel']]); toss(g, kind, 0, [0, 0, -5]); run(g, 1.5); assert.ok(steel.dead, kind + ' cracks steel'); }
+  // Whoever a direct hit kills is sent into the ones behind, harder than a blast would.
+  { const [g, line] = table([[0, -5], [0, -6.1, 'steel']]); toss(g, 'LOADED', 0, [0, 0, -5]); run(g, 1.5); assert.ok(line.every(e => e.dead), 'the one behind goes too, steel or not'); }
+  { const [g, [boss]] = table([[0, -6, 'boss']]); boss.speed = 0; toss(g, 'ANVIL', 0, [0, 0, -6]); assert.strictEqual(boss.full - boss.hp, 9, 'three times as hard on a boss'); }
   let split; [g, [split]] = table([[0, -5, 'split']]); split.hp = 1; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 1); assert.ok(split.dead); assert.strictEqual(g.enemies.filter(e => e.type === 'die').length, 2);
   g = H.create({ random: rng(3) }); g.startWave(); g.queue = []; g.spawn('gold', 1, 0); run(g, 6); assert.ok(!g.fighting && g.hearts === H.HEARTS, 'a gold one that gets away costs nothing and does not hold up the wave');
 });

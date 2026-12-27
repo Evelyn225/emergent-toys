@@ -169,7 +169,7 @@ function draw(ui) {
     for (const s of g.traps) props.push({ p: [s.p[0], 0.05 + s.snap * 0.5, s.p[2]], q: qm(qx(-Math.PI / 2 + s.snap * 0.7), qz(s.p[0])), h: 1.9 * s.size * Math.min(1, s.t * 6), cell: 19, finish: s.finish, glow: s.snap * 0.5 });
     for (const r of g.rocks) if (!r.done) { const k = r.t / r.life; props.push({ p: [r.p[0], 0.2 + 13 * (1 - k * k), r.p[2]], q: qm(qx(-1.4), qz(r.t * 9)), h: r.size, cell: 12, finish: r.finish }); } else props.push({ p: [r.p[0], 0.05, r.p[2]], q: qm(qx(-Math.PI / 2), qz(r.life * 9)), h: r.size, cell: 12, finish: r.finish, alpha: clamp((r.life + 0.5 - r.t) * 2, 0, 1) });
     cards(props, 0);
-    cards(g.cards.map(c => ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
+    cards(g.cards.map(c => ({ p: [c.p[0], c.p[1] + (c.lying ? 0 : 0.05), c.p[2]], q: qm(qx(c.lying ? -Math.PI / 2 : -1.25), qz(c.turn)), h: (c.finish === 4 ? H.AIMED.includes(c.kind) ? 1.9 : 1.35 : 1) * (c.ghost || c.extra ? 0.8 : 1), cell: c.kind, finish: c.finish, alpha: c.down > 2 ? clamp((2.6 - c.down) / 0.6, 0, 1) : c.ghost ? 0.75 : 1 })), 0);
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
     dim += ((mode === 'shop' || mode === 'deck' || mode === 'board' ? 0.62 : mode === 'tree' || mode === 'bet' ? 0.7 : mode === 'over' ? 0.4 : 0) - dim) * 0.12; if (dim > 0.01) cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, glow: -9, alpha: dim }], 1);
     cards(ui, 1); drawFoil();
