@@ -30,7 +30,13 @@ const HouseEdge = (() => {
   const SLICE = 0, BLAST = 1, FROST = 2, SPARK = 3, SPLIT = 4, RETURN = 5, WELL = 6, ANVIL = 7, RICOCHET = 8, FUSE = 9, WALL = 10, GUST = 11, METEOR = 12, LOADED = 13, PLAGUE = 14, MIRROR = 15;
   const FOIL = 1, HOLO = 2, GOLD = 3, PRISM = 4;
   const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
-  const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 } };
+  const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
+    steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.44, hp: 2, speed: 3.3, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 } };
+  const BOSSES = [['boss', 'The Pit Boss', 'Brings friends.'], ['twin', 'The Twins', 'Lose one and the other gets angry.'], ['house', 'The House', 'Rolls the dice when it is hurt.']], BOSS = ['boss', 'twin', 'house'];
+  const bossOf = wave => wave % 5 ? null : BOSSES[(wave / 5 - 1) % 3];
+  const PAYS = { big: 3, boss: 12, twin: 8, house: 20, steel: 2, split: 1, gold: 8 };
+  // What a wave is the first to bring.
+  const NEWS = { 2: 'Chips roll in. They are quick.', 3: 'Big red ones take a few hits.', 4: 'Steel ones shrug off two hits. Blasts go straight through.', 6: 'Orange ones break in two.' };
 
   // Charms last the whole run. Some are better the more packs you open, some the fewer.
   const CHARMS = [
@@ -59,19 +65,19 @@ const HouseEdge = (() => {
   // Upgrades are bought with tickets and last for good. Four branches; each one needs the one before it in its branch.
   const BRANCHES = ['Hand', 'House', 'Luck', 'Heart'];
   const PERKS = [
-    { id: 'BLAST',   cost: 12,  name: 'Better start',  does: 'One of your three starting Slices is a Blast instead.' },
+    { id: 'BLAST',   cost: 6,   name: 'Better start',  does: 'One of your three starting Slices is a Blast instead.' },
     { id: 'QUICK',   cost: 30,  name: 'Quick fingers', does: 'New cards reach your hand a quarter faster.' },
     { id: 'SHINE',   cost: 60,  name: 'Shiny start',   does: 'Your starting cards are foil.' },
     { id: 'FAVE',    cost: 100, name: 'Favourite',     does: 'Start every run with a card from your binder.' },
-    { id: 'MONEY',   cost: 12,  name: 'Pocket money',  does: 'Start each run with 20 chips.' },
+    { id: 'MONEY',   cost: 6,   name: 'Pocket money',  does: 'Start each run with 20 chips.' },
     { id: 'HAGGLE',  cost: 35,  name: 'Haggling',      does: 'Everything in the store is a tenth cheaper.' },
     { id: 'REGULAR', cost: 60,  name: 'Regular',       does: 'The first new set of charms in each store is free.' },
     { id: 'SIXTH',   cost: 110, name: 'Sixth charm',   does: 'You can carry six charms.' },
-    { id: 'LUCK',    cost: 15,  name: 'Lucky hands',   does: 'Shiny cards turn up a third more often.' },
+    { id: 'LUCK',    cost: 8,   name: 'Lucky hands',   does: 'Shiny cards turn up a third more often.' },
     { id: 'SECOND',  cost: 45,  name: 'Second pack',   does: 'Open two packs before the first wave.' },
     { id: 'GIFT',    cost: 75,  name: 'House gift',    does: 'Choose one of three charms before the first wave.' },
     { id: 'BOW',     cost: 120, name: 'Top of the pack', does: 'The last card in every pack is at least holo.' },
-    { id: 'MORE',    cost: 15,  name: 'Sixth heart',   does: 'Start with six hearts.' },
+    { id: 'MORE',    cost: 8,   name: 'Sixth heart',   does: 'Start with six hearts.' },
     { id: 'LONG',    cost: 35,  name: 'Longer table',  does: 'The horde starts further away.' },
     { id: 'AID',     cost: 60,  name: 'First aid',     does: 'Clearing every fifth wave gives you a heart.' },
     { id: 'WIND',    cost: 100, name: 'Second wind',   does: 'Once a run, losing your last heart blows the horde away and leaves you with one.' }
@@ -135,19 +141,23 @@ const HouseEdge = (() => {
       while (left > 0) {            // they come in ragged rows
         const row = Math.min(left, 3 + Math.floor(random() * Math.min(7, 1.5 + g.wave * 0.6)));
         for (let i = 0; i < row; i++) {
-          const r = random(), type = g.wave > 2 && r < 0.05 + g.wave * 0.012 ? 'big' : g.wave > 1 && r < 0.3 ? 'chip' : 'die';
+          const r = random(), type = g.wave > 2 && r < 0.05 + g.wave * 0.012 ? 'big' : g.wave > 1 && r < 0.3 ? 'chip' : g.wave > 3 && r > 0.95 - g.wave * 0.007 ? 'steel' : g.wave > 5 && r > 0.88 - g.wave * 0.013 ? 'split' : 'die';
           g.queue.push({ at: t + random() * 0.7, type, x: -w + (i + 0.2 + random() * 0.6) / row * w * 2 });
         }
         left -= row; t += Math.max(0.9, 3.4 - g.wave * 0.24);
       }
-      if (g.wave % 5 === 0) g.queue.push({ at: 2, type: 'boss', x: 0 });
+      const boss = bossOf(g.wave); if (boss) for (const x of boss[0] === 'twin' ? [-0.45, 0.45] : [0]) g.queue.push({ at: 2, type: boss[0], x: x * g.wide });
+      if (g.wave > 1 && random() < 0.4) g.queue.push({ at: 4 + random() * 8, type: 'gold', x: random() < 0.5 ? -1 : 1 });
       g.queue.sort((a, b) => a.at - b.at); g.next = 0;
       say('wave', { n: g.wave });
     }
     const late = () => Math.max(0, Math.floor((g.wave - 8) * 0.5));      // past wave eight they toughen up for real
     function spawn(type, x, z = Math.max(FAR, -10 - g.wave * 2 - (perk('LONG') ? 3.5 : 0))) {
-      const T = TYPES[type], hp = type === 'boss' ? T.hp + g.wave * 4 : T.hp + (type === 'big' ? Math.floor(g.wave / 3) + late() * 2 : random() < (g.wave - 2) * 0.1 ? Math.ceil(g.wave / 8) + late() : 0);
+      const T = TYPES[type], boss = BOSS.includes(type), hp = boss ? T.hp + g.wave * 4 : type === 'gold' ? T.hp : T.hp + (type === 'big' || type === 'split' ? Math.floor(g.wave / 3) + late() * 2 : random() < (g.wave - 2) * 0.1 ? Math.ceil(g.wave / 8) + late() : 0);
       const e = { id: g.id++, type, h: T.h, mass: T.mass, hp, full: hp, speed: T.speed * (1 + g.wave * 0.06) * (0.9 + random() * 0.2), p: [x, T.h, z], v: [0, 0, 0], q: [0, 0, 0, 1], w: [0, 0, 0], beat: random() * 7, ice: 0, sick: null, loaded: false, flash: 0, dead: false, rest: 0, age: 0, gone: 0, pays: 1, struck: null };
+      if (type === 'steel') e.armour = 2;
+      if (type === 'gold') { e.dir = -Math.sign(x) || 1; e.p = [-e.dir * (g.wide + 0.4), T.h, -5 - random() * 5]; e.speed = T.speed; say('gold', {}); }
+      if (boss) { e.boss = true; e.trick = 4; }
       g.enemies.push(e); return e;
     }
 
@@ -155,12 +165,15 @@ const HouseEdge = (() => {
     function hit(e, damage, push, gold, six) {
       if (e.dead) return;
       const dmg = damage * (e.ice > 0 ? 2 : 1), iced = e.ice > 0;
-      e.hp -= dmg; e.flash = 1;
+      const was = e.hp; e.hp -= dmg; e.flash = 1;
+      if (e.type === 'house') for (const k of [2 / 3, 1 / 3]) if (was > e.full * k && e.hp <= e.full * k && e.hp > 0) e.roll = 0.9;
       if (e.hp > 0) { e.v[0] += push[0] / e.mass * 0.6; e.v[2] += push[2] / e.mass * 0.6; say('hurt', { p: e.p.slice(), size: e.h }); return; }
       e.dead = true; e.sick = null; e.loaded = !!six; e.pays = gold ? 2 : 1; e.age = 0; e.ice = 0; const m = Math.sqrt(e.mass);
       e.v = [push[0] / m, Math.max(2.6, push[1] / m), push[2] / m];
       const l = len(e.v); e.w = [(e.v[2] / e.h) * 0.8 + (random() - 0.5) * 9, (random() - 0.5) * 12, (-e.v[0] / e.h) * 0.8 + (random() - 0.5) * 9].map(n => Math.max(-22, Math.min(22, n)));
       say('kill', { p: e.p.slice(), type: e.type, hard: l });
+      if (e.type === 'split') g.later.push({ at: g.time + 0.05, run: () => { for (const s of [-1, 1]) { const x = spawn('die', e.p[0] + s * 0.4, e.p[2]); x.hp = x.full = 1; x.v[0] = s * 5; x.v[2] = -2; x.flash = 1; } say('split', { p: e.p.slice() }); } });
+      if (e.type === 'twin') for (const x of alive()) if (x.type === 'twin') { x.speed *= 2; x.angry = true; say('rage', { p: x.p.slice() }); }
       g.kills++; g.row = g.time - g.rowAt > 1.1 ? 1 : g.row + 1; g.rowAt = g.time;
       if (own('CAT') && g.kills % 13 === 0) { ring('CAT'); g.later.push({ at: g.time + 0.16, run: () => { burst(e.p, 2.2, 2, 9, gold); say('blast', { p: [e.p[0], 0, e.p[2]], r: 2.2 }); } }); }
       if (own('COLD') && iced) { ring('COLD'); g.later.push({ at: g.time + 0.12, run: () => { burst(e.p, 1.5, 1 + harder(), 6, gold); say('frost', { p: [e.p[0], 0, e.p[2]], r: 1.5 }); } }); }
@@ -215,7 +228,8 @@ const HouseEdge = (() => {
       c.hits.add(e); c.left--;
       const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : 1) + (c.finish === PRISM ? 1 : 0) + harder();
       say('thock', { p: e.p.slice(), finish: c.finish, heavy: c.kind === ANVIL });
-      hit(e, dmg, [c.v[0] / l * f + (random() - 0.5) * 2, c.kind === ANVIL ? 7 : 4.6, c.v[2] / l * f], c.finish === GOLD, c.kind === LOADED);
+      if (e.armour > 0 && c.kind !== ANVIL && c.kind !== FUSE) { e.armour--; e.flash = 0.5; e.v[2] -= 2; say('clink', { p: e.p.slice() }); }
+      else hit(e, dmg, [c.v[0] / l * f + (random() - 0.5) * 2, c.kind === ANVIL ? 7 : 4.6, c.v[2] / l * f], c.finish === GOLD, c.kind === LOADED);
       if (c.kind !== SLICE && c.kind !== ANVIL && c.kind !== RETURN) effect(c, e.p, false, e);
       if (c.kind === RICOCHET && c.left > 0) {       // off in a new direction, mostly sideways
         const a = (random() < 0.5 ? -1 : 1) * (0.7 + random() * 0.7); c.flat = true; c.curve = 0; c.v = [Math.sin(a) * 19, 0, -Math.cos(a) * 19 * (c.p[2] < -13 ? -1 : random() < 0.35 ? -1 : 1)];
@@ -262,8 +276,11 @@ const HouseEdge = (() => {
       e.flash = Math.max(0, e.flash - dt * 5);
       if (e.ice > 0) { e.ice -= dt; e.v[0] *= 0.9; e.v[2] *= 0.9; }
       else { e.beat += dt * e.speed * (e.type === 'chip' ? 3.2 : 5.2); e.p[2] += e.speed * dt * (own('WEIGHT') ? 0.82 : 1); }
+      if (e.type === 'gold' && !(e.ice > 0)) { e.p[2] -= e.speed * dt * (own('WEIGHT') ? 0.82 : 1); e.p[0] += e.dir * e.speed * dt; if (e.p[0] * e.dir > g.wide + 0.5) { e.gone = 1; return; } }
+      if (e.type === 'boss' && !(e.ice > 0) && (e.trick -= dt) <= 0) { e.trick = 5; for (const s of [-1, 1]) spawn('die', Math.max(0.5 - g.wide, Math.min(g.wide - 0.5, e.p[0] + s * 1.9)), e.p[2] + 0.3).flash = 1; say('stomp', { p: e.p.slice() }); }
+      if (e.roll > 0 && (e.roll -= dt) <= 0) { const n = 1 + Math.floor(random() * 6); for (let i = 0; i < n; i++) g.later.push({ at: g.time + i * 0.07, run: () => { if (e.dead) return; const x = spawn('die', (i - (n - 1) / 2) * Math.min(1, g.wide * 1.7 / n), e.p[2] + 1.6); x.v[2] = 6; x.flash = 1; } }); say('rolled', { p: e.p.slice(), n }); }
       const drag = Math.exp(-dt * 5); e.p[0] += e.v[0] * dt; e.p[2] += e.v[2] * dt; e.v[0] *= drag; e.v[2] *= drag;
-      const edge = g.wide - e.h; if (Math.abs(e.p[0]) > edge) e.p[0] += (Math.sign(e.p[0]) * edge - e.p[0]) * Math.min(1, dt * 6);
+      const edge = g.wide - e.h; if (e.type !== 'gold' && Math.abs(e.p[0]) > edge) e.p[0] += (Math.sign(e.p[0]) * edge - e.p[0]) * Math.min(1, dt * 6);
       e.p[2] = Math.max(FAR - 1, e.p[2]);
       for (const w of g.walls) if (Math.abs(e.p[0] - w.p[0]) < w.w + e.h * 0.5 && e.p[2] < w.p[2] + 0.2 && e.p[2] > w.p[2] - e.h - 0.15) { e.p[2] = w.p[2] - e.h - 0.15; e.v[2] = Math.min(0, e.v[2]); w.bump = 1; }
       if (e.sick && (e.sick.t -= dt) <= 0) {
@@ -272,9 +289,9 @@ const HouseEdge = (() => {
         if (e.dead) return;
       }
       if (e.type === 'chip') { const a = e.beat, r = Math.SQRT1_2; e.p[1] = e.h; e.q = mul([Math.sin(a / 2), 0, 0, Math.cos(a / 2)], [0, r, 0, r]); }
-      else { const a = Math.sin(e.beat) * 0.13, hop = e.ice > 0 ? 0 : Math.abs(Math.cos(e.beat)); e.q = [0, 0, Math.sin(a / 2), Math.cos(a / 2)]; e.p[1] = e.h * 1.16 + hop * 0.16; }
+      else { const a = Math.sin(e.beat) * 0.13, hop = e.ice > 0 ? 0 : Math.abs(Math.cos(e.beat)); e.q = e.roll > 0 ? [Math.sin(e.roll * 7), 0, 0, Math.cos(e.roll * 7)] : [0, 0, Math.sin(a / 2), Math.cos(a / 2)]; e.p[1] = e.h * 1.16 + hop * 0.16 + (e.roll > 0 ? Math.sin(e.roll / 0.9 * Math.PI) * 0.7 : 0); }
       if (e.p[2] > NEAR && own('INSURE') && !g.saved) { g.saved = true; ring('INSURE'); hit(e, 999, [0, 9, -16], false); return; }
-      if (e.p[2] > NEAR) { e.gone = 1; g.hearts -= e.type === 'boss' ? 3 : e.type === 'big' ? 2 : 1; say('bite', { p: e.p.slice() }); if (g.hearts <= 0 && perk('WIND') && !g.wind) { g.wind = true; g.hearts = 1; for (const x of alive()) if (x !== e) x.v[2] -= 34 / Math.sqrt(x.mass); say('wind', {}); } if (g.hearts <= 0) { g.hearts = 0; g.over = true; g.fighting = false; say('over', {}); } }
+      if (e.p[2] > NEAR) { e.gone = 1; g.hearts -= e.boss ? 3 : e.type === 'big' ? 2 : 1; say('bite', { p: e.p.slice() }); if (g.hearts <= 0 && perk('WIND') && !g.wind) { g.wind = true; g.hearts = 1; for (const x of alive()) if (x !== e) x.v[2] -= 34 / Math.sqrt(x.mass); say('wind', {}); } if (g.hearts <= 0) { g.hearts = 0; g.over = true; g.fighting = false; say('over', {}); } }
     }
     function mul(a, b) { return [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; }
     // A dead one is a real rigid body. A cube's inertia is the same about every axis, which keeps this short.
@@ -301,8 +318,8 @@ const HouseEdge = (() => {
       e.p[1] += deep * 0.7;
       if (deep) { const k = Math.exp(-dt * 1.6); e.w = e.w.map(n => n * k); e.v[0] *= k; e.v[2] *= k; }
       e.rest = deep && len(e.v) < 0.5 && len(e.w) < 1.1 ? e.rest + dt : 0;
-      if (!e.paid && (e.rest > 0.12 || e.age > 3.5)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (e.type === 'boss' ? 12 : e.type === 'big' ? 3 : 1));
-      if (!e.paid && e.p[1] < -3) pay(e, e.type === 'boss' ? 72 : e.type === 'big' ? 18 : 6, true);
+      if (!e.paid && (e.rest > 0.12 || e.age > 3.5)) pay(e, e.type === 'chip' ? (e.loaded ? 6 : 4) : worth(faceUp(e.q)) * (PAYS[e.type] || 1));
+      if (!e.paid && e.p[1] < -3) pay(e, 6 * (PAYS[e.type] || 1), true);
       if (e.paid) { e.gone += dt * 1.8; if (e.p[1] < -9) e.gone = 1; }
     }
     function worth(n) { if (n === 1 && own('SNAKE')) { ring('SNAKE'); return 10; } if (n === 6 && own('ROLLER')) { ring('ROLLER'); return 12; } return n; }
@@ -321,7 +338,7 @@ const HouseEdge = (() => {
         if (rel <= 0) continue;
         if (a.dead && b.dead) { const k = rel * 1.3; for (const [o, s, m] of [[a, -1, ka], [b, 1, kb]]) { o.v[0] += s * nx * k * m; o.v[1] += s * ny * k * m; o.v[2] += s * nz * k * m; } continue; }
         const live = a.dead ? b : a, body = a.dead ? a : b, s = a.dead ? 1 : -1;
-        if (rel > (own('DOMINO') ? 2.2 : 3.4) && body.struck !== live) { body.struck = live; const v = body.v.slice(); hit(live, (body.type === 'boss' ? 5 : 1) + (own('DOMINO') ? 1 : 0), [v[0] * 0.8 + s * nx * 2, 4.4, v[2] * 0.8 + s * nz * 2].map(n => n * Math.min(2, body.mass)), body.pays > 1, body.loaded); say('knock', { p: live.p.slice() }); }
+        if (rel > (own('DOMINO') ? 2.2 : 3.4) && body.struck !== live) { body.struck = live; const v = body.v.slice(); hit(live, (body.boss ? 5 : 1) + (own('DOMINO') ? 1 : 0), [v[0] * 0.8 + s * nx * 2, 4.4, v[2] * 0.8 + s * nz * 2].map(n => n * Math.min(2, body.mass)), body.pays > 1, body.loaded); say('knock', { p: live.p.slice() }); }
         const k = rel * 1.25; body.v[0] -= s * nx * k * 0.7; body.v[2] -= s * nz * k * 0.7;
       }
     }
@@ -388,7 +405,8 @@ const HouseEdge = (() => {
     if (perk('GIFT')) { stock(); g.gift = g.shelf.slice(0, 3).map(s => s.id); g.shelf = []; }
     const choose = id => { if (!g.gift || !g.gift.includes(id)) return false; g.gift = null; g.charms.push(id); return true; };
     // What a run is worth when it ends: more for each wave, and a good deal more for winning.
-    const tickets = () => { const n = g.wave - (g.over ? 1 : 0); return Math.max(1, n + Math.floor(n / 5) * 3 + (n >= WIN ? 10 : 0)); };
+    const change = () => Math.min(10, Math.floor(g.chips / 100));      // chips left over are worth a little too
+    const tickets = () => { const n = g.wave - (g.over ? 1 : 0); return Math.max(1, n + Math.floor(n / 5) * 3 + (n >= WIN ? 10 : 0)) + change(); };
 
     // ---------- keeping a run. It is only ever saved in the store, so there is no fight to put back.
     const KEEP = ['wave', 'hearts', 'chips', 'cuts', 'rolls', 'kills', 'packed', 'wind', 'charms'];
@@ -406,7 +424,7 @@ const HouseEdge = (() => {
       g.shelf = d.shelf.map(s => ({ what: s.what, sold: !!s.sold, ...(s.what === 'charm' ? { id: s.id } : s.what === 'card' ? { card: make(s.card[0], s.card[1]) } : {}) }));
       return true;
     }
-    return Object.assign(g, { save, load, choose, tickets, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
+    return Object.assign(g, { save, load, choose, tickets, change, perk, sell, worthOf, cut, polish, cutCost, polishCost, canCut, canPolish, own, stock, cost, canBuy, take, reroll, rerollCost, openPack, startWave, throwCard, step, price, buy, spawn, make, deal, near, launch });
   }
   // ---------- the binder: how many of each card you have ever found. It comes out of storage, so nothing in it is trusted.
   const KEY = (kind, finish) => kind * FINISHES.length + finish, POCKETS = () => KINDS.length * FINISHES.length;
@@ -426,5 +444,5 @@ const HouseEdge = (() => {
   // Puts cards in, and says which ones were new.
   function collect(b, cards) { return cards.filter(c => b.got[KEY(c.kind, c.finish)]++ === 0); }
   const found = b => b.got.filter(Boolean).length;
-  return { PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
+  return { NEWS, bossOf, PERKS, BRANCHES, SPARE, upgrade, nextIn, spares, trade, book, collect, found, KEY, POCKETS, KINDS, FINISHES, CHARMS, MIN_DECK, WIN, HAND, HEARTS, PACK, NEAR, FAR, ODDS, TYPES, FACES, faceUp, turn, create };
 })();

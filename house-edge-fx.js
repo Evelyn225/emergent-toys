@@ -20,7 +20,7 @@ function happen(e) {
     const w = e.what;
     if (w === 'throw') { hiss(700, 3200, 0.16, 0.5, 1.2); if (e.finish) tone(1400, 2600, 0.18, 0.05, 'triangle'); buzz(8); }
     if (w === 'thock') { if (often('thock', 0.02)) { hiss(e.heavy ? 500 : 2100, 260, 0.07, 0.9, 0.8); tone(e.heavy ? 130 : 260, 60, 0.12, 0.6); } puff(e.p, 5, '#fff3d6', 4, 4); slow = Math.max(slow, e.heavy ? 0.09 : 0.045); shake = Math.max(shake, e.heavy ? 0.9 : 0.35); buzz(e.heavy ? 30 : 14); }
-    if (w === 'kill') { if (now - comboAt > 1.1) combo = 0; combo++; comboAt = now; puff(e.p, 7, '#fff', 5, 5); if (often('kill', 0.03)) tone(330 * 2 ** (Math.min(combo, 16) * 2 / 12), 340 * 2 ** (Math.min(combo, 16) * 2 / 12), 0.12, 0.1, 'triangle'); if (e.type === 'boss' || e.type === 'big') { slow = 0.16; shake = 1.4; } }
+    if (w === 'kill') { if (now - comboAt > 1.1) combo = 0; combo++; comboAt = now; puff(e.p, 7, '#fff', 5, 5); if (often('kill', 0.03)) tone(330 * 2 ** (Math.min(combo, 16) * 2 / 12), 340 * 2 ** (Math.min(combo, 16) * 2 / 12), 0.12, 0.1, 'triangle'); if (e.type === 'big') { slow = 0.16; shake = 1.4; } if (e.type === 'boss' || e.type === 'twin' || e.type === 'house') { slow = 0.55; shake = 2.4; puff(e.p, 60, '#ffce54', 9, 12); puff(e.p, 40, '#fff', 7, 10); hiss(700, 40, 1.1, 1.2, 0.5, 'lowpass'); tone(98, 26, 1.2, 1); buzz([60, 40, 120]); } if (e.type === 'steel') hiss(4200, 2600, 0.12, 0.4, 6); }
     if (w === 'knock' && often('knock', 0.04)) tone(420, 180, 0.06, 0.25, 'square');
     if (w === 'clack' && often('clack', 0.025)) { hiss(rand(2400, 3800), 1500, 0.035, clamp(e.hard / 12, 0.1, 0.6), 5); }
     if (w === 'pay') { nums.push({ p: e.p, n: '+' + e.n, t: 0, gold: e.gold, big: e.n >= 6 }); if (often('pay', 0.03)) { tone(900 + e.n * 60, 900 + e.n * 60, 0.07, 0.1, 'square'); tone(1350 + e.n * 90, 1350 + e.n * 90, 0.12, 0.07, 'square', 0.05); } }
@@ -31,6 +31,11 @@ function happen(e) {
     if (w === 'well') { rings.push({ p: e.p, r: e.r, t: 0, life: 1.5, color: '#9a6bff', pull: true }); tone(60, 240, 1.4, 0.4); }
     if (w === 'charm') { charmGlow[e.id] = 1; if (often('charm' + e.id, 0.12)) tone(1050, 1580, 0.12, 0.09, 'triangle'); }
     if (w === 'wind') { gusts = 1.4; hiss(300, 2200, 0.9, 1.1, 0.8); tone(90, 360, 0.8, 0.5); shake = 2; slow = 0.2; screenBurst(W / 2, HH * 0.8, 60, '#e9fbff', 700); say('Second wind', 'One heart left.'); setTimeout(() => { if (mode === 'fight') say(''); }, 1600); }
+    if (w === 'clink') { tone(2300, 2250, 0.16, 0.16, 'triangle'); tone(3470, 3400, 0.12, 0.09, 'triangle'); puff(e.p, 9, '#dfe9f5', 6, 5); }
+    if (w === 'gold') { [0, 4, 7, 12, 16].forEach((n, i) => tone(1320 * 2 ** (n / 12), 1320 * 2 ** (n / 12), 0.14, 0.09, 'triangle', i * 0.06)); }
+    if (w === 'stomp') { tone(75, 30, 0.35, 0.9); hiss(300, 80, 0.25, 0.7, 0.5, 'lowpass'); shake = Math.max(shake, 1.1); rings.push({ p: [e.p[0], 0, e.p[2]], r: 2.4, t: 0, life: 0.45, color: '#ffce54' }); }
+    if (w === 'rage') { tone(180, 420, 0.5, 0.5, 'sawtooth'); rings.push({ p: [e.p[0], 0, e.p[2]], r: 2.6, t: 0, life: 0.6, color: '#ff5d5d', fill: true }); shake = Math.max(shake, 1.2); nums.push({ p: e.p, n: 'Angry!', t: -0.6, big: true }); }
+    if (w === 'rolled') { tone(110, 40, 0.4, 0.9); shake = 1.8; rings.push({ p: [e.p[0], 0, e.p[2]], r: 3.2, t: 0, life: 0.5, color: '#ffce54', fill: true }); nums.push({ p: e.p, n: 'Rolled ' + e.n, t: -0.8, gold: true, big: true }); }
     if (w === 'heal') { tone(520, 1040, 0.3, 0.2, 'triangle'); screenBurst(70, 40, 16, '#ff5d5d', 200); }
     if (w === 'fuse') { hiss(3800, 5200, 0.95, 0.22, 3); }
     if (w === 'wall') { hiss(700, 300, 0.12, 0.8); tone(110, 70, 0.2, 0.7); puff(e.p, 10, '#c4704f', 5, 3); shake = Math.max(shake, 0.6); buzz(25); }
@@ -46,6 +51,14 @@ function happen(e) {
     if (w === 'over') { tone(220, 40, 1.4, 0.6, 'sawtooth'); lost(); }
     if (w === 'deal') { hiss(2600, 1500, 0.05, 0.25); }
 }
+// The boss's name and how much of it is left. Two of them share the bar.
+let barAt = 1;
+function bossBar() {
+    const all = g.enemies.filter(e => e.boss), who = H.bossOf(g.wave); if (mode !== 'fight' || !who || !all.length) { barAt = 1; return false; }
+    const pair = who[0] === 'twin' ? 2 : 1, left = clamp(all.reduce((n, e) => n + (e.dead ? 0 : e.hp / e.full), 0) / pair, 0, 1); barAt += (left - barAt) * 0.12;
+    const low = HH < 480, w = Math.min(W * (low ? 0.36 : 0.72), 460), x = W / 2 - w / 2, y = low ? 40 : W > 760 ? 34 : 128; o2.globalAlpha = 1; o2.textAlign = 'center'; o2.font = (low ? 19 : 25) + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#06120e'; o2.strokeText(who[1], W / 2, y - 8); o2.fillStyle = '#ffce54'; o2.fillText(who[1], W / 2, y - 8);
+    o2.fillStyle = '#0009'; o2.beginPath(); o2.roundRect(x - 2, y - 2, w + 4, 12, 6); o2.fill(); o2.fillStyle = '#ffffff90'; o2.beginPath(); o2.roundRect(x, y, w * Math.max(0.02, barAt), 8, 4); o2.fill(); o2.fillStyle = '#e8364a'; o2.beginPath(); o2.roundRect(x, y, w * Math.max(0.005, left), 8, 4); o2.fill(); return true;
+}
 let hurt = 0, gusts = 0;
 function drawOver(dt, real) {
     const k = over.width / W; o2.setTransform(k, 0, 0, k, 0, 0); o2.clearRect(0, 0, W, HH);
@@ -54,9 +67,11 @@ function drawOver(dt, real) {
     for (const r of rings) { r.t += dt; const a = r.t / r.life, s = toScreen(r.p), rr = r.r * s[2] * (r.pull ? 1 - (a * 3 % 1) : 1 - (1 - a) ** 3); o2.globalAlpha = r.pull ? 0.7 * (a * 3 % 1) : 1 - a; o2.strokeStyle = o2.fillStyle = r.color; o2.lineWidth = r.pull ? 4 : 9 * (1 - a) + 1; o2.beginPath(); o2.ellipse(s[0], s[1], Math.max(0, rr), Math.max(0, rr * 0.5), 0, 0, 7); o2.stroke(); if (r.fill) { o2.globalAlpha *= 0.35; o2.fill(); } }
     for (const b of bolts) { b.t += dt; o2.globalAlpha = 1 - b.t / 0.26; for (const [w, c] of [[9, '#fff27a88'], [3, '#fff']]) { o2.strokeStyle = c; o2.lineWidth = w; o2.beginPath(); b.path.forEach((p, i) => { const s = toScreen([p[0], p[1] + 0.2, p[2]]); if (i) { const q = toScreen([b.path[i - 1][0], b.path[i - 1][1] + 0.2, b.path[i - 1][2]]); for (const j of [0.25, 0.5, 0.75]) o2.lineTo(mix(q[0], s[0], j) + rand(-11, 11), mix(q[1], s[1], j) + rand(-11, 11)); } o2.lineTo(s[0], s[1]); }); o2.stroke(); } }
     for (const b of bits) { const d = b.flat ? real : dt; b.t += d; o2.fillStyle = b.color; o2.globalAlpha = clamp((1 - b.t / b.life) * 1.6, 0, 1); if (b.flat) { b.p[0] += b.v[0] * d; b.p[1] += b.v[1] * d; b.v[1] += 700 * d; o2.fillRect(b.p[0], b.p[1], b.s, b.s); } else { b.v[1] -= 16 * d; for (let i = 0; i < 3; i++) b.p[i] += b.v[i] * d; if (b.p[1] < 0.03) { b.p[1] = 0.03; b.v[1] *= -0.4; } const s = toScreen(b.p), z = b.s * s[2]; o2.fillRect(s[0] - z / 2, s[1] - z / 2, z, z); } }
-    o2.textAlign = 'center'; for (const n of nums) { n.t += dt; const s = toScreen([n.p[0], n.p[1] + 0.8 + n.t * 1.3, n.p[2]]), z = (n.big ? 34 : 24) * (n.t < 0.12 ? 0.6 + n.t * 5 : 1.1); o2.globalAlpha = clamp(3 - n.t * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#1d1220'; o2.strokeText(n.n, s[0], clamp(s[1], 70, HH - 20)); o2.fillStyle = n.gold ? '#ffce54' : n.big ? '#8dffb0' : '#fff3d6'; o2.fillText(n.n, s[0], clamp(s[1], 70, HH - 20)); }
+    o2.textAlign = 'center'; for (const n of nums) { n.t += dt; const s = toScreen([n.p[0], n.p[1] + 0.8 + Math.max(0, n.t) * 1.3, n.p[2]]), z = (n.big ? 34 : 24) * (n.t < 0.12 ? 0.6 + n.t * 5 : 1.1); o2.globalAlpha = clamp(3 - n.t * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 5; o2.strokeStyle = '#1d1220'; o2.strokeText(n.n, s[0], clamp(s[1], 70, HH - 20)); o2.fillStyle = n.gold ? '#ffce54' : n.big ? '#8dffb0' : '#fff3d6'; o2.fillText(n.n, s[0], clamp(s[1], 70, HH - 20)); }
     charmRow(real);
-    if (combo > 2 && now - comboAt < 1.1) { const a = now - comboAt, z = Math.min(76, 34 + combo * 3) * (1 + Math.max(0, 0.12 - a) * 3); o2.globalAlpha = clamp((1.1 - a) * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 8; o2.strokeStyle = '#1d1220'; const y = HH < 480 ? 60 : 118; o2.strokeText(combo + ' hits', W / 2, y); o2.fillStyle = combo > 9 ? '#ffce54' : '#fff3d6'; o2.fillText(combo + ' hits', W / 2, y); }
+    const bosses = bossBar();
+    for (const e of g.enemies) if (e.type === 'gold' && !e.dead && Math.random() < 0.4) puff(e.p, 1, '#ffe08a', 1, 3);
+    if (combo > 2 && now - comboAt < 1.1) { const a = now - comboAt, z = Math.min(76, 34 + combo * 3) * (1 + Math.max(0, 0.12 - a) * 3); o2.globalAlpha = clamp((1.1 - a) * 3, 0, 1); o2.font = z + 'px House, Georgia'; o2.lineWidth = 8; o2.strokeStyle = '#1d1220'; const y = HH < 480 ? 60 : bosses ? 168 : 118; o2.strokeText(combo + ' hits', W / 2, y); o2.fillStyle = combo > 9 ? '#ffce54' : '#fff3d6'; o2.fillText(combo + ' hits', W / 2, y); }
     if (gusts > 0) { gusts -= real * 2.2; o2.strokeStyle = '#e9fbff'; o2.lineWidth = 3; for (let i = 0; i < 9; i++) { const x = W * (0.12 + 0.76 * ((i * 0.37) % 1)), y = HH * (0.25 + gusts * 0.6 + (i * 0.61 % 1) * 0.2); o2.globalAlpha = clamp(gusts, 0, 1) * 0.6; o2.beginPath(); o2.moveTo(x, y); o2.lineTo(mix(x, W / 2, 0.12), y - 70); o2.stroke(); } }
     if (mode === 'reveal') for (const s of shown) if (s.isNew && s.up && s.face > 0.6) tag('New', s.x + s.h * 0.27, s.y - s.h * 0.5, 22);
     if (mode === 'binder') binderOver();

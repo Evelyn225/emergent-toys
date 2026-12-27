@@ -196,7 +196,7 @@ test('upgrades change how a run starts, and need the one before them', () => {
 });
 
 test('tickets: more for lasting longer, and spares are traded without losing the last one', () => {
-  const worth = (wave, over) => { const g = H.create({ random: rng(1) }); g.wave = wave; g.over = over; return g.tickets(); };
+  const worth = (wave, over) => { const g = H.create({ random: rng(1) }); g.wave = wave; g.over = over; return g.tickets(); }, rich = H.create({ random: rng(1) }); rich.wave = 3; const n = rich.tickets(); rich.chips = 350; assert.strictEqual(rich.tickets(), n + 3); rich.chips = 1e5; assert.strictEqual(rich.tickets(), n + 10);
   assert.ok(worth(1, true) >= 1 && worth(9, true) > worth(5, true) && worth(15, false) > worth(15, true) + 9);
   const b = H.book(null); b.got[0] = 4; b.got[4] = 2; b.got[7] = 1; assert.strictEqual(H.spares(b), 3 + H.SPARE[4]); assert.strictEqual(H.trade(b), 3 + H.SPARE[4]);
   assert.deepStrictEqual([b.got[0], b.got[4], b.got[7], b.tickets, H.spares(b)], [1, 1, 1, 3 + H.SPARE[4], 0]);
@@ -207,4 +207,20 @@ test('a run comes back as it was, and a broken save is no run at all', () => {
   assert.ok(h.load(text)); assert.strictEqual(h.save(), text); assert.strictEqual(h.deck.length, 8); h.startWave(); assert.strictEqual(h.wave, 2); assert.ok(h.hand.every(Boolean));
   const d = JSON.parse(text);
   for (const bad of ['', 'null', '[]', '{}', ...[{ wave: 0 }, { wave: 1.5 }, { hearts: 99 }, { chips: -1 }, { chips: '9' }, { deck: [] }, { deck: [[99, 0]] }, { deck: [[0, 9]] }, { deck: 'x' }, { charms: ['<img>'] }, { charms: ['CAT', 'CAT'] }, { shelf: [{ what: 'x' }] }, { shelf: [null] }, { shelf: [{ what: 'card' }] }].map(x => JSON.stringify({ ...d, ...x }))]) assert.ok(!H.create({ random: rng(1) }).load(bad), bad.slice(0, 60));
+});
+
+// ---------- the newer enemies
+test('each new enemy asks for something different', () => {
+  let [g, [steel]] = table([[0, -5, 'steel']]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(!steel.dead); steel.p[0] = 0; toss(g, 'SLICE', 0, [0, 0, -5]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(steel.dead, 'two hits of armour, then it goes');
+  for (const kind of ['BLAST', 'ANVIL', 'FUSE']) { [g, [steel]] = table([[0, -5, 'steel']]); toss(g, kind, 0, [0, 0, -5]); run(g, 1.5); assert.ok(steel.dead, kind + ' goes through steel'); }
+  let split; [g, [split]] = table([[0, -5, 'split']]); split.hp = 1; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 1); assert.ok(split.dead); assert.strictEqual(g.enemies.filter(e => e.type === 'die').length, 2);
+  g = H.create({ random: rng(3) }); g.startWave(); g.queue = []; g.spawn('gold', 1, 0); run(g, 6); assert.ok(!g.fighting && g.hearts === H.HEARTS, 'a gold one that gets away costs nothing and does not hold up the wave');
+});
+
+test('bosses take turns, and each has its trick', () => {
+  assert.deepStrictEqual(plain([5, 10, 15, 20, 7].map(w => (H.bossOf(w) || [null])[0])), ['boss', 'twin', 'house', 'boss', null]);
+  const at = wave => { const g = H.create({ random: rng(5) }); g.wave = wave - 1; g.startWave(); g.queue = g.queue.filter(q => ['boss', 'twin', 'house'].includes(q.type)); run(g, 2.2); return [g, g.enemies.filter(e => e.boss)]; };
+  let [g, all] = at(5); assert.strictEqual(all.length, 1); run(g, 5); assert.ok(g.enemies.length >= 3, 'brings friends');
+  [g, all] = at(10); assert.strictEqual(all.length, 2); const speed = all[1].speed; all[0].hp = 1; all[0].p = [0, 1.1, -5]; all[1].p[0] = 3; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 1); assert.ok(all[0].dead && all[1].speed === speed * 2, 'gets angry');
+  [g, all] = at(15); all[0].hp = Math.ceil(all[0].full * 2 / 3) + 0.5; all[0].p[2] = -6; g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 2.5); const n = g.enemies.length - 1; assert.ok(n >= 1 && n <= 6, 'rolls ' + n);
 });

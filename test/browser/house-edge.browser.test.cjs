@@ -78,7 +78,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.evaluate(() => { keep(b => { b.tickets = 20; }); });
       await page.click('#do button:has-text("Upgrades")');
       for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height <= d.y + 8, 'the tree fits'); }
-      await page.click('#pockets button[aria-label^="Sixth heart"]'); await page.click('#do button:has-text("Get it, 15")');
+      await page.click('#pockets button[aria-label^="Sixth heart"]'); await page.click('#do button:has-text("Get it, 8")');
       await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("Play again")');
       assert.strictEqual(await page.evaluate(() => g.hearts), 6);
       // A run left in the store is still there after a reload.

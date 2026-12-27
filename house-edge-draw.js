@@ -41,7 +41,7 @@ const SRC = {
                     if (n > 5.0) k = max(k, max(dot2(p, vec2(-0.5, 0.0), 0.17), dot2(p, vec2(0.5, 0.0), 0.17)));
                 }
             } else { float t = atan(L.y, L.x) / 6.2832 * 8.0, r = length(L.xy); float edge = step(0.72, r) * step(fract(t), 0.42); c = mix(c, vec3(1.0, 0.96, 0.86), edge); c = mix(c, vec3(1.0, 0.96, 0.86), step(abs(r - 0.6), 0.03)); }
-            c = mix(c, ink, clamp(k, 0.0, 1.0)); vec3 v = normalize(eye - P), n = normalize(N); vec3 r = lit(c, n, v, 0.55);
+            c = mix(c, ink, clamp(k, 0.0, 1.0)); vec3 v = normalize(eye - P), n = normalize(N); if (C.a > 0.1 && C.a < 0.5) c *= 0.72 + 0.55 * pow(0.5 + 0.5 * sin(n.y * 5.0 + n.x * 4.0 + P.x * 1.5 + P.z), 2.0); vec3 r = lit(c, n, v, C.a > 0.1 && C.a < 0.5 ? 1.0 : 0.55);
             float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);
             r = mix(r, vec3(0.45, 0.85, 1.0) * (0.55 + 0.5 * rim) + r * 0.35 + rim * 0.5, max(X.y, 0.0) * 0.8); r = mix(r, r * vec3(0.55, 0.95, 0.25) + vec3(0.04, 0.16, 0.0), max(-X.y, 0.0)); r += rim * vec3(0.2, 0.32, 0.3);
             r = mix(r, vec3(1.0), X.x * 0.85); r = mix(vec3(0.02, 0.05, 0.045), r, far(P.z)); o = vec4(r, 1.0); }`],
@@ -163,7 +163,7 @@ function cards(list, ui) {
     const P = prog.card; gl.useProgram(P.p); gl.bindVertexArray(cardVao); gl.bindTexture(gl.TEXTURE_2D, artTex); gl.uniform1f(P.u.time, now); gl.uniform1f(P.u.ui, ui);
     gl.uniformMatrix4fv(P.u.m, false, ui ? [2 * D / W, 0, 0, 0, 0, 2 * D / HH, 0, 0, 0, 0, -1, -1, 0, 0, 0, D] : cam.m); gl.uniform3fv(P.u.eye, ui ? [0, 0, D] : cam.eye); for (const c of list) drawCard(c);
 }
-const TINT = { die: [0.98, 0.94, 0.86], chip: [0.85, 0.16, 0.2], big: [0.93, 0.3, 0.22], boss: [0.1, 0.08, 0.13] }, CHIPS = [[0.85, 0.16, 0.2], [0.15, 0.35, 0.85], [0.16, 0.16, 0.2], [0.55, 0.2, 0.7]];
+const TINT = { die: [0.98, 0.94, 0.86], chip: [0.85, 0.16, 0.2], big: [0.93, 0.3, 0.22], boss: [0.1, 0.08, 0.13], steel: [0.36, 0.43, 0.54], split: [0.98, 0.56, 0.16], gold: [1, 0.76, 0.2], twin: [0.42, 0.06, 0.2], house: [0.09, 0.2, 0.17] }, METAL = { steel: 0.25, gold: 0.25 }, CHIPS = [[0.85, 0.16, 0.2], [0.15, 0.35, 0.85], [0.16, 0.16, 0.2], [0.55, 0.2, 0.7]];
 function draw(ui) {
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.02, 0.05, 0.045, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (mode === 'binder') { gl.clearColor(0.13, 0.055, 0.075, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); cards(ui, 1); return; }
@@ -172,7 +172,7 @@ function draw(ui) {
     for (const c of g.cards) if (Math.abs(c.p[0]) < g.wide && c.p[1] > 0) shade.push(c.p[0], c.p[2], 0.6, 0.6, 0.4 / (1 + c.p[1] * 0.6), 0, 0, 0.014);
     gl.depthMask(false); if (shade.length) flats(shade, 0); gl.depthMask(true);
     const sets = { die: [], chip: [] };
-    for (const e of g.enemies) { const s = e.h * (1 - clamp(e.gone, 0, 1)) * (1 + e.flash * 0.12); sets[e.type === 'chip' ? 'chip' : 'die'].push(...e.p, s, ...e.q, ...(e.type === 'chip' ? CHIPS[e.id % 4] : TINT[e.type]), e.type === 'chip' ? 1 : 0, e.dead ? Math.max(0, 0.6 - e.age * 5) : e.flash, e.ice > 0 ? 1 : e.sick ? -1 : 0, e.dead ? 0 : 1, e.type === 'boss' ? 1 : 0); }
+    for (const e of g.enemies) { const s = e.h * (1 - clamp(e.gone, 0, 1)) * (1 + e.flash * 0.12); sets[e.type === 'chip' ? 'chip' : 'die'].push(...e.p, s, ...e.q, ...(e.type === 'chip' ? CHIPS[e.id % 4] : TINT[e.type]), e.type === 'chip' ? 1 : METAL[e.type] || 0, e.dead ? Math.max(0, 0.6 - e.age * 5) : e.flash, e.ice > 0 ? 1 : e.sick ? -1 : 0, e.dead ? 0 : 1, e.boss ? 1 : 0); }
     const P = prog.solid; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.m, false, cam.m); gl.uniform3fv(P.u.eye, cam.eye);
     for (const k in sets) if (sets[k].length) { gl.bindVertexArray(solids[k].vao); gl.bindBuffer(gl.ARRAY_BUFFER, solids[k].inst); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sets[k]), gl.DYNAMIC_DRAW); gl.drawElementsInstanced(gl.TRIANGLES, solids[k].n, gl.UNSIGNED_SHORT, 0, sets[k].length / 16); }
     const props = [];           // walls of three big cards, and the one coming down from the ceiling
