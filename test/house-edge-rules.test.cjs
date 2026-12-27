@@ -288,6 +288,7 @@ test('bosses take turns, and each has its trick', () => {
 test('every upgrade does something, and says what it brings and what it takes away', () => {
   const harm = (kind, finish) => { const g = shopping(); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; const all = Array.from({ length: 15 }, (_, i) => { const e = g.spawn('die', (i % 5 - 2) * 1.2, -6 - Math.floor(i / 5) * 1.3); e.hp = e.full = 50; e.speed = 0; return e; }); g.hand[0] = g.make(kind, finish); g.throwCard(0, [0, 4, 7], [0, 0, -6], 22); run(g, 4); return all.reduce((n, e) => n + 50 - e.hp, 0); };
   for (const k of ['RETURN', 'ANVIL', 'GHOST', 'ACE']) assert.ok(harm(KIND[k], 1) > harm(KIND[k], 0), 'foil ' + k);
+  for (const k of ['RETURN', 'ANVIL', 'GHOST', 'ACE']) assert.ok(harm(KIND[k], 4) > harm(KIND[k], 2), 'prism ' + k + ' beats holo');
   H.KINDS.forEach((_, kind) => { for (let f = 0; f < 4; f++) { const text = H.upgradeDoes({ kind, finish: f }); assert.ok(text.startsWith(H.FINISHES[f + 1].name + ': ') && text.startsWith(H.finishDoes(kind, f + 1))); assert.strictEqual(/No longer/.test(text), f > 0); } assert.strictEqual(H.upgradeDoes({ kind, finish: 4 }), ''); });
 });
 

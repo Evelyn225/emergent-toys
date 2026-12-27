@@ -39,7 +39,7 @@ const HouseEdge = (() => {
   const FOIL = 1, HOLO = 2, GOLD = 3, PRISM = 4;
   // What a finish does on one card. Most are the same on every card, but some cards never stop to bounce, or have nothing to go off.
   const KEEN = [ANVIL, RETURN, GHOST], BIGGER = {
-    [SLICE]: 'goes through everyone, and hits harder.', [ANVIL]: 'wider, and hits harder.', [RETURN]: 'wider, and hits harder.', [GHOST]: 'wider, and hits harder.', [LOADED]: 'wider, and hits harder.', [ACE]: 'wider, and hits even harder.',
+    [SLICE]: 'goes through everyone, and hits harder.', [ANVIL]: 'goes twice, and hits much harder.', [RETURN]: 'goes twice, and hits much harder.', [GHOST]: 'goes twice, and hits much harder.', [LOADED]: 'wider, and hits harder.', [ACE]: 'goes twice, and hits much harder.',
     [SPLIT]: 'turns into five, and hits harder.', [RICOCHET]: 'rattles off twice as many, and hits harder.', [WALL]: 'a much bigger wall.', [TRAP]: 'much bigger, and snaps at eight.', [OIL]: 'a much bigger slick.', [SAW]: 'much bigger, and cuts deeper.', [ECHO]: 'the next card goes three times.'
   };
   const finishDoes = (kind, f) => f === FOIL && KEEN.includes(kind) ? 'Foil: hits harder.' : f === PRISM && BIGGER[kind] ? 'Prism: ' + BIGGER[kind] : FINISHES[f].does;
@@ -375,6 +375,7 @@ const HouseEdge = (() => {
       who = { n: 0, kind, finish }; const c = launch(card, from, to, speed, curve, { kind, finish });
       if (own('HOARD') && g.deck.length >= 20 && random() < 1 / 3) { ring('HOARD'); launch(card, from, [to[0] + (random() < 0.5 ? -1 : 1) * 0.9, 0, to[2]], speed * 0.9, curve, { kind, finish, ghost: true }); }
       if (finish === HOLO) for (const s of [-1, 1]) launch(card, from, [to[0] + s * 1.5, 0, to[2]], speed * 0.96, curve, { kind, finish, ghost: true });
+      if (finish === PRISM && (kind === ACE || KEEN.includes(kind))) g.later.push({ who, at: g.time + 0.16, run: () => { if (g.fighting) { launch(card, from, to, speed, curve, { kind, finish, ghost: true }); say('throw', { finish, kind, speed }); } } });      // nothing to go off twice, so it is thrown twice
       if (kind === ECHO) { g.echo = finish === PRISM ? 2 : 1; say('echo', {}); }
       else if (g.echo) { for (let i = 1; i <= g.echo; i++) g.later.push({ who, at: g.time + i * 0.14, run: () => { if (g.fighting) { launch(card, from, to, speed, curve, { kind, finish, ghost: true }); say('throw', { finish, kind, speed }); } } }); g.echo = 0; }
       say('throw', { finish, kind, speed });
@@ -384,7 +385,7 @@ const HouseEdge = (() => {
       const iced = e.ice > 0, clean = iced && c.kind === SLICE; if (clean) paired('SKATE', e.p); c.hits.add(e); if (!clean) c.left--;
       if (c.left > 0 || c.kind === SLICE) { if (e.sick && [SLICE, RETURN, RICOCHET, GHOST].includes(c.kind)) c.sick = { ...e.sick, left: 3 }; else if (c.sick && !e.sick) { paired('CARRY', e.p); catches(e, { ...c.sick, who }); } }
       if (c.kind === ANVIL) { if (iced) shatter(e, 3 + harder(), c.finish === GOLD); topple(e.p, 0.6, 3 + harder(), c.finish === GOLD); }
-      const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : c.kind === ACE ? 6 : 1) + (c.finish === PRISM || c.finish === FOIL && KEEN.includes(c.kind) ? 1 : 0) + harder();
+      const l = len(c.v) || 1, f = c.kind === ANVIL ? 15 : 7, dmg = c.kind === FUSE ? 0 : (c.kind === ANVIL ? 3 : c.kind === ACE ? 6 : 1) + (c.finish === PRISM ? c.kind === ANVIL ? 5 : c.kind === ACE ? 4 : KEEN.includes(c.kind) ? 2 : 1 : c.finish === FOIL && KEEN.includes(c.kind) ? 1 : 0) + harder();
       say('thock', { p: e.p.slice(), finish: c.finish, heavy: c.kind === ANVIL || c.kind === ACE }); if (c.kind === SLICE) say('pierce', { p: e.p.slice(), v: c.v.slice(), n: c.hits.size, more: c.left > 0 });
       if (e.armour > 0 && c.kind !== ANVIL && c.kind !== FUSE && c.kind !== ACE) { e.armour--; e.flash = 0.5; e.v[2] -= 2; say('clink', { p: e.p.slice() }); }
       else hit(e, dmg, [c.v[0] / l * f + (random() - 0.5) * 2, c.kind === ANVIL ? 7 : 4.6, c.v[2] / l * f], c.finish === GOLD, c.kind === LOADED);
