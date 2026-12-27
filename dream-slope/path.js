@@ -1,7 +1,13 @@
 // The mountain, as plain functions of position, shared by the mesh and the physics. t is metres travelled (world z = -t).
 // The lattice has CELL-sized openings and the run drops a quarter of a cell per cell, so it threads between the beams:
 // it crosses each row of them at .10, .85, .60 and .35 of the way up, and never through one.
-import { clamp, smooth, noise, fbm, hash2 } from './util.js';
+import { clamp, smooth, noise as noise_, fbm as fbm_, hash2 } from './util.js';
+
+// every visit is a different mountain; 0 is the one the tests and pictures use
+export let seed = 0; let sx = 0, sy = 0;
+export function reseed(n) { seed = n | 0; sx = seed * 173 % 9973; sy = seed * 311 % 9967; }
+const noise = (x, y) => noise_(x + sx, y + sy), fbm = (x, y, o) => fbm_(x + sx, y + sy, o);
+export const zoneOf = n => (((n + seed) % 3) + 3) % 3; // which town the nth stretch belongs to
 
 export const CELL = 720, BEAM = 80, SLOPE = .25, ZONE = CELL * 4;
 export const LINE = 180; // how far the run keeps from the line of columns on its left
@@ -11,13 +17,18 @@ export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.si
 export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1); // which way the ridge leans
 export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
 
-// a jump every so often: a smooth ramp with a sharp lip
-export const KICK = 340;
+// every so often there is either a jump, a smooth ramp with a sharp lip, or a rail beside the run. Never a jump that would
+// throw you up into the roofs hanging from a beam.
+export const KICK = 240, RAMP = 20;
+const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = hash2(k + seed * 101, 91), q = c % CELL, low = q > CELL - 170 || q < 40; return { k, c, h, jump: k > 0 && !low && h > .2, rail: k > 0 && (low ? h > .12 : h < .2) }; };
 export function kicker(t) {
-  const k = Math.floor(t / KICK), h = hash2(k, 91); if (k < 1 || h < .3) return 0;
-  const x = t - (k + .5) * KICK, L = 15, H = 1.5 + h * 1.1;
-  return x < 0 && x > -L ? H * Math.pow((x + L) / L, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
+  const { c, h, jump } = slot(t); if (!jump) return 0; const x = t - c, H = 1.9 + h * 1.9;
+  return x < 0 && x > -RAMP ? H * Math.pow((x + RAMP) / RAMP, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
 }
+export function rail(t) { const o = slot(t); return o.rail && Math.abs(t - o.c) < 34 ? { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 } : null; }
+export const railTop = (t, r) => { let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
+// the foot of the cliff on side sg: how far out it stands and how tall it is
+export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
 export function height(x, t) {
   const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
   let y = base(t), e = Math.max(0, a - 3.5);
@@ -34,8 +45,8 @@ export function height(x, t) {
   }
   // the run itself: scooped, with a shoulder of thrown snow
   const hw = halfWidth(t);
-  y += .5 * smooth(hw - 1.6, hw + .5, a) * (1 - smooth(hw + .6, hw + 4, a)) - .15 * (1 - smooth(0, hw, a));
-  if (a < 7) y += kicker(t) * (1 - smooth(3.2, 6, a));
+  y += .30 * smooth(hw - 1.8, hw + .8, a) * (1 - smooth(hw + .8, hw + 6, a)) - .15 * (1 - smooth(0, hw, a));
+  if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a));
   return y;
 }
 export function normal(x, t, e = .5, out = [0, 1, 0]) {

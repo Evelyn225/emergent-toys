@@ -1,16 +1,17 @@
 // Where the beams go. A cubic frame that repeats for ever, with smaller copies of the same thing hung in its openings.
 import * as THREE from './three.module.min.js';
 import { segment, fractalPart, VARIANTS as VAR } from './city.js';
-import { CELL, BEAM, LINE } from './path.js';
+import { grow, piece, KINDS, PIECES } from './fractals.js';
+import { CELL, BEAM, SLOPE, LINE, base, seed, zoneOf } from './path.js';
 import { hash2 } from './util.js';
 
 const N = 8, LODS = 5, MAX = [70, 260, 900, 2000, 6000];
-const h3 = (i, j, k, s) => hash2(i * 31 + k * 57 + s * 7, j * 17 + s * 131 + k);
-export const zoneOfCell = k => ((Math.floor(k / 4) % 3) + 3) % 3;
+const h3 = (i, j, k, s) => hash2(i * 31 + k * 57 + s * 7 + seed * 1009, j * 17 + s * 131 + k);
+export const zoneOfCell = k => zoneOf(Math.floor(k / 4));
 
 export class Lattice {
   constructor(material) { this.mat = material; this.geo = {}; this.scene = this.make(true); this.shadow = this.make(false); this.sphere = new THREE.Sphere(); this.p = new THREE.Vector3(); this.cache = new Map(); }
-  *build() { let i = 0; for (let w = 0; w < 3; w++) { for (const k of ['h', 'v']) for (let v = 0; v < VAR; v++) { for (let l = 0; l < LODS; l++) this.geo[`${w}${k}${v}${l}`] = segment(w, k, v, l); yield ++i / 24; } } for (const w of [1, 2]) for (let l = 0; l < 2; l++) this.geo[`${w}f0${l}`] = fractalPart(w, l); }
+  *build() { let i = 0; for (let w = 0; w < 3; w++) { for (const k of ['h', 'v']) for (let v = 0; v < VAR; v++) { for (let l = 0; l < LODS; l++) this.geo[`${w}${k}${v}${l}`] = segment(w, k, v, l); yield ++i / 24; } } for (let w = 0; w < 3; w++) for (const k of PIECES[w]) for (let l = 0; l < 2; l++) this.geo[`${w}${k}${l}`] = k === 'f0' ? fractalPart(w, l) : piece(w, k, l); }
   make() { return { group: new THREE.Group(), sets: {} }; }
   set(T, key, cap) {
     let s = T.sets[key]; if (!s) { const m = new THREE.InstancedMesh(this.geo[key], this.mat, cap); m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); T.group.add(m); s = T.sets[key] = { m, n: 0, cap }; }
@@ -33,16 +34,12 @@ export class Lattice {
     };
     beam(0, 0, 0, 1, 0, 1, i === 0); beam(0, 0, 0, 1, 1, 2); beam(0, 0, 0, 1, 2, 3);
     const frame = (cx, cy, cz, s, seed) => { const a = 4.5 * BEAM * s; for (let q = 0; q < 4; q++) { const u = q & 1 ? a : -a, v = q & 2 ? a : -a; beam(cx - a, cy + u, cz - v, s, 0, seed + q); beam(cx + u, cy - a, cz - v, s, 1, seed + 4 + q); beam(cx + u, cy + v, cz + a, s, 2, seed + 8 + q); } };
-    if (i !== 0) {
-      const c0 = CELL / 2, r = h3(i, j, k, 77), at = [c0, c0, -c0];
-      const part = (x, y, z, s) => { M.makeScale(s, s, s).setPosition(x, y, z); list.push({ x, y, z, s: s / 60, kind: 'f', v: 0, w, e: M.elements.slice() }); };
-      if (r > .55) { /* mostly open air: the big frame has to read */ } else if (w === 0) { frame(...at, .25, 140); frame(...at, .125, 180); }
-      else if (w === 1) { // a Menger sponge, two levels down
-        const s = 270, u = s / 9; for (let a = 0; a < 9; a++) for (let b = 0; b < 9; b++) for (let d = 0; d < 9; d++) { const hole = (p, q, o) => (p === 1) + (q === 1) + (o === 1) >= 2; if (hole(a % 3, b % 3, d % 3) || hole(a / 3 | 0, b / 3 | 0, d / 3 | 0)) continue; part(c0 + (a - 4) * u, c0 + (b - 4) * u, -c0 + (d - 4) * u, u * .985); }
-      } else { // a cube with half-size cubes on its faces, and so on
-        const go = (x, y, z, s, from, n) => { part(x, y, z, s); if (!n) return; const D = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; for (let q = 0; q < 6; q++) if (q !== from) { const [a, b, d] = D[q]; go(x + a * s * .75, y + b * s * .75, z + d * s * .75, s / 2, q ^ 1, n - 1); } };
-        go(...at, 170 + 40 * r, -1, 3);
-      }
+    const over = j > Math.floor(base(k * CELL) / CELL) && j > 0 - Math.floor(k * SLOPE); // above the run there is room too; below it is mountain
+    const c0 = CELL / 2, r = h3(i, j, k, 77), share = Math.abs(i) === 1 ? .80 : .60;
+    if ((i !== 0 || over) && r < share) {
+      const kind = KINDS[w][Math.floor(h3(i, j, k, 31) * 4) % 4], q = r / share;
+      if (kind === 'frame') { frame(c0, c0, -c0, .25, 140); frame(c0, c0, -c0, .125, 180); }
+      else for (const p of grow(kind, q)) { p.e[12] += c0; p.e[13] += c0; p.e[14] -= c0; list.push({ x: p.e[12], y: p.e[13], z: p.e[14], s: p.size / 60, size: p.size, kind: 'f', piece: p.kind, v: 0, w, e: p.e }); }
     }
     c = { list, used: this.tick }; this.cache.set(id, c); return c;
   }
@@ -58,10 +55,10 @@ export class Lattice {
       const c = this.cell(i, j, k);
       for (const b of c.list) {
         const x = b.x + ox, y = b.y + oy, z = b.z + oz, dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > reach) continue; if (frustum) { this.sphere.center.set(x, y, z); this.sphere.radius = b.kind === 'f' ? b.s * 60 : 95 * b.s; if (!frustum.intersectsSphere(this.sphere)) continue; }
+        if (d > reach) continue; if (frustum) { this.sphere.center.set(x, y, z); this.sphere.radius = b.kind === 'f' ? b.size * 1.1 : 128 * b.s; if (!frustum.intersectsSphere(this.sphere)) continue; }
         const q = d / b.s / scale; if (b.kind !== 'f' && b.s < 1 && q > 11000) continue;
-        const l = b.kind === 'f' ? (d < 420 * scale ? 0 : 1) : q < lods[0] ? 0 : q < lods[1] ? 1 : q < lods[2] ? 2 : q < lods[2] * 2.4 ? 3 : 4;
-        e.set(b.e); e[12] = x; e[13] = y; e[14] = z; this.put(T, b.kind === 'f' ? `${b.w}f0${l}` : `${b.w}${b.kind}${b.v}${l}`, b.kind === 'f' ? 9000 : MAX[l], e);
+        const l = b.kind === 'f' ? (d < b.size * 13 * scale ? 0 : 1) : q < lods[0] ? 0 : q < lods[1] ? 1 : q < lods[2] ? 2 : q < lods[2] * 2.4 ? 3 : 4;
+        e.set(b.e); e[12] = x; e[13] = y; e[14] = z; this.put(T, b.kind === 'f' ? `${b.w}${b.piece}${l}` : `${b.w}${b.kind}${b.v}${l}`, b.kind === 'f' ? 9000 : MAX[l], e);
       }
     }
     for (const k in T.sets) { const s = T.sets[k]; s.m.count = s.n; s.m.visible = s.n > 0; if (s.n) { s.m.instanceMatrix.clearUpdateRanges(); s.m.instanceMatrix.addUpdateRange(0, s.n * 16); s.m.instanceMatrix.needsUpdate = true; } }

@@ -8,18 +8,24 @@ html, body { height: 100%; overflow: hidden; background: #dfe9f3; font: 15px/1.5
 #word.on { opacity: 1; }
 #word b { display: block; font: 400 clamp(34px, 7vmin, 68px)/1.2 DreamSign, sans-serif; }
 #word span { font-size: 18px; }
-#keys { bottom: max(26px, env(safe-area-inset-bottom)); opacity: 0; }
+#keys { padding: 0 16px; line-height: 2; bottom: max(26px, env(safe-area-inset-bottom)); opacity: 0; }
 .ready #keys { opacity: 1; }
 .riding #keys { opacity: 0; transition-delay: 3s; }
 #keys kbd { display: inline-block; font: inherit; border: 1px solid #ffffffb0; border-radius: 3px; padding: 0 7px; margin: 0 3px 0 10px; background: #0b1a3355; }
 #keys kbd + kbd { margin-left: 0; }
 .touch { display: none; }
 @media (hover: none) { .desk { display: none; } .touch { display: block; } }
+#ride { position: fixed; left: max(14px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); width: 132px; opacity: 0; transition: opacity .8s; pointer-events: none; text-shadow: 0 1px 3px #0b1a33cc; }
+.riding #ride { opacity: 1; }
+#score { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+#boost { height: 5px; margin-top: 4px; background: #0b1a3366; }
+#boost-bar { height: 100%; background: #ffd23d; transform-origin: left; }
+#boost-bar.on { background: #ff5a3c; }
 #menu { position: fixed; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; }
 #menu button { font: inherit; font-size: 13px; color: #fff; background: #0b1a3366; border: 1px solid #ffffff55; border-radius: 3px; padding: 5px 10px; min-height: 32px; cursor: pointer; }
 #menu button:hover { background: #0b1a33aa; }
 #menu button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.bare #menu, .bare #keys, .bare #word { display: none; }
+.bare #menu, .bare #ride, .bare #keys, .bare #word { display: none; }
 #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #dfe9f3; color: #35506e; transition: opacity 1.4s; padding: 20px; text-align: center; }
 #load b { font: 400 88px/1 DreamSign, sans-serif; color: #c8372d; }
 #load-track { width: 190px; height: 3px; background: #35506e30; }

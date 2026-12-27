@@ -5,7 +5,7 @@ export const U = { // shared by every material
   uTime: { value: 0 }, uSun: { value: new THREE.Vector3(.64, .60, -.06).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uBounce: { value: new THREE.Color() },
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
-  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
+  uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
 };
 
 export const LIGHT = /* glsl */`
@@ -83,7 +83,7 @@ void main() {
   }
 #endif
   float near = 1. - smoothstep(120., 420., dist / vS); vec4 t = texture(uFacade, vec3(vUv, layer), -.55 * near), rl = texture(uRelief, vec3(vUv, layer));
-  float sign_ = step(12.5, layer) * step(layer, 13.5);
+  float sign_ = step(12.5, layer) * step(layer, 13.5), stain = step(23.5, layer);
   vec3 dx = dFdx(vP), dy = dFdy(vP); vec2 ux = dFdx(vUv), uy = dFdy(vUv); // tangent frame from the screen
   vec3 T = dx * uy.y - dy * ux.y, B = dy * ux.x - dx * uy.x; float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-20));
   vec2 rn = (rl.xy * 2. - 1.) * near * 1.3; float det = sign(ux.x * uy.y - ux.y * uy.x);
@@ -105,15 +105,15 @@ void main() {
   snow = max(snow, smoothstep(.5, .72, G.y * .8 + (n2.g - .5) * .5) * step(set, .001) * .8); snow *= (1. - sign_) * (1. - .62 * tiny);
   alb *= 1. - .5 * smoothstep(.26, .44, cover) * (1. - snow) * step(.01, set); // meltwater, and the shadow under the edge
 #ifdef BAKE
-  { vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y)), on = step(fract(q * 17.3), mix(.12, .62, uNight)) * glass * (1. - snow), em = max(max(on * .75, sign_ * .8), vM.w / 255. * t.a * .7);
-    vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72); vec3 col = mix(mix(alb, vec3(.05, .08, .13), glass), uSnowCol * .92, snow); col = mix(col, sign_ > .5 ? t.rgb : lamp, on > .5 || sign_ > .5 ? 1. : 0.); vec3 n0 = transpose(uFace) * normalize(mix(N, G, snow * .7));
+  { vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y)), on = max(step(fract(q * 17.3), mix(.12, .62, uNight)), stain) * glass * (1. - snow), em = max(max(on * .75, sign_ * .8), vM.w / 255. * t.a * .7);
+    vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72); vec3 col = mix(mix(alb, vec3(.05, .08, .13), glass), uSnowCol * .92, snow); lamp = mix(lamp, t.rgb, stain); em *= 1. - stain * mix(.6, 0., uNight); col = mix(col, sign_ > .5 ? t.rgb : lamp, on > .5 || sign_ > .5 ? 1. : 0.); vec3 n0 = transpose(uFace) * normalize(mix(N, G, snow * .7));
     gl_FragColor = uPass < .5 ? vec4(sqrt(clamp(col, 0., 1.)), em) : vec4(n0.xy * .5 + .5, ao, snow); return; }
 #endif
   if (glass > .02 && snow < .9) {
     vec3 R = reflect(-V, normalize(mix(G, N, .3))); vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y));
     c = mix(lit(alb, N, V, vP, ao, .12, sh), alb * .5 * uSkyCol + skyTex(R) * (.1 + .75 * pow(1. - max(dot(G, V), 0.), 3.)) * ao, glass);
     vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72);
-    float lot = mix(.12, .62, uNight), on = mix(step(fract(q * 17.3), lot), lot * .62, tiny); lamp = mix(lamp, vec3(.98, .74, .52), tiny); vec2 f = fract(vUv * 4.);
+    float lot = mix(.12, .62, uNight), on = mix(step(fract(q * 17.3), lot), lot * .62, tiny); lamp = mix(mix(lamp, vec3(.98, .74, .52), tiny), t.rgb * 1.5, stain); on = mix(on, mix(.55, 1.15, uNight), stain); vec2 f = fract(vUv * 4.);
     c += lamp * on * glass * (.35 + .9 * f.y) * (.55 + .6 * n2.g) * mix(.35, 1.5, uNight) * (t.r + t.g + t.b + .5) * .8;
   } else c = lit(alb, N, V, vP, ao, .1, sh);
   c += t.rgb * vM.w / 255. * mix(.35, 1.7, uNight) * (sign_ * (.8 + .2 * step(.04, fract(sin(floor(uTime * 9.) + vM.y * 3.1) * 91.7))) + (1. - sign_) * t.a);
@@ -172,7 +172,7 @@ void main() {
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uPose: { value: new THREE.Vector4() }, uMap: { value: o.map || null } }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.pose ? { POSE: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}) },
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.pose ? { POSE: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO; uniform float uTime; uniform vec4 uPose; varying vec2 vUv;
 void main() {
@@ -192,16 +192,29 @@ void main() {
 #endif
 }`,
   fragmentShader: /* glsl */`${LIGHT}
-varying vec4 vC; varying vec3 vP, vN, vO; varying vec2 vUv; uniform float uCap; uniform sampler2D uMap;
+varying vec4 vC; varying vec3 vP, vN, vO; varying vec2 vUv; uniform float uCap, uClear; uniform sampler2D uMap;
 void main() {
-  vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; vec3 G = N; vec3 alb = vC.rgb; float gl = clamp(1. - vC.a, 0., 1.), ao = 1.;
+  vec3 V = cameraPosition - vP; float dist = length(V);
+#if !defined(KEEP) && !defined(HANDS)
+  if (dist < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .55, uClear, dist)) discard; // nothing gets between you and the chase view
+#endif
+  V /= dist; vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N; vec3 G = N; vec3 alb = vC.rgb; float gl = clamp(1. - vC.a, 0., 1.), ao = 1.;
 #ifdef MAP
   alb = texture(uMap, vUv).rgb;
 #endif
-#ifdef ROCK
+#ifdef CRAG
+  { // pale limestone: stained down its length, split by thin black joints
+    float ds = 1. - smoothstep(60., 260., dist), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g;
+    vec4 a = texture(uNoise, vec2(u / 5.2, vP.y / 26.)), b = texture(uNoise, vec2(u / 1.5, vP.y / 5.)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.), g = texture(uNoise, vec2(u, vP.y) / 1.1);
+    float joint = smoothstep(.50, .78, a.b) * .75 + smoothstep(.55, .85, b.b) * .45 * ds, hg = a.r * .9 + b.r * .5 + g.g * .16 - joint * .7;
+    alb = mix(vec3(.74, .68, .59), vec3(1.10, 1.03, .90), clamp(a.r * .75 + b.g * .5 - .1, 0., 1.)); alb = mix(alb, vec3(.74, .53, .33), smoothstep(.56, .82, e.r) * .55); alb = mix(alb, vec3(.33, .34, .34), smoothstep(.60, .9, a.g) * .35); alb *= vC.r / max(vC.g, .01) * (1. - .55 * joint) * (.86 + .28 * g.g);
+    vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = normalize(abs(dt) * G - gr * .55 * ds); gl = .04; ao *= 1. - .4 * joint;
+  }
+#elif defined(ROCK)
   vec4 a = texture(uNoise, vec2(vP.x + vP.z * .6, vP.y) / 5.), b = texture(uNoise, vec2(vP.z - vP.x * .5, vP.y) / 1.44); alb = mix(vec3(.36, .33, .31), vec3(.76, .71, .64), a.r * .7 + b.g * .4) * (1. - .6 * smoothstep(.4, .7, a.b)); N = normalize(N + (vec3(a.r, b.r, b.g) - .5) * .9);
 #elif defined(HANDS)
-  vec4 q = texture(uNoise, vO.xy * 9. + vO.z * 7.), w = texture(uNoise, vO.xz * 2.1 + vO.y * 1.7); N = normalize(N + (vec3(q.r, q.g, w.r) - .5) * .28 * step(.45, vC.a)); alb *= .86 + .28 * w.r;
+  vec4 q = texture(uNoise, vO.xz * 7. + vO.y * 5.), w = texture(uNoise, vO.xz * 1.6 + vO.y * 1.3); float cloth = step(.85, vC.a), skin = step(.45, vC.a) * (1. - cloth); // grain in the leather, a weave in the cloth
+  N = normalize(N + (vec3(q.r, q.g, q.b) - .5) * (.20 * skin + .10 * cloth)); alb *= 1. - skin * .30 * smoothstep(.45, .8, q.b) + (w.r - .5) * .16; if (cloth > .5) { vec2 k = sin(vO.xz * 1500.); alb *= .94 + .06 * k.x * k.y; }
 #endif
 #ifdef HANDS
   float sh = tap(uShadow1, (uSM1 * vec4(cameraPosition - uSun * -.8, 1.)).xyz, 1. / 1024.);

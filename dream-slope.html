@@ -30,11 +30,12 @@
     <canvas id="view" aria-label="A snowboarder's view down a mountain ridge that runs through a lattice of towns"></canvas>
     <div id="word" role="status"></div>
     <div id="keys">
-        <p class="desk"><kbd>←</kbd><kbd>→</kbd> carve <kbd>space</kbd> hold, let go to jump <kbd>↓</kbd> brake</p>
-        <p class="touch">drag to carve, flick up to jump</p>
+        <p class="desk"><kbd>←</kbd><kbd>→</kbd> carve, spin <kbd>↑</kbd><kbd>↓</kbd> tuck, brake, flip <kbd>space</kbd> hold and let go to jump, hold in the air to grab <kbd>shift</kbd> boost</p>
+        <p class="touch">drag to carve and spin, flick up to jump, second finger to boost or grab</p>
         <p class="idle">or just watch</p>
     </div>
-    <div id="menu"><button id="sound" aria-pressed="true">sound on</button><button id="detail">detail</button></div>
+    <div id="ride" aria-hidden="true"><span id="score">0</span><div id="boost"><div id="boost-bar"></div></div></div>
+    <div id="menu"><button id="view-mode" aria-label="Change view">your eyes</button><button id="sound" aria-pressed="true">sound on</button><button id="detail">detail</button></div>
     <div id="load"><b>夢</b><div id="load-track"><div id="load-bar"></div></div><span id="load-text">falling asleep</span></div>
     <script type="module" src="dream-slope/main.js"></script>
 </body>

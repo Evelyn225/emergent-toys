@@ -11,11 +11,12 @@ export class Sound {
   }
   mute(m) { this.muted = m; if (this.ac) this.out.gain.setTargetAtTime(m ? 0 : .8, this.ac.currentTime, .1); }
   tick(o) {
-    if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .08), v = Math.min(o.speed / 30, 1.2);
-    set(this.wind.g.gain, .02 + v * v * .16 + (o.air ? .06 : 0)); set(this.wind.k.frequency, 260 + v * 620 + Math.sin(t * .7) * 90); set(this.low.g.gain, .05 + v * .10); set(this.snow.g.gain, o.air ? 0 : v * .05 + Math.abs(o.lean) * v * .05); set(this.carve.g.gain, o.air ? 0 : Math.pow(Math.abs(o.lean), 1.5) * v * .3); set(this.carve.k.frequency, 700 + v * 700);
+    if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime, set = (p, v) => p.setTargetAtTime(v, t, .08), v = Math.min(o.speed / 34, 1.5) + (o.boost || 0) * .25;
+    set(this.wind.g.gain, .02 + v * v * .16 + (o.air ? .06 : 0)); set(this.wind.k.frequency, 260 + v * 620 + Math.sin(t * .7) * 90); set(this.low.g.gain, .05 + v * .10); set(this.snow.g.gain, o.air ? 0 : v * .05 + Math.abs(o.lean) * v * .05); set(this.carve.g.gain, o.grind ? .22 : o.air ? 0 : Math.pow(Math.abs(o.lean), 1.5) * v * .3); set(this.carve.k.frequency, o.grind ? 3100 + v * 500 : 700 + v * 700);
     if (o.zone !== this.zone) { this.zone = o.zone; this.pad.forEach((p, i) => p.o.forEach(q => q.frequency.setTargetAtTime(CHORDS[o.zone][i], t, 2.5))); }
     if (t > this.next) { this.next = t + 1.2 + Math.random() * 4.5; this.bell(BELLS[this.zone][Math.random() * 5 | 0], .05); }
   }
   bell(f, v) { const ac = this.ac; if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), o2 = ac.createOscillator(), g2 = ac.createGain(); o.frequency.value = f; o2.frequency.value = f * 2.76; g2.gain.value = .25; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + 2.6); o.connect(g); o2.connect(g2).connect(g); g.connect(this.rev); o.start(t); o2.start(t); o.stop(t + 2.7); o2.stop(t + 2.7); }
   thump(v) { const ac = this.ac; if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(38, t + .18); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(g).connect(this.out); o.start(t); o.stop(t + .32); }
+  pop(v) { const ac = this.ac; if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(420, t + .12); g.gain.setValueAtTime(.16 * v, t); g.gain.exponentialRampToValueAtTime(.001, t + .16); o.connect(g).connect(this.out); o.start(t); o.stop(t + .18); }
 }

@@ -3,6 +3,7 @@
 import * as THREE from './three.module.min.js';
 import { Builder, rng, clamp } from './util.js';
 import { L } from './textures.js';
+import { cathedral, FOOT } from './gothic.js';
 
 const H = 40; // half a beam
 const hex = s => [parseInt(s.slice(0, 2), 16) / 255, parseInt(s.slice(2, 4), 16) / 255, parseInt(s.slice(4, 6), 16) / 255];
@@ -80,16 +81,18 @@ const PIC = 64; // layers from here up are photographs
 const flat = (b, x0, x1, y0, y1, z, shot, snow = 0) => { b.seed = 0; b.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], PIC + shot, [1, 1, 1], { u0: (x0 + H) / 80, u: (x1 - x0) / 80, v0: (y0 + H) / 80, v: (y1 - y0) / 80, snow }); };
 
 // one 80x80 face with streets and roofs, y up
-function rooftops(b, r, T, w, lod, plain, shot) {
+function rooftops(b, r, T, w, lod, plain, shot, minster) {
   if (lod > 2) { b.push(rot(-Math.PI / 2, 0, 0)); flat(b, -H, H, -H, H, lod > 3 ? 7 : 0, shot); b.pop(); }
   else b.quad([-H, 0, H], [H, 0, H], [H, 0, -H], [-H, 0, -H], T.street, [.75, .74, .74], { snow: .8 });
   b.ao = (x, y) => .34 + .66 * clamp(y / 15);
-  let z = -H + 1.5, row = 0; const spots = [];
+  let z = -H + 1.5, row = 0; const spots = [], [fx, fz] = minster ? (minster & 1 ? FOOT : [FOOT[1], FOOT[0]]) : [0, 0];
+  if (minster) { const ao = b.ao; b.ao = (x, y) => .5 + .5 * clamp(y / 22); b.push(rot(0, minster & 1 ? 0 : Q, 0)); cathedral(b, minster * 7 + w, w, lod); b.pop(); b.ao = ao; }
   while (z < H - 8) {
     const D = Math.min(r.range(9, 13), H - 1 - z); let x = -H + r.range(.4, 2);
     while (x < H - 5) {
       const W = Math.min(r.range(6.5, 14), H - .5 - x), q = r(), seed = r.int(1, 1e9), gap = r() < .25 ? r.range(1.5, 4) : 0, tall = r(); if (W < 5) break;
       const edge = z < -H + 9 || z + D > H - 12 || x < -H + 8 || x + W > H - 9;
+      if (minster && x < fx && x + W > -fx && z < fz && z + D > -fz) { x += W + gap; continue; } // the square around it
       if (!plain && q < .09 && W > 7) spots.push([x + W / 2, z + D / 2, Math.min(W, D) * .62, seed]);
       else if (q < .14) { if (lod < 2) { const k = rng(seed); bush(b, x + 2.5, 0, z + D / 2, k.range(1.8, 3), lod); bush(b, x + 5, 0, z + D / 2 - 2, k.range(1.5, 2.6), lod); } }
       else if (lod < 4 || (edge && q > .55)) house(b, seed, T, w, x, x + W, z, z + D, (w === 1 ? 9 + 20 * tall : 8.5 + 12.5 * tall) * (plain ? .75 : 1), lod);
@@ -138,14 +141,14 @@ export const VARIANTS = 4, shotOf = (w, kind, variant, face) => ((w * 2 + (kind 
 export function segment(w, kind, variant, lod) {
   const b = new Builder(), T = TOWNS[w], on = (m, f) => { b.push(m); f(); b.pop(); }, r = k => rng(w * 1000 + variant * 100 + k + (kind === 'v' ? 50 : 0)), id = f => shotOf(w, kind, variant, f);
   if (kind === 'h') {
-    on(move(0, H, 0), () => rooftops(b, r(1), T, w, lod, variant === 0, id(0)));
-    on(rot(Math.PI, 0, 0).multiply(move(0, H, 0)), () => rooftops(b, r(2), T, w, lod, variant === 0, id(1)));
+    on(move(0, H, 0), () => rooftops(b, r(1), T, w, lod, variant === 0, id(0), variant === 2 ? 1 + w : 0));
+    on(rot(Math.PI, 0, 0).multiply(move(0, H, 0)), () => rooftops(b, r(2), T, w, lod, variant === 0, id(1), variant === 3 ? 2 + w : 0));
     on(move(0, 0, H), () => stacked(b, r(3), T, w, lod, id(2))); on(rot(Math.PI, 0, 0).multiply(move(0, 0, H)), () => stacked(b, r(4), T, w, lod, id(3)));
   } else for (let i = 0; i < 4; i++) on(FACES.v[i].clone().multiply(move(0, 0, H)), () => stacked(b, r(5 + i), T, w, lod, id(i)));
   return b.geometry();
 }
 
-// The big fractals that hang in the openings are made of these, each about 1 unit across.
+// The cubes some of the big fractals are made of, about 1 unit across.
 export function fractalPart(w, lod) {
   const b = new Builder(), T = TOWNS[w];
   if (w === 1) { // a block of flats with a face on every side, for the Menger sponge; 27 m scaled down

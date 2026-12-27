@@ -38,19 +38,31 @@ export function standing(seed) {
   const cup = new THREE.SphereGeometry(.62, 16, 5, 0, 6.2832, 0, 1.05), col = r.pick([[.75, .08, .08], [.9, .9, .86], [.1, .2, .4]]); return merge([g, paint(cup, col, .5, M(.1, 1.66, 0)), paint(new THREE.CylinderGeometry(.008, .008, 1.1, 5), [.1, .1, .1], .4, M(.2, 1.72, .04))]);
 }
 
-function arm(c) { // the sleeve runs back along +z from a fist at the origin
-  const parts = p => {
-    const rad = Math.hypot(p[0], p[1]), w = Math.sin(p[2] * 62 + Math.sin(p[0] * 30) * 1.3 + p[1] * 16) * .0052 + Math.sin(p[2] * 27 + p[1] * 40) * .006;
-    const sleeve = sd.cap(p, [0, 0, .20], [.02, -.05, .78], .069, .115) - w * clamp((p[2] - .12) * 7);
-    const cuff = sd.cap(p, [0, 0, .105], [0, 0, .15], .074, .079) + Math.cos(p[2] * 150) * .0022, strap = 9;
-    let hand = sd.mix(sd.ell(p, [0, .004, -.01], [.052, .037, .066]), sd.cap(p, [0, 0, .03], [0, 0, .13], .042, .052), .03);
-    for (let i = 0; i < 4; i++) { const x = -.036 + i * .024, l = [.93, 1.04, 1, .82][i]; hand = sd.mix(hand, sd.mix(sd.cap(p, [x, .012, -.055], [x * 1.12, .004, -.055 - .050 * l], .0165, .0155), sd.cap(p, [x * 1.12, .004, -.055 - .050 * l], [x * 1.1, -.030, -.06 - .060 * l], .0155, .0135), .006), .008); }
-    hand = sd.mix(hand, sd.mix(sd.cap(p, [.038, -.004, .012], [.066, -.010, -.030], .019, .0175), sd.cap(p, [.066, -.010, -.030], [.058, -.022, -.068], .0175, .0145), .006), .012);
-    const pad = sd.box(p, [0, .036, .012], [.032, .009, .028], .008);
-    return [sleeve, cuff, strap, hand, pad];
+// how closed in a spot is, from the distance field itself
+const shut = (f, p, n) => { let o = 0; for (const [h, w] of [[.004, 1], [.010, .7], [.022, .5]]) o += Math.max(0, h - f([p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h])) / h * w; return clamp(1.04 - o * .62, .18, 1); };
+// fingers half curled, each three lengths of cloth: [root x, root z, how far it splays, length]
+const FINGERS = [[-.0400, -.046, -.13, .90], [-.0135, -.055, -.03, 1.04], [.0135, -.054, .05, 1], [.0385, -.043, .16, .80]].map(([x, z, out, l]) => { const p = [[x, .010, z]]; let a = .16; for (const q of [.043, .031, .025]) { const b = p[p.length - 1], c = Math.cos(a) * q * l; p.push([b[0] + Math.sin(out) * c, b[1] - Math.sin(a) * q * l, b[2] - Math.cos(out) * c]); a += .62; } return p; });
+const THUMB = [[.040, -.006, .022], [.066, -.013, -.008], [.074, -.020, -.037], [.069, -.027, -.060]];
+function chain(p, pts, r0, r1) { let d = 9; for (let i = 0; i < 3; i++) { const a = r0 + (r1 - r0) * i / 3, s = sd.cap(p, pts[i], pts[i + 1], a * 1.03, a * .95); d = i ? sd.mix(d, s, .0025) : s; } for (let i = 1; i < 3; i++) { const q = pts[i], u = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); d += .0008 * Math.exp(-Math.pow((u - r0) / .0035, 2)); } return d; }
+
+function arm(c) { // the sleeve runs back along +z from a hand at the origin
+  const body = p => { let h = sd.mix(sd.ell(p, [0, .002, -.012], [.054, .029, .058]), sd.cap(p, [0, 0, .03], [0, 0, .11], .040, .050), .026); h = sd.mix(h, sd.ell(p, [.030, -.010, .016], [.026, .021, .036]), .012); return h - .0012 * Math.sin(p[2] * 210 + Math.sin(p[0] * 70)) * clamp((p[2] - .035) * 40) * clamp((.07 - p[2]) * 60); };
+  const hand = p => {
+    const palm = body(p), th = chain(p, THUMB, .0180, .0142); let fin = 9; for (const f of FINGERS) fin = Math.min(fin, chain(p, f, .0142, .0118)); // no blending between fingers, so there is a line between them
+    const lea = Math.min(sd.mix(palm, fin, .006), sd.mix(palm, th, .010));
+    const rib = Math.max(sd.cap(p, [0, 0, .03], [0, 0, .12], .0445, .053), .060 - p[2]) + Math.cos(p[2] * 900) * .0007; // a knitted wrist
+    return [lea, rib];
   };
-  const cols = [c.sleeve, c.cuff, c.strap, c.glove, c.pad];
-  return mesh(p => Math.min(...parts(p)), [-.13, -.19, -.15], [.16, .13, .80], .0085, p => { const d = parts(p); let k = 0; for (let i = 1; i < 5; i++) if (d[i] < d[k]) k = i; if (k !== 2 && Math.abs(p[2] - .125) < .16 && p[2] > .02 && k !== 4) { const o = k === 1 ? (d[0] < d[3] ? 0 : 3) : 1, u = clamp(.5 + (d[o] - d[k]) / .012, .5, 1); return [0, 1, 2].map(i => cols[k][i] * u + cols[o][i] * (1 - u)).concat(.8); } const seam = k === 3 && Math.abs(Math.sin((p[0] + .048) * 131)) < .12 ? .6 : k === 0 && Math.abs(p[0] - .02) < .006 ? .55 : 1; return [cols[k][0] * seam, cols[k][1] * seam, cols[k][2] * seam, cols[k][3] ?? .8]; });
+  const cuffs = p => {
+    const a = Math.atan2(p[1], p[0]), w = Math.sin(p[2] * 58 + Math.sin(a * 2) * 1.6) * .0050 + Math.sin(p[2] * 31 + a * 3) * .0060 + Math.abs(Math.sin(p[2] * 23 + a)) * .005;
+    return [sd.cap(p, [0, 0, .24], [.02, -.05, .80], .070, .115) - w * clamp((p[2] - .17) * 8), Math.max(sd.cap(p, [0, 0, .09], [0, 0, .20], .064, .078), .098 - p[2]) + Math.cos(p[2] * 260) * .0016];
+  };
+  const pick = d => { let k = 0; for (let i = 1; i < d.length; i++) if (d[i] < d[k]) k = i; return k; }, fh = p => Math.min(...hand(p)), fs = p => Math.min(...cuffs(p)), both = p => Math.min(fh(p), fs(p));
+  const h = mesh(fh, [-.092, -.094, -.168], [.098, .066, .125], .0036, (p, n) => {
+    const q = pick(hand(p)) ? c.wrist : c.glove, o = shut(both, p, n); return [q[0] * o, q[1] * o, q[2] * o, .97];
+  });
+  const s = mesh(fs, [-.13, -.19, .085], [.16, .13, .80], .0085, (p, n) => { const k = pick(cuffs(p)), q = k ? c.cuff : c.sleeve, o = shut(both, p, n), m = !k && Math.abs(p[0] - .02) < .006 ? .6 : 1; return [q[0] * m * o, q[1] * m * o, q[2] * m * o, .9]; });
+  return merge([h, s]);
 }
 
 function topsheet() { // the board's own picture: a carpet that keeps opening into itself, and one word
@@ -65,7 +77,7 @@ function topsheet() { // the board's own picture: a carpet that keeps opening in
 
 // Everything you can see of yourself, in camera space (-z is ahead)
 export function viewmodel() {
-  const root = new THREE.Group(), body = solidMaterial({ hands: true }), c = { sleeve: [.075, .17, .27], cuff: [.92, .50, .12], strap: [.62, .30, .06], glove: [.105, .095, .10], pad: [.17, .155, .15, .5] };
+  const root = new THREE.Group(), body = solidMaterial({ hands: true }), c = { sleeve: [.075, .17, .27], cuff: [.92, .50, .12], glove: [.115, .125, .155], wrist: [.080, .088, .110] };
   const g = arm(c), left = new THREE.Group(), right = new THREE.Group(), l = new THREE.Mesh(g, body), r = new THREE.Mesh(g, body); r.scale.x = -1; left.add(l); right.add(r);
   const deck = new THREE.Group(), n = 60, m = 14, P = [], UV = [], I = [], len = 1.62, at = s => { // s 0 at the back, 1 at the nose
     const z = -s * len, a = Math.max(0, s - .80) / .20, w = (.128 + .022 * Math.pow(Math.abs(s - .42) / .4, 2)) * Math.sqrt(Math.max(0, 1 - Math.pow(a, 2.5))); return [w, a * a * .115, z]; };
