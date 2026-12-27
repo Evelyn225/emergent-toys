@@ -309,7 +309,11 @@ void main() {
 #elif defined(ROCK)
   vec4 a = texture(uNoise, vec2(vP.x + vP.z * .6, vP.y) / 5.), b = texture(uNoise, vec2(vP.z - vP.x * .5, vP.y) / 1.44); alb = mix(vec3(.36, .33, .31), vec3(.76, .71, .64), a.r * .7 + b.g * .4) * (1. - .6 * smoothstep(.4, .7, a.b)); N = normalize(N + (vec3(a.r, b.r, b.g) - .5) * .9);
 #elif defined(JOINTS) && !defined(HANDS)
-  { vec4 q = texture(uNoise, vO.zy * 3.1 + vO.x * 2.3), w = texture(uNoise, vO.zy * .8 + vO.x * .6); float cloth = step(.72, vC.a), near = 1. - smoothstep(5., 16., dist); N = normalize(N + ((vec3(q.r, q.g, q.b) - .5) * .30 + (vec3(w.g, w.b, w.r) - .5) * .34) * cloth * near); alb *= 1. + (w.r - .5) * .22 * cloth; }
+  { // shell cloth: soft hollows with creases running between them, and the grid of the weave when you are close enough to see one
+    float cloth = step(.72, vC.a), near = 1. - smoothstep(7., 22., dist), px = length(fwidth(vO)), fine = 1. - smoothstep(.0007, .0022, px); vec4 w = texture(uNoise, vO.zy * vec2(.9, .55) + vO.x * .7), q = texture(uNoise, vO.zy * vec2(2.3, 1.5) + vO.x * 1.9 + w.rg * .25);
+    float a = 1. - abs(w.g * 2. - 1.), b = 1. - abs(q.r * 2. - 1.), crease = a * a * .0024 + b * b * .0007 * fine, grid = max(smoothstep(.84, 1., abs(fract(vO.y * 110.) - .5) * 2.), smoothstep(.84, 1., abs(fract(vO.z * 110. + vO.x * 60.) - .5) * 2.)) * fine, h = (crease + grid * .00012) * cloth * near;
+    vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(h) * p1 + dFdy(h) * p2); N = unit(abs(dt) * G - gr * 1.2, G);
+    alb *= 1. + ((w.r - .5) * .16 + (b - .6) * .10 - grid * .10) * cloth; alb += vC.rgb * .55 * pow(1. - facing(N, V), 3.) * cloth; }
 #elif defined(JOINTS)
   { // the glove, cut out and sewn: leather for the palm and over the fingertips, softshell on the back, a stitched seam where they meet
     vec4 q = texture(uNoise, vO.xz * 9. + vO.y * 7.), w = texture(uNoise, vO.xz * 1.7 + vO.y * 1.9); float px = length(fwidth(vO)), fine = 1. - smoothstep(.0006, .0016, px), glove = step(.75, vSewn.w), up = vSewn.x, tip = vSewn.z - .0165;
