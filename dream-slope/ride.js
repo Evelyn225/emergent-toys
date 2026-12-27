@@ -1,7 +1,7 @@
 // How the board rides. Plain numbers in, plain numbers out, so it can be tested without a screen.
 // It is meant to flow: the board turns first and your weight follows, small bumps are soaked up, jumps hang, landings
 // are taken the way you were pointing (backwards too), and hitting something glances off or stops you, depending on how square it was.
-import { height, centre, heading, halfWidth, kicker, base, rail, railTop, CELL } from './path.js';
+import { height, centre, heading, halfWidth, kicker, base, rail, railTop, powder, CELL } from './path.js';
 import { clamp, damp, smooth } from './util.js';
 
 const PI = Math.PI, near = (a, q) => a - Math.round(a / q) * q; // how far a is from a whole number of q
@@ -21,7 +21,7 @@ export function touching(o, x, t, y) { // how far into it you are and which way 
 export class Ride {
   constructor(t) {
     Object.assign(this, { x: centre(t), t, y: 0, v: 14, vy: 0, th: heading(t), dir: heading(t), lean: 0, air: 0, spin: 0, spinV: 0, flip: 0, flipV: 0, askS: 0, askF: 0, spun: 0, flipped: 0, crouch: 0, load: 0, hit: 0, shake: 0, white: 1, dream: 0, grind: 0, grab: 0, held: 0,
-      boost: .35, boosting: 0, score: 0, combo: 0, chain: 0, pending: 0, safe: 0, late: 9, early: 9, armed: 0, face: 0, yaw: 0, wasD: 0, skid: 0, skidV: 0, duck: 0, loose: 0, off: 0 }); // face: half a turn when you are riding backwards
+      boost: .35, boosting: 0, score: 0, combo: 0, chain: 0, pending: 0, safe: 0, late: 9, early: 9, armed: 0, face: 0, yaw: 0, wasD: 0, skid: 0, skidV: 0, duck: 0, loose: 0, off: 0, sink: 0, edge: 0, soft: 0 }); // face: half a turn when you are riding backwards
     this.y = height(this.x, t); this.on = () => {}; this.lip = 0;
   }
   // input: l r u d jump pop axis boost, each 0..1. auto rides by itself. hits are round obstacles, arches things to go through
@@ -63,12 +63,13 @@ export class Ride {
   }
 
   onSnow(dt, input, s, auto) {
-    const S = this, d = S.x - centre(S.t), a = Math.abs(d), deep = smooth(halfWidth(S.t) + 1, halfWidth(S.t) + 6, a);
-    S.th += S.lean * (auto ? 1.35 * (.55 + 9 / (S.v + 9)) : (2.15 - .95 * smooth(12, 46, S.v)) * (input.d ? 1.5 : 1)) * dt; S.th = clamp(S.th, -1.45, 1.45); // anywhere but back up the hill. It goes where you point it and nothing leans you home
+    const S = this, d = S.x - centre(S.t), a = Math.abs(d), loose = auto ? 0 : powder(S.x, S.t), deep = smooth(0, .3, loose), float = smooth(5, 24, S.v); /* slow, you sink; fast, you ride up on top of it */
+    S.soft = damp(S.soft, loose, 8, dt); S.edge = damp(S.edge, clamp(S.lean * smooth(3, 16, S.v), -1, 1), 14, dt); S.sink = damp(S.sink, Math.min(.34, S.soft * (.85 - .58 * float + .28 * Math.abs(S.lean) + .30 * S.skid + .5 * S.hit)) + (S.soft < .03 ? .012 + .018 * Math.abs(S.edge) : 0), 9, dt);
+    S.th += S.lean * (auto ? 1.35 * (.55 + 9 / (S.v + 9)) : (2.15 - .95 * smooth(12, 46, S.v)) * (1 - .14 * deep * float - .22 * deep * (1 - float)) * (input.d ? 1.5 : 1)) * dt; S.th = clamp(S.th, -1.45, 1.45); // anywhere but back up the hill. It goes where you point it and nothing leans you home
     if (!auto && Math.abs(s) < .1) S.th *= Math.exp(-.45 * dt); // hands off, a board slowly comes round to point straight down the hill, wherever on it you are
-    S.dir = damp(S.dir, S.th, auto ? 30 : 9 - 3 * deep - (input.d ? 4 : 0), dt); const slip = S.th - S.dir, sx = Math.sin(S.dir), ct = Math.cos(S.dir);
+    S.dir = damp(S.dir, S.th, auto ? 30 : 9 - 4.2 * deep - (input.d ? 4 : 0), dt); const slip = S.th - S.dir, sx = Math.sin(S.dir), ct = Math.cos(S.dir);
     const g = (height(S.x + sx * 1.5, S.t + ct * 1.5) - height(S.x - sx * 1.5, S.t - ct * 1.5)) / 3, drag = auto ? .0031 : input.u ? .0016 : .0021;
-    S.v += (-(auto ? 9.8 : 12) * g / Math.hypot(1, g) - .3 - drag * S.v * S.v - Math.abs(S.lean) * (auto ? 1.1 : .5) - slip * slip * 7 + (auto || input.d ? 0 : 5.5 * (1 - smooth(12, 27, S.v))) - deep * (auto ? .055 : .02) * S.v - S.skid * 11 + S.boosting * Math.max(0, TOP - S.v) * 1.1) * dt; { const was = S.v0 ?? S.v; S.v = Math.max(S.v, input.d && !auto ? .02 : Math.min(6, was + 9 * dt)); S.v0 = S.v; } // brake to a stop, and pull away again gently
+    S.v += (-(auto ? 9.8 : 12) * g / Math.hypot(1, g) - .3 - drag * S.v * S.v - Math.abs(S.lean) * (auto ? 1.1 : .5) - slip * slip * (7 - 4 * deep) + (auto || input.d ? 0 : 5.5 * (1 - smooth(12, 27, S.v))) - S.sink * S.soft * (1.1 - .75 * float) * S.v - S.skid * 11 + S.boosting * Math.max(0, TOP - S.v) * 1.1) * dt; { const was = S.v0 ?? S.v; S.v = Math.max(S.v, input.d && !auto ? .02 : Math.min(6, was + 9 * dt)); S.v0 = S.v; } // brake to a stop, and pull away again gently
     if (g > .85 && a > 9 && !auto) { this.face_(sx, ct, dt); S.y = height(S.x, S.t); return; }
     S.x += sx * S.v * dt; S.t += ct * S.v * dt; const h = height(S.x, S.t), rate = (h - S.y) / dt; S.load = input.jump ? Math.min(1, S.load + dt * 2.4) : damp(S.load, 0, 10, dt);
     const ramp = kicker(S.t); if (ramp > .3 && a < 6) S.lip = .16; else S.lip -= dt;
@@ -79,7 +80,7 @@ export class Ride {
   leave(up) { const S = this; S.early = 9; S.vy = Math.min(S.vy + up, Math.min(0, height(S.x + Math.sin(S.dir) * 40, S.t + Math.cos(S.dir) * 40) - height(S.x, S.t)) / 40 * S.v + 15.5, 10); S.y += .03; S.air = .001; S.spin = S.flip = S.held = S.grab = S.flipV = S.askF = 0; S.askS = S.lean * .5; S.spinV = Math.abs(S.lean) > .25 ? -S.lean * 2.6 : 0; /* already turning when you leave: it comes with you */ S.load = 0; S.armed = 0; S.grind = 0; S.keep = Math.abs(S.x - centre(S.t)) < 7 && Math.abs(S.dir - heading(S.t + 6)) < .32; /* going along the path, not leaving it */ S.wind = S.lean; S.on('leave', up); }
 
   inAir(dt, input, s, auto) {
-    const S = this; S.air += dt;
+    const S = this; S.air += dt; S.sink = damp(S.sink, 0, 12, dt); S.soft = damp(S.soft, 0, 2, dt); S.edge = damp(S.edge, 0, 14, dt);
     if (S.early < .16 && S.late < .14) { S.vy += 3 + S.popLoad * 4; S.late = 9; S.early = 9; S.on('leave', 5); } // a moment late off the lip still counts
     const sx = Math.sin(S.dir), ct = Math.cos(S.dir), h0 = height(S.x, S.t), slope = (height(S.x + sx, S.t + ct) - h0) * S.v, up = Math.max(0, S.y - h0), rv = S.vy - slope, left = (rv + Math.sqrt(Math.max(0, rv * rv + 2 * GRAVITY * up))) / GRAVITY; // seconds until the snow
     if (!auto) {
@@ -102,7 +103,7 @@ const turn = Math.abs(s) > .1, over = S.armed && Math.abs(f) > .3, soon = left <
   }
   land(h, slope, auto) {
     const S = this, hit = Math.max(0, slope - S.vy), air = S.air, half = Math.round(Math.abs(S.spin) / PI), over = Math.round(Math.abs(S.flip) / (2 * PI)), all = S.spin + S.spun, off = near(all, PI), was = S.face, bad = Math.abs(near(S.flip, 2 * PI)) > 1.1 || Math.abs(off) > 1.15;
-    S.y = h; S.vy = slope; S.spun = near(all, 2 * PI); S.face = auto ? 0 : S.spun - off; S.flipped = near(S.flip, 2 * PI); const flip = S.flip; S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.hit = Math.min(.9, hit / 13); S.th = S.dir - off * .7; S.yaw -= off * .7; S.spun -= off * .7; S.safe = Math.max(S.safe, .15); // land pointing off to one side and that is where you go
+    S.y = h; S.vy = slope; S.spun = near(all, 2 * PI); S.face = auto ? 0 : S.spun - off; S.flipped = near(S.flip, 2 * PI); const flip = S.flip; S.spin = S.flip = S.spinV = S.flipV = S.air = 0; S.hit = Math.min(.9, hit / 13) * (1 - .45 * smooth(.05, .35, auto ? 0 : powder(S.x, S.t))); /* powder takes some of it */ S.th = S.dir - off * .7; S.yaw -= off * .7; S.spun -= off * .7; S.safe = Math.max(S.safe, .15); // land pointing off to one side and that is where you go
     if (bad && !auto) { S.v *= .62; S.shake = .8; S.combo = S.pending = 0; S.on('land', { hit, air, bad }); return; }
     const pts = Math.round(S.pending) + (auto ? 0 : half * 250 + (was && half ? 150 : 0) + over * 900 + Math.round(S.held * 40) * 10 + (air > .9 ? Math.round(air * 15) * 10 : 0)); S.pending = 0; const trick = half > 0 || over > 0 || S.held > .3 || pts > 400;
     if (trick) this.earn(pts); S.on('land', { hit, air, half, over, flip, from: was, held: S.held, pts, trick, auto }); S.held = 0;

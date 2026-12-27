@@ -19,14 +19,14 @@ export class Glide {
   update(dt, S, to) {
     const way = S.grind ? 'rail' : S.air ? 'air' : 'snow', jumped = this.new || Math.hypot(S.x - this.px, S.t - this.pt) > 4 + S.v * dt * 3; this.px = S.x; this.pt = S.t;
     this.wide = damp(this.wide, clamp(S.v * .085, .5, 2.6), 2, dt);
-    const line = way === 'snow' ? even(S.x, S.t, S.dir, this.wide) : S.y;
+    const line = way === 'snow' ? even(S.x, S.t, S.dir, this.wide) - (S.sink || 0) * .6 : S.y;
     if (jumped) { for (const k in to) { this[k].x = to[k]; this[k].v = 0; } this.off.x = this.off.v = 0; this.new = false; }
     else {
       if (way !== this.way || way === 'air' && Math.abs(S.vy - this.vy) > 1.5) { // from one way of moving to another: keep the height and the speed you had, and let the difference die away. This is what your knees do in a landing
         const speed = way === 'snow' ? (even(S.x + Math.sin(S.dir) * .5, S.t + Math.cos(S.dir) * .5, S.dir, this.wide) - even(S.x - Math.sin(S.dir) * .5, S.t - Math.cos(S.dir) * .5, S.dir, this.wide)) * S.v : S.vy;
         this.off.x = this.free - (line - speed * dt); this.off.v = clamp(this.speed - speed, -14, 14);
       }
-      spring(this.off, 0, way === 'air' ? 7 : 13, dt);
+      spring(this.off, 0, way === 'air' ? 7 : 13 - 12 * Math.min(.36, S.soft || 0), dt);
       let turn = to.yaw - this.yaw.x; turn -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
       spring(this.yaw, this.yaw.x + turn, 15, dt); spring(this.pitch, to.pitch, way === 'air' ? 6 : 8, dt); spring(this.lean, to.lean, 10, dt); spring(this.tall, to.tall, 17, dt); spring(this.fov, to.fov, 4, dt); spring(this.side, to.side, 9, dt);
     }

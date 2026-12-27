@@ -227,3 +227,10 @@ test('an uneven clock is evened out without falling behind', async () => {
   for (let i = 0; i < 2000; i++) { const raw = (i % 301 === 300 ? 2 : 1) / 60 + (i % 2 ? .0015 : -.0015); real += raw; const d = b.next(raw); told += d; if (i > 60 && i % 301 < 299 && i % 301 > 1) odd = Math.max(odd, Math.abs(d - last)); last = d; }
   assert.ok(Math.abs(real - told) < .05, `${(real - told).toFixed(3)} s adrift`); assert.ok(odd < .0012, `${(odd * 1000).toFixed(2)} ms from one frame to the next`);
 });
+
+test('powder is deep beside the run: you sink when slow, float when fast, and it is soft to land in', async () => {
+  const { Ride } = await load('ride.js'), { powder, centre } = await load('path.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }; let most = 0;
+  for (let t = 200; t < 6000; t += 9) { assert.equal(powder(centre(t), t), 0); most = Math.max(most, powder(centre(t) + 14, t)); } assert.ok(most > .35 && most < .5);
+  const go = (side, v, sec) => { const S = new Ride(900); S.x += side; S.v = v; let sum = 0, n = 0; for (let f = 0; f < sec * 60; f++) { I.axis = Math.max(-1, Math.min(1, (Math.atan((centre(S.t + 20) + side - S.x) / 20) - S.th) * 3)); S.step(1 / 60, I, { clock: f / 60 }); if (f > 20) { sum += S.sink; n++; } } return [sum / n, S.v]; };
+  const [slow] = go(14, 4, .9), [fast, v] = go(14, 28, 4), [groomed] = go(0, 28, 4); assert.ok(slow > fast * 1.4, `${slow} slow, ${fast} fast`); assert.ok(fast > groomed * 3); assert.ok(v > 20, 'and it still flows');
+});

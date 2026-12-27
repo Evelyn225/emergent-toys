@@ -56,6 +56,12 @@ export function height(x, t) {
   if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a));
   return y;
 }
+// loose snow, in metres: none on the groomed run, up to your knees beside it, thin where the wind gets at it or where it is steep
+export function powder(x, t) {
+  const a = Math.abs(x - centre(t)), hw = halfWidth(t); if (a < hw) return 0;
+  const steep = Math.abs(height(x + 1.5, t) - height(x - 1.5, t)) / 3;
+  return .46 * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep));
+}
 export function normal(x, t, e = .5, out = [0, 1, 0]) {
   const hx = (height(x + e, t) - height(x - e, t)) / (2 * e), ht = (height(x, t + e) - height(x, t - e)) / (2 * e), l = Math.hypot(hx, 1, ht);
   out[0] = -hx / l; out[1] = 1 / l; out[2] = ht / l; return out;
