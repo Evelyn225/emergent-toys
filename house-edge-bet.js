@@ -4,13 +4,13 @@ let betAt = null, stack = [];                 // the last bet settled, for the t
 
 function openBet(note) {
     mode = 'bet'; hover = [-999, -999]; $('pockets').replaceChildren(); const t = g.terms();
-    say(t.text, g.bet ? 'Do it in wave ' + (g.wave + 1) + ' and get ' + g.bet.stake * 2 + ' chips back.' : 'A side bet on wave ' + (g.wave + 1) + '. Win and it pays double.');
+    say(t.text, g.bet ? 'Do it in wave ' + (g.wave + 1) + ' and get ' + g.wins(g.bet.stake) + ' chips back.' : 'A side bet on wave ' + (g.wave + 1) + '. ' + (t.pays < 2 ? 'An easy one, so it pays a quarter on top.' : 'Win and it pays double.'));
     if (g.bet) buttons(['Take it back', () => { g.unbet(); hiss(1200, 500, 0.15, 0.4); openBet(); }], ['Done', () => shop('The bet is on.'), true]);
-    else buttons(...[0.25, 0.5, 1].map(k => t.limit * k).map((n, i) => ['Bet ' + n, () => place(n), i === 0, g.chips < n]), ['Back', () => shop()]);
+    else buttons(...[0.25, 0.5, 1].map(k => t.limit * k).map((n, i) => ['Bet ' + n + ', win ' + g.wins(n) + '{c}', () => place(n), i === 0, g.chips < n]), ['Back', () => shop()]);
 }
 function place(n) {
     if (!g.wager(n)) return; const count = Math.min(24, Math.max(3, Math.round(n / 5)));
-    stack = Array.from({ length: count }, (_, i) => ({ col: i % 3, up: Math.floor(i / 3), at: -i * 0.035, tilt: Math.random() * 6 })); stack.forEach((c, i) => tone(1500 + Math.random() * 500, 900, 0.035, 0.12, 'square', 0.2 + i * 0.035)); buzz([10, 15, 10, 15, 10]); openBet();
+    stack = Array.from({ length: count }, (_, i) => ({ col: i % 3, up: Math.floor(i / 3), at: -i * 0.035, tilt: Math.random() * 6 })); stack.forEach((c, i) => clay(1, rand(0.6, 0.95), 0.2 + i * 0.035)); buzz([10, 15, 10, 15, 10]); openBet();
 }
 // The stake, in stacks on the felt.
 function betOver(dt) {
@@ -23,7 +23,7 @@ function betOver(dt) {
         o2.globalAlpha = Math.min(1, a * 3); o2.fillStyle = '#0005'; o2.beginPath(); o2.ellipse(x, y + r * 0.3, r, r * 0.42, 0, 0, 7); o2.fill(); o2.fillStyle = '#6e1420'; if (c.col) o2.fillStyle = c.col === 1 ? '#17386e' : '#0e4a38'; o2.beginPath(); o2.ellipse(x, y + r * 0.22, r, r * 0.42, 0, 0, 7); o2.fill();
         o2.fillStyle = tone1[c.col]; o2.beginPath(); o2.ellipse(x, y, r, r * 0.42, 0, 0, 7); o2.fill(); o2.save(); o2.translate(x, y); o2.scale(1, 0.42); o2.rotate(c.tilt); o2.strokeStyle = '#fff3d6'; o2.lineWidth = r * 0.2; for (let n = 0; n < 6; n++) { o2.beginPath(); o2.arc(0, 0, r * 0.9, n * Math.PI / 3 - 0.17, n * Math.PI / 3 + 0.17); o2.stroke(); } o2.lineWidth = r * 0.05; o2.beginPath(); o2.arc(0, 0, r * 0.62, 0, 7); o2.stroke(); o2.restore();
     }
-    o2.globalAlpha = 1; o2.fillStyle = '#ffce54'; o2.font = Math.round(r * 0.72) + 'px House, Georgia'; o2.fillText(g.bet.stake + ' to win ' + g.bet.stake * 2, W / 2, y0 + r * (HH < 480 ? 2.25 : 2.4));
+    o2.globalAlpha = 1; o2.fillStyle = '#ffce54'; o2.font = Math.round(r * 0.72) + 'px House, Georgia'; o2.fillText(g.bet.stake + ' to win ' + g.wins(g.bet.stake), W / 2, y0 + r * (HH < 480 ? 2.25 : 2.4));
 }
 // How the bet is going, in the corner during a fight.
 function betTag(dt) {

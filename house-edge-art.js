@@ -105,7 +105,7 @@ const SCENES = (() => {
 })();
 
 // Paints one picture and hands back its pixels, and which of them are subject.
-function paint([behind, subject, shine], w = 90, h = 88, seed = 7) {
+function paint([behind, subject, shine], w = 90, h = 88, seed = 7, grain = 1) {
     bits2.seed = seed; const layer = f => { const k = document.createElement('canvas'); k.width = w; k.height = h; const c = k.getContext('2d', { willReadFrequently: true }); if (f) f(c); return c.getImageData(0, 0, w, h).data; };
     const a = layer(behind), b = layer(subject), t = layer(shine), out = new Uint8ClampedArray(w * h * 4), kind = new Uint8Array(w * h);
     const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && b[(y * w + x) * 4 + 3] > 120;
@@ -113,7 +113,7 @@ function paint([behind, subject, shine], w = 90, h = 88, seed = 7) {
         // One shade for the whole pixel, so the colours stay clean, and hardly any dither on the subject.
         const i = y * w + x, o = i * 4, d = DITHER[(y % 4) * 4 + x % 4]; let from = a, steps = 14, wide = 0.9, dark = 1 - 0.42 * Math.min(1, ((x / w - 0.5) ** 2 + (y / h - 0.5) ** 2) * 2.2);
         if (t[o + 3] > 120) { from = t; wide = 0; dark = 1; kind[i] = 1; } else if (on(x, y)) { from = b; steps = 13; wide = 0.3; dark = 1; kind[i] = 1; } else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) { out.set([14, 7, 18, 255], o); kind[i] = 1; continue; }
-        const l = Math.max(1, from[o], from[o + 1], from[o + 2]) * dark, k = wide ? Math.max(0.4, Math.round(l / 255 * steps + d * wide)) / steps * 255 / l * dark : 1; for (let n = 0; n < 3; n++) out[o + n] = from[o + n] * k; out[o + 3] = 255;
+        const l = Math.max(1, from[o], from[o + 1], from[o + 2]) * dark, k = wide ? Math.max(0.4, Math.round(l / 255 * steps + d * wide * grain)) / steps * 255 / l * dark : 1; for (let n = 0; n < 3; n++) out[o + n] = from[o + n] * k; out[o + 3] = 255;
     }
     return { out, kind, w, h };
 }
@@ -126,8 +126,6 @@ let maskSheet = null; const COLS = 10, ROWS = 5;
 function drawArt() {
     const sheet = document.createElement('canvas'), mask = document.createElement('canvas'); sheet.width = CW * COLS; sheet.height = CH * ROWS; mask.width = PW * COLS; mask.height = PH * ROWS; const c = sheet.getContext('2d'), m = mask.getContext('2d'); c.imageSmoothingEnabled = false; m.fillStyle = '#f00'; m.fillRect(0, 0, mask.width, mask.height);
     const cell = (i, f) => { c.save(); c.translate(i % COLS * CW, Math.floor(i / COLS) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
-    const old = (i, f) => cell(i, () => { c.scale(CW / 300, CH / 417); c.imageSmoothingEnabled = true; f(); });          // the charms were drawn for a sheet of this size
-    const rays = (x, y, n, tone) => { c.fillStyle = tone; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 400, y + Math.sin(a) * 400); c.lineTo(x + Math.cos(a + Math.PI / n) * 400, y + Math.sin(a + Math.PI / n) * 400); c.fill(); } };
     const small = f => { const k = document.createElement('canvas'); k.width = PW; k.height = PH; const s = k.getContext('2d'); f(s); c.imageSmoothingEnabled = false; c.drawImage(k, 0, 0, CW, CH); };
     // The mask is red for the frame, green for the background and blue for the subject. The foils are painted by it.
     const place = (s, i, p, x, y) => { const k = new ImageData(p.w, p.h), q = new ImageData(p.w, p.h); k.data.set(p.out); p.kind.forEach((v, n) => q.data.set(v ? [0, 0, 255, 255] : [0, 255, 0, 255], n * 4)); s.putImageData(k, x, y); m.putImageData(q, i % COLS * PW + x, Math.floor(i / COLS) * PH + y); };
@@ -144,5 +142,5 @@ function drawArt() {
             for (const [y, h] of [[0, 13], [130, 9]]) for (let x = 0; x < PW; x += 2) { s.fillStyle = x % 4 ? '#ffffff3a' : '#00000040'; s.fillRect(x, y, 2, h); } s.fillStyle = '#0d0a14'; s.beginPath(); s.arc(50, 6, 2.6, 0, 7); s.fill(); s.fillStyle = '#ffffffb0'; for (let x = 2; x < PW; x += 5) s.fillRect(x, 19, 3, 1); });
         for (const [t, y, z] of [['House Edge', 452, 92]]) { c.textAlign = 'center'; c.font = z + 'px House, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(t, 200, y, 370); c.fillStyle = '#fff3d6'; c.fillText(t, 200, y, 370); } c.font = '38px House, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText('5 cards, 1 shiny', 200, 502);
     });
-    drawCharms.on = c; drawCharms(old, rays); maskSheet = mask; return artSheet = sheet;
+    drawCharms(cell, small, place, write); drawSigns(cell, small); maskSheet = mask; return artSheet = sheet;
 }

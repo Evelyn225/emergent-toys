@@ -57,9 +57,10 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.waitForFunction(() => mode === 'shop');
       // A free pick, then on; the store itself comes after the third wave.
       assert.match(await page.textContent('#say'), /Pick one/); assert.strictEqual(await page.locator('#pockets button').count(), 3);
-      await page.evaluate(() => { g.shelf[2] = { what: 'chips', free: true, n: 16 }; layShop(); }); await page.click('#pockets button >> nth=2'); await page.click('#do button:text-is("Take it")');
-      assert.deepStrictEqual(await page.evaluate(() => [g.chips, g.shelf.length, g.storeIn()]), [116, 0, 2]); assert.ok((await page.locator('#do button.big').boundingBox()).height >= 48);
-      await page.evaluate(() => { g.stock(); shop(); });
+      await page.evaluate(() => { g.shelf[2] = { what: 'chips', free: true, n: 16 }; layShop(); }); await page.click('#pockets button >> nth=2'); await page.click('#do button:text-is("Take it, next wave")');
+      assert.deepStrictEqual(await page.evaluate(() => [g.chips, g.shelf.length, g.storeIn()]), [116, 0, 2]);
+      await page.waitForFunction(() => mode === 'fight' && g.fighting && g.wave === 2); await page.evaluate(() => { g.queue = []; g.enemies = []; }); await page.waitForFunction(() => mode === 'shop');
+      await page.evaluate(() => { g.stock(); shop(); }); assert.ok((await page.locator('#do button.big').boundingBox()).height >= 48);
       for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(), d = await page.locator('#do').boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height < d.y, 'the shelf fits above the buttons'); }
       // A charm, bought with a tap to look and a tap to buy.
       await page.evaluate(() => { g.chips = 400; g.shelf[0].id = 'POCKET'; layShop(); });
@@ -72,9 +73,9 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#do button:has-text("Deck ")');
       await page.click('#pockets button:has-text("") >> nth=-1'); await page.click('#do button:has-text("Make it ")');
       assert.ok(await page.evaluate(() => g.chips < 400));
-      await page.click('#do button:text-is("Back")'); await page.click('#do button:has-text("Deck ")');
+      await page.click('#do button:text-is("Back")'); await page.click('#do button:has-text("Remove a card")');
       const deck = await page.evaluate(() => g.deck.length);
-      await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Cut it")'); await page.click('#do button:text-is("Back")');
+      await page.click('#pockets button >> nth=0'); await page.click('#do button:has-text("Remove it")'); await page.click('#do button:text-is("Back")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), deck - 1);
       await page.click('#pockets button >> nth=3'); await page.click('#do button:has-text("Buy for ")'); assert.strictEqual(await page.locator('#pockets button').count(), 0, 'the shelf is not still there under the pack');
       assert.strictEqual(await page.evaluate(() => mode), 'pack');
@@ -83,7 +84,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       await page.click('#do button:text-is("Done")');
       assert.strictEqual(await page.evaluate(() => g.deck.length), 12);
       await page.click('#do button:text-is("Next wave")');
-      assert.match(await page.textContent('#wave'), /^Wave 2/);
+      assert.match(await page.textContent('#wave'), /^Wave 3/);
       assert.strictEqual(await page.evaluate(() => g.hand.length), 4);
       // A side bet can be placed and is shown in the wave.
       await page.evaluate(() => { g.queue = []; g.enemies = []; g.fighting = false; g.chips = 300; g.stock(); shop(); });

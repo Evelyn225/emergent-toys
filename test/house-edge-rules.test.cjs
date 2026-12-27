@@ -220,6 +220,24 @@ test('a run comes back as it was, and a broken save is no run at all', () => {
   for (const bad of ['', 'null', '[]', '{}', ...[{ wave: 0 }, { wave: 1.5 }, { hearts: 99 }, { chips: -1 }, { chips: '9' }, { deck: [] }, { deck: [[99, 0]] }, { deck: [[0, 9]] }, { deck: 'x' }, { charms: ['<img>'] }, { charms: ['CAT', 'CAT'] }, { shelf: [{ what: 'x' }] }, { shelf: [null] }, { shelf: [{ what: 'card' }] }, { shelf: [{ what: 'chips', n: 50 }] }, { shelf: [{ what: 'chips', n: 1e9, free: true }] }, { shelf: [{ what: 'pack', free: true }] }].map(x => JSON.stringify({ ...d, ...x }))]) assert.ok(!H.create({ random: rng(1) }).load(bad), bad.slice(0, 60));
 });
 
+// ---------- cards that set each other up
+test('every pair does more together than apart, and is called out once', () => {
+  const called = g => plain(g.events.filter(e => e.what === 'combo').map(e => e.id)), line = (n, gap = 1.7) => Array.from({ length: n }, (_, i) => [0, -5 - i * gap]);
+  const ice = all => all.forEach(e => { e.ice = 9; }), sick = e => { e.sick = { t: 9, left: 3, dmg: 1, gold: false }; };
+  let g, all, plainly;
+  const both = (spots, kind, set, to = [0, 0, -5]) => [false, true].map(on => { [g, all] = table(spots); if (on) set(g, all); toss(g, kind, 0, to); return dead(all); });
+  plainly = both([[0, -5], [1.6, -5], [-1.6, -5]], 'ANVIL', (g, all) => { all[0].ice = 9; }); assert.ok(plainly[1] > plainly[0], 'shatter ' + plainly); assert.deepStrictEqual(called(g), ['SHATTER']);
+  plainly = both([0, 1, 2, 3, 4, 5, 6, 7].map(i => [(i % 4 - 1.5) * 1.6, -5 - (i >> 2) * 1.6]), 'SPARK', (g, all) => ice(all), [-2.4, 0, -5]); assert.ok(plainly[1] === 8 && plainly[0] < 8, 'conduct ' + plainly); assert.ok(called(g).includes('CONDUCT'));
+  plainly = [false, true].map(on => { [g, all] = table(line(5).map(p => [...p, 'big'])); all.forEach(e => { e.hp = 99; e.p[1] = 0.45; }); if (on) ice(all.slice(0, 2)); toss(g, 'SLICE', 0, [0, 0, -14]); return all.filter(e => e.hp < 99).length; }); assert.ok(plainly[1] > plainly[0], 'skate ' + plainly); assert.deepStrictEqual(called(g), ['SKATE']);
+  [g, all] = table([[0, -5, 'big'], [0, -7.5, 'big']]); sick(all[0]); toss(g, 'SLICE', 0, [0, 0, -7.5]); assert.ok(called(g).includes('CARRY'));
+  [g, all] = table([[0, -5, 'big'], [1.5, -5, 'big'], [-1.5, -5, 'big']]); all.forEach(e => { e.hp = 20; }); sick(all[1]); g.hand[0] = g.make(KIND.BLAST); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.62); assert.ok(all.every(e => e.sick), 'outbreak'); assert.deepStrictEqual(called(g), ['OUTBREAK']);
+  [g, all] = table([[0, -8, 'big'], [2.6, -8, 'big']]); all.forEach(e => { e.hp = 99; }); g.hand[0] = g.make(KIND.WELL); g.throwCard(0, [0, 4, 7], [0, 0, -8], 22); run(g, 0.7); assert.strictEqual(g.wells.length, 1); toss(g, 'BLAST', 0, [0, 0, -8]); assert.deepStrictEqual(called(g), ['IMPLODE']); assert.ok(!g.wells.length);
+  [g, all] = table([[1.2, -7], [-1.2, -7]]); toss(g, 'WALL', 0, [0, 0, -5]); toss(g, 'ANVIL', 0, [0, 0, -5]); assert.strictEqual(dead(all), 2, 'timber'); assert.ok(called(g).includes('TOPPLE')); run(g, 1); assert.ok(!g.walls.length);
+  [g, all] = table([[0, 0.9, 'die'], [0.8, 1.2, 'die']]); all.forEach(e => { e.hp = 99; }); g.traps.push({ p: [0, 0, -1.5], r: 1.4, left: 4, dmg: 2, gold: false, finish: 0, size: 1, t: 1, snap: 0 }); toss(g, 'GUST', 0, [0, 0, 0.9]); assert.ok(called(g).includes('SWEEP')); assert.strictEqual(g.traps[0].left, 4);
+  [g, all] = table([[0, -5, 'big'], [1.5, -5]]); all[0].hp = 99; g.hand[0] = g.make(KIND.FUSE); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.6); assert.strictEqual(g.fuses.length, 1); g.hand[1] = g.make(KIND.SPARK); g.throwCard(1, [0, 4, 7], [0, 0, -5], 26); run(g, 0.6); assert.ok(called(g).includes('SETOFF')); assert.ok(!g.fuses.length);
+  for (const c of H.COMBOS) for (const a of c.first) for (const b of c.then) assert.ok(H.partners(a).includes(b) && H.partners(b).includes(a));
+});
+
 // ---------- the newer enemies
 test('each new enemy asks for something different', () => {
   let [g, [steel]] = table([[0, -5, 'steel']]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(!steel.dead); steel.p[0] = 0; toss(g, 'SLICE', 0, [0, 0, -5]); toss(g, 'SLICE', 0, [0, 0, -5]); assert.ok(steel.dead, 'two hits of armour, then it goes');
@@ -242,7 +260,7 @@ test('side bets: placed in the store, settled in the wave, never past the limit'
   const h = H.create({ random: rng(8) }); assert.ok(h.load(g.save())); assert.strictEqual(h.bet.stake, limit); assert.strictEqual(h.chips, 500 - limit);
   assert.ok(g.unbet() && !g.unbet()); assert.strictEqual(g.chips, 500);
   const played = (id, act) => { const g = shopping(100); g.offer = id; g.wager(20); g.startWave(); g.queue = [{ at: 1e9, type: 'die', x: 0 }]; act(g); const early = g.chips; g.queue = []; g.enemies = []; run(g, 0.1); return [early, g.chips, g.bet]; };
-  assert.deepStrictEqual(played('CLEAN', () => {}), [80, 120, null]);
+  assert.deepStrictEqual(played('CLEAN', () => {}), [80, 105, null], 'the easy one pays a quarter on top');
   assert.deepStrictEqual(played('CLEAN', g => { g.spawn('die', 0, 3.09); run(g, 0.3); }), [80, 80, null]);
   assert.deepStrictEqual(played('FEW', g => { for (let i = 0; i <= g.terms().n; i++) { g.hand[0] = g.make(0); g.throwCard(0, [0, 4, 7], [0, 0, -9], 22); } }), [80, 80, null]);
   assert.deepStrictEqual(played('STREAK', () => {}), [80, 80, null]);

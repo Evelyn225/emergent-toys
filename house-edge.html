@@ -23,6 +23,7 @@
         button.main { background: #ffce54; border-color: #ffce54; color: #1c1305; } button.main:hover { background: #ffe08a; } button:disabled { opacity: 0.4; cursor: default; }
         #say { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 62px); text-align: center; padding: 0 24px; pointer-events: none; text-shadow: 0 2px 6px #000; text-wrap: balance; }
         #say strong { display: block; font-weight: 400; font-size: 40px; line-height: 1.05; } #say em { font-style: normal; color: #ffce54; }
+        #say .pairs { margin: 0; font-size: 16px; line-height: 1.2; color: #cfc6b4; }
         #do { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 18px); display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; padding: 0 14px; pointer-events: none; } #do button { pointer-events: auto; }
         #pockets button { position: fixed; background: none; border: 0; padding: 0; min-width: 0; min-height: 0; border-radius: 6px; }
         #do button.big { order: 9; flex: 0 1 380px; min-height: 60px; font-size: 28px; border-radius: 12px; box-shadow: 0 4px 0 #a8741c, 0 8px 24px #0008; } #do button.big:active { transform: translateY(3px); box-shadow: 0 1px 0 #a8741c; } #do::after { content: ''; order: 8; flex-basis: 100%; margin-top: -10px; } #do:not(:has(.big))::after { display: none; }
@@ -44,6 +45,7 @@
     <script src="house-edge-draw.js"></script>
     <script src="house-edge-fx.js"></script>
     <script src="house-edge-art.js"></script>
+    <script src="house-edge-charms.js"></script>
     <script src="house-edge-pack.js"></script>
     <script src="house-edge-shop.js"></script>
     <script src="house-edge-tree.js"></script>
@@ -62,7 +64,7 @@
         let book = H.book(store(() => localStorage.getItem(SAVE))), zoom = null, leave = null;
         // Read again before every change, so two tabs do not wipe each other's cards.
         function keep(change) { const saved = store(() => localStorage.getItem(SAVE)); if (saved) book = H.book(saved); const r = change(book); store(() => localStorage.setItem(SAVE, JSON.stringify(book))); return r; }
-        const tag = (text, x, y, z) => { o2.save(); o2.translate(x, y); o2.rotate(0.1); o2.globalAlpha = 1; o2.font = z + 'px House, Georgia'; o2.textAlign = 'center'; const w = o2.measureText(text).width + z * 0.8; o2.fillStyle = '#ffce54'; o2.beginPath(); o2.roundRect(-w / 2, -z * 0.65, w, z * 1.3, z * 0.35); o2.fill(); o2.fillStyle = '#1d1220'; o2.fillText(text, 0, z * 0.32); o2.restore(); };
+        const tag = (text, x, y, z, color = '#ffce54') => { o2.save(); o2.translate(x, y); o2.rotate(0.1); o2.globalAlpha = 1; o2.font = z + 'px House, Georgia'; o2.textAlign = 'center'; const w = o2.measureText(text).width + z * 0.8; o2.fillStyle = color; o2.beginPath(); o2.roundRect(-w / 2, -z * 0.65, w, z * 1.3, z * 0.35); o2.fill(); o2.fillStyle = '#1d1220'; o2.fillText(text, 0, z * 0.32); o2.restore(); };
         const binderButton = back => ['Binder ' + H.found(book) + '/' + H.POCKETS(), () => openBinder(back)];
         const has = (k, f) => book.got[H.KEY(k, f)], best = k => { for (let f = 4; f >= 0; f--) if (has(k, f)) return f; return -1; };
         function pocket(i) { const low = HH < 480, cols = W > HH * 1.05 ? 10 : 4, rows = Math.ceil(H.KINDS.length / cols), top = low ? 66 : 136, bot = low ? 60 : 84, room = Math.min(W - 16, 1100), cw = room / cols, rh = Math.min((HH - top - bot) / rows, 300), h = Math.min(rh * 0.84, cw * 0.9 / 0.72); return [W / 2 + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + 0.46) * rh, h]; }
@@ -98,7 +100,12 @@
             ...(book.table > 1 && !g.daily ? [['Table ' + g.table, () => { tableAt = g.table % book.table + 1; begin(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }]] : [])];
         const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack()) : g.gift ? openGift() : fight();
         function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; showPack(g.openPack()); }
-        const describe = (c, fresh) => say((fresh ? 'New: ' : '') + fullName(c), fullDoes(c));
+        const describe = (c, fresh) => { say((fresh ? 'New: ' : '') + fullName(c), fullDoes(c)); pairLine(c); };
+        // What a card goes well with. Ones you already hold are picked out.
+        function pairLine(c) {
+            const had = g.wave || g.deck.length ? new Set(g.deck.filter(x => x !== c).map(x => x.kind)) : new Set(), list = H.partners(c.kind).sort((a, b) => had.has(b) - had.has(a)); if (!list.length) return;
+            const p = document.createElement('p'); p.className = 'pairs'; p.append('Combos with '); list.slice(0, 4).forEach((k, i) => { if (i) p.append(', '); const b = document.createElement(had.has(k) ? 'em' : 'span'); b.textContent = title(H.KINDS[k].name); p.append(b); }); $('say').append(p);
+        }
         const revealed = () => buttons([g.wave ? 'Done' : g.packs > 1 || g.gift ? 'Next' : 'Fight', onward, 'big']);
         function fight() { mode = 'fight'; pack = null; shown = []; hand = []; hover = [-999, -999]; $('pockets').replaceChildren(); held = null; g.startWave(); const boss = H.bossOf(g.wave), news = boss ? boss[2] : H.NEWS[g.wave] || ''; say(g.wave === 1 ? '' : boss ? boss[1] : 'Wave ' + g.wave, g.wave === 1 ? 'Flick a card at them. Don\'t let them reach the red line.' : news); buttons(); if (g.wave > 1) setTimeout(() => { if (mode === 'fight') say(''); }, news ? 3000 : 1400); }
         // Puts a finished run in the book, and gives back how many tickets it was worth.
@@ -190,8 +197,8 @@
         }
         let last = 0, spare = 0;
         function frame(t) {
-            requestAnimationFrame(frame); const real = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; now += real; if (gl.isContextLost()) return;
-            slow = Math.max(0, slow - real); shake = calm.matches ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
+            requestAnimationFrame(frame); const real = clamp((t - last) / 1000 || 0.016, 0, 0.05); last = t; now += real; if (gl.isContextLost()) return;
+            tired = slow > 0 ? tired + real : Math.max(0, tired - real * 0.2); slow = Math.max(0, slow - real); shake = calm.matches ? 0 : Math.max(0, shake - real * 5); const dt = slow > 0 ? real * 0.12 : real;
             if (mode === 'fight' || mode === 'over' || mode === 'shop') { spare = Math.min(spare + dt, 0.1); while (spare >= 1 / 90) { g.step(1 / 90); spare -= 1 / 90; } }
             for (const e of g.events.splice(0)) happen(e);
             look(); draw(ui(real)); drawOver(dt, real); hud();
