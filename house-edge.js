@@ -117,7 +117,7 @@ const HouseEdge = (() => {
     let luck = random;      // what turns up, as opposed to how things bounce
     const fate = tag => { if (daily) luck = seeded(Math.imul(daily, 31) + tag * 7919); };
     const perk = id => perks.includes(id), most = HEARTS + (perk('MORE') ? 1 : 0) - (table > 3 ? 1 : 0);
-    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: perk('MONEY') ? 20 : 0, packs: perk('SECOND') ? 2 : 1, gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
+    const g = { wide, time: 0, wave: 0, hearts: most, most, chips: perk('MONEY') ? 20 : 0, packs: perk('SECOND') ? 2 : 1, gift: null, wind: false, deck: [], draw: [], hand: [null, null, null], wait: [0, 0, 0], enemies: [], cards: [], wells: [], fuses: [], walls: [], rocks: [], last: SLICE, queue: [], later: [], events: [], charms: [], offer: null, bet: null, table, daily, paid: 0, dealt: 0, top: 0, slots: SLOTS + (perk('SIXTH') ? 1 : 0), shelf: [], cuts: 0, rolls: 0, kills: 0, throws: 0, row: 0, rowAt: -9, packed: false, alone: false, saved: false, fighting: false, over: false, next: 0, id: 1 };
     const say = (what, more) => g.events.push({ what, ...more });
     const pick = a => a[Math.floor(random() * a.length)];
     const own = id => g.charms.includes(id);
@@ -190,7 +190,7 @@ const HouseEdge = (() => {
       say('kill', { p: e.p.slice(), type: e.type, hard: l });
       if (e.type === 'split') g.later.push({ at: g.time + 0.05, run: () => { for (const s of [-1, 1]) { const x = spawn('die', e.p[0] + s * 0.4, e.p[2]); x.hp = x.full = 1; x.v[0] = s * 5; x.v[2] = -2; x.flash = 1; } say('split', { p: e.p.slice() }); } });
       if (e.type === 'twin') for (const x of alive()) if (x.type === 'twin') { x.speed *= 2; x.angry = true; say('rage', { p: x.p.slice() }); }
-      g.kills++; g.row = g.time - g.rowAt > 1.1 ? 1 : g.row + 1; g.rowAt = g.time; tally('STREAK', g.row, true);
+      g.kills++; g.row = g.time - g.rowAt > 1.1 ? 1 : g.row + 1; g.rowAt = g.time; g.top = Math.max(g.top, g.row); tally('STREAK', g.row, true);
       if (own('CAT') && g.kills % 13 === 0) { ring('CAT'); g.later.push({ at: g.time + 0.16, run: () => { burst(e.p, 2.2, 2, 9, gold); say('blast', { p: [e.p[0], 0, e.p[2]], r: 2.2 }); } }); }
       if (own('COLD') && iced) { ring('COLD'); g.later.push({ at: g.time + 0.12, run: () => { burst(e.p, 1.5, 1 + harder(), 6, gold); say('frost', { p: [e.p[0], 0, e.p[2]], r: 1.5 }); } }); }
       if (own('STREAK') && g.row % 10 === 0) { ring('STREAK'); g.chips += 8; say('pay', { p: e.p.slice(), n: 8, off: true, gold: true }); }
@@ -432,13 +432,13 @@ const HouseEdge = (() => {
     const tickets = () => { const n = g.wave - (g.over ? 1 : 0); return Math.max(0, Math.round((Math.max(1, n + Math.floor(n / 5) * 3 + (n >= WIN ? 10 : 0)) + change()) * (1 + (table - 1) * 0.25)) - g.paid); };
 
     // ---------- keeping a run. It is only ever saved in the store, so there is no fight to put back.
-    const KEEP = ['wave', 'hearts', 'chips', 'cuts', 'rolls', 'kills', 'packed', 'wind', 'charms', 'table', 'daily', 'paid', 'dealt'];
+    const KEEP = ['wave', 'hearts', 'chips', 'cuts', 'rolls', 'kills', 'packed', 'wind', 'charms', 'table', 'daily', 'paid', 'dealt', 'top'];
     function save() { return JSON.stringify({ v: 1, ...Object.fromEntries(KEEP.map(k => [k, g[k]])), offer: g.offer, stake: g.bet ? g.bet.stake : 0, deck: g.deck.map(c => [c.kind, c.finish]), shelf: g.shelf.map(s => ({ what: s.what, sold: !!s.sold, id: s.id, card: s.card && [s.card.kind, s.card.finish] })) }); }
     // Storage is not trusted: anything odd and there is no run to go back to.
     function load(text) {
       let d = null; try { d = JSON.parse(text); } catch (e) {}
       const int = (n, a, b) => Number.isInteger(n) && n >= a && n <= b, card = c => Array.isArray(c) && int(c[0], 0, KINDS.length - 1) && int(c[1], 0, PRISM), charm = id => CHARMS.some(c => c.id === id);
-      if (!d || d.v !== 1 || d.table !== table || d.daily !== daily || !int(d.wave, 1, 9999) || !int(d.hearts, 1, HEARTS + 1) || !BETS.some(b => b.id === d.offer) || !int(d.stake, 0, 1e6) || !['chips', 'cuts', 'rolls', 'kills', 'paid', 'dealt'].every(k => int(d[k], 0, 1e7))) return false;
+      if (!d || d.v !== 1 || d.table !== table || d.daily !== daily || !int(d.wave, 1, 9999) || !int(d.hearts, 1, HEARTS + 1) || !BETS.some(b => b.id === d.offer) || !int(d.stake, 0, 1e6) || !['chips', 'cuts', 'rolls', 'kills', 'paid', 'dealt', 'top'].every(k => int(d[k], 0, 1e7))) return false;
       if (!Array.isArray(d.deck) || d.deck.length < 1 || d.deck.length > 2000 || !d.deck.every(card)) return false;
       if (!Array.isArray(d.charms) || d.charms.length > SLOTS + 1 || !d.charms.every(charm) || new Set(d.charms).size !== d.charms.length) return false;
       if (!Array.isArray(d.shelf) || d.shelf.length > 6 || !d.shelf.every(s => s && (s.what === 'charm' ? charm(s.id) : s.what === 'card' ? card(s.card) : s.what === 'pack' || s.what === 'heart'))) return false;

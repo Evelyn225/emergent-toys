@@ -41,6 +41,7 @@
     <script src="house-edge-shop.js"></script>
     <script src="house-edge-tree.js"></script>
     <script src="house-edge-bet.js"></script>
+    <script src="house-edge-end.js"></script>
     <script>
         'use strict';
         // ---------- screens
@@ -80,7 +81,7 @@
         // The first screen. If a run was left in the store, that comes first.
         function start() {
             const saved = store(() => localStorage.getItem(RUN)); newRun(saved ? H.peek(saved, book.table) : {});
-            if (saved && g.load(saved)) { size(); mode = 'over'; charmGlow = {}; hand = []; say('Welcome back', 'You left ' + (g.daily ? 'a daily run' : 'a run') + ' in the store after wave ' + g.wave + '.'); buttons(['Carry on', () => shop(), true], ['New run', () => { dropRun(); begin(); }]); return; }
+            if (saved && g.load(saved)) { size(); mode = 'over'; endScreen(false); charmGlow = {}; hand = []; say('Welcome back', 'You left ' + (g.daily ? 'a daily run' : 'a run') + ' in the store after wave ' + g.wave + '.'); buttons(['Carry on', () => shop(), true], ['New run', () => { dropRun(); begin(); }]); return; }
             begin();
         }
         // Whatever comes next before the first wave: another pack, a gift, or the fight.
@@ -114,10 +115,10 @@
         }
         function lost() { held = null; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() {
-            held = null; mode = 'over'; dropRun(); const n = settleUp(true); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(330 * 2 ** (n / 12), 330 * 2 ** (n / 12), 0.6, 0.15, 'triangle', i * 0.1)); for (let i = 0; i < 9; i++) setTimeout(() => screenBurst(rand(0.1, 0.9) * W, rand(0.2, 0.6) * HH, 34, SHINE[i % 5], 460), i * 160); buzz([40, 40, 40, 40, 120]);
+            held = null; mode = 'over'; endScreen(true); dropRun(); const n = settleUp(true); [0, 4, 7, 12, 16, 19, 24].forEach((n, i) => tone(330 * 2 ** (n / 12), 330 * 2 ** (n / 12), 0.6, 0.15, 'triangle', i * 0.1)); for (let i = 0; i < 9; i++) setTimeout(() => screenBurst(rand(0.1, 0.9) * W, rand(0.2, 0.6) * HH, 34, SHINE[i % 5], 460), i * 160); buzz([40, 40, 40, 40, 120]);
             say('You beat the house', 'You earned ' + n + ' tickets.' + (g.opened ? ' Table ' + g.opened + ' is open: ' + H.TABLES[g.opened - 1].replace(/^./, c => c.toLowerCase()) : ' Stop here, or see how far this deck goes.')); buttons(['Keep going', shop, true], ['New run', () => begin()], treeButton(() => { begin(); }));
         }
-        function end(record) { mode = 'over'; say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); buttons(['Play again', () => begin(), true], treeButton(() => end(record)), binderButton(() => end(record))); }
+        function end(record) { mode = 'over'; endScreen(false); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); buttons(['Play again', () => begin(), true], treeButton(() => end(record)), binderButton(() => end(record))); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
@@ -177,7 +178,7 @@
                 const dx = (hover[0] - s.tx) / s.h, dy = (hover[1] - s.ty) / s.h, near = Math.abs(dx) < 0.42 && Math.abs(dy) < 0.56, sway = calm.matches ? 0 : Math.sin(now * 1.3 + s.tx) * 0.09; s.a += ((near ? dx * 1.2 : sway) - s.a) * k * 0.5; s.b += ((near ? dy * 0.9 : sway * 0.6) - s.b) * k * 0.5;
                 put(s.x, s.y, Math.sin(s.face * Math.PI) * 120 + (near ? 26 : 0), { q: qm(qy((1 - s.face) * Math.PI + s.a), qx(s.b)), h: s.h, cell: s.card.kind, finish: s.card.finish, glow: s.glow });
             }
-            if (mode === 'shop') shopCards(put, dt, k); if (mode === 'deck') deckCards(put);
+            if (mode === 'shop') shopCards(put, dt, k); if (mode === 'deck') deckCards(put); if (mode === 'over') endCards(put);
             if (mode === 'binder' && zoom) {
                 const z = zoom, h = Math.min(HH * (HH < 480 ? 0.56 : 0.46), W * 1.02, 440);
                 if (z.id == null) { const rest = Math.round(z.a / (Math.PI * 2)) * Math.PI * 2 + (calm.matches ? 0 : Math.sin(now * 1.1) * 0.22); z.va += ((rest - z.a) * 26 - z.va * 4.2) * dt; z.a += z.va * dt; z.vb += ((calm.matches ? 0 : Math.sin(now * 0.8) * 0.1) - z.b) * 40 * dt - z.vb * 7 * dt; z.b += z.vb * dt; } else z.va *= Math.exp(-dt * 9);
