@@ -35,7 +35,7 @@ test('every kind of card kills what it is thrown at, or freezes it', () => {
   for (const kind of Object.keys(KIND)) {
     const [g, [e]] = table([[0, -5]]);
     toss(g, kind, 0, [0, 0, -5]);
-    if (kind === 'WELL') run(g, 1.5);
+    if (['WELL', 'MIRROR', 'FUSE'].includes(kind)) run(g, 1.5);
     assert.ok(e.dead, kind);
   }
 });
@@ -84,4 +84,47 @@ test('letting them through loses, clearing them goes on to a dearer pack', () =>
   assert.strictEqual(w.buy(), null, 'no chips');
   w.chips = 25; assert.strictEqual(w.buy().length, 5); assert.strictEqual(w.chips, 5);
   w.startWave(); assert.ok(w.price() > 20);
+});
+
+test('the second eight: each does its own thing', () => {
+  const ring = [[0, -5], [1.5, -5], [-1.5, -5], [0, -6.6]];
+  let [g, all] = table(ring); g.hand[0] = g.make(KIND.FUSE); g.throwCard(0, [0, 4, 7], [0, 0, -5], 22); run(g, 0.9); assert.strictEqual(dead(all), 0, 'still walking'); run(g, 1); assert.ok(dead(all) >= 3, 'fuse');
+  [g, all] = table(ring); toss(g, 'METEOR', 0, [0, 0, -5]); run(g, 0.6); assert.strictEqual(dead(all), 4, 'meteor');
+  [g, all] = table([[0, -5], [1.4, -5], [2.8, -5], [4.2, -5]]); toss(g, 'PLAGUE', 0, [0, 0, -5]); run(g, 3); assert.strictEqual(dead(all), 4, 'plague gets to the one at the end');
+  [g, all] = table([[0, -5], [2, -7], [-2, -7], [1, -9], [-1, -10], [3, -11]]); toss(g, 'RICOCHET', 0, [0, 0, -5]); run(g, 2); assert.ok(dead(all) >= 2, 'ricochet');
+  [g, all] = table([[0, -5], [3, -5], [-3, -8]]); toss(g, 'GUST', 0, [0, 0, -5]); assert.ok(all[1].p[2] < -6.5 && all[2].p[2] < -9.5, 'gust');
+});
+
+test('a wall holds them back, and then it does not', () => {
+  const [g, all] = table([[0.3, -9], [-0.6, -9]]); all.forEach(e => { e.speed = 2; });
+  g.hand[0] = g.make(KIND.WALL); g.throwCard(0, [0, 4, 7], [0, 0, -3], 22); run(g, 1); assert.strictEqual(g.walls.length, 1);
+  run(g, 4); assert.ok(all.every(e => e.p[2] < g.walls[0].p[2]), 'held');
+  run(g, 3); assert.ok(!g.walls.length && all.some(e => e.p[2] > -2.5), 'let go');
+});
+
+test('loaded dice really land on six', () => {
+  for (let i = 0; i < 20; i++) {
+    const [g, [e]] = table([[i % 5 - 2, -4 - i % 6]]);
+    g.hand[0] = g.make(KIND.LOADED); g.throwCard(0, [0, 4, 7], [e.p[0], 0, e.p[2]], 18 + i % 7);
+    let paid = null; for (let k = 0; k < 540 && !paid; k++) { g.step(1 / 90); paid = g.events.splice(0).find(x => x.what === 'pay') || null; }
+    assert.strictEqual(paid.n, 6, 'throw ' + i); if (!paid.off) assert.strictEqual(H.faceUp(e.q), 6);
+  }
+});
+
+test('mirror does what you threw last', () => {
+  const [g, all] = table([[0, -5], [1.5, -5], [-1.5, -5], [0, -6.6]]);
+  g.hand[0] = g.make(KIND.BLAST); g.throwCard(0, [0, 4, 7], [0, 0, -18], 30); run(g, 1.5);
+  toss(g, 'MIRROR', 0, [0, 0, -5]);
+  assert.strictEqual(dead(all), 4);
+});
+
+test('the binder counts what you find, and does not believe its storage', () => {
+  const b = H.book(null); assert.strictEqual(H.found(b), 0);
+  const g = H.create({ random: rng(4) }), a = g.make(2, 1), c = g.make(2, 1);
+  assert.deepStrictEqual([...H.collect(b, [a, c])], [a], 'the second of a pair is not new');
+  assert.strictEqual(H.found(H.book(JSON.stringify(b))), 1);
+  for (const bad of ['', '{', '[]', '7', 'null', '{"got":7}', '{"got":[-1,1.5,"9",null,{"a":1}],"best":"x"}', '{"got":{"length":99}}']) {
+    const r = H.book(bad); assert.strictEqual(r.got.length, H.SLOTS()); assert.strictEqual(H.found(r), 0, bad); assert.strictEqual(r.best, 0);
+  }
+  assert.strictEqual(H.book('{"got":[1e15]}').got[0], 9999);
 });

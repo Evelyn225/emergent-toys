@@ -26,6 +26,7 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
         await page.mouse.click(cx, cy);
       }
       assert.ok(await page.evaluate(() => shown.every(s => s.up)));
+      const found = await page.evaluate(() => H.found(book)); assert.ok(found >= 3 && found <= 5);
       await page.click('#do button:text-is("Fight")');
       // One enemy, standing still, off to the side: a flick towards it has to find it.
       await page.evaluate(() => { g.queue = [{ at: 1e9, type: 'die', x: 0 }]; window.target = g.spawn('die', g.wide * 0.5, -6); target.speed = 0; g.hand[1] = g.make(0); });
@@ -53,6 +54,23 @@ for (const [name, options] of [['phone', { viewport: { width: 375, height: 667 }
       assert.strictEqual(await page.evaluate(() => g.deck.length), 13);
       await page.click('#do button:text-is("Wave 2")');
       assert.strictEqual(await page.textContent('#wave'), 'Wave 2');
+      // The binder outlives the page, opens a card, and lets a swipe turn it.
+      await page.reload();
+      await page.waitForFunction(() => pack && last > 0);
+      const kept = await page.evaluate(() => H.found(book)); assert.ok(kept >= found);
+      await page.click('#do button:text-is("Binder ' + kept + '/80")');
+      for (const b of await page.locator('#pockets button').all()) { const r = await b.boundingBox(); assert.ok(r.x >= 0 && r.x + r.width <= options.viewport.width && r.y + r.height < options.viewport.height - 55, 'the page fits'); assert.ok(r.width >= 40 || r.height >= 40); }
+      await page.click('#pockets button:enabled >> nth=0');
+      await page.waitForFunction(() => zoom && Math.abs(zoom.va) < 0.6);
+      const mx = options.viewport.width / 2, my = options.viewport.height * 0.52, before = await page.evaluate(() => zoom.a);
+      await page.mouse.move(mx, my); await page.mouse.down(); await page.mouse.move(mx + 80, my, { steps: 4 });
+      assert.ok(Math.abs(await page.evaluate(() => zoom.a) - before) > 0.6, 'it turns');
+      await page.mouse.up();
+      await page.click('#do button:text-is("Back")'); await page.click('#do button:text-is("Close")');
+      assert.strictEqual(await page.evaluate(() => mode), 'pack');
+      await page.evaluate(() => localStorage.setItem('house-edge-v1', '{"got":"<img>","best":[]}'));
+      await page.reload(); await page.waitForFunction(() => pack && last > 0);
+      assert.strictEqual(await page.evaluate(() => H.found(book)), 0);
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
   });
