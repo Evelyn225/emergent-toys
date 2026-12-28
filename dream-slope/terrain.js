@@ -1,5 +1,6 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
+import { chooseDoor } from './doors.js';
 import { flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
@@ -133,7 +134,8 @@ export class Terrain {
     this.boards = LINES.map((_, i) => { const g = new THREE.PlaneGeometry(2.4, .5); g.translate(0, 1.82, .03); const uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setY(q, 1 - (i + 1 - uv.getY(q)) / LINES.length); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1.12), 4)); return inst(g, this.signMat, 12, 1); });
     this.debris = new Debris(this);
   }
-  things(k) { // what stands on this strip, the same every time it is asked
+  things(k) { const l = Terrain.prototype.stand.call(this, k), e = this.extra; if (e && e.k === k && e.seed === seed) l.push(e.o); return l; }
+  stand(k) { // what stands on this strip, the same every time it is asked
     const r = rng(k * 13 + 5 + seed * 7919), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0, sy = s) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean, sy }); }, t0 = k * LEN;
     const steep = (x, t) => Math.hypot(height(x + 1, t) - height(x - 1, t), height(x, t + 1) - height(x, t - 1)) / 2;
     for (let i = 0; i < 210; i++) { const a = 11 + Math.pow(r(), 1.1) * 165, sg = r() < .5 ? -1 : 1, t = t0 + r() * LEN, x = centre(t) + sg * a, d = fbm(x / 70 + 9, t / 70, 2) + (a > 34 ? .24 : -.14) + (side(t) * sg < -.1 && a > 24 ? .12 : 0); if (d < .24 + r() * .26 || steep(x, t) > 1.1 || Math.abs(x - Math.round(x / CELL) * CELL) < 56) { r(); continue; } put('pine', x, t, r.range(.55, 1.35) * (a < 18 ? .75 : 1), r() * 6.28, .25, .45, r.range(-.05, .05)); }
@@ -164,8 +166,9 @@ export class Terrain {
     if (nave(t0 + LEN / 2)) return l.filter(o => { const n = nave(o.t), a = Math.abs(o.x - centre(o.t)); return !n || o.kind === 'rail' || a > 30 + (o.far ? 40 : o.s * 2) || o.t < n.from - (a < 9 ? 60 : 34) || o.t > n.to + (a < 9 ? 70 : 34); }); // nothing grows in a cathedral, or stands in its doorway
     return l;
   }
-  // every door leads to some other door
-  door(t) { for (let k = Math.floor(t / LEN) + 40 + Math.floor(Math.random() * 500), i = 0; i < 80; i++, k++) { const o = this.things(k).find(o => o.kind === 'door'); if (o) return o; } return null; }
+  // every door leads to some other door, which wasn't there until you opened the first (doors.js)
+  between(a, b) { const l = []; for (let k = Math.floor(a / LEN) - 1; k <= Math.floor(b / LEN); k++) l.push(...this.things(k)); return l.filter(o => o.t > a - 2 && o.t < b + 2); }
+  door(t, sights = []) { const o = chooseDoor(t, sights, (a, b) => this.between(a, b), this.last ??= {}); if (o) { const k = Math.floor(o.t / LEN); this.extra = { k, o, seed }; const c = this.chunks.get(k); if (c) c.things.push(o); } return o; }
   // made a little at a time: a millisecond or so of the next strip each frame, so no single frame has to wait for it
   *make(k, lod) { let c = this.chunks.get(k); const things = c ? c.things : this.things(k); yield; const g = yield* strip(k, lod); yield; g.computeBoundingSphere(); const fresh = !c; if (fresh) { c = { mesh: this.skin(), things }; this.chunks.set(k, c); this.laid = -1e9; } else { if (c.old) this.shed(c); if (this.quick) c.mesh.geometry.dispose(); else { c.old = c.mesh; c.mesh = this.skin(); } } c.lod = lod; c.mesh.geometry = g; c.mesh.show.set(0, 1); c.t = this.quick ? 1 : 0; }
   // the same hill, finer or coarser, takes over a few grains at a time

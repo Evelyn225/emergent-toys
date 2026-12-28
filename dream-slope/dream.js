@@ -2,13 +2,16 @@
 // going by, and the wave that goes out over everything when you touch what you shouldn't and leaves the sky papered with something else (only the sky: the towns, the snow and the rocks stay as they are).
 import * as THREE from './three.module.min.js';
 import { sd, mesh, merge, paint, clamp, damp, smooth, noise } from './util.js';
-import { centre, height, base, halfWidth } from './path.js';
+import { centre, height, base, halfWidth, nave, CELL, ZONE } from './path.js';
 import { solidMaterial, cityMaterial, U } from './shaders.js';
 import { standing } from './people.js';
 import { Train } from './train.js';
 import { Spider } from './spider.js';
 import { Park } from './park.js';
 import { Mills } from './mill.js';
+import { Peak } from './peak.js';
+import { Ways } from './ways.js';
+import { Chutes } from './chute.js';
 import { Crescents } from './crescent.js';
 
 // papers: what the shader draws (see `print_` in shaders.js), and the colour of the air while it lasts
@@ -52,8 +55,13 @@ export class Dream {
     const r = add(standing(4), plain); r.scale.setScalar(44);
     this.spider = new Spider(scene, on);
     this.kinds = [{ spider: 1 }, { o: w, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds.slice(1)) { k.o.visible = false; this.giants.add(k.o); }
-    this.train = new Train(this.giants, on); if (lattice) { this.park = new Park(this.giants, lattice); const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); this.mills = new Mills(this.giants, this.park, this.crescents, mossy); } this.bow = 0; this.nextBow = 110 + Math.random() * 70;
+    this.train = new Train(this.giants, on); if (lattice) { this.park = new Park(this.giants, lattice); const mossy = cityMaterial(false, true, .09); this.crescents = new Crescents(this.giants, this.park, mossy); this.mills = new Mills(this.giants, this.park, this.crescents, mossy); this.ways = new Ways(this.park, this.mills); this.chutes = new Chutes(this.giants, this.ways); this.peak = new Peak(this.giants, mossy); } this.bow = 0; this.nextBow = 110 + Math.random() * 70;
     this.big = null; this.nextBig = 14; this.n = 0; this.see = null; this.next = 32; this.wave = null; this.time = 0; this.k = 0;
+  }
+  // what there is to come out in front of, a few minutes down the hill: [what, where, how long before it you want to be]
+  sights(t) {
+    const l = [], a = Math.floor(t / CELL), pick = [...Array(26)].map((_, i) => a + 4 + i).sort(() => Math.random() - .5), T = performance.now(); for (let n = 1; n < 40; n++) { const q = nave(n * ZONE); if (q && q.n === n && q.from > t + 1500 && q.from < t + 22000) l.push(['cathedral', q.from, 230]); }
+    for (const k of pick) { if (l.length > 6 || performance.now() - T > 45) break; const w = this.ways.look(k); if (w) { l.push(['slide', w.c, 120]); continue; } const p = this.park.find('pool', k); if (p) { l.push(['park', p.t, 470]); continue; } const c = this.crescents.known.get(k); if (c) { l.push(['moss', c.t, 420]); continue; } const m = this.mills.known.get(k); if (m) l.push(['mill', m.t, 330]); } return l;
   }
   // the wave starts at x, y, t. After a while another one, from wherever you are by then, puts everything back
   touch(x, y, t, kind) { if (this.wave) return false; this.wave = { x, y, t, age: 0, kind: kind ?? (this.last = ((this.last ?? Math.floor(Math.random() * 4)) + 1 + Math.floor(Math.random() * 3)) % 4), end: null }; this.on('shift', PAPERS[this.wave.kind]); return true; }
@@ -66,7 +74,7 @@ export class Dream {
     if (playing && !this.see && !W && (this.next -= dt) < 0) this.meet(S); const V = this.see;
     if (V) { const near = V.t - S.t, dx = S.x - V.x; if (near > 0 && !V.met) { V.t -= 3.2 * dt; V.x += clamp(dx, -1, 1) * (near < 45 ? 1.1 : .3) * dt; } V.up = damp(V.up, V.met ? 0 : 1, V.met ? 5 : 1.5, dt); const y = height(V.x, V.t); this.who.visible = V.up > .01; this.who.position.set(V.x - off.x, y - off.y + .05 + .05 * Math.sin(T * 1.3) - (1 - V.up) * 2.3, -V.t - off.z); this.who.rotation.set(0, Math.atan2(S.x - V.x, V.t - S.t), .025 * Math.sin(T * .9));
       if (playing && !V.met && Math.abs(near) < .6 + S.v * dt && Math.abs(dx) < .95 && S.y - y < 1.9 && !S.dream) { V.met = true; this.on('met'); this.touch(V.x, y + 1, V.t); } if (near < -22 || near > 400 || V.met && V.up < .02) { this.see = null; this.who.visible = false; this.next = 55 + Math.random() * 50; } }
-    this.train.update(dt, S, off, playing); this.park?.update(dt, S, off); this.crescents?.update(S, off); this.mills?.update(dt, S, off);
+    this.train.update(dt, S, off, playing); this.park?.update(dt, S, off); this.crescents?.update(S, off); this.mills?.update(dt, S, off); this.chutes?.update(S, off, !playing); this.peak?.update(S, off);
     // a rainbow, ahead of you, by day. It keeps its distance
     if (!this.bow && playing && U.uNight.value < .05 && !W && (this.nextBow -= dt) < 0) { this.bow = 1e-3; const a = (Math.random() - .5) * .7; U.uBow.value.set(Math.sin(a), -.47, -Math.cos(a), 0).normalize(); }
     if (this.bow) { this.bow += dt; U.uBow.value.w = smooth(0, 9, this.bow) * (1 - smooth(BOW - 12, BOW, this.bow)) * (1 - smooth(.05, .4, U.uNight.value)) * (1 - this.k); if (this.bow > BOW) { this.bow = 0; U.uBow.value.w = 0; this.nextBow = 230 + Math.random() * 200; } }

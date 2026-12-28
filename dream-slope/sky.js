@@ -27,7 +27,7 @@ export function sky(hour) { // where everything is, and how much of the day, the
   const u = (hour - RISE) / (SET - RISE), p = u < 0 ? u : u < 1 ? u + .7 * u * (1 - u) : 1 + .3 * (u - 1) + 8 * (u - 1) ** 2, el = Math.sin(Math.PI * clamp(p, -.3, 1.3)) * 45, s = Math.sin(el * RAD), q = (((hour - SET - .1) % 24 + 24) % 24) / (24 - SET + RISE - .3);
   const day = smooth(.04, .42, s), night = smooth(.10, -.15, hour > SET + 2.5 || hour < RISE - 2.5 ? -1 : s), sunny = smooth(-.038, hour < 12 ? .15 : .055, s), moony = hour > SET + 2.5 || hour < RISE - 2.5 ? 1 : smooth(-.04, -.16, s), up = q < 1 ? q : q > 2 ? 0 : 1; // sunny and moony are never both there: the light changes hands in the dark between them
   return { day, night, dusk: Math.max(0, 1 - day - night), sun: aim(new THREE.Vector3(), 150 - 128 * clamp(p, -.1, 1.1), Math.max(el, 7)), sunAt: aim(new THREE.Vector3(), 150 - 128 * clamp(p, -.1, 1.1), hour > SET + 2.5 || hour < RISE - 2.5 ? -20 : el), sunny, moony, ember: smooth(.30, .04, s) * (1 - night), glow: aim(new THREE.Vector3(), 28, 43),
-    moon: aim(new THREE.Vector3(), 13 - 6 * up, 21 - 10 * smooth(0, .92, up) - 45 * smooth(.93, 1, up)), size: (8.5 + 6.5 * smooth(0, .9, up)) * RAD, open: smooth(.05, .35, up) };
+    moon: aim(new THREE.Vector3(), 13 - 6 * up, 21 - 10 * smooth(0, .92, up) - 45 * smooth(.93, 1, up)), size: (6 + 3.2 * smooth(0, .9, up)) * RAD, open: smooth(.05, .35, up) };
 }
 
 const quad = new THREE.PlaneGeometry(2, 2), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);

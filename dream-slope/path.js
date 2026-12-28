@@ -37,12 +37,13 @@ export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
 // every so often there is either a jump, a smooth ramp with a sharp lip, or a rail beside the run. Never a jump that would
 // throw you up into the roofs hanging from a beam.
 export const KICK = 240, RAMP = 20;
-const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = hash2(k + seed * 101, 91), q = c % CELL, low = q > CELL - 170 || q < 40, n = nave(c); if (n && c >= n.from - 1 && c <= n.to + 1) return { k, c, h: .8, jump: c > n.to - 1, rail: c > n.from + 1 && c < n.to - 1 }; /* nothing in the doorway, a rail halfway, a jump at the end */ return { k, c, h, jump: k > 0 && !low && h > .2, rail: k > 0 && (low ? h > .12 : h < .2) }; };
-// And some of the jumps are for getting up on to a water slide that runs along over the path: SPAN metres of pipe, high
-// enough to ride about underneath if you miss it. Only where the sky over the run is clear
-export const PIPE = 1.05, GAP = 13, SPAN = 124, RISE = 3.3;
-const piped = o => { const q = o.c % CELL, n = nave(o.c + 60); return o.jump && (q === 120 || q === 360) && hash2(o.k + seed * 101, 133) < .34 && !(n && o.c + GAP + SPAN + 90 > n.from && o.c - 60 < n.to); };
-export function flume(t) { const o = slot(t - GAP); return t >= o.c + GAP && t <= o.c + GAP + SPAN && piped(o) ? { from: o.c + GAP, to: o.c + GAP + SPAN, off: 0, tube: true, k: o.k } : null; }
+const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = hash2(k + seed * 101, 91), q = c % CELL, low = q > CELL - 170 || q < 40, n = nave(c); if (n && c >= n.from - 1 && c <= n.to + 1) return { k, c, h: .8, jump: c > n.to - 1, rail: c > n.from + 1 && c < n.to - 1 }; /* nothing in the doorway, a rail halfway, a jump at the end */ const w = k > 0 && way(k, c); if (w) return { k, c, h, jump: w.slot === k, rail: false }; /* the start of a slide, or where one lets you off */ return { k, c, h, jump: k > 0 && !low && h > .2, rail: k > 0 && (low ? h > .12 : h < .2) }; };
+// And some of the jumps are for getting up on to a water slide, which comes over from a water park or a windmill, runs along
+// above the path for a bit, high enough to ride about underneath if you miss it, and goes back there with you on it (ways.js)
+export const PIPE = 1.05, GAP = 13, RISE = 3.3;
+let way = () => null; export function lead(f) { way = f; }
+const piped = o => { const w = way(o.k, o.c); return w && w.slot === o.k ? w : null; };
+export function flume(t) { const o = slot(t - GAP), w = t >= o.c + GAP && o.jump && piped(o); return w && t <= w.until ? { from: w.from, to: w.until, off: 0, tube: true, k: o.k, way: w } : null; }
 // out over the drop there is room for one thing in each opening: rooms without a roof (terrain.js) in these, and in the others a water park or a great mossy building
 export const rooms = cell => cell > 0 && hash2(cell, 57 + seed) < .24;
 export function kicker(t) {
