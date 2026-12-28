@@ -231,6 +231,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   car. Police movement goes through `streetOpen` / `cruiserSpotClear` (traffic.js) and `footStep` (crime.js): add new
   street obstacles to `streetOpen` as well as to main.js `free`. `carLightsGather` (vehicle-parts.js) runs in render.js
   before `gridCity`, so car light pools are never a frame behind. No screen shake: `BLASTS[].inside` is the only cause.
+- **Being noticed:** `city/police-sight.js` (pure): each of the police has `spot`, 0 to 1, how sure they are it's you. Ask `c.spot >= 1`, not
+  `lineOfSight`, for "this one has you"; put anyone new who can look at you through `notice()` and they get an arrow. `forgetYou()` clears it.
 - **Police chases:** `stepPursuitCar` (traffic.js) keeps its look down the line to you in `c.direct`, taken again ten times a
   second when far off, and only one cruiser a frame works out a new route (`routedT`). One wedged against a wall (`wedged`) reverses.
 - **Car fires:** `tickFireSounds` (audio.js) plays `car-fire.wav`; `soundLoop` takes a `buf` for a recording in the repository.

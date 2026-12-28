@@ -452,7 +452,7 @@ function useHeld(near) {
       fx.bang = 1.2;
       if (wanted.stars > 0 && !wanted.busted) { // the cops wheel round toward the noise, and lose you for a moment
         const an = Math.random() * Math.PI * 2;
-        wanted.seen = false; wanted.lastX = worldCoord(px + Math.cos(an) * 2.5); wanted.lastY = worldCoord(py + Math.sin(an) * 2.5); wanted.hideT += 6;
+        wanted.seen = false; forgetYou(-1); wanted.lastX = worldCoord(px + Math.cos(an) * 2.5); wanted.lastY = worldCoord(py + Math.sin(an) * 2.5); wanted.hideT += 6;
         return ['BANG BANG BANG BANG! The cops all look the other way.', 'kick'];
       }
       for (const p of people) if (!p.hidden && Math.hypot(rel(p.x - px), rel(p.y - py)) < 0.8) p.talk = 3;

@@ -116,7 +116,7 @@ test('paying a driving fine clears pursuit steering and returns to a lane beside
 test('losing sight preserves the last travel direction and searches round a blind corner', () => {
   const ev=street();
   const result=JSON.parse(ev(`JSON.stringify((()=>{
-    me.v=1.5;me.travelA=0;stepCrime(.05);
+    me.v=1.5;me.travelA=0;cop.spot=1;stepCrime(.05);
     // All observers are out of sight. The hidden driver moves elsewhere; that position is not a radio tip.
     cop.x=cop.ex=32;cop.y=cop.ey=82;px=60;py=80;
     for(let y=70;y<78;y++)map[idx(44,y)]=3;

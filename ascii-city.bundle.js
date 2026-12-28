@@ -11853,7 +11853,7 @@ function useHeld(near) {
       fx.bang = 1.2;
       if (wanted.stars > 0 && !wanted.busted) { // the cops wheel round toward the noise, and lose you for a moment
         const an = Math.random() * Math.PI * 2;
-        wanted.seen = false; wanted.lastX = worldCoord(px + Math.cos(an) * 2.5); wanted.lastY = worldCoord(py + Math.sin(an) * 2.5); wanted.hideT += 6;
+        wanted.seen = false; forgetYou(-1); wanted.lastX = worldCoord(px + Math.cos(an) * 2.5); wanted.lastY = worldCoord(py + Math.sin(an) * 2.5); wanted.hideT += 6;
         return ['BANG BANG BANG BANG! The cops all look the other way.', 'kick'];
       }
       for (const p of people) if (!p.hidden && Math.hypot(rel(p.x - px), rel(p.y - py)) < 0.8) p.talk = 3;
@@ -14163,8 +14163,23 @@ function nearestRoomCell(x, y) {
   }
   return best;
 }
+// from a spot to the squares routes are worked out on: { cell, via }. Usually just the nearest; but between two rows of
+// seats the nearest is over the back of one, so it's along the row (or out of it, sideways) as far as via, and on from there
+function roomWay(x, y) {
+  const cell = nearestRoomCell(x, y);
+  if (!cell || roomWalkLine(x, y, cell[0] + 0.5, cell[1] + 0.5)) return { cell, via: null };
+  let best = { cell, via: null }, bd = 8;
+  for (let cy = 0; cy < room.H; cy++) for (let cx = 0; cx < room.W; cx++) {
+    const mx = cx + 0.5, my = cy + 0.5, d = Math.abs(mx - x) + Math.abs(my - y);
+    if (d >= bd || !roomOpen(mx, my)) continue;
+    const via = [[mx, y], [x, my]].find(v => roomWalkLine(x, y, ...v) && roomWalkLine(...v, mx, my));
+    if (via) { best = { cell: [cx, cy], via }; bd = d; }
+  }
+  return best;
+}
 function roomPath(fromX, fromY, toX, toY, planDoors=true) {
-  const start = nearestRoomCell(fromX, fromY), end = nearestRoomCell(toX, toY);
+  if (roomWalkLine(fromX, fromY, toX, toY)) return [[toX, toY]]; // (straight there)
+  const { cell: start, via: out } = roomWay(fromX, fromY), { cell: end, via: into } = roomWay(toX, toY);
   if (!start || !end) return [];
   const key = (x, y) => y * room.W + x, first = key(...start), last = key(...end), prev = new Int32Array(room.W * room.H).fill(-1), queue = [first];
   prev[first] = first;
@@ -14186,7 +14201,8 @@ function roomPath(fromX, fromY, toX, toY, planDoors=true) {
   }
   const path = [];
   for (let id = last; id !== first; id = prev[id]) path.push([id % room.W + 0.5, (id / room.W | 0) + 0.5]);
-  return path.reverse();
+  path.reverse(); if (out) path.unshift(out, [start[0] + 0.5, start[1] + 0.5]); if (into) path.push(into);
+  return path;
 }
 function roomWalkLine(x0, y0, x1, y1) {
   const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 6);
@@ -14262,7 +14278,7 @@ function roomSearchLead(dt) {
   let anySees = false;
   for (const c of roomCops) {
     if(c.dead){c.sees=false;continue;}
-    c.sees = Math.hypot(c.x - px, c.y - py) < 9 && roomPoliceSees(c);
+    { const d = Math.hypot(c.x - px, c.y - py); c.sees = notice(c, d < 9 && roomPoliceSees(c), d / 9, dt, (c.x - px) / 10, (c.y - py) / 10, NOTICE.room); } // (a room's in metres)
     if (c.sees) { anySees = true; wanted.roomX = px; wanted.roomY = py; [c.targetX,c.targetY]=roomPursuitTarget(); c.searchI = 0; }
     else if (Math.hypot(c.x - c.targetX, c.y - c.targetY) < 0.28) {
       c.searchT += dt;
@@ -14330,7 +14346,7 @@ function roofSearchLead(dt) {
   let seen = false;
   for (const c of roofCops) {
     if(c.dead){c.sees=false;continue;}
-    c.sees = roofPoliceSees(c);
+    { const dx = rel(c.x - px), dy = rel(c.y - py); c.sees = notice(c, roofPoliceSees(c), Math.hypot(dx, dy) / copSight(), dt, dx, dy); }
     if (c.sees) { seen = true; c.targetX = px; c.targetY = py; }
     if ((c.pathT -= dt) <= 0) { c.pathT = 0.25; c.path = policeRoofPath(c.x, c.y, c.targetX, c.targetY); }
     const target = c.path[0];
@@ -14410,7 +14426,7 @@ function addWanted(kind, x, y, seen) {
   if (seen) { wanted.onScene = true; wanted.responseAt = 0; } // (seen doing it: they're already there)
   wanted.lastX = x; wanted.lastY = y; wanted.hideT = 0; wanted.seen = seen;
   wanted.lastVX = 0; wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
-  if (seen) observeSuspect(x, y);
+  if (seen) { observeSuspect(x, y); for (const c of [...footCops, ...cars]) if (!c.dead && !c.down && (c.patrol || !c.kind) && !playerCar(c) && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)) c.spot = 1; } // (they watched you do it)
   wanted.searchX = x; wanted.searchY = y;
   callUnits();
 }
@@ -14472,10 +14488,12 @@ function callUnits() {
       if (!p) continue; // (no streets for miles: out over the bay)
       c = addCar({ ...p, kind: 'police', body: BLUE, patrol: true, extra: true });
     }
-    Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, lineT:0, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
+    sendUnit(c);
   }
 }
+const sendUnit = c => Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, lineT:0, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
 function clearWanted() {
+  forgetYou();
   wanted.stars = 0; wanted.seen = false; wanted.hideT = 0; wanted.responseAt = 0; wanted.calledRoom = null; wanted.bustT = 0; wanted.busted = false;
   wanted.lastVX = wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
   wanted.toldT = 0; wanted.pitPending = false; wanted.fired = false; wanted.killed = false; wanted.onScene = false;
@@ -14681,7 +14699,7 @@ function stepHeli(dt) {
   if (!hot && !heli.leaving) { heli.leaving = true; heli.away = Math.atan2(rel(heli.y - wy), rel(heli.x - wx)); }
   if (hot && heli.leaving) heli.leaving = false; // (wanted again before it got away: back it comes)
   const visual=!underCover(wx,wy)&&near(heli.x,heli.y,wx,wy)<18&&heliLineOfSight(wx,wy);
-  const tracking=visual||wanted.seen&&T-(wanted.observedT??-Infinity)<2;
+  const tracking=visual&&heli.spot>=1||wanted.seen&&T-(wanted.observedT??-Infinity)<2;
   const lit = !heli.leaving && near(heli.sx, heli.sy, wx, wy) < SPOT_R && !underCover(wx, wy);
   // the helicopter: circling you while it has you (off to one side, its beam leaning in, where you can see it), circling
   // the search otherwise; away over the rooftops once it's called off. High enough to clear the towers it passes over.
@@ -14704,6 +14722,7 @@ function stepHeli(dt) {
   if (sd > 0.001) { const step = Math.min(sd, SPOT_SPEED * dt); heli.sx = worldCoord(heli.sx + sx / sd * step); heli.sy = worldCoord(heli.sy + sy / sd * step); }
   sx = rel(heli.sx - heli.x); sy = rel(heli.sy - heli.y); sd = Math.hypot(sx, sy);
   if (sd > SPOT_REACH) { heli.sx = worldCoord(heli.x + sx / sd * SPOT_REACH); heli.sy = worldCoord(heli.y + sy / sd * SPOT_REACH); } // (as far as the beam can lean)
+  heli.lit = lit;
   if (heli.leaving && near(heli.x, heli.y, wx, wy) > heliGone()) heli = null;
   return !!heli&&!heli.leaving&&(visual||lit);
 }
@@ -14754,16 +14773,19 @@ function stepCrime(dt) {
   }
   stepReturningPolice(dt);
   stepRoadblocks(dt);
-  const heliSees = stepHeli(dt);
+  const heliLooks = stepHeli(dt); policeEyes = [];
   for (const c of footCops) if (!c.chase && !c.returnCar && !c.post) patrolStep(c, dt);
   // a cab you've paid to step on it, seen by a cop: pulled over, and the driver's arrested
   if (mode === 'taxi' && me && me.rush && Math.abs(me.v) > 1.5 && copSees(me.x, me.y)) return 'cab';
-  if (!wanted.stars) return;
+  if (!wanted.stars) { sightArrows.length = 0; return; }
   const roomSeen = roomSearchLead(dt);
   const roofSeen = roofSearchLead(dt);
   const [wx, wy] = crimePos(), inside = mode === 'room', onRoof = mode === 'roof';
-  const sees = c => !c.down && !inside && !onRoof && near(c.x, c.y, wx, wy) < copSight() && lineOfSight(c.x, c.y, wx, wy); // (further, the better they know your face)
-  wanted.seen = (inside ? roomSeen : onRoof ? roofSeen : cars.some(c => c.pursuit && sees(c)) || footCops.some(sees)) || heliSees;
+  // whoever's looking has to be sure it's you first (police-sight.js)
+  const heliSees = !!heli && notice(heli, heliLooks, heli.lit ? 0 : near(heli.x, heli.y, wx, wy) / 18, dt, rel(heli.x - wx), rel(heli.y - wy), NOTICE.heli);
+  wanted.seen = (inside ? roomSeen : onRoof ? roofSeen : streetPoliceSee(wx, wy, dt)) || heliSees;
+  wanted.eyed = !wanted.seen && policeEyes.length > 0; // (you're in plain view: the clock doesn't run while they make up their minds)
+  stepSightArrows(dt);
   // they can only lose you once they've got there: until a unit reaches the scene (or sees you) the clock doesn't run,
   // so a call from across town isn't over before the car turns up. They don't wait forever, though
   // (a unit near the scene counts once the call's response time is up: a car that happens to be sent from round the
@@ -14771,7 +14793,7 @@ function stepCrime(dt) {
   const due = T >= (wanted.responseAt || 0);
   if (!wanted.onScene && (wanted.seen || due && cars.some(c => c.pursuit && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || due && footCops.some(c => c.chase && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || T - (wanted.calledT ?? -Infinity) > POLICE_GIVE_UP)) wanted.onScene = true;
   if (wanted.seen) { if (!inside) observeSuspect(wx, wy); wanted.hideT = 0; wanted.searchX = wanted.lastX; wanted.searchY = wanted.lastY; }
-  else if (wanted.onScene && (wanted.hideT += dt) > ESCAPE_T[wanted.stars]) { if (wanted.stars >= 2) newsEvent('escape', wanted.lastX, wanted.lastY); clearWanted(); return 'lost'; }
+  else if (wanted.onScene && !wanted.eyed && (wanted.hideT += dt) > ESCAPE_T[wanted.stars]) { if (wanted.stars >= 2) newsEvent('escape', wanted.lastX, wanted.lastY); clearWanted(); return 'lost'; }
   else if ((wanted.searchT -= dt) <= 0) {
     wanted.searchT = 0.35; [wanted.searchX, wanted.searchY] = policeSearchTarget();
   }
@@ -14785,7 +14807,7 @@ function stepCrime(dt) {
   if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<CAR_ARREST.exit) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < CAR_ARREST.near) {
     const exit=cruiserOfficerExit(c);if(!exit)continue;
     c.dropped = true; c.dropT = T; c.drops = (c.drops || 0) + 1;
-    footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c) }); // (the officer you saw in it: vehicle-parts.js carSeats)
+    footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c), spot: c.spot }); // (the officer you saw in it: vehicle-parts.js carSeats)
   }
   // A nearby cruiser tells you to pull over. Only an actual rear-quarter impact can perform a PIT.
   let told = false;
@@ -14836,6 +14858,65 @@ function goToJail() {
   seized.length = 0; seized.push(...inv);
   clearInventory(); fx.skating = false; fx.boombox = false;
   clearWanted();
+}
+// ===== being noticed. When you're wanted, police who can see you take a moment to be sure it's you: a blink across the
+// pavement, a couple of seconds from the far end of the street. How sure each one is (spot, 0 to 1) is kept on the
+// officer, the cruiser or the helicopter; at 1 they have you (wanted.seen). Get out of sight and it wears off again.
+// (A crime done in front of one needs no working out: addWanted.) And the arrows round the middle of the screen that
+// say who's looking: one for each, or one between a few standing together. crime-ui.js draws them.
+const NOTICE = { near: 0.25, far: 2.2, room: 0.8, heli: 1.5, forget: 4 }; // (seconds: right beside you; added at the edge of their sight, outdoors, in a room, from the air; to forget you)
+let policeEyes = []; // everyone who's looking this frame: { who, x, y (from you, tens of metres), an, spot }
+// one of them, for dt seconds: do they have you? sees: nothing in the way; f: how far off, of how far they can see (0 to 1)
+function notice(c, sees, f, dt, dx, dy, far = NOTICE.far) {
+  const was = c.spot || 0;
+  if (!sees) { if (was > 0) c.spot = Math.max(0, was - dt / NOTICE.forget); return false; }
+  c.spot = Math.min(1, was + dt / (NOTICE.near + far * clamp(f, 0, 1)));
+  policeEyes.push({ who: c, x: dx, y: dy, an: Math.atan2(dy, dx), spot: Math.max(0, c.spot) });
+  return c.spot >= 1;
+}
+// they've all lost their thread. less than 0: and they're looking somewhere else for a bit
+function forgetYou(spot = 0) {
+  for (const c of [...footCops, ...roomCops, ...roofCops, ...cars, ...heli ? [heli] : []]) if (c.spot !== undefined || spot) { if (spot) c.spot = spot; else delete c.spot; }
+  if (!spot) { policeEyes = []; sightArrows.length = 0; }
+}
+// who out on the street could spot you: officers on foot, the cars on the case, and a patrol car that happens by
+const POLICE_JOIN = 2; // (cars that join in having seen you, over what your stars bring)
+const patrolLooks = c => c.patrol && !playerCar(c) && (c.pursuit || !(c.roadblock || c.returning || c.parked || c.wrecked || c.emptied || c.bay));
+function streetPoliceSee(wx, wy, dt) {
+  const range = copSight(), room_ = cars.filter(c => c.pursuit).length < UNITS[wanted.stars] + POLICE_JOIN; let seen = false; // (range: further, the better they know your face)
+  const look = c => { const dx = rel(c.x - wx), dy = rel(c.y - wy), d = Math.hypot(dx, dy); return notice(c, !c.down && d < range && lineOfSight(c.x, c.y, wx, wy), d / range, dt, dx, dy); };
+  for (const c of footCops) if (!c.dead && look(c)) seen = true;
+  for (const c of cars) if ((c.pursuit || room_) && patrolLooks(c) && look(c)) { seen = true; if (!c.pursuit) sendUnit(c); }
+  return seen;
+}
+
+// ---- the arrows. They're kept from frame to frame, so one turns and fades instead of jumping, and two police walking
+// up to each other don't flick between one arrow and two
+const SIGHT_ARROW = { together: 1.2, wide: 1, same: 0.25, keep: 1.5, most: 6, turn: 12, in: 0.12, out: 0.4 }; // (standing this near each other, and no further apart than this to look at; this close to look at however far apart; once together, this much slacker; at most; how quickly it turns; seconds to fade)
+const sightArrows = []; // { an (which way, in the world), spot, a (how solid), who (the police it stands for), hitT (when it went red) }
+const angleOff = (p, q) => Math.abs(mod(p - q + Math.PI, TAU) - Math.PI);
+// who's in with whom: into whichever lot they're standing with (the middle of it), or would be drawn on top of
+function sightGroups(eyes) {
+  const out = [];
+  for (const e of [...eyes].sort((p, q) => q.spot - p.spot || Math.hypot(p.x, p.y) - Math.hypot(q.x, q.y))) {
+    const into = out.find(o => { const k = sightArrows.some(s => s.who.has(o.of[0].who) && s.who.has(e.who)) ? SIGHT_ARROW.keep : 1, off = angleOff(Math.atan2(o.y, o.x), e.an);
+      return off < SIGHT_ARROW.same * k || off < SIGHT_ARROW.wide * k && Math.hypot(o.x - e.x, o.y - e.y) < SIGHT_ARROW.together * k; });
+    if (into) { const n = into.of.push(e); into.x += (e.x - into.x) / n; into.y += (e.y - into.y) / n; } else out.push({ of: [e], x: e.x, y: e.y });
+  }
+  return out.slice(0, SIGHT_ARROW.most).map(o => o.of);
+}
+function stepSightArrows(dt) {
+  const left = new Set(sightArrows);
+  for (const o of sightGroups(policeEyes)) {
+    let x = 0, y = 0; for (const e of o) { x += Math.cos(e.an) * (.1 + e.spot); y += Math.sin(e.an) * (.1 + e.spot); }
+    const an = Math.atan2(y, x), spot = o[0].spot;
+    let s = [...left].find(s => s.who.has(o[0].who)) || [...left].find(s => o.some(e => s.who.has(e.who)));
+    if (s) left.delete(s); else sightArrows.push(s = { an, spot: 0, a: 0, who: null, hitT: -1 });
+    s.an += (mod(an - s.an + Math.PI, TAU) - Math.PI) * (1 - Math.exp(-SIGHT_ARROW.turn * dt));
+    if (spot >= 1 && s.spot < 1) s.hitT = T;
+    s.spot = spot; s.a = Math.min(1, s.a + dt / SIGHT_ARROW.in); s.who = new Set(o.map(e => e.who));
+  }
+  for (const s of left) if ((s.a -= dt / SIGHT_ARROW.out) <= 0) sightArrows.splice(sightArrows.indexOf(s), 1); // (they've lost sight of you)
 }
 // ===== how busy the streets are. Only the traffic round you moves (traffic.js simulated), and a car that drove out of
 // that stopped where it was, with nothing coming the other way: stand somewhere for ten minutes and there'd be nobody
@@ -17919,7 +18000,7 @@ function copsShoot(dt) {
   const shooters = inside ? roomCops.filter(c => !c.dead && c.sees).map(c => [c, Math.hypot(c.x - px, c.y - py) / 10]) // (a room's in metres)
     : mode === 'roof' ? roofCops.filter(c => !c.dead && c.sees).map(c => [c, near(c.x, c.y, px, py)])
     : [...footCops.filter(c => c.chase && !c.down), ...cars.filter(c => c.pursuit && !playerCar(c) && !c.wrecked)]
-      .map(c => [c, near(c.x, c.y, wx, wy)]).filter(([c, d]) => d < COP_FIRE_R && lineOfSight(c.x, c.y, wx, wy)).sort((p, q) => p[1] - q[1]).slice(0, COP_GUNS);
+      .map(c => [c, near(c.x, c.y, wx, wy)]).filter(([c, d]) => c.spot >= 1 && d < COP_FIRE_R && lineOfSight(c.x, c.y, wx, wy)).sort((p, q) => p[1] - q[1]).slice(0, COP_GUNS);
   const live = new Set(shooters.map(s => s[0]));
   for (const c of [...footCops, ...cars, ...roomCops, ...roofCops]) if (c.fireT && !live.has(c)) delete c.fireT; // (lost sight: they'll take a moment to aim again)
   for (const [c, d] of shooters) {
@@ -25338,7 +25419,7 @@ function citySpritesDraw() {
     figMotion(c);
     if (c.aimT > T) { const [fx_, fy_] = aimAt(rel(px - c.x), rel(py - c.y)); drawFigure(vx, vy, walkGround(c.x, c.y), 0.18, fx_, fy_, copLook(c), 'aim'); continue; } // (shooting at you: gun.js)
     drawFigure(vx, vy, walkGround(c.x, c.y), 0.18, c._fx || 0, c._fy || 0, copLook(c), walkPose(c, c.chase ? 'run' : 'walk'), { hold: c });
-    if (c.chase && fract(T * 3) < 0.5) drawArt(vx, vy, 0.2, 0.03, 0.05, ['!'], () => C(RED, 15));
+    if (c.chase && c.spot >= 1 && fract(T * 3) < 0.5) drawArt(vx, vy, 0.2, 0.03, 0.05, ['!'], () => C(RED, 15));
   }
   for (const d of dropped) if (d.at === '') { const [vx, vy] = R(d.x, d.y); if (Math.hypot(vx, vy) < 12) drawDropped(d, vx, vy, 0.1); } // things you put down
   if (job && job.ride) { // the fare's stop: a big marker hanging over the street
@@ -39402,6 +39483,7 @@ function hud() {
   drawGunHud(); // (the crosshair, the flash, being hit: gun-ui.js)
   drawCourierBag();
   drawCenterDot();
+  drawSightArrows(); // (the police who can see you: crime-ui.js)
   const worldFS=FS,font=g.font;g.save();FS=Math.round(Math.max(HUD_MIN_FS,Math.min(worldFS,DETAIL[settings.detail]))*uiScale());g.font=FS+'px monospace';
   drawStuntSlow(); // (bars top and bottom, time slowed off a stunt ramp: stunt-ui.js)
   drawSpeedCamFlash(); // (a speed camera going off: speed-camera-ui.js)
@@ -52897,7 +52979,7 @@ function wantedHud() {
   artText([line], x, y, s, (c, r, k) => pend ? C(GRAY, 12) : c === '.' ? C(GRAY, 7) : C(hue, 15)); // flashing: you can't miss it
   wantedBottom = y + s * 1.2;
   if (!pend && !wanted.seen) {
-    const left = Math.max(0, ESCAPE_T[wanted.stars] - wanted.hideT), sub = `out of sight: losing them in ${Math.ceil(left)}s`, fs = phone ? Math.min(FS, Math.max(9, s - 2)) : FS;
+    const left = Math.max(0, ESCAPE_T[wanted.stars] - wanted.hideT), sub = wanted.eyed ? "a cop's looking at you" : `out of sight: losing them in ${Math.ceil(left)}s`, fs = phone ? Math.min(FS, Math.max(9, s - 2)) : FS;
     g.font = fs + 'px monospace';
     const sw = g.measureText(sub).width, sx = phone ? x - w + 6 : cv.width / 2 - sw / 2;
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(sx - 6, y + s + 4, sw + 12, fs + 6);
@@ -52905,6 +52987,30 @@ function wantedHud() {
     wantedBottom = y + s + fs + 12;
   }
   g.font = FS + 'px monospace';
+}
+
+// ---- who's looking at you: a small arrow each, in a ring round the middle, pointing the way they are (up is straight
+// ahead). Blue, filling from its tail as they work out who you are; red once they have (police-sight.js). In squares, like
+// everything else, and still: it only jumps the once, as it turns red
+const SIGHT_COLS = ['#4aa8ff', '#ff4436', 'rgba(16,44,84,0.75)', 'rgba(0,0,0,0.75)']; // (looking, sure, what's still to fill, the edge)
+function sightArrowAt(u, v) { // along it (-1 tail to 1 tip), and out from its middle: 0 outside, 1 the edge, 2 inside
+  const inside = (u, v) => { v = Math.abs(v); return u < 1 && v < (1 - u) * .46 && u > -.95 + (.85 - v) * .55; };
+  return inside(u, v) ? 2 : [[.2, 0], [-.2, 0], [0, .2], [0, -.2]].some(([p, q]) => inside(u + p, v + q)) ? 1 : 0;
+}
+function drawSightArrows() {
+  if (!sightArrows.length || !wanted.stars || wanted.busted || game || stadiumTVOn() || telescopeActive()) return;
+  const q = Math.max(2, Math.round(Math.min(cv.width, cv.height) / 300)), ring = Math.min(cv.width, cv.height) * .27, cx = cv.width / 2, cy = (rows >> 1) * FS;
+  g.save();
+  for (const s of sightArrows) {
+    const an = s.an - a, ux = Math.sin(an), uy = -Math.cos(an), sure = s.spot >= 1, pop = sure ? Math.max(0, 1 - (T - s.hitT) / .3) : 0;
+    const size = q * 7 * (1 + pop * .5), n = Math.ceil(size * 1.3 / q), x0 = Math.round(cx + ux * ring), y0 = Math.round(cy + uy * ring), full = -.75 + s.spot * 1.75;
+    g.globalAlpha = clamp(s.a, 0, 1);
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const u = (i * ux + j * uy) * q / size, k = sightArrowAt(u, (i * uy - j * ux) * q / size);
+      if (k) { g.fillStyle = SIGHT_COLS[k === 1 ? 3 : sure ? 1 : u < full ? 0 : 2]; g.fillRect(x0 + i * q, y0 + j * q, q, q); }
+    }
+  }
+  g.restore();
 }
 
 // ---- busted: pay the fine, or go to jail

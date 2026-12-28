@@ -63,6 +63,7 @@
     "city/minigame-records.js",
     "city/stocks.js",
     "city/crime.js",
+    "city/police-sight.js",
     "city/traffic-flow.js",
     "city/notoriety.js",
     "city/wrong.js",
