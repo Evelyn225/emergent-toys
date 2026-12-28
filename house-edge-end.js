@@ -76,6 +76,8 @@ function finaleOver() {
 function triumph() {
     if (mode !== 'finale') return; mode = 'over'; tower = null; if (!calm.matches) while (pour.length < POUR) rainOne(); endScreen();
     say('You beat the house', 'You earned ' + g.earned + ' tickets.' + (g.opened ? ' Table ' + g.opened + ' is open: ' + H.TABLES[g.opened - 1].replace(/^./, c => c.toLowerCase()) : ' Stop here, or see how far this deck goes.'));
-    buttons(...newsButton(), ['Keep going', () => { pour = []; shop(); }, !g.news.length], ['New run', () => begin()], treeButton(() => { begin(); }), roomButton(() => begin()));
+    buttons(...newsButton(), ...collectButton(() => triumphed()), ['Keep going', () => { pour = []; shop(); }, !g.news.length && !waiting()], ['New run', () => begin()], treeButton(() => { begin(); }), roomButton(() => begin()));
 }
+// Back at the end of a won run, after looking at something else.
+function triumphed() { mode = 'finale'; tower = null; triumph(); }
 const newsButton = () => g.news && g.news.length ? [['See what you unlocked', openNews, true]] : [];

@@ -18,7 +18,7 @@ function wakeMusic() {      // called from a tap
 }
 function setTune(n) { if (tune >= 0) left[tune] = player.currentTime; tune = n; loud = 0; player.src = 'audio/house-edge/' + STATIONS[n][0] + '.mp3'; const at = left[n]; if (at) player.addEventListener('loadedmetadata', () => { if (tune === n) player.currentTime = at; }, { once: true }); playTune(); }
 // Muffled while you read and shop, open in a fight, and low and dark when a boss is on the table.
-const bright = () => mode === 'finale' ? 9000 : mode === 'fight' ? H.bossOf(g.wave) ? 650 : 3200 : mode === 'room' ? 5000 : 1300;
+const bright = () => mode === 'finale' ? 9000 : mode === 'fight' ? H.bossOf(g.wave, g.tour) ? 650 : 3200 : mode === 'room' ? 5000 : 1300;
 function moveMusic(dt) {
     if (!player) return; const same = station === tune, off = quiet || muted, k = 1 - Math.exp(-dt * 1.6);
     loud = clamp(loud + (same && !off ? dt / 1.8 : -dt / (offAir ? 0.12 : 0.6)), 0, 1); tuneGain.gain.value = loud * loud * LOUDEST * (1 - offAir) ** 2; fuzz.gain.value = off ? 0 : offAir * 0.05;

@@ -135,19 +135,20 @@ function frameOf(c, tone) {
     c.fillStyle = '#0d0a14'; c.fillRect(0, 0, PW, PH); c.fillStyle = tone; c.beginPath(); c.roundRect(1, 1, PW - 2, PH - 2, 5); c.fill(); c.fillStyle = '#ffffff70'; c.fillRect(5, 1, PW - 10, 1); c.fillRect(1, 5, 1, PH - 10); c.fillStyle = '#0006'; c.fillRect(5, PH - 2, PW - 10, 1); c.fillRect(PW - 2, 5, 1, PH - 10);
     c.fillStyle = '#17111f'; c.beginPath(); c.roundRect(3, 3, PW - 6, PH - 6, 3); c.fill(); c.fillStyle = '#221a2e'; c.fillRect(4, 4, PW - 8, 17); c.fillRect(4, 113, PW - 8, 21); c.fillStyle = tone; c.fillRect(4, 21, PW - 8, 1); c.fillRect(4, 112, PW - 8, 1);
 }
-let maskSheet = null; const COLS = 10, ROWS = 7;
+let maskSheet = null;
 function drawArt() {
-    const sheet = document.createElement('canvas'), mask = document.createElement('canvas'); sheet.width = CW * COLS; sheet.height = CH * ROWS; mask.width = PW * COLS; mask.height = PH * ROWS; const c = sheet.getContext('2d'), m = mask.getContext('2d'); c.imageSmoothingEnabled = false; m.fillStyle = '#f00'; m.fillRect(0, 0, mask.width, mask.height);
-    const cell = (i, f) => { c.save(); c.translate(i % COLS * CW, Math.floor(i / COLS) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
+    const sheet = document.createElement('canvas'), mask = document.createElement('canvas'); sheet.width = CW * FINE * COLS; sheet.height = CH * FINE * ROWS; mask.width = PW * COLS; mask.height = PH * ROWS; const c = sheet.getContext('2d'), m = mask.getContext('2d'); c.imageSmoothingEnabled = false; m.fillStyle = '#f00'; m.fillRect(0, 0, mask.width, mask.height);
+    const cell = (i, f) => { c.save(); c.scale(FINE, FINE); c.translate(i % COLS * CW, Math.floor(i / COLS) * CH); c.beginPath(); c.rect(0, 0, CW, CH); c.clip(); f(); c.restore(); };
     const small = f => { const k = document.createElement('canvas'); k.width = PW; k.height = PH; const s = k.getContext('2d'); f(s); c.imageSmoothingEnabled = false; c.drawImage(k, 0, 0, CW, CH); };
     // The mask is red for the frame, green for the background and blue for the subject. The foils are painted by it.
     const place = (s, i, p, x, y) => { const k = new ImageData(p.w, p.h), q = new ImageData(p.w, p.h); k.data.set(p.out); p.kind.forEach((v, n) => q.data.set(v ? [0, 0, 255, 255] : [0, 255, 0, 255], n * 4)); s.putImageData(k, x, y); m.putImageData(q, i % COLS * PW + x, Math.floor(i / COLS) * PH + y); };
     const write = (t, y, size, tone, room = CW - 40) => { c.textAlign = 'center'; c.font = size + 'px HouseBig, Georgia'; const w = Math.min(1, room / c.measureText(t).width); c.save(); c.translate(CW / 2, y); c.scale(w, 1); c.fillStyle = '#0009'; c.fillText(t, 0, 4); c.fillStyle = tone; c.fillText(t, 0, 0); c.restore(); };
     H.KINDS.forEach((k, i) => cell(i, () => { small(s => { frameOf(s, RIM[i]); place(s, i, paint(SCENES[i], 90, 88, 11 + i * 97), ART[0], ART[1]); }); write(k.name[0] + k.name.slice(1).toLowerCase(), 71, 72, '#fff6e2'); write(k.tag[0] + k.tag.slice(1).toLowerCase(), 515, 52, RIM[i]); }));
-    cell(BACK, () => small(s => {
+    H.BACKS.forEach((_, n) => cell(BACK + n, () => small(s => {
+        if (n && BACK_ART[n]) { const [rim, ...art] = BACK_ART[n]; frameOf(s, rim); place(s, BACK + n, paint(art, 90, 129, 5 + n), 5, 5); return; }
         frameOf(s, '#e9b949'); const p = paint([b => { b.fillStyle = '#5c0f24'; b.fillRect(0, 0, 90, 129); bits2.seed = 3; for (let y = -1; y < 12; y++) for (let x = -1; x < 9; x++) bits2.poly(b, (x + y) % 2 ? '#7d1830' : '#430a1b', x * 12 + 6, y * 12, x * 12 + 12, y * 12 + 6, x * 12 + 6, y * 12 + 12, x * 12, y * 12 + 6); const f = b.createRadialGradient(45, 64, 4, 45, 64, 60); f.addColorStop(0, '#ff9a4a88'); f.addColorStop(1, '#ff9a4a00'); b.fillStyle = f; b.fillRect(0, 0, 90, 129); b.strokeStyle = '#e9b949'; b.lineWidth = 1; b.strokeRect(4.5, 4.5, 81, 120); },
-            b => { b.fillStyle = '#e9b949'; b.beginPath(); b.arc(45, 65, 29, 0, 7); b.fill(); b.fillStyle = '#3a0818'; b.beginPath(); b.arc(45, 65, 26, 0, 7); b.fill(); bits2.die(b, 45, 66, 29, { r: -0.1 }); for (const y of [16, 113]) bits2.poly(b, '#e9b949', 45, y - 7, 52, y, 45, y + 7, 38, y); }], 90, 129, 5); place(s, BACK, p, 5, 5);
-    }));
+            b => { b.fillStyle = '#e9b949'; b.beginPath(); b.arc(45, 65, 29, 0, 7); b.fill(); b.fillStyle = '#3a0818'; b.beginPath(); b.arc(45, 65, 26, 0, 7); b.fill(); bits2.die(b, 45, 66, 29, { r: -0.1 }); for (const y of [16, 113]) bits2.poly(b, '#e9b949', 45, y - 7, 52, y, 45, y + 7, 38, y); }], 90, 129, 5); place(s, BACK + n, p, 5, 5);
+    })));
     cell(PACK, () => {
         small(s => { const p = paint([b => { const f = b.createLinearGradient(0, 0, 100, 139); [['0', '#2c0f5c'], ['0.3', '#a3195c'], ['0.62', '#ff6a2c'], ['1', '#5b1a8b']].forEach(([k, t]) => f.addColorStop(+k, t)); b.fillStyle = f; b.fillRect(0, 0, 100, 139); b.save(); b.translate(5, 26); bits2.rays(b, 45, 40, 18, '#ffe27a3a'); b.restore(); const g2 = b.createRadialGradient(50, 64, 4, 50, 64, 52); g2.addColorStop(0, '#ffe98a'); g2.addColorStop(1, '#ffe98a00'); b.fillStyle = g2; b.fillRect(0, 0, 100, 139); },
             b => { for (const [x, y, r2, t] of [[23, 57, -0.5, '#23b873'], [77, 57, 0.5, '#2f6fd6'], [35, 45, -0.2, '#d8273a'], [65, 45, 0.2, '#a678ff']]) bits2.card(b, x, y, 40, r2, t); bits2.die(b, 50, 67, 42, { r: -0.07 }); },

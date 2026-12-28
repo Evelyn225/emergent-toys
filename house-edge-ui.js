@@ -46,4 +46,4 @@ const tag = (text, x, y, z, stock = 'gold') => label(text, x, y, z, stock);
 // Where the pictures can start: under the sign with the words on it.
 const underSign = () => HH < 480 ? 92 : W < 350 ? 178 : 190;
 // Which wallpaper is behind each screen, by its number in the card shader. Nothing means the table is on show.
-const WALLS = { shop: 1, deck: 2, bet: 3, tree: 4, board: 5, binder: 6 };
+const WALLS = { shop: 1, deck: 2, bet: 3, tree: 4, board: 5, binder: 6, dares: 6 };

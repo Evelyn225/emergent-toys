@@ -90,7 +90,7 @@ const SIGNS = (() => {
     ];
 })();
 // They sit six to a cell in cells nothing else uses; the card shader swaps them in.
-const SIGN_AT = 24, SIGN_H = 22;
+const SIGN_H = 22;
 function drawSigns(cell, small) {
-    for (let n = 0; n < 4; n++) cell(SIGN_AT + n, () => small(s => { s.fillStyle = '#221a2e'; s.fillRect(0, 0, PW, PH); for (let i = 0; i < 6 && n * 6 + i < H.KINDS.length; i++) { const k = document.createElement('canvas'); k.width = PW; k.height = SIGN_H; const c = k.getContext('2d'); c.translate(50, 10.5); c.fillStyle = c.strokeStyle = RIM[n * 6 + i]; c.lineJoin = 'miter'; SIGNS[n * 6 + i](c); s.drawImage(k, 0, i * SIGN_H); } }));
+    for (let n = 0; n < Math.ceil(H.KINDS.length / 6); n++) cell(SIGN_AT + n, () => small(s => { s.fillStyle = '#221a2e'; s.fillRect(0, 0, PW, PH); for (let i = 0; i < 6 && n * 6 + i < H.KINDS.length; i++) { const k = document.createElement('canvas'); k.width = PW; k.height = SIGN_H; const c = k.getContext('2d'); c.translate(50, 10.5); c.fillStyle = c.strokeStyle = RIM[n * 6 + i]; c.lineJoin = 'miter'; SIGNS[n * 6 + i](c); s.drawImage(k, 0, i * SIGN_H); } }));
 }

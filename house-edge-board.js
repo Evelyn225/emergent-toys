@@ -2,11 +2,11 @@
 // House Edge: a page of cards to read, used for choosing the deck a run starts with and for showing what a new level brought.
 // Also the pictures for the decks and the different packs. Shares its names with house-edge.html.
 let board = null, melt = null;
-const PACK_CELL = { ANY: PACK, COLD: 58, HOT: 59, TRICK: 60, HEAVY: 61, LUCKY: 62 }, DECK_CELL = 63;
+const PACK_CELL = Object.fromEntries(H.PACKS.map((p, i) => [p.id, PACK + i]));
 const packOf = id => H.PACKS.find(p => p.id === id) || H.PACKS[0], deckOf = id => H.DECKS.find(d => d.id === id) || H.DECKS[0], deckCell = id => DECK_CELL + H.DECKS.indexOf(deckOf(id));
 const listed = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const packDoes = id => packOf(id).does || 'Five cards, all from ' + listed(g.inPack(id).map(k => title(H.KINDS[k].name))) + '. The last one is always shiny.';
-const mine = () => H.openTo(book.xp, book.early), myLevel = () => H.levelOf(book.xp).n;
+const mine = () => H.openTo(book.xp, book.early, book.dares), myLevel = () => H.levelOf(book.xp).n;
 
 function boardAt(i) {
     const n = board.items.length, low = HH < 480, top = low ? 78 : underSign() + 8, bot = low ? 62 : 100, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
@@ -14,7 +14,7 @@ function boardAt(i) {
     const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h];
 }
 function openBoard(items, words, ask) { mode = 'board'; shown = []; pack = null; pile = null; hover = [-999, -999]; board = { items, on: -1, ask, words }; say(...words); ask(null); layBoard(); }
-function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.name + (it.lock ? ', opens at level ' + it.lock : ''), () => { board.on = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); say(it.name, it.lock ? 'Opens at level ' + it.lock + '. You are level ' + myLevel() + '.' : it.does); if (it.kind != null) pairLine({ kind: it.kind }); board.ask(it); }])); }
+function layBoard() { layButtons(board.items.map((it, i) => [...boardAt(i), it.name + (it.lock ? ', locked. ' + it.lock.text : ''), () => { board.on = i; hiss(1500, 3000, 0.06, 0.4); buzz(6); say(it.name, it.lock ? it.lock.text : it.does); if (it.kind != null) pairLine({ kind: it.kind }); board.ask(it); }])); }
 function boardCards(put, dt) {
     board.items.forEach((it, i) => {
         const [x, y, h] = boardAt(i), dx = (hover[0] - x) / h, dy = (hover[1] - y) / h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; let turn = 0;
@@ -23,20 +23,19 @@ function boardCards(put, dt) {
     });
 }
 function boardOver() {
-    board.items.forEach((it, i) => { const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24); if (it.lock) tag('Level ' + it.lock, x, y, z, 'paper'); else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z); });
+    o2.globalAlpha = 1; board.items.forEach((it, i) => { const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24); if (it.lock) tag(it.lock.tag, x, y, z, 'paper'); else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z); });
 }
 // ---------- what a run starts with
 function openDecks() {
-    const open = mine().decks;
-    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: open.includes(d.id) ? 0 : H.levelFor('decks', d.id), note: book.beat.includes(d.id) ? 'Beaten' : '' })), ['Pick a deck', 'It is what you start each run with.'],
+    openBoard(H.DECKS.map((d, i) => ({ cell: DECK_CELL + i, name: d.name, does: d.does, id: d.id, lock: lockOn('decks', d.id), note: book.beat.includes(d.id) ? 'Beaten' : '' })), ['Pick a deck', 'It is what you start each run with.'],
         it => buttons(...(it && !it.lock ? [['Play the ' + it.name, () => { keep(b => { b.deck = it.id; }); [0, 5, 12].forEach((n, i) => tone(494 * 2 ** (n / 12), 496 * 2 ** (n / 12), 0.2, 0.14, 'triangle', i * 0.06)); hiss(900, 3600, 0.16, 0.5); begin(); }, true]] : []), ['Back', () => begin(), !(it && !it.lock)]));
 }
 const deckButton = () => mine().decks.length > 1 && !g.daily ? [[deckOf(g.start).name, openDecks]] : [];
 // ---------- what the last run opened
 const newThings = (from, to) => H.LEVELS.slice(from - 1, to - 1).flatMap(l => [...l.decks.map(id => ({ cell: deckCell(id), name: deckOf(id).name, does: deckOf(id).does, note: 'Deck' })), ...l.kinds.filter(k => !book.early.includes(k)).map(k => ({ cell: k, name: title(H.KINDS[k].name), does: H.KINDS[k].does, kind: k })), ...l.charms.map(id => ({ cell: charmCell(id), name: charmOf(id).name, does: charmOf(id).does }))]);
 function openNews() {
-    const items = g.news.map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.5 + i * 0.22 })), decks = items.some(it => it.note === 'Deck'); g.news = [];
-    openBoard(items, ['Level ' + myLevel(), 'New in the game from now on. Tap one to read it.'], () => buttons(['Play again', () => begin(), true], ...(decks ? [['Pick a deck', openDecks]] : [])));
+    const items = g.news.slice(0, 12).map((it, i) => ({ ...it, in: calm.matches ? 0 : 0.5 + i * 0.22 })), decks = items.some(it => it.note === 'Deck'); const words = [g.newer ? 'New in the game' : 'Level ' + myLevel(), g.newer ? 'You were already past the levels these come in at. Tap one to read it.' : 'New in the game from now on. Tap one to read it.']; g.news = g.news.slice(12); const more = g.news.length > 0; if (!more) g.newer = false;
+    openBoard(items, words, () => buttons(...(more ? [['And ' + g.news.length + ' more', openNews, true]] : []), [g.wave ? 'Play again' : 'Play', () => begin(), !more], ...(decks ? [['Pick a deck', openDecks]] : [])));
 }
 
 // ---------- three cards made into one
@@ -77,5 +76,6 @@ function drawBoard(cell, small, place, write, c) {
         ['#ff9a4a', ['#1f0508', '#7a1a14', '#ff8a2e'], '#5a1420', '#2a0810', 8, s => flameOn(s, 42, 65, 0.86)],
         ['#ffd95a', ['#0c2a18', '#1f6a3a', '#c8d060'], '#1f8f5a', '#0c4a30', 8, s => { for (const y of [58, 52, 46, 40, 34]) { bits2.coinAt(s, 42, y, 15, 0.42); } bits2.star(s, 42, 23, 6, 2.6, 5, '#fff3a0', -0.31); }],
         ['#f0a8ff', ['#160a2e', '#5a2a8a', '#ff9ad8'], '#8a45d6', '#3f1a7a', 1, s => { s.save(); s.translate(42, 40); s.rotate(0.6); s.fillStyle = '#fff'; s.beginPath(); s.moveTo(0, -26); s.quadraticCurveTo(14, -10, 6, 14); s.lineTo(0, 18); s.lineTo(-6, 14); s.quadraticCurveTo(-14, -10, 0, -26); s.fill(); s.strokeStyle = '#8a6ab8'; s.lineWidth = 1.6; s.beginPath(); s.moveTo(0, -20); s.lineTo(0, 27); s.stroke(); s.lineWidth = 1; for (const y of [-8, 0, 8]) { s.beginPath(); s.moveTo(-8, y - 4); s.lineTo(0, y + 2); s.lineTo(8, y - 4); s.stroke(); } s.restore(); }]];
-    decks.forEach(([rim, tones, a, b, n, sign], i) => cell(DECK_CELL + i, () => { small(s => { frameOf(s, rim); place(s, DECK_CELL + i, paint([k => { bits2.sky(k, ...tones); bits2.rays(k, 45, 42, 14, '#ffffff14'); bits2.table(k, 74); }, k => stack(k, a, b, n, sign), k => bits2.star(k, 78, 14, 6, 1.2, 4, '#fff')], 90, 88, 40 + i), ART[0], ART[1]); }); write(H.DECKS[i].name, 71, 64, '#fff6e2'); write(['The usual', 'Freezes', 'Burns', '25 chips', 'Five cards'][i], 515, 52, rim); }));
+    decks.push(...DECK_ART.map(d => [d[0], d[1], d[2], d[3], d[4], d[5]])); const lines = ['The usual', 'Freezes', 'Burns', '25 chips', 'Five cards', ...DECK_ART.map(d => d[6])];
+    decks.forEach(([rim, tones, a, b, n, sign], i) => cell(DECK_CELL + i, () => { small(s => { frameOf(s, rim); place(s, DECK_CELL + i, paint([k => { bits2.sky(k, ...tones); bits2.rays(k, 45, 42, 14, '#ffffff14'); bits2.table(k, 74); }, k => stack(k, a, b, n, sign), k => bits2.star(k, 78, 14, 6, 1.2, 4, '#fff')], 90, 88, 40 + i), ART[0], ART[1]); }); write(H.DECKS[i].name, 71, 64, '#fff6e2'); write(lines[i], 515, 52, rim); }));
 }
