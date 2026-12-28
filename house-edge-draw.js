@@ -163,7 +163,8 @@ let behind = 0, hung = 1;
 const wallpaper = (k, alpha) => cards([{ p: [0, 0, 0], q: [0, 0, 0, 1], h: Math.max(W * 1.6, HH * 1.3), cell: BACK, back: Math.max(2, Math.round(3 * canvas.width / W)), finish: calm.matches ? 0 : 1, glow: -10 - k, alpha }], 1);
 function draw(ui) {
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0.11, 0.063, 0.15, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (mode === 'binder') { gl.disable(gl.DEPTH_TEST); wallpaper(WALLS.binder, 1); cards(ui, 1); return; }
+    // Once a menu's wall is all the way in, nothing behind it can be seen, so none of it is drawn.
+    if (mode === 'binder' || WALLS[mode] && behind >= 1) { hung = WALLS[mode]; gl.disable(gl.DEPTH_TEST); wallpaper(hung, 1); cards(ui, 1); if (mode !== 'binder') drawFoil(); return; }
     flats([0, -9, 9, 18, 0, 0, 0, 0], 1);
     const shade = []; for (const s of g.slicks) { const k = Math.min(1, s.t * 5), a = clamp((s.life - s.t) * 1.6, 0, 1); shade.push(s.p[0], s.p[2], s.r * k, s.r * k, a * 0.94, 1 + s.seed * 0.1, s.fire ? 1 : 0, 0.011); } for (const r of g.rocks) if (!r.done && r.t > 0) { const k = r.t / r.life; shade.push(r.p[0], r.p[2], r.size * 0.6 * (1.5 - k * 0.6), r.size * 0.6 * (1.5 - k * 0.6), 0.75 * k, 0, 0, 0.013); } for (const e of g.enemies) if (Math.abs(e.p[0]) < g.wide && e.p[1] > 0) { const r = e.h * (1.5 + e.p[1] * 0.12) * (1 - e.gone * 0.5); shade.push(e.p[0] + e.p[1] * 0.12, e.p[2] - e.p[1] * 0.1, r, r, 0.55 / (1 + Math.max(0, e.p[1] - e.h) * 0.7) * (1 - e.gone), 0, 0, 0.012); }
     for (const c of g.cards) if (Math.abs(c.p[0]) < g.wide && c.p[1] > 0) shade.push(c.p[0], c.p[2], 0.6, 0.6, 0.4 / (1 + c.p[1] * 0.6), 0, 0, 0.014);
