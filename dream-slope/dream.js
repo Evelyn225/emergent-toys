@@ -5,9 +5,11 @@ import { sd, mesh, merge, paint, clamp, damp, smooth, noise } from './util.js';
 import { centre, height, base, halfWidth } from './path.js';
 import { solidMaterial, U } from './shaders.js';
 import { standing } from './people.js';
+import { Train } from './train.js';
 
 // papers: what the shader draws (see `print_` in shaders.js), and the colour of the air while it lasts
 export const PAPERS = [['目', 'eyes', [1.0, .42, .52]], ['市松', 'checks', [.98, .74, .16]], ['波', 'contours', [.12, .62, .52]], ['赤', 'red', [.72, .05, .06]]];
+const BOW = 52; // seconds a rainbow stays
 const LASTS = 25, SPREAD = 34; // seconds, and how fast the wave starts out
 
 function visitor() { // a long grey coat with a hat and nobody's face. Looks along +z, and has no feet
@@ -50,6 +52,7 @@ export class Dream {
     const r = add(standing(4), plain); r.scale.setScalar(44);
     const lamp = new THREE.Group(), pale = solidMaterial({}); lamp.add(add(lantern(), pale)); this.limbs = Array.from({ length: 6 }, (_, i) => { const a = new THREE.Group(), m = add(limb(), pale); a.rotation.y = (i + .5) / 6 * Math.PI * 2; a.add(m); lamp.add(a); return { m, at: i % 2 * .5 + i * .06 }; }); lamp.scale.setScalar(46);
     this.kinds = [{ o: lamp, up: 74, low: -170, side: 118, v: 6, r: 40, limbs: 1 }, { o: w, up: 34, low: -170, side: 66, v: 11, r: 34 }, { o: e, up: 26, low: -190, side: 92, v: 8, r: 24 }, { o: r, up: -46, low: -210, side: 104, v: 0, r: 40 }]; for (const k of this.kinds) { k.o.visible = false; this.giants.add(k.o); }
+    this.train = new Train(this.giants, on); this.bow = 0; this.nextBow = 110 + Math.random() * 70;
     this.big = null; this.nextBig = 14; this.n = 0; this.see = null; this.next = 32; this.wave = null; this.time = 0; this.k = 0;
   }
   // the wave starts at x, y, t. After a while another one, from wherever you are by then, puts everything back
@@ -63,6 +66,10 @@ export class Dream {
     if (playing && !this.see && !W && (this.next -= dt) < 0) this.meet(S); const V = this.see;
     if (V) { const near = V.t - S.t, dx = S.x - V.x; if (near > 0 && !V.met) { V.t -= 3.2 * dt; V.x += clamp(dx, -1, 1) * (near < 45 ? 1.1 : .3) * dt; } V.up = damp(V.up, V.met ? 0 : 1, V.met ? 5 : 1.5, dt); const y = height(V.x, V.t); this.who.visible = V.up > .01; this.who.position.set(V.x - off.x, y - off.y + .05 + .05 * Math.sin(T * 1.3) - (1 - V.up) * 2.3, -V.t - off.z); this.who.rotation.set(0, Math.atan2(S.x - V.x, V.t - S.t), .025 * Math.sin(T * .9));
       if (playing && !V.met && Math.abs(near) < .6 + S.v * dt && Math.abs(dx) < .95 && S.y - y < 1.9 && !S.dream) { V.met = true; this.on('met'); this.touch(V.x, y + 1, V.t); } if (near < -22 || near > 400 || V.met && V.up < .02) { this.see = null; this.who.visible = false; this.next = 55 + Math.random() * 50; } }
+    this.train.update(dt, S, off, playing);
+    // a rainbow, ahead of you, by day. It keeps its distance
+    if (!this.bow && playing && U.uNight.value < .05 && !W && (this.nextBow -= dt) < 0) { this.bow = 1e-3; const a = (Math.random() - .5) * .7; U.uBow.value.set(Math.sin(a), -.47, -Math.cos(a), 0).normalize(); }
+    if (this.bow) { this.bow += dt; U.uBow.value.w = smooth(0, 9, this.bow) * (1 - smooth(BOW - 12, BOW, this.bow)) * (1 - smooth(.05, .4, U.uNight.value)) * (1 - this.k); if (this.bow > BOW) { this.bow = 0; U.uBow.value.w = 0; this.nextBow = 230 + Math.random() * 200; } }
     // one at a time, out of the mist below, alongside for a while, and behind you
     if (!this.big && (this.nextBig -= dt) < 0) { const k = this.kinds[this.n++ % 4]; this.big = { k, t: S.t + 620, age: 0 }; k.o.visible = true; } const B = this.big;
     if (B) { const { k } = B, o = k.o; B.age += dt; B.t += k.v * dt; const y = base(B.t) + k.low + (k.up - k.low) * smooth(0, 13, B.age), swim = Math.sin(T * .35), x = centre(B.t) + k.side; o.position.set(x - off.x, y - off.y + (k.v > 9 ? 5 * swim : 0), -B.t - off.z);

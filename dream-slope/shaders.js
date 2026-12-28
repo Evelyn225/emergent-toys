@@ -6,7 +6,7 @@ export const U = { // shared by every material
   uFogA: { value: new THREE.Color() }, uFogB: { value: new THREE.Color() }, uFogD: { value: 1 / 2600 }, uNight: { value: 0 }, uGlowP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uGlowC: { value: Array.from({ length: 4 }, () => new THREE.Color()) }, uSnowCol: { value: new THREE.Color(1, 1, 1) },
   uShadow0: { value: null }, uShadow1: { value: null }, uShadow2: { value: null }, uSM0: { value: new THREE.Matrix4() }, uSM1: { value: new THREE.Matrix4() }, uSM2: { value: new THREE.Matrix4() },
   uNoise: { value: null }, uFacade: { value: null }, uRelief: { value: null }, uClear: { value: 0 }, uGlow: { value: new THREE.Vector4() }, uPicA: { value: null }, uPicB: { value: null }, uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uOff: { value: new THREE.Vector3() },
-  uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
+  uBow: { value: new THREE.Vector4(0, -.425, -.905, 0) }, uWarp: { value: new THREE.Vector4() }, uBack: { value: new THREE.Vector4(0, 0, 0, -1e3) }, uPaper: { value: 0 },
   uDeep: { value: null }, uDeepAt: { value: new THREE.Vector4() }, uBase: { value: null }, uPatch: { value: new THREE.Vector4(1e9, 1e9, 1, 1) }, // see snow.js
 };
 
@@ -41,6 +41,14 @@ vec3 print_(vec2 p, vec3 q) { // the four skies (see sky.js)
   if (uPaper < 2.5) { float h = q.y * .42 + 2.6 * texture(uNoise, q.xz / 90.).r + .8 * texture(uNoise, (q.xz + q.y) / 24.).g - uTime * .22, b = fract(h) * 4., w = fwidth(h) * 4. + .03; vec3 c = mix(vec3(.02, .05, .10), vec3(.05, .62, .55), smoothstep(1. - w, 1. + w, b)); c = mix(c, vec3(.70, 1.05, .18), smoothstep(2. - w, 2. + w, b)); c = mix(c, vec3(1.05, 1., .92), smoothstep(3. - w, 3. + w, b)); return mix(c, vec3(.02, .05, .10), smoothstep(4. - w, 4., b)); }
   float drip = texture(uNoise, vec2(p.x / 9., p.y / 160.)).g, run = smoothstep(.44, .52, drip + .12 * sin(p.y * .15)); return mix(vec3(1.05, .10, .07), vec3(.05, .01, .03), run);
 }
+uniform vec4 uBow; // a rainbow: which way its middle is, and how much of it there is
+vec3 bell(vec3 x) { return exp(-x * x); } // never pow(x, 2.): below nought that is anything the card likes
+vec3 bow(vec3 v) { // red outside, and a second one, fainter, the other way round
+  float a = acos(clamp(dot(v, uBow.xyz), -1., 1.)), t = (a - .600) / .078, u = (.850 - a) / .100; vec3 k = vec3(.88, .60, .24), w = vec3(.24, .25, .27);
+  vec3 one = bell((t - k) / w) + vec3(.35, 0., .3) * bell((t - vec3(.02, 0., .02)) / .14), two = bell((u - k) / w);
+  return (one + two * .26 + .10 * smoothstep(.62, .50, a)) * uBow.w * smoothstep(-.10, .10, v.y);
+}
+vec3 bowed(vec3 c, vec3 b) { return c * (1. - .42 * max(b.r, max(b.g, b.b))) + b * (.16 + .42 * dot(c, vec3(.33))); } // against a bright sky it has to take some light away too, or there is no colour in it
 vec3 air(vec3 c, vec3 P) {
   vec3 v = P - cameraPosition; float d = max(length(v), 1e-4), dy = v.y; v /= d;
  
@@ -48,6 +56,7 @@ vec3 air(vec3 c, vec3 P) {
   float a0 = 1.35, a1 = clamp((dy + 190.) / 140., -3.2, 6.), da = a1 - a0, deep = abs(da) < .01 ? exp(-a0) : (exp(-a0) - exp(-a1)) / da, m = 1. - exp(-d * deep * uFogD * 1.5);
   vec3 far = mix(uFogB, uFogA, smoothstep(-.30, .16, v.y)), near = mix(uFogB, far, .35) * .82; vec3 a = mix(near, far, smoothstep(.12, .75, f)); a += uSunCol * (pow(g, 6.) * .20 + pow(g, 40.) * .30);
   c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, 1. - .45 * f); c = mix(c, a, f * .965);
+  if (uBow.w > 0.) c = bowed(c, bow(v) * smoothstep(.15, .55, f) * .85); // it stands in the air between here and there, so far things are behind it
   return sane(mix(c, mix(uFogB, uFogA, .72) * 1.06 + uSunCol * pow(g, 8.) * .10, m * .9));
 }
 vec3 lit(vec3 alb, vec3 N, vec3 V, vec3 P, float ao, float gloss, float sh) {

@@ -331,3 +331,21 @@ test('things dissolve in and out: the near and the far version share out every p
   assert.match(BAYER, /\(x & 1\) << 5 \| \(y & 1\) << 4 \| \(x & 2\) << 2 \| \(y & 2\) << 1 \| \(x & 4\) >> 1 \| \(y & 4\) >> 2/);
   for (const m of [cityMaterial(false, true), terrainMaterial()]) assert.match(m.fragmentShader, /float q = bayer\(gl_FragCoord\.xy\); if \(q < \w+\.x \|\| q >= \w+\.y\) discard;/); assert.equal(cityMaterial().defines.FADE, undefined);
 });
+
+test('a train goes over now and then, high above the roofs, and a rainbow comes and goes by day', async () => {
+  const { Dream } = await load('dream.js'), { U } = await load('shaders.js'), THREE = await load('three.module.min.js'), { centre, height, CELL } = await load('path.js'), said = [], D = new Dream(new THREE.Scene(), (w, p) => said.push([w, p])), T = D.train, off = new THREE.Vector3();
+  const S = { t: 500, x: centre(500), y: height(centre(500), 500), v: 20, dream: 0 }, go = (sec, v, each) => { for (let i = 0; i < sec * 15; i++) { S.t += v / 15; S.x = centre(S.t); S.y = height(S.x, S.t); D.see = null; D.next = 99; D.update(1 / 15, S, off, true); each?.(); } }, night = U.uNight.value; U.uNight.value = 0;
+  try {
+    let trains = 0, over = 1e9, was = null, bows = 0, lit = 0, most = 0, met = 0, last = 0; go(1800, 22, () => {
+      if (T.now && T.now !== was) { trains++; const mid = T.now.T / CELL % 1; assert.ok(Math.abs(mid - .5) < 1e-6, 'between the beams'); assert.ok(T.now.T - S.t > 1300, 'it is never put down in front of you'); } was = T.now;
+      if (T.now) over = Math.min(over, T.at(0)[1] - height(centre(T.now.T), T.now.T)); if (T.now && T.now.go > 0) met = Math.max(met, T.now.go);
+      const w = U.uBow.value.w; assert.ok(Math.abs(w - last) < .05, 'it fades'); if (w > 0 && !last) bows++; if (w > 0) lit++; most = Math.max(most, w); last = w; for (const o of [T.line, T.engine, T.coaches, T.last, T.steam]) if (o.visible && S.t % 7 < 1.5) assert.ok(!o.instanceMatrix.array.some(Number.isNaN)); });
+    assert.ok(trains >= 5 && trains <= 11, `${trains} trains in half an hour`); assert.ok(over > 250, `${over | 0} m up`); assert.ok(met > 2 * 1170, 'it gets all the way across'); assert.equal(said.filter(s => s[0] === 'train').length, trains - (T.now && T.now.go === null ? 1 : 0));
+    assert.ok(bows >= 3 && bows <= 8 && most > .99, `${bows} rainbows`); assert.ok(lit / 15 / 1800 < .25, 'and mostly there is none'); assert.ok(Math.abs(Math.hypot(...U.uBow.value.toArray().slice(0, 3)) - 1) < 1e-6);
+    D.bow = 0; U.uBow.value.w = 0; U.uNight.value = 1; D.nextBow = 0; go(20, 22); assert.equal(U.uBow.value.w, 0, 'not at night'); S.t += 40000; go(.2, 20); assert.equal(T.now, null, 'and it is let go if you are suddenly somewhere else');
+  } finally { U.uNight.value = night; U.uBow.value.w = 0; }
+});
+
+test('no shader squares something that may be negative with pow, which is undefined on a real card', () => {
+  for (const f of ['shaders.js', 'sky.js', 'post.js', 'snow.js', 'textures.js']) { const s = fs.readFileSync(path.join(DIR, f), 'utf8'); assert.doesNotMatch(s, /[^.\w]pow\(\([^()]* - [^()]*\)[^(),]*, (?:vec3\()?2\./, f); }
+});
