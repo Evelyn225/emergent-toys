@@ -21,13 +21,13 @@ test('taxi passes curve gently around parked and slow cars, clear both bodies, a
     const ev = street(dt, vertical, seam, rush);
     const r = JSON.parse(ev(`JSON.stringify((()=>{
       let overlap=false,maxShift=0,maxYaw=0,held=true,out=0;
-      for(let k=0;k<Math.ceil((rush?5.5:4.5)/tick);k++){
+      for(let k=0;k<Math.ceil((rush?7.6:5.5)/tick);k++){
         const old=cab.off;stepTraffic(tick,T+=tick,true);
         maxShift=Math.max(maxShift,Math.abs(cab.off-old)/tick);
         const yaw=carYaw(cab);maxYaw=Math.max(maxYaw,Math.abs(mod(yaw-Math.atan2(cab.hy,cab.hx)+Math.PI,Math.PI*2)-Math.PI));
         overlap ||= !!carContact({...cab,hx:Math.cos(yaw),hy:Math.sin(yaw)},obstacle);
         const al=rel(obstacle.ex-cab.x)*cab.hx+rel(obstacle.ey-cab.y)*cab.hy;
-        if(Math.abs(al)<.4)held &&= cab.off<-.3;
+        if(Math.abs(al)<.4)held &&= cab.off<-.24; // (steered across, not slid: clear of it all the way, furthest out as it draws level)
         out=Math.min(out,cab.off);
       }
       return {overlap,maxShift,maxYaw,held,out,off:cab.off,passed:rel(cab.x-obstacle.ex)*cab.hx+rel(cab.y-obstacle.ey)*cab.hy};

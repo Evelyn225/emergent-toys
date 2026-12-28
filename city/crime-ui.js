@@ -23,7 +23,7 @@ function wantedHud() {
   artText([line], x, y, s, (c, r, k) => pend ? C(GRAY, 12) : c === '.' ? C(GRAY, 7) : C(hue, 15)); // flashing: you can't miss it
   wantedBottom = y + s * 1.2;
   if (!pend && !wanted.seen) {
-    const left = Math.max(0, ESCAPE_T[wanted.stars] - wanted.hideT), sub = `out of sight: losing them in ${Math.ceil(left)}s`, fs = phone ? Math.min(FS, Math.max(9, s - 2)) : FS;
+    const left = Math.max(0, ESCAPE_T[wanted.stars] - wanted.hideT), sub = wanted.eyed ? "a cop's looking at you" : `out of sight: losing them in ${Math.ceil(left)}s`, fs = phone ? Math.min(FS, Math.max(9, s - 2)) : FS;
     g.font = fs + 'px monospace';
     const sw = g.measureText(sub).width, sx = phone ? x - w + 6 : cv.width / 2 - sw / 2;
     g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(sx - 6, y + s + 4, sw + 12, fs + 6);
@@ -31,6 +31,30 @@ function wantedHud() {
     wantedBottom = y + s + fs + 12;
   }
   g.font = FS + 'px monospace';
+}
+
+// ---- who's looking at you: a small arrow each, in a ring round the middle, pointing the way they are (up is straight
+// ahead). Blue, filling from its tail as they work out who you are; red once they have (police-sight.js). In squares, like
+// everything else, and still: it only jumps the once, as it turns red
+const SIGHT_COLS = ['#4aa8ff', '#ff4436', 'rgba(16,44,84,0.75)', 'rgba(0,0,0,0.75)']; // (looking, sure, what's still to fill, the edge)
+function sightArrowAt(u, v) { // along it (-1 tail to 1 tip), and out from its middle: 0 outside, 1 the edge, 2 inside
+  const inside = (u, v) => { v = Math.abs(v); return u < 1 && v < (1 - u) * .46 && u > -.95 + (.85 - v) * .55; };
+  return inside(u, v) ? 2 : [[.2, 0], [-.2, 0], [0, .2], [0, -.2]].some(([p, q]) => inside(u + p, v + q)) ? 1 : 0;
+}
+function drawSightArrows() {
+  if (!sightArrows.length || !wanted.stars || wanted.busted || game || stadiumTVOn() || telescopeActive()) return;
+  const q = Math.max(2, Math.round(Math.min(cv.width, cv.height) / 300)), ring = Math.min(cv.width, cv.height) * .27, cx = cv.width / 2, cy = (rows >> 1) * FS;
+  g.save();
+  for (const s of sightArrows) {
+    const an = s.an - a, ux = Math.sin(an), uy = -Math.cos(an), sure = s.spot >= 1, pop = sure ? Math.max(0, 1 - (T - s.hitT) / .3) : 0;
+    const size = q * 7 * (1 + pop * .5), n = Math.ceil(size * 1.3 / q), x0 = Math.round(cx + ux * ring), y0 = Math.round(cy + uy * ring), full = -.75 + s.spot * 1.75;
+    g.globalAlpha = clamp(s.a, 0, 1);
+    for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+      const u = (i * ux + j * uy) * q / size, k = sightArrowAt(u, (i * uy - j * ux) * q / size);
+      if (k) { g.fillStyle = SIGHT_COLS[k === 1 ? 3 : sure ? 1 : u < full ? 0 : 2]; g.fillRect(x0 + i * q, y0 + j * q, q, q); }
+    }
+  }
+  g.restore();
 }
 
 // ---- busted: pay the fine, or go to jail

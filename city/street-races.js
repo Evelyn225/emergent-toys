@@ -239,7 +239,7 @@ function raceClearRoad(s) {
     if (c === me || c.racer || c.parked || c.owned || c.remote || c.ev || c.pursuit || c.patrol || playerCar(c)) continue;
     if (!raceOnStrip(s, c.x, c.y)) continue;
     const l = randomLane(); if (!l) continue;
-    Object.assign(c, l); c.ex = c.x; c.ey = c.y; c.v = 0; c.loose = false; c.merging = null; c.laneYaw = null; plan(c);
+    Object.assign(c, l); c.ex = c.x; c.ey = c.y; c.v = 0; c.loose = false; c.merging = null; c.psi = c.steer = 0; c.laneYaw = null; plan(c);
   }
 }
 function raceOnStrip(s, x, y) {

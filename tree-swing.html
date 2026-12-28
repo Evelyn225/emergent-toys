@@ -45,19 +45,25 @@
             height: 100%;
             display: block;
             touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
         }
 
+        /* without this a phone flashes the whole picture blue at a tap */
+        #scene, #home, #gear, #links a { -webkit-tap-highlight-color: transparent; }
+
         /* the home button is made of the scene's own dots, in the clock's colours */
-        #home { --day: 0; }
-        #home svg { display: block; }
+        #home, #gear { --day: 0; }
+        #home svg, #gear svg { display: block; }
         #home::after { content: ''; position: absolute; inset: -6px; }
-        #home .bed { fill: #0a1426; opacity: calc(0.35 + 0.2 * var(--day)); }
-        #home .wall { fill: color-mix(in srgb, #fffdf0 calc(var(--day) * 100%), #ffe2a0); }
+        :is(#home, #gear) .bed { fill: #0a1426; opacity: calc(0.35 + 0.2 * var(--day)); }
+        :is(#home, #gear) .wall { fill: color-mix(in srgb, #fffdf0 calc(var(--day) * 100%), #ffe2a0); }
         #home .roof { fill: #d84c40; }
         #home .pane { fill: color-mix(in srgb, #6f9fb8 calc(var(--day) * 100%), #f08a2c); }
         #home .door { fill: #54382e; }
 
         #panel {
+            touch-action: none;
             position: fixed;
             left: 50%;
             bottom: max(14px, env(safe-area-inset-bottom));
@@ -69,12 +75,14 @@
             border: 2px solid #3a4658;
             color: #b9c4d2;
             font-size: 14px;
-            transition: opacity 0.6s;
+            transition: opacity 0.6s, translate 0.6s;
         }
 
+        /* on a phone it slides as the swipe does */
+        @media (hover: none) and (prefers-reduced-motion: no-preference) { #panel.idle { translate: 0 40px; } }
         #panel.idle:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
-        @media (hover: hover) { #panel.idle:hover { opacity: 1; pointer-events: auto; } }
         .row { display: flex; align-items: stretch; height: 34px; }
+        .row[hidden] { display: none; }
         .row + .row { border-top: 2px solid #3a4658; }
 
         #panel button, #panel select {
@@ -86,12 +94,77 @@
             cursor: pointer;
         }
 
+        /* only as a home page, where the panel stays away until this is pressed */
+        #gear { color: #e8ecf2; position: fixed; z-index: 901; padding: 0; border: 0; background: none; line-height: 0; cursor: pointer; }
+        #gear::after { content: ''; position: absolute; inset: -10px; }
+        #gear svg { width: 100%; height: 100%; transition: transform 0.35s cubic-bezier(0.68, -0.55, 0.265, 1.55); }
+        @media (hover: hover) and (prefers-reduced-motion: no-preference) { #gear:hover svg { transform: rotate(90deg); } }
+        @media (prefers-reduced-motion: no-preference) { #gear[aria-expanded="true"] svg { transform: rotate(180deg); } }
+        /* left alone, the buttons and the pointer go too; while they are gone they can't be pressed by accident */
+        #gear, #home { transition: opacity 0.6s, transform 0.2s cubic-bezier(0.68, -0.55, 0.265, 1.55) !important; }
+        .alone #scene { cursor: none !important; }
+        .alone :is(#gear, #home):not(:focus-visible) { opacity: 0; pointer-events: none; }
+        #gear:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+        /* the links are drawn in the scene; these lie over them to be clicked, tabbed to and read out */
+        #links a { position: fixed; z-index: 800; color: transparent; font-size: 10px; overflow: hidden; outline: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+        #links a.held { cursor: grabbing; }
+        /* the search bar is drawn in the scene too; only what is typed is real text, in the same lettering */
+        #seek { position: fixed; z-index: 800; margin: 0; }
+        #seek[hidden] { display: none; }
+        #seek input { display: block; box-sizing: border-box; width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; color: inherit; caret-color: #ffd678; font-family: Tiny5, w95font, monospace; line-height: 1; appearance: none; -webkit-appearance: none; }
+        #seek input::placeholder { color: inherit; opacity: 0.72; }
+        #seek input::-webkit-search-cancel-button { display: none; }
+        #engines { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+        #engines[hidden] { display: none; }
+        #panel #engines button { padding: 8px 4px; }
+        #panel #engines button:not([aria-pressed="true"]) { background: #1b2532; }
+        .drawer { padding: 8px; border-top: 2px solid #3a4658; }
+        .drawer[hidden] { display: none; }
+        .drawer form { display: flex; flex-wrap: wrap; gap: 6px; width: 400px; max-width: 100%; }
+        #icons[hidden] { display: none !important; }
+        #icons, #kept svg, #icon, .glyph { color: #e8ecf2; }
+        #panel .glyph { padding: 0 9px; line-height: 0; }
+        .glyph svg { width: 16px; height: 16px; opacity: 0.8; }
+        .glyph:hover svg, .glyph[aria-expanded="true"] svg { opacity: 1; }
+        #panel #sound[aria-pressed] { color: #e8ecf2; background: none; }
+        #sound[aria-pressed="false"] svg { opacity: 0.45; }
+        #panel #icon { width: 33px; height: 33px; padding: 0; line-height: 0; background: #1b2532; }
+        #panel #icon:not(:has(svg)) { font-size: 11px; line-height: 1; }
+        #panel #icon[aria-expanded="true"] { box-shadow: inset 0 0 0 2px #f0d68a; }
+        #icons { display: flex; flex-wrap: wrap; gap: 2px; width: 100%; margin: 0; padding: 0; border: 0; }
+        #icons label { position: relative; display: grid; place-items: center; width: 31px; height: 31px; font-size: 11px; cursor: pointer; }
+        #icons label input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+        #icons label:hover { background: #1b2532; }
+        #icons label:has(:checked) { background: #2c3a4d; box-shadow: inset 0 0 0 2px #f0d68a; }
+        #icons label:has(:focus-visible) { outline: 2px solid #fff; }
+        #editor svg { width: 22px; height: 22px; }
+        #kept svg { width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; }
+        .drawer input { font: inherit; min-width: 0; width: 90px; padding: 5px 8px; color: #fff; background: #0b1118; border: 1px solid #3a4658; }
+        .drawer :is(input[name="url"], input[name="town"]) { flex: 1; }
+        #towns { display: flex; flex-direction: column; gap: 2px; width: 400px; max-width: 100%; }
+        #panel #towns button { padding: 6px 8px; text-align: left; background: #1b2532; }
+        #found { margin: 6px 0 0; font-size: 12px; }
+        #found:empty { display: none; }
+        #towns:not(:empty) { margin-top: 6px; }
+        #kept { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; max-width: 400px; }
+        #kept:empty { display: none; }
+        #kept span { display: flex; background: #1b2532; }
+        #kept span.held { opacity: 0.5; }
+        #kept button { padding: 5px 8px; }
+        #kept button:first-child { touch-action: none; }
+        #kept button[aria-pressed="true"] { background: #f0d68a; }
+        #source { height: 20px; align-items: center; justify-content: center; font-size: 11px; color: #7d8a9c; text-decoration: none; }
+        #source:hover { color: #fff; }
+        #source[hidden] { display: none; }
         #panel option { background: #0b1118; }
-        #panel .row:first-child button { flex: 1; }
+        #panel .even [aria-expanded="true"] { color: #fff; box-shadow: inset 0 -2px #f0d68a; }
+        #panel .row:first-child button, #panel .even button { flex: 1; white-space: nowrap; }
         @media (max-width: 400px) { #panel button, #panel select { padding: 0 6px; } #panel #hour { margin: 0 6px; min-width: 40px; } }
         #panel button:hover, #panel select:hover { color: #fff; }
         #panel button[aria-pressed="true"] { color: #10161f; background: #f0d68a; }
         #panel :focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+        @media (hover: none) { .row { height: 42px; } #kept button { padding: 9px 10px; } .drawer input, #panel #icon { min-height: 40px; min-width: 40px; } #icons label { width: 38px; height: 38px; } .drawer input { font-size: 16px !important; } #source { height: 24px; } }
 
         #hour {
             appearance: none;
@@ -123,7 +196,10 @@
 </a>
     <canvas id="scene" role="img" aria-label="A rope swing hanging from a big tree beside a lake, with the time written in the sky"></canvas>
     <time id="spoken" class="unseen"></time>
-    <div id="panel">
+    <form id="seek" role="search" hidden><input type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required></form>
+    <nav id="links" aria-label="Your links"></nav>
+    <button id="gear" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel"></button>
+    <div id="panel" hidden>
         <div class="row" role="group" aria-label="Season">
             <button id="now" title="your own time, date and season">now</button>
             <button data-season="0">spring</button>
@@ -142,8 +218,37 @@
             </select>
             <button id="lapse" aria-pressed="false" title="a year in two minutes">lapse</button>
             <button id="fireworks" title="a few over the lake">fireworks</button>
-            <button id="sound" aria-pressed="true">sound</button>
+            <button id="sound" class="glyph" aria-label="sound" aria-pressed="true" title="sound"></button>
+            <button id="more" class="glyph" aria-label="more settings" aria-expanded="false" aria-controls="settings" title="more"></button>
         </div>
+        <div id="settings" class="row even" hidden>
+            <button id="edit" aria-expanded="false" aria-controls="editor" title="a row of your own links, kept in this browser">links</button>
+            <button id="seeking" aria-expanded="false" aria-controls="engines" title="a search bar over the lake">search</button>
+            <button id="where" aria-expanded="false" aria-controls="place" title="whose weather to show">place</button>
+            <button id="hours" aria-pressed="false" title="pressing the clock does this too">24 hour</button>
+            <button id="saver" aria-pressed="false" title="draws less while nobody is playing, for the battery's sake">low power</button>
+        </div>
+        <div id="editor" class="drawer" hidden>
+            <div id="kept"></div>
+            <form>
+                <button type="button" id="icon" aria-expanded="false" aria-controls="icons" title="choose an icon"></button>
+                <input name="url" placeholder="address" aria-label="Address of the link" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" required>
+                <input name="label" maxlength="14" placeholder="name" aria-label="Name of the link">
+                <button>add</button>
+                <fieldset id="icons" hidden><legend class="unseen">Icon</legend></fieldset>
+            </form>
+        </div>
+        <div id="engines" class="drawer" role="group" aria-label="Search bar" hidden></div>
+        <div id="place" class="drawer" hidden>
+            <form>
+                <input name="town" type="search" placeholder="town or city" aria-label="Town or city to show the weather of" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" required>
+                <button>find</button>
+                <button type="button" id="mine" title="roughly, from your connection">where I am</button>
+            </form>
+            <p id="found" role="status"></p>
+            <div id="towns"></div>
+        </div>
+        <a id="source" class="row" href="https://open-meteo.com/" target="_blank" rel="noopener" hidden>real weather from Open-Meteo</a>
     </div>
     <script>
         // ---------------------------------------------------------------- maths
@@ -239,10 +344,15 @@
         // South of the equator the calendar runs half a year out. The time zone is the only
         // hint there is without asking where someone lives.
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        const SOUTH = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Tongatapu|Noumea|Port_Moresby)|^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz|Buenos_Aires|Punta_Arenas)|^Africa\/(Johannesburg|Harare|Maputo|Windhoek|Gaborone|Lusaka)/.test(zone);
+        // Someone can also choose a place to have the weather of. The clock stays their own.
+        let place = null;
+        const placed = q => q && typeof q.name === 'string' && abs(q.lat) <= 90 && abs(q.lon) <= 180 ? q : null;
+        try { place = placed(JSON.parse(localStorage.getItem('tree-swing-place'))); } catch {}
+        const SOUTHERN = /^(Australia|Antarctica)\/|^Pacific\/(Auckland|Fiji|Tongatapu|Noumea|Port_Moresby)|^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz|Buenos_Aires|Punta_Arenas)|^Africa\/(Johannesburg|Harare|Maputo|Windhoek|Gaborone|Lusaka)/.test(zone);
+        const south = () => place ? place.lat < 0 : SOUTHERN;
         function calendarSeason(date) {
             const day = (date - new Date(date.getFullYear(), 0, 1)) / DAY;
-            return ((day - 105) / 91.31 + (SOUTH ? 2 : 0) + 4) % 4; // 0 is mid-April, 1 mid-July
+            return ((day - 105) / 91.31 + (south() ? 2 : 0) + 4) % 4; // 0 is mid-April, 1 mid-July
         }
         const moment = () => new Date(Date.now() + lapsed * DAY);
         function hourNow() {
@@ -251,7 +361,48 @@
             return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
         }
 
-        // Weather comes in spells, picked by the hour itself, so a reload finds the same sky.
+        // The real weather, from Open-Meteo, for wherever the site's host reckons this connection comes
+        // from. Nobody is asked where they are. Until it arrives, or if it never does, the made-up
+        // spells below stand in, as they do when another season is chosen or the year is running.
+        let real = null, realAt = -1e9;
+        const LOOK = 20 * 60e3, here = () => real && !lapse && set.season === null && Date.now() - realAt < 3 * 3600e3;
+        // how wet each weather code looks; the ones that aren't here are dry
+        const WET = {
+            51: 0.22, 53: 0.3, 55: 0.4, 56: 0.25, 57: 0.4, 61: 0.4, 63: 0.6, 65: 0.9, 66: 0.4, 67: 0.8, 71: 0.35, 73: 0.6, 75: 0.95, 77: 0.3,
+            80: 0.45, 81: 0.65, 82: 0.95, 85: 0.5, 86: 0.9, 95: 0.9, 96: 1, 99: 1
+        };
+        function reading({ current: now, daily, hourly, utc_offset_seconds: ahead = 0 }) {
+            const code = now.weather_code, wet = WET[code] || 0, storm = code >= 95 ? 1 : 0, cover = 0.2 + 0.55 * clamp((now.cloud_cover ?? 30) / 100);
+            if (!Number.isFinite(code)) throw 0;
+            // what the branches still carry from the last day: two centimetres loads them, and above freezing it melts
+            const warmth = hourly?.temperature_2m || [];
+            const capped = (hourly?.snowfall || []).reduce((sum, cm, h) => clamp(sum + (cm || 0) / 2 - max(0, (warmth[h] ?? 0) - 1) * 0.12), 0);
+            return {
+                capped, melt: max(0, (warmth.at(-1) ?? 0) - 1) * 0.12 / 3600,
+                cover: storm ? 1 : wet ? max(cover, 0.78 + 0.2 * wet) : cover, wet, storm, breeze: clamp(0.35 + (now.wind_speed_10m ?? 8) / 25, 0.35, 2),
+                snow: code > 70 && code < 78 || code === 85 || code === 86 ? 1 : 0, fog: code === 45 || code === 48 ? 1 : 0,
+                lying: clamp(0.3 + (now.snow_depth || 0) * 7, 0.3, 1), // metres: ten centimetres covers everything
+                sunrise: daily?.sunrise?.[0], sunset: daily?.sunset?.[0], ahead // seconds since 1970, and how far that place's clocks are from UTC
+            };
+        }
+        const json = url => fetch(url, { signal: AbortSignal.timeout(8000), referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : Promise.reject());
+        async function look() {
+            if (document.hidden || lapse || set.season !== null || Date.now() - realAt < LOOK) return;
+            const before = realAt, asking = place;
+            realAt = Date.now(); // one request at a time
+            try {
+                const [lat, lon] = asking ? [asking.lat, asking.lon] : (await json('/api/near.js')).near;
+                const got = reading(await json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,cloud_cover,wind_speed_10m,snow_depth&hourly=snowfall,temperature_2m&past_hours=24&forecast_hours=1&daily=sunrise,sunset&forecast_days=1&timezone=auto&timeformat=unixtime`));
+                if (asking !== place) return; // they have moved on since
+                real = got; lyingAt = -1; missed = false;
+            } catch {
+                if (asking !== place) return;
+                missed = true;
+                realAt = real ? before + 5 * 60e3 : Date.now() - LOOK + 5 * 60e3; // keep the last answer until it is too old to believe
+            }
+        }
+        let missed = false;
+        // Made-up weather comes in spells, picked by the hour itself, so a reload finds the same sky.
         const SPELL = 45 / 1440; // days
         const ODDS = [[0.42, 0.7, 0.94], [0.52, 0.76, 0.86], [0.34, 0.62, 0.9], [0.34, 0.54, 0.94]];
         const KINDS = {
@@ -269,13 +420,21 @@
         // whether or not anyone was here to watch it fall.
         function settled() {
             if (set.season !== null || lapse) return 1;
+            if (here()) return real.lying;
             let sum = 0;
             for (let i = 1; i <= 64; i++) sum += KINDS[spell(spellAt() - i, season)].wet * (1 - i / 80);
             return clamp(0.3 + sum / 9);
         }
-        let lying = 1, lyingAt = -1;
+        // Snow stays on the branches until it is knocked off, however long ago it fell. How much there is to start with:
+        function carried() {
+            if (here()) return real.capped;
+            let sum = 0;
+            for (let i = 32; i >= 1; i--) sum = clamp(sum + KINDS[spell(spellAt() - i, 3)].wet * 0.8 - 0.03);
+            return sum;
+        }
+        let lying = 1, lyingAt = -1, capped = 0, fallen = 0; // capped: how loaded the branches are. fallen: seconds of snowfall since we opened
 
-        const air = { cover: 0.2, wet: 0, breeze: 0.6, storm: 0, day: 1, dusk: 0, gloom: 0, rain: 0, snow: 0, mist: 0, flash: 0, alt: 1 };
+        const air = { cover: 0.2, wet: 0, breeze: 0.6, storm: 0, day: 1, dusk: 0, gloom: 0, rain: 0, snow: 0, mist: 0, flash: 0, alt: 1, local: 0, outside: 0, icy: 0, fog: 0 }; // local, outside: how far the sun and the weather have gone over to the real ones
         const key = { x: 0, y: 0, c: [255, 240, 200], amp: 1 }; // whichever of sun and moon is lighting the scene
         const moon = { x: 0, y: 0, phase: 0, up: 0, lit: 0 };
         const L = [1, 1, 1];
@@ -283,22 +442,35 @@
         const lerp3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
         function atmosphere(dt) {
-            const kind = set.weather || spell(spellAt(), season), want = KINDS[kind], ease = fresh ? 1 : 1 - exp(-dt * (lapse ? 1.2 : 0.45));
+            const local = here(), outside = local && !set.weather, want = outside ? real : KINDS[set.weather || spell(spellAt(), season)], ease = fresh ? 1 : 1 - exp(-dt * (lapse ? 1.2 : 0.45));
             for (const k of ['cover', 'wet', 'breeze', 'storm']) air[k] = mix(air[k], want[k], ease);
+            air.local = mix(air.local, local ? 1 : 0, ease); air.outside = mix(air.outside, outside ? 1 : 0, ease);
+            if (outside) { air.icy = mix(air.icy, real.snow, ease); air.fog = mix(air.fog, real.fog, ease); }
             fresh = false;
-            const cold = sA === 3 ? 1 - sT : sB === 3 ? sT : 0, freeze = smooth(cold * 2.2 - 0.6);
+            const cold = sA === 3 ? 1 - sT : sB === 3 ? sT : 0, freeze = mix(smooth(cold * 2.2 - 0.6), air.icy, air.outside); // it can rain in January and snow in April
             air.snow = air.wet * freeze; air.rain = air.wet * (1 - freeze);
             air.gloom = smooth((air.cover - 0.35) / 0.65);
+            const falling = smooth(air.snow * 4 - 0.2), melt = here() ? real.melt : 0;
+            if (lyingAt < 0) capped = max(carried(), falling);
+            else if (lapse && cold === 0) capped = 0;
+            else capped = clamp(capped + dt * (lapse ? 12 : 1) * (falling / 70 - melt - (air.rain > 0.2 ? 1 / 180 : 0)));
+            fallen += dt * falling;
             if (floor(T / 30) !== lyingAt) { lyingAt = floor(T / 30); lying = settled(); }
 
             // sun: long summer days, short winter ones
-            const hour = hourNow(), long = cos((season - 0.73) * PI / 2), half = 6.3 + 1.9 * long, rise = 12.6 - half;
+            const hour = hourNow(), long = cos((season - 0.73) * PI / 2), usual = 6.3 + 1.9 * long;
+            let half = usual, rise = 12.6 - half;
+            if (real && air.local > 0.001) { // the sun's own times, except near the poles where it may not rise at all
+                const up = (real.sunrise + real.ahead) / 3600 % 24, light = (real.sunset - real.sunrise) / 7200;
+                if (real.sunrise && light > 2 && light < 11) { half = mix(half, light, air.local); rise = mix(rise, up, air.local); }
+            }
             const p = ((hour - rise + 24) % 24) / (half * 2), over = W / 2 + S * 0.12, span = min(S * 0.8, W * 0.46);
             const alt = p <= 1 ? sin(PI * p) : -sin(PI * (p - 1) * half * 2 / (24 - half * 2));
             air.alt = alt;
             air.day = smooth((alt + 0.16) / 0.42);
             air.dusk = exp(-Math.pow((alt - 0.04) / 0.17, 2));
             air.mist = smooth(1 - abs(hour - 6.6) / 2.6) * (1 - 0.6 * air.gloom) * (0.75 - 0.25 * long) + air.rain * 0.2;
+            air.mist = max(air.mist, air.fog * air.outside);
 
             // moon: its true phase, and it rises later the older it is
             moon.phase = ((moment().getTime() - Date.UTC(2000, 0, 6, 18, 14)) / DAY / 29.530588) % 1;
@@ -359,11 +531,11 @@
         let groundY, horizon, bank, ridgeFar, ridgeNear, soft, grain, glow, wood, leaves, canopy, blades;
         let bough = [], trunkEdge, timber, milky, leafSway, scatter, skyKept, groundKept, tier = 1; // which size of house and lantern fits: 0 small, 1, 2 large
         const FINE = 1.5; // the dots are this many times smaller than the ones the sizes and speeds below were first drawn for
-        let pivot, rope, lantern, lampGlow, cabin, land, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
+        let pivot, rope, lantern, lampGlow, cabin, land, sort, rim, relief, slope, crown, glowAt = [-1e9, 0], clockAt;
 
         function resize() {
             const dpr = min(2, window.devicePixelRatio || 1);
-            const vw = innerWidth, vh = innerHeight;
+            const vw = canvas.clientWidth || 800, vh = canvas.clientHeight || 600; // not the window's: a phone's address bar can make them differ // a tab opened in the background can start out with no size
             // to the half pixel, so the hole pattern is two cells wide
             cell = max(2, round(round((min(vw, vh) < 520 ? 3.4 : clamp(vh / 195, 3.5, 6)) * dpr) * 0.93 / 1.5 * 2) / 2);
             canvas.width = round(vw * dpr);
@@ -383,17 +555,20 @@
         }
 
         const home = document.getElementById('home'), sign = home.querySelector('svg');
-        {
-            const parts = { r: 'roof', w: 'wall', G: 'pane', d: 'door' }, dots = [];
-            ['...r...', '..rrr..', '.rrwrr.', 'rrwwwrr', '.wwwww.', '.wdwGw.', '.wdwww.'].forEach((row, y) => [...row].forEach((c, x) => { if (parts[c]) dots.push([x + 1.5, y + 1.5, parts[c]]); }));
-            sign.innerHTML = '<path class="bed" d="' + dots.map(([x, y]) => `M${x - 1.5} ${y}a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0`).join('') + '"/>'
+        // both buttons are lamps like the scene's, on a dark bed so they show against any sky
+        const lamps = (rows, parts, r = 1.5) => { // r: how far the bed reaches round each
+            const dots = rows.flatMap((row, y) => [...row].flatMap((c, x) => parts[c] ? [[x + 1.5, y + 1.5, parts[c]]] : []));
+            return '<path class="bed" d="' + dots.map(([x, y]) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('') + '"/>'
                 + dots.map(([x, y, c]) => `<circle class="${c}" cx="${x}" cy="${y}" r="0.485"/>`).join('');
-        }
+        };
+        sign.innerHTML = lamps(['...r...', '..rrr..', '.rrwrr.', 'rrwwwrr', '.wwwww.', '.wdwGw.', '.wdwww.'], { r: 'roof', w: 'wall', G: 'pane', d: 'door' });
+        document.getElementById('gear').innerHTML = '<svg viewBox="0 0 13 13" aria-hidden="true">' + lamps(['....www', '.ww.www.ww', '.wwwwwwwww', '..wwwwwww', 'wwww...wwww', 'wwww...wwww', 'wwww...wwww', '..wwwwwww', '.wwwwwwwww', '.ww.www.ww', '....www'], { w: 'wall' }, 1.1) + '</svg>';
         // sits on the scene's grid, so its dots line up with the ones behind it
         function placeHome(dpr) {
             const dot = cell / dpr, across = floor((innerWidth - 10) / dot) - 8, down = round(10 / dot) - 1;
             sign.style.width = sign.style.height = dot * 9 + 'px';
             home.style.right = 'auto'; home.style.left = across * dot + 'px'; home.style.top = down * dot + 'px';
+            Object.assign(document.getElementById('gear').style, { width: dot * 13 + 'px', height: dot * 13 + 'px', left: down * dot + 'px', top: max(1, down - 1) * dot + 'px' });
         }
 
         function plant() {
@@ -437,7 +612,7 @@
             const wide = W > H * 1.15;
             const size = round(clamp(min(S * 0.265, W * 0.31), 26 * FINE, 64 * FINE));
             clockAt = { x: wide ? min(W - size * 1.24, W / 2 + S * 0.55) : W / 2, y: round(size * (wide ? 0.24 : 0.36)), size };
-            written = ''; clockBed = null;
+            written = ''; clockBed = null; signs = null; footing = null;
             // a few leaves may drift over the clock's edges, thinning out before they cost it its digits
             const reach = clockAt.size * 1.02 + 5, under = clockAt.y + clockAt.size * 0.68 + 11;
             leaves = leaves.filter(q => max(abs(q.x - clockAt.x) - reach, q.y - under) > 14 * hash(q.x * 9, q.y * 9) - 9);
@@ -459,7 +634,7 @@
         // (1 peaks, 2 foothills, 3 trees, 0 sky), a base tone, which way it faces (-1 left to
         // 1 right, so the light can move across it) and how readily snow lies there.
         function scenery() {
-            land = new Uint8Array(W * H); relief = new Float32Array(W * H); slope = new Float32Array(W * H); crown = new Float32Array(W * H);
+            land = new Uint8Array(W * H); sort = new Uint8Array(W * H); relief = new Float32Array(W * H); slope = new Float32Array(W * H); crown = new Float32Array(W * H);
             // summits: the tallest at any column owns it, and a crooked spine splits its two faces
             const tops = [];
             for (let u = -1.7, k = 0; u < 1.7; k++, u += 0.13 + 0.13 * hash(k, 501)) tops.push({ x: W / 2 + (u + 0.03) * S, h: S * (0.1 + 0.13 * hash(k, 502)), left: 0.62 + 0.5 * hash(k, 503), right: 0.62 + 0.5 * hash(k, 504), k });
@@ -485,7 +660,12 @@
                 ridgeFar[x] = horizon - 1 - floor(max(a, b)); ridgeNear[x] = horizon - round(S * 0.012);
             }
             // trees along the water, back rows first: smaller, paler and closer together
+            const whose = new Uint16Array(W * H), brow = new Float32Array(W * H); // which tree each dot belongs to, and how well its crown catches light from behind
+            let planted = 0;
             const plant1 = (x0, foot, tall, round_, row, hue) => {
+                planted++;
+                const droop = 0.5 + 0.35 * hash(planted, 78), gap = tall * (0.15 + 0.05 * hash(planted, 79)) + 1.2, lop = gap * hash(planted, 80);
+                const kin = (round_ ? 2 : 0) + (hash(planted, 77) < 0.45 ? 1 : 0);
                 const half = round_ ? tall * 0.36 : tall * 0.24;
                 for (let v = 0; v < tall; v++) {
                     const t = v / tall; // 0 at the tip
@@ -493,9 +673,14 @@
                     for (let u = -floor(tier); u <= floor(tier); u++) {
                         const x = round(x0 + u), y = round(foot - tall + v), n = y * W + x;
                         if (x < 0 || x >= W || y < 0 || y >= horizon) continue;
-                        land[n] = 5 - row; slope[n] = clamp(u / max(1, half) * 1.3, -1, 1);
+                        land[n] = 5 - row; whose[n] = planted; sort[n] = kin; slope[n] = clamp(u / max(1, half) * 1.3, -1, 1);
                         relief[n] = clamp(0.5 - row * 0.07 + hue * 0.5 + (0.45 - t) * 0.5 + (hash(x, y) - 0.5) * 0.26 + (!round_ && v % 3 === 2 ? -0.12 : 0), 0.02, 1);
-                        crown[n] = round_ ? clamp(1.15 - t * 1.7 - abs(u) / (half + 1) * 0.3) : v % 3 === 0 || t < 0.25 ? 0.95 : 0.3;
+                        brow[n] = round_ ? clamp(1.15 - t * 1.7 - abs(u) / (half + 1) * 0.3) : v % 3 === 0 || t < 0.25 ? 0.95 : 0.3;
+                        // where snow lies: in heaps over a round crown, and along a fir's boughs, which droop from the
+                        // trunk at their own angles, are laden unevenly, and show dark only in the gaps beneath them
+                        const heap = noise(x / (S * 0.011) + planted * 7, y / (S * 0.008)) - 0.5;
+                        const bough = (v - abs(u) * droop + heap * 2.6 + (u < 0 ? lop : 0) + 40) / gap % 1;
+                        crown[n] = round_ ? clamp(1.4 - t * 1.55 - abs(u) / (half + 1) * 0.3 + heap * 1.1) : clamp(1.15 - 1.5 * smooth((bough - 0.5) * 3.4) * smooth(t * 5) + heap * 0.5);
                         if (y < ridgeNear[x]) ridgeNear[x] = y;
                     }
                 }
@@ -514,8 +699,24 @@
             plant1(cabin + [4, 8, 12][tier], horizon - 1, [13, 23, 35][tier], false, 1, -0.05);
             for (let x = 0; x < W; x++) for (let y = horizon - round(S * 0.012) - (hash(x, 31) < 0.4 ? 1 : 0); y < horizon; y++) { // scrub, with a mown bank by the house
                 const n = y * W + x, lawn = x > cabin - 3 && x < cabin + plot + 2;
-                land[n] = 3; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
+                land[n] = 3; whose[n] = 0; sort[n] = 4; slope[n] = 0; relief[n] = lawn ? 0.85 : 0.2 + 0.25 * hash(x, y); crown[n] = 0.7;
                 if (y < ridgeNear[x]) ridgeNear[x] = y;
+            }
+            // Edges that a low sun or moon behind them can catch: a crisp line against open sky that melts
+            // away inwards, and a fainter one over the crown of each tree, less the further it stands below the skyline.
+            rim = new Float32Array(W * H);
+            const inside = new Float32Array(W * H).fill(99); // dots from open sky
+            const near = (n, x, y) => { inside[n] = min(inside[n], (y < 0 ? 0 : x < 0 || x >= W || y >= horizon ? 99 : inside[y * W + x]) + (x === n % W || y === floor(n / W) ? 1 : 1.41)); };
+            for (let y = 0; y < horizon; y++) for (let x = 0; x < W; x++) { const n = y * W + x; if (!land[n]) inside[n] = 0; else for (const [u, v] of [[-1, 0], [-1, -1], [0, -1], [1, -1]]) near(n, x + u, y + v); }
+            for (let y = horizon - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const n = y * W + x; if (land[n]) for (const [u, v] of [[1, 0], [1, 1], [0, 1], [-1, 1]]) near(n, x + u, y + v); }
+            for (let y = 0; y < horizon - 1; y++) for (let x = 0; x < W; x++) {
+                const n = y * W + x, tree = land[n] > 2, d = inside[n] - 1;
+                if (!land[n]) continue;
+                rim[n] = 0.7 * exp(-d / 0.9) + 0.3 * exp(-d / (S * (tree ? 0.012 : 0.022)));
+                if (!whose[n]) continue;
+                const over = (u, v) => y + v >= 0 && whose[(y + v) * W + clamp(x + u, 0, W - 1)] !== whose[n];
+                const top = over(0, -1) ? 1 : over(-1, -1) || over(1, -1) ? 0.6 : over(0, -2) ? 0.4 : 0;
+                rim[n] = max(rim[n], top * clamp(brow[n] * 1.5) * 0.95 * exp(-d / (S * 0.075)));
             }
         }
 
@@ -689,8 +890,10 @@
         const drops = [], rings = [];
         const MAX_DROPS = 900;
 
+        const BARE = colours('325850 304e58 5f5552 545260 6e6a60'); // by winter: two firs that stay green, two broadleaves down to brown and plum-grey twigs, and dry reeds
         function backdrop(snow) {
             const far = blend(YEAR.hillFar), near = blend(YEAR.hillNear), drift = floor(T * (0.4 + air.breeze * 0.9));
+            const wintry = level([0, 0, 0, 1]), trees = BARE.map(c => c.map((v, n) => mix(near[n], v, wintry) * L[n]));
             for (const c of [far, near]) for (let n = 0; n < 3; n++) c[n] *= L[n];
             const cap3 = SNOW.map((v, n) => v * L[n]), mid3 = near.map((v, n) => mix(v, far[n], 0.45)), always = level([0.55, 0.12, 0.3, 1]);
             const toward = clamp((key.x - W / 2) / (S * 0.1), -1, 1) * (0.4 + 0.6 * key.amp);
@@ -699,11 +902,12 @@
                 for (let y = 0; y < horizon; y++) for (let x = 0; x < W; x++) glow[y * W + x] = exp(-hypot(x - key.x, y - key.y) / (S * 0.2));
             }
             const dark = Math.pow(1 - air.day, 2) * (1 - air.gloom), halo = key.amp * (0.3 + 0.62 * air.day + 0.3 * air.dusk);
+            const edge = lerp3(key.c, [255, 236, 190], 0.2 + 0.5 * air.dusk), backlit = min(1, key.amp * 1.7) * mix(1.5, 1.8, air.dusk) * (1 - 0.5 * air.cover);
             const thick = 0.6 - air.cover * 0.34, lit = lerp3(lerp3([40, 50, 86], [255, 255, 255], air.day), [255, 172, 140], air.dusk * 0.6);
             const shade = 1 - air.gloom * (0.36 + 0.24 * air.storm), puff = lit.map((v, n) => v * shade * (1 - air.gloom * [0.1, 0.05, 0][n]) + air.flash * 90);
             // the sky and far shore drift slowly, so they are redrawn on the frames the ground isn't
             const sky4 = horizon * W * 4;
-            if (turn % 2 && skyKept && !lapse) px.set(skyKept);
+            if (turn % (spare ? 4 : 2) && skyKept && !lapse) px.set(skyKept);
             else {
                 const p = px, wide = W;
                 for (let y = 0; y < horizon; y++) {
@@ -714,13 +918,14 @@
                         if (land[i]) {
                             const kind = land[i], lit = slope[i] * toward; // lit from whichever side the light is on
                             if (kind > 2) {
-                                const cap = snow * smooth((crown[i] - grain[i] * 0.75) * 2.5) * 0.92, k = (0.5 + relief[i] * 1.25) * (1 + lit * 0.4), back = (kind - 3) * 0.13 + air.wet * 0.12, warm = (relief[i] - 0.4) * 0.5;
-                                r = mix(near[0] * k * (1 + warm), cap3[0], cap); gr = mix(near[1] * k, cap3[1], cap); b = mix(near[2] * k * (1 - warm * 0.6), cap3[2], cap);
+                                const cap = snow * smooth((crown[i] - grain[i] * 0.75) * 2.5) * 0.92, k = (0.5 + relief[i] * 1.25) * (1 + lit * 0.4), back = (kind - 3) * 0.13 + air.wet * 0.12, warm = (relief[i] - 0.4) * 0.5, own = trees[sort[i]];
+                                const sunny = 0.86 + lit * 0.22 + (relief[i] - 0.5) * 0.3, cool = 1 - sunny; // snow keeps its blue in shade
+                                r = mix(own[0] * k * (1 + warm), min(255, cap3[0] * (sunny - cool * 0.35)), cap); gr = mix(own[1] * k, min(255, cap3[1] * sunny), cap); b = mix(own[2] * k * (1 - warm * 0.6), min(255, cap3[2] * (sunny + cool * 0.6)), cap);
                                 r = mix(r, skyLow[0], back); gr = mix(gr, skyLow[1], back); b = mix(b, skyLow[2], back);
                             } else {
                                 const peaks = kind === 1, body = peaks ? far : mid3, cap = min(1, snow * 1.1 + (peaks ? always : 0)) * crown[i] * (peaks ? 0.95 : 0.6);
                                 const k = 1 + lit * (peaks ? 0.36 : 0.26) - (peaks ? 0.27 : 0.1), white = 0.86 + lit * 0.2;
-                                const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * 0.18 * halo + air.wet * 0.35);
+                                const veil = clamp((peaks ? 0.04 + relief[i] * 0.36 : 0.06 + relief[i] * 0.3) + glow[i] * (0.18 + 0.2 * glow[i]) * halo + air.wet * 0.35);
                                 r = mix(mix(body[0] * k, min(255, cap3[0] * white), cap), skyLow[0], veil); gr = mix(mix(body[1] * k, min(255, cap3[1] * white), cap), skyLow[1], veil); b = mix(mix(body[2] * k * (1 - lit * 0.06), min(255, cap3[2]), cap), skyLow[2], veil);
                             }
                         } else {
@@ -737,6 +942,11 @@
                             }
                             r = mix(r, key.c[0], s); gr = mix(gr, key.c[1], s); b = mix(b, key.c[2], s);
                             r = mix(r, puff[0], cloud); gr = mix(gr, puff[1], cloud); b = mix(b, puff[2], cloud);
+                        }
+                        if (rim[i] > 0.02 && glow[i] > 0.04) { // light spilling round the edge of what the sun or moon is behind
+                            const facing = land[i] > 2 ? 1 + 0.45 * slope[i] * clamp((key.x - x) / (S * 0.08), -1, 1) : 1; // each crown catches it most on the near side
+                            const s = min(0.92, rim[i] * Math.pow(glow[i], 1.4) * smooth(glow[i] * 3 - 0.12) * backlit * facing);
+                            r = mix(r, edge[0], s); gr = mix(gr, edge[1], s); b = mix(b, edge[2], s);
                         }
                         p[o] = r; p[o + 1] = gr; p[o + 2] = b;
                     }
@@ -958,7 +1168,7 @@
             }
             const seen = moon.up * (1 - air.day * 0.82) * veil;
             if (seen < 0.03) return;
-            const M = max(7, round(S * 0.062)), edge = cos(moon.phase * PI * 2), wax = (moon.phase < 0.5) !== SOUTH, turn2 = SOUTH ? -1 : 1;
+            const M = max(7, round(S * 0.062)), edge = cos(moon.phase * PI * 2), wax = (moon.phase < 0.5) !== south(), turn2 = south() ? -1 : 1;
             for (let v = -M; v <= M; v++) for (let u = -M; u <= M; u++) {
                 const a = u / (M + 0.3), b = v / (M + 0.3), x = round(moon.x + u), y = round(moon.y + v);
                 if (a * a + b * b > 1 || !sky(x, y)) continue;
@@ -993,6 +1203,176 @@
         let twelve = /12/.test(Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle || '');
         try { twelve = JSON.parse(localStorage.getItem('tree-swing-12h')) ?? twelve; } catch {}
         const slate = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+
+        // A row of someone's own links, for when this is their home page. There are none until they add
+        // some, and they stay in their browser. Lettered in dots like the date, over the grass.
+        // The icons are 11 dots square: # is the lettering's colour, o the icon's own.
+        const ICONS = {
+            loud: [[0, 0, 0], '/....#...#/...##....#/.####.#..#/#####..#..#/#####..#..#/#####..#..#/.####.#..#/...##....#/....#...#/'], quiet: [[0, 0, 0], '/....#/...##/.####/#####.#...#/#####..#.#/#####...#/.####..#.#/...##.#...#/....#/'], more: [[0, 0, 0], '////##..##..##/##..##..##/##..##..##////'], // these three are the panel's own
+            gear: [[255, 226, 160], '....###/.##.###.##/.#########/..#######/####...####/####...####/####...####/..#######/.#########/.##.###.##/....###'],
+            mail: [[240, 180, 90], '/###########/#o.......o#/#.o.....o.#/#..o...o..#/#...o.o...#/#....o....#/#.........#/###########//'],
+            play: [[226, 82, 74], '/.#########/###########/####o######/####ooo####/####oooo###/####ooo####/####o######/###########/.#########/'],
+            code: [[127, 200, 232], '/...o...o/..oo...oo/.oo..#..oo/oo...#...oo/oo..##...oo/oo..#....oo/.oo.#...oo/..oo...oo/...o...o/'],
+            map: [[226, 82, 74], '...###/..#####/.##ooo##/.##ooo##/.##ooo##/..#####/..#####/...###/...###/....#/....#'],
+            calendar: [[226, 82, 74], '..#.....#/###########/#ooooooooo#/###########/#.........#/#.#.#.#.#.#/#.........#/#.#.#.o.#.#/#.........#/###########/'],
+            music: [[127, 200, 232], '....#######/....#######/....#.....#/....#.....#/....#.....#/....#.....#/....#..oo.#/.oo.#.ooo##/ooo##.ooo#/ooo#...o/.o'],
+            chat: [[63, 127, 192], '.#########/###########/###########/##oo#o#oo##/##oo#o#oo##/###########/###########/.#########/..###/..##/..#'],
+            search: [[127, 200, 232], '..####/.#oooo#/#oo..oo#/#o....o#/#o....o#/#oo..oo#/.#oooo##/..####.##/.......###/........###/.........#'],
+            shop: [[240, 180, 90], '##/.##/..#########/..#ooooooo#/..#ooooooo#/...#ooooo#/...#######/...#/...#######/...##...##/...##...##'],
+            news: [[127, 200, 232], '#########/#.......#/#.ooo.#.###/#.ooo.#.#.#/#.ooo.#.#.#/#.......#.#/#.#####.#.#/#.......#.#/#.#####.#.#/#.......###/##########'],
+            game: [[226, 82, 74], '/..##...##/.#########/##o####o###/#ooo#####o#/##o####o###/###########/###.....###/##.......##/.#.......#/'],
+            photo: [[127, 200, 232], '...####/.#########/###########/###.ooo.###/##.ooooo.##/##.ooooo.##/##.ooooo.##/###.ooo.###/###########/.#########/'],
+            film: [[226, 82, 74], '###########/#.#.....#.#/###.....###/#.#..o..#.#/###..oo.###/#.#..ooo#.#/###..oo.###/#.#..o..#.#/###.....###/#.#.....#.#/###########'],
+            book: [[240, 180, 90], '/.####.####/#....#....#/#.oo.#.oo.#/#....#....#/#.oo.#.oo.#/#....#....#/#.oo.#.oo.#/#....#....#/.####.####/.....#'],
+            file: [[240, 180, 90], '/.####/######/###########/#ooooooooo#/#ooooooooo#/#ooooooooo#/#ooooooooo#/#ooooooooo#/###########/'],
+            cloud: [[127, 200, 232], '/....###/...#####/..#######/.#########/###########/###########/.#########/..o..o..o/.o..o..o/'],
+            work: [[176, 120, 72], '/....###/...#...#/###########/#ooooooooo#/#ooooooooo#/#####o#####/#ooooooooo#/#ooooooooo#/###########/'],
+            money: [[111, 196, 106], '...####/.########/.##.oo.##/##.o..o.##/##.oo...##/##...oo.##/##.o..o.##/.##.oo.##/.########/...####/'],
+            heart: [[226, 98, 106], '/..oo...oo/.oooo.oooo/ooooooooooo/ooooooooooo/ooooooooooo/.ooooooooo/..ooooooo/...ooooo/....ooo/.....o'],
+            star: [[244, 204, 92], '.....o/.....o/....ooo/....ooo/ooooooooooo/.ooooooooo/..ooooooo/...ooooo/..ooo.ooo/..oo...oo/.o.......o'],
+            leaf: [[111, 196, 106], '.......oooo/.....oooooo/...ooooo#oo/..oooooo#oo/.oooooo#ooo/.ooooo#ooo/.oooo#oooo/.ooo#oooo/..o#oooo/..#.oo/.#'],
+            globe: [[127, 200, 232], '...#####/..#..o..#/.#..o.o..#/#...o.o...#/#ooooooooo#/#...o.o...#/#ooooooooo#/#...o.o...#/.#..o.o..#/..#..o..#/...#####']
+        };
+        const GUESS = { mail: /mail|outlook/, play: /youtube|twitch|vimeo/, film: /netflix|hulu|disney|letterboxd|imdb/, code: /github|gitlab|vercel|stackoverflow/, map: /maps/, calendar: /calendar/, music: /spotify|soundcloud|bandcamp|music/, chat: /discord|slack|whatsapp|telegram|messenger|reddit/, shop: /amazon|ebay|etsy|shop/, news: /news|nytimes|bbc|guardian/, game: /steam|itch\.io|epicgames/, photo: /instagram|photos|flickr|pinterest/, file: /drive|dropbox|docs/, book: /wikipedia|goodreads/, money: /bank|paypal/, search: /google|duckduckgo|bing/ };
+        // what to call a link to it: "maps" for maps.google.com, "bbc" for www.bbc.co.uk
+        const called = url => {
+            const parts = new URL(url).hostname.replace(/^(www|m)\./, '').split('.'), end = parts.length > 2 && parts.at(-2).length < 4 && parts.at(-1).length < 3 ? 2 : 1;
+            return parts[0].length > 2 && parts[0].length < 15 ? parts[0] : parts[max(0, parts.length - end - 1)].slice(0, 14);
+        };
+        const guess = url => { const { hostname, pathname } = new URL(url), at = hostname + pathname; return Object.keys(GUESS).find(k => GUESS[k].test(at)) || 'globe'; };
+        const spots = name => ICONS[name][1].split('/').flatMap((row, v) => [...row].flatMap((c, u) => c === '.' ? [] : [[u, v, c === 'o']]));
+        const picture = name => '<svg viewBox="0 0 11 11" aria-hidden="true" shape-rendering="crispEdges">' + spots(name).map(([u, v, o]) => `<path fill="${o ? `rgb(${ICONS[name][0]})` : 'currentColor'}" d="M${u} ${v}h1v1h-1z"/>`).join('') + '</svg>';
+        let links = [], signs = null, pointed = -1, moving = null; // moving: the link being dragged, and the order it would leave them in
+        const shelf = document.getElementById('links');
+        const address = text => { // only ever a web address: anything else, such as javascript:, is refused
+            try { const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) && !/^[^/]+:\d/.test(text) ? text : 'https://' + text); return /^https?:$/.test(url.protocol) && url.hostname.includes('.') ? url.href : null; } catch { return null; }
+        };
+        try { links = JSON.parse(localStorage.getItem('tree-swing-links')).filter(q => typeof q.label === 'string' && address(q.url) && (q.label.trim() || ICONS[q.icon])).slice(0, 12); } catch {}
+        // a search bar, for those who want one: whose, where it goes, and what they call the words
+        const ENGINES = {
+            google: ['Google', 'https://www.google.com/search', 'q'],
+            duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/', 'q'],
+            bing: ['Bing', 'https://www.bing.com/search', 'q'],
+            brave: ['Brave', 'https://search.brave.com/search', 'q'],
+            ecosia: ['Ecosia', 'https://www.ecosia.org/search', 'q'],
+            startpage: ['Startpage', 'https://www.startpage.com/sp/search', 'query'],
+            wikipedia: ['Wikipedia', 'https://en.wikipedia.org/w/index.php', 'search']
+        };
+        const seek = document.getElementById('seek'), words = seek.firstChild;
+        let engine = null, bar = null;
+        try { engine = localStorage.getItem('tree-swing-search'); } catch {}
+        if (!Object.hasOwn(ENGINES, engine)) engine = null;
+        function layBar(foot, dot) {
+            const wide = min(W - 16, 156), tall = 17, x = round((W - wide) / 2), y = foot - tall, bed = new Map();
+            // a pill: how far inside its edge a dot lies
+            const inside = (u, v) => { const r = (tall - 1) / 2, a = u - clamp(u, r, wide - 1 - r); return r - hypot(a, v - r); };
+            bar = { x, y, wide, tall, edge: [], bed: [] };
+            for (let v = -4; v < tall + 4; v++) for (let u = -4; u < wide + 4; u++) {
+                const d = inside(u, v), n = (y + v) * W + x + u;
+                if (x + u < 0 || x + u >= W || d < -4) continue;
+                bar.bed.push([n, d > 0 ? 1 : 1 + d / 5]);
+                if (d > -0.5 && d <= 0.5) bar.edge.push(n);
+            }
+            const type = max(16, 8 * dot); // smaller than 16px and an iPhone zooms in on it
+            Object.assign(seek.style, { left: (x + 21) * dot + 'px', top: (y + 1) * dot + 'px', width: (wide - 28) * dot + 'px', height: (tall - 2) * dot + 'px' });
+            Object.assign(words.style, { fontSize: type + 'px', letterSpacing: type / 8 + 'px' });
+        }
+        function writeBar(bed) {
+            const on = document.activeElement === words, line = on ? [255, 214, 120] : paleInk, colour = `rgb(${paleInk.map(round)})`;
+            if (seek.style.color !== colour) seek.style.color = colour;
+            for (const [n, a] of bar.bed) if (n >= 0 && n < W * H) { shine(n % W, n / W | 0, bed, a * (on ? 0.9 : 0.6 + 0.2 * air.day)); if (a > 0.5) solid[n] = 1; }
+            for (const n of bar.edge) if (n >= 0 && n < W * H) shine(n % W, n / W | 0, line, on ? 0.95 : 0.55);
+            for (const [u, v, own] of spots('search')) shine(bar.x + 6 + u, bar.y + 3 + v, own ? ICONS.search[0] : line, on ? 1 : 0.9);
+        }
+        // They rest at the bottom and make way for the panel while it is out.
+        let footing = null, footed = 0;
+        const resting = dot => {
+            const tall = document.getElementById('panel').offsetHeight;
+            return H - (tall ? tall + 24 : 18) / dot;
+        };
+        function settle() {
+            const dot = innerWidth / (canvas.width / cell), now = performance.now(), dt = min(0.1, (now - footed) / 1000);
+            footed = now;
+            let to = resting(dot);
+            if (document.activeElement === words) { // hold still while typing, unless a phone's keyboard is in the way
+                const seen = visualViewport, floor = seen ? (seen.offsetTop + seen.height - 10) / dot : H;
+                to = footing - (bar ? max(0, bar.y + bar.tall - floor) : 0);
+            }
+            const from = round(footing);
+            footing = calm.matches || abs(to - footing) < 0.5 ? to : mix(to, footing, exp(-dt * 9));
+            const by = round(footing) - from;
+            if (!by) return;
+            for (const q of signs) {
+                if (moving?.scene && q.n === moving.n) continue; // that one is in the hand
+                q.y += by; q.bed = q.bed.map(([n, a]) => [n + by * W, a]);
+                shelf.children[q.n].style.top = (q.y - 5) * dot + 'px';
+            }
+            if (engine && bar) {
+                bar.y += by; bar.bed = bar.bed.map(([n, a]) => [n + by * W, a]); bar.edge = bar.edge.map(n => n + by * W);
+                seek.style.top = (bar.y + 1) * dot + 'px';
+            }
+        }
+        function layLinks() {
+            const clock = ink, dot = innerWidth / (canvas.width / cell), rows = [[]], gap = 15;
+            let across = 0;
+            signs = (moving?.order || links.map((_, n) => n)).map(n => {
+                const q = links[n];
+                let dots = [], left = 0, right = -1, tall = 0;
+                if (q.label) {
+                    ink = []; stamp(q.label.toUpperCase(), '8px Tiny5', 0, 0, 1, 'date');
+                    const xs = ink.map(c => c[0]), top = min(...ink.map(c => c[1]));
+                    if (ink.length) { left = min(...xs); right = max(...xs); dots = ink.map(c => [c[0] - left, c[1] - top]); tall = max(...dots.map(c => c[1])) + 1; }
+                }
+                let wide = right - left + 1;
+                if (ICONS[q.icon]) { // the icon sits over the middle of its name
+                    const all = max(wide, 11), drop = 14, a = all - wide >> 1, b = all - 11 >> 1;
+                    dots = [...dots.map(([u, v]) => [u + a, v + drop]), ...spots(q.icon).map(([u, v, o]) => [u + b, v, o ? ICONS[q.icon][0] : null])];
+                    wide = all; tall = tall ? tall + drop : 11;
+                }
+                const sign = { n, dots, wide: max(1, wide), tall: max(1, tall) };
+                if (across && across + gap + sign.wide > W - 16) { rows.push([]); across = 0; }
+                across += (across ? gap : 0) + sign.wide; rows.at(-1).push(sign);
+                return sign;
+            });
+            ink = clock;
+            footing ??= resting(dot);
+            let foot = round(footing);
+            if (engine) foot -= 2; // the pill's shade needs a little more room than lettering does
+            for (const row of rows.reverse()) {
+                if (!row.length) continue;
+                let x = round((W - row.reduce((a, q) => a + q.wide + gap, -gap)) / 2);
+                const all = max(...row.map(q => q.tall));
+                for (const q of row) { q.x = x; q.y = foot - (ICONS[links[q.n].icon] ? all : q.tall); // icons line up, named or not
+                    x += q.wide + gap; }
+                foot -= all + 9;
+            }
+            if (engine) layBar(foot, dot);
+            for (const q of signs) {
+                const bed = new Map();
+                for (const [u, v] of q.dots) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const k = (q.y + v + b) * W + q.x + u + a, d = 1 - hypot(a, b) / 5; if (d > (bed.get(k) || 0)) bed.set(k, d); }
+                q.bed = [...bed];
+                const a = shelf.children[q.n];
+                Object.assign(a.style, { left: (q.x - 6) * dot + 'px', top: (q.y - 5) * dot + 'px', width: (q.wide + 12) * dot + 'px', height: (q.tall + 10) * dot + 'px' });
+            }
+        }
+        function writeLinks() {
+            if (!links.length && !engine || !inked) return;
+            if (!signs) layLinks();
+            settle();
+            const bed = lerp3([4, 8, 24], skyTop.map((v, n) => v * [0.22, 0.36, 0.5][n]), air.day), warm = [255, 214, 120];
+            if (engine) writeBar(bed);
+            for (const q of signs) {
+                const held = moving?.scene && q.n === moving.n, on = held || q.n === pointed;
+                if (held) { // it goes with the pointer while the others make room
+                    const dot = innerWidth / (canvas.width / cell), wasX = q.x, wasY = q.y;
+                    q.x = clamp(round(moving.x / dot - q.wide / 2), 5, max(5, W - q.wide - 5)); q.y = clamp(round(moving.y / dot - q.tall / 2), 5, H - q.tall - 5);
+                    q.bed = q.bed.map(([n, a]) => [n + (q.y - wasY) * W + q.x - wasX, a]);
+                }
+                for (const [n, a] of q.bed) if (n >= 0 && n < W * H) { shine(n % W, n / W | 0, bed, a * (on ? 0.95 : 0.62 + 0.26 * air.day)); if (a > 0.5) solid[n] = 1; }
+                for (const [u, v, own] of q.dots) { shine(q.x + u, q.y + v, own || (on ? warm : paleInk), on ? 1 : 0.92); const n = (q.y + v) * W + q.x + u; if (n >= 0 && n < W * H) solid[n] = 1; }
+                if (on) for (let u = 0; u < q.wide; u++) { const n = (q.y + q.tall + 1) * W + q.x + u; shine(q.x + u, q.y + q.tall + 1, warm); solid[n] = 1; }
+            }
+        }
 
         function stamp(text, font, cx, y, spacing, tag) {
             slate.canvas.width = 200; slate.canvas.height = 80;
@@ -1153,26 +1533,28 @@
 let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L[1], ib = mix(164, 250, dust + crack) * L[2];
                         // Ice is a duller mirror than water and a still one: reflections are smeared
                         // downwards and bent by the same frozen lumps every time, and blown snow hides them
+                        const lean = askew ? leanX[i] : 0, drop1 = askew ? leanY[i] : 0; // broken ice lies in plates, each showing its own bit of the view
                         const bend = bumps[i] - 0.5, gloss = (bumps[i] > 0.6 ? 0.3 : 1) * (1 - crack);
                         const over = (r1, g1, b1, a) => { ir = mix(ir, r1, a); ig = mix(ig, g1, a); ib = mix(ib, b1, a); };
-                        const mx = clamp(round(x + bend * 6), 0, W - 1), my = horizon - 1 - d * 1.15;
+                        if (lean) { const k = 1 + lean * 0.022; ir *= k; ig *= k; ib *= k; }
+                        const mx = clamp(round(x + bend * 6 + lean), 0, W - 1), my = horizon - 1 - d * 1.15 + drop1;
                         let mr = 0, mg = 0, mb = 0;
                         for (let n = -1; n <= 1; n++) { const m = (clamp(round(my + n * blur * 1.6), 0, line - 1) * wide + mx) * 4; mr += p[m]; mg += p[m + 1]; mb += p[m + 2]; }
                         over(mr / 3, mg / 3, mb / 3, 0.26 * gloss * (1 - 0.5 * smooth(deep)));
-                        const off = (x + bend * 8 - key.x) / (track * 1.25), sheen = off > 6 || off < -6 ? 0 : exp(-off * off) * sunny * gloss;
+                        const off = (x + bend * 8 + lean * 1.5 - key.x) / (track * 1.25), sheen = off > 6 || off < -6 ? 0 : exp(-off * off) * sunny * gloss;
 // frost specks catch it, always the same ones: glints that came and went would read as water
                         const speck = sheen > 0 && hash(x, y * 131 + 7) < 0.13 ? 0.3 + 0.05 * sin(T * 0.4 + hash(y, x) * 6.3) : 0;
                         if (sheen > 0) over(sun[0], sun[1], sun[2], sheen * (0.38 + speck));
                         if (air.day < 0.6 && d < S * 0.2) {
-                            const o2 = (x + bend * 5 - cabin - [6, 8, 12][tier]) / [4, 6, 9][tier];
+                            const o2 = (x + bend * 5 + lean - cabin - [6, 8, 12][tier]) / [4, 6, 9][tier];
                             over(255, 184, 92, exp(-o2 * o2 - d / (S * 0.08)) * (1 - air.day) * gloss * 0.7);
                         }
                         for (const q of bursts) {
-                            const o3 = (x + bend * 14 - q.x) / (track * 1.3);
+                            const o3 = (x + bend * 14 + lean - q.x) / (track * 1.3);
                             if (o3 < 2 && o3 > -2) over(q.c[0], q.c[1], q.c[2], min(0.42, q.glow * 0.6) * exp(-o3 * o3) * gloss * (0.55 + 0.9 * abs(bend + 0.1)) * (1 - 0.65 * smooth(deep)));
                         }
                         if (stencil && ice >= 0.5) {
-                            const cx = round(x + bend * 2), cy = horizon - 1 - d * squash;
+                            const cx = round(x + bend * 2 + lean), cy = horizon - 1 - d * squash + drop1;
                             if (cy < foot + 2 && cx >= 0 && cx < W) {
                                 let q = 0;
                                 for (const v of [-1.5, 0, 1.5]) { const m = round(cy + v); if (m >= 0 && m < horizon) { const k = stencil[m * W + cx]; if (k === 2 || (k && lit2)) q += v ? 0.25 : 0.5; } }
@@ -1192,10 +1574,11 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         // Shadows are cast, not painted: every leaf, branch and rope is projected onto the grass
         // from wherever the sun or moon stands. Light comes from across the lake, so shadows fall
         // towards us, slide away from the light and stretch as it sinks.
-        let brushed; // when each cell of branch last had its snow knocked off
-        const regathered = i => clamp((T - brushed[i]) / 50); // and how much has come back since
+        let brushed; // how much snow had fallen when each cell of branch last had its own knocked off
+        const regathered = i => clamp((fallen - brushed[i]) / 50); // and how much has come back since, which takes more of it falling
         let leafX, leafY, leafShade, leafPhase, leafKeep, leafKind, leafBig, leafDeep, shaking;
         let shadeMap, limbs, fall = { x: 0, y: 0.2, foot: 0 };
+        let spare = false; // saving power: what changes slowly is redrawn less often still
         let turn = 0; // the shadows and the beams are each worked out on alternate frames
         function cast(leafy) {
             if (++turn % 2 && fall.foot) return;
@@ -1357,7 +1740,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                     bearing[n] = (atan2(y - key.y, x - key.x) / (PI * 2) + 1) % 1 * BEAMS; away[n] = hypot(x - key.x, y - key.y);
                 }
             }
-            if (turn % 2) trace();
+            if (turn % (spare ? 4 : 2) === 1) trace();
             glare();
             light(strength);
         }
@@ -1388,7 +1771,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         }
         // the glare, on a half-size map of open sky
         function glare() {
-            if (turn % 2) return;
+            if (turn % (spare ? 4 : 2)) return;
             const w = (W + 1) >> 1, h = (H + 1) >> 1, near = S * 0.15, line = horizon / 2, kx = key.x / 2, ky = key.y / 2;
             for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
                 const a = y * 2 * W + x * 2, b = x * 2 + 1 < W ? 1 : 0, c = y * 2 + 1 < H ? W : 0;
@@ -1751,10 +2134,11 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 const close = smooth((0.54 - hypot(x - gx, y - lantern.y) / S) / 0.3);
                 if (up < tall * 0.8) shade(gx + (x - gx) * far, gy + depth * far, a * min(1, 1.8 / far) * close);
             };
-            const p = seat();
-            for (let u = -half; u <= half; u += 0.4) for (let v = -2 * FINE; v <= 2 * FINE; v += 0.5) cast(p.x + u * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v) / FINE) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
+            // drawn a little smaller than a light this close would really throw it, which looked too big
+            const p = seat(), trim = 0.86;
+            for (let u = -half; u <= half; u += 0.4) for (let v = -2; v <= 2; v += 0.4) cast(p.x + u * trim * p.c, p.y - u * p.s, v - S * 0.018, clamp((2.4 - abs(v)) / 1.6) * clamp((half - abs(u)) / 2 + 0.35)); // soft-edged, this close to a flame
             for (const side of [0, 1]) for (let k = 0; k < LINKS; k++) for (let t = 0; t < 1; t += 0.1) {
-                const i = side * KNOTS + k, x = mix(cord.x[i], cord.x[i + 1], t), y = mix(cord.y[i], cord.y[i + 1], t);
+                const i = side * KNOTS + k, x = p.x + (mix(cord.x[i], cord.x[i + 1], t) - p.x) * trim, y = mix(cord.y[i], cord.y[i + 1], t);
                 // gone a third of the way up, sooner on snow: any longer and they sprawl across the bank
                 const a = 0.7 * smooth(((k + t) / LINKS - mix(0.66, 0.8, snow)) / mix(0.34, 0.2, snow)) * (1 - 0.35 * snow);
                 if (a > 0.02) { cast(x, y, -S * 0.018, a); cast(x + 0.6, y, -S * 0.018, a); }
@@ -1871,6 +2255,132 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 } else if (q.y > H + 2 || q.x < -W * 0.3 || q.x > W * 1.3) drops.splice(i, 1);
             }
         }
+        // Ice. A press breaks it: a crushed white spot, jagged arms that run out and fork, and bits of ring
+        // between them, as when something heavy lands. A drag cuts a groove, with a lit lip, a dark one and
+        // the shavings it throws up. Marks are smaller further out, and freeze over from their ends inwards.
+        const HEAL = 9, BLUE = [28, 52, 92];
+        let cracks = [], groove = null, askew = false, leanX = null, leanY = null;
+        const healed = (q, end) => smooth((HEAL - end * 3.5 - q.age) / 3);
+        function tilt() { // how far each spot's reflection is thrown out by the breaks round it
+            if (askew) { leanX.fill(0); leanY.fill(0); }
+            askew = cracks.length > 0;
+            if (!askew) return;
+            if (leanX?.length !== W * H) { leanX = new Float32Array(W * H); leanY = new Float32Array(W * H); }
+            for (const q of cracks) {
+                const k = healed(q, 0.3);
+                if (k > 0.02) for (const [n, u, v, late] of q.plates) if (q.age >= late) { leanX[n] += u * k; leanY[n] += v * k; }
+            }
+        }
+        // on pale ice a white line is lost, so there the crack itself is dark and only its lip is white
+        const isPale = p => {
+            let sum = 0, n = 0;
+            for (let v = -4; v <= 4; v += 2) for (let u = -10; u <= 10; u += 2) { const x = round(p.x + u), y = round(p.y + v); if (x >= 0 && x < W && y > horizon && y < H) { const i = (y * W + x) * 4; sum += px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11; n++; } }
+            return n && sum / n > 112;
+        };
+        const farness = p => { const col = clamp(round(p.x), 0, W - 1); return mix(0.45, 1.15, clamp((p.y - horizon) / max(1, bank[col] - horizon))); };
+        function marks() { // the strongest mark wins where they cross, so crossings don't glare
+            const seen = new Map();
+            return { seen, add(x, y, a, late, end, dark = 0) {
+                x = round(x); y = round(y);
+                if (x < 0 || x >= W || y <= horizon || y >= H - 1 || y >= bank[x]) return;
+                const k = y * W + x, q = seen.get(k);
+                if (!q || abs(q[2]) < a) seen.set(k, [x, y, dark ? -a : a, late, end]);
+            } };
+        }
+        function crack(p) {
+            const size = farness(p), reach = max(11, S * rnd(0.11, 0.14) * size), { seen, add } = marks(), FLAT = 0.46;
+            const spot = (u, v, a, dark) => { const far = min(1, hypot(u, v) / reach); add(p.x + u, p.y + v * FLAT, a, far * 0.13, far, dark); };
+            const walk = (u, v, way, long, a, turn, kept) => { // jagged: straight for a bit, then a kink back towards where it was going
+                let aim = way, left = 0;
+                for (let d = 0; d < long; d += 0.5) {
+                    if ((left -= 0.5) <= 0) { left = rnd(1.5, 4) * max(0.7, size); aim = way + rnd(-turn, turn); }
+                    u += cos(aim) * 0.5; v += sin(aim) * 0.5;
+                    spot(u, v, a * mix(1, 0.45, d / long));
+                    kept?.push([u, v]);
+                }
+            };
+            const n = floor(rnd(5, 8)), turned = rnd(0, PI * 2), arms = [];
+            for (let k = 0; k < n; k++) {
+                const way = turned + (k + rnd(-0.3, 0.3)) / n * PI * 2, path = [];
+                walk(0, 0, way, reach * rnd(0.55, 1), 1, 0.75, path);
+                arms.push(path);
+                for (const at of [rnd(0.3, 0.5), rnd(0.55, 0.8)]) if (Math.random() < 0.65) {
+                    const [u, v] = path[floor(path.length * at)];
+                    walk(u, v, way + (Math.random() < 0.5 ? -1 : 1) * rnd(0.5, 1), reach * rnd(0.18, 0.36), 0.6, 0.5);
+                }
+            }
+            for (const [far, likely, a] of [[0.3, 0.55, 0.55], [0.58, 0.3, 0.4]]) for (let k = 0; k < n; k++) {
+                const one = arms[k][floor(reach * far * rnd(0.85, 1.15) * 2)], two = arms[(k + 1) % n][floor(reach * far * rnd(0.85, 1.15) * 2)];
+                if (!one || !two || Math.random() > likely) continue;
+                const long = hypot(two[0] - one[0], two[1] - one[1]);
+                for (let d = 0; d <= long; d += 0.5) spot(mix(one[0], two[0], d / long), mix(one[1], two[1], d / long), a);
+            }
+            for (let k = 0; k < 12 * size; k++) { const w = rnd(0, PI * 2), d = reach * rnd(0.1, 0.4); spot(cos(w) * d, sin(w) * d, rnd(0.2, 0.45)); } // powder
+            for (let v = -1; v <= 1; v++) for (let u = -2; u <= 2; u++) if (abs(u) + abs(v) * 1.5 < 2.6 * size) spot(u, v / FLAT, 1);
+            for (let k = 0; k < 9 * size; k++) drop('snow', p.x + rnd(-2, 2), p.y - rnd(1, 4), WHITE, rnd(-14, 14));
+            // the plates between the arms, each tipped its own way and less so towards the rim
+            const ways = arms.map(path => { const [u, v] = path.at(-1); return atan2(v, u); }).sort((a, b) => a - b), plates = [];
+            const tips = ways.map((_, k) => [(k % 2 ? 1 : -1) * rnd(2, 5) * size, rnd(-3, 3) * size]);
+            for (let y = Math.ceil(-reach * FLAT); y <= reach * FLAT; y++) for (let x = Math.ceil(-reach); x <= reach; x++) {
+                const far = hypot(x, y / FLAT) / reach, X = round(p.x) + x, Y = round(p.y) + y;
+                if (far > 0.95 || X < 0 || X >= W || Y <= horizon || Y >= bank[X]) continue;
+                const way = atan2(y / FLAT, x), k = (ways.findIndex(a => a > way) + n) % n, much = smooth((0.95 - far) * 2.2);
+                plates.push([Y * W + X, tips[k][0] * much, tips[k][1] * much, far * 0.13]);
+            }
+            cracks.push({ dots: [...seen.values()], plates, age: 0, pale: isPale(p) });
+            groove = null;
+            if (cracks.length > 160) cracks.shift();
+        }
+        function scrape(p, from) {
+            const size = farness(p), { seen, add } = marks();
+            groove ??= { x: from.x, y: from.y, run: 0, pale: isPale(from) }; // one stroke is one kind of line, whatever it crosses
+            const plates = [];
+            // curves from the middle of the last stretch to the middle of this one, so corners come out round
+            const to = { x: (from.x + p.x) / 2, y: (from.y + p.y) / 2 }, long = hypot(to.x - groove.x, to.y - groove.y) + 0.01, n = Math.ceil(long * 2);
+            const wide = clamp(2.4 - long * 0.05, 1.2, 2.4) * size; // a quick stroke barely bites
+            for (let i = 0; i < n; i++) {
+                const t = i / n, x = mix(mix(groove.x, from.x, t), mix(from.x, to.x, t), t), y = mix(mix(groove.y, from.y, t), mix(from.y, to.y, t), t);
+                groove.run += long / n;
+                const bite = min(1, groove.run / 7), rough = noise(groove.run * 0.35, 3), late = t * 0.03;
+                for (let v = 0; v < wide; v++) add(x, y + v, bite * (v ? 0.5 : 0.95) * mix(0.55, 1, rough), late, 0.2 + 0.5 * v / wide);
+                add(x, y + max(1, round(wide)), bite * 0.5, late, 0.3, 1);
+                if (Math.random() < 0.3 * bite) { // shavings lie either side of it
+                    const side = Math.random() < 0.6 ? 1 : -1, off = rnd(1.5, 5) * size;
+                    add(x + rnd(-2, 2), y + side * off * 0.6 + (side > 0 ? wide : 0), rnd(0.25, 0.7), late + 0.08, 0.75);
+                }
+            }
+            if (Math.random() < 0.7) drop('snow', to.x, to.y - 1, WHITE, clamp((p.x - from.x) * 1.5, -22, 22) + rnd(-5, 5));
+            for (const [x, y, a] of seen.values()) if (a > 0.5) for (const v of [-2, -1, 1, 2, 3]) { // and it frays whatever is mirrored beside it
+                const Y = y + v;
+                if (Y > horizon && Y < bank[x]) plates.push([Y * W + x, (hash(x >> 1, Y) - 0.5) * 5 * size / abs(v), 0, 0]);
+            }
+            groove.x = to.x; groove.y = to.y;
+            cracks.push({ dots: [...seen.values()], plates, age: 0, pale: groove.pale });
+            if (cracks.length > 160) cracks.shift();
+        }
+        function drawCracks(dt) {
+            // lit as the ice round them is: by the sky, and by the sun or moon along its glow, but not by the lantern
+            const white = WHITE.map((v, n) => min(255, v * (L[n] + 0.1 * (1 - air.day)))), blue = BLUE.map((v, n) => v * L[n]), faint = mix(0.9, 1, air.day), shiny = key.c.map(v => mix(v, 255, 0.6)), bright = [0, 0, 0];
+            const lit = (x, y, a) => {
+                const deep = min(1.2, (y - horizon) / (S * 0.32)), off = (x - key.x) / (S * (0.05 + deep * 0.16) * 1.25);
+                const glow = off > 3 || off < -3 ? 0 : exp(-off * off) * smooth(deep * 9) * min(1, key.amp * 1.7);
+                for (let n = 0; n < 3; n++) bright[n] = mix(white[n], shiny[n], min(1, glow * 0.85));
+                shine(x, y, bright, min(1, a * mix(faint, 1, min(1, glow))));
+            };
+            for (const q of cracks) {
+                q.age += dt;
+                for (const [x, y, a, late, end] of q.dots) {
+                    if (q.age < late) continue;
+                    const left = healed(q, end), b = abs(a) * left * (1 + 0.25 * max(0, 1 - q.age * 4));
+                    if (b < 0.02) continue;
+                    const dark = q.pale !== a < 0;
+                    if (dark) shine(x, y, blue, min(1, b * 0.9)); else lit(x, y, b);
+                    if (a > 0.5 && y + 1 < bank[x]) { if (dark) lit(x, y + 1, b * 0.9); else shine(x, y + 1, blue, min(1, b * 0.3)); }
+                    if (b > 0.45) solid[y * W + x] = 1; // too fine a line to survive the dithering
+                }
+            }
+            cracks = cracks.filter(q => q.age < HEAL);
+        }
         function ring(x, y, life = 1) { if (rings.length < 14) rings.push({ x, y, r: 0, life }); }
 
         // ---------------------------------------------------------------- frame
@@ -1902,11 +2412,13 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             atmosphere(dt);
             const winter = w(3), snow = smooth(winter * 1.6 - 0.35) * lying, leafy = leafiness();
             backdrop(snow);
+            tilt();
             lake(smooth(winter * 1.4 - 0.4));
+            if (cracks.length) drawCracks(dt);
             writeClock(); // after the lake, which mirrors it from its own stencil
             haze();
             ground(snow, sA === 2 || sB === 2 ? smooth(w(2) * 1.6 - 0.5 + (sA === 2 ? sT : 0)) * (1 - snow) : 0, w(0), leafy);
-            trunk(snow);
+            trunk(snow * capped);
             foliage(leafy);
             drawSwing(snow);
             drawLantern(); // it hangs in front of the swing
@@ -1921,6 +2433,7 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             weather(still ? dt : dt * 0.25, snow, w(2) + (sA === 2 ? sT * leafy : 0), w(0), w(1));
             if (air.rain > 0.02) downpour();
             fringe();
+            writeLinks();
             dither();
             sctx.putImageData(image, 0, 0);
 
@@ -1976,22 +2489,27 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         }
 
         let last = 0, signDay;
+        let saver = false, touched = 0;
+        try { saver = localStorage.getItem('tree-swing-low-power') === 'on'; } catch {}
+        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, () => touched = performance.now(), { passive: true });
         function frame(now) {
             requestAnimationFrame(frame);
             const dt = (now - last) / 1000;
-            if (dt < 0.03) return; // 30 fps is plenty for fat pixels
+            const easy = saver && !lapse && !moving && !swing.held && !shells.length && now - touched > 4000 && abs(swing.v) < 1.1;
+            if (dt < (easy ? 0.046 : 0.03)) return; // 30 fps is plenty for fat pixels, and 20 will do when nobody is playing
             last = now;
-            const d = min(dt, 0.05);
-            for (let i = 0; i < 3; i++) step(d / 3);
+            spare = easy;
+            const d = min(dt, easy ? 0.08 : 0.05), steps = max(3, round(d * 90));
+            for (let i = 0; i < steps; i++) step(d / steps);
             draw(d);
             label();
             mixSound();
             const day = air.day.toFixed(2);
-            if (day !== signDay) home.style.setProperty('--day', signDay = day);
+            if (day !== signDay) for (const b of [home, gear]) b.style.setProperty('--day', signDay = day);
         }
 
         // ---------------------------------------------------------------- input
-        const at = e => ({ x: e.clientX / innerWidth * canvas.width / cell, y: e.clientY / innerHeight * canvas.height / cell });
+        const at = e => ({ x: e.clientX / canvas.clientWidth * canvas.width / cell, y: e.clientY / canvas.clientHeight * canvas.height / cell, finger: e.pointerType === 'touch' });
         const onSwing = p => {
             const q = seat();
             if (hypot(p.x - q.x, p.y - q.y) < max(HALF() * 1.7, 9)) return true;
@@ -2003,9 +2521,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
             const x = p.x + swing.grip.x - pivot.x, y = max(rope * 0.1, p.y + swing.grip.y - pivot.y), k = min(1, rope / hypot(x, y));
             return { x: pivot.x + x * k, y: pivot.y + y * k };
         };
-        const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < 9;
+        const onLantern = p => hypot(p.x - lantern.x, p.y - lantern.y) < (p.finger ? max(9, 30 / canvas.clientWidth * canvas.width / cell) : 9); // a fingertip covers more than it
         const onClock = p => abs(p.x - clockAt.x) < clockAt.size * 1.1 && p.y > 4 && p.y < clockAt.foot;
-        let mode = null, was = null, wasAt = 0;
+        let mode = null, was = null, wasAt = 0, bare = false; // bare: the last press landed where there was nothing to play with
         const iced = () => level([0, 0, 0, 1]) > 0.6; // nothing ripples on ice
         function rustle(p, power) {
             let hit = 0;
@@ -2017,31 +2535,32 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                     if (leafy > 0.15 && Math.random() < 0.012 * power) drop('leaf', q.x, q.y, LEAF[q.kind][sT > 0.5 ? sB : sA][floor(q.shade * (SHADES - 1))]);
                 }
             }
-            // bare branches lose their snow where they are touched, and gather it again slowly
-            const snow = smooth(level([0, 0, 0, 1]) * 1.6 - 0.35) * lying, near = S * 0.05;
+            // bare branches lose their snow where they are touched, and only gather it again when there is more
+            const snow = smooth(level([0, 0, 0, 1]) * 1.6 - 0.35) * lying * capped, near = S * 0.05;
             if (snow > 0.05) for (let y = max(1, Math.ceil(p.y - near)); y <= min(H - 1, p.y + near); y++) for (let x = max(1, Math.ceil(p.x - near)); x <= min(W - 2, p.x + near); x++) {
                 const i = y * W + x;
                 if (!wood[i] || wood[i - W] || hypot(x - p.x, y - p.y) > near) continue;
                 if (grain[i] < snow * regathered(i) && Math.random() < 0.7) drop('snow', x, y - 1, WHITE);
-                brushed[i] = T;
+                brushed[i] = fallen;
             }
             return hit;
         }
         canvas.addEventListener('pointerdown', e => {
             const p = at(e);
             canvas.setPointerCapture(e.pointerId);
+            bare = false; groove = null;
             was = p; wasAt = e.timeStamp;
             if (onLantern(p)) { lampSet = lamp > 0.5 ? 0 : 1; chime(1, 0.4); return; }
             if (onClock(p)) {
-                twelve = !twelve;
-                try { localStorage.setItem('tree-swing-12h', twelve); } catch {}
+                setHours(!twelve);
                 return;
             }
             if (onSwing(p)) { mode = 'swing'; const q = seat(); swing.held = true; swing.grip = { x: q.x - p.x, y: q.y - p.y }; swing.aim = reachable(p); return; }
             mode = 'touch';
             if (rustle(p, 3)) return;
             const col = clamp(round(p.x), 0, W - 1);
-            if (p.y > horizon && p.y < bank[col] && !iced()) { ring(p.x, p.y); chime(1, 0.7, p.x / W); }
+            if (p.y > horizon && p.y < bank[col]) { if (iced()) crack(p); else { ring(p.x, p.y); chime(1, 0.7, p.x / W); } }
+            else bare = true;
         });
         canvas.addEventListener('pointermove', e => {
             const p = at(e);
@@ -2050,12 +2569,13 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
                 was = p; wasAt = e.timeStamp;
                 return;
             }
-            canvas.style.cursor = onLantern(p) || onClock(p) ? 'pointer' : onSwing(p) ? 'grab' : 'default';
+            if (!p.finger) canvas.style.cursor = onLantern(p) || onClock(p) ? 'pointer' : onSwing(p) ? 'grab' : 'default';
             if (was && hypot(p.x - was.x, p.y - was.y) < 4) return;
+            const last = was;
             was = p;
             rustle(p, mode ? 1.5 : 0.5);
             const col = clamp(round(p.x), 0, W - 1);
-            if (mode && p.y > horizon && p.y < bank[col] && !iced()) { ring(p.x, p.y, 0.7); chime(1, 0.45, p.x / W); }
+            if (mode && p.y > horizon && p.y < bank[col]) { if (iced()) scrape(p, last); else { ring(p.x, p.y, 0.7); chime(1, 0.45, p.x / W); } }
         });
         const release = () => {
             if (mode === 'swing') for (const i of [end(0), end(1)]) { // it leaves the hand at whatever speed it had, within reason
@@ -2272,8 +2792,10 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         const LOUDNESS = 0.6;
         // Sound is on unless it was switched off last time. Browsers hold it back until the first
         // click, tap or key, so that is when it fades in.
-        try { loud = localStorage.getItem('tree-swing-sound') !== 'off'; } catch { loud = true; }
-        soundButton.setAttribute('aria-pressed', loud);
+        const SOUND = 'tree-swing-sound';
+        try { loud = localStorage.getItem(SOUND) !== 'off'; } catch { loud = true; }
+        const speaker = () => { soundButton.setAttribute('aria-pressed', loud); soundButton.innerHTML = picture(loud ? 'loud' : 'quiet'); };
+        speaker();
         function startSound() {
             if (!loud || document.hidden || audible()) return;
             const first = !snd;
@@ -2284,8 +2806,8 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         document.addEventListener('visibilitychange', () => { if (!snd) return; if (document.hidden) snd.ac.suspend(); else startSound(); });
         soundButton.addEventListener('click', () => {
             loud = !(loud && audible()); // a press while it is still being held back means "start"
-            try { localStorage.setItem('tree-swing-sound', loud ? 'on' : 'off'); } catch {}
-            soundButton.setAttribute('aria-pressed', loud);
+            try { localStorage.setItem(SOUND, loud ? 'on' : 'off'); } catch {}
+            speaker();
             if (loud) return startSound();
             glide(snd.main.gain, 0, 0.25);
             setTimeout(() => { if (!loud) snd.ac.suspend(); }, 1800);
@@ -2295,20 +2817,33 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         const buttons = [...document.querySelectorAll('[data-season]')], nowButton = document.getElementById('now'), lapseButton = document.getElementById('lapse');
         const hourInput = document.getElementById('hour'), weatherInput = document.getElementById('weather'), panel = document.getElementById('panel');
         let shown = '';
+        const MADE_UP = "Couldn't get the weather there just now, so this is made up.";
         function label() {
             const minute = floor(hourNow() * 12) * 5;
             if (document.activeElement !== hourInput || set.hour === null) hourInput.value = minute;
-            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute].join();
+            const live = !lapse && set.season === null && set.hour === null && !set.weather, state = [set.season, live, lapse, minute, !!here(), set.weather, twelve, saver, place?.name, missed].join();
             if (state === shown) return;
             shown = state;
             hourInput.setAttribute('aria-valuetext', String(floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'));
             buttons.forEach((b, i) => b.setAttribute('aria-pressed', !lapse && i === set.season));
+            hoursButton.setAttribute('aria-pressed', !twelve); saverButton.setAttribute('aria-pressed', saver);
             nowButton.setAttribute('aria-pressed', live);
             lapseButton.setAttribute('aria-pressed', lapse);
+            weatherInput.options[0].textContent = here() ? 'real weather' : 'any weather';
+            const source = document.getElementById('source');
+            source.hidden = !here() || !!set.weather;
+            source.textContent = 'real weather' + (place ? ' in ' + place.name : '') + ' from Open-Meteo';
+            document.getElementById('mine').setAttribute('aria-pressed', !place);
+            if (missed && !here() && place) found.textContent = MADE_UP;
+            else if (found.textContent === MADE_UP) found.textContent = '';
         }
+        const hoursButton = document.getElementById('hours'), saverButton = document.getElementById('saver');
+        function setHours(to) { twelve = to; try { localStorage.setItem('tree-swing-12h', twelve); } catch {} }
+        hoursButton.addEventListener('click', () => setHours(!twelve));
+        saverButton.addEventListener('click', () => { saver = !saver; try { localStorage.setItem('tree-swing-low-power', saver ? 'on' : 'off'); } catch {} });
         function stopLapse() { lapse = false; lapsed = 0; lyingAt = -1; }
         buttons.forEach((b, i) => b.addEventListener('click', () => { stopLapse(); set.season = i; }));
-        nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; });
+        nowButton.addEventListener('click', () => { stopLapse(); set.season = set.hour = lampSet = null; set.weather = weatherInput.value = ''; look(); });
         document.getElementById('fireworks').addEventListener('click', () => {
             const few = floor(rnd(3, 6));
             for (let i = 0, wait = 0; i < few && shells.length < 12; i++, wait += rnd(0.35, 1)) launch(wait);
@@ -2317,11 +2852,241 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         hourInput.addEventListener('input', () => { if (lapse) stopLapse(); set.hour = hourInput.value / 60; });
         weatherInput.addEventListener('change', () => { set.weather = weatherInput.value; });
 
+        const editor = document.getElementById('editor'), editButton = document.getElementById('edit'), kept = document.getElementById('kept'), form = editor.querySelector('form');
+        document.getElementById('icons').insertAdjacentHTML('beforeend', ['', ...Object.keys(ICONS).slice(3)].map(k => `<label title="${k || 'no icon'}"><input type="radio" name="icon" value="${k}" aria-label="${k || 'no icon'}"${k ? '' : ' checked'}>${k ? picture(k) : 'none'}</label>`).join(''));
+        let editing = -1, picked = false, named = false; // picked, named: they chose an icon or a name, so stop guessing it from the address
+        const typing = matchMedia('(hover: hover)'); // going straight to a box is a help with a keyboard, but on a phone it throws one up over the scene
+        // Links are put in order by dragging, either the ones in the scene or their names in the panel.
+        function sortable(el, n, group, scene) {
+            let from = null, dragged = false;
+            const place = () => { signs = null; if (!scene) moving?.order.forEach((k, i) => group.children[k].style.order = i); };
+            const end = keep => {
+                from = null;
+                if (moving?.n !== n) return;
+                const { order } = moving;
+                // once the click that ends a drag has been and gone
+                setTimeout(() => { moving = null; if (keep) { links = order.map(k => links[k]); if (editing >= 0) editing = order.indexOf(editing); save(); } else shelve(); });
+            };
+            el.draggable = false;
+            el.addEventListener('pointerdown', e => { if (e.button || moving) return; dragged = false; from = [e.clientX, e.clientY]; });
+            el.addEventListener('pointermove', e => {
+                if (!from) return;
+                if (!dragged) {
+                    if (hypot(e.clientX - from[0], e.clientY - from[1]) < 7 || links.length < 2) return;
+                    dragged = true; el.setPointerCapture(e.pointerId); group.children[n].classList.add('held');
+                    moving = { n, scene, order: links.map((_, k) => k) };
+                }
+                moving.x = e.clientX; moving.y = e.clientY;
+                if (scene && !signs) return; // the others haven't moved to their new places yet
+                const { order } = moving, at = order.indexOf(n), mid = k => { const r = group.children[k].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.height]; };
+                const far = k => { const [x, y] = mid(k); return hypot(x - e.clientX, (y - e.clientY) * 2); };
+                const to = order.reduce((a, k, i) => far(k) < far(order[a]) ? i : a, at), own = mid(n), other = mid(order[to]);
+                // along a row, only once past the middle of the next one, or a wide name and a narrow one would swap back and forth
+                if (to === at || abs(own[1] - other[1]) < other[2] / 2 && (to > at ? e.clientX < other[0] : e.clientX > other[0])) return;
+                order.splice(at, 1); order.splice(to, 0, n);
+                place();
+            });
+            el.addEventListener('pointerup', () => end(true));
+            el.addEventListener('pointercancel', () => end(false));
+            el.addEventListener('click', e => { if (dragged) { dragged = false; e.preventDefault(); e.stopImmediatePropagation(); } });
+        }
+        const eager = box => { if (typing.matches) box.focus(); };
+        const icons = document.getElementById('icons'), iconButton = document.getElementById('icon');
+        const face = () => { const k = form.elements.icon.value; iconButton.innerHTML = k ? picture(k) : 'icon'; iconButton.setAttribute('aria-label', 'Icon: ' + (k || 'none')); };
+        const choose = open => { icons.hidden = !open; iconButton.setAttribute('aria-expanded', open); };
+        iconButton.addEventListener('click', () => choose(icons.hidden));
+        icons.addEventListener('click', e => { if (e.detail && e.target.name === 'icon') choose(false); }); // but stay for the arrow keys
+        face();
+        function shelve() {
+            signs = null; pointed = -1;
+            shelf.replaceChildren(...links.map((q, n) => {
+                const a = Object.assign(document.createElement('a'), { href: q.url, textContent: q.label || q.icon, rel: 'noreferrer', target: self === top ? '' : '_top' });
+                a.addEventListener('pointerenter', () => pointed = n); a.addEventListener('pointerleave', () => pointed = -1);
+                a.addEventListener('focus', () => pointed = n); a.addEventListener('blur', () => pointed = -1);
+                sortable(a, n, shelf, true);
+                return a;
+            }));
+            kept.replaceChildren(...links.map((q, n) => {
+                const both = document.createElement('span'), change = Object.assign(document.createElement('button'), { type: 'button', title: q.url + '\nclick to change, drag or use the arrow keys to move' }), gone = Object.assign(document.createElement('button'), { type: 'button', textContent: '\u00d7' });
+                if (ICONS[q.icon]) change.innerHTML = picture(q.icon);
+                change.append(q.label || (ICONS[q.icon] ? '' : '?'));
+                change.setAttribute('aria-label', 'Change ' + (q.label || q.icon)); change.setAttribute('aria-pressed', n === editing);
+                gone.setAttribute('aria-label', 'Remove ' + (q.label || q.icon));
+                sortable(change, n, kept, false);
+                change.addEventListener('keydown', e => {
+                    const to = n + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0);
+                    if (to === n || !links[to]) return;
+                    e.preventDefault();
+                    [links[n], links[to]] = [links[to], links[n]];
+                    if (editing === n) editing = to; else if (editing === to) editing = n;
+                    save(); kept.children[to].firstChild.focus();
+                });
+                change.addEventListener('click', () => {
+                    editing = editing === n ? -1 : n;
+                    form.reset(); picked = named = false;
+                    if (editing >= 0) { form.elements.label.value = q.label; form.elements.url.value = q.url; form.elements.icon.value = ICONS[q.icon] ? q.icon : ''; picked = named = true; }
+                    shelve(); face(); eager(form.elements.url);
+                });
+                gone.addEventListener('click', () => { links.splice(n, 1); editing = -1; form.reset(); picked = named = false; save(); face(); eager(form.elements.url); });
+                both.append(change, gone);
+                return both;
+            }));
+            form.querySelector('button:not([type])').textContent = editing < 0 ? 'add' : 'save';
+        }
+        function save() { try { localStorage.setItem('tree-swing-links', JSON.stringify(links)); } catch {} shelve(); }
+        // the two drawers under the panel, one open at a time
+        const where = document.getElementById('where'), placing = document.getElementById('place'), towns = document.getElementById('towns'), found = document.getElementById('found'), search = placing.querySelector('form');
+        const seeking = document.getElementById('seeking'), engines = document.getElementById('engines');
+        engines.innerHTML = ['', ...Object.keys(ENGINES)].map(k => `<button type="button" value="${k}">${k ? ENGINES[k][0].toLowerCase() : 'none'}</button>`).join('');
+        const outfit = () => { // dresses the bar for whichever was chosen
+            seek.hidden = !engine; signs = null;
+            for (const b of engines.children) b.setAttribute('aria-pressed', b.value === (engine || ''));
+            if (!engine) return;
+            const [name, to, field] = ENGINES[engine];
+            seek.action = to; words.name = field; words.placeholder = 'SEARCH ' + name.toUpperCase(); words.setAttribute('aria-label', 'Search ' + name);
+        };
+        outfit();
+        engines.addEventListener('click', e => {
+            if (!e.target.matches('button')) return;
+            engine = e.target.value || null;
+            try { if (engine) localStorage.setItem('tree-swing-search', engine); else localStorage.removeItem('tree-swing-search'); } catch {}
+            outfit();
+        });
+        seek.addEventListener('submit', e => { if (!words.value.trim()) e.preventDefault(); });
+        words.addEventListener('keydown', e => { if (e.key === 'Escape') { words.value = ''; words.blur(); e.stopPropagation(); } });
+        addEventListener('pageshow', e => { if (e.persisted) words.value = ''; }); // coming back finds it empty
+        addEventListener('keydown', e => { // the usual shortcut
+            if (e.key !== '/' || !engine || e.ctrlKey || e.metaKey || e.altKey || document.activeElement.matches('input, select')) return;
+            e.preventDefault(); words.focus();
+        });
+        const DRAWERS = [[editButton, editor, form.elements.url], [seeking, engines, engines.firstChild], [where, placing, search.elements.town]];
+        const pull = which => DRAWERS.forEach(([button, drawer, first]) => {
+            const open = drawer === which && drawer.hidden;
+            drawer.hidden = !open; button.setAttribute('aria-expanded', open); choose(false);
+            if (open) eager(first);
+        });
+        const settings = document.getElementById('settings'), moreButton = document.getElementById('more');
+        const unfold = open => { settings.hidden = !open; moreButton.setAttribute('aria-expanded', open); if (!open) pull(null); };
+        moreButton.innerHTML = picture('more');
+        moreButton.addEventListener('click', () => unfold(settings.hidden));
+        const drawn = () => DRAWERS.some(([, drawer]) => !drawer.hidden);
+        for (const [button, drawer] of DRAWERS) button.addEventListener('click', () => { pull(drawer); wake(); });
+
+        function go(to) {
+            place = to;
+            try { if (to) localStorage.setItem('tree-swing-place', JSON.stringify(to)); else localStorage.removeItem('tree-swing-place'); } catch {}
+            real = null; realAt = -1e9; missed = false;
+            towns.replaceChildren(); search.reset();
+            found.textContent = to ? to.name + ', by your own clock' : '';
+            nowButton.click(); // choosing a place means wanting to see it, not a season picked earlier; this looks it up too
+        }
+        document.getElementById('mine').addEventListener('click', () => go(null));
+        let hunt = 0;
+        search.addEventListener('submit', async e => {
+            e.preventDefault();
+            const town = search.elements.town.value.trim(), mine = ++hunt;
+            if (!town) return;
+            towns.replaceChildren(); found.textContent = 'Looking...';
+            let list = null;
+            try { list = (await json(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(town)}&count=5&language=en&format=json`)).results || []; } catch {}
+            if (mine !== hunt) return;
+            found.textContent = !list ? "Couldn't search just now. Try again in a minute." : list.length ? '' : 'No town by that name. Try just the town, without the country.';
+            towns.append(...(list || []).map(q => {
+                const b = Object.assign(document.createElement('button'), { type: 'button', textContent: [...new Set([q.name, q.admin1, q.country].filter(Boolean))].join(', ') });
+                b.addEventListener('click', () => { go(placed({ name: q.name, lat: round(q.latitude * 10) / 10, lon: round(q.longitude * 10) / 10 })); eager(search.elements.town); });
+                return b;
+            }));
+        });
+        form.addEventListener('submit', e => {
+            e.preventDefault();
+            const { label, url, icon } = form.elements, to = address(url.value.trim());
+            url.setCustomValidity(to ? editing >= 0 || links.length < 12 ? '' : 'Twelve is the most that fit' : 'That does not look like a web address');
+            if (!form.reportValidity()) return;
+            const name = label.value.trim(), made = { label: name || (icon.value ? '' : new URL(to).hostname.replace(/^www\./, '').slice(0, 14)), url: to, icon: icon.value };
+            if (editing >= 0) links[editing] = made; else links.push(made);
+            editing = -1; picked = named = false;
+            form.reset(); save(); face(); eager(url);
+        });
+        form.addEventListener('input', e => {
+            const { url, icon, label } = form.elements;
+            url.setCustomValidity('');
+            if (e.target.name === 'icon') picked = true;
+            if (e.target === label) named = true;
+            const to = e.target === url && address(url.value.trim());
+            if (to && !picked) icon.value = guess(to);
+            if (to && !named) label.value = called(to);
+            face();
+        });
+        shelve();
+        new ResizeObserver(() => { signs = null; }).observe(panel);
+
         // the panel steps aside when nobody is using it
         let idle = 0;
-        const wake = () => { panel.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => panel.classList.add('idle'), 7000); };
-        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, wake, { passive: true });
-        wake();
+        const gear = document.getElementById('gear');
+        const root = document.documentElement;
+        // everything fades by itself: sooner with nothing open, later with a drawer out, whose boxes keep what was typed
+        const rest = () => {
+            if (document.activeElement?.matches('.drawer input')) document.activeElement.blur();
+            root.classList.add('alone'); panel.classList.add('idle');
+            setTimeout(() => { if (panel.classList.contains('idle')) { panel.hidden = true; gear.setAttribute('aria-expanded', false); unfold(false); } }, 700);
+        };
+        const wake = () => {
+            root.classList.remove('alone'); panel.classList.remove('idle');
+            clearTimeout(idle); idle = setTimeout(rest, drawn() ? 30000 : panel.hidden ? 3000 : 8000);
+        };
+        // A mouse brings the controls out by moving. A finger does by tapping a bare bit of the scene, so playing
+        // with the swing or the water leaves them away, and a tap anywhere off them puts them away again.
+        const control = e => [panel, gear, home].some(b => b.contains(e.target));
+        let sent = false; // this press is the one that sent them away
+        const stir = e => {
+            if (e.target === words) return; // nor does typing a search
+            if (e.pointerType !== 'touch' || control(e) && !sent || e.type === 'pointerdown' && e.target === canvas && bare && !sent) wake();
+        };
+        for (const e of ['pointermove', 'pointerdown', 'keydown']) addEventListener(e, stir, { passive: true });
+        words.addEventListener('focus', () => { if (!panel.hidden) { clearTimeout(idle); rest(); } });
+        const show = on => { panel.hidden = !on; gear.setAttribute('aria-expanded', on); unfold(false); signs = null; wake(); };
+        show(false);
+        clearTimeout(idle); idle = setTimeout(rest, 8000); // a little longer the first time, to be noticed
+        gear.addEventListener('click', () => show(panel.hidden));
+        addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { show(false); gear.focus(); } });
+        // a tap that only brings the buttons back must not also press the one that happens to be there
+        let waking = false;
+        addEventListener('pointerdown', () => waking = root.classList.contains('alone'), true);
+        for (const b of [gear, home]) b.addEventListener('click', e => { if (waking && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); } waking = false; }, true);
+        // On a phone the panel also comes up with a swipe from the ground, and goes with a swipe down on it.
+        let swipe = null;
+        addEventListener('pointerdown', e => {
+            if (e.pointerType !== 'touch' || !e.isPrimary) return void (swipe = null); // two fingers are something else
+            const on = panel.contains(e.target), p = at(e), out = !panel.hidden && !panel.classList.contains('idle');
+            swipe = on ? (e.target.matches('input') ? null : { down: true, x: e.clientX, y: e.clientY })
+                : e.target === canvas && !out && p.y > bank[clamp(round(p.x), 0, W - 1)] && !onSwing(p) ? { x: e.clientX, y: e.clientY } : null;
+        }, true);
+        addEventListener('pointermove', e => {
+            if (!swipe || !e.isPrimary) return;
+            const up = swipe.y - e.clientY, aside = abs(e.clientX - swipe.x);
+            if (aside > 30 && aside > abs(up)) swipe = null;
+            else if (swipe.down ? up < -36 : up > 36) {
+                if (swipe.down) { sent = true; clearTimeout(idle); rest(); } else { sent = false; show(true); }
+                swipe = null;
+            }
+        }, true);
+        for (const e of ['pointerup', 'pointercancel']) addEventListener(e, () => swipe = null, true);
+        // a press anywhere off the panel closes it, and does nothing else unless it is on a link
+        addEventListener('pointerdown', e => {
+            sent = false;
+            if (e.pointerType === 'touch') {
+                if (control(e) || seek.contains(e.target) || root.classList.contains('alone')) return; // the search bar does it once it has the press, as it moves when they go
+                const open = !panel.hidden;
+                sent = true; clearTimeout(idle); rest();
+                document.activeElement?.blur();
+                if (open && e.target === canvas) e.stopImmediatePropagation();
+                return;
+            }
+            if (panel.contains(e.target) || gear.contains(e.target) || panel.hidden) return;
+            show(false);
+            document.activeElement?.blur(); // puts a phone's keyboard away
+            if (e.target === canvas) e.stopImmediatePropagation();
+        }, true);
 
         // ?season=winter&time=22:30&weather=storm opens on that scene and stays there
         season = calendarSeason(new Date());
@@ -2330,6 +3095,9 @@ let ir = mix(88, 236, dust + crack) * L[0], ig = mix(124, 243, dust + crack) * L
         if (at24) set.hour = (+at24[1] % 24) + min(59, +at24[2]) / 60;
         if (asked.get('weather') in KINDS) set.weather = weatherInput.value = asked.get('weather');
 
+        look();
+        setInterval(look, 60e3);
+        document.addEventListener('visibilitychange', look);
         addEventListener('resize', resize);
         resize();
         requestAnimationFrame(frame);

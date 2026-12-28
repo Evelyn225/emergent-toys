@@ -37,6 +37,16 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   hours (`city/regulars.js`, panels in `regulars-ui.js`): Dee buys stolen cars (`fence.js`), Priya hands out errands
   (`odd-jobs.js`), Marlow plans heists (`scores.js`), Officer Ruiz can get you off a small charge. Job ranks are in `careers.js`
   (call `careerPaid(id, amount)` when a job pays) and what a taxi passenger wants is in `taxi-fares.js`.
+- **How the traffic drives (Claude):** `city/drivers.js`, loaded before `traffic.js`. `stepTraffic` finds what's in a car's way and
+  says so with `driveStop` (stopped by there), `driveBehind` (somebody in front, and their speed), `driveSlow` (a corner), `driveRound`
+  (already steering past it) or `driveCap` (no faster than); `drivePedals` takes the slowest and gets there smoothly. Don't set
+  `c.v` straight from a gap. Each driver comes from `c.id` (`driverOf`). Cars sit up to 0.05 off the middle of their lane, so don't
+  test `c.off` against 0. A car out of range (`c.asleep`) keeps its old `c.v`: read `speedOf(o)`.
+  Steering is `city/car-steer.js`, before `drivers.js`. A car has a nose angle (`c.psi`) and wheels (`c.steer`), and
+  `steerToward` moves it across its lane only by rolling: set `offTarget`, never `c.off`, or it slides sideways. `steerRound`
+  rolls the path ahead first, so a car only sets off round something it can clear. Corners follow `TURN_CURVE`. The city
+  drives on the left: +`c.off` is toward the kerb, and the turn across the traffic is a right (`turnSide` +1). For the way a
+  car points use `carYaw(c)`, not `c.hx`/`c.hy`, which is its lane.
 - **Driving physics (Claude):** branch `claude/relaxed-fermat-iwh8e1`, plan in `city/DRIVING_PLAN.md`. Owns
   `city/vehicle-physics.js` and the handling core of `drive()` in `main.js` (from `const H = ...` down to the move).
   Car visuals (PR #588, another Claude) own `vehicle-parts.js`, `city-sprites.js` and the car lines in `city-render.js`;
@@ -221,6 +231,8 @@ the `WORLD_QUALITY.md` chunk note. Don't let it grow back into a log.
   car. Police movement goes through `streetOpen` / `cruiserSpotClear` (traffic.js) and `footStep` (crime.js): add new
   street obstacles to `streetOpen` as well as to main.js `free`. `carLightsGather` (vehicle-parts.js) runs in render.js
   before `gridCity`, so car light pools are never a frame behind. No screen shake: `BLASTS[].inside` is the only cause.
+- **Being noticed:** `city/police-sight.js` (pure): each of the police has `spot`, 0 to 1, how sure they are it's you. Ask `c.spot >= 1`, not
+  `lineOfSight`, for "this one has you"; put anyone new who can look at you through `notice()` and they get an arrow. `forgetYou()` clears it.
 - **Police chases:** `stepPursuitCar` (traffic.js) keeps its look down the line to you in `c.direct`, taken again ten times a
   second when far off, and only one cruiser a frame works out a new route (`routedT`). One wedged against a wall (`wedged`) reverses.
 - **Car fires:** `tickFireSounds` (audio.js) plays `car-fire.wav`; `soundLoop` takes a `buf` for a recording in the repository.

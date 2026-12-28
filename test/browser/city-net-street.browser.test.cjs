@@ -51,6 +51,14 @@ test('who keeps the street: one of them, near enough, out of doors, and not some
  assert.deepEqual(r,{low:'a',high:'',far:'',inside:'',fresh:'',back:'b',busy:'c',stay:'a',leave:'',chain:'',me:''});
 }));
 
+test('a car you have just got into is yours from that moment: word of it already on its way does not move it',()=>solo(async p=>{
+ const r=await p.evaluate(()=>{const [mine,other]=cars.filter(streetCarOk),word=c=>netCheckStreetMessage({c:[streetCarPack(c)],p:[],x:c.ex,y:c.ey}).c[0],w=[mine,other].map(word);
+  [mine,other].forEach((c,i)=>{streetLink(c,'them',w[i]);sharedStreet.linked.set(streetKey('them',true,w[i].id),c);});
+  Object.assign(mine,{player:true,v:0});const x=mine.x,y=mine.y;
+  streetHear({c:w.map(q=>({...q,v:1.3})),p:[],full:1,x:0,y:0},'them');return {v:mine.v,moved:near(mine.x,mine.y,x,y),other:other.v};});
+ assert.deepEqual(r,{v:0,moved:0,other:1.3});
+}));
+
 test('what comes over the wire is checked: junk is dropped, and a full street fits',()=>solo(async p=>{
  const r=await p.evaluate(()=>{const c=cars.find(streetCarOk),q=people.find(o=>!o.hidden)||people[0],good=streetCarPack(c),g2=streetPersonPack(q,3),bad=[null,[],good.slice(1),good.map(String),good.with(7,9),good.with(1,1e12),good.with(9,99),good.with(0,-1),good.with(2,NaN)];
   const m=netCheckStreetMessage({c:[good,...bad],p:[g2,...bad,g2.with(4,7),g2.with(6,40)],full:1,x:'no'});

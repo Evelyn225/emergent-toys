@@ -38,7 +38,7 @@ test('drivers get over for you when you come up fast, lean on the horn or come a
       const [c, you] = [cars.find(c => c.kind === 'car'), cars.filter(c => c.kind === 'car')[1]], all = cars.splice(0); cars.push(c, you); c.id = id; people.length = 0;
       Object.assign(c, l, { ex: l.x, ey: l.y, v: 1, cruise: 1, off: 0, dest: null, yieldT: 0, type: 'sedan' }); plan(c); const s = oncoming ? -1 : 1;
       Object.assign(you, { x: l.x, y: l.y - back * s, ex: l.x, ey: l.y - back * s, hx: 0, hy: s, travelA: Math.PI / 2 * s, v, horn, player: true }); me = you; mode = 'drive'; [px, py] = [you.x, you.y];
-      let off = 0, slow = 9; for (let k = 0; k < 24; k++) { T += .05; you.y += v * s * .05; you.ey = you.y; if ((c.y - you.y) * s < .2) break; stepTraffic(.05, T); off = Math.max(off, c.off); slow = Math.min(slow, c.v); }
+      let off = 0, slow = 9; for (let k = 0; k < 36; k++) { T += .05; you.y += v * s * .05; you.ey = you.y; if ((c.y - you.y) * s < .2) break; stepTraffic(.05, T); off = Math.max(off, c.off); slow = Math.min(slow, c.v); }
       me = null; mode = 'walk'; delete you.player; cars.splice(0); cars.push(...all); return [off > .25, slow > .2];
     };
     const ids = Array.from({ length: 200 }, (_, k) => k), keen = ids.find(k => hash(k, 7, 2101) < .85), not = ids.find(k => hash(k, 7, 2101) >= .85);
