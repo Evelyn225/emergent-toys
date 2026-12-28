@@ -197,6 +197,16 @@ test('the butterfly knife only opens the way a real one can', async () => {
   for (const [i, c] of clips.entries()) if (c.b && (!c.air || c.a.length > 4)) assert.equal(c.b.filter(q => q[2] && q[1] > 0).length, c.a.filter(q => q[2] && q[1] > 0).length, `${i}: a handle flicked up and down on its own`);
 });
 
+test('twenty cigarettes come out of the pack and twenty go back, and one thrown up falls straight', async () => {
+  const pen = new Proxy(function () {}, { get: (_, k) => k === 'measureText' ? () => ({ width: 1 }) : k === Symbol.toPrimitive ? () => 0 : pen, set: () => true, apply: () => pen }), had = global.document; global.document = { createElement: () => ({ getContext: () => pen }) };
+  try {
+    const { Held, ITEMS } = await load('items.js'), THREE = await load('three.module.min.js'), i = ITEMS.findIndex(d => d.name === 'cigarettes'), where = { x: 0, y: 0, z: 0, wide: 1, zoom: 1, hide: false }, cam = new THREE.Vector3(), v = new THREE.Vector3();
+    for (const [k, c] of ITEMS[i].clips.entries()) { const held = new Held(new THREE.Group()); held.take(i); for (let n = 0; n < 40; n++) held.update(1 / 60, where, cam); held.inspect(k); const { sticks, lid } = held.it; assert.equal(sticks.length, 20); let top = 0, was = null, sway = 0, jump = 0;
+      for (let n = 0; n < c.d * 60 - 2; n++) { held.update(1 / 60, where, cam); const out = Math.max(...sticks.filter(s => s.m.visible).map(s => s.m.position.y)); top = Math.max(top, out); if (out > .004) assert.ok(lid.rotation.x < -1, `${k} at ${held.t.toFixed(2)}s: through the lid`); const p = v.copy(sticks[0].m.position).clone(); if (was) jump = Math.max(jump, p.distanceTo(was)); was = p; if (c.up && held.t > c.up[0] + .16 && held.t < c.up[1] - .16) { sticks[0].m.getWorldPosition(v); sway = Math.max(sway, Math.abs(v.x + .024)); } }
+      assert.ok(top > .02, `${k}: nothing comes out`); assert.ok(sticks.every(s => !s.m.visible || Math.abs(s.m.position.y - sticks[1].m.position.y) < .003), `${k}: all back in`); assert.ok(Math.abs(lid.rotation.x) < .001, `${k}: shut`); assert.ok(jump < .035, `${k}: jumps ${jump}`); assert.ok(sway < .012, `${k}: swings about in the air ${sway}`); }
+  } finally { global.document = had; }
+});
+
 test('fingers close until they touch and never go through', async () => {
   const { Hand } = await load('hand.js'), hand = new Hand(Array.from({ length: 30 }, () => ({ set() {} })));
   const settle = (hold, touch, tip = [-.03, -.045, -.05]) => { for (let i = 0; i < 90; i++) hand.solve(1 / 60, hold, tip, touch); return hand.chains.slice(0, 4).flatMap(c => [1, 2, 3].map(k => touch(c.p[k]))); };
@@ -388,7 +398,7 @@ test('somebody new has one plain thing, and finds the rest, each of them once', 
   const { ITEMS, FINISHES, starter, nextFind } = await load('items.js'), rnd = (() => { let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647; })();
   const first = new Set(); for (let i = 0; i < 200; i++) { const f = starter(rnd()); assert.deepEqual(f.filter(l => l.length), [[0]]); first.add(f.findIndex(l => l.length)); } assert.equal(first.size, ITEMS.length, 'any of them'); assert.equal(starter(1).filter(l => l.length).length, 1);
   const f = starter(0); let n = 0, all = 0, got; while ((got = nextFind(f, rnd()))) { const [i, q] = got; assert.ok(!f[i].includes(q)); assert.ok(q === 0 || f[i].length, 'no finish for a thing you haven\'t got'); f[i].push(q); n++; if (!all && f.every(l => l.length)) all = n; }
-  assert.equal(n, ITEMS.length * FINISHES.length - 1); assert.ok(all < 20, `all six after ${all}`);
+  assert.equal(n, ITEMS.length * FINISHES.length - 1); assert.ok(all < 24, `all seven after ${all}`);
 });
 
 test('the spider walks: its feet stay where they are put, off the run, and it goes over you and away', async () => {
