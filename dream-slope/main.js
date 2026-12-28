@@ -16,7 +16,7 @@ import { Rider, OUTFITS } from './rider.js';
 import { bakeTowns } from './bake.js';
 import { Held, ITEMS, FINISHES, labelOf, starter, nextFind as pick } from './items.js';
 import { Ride } from './ride.js';
-import { Post, LOOKS, NAMES } from './post.js';
+import { Post, LOOKS, NAMES, focus } from './post.js';
 import { Sound } from './audio.js';
 import { Dream } from './dream.js';
 
@@ -238,11 +238,12 @@ async function start() {
     vm.root.position.copy(cam.position); vm.root.quaternion.copy(cam.quaternion); sway = damp(sway, S.lean, 7, dt); const T_ = clock, c = (noise(T_ * 1.6, 33) * .010) * Math.min(S.v / 26, 1) * k; /* the hand has weight: it trails a turn and dips when you land */ glide.hx ??= { x: 0, v: 0 }; glide.hy ??= { x: 0, v: 0 }; spring(glide.hx, clamp(-glide.yaw.v * .030, -.035, .035), 9, dt); spring(glide.hy, clamp(glide.off.x * .07 - (S.air ? -.014 : 0) - glide.pitch.v * .02, -.045, .035), 11, dt); const wide = asp < 1 ? lerp(.62, 1, clamp((asp - .45) / .55)) : 1;
     // the hand: always there through your own eyes, only when it has something to show from behind
     { const fov = Math.tan(cam.fov * Math.PI / 360), small = .601 / fov; WH.wide = wide; WH.zoom = small * 1.6 * (asp < 1 ? 1.15 : 1); WH.x = (asp < 1 ? .13 : .235) * wide - sway * .012 + glide.hx.x; WH.y = (asp < 1 ? -.02 : -.062) + c * .6 - sway * .008 + glide.hy.x; WH.z = 0; WH.hide = chase;
-      held.look[0] = damp(held.look[0], point.x * .55, 7, dt); held.look[1] = damp(held.look[1], point.y * .35, 7, dt); held.update(dt, WH, cam.position); if (clock - input.at > 9 && clock > showT && started) { showT = clock + 8 + Math.random() * 7; held.inspect(); } } // left alone, you fidget
+      held.look[0] = damp(held.look[0], point.x * .55, 7, dt); held.look[1] = damp(held.look[1], point.y * .35, 7, dt); held.update(dt, WH, cam.position); { const busy = held.t >= 0 && held.clip && held.clip.d - held.t > .35 && !S.down; pull = clamp(pull + clamp((busy ? 1 : 0) - pull, -dt / .55, dt / .40)); low = damp(low, S.air || S.v < 3 ? 0 : 1, 5, dt); } /* your eyes go to what's in your hand, and back to the hill just before it's done */ if (clock - input.at > 9 && clock > showT && started) { showT = clock + 8 + Math.random() * 7; held.inspect(); } } // left alone, you fidget
     rider.position.set(R.x - off.x, R.y - off.y, -R.t - off.z); const n = normal(R.x, R.t); E.set(0, -R.th - R.lean * .25, 0); rider.quaternion.setFromEuler(E); const tilt = Math.atan(n[2] / n[1]); rider.quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.min(.6, Math.max(-.6, tilt)) , 0, -R.lean * .62, 'XYZ'))); other.pose(dt, { crouch: R.crouch, lean: R.lean, air: R.y > height(R.x, R.t) + .15 ? 1 : 0, way: 0, speed: S.v });
   }
 
   const LOOK = 'dream-slope-look', setLook = k => { if (k === 'blocks') k = 'ps1'; /* its old name */ post.look = LOOKS.includes(k) ? k : 'film'; $('look').lastElementChild.textContent = post.look; }; { let k = Q.get('look'); try { k ||= localStorage.getItem(LOOK); } catch { /* film, then */ } setLook(k); } $('look').onclick = e => { setLook(LOOKS[(LOOKS.indexOf(post.look) + (e?.detail < 0 ? -1 : 1) + LOOKS.length) % LOOKS.length]); settle = Math.max(settle, 2); try { localStorage.setItem(LOOK, post.look); } catch { /* until the page closes */ } };
+  const BLUR = 'dream-slope-focus'; let deep = true, pull = 0, low = 1; const setDeep = v => { deep = v; $('focus').lastElementChild.textContent = v ? 'on' : 'off'; }; try { setDeep(localStorage.getItem(BLUR) !== '0'); } catch { setDeep(true); } $('focus').onclick = () => { setDeep(!deep); settle = Math.max(settle, 2); try { localStorage.setItem(BLUR, deep ? '1' : '0'); } catch { /* until the page closes */ } };
   function resize() { const L_ = LEVELS[level], pr = Math.min(devicePixelRatio || 1, L_.px > 1 ? L_.px : 1) * Math.min(1, L_.px), w = Math.max(2, Math.round(innerWidth * pr)), h = Math.max(2, Math.round(innerHeight * pr)); renderer.setPixelRatio(1); renderer.setSize(w, h, false); post.size(w, h, L_.aa); for (const p of [spray, flakes]) p.mesh.material.uniforms.uPix.value = h * .62; fresh = true; settle = 20; }
   function draw() {
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); hall.update(S, off, eye, vp); { const k = S.t < 0 ? 0 : hall.inside; hall.eye = fresh ? k : damp(hall.eye ?? k, k, k > (hall.eye ?? k) ? 1.1 : 3.2, draw.dt ?? 1 / 60); } const exposure = mood() * lerp(1, lerp(2.3, 1.7, U.uNight.value), hall.eye); /* your eyes take a moment to get used to it, both ways */ dream.tint(); U.uTime.value = clock % 3600; shadows(eye);
@@ -251,7 +252,7 @@ async function start() {
     bd.land.position.set(eye.x, eye.y - 1350, eye.z); bd.land.material.uniforms.uLand.value.set(off.x, ((off.z % 36e4) + 36e4) % 36e4);
     const j = post.frame = (post.frame + 1) % 16, hal = (i, b) => { let f = 1, r = 0; for (i++; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r - .5; }, jx = hal(j, 2) * 2 / post.w, jy = hal(j, 3) * 2 / post.h; cam.projectionMatrix.elements[8] += jx; cam.projectionMatrix.elements[9] += jy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     renderer.setRenderTarget(post.scene); renderer.clear(); renderer.render(scene, cam);
-    post.render({ proj: cam.projectionMatrixInverse, fresh, haze: U.uFogD.value, inv, prev: fresh ? vp : prev, blur: calm ? 0 : draw.shutter ?? 1, seed: (clock * 61) % 97, clock, dt: draw.dt, exposure, cut: lerp(1.5, .62, U.uNight.value), white: S.white }); prev.copy(vp); fresh = false;
+    post.render({ proj: cam.projectionMatrixInverse, fresh, haze: U.uFogD.value, inv, prev: fresh ? vp : prev, blur: calm ? 0 : draw.shutter ?? 1, seed: (clock * 61) % 97, clock, dt: draw.dt, exposure, cut: lerp(1.5, .62, U.uNight.value), white: S.white, focus: focus({ look: post.look, fidget: pull * pull * (3 - 2 * pull), ground: low, chase, on: deep }), taps: level ? 34 : 18, prime: !started && !document.body.classList.contains('ready') }); prev.copy(vp); fresh = false;
   }
 
   // ---- keys, touch, a pad if there is one
