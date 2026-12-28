@@ -328,6 +328,14 @@ test('a cliff can be ridden up a little and always ridden away from: it never ca
     n++; assert.ok(home !== null && home < 3, `seed ${seed}, ${t} m, ${a} m out: could not turn round`); if (up > 20) high++; if (held > 72) still++; } } } } finally { P.reseed(0); } assert.ok(n > 600, `${n} tries`); assert.ok(high < n * .06, `${high} of ${n} went more than 20 m up`); assert.ok(still < n * .01, `${still} of ${n} stood still`);
 });
 
+test('signs and lampposts go over wherever you hit them, at any speed', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { Terrain } = await load('terrain.js'), T = Object.create(Terrain.prototype), n = { neon: 0, lamp: 0 };
+  for (let k = 5; k < 200; k++) for (const o of Terrain.prototype.stand.call(T, k)) { const kind = o.kind.replace(/\d$/, ''); if (!(kind in n) || n[kind] > 30) continue; n[kind]++;
+    for (const v of [8, 20, 34, 50]) for (const off of kind === 'neon' ? [-.8, -.5, 0, .5, .8] : [-.35, 0, .35]) { const a = P.heading(o.t), S = new Ride(o.t); let hit = 0; o.gone = false; S.t = o.t + Math.sin(o.ry) * off * o.s - 8 * Math.cos(a); S.x = o.x + Math.cos(o.ry) * off * o.s - 8 * Math.sin(a); S.y = P.height(S.x, S.t); S.vy = (P.height(S.x + Math.sin(a), S.t + Math.cos(a)) - S.y) * v; S.on = e => { hit += e === 'smash'; };
+      for (let i = 0; i < 90 && S.t < o.t + 3; i++) { S.v = hit ? S.v : v; if (!hit) S.dir = S.th = a; S.step(1 / 60, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, { hits: [o] }); } assert.equal(hit, 1, `${o.kind} at ${v} m/s, ${off} m off the middle`); } }
+  assert.ok(n.neon > 10 && n.lamp > 10, JSON.stringify(n));
+});
+
 test('the mountain with houses in it stays far away, clear of the run, and turns up now and then', async () => {
   const P = await load('path.js'), { Peak, build } = await load('peak.js'), g = build(); assert.ok(g.homes > 400, `${g.homes} homes`); for (const k of ['rock', 'town', 'trim']) for (const a of Object.values(g[k].attributes)) assert.ok(a.array.every(Number.isFinite), k); g.rock.computeBoundingBox(); const wide = Math.max(...[g.rock.boundingBox.min, g.rock.boundingBox.max].flatMap(v => [Math.abs(v.x), Math.abs(v.z)]));
   try { for (const seed of [0, 1, 2, 3]) { P.reseed(seed); let n = 0; const p = Object.create(Peak.prototype); for (let i = 0; i < 12; i++) { const o = p.find(i); if (!o) continue; n++; assert.ok(Math.abs(o.x - P.centre(o.t)) - wide > 180, 'far from the run'); } assert.ok(n > 2 && n < 11, `${n} in 35 km`); } } finally { P.reseed(0); }

@@ -353,7 +353,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef USE_INSTANCING
@@ -458,8 +458,8 @@ void main() {
 #ifdef CRAG
   float bedN;
   { // pale limestone: stained down its length, split by thin black joints
-    float ds = 1. - smoothstep(60., 260., dist), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g;
-    vec4 a = texture(uNoise, vec2(u / 9., vP.y / 9.)), b = texture(uNoise, vec2(u / 2.3, vP.y / 2.3)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.); float dip = vO.y + (a.r - .5) * .7, bed = texture(uNoise, vec2(vC.r * .9, dip / 7.)).g, fine = texture(uNoise, vec2(vC.r * .3 + a.g * .02, dip / 2.2)).g;
+    float ds = 1. - smoothstep(60., 260., dist / CRAG), u = dot(vP.xz, vec2(-G.z, G.x)) + (vP.x - vP.z) * .15; ao = vC.g; vec3 vP = vP / CRAG; u /= CRAG;
+    vec4 a = texture(uNoise, vec2(u / 9., vP.y / 9.)), b = texture(uNoise, vec2(u / 2.3, vP.y / 2.3)), e = texture(uNoise, vP.xz / 24. + vP.y / 40.); float dip = vO.y / CRAG + (a.r - .5) * .7, bed = texture(uNoise, vec2(vC.r * .9, dip / 7.)).g, fine = texture(uNoise, vec2(vC.r * .3 + a.g * .02, dip / 2.2)).g;
     float joint = smoothstep(.60, .88, a.b) * .8 + smoothstep(.62, .9, b.b) * .35 * ds, hg = bed * .7 + fine * .28 * ds + b.g * .22 - joint * .5;
     alb = mix(vec3(.36, .335, .315), vec3(.80, .745, .655), clamp(bed * .75 + fine * .35 + (b.r - .5) * .45 - .08, 0., 1.)); alb = mix(alb, vec3(.60, .44, .30), smoothstep(.52, .80, e.r) * .5); alb = mix(alb, vec3(.25, .26, .27), smoothstep(.58, .85, a.g) * .45); alb *= vC.r / max(vC.g, .01) * (1. - .45 * joint);
     vec3 sx = dFdx(vP), sy = dFdy(vP), p1 = cross(sy, G), p2 = cross(G, sx); float dt = dot(sx, p1); vec3 gr = sign(dt) * (dFdx(hg) * p1 + dFdy(hg) * p2); N = unit(abs(dt) * G - gr * .7 * ds, G); gl = .04; ao *= 1. - .4 * joint; bedN = bed;
@@ -528,9 +528,15 @@ void main() {
 #ifdef POOL
   { float h = vO.z < -108. ? vO.y + 27. : vO.y; if (vC.a < 1.) c += alb * vec3(.12, .95, .52) * exp(-max(h, 0.) / 24.) * smoothstep(-4.5, .8, h) * (.62 - .38 * N.y) * mix(.16, 1.7, uNight); } // lit from under the water
 #endif
-  if (uCap > 0.) { vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2); float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
+  if (uCap > 0.) {
 #ifdef CRAG
-    s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * .5); // it lies on every shelf, and clings to the rough beds
+    vec4 n = texture(uNoise, (vP.xz / 2.4 + vO.y * .2) / CRAG);
+#else
+    vec4 n = texture(uNoise, vP.xz / 2.4 + vO.y * .2);
+#endif
+     float s = smoothstep(.45, .62, G.y * uCap + (n.r - .5) * .6 + (n.g - .5) * .35);
+#ifdef CRAG
+    s = smoothstep(.30, .46, G.y + (n.r - .5) * .35 + (bedN - .5) * (CRAG > 1. ? .28 : .5) + (CRAG > 1. ? .06 : 0.)); // it lies on every shelf, and clings to the rough beds
 #endif
     c = mix(c, snowLit(normalize(mix(N, vec3(0., 1., 0.), .35)), V, vP, .95, sh, uSnowCol * .95), s); }
 #ifdef HANDS

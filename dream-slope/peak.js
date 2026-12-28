@@ -1,5 +1,5 @@
-// A long way off, now and then: a mountain people have been living in for a very long time. Houses stand on every ledge of it and are
-// let into the rock where there was no ledge, with stairs and lamps between, up to a shrine near the top. It is only ever seen from far away.
+// A long way off, now and then: a mountain people have been living in for a very long time. It is hundreds of split pillars
+// standing together. Houses crowd the flat tops and hang off the sides, with stairs and bridges between, up to a shrine at the top. It is only ever seen from far away.
 import * as THREE from './three.module.min.js';
 import { Builder, rng, clamp, smooth, hash2, noise, fbm } from './util.js';
 import { L } from './textures.js';
@@ -9,52 +9,95 @@ import { Kit } from './halls.js';
 import { base, side, nave, CELL, ZONE, seed } from './path.js';
 import { solidMaterial } from './shaders.js';
 
-const TAU = 6.28318, HIGH = 560, FOOT = -420, WIDE = 330, SEE = 2100;
-const LAMP = [1, .68, .30], STONE = [.62, .59, .54], WALL = [.80, .77, .70];
-// how far out the rock is, all the way round and all the way up. Ribs run down it, it steps back in ledges, and it leans a little
-const lift = a => 1.7 * noise(Math.cos(a) * 1.3 + 4, Math.sin(a) * 1.3) + .5 * noise(Math.cos(a) * 4, Math.sin(a) * 4 + 7); // no ledge goes all the way round at one height
-const ledge = (a, y) => { const p = (y - FOOT) / 46 + lift(a), i = Math.floor(p), f = p - i; return (f - smooth(.74, 1, f)) * (15 + 13 * noise(Math.cos(a) * 2.2 + i * 3.1, Math.sin(a) * 2.2)); };
-// shoulders that stand out from it: which way, how far, how wide, and how high they go. There is a village on top of each
-const SPURS = [[.9, 120, .34, 150], [2.5, 95, .26, 285], [3.9, 135, .38, 60], [5.3, 90, .28, 230]];
-const lean = y => [60 * smooth(0, HIGH, y) * Math.sin(y / 210), 46 * smooth(0, HIGH, y) * Math.cos(y / 170)];
+const TAU = 6.28318, HIGH = 540, FOOT = -430, WIDE = 330, SEE = 2100, BIG = 5; // BIG: its beds and joints are this many times the size of those in the cliffs by the run
+const LAMP = [1, .68, .30], STONE = [.62, .59, .54], WALL = [.80, .77, .70], WOOD = [.40, .28, .19], DARK = [.24, .20, .18];
+// how far out it reaches, all the way round and all the way up: ribs, gullies, and shoulders that stand out from it
+const SPURS = [[.9, 105, .34, 150], [2.5, 85, .26, 285], [3.9, 115, .38, 60], [5.3, 80, .28, 230]];
 export const rock = (a, y) => {
-  const u = clamp((y - FOOT) / (HIGH - FOOT)), c = Math.cos(a), s = Math.sin(a), n1 = 1 - Math.abs(noise(c * 1.9 + 9, s * 1.9 + y / 900)) * 2, n2 = 1 - Math.abs(noise(c * 4.6 - 3, s * 4.6 + y / 420)) * 2; let R = WIDE * Math.pow(1 - u, 1.12) * (.66 + .36 * n1 * smooth(1.05, .5, u) + .16 * n2) + 10 * (1 - u);
+  const u = clamp((y - FOOT) / (HIGH - FOOT)), c = Math.cos(a), s = Math.sin(a), n1 = 1 - Math.abs(noise(c * 1.9 + 9, s * 1.9 + y / 900)) * 2, n2 = 1 - Math.abs(noise(c * 4.6 - 3, s * 4.6 + y / 420)) * 2; let R = WIDE * Math.pow(1 - u, 1.12) * (.62 + .34 * n1 * smooth(1.05, .5, u) + .18 * n2) + 10 * (1 - u);
   for (const [q, far, w, top] of SPURS) { const d = Math.atan2(Math.sin(a - q), Math.cos(a - q)) / w; R += far * Math.exp(-d * d) * smooth(top + 10, top - 14, y + 26 * d * d) * (1 - .25 * smooth(top - 300, top, y)); }
-  return Math.max(2, R + ledge(a, y) * smooth(1, .9, u) + (9 * noise(a * 11, y / 23) + 5 * noise(a * 31, y / 9)) * smooth(1, .8, u));
+  return Math.max(2, R);
 };
-const on = (a, y, more = 0) => { const R = rock(a, y) + more, [x, z] = lean(y); return [x + Math.cos(a) * R, y, z + Math.sin(a) * R]; };
+const crest = (x, z) => { const a = Math.atan2(z, x), R = Math.hypot(x, z); let lo = FOOT, hi = HIGH; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; rock(a, m) > R ? lo = m : hi = m; } return lo; };
 
-function stone() { // the mountain itself: snow lies where it is flat enough
-  const g = new THREE.BufferGeometry(), N = 300, M = 210, P = [], C = [], I = []; for (let j = 0; j <= M; j++) { const y = FOOT + (HIGH - FOOT) * j / M; for (let i = 0; i <= N; i++) P.push(...on(i / N * TAU, y)); }
-  for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) { const o = j * (N + 1) + i; I.push(o, o + N + 1, o + 1, o + 1, o + N + 1, o + N + 2); } g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
-  const n = g.attributes.normal; for (let j = 0; j <= M; j++) { const a = j * (N + 1), b = a + N; n.setXYZ(b, n.getX(a), n.getY(a), n.getZ(a)); }
-  for (let i = 0; i < n.count; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], k = smooth(.30, .52, n.getY(i) + .10 * noise(x / 13, z / 13 + y / 9) + .10 * smooth(150, 500, y)), band = .5 + .5 * Math.sin(y / 5.5 + 3 * noise(x / 60, z / 60)), d = .74 + .30 * noise(x / 21 + y / 30, z / 21) - .22 * smooth(.35, .7, Math.abs(noise((x + z) / 9, y / 16))), r = [.34, .31, .315].map((v, q) => (v + band * [.09, .07, .05][q]) * d), s = [.86, .90, .97]; C.push(...r.map((v, q) => v + (s[q] - v) * k), .9); }
-  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); return g;
+// It is not one rock but some hundreds of them: split pillars standing packed together, each a pile of beds, every one with its own
+// flat top, so there is always another ledge, another corner and another gap to look into
+export function pillars() {
+  const r = rng(515), l = []; const add = (x, z, w, top, sides) => l.push({ x, z, w, top, sides, turn: r() * TAU, key: r() * 90, shade: r.range(.80, 1.10), lx: r.range(-.02, .02), lz: r.range(-.02, .02), near: [] });
+  const gap = 37; for (let j = -10; j <= 10; j++) for (let i = -10; i <= 10; i++) { const x = (i + (j & 1) * .5 + r.range(-.26, .26)) * gap, z = (j * .87 + r.range(-.24, .24)) * gap, y = crest(x, z); if (y < FOOT + 45) continue; add(x, z, gap * (r() < .16 ? r.range(1.0, 1.3) : r.range(.52, .80)), y + r.range(-26, 22) + (r() < .13 ? r.range(18, 52) : 0), 13); }
+  for (let n = l.length, i = 0; i < n; i++) { const p = l[i], out = Math.atan2(p.z, p.x); for (let k = 0, m = r.int(0, 2); k < m; k++) { const a = out + r.range(-1.5, 1.5), d = p.w * r.range(.80, 1.12), w = p.w * r.range(.24, .46); add(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d, w, p.top - r.range(6, 95) + (r() < .12 ? 40 : 0), 8); } } // slivers come away from the big ones, needles stand beside them
+  l.push({ x: 0, z: 0, w: 21, top: HIGH, sides: 14, turn: .3, key: 4, shade: 1, lx: 0, lz: 0, near: [] });
+  for (const p of l) { p.foot = p.top - (p.sides > 8 ? 250 : 190); p.near = l.filter(q => q !== p && Math.hypot(q.x - p.x, q.z - p.z) < p.w + q.w + 16); const n = Math.max(5, Math.round((p.top - p.foot) / (p.sides > 8 ? 13 : 15))); let k = 1; p.beds = []; for (let i = 0; i < n; i++) { const f = i / n, g = (i + 1) / n, end = i === n - 1; p.beds.push([p.foot + (p.top - p.foot) * f + (i ? r.range(-2, 2) : 0), k, k *= r.range(.965, 1.0)]); if (!end) k *= r() < .42 ? r.range(.80, .92) : r.range(.985, 1.03); } p.k = Math.min(1, .72 + r() * .2); const f = p.k / k; for (const b of p.beds) { const t = clamp((b[0] - p.foot) / (p.top - p.foot)); for (const i of [1, 2]) b[i] = Math.min(b[i] * f, 1.75 - .6 * t); } }
+  return l;
 }
-export function build() {
-  const b = new Builder(), k = new Kit(), r = rng(515), row = new THREE.Matrix4(), T = [DISTRICTS[0][0], DISTRICTS[0][1] || DISTRICTS[0][0], DISTRICTS[0][3] || DISTRICTS[0][0]]; let homes = 0;
-  const at = (a, y, more) => row.clone().makeRotationY(Math.PI / 2 - a).setPosition(...on(a, y, more)); // x along the ledge, z out over the drop
-  for (let j = 0; j < 17; j++) { // ledge by ledge, streets of them, thinning out towards the ends of each street and the top
-    const Y0 = FOOT + 46 * (j + 1) + 1, step = 15 / Math.max(40, WIDE * .8 * (1 - (Y0 - FOOT) / (HIGH - FOOT)) + 40);
-    for (let a = j * .37; a < j * .37 + TAU; a += step * r.range(.86, 1.25)) { const y = Y0 - 46 * lift(a); if (y < -230 || y > HIGH - 60) continue; const town = fbm(Math.cos(a) * 1.7 + 31, Math.sin(a) * 1.7 + y / 260, 2) + .26 - .25 * smooth(300, 520, y), here = rock(a, y); if (town < r() * .25 || here < 26) continue;
-      const w = 15 * r.range(.36, .52), h = r.range(8, 19) * (r() < .12 ? 1.9 : 1), deep = r.range(8, 12); b.push(at(a, y - 1, -1.5)); b.ao = (x, Y) => .58 + .42 * clamp(Y / 7); b.town = j; house(b, 4000 + j * 191 + Math.round(a * 60), T[(j + Math.floor(a * 1.3)) % 3], 0, -w, w, 0, deep, h, 2); b.box(-w - 1, w + 1, -16, 0, -4, deep + 2.2, L.masonry, STONE, { faces: 'lrft', topSnow: .8 }); b.ao = null; b.pop(); homes++;
-      if (homes % 2) { const p = on(a, y, deep + 2); k.box(p[0], p[1] + 2.4, p[2], .9, 1.1, .9, LAMP, 3.6); } }
-    // and between the ledges, fronts let straight into the cliff: a frame, a door, a balcony and whatever light there is inside
-    for (let a = .2 * j; a < .2 * j + TAU; a += step * r.range(1.0, 1.9)) { const y = Y0 - 46 * lift(a), Y = y + r.range(9, 27), here = rock(a, Y); if (Y < -230 || Y > HIGH - 80 || here < 24 || fbm(Math.cos(a) * 2.1 - 12, Math.sin(a) * 2.1 + y / 210, 2) < r.range(-.12, .2)) continue; const w = r.range(3, 6.4), h = r.range(6, 15); b.push(at(a, Y, -3.2)); b.seed = r.int(0, 255); b.box(-w, w, 0, h, -5, 5.2, r.pick([L.arcade, L.lancet, L.shutters, L.timber, L.whiteArch]), r.pick([WALL, [.95, .86, .72], [.80, .62, .52], [.74, .78, .76]]), { faces: 'lrft', topSnow: 1 }); b.box(-w - .8, w + .8, -1, 0, -4, 7.0, L.planks, [.6, .45, .32], { faces: 'lrftb', raw: 1, topSnow: .5 }); b.box(-w - .6, w + .6, h, h + .7, -4, 6.2, L.concrete, STONE, { faces: 'lrftb', raw: 1, topSnow: 1 }); b.pop(); homes++; }
+// how far out the side of one is, that way and that high
+const reach = (p, a, y) => { let b = p.beds[0]; for (const q of p.beds) if (q[0] <= y) b = q; return p.w * b[1] * (.90 + .13 * noise(Math.floor(((a - p.turn) / TAU % 1 + 1) % 1 * p.sides / 2) * 1.7 + p.key, 3)); };
+const inside = (p, x, y, z, k = .84) => y < p.top - 1 && y > p.foot && (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z) < p.w * p.w * k * k;
+const shut = (p, x, y, z, k) => p.near.some(q => inside(q, x, y, z, k));
+
+function stone(all) {
+  const P = [], N = [], C = [];
+  const tri = (a, b, c, me) => {
+    const mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3, mz = (a[2] + b[2] + c[2]) / 3; if (me.near.some(q => inside(q, mx, my + 5, mz, .74) && inside(q, mx, my - 5, mz, .74))) return; // buried in the one next to it
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]) || 1;
+    for (const p of [a, b, c]) { let o = 1; for (const q of me.near) if (p[1] < q.top) { const X = p[0] + m[0] / l * 2 - q.x, Z = p[2] + m[2] / l * 2 - q.z, d = Math.sqrt(X * X + Z * Z) - q.w; if (d < 15) o -= .34 * (1 - Math.max(d, 0) / 15) * clamp((q.top - p[1]) / 14); } o = clamp(o, .26, 1); P.push(p[0], p[1], p[2]); N.push(m[0] / l, m[1] / l, m[2] / l); C.push(o * me.shade, o, o, .95); }
+  };
+  for (const p of all) {
+    const S = p.sides, ring = (y, k) => Array.from({ length: S }, (_, i) => { const a = (i + .22 * noise(i * 3.1 + p.key, 2)) / S * TAU + p.turn, g = p.w * k * (.90 + .13 * noise(Math.floor(i / 2) * 1.7 + p.key, 3) + .13 * noise(i * .7 + p.key, y * .043) - .20 * Math.max(0, noise(i * .9 + 9, y * .11 + p.key))), Y = y - p.top; return [p.x + Math.cos(a) * g + p.lx * Y, y + 2.2 * noise(i * .4 + p.key, y * .05), p.z + Math.sin(a) * g + p.lz * Y]; });
+    let last = null; p.beds.forEach(([y, k0, k1], j) => { const top = p.beds[j + 1]?.[0] ?? p.top, was = j ? p.beds[j - 1][2] : k0, foot = ring(y + Math.min(7, Math.max(0, was - k0) * p.w * .95), k0), head = ring(top, k1), band = (A, B) => { for (let i = 0; i < S; i++) { const q = (i + 1) % S; if ((i + j) & 1) { tri(A[q], A[i], B[i], p); tri(A[q], B[i], B[q], p); } else { tri(A[q], A[i], B[q], p); tri(A[i], B[i], B[q], p); } } }; if (last) band(last, foot); band(foot, head); last = head; });
+    const m = [0, 1, 2].map(q => last.reduce((s, v) => s + v[q], 0) / S); m[1] += p.w * .16; for (let i = 0; i < S; i++) tri(last[(i + 1) % S], last[i], m, p);
   }
-  for (const [q, far, w, top] of SPURS) for (let i = 0; i < 46; i++) { const a = q + r.range(-.75, .75) * w, y = top - 14 - 26 * ((a - q) / w) ** 2, R0 = rock(a, top + 30), R1 = rock(a, y - 12); if (R1 - R0 < 24) continue; const p = r.range(.12, .97), more = R0 + (R1 - R0) * p - rock(a, y - 6), h = r.range(9, 20) * (r() < .16 ? 1.9 : 1), W = r.range(4.5, 7.5); b.push(at(a, y - 6, more - 6)); b.town = i % 7; house(b, 9000 + i * 37 + Math.round(q * 1000), T[i % 3], 0, -W, W, 0, r.range(8, 13), h + 6, 2); b.pop(); homes++; }
-  // stairs that go round it from the bottom to the top, one way and then the other, with a lamp at every turn
-  for (const [a0, turns, y0, y1] of [[2.2, .9, -190, 430], [4.1, -.8, -190, 400], [.4, 1.2, -120, 330]]) { let was = null; const n = 420; for (let i = 0; i <= n; i++) { const u = i / n, zig = Math.abs((u * 11) % 2 - 1), a = a0 + turns * u * 2 + (zig - .5) * .42, y = y0 + (y1 - y0) * u, p = on(a, y, 1.5); k.box(p[0], p[1], p[2], 3.4, .9, 3.4, STONE, .8, 0, -a); if (was) k.bar([was[0], was[1] + 3, was[2]], [p[0], p[1] + 3, p[2]], .16, [.3, .28, .26]); if (i % 10 === 0) k.box(p[0], p[1] + 3.6, p[2], .8, .9, .8, LAMP, 3.6); was = p; } }
-  // wires with washing and lanterns on them, from one spur to the next
-  for (let i = 0; i < 34; i++) { const y = r.range(-150, 360), a = r() * TAU, e = a + r.range(.25, .6), p = on(a, y, 5), q = on(e, y + r.range(-14, 14), 5); let was = p; for (let j = 1; j <= 14; j++) { const u = j / 14, c = [0, 1, 2].map(d => p[d] + (q[d] - p[d]) * u); c[1] -= Math.sin(u * Math.PI) * 6; k.bar(was, c, .10, [.2, .2, .22]); if (j < 14) j & 1 ? k.box(c[0], c[1] - .7, c[2], .9, 1.1, .9, LAMP, 3.2) : k.box(c[0], c[1] - 1, c[2], 1.5, 1.7, .2, r.pick([[.8, .26, .2], [.9, .88, .8], [.24, .45, .52], [.88, .68, .26]]), .8); was = c; } }
-  // the shrine: spires standing on the last ledges, and a lamp that is always lit
-  for (const [a, y, h, R] of [[1.1, 400, 46, 9], [2.9, 372, 34, 7], [4.6, 386, 40, 8], [5.6, 340, 30, 6]]) { const [x, , z] = on(a, y, -6); b.seed = 9; b.lathe(x, z, [[R * 1.15, y - 30], [R, y], [R, y + h]], 12, L.lancet, [.95, .92, .84], { snow: 0 }); spire(b, x, z, R, y + h, y + h * 2.1, 0, 1); }
-  { const [x, z] = lean(HIGH); b.lathe(x, z, [[13, HIGH - 70], [10, HIGH - 24], [9, HIGH]], 14, L.arcade, [.98, .95, .88], { snow: 0 }); spire(b, x, z, 9.4, HIGH, HIGH + 62, 0, 1); k.box(x, HIGH - 4, z, 12, 5, 12, LAMP, 3.4); }
-  return { rock: stone(), town: b.geometry(), trim: k.geometry(), homes };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Int8BufferAttribute(N.map(v => Math.round(v * 127)), 3, true)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); return g;
+}
+
+export function build() {
+  const b = new Builder(), k = new Kit(), r = rng(516), row = new THREE.Matrix4(), T = DISTRICTS[0], all = pillars(); let homes = 0, bridges = 0, flights = 0;
+  const at = (x, y, z, a) => row.clone().makeRotationY(Math.PI / 2 - a).setPosition(x, y, z); // x along the ledge, z out over the drop
+  const COLOUR = [WALL, [.95, .86, .72], [.80, .62, .52], [.74, .78, .76], [.86, .74, .58]], lamp = (x, y, z, s = .9) => k.box(x, y, z, s, s * 1.2, s, LAMP, 3.6);
+  const pine = (x, y, z, h) => { for (const [f, w] of [[.12, .30], [.38, .23], [.64, .15]]) k.cone(x, y + h * f, z, h * w, .02 * h, h * .40, [.07, .13, .10], .95, 5); };
+  for (const p of all) {
+    const out = Math.atan2(p.z, p.x), high = p.top, R = p.w * p.k, town = fbm(p.x / 150 + 31, p.z / 150 + high / 260, 2) + .34; if (high < -250) continue;
+    const X = (a, d) => p.x + Math.cos(a) * d, Z = (a, d) => p.z + Math.sin(a) * d;
+    // on top: a ring of houses looking out over the edge, the taller ones behind, on a wall that levels the rock
+    if (p.sides > 8 && p.w < 40 && high < HIGH - 5) {
+      if (town > r() * .3) {
+        const n = Math.max(3, Math.round(R * TAU / 15)), a0 = r() * TAU; b.push(at(p.x, high - 3, p.z, out)); b.lathe(0, 0, [[R * .86, -9], [R * .84, 3.6], [R * .3, 5]], 11, L.masonry, STONE, {}); b.pop();
+        for (let i = 0; i < n; i++) { const a = a0 + (i + r.range(-.12, .12)) / n * TAU, d = R * .60; if (shut(p, X(a, R), high + 6, Z(a, R), .9) || r() < .10) continue; const w = Math.min(7.4, R * .60 / n * TAU * .56) * r.range(.84, 1.1), h = r.range(8, 17) * (r() < .16 ? 1.7 : 1), deep = r.range(7.5, 11); b.push(at(X(a, d - deep * .30), high - 1, Z(a, d - deep * .30), a)); b.ao = (x, Y) => .55 + .45 * clamp(Y / 7); b.town = i; house(b, 4000 + homes * 31, T[homes % T.length], 0, -w, w, 0, deep, h, 1); b.ao = null; b.pop(); homes++;
+          if (r() < .55) lamp(X(a, R * .60 + deep * .8), high + 3, Z(a, R * .60 + deep * .8)); }
+        if (R > 13) { const h = r.range(20, 38), w = r.range(4, 6.5); b.push(at(p.x, high - 1, p.z, out)); b.town = homes % 7; if (r() < .30) { b.seed = homes & 255; b.lathe(0, 0, [[w * 1.15, 0], [w, 5], [w * .94, h]], 10, L.lancet, [.95, .92, .84], { snow: 0 }); spire(b, 0, 0, w, h, h * r.range(1.6, 2.1), 0, 1); } else house(b, 7000 + homes * 13, T[(homes + 1) % T.length], 0, -w, w, -w, w, h, 1); b.pop(); homes++; }
+      } else for (let i = 0; i < 9; i++) { const a = r() * TAU, d = R * r.range(.1, .8); pine(X(a, d), high - .5, Z(a, d), r.range(7, 15)); }
+    } else if (p.w > 7 && high < HIGH - 5) { if (town > .28 && r() < .55) { const w = Math.min(6.5, R * .62), h = r.range(9, 20); b.push(at(p.x, high - 1.5, p.z, out)); b.town = homes % 7; house(b, 9000 + homes * 17, T[homes % T.length], 0, -w, w, -w, w, h, 1); b.pop(); homes++; } else for (let i = 0; i < 4; i++) { const a = r() * TAU, d = R * r.range(0, .7); pine(X(a, d), high - .5, Z(a, d), r.range(6, 12)); } }
+    // down its side: fronts let into the rock, rooms out on struts over the drop, balconies, doors, ladders and lamps
+    if (p.sides > 8) for (let y = high - 14; y > Math.max(-240, high - 175); y -= r.range(11, 19)) for (let e = -2; e <= 2; e++) {
+      const a = out + e * .52 + r.range(-.2, .2), d = reach(p, a, y + 4), x = X(a, d), z = Z(a, d); if (r() > .30 + town * .55 || shut(p, X(a, d + 7), y + 4, Z(a, d + 7), 1.0)) continue; const w = r.range(2.8, 5.4), h = r.range(5.5, 12), kind = r();
+      b.push(at(x, y, z, a)); b.seed = r.int(0, 255); b.town = homes % 7; b.ao = (q, Y, u) => .62 + .38 * clamp(u / 4);
+      if (kind < .30) { house(b, 12000 + homes * 7, T[homes % T.length], 0, -w - 1, w + 1, -5, r.range(5, 8), h + 3, 1); b.box(-w - 1.6, w + 1.6, -1, 0, -5, 8.6, L.planks, [.6, .45, .32], { faces: 'lrftb', raw: 1, topSnow: .5 }); const m = at(x, y, z, a); k.in(m, () => { for (const s of [-1, 0, 1]) { k.bar([s * w, -.8, 7.6], [s * w, -10, -1.5], .7, WOOD); k.bar([s * w, -.8, 3.6], [s * w, -6, -1.5], .5, WOOD); } k.box(0, 2.6, 8.8, w * 2 + 3, .25, .25, WOOD); for (let i = 0; i <= 3; i++) k.box((i / 1.5 - 1) * (w + 1.4), 1.3, 8.8, .3, 2.6, .3, WOOD); }); }
+      else { b.box(-w, w, 0, h, -5, 1.2, r.pick([L.arcade, L.lancet, L.shutters, L.timber, L.whiteArch]), r.pick(COLOUR), { faces: 'lrft', topSnow: 1 }); b.box(-w - .7, w + .7, h, h + .8, -4, 2.0, L.concrete, STONE, { faces: 'lrftb', raw: 1, topSnow: 1 }); for (const s of [-1, 1]) b.box(s * w - .5, s * w + .5, 0, h, -3, 1.9, L.concrete, STONE, { faces: 'lrf', raw: 1 }); if (kind < .75) { b.box(-w - .8, w + .8, -.9, 0, -4, 4.2, L.planks, [.6, .45, .32], { faces: 'lrftb', raw: 1, topSnow: .5 }); k.in(at(x, y, z, a), () => { k.box(0, 2.1, 4, w * 2 + 1.4, .22, .22, DARK); for (let i = 0; i <= 2; i++) k.box((i - 1) * (w + .6), 1, 4, .25, 2.1, .25, DARK); for (const s of [-1, 1]) k.bar([s * w, -.6, 3.6], [s * w, -5, -1], .45, WOOD); }); } }
+      b.ao = null; b.pop(); homes++; if (r() < .6) lamp(X(a, d + 3) - Math.sin(a) * (w + 1.2), y + 4, Z(a, d + 3) + Math.cos(a) * (w + 1.2));
+      if (r() < .22) k.in(at(x, y, z, a), () => { const g = w + 2.4; for (const s of [-.7, .7]) k.box(g + s, -5, 1.6, .22, 13, .22, WOOD); for (let i = 0; i < 6; i++) k.box(g, -11 + i * 2.1, 1.6, 1.4, .3, .2, WOOD); });
+      if (r() < .16) k.in(at(x, y, z, a), () => k.box(-w - 2, h - 5, 2.4, 1.8, 8, .15, r.pick([[.62, .14, .11], [.86, .82, .72], [.16, .32, .42], [.80, .56, .18]]), .85)); }
+    // the corners where one stands against another fill up with scrub
+    for (let i = 0; i < 3; i++) if (r() < .5) { const a = out + r.range(-1.6, 1.6), y = p.beds[r.int(Math.max(1, p.beds.length - 9), p.beds.length - 1)][0], d = reach(p, a, y + 3) + .5; if (!shut(p, X(a, d), y + 3, Z(a, d), .9)) pine(X(a, d), y, Z(a, d), r.range(5, 9)); }
+  }
+  const big = all.filter(p => p.sides > 8 && p.top > -240 && p.w < 40), open = (x, y, z) => !all.some(q => inside(q, x, y, z, .95));
+  for (const p of big) for (const q of big) { if (p.top < q.top || p === q) continue; const dx = q.x - p.x, dz = q.z - p.z, D = Math.hypot(dx, dz), a = Math.atan2(dz, dx), dy = p.top - q.top, s = p.w * p.k * .8, e = D - q.w * q.k * .8, u = d => [p.x + Math.cos(a) * d, p.z + Math.sin(a) * d];
+    // bridges, humped, wherever two tops of a height have a drop between them
+    if (dy < 26 && e - s > 14 && e - s < 78 && bridges < 46 && [.3, .5, .7].every(f => { const [x, z] = u(s + (e - s) * f), Y = p.top - dy * f; return open(x, Y + 7, z) && open(x, Y - 12, z); })) {
+      bridges++; const n = Math.ceil((e - s) / 5), wide = r() < .5 ? 4.6 : 3, old = wide > 4, hump = (e - s) * (old ? .09 : -.07), pt = i => { const f = i / n, [x, z] = u(s + (e - s) * f); return [x, p.top - dy * f + 1 + Math.sin(f * Math.PI) * hump, z]; };
+      for (let i = 0; i < n; i++) { const A = pt(i), B = pt(i + 1), m = A.map((v, j) => (v + B[j]) / 2), L0 = Math.hypot(...A.map((v, j) => B[j] - v)), tilt = Math.asin((B[1] - A[1]) / L0); k.box(m[0], m[1], m[2], wide, old ? 1.6 : .5, L0 + .3, old ? STONE : WOOD, .85, -tilt, Math.PI / 2 - a); for (const c of [-1, 1]) { const ox = -Math.sin(a) * wide * .5 * c, oz = Math.cos(a) * wide * .5 * c; k.bar([A[0] + ox, A[1] + 2.6, A[2] + oz], [B[0] + ox, B[1] + 2.6, B[2] + oz], old ? .6 : .2, old ? STONE : DARK); k.box(A[0] + ox, A[1] + 1.4, A[2] + oz, .35, 2.6, .35, old ? STONE : DARK); if (old) { const f = (i + .5) / n, t = Math.pow(Math.abs(f * 2 - 1), 2) * (e - s) * .30 + 1.6; k.box(m[0] + ox * .8, m[1] - t / 2, m[2] + oz * .8, .8, t, L0 + .2, STONE, .85, 0, Math.PI / 2 - a); } if (i % 3 === 1 && c > 0) lamp(A[0] + ox, A[1] + 3.6, A[2] + oz); } } }
+    // stairs, back and forth down the face of the higher one to the top of the lower
+    else if (dy > 18 && dy < 125 && D < p.w + q.w + 8 && flights < 210 && r() < .34) {
+      const n = Math.ceil(dy / 9), c = [Math.cos(a), Math.sin(a)], g = [-c[1], c[0]]; for (let i = 0; i < n; i++) { const y0 = p.top - dy * i / n, y1 = p.top - dy * (i + 1) / n, d = Math.max(reach(p, a, y0 - 3), reach(p, a, y1)) + 1.6, w = i & 1 ? 1 : -1, A = [p.x + c[0] * d - g[0] * w * 7, y0, p.z + c[1] * d - g[1] * w * 7], B = [p.x + c[0] * d + g[0] * w * 7, y1, p.z + c[1] * d + g[1] * w * 7]; flights++;
+        for (let j = 0; j < 5; j++) { const f = (j + .5) / 5; k.box(A[0] + (B[0] - A[0]) * f, y0 + (y1 - y0) * f, A[2] + (B[2] - A[2]) * f, 2.4, 1.9, 3.8, STONE, .85, 0, -a); } k.bar([A[0] + c[0] * 1.6, y0 + 3, A[2] + c[1] * 1.6], [B[0] + c[0] * 1.6, y1 + 3, B[2] + c[1] * 1.6], .24, DARK); k.box(B[0], y1 - .4, B[2], 5, 1.2, 4.4, STONE, .85, 0, -a); if (i & 1) lamp(B[0] + c[0] * 1.6, y1 + 3.6, B[2] + c[1] * 1.6); } } }
+  // wires with washing and lanterns on them, across the gaps
+  for (let i = 0, n = 0; i < 700 && n < 60; i++) { const p = r.pick(big), q = r.pick(big), D = Math.hypot(p.x - q.x, p.z - q.z); if (p === q || D > 120 || D < 40 || Math.abs(p.top - q.top) > 34) continue; n++; const A = [p.x, p.top + 13, p.z], B = [q.x, q.top + 13, q.z]; let was = A; for (let j = 1; j <= 14; j++) { const u = j / 14, c = [0, 1, 2].map(d => A[d] + (B[d] - A[d]) * u); c[1] -= Math.sin(u * Math.PI) * 6; k.bar(was, c, .14, [.2, .2, .22]); if (j < 14) j & 1 ? lamp(c[0], c[1] - .7, c[2]) : k.box(c[0], c[1] - 1, c[2], 1.6, 1.8, .2, r.pick([[.8, .26, .2], [.9, .88, .8], [.24, .45, .52], [.88, .68, .26]]), .8); was = c; } }
+  // the shrine at the very top, and a lamp that is always lit
+  b.lathe(0, 0, [[15, HIGH - 3], [14, HIGH + 7], [10, HIGH + 8], [9.4, HIGH + 34]], 14, L.arcade, [.98, .95, .88], { snow: 0 }); spire(b, 0, 0, 9.8, HIGH + 34, HIGH + 92, 0, 1); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU, x = Math.cos(a) * 15, z = Math.sin(a) * 15; b.lathe(x, z, [[2.8, HIGH - 6], [2.4, HIGH + 15]], 8, L.lancet, [.95, .92, .84], { snow: 0 }); spire(b, x, z, 2.6, HIGH + 15, HIGH + 34, 0, 1); lamp(x * 1.25, HIGH + 9, z * 1.25, 1.4); }
+  return { rock: stone(all), town: b.geometry(), trim: k.geometry(), homes, bridges, flights };
 }
 
 export class Peak {
-  constructor(group, material) { const g = build(), solid = solidMaterial(), inst = (geo, m) => { const q = new THREE.InstancedMesh(geo, m, 1); q.frustumCulled = false; q.visible = false; group.add(q); return q; }; this.homes = g.homes; this.parts = [inst(g.rock, solid), inst(g.town, material), inst(g.trim, solid)]; this.M = new THREE.Matrix4(); }
+  constructor(group, material) { const g = build(), solid = solidMaterial(), cliff = solidMaterial({ cap: 1, crag: BIG }), inst = (geo, m) => { const q = new THREE.InstancedMesh(geo, m, 1); q.frustumCulled = false; q.visible = false; group.add(q); return q; }; this.homes = g.homes; this.parts = [inst(g.rock, cliff), inst(g.town, material), inst(g.trim, solid)]; this.M = new THREE.Matrix4(); }
   // about one stretch in two has one: in the second opening out to one side, the nearest it can be and still be far away, and only
   // where the ridge doesn't stand between you and it for most of the way there
   find(n) { if (this.was !== seed) { this.was = seed; this.known = new Map(); } if (!this.known.has(n)) this.known.set(n, this.look(n)); return this.known.get(n); }
