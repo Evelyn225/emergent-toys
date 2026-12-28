@@ -168,7 +168,7 @@ const HouseEdge = (() => {
     { id: 'WINDOW', name: 'Window shopping',  does: 'Clear wave nine without paying for anything.', of: 9, far: g => g.tally.bought ? 0 : cleared(g), tickets: 15 },
     { id: 'THIN',   name: 'Travelling light', does: 'Clear wave ten with eight cards or fewer.', of: 10, far: g => g.tally.thin, tickets: 20 },
     { id: 'WIN',    name: 'Beat the house',   does: 'Clear wave 15.', of: 1, far: (g, b) => b.wins, back: 'GOLD' },
-    { id: 'RAINBOW', name: 'Both ends of it', does: 'Have two prism cards in your deck.', of: 2, far: g => g.deck.filter(c => c.finish === PRISM).length, back: 'PRISM' },
+    { id: 'RAINBOW', name: 'Both ends of it', does: 'Have two prism cards in your deck.', of: 2, far: g => g.wave ? g.deck.filter(c => c.finish === PRISM).length : 0, back: 'PRISM' },
     { id: 'DAYS',   name: 'Regular',          does: "Play today's run three days in a row.", of: 3, far: (g, b) => b.days, back: 'MOON' },
     { id: 'FOUND',  name: 'Collector',        does: 'Find 60 different cards for the binder.', of: 60, far: (g, b) => found(b), back: 'MOTH' },
     { id: 'BETS',   name: 'The gambler',      does: 'Win four side bets in one run.', of: 4, far: g => g.tally.bets, tickets: 25 },
