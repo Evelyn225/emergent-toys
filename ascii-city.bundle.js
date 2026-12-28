@@ -75932,13 +75932,14 @@ function netStreetMessage(type, data, from, p, now) {
   else if (streetSnap(p)?.street?.k === net.selfId && !sharedStreet.keeper) streetHeld(m, from);
   return true;
 }
+const streetYours = o => !!o.kind && !!(o.player || o.mine || o.rider || o.owned);
 function streetHear(m, from) { // the keeper's street
   const seen = new Set();
   for (const [list, isCar] of [[m.c, true], [m.p, false]]) for (const w of list) {
     const key = streetKey(from, isCar, w.id); seen.add(key);
     if (isCar && sharedStreet.gone.has(w.id)) continue;
     let o = sharedStreet.linked.get(key);
-    if (o) { if (!o.street.mine) streetPut(o, w); continue; }
+    if (o) { if (!o.street.mine && !streetYours(o)) streetPut(o, w); continue; } // (not one you've just got into: theirs was on its way before they knew)
     o = isCar ? streetSpareCar(w) : streetSparePerson(); if (!o) continue;
     if (!isCar) { o.inside = null; o.wait = 0; o.path = []; o.loiter = false; o.goal = null; }
     streetLink(o, from, w); sharedStreet.linked.set(key, o);
@@ -75981,7 +75982,7 @@ function netStreetFrame(dt, now) {
   for (const [key, o] of [...sharedStreet.linked]) {
     const s = o.street; if (!s || o.kind && !cars.includes(o)) { sharedStreet.linked.delete(key); delete o.street; continue; }
     if (!streetPeer(s.from) || !k && streetSnap(net.peers.get(s.from)).street?.k !== net.selfId) { streetRelease(o); continue; }
-    if (o.kind && k && (o.player || o.mine || o.rider || o.owned)) { sharedStreet.gone.set(s.id, now + 3); sharedStreet.linked.delete(key); delete o.street; continue; } // (yours now)
+    if (k && streetYours(o)) { sharedStreet.gone.set(s.id, now + 3); sharedStreet.linked.delete(key); delete o.street; continue; } // (yours now)
     if (streetDisturbed(o)) { if (k) { streetTake(o); s.calm = 0; continue; } s.mine = true; streetRelease(o); o.streetOwn = now + 2; continue; }
     if (s.mine) { if ((s.calm += dt) > STREET.calm) { s.mine = false; s.t = now; s.x = o.kind ? o.ex : o.x; s.y = o.kind ? o.ey : o.y; s.vx = s.vy = 0; s.v = 0; } continue; }
     if (now - s.t > (k ? STREET.lost : 0.9)) { if (k) streetRelease(o, true); else streetRelease(o); continue; }
