@@ -5,7 +5,7 @@ import * as THREE from './three.module.min.js';
 import { rng, clamp } from './util.js';
 
 const W = 10, H = 16, STEP = .85, LONG = 4.8, TAU = 6.28318;
-class Kit { // boxes, and things made of boxes, straight into arrays: there are thousands
+export class Kit { // boxes, and things made of boxes, straight into arrays: there are thousands
   constructor() { this.P = []; this.N = []; this.C = []; this.I = []; this.m = new THREE.Matrix4(); this.stack = []; this.dim = 1; this.q = new THREE.Matrix4(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); }
   in(m, f) { this.stack.push(this.m.clone(), this.dim); this.m.multiply(m); f(); this.dim = this.stack.pop(); this.m.copy(this.stack.pop()); }
   // middle, size, colour. a: below 1 how rough, above 1 how bright. foot darkens the bottom of it
