@@ -38,12 +38,17 @@ export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
 // throw you up into the roofs hanging from a beam.
 export const KICK = 240, RAMP = 20;
 const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = hash2(k + seed * 101, 91), q = c % CELL, low = q > CELL - 170 || q < 40, n = nave(c); if (n && c >= n.from - 1 && c <= n.to + 1) return { k, c, h: .8, jump: c > n.to - 1, rail: c > n.from + 1 && c < n.to - 1 }; /* nothing in the doorway, a rail halfway, a jump at the end */ return { k, c, h, jump: k > 0 && !low && h > .2, rail: k > 0 && (low ? h > .12 : h < .2) }; };
+// And some of the jumps are for getting up on to a water slide that runs along over the path: SPAN metres of pipe, high
+// enough to ride about underneath if you miss it. Only where the sky over the run is clear
+export const PIPE = 1.05, GAP = 13, SPAN = 124, RISE = 3.3;
+const piped = o => { const q = o.c % CELL, n = nave(o.c + 60); return o.jump && (q === 120 || q === 360) && hash2(o.k + seed * 101, 133) < .34 && !(n && o.c + GAP + SPAN + 90 > n.from && o.c - 60 < n.to); };
+export function flume(t) { const o = slot(t - GAP); return t >= o.c + GAP && t <= o.c + GAP + SPAN && piped(o) ? { from: o.c + GAP, to: o.c + GAP + SPAN, off: 0, tube: true, k: o.k } : null; }
 export function kicker(t) {
-  const { c, h, jump } = slot(t); if (!jump) return 0; const x = t - c, H = 1.9 + h * 1.9;
+  const o = slot(t), { c, h, jump } = o; if (!jump) return 0; const x = t - c, H = piped(o) ? RISE : 1.9 + h * 1.9;
   return x < 0 && x > -RAMP ? H * Math.pow((x + RAMP) / RAMP, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
 }
-export function rail(t) { const o = slot(t); return o.rail && Math.abs(t - o.c) < 34 ? { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 } : null; }
-export const railTop = (t, r) => { let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
+export function rail(t) { const f = flume(t); if (f) return f; const o = slot(t); return o.rail && Math.abs(t - o.c) < 34 ? { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 } : null; }
+export const railTop = (t, r) => { if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
 // the foot of the cliff on side sg: how far out it stands and how tall it is
 export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
 export function height(x, t) {

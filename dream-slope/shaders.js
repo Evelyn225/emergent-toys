@@ -344,7 +344,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
   uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
-  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
+  defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: 1 } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
 #ifdef USE_INSTANCING
@@ -383,6 +383,7 @@ void main() {
 #endif
 #ifdef BOARD
   gl_Position.z -= .05 * gl_Position.w; // a hand's breadth nearer than it is, so the lumps in the snow mesh don't come up through it
+  gl_Position.z = max(gl_Position.z, -.185 * gl_Position.w - .0326); // and never cut open for being too near: a hard landing brings your knees right up to your eyes. Nearer than half a metre, depth is squeezed to fit in front of the near plane
 #endif
 }`,
   fragmentShader: /* glsl */`${LIGHT}
@@ -430,6 +431,9 @@ void main() {
   if (dist > FAR * .8 && ${DITHER} < smoothstep(FAR * .82, FAR, dist)) discard;
 #endif
 #if !defined(KEEP) && !defined(HANDS)
+#ifdef BORE
+  if (vP.y > cameraPosition.y - .4) // what you are riding on top of stays
+#endif
   if (dist < uClear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > smoothstep(uClear * .55, uClear, dist)) discard; // nothing gets between you and the chase view
 #endif
   V /= max(dist, 1e-4); vec3 N = unit(vN, vec3(0., 1., 0.)); if (!gl_FrontFacing) N = -N; vec3 G = N; vec3 alb = vC.rgb; float gl = clamp(1. - vC.a, 0., 1.), ao = 1.;

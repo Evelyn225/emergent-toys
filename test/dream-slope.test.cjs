@@ -252,6 +252,18 @@ test('the water park and its stray slides hang clear of the streets and the hill
   } finally { P.reseed(0); }
 });
 
+test('a ramp puts you on top of the slide over the path, fast or slow, and underneath it is solid', async () => {
+  const P = await load('path.js'), { Ride, inside } = await load('ride.js'), { Terrain } = await load('terrain.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), L = new Lattice(new THREE.Material()), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  try {
+    for (const seed of [0, 1, 2]) { P.reseed(seed); L.cache.clear(); const all = []; for (let t = 0; t < 30000; t += 20) { const f = P.flume(t); if (f && all.at(-1)?.k !== f.k) all.push(f); } assert.ok(all.length > 8 && all.length < 45, `${all.length} in 30 km`);
+      for (const f of all) for (let t = f.from; t < f.to; t += 6) { const y = P.railTop(t, f), x = P.centre(t); assert.ok(y - 2 * P.PIPE - P.height(x, t) > 2.4, 'room to ride underneath'); for (const b of L.around(x, y, t)) assert.ok(!inside(b, x, t, y + 1, 1), 'not through a street'); }
+      for (const f of all.slice(0, 4)) for (const o of [-1, 0, 1, 2, 3, 4].flatMap(k => Terrain.prototype.things.call({}, Math.floor(f.from / 48) + k))) if (/^(gate|torii)/.test(o.kind)) assert.ok(o.t < f.from - 20 || o.t > f.to + 5, `a ${o.kind} in the way`);
+      for (const f of all.slice(0, 5)) for (const v of [12, 22, 34, 46]) for (const jump of [0, 1]) { const S = new Ride(f.from - 45), lip = f.from - P.GAP; S.v = v; S.vy = (P.height(S.x, S.t + 1) - P.height(S.x, S.t - 1)) / 2 * v; let on = 0, popped = 0;
+        for (let i = 0; i < 1800 && S.t < f.to; i++) { const q = { ...I, axis: S.air || S.grind ? 0 : Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 15) - S.x) / 15) - S.th) * 3)), jump: jump && S.t > lip - 18 && S.t < lip - 1.5 ? 1 : 0 }; if (jump && !popped && S.t >= lip - 1.5) popped = q.pop = 1; S.step(1 / 120, q, { clock: i / 120 }); if (S.grind) on++; } assert.ok(on > 90, `seed ${seed}, ${f.from}: ${v} m/s${jump ? ', jumping' : ''}, on it for ${on} steps`); }
+      { const f = all[0], S = new Ride(f.from + 40), low = () => P.railTop(S.t, f) - 2 * P.PIPE; S.v = 20; S.safe = 0; S.vy = 9; S.y += .1; S.air = .01; for (let i = 0; i < 150; i++) { S.step(1 / 120, { ...I }); assert.ok(!S.grind && S.y + 1.4 < low(), 'your head stays out of it'); } } }
+  } finally { P.reseed(0); }
+});
+
 test('its files are deployed', () => {
   const vercel = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
   assert.ok(vercel.builds.some(b => b.src === 'dream-slope/**'));
