@@ -141,7 +141,10 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
   fragmentShader: /* glsl */`${LIGHT}
-uniform sampler2DArray uFacade, uRelief, uPicA, uPicB; uniform float uPass; uniform mat3 uFace; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
+uniform sampler2DArray uFacade, uRelief, uPicA, uPicB; uniform float uPass; uniform mat3 uFace;
+// somebody is in, here and there, whatever the hour: a few houses at a time, the same ones near and far. It repeats evenly into 720, as the towns do
+float home(vec3 p) { vec2 q = vec2(p.x + p.z, p.y * 2.) / 90.; return smoothstep(.49, .54, texture(uNoise, q).r * .5 + texture(uNoise, q * 3. + .37).g * .5); }
+ varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 float h1(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.55); }
 #ifdef FADE
 flat varying vec2 vShow;
@@ -165,7 +168,7 @@ void main() {
   if (layer > 63.5) {
     float calm = smoothstep(350., 2000., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.25 + 1.6 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), -.25 + 1.6 * calm); a.rgb = mix(a.rgb, textureLod(uPicA, vec3(vUv, layer - 64.), 6.).rgb, .62 * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
     vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N);
-    vec3 c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * mix(.45, 3.4, smoothstep(.0, .22, uNight * 1.12 - .85 * texture(uNoise, vec2(vP.x + vP.z, vP.y * 2.) / 720.).a)); /* street by street */
+    vec3 in_ = mix(vec3(1.), vec3(2.5, 1.75, 1.05), home(vP) * (1. - uNight)), c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * in_ * mix(.45, 3.4, max(smoothstep(.0, .22, uNight * 1.12 - .85 * texture(uNoise, vec2(vP.x + vP.z, vP.y * 2.) / 720.).a), home(vP))); /* street by street */
     gl_FragColor = vec4(air(c, vP), 1.); return;
   }
 #endif
@@ -200,8 +203,8 @@ void main() {
     vec3 R = reflect(-V, normalize(mix(G, N, .3))); vec2 cell = floor(vUv * 4.); float q = h1(vec3(cell, vM.y));
     c = mix(lit(alb, N, V, vP, ao, .12, sh), alb * .5 * uSkyCol + skyTex(R) * (.1 + .75 * pow(1. - facing(G, V), 3.)) * ao, glass);
     vec3 lamp = q < .5 ? vec3(1., .67, .3) : q < .78 ? vec3(1., .86, .62) : q < .93 ? vec3(.62, .9, 1.) : vec3(1., .5, .72);
-    float lot = mix(.10, .46, uNight), on = mix(step(fract(q * 17.3), lot), lot * .62, tiny); lamp = mix(mix(lamp, vec3(.98, .74, .52), tiny), t.rgb * 1.5, stain); on = mix(on, mix(.55, 1.15, uNight), stain); vec2 f = fract(vUv * 4.);
-    c += lamp * on * glass * (.35 + .9 * f.y) * (.55 + .6 * n2.g) * mix(.35, 1.5, uNight) * (t.r + t.g + t.b + .5) * .8;
+    float in_ = max(uNight, home(vP) * (1. - stain)), lot = mix(.10, .46, in_), on = mix(step(fract(q * 17.3), lot), lot * .62, tiny); lamp = mix(mix(lamp, vec3(.98, .74, .52), tiny), t.rgb * 1.5, stain); on = mix(on, mix(.55, 1.15, uNight), stain); vec2 f = fract(vUv * 4.);
+    c += lamp * on * glass * (.35 + .9 * f.y) * (.55 + .6 * n2.g) * mix(vec3(.35), mix(vec3(3.6, 2.6, 1.6), vec3(1.5), uNight), in_) * (t.r + t.g + t.b + .5) * .8;
   } else c = lit(alb, N, V, vP, ao, .1, sh);
   c += t.rgb * vM.w / 255. * mix(.35, 1.7, uNight) * (sign_ * (.8 + .2 * step(.04, fract(sin(floor(uTime * 9.) + vM.y * 3.1) * 91.7))) + (1. - sign_) * t.a);
   if (snow > .01) { float rim = 1. - smoothstep(.5, .66, cover); vec3 M = normalize(mix(G, N, .2) + (vec3(n2.r, n2.g, n.g) - .5) * (.3 + .9 * rim)); c = mix(c, snowLit(M, V, vP, ao, sh, uSnowCol * .92), snow); }
