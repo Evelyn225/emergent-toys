@@ -4,6 +4,7 @@ import { flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, s
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
+import { Debris } from './debris.js';
 import { grown, cog, HALL, TURN } from './halls.js';
 
 export const LEN = 48, WRAP = 2880;
@@ -130,6 +131,7 @@ export class Terrain {
     { const g = new THREE.CylinderGeometry(.12, 1, 1, 24, 1, true); g.translate(0, -.5, 0); this.beams = this.sets.beam = inst(g, beamMaterial(), 60, 0); }
     this.signMat = solidMaterial({ map: signTexture(), double: true }); this.sets.post = inst(merge([bx(.08, 2.6, .08, [.35, .36, .38], -.8, .9, -.03), bx(.08, 2.6, .08, [.35, .36, .38], .8, .9, -.03), bx(2.3, .06, .1, [.35, .36, .38], 0, 2.12, -.03)]), solid, 60, 1);
     this.boards = LINES.map((_, i) => { const g = new THREE.PlaneGeometry(2.4, .5); g.translate(0, 1.82, .03); const uv = g.attributes.uv; for (let q = 0; q < 4; q++) uv.setY(q, 1 - (i + 1 - uv.getY(q)) / LINES.length); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(16).fill(1.12), 4)); return inst(g, this.signMat, 12, 1); });
+    this.debris = new Debris(this);
   }
   things(k) { // what stands on this strip, the same every time it is asked
     const r = rng(k * 13 + 5 + seed * 7919), l = [], put = (kind, x, t, s, ry, sink = 0, rad = 0, lean = 0, sy = s) => { const y = height(x, t) - sink; l.push({ kind, x, y, t, s, ry, rad, lean, sy }); }, t0 = k * LEN;
@@ -187,16 +189,16 @@ export class Terrain {
   }
   lay(tt, off) {
     const n = {}, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), put = (set, o, lo = 0, hi = 1650) => { const i = set.fill_ || 0; if (i >= set.instanceMatrix.count) return; m.compose(p.set(o.x - off.x, o.y - off.y, -o.t - off.z), q.setFromEuler(e.set(o.lean || 0, o.ry, 0)), s.set(o.s, o.sy ?? o.s, o.s)); m.elements[3] = lo; m.elements[7] = hi; set.setMatrixAt(i, m); set.fill_ = i + 1; };
-    const all = this.all ??= [...Object.values(this.sets), ...this.boards]; for (const a of all) a.fill_ = 0; this.hit.length = this.arches.length = this.glows.length = 0;
-    for (const c of this.chunks.values()) for (const o of c.things) {
+    const all = this.sown ??= [...Object.values(this.sets), ...this.boards]; this.all ??= [...all, ...this.debris.all]; for (const a of all) a.fill_ = 0; this.hit.length = this.arches.length = this.glows.length = 0;
+    for (const c of this.chunks.values()) for (const o of c.things) { if (o.gone) continue;
       const d = o.t - tt, D = Math.hypot(d, o.x - (this.eyeX ?? centre(tt)), o.y - (this.eyeY ?? o.y));
       const both = (near, far, at, hi) => { if (D < at + 18) put(near, o, 0, at); if (D > at * .86 - 18) put(far, o, at, hi); }; // one dissolves into the other between .86 of the way there and there
       if (o.kind === 'pine') both(this.sets[o.ry > 3 ? 'pine0' : 'pine1'], this.sets.pineFar, 112); else if (o.kind === 'rock') { if (D < 440 || o.s > 1.3) put(this.sets[o.ry > 3 ? 'rock0' : 'rock1'], o, 0, o.s > 1.3 ? 1400 : 420); } else if (o.kind === 'crag') { const n = (o.ry * 50 & 0xffff) % 3; both(this.sets['crag' + n], this.sets['cragFar' + n], 180); } else if (o.kind === 'twig') { if (D < 122) put(this.sets.twig, o, 0, 110); } else if (o.far) { if (D < 1500) put(this.sets[o.kind], o, 0, 1480); } else if (D < 760) { put(this.sets[o.kind], o, 0, 740); if (o.kind === 'post') put(this.boards[o.line], o, 0, 740); const neon = /^neon/.test(o.kind); if (neon) put(this.sets['tube' + o.kind[4]], o, 0, 740); if (d < 140 && (neon || o.kind === 'lamp' || o.kind === 'vending')) this.glows.push({ x: o.x + (o.kind === 'lamp' ? Math.cos(o.ry) * .8 : 0), y: o.y + (neon ? 2.4 : o.kind === 'lamp' ? 4 : 1.3), t: o.t, c: neon ? this.glowC[o.kind[4]] : o.kind === 'lamp' ? LAMP : COLD, w: o.kind === 'vending' ? .5 : 1 }); }
       if (o.kind === 'lamp' && D < 220 && U.uNight.value > .05) put(this.sets.beam, { ...o, x: o.x + Math.cos(o.ry) * .8 * (o.s || 1), t: o.t + Math.sin(o.ry) * .8, y: o.y + 4 * (o.s || 1), ry: 0, s: 2.2, sy: 4.6 }, 0, 200);
-      if (o.kind === 'post') { if (d > -20 && d < 90) { this.arches.push(o); for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * o.s * .8 * x, t: o.t + Math.sin(o.ry) * o.s * .8 * x, y: o.y, s: o.s, ry: o.ry, rad: .1, kind: 'stake' }); this.hit.push({ x: o.x, t: o.t, y: o.y + 1.56 * o.s, s: o.s, ry: o.ry, rad: 1, kind: 'plank' }); } } else if (o.rad && d > -20 && d < 90) this.hit.push(o);
+      if (o.kind === 'post') { if (d > -20 && d < 90) { this.arches.push(o); for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * o.s * .8 * x, t: o.t + Math.sin(o.ry) * o.s * .8 * x, y: o.y, s: o.s, ry: o.ry, rad: .1, kind: 'stake', of: o }); this.hit.push({ x: o.x, t: o.t, y: o.y + 1.56 * o.s, s: o.s, ry: o.ry, rad: 1, kind: 'plank', of: o }); } } else if (o.rad && d > -20 && d < 90) this.hit.push(o);
       if ((o.kind === 'gate' || o.kind === 'torii' || o.kind === 'door') && d > -20 && d < 90) this.arches.push(o);
-      if (o.kind === 'gate' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 7.5 * x, t: o.t + Math.sin(o.ry) * 7.5 * x, y: o.y, s: 1, ry: o.ry, rad: 1.5, kind: 'gate' });
-      if (o.kind === 'torii' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 4.5 * x, t: o.t + Math.sin(o.ry) * 4.5 * x, y: o.y, s: 1, rad: .3, kind: 'torii' });
+      if (o.kind === 'gate' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 7.5 * x, t: o.t + Math.sin(o.ry) * 7.5 * x, y: o.y, s: 1, ry: o.ry, rad: 1.5, kind: 'gate', of: o });
+      if (o.kind === 'torii' && d > -20 && d < 90) for (const x of [-1, 1]) this.hit.push({ x: o.x + Math.cos(o.ry) * 4.5 * x, t: o.t + Math.sin(o.ry) * 4.5 * x, y: o.y, s: 1, rad: .3, kind: 'torii', of: o });
     }
     for (const a of all) { a.count = a.fill_; a.visible = a.count > 0; if (a.count) { a.instanceMatrix.clearUpdateRanges(); a.instanceMatrix.addUpdateRange(0, a.count * 16); a.instanceMatrix.needsUpdate = true; } }
   }

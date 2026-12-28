@@ -131,30 +131,37 @@ test('you land the way you were pointing, and stay that way until you say', asyn
   S = drop(Math.PI); go(S, 60, {}, { auto: true }); assert.ok(Math.abs(S.spun) < .1, 'on its own it always faces the way it is going');
 });
 
-test('running into things: never through, a glance slides by, square on stops you', async () => {
+test('running into things: they give way, it costs you speed and never your line', async () => {
   const { Ride, touching } = await load('ride.js'), { height, centre, heading } = await load('path.js');
-  const run = (kind, side, s = 1, ry = 0) => { const S = new Ride(300), t = 312, x = centre(300) + Math.tan(heading(300)) * 12 + side, o = { kind, x, t, y: height(x, t) - .2, s, ry, rad: 1 }, got = []; S.v = 24; S.on = (w, e) => got.push([w, e]); let deep = 0;
-    for (let i = 0; i < 90; i++) { if (!got.length) S.th = S.dir = heading(300); S.step(1 / 90, { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, { hits: [o] }); assert.ok([S.x, S.t, S.y, S.v].every(Number.isFinite)); deep = Math.max(deep, touching(o, S.x, S.t, S.y)?.depth || 0); } return { S, got: got.map(g => g[0]), deep, v: S.v }; };
-  for (const kind of ['pine', 'rock', 'crag', 'lamp', 'vending', 'phone']) { const r = run(kind, .02, 1); assert.ok(r.got.includes('bump'), `${kind} square on`); assert.ok(r.deep < .02, `${kind}: ${r.deep.toFixed(2)} m inside it`); }
-  const clip = run('rock', 1.95, 2), miss = run('pine', 1.2), person = run('who1', .02); assert.ok(clip.got.includes('scrape') && !clip.got.includes('bump'), `a glance: ${clip.got}`); assert.ok(clip.v > 14, `keeps ${clip.v}`); assert.deepEqual(miss.got, []); assert.ok(person.got.includes('scrape') && person.v > 14, 'people step aside');
+  const run = (kind, side, s = 1, v = 24) => { const S = new Ride(300), t = 312, x = centre(300) + Math.tan(heading(300)) * 12 + side, o = { kind, x, t, y: height(x, t) - .2, s, ry: 0, rad: 1 }, free = new Ride(300), got = [], I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }; S.v = free.v = v; S.on = w => got.push(w); let bent = 0, slow = 99;
+    for (let i = 0; i < 200; i++) { if (!got.length) S.th = S.dir = free.th = free.dir = heading(300); S.step(1 / 90, { ...I }, { hits: [o] }); free.step(1 / 90, { ...I }); assert.ok([S.x, S.t, S.y, S.v].every(Number.isFinite)); if (o.gone || !got.length) bent = Math.max(bent, Math.abs(S.dir - free.dir), Math.abs(S.jolt)); slow = Math.min(slow, S.v); } return { S, o, got, bent, slow }; };
+  for (const [kind, most] of [['pine', 13], ['rock', 13], ['crag', 11], ['gate', 11], ['vending', 16], ['phone', 16], ['lamp', 19], ['neon2', 19], ['who1', 21], ['chair', 23]]) { const r = run(kind, .02); assert.ok(r.o.gone && r.got.filter(w => w === 'smash').length === 1, `${kind}: ${r.got}`); assert.ok(r.bent < .03, `${kind} turned you ${r.bent.toFixed(2)}`); assert.ok(r.slow < most && r.slow > 8, `${kind}: down to ${r.slow.toFixed(1)}`); assert.ok(!r.got.some(w => /free|fall|bump/.test(w))); }
+  const clip = run('rock', 1.95, 2), miss = run('pine', 1.2); assert.ok(clip.o.gone && clip.slow > 14, `a corner of it costs less: ${clip.slow}`); assert.deepEqual(miss.got, []); assert.ok(run('pine', .02, 1, 9).slow >= 6, 'and you are never stopped dead');
   assert.ok(touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: 0 }, 4.5, 0, 1) && !touching({ kind: 'crag', x: 0, t: 0, y: 0, s: 1, ry: Math.PI / 2 }, 4.5, 0, 1), 'long things are long only one way');
 });
 
-test('a pocket of rocks holds you for a moment at most, and you come out on clear snow just past it', async () => {
-  const { Ride, touching } = await load('ride.js'), { height, centre, heading } = await load('path.js'), still = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
-  const rock = (x, t) => ({ kind: 'rock', x, t, y: height(x, t) - .5, s: 2, ry: 0, rad: 1.9 }), x0 = centre(312), hits = [[0, 312], [2.6, 310.6], [-2.6, 310.6], [4.2, 308], [-4.2, 308]].map(([d, t]) => rock(x0 + d, t));
-  const S = new Ride(306), seen = []; S.x = x0; S.y = height(x0, 306); S.on = w => seen.push(w); let stay = 0, most = 0, x = S.x, t = S.t;
-  for (let i = 0; i < 90 * 6; i++) { S.step(1 / 90, { ...still }, { hits }); if (Math.hypot(S.x - x, S.t - t) > 3) { x = S.x; t = S.t; stay = 0; } most = Math.max(most, stay += 1 / 90); if (seen.at(-1) === 'free' && !S.freed) { S.freed = 1; assert.ok(!hits.some(o => touching(o, S.x, S.t, S.y)) && S.t < 345, 'clear, and near by'); } }
-  assert.ok(seen.includes('free') && most < 1.8 && S.t > 330, `held ${most.toFixed(1)} s, now at ${S.t | 0}`);
-  const B = new Ride(306); B.x = x0; B.y = height(x0, 306); B.on = w => assert.notEqual(w, 'free', 'standing on the brakes is not being stuck'); for (let i = 0; i < 90 * 4; i++) B.step(1 / 90, { ...still, d: 1 }, { hits: [] });
+test('nothing holds you: through a pocket of rocks, and thrown clear of what cannot break', async () => {
+  const { Ride, touching } = await load('ride.js'), { height, centre } = await load('path.js'), still = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
+  const thing = kind => (x, t) => ({ kind, x, t, y: height(x, t) - .5, s: 2, ry: 0, rad: 1.9 }), x0 = centre(312), ring = kind => [[0, 312], [2.6, 310.6], [-2.6, 310.6], [4.2, 308], [-4.2, 308]].map(([d, t]) => thing(kind)(x0 + d, t));
+  for (const kind of ['rock', 'foot']) { const hits = ring(kind), S = new Ride(306), seen = []; S.x = x0; S.y = height(x0, 306); S.on = w => seen.push(w); let stay = 0, most = 0, x = S.x, t = S.t; for (let i = 0; i < 90 * 9; i++) { S.step(1 / 90, { ...still }, { hits }); if (Math.hypot(S.x - x, S.t - t) > 3) { x = S.x; t = S.t; stay = 0; } most = Math.max(most, stay += 1 / 90); }
+    assert.ok(most < 1.8 && S.t > 330, `${kind}: held ${most.toFixed(1)} s, now at ${S.t | 0}`); assert.ok(!seen.includes('free'), `${kind}: and no blink, ${seen}`); }
+  const B = new Ride(306); B.x = x0; B.y = height(x0, 306); B.on = w => assert.ok(w !== 'free' && w !== 'hop', 'standing on the brakes is not being stuck'); for (let i = 0; i < 90 * 4; i++) B.step(1 / 90, { ...still, d: 1 }, { hits: [] });
 });
 
-test('streets are solid in every place, a roof takes you into the cloud, and none stands on the run', async () => {
+test('somebody you ride into goes limp and flies: every limb keeps its length, and they come to rest on the snow', async () => {
+  globalThis.document ??= { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ width: 1, addColorStop() {} }), set: () => true }) }) };
+  const { Doll, weigh, skeleton } = await load('debris.js'), { height, centre } = await load('path.js'), L = [[0, 1], [2, 3], [4, 5], [2, 6], [6, 7], [3, 8], [8, 9], [0, 10], [10, 11], [1, 12], [12, 13]];
+  for (let k = 0; k < 5; k++) { const D = new Doll(k), J = skeleton(k), t = 400, x = centre(t); D.fly({ x, t, y: height(x, t), s: 1, ry: 1 }, { x: 0, y: 3, z: -26 }); let up = 0; for (let i = 0; i < 60 * 9; i++) { D.step(1 / 60); up = Math.max(up, D.p[0].y - height(D.p[0].x, -D.p[0].z)); for (const [a, b] of L) assert.ok(Math.abs(D.p[a].distanceTo(D.p[b]) / J[a].distanceTo(J[b]) - 1) < .12, `${k}: ${a}-${b} pulled out of joint`); for (const p of D.p) assert.ok(p.y > height(p.x, -p.z) - .35, `${k}: under the snow`); }
+    const p = D.p[0]; assert.ok(up > 1.5 && -p.z > t + 12, `${k}: up ${up.toFixed(1)}, along ${(-p.z - t).toFixed(0)}`); assert.ok(p.y - height(p.x, -p.z) < .7, `${k}: lying down`);
+    for (let y = 0; y < 2.8; y += .07) for (let a = -.6; a <= .6; a += .06) for (const z of [-.1, 0, .1, .26]) { const [m, n, w] = weigh(k, J, a, y, z); assert.ok(m >= 0 && m < 11 && n >= 0 && n < 11 && w >= 0 && w <= 1); } }
+});
+
+test('streets are solid in every place, a roof bounces you back to the snow, and none stands on the run', async () => {
   const { Ride, inside } = await load('ride.js'), { height, centre, CELL } = await load('path.js'), { Lattice } = await load('lattice.js'), L = new Lattice(null), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   for (let t = 60; t < CELL * 24; t += 24) { const x = centre(t), near = L.around(x, height(x, t), t, 20); for (const d of [-7, 0, 7]) for (const up of [1, 9]) assert.ok(!near.some(b => inside(b, x + d, t, height(x + d, t) + up, .5)), `a street on the run at ${t}`); }
   let walls = 0; for (let n = 0; n < 120; n++) { const S = new Ride(100 + n * 144); let near = [], through = 0, over = 0; S.on = (w, o) => { if (o?.kind === 'house') walls++; if (w === 'fall') over = 1; }; for (let q = 0; q < 90 * 12 && !over; q++) { if (q % 20 === 0) near = L.around(S.x, S.y, S.t); S.step(1 / 90, { ...I, axis: Math.max(-1, Math.min(1, ((n & 1 ? 1.1 : -1.1) - S.th) * 3)) }, { solids: near }); if (!S.dream && near.some(b => inside(b, S.x, S.t, S.y + .9, -2))) through++; } assert.ok(through < 4, `went into a street from ${100 + n * 144}`); }
   for (const kind of ['h', 'v']) { const S = new Ride(400), b = { x: S.x, y: S.y, t: 445, s: .3, kind, e: [.3, 0, 0, 0, 0, .3, 0, 0, 0, 0, .3, 0, 0, 0, 0, 1] }; let through = 0; const before = walls; S.v = 20; S.on = (w, o) => { if (o?.kind === 'house') walls++; }; for (let q = 0; q < 180; q++) { S.step(1 / 90, { ...I }, { solids: [b] }); if (!S.dream && inside(b, S.x, S.t, S.y + .9, -.5)) through++; } assert.ok(walls > before && !through, `${kind}: straight into the side of one, ${walls - before} knocks, ${through} inside`); }
-  const S = new Ride(400), seen = [], b = { x: S.x, y: S.y + 30, t: 403, s: .3, kind: 'h', e: [.3, 0, 0, 0, 0, .3, 0, 0, 0, 0, .3, 0, 0, 0, 0, 1] }; S.on = w => seen.push(w); S.y += 50; S.air = .3; S.v = 6; for (let q = 0; q < 200 && !seen.includes('fall'); q++) S.step(1 / 90, { ...I }, { solids: [b] }); assert.ok(seen.includes('fall') && !seen.includes('land'), 'down on to a roof');
+  const S = new Ride(400), seen = [], b = { x: S.x, y: S.y + 30, t: 403, s: .3, kind: 'h', e: [.3, 0, 0, 0, 0, .3, 0, 0, 0, 0, .3, 0, 0, 0, 0, 1] }; S.on = w => seen.push(w); S.y += 50; S.air = .3; S.v = 6; for (let q = 0; q < 200 && !seen.includes('hop'); q++) S.step(1 / 90, { ...I }, { solids: [b] }); assert.ok(!seen.includes('fall') && !seen.includes('free') && seen.includes('hop') && S.vy > -9, `down on to a roof: ${seen}`);
 });
 
 test('rails let go: jump off, lean off, and only catch you when you are over them', async () => {
@@ -348,7 +355,7 @@ test('a thumb bends only where and as far as a thumb does', async () => {
 test('a crash stops you without throwing your head round, whichever way you were riding', async () => {
   const { Ride } = await load('ride.js'), { Glide } = await load('glide.js'), { height, centre, heading } = await load('path.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 };
   for (const [kind, side, back] of [['pine', .02, 0], ['pine', .2, 0], ['rock', .6, 0], ['rock', .6, 1], ['crag', 1.5, 0]]) {
-    const S = new Ride(300), G = new Glide(), t = 312, x = centre(300) + Math.tan(heading(300)) * 12 + side, o = { kind, x, t, y: height(x, t) - .2, s: 1, ry: 0, rad: 1 }, seen = []; let hit = 0; S.v = 24; if (back) S.face = S.spun = Math.PI; S.on = w => { if (w === 'bump') hit++; };
+    const S = new Ride(300), G = new Glide(), t = 312, x = centre(300) + Math.tan(heading(300)) * 12 + side, o = { kind, x, t, y: height(x, t) - .2, s: 1, ry: 0, rad: 1 }, seen = []; let hit = 0; S.v = 24; if (back) S.face = S.spun = Math.PI; S.on = w => { if (w === 'smash') hit++; };
     for (let f = 0; f < 240; f++) { if (!hit) S.th = S.dir = heading(300); for (let q = 0; q < 2; q++) S.step(1 / 120, I, { hits: [o] }); G.update(1 / 60, S, { pitch: 0, yaw: S.dir + (S.th - S.dir) * .6 - S.jolt, lean: 0, tall: 1.44, side: 0, fov: 0 }); seen.push(G.yaw.x - S.spun); }
     const fast = Math.max(...seen.slice(1).map((v, i) => Math.abs(v - seen[i]) * 60)); assert.ok(hit, kind); assert.ok(fast < 1.6, `${kind} ${side}: ${fast.toFixed(1)} rad/s`); assert.ok(S.t > 335 && S.v > 15, `${kind} ${side}: and on you go`);
   }
