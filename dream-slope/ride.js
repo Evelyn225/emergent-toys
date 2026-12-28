@@ -13,7 +13,7 @@ export const TOP = 50, GRAVITY = 9.8;
 // soft ones get out of the way
 const SHAPE = { pine: [0, 0, .32, 8], rock: [0, 0, .92, .7], crag: [4.3, 1.9, .5, 13], gate: [2.1, .8, .15, 12], torii: [0, 0, .3, 9], lamp: [0, 0, .12, 5], vending: [.52, .37, .02, 1.9], phone: [.5, .5, .02, 2.4], stake: [.02, .02, .04, 2.2], plank: [.9, .02, .03, .56], who: [0, 0, .3, 1.75, 1], chair: [.2, .2, .03, .95, 1] };
 // what gives way when you ride into it, and how much of your speed is left afterwards if you hit it square on
-const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, crag: .42, gate: .42, lamp: .72, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
+const GIVES = { who: .82, chair: .9, pine: .5, rock: .5, gate: .42, lamp: .72, neon: .72, stake: .74, plank: .74, vending: .58, phone: .6, torii: .6 };
 const BODY = .32, STREET = [40, 54, 48], COLUMN = [47, 40, 47]; // you, and half a length of street, lying down and standing up
 export function touching(o, x, t, y) { // how far into it you are and which way is out, or null
   const [hx, hz, r, h] = SHAPE[o.kind] || SHAPE[o.kind.replace(/\d+$/, '')] || [0, 0, o.rad, 2.2], s = o.s, dx = x - o.x, dt = t - o.t, R = r * s + BODY, far = Math.hypot(hx, hz) * s + R; if (dx * dx + dt * dt > far * far || y > o.y + h * (o.sy ?? s) || y + 1.6 < o.y) return null;
@@ -56,7 +56,7 @@ export class Ride {
   wake() { const S = this; S.t = Math.max(60, S.t - 10); S.x = centre(S.t); S.th = S.dir = heading(S.t); S.y = height(S.x, S.t); S.v = 18; S.vy = S.air = S.spin = S.spinV = S.flip = S.flipV = S.spun = S.flipped = S.lean = S.dream = S.face = S.skid = S.skidV = S.grind = S.grab = S.load = 0; S.jolt = S.joltV = S.backT = 0; S.white = 1; S.safe = 1.2; S.on('wake'); }
   // ride into something and it gives way. The nearer the middle of it, the more it costs; a second one straight after costs less
   meet(o, q) {
-    const S = this, kind = o.kind.replace(/\d+$/, ''), left = GIVES[kind], k = -(Math.sin(S.dir) * q.nx + Math.cos(S.dir) * q.nt); if (!left || kind === 'crag' && k < .35) return this.strike(q.nx, q.nt, q.depth, o.kind); if (k <= .03) return;
+    const S = this, kind = o.kind.replace(/\d+$/, ''), left = GIVES[kind], k = -(Math.sin(S.dir) * q.nx + Math.cos(S.dir) * q.nt); if (!left) return this.strike(q.nx, q.nt, q.depth, o.kind); if (k <= .03) return;
     const it = o.of || o, v = S.v, light = kind === 'who' || kind === 'chair', f = (1 - (1 - left) * smooth(.05, .7, k)) ** (S.lately > 0 ? .4 : 1); it.gone = true; S.v = Math.max(Math.min(v, 7), v * f); S.lately = .8; S.hit = Math.max(S.hit, light ? .2 : .42); S.shake = Math.max(S.shake, light ? .12 : .16 + .3 * (1 - f)); if (!light && k > .4) S.combo = S.pending = 0;
     S.on('smash', { o: it, kind, k, v, light });
   }
@@ -65,8 +65,8 @@ export class Ride {
   // n points out of the thing. A glance slides you along it, square on stops you and throws you off to the side
   strike(nx, nt, depth, kind = 'wall') {
     const S = this, soft = /^(who|chair)/.test(kind), ux = Math.sin(S.dir), ut = Math.cos(S.dir), k = -(ux * nx + ut * nt); S.x += nx * depth; S.t += nt * depth; if (k <= .03) return; S.knocks = Math.max(S.knocks, kind === 'wall' ? 1 : 2); // a cliff you are leaning on, or something that has you
-    const slick = kind === 'wall' || kind === 'crag' && k < .85, hard = !soft && !slick && k > .6, was = S.dir; let tx = ux + nx * k, tt = ut + nt * k; if (Math.hypot(tx, tt) < .35) { const way = Math.sign(nx * .6 + ux * .5) || 1; tx = way * Math.abs(nt) + nx * .3; tt = Math.abs(nx) + .3; }
-    S.dir = S.th = clamp(Math.atan2(tx + nx * .15, Math.max(tt, .05)), -1.4, 1.4); if (kind === 'stake') S.dir = S.th = was + (S.dir - was) * .2; /* a thin post knocks you, it doesn't steer you */ S.v = soft ? S.v * .9 : slick ? Math.max(Math.min(S.v, 12), S.v * (1 - .13 * k)) : Math.max(hard ? 4 : 6, S.v * (hard ? 1 - .75 * k : 1 - .4 * k));
+    const slick = /^(wall|house|crag)$/.test(kind), hard = !soft && !slick && k > .6, was = S.dir; let tx = ux + nx * k, tt = ut + nt * k; if (Math.hypot(tx, tt) < .35) { const way = Math.sign(nx * .6 + ux * .5) || 1; tx = way * Math.abs(nt) + nx * .3; tt = Math.abs(nx) + .3; }
+    S.dir = S.th = clamp(Math.atan2(tx + nx * .15, Math.max(tt, .05)), -1.4, 1.4); if (kind === 'stake') S.dir = S.th = was + (S.dir - was) * .2; /* a thin post knocks you, it doesn't steer you */ S.v = soft ? S.v * .9 : slick ? S.safe >= 0 ? S.v : /* one knock, not one for every moment you are against it */ Math.max(Math.min(S.v, 12), S.v * (1 - (kind === 'crag' ? .28 : .13) * k)) : Math.max(hard ? 4 : 6, S.v * (hard ? 1 - .75 * k : 1 - .4 * k));
     S.jolt = clamp(S.jolt + S.dir - was, -1.4, 1.4); /* how far you were thrown round: your eyes and the board come round after it, in their own time */ if (!/^(wall|house)$/.test(kind)) { if (S.backT <= 0) S.backTo = was; S.backT = 1.6; }
     if (S.safe >= 0) return; S.safe = .35; if (kind === 'house') S.on('chips', { nx, nt }); if (slick && k < .35) return; S.shake = Math.max(S.shake, hard ? .3 + .25 * k : k * (slick ? .15 : .4)); if (hard) { S.hit = Math.max(S.hit, .5); S.combo = S.pending = 0; S.spinV = S.flipV = 0; if (S.air && S.lofted <= 0) S.vy = Math.min(S.vy, 1); } S.on(hard ? 'bump' : 'scrape', { k, kind, soft });
   }
