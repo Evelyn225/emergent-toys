@@ -1,6 +1,6 @@
 // The mountain's mesh in strips along the run, and everything that stands on it.
 import * as THREE from './three.module.min.js';
-import { flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE } from './path.js';
+import { flume, PIPE, nave, indoors, height, base, centre, heading, halfWidth, side, cliff, rail, railTop, kicker, seed, zoneOf, BIOMES, CELL, KICK, RAMP, ZONE, rooms } from './path.js';
 import { rng, clamp, smooth, noise, fbm, merge, paint, hash2 } from './util.js';
 import { U, terrainMaterial, solidMaterial, beamMaterial, depthMaterial } from './shaders.js';
 import { standing } from './people.js';
@@ -180,7 +180,7 @@ export class Terrain {
     }
     if (k > 1) { const w = rng(k * 41 + 7 + seed * 7919); if (w() < .62) { const n = w.int(1, 3), sg = w() < .5 ? -1 : 1, a = w.range(8.2, 11), t = t0 + w() * LEN * .7; for (let i = 0; i < n; i++) { const tt = t + i * 9, x = centre(tt) + sg * (a + i * .8); if (steep(x, tt) < .8 && !l.some(o => o.kind !== 'twig' && Math.abs(o.t - tt) < 2.5 && Math.abs(o.x - x) < 2.5)) put('neon' + w.int(0, 3), x, tt, w.range(1, 1.35), -heading(tt) - sg * .35, .1, .2); } } }
     { // indoors with the roof gone, a long way off over the drop: a library, a warehouse, white rooms. Three aisles of it, two floors, on stilts, its open end towards you
-      const w = rng(k * 53 + 19 + seed * 7919), cell = Math.floor(t0 / CELL), at = cell * CELL + 400; if (at >= t0 && at < t0 + LEN && k > 3 && hash2(cell, 57 + seed) < .7) { const z = zoneOf(Math.floor(t0 / ZONE)), kind = ['library', 'store', 'room'][(BIOMES[z].town + (w() < .4 ? w.int(1, 2) : 0)) % 3], s = 2.3, y0 = base(at) + 12, X = centre(at) + 175, vx = centre(at - 130) - X, vt = -130, n = Math.hypot(vx, vt), ux = vx / n, ut = vt / n, ry = Math.atan2(ux, -ut), far = (K, a, b, c, S = s) => l.push({ kind: K, x: X - ux * b * 6.5 * s - ut * a * 17.4 * s, t: at - ut * b * 6.5 * s + ux * a * 17.4 * s, y: y0 + c * 17.2 * s, s: S, ry, rad: 0, lean: 0, sy: S, far: 1 });
+      const w = rng(k * 53 + 19 + seed * 7919), cell = Math.floor(t0 / CELL), at = cell * CELL + 400; if (at >= t0 && at < t0 + LEN && k > 3 && rooms(cell)) { const z = zoneOf(Math.floor(t0 / ZONE)), kind = ['library', 'store', 'room'][(BIOMES[z].town + (w() < .4 ? w.int(1, 2) : 0)) % 3], s = 2.3, y0 = base(at) + 12, X = centre(at) + 175, vx = centre(at - 130) - X, vt = -130, n = Math.hypot(vx, vt), ux = vx / n, ut = vt / n, ry = Math.atan2(ux, -ut), far = (K, a, b, c, S = s) => l.push({ kind: K, x: X - ux * b * 6.5 * s - ut * a * 17.4 * s, t: at - ut * b * 6.5 * s + ux * a * 17.4 * s, y: y0 + c * 17.2 * s, s: S, ry, rad: 0, lean: 0, sy: S, far: 1 });
         for (let a = -1; a < 2; a++) for (let b = 0; b < 7; b++) { for (let c = 0; c < (a ? 1 : 2) + (b % 3 === 1 && a === 1 ? 1 : 0); c++) { far(kind, a, b, c); far('slab', a, b, c); } if (b % 3 === 0) far('stilt', a, b, 0); } }
     }
     for (let t = Math.ceil(t0 / 4) * 4; t < t0 + LEN; t += 4) { const q = rail(t); if (q) { const y = railTop(t, q); l.push({ kind: 'rail', x: centre(t) + q.off, y, t, s: 1, ry: -heading(t), rad: 0, lean: Math.atan((railTop(t + 1, q) - railTop(t - 1, q)) / 2) }); } }

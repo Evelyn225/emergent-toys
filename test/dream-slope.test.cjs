@@ -239,6 +239,17 @@ test('a rider stays in one piece whatever they do', async () => {
     assert.ok(at(0, 0).y > .42, `${name} sits in the snow`); assert.ok(at(2, .2).y > at(0, 0).y + .25, `${name} head up`); }
 });
 
+test('the great mossy building stands clear of the streets, the hill, the water park and the rooms without a roof', async () => {
+  const { Crescents, SHAPE, crescent } = await load('crescent.js'), { Park } = await load('park.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), P = await load('path.js'), M = new THREE.Material(), L = new Lattice(M), park = new Park(new THREE.Group(), L), C = new Crescents(new THREE.Group(), park, M);
+  const g = crescent(1); for (const k in g.attributes) assert.ok(g.attributes[k].array.every(Number.isFinite), k);
+  try {
+    for (const seed of [0, 1, 2, 3]) { P.reseed(seed); L.cache.clear(); park.known.clear(); C.known.clear(); let n = 0;
+      for (let k = 1; k < 49; k++) { const o = C.find(k); if (!o) continue; n++; assert.ok(!C.find(k - 1) && !park.find('pool', k) && !P.rooms(k), `${seed} ${k}: not alone`);
+        for (const [a, h, d] of SHAPE) { const X = o.x + (a * Math.cos(o.turn) + d * Math.sin(o.turn)) * o.s, T = o.t - (d * Math.cos(o.turn) - a * Math.sin(o.turn)) * o.s; assert.ok(Math.abs(X - P.centre(T)) > 90, `${seed} ${k}: too near the run`); } }
+      assert.ok(n > 0 && n < 14, `${seed}: ${n} of them`); }
+    P.reseed(0); L.cache.clear(); park.known.clear(); C.known.clear(); const first = C.first(), off = { x: 0, y: 0, z: 0 }; for (let n = 0; n < 200; n++) C.update({ t: first.t - 500 }, off); assert.equal(C.meshes.filter(m => m.visible).length, 1); C.update({ t: first.t + 9000 }, off); assert.equal(C.meshes[first.k & 1].visible && Math.abs(C.meshes[first.k & 1].instanceMatrix.array[14] + first.t) < 1, false);
+  } finally { P.reseed(0); }
+});
 test('the water park and its stray slides hang clear of the streets and the hill, and turn up now and then', async () => {
   const { Park, SHAPE } = await load('park.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), P = await load('path.js'), L = new Lattice(new THREE.Material()), park = new Park(new THREE.Group(), L);
   for (const g of [...park.parks, ...park.coils]) for (const o of g.children) { const a = o.geometry.attributes; for (const k in a) assert.ok(a[k].array.every(Number.isFinite), k); }

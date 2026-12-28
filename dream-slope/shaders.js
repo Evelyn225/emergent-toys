@@ -125,8 +125,8 @@ mat4 im_() { mat4 m = instanceMatrix; m[0][3] = m[1][3] = m[2][3] = 0.; return m
 `;
 
 const DITHER = 'bayer(gl_FragCoord.xy)'; // things come and go a grain at a time, in the old way: a small square of thresholds, repeated
-export const cityMaterial = (bake, fade) => new THREE.ShaderMaterial({
-  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: { ...(bake ? { BAKE: 1 } : {}), ...(fade ? { FADE: 1 } : {}) }, side: THREE.DoubleSide,
+export const cityMaterial = (bake, fade, overgrown = 0) => new THREE.ShaderMaterial({
+  uniforms: bake ? { ...U, uPass: { value: 0 }, uFace: { value: new THREE.Matrix3() } } : U, defines: { ...(bake ? { BAKE: 1 } : {}), ...(fade ? { FADE: 1 } : {}), OVERGROWN: overgrown.toFixed(3) }, side: THREE.DoubleSide,
   vertexShader: /* glsl */`${VIN}
 attribute vec4 misc, tint; varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 #ifdef FADE
@@ -144,7 +144,10 @@ void main() {
 uniform sampler2DArray uFacade, uRelief, uPicA, uPicB; uniform float uPass; uniform mat3 uFace;
 // somebody is in, here and there, whatever the hour: a few houses at a time, the same ones near and far. It repeats evenly into 720, as the towns do
 float home(vec3 p) { vec2 q = vec2(p.x + p.z, p.y * 2.) / 90.; return smoothstep(.49, .54, texture(uNoise, q).r * .5 + texture(uNoise, q * 3. + .37).g * .5); }
- varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
+// what grows on them, down from the ledges and in long streaks. Whole quarters are thick with it and others have none
+vec2 moss(vec3 p) { float a = p.x + p.z; vec4 d = texture(uNoise, vec2(a / 24., p.y / 144.)), f = texture(uNoise, vec2(a, p.y) / 5.); float w = texture(uNoise, vec2(a, p.y) / 240.).r; if (OVERGROWN > 0.) w = mix(.5, w, .3); return vec2(w * .95 + d.g * .40 + f.r * .20 + OVERGROWN, f.g); }
+vec3 mossy(vec3 al, vec2 m, float keep, out float k) { k = smoothstep(.86, .94, m.x) * keep; return mix(al, mix(vec3(.030, .052, .016), vec3(.150, .200, .050), m.y * m.y * 1.7) * (.70 + 1.3 * smoothstep(.02, .5, dot(al, vec3(.33)))), k * .92); }
+varying vec3 vP, vN; varying vec2 vUv; flat varying vec4 vM; varying vec4 vT; varying float vS;
 float h1(vec3 p) { return fract(sin(dot(p, vec3(12.98, 78.23, 37.72))) * 43758.55); }
 #ifdef FADE
 flat varying vec2 vShow;
@@ -167,7 +170,7 @@ void main() {
 #ifndef BAKE
   if (layer > 63.5) {
     float calm = smoothstep(350., 2000., dist); vec4 a = texture(uPicA, vec3(vUv, layer - 64.), -.25 + 1.6 * calm), b = texture(uPicB, vec3(vUv, layer - 64.), -.25 + 1.6 * calm); a.rgb = mix(a.rgb, textureLod(uPicA, vec3(vUv, layer - 64.), 6.).rgb, .62 * calm); /* far off a street is one colour with a few lights in it, not a hundred windows */ vec3 px = dFdx(vP), py = dFdy(vP); vec2 qx = dFdx(vUv), qy = dFdy(vUv); vec3 T = unit(px * qy.y - py * qx.y, vec3(0.)), B = unit(py * qx.x - px * qy.x, vec3(0.)); float sg = sign(qx.x * qy.y - qx.y * qy.x); vec2 m = b.xy * 2. - 1.;
-    vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N);
+    vec3 M = unit((T * m.x + B * m.y) * sg + N * sqrt(max(1. - dot(m, m), .05)), N), al = a.rgb * a.rgb * 1.32; M = unit(mix(M, N, .7 * calm), N); float ao = mix(b.z * (.6 + .4 * b.z), .82, .6 * calm), s = sunlight(vP, N), gk; al = max(mix(vec3(dot(al, vec3(.3, .55, .15))), al, 1.45 + .35 * calm), 0.); /* a photograph of a photograph loses its colours */ al = mossy(al, moss(vP), (1. - smoothstep(.1, .4, a.a)) * (1. - b.w), gk);
     vec3 in_ = mix(vec3(1.), vec3(2.5, 1.75, 1.05), home(vP) * (1. - uNight)), c = mix(lit(al * (1. - a.a), M, V, vP, ao, .05, s), snowLit(M, V, vP, ao, s, uSnowCol * .9), b.w) + al * a.a * in_ * mix(.45, 3.4, max(smoothstep(.0, .22, uNight * 1.12 - .85 * texture(uNoise, vec2(vP.x + vP.z, vP.y * 2.) / 720.).a), home(vP))); /* street by street */
     gl_FragColor = vec4(air(c, vP), 1.); return;
   }
@@ -179,12 +182,15 @@ void main() {
   vec2 rn = (rl.xy * 2. - 1.) * near * 1.3; float det = sign(ux.x * uy.y - ux.y * uy.x);
   vec3 G = N; N = unit(N + (T * rn.x + B * rn.y) * inv * det, N);
   float hs = h1(vec3(vM.y, layer, 3.)); vec3 wash = mix(vec3(1.), mix(vec3(1.18, .92, .62), hs > .5 ? vec3(.68, .90, 1.10) : vec3(1.16, .70, .58), fract(hs * 7.)), .8 * fract(hs * 13.)) * (.72 + .36 * fract(hs * 29.));
-  vec3 alb = t.rgb * mix(vT.rgb * mix(wash, vec3(1.), sign_), vec3(1.), t.a * .9); float pale = step(13.5, layer) * step(layer, 18.5); float tiles = step(18.5, layer) * step(layer, 20.5); alb = mix(mix(alb, alb * alb * 1.3, .30 - .2 * tiles), t.rgb * mix(vT.rgb, vec3(1.), t.a) * 1.35, pale);
+  vec3 alb = t.rgb * mix(vT.rgb * mix(mix(vec3(1.), wash, .6), vec3(1.), sign_), vec3(1.), t.a * .9); float pale = step(13.5, layer) * step(layer, 18.5); float tiles = step(18.5, layer) * step(layer, 20.5); alb = mix(mix(alb, alb * alb * 1.3, .22 - .2 * tiles), t.rgb * mix(vT.rgb, vec3(1.), t.a) * 1.35, pale);
   vec2 fw = fwidth(vUv * 4.); float tiny = smoothstep(.35, 1.1, max(fw.x, fw.y));
   vec4 n = texture(uNoise, (abs(G.y) > .6 ? vP.xz : vec2(vP.x + vP.z, vP.y * .35)) / 45. / vS), n2 = texture(uNoise, (vP.xz + vP.y) / 7.2 / vS);
   float ao = vT.a * mix(1., rl.z, near);
   alb *= mix(1., .55 + .75 * n.r, .75) * mix(vec3(1.), vec3(.86, .9, .8), smoothstep(.5, .75, n.g) * (1. - vT.a));
-  float glass = t.a * (1. - sign_);
+  float glass = t.a * (1. - sign_), gk = 0.;
+#ifndef BAKE
+  alb = mossy(alb, moss(vP), (1. - glass) * (1. - sign_), gk);
+#endif
   vec3 c;
 #ifdef BAKE
   float sh = 1.;

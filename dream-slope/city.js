@@ -16,16 +16,29 @@ const TOWNS = [
   { walls: [L.whiteArch, L.whiteArch, L.round, L.doors, L.columns, L.whiteArch], ground: L.arcade, base: L.pool, roof: [L.pool, L.concrete],
     tint: pal('ffffff fff4ee ffe6df f4efff fffaf0 ffeed8'), roofTint: pal('9fe4e4 f6b8b0 ffd9c8 c8c4f0 fff2ea'), trim: hex('fffaf4'), street: L.pool },
 ];
+// Every length of street is a district of its own, with its own idea of what a wall should be. moss is how overgrown, arch and turret how many
+// of the big things there are on a side, run how often a house is one of a row all alike
+const D_ = [
+  [{ walls: [L.grand, L.grand, L.arcade, L.stone, L.baroque], tint: pal('ffffff fffaf0 f4f4f0 f7efd8 e8eef0 fff4e0'), roof: [L.slate, L.slate, L.roofTile], roofTint: pal('5c6470 4b5563 6c7078 8f3328'), run: .7, moss: .7, arch: 0, turret: .5 },
+   { walls: [L.shutters, L.timber, L.shutters, L.brick, L.grand], tint: pal('e2674a f0b45c fff0d8 c9543c f6d9a8 86a9bd e9a08c ffffff b9c8a0'), roof: [L.roofTile], roofTint: pal('d8432c c93a26 e05a38 b8341f a83a24'), run: .35, moss: .35, arch: .2, turret: .5, thaw: .42 },
+   { walls: [L.stone, L.lancet, L.masonry, L.arcade, L.baroque], ground: L.lancet, tint: pal('8d8578 a39a88 7a766e b8ac94 6d6f72'), roof: [L.slate], roofTint: pal('3c4a4a 47615a 3a3f48 56756a'), run: .5, moss: .8, arch: .7, turret: .9 },
+   { walls: [L.arcade, L.shutters, L.stone, L.grand], tint: pal('d9d8b4 c4c79c e8dfc0 f2ead0 a9b48c d8c49a'), roof: [L.roofTile, L.slate], roofTint: pal('6a7a44 7d8650 94553a 56684a'), run: .5, moss: 1.5, arch: .5, turret: .6, thaw: .6 }],
+  [{ run: .6, moss: .3 }, { walls: [L.tiled, L.office, L.tiled, L.shops], tint: pal('f2f4f2 9fc0cc e8b8a8 f0e2b0 c8dcd0'), run: .3, moss: .15 }, { walls: [L.corrugated, L.machiya, L.corrugated, L.timber], tint: pal('b06a48 7c8a80 c49a6a 8a8f94 a4563c d8cbb0'), roof: [L.corrugated, L.slate], run: .2, moss: .6 }, { walls: [L.danchi], tint: pal('c8ccb8 b4bca4 dcdccc a8b09c'), run: .8, moss: 1.3 }],
+  [{ run: .5, moss: .3, turret: .4 }, { walls: [L.doors, L.round, L.whiteArch], tint: pal('ffd8cc ffc8c0 ffe9d4 fff4ee'), run: .4, moss: .3, turret: .5 }, { walls: [L.columns, L.whiteArch], tint: pal('ffffff f4f8ff e4ecf8'), run: .7, moss: .5, arch: .8, turret: .5 }, { walls: [L.whiteArch, L.round], tint: pal('f4fff0 e6f4e0 fffdf0 dceee0'), roofTint: pal('9fe4c4 c4e0a8 fff2ea'), run: .5, moss: 1.3, arch: .5, turret: .7 }],
+];
+export const DISTRICTS = D_.map((d, w) => d.map(o => ({ arch: 0, turret: 0, ...TOWNS[w], ...o })));
 const DARK = [.16, .17, .19], WOOD = [.55, .4, .3], GREEN = [.2, .33, .2];
 
+let thaw = 1; // how much of the snow is still on the roofs of the district being built
 function roof(b, x0, x1, z0, z1, y, rh, layer, tint, kind, wall, wt, lod) {
+  const cold = { snow: clamp(1.25 * Math.min(1, Math.abs(kind === 'gable' ? Math.cos(Math.atan2(rh, Math.min(x1 - x0, z1 - z0) / 2)) : .8))) * thaw };
   const o = lod ? .15 : .7, X0 = x0 - o, X1 = x1 + o, Z0 = z0 - o, Z1 = z1 + o, alongX = x1 - x0 >= z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   if (kind === 'gable') {
-    if (alongX) { b.quad([X0, y, Z1], [X1, y, Z1], [X1, y + rh, cz], [X0, y + rh, cz], layer, tint); b.quad([X1, y, Z0], [X0, y, Z0], [X0, y + rh, cz], [X1, y + rh, cz], layer, tint); b.tri([x1, y, z1], [x1, y, z0], [x1, y + rh, cz], wall, wt); b.tri([x0, y, z0], [x0, y, z1], [x0, y + rh, cz], wall, wt); }
-    else { b.quad([X1, y, Z1], [X1, y, Z0], [cx, y + rh, Z0], [cx, y + rh, Z1], layer, tint); b.quad([X0, y, Z0], [X0, y, Z1], [cx, y + rh, Z1], [cx, y + rh, Z0], layer, tint); b.tri([x0, y, z1], [x1, y, z1], [cx, y + rh, z1], wall, wt); b.tri([x1, y, z0], [x0, y, z0], [cx, y + rh, z0], wall, wt); }
+    if (alongX) { b.quad([X0, y, Z1], [X1, y, Z1], [X1, y + rh, cz], [X0, y + rh, cz], layer, tint, cold); b.quad([X1, y, Z0], [X0, y, Z0], [X0, y + rh, cz], [X1, y + rh, cz], layer, tint, cold); b.tri([x1, y, z1], [x1, y, z0], [x1, y + rh, cz], wall, wt); b.tri([x0, y, z0], [x0, y, z1], [x0, y + rh, cz], wall, wt); }
+    else { b.quad([X1, y, Z1], [X1, y, Z0], [cx, y + rh, Z0], [cx, y + rh, Z1], layer, tint, cold); b.quad([X0, y, Z0], [X0, y, Z1], [cx, y + rh, Z1], [cx, y + rh, Z0], layer, tint, cold); b.tri([x0, y, z1], [x1, y, z1], [cx, y + rh, z1], wall, wt); b.tri([x1, y, z0], [x0, y, z0], [cx, y + rh, z0], wall, wt); }
   } else { // hip: a ridge, or a point if square
     const k = alongX ? Math.max(0, (x1 - x0 - (z1 - z0)) / 2) : 0, q = alongX ? 0 : Math.max(0, (z1 - z0 - (x1 - x0)) / 2), Y = y + rh, A = [cx - k, Y, cz + q], B = [cx + k, Y, cz + q], C = [cx + k, Y, cz - q], D = [cx - k, Y, cz - q];
-    b.quad([X0, y, Z1], [X1, y, Z1], B, A, layer, tint); b.quad([X1, y, Z0], [X0, y, Z0], D, C, layer, tint); b.quad([X1, y, Z1], [X1, y, Z0], C, B, layer, tint); b.quad([X0, y, Z0], [X0, y, Z1], A, D, layer, tint);
+    b.quad([X0, y, Z1], [X1, y, Z1], B, A, layer, tint, cold); b.quad([X1, y, Z0], [X0, y, Z0], D, C, layer, tint, cold); b.quad([X1, y, Z1], [X1, y, Z0], C, B, layer, tint, cold); b.quad([X0, y, Z0], [X0, y, Z1], A, D, layer, tint, cold);
   }
 }
 
@@ -46,7 +59,7 @@ function trinkets(b, r, w, x0, x1, z0, z1, h, lod) {
 }
 
 const LANDMARK = [cathedral, clockHall, library];
-function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
+export function house(b, seed, T, w, x0, x1, z0, z1, h, lod) {
   if (lod < 2) trinkets(b, rng(seed + 11), w, x0, x1, z0, z1, h, lod);
   if (x1 - x0 > 5.5 && z1 - z0 > 4.5 && rng(seed + 5)() < (w === 1 ? .30 : .44)) return oldHouse(b, seed, T, w, x0, x1, z0, z1, h, lod);
   const r = rng(seed), rd = rng(seed + 1), rs = rng(seed + 2);
@@ -108,6 +121,42 @@ function tower(b, seed, T, w, x, z, s, h, lod) {
     b.lathe(x, z, [[q * 1.15, h], [q * .55, h + s * .7], [q * .16, h + s * 2.2], [0, h + s * 2.9]], lod > 1 ? 4 : 8, L.slate, r() < .5 ? [.33, .6, .53] : rt);
   }
 }
+// a round dark tree: a few lumps leaning on each other
+export function shrub(b, x, y, z, s, r, lod) {
+  const S = b.seed; b.seed = r.int(0, 255); for (let i = 0, n = lod ? 1 : 3; i < n; i++) { const q = s * (i ? r.range(.55, .8) : 1), a = i * 2.4 + r() * 2, X = x + (i ? Math.cos(a) * s * .7 : 0), Z = z + (i ? Math.sin(a) * s * .5 : 0), Y = y + (i ? r.range(0, .7) * s : s * .15), g = r.range(.7, 1.25);
+    b.lathe(X, Z, [[q * .55, Y], [q * 1.02, Y + q * .55], [q * .98, Y + q * 1.05], [q * .6, Y + q * 1.6], [0, Y + q * 1.85]], lod ? 5 : 7, L.concrete, [.13 * g, .21 * g, .085 * g], { snow: .18 }); } b.seed = S;
+}
+// what grows over the edge of a ledge and hangs down in front of whatever is below. y is the top of the edge, z how far out it is
+export function hang(b, r, x0, x1, y, z, much, lod) {
+  const S = b.seed; b.seed = 9; for (let x = x0; x < x1 - .5;) { if (r() > .30 + .34 * much) { x += r.range(1.5, 7); continue; } const n = r.int(2, lod ? 4 : 9), deep = r.range(1.2, 3.4) * (.6 + .6 * much), g = r.range(.7, 1.2); let at = 0;
+    for (let i = 0; i < n && x < x1; i++) { const W = r.range(.45, 1.1) * (lod ? 2 : 1), X = Math.min(x1, x + W), u = Math.sin((i + .5) / n * 3.14), d = deep * (.35 + .65 * u) * r.range(.5, 1.25), t = .09 + .05 * r(), c = [t * 1.05 * g, t * 1.65 * g, t * .55 * g], m = (x + X) / 2, k = z + r.range(0, .3); b.quad([x, y - at, k], [X, y - d * .55, k], [X, y + .12, k - .2], [x, y + .12, k - .2], L.concrete, c, { snow: 0 }); b.tri([x, y - at, k], [m, y - d, k + .05], [X, y - d * .55, k], L.concrete, c.map(v => v * .8), { snow: 0 }); at = d * .55; x = X; }
+  } b.seed = S;
+}
+// a round tower up the outside of a wall, arcade over arcade, under a cap of green copper
+function turret(b, r, x, y0, y1, R, T, lod) {
+  const n = lod > 2 ? 6 : lod > 1 ? 8 : lod ? 10 : 16, z = 8.5 + R * .35, c = r.pick(T.tint).map(v => v * .92), cap = r.pick([[.26, .50, .40], [.30, .56, .46], [.22, .40, .34], [.62, .22, .15]]), S = b.seed; b.seed = r.int(0, 255);
+  if (y0 > -H) b.lathe(x, z, [[.4, y0 - R * 2.4], [R * .7, y0 - R * .9], [R * 1.12, y0]], n, L.masonry, c, { snow: 0 }); b.lathe(x, z, [[R, y0], [R * .96, y1]], n, r.pick([L.arcade, L.lancet, L.arcade]), c, { snow: 0 });
+  if (lod < 3) for (let y = y0 + 6.4; y <= y1; y += lod > 1 ? 25.6 : 12.8) b.lathe(x, z, [[R * .98, y - .5], [R * 1.13, y], [R * 1.13, y + .5], [R * .97, y + .9]], n, L.concrete, T.trim, {});
+  b.lathe(x, z, [[R * 1.18, y1], [R * 1.18, y1 + .9], [R * 1.05, y1 + 1], [R * 1.12, y1 + R * .7], [R * .78, y1 + R * 1.5], [R * .28, y1 + R * 2.1], [R * .12, y1 + R * 2.9], [0, y1 + R * 4.2]], n, L.slate, cap, {}); b.seed = S;
+}
+// a gate for giants: a pointed arch the height of four houses with the dark behind it. It stands out from the wall
+function giant(b, r, x, y0, W, Y, T, lod) {
+  const z0 = 14.9, z1 = 21, q = W / 2, R = q * .68, sp = y0 + Y * .5, top = y0 + Y, c = r.pick(T.tint).map(v => v * .85), n = lod > 1 ? 4 : lod ? 6 : 10, dark = [.10, .10, .12], S = b.seed; b.seed = r.int(0, 255);
+  const P = Array.from({ length: n + 1 }, (_, i) => { const u = i / n * 2 - 1, a = Math.acos(clamp(.5 + .5 * Math.abs(u))); return [x + u * R, sp + Math.sin(a) * 2 * R]; }); // two arcs, each struck from the other's foot
+  for (const s of [-1, 1]) { const a = s < 0 ? x - q : x + R, d = s < 0 ? x - R : x + q; b.box(a, d, y0, top, 0, z1, L.lancet, c, { faces: s < 0 ? 'lf' : 'rf' }); b.quad(...(s < 0 ? [[x - R, y0, z1], [x - R, y0, z0], [x - R, sp, z0], [x - R, sp, z1]] : [[x + R, y0, z0], [x + R, y0, z1], [x + R, sp, z1], [x + R, sp, z0]]), L.masonry, c.map(v => v * .5), { snow: 0 }); }
+  for (let i = 0; i < n; i++) { const [a, d] = P[i], [e, f] = P[i + 1]; b.quad([a, d, z1], [e, f, z1], [e, top, z1], [a, top, z1], L.masonry, c, { snow: 0 }); b.quad([a, d, z0], [e, f, z0], [e, f, z1], [a, d, z1], L.masonry, c.map(v => v * .4), { snow: 0 });
+    if (lod < 2) for (const [k, g, h] of [[1.14, .7, 1], [1.02, .35, .7]]) { const o = ([u, v]) => [x + (u - x) * k, sp + (v - sp) * k], A = o([a, d]), B = o([e, f]), C = [x + (a - x) * (k - .11), sp + (d - sp) * (k - .11)], D = [x + (e - x) * (k - .11), sp + (f - sp) * (k - .11)]; b.quad([...C, z1 + g], [...D, z1 + g], [...B, z1 + g], [...A, z1 + g], L.concrete, T.trim.map(v => v * .8 * h), { snow: 0 }); b.quad([...A, z1 + g], [...B, z1 + g], [...B, z1], [...A, z1], L.concrete, T.trim.map(v => v * .6), {}); } }
+  b.quad([x - R, y0, z0], [x + R, y0, z0], [x + R, sp + R * 1.74, z0], [x - R, sp + R * 1.74, z0], L.masonry, dark, { snow: 0 }); // the dark
+  if (lod < 3) { const g = L.lancet; for (const s of [-1, 1]) b.quad([x + s * R * .45 - 1.4, y0 + 4, z0 + .1], [x + s * R * .45 + 1.4, y0 + 4, z0 + .1], [x + s * R * .45 + 1.4, sp + 2, z0 + .1], [x + s * R * .45 - 1.4, sp + 2, z0 + .1], g, dark, { u: .25, v: 1, snow: 0 }); }
+  b.box(x - q - .8, x + q + .8, top, top + 1.4, 0, z1 + 1, L.concrete, T.trim, { raw: 1, faces: 'lrtfb', topSnow: 1 }); b.box(x - q - .8, x + q + .8, y0 - 1.6, y0, 0, z1 + 1.2, L.concrete, T.trim, { raw: 1, faces: 'lrtfb', topSnow: 1 });
+  if (lod < 2) { hang(b, r, x - q, x + q, top + 1.3, z1 + 1.1, T.moss + .5, lod); hang(b, r, x - q, x + q, y0 - .1, z1 + 1.3, T.moss + .5, lod); for (let i = 0; i < 3; i++) shrub(b, x + r.range(-q, q), top + 1.3, z1 - 1.4, r.range(1, 2), r, lod); }
+  for (const s of [-1, 1]) pinnacle(b, x + s * q, z1 - .4, .9, y0, top + 11, 0, Math.max(1, lod)); roof(b, x - q, x + q, 0, z1, top + 1.4, W * .5, r.pick(T.roof), r.pick(T.roofTint), 'gable', L.masonry, c, lod); b.seed = S;
+}
+// the big things on one side of a length of street
+function great(b, r, T, lod) {
+  const sg = r() < .5 ? -1 : 1; if (r() < T.arch) giant(b, r, sg * r.range(8, 22), r.range(-32, -14), r.range(17, 23), r.range(34, 44), T, lod);
+  if (r() < T.turret) { const y0 = r() < .5 ? -H : r.range(-30, -10); turret(b, r, -sg * r.range(20, 33), y0, r.range(4, 20), r.range(3.2, 5.4), T, lod); }
+}
 function bush(b, x, y, z, s, lod) { b.lathe(x, z, [[s * .5, y], [s * .95, y + s * .5], [s, y + s], [s * .62, y + s * 1.6], [0, y + s * 1.9]], lod ? 5 : 8, L.concrete, GREEN, { snow: .45 }); }
 
 // Far beams wear photographs of the near ones, taken at load (bake.js). `shot` is the picture for this face.
@@ -147,12 +196,14 @@ function stacked(b, r, T, w, lod, shot) {
     const ks = rng(row + 9), cuts = [-H, ks.range(-28, -14), ks.range(-8, 8), ks.range(14, 28), H]; // the street jogs in and out
     if (lod > 1) { const sd = lod > 2 ? 7.4 : 8 + step; b.quad([-H, y + .9, sd], [H, y + .9, sd], [H, y + .9, 0], [-H, y + .9, 0], T.street, [.86, .84, .82], { snow: 1 }); b.quad([-H, y, 0], [H, y, 0], [H, y, sd], [-H, y, sd], T.street, [.5, .5, .5], { snow: 0 }); flat(b, -H, H, y, y + .9, sd, shot); }
     else for (let c = 0; c < 4; c++) { const d = 9 + step - (c & 1 ? ks.range(.5, 2.2) : 0); b.box(cuts[c], cuts[c + 1], y - (c & 1 ? .8 : 0), y + .9, 0, d, T.street, [.86, .84, .82], { raw: 1, faces: 'tfblr', topSnow: 1 });
-      const n = ks.int(1, 4); for (let q = 0; q < n; q++) { const X = ks.range(cuts[c] + 1, cuts[c + 1] - 1), t = ks.range(2.2, 5.2); for (let e = 0; e < (lod ? 1 : 3); e++) { const s = lod ? 1.4 : 1 - e * .26; b.lathe(X, d - 1.1, [[t * .27 * s, y + 1.2 + t * (lod ? 0 : e * .27)], [0, y + 1.2 + t * (lod ? 1 : .46 + e * .27)]], lod ? 5 : 7, L.concrete, [.10, .24, .16], { snow: .42 }); } } }
+      const n = ks.int(1, 4); for (let q = 0; q < n; q++) { const X = ks.range(cuts[c] + 1, cuts[c + 1] - 1), t = ks.range(2.2, 5.2); if (w !== 1 && ks() < .35 + .4 * T.moss) { shrub(b, X, y + .9, d - 1.4, t * .52, ks, lod); continue; } for (let e = 0; e < (lod ? 1 : 3); e++) { const s = lod ? 1.4 : 1 - e * .26; b.lathe(X, d - 1.1, [[t * .27 * s, y + 1.2 + t * (lod ? 0 : e * .27)], [0, y + 1.2 + t * (lod ? 1 : .46 + e * .27)]], lod ? 5 : 7, L.concrete, [.10, .24, .16], { snow: .42 }); } } }
+    if (lod < 2) for (let c = 0; c < 4; c++) hang(b, rng(row + 31 + c), cuts[c], cuts[c + 1], y - (c & 1 ? .8 : 0) + .9, 9 + step + .06, T.moss, lod);
     if (lod < 1) { for (let q = 0; q < 40; q++) b.box(-H + q * 2 + .9, -H + q * 2 + 1.02, y + .9, y + 1.9, 8.8 + step, 8.92 + step, L.concrete, DARK, { raw: 1, faces: 'lrkf' }); b.box(-H, H, y + 1.9, y + 2, 8.7 + step, 9 + step, L.concrete, DARK, { raw: 1, faces: 'ftkb', topSnow: 1 });
       const k = rng(row); if (w === 1) for (let q = 0; q < 3; q++) { const X = k.range(-36, 36); b.box(X, X + .16, y, y + 6.4, 8.4 + step, 8.6 + step, L.concrete, DARK, { raw: 1 }); b.box(X - .5, X + .7, y + 6.3, y + 6.6, 8.2 + step, 8.9 + step, L.concrete, [1, .95, .8], { raw: 1, glow: 1, topSnow: 1 }); } }
     if (lod === 3) { flat(b, -H, H, y + .9, y + h * .82, 6.6, shot); b.quad([-H, y + h * .82, 6.6], [H, y + h * .82, 6.6], [H, y + h * .82, 0], [-H, y + h * .82, 0], T.street, [.8, .8, .8], { snow: .9 }); y += h; continue; }
+    let same = 0, sameW = 0, sameS = 0, sameZ = 0, sameH = 0;
     while (x < H - 3) {
-      const big = r() < .2 && x < H - 16 && y < H - 34, W = big ? r.range(13, 22) : Math.min(r.range(5.5, 13), H - x), z1 = big ? r.range(12.2, 14.5) : r.range(5, 8.8), hh = big ? h + r.range(9, 17) : Math.max(5, h * r.range(.80, 1.05) - 1.6), q = big ? 1 : r(), seed = r.int(1, 1e9);
+      const alike = same > 0; if (alike) same--; const big = !alike && r() < .2 && x < H - 16 && y < H - 34, W = alike ? Math.min(sameW, H - x) : big ? r.range(13, 22) : Math.min(r.range(5.5, 13), H - x); let z1 = big ? r.range(12.2, 14.5) : r.range(5, 8.8), hh = big ? h + r.range(9, 17) : Math.max(5, h * r.range(.80, 1.05) - 1.6), q = big || alike ? 1 : r(), seed = alike ? sameS : r.int(1, 1e9); if (!alike && !big && q >= .12 && r() < T.run) { same = r.int(1, 4); sameW = W; sameS = seed; sameZ = z1; sameH = hh; } if (alike) { z1 = sameZ; hh = sameH; }
       b.push(new THREE.Matrix4().makeTranslation(0, y + .8, 0));
       if (q < .06) { if (lod < 2) { const k = rng(seed); for (let i = 0; i < 3; i++) bush(b, x + 1.5 + i * 2.2, 0, 4 + k() * 3, k.range(1.5, 2.6), lod); } }
       else if (q < .12 && w !== 1) tower(b, seed, T, w, x + W / 2, 5.5, Math.min(W, 8), h * (1.1 + seed % 90 / 100), lod);
@@ -194,7 +245,7 @@ const Q = Math.PI / 2;
 export const FACES = { h: [rot(-Q, 0, 0), rot(Q, 0, 0), rot(0, 0, 0), rot(Math.PI, 0, 0)], v: [0, 1, 2, 3].map(i => rot(0, i * Q, 0)) };
 export const VARIANTS = 4, shotOf = (w, kind, variant, face) => ((w * 2 + (kind === 'v' ? 1 : 0)) * VARIANTS + variant) * 4 + face;
 export function segment(w, kind, variant, lod) {
-  const b = new Builder(), T = TOWNS[w]; b.town = variant * 2 + (kind === 'v' ? 1 : 0); const on = (m, f) => { b.push(m); f(); b.pop(); }, r = k => rng(w * 1000 + variant * 100 + k + (kind === 'v' ? 50 : 0)), id = f => shotOf(w, kind, variant, f);
+  const b = new Builder(), T = DISTRICTS[w][variant]; thaw = T.thaw ?? 1; b.town = variant * 2 + (kind === 'v' ? 1 : 0); const on = (m, f) => { b.push(m); f(); b.pop(); }, r = k => rng(w * 1000 + variant * 100 + k + (kind === 'v' ? 50 : 0)), id = f => shotOf(w, kind, variant, f);
   if (lod > 4) { // a few pixels across: a box wearing its pictures, and just enough roofs to break the line
     FACES[kind].forEach((m, i) => on(m, () => { flat(b, -H, H, -H, H, kind === 'h' && i < 2 ? H + 4 : H + 6, id(i)); if (kind !== 'h' || i > 1) return; const q = r(20 + i); for (let x = -H; x < H - 8;) { const l = q.range(9, 19), y = q.range(-24, 12), d = q.range(9, 14), h = H + q.range(12, 30), t = T.roofTint[q.int(0, T.roofTint.length - 1)], X = Math.min(H, x + l * .8); b.quad([x, y - d, H + 4], [X, y - d, H + 4], [X, y, h], [x, y, h], T.roof[0], t); b.quad([X, y + d, H + 4], [x, y + d, H + 4], [x, y, h], [X, y, h], T.roof[0], t); x += l; } }));
     return b.geometry();
@@ -202,8 +253,8 @@ export function segment(w, kind, variant, lod) {
   if (kind === 'h') {
     on(move(0, H, 0), () => rooftops(b, r(1), T, w, lod, variant === 0, id(0), variant ? 1 + w : 0, [0, 1, 0, 2][variant])); // a clock hall, a cathedral, a library
     on(rot(Math.PI, 0, 0).multiply(move(0, H, 0)), () => rooftops(b, r(2), T, w, lod, variant === 0, id(1), variant ? 2 + w : 0, [0, 2, 1, 0][variant]));
-    on(move(0, 0, H), () => { stacked(b, r(3), T, w, lod, id(2)); if (lod < 4) greeble(b, r(13), w, lod); }); on(rot(Math.PI, 0, 0).multiply(move(0, 0, H)), () => { stacked(b, r(4), T, w, lod, id(3)); if (lod < 4) greeble(b, r(14), w, lod); });
-  } else for (let i = 0; i < 4; i++) on(FACES.v[i].clone().multiply(move(0, 0, H)), () => { stacked(b, r(5 + i), T, w, lod, id(i)); if (lod < 4) greeble(b, r(15 + i), w, lod); });
+    on(move(0, 0, H), () => { stacked(b, r(3), T, w, lod, id(2)); if (lod < 4) { greeble(b, r(13), w, lod); great(b, r(23), T, lod); } }); on(rot(Math.PI, 0, 0).multiply(move(0, 0, H)), () => { stacked(b, r(4), T, w, lod, id(3)); if (lod < 4) { greeble(b, r(14), w, lod); great(b, r(24), T, lod); } });
+  } else for (let i = 0; i < 4; i++) on(FACES.v[i].clone().multiply(move(0, 0, H)), () => { stacked(b, r(5 + i), T, w, lod, id(i)); if (lod < 4) { greeble(b, r(15 + i), w, lod); great(b, r(25 + i), T, lod); } });
   return b.geometry();
 }
 

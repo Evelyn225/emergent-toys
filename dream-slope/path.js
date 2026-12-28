@@ -43,6 +43,8 @@ const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = has
 export const PIPE = 1.05, GAP = 13, SPAN = 124, RISE = 3.3;
 const piped = o => { const q = o.c % CELL, n = nave(o.c + 60); return o.jump && (q === 120 || q === 360) && hash2(o.k + seed * 101, 133) < .34 && !(n && o.c + GAP + SPAN + 90 > n.from && o.c - 60 < n.to); };
 export function flume(t) { const o = slot(t - GAP); return t >= o.c + GAP && t <= o.c + GAP + SPAN && piped(o) ? { from: o.c + GAP, to: o.c + GAP + SPAN, off: 0, tube: true, k: o.k } : null; }
+// out over the drop there is room for one thing in each opening: rooms without a roof (terrain.js) in these, and in the others a water park or a great mossy building
+export const rooms = cell => cell > 0 && hash2(cell, 57 + seed) < .24;
 export function kicker(t) {
   const o = slot(t), { c, h, jump } = o; if (!jump) return 0; const x = t - c, H = piped(o) ? RISE : 1.9 + h * 1.9;
   return x < 0 && x > -RAMP ? H * Math.pow((x + RAMP) / RAMP, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
