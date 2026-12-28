@@ -12,7 +12,7 @@ const path = require('node:path');
 // pages stay out, and so does anything in here that decides which tests run.)
 const SEPARATE = [
   /^(?!ascii-city|index|sleep-os)[\w-]+\.html$/, // the other toys' pages
-  /^(corridor|island)\//,
+  /^(corridor|island|dream-slope)\//,
   /^images\/previews\//,
   /^(api\/[\w-]+\.js|server\.cjs)$/, // the browser suite opens pages from disk, with no server
   /^test\/(?!.*city)[\w-]+\.test\.cjs$/, // npm test runs these, whatever changed

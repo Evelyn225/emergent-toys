@@ -1,0 +1,88 @@
+// The mountain, as plain functions of position, shared by the mesh and the physics. t is metres travelled (world z = -t).
+// The lattice has CELL-sized openings and the run drops a quarter of a cell per cell, so it threads between the beams:
+// it crosses each row of them at .10, .85, .60 and .35 of the way up, and never through one.
+import { clamp, smooth, noise as noise_, fbm as fbm_, hash2 } from './util.js';
+
+// every visit is a different mountain; 0 is the one the tests and pictures use
+export let seed = 0; let sx = 0, sy = 0;
+export function reseed(n) { seed = n | 0; sx = seed * 173 % 9973; sy = seed * 311 % 9967; }
+const noise = (x, y) => noise_(x + sx, y + sy), fbm = (x, y, o) => fbm_(x + sx, y + sy, o);
+
+export const CELL = 720, BEAM = 80, SLOPE = .25, ZONE = CELL * 4;
+// Six places, in the order of a day. Each is a different fractal (form) built out of one of three kinds of town.
+export const BIOMES = [{ form: 'frame', town: 0 }, { form: 'tree', town: 0 }, { form: 'ring', town: 2 }, { form: 'peak', town: 1 }, { form: 'frame', town: 1 }, { form: 'coil', town: 2 }];
+export const zoneOf = n => (((n + seed) % 6) + 6) % 6; // which place the nth stretch belongs to
+// They run into each other: over the last part of each stretch more and more of what you see belongs to the next.
+// h, from 0 to 1, is one piece's place in the queue to change
+export const becoming = t => { const p = t / ZONE; return smooth(.64, 1, p - Math.floor(p)); };
+export const placeAt = (t, h) => zoneOf(Math.floor(t / ZONE) + (h < becoming(t) ? 1 : 0));
+export const LINE = 290; // how far the run keeps from the line of columns on its left
+export const centre = t => LINE + 48 * Math.sin(t * .0045 + 1) + 20 * Math.sin(t * .0127 + .4) + 5 * Math.sin(t * .031);
+export const heading = t => Math.atan((centre(t + 1) - centre(t - 1)) / 2);
+// Every second or third border between two places there is a cathedral across the ridge, 480 m long, and the run goes in at
+// one end, in one place, and comes out of the other in the next, over a jump. WALL is how far each side is from the middle
+export const WALL = 8.6, LONG = 480, BAY = 8, SPLAY = 9; // SPLAY: how far the doorways reach out in front, opening as they go
+let last = -1, lastSeed = 0, found = null;
+export function nave(t) { // the one at the border nearest to t, if it has one
+  const n = Math.floor((t + 1500) / ZONE); if (n === last && seed === lastSeed) return found; last = n; lastSeed = seed; if (n < 1) return found = null;
+  const u = (n - 1) % 5, first = hash2(Math.floor((n - 1) / 5) + seed * 101, 71) < .5 ? 0 : 1; const to = n * ZONE + 120; return found = u === first || u === 3 ? { n, from: to - LONG, to } : null;
+}
+export const indoors = t => { const n = nave(t); return !!n && t > n.from && t < n.to; };
+const flat = t => { const n = nave(t); return n && t > n.from - 70 && t < n.to + 50 ? smooth(n.from - 70, n.from - 14, t) * (1 - smooth(n.to + 10, n.to + 50, t)) : 0; }; // how level the ground is made for it
+const drop = t => { const n = nave(t); return n && t > n.to ? 7 * smooth(n.to + 2, n.to + 42, t) * (1 - smooth(n.to + 100, n.to + 330, t)) : 0; }; // and it falls away outside, for the jump
+export const base = t => 72 - SLOPE * t + 5 * Math.sin(t * .017) + 2.5 * Math.sin(t * .043) - drop(t);
+export const side = t => clamp(1.7 * noise(t / 210, 7.3), -1, 1); // which way the ridge leans
+export const halfWidth = t => 3.6 + 1.1 * noise(t / 37, 3.1);
+
+// every so often there is either a jump, a smooth ramp with a sharp lip, or a rail beside the run. Never a jump that would
+// throw you up into the roofs hanging from a beam.
+export const KICK = 240, RAMP = 20;
+const slot = t => { const k = Math.floor(t / KICK), c = (k + .5) * KICK, h = hash2(k + seed * 101, 91), q = c % CELL, low = q > CELL - 170 || q < 40, n = nave(c); if (n && c >= n.from - 1 && c <= n.to + 1) return { k, c, h: .8, jump: c > n.to - 1, rail: c > n.from + 1 && c < n.to - 1 }; /* nothing in the doorway, a rail halfway, a jump at the end */ const w = k > 0 && way(k, c); if (w) return { k, c, h, jump: w.slot === k, rail: false }; /* the start of a slide, or where one lets you off */ return { k, c, h, jump: k > 0 && !low && h > .2, rail: k > 0 && (low ? h > .12 : h < .2) }; };
+// And some of the jumps are for getting up on to a water slide, which comes over from a water park or a windmill, runs along
+// above the path for a bit, high enough to ride about underneath if you miss it, and goes back there with you on it (ways.js)
+export const PIPE = 1.05, GAP = 13, RISE = 3.3;
+let way = () => null; export function lead(f) { way = f; }
+const piped = o => { const w = way(o.k, o.c); return w && w.slot === o.k ? w : null; };
+export function flume(t) { const o = slot(t - GAP), w = t >= o.c + GAP && o.jump && piped(o); return w && t <= w.until ? { from: w.from, to: w.until, off: 0, tube: true, k: o.k, way: w } : null; }
+// out over the drop there is room for one thing in each opening: rooms without a roof (terrain.js) in these, and in the others a water park or a great mossy building
+export const rooms = cell => cell > 0 && hash2(cell, 57 + seed) < .24;
+export function kicker(t) {
+  const o = slot(t), { c, h, jump } = o; if (!jump) return 0; const x = t - c, H = piped(o) ? RISE : 1.9 + h * 1.9;
+  return x < 0 && x > -RAMP ? H * Math.pow((x + RAMP) / RAMP, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
+}
+export function rail(t) { const f = flume(t); if (f) return f; const o = slot(t); return o.rail && Math.abs(t - o.c) < 34 ? { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 } : null; }
+export const railTop = (t, r) => { if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
+// the foot of the cliff on side sg: how far out it stands and how tall it is
+export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
+export function height(x, t) {
+  const d = x - centre(t), a = Math.abs(d), sg = Math.sign(d), s = side(t);
+  let y = base(t), e = Math.max(0, a - 3.5);
+  const e2 = Math.min(e, 75);
+  y += s * sg * .3 * e2 * e2 / (e2 + 12);
+  y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) + fbm(x / 95, t / 95 + 40, 2) * 16 * smooth(16, 70, a);
+  { const lo = base(t) - 12 - y; if (lo > 0 && a > 20) y += lo - 5 * (1 - Math.exp(-lo / 5)); } // never so low that it meets the roofs underneath
+  // it is a ridge, sometimes narrow and sometimes broad, and then there is only air and the towns below
+  const w = 64 + 50 * noise(t / 240, sg * 5 + 20), f = Math.max(0, a - Math.max(40, w)); y -= f * f / (f + 14) * (1.25 + .25 * noise(t / 60, sg + 40));
+  // a cliff on the high side
+  const c = smooth(.28, .62, s * sg);
+  if (c > 0 && a > 9) {
+    const q = 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11) + 1.7 * Math.abs(noise(t / 2.7, 17)) + .7 * noise(t / 1.1, 23) + .9 * noise(x / 3.1, t / 3.4), hgt = 17 + 15 * noise(t / 48, 70);
+    y += c * Math.max(0, hgt) * (smooth(q, q + 2.6, a) * .5 + smooth(q + 3.4, q + 5.6, a) * .3 + smooth(q + 8, q + 10, a) * .2);
+  }
+  const hw = halfWidth(t), w_ = flat(t); // indoors: level, with what has blown in lying against the walls
+  if (w_ > 0 && a < 38) { const k = w_ * (1 - smooth(23, 38, a)); y += (base(t) + (.16 + .34 * noise(t / 7, sg * 9) + .22 * noise(t / 2.3, sg * 5 + 2)) * smooth(5.2, WALL, a) - y) * k; }
+  // the run itself: scooped, with a shoulder of thrown snow
+  y += .30 * smooth(hw - 1.8, hw + .8, a) * (1 - smooth(hw + .8, hw + 6, a)) - .15 * (1 - smooth(0, hw, a));
+  if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a));
+  return y;
+}
+// loose snow, in metres: none on the groomed run, up to your knees beside it, thin where the wind gets at it or where it is steep
+export function powder(x, t) {
+  const a = Math.abs(x - centre(t)), hw = halfWidth(t); if (a < hw) return 0;
+  const steep = Math.abs(height(x + 1.5, t) - height(x - 1.5, t)) / 3;
+  return .46 * (a < 15 ? 1 - .8 * flat(t) : 1) * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep));
+}
+export function normal(x, t, e = .5, out = [0, 1, 0]) {
+  const hx = (height(x + e, t) - height(x - e, t)) / (2 * e), ht = (height(x, t + e) - height(x, t - e)) / (2 * e), l = Math.hypot(hx, 1, ht);
+  out[0] = -hx / l; out[1] = 1 / l; out[2] = ht / l; return out;
+}
