@@ -81,7 +81,7 @@ test('out of sight long enough, and they give up', () => {
 
 test('running from a cruiser: the officer who jumps out sprints you down, and if you outrun him the car drops another', () => {
   const { ev } = scene();
-  ev("addWanted('crash', px, py, true); var cop = cars.find(c => c.pursuit); cop.x = px - 1; cop.y = py; cop.ex = cop.x; cop.ey = cop.y; cop.v = 0");
+  ev("addWanted('crash', px, py, true); var cop = cars.find(c => c.pursuit); cop.x = px - 1; cop.y = py; cop.ex = cop.x; cop.ey = cop.y; cop.v = 0; cop.spot = 1"); // (it knows it's you: police-sight.js)
   // you run off down the road at a sprint (0.8 cells a second); the car stays where it is
   const run = secs => ev(`(() => { let r = ''; for (let t = 0; t < ${secs} && r !== 'busted'; t += 0.05) { T += 0.05; px = mod(px + 0.8 * 0.05, N); cop.x = px - 1; r = stepCrime(0.05) || r; } return r; })()`);
   assert.strictEqual(run(6), 'busted', 'the sprinting officer catches you');

@@ -33,6 +33,14 @@ for(const kind of ['cafe','bar','cinema'])test(`officers reach and arrest a seat
   return {law,stillSeated,target:roomCops[0]?[roomCops[0].targetX,roomCops[0].targetY]:null,standing:body.seat===null,open:bustedEl?.style.display,paused,from,distance:Math.hypot(px-from[0],py-from[1])};
  });assert.equal(r.law,'busted',JSON.stringify(r));assert.ok(r.stillSeated&&r.standing);assert.equal(r.open,'flex');assert.ok(r.paused&&r.distance<1e-8);assert.ok(Math.hypot(r.target[0]-r.from[0],r.target[1]-r.from[1])<1e-8,JSON.stringify(r));
 }));
+test('an officer who has gone along the row in front comes round to you',()=>fixture(async p=>{
+ await sitIn(p,'cinema');const r=await p.evaluate(()=>{
+  const [x,y]=body.seat.from,c={x,y:y-1.15,targetX:px,targetY:py,path:[],pathT:0,searchT:0,searchI:0,sees:false,spot:1};
+  if(!roomOpen(c.x,c.y)||roomWalkLine(c.x,c.y,x,y))throw Error('not the row in front');
+  cars.length=footCops.length=roomCops.length=reports.length=0;heli=null;searchedRoom=room;roomLead=null;wanted.stars=1;wanted.hideT=0;wanted.busted=false;roomCops.push(c);
+  let law='';for(let k=0;k<400&&law!=='busted';k++){T+=.05;law=stepCrime(.05);}return law;
+ });assert.equal(r,'busted');
+}));
 test('a tall barrier still prevents a seated player from being grabbed through it',()=>fixture(async p=>{
  await sitIn(p,'cafe');const r=await p.evaluate(()=>{
   const from=body.seat.from,c={x:from[0],y:from[1],targetX:px,targetY:py,path:[],pathT:0,searchT:0,searchI:0,sees:false};

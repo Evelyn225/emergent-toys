@@ -19,7 +19,7 @@ test('stopping in a police blockade leads to arrest and homicide at four stars d
  const result=JSON.parse(ev(`JSON.stringify((()=>{
   mode='drive';px=41;py=73;cars.length=0;footCops.length=0;people.length=0;
   me={x:px,y:py,ex:px,ey:py,hx:1,hy:0,v:0,player:true,kind:'car'};cars.push(me);
-  footCops.push({x:px,y:py+.2,chase:true,ph:0});Object.assign(wanted,{stars:4,killed:1,fired:false,lastX:px,lastY:py,searchX:px,searchY:py});
+  footCops.push({x:px,y:py+.2,chase:true,ph:0,spot:1});Object.assign(wanted,{stars:4,killed:1,fired:false,lastX:px,lastY:py,searchX:px,searchY:py});
   copsShoot(.01);const aimed=!!footCops[0].fireT;
   footCops[0].fireT=T-.01;copsShoot(.01);const shots=gun.copShots.length;
   let result;for(let n=0;n<40&&!wanted.busted;n++){T+=.05;result=stepCrime(.05);}

@@ -140,8 +140,23 @@ function nearestRoomCell(x, y) {
   }
   return best;
 }
+// from a spot to the squares routes are worked out on: { cell, via }. Usually just the nearest; but between two rows of
+// seats the nearest is over the back of one, so it's along the row (or out of it, sideways) as far as via, and on from there
+function roomWay(x, y) {
+  const cell = nearestRoomCell(x, y);
+  if (!cell || roomWalkLine(x, y, cell[0] + 0.5, cell[1] + 0.5)) return { cell, via: null };
+  let best = { cell, via: null }, bd = 8;
+  for (let cy = 0; cy < room.H; cy++) for (let cx = 0; cx < room.W; cx++) {
+    const mx = cx + 0.5, my = cy + 0.5, d = Math.abs(mx - x) + Math.abs(my - y);
+    if (d >= bd || !roomOpen(mx, my)) continue;
+    const via = [[mx, y], [x, my]].find(v => roomWalkLine(x, y, ...v) && roomWalkLine(...v, mx, my));
+    if (via) { best = { cell: [cx, cy], via }; bd = d; }
+  }
+  return best;
+}
 function roomPath(fromX, fromY, toX, toY, planDoors=true) {
-  const start = nearestRoomCell(fromX, fromY), end = nearestRoomCell(toX, toY);
+  if (roomWalkLine(fromX, fromY, toX, toY)) return [[toX, toY]]; // (straight there)
+  const { cell: start, via: out } = roomWay(fromX, fromY), { cell: end, via: into } = roomWay(toX, toY);
   if (!start || !end) return [];
   const key = (x, y) => y * room.W + x, first = key(...start), last = key(...end), prev = new Int32Array(room.W * room.H).fill(-1), queue = [first];
   prev[first] = first;
@@ -163,7 +178,8 @@ function roomPath(fromX, fromY, toX, toY, planDoors=true) {
   }
   const path = [];
   for (let id = last; id !== first; id = prev[id]) path.push([id % room.W + 0.5, (id / room.W | 0) + 0.5]);
-  return path.reverse();
+  path.reverse(); if (out) path.unshift(out, [start[0] + 0.5, start[1] + 0.5]); if (into) path.push(into);
+  return path;
 }
 function roomWalkLine(x0, y0, x1, y1) {
   const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 6);
@@ -239,7 +255,7 @@ function roomSearchLead(dt) {
   let anySees = false;
   for (const c of roomCops) {
     if(c.dead){c.sees=false;continue;}
-    c.sees = Math.hypot(c.x - px, c.y - py) < 9 && roomPoliceSees(c);
+    { const d = Math.hypot(c.x - px, c.y - py); c.sees = notice(c, d < 9 && roomPoliceSees(c), d / 9, dt, (c.x - px) / 10, (c.y - py) / 10, NOTICE.room); } // (a room's in metres)
     if (c.sees) { anySees = true; wanted.roomX = px; wanted.roomY = py; [c.targetX,c.targetY]=roomPursuitTarget(); c.searchI = 0; }
     else if (Math.hypot(c.x - c.targetX, c.y - c.targetY) < 0.28) {
       c.searchT += dt;
@@ -307,7 +323,7 @@ function roofSearchLead(dt) {
   let seen = false;
   for (const c of roofCops) {
     if(c.dead){c.sees=false;continue;}
-    c.sees = roofPoliceSees(c);
+    { const dx = rel(c.x - px), dy = rel(c.y - py); c.sees = notice(c, roofPoliceSees(c), Math.hypot(dx, dy) / copSight(), dt, dx, dy); }
     if (c.sees) { seen = true; c.targetX = px; c.targetY = py; }
     if ((c.pathT -= dt) <= 0) { c.pathT = 0.25; c.path = policeRoofPath(c.x, c.y, c.targetX, c.targetY); }
     const target = c.path[0];
@@ -387,7 +403,7 @@ function addWanted(kind, x, y, seen) {
   if (seen) { wanted.onScene = true; wanted.responseAt = 0; } // (seen doing it: they're already there)
   wanted.lastX = x; wanted.lastY = y; wanted.hideT = 0; wanted.seen = seen;
   wanted.lastVX = 0; wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
-  if (seen) observeSuspect(x, y);
+  if (seen) { observeSuspect(x, y); for (const c of [...footCops, ...cars]) if (!c.dead && !c.down && (c.patrol || !c.kind) && !playerCar(c) && near(c.x, c.y, x, y) < copSight() && lineOfSight(c.x, c.y, x, y)) c.spot = 1; } // (they watched you do it)
   wanted.searchX = x; wanted.searchY = y;
   callUnits();
 }
@@ -449,10 +465,12 @@ function callUnits() {
       if (!p) continue; // (no streets for miles: out over the bay)
       c = addCar({ ...p, kind: 'police', body: BLUE, patrol: true, extra: true });
     }
-    Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, lineT:0, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
+    sendUnit(c);
   }
 }
+const sendUnit = c => Object.assign(c, { pursuit: true, returning: false, state: 'out', home: false, born: T, waitingCrew: false, merging: null, route: null, routeT: 0, pursuitDrive: false, lineT:0, backout:0, stuckT:0, detourGoal:null, contactRecoveryT:0, cruise: COP_CAR_SPEED, dest: [wanted.lastX, wanted.lastY] });
 function clearWanted() {
+  forgetYou();
   wanted.stars = 0; wanted.seen = false; wanted.hideT = 0; wanted.responseAt = 0; wanted.calledRoom = null; wanted.bustT = 0; wanted.busted = false;
   wanted.lastVX = wanted.lastVY = 0; wanted.observedT = -Infinity; wanted.searchT = 0;
   wanted.toldT = 0; wanted.pitPending = false; wanted.fired = false; wanted.killed = false; wanted.onScene = false;
@@ -658,7 +676,7 @@ function stepHeli(dt) {
   if (!hot && !heli.leaving) { heli.leaving = true; heli.away = Math.atan2(rel(heli.y - wy), rel(heli.x - wx)); }
   if (hot && heli.leaving) heli.leaving = false; // (wanted again before it got away: back it comes)
   const visual=!underCover(wx,wy)&&near(heli.x,heli.y,wx,wy)<18&&heliLineOfSight(wx,wy);
-  const tracking=visual||wanted.seen&&T-(wanted.observedT??-Infinity)<2;
+  const tracking=visual&&heli.spot>=1||wanted.seen&&T-(wanted.observedT??-Infinity)<2;
   const lit = !heli.leaving && near(heli.sx, heli.sy, wx, wy) < SPOT_R && !underCover(wx, wy);
   // the helicopter: circling you while it has you (off to one side, its beam leaning in, where you can see it), circling
   // the search otherwise; away over the rooftops once it's called off. High enough to clear the towers it passes over.
@@ -681,6 +699,7 @@ function stepHeli(dt) {
   if (sd > 0.001) { const step = Math.min(sd, SPOT_SPEED * dt); heli.sx = worldCoord(heli.sx + sx / sd * step); heli.sy = worldCoord(heli.sy + sy / sd * step); }
   sx = rel(heli.sx - heli.x); sy = rel(heli.sy - heli.y); sd = Math.hypot(sx, sy);
   if (sd > SPOT_REACH) { heli.sx = worldCoord(heli.x + sx / sd * SPOT_REACH); heli.sy = worldCoord(heli.y + sy / sd * SPOT_REACH); } // (as far as the beam can lean)
+  heli.lit = lit;
   if (heli.leaving && near(heli.x, heli.y, wx, wy) > heliGone()) heli = null;
   return !!heli&&!heli.leaving&&(visual||lit);
 }
@@ -731,16 +750,19 @@ function stepCrime(dt) {
   }
   stepReturningPolice(dt);
   stepRoadblocks(dt);
-  const heliSees = stepHeli(dt);
+  const heliLooks = stepHeli(dt); policeEyes = [];
   for (const c of footCops) if (!c.chase && !c.returnCar && !c.post) patrolStep(c, dt);
   // a cab you've paid to step on it, seen by a cop: pulled over, and the driver's arrested
   if (mode === 'taxi' && me && me.rush && Math.abs(me.v) > 1.5 && copSees(me.x, me.y)) return 'cab';
-  if (!wanted.stars) return;
+  if (!wanted.stars) { sightArrows.length = 0; return; }
   const roomSeen = roomSearchLead(dt);
   const roofSeen = roofSearchLead(dt);
   const [wx, wy] = crimePos(), inside = mode === 'room', onRoof = mode === 'roof';
-  const sees = c => !c.down && !inside && !onRoof && near(c.x, c.y, wx, wy) < copSight() && lineOfSight(c.x, c.y, wx, wy); // (further, the better they know your face)
-  wanted.seen = (inside ? roomSeen : onRoof ? roofSeen : cars.some(c => c.pursuit && sees(c)) || footCops.some(sees)) || heliSees;
+  // whoever's looking has to be sure it's you first (police-sight.js)
+  const heliSees = !!heli && notice(heli, heliLooks, heli.lit ? 0 : near(heli.x, heli.y, wx, wy) / 18, dt, rel(heli.x - wx), rel(heli.y - wy), NOTICE.heli);
+  wanted.seen = (inside ? roomSeen : onRoof ? roofSeen : streetPoliceSee(wx, wy, dt)) || heliSees;
+  wanted.eyed = !wanted.seen && policeEyes.length > 0; // (you're in plain view: the clock doesn't run while they make up their minds)
+  stepSightArrows(dt);
   // they can only lose you once they've got there: until a unit reaches the scene (or sees you) the clock doesn't run,
   // so a call from across town isn't over before the car turns up. They don't wait forever, though
   // (a unit near the scene counts once the call's response time is up: a car that happens to be sent from round the
@@ -748,7 +770,7 @@ function stepCrime(dt) {
   const due = T >= (wanted.responseAt || 0);
   if (!wanted.onScene && (wanted.seen || due && cars.some(c => c.pursuit && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || due && footCops.some(c => c.chase && near(c.x, c.y, wanted.lastX, wanted.lastY) < POLICE_SCENE_R) || T - (wanted.calledT ?? -Infinity) > POLICE_GIVE_UP)) wanted.onScene = true;
   if (wanted.seen) { if (!inside) observeSuspect(wx, wy); wanted.hideT = 0; wanted.searchX = wanted.lastX; wanted.searchY = wanted.lastY; }
-  else if (wanted.onScene && (wanted.hideT += dt) > ESCAPE_T[wanted.stars]) { if (wanted.stars >= 2) newsEvent('escape', wanted.lastX, wanted.lastY); clearWanted(); return 'lost'; }
+  else if (wanted.onScene && !wanted.eyed && (wanted.hideT += dt) > ESCAPE_T[wanted.stars]) { if (wanted.stars >= 2) newsEvent('escape', wanted.lastX, wanted.lastY); clearWanted(); return 'lost'; }
   else if ((wanted.searchT -= dt) <= 0) {
     wanted.searchT = 0.35; [wanted.searchX, wanted.searchY] = policeSearchTarget();
   }
@@ -762,7 +784,7 @@ function stepCrime(dt) {
   if (onFoot || inside || mode==='drive'&&me&&Math.abs(me.v)<CAR_ARREST.exit) for (const c of cars) if (c.pursuit && (!c.dropped || T - c.dropT > 8 && (c.drops || 0) < 3) && near(c.x, c.y, wx, wy) < CAR_ARREST.near) {
     const exit=cruiserOfficerExit(c);if(!exit)continue;
     c.dropped = true; c.dropT = T; c.drops = (c.drops || 0) + 1;
-    footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c) }); // (the officer you saw in it: vehicle-parts.js carSeats)
+    footCops.push({ x: exit[0], y: exit[1], car: c, corner: null, dir: 0, goal: null, chase: true, ph: 0, extra: true, burst: T + 5, seed: cruiserOfficerSeed(c), spot: c.spot }); // (the officer you saw in it: vehicle-parts.js carSeats)
   }
   // A nearby cruiser tells you to pull over. Only an actual rear-quarter impact can perform a PIT.
   let told = false;
