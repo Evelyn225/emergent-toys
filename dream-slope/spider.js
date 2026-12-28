@@ -7,10 +7,10 @@ import { centre, height, nave, CELL } from './path.js';
 import { solidMaterial } from './shaders.js';
 
 const PI = Math.PI, INK = [.016, .018, .034, .30], GOLD = [.72, .47, .10, .28], YELLOW = [.60, .43, .13, .5], STRAW = [.62, .47, .22, .92], IVORY = [.80, .74, .62, .55], RED = [.62, .035, .03, .4], WHITE = [.86, .86, .82, .8];
-export const FEMUR = 36, SHANK = 67, TALL = 42, SWING = .95; // metres, and seconds in the air
+export const FEMUR = 36, SHANK = 67, TALL = 42, STRIDE = 27, SWING = .43; // metres, how far it gets in one round of steps, and how much of a round each foot spends in the air
 // round from the face: where each leg joins, where its foot would like to be, and how big it is
 const LEGS = [[.55, .52, 63, 1.06], [1.10, 1.12, 54, .98], [1.72, 1.92, 47, .84], [2.40, 2.62, 63, 1.05]];
-export const HIPS = [-1, 1].flatMap(s => LEGS.map(([a, b, r, k], i) => ({ s, i, k, x: s * Math.sin(a) * 5.4, y: -.6, z: Math.cos(a) * 5.6 - .8, hx: s * Math.sin(b) * r, hz: Math.cos(b) * r, group: (i + (s > 0 ? 1 : 0)) % 2 })));
+export const HIPS = [-1, 1].flatMap(s => LEGS.map(([a, b, r, k], i) => ({ s, i, k, x: s * Math.sin(a) * 5.4, y: -.6, z: Math.cos(a) * 5.6 - .8, hx: s * Math.sin(b) * r, hz: Math.cos(b) * r, beat: (i + (s > 0 ? 1 : 0)) % 2 * .5 + i * .021 }))); // four step while four stand, the front of them a moment before the back, and never fewer than four down
 
 // a skin round a line: at(u) is the middle, r(u, a) how thick, col(u, a, bump) what colour
 function tube(at, r, col, rings, sides) {
@@ -106,37 +106,40 @@ export class Spider {
     this.body = new THREE.Group(); this.body.add(one(trunk())); this.tail = new THREE.Group(); this.tail.position.set(0, 2.1, -9.0); this.tail.add(one(lantern())); this.body.add(this.tail); this.group.add(this.body);
     const p = palp(), e = eyeball(); this.palps = [-1, 1].map(s => { const m = one(p); m.position.set(s * 3.6, -1.6, 6.6); this.body.add(m); return m; }); this.eyes = [-1, 1].map(s => { const m = one(e); m.position.set(s * EYES[0][0], EYES[0][1], EYES[0][2]); m.scale.setScalar(EYES[0][3]); this.body.add(m); return m; });
     this.upper = many(femur(), 8); this.lower = many(shank(), 8); this.lamps = many(lamp(), 16);
-    this.feet = HIPS.map(() => ({ p: V(), from: V(), to: V(), u: -1, wait: 0 })); this.knees = HIPS.map(V); this.hang = Array.from({ length: 16 }, () => ({ p: V(), was: V(), top: V() })); this.solid = HIPS.map(() => ({ kind: 'foot', x: 0, y: 0, t: 0, s: 1, sy: 6, rad: .75, ry: 0 })); this.hits = [];
+    this.feet = HIPS.map(() => ({ p: V(), from: V(), to: V(), u: -1, did: false })); this.knees = HIPS.map(V); this.hang = Array.from({ length: 16 }, () => ({ p: V(), was: V(), top: V() })); this.solid = HIPS.map(() => ({ kind: 'foot', x: 0, y: 0, t: 0, s: 1, sy: 6, rad: .75, ry: 0 })); this.hits = [];
     this.now = false; this.pos = V(); this.v = V(); this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.a = V(); this.b = V(); this.c = V(); this.d = V(); this.f = V();
   }
   // a clear stretch ahead for it to cross: in the middle of one of the lattice's openings, nowhere near a cathedral
   static place(t) { for (let q = t + 470; q < t + 720; q += 10) { const m = q % CELL, n = nave(q); if (m > 170 && m < 545 && !(n && q > n.from - 330 && q < n.to + 200)) return q; } return null; }
-  start(t, side = 1) { this.now = true; this.group.visible = true; this.t = t; this.side = side; this.age = 0; this.x = side * 150; this.yaw = 0; this.v.set(0, 0, 0); this.duck = 0; this.dip = { x: 0, v: 0 }; this.tilt = [0, 0]; this.beat = 0; this.turn = 0; this.sag = [0, 0, 0, 0];
-    const y = this.under() + TALL; this.pos.set(centre(t) + this.x, y, -t); this.feet.forEach((f, i) => { this.home(i, 0, f.p); f.u = -1; f.wait = 0; }); this.hang.forEach(h => { h.fresh = true; }); }
+  start(t, side = 1) { this.now = true; this.group.visible = true; this.t = t; this.side = side; this.age = 0; this.x = side * 150; this.yaw = -side * 1.15; this.v.set(0, 0, 0); this.duck = 0; this.dip = { x: 0, v: 0 }; this.tilt = [0, 0]; this.beat = .45; this.turn = 0; this.rise = 0; this.round = 3; this.sag = [0, 0, 0, 0];
+    const y = this.under() + TALL; this.pos.set(centre(t) + this.x, y, -t); this.feet.forEach((f, i) => { this.home(i, 0, f.p); f.u = -1; f.did = false; }); this.hang.forEach(h => { h.fresh = true; }); }
   stop() { this.now = false; this.group.visible = false; this.hits.length = 0; }
-  under() { const x = centre(this.t) + this.x; return Math.max(height(x, this.t), height(x - 15, this.t), height(x + 15, this.t), height(x, this.t - 22), height(x, this.t + 22)); }
+  under() { const x = centre(this.t) + this.x; return Math.max(height(x, this.t), height(x - 15, this.t), height(x + 15, this.t), height(x + this.v.x * 2, this.t), height(x, this.t - 22), height(x, this.t + 22)); }
   // where a foot belongs on the ground. ahead: seconds from now. Never on the run itself
-  home(i, ahead, out) { let k = 1; do this.spot(i, ahead, out, k); while (Math.hypot(out.x - this.pos.x - this.v.x * ahead, out.y - this.pos.y, out.z - this.pos.z) > (FEMUR + SHANK) * HIPS[i].k * .84 && (k -= .12) > .3); return out; } // closer in, where the ground is a long way down
-  spot(i, ahead, out, k) { const h = HIPS[i], c = Math.cos(this.yaw), s = Math.sin(this.yaw); let x = this.pos.x + (h.hx * c + h.hz * s) * k + this.v.x * ahead; const z = this.pos.z + (h.hz * c - h.hx * s) * k, t = -z, d = x - centre(t), clear = 14; if (Math.abs(d) < clear) x = centre(t) + (d || h.s) / Math.abs(d || 1) * clear; return out.set(x, Math.max(height(x, t), this.pos.y - 86), z); }
+  home(i, ahead, out, way = 0) { let k = 1; do this.spot(i, ahead, out, k, way); while (Math.hypot(out.x - this.pos.x - this.v.x * ahead, out.y - this.pos.y, out.z - this.pos.z) > (FEMUR + SHANK) * HIPS[i].k * .84 && (k -= .12) > .3); return out; } // closer in, where the ground is a long way down
+  spot(i, ahead, out, k, way) { const h = HIPS[i], yaw = this.yaw + this.turn * ahead, c = Math.cos(yaw), s = Math.sin(yaw); let x = this.pos.x + (h.hx * c + h.hz * s) * k + this.v.x * ahead; const z = this.pos.z + (h.hz * c - h.hx * s) * k, t = -z, d = x - centre(t), clear = 14; if (way ? d * way < clear : Math.abs(d) < clear) x = centre(t) + (way || Math.sign(d) || h.s) * clear; /* way: which side of the run it has already decided on */ return out.set(x, Math.max(height(x, t), this.pos.y - 78 * h.k), z); }
   update(dt, S, off) {
     if (!this.now) return; if (dt > .05) { const n = Math.ceil(dt / .05); for (let i = 0; i < n && this.now; i++) this.update(dt / n, S, off); return; }
     this.age += dt; const gap = this.t - S.t, sd_ = this.side, P = this.pos;
     // it crosses as you come: over the run about when you are, whatever speed you ride at. It won't wait for ever
     const want = Math.min(150 * (gap - 14) / 400, 150 - 5 * Math.max(0, this.age - 34)), go = clamp((clamp(want, -175, 150) - this.x * sd_) * .9, -13, 13) * sd_, ease = 1 - Math.exp(-1.3 * dt);
     this.v.x += (go - this.v.x) * ease; this.x += this.v.x * dt; P.x = centre(this.t) + this.x; P.z = -this.t; if (gap < -190 || gap > 900 || this.x * sd_ < -170) { this.stop(); return; }
-    const face = clamp(Math.atan2(S.x - P.x, Math.max(20, gap)), -.75, .75); this.turn = damp(this.turn, clamp((face - this.yaw) * .8, -.22, .22), 2, dt); this.yaw += this.turn * dt;
-    // the four of one set stand while the four of the other step, one just after another
-    const F = this.feet; let busy = false; for (const f of F) if (f.u >= 0 || f.wait > 0) busy = true;
-    if (!busy) { const far = [0, 0]; F.forEach((f, i) => { const h = this.home(i, 0, this.a); f.off = Math.hypot(h.x - f.p.x, h.z - f.p.z); far[HIPS[i].group] = Math.max(far[HIPS[i].group], f.off); }); const g = far[0] > far[1] ? 0 : 1; if (far[g] > (Math.abs(this.v.x) > 1.5 ? 5 : 8)) F.forEach((f, i) => { if (HIPS[i].group === g && f.off > 2.5) f.wait = .01 + .085 * HIPS[i].i + (HIPS[i].s > 0 ? .05 : 0); }); }
-    // and a leg that is nearly at full stretch doesn't wait its turn, as long as those beside it are down
-    F.forEach((f, i) => { if (f.u >= 0 || f.wait > 0 || !f.hip) return; const k = HIPS[i], down = j => !F[j] || HIPS[j].s !== k.s || F[j].u < 0, l = Math.hypot(P.x + k.x * Math.cos(this.yaw) + k.z * Math.sin(this.yaw) + this.v.x * .35 - f.p.x, P.y - f.p.y, P.z - k.x * Math.sin(this.yaw) + k.z * Math.cos(this.yaw) - f.p.z); if (l > (FEMUR + SHANK) * k.k * .93 && (down(i - 1) && down(i + 1) || l > (FEMUR + SHANK) * k.k * .985) && F.filter(q => q.u >= 0 || q.wait > 0).length < 4) f.wait = .001; });
+    // it goes along facing where it is going, and turns to look at you as you get near
+    const face = clamp(Math.atan2(S.x - P.x, Math.max(20, gap)), -.75, .75), near_ = smooth(330, 170, gap) * smooth(-150, -60, gap), to_ = face * near_ - sd_ * 1.15 * (1 - near_), F = this.feet; this.turn = damp(this.turn, clamp((to_ - this.yaw) * .7, -.26, .26), 1.6, dt); this.yaw += this.turn * dt;
+    // one steady round of steps, as quick as it needs to be to keep up with itself and no quicker. Something that size is never in a hurry
+    const pace = Math.abs(this.v.x) + Math.abs(this.turn) * 46, all = F.every(f => f.u < 0); let off_ = 0; if (all) F.forEach((f, i) => { const h = this.home(i, 0, this.a); off_ = Math.max(off_, Math.hypot(h.x - f.p.x, h.z - f.p.z)); });
+    this.round = damp(this.round || 3.4, clamp(STRIDE / Math.max(pace, .1), 1.9, 3.8), 2, dt); if (pace > 1.2 || !all || off_ > 7) this.beat = (this.beat + dt / this.round) % 1;
     let sum = 0, L = 0, R = 0, A = 0, B = 0; F.forEach((f, i) => {
-      if (f.wait > 0 && (f.wait -= dt) <= 0) { f.u = 0; f.from.copy(f.p); this.home(i, SWING * 1.45, f.to); f.for = SWING * clamp((f.to.distanceTo(f.from) + .5 * Math.abs(f.to.y - f.from.y)) / 30, 1, 1.4) + Math.max(0, f.to.distanceTo(f.from) - 50) / 75; }
-      if (f.u >= 0) { f.u += dt / f.for; const u = Math.min(1, f.u), k = swing(clamp((u - .06) / .84)), rise = 8.5 + .16 * Math.abs(f.to.y - f.from.y), up = Math.sin(PI * u) * swing(clamp(u / .35)); f.p.lerpVectors(f.from, f.to, k); f.p.y = f.from.y + (f.to.y - f.from.y) * swing(clamp(u * 1.12)) + rise * up * (1 - .15 * u); if (f.u >= 1) { f.u = -1; f.p.copy(f.to); this.dip.v -= 1.5; this.on('stomp', { x: f.p.x, y: f.p.y, t: -f.p.z }); } }
+      const at = (this.beat + 1 - HIPS[i].beat) % 1, u = at / SWING, ahead = (1 - Math.max(0, f.u)) * SWING * this.round + (1 - SWING) * this.round * .5; // it is put down as far ahead of where it belongs as it will be behind when it is picked up
+      if (f.u < 0 && u < .8 && !f.did && F.filter(q => q.u >= 0).length < 4) { f.u = 0; f.did = true; f.from.copy(f.p); this.home(i, ahead, f.to); f.way = Math.sign(f.to.x - centre(-f.to.z)); f.for = Math.max(SWING * this.round, f.to.distanceTo(f.from) / 46); } /* a long way down takes longer */ if (at >= SWING) f.did = false;
+      if (f.u >= 0) { f.u = Math.min(1, f.u + dt / f.for); if (f.u < .3) { this.home(i, ahead, this.b, f.way); f.to.lerp(this.b, 1 - Math.exp(-4 * dt)); const t = -f.to.z, c = centre(t); if ((f.to.x - c) * f.way < 14) f.to.x = c + 14 * f.way; f.to.y = Math.max(height(f.to.x, t), P.y - 78 * HIPS[i].k); }
+        // picked up, carried over, and put down with some care
+        const w = f.u, k = swing(clamp((w - .05) / .90)), reach = Math.hypot(f.to.x - f.from.x, f.to.z - f.from.z), rise = 5 + .13 * reach + .10 * Math.abs(f.to.y - f.from.y), up = Math.pow(Math.sin(PI * Math.pow(w, .88)), 1.25); f.p.lerpVectors(f.from, f.to, k); f.p.y = f.from.y + (f.to.y - f.from.y) * swing(clamp(f.to.y > f.from.y ? w * 1.12 : (w - .06) / .94)) + rise * up;
+        if (f.u >= 1) { f.u = -1; f.p.copy(f.to); this.dip.v -= .8; this.on('stomp', { x: f.p.x, y: f.p.y, t: -f.p.z }); } }
       const y = f.u >= 0 ? f.from.y + (f.to.y - f.from.y) * f.u : f.p.y, h = HIPS[i]; sum += y; if (h.s > 0) R += y; else L += y; if (h.i < 2) A += y; else B += y; });
     // it stands on what its feet stand on, and stoops for a look at you
     this.duck = damp(this.duck, (gap > 0 ? 1 - smooth(60, 165, gap) : 1 - smooth(20, 80, -gap)) * (1 - smooth(35, 95, Math.abs(this.x))), 1.5, dt); this.dip.v += (-this.dip.x * 22 - this.dip.v * 5.5) * dt; this.dip.x += this.dip.v * dt;
-    const stand = Math.max(sum / 8, this.under() - 14) + TALL - 13 * this.duck; P.y = damp(P.y, stand, 1.4, dt); this.tilt[0] = damp(this.tilt[0], clamp((R - L) / 4 / 95, -.3, .3), 1.2, dt); this.tilt[1] = damp(this.tilt[1], clamp((B - A) / 4 / 110, -.25, .25) + .30 * this.duck, 1.2, dt);
+    const stand = Math.max(sum / 8, this.under() - 14) + TALL - 13 * this.duck; this.rise = (this.rise || 0) + ((stand - P.y) * 1.9 - this.rise * 2.7) * dt; P.y += this.rise * dt; this.tilt[0] = damp(this.tilt[0], clamp((R - L) / 4 / 95, -.3, .3), 1.2, dt); this.tilt[1] = damp(this.tilt[1], clamp((B - A) / 4 / 110, -.25, .25) + .30 * this.duck, 1.2, dt);
     this.draw(dt, S, off);
   }
   draw(dt, S, off) {
@@ -147,7 +150,7 @@ export class Spider {
     this.palps.forEach((p, i) => { p.rotation.set(.16 * Math.sin(T * (2.1 + i * .3) + i * 2) + .25 * this.duck * Math.sin(T * 5 + i * PI), (i ? 1 : -1) * (.18 + .08 * Math.sin(T * 1.3 + i)), 0); });
     { a.set(S.x, S.y + 1.4, -S.t).applyMatrix4(m.copy(B.matrix).invert()); for (const e of this.eyes) { b.copy(a).sub(e.position); e.rotation.set(-Math.atan2(b.y, Math.hypot(b.x, b.z)), Math.atan2(b.x, b.z), 0, 'YXZ'); e.rotation.x = clamp(e.rotation.x, -.9, .9); e.rotation.y = clamp(e.rotation.y, -.8, .8); } }
     this.hits.length = 0; HIPS.forEach((h, i) => { const f = this.feet[i], l1 = FEMUR * h.k, l2 = SHANK * h.k, hip = a.set(h.x, h.y, h.z).applyMatrix4(B.matrix), to = b.subVectors(f.p, hip), D = to.length(), n = clamp(D, l2 - l1 + 2, (l1 + l2) * .992); to.divideScalar(D || 1);
-      const u = c.set(0, 1, 0).addScaledVector(to, -to.y); if (u.lengthSq() < 1e-4) u.set(h.s, 0, 0); u.normalize(); const k = (l1 * l1 + n * n - l2 * l2) / (2 * l1 * n), s = Math.sqrt(Math.max(0, 1 - k * k)), knee = this.knees[i].copy(hip).addScaledVector(to, l1 * k).addScaledVector(u, l1 * s), end = d.copy(hip).addScaledVector(to, n); (f.at ??= V()).copy(end); (f.hip ??= V()).copy(hip);
+      const Yc = Math.cos(this.yaw), Ys = Math.sin(this.yaw), ol = Math.hypot(h.hx, h.hz), u = c.set((h.hx * Yc + h.hz * Ys) / ol * .75, 1, (h.hz * Yc - h.hx * Ys) / ol * .75); u.addScaledVector(to, -to.dot(u)).normalize(); /* up and outwards, so it can't flip over when the leg hangs straight down */ const k = (l1 * l1 + n * n - l2 * l2) / (2 * l1 * n), s = Math.sqrt(Math.max(0, 1 - k * k)), knee = this.knees[i].copy(hip).addScaledVector(to, l1 * k).addScaledVector(u, l1 * s), end = d.copy(hip).addScaledVector(to, n); (f.at ??= V()).copy(end); (f.hip ??= V()).copy(hip);
       this.lay(this.upper, i, hip, knee, h.k, off, h.s); for (const [j, q] of [[0, .36], [1, .72]]) this.hang[i * 2 + j].top.lerpVectors(hip, knee, q).y -= .2; this.lay(this.lower, i, knee, end, h.k, off, h.s);
       if (f.u < 0 || f.u > .97) { const o = this.solid[i]; o.x = f.p.x; o.y = f.p.y - 1; o.t = -f.p.z; if (Math.abs(o.x - S.x) < 60 && Math.abs(o.t - S.t) < 60) this.hits.push(o); } });
     // the lamps are only weights on strings

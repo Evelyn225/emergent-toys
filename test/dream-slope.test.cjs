@@ -520,17 +520,17 @@ test('the spider walks: its feet stay where they are put, off the run, and it go
     let steps = 0, seen = 0, short = 0; const s = new Spider(new THREE.Group(), k => { if (k === 'stomp') steps++; }), S = { x: 0, y: 0, t: 400 }; s.start(Spider.place(400), side); let over = 1e9, was = null, pos = null;
     for (let i = 0; i < 90 * fps && s.now; i++) {
       S.t += v / fps; S.x = centre(S.t); S.y = height(S.x, S.t); s.update(1 / fps, S, off); if (!s.now) break; const at = s.feet.map(f => f.p.clone()), P = s.pos.clone();
-      if (was) s.feet.forEach((f, k) => { const d = at[k].distanceTo(was[k].p); if (f.u < 0 && was[k].u < 0) assert.ok(d < 1e-9, 'a foot that is down slid'); else assert.ok(d < 130 / fps, `a foot jumped ${d}`); }); if (pos) assert.ok(P.distanceTo(pos) < 40 / fps, `the body jumped ${P.distanceTo(pos)}`);
+      if (was) s.feet.forEach((f, k) => { const d = at[k].distanceTo(was[k].p); if (f.u < 0 && was[k].u < 0) assert.ok(d < 1e-9, 'a foot that is down slid'); else assert.ok(d < 110 / fps, `a foot jumped ${d}`); s.feet.forEach((f, k) => assert.ok(s.knees[k].distanceTo(was[k].knee) < 230 / fps, `knee ${k} snapped`)); }); if (pos) assert.ok(P.distanceTo(pos) < 40 / fps, `the body jumped ${P.distanceTo(pos)}`);
       for (const [k, f] of s.feet.entries()) { if (f.u < 0) assert.ok(Math.abs(f.p.x - centre(-f.p.z)) > 13.9, 'a foot on the run'); assert.ok(Number.isFinite(f.at.x + f.at.y + f.at.z + s.knees[k].y)); if (Math.abs(s.x) < 50) assert.ok(s.knees[k].y > Math.min(f.at.y, f.hip.y), `knee ${k} the wrong way`); }
       if (s.t - S.t < 200 && s.t - S.t > -60) for (const f of s.feet) { seen++; if (f.at.distanceTo(f.p) > 1.5) short++; }
       assert.ok(s.feet.filter(f => f.u < 0).length >= 4, 'at least four of them down'); if (Math.abs(s.t - S.t) < 12) over = Math.min(over, Math.abs(s.x)); if (Math.abs(s.x) < 40) assert.ok(s.pos.y - base(s.t) > 22, `room underneath: ${s.pos.y - base(s.t)}`);
-      was = s.feet.map(f => ({ p: f.p.clone(), u: f.u })); pos = P;
+      was = s.feet.map((f, k) => ({ p: f.p.clone(), u: f.u, knee: s.knees[k].clone() })); pos = P;
     }
     assert.ok(!s.now, 'it goes'); assert.ok(short / seen < .02, `legs that don't reach their feet, ${short} of ${seen}`); assert.ok(steps > 30, `${steps} steps`); assert.ok(over < 45, `it was ${over} m to the side`); assert.equal(HIPS.length, 8);
   }
 });
 
-test('every look has a name, and the first is the one you get', async () => { const { LOOKS, NAMES } = await load('post.js'); assert.deepEqual(LOOKS, ['film', 'clean', 'ps1', 'ps1 light', 'tape']); assert.equal(NAMES.length, LOOKS.length); assert.equal(new Set(LOOKS).size, LOOKS.length); });
+test('every look has a name, and the first is the one you get', async () => { const { LOOKS, NAMES } = await load('post.js'); assert.deepEqual(LOOKS, ['ps1 light', 'ps1', 'film', 'clean', 'tape']); assert.equal(NAMES.length, LOOKS.length); assert.equal(new Set(LOOKS).size, LOOKS.length); });
 
 test('what is in focus: your hand while you fidget, and never at the cost of seeing where you are going', async () => {
   const { focus, LOOKS } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture

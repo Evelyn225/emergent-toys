@@ -20,14 +20,16 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 @keyframes hang { from { transform: translateY(-105%); } }
 
 #load { position: fixed; z-index: 2; inset: 0; background: var(--paper); color: var(--ink); transition: opacity 1.2s .1s; }
-#route { position: absolute; left: calc(var(--side) + 3vw + clamp(190px, 34vh, 330px)); right: max(6vw, 28px); bottom: 26vh; height: 0; display: flex; justify-content: space-between; }
-#route li { position: relative; width: 0; }
-#route li::before { content: ''; position: absolute; z-index: 1; left: -13px; top: -13px; width: 18px; height: 18px; background: var(--c); border: 4px solid var(--ink); border-radius: 50%; }
-#route span { position: absolute; bottom: 22px; left: -15px; writing-mode: vertical-rl; font: 400 clamp(20px, 3.4vh, 26px)/30px DreamSign, sans-serif; white-space: nowrap; }
-#route #load-track { position: absolute; left: 0; right: 0; top: -4px; width: auto; height: 8px; background: #131b3126; }
+/* the line runs down the page beside the sign, from the top of the slope to the bottom of it */
+#route { position: absolute; left: calc(var(--side) + 3vw + clamp(64px, 17vh, 148px) + 40px + 8vw); right: max(17vw, 200px); top: 15vh; bottom: 17vh; }
+#route li { position: absolute; left: calc(var(--i) * 20%); top: calc(var(--i) * 20%); width: 0; height: 0; }
+#route li::before { content: ''; position: absolute; z-index: 1; left: -18px; top: -18px; width: 26px; height: 26px; background: var(--c); border: 5px solid var(--ink); border-radius: 50%; }
+#route span { position: absolute; left: 28px; bottom: 6px; font: 400 clamp(22px, 4.6vh, 44px)/1 DreamSign, sans-serif; white-space: nowrap; }
+#route #load-track { left: 0; top: 0; width: 100%; height: 100%; background: #131b3126; clip-path: polygon(0 -6px, 100% calc(100% - 6px), 100% calc(100% + 6px), 0 6px); }
 #route #load-track::before { display: none; }
-#load-bar { display: block; height: 100%; background: var(--red); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .35s; }
-#load-text { position: absolute; left: calc(var(--side) + 3vw + clamp(190px, 34vh, 330px)); bottom: calc(26vh - 58px); }
+#load-bar { display: block; position: absolute; inset: -6px 0; background: var(--red); transform: scaleX(var(--p, 0)); transform-origin: left; transition: transform .35s; }
+#load-text { position: absolute; left: calc(var(--side) + 3vw); bottom: max(5vh, 20px); font-size: 32px; line-height: 1; }
+@media (max-height: 500px) { #load-text { font-size: 16px; left: auto; right: 24px; } }
 .ready #load { opacity: 0; pointer-events: none; }
 
 /* the strip along the bottom */
@@ -132,10 +134,10 @@ kbd { display: inline-block; font: inherit; line-height: 24px; min-width: 26px; 
 @media (max-width: 700px) {
   :root { --side: 16px; }
   #sign { left: 20px; padding-left: 16px; padding-right: 16px; } #sign h1 { font-size: clamp(56px, 12.5vh, 112px); }
-  #route { top: 14vh; bottom: auto; left: auto; right: 36vw; height: 62vh; width: 0; flex-direction: column; }
-  #route li { height: 0; } #route span { writing-mode: horizontal-tb; bottom: auto; top: -15px; left: 24px; }
-  #route #load-track { left: -4px; right: auto; top: 0; width: 8px; height: 100%; } #load-bar { transform: scaleY(var(--p, 0)); transform-origin: top; }
-  #load-text { left: 20px; bottom: 32px; }
+  #route { top: 14vh; bottom: auto; left: auto; right: 36vw; height: 62vh; width: 0; }
+  #route li { left: 0; } #route li::before { left: -13px; top: -13px; width: 18px; height: 18px; border-width: 4px; } #route span { bottom: auto; top: -15px; left: 24px; font-size: clamp(20px, 3.4vh, 26px); line-height: 30px; }
+  #route #load-track { left: -4px; width: 8px; clip-path: none; } #load-bar { inset: 0; transform: scaleY(var(--p, 0)); transform-origin: top; }
+  #load-text { left: 20px; bottom: 32px; font-size: 16px; line-height: 1.5; }
   #keys { padding: 14px 20px max(14px, env(safe-area-inset-bottom)); } #keys .go { padding-right: 84px; min-height: 36px; } #skip { right: 16px; top: 10px; transform: none; padding: 0 14px; }
   #score { font-size: 30px; } #boost { width: 132px; }
   #trick { top: 128px; width: calc(100vw - 32px); justify-content: center; gap: 14px; }

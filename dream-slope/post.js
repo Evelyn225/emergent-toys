@@ -6,8 +6,8 @@ import { U, BAYER } from './shaders.js';
 const SUN = new THREE.Vector4(), INV = new THREE.Matrix4();
 
 const V = `varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0., 1.); }`, sh = (u, f) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: V, fragmentShader: `precision highp float; varying vec2 q; ${f}`, depthTest: false, depthWrite: false });
-// film: what it is meant to look like. The rest are for looking at it some other way
-export const LOOKS = ['film', 'clean', 'ps1', 'ps1 light', 'tape'], NAMES = ['フィルム', 'そのまま', 'ドット', '細かいドット', 'ビデオ'];
+// the first is what you get: fine square dots and not too many colours. The rest are for looking at it some other way
+export const LOOKS = ['ps1 light', 'ps1', 'film', 'clean', 'tape'], NAMES = ['細かいドット', 'ドット', 'フィルム', 'そのまま', 'ビデオ'];
 const KIND = { tape: 3 };
 // what is in focus and how far out the rest is. r: the biggest disc, as a part of the height of the picture. Sharp from a to b, metres; near: how much of r there is in front of that
 export function focus({ fidget = 0, ground = 0, on = true }) {
