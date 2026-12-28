@@ -13,6 +13,7 @@ function watchDares(dt) {
     looked -= dt; if (looked > 0 || !g || mode === 'dares') return; looked = 0.25; const ids = H.daring(g, book); if (!ids.length) return;
     keep(b => { b.met.push(...ids.filter(id => !b.met.includes(id) && !b.dares.includes(id))); }); if (ids.length > 2) notes.push({ text: ids.length + ' dares done', t: 0 }); else for (const id of ids) notes.push({ text: H.DARES.find(d => d.id === id).name, t: 0 });
 }
+const lookNow = () => { looked = 0; watchDares(0); notes = []; };       // for a screen that has to know straight away
 const noteDrop = () => notes.length && mode === 'fight' ? 58 : 0;
 function drawNotes(real) {
     if (mode === 'over' || mode === 'pack' || META.includes(mode)) notes = []; const n = notes[0]; if (!n || mode === 'finale' || mode === 'dares' || mode === 'over') return; if (n.t === 0) { hiss(1800, 3600, 0.12, 0.5); [0, 5, 9, 12].forEach((k, i) => tone(659 * 2 ** (k / 12), 661 * 2 ** (k / 12), 0.28, 0.13, 'triangle', 0.1 + i * 0.07)); buzz([20, 40, 30]); }
@@ -49,7 +50,7 @@ function moveStamp(dt) {
     const s = stamping; if (!s) return; s.t += dt * (calm.matches ? 2 : 1); const at = slipSpots().find(x => x.d.id === s.id);
     if (!s.hit && s.t > 0.2) { s.hit = true; keep(b => H.claim(b, s.id)); shake = 1.2; tone(120, 42, 0.22, 1); hiss(900, 200, 0.1, 1.2, 0.7, 'lowpass'); hiss(2600, 1200, 0.03, 0.8, 3); buzz(45); if (at) screenBurst(at.x, at.y, 26, '#ee3e4e', 360); if (s.prize.tickets) { [0, 4, 7, 12].forEach((n, i) => tone(587 * 2 ** (n / 12), 589 * 2 ** (n / 12), 0.25, 0.13, 'triangle', 0.12 + i * 0.06)); if (at) screenBurst(at.x - at.w * 0.38, at.y, 30, '#ffce54', 420); } }
     if (s.t < 0.95) return; stamping = null; const p = s.prize; if (p.tickets) { say('+' + p.name, 'You have ' + book.tickets + '. Spend them on upgrades or in the back room.'); slips.list = dareList(); return layDares(); }
-    const more = () => { openDares(null, true); }; openBoard([{ ...p, in: calm.matches ? 0 : 0.55 }], [p.name, p.does], () => buttons(...(p.back ? [['Use it now', () => { keep(b => { b.back = p.back; }); wearBack(); clay(2); more(); }, true]] : []), [waiting() ? 'Next one' : 'Back to the dares', more, !p.back], ...(p.note === 'Deck' ? [['Pick a deck', openDecks]] : [])));
+    const more = () => { openDares(null, true); }; openBoard([{ ...p, in: calm.matches ? 0 : 0.55 }], [p.name, p.does], () => buttons(...(p.back ? [['Use it now', () => { keep(b => { b.back = p.back; }); wearBack(); clay(2); more(); }, true]] : []), [waiting() ? 'Next one' : 'Back to the dares', more, !p.back], ...(p.note === 'Deck' ? [['Pick a deck', () => openDecks(more)]] : [])));
 }
 const wrapped = (text, room) => { const out = ['']; for (const w of text.split(' ')) { const t = (out[out.length - 1] + ' ' + w).trim(); if (o2.measureText(t).width > room && out[out.length - 1]) out.push(w); else out[out.length - 1] = t; } return out; };
 function thumb(cell, x, y, h, turn) { const w = CW * FINE, k = CH * FINE; o2.save(); o2.translate(x, y); o2.rotate(turn); o2.imageSmoothingEnabled = true; o2.imageSmoothingQuality = 'high'; if (cell >= HEART && cell < DECK_CELL) { o2.beginPath(); o2.arc(0, 0, h * 0.44, 0, 7); o2.clip(); o2.drawImage(artSheet, cell % COLS * w + 15, Math.floor(cell / COLS) * k + 48, 270, 270, -h * 0.45, -h * 0.45, h * 0.9, h * 0.9); } else { o2.fillStyle = '#0004'; o2.fillRect(-h * 0.36 + 3, -h / 2 + 3, h * 0.72, h); o2.beginPath(); o2.roundRect(-h * 0.36, -h / 2, h * 0.72, h, h * 0.045); o2.clip(); o2.drawImage(artSheet, cell % COLS * w, Math.floor(cell / COLS) * k, w, k, -h * 0.36, -h / 2, h * 0.72, h); } o2.restore(); }
@@ -76,7 +77,9 @@ function openBacks() {
 
 // ---------- what came with a new version, for somebody already past the levels it came in at
 function latestThings() {
-    const all = mine(), L = H.LATEST; if (book.seen >= L.v) return [];
-    return [...L.decks.filter(id => all.decks.includes(id)).map(id => ({ cell: deckCell(id), name: deckOf(id).name, does: deckOf(id).does, note: 'Deck' })), ...L.kinds.filter(k => all.kinds.includes(k)).map(k => ({ cell: k, name: title(H.KINDS[k].name), does: H.KINDS[k].does, kind: k })), ...L.charms.filter(id => all.charms.includes(id)).map(id => ({ cell: charmCell(id), name: charmOf(id).name, does: charmOf(id).does }))];
+    const all = mine(), L = H.LATEST, had = (what, id) => all[what].includes(id) && H.levelFor(what, id) <= book.late; if (book.seen >= L.v) return [];
+    return [...L.decks.filter(id => had('decks', id)).map(id => ({ cell: deckCell(id), name: deckOf(id).name, does: deckOf(id).does, note: 'Deck' })), ...L.kinds.filter(k => had('kinds', k)).map(k => ({ cell: k, name: title(H.KINDS[k].name), does: H.KINDS[k].does, kind: k })), ...L.charms.filter(id => had('charms', id)).map(id => ({ cell: charmCell(id), name: charmOf(id).name, does: charmOf(id).does }))];
 }
 const latestButton = () => { const list = book.runs ? latestThings() : []; return list.length ? [['New in the game', () => { keep(b => { b.seen = H.LATEST.v; }); g.news = list; g.newer = true; openNews(); }, true]] : []; };
+// Remembers the level they were at when they first saw this version. Anything after that is announced as it opens.
+function meetLatest() { if (book.seen >= H.LATEST.v || book.late) return; keep(b => { b.late = H.levelOf(b.xp).n; }); if (book.runs && !latestThings().length) keep(b => { b.seen = H.LATEST.v; }); }

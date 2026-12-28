@@ -466,3 +466,22 @@ test('Avalanche and Cash in', () => {
   let [g] = table([]), all = still(g, [[0, -5, 1], [0, -7, 1]]); all.forEach(e => { e.ice = 5; }); toss(g, 'SNOWBALL', 0, [0, 0, -5]); run(g, 1.5); assert.ok(g.pulled.AVALANCHE);
   [g] = table([]); all = still(g, [[0, -5, 1]]); all[0].gilt = 3; toss(g, 'ANVIL', 0, [0, 0, -5]); assert.ok(g.pulled.CASHIN);
 });
+test('Clock cannot stop time for good', () => {
+  const g = H.create({ random: rng(6) }); g.deck = [0, 1, 2, 3, 4].map(() => g.make(KIND.CLOCK, 4)); g.startWave(); let still = 0; for (let i = 0; i < 90 * 60 && g.fighting; i++) { if (g.clock > g.time) still++; const slot = g.hand.findIndex(Boolean); if (i % 45 === 0 && slot >= 0) g.throwCard(slot, [0, 4, 7], [0, 0, -5], 22); g.step(1 / 90); } assert.ok(still / 90 < 12.5, 'stopped for ' + still / 90);
+});
+test('a deck a level opens never holds a card that is still locked', () => {
+  H.LEVELS.forEach((l, i) => l.decks.forEach(id => { let xp = 0; while (H.levelOf(xp).n < i + 2) xp += 5; const open = H.openTo(xp).kinds; for (const k of H.DECKS.find(d => d.id === id).cards) assert.ok(open.includes(k), id + ' has ' + H.KINDS[k].name); }));
+});
+test('dares cannot be cheated or blocked', () => {
+  const steel = id => { const [g] = table([]); if (id) g.charms.push(id); still(g, [[0, -5, 1, 'steel']]); toss(g, 'ANVIL', 0, [0, 0, -5]); return g.tally.steel; }; assert.deepStrictEqual([steel(''), steel('OPENER')], [1, 1]);
+  const g = H.create({ random: rng(1) }); g.charms.push('CAT'); g.sell('CAT'); assert.strictEqual(g.tally.charmed, 1);
+  const b = H.create({ random: rng(1) }); b.wave = 3; b.chips = 500; b.stock(); assert.ok(b.wager(0)); assert.strictEqual(b.tally.bought, 0); b.startWave(); assert.strictEqual(b.tally.bought, 1);
+});
+test("today's waves do not depend on the deck you hold, and an old daily run keeps its hearts", () => {
+  const wave = extra => { const g = H.create({ daily: 20261228, random: rng(1) }); g.openPack(); for (let i = 0; i < extra; i++) g.deck.push(g.make(0)); g.wave = 7; g.startWave(); return plain(g.queue.map(q => q.type)); }; assert.deepStrictEqual(wave(0), wave(5));
+  const g = H.create({ daily: 20261228, start: 'RICH', random: rng(1) }); g.openPack(); g.startWave(); g.queue = []; run(g, 0.1); const h = H.create({ daily: 20261228, start: 'GLASS', random: rng(1) }); assert.ok(h.load(g.save())); assert.deepStrictEqual([h.hearts, h.most], [5, 5]);
+});
+test('storage that has been meddled with does not reach the screens', () => {
+  assert.strictEqual(H.book(JSON.stringify({ v: 1, xp: 1, got: Array(600).fill(1), fave: 500 })).fave, -1);
+  const g = H.create({ random: rng(1) }); g.openPack(); g.startWave(); g.queue = []; run(g, 0.1); const d = JSON.parse(g.save()); d.shelf = [{ what: 'chips', n: 5, free: 1 }]; assert.strictEqual(H.create({ random: rng(1) }).load(JSON.stringify(d)), false);
+});

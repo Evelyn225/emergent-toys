@@ -14,7 +14,7 @@ function happenMore(e) {
     if (w === 'pus') { ring(e.p, e.r, 0.35, '#9ccc2f', true); puff(e.p, 18, '#9ccc2f', 7, 7); tone(260, 90, 0.12, 0.5); hiss(700, 200, 0.12, 0.7, 1.4); }
     if (w === 'guard') { tone(700, 720, 0.25, 0.2, 'triangle'); tone(1050, 1070, 0.3, 0.14, 'triangle', 0.05); hiss(4000, 2500, 0.08, 0.5, 4); ring(e.p, 2.4, 0.45, '#c5d3ff'); nums.push({ p: e.p, n: 'Guard up', t: -0.4, big: true }); }
     if (w === 'vanish') { for (const p of [e.from, e.p]) { puff([p[0], 0.6, p[2]], 26, '#b48aff', 7, 7); puff([p[0], 0.6, p[2]], 12, '#ffffff', 5, 6); } hiss(1200, 4200, 0.2, 0.8, 0.8); tone(500, 1500, 0.18, 0.2, 'triangle'); shake = Math.max(shake, 0.6); }
-    if (w === 'skim') { if (!often('skim', 0.4)) return; const [x, y] = toScreen(e.p); nums.push({ p: e.p, n: '-1', t: 0, chip: true }); clay(1, 0.5); tone(300, 220, 0.08, 0.15, 'square'); }
+    if (w === 'skim') { if (!often('skim', 0.4)) return; const [x, y] = toScreen(e.p); nums.push({ p: e.p, n: '-' + e.n, t: 0, chip: true }); clay(1, 0.5); tone(300, 220, 0.08, 0.15, 'square'); }
     if (w === 'hop' && often('hop', 0.05)) { tone(260, 620, 0.12, 0.16, 'sine'); puff(e.p, 3, '#ff9ac4', 2, 2); }
 }
 // While the clock is stopped its face lies on the table, and runs down.

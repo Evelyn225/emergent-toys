@@ -25,6 +25,7 @@
         #hearts { display: flex; gap: 2px; } #hearts i { width: 18px; height: 18px; background: var(--i-heart) center / 100% 100%; image-rendering: pixelated; } #hearts i.gone { background-image: var(--i-gone); }
         #credit { color: #d9c9e0; font-size: 16px; padding: 14px 0; pointer-events: auto; text-underline-offset: 3px; margin-left: auto; }
         #mute { margin: 0 4px 0 auto; width: 44px; height: 40px; min-height: 40px; padding: 0; pointer-events: auto; border: 0; background: var(--i-both) center / 18px 18px no-repeat; image-rendering: pixelated; } #credit:not([hidden]) + #mute { margin-left: 0; }
+        @media (max-width: 350px) { header { gap: 8px; padding-left: 8px; } #credit { font-size: 13px; } }
         #mute.plain { background-image: var(--i-plain); } #mute.none { background-image: var(--i-none); }
         /* how far through the run you are, a square for each wave */
         #road { position: fixed; top: calc(env(safe-area-inset-top) + 48px); left: 0; right: 0; height: 8px; display: flex; gap: 2px; padding: 0 2px 2px; background: #1d1220; pointer-events: none; } #road i { flex: 1; background: #4a3358; } #road i.boss { background: #7a2440; } #road i.done { background: #ffce54; } #road i.done.boss { background: #ee3e4e; } #road i.now { background: #fff3d6; }
@@ -145,20 +146,21 @@
         let pack = null, shown = [], hand = [], held = null, hover = [0, 0];
         const title = n => n[0] + n.slice(1).toLowerCase();
         let tableAt = 0;
-        const today = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+        const dated = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(), today = () => dated(new Date()), dayBefore = n => dated(new Date(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100 - 1));
         // Today's run is the same for everyone, so upgrades are left out of it.
         const newRun = ({ daily = 0, table = tableAt || book.table } = {}) => { const all = mine(); g = daily ? H.create({ wide: 4, daily, tour: daily % H.TOURS, start: H.DECKS[daily % H.DECKS.length].id }) : H.create({ wide: 4, pool: all, tour: book.runs < 3 ? 0 : Math.floor(Math.random() * H.TOURS), start: all.decks.includes(book.deck) ? book.deck : 'HOUSE', table: Math.min(table, book.table), perks: book.perks, toy: book.toy, favourite: book.fave < 0 ? null : { kind: Math.floor(book.fave / 5), finish: book.fave % 5 } }); };
         // The first screen. If a run was left in the store, that comes first.
         function start() {
+            meetLatest();
             const saved = store(() => localStorage.getItem(RUN)); newRun(saved ? H.peek(saved, book.table) : {});
-            if (saved && g.load(saved)) { size(); mode = 'over'; endScreen(); charmGlow = {}; hand = []; say('Welcome back', 'You left ' + (g.daily ? 'a daily run' : 'a run') + ' after wave ' + g.wave + '.'); buttons(['Carry on', () => shop(), true], ['New run', () => { dropRun(); begin(); }]); return; }
+            if (saved && g.load(saved)) { size(); mode = 'over'; endScreen(); charmGlow = {}; hand = []; say('Welcome back', 'You left ' + (g.daily ? 'a daily run' : 'a run') + ' after wave ' + g.wave + '.'); buttons(['Carry on', () => shop(), true], ['New run', () => { keep(b => { b.kills += g.kills - g.counted; }); dropRun(); begin(); }]); return; }
             begin();
         }
         // Whatever comes next before the first wave: another pack, a gift, or the fight.
         const homeButtons = back => [...latestButton(), ...(H.found(book) && !latestButton().length ? [binderButton(() => showPack(back[0], back[1]))] : []), ...deckButton(), ...(taught() ? [daresButton(() => begin(g))] : []), ...(taught() ? [roomButton(() => begin(g)), treeButton(() => begin(g))] : []), ...(myLevel() >= H.DAILY_LEVEL || g.daily ? [g.daily ? ['Normal run', () => begin()] : ["Today's run", () => begin({ daily: today() })]] : []),
             ...(book.table > 1 && !g.daily ? [['Table ' + g.table, () => { tableAt = g.table % book.table + 1; begin(); tone(500 + tableAt * 60, 560 + tableAt * 60, 0.08, 0.14, 'triangle'); say('Table ' + g.table, g.table === 1 ? 'The house as you first met it.' : H.TABLES[g.table - 1] + (g.table > 2 ? ' Plus the rules before it.' : '') + ' ' + (g.table - 1) * 25 + '% more tickets.'); }]] : [])];
         const onward = () => g.wave ? shop() : --g.packs > 0 ? showPack(g.openPack(), deckOf(g.start).pack) : g.gift ? openGift() : fight();
-        function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; pour = []; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; showPack(g.openPack(), deckOf(g.start).pack); }
+        function begin(which) { mode = 'over'; $('pockets').replaceChildren(); charmGlow = {}; pour = []; newRun(which && which.daily ? which : {}); size(); combo = 0; hand = []; bits = []; g.first = true; lookNow(); showPack(g.openPack(), deckOf(g.start).pack); }
         const describe = (c, fresh) => { say((fresh ? 'New: ' : '') + fullName(c), fullDoes(c)); pairLine(c); };
         // What a card goes well with. Ones you already hold are picked out.
         function pairLine(c) {
@@ -172,13 +174,13 @@
             let n = g.tickets(); const xp = g.xp(), due = n, first = !g.paid, wave = g.wave;
             keep(b => {
                 b.best = Math.max(b.best, wave); if (first) { if (!b.runs++) b.seen = H.LATEST.v; b.tokens = Math.min(H.TOKENS, b.tokens + 1); } if (won) { b.wins++; if (!g.daily && g.table === b.table && b.table < H.TABLES.length) { b.table++; g.opened = b.table; } }
-                if (g.daily) { if (b.day !== g.daily) { b.days = b.day === today(1) ? b.days + 1 : 1; b.day = g.daily; b.dayBest = 0; g.bonus = 4 + Math.min(6, b.days); n += g.bonus; } b.dayBest = Math.max(b.dayBest, wave); }
+                if (g.daily) { if (b.day !== g.daily) { b.days = b.day === dayBefore(g.daily) ? b.days + 1 : 1; b.day = g.daily; b.dayBest = 0; g.bonus = 4 + Math.min(6, b.days); n += g.bonus; } b.dayBest = Math.max(b.dayBest, wave); }
                 b.tickets += n; b.xp += xp; b.kills += g.kills - g.counted; if (won && !g.daily && !b.beat.includes(g.start)) b.beat.push(g.start);
             }); g.paid += due; g.xpaid += xp; g.counted = g.kills; g.gain = { from: book.xp - xp, to: book.xp }; g.news = [...(g.news || []), ...newThings(H.levelOf(book.xp - xp).n, H.levelOf(book.xp).n)]; g.earned = n; if (won && !g.daily) tableAt = 0; return n;
         }
         function lost() { held = null; pour = []; dropRun(); const was = g.daily ? book.day === g.daily ? book.dayBest : 0 : book.best; settleUp(false); end(g.wave > was && was > 0); }
         function beaten() { dropRun(); settleUp(true); finale(); }
-        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); looked = 0; watchDares(0); notes = []; buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), roomButton(() => end(record))); }
+        function end(record) { mode = 'over'; endScreen(); say('The house wins', 'You lasted ' + g.wave + (g.wave === 1 ? ' wave' : ' waves') + (g.wave <= H.WIN ? ' of ' + H.WIN + '.' : '.') + (record ? ' That is your best yet.' : (g.daily ? " Today's best is " + book.dayBest : ' Your best is ' + book.best) + '.')); $('say').append(...(g.earned ? [Object.assign(document.createElement('em'), { textContent: ' You earned ' + g.earned + (g.earned === 1 ? ' ticket' : ' tickets') + (g.bonus ? ', ' + g.bonus + " of them for playing today's run." : g.change() ? ', ' + g.change() + ' of them for leftover chips.' : '.') })] : [])); lookNow(); buttons(...newsButton(), ...collectButton(() => end(record)), ['Play again', () => begin(), !(g.news && g.news.length) && !waiting()], treeButton(() => end(record)), roomButton(() => end(record))); }
 
         // ---------- hands
         const cardH = () => Math.min(168, HH * 0.3, W * 0.36);
