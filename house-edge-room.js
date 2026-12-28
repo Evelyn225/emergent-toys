@@ -1,17 +1,19 @@
 'use strict';
-// House Edge: the back room. A shelf of toys to play with between runs. Each one is moved by hand and has a weight of its own.
-// The button under a toy brings its luck to the next run. Shares its names with house-edge.html.
+// House Edge: the back room. Toys standing about on the furniture, to play with between runs. Each one is moved by hand and has a weight of its own.
+// Touch one and it says what it does, and can be turned on for your runs. Shares its names with house-edge.html.
 //
 // Every toy has: draw(c), step(dt), down(x, y) which says whether it was caught, move(x, y), up(). They work in art pixels, from the
 // middle of the shelf the toy stands on, so up is negative.
-let room = null, roomBack = null, owed = 0, roomArt = null, wall = null;
+let room = null, roomBack = null, owed = 0, roomArt = null, scene = null;
 const roomButton = back => ['Back room' + (book.tokens && hasToy('SLOT') ? ' (' + book.tokens + ')' : ''), () => openRoom(back)];
-const TOY_W = 106, TOY_H = 132, UP = 106;
-
-function toyAt(i) {
-    const low = HH < 480, top = low ? 74 : HH < 600 ? 150 : 158, bot = low ? 58 : 78, cols = W > HH * 0.95 ? 3 : 2, rows = Math.ceil(H.TOYS.length / cols), wide = Math.min(W - 8, 1000), u = Math.min(wide / cols / TOY_W, (HH - top - bot) / rows / TOY_H), rh = Math.min((HH - top - bot) / rows, TOY_H * u * 1.16), cw = Math.min(wide / cols, TOY_W * u * 1.5);
-    return { x: W / 2 + (i % cols - (cols - 1) / 2) * cw, y: top + (HH - top - bot - rh * rows) / 2 + Math.floor(i / cols) * rh + rh - 25 * u, u, cols, rows, cw, rh };
+const UP = 112, SHELF = { LAMP: [-98, 0, -264], RADIO: [2, 0, -168], BOBBLE: [94, 0, -76], SLOT: [92, 1, 34], BELL: [-110, 1, 138], CRADLE: [-18, 1, 236] };     // where each one stands: across, back or front row, and across when they are all in one row
+// How the room is laid out. Held upright there is a sideboard at the back with a desk in front of it, and turned sideways they stand in a line.
+let planned = null;
+function plan() {
+    if (planned && planned.W === W && planned.HH === HH) return planned; const low = HH < 480, wide = W > HH * 0.95, top = low ? 74 : HH < 600 ? 146 : 156, bot = low ? 58 : 78, u = wide ? Math.min(W / 640, HH / 345) : Math.min(W / 300, (HH - top - bot) / 262), front = HH - bot - (wide ? low ? 48 : 62 : 32) * u;
+    return planned = { W, HH, u, wide, w: Math.ceil(W / u) + 1, h: Math.ceil(HH / u) + 1, front, back: wide ? front : Math.max(top + 108 * u, front - 150 * u) };
 }
+function toyAt(i) { const z = plan(), [x, row, line] = SHELF[H.TOYS[i].id]; return { x: W / 2 + (z.wide ? line : x) * z.u, y: row ? z.front : z.back, u: z.u, row }; }
 const hasToy = id => book.toys.includes(id), toyOf = id => H.TOYS.find(t => t.id === id);
 
 // ---------- pictures: small paintings with a dark outline, the same as the cards
@@ -177,87 +179,108 @@ const makeToy = {
     }
 };
 
-// ---------- dust sheets over the ones you do not have yet
-function sheetOver(i) {
-    const C = 8, R = 9, pts = [], seed = i * 1.7; for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const k = r / (R - 1), u = c / (C - 1) * 2 - 1, half = 25 + 22 * Math.min(1, k * 1.9) ** 0.6, x = u * half + Math.sin(c * 2.1 + seed) * 2 * k, y = -92 + 9 * u * u * (1 - k) + k * 91 + Math.sin(c * 1.9 + seed) * 1.6 * k; pts.push({ x, y, px: x, py: y, hx: x, hy: y, r, c }); }
-    const links = []; pts.forEach((p, n) => { if (p.c < C - 1) links.push([n, n + 1]); if (p.r < R - 1) links.push([n, n + C]); }); const rest = links.map(([a, b]) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y));
-    const apart = []; pts.forEach((p, n) => { for (const [dc, dr] of [[2, 0], [0, 2], [3, 0], [5, 0], [1, 1], [-1, 1]]) if (p.c + dc >= 0 && p.c + dc < C && p.r + dr < R) { const m = n + dc + dr * C, q = pts[m]; apart.push([n, m, Math.hypot(q.x - p.x, q.y - p.y) * 0.84]); } });
-    return {
-        loose: false, off: false, held: -1, to: null, done: false,
-        step(dt) {
-            for (const p of pts) { const pin = !this.off && p.r < 3, air = this.off ? 0.985 - p.c * 0.0012 : 0.97, vx = (p.x - p.px) * air, vy = (p.y - p.py) * air; p.px = p.x; p.py = p.y; p.x += vx; p.y += vy; if (this.off) p.y += 760 * dt * dt; else { const k = pin ? 0.3 : 0.035; p.x += (p.hx - p.x) * k; p.y += (p.hy - p.y) * k; } }
-            if (this.held >= 0) { const p = pts[this.held], far = Math.hypot(this.to[0] - p.hx, this.to[1] - p.hy), k = this.loose ? 1 : 15 * (1 - Math.exp(-far / 15)) / (far || 1); p.x = p.hx + (this.to[0] - p.hx) * k; p.y = p.hy + (this.to[1] - p.hy) * k; if (this.loose && !this.off && far > 24) { this.off = true; hiss(500, 2600, 0.38, 0.9, 0.6); hiss(300, 900, 0.5, 0.6, 0.5, 'lowpass', 0.05); buzz([20, 10, 30]); room.reveal(i); } }
-            // Cloth does not fold up to nothing, so points further apart keep some distance too.
-            for (let n = 0; n < 5; n++) { links.forEach(([a, b], j) => { const p = pts[a], q = pts[b], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, e = (d - rest[j]) / d * 0.5; if (a !== this.held) { p.x += dx * e; p.y += dy * e; } if (b !== this.held) { q.x -= dx * e; q.y -= dy * e; } }); if (this.off) for (const [a, b, least] of apart) { const p = pts[a], q = pts[b], dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1; if (d >= least) continue; const e = (d - least) / d * 0.4; if (a !== this.held) { p.x += dx * e; p.y += dy * e; } if (b !== this.held) { q.x -= dx * e; q.y -= dy * e; } } }
-            if (this.off && this.held < 0 && pts.every(p => p.y > 190)) this.done = true;
-        },
-        draw(c) {
-            if (!this.off) under(c, 47); for (let r = 0; r < R - 1; r++) for (let k = 0; k < C - 1; k++) { const a = pts[r * C + k], b = pts[r * C + k + 1], d = pts[(r + 1) * C + k + 1], e = pts[(r + 1) * C + k], wide = (b.x - a.x + d.x - e.x) / 2, tilt = Math.abs((b.y - a.y + d.y - e.y) / 2), fold = Math.sin(k * 2.4 + seed) * 7, l = clamp(64 + fold + (this.off ? -tilt * 1.1 - Math.abs(wide - 8) * 1.2 : 0) + (k < 2 ? 5 : k > 4 ? -9 : 0), 44, 82); c.fillStyle = c.strokeStyle = `hsl(${268 + l * 0.2} 16% ${l}%)`; c.lineWidth = 0.6; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.closePath(); c.fill(); c.stroke(); }
-            c.beginPath(); for (let k = 0; k < C; k++) c.lineTo(pts[k].x, pts[k].y); for (let r = 1; r < R; r++) c.lineTo(pts[r * C + C - 1].x, pts[r * C + C - 1].y); for (let k = C - 2; k >= 0; k--) c.lineTo(pts[(R - 1) * C + k].x, pts[(R - 1) * C + k].y); for (let r = R - 2; r > 0; r--) c.lineTo(pts[r * C].x, pts[r * C].y); c.closePath(); if (!this.off) { c.fillStyle = shade(c, 0, -92, 0, 0, '#ffffff30', '#ffffff00', '#1a0d3048'); c.fill(); } c.strokeStyle = '#1a0d18'; c.lineWidth = 1.2; c.stroke();
-        },
-        down(x, y) { let best = -1, d = 22; pts.forEach((p, n) => { const e = Math.hypot(p.x - x, p.y - y); if (e < d) { d = e; best = n; } }); if (best < 0) return false; this.held = best; this.to = [x, y]; hiss(600, 1100, 0.09, 0.4, 0.7); buzz(4); return true; },
-        move(x, y) { this.to = [x, y]; if (often('cloth', 0.09)) hiss(rand(500, 900), 900, 0.08, 0.16, 0.7); }, up() { this.held = -1; },
-        pull() { if (this.off) return; this.loose = true; this.off = true; pts.forEach(p => { p.px = p.x - rand(3, 5) + p.r * 0.2; p.py = p.y + (9 - p.r) * 0.55; }); hiss(500, 2600, 0.38, 0.9, 0.6); room.reveal(i); }
-    };
-}
 
 // ---------- the room
 const roomSpot = (id, x, y) => { const s = toyAt(H.TOYS.findIndex(t => t.id === id)); return [s.x + x * s.u, s.y + y * s.u]; };
 function openRoom(back) {
-    mode = 'room'; roomBack = back || roomBack; shown = []; pack = null; pile = null; hover = [-999, -999]; roomArt ||= drawToys(); owed = 0; wall = null;
-    room = { on: -1, held: null, press: H.TOYS.map(() => 0), pop: H.TOYS.map(() => 0), toys: H.TOYS.map((t, i) => makeToy[t.id]()), sheets: H.TOYS.map((t, i) => hasToy(t.id) ? null : sheetOver(i)), dark: book.dark ? 1 : 0,
-        reveal(i) { room.pop[i] = 1; const s = toyAt(i); [0, 5, 9, 12].forEach((n, k) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.35, 0.13, 'triangle', 0.12 + k * 0.07)); for (const k of ['#ffce54', '#fff', '#cbbfe0']) screenBurst(s.x, s.y - 50 * s.u, 22, k, 380); say(H.TOYS[i].name, 'Yours. Press its button to bring its luck along.'); roomButtons(); layRoom(); } };
+    mode = 'room'; roomBack = back || roomBack; shown = []; pack = null; pile = null; hover = [-999, -999]; roomArt ||= drawToys(); owed = 0; scene = null;
+    room = { on: -1, held: null, flash: 0, pop: H.TOYS.map(() => 0), lit: H.TOYS.map(() => 0), toys: H.TOYS.map((t, i) => makeToy[t.id]()), sheets: H.TOYS.map((t, i) => hasToy(t.id) ? null : sheetOver(i)), dark: book.dark ? 1 : 0,
+        reveal(i) { room.pop[i] = 1; const s = toyAt(i); [0, 5, 9, 12].forEach((n, k) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.35, 0.13, 'triangle', 0.12 + k * 0.07)); for (const k of ['#ffce54', '#fff', '#cbbfe0']) screenBurst(s.x, s.y - 50 * s.u, 22, k, 380); if (!book.toy) keep(b => { b.toy = H.TOYS[i].id; }); if (room.on === i) chooseToy(i, true); layRoom(); } };
     roomSay(); roomButtons(); layRoom();
 }
-const roomSay = () => say('The back room', book.runs < 2 && !book.toy ? 'Play with anything. The button under a toy brings its luck to your next run.' : !hasToy('SLOT') ? 'Tickets buy what is under the sheets.' : book.tokens ? 'You have ' + book.tokens + (book.tokens === 1 ? ' token' : ' tokens') + ' for the slot machine.' : 'Each run you finish leaves a token here.');
+const roomSay = () => say('The back room', book.toys.length < H.TOYS.length ? 'Touch a sheet to see what is under it.' : 'Touch a toy to see what it does.');
 function closeRoom() { mode = 'over'; owed = 0; offAir = 0; room = null; $('pockets').replaceChildren(); const b = roomBack; roomBack = null; b(); }
-const treasure = () => { roomButtons(); };
+const treasure = () => { roomButtons(); }, covered = i => room.sheets[i] && !room.sheets[i].off;
 function roomButtons() {
-    const t = H.TOYS[room.on], list = []; if (t && !hasToy(t.id)) list.push(['Buy it for ' + t.cost + ' tickets', () => buyToy(room.on), true, book.tickets - owed < t.cost]); else if (t && room.sheets[room.on] && !room.sheets[room.on].off) list.push(['Pull the sheet off', () => room.sheets[room.on].pull(), true]);
+    const i = room.on, t = H.TOYS[i], list = [];
+    if (t && !hasToy(t.id)) list.push(['Buy it for ' + t.cost + ' tickets', () => buyToy(i), true, book.tickets - owed < t.cost]); else if (t && covered(i)) list.push(['Pull the sheet off', () => room.sheets[i].pull(), true]); else if (t) list.push([book.toy === t.id ? 'Turn off' : 'Turn on', () => switchToy(i), true]);
     buttons(...list, ['Back', closeRoom, !list.length]);
 }
-function buyToy(i) { const t = H.TOYS[i]; if (!keep(b => H.buyToy(b, t.id))) return; room.sheets[i].loose = true; clay(3, 1); tone(880, 1320, 0.16, 0.16, 'triangle', 0.1); buzz([10, 20, 14]); const s = toyAt(i); screenBurst(s.x, s.y + 12 * s.u, 20, '#ffce54', 300); say(t.name, 'Bought. Grab the sheet and pull it off.'); roomButtons(); layRoom(); }
-function pressToy(i) {
-    const t = H.TOYS[i]; room.press[i] = 1; click(1, 0.75); buzz(14); room.on = i;
-    if (!hasToy(t.id)) say(t.name, t.does + (book.tickets < t.cost ? ' You need ' + (t.cost - book.tickets) + ' more tickets.' : '')); else if (room.sheets[i] && !room.sheets[i].off) say(t.name, 'Grab the sheet and pull it off.');
-    else { const on = book.toy === t.id; keep(b => { b.toy = on ? '' : t.id; }); tone(on ? 520 : 390, on ? 300 : 780, 0.12, 0.16, 'triangle', 0.03); say(t.name, on ? 'Off. No luck for the next run.' : t.does + ' On from your next run.'); room.on = -1; } roomButtons(); layRoom();
-}
+// Touching a toy anywhere tells you about it.
+function chooseToy(i, again) { if (room.on === i && !again) return; room.on = i; const t = H.TOYS[i]; say(t.name, hasToy(t.id) && covered(i) ? 'Grab the sheet and pull it off.' : t.does); roomButtons(); }
+function buyToy(i) { const t = H.TOYS[i]; if (!keep(b => H.buyToy(b, t.id))) return; room.sheets[i].loose = true; clay(3, 1); tone(880, 1320, 0.16, 0.16, 'triangle', 0.1); buzz([10, 20, 14]); const s = toyAt(i); screenBurst(s.x, s.y + 12 * s.u, 20, '#ffce54', 300); chooseToy(i, true); layRoom(); }
+function switchToy(i) { const t = H.TOYS[i], on = book.toy === t.id; keep(b => { b.toy = on ? '' : t.id; }); click(1, 0.75); buzz(14); tone(on ? 520 : 390, on ? 300 : 780, 0.12, 0.16, 'triangle', 0.03); if (!on) room.pop[i] = 0.6; chooseToy(i, true); layRoom(); }
+// Real buttons along the foot of each toy, for keys and screen readers.
 function layRoom() {
-    if (!room) return; $('pockets').replaceChildren(...H.TOYS.map((t, i) => { const s = toyAt(i), b = document.createElement('button'), w = Math.max(88 * s.u, 44), h = Math.max(20 * s.u, 28), mine = hasToy(t.id); b.style.cssText = `left:${s.x - w / 2}px;top:${s.y + 14 * s.u - h / 2}px;width:${w}px;height:${h}px`; b.setAttribute('aria-label', t.name + (mine ? '' : ', ' + t.cost + ' tickets')); if (mine) b.setAttribute('aria-pressed', book.toy === t.id); b.addEventListener('click', () => { wake(); pressToy(i); $('pockets').children[i]?.focus({ preventScroll: true }); }); return b; }));
+    if (!room) return; $('pockets').replaceChildren(...H.TOYS.map((t, i) => { const s = toyAt(i), b = document.createElement('button'), mine = hasToy(t.id); b.style.cssText = `left:${s.x - 40 * s.u}px;top:${s.y + 5 * s.u}px;width:${80 * s.u}px;height:${20 * s.u}px`; b.setAttribute('aria-label', t.name + (mine ? book.toy === t.id ? ', on' : ', off' : ', ' + t.cost + ' tickets')); b.addEventListener('click', () => { wake(); click(0.5); chooseToy(i); }); return b; }));
 }
 const roomLocal = (i, e) => { const s = toyAt(i); return [(e.clientX - s.x) / s.u, (e.clientY - s.y) / s.u]; };
 function roomDown(e) {
-    if (!room || room.held) return; let best = -1, d = 1e9; H.TOYS.forEach((t, i) => { const [x, y] = roomLocal(i, e), k = Math.abs(x) + Math.max(0, Math.abs(y + 48) - 58) * 3; if (k < d && Math.abs(x) < 62 && y < 30 && y > -112) { d = k; best = i; } }); if (best < 0) return;
-    const at = roomLocal(best, e), sheet = room.sheets[best], it = sheet && !sheet.off ? sheet : room.toys[best]; if (sheet && !sheet.loose && !sheet.off) { room.on = best; const t = H.TOYS[best]; say(t.name, t.does + (book.tickets < t.cost ? ' You need ' + (t.cost - book.tickets) + ' more tickets.' : '')); roomButtons(); } if (it.down(...at)) room.held = { it, i: best, id: e.pointerId };
+    if (!room || room.held) return; let best = -1, d = 1e9; H.TOYS.forEach((t, i) => { const [x, y] = roomLocal(i, e), wide = Math.max(...BODY[t.id].map(b => Math.abs(b[0]) + b[2])) + 12, k = Math.abs(x) / wide - toyAt(i).row * 0.3; if (k < d && Math.abs(x) < wide && y < 30 && y > -UP) { d = k; best = i; } });
+    if (best < 0) return pokeRoom(e.clientX, e.clientY); const at = roomLocal(best, e), it = covered(best) ? room.sheets[best] : room.toys[best]; chooseToy(best); if (it.down(...at)) room.held = { it, i: best, id: e.pointerId };
 }
 function roomMove(e) { const h = room && room.held; if (h && h.id === e.pointerId) h.it.move(...roomLocal(h.i, e)); }
 function roomUp(e) { const h = room && room.held; if (h && h.id === e.pointerId) { room.held = null; h.it.up(); } }
+// The window and the clock are there to be poked as well.
+function pokeRoom(x, y) {
+    if (!scene) return; const k = scene.u, inside = ([a, b, w, h]) => x > a * k && x < (a + w) * k && y > b * k && y < (b + h) * k;
+    if (inside(scene.glass)) { room.flash = 1; hiss(260, 60, 1.6, 0.7, 0.5, 'lowpass', 0.35); tone(70, 38, 1.1, 0.4, 'sine', 0.35); buzz([0, 350, 40, 30, 60]); } else if (inside(scene.clock)) { ding(0.5, 0.62); ding(0.4, 0.5); room.tock = 1; buzz(8); }
+}
 
-function drawWall(u) {
-    const w = Math.ceil(W / u), h = Math.ceil(HH / u), k = document.createElement('canvas'); k.width = w; k.height = h; const c = k.getContext('2d'), s = toyAt(0); c.fillStyle = shade(c, 0, 0, 0, h, '#2a0f22', '#4a1830', '#3a1226'); c.fillRect(0, 0, w, h);
-    c.fillStyle = '#5c2038'; for (let y = 0; y < h + 20; y += 20) for (let x = 0; x < w + 20; x += 20) { const o = (y / 20 % 2) * 10; bits2.poly(c, '#57203a', x + o, y - 6, x + o + 4, y, x + o, y + 6, x + o - 4, y); c.fillStyle = '#6b2a44'; c.fillRect(x + o - 0.5, y - 9, 1, 2); c.fillRect(x + o - 0.5, y + 8, 1, 2); }
-    // A cabinet with a shelf for every row.
-    const left = Math.round((W / 2 - s.cols * s.cw / 2) / u) - 2, right = w - left, top = Math.round((s.y - UP * u) / u) - 5; box(c, left - 6, top - 6, right - left + 12, Math.round(s.rh * s.rows / u) + 12, 3, '#1f0a10'); box(c, left - 5, top - 5, right - left + 10, Math.round(s.rh * s.rows / u) + 10, 3, '#6a321a'); box(c, left - 1, top - 1, right - left + 2, Math.round(s.rh * s.rows / u) + 2, 2, '#2a1018'); c.fillStyle = '#a8582a'; c.fillRect(left - 5, top - 5, right - left + 10, 1);
-    for (let r = 0; r < s.rows; r++) { const y = Math.round(toyAt(r * s.cols).y / u); c.fillStyle = shade(c, 0, y - 100, 0, y, '#1a0a14', '#3a1826'); c.fillRect(left, y - Math.min(UP, Math.round(s.rh / u) - 24), right - left, Math.min(UP, Math.round(s.rh / u) - 24)); c.fillStyle = '#b86a34'; c.fillRect(left - 1, y - 3, right - left + 2, 7); c.fillStyle = '#e09a58'; c.fillRect(left - 1, y - 3, right - left + 2, 1); c.fillStyle = shade(c, 0, y + 4, 0, y + 24, '#7a3a1c', '#4a2010'); c.fillRect(left - 1, y + 4, right - left + 2, 20); c.fillStyle = '#0a030899'; c.fillRect(left, y + 24, right - left, 5); bits2.seed = r + 4; c.fillStyle = '#00000022'; for (let n = 0; n < 40; n++) c.fillRect(left + bits2.r() * (right - left), y + 5 + bits2.r() * 17, 6 + bits2.r() * 22, 1); }
-    return { k, u, w: W, h: HH };
+// ---------- painting it. Everything is on one grid of big pixels, the same size as the toys'.
+const edged = (c, x, y, w, h, r, fill) => { box(c, x - 1.5, y - 1.5, w + 3, h + 3, r + 1.5, '#1a0a12'); box(c, x, y, w, h, r, fill); };
+function grain(c, x, y, w, h, tone) { c.fillStyle = tone; for (let i = 0; i < w * h / 60; i++) c.fillRect(x + bits2.r() * (w - 14) | 0, y + bits2.r() * h | 0, 5 + bits2.r() * 14 | 0, 1); }
+function sideboard(c, x, y, w, deep) {
+    c.fillStyle = '#0a030a66'; c.fillRect(x - 6, y + deep - 2, w + 12, 7); for (const k of [x + 8, x + w - 18]) edged(c, k, y + deep - 12, 10, 14, 2, '#4a2212'); edged(c, x + 2, y + 6, w - 4, deep - 14, 2, shade(c, 0, y, 0, y + deep, '#8a4422', '#5a2814')); grain(c, x + 4, y + 9, w - 8, deep - 20, '#a4562c55');
+    const n = 3, dw = (w - 16) / n; for (let i = 0; i < n; i++) { const a = x + 8 + i * dw; edged(c, a + 3, y + 14, dw - 6, deep - 30, 2, shade(c, 0, y + 12, 0, y + deep - 12, '#a85a2c', '#75371a')); c.fillStyle = '#ffc98a40'; c.fillRect(a + 4, y + 15, dw - 8, 1); grain(c, a + 5, y + 17, dw - 10, deep - 36, '#5a281480'); edged(c, a + dw / 2 - 7, y + 14 + (deep - 30) / 2 - 2, 14, 3, 1.5, shade(c, a + dw / 2 - 7, 0, a + dw / 2 + 7, 0, ...BRASS)); }
+    edged(c, x - 4, y - 3, w + 8, 9, 2, '#b8683a'); c.fillStyle = '#e8a068'; c.fillRect(x - 3, y - 3, w + 6, 1); c.fillStyle = '#7a3a1c'; c.fillRect(x - 3, y + 4, w + 6, 2);
+}
+function desk(c, x, y, w, deep) {
+    c.fillStyle = '#0a030a66'; c.fillRect(x - 6, y + deep - 2, w + 12, 7); for (const k of [x + 5, x + w - 17]) edged(c, k, y + 20, 12, deep - 18, 2, shade(c, k, 0, k + 12, 0, '#3f6a5a', '#20443a')); edged(c, x + 2, y + 6, w - 4, 21, 2, shade(c, 0, y + 6, 0, y + 27, '#3f7a64', '#245044'));
+    for (const k of [x + 12, x + w / 2 + 4]) { edged(c, k, y + 11, w / 2 - 16, 11, 1.5, '#357060'); c.fillStyle = '#8fd0b040'; c.fillRect(k + 1, y + 12, w / 2 - 18, 1); bits2.ball(c, k + w / 4 - 8, y + 17, 2.6, '#fff6c8', '#e0a02c', '#7a4a10'); }
+    edged(c, x - 4, y - 3, w + 8, 9, 2, '#5a9a80'); c.fillStyle = '#a8e0c4'; c.fillRect(x - 3, y - 3, w + 6, 1); c.fillStyle = '#20443a'; c.fillRect(x - 3, y + 4, w + 6, 2);
+}
+function stand(c, x, y, w, deep) {
+    c.fillStyle = '#0a030a66'; c.fillRect(x - 5, y + deep - 2, w + 10, 7); edged(c, x + 4, y + 5, w - 8, deep - 6, 2, shade(c, x, 0, x + w, 0, '#4a1030', '#8a2450', '#3a0c26')); const m = x + w / 2, k = y + deep / 2 + 3; bits2.poly(c, '#1a0a12', m, k - 13, m + 11, k, m, k + 13, m - 11, k); bits2.poly(c, '#ffce54', m, k - 10, m + 8, k, m, k + 10, m - 8, k); bits2.poly(c, '#fff0b0', m, k - 10, m, k, m - 8, k);
+    edged(c, x, y - 3, w, 9, 2, shade(c, x, 0, x + w, 0, ...BRASS)); edged(c, x, y + deep - 7, w, 8, 2, shade(c, x, 0, x + w, 0, ...BRASS));
+}
+function picture2(c, x, y, w, h, draw, tilt = 0) { c.save(); c.translate(x + w / 2, y + h / 2); c.rotate(tilt); c.translate(-w / 2, -h / 2); c.fillStyle = '#0a030a55'; c.fillRect(-1, 3, w + 6, h + 3); edged(c, -3, -3, w + 6, h + 6, 1, '#b07a34'); c.fillStyle = '#f0c878'; c.fillRect(-3, -3, w + 6, 1); c.beginPath(); c.rect(0, 0, w, h); c.clip(); draw(w, h); c.restore(); }
+function paintRoom() {
+    const z = plan(), { w, h, u } = z, cx = W / 2 / u, back = Math.round(z.back / u), front = Math.round(z.front / u), sheet = () => { const k = document.createElement('canvas'); k.width = w; k.height = h; return [k, k.getContext('2d')]; }, [far, c] = sheet(), [near, f] = sheet(), deep = 66, floor = back + deep - 12; bits2.seed = 11;
+    // Paper on the wall, boards on the floor, panels between.
+    c.fillStyle = shade(c, 0, 0, 0, floor, '#2e1230', '#4c1f40', '#5a2744'); c.fillRect(0, 0, w, floor); for (let y = -4; y < floor; y += 22) for (let x = 0; x < w + 22; x += 22) { const o = (Math.round(y / 22) % 2) * 11 + (cx % 22); bits2.poly(c, '#6a2f4e', x + o, y - 7, x + o + 5, y, x + o, y + 7, x + o - 5, y); bits2.poly(c, '#84405a', x + o, y - 3, x + o + 2, y, x + o, y + 3, x + o - 2, y); }
+    const rail = back - 34; c.fillStyle = shade(c, 0, rail, 0, floor, '#4a2030', '#371626'); c.fillRect(0, rail, w, floor - rail); c.fillStyle = '#1a0a12'; c.fillRect(0, rail - 1, w, 7); c.fillStyle = '#8a4a34'; c.fillRect(0, rail, w, 5); c.fillStyle = '#c07a50'; c.fillRect(0, rail, w, 1); for (let x = cx % 44 - 44; x < w; x += 44) { c.strokeStyle = '#1f0c16'; c.lineWidth = 1; c.strokeRect(Math.round(x) + 5.5, rail + 11.5, 33, floor - rail - 22); c.fillStyle = '#6a3040'; c.fillRect(Math.round(x) + 6, rail + 12, 32, 1); }
+    c.fillStyle = shade(c, 0, floor, 0, h, '#5a2f1e', '#8a4e2c', '#6a3820'); c.fillRect(0, floor, w, h - floor); let y = floor, gap = 7; while (y < h) { c.fillStyle = '#2f150e'; c.fillRect(0, Math.round(y), w, 1); c.fillStyle = '#b4703f55'; c.fillRect(0, Math.round(y) + 1, w, 1); for (let x = bits2.r() * 60; x < w; x += 50 + bits2.r() * 60) { c.fillStyle = '#2f150e'; c.fillRect(x | 0, y | 0, 1, gap); } grain(c, 0, y + 2, w, Math.max(1, gap - 3), '#3f1d1255'); y += gap; gap *= 1.28; } c.fillStyle = '#1a0a12'; c.fillRect(0, floor - 7, w, 8); c.fillStyle = '#7a4030'; c.fillRect(0, floor - 6, w, 5); c.fillStyle = '#b06a48'; c.fillRect(0, floor - 6, w, 1);
+    // A rug.
+    const ry = z.wide ? front + 74 : floor + 62; for (const [k, t] of [[1, '#1a0a12'], [0.985, '#c89a3c'], [0.94, '#7a1a34'], [0.8, '#c89a3c'], [0.785, '#9a2440']]) { c.fillStyle = t; c.beginPath(); c.ellipse(cx, ry, (z.wide ? 250 : 165) * k, (z.wide ? 34 : 52) * k, 0, 0, 7); c.fill(); }
+    // The window, over the radio. The rest of it is drawn as it happens.
+    const rx = Math.round(cx + (z.wide ? SHELF.RADIO[2] : SHELF.RADIO[0])), gh = 78, gw = 92, glass = [rx - gw / 2, back - 84 - gh, gw, gh]; edged(c, glass[0] - 6, glass[1] - 6, gw + 12, gh + 12, 2, '#8a4a2c'); c.fillStyle = '#d08a5a'; c.fillRect(glass[0] - 6, glass[1] - 6, gw + 12, 1); edged(c, glass[0] - 11, glass[1] + gh + 4, gw + 22, 6, 1, '#a45c36'); const [city, v] = sheet(); city.width = gw; city.height = gh;
+    v.fillStyle = shade(v, 0, 0, 0, gh, '#0c1236', '#23306a', '#6a4a8a', '#c86a7a'); v.fillRect(0, 0, gw, gh); bits2.ball(v, gw - 20, 17, 8, '#fffbe6', '#f4e6b4', '#d8c078'); v.fillStyle = '#e0cc8c'; v.fillRect(gw - 23, 15, 3, 2); v.fillRect(gw - 18, 20, 2, 2); v.fillStyle = '#fff'; for (let i = 0; i < 24; i++) v.fillRect(bits2.r() * gw | 0, bits2.r() * 34 | 0, 1, 1);
+    const lights = []; for (const [t, low, tall] of [['#2a2a5c', 34, 18], ['#15153a', 50, 20]]) for (let x = -4; x < gw;) { const bw = 9 + bits2.r() * 9 | 0, by = low + bits2.r() * tall | 0; v.fillStyle = t; v.fillRect(x, by, bw, gh); v.fillStyle = '#4a4a8a55'; v.fillRect(x, by, bw, 1); for (let a = x + 2; a < x + bw - 2; a += 3) for (let b = by + 3; b < gh; b += 5) if (bits2.r() < 0.42) lights.push([a, b, bits2.r() * 9]); x += bw; }
+    // Pictures, and a clock that tells the right time.
+    const px = z.wide ? cx + 200 : cx - 118, py = z.wide ? back - 172 : back - 158; picture2(c, px, py, 34, 44, (a, b) => { c.fillStyle = shade(c, 0, 0, 0, b, '#e8b04a', '#d8573a'); c.fillRect(0, 0, a, b); bits2.rays?.(c, 17, 24, 10, '#ffe08a44'); bits2.die(c, 17, 23, 19, { look: 'happy' }); c.fillStyle = '#3a0c1a'; c.fillRect(0, b - 9, a, 9); c.fillStyle = '#ffce54'; c.font = '8px House, Georgia'; c.textAlign = 'center'; c.fillText('LUCKY', 17, b - 2); }, -0.03);
+    if (z.wide) picture2(c, cx + 258, back - 158, 26, 34, (a, b) => { c.fillStyle = '#f8e8c6'; c.fillRect(0, 0, a, b); c.font = '22px House, Georgia'; c.textAlign = 'center'; c.fillStyle = '#c22c3c'; c.fillText('7', 13, 24); }, 0.05);
+    const clock = z.wide ? [cx - 92, back - 162, 34, 34] : [cx + 82, back - 148, 34, 34], kx = clock[0] + 17, ky = clock[1] + 17; c.fillStyle = '#0a030a55'; c.beginPath(); c.arc(kx + 2, ky + 4, 18, 0, 7); c.fill(); for (const [r, t] of [[18.5, '#1a0a12'], [17, '#e0a02c'], [14, '#7a4a10'], [13, '#fff6e2']]) { c.fillStyle = t; c.beginPath(); c.arc(kx, ky, r, 0, 7); c.fill(); } c.fillStyle = '#5a2a30'; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, l = i % 3 ? 1.4 : 2.4; c.fillRect(kx + Math.sin(a) * 10.8 - l / 2, ky - Math.cos(a) * 10.8 - l / 2, l, l); }
+    if (z.wide) { sideboard(c, cx - 318, back, 288, deep); stand(f, cx - 22, front, 116, deep); desk(f, cx + 96, front, 210, deep); } else { sideboard(c, cx - 148, back, 292, deep); desk(f, cx - 158, front, 198, deep + 30); stand(f, cx + 44, front, 98, deep + 30); }
+    // The corners are in shadow.
+    const dim2 = c.createRadialGradient(cx, back - 30, 60, cx, back, Math.max(w, h) * 0.72); dim2.addColorStop(0, '#12041800'); dim2.addColorStop(1, '#120418b0'); c.fillStyle = dim2; c.fillRect(0, 0, w, h);
+    return { far, near, city, lights, glass, clock, u, w: W, h: HH, back, front, floor };
+}
+const drops = Array.from({ length: 26 }, (_, i) => [i * 37 % 92, i * 53 % 78, 70 + i * 29 % 60]);
+function drawWindow(c, dt) {
+    const [x, y, w, h] = scene.glass; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.drawImage(scene.city, x, y); room.flash = Math.max(0, room.flash - dt * 1.7); for (const [a, b, t] of scene.lights) { if (Math.sin(now * 0.35 + t * 5) < -0.55) continue; c.fillStyle = t > 7 ? '#ff9d6a' : '#ffd98a'; c.fillRect(x + a, y + b, 1, 2); }
+    if (room.flash > 0) { c.fillStyle = `rgba(214,226,255,${(room.flash > 0.72 || room.flash < 0.6 && room.flash > 0.4 ? 0.75 : 0.15) * Math.min(1, room.flash * 2)})`; c.fillRect(x, y, w, h); if (room.flash > 0.5) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); [[24, 0], [30, 14], [22, 20], [33, 36], [27, 40], [34, 58]].forEach(([a, b]) => c.lineTo(x + a, y + b)); c.stroke(); } }
+    c.fillStyle = '#bcd0ff77'; for (const d of drops) { if (!calm.matches) d[1] = (d[1] + d[2] * dt) % 90; c.fillRect(x + d[0], y + d[1] - 8 | 0, 1, 5); } c.fillStyle = '#ffffff14'; bits2.poly(c, '#ffffff12', x + 8, y + h, x + 40, y, x + 54, y, x + 22, y + h); c.restore(); c.fillStyle = '#1a0a12'; c.fillRect(x + w / 2 - 2.5, y, 5, h); c.fillRect(x, y + h / 2 - 2.5, w, 5); c.fillStyle = '#8a4a2c'; c.fillRect(x + w / 2 - 1.5, y, 3, h); c.fillRect(x, y + h / 2 - 1.5, w, 3);
+}
+function drawWallClock(c, dt) {
+    const d = new Date(), x = scene.clock[0] + 17, y = scene.clock[1] + 17, s = d.getSeconds(), m = d.getMinutes() + s / 60, hand = (a, l, w, t) => { c.strokeStyle = t; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.sin(a) * l, y - Math.cos(a) * l); c.stroke(); }; room.tock = Math.max(0, (room.tock || 0) - dt); const j = Math.sin(now * 60) * room.tock * 0.12; hand((d.getHours() % 12 + m / 60) * Math.PI / 6 + j, 6, 2.2, '#2a1420'); hand(m * Math.PI / 30 - j, 9.5, 1.6, '#2a1420'); hand(s * Math.PI / 30, 10, 0.8, '#d8273a'); c.fillStyle = '#d8273a'; c.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
 }
 function drawRoom(dt) {
-    const step = Math.min(dt, 0.034), c = o2, first = toyAt(0); if (!wall || wall.w !== W || wall.h !== HH) wall = drawWall(first.u); const off = shake > 0.02 ? [rand(-1, 1) * shake * 4, rand(-1, 1) * shake * 4] : [0, 0];
-    room.time = (room.time || 0) + step; let n = 0; while (room.time >= 1 / 120 && n++ < 5) { room.time -= 1 / 120; room.toys.forEach((t, i) => { if (!room.sheets[i] || room.sheets[i].off) t.step(1 / 120); }); room.sheets.forEach((s, i) => { if (s) { s.step(1 / 120); if (s.done) room.sheets[i] = null; } }); }
-    c.save(); c.translate(...off); c.imageSmoothingEnabled = false; c.globalAlpha = 1; c.drawImage(wall.k, 0, 0, wall.k.width * wall.u, wall.k.height * wall.u);
+    const step = Math.min(dt, 0.034), c = o2; if (!scene || scene.w !== W || scene.h !== HH) scene = paintRoom(); const u = scene.u, off = shake > 0.02 ? [rand(-1, 1) * shake * 4, rand(-1, 1) * shake * 4] : [0, 0];
+    room.time = (room.time || 0) + step; let n = 0; while (room.time >= 1 / 120 && n++ < 5) { room.time -= 1 / 120; room.toys.forEach((t, i) => { if (!covered(i)) t.step(1 / 120); }); room.sheets.forEach((s, i) => { if (s) { s.step(1 / 120); if (s.done) room.sheets[i] = null; } }); }
+    c.save(); c.translate(...off); c.imageSmoothingEnabled = false; c.globalAlpha = 1; const flat = f => { c.save(); c.scale(u, u); f(); c.restore(); }, glow = (x, y, r, tone, a) => { c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; const f = c.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, tone); f.addColorStop(1, tone.slice(0, 7) + '00'); c.fillStyle = f; c.fillRect(x - r, y - r, r * 2, r * 2); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; };
     const each = f => H.TOYS.forEach((t, i) => { const s = toyAt(i); c.save(); c.translate(s.x, s.y); c.scale(s.u, s.u); f(t, i, s); c.restore(); });
-    each((t, i) => { room.press[i] = Math.max(0, room.press[i] - dt * 7); room.pop[i] = Math.max(0, room.pop[i] - dt * 1.8); const s = room.sheets[i]; if (!s || s.off) { const k = Math.sin(room.pop[i] * Math.PI * 3) * room.pop[i] * 0.12; c.save(); c.scale(1 - k, 1 + k); room.toys[i].draw(c); c.restore(); } });
-    // Lights out: everything goes blue and dim, and what has a bulb in it stays bright.
-    room.dark += ((book.dark ? 1 : 0) - room.dark) * (1 - Math.exp(-dt * 26)); if (room.dark > 0.01) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = room.dark; c.fillStyle = '#2b2450'; c.fillRect(-20, -20, W + 40, HH + 40); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
-    const glow = (x, y, r, tone, a) => { c.globalCompositeOperation = 'lighter'; c.globalAlpha = a; const f = c.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, tone); f.addColorStop(1, tone.slice(0, 7) + '00'); c.fillStyle = f; c.fillRect(x - r, y - r, r * 2, r * 2); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; };
-    each((t, i, s) => { const seen = !room.sheets[i]; if (seen && t.id === 'LAMP') glow(0, -58, 150, '#ffb850', 0.34 * (1 - room.dark)); if (seen && t.id === 'RADIO') glow(24, -51, 34, '#ffa030', 0.25 + room.dark * 0.45); if (seen && t.id === 'SLOT') glow(-6, -72, 58, '#ff6a50', 0.12 + room.dark * 0.4); if (book.toy === t.id) glow(0, 14, 56, '#7dffb0', 0.3 + room.dark * 0.25); });
-    each((t, i) => { const s = room.sheets[i]; if (s && !s.off) { s.draw(c); } });
-    // The button on the front of the shelf. It really goes in.
-    each((t, i) => {
-        const has = hasToy(t.id), on = book.toy === t.id, near = Math.abs(hover[0] - toyAt(i).x) < 46 * first.u && Math.abs(hover[1] - toyAt(i).y - 14 * first.u) < 11 * first.u, d = Math.min(1, room.press[i] * 1.6) * 2.4 + (on ? 1 : 0), text = has ? t.name : t.cost + ' tickets';
-        box(c, -45, 5, 90, 19, 2, '#12060a'); box(c, -43, 9, 86, 14, 1, on ? '#17683e' : has ? '#7a4a10' : '#3a3040'); box(c, -43, 6 + d, 86, 13.5, 1, shade(c, 0, 6 + d, 0, 19 + d, ...(on ? ['#c8ffd8', '#4fe08a', '#2fb86a'] : has ? ['#fff0b8', near ? '#ffd970' : '#f0bc4c', '#c98a24'] : near ? ['#8a7c94', '#6a5c74', '#54485e'] : ['#7a6c84', '#5a4c64', '#463a50'])));
-        c.fillStyle = has ? '#2a1208' : room.on === i ? '#ffce54' : '#efe4d0'; c.font = '12.5px House, Georgia'; c.textAlign = 'center'; c.fillText(text, 0, 17 + d, 80);
+    const stood = row => each((t, i, s) => {
+        if (s.row !== row) return; const has = hasToy(t.id), on = book.toy === t.id && !covered(i); room.pop[i] = Math.max(0, room.pop[i] - dt * 1.8); room.lit[i] += ((room.on === i ? 1 : 0) - room.lit[i]) * (1 - Math.exp(-dt * 14)); if (room.lit[i] > 0.02) glow(0, -46, 82, '#ffe0a0', 0.3 * room.lit[i]);
+        if (covered(i)) { room.sheets[i].draw(c); if (!has) { const w = t.cost > 9 ? 33 : 27; c.save(); c.translate(0, 9); c.rotate(Math.sin(i * 7) * 0.04); label(String(t.cost), 0, 4, 13, book.tickets - owed >= t.cost ? 'gold' : 'off', { chip: 'ticket' }); c.restore(); } return; }
+        const k = Math.sin(room.pop[i] * Math.PI * 3) * room.pop[i] * 0.12; c.save(); c.scale(1 - k, 1 + k); room.toys[i].draw(c); c.restore();
+        // A little lamp set into the wood in front of it shows whether it is on.
+        box(c, -9, 6.5, 18, 6, 3, '#1a0a12'); box(c, -7.5, 8, 15, 3, 1.5, on ? '#7dffb0' : '#4a3440');
     });
+    flat(() => { c.drawImage(scene.far, 0, 0); drawWindow(c, dt); drawWallClock(c, dt); }); stood(0); flat(() => c.drawImage(scene.near, 0, 0)); stood(1);
+    // Lights out: everything goes blue and dim, and what has a bulb in it stays bright.
+    room.dark += ((book.dark ? 1 : 0) - room.dark) * (1 - Math.exp(-dt * 26)); if (room.dark > 0.01) { c.globalCompositeOperation = 'multiply'; c.globalAlpha = room.dark; c.fillStyle = '#2b2450'; c.fillRect(-20, -20, W + 40, HH + 40); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; flat(() => { const [x, y, w, h] = scene.glass; glow(x + w / 2, y + h / 2, 110, '#8fa8ff', 0.28 * room.dark); if (room.flash > 0.4) glow(x + w / 2, y + h / 2, 260, '#dfe8ff', room.flash * 0.6); }); }
+    each((t, i) => { if (covered(i)) return; if (t.id === 'LAMP') glow(0, -58, 170, '#ffb850', 0.34 * (1 - room.dark)); if (t.id === 'RADIO') glow(24, -51, 34, '#ffa030', 0.25 + room.dark * 0.45); if (t.id === 'SLOT') glow(-6, -72, 58, '#ff6a50', 0.12 + room.dark * 0.4); if (book.toy === t.id) glow(0, 9, 40, '#7dffb0', 0.4 + room.dark * 0.25); });
     each((t, i) => { const s = room.sheets[i]; if (s && s.off) s.draw(c); });
     c.restore(); c.globalAlpha = 1; c.imageSmoothingEnabled = true;
 }

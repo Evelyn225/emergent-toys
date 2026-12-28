@@ -27,6 +27,7 @@ const TINY = {
     both: ['...wwwwww', '...wwwwww', '...w....w', '...w....w', '...w....w', '.www..www', 'wwww.wwww', 'wwww.wwww', '.ww...ww.'],
     plain: ['...w.....', '..ww...w.', 'wwww.w..w', 'wwww..w.w', 'wwww..w.w', 'wwww..w.w', 'wwww.w..w', '..ww...w.', '...w.....'],
     none: ['...w.....', '..ww.....', 'wwww.r..r', 'wwww.r..r', 'wwww..rr.', 'wwww..rr.', 'wwww.r..r', '..ww.r..r', '...w.....'],
+    stop: ['.........', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.www.www.', '.........'],
     up: ['....k....', '...kyk...', '..kyyyk..', '.kyyyyyk.', 'kyyyyyyyk', 'kkkyyykkk', '..kyyyk..', '..kyyyk..', '..kkkkk..']
 }, TINT2 = { k: INK, a: '#ee3e4e', b: '#ffc2b8', c: '#a81c38', w: '#fff3d6', d: '#b8243a', e: '#5a4560', f: '#8c7a8c', y: '#ffce54', r: '#ff6a5e' }, tinies = {};
 function tiny(name) {
@@ -46,4 +47,4 @@ const tag = (text, x, y, z, stock = 'gold') => label(text, x, y, z, stock);
 // Where the pictures can start: under the sign with the words on it.
 const underSign = () => HH < 480 ? 92 : W < 350 ? 178 : 190;
 // Which wallpaper is behind each screen, by its number in the card shader. Nothing means the table is on show.
-const WALLS = { shop: 1, deck: 2, bet: 3, tree: 4, board: 5, binder: 6, dares: 6 };
+const WALLS = { lobby: 4, shop: 1, deck: 2, bet: 3, tree: 4, board: 5, binder: 6, dares: 6 };

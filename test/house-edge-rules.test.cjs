@@ -322,7 +322,7 @@ test('each table is harder than the last and pays more', () => {
   const at = table => { const g = H.create({ random: rng(4), table }); g.wave = 9; g.stock(); const price = g.price(), shelf = g.cost(g.shelf[0]), t = g.tickets(); g.startWave(); const boss = g.spawn('boss', 0, -5).full, big = g.spawn('big', 0, -5).full; return { hearts: g.hearts, price, shelf, t, boss, big, n: g.queue.length }; };
   const one = at(1), top = at(H.TABLES.length); assert.ok(top.hearts < one.hearts && top.price > one.price && top.shelf > one.shelf && top.t > one.t * 2 && top.boss > one.boss * 1.4 && top.big === one.big + 2 && top.n > one.n * 1.15);
   const g = H.create({ random: rng(4), table: 3 }); g.wave = 2; g.stock(); const text = g.save();
-  assert.deepStrictEqual(plain(H.peek(text, 8)), { table: 3, daily: 0 }); assert.strictEqual(H.peek(text, 2).table, 1, 'not a table that is still shut'); assert.ok(!H.create({ random: rng(1) }).load(text)); assert.ok(H.create({ random: rng(1), table: 3 }).load(text));
+  assert.deepStrictEqual(plain(H.peek(text, 8)), { table: 3, daily: 0, perks: [] }); assert.strictEqual(H.peek(text, 2).table, 1, 'not a table that is still shut'); assert.ok(!H.create({ random: rng(1) }).load(text)); assert.ok(H.create({ random: rng(1), table: 3 }).load(text));
   g.wave = 15; const n = g.tickets(); g.paid = n; assert.strictEqual(g.tickets(), 0, 'paid once');
 });
 
@@ -384,9 +384,11 @@ test('the best throw gets every kill it caused, however late', () => {
 
 // ---------- the back room
 test('toys are bought once, with tickets, and an odd book cannot claim one', () => {
-  const b = H.book('{}'); assert.deepStrictEqual([plain(b.toys), b.toy, b.tokens, b.station, b.dark], [['BELL'], '', 1, 0, false]); b.tickets = 25;
-  assert.ok(!H.buyToy(b, 'BELL')); assert.ok(!H.buyToy(b, 'x')); assert.ok(!H.buyToy(b, 'SLOT')); assert.ok(H.buyToy(b, 'LAMP')); assert.ok(!H.buyToy(b, 'LAMP')); assert.strictEqual(b.tickets, 15); b.toy = 'LAMP'; assert.deepStrictEqual(plain(H.book(JSON.stringify(b))), plain(b));
-  const c = H.book('{"toys":["SLOT","<b>"],"toy":"RADIO","tokens":99,"station":7,"dark":"yes"}'); assert.deepStrictEqual([plain(c.toys), c.toy, c.tokens, c.station, c.dark], [['BELL', 'SLOT'], '', H.TOKENS, 2, false]);
+  const b = H.book('{}'); assert.deepStrictEqual([plain(b.toys), b.toy, b.tokens, b.station, b.dark], [[], '', 1, 0, false]); b.tickets = 25;
+  assert.ok(!H.buyToy(b, 'x')); assert.ok(!H.buyToy(b, 'SLOT')); assert.ok(H.buyToy(b, 'LAMP')); assert.ok(!H.buyToy(b, 'LAMP')); assert.strictEqual(b.tickets, 15); b.toy = 'LAMP'; assert.deepStrictEqual(plain(H.book(JSON.stringify(b))), plain(b));
+  const c = H.book('{"toys":["SLOT","<b>"],"toy":"RADIO","tokens":99,"station":7,"dark":"yes"}'); assert.deepStrictEqual([plain(c.toys), c.toy, c.tokens, c.station, c.dark], [['SLOT'], '', H.TOKENS, 2, false]);
+  // The bell was free once. Nobody keeps it without paying, and once paid for it stays.
+  const d = H.book('{"toys":["BELL","LAMP"],"toy":"BELL","tickets":9}'); assert.deepStrictEqual([plain(d.toys), d.toy], [['LAMP'], '']); assert.ok(H.TOYS.every(t => t.cost > 0)); assert.ok(H.buyToy(d, 'BELL')); d.toy = 'BELL'; const e = H.book(JSON.stringify(d)); assert.deepStrictEqual([plain(e.toys), e.toy], [['BELL', 'LAMP'], 'BELL']);
 });
 test('the slot machine: a token always pays and is used up, and no token pays nothing', () => {
   const random = rng(4), b = H.book('{}'); let paid = 0; const N = 4000;
@@ -489,4 +491,8 @@ test('storage that has been meddled with does not reach the screens', () => {
 test('emptying the whole hand at once takes longer to come back than one card at a time', () => {
   const [g] = table([]); const waits = [0, 1, 2].map(i => { g.throwCard(i, [0, 4, 7], [0, 0, -9], 22); return g.wait[i] - g.time; }); assert.ok(waits[0] < waits[1] && waits[1] < waits[2]);
   run(g, 4); assert.ok(g.hand.every(Boolean)); g.throwCard(2, [0, 4, 7], [0, 0, -9], 22); assert.ok(Math.abs(g.wait[2] - g.time - waits[0]) < 1e-9, 'back to normal');
+});
+test('a kept run goes on with the upgrades it started with', () => {
+  const g = H.create({ random: rng(3), perks: ['MORE'] }); g.wave = 3; g.stock(); const text = g.save(), seen = H.peek(text, 1); assert.deepStrictEqual(plain(seen.perks), plain(H.book(JSON.stringify({ perks: ['MORE'] })).perks));
+  assert.strictEqual(H.peek('{"v":1}', 1).perks, undefined); assert.deepStrictEqual(plain(H.peek('{"perks":["<b>",4,"nope"]}', 1).perks), []);
 });
