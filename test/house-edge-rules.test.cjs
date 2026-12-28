@@ -420,7 +420,7 @@ test('Midas pays three times over, slows them, and leaves bosses alone; Clock ne
 test('the newer charms do what they say', () => {
   const one = (id, f) => { const [g] = table([]); if (id) g.charms.push(id); return f(g); };
   const walk = g => { g.next = 0; const e = g.spawn('die', 0, -14), z = e.p[2]; run(g, 1); return e.p[2] - z; }; assert.ok(one('STOP', walk) < one('', walk) * 0.7);
-  const clear = lost => g => { g.wave = 4; g.queue = []; g.enemies = []; g.lost = lost; const n = g.chips; run(g, 0.1); return g.chips - n; }; assert.strictEqual(one('TIP', clear(0)) - one('', clear(0)), 20); assert.strictEqual(one('TIP', clear(1)) - one('', clear(1)), 0);
+  const clear = lost => g => { g.wave = 4; g.queue = []; g.enemies = []; g.lost = lost; const n = g.chips; run(g, 0.1); return g.chips - n; }; assert.strictEqual(one('TIP', clear(0)) - one('', clear(0)), 40); assert.strictEqual(one('TIP', clear(1)) - one('', clear(1)), 0);
   const cut = g => { still(g, [-4, -5.6, -7.2, -8.8, -10.4, -12].map(z => [0, z, 9])); g.hand[0] = g.make(KIND.SLICE); g.throwCard(0, [0, 1, 3], [0, 0, -9], 22); let n = 0; for (let i = 0; i < 90; i++) { g.step(1 / 90); n += g.events.filter(e => e.what === 'pierce').length; g.events.length = 0; } return n; }; assert.strictEqual(one('SPUR', cut) - one('', cut), 1);
   assert.strictEqual(one('GLASS', g => { g.startWave(); g.hand[0] = g.make(KIND.SLICE); g.throwCard(0, [0, 4, 7], [0, 0, -9], 22); return g.cards.at(-1).finish; }), 4);
   const sick = g => { const all = still(g, [[0, -5], [1.1, -5]]); all[0].sick = { t: 9, tick: 9, dmg: 1 }; g.hand[0] = g.make(KIND.SLICE); toss(g, 'SLICE', 0, [0, 0, -5]); return all[1].dead; }; assert.ok(one('APPLE', sick) && !one('', sick));

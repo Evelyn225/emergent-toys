@@ -204,15 +204,19 @@
             roomUp(e); packUp(); pileUp(e);
             if (!held || e.pointerId !== held.id) return; const { i } = held; held = null; if (e.type !== 'pointerup' || mode !== 'fight') return;
             trail.push([e.clientX, e.clientY, e.timeStamp]); const end = trail[trail.length - 1], from = trail.findIndex(t => end[2] - t[2] <= 90), start = trail.slice(from).find(t => t[0] !== end[0] || t[1] !== end[1]) || trail.slice(0, from).reverse().find(t => end[2] - t[2] < 260) || end, dt = Math.max(8, end[2] - start[2]), vx = (end[0] - start[0]) / dt, vy = (end[1] - start[1]) / dt, sp = Math.hypot(vx, vy);
-            if (sp < 0.3 || vy > -0.15) return;
+            if (sp < 0.3 || vy > (sp > 0.6 ? -0.04 : -0.15)) return;
             const a = trail[0], m = trail[Math.floor(trail.length / 2)], bend = Math.atan2(end[0] - m[0], -(end[1] - m[1])) - Math.atan2(m[0] - a[0], -(m[1] - a[1]));
             throwAt(i, [vx / sp, vy / sp], sp, trail.length > 4 && Math.abs(bend) > 0.12 && Math.abs(bend) < 1.6 ? clamp(bend * 26, -22, 22) : 0);
         }
         stage.addEventListener('pointerup', release); stage.addEventListener('pointercancel', release);
         // The flick gives a direction. Whoever is closest to that line is what you meant; if nobody is, it goes where you pointed.
         function throwAt(i, dir, sp, curve) {
-            const c = hand[i]; if (!c || !g.hand[i]) return; const from = [c.x, c.y], speed = clamp(15 + sp * 5, 17, 31); let best = null, score = 0.3;
-            for (const e of g.enemies) if (!e.dead && e.p[2] > -20) { const s = toScreen(e.p), dx = s[0] - from[0], dy = s[1] - from[1], d = Math.hypot(dx, dy) || 1, a = Math.acos(clamp((dx * dir[0] + dy * dir[1]) / d, -1, 1)), k = a + d / HH * 0.1; if (k < score) { score = k; best = e; } }
+            const c = hand[i]; if (!c || !g.hand[i]) return; const home = slotAt(i), speed = clamp(15 + sp * 5, 17, 31); let from = [c.x, c.y], best = null, score = 0.3; const off = (o, s) => { const dx = s[0] - o[0], dy = s[1] - o[1], d = Math.hypot(dx, dy) || 1; return [Math.acos(clamp((dx * dir[0] + dy * dir[1]) / d, -1, 1)), d]; }, swept = Math.hypot(from[0] - home[0], from[1] - home[1]), close = HH < 480 ? -12 : -3;
+            for (const e of g.enemies) if (!e.dead && e.p[2] > -20) { const s = toScreen(e.p); let [a, d] = off(from, s);
+                // One close to you is easy to swipe right over, so it counts from where the card started, and is as big a target as it looks.
+                if (e.p[2] > close) { const [b, l] = off(home, s); if (l < swept + s[2] * e.h && b < a) { a = b; d = l; } a = Math.max(0, a - Math.min(0.4, Math.atan(s[2] * e.h / d) * 0.8)); }
+                const k = a + d / HH * 0.1; if (k < score) { score = k; best = e; } }
+            if (best && best.p[2] > close) from = home;
             const r = ray(...from), rl = Math.hypot(...r), z = HH * cam.f / 2 / cardH(), at = cam.eye.map((n, k) => n + r[k] / 1 * z), reach = HH * clamp(0.22 + sp * 0.12, 0.25, 0.62);
             let to = ground(from[0] + dir[0] * reach, from[1] + dir[1] * reach);
             if (best) { const t = Math.hypot(best.p[0] - at[0], best.p[2] - at[2]) / speed; to = [best.p[0], 0, best.p[2] + (best.ice > 0 ? 0 : best.speed * t)]; }

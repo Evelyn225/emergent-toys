@@ -74,7 +74,7 @@ const HouseEdge = (() => {
     { id: 'CASHIN',  name: 'Cash in',   first: [MIDAS],  then: [ANVIL, METEOR, ACE, DRILL],     does: 'Something heavy, an Ace or a Drill breaks a gilded one open, and chips fall out.' }
   ];
   const partners = kind => [...new Set(COMBOS.flatMap(c => c.first.includes(kind) ? c.then : c.then.includes(kind) ? c.first : []))];
-  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, REFILL = 0.85, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
+  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, REFILL = 0.85, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
     steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.44, hp: 2, speed: 3.3, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 },
     bomb: { h: 0.46, hp: 1, speed: 1.15, mass: 1.2 }, hop: { h: 0.4, hp: 1, speed: 0.75, mass: 0.9 }, bouncer: { h: 1.45, hp: 22, speed: 0.42, mass: 20 }, magician: { h: 1.2, hp: 26, speed: 0.5, mass: 11 }, shark: { h: 1.35, hp: 30, speed: 0.45, mass: 15 } };
@@ -115,7 +115,7 @@ const HouseEdge = (() => {
     { id: 'GIANT',   name: 'Giant killer',  cost: 50, does: 'Big ones and bosses take double.' },
     { id: 'ALLIN',   name: 'All in',        cost: 30, does: 'On your last heart, every card hits much harder.' },
     { id: 'STOP',    name: 'Hourglass',     cost: 35, does: 'For the first six seconds of a wave, the horde walks at half speed.' },
-    { id: 'TIP',     name: 'Tip jar',       cost: 30, does: 'A wave where nobody gets through pays 5 chips, times the number of the wave.' },
+    { id: 'TIP',     name: 'Tip jar',       cost: 30, does: 'A wave where nobody gets through pays 10 chips, times the number of the wave.' },
     { id: 'SPUR',    name: 'Spurs',         cost: 45, does: 'Slice, Split, Loaded, Ace, Doves and Charmer go through one more.' },
     { id: 'GLASS',   name: 'Magnifying glass', cost: 40, does: 'The first card you throw each wave is prism.' },
     { id: 'APPLE',   name: 'Bad apple',     cost: 35, does: 'Sick ones burst when they go.' },
@@ -669,9 +669,11 @@ const HouseEdge = (() => {
       crowd();
       g.enemies = g.enemies.filter(e => e.gone < 1);
       if (g.charms.length) g.tally.charmed = 1;
-      if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.clock = 0; g.tally.clean = g.lost ? 0 : g.tally.clean + 1; if (g.hearts === 1 && g.wave > 5) g.tally.thread++; if (g.deck.length <= 8) g.tally.thin = g.wave; if (!g.lost && own('TIP')) { g.chips += 5 * g.wave; ring('TIP'); } g.cards = g.cards.filter(c => c.down); if (own('PIGGY') && g.chips >= 5) { const n = Math.min(25, Math.floor(g.chips / 5)); g.chips += n; ring('PIGGY'); } if (perk('AID') && g.wave % 5 === 0 && g.hearts < most) { g.hearts++; say('heal', {}); } if (g.bet) settle(true); g.rolls = 0; if (storeIn() === 0) g.packed = false; offer(); say('clear', { n: g.wave, won: g.wave === WIN }); }
+      if (g.fighting && !g.queue.length && !g.enemies.length) { g.fighting = false; g.clock = 0; g.tally.clean = g.lost ? 0 : g.tally.clean + 1; if (g.hearts === 1 && g.wave > 5) g.tally.thread++; if (g.deck.length <= 8) g.tally.thin = g.wave; if (!g.lost && own('TIP')) { g.chips += 10 * g.wave; ring('TIP'); } g.cards = g.cards.filter(c => c.down); if (own('PIGGY') && g.chips >= 5) { const n = Math.min(Math.round(25 * heat()), Math.floor(g.chips / 5)); g.chips += n; ring('PIGGY'); } if (perk('AID') && g.wave % 5 === 0 && g.hearts < most) { g.hearts++; say('heal', {}); } if (g.bet) settle(true); g.rolls = 0; if (storeIn() === 0) g.packed = false; offer(); say('clear', { n: g.wave, won: g.wave === WIN }); }
     }
-    const price = (id = 'ANY') => Math.round((20 + Math.max(0, g.wave - 1) * 7) * (PACKS.find(p => p.id === id) || PACKS[0]).pays * (perk('HAGGLE') ? 0.9 : 1) * (table > 4 ? 1.25 : 1));
+    // The crowds get bigger every wave and so does what they pay, so after the first store prices climb to keep up. Small things climb slower.
+    const heat = () => 1 + Math.max(0, g.wave - STORE) * HEAT, warm = () => Math.sqrt(heat());
+    const price = (id = 'ANY') => Math.round((20 + Math.max(0, g.wave - 1) * 7) * heat() * (PACKS.find(p => p.id === id) || PACKS[0]).pays * (perk('HAGGLE') ? 0.9 : 1) * (table > 4 ? 1.25 : 1));
     // ---------- the store: two charms, two kinds of pack, a single card, and a heart
     // Every wave ends with three things to pick one from. The store itself only opens every third wave, after the pick.
     const storeIn = () => (STORE - g.wave % STORE) % STORE, picking = () => g.shelf.some(s => s.free);
@@ -679,7 +681,7 @@ const HouseEdge = (() => {
       fate(7000 + g.wave * 100); const some = kinds.slice(), one = f => ({ what: 'card', free: true, card: make(some.splice(Math.floor(luck() * some.length), 1)[0], f) }), left = relics.filter(c => !own(c.id)), roll = luck();
       g.offer = BETS[Math.floor(luck() * BETS.length)].id; g.shelf = [one(finishRoll()), one(finishRoll(FOIL))];
       if (left.length && g.charms.length < g.slots && (g.wave === 1 || roll < 0.45)) g.shelf.push({ what: 'charm', free: true, id: left[Math.floor(luck() * left.length)].id });
-      else g.shelf.push(g.hearts < most && roll < 0.75 ? { what: 'heart', free: true } : { what: 'chips', free: true, n: 12 + g.wave * 4 });
+      else g.shelf.push(g.hearts < most && roll < 0.75 ? { what: 'heart', free: true } : { what: 'chips', free: true, n: Math.round((12 + g.wave * 4) * heat()) });
     }
     // The pick is made, or passed up: on to the store if it is open.
     function settled() { if (storeIn() === 0 && g.wave) stock(); else g.shelf = []; }
@@ -691,16 +693,16 @@ const HouseEdge = (() => {
       g.shelf = [...someCharms(2).map(id => ({ what: 'charm', id })), pack(), pack(), { what: 'card', card: make(kinds[Math.floor(luck() * kinds.length)], finishRoll(luck() < 0.5 ? FOIL : 0)) }, { what: 'heart' }];
     }
     // ---------- side bets
-    const terms = () => { const b = BETS.find(x => x.id === g.offer), w = g.wave + 1, limit = 20 * Math.ceil(Math.max(1, g.wave) / 2); return { id: b.id, name: b.name, more: b.more, limit, levels: b.by.map((k, i) => { const stake = limit * BET_PART[i]; return { stake, win: Math.floor(stake * BET_PAYS[i]), text: b.does(k, w, heads(w)) }; }) }; };
+    const terms = () => { const b = BETS.find(x => x.id === g.offer), w = g.wave + 1, limit = 20 * Math.round(Math.ceil(Math.max(1, g.wave) / 2) * warm()); return { id: b.id, name: b.name, more: b.more, limit, levels: b.by.map((k, i) => { const stake = limit * BET_PART[i]; return { stake, win: Math.floor(stake * BET_PAYS[i]), text: b.does(k, w, heads(w)) }; }) }; };
     function wager(level) { const l = !g.fighting && !g.over && !g.bet && g.offer && terms().levels[level]; if (!l || l.stake > g.chips) return false; g.chips -= l.stake; g.bet = { id: g.offer, level, ...l }; return true; }
     function unbet() { if (!g.bet || g.fighting) return false; g.chips += g.bet.stake; g.bet = null; return true; }
     // Once it is lost the wave goes back to normal for whatever is still to come.
     function settle(won) { const b = g.bet; if (won) { g.chips += b.win; g.tally.bets++; if (b.level === 2) g.tally.high++; } else g.queue = g.queue.filter(q => !q.extra); g.bet = null; say('bet', { won, n: b.win }); }
-    const dear = () => 1 + Math.max(0, g.wave - 1) * 0.12;
+    const dear = () => (1 + Math.max(0, g.wave - 1) * 0.12) * heat();
     const cost = item => item.free ? 0 : item.what === 'pack' ? price(item.id) : Math.round(full(item) * (perk('HAGGLE') ? 0.9 : 1) * (table > 4 ? 1.25 : 1));
     function full(item) {
       if (item.what === 'charm') return Math.round(CHARMS.find(c => c.id === item.id).cost * dear());
-      return item.what === 'heart' ? 10 + g.wave * 6 : Math.round([8, 16, 26, 34, 70][item.card.finish] * dear());
+      return item.what === 'heart' ? Math.round((10 + g.wave * 6) * warm()) : Math.round([8, 16, 26, 34, 70][item.card.finish] * dear());
     }
     const canBuy = item => !!item && !item.sold && !g.fighting && !g.over && g.chips >= cost(item) && !(item.what === 'heart' && g.hearts >= most) && !(item.what === 'charm' && g.charms.length >= g.slots);
     // Buys what is on the shelf, and gives back the cards that came with it.
@@ -712,14 +714,14 @@ const HouseEdge = (() => {
       if (item.what === 'chips') g.chips += item.n; else if (item.what === 'heart') g.hearts++; else g.charms.push(item.id);
       return [];
     }
-    const worthOf = id => Math.round(CHARMS.find(c => c.id === id).cost * 0.5);
+    const worthOf = id => Math.round(CHARMS.find(c => c.id === id).cost * 0.5 * warm());
     function sell(id) { const i = g.charms.indexOf(id); if (i < 0 || g.fighting) return false; g.tally.charmed = 1; g.chips += worthOf(id); g.charms.splice(i, 1); return true; }
     // Work on the deck itself: throw a card out, or make it one step shinier.
-    const cutCost = () => Math.round((6 + g.cuts * 5) * dear()), polishCost = card => Math.round([22, 30, 45, 80][card.finish] * dear());
+    const cutCost = () => Math.round((6 + g.cuts * 5) * dear() / warm()), polishCost = card => Math.round([22, 30, 45, 80][card.finish] * dear());
     const canCut = () => !g.fighting && g.deck.length > MIN_DECK && g.chips >= cutCost(), canPolish = card => !g.fighting && card.finish < PRISM && g.chips >= polishCost(card);
     function cut(card) { const i = g.deck.indexOf(card); if (i < 0 || !canCut()) return false; g.tally.bought++; g.chips -= cutCost(); g.deck.splice(i, 1); g.cuts++; return true; }
     function polish(card) { if (!g.deck.includes(card) || !canPolish(card)) return false; g.tally.bought++; g.chips -= polishCost(card); card.finish++; return true; }
-    const rerollCost = () => perk('REGULAR') ? (g.rolls ? 1 + g.rolls * 4 : 0) : 5 + g.rolls * 4;
+    const rerollCost = () => perk('REGULAR') ? (g.rolls ? Math.round((1 + g.rolls * 4) * heat()) : 0) : Math.round((5 + g.rolls * 4) * heat());
     function reroll() { if (g.fighting || picking() || g.chips < rerollCost()) return false; if (rerollCost()) g.tally.bought++; g.chips -= rerollCost(); g.rolls++; stock(); return true; }
     const buy = (id = 'ANY') => { if (g.chips < price(id)) return null; g.tally.bought++; g.chips -= price(id); return openPack(id); };
     // Three the same can be made into one of the next finish up.
