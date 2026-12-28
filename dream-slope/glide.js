@@ -37,6 +37,10 @@ export class Glide {
   }
 }
 
+// The right stick of a controller is for a glance, not for aiming: the camera already looks where you are going. How far the stick is
+// over is how far you look, up to about 55 degrees to the side and 17 up or down, with most of its travel spent on the small angles
+export function glance(x, y, back = false) { const m = Math.hypot(x, y), k = m < .2 ? 0 : Math.pow(Math.min(1, (m - .2) / .76), 1.8) / m; return back ? { x: Math.PI, y: 0 } : { x: x * k * .96, y: -y * k * .30 }; }
+
 // screens tick evenly, clocks wobble. Take the tick, and quietly pay back whatever the difference adds up to
 export class Beat {
   constructor() { this.tick = 1 / 60; this.owed = 0; this.seen = []; }

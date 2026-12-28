@@ -3,7 +3,7 @@
 // wraps round like a tape: a place in the world always lands on the same texel, so nothing swims as it moves along, and the
 // strip that comes into view is wiped first. A finer piece of ground under you is really bent by it, and the light follows.
 import * as THREE from './three.module.min.js';
-import { height, centre, halfWidth } from './path.js';
+import { height, centre, halfWidth, lane } from './path.js';
 import { U, terrainMaterial } from './shaders.js';
 
 export const SPAN = 48, AHEAD = 13; // the origin of the world moves by whole numbers of these
@@ -66,7 +66,7 @@ export class Snow {
     r.setRenderTarget(was); r.setClearColor(col, al);
     // the ground under the patch, a few new points at a time
     const gx = PX / NX, gz = PZ / NZ, mx = Math.round(x / gx / 2) * gx * 2, mz = Math.round((-t - AT) / gz / 2) * gz * 2, i0 = Math.floor((mx - PX / 2) / Q) - 1, i1 = Math.ceil((mx + PX / 2) / Q) + 2, j0 = Math.floor((mz - PZ / 2) / Q) - 1, j1 = Math.ceil((mz + PZ / 2) / Q) + 2; let fresh = false;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (((j % B) + B) % B) * B + ((i % B) + B) % B, id = j * 4096 + i; if (this.tag[o] === id) continue; const X = i * Q, T = -j * Q; this.tag[o] = id; this.D[o * 4] = height(X, T); this.D[o * 4 + 1] = X - centre(T); this.D[o * 4 + 2] = halfWidth(T); fresh = true; }
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const o = (((j % B) + B) % B) * B + ((i % B) + B) % B, id = j * 4096 + i; if (this.tag[o] === id) continue; const X = i * Q, T = -j * Q; this.tag[o] = id; this.D[o * 4] = height(X, T); this.D[o * 4 + 1] = X - centre(T); this.D[o * 4 + 2] = halfWidth(T); this.D[o * 4 + 3] = lane(X, T); fresh = true; }
     if (fresh) this.base.needsUpdate = true; this.patch.position.set(mx - off.x, -off.y, mz - off.z); U.uPatch.value.set(mx - off.x, mz - off.z, PX / 2, PZ / 2);
   }
 }

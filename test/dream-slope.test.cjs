@@ -240,7 +240,7 @@ test('no finger goes through anything in any animation but for a blink in a spin
 
 test('a rider stays in one piece whatever they do', async () => {
   const { Rider, OUTFITS } = await load('rider.js'), THREE = await load('three.module.min.js'), r = new Rider(OUTFITS.you), at = (b, y) => new THREE.Vector3(0, y, 0).applyMatrix4(r.bones[b]), S = r.mesh.geometry.attributes.skin;
-  for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 14 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
+  for (let i = 0; i < S.count; i++) assert.ok(S.getX(i) >= 0 && S.getY(i) < 19 && S.getZ(i) >= 0 && S.getZ(i) <= 1);
   const poses = [{ crouch: 0 }, { crouch: 1 }, { crouch: .4, lean: 1 }, { crouch: .4, lean: -1 }, { crouch: .4, skid: 1, way: 1.32 }, { crouch: 1, air: 1, grab: 1 }, { crouch: .3, air: 1, turn: 9, way: 3 }, { crouch: .9, hit: 1, way: -2 }];
   for (const o of poses) for (let n = 0; n < 90; n++) { r.pose(1 / 60, { lean: 0, speed: 20, ...o }); const name = JSON.stringify(o);
     for (const b of r.bones) assert.ok(b.elements.every(Number.isFinite), name);
@@ -536,4 +536,32 @@ test('what is in focus: your hand while you fidget, and never at the cost of see
   const { focus, LOOKS } = await load('post.js'), at = (F, z) => F.r * (z > F.b ? 1 - F.b / z : z < F.a ? -Math.min(F.a / z - 1, 1) * F.near : 0); // the biggest disc is a part of the height of the picture
   for (const look of LOOKS) { assert.equal(focus({ look, fidget: 1, on: false }).r, 0, 'off is off'); for (const chase of [false, true]) for (const ground of [0, 1]) { let was = null; for (let i = 0; i <= 100; i++) { const F = focus({ look, fidget: i / 100, ground, chase }); for (const k of ['r', 'a', 'b', 'near']) assert.ok(Number.isFinite(F[k]) && F[k] >= 0); assert.ok(F.a < F.b && F.r <= .0042, 'subtle'); if (was) for (const z of [3, 20, 80, 1e4]) assert.ok(Math.abs(at(F, z) - at(was, z)) < .0016, 'it eases'); was = F; } } }
   assert.equal(focus({ look: 'film' }).r, 0, 'nothing is blurred until you look down'); const down = focus({ fidget: 1, ground: 1 }), up = focus({ fidget: 1, ground: 0 }); assert.equal(at(down, 30), 0, 'the next second and a bit of snow stays sharp'); assert.ok(at(down, 60) * 1080 < 5, 'and what is past it can still be made out'); assert.ok(at(up, 300) > at(down, 300) * 1.5, 'more of it in the air');
+});
+
+test('beside the run there are things to ride: flagged, clear, and off the cliffs', async () => {
+  const P = await load('path.js'), { Terrain } = await load('terrain.js'), T = Object.create(Terrain.prototype); try {
+    for (const seed of [0, 1, 2]) { P.reseed(seed); const kinds = {}; let n = 0; for (let t = 400; t < 12000; t += P.BESIDE) { const e = P.extra(t); if (!e) continue; n++; kinds[e.kind] = 1; assert.ok(!P.indoors(e.t) && Math.abs(e.off) > 9 && Math.abs(e.off) < 14); if (e.kind === 'kick') assert.ok(P.height(P.centre(e.t) + e.off, e.t - .1) - P.height(P.centre(e.t) + e.off, e.t + 2) > 1.2, 'a lip to leave from');
+        for (const o of T.between(e.t - 26, e.t + 30)) if (o.rad && P.lane(o.x, o.t) > .5) assert.fail(`${seed} ${e.t | 0}: a ${o.kind} in the way`); }
+      assert.ok(n > 25, `only ${n}`); assert.equal(Object.keys(kinds).length, 4); } } finally { P.reseed(0); }
+});
+test('the right stick gives a glance: nothing for a wobble, a little for a little, never right round', async () => {
+  const { glance } = await load('glide.js'), a = v => Math.abs(glance(v, 0).x); assert.equal(a(.18), 0); assert.ok(a(.5) < .25 && a(.5) > .05, `${a(.5)}`); assert.ok(a(1) > .9 && a(1) < 1.05); assert.ok(Math.abs(glance(0, 1).y) < .35); assert.ok(glance(0, 0, true).x > 3);
+});
+test('jump assist can be turned off, and then a jump goes where it was pointed', async () => {
+  const { Ride } = await load('ride.js'), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }, fly = on => { const S = new Ride(400); S.assist = on; S.v = 24; S.dir = S.th = S.th + .25; S.leave(8); const was = S.dir; for (let i = 0; i < 20; i++) S.step(1 / 60, { ...I }, { hits: [] }); return Math.abs(S.dir - was); };
+  assert.ok(fly(true) > .02, 'on'); assert.ok(fly(false) < 1e-6, 'off');
+});
+test('no roof comes up through the floor of a cathedral', async () => {
+  const P = await load('path.js'), { Lattice } = await load('lattice.js'), THREE = await load('three.module.min.js'), L = new Lattice(new THREE.Material()), C = P.CELL; try {
+    for (const seed of [0, 2, 4, 5]) { P.reseed(seed); L.cache.clear(); for (let n = 1; n < 9; n++) { const q = P.nave(n * P.ZONE); if (!q || q.n !== n) continue; const t = n * P.ZONE, X = Math.floor(P.centre(t) / C), Y = Math.floor(P.base(t) / C);
+      for (const j of [Y - 1, Y, Y + 1]) for (const i of [X - 1, X, X + 1]) for (const b of L.cell(i, j, n * 4).list) { const at = n * P.ZONE - b.z, up = b.y + j * C - P.base(at); if (b.s === 1 && Math.abs(b.x + i * C - P.centre(at)) < 60 && at < q.to + 20 && Math.abs(up) < 100) assert.ok(up <= -87, `${seed} ${n}: ${up.toFixed(0)}`); } } } } finally { P.reseed(0); }
+});
+
+test('you can get off a slide: lean off the pipe, or jump or steer over the side of the chute, and it lets you go', async () => {
+  const P = await load('path.js'), { Ride } = await load('ride.js'), { ways } = await slides(), I = { l: 0, r: 0, u: 0, d: 0, jump: 0, pop: 0, axis: 0, boost: 0 }; try {
+    P.reseed(0); let w; for (let k = 1; k < 40 && !w; k++) w = ways.look(k); for (const assist of [true, false]) for (const how of ['pipe', 'jump', 'lip', 'air']) { const S = new Ride(w.c - 90), did = []; S.assist = assist; S.v = 24; S.on = e => did.push(e); let at = 0, T = 0, off = 0; for (; T < 40 && !did.includes('fall'); T += 1 / 60) { const q = { ...I };
+        if (S.grind && how === 'pipe') { q.axis = 1; at ||= T; } else if (S.way) { at ||= T; if (T - at > 2) { q.axis = how === 'air' && !S.air ? 0 : 1; if (how === 'jump' && !off || how === 'air' && !S.air) q.pop = off = 1; } } else if (!S.air && !S.grind && !at) q.axis = Math.max(-1, Math.min(1, (Math.atan((P.centre(S.t + 20) - S.x) / 20) - S.th) * 3));
+        const px = S.x, py = S.y, pt = S.t; S.step(1 / 60, q, {}); if (!S.dream) assert.ok(Math.hypot(S.x - px, S.y - py, S.t - pt) < S.v / 60 * 1.7 + .5, `${how}: thrown`); if (how === 'pipe' && at && T - at > 1.2) break; if (how !== 'pipe' && did.includes('over')) break; }
+      assert.ok(did.includes('grind'), 'got on'); if (how === 'pipe') assert.ok(!S.grind && !S.way, `${assist} still on the pipe`); else assert.ok(did.includes('over') && !S.way, `${assist} ${how}: ${did}`); }
+  } finally { P.reseed(0); }
 });

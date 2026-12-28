@@ -226,9 +226,9 @@ export const terrainMaterial = (patch = false) => new THREE.ShaderMaterial({
   vertexShader: /* glsl */`precision highp float; varying vec3 vP, vN; varying vec4 vT; varying float vD; uniform vec4 uPatch;
 #ifdef PATCH
 ${DEEP} uniform sampler2D uBase;
-vec3 hill(vec2 p) { vec2 q = p / .6, f = fract(q); ivec2 i = ivec2(floor(q)); vec3 a = texelFetch(uBase, i & 63, 0).rgb, b = texelFetch(uBase, (i + ivec2(1, 0)) & 63, 0).rgb, c = texelFetch(uBase, (i + ivec2(0, 1)) & 63, 0).rgb, d = texelFetch(uBase, (i + 1) & 63, 0).rgb; return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
-void main() { vec4 w = modelMatrix * vec4(position, 1.); vec3 h = hill(w.xz); vec2 e = vec2(.6, 0.); vN = normalize(vec3(hill(w.xz - e).x - hill(w.xz + e).x, 1.2, hill(w.xz - e.yx).x - hill(w.xz + e.yx).x));
-  vec2 q = uPatch.zw - abs(position.xz); vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y)); w.y += h.x + vD; vP = w.xyz; vT = vec4(h.y, -w.z, h.z, 0.); gl_Position = projectionMatrix * viewMatrix * w; }
+vec4 hill(vec2 p) { vec2 q = p / .6, f = fract(q); ivec2 i = ivec2(floor(q)); vec4 a = texelFetch(uBase, i & 63, 0), b = texelFetch(uBase, (i + ivec2(1, 0)) & 63, 0), c = texelFetch(uBase, (i + ivec2(0, 1)) & 63, 0), d = texelFetch(uBase, (i + 1) & 63, 0); return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+void main() { vec4 w = modelMatrix * vec4(position, 1.); vec4 h = hill(w.xz); vec2 e = vec2(.6, 0.); vN = normalize(vec3(hill(w.xz - e).x - hill(w.xz + e).x, 1.2, hill(w.xz - e.yx).x - hill(w.xz + e.yx).x));
+  vec2 q = uPatch.zw - abs(position.xz); vD = deep(w.xz) * known(w.xz) * smoothstep(.1, 1.4, min(q.x, q.y)); w.y += h.x + vD; vP = w.xyz; vT = vec4(h.y, -w.z, h.z, h.w); gl_Position = projectionMatrix * viewMatrix * w; }
 #else
 attribute vec4 trail;
 void main() { vec4 w = modelMatrix * vec4(position, 1.); vec2 q = uPatch.zw - 1.7 - abs(w.xz - uPatch.xy); if (min(q.x, q.y) > 0.) w.y -= .7; /* the finer ground lies over this */ vP = w.xyz; vN = normal; vT = trail; vD = 0.; gl_Position = projectionMatrix * viewMatrix * w; }
@@ -242,7 +242,7 @@ void main() {
   vec3 V = cameraPosition - vP; float dist = length(V); V /= dist; vec3 N = unit(vN, vec3(0., 1., 0.)), G = N;
   float near = 1. - smoothstep(20., 90., dist), mid = 1. - smoothstep(90., 500., dist);
   vec4 a = nz(vP.xz / 40.), b = nz(vP.xz / 6.), c4 = nz(vP.xz / 1.25), big = nz(vP.xz / 180.);
-  float edge = abs(vT.x) + (b.r - .5) * 1.5 + (c4.g - .5) * .5, run = 1. - smoothstep(vT.z - .5, vT.z + .25, edge);
+  float edge = abs(vT.x) + (b.r - .5) * 1.5 + (c4.g - .5) * .5, run = max(1. - smoothstep(vT.z - .5, vT.z + .25, edge), smoothstep(.45, .60, vT.w + (b.r - .5) * .3));
   float kn = known(vP.xz), dm = kn > 0. ? deep(vP.xz) * kn : 0.; // what boards have just done to it
   // powder at the sides: soft hollows, wind ripples lying across the wind, and a fine grain up close
   vec2 e = vec2(.05, 0.); float r0 = c4.r;
@@ -252,7 +252,7 @@ void main() {
   // the run: combed by the machine at night, then ridden. Along is a whole number of waves round the wrap, so nothing jumps there
   vec2 tr = vT.xy; vec4 worn = nz(vec2(tr.x / 9., tr.y / 28.8)); float use = smoothstep(.50, .68, worn.r + (b.g - .5) * .35), fx = max(fwidth(tr.x), 1e-4);
   float comb = sin(tr.x * 34.9) * (1. - smoothstep(.034, .085, fx)) * (1. - use), pass = tr.x + 1.7, seam = pass - floor(pass / 3.4 + .5) * 3.4, ridge = exp(-seam * seam * 130.);
-  float hollow = 0., thrown = 0., gx = 0.; // where others have carved: a clean cut, and the snow it pushed up on one side
+  use *= step(abs(vT.x), vT.z + .5); /* beside the run it is freshly combed */ float hollow = 0., thrown = 0., gx = 0.; // where others have carved: a clean cut, and the snow it pushed up on one side
   for (int i = 0; i < 3; i++) { float q = float(i), ph = tr.y * .00218166, x0 = sin(ph * (17. + q * 12.) + q * 2.4) * (2.5 - q * .5) + sin(ph * (31. - q * 5.) + q) * .5, dx = tr.x - x0, bend = cos(ph * (17. + q * 12.) + q * 2.4 + 1.57), wd_ = .085 + .06 * abs(bend) + fx * .7, u = dx / wd_, soft = min(1., .10 / wd_), g = exp(-u * u) * soft, l = exp(-(u - 1.7 * sign(bend)) * (u - 1.7 * sign(bend)) * 1.6) * soft * abs(bend); hollow += g; thrown += l; gx += (2. * u * g - 3.2 * (u - 1.7 * sign(bend)) * l * .55) * .62; }
   float ridden = clamp(hollow + thrown, 0., 1.);
   vec2 packed = vec2(comb * .34 * (1. - ridden) * (1. - smoothstep(.003, .02, abs(dm))) - seam * ridge * 5. * (1. - use) * near + gx * (.35 + .65 * near), 0.) + g2 * near * (.35 + .75 * use) + g1 * low * use * .8 * (.3 + .7 * mid);
@@ -271,7 +271,7 @@ void main() {
   c += uSunCol * sh * run * pow(facing(N, unit(uSun + V, N)), 24.) * .10 * (1. - .6 * use); // a combed slope shines a little towards the sun
   // where the wind has scoured a brow or it is too steep to hold, the hill shows through: frosted stalks, bare earth and
   // pebbles, with snow still lying among them. Bareness is worked out the same way in terrain.js, for the tracks and the spray
-  float bare = (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
+  float bare = (1. - smoothstep(.1, .6, vT.w)) * (uHall.w > 0. ? 1. - within(inHall(vP)) : 1.) * smoothstep(.95, 1.09, big.g * .50 + a.r * .55 + b.r * .28 + .26 * smoothstep(.07, .24, 1. - G.y)) * smoothstep(vT.z + 1.4, vT.z + 5., edge);
   if (bare > .01) {
     vec4 s1 = nz(vec2(vP.x / .48, vP.z / 1.6)), s2 = nz(vec2(vP.x / 1.2, vP.z / .36) + .4), sm = mix(s1, s2, smoothstep(.35, .65, b.r)); float close = 1. - smoothstep(10., 50., dist), blade = mix(c4.g, max(s1.g, s2.g * .92), close), clump = b.g * .55 + c4.r * .45;
     float show = smoothstep(.0, mix(.34, .16, close), bare * 1.25 - 1.18 + clump * .75 + (blade - .5) * .55), stone = smoothstep(.62, .70, c4.b) * (.3 + .7 * mid);
@@ -352,7 +352,7 @@ export const beamMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U },
   fragmentShader: `uniform float uNight; varying vec3 vW, vN; varying float vD, vFar; void main() { vec3 V = normalize(cameraPosition - vW); V.y *= .3; float e = pow(abs(dot(normalize(vN), normalize(V))), 2.2); gl_FragColor = vec4(vec3(1., .74, .40) * e * pow(1. - vD, 1.6) * mix(.10, .26, uNight) * vFar, 0.); }` });
 // Trees, boulders, people, props and the things in your own hands. color.a is roughness; above 1 it glows.
 export const solidMaterial = (o = {}) => new THREE.ShaderMaterial({
-  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 16 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
+  uniforms: { ...U, uCap: { value: o.cap ?? 0 }, uMap: { value: o.map || null }, uSkin: { value: 0 }, uSpin: { value: 0 }, ...(o.turn ? { uTurn: { value: o.turn } } : {}), ...(o.caps ? { uCaps: { value: o.caps } } : {}), ...(o.joints ? { uB: { value: Array.from({ length: 20 }, () => new THREE.Matrix4()) } } : {}) }, side: o.double ? THREE.DoubleSide : THREE.FrontSide,
   defines: { ...(o.hands ? { HANDS: 1 } : {}), ...(o.map ? { MAP: 1 } : {}), ...(o.sway ? { SWAY: 1 } : {}), ...(o.turn ? { TURN: 1 } : {}), ...(o.swim ? { SWIM: 1 } : {}), ...(o.rock ? { ROCK: 1 } : {}), ...(o.crag ? { CRAG: (+o.crag).toFixed(2) } : {}), ...(o.item ? { ITEM: 1 } : {}), ...(o.joints ? { JOINTS: 1 } : {}), ...(o.caps ? { CAPS: 1 } : {}), ...(o.foil ? { FOIL: 1 } : {}), ...(o.keep ? { KEEP: 1 } : {}), ...(o.board ? { BOARD: 1 } : {}), ...(o.kumo ? { KUMO: 1 } : {}), ...(o.pool ? { POOL: 1 } : {}), ...(o.bore ? { BORE: 1 } : {}), ...(o.far ? { FAR: o.far.toFixed(1) } : {}) },
   vertexShader: /* glsl */`${VIN}
 attribute vec4 color; varying vec4 vC; varying vec3 vP, vN, vO, vR; uniform float uTime; varying vec2 vUv;
@@ -363,7 +363,7 @@ flat varying vec2 vShow;
 uniform float uTurn; // a wheel, turning about its middle
 #endif
 #ifdef JOINTS
-attribute vec4 skin; uniform mat4 uB[16]; varying float vOwn;
+attribute vec4 skin; uniform mat4 uB[20]; varying float vOwn;
 #ifdef HANDS
 attribute vec4 sewn; varying vec4 vSewn;
 #endif
@@ -631,5 +631,5 @@ export const contactMaterial = () => new THREE.ShaderMaterial({ uniforms: { ...U
   fragmentShader: `precision highp float; uniform vec3 uSkyCol, uSnowCol; uniform float uDark; varying vec2 q; void main() { vec2 e = vec2(q.x * .31, q.y * 1.); float d = length(vec2(max(abs(e.x) - .09, 0.), max(abs(e.y) - .70, 0.))); gl_FragColor = vec4(uSnowCol * uSkyCol * .34, uDark * .62 * pow(clamp(1. - d / .20, 0., 1.), 1.6)); }` });
 
 // the same, for things with joints
-export const jointDepthMaterial = uB => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB }, vertexShader: `attribute vec4 skin; uniform mat4 uB[16]; void main() { vec4 p = vec4(position, 1.); vec3 q = mix((uB[int(skin.x + .5)] * p).xyz, (uB[int(skin.y + .5)] * p).xyz, skin.z); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(q, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
+export const jointDepthMaterial = uB => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uB }, vertexShader: `attribute vec4 skin; uniform mat4 uB[20]; void main() { vec4 p = vec4(position, 1.); vec3 q = mix((uB[int(skin.x + .5)] * p).xyz, (uB[int(skin.y + .5)] * p).xyz, skin.z); gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(q, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });
 export const depthMaterial = () => new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: `${VIN} void main() { gl_Position = projectionMatrix * viewMatrix * modelMatrix * IM * vec4(position, 1.); gl_Position.z = max(gl_Position.z, -1.); }`, fragmentShader: `void main() { gl_FragColor = vec4(1.); }` });

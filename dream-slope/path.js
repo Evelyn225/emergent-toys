@@ -50,7 +50,25 @@ export function kicker(t) {
   const o = slot(t), { c, h, jump } = o; if (!jump) return 0; const x = t - c, H = piped(o) ? RISE : 1.9 + h * 1.9;
   return x < 0 && x > -RAMP ? H * Math.pow((x + RAMP) / RAMP, 2) : x >= 0 && x < 1.2 ? H * (1 - x / 1.2) : 0;
 }
-export function rail(t) { const f = flume(t); if (f) return f; const o = slot(t); return o.rail && Math.abs(t - o.c) < 34 ? { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 } : null; }
+export function rail(t) { const f = flume(t); if (f) return f; const o = slot(t); if (o.rail && Math.abs(t - o.c) < 34) return { from: o.c - 34, to: o.c + 34, off: (hash2(o.k + seed * 101, 17) < .5 ? -1 : 1) * 3.5 }; const e = extra(t); return e && e.kind === 'box' && Math.abs(t - e.t) < 14 ? { from: e.t - 14, to: e.t + 14, off: e.off, box: true } : null; }
+// Off to one side of the run, groomed and flagged so you can tell it from a rock: a kicker, a row of rollers, a bank to ride
+// up and come back off, or a box to slide along. Wherever that side is neither a cliff nor falling away
+export const BESIDE = 130, LANE = 2.6; let seen = new Map(), seenFor = -1;
+export function extra(t) {
+  if (seenFor !== seed) { seen.clear(); seenFor = seed; } const n = Math.floor(t / BESIDE); if (seen.has(n)) return seen.get(n); if (seen.size > 400) seen.clear();
+  const h = q => hash2(n + seed * 101, 200 + q), at = (n + .5) * BESIDE + (h(0) - .5) * 40, q = nave(at); let e = null;
+  if (n > 1 && h(1) < .72 && !(q && at > q.from - 130 && at < q.to + 130)) for (const sg of h(2) < .5 ? [-1, 1] : [1, -1]) { const l = [-26, 0, 24, 48].map(d => side(at + d) * sg); if (Math.max(...l) > .24 || Math.min(...l) < -.7) continue; const k = h(3); e = { t: at, sg, off: sg * (10.4 + 2 * h(4)), kind: k < .40 ? 'kick' : k < .58 ? 'rolls' : k < .76 ? 'bank' : 'box', h: h(5) }; break; }
+  seen.set(n, e); return e;
+}
+// how much this is the way up to one of them, or where you come down after it: smooth, firm and nothing standing on it
+export function lane(x, t) { const e = extra(t); if (!e) return 0; const q = t - e.t, u = Math.abs(x - centre(t) - e.off); return u > LANE + 2.4 ? 0 : (1 - smooth(LANE, LANE + 2.4, u)) * smooth(-32, -22, q) * (1 - smooth(30, 46, q)); }
+export function lump(x, t) { // how high it stands over the hill there
+  const e = extra(t); if (!e || e.kind === 'box') return 0; const q = t - e.t, d = (x - centre(t) - e.off) * e.sg, u = Math.abs(d);
+  if (e.kind === 'bank') { if (Math.abs(q) > 21 || d < -3 || d > 7) return 0; const H = 2.7 + e.h; return H * smooth(-21, -9, q) * (1 - smooth(9, 21, q)) * (d < 3.4 ? ((d + 3) / 6.4) ** 2 : 1 - smooth(3.6, 7, d)); }
+  if (u > LANE + 1.2) return 0; const in_ = 1 - smooth(LANE, LANE + 1.2, u);
+  if (e.kind === 'rolls') return Math.abs(q) < 15 ? in_ * (.75 + .3 * e.h) * (.5 - .5 * Math.cos((q + 15) / 10 * 6.28318)) : 0;
+  const H = 1.6 + e.h * 1.2; return in_ * (q < 0 && q > -14 ? H * ((q + 14) / 14) ** 2 : q >= 0 && q < 1.2 ? H * (1 - q / 1.2) : 0);
+}
 export const railTop = (t, r) => { if (r.tube) return base(t) + 4.9 + 1.2 * smooth(r.from, r.from + 26, t); let y = 0; for (const d of [-9, -3, 3, 9]) y += height(centre(t + d) + r.off, t + d) - base(t + d); return base(t) + y / 4 + .75 + .5 * Math.min(1, (t - r.from) / 12); };
 // the foot of the cliff on side sg: how far out it stands and how tall it is
 export function cliff(t, sg) { return { a: 25 + 9 * noise(t / 31, 60 + sg) + 2.5 * noise(t / 5.5, 11), tall: smooth(.28, .62, side(t) * sg) * Math.max(0, 17 + 15 * noise(t / 48, 70)) }; }
@@ -59,7 +77,7 @@ export function height(x, t) {
   let y = base(t), e = Math.max(0, a - 3.5);
   const e2 = Math.min(e, 75);
   y += s * sg * .3 * e2 * e2 / (e2 + 12);
-  y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) + fbm(x / 95, t / 95 + 40, 2) * 16 * smooth(16, 70, a);
+  y += fbm(x / 26, t / 26, 3) * 3.4 * smooth(4, 26, a) * (a > 5 && a < 20 ? 1 - .75 * lane(x, t) : 1) + fbm(x / 95, t / 95 + 40, 2) * 16 * smooth(16, 70, a);
   { const lo = base(t) - 12 - y; if (lo > 0 && a > 20) y += lo - 5 * (1 - Math.exp(-lo / 5)); } // never so low that it meets the roofs underneath
   // it is a ridge, sometimes narrow and sometimes broad, and then there is only air and the towns below
   const w = 64 + 50 * noise(t / 240, sg * 5 + 20), f = Math.max(0, a - Math.max(40, w)); y -= f * f / (f + 14) * (1.25 + .25 * noise(t / 60, sg + 40));
@@ -73,14 +91,14 @@ export function height(x, t) {
   if (w_ > 0 && a < 38) { const k = w_ * (1 - smooth(23, 38, a)); y += (base(t) + (.16 + .34 * noise(t / 7, sg * 9) + .22 * noise(t / 2.3, sg * 5 + 2)) * smooth(5.2, WALL, a) - y) * k; }
   // the run itself: scooped, with a shoulder of thrown snow
   y += .30 * smooth(hw - 1.8, hw + .8, a) * (1 - smooth(hw + .8, hw + 6, a)) - .15 * (1 - smooth(0, hw, a));
-  if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a));
+  if (a < 7) y += kicker(t) * (1 - smooth(4.2, 6.6, a)); if (a > 5 && a < 20) y += lump(x, t);
   return y;
 }
 // loose snow, in metres: none on the groomed run, up to your knees beside it, thin where the wind gets at it or where it is steep
 export function powder(x, t) {
   const a = Math.abs(x - centre(t)), hw = halfWidth(t); if (a < hw) return 0;
   const steep = Math.abs(height(x + 1.5, t) - height(x - 1.5, t)) / 3;
-  return .46 * (a < 15 ? 1 - .8 * flat(t) : 1) * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep));
+  return .46 * (a < 15 ? 1 - .8 * flat(t) : 1) * smooth(hw + .3, hw + 6, a) * (.45 + .55 * smooth(-.45, .35, noise(x / 19 + 30, t / 27))) * (1 - smooth(.55, 1.05, steep)) * (a > 5 && a < 20 ? 1 - lane(x, t) : 1);
 }
 export function normal(x, t, e = .5, out = [0, 1, 0]) {
   const hx = (height(x + e, t) - height(x - e, t)) / (2 * e), ht = (height(x, t + e) - height(x, t - e)) / (2 * e), l = Math.hypot(hx, 1, ht);
