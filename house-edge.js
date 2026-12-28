@@ -74,7 +74,7 @@ const HouseEdge = (() => {
     { id: 'CASHIN',  name: 'Cash in',   first: [MIDAS],  then: [ANVIL, METEOR, ACE, DRILL],     does: 'Something heavy, an Ace or a Drill breaks a gilded one open, and chips fall out.' }
   ];
   const partners = kind => [...new Set(COMBOS.flatMap(c => c.first.includes(kind) ? c.then : c.then.includes(kind) ? c.first : []))];
-  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, REFILL = 0.85, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
+  const ODDS = [0, 1 / 6, 1 / 10, 1 / 14, 1 / 30], HAND = 3, HEARTS = 5, MIN_DECK = 5, SLOTS = 5, WIN = 15, STORE = 3, HEAT = 0.6, REFILL = 1.2, HASTE = 0.6, NEAR = 3.1, FAR = -23, PACK = 5, G = 22;
   const TYPES = { die: { h: 0.42, hp: 1, speed: 1.25, mass: 1 }, chip: { h: 0.42, hp: 1, speed: 2.1, mass: 0.7 }, big: { h: 0.78, hp: 4, speed: 0.75, mass: 4 }, boss: { h: 1.5, hp: 26, speed: 0.42, mass: 18 },
     steel: { h: 0.44, hp: 1, speed: 1.1, mass: 1.8 }, split: { h: 0.6, hp: 2, speed: 1.05, mass: 2.2 }, gold: { h: 0.44, hp: 2, speed: 3.3, mass: 1 }, twin: { h: 1.1, hp: 16, speed: 0.55, mass: 10 }, house: { h: 1.85, hp: 60, speed: 0.36, mass: 26 },
     bomb: { h: 0.46, hp: 1, speed: 1.15, mass: 1.2 }, hop: { h: 0.4, hp: 1, speed: 0.75, mass: 0.9 }, bouncer: { h: 1.45, hp: 22, speed: 0.42, mass: 20 }, magician: { h: 1.2, hp: 26, speed: 0.5, mass: 11 }, shark: { h: 1.35, hp: 30, speed: 0.45, mass: 15 } };
@@ -468,7 +468,8 @@ const HouseEdge = (() => {
     function throwCard(slot, from, to, speed, curve = 0) {
       const card = g.hand[slot];
       if (!card || !g.fighting) return null;
-      g.hand[slot] = null; g.took[slot] = (own('HANDS') ? REFILL / 2 : REFILL) * (perk('QUICK') ? 0.75 : 1) * (g.toy === 'LAMP' ? 0.9 : 1) * (1 + twist('SLOW')); g.wait[slot] = g.time + g.took[slot]; g.throws++;
+      // Emptying the whole hand at once is slow to come back from: every other gap in it makes this one wait longer.
+      g.hand[slot] = null; g.took[slot] = (own('HANDS') ? REFILL / 2 : REFILL) * (perk('QUICK') ? 0.75 : 1) * (g.toy === 'LAMP' ? 0.9 : 1) * (1 + twist('SLOW')) * (1 + HASTE * g.hand.filter((c, i) => !c && i !== slot && g.wait[i] > g.time).length); g.wait[slot] = g.time + g.took[slot]; g.throws++;
       let kind = card.kind === MIRROR ? g.last : card.kind; if (kind === JOKER) do kind = kinds[Math.floor(random() * kinds.length)]; while (kind === JOKER || kind === MIRROR); g.last = kind;
       let finish = card.finish;
       if (own('SHOE') && !finish && g.throws % 3 === 0) { finish = HOLO; ring('SHOE'); }

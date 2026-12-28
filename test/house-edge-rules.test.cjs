@@ -486,3 +486,7 @@ test('storage that has been meddled with does not reach the screens', () => {
   assert.strictEqual(H.book(JSON.stringify({ v: 1, xp: 1, got: Array(600).fill(1), fave: 500 })).fave, -1);
   const g = H.create({ random: rng(1) }); g.openPack(); g.startWave(); g.queue = []; run(g, 0.1); const d = JSON.parse(g.save()); d.shelf = [{ what: 'chips', n: 5, free: 1 }]; assert.strictEqual(H.create({ random: rng(1) }).load(JSON.stringify(d)), false);
 });
+test('emptying the whole hand at once takes longer to come back than one card at a time', () => {
+  const [g] = table([]); const waits = [0, 1, 2].map(i => { g.throwCard(i, [0, 4, 7], [0, 0, -9], 22); return g.wait[i] - g.time; }); assert.ok(waits[0] < waits[1] && waits[1] < waits[2]);
+  run(g, 4); assert.ok(g.hand.every(Boolean)); g.throwCard(2, [0, 4, 7], [0, 0, -9], 22); assert.ok(Math.abs(g.wait[2] - g.time - waits[0]) < 1e-9, 'back to normal');
+});

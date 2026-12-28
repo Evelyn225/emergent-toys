@@ -12,11 +12,11 @@ function layButtons(list) {
     $('pockets').replaceChildren(...list.map(([x, y, h, label, act, off]) => { const b = document.createElement('button'); b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.setAttribute('aria-label', label); b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
 }
 function shelfAt(i) {
-    const n = g.picking() ? 3 : 6, low = HH < 480, wide = W > HH * 1.05, cols = wide ? n : 3, rows = n / cols, top = low ? 84 : underSign() + (n === 3 ? 36 : 4), bot = shelfBot + (n === 3 && low ? 40 : 10), cw = Math.min(W - (low ? 100 : 16), n === 3 ? 780 : 1080) / cols, rh = Math.min((HH - top - bot) / rows, 330), h = Math.min(rh * (n === 3 ? 0.84 : 0.8), n === 3 ? 330 : rh - 36, cw * 0.92 / 0.72);
+    const n = g.picking() ? 3 : 6, low = HH < 480, wide = W > HH * 1.05, cols = wide ? n : 3, rows = n / cols, slim = HH >= 480 && W < 700, top = low ? n === 3 ? 100 : 84 : underSign() + (n === 3 ? 36 : slim ? -14 : 4), bot = shelfBot + (slim ? 44 : 10), cw = Math.min(W - (low ? 100 : 16), n === 3 ? 780 : 1080) / cols, rh = Math.min((HH - top - bot) / rows, 330), h = Math.min(rh * (n === 3 ? 0.84 : 0.8), n === 3 ? 330 : rh - 36, cw * 0.92 / 0.72);
     return [W / 2 + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + (n === 3 ? 0.5 : 0.45)) * rh, h];
 }
 // Between waves: first a free pick of three, then the store if it is open, then on.
-const storeText = () => { const n = g.storeIn(); return n === 0 ? 'The store opens next.' : n === 1 ? 'The store opens after the next wave.' : 'The store opens in ' + n + ' waves.'; };
+const storeText = () => { const n = g.storeIn(); return n === 0 ? 'The store opens next.' : n === 1 ? 'The store opens in 1 wave.' : 'The store opens in ' + n + ' waves.'; };
 function shop(note) {
     if (!g.shelf.length) return breather(note);
     mode = 'shop'; camp = false; landing = chosen = null; pour = []; held = null; shown = []; pack = null; combo = 0; picked = -1; hover = [-999, -999]; $('stage').setAttribute('aria-label', 'The store');
@@ -76,14 +76,21 @@ function shopOver() {
 }
 // How long until the store opens: a chip for every wave still to go.
 function storeTrack() {
-    const n = g.storeIn(); if (!g.picking() && (g.shelf.length || !$('do').children.length)) return; const total = H.STORE, r = 9, low = HH < 480, y = g.picking() ? low ? HH - shelfBot - 20 : shelfAt(0)[1] - shelfAt(0)[2] / 2 - 26 : HH * 0.38, text = storeText(); o2.save(); o2.globalAlpha = 1; o2.font = '18px House, Georgia'; const w = o2.measureText(text).width, wide = w + total * 22 + 6; let x = W / 2 - wide / 2;
+    const n = g.storeIn(); if (!g.picking() && (g.shelf.length || !$('do').children.length)) return; const total = H.STORE, r = 9, low = HH < 480, y = g.picking() ? low ? 74 : Math.max(underSign() - 34, $('say').getBoundingClientRect().bottom + 18) : HH * 0.38, text = storeText(); o2.save(); o2.globalAlpha = 1; o2.font = '18px House, Georgia'; const w = o2.measureText(text).width, wide = w + total * 22 + 6; let x = W / 2 - wide / 2;
     for (let i = 0; i < total; i++) { stamp(i < total - n ? 'chip' : 'dull', x + r, y, 18); x += 22; } o2.textAlign = 'left'; inked(text, x + 6, y + 6, '#ffe08a'); o2.restore();
 }
 
 // ---------- the charms you own, small, under the hearts
-const charmSpot = i => { const per = Math.max(6, Math.floor((Math.min(W, 520) - 90) / 34)); return HH < 480 ? [26 + Math.floor(i / 7) * 34, 70 + i % 7 * 34] : [26 + i % per * 34, 80 + Math.floor(i / per) * 34]; };
+// In the store on a phone they get a row of their own over the buttons, with the empty places showing.
+const charmLine = () => mode === 'shop' && HH >= 480 && W < 700;
+const charmSpot = i => { if (charmLine()) return [W / 2 + 46 + (i - (g.slots - 1) / 2) * 38, HH - shelfBot - 12]; const per = Math.max(6, Math.floor((Math.min(W, 520) - 90) / 34)); return HH < 480 ? [26 + Math.floor(i / 7) * 34, 70 + i % 7 * 34] : [26 + i % per * 34, 80 + Math.floor(i / per) * 34]; };
+function charmSockets() {
+    const full = g.charms.length >= g.slots, line = charmLine(), low = HH < 480; o2.save(); o2.globalAlpha = 1;
+    for (let i = g.charms.length; i < g.slots; i++) { const [x, y] = charmSpot(i); o2.beginPath(); o2.arc(x, y, 14, 0, 7); o2.fillStyle = '#0a1f1a88'; o2.fill(); o2.setLineDash([5, 4]); o2.lineWidth = 2; o2.strokeStyle = '#8fc7a4'; o2.stroke(); }
+    o2.setLineDash([]); o2.font = '18px House, Georgia'; const [x, y] = charmSpot(line ? 0 : g.slots - 1), text = low ? g.charms.length + '/' + g.slots : 'Charms ' + g.charms.length + '/' + g.slots, tone = full ? '#ffb09a' : '#ffe08a'; o2.textAlign = line ? 'right' : low ? 'center' : 'left'; inked(text, line ? x - 24 : low ? x : x + 24, low ? y + 36 : y + 6, tone); o2.restore();
+}
 function charmRow(dt) {
-    if (mode !== 'fight' && mode !== 'shop') return; if (mode === 'shop' && HH >= 480 && W < 700) return;
+    if (mode !== 'fight' && mode !== 'shop') return; if (mode === 'shop') charmSockets();
     g.charms.forEach((id, i) => {
         if (flying.some(f => f.id === id)) return; const [x, y] = charmSpot(i), a = charmGlow[id] = Math.max(0, (charmGlow[id] || 0) - dt * 2.4), s = 32 * (1 + a * 0.6), c = charmCell(id);
         const off = id === 'FEATHER' && g.deck.length > 10 || id === 'HOARD' && g.deck.length < 20 || id === 'INSURE' && g.saved && mode === 'fight' || id === 'ALLIN' && g.hearts > 1 && mode === 'fight' || id === 'LONER' && !g.alone && mode === 'fight' || id === 'GLASS' && !g.fresh && mode === 'fight' || id === 'STOP' && g.next >= 6 && mode === 'fight' || id === 'CROWN' && !g.crowns && mode === 'fight';
