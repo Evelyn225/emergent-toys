@@ -7,7 +7,7 @@ function endScreen() {
 }
 // What there is room for between the words and the buttons.
 function endRoom() {
-    const low = HH < 480, s = $('say'), top = s.offsetTop + s.offsetHeight, bot = HH - $('do').offsetHeight - (low ? 8 : 18), facts = (low ? 24 : 54) + (g.gain ? low ? 24 : 38 : 0), room = bot - top - facts, h = Math.min(room * (low ? 0.72 : 0.8), W * 0.42, 290);
+    const low = HH < 480, s = $('say'), top = s.offsetTop + s.offsetHeight, bot = HH - $('do').offsetHeight - (low ? 8 : 18), facts = (low ? 28 : 58) + (g.gain ? low ? 24 : 38 : 0), room = bot - top - facts, h = Math.min(room * (low ? 0.72 : 0.8), W * 0.42, 290);
     return { h: h < 56 ? 0 : h, y: top + room * 0.5, under: bot - facts, bot };
 }
 function endCards(put) {
@@ -20,19 +20,20 @@ function endCards(put) {
 const bestPair = () => Object.entries(g.pulled).sort((a, b) => b[1] - a[1])[0];
 function endOver() {
     if (!g.wave) return; const a = clamp((now - endAt - 0.8) / 0.4, 0, 1), low = HH < 480; if (!a) return; const { under } = endRoom(), pair = bestPair(); let y = under; o2.textAlign = 'center';
-    const put = (text, x, y, z, tone) => { o2.font = z + 'px House, Georgia'; o2.lineWidth = 4; o2.strokeStyle = '#06120e'; o2.strokeText(text, x, y); o2.fillStyle = tone; o2.fillText(text, x, y); }; o2.globalAlpha = a * 0.72; const box = Math.min(W - 12, 470), tall = endRoom().bot - under; o2.fillStyle = '#06120e'; o2.beginPath(); o2.roundRect(W / 2 - box / 2, under - 4, box, tall, 12); o2.fill(); o2.globalAlpha = a;
+    const put = (text, x, y, z, tone) => { o2.font = z + 'px House, Georgia'; o2.fillStyle = tone; o2.fillText(text, x, y); }, box = Math.min(W - 16, 480), tall = endRoom().bot - under; o2.globalAlpha = a; plank(o2, W / 2 - box / 2, under - 6, box, tall, 'dark', 2);
     if (low) { put(g.kills + ' dice down   ' + g.top + ' in a row', W / 2, y + 15, Math.min(18, W / 32), '#ffce54'); y += 24; }
     else {
-        [[g.kills, g.kills === 1 ? 'die down' : 'dice down'], [g.top, 'in a row'], pair ? [pair[1], H.COMBOS.find(c => c.id === pair[0]).name] : [g.deck.length, 'cards']].forEach(([n, what], i) => { const x = W / 2 + (i - 1) * Math.min(130, W / 3.4); put(n, x, y + 24, 30, '#ffce54'); put(what, x, y + 45, 17, '#e8dcc0'); }); y += 54;
+        [[g.kills, g.kills === 1 ? 'die down' : 'dice down'], [g.top, 'in a row'], pair ? [pair[1], H.COMBOS.find(c => c.id === pair[0]).name] : [g.deck.length, 'cards']].forEach(([n, what], i) => { const x = W / 2 + (i - 1) * Math.min(130, W / 3.4); put(n, x, y + 26, 32, '#ffce54'); put(what, x, y + 45, 18, '#fff3d6'); }); y += 54;
     }
     if (g.gain) xpBar(y + (low ? 12 : 22), low); o2.globalAlpha = 1;
 }
 // It fills up through each level it passes.
 function xpBar(y, low) {
-    const { from, to } = g.gain, a = calm.matches ? 1 : clamp((now - endAt - 1.1) / 1.3, 0, 1), xp = from + (to - from) * (1 - (1 - a) ** 2), L = H.levelOf(xp), w = Math.min(W - 40, 420), x = W / 2 - w / 2, was = H.levelOf(from).n; if (L.n - was > rung) { rung = L.n - was; [0, 4, 7, 12].forEach((n, i) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.35, 0.14, 'triangle', i * 0.06)); buzz([20, 30, 40]); screenBurst(W / 2, y, 34, '#7dfcff', 380); }
+    const { from, to } = g.gain, a = calm.matches ? 1 : clamp((now - endAt - 1.1) / 1.3, 0, 1), xp = from + (to - from) * (1 - (1 - a) ** 2), L = H.levelOf(xp), w = Math.min(W - 48, 436), x = W / 2 - w / 2, was = H.levelOf(from).n; if (L.n - was > rung) { rung = L.n - was; [0, 4, 7, 12].forEach((n, i) => tone(523 * 2 ** (n / 12), 525 * 2 ** (n / 12), 0.35, 0.14, 'triangle', i * 0.06)); buzz([20, 30, 40]); screenBurst(W / 2, y, 34, '#7dfcff', 380); }
     if (a > 0 && a < 1 && often('xp', 0.05)) tone(500 + a * 500, 520 + a * 500, 0.03, 0.06, 'triangle');
-    o2.fillStyle = '#000b'; o2.beginPath(); o2.roundRect(x - 2, y - 2, w + 4, 14, 7); o2.fill(); o2.fillStyle = '#7dfcff'; o2.beginPath(); o2.roundRect(x, y, Math.max(10, w * (L.need ? L.into / L.need : 1)), 10, 5); o2.fill();
-    const z = low ? 15 : 17; o2.font = z + 'px House, Georgia'; o2.lineWidth = 4; o2.strokeStyle = '#06120e'; for (const [t, side, k] of [['Level ' + L.n, 'left', x], ['+' + (to - from) + ' XP', 'right', x + w]]) { o2.textAlign = side; o2.strokeText(t, k, y - 5); o2.fillStyle = '#fff3d6'; o2.fillText(t, k, y - 5); } o2.textAlign = 'center';
+    // Ten notches to a level.
+    o2.fillStyle = INK; o2.fillRect(x - 2, y - 2, w + 4, 14); const full10 = (L.need ? L.into / L.need : 1) * 10, step = w / 10; for (let i = 0; i < 10; i++) { const k = clamp(full10 - i, 0, 1), sx = Math.round(x + i * step), sw = Math.round(step) - 2; o2.fillStyle = '#2c1c38'; o2.fillRect(sx, y, sw, 10); if (k > 0) { o2.fillStyle = '#7dfcff'; o2.fillRect(sx, y, Math.ceil(sw * k), 10); o2.fillStyle = '#e6ffff'; o2.fillRect(sx, y, Math.ceil(sw * k), 2); } }
+    const z = low ? 15 : 17; o2.font = z + 'px House, Georgia'; for (const [t, side, k] of [['Level ' + L.n, 'left', x], ['+' + (to - from) + ' XP', 'right', x + w]]) { o2.textAlign = side; o2.fillStyle = '#fff3d6'; o2.fillText(t, k, y - 5); } o2.textAlign = 'center';
 }
 
 // ---------- the house comes down: one enormous die lands on the table, cracks, and turns out to be full of chips

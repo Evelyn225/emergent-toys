@@ -8,7 +8,7 @@ const treeButton = back => ['Upgrades' + (ready() ? ' (' + ready() + ')' : ''), 
 const FELT = ['#d8273a', '#e0a02c', '#8a45d6', '#1f8f6d'];
 
 function nodeAt(i) {
-    const low = HH < 480, top = low ? 92 : 178, bot = low ? 62 : 92, w = Math.min(W - 16, 760), rh = (HH - top - bot) / 4, p = H.PERKS[i];
+    const low = HH < 480, top = low ? 104 : underSign() + 14, bot = low ? 62 : 84, w = Math.min(W - 16, 760), rh = (HH - top - bot) / 4, p = H.PERKS[i];
     return [W / 2 + (p.branch - 1.5) * w / 4, top + (p.step + 0.44) * rh, Math.min(w / 4 * 0.72, rh * 0.66, 104)];
 }
 function openTree(back) { mode = 'tree'; treeBack = back || treeBack; node = -1; shown = []; pack = null; hover = [-999, -999]; say('Upgrades', 'These last for good.' + (H.spares(book) ? ' Trade your spare cards for more tickets.' : ' You earn tickets every run.')); layTree(); treeButtons(); }
@@ -40,20 +40,20 @@ const PERK_ART = {
 };
 // Poker chips: 0 not yet, 1 can be had next, 2 yours.
 function chip(i, state) {
-    const key = i + '/' + state; if (chipArt[key]) return chipArt[key]; const k = document.createElement('canvas'); k.width = k.height = 220; const c = k.getContext('2d'), p = H.PERKS[i], tone = state === 2 ? FELT[p.branch] : state ? '#3a4a44' : '#1b2623', pale = state === 2 ? '#fff3d6' : state ? '#a9b5a6' : '#4a5954';
+    const key = i + '/' + state; if (chipArt[key]) return chipArt[key]; const k = document.createElement('canvas'); k.width = k.height = 220; const c = k.getContext('2d'), p = H.PERKS[i], tone = state === 2 ? FELT[p.branch] : state ? '#6a4c80' : '#33204a', pale = state === 2 ? '#fff3d6' : state ? '#fff3d6' : '#7a629a';
     c.translate(110, 110); c.fillStyle = '#0007'; c.beginPath(); c.arc(0, 6, 102, 0, 7); c.fill(); c.fillStyle = tone; c.beginPath(); c.arc(0, 0, 101, 0, 7); c.fill(); c.fillStyle = pale; for (let n = 0; n < 8; n++) { c.save(); c.rotate(n * Math.PI / 4 + 0.2); c.beginPath(); c.arc(0, 0, 101, -0.17, 0.17); c.arc(0, 0, 80, 0.17, -0.17, true); c.fill(); c.restore(); }
-    c.strokeStyle = pale; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 76, 0, 7); c.stroke(); c.fillStyle = state === 2 ? '#1d1220' : '#0c1512'; c.beginPath(); c.arc(0, 0, 72, 0, 7); c.fill();
+    c.strokeStyle = pale; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 76, 0, 7); c.stroke(); c.fillStyle = state === 2 ? '#1d1220' : state ? '#2c1c38' : '#241634'; c.beginPath(); c.arc(0, 0, 72, 0, 7); c.fill();
     const m = document.createElement('canvas'); m.width = m.height = 180; const d = m.getContext('2d'); d.translate(90, 90); d.scale(0.86, 0.86); d.fillStyle = d.strokeStyle = state === 2 ? '#ffce54' : pale; d.lineWidth = 8; d.lineJoin = d.lineCap = 'round'; PERK_ART[p.id](d); c.drawImage(m, -90, -90); return chipArt[key] = k;
 }
 function treeOver(dt) {
     o2.textAlign = 'center'; const low = HH < 480;
-    H.BRANCHES.forEach((b, i) => { const [x, y, d] = nodeAt(i * 4); o2.globalAlpha = 1; o2.fillStyle = '#fff3d6'; o2.font = (low ? 17 : 22) + 'px House, Georgia'; o2.fillText(b, x, y - d / 2 - (low ? 7 : 12)); });
-    H.PERKS.forEach((p, i) => { if (!p.step) return; const [x, y, d] = nodeAt(i), [, y0] = nodeAt(i - 1), on = book.perks.includes(p.id); o2.globalAlpha = 1; o2.strokeStyle = on ? FELT[p.branch] : H.nextIn(book, p) ? '#8b9488' : '#2c3a35'; o2.lineWidth = on ? 6 : 3; o2.beginPath(); o2.moveTo(x, y0 + d / 2); o2.lineTo(x, y - d / 2); o2.stroke(); });
+    H.BRANCHES.forEach((b, i) => { const [x, y, d] = nodeAt(i * 4); o2.globalAlpha = 1; o2.font = (low ? 18 : 24) + 'px House, Georgia'; inked(b, x, y - d / 2 - (low ? 6 : 10), '#fff3d6'); });
+    H.PERKS.forEach((p, i) => { if (!p.step) return; const [x, y, d] = nodeAt(i), [, y0] = nodeAt(i - 1), on = book.perks.includes(p.id); o2.globalAlpha = 1; o2.strokeStyle = on ? FELT[p.branch] : H.nextIn(book, p) ? '#a58ab8' : '#1d1220'; o2.lineWidth = on ? 8 : 6; o2.beginPath(); o2.moveTo(x, y0 + d / 2); o2.lineTo(x, y - d / 2); o2.stroke(); });
     H.PERKS.forEach((p, i) => {
         const [x, y, d] = nodeAt(i), on = book.perks.includes(p.id), next = H.nextIn(book, p), can = next && book.tickets >= p.cost, f = flips[i] = Math.max(0, (flips[i] || 0) - dt * 1.6), near = Math.hypot(hover[0] - x, hover[1] - y) < d / 2, z = d * (node === i ? 1.12 : near ? 1.06 : 1) * (can && !calm.matches ? 1 + Math.sin(now * 3.2) * 0.025 : 1), sx = Math.cos(f * f * Math.PI * 6);
-        if (can) { o2.shadowColor = '#ffce54'; o2.shadowBlur = 16; } o2.save(); o2.translate(x, y - Math.sin(f * Math.PI) * 26); o2.scale(Math.abs(sx) < 0.06 ? 0.06 : sx, 1); o2.drawImage(chip(i, on && f < 0.75 ? 2 : next || on ? 1 : 0), -z / 2, -z / 2, z, z); o2.restore(); o2.shadowBlur = 0;
+        o2.save(); o2.translate(x, y - Math.sin(f * Math.PI) * 26); o2.scale(Math.abs(sx) < 0.06 ? 0.06 : sx, 1); o2.drawImage(chip(i, on && f < 0.75 ? 2 : next || on ? 1 : 0), -z / 2, -z / 2, z, z); o2.restore();
         if (node === i) { o2.strokeStyle = '#fff3d6'; o2.lineWidth = 2; o2.beginPath(); o2.arc(x, y, z / 2 + 4, 0, 7); o2.stroke(); }
-        if (!on) { const s = low ? 15 : 18, ty = y + d / 2 + s * (low ? 0.5 : 0.72); o2.font = s + 'px House, Georgia'; o2.lineWidth = 4; o2.strokeStyle = '#06120e'; o2.strokeText(p.cost, x + (low ? d / 2 + 6 : 0), low ? y + 5 : ty + 3); o2.fillStyle = can ? '#ffce54' : next ? '#c9c4b0' : '#66746d'; o2.fillText(p.cost, x + (low ? d / 2 + 6 : 0), low ? y + 5 : ty + 3); }
+        if (!on) { const s = low ? 15 : 18, ty = y + d / 2 + s * (low ? 0.5 : 0.72); label(String(p.cost), x + (low ? d / 2 + 14 : 0), low ? y : ty - 2, Math.max(15, s), can ? 'gold' : next ? 'dark' : 'off', { tone: can ? INK : next ? '#fff3d6' : '#9a86aa', icon: 'ticket' }); }
     });
 }
 function binderButtons() { buttons(...(taught() ? tradeButton(note => { openBinder(leave); say('Binder', note); }) : []), ['Close', shut, true]); }

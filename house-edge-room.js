@@ -255,7 +255,7 @@ function drawRoom(dt) {
     // The button on the front of the shelf. It really goes in.
     each((t, i) => {
         const has = hasToy(t.id), on = book.toy === t.id, near = Math.abs(hover[0] - toyAt(i).x) < 46 * first.u && Math.abs(hover[1] - toyAt(i).y - 14 * first.u) < 11 * first.u, d = Math.min(1, room.press[i] * 1.6) * 2.4 + (on ? 1 : 0), text = has ? t.name : t.cost + ' tickets';
-        box(c, -45, 5, 90, 19, 6, '#12060a'); box(c, -43, 9, 86, 14, 5, on ? '#17683e' : has ? '#7a4a10' : '#3a3040'); box(c, -43, 6 + d, 86, 13.5, 5, shade(c, 0, 6 + d, 0, 19 + d, ...(on ? ['#c8ffd8', '#4fe08a', '#2fb86a'] : has ? ['#fff0b8', near ? '#ffd970' : '#f0bc4c', '#c98a24'] : near ? ['#8a7c94', '#6a5c74', '#54485e'] : ['#7a6c84', '#5a4c64', '#463a50'])));
+        box(c, -45, 5, 90, 19, 2, '#12060a'); box(c, -43, 9, 86, 14, 1, on ? '#17683e' : has ? '#7a4a10' : '#3a3040'); box(c, -43, 6 + d, 86, 13.5, 1, shade(c, 0, 6 + d, 0, 19 + d, ...(on ? ['#c8ffd8', '#4fe08a', '#2fb86a'] : has ? ['#fff0b8', near ? '#ffd970' : '#f0bc4c', '#c98a24'] : near ? ['#8a7c94', '#6a5c74', '#54485e'] : ['#7a6c84', '#5a4c64', '#463a50'])));
         c.fillStyle = has ? '#2a1208' : room.on === i ? '#ffce54' : '#efe4d0'; c.font = '12.5px House, Georgia'; c.textAlign = 'center'; c.fillText(text, 0, 17 + d, 80);
     });
     each((t, i) => { const s = room.sheets[i]; if (s && s.off) s.draw(c); });

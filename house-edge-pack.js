@@ -46,7 +46,7 @@ const crinkle = (v = 0.3) => { hiss(rand(3200, 8000), rand(1800, 4200), rand(0.0
 function showPack(got, id = 'ANY') {
     mode = 'pack'; $('pockets').replaceChildren(); shown = []; pile = null; const order = got.slice().sort((a, b) => a.finish - b.finish);      // the best one is always at the bottom
     pack = { id, got: order, best: order[order.length - 1].finish, x: W / 2, y: 0, ox: 0, oy: -HH * 0.7, vx: 0, vy: 0, h: 300, t: 0, open: 0, tear: 0, side: 1, tx: 0, ty: 0, press: 0, crush: 0, at: [0.5, 0.5], grab: null, auto: false, gone: false, body: { x: W / 2, y: -999, q: [0, 0, 0, 1] }, strip: { x: W / 2, y: -999, q: [0, 0, 0, 1] } };
-    say(g.wave ? packOf(id).name : !g.first ? 'Second pack' : g.daily ? "Today's run" : g.start === 'HOUSE' ? 'House Edge' : deckOf(g.start).name, g.first && g.daily ? 'Everyone plays the ' + deckOf(g.start).name + ' with the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Pull a finger across the top to tear it open.');
+    say(g.wave ? packOf(id).name : !g.first ? 'Second pack' : g.daily ? "Today's run" : g.start === 'HOUSE' ? '' : deckOf(g.start).name, g.first && g.daily ? 'Everyone plays the ' + deckOf(g.start).name + ' with the same cards today, and no upgrades.' + (book.day === g.daily ? ' Your best is wave ' + book.dayBest + '.' : '') : 'Pull a finger across the top to tear it open.');
     buttons(['Tear it open', tear, true], ...(g.first ? homeButtons([got, id]) : [])); fitPack();
 }
 function fitPack() { if (pack && !pack.open) { const [a, b] = packRoom(); pack.x = W / 2; pack.h = packH(); pack.y = (a + b) / 2; } }
@@ -91,7 +91,7 @@ function movePack(dt) {
 }
 
 // ---------- the pile
-function pileSpot() { const low = HH < 480, top = low ? 74 : 168, small = Math.min(W / 5 * 1.2, HH * 0.17, 130), bot = (low ? 58 : 84) + small + 14; return { h: Math.min(HH - top - bot, W * 1.02, 420), y: top + (HH - top - bot) / 2, small, ty: HH - (low ? 58 : 84) - small / 2 }; }
+function pileSpot() { const low = HH < 480, top = low ? 82 : underSign() + 6, small = Math.min(W / 5 * 1.2, HH * 0.17, 130), bot = (low ? 58 : 84) + small + 14; return { h: Math.min(HH - top - bot, W * 1.02, 420), y: top + (HH - top - bot) / 2, small, ty: HH - (low ? 58 : 84) - small / 2 }; }
 function deal() {
     mode = 'reveal'; hover = [-999, -999]; const z = pileSpot(); pile = { at: 0, grab: null, done: false, pulse: 0 };
     shown = pack.got.map((card, i) => ({ card, isNew: pack.fresh?.includes(card), h: pack.h * 0.9, x: pack.body.x, y: pack.body.y + pack.h * 0.03, vx: 0, vy: 0, tx: 0, ty: 0, th: z.h, face: card.finish ? 0 : 1, up: !card.finish, lean: rand(-0.035, 0.035), spin: 0, a: 0, b: 0, glow: 0, off: 0 })); topCard();
@@ -111,7 +111,7 @@ function shone(s) {          // the moment a shiny one is over
 }
 function finishPile() { if (!pile || pile.done) return; pile.done = true; pile.grab = null; const best = shown[shown.length - 1], unseen = shown.some(s => !s.up); shown.forEach(s => { s.up = true; s.auto = false; s.loose = 0; }); if (unseen) { screenBurst(W / 2, HH / 2, 30 + best.card.finish * 12, lightOf(best.card.finish), 460); tone(660, 670, 0.35, 0.13, 'triangle'); tone(990, 1000, 0.4, 0.12, 'triangle', 0.09); } layReveal(); describe(best.card, best.isNew); revealed(); }
 function layReveal() {
-    const z = pileSpot(), wide = W > HH * 1.05, top = HH < 480 ? 62 : 158, bot = HH < 480 ? 66 : 96, room = HH - top - bot, h = wide ? Math.min(room * 0.86, W / 5 * 1.2, 330) : Math.min(room / 2 * 0.92, W / 3 * 1.27);
+    const z = pileSpot(), wide = W > HH * 1.05, top = HH < 480 ? 74 : underSign() + 8, bot = HH < 480 ? 66 : 96, room = HH - top - bot, h = wide ? Math.min(room * 0.86, W / 5 * 1.2, 330) : Math.min(room / 2 * 0.92, W / 3 * 1.27);
     shown.forEach((s, i) => {
         if (pile.done) { const row = wide || i < 3 ? 0 : 1, n = wide ? 5 : row ? 2 : 3, k = row ? i - 3 : i; s.th = h; s.tx = W / 2 + (k - (n - 1) / 2) * h * 0.72 * 1.07; s.ty = top + (wide ? room / 2 : room * (row ? 0.75 : 0.25)); }
         else if (i < pile.at) { s.th = z.small; s.tx = W / 2 + (i - 2) * z.small * 0.78; s.ty = z.ty; } else { const under = i - pile.at; s.th = z.h; s.tx = W / 2 + under * 2; s.ty = z.y + under * 5; }

@@ -9,7 +9,7 @@ const packDoes = id => packOf(id).does || 'Five cards, all from ' + listed(g.inP
 const mine = () => H.openTo(book.xp, book.early), myLevel = () => H.levelOf(book.xp).n;
 
 function boardAt(i) {
-    const n = board.items.length, low = HH < 480, top = low ? 72 : 176, bot = low ? 62 : 128, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
+    const n = board.items.length, low = HH < 480, top = low ? 78 : underSign() + 8, bot = low ? 62 : 100, room = HH - top - bot, w = Math.min(W - 16, 1080); let best = null;
     for (let cols = 1; cols <= n; cols++) { const rows = Math.ceil(n / cols), h = Math.min(w / cols * 0.9 / 0.72, room / rows * 0.88, 290); if (!best || h > best.h) best = { cols, rows, h }; }
     const { cols, rows, h } = best, r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return [W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.8, top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h];
 }
@@ -23,7 +23,7 @@ function boardCards(put, dt) {
     });
 }
 function boardOver() {
-    board.items.forEach((it, i) => { const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24); if (it.lock) tag('Level ' + it.lock, x, y, z, '#cfc6b4'); else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z); });
+    board.items.forEach((it, i) => { const [x, y, h] = boardAt(i), z = clamp(h * 0.11, 15, 24); if (it.lock) tag('Level ' + it.lock, x, y, z, 'paper'); else if (it.note) tag(it.note, x + h * 0.2, y - h * 0.5, z); });
 }
 // ---------- what a run starts with
 function openDecks() {
@@ -56,7 +56,7 @@ function drawPack(small, place, id, tones, light, subject, name, line, c) {
     small(s => { const p = paint([b => { const f = b.createLinearGradient(0, 0, 100, 139); tones.forEach((t, i) => f.addColorStop([0, 0.3, 0.62, 1][i], t)); b.fillStyle = f; b.fillRect(0, 0, 100, 139); b.save(); b.translate(5, 26); bits2.rays(b, 45, 40, 18, light + '3a'); b.restore(); const g2 = b.createRadialGradient(50, 64, 4, 50, 64, 52); g2.addColorStop(0, light); g2.addColorStop(1, light + '00'); b.fillStyle = g2; b.fillRect(0, 0, 100, 139); }, subject,
         b => { for (const [x, y, k] of [[16, 34, 6], [84, 38, 5], [80, 84, 6], [19, 86, 4]]) bits2.star(b, x, y, k, 1.1, 4, '#fff'); }], PW, PH, 21); place(s, PACK_CELL[id], p, 0, 0);
         for (const [y, h] of [[0, 13], [130, 9]]) for (let x = 0; x < PW; x += 2) { s.fillStyle = x % 4 ? '#ffffff3a' : '#00000040'; s.fillRect(x, y, 2, h); } s.fillStyle = '#0d0a14'; s.beginPath(); s.arc(50, 6, 2.6, 0, 7); s.fill(); s.fillStyle = '#ffffffb0'; for (let x = 2; x < PW; x += 5) s.fillRect(x, 19, 3, 1); });
-    c.textAlign = 'center'; c.font = '92px House, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(name, 200, 452, 370); c.fillStyle = '#fff3d6'; c.fillText(name, 200, 452, 370); c.font = '38px House, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText(line, 200, 502);
+    c.textAlign = 'center'; c.font = '92px HouseBig, Georgia'; c.lineJoin = 'round'; c.lineWidth = 16; c.strokeStyle = '#1d0a24'; c.strokeText(name, 200, 452, 370); c.fillStyle = '#fff3d6'; c.fillText(name, 200, 452, 370); c.font = '38px HouseBig, Georgia'; c.fillStyle = '#ffe9b0'; c.fillText(line, 200, 502);
 }
 const flameOn = (c, x, y, k) => { for (const [s, t] of [[1, '#d8321a'], [0.74, '#ff7a1c'], [0.48, '#ffc53d'], [0.24, '#fff3b0']]) { c.fillStyle = t; c.save(); c.translate(x, y); c.scale(k * s, k * s); c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(-26, 0, -26, -24, -13, -36); c.bezierCurveTo(-13, -28, -8, -26, -6, -26); c.bezierCurveTo(-8, -42, 0, -52, 8, -60); c.bezierCurveTo(6, -44, 24, -34, 22, -16); c.bezierCurveTo(21, -4, 12, 0, 0, 0); c.fill(); c.restore(); } };
 const flakeOn = (c, x, y, r, tone, w) => { c.strokeStyle = tone; c.lineWidth = w; c.lineCap = 'round'; for (let i = 0; i < 6; i++) { c.save(); c.translate(x, y); c.rotate(i * Math.PI / 3); c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -r); c.moveTo(-r * 0.28, -r * 0.86); c.lineTo(0, -r * 0.58); c.lineTo(r * 0.28, -r * 0.86); c.stroke(); c.restore(); } };

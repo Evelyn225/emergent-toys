@@ -55,8 +55,7 @@ function drawCharms(cell, small, place, write, c) {
             }
             s.putImageData(d, 0, 0);
         });
-        c.fillStyle = 'rgb(' + dark + ')'; c.beginPath(); c.roundRect(14, 452, CW - 28, 92, 46); c.fill(); c.fillStyle = rgb; c.beginPath(); c.roundRect(18, 452, CW - 36, 84, 42); c.fill(); c.fillStyle = '#150d1c'; c.beginPath(); c.roundRect(25, 459, CW - 50, 70, 35); c.fill();
-        write(name, 512, 58, rgb, CW - 80);
+        plank(c, 16, 448, CW - 32, 96, [rgb, '#fffaea', 'rgb(' + dark + ')'], 2, 4); c.font = '60px HouseBig, Georgia'; c.textAlign = 'center'; c.fillStyle = INK; c.fillText(name, CW / 2, 510, CW - 72);
     });
     H.CHARMS.forEach((k, i) => one(CHARM + i, k.id, k.name, k.cost > 50 ? 'purple' : k.cost > 30 ? 'gold' : 'silver')); one(HEART, 'HEART', 'A heart', 'red'); one(PURSE, 'PURSE', 'Chips', 'green');
 }

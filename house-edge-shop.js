@@ -12,7 +12,7 @@ function layButtons(list) {
     $('pockets').replaceChildren(...list.map(([x, y, h, label, act, off]) => { const b = document.createElement('button'); b.style.cssText = 'left:' + (x - h * 0.36) + 'px;top:' + (y - h / 2) + 'px;width:' + h * 0.72 + 'px;height:' + h + 'px'; b.setAttribute('aria-label', label); b.disabled = !!off; b.addEventListener('click', () => { wake(); act(); }); return b; }));
 }
 function shelfAt(i) {
-    const n = g.picking() ? 3 : 6, low = HH < 480, wide = W > HH * 1.05, cols = wide ? n : 3, rows = n / cols, top = low ? n === 6 ? 100 : 66 : n === 6 && !wide ? 178 : 158, bot = shelfBot + (n === 3 && low ? 40 : 10), cw = Math.min(W - (low ? 100 : 16), n === 3 ? 780 : 1080) / cols, rh = Math.min((HH - top - bot) / rows, 330), h = Math.min(rh * (n === 3 ? 0.84 : 0.8), n === 3 ? 330 : rh - 34, cw * 0.92 / 0.72);
+    const n = g.picking() ? 3 : 6, low = HH < 480, wide = W > HH * 1.05, cols = wide ? n : 3, rows = n / cols, top = low ? 84 : underSign() + (n === 3 ? 36 : 4), bot = shelfBot + (n === 3 && low ? 40 : 10), cw = Math.min(W - (low ? 100 : 16), n === 3 ? 780 : 1080) / cols, rh = Math.min((HH - top - bot) / rows, 330), h = Math.min(rh * (n === 3 ? 0.84 : 0.8), n === 3 ? 330 : rh - 36, cw * 0.92 / 0.72);
     return [W / 2 + (i % cols - (cols - 1) / 2) * cw, top + (HH - top - bot - rh * rows) / 2 + (Math.floor(i / cols) + (n === 3 ? 0.5 : 0.45)) * rh, h];
 }
 // Between waves: first a free pick of three, then the store if it is open, then on.
@@ -66,24 +66,22 @@ function flyBy(put, dt) {
     flying = flying.filter(f => f.t < 0.55);
 }
 function shopOver() {
-    g.shelf.forEach((it, i) => { if (it.what !== 'card' || it.sold || soldAt[i] || picked === i) return; const have = new Set(g.deck.map(c => c.kind)); if (it.card.finish < 4 && g.alike(it.card).length > 1) { const [x, y, h] = shelfAt(i); tag('Makes three', x + h * 0.14, y - h * 0.56, clamp(h * 0.1, 12, 22), '#b6ff9d'); } else if (H.partners(it.card.kind).some(k => have.has(k))) { const [x, y, h] = shelfAt(i); tag('Combo', x + h * 0.2, y - h * 0.56, clamp(h * 0.1, 12, 22), '#7dfcff'); } });
-    storeTrack(); if (g.picking()) { g.shelf.forEach((it, i) => { if (it.what !== 'chips') return; const [x, y, h] = shelfAt(i), z = h * 0.16; o2.textAlign = 'center'; o2.globalAlpha = 1; o2.font = z + 'px House, Georgia'; o2.lineWidth = 6; o2.strokeStyle = '#0d1f18'; o2.strokeText('+' + it.n, x - z * 0.4, y - h * 0.2); o2.fillStyle = '#ffce54'; o2.fillText('+' + it.n, x - z * 0.4, y - h * 0.2); coin(x + o2.measureText('+' + it.n).width / 2 + z * 0.1, y - h * 0.2 - z * 0.3, z * 0.36); }); return; }
+    g.shelf.forEach((it, i) => { if (it.what !== 'card' || it.sold || soldAt[i] || picked === i) return; const have = new Set(g.deck.map(c => c.kind)); if (it.card.finish < 4 && g.alike(it.card).length > 1) { const [x, y, h] = shelfAt(i); tag('Makes 3', x + h * 0.14, y - h * 0.54, clamp(h * 0.1, 15, 22), 'mint'); } else if (H.partners(it.card.kind).some(k => have.has(k))) { const [x, y, h] = shelfAt(i); tag('Combo', x + h * 0.18, y - h * 0.54, clamp(h * 0.1, 15, 22), 'sky'); } });
+    storeTrack(); if (g.picking()) { g.shelf.forEach((it, i) => { if (it.what !== 'chips') return; const [x, y, h] = shelfAt(i), z = h * 0.16; label('+' + it.n, x, y - h * 0.26, Math.max(18, z), 'gold', { chip: 'chip' }); }); return; }
     g.shelf.forEach((it, i) => {
-        const [x, y, h] = shelfAt(i), py = y + h * 0.5 + Math.max(15, h * 0.1), z = Math.max(18, h * 0.12); o2.textAlign = 'center'; o2.globalAlpha = 1;
-        if (it.sold) { o2.strokeStyle = '#ffffff2e'; o2.lineWidth = 1.5; o2.setLineDash([6, 6]); o2.beginPath(); o2.roundRect(x - h * 0.36, y - h / 2, h * 0.72, h, h * 0.045); o2.stroke(); o2.setLineDash([]); o2.fillStyle = '#ffffff70'; o2.font = z + 'px House, Georgia'; o2.fillText('Sold', x, py + z * 0.3); return; }
-        const can = g.canBuy(it), text = it.what === 'heart' && g.hearts >= g.most ? 'Full' : String(g.cost(it)), r = z * 0.42; o2.font = z + 'px House, Georgia'; const w = o2.measureText(text).width, plain = text === 'Full', x0 = x - (plain ? 0 : r + 3);
-        o2.lineWidth = 4; o2.strokeStyle = '#06120e'; o2.strokeText(text, x + (plain ? 0 : r + 2), py + z * 0.3); o2.fillStyle = can ? '#ffce54' : '#a89f8c'; o2.fillText(text, x + (plain ? 0 : r + 2), py + z * 0.3); if (!plain) coin(x0 - w / 2, py, r, can);
+        const [x, y, h] = shelfAt(i), z = clamp(h * 0.12, 18, 24), py = y + h * 0.5 + z * 0.66; o2.globalAlpha = 1;
+        if (it.sold) { plank(o2, x - h * 0.34, y - h * 0.47, h * 0.68, h * 0.94, 'well', 1); o2.fillStyle = '#4f8a68'; o2.textAlign = 'center'; o2.font = z + 'px House, Georgia'; o2.fillText('Sold', x, y + z * 0.3); return; }
+        const plain = it.what === 'heart' && g.hearts >= g.most, can = g.canBuy(it); label(plain ? 'Full' : String(g.cost(it)), x, py, z, can ? 'dark' : 'off', { chip: plain ? '' : can ? 'chip' : 'dull', tone: can ? '#ffce54' : '#a99bb0' });
     });
 }
 // How long until the store opens: a chip for every wave still to go.
 function storeTrack() {
-    const n = g.storeIn(); if (!g.picking() && (g.shelf.length || !$('do').children.length)) return; const total = H.STORE, r = 9, low = HH < 480, y = g.picking() ? low ? HH - shelfBot - 20 : shelfAt(0)[1] - shelfAt(0)[2] / 2 - 34 : HH * 0.38, big = g.picking() ? 1 : low ? 1.2 : 1.6, text = storeText(); o2.save(); o2.translate(W / 2, y); o2.scale(big, big); o2.globalAlpha = 1; o2.textAlign = 'left'; o2.font = (W < 350 ? 16 : 18) + 'px House, Georgia'; const w = o2.measureText(text).width, room = Math.min(1, (W / big - 24) / (w + total * 24 + 8)); o2.scale(room, room); let x = -(w + total * 24 + 8) / 2;
-    for (let i = 0; i < total; i++) { const on = i < total - n; if (on) coin(x + r, 0, r); else { o2.strokeStyle = '#fff3d666'; o2.lineWidth = 1.5; o2.beginPath(); o2.arc(x + r, 0, r - 1, 0, 7); o2.stroke(); } x += 24; } o2.lineWidth = 4; o2.strokeStyle = '#06120e'; o2.strokeText(text, x + 6, 6); o2.fillStyle = '#ffce54'; o2.fillText(text, x + 6, 6); o2.restore();
+    const n = g.storeIn(); if (!g.picking() && (g.shelf.length || !$('do').children.length)) return; const total = H.STORE, r = 9, low = HH < 480, y = g.picking() ? low ? HH - shelfBot - 20 : shelfAt(0)[1] - shelfAt(0)[2] / 2 - 26 : HH * 0.38, text = storeText(); o2.save(); o2.globalAlpha = 1; o2.font = '18px House, Georgia'; const w = o2.measureText(text).width, wide = w + total * 22 + 6; let x = W / 2 - wide / 2;
+    for (let i = 0; i < total; i++) { stamp(i < total - n ? 'chip' : 'dull', x + r, y, 18); x += 22; } o2.textAlign = 'left'; inked(text, x + 6, y + 6, '#ffe08a'); o2.restore();
 }
-function coin(x, y, r, bright = true) { o2.fillStyle = bright ? '#d8273a' : '#6b4a48'; o2.beginPath(); o2.arc(x, y, r, 0, 7); o2.fill(); o2.strokeStyle = '#fff3d6'; o2.lineWidth = r * 0.34; o2.setLineDash([r * 0.62, r * 0.43]); o2.beginPath(); o2.arc(x, y, r * 0.82, 0, 7); o2.stroke(); o2.setLineDash([]); o2.beginPath(); o2.lineWidth = Math.max(1, r * 0.12); o2.arc(x, y, r * 0.46, 0, 7); o2.stroke(); }
 
 // ---------- the charms you own, small, under the hearts
-const charmSpot = i => { const per = Math.max(6, Math.floor((Math.min(W, 520) - 90) / 34)); return HH < 480 ? [28 + Math.floor(i / 7) * 34, 78 + i % 7 * 34] : [28 + i % per * 34, 76 + Math.floor(i / per) * 34]; };
+const charmSpot = i => { const per = Math.max(6, Math.floor((Math.min(W, 520) - 90) / 34)); return HH < 480 ? [26 + Math.floor(i / 7) * 34, 70 + i % 7 * 34] : [26 + i % per * 34, 80 + Math.floor(i / per) * 34]; };
 function charmRow(dt) {
     if (mode !== 'fight' && mode !== 'shop') return; if (mode === 'shop' && HH >= 480 && W < 700) return;
     g.charms.forEach((id, i) => {
@@ -97,8 +95,8 @@ function charmRow(dt) {
 // Every card on its own, with the different versions of one kind side by side.
 const deckRows = () => [...g.deck].sort((a, b) => a.kind - b.kind || b.finish - a.finish).map(card => ({ card }));
 function deckGrid(n) {
-    const low = HH < 480, top = low ? camp ? 78 : 66 : camp ? W < 350 ? 178 : 166 : cutting ? 130 : 160, bot = camp ? campBot : low ? cutting ? 60 : 112 : cutting ? 84 : W < 700 ? 238 : 150, w = Math.min(W - 16, 1100), room = HH - top - bot; let best = null;
-    for (let cols = 3; cols <= 14; cols++) { const cw = w / cols; if (cw < 52) break; let h = Math.min(cw * 0.9 / 0.72, 230); const rows = Math.max(1, Math.floor(room / (h * 1.16) + 0.25)); h = Math.min(h, room / rows / 1.16); if (!best || cols * rows > best.cols * best.rows && best.cols * best.rows < n) best = { cols, rows, h, cw, top, room }; }
+    const low = HH < 480, top = low ? 78 : underSign() - (cutting ? 20 : 8), bot = camp ? campBot : low ? cutting ? 60 : 112 : cutting ? 84 : W < 700 ? 238 : 150, w = Math.min(W - 16, 1100), room = HH - top - bot; let best = null;
+    for (let cols = 3; cols <= 14; cols++) { const cw = w / cols; if (cw < 52) break; let h = Math.min(cw * 0.9 / 0.72, 230); const rows = Math.max(1, Math.floor(room / (h * 1.16) + 0.32)); h = Math.min(h, room / rows / 1.16); if (!best || cols * rows > best.cols * best.rows && best.cols * best.rows < n) best = { cols, rows, h, cw, top, room }; }
     return best;
 }
 function deckSpots() { const all = deckRows(), G = deckGrid(all.length), per = G.cols * G.rows, pages = Math.ceil(all.length / per); deckPage = Math.min(deckPage, pages - 1); const some = all.slice(deckPage * per, deckPage * per + per), rows = Math.ceil(some.length / G.cols); return { pages, list: some.map((d, i) => ({ ...d, x: W / 2 + (i % G.cols - (Math.min(G.cols, some.length - Math.floor(i / G.cols) * G.cols) - 1) / 2) * G.cw, y: G.top + (G.room - rows * G.h * 1.16) / 2 + (Math.floor(i / G.cols) + 0.5) * G.h * 1.16, h: G.h })) }; }
@@ -118,7 +116,7 @@ function layDeck() {
     if (camp) campButtons(pages > 1); else buttons(...(pages > 1 ? [moreCards] : []), ['Back', () => shop(), true]);
 }
 const moreCards = ['More cards', () => { deckPage++; const n = deckRows().length, G = deckGrid(n); deckPage %= Math.ceil(n / (G.cols * G.rows)); layDeck(); }];
-function campButtons(more) { buttons(...(more ? [moreCards] : []), ...(g.charms.length ? [['Charms ' + g.charms.length + '/' + g.slots, openCharms]] : []), ...(g.shelf.length ? [['Back to the store', () => shop()]] : []), ['Next wave', fight, 'big']); $('do').prepend(betPanel()); }
+function campButtons(more) { buttons(...(more ? [moreCards] : []), ...(g.charms.length ? [['Charms ' + g.charms.length + '/' + g.slots, openCharms]] : []), ...(g.shelf.length ? [['Store', () => shop()]] : []), ['Next wave', fight, 'big']); $('do').prepend(betPanel()); }
 // One card out of the deck, and what can be done with it.
 function work(d) {
     const c = d.card, next = H.FINISHES[c.finish + 1]; chosen = c; describe(c); hiss(1500, 3000, 0.06, 0.4);
@@ -133,9 +131,9 @@ function shine(d) {
 }
 // The charms you carry, to read or to sell.
 function openCharms() { mode = 'deck'; deckBack = 'charms'; hover = [-999, -999]; say('Your charms', 'You can carry ' + g.slots + '. Tap one to read it or sell it.'); layCharms(); }
-const charmSpots = () => { const ids = g.gift || g.charms, n = ids.length, cols = W > HH * 1.05 ? n : Math.min(3, n), rows = Math.ceil(n / cols), low = HH < 480, top = low ? 66 : 150, room = HH - top - (low ? 64 : 100), h = Math.min(room / rows * 0.86, Math.min(W - 16, 1080) / Math.max(3, cols) * 0.88 / 0.72, 270); return ids.map((id, i) => { const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return { id, x: W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.82, y: top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h }; }); };
+const charmSpots = () => { const ids = g.gift || g.charms, n = ids.length, cols = W > HH * 1.05 ? n : Math.min(3, n), rows = Math.ceil(n / cols), low = HH < 480, top = low ? 74 : underSign(), room = HH - top - (low ? 64 : 100), h = Math.min(room / rows * 0.86, Math.min(W - 16, 1080) / Math.max(3, cols) * 0.88 / 0.72, 270); return ids.map((id, i) => { const r = Math.floor(i / cols), inRow = Math.min(cols, n - r * cols); return { id, x: W / 2 + (i % cols - (inRow - 1) / 2) * h * 0.82, y: top + room / 2 + (r - (rows - 1) / 2) * h * 1.12, h }; }); };
 function layCharms() {
-    layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell, ' + g.worthOf(d.id) + ' chips', () => { if (!g.sell(d.id)) return; clay(4); screenBurst(d.x, d.y, 20, '#ffce54', 300); home('Sold. You have ' + g.chips + ' chips.'); }], ['Back', () => home(), true]); }]));
+    layButtons(charmSpots().map(d => [d.x, d.y, d.h, charmOf(d.id).name, () => { say(charmOf(d.id).name, charmOf(d.id).does); hiss(1500, 3000, 0.06, 0.4); if (g.gift) return buttons(['Take it', () => { g.choose(d.id); [0, 7, 12].forEach((n, i) => tone(660 * 2 ** (n / 12), 662 * 2 ** (n / 12), 0.3, 0.13, 'triangle', i * 0.07)); screenBurst(d.x, d.y, 30, '#ffce54', 380); charmGlow[d.id] = 1; onward(); }, true]); buttons(['Sell for ' + g.worthOf(d.id) + '{c}', () => { if (!g.sell(d.id)) return; clay(4); screenBurst(d.x, d.y, 20, '#ffce54', 300); home('Sold. You have ' + g.chips + ' chips.'); }], ['Back', () => home(), true]); }]));
     if (!g.gift) buttons(['Back', () => home(), true]);
 }
 function deckCards(put, dt) { if (melt) return meltCards(put, dt); if (deckBack === 'charms') { charmSpots().forEach((d, i) => { const dx = (hover[0] - d.x) / d.h, dy = (hover[1] - d.y) / d.h, near = Math.abs(dx) < 0.38 && Math.abs(dy) < 0.52, sway = calm.matches ? 0 : Math.sin(now * 1.2 + i) * 0.12; put(d.x, d.y, near ? 26 : 0, { q: qm(qy(near ? dx : sway), qx(near ? dy * 0.8 : 0)), h: d.h, cell: charmCell(d.id) }); }); return; } if (camp) flyBy(put, dt); if (landing && (landing.t += dt / 0.5) >= 1) { const at = deckSpots().list.find(d => d.card === landing.card); landing = null; if (at) { clay(1, 0.8); thunk(0.5); buzz(18); screenBurst(at.x, at.y, 16, COLOR[at.card.kind], 260); } }
@@ -144,11 +142,8 @@ function deckCards(put, dt) { if (melt) return meltCards(put, dt); if (deckBack 
 function deckOver() {
     if (deckBack === 'charms' || melt) return;
     for (const d of deckSpots().list) {
-        const c = d.card; if (landing && landing.card === c) continue; const on = !chosen || chosen === c, z = clamp(d.h * 0.115, 13, 20), y = d.y + d.h * 0.5 - z * 0.2; if (c.finish && on) tag(H.FINISHES[c.finish].name, d.x + d.h * 0.24, d.y - d.h * 0.5, Math.max(13, d.h * 0.1), SHINE[c.finish]);
+        const c = d.card; if (landing && landing.card === c) continue; const on = !chosen || chosen === c, z = clamp(d.h * 0.115, 13, 20), y = d.y + d.h * 0.5 - z * 0.1; if (c.finish && on) label(H.FINISHES[c.finish].name, d.x + d.h * 0.2, d.y - d.h * 0.49, d.h < 90 ? 13 : Math.max(15, d.h * 0.1), [null, 'foil', 'holo', 'gold', 'prism'][c.finish], d.h < 90 ? { pad: 0.1 } : {});
         const three = g.canMerge(c), next = H.FINISHES[c.finish + 1]; if (cutting || !on || !three && (!next || !g.canPolish(c))) continue;
-        const r = z * 0.42, cost = String(g.polishCost(c)); o2.font = z + 'px House, Georgia'; o2.textAlign = 'left'; o2.globalAlpha = 1; let text = three ? 'Merge 3' : 'Upgrade ' + cost, up = 0; if (!three && o2.measureText(text).width + z + r * 2 + 4 > d.h * 0.74) { text = cost; up = z * 0.85; }
-        const tw = o2.measureText(text).width, w = tw + z + up + (three ? 0 : r * 2 + 4), x = d.x - w / 2; o2.fillStyle = '#0008'; o2.beginPath(); o2.roundRect(x, y - z * 0.72 + 3, w, z * 1.5, z * 0.4); o2.fill(); o2.fillStyle = three ? '#b6ff9d' : '#1d130a'; o2.beginPath(); o2.roundRect(x, y - z * 0.72, w, z * 1.5, z * 0.4); o2.fill(); o2.strokeStyle = three ? '#eaffdf' : '#ffce54'; o2.lineWidth = 1.5; o2.stroke();
-        o2.fillStyle = three ? '#12300a' : '#ffce54'; if (up) { const ax = x + z * 0.5 + up * 0.38, k = z * 0.36; o2.beginPath(); o2.moveTo(ax, y - k); o2.lineTo(ax + k, y + k * 0.15); o2.lineTo(ax + k * 0.4, y + k * 0.15); o2.lineTo(ax + k * 0.4, y + k * 1.1); o2.lineTo(ax - k * 0.4, y + k * 1.1); o2.lineTo(ax - k * 0.4, y + k * 0.15); o2.lineTo(ax - k, y + k * 0.15); o2.fill(); }
-        o2.fillText(text, x + z * 0.5 + up, y + z * 0.36); if (!three) coin(x + z * 0.5 + up + tw + 4 + r, y + z * 0.03, r);
+        const cost = String(g.polishCost(c)); o2.globalAlpha = 1; const slim = d.h < 90; if (three) label(slim ? 'x3' : 'Merge 3', d.x, y, Math.max(15, z), 'mint'); else label(slim ? '' : cost, d.x, y, Math.max(15, z), 'dark', { icon: 'up', chip: slim ? '' : 'chip', tone: '#ffe08a' });
     } o2.globalAlpha = 1;
 }
